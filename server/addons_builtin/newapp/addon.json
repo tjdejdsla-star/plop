@@ -1,0 +1,13 @@
+{
+  "name": "새 아이폰 앱 만들기",
+  "kind": "tool",
+  "about": "새 아이폰 앱을 이 Mac 에서 틀부터 서명 빌드, 화면 확인, 아이폰 설치, 비공개 저장소까지 만들어요.",
+  "use": {
+    "when": "새 아이폰 앱을 만들어 달라는 일. create → 코드 → build → shot(화면을 보고 고치기) → install → repo 까지 하고, 아이폰이 이 Mac 에서 안 보이면 빌드까지 해 두고 못 한 것에 적는다",
+    "cmd": "bash {plop}/tools/newapp/newapp.sh",
+    "doc": "{plop}/tools/newapp/README.md"
+  },
+  "input": "앱 이름과 바라는 기능",
+  "output": "빌드된 앱, 시뮬레이터 화면, 아이폰에 설치된 앱, 비공개 저장소",
+  "perms": ["files.write", "run", "apple", "iphone", "github"]
+}

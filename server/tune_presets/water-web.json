@@ -1,0 +1,6 @@
+{"title": "웹 물방울 끊김 줄이기",
+ "goal": "plop 웹 화면(index.html)의 물방울이 움직이는 동안 장면 하나에 드는 주 스레드 일을 줄인다. 보이는 모습·움직임은 그대로.",
+ "root": "projects/hub/web", "files": ["index.html"],
+ "measure": "{node} {tools}/water_web.mjs {dir} 6",
+ "better": "lower", "unit": "ms", "metric": "장면 하나에 든 일",
+ "rounds": 8, "minutes": 60, "repeat": 3, "margin": 0.06}

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 늘 켜 두기 등록 파일(준비만 함). 허락받은 뒤 ~/Library/LaunchAgents/app.plop.server.plist 로 복사하고
+     launchctl load 로 켠다. PATH 에 claude 가 있는 폴더가 들어가야 한다. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>app.plop.server</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>~/plop/작업실/projects/hub/server.py</string>
+  </array>
+  <key>WorkingDirectory</key><string>~/plop/작업실/projects/hub</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>~/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>~/plop/작업실/projects/hub/data/server.log</string>
+  <key>StandardErrorPath</key><string>~/plop/작업실/projects/hub/data/server.log</string>
+</dict>
+</plist>

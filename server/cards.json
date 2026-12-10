@@ -1,0 +1,603 @@
+{
+  "about": "AI 능력 카드의 처음 값. 이 파일만 바꾸면 고르는 기준이 바뀐다(코드를 고치지 않는다). 값마다 근거(evidence)를 함께 적는다. 사람이 설정에서 고친 값(engines.<이름>.card, good, by_kind)이 이 파일보다 앞선다.",
+  "updated": "2026-11-27",
+  "status": "2026-11-27 조사(집계 사이트 40여 쪽을 읽고 Gemini 에게 같은 조사를 따로 시켜 견줌). 사이트끼리 1~3점 다를 수 있음. 한국어 글쓰기와 긴 자료 품질은 견준 자료를 찾지 못함. 수치 전체: /mnt/project-files/ai-system/모델-강점-비교/",
+  "keys": {
+    "web": "인터넷에서 찾아볼 수 있는가",
+    "tools": "파일과 명령을 다룰 수 있는가",
+    "see": "그림을 볼 수 있는가",
+    "hear": "음성·영상 파일을 그대로 받을 수 있는가",
+    "context": "한 번에 읽을 수 있는 양(천 토큰)",
+    "level": "어려운 일을 어디까지 해내는가(1~5). AA Intelligence Index v5: 58 이상 5, 50 이상 4, 35 이상 3, 20 이상 2",
+    "good": "다른 AI 보다 앞서는 일의 종류와 정도: 1 뚜렷이 앞섬, 0.5 조금 앞섬. research longread media code write files think simple big",
+    "by_kind": "모델을 적지 않고 이 엔진에 맡길 때, 일의 종류에 따라 쓸 모델(그 엔진이 지금 내놓는 모델일 때만)",
+    "alloc": "plop 분배표: 단계(steps)와 출발 단계(base)·크기(heavy_up)·손맛(feel_up)·종류별 위 끝(cap)·가장 큰 모델을 쓰는 때(top)·한도가 빠듯할 때(pace)"
+  },
+  "engines": {
+    "claude_code": {
+      "card": {
+        "web": true,
+        "tools": true,
+        "see": true,
+        "hear": false,
+        "context": 1000,
+        "level": 5
+      },
+      "good": {
+        "code": 1,
+        "files": 1,
+        "big": 1,
+        "think": 0.5,
+        "write": 0.5
+      },
+      "evidence": [
+        {
+          "about": "model",
+          "text": "모델을 적지 않으면 Claude Code 의 기본 모델로 돈다(이 Mac 에서는 Claude Opus 5.5, 11월 27일 확인).",
+          "url": "https://claude.ai/artifact/DYJSxur1MSu6VPMufCqcnM"
+        },
+        {
+          "about": "code",
+          "text": "코딩: Arena WebDev(11월 6일) Claude Opus 5.5 1814, GPT-6 Astra 1770, Gemini 4 Carbon 1767. Terminal-Bench 4.1 Claude 65.8%, GPT-6.2 Astra 62.1%, Gemini 4 Neon 61.2%. AA 코딩 지수는 Neon 58.6, Fable 5.2 58.5 로 같음. Claude 가 조금 앞서고 Gemini·GPT 가 바짝 붙어 있음.",
+          "url": "https://www.developersdigest.tech/benchmarks/lmarena"
+        },
+        {
+          "about": "files",
+          "text": "파일·화면 다루기: OSWorld 2.0(11월 13일, 회사 발표 위주) Claude Fable 5.1 77.9, Gemini 4 Argon 69.2, GPT-6 Sol 64.4. 시험을 만든 곳이 확인한 값은 Claude Opus 5 68.3, GPT-5.6 Sol 62.7.",
+          "url": "https://llmlearner.com/rankings/osworld-2"
+        },
+        {
+          "about": "think",
+          "text": "깊이 따지기: AA Intelligence Index v5(11월 9~18일) Fable 5.2 64.8, GPT-6.2 Astra 62.2, Gemini 4 Neon 61.5, Carbon 60.1, Opus 5.5 59.1. Fable 5.2 만 뚜렷이 앞서고 나머지는 3점 안쪽.",
+          "url": "https://www.benchleader.com/benchmarks/aa_intelligence_index_v5"
+        },
+        {
+          "about": "write",
+          "text": "글: Arena Text(11월 22일, 사람 투표) Gemini 4 Carbon 1527, Argon 1520, Neon 1512, Claude Opus 5.5 1507, Fable 5.2 1502. 한국어 글만 잰 자료는 없음(근거 보통).",
+          "url": "https://www.benchleader.com/benchmarks/lmarena_text"
+        },
+        {
+          "about": "research",
+          "text": "조사: 모를 때 지어내는 비율(AA-Omniscience, 11월 7일) Gemini 4 Argon 4.3%, Carbon 4.2%, Claude Opus 5.5 50.3%, GPT-6 Astra 49.8%, Gemini 3.8 Flash 55.1%. 정답률은 Claude 가 더 높음(65.5%, Argon 48.3%). Claude 는 더 많이 알지만 모를 때 지어내고, Gemini 4 는 모른다고 함.",
+          "url": "https://suprmind.ai/hub/ai-hallucination-rates-and-benchmarks/"
+        },
+        {
+          "about": "level",
+          "text": "등급은 AA Intelligence Index v5 로 매김: 58 이상 5, 50 이상 4, 35 이상 3, 20 이상 2, 그 아래 1. Fable 5.2 64.8, GPT-6.2 Astra 62.2, Gemini 4 Neon 61.5, Carbon 60.1, Opus 5.5 59.1, GPT-6.2 Sol 57.3, Sonnet 5.5 54.7, Gemini 4 Hydrogen 54.1, Haiku 5.5 36.5, Qwen3.8-27B 20.1.",
+          "url": "https://www.benchleader.com/benchmarks/aa_intelligence_index_v5"
+        },
+        {
+          "about": "by_level",
+          "text": "사용자 요청(2026-11-28): 모델을 일에 맞게 고르고 Fable 만 쓰지 말 것, Fable 한도가 차면 Opus 로. 가벼운 일(등급 2)은 Sonnet, 보통·어려운 일(3·4)은 Opus, 어렵고 큰 일(5)만 Fable. 한도가 차면 ladder 차례(Fable→Opus→Sonnet)로 넘어간다.",
+          "url": "https://claude.ai/code/project/chan_01RU5xHpRpjSfW5StiQcwJVj?thread=cmsg_01RU5xHpRpjSfW5StiQcwJVj7mv9LkqhmCy7MVB4NgAbw5"
+        },
+        {
+          "about": "effort",
+          "text": "사용자 물음(2026-11-30): 일의 난이도에 따라 모델과 노력을 잘 고르나. 모델은 by_level 로 고르고 있었으나 노력(--effort)은 늘 기본값이었다. 가벼운 일 low, 보통 medium, 어려운 일 high, 어렵고 큰 일 xhigh 로 맞춘다. Claude Code 2.1.332 의 --effort (low·medium·high·xhigh·max).",
+          "url": "https://code.claude.com/docs/en/cli-reference"
+        },
+        {
+          "about": "by_level",
+          "text": "사용자 요청(2026-12-03): Fable 은 사용량이 크니 잘하는 일만, 나머지는 Opus 높음~아주 높음, 묻지 말고 공식 기준으로 알아서. Anthropic 공식 안내: Opus 5.5 가 기본 모델(긴 에이전트 코딩·지식 일), Fable 5.2 는 가장 어려운 추론과 긴 에이전트 일용이며 '대부분은 Opus 5.5 로 시작하고 높은 노력으로도 모자랄 때 Fable 로'. Sonnet 5.5 는 빠른 일상 일, Haiku 5.5 는 분류·짧은 일. 그래서 Fable 은 어렵고 큰 설계·기획·판단(think, 등급 5)과 Opus 결과가 검토에서 모자라 다시 하는 어려운 일에만.",
+          "url": "https://platform.claude.com/docs/en/about-claude/models/overview"
+        },
+        {
+          "about": "effort",
+          "text": "공식 노력 안내(2026-12-03): 지능이 필요한 일은 최소 high, 코딩·에이전트 일은 xhigh 가 Claude Code 기본. Opus 5.5 API 기본은 medium 이라 직접 정해야 함. Fable 5.2 는 high 에서 시작, xhigh 는 효과가 확인된 가장 어려운 일만.",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/effort"
+        },
+        {
+          "about": "alloc",
+          "text": "분배표의 공식 근거(2026-12-03, Anthropic 비용·노력 안내): 모델보다 노력을 먼저 조절한다. 조사·지식 일은 노력을 올려도 결과가 거의 같고(그래서 그런 일은 '높음'까지만), 긴 코딩은 노력만큼 나아진다(그래서 어렵거나 큰 코드만 '아주 높음'). 싸게 시작해 모자란 것만 한 단계 올려 다시 하면 처음부터 높게 한 것과 결과가 같고 값은 절반쯤이다(그래서 다시 하는 일은 한 칸씩 올린다). Sonnet 5.5 는 도구를 쓰는 일에 '보통'에서 시작, Fable 5.2 는 '높음'에서 시작. 모델은 대화 중간이 아니라 일과 일 사이에 바꾼다.",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/effort"
+        },
+        {
+          "about": "alloc",
+          "text": "이 plop 의 기록(2026-11-26~12-03, 일 346개): 일의 72%가 코드. Opus 로 한 보통 코드 일은 한 건에 주간 한도의 약 0.3%, Fable 은 약 2%(Opus 의 3~4배), 끝난 일을 기본 설정으로 이어 시키면 약 0.8%. 대부분을 Opus 높음으로 돌리면 지난 사흘 분량만으로 주간 한도를 넘는다. 나누기·대화의 첫 답은 Claude Sonnet 이 2.7~4.5초, Gemini 가 8~36초라 바로 답하는 자리는 한도가 빠듯해도 Claude 에 남긴다.",
+          "url": "https://claude.ai/code/project/chan_01RU5xHpRpjSfW5StiQcwJVj?thread=cmsg_01RU5xHpRpjSfW5StiQcwJVjB3CwsJBszDqHgGX7BbY5zB"
+        }
+      ],
+      "by_level": {
+        "2": "opus",
+        "3": "opus",
+        "4": "opus",
+        "5": "opus"
+      },
+      "ladder": [
+        "fable",
+        "opus",
+        "sonnet"
+      ],
+      "effort_by_level": {
+        "2": "high",
+        "3": "high",
+        "4": "xhigh",
+        "5": "xhigh"
+      },
+      "effort_note": "12-03 공식 기준: Opus 는 높음부터(무인 에이전트 일의 공식 최소), 어려운 일 아주 높음. Fable 은 공식 출발점 높음. 가벼운 일은 Sonnet(기본 노력 high).",
+      "by_kind": {
+        "simple": "sonnet"
+      },
+      "top": {
+        "model": "fable",
+        "kinds": [
+          "think"
+        ],
+        "min_level": 5,
+        "stuck_level": 4
+      },
+      "default": "opus",
+      "effort_by_model": {
+        "fable": "high"
+      },
+      "alloc": {
+        "about": "plop 분배표(12-03). 가벼운 것부터 적은 단계. 일의 모습(종류·난이도·크기·손맛·위험)으로 출발 단계를 정하고, 지난 결과·다시 하는 횟수·한도 빠르기로 한 칸씩 올리고 내린다. 계산은 alloc.py, 여기 값만 바꾸면 기준이 바뀐다.",
+        "steps": [
+          {
+            "model": "sonnet",
+            "effort": "medium"
+          },
+          {
+            "model": "sonnet",
+            "effort": "high"
+          },
+          {
+            "model": "opus",
+            "effort": "high"
+          },
+          {
+            "model": "opus",
+            "effort": "xhigh"
+          },
+          {
+            "model": "fable",
+            "effort": "high"
+          }
+        ],
+        "base": {
+          "2": 0,
+          "3": 2,
+          "4": 3
+        },
+        "heavy_up": [
+          "code",
+          "think"
+        ],
+        "feel_up": [
+          "code",
+          "think",
+          "media"
+        ],
+        "cap": {
+          "research": 2,
+          "longread": 2,
+          "write": 2,
+          "files": 2,
+          "simple": 2,
+          "media": 2
+        },
+        "work_top": 3,
+        "top": {
+          "step": 4,
+          "level": 4,
+          "kinds": [
+            "think"
+          ],
+          "stuck_level": 4
+        },
+        "risk_floor": 2,
+        "pace": {
+          "tight_cap": 2,
+          "crit_normal": 1,
+          "crit_hard": 2
+        },
+        "quick": {
+          "model": "sonnet",
+          "effort": "low"
+        }
+      }
+    },
+    "agy": {
+      "card": {
+        "web": true,
+        "tools": true,
+        "see": true,
+        "hear": true,
+        "context": 1000,
+        "level": 5
+      },
+      "good": {
+        "longread": 0.5,
+        "media": 1,
+        "code": 0.5,
+        "think": 0.5,
+        "write": 0.5,
+        "simple": 0.5
+      },
+      "by_kind": {
+        "research": "gemini-4-argon-medium",
+        "write": "gemini-4-carbon-medium",
+        "simple": "gemini-4-hydrogen-low"
+      },
+      "evidence": [
+        {
+          "about": "model",
+          "text": "모델을 적지 않으면 agy 의 기본 모델로 돈다(이 Mac 에서는 Gemini 4 Neon High, 11월 27일 확인). 조사는 Argon, 글은 Carbon, 가벼운 일은 Hydrogen 으로 바꿔 맡긴다.",
+          "url": "https://claude.ai/artifact/DYJSxur1MSu6VPMufCqcnM"
+        },
+        {
+          "about": "research",
+          "text": "조사: 모를 때 지어내는 비율(AA-Omniscience, 11월 7일) Gemini 4 Argon 4.3%, Carbon 4.2%, Claude Opus 5.5 50.3%, GPT-6 Astra 49.8%, Gemini 3.8 Flash 55.1%. 정답률은 Claude 가 더 높음(65.5%, Argon 48.3%). Claude 는 더 많이 알지만 모를 때 지어내고, Gemini 4 는 모른다고 함.",
+          "url": "https://suprmind.ai/hub/ai-hallucination-rates-and-benchmarks/"
+        },
+        {
+          "about": "write",
+          "text": "글: Arena Text(11월 22일, 사람 투표) Gemini 4 Carbon 1527, Argon 1520, Neon 1512, Claude Opus 5.5 1507, Fable 5.2 1502. 한국어 글만 잰 자료는 없음(근거 보통).",
+          "url": "https://www.benchleader.com/benchmarks/lmarena_text"
+        },
+        {
+          "about": "media",
+          "text": "영상·음성: 파일을 그대로 받는 것은 Gemini 뿐(Claude·GPT 는 글과 그림만). 영상 이해 StarZero(10월 18일) Gemini 4 Argon 81.1, Claude Opus 5.5 77.7. Claude 는 그림·영상을 만들지 못함.",
+          "url": "https://rikoko.ai/discover/video-analysis-ranking/"
+        },
+        {
+          "about": "longread",
+          "text": "긴 자료: 한 번에 읽는 양은 셋 다 100만 토큰으로 같음. Gemini 는 영상·음성·PDF·오피스 파일을 그대로 받음. 품질을 견준 독립 수치는 찾지 못함(근거 약함).",
+          "url": "https://claude.ai/artifact/DYJSxur1MSu6VPMufCqcnM"
+        },
+        {
+          "about": "code",
+          "text": "코딩: Arena WebDev(11월 6일) Claude Opus 5.5 1814, GPT-6 Astra 1770, Gemini 4 Carbon 1767. Terminal-Bench 4.1 Claude 65.8%, GPT-6.2 Astra 62.1%, Gemini 4 Neon 61.2%. AA 코딩 지수는 Neon 58.6, Fable 5.2 58.5 로 같음. Claude 가 조금 앞서고 Gemini·GPT 가 바짝 붙어 있음.",
+          "url": "https://www.developersdigest.tech/benchmarks/lmarena"
+        },
+        {
+          "about": "think",
+          "text": "깊이 따지기: AA Intelligence Index v5(11월 9~18일) Fable 5.2 64.8, GPT-6.2 Astra 62.2, Gemini 4 Neon 61.5, Carbon 60.1, Opus 5.5 59.1. Fable 5.2 만 뚜렷이 앞서고 나머지는 3점 안쪽.",
+          "url": "https://www.benchleader.com/benchmarks/aa_intelligence_index_v5"
+        },
+        {
+          "about": "level",
+          "text": "등급은 AA Intelligence Index v5 로 매김: 58 이상 5, 50 이상 4, 35 이상 3, 20 이상 2, 그 아래 1. Fable 5.2 64.8, GPT-6.2 Astra 62.2, Gemini 4 Neon 61.5, Carbon 60.1, Opus 5.5 59.1, GPT-6.2 Sol 57.3, Sonnet 5.5 54.7, Gemini 4 Hydrogen 54.1, Haiku 5.5 36.5, Qwen3.8-27B 20.1.",
+          "url": "https://www.benchleader.com/benchmarks/aa_intelligence_index_v5"
+        },
+        {
+          "about": "by_level",
+          "text": "사용자 물음(2026-11-30). Gemini 는 조사·글·가벼운 일만 모델을 바꾸고 나머지는 늘 기본(Neon High)으로 돌았다. agy 는 노력이 모델 이름에 들어 있어(-low·-medium·-high·-xhigh, `agy models` 11월 30일 확인), 종류가 정해지지 않은 일은 난이도로 고른다: 가벼운 일 Hydrogen Low, 보통 Neon Medium, 어려운 일 Neon High, 어렵고 큰 일 Neon XHigh.",
+          "url": "https://claude.ai/artifact/DYJSxur1MSu6VPMufCqcnM"
+        }
+      ],
+      "by_level": {
+        "2": "gemini-4-hydrogen-low",
+        "3": "gemini-4-neon-medium",
+        "4": "gemini-4-neon-high",
+        "5": "gemini-4-neon-xhigh"
+      },
+      "by_role": {
+        "talk": "gemini-4-hydrogen-low"
+      },
+      "by_role_note": "1.16.8: 대화는 Hydrogen Low (2026-12-01 Mac 에서 플롭 대화 지시문으로 잼, 켜 둔 채 첫 글자: Hydrogen Low 7.5→2.6→3.6초, Neon Low 10.9→15.7→9.5초, Carbon Low 14.9→12.1→10.4초. 대화는 조사·영상·긴 글만 by_kind 모델)",
+      "alloc": {
+        "about": "plop 분배표(12-03). agy 는 노력이 모델 이름에 들어 있다. lines 는 일의 종류마다 따로 쓰는 모델 줄(그 모델이 지금 없으면 steps 로).",
+        "steps": [
+          {
+            "model": "gemini-4-hydrogen-low"
+          },
+          {
+            "model": "gemini-4-neon-medium"
+          },
+          {
+            "model": "gemini-4-neon-high"
+          },
+          {
+            "model": "gemini-4-neon-xhigh"
+          }
+        ],
+        "lines": {
+          "research": [
+            "gemini-4-argon-medium",
+            "gemini-4-argon-medium",
+            "gemini-4-argon-high",
+            "gemini-4-argon-high"
+          ],
+          "write": [
+            "gemini-4-carbon-low",
+            "gemini-4-carbon-medium",
+            "gemini-4-carbon-high",
+            "gemini-4-carbon-high"
+          ]
+        },
+        "base": {
+          "2": 0,
+          "3": 1,
+          "4": 2
+        },
+        "heavy_up": [
+          "code",
+          "think",
+          "media"
+        ],
+        "feel_up": [
+          "code",
+          "think",
+          "media"
+        ],
+        "cap": {
+          "research": 2,
+          "longread": 2,
+          "write": 2,
+          "files": 2,
+          "simple": 1
+        },
+        "risk_floor": 1,
+        "pace": {
+          "tight_cap": 2,
+          "crit_normal": 1,
+          "crit_hard": 1
+        }
+      },
+      "first_if_alike": true,
+      "first_if_alike_note": "cardinfo-1210: 어렵지 않고 크지 않은 일에서 Claude 와 점수가 비슷하면 Gemini 가 먼저 받는다(12-03 점검: 비슷한 일 21건이 순서대로 Claude 로 가 가벼운 일까지 Claude 한도를 씀). 끄려면 설정 engines.gemini.first_if_alike=false."
+    },
+    "codex": {
+      "card": {
+        "web": true,
+        "tools": true,
+        "see": true,
+        "hear": false,
+        "context": 1000,
+        "level": 4
+      },
+      "good": {
+        "code": 0.5,
+        "think": 0.5,
+        "big": 0.5
+      },
+      "evidence": [
+        {
+          "about": "code",
+          "text": "코딩: Arena WebDev(11월 6일) Claude Opus 5.5 1814, GPT-6 Astra 1770, Gemini 4 Carbon 1767. Terminal-Bench 4.1 Claude 65.8%, GPT-6.2 Astra 62.1%, Gemini 4 Neon 61.2%. AA 코딩 지수는 Neon 58.6, Fable 5.2 58.5 로 같음. Claude 가 조금 앞서고 Gemini·GPT 가 바짝 붙어 있음.",
+          "url": "https://www.developersdigest.tech/benchmarks/lmarena"
+        },
+        {
+          "about": "think",
+          "text": "깊이 따지기: AA Intelligence Index v5(11월 9~18일) Fable 5.2 64.8, GPT-6.2 Astra 62.2, Gemini 4 Neon 61.5, Carbon 60.1, Opus 5.5 59.1. Fable 5.2 만 뚜렷이 앞서고 나머지는 3점 안쪽.",
+          "url": "https://www.benchleader.com/benchmarks/aa_intelligence_index_v5"
+        },
+        {
+          "about": "big",
+          "text": "오래 걸리는 일: Terminal-Bench 4.1 GPT-6.2 Astra 62.1%(Claude 65.8%). 기본 모델을 확인하지 못해 등급은 4 로 둠.",
+          "url": "https://capitalandcompute.net/blog/new-ai-models-november-2026/"
+        }
+      ]
+    },
+    "acp": {
+      "card": {
+        "web": null,
+        "tools": true,
+        "see": null,
+        "hear": false,
+        "context": null,
+        "level": 3
+      },
+      "good": {},
+      "evidence": []
+    },
+    "openai:local": {
+      "card": {
+        "web": false,
+        "tools": true,
+        "see": false,
+        "hear": false,
+        "context": null,
+        "level": 2
+      },
+      "good": {},
+      "evidence": [
+        {
+          "about": "level",
+          "text": "내 컴퓨터의 모델은 크기로 등급을 짐작한다(12B 미만 1, 60B 미만 2, 그 이상 3). AA 지수 Qwen3.8-27B 20.1(등급 2). 요약에 없는 말을 넣는 비율(Vectara, 10월 22일)은 Gemma 4 26B 5.2% 로 Claude Opus 5.5(9.9%)보다 낮아 단순 요약은 맡길 만함.",
+          "url": "https://suprmind.ai/hub/ai-hallucination-rates-and-benchmarks/"
+        }
+      ]
+    },
+    "openai:key": {
+      "card": {
+        "web": false,
+        "tools": true,
+        "see": false,
+        "hear": false,
+        "context": null,
+        "level": 3
+      },
+      "good": {},
+      "evidence": []
+    }
+  },
+  "models": [
+    {
+      "match": "fable",
+      "card": {
+        "level": 5
+      },
+      "good": {
+        "think": 1,
+        "code": 1,
+        "files": 1,
+        "big": 1,
+        "write": 0.5
+      },
+      "evidence": [
+        {
+          "about": "think",
+          "text": "깊이 따지기: AA Intelligence Index v5(11월 9~18일) Fable 5.2 64.8, GPT-6.2 Astra 62.2, Gemini 4 Neon 61.5, Carbon 60.1, Opus 5.5 59.1. Fable 5.2 만 뚜렷이 앞서고 나머지는 3점 안쪽.",
+          "url": "https://www.benchleader.com/benchmarks/aa_intelligence_index_v5"
+        }
+      ]
+    },
+    {
+      "match": "opus",
+      "card": {
+        "level": 5
+      },
+      "good": {
+        "code": 1,
+        "files": 1,
+        "big": 1,
+        "think": 0.5,
+        "write": 0.5
+      }
+    },
+    {
+      "match": "sonnet",
+      "card": {
+        "level": 4
+      },
+      "good": {
+        "code": 0.5,
+        "files": 0.5
+      },
+      "evidence": [
+        {
+          "about": "level",
+          "text": "Sonnet 5.5: AA 지수 54.7(등급 4), Arena WebDev 1772.",
+          "url": "https://www.benchleader.com/benchmarks/aa_intelligence_index_v5"
+        }
+      ]
+    },
+    {
+      "match": "haiku",
+      "card": {
+        "level": 3
+      },
+      "good": {},
+      "evidence": [
+        {
+          "about": "level",
+          "text": "Haiku 5.5: AA 지수 36.5(등급 3). 빠름(초당 259 토큰).",
+          "url": "https://www.benchleader.com/benchmarks/aa_intelligence_index_v5"
+        }
+      ]
+    },
+    {
+      "match": "gemini-4-argon|orchestrator-argon",
+      "card": {
+        "level": 4
+      },
+      "good": {
+        "research": 1,
+        "write": 1,
+        "media": 1,
+        "longread": 0.5
+      },
+      "evidence": [
+        {
+          "about": "research",
+          "text": "조사: 모를 때 지어내는 비율(AA-Omniscience, 11월 7일) Gemini 4 Argon 4.3%, Carbon 4.2%, Claude Opus 5.5 50.3%, GPT-6 Astra 49.8%, Gemini 3.8 Flash 55.1%. 정답률은 Claude 가 더 높음(65.5%, Argon 48.3%). Claude 는 더 많이 알지만 모를 때 지어내고, Gemini 4 는 모른다고 함.",
+          "url": "https://suprmind.ai/hub/ai-hallucination-rates-and-benchmarks/"
+        },
+        {
+          "about": "level",
+          "text": "Gemini 4 Argon 은 AA 지수를 찾지 못해 등급을 4 로 둠.",
+          "url": "https://www.benchleader.com/benchmarks/aa_intelligence_index_v5"
+        }
+      ]
+    },
+    {
+      "match": "gemini-4-carbon|gemini-pro-orchestrator$",
+      "card": {
+        "level": 5
+      },
+      "good": {
+        "write": 1,
+        "research": 1,
+        "media": 1,
+        "longread": 0.5,
+        "code": 0.5,
+        "think": 0.5
+      },
+      "evidence": [
+        {
+          "about": "write",
+          "text": "글: Arena Text(11월 22일, 사람 투표) Gemini 4 Carbon 1527, Argon 1520, Neon 1512, Claude Opus 5.5 1507, Fable 5.2 1502. 한국어 글만 잰 자료는 없음(근거 보통).",
+          "url": "https://www.benchleader.com/benchmarks/lmarena_text"
+        },
+        {
+          "about": "research",
+          "text": "조사: 모를 때 지어내는 비율(AA-Omniscience, 11월 7일) Gemini 4 Argon 4.3%, Carbon 4.2%, Claude Opus 5.5 50.3%, GPT-6 Astra 49.8%, Gemini 3.8 Flash 55.1%. 정답률은 Claude 가 더 높음(65.5%, Argon 48.3%). Claude 는 더 많이 알지만 모를 때 지어내고, Gemini 4 는 모른다고 함.",
+          "url": "https://suprmind.ai/hub/ai-hallucination-rates-and-benchmarks/"
+        }
+      ]
+    },
+    {
+      "match": "gemini-4-neon|orchestrator-neon",
+      "card": {
+        "level": 5
+      },
+      "good": {
+        "code": 0.5,
+        "think": 0.5,
+        "write": 0.5,
+        "media": 1,
+        "longread": 0.5
+      }
+    },
+    {
+      "match": "gemini-4-hydrogen",
+      "card": {
+        "level": 4
+      },
+      "good": {
+        "media": 1,
+        "longread": 0.5
+      }
+    },
+    {
+      "match": "flash",
+      "card": {
+        "level": 3
+      },
+      "good": {
+        "media": 1
+      },
+      "evidence": [
+        {
+          "about": "research",
+          "text": "Gemini 3.8 Flash 는 모를 때 지어내는 비율이 55.1% 라 조사에는 쓰지 않음. AA 지수를 찾지 못해 등급을 3 으로 둠.",
+          "url": "https://suprmind.ai/hub/ai-hallucination-rates-and-benchmarks/"
+        }
+      ]
+    },
+    {
+      "match": "astra",
+      "card": {
+        "level": 5
+      },
+      "good": {
+        "think": 0.5,
+        "code": 0.5,
+        "big": 0.5
+      }
+    },
+    {
+      "match": "\\bsol\\b|terra",
+      "card": {
+        "level": 4
+      },
+      "good": {
+        "code": 0.5
+      }
+    },
+    {
+      "match": "\\bpro\\b|large|ultra",
+      "card": {
+        "level": 4
+      }
+    },
+    {
+      "match": "mini|small|lite|nano",
+      "card": {
+        "level": 3
+      }
+    }
+  ]
+}

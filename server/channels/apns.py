@@ -1,0 +1,380 @@
+# -*- coding: utf-8 -*-
+"""아이폰 푸시(Apple APNs). Mac 의 플롭 서버가 아이폰으로 바로 보낸다 (플롭-246, 설계 플롭-242 4장).
+
+켜는 법: developer.apple.com > Certificates, IDs & Profiles > Keys 에서 'Apple Push Notifications service' 열쇠를 만들고,
+받은 AuthKey_<열쇠번호>.p8 를 data/secrets/ 에 둔다. 팀 번호는 config "apns": {"team_id": ...} 가 먼저, 없으면
+hub-ios/Config/Local.xcconfig 의 DEVELOPMENT_TEAM. 아이폰 앱이 켜지면 기기 번호를 POST /push/register 로 알린다.
+
+무엇을 보내나: 등급 1·2(답 기다림·때 됨)는 언제나. 3·4(문제·끝남)는 Mac 을 2분 넘게 안 만졌을 때만(맥 앞이면 맥이 울림).
+5(조용한 보고)는 보내지 않는다(같은 알림을 바꿔 쓰는 '다시 켜짐'만 소리 없이). 조용한 시간에는 3·4를 모았다가 끝날 때 한 장.
+넣는 것: 제목·부제·한 줄·갈 곳·번호. 확인 카드의 명령 원문은 넣지 않는다(쉬운 말 say 만).
+표준 라이브러리와 macOS 의 curl(HTTP/2)·openssl 만 쓴다. 열쇠 내용은 어디에도 적지 않는다.
+"""
+from __future__ import annotations
+import base64, glob, json, os, re, subprocess, sys, threading, time
+
+import config
+
+TOPIC = "app.plop.app"   # 기본값. 실제로는 config app_bundle (topic())
+
+
+def topic():
+    try:
+        import config
+        return config.app_bundle()
+    except Exception:
+        return TOPIC
+HOSTS = {"production": "https://api.push.apple.com", "sandbox": "https://api.sandbox.push.apple.com"}
+DEVICES = os.path.join(config.DATA, "push-devices.json")
+LOCAL_XC = os.path.join(config.app_src_path(), "Config", "Local.xcconfig")
+SOUND = {1: "plop-n1.caf", 2: "plop-n2.caf", 3: "plop-n3.caf", 4: "plop-n4.caf"}   # 앱이 웹 소리(tick 두 번·ok·warn·pop)로 만들어 둔다
+LOUD = {1: "active", 2: "active", 3: "active", 4: "active", 5: "passive"}   # 12-03: time-sensitive 은 잠금화면에 "긴급"으로 떠서 뺌(사용자)
+THREAD = {1: "ask", 2: "remind", 3: "trouble", 4: "done", 5: "report"}
+AWAY_SEC = 120            # Mac 을 이만큼 안 만졌으면 자리에 없는 것으로 본다
+BATCH_SEC, BATCH_N = 120, 3   # 끝남이 2분 안에 3개째가 되면 한 장으로 합친다
+CLOSE_SEC = 300           # 확인 카드가 닫히기 이만큼 전에 한 번 더
+
+
+def key_path():
+    got = sorted(glob.glob(os.path.join(config.DATA, "secrets", "AuthKey_*.p8")))
+    return got[0] if got else None
+
+
+def team_id():
+    t = str((config.get().get("apns") or {}).get("team_id") or "")
+    if re.fullmatch(r"[A-Z0-9]{10}", t):
+        return t
+    try:
+        with open(LOCAL_XC, encoding="utf-8") as f:
+            m = re.search(r"^\s*DEVELOPMENT_TEAM\s*=\s*([A-Z0-9]{10})\s*$", f.read(), re.M)
+        return m.group(1) if m else None
+    except OSError:
+        return None
+
+
+def b64(raw):
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def der_to_raw(der):
+    """openssl 이 내는 ECDSA 서명(DER: SEQUENCE{INTEGER r, INTEGER s}) → JWT 가 쓰는 r||s 64바이트."""
+    i = 2 if der[1] < 0x80 else 2 + (der[1] & 0x7F)
+    out = b""
+    for _ in range(2):
+        if der[i] != 0x02:
+            raise ValueError("서명 모양이 달라요")
+        n = der[i + 1]
+        out += der[i + 2:i + 2 + n].lstrip(b"\0").rjust(32, b"\0")
+        i += 2 + n
+    return out
+
+
+def mac_idle():
+    """Mac 을 마지막으로 만진 뒤 지난 초(키보드·마우스). 못 재면 아주 큰 값(= 자리에 없음)."""
+    try:
+        out = subprocess.run(["/usr/sbin/ioreg", "-c", "IOHIDSystem", "-d", "4"], capture_output=True, text=True, timeout=5).stdout
+        m = re.search(r'"HIDIdleTime" = (\d+)', out)
+        return int(m.group(1)) / 1e9 if m else 1e9
+    except Exception:
+        return 1e9
+
+
+def line(s, n):
+    s = " ".join(str(s or "").split("\n")[0].split())
+    return s if len(s) <= n else s[:n - 1] + "…"
+
+
+def say_of(more):
+    try:
+        d = json.loads(more) if isinstance(more, str) else more
+    except ValueError:
+        return ""
+    return str(d.get("say") or "") if isinstance(d, dict) else ""
+
+
+def _link_push():
+    try:
+        import link
+        return link.has_push()
+    except Exception:
+        return False
+
+
+def _link_count():
+    try:
+        import link
+        return len(link.LINK.push_targets()) if link.LINK else 0
+    except Exception:
+        return 0
+
+
+class Push:
+    type = name = "apns"
+
+    def __init__(self):
+        self.store = None
+        self.lock = threading.Lock()
+        self.idle_fn = mac_idle
+        self.post_fn = self._curl          # 시험에서 바꿔 끼운다
+        self._jwt = (0.0, "")
+        self._idle = (0.0, 0.0)
+        self.recent_done = []              # (시각, 제목)
+        self.held = {}                     # 조용한 시간에 모아 둔 것: 종류 → 수
+        self.warned = set()                # '5분 뒤 닫혀요'를 보낸 카드 번호
+        self.last = {"ok": None, "why": "", "at": 0}
+
+    # ---- 열쇠와 기기
+    def ready(self):
+        return bool(key_path() and team_id()) or _link_push()
+
+    def devices(self):
+        try:
+            with open(DEVICES, encoding="utf-8") as f:
+                d = json.load(f)
+            return [x for x in d.get("devices", []) if isinstance(x, dict) and x.get("token")]
+        except (OSError, ValueError, AttributeError):
+            return []
+
+    def _save(self, devs):
+        tmp = DEVICES + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"devices": devs}, f, indent=1)
+        os.replace(tmp, DEVICES)
+
+    def register(self, token, env):
+        token = str(token or "").lower()
+        if not re.fullmatch(r"[0-9a-f]{64,200}", token):
+            return False
+        env = env if env in HOSTS else "production"
+        with self.lock:
+            devs = [x for x in self.devices() if x["token"] != token]
+            devs.append({"token": token, "env": env, "at": int(time.time())})
+            self._save(devs[-5:])
+        return True
+
+    def status(self):
+        """화면의 '아이폰 푸시' 줄. can_test: 시험 알림을 보낼 수 있음(열쇠·팀 번호·기기가 다 있음)."""
+        n = len(self.devices())
+        if _link_push():
+            return {"on": True, "say": "켜짐 · 새 연결 %d대" % _link_count(), "devices": n, "can_test": True}
+        if not key_path():
+            return {"on": False, "say": "Apple 푸시 열쇠가 아직 없어요", "devices": n, "can_test": False}
+        if not team_id():
+            return {"on": False, "say": "팀 번호를 찾지 못했어요", "devices": n, "can_test": False}
+        if not n:
+            return {"on": False, "say": "아이폰 앱을 한 번 열면 켜져요", "devices": 0, "can_test": False}
+        if self.last["ok"] is False:
+            return {"on": False, "say": "보내지 못했어요 (%s)" % self.last["why"], "devices": n, "can_test": True}
+        return {"on": True, "say": "켜짐 · 아이폰 %d대" % n, "devices": n, "can_test": True}
+
+    # ---- 통로 (channels.Notifier 가 부른다)
+    def wants(self, kind, extra=None):
+        return True
+
+    def send(self, kind, title, text, extra):
+        note = self.plan(kind, title, text, extra or {}, time.time())
+        return self.deliver(note) if note else 0
+
+    def away(self, now):
+        with self.lock:
+            at, idle = self._idle
+            if now - at > 15:
+                idle = self.idle_fn()
+                self._idle = (now, idle)
+        return idle >= AWAY_SEC
+
+    def badge(self):
+        try:
+            return int(self.store.q("SELECT (SELECT COUNT(*) FROM asks WHERE status='pending')"
+                                    " + (SELECT COUNT(*) FROM msgs WHERE status='waiting' AND dir='in') n")[0]["n"])
+        except Exception:
+            return None
+
+    def plan(self, kind, title, text, extra, now):
+        """보낼지, 무엇을 보낼지. 보내지 않으면 None."""
+        import notice
+        if kind == "clear":
+            nids = [str(x)[:64] for x in (extra.get("nids") or [])][:20]
+            return {"type": "background", "priority": 5, "payload": {"aps": {"content-available": 1}, "clear": nids}} if nids else None
+        level = int(extra.get("level") or 4)
+        if extra.get("quick") or (level >= 5 and not extra.get("rewrite")):
+            return None
+        if level in (3, 4):
+            if not self.away(now):
+                return None
+            if notice.quiet_now(now):
+                with self.lock:
+                    self.held[kind] = self.held.get(kind, 0) + 1
+                return None
+        head, sub, body = self.words(kind, title, text, extra)
+        nid = str(extra.get("nid") or "")
+        if kind == "done":
+            with self.lock:
+                self.recent_done = [x for x in self.recent_done if now - x[0] < BATCH_SEC] + [(now, line(title, 40))]
+                names = [t for _, t in self.recent_done]
+            if len(names) >= BATCH_N:
+                head, sub, body, nid = "끝난 일 %d개" % len(names), "", " · ".join(names[-3:]), "done-batch"
+                extra = dict(extra or {}, open="notif:done")   # 12-03: 묶음은 마지막 일 하나가 아니라 알림 끝남 칸으로
+        aps = {"alert": {"title": head, "body": body}, "interruption-level": LOUD.get(level, "active"),
+               "thread-id": ("agent-%s" % line(title, 40)) if kind == "msg" and level in (1, 4) else THREAD.get(level, "report")}
+        if sub:
+            aps["alert"]["subtitle"] = sub
+        if level <= 4:
+            aps["sound"] = SOUND[level]
+        n = self.badge()
+        if n is not None:
+            aps["badge"] = n
+        cat = self.category(kind, level, extra)
+        if cat:
+            aps["category"] = cat
+        pay = {"aps": aps, "level": level, "nid": nid, "open": str(extra.get("open") or "")}
+        if kind == "ask":
+            pay["askID"] = extra.get("id")
+        elif kind == "msg":
+            pay["msgID"], pay["agent"] = extra.get("id"), extra.get("agent")
+        elif kind == "failed":
+            pay["jobID"] = extra.get("id")
+        return {"type": "alert", "priority": 10 if level <= 3 else 5, "collapse": nid, "payload": pay}
+
+    @staticmethod
+    def words(kind, title, text, extra):
+        """잠금화면에 보일 제목·부제·한 줄. 명령 원문·경로는 쓰지 않는다(설계 2-1)."""
+        if kind == "ask":
+            head = "5분 뒤 닫혀요" if extra.get("closing") else "확인이 필요해요"
+            body = line(extra.get("say"), 160) or ("Mac 앞에서 직접 해야 하는 일이에요" if extra.get("mac") else "허용하거나 거절해 주세요")
+            return head, line(title, 60), body
+        if kind == "done":
+            return "끝났어요", "", line(title, 60) + (" · " + line(text, 100) if text else "")
+        if kind == "failed":
+            return "멈춘 일이 있어요", "", line(title, 120)
+        if kind == "test":
+            return "시험 알림이에요", "", "아이폰 푸시가 제대로 와요"
+        return line(title, 60) or "플롭", "", line(text, 180)
+
+    @staticmethod
+    def category(kind, level, extra):
+        """앱(Notifier.swift)이 미리 알려 둔 알림 단추 묶음 이름."""
+        if kind == "test":
+            return None
+        if kind == "ask":
+            return None if extra.get("mac") else "HUB_ASK"
+        if kind == "failed":
+            return "HUB_FAILED"
+        if kind == "done":
+            return "HUB_DONE"
+        if kind == "msg" and extra.get("waiting"):
+            return "HUB_MSG_TEXT_ONLY"   # 고르기 단추는 앱이 그 물음을 알아야 만들 수 있어, 푸시로는 글로 답하기만
+        if level == 2:
+            return "HUB_REMIND"
+        return None
+
+    # ---- 보내기
+    def jwt(self):
+        with self.lock:
+            at, tok = self._jwt
+            if tok and time.time() - at < 40 * 60:   # Apple 은 20분~1시간마다 새로 만들라고 한다
+                return tok
+        key = key_path()
+        kid = re.search(r"AuthKey_([A-Za-z0-9]+)\.p8$", key).group(1)
+        msg = b64(json.dumps({"alg": "ES256", "kid": kid}).encode()) + "." + b64(json.dumps({"iss": team_id(), "iat": int(time.time())}).encode())
+        der = subprocess.run(["/usr/bin/openssl", "dgst", "-sha256", "-sign", key], input=msg.encode(),
+                             capture_output=True, timeout=10, check=True).stdout
+        tok = msg + "." + b64(der_to_raw(der))
+        with self.lock:
+            self._jwt = (time.time(), tok)
+        return tok
+
+    def _curl(self, token, env, note):
+        heads = ["authorization: bearer " + self.jwt(), "apns-topic: " + topic(), "apns-push-type: " + note["type"],
+                 "apns-priority: %d" % note["priority"], "apns-expiration: %d" % (int(time.time()) + 3600)]
+        if note.get("collapse"):
+            heads.append("apns-collapse-id: " + note["collapse"][:64])
+        body = json.dumps(note["payload"], ensure_ascii=False, separators=(",", ":"))
+        # 열쇠로 만든 표(authorization)는 명령 줄에 보이지 않게 표준 입력으로 넘긴다
+        r = subprocess.run(["/usr/bin/curl", "-sS", "--http2", "--max-time", "15", "-H", "@-", "-w", "\n%{http_code}",
+                            "--data-binary", body, "%s/3/device/%s" % (HOSTS[env], token)],
+                           input="\n".join(heads) + "\n", capture_output=True, text=True, timeout=25)
+        out, _, code = r.stdout.rpartition("\n")
+        try:
+            why = json.loads(out).get("reason", "") if out.strip() else ""
+        except ValueError:
+            why = out[:60]
+        return int(code) if code.strip().isdigit() else 0, why or r.stderr.strip()[:60]
+
+    def deliver(self, note):
+        sent = 0
+        with self.lock:
+            devs = self.devices()
+        keep, changed = [], False
+        for d in devs:
+            code, why = self.post_fn(d["token"], d["env"], note)
+            if code == 400 and why == "BadDeviceToken":   # 개발용(시험판)과 정식판 기기 번호는 서로 다른 곳으로 간다
+                other = "sandbox" if d["env"] == "production" else "production"
+                code, why = self.post_fn(d["token"], other, note)
+                if code == 200:
+                    d, changed = dict(d, env=other), True
+            if code == 410 or why in ("Unregistered", "BadDeviceToken"):
+                changed = True
+                continue
+            keep.append(d)
+            if code == 200:
+                sent += 1
+            else:
+                sys.stderr.write("[hub] apns %s %s\n" % (code, why))
+        try:   # 폰 연결(link.py)로 짝지은 폰: 같은 알림을 잠가서 중계로
+            import link
+            sent += link.from_note(note)
+        except Exception as e:
+            sys.stderr.write("[hub] link push %s\n" % type(e).__name__)
+        with self.lock:
+            if changed:
+                self._save(keep)
+            if sent:
+                self.last = {"ok": True, "why": "", "at": time.time()}
+            elif devs and note["type"] == "alert":
+                self.last = {"ok": False, "why": why or str(code), "at": time.time()}
+        return sent
+
+    # ---- 때맞춰 (notice.py 가 1분마다 부른다)
+    def warn_closing(self, now):
+        if not (self.store and self.ready()):
+            return
+        live = set()
+        for r in self.store.q("SELECT id, title, mac, more, expires FROM asks WHERE status='pending' AND expires IS NOT NULL"):
+            live.add(r["id"])
+            if r["id"] in self.warned or not (now < r["expires"] <= now + CLOSE_SEC):
+                continue
+            if '"src"' in (r["more"] or ""):   # 플롭 밖 세션의 카드는 끝 시각이 늘 짧게 밀려 늘 '곧 닫힘'처럼 보인다
+                continue
+            self.warned.add(r["id"])
+            self.send("ask", r["title"], "", {"id": r["id"], "level": 1, "open": "ask:%d" % r["id"], "nid": "ask-%d" % r["id"],
+                                              "closing": True, "mac": bool(r["mac"]), "say": say_of(r["more"])})
+        self.warned &= live
+
+    def flush_digest(self, now):
+        """조용한 시간이 끝났다: 모아 둔 것을 한 장으로."""
+        with self.lock:
+            held, self.held = self.held, {}
+        if not held or not self.ready() or not self.away(now):
+            return 0
+        parts = []
+        if held.get("done"):
+            parts.append("끝난 일 %d개" % held["done"])
+        if held.get("failed"):
+            parts.append("멈춘 일 %d개" % held["failed"])
+        rest = sum(v for k, v in held.items() if k not in ("done", "failed"))
+        if rest:
+            parts.append("다른 소식 %d개" % rest)
+        note = {"type": "alert", "priority": 5, "collapse": "night",
+                "payload": {"aps": {"alert": {"title": "밤사이 소식", "body": "밤사이 " + " · ".join(parts)}, "sound": SOUND[4],
+                                    "interruption-level": "active", "thread-id": "report"}, "level": 4, "nid": "night", "open": "today"}}
+        n = self.badge()
+        if n is not None:
+            note["payload"]["aps"]["badge"] = n
+        return self.deliver(note)
+
+    def test(self):
+        return self.send("test", "", "", {"level": 2, "open": "set", "nid": "test"})
+
+
+PUSH = Push()

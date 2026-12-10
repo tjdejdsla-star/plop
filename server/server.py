@@ -1,0 +1,2587 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""플롭 서버. 127.0.0.1 에만 열린다. 표준 라이브러리만 쓴다.
+
+켜기:  python3 server.py        (포트 8787, 쓰는 중이면 다음 번호)
+약속:  API.md
+"""
+from __future__ import annotations
+import base64, binascii, copy, hmac, html, json, os, queue, re, socket, subprocess, sys, threading, time, unicodedata
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs
+try:   # watch-1210 멈춤 살피기: kill -USR1 <pid> 하면 모든 스레드의 지금 위치가 server.log 에 남는다 (디버거·비밀번호 창 없이)
+    import faulthandler as _fh, signal as _sig
+    _fh.register(_sig.SIGUSR1, all_threads=True)
+except Exception:
+    pass
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import config, engines, controls, channels, route, notice  # noqa: E402
+import aboutme, dropin  # noqa: E402  나를 기억하기, 링크·파일 던지면 알아서
+import store as store_mod, usage, worker as worker_mod, autoallow, rules, remember, status, permissions  # noqa: E402
+import connectors, cloud  # noqa: E402  v1.13 바깥 연결
+import card as card_mod  # noqa: E402  알림 카드·오늘 자료 모양
+import minedue  # noqa: E402  v1.15.1 내 할 일의 기간
+import access_guard  # noqa: E402  보안 1130: 터널로 온 요청의 Cloudflare 로그인 증표를 직접 확인
+import hooks, plugins  # noqa: E402  조각이 끼어드는 자리, 붙는 조각 목록
+try:
+    import keylend  # noqa: E402  vault-1210 키 빌려주기(일 AI 에게 가짜 표, 문에서 진짜 키로 바꿔 끼움)
+except Exception:
+    keylend = None
+try:
+    import superpower  # noqa: E402  super-1210 슈퍼권한 모드(켜면 파일 고치기를 막지 않고, 쓴 곳을 일마다 남김)
+except Exception:
+    superpower = None
+try:
+    import find, sessions  # noqa: E402  찾기와 세션 현황 (v1.12). 파일이 없으면 그 기능만 빠진다
+except ImportError:
+    find = sessions = None
+
+VERSION = "1.16.17"  # 1.16.17: 대화 답 빠르게(talkfast-1203) - 대화·나누기는 Mac 플러그인·훅·스킬 없이 켜기(claude_code.lean_args, 설정 engines.claude.lean), 대화는 켜 둔 Claude 로 이어 묻기(engines/claudewarm.py, 설정 talk_warm·engines.claude.warm·warm_turns·warm_life_sec·warm_recycle_sec, 램 15% 아래면 끔), 대화 둘까지 동시에(talk_parallel), 현황 글 한 번만. 1.16.16: 결과 화면 단추를 결과에 맞게(nextact.py) - state.done[].next·GET /jobs/:id 의 job.next·멈춘 일 jobs[].next, 일 지시문 끝 "다음:" 줄(없으면 가벼운 모델이 한 번 채움). 1.16.15: 만져서 고치기(/playground, 화면 값을 슬라이더로 만지면 고칠 지시로 맡김)·저절로 다듬기(/tune, 점수를 재며 고치고 나빠지면 되돌리기를 사본에서 되풀이). 1.16.14: 1.16.14: 줄의 지금 단계 한 줄(now-1203) - GET /threads·/threads/:id·/projects/cards 의 줄에 now(하는 중이면 그 일의 jobs[].now, 답을 기다리면 "답을 기다려요", 차례면 "차례를 기다려요", 끝난 줄은 빈 글)와 now_ai(지금 단계 AI 갈래), 앞 일이 하는 중이면 줄도 하는 중. 1.16.13: 1.16.13: 같은 대상은 한 프로젝트 - 이름 끝의 하는 일의 종류(고치기·디자인·작업…)를 떼고 견줘 같은 프로젝트로("플롭 고치기" = "플롭"), 새 프로젝트는 대상 이름으로, 갈라져 있던 것은 켤 때 하나로 합침. 1.16.12: 바로잡는 말과 붙은 사진 - "(프로젝트: 이름)"은 쓴 자리일 뿐 대상으로 프로젝트를 고름, 붙은 사진은 대상일 수도 예시일 수도(화면 캡처 표시), 앞 일을 잘못 알아들었다고 바로잡으면 새 일로 따로 하지 않고 앞 일을 멈춘 뒤 새 일이 한 줄에서 이어받음(줄은 바로잡은 프로젝트로), 미션으로 나눈 일도 앞 일 목록에. 1.16.11: 한 줄 나누기(dispatch.py) - 프로젝트 카드(목적·최근 줄), 줄(한 갈래의 대화와 일), 나누는 AI 가 프로젝트·줄을 함께 고름(plan.md line·topic_about), 한 번짜리는 후보로 두었다 두 번째에 프로젝트로, 대화도 뒤에서 줄에 묶음, 줄 안 단계별 AI(runs), GET /threads·/threads/:id·/projects/cards, POST /threads/:id/move·rename. 1.16.9: 습관 맞춰 알아듣기 - 답할지 넘길지는 말의 꼴이 아니라 바라는 것으로(되어 있기를 바라면 일, 사람에게 방법을 떠넘기지 않음, 짧은 대답은 앞 맥락의 일로), 앱이 붙이는 "(프로젝트: 이름)"은 가를 때 떼고 일·대화엔 붙임, 주소나 다른 일이 함께인 "자료 찾아줘"는 Mac 파일 찾기가 아니라 일로, 시키는 말과 한 글의 "…도 알려 줘"는 그 일의 보고로, "직접 하라고" 같은 다시 시키는 말은 일로. 1.16.8: Gemini 대화 빠르게 - 인터넷이 필요할 때만 도구(시키지 않아도 웹·파일을 뒤져 30~70초 걸리던 것), agy 를 켜 둔 채 이어 묻기(engines/agy.py WarmRun, 설정 engines.gemini.warm·warm_keep_sec·warm_turns), 대화 모델 Hydrogen Low(조사·영상·긴 글은 그 모델). 1.16.7: AI 나눠 쓰기 - 대화의 빠른 길(Claude Sonnet)은 짧은 물음·현황·Mac·코드만, 조사·글·생각·추천·영상 이야기는 카드대로(대개 Gemini, 대화 모델 Neon Medium, by_role), 첫 글자가 40초 없으면 다음 AI 가 이어받음(talk_first_wait), 대화 기본은 다시 Sonnet. 1.16.6: 하네스 손보기 - 일 지시문은 사용자 원문이 기준(나누기 AI 의 정리는 참고), 맡기기 직전 대화를 일·나누기 AI 에게 함께, 대화는 Opus(보통 노력)가 먼저, Claude 노력 한 칸 올림(보통 일 high), 시키는 말 끝의 "알려줘"는 일로, 대화 AI 가 확인 못 할 것은 일로 넘김. 1.16.4: 핀터레스트 주소 읽기(pinterest.py, 로그인 없이 공개 페이지만) - 핀·보드·pin.it 을 플롭이 미리 읽고 그림을 받아 두어(작업실/첨부/핀터레스트/) AI 가 직접 봄, 움직이는 그림·영상 핀은 장면 몇 장(gifshot.swift·videoshot.swift), "보낸 핀터레스트 자료"는 최근 48시간 보낸 핀(drop.pinterest=false 로 끔). 1.16.3: 일 카드에 쓸 모델과 노력(pick.model_label·effort_label·effort_step·effort_of). 1.16.2: 물음표 든 말은 대화로, 이미 한 일은 내 할 일 아님, 일 난이도에 맞춘 Claude 노력(--effort)과 Gemini 모델, 하던 대화는 그 AI 가 잇기. 1.16.1: 내 할 일의 기간(AI 가 남긴 할 일은 저절로, 사람은 POST /mine/:id/due 로 정하기, state.mine[].due.by). 1.16.0: 시안 고르기(drafts.py) - 만들기 부탁은 서로 다른 시안 여러 개, 고르면(POST /jobs/:id/pick) 그 안으로 이어서 마무리, 다시 만들기, 글로 고르기. 1.15.1: 1.15.1: 끝난 일 보고 문지기(outgate.py) - 한국어만·세 문장·Flop→플롭·내 할 일 거르기, 걸리면 가벼운 모델로 한 번 고쳐 쓰기, 끝남 카드는 전과 후(state.done[].report), 열어 보기는 근거·AI 마지막 말(/jobs/:id 의 report), 보고 수준 초급자·중급자·고급자(report_level, /report/level). 1.15.0: 말 나누기 정확도(rules.py 규칙, tests/route_eval.py 정답 세트), 내 할 일의 때(state.mine[].due), 이번 주 맞힌 비율(state.route.week, /route/week), 대화 답은 빠른 AI 로(talk_fast). 1.14.0: 1.14.0: 말 나누기(talkroute.py) - 받은 말이 대화·일·내 할 일 중 어디로 갔는지 한 번만 알림(/capture 의 route, event: route), 옮기기(/reroute)와 기억, 미리 보기(/guess), 일·내 할 일로 간 말도 대화 기록에(extra.trace). 1.13.3: 1.13.3: 영상 볼 때 제목·채널·길이도 넘김. 1.13.2: 유튜브는 내려받아(yt-dlp, 화면·소리 따로) Gemini 가 파일로 보고 바로 지움, API 안 씀(drop.youtube=download, drop.dl). 1.13.2: 유튜브는 내려받아(yt-dlp, 화면·소리 따로) Gemini 가 파일로 보고 바로 지움, API 안 씀(drop.youtube=download, drop.dl). 1.13.1: 유튜브는 Gemini API 로 직접 봄(drop.youtube, drop.api, 보내는 것은 주소와 보는 방법뿐). 1.13: 나를 기억하기(aboutme.py, /me, state.me), 링크·파일을 던지면 알아서(dropin.py, 유튜브는 영상을 받을 수 있는 AI 가 직접 봄, 문서 첨부와 글 뽑기). 1.12: 찾기 알아듣기(Mac 파일·사진·플롭 기록은 AI 없이 바로, 인터넷은 대화로), 가벼운 부탁은 대화로 바로 답(jobs.kind=quick), 세션 현황(state.sessions, /sessions)과 메모리 알림, 최근 스크린샷 붙이기, /find·/found·/wanted, 첨부 10개. 1.11.6: 플롭 밖 AI 세션(Claude Code·Codex)의 허락 요청도 카드로(tools/ai_hook.py, asks[].src). 1.11.5: 플롭 자체를 고쳐 달라는 말을 적어만 두지 않고 바로 '플롭 고치기' 일로 돌림(feedback_mode, 한 일에서 한 번 허락하면 그 일의 플롭 코드 고치기는 묻지 않음, 서버 코드를 고쳤으면 일이 없을 때 스스로 다시 켬). Claude 모델을 일의 난이도로 고르고(by_level) Fable 처럼 모델만의 한도가 차면 다음 모델로(ladder, engines[].models_cool). 1.11.4: 램 문지기(ramgate.py). 램이 모자라면 한 번에 하나씩, 거의 없으면 새 일을 기다리게 하고 state.ram 으로 알림. 1.11.3: 확인 카드에 어느 일에서·무엇을 하려는지·허용하면 어떻게 되는지(asks[].job·say·does·if_yes·if_no·detail). 1.10.1: 카드 처음 값을 모델별 조사 자료로 채움(근거 함께), 특기에 정도(1·0.5), 같은 AI 안에서 일에 맞는 모델 고르기(by_kind, pick.model). 1.10: AI 능력 카드(cards.json·스스로 알아내기·설정에서 고치기)와 부탁에 필요한 것을 맞춰 고르고, 결과(실패·좋아요·별로)로 배움. 1.9: 부탁마다 가장 잘할 AI 고르기, 고른 까닭 한 줄(pick.why). 1.9.1: 웹 읽기 반복문·case 에 카드가 뜨던 것 고침·asks[].can_always
+AGENT_ID = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+DATA = os.environ.get("HUB_DATA") or os.path.join(HERE, "data")
+FIX_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
+FIX_NOTE = "이 일에서 허락한 플롭 고치기"
+MAX_BODY = 64 * 1024
+MAX_TEXT = 8000
+MAX_UPLOAD = 100 * 1024 * 1024  # /capture 에 사진·음성·영상을 실어 보낼 때 (base64 라 원래보다 1.33배). 바깥 연결(cloudflared)이 한 요청 100MB 까지
+MAX_FILE = 20 * 1024 * 1024
+MAX_VIDEO = 70 * 1024 * 1024   # 플롭-238: 영상 하나. 받고 장면·기록만 남긴 뒤 원본은 지운다
+VIDEO_TYPES = {"video/mp4": ("영상", ".mp4"), "video/quicktime": ("영상", ".mov"), "video/x-m4v": ("영상", ".m4v")}
+VIDEOSHOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "videoshot.swift")
+MAX_FILES = 10   # v1.12: 6 → 10 ("최근 스크린샷 10장"을 앱이 함께 보낼 수 있게)
+ATT_TYPES = {"image/jpeg": ("사진", ".jpg"), "image/png": ("사진", ".png"), "image/webp": ("사진", ".webp"), "image/gif": ("사진", ".gif"),
+             "audio/webm": ("음성", ".webm"), "audio/mp4": ("음성", ".m4a"), "audio/x-m4a": ("음성", ".m4a"), "audio/m4a": ("음성", ".m4a"),
+             "audio/aac": ("음성", ".aac"), "audio/mpeg": ("음성", ".mp3"), "audio/wav": ("음성", ".wav"), "audio/x-wav": ("음성", ".wav"),
+             "audio/ogg": ("음성", ".ogg")}
+ATT_MARK = "\n\n[첨부]\n"  # worker.py 도 이 표시로 첨부 부분을 찾는다
+
+
+RID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+
+
+class SentOnce:
+    """플롭-189: /capture 의 보내기 번호(rid)를 잠깐 기억한다. 답이 폰에 닿지 못해 폰이 같은 번호로 다시 보내면
+    글·첨부를 다시 넣지 않고 처음 답을 그대로 준다. 처음 것이 아직 처리 중이면 끝날 때까지(최대 wait 초) 기다린다."""
+
+    def __init__(self, keep=300, wait=60):
+        self.keep, self.wait, self.lock, self.items = keep, wait, threading.Lock(), {}
+
+    def begin(self, rid):
+        """처음 보는 번호면 None(이제 처리하라). 이미 끝난 번호면 그때의 답."""
+        with self.lock:
+            got = self.items.get(rid)
+            if got is None:
+                self.items[rid] = [threading.Event(), None]
+                while len(self.items) > self.keep:
+                    self.items.pop(next(iter(self.items)))
+                return None
+        got[0].wait(self.wait)
+        if got[1] is None:
+            raise Bad(409, "앞서 보낸 것을 아직 받는 중이에요. 잠시 뒤 목록을 확인해 주세요.")
+        return copy.deepcopy(got[1])
+
+    def done(self, rid, out):
+        with self.lock:
+            got = self.items.get(rid)
+        if got:
+            got[1] = copy.deepcopy(out)
+            got[0].set()
+
+    def drop(self, rid):
+        with self.lock:
+            got = self.items.pop(rid, None)
+        if got:
+            got[0].set()
+
+
+SENT = SentOnce()
+
+
+def save_files(files, work_dir):
+    """첨부(사진·음성)를 작업실/첨부/날짜/ 에 저장하고, AI 에게 줄 [첨부] 글 덩어리를 돌려준다.
+    파일 이름은 받은 이름을 쓰지 않고 서버가 정한다. 내용은 로그에 남기지 않는다."""
+    if not isinstance(files, list) or not files:
+        return ""
+    if len(files) > MAX_FILES:
+        raise Bad(400, "첨부는 한 번에 %d개까지예요." % MAX_FILES)
+    got = []
+    for f in files:  # 모두 확인한 뒤에 쓴다 (하나라도 틀리면 아무것도 남기지 않음)
+        if not isinstance(f, dict):
+            raise Bad(400, "첨부 형식이 맞지 않아요.")
+        typ = str(f.get("type") or "").split(";")[0].strip().lower()
+        kind = ATT_TYPES.get(typ) or VIDEO_TYPES.get(typ) or dropin.doc_kind(f)   # 문서: pdf·한글·워드·엑셀·파워포인트·글
+        if not kind:
+            raise Bad(415, "사진, 영상, 음성, 문서(pdf·한글·워드·엑셀·파워포인트·글) 파일만 첨부할 수 있어요.")
+        try:
+            raw = base64.b64decode(str(f.get("data") or ""), validate=True)
+        except (ValueError, binascii.Error):
+            raise Bad(400, "첨부 파일을 읽지 못했어요.")
+        if not raw:
+            raise Bad(400, "첨부 파일이 비어 있어요.")
+        if kind[0] == "영상":
+            if len(raw) > MAX_VIDEO:
+                raise Bad(413, "영상 하나는 70MB 까지예요. 짧게 잘라 보내 주세요.")
+        elif len(raw) > MAX_FILE:
+            raise Bad(413, "첨부 파일 하나는 20MB 까지예요.")
+        tr = f.get("transcript")
+        got.append((kind, raw, " ".join(tr.split())[:4000] if isinstance(tr, str) else ""))
+    folder = os.path.join(work_dir, config.workshop(), "첨부", time.strftime("%Y-%m-%d"))
+    os.makedirs(folder, exist_ok=True)
+    stamp, lines = time.strftime("%H%M%S"), []
+    for n, (kind, raw, tr) in enumerate(got, 1):
+        p = os.path.join(folder, "%s-%d%s" % (stamp, n, kind[1]))
+        k = 2
+        while os.path.exists(p):
+            p = os.path.join(folder, "%s-%d-%d%s" % (stamp, n, k, kind[1]))
+            k += 1
+        with open(p, "wb") as fh:
+            fh.write(raw)
+        if kind[0] == "영상":
+            lines.append(video_record(p, len(raw)))
+            continue
+        line = "- %s: %s" % (kind[0], p)
+        if kind[0] == "음성":
+            line += "\n  받아쓴 글: " + (tr or "없음 (화면에서 받아쓰지 못했다. 이 Mac 에는 음성 받아쓰기 도구가 없으니, 듣지 못했다고 솔직히 말한다)")
+        if kind[0] == "문서":
+            line += dropin.doc_line(p)   # 글만 뽑아 옆에 .txt 로 둔다
+        lines.append(line)
+    return ATT_MARK + "\n".join(lines) + "\n(사진은 Read 도구로 그 파일을 열어 내용을 직접 보고 처리한다.)"
+
+
+def video_record(p, size):
+    """플롭-238: 받은 영상에서 장면 몇 장과 길이·크기·찍은 때를 뽑아 기록(.md)으로 남기고 원본은 지운다(사용자 요청: 용량).
+    원본이 다시 필요하면 AI 가 사용자에게 영상을 다시 보내 달라고 한다. 열 수 없는 영상이면 지우고 415."""
+    base = os.path.splitext(p)[0]
+    info = {}
+    try:
+        out = subprocess.run(["/usr/bin/swift", VIDEOSHOT, p, base + "-장면", "4"], capture_output=True, text=True, timeout=180).stdout
+        info = json.loads(out.strip().splitlines()[-1]) if out.strip() else {}
+    except (OSError, subprocess.SubprocessError, ValueError):
+        info = {}
+    os.remove(p)   # 원본은 장면·기록을 만든 뒤 바로 지운다 (성공이든 실패든 남기지 않음)
+    shots = [s for s in info.get("shots") or [] if os.path.isfile(s)]
+    if not shots:
+        raise Bad(415, "이 영상은 열지 못했어요. mp4·mov 영상인지 확인해 주세요.")
+    rec = base + "-영상기록.md"
+    sec = float(info.get("seconds") or 0)
+    with open(rec, "w", encoding="utf-8") as fh:
+        fh.write("# 받은 영상 기록\n\n"
+                 "- 받은 때: %s\n- 원래 파일: %s (%.1fMB) — 원본은 받은 즉시 지움\n- 길이: %d분 %d초\n- 화면: %s×%s\n- 찍은 때: %s\n- 소리: %s\n- 장면:\n%s\n\n"
+                 "## 내용\n(비어 있으면 위 장면 그림을 Read 로 보고 판단한다)\n\n"
+                 "원본이 다시 필요하면 사용자에게 같은 영상을 다시 보내 달라고 한다.\n"
+                 % (time.strftime("%Y-%m-%d %H:%M"), os.path.splitext(p)[1].lstrip("."), size / 1048576, sec // 60, sec % 60,
+                    info.get("width"), info.get("height"), info.get("made") or "모름", "있음 (이 Mac 은 소리를 듣지 못함)" if info.get("sound") else "없음",
+                    "\n".join("  - " + s for s in shots)))
+    return ("- 영상 (원본은 받은 즉시 지움): 기록 %s\n  장면 %d장: %s\n"
+            "  장면을 Read 로 보고 무슨 영상인지 판단해 답한다. 파일을 고칠 수 있는 일이면 기록 파일의 '## 내용' 아래에 두세 줄 적는다(못 고치면 그 말은 하지 않는다). "
+            "나중에 이 영상을 물으면 이 기록과 장면으로 답하고, 원본이 꼭 필요하면 사용자에게 영상을 다시 보내 달라고 한다.") % (rec, len(shots), ", ".join(shots))
+
+STORE = None
+WORKER = None
+CLIENTS = set()
+CLIENTS_LOCK = threading.Lock()
+_dirty = threading.Event()
+
+
+class Bad(Exception):
+    def __init__(self, code, msg):
+        self.code, self.msg = code, msg
+
+
+def allowed_hosts():
+    hosts = {"127.0.0.1", "localhost", "[::1]"}
+    try:
+        with open(os.path.join(DATA, "hosts.txt"), encoding="utf-8") as f:
+            hosts |= {l.strip().lower() for l in f if l.strip() and not l.startswith("#")}
+    except OSError:
+        pass
+    return hosts
+
+
+def shortcut_key():
+    try:   # vault-1210: 키 보관소로 옮겼으면 거기서(옛 파일은 지워도 됨)
+        import keybox
+        v = keybox.get("shortcut.key")
+        if v:
+            return v.strip()
+    except Exception:
+        pass
+    try:
+        with open(os.path.join(DATA, "shortcut.key"), encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return None
+
+
+def broadcaster():
+    """상태가 바뀌면 열려 있는 화면 모두에 전체 상태를 보낸다."""
+    while True:
+        _dirty.wait()
+        time.sleep(0.05)
+        _dirty.clear()
+        try:
+            data = json.dumps(full_state(), ensure_ascii=False)
+        except Exception:
+            continue
+        push("state", data)
+
+
+def push(event, data):
+    with CLIENTS_LOCK:
+        for q in list(CLIENTS):
+            try:
+                q.put_nowait((event, data))
+            except queue.Full:
+                pass
+
+
+_LINK_OK = {"screen": re.compile(r"^https://[A-Za-z0-9.-]+(:\d+)?(/[^\s\"'<>]*)?$"),
+            "vnc": re.compile(r"^vnc://[A-Za-z0-9.-]+(:\d+)?$")}
+
+
+def hub_links():
+    """설정 파일의 links 에서 화면에 내려 줄 주소만 고른다 (v1.7.1).
+    screen 은 https:// 만, vnc 는 vnc://호스트[:포트] 만. 없으면 None."""
+    try:
+        raw = config.get().get("links")
+    except Exception:
+        raw = None
+    out = {}
+    if isinstance(raw, dict):
+        for k, rx in _LINK_OK.items():
+            v = raw.get(k)
+            if isinstance(v, str) and len(v) <= 200 and rx.match(v):
+                out[k] = v
+    return out or None
+
+
+def current_port():
+    """지금 이 서버가 연 포트 (data/port)."""
+    with open(os.path.join(DATA, "port")) as f:
+        return int(f.read())
+
+
+HOOKS = hooks.known("server", hooks.table(("full_state",)))   # hooks.post(server, "full_state", fn)
+
+
+def full_state():
+    """화면에 보내는 state. 조각이 붙인 다듬기(hooks)까지 거친 것."""
+    out = _full_state_core()
+    if HOOKS["full_state"]["post"]:
+        out = hooks.run_post(HOOKS, "full_state", out)
+    return out
+
+
+def _full_state_core():
+    """화면에 보내는 state. GET /state 와 /events 흐름이 똑같이 씀 (v1.6.2).
+    끝난 일에 보여 줄 수 있는 결과 파일이 있으면 file 과 thumb 을 붙인다."""
+    out = STORE.state()
+    try:
+        shots = H._shots([d.get("id") for d in out.get("done") or []])
+    except Exception:
+        shots = {}
+    for d in out.get("done") or []:
+        try:
+            f = (H._result_file(d.get("path")) or H._media_file(d.get("path"))) if d.get("id") else None
+        except Exception:
+            f = None
+        if f:
+            d["file"] = {"url": "/jobs/%s/file" % d["id"], "kind": f[1], "name": os.path.basename(f[0])}
+            if f[1] == "audio" and os.path.splitext(f[0])[1].lower() in (".caf", ".aiff", ".aif"):
+                d["file"]["play_url"] = "/jobs/%s/file?play=1" % d["id"]
+            if f[1] != "audio":
+                d["thumb"] = "/done/%s/thumb" % d["id"]
+        try:
+            if d.get("id") and H._explain_file(d.get("path")):
+                d["explain"] = "/done/%s/explain" % d["id"]   # plopfix-86: 결과를 그림으로도 설명
+        except Exception:
+            pass
+        pairs = shots.get(d.get("id"))
+        if pairs:   # plopfix-341: 고친 앱의 전후 실제 화면. 설명 그림 자리(explain)에는 전후를 한 장에 붙인 그림을 넣어 앱을 새로 넣지 않아도 보이게 한다
+            d["shots"] = H._shots_public(d["id"], pairs)
+            if d.get("explain"):
+                d["diagram"] = d["explain"]
+            d["explain"] = "/done/%s/shots" % d["id"]
+            d["thumb"] = "/done/%s/thumb" % d["id"]
+            if (d.get("file") or {}).get("kind") == "text":
+                # shortcut: 지금 아이폰 앱은 글 결과(.md)가 있으면 그림 대신 글을 먼저 보인다. 이름에서 .md 를 떼면 그림이 보인다. 앱이 shots 를 읽게 되면 이 줄을 지운다
+                d["file"]["name"] = os.path.splitext(d["file"]["name"])[0]
+    links = hub_links()
+    if links:
+        out["links"] = links
+    out["me"] = aboutme.brief(STORE)   # 기억해 둔 것의 수 (목록은 GET /me)
+    try:
+        import notifseen
+        out["notif_seen"] = notifseen.get(STORE)   # 12-03 통합 알림 읽음(at·asks), 아이폰·맥이 같이 씀
+    except Exception:
+        pass
+    try:
+        import outgate
+        out["report_level"] = outgate.level()   # 1.15.1 보고 수준 easy·mid·pro (화면이 위치·AI 말을 보일지 정함)
+    except Exception:
+        pass
+    try:
+        ss = sessions_state()
+        if ss:
+            out["sessions"] = ss   # 이 컴퓨터에 열려 있는 AI 세션 (v1.12)
+    except Exception:
+        pass
+    try:  # v1.13 바깥 연결: 클라우드 작업은 세션 현황 옆에 따로 (이 Mac 의 세션과 섞지 않는다)
+        out["connectors"] = [{k: i[k] for k in ("kind", "label", "state")} for i in connectors.status()["items"]]
+        c = cloud.summary()
+        if c["at"]:
+            out["cloud"] = dict({k: c[k] for k in ("total", "busy", "wait", "idle", "at", "age", "stale", "line")}, items=c["items"][:20])
+    except Exception:
+        pass
+    return out
+
+
+# ---- 세션 현황과 메모리 알림 (v1.12). AI 를 쓰지 않는다. 아무것도 끄지 않고 알리기만 한다.
+_LOW = {"n": 0, "on": False, "since": 0, "text": ""}
+
+
+def _sess_conf():
+    c = config.get().get("sessions")
+    return c if isinstance(c, dict) else {}
+
+
+def sessions_state(fresh=False):
+    """state.sessions: {"total","busy","wait","idle","mem_free"?,"line","items":[…],"low"?:{"text","since"}}. 꺼 두었으면 None."""
+    if sessions is None or _sess_conf().get("show", True) is False:
+        return None
+    s = sessions.summary(fresh=fresh)
+    out = {k: s[k] for k in ("total", "busy", "wait", "idle")}
+    if s.get("mem_free") is not None:
+        out["mem_free"] = s["mem_free"]
+    line = "세션 %d개" % s["total"] if s["total"] else "열려 있는 세션 없음"
+    if s["busy"]:
+        line += " · 일하는 중 %d개" % s["busy"]
+    if s["wait"]:
+        line += " · 답 기다림 %d개" % s["wait"]
+    out["line"] = line
+    out["items"] = s["items"][:30]
+    if _LOW["on"]:
+        out["low"] = {"text": _LOW["text"], "since": time.strftime("%H:%M", time.localtime(_LOW["since"]))}
+    return out
+
+
+def _mem_watch(s):
+    """메모리가 두 번 잇달아 모자라면 '지금' 화면의 세션 줄에 알리고(state.sessions.low), 세 시간에 한 번은 대화에도 적는다."""
+    conf = _sess_conf()
+    if conf.get("alert", True) is False:
+        return
+    ram = None
+    try:
+        ram = WORKER.ram_state() if WORKER else None   # 램 문지기(v1.11.4)가 모자란다고 보면 그것을 따른다
+    except Exception:
+        pass
+    pct = s.get("mem_free")
+    try:
+        thr = float(conf.get("low_mem", 8))
+    except (TypeError, ValueError):
+        thr = 8.0
+    low = bool(ram) or (pct is not None and pct <= thr)
+    if not low:
+        _LOW["n"] = 0
+        if _LOW["on"]:
+            _LOW.update(on=False, text="")
+            _dirty.set()
+        return
+    _LOW["n"] += 1
+    if _LOW["n"] < 2 or _LOW["on"]:
+        return
+    idle = sorted([x for x in s["items"] if x["state"] == "idle"], key=lambda x: -(x["moved"] or 0))
+    left = ("남은 램 %.1fGB" % ram["avail_gb"]) if ram and ram.get("avail_gb") is not None else (("남은 메모리 %d%%" % pct) if pct is not None else "")
+    text = "Mac 메모리가 모자라요" + ((" (%s)" % left) if left else "") + "."
+    _LOW.update(on=True, since=time.time(), text=text)
+    _dirty.set()
+    now = time.time()
+    try:
+        gap = float(conf.get("alert_gap_min", 180)) * 60
+    except (TypeError, ValueError):
+        gap = 10800
+    if now - float(STORE.get("mem_alert_at") or 0) < gap:
+        return
+    STORE.set("mem_alert_at", now)
+    msg = text
+    if s["total"]:
+        msg += " 열려 있는 AI 세션 %d개 가운데 %d개가 쉬고 있어요." % (s["total"], len(idle))
+    if idle:
+        msg += " 가장 오래 쉰 것: " + ", ".join("%s(%s)" % (x["name"][:24], sessions._ago(x["moved"])) for x in idle[:3]) + "."
+        msg += " 안 쓰는 세션을 Mac 에서 닫으면 여유가 생겨요."
+    msg += " plop 은 아무것도 끄지 않아요."
+    STORE.add_talk("hub", msg, extra={"sessions": {"low": True, "idle": [{"id": x["id"], "name": x["name"], "where": x["where"], "moved": x["moved"]} for x in idle[:5]]}})
+    STORE.changed()
+    try:
+        STORE.notify("alert", "Mac 메모리가 모자라요", msg, {"sessions": True, "level": 3, "open": "talk", "nid": "mem"})
+    except Exception:
+        pass
+
+
+def session_watcher(every=10):
+    """세션이 생기거나 끝나거나 상태가 바뀌면 화면에 알린다."""
+    last = None
+    while True:
+        time.sleep(every)
+        try:
+            if sessions is None or _sess_conf().get("show", True) is False:
+                continue
+            s = sessions.summary()
+            sig = (s["total"], s["busy"], s["wait"], tuple((x["id"], x["state"]) for x in s["items"]))
+            if sig != last:
+                last = sig
+                _dirty.set()
+            _mem_watch(s)
+        except Exception as e:
+            sys.stderr.write("[hub] session watch error %s\n" % type(e).__name__)
+
+
+class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server_version = "hub/" + VERSION
+
+    def log_message(self, fmt, *args):  # 받은 글 내용은 로그에 남기지 않는다 (주소와 결과 번호만)
+        if os.environ.get("HUB_LOG"):
+            sys.stderr.write("[hub] %s %s\n" % (self.command, self.path.split("?")[0]))
+
+    # ---- 공통
+    def send_json(self, obj, code=200):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Hub-Api", "1")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def fail(self, code, msg):
+        self.close_connection = True
+        self.send_json({"ok": False, "error": msg}, code)
+
+    def via_tunnel(self):
+        return bool(self.headers.get("Cf-Connecting-Ip") or self.headers.get("X-Forwarded-For") or self.headers.get("Cf-Ray"))
+
+    def guard(self, write):
+        host = (self.headers.get("Host") or "").lower()
+        name = re.sub(r":\d+$", "", host)
+        if name not in allowed_hosts():
+            raise Bad(403, "허용되지 않은 주소로 들어왔어요.")
+        if self.via_tunnel() and not access_guard.gate(self.headers, self.command, self.path):
+            raise Bad(403, "로그인 확인이 안 됐어요. 다시 로그인해 주세요.")   # 보안 1130 (기본은 기록만, config access.mode)
+        if write:
+            origin = self.headers.get("Origin")
+            if origin and urlparse(origin).netloc.lower() != host:
+                raise Bad(403, "다른 사이트에서 보낸 요청은 받지 않아요.")
+            ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if ctype != "application/json":
+                raise Bad(415, "Content-Type 은 application/json 이어야 해요.")
+
+    def guard_internal(self):
+        if self.via_tunnel() or self.client_address[0] not in ("127.0.0.1", "::1"):
+            raise Bad(403, "안쪽 통로는 Mac 안에서만 쓸 수 있어요.")
+
+    def body(self, limit=MAX_BODY):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > limit:
+            raise Bad(413, "글이 너무 길어요.")
+        raw = self.rfile.read(n) if n else b"{}"
+        try:
+            d = json.loads(raw.decode("utf-8") or "{}")
+        except ValueError:
+            raise Bad(400, "JSON 형식이 아니에요.")
+        if not isinstance(d, dict):
+            raise Bad(400, "JSON 객체여야 해요.")
+        return d
+
+    def route(self, method):
+        u = urlparse(self.path)
+        path, qs = u.path.rstrip("/") or "/", parse_qs(u.query)
+        if keylend and u.path.startswith(keylend.PREFIX):   # vault-1210 키 빌려주기 문: 답을 스스로 흘려 쓴다
+            try:
+                name = re.sub(r":\d+$", "", (self.headers.get("Host") or "").lower())
+                if name not in allowed_hosts():
+                    raise Bad(403, "허용되지 않은 주소로 들어왔어요.")
+                keylend.serve(self, method)
+            except Bad as e:
+                self.fail(e.code, e.msg)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except Exception as e:
+                sys.stderr.write("[hub] keylend %s: %s\n" % (method, type(e).__name__))
+                try:
+                    self.fail(500, "키 보관소 문에서 문제가 생겼어요.")
+                except Exception:
+                    pass
+            return
+        try:
+            self.guard(method not in ("GET", "HEAD"))
+            if path.startswith("/internal/"):
+                self.guard_internal()
+            fn = None
+            for pat, m, f in ROUTES:
+                mt = re.match("^" + pat + "$", path)
+                if mt and (m == method or (method == "HEAD" and m == "GET")):
+                    fn, args = f, mt.groups()
+                    break
+            if not fn:
+                raise Bad(404, "그런 주소는 없어요.")
+            out = fn(self, qs, *args)
+            if out is not None:
+                self.send_json(out)
+        except Bad as e:
+            self.fail(e.code, e.msg)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as e:
+            sys.stderr.write("[hub] error %s %s: %s\n" % (method, path, type(e).__name__))
+            try:
+                self.fail(500, "서버 안에서 문제가 생겼어요.")
+            except Exception:
+                pass
+
+    def do_GET(self):
+        self.route("GET")
+
+    def do_HEAD(self):
+        self.route("HEAD")
+
+    def do_POST(self):
+        self.route("POST")
+
+    def do_PUT(self):   # vault-1210
+        self.route("PUT")
+
+    def do_PATCH(self):
+        self.route("PATCH")
+
+    def do_DELETE(self):
+        self.route("DELETE")
+
+    # ---- 화면
+    def r_index(self, qs):
+        p = os.path.join(HERE, "web", "index.html")
+        try:
+            with open(p, "rb") as f:
+                html = f.read()
+        except OSError:
+            html = "<meta charset=utf-8><title>plop</title><p>화면 파일이 아직 없어요. hub/web/index.html 에 넣어 주세요.</p>".encode("utf-8")
+        tag = b'<script>window.HUB_API=""</script>'
+        m = re.search(br"<head[^>]*>", html[:4096], re.I)  # 온전한 문서면 <head> 바로 뒤에, 아니면 맨 앞에
+        body = (html[:m.end()] + tag + html[m.end():]) if m else (tag + b"\n" + html)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    FONT_TYPES = {
+        ".woff2": "font/woff2",
+        ".woff": "font/woff",
+        ".ttf": "font/ttf",
+        ".otf": "font/otf",
+    }
+    _FONT_CACHE = {}
+
+    def r_font(self, qs, name):
+        """web/fonts/ 아래 분리된 글꼴 파일 서빙 (브라우저 캐시·ETag 적용)."""
+        if ".." in name or "/" in name or "\\" in name:
+            raise Bad(404, "그 글꼴 파일을 찾지 못했어요.")
+        ext = os.path.splitext(name)[1].lower()
+        ctype = self.FONT_TYPES.get(ext)
+        if not ctype:
+            raise Bad(404, "지원하지 않는 글꼴 형식이에요.")
+        fonts_dir = os.path.realpath(os.path.join(HERE, "web", "fonts"))
+        p = os.path.realpath(os.path.join(fonts_dir, name))
+        if not p.startswith(fonts_dir + os.sep) or not os.path.isfile(p):
+            raise Bad(404, "그 글꼴 파일을 찾지 못했어요.")
+        try:
+            st = os.stat(p)
+            key = (p, st.st_mtime_ns, st.st_size)
+            cached = self._FONT_CACHE.get(p)
+            if cached and cached[0] == key:
+                etag, body = cached[1], cached[2]
+            else:
+                import hashlib
+                with open(p, "rb") as fh:
+                    body = fh.read()
+                etag = '"%s"' % hashlib.sha256(body).hexdigest()[:16]
+                self._FONT_CACHE[p] = (key, etag, body)
+        except OSError:
+            raise Bad(404, "그 글꼴 파일을 찾지 못했어요.")
+        inm = (self.headers.get("If-None-Match") or "").strip()
+        if inm and (inm == etag or inm == "*" or etag in [x.strip() for x in inm.split(",")]):
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("ETag", etag)
+        self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def r_health(self, qs):
+        out = {"ok": True, "version": VERSION, "api": 1, "worker": WORKER.status(), "claude": "found" if WORKER.claude else "missing",
+               "engines": {e["name"]: ("ok" if e["ok"] else "missing") for e in engines.overview()["engines"]}}
+        if config.error():
+            out["config_error"] = config.error()
+        try:
+            ram = WORKER.ram_state()
+            if ram:
+                out["ram"] = ram   # 램이 모자라 새 일을 늦추는 중 (v1.11.4)
+        except Exception:
+            pass
+        links = hub_links()
+        if links:
+            out["links"] = links
+        return out
+
+    def r_state(self, qs):
+        if (qs.get("refresh") or [""])[0] in ("1", "true", "yes"):
+            try:
+                import aiusage
+                if aiusage.ON:
+                    threading.Thread(target=aiusage.refresh, args=(STORE,), kwargs={"force_account": True}, daemon=True).start()
+            except Exception:
+                pass
+        return full_state()
+
+    def send_plain(self, text):
+        body = text.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    # ---- 세션 현황, 찾기 (v1.12)
+    def r_sessions(self, qs):
+        ss = sessions_state(fresh=True) if sessions is not None else None
+        if ss is None:
+            return {"ok": True, "off": True, "total": 0, "items": []}
+        return dict(ss, ok=True, text=sessions.text())
+
+    def r_find(self, qs):
+        """GET /find?q=찾을 말&where=file|photo|plop&limit=12 → AI 없이 바로 찾은 것."""
+        if find is None:
+            raise Bad(404, "이 plop 에는 찾기가 없어요.")
+        q = (qs.get("q") or [""])[0].strip()[:200]
+        where = (qs.get("where") or [""])[0]
+        if where not in ("file", "photo", "plop"):
+            f = rules.find(q) or rules.find(q + " 찾아줘") or {}
+            where, q = (f.get("where") if f.get("where") in ("file", "photo", "plop") else "file"), (f.get("q") or q)
+        try:
+            limit = max(1, min(50, int((qs.get("limit") or ["12"])[0])))
+        except ValueError:
+            limit = 12
+        if where == "plop":
+            res = find.plop(q, STORE, limit=limit)
+            for it in res["items"]:
+                if find.viewable(it.get("path")):
+                    it["url"] = "/jobs/%d/file" % it["id"]
+        else:
+            res = find.mac(q, where, limit=limit)
+            res["places"] = [find.root_name(r) for r in find.roots()]
+        return dict(res, ok=True, where=where, q=q)
+
+    def r_wanted(self, qs):
+        """POST /wanted {"text"} → 이 글이 최근 스크린샷·사진을 가리키는가. 앱이 보내기 전에 물어 함께 붙인다."""
+        text = self.body().get("text")
+        w = find.wanted(text[:MAX_TEXT]) if find is not None and isinstance(text, str) else None
+        if not w:
+            return {"ok": True, "n": 0}
+        return {"ok": True, "n": w["n"], "kind": w["kind"], "since": int(w["since"]) if w.get("since") else None}
+
+    FOUND_INLINE = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+                    ".heic": "image/heic", ".bmp": "image/bmp", ".tiff": "image/tiff", ".avif": "image/avif", ".pdf": "application/pdf",
+                    ".mp4": "video/mp4", ".mov": "video/quicktime", ".m4v": "video/x-m4v", ".webm": "video/webm",
+                    ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".wav": "audio/wav", ".aac": "audio/aac",
+                    ".ogg": "audio/ogg", ".oga": "audio/ogg", ".opus": "audio/opus", ".flac": "audio/flac",
+                    ".aiff": "audio/aiff", ".aif": "audio/aiff", ".caf": "audio/x-caf",
+                    ".md": "text/plain; charset=utf-8", ".txt": "text/plain; charset=utf-8", ".csv": "text/plain; charset=utf-8",
+                    ".json": "text/plain; charset=utf-8", ".html": "text/plain; charset=utf-8", ".svg": "text/plain; charset=utf-8"}
+
+    def _found(self, key):
+        p = find.resolve(key) if find is not None else None
+        if not p:
+            raise Bad(404, "그 파일은 이제 열 수 없어요.")
+        return p
+
+    def r_found(self, qs, key):
+        """찾기가 내준 표(/found/<표>)로 그 파일을 연다. 표는 서버가 서명한 것만 통하고, 찾는 폴더 밖이나 비밀 파일은 열리지 않는다.
+        그림·소리·영상·PDF·글은 그대로 보이고(html 과 svg 는 글로), 그 밖은 내려받기로 준다."""
+        p = self._found(key)
+        ext = os.path.splitext(p)[1].lower()
+        try:
+            top = int(find.conf().get("max_send_mb") or (100 if ext in (".mp4", ".mov", ".m4v", ".webm") else 50)) * 1024 * 1024
+        except (TypeError, ValueError):
+            top = (100 if ext in (".mp4", ".mov", ".m4v", ".webm") else 50) * 1024 * 1024
+        if os.path.getsize(p) > top:
+            raise Bad(413, "파일이 커서 여기서는 열 수 없어요. Mac 에서 열어 주세요.")
+        ctype = self.FOUND_INLINE.get(ext)
+        want_play = str(((qs or {}).get("play") or ["0"])[0]) not in ("0", "", "false")
+        if want_play and ctype and ctype.startswith("audio/"):
+            try:
+                import mediaout
+                conv = mediaout.playable_audio(p, os.path.join(DATA, "media_cache"))
+                if conv:
+                    p, ctype = conv
+            except Exception:
+                pass
+        self._send_file_range(p, ctype or "application/octet-stream", attachment_name=None if ctype else os.path.basename(p))
+
+    def r_found_thumb(self, qs, key):
+        import hashlib
+        p = self._found(key)
+        ext = os.path.splitext(p)[1].lower()
+        kind = "image" if ext in find.IMG else ("video" if ext in (".mp4", ".mov", ".m4v", ".webm") else ("text" if ext in (".md", ".txt", ".csv", ".json") else "file"))
+        t = self._thumb("f" + hashlib.sha1(p.encode("utf-8")).hexdigest()[:16], p, kind)
+        if not t:
+            raise Bad(404, "미리 보기 그림을 만들 수 없어요.")
+        with open(t, "rb") as fh:
+            body = fh.read()
+        self.send_response(200)
+        self.send_header("Content-Type", "image/jpeg")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "private, max-age=3600")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    # ---- 플롭 밖에서 보는 현황 (v1.7): 사람이 읽는 글 그대로
+    def r_status_txt(self, qs):
+        self.send_plain(status.text(STORE))
+
+    # ---- 플롭 자체에 대한 의견 (v1.7). 플롭의 AI 가 처리하지 않고 모아 둔다
+    def r_feedback(self, qs):
+        only = (qs.get("status") or [None])[0]
+        return {"items": STORE.feedback_list(only=only if only in ("new", "taken", "done") else None, days=30, limit=200)}
+
+    def r_feedback_txt(self, qs):
+        self.send_plain(status.feedback_text(STORE))
+
+    def r_feedback_new(self, qs):
+        d = self.body()
+        text = d.get("text")
+        if not isinstance(text, str) or not text.strip():
+            raise Bad(400, "보낼 글(text)이 비어 있어요.")
+        if len(text) > MAX_TEXT:
+            raise Bad(413, "글이 너무 길어요. 8000자까지 받아요.")
+        fid = STORE.add_feedback(text, "hub", quiet=True)
+        if d.get("say"):  # 대화에도 받았다고 한 줄 남긴다
+            one = " ".join(text.split())
+            STORE.add_talk("hub", "「%s」\n%s" % (one if len(one) <= 40 else one[:39] + "…", WORKER.FEEDBACK_NOTE))
+        STORE.changed()
+        return {"ok": True, "id": fid}
+
+    def r_feedback_set(self, qs, fid):
+        d = self.body()
+        if d.get("status") not in (None, "new", "taken", "done"):
+            raise Bad(400, "status 는 new, taken, done 가운데 하나여야 해요.")
+        if not STORE.set_feedback(int(fid), d.get("status"), d.get("note")):
+            raise Bad(404, "그런 피드백은 없어요.")
+        return {"ok": True}
+
+    def r_events(self, qs):
+        q = queue.Queue(maxsize=200)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Accel-Buffering", "no")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        with CLIENTS_LOCK:
+            CLIENTS.add(q)
+        try:
+            item = ("state", json.dumps(full_state(), ensure_ascii=False))
+            while True:
+                if item is None:
+                    self.wfile.write(b":\n\n")
+                else:
+                    self.wfile.write(("event: %s\ndata: %s\n\n" % item).encode("utf-8"))
+                self.wfile.flush()
+                try:
+                    item = q.get(timeout=25)
+                except queue.Empty:
+                    item = None
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            with CLIENTS_LOCK:
+                CLIENTS.discard(q)
+
+    # ---- 글 받기
+    def r_capture(self, qs):
+        d = self.body(MAX_UPLOAD)
+        text = d.get("text")
+        src = d.get("from") if d.get("from") in ("hub", "shortcut") else "hub"
+        key = self.headers.get("X-Hub-Key")
+        if key is not None or (src == "shortcut" and self.via_tunnel()):
+            real = shortcut_key()
+            if not key or not real or not hmac.compare_digest(key.encode("utf-8"), real.encode("utf-8")):
+                raise Bad(401, "단축어 키가 맞지 않아요.")
+        rid = d.get("rid") if isinstance(d.get("rid"), str) and RID.match(d["rid"]) else None
+        if not rid:
+            return self._capture(d, text, src)
+        seen = SENT.begin(rid)
+        if seen is not None:   # 플롭-189: 같은 보내기를 다시 보냈다(앞 답이 폰에 닿지 못함). 다시 넣지 않고 처음 답을 준다
+            return seen
+        try:
+            out = self._capture(d, text, src)
+        except BaseException:
+            SENT.drop(rid)
+            raise
+        SENT.done(rid, out)
+        return out
+
+    def _capture(self, d, text, src):
+        has_files =isinstance(d.get("files"), list) and len(d["files"]) > 0
+        if has_files and not (isinstance(text, str) and text.strip()):
+            text = "첨부한 것을 보고 알아서 처리해 줘."
+        if not isinstance(text, str) or not text.strip():
+            raise Bad(400, "보낼 글(text)이 비어 있어요.")
+        if len(text) > MAX_TEXT:
+            raise Bad(413, "글이 너무 길어요. 8000자까지 받아요.")
+        mode = d.get("mode") if d.get("mode") in ("ask", "task") else "auto"
+        text = text.strip()
+        # 에이전트에게 하는 말: {"to": "이름"} 또는 글 맨 앞의 "@이름 "
+        to = d.get("to") if isinstance(d.get("to"), str) else None
+        m = re.match(r"^@(\S{1,40})\s+(.+)$", text, re.S)
+        if not to and m:
+            hit = [a["id"] for a in STORE.agent_list() if m.group(1) in (a["id"], a["label"])]
+            if hit:
+                to, text = hit[0], m.group(2).strip()
+        att = save_files(d.get("files"), worker_mod.WORK_DIR) if has_files else ""
+        if to:
+            mid = STORE.msg_reply(to, text + att)
+            if mid is None:
+                raise Bad(404, "그런 에이전트는 없어요.")
+            return {"parts": [], "msg": {"id": mid, "agent": to}}
+        want = d.get("engine") if isinstance(d.get("engine"), str) and engines.get(d["engine"]) else None
+        many = d.get("many") if (d.get("many") is True or d.get("many") == "all" or isinstance(d.get("many"), list)) else None
+        # many 는 있을 때만 넘긴다 (capture 를 감싸는 다른 기능이 many 를 모르더라도 보통 글은 그대로 지나가게)
+        out = WORKER.capture(text, src, mode, want, att=att, **({"many": many} if many else {}))
+        if att:
+            out["files"] = att.count("\n- ")
+        th = d.get("thread")
+        if (th is None or isinstance(th, bool)) and d.get("inline") and d.get("about") is not None and not isinstance(d.get("about"), bool):
+            try:
+                import dispatch as _disp
+                th = _disp.thread_of(STORE, "job", int(d["about"]))
+            except Exception:
+                th = None
+        if th is not None and not isinstance(th, bool):
+            try:
+                import dispatch as _disp
+                bound = _disp.bind_capture(STORE, th, out)
+                if bound:
+                    out["thread"] = bound
+            except Exception:
+                pass
+        return out
+
+    def r_talk_new(self, qs):
+        self.body()
+        STORE.set("talk_session", {})
+        return {"ok": True}
+
+    def r_talk_pick(self, qs, tid):
+        """나란히 온 답 가운데 더 나은 것을 고른다 (여러 AI 에게 같이 묻기). 그 AI 의 기록에 남고, 대화는 그 AI 와 이어진다."""
+        self.body()
+        out = worker_mod.askmany.pick(WORKER, int(tid)) if worker_mod.askmany else None
+        if not out:
+            raise Bad(404, "나란히 온 답이 아니거나 아직 답하는 중이에요.")
+        return out
+
+    def r_estimate(self, qs):
+        """시작 전 어림이 무엇을 바탕으로 하는지: 쌓인 기록 수, 한도를 잰 값, 지난 어림이 맞은 비율."""
+        if not worker_mod.estimate:
+            raise Bad(404, "어림 기능이 없어요.")
+        return worker_mod.estimate.summary(STORE)
+
+    def r_ask(self, qs, aid):
+        d = self.body()
+        if not isinstance(d.get("allow"), bool):
+            raise Bad(400, "allow 는 true 또는 false 여야 해요.")
+        note = d.get("note") if isinstance(d.get("note"), str) else None
+        if not STORE.decide(int(aid), d["allow"], note=note[:500] if note else None):
+            raise Bad(409, "이미 답했거나 없는 확인이에요.")
+        a = STORE.ask(int(aid))
+        if d["allow"] and d.get("remember") is not False and a and a.get("sig"):
+            remember.add(STORE, a["sig"], a["title"], a["what"], cat=a.get("cat"))
+        WORKER.wake.set()
+        return {"ok": True}
+
+    def r_order(self, qs):
+        ids = self.body().get("ids")
+        if not isinstance(ids, list) or not all(isinstance(i, int) for i in ids):
+            raise Bad(400, "ids 는 번호 목록이어야 해요.")
+        STORE.reorder(ids)
+        WORKER.wake.set()
+        return {"ok": True}
+
+    # ---- 일 하나 (화면 약속 밖의 추가 기능)
+    def _job(self, jid):
+        j = STORE.job(int(jid))
+        if not j:
+            raise Bad(404, "그 일을 찾지 못했어요.")
+        return j
+
+    def r_job(self, qs, jid):
+        j = self._job(jid)
+        d = STORE.job_public(j)
+        step_details, merged_notes = STORE.job_step_details(j, d.get("plan"))
+        d.update(status=j["status"], body=j["body"], result_text=j["result_text"], error=j["error"], notes=merged_notes)
+        if keylend:   # vault-1210 일 결과 맨 아래 "빌린 키 1개 · 4번"
+            ks = keylend.job_summary(j["id"])
+            if ks:
+                d["keys_used"] = ks
+        if step_details:
+            d["step_details"] = step_details
+        pairs = self._shots([j["id"]]).get(j["id"]) if j["status"] == "done" else None
+        if pairs:
+            d["shots"] = self._shots_public(j["id"], pairs)   # plopfix-341
+        if j["status"] == "queued" and STORE.wait_fn:
+            try:
+                why = (STORE.wait_fn() or {}).get(j["id"])
+                if why:
+                    d["wait_why"] = why
+            except Exception:
+                pass
+        ids = [j["id"]] + ([k["id"] for k in STORE.children(j["id"])] if j.get("kind") == "project" else [])   # 프로젝트는 딸린 미션이 쓴 것까지
+        d["runs"] = [dict(r) for r in STORE.q("SELECT job_id,kind,engine,model,started,finished,input_tokens,output_tokens,cache_read,cache_write,cost,duration_ms,turns,gemini,ok FROM runs WHERE job_id IN (%s) ORDER BY id" % ",".join("?" * len(ids)), tuple(ids))]
+        try:   # meter-1203 이 일에 쓴 양 (요청·토큰·모델·도구·허락)
+            import otel
+            m = otel.job_meter(ids)
+            if m:
+                d["meter"] = m
+        except Exception:
+            pass
+        if superpower:   # super-1210 슈퍼권한을 쓴 일: 몇 번, 어디에 (안 썼으면 없음)
+            try:
+                su = superpower.summary(ids, data_dir=DATA)
+                if su:
+                    d["super"] = su
+            except Exception:
+                pass
+        return {"job": d}
+
+    # ---- 끝난 일의 결과 파일 보여 주기 (v1.5, 플롭-233 영상, 플롭-475 소리·영상·그림 출력).
+    FILE_KINDS = {".png": ("image", "image/png"), ".jpg": ("image", "image/jpeg"), ".jpeg": ("image", "image/jpeg"),
+                  ".gif": ("image", "image/gif"), ".webp": ("image", "image/webp"), ".svg": ("image", "image/svg+xml"),
+                  ".bmp": ("image", "image/bmp"), ".avif": ("image", "image/avif"),
+                  ".md": ("text", "text/plain; charset=utf-8"), ".txt": ("text", "text/plain; charset=utf-8"),
+                  ".csv": ("text", "text/plain; charset=utf-8"), ".json": ("text", "text/plain; charset=utf-8"),
+                  ".html": ("html", "text/plain; charset=utf-8"), ".pdf": ("pdf", "application/pdf"),
+                  ".mp4": ("video", "video/mp4"), ".mov": ("video", "video/quicktime"),
+                  ".m4v": ("video", "video/x-m4v"), ".webm": ("video", "video/webm"),
+                  ".mp3": ("audio", "audio/mpeg"), ".m4a": ("audio", "audio/mp4"), ".wav": ("audio", "audio/wav"),
+                  ".aac": ("audio", "audio/aac"), ".ogg": ("audio", "audio/ogg"), ".oga": ("audio", "audio/ogg"),
+                  ".opus": ("audio", "audio/opus"), ".flac": ("audio", "audio/flac"),
+                  ".aiff": ("audio", "audio/aiff"), ".aif": ("audio", "audio/aiff"), ".caf": ("audio", "audio/x-caf")}
+    FILE_NO = re.compile(r"(^|/)(\.env|secrets?|credentials?)(/|$)|\.key$|token|oauth", re.I)
+
+    # html 결과는 눌러 보는 페이지가 많아 페이지 안의 스크립트만 돌게 한다 (v1.8.2).
+    # sandbox 에 allow-same-origin 이 없어 플롭의 쿠키·저장소·주소에는 닿지 못하고, connect-src 가 없어 바깥으로 보내지 못한다.
+    # 바깥에서 받는 것은 글꼴과 글꼴 스타일뿐이다. 양식 보내기, 새 창, 바깥 스크립트는 막는다.
+    HTML_CSP = ("sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; "
+                "style-src 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; "
+                "font-src data: https://cdn.jsdelivr.net https://fonts.gstatic.com; "
+                "img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'")
+    MEDIA_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:"
+
+    @classmethod
+    def _valid_image(cls, p):
+        """실제 그림 파일이 비어 있거나 깨져 있지 않은지 가볍게 확인(plopfix-468)."""
+        ext = os.path.splitext(p)[1].lower()
+        try:
+            sz = os.path.getsize(p)
+            if sz <= 0:
+                return False
+            with open(p, "rb") as fh:
+                head = fh.read(4096)
+        except OSError:
+            return False
+        if not head:
+            return False
+        if ext == ".png":
+            return head.startswith(b"\x89PNG")
+        if ext in (".jpg", ".jpeg"):
+            return head.startswith(b"\xff\xd8")
+        if ext == ".gif":
+            return head[:6] in (b"GIF87a", b"GIF89a")
+        if ext == ".webp":
+            return head[:4] == b"RIFF" and head[8:12] == b"WEBP"
+        if ext == ".svg":
+            txt = head.decode("utf-8", "replace").lstrip("\ufeff \t\r\n")
+            if "<svg" not in txt.lower():
+                return False
+            if sz <= 2 * 1024 * 1024:
+                import xml.etree.ElementTree as ET
+                try:
+                    with open(p, "rb") as fh:
+                        root = ET.fromstring(fh.read())
+                    return root.tag.lower().endswith("svg")
+                except Exception:
+                    return False
+            return True
+        return True
+
+    @classmethod
+    def _svg_dims(cls, src):
+        """SVG 의 viewBox(없으면 width·height)에서 (가로, 세로) 를 뽑는다."""
+        try:
+            with open(src, "r", encoding="utf-8", errors="replace") as fh:
+                head = fh.read(4096)
+        except OSError:
+            return 0.0, 0.0
+        m = re.search(r"viewBox\s*=\s*['\"]\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)", head)
+        if m:
+            try:
+                return float(m.group(1)), float(m.group(2))
+            except ValueError:
+                pass
+        mw = re.search(r"<svg[^>]*?\bwidth\s*=\s*['\"]([\d.]+)", head, re.I)
+        mh = re.search(r"<svg[^>]*?\bheight\s*=\s*['\"]([\d.]+)", head, re.I)
+        if mw and mh:
+            try:
+                return float(mw.group(1)), float(mh.group(1))
+            except ValueError:
+                pass
+        return 0.0, 0.0
+
+    @classmethod
+    def _svg_png(cls, src):
+        """plopfix-468: SVG 그림을 iOS·Mac 앱(UIImage)에서도 바로 보이는 고해상도 PNG 로 바꾼다(캐시)."""
+        import hashlib, shutil, tempfile
+        try:
+            mtime = int(os.path.getmtime(src))
+        except OSError:
+            return None
+        d = os.path.join(DATA, "thumbs")
+        os.makedirs(d, exist_ok=True)
+        key = hashlib.sha1(os.path.realpath(src).encode("utf-8", "replace")).hexdigest()[:16]
+        out = os.path.join(d, "svg-%s-%d.png" % (key, mtime))
+        if os.path.isfile(out) and os.path.getsize(out) > 8:
+            return out
+        sw, sh = cls._svg_dims(src)
+        tmp = tempfile.mkdtemp(prefix="hubsvg")
+        try:
+            target = src
+            if sw > 0 and sh > sw:
+                # qlmanage 는 정사각형 뷰포트 너비에 맞추므로 세로형 SVG 는 정사각형 안에 축소해 아래 잘림을 막는다
+                with open(src, "r", encoding="utf-8", errors="replace") as fh:
+                    raw = fh.read()
+                inner = re.sub(r"^\s*(?:<\?xml[^>]*\?>\s*)?(?:<!DOCTYPE[^>]*>\s*)?", "", raw, flags=re.I)
+                scale = 1600.0 / sh
+                wrapped = ('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1600" viewBox="0 0 1600 1600">'
+                           '<g transform="scale(%.6f)">%s</g></svg>' % (scale, inner))
+                target = os.path.join(tmp, "tall.svg")
+                with open(target, "w", encoding="utf-8") as fh:
+                    fh.write(wrapped)
+            subprocess.run(["/usr/bin/qlmanage", "-t", "-s", "1600", "-o", tmp, target],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
+            pngs = [f for f in os.listdir(tmp) if f.lower().endswith(".png")]
+            if not pngs:
+                return None
+            p = os.path.join(tmp, pngs[0])
+            info = subprocess.run(["/usr/bin/sips", "-g", "pixelWidth", "-g", "pixelHeight", p],
+                                  capture_output=True, text=True, timeout=10).stdout
+            got = dict(re.findall(r"pixel(Width|Height): (\d+)", info))
+            pw, ph = int(got.get("Width") or 0), int(got.get("Height") or 0)
+            final = p
+            if pw > 0 and ph > 0 and sw > 0 and sh > 0:
+                if sw > sh:
+                    ch = min(ph, max(1, round(pw * sh / sw)))
+                    if ch < ph:
+                        cropped = os.path.join(tmp, "crop.png")
+                        subprocess.run(["/usr/bin/sips", "--cropToHeightWidth", str(ch), str(pw), "--cropOffset", "1", "0", p, "--out", cropped],
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+                        if os.path.isfile(cropped) and os.path.getsize(cropped) > 8:
+                            final = cropped
+                elif sh > sw:
+                    cw = min(pw, max(1, round(ph * sw / sh)))
+                    if cw < pw:
+                        cropped = os.path.join(tmp, "crop.png")
+                        subprocess.run(["/usr/bin/sips", "--cropToHeightWidth", str(ph), str(cw), "--cropOffset", "0", "1", p, "--out", cropped],
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+                        if os.path.isfile(cropped) and os.path.getsize(cropped) > 8:
+                            final = cropped
+            with open(final, "rb") as fh:
+                sig = fh.read(4)
+            if sig != b"\x89PNG":
+                return None
+            shutil.move(final, out)
+            return out
+        except Exception:
+            return None
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    @classmethod
+    def _image_body(cls, src, ctype, raw=False):
+        """그림 파일을 응답용 (bytes, content_type) 로 읽는다. SVG 는 앱에서도 바로 보이게 PNG 로 바꾼다(?raw=1 은 원본)."""
+        if ctype == "image/svg+xml" and not raw:
+            png = cls._svg_png(src)
+            if png:
+                try:
+                    with open(png, "rb") as fh:
+                        return fh.read(), "image/png"
+                except OSError:
+                    pass
+        with open(src, "rb") as fh:
+            return fh.read(), ctype
+
+    @classmethod
+    def _result_file(cls, rel):
+        """결과 경로가 보여 줄 수 있는 파일이면 (진짜 경로, 종류, 형식), 아니면 None."""
+        if not rel or cls.FILE_NO.search(rel):
+            return None
+        root = os.path.realpath(os.path.join(worker_mod.WORK_DIR, config.workshop()))
+        p = os.path.realpath(os.path.join(worker_mod.WORK_DIR, rel))
+        if not p.startswith(root + os.sep) or cls.FILE_NO.search(p[len(root):]) or not os.path.isfile(p):
+            return None
+        if p.startswith(os.path.realpath(DATA) + os.sep):
+            return None   # 보안 1130: 플롭 자신의 자료(설정·기기 번호·기록)는 결과로 내주지 않음
+        k = cls.FILE_KINDS.get(os.path.splitext(p)[1].lower())
+        limit = 100 * 1024 * 1024 if (k and k[0] == "video") else (50 * 1024 * 1024 if (k and k[0] == "audio") else 20 * 1024 * 1024)
+        sz = os.path.getsize(p)
+        if not k or sz <= 0 or sz > limit:
+            return None
+        if k[0] == "image" and not cls._valid_image(p):
+            return None
+        return p, k[0], k[1]
+
+    @classmethod
+    def _media_file(cls, cand):
+        """소리·영상·그림 전용 파일 검증(플롭-475). 작업실 안이면 우선 허용하고,
+        그 밖의 프로젝트 폴더(Documents·Work 등 find.allowed 범위)라도 비밀 파일·data 밖의 미디어 파일이면 허용한다."""
+        if not cand or cls.FILE_NO.search(str(cand)):
+            return None
+        got = cls._result_file(cand)
+        if got:
+            return got if got[1] in ("image", "audio", "video") else None
+        s = os.path.expanduser(str(cand))
+        p = os.path.realpath(s if os.path.isabs(s) else os.path.join(worker_mod.WORK_DIR, s))
+        if not os.path.isfile(p) or cls.FILE_NO.search(p):
+            return None
+        if p.startswith(os.path.realpath(DATA) + os.sep):
+            return None
+        if find is None or not find.allowed(p):
+            return None
+        k = cls.FILE_KINDS.get(os.path.splitext(p)[1].lower())
+        if not k or k[0] not in ("image", "audio", "video"):
+            return None
+        sz = os.path.getsize(p)
+        limit = 100 * 1024 * 1024 if k[0] == "video" else (50 * 1024 * 1024 if k[0] == "audio" else 20 * 1024 * 1024)
+        if sz <= 0 or sz > limit:
+            return None
+        if k[0] == "image" and not cls._valid_image(p):
+            return None
+        return p, k[0], k[1]
+
+    def _send_file_range(self, path, ctype, csp=None, cache="no-store", attachment_name=None):
+        """HTTP Range(206 Partial Content)·HEAD·조각 전송으로 소리·영상·그림·문서를 안전하게 보낸다."""
+        try:
+            total = os.path.getsize(path)
+        except OSError:
+            raise Bad(404, "파일을 열지 못했어요.")
+        rng = (self.headers.get("Range") or "").strip() if getattr(self, "headers", None) else ""
+        start, end, partial = 0, total - 1, False
+        if rng.startswith("bytes=") and total > 0:
+            spec = rng[6:].split(",", 1)[0].strip()
+            m = re.match(r"^(\d*)-(\d*)$", spec)
+            if not m or (not m.group(1) and not m.group(2)):
+                self.send_response(416)
+                self.send_header("Content-Range", "bytes */%d" % total)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            if not m.group(1):
+                suf = int(m.group(2))
+                if suf <= 0:
+                    self.send_response(416)
+                    self.send_header("Content-Range", "bytes */%d" % total)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                start = max(0, total - suf)
+                end = total - 1
+            else:
+                start = int(m.group(1))
+                end = int(m.group(2)) if m.group(2) else (total - 1)
+                if start >= total or start > end:
+                    self.send_response(416)
+                    self.send_header("Content-Range", "bytes */%d" % total)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                end = min(end, total - 1)
+            partial = True
+        length = (end - start + 1) if total > 0 else 0
+        self.send_response(206 if partial else 200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        if partial:
+            self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, total))
+        if attachment_name:
+            from urllib.parse import quote
+            self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + quote(attachment_name))
+        self.send_header("Content-Length", str(length))
+        self.send_header("Cache-Control", cache)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", csp or self.MEDIA_CSP)
+        self.end_headers()
+        if getattr(self, "command", "GET") == "HEAD" or length <= 0:
+            return
+        with open(path, "rb") as fh:
+            if start:
+                fh.seek(start)
+            left = length
+            while left > 0:
+                chunk = fh.read(min(65536, left))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                left -= len(chunk)
+
+    @classmethod
+    def _explain_file(cls, rel):
+        """plopfix-86: 결과 옆의 설명 그림(결과이름-설명.svg/.png)이 있으면 _result_file 과 같은 꼴, 없으면 None."""
+        if not rel:
+            return None
+        stem = os.path.splitext(rel)[0]
+        if stem.endswith("-설명"):
+            return None   # 결과가 설명 그림 자체
+        for ext in (".svg", ".png"):
+            f = cls._result_file(stem + "-설명" + ext)
+            if f and f[1] == "image":
+                return f
+        return None
+
+    def r_explain(self, qs, jid):
+        j = self._job(jid)
+        f = self._explain_file(j["path"])
+        if not f:
+            raise Bad(404, "설명 그림이 없어요.")
+        raw = str(((qs or {}).get("raw") or ["0"])[0]) not in ("0", "", "false")
+        body, ctype = self._image_body(f[0], f[2], raw=raw)
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:")
+        self.end_headers()
+        self.wfile.write(body)
+
+    # ---- 고친 앱의 전후 실제 화면 (plopfix-341). 일하는 AI 가 tools/appshot.mjs 로 찍어 drafts 에 "플롭-번호-전-화면이름.jpg", "…-후-…" 로 둔다.
+    SHOT_RX = re.compile(r"^플롭-(\d+)-(전|후)(?:-(.+))?\.(?:jpe?g|png|webp)$", re.I)
+    SHOT_MAX = 4
+
+    @classmethod
+    def _shots(cls, ids):
+        """{일 번호: [{"name": 화면 이름, "전": 경로 또는 없음, "후": 경로}, …]}. 프로젝트에는 딸린 미션이 찍은 것도 든다."""
+        ids = [int(i) for i in ids if i]
+        if not ids:
+            return {}
+        owner = {r["id"]: r["parent"] for r in STORE.q("SELECT id,parent FROM jobs WHERE parent IN (%s)" % ",".join("?" * len(ids)), tuple(ids))}
+        owner.update({i: i for i in ids})
+        rel, found = config.drafts(), {}
+        try:
+            names = os.listdir(os.path.join(worker_mod.WORK_DIR, rel))
+        except OSError:
+            return {}
+        for fn in names:
+            m = cls.SHOT_RX.match(unicodedata.normalize("NFC", fn))
+            if not m or int(m[1]) not in owner:
+                continue
+            f = cls._result_file(os.path.join(rel, fn))
+            if f:
+                found.setdefault(owner[int(m[1])], {}).setdefault((int(m[1]), m[3] or ""), {})[m[2]] = f[0]
+        out = {}
+        for jid, sets in found.items():
+            got = sorted((os.path.getmtime(v.get("전") or v["후"]), k[1], v) for k, v in sets.items() if v.get("후"))   # 찍은 차례대로
+            pairs = [dict(v, name=name) for _, name, v in got][:cls.SHOT_MAX]
+            if pairs:
+                out[jid] = pairs
+        return out
+
+    @classmethod
+    def _shots_public(cls, jid, pairs):
+        def url(n, p, side):
+            return "/done/%s/shot/%d%s?v=%d" % (jid, n, side, int(os.path.getmtime(p))) if p else None
+        return [{"name": p["name"], "before": url(n, p.get("전"), "b"), "after": url(n, p["후"], "a")} for n, p in enumerate(pairs)]
+
+    def _send_pic(self, body, ctype):
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "private, max-age=3600" if ctype != "image/svg+xml" else "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def r_shot(self, qs, jid, n, side):
+        pairs = self._shots([jid]).get(int(jid)) or []
+        p = pairs[int(n)].get("전" if side == "b" else "후") if int(n) < len(pairs) else None
+        if not p:
+            raise Bad(404, "그 화면 사진이 없어요.")
+        with open(p, "rb") as fh:
+            self._send_pic(fh.read(), self.FILE_KINDS[os.path.splitext(p)[1].lower()][1])
+
+    @classmethod
+    def _shots_svg(cls, pairs):
+        """전후 화면을 한 장에 붙인 그림(SVG). 세로 화면은 나란히, 가로 화면은 위아래로."""
+        parts, y, esc = [], 28, html.escape
+
+        def size(p):
+            r = subprocess.run(["/usr/bin/sips", "-g", "pixelWidth", "-g", "pixelHeight", p], capture_output=True, text=True, timeout=10).stdout
+            got = dict(re.findall(r"pixel(Width|Height): (\d+)", r))
+            return int(got["Width"]), int(got["Height"])
+
+        def put(p, label, x, y, w, size_):
+            h = round(w * size_[1] / size_[0])
+            with open(p, "rb") as fh:
+                data = base64.b64encode(fh.read()).decode()
+            parts.append('<text x="%d" y="%d" font-size="22" font-weight="600" fill="#6b6f76">%s</text>' % (x, y + 20, label))
+            parts.append('<image x="%d" y="%d" width="%d" height="%d" href="data:%s;base64,%s"/>'
+                         % (x, y + 34, w, h, cls.FILE_KINDS[os.path.splitext(p)[1].lower()][1], data))
+            parts.append('<rect x="%d" y="%d" width="%d" height="%d" fill="none" stroke="#d9dbdf"/>' % (x, y + 34, w, h))
+            return 34 + h
+        for p in pairs:
+            if p["name"]:
+                parts.append('<text x="30" y="%d" font-size="26" font-weight="700" fill="#16181c">%s</text>' % (y + 22, esc(p["name"])))
+                y += 44
+            sides = [(p[k], lab, size(p[k])) for k, lab in (("전", "전"), ("후", "후")) if p.get(k)]
+            if len(sides) == 1:
+                sides = [(sides[0][0], "새로 생긴 화면", sides[0][2])]
+            if all(s[1] > s[0] for _, _, s in sides):   # 세로 화면
+                y += max(put(f, lab, 30 + n * 380, y, 360, s) for n, (f, lab, s) in enumerate(sides)) + 36
+            else:
+                for f, lab, s in sides:
+                    y += put(f, lab, 30, y, 740, s) + 24
+                y += 12
+        return ('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="%d" viewBox="0 0 800 %d" font-family="Apple SD Gothic Neo, sans-serif">'
+                '<rect width="800" height="%d" fill="#ffffff"/>%s</svg>' % (y, y, y, "".join(parts))).encode("utf-8")
+
+    def r_shots(self, qs, jid):
+        pairs = self._shots([jid]).get(int(jid))
+        if not pairs:
+            raise Bad(404, "전후 화면 사진이 없어요.")
+        try:
+            body = self._shots_svg(pairs)
+        except (OSError, KeyError, subprocess.SubprocessError):
+            raise Bad(404, "전후 화면 사진을 열지 못했어요.")
+        self._send_pic(body, "image/svg+xml")
+
+    def r_job_file(self, qs, jid):
+        j = self._job(jid)
+        f = self._result_file(j["path"]) or self._media_file(j["path"])
+        if not f:
+            raise Bad(404, "보여 줄 수 있는 결과 파일이 없어요.")
+        path, kind, ctype = f[0], f[1], ("text/html; charset=utf-8" if f[1] == "html" else f[2])
+        if kind == "image":
+            raw = str(((qs or {}).get("raw") or ["0"])[0]) not in ("0", "", "false")
+            body, ctype = self._image_body(path, ctype, raw=raw)
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:")
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+            return
+        want_play = str(((qs or {}).get("play") or ["0"])[0]) not in ("0", "", "false")
+        if kind == "audio" and want_play:
+            try:
+                import mediaout
+                conv = mediaout.playable_audio(path, os.path.join(DATA, "media_cache"))
+                if conv:
+                    path, ctype = conv
+            except Exception:
+                pass
+        self._send_file_range(path, ctype, csp=self.HTML_CSP if kind == "html" else self.MEDIA_CSP)
+
+    # ---- 결과 파일의 작은 미리 보기 그림 (v1.6). 맥에 원래 있는 sips, qlmanage 만 씀. 긴 변 600, JPEG, 100KB 아래.
+    # html 은 글로 찍지 않고 qlmanage 가 페이지 모양 그대로 그린다 (전에는 코드가 글자로 찍혔음. 이름 v3 = 옛 그림 다시 만들기)
+    def _thumb(self, jid, src, kind):
+        import subprocess, tempfile, shutil
+        d = os.path.join(DATA, "thumbs")
+        os.makedirs(d, exist_ok=True)
+        out = os.path.join(d, "%s-%d-v3.jpg" % (jid, int(os.path.getmtime(src))))
+        if os.path.isfile(out) and os.path.getsize(out) > 0:
+            return out
+        tmp = tempfile.mkdtemp(prefix="hubthumb")
+        try:
+            base = src
+            if kind == "text":
+                # 글은 맥의 밝기 설정과 상관없이 흰 바탕에 짙은 큰 글씨로 직접 짠 한 장을 그림으로 만든다 (한 화면에 20줄쯤)
+                import html as html_mod
+                with open(src, "r", encoding="utf-8", errors="replace") as fh:
+                    lines = fh.read(6000).splitlines()[:40]
+                rows = []
+                for ln in lines:
+                    t = html_mod.escape(ln.rstrip()) or "&nbsp;"
+                    rows.append('<div class="%s">%s</div>' % ("h" if ln.lstrip().startswith("#") else "l", t))
+                page = ('<!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light only">'
+                        '<style>:root{color-scheme:light only}html,body{margin:0;background:#ffffff !important;color:#16181c !important}'
+                        'body{padding:5vw 5vw 0;font:400 3.5vw/1.3 -apple-system,"Apple SD Gothic Neo",sans-serif;'
+                        'word-break:break-all;overflow:hidden}.h{font-weight:700}.l,.h{white-space:pre-wrap}</style></head><body>'
+                        + "".join(rows) + "</body></html>")
+                src = os.path.join(tmp, "page.html")
+                with open(src, "w", encoding="utf-8") as fh:
+                    fh.write(page)
+            if kind == "audio":
+                return None
+            if kind != "image" or src.lower().endswith(".svg"):
+                r = subprocess.run(["/usr/bin/qlmanage", "-t", "-s", "600", "-o", tmp, src], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
+                pngs = [f for f in os.listdir(tmp) if f.lower().endswith(".png")]
+                if pngs:
+                    base = os.path.join(tmp, pngs[0])
+                elif kind == "video" and os.path.isfile(VIDEOSHOT):
+                    # qlmanage 가 실패한 영상은 내장 videoshot.swift 로 첫 장면을 뽑는다
+                    shot_base = os.path.join(tmp, "vshot")
+                    vr = subprocess.run(["/usr/bin/swift", VIDEOSHOT, src, shot_base, "1"], capture_output=True, text=True, timeout=30).stdout
+                    vinfo = json.loads(vr.strip().splitlines()[-1]) if vr.strip() else {}
+                    shots = [s for s in (vinfo.get("shots") or []) if os.path.isfile(s)]
+                    if not shots:
+                        return None
+                    base = shots[0]
+                else:
+                    return None
+            t = os.path.join(tmp, "t.jpg")
+            for q in ("70", "50", "35", "20"):
+                subprocess.run(["/usr/bin/sips", "-Z", "600", "-s", "format", "jpeg", "-s", "formatOptions", q, base, "--out", t], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
+                if os.path.isfile(t) and 0 < os.path.getsize(t) <= 100 * 1024:
+                    break
+            if not os.path.isfile(t) or os.path.getsize(t) == 0:
+                return None
+            shutil.move(t, out)
+            return out
+        except Exception:
+            return None
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def r_thumb(self, qs, jid):
+        j = self._job(jid)
+        pairs = self._shots([j["id"]]).get(j["id"])
+        f = (pairs[0]["후"], "image") if pairs else self._result_file(j["path"])   # plopfix-341: 앱을 고친 일은 고친 뒤 화면이 작은 그림
+        t = self._thumb(j["id"], f[0], f[1]) if f else None
+        if not t:
+            raise Bad(404, "미리 보기 그림을 만들 수 없어요.")
+        with open(t, "rb") as fh:
+            body = fh.read()
+        self.send_response(200)
+        self.send_header("Content-Type", "image/jpeg")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "private, max-age=3600")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def r_att(self, qs, day, name):
+        """대화에 내가 보낸 사진. 주소 모양(ROUTES)이 날짜/파일이름만 받으므로 첨부 폴더 밖으로 나갈 수 없다."""
+        p = os.path.join(worker_mod.WORK_DIR, config.workshop(), "첨부", day, name)
+        try:
+            with open(p, "rb") as fh:
+                body = fh.read()
+        except OSError:
+            raise Bad(404, "그 사진을 찾지 못했어요.")
+        ext = name.rsplit(".", 1)[1]
+        self.send_response(200)
+        self.send_header("Content-Type", "image/" + ("jpeg" if ext == "jpg" else ext))
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "private, max-age=86400")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def r_job_act(self, qs, jid, act):
+        j = self._job(jid)
+        d = self.body()
+        if act == "cancel":
+            if not WORKER.cancel(j["id"]):
+                raise Bad(409, "지금은 취소할 수 없어요.")
+        elif act == "feedback":  # 이 일은 플롭 자체에 대한 의견: 일에서 빼고 피드백으로 옮긴다 (v1.7)
+            if j["status"] not in ("planning", "queued", "running", "failed"):
+                raise Bad(409, "아직 끝나지 않은 일만 피드백으로 옮길 수 있어요.")
+            fid = STORE.add_feedback(j["raw"] or j["title"], "hub", quiet=True)
+            WORKER.cancel(j["id"])
+            STORE.note(j["id"], "plop 피드백으로 옮겼어요.", quiet=True)
+            STORE.add_talk("hub", "「%s」\n%s" % (j["title"], WORKER.FEEDBACK_NOTE))
+            STORE.changed()
+            return {"ok": True, "feedback": fid}
+        elif act == "retry":
+            if j["status"] not in ("failed", "canceled"):
+                raise Bad(409, "멈춘 일만 다시 할 수 있어요.")
+            if j.get("kind") == "project" and not j.get("followup") and WORKER.retry_project(j["id"]):
+                pass   # 미션으로 나눈 일은 끝나지 않은 미션만 다시 한다 (v1.11)
+            else:
+                # 하던 대화가 남아 있으면 처음부터가 아니라 하던 데서 잇는다
+                STORE.update_job(j["id"], status="queued", step=1, error=None,
+                                 followup="멈췄던 일이다. 하던 데서 이어서 끝까지 해 줘." if j["session_id"] else None)
+        elif act == "rate":  # 끝난 일에 좋아요(1)·별로(-1)·지우기(0). 그 일을 한 AI 의 기록에 남아 다음에 고를 때 쓰인다 (v1.10)
+            rate = d.get("rate")
+            if isinstance(rate, bool) or rate not in (1, -1, 0):
+                raise Bad(400, "rate 는 1(좋아요), -1(별로), 0(지우기) 가운데 하나예요.")
+            if j["status"] != "done":
+                raise Bad(409, "끝난 일에만 남길 수 있어요.")
+            STORE.rate_job(j["id"], rate, kind=WORKER.job_kind(j))
+            WORKER.forget_learned()
+            return {"ok": True, "rate": rate}
+        elif act == "seen":  # plopfix-196: 끝난 일을 열어 봤다. 목록의 '확인 전' 표시가 꺼진다
+            return {"ok": True, "changed": STORE.done_seen(j["id"])}
+        elif act == "config":  # plopfix-317: 미션·검토 단계 또는 일 단위의 AI·모델·노력 바꾸기
+            ok, code, res = WORKER.configure_job(
+                j["id"],
+                engine=d.get("engine"),
+                model=d.get("model"),
+                effort=d.get("effort"),
+                rerun=bool(d.get("rerun")),
+            )
+            if not ok:
+                raise Bad(code, res)
+            return {"ok": True, "job": res}
+        elif act == "followup":
+            text = d.get("text")
+            if not isinstance(text, str) or not text.strip():
+                raise Bad(400, "이어서 시킬 말(text)이 비어 있어요.")
+            if j["status"] != "done":
+                raise Bad(409, "끝난 일에만 이어서 시킬 수 있어요.")
+            pos = (STORE.q("SELECT MIN(pos) m FROM jobs WHERE status IN ('planning','queued')")[0]["m"] or j["pos"]) - 1
+            plan = STORE.append_followup_plan(j, text=text)
+            STORE.update_job(j["id"], status="queued", step=1, followup=text.strip()[:MAX_TEXT], pos=pos, plan=plan)
+            try:
+                import dispatch as _disp
+                _disp.touch_job_thread(STORE, j["id"])
+            except Exception:
+                pass
+            STORE.changed()
+        WORKER.wake.set()
+        return {"ok": True}
+
+    # ---- 내가 할 일
+    def _mine(self, mid):
+        m = STORE.mine(int(str(mid).lstrip("m")))
+        if not m or m["status"] == "handed":
+            raise Bad(404, "그 할 일을 찾지 못했어요.")
+        return m
+
+    def r_mine(self, qs, mid):
+        m = self._mine(mid)
+        d = self.body()
+        if not isinstance(d.get("done"), bool):
+            raise Bad(400, "done 은 true 또는 false 여야 해요.")
+        STORE.set_mine(m["id"], d["done"])
+        return {"ok": True}
+
+    def r_mine_due(self, qs, mid):
+        """내 할 일의 기간을 정하거나 바꾸거나 지운다 (v1.15.1). {"day": "YYYY-MM-DD", "time": "HH:MM"|null} · {"day": null} · {"when": "금요일 3시"}"""
+        m = self._mine(mid)
+        try:
+            due = minedue.clean(self.body())
+        except ValueError as e:
+            raise Bad(400, str(e))
+        got = minedue.put(STORE, m["id"], due, "me")
+        STORE.changed()
+        return {"ok": True, "due": got}
+
+    def r_mine_drop(self, qs, mid):
+        """내가 할 일을 끝내지 않고 지운다(목록에서 빠진다). 틀 스레드 2026-11-29, 사용자 "끝내지 않고 삭제"."""
+        m = self._mine(mid)
+        self.body()
+        STORE.x("UPDATE mine SET status='dropped', done_at=? WHERE id=?", (time.time(), m["id"]))
+        STORE.changed()
+        return {"ok": True}
+
+    def r_mine_hand(self, qs, mid):
+        """내가 할 일을 AI 일로 넘긴다. 다시 가르지 않고 바로 줄에 세운다."""
+        m = self._mine(mid)
+        self.body()
+        eid = STORE.add_entry(m["title"], "hub")
+        jid = STORE.add_job(eid, m["title"], rules.tidy(m["title"]), rules.cat(m["title"]), rules.default_plan(),
+                            status="queued", body=m["title"])
+        STORE.x("UPDATE mine SET status='handed', done_at=? WHERE id=?", (time.time(), m["id"]))
+        STORE.changed()
+        WORKER.wake.set()
+        return {"ok": True, "id": jid}
+
+    # ---- 방금 한 동작들 (v1.11.3): Mac 화면에 허용 창이 떴을 때 "어느 일에서 뜬 것 같은지"를 화면이 알려 줄 수 있게
+    def r_acts(self, qs):
+        try:
+            sec = max(10, min(3600, int((qs.get("sec") or ["300"])[0])))
+        except ValueError:
+            sec = 300
+        now, acts = time.time(), []
+        rows = STORE.q("SELECT * FROM asks WHERE tool_name IS NOT NULL AND COALESCE(decided, created)>? ORDER BY COALESCE(decided, created) DESC LIMIT 12", (now - sec,))
+        for a in rows:
+            try:
+                ti = json.loads(a["tool_input"]) if a["tool_input"] else {}
+            except ValueError:
+                ti = {}
+            ex = permissions.explain(a["cat"] or "command", a["tool_name"], ti, worker_mod.WORK_DIR, mac=bool(a["mac"]))
+            at = a["decided"] or a["created"]
+            d = {"id": a["id"], "at": datetime.fromtimestamp(at).strftime("%H:%M:%S"), "ago_sec": int(now - at), "status": a["status"],
+                 "auto": a["note"] in ("자동 허용", "기억한 허락"), "does": ex.get("does") or []}
+            if ex.get("say"):
+                d["say"] = ex["say"]
+            if a["mac"] or worker_mod.MAC_PAT.search(str(ti.get("command") or "")):
+                d["mac"] = True   # Apple 허용 창이 뜰 만한 동작
+            job = STORE.ask_job(a["job_id"])
+            if job:
+                d["job"] = job
+            acts.append(d)
+        running = [j for j in (STORE.ask_job(r["id"]) for r in STORE.q("SELECT id FROM jobs WHERE status='running' AND (kind IS NULL OR kind!='project') ORDER BY id")) if j]
+        return {"acts": acts, "running": running}
+
+    # ---- 나를 기억하기 (aboutme.py)
+    def r_me(self, qs):
+        return aboutme.listing(STORE)
+
+    def _me_out(self, res):
+        if not res.get("ok"):
+            raise Bad(404 if "없어요" in str(res.get("why")) else 400, res.get("why") or "기억하지 못했어요.")
+        return res
+
+    def r_me_add(self, qs):
+        d = self.body()
+        if not isinstance(d.get("text"), str):
+            raise Bad(400, "기억할 말(text)이 필요해요.")
+        return self._me_out(aboutme.add(STORE, d["text"], src="screen", kind=d.get("kind") if isinstance(d.get("kind"), str) else None))
+
+    def r_me_edit(self, qs, iid):
+        d = self.body()
+        return self._me_out(aboutme.edit(STORE, int(iid), text=d.get("text") if isinstance(d.get("text"), str) else None,
+                                         kind=d.get("kind") if isinstance(d.get("kind"), str) else None, pin=d.get("pin") if isinstance(d.get("pin"), bool) else None))
+
+    def r_me_forget(self, qs, iid=None):
+        d = self.body()
+        if iid is None and d.get("all") is not True:
+            raise Bad(400, "all:true 가 필요해요. 하나만 지우려면 /me/번호/forget 으로 보내요.")
+        gone = aboutme.forget(STORE, iid=int(iid)) if iid is not None else aboutme.forget(STORE, all=True)
+        if iid is not None and not gone:
+            raise Bad(404, "그런 기억은 없어요.")
+        return {"ok": True, "gone": gone}
+
+    def r_me_undo(self, qs):
+        self.body()
+        return {"ok": True, "back": aboutme.undo(STORE)}
+
+    def r_me_maybe(self, qs, mid):
+        d = self.body()
+        if not isinstance(d.get("keep"), bool):
+            raise Bad(400, "keep 은 true 또는 false 여야 해요.")
+        res = aboutme.decide_maybe(STORE, int(mid), keep=d["keep"])
+        if res is None:
+            raise Bad(404, "그런 물음은 없어요.")
+        return self._me_out(res)
+
+    def r_me_settings(self, qs):
+        d = self.body()
+        cur = dict(config.get().get("me") or {}) if isinstance(config.get().get("me"), dict) else {}
+        if "on" in d:
+            if not isinstance(d["on"], bool):
+                raise Bad(400, "on 은 true 또는 false 여야 해요.")
+            cur["on"] = d["on"]
+        if "learn" in d:
+            if d["learn"] not in ("auto", "ask", "off"):
+                raise Bad(400, "learn 은 auto, ask, off 가운데 하나여야 해요.")
+            cur["learn"] = d["learn"]
+        config.save({"me": cur})
+        STORE.changed()
+        return aboutme.listing(STORE)
+
+    # ---- 기억한 허락
+    def r_remembered(self, qs):
+        return {"items": remember.listing(STORE)}
+
+    def r_remembered_forget(self, qs):
+        d = self.body()
+        if d.get("all") is True:
+            remember.forget(STORE)
+        elif isinstance(d.get("sig"), str):
+            remember.forget(STORE, d["sig"])
+        else:
+            raise Bad(400, "sig 또는 all:true 가 필요해요.")
+        return {"ok": True}
+
+    # ---- 허락 설정 (v1.8)
+    def r_permissions(self, qs):
+        out = permissions.overview()
+        out["remembered"] = len(STORE.get("remembered") or {})
+        return out
+
+    def r_permissions_set(self, qs):
+        d = self.body()
+        try:
+            patch = permissions.patch(d)
+            if patch:
+                config.save(patch)
+        except ValueError as e:
+            raise Bad(400, str(e))
+        if d.get("forget") is True:  # 기억한 허락을 모두 지우고 처음부터
+            remember.forget(STORE)
+        STORE.changed()
+        return self.r_permissions(qs)
+
+    def r_worker(self, qs):
+        act = self.body().get("action")
+        if act == "restart":   # plopfix-334: 바깥(다른 세션·스크립트)이 다시 켜 달라고 할 때. 바로 끄지 않고 하던 일이 끝나면 다시 켠다
+            WORKER.request_restart()
+            return {"worker": WORKER.status(), "restart": "pending"}
+        if act not in ("pause", "resume"):
+            raise Bad(400, "action 은 pause, resume, restart 가운데 하나여야 해요.")
+        STORE.set("paused", act == "pause")
+        if act == "resume":
+            WORKER.paused_until = 0
+            try:
+                import talkretry
+                talkretry.wake(reset_gap=True)
+            except Exception:
+                pass
+        WORKER.wake.set()
+        return {"worker": WORKER.status()}
+
+    def r_usage_detail(self, qs):
+        return usage.detail(STORE, (qs.get("days") or ["7"])[0])
+
+    def r_usage_refresh(self, qs):
+        d = self.body()
+        try:
+            import aiusage
+            if d.get("sync"):
+                aiusage.refresh(STORE, force_account=True)
+                return {"ok": True, "refreshing": False}
+            threading.Thread(target=aiusage.refresh, args=(STORE,), kwargs={"force_account": True}, daemon=True).start()
+        except Exception:
+            pass
+        return {"ok": True, "refreshing": True}
+
+
+    # ---- 엔진 (어느 AI 가 무엇을 맡는지)
+    def r_engines(self, qs):
+        out = WORKER.engines_state()
+        if (qs.get("models") or [""])[0]:
+            for e in out["engines"]:
+                eng = engines.get(e["name"])
+                if eng and e["ok"]:
+                    e["models"] = eng.models()
+        if (qs.get("models") or [""])[0]:   # cfgnow-1203 고르는 창에 보일 쉬운 말(choices·rest·off_why)
+            try:
+                import modelchoice
+                modelchoice.decorate(out["engines"], WORKER, engines.get)
+            except Exception:
+                pass
+        if config.error():
+            out["config_error"] = config.error()
+        return out
+
+    def r_engines_set(self, qs):
+        d = self.body()
+        roles, rt, cards = d.get("roles"), d.get("route"), d.get("cards")
+        patch = {}
+        if rt is not None:  # 고르는 방식 (v1.9): {"mode": "best"|"order", "save": "quality"|"balance"|"save", "learn": true|false (v1.10)}
+            if (not isinstance(rt, dict) or not rt or rt.get("mode", "best") not in ("best", "order")
+                    or rt.get("save", "balance") not in ("quality", "balance", "save") or not isinstance(rt.get("learn", True), bool)
+                    or rt.get("missions", "big") not in ("off", "big", "always") or rt.get("council", "big") not in ("off", "big", "always")):
+                raise Bad(400, "route 는 {\"mode\": \"best\" 또는 \"order\", \"save\": \"quality\"·\"balance\"·\"save\", \"learn\": true·false, "
+                               "\"missions\"·\"council\": \"off\"·\"big\"·\"always\"} 로 적어요.")
+            cur_rt = dict(route.settings())
+            cur_rt.update({k: rt[k] for k in ("mode", "save", "learn", "missions", "council") if k in rt})
+            patch["route"] = cur_rt
+        if cards is not None:  # AI 능력 카드 고치기 (v1.10): {"cards": {"엔진 이름": {"level": 3, "web": false, "good": ["write"], ...} 또는 null}}
+            if not isinstance(cards, dict) or not cards:
+                raise Bad(400, "cards 는 {\"엔진 이름\": {\"level\": 1~5, \"web\"·\"tools\"·\"see\"·\"hear\": true·false, \"context\": 천 토큰, \"note\": \"...\", \"good\": [...]}} 로 적어요.")
+            engs = copy.deepcopy(config.get().get("engines") or {})
+            for name, c in cards.items():
+                if not engines.get(name):
+                    raise Bad(400, "모르는 엔진이에요: %s" % name)
+                conf = engs.setdefault(name, {})
+                if c is None:   # 고친 것을 모두 지우고 스스로 알아낸 값으로 돌아간다
+                    conf.pop("card", None)
+                    conf.pop("good", None)
+                    continue
+                if not isinstance(c, dict):
+                    raise Bad(400, "카드는 {\"level\": 3, ...} 꼴이거나 null 이어야 해요.")
+                card = dict(conf.get("card") or {}) if isinstance(conf.get("card"), dict) else {}
+                for k, v in c.items():
+                    if k == "good":
+                        if v is None:
+                            conf.pop("good", None)
+                        elif isinstance(v, list) and all(x in route.TRAITS for x in v):
+                            conf["good"] = list(v)
+                        else:
+                            raise Bad(400, "good 은 다음 가운데 고른 목록이에요: %s" % " ".join(route.TRAITS))
+                    elif k not in route.CARD_KEYS:
+                        raise Bad(400, "카드에 적을 수 있는 것은 %s, good 이에요." % ", ".join(route.CARD_KEYS))
+                    elif v is None:
+                        card.pop(k, None)
+                    elif k in ("web", "tools", "see", "hear") and isinstance(v, bool):
+                        card[k] = v
+                    elif k == "level" and isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 5:
+                        card[k] = v
+                    elif k == "context" and isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v <= 100000:
+                        card[k] = int(v)
+                    elif k == "note" and isinstance(v, str):
+                        card[k] = v.strip()[:200]
+                    else:
+                        raise Bad(400, "%s 값이 맞지 않아요. level 은 1~5, web·tools·see·hear 는 true·false, context 는 천 토큰 수예요." % k)
+                if card:
+                    conf["card"] = card
+                else:
+                    conf.pop("card", None)
+                if not conf and name in engines.BUILTIN:
+                    engs.pop(name)
+            patch["engines"] = engs
+        if roles is None and patch:
+            roles = {}
+        elif not isinstance(roles, dict) or not roles:
+            raise Bad(400, "roles 가 필요해요. 예: {\"roles\": {\"work\": [\"claude\", \"local\"]}}")
+        cur = {k: list(v) for k, v in config.get()["roles"].items()}
+        for role, refs in roles.items():
+            if not re.match(r"^(plan|talk|work)(:[a-z]+)?$", str(role)) or not isinstance(refs, list) or not refs:
+                raise Bad(400, "역할 이름은 plan, talk, work 이고 값은 엔진 이름 목록이어야 해요.")
+            for r in refs:
+                try:
+                    name = config._ref(r)["engine"]
+                except ValueError:
+                    raise Bad(400, "엔진은 \"이름\" 또는 \"이름:모델\" 로 적어요.")
+                if not engines.get(name):
+                    raise Bad(400, "모르는 엔진이에요: %s" % name)
+            cur[role] = refs
+        if roles:
+            patch["roles"] = cur
+        try:
+            config.save(patch)
+        except (ValueError, OSError) as e:
+            raise Bad(400, "설정을 저장하지 못했어요: %s" % str(e)[:120])
+        STORE.changed()
+        return WORKER.engines_state()
+
+    # ---- v1.13 바깥 연결: 캘린더·메일·드라이브 연결 상태, 클라우드 작업 현황
+    def r_connectors(self, qs):
+        return connectors.status()
+
+    def r_connectors_set(self, qs):
+        d = self.body()
+        if d.get("refresh"):
+            connectors.refresh_if_old(force=True)
+        if isinstance(d.get("off"), list):
+            cur = config.get().get("connectors") if isinstance(config.get().get("connectors"), dict) else {}
+            try:
+                config.save({"connectors": dict(cur, off=[k for k in d["off"] if k in connectors.KINDS])})
+            except (ValueError, OSError) as e:
+                raise Bad(400, "설정을 저장하지 못했어요: %s" % str(e)[:120])
+        STORE.changed()
+        return dict(connectors.status(), refreshing=bool(d.get("refresh")))
+
+    # ---- 키 보관소 (플롭-511 → vault-1210): 목록 보기, 키 맡기기·빼기·쓰는 법 바꾸기, 옛 키 파일 옮기기, 평문 사본 치우기.
+    # 값은 어떤 주소로도 돌려주지 않는다. 쓰기는 Mac 안에서만(바깥은 로그인 확인을 막는 쪽으로 켠 때만), 치우기는 Mac 안에서만.
+    def r_keybox(self, qs):
+        import keybox
+        out = dict(keybox.status(), can_write=self.keybox_can_write())
+        if keylend:
+            st = keylend.key_stats()
+            for r in out["keys"]:
+                r.update(st.get(r["name"]) or {})
+        return out
+
+    def keybox_can_write(self):
+        """Mac 안에서는 늘. 바깥(터널)에서는 로그인 확인을 막는 쪽(enforce)으로 켜 둔 때만."""
+        if not self.via_tunnel() and self.client_address[0] in ("127.0.0.1", "::1"):
+            return True
+        try:
+            return self.via_tunnel() and access_guard.conf()["mode"] == "enforce"
+        except Exception:
+            return False
+
+    def r_keybox_set(self, qs):
+        import keybox
+        d = self.body()
+        if not self.keybox_can_write():
+            raise Bad(403, "키 맡기기와 빼기는 Mac 에서 해 주세요(바깥 로그인 확인을 켜면 폰에서도 돼요).")
+        act = str(d.get("action") or "")
+        lst = lambda k: d.get(k) if isinstance(d.get(k), list) else None
+        try:
+            if act == "put":
+                row = keybox.put(d.get("name"), d.get("value"), hosts=lst("hosts"))
+                if any(k in d for k in ("auth", "ask", "limit")):
+                    row = keybox.set_policy(row["name"], auth=d.get("auth"), ask=d.get("ask"), limit=d.get("limit"))
+                out = {"ok": True, "key": row}
+            elif act == "remove":
+                keybox.remove(d.get("name"))
+                out = {"ok": True}
+            elif act in ("hosts", "policy"):
+                out = {"ok": True, "key": keybox.set_policy(d.get("name"), hosts=lst("hosts"), auth=d.get("auth"),
+                                                            ask=d.get("ask"), limit=d.get("limit"))}
+            elif act == "migrate":
+                out = dict(keybox.migrate(), ok=True)
+            elif act == "clean":   # 평문 사본 지우기: 되돌릴 수 없으니 Mac 안에서, 확인 글과 함께만
+                if self.via_tunnel() or d.get("confirm") != "평문 사본 지우기":
+                    raise Bad(403, "평문 사본 지우기는 Mac 에서 confirm 글과 함께만 할 수 있어요.")
+                paths = [c["path"] for c in keybox.plain_copies() if c["safe"] and (not lst("names") or c["name"] in d["names"])]
+                out = dict(keybox.clean(paths), ok=True)
+            else:
+                raise Bad(400, "action 은 put, remove, policy, migrate, clean 가운데 하나여야 해요.")
+        except keybox.KeyboxError as e:
+            raise Bad(400, str(e))
+        STORE.changed()
+        out.update(self.r_keybox(qs))
+        return out
+
+    def r_cloud(self, qs):
+        return cloud.summary()
+
+    def a_sessions(self, qs):
+        """바깥 알리미가 클라우드 작업 목록을 보낸다. 에이전트 열쇠가 있어야 한다(Mac 안에서는 열쇠 없이)."""
+        d = self.body()
+        self.guard_agent(d.get("agent"))
+        try:
+            n = cloud.put(d["agent"], d.get("items"), every=d.get("every"))
+        except ValueError as e:
+            raise Bad(400, str(e))
+        STORE.changed()
+        return {"ok": True, "count": n}
+
+    # ---- 메신저: 에이전트 쪽
+    def guard_agent(self, agent):
+        if not isinstance(agent, str) or not AGENT_ID.match(agent):
+            raise Bad(400, "agent 이름은 영문·숫자·-_ 로 40자까지예요.")
+        local = not self.via_tunnel() and self.client_address[0] in ("127.0.0.1", "::1")
+        if local and config.get().get("agents_local_open", True):
+            return
+        key = self.headers.get("X-Agent-Key") or ""
+        try:
+            with open(os.path.join(DATA, "agents", agent + ".key"), encoding="utf-8") as f:
+                real = f.read().strip()
+        except OSError:
+            real = ""
+        if not key or not real or not hmac.compare_digest(key.encode("utf-8"), real.encode("utf-8")):
+            raise Bad(401, "에이전트 열쇠가 맞지 않아요.")
+
+    def a_send(self, qs):
+        d = self.body()
+        self.guard_agent(d.get("agent"))
+        text = d.get("text")
+        if not isinstance(text, str) or not text.strip():
+            raise Bad(400, "보낼 글(text)이 비어 있어요.")
+        kind = d.get("kind") if d.get("kind") in ("info", "report", "alert", "ask") else "info"
+        opts = [str(o)[:60] for o in d["options"][:8]] if isinstance(d.get("options"), list) else None
+        ttl = d.get("ttl") if isinstance(d.get("ttl"), (int, float)) and d["ttl"] > 0 else None
+        label = str(d["label"])[:40] if isinstance(d.get("label"), str) and d["label"].strip() else (config.get().get("agents") or {}).get(d["agent"], {}).get("label")
+        mid = STORE.msg_send(d["agent"], text.strip()[:16000], kind=kind, options=opts, wait=bool(d.get("wait")) or bool(opts), ttl=ttl,
+                             label=label, reply_to=d.get("reply_to") if isinstance(d.get("reply_to"), int) else None,
+                             card=card_mod.clean_card(d.get("card")), quiet=bool(d.get("quiet")) and kind in ("info", "report"))
+        return {"id": mid}
+
+    def a_today(self, qs):
+        """에이전트가 오늘 자료를 보낸다 (card.py 맨 위 설명). 같은 날 다시 보내면 그 에이전트 몫만 바뀐다."""
+        d = self.body()
+        self.guard_agent(d.get("agent"))
+        day = d.get("day") if isinstance(d.get("day"), str) and card_mod.DAY.match(d["day"]) else datetime.now().strftime("%Y-%m-%d")
+        data = card_mod.clean_today(d)
+        label = str(d["label"])[:40] if isinstance(d.get("label"), str) and d["label"].strip() else (config.get().get("agents") or {}).get(d["agent"], {}).get("label")
+        STORE.today_put(d["agent"], day, data, label=label)
+        return {"ok": True, "day": day, "kept": sorted(data)}
+
+    def r_today(self, qs):
+        day = (qs.get("day") or [""])[0]
+        return STORE.today_get(day if card_mod.DAY.match(day or "") else None)
+
+    def _own_msg(self, mid):
+        r = STORE.q("SELECT agent FROM msgs WHERE id=? AND dir='in'", (int(mid),))
+        if not r:
+            raise Bad(404, "그 말을 찾지 못했어요.")
+        self.guard_agent(r[0]["agent"])
+
+    def a_reply(self, qs, mid):
+        self._own_msg(mid)
+        wait = min(60, float((qs.get("wait") or ["0"])[0] or 0))
+        return STORE.msg_answer(int(mid), wait)
+
+    def a_inbox(self, qs):
+        agent = (qs.get("agent") or [""])[0]
+        self.guard_agent(agent)
+        after = int((qs.get("after") or ["0"])[0] or 0)
+        wait = min(60, float((qs.get("wait") or ["0"])[0] or 0))
+        msgs = STORE.msg_inbox(agent, after, wait)
+        return {"msgs": msgs, "next": msgs[-1]["id"] if msgs else after}
+
+    def a_typing(self, qs):
+        d = self.body()
+        self.guard_agent(d.get("agent"))
+        STORE.agent_set(d["agent"], typing=(time.time() + 8) if d.get("on", True) else 0)
+        return {"ok": True}
+
+    def a_commands(self, qs):
+        d = self.body()
+        self.guard_agent(d.get("agent"))
+        cmds = [{"cmd": str(c.get("cmd"))[:40], "desc": str(c.get("desc") or "")[:80]} for c in d.get("commands") or [] if isinstance(c, dict) and c.get("cmd")][:40]
+        f = {"commands": cmds}
+        if isinstance(d.get("label"), str) and d["label"].strip():
+            f["label"] = d["label"].strip()[:40]
+        STORE.agent_set(d["agent"], **f)
+        return {"ok": True}
+
+    # ---- 메신저: 사용자 쪽 (화면, 앱)
+    def r_msg(self, qs):
+        d = self.body()
+        agent, text = d.get("agent"), d.get("text")
+        if not isinstance(agent, str) or not AGENT_ID.match(agent):
+            raise Bad(400, "agent 가 필요해요.")
+        if not isinstance(text, str) or not text.strip():
+            raise Bad(400, "보낼 글(text)이 비어 있어요.")
+        mid = STORE.msg_reply(agent, text.strip()[:MAX_TEXT], reply_to=d.get("reply_to") if isinstance(d.get("reply_to"), int) else None, option=d.get("option"))
+        if mid is None:
+            raise Bad(404, "그런 에이전트나 말이 없어요.")
+        return {"id": mid}
+
+    def r_msg_reply(self, qs, mid):
+        d = self.body()
+        r = STORE.q("SELECT * FROM msgs WHERE id=? AND dir='in'", (int(mid),))
+        if not r:
+            raise Bad(404, "그 말을 찾지 못했어요.")
+        opts = json.loads(r[0]["options"]) if r[0]["options"] else []
+        option = d.get("option")
+        text = d.get("text")
+        if isinstance(option, int) and 0 <= option < len(opts):
+            text = text if isinstance(text, str) and text.strip() else opts[option]
+        elif option is not None:
+            raise Bad(400, "option 은 보기의 번호(0부터)여야 해요.")
+        if not isinstance(text, str) or not text.strip():
+            raise Bad(400, "답(text 또는 option)이 필요해요.")
+        if r[0]["status"] == "answered":
+            raise Bad(409, "이미 답한 물음이에요.")
+        return {"id": STORE.msg_reply(r[0]["agent"], text.strip()[:MAX_TEXT], reply_to=int(mid), option=option)}
+
+    def r_msg_read(self, qs):
+        d = self.body()
+        STORE.msg_read(d.get("agent") if isinstance(d.get("agent"), str) else None)
+        return {"ok": True}
+
+    def r_msgs(self, qs):
+        agent = (qs.get("agent") or [""])[0] or None
+        n = max(1, min(300, int((qs.get("n") or ["100"])[0] or 100)))
+        return {"msgs": STORE.msg_list(n, agent), "agents": STORE.agent_list()}
+
+    # ---- 조작판 (로컬 모델 서버, 원격 제어 등을 켜고 끄기)
+    def r_controls(self, qs):
+        out = {"controls": controls.listing(fresh=bool((qs.get("fresh") or [""])[0])), "llm_now": controls.llm_now()}
+        try:
+            import storage   # 12-03 설정 > 저장 공간: Mac 저장 공간·메모리·정리 상태(읽기만)
+            out["storage"] = storage.snapshot()
+        except Exception:
+            pass
+        return out
+
+    def r_control_run(self, qs, cid, action):
+        d = self.body()
+        if action == "watch":   # plopfix-151: 꺼지면 알림 켜기/끄기 {on: bool}
+            ids = controls.watch_set(cid, bool(d.get("on")))
+            if ids is None:
+                raise Bad(404, "그런 항목은 없어요.")
+            STORE.set("watch_controls", ids)
+            return {"ok": True, "watch": cid in ids}
+        ok, why = controls.run(cid, action, done=lambda *a: (push("controls", json.dumps({"controls": controls.listing(fresh=True)}, ensure_ascii=False)), _dirty.set()))
+        if not ok:
+            raise Bad(409, why)
+        return {"ok": True, "started": True}
+
+    # ---- 안쪽 통로 (Mac 안의 다른 조각용)
+    def i_ask_new(self, qs):
+        d = self.body()
+        job_id = d.get("job_id") if isinstance(d.get("job_id"), int) else None
+        j = STORE.job(job_id) if job_id else None
+        if d.get("tool_name"):  # AI 의 허락 요청 (approve.py, engines/base.ask_hub)
+            if isinstance(d.get("outside"), dict):  # 플롭 밖에서 도는 AI 세션의 허락 요청 (tools/ai_hook.py, v1.11.6)
+                return self._outside_ask(d)
+            return self._tool_ask(d, job_id, j)
+        else:
+            for k in ("kind", "title", "what"):
+                if not isinstance(d.get(k), str) or not d[k].strip():
+                    raise Bad(400, "%s 가 필요해요." % k)
+            if d["kind"] not in ("파일", "명령", "설치", "보내기", "Mac에서 직접"):
+                raise Bad(400, "kind 는 파일, 명령, 설치, 보내기, Mac에서 직접 중 하나여야 해요.")
+            if (permissions.allow_every() and d["kind"] != "Mac에서 직접") or (permissions.free_level() == "most" and d["kind"] in ("파일", "명령")):   # 모두 맡기기: AI 가 글로 묻는 것도 바로 답한다 (2026-11-30)
+                stop = permissions.every_stop_text(d["title"] + "\n" + d["what"])
+                now = time.time()
+                aid = STORE.x("INSERT INTO asks(job_id,kind,title,what,frm,mac,status,note,blocking,created,decided) VALUES(?,?,?,?,?,0,?,?,0,?,?)",
+                              (job_id, d["kind"], d["title"][:120], d["what"][:400], str(d.get("from") or (j["title"] if j else "플롭"))[:80],
+                               "denied" if stop else "allowed", stop or "모두 맡기기: 자동 허용", now, now))
+                return {"id": aid, "status": "denied", "message": stop} if stop else {"id": aid, "status": "allowed"}
+            timeout = d.get("timeout", permissions.ask_wait_min() * 60)
+            aid = STORE.add_ask(d["kind"], d["title"][:120], d["what"][:400], str(d.get("from") or (j["title"] if j else "플롭"))[:80],
+                                mac=bool(d.get("mac")) or d["kind"] == "Mac에서 직접", job_id=job_id,
+                                timeout=timeout if isinstance(timeout, (int, float)) and timeout > 0 else None,
+                                more={k: str(d[k])[:300] for k in ("say", "if_yes", "if_no") if isinstance(d.get(k), str) and d[k].strip()} or None)
+        return {"id": aid}
+
+    def _outside_ask(self, d):
+        """플롭 밖에서 도는 AI 세션(Claude Code, Codex)의 허락 요청을 카드로 올린다. (v1.11.6)
+        플롭이 맡긴 일과 달리 모두 맡기기를 켰을 때만 묻지 않고 통과시킨다. 그 밖에는 늘 사람이 카드에서 정한다.
+        Claude·플롭·바깥 연결을 끄는 것, 플롭 자신을 건드리는 것은 카드로 올리지 않고(status "pass") 그 AI 의 원래 물음 창에 맡긴다."""
+        name = str(d["tool_name"])[:200]
+        ti = d.get("tool_input") if isinstance(d.get("tool_input"), dict) else {}
+        o = d["outside"]
+        app = str(o.get("app") or "")
+        app = app if app in permissions.OUTSIDE_APPS else "ai"
+        label = permissions.OUTSIDE_APPS.get(app, "AI")
+        cwd = str(o.get("cwd") or "")[:400]
+        wd = worker_mod.WORK_DIR
+        kind, title, what, mac = worker_mod.describe_ask(name, ti)
+        try:
+            cat, _ = permissions.classify(name, ti, cwd if os.path.isdir(cwd) else wd)
+        except Exception:
+            cat = "unclear"
+        raw = json.dumps(ti, ensure_ascii=False)
+        if len(raw) > 60000:
+            ti, raw = {"command": str(ti.get("command") or "")[:4000]} if ti.get("command") else {}, "{}"
+        pub = permissions.public(cat)
+        where = os.path.basename(cwd.rstrip("/")) or "?"
+        frm = ("%s 세션 · %s" % (label, where))[:80]
+        if name == "Bash" and not mac:
+            kind = permissions.KINDS.get(cat, "명령")
+            title = permissions.TITLES.get(cat, title if kind == "명령" and cat in ("command", "unclear") else "이 명령을 실행해도 될까요")
+        skip = None
+        if not config.get().get("outside_asks", True):
+            skip = "설정에서 꺼 둠"
+        elif name in permissions.OUTSIDE_LOCAL:
+            skip = "고르거나 답해야 하는 물음"
+        elif cat == "lifeline":
+            skip = "Claude·plop·바깥 연결 끄기"
+        elif permissions.about_hub(name, ti):
+            skip = "plop 자신을 건드림"
+        if skip:   # 플롭에서는 허용할 수 없다: 그 AI 가 Mac 화면에서 직접 묻는다
+            now = time.time()
+            aid = STORE.x("INSERT INTO asks(job_id,kind,title,what,frm,mac,status,tool_name,tool_input,note,blocking,created,decided,cat) VALUES(NULL,?,?,?,?,0,'passed',?,?,?,0,?,?,?)",
+                          (kind, title, what, frm, name, raw, "Mac 에서 직접 묻기: " + skip, now, now, pub))
+            return {"id": aid, "status": "pass", "why": skip}
+        stop = permissions.every_stop(cat, name, ti) if permissions.free_level() and permissions.mode(cat) == "allow" else None
+        if stop:   # 모두 맡기기의 안전선: 묻지 않고 거절 (2026-11-30)
+            now = time.time()
+            aid = STORE.x("INSERT INTO asks(job_id,kind,title,what,frm,mac,status,tool_name,tool_input,note,blocking,created,decided,cat) VALUES(NULL,?,?,?,?,0,'denied',?,?,?,0,?,?,?)",
+                          (kind, title, what, frm, name, raw, "모두 맡기기: 안전선", now, now, pub))
+            return {"id": aid, "status": "denied", "message": stop}
+        if permissions.free_level() and permissions.mode(cat) == "allow":
+            now = time.time()
+            aid = STORE.x("INSERT INTO asks(job_id,kind,title,what,frm,mac,status,tool_name,tool_input,note,blocking,created,decided,cat) VALUES(NULL,?,?,?,?,0,'allowed',?,?,?,0,?,?,?)",
+                          (kind, title, what, frm, name, raw, "모두 맡기기: 자동 허용", now, now, pub))
+            return {"id": aid, "status": "allowed"}
+        more = permissions.explain(cat, name, ti, cwd or wd, mac=mac)
+        more["if_no"] = "거절하면 이 동작은 하지 않고, 그 세션에 거절했다고 알려요."
+        wait = permissions.outside_wait_min() * 60
+        more["src"] = {"app": app, "label": label, "where": where, "cwd": permissions._short(cwd, wd), "until": time.time() + wait}
+        if isinstance(o.get("mode"), str):
+            more["src"]["mode"] = o["mode"][:30]
+        aid = STORE.add_ask(kind, title, what, frm, mac=mac, job_id=None, tool_name=name, tool_input=ti, blocking=False,
+                            sig=None, timeout=permissions.OUTSIDE_STALE, cat=pub,
+                            why="plop 밖에서 도는 %s 세션이 묻는 거예요. 이런 요청은 설정과 상관없이 늘 직접 물어요." % label, more=more)
+        return {"id": aid, "status": "pending", "wait_min": permissions.outside_wait_min()}
+
+    def _tool_ask(self, d, job_id, j):
+        """허락 설정(permissions)에 따라 통과시키거나, 카드로 묻거나, 거절한다. (v1.8)"""
+        name = str(d["tool_name"])
+        ti = d.get("tool_input") if isinstance(d.get("tool_input"), dict) else {}
+        wd = worker_mod.WORK_DIR
+        kind, title, what, mac = worker_mod.describe_ask(name, ti)
+        frm = j["title"] if j else "플롭"
+        lvl = autoallow.level(DATA)
+        auto_ok = name == "Bash" and not mac and autoallow.check(ti.get("command"), wd, lvl)
+        try:
+            cat, sigs = permissions.classify(name, ti, wd, auto_ok=auto_ok)
+        except Exception:  # 종류를 정하다 문제가 생기면 묻는 쪽으로
+            cat, sigs = "unclear", None
+        how = permissions.mode(cat)
+        if lvl == "off" and how in ("allow", "remember"):
+            how, sigs = "ask", None  # 설정 파일이 깨졌거나 auto-allow.txt 가 off: 모두 묻는다
+        if mac and how != "block" and not permissions.allow_every():
+            how, sigs = "ask", None  # Apple 보안 창이 뜨는 동작은 Mac 앞에 있을 때만 되므로 늘 알린다
+        if name == "Bash" and not mac:  # 종류를 알면 제목을 그 종류에 맞춘다
+            kind = permissions.KINDS.get(cat, "명령")
+            title = permissions.TITLES.get(cat, title if kind == "명령" and cat in ("command", "unclear") else "이 명령을 실행해도 될까요")
+        try:  # v1.13 바깥 연결: 연결된 서비스의 도구는 무엇을 하는지 풀어서 보여 준다
+            said = connectors.describe(name, ti)
+            if said:
+                what = said
+                if cat == "outbox":
+                    kind, title = "보내기", permissions.TITLES["outbox"]
+        except Exception:
+            pass
+        raw = json.dumps(d.get("tool_input"), ensure_ascii=False)
+        pub = permissions.public(cat)
+
+        def record(status, note, sig=None):
+            now = time.time()
+            aid = STORE.x("INSERT INTO asks(job_id,kind,title,what,frm,mac,status,tool_name,tool_input,note,blocking,created,decided,sig,cat) VALUES(?,?,?,?,?,0,?,?,?,?,1,?,?,?,?)",
+                          (job_id, kind, title, what, frm, status, name, raw, note, now, now, sig, pub))
+            if job_id:
+                STORE.note(job_id, note + ": " + what[:120], quiet=True)
+            return aid
+
+        stop = permissions.every_stop(cat, name, ti) if how == "allow" and permissions.free_level() else None
+        # super-1210 슈퍼권한: 켜져 있고 파일 읽기·고치기·프로그램 실행이면, 막히거나 카드로 물었을 것을 통과시키고 쓴 곳을 일마다 남긴다
+        sup = bool(superpower and job_id and not mac and superpower.on() and superpower.covers(cat, name, ti))
+        esc = d.get("sbx_escape")   # approve.py: 고치기 일의 샌드박스 밖에서 다시 돌리기 (슈퍼권한이 켜져 있을 때만 거절하지 않고 여기로 온다)
+        if esc and not sup:   # 슈퍼권한이 그사이 꺼졌거나 이 종류는 풀어 주지 않는다: 예전처럼 거절
+            return {"id": record("denied", "샌드박스: 밖에서 다시 돌리기 거절"), "status": "denied",
+                    "message": str(d.get("sbx_refuse") or "샌드박스 밖에서 다시 돌리는 것은 거절했어요. 사본 안에서만 고치세요.")[:600]}
+
+        def super_ok(reason):
+            superpower.note(job_id, name, ti, cat, "sandbox" if esc else reason, data_dir=DATA, label=permissions.label(cat))
+            return {"id": record("allowed", superpower.NOTE + ": " + superpower.WHY["sandbox" if esc else reason]), "status": "allowed", "super": True}
+
+        if stop:   # 모두 맡기기의 안전선(비밀 파일, 운영 서버 고치기): 묻지 않고 거절해 다른 길로 가게 한다 (2026-11-30)
+            if sup:
+                return super_ok("line")
+            return {"id": record("denied", "모두 맡기기: 안전선"), "status": "denied", "message": stop}
+        if how == "block":
+            if sup:
+                return super_ok("block")
+            msg = permissions.blocked_message(cat)
+            return {"id": record("denied", "설정에서 금지"), "status": "denied", "message": msg}
+        if how == "allow":
+            if esc:
+                return super_ok("sandbox")
+            return {"id": record("allowed", "자동 허용"), "status": "allowed"}
+        if how == "remember" and sigs:
+            old = remember.signature(name, ti, kind, mac, wd)  # 1.7 까지의 이름표로 기억해 둔 허락도 그대로 통한다
+            if remember.known_all(STORE, sigs) or remember.known(STORE, old):
+                remember.touch(STORE, sigs if remember.known_all(STORE, sigs) else old)
+                if esc:
+                    return super_ok("sandbox")
+                return {"id": record("allowed", "기억한 허락", "\n".join(sigs)), "status": "allowed"}
+            new = remember.missing(STORE, sigs)
+            what = what[:330] + permissions.hint(cat, new)
+        else:
+            sigs = None
+        if self._fix_granted(cat, name, ti, j):
+            return {"id": record("allowed", FIX_NOTE), "status": "allowed"}
+        if sup:   # super-1210 카드로 물었을 것
+            return super_ok("ask")
+        aid = STORE.add_ask(kind, title, what, frm, mac=mac, job_id=job_id, tool_name=name, tool_input=d.get("tool_input"),
+                            sig="\n".join(sigs) if sigs else None, timeout=permissions.ask_wait_min() * 60, cat=pub,
+                            why=permissions.why(cat, how, sigs), more=permissions.explain(cat, name, ti, wd, mac=mac))
+        WORKER.wake.set()  # 확인을 기다리는 동안 다른 일이 빈 자리를 쓸 수 있게
+        return {"id": aid, "status": "pending", "wait_min": permissions.ask_wait_min()}
+
+    def _fix_granted(self, cat, name, ti, j):
+        """플롭 고치기 일(1.11.5)에서 사용자가 플롭 코드 고치기를 한 번 허락했으면, 같은 일의 플롭 코드(화면·서버·지시문) 고치기는 다시 묻지 않는다.
+        data/(설정·기록·열쇠), 점 파일, 다른 자리는 그대로 묻는다."""
+        if cat not in ("system", "hub") or not j or not WORKER.is_fix(j) or name not in FIX_TOOLS:
+            return False
+        path = str(ti.get("file_path") or ti.get("notebook_path") or "")
+        if not path:
+            return False
+        full = os.path.realpath(os.path.expanduser(path))
+        here = os.path.realpath(HERE)
+        if not full.startswith(here + os.sep) or full.startswith(os.path.join(here, "data") + os.sep):
+            return False
+        if any(part.startswith(".") for part in os.path.relpath(full, here).split(os.sep)):
+            return False
+        pub = permissions.public(cat)
+        rows = STORE.q("SELECT note FROM asks WHERE job_id=? AND cat=? AND status='allowed' AND tool_name IN (%s)" % ",".join("?" * len(FIX_TOOLS)),
+                       (j["id"], pub) + tuple(FIX_TOOLS))
+        return any((r["note"] or "") not in ("자동 허용", "기억한 허락", FIX_NOTE) for r in rows)
+
+    def i_super(self, qs):
+        """super-1210 슈퍼권한 모드가 켜져 있나 (approve.py). 이 길이 없는 옛 plop 이면 404 라 approve.py 는 예전처럼 거절한다."""
+        return {"on": bool(superpower and superpower.on())}
+
+    def i_hooks(self, qs):
+        """붙은 조각과 끼울 자리 (hooks.py, plugins.py). 이 Mac 안에서만."""
+        return {"plugins": plugins.listing(), "hooks": hooks.listing()}
+
+    def i_ask_get(self, qs, aid):
+        wait = min(60, float((qs.get("wait") or ["0"])[0] or 0))
+        STORE.keep_outside(int(aid), wait + permissions.OUTSIDE_STALE)   # 밖 세션의 카드: 묻는 쪽이 살아 있는 동안만 남긴다 (v1.11.6)
+        a = STORE.wait_ask(int(aid), wait) if wait > 0 else STORE.ask(int(aid))
+        if not a:
+            raise Bad(404, "그 확인을 찾지 못했어요.")
+        out = {"id": a["id"], "status": a["status"], "note": a["note"]}
+        if a["status"] == "denied" and a["note"] == "설정에서 금지":
+            out["message"] = permissions.blocked_message(a.get("cat") or "")
+        return out
+
+    def i_job_new(self, qs):
+        d = self.body()
+        raw = d.get("raw") or d.get("title")
+        if not isinstance(raw, str) or not raw.strip():
+            raise Bad(400, "raw 또는 title 이 필요해요.")
+        import rules
+        plan = [{"t": str(p.get("t", ""))[:30], "who": p.get("who") or "Claude", "s": "w"} for p in d.get("plan") or [] if isinstance(p, dict)]
+        jid = STORE.add_job(None, raw, str(d.get("title") or rules.tidy(raw))[:40], d.get("cat") or rules.cat(raw),
+                            plan if len(plan) >= 2 else rules.default_plan(), status="queued", body=str(d.get("body") or raw))
+        STORE.changed()
+        WORKER.wake.set()
+        return {"id": jid}
+
+    def i_job_patch(self, qs, jid):
+        j = self._job(jid)
+        d = self.body()
+        f = {}
+        for k in ("title", "cat"):
+            if isinstance(d.get(k), str):
+                f[k] = d[k][:40]
+        if isinstance(d.get("step"), int) and 0 <= d["step"] <= 4:
+            f["step"] = d["step"]
+        if isinstance(d.get("plan"), list):
+            f["plan"] = [{"t": str(p.get("t", ""))[:30], "who": p.get("who") or "Claude", "s": p.get("s") if p.get("s") in ("d", "c", "w") else "w"} for p in d["plan"] if isinstance(p, dict)][:4]
+        STORE.update_job(j["id"], **f)
+        return {"ok": True}
+
+    def i_job_finish(self, qs, jid):
+        j = self._job(jid)
+        d = self.body()
+        if d.get("ok") is False:
+            STORE.update_job(j["id"], status="failed", error=str(d.get("error") or "문제가 생겨 멈췄어요.")[:300], finished=time.time())
+        else:
+            STORE.finish_job(j["id"], str(d.get("summary") or "")[:300], d.get("path"))
+        return {"ok": True}
+
+    def i_done(self, qs):
+        d = self.body()
+        if not isinstance(d.get("title"), str) or not d["title"].strip():
+            raise Bad(400, "title 이 필요해요.")
+        STORE.add_done(d["title"][:80], str(d.get("cat") or "작업실")[:20], d.get("path"), d.get("summary"))
+        return {"ok": True}
+
+    def i_usage(self, qs):
+        usage.set_manual(STORE, self.body())
+        STORE.changed()
+        return {"ok": True}
+
+
+ROUTES = [
+    (r"/", "GET", H.r_index), (r"/index\.html", "GET", H.r_index),
+    (r"/fonts/([A-Za-z0-9._-]+\.(?:woff2|woff|ttf|otf))", "GET", H.r_font),
+    (r"/health", "GET", H.r_health),
+    (r"/state", "GET", H.r_state),
+    (r"/events", "GET", H.r_events),
+    (r"/status\.txt", "GET", H.r_status_txt),
+    (r"/sessions", "GET", H.r_sessions),
+    (r"/find", "GET", H.r_find),
+    (r"/wanted", "POST", H.r_wanted),
+    (r"/found/([A-Za-z0-9_\-]+\.[0-9a-f]{20})", "GET", H.r_found),
+    (r"/found/([A-Za-z0-9_\-]+\.[0-9a-f]{20})/thumb", "GET", H.r_found_thumb),
+    (r"/feedback", "GET", H.r_feedback), (r"/feedback", "POST", H.r_feedback_new),
+    (r"/feedback\.txt", "GET", H.r_feedback_txt),
+    (r"/feedback/(\d+)", "POST", H.r_feedback_set),
+    (r"/capture", "POST", H.r_capture),
+    (r"/talk/new", "POST", H.r_talk_new),
+    (r"/talk/(\d+)/pick", "POST", H.r_talk_pick),
+    (r"/estimate", "GET", H.r_estimate),
+    (r"/ask/(\d+)", "POST", H.r_ask),
+    (r"/order", "POST", H.r_order),
+    (r"/jobs/(\d+)/file", "GET", H.r_job_file),
+    (r"/done/(\d+)/explain", "GET", H.r_explain),
+    (r"/done/(\d+)/shots", "GET", H.r_shots),
+    (r"/done/(\d+)/shot/(\d)([ab])", "GET", H.r_shot),
+    (r"/done/(\d+)/thumb", "GET", H.r_thumb),
+    (r"/jobs/(\d+)/thumb", "GET", H.r_thumb),
+    (r"/att/(\d{4}-\d{2}-\d{2})/(\d{6}-\d+(?:-\d+)?\.(?:jpg|png|webp|gif))", "GET", H.r_att),
+    (r"/jobs/(\d+)", "GET", H.r_job),
+    (r"/jobs/(\d+)/(cancel|retry|followup|feedback|rate|seen|config)", "POST", H.r_job_act),
+    (r"/mine/(m?\d+)", "POST", H.r_mine),
+    (r"/mine/(m?\d+)/hand", "POST", H.r_mine_hand),
+    (r"/mine/(m?\d+)/drop", "POST", H.r_mine_drop),
+    (r"/mine/(m?\d+)/due", "POST", H.r_mine_due),
+    (r"/permissions", "GET", H.r_permissions), (r"/permissions", "POST", H.r_permissions_set),
+    (r"/acts", "GET", H.r_acts),
+    (r"/me", "GET", H.r_me), (r"/me", "POST", H.r_me_add),
+    (r"/me/forget", "POST", H.r_me_forget), (r"/me/undo", "POST", H.r_me_undo), (r"/me/settings", "POST", H.r_me_settings),
+    (r"/me/(\d+)", "POST", H.r_me_edit), (r"/me/(\d+)/forget", "POST", H.r_me_forget), (r"/me/maybe/(\d+)", "POST", H.r_me_maybe),
+    (r"/remembered", "GET", H.r_remembered),
+    (r"/remembered/forget", "POST", H.r_remembered_forget),
+    (r"/worker", "POST", H.r_worker),
+    (r"/usage/detail", "GET", H.r_usage_detail),
+    (r"/usage/refresh", "POST", H.r_usage_refresh),
+    (r"/engines", "GET", H.r_engines), (r"/engines", "POST", H.r_engines_set),
+    (r"/connectors", "GET", H.r_connectors), (r"/connectors", "POST", H.r_connectors_set),
+    (r"/keybox", "GET", H.r_keybox), (r"/keybox", "POST", H.r_keybox_set),
+    (r"/cloud", "GET", H.r_cloud),
+    (r"/agent/sessions", "POST", H.a_sessions),
+    (r"/agent/send", "POST", H.a_send),
+    (r"/agent/today", "POST", H.a_today),
+    (r"/today", "GET", H.r_today),
+    (r"/agent/reply/(\d+)", "GET", H.a_reply),
+    (r"/agent/inbox", "GET", H.a_inbox),
+    (r"/agent/typing", "POST", H.a_typing),
+    (r"/agent/commands", "POST", H.a_commands),
+    (r"/msg", "POST", H.r_msg),
+    (r"/msg/(\d+)/reply", "POST", H.r_msg_reply),
+    (r"/msg/read", "POST", H.r_msg_read),
+    (r"/msgs", "GET", H.r_msgs),
+    (r"/controls", "GET", H.r_controls),
+    (r"/controls/([A-Za-z0-9_-]+)/([A-Za-z0-9_-]+)", "POST", H.r_control_run),
+    (r"/internal/asks", "POST", H.i_ask_new),
+    (r"/internal/asks/(\d+)", "GET", H.i_ask_get),
+    (r"/internal/super", "GET", H.i_super),   # super-1210 approve.py 가 샌드박스 밖 다시 돌리기를 넘길지 묻는다
+    (r"/internal/hooks", "GET", H.i_hooks),
+    (r"/internal/jobs", "POST", H.i_job_new),
+    (r"/internal/jobs/(\d+)", "POST", H.i_job_patch),
+    (r"/internal/jobs/(\d+)/finish", "POST", H.i_job_finish),
+    (r"/internal/done", "POST", H.i_done),
+    (r"/internal/usage", "POST", H.i_usage),
+]
+
+
+class HubFacade:
+    """바깥 통로(channels)가 플롭에 글을 넣을 때 쓰는 좁은 문."""
+
+    def capture(self, text, src="hub"):
+        return WORKER.capture(text, src, "auto")
+
+    def hold_offline(self, text, src="hub", wrote=0):
+        """플롭-481: plop 이 꺼져 있던 동안 쓴 글이면 바로 처리하지 않고 받아 둔다(held.py). 받아 뒀으면 True."""
+        try:
+            import held
+            return held.offline(WORKER, text, src, wrote)
+        except Exception:
+            return False
+
+    def wait_talk(self, reply_id, seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            r = STORE.q("SELECT text, done FROM talk WHERE id=?", (reply_id,))
+            if not r:
+                return None
+            if r[0]["done"]:
+                return r[0]["text"]
+            time.sleep(1)
+        return None
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+    request_queue_size = 64
+
+
+def main():
+    global STORE, WORKER, LOCK
+    os.environ["PLOP_INSIDE"] = "1"   # 플롭이 띄운 AI 라는 표시: tools/ai_hook.py 가 이것을 보고 비켜난다 (플롭이 제 길로 이미 묻는다)
+    os.makedirs(DATA, exist_ok=True)
+    try:
+        os.chmod(DATA, 0o700)
+    except OSError:
+        pass
+    # plopfix-334: 같은 data 로 서버가 둘 켜지면 뒤에 켜진 것이 하는 중인 일을 줄로 되돌리고, 확인 카드를 닫고, 일꾼을 하나 더 돌리고, data/port 를 덮었다
+    LOCK = store_mod.lock_server(DATA) or (time.sleep(0.5) or store_mod.lock_server(DATA))   # 한 번 더: 다른 프로그램이 켜져 있나 보느라 잠깐 잡았을 수 있다
+    if LOCK is None:
+        sys.exit("이 data 폴더로 켜진 plop 서버가 이미 있어서 켜지 않아요: %s" % DATA)
+    first = int(os.environ.get("HUB_PORT", "8787"))
+    srv = None
+    for port in range(first, first + 10):
+        try:
+            srv = Server(("127.0.0.1", port), H)
+            break
+        except OSError:
+            continue
+    if not srv:
+        sys.exit("열 수 있는 포트가 없어요 (%d~%d)." % (first, first + 9))
+    with open(os.path.join(DATA, "port"), "w") as f:
+        f.write(str(port))
+    STORE = store_mod.Store(os.path.join(DATA, "hub.db"), owner=True)
+    STORE.usage_fn = usage.build
+    STORE.listeners.append(_dirty.set)
+    STORE.emitters.append(lambda ev, data: push(ev, json.dumps(data, ensure_ascii=False)))
+    WORKER = worker_mod.Worker(STORE, "http://127.0.0.1:%d" % port)
+    access_guard.warm()   # 보안 1130: 서명 열쇠 미리 받기
+    permissions.SELF.update("%s:%d" % (h, port) for h in ("127.0.0.1", "localhost", "0.0.0.0"))
+    permissions.SELF.update(h for h in (re.sub(r"^https?://", "", str(v)).split("/")[0] for v in (config.get().get("links") or {}).values() if isinstance(v, str)) if "." in h)
+    permissions.HUB_DIRS.update({os.path.realpath(HERE), os.path.realpath(DATA)})
+    STORE.engines_fn = WORKER.engines_state
+    STORE.worker_fn = WORKER.status
+    STORE.ram_fn = WORKER.ram_state
+    STORE.wait_fn = WORKER.wait_reasons_map
+    STORE.notify_fns.append(channels.Notifier(HubFacade()))
+    notice.install(STORE, ROUTES, Bad)   # 플롭-246: 아이폰 푸시 주소, 조용한 시간, 기한·닫히기 전 알림
+    usage.install_refresh(STORE, WORKER, ROUTES, Bad)   # 플롭-451: 쿨다운 해제·사용량 강제 새로 고침 (POST /usage/refresh)
+    plugins.load(sys.modules[__name__], "early")   # 일꾼을 켜기 전에 붙는 조각 (plugins.py EARLY)
+    mark = os.path.join(HERE, ".resume-after-restart")   # 플롭-238: 다시 켜려고 일을 멈춰 뒀으면(안에 이 플롭의 data 경로) 켜자마자 푼다
+    try:
+        if open(mark, encoding="utf-8").read().strip() == os.path.realpath(DATA):
+            STORE.set("paused", False)
+            os.remove(mark)
+    except OSError:
+        pass
+    WORKER.start()
+    if os.environ.get("HUB_PROBE") != "0":   # v1.13 바깥 연결: 처음이거나 오래됐으면 뒤에서 한 번 알아본다 (모델을 부르지 않음)
+        try:
+            connectors.refresh_if_old()
+        except Exception:
+            pass
+        import aiusage   # plopfix-337: AI별 사용량도 화면이 물을 때 뒤에서 알아본다 (모델을 부르지 않음)
+        aiusage.ON = True
+        def _on_account_switch(name, old_acct, new_acct):
+            WORKER.clear_cooldown(name)
+        aiusage.ON_SWITCH = _on_account_switch
+        threading.Thread(target=aiusage.refresh, args=(STORE,), kwargs={"force_account": True}, daemon=True).start()
+    threading.Thread(target=broadcaster, daemon=True).start()
+    plugins.load(sys.modules[__name__], "late")   # 조각 40여 개를 차례대로 붙인다 (plugins.py LATE). 없거나 실패해도 plop 은 돈다
+    status.Writer(STORE).start()
+    threading.Thread(target=session_watcher, daemon=True).start()
+
+    def tick():  # 몇 분마다 사용량·만료를 다시 계산해 화면에 알림
+        while True:
+            time.sleep(180)
+            STORE.expire_asks()
+            STORE.expire_msgs()
+            _dirty.set()
+    threading.Thread(target=tick, daemon=True).start()
+
+    def server_watch():  # plopfix-151: 꺼지면 알림. 알림은 메신저 '서버 감시' 로 와서 폰 알림·바깥 통로를 그대로 탄다
+        controls.watch_load(STORE.get("watch_controls") or [])
+        while True:
+            time.sleep(60)
+            try:
+                if controls.watch_tick(lambda kind, text, **kw: STORE.msg_send("servers", text, kind=kind, label="서버 감시", **kw)):
+                    push("controls", json.dumps({"controls": controls.listing()}, ensure_ascii=False))
+            except Exception as e:
+                sys.stderr.write("[hub] server watch error %s\n" % type(e).__name__)
+    threading.Thread(target=server_watch, daemon=True).start()
+    names = ", ".join("%s%s" % (e["label"], "" if e["ok"] else "(없음)") for e in engines.overview()["engines"] if e["roles"])
+    print("plop 서버가 켜졌어요: http://127.0.0.1:%d  (AI: %s)" % (port, names or "없음"), flush=True)
+    if config.error():
+        print("주의: " + config.error(), flush=True)
+    def _stop(signum, frame):  # launchd 가 다시 켤 때(SIGTERM): 이어받을 수 없는 AI 만 끈다 (12-03: 파일로 도는 AI 는 새 plop 이 이어받는다)
+        try:
+            (getattr(WORKER, "_kill_for_restart", None) or WORKER._kill)()
+        finally:
+            os._exit(0)
+    try:
+        import signal
+        signal.signal(signal.SIGTERM, _stop)
+        signal.signal(signal.SIGHUP, _stop)
+    except (ValueError, OSError, AttributeError):
+        pass
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        print("\nplop 서버를 끕니다.")
+        WORKER._kill()
+
+
+if __name__ == "__main__":
+    main()
