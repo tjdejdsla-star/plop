@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>plop 개인정보처리방침 · Privacy Policy</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="plop privacy policy: no accounts, end-to-end encryption between your iPhone and your Mac, no analytics or tracking.">
+<link rel="canonical" href="https://plop.sungdong.app/privacy">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/favicon-32.png" sizes="32x32">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<script>
+(function () {
+  var l = "";
+  try { l = new URLSearchParams(location.search).get("lang") || localStorage.getItem("plop.lang") || ""; } catch (e) {}
+  if (l !== "ko" && l !== "en") l = /^ko/i.test(navigator.language || "") ? "ko" : "en";
+  document.documentElement.lang = l;
+})();
+</script>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0b0b);--ink:light-dark(#0c0c0c,#f2f2f2);--ink2:light-dark(#3b3b3b,#c9c9c9);--mute:light-dark(#6e6e6e,#9a9a9a);--line:light-dark(#e6e6e6,#262626);--soft:light-dark(#f5f5f5,#141414)}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.65 Outfit,"Pretendard Variable",Pretendard,-apple-system,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+html[lang=ko] body{line-height:1.75;word-break:keep-all}
+html[lang=ko] [data-l=en],html[lang=en] [data-l=ko]{display:none}
+a{color:inherit;text-underline-offset:3px}
+.wrap{max-width:760px;margin:0 auto;padding:0 max(5vw,18px)}
+nav{position:sticky;top:0;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid var(--line);z-index:5}
+nav .wrap{display:flex;align-items:center;height:60px;gap:18px}
+nav img{height:24px;width:auto;display:block}
+.dk{display:none}
+@media(prefers-color-scheme:dark){.lt{display:none}.dk{display:block}}
+nav .sp{flex:1}
+nav a.t{font-size:15px;color:var(--ink2);text-decoration:none}
+nav a.t[aria-current]{color:var(--ink)}
+.lang{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px}
+.lang{flex:none}
+.lang button{white-space:nowrap;font:inherit;font-size:13px;border:0;background:none;color:var(--mute);padding:4px 11px;border-radius:999px;cursor:pointer}
+html[lang=en] .lang button[data-set=en],html[lang=ko] .lang button[data-set=ko]{background:var(--ink);color:var(--bg)}
+@media(max-width:560px){nav a.t:not([aria-current]){display:none}nav a.t{white-space:nowrap}}
+main{padding:clamp(48px,8vw,96px) 0 96px}
+.lb{font-size:12.5px;letter-spacing:.12em;color:var(--mute);font-weight:500;margin:0 0 14px;text-transform:uppercase}
+html[lang=ko] .lb{letter-spacing:.04em;font-size:13.5px}
+h1{font-weight:400;font-size:clamp(36px,6vw,56px);line-height:1.08;letter-spacing:-.035em;margin:0 0 12px}
+.date{color:var(--mute);font-size:15px;margin:0 0 36px}
+h2{font-weight:500;font-size:22px;letter-spacing:-.02em;line-height:1.3;margin:52px 0 12px;padding-top:28px;border-top:1px solid var(--line)}
+h3{font-weight:500;font-size:17.500px;margin:26px 0 4px}
+p{margin:0 0 14px;color:var(--ink2)}
+ul,ol{margin:0 0 14px;padding-left:1.25em;color:var(--ink2)}
+li{margin:0 0 8px}
+li b,p b{color:var(--ink);font-weight:500}
+.sum{background:var(--soft);border-radius:20px;padding:22px 24px;margin:0 0 8px}
+.sum ul{margin:0;list-style:none;padding:0}
+.sum li{position:relative;padding-left:18px;color:var(--ink)}
+.sum li::before{content:"";position:absolute;left:0;top:.72em;width:6px;height:6px;border-radius:50%;background:var(--ink)}
+.sum li:last-child{margin:0}
+.steps{list-style:none;padding:0;counter-reset:s;margin-top:18px}
+.steps li{counter-increment:s;position:relative;padding:0 0 18px 52px;margin:0}
+.steps li::before{content:"0" counter(s);position:absolute;left:0;top:1px;font-size:13px;letter-spacing:.08em;color:var(--mute)}
+.steps b{display:block;font-size:18.500px}
+.card{border:1px solid var(--line);border-radius:20px;padding:20px 24px;margin-top:8px}
+.card p:last-child{margin:0}
+footer{border-top:1px solid var(--line);padding:26px 0 40px;font-size:14px;color:var(--mute)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 22px}
+footer a{text-decoration:none}
+footer .sp{flex:1}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <a href="./" aria-label="plop"><img class="lt" src="assets/logo-black.svg" alt="plop"><img class="dk" src="assets/logo-white.svg" alt="plop"></a>
+  <span class="sp"></span>
+  <a class="t" href="privacy" aria-current="page"><span data-l="ko">개인정보처리방침</span><span data-l="en">Privacy</span></a>
+  <a class="t" href="support"><span data-l="ko">지원</span><span data-l="en">Support</span></a>
+  <span class="lang" role="group" aria-label="Language"><button type="button" data-set="en">EN</button><button type="button" data-set="ko">한국어</button></span>
+</div></nav>
+<main><div class="wrap">
+<div data-l="ko">
+<p class="lb">개인정보처리방침</p>
+<h1>개인정보처리방침</h1>
+<p class="date">마지막으로 고친 날: 2026년 12월 10일</p>
+<p>plop 은 김성동(아래에서 "운영자")이 만들어요. 이 방침은 plop 아이폰 앱, plop Mac 판, 둘을 이어 주는 중계, 그리고 이 웹사이트에 적용돼요.</p>
+<div class="sum"><ul>
+<li>계정이 없어요. 이름, 이메일, 전화번호를 묻지 않아요.</li>
+<li>아이폰과 Mac 사이에 오가는 내용은 종단 간 암호화돼요. 운영자는 읽을 수 없어요.</li>
+<li>일한 내용, 파일, 기록은 내 Mac 에만 있어요.</li>
+<li>분석 도구, 광고, 추적이 없어요.</li>
+</ul></div>
+
+<h2>1. 무엇을 다루나요</h2>
+<h3>보내는 내용(글, 사진, 음성, 파일)</h3>
+<p>아이폰과 Mac 사이에서 Noise 프로토콜로 종단 간 암호화돼 오가요. 열쇠는 두 기기에만 있어요. 같은 Wi-Fi 에서는 두 기기가 바로 이어지고, 밖에서는 운영자의 중계(relay.sungdong.app, Cloudflare 에서 돌아요)를 지나가요. 중계는 잠긴 바이트를 그대로 넘기기만 하고, 열 수도 없고 저장하지도 않아요.</p>
+<h3>연결에 필요한 정보</h3>
+<p>잠긴 바이트를 맞는 곳에 넘기려고 중계는 방 이름(짝을 지을 때 만든 열쇠를 되돌릴 수 없게 바꾼 값)을 보고, 다른 인터넷 서비스처럼 연결이 이어진 동안 IP 주소가 지나가요. 운영자는 이것을 기록으로 남기지 않아요. 중계의 기반을 운영하는 Cloudflare 는 자기 처리방침에 따라 이를 처리해요.</p>
+<h3>알림 토큰</h3>
+<p>알림을 허용하면 중계는 기기의 알림 토큰(Apple 이 내 기기의 이 앱에 내주는 식별자), 시험용인지 정식용인지 표시, 지나친 사용을 막는 횟수 값을 보관해요. 알림 글은 내 Mac 에서 잠그고 아이폰에서 열어요. 중계는 읽지 못한 채 Apple 에 넘기고, 보관하지 않아요.</p>
+<h3>이 웹사이트</h3>
+<p>고정된 페이지예요. 쿠키를 쓰지 않고, 고른 언어만 브라우저 안에 기억해요. 글꼴은 Google Fonts 와 jsDelivr 에서 불러오고, Cloudflare 가 사람과 자동 프로그램을 가리는 확인을 할 수 있어요. 페이지를 보여 주는 과정에서 이 회사들에 IP 주소가 전달돼요.</p>
+<h3>모으지 않는 것</h3>
+<p>이름, 이메일, 연락처, 위치, 광고 식별자, 사용 분석 자료는 모으지 않아요.</p>
+
+<h2>2. 어디에 쓰나요</h2>
+<p>기기를 잇고 알림을 전하는 데에만 써요. 광고, 프로필 만들기, 판매, AI 학습에 쓰지 않아요.</p>
+
+<h2>3. 내가 고른 AI 서비스</h2>
+<p>내 Mac 의 plop 은 일을 내가 직접 설치하고 로그인한 AI 도구(예: Anthropic 의 Claude, Google 의 Gemini, OpenAI 의 Codex)나 로컬 모델에 보내요. 그 내용은 내 Mac 에서 내 계정으로 그 회사에 바로 가고, 각 회사의 약관과 처리방침을 따라요. 운영자는 그 내용을 받지 않아요.</p>
+<ul>
+<li><a href="https://www.anthropic.com/legal/privacy">Anthropic 개인정보처리방침</a></li>
+<li><a href="https://policies.google.com/privacy">Google 개인정보처리방침</a></li>
+<li><a href="https://openai.com/policies/privacy-policy/">OpenAI 개인정보처리방침</a></li>
+</ul>
+<p>아이폰 앱은 바깥 AI 서비스에 내용을 처음 보내기 전에 동의를 받고, 설정에서 언제든 끌 수 있어요.</p>
+
+<h2>4. 함께 처리하는 곳</h2>
+<ul>
+<li><b>Cloudflare</b>: 중계와 이 웹사이트를 운영해요. <a href="https://www.cloudflare.com/privacypolicy/">처리방침</a></li>
+<li><b>Apple</b>: 알림을 기기에 전달해요. <a href="https://www.apple.com/legal/privacy/">처리방침</a></li>
+</ul>
+<p>이 회사들은 서비스를 전달하는 데에만 관여하고, 이 방침과 같거나 더 높은 수준으로 정보를 보호해요. 그 밖의 누구에게도 정보를 팔거나 넘기지 않아요.</p>
+
+<h2>5. 보관과 지우기</h2>
+<ul>
+<li><b>잠긴 내용</b>: 중계에 저장하지 않아요. 이어져 있을 때 바로 넘기기만 해요.</li>
+<li><b>알림 토큰</b>: 앱에서 "연결 끊기"를 하거나 Apple 이 더는 쓸 수 없는 토큰이라고 알려 주면 바로 지워요.</li>
+<li><b>Mac 의 자료</b>: 내 Mac 의 plop 폴더에만 있고 내가 언제든 지울 수 있어요. 설치 도구의 "지우기"로 한 번에 지울 수 있어요.</li>
+</ul>
+<p>동의를 거두거나 지우기를 바라면 앱 설정의 "연결 끊기"를 누르거나, 아이폰 설정에서 알림을 끄거나, 아래 주소로 알려 주세요. 열람, 고치기, 지우기 요청도 같은 주소로 받아요.</p>
+
+<h2>6. 아동</h2>
+<p>plop 은 아동을 대상으로 하지 않아요. 계정이 없어서 만 14세 미만 아동의 개인정보를 알면서 모으지 않아요.</p>
+
+<h2>7. 지키는 방법</h2>
+<p>기기 사이의 모든 내용은 Noise IK(X25519, ChaCha20-Poly1305)로 암호화해요. 짝짓기는 10분 동안 한 번만 쓸 수 있는 QR 로 하고, 열쇠는 내 기기 밖으로 나가지 않아요.</p>
+
+<h2>8. 방침이 바뀌면</h2>
+<p>이 페이지를 고치고 맨 위 날짜를 바꿔요. 크게 바뀌면 앱이나 이 사이트에서 미리 알려요.</p>
+
+<h2>9. 문의</h2>
+<div class="card"><p>운영자이자 개인정보 보호책임자: 김성동<br>문의: <a href="mailto:tjdejdsla123@gmail.com">tjdejdsla123@gmail.com</a></p></div>
+</div>
+<div data-l="en">
+<p class="lb">Privacy policy</p>
+<h1>Privacy Policy</h1>
+<p class="date">Last updated: December 10, 2026</p>
+<p>plop is made by Sungdong Kim ("we"). This policy covers the plop iPhone app, plop for Mac, the relay that connects them, and this website.</p>
+<div class="sum"><ul>
+<li>There are no accounts. plop does not ask for your name, email or phone number.</li>
+<li>What travels between your iPhone and your Mac is end-to-end encrypted. We cannot read it.</li>
+<li>Your work, files and history stay on your own Mac.</li>
+<li>No analytics, no ads, no tracking.</li>
+</ul></div>
+
+<h2>1. What we handle</h2>
+<h3>Content you send (text, photos, voice, files)</h3>
+<p>It travels between your iPhone and your Mac encrypted end to end with the Noise protocol. The keys exist only on your two devices. On the same Wi-Fi the devices talk to each other directly. Away from it, the content passes through our relay (relay.sungdong.app, run on Cloudflare). The relay only forwards sealed bytes. It cannot open them and does not store them.</p>
+<h3>Connection details</h3>
+<p>To hand sealed bytes to the right place, the relay sees a room name (a one-way hash of a key made when you pair) and, as with any internet service, the IP address of a connection while it is open. We do not keep logs of either. Cloudflare, which runs the relay's infrastructure, processes them under its own privacy policy.</p>
+<h3>Notification token</h3>
+<p>If you allow notifications, the relay keeps your device's push token (an identifier Apple issues for this app on your device), a flag saying whether it is a test or production token, and a counter used to limit abuse. Notification text is sealed on your Mac and opened on your iPhone. The relay passes it to Apple without being able to read it, and does not keep it.</p>
+<h3>This website</h3>
+<p>These are static pages. They set no cookies and remember only your language choice, in your browser. Fonts are loaded from Google Fonts and jsDelivr, and Cloudflare may run an automated check to tell people from bots. These providers receive your IP address as part of serving the page.</p>
+<h3>What we do not collect</h3>
+<p>We do not collect your name, email, contacts, location, advertising identifiers or usage analytics.</p>
+
+<h2>2. How we use it</h2>
+<p>Only to connect your devices and deliver notifications. Never for advertising, profiling, sale or AI training.</p>
+
+<h2>3. AI services you choose</h2>
+<p>plop on your Mac sends each task to the AI tools you installed and signed in to yourself (for example Claude by Anthropic, Gemini by Google, Codex by OpenAI) or to local models. That content goes from your Mac straight to that provider, under your own account, and is handled under that provider's terms and privacy policy. We never receive it.</p>
+<ul>
+<li><a href="https://www.anthropic.com/legal/privacy">Anthropic privacy policy</a></li>
+<li><a href="https://policies.google.com/privacy">Google privacy policy</a></li>
+<li><a href="https://openai.com/policies/privacy-policy/">OpenAI privacy policy</a></li>
+</ul>
+<p>The iPhone app asks for your consent before content is first sent to an outside AI service, and you can turn this off in Settings at any time.</p>
+
+<h2>4. Who else is involved</h2>
+<ul>
+<li><b>Cloudflare</b> runs the relay and this website. <a href="https://www.cloudflare.com/privacypolicy/">Privacy policy</a></li>
+<li><b>Apple</b> delivers notifications to your device. <a href="https://www.apple.com/legal/privacy/">Privacy policy</a></li>
+</ul>
+<p>These providers are involved only in delivering the service, and protect information to the same standard as this policy or a higher one. We do not sell or share information with anyone else.</p>
+
+<h2>5. Keeping and deleting</h2>
+<ul>
+<li><b>Sealed content</b> is not stored on the relay. It is only forwarded while both sides are connected.</li>
+<li><b>Notification token</b> is deleted as soon as you choose Disconnect in the app, or when Apple reports that the token is no longer valid.</li>
+<li><b>Data on your Mac</b> stays in plop's folder on your Mac and you can delete it at any time. The installer's Remove option deletes it in one step.</li>
+</ul>
+<p>To withdraw consent or ask for deletion, choose Disconnect in the app's Settings, turn off notifications in iOS Settings, or write to the address below. Requests to access, correct or delete information go to the same address.</p>
+
+<h2>6. Children</h2>
+<p>plop is not directed at children. Because there are no accounts, we do not knowingly collect personal information from children under 13, or under the age your country requires.</p>
+
+<h2>7. Security</h2>
+<p>Everything between your devices is encrypted with Noise IK (X25519, ChaCha20-Poly1305). Pairing uses a QR code that works once, for ten minutes, and the keys never leave your devices.</p>
+
+<h2>8. Changes</h2>
+<p>We will update this page and the date at the top. If something important changes, we will say so in the app or on this site first.</p>
+
+<h2>9. Contact</h2>
+<div class="card"><p>Operator and privacy officer: Sungdong Kim<br>Contact: <a href="mailto:tjdejdsla123@gmail.com">tjdejdsla123@gmail.com</a></p></div>
+</div>
+</div></main>
+<footer><div class="wrap">
+  <a href="./">plop</a><a href="https://github.com/tjdejdsla-star/plop">GitHub</a><a href="privacy"><span data-l="ko">개인정보처리방침</span><span data-l="en">Privacy policy</span></a><a href="support"><span data-l="ko">지원</span><span data-l="en">Support</span></a>
+  <span class="sp"></span><span data-l="ko">김성동이 만들었어요</span><span data-l="en">Made by Sungdong Kim</span>
+</div></footer>
+<script>
+document.querySelectorAll(".lang button").forEach(function (b) {
+  b.addEventListener("click", function () {
+    var l = b.getAttribute("data-set");
+    document.documentElement.lang = l;
+    try { localStorage.setItem("plop.lang", l); } catch (e) {}
+  });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>plop 지원 · Support</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="plop support: what you need, how to connect your iPhone to your Mac, common questions and contact.">
+<link rel="canonical" href="https://plop.sungdong.app/support">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/favicon-32.png" sizes="32x32">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<script>
+(function () {
+  var l = "";
+  try { l = new URLSearchParams(location.search).get("lang") || localStorage.getItem("plop.lang") || ""; } catch (e) {}
+  if (l !== "ko" && l !== "en") l = /^ko/i.test(navigator.language || "") ? "ko" : "en";
+  document.documentElement.lang = l;
+})();
+</script>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0b0b);--ink:light-dark(#0c0c0c,#f2f2f2);--ink2:light-dark(#3b3b3b,#c9c9c9);--mute:light-dark(#6e6e6e,#9a9a9a);--line:light-dark(#e6e6e6,#262626);--soft:light-dark(#f5f5f5,#141414)}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.65 Outfit,"Pretendard Variable",Pretendard,-apple-system,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+html[lang=ko] body{line-height:1.75;word-break:keep-all}
+html[lang=ko] [data-l=en],html[lang=en] [data-l=ko]{display:none}
+a{color:inherit;text-underline-offset:3px}
+.wrap{max-width:760px;margin:0 auto;padding:0 max(5vw,18px)}
+nav{position:sticky;top:0;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid var(--line);z-index:5}
+nav .wrap{display:flex;align-items:center;height:60px;gap:18px}
+nav img{height:24px;width:auto;display:block}
+.dk{display:none}
+@media(prefers-color-scheme:dark){.lt{display:none}.dk{display:block}}
+nav .sp{flex:1}
+nav a.t{font-size:15px;color:var(--ink2);text-decoration:none}
+nav a.t[aria-current]{color:var(--ink)}
+.lang{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px}
+.lang{flex:none}
+.lang button{white-space:nowrap;font:inherit;font-size:13px;border:0;background:none;color:var(--mute);padding:4px 11px;border-radius:999px;cursor:pointer}
+html[lang=en] .lang button[data-set=en],html[lang=ko] .lang button[data-set=ko]{background:var(--ink);color:var(--bg)}
+@media(max-width:560px){nav a.t:not([aria-current]){display:none}nav a.t{white-space:nowrap}}
+main{padding:clamp(48px,8vw,96px) 0 96px}
+.lb{font-size:12.5px;letter-spacing:.12em;color:var(--mute);font-weight:500;margin:0 0 14px;text-transform:uppercase}
+html[lang=ko] .lb{letter-spacing:.04em;font-size:13.5px}
+h1{font-weight:400;font-size:clamp(36px,6vw,56px);line-height:1.08;letter-spacing:-.035em;margin:0 0 12px}
+.date{color:var(--mute);font-size:15px;margin:0 0 36px}
+h2{font-weight:500;font-size:22px;letter-spacing:-.02em;line-height:1.3;margin:52px 0 12px;padding-top:28px;border-top:1px solid var(--line)}
+h3{font-weight:500;font-size:17.500px;margin:26px 0 4px}
+p{margin:0 0 14px;color:var(--ink2)}
+ul,ol{margin:0 0 14px;padding-left:1.25em;color:var(--ink2)}
+li{margin:0 0 8px}
+li b,p b{color:var(--ink);font-weight:500}
+.sum{background:var(--soft);border-radius:20px;padding:22px 24px;margin:0 0 8px}
+.sum ul{margin:0;list-style:none;padding:0}
+.sum li{position:relative;padding-left:18px;color:var(--ink)}
+.sum li::before{content:"";position:absolute;left:0;top:.72em;width:6px;height:6px;border-radius:50%;background:var(--ink)}
+.sum li:last-child{margin:0}
+.steps{list-style:none;padding:0;counter-reset:s;margin-top:18px}
+.steps li{counter-increment:s;position:relative;padding:0 0 18px 52px;margin:0}
+.steps li::before{content:"0" counter(s);position:absolute;left:0;top:1px;font-size:13px;letter-spacing:.08em;color:var(--mute)}
+.steps b{display:block;font-size:18.500px}
+.card{border:1px solid var(--line);border-radius:20px;padding:20px 24px;margin-top:8px}
+.card p:last-child{margin:0}
+footer{border-top:1px solid var(--line);padding:26px 0 40px;font-size:14px;color:var(--mute)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 22px}
+footer a{text-decoration:none}
+footer .sp{flex:1}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <a href="./" aria-label="plop"><img class="lt" src="assets/logo-black.svg" alt="plop"><img class="dk" src="assets/logo-white.svg" alt="plop"></a>
+  <span class="sp"></span>
+  <a class="t" href="privacy"><span data-l="ko">개인정보처리방침</span><span data-l="en">Privacy</span></a>
+  <a class="t" href="support" aria-current="page"><span data-l="ko">지원</span><span data-l="en">Support</span></a>
+  <span class="lang" role="group" aria-label="Language"><button type="button" data-set="en">EN</button><button type="button" data-set="ko">한국어</button></span>
+</div></nav>
+<main><div class="wrap">
+<div data-l="ko">
+<p class="lb">지원</p>
+<h1>도움이 필요하세요?</h1>
+<p class="date">처음 연결하는 법과 자주 묻는 것을 모았어요.</p>
+
+<h2>필요한 것</h2>
+<ul>
+<li><b>plop Mac 판</b>: 켜 두는 Mac 에 설치해요. 무료이고 <a href="https://github.com/tjdejdsla-star/plop/releases">GitHub 릴리스</a>에서 받아요.</li>
+<li><b>plop 아이폰 앱</b>: 어디서든 한 줄을 보내고 결과를 확인해요.</li>
+<li><b>AI 도구 하나 이상</b>: Mac 에 Claude Code, Codex, Gemini 같은 도구나 로컬 모델이 있어야 해요.</li>
+</ul>
+
+<h2>처음 연결하기</h2>
+<ol class="steps">
+<li><b>Mac 판 설치</b>내려받은 파일을 열고 "plop 설치"를 실행해요.</li>
+<li><b>QR 찍기</b>Mac 의 plop 이 보여 주는 QR 을 아이폰 앱으로 찍어요. 계정은 필요 없어요. QR 은 10분 동안 한 번만 쓸 수 있어요.</li>
+<li><b>한 줄 보내기</b>아이폰에서 생각나는 것을 한 줄 써서 보내요. 나머지는 plop 이 알아서 해요.</li>
+</ol>
+
+<h2>자주 묻는 것</h2>
+<h3>아이폰이 연결되지 않아요</h3>
+<p>Mac 이 켜져 있고 잠들지 않았는지, plop 이 실행 중인지 확인해 주세요. QR 은 10분이 지나면 만료되니 Mac 에서 새 QR 을 띄워 다시 찍어요. 집 밖에서는 중계를 거치므로 아이폰과 Mac 둘 다 인터넷에 이어져 있어야 해요. 그래도 안 되면 앱 설정에서 "연결 끊기"를 한 뒤 다시 짝을 지어 주세요.</p>
+<h3>AI 가 보이지 않아요</h3>
+<p>plop 은 내 Mac 에 설치된 AI 도구를 찾아 써요. 도구를 하나 이상 설치하고 로그인해 주세요. plop 을 다시 켜면 바로, 켜 둔 채로는 한 시간 안에 찾아요.</p>
+<h3>알림이 오지 않아요</h3>
+<p>아이폰 설정 > 알림 > plop 에서 알림 허용이 켜져 있는지 확인해 주세요.</p>
+<h3>연결을 끊고 자료를 지우고 싶어요</h3>
+<p>아이폰 앱 설정에서 "연결 끊기"를 누르면 짝과 알림 토큰이 지워져요. Mac 의 자료는 설치 도구의 "지우기"로 지울 수 있어요. 자세한 내용은 <a href="privacy">개인정보처리방침</a>에 있어요.</p>
+<h3>돈이 드나요</h3>
+<p>plop 은 무료이고 MIT 라이선스 오픈소스예요. AI 도구는 내가 이미 쓰는 구독이나 로컬 모델을 그대로 써요.</p>
+
+<h2>문의</h2>
+<div class="card"><p>메일: <a href="mailto:tjdejdsla123@gmail.com">tjdejdsla123@gmail.com</a><br>버그와 제안: <a href="https://github.com/tjdejdsla-star/plop/issues">GitHub Issues</a><br>보안 문제는 공개 이슈 대신 <a href="https://github.com/tjdejdsla-star/plop/security">비공개 신고</a>로 알려 주세요.</p></div>
+<!-- review-video: 심사용 영상 자리 -->
+</div>
+<div data-l="en">
+<p class="lb">Support</p>
+<h1>Need a hand?</h1>
+<p class="date">How to connect for the first time, and answers to common questions.</p>
+
+<h2>What you need</h2>
+<ul>
+<li><b>plop for Mac</b> on a Mac that stays on. It is free, from <a href="https://github.com/tjdejdsla-star/plop/releases">GitHub Releases</a>.</li>
+<li><b>The plop iPhone app</b>, to send a line from anywhere and check the result.</li>
+<li><b>At least one AI tool</b> on that Mac, such as Claude Code, Codex, Gemini or a local model.</li>
+</ul>
+
+<h2>Connect for the first time</h2>
+<ol class="steps">
+<li><b>Install plop on your Mac</b>Open the download and run the plop installer.</li>
+<li><b>Scan the QR code</b>plop on the Mac shows a QR code. Scan it with the iPhone app. No account is needed. The code works once, for ten minutes.</li>
+<li><b>Send a line</b>Write whatever is on your mind and send it. plop does the rest.</li>
+</ol>
+
+<h2>Common questions</h2>
+<h3>My iPhone will not connect</h3>
+<p>Check that the Mac is on and awake, and that plop is running. A QR code expires after ten minutes, so show a new one on the Mac and scan again. Away from home the connection goes through the relay, so both the iPhone and the Mac need internet access. If it still fails, choose Disconnect in the app's Settings and pair again.</p>
+<h3>No AI shows up</h3>
+<p>plop finds and uses the AI tools installed on your Mac. Install and sign in to at least one. plop finds it right after a restart, or within an hour if left running.</p>
+<h3>I get no notifications</h3>
+<p>In iOS Settings, open Notifications, then plop, and check that Allow Notifications is on.</p>
+<h3>How do I disconnect and delete my data?</h3>
+<p>Choose Disconnect in the iPhone app's Settings to delete the pairing and the notification token. Data on the Mac can be deleted with the installer's Remove option. The <a href="privacy">privacy policy</a> has the details.</p>
+<h3>Does it cost anything?</h3>
+<p>plop is free and open source under the MIT license. It uses the AI subscriptions you already have, or local models.</p>
+
+<h2>Contact</h2>
+<div class="card"><p>Email: <a href="mailto:tjdejdsla123@gmail.com">tjdejdsla123@gmail.com</a><br>Bugs and ideas: <a href="https://github.com/tjdejdsla-star/plop/issues">GitHub Issues</a><br>For security problems, please use <a href="https://github.com/tjdejdsla-star/plop/security">private reporting</a> instead of a public issue.</p></div>
+</div>
+</div></main>
+<footer><div class="wrap">
+  <a href="./">plop</a><a href="https://github.com/tjdejdsla-star/plop">GitHub</a><a href="privacy"><span data-l="ko">개인정보처리방침</span><span data-l="en">Privacy policy</span></a><a href="support"><span data-l="ko">지원</span><span data-l="en">Support</span></a>
+  <span class="sp"></span><span data-l="ko">김성동이 만들었어요</span><span data-l="en">Made by Sungdong Kim</span>
+</div></footer>
+<script>
+document.querySelectorAll(".lang button").forEach(function (b) {
+  b.addEventListener("click", function () {
+    var l = b.getAttribute("data-set");
+    document.documentElement.lang = l;
+    try { localStorage.setItem("plop.lang", l); } catch (e) {}
+  });
+});
+</script>
+</body>
+</html>
