@@ -1,0 +1,16 @@
+name: Idea
+description: Suggest something plop could do better
+labels: [idea]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What were you trying to do, and what got in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How could plop handle it, ideally without adding a new choice for the person?

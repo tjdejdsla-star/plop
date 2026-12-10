@@ -1,0 +1,159 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="site/assets/logo-white.svg">
+    <img src="site/assets/logo-black.svg" alt="plop" height="56">
+  </picture>
+</p>
+
+<p align="center">
+  <b>Write one line. The AI tools on your Mac split the work. You just check.</b>
+</p>
+
+<p align="center">
+  <sub>English · <a href="docs/readme/README.ko.md">한국어</a></sub>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/license-MIT-111?style=flat" alt="License: MIT">
+  <img src="https://img.shields.io/badge/server-macOS-111?style=flat" alt="Server: macOS">
+  <img src="https://img.shields.io/badge/apps-iPhone%20%7C%20Mac%20%7C%20Windows%20%7C%20Web-111?style=flat" alt="Apps: iPhone, Mac, Windows, Web">
+  <img src="https://img.shields.io/badge/status-preview-777?style=flat" alt="Status: preview">
+</p>
+
+---
+
+plop is a free, open-source control room for the AI tools you already use.
+You type one line from your phone, your Mac, a Windows PC or a browser. plop,
+running on your own Mac, turns that line into projects, threads and steps, picks
+the right AI and effort for each step, runs them, and comes back with a short
+answer in plain language. You only step in when something needs you.
+
+> **Status: preview.** plop has been in daily use for months, and the public
+> release is being prepared now. Items marked *coming* below are being built.
+> See [Public release](#public-release).
+
+## What it does
+
+**One line in, the work split for you.**
+Write what you want the way you would say it. plop decides which project it
+belongs to, opens a thread for one goal, breaks it into steps, and chooses an
+AI and how hard it should think for each step. You never pick a model.
+
+**Uses the AI you already have.**
+plop finds the AI tools installed on your Mac and puts them to work side by
+side: Claude Code, Codex, Gemini through Antigravity, and local models. When
+one hits its usage limit, another picks up the same task from a hand-off note.
+
+**Results you can read.**
+Every finished task starts with one line that says what happened, then a short
+summary. File paths, logs and diffs stay out of the way until you ask.
+
+**A second AI checks the work.**
+Code tasks run in their own git worktree. A different AI runs the result in a
+sandbox and judges it before anything is merged. One tap undoes a whole task.
+
+**Answers Mac pop-ups from your phone.**
+When an app on your Mac asks for permission, plop shows the dialog as a card on
+your phone. Approve once and plop remembers.
+
+**Starts before you ask.**
+A server going down, a failing CI run or an upcoming calendar event can open a
+thread on its own, so the first thing you see is a suggested next step.
+
+**Keeps your keys locked.**
+API keys live in the macOS Keychain behind a signed helper. Each task borrows a
+short-lived ticket instead of the key itself.
+
+**Remembers quietly.**
+Drop a link or a note and forget it. plop keeps it and brings it back when it
+becomes useful.
+
+## How it fits together
+
+```
+ iPhone · Mac app · Windows · Web            your Mac
+ ┌───────────────────────────┐        ┌──────────────────────────────┐
+ │  one line                 │ ─────▶ │  plop server                 │
+ │  cards that need you      │ ◀───── │   split → route → run → check │
+ └───────────────────────────┘        │   Claude Code · Codex ·      │
+                                      │   Antigravity · local models │
+                                      └──────────────────────────────┘
+```
+
+Everything runs on your Mac. Your tasks, files and history stay there. The
+phone and the other apps are windows into it. More in
+[How it works](docs/how-it-works.md).
+
+## Requirements
+
+- A Mac with a recent version of macOS that stays on (Apple silicon or Intel)
+- At least one AI tool installed and signed in on that Mac, for example
+  [Claude Code](https://docs.anthropic.com/en/docs/claude-code),
+  [Codex](https://github.com/openai/codex) or Antigravity
+- Optional: an iPhone, a Windows PC or any browser for asking from elsewhere
+
+## Install
+
+> The first public build is not out yet. These are the steps it will follow.
+
+1. Download `plop.dmg` from [Releases](../../releases). It is signed and
+   notarized by Apple.
+2. Open it and run **Install plop**. plop starts now and every time you log in.
+3. plop looks for the AI tools on your Mac and shows which ones are ready.
+4. Pair your phone or another computer by scanning the QR code shown on the
+   Mac. No account, no sign-in. *(coming)*
+
+To remove plop, open the same disk image and choose **Remove**.
+
+## Privacy
+
+- plop runs on your Mac. There is no plop cloud that stores your work.
+- No account and no sign-in. Devices pair with a QR code. *(coming)*
+- On the same Wi-Fi, devices talk to your Mac directly. Away from home, they
+  go through a relay that only ever sees encrypted data and cannot read it.
+  You can run your own relay or use a VPN such as Tailscale. *(coming)*
+- No telemetry.
+
+The AI tools you connect follow their own terms. plop calls the tools you
+installed and signed in to yourself; it does not resell or share any account.
+
+## Public release
+
+The work to make plop usable by anyone, tracked in the open:
+
+- [ ] Remove every setting that only fits the original author's Mac
+- [ ] Pair with a QR code, no account
+- [ ] End-to-end encrypted relay, plus direct connection on the same Wi-Fi
+- [ ] Language picker that follows the device (English and Korean first)
+- [ ] Signed and notarized Mac installer on Releases
+- [ ] iPhone app on TestFlight, then the App Store
+
+## Repository layout
+
+```
+site/        the website (static, no build step)
+docs/        guides and design notes
+server/      the plop server that runs on your Mac        (coming)
+apps/        iPhone, Mac and Windows apps                 (coming)
+relay/       the encrypted relay                          (coming)
+```
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. Read
+[CONTRIBUTING.md](CONTRIBUTING.md) first. For security issues, follow
+[SECURITY.md](SECURITY.md) and do not open a public issue.
+
+## Name
+
+This plop is not related to [plopjs](https://github.com/plopjs/plop), the code
+generator for Node.js.
+
+## Trademarks
+
+Claude Code, Codex, Gemini, Antigravity and other names belong to their owners.
+plop is an independent project and is not affiliated with or endorsed by them.
+
+## License
+
+[MIT](LICENSE)
