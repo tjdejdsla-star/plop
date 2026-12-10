@@ -77,6 +77,19 @@ API 키는 서명된 도우미만 여는 macOS 키체인에 두고, 일마다 �
 
 지울 때는 같은 디스크 이미지를 열고 **지우기** 를 눌러요.
 
+## 소스에서 바로 켜기
+
+서버는 파이썬 3.9 이상 표준 라이브러리만 써요.
+
+```bash
+git clone https://github.com/tjdejdsla-star/plop
+cd plop/server
+python3 server.py                       # http://127.0.0.1:8787
+```
+
+- 설정은 `server/data/config.json` 한 파일이에요. 보기는 `server/config.example.json`, 설명은 `server/docs/설정.md`. 설정이 없으면 Claude Code 하나가 모든 역할을 맡아요.
+- 폰과 잠긴 연결로 짝지으려면 `cryptography` 꾸러미가 필요해요(`python3 -m pip install cryptography`). 나머지는 없어도 돼요.
+
 ## 개인 정보
 
 - plop 은 내 Mac 에서 돌아요. 일을 모아 두는 plop 클라우드는 없어요.

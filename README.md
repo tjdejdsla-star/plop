@@ -105,6 +105,26 @@ phone and the other apps are windows into it. More in
 
 To remove plop, open the same disk image and choose **Remove**.
 
+## Run from source
+
+The server is plain Python 3.9+ with the standard library only.
+
+```bash
+git clone https://github.com/tjdejdsla-star/plop
+cd plop/server
+python3 server.py                       # http://127.0.0.1:8787
+HUB_DATA=/tmp/plop-data HUB_PORT=8790 python3 server.py   # a throwaway copy
+```
+
+- Settings live in `server/data/config.json`; see `server/config.example.json`
+  and `server/docs/설정.md`. With no settings, Claude Code takes every role.
+- Pairing a phone over the encrypted link needs the `cryptography` package
+  (`python3 -m pip install cryptography`). Everything else works without it.
+- Run a test: `python3 tests/<name>_test.py`.
+
+The server's inline docs and most of its interface are in Korean today. The
+language picker is part of the public release work.
+
 ## Privacy
 
 - plop runs on your Mac. There is no plop cloud that stores your work.
@@ -133,7 +153,7 @@ The work to make plop usable by anyone, tracked in the open:
 ```
 site/        the website (static, no build step)
 docs/        guides and design notes
-server/      the plop server that runs on your Mac        (coming)
+server/      the plop server that runs on your Mac (Python)
 apps/        iPhone, Mac and Windows apps                 (coming)
 relay/       the encrypted relay                          (coming)
 ```
