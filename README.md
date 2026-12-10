@@ -6,7 +6,8 @@
 </p>
 
 <p align="center">
-  <b>Drop an idea. plop does the rest.</b>
+  <b>Just plop it in.</b><br>
+  Drop an idea. plop does the rest.
 </p>
 
 <p align="center">
