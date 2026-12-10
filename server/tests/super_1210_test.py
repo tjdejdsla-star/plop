@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""슈퍼권한 모드 시험 (플롭-540, 2026-12-10): 기본은 꺼짐, 켜면 막혔을 파일 고치기·실행이 통과하고 쓴 곳이 일마다 남고,
+지우기·비밀 파일·Claude 끄기·시스템은 그대로 막힌다.  python3 tests/super_1210_test.py"""
+import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
+os.environ.setdefault("HUB_RAM_GATE", "0")
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+HUB = os.path.dirname(HERE)
+sys.path.insert(0, HUB)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub-super-"))
+PORT = 8967
+BASE = "http://127.0.0.1:%d" % PORT
+WORK = tmp + "/Work"
+env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
+           FAKE_SLOW="1", PYTHONDONTWRITEBYTECODE="1", HUB_PROBE="0")
+for k in ("HUB_PARALLEL", "PLOP_INSIDE", "HUB_SUPER"):
+    env.pop(k, None)
+os.makedirs(WORK + "/작업실")
+os.makedirs(tmp + "/data")
+with open(tmp + "/claude", "w") as f:
+    f.write('#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' % (sys.executable, HERE))
+os.chmod(tmp + "/claude", 0o755)
+n = 0
+
+
+def check(name, cond):
+    global n
+    print(("  통과  " if cond else "  실패  ") + name, flush=True)
+    if not cond:
+        raise SystemExit(1)
+    n += 1
+
+
+def call(path, body=None):
+    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
+    try:
+        with urllib.request.urlopen(req, timeout=40) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+
+
+def ask(jid, tool, inp, **extra):
+    d = {"tool_name": tool, "tool_input": inp, "job_id": jid}
+    d.update(extra)
+    return call("/internal/asks", d)[1]
+
+
+os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK)
+import store as store_mod  # noqa: E402
+jid = store_mod.Store(tmp + "/data/hub.db").add_job(None, "시험 일", "시험 일", "작업실", [], status="done")
+
+srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+srv.stdout.readline()
+try:
+    check("시험 일 만들기", isinstance(jid, int))
+
+    print("1. 기본은 꺼짐")
+    p = call("/permissions")[1]
+    check("설정에 슈퍼권한 칸이 있고 꺼져 있다", (p.get("super") or {}).get("on") is False)
+    check("/internal/super 도 꺼짐", call("/internal/super")[1].get("on") is False)
+    call("/permissions", {"modes": {"write_out": "block"}})
+    r = ask(jid, "Write", {"file_path": tmp + "/elsewhere/a.txt", "content": "x"})
+    check("꺼져 있으면 금지로 둔 밖 고치기는 거절", r.get("status") == "denied" and not r.get("super"))
+    r = ask(jid, "Bash", {"command": "echo hi > " + tmp + "/elsewhere/b.txt"}, sbx_escape="샌드박스 밖", sbx_refuse="거절했어요")
+    check("꺼져 있으면 샌드박스 밖 다시 돌리기도 거절", r.get("status") == "denied")
+
+    print("2. 켜면 통과하고 남긴다")
+    st, r = call("/permissions", {"super_mode": "yes"})
+    check("true/false 가 아니면 막는다", st == 400)
+    call("/permissions", {"super_mode": True})
+    check("켜짐", call("/internal/super")[1].get("on") is True)
+    r = ask(jid, "Write", {"file_path": tmp + "/elsewhere/a.txt", "content": "x"})
+    check("금지로 둔 밖 고치기가 통과", r.get("status") == "allowed" and r.get("super") is True)
+    r = ask(jid, "Bash", {"command": "echo hi > " + tmp + "/elsewhere/b.txt"}, sbx_escape="샌드박스 밖", sbx_refuse="거절했어요")
+    check("샌드박스 밖 다시 돌리기가 통과", r.get("status") == "allowed" and r.get("super") is True)
+    j = call("/jobs/%d" % jid)[1]
+    su = (j.get("job") or j).get("super") or {}
+    check("일 화면에 쓴 횟수와 곳이 보인다", su.get("count") == 2 and any("elsewhere" in x.get("where", "") for x in su.get("places", [])))
+
+    print("3. 켜도 그대로 막는 것")
+    r = ask(jid, "Read", {"file_path": WORK + "/.env"})
+    check("비밀 파일은 통과시키지 않는다", r.get("status") != "allowed")
+    r = ask(jid, "Bash", {"command": "rm -rf " + WORK + "/작업실/tmp"})
+    check("지우기는 통과시키지 않는다", r.get("status") != "allowed")
+    r = ask(jid, "Bash", {"command": "pkill -f claude"})
+    check("Claude 끄기는 통과시키지 않는다", r.get("status") != "allowed")
+    r = ask(jid, "Bash", {"command": "sudo pmset -a sleep 0"})
+    check("시스템 바꾸기는 통과시키지 않는다", r.get("status") != "allowed")
+    r = ask(None, "Write", {"file_path": tmp + "/elsewhere/c.txt", "content": "x"})
+    check("plop 일이 아닌 요청에는 쓰지 않는다", not r.get("super"))
+    j = call("/jobs/%d" % jid)[1]
+    check("막힌 것은 쓴 곳에 남지 않는다", ((j.get("job") or j).get("super") or {}).get("count") == 2)
+
+    call("/permissions", {"super_mode": False})
+    check("끄면 다시 꺼짐", call("/internal/super")[1].get("on") is False)
+    print("모두 통과 (%d)" % n)
+finally:
+    srv.terminate()

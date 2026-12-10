@@ -1,0 +1,867 @@
+# -*- coding: utf-8 -*-
+"""plop 연결(link) — 로그인 없이 폰과 이 Mac 을 잇는다. Orca·Paseo 와 같은 방식.
+
+  1. 짝짓기: Mac 이 자기 열쇠쌍을 갖고, 공개 열쇠·방 이름·한 번 쓰는 짝 표(10분)를 QR 에 담는다.
+     폰이 QR 을 찍으면 폰 열쇠가 이 Mac 의 기기 목록에 들어간다. 계정·가입 없음.
+  2. 잠긴 길: 폰과 Mac 은 Noise IK(linkcrypto.py)로 둘만 아는 열쇠를 만든다. 그 위로
+     plop 요청(HTTP)을 그대로 실어 나른다. 길은 셋 중 되는 것:
+       - 같은 Wi-Fi: 폰이 이 Mac 의 연결 자리(기본 47821, Bonjour _plop._tcp)에 바로
+       - 밖: 중계(relay/)에 둘 다 바깥으로 붙어 만남. 중계는 잠긴 상자만 옮김
+       - Tailscale: 같은 연결 자리를 Tailscale 주소로(QR 에 저절로 들어감)
+  3. 알림: 폰이 준 열쇠로 알림 글을 잠가 중계의 /v1/push/send 로 보낸다. 폰이 풀어서 보여 준다.
+
+연결로 온 요청은 바깥(터널)에서 온 것과 똑같이 다룬다(X-Forwarded-For → /internal 막힘).
+대신 Noise 로 기기를 이미 확인했으므로 access_guard 는 is_link() 를 보고 Cloudflare 증표를 묻지 않는다.
+
+자료: data/link/keys.json(600, Mac 열쇠·방 열쇠), data/link/devices.json(600)
+설정: data/config.json "link": {"off", "relay", "push_url", "lan", "lan_port"}
+약속: docs/PROTOCOL.md
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import http.client
+import json
+import os
+import re
+import socket
+import socketserver
+import struct
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+
+_VENDOR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vendor")
+if os.path.isdir(_VENDOR) and _VENDOR not in sys.path:
+    sys.path.append(_VENDOR)          # cryptography 를 plop 폴더 안에만 둔 경우
+
+import linkcrypto as lc
+from wsock import WS, WSClosed
+
+VERSION = "1.0"
+DEFAULT_RELAY = os.environ.get("PLOP_LINK_RELAY") or "https://relay.plop.example"   # 공개 판에서 정함(config link.relay 가 이김)
+LAN_PORT = 47821
+PAIR_SECONDS = 600
+MAX_DEVICES = 20
+MAX_REQS = 32
+CHUNK = 60000                    # Noise 한 통(65535) 안에 머리까지 들어가게
+PING_EVERY = 25
+DEAD_AFTER = 80
+PASS_RES = ("content-type", "cache-control", "content-disposition", "x-hub-api", "content-security-policy",
+            "x-content-type-options", "etag", "last-modified", "accept-ranges", "content-range", "location")
+PASS_REQ = ("content-type", "accept", "last-event-id", "x-hub-key", "accept-language", "range", "if-none-match")
+T_OPEN, T_DATA, T_CLOSE = 1, 2, 3
+K_JSON, K_DATA = 1, 2
+
+# 연결로 넘긴 요청에만 붙이는 표시. 켤 때마다 새로 만들고 밖에 내보내지 않는다.
+MARK = base64.urlsafe_b64encode(os.urandom(24)).decode().rstrip("=")
+LINK = None
+
+
+def is_link(headers):
+    v = headers.get("X-Plop-Link") if headers is not None else None
+    return bool(v) and len(v) == len(MARK) and hmac.compare_digest(v, MARK)
+
+
+def log(msg):
+    sys.stderr.write("[link] %s\n" % msg)
+
+
+def pack_json(obj) -> bytes:
+    return bytes([K_JSON]) + json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def pack_data(rid: int, chunk: bytes) -> bytes:
+    return bytes([K_DATA]) + struct.pack("!I", rid) + chunk
+
+
+def device_id(pub: bytes) -> str:
+    return lc.b64u(hashlib.sha256(b"plop-device/1" + pub).digest())[:12]
+
+
+def _write_secret(path, obj):
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    tmp = path + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+
+
+def local_addresses():
+    """같은 Wi-Fi·Tailscale 에서 닿을 만한 IPv4 주소. 사설망(10/8·172.16/12·192.168/16)과 Tailscale(100.64/10)."""
+    out = []
+    try:
+        text = subprocess.run(["ifconfig"], capture_output=True, text=True, timeout=3).stdout
+        found = re.findall(r"inet (\d+\.\d+\.\d+\.\d+)", text)
+    except Exception:
+        found = []
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("192.0.2.1", 9))          # 보내지는 않음. 기본 길의 내 주소만 알아냄
+        found.insert(0, s.getsockname()[0])
+        s.close()
+    except Exception:
+        pass
+    for ip in found:
+        a, b = (int(x) for x in ip.split(".")[:2])
+        ok = a == 10 or (a == 172 and 16 <= b <= 31) or (a == 192 and b == 168) or (a == 100 and 64 <= b <= 127)
+        if ok and ip not in out:
+            out.append(ip)
+    return out[:4]
+
+
+# ---------------------------------------------------------------- 길(transport)
+class RelayPipe:
+    """중계에 붙은 Mac 연결 하나 위의 폰 하나(cid)."""
+
+    def __init__(self, ws, cid):
+        self.ws, self.cid = ws, cid
+        self.via = "relay"
+
+    def send(self, data: bytes):
+        self.ws.send(struct.pack("!BI", T_DATA, self.cid) + data)
+
+    def close(self, why=""):
+        try:
+            self.ws.send(struct.pack("!BI", T_CLOSE, self.cid))
+        except Exception:
+            pass
+
+
+class LanPipe:
+    def __init__(self, ws, via="lan"):
+        self.ws = ws
+        self.via = via
+
+    def send(self, data: bytes):
+        self.ws.send(data)
+
+    def close(self, why=""):
+        self.ws.close(4000, why[:60])
+
+
+# ---------------------------------------------------------------- 폰 하나와의 잠긴 대화
+class Session:
+    def __init__(self, link, pipe):
+        self.link, self.pipe = link, pipe
+        self.state = "hs"
+        self.lock = threading.Lock()
+        self.tx = self.rx = None
+        self.device = None
+        self.reqs = {}
+        self.opened = time.time()
+        self.last = time.time()
+
+    def feed(self, data: bytes):
+        self.last = time.time()
+        try:
+            if self.state == "hs":
+                self._handshake(data)
+            elif self.state == "open":
+                self._on_plain(self.rx.decrypt(b"", data))
+        except lc.NoiseError as e:
+            log("session %s closed: %s" % (self.pipe.via, e))
+            self.close("crypto")
+        except Exception as e:
+            log("session error %s" % type(e).__name__)
+            self.close("error")
+
+    def _handshake(self, data):
+        r = lc.Responder(self.link.keys)
+        try:
+            info = json.loads(r.read1(data).decode("utf-8") or "{}")
+        except (ValueError, UnicodeDecodeError):
+            info = {}
+        if not isinstance(info, dict):
+            info = {}
+        dev, why = self.link.admit(r.rs, info, self.pipe.via)
+        if not dev:
+            msg, _, _ = r.write2(json.dumps({"v": 1, "ok": False, "why": why}).encode())
+            self.pipe.send(msg)
+            self.state = "dead"
+            self.pipe.close(why)
+            return
+        hello = {"v": 1, "ok": True, "device": dev["id"], "mac": self.link.mac_name(), "ver": self.link.version,
+                 "via": self.pipe.via, "lan": self.link.lan_hints(), "push": bool(dev.get("push")),
+                 "relay": self.link.relay}       # 중계를 옮기면 폰이 이것으로 갱신(다시 짝짓지 않아도 됨)
+        msg, self.tx, self.rx = r.write2(json.dumps(hello, ensure_ascii=False).encode("utf-8"))
+        self.device = dev
+        self.state = "open"
+        self.pipe.send(msg)
+        self.link.session_up(self)
+
+    def send_plain(self, plain: bytes):
+        with self.lock:
+            if self.state != "open":
+                raise WSClosed("session closed")
+            self.pipe.send(self.tx.encrypt(b"", plain))
+
+    def send_json(self, obj):
+        self.send_plain(pack_json(obj))
+
+    def _on_plain(self, plain: bytes):
+        if not plain:
+            return
+        kind = plain[0]
+        if kind == K_DATA and len(plain) >= 5:
+            rid = struct.unpack("!I", plain[1:5])[0]
+            req = self.reqs.get(rid)
+            if req:
+                req.add(plain[5:])
+            return
+        if kind != K_JSON:
+            return
+        m = json.loads(plain[1:].decode("utf-8"))
+        t = m.get("t")
+        if t == "req":
+            if len(self.reqs) >= MAX_REQS:
+                self.send_json({"t": "err", "id": m.get("id"), "msg": "busy"})
+                return
+            req = Req(self, m)
+            self.reqs[req.id] = req
+            if req.need == 0:
+                req.start()
+        elif t == "cancel":
+            req = self.reqs.pop(m.get("id"), None)
+            if req:
+                req.cancel()
+        elif t == "ping":
+            self.send_json({"t": "pong", "at": int(time.time())})
+        elif t == "push":
+            self.link.set_push(self.device["id"], m)
+            self.send_json({"t": "push_ok"})
+        elif t == "push_off":
+            self.link.set_push(self.device["id"], None)
+            self.send_json({"t": "push_ok"})
+        elif t == "bye":
+            self.close("bye")
+
+    def close(self, why=""):
+        if self.state == "closed":
+            return
+        was_open = self.state == "open"
+        self.state = "closed"
+        for r in list(self.reqs.values()):
+            r.cancel()
+        self.reqs.clear()
+        try:
+            self.pipe.close(why)
+        except Exception:
+            pass
+        if was_open:
+            self.link.session_down(self)
+
+
+class Req:
+    """잠긴 길로 온 HTTP 요청 하나 → 127.0.0.1 의 plop → 답을 조각으로."""
+
+    MAX = 100 * 1024 * 1024
+
+    def __init__(self, sess, m):
+        self.sess = sess
+        self.id = int(m.get("id") or 0) & 0xFFFFFFFF
+        self.method = str(m.get("m") or "GET").upper()[:10]
+        self.path = str(m.get("p") or "/")
+        if not self.path.startswith("/") or self.path.startswith("//"):
+            self.path = "/"
+        self.headers = {str(k).lower(): str(v) for k, v in (m.get("h") or {}).items()}
+        self.need = max(0, int(m.get("len") or 0))
+        self.parts, self.size = [], 0
+        self.conn = None
+        self.cancelled = False
+
+    def add(self, data):
+        self.size += len(data)
+        if self.size <= self.MAX:
+            self.parts.append(data)
+        if self.size >= self.need:
+            self.start()
+
+    def start(self):
+        threading.Thread(target=self.run, name="link-req", daemon=True).start()
+
+    def cancel(self):
+        self.cancelled = True
+        c = self.conn
+        if c is not None:
+            try:
+                if c.sock:
+                    c.sock.shutdown(socket.SHUT_RDWR)
+            except Exception:
+                pass
+
+    def send(self, plain):
+        if self.cancelled:
+            return False
+        try:
+            self.sess.send_plain(plain)
+            return True
+        except Exception:
+            self.cancelled = True
+            return False
+
+    def run(self):
+        try:
+            if self.need > self.MAX:
+                self.send(pack_json({"t": "err", "id": self.id, "msg": "too-big"}))
+                return
+            port = self.sess.link.port_fn() or 8787
+            body = b"".join(self.parts) if self.parts else None
+            hdrs = {k: v for k, v in self.headers.items() if k in PASS_REQ}
+            hdrs["Host"] = "127.0.0.1:%d" % port
+            hdrs["X-Forwarded-For"] = "plop-link"        # 바깥에서 온 요청으로 다룸(/internal 막힘)
+            hdrs["X-Plop-Link"] = MARK
+            hdrs["X-Plop-Device"] = self.sess.device["id"]
+            hdrs["X-Plop-Via"] = self.sess.pipe.via
+            long_lived = self.path.split("?")[0].rstrip("/") == "/events"
+            self.conn = http.client.HTTPConnection("127.0.0.1", port, timeout=None if long_lived else 120)
+            if self.cancelled:
+                return
+            self.conn.request(self.method, self.path, body=body, headers=hdrs)
+            resp = self.conn.getresponse()
+            h = {k.lower(): v for k, v in resp.getheaders() if k.lower() in PASS_RES}
+            if not self.send(pack_json({"t": "head", "id": self.id, "s": resp.status, "h": h})):
+                return
+            if self.method != "HEAD":
+                read1 = getattr(resp, "read1", None)
+                while not self.cancelled:
+                    chunk = read1(CHUNK) if read1 else resp.read(CHUNK)
+                    if not chunk:
+                        break
+                    if not self.send(pack_data(self.id, chunk)):
+                        return
+            self.send(pack_json({"t": "end", "id": self.id}))
+        except Exception as e:
+            if not self.cancelled:
+                self.send(pack_json({"t": "err", "id": self.id, "msg": "plop-unreachable"}))
+                log("req error %s %s" % (self.path.split("?")[0][:60], type(e).__name__))
+        finally:
+            self.sess.reqs.pop(self.id, None)
+            try:
+                if self.conn:
+                    self.conn.close()
+            except Exception:
+                pass
+
+
+# ---------------------------------------------------------------- 같은 Wi-Fi 연결 자리
+class _LanHandler(socketserver.BaseRequestHandler):
+    def handle(self):
+        link = self.server.link
+        sock = self.request
+        sock.settimeout(10)
+        raw = b""
+        try:
+            while b"\r\n\r\n" not in raw:
+                got = sock.recv(4096)
+                if not got:
+                    return
+                raw += got
+                if len(raw) > 16384:
+                    return
+        except OSError:
+            return
+        head, rest = raw.split(b"\r\n\r\n", 1)
+        lines = head.decode("latin-1").split("\r\n")
+        parts = lines[0].split(" ")
+        if len(parts) < 2 or parts[0] != "GET" or parts[1].split("?")[0] != "/v1/direct":
+            body = b"plop link\n"
+            sock.sendall(b"HTTP/1.1 404 Not Found\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(body) + body)
+            return
+        hdrs = {l.split(":", 1)[0].strip().lower(): l.split(":", 1)[1].strip() for l in lines[1:] if ":" in l}
+        try:
+            ws = WS.accept(sock, hdrs, rest)
+        except (WSClosed, OSError):
+            return
+        ip = self.client_address[0]
+        via = "tailscale" if ip.startswith("100.") and 64 <= int(ip.split(".")[1]) <= 127 else "lan"
+        sess = Session(link, LanPipe(ws, via))
+        sock.settimeout(PING_EVERY)
+        quiet = 0
+        try:
+            while sess.state in ("hs", "open") and not link.stop.is_set():
+                try:
+                    data = ws.recv()
+                    quiet = 0
+                except socket.timeout:
+                    quiet += PING_EVERY
+                    if quiet > DEAD_AFTER or sess.state == "hs":
+                        break
+                    ws.send(b"", opcode=9)
+                    continue
+                if isinstance(data, bytes):
+                    sess.feed(data)
+        except (WSClosed, OSError):
+            pass
+        finally:
+            sess.close("gone")
+
+
+class _LanServer(socketserver.ThreadingTCPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+# ---------------------------------------------------------------- 연결 전체
+class Link:
+    def __init__(self, data_dir, port_fn, version="", conf=None):
+        self.data_dir = data_dir
+        self.port_fn = port_fn
+        self.version = version
+        self.conf = conf if conf is not None else self._read_conf()
+        self.dir = os.path.join(data_dir, "link")
+        self.lock = threading.Lock()
+        self.stop = threading.Event()
+        self.keys, self.host_token = self._load_keys()
+        self.room = lc.room_of(self.host_token)
+        self.relay = (self.conf.get("relay") or DEFAULT_RELAY).rstrip("/")
+        self.push_url = (self.conf.get("push_url") or self.relay).rstrip("/")
+        self.devices = self._load_devices()
+        self.pairing = None
+        self.sessions = set()
+        self.relay_ws = None
+        self.relay_online = False
+        self.relay_error = None
+        self.relay_thread = None
+        self.lan_server = None
+        self.lan_port = None
+        self.lan_error = None
+        self.bonjour = None
+        self._hints = None
+        self.events = []      # 최근 일 몇 개(화면용)
+
+    # ---- 파일
+    def _read_conf(self):
+        try:
+            with open(os.path.join(self.data_dir, "config.json"), encoding="utf-8") as f:
+                return (json.load(f).get("link") or {})
+        except Exception:
+            return {}
+
+    def _load_keys(self):
+        path = os.path.join(self.data_dir, "link", "keys.json")
+        try:
+            with open(path, encoding="utf-8") as f:
+                d = json.load(f)
+            return lc.KeyPair.from_private(lc.unb64u(d["mac"])), lc.unb64u(d["room"])
+        except Exception:
+            kp = lc.KeyPair.generate()
+            tok = os.urandom(32)
+            _write_secret(path, {"v": 1, "mac": lc.b64u(kp.private_bytes()), "room": lc.b64u(tok),
+                                 "made": int(time.time())})
+            return kp, tok
+
+    def _load_devices(self):
+        try:
+            with open(os.path.join(self.dir, "devices.json"), encoding="utf-8") as f:
+                d = json.load(f)
+            return {x["id"]: x for x in d.get("devices", []) if x.get("id") and x.get("pub")}
+        except Exception:
+            return {}
+
+    def _save_devices(self):
+        _write_secret(os.path.join(self.dir, "devices.json"),
+                      {"v": 1, "devices": sorted(self.devices.values(), key=lambda x: x.get("added", 0))})
+
+    def note(self, text):
+        self.events.append({"at": int(time.time()), "text": text})
+        del self.events[:-20]
+        log(text)
+
+    # ---- 이름·주소
+    def mac_name(self):
+        n = self.conf.get("name")
+        if n:
+            return str(n)[:60]
+        try:
+            out = subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True, timeout=3).stdout.strip()
+            if out:
+                return out[:60]
+        except Exception:
+            pass
+        return (socket.gethostname().split(".")[0] or "Mac")[:60]
+
+    def lan_hints(self):
+        if not self.lan_port:
+            return []
+        if self._hints is None or time.time() - self._hints[0] > 60:
+            self._hints = (time.time(), ["%s:%d" % (ip, self.lan_port) for ip in local_addresses()])
+        return self._hints[1]
+
+    # ---- 짝짓기
+    def start_pairing(self):
+        tok = lc.b64u(os.urandom(16))
+        with self.lock:
+            self.pairing = {"token": tok, "until": time.time() + PAIR_SECONDS}
+        return self.public_pairing()
+
+    def qr_text(self, tok):
+        from urllib.parse import quote
+        q = ["v=1", "k=" + lc.b64u(self.keys.pub), "r=" + self.room, "t=" + tok,
+             "u=" + quote(self.relay, safe=":/"), "n=" + quote(self.mac_name(), safe="")]
+        hints = self.lan_hints()
+        if hints:
+            q.append("l=" + ",".join(hints))
+        return "plop://pair#" + "&".join(q)
+
+    def public_pairing(self):
+        with self.lock:
+            p = self.pairing
+        if not p or time.time() > p["until"]:
+            return None
+        return {"qr": self.qr_text(p["token"]), "expires_in": max(0, int(p["until"] - time.time()))}
+
+    def cancel_pairing(self):
+        with self.lock:
+            self.pairing = None
+
+    def admit(self, pub, info, via):
+        """(device, None) 또는 (None, 까닭). 아는 기기면 들이고, 처음이면 짝 표를 확인한다."""
+        did = device_id(pub)
+        name = str(info.get("name") or "")[:60]
+        with self.lock:
+            dev = self.devices.get(did)
+            if dev:
+                if not hmac.compare_digest(lc.unb64u(dev["pub"]), pub):
+                    return None, "unknown-device"
+                dev["seen"] = int(time.time())
+                dev["via"] = via
+                if name:
+                    dev["name"] = name
+                return dev, None
+            tok = info.get("pair")
+            p = self.pairing
+            if not isinstance(tok, str) or not p or time.time() > p["until"] or not hmac.compare_digest(tok, p["token"]):
+                return None, ("pair-expired" if isinstance(tok, str) else "unknown-device")
+            if len(self.devices) >= MAX_DEVICES:
+                return None, "too-many-devices"
+            self.pairing = None                      # 한 번만 쓴다
+            dev = {"id": did, "pub": lc.b64u(pub), "name": name or "phone", "kind": str(info.get("kind") or "")[:20],
+                   "app": str(info.get("app") or "")[:20], "lang": str(info.get("lang") or "")[:12],
+                   "added": int(time.time()), "seen": int(time.time()), "via": via}
+            self.devices[did] = dev
+            self._save_devices()
+        self.note("새 기기 연결: %s" % dev["name"])
+        return dev, None
+
+    def forget(self, did):
+        with self.lock:
+            dev = self.devices.pop(did, None)
+            if dev:
+                self._save_devices()
+            victims = [s for s in self.sessions if s.device and s.device["id"] == did]
+        for s in victims:
+            try:
+                s.send_json({"t": "bye", "why": "forgotten"})
+            except Exception:
+                pass
+            s.close("forgotten")
+        if dev:
+            self.note("기기 연결 끊음: %s" % dev.get("name"))
+        return bool(dev)
+
+    def session_up(self, s):
+        with self.lock:
+            self.sessions.add(s)
+
+    def session_down(self, s):
+        with self.lock:
+            self.sessions.discard(s)
+            self._save_devices()
+
+    # ---- 알림
+    def set_push(self, did, m):
+        with self.lock:
+            dev = self.devices.get(did)
+            if not dev:
+                return
+            if m is None:
+                dev.pop("push", None)
+            else:
+                pid, key = str(m.get("push_id") or ""), str(m.get("key") or "")
+                try:
+                    ok = len(lc.unb64u(key)) == 32 and re.match(r"^[A-Za-z0-9_-]{22}$", pid)
+                except Exception:
+                    ok = False
+                if not ok:
+                    return
+                dev["push"] = {"id": pid, "key": key, "url": str(m.get("url") or "")[:200] or None}
+            self._save_devices()
+
+    def push_targets(self):
+        with self.lock:
+            return [(d["id"], dict(d["push"])) for d in self.devices.values() if d.get("push")]
+
+    def notify(self, title, body="", *, kind="alert", level="active", thread=None, collapse=None, data=None,
+               badge=None, only=None):
+        """짝지은 폰마다 잠근 알림을 보낸다. 보낸 수를 돌려준다."""
+        sent = 0
+        for did, p in self.push_targets():
+            if only and did not in only:
+                continue
+            note = {"title": str(title or "")[:120], "body": str(body or "")[:900]}
+            if data:
+                note["data"] = data
+            plain = json.dumps(note, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            while len(plain) > 2000 and note["body"]:
+                note["body"] = note["body"][: len(note["body"]) // 2]
+                plain = json.dumps(note, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            req = {"push_id": p["id"], "c": lc.seal_note(lc.unb64u(p["key"]), plain), "kind": kind, "level": level}
+            for k, v in (("thread", thread), ("collapse", collapse), ("badge", badge)):
+                if v is not None:
+                    req[k] = v
+            d = self._post((p.get("url") or self.push_url) + "/v1/push/send", req)
+            if d.get("ok"):
+                sent += 1
+            elif d.get("gone"):
+                self.set_push(did, None)
+                self.note("알림 번호가 만료돼 지움(%s)" % did)
+        return sent
+
+    def _post(self, url, body, timeout=15):
+        req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="POST",
+                                     headers={"Content-Type": "application/json", "User-Agent": "plop-link/" + VERSION})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            try:
+                return json.loads(e.read().decode("utf-8"))
+            except Exception:
+                return {"ok": False, "error": "http-%d" % e.code}
+        except Exception as e:
+            return {"ok": False, "error": type(e).__name__}
+
+    # ---- 중계
+    def start(self):
+        if self.conf.get("lan", True) is not False:
+            self._start_lan()
+        if self.conf.get("relay") is not False:
+            self.relay_thread = threading.Thread(target=self._relay_loop, name="link-relay", daemon=True)
+            self.relay_thread.start()
+
+    def shutdown(self):
+        self.stop.set()
+        ws = self.relay_ws
+        if ws:
+            ws.close()
+        if self.lan_server:
+            self.lan_server.shutdown()
+            self.lan_server.server_close()
+        if self.bonjour:
+            try:
+                self.bonjour.terminate()
+            except Exception:
+                pass
+        for s in list(self.sessions):
+            s.close("shutdown")
+
+    def _relay_loop(self):
+        wait = 2
+        url = self.relay.replace("https://", "wss://").replace("http://", "ws://") + "/v1/host/" + self.room
+        while not self.stop.is_set():
+            try:
+                ws = WS.connect(url, {"Authorization": "Bearer " + lc.b64u(self.host_token),
+                                      "X-Plop-Version": self.version})
+            except Exception as e:
+                self.relay_online = False
+                self.relay_error = "relay-unreachable" if not isinstance(e, WSClosed) else "relay-refused-%s" % getattr(e, "status", 0)
+                self.stop.wait(wait)
+                wait = min(wait * 2, 60)
+                continue
+            self.relay_ws, self.relay_online, self.relay_error = ws, True, None
+            wait = 2
+            log("relay online %s" % self.relay)
+            replaced = False
+            try:
+                self._serve_relay(ws)
+            except WSClosed as e:
+                replaced = e.code == 4001
+                log("relay closed %s" % e)
+            except Exception as e:
+                log("relay error %s" % type(e).__name__)
+            finally:
+                self.relay_online = False
+                for s in [s for s in list(self.sessions) if isinstance(s.pipe, RelayPipe) and s.pipe.ws is ws]:
+                    s.close("relay-gone")
+                ws.close()
+                if self.relay_ws is ws:
+                    self.relay_ws = None
+            if replaced:
+                # 같은 열쇠로 다른 곳(사본 plop 등)이 붙었다. 서로 밀어내지 않게 오래 쉰다.
+                self.relay_error = "replaced"
+                self.note("다른 곳에서 같은 Mac 열쇠로 중계에 붙어서 잠시 물러남")
+                self.stop.wait(120)
+            else:
+                self.stop.wait(1)
+
+    def _serve_relay(self, ws):
+        ws.sock.settimeout(PING_EVERY)
+        pipes = {}
+        heard = time.time()
+        while not self.stop.is_set():
+            try:
+                raw = ws.recv()
+            except socket.timeout:
+                if time.time() - heard > DEAD_AFTER:
+                    raise WSClosed("no answer")
+                ws.send("ping")
+                continue
+            heard = time.time()
+            if isinstance(raw, str) or len(raw) < 5:
+                continue
+            t, cid = struct.unpack("!BI", raw[:5])
+            if t == T_OPEN:
+                pipes[cid] = Session(self, RelayPipe(ws, cid))
+            elif t == T_DATA:
+                s = pipes.get(cid)
+                if s:
+                    s.feed(raw[5:])
+                    if s.state in ("dead", "closed"):
+                        pipes.pop(cid, None)
+            elif t == T_CLOSE:
+                s = pipes.pop(cid, None)
+                if s:
+                    s.state = s.state if s.state != "open" else "open"
+                    s.close("client-gone")
+            # 오래된 악수 자리 치우기
+            if len(pipes) > 64:
+                for k in [k for k, s in pipes.items() if s.state == "hs" and time.time() - s.opened > 30]:
+                    pipes.pop(k, None)
+
+    # ---- 같은 Wi-Fi
+    def _start_lan(self):
+        port = int(self.conf.get("lan_port") or LAN_PORT)
+        bind = self.conf.get("lan_bind") or "0.0.0.0"
+        for p in (port, 0):
+            try:
+                srv = _LanServer((bind, p), _LanHandler)
+                break
+            except OSError as e:
+                self.lan_error = "port-busy" if p else type(e).__name__
+                srv = None
+        if not srv:
+            return
+        srv.link = self
+        self.lan_server = srv
+        self.lan_port = srv.server_address[1]
+        self.lan_error = None
+        threading.Thread(target=srv.serve_forever, name="link-lan", daemon=True).start()
+        if self.conf.get("bonjour", True) is not False and os.path.exists("/usr/bin/dns-sd"):
+            try:
+                self.bonjour = subprocess.Popen(
+                    ["/usr/bin/dns-sd", "-R", self.mac_name(), "_plop._tcp", "local", str(self.lan_port),
+                     "v=1", "r=" + self.room[:10]],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except Exception:
+                self.bonjour = None
+
+    # ---- 화면용
+    def status(self):
+        with self.lock:
+            live = {}
+            for s in self.sessions:
+                if s.device:
+                    live.setdefault(s.device["id"], []).append(s.pipe.via)
+            devs = [{"id": d["id"], "name": d.get("name"), "kind": d.get("kind"), "added": d.get("added"),
+                     "seen": d.get("seen"), "via": live.get(d["id"]) or [], "push": bool(d.get("push"))}
+                    for d in sorted(self.devices.values(), key=lambda x: x.get("added", 0))]
+        return {"ok": True, "v": VERSION, "mac": self.mac_name(), "room": self.room, "relay": self.relay,
+                "relay_online": self.relay_online, "relay_error": self.relay_error,
+                "lan": {"on": bool(self.lan_port), "port": self.lan_port, "hints": self.lan_hints(),
+                        "bonjour": bool(self.bonjour), "error": self.lan_error},
+                "devices": devs, "pairing": self.public_pairing(), "events": self.events[-8:]}
+
+
+# ---------------------------------------------------------------- server.py 에 붙이기
+PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "link.html")
+
+
+def install(routes, bad, data_dir, port_fn, version=""):
+    """/internal/link* 를 더하고 연결을 켠다. /internal 은 Mac 안에서만 열린다. config link.off 면 아무것도 안 함."""
+    global LINK
+    lk = Link(data_dir, port_fn, version)
+    if lk.conf.get("off") or os.environ.get("PLOP_LINK_OFF") == "1":
+        return None
+    LINK = lk
+
+    def r_status(h, qs):
+        return lk.status()
+
+    def r_pair(h, qs):
+        h.body()
+        return {"ok": True, "pairing": lk.start_pairing()}
+
+    def r_cancel(h, qs):
+        h.body()
+        lk.cancel_pairing()
+        return {"ok": True}
+
+    def r_forget(h, qs):
+        d = h.body()
+        if not lk.forget(str(d.get("id") or "")):
+            raise bad(404, "그 기기를 찾지 못했어요.")
+        return {"ok": True}
+
+    def r_test(h, qs):
+        h.body()
+        n = lk.notify("plop", "알림 시험이에요.", collapse="link-test")
+        return {"ok": True, "sent": n}
+
+    def r_page(h, qs):
+        try:
+            with open(PAGE, "rb") as f:
+                data = f.read()
+        except OSError:
+            raise bad(404, "연결 화면 파일이 없어요.")
+        h.send_response(200)
+        h.send_header("Content-Type", "text/html; charset=utf-8")
+        h.send_header("Content-Length", str(len(data)))
+        h.send_header("Cache-Control", "no-store")
+        h.end_headers()
+        h.wfile.write(data)
+        return None
+
+    routes[0:0] = [
+        (r"/internal/link", "GET", r_status),
+        (r"/internal/link/pair", "POST", r_pair),
+        (r"/internal/link/cancel", "POST", r_cancel),
+        (r"/internal/link/forget", "POST", r_forget),
+        (r"/internal/link/test", "POST", r_test),
+        (r"/internal/link/page", "GET", r_page),
+    ]
+    lk.start()
+    return lk
+
+
+def notify(*a, **kw):
+    """다른 조각(notice 등)이 부르는 입구. 연결이 꺼져 있으면 0."""
+    return LINK.notify(*a, **kw) if LINK else 0
+
+
+def has_push():
+    return bool(LINK and LINK.push_targets())
+
+
+def from_note(note):
+    """channels/apns.py 가 짠 알림(note: type·priority·collapse·payload)을 그대로 잠가서 보낸다.
+    조용한 시간·묶음·글 다듬기는 apns.Push.plan 이 이미 했으므로 여기선 옮기기만 한다."""
+    if not LINK:
+        return 0
+    pay = dict(note.get("payload") or {})
+    aps = pay.pop("aps", {}) or {}
+    alert = aps.get("alert") or {}
+    if isinstance(alert, str):
+        alert = {"body": alert}
+    silent = note.get("type") == "background" or (aps.get("content-available") and not alert)
+    return LINK.notify(alert.get("title") or "", alert.get("body") or "",
+                       kind="silent" if silent else "alert",
+                       level=aps.get("interruption-level") or ("passive" if note.get("priority") == 5 else "active"),
+                       thread=aps.get("thread-id"), collapse=note.get("collapse"),
+                       badge=aps.get("badge"), data=pay or None)

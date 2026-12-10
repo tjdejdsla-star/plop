@@ -1,0 +1,381 @@
+# -*- coding: utf-8 -*-
+"""줄·프로젝트 지우기 (trash-1203, 2026-12-03 사용자 "스레드 삭제 기능도 만들고, 프로젝트랑").
+
+실수에 대비해 바로 없애지 않고 아이폰 사진 앱의 '최근 삭제된 항목'처럼 30일 동안 되살릴 수 있게 둔다.
+- 줄 지우기: threads.state='hidden'(다른 모든 목록·내 차례 숫자가 이미 거르는 칸) + deleted_at·deleted_was.
+  그 줄에서 돌거나 기다리는 일(planning·queued·running)과 멈춘 일(failed, 다시 하기 대기)은 함께 그만둔다.
+- 프로젝트 지우기: projects 줄을 trash_projects 로 옮긴다(나누는 AI 의 프로젝트 목록에서 빠지고,
+  같은 이름의 새 부탁이 오면 새 프로젝트가 생긴다). 그 프로젝트의 줄은 모두 함께 지운다(deleted_by=이름).
+- state(=GET /state, /events)의 jobs·done·mine·talk 에서 지운 줄의 일과, 지운 프로젝트 이름표만 남은 옛 일을 뺀다.
+  (아이폰 서랍은 일의 topic 으로도 프로젝트를 묶으므로)
+- 30일 지나면 '최근 삭제된 항목'에서 빠지고 되살릴 수 없다(자료는 지우지 않고 purged 표시만, 화면에는 계속 안 보임).
+
+API
+  POST /threads/<id>/delete            → {"ok", "id", "title", "stopped": [일], "until"}
+  POST /threads/<id>/restore           → {"ok", "id", "project"}
+  POST /projects/delete {"name"}       → {"ok", "name", "threads": n, "stopped": [일], "until"}
+  POST /projects/restore {"name"}      → {"ok", "name", "threads": n}
+  GET  /trash                          → {"days": 30, "projects": [{name, about, threads, deleted_at, left_days}],
+                                          "threads": [{id, title, project, deleted_at, left_days, project_gone}]}
+  GET  /threads/<id>/delete-info       → {"id", "title", "running": n}  (지우기 전 확인 문구용: 도는 일이 있으면 알려 주기)
+  GET  /projects/delete-info?name=     → {"name", "threads": n, "running": n}
+server.py 에는 install 한 줄만 붙인다(없거나 잘못돼도 plop 은 그대로 돈다).
+"""
+from __future__ import annotations
+
+import hooks   # 본체에 끼어드는 자리 (hooks.py)
+import json, threading, time
+
+KEEP_DAYS = 30
+ACTIVE = ("planning", "queued", "running", "failed")
+_lock = threading.RLock()
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS trash_projects(name TEXT PRIMARY KEY, row TEXT, deleted_at REAL, purged INTEGER DEFAULT 0);
+"""
+
+
+def ensure(store):
+    with store.lock:
+        store.db.executescript(SCHEMA)
+        cols = [r[1] for r in store.db.execute("PRAGMA table_info(threads)")]
+        for c, t in (("deleted_at", "REAL"), ("deleted_was", "TEXT"), ("deleted_by", "TEXT"), ("purged", "INTEGER")):
+            if c not in cols:
+                store.db.execute("ALTER TABLE threads ADD COLUMN %s %s" % (c, t))
+        store.db.commit()
+
+
+def _clean(name):
+    return " ".join(str(name or "").split())[:40]
+
+
+def _left(at):
+    return max(0, KEEP_DAYS - int((time.time() - float(at or 0)) // 86400))
+
+
+def _bump():
+    try:
+        import flow
+        flow.bump()
+    except Exception:
+        pass
+
+
+def _thread(store, tid):
+    r = store.q("SELECT * FROM threads WHERE id=?", (int(tid),))
+    return dict(r[0]) if r else None
+
+
+def _jobs_of(store, tid, active_only=True):
+    sql = ("SELECT j.id, j.status FROM thread_items i JOIN jobs j ON j.id=i.ref WHERE i.kind='job' AND i.thread=?")
+    rows = [dict(r) for r in store.q(sql, (int(tid),))]
+    return [r for r in rows if r["status"] in ACTIVE] if active_only else rows
+
+
+def _stop(store, worker, tid):
+    stopped = []
+    for j in _jobs_of(store, tid):
+        ok = False
+        try:
+            ok = bool(worker.cancel(j["id"])) if worker else False
+        except Exception:
+            ok = False
+        if not ok:
+            store.x("UPDATE jobs SET status='canceled', finished=? WHERE id=? AND status IN (%s)" % ",".join("?" * len(ACTIVE)),
+                    (time.time(), j["id"]) + ACTIVE)
+        try:
+            store.cancel_asks_of(j["id"])
+        except Exception:
+            pass
+        stopped.append(j["id"])
+    return stopped
+
+
+def sweep(store):
+    """다시 쓰여 열린 줄(사람이 지운 줄에 새 말이 붙는 등)은 지운 표시를 걷고, 30일 지난 것은 목록에서 뺀다."""
+    ensure(store)
+    store.x("UPDATE threads SET deleted_at=NULL, deleted_was=NULL, deleted_by=NULL WHERE deleted_at IS NOT NULL AND state!='hidden'")
+    cut = time.time() - KEEP_DAYS * 86400
+    store.x("UPDATE threads SET purged=1 WHERE deleted_at IS NOT NULL AND deleted_at<? AND IFNULL(purged,0)=0", (cut,))
+    store.x("UPDATE trash_projects SET purged=1 WHERE deleted_at<? AND purged=0", (cut,))
+
+
+# ------------------------------------------------------------ 줄
+def delete_thread(store, worker, tid, by=None, at=None):
+    ensure(store)
+    with _lock:
+        t = _thread(store, tid)
+        if not t:
+            raise KeyError(tid)
+        if t.get("deleted_at") and t.get("state") == "hidden":
+            return {"ok": True, "id": t["id"], "title": t.get("title") or "", "stopped": [], "until": t["deleted_at"] + KEEP_DAYS * 86400}
+        stopped = _stop(store, worker, t["id"])
+        now = at or time.time()
+        store.x("UPDATE threads SET deleted_was=?, deleted_at=?, deleted_by=?, purged=0, state='hidden' WHERE id=?",
+                (t.get("state") or "open", now, by, t["id"]))
+    if by is None:
+        _bump()
+        store.changed()
+    return {"ok": True, "id": t["id"], "title": t.get("title") or "", "stopped": stopped, "until": now + KEEP_DAYS * 86400}
+
+
+def _revive_project_row(store, name):
+    """지운 프로젝트의 줄을 되살릴 때 프로젝트 칸도 되살린다(같은 이름이 새로 생겼으면 그대로 그곳으로)."""
+    if not name:
+        return
+    if store.q("SELECT 1 FROM projects WHERE name=?", (name,)):
+        store.x("DELETE FROM trash_projects WHERE name=?", (name,))
+        return
+    r = store.q("SELECT * FROM trash_projects WHERE name=?", (name,))
+    if not r:
+        return
+    row = json.loads(r[0]["row"] or "{}")
+    store.x("INSERT OR IGNORE INTO projects(name,about,state,created,updated) VALUES(?,?,?,?,?)",
+            (name, row.get("about"), row.get("state") or "on", row.get("created") or time.time(), time.time()))
+    store.x("DELETE FROM trash_projects WHERE name=?", (name,))
+
+
+def restore_thread(store, tid):
+    ensure(store)
+    with _lock:
+        t = _thread(store, tid)
+        if not t:
+            raise KeyError(tid)
+        if not t.get("deleted_at"):
+            return {"ok": True, "id": t["id"], "project": t.get("project")}
+        if t.get("purged"):
+            raise ValueError("30일이 지나 되살릴 수 없어요.")
+        _revive_project_row(store, t.get("project") or t.get("cand"))
+        was = t.get("deleted_was") or "open"
+        store.x("UPDATE threads SET state=?, deleted_at=NULL, deleted_was=NULL, deleted_by=NULL, purged=NULL, updated=MAX(IFNULL(updated,0),?) WHERE id=?",
+                (was, time.time(), t["id"]))   # 지우기 전에 이미 숨겨져 있던 빈 줄은 숨김 그대로
+    _bump()
+    store.changed()
+    return {"ok": True, "id": t["id"], "project": t.get("project")}
+
+
+def thread_info(store, tid):
+    t = _thread(store, tid)
+    if not t:
+        raise KeyError(tid)
+    run = [j for j in _jobs_of(store, t["id"]) if j["status"] != "failed"]
+    return {"id": t["id"], "title": t.get("title") or "", "running": len(run)}
+
+
+# ------------------------------------------------------------ 프로젝트
+def _project_threads(store, name):
+    return [dict(r) for r in store.q("SELECT * FROM threads WHERE (project=? OR (project IS NULL AND cand=?)) AND deleted_at IS NULL", (name, name))]
+
+
+def _find_project(store, name):
+    name = _clean(name)
+    r = store.q("SELECT * FROM projects WHERE name=?", (name,))
+    if r:
+        return dict(r[0])
+    k = name.replace(" ", "").lower()
+    for p in store.q("SELECT * FROM projects"):
+        if str(p["name"]).replace(" ", "").lower() == k:
+            return dict(p)
+    return None
+
+
+def project_info(store, name):
+    p = _find_project(store, name)
+    nm = p["name"] if p else _clean(name)
+    ts = [t for t in _project_threads(store, nm) if t.get("state") != "hidden"]
+    run = sum(len([j for j in _jobs_of(store, t["id"]) if j["status"] != "failed"]) for t in ts)
+    return {"name": nm, "threads": len(ts), "running": run, "exists": bool(p)}
+
+
+def delete_project(store, worker, name):
+    ensure(store)
+    with _lock:
+        p = _find_project(store, name)
+        nm = p["name"] if p else _clean(name)
+        if not nm:
+            raise ValueError("이름이 비어 있어요.")
+        ts = _project_threads(store, nm)
+        if not p and not ts and not store.q("SELECT 1 FROM jobs WHERE topic=? LIMIT 1", (nm,)):
+            raise KeyError(nm)
+        now = time.time()
+        stopped, n = [], 0
+        for t in ts:
+            visible = t.get("state") != "hidden"
+            res = delete_thread(store, worker, t["id"], by=nm, at=now)
+            stopped += res["stopped"]
+            n += 1 if visible else 0
+        # 줄에 붙지 않은 옛 일(예전 주제 이름표)도 그만둔다
+        for j in store.q("SELECT id, status FROM jobs WHERE topic=? AND status IN (%s)" % ",".join("?" * len(ACTIVE)), (nm,) + ACTIVE):
+            try:
+                if worker and worker.cancel(j["id"]):
+                    stopped.append(j["id"])
+            except Exception:
+                pass
+        row = dict(p) if p else {"name": nm, "state": "on"}
+        store.x("INSERT OR REPLACE INTO trash_projects(name,row,deleted_at,purged) VALUES(?,?,?,0)",
+                (nm, json.dumps(row, ensure_ascii=False), now))
+        store.x("DELETE FROM projects WHERE name=?", (nm,))
+    _bump()
+    store.changed()
+    return {"ok": True, "name": nm, "threads": n, "stopped": stopped, "until": now + KEEP_DAYS * 86400}
+
+
+def restore_project(store, name):
+    ensure(store)
+    nm = _clean(name)
+    with _lock:
+        r = store.q("SELECT * FROM trash_projects WHERE name=?", (nm,))
+        if not r:
+            if store.q("SELECT 1 FROM projects WHERE name=?", (nm,)):
+                return {"ok": True, "name": nm, "threads": 0}
+            raise KeyError(nm)
+        if r[0]["purged"]:
+            raise ValueError("30일이 지나 되살릴 수 없어요.")
+        at = r[0]["deleted_at"]
+        _revive_project_row(store, nm)
+        ts = store.q("SELECT id FROM threads WHERE deleted_by=? AND deleted_at IS NOT NULL AND IFNULL(purged,0)=0", (nm,))
+        for t in ts:
+            restore_thread(store, t["id"])
+    _bump()
+    store.changed()
+    return {"ok": True, "name": nm, "threads": len(ts)}
+
+
+# ------------------------------------------------------------ 최근 삭제된 항목
+def listing(store):
+    ensure(store)
+    sweep(store)
+    projects = []
+    gone = set()
+    for r in store.q("SELECT * FROM trash_projects WHERE purged=0 ORDER BY deleted_at DESC"):
+        row = json.loads(r["row"] or "{}")
+        n = store.q("SELECT COUNT(*) n FROM threads WHERE deleted_by=? AND deleted_at IS NOT NULL AND IFNULL(purged,0)=0 "
+                    "AND deleted_was!='hidden'", (r["name"],))[0]["n"]
+        gone.add(r["name"])
+        projects.append({"name": r["name"], "about": row.get("about") or "", "threads": n,
+                         "deleted_at": r["deleted_at"], "left_days": _left(r["deleted_at"])})
+    threads = []
+    for t in store.q("SELECT * FROM threads WHERE deleted_at IS NOT NULL AND state='hidden' AND IFNULL(purged,0)=0 "
+                     "AND IFNULL(deleted_was,'')!='hidden' ORDER BY deleted_at DESC LIMIT 200"):
+        t = dict(t)
+        if t.get("deleted_by") and t["deleted_by"] in gone:
+            continue   # 프로젝트와 함께 지운 줄은 프로젝트 한 칸으로 보인다
+        threads.append({"id": t["id"], "title": t.get("title") or "", "project": t.get("project") or "",
+                        "deleted_at": t["deleted_at"], "left_days": _left(t["deleted_at"]),
+                        "project_gone": bool((t.get("project") or t.get("cand")) and
+                                             store.q("SELECT 1 FROM trash_projects WHERE name=? AND purged=0", (t.get("project") or t.get("cand"),)))})
+    return {"days": KEEP_DAYS, "projects": projects, "threads": threads}
+
+
+# ------------------------------------------------------------ state 에서 빼기
+def hidden_sets(store):
+    tids = {r["id"] for r in store.q("SELECT id FROM threads WHERE deleted_at IS NOT NULL AND state='hidden'")}
+    jobs = {r["ref"] for r in store.q("SELECT i.ref FROM thread_items i JOIN threads t ON t.id=i.thread "
+                                      "WHERE i.kind='job' AND t.deleted_at IS NOT NULL AND t.state='hidden'")}
+    live = {r["name"] for r in store.q("SELECT name FROM projects")}
+    names = {r["name"] for r in store.q("SELECT name FROM trash_projects")} - live
+    return tids, jobs, names
+
+
+def filter_state(store, out):
+    if not isinstance(out, dict):
+        return out
+    try:
+        tids, jobs, names = hidden_sets(store)
+    except Exception:
+        return out
+    if not tids and not names:
+        return out
+
+    def keep(d):
+        if not isinstance(d, dict):
+            return True
+        jid = d.get("id") if d.get("id") is not None else d.get("job")
+        if jid is not None and jid in jobs:
+            return False
+        if names and d.get("topic") in names:
+            return False
+        return True
+    for k in ("jobs", "done", "mine"):
+        if isinstance(out.get(k), list):
+            out[k] = [d for d in out[k] if keep(d)]
+
+    def talk_keep(d):   # 지운 줄의 말은 대화 기록·첫 화면에서도 뺀다(Claude 앱에서 대화를 지우면 그 말도 사라지듯)
+        if not isinstance(d, dict):
+            return True
+        for k in ("thread", "line"):
+            v = d.get(k)
+            if isinstance(v, dict) and v.get("id") in tids:
+                return False
+        return True
+    if tids and isinstance(out.get("talk"), list):
+        out["talk"] = [d for d in out["talk"] if talk_keep(d)]
+    return out
+
+
+def install(store, worker, routes, bad):
+    ensure(store)
+    sweep(store)
+    def state(out):
+        return filter_state(store, out)
+    hooks.post(store, "state", state, by="trash")
+
+    def r_del(h, qs, tid):
+        try:
+            return delete_thread(store, worker, int(tid))
+        except KeyError:
+            raise bad(404, "그런 줄이 없어요.")
+
+    def r_res(h, qs, tid):
+        try:
+            return restore_thread(store, int(tid))
+        except KeyError:
+            raise bad(404, "그런 줄이 없어요.")
+        except ValueError as e:
+            raise bad(410, str(e))
+
+    def r_tinfo(h, qs, tid):
+        try:
+            return thread_info(store, int(tid))
+        except KeyError:
+            raise bad(404, "그런 줄이 없어요.")
+
+    def r_pdel(h, qs, *g):
+        try:
+            return delete_project(store, worker, (h.body() or {}).get("name"))
+        except KeyError:
+            raise bad(404, "그런 프로젝트가 없어요.")
+        except ValueError as e:
+            raise bad(400, str(e))
+
+    def r_pres(h, qs, *g):
+        try:
+            return restore_project(store, (h.body() or {}).get("name"))
+        except KeyError:
+            raise bad(404, "최근 삭제된 항목에 없어요.")
+        except ValueError as e:
+            raise bad(410, str(e))
+
+    def r_pinfo(h, qs, *g):
+        return project_info(store, (qs.get("name") or [""])[0])
+
+    def r_trash(h, qs, *g):
+        return listing(store)
+
+    routes.append((r"/threads/(\d+)/delete", "POST", r_del))
+    routes.append((r"/threads/(\d+)/restore", "POST", r_res))
+    routes.append((r"/threads/(\d+)/delete-info", "GET", r_tinfo))
+    routes.append((r"/projects/delete", "POST", r_pdel))
+    routes.append((r"/projects/restore", "POST", r_pres))
+    routes.append((r"/projects/delete-info", "GET", r_pinfo))
+    routes.append((r"/trash", "GET", r_trash))
+
+    def loop():
+        while True:
+            time.sleep(3600)
+            try:
+                sweep(store)
+            except Exception:
+                pass
+    threading.Thread(target=loop, daemon=True, name="trash-sweep").start()
+    return True

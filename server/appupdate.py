@@ -1,0 +1,685 @@
+"""고친 뒤 새 판 넣기 (plopfix-199).
+
+일이 끝나면 그 일이 고친 앱(플롭 아이폰·맥 앱, MyGarden)을 찾아 메신저 '새 판' 에 카드를 띄운다.
+  [지금 넣기] [폰 안 쓸 때] [오늘 밤] [늘 바로]   고르지 않으면 10분 뒤 지금 넣기.
+같은 앱을 고치는 플롭 고치기 일이 아직 돌고 있으면 다 끝난 뒤 한 번만 묻는다.
+  (plopfix-335) 줄 서서 기다리는 일은 세지 않고, 도는 일이 있어도 ASK_MAX 를 넘기면 묻는다.
+  앱 설치 멈춤(.install-hold)이 걸려 있으면 그렇다고 적고, 사람이 고른 때에만 멈춤을 넘어 넣는다.
+넣기는 있는 설치 파일(아이폰에-설치.command 등)을 하나씩 돌리고, 됐는지·못 했는지 꼭 알린다.
+웹 화면은 묻지 않는다: state.webver(index.html 의 바뀐 시각)가 달라지면 화면이 쉴 때 스스로 새로 고친다.
+상태는 kv 'appupdate' 에 두어 플롭이 다시 켜져도 이어 간다.
+(12-03) 앱 담당(Claude)이 원본을 고치는 동안(hub-ios/build/.owner-editing, 45분 안에 새로 쓰임)에는 넣기를 시작하지 않고 줄에서 기다린다.
+  코드 오류로 못 넣었거나 담당이 고치는 중에 못 넣었으면 '다시 해 보기' 단추 없이 알리고, 담당이 끝나고 원본이 다시 고쳐지면 저절로 넣는다.
+  앱 담당이 직접 돌리는 설치(PLOP_OWNER=1)는 이 표시와 상관없다.
+(12-03 사용자 "지금 넣기 하면 꼬일 때가 있다") 넣기는 한 번에 하나, 원본이 막 바뀌는 중(QUIET 초 안)이면 조용해질 때까지 기다린다.
+  같은 원본이 이미 들어가 있으면 설치 파일이 다시 넣지 않고 "이미 최신 판"이라 적는다(쓰던 앱이 꺼졌다 켜지지 않게).
+  넣는 동안 또 고친 것이 생기면 묻지 않고 한 번 더 넣는다. 그사이 다른 길로 이미 들어간 앱을 묻던 카드와, 같은 앱을 묻는 겹친 카드는 닫는다."""
+import hooks   # 본체에 끼어드는 자리 (hooks.py)
+import glob, json, os, re, subprocess, sys, threading, time
+import config
+from datetime import datetime
+
+AGENT, LABEL = "update", "새 판"
+ASK = ["지금 넣기", "폰 안 쓸 때", "오늘 밤", "늘 바로"]
+WAIT = 600            # 안 고르면 이만큼 뒤 지금 넣기
+NIGHT = 23            # '오늘 밤' 의 시
+RUN_MAX = 1800        # 설치 하나가 이보다 길면 멈춘 것으로 본다
+ASK_MAX = 900         # 다른 고치기 일이 돌아도 이만큼 지나면 묻는다 (12-02: 줄 선 일 때문에 1시간 반 동안 안 물음)
+OWNER_STALE = 2700    # 앱 담당 표시(.owner-editing)가 이만큼 새로 쓰이지 않으면 낡은 표시로 본다 (12-03)
+QUIET = 90            # 원본이 이 초 안에 바뀌었으면 넣기를 미룬다(고치는 도중의 반쪽 원본을 짓지 않게, 12-03)
+AGAIN_MAX = 2         # 넣는 동안 또 고친 것을 이어 넣는 횟수(넣을 때마다 원본이 바뀌는 일이 있어도 끝없이 돌지 않게)
+HERE = os.path.dirname(os.path.abspath(__file__))
+IOS = config.app_src_path()   # 앱 원본 자리 (config app_src)
+_ios = lambda *ds: [os.path.join(IOS, d) for d in ds]
+TF_DONE = "10~20분 뒤 아이폰 TestFlight 앱에서 업데이트를 누르면 들어가요."
+# plop 자기 앱(앱 원본이 있을 때만 쓰임) + config app_targets 에 적은 이 Mac 의 다른 앱
+TARGETS = [
+    {"key": "plop-iphone", "name": "plop 아이폰 앱", "phone": True,
+     "dirs": _ios("Hub", "HubCore/Sources", "AppShared", "Shared", "HubWidgets", "HubShare", "WidgetViews"),
+     "cmd": ["/bin/bash", os.path.join(IOS, "아이폰에-설치.command"), "--now"],
+     "result": os.path.join(IOS, "설치-결과.txt"), "ok": "4/4 아이폰에 넣었어요", "same": "이미 최신 판이 들어 있어요",
+     "mark": os.path.join(IOS, "build", ".installed-iphone"),   # 마지막으로 넣은 판(바뀐 시각 = 그 판을 짓기 시작한 때)
+     "hold": os.path.join(IOS, "build", ".hold"),    # 묻는 동안 30분 자동 설치·TestFlight 가 먼저 넣지 않게
+     "lock": os.path.join(IOS, ".install-hold"),     # 12-01 사용자가 걸어 둔 설치 멈춤 (있으면 설치 파일이 아무것도 안 하고 끝남)
+     "owner": os.path.join(IOS, "build", ".owner-editing"),   # 12-03 앱 담당(Claude)이 원본을 고치는 중이면 plop 은 넣지 않고 기다린다
+     # 아이폰을 바로 못 찾으면(밖에 있거나 잠김) TestFlight 로 올린다
+     "fallback": {"cmd": ["/bin/bash", os.path.join(IOS, "tools", "testflight.sh"), "--now"],
+                  "result": os.path.join(IOS, "build", "tf", "testflight-결과.txt"), "ok": "올렸어요",
+                  "done": "아이폰을 바로 찾지 못해 TestFlight 로 올렸어요. " + TF_DONE}},
+    {"key": "plop-mac", "name": "plop 맥 앱",
+     "dirs": _ios("HubMac", "HubCore/Sources", "AppShared", "Shared"),
+     "cmd": ["/bin/bash", os.path.join(IOS, "맥앱-설치.command"), "--now"],
+     "result": os.path.join(IOS, "맥앱-설치-결과.txt"), "ok": "넣었어요: ", "same": "이미 최신 판이 들어 있어요",
+     "mark": os.path.join(IOS, "build", ".installed-mac"),
+     "lock": os.path.join(IOS, ".install-hold"),
+     "owner": os.path.join(IOS, "build", ".owner-editing")},
+]
+SKIP_DIRS = {"build", ".git", "__pycache__", ".tools", ".claude", "data"}
+
+
+def _extra_targets():
+    """config app_targets: [{key, name, dir, dirs[], cmd[], result, ok, done}]. 글 속 {dir} 은 dir 로 바꾼다."""
+    out = []
+    try:
+        items = config.get().get("app_targets") or []
+    except Exception:
+        items = []
+    for t in items if isinstance(items, list) else []:
+        if not (isinstance(t, dict) and t.get("key") and t.get("cmd")):
+            continue
+        base = os.path.expanduser(str(t.get("dir") or ""))
+        fill = lambda v: os.path.expanduser(v.replace("{dir}", base)) if isinstance(v, str) else v
+        one = {k: ([fill(x) for x in v] if isinstance(v, list) else fill(v)) for k, v in t.items() if k != "dir"}
+        out.append(one)
+    return out
+
+
+TARGETS += _extra_targets()
+
+
+def changed(paths, since):
+    """paths 안에 since 뒤에 바뀐 파일이 하나라도 있으면 True (사본 *.bak* 과 열쇠 파일은 빼고)."""
+    for p in paths:
+        if os.path.isfile(p):
+            if os.path.getmtime(p) > since:
+                return True
+            continue
+        for root, dirs, files in os.walk(p):
+            dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.endswith(".xcodeproj")]
+            for f in files:
+                if ".bak" in f or "Secrets" in f:   # 설치 때마다 다시 써지는 열쇠 파일(HubSecrets.plist)은 고친 것이 아님
+                    continue
+                try:
+                    if os.path.getmtime(os.path.join(root, f)) > since:
+                        return True
+                except OSError:
+                    pass
+    return False
+
+
+def _tool_inputs(path):
+    """Claude 대화 기록(jsonl)에서 도구를 부를 때 넘긴 값(파일 경로, 명령)만 모은다."""
+    parts = []
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if '"tool_use"' not in line:
+                    continue
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                for c in ((d.get("message") or {}).get("content") or []):
+                    if isinstance(c, dict) and c.get("type") == "tool_use":
+                        parts.append(json.dumps(c.get("input") or {}, ensure_ascii=False))
+    except OSError:
+        pass
+    return "\n".join(parts)
+
+
+def job_traces(store, j):
+    """그 일이 실제로 다룬 파일 경로와 명령 글 (2026-12-01 보강).
+    예전에는 일이 도는 동안 앱 폴더에 바뀐 파일이 하나라도 있으면 그 일이 고친 것으로 봤다. 그런데 다른 세션이
+    같은 때 플롭 앱을 고치고 있으면 MySite 일(#283 도화지 보정)에도 '플롭 아이폰·맥 앱에 넣기'가 떴다.
+    이제는 그 일(큰 일이면 딸린 미션까지)이 부른 도구의 기록(플롭 확인 기록 + Claude 대화 기록)에 앱 폴더가 나와야 한다."""
+    ids = [j["id"]]
+    try:
+        if j.get("kind") == "project":
+            ids += [k["id"] for k in store.children(j["id"])]
+    except Exception:
+        pass
+    out = []
+    for jid in ids:
+        for r in store.q("SELECT tool_input FROM asks WHERE job_id=? AND tool_input IS NOT NULL", (jid,)):
+            out.append(str(r["tool_input"]))
+        sid = str((store.job(jid) or {}).get("session_id") or "")
+        if sid and re.match(r"^[\w-]{8,}$", sid):
+            for f in glob.glob(os.path.join(os.path.expanduser("~/.claude/projects"), "*", sid + ".jsonl")):
+                out.append(_tool_inputs(f))
+    return "\n".join(out)
+
+
+def touched(traces, t):
+    """기록에 그 앱의 폴더가 나오는가: 앱만의 폴더(예: HubMac)가 나오면 그 앱, 묶음 폴더(hub-ios)만 나오면 묶음 안의 앱 모두."""
+    home = os.path.expanduser("~")
+
+    def forms(path):
+        out = set()
+        for x in (path, os.path.realpath(path)):
+            out.add(x)
+            if x.startswith(home):
+                out.add("~" + x[len(home):])
+                out.add("$HOME" + x[len(home):])
+        return out
+    def hit(paths, sub=True):   # 경로 끝이 맞아야 한다 (hub-ios/Hub 가 hub-ios/HubMac 에 걸리지 않게)
+        end = r"(?=[/\"'\s;&|)]|$)" if sub else r"(?=[\"'\s;&|)]|$)"
+        return any(re.search(re.escape(x) + end, traces) for x in paths)
+    own = set()
+    for d in t["dirs"]:
+        own |= forms(d)
+    if hit(own):
+        return True
+    # 묶음 폴더 자체로 들어가서(cd hub-ios) 상대 경로로 다룬 것: 묶음 안의 앱 모두. 묶음 안 다른 앱의 절대 경로는 세지 않는다.
+    root = t.get("root") or os.path.commonpath([os.path.dirname(d) if os.path.isfile(d) or "." in os.path.basename(d) else d for d in t["dirs"]])
+    return hit(forms(root), sub=False)
+
+
+def tonight(now):
+    t = datetime.fromtimestamp(now).replace(hour=NIGHT, minute=0, second=0, microsecond=0).timestamp()
+    return t if t > now else now
+
+
+def reason(text):
+    """설치 결과 글에서 멈춘 까닭 한두 줄."""
+    lines = [l.strip() for l in text.splitlines() if l.strip()]
+    for i, l in enumerate(lines):
+        if "멈췄" in l or "못" in l:
+            return " ".join(lines[i:i + 2])[:200]
+    return (lines[-1] if lines else "까닭을 남기지 않았어요")[:200]
+
+
+CODEY = re.compile(r"error:|warning:|\.swift|\.py\b|'[A-Za-z_][\w.]*'|\b(member|expected|cannot|undefined|declared|type|scope|argument)\b", re.I)
+
+
+def plain(why):
+    """못 넣은 까닭을 사람 말로(12-03 사용자: 카드에 컴파일러 글이 그대로 나옴). 코드 오류 글은 지우고 무슨 일인지만 남긴다.
+    원래 글은 설치 결과 파일에 그대로 있다."""
+    out = []
+    for line in why.splitlines():
+        head, sep, tail = line.partition("이유:")
+        if sep and (CODEY.search(tail) or not tail.strip()):
+            line = head.replace("앱을 만들다 멈췄어요.", "").rstrip() + (" " if head.strip() else "") + "고친 코드에 맞지 않는 곳이 있어 앱을 만들다 멈췄어요."
+            line = line.strip()
+        elif CODEY.search(line) and not re.search("[가-힣]", line):
+            line = "고친 코드에 맞지 않는 곳이 있어 앱을 만들다 멈췄어요."
+        if line and line not in out:
+            out.append(line)
+    return "\n".join(out) or "까닭을 남기지 않았어요"
+
+
+def code_error(why):
+    """못 넣은 까닭이 고친 코드가 맞지 않아서(컴파일 오류)인가. 다시 해 봐도 같은 데서 멈추니 '다시 해 보기'를 띄우지 않는다(12-03)."""
+    return "고친 코드에 맞지 않는 곳" in plain(why or "")
+
+
+class Updater:
+    def __init__(self, store, worker=None, targets=None, wait=WAIT):
+        self.store, self.worker, self.wait = store, worker, wait
+        self.targets = {t["key"]: t for t in (targets or TARGETS)}
+        self.lock = threading.Lock()
+        self.busy = None          # 지금 넣고 있는 앱 key (thread)
+        self.phone_open = 0       # 아이폰 앱이 /events 에 붙어 있는 수
+        self.phone_seen = 0.0
+
+    # ---- 저장
+    def st(self):
+        s = self.store.get("appupdate", None) or {}
+        for k, v in (("pending", {}), ("asks", {}), ("later", []), ("queue", []), ("always", []), ("undo", {}), ("retry", {}), ("what", {})):
+            s.setdefault(k, v)
+        return s
+
+    def save(self, s):
+        self.store.set("appupdate", s)
+
+    def say(self, text, options=None, ttl=None, quiet=False):
+        """quiet: 아이폰 푸시 없이 오늘 화면 '오늘 온 보고'에만 남긴다(12-01 사용자: 새 판 넣었다는 알림이 푸시로 와서
+        헷갈림. TestFlight 가 따로 알려 주니, 넣었어요·넣을게요 같은 알림은 조용히. 묻기와 못 넣었어요만 푸시)."""
+        return self.store.msg_send(AGENT, text, kind="ask" if options else "info", options=options,
+                                   wait=bool(options), ttl=ttl, label=LABEL, quiet=quiet and not options)
+
+    def name(self, keys):
+        return ", ".join(self.targets[k]["name"] for k in keys if k in self.targets)
+
+    # ---- 일이 끝났을 때
+    def job_done(self, jid):
+        j = self.store.job(jid) or {}
+        since = j.get("started") or j.get("created")
+        if not since:
+            return
+        hit = [k for k, t in self.targets.items() if changed(t["dirs"], since)]
+        if not hit:
+            return
+        traces = job_traces(self.store, j)   # 같은 때 다른 세션이 고친 앱을 이 일 것으로 잡지 않는다
+        hit = [k for k in hit if touched(traces, self.targets[k])]
+        if not hit:
+            return
+        with self.lock:
+            s = self.st()
+            for k in hit:
+                p = s["pending"].setdefault(k, {"jobs": [], "at": time.time()})
+                if j.get("title") and j["title"] not in p["jobs"]:
+                    p["jobs"].append(j["title"])
+            self.save(s)
+
+    def fixing(self):
+        """플롭 고치기 일이 지금 돌고 있으면 True (끝나면 한 번에 묻는다).
+        줄 서서 기다리는 일(queued·planning)은 세지 않는다: 몇 시간 줄 서 있으면 그동안 한 번도 안 물었다(plopfix-335)."""
+        if not self.worker:
+            return False
+        for r in self.store.q("SELECT id FROM jobs WHERE status='running'"):
+            if self.worker.is_fix(self.store.job(r["id"])):
+                return True
+        return False
+
+    def owner_busy(self, key):
+        """앱 담당이 그 앱 원본을 고치는 중인가(표시 파일이 OWNER_STALE 안에 새로 쓰였나). 12-03"""
+        h = self.targets.get(key, {}).get("owner")
+        try:
+            return bool(h) and time.time() - os.path.getmtime(h) < OWNER_STALE
+        except OSError:
+            return False
+
+    def _due(self, x, now):
+        w = x.get("when")
+        if w == "idle":
+            return self.phone_idle()
+        if w == "fixed":   # 코드 오류·앱 담당 작업으로 못 넣은 것: 담당이 끝났고, 그 뒤 원본이 다시 고쳐졌을 때만
+            ks = [k for k in x["keys"] if k in self.targets]
+            if not ks or any(self.owner_busy(k) for k in ks):
+                return False
+            return any(changed(self.targets[k]["dirs"], x.get("after") or 0) for k in ks)
+        return isinstance(w, (int, float)) and w <= now
+
+    def _drop_installed(self, s):
+        """'fixed' 로 기다리던 앱이 다른 길(앱 담당이 손으로 넣음·30분 자동 설치)로 들어갔으면 그만 기다린다."""
+        for x in list(s["later"]):
+            if x.get("when") != "fixed":
+                continue
+            left = []
+            for k in x["keys"]:
+                t = self.targets.get(k)
+                if not t:
+                    continue
+                ok = self._check(t, (x.get("after") or 0) + 2)[0] or (t.get("fallback") and self._check(t["fallback"], (x.get("after") or 0) + 2)[0])
+                if not ok:
+                    left.append(k)
+            if not left:
+                s["later"].remove(x)
+            else:
+                x["keys"] = left
+
+    def installed_after(self, key, since):
+        """since 뒤에 짓기 시작한 판이 들어갔고 그 뒤로 원본이 바뀌지 않았는가(같은 원본이 이미 들어 있음)."""
+        t = self.targets.get(key, {})
+        m = t.get("mark")
+        try:
+            at = os.path.getmtime(m) if m else 0
+        except OSError:
+            return False
+        return at >= since and not changed(t["dirs"], at + 1)
+
+    def quiet(self, key, now):
+        """원본이 QUIET 초 동안 바뀌지 않았나."""
+        t = self.targets.get(key)
+        return not t or not changed(t["dirs"], now - QUIET)
+
+    def _close_dupes(self, s, keys, keep=None):
+        """keys 를 묻던 다른 카드에서 그 앱을 빼고, 남는 것이 없으면 카드를 닫는다."""
+        for mid, ks in list(s["asks"].items()):
+            if mid == keep:
+                continue
+            rest = [k for k in ks if k not in keys]
+            if rest == ks:
+                continue
+            if rest:
+                s["asks"][mid] = rest
+            else:
+                s["asks"].pop(mid)
+                self._close(mid)
+
+    def _drop_stale_asks(self, s):
+        """묻는 동안 다른 길(앱 담당이 넣음 등)로 같은 원본이 이미 들어간 앱은 카드에서 뺀다. 다 빠지면 카드를 닫고 조용히 알린다."""
+        for mid, ks in list(s["asks"].items()):
+            r = self.store.q("SELECT at FROM msgs WHERE id=?", (int(mid),))
+            if not r:
+                continue
+            done = [k for k in ks if self.installed_after(k, r[0]["at"])]
+            if not done:
+                continue
+            rest = [k for k in ks if k not in done]
+            if rest:
+                s["asks"][mid] = rest
+            else:
+                s["asks"].pop(mid)
+                self._close(mid)
+            for k in done:
+                s["what"].pop(k, None)
+            self.say("%s 에는 그사이 새 판이 이미 들어가 있어요. 따로 넣지 않아도 돼요." % self.name(done), quiet=True)
+
+    def held(self, keys):
+        """설치 멈춤(.install-hold)이 걸린 앱만."""
+        return [k for k in keys if k in self.targets and self.targets[k].get("lock") and os.path.exists(self.targets[k]["lock"])]
+
+    def phone_idle(self):
+        return self.phone_open <= 0 and time.time() - self.phone_seen > 120
+
+    # ---- 시계
+    def tick(self, now=None):
+        now = now or time.time()
+        with self.lock:
+            s = self.st()
+            self._ask(s, now)
+            self._drop_stale_asks(s)
+            self._installed_since(s)
+            self._drop_installed(s)
+            self._answers(s, now)
+            due = [x for x in s["later"] if self._due(x, now)]
+            for x in due:
+                s["later"].remove(x)
+                self._enqueue(s, x["keys"])
+            self._hold(s)
+            start = None
+            if s["queue"] and not self.busy:
+                # 12-03 앱 담당이 원본을 고치는 중인 앱은 넣지 않고 줄에서 기다린다(다 고치면 차례대로). 한 번만 조용히 알린다.
+                # 원본이 막 바뀌는 중(QUIET 초 안)인 앱도 조용해질 때까지 기다린다(말 없이).
+                free = [k for k in s["queue"] if not self.owner_busy(k) and self.quiet(k, now)]
+                waiting = [k for k in s["queue"] if k not in free]
+                told = s.setdefault("owner_told", [])
+                new = [k for k in waiting if k not in told and self.owner_busy(k)]
+                if new:
+                    self.say("앱 담당이 %s 원본을 고치는 중이라, 다 고치면 차례대로 넣을게요." % self.name(new), quiet=True)
+                    told.extend(new)
+                s["owner_told"] = [k for k in told if k in waiting]
+                if free:
+                    start = self.busy = free[0]
+                    s["queue"].remove(start)
+                    s["running"] = {"key": start, "at": now}
+            self.save(s)
+        if start:
+            threading.Thread(target=self._run, args=(start,), daemon=True).start()
+
+    def _ask(self, s, now):
+        if not s["pending"]:
+            return
+        age = now - min(p["at"] for p in s["pending"].values())
+        if age < 20 or (age < ASK_MAX and self.fixing()):
+            return
+        pend, s["pending"] = s["pending"], {}
+        for k, p in pend.items():   # 넣은 뒤 "바뀐 것" 으로 알린다
+            s["what"][k] = (s["what"].get(k, []) + [t for t in p["jobs"] if t not in s["what"].get(k, [])])[-5:]
+        titles = []
+        for p in pend.values():
+            titles += [t for t in p["jobs"] if t not in titles]
+        head = "「%s」 끝났어요." % "」「".join(titles[:3]) if titles else "고친 것이 끝났어요."
+        # 지금 넣는 중이거나 넣을 차례에 든 앱은 다시 묻지 않는다: 줄에 든 것은 그때 원본을 짓고, 넣는 중인 것은 끝난 뒤 이어 넣는다.
+        riding = [k for k in pend if k == self.busy or k in s["queue"]]
+        if riding:
+            for k in riding:
+                pend.pop(k)
+                if k == self.busy and k not in s.setdefault("again", []):
+                    s["again"].append(k)
+            if not pend:
+                return
+            titles = []
+            for p in pend.values():
+                titles += [t for t in p["jobs"] if t not in titles]
+            head = "「%s」 끝났어요." % "」「".join(titles[:3]) if titles else "고친 것이 끝났어요."
+        held = self.held(pend)   # 멈춤이 걸린 앱은 '늘 바로' 여도 묻는다
+        always = [k for k in pend if k in s["always"] and k not in held]
+        ask = [k for k in pend if k not in always]
+        if always:
+            self._enqueue(s, always)
+            mid = self.say("%s\n%s 에는 '늘 바로' 라서 지금 넣어요." % (head, self.name(always)), ["다음부터 묻기"], ttl=7 * 86400)
+            s["undo"][str(mid)] = always
+        if ask:
+            tail = ("지금은 앱 설치를 멈춰 두었어요. 고르면 멈춤을 넘어 넣고, 고르지 않으면 넣지 않아요."
+                    if self.held(ask) else "고르지 않으면 %d분 뒤 바로 넣어요." % (self.wait // 60))
+            mid = self.say("%s\n새로 넣을 곳: %s\n%s" % (head, self.name(ask), tail), ASK, ttl=self.wait)
+            s["asks"][str(mid)] = ask
+
+    def _answers(self, s, now):
+        for mid, keys in list(s["asks"].items()):
+            if mid not in s["asks"]:   # 앞 카드에 답하며 겹친 카드로 닫힘
+                continue
+            a = self.store.msg_answer(int(mid), 0)
+            if a["status"] == "pending":
+                continue
+            s["asks"].pop(mid)
+            held = self.held(keys) if a["status"] != "answered" else []
+            if held:   # 멈춤 중에는 고르지 않은 카드로 저절로 넣지 않는다
+                rid = self.say("%s 에 새 판을 넣을까요?\n앱 설치를 멈춰 둔 동안 고르지 않아서 아직 넣지 않았어요. 넣으려면 아래를 눌러 주세요." % self.name(held), ["지금 넣기"], ttl=86400)   # 12-03 첫 줄이 알림·위젯의 '답할 것' 제목이라 묻는 말로
+                s["retry"][str(rid)] = held
+                keys = [k for k in keys if k not in held]
+                if not keys:
+                    continue
+            self._close_dupes(s, keys)
+            pick = a.get("option") if a["status"] == "answered" else 0
+            if not isinstance(pick, int):
+                pick = next((i for i, o in enumerate(ASK) if (a.get("text") or "").startswith(o[:2])), 0)
+            if pick == 1:
+                if any(self.targets[k].get("phone") for k in keys if k in self.targets):
+                    s["later"].append({"keys": keys, "when": "idle"})
+                    self.say("폰에서 plop 을 닫으면 %s 에 넣을게요." % self.name(keys), quiet=True)
+                else:
+                    self._enqueue(s, keys)
+            elif pick == 2:
+                s["later"].append({"keys": keys, "when": tonight(now)})
+                self.say("오늘 밤 %d시에 %s 에 넣을게요." % (NIGHT, self.name(keys)), quiet=True)
+            else:
+                if pick == 3:
+                    s["always"] = sorted(set(s["always"]) | set(keys))
+                    self.say("%s 은 앞으로 묻지 않고 바로 넣을게요. 지금 넣어요." % self.name(keys), quiet=True)
+                self._enqueue(s, keys)
+        for box in ("undo", "retry"):
+            for mid, keys in list(s[box].items()):
+                a = self.store.msg_answer(int(mid), 0)
+                if a["status"] == "pending":
+                    continue
+                s[box].pop(mid)
+                if a["status"] != "answered":
+                    continue
+                if box == "undo":
+                    s["always"] = [k for k in s["always"] if k not in keys]
+                    self.say("%s 은 다음부터 다시 물어볼게요." % self.name(keys), quiet=True)
+                else:
+                    self._enqueue(s, keys)
+
+    def _close(self, mid):
+        """답을 기다리던 카드를 닫는다(확인 목록·기기 알림에서 사라짐)."""
+        self.store.x("UPDATE msgs SET status='expired', read=1 WHERE id=? AND status='waiting'", (int(mid),))
+        self.store.notify("clear", "", "", {"nids": ["msg-%d" % int(mid)]})
+        self.store.changed()
+
+    def _settle(self, s, key):
+        """key 에 새 판이 들어갔으니 그 앱의 '못 넣었어요·지금 넣기' 카드는 닫는다."""
+        for mid, keys in list(s["retry"].items()):
+            if key in keys:
+                rest = [k for k in keys if k != key]
+                if rest:
+                    s["retry"][mid] = rest
+                else:
+                    s["retry"].pop(mid)
+                    self._close(mid)
+
+    def _installed_since(self, s):
+        """다른 길(손으로 돌린 설치·30분 자동 설치)로 새 판이 들어갔으면 남은 실패 카드를 닫는다(12-03)."""
+        for mid, keys in list(s["retry"].items()):
+            r = self.store.q("SELECT at FROM msgs WHERE id=?", (int(mid),))
+            if not r:
+                continue
+            for k in keys:
+                t = self.targets.get(k)
+                if not t or k == self.busy:
+                    continue
+                ok = self._check(t, r[0]["at"] + 2)[0] or (t.get("fallback") and self._check(t["fallback"], r[0]["at"] + 2)[0])
+                if ok:
+                    self._settle(s, k)
+
+    def _enqueue(self, s, keys):
+        for k in keys:
+            if k in self.targets and k not in s["queue"] and k != self.busy:
+                s["queue"].append(k)
+
+    def _hold(self, s):
+        """물어 두거나 미뤄 둔 앱은 30분 자동 설치가 먼저 넣지 않게 표시를 새로 해 둔다(2분 안 새로 하면 풀림)."""
+        waiting = set(k for ks in s["asks"].values() for k in ks) | set(k for x in s["later"] if x.get("when") != "fixed" for k in x["keys"])
+        for k in waiting:
+            h = self.targets.get(k, {}).get("hold")
+            if h:
+                try:
+                    os.makedirs(os.path.dirname(h), exist_ok=True)
+                    with open(h, "w") as f:
+                        f.write(str(time.time()))
+                except OSError:
+                    pass
+
+    # ---- 넣기
+    @staticmethod
+    def _exec(cmd):
+        # PLOP_OWNER=1: 줄에 든 것은 멈춤 중이면 모두 사람이 고른 것이라(_ask·_answers 가 거름) 설치 멈춤을 넘는다
+        env = dict(os.environ, PLOP_OWNER="1", PATH="/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:" + os.environ.get("PATH", ""))
+        try:
+            p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 cwd=os.path.dirname(cmd[1]), env=env, start_new_session=True)
+            try:
+                p.wait(timeout=RUN_MAX)
+            except subprocess.TimeoutExpired:
+                try:   # 설치 파일이 띄운 xcodebuild 까지 함께(남으면 build 폴더 자물쇠를 쥐고 다음 넣기를 막았다)
+                    os.killpg(p.pid, 9)
+                except OSError:
+                    p.kill()
+        except OSError as e:
+            sys.stderr.write("[hub] appupdate %s: %s\n" % (cmd[1], type(e).__name__))
+
+    @staticmethod
+    def _check(t, t0):
+        """(됐나, 결과 글). t0 뒤에 다시 쓰인 결과 글만 본다."""
+        try:
+            with open(t["result"], encoding="utf-8") as f:
+                text = f.read() if os.path.getmtime(t["result"]) >= t0 - 1 else ""
+        except OSError:
+            text = ""
+        return t["ok"] in text or bool(t.get("same") and t["same"] in text), text
+
+    def _run(self, key):
+        t, t0 = self.targets[key], time.time()
+        self._exec(t["cmd"])
+        ok, text = self._check(t, t0)
+        how, fb = t.get("done"), t.get("fallback")
+        if not ok and fb:
+            first = reason(text) if text else "설치 기록이 남지 않았어요."
+            t1 = time.time()
+            self._exec(fb["cmd"])
+            ok, text = self._check(fb, t1)
+            if ok:
+                how = fb["done"]
+            else:
+                text = "바로 넣기: %s\nTestFlight: %s" % (first, reason(text) if text else "기록이 남지 않았어요.")
+        self._report(key, t0, ok, text, how)
+
+    def _report(self, key, t0, ok, text, how=None):
+        t = self.targets[key]
+        mins = max(1, round((time.time() - t0) / 60))
+        with self.lock:
+            s = self.st()
+            what = s["what"].pop(key, [])
+            if ok:
+                same = bool(t.get("same") and t["same"] in (text or ""))
+                if same:
+                    self.say("%s 에는 이미 최신 판이 들어 있어서 다시 넣지 않았어요." % t["name"], quiet=True)
+                else:
+                    line = "%s: %s" % (t["name"], how) if how else "%s 에 새 판을 넣었어요." % t["name"]
+                    self.say("%s (%d분 걸림)%s" % (line, mins, "\n바뀐 것: 「%s」" % "」「".join(what[:3]) if what else ""), quiet=True)
+                self._settle(s, key)
+                # 넣는 동안 또 고친 것: 묻지 않고 한 번 더(그 판을 짓기 시작한 뒤 바뀐 파일이 있을 때만, AGAIN_MAX 번까지).
+                again = s.setdefault("again", [])
+                n = s.setdefault("again_n", {}).get(key, 0)
+                mark = t.get("mark")
+                try:
+                    built = os.path.getmtime(mark) if mark and not same else t0
+                except OSError:
+                    built = t0
+                if changed(t["dirs"], built + 1) and n < AGAIN_MAX:
+                    s["again_n"][key] = n + 1
+                    if key not in s["queue"]:
+                        s["queue"].append(key)
+                else:
+                    s["again_n"].pop(key, None)
+                s["again"] = [k for k in again if k != key]
+            else:
+                why = text if text.startswith("바로 넣기:") else (reason(text) if text else "설치 기록이 남지 않았어요.")
+                owner = self.owner_busy(key)
+                if owner or code_error(why):
+                    # 12-03 사용자: '다시 해 보기'를 누르면 앱 담당 작업과 부딪친다. 다시 해도 같은 데서 멈추니 단추 없이 알리고,
+                    # 담당이 끝나고 원본이 다시 고쳐지면 저절로 넣는다(다른 길로 들어가면 그만 기다림).
+                    tail = ("앱 담당이 원본을 고치는 중이라 지금은 다시 넣지 않아요. 다 고치면 저절로 넣어요." if owner
+                            else "코드가 다시 고쳐지면 그때 저절로 넣어요.")
+                    self.say("%s 에 넣지 못했어요.\n%s\n%s" % (t["name"], plain(why), tail), quiet=True)
+                    s["later"] = [x for x in s["later"] if not (x.get("when") == "fixed" and key in x["keys"])]
+                    s["later"].append({"keys": [key], "when": "fixed", "after": time.time()})
+                else:
+                    mid = self.say("%s 에 넣지 못했어요.\n%s\n고친 판이 들어가면 이 카드는 저절로 닫혀요." % (t["name"], plain(why)), ["다시 해 보기"], ttl=86400)
+                    s["retry"][str(mid)] = [key]
+                if what:
+                    s["what"][key] = what   # 다시 해 보기로 넣을 때 다시 알린다
+            s.pop("running", None)
+            self.busy = None
+            self.save(s)
+
+    def resume(self):
+        """넣던 중에 플롭이 다시 켜졌으면: 끝까지 된 결과가 남았으면 알리고, 아니면 다시 넣는다."""
+        s = self.st()
+        r = s.get("running")
+        if not r or r.get("key") not in self.targets:
+            return
+        t = self.targets[r["key"]]
+        ok, _ = self._check(t, r["at"])
+        how = t.get("done")
+        if not ok and t.get("fallback"):
+            ok, _ = self._check(t["fallback"], r["at"])
+            how = t["fallback"]["done"]
+        if ok:
+            self.busy = r["key"]
+            self._report(r["key"], r["at"], True, "", how)
+        else:
+            s.pop("running", None)
+            self._enqueue(s, [r["key"]])
+            self.save(s)
+
+def install(srv):
+    """srv: server 모듈. 일 끝남을 감싸고, state 에 webver 를 싣고, 아이폰 앱이 붙어 있는지 세고, 시계를 돌린다."""
+    store, worker, H = srv.STORE, srv.WORKER, srv.H
+    up = Updater(store, worker)
+    web = os.path.join(HERE, "web", "index.html")
+
+    def finish_job(_out, jid, *a, **kw):
+        threading.Thread(target=lambda: _safe(up.job_done, jid), daemon=True).start()
+    hooks.post(store, "finish_job", finish_job, by="appupdate")
+
+    def state(out):
+        try:
+            out["webver"] = int(os.path.getmtime(web))
+        except OSError:
+            pass
+    hooks.post(store, "state", state, by="appupdate")
+
+    orig_route = H.route
+
+    def route(self, method):
+        phone = (self.headers.get("User-Agent") or "").startswith("Hub/")   # 아이폰 앱(대상 이름 Hub)
+        if not phone:
+            return orig_route(self, method)
+        up.phone_seen = time.time()
+        stream = self.path.split("?")[0].rstrip("/").endswith("/events")
+        up.phone_open += 1 if stream else 0
+        try:
+            return orig_route(self, method)
+        finally:
+            up.phone_open -= 1 if stream else 0
+            up.phone_seen = time.time()
+    H.route = route
+
+    def loop():
+        _safe(up.resume)
+        while True:
+            time.sleep(15)
+            _safe(up.tick)
+    threading.Thread(target=loop, daemon=True).start()
+    return up
+
+
+def _safe(fn, *a):
+    try:
+        fn(*a)
+    except Exception as e:
+        sys.stderr.write("[hub] appupdate: %s %s\n" % (type(e).__name__, str(e)[:120]))

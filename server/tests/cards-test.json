@@ -1,0 +1,133 @@
+{
+ "about": "시험용으로 못박아 둔 능력 카드 값. 진짜 값(cards.json)이 바뀌어도 시험은 이 파일로 돈다.",
+ "updated": "2026-11-27",
+ "status": "시험",
+ "keys": {
+  "web": "인터넷에서 찾아볼 수 있는가",
+  "tools": "파일과 명령을 다룰 수 있는가",
+  "see": "그림을 볼 수 있는가",
+  "hear": "음성을 들을 수 있는가",
+  "context": "한 번에 읽을 수 있는 양(천 토큰)",
+  "level": "어려운 일을 어디까지 해내는가(1~5)",
+  "good": "같은 조건이면 조금 더 쳐 주는 일의 종류: research longread media code write files think simple big"
+ },
+ "engines": {
+  "claude_code": {
+   "card": {
+    "web": true,
+    "tools": true,
+    "see": true,
+    "hear": false,
+    "context": 200,
+    "level": 5
+   },
+   "good": [
+    "code",
+    "write",
+    "files",
+    "think"
+   ],
+   "evidence": []
+  },
+  "agy": {
+   "card": {
+    "web": true,
+    "tools": true,
+    "see": true,
+    "hear": true,
+    "context": 1000,
+    "level": 4
+   },
+   "good": [
+    "research",
+    "longread",
+    "media"
+   ],
+   "evidence": [],
+   "by_kind": {
+    "research": "gemini-test-argon"
+   }
+  },
+  "codex": {
+   "card": {
+    "web": true,
+    "tools": true,
+    "see": true,
+    "hear": false,
+    "context": 400,
+    "level": 4
+   },
+   "good": [
+    "code"
+   ],
+   "evidence": []
+  },
+  "acp": {
+   "card": {
+    "web": null,
+    "tools": true,
+    "see": null,
+    "hear": false,
+    "context": null,
+    "level": 3
+   },
+   "good": [],
+   "evidence": []
+  },
+  "openai:local": {
+   "card": {
+    "web": false,
+    "tools": true,
+    "see": false,
+    "hear": false,
+    "context": null,
+    "level": 2
+   },
+   "good": [],
+   "evidence": []
+  },
+  "openai:key": {
+   "card": {
+    "web": false,
+    "tools": true,
+    "see": false,
+    "hear": false,
+    "context": null,
+    "level": 3
+   },
+   "good": [],
+   "evidence": []
+  }
+ },
+ "models": [
+  {
+   "match": "gemini-test-argon",
+   "engine": "agy",
+   "card": {
+    "level": 4
+   },
+   "good": {
+    "research": 1,
+    "write": 0.5
+   }
+  },
+  {
+   "match": "opus|fable|mythos|ultra",
+   "card": {
+    "level": 5
+   }
+  },
+  {
+   "match": "sonnet|\\bpro\\b|large",
+   "card": {
+    "level": 4
+   }
+  },
+  {
+   "match": "haiku|flash|mini|small|lite|nano",
+   "card": {
+    "level": 3
+   }
+  }
+ ]
+}

@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""signals-1210: 바깥 신호로 먼저 시작. 임시 폴더·가짜 gh·가짜 연결 AI·가짜 일꾼만 쓴다:  python3 tests/signals_1210_test.py"""
+from __future__ import annotations
+import json, os, sys, tempfile, time, types
+
+os.environ.setdefault("HUB_RAM_GATE", "0")
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True
+ok_n = 0
+
+
+def check(name, cond, info=None):
+    global ok_n
+    print(("  통과  " if cond else "  실패  ") + name, flush=True)
+    if not cond:
+        print("        ", str(info)[:700])
+        raise SystemExit(1)
+    ok_n += 1
+
+
+T = os.path.realpath(tempfile.mkdtemp(prefix="signals1210-"))
+os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_WORK_DIR=T + "/Work", HUB_PROBE="0",
+                  HUB_SELF_RESTART="0", HUB_SIGNALS="0")
+os.makedirs(T + "/data/secrets")
+os.makedirs(T + "/Work/drafts")
+json.dump({"report_gate": {"off": True}, "next_actions": {"off": True},
+           "signals": {"server": {"targets": [  # 지켜볼 서버는 설정에서 (기본은 빈 목록)
+               {"id": "mysite", "label": "MySite", "url": "http://127.0.0.1:8711/", "project": "MySite"},
+               {"id": "saegim", "label": "MyNote", "url": "http://127.0.0.1:8700/", "project": "MySite"}]}}},
+          open(T + "/data/config.json", "w"))
+import config  # noqa: E402
+config.reload()
+import dispatch, flow, schedule, signals, store  # noqa: E402
+
+st = store.Store(T + "/data/hub.db")
+dispatch.ensure(st)
+flow.ensure(st)
+signals.ensure(st)
+
+
+class W:
+    def __init__(self):
+        self.got = []
+
+    def capture(self, text, src, mode="auto", want=None, att="", **kw):
+        self.got.append((text, src, mode))
+        jid = st.x("INSERT INTO jobs(title,status,created) VALUES(?,?,?)", ("신호 일", "queued", time.time()))
+        return {"parts": [{"id": jid, "title": "신호 일"}]}
+
+
+w = W()
+signals._S.update(store=st, worker=w)
+signals.wrap_flow(st)
+signals.wrap_schedule()
+
+
+def th(tid):
+    return dispatch.thread(st, tid)
+
+
+def items(tid):
+    return [i for i in dispatch.thread_items(st, tid) if i.get("kind") == "talk"]
+
+
+# ---------------------------------------------------------------- 서버
+c = signals.conf(st)[0]["server"]
+up = {"v": True}
+signals.tick_server(st, c, ok=lambda u: up["v"])
+check("켜져 있으면 아무 신호 없음", not st.q("SELECT 1 FROM signals"))
+up["v"] = False
+signals.tick_server(st, c, ok=lambda u: up["v"])
+check("한 번 응답 없음은 아직 신호 아님", not st.q("SELECT 1 FROM signals"))
+signals.tick_server(st, c, ok=lambda u: up["v"])
+sg = [dict(r) for r in st.q("SELECT * FROM signals")]
+check("두 번 잇달아 없으면 서버마다 신호(MySite·MyNote)", len(sg) == 2 and all(s["source"] == "server" for s in sg), sg)
+s1 = sg[0]
+p = flow.phase(st, th(s1["thread"]))
+check("신호 줄은 내 차례, need.kind=signal", p["phase"] == "me" and p["need"]["kind"] == "signal", p)
+check("맡기기·괜찮아요 단추, 믿는 곳이라 '늘 맡기기' 없음", [a["id"] for a in p["need"]["acts"]] == ["go", "skip"], p["need"]["acts"])
+check("묻는 말에 서버 이름과 시각", "MySite 서버가" in p["need"]["text"] and "쯤부터" in p["need"]["text"], p["need"]["text"])
+check("줄 이름이 무엇인지 바로 보임", th(s1["thread"])["title"] == "MySite 서버 꺼짐", th(s1["thread"]))
+check("줄에 plop 말 한 줄", any("서버 · " in i["text"] for i in items(s1["thread"])), items(s1["thread"]))
+check("가벼운 inbox 후보에도 들어감", s1["thread"] in [r["id"] for r in flow._candidates(st)])
+d = dispatch.thread_public(st, th(s1["thread"]))
+check("줄 목록 행도 내 차례", d.get("phase") == "me" and d.get("need", {}).get("kind") == "signal", d.get("phase"))
+signals.tick_server(st, c, ok=lambda u: up["v"])
+check("계속 꺼져 있어도 신호는 한 번만", st.q("SELECT COUNT(*) c FROM signals")[0]["c"] == 2)
+up["v"] = True
+signals.tick_server(st, c, ok=lambda u: up["v"])
+r1 = signals.row(st, s1["id"])
+check("다시 켜지면 카드가 내려감(gone)", r1["state"] == "gone" and flow.phase(st, th(s1["thread"]))["phase"] != "me", r1)
+check("줄에 '다시 켜졌어요' 한 줄", any("다시 켜졌어요" in i["text"] for i in items(s1["thread"])))
+
+up["v"] = False
+signals.tick_server(st, c, ok=lambda u: up["v"]); signals.tick_server(st, c, ok=lambda u: up["v"])
+again = [dict(r) for r in st.q("SELECT * FROM signals WHERE source='server' AND state='new'")]
+check("하루 안에 또 꺼지면 같은 줄에 이어 쌓임", len(again) == 2 and again[-1]["thread"] in (s1["thread"], sg[1]["thread"])
+      and {a["thread"] for a in again} == {s1["thread"], sg[1]["thread"]}, again)
+check("다시 내 차례", flow.phase(st, th(s1["thread"]))["phase"] == "me")
+up["v"] = True
+signals.tick_server(st, c, ok=lambda u: up["v"])
+
+# ---------------------------------------------------------------- GitHub
+runs = {"me/app": [{"id": 1, "status": "completed", "conclusion": "failure", "name": "CI", "head_branch": "main"}],
+        "other/lib": []}
+
+
+def gh(args):
+    a = args[0]
+    if a == "user":
+        return {"login": "me"}
+    if a.startswith("user/repos"):
+        now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        return [{"full_name": k, "pushed_at": now} for k in runs]
+    full = a.split("repos/")[1].split("/actions")[0]
+    return {"workflow_runs": runs[full]}
+
+
+gc = signals.conf(st)[0]["github"]
+signals.tick_github(st, gc, gh=gh)
+check("처음 볼 때는 옛 실패로 울리지 않음(기준만)", not st.q("SELECT 1 FROM signals WHERE source='github'"))
+runs["me/app"].insert(0, {"id": 2, "status": "in_progress", "name": "CI", "head_branch": "main"})
+signals.tick_github(st, gc, gh=gh)
+check("도는 중인 실행은 기다림", not st.q("SELECT 1 FROM signals WHERE source='github'"))
+runs["me/app"][0].update(status="completed", conclusion="failure", head_sha="abcdef123", html_url="https://github.com/me/app/actions/runs/2")
+runs["other/lib"].append({"id": 3, "status": "completed", "conclusion": "failure", "name": "Build", "head_branch": "dev"})
+signals.tick_github(st, gc, gh=gh)
+g = {r["who"]: dict(r) for r in st.q("SELECT * FROM signals WHERE source='github'")}
+check("새 실패 둘이 신호로", set(g) == {"me/app", "other/lib"}, g)
+check("내 저장소는 믿는 곳, 남의 저장소는 아님", g["me/app"]["trusted"] == 1 and g["other/lib"]["trusted"] == 0, g)
+n2 = signals.need_of(g["other/lib"])
+check("남의 저장소 카드엔 '늘 맡기기'와 설명", [a["id"] for a in n2["acts"]] == ["go", "skip", "trust"] and n2.get("note"), n2)
+check("맡길 일 글에 저장소·가지·커밋·주소", all(x in g["me/app"]["task"] for x in ("me/app", "main", "abcdef1", "runs/2")), g["me/app"]["task"])
+signals.tick_github(st, gc, gh=gh)
+check("같은 실패로 또 울리지 않음", st.q("SELECT COUNT(*) c FROM signals WHERE source='github'")[0]["c"] == 2)
+
+# ---------------------------------------------------------------- 맡기기·괜찮아요·늘 맡기기
+out = signals.go(st, g["me/app"]["id"])
+text, src, mode = w.got[-1]
+check("맡기기 = 그 줄에 일로(src signal, task)", out and out["job"] and src == "signal" and mode == "task", (out, src, mode))
+check("바깥 글은 자료로 감싸 지시를 따르지 않게", signals.DATA_NOTE in text and "----- 바깥 글 -----" in text, text[:300])
+tid = g["me/app"]["thread"]
+check("일이 그 줄에 묶임", dispatch.mapped(st, "job", out["job"]) == tid)
+check("맡긴 뒤엔 신호 카드가 아님", (flow.phase(st, th(tid)).get("need") or {}).get("kind") != "signal")
+check("두 번 눌러도 한 번만", signals.go(st, g["me/app"]["id"]) is None and len(w.got) == 1)
+sk = signals.fire(st, "hook", "hook:skip", "알림 하나", "알림이 왔어요.", "살펴보기", who="hook")
+out = signals.skip(st, sk)
+check("괜찮아요 = 카드 내림 + 한 줄", out and signals.row(st, sk)["state"] == "skip"
+      and any("맡기지 않았어요" in i["text"] for i in items(signals.row(st, sk)["thread"])))
+check("이미 풀린 신호(서버 다시 켜짐)는 괜찮아요도 없음", signals.skip(st, s1["id"] + 1) is None)
+out = signals.trust(st, g["other/lib"]["id"])
+check("늘 맡기기 = 목록에 넣고 맡김", out and "other/lib" in signals.conf(st)[1]["github"] and signals.trusted(st, "github", "other/lib"), signals.conf(st)[1])
+
+# ---------------------------------------------------------------- 메일·캘린더
+mails = {"v": [{"id": "m1", "from": "옛 메일", "addr": "old@x.com", "subject": "옛것"}]}
+ask = lambda kind, prompt, model="haiku": json.dumps(mails["v"] if kind == "mail" else cal["v"], ensure_ascii=False)
+mc = signals.conf(st)[0]["mail"]
+check("메일·캘린더는 꺼진 채로 시작(사용량)", not mc["on"] and not signals.conf(st)[0]["calendar"]["on"])
+signals.tick_mail(st, mc, ask=ask)
+check("메일도 처음엔 기준만", not st.q("SELECT 1 FROM signals WHERE source='mail'"))
+mails["v"] = [{"id": "m2", "from": "김교감", "addr": "boss@school.kr", "subject": "회의 자료 부탁", "gist": "금요일까지 자료"}]
+signals.tick_mail(st, mc, ask=ask)
+m = dict(st.q("SELECT * FROM signals WHERE source='mail'")[0])
+check("새 메일 신호, 목록 밖이라 믿지 않음", m["trusted"] == 0 and "김교감" in m["ask"] and "초안" in m["ask"], m)
+check("메일 일은 보내지 않고 초안까지만", "보내지는 않아요" in m["task"])
+signals.set_allow(st, "mail", "@school.kr")
+check("@도메인 으로 목록에 넣으면 그 도메인은 믿음", signals.trusted(st, "mail", "boss@school.kr") and not signals.trusted(st, "mail", "x@y.kr"))
+cal = {"v": [{"id": "e1", "title": "학년 회의", "start": "14:00", "where": "교무실", "organizer": "me@x"}]}
+signals.tick_calendar(st, signals.conf(st)[0]["calendar"], ask=ask)
+cg = dict(st.q("SELECT * FROM signals WHERE source='calendar'")[0])
+check("곧 있는 일정 신호", "14:00 학년 회의" in cg["ask"] and cg["trusted"] == 1, cg)
+signals.tick_calendar(st, signals.conf(st)[0]["calendar"], ask=ask)
+check("같은 일정은 한 번만", st.q("SELECT COUNT(*) c FROM signals WHERE source='calendar'")[0]["c"] == 1)
+try:
+    signals._json_list('[{"error": "MCP server needs to be connected in claude.ai"}]')
+    raised = ""
+except RuntimeError as e:
+    raised = str(e)
+check("연결이 풀렸다는 답은 '없음'이 아니라 오류로(다시 연결 안내)", "다시 연결" in raised, raised)
+check("이상한 답(JSON 아님)은 조용히 넘어감", signals._json_list("없어요") == [] and signals._json_list('앞말 [{"id":"a"}] 뒷말') == [{"id": "a"}])
+
+# ---------------------------------------------------------------- 켜고 끄기·바로 맡기기
+signals.set_source(st, "calendar", on=True)
+check("켜기", signals.conf(st)[0]["calendar"]["on"] is True)
+called = []
+signals.TICKS["calendar"] = lambda s, c: called.append(1)
+signals._S["last"].clear()
+for k in ("server", "github", "mail"):
+    signals.TICKS[k] = lambda s, c: None
+signals.once(st)
+check("켜진 것만 돈다", called == [1])
+signals.once(st)
+check("차례(every) 전엔 다시 돌지 않음", called == [1])
+signals.set_source(st, "mail", on=False)
+check("끄기", signals.conf(st)[0]["mail"]["on"] is False)
+signals.set_source(st, "hook", do="run")
+n0 = len(w.got)
+nid = signals.fire(st, "hook", "hook:t1", "택배 도착", "택배 알림이 왔어요.", "택배 확인", who="hook")
+check("믿는 곳 + 바로 맡기기(do=run)면 묻지 않고 맡김", len(w.got) == n0 + 1 and signals.row(st, nid)["state"] == "go")
+signals.set_source(st, "mail", do="run")
+nid = signals.fire(st, "mail", "mail:t2", "모르는 메일", "모르는 이에게서 메일이 왔어요.", "초안", who="stranger@evil.com")
+check("목록 밖이면 바로 맡기기여도 묻기만", len(w.got) == n0 + 1 and signals.row(st, nid)["state"] == "new")
+
+# ---------------------------------------------------------------- 예약은 꺼진 채로
+sch = schedule.Scheduler(st, w)
+from datetime import datetime, timedelta  # noqa: E402
+nxt = datetime.now() + timedelta(hours=1)
+r = sch.add("보고서 정리", {"type": "once"}, nxt, "1시간 뒤", src="signal")
+check("사람이 아닌 곳에서 생긴 예약은 멈춤으로 시작", r["status"] == "paused" and "꺼 둔" in (r["last_note"] or ""), dict(r))
+check("그 안내가 답에도", "꺼 둔 채로" in sch._made_text(r))
+r = sch.add("보고서 정리", {"type": "once"}, nxt, "1시간 뒤", src="hub")
+check("내가 직접 한 예약은 그대로 켜짐", r["status"] == "on")
+check("신호 글은 예약으로 읽지 않음", sch.handle("내일 아침 8시에 보고서 보내", src="signal") is None
+      and sch.handle("내일 아침 8시에 보고서 정리해 줘", src="hub") is not None)
+
+# ---------------------------------------------------------------- API
+routes = []
+srv = types.SimpleNamespace(STORE=st, WORKER=w, Bad=type("Bad", (Exception,), {"__init__": lambda self, c, m: Exception.__init__(self, c, m)}),
+                            ROUTES=routes, shortcut_key=lambda: "k1", H=None)
+os.environ["HUB_SIGNALS"] = "0"
+signals.install(srv)
+R = {(p, m): f for p, m, f in routes}
+
+
+class H:
+    def __init__(self, body, key=None):
+        self._b, self.headers = body, {"X-Hub-Key": key} if key else {}
+
+    def body(self, *a):
+        return self._b
+
+
+lst = R[("/signals", "GET")](H({}), {})
+check("GET /signals 에 다섯 가지와 목록", [s["id"] for s in lst["sources"]] == ["server", "github", "calendar", "mail", "hook"] and "allow" in lst, lst["sources"])
+try:
+    R[("/signal", "POST")](H({"title": "알림"}, key="틀림"), {})
+    bad = False
+except Exception as e:
+    bad = e.args[0] == 401
+check("열쇠 없이 POST /signal 은 401", bad)
+out = R[("/signal", "POST")](H({"title": "NAS 디스크 경고", "text": "90% 찼어요", "id": "nas-1"}, key="k1"), {})
+check("열쇠가 맞으면 줄이 열림", out["id"] and signals.row(st, out["id"])["thread"])
+out2 = R[("/signal", "POST")](H({"title": "NAS 디스크 경고", "id": "nas-1"}, key="k1"), {})
+check("같은 id 는 한 번만", out2["id"] is None)
+check("state.signals 에 답 기다리는 수", (st.state_fns[-1]() if hasattr(st, "state_fns") else st.state())["signals"]["new"] >= 1)
+
+print("\n모두 통과 %d" % ok_n)

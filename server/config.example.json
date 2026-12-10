@@ -1,0 +1,25 @@
+{
+  "owner": {"name": "홍길동", "about": "하는 일이나 알아 둘 점 한 줄"},
+  "work_dir": "~/Work",
+  "workshop": "작업실",
+  "guide_file": "CLAUDE.md",
+  "default_cat": "작업실",
+  "cats": [
+    {"name": "회사 일", "match": "회의|보고서|메일", "desc": "회의 자료·보고서"},
+    {"name": "공부", "match": "공부|시험|강의"}
+  ],
+  "local_only_cats": [],
+  "blocked_dirs": [],
+  "engines": {
+    "local": {"type": "openai", "base_url": "http://127.0.0.1:11434/v1", "model": "qwen3", "label": "로컬 모델"},
+    "gpt": {"type": "openai", "base_url": "https://api.openai.com/v1", "model": "모델 이름", "key_env": "OPENAI_API_KEY", "off": true}
+  },
+  "roles": {
+    "plan": ["claude:sonnet", "local"],
+    "talk": ["claude:sonnet", "gemini", "local"],
+    "work": ["claude", "gemini", "local"]
+  },
+  "agents": {},
+  "channels": {},
+  "controls": []
+}
