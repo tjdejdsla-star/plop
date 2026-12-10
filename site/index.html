@@ -285,14 +285,29 @@ html:lang(ko) .pane h3{letter-spacing:.04em;font-size:14px}
 .on .s5 .th{animation:h2 9s infinite}
 @keyframes hot{0%,12%{color:var(--mute);border-color:var(--line)}18%,100%{color:var(--ink);border-color:var(--ink)}}
 /* 6 agent by words */
-.s6 .prop{margin-top:22px;opacity:0}
-.s6 dl{margin:8px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font-size:14.5px}
-.s6 dt{color:var(--mute)}
-.s6 dd{margin:0}
-.s6 .okl{position:static;width:auto;height:auto;padding:0;margin-top:16px}
-.on .s6 .chipl{animation:in1 9s both}
-.on .s6 .prop{animation:in3 9s both}
-.on .s6 .okl{animation:okl 9s both}
+/* memo: a link kept, then applied */
+.lnk small{display:block;font-size:12.5px;color:var(--mute)}
+.s7 .chipl,.s7 .th,.s8 .th{opacity:0}
+.s7 .kept{display:flex;align-items:center;gap:9px;font-size:15px;color:var(--ink2);margin-top:14px;opacity:0}
+.s7 .gap{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--mute);margin:18px 0 14px;opacity:0}
+.s7 .gap::before,.s7 .gap::after{content:"";flex:1;height:1px;background:var(--line)}
+.s7 .th p,.s8 .th p{margin:6px 0 0;font-size:14.5px;color:var(--ink2)}
+.on .s7 .chipl{animation:in1 9s both}
+.on .s7 .kept{animation:in2 9s both}
+.on .s7 .gap{animation:in4 9s both}
+.on .s7 .th{animation:in5 9s both}
+/* proposals: found for what you build */
+.about{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.about small{width:100%;font-size:12.5px;letter-spacing:.02em;color:var(--mute)}
+.about span{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:7px 14px;font-size:14.5px;opacity:0}
+.s8 .hand{width:1px;height:26px;background:var(--mute);margin:0 auto;opacity:0}
+.fnd{list-style:none;margin:10px 0 0;padding:0}
+.fnd li{display:flex;gap:12px;align-items:baseline;padding:9px 0;border-top:1px solid var(--line);font-size:14.5px}
+.fnd em{margin-left:auto;font-style:normal;font-size:12.5px;color:var(--mute);white-space:nowrap}
+.on .s8 .about span{animation:in1 9s both}
+.on .s8 .about span+span{animation-name:in2}
+.on .s8 .hand{animation:in3 9s both}
+.on .s8 .th{animation:in4 9s both}
 
 /* more, quietly */
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:48px;border-top:1px solid var(--line);border-left:1px solid var(--line)}
@@ -370,7 +385,7 @@ footer a:hover{color:var(--ink)}
 @media(max-width:860px){.dev{display:inline-flex}.show{padding-left:0;padding-bottom:0}.phn{position:static;filter:none;margin:0 auto}.show[data-dev=mac] .phn{display:none}.show[data-dev=phone] .win{display:none}}
 @media(max-width:700px){.gh{display:none}.nums{grid-template-columns:minmax(0,1fr)}.nums div+div{padding-left:0;border-left:0;border-top:1px solid var(--line)}.nums b{font-size:72px}.grid{grid-template-columns:minmax(0,1fr)}.cmp{font-size:14.5px}.cmp td:nth-child(2){white-space:normal}.net{grid-template-columns:minmax(0,1fr)}.net .dv,.net .wire,.net .mc{grid-column:1}.net .wire{width:auto;flex-direction:row;justify-content:center}.net .wire i{width:1px;height:22px}.net .dv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.pane{min-height:0;padding:20px}.desk{min-height:400px}.mw{width:66%}.tabs button{padding:8px 12px;font-size:14px}}
 @media(max-width:460px){.steps{grid-template-columns:minmax(0,1fr)}.tl{grid-template-columns:minmax(0,1fr)}.tl div+div{border-left:0;border-top:1px solid var(--line)}.fs{min-height:480px}.sc{padding:16px}.chipl{font-size:16px}}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.sc .th,.sc .ln,.sc .say1,.sc .prop,.sc .okl,.sc .hand,.sc .ho2,.sc .fine,.kst .kr,.kst .ln,.kst .kc,.kst .say1{opacity:1!important}.tap,.k1a{display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.sc .th,.sc .ln,.sc .say1,.sc .kept,.sc .gap,.sc .about span,.sc .chipl,.sc .okl,.sc .hand,.sc .ho2,.sc .fine,.kst .kr,.kst .ln,.kst .kc,.kst .say1{opacity:1!important}.tap,.k1a{display:none}}
 </style>
 </head>
 <body>
@@ -520,17 +535,31 @@ footer a:hover{color:var(--ink)}
   <div class="wrap">
     <p class="lb" data-t="f.lb">Strengths</p>
     <h2 data-t="f.title">Built to be left alone</h2>
-    <p class="lead" data-t="f.lead">Five more things plop does so that you do not have to sit and watch.</p>
+    <p class="lead" data-t="f.lead">Six more things plop does so that you do not have to sit and watch.</p>
     <div class="ft">
       <div class="fl run" id="fl">
-        <button type="button" aria-pressed="true"><b data-t="s2.t">Answers Mac pop-ups from your phone</b><span data-t="s2.p">When a task stops at a permission dialog on your Mac, the question comes to your phone as a card. Allow once and plop remembers.</span></button>
+        <button type="button" aria-pressed="true"><b data-t="s7.t">Share a link, get it applied</b><span data-t="s7.p">Send a YouTube or Instagram link and forget it. plop keeps it, thinks it over, and when the time is right asks whether to apply it to your own project.</span></button>
+        <button type="button" aria-pressed="false"><b data-t="s8.t">Finds what your projects need</b><span data-t="s8.p">plop knows what you are building and how you use it, so it looks for articles, tools and ideas that fit, and shows only the ones worth your time.</span></button>
+        <button type="button" aria-pressed="false"><b data-t="s2.t">Answers Mac pop-ups from your phone</b><span data-t="s2.p">When a task stops at a permission dialog on your Mac, the question comes to your phone as a card. Allow once and plop remembers.</span></button>
         <button type="button" aria-pressed="false"><b data-t="s3.t">Never stuck at a usage limit</b><span data-t="s3.p">When one AI runs out, another picks up the same task from a hand-off note, in a fresh session.</span></button>
         <button type="button" aria-pressed="false"><b data-t="s4.t">Checked first, then plain words</b><span data-t="s4.p">Code is changed in its own workspace and tested by a second AI. You get one sentence, and the next step worth taking.</span></button>
         <button type="button" aria-pressed="false"><b data-t="s5.t">Starts before you ask</b><span data-t="s5.p">A server going down, a failed build, a meeting coming up or a mail can open a thread with a suggested next step.</span></button>
-        <button type="button" aria-pressed="false"><b data-t="s6.t">Grows when you ask it to</b><span data-t="s6.p">Describe an agent in one sentence. plop drafts it, shows you the plan, and attaches it.</span></button>
       </div>
       <div class="fs" id="fs" aria-hidden="true">
-        <div class="sc on"><div class="box s2">
+        <div class="sc on"><div class="box s7">
+          <div class="chipl lnk"><small data-t="d7.src">Shared from YouTube</small><span data-t="d7.link">12 small UI details that feel great</span></div>
+          <div class="kept"><i class="ck"></i><span data-t="d7.kept">Kept. Nothing for you to do.</span></div>
+          <div class="gap"><span data-t="d7.gap">Three days later, while you work on My app</span></div>
+          <div class="th"><b data-t="d7.t">From the video you saved</b><p data-t="d7.p">The swipe-to-undo at 4:10 would fit your list screen. A small change, safe to try.</p><div class="btns"><u data-t="d7.no">Keep</u><u data-t="d7.ok">Apply</u></div></div>
+        </div></div>
+        <div class="sc"><div class="box s8">
+          <div class="about"><small data-t="d8.k">What plop knows</small><span data-t="d8.a">You are building a to-do app</span><span data-t="d8.b">You open it mostly on the phone</span></div>
+          <div class="hand"></div>
+          <div class="th"><b data-t="d8.t">Found for My app</b>
+            <ul class="fnd"><li><span data-t="d8.f1">A lighter way to load long lists</span><em data-t="d8.s1">article</em></li><li><span data-t="d8.f2">An open-source date picker made for one thumb</span><em>GitHub</em></li></ul>
+            <div class="btns"><u data-t="d8.no">Not for me</u><u data-t="d8.ok">Look closer</u></div></div>
+        </div></div>
+        <div class="sc"><div class="box s2">
           <div class="mac"><div class="dlg"><span data-t="d2.dlg">"Terminal" wants to control "Finder".</span><div class="btns"><u data-t="d2.no">Don't Allow</u><u data-t="d2.ok">Allow</u></div></div></div>
           <div class="ph"><div class="pc"><span data-t="d2.card">Your Mac is asking for Finder access</span><u data-t="d2.ok">Allow</u></div></div>
           <div class="tap"></div>
@@ -557,18 +586,13 @@ footer a:hover{color:var(--ink)}
           <div class="hand"></div>
           <div class="th"><b data-t="d5.t">The build on main failed</b><p data-t="d5.p">The last merge broke two tests. I can undo that merge and open a fix.</p><div class="btns"><u data-t="d5.no">Later</u><u data-t="d5.ok">Do it</u></div></div>
         </div></div>
-        <div class="sc"><div class="box s6">
-          <div class="chipl" data-t="d6.line">Make an agent that turns my meeting notes into to-dos.</div>
-          <div class="th prop"><b data-t="d6.t">Meeting notes to to-dos</b><dl><dt data-t="d6.k1">When</dt><dd data-t="d6.v1">a note is added</dd><dt data-t="d6.k2">Does</dt><dd data-t="d6.v2">pulls out the to-dos and puts them in Today</dd><dt data-t="d6.k3">Uses</dt><dd data-t="d6.v3">Gemini, quick</dd></dl><div class="btns"><u data-t="d6.no">Change</u><u data-t="d6.ok">Attach</u></div></div>
-          <div class="okl"><i class="ck"></i><span data-t="d6.done">Attached. It runs from now on.</span></div>
-        </div></div>
       </div>
     </div>
 
     <div class="grid">
       <div><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 3-6.200M4 4v4h4"/></svg><h3 data-t="g.1t">Undo a whole task</h3><p data-t="g.1p">Every code task has its own workspace and can be rolled back in one step.</p></div>
       <div><svg viewBox="0 0 24 24"><path d="M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5z"/></svg><h3 data-t="g.2t">Keys stay locked</h3><p data-t="g.2p">API keys live in the macOS Keychain. Each task borrows a short-lived ticket, never the key.</p></div>
-      <div><svg viewBox="0 0 24 24"><path d="M7 4h8l3 3v13H7zM10 11h5M10 15h5"/></svg><h3 data-t="g.3t">Remembers quietly</h3><p data-t="g.3p">Drop a link or a note and forget it. plop brings it back when it becomes useful.</p></div>
+      <div><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8.500v7M8.500 12h7"/></svg><h3 data-t="g.3t">Add an agent by saying so</h3><p data-t="g.3p">Describe it in one sentence. plop drafts it, shows you the plan, and attaches it.</p></div>
       <div><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15v-4M12 15V8M16 15v-6"/></svg><h3 data-t="g.4t">Usage at a glance</h3><p data-t="g.4p">See how much of each AI plan is left, and what each task used.</p></div>
       <div><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4 4"/></svg><h3 data-t="g.5t">Finds the AI you already have</h3><p data-t="g.5p">plop looks for the AI tools installed on your Mac and puts them to work side by side.</p></div>
       <div><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.500-3 8-7 10-4-2-7-5.500-7-10V6z"/></svg><h3 data-t="g.6t">Asks only when it matters</h3><p data-t="g.6p">Choose how much plop may do without asking. Deleting and going live always wait for you.</p></div>
@@ -714,7 +738,7 @@ footer a:hover{color:var(--ink)}
       "how.s3":"맡기기","how.p3":"단계마다 AI 와 생각할 깊이를 골라요.",
       "how.s4":"하고 확인하기","how.p4":"코드는 각자 작업 자리에서 하고, 다른 AI 가 시험한 뒤에 합쳐요.",
       "how.s5":"알리기","how.p5":"무슨 일이 있었는지 한 문장, 그다음 짧은 요약. 자세한 건 물을 때만.",
-      "f.lb":"강점","f.title":"맡겨 두면 되게 만들었어요","f.lead":"앉아서 지켜보지 않아도 되도록 plop 이 하는 일이 다섯 가지 더 있어요.",
+      "f.lb":"강점","f.title":"맡겨 두면 되게 만들었어요","f.lead":"앉아서 지켜보지 않아도 되도록 plop 이 하는 일이 여섯 가지 더 있어요.",
       "k.lb":"핵심","k.title":"떠올리는 것까지만 내 일이에요","k.lead":"생각은 순간순간, 조각으로 떠올라요. 그걸 하나하나 적어 두고, 정리하고, 모델까지 고르는 건 내 일이 아니어야 해요.",
       "k1.c1":"앱에 다크 모드 있으면 어떨까","k1.c2":"금요일 3시 치과","k1.c3":"아까 그 캐시 글 괜찮던데",
       "k1.l1":"지금","k1.a":"앱 다크 모드","k1.as":"스레드를 열고 계획부터 세워요","k1.l2":"금요일","k1.b":"치과 3시","k1.bs":"캘린더에 넣었어요","k1.l3":"담아 둠","k1.c":"캐시 글","k1.cs":"쓸모가 생기면 꺼내 와요",
@@ -726,16 +750,18 @@ footer a:hover{color:var(--ink)}
       "s3.t":"한도에 닿아도 멈추지 않아요","s3.p":"한 AI 가 다 쓰면 다른 AI 가 넘김 메모를 받아 새 세션에서 같은 일을 이어 해요.",
       "s4.t":"먼저 확인하고, 쉬운 말로 알려요","s4.p":"코드는 따로 마련한 작업 자리에서 고치고 다른 AI 가 시험해요. 나는 한 문장과 해 볼 만한 다음 걸음을 받아요.",
       "s5.t":"부탁하기 전에 시작해요","s5.p":"서버가 꺼지거나, 빌드가 실패하거나, 일정이 다가오거나, 메일이 오면 스레드를 열고 다음 할 일을 제안해요.",
-      "s6.t":"말하면 기능이 늘어요","s6.p":"에이전트를 한 문장으로 말하면 plop 이 짜서 계획을 보여 주고 붙여요.",
+      "s7.t":"링크만 보내면, 내 것에 적용해 줘요","s7.p":"유튜브·인스타 링크를 그냥 보내고 잊으세요. plop 이 담아 두고 곱씹다가, 때가 되면 내 프로젝트에 적용할지 물어요.",
+      "s8.t":"내 프로젝트에 맞는 자료를 찾아 와요","s8.p":"plop 은 내가 무엇을 만들고 어떻게 쓰는지 알아요. 그래서 어울리는 글·도구·아이디어를 스스로 찾아, 볼 만한 것만 보여 줘요.",
+      "d7.src":"YouTube 에서 공유","d7.link":"기분 좋은 UI 디테일 12가지","d7.kept":"담아 뒀어요. 하실 일은 없어요.","d7.gap":"사흘 뒤, 내 앱을 고치는 날","d7.t":"담아 둔 영상에서","d7.p":"4분 10초의 밀어서 되돌리기가 목록 화면에 어울려요. 작고 안전한 변경이에요.","d7.no":"더 두기","d7.ok":"적용하기",
+      "d8.k":"plop 이 아는 것","d8.a":"할 일 앱을 만들고 있어요","d8.b":"주로 폰에서 열어요","d8.t":"내 앱에 맞춰 찾았어요","d8.f1":"긴 목록을 가볍게 불러오는 법","d8.s1":"글","d8.f2":"한 손으로 고르는 오픈소스 날짜 선택기","d8.no":"접기","d8.ok":"더 알아보기",
       "d1.line":"Safari 로그인 고치고, 테스트도 넣고, 뭐가 바뀌었는지 알려 줘.","d1.a":"Safari 로그인 고치기","d1.as":"깊게 생각","d1.b":"로그인 테스트 추가","d1.bs":"고친 것을 확인","d1.c":"바뀐 점 쉽게 정리","d1.cs":"빠르게, 두 줄",
       "d2.dlg":"‘터미널’이 ‘Finder’를 제어하려고 해요.","d2.no":"허용 안 함","d2.ok":"허용","d2.card":"Mac 이 Finder 접근을 물어요","d2.done":"폰에서 허용했어요. plop 이 기억해 둘게요.",
       "d3.lim":"사용량 한도에 닿음","d3.go":"넘김 메모를 받아 이어 하는 중","d3.f":"같은 일이에요. 두 번 설명하지 않아요.",
       "d4.a":"따로 마련한 작업 자리에서 고침","d4.b":"다른 AI 가 시험함","d4.c":"되돌릴 길을 남기고 합침","d4.say":"Safari 에서 다시 로그인돼요. 출시 노트에도 적어 둘까요?",
       "d5.a":"서버 확인","d5.b":"빌드 실패","d5.c":"캘린더","d5.d":"메일","d5.t":"main 의 빌드가 실패했어요","d5.p":"마지막으로 합친 것 때문에 시험 두 개가 깨졌어요. 그 합침을 되돌리고 고칠 수 있어요.","d5.no":"나중에","d5.ok":"그렇게 해",
-      "d6.line":"회의 메모를 할 일로 바꿔 주는 에이전트 만들어 줘.","d6.t":"회의 메모를 할 일로","d6.k1":"언제","d6.v1":"메모가 들어오면","d6.k2":"하는 일","d6.v2":"할 일을 뽑아 오늘에 넣어요","d6.k3":"쓰는 AI","d6.v3":"Gemini, 빠르게","d6.no":"고치기","d6.ok":"붙이기","d6.done":"붙였어요. 이제부터 돌아가요.",
       "g.1t":"일 하나를 통째로 되돌려요","g.1p":"코드 일마다 작업 자리가 따로 있어서 한 번에 되돌릴 수 있어요.",
       "g.2t":"키는 잠가 둬요","g.2p":"API 키는 macOS 키체인에 두고, 일마다 잠깐 쓰는 표만 빌려줘요.",
-      "g.3t":"조용히 기억해요","g.3p":"링크나 메모를 던져 두면, 쓸모 있을 때 다시 꺼내 줘요.",
+      "g.3t":"말 한 줄로 에이전트 붙이기","g.3p":"한 문장으로 말하면 plop 이 짜서 계획을 보여 주고 붙여요.",
       "g.4t":"사용량을 한눈에","g.4p":"AI 요금제마다 얼마나 남았는지, 일마다 얼마나 썼는지 보여 줘요.",
       "g.5t":"이미 깔린 AI 를 찾아요","g.5p":"Mac 에 깔린 AI 도구를 찾아 함께 일하게 해요.",
       "g.6t":"꼭 필요할 때만 물어요","g.6p":"plop 이 묻지 않고 해도 되는 범위를 고를 수 있어요. 지우기와 실제 반영은 늘 나를 기다려요.",
