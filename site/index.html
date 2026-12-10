@@ -54,6 +54,10 @@ nav .wrap{display:flex;align-items:center;gap:24px;height:60px}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .lt{display:none}:root:not([data-theme=light]) .dk{display:block}}
 
 /* hero */
+/* until hero/hero.js takes over, the first screen is held empty so the headline never flashes in before the drop; if the script never comes, the headline shows by itself */
+#plopHero:not(.plh-on){min-height:100vh;min-height:100svh}
+#plopHero:not(.plh-on) .plh-head{text-align:center;padding:clamp(40px,6vw,84px) 20px 0;opacity:0;animation:plhLate .5s 4s forwards}
+@keyframes plhLate{to{opacity:1}}
 .hero{padding-top:clamp(40px,6vw,84px);text-align:center}
 h1{font-weight:400;font-size:clamp(40px,6.4vw,84px);line-height:1.02;letter-spacing:-.045em;margin:22px auto 0;max-width:13em;text-wrap:balance}
 html:lang(ko) h1{line-height:1.14;letter-spacing:-.05em;font-size:clamp(36px,5.6vw,74px)}
@@ -384,6 +388,8 @@ footer a:hover{color:var(--ink)}
 @media(max-width:460px){.steps{grid-template-columns:minmax(0,1fr)}.tl{grid-template-columns:minmax(0,1fr)}.tl div+div{border-left:0;border-top:1px solid var(--line)}.fs{min-height:480px}.sc{padding:16px}.chipl{font-size:16px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.sc .th,.sc .ln,.sc .say1,.sc .kept,.sc .gap,.sc .about span,.sc .chipl,.sc .okl,.sc .hand,.sc .ho2,.sc .fine,.kst .kr,.kst .ln,.kst .kc,.kst .say1{opacity:1!important}.tap,.k1a{display:none}}
 </style>
+<link rel="preload" href="hero/hero.js" as="script">
+<noscript><style>#plopHero:not(.plh-on){min-height:0}#plopHero:not(.plh-on) .plh-head{opacity:1;animation:none}</style></noscript>
 </head>
 <body>
 <nav>
