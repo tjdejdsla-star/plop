@@ -51,6 +51,7 @@ const CSS=`
 .plh-head{position:absolute;left:0;right:0;z-index:5;text-align:center;padding:0 20px;will-change:transform,opacity}
 .plh-head h1{font-weight:400;font-size:clamp(36px,min(6vw,9.6vh),84px);line-height:1.02;letter-spacing:-.045em;margin:0 auto;max-width:14em;text-wrap:balance;color:var(--pi)}
 html:lang(ko) .plh-head h1{font-weight:500;font-size:clamp(28px,min(4.7vw,7.6vh),66px);line-height:1.14;letter-spacing:-.04em;max-width:none;word-break:keep-all}
+html:lang(ko) .plh.nar .plh-head h1{font-size:clamp(21px,6.3vw,30px)}
 .plh-head .cta{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:clamp(14px,3vh,26px)}
 .plh-head .btn{min-height:44px;padding:0 20px;font-size:15px}
 .plh-head>*{transition:opacity .7s ease,transform .9s cubic-bezier(.2,.7,.2,1)}
