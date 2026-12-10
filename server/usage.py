@@ -7,6 +7,7 @@
 - days 는 6일 전부터 오늘까지 끝낸 일 수.
 """
 from __future__ import annotations
+import oops  # c1-1210
 import re
 import time
 from datetime import datetime, timedelta
@@ -79,8 +80,8 @@ def _record(store, kind, info, sure=False, engine="claude"):
     try:   # 한도 안내를 적어 둔다 (시작 전 어림이 "쓴 양 1 에 한도 몇 %"를 재는 데 쓴다)
         import estimate
         estimate.note_limit(store, kind, rec)
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
 
 
 # ---------------------------------------------------------------- usagefix-1203: Claude Code /usage
@@ -216,21 +217,26 @@ def build(store):
         active = set(_eng.confs().keys())
         out["engines"] = {k: v for k, v in out["engines"].items() if k in active}
         out["enginesWeek"] = {k: v for k, v in out["enginesWeek"].items() if k in active}
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     try:   # 2026-11-30 #256: 아낀 몫을 "일 수"가 아니라 "Claude 주간 한도 몇 %"로
         lim = saved_limit(store, day0, wk0)
         if lim:
             out["saved"]["limit"] = lim
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     if est:
         out["est"] = True
     try:   # plopfix-337: AI마다 요금제에 맞는 사용량 (aiusage.py)
         import aiusage
         out["plans"] = aiusage.public(store, out, datetime(t.year, t.month, 1).timestamp(), wk0)
-    except Exception:
-        pass
+        try:   # new1-1210: 가장 먼저 닿는 한도 한 줄(state.usage.reach.say)
+            import pace
+            out["reach"] = pace.reach(out["plans"])
+        except Exception as _oops_e:
+            oops.note(_oops_e)
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return out
 
 

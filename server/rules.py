@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Claude 없이도 되는 빠른 나누기와 문구 다듬기 (화면 시안의 규칙과 같음)."""
 from __future__ import annotations
+import oops  # c1-1210
 import re
 
 import config
@@ -223,8 +224,8 @@ def default_plan() -> list:
         ch = engines.chain("work")
         if ch:
             who = ch[0][0].label
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return [
         {"t": "무엇을 원하는지 정리", "who": who, "s": "c"},
         {"t": "결과 만들기", "who": who, "s": "w"},
@@ -405,11 +406,12 @@ def due(text: str, now=None):
         import when
     except Exception:
         return None
-    from datetime import datetime
+    from datetime import datetime, timedelta
     now = now or datetime.now()
     t = " ".join(str(text or "").split())
     if len(t) < 3 or len(t) > 300:
         return None
+    day0 = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(seconds=1)   # polish5-1210
     best = None
     for m in when._START.finditer(t):
         a = m.start()
@@ -425,14 +427,16 @@ def due(text: str, now=None):
             return None      # 되풀이는 내 할 일의 때가 아니라 예약 몫
         if not s or s.close == "부터" or (s.rel and s.soft and not s.day):
             continue
-        try:
-            got = when._resolve(s, now, lenient=True)
+        timed = bool(s.hm or s.part or s.rel)
+        ph = t[a:b]   # polish6-1210 날짜·요일만 적은 말에만 '그날 끝나기 전엔 안 지남'. 오늘·내일·다음 주·N일 뒤 같은 상대 말은 지금 기준
+        bare_day = bool(re.search(r"\d+\s*일|[월화수목금토일]요일", ph)) and not re.search(r"오늘|금일|내일|낼|모레|글피|어제|뒤|후|이따|주|달|해", ph)
+        try:   # polish5-1210: 날짜만 적은 때(12월 10일에·금요일까지)는 그날이 끝나기 전엔 지난 때가 아니다
+            got = when._resolve(s, day0 if (bare_day and not timed) else now, lenient=True)
         except Exception:
             got = None
         if not got or got["rule"].get("type") != "once":
             continue
         nxt = got["next"]
-        timed = bool(s.hm or s.part or s.rel)
         if b - a > (best or {}).get("_span", 0):
             rest = re.sub(r"\s+", " ", (t[:a] + " " + t[b:])).strip(" ,·")
             rest = re.sub(r"^(은|는|에는|엔|에)\s+", "", rest)

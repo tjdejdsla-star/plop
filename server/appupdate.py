@@ -14,6 +14,7 @@
 (12-03 사용자 "지금 넣기 하면 꼬일 때가 있다") 넣기는 한 번에 하나, 원본이 막 바뀌는 중(QUIET 초 안)이면 조용해질 때까지 기다린다.
   같은 원본이 이미 들어가 있으면 설치 파일이 다시 넣지 않고 "이미 최신 판"이라 적는다(쓰던 앱이 꺼졌다 켜지지 않게).
   넣는 동안 또 고친 것이 생기면 묻지 않고 한 번 더 넣는다. 그사이 다른 길로 이미 들어간 앱을 묻던 카드와, 같은 앱을 묻는 겹친 카드는 닫는다."""
+import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import glob, json, os, re, subprocess, sys, threading, time
 import config
@@ -126,8 +127,8 @@ def job_traces(store, j):
     try:
         if j.get("kind") == "project":
             ids += [k["id"] for k in store.children(j["id"])]
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     out = []
     for jid in ids:
         for r in store.q("SELECT tool_input FROM asks WHERE job_id=? AND tool_input IS NOT NULL", (jid,)):

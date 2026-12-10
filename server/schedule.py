@@ -14,6 +14,7 @@
 플롭이 스스로 보내는 말(알림, 예약한 물음의 답, 하루 정리)은 메신저의 "플롭"이 보낸다. 화면과 앱이 이미 알림을 띄우는 길이다.
 """
 from __future__ import annotations
+import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json, re, sys, threading, time
 from datetime import datetime, timedelta
@@ -448,8 +449,8 @@ def install(store, worker, routes, bad, tick=None):
         def state_plus(out):
             try:
                 out.update(extra())
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         hooks.post(store, "state", state_plus, by="schedule")
 
     def body_when(d):
@@ -513,7 +514,7 @@ def install(store, worker, routes, bad, tick=None):
                (r"/schedule/(\d+)/(cancel|pause|resume|run)", "POST", r_act), (r"/schedule/(\d+)", "POST", r_edit)]
     try:
         store.agent_set(AGENT, label="플롭", commands=[{"cmd": "예약 목록", "desc": "예약해 둔 것 보기"}, {"cmd": "하루 정리", "desc": "오늘 정리를 지금 보기"}])
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     sch.start()
     return sch

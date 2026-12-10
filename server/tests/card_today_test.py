@@ -7,7 +7,8 @@ os.environ.setdefault("HUB_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 tmp = tempfile.mkdtemp(prefix="hubcard-")
-PORT = 8987
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 os.makedirs(tmp + "/plop/작업실")
 os.makedirs(tmp + "/data")
@@ -58,14 +59,14 @@ try:
     check("묻는 말은 조용히 보낼 수 없다", m.get("waiting") and not m.get("quiet"))
 
     print("3. 오늘 자료")
-    day = "2026-11-30"
+    day = __import__("datetime").datetime.now().strftime("%Y-%m-%d")   # polish-1210: 8일 지난 오늘 자료는 저절로 지워져 고정 날짜는 시험이 낡음
     s, r = call("/agent/today", {"agent": "classroom", "day": day, "title": "학교",
                                  "weather": {"temp": 4.4, "low": 3, "high": 14, "text": "구름 조금"},
                                  "line": [{"time": "09:10", "end": "09:55", "title": "1-4 미술", "tag": "1교시"}, {"title": "시각 없음"}],
                                  "due": [{"title": "독서기록장 제출", "day": day}], "facts": [{"label": "급식", "value": "삼겹모듬구이", "more": ["쌀밥"]}]})
     check("오늘 자료를 보낼 수 있다", s == 200 and r["day"] == day)
     t = call("/today?day=" + day)[1]
-    a = t["agents"][0]
+    a = [x for x in t["agents"] if x["agent"] == "classroom"][0]
     check("시각 없는 줄은 세로 줄에서 뺀다", len(a["line"]) == 1 and a["weather"]["temp"] == 4)
     check("에이전트 이름·받은 시각이 붙는다", a["agent"] == "classroom" and a["label"] and a["at"])
     call("/agent/today", {"agent": "tidy", "day": day, "facts": [{"label": "메모리 여유", "value": "35%"}]})

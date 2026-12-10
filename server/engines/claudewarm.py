@@ -11,6 +11,7 @@
 쓰는 중이거나, 다른 대화를 잇거나, 켜 둔 것이 말없이 죽으면 예전 길(cold: 한 번 켜고 끝나는 CliRun)로 간다.
 """
 from __future__ import annotations
+import oops  # c1-1210
 import hashlib, json, os, queue, signal, subprocess, threading, time
 
 from .base import Run, classify, empty_usage, settle
@@ -33,8 +34,8 @@ class _Proc:
             try:
                 for raw in self.p.stdout:
                     self.q.put(raw)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             self.q.put(None)
         threading.Thread(target=pump, daemon=True).start()
 
@@ -44,15 +45,15 @@ class _Proc:
     def close(self):
         try:
             self.p.stdin.close()
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         try:
             os.killpg(self.p.pid, signal.SIGTERM)
         except Exception:
             try:
                 self.p.terminate()
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
 
 
 def _key(cmd, cwd, engine=None, env=None):
@@ -216,8 +217,8 @@ class WarmTalk(Run):
             w.at = time.time()
             try:
                 w.busy.release()
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         res = state["result"]
         if res is None and not self.killed and not state["text"]:
             # 켜 둔 것이 말없이 끝났다(못 켬·로그인 풀림·이어 갈 대화가 없음 등): 버리고 예전 길로 다시
@@ -237,8 +238,8 @@ class WarmTalk(Run):
             if w.cost and c >= w.cost:
                 u["cost"] = round(c - w.cost, 6)
             w.cost = c
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         settle(res)
         if res.get("ok"):
             res["fail"] = None

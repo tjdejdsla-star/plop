@@ -139,7 +139,8 @@ check("verify.wants 는 바뀐 것이 없으면 불필요한 재검토를 건너
 # ───────────────────────── 3. 실제 서버 통합 시험 (server.py + fake_claude.py)
 print("3. 서버 통합 시험: 끝난 일에 같은 요청 재전송 시 재실행 차단 및 안내")
 tmp = tempfile.mkdtemp(prefix="hub502-")
-PORT = 8987
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT),
            HUB_CLAUDE=tmp + "/claude", HUB_AGY=tmp + "/none", HUB_CODEX=tmp + "/none",
@@ -181,6 +182,10 @@ def job_of(jid):
 
 srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
+try:   # polish-1210 포트가 다른 시험에 잡혀 있으면 서버는 다음 포트로 켜진다(server.main) → 실제로 연 포트(data/port)로 묻는다
+    BASE = "http://127.0.0.1:%d" % int(open(tmp + "/data/port").read().strip())
+except (OSError, ValueError):
+    pass
 try:
     # A. 첫 요청 완료
     c, d = call("/capture", {"text": "알림 소리 끄기 설정 추가하기", "mode": "task"})

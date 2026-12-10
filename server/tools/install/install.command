@@ -89,7 +89,7 @@ say "  2) 아이폰 plop 앱으로 이 Mac 을 연결해 주세요(열리는 '�
 say "  주소: http://127.0.0.1:$P"
 if [ -z "${PLOP_NO_OPEN:-}" ]; then
   /usr/bin/open "http://127.0.0.1:$P/internal/keybox/page" || true
-  /usr/bin/open "http://127.0.0.1:$P/internal/account/page" || true
+  /usr/bin/open "http://127.0.0.1:$P/internal/link/page" || true
 fi
 say ""
 say "다 됐어요. 이 창은 닫아도 돼요."

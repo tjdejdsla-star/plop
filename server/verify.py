@@ -22,6 +22,8 @@
 끄기: "verify": {"off": true}  또는 환경 변수 HUB_VERIFY=0
 """
 from __future__ import annotations
+import oops  # c1-1210
+import safefile  # a1-1210
 import json
 import os
 import re
@@ -80,10 +82,7 @@ def record(data_dir, jid, **kw):
         d = load(data_dir, jid)
         d.update(kw)
         os.makedirs(os.path.join(data_dir, "verify"), exist_ok=True)
-        tmp = path(data_dir, jid) + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(d, f, ensure_ascii=False, indent=1)
-        os.replace(tmp, path(data_dir, jid))
+        safefile.write_json(path(data_dir, jid), d, indent=1)
         return d
     except Exception:
         return None
@@ -136,8 +135,8 @@ def wants(j, text, store=None, data_dir=None, c=None):
             kids = [k for k in store.children(j["parent"]) if k.get("kind") != "review" and k.get("status") != "canceled"]
             if kids and kids[-1]["id"] != j.get("id"):
                 return False, "앞 미션"
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     who = str(c.get("who") or "code")
     if who != "all":
         if not changed(text):

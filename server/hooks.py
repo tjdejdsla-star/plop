@@ -21,6 +21,7 @@ worker.read_prompt          지시문을 읽은 뒤                           po
 끼울 자리가 없는 물건(시험용 가짜 등)에 붙이면 예전처럼 감싸서 똑같이 동작한다.
 지금 붙은 것 보기: hooks.listing() (GET /internal/hooks)
 """
+import oops  # c1-1210
 import sys
 import threading
 
@@ -29,7 +30,7 @@ _lock = threading.Lock()
 
 def table(names):
     """본체가 끼울 자리 표를 만든다: {"이름": {"pre": [], "post": []}}"""
-    return {n: {"pre": [], "post": []} for n in names}
+    return {n: {"pre": [], "post": [], "around": []} for n in names}
 
 
 def _reg(target):
@@ -98,6 +99,29 @@ def pre(target, name, fn, by=None):
     setattr(target, name, wrapped)
 
 
+def around(target, name, fn, by=None):
+    """c2-1210 target.name 을 fn(다음, *인자) 로 둘러싼다. fn 은 다음(*인자) 를 불러 본래 일을 잇는다.
+    먼저 붙은 것이 안쪽(예전 감싸기와 같은 차례). 자리가 없으면 예전처럼 감싼다."""
+    reg = _reg(target)
+    if reg is not None and name in reg:
+        with _lock:
+            reg[name].setdefault("around", []).append((_who(fn, by), fn))
+        return
+    raw = getattr(target, name)
+
+    def wrapped(*a, **k):
+        return fn(raw, *a, **k)
+    setattr(target, name, wrapped)
+
+
+def run_around(reg, name, core, *a, **k):
+    """붙은 차례대로 겹을 만들어 부른다. 나중에 붙은 것이 바깥."""
+    call = core
+    for who, fn in list(reg[name].get("around") or []):
+        call = (lambda f, nxt: (lambda *aa, **kk: f(nxt, *aa, **kk)))(fn, call)
+    return call(*a, **k)
+
+
 def run_post(reg, name, out, *a, **k):
     for who, fn in list(reg[name]["post"]):
         try:
@@ -128,8 +152,8 @@ def run_pre(reg, name, args, *a, **k):
 def _err(who, name, e):
     try:
         sys.stderr.write("[hub] %s %s: %s %s\n" % (who, name, type(e).__name__, str(e)[:160]))
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
 
 
 _known = []   # (이름, 표) — listing 이 본다
@@ -144,7 +168,8 @@ def listing():
     out = []
     for label, reg in _known:
         for name, d in reg.items():
-            if d["pre"] or d["post"]:
+            if d["pre"] or d["post"] or d.get("around"):
                 out.append({"at": "%s.%s" % (label, name), "pre": [w for w, _ in d["pre"]][::-1],
-                            "post": [w for w, _ in d["post"]]})
+                            "post": [w for w, _ in d["post"]],
+                            "around": [w for w, _ in d.get("around") or []][::-1]})   # c2-1210 바깥부터
     return out

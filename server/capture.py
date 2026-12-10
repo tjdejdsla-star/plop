@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import oops  # c1-1210
 import json
 import os
 import re
@@ -26,8 +27,8 @@ def off():
         import config
         if (config.get().get("capture") or {}).get("off"):
             return True
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return os.environ.get("HUB_CAPTURE") == "0"
 
 

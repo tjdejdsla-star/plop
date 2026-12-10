@@ -3,6 +3,7 @@
 토큰은 data/secrets/ 안의 파일(key_file)이나 환경 변수(key_env)에 둔다. chat_id 는 받을 대화 번호.
 같은 봇 토큰을 다른 프로그램이 이미 받고 있으면(getUpdates) 서로 충돌하므로, 받기까지 쓰려면 플롭 전용 봇을 따로 만든다."""
 from __future__ import annotations
+import oops  # c1-1210
 import json, threading, time, urllib.request
 
 import config
@@ -60,5 +61,5 @@ class Telegram(Channel):
         if text:
             try:
                 self.send("msg", text, "", {})
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)

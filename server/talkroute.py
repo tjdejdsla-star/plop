@@ -18,6 +18,7 @@
 worker 가 부르는 자리 두 곳: worker.route_hook(reply, to, parts) 와 worker.route_context(q) (없으면 그냥 지나간다).
 """
 from __future__ import annotations
+import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json, re, sys, threading, time
 
@@ -126,8 +127,8 @@ def week(store, days=7):
     try:
         rows = store.q("SELECT entry_id, notes FROM jobs WHERE status='canceled' AND parent IS NULL AND created>?", (since,))
         merged = len({r["entry_id"] for r in rows if "합쳐" in (r["notes"] or "")})
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     rate = round(100.0 * (n - fixed) / n) if n else None
     if not n:
         line = "이번 주에 받은 말이 아직 없어요"
@@ -190,7 +191,7 @@ def guess(store, text):
     if len(pieces) == 1 and rules.is_mine(t):
         return {"to": "mine", "why": "직접 하실 일로 보여요", "by": "rule"}
     if rules.find(t):
-        return {"to": "talk", "why": "찾아서 바로 알려 드려요", "by": "rule"}
+        return {"to": "talk", "why": "찾아서 바로 알려요", "by": "rule"}
     if rules.quick(t):
         return {"to": "talk", "why": "금방 끝나는 부탁이에요", "by": "rule"}
     kinds = [rules.kind(p) for p in pieces]
@@ -316,8 +317,8 @@ def install(store, worker, routes, bad):
         store.emit("route", ev)
         try:
             _log_mark(store, "t%s" % reply, final=to)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         return ev
 
     store.set_talk = set_talk
@@ -367,7 +368,7 @@ def install(store, worker, routes, bad):
                     p["title"] = got["title"]
         r = {"to": to, "by": by}
         if to == "mine" and any(rules.todo(p.get("raw") or "")[0] == "ask" for p in mines):
-            r["ask"], why = True, "AI 에게 맡길까요?"   # 플롭-206: "할 일"이 든 애매한 말은 올려 두고 화면이 묻는다
+            r["ask"], why = True, "plop 에게 맡길까요?"   # 플롭-206: "할 일"이 든 애매한 말은 올려 두고 화면이 묻는다
         if why:
             r["why"] = why
         if tk.get("reply_id") is not None:
@@ -431,8 +432,8 @@ def install(store, worker, routes, bad):
                 if named:
                     e = engines.get(named)
                     g["ai"] = {"engine": named, "label": getattr(e, "label", named)}
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         return g
 
     def _me_before(reply_id):
@@ -576,8 +577,8 @@ def install(store, worker, routes, bad):
         out = r_reroute(h, qs)
         try:   # 같은 플롭을 보고 있는 다른 기기(아이폰·맥)도 따라 움직이게
             store.emit("reroute", {k: v for k, v in out.items() if k != "ok"})
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         return out
 
     # ---- 이번 주 맞힌 비율: state.route.week 와 GET /route/week (설정 화면 한 줄)
@@ -592,8 +593,8 @@ def install(store, worker, routes, bad):
         try:
             if isinstance(out, dict):
                 out["route"] = {"week": _week()}
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     hooks.post(store, "state", state, by="talkroute")
 
     def r_week(h, qs):

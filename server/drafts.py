@@ -16,6 +16,7 @@
   {"auto": true, "n": 3}   auto: 만들기 부탁이면 기본으로 시안을 만든다. n: 기본 시안 수(2~5)
 """
 from __future__ import annotations
+import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json, os, re, time
 
@@ -227,8 +228,8 @@ def after_run(store, j, text, path, work_dir):
     if rec and rec.get("mine") and rec.get("state") == "open":
         try:
             store.set_mine(int(rec["mine"]), True)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     rec = {"round": rnd, "items": items, "state": "open", "at": time.time(), "mine": mid, "history": hist[-3:],
            "path": items[0]["path"]}
     _save(store, jid, rec)
@@ -247,8 +248,8 @@ def _close_mine(store, rec):
     if rec.get("mine"):
         try:
             store.set_mine(int(rec["mine"]), True)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
 
 
 def _requeue(store, jid, follow, label=None):
@@ -456,8 +457,8 @@ def install(srv):
                 conv = mediaout.playable_audio(path, os.path.join(srv.DATA, "media_cache"))
                 if conv:
                     path, ctype = conv
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         if hasattr(self, "_send_file_range"):
             self._send_file_range(path, ctype, csp=csp_html if kind == "html" else getattr(H, "MEDIA_CSP", None))
             return
@@ -542,8 +543,8 @@ def install(srv):
         out = orig_others(jid)
         try:
             out += guide(store, store.job(jid), work_dir)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         return out
     worker._others_text = others_text
 
@@ -554,7 +555,7 @@ def install(srv):
             if note_amend(store, jid, text):
                 worker.wake.set()
                 return
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         return orig_requeue(jid, text, *a, **kw)
     worker._requeue_amended = requeue_amended

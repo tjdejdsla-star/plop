@@ -84,8 +84,8 @@ check("봄: done, 밑글 없음", p["phase"] == "done" and p["sub"] == "", p)
 check("열어 보면 끝낸 일 확인 표시도 내림", not st.q("SELECT 1 FROM done WHERE job_id=? AND fresh=1", (a,)))
 
 # ---- 2. plop 이 넣은 확인 부탁(check)
-b = job("플랜트덱 오프닝 영상 만들기", "running")
-tb = D.new_thread(st, "플랜트덱 오프닝 영상", "플랜트덱")
+b = job("식물 카드 오프닝 영상 만들기", "running")
+tb = D.new_thread(st, "식물 카드 오프닝 영상", "식물 카드")
 D.attach(st, "job", b, tb)
 st.finish_job(b, "영상을 넣었어요.", None, "요약: 넣음\n확인할 것: 폰에서 새 판 켜 보기 | TestFlight 에서 새 판을 받아 오프닝을 봐 주세요.")
 got = F.add_checks(st, b, "요약: 넣음\n확인할 것: 폰에서 새 판 켜 보기 | TestFlight 에서 새 판을 받아 오프닝을 봐 주세요.")
@@ -201,7 +201,7 @@ check("내 차례 푸시 제목은 줄 제목", sent[0][1] == "플롭 고치기"
 
 sent.clear()
 m = job("새 판 만들기", "running")
-tm = D.new_thread(st, "플랜트덱 새 판", "플랜트덱")
+tm = D.new_thread(st, "식물 카드 새 판", "식물 카드")
 D.attach(st, "job", m, tm)
 st.finish_job(m, "새 판을 올렸어요.", None, "요약")
 F.add_checks(st, m, "확인할 것: 폰에서 켜 보기 | 새 판을 켜 봐 주세요")
@@ -261,17 +261,17 @@ F._SRV["H"] = FakeH
 for fn in ("플롭-1-찢김.png", "플롭-1-볼것.mp4"):
     open(os.path.join(WORK, "drafts", fn), "wb").write(b"x")
 
-check("제목 꼴 → 부탁 문장", F.ask_sentence("", "플랜트덱 찢김과 소리 확인") == "플랜트덱 찢김과 소리가 괜찮은지 봐 주세요.", F.ask_sentence("", "플랜트덱 찢김과 소리 확인"))
+check("제목 꼴 → 부탁 문장", F.ask_sentence("", "식물 카드 찢김과 소리 확인") == "식물 카드 찢김과 소리가 괜찮은지 봐 주세요.", F.ask_sentence("", "식물 카드 찢김과 소리 확인"))
 check("부탁 문장은 그대로", F.ask_sentence("오프닝 끝 찢김이 마음에 드는지 봐 주세요") == "오프닝 끝 찢김이 마음에 드는지 봐 주세요.")
 check("하기·고르기 꼴", F.ask_sentence("", "볕에서 조명 고르기") == "볕에서 조명 골라 주세요." and F.ask_sentence("", "새 글꼴 확인하기") == "새 글꼴이 괜찮은지 봐 주세요.")
 
 # 네 칸: 볼 것(영상) + 어디서 + 어떻게
-v = job("플랜트덱 종이 찢김 다듬기", "running")
-tv = D.new_thread(st, "플랜트덱 오프닝 다듬기", "플랜트덱")
+v = job("식물 카드 종이 찢김 다듬기", "running")
+tv = D.new_thread(st, "식물 카드 오프닝 다듬기", "식물 카드")
 D.attach(st, "job", v, tv)
 st.finish_job(v, "찢김을 다듬었어요.", None, "요약")
 st.x("UPDATE jobs SET report=? WHERE id=?", (json.dumps({"head": "찢김을 더 부드럽게 했어요", "changes": [{"before": "뚝", "after": "스르륵"}]}, ensure_ascii=False), v))
-txt = "확인할 것: 오프닝 끝에 종이가 찢어지는 모습과 소리가 마음에 드는지 봐 주세요. | drafts/플롭-1-볼것.mp4 (오프닝 끝), drafts/없는파일.png | 플랜트덱 | 앱을 완전히 닫았다 다시 열면 오프닝이 나와요. 소리는 무음 스위치를 꺼야 들려요."
+txt = "확인할 것: 오프닝 끝에 종이가 찢어지는 모습과 소리가 마음에 드는지 봐 주세요. | drafts/플롭-1-볼것.mp4 (오프닝 끝), drafts/없는파일.png | 식물 카드 | 앱을 완전히 닫았다 다시 열면 오프닝이 나와요. 소리는 무음 스위치를 꺼야 들려요."
 gv = F.add_checks(st, v, txt)
 F.bump()
 p = pub(tv)
@@ -279,7 +279,7 @@ nd = p.get("need") or {}
 check("네 칸 → me·check, text 는 부탁 문장", p["phase"] == "me" and nd.get("text") == "오프닝 끝에 종이가 찢어지는 모습과 소리가 마음에 드는지 봐 주세요.", nd)
 check("show: 찍어 둔 영상(없는 파일은 뺌), 결과 창과 같은 길", [s["kind"] for s in nd.get("show") or []] == ["video"]
       and nd["show"][0]["url"] == "/done/%d/show/0" % v and nd["show"][0].get("caption") == "오프닝 끝", nd.get("show"))
-check("where: how·label, 주소 모르는 앱은 url 없음", nd["where"]["how"].startswith("앱을 완전히") and nd["where"]["label"] == "플랜트덱 열기" and "url" not in nd["where"]
+check("where: how·label, 주소 모르는 앱은 url 없음", nd["where"]["how"].startswith("앱을 완전히") and nd["where"]["label"] == "식물 카드 열기" and "url" not in nd["where"]
       and nd["note"] == nd["where"]["how"], nd.get("where"))
 check("sub 는 짧은 이름", nd["sub"] and len(nd["sub"]) <= 24, nd.get("sub"))
 rep = json.loads(st.q("SELECT report FROM jobs WHERE id=?", (v,))[0]["report"])
@@ -324,7 +324,7 @@ check("sofar: 끝난 걸음들을 묶은 요약(기호 걷음)", s and "**" not 
 
 # 올릴까요 + 전후 화면
 y = job("하단바 가림 고치기", "running")
-ty = D.new_thread(st, "전시관 하단바", "플랜트덱")
+ty = D.new_thread(st, "전시관 하단바", "식물 카드")
 D.attach(st, "job", y, ty)
 st.finish_job(y, "고쳤어요.", None, "요약")
 SHOTS[y] = [{"name": "전시관", "전": "/b.jpg", "후": "/a.jpg"}]
@@ -347,7 +347,7 @@ check("step: 끝난 걸음 d·at·job", stp and stp[0]["s"] == "d" and stp[0]["j
 ans = [i for i in out if i["kind"] == "answer"]
 check("answer: 사람이 답한 물음 한 줄", any(a["t"] == "이 명령을 실행해도 될까요 · 허용" for a in ans), ans)
 mv = [i for i in out if i["kind"] == "moved"]
-check("moved: 옮긴 말 뒤에 옮긴 줄", mv and mv[0]["to"]["id"] == tv and mv[0]["to"]["title"] == "플랜트덱 오프닝 다듬기", mv)
+check("moved: 옮긴 말 뒤에 옮긴 줄", mv and mv[0]["to"]["id"] == tv and mv[0]["to"]["title"] == "식물 카드 오프닝 다듬기", mv)
 check("있던 items 차례는 그대로", [i for i in out if i["kind"] in ("talk", "job")] == items)
 rec = {"round": 1, "state": "picked", "picked": "3", "picked_at": time.time(), "items": [{"key": "3", "name": "3", "path": "c.html"}]}
 st.set("drafts:%d" % y, rec)

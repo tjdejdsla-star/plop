@@ -317,18 +317,18 @@ try:
     c, d = call("/capture", {"text": "이거 해줘", "mode": "task"})
     j = job_done(d["parts"][0]["id"])
     check("일도 마찬가지로 멈추고 이유를 남긴다", j["status"] == "failed" and "찾지 못했어요" in j["error"])
-    check("멈춘 일이 바깥 통로로 나간다", wait_for(lambda: any(x["kind"] == "failed" for x in HOOKS)))
+    check("멈춘 일이 바깥 통로로 나간다", wait_for(lambda: any(x["kind"] in ("failed", "turn") for x in HOOKS)))  # polish-1210 줄에 든 일은 알림 둘(끝남·내 차례) 가운데 내 차례로 간다
     roles(plan=["local"], talk=["local"], work=["local"])
 
     print("4. 메신저 (에이전트가 보내고, 플롭에서 답하기)")
     sys.path.insert(0, HUB + "/clients")
     import hubmsg
-    hubmsg.configure(url=BASE, agent="classroom", label="교무에이전트")
+    hubmsg.configure(url=BASE, agent="classroom", label="업무 에이전트")
     os.environ.pop("PYTEST_CURRENT_TEST", None)
-    check("에이전트가 알림을 보낸다", hubmsg.send("교무회의 자료를 캘린더에 넣었어요."))
+    check("에이전트가 알림을 보낸다", hubmsg.send("주간 회의 자료를 캘린더에 넣었어요."))
     st = state()
-    check("화면 상태에 말과 에이전트가 보인다", st["msgs"][-1]["text"].startswith("교무회의") and st["msgs"][-1]["from"] == "agent" and agent("classroom", st).get("label") == "교무에이전트" and agent("classroom", st)["unread"] == 1)
-    check("알림이 바깥 통로로도 나간다", wait_for(lambda: any(x["kind"] == "msg" and x["title"] == "교무에이전트" for x in HOOKS)))
+    check("화면 상태에 말과 에이전트가 보인다", st["msgs"][-1]["text"].startswith("주간 회의") and st["msgs"][-1]["from"] == "agent" and agent("classroom", st).get("label") == "업무 에이전트" and agent("classroom", st)["unread"] == 1)
+    check("알림이 바깥 통로로도 나간다", wait_for(lambda: any(x["kind"] == "msg" and x["title"] == "업무 에이전트" for x in HOOKS)))
     got = {}
     t = threading.Thread(target=lambda: got.update(a=hubmsg.ask("MyNote을 다시 켤까요?", options=["네", "아니요"], timeout=30, poll=5)))
     t.start()
@@ -346,7 +346,7 @@ try:
     t = threading.Thread(target=lambda: box.update(u=hubmsg.updates(987654321, timeout=10)))
     t.start()
     time.sleep(0.5)
-    c, d = call("/capture", {"text": "@교무에이전트 내일 급식 뭐야"})
+    c, d = call("/capture", {"text": "@업무 에이전트 내일 급식 뭐야"})
     check("플롭 입력창에서 @이름 으로 에이전트에게 말한다", c == 200 and d["parts"] == [] and d["msg"]["agent"] == "classroom")
     t.join(12)
     m = hubmsg.incoming(box["u"][0]) if box.get("u") else None
@@ -380,7 +380,7 @@ try:
     check("끄기", wait_for(lambda: call("/controls?fresh=1")[1]["controls"][0]["state"] == "off"))
     check("없는 동작은 거절", call("/controls/lamp/explode", {})[0] == 409 and call("/controls/nope/start", {})[0] == 409)
     os.makedirs(tmp + "/llm")
-    json.dump({"app": "saegim", "kind": "saegim", "task": "글 쓰는 중", "started": time.time(), "pid": os.getpid()}, open(tmp + "/llm/saegim.1.json", "w"))
+    json.dump({"app": "mynote", "kind": "mynote", "task": "글 쓰는 중", "started": time.time(), "pid": os.getpid()}, open(tmp + "/llm/mynote.1.json", "w"))
     cfg = json.load(open(tmp + "/data/config.json")); cfg["llm_status_dir"] = tmp + "/llm"
     json.dump(cfg, open(tmp + "/data/config.json", "w"), ensure_ascii=False)
     check("로컬 모델이 지금 하는 일이 보인다", wait_for(lambda: (call("/controls")[1]["llm_now"] or [{}])[0].get("task") == "글 쓰는 중", 8))

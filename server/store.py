@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """플롭 상태 저장소 (SQLite). 서버를 껐다 켜도 남는다."""
 from __future__ import annotations
+import oops  # c1-1210
 import json, os, re, sqlite3, threading, time
 import hooks
 from datetime import datetime, timedelta
@@ -21,6 +22,17 @@ def _voiced(s, polite=True):
         return s
 
 STEPS = ["받음", "정리", "작업", "검토", "끝"]
+# a3-1210: 일(jobs.status) 상태 낱말은 이것뿐. 새 낱말이 필요하면 여기에 먼저 더하고 화면·앱도 함께 고친다.
+JOB_STATUSES = ("planning", "queued", "running", "done", "failed", "canceled")
+# 참고(검사는 안 함): 확인 카드 asks.status, 할 일 mine.status, 예약 sched.status
+ASK_STATUSES = ("pending", "allowed", "denied", "expired", "answered")
+MINE_STATUSES = ("open", "done", "dropped", "handed")
+
+
+def check_status(status):
+    if status not in JOB_STATUSES:
+        raise ValueError("모르는 일 상태 낱말: %r (store.JOB_STATUSES 에 없음)" % (status,))
+    return status
 KEEP_MINE_DAYS = 3  # 끝낸 "내가 할 일"을 화면에 남겨 두는 날 수
 KEEP_DONE_SEC = 8  # 끝난 일을 jobs 에 잠깐 남겨 화면이 마지막 단계를 보여 줄 시간
 
@@ -227,6 +239,108 @@ def server_alive(data_dir):
     return False
 
 
+class _Rows:
+    """polish3-1210: 자물쇠 안에서 다 읽어 둔 결과. 커서처럼 fetchall·fetchone·for·lastrowid·rowcount 를 쓴다."""
+    def __init__(self, cur):
+        self.lastrowid = cur.lastrowid
+        self.rowcount = cur.rowcount
+        self.description = cur.description
+        self._rows = cur.fetchall() if cur.description else []
+        self._i = 0
+
+    def fetchall(self):
+        r = self._rows[self._i:]
+        self._i = len(self._rows)
+        return r
+
+    def fetchone(self):
+        if self._i >= len(self._rows):
+            return None
+        self._i += 1
+        return self._rows[self._i - 1]
+
+    def fetchmany(self, size=1):
+        r = self._rows[self._i:self._i + size]
+        self._i += len(r)
+        return r
+
+    def __iter__(self):
+        return iter(self.fetchall())
+
+    def close(self):
+        pass
+
+
+class LockedDB:
+    """polish3-1210: sqlite 연결 하나를 여러 스레드가 함께 쓰므로, 부를 때마다 store.lock 을 잡고 결과를 다 읽어 돌려준다.
+    (조각마다 store.db.execute 를 바로 부르면 다른 스레드의 물음과 섞여 'another row available' 이 나거나 오래 멈췄다.)"""
+    def __init__(self, conn, lock):
+        object.__setattr__(self, "_c", conn)
+        object.__setattr__(self, "_lock", lock)
+
+    def execute(self, sql, args=()):
+        with self._lock:
+            return _Rows(self._c.execute(sql, args))
+
+    def executemany(self, sql, seq):
+        with self._lock:
+            return _Rows(self._c.executemany(sql, seq))
+
+    def executescript(self, script):
+        with self._lock:
+            return self._c.executescript(script)
+
+    def commit(self):
+        with self._lock:
+            return self._c.commit()
+
+    def __getattr__(self, name):
+        return getattr(self._c, name)
+
+    def __setattr__(self, name, value):
+        setattr(self._c, name, value)
+
+
+def _slow(t, sql):
+    """polish2-1210: 3초 넘게 걸린 DB 물음은 server.log 에 한 줄 (다음 멈춤의 까닭을 바로 알게)."""
+    d = time.time() - t
+    if d > 3:
+        try:
+            import sys
+            sys.stderr.write("[hub] 느린 DB %.1f초 %s: %s\n" % (d, threading.current_thread().name, " ".join(str(sql).split())[:160]))
+        except Exception as _oops_e:
+            oops.note(_oops_e)
+
+
+def _lockwatch(store, hold=20, every=600):
+    """polish2-1210: DB 자물쇠가 hold 초 넘게 잡혀 있으면 모든 스레드 위치를 server.log 에 남긴다(every 초에 한 번까지).
+    지켜보기만 하고 아무것도 바꾸지 않는다. HUB_LOCKWATCH=0 이면 끈다."""
+    if os.environ.get("HUB_LOCKWATCH") == "0":
+        return
+
+    def loop():
+        import sys
+        last = 0
+        while True:
+            time.sleep(10)
+            t = time.time()
+            if store.lock.acquire(timeout=hold):
+                store.lock.release()
+                continue
+            if time.time() - last < every:
+                continue
+            last = time.time()
+            try:
+                import faulthandler
+                sys.stderr.write("[hub] DB 자물쇠가 %d초 넘게 잡혀 있어요. 모든 스레드 위치:\n" % int(time.time() - t))
+                sys.stderr.flush()
+                faulthandler.dump_traceback(file=sys.stderr, all_threads=True)
+            except Exception as _oops_e:
+                oops.note(_oops_e)
+
+    threading.Thread(target=loop, name="lockwatch", daemon=True).start()
+
+
 class Store:
     def __init__(self, path: str, owner=False):
         """owner: 서버 자리(lock_server)를 잡은 서버가 만든다는 표시. 서버가 켜져 있는 data 를 다른 프로그램이 열 때는 하던 일을 되돌리지 않는다."""
@@ -249,6 +363,9 @@ class Store:
         self.db.execute("UPDATE done SET topic=(SELECT topic FROM jobs WHERE jobs.id=done.job_id) WHERE topic IS NULL AND job_id IS NOT NULL")
         self.lock = threading.RLock()
         self.cond = threading.Condition(self.lock)
+        self.db = LockedDB(self.db, self.lock)   # polish3-1210: 모든 store.db 부름이 같은 자물쇠를 거치게
+        if owner:
+            _lockwatch(self)   # polish2-1210: 자물쇠가 오래 잡히면 모든 스레드 위치를 server.log 에 남긴다
         self.listeners = []
         self.usage_fn = None  # usage.py 가 채움
         self.worker_fn = None  # 일꾼 상태("idle"|"busy"|"paused")를 돌려주는 함수
@@ -265,11 +382,17 @@ class Store:
     # ---- 기본 도구
     def q(self, sql, args=()):
         with self.lock:
-            return self.db.execute(sql, args).fetchall()
+            t = time.time()
+            r = self.db.execute(sql, args).fetchall()
+            _slow(t, sql)
+            return r
 
     def x(self, sql, args=()):
         with self.lock:
-            return self.db.execute(sql, args).lastrowid
+            t = time.time()
+            r = self.db.execute(sql, args).lastrowid
+            _slow(t, sql)
+            return r
 
     def changed(self):
         with self.cond:
@@ -277,23 +400,23 @@ class Store:
         for fn in list(self.listeners):
             try:
                 fn()
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
 
     def notify(self, kind, title, text, extra=None):
         """바깥 알림 통로로 한 줄 보낸다 (통로가 없으면 아무 일도 없음)."""
         for fn in list(self.notify_fns):
             try:
                 fn(kind, title, text, extra or {})
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
 
     def emit(self, event, data):
         for fn in list(self.emitters):
             try:
                 fn(event, data)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
 
     # ---- 대화
     def add_talk(self, role, text, done=True, att=None, extra=None):
@@ -491,8 +614,8 @@ class Store:
             if tag and not frm:   # "(프로젝트: MySite)" 는 제목 대신 어디서 왔는지로 남긴다
                 frm = re.sub(r"^\((프로젝트|project)\s*[:：]\s*|\)$", "", tag, flags=re.I).strip() or None
             title = rules.clean_title(title) or title
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         mid = self.x("INSERT INTO mine(title,frm,status,created,job_id,note) VALUES(?,?,?,?,?,?)",
                      (title[:80], frm, "open", time.time(), job_id, (note or "")[:300] or None))
         if not quiet:
@@ -535,6 +658,7 @@ class Store:
 
     def add_job(self, entry_id, raw, title, cat, plan, status="planning", body=None, front=False, size=None, want=None, need=None, lvl=None, uses=None,
                 kind=None, parent=None, after=None):
+        check_status(status)   # a3-1210
         with self.lock:
             if front:
                 pos = (self.q("SELECT MIN(pos) m FROM jobs")[0]["m"] or 0) - 1
@@ -566,6 +690,8 @@ class Store:
         for k in ("summary", "error"):   # voice-1203: 사람에게 보이는 한 줄
             if isinstance(f.get(k), str):
                 f[k] = _voiced(f[k])
+        if "status" in f:
+            check_status(f["status"])   # a3-1210
         if "plan" in f:
             f["plan"] = json.dumps(f["plan"], ensure_ascii=False)
         if isinstance(f.get("pick"), dict):
@@ -911,13 +1037,13 @@ class Store:
         if cur and cur.get("t"):
             d["step"] = str(cur["t"])[:80]
         if j.get("raw"):
-            d["asked"] = " ".join(str(j["raw"]).split())[:120]   # 처음에 맡긴 말 그대로
+            d["asked"] = " ".join(str(j["raw"]).split("\n\n아래 구분선 안은 바깥에서 들어온 글이에요")[0].split())[:120]   # 처음에 맡긴 말 그대로 (sig2-1210 바깥 신호는 첫 줄만)
         if j.get("parent"):
             p = self.job(j["parent"])
             if p:
                 d.update({"id": p["id"], "title": p["title"] or d["title"], "part": j["title"] or ""})
                 if p.get("raw"):
-                    d["asked"] = " ".join(str(p["raw"]).split())[:120]
+                    d["asked"] = " ".join(str(p["raw"]).split("\n\n아래 구분선 안은 바깥에서 들어온 글이에요")[0].split())[:120]   # sig2-1210
         return d
 
     def ask(self, aid):
@@ -1083,8 +1209,8 @@ class Store:
                 p = dispatch.job_process(j, n=1)
                 if p:
                     d["now"] = p[-1]
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         rep = _report_full(j.get("report"))
         if rep:
             d["report"] = rep   # 1.15 열어 보기: 근거·AI 가 마지막에 한 말(한국어)까지
@@ -1336,8 +1462,8 @@ class Store:
                             d["topic"] = p["name"]
                         elif p and p.get("state") == "maybe":
                             d.pop("topic", None)
-                    except Exception:
-                        pass
+                    except Exception as _oops_e:
+                        oops.note(_oops_e)
                 if r["id"] in waiting:
                     d["waiting"] = True
                 jobs.append(d)
@@ -1372,8 +1498,8 @@ class Store:
                         try:
                             import brief as _brief
                             d.update(_brief.public(more))
-                        except Exception:
-                            pass
+                        except Exception as _oops_e:
+                            oops.note(_oops_e)
                     src = more.get("src")
                     if isinstance(src, dict):   # v1.11.6: 플롭 밖에서 도는 AI 세션이 묻는 카드. 늘 직접 정한다.
                         d["src"] = {k: src[k] for k in ("app", "label", "where", "cwd", "mode") if src.get(k)}
@@ -1416,8 +1542,8 @@ class Store:
                         su = superpower.used(r["job_id"])
                         if su:
                             d["super"] = su
-                    except Exception:
-                        pass
+                    except Exception as _oops_e:
+                        oops.note(_oops_e)
                 done.append(d)
             usage = self.usage_fn(self) if self.usage_fn else {"week": None, "five": None, "gemini": 0, "days": self.done_days()}
             talk = self.talk_list()
@@ -1427,33 +1553,33 @@ class Store:
         if self.worker_fn:
             try:
                 out["worker"] = self.worker_fn()
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         if self.engines_fn:
             try:
                 out["engines"] = self.engines_fn()["engines"]
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         if self.notice_fn:
             try:
                 out["notice"] = self.notice_fn()
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         if self.ram_fn:
             try:
                 ram = self.ram_fn()
                 if ram:
                     out["ram"] = ram   # 램이 모자라 새 일을 늦추는 중 (v1.11.4). 여유로우면 이 항목이 없다
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         if self.wait_fn:
             try:
                 waits = self.wait_fn() or {}
                 for d in out["jobs"]:
                     if d.get("status") == "queued" and waits.get(d["id"]):
                         d["wait_why"] = waits[d["id"]]
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         return out
 
     def done_days(self, n=7):

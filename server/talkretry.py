@@ -17,6 +17,7 @@
 - 기록: kv talk_retry {답 줄 번호: {n, at, new, ok}}.
 """
 from __future__ import annotations
+import oops  # c1-1210
 import json, re, threading, time
 
 LINK_RE = re.compile(r"https?://\S+", re.I)
@@ -30,8 +31,8 @@ GAP = 1800           # 같은 줄은 평상시 30분 간격
 MAX_TRIES = 3
 WAIT_ANSWER = 20 * 60
 NOTE = "\n\n(한도가 풀려 대화 아래쪽에 다시 답했어요)"
-LIMIT_TAIL = " 한도가 풀리면 저절로 다시 읽고 답해 드릴게요."
-LIMIT_TAIL_PLAIN = " 한도가 풀리면 저절로 다시 답해 드릴게요."
+LIMIT_TAIL = " 한도가 풀리면 저절로 다시 읽고 답할게요."
+LIMIT_TAIL_PLAIN = " 한도가 풀리면 저절로 다시 답할게요."
 
 _wake = threading.Event()
 _reset_gap = threading.Event()
@@ -90,8 +91,8 @@ def _full_q(me_row):
                 lines = ["- 사진: " + os.path.join(base, p) for p in pics if p]
                 if lines:
                     return text + ATT_MARK + "\n".join(lines)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
     att = me_row["att"] if "att" in me_row.keys() else None
     if att and str(att).lstrip().startswith(("- 사진:", "- 음성:", "- 문서:", "- 영상")):
         return text + ATT_MARK + str(att)
@@ -212,8 +213,8 @@ def _attach_same_thread(store, old_tid, new_tid):
         th = dispatch.thread_of(store, "talk", int(old_tid))
         if th:
             dispatch.attach(store, "talk", int(new_tid), int(th))
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
 
 
 def retry_one(worker, tid, q, wait=WAIT_ANSWER, sleep=time.sleep):
@@ -243,8 +244,8 @@ def retry_one(worker, tid, q, wait=WAIT_ANSWER, sleep=time.sleep):
         if d and d.get("bare"):
             worker.drops[new] = d
             forced, hint = True, "drop"
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     worker.talk_q.put((new, q, "app", forced, None, hint))
     end = time.time() + wait
     row = None
@@ -260,8 +261,8 @@ def retry_one(worker, tid, q, wait=WAIT_ANSWER, sleep=time.sleep):
         st.x("DELETE FROM talk WHERE id=?", (new,))
         try:
             st.x("DELETE FROM thread_items WHERE kind='talk' AND ref=?", (new,))
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         log = _log(st)
         rec = dict(log.get(str(tid)) or rec)
         rec["n"] = prev_n   # 한도 때문에 못 한 차례는 MAX_TRIES 를 깎지 않는다
@@ -318,8 +319,8 @@ def loop(worker):
         _reset_gap.clear()
         try:
             tick(worker, ignore_gap=rg)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         _wake.wait(EVERY)
 
 

@@ -8,18 +8,18 @@ card (POST /agent/send 의 card)
   {"v":1, "title":"메모리가 빠듯해요", "sub":"32GB 중 2.6GB 남음", "tone":""|"warn"|"bad",
    "big":{"value":"8","unit":"%","label":"여유"},
    "stats":[{"label":"끝난 일","value":"9","unit":""}]            # 3개까지
-   "rows":[{"time":"09:10","end":"09:55","title":"1-4 미술","sub":"미술실","tag":"1교시","tone":""}]   # 12개까지
+   "rows":[{"time":"09:10","end":"09:55","title":"1-4 과학","sub":"과학실","tag":"1교시","tone":""}]   # 12개까지
    "meter":{"label":"메모리 여유","value":8,"note":"2.6GB","tone":"bad"},   # value 0~100
    "note":"한 줄 덧말", "open":{"label":"자세히","path":"/today"},
    "sections":[{"title":"요점","sub":"","lines":["한 줄", ...]},                       # addons-1210 sections: 6개까지
-               {"title":"새로 넣은 일정","rows":[{"tag":"12/15 화","title":"수행평가 입력 마감","sub":"미술 · 꼭 할 일","tone":"warn"}]}]}
+               {"title":"새로 넣은 일정","rows":[{"tag":"12/15 화","title":"수행평가 입력 마감","sub":"과학 · 꼭 할 일","tone":"warn"}]}]}
   sections 는 요약·일정·안내처럼 제목 있는 묶음. 묶음마다 lines(글 줄, 12개까지)나 rows(위 rows 와 같은 모양, 20개까지).
   단추는 지금처럼 options 로 보낸다. 누르면 카드가 한 줄 결과로 바뀌는 것은 화면 몫.
 
 오늘 자료 (POST /agent/today, 같은 날 다시 보내면 그 에이전트 몫만 바뀐다)
   {"agent":"classroom", "day":"2026-11-30", "title":"학교",
    "weather":{"temp":4,"low":3,"high":14,"text":"구름 조금"},
-   "line":[{"time":"09:10","end":"09:55","title":"1-4 미술","sub":"미술실","tag":"1교시"}],   # 오늘 세로 줄에 끼는 시간
+   "line":[{"time":"09:10","end":"09:55","title":"1-4 과학","sub":"과학실","tag":"1교시"}],   # 오늘 세로 줄에 끼는 시간
    "due":[{"title":"독서기록장 제출","day":"2026-11-30","time":null,"sub":"봉사상"}],        # 챙길 것
    "facts":[{"label":"급식","value":"삼겹모듬구이","more":["쌀밥","미역국"]},{"label":"메모리 여유","value":"35%","tone":""}],
    "note":"시간표 바뀜: 5교시 → 6교시"}

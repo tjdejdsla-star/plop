@@ -68,7 +68,7 @@ print("1. 작성칸 알아듣기(넓게 잡지 않기)")
 for t in ("매일 아침 학부모 메일만 골라 알려 주는 에이전트 만들어 줘", "내 기능에 저녁마다 내일 일정 정리 붙여 줘",
           "마감 앞둔 일 알려 주는 걸 기능으로 붙여 줘", "주식 뉴스 모아 주는 봇 하나 만들어 줘"):
     check("기능 부탁: %s" % t, addonplan.wants(t))
-for t in ("plop 에 에이전트 화면 추가해 줘", "플랜트덱 앱에 카드 기능 추가해 줘", "에이전트가 뭐야?", "내 기능 어떻게 써?",
+for t in ("plop 에 에이전트 화면 추가해 줘", "식물 카드 앱에 카드 기능 추가해 줘", "에이전트가 뭐야?", "내 기능 어떻게 써?",
           "로봇 청소기 사 줘", "보고서 만들어 줘", "학부모 메일 정리해 줘"):
     check("기능 부탁 아님: %s" % t, not addonplan.wants(t))
 
@@ -176,7 +176,7 @@ inner = Inner()
 addonplan.wrap_capture(st, inner)
 out = inner.capture("학부모 메일 정리해 줘", "app")
 check("기능 부탁이 아니면 그대로", out.get("inner") and inner.got == ["학부모 메일 정리해 줘"])
-out = inner.capture("매일 아침 학부모 메일만 골라 알려 주는 에이전트 만들어 줘 (프로젝트: 학교 업무)", "app")
+out = inner.capture("매일 아침 학부모 메일만 골라 알려 주는 에이전트 만들어 줘 (프로젝트: 회사 일)", "app")
 check("바로 한 줄 답", out.get("addon_plan") and out["talk"]["reply_id"], out)
 pid = out["addon_plan"]
 for _ in range(50):

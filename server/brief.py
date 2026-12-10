@@ -23,6 +23,7 @@
 """
 from __future__ import annotations
 
+import oops  # c1-1210
 import json, re
 
 import config
@@ -87,8 +88,8 @@ def skip(store, parts):
             jid = p.get("id") if isinstance(p, dict) else p
             if isinstance(jid, int) and not isinstance(jid, bool):
                 store.set(KEY % jid, {"make": False, "skip": True})
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
 
 
 def _topic_on(store, topic):
@@ -106,8 +107,8 @@ def _undo_default(rec, j):
         import worksite
         if worksite.on() and (j.get("need") == "code" or rec.get("fix")):
             return "따로 떼어 낸 자리에서 만들고, 끝남 창의 되돌리기 단추로 되돌려요."
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return "새 파일만 생겨요. 필요 없으면 지우지 않고 정리대기로 옮겨요."
 
 
@@ -126,8 +127,8 @@ def card(store, j, rec):
         est_text = e.get("text") or ""
         if e.get("warn"):
             est_text += " · 남은 한도보다 많을 수 있어요"
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     rows = [rec.get("goal") or _s(j.get("title"), 60),
             rec.get("better") or "따로 보이지 않아요.",
             rec.get("scope") or "맡긴 일 안에서만 새로 만들어요.",
@@ -144,8 +145,8 @@ def _put_aside(worker, store, top, rec, why):
         try:
             import memo
             memo.capture(store, str(top.get("raw") or top.get("title") or ""), src="brief")
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         store.note(top["id"], why, quiet=True)
     if top["status"] not in ("canceled", "done"):
         worker.cancel(top["id"])

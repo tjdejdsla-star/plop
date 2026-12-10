@@ -94,7 +94,8 @@ check("일하는 AI 지시문에 수준 한 줄", "처음 쓰는 사람" in g.pr
 
 print("2. 플롭에서 (가짜 Claude)")
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub115r-"))
-PORT = 8963
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
            HUB_AGY=tmp + "/none", HUB_CODEX=tmp + "/none", HUB_CARDS=HERE + "/../cards.json", PYTHONDONTWRITEBYTECODE="1",

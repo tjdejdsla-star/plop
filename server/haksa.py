@@ -15,6 +15,8 @@
 - GET /today?day= 와 state.today 에도 "haksa" 가 붙는다. 아이폰 앱은 이 칸으로 학사일정을 그린다(모르는 칸은 옛 앱이 무시한다).
 """
 from __future__ import annotations
+import oops  # c1-1210
+import safefile  # a1-1210
 
 import json, os, re, threading, time, urllib.parse, urllib.request
 from datetime import date, timedelta
@@ -89,11 +91,8 @@ def _days(s):
 def _save():
     lo, hi = (date.today() - timedelta(days=400)).isoformat(), (date.today() + timedelta(days=400)).isoformat()
     _cache["days"] = {k: v for k, v in _cache["days"].items() if lo <= k <= hi}
-    tmp = _path() + ".tmp"
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(_cache, f, ensure_ascii=False)
-        os.replace(tmp, _path())
+        safefile.write_json(_path(), _cache)
     except OSError:
         pass
 
@@ -191,8 +190,8 @@ def _fill(s):
         if got and _store is not None:
             try:
                 _store.changed()
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
 
 
 def _get(path, params):
@@ -292,8 +291,8 @@ def install(srv):
             try:
                 if store.get("haksa_school") != s:
                     store.set("haksa_school", s)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         return orig_put(agent, day, data, label=label)
     store.today_put = today_put
 

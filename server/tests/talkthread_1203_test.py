@@ -1,8 +1,17 @@
 """talkthread-1203 시험: 대화 말풍선에 이어진 줄이 붙는가. 쓰기: python3 test_talkthread.py <hub 폴더> <db 경로>"""
-import sys, json
-sys.path.insert(0, sys.argv[1])
+import sys, json, os, tempfile
+HUB = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, HUB)
 import store as S, dispatch as D
-st = S.Store(sys.argv[2])
+if len(sys.argv) > 2:
+    st = S.Store(sys.argv[2])
+else:   # polish5-1210: 인자 없이 돌리면 임시 DB 에 줄·일·말을 만들어 혼자 돈다
+    st = S.Store(os.path.join(tempfile.mkdtemp(prefix="talkthread-"), "hub.db"))
+    D.ensure(st)
+    _t = D.new_thread(st, "시험 줄")
+    _tid = _t["id"] if isinstance(_t, dict) else int(_t)
+    D.attach(st, "talk", st.add_talk("me", "줄에 붙은 앞 말"), _tid)
+    D.attach(st, "job", st.add_job(None, "시험 일", "시험 일", "code", []), _tid)
 ok = fail = 0
 def check(c, what):
     global ok, fail

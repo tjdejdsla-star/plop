@@ -7,7 +7,8 @@ import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub112-"))
-PORT = 8966
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
 SESS = tmp + "/sessions"
@@ -87,7 +88,7 @@ def job(jid):
 srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
 try:
-    check("버전 1.12", call("/health")[1]["version"].startswith("1.12"))
+    check("버전 1.12 이상", tuple(int(x) for x in call("/health")[1]["version"].split(".")[:2]) >= (1, 12))  # polish-1210 버전이 올라가 1.12 로 시작할 수 없음 → 이상으로
 
     print("1. Mac 의 파일 찾기는 AI 없이 바로")
     st, r = call("/capture", {"text": "판화 활동지 찾아줘"})
@@ -123,7 +124,7 @@ try:
     qj = r["quick"]["job"]
     check("일 목록(state.jobs)에 보이지 않는다", all(j["id"] != qj for j in call("/state")[1]["jobs"]))
     t = talk_done(r["talk"]["reply_id"])
-    check("답이 말풍선에 온다 (파일 줄 없이): " + " ".join((t or {}).get("text", "").split())[:30], t and "처리함" in t["text"] and "파일:" not in t["text"] and not t.get("failed"))
+    check("답이 말풍선에 온다 (파일 줄 없이): " + " ".join((t or {}).get("text", "").split())[:30], t and "처리했어요" in t["text"] and "파일:" not in t["text"] and not t.get("failed"))  # polish-1210 voice-1203 해요체(처리함→처리했어요)
     check("말풍선에 가벼운 일 표시", (t.get("extra") or {}).get("quick", {}).get("state") == "done")
     check("가볍게 시작했다 (딸린 도구 묶음을 읽지 않음)", open(WORK + "/quick.log").read().startswith("strict"))
     check("일 기록은 끝남", job(qj)["status"] == "done")

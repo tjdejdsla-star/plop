@@ -5,6 +5,7 @@ account.py 의 WS 를 떼어 와 주인 쪽(가면 없이 보내기)을 더했�
 """
 from __future__ import annotations
 
+import oops  # c1-1210
 import base64
 import hashlib
 import os
@@ -14,7 +15,7 @@ import struct
 import threading
 from urllib.parse import urlparse
 
-GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC11B65"
+GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 MAX_FRAME = 1 << 20
 
 
@@ -74,7 +75,7 @@ class WS:
             raise WSClosed("handshake %s" % status, status=code, body=rest.decode("utf-8", "replace")[:300])
         hdrs = {l.split(b":", 1)[0].strip().lower(): l.split(b":", 1)[1].strip()
                 for l in head.split(b"\r\n")[1:] if b":" in l}
-        if hdrs.get(b"sec-websocket-accept", b"").decode() != _accept_of(key) and os.environ.get("PLOP_WS_LAX") != "1":
+        if hdrs.get(b"sec-websocket-accept", b"").decode() != _accept_of(key):
             sock.close()
             raise WSClosed("bad accept")
         ws = cls(sock, client=True)
@@ -153,8 +154,8 @@ class WS:
                 code = struct.unpack("!H", data[:2])[0] if len(data) >= 2 else 1005
                 try:
                     self.send(data[:2], opcode=8)
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
                 raise WSClosed("closed %d %s" % (code, data[2:].decode("utf-8", "replace")), code=code)
             if op == 9:
                 self.send(data, opcode=10)
@@ -172,14 +173,14 @@ class WS:
     def close(self, code=1000, reason=""):
         try:
             self.send(struct.pack("!H", code) + reason.encode("utf-8")[:120], opcode=8)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         self.closed = True
         try:
             self.sock.shutdown(socket.SHUT_RDWR)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         try:
             self.sock.close()
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)

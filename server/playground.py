@@ -26,6 +26,8 @@
 server.py 에는 install 한 줄만 붙인다(없거나 잘못돼도 plop 은 그대로 돈다).
 """
 from __future__ import annotations
+import oops  # c1-1210
+import safefile  # a1-1210
 import html, json, os, re, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -230,10 +232,7 @@ def board(name):
 def save_board(b):
     os.makedirs(_data(), exist_ok=True)
     p = os.path.join(_data(), b["name"] + ".json")
-    tmp = p + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(b, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, p)
+    safefile.write_json(p, b, indent=1)
 
 
 # ------------------------------------------------------------ 지시 만들기
@@ -326,8 +325,8 @@ def send(store, worker, name, raw, note=""):
         say = "앱 원본은 담당이 한 곳에서만 고쳐서, 고칠 거리로 적어 두었어요(%d곳). 다음 판에 들어가요." % len(ch)
         try:
             store.msg_send("plop", "%s\n\n%s" % (say, text), label="플롭", level=5, quiet=True)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         return {"ok": True, "say": say, "text": text, "draft": "drafts/" + fn, "n": len(ch)}
     jobs = []
     text = instruction(b, ch, note, one_line=True)
@@ -416,8 +415,8 @@ def make(store, worker, about):
             try:
                 import card as C
                 card = C.clean_card(card) or card
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             store.msg_send("plop", "'%s' 판을 만들었어요. 값을 만진 뒤 '맡기기'를 누르면 그대로 고쳐요." % b["title"],
                            label="플롭", card=card, open="/playground/b/" + b["name"])
         except Exception as e:
@@ -427,7 +426,7 @@ def make(store, worker, about):
                 _making.pop(about, None)
 
     threading.Thread(target=run, daemon=True).start()
-    return {"ok": True, "busy": True, "say": "판을 만들고 있어요. 다 되면 알려 드려요."}
+    return {"ok": True, "busy": True, "say": "판을 만들고 있어요. 다 되면 알릴게요."}
 
 
 # ------------------------------------------------------------ 화면
@@ -535,12 +534,12 @@ PREVIEW_PLOP = """
  <div style="padding:0 calc(var(--side)*1px)">
   <div style="font-size:12px;color:var(--pmute);font-weight:600;padding:calc(var(--gap)*1px - 18px) 4px 8px">하는 중</div>
   <div class=slab id=s1 style="background:var(--pcard);border-radius:calc(var(--radius)*1px);padding:0 calc(var(--pad)*1px)">
-   <div class=r style="height:calc(var(--rowH)*1px);display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--pline)"><i class=dot></i><span>수행평가 채점 기준 고치기</span><span style="margin-left:auto;color:var(--pmute);font-size:13px">2분</span></div>
+   <div class=r style="height:calc(var(--rowH)*1px);display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--pline)"><i class=dot></i><span>가계부 앱 글씨 키우기</span><span style="margin-left:auto;color:var(--pmute);font-size:13px">2분</span></div>
    <div class=r style="height:calc(var(--rowH)*1px);display:flex;align-items:center;gap:10px"><i class=dot style="opacity:.35"></i><span>전시회 포스터 문구</span><span style="margin-left:auto;color:var(--pmute);font-size:13px">차례</span></div>
   </div>
   <div style="font-size:12px;color:var(--pmute);font-weight:600;padding:calc(var(--gap)*1px) 4px 8px">끝낸 일</div>
   <div class=slab id=s2 style="background:var(--pcard);border-radius:calc(var(--radius)*1px);padding:calc(var(--pad)*1px)">
-   <div style="font-weight:600;margin-bottom:4px">학부모 상담 일정표</div>
+   <div style="font-weight:600;margin-bottom:4px">고객 미팅 일정표</div>
    <div style="color:var(--pmute);font-size:13px;line-height:1.45">상담 신청 14명을 요일별로 나눠 표로 만들었어요.</div>
   </div>
  </div>

@@ -9,11 +9,13 @@ os.environ.pop("HUB_FEEDBACK_MODE", None)   # 기본값(job) 으로 돈다
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub1115-"))
-PORT = 8955
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
            HUB_AGY=tmp + "/none", HUB_CODEX=tmp + "/none", HUB_CARDS=HERE + "/../cards.json", PYTHONDONTWRITEBYTECODE="1",
-           HUB_SELF_RESTART="0")   # 시험 서버가 Mac 의 진짜 플롭을 다시 켜지 않게
+           HUB_SELF_RESTART="0",   # 시험 서버가 Mac 의 진짜 플롭을 다시 켜지 않게
+           HUB_FIXWS="0")   # polish-1210 12-03 부터 고치기 일은 코드 옆 사본(plop-고치기사본)·샌드박스에서 돌아 models.log 가 Work 에 안 남고 진짜 코드에 합쳐짐 → 이 시험은 예전 길로
 env.pop("HUB_PARALLEL", None)
 os.makedirs(tmp + "/Work")
 os.makedirs(tmp + "/data")
@@ -78,13 +80,13 @@ srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=sub
 srv.stdout.readline()
 try:
     print("1. 플롭을 고쳐 달라는 말은 적어만 두지 않고 바로 일로")
-    check("버전 1.11.5", call("/health")[1]["version"] == "1.11.5")
+    check("버전 1.11.5 이상", tuple(int(x) for x in call("/health")[1]["version"].split(".")[:3]) >= (1, 11, 5))  # polish-1210 버전이 올라가 정확히 1.11.5 일 수 없음 → 이상으로
     c, d = call("/capture", {"text": "플롭 피드백: 끝낸 일 목록 글씨를 키워 주세요"})
     check("일로 올라간다", c == 200 and len(d["parts"]) == 1 and d["parts"][0].get("fix") is True and not d.get("feedback"))
     j1 = d["parts"][0]["id"]
     check("'플롭 고치기' 일로 표시된다", (job(j1)["body"] or "").startswith("[플롭 고치기] "))
     fb = call("/feedback")[1]["items"]
-    check("피드백 목록에는 '바로 고치는 중'으로 남는다", fb and fb[-1]["status"] == "taken" and ("#%d" % j1) in (fb[-1].get("note") or ""))
+    check("피드백 목록에는 '바로 고치는 중'으로 남는다", fb and fb[-1]["status"] == "taken" and "바로 고치는 중" in (fb[-1].get("note") or ""))  # polish-1210 split-1210 부터 메모에 일 번호(#N)를 안 적음
     check("끝까지 처리된다", done(j1))
     check("일하는 AI 가 플롭 고치기 안내를 받는다", any(l[1] == "fix" for l in log_lines()))
 
@@ -96,8 +98,8 @@ try:
 
     n_jobs = len(call("/state")[1]["jobs"])
     call("/capture", {"text": "글씨가 작아 보여"})   # 바로 답하는 AI 가 플롭 의견이라고 넘긴 것
-    check("바로 답하기에서 넘어온 플롭 의견도 일로",
-          wait_for(lambda: any("플롭을 고치는 일로" in (t.get("text") or "") for t in call("/state")[1]["talk"])))
+    check("바로 답하기에서 넘어온 플롭 의견도 일로",   # polish-1210 voice-1203 앱 이름을 'plop' 으로(플롭을→plop 을)
+          wait_for(lambda: any("plop 을 고치는 일로" in (t.get("text") or "") for t in call("/state")[1]["talk"])))
     st = call("/state")[1]
     check("일 목록에 보인다", len(st["jobs"]) > n_jobs or any(j["title"] for j in st.get("done", [])))
 
@@ -127,7 +129,8 @@ try:
     je = call("/capture", {"text": "간단히 메모 정리 level=easy", "mode": "task"})[1]["parts"][0]["id"]
     check("가벼운 일은 Sonnet", done(je) and any(l[0] == "sonnet" for l in log_lines()))
     open(LOG, "w").close()
-    jh = call("/capture", {"text": "Fable한도 어려운 큰일 분석 level=hard", "mode": "task"})[1]["parts"][0]["id"]
+    # polish-1210 12-03 분배표: Fable 은 어렵고 큰 '판단(think)' 일에만 → 일의 성격 need=think 를 적어 줌
+    jh = call("/capture", {"text": "Fable한도 어려운 큰일 분석 level=hard need=think", "mode": "task"})[1]["parts"][0]["id"]
     check("어렵고 큰 일은 먼저 Fable 로", wait_for(lambda: any(l[0] == "fable" for l in log_lines())))
     check("Fable 한도가 차면 Claude 를 쉬게 하지 않고 Opus 로 이어서 끝낸다", done(jh) and [l[0] for l in log_lines()][-1] == "opus")
     check("까닭이 일 기록에 남는다", "Fable 한도가 다 돼서 Opus" in (job(jh).get("notes") or "") if isinstance(job(jh).get("notes"), str)
@@ -135,7 +138,7 @@ try:
     eng = next(e for e in call("/engines")[1]["engines"] if e["name"] == "claude")
     check("쉬는 모델이 엔진 현황에 보인다", "fable" in (eng.get("models_cool") or {}) and not eng.get("cool"))
     open(LOG, "w").close()
-    jh2 = call("/capture", {"text": "또 어려운 큰일 분석 level=hard", "mode": "task"})[1]["parts"][0]["id"]
+    jh2 = call("/capture", {"text": "또 어려운 큰일 분석 level=hard need=think", "mode": "task"})[1]["parts"][0]["id"]
     check("다음 큰 일은 처음부터 Opus", done(jh2) and [l[0] for l in log_lines()] == ["opus"])
     check("고른 모델이 pick 에 적힌다", (job(jh2).get("pick") or {}).get("model") == "opus")
     jm = call("/capture", {"text": "보통 정리 level=normal", "mode": "task"})[1]["parts"][0]["id"]

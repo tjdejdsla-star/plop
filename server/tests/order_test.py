@@ -56,7 +56,7 @@ st.update_job(b, quiet=True, status="running")
 check("하는 중인 일은 옮기지 않는다", not w._reorder(b, "first", "x") and line() == [a, c, d])
 
 # 같은 스레드(줄)의 일끼리는 순서를 뒤집지 않는다: 뒤 일이 앞 결과를 이어받기 때문
-t = D.new_thread(st, "통신문", "학교 업무")
+t = D.new_thread(st, "통신문", "회사 일")
 D.attach(st, "job", c, t)
 D.attach(st, "job", d, t)
 check("같은 스레드의 앞 일은 앞지르지 않는다", not w._reorder(d, "first", "x") and line() == [a, c, d], line())
@@ -77,7 +77,8 @@ g = add("사")
 check("미션으로 나뉜 일 앞에 세우면 그 첫 미션 앞", w._reorder(g, p, "먼저 필요해서") and line()[:4] == [g, p, m1, m2], line())
 
 # ---------------------------------------------------------------- 2) 받은 글에서부터 (가짜 AI 가 order 를 적어 준다)
-PORT = 8994
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
            FAKE_SLOW="1", PYTHONDONTWRITEBYTECODE="1")

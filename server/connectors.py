@@ -16,6 +16,8 @@
     python3 connectors.py status    지금 상태 보기
 """
 from __future__ import annotations
+import oops  # c1-1210
+import safefile  # a1-1210
 import json
 import os
 import re
@@ -437,22 +439,22 @@ def _init_of(binary, strict, wait=45):
                 if hit:
                     got["v"] = hit
                     return
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
 
     th = threading.Thread(target=read, daemon=True)
     th.start()
     try:
         p.stdin.write("ok\n")
         p.stdin.close()
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     th.join(wait)
     try:
         p.kill()
         p.wait(5)
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return got["v"]
 
 
@@ -516,10 +518,7 @@ def _raw():
 
 def _save(data):
     os.makedirs(config.DATA, exist_ok=True)
-    tmp = _path() + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, _path())
+    safefile.write_json(_path(), data, indent=1)
     _CACHE.update(mtime=None, data=None)
 
 

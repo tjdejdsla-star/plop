@@ -28,7 +28,8 @@ def ok(cond, what):
 # 1) claude -p 는 되묻는 도구를 쓰지 못한다 (답이 오지 않아 1차가 헛돌았음)
 got = {}
 claude_code.CliRun = lambda eng, req, cmd, **kw: got.setdefault("cmd", cmd)
-fake = types.SimpleNamespace(bin=lambda: "claude", conf={}, env=lambda r: {})
+fake = types.SimpleNamespace(bin=lambda: "claude", conf={}, env=lambda r: {},
+                             _kit=lambda r: {"settings": None, "claudeai": True, "schema": None, "note": ""})   # polish-1210 harness-1203 이 start() 에 self._kit 을 더함 → 가짜 엔진에도 (kit 없을 때의 기본값)
 os.makedirs(tmp + "/data/run", exist_ok=True)
 claude_code.ClaudeCode.start(fake, Req("work", "x", system="s", tools="full", job_id=1, hub_url="http://127.0.0.1:1", data_dir=tmp + "/data", here=tmp))
 cmd = got["cmd"]

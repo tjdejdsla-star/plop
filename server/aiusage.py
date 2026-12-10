@@ -12,6 +12,8 @@ state.usage.plans = [{ai, name, kind, plan, state, windows:[{name, pct, reset?, 
   Codex   `codex app-server` 의 account/rateLimits/read (공식 문서 모양. 이 Mac 에는 codex 가 없어 가짜 프로그램으로만 시험)
 """
 from __future__ import annotations
+import oops  # c1-1210
+import sys  # new1-1210
 import json, subprocess, threading, time
 from datetime import datetime
 
@@ -217,8 +219,8 @@ def refresh(store, force_account=False):
                     new[name] = dict(got, at=time.time())
                     if old_acct and new_acct and old_acct != new_acct:
                         _handle_switch(store, eng, name, old_acct, new_acct)
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
                 if eng.type == "claude_code":   # usagefix-1203: plop 이 Claude 를 돌리지 않을 때도 한도를 새로 받는다
                     try:
                         import usage
@@ -228,8 +230,8 @@ def refresh(store, force_account=False):
                             after = {k: store.get(usage.limit_key(k, name)) for k in ["five", "week"] + list(store.get(k_kinds) or [])}
                             if {k: (v or {}).get("pct") for k, v in before.items()} != {k: (v or {}).get("pct") for k, v in after.items()}:
                                 store.changed()
-                    except Exception:
-                        pass
+                    except Exception as _oops_e:
+                        oops.note(_oops_e)
             store.set(KV, new)
             def shown(d):
                 return {k: {x: y for x, y in v.items() if x != "at"} for k, v in d.items()}
@@ -250,14 +252,14 @@ def _handle_switch(store, eng, name, old_acct, new_acct):
             store.set("engine_cool", cool)
         if store.get("limit_wait"):
             store.set("limit_wait", None)
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     try:
         sess = store.get("talk_session") or {}
         if sess.get("engine") == name:
             store.set("talk_session", {})
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     try:
         if eng.type == "agy":
             from engines import agy as _agy
@@ -265,13 +267,13 @@ def _handle_switch(store, eng, name, old_acct, new_acct):
         elif eng.type == "claude_code":
             from engines import claudewarm as _cw
             _cw.close_all()
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     if callable(ON_SWITCH):
         try:
             ON_SWITCH(name, old_acct, new_acct)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
 
 
 def _kind(eng):
@@ -356,4 +358,9 @@ def public(store, usage, month0, wk0):
             d["account"] = acct
             d["plan"] = acct.split("@", 1)[0].strip() or acct
         out.append(d)
+    try:   # new1-1210: 지금 속도면 언제 닿는지(windows[].hit·hitSay, plans[].say)
+        import pace
+        pace.decorate(store, out, now)
+    except Exception as e:
+        sys.stderr.write("[hub] pace %s\n" % type(e).__name__)
     return out

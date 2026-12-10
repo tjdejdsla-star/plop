@@ -7,7 +7,8 @@ import json, os, shutil, sqlite3, subprocess, sys, tempfile, time, urllib.reques
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hubtune-"))
-PORT = 8983
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
 LAB = WORK + "/작업실"

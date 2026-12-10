@@ -11,6 +11,8 @@
 혼자 돌리기: python3 tidyweek.py [--json]
 끄기: config "tidyweek": {"off": true} (세기도 멈춤). 앱 원본 자리: config tidyweek.app_dirs (기본 ../hub-ios 가 있으면 그것)
 """
+import oops  # c1-1210
+import safefile  # a1-1210
 import ast
 import datetime
 import hashlib
@@ -79,11 +81,8 @@ def flush():
     keep = sorted(days)[-(WINDOW_DAYS + 7):]
     d["days"] = {k: days[k] for k in keep}
     d.setdefault("since", day)
-    tmp = _hits_path() + ".tmp"
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(d, f, ensure_ascii=False)
-        os.replace(tmp, _hits_path())
+        safefile.write_json(_hits_path(), d)
     except OSError:
         pass
 
@@ -123,8 +122,8 @@ def install(srv):
                 time.sleep(600)
                 try:
                     flush()
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
         threading.Thread(target=loop, daemon=True).start()
         import atexit
         atexit.register(flush)

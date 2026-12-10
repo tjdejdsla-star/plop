@@ -8,6 +8,7 @@ Claude Code 가 이 프로그램의 approve 도구를 부른다. 이 프로그�
 
 환경 변수: HUB_URL (예: http://127.0.0.1:8787), HUB_JOB_ID
 """
+import oops  # c1-1210
 import json, os, sys, time, urllib.request, urllib.error
 
 HUB = os.environ.get("HUB_URL", "http://127.0.0.1:8787").rstrip("/")
@@ -43,8 +44,8 @@ def _sbx_check(tool_name, tool_input):
         with open(sb.get("log") or os.devnull, "a", encoding="utf-8") as f:
             f.write(json.dumps(dict({"at": time.time(), "ok": ok, "why": why, "command": str(tool_input.get("command") or "")[:400]},
                                     **({"super": True} if sup else {})), ensure_ascii=False) + "\n")
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     if ok:
         return None
     try:

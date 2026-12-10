@@ -9,7 +9,8 @@ HUB = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub451-"))
 DATA = os.path.join(tmp, "data")
 os.makedirs(DATA)
-PORT = 8981
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 now = time.time()
 
@@ -36,7 +37,7 @@ AGY_DATA = {"command": {"data": {"groups": [
 ]}}}
 CLAUDE_USAGE = (
     "Current session: 14% used · resets 11pm (Asia/Seoul)\n"
-    "Current week (all models): 32% used · resets Dec 10 at 1am (Asia/Seoul)\n"
+    "Current week (all models): 32% used · resets " + time.strftime("%b ", time.localtime(now + 2 * 86400)) + str(time.localtime(now + 2 * 86400).tm_mday) + " at 1am (Asia/Seoul)\n"  # polish-1210 날짜를 박아 두면 그날이 지나 깨짐
 )
 
 fake_agy = prog("agy", (

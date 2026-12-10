@@ -20,6 +20,7 @@
 설정(data/config.json 의 "many"): on(false 면 끔), max(한 번에 묻는 AI 수 2~4, 기본 3)
 """
 from __future__ import annotations
+import oops  # c1-1210
 import json, os, re, threading, time
 
 import config
@@ -153,8 +154,8 @@ def pool():
         try:
             if eng.available():
                 ok.append((eng, model))
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     return ok
 
 
@@ -318,8 +319,8 @@ def capture(worker, text, src, many=None, att=""):
     try:
         import estimate
         out["talk"]["estimate"] = estimate.for_talk(store, [e.name for e, _ in cands])
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     threading.Thread(target=_run, args=(worker, me, rids, q_full, src, cands, req.get("kind"), web), daemon=True).start()
     return out
 

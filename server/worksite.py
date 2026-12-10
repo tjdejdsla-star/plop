@@ -26,6 +26,8 @@ API (worksite.install 이 붙인다)
   python3 worksite.py open <저장소 안 경로> <일 번호>     자리를 열고 경로를 알려 준다(이미 있으면 그 자리)
 """
 from __future__ import annotations
+import oops  # c1-1210
+import safefile  # a1-1210
 
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import fcntl, json, os, re, shutil, subprocess, sys, threading, time
@@ -80,10 +82,7 @@ def load(jid, data=None):
 def save(rec, data=None):
     p = rec_path(rec["job"], data)
     os.makedirs(os.path.dirname(p), exist_ok=True)
-    tmp = p + ".tmp%d" % os.getpid()
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(rec, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, p)
+    safefile.write_json(p, rec, indent=1)
 
 
 class _flock:
@@ -156,12 +155,65 @@ def exempt(path):
         for sub in (config.drafts(), config.get().get("trash") or "_정리대기"):
             if sub and rp.startswith(os.path.realpath(os.path.join(work, sub)) + os.sep):
                 return True
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return "/plop-고치기사본/" in rp
 
 
 # ------------------------------------------------------------ 자리 열기
+def read_setup(origin):
+    """b3-1210 (Orca orca.yaml 참고): 저장소 맨 위 plop.json
+    {"setup": "npm ci", "share": ["node_modules"], "policy": "ask" | "run" | "skip"}. 없거나 깨졌으면 None.
+    run: 자리를 열 때 plop 이 준비 명령을 돌림. ask(기본): 일 AI 에게 알려 평소 권한대로 돌리게. skip: 알리지 않음."""
+    try:
+        with open(os.path.join(origin, "plop.json"), encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return d if isinstance(d, dict) else None
+
+
+def _prepare(origin, site):
+    """함께 쓸 폴더를 원본에 잇고(심볼릭 링크, git 이 모르게 info/exclude 에), policy 가 run 이면 준비 명령을 돌린다."""
+    spec = read_setup(origin)
+    if not spec:
+        return None
+    out = {"shared": [], "setup": str(spec.get("setup") or "")[:300], "policy": str(spec.get("policy") or "ask")}
+    ex = []
+    for rel in list(spec.get("share") or [])[:10]:
+        rel = str(rel).strip().strip("/")
+        if not rel or os.path.isabs(rel) or ".." in rel.split("/") or rel.startswith(".git"):
+            continue
+        src, dst = os.path.join(origin, rel), os.path.join(site, rel)
+        if os.path.isdir(src) and not os.path.lexists(dst):
+            try:
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                os.symlink(src, dst)
+                out["shared"].append(rel)
+                ex.append("/" + rel)
+            except OSError:
+                pass
+    if ex:
+        try:
+            p = _out(site, "rev-parse", "--git-path", "info/exclude")
+            p = p if os.path.isabs(p) else os.path.join(site, p)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            have = open(p, encoding="utf-8").read() if os.path.exists(p) else ""
+            add = [x for x in ex if x not in have.split("\n")]
+            if add:
+                with open(p, "a", encoding="utf-8") as f:
+                    f.write(("" if have.endswith("\n") or not have else "\n") + "# plop 함께 쓰는 폴더 (b3-1210)\n" + "\n".join(add) + "\n")
+        except OSError:
+            pass
+    if out["setup"] and out["policy"] == "run":
+        try:
+            r = subprocess.run(out["setup"], shell=True, cwd=site, capture_output=True, text=True, timeout=900)
+            out["rc"], out["tail"] = r.returncode, (r.stdout + r.stderr)[-600:]
+        except subprocess.TimeoutExpired:
+            out["rc"], out["tail"] = 124, "15분 넘게 걸려 멈췄어요"
+    return out
+
+
 def _copy_ignored(origin, site):
     """원본에만 있는 무시 파일(열쇠 설정·.env 같은 것)을 자리에 복제한다. 빌드 찌꺼기·큰 것은 건너뛴다."""
     rc, out, _ = git(origin, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z", timeout=30)
@@ -235,6 +287,7 @@ def open_site(path, jid, title="", data=None):
         if os.path.isdir(site) and not _out(site, "rev-parse", "--show-toplevel"):
             shutil.rmtree(site, ignore_errors=True)   # 반쯤 만들다 만 자리
         git(top, "worktree", "prune")
+        prep = None   # b3-1210
         if not os.path.isdir(site):
             os.makedirs(os.path.dirname(site), exist_ok=True)
             exists = _out(top, "rev-parse", "--verify", "--quiet", "refs/heads/" + br)
@@ -252,9 +305,15 @@ def open_site(path, jid, title="", data=None):
             if rc != 0:
                 return {"error": "자리를 열지 못했어요: %s" % (err.strip().splitlines() or ["?"])[-1][:200]}
             _copy_ignored(top, site)
+            try:
+                prep = _prepare(top, site)   # b3-1210 plop.json
+            except Exception:
+                prep = None
         dirty = len([l for l in (_out(top, "status", "--porcelain", "--untracked-files=no") or "").splitlines() if l.strip()])
         s = {"kind": "git", "name": name, "origin": origin, "dir": site, "branch": br, "base_branch": base_branch,
              "base": _out(site, "rev-parse", "HEAD") or head, "opened": time.time(), "state": "open", "title": title[:80]}
+        if prep:
+            s["prep"] = prep
         old = [x for x in rec["sites"] if x["origin"] == origin]
         if old:   # 같은 저장소의 앞 차례 기록(합친 차례들)은 살리고 상태만 새 차례로
             o = old[0]
@@ -264,6 +323,20 @@ def open_site(path, jid, title="", data=None):
             rec["sites"].append(s)
         save(rec, data)
         return dict(s, new=True, dirty=dirty)
+
+
+def prep_line(p):
+    """b3-1210 일 AI 에게 보이는 준비 한 줄."""
+    if not p:
+        return ""
+    bits = []
+    if p.get("shared"):
+        bits.append("함께 쓰는 폴더(원본에 이음): " + ", ".join(p["shared"]))
+    if p.get("setup") and p.get("policy") == "run":
+        bits.append("준비 명령 `%s` 은 plop 이 돌렸어요(끝 코드 %s)." % (p["setup"], p.get("rc")))
+    elif p.get("setup") and p.get("policy") != "skip":
+        bits.append("이 저장소의 준비 명령(plop.json): `%s`. 빌드·시험 전에 이 자리에서 한 번 돌려요(권한은 평소대로)." % p["setup"])
+    return " ".join(bits)
 
 
 def open_sites(jid, data=None):
@@ -287,6 +360,9 @@ def guide(jid, data=None):
              "결과 글의 경로는 자리 경로로 적는다. git 저장소가 아닌 곳(결과물 자리 등)은 자리 없이 바로 쓴다."]
     ss = open_sites(jid, data)
     if ss:
+        for s_ in ss:
+            if prep_line(s_.get("prep")):
+                lines.append("- %s: %s" % (s_["name"], prep_line(s_.get("prep"))))   # b3-1210
         lines.append("- 이미 열어 둔 자리: " + "; ".join("%s → %s (원본 %s, %s 에서)" % (s["name"], s["dir"], s["origin"], s.get("base_branch") or "가지 없음") for s in ss))
     return "\n".join(lines)
 
@@ -348,8 +424,8 @@ def merge_one(s, jid, title, data_dir_=None):
     try:
         import guard
         guard.backup(origin, jid, "합치기 전", data_dir=data_dir_)
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     rc, out, err = git(origin, *(_ident(origin) + ["merge", "--no-ff", "--no-edit", "-m",
                                                     "plop #%d 합치기: %s" % (jid, (title or "").strip()[:72]), br]), timeout=300)
     if rc != 0:
@@ -705,8 +781,8 @@ def _run_start(st, jid):
         v = st.get("guard_run:%d" % int(jid))
         if v:
             return float(v)
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     j = st.job(jid) or {}
     return float(j.get("started") or j.get("created") or 0)
 
@@ -725,9 +801,7 @@ def install(srv):
     tails = {}
 
     # 1. 차례 시작: 어느 일인지 기억, 같은 줄이 쓰던 저장소는 코드 일이면 미리 자리를 연다
-    raw_run_one = worker._run_one
-
-    def run_one(jid, *a, **k):
+    def run_one(raw_run_one, jid, *a, **k):   # c2-1210 끼울 자리 worker._run_one
         j = store.job(jid) or {}
         prev = getattr(_tl, "job", None)
         _tl.job = j
@@ -737,8 +811,8 @@ def install(srv):
                 for origin in _thread_origins(store, j):
                     try:
                         open_site(origin, jid, j.get("title") or "")
-                    except Exception:
-                        pass
+                    except Exception as _oops_e:
+                        oops.note(_oops_e)
         except Exception as e:
             sys.stderr.write("[hub] site 시작: %s\n" % type(e).__name__)
         try:
@@ -746,7 +820,7 @@ def install(srv):
         finally:
             _tl.job = prev
 
-    worker._run_one = run_one
+    hooks.around(worker, "_run_one", run_one, by="worksite")
 
     # 2. 지시문: 고치기 아닌 일에 [각자 자리]
     def read_prompt(base, name):
@@ -807,13 +881,13 @@ def install(srv):
             s = raw_vprompt(j, *a, **k)
             try:
                 s += verify_note(j["id"])
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             return s
 
         verify.prompt = vprompt
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
 
     # 7. 결과 화면 단추: 되돌리기 / 그래도 합치기 / 버리기
     try:
@@ -823,13 +897,13 @@ def install(srv):
                 jid = int(done.get("id"))
                 if os.path.exists(rec_path(jid)):
                     items = items + buttons(jid)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             return items
 
         hooks.post(nextact, "for_done", for_done, by="worksite")
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
 
     # 8. 주소
     def r_list(h, qs, *g):
@@ -891,8 +965,8 @@ def install(srv):
                     import fixws
                     fixws.drop(worker_mod.HERE, jid)
                     n += 1
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
             store.note(jid, "자리에 둔 것을 합치지 않고 버렸어요." if n else "버릴 자리가 없어요.", quiet=True)
             store.changed()
             return {"ok": bool(n), "status": status(jid)}
@@ -956,6 +1030,12 @@ def main(argv):
         if r.get("dirty"):
             print("원본 폴더에 저장 안 한 바뀜 %d개는 자리에 없어요(다른 작업의 것일 수 있어 건드리지 않아요)." % r["dirty"])
         print("이 자리에서만 고치고, 원본 가지에 합치기는 plop 이 검토 뒤에 해요.")
+        p_ = r.get("prep")
+        if not p_:
+            sp_ = read_setup(r["origin"]) or {}
+            p_ = {"setup": sp_.get("setup"), "policy": sp_.get("policy") or "ask"} if sp_ else None
+        if prep_line(p_):
+            print(prep_line(p_))   # b3-1210
         return 0
     if len(argv) >= 2 and argv[0] == "status":
         print(json.dumps(status(argv[1]), ensure_ascii=False, indent=1))

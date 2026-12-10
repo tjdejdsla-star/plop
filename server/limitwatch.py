@@ -15,6 +15,7 @@
              저장: kv "redo" = [{id, title, did, engine, model, label, until, at, told}]. 14일 지난 것, 30개를 넘는 옛것은 버린다.
 """
 from __future__ import annotations
+import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import threading, time
 
@@ -57,8 +58,8 @@ def short(store, j, eng):
     try:
         import estimate
         lim = (estimate.public(j) or {}).get("limit") or {}
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     for kind, name in (("five", "5시간"), ("week", "이번 주")):
         left, _ = _left(store, kind)
         if left is None:
@@ -214,8 +215,8 @@ def install(srv):
             if lim:
                 out["limit"] = lim
             out["redo"] = listing(store)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     hooks.post(store, "state", full, by="limitwatch")
 
     def r_redo(self, qs, jid):

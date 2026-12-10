@@ -11,6 +11,8 @@ hub-ios/Config/Local.xcconfig 의 DEVELOPMENT_TEAM. 아이폰 앱이 켜지면 �
 표준 라이브러리와 macOS 의 curl(HTTP/2)·openssl 만 쓴다. 열쇠 내용은 어디에도 적지 않는다.
 """
 from __future__ import annotations
+import oops  # c1-1210
+import safefile  # a1-1210
 import base64, glob, json, os, re, subprocess, sys, threading, time
 
 import config
@@ -136,10 +138,7 @@ class Push:
             return []
 
     def _save(self, devs):
-        tmp = DEVICES + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"devices": devs}, f, indent=1)
-        os.replace(tmp, DEVICES)
+        safefile.write_json(DEVICES, {"devices": devs}, indent=1, ensure_ascii=True)
 
     def register(self, token, env):
         token = str(token or "").lower()
@@ -197,6 +196,12 @@ class Push:
             nids = [str(x)[:64] for x in (extra.get("nids") or [])][:20]
             return {"type": "background", "priority": 5, "payload": {"aps": {"content-available": 1}, "clear": nids}} if nids else None
         level = int(extra.get("level") or 4)
+        try:   # b2-1210: 앱을 열어 보고 있으면 푸시하지 않는다(앱 안 알림만). 기척을 안 보내는 옛 앱이면 예전 그대로
+            import presence
+            if kind != "test" and presence.watching(now):
+                return None
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         if extra.get("quick") or (level >= 5 and not extra.get("rewrite")):
             return None
         if level in (3, 4):
@@ -240,7 +245,7 @@ class Push:
     def words(kind, title, text, extra):
         """잠금화면에 보일 제목·부제·한 줄. 명령 원문·경로는 쓰지 않는다(설계 2-1)."""
         if kind == "ask":
-            head = "5분 뒤 닫혀요" if extra.get("closing") else "확인이 필요해요"
+            head = "5분 뒤 닫혀요" if extra.get("closing") else "내 차례예요"
             body = line(extra.get("say"), 160) or ("Mac 앞에서 직접 해야 하는 일이에요" if extra.get("mac") else "허용하거나 거절해 주세요")
             return head, line(title, 60), body
         if kind == "done":

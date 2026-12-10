@@ -62,9 +62,9 @@ FAIL = os.path.join(T, "fail.py")
 open(FAIL, "w").write("import json,sys\nprint(json.dumps({'ok':False,'error':'문서를 못 읽음'}, ensure_ascii=False))\nsys.exit(1)\n")
 
 py = sys.executable
-make("meet", {"name": "교무회의 정리", "when": {"every": 1200, "hours": "7-18", "days": "1-5"},
+make("meet", {"name": "주간 회의 정리", "when": {"every": 1200, "hours": "7-18", "days": "1-5"},
               "fetch": {"cmd": [py, FETCH], "cwd": T}, "apply": {"cmd": [py, APPLY], "cwd": T},
-              "say": {"agent": "classroom", "label": "학교"}, "ask": ["교무회의 정리", "교무회의 요약"]})
+              "say": {"agent": "classroom", "label": "학교"}, "ask": ["주간 회의 정리", "주간 회의 요약"]})
 make("news", {"name": "아침 소식", "when": {"at": ["08:00"], "days": "1-7"}})
 make("broken", {"name": 1})
 os.makedirs(os.path.join(A, "bad"), exist_ok=True)
@@ -160,11 +160,11 @@ import shutil
 shutil.rmtree(os.path.join(A, "flaky"))
 
 print("[말로 부르기]")
-check("짧은 부탁은 맞음", (addons.match_ask("교무회의 정리해 줘") or {}).get("id") == "meet")
-check("띄어쓰기 달라도", (addons.match_ask("교무회의요약 좀") or {}).get("id") == "meet")
-check("물음은 가로채지 않음", addons.match_ask("교무회의 정리 어떻게 해?") is None)
-check("긴 글은 가로채지 않음", addons.match_ask("교무회의 정리 " + "가" * 50) is None)
-check("여러 줄은 가로채지 않음", addons.match_ask("교무회의 정리\n그리고 다른 것") is None)
+check("짧은 부탁은 맞음", (addons.match_ask("주간 회의 정리해 줘") or {}).get("id") == "meet")
+check("띄어쓰기 달라도", (addons.match_ask("주간 회의요약 좀") or {}).get("id") == "meet")
+check("물음은 가로채지 않음", addons.match_ask("주간 회의 정리 어떻게 해?") is None)
+check("긴 글은 가로채지 않음", addons.match_ask("주간 회의 정리 " + "가" * 50) is None)
+check("여러 줄은 가로채지 않음", addons.match_ask("주간 회의 정리\n그리고 다른 것") is None)
 check("상관없는 말", addons.match_ask("오늘 급식 뭐야") is None)
 
 
@@ -181,14 +181,14 @@ w = W()
 ran = []
 addons.run_bg = lambda store_, aid, manual=False: ran.append((aid, manual))
 addons.wrap_capture(st, w)
-out = w.capture("교무회의 정리해 줘", "hub")
+out = w.capture("주간 회의 정리해 줘", "hub")
 check("부탁이 일 목록 대신 기능으로", ran == [("meet", True)] and not w.got and out.get("addon") == "meet", (ran, w.got, out))
 t = st.q("SELECT role,text FROM talk ORDER BY id DESC LIMIT 1")
 check("대화에 '시작할게요' 답", t and "시작할게요" in t[0]["text"] and "학교" in t[0]["text"], [dict(x) for x in t])
 w.capture("내일 일정 알려줘", "hub")
 check("다른 말은 그대로 일 목록", w.got == ["내일 일정 알려줘"])
-w.capture("교무회의 정리", "schedule")
-check("예약에서 온 글은 가로채지 않음", w.got[-1] == "교무회의 정리")
+w.capture("주간 회의 정리", "schedule")
+check("예약에서 온 글은 가로채지 않음", w.got[-1] == "주간 회의 정리")
 
 print("[틱]")
 ran.clear()
@@ -202,7 +202,7 @@ check("방금 돈 것은 안 돈다", "meet" not in went, went)
 print("[목록]")
 pub = addons.listing(st)["addons"]
 pm = next(x for x in pub if x["id"] == "meet")
-check("목록에 이름·켜짐·때·말·마지막", pm["name"] == "교무회의 정리" and pm["on"] and pm["ask"] and pm["last"], pm)
+check("목록에 이름·켜짐·때·말·마지막", pm["name"] == "주간 회의 정리" and pm["on"] and pm["ask"] and pm["last"], pm)
 check("목록에 명령은 안 보임", "fetch" not in pm and "apply" not in pm and "cmd" not in json.dumps(pm), pm)
 
 print("[앱에서 더하고 고치고 지우기]")

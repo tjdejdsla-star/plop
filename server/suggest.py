@@ -17,6 +17,7 @@
       POST /suggest/:id/apply {line?, note?}, POST /suggest/settings {on, at, n, ask_max}. state.suggest = {n, busy, on}.
 """
 from __future__ import annotations
+import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import html, json, os, re, threading, time
 from datetime import datetime
@@ -61,8 +62,8 @@ def conf():
     try:
         if _STORE[0] is not None:
             c.update(_STORE[0].get(KEY + "_conf") or {})
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return c
 
 
@@ -191,8 +192,8 @@ def interests(store):
             if i.get("kind") in ("tone", "place", "base"):
                 continue    # 답하는 방식·자리·기준은 관심사가 아니다
             me.append(_one(i.get("text"), 100))
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     since = time.time() - 14 * 86400
     recent, seen = [], set()
     try:
@@ -216,8 +217,8 @@ def interests(store):
             c = (r["cat"] or "").strip()
             if c and c not in topics:
                 topics.append(c)
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     d = _load(store)
     liked = [_one(i["title"], 60) + (" (" + i["topic"] + ")" if i.get("topic") else "")
              for i in sorted(d["items"], key=lambda i: -(i.get("kept_at") or 0)) if i.get("status") in ("kept", "asked")][:10]
@@ -286,8 +287,8 @@ def _ask(worker, store, prompt, system=None, fake_env="HUB_SUGGEST_FAKE"):
         u["ok"] = bool(result.get("ok"))
         try:
             store.add_run(None, "talk", started, u, engine=eng.name, model=model)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         if u["ok"]:
             return (result.get("text") or text), eng.label
         if result.get("fail") == "limit":
@@ -357,8 +358,8 @@ def find_now(store, worker, why="직접"):
             import ramgate
             if os.environ.get("HUB_RAM_GATE", "1") != "0" and not ramgate.wait(timeout=600, quiet=True):
                 return _note(store, 0, None, "Mac 메모리가 빠듯해 이번에는 건너뛰었어요"), {}
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         prompt, empty = build_prompt(store, n)
         if empty:
             return _note(store, 0, None, "아직 관심사를 몰라 찾지 않았어요. \"기억해 줘: …\"로 관심사를 알려 주세요"), {}
@@ -403,12 +404,12 @@ def _tell(store, got):
     try:
         import card as C
         card = C.clean_card(card) or card
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     try:
         store.msg_send("plop", body, kind="report", label="플롭", card=card, quiet=True)
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
 
 
 def start(store, worker, why="직접"):
@@ -454,14 +455,14 @@ def act(store, worker, iid, what):
         elif what == "more":
             cur = it.get("more_res") or {}
             if cur.get("state") == "busy" and time.time() - (cur.get("at") or 0) <= MORE_STALE:
-                return public(it), "지금 알아보는 중이에요. 다 되면 이 자리에 보여 드릴게요."
+                return public(it), "지금 알아보는 중이에요. 다 되면 이 자리에 보여 줄게요."
             if it.get("status") != "kept":
                 it["kept_at"] = time.time()
                 if topic:
                     d["more"][topic] = d["more"].get(topic, 0) + 1
             it["status"], it["seen"] = "kept", True    # 더 알아본 것은 보관 칸에 남는다
             it["more_res"] = {"state": "busy", "at": time.time()}
-            say = "알아보기 시작했어요. 다 되면 보관 칸의 이 자료 아래에 알아본 것과 적용 제안을 붙여 두고 알려 드릴게요."
+            say = "알아보기 시작했어요. 다 되면 보관 칸의 이 자료 아래에 알아본 것과 적용 제안을 붙여 두고 알릴게요."
         close = None
         off = it.get("offer") or {}
         if what in ("hide", "later") and off.get("state") == "asked":
@@ -472,8 +473,8 @@ def act(store, worker, iid, what):
     if close:
         try:   # 확인 칸에 남은 적용 카드도 내린다
             store.msg_reply("plop", "나중에", reply_to=int(close), option=1)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     if what == "more":
         threading.Thread(target=more_now, args=(store, worker, iid), daemon=True).start()
     return out, say
@@ -563,13 +564,13 @@ def more_now(store, worker, iid):
             try:
                 import card as C
                 card = C.clean_card(card) or card
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             try:
                 store.msg_send("plop", "\"%s\"을 더 알아봤어요. 오늘 > plop 이 찾아 둔 것 > 보관에서 볼 수 있어요.\n%s" % (_one(title, 60), _one(first, 160)),
                                kind="report", label="플롭", card=card)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
 
 
 # ------------------------------------------------------------ 적용 묻기
@@ -621,8 +622,8 @@ def offer(store, iid, line, asked=False, found=None):
         try:
             import card as C
             card = C.clean_card(card) or card
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         body = "%s\"%s\"로 이렇게 해 볼까요?\n%s\n'적용하기'를 누르면 바로 일로 맡길게요." % ("더 알아봤어요. " if found else "", _one(title, 60), line)
         try:
             mid = store.msg_send("plop", body, kind="ask", options=["적용하기", "나중에"], wait=True, ttl=ASK_TTL, label="플롭",
@@ -691,8 +692,8 @@ def apply_now(store, worker, iid, line=None, via="screen", note=None):
     if mid and via != "card":
         try:   # 화면에서 바로 적용했으면 확인 칸의 같은 카드를 내린다 (on_reply 는 state 가 applied 라 넘긴다)
             store.msg_reply("plop", "적용하기", reply_to=int(mid), option=0)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     text = "%s%s (참고 자료: %s %s · plop 제안에서 적용하기로 한 일)" % (line, " (%s 의견: %s)" % (config.owner_name() if hasattr(config, "owner_name") else "사용자", note) if note else "", _one(title, 60), url)
     jobs, sched = [], False
     try:
@@ -703,8 +704,8 @@ def apply_now(store, worker, iid, line=None, via="screen", note=None):
             try:   # brief-514 제안에서 '적용하기'로 고른 일이라 시작 전 카드를 다시 내지 않는다
                 import brief as _brief
                 _brief.skip(store, jobs)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
     except Exception as e:
         import sys
         sys.stderr.write("[hub] 제안 적용: %s\n" % type(e).__name__)
@@ -729,7 +730,7 @@ def apply_now(store, worker, iid, line=None, via="screen", note=None):
         res = public(it) if it else None
     if sched and not jobs:
         return res, "예약해 뒀어요: %s" % _one(line, 60)
-    return res, "맡겼어요. 진행은 프로젝트에서, 결과는 이 자료 아래에도 보여 드릴게요."
+    return res, "맡겼어요. 진행은 프로젝트에서, 결과는 이 자료 아래에도 보여 줄게요."
 
 
 # ------------------------------------------------------------ 한 장짜리 화면
@@ -895,8 +896,8 @@ def install(store, worker, sch, routes, bad, tick=None):
         def state_plus(out):
             try:
                 out.update(extra())
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         hooks.post(store, "state", state_plus, by="suggest")
 
     def r_list(h, qs):

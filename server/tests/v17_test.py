@@ -8,7 +8,8 @@ os.environ.setdefault("HUB_FEEDBACK_MODE", "note")   # 이 묶음은 예전(1.7)
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub17-"))
-PORT = 8941
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
            FAKE_SLOW="3", PYTHONDONTWRITEBYTECODE="1", HUB_PARALLEL="3")   # 이 묶음은 셋 기준 (기본 10 은 parallel10_test.py)
@@ -69,6 +70,10 @@ def card(aid):
 
 srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
+try:   # polish-1210 포트가 다른 시험에 잡혀 있으면 서버는 다음 포트로 켜진다(server.main) → 실제로 연 포트(data/port)로 묻는다
+    BASE = "http://127.0.0.1:%d" % int(open(tmp + "/data/port").read().strip())
+except (OSError, ValueError):
+    pass
 try:
     print("1. 여러 일을 동시에")
     check("버전 1.7 이상", tuple(int(x) for x in call("/health")[1]["version"].split(".")[:2]) >= (1, 7))
@@ -128,15 +133,15 @@ try:
 
     print("4. 플롭 밖에서 보는 현황")
     s = status()
-    check("현황 글에 끝낸 일과 사용량이 있다", "오늘 끝낸 일 7개" in s and "사용량:" in s)
+    check("현황 글에 끝낸 일과 사용량이 있다", "오늘 끝난 일 7개" in s and "사용량:" in s)
     f = tmp + "/plop/작업실/플롭-현황.md"
-    check("작업실에 현황 파일이 생긴다", wait_for(lambda: os.path.exists(f) and "오늘 끝낸 일 7개" in open(f, encoding="utf-8").read(), 30))
+    check("작업실에 현황 파일이 생긴다", wait_for(lambda: os.path.exists(f) and "오늘 끝난 일 7개" in open(f, encoding="utf-8").read(), 30))
 
     print("5. 플롭에 남긴 플롭 피드백")
     c, d = call("/capture", {"text": "플롭 피드백: 끝낸 일 목록 글씨를 키워 주세요"})
     check("피드백이라고 쓰면 일로 돌리지 않고 적어 둔다", c == 200 and not d["parts"] and d["feedback"][0]["text"] == "끝낸 일 목록 글씨를 키워 주세요")
     tk = call("/state")[1]["talk"]
-    check("받았다고 대화에 알린다", tk[-1]["text"].startswith("플롭 피드백으로 적어"))
+    check("받았다고 대화에 알린다", any(t["text"].startswith("plop 피드백으로 적어") for t in tk if t.get("kind") != "news"))  # polish-1210 voice-1203 앱 이름 'plop'. 같은 분에 끝난 일 소식(flow news)이 맨 끝에 붙어 [-1] 이 아닐 수 있음
     n_jobs = len(call("/state")[1]["jobs"])
     call("/capture", {"text": "플롭 글씨가 작아 보여"})
     check("AI 가 의견으로 알아본 말도 적어 둔다", wait_for(lambda: len(call("/feedback")[1]["items"]) == 2))
@@ -152,13 +157,13 @@ try:
     f = tmp + "/plop/작업실/플롭-피드백.md"
     check("작업실에 피드백 파일이 생긴다", wait_for(lambda: os.path.exists(f) and "글씨를 키워" in open(f, encoding="utf-8").read()
                                               and "다음 화면 판에 넣습니다" in open(f, encoding="utf-8").read(), 30))
-    check("현황 글에 새 피드백 수가 보인다", "플롭 피드백 2개" in status())
+    check("현황 글에 새 피드백 수가 보인다", "plop 피드백 2개" in status())  # polish-1210 voice-1203 앱 이름 'plop'
     jid = task("천천히 플롭 단추 색 바꿔줘")
     r = call("/jobs/%d/feedback" % jid, {})[1]
     check("올라간 일을 피드백으로 옮길 수 있다", r.get("ok") and r.get("feedback") and
           wait_for(lambda: jid not in [j["id"] for j in call("/state")[1]["jobs"]], 15) and len(call("/feedback?status=new")[1]["items"]) == 3)
     check("화면에서 바로 남기면 대화에도 알린다", call("/feedback", {"text": "알림 소리를 바꿔 주세요", "say": True})[1].get("ok")
-          and "알림 소리" in call("/state")[1]["talk"][-1]["text"])
+          and any("알림 소리" in t["text"] for t in call("/state")[1]["talk"] if t.get("kind") != "news"))  # polish-1210 같은 분의 끝난 일 소식이 맨 끝에 붙어 [-1] 이 아닐 수 있음
     import base64
     png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 64).decode()
     d = call("/capture", {"text": "플롭 피드백: 이 화면 단추가 잘려요", "files": [{"type": "image/png", "data": png}]})[1]

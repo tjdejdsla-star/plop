@@ -20,6 +20,8 @@
 
 새 설치 없이 python3 표준 라이브러리만 씁니다.
 """
+import oops  # c1-1210
+import safefile  # a1-1210
 import argparse, datetime, html, json, os, re, shutil, subprocess, sys
 import urllib.request, urllib.error
 import xml.etree.ElementTree as ET
@@ -138,8 +140,8 @@ def inventory():
         import detect
         st = detect._load()
         inv["ai"] = [{"name": t.get("name"), "state": t.get("state"), "via": t.get("via", "")} for t in st.get("tools") or []]
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     try:
         with open(os.path.join(WORK, "CLAUDE.md"), encoding="utf-8") as f:
             inv["claude_md"] = f.read()[:9000]
@@ -158,10 +160,7 @@ def load_json(path, default):
 
 def save_json(path, obj):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(obj, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, path)
+    safefile.write_json(path, obj, indent=2)
 
 
 # ---------- 3. 판단 (Claude, 구독 로그인) ----------

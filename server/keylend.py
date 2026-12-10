@@ -12,6 +12,7 @@
 
 설치: server.py 가 install(STORE, ROUTES, Bad) 를 부르고, H.route 맨 앞에서 /keybox/use/ 로 오는 요청을 serve(h, method) 로 넘긴다.
 """
+import oops  # c1-1210
 import ctypes
 import hashlib
 import http.client
@@ -243,8 +244,8 @@ def _caller_ok(h, tok):
                     cur = int(subprocess.run(["/bin/ps", "-o", "ppid=", "-p", str(cur)], capture_output=True, text=True, timeout=2).stdout.strip() or 0)
                 except (ValueError, subprocess.TimeoutExpired):
                     break
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     _who[port] = (verdict, time.time())
     if len(_who) > 500:
         _who.clear()
@@ -258,8 +259,8 @@ def _say_once(name, title, text, every=3600, level=3):
     _said[name] = now
     try:
         STORE.notify("alert", title, text, {"level": level, "open": "keys", "nid": "key-" + name})
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
 
 
 def month_uses(key):
@@ -330,8 +331,8 @@ def _record(jid, key, host, path, method, code, tin=0, tout=0, ms=0, note=""):
         with _db() as c:
             c.execute("INSERT INTO uses(at,job,key,host,path,method,code,tin,tout,ms,note) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                       (time.time(), jid, key, host, path[:200], method, code, tin, tout, ms, note[:120]))
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
 
 
 def _read_body(h):
@@ -397,8 +398,8 @@ def serve(h, method):
     real = keybox.get(key)
     if not real:
         if keybox.locked_since():
-            _say_once("locked", "Mac 에 로그인하면 이어서 해요", "열쇠고리가 잠겨 있어 키가 필요한 일만 잠시 쉬어요.", every=6 * 3600, level=2)
-            return _fail(h, 503, "Mac 열쇠고리가 잠겨 있어요. Mac 에 로그인하면 이어서 돼요.")
+            _say_once("locked", "Mac 에 로그인하면 이어서 해요", "키체인이 잠겨 있어 키가 필요한 일만 잠시 쉬어요.", every=6 * 3600, level=2)
+            return _fail(h, 503, "Mac 키체인이 잠겨 있어요. Mac 에 로그인하면 이어서 돼요.")
         return _fail(h, 503, "키 보관소에서 키를 꺼내지 못했어요.")
     try:
         body = _read_body(h)
@@ -483,8 +484,8 @@ def _mark_empty(key):
         if isinstance(d.get(key), dict):
             d[key]["empty_at"] = time.time()
             keybox._save(d)
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     _say_once("empty-" + key, "%s 키 잔액이 없대요" % key, "6시간 쉬었다가 다시 써 봐요. 그동안 이 키가 필요한 일은 다른 길로 가요.", every=EMPTY_REST)
 
 

@@ -15,6 +15,7 @@ plan/talk 역할에서는 읽기 말고는 모두 거절한다.
 알림 session/update 의 sessionUpdate: agent_message_chunk, agent_thought_chunk, tool_call, tool_call_update, usage_update ...
 """
 from __future__ import annotations
+import oops  # c1-1210
 import json, os, re, shutil, signal, subprocess, threading, time
 
 from .base import Engine, Run, classify, empty_usage, settle
@@ -73,8 +74,8 @@ class AcpRun(Run):
             extra = keylend.env_for(req)
             if extra:
                 self.env = dict(self.env if self.env is not None else os.environ, **extra)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         self.p = None
         self.killed = False
         self.sid = None
@@ -112,13 +113,13 @@ class AcpRun(Run):
             except Exception:
                 try:
                     p.terminate()
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
         elif p:   # 1.16.5 본체는 끝났는데 딸린 프로그램이 통로를 쥐고 있을 수 있다: 무리째 끈다
             try:
                 os.killpg(p.pid, signal.SIGTERM)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
 
     # ---- 허락
     def _decide(self, tc):
@@ -326,20 +327,20 @@ class AcpRun(Run):
         killer.cancel()
         try:
             p.stdin.close()
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         if p.poll() is None:
             try:
                 p.wait(timeout=3)
             except Exception:
                 try:
                     os.killpg(os.getpgid(p.pid), signal.SIGTERM)
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
                 try:
                     p.wait(timeout=5)
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
         time.sleep(0.05)
         stderr = " | ".join(err_tail[-5:])[:600]
         if res is None:  # 답을 받기 전에 프로그램이 끝남

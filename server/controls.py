@@ -13,6 +13,7 @@ actions 의 steps 는 차례로 실행하는 명령(셸을 거치지 않음). "d
 무엇을 실행할지는 이 Mac 의 설정 파일만 정한다. 화면이나 바깥에서는 이름(id, action)만 고를 수 있다.
 """
 from __future__ import annotations
+import oops  # c1-1210
 import json, os, re, socket, subprocess, threading, time, urllib.request
 
 import config
@@ -75,8 +76,8 @@ def check(c):
         if ck.get("command"):
             p = subprocess.run(_argv(ck["command"]), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
             return "on" if p.returncode == 0 else "off"
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return "unknown"
 
 
@@ -215,8 +216,8 @@ def run(cid, action, done=None):
         if done:
             try:
                 done(cid, action, ok, text)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
     threading.Thread(target=work, daemon=True).start()
     return True, ""
 

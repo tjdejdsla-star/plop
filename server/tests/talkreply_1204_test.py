@@ -68,7 +68,7 @@ def wait(cond, sec=5):
 # ---- 1. 넘김 표시: 답 한 줄 뒤 내용 없는 표시 → 받은 말 그대로
 ans, cuts = W.cut_marks("로고 말고 카드 금박과 옆면에 넣을게요.\n[일로 넘김]")
 check("답 한 줄은 남고 표시는 떼어짐", ans == "로고 말고 카드 금박과 옆면에 넣을게요." and len(cuts) == 1, (ans, cuts))
-wk._talk_split(1, "로고말고 카드 금박에 적용해줘 옆면도\n(프로젝트: PlantDeck)", "x", ans, cuts, True)
+wk._talk_split(1, "로고말고 카드 금박에 적용해줘 옆면도\n(프로젝트: MyCards)", "x", ans, cuts, True)
 check("내용 없는 표시 → 받은 말(프로젝트 표시 뗌)", split_calls[-1][3] == [("[일로 넘김]", "로고말고 카드 금박에 적용해줘 옆면도")], split_calls[-1])
 ans, cuts = W.cut_marks("카드 금박에 넣을게요.\n[일로 넘김] 카드 금박과 옆면에 셰이더 넣기")
 check("내용 있는 표시는 그대로", cuts == [("[일로 넘김]", "카드 금박과 옆면에 셰이더 넣기")] and ans == "카드 금박에 넣을게요.", cuts)
@@ -79,9 +79,9 @@ check("넘김 없는 답은 그대로", cuts == [] and ans == "그냥 답이에�
 
 # ---- 2. 줄 하나: 일 → 끝 → 이어 말함 → 이어 시킴
 t0 = time.time() - 1800
-jid = st.add_job(1, "이 글 방식으로 금박 셰이더 시안 만들기", "플랜트덱 금박 셰이더 시안 만들기", "작업실", [{"t": "하기"}], status="planning")
+jid = st.add_job(1, "이 글 방식으로 금박 셰이더 시안 만들기", "식물 카드 금박 셰이더 시안 만들기", "작업실", [{"t": "하기"}], status="planning")
 st.x("UPDATE jobs SET created=?, status='running', started=? WHERE id=?", (t0, t0 + 5, jid))
-tid = D.new_thread(st, "플랜트덱 금박 은은하게 빛나게 하기", "PlantDeck")
+tid = D.new_thread(st, "식물 카드 금박 은은하게 빛나게 하기", "MyCards")
 st.x("UPDATE threads SET created=? WHERE id=?", (t0, tid))
 D.attach(st, "job", jid, tid)
 me1 = st.add_talk("me", "이 글 방식으로 금박 셰이더 시안 만들기")
@@ -101,16 +101,16 @@ check("첫 차례 걸음은 그 일을 맡긴 내 말 뒤(카드가 앞에 있�
 
 # 이어 말함: 사람 말 + 답 자리(대화 AI 가 넘김 표시만 냄 → 중계 말)
 t1 = time.time() - 30
-me2 = st.add_talk("me", "로고말고 카드 금박에 적용해줘 옆면도\n(프로젝트: PlantDeck)")
+me2 = st.add_talk("me", "로고말고 카드 금박에 적용해줘 옆면도\n(프로젝트: MyCards)")
 rep = st.add_talk("hub", "", done=False)
 st.x("UPDATE talk SET at=? WHERE id IN (?,?)", (t1, me2, rep))
 D.attach(st, "talk", me2, tid)
 D.attach(st, "talk", rep, tid)
 # talkabout.followup 과 같은 차례 바꾸기 (끝난 일 → queued + followup)
-st.update_job(jid, status="queued", step=1, error=None, followup="금박 셰이더를 로고(인장) 말고 플랜트덱 카드의 금박에 넣기. 카드 옆면에도.")
+st.update_job(jid, status="queued", step=1, error=None, followup="금박 셰이더를 로고(인장) 말고 식물 카드 카드의 금박에 넣기. 카드 옆면에도.")
 recs = st.get(T.ROUNDS)[str(jid)]
 check("이어 시킨 차례를 적음", len(recs) == 1 and "카드의 금박" in recs[0]["text"], recs)
-st.set_talk(rep, "일로 맡겼어요 · 플랜트덱 금박 셰이더 시안 만들기", done=True, extra={"moved": {"to": "task", "jobs": [jid]}})
+st.set_talk(rep, "일로 맡겼어요 · 식물 카드 금박 셰이더 시안 만들기", done=True, extra={"moved": {"to": "task", "jobs": [jid]}})
 
 d = get_one(None, {}, str(tid))
 steps = [i for i in d["items"] if i["kind"] == "step"]
@@ -145,7 +145,7 @@ d = get_one(None, {}, str(tid))
 w = [i for i in d["items"] if i.get("kind") == "step"]
 check("하는 중: 둘째 차례 r(옛 앱에도)", [s["s"] for s in w] == ["d", "r"], w)
 st.finish_job(jid, "카드 금박과 옆면에 넣었어요.", None, "카드 금박과 옆면에 넣었어요.")
-st.set_talk(rep, "끝났어요 · 플랜트덱 금박 셰이더 시안 만들기", done=True, quiet=True, extra=json.loads(st.q("SELECT extra FROM talk WHERE id=?", (rep,))[0]["extra"]))
+st.set_talk(rep, "끝났어요 · 식물 카드 금박 셰이더 시안 만들기", done=True, quiet=True, extra=json.loads(st.q("SELECT extra FROM talk WHERE id=?", (rep,))[0]["extra"]))
 check("끝난 뒤에도 답 한 줄 그대로", st.q("SELECT text FROM talk WHERE id=?", (rep,))[0]["text"] == "로고 말고 카드 금박과 옆면에 넣을게요.")
 d = get_one(None, {}, str(tid))
 w = [i for i in d["items"] if i.get("kind") == "step"]

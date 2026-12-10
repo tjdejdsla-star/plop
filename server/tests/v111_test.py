@@ -7,7 +7,8 @@ os.environ.setdefault("HUB_RAM_GATE", "0")   # 시험은 이 컴퓨터의 램 �
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub111-"))
-PORT = 8981
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 os.makedirs(tmp + "/plop/작업실")
 os.makedirs(tmp + "/data")
@@ -187,7 +188,7 @@ try:
     check("끝난다", j["status"] == "done" and kid["engine"] == "claude" and rev["engine"] == "gemini")
     rv = j["council"]["review"]
     check("고칠 것이 기록된다", rv["by"] == "Gemini" and rv["ok"] is False and "숫자가 원문과 다름" in rv["notes"] and rv["fix"] == "d")
-    check("결과를 만든 AI 가 지적을 반영했다", "지적 1개를 반영함" in j["result"]["summary"] and "Gemini 검토를 반영함" in j["result"]["summary"])
+    check("결과를 만든 AI 가 지적을 반영했다", "지적 1개를 반영" in j["result"]["summary"] and "Gemini 검토를 반영" in j["result"]["summary"])  # polish-1210 요약은 해요체로 바뀜(voice-1203)
     kinds = [r["kind"] for r in j["runs"] if r["job_id"] == kid["id"]]
     check("고치기는 하던 대화에서 한 번만", kinds == ["work", "followup"] and len([r for r in j["runs"] if r["job_id"] == rev["id"]]) == 1)
     check("결과 파일은 그대로 남는다", j["result"]["path"] and os.path.exists(tmp + "/Work/" + j["result"]["path"]))

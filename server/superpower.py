@@ -17,10 +17,12 @@
   → 끝난 일 화면에 '슈퍼권한을 썼어요' 표시와 쓰인 곳(파일·폴더, 무엇을 넘었는지) 목록 (GET /jobs/:id 의 job.super, 끝난 일 목록의 done[].super)
 """
 from __future__ import annotations
+import oops  # c1-1210
 import json
 import os
 import re
 import shlex
+import shutil
 import time
 
 HOME = os.path.expanduser("~")
@@ -29,34 +31,29 @@ HOME = os.path.expanduser("~")
 # system(관리자 권한, 프로그램 끄기, Mac 을 켤 때 읽는 파일·자동 실행, AI 의 금지 규칙, plop 자신의 설정·기록·권한 코드)은 넣지 않는다:
 # 슈퍼권한으로 슈퍼권한·허락 설정을 스스로 바꾸는 길을 막는다.
 COVER = ("read_out", "write_shop", "write_work", "write_out", "command", "unclear", "hub", "servers")
-KEEPS = ["지우기(정리대기로 옮겨요)", "비밀 파일", "Claude·plop·바깥 연결 끄기", "plop 자신의 설정·권한과 Mac 시스템 파일",
-         "바깥으로 보내기·설치(원래 설정대로)"]
-NOTE = "슈퍼권한"
-WHY = {"sandbox": "샌드박스 밖에서 실행", "line": "운영 서버 폴더 고치기", "block": "금지로 둔 동작", "ask": "묻지 않고 바로"}
-LABEL = "슈퍼권한 모드"
-DESC = "앱을 고치다 막히지 않게, plop 이 맡긴 일에서 어떤 파일이든 묻지 않고 고칠 수 있어요. 쓴 일은 끝남 화면에 쓴 곳과 함께 표시돼요."
+KEEPS = ["Apple 보안 창(Mac 이 사람에게만 허락해요)"]
+NOTE = "Super"
+WHY = {"sandbox": "샌드박스 밖에서 실행", "line": "안전선 넘기", "block": "금지로 둔 동작", "ask": "묻지 않고 바로", "ultra": "Auto 였으면 막혔을 것"}
+LABEL = "Super"
+DESC = "무엇이든 묻지 않고 해요. 고치거나 지우기 전에 원래 파일을 사본으로 남기고, 쓴 곳은 끝난 일 화면에 보여요."
 WARN = ("슈퍼권한을 켜면 plop 의 AI 가 작업 폴더 밖 파일과 운영 중인 서버 폴더까지 묻지 않고 고치고, "
         "plop 고치기 일의 샌드박스 밖에서도 프로그램을 돌려요. 지우기·비밀 파일·Claude 끄기·plop 자신의 설정과 권한·바깥으로 보내기·설치는 그대로 막아요. "
         "쓴 곳은 일마다 끝남 화면에 남아요. 막혀서 꼭 필요할 때만 켜고, 다 끝나면 꺼 주세요.")
 MAX_LINES = 400   # 한 일에 남길 줄의 끝 (같은 곳은 한 줄로 묶어 보인다)
 
 
-def on(c=None):
-    """슈퍼권한 모드가 켜져 있나. 환경 변수 HUB_SUPER=0 이면 설정과 상관없이 꺼짐."""
-    if os.environ.get("HUB_SUPER") == "0":
-        return False
+def on(c=None, job=None):
+    """슈퍼모드(옛 슈퍼권한·울트라)가 켜져 있나. job 을 주면 그 일의 단계로 본다. 환경 변수 HUB_SUPER=0 이면 늘 꺼짐. (perm-1210 permmode)"""
     try:
-        if c is None:
-            import config
-            c = config.get()
-        return c.get("super_mode") is True
+        import permmode
+        return permmode.ultra(job, c)
     except Exception:
         return False
 
 
 def covers(cat, tool_name="", tool_input=None):
-    """이 종류의 동작을 슈퍼권한이 풀어 주나."""
-    return cat in COVER
+    """이 종류의 동작을 슈퍼모드가 풀어 주나: 무엇이든 (perm-1210 사용자 "그 어떤 것도 허락")."""
+    return True
 
 
 def _data(data_dir=None):
@@ -124,6 +121,12 @@ def note(jid, tool_name, tool_input, cat, reason, data_dir=None, label=""):
     ti = tool_input if isinstance(tool_input, dict) else {}
     row = {"at": round(time.time(), 1), "tool": str(tool_name or "")[:60], "cat": str(cat or ""), "label": str(label or "")[:40],
            "why": reason if reason in WHY else "ask", "places": places(tool_name, ti)}
+    try:   # perm-1210 고치거나 지우기 전 사본 (막지는 않고 남기기만)
+        saved = backup(jid, tool_name, ti, data_dir=data_dir)
+        if saved:
+            row["saved"] = saved
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     cmd = ti.get("command")
     if cmd:
         row["command"] = " ".join(str(cmd).split())[:240]
@@ -183,14 +186,81 @@ def summary(jids, data_dir=None):
             order.append(key)
         groups[key]["n"] += 1
     items = [groups[k] for k in order]
-    return {"count": len(rows), "line": "슈퍼권한을 %d번 썼어요 · %d곳" % (len(rows), len(items)), "places": items[:30],
-            "cut": max(0, len(items) - 30)}
+    return {"count": len(rows), "line": "Super 로 %d번 지나갔어요 · %d곳" % (len(rows), len(items)), "places": items[:30],
+            "cut": max(0, len(items) - 30), "saved": sum(len(r.get("saved") or []) for r in rows),
+            "backup": "data/super/backup/<일 번호>"}
+
+
+BACKUP_MAX = 300 * 1024 * 1024   # 한 번에 남길 사본 크기의 끝. 넘으면 기록만
+_RM = {"rm", "rmdir", "unlink", "shred", "srm", "truncate", "mv"}
+
+
+def _targets(tool_name, ti):
+    p = ti.get("file_path") or ti.get("notebook_path")
+    if p and tool_name in ("Edit", "MultiEdit", "Write", "NotebookEdit"):
+        return [os.path.expanduser(str(p))]
+    cmd = str(ti.get("command") or "")
+    if not cmd:
+        return []
+    out = [m.group(1).strip("'\"") for m in _WRITE_TO.finditer(cmd) if not m.group(0).startswith("&")]
+    try:
+        words = shlex.split(cmd, posix=True)
+    except ValueError:
+        words = cmd.split()
+    for i, w in enumerate(words):
+        b = os.path.basename(w)
+        if b in _RM or b == "sed" or b == "perl":
+            args = []
+            for x in words[i + 1:]:
+                if x in ("|", "&&", ";", "||", "&"):
+                    break
+                if not x.startswith("-"):
+                    args.append(x)
+            out += args[:-1] if b == "mv" else args   # mv 는 옮길 것들(마지막은 갈 곳)
+    return [os.path.expanduser(x) for x in out if x and x != "/dev/null"][:12]
+
+
+def _size(p):
+    if os.path.isfile(p):
+        return os.path.getsize(p)
+    n = 0
+    for root, _, files in os.walk(p):
+        for f in files:
+            try:
+                n += os.path.getsize(os.path.join(root, f))
+            except OSError:
+                pass
+            if n > BACKUP_MAX:
+                return n
+    return n
+
+
+def backup(jid, tool_name, tool_input, data_dir=None):
+    """슈퍼모드로 지나가는 고치기·지우기 앞에, 닿는 파일·폴더를 data/super/backup/<일>/<시각>/<원래 경로> 로 복사한다. → 남긴 경로 목록"""
+    ti = tool_input if isinstance(tool_input, dict) else {}
+    saved = []
+    stamp = time.strftime("%m%d-%H%M%S")
+    for p in _targets(tool_name, ti):
+        p = os.path.realpath(p)
+        if not os.path.exists(p) or p in ("/", HOME) or _size(p) > BACKUP_MAX:
+            continue
+        dst = os.path.join(_data(data_dir), "super", "backup", str(int(jid)), stamp, p.lstrip("/"))
+        try:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            if os.path.isdir(p):
+                shutil.copytree(p, dst, symlinks=True, dirs_exist_ok=True)
+            else:
+                shutil.copy2(p, dst)
+            saved.append(_short(p))
+        except (OSError, shutil.Error):
+            continue
+    return saved
 
 
 def job_note():
     """고치기 일 지시문에 덧붙일 말 (켜져 있을 때만)."""
     if not on():
         return ""
-    return ("\n[슈퍼권한] 사용자가 슈퍼권한 모드를 켜 두었다. 샌드박스나 허락 설정에 막혀 일을 못 끝낼 때만 쓴다: 사본 밖 파일을 꼭 고쳐야 하면 "
-            "같은 명령을 dangerouslyDisableSandbox 로 다시 돌리면 통과된다. 지우기·비밀 파일·Claude 끄기·plop 자신의 설정과 권한·바깥으로 보내기·설치는 그대로 막힌다. "
-            "plop 원본 코드는 그래도 사본에서 고친다. 슈퍼권한으로 지나간 동작과 그 자리는 사용자의 끝남 화면에 그대로 보인다.")
+    return ("\n[Super] 사용자가 Super 단계를 켜 두었다. 무엇이든 묻지 않고 지나간다(지우기·비밀 파일·운영 서버·plop 자신 포함). 사본 밖 파일을 꼭 고쳐야 하면 "
+            "같은 명령을 dangerouslyDisableSandbox 로 다시 돌리면 통과된다. 그래도 일 흐름상 plop 원본 코드는 사본에서 고쳐 합치는 쪽이 낫다. "
+            "Super 로 지나간 동작은 고치기 전 사본과 함께 사용자의 끝난 일 화면에 그대로 보인다.")

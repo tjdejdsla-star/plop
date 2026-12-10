@@ -166,7 +166,8 @@ json.dump({"owner": {"name": "시험 사용자", "about": "시험"},
            "roles": {"plan": ["claude"], "talk": ["claude"], "work": ["claude"]},
            "route": {"missions": "off", "council": "off"},
            "parallel": 10, "ram_gate": False, "self_restart": False, "fix_parallel": 3}, open(data + "/config.json", "w"), ensure_ascii=False)
-PORT = 8977
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 env = dict(os.environ, HUB_DATA=data, HUB_WORK_DIR=work, HUB_PORT=str(PORT), HUB_CLAUDE=claude, HUB_CODEX=T + "/none", HUB_AGY=T + "/none",
            HUB_CARDS=HERE + "/cards-test.json", HUB_RAM_GATE="0", HUB_SELF_RESTART="0", HUB_PROBE="0", FAKE_SLOW="5", FAKE_SLOWER="5",

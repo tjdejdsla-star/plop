@@ -16,6 +16,7 @@
 
 이 파일은 표준 라이브러리만 쓰고, 모델 부르기는 부르는 쪽(worker)이 넘긴 함수로만 한다.
 """
+import oops  # c1-1210
 import json
 import re
 
@@ -128,8 +129,8 @@ def fix_brand(s):
     try:   # voice-1203: 한글 '플롭'도 plop 으로(파일 이름·꼬리표는 그대로)
         import voice
         s = voice.brand(s)
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return s
 
 
@@ -418,8 +419,8 @@ def gate(text, title="", summary=None, rewrite=None, lv=None):
         import readable
         out.update(readable.extra(text, lv))
         readable.tidy_report(out, lv)
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return out
 
 

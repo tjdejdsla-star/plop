@@ -165,9 +165,10 @@ def main():
                    "같은 것을 다시 하면 허용돼요. 이 폴더의 지금 상태는 백업해 뒀어요." % (top, ", ".join(bits), top, name, jid, jid))
     if changed:
         try:
-            with open(sf + ".tmp", "w", encoding="utf-8") as fh:
+            tmp_ = "%s.%d.tmp" % (sf, os.getpid())   # a1-1210: 두 훅이 동시에 써도 겹치지 않게
+            with open(tmp_, "w", encoding="utf-8") as fh:
                 json.dump(st, fh, ensure_ascii=False)
-            os.replace(sf + ".tmp", sf)
+            os.replace(tmp_, sf)
         except Exception:
             pass
     site_check(jid, data, tool, ti, targets)   # site-1210 백업은 위에서 한 뒤에

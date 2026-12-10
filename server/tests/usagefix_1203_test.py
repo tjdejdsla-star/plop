@@ -45,6 +45,7 @@ Last 24h · 3487 requests · 822 sessions
 """
 NOW = 1796293929.0   # 2026-12-03 19:32 KST
 RESET = 1796832000.0  # 2026-12-10 01:00 KST
+time.time = lambda: NOW + 60.0  # polish-1210 시험 속 리셋 시각(12-10 01:00)이 실제로 지나 '끝난 창'으로 버려졌다 → 시계를 시험 시점(12-03)에 고정
 
 got = usage.parse_usage_text(TEXT, NOW)
 ok(got == [("week", 71.0, RESET), ("week_fable", 68.0, RESET)], "주간·모델별 줄 읽기 %r" % (got,))

@@ -98,11 +98,11 @@ def _check_rc(r):
         return
     if r.returncode == 3:
         _state["locked_at"] = _state["locked_at"] or time.time()
-        raise KeyboxLocked("Mac 열쇠고리가 잠겨 있어요. Mac 에 로그인하면 이어서 돼요.")
+        raise KeyboxLocked("Mac 키체인이 잠겨 있어요. Mac 에 로그인하면 이어서 돼요.")
     if r.returncode == 4:
         _state["refused_at"] = time.time()
         raise KeyboxError("plop 서버 밖에서는 키 보관소를 열 수 없어요.")
-    raise KeyboxError("열쇠고리에서 문제가 생겼어요(%d)." % r.returncode)
+    raise KeyboxError("키체인에서 문제가 생겼어요(%d)." % r.returncode)
 
 
 def _store_put(name, value):

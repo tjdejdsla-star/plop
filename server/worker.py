@@ -5,6 +5,7 @@
 여러 엔진을 적으면 부탁마다 필요한 것과 엔진의 능력 카드를 맞춰 가장 잘할 엔진을 고른다(route.py, v1.10).
 적힌 순서는 비슷할 때 누구 먼저인지와, 고른 엔진이 없거나 한도에 닿았을 때 넘길 차례로 쓴다."""
 from __future__ import annotations
+import oops  # c1-1210
 import json, os, re, sys, threading, time, queue, unicodedata
 
 import config, engines, route, rules, usage
@@ -399,8 +400,8 @@ def result_path_text(cand):
     if "%" in s:
         try:
             s = unquote(s)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     s = os.path.expanduser(s) if s.startswith("~") else s
     return unicodedata.normalize("NFC", s.rstrip(".,;:)"))
 
@@ -424,6 +425,7 @@ class Worker:
     def __init__(self, store, hub_url):
         self.store = store
         self.hub_url = hub_url
+        self.hooks = hooks.known("worker", hooks.table(("_run_one",)))   # c2-1210 끼울 자리: hooks.around(<일꾼>, "_run_one", fn(다음, jid, ...))
         self.plan_q = queue.Queue()
         self.talk_q = queue.Queue()
         self.drops = {}          # 설명 없이 던진 주소·파일: 답 번호 → dropin.look() 의 결과
@@ -613,8 +615,8 @@ class Worker:
             if self.store.mark_job(jid, what):
                 self._ah_c = None
                 self.forget_learned()
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
 
     FELL_BY = ("cool", "wait", "short", "handoff", "chosen_rest")
 
@@ -641,8 +643,8 @@ class Worker:
         if isinstance(req, dict) and "pace" not in req and not free:   # 12-03 대화도 쓴 비율이 아니라 빠르기로 (바로 답하는 자리는 거의 다 쓸 때까지 그대로)
             try:
                 req["pace"] = self._pace()
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         if free:
             ready, cooled = [c for c in ch if c[0].available()], []
             if isinstance(req, dict) and "pace" in req:
@@ -720,8 +722,8 @@ class Worker:
                 r["quick"] = j.get("kind") == "quick"
                 r["hist"] = self._alloc_hist()
                 r["pace"] = self._pace()
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         return r
 
     def job_kind(self, j):
@@ -810,8 +812,8 @@ class Worker:
                 pick = route.detail(pick, order[0][0], order[0][1], req.get("level"),
                                     "work" if (j.get("kind") != "review" or j.get("effort")) else "review",
                                     effort_override=j.get("effort") or "", req=req)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         if pick:
             raw_plan = list(j["plan"] or [])
             base = self._active_plan_base(raw_plan)
@@ -895,7 +897,7 @@ class Worker:
         mod_name = str(model or "").strip()
         eff_val = str(effort or "").strip().lower()
         if eff_val and eff_val not in route.EFFORTS:
-            return False, 400, "노력 정도가 올바르지 않아요."
+            return False, 400, "공들이는 정도가 올바르지 않아요."
         eng = None
         if eng_name:
             eng = engines.get(eng_name)
@@ -956,8 +958,8 @@ class Worker:
             try:
                 if _disp and not target.get("parent"):
                     _disp.touch_job_thread(st, target["id"])
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
 
         if target.get("kind") == "review" and not want:
             st.update_job(target["id"], quiet=True, pick=None)
@@ -965,9 +967,9 @@ class Worker:
         who_txt = eng.label if eng else "자동"
         mod_txt = route.model_label(mod_name) or mod_name
         eff_txt = route.EFFORT_LABEL.get(eff_val, "")
-        label = " · ".join(x for x in (who_txt, mod_txt, ("노력 " + eff_txt) if eff_txt else "") if x)
-        st.note(target["id"], ("설정을 바꿨어요: %s. 하던 걸음을 멈추고 바뀐 설정으로 이어서 해요." if switch else
-                               "설정을 바꿨어요: %s. 지금 걸음은 그대로 하고 다음에 시작할 때부터 써요." if running else
+        label = " · ".join(x for x in (who_txt, mod_txt, ("공들이는 정도 " + eff_txt) if eff_txt else "") if x)
+        st.note(target["id"], ("설정을 바꿨어요: %s. 하던 단계를 멈추고 바뀐 설정으로 이어서 해요." if switch else
+                               "설정을 바꿨어요: %s. 지금 단계는 그대로 하고 다음에 시작할 때부터 써요." if running else
                                "설정을 바꿨어요: %s") % label, quiet=True)
         if target.get("parent") and target["parent"] != target["id"]:
             st.note(target["parent"], "「%s」 설정 변경: %s" % (target["title"], label), quiet=True)
@@ -987,8 +989,8 @@ class Worker:
         now = time.time()
         try:   # plopfix-336: 한도에 닿아 쉬던 다른 AI(Gemini 등)도 다시 켠 뒤 이어서 쉬게 둔다
             self.cool.update({k: float(v) for k, v in (self.store.get("engine_cool") or {}).items() if float(v) > now})
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         try:
             for name, c in engines.confs().items():
                 if c.get("type") != "claude_code":
@@ -997,8 +999,8 @@ class Worker:
                           if r.get("reset") and r["reset"] > now and (r.get("status") == "rejected" or (r.get("pct") or 0) >= 100)]
                 if resets:
                     self.cool[name] = max(self.cool.get(name, 0), min(resets) + 60)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         try:   # 플롭-460: 한도 대기로 멈춰 있던 중 서버가 다시 켜졌고 줄 선 일이 남아 있으면 한도 대기 시각도 복원한다
             lw = self.store.get("limit_wait") or {}
             until = float(lw.get("until") or 0) if isinstance(lw, dict) else 0
@@ -1006,8 +1008,8 @@ class Worker:
                 work_engs = [e for e, _ in engines.chain("work") if e.available()]
                 if work_engs and all(self.cool.get(e.name, 0) > now for e in work_engs):
                     self.paused_until = max(self.paused_until, until)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
 
     def _cool(self, eng, blob=""):
         """한도에 닿은 엔진을 풀릴 때까지 쉬게 한다. 풀리는 시각을 모르면 15분.
@@ -1027,8 +1029,8 @@ class Worker:
         self.cool[eng.name] = until
         try:
             self.store.set("engine_cool", {k: v for k, v in self.cool.items() if v > now})
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         return until
 
     def clear_cooldown(self, engine=None):
@@ -1055,14 +1057,14 @@ class Worker:
             self.store.set("model_cool", {"until": rem_mcool, "default": dict(self.mdefault)})
             if self.store.get("limit_wait"):
                 self.store.set("limit_wait", None)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         self.store.changed()
         self.wake.set()
         try:   # 플롭-460: 쿨다운이 풀리면 한도 때문에 못 답한 대화·링크도 기다리지 않고 바로 복구한다
             talkretry.wake(reset_gap=True)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         return {"engines": ec, "models": mc, "paused": was_paused}
 
     # ---- 모델마다 따로인 한도 (1.11.5): Fable 한도가 차도 Claude 전체를 쉬게 하지 않고 Opus 로 넘어간다
@@ -1139,8 +1141,8 @@ class Worker:
                 try:   # 능력 카드와 그동안의 기록 (v1.10)
                     d["card"] = route.card(eng)
                     d["card"]["good"] = route.goods(eng)
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
                 self._learned()
                 rec = self._records.get(d["name"])
                 if rec:
@@ -1341,8 +1343,8 @@ class Worker:
         if fixws:
             try:
                 fixws.sweep(HERE, lambda i: (self.store.job(i) or {}).get("status") in (None, "done", "failed", "canceled"))
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
 
     def start(self):
         for _ in range(2):  # 나누기는 둘까지 동시에
@@ -1361,8 +1363,8 @@ class Worker:
                 e = engines.get(name)
                 if e and e.type != "openai":
                     e.models()
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         # 서버가 꺼질 때 정리 중이던 글은 규칙으로 나눈 그대로 줄에 세운다
         for r in self.store.q("SELECT id FROM jobs WHERE status='planning'"):
             self._queue_job(r["id"])
@@ -1370,8 +1372,8 @@ class Worker:
         for r in self.store.q("SELECT id FROM jobs WHERE kind='project' AND status IN ('running','failed') AND followup IS NULL"):
             try:
                 self._project_step(r["id"])
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
 
     def status(self):
         if self.store.get("paused"):
@@ -1399,14 +1401,14 @@ class Worker:
                 hit = route.named(text, [e for e in (engines.get(n) for n in engines.confs()) if e])
                 if hit and engines.get(hit).available():
                     want = hit
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         bare, tag = rules.strip_tag(text)   # 1.16.9 "(프로젝트: MyGarden)" 표시는 가를 때 떼고, 일·대화에는 다시 붙인다
         tag_line = ("\n" + tag) if tag else ""
         early = self._capture_me_drop(bare if tag else text, src, mode, want, att)   # 기억을 다루는 말, 설명 없이 던진 주소·파일은 나누지 않고 바로
         if early is not None:
             return early
-        pieces = rules.split(text)[:8]
+        pieces = [text] if src == "signal" else rules.split(text)[:8]   # polish4-1210: 바깥 신호 글(구분선으로 감싼 자료)은 줄마다 나누지 않는다
         kept = [p for p in pieces if (aboutme.command(p) or {}).get("op") == "add"] if mode == "auto" and len(pieces) > 1 else []
         if kept:   # 일 사이에 섞인 "앞으로 …는 …해 줘"는 일로 돌리지 않고 기억해 둔다
             pieces = [p for p in pieces if p not in kept]
@@ -1543,10 +1545,10 @@ class Worker:
         else:
             n, total = len(res["items"]), res["total"]
             if f["vague"] or res.get("days"):
-                msg = "무엇을 찾는지 말이 없어서 최근 %s부터 보여 드려요." % thing
+                msg = "무엇을 찾는지 말이 없어서 최근 %s부터 보여 줄게요." % thing
                 msg += " %d개 가운데 최근 %d개예요." % (total, n) if total > n else " %d개예요." % n
             else:
-                msg = "%d개 찾았어요." % total if total <= n else "%d개 찾았어요. 최근 %d개부터 보여 드려요." % (total, n)
+                msg = "%d개 찾았어요." % total if total <= n else "%d개 찾았어요. 최근 %d개부터 보여 줄게요." % (total, n)
             msg += "\n" + "\n".join("- %s · %s · %s" % (it["name"], it["where"], it["day"]) for it in res["items"])
             if f["vague"] or total > n:   # 좁히는 단추: 누르면 그 말로 다시 찾는다
                 base = (q + " ") if q else ""
@@ -1688,8 +1690,8 @@ class Worker:
             if names:
                 return {"route": "light", "kind": link["kind"], "engine": engs[0], "tools": names,
                         "guide": connectors.guide(link["kind"], "read")}
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         return None
 
     def _link_ask(self, text):
@@ -1747,8 +1749,8 @@ class Worker:
             if linkmemo and "[참고 메모 #" not in str(raw or "") and linkmemo.find_urls(raw):
                 try:
                     linkmemo.record_applied_job(self.store, jid, raw)
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
         self.store.changed()
         self.plan_q.put(eid)
         return parts
@@ -1759,7 +1761,7 @@ class Worker:
         lines = []
         names = ["받음", "정리", "작업", "검토", "끝"]
         for j in st["jobs"][:12]:
-            extra = " (확인 기다림)" if j.get("waiting") else (" (멈춤: %s)" % j.get("error") if j.get("failed") else "")
+            extra = " (내 차례)" if j.get("waiting") else (" (멈춤: %s)" % j.get("error") if j.get("failed") else "")
             lines.append("- 하는 중/기다림: %s [%s]%s" % (j["title"], names[j["step"]], extra))
         for a in st["asks"][:5]:
             lines.append("- 확인 기다리는 카드: %s / %s" % (a["title"], a["what"][:80]))
@@ -1775,15 +1777,15 @@ class Worker:
             lines.append("- " + connectors.text())
             c = cloud.summary()
             if c["at"]:
-                lines.append("- 클라우드 작업 %d개 (일하는 중 %d, 내 답 기다림 %d, %s분 전 소식)" % (c["total"], c["busy"], c["wait"], c["age"] // 60))
-        except Exception:
-            pass
+                lines.append("- 클라우드 작업 %d개 (일하는 중 %d, 내 차례 %d, %s분 전 소식)" % (c["total"], c["busy"], c["wait"], c["age"] // 60))
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         lines.append("- 지금 시각: " + time.strftime("%Y-%m-%d %H:%M"))
         if sessions:   # 이 컴퓨터에 열려 있는 AI 세션 (v1.12)
             try:
                 lines.append("[이 Mac 에 열려 있는 AI 세션]\n" + sessions.text(limit=10))
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         return "\n".join(lines)
 
     def _history_text(self, q):
@@ -1976,8 +1978,8 @@ class Worker:
                                "답 맨 끝 줄에만 아래 형식으로 덧붙인다(화면에는 보이지 않고 메모에 조용히 남는다):\n"
                                "[링크메모] 적용 또는 메모 | 제목(40자 안) | 보낸 이유 한 줄 | 대표 프로그램(없으면 없음) | 대표 적용 제안 한 줄(없으면 없음) | 태그1, 태그2\n"
                                "[적용제안] 프로그램명 | 구체적인 적용 방안 한 줄 | 기대 효과나 이유")
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         if hint == "web":
             system += ("\n(이번 말은 인터넷에서 찾아 달라는 부탁이다. `[일로 넘김]` 을 쓰지 말고, 인터넷 찾기 도구로 지금 찾아서 답한다. "
                        "찾은 것 서너 가지를 한두 줄씩 적고, 끝에 '출처:' 로 사이트 이름과 주소를 적는다. 찾지 못했으면 못 찾았다고 한다.)")
@@ -1987,8 +1989,8 @@ class Worker:
         if rc and not forced and not hint:
             try:
                 system += rc(q)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         sess = st.get("talk_session") or {}
         resume = None
         if sess.get("sid") and time.time() - sess.get("at", 0) < TALK_KEEP and sess.get("engine", "claude") == eng.name:
@@ -2041,8 +2043,8 @@ class Worker:
                 first["cut"] = True
                 try:
                     run.kill()
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
         guard = threading.Timer(wait, _first_guard)
         guard.daemon = True
         if more and wait > 0:
@@ -2439,8 +2441,8 @@ class Worker:
                 if verify is not None:   # verify-1203 계획 때 정한 통과 기준 (코드 일만)
                     try:
                         verify.save_plan(DATA, jid, it)
-                    except Exception:
-                        pass
+                    except Exception as _oops_e:
+                        oops.note(_oops_e)
                 if brief is not None:   # brief-523 새로 만들기 일이면 시작 전 카드에 쓸 다섯 줄과 곁가지 판정을 적어 둔다
                     brief.save(self.store, jid, it, fix=self.is_fix(self.store.job(jid)))
                 if self.fix_mode() and it.get("feedback") is True and not was_fix:
@@ -2450,8 +2452,8 @@ class Worker:
                     import drafts as _drafts
                     _drafts.set_want(self.store, jid, _drafts.want(f["raw"] + "\n" + f["title"], it.get("drafts") if isinstance(it.get("drafts"), int) else None,
                                                          fix=self.is_fix(self.store.job(jid)), mission=bool(shapes[n])))
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
                 if _disp:   # 한 줄 나누기: 이 일을 프로젝트·줄에 넣는다
                     try:
                         _disp.on_item(self.store, jid, it, f, entry)
@@ -2537,8 +2539,8 @@ class Worker:
                     _disp.touch_job_thread(st, old)
                     _disp.hide_empty(st)
                     _disp.sync_topics(st)
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
             sm = " ".join(str(j.get("summary") or "").split())[:120]
             msg = "「%s」는 이미 끝낸 「%s」에서 처리된 내용이라 새로 진행하지 않았어요." % (nj.get("title") or "", j["title"])
             if sm:
@@ -2549,8 +2551,8 @@ class Worker:
                     _t = _disp.thread_of(st, "job", old)
                     if _t:
                         _disp.attach(st, "talk", _tid, _t)
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
             st.changed()
             return True
         if s in ("planning", "queued"):   # 아직 시작 전: 지시문에 바뀐 점을 붙인다
@@ -2579,16 +2581,16 @@ class Worker:
                 _disp.touch_job_thread(st, old)
                 _disp.hide_empty(st)
                 _disp.sync_topics(st)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         _tid = st.add_talk("hub", "「%s」는 앞서 맡긴 「%s」를 바꾸는 말로 보여서, 앞 일을 고쳐서 진행해요." % (st.job(new)["title"], j["title"]))
         if _disp and _tid:   # talkthread-1203: 이 알림은 고친 앞 일의 줄에 붙인다 (대화창에 어느 줄인지 보이게)
             try:
                 _t = _disp.thread_of(st, "job", old)
                 if _t:
                     _disp.attach(st, "talk", _tid, _t)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         st.changed()
         self.wake.set()
         return True
@@ -2864,8 +2866,8 @@ class Worker:
             try:
                 cands, _ = route.rank(cands, route.request(j.get("raw") or "", role="work", need="think", level="hard"),
                                       used=self._used(), learned=self._learned())
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         return cands, why
 
     def _skip_review(self, j, why):
@@ -3076,13 +3078,13 @@ class Worker:
                 self.store.set("engine_cool", rem_cool)
             if rem_mcool is not None:
                 self.store.set("model_cool", {"until": rem_mcool, "default": dict(self.mdefault)})
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         self.store.changed()
         try:
             talkretry.wake(reset_gap=True)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
 
     def _work_loop(self):
         """줄에 선 일을 빈 자리만큼 꺼내 동시에 돌린다."""
@@ -3097,8 +3099,8 @@ class Worker:
             if limitwatch:
                 try:
                     limitwatch.tick(self)   # plopfix-336: 한도가 풀린 재작업을 한 번 알린다
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
             self.wake.wait(5)
             self.wake.clear()
 
@@ -3137,8 +3139,8 @@ class Worker:
             try:
                 if self.store.q("SELECT 1 FROM talk WHERE done=0 LIMIT 1"):
                     return False
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         return True
 
     def _maybe_restart(self):
@@ -3342,8 +3344,8 @@ class Worker:
             elif ev["t"] == "limit":
                 try:
                     usage.note_rate_limit(st, ev["raw"], engine=ve.name)
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
         self._run_ended(jid)
         res = res or {"ok": False, "text": "", "usage": {}, "fail": "other"}
         u = dict(res.get("usage") or {})
@@ -3674,8 +3676,8 @@ class Worker:
             elif self.switches.pop(jid, None):   # cfgnow-1203 맡을 AI·모델·노력을 바꾸려고 멈췄다
                 try:
                     self._requeue_switched(jid)
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
             # plopfix-313: 같은 스레드에서 앞 일이 끝나길 기다리던 다음 일이 있으면 앞 결과를 이어받게 연결한다
             try:
                 done_j = self.store.job(jid)
@@ -3690,8 +3692,8 @@ class Worker:
                             import carryon
                             if not self.store.get(carryon.CARRY % nxt[0]["id"]):
                                 carryon.mark(self.store, nxt[0]["id"], jid)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             try:   # 미션이나 검토가 끝났으면 그 프로젝트의 다음 걸음을 정한다 (v1.11)
                 pid = (self.store.job(jid) or {}).get("parent")
                 if pid:
@@ -3730,8 +3732,8 @@ class Worker:
             if r is not None and not getattr(r, "detached", False):
                 try:
                     r.kill()
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
 
     def _kill(self, jid=None):
         """jid 의 실행을 멈춘다. jid 가 없으면 지금 하는 일 모두."""
@@ -3741,8 +3743,8 @@ class Worker:
             if r is not None:
                 try:
                     r.kill()
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
 
     def _run(self, jid):
         st = self.store
@@ -3770,8 +3772,8 @@ class Worker:
                     pick = route.detail(pick, eng, model, cur_req.get("level"),
                                         "work" if (cur_j.get("kind") != "review" or cur_j.get("effort")) else "review",
                                         effort_override=(cur_j or {}).get("effort") or "", req=cur_req)
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
                 prev = j.get("pick") or {}
                 if str(pick.get("by") or "") in self.FELL_BY or (pick.get("by") == "resume" and pick.get("engine") == prev.get("engine")
                                                                   and (prev.get("fell") or str(prev.get("by") or "") in self.FELL_BY)):
@@ -3834,13 +3836,13 @@ class Worker:
                     if self.store.q("SELECT 1 FROM asks WHERE job_id=? AND status='pending' LIMIT 1", (jid,)):
                         beat["at"] = time.time()   # 사람 답을 기다리는 시간은 멈춤이 아니다
                         continue
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
                 beat["idle"] = True
                 try:
                     self.store.note(jid, "%d분 동안 소식이 없어 실행을 끊었어요." % max(1, wait // 60), quiet=True)
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
                 run.kill()
                 return
         threading.Thread(target=watch, daemon=True).start()
@@ -3859,11 +3861,16 @@ class Worker:
             if r.get("subtype") == "billing":   # credit-1210
                 f = "billing"
             cur = self.store.job(jid) or j or {}
+            try:   # a4-1210: 사람이 이미 답한 확인 카드를 넘김 파일의 '이미 정한 것' 칸에
+                cur = dict(cur, _decided=[dict(x) for x in self.store.q(
+                    "SELECT title, what, status, note FROM asks WHERE job_id=? AND status IN ('allowed','denied','answered') ORDER BY id DESC LIMIT 8", (jid,))])
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             ws = None
             try:
                 ws = self._ws(cur)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             n, path = handoff.write(DATA, jid, cur, eng.label, model, f, err=(r.get("stderr") or r.get("subtype") or ""),
                                     started=began, work_dir=WORK_DIR, ws_dir=ws, tail_text=r.get("text") or "",
                                     sid=None if f in ("limit", "billing") else cur.get("session_id"))   # 한도는 풀린 뒤 같은 모델이면 이어도 된다
@@ -3874,8 +3881,12 @@ class Worker:
             sys.stderr.write("[hub] handoff write error job=%s %s\n" % (jid, type(e).__name__))
             return None
 
-    def _run_one(self, jid, eng, model, more, before=None, adopt=False):
+    def _run_one(self, jid, eng, model, more, before=None, adopt=False, _core=False):
         """엔진 하나로 일을 해 본다. 다음 엔진에게 넘겨야 하면 "next" 를 돌려준다."""
+        reg = getattr(self, "hooks", None)
+        if not _core and reg and reg["_run_one"]["around"]:   # c2-1210 조각들(이어 하기·올리기·덮어쓰기 지킴·각자 자리)을 지나 본래 일로
+            return hooks.run_around(reg, "_run_one", lambda *a, **k: self._run_one(*a, _core=True, **k),
+                                    jid, eng, model, more, before=before, adopt=adopt)
         st = self.store
         j = st.job(jid)
         plan = j["plan"] or rules.default_plan()
@@ -3930,14 +3941,14 @@ class Worker:
             try:
                 import keylend
                 system += keylend.prompt_line()
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         try:  # v1.13 바깥 연결: 캘린더·메일·드라이브 일이면 지킬 것을 덧붙인다
             hit = None if review else connectors.detect("%s\n%s" % (j["title"] or "", j["raw"] or ""))
             if hit and eng.name in connectors.engines_for(hit["kind"]):
                 system += "\n\n" + connectors.guide(hit["kind"], hit["act"])
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         xb = extbox if (extbox is not None and not review and extbox.on(eng)) else None   # 플롭-480 2단계 바깥 자료함
         raw_in, body_in = j["raw"], j["body"]
         if xb and not resume:
@@ -3984,8 +3995,8 @@ class Worker:
                 if xb:   # 플롭-480 길거나 글 든 첨부가 많으면 목차로
                     try:
                         att = xb.attach(att, jid)
-                    except Exception:
-                        pass
+                    except Exception as _oops_e:
+                        oops.note(_oops_e)
                 prompt += att
             prompt += self._talk_context(j)   # 1.16.6 맡기기 직전에 나눈 대화 ("그거", "아까 그 파일"을 알아듣게)
             if before:
@@ -3997,14 +4008,14 @@ class Worker:
             if verify is not None:   # verify-1203 통과 기준을 일 AI 에게도 (끝내기 전에 스스로 확인)
                 try:
                     prompt += verify.work_note(verify.checks_for(st, DATA, j))
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
         if fresh:   # 플롭-480 3단계 바통 받고 새로 시작
             try:
                 prompt = handoff.baton_preface(DATA, jid) + prompt
                 st.note(jid, "이어서 시킨 말이 길게 쌓여서, 앞 대화 대신 바통 한 장만 들고 새로 시작해요.", quiet=True)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         if not review and handoff is not None and handoff.pending(DATA, jid):   # handoff-1203 넘겨받은 일
             try:
                 prev = handoff.meta(DATA, jid)
@@ -4017,32 +4028,32 @@ class Worker:
                     handoff.taken(DATA, jid, to)
                     st.note(jid, handoff.say(prev.get("fail"), "%s%s" % (prev.get("from") or "", (" " + str(prev.get("model")).capitalize()) if prev.get("model") and prev.get("from") == eng.label else ""), to), quiet=True)
                 st.update_job(jid, quiet=True, handoff=json.dumps(handoff.card(DATA, jid), ensure_ascii=False))
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         if not review:
             prompt += aboutme.context(st, j["raw"], "work", learn=False, project=j.get("topic"))   # 기억해 둔 것 + 프로젝트 기억 한 장(memsheet-1210)
             try:   # memsheet-1210 켜 둔 도구(내 기능의 도구)
                 import addons as _addons
                 prompt += _addons.tools_note(st, "%s\n%s" % (j.get("raw") or "", j.get("title") or ""))
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             try:   # bundle-1210 꾸러미: 아직 안 받은 도구 안내, Claude 밖 AI 에겐 고른 스킬의 쓰는 법 파일
                 import kit as _kit
                 prompt += _kit.notes(j, "%s\n%s" % (j.get("raw") or "", j.get("title") or ""), getattr(eng, "type", ""))
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             if linkmemo:
                 try:
                     prompt += linkmemo.context(st, "%s\n%s" % (j.get("raw") or "", j.get("body") or ""))   # 저장해 둔 링크·메모 중 관련 항목
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
             if not resume:
                 dn = dropin.notes(self, j, eng, model)   # 영상을 못 보는 AI 가 맡았으면 볼 수 있는 AI 가 먼저 보고 적은 것
                 if xb:   # 플롭-480 긴 영상 내용·웹 미리 읽기는 자료함에, 목차만
                     try:
                         dn = xb.section(jid, "영상과-링크", dn)
-                    except Exception:
-                        pass
+                    except Exception as _oops_e:
+                        oops.note(_oops_e)
                 prompt += dn
             if xb and xb.used(prompt):
                 prompt += xb.guide()
@@ -4094,8 +4105,8 @@ class Worker:
                     try:
                         slog.write(ev["line"] + "\n")
                         slog.flush()
-                    except Exception:
-                        pass
+                    except Exception as _oops_e:
+                        oops.note(_oops_e)
                 elif t == "session":
                     st.update_job(jid, session_id=ev["id"], quiet=True)
                 elif t == "limit":
@@ -4159,8 +4170,8 @@ class Worker:
                 st.note(jid, "직접 돌려 보는 검토를 하다 문제가 생겨 건너뛰었어요 (%s)." % type(e).__name__, quiet=True)
         try:
             slog.close()
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
 
         if self._cancelled(jid):
             if jid in self.amends or jid in self.switches:   # 뒤 요청·바꾼 설정을 반영하려고 멈춘 것: 끝난 뒤(_run 을 부른 곳) 다시 줄에 선다 (cfgnow-1203)
@@ -4316,8 +4327,8 @@ class Worker:
         if handoff is not None and self._baton_on():   # 플롭-480 3단계 다음 미션·다음 차례가 받을 바통
             try:
                 handoff.write_baton(DATA, jid, j, summary, path, text, rep, WORK_DIR)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         st.finish_job(jid, summary[:300], path, text[-20000:])
 
     @staticmethod
@@ -4524,8 +4535,8 @@ class Worker:
         st.changed()
         try:
             st.notify("done", j["title"], " ".join(answer.split())[:160], {"quick": True, "id": jid})
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
 
     @staticmethod
     def _active_plan_base(plan):

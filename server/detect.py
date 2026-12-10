@@ -15,6 +15,8 @@
 - 끄기: 설정 "detect": {"on": false} 이면 찾기만 하고 역할은 건드리지 않는다("roles": false 도 같은 뜻).
 """
 from __future__ import annotations
+import oops  # c1-1210
+import safefile  # a1-1210
 import glob, json, os, re, shutil, subprocess, threading, time, urllib.request
 
 HOME = os.path.expanduser("~")
@@ -322,10 +324,7 @@ def _load():
 def _save(d):
     p = _path()
     os.makedirs(os.path.dirname(p), exist_ok=True)
-    tmp = p + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, p)
+    safefile.write_json(p, d, indent=2)
 
 
 def roles_for(found):
@@ -390,6 +389,8 @@ def _sync_roles(tools):
     sec = config.section("detect")
     if sec.get("on") is False or sec.get("roles") is False:
         return ""
+    if _in_temp(config.DATA) and os.environ.get("HUB_DETECT_ROLES") != "1":   # polish5-1210: 시험·사본 plop(임시 폴더)은 이 Mac 에 깔린 진짜 AI 를 역할에 더하지 않는다
+        return ""
     st = _load()
     seen = st.get("seen")
     roles = config.get()["roles"]
@@ -397,6 +398,8 @@ def _sync_roles(tools):
         seen = sorted({config._ref(x)["engine"] for r in roles.values() for x in (r or [])})
     ready = [_engine_name(t["id"]) for t in tools if t.get("state") == "ready"]
     add = [n for n in ready if n not in seen]
+    if add and _local_only(roles):   # polish2-1210: 일부러 내 컴퓨터 AI 만 쓰게 정해 둔 설정에는 구독 AI 를 저절로 더하지 않는다
+        add = []
     note = ""
     if add:
         new = _merge_roles(roles, add)
@@ -413,6 +416,32 @@ def _sync_roles(tools):
         st["log"] = st["log"][-20:]
     _save(st)
     return note
+
+
+def _in_temp(path):
+    import tempfile
+    p = os.path.realpath(path or "")
+    for t in {tempfile.gettempdir(), "/tmp", "/private/tmp", "/var/folders", "/private/var/folders"}:
+        t = os.path.realpath(t)
+        if p == t or p.startswith(t.rstrip("/") + "/"):
+            return True
+    return False
+
+
+def _local_only(roles):
+    """polish2-1210: 역할에 든 AI 가 모두 내 컴퓨터(로컬) AI 인가. '구독 없이 로컬만' 으로 정해 둔 사람의 뜻을 지킨다."""
+    try:
+        import config, engines
+        names = {config._ref(x)["engine"] for r in roles.values() for x in (r or [])}
+        if not names:
+            return False
+        for n in names:
+            e = engines.get(n)
+            if e is None or getattr(e, "auth", "") != "local":
+                return False
+        return True
+    except Exception:
+        return False
 
 
 def _id_of(engine_name):
@@ -445,8 +474,8 @@ def scan(sync=True):
         st = _load()
         st["at"], st["tools"] = _last["at"], [{k: v for k, v in t.items() if k != "bin"} for t in tools]
         _save(st)
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return state()
 
 
@@ -571,8 +600,8 @@ def _reap(p, limit):
     except Exception:
         try:
             p.terminate()
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
 
 
 def poke():
@@ -604,8 +633,8 @@ def install(srv):
     try:
         import config
         every = int(config.section("detect").get("every_min") or 60) * 60
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     worker = srv.WORKER
 
     raw_state = worker.engines_state
@@ -620,8 +649,8 @@ def install(srv):
                 t = by.get(e.get("name"))
                 if t:
                     e["link"] = {k: t.get(k) for k in ("state", "say", "action", "via", "busy", "note") if t.get(k) is not None}
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         return out
     worker.engines_state = engines_state
     srv.STORE.engines_fn = engines_state
