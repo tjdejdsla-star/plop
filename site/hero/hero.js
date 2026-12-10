@@ -1,7 +1,7 @@
 /* plop hero
    The first screen is only the drop: one line falls in, the drop thinks, then splits the line into tasks.
    Scrolling pulls the camera back until a Mac window closes around the same drop, then that window closes in and becomes an iPhone.
-   Sound is the app's own drop sounds (drop.wav beside this file): only from the water, only after a first touch, with a switch.
+   Sound is the app's own xylophone set, its sounds for the drop (wood.wav beside this file): only from the water, only after a first touch, with a switch.
    Self-contained: injects its own CSS, builds its DOM inside <section id="plopHero">, draws the drop with the app's own shader.
    Everything the page scrolls is transform/opacity only; the drop follows its targets with springs. */
 (()=>{
@@ -55,9 +55,8 @@ html:lang(ko) .plh-head h1{font-weight:500;font-size:clamp(28px,min(4.7vw,7.6vh)
 html:lang(ko) .plh.nar .plh-head h1{font-size:clamp(21px,6.3vw,30px)}
 .plh-head .cta{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:clamp(14px,3vh,26px)}
 .plh-head .btn{min-height:44px;padding:0 20px;font-size:15px}
-.plh-head>*{transition:opacity .7s ease,transform .9s cubic-bezier(.2,.7,.2,1)}
-.plh-head>*:nth-child(2){transition-delay:.08s}
-.plh.pre .plh-head>*{opacity:0;transform:translateY(18px)}
+.plh-head>*{transform-origin:50% 100%;will-change:transform,opacity}
+.plh.pre .plh-head>*{opacity:0}
 .plh-hero{position:absolute;inset:0;z-index:3;pointer-events:none;will-change:opacity}
 .plh-idea{position:absolute;left:0;right:0;top:0;text-align:center;padding:0 22px;font-size:clamp(16px,1.7vw,23px);line-height:1.35;color:var(--pi);letter-spacing:-.012em;text-wrap:balance}
 .plh-idea b{display:inline-block;font-weight:inherit;transform:translateY(-50%)}
@@ -223,7 +222,7 @@ function words(){
 let vw=0,vh=0,NAV=0,rootTop=0,scrollLen=1,narrow=false,DPR=1,dprCap=2;
 let P=0,Pgoal=0,Pv=0,q1=0,q2=0,e1=0,de=0; // scroll progress (smoothed), act 1 and act 2 amounts, eased zoom, eased crossing
 let clock=0,timers=[],epoch=0,balls=[],main=null,pnd=null,rgLast="",K=12,started=false,phase=0,nIdea=0,nTask=3;
-let mx=0,my=0,mIn=false,leanX=0,leanY=0,phNudge=0,phNudgeV=0,landed=0,introA=0;
+let mx=0,my=0,mIn=false,leanX=0,leanY=0,phNudge=0,phNudgeV=0,landed=0,introA=0,seed=null,rise=null;
 const G={}; // geometry, rebuilt on resize
 const Wt={x:0,y:0,k:1},Ph={x:0,y:0,k:1}; // where the window's and the phone's insides are right now
 const Sh={x:0,y:0,w:0,h:0,k:1,r:0,b:0,m:0},Cm={l:0,r:0,b:0,u:1,m:0}; // the one body both share: a window that closes in around the drop and becomes the phone
@@ -312,10 +311,10 @@ function ideaSeat(){
   return{x,y};
 }
 
-/* ---------- sound: the app's drop sounds, cut from its bank (11 kHz mono; places are [start, length] in samples) ----------
+/* ---------- sound: the app's xylophone set, cut from its bank (11 kHz mono; places are [start, length] in samples) ----------
    Only the water makes a sound. A browser stays silent until a first press or key, so that is when it begins.
    It stops by itself when nobody has touched the page for a while: the loop runs on, the sound does not. */
-const SND={bloom:[0,3685],join:[3905,1960,6085,1903,8208,1709],think:[10137,2634,12991,2366,15577,2496],pinch:[18293,1786,20299,1734,22253,1602],land:[24075,3726,28021,3386,31627,3115],poke:[34962,1486]};
+const SND={bloom:[0,4278],join:[4498,3126,7844,3084,11148,2991],think:[14359,3679,18258,3474,21952,3599],pinch:[25771,6167,32158,6167,38545,6167],land:[44932,3606,48758,3484,52462,3328],poke:[56010,2786]};
 const SND_G=2.6,SND_V={bloom:1,join:.8,think:.55,pinch:.8,land:.5,poke:.7},SND_IDLE=45;
 let sndWant=true,actx=null,abank=null,aload=false,acache={},ajit=0,lastAct=-1e9;
 try{sndWant=localStorage.getItem("plop.hero.sound")!=="0"}catch(_){}
@@ -325,7 +324,7 @@ function sndOpen(){ // call from a press or a key
   if(!sndWant||!SRC)return;
   try{if(!actx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;actx=new AC();actx.onstatechange=sndLabel}
     if(actx.state!=="running"){const p=actx.resume();p&&p.then&&p.then(sndLabel,()=>{})}
-    if(!abank&&!aload){aload=true;fetch(new URL("drop.wav",SRC)).then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(b=>new Promise((ok,no)=>{const p=actx.decodeAudioData(b,ok,no);p&&p.then&&p.then(ok,no)})).then(b=>{abank=b},()=>{aload=false})}
+    if(!abank&&!aload){aload=true;fetch(new URL("wood.wav",SRC)).then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(b=>new Promise((ok,no)=>{const p=actx.decodeAudioData(b,ok,no);p&&p.then&&p.then(ok,no)})).then(b=>{abank=b},()=>{aload=false})}
   }catch(_){}
   sndLabel();
 }
@@ -457,7 +456,7 @@ function restart(){ // new language: drop what is in flight and begin again
   epoch++;timers=[];pnd=null;balls.length=1;tasks=[];setPhase(0);
   [tks,wRows,pRows].forEach(s=>s.forEach(e=>e.classList.remove("on","done")));ideaEl.className="plh-idea";ideaIn.textContent="";
   cmpP.forEach(p=>{p.className=""});words();layout();
-  if(!started){started=true;root.classList.remove("pre");main.anchor=mainSeat;main.pa=null;main.k=170;main.c=19;main.kr=150;main.cr=17} // the language changed during the opening
+  if(!started){started=true;seed=null;rise=null;root.classList.remove("pre");main.anchor=mainSeat;main.pa=null;main.k=170;main.c=19;main.kr=150;main.cr=17} // the language changed during the opening
   main.tr=mainSeat().r;at(500,cycle);
 }
 
@@ -624,6 +623,10 @@ function applyDOM(){
   if(pOn){css(phone,"transform",`translate3d(${px(Ph.x)},${px(Ph.y)},0)`);css(phone,"opacity",seg(q2,.56,.84).toFixed(3))}
   const ho=1-seg(q1,0,.24);css(head,"opacity",ho.toFixed(3));css(head,"transform",`translate3d(0,${(-seg(q1,0,.3)*46).toFixed(1)}px,0)`);css(head,"visibility",ho<=0?"hidden":"visible");
   css(heroL,"opacity",((1-seg(q1,.02,.3))*sstep(introA)).toFixed(3));
+  // the words come up out of the drop's swelling: same moment, same overshoot, the buttons a breath behind
+  const hc=head.children;for(let i=0;i<hc.length;i++){const v=rise?(i?rise.b:rise.a):1;
+    if(rise){css(hc[i],"opacity",sstep(seg(v,.05,.82)).toFixed(3));css(hc[i],"transform",`translate3d(0,${((1-v)*(i?24:34)).toFixed(2)}px,0) scale(${(.95+.05*v).toFixed(4)})`)}
+    else{css(hc[i],"opacity","");css(hc[i],"transform","")}}
   css(wIn,"opacity",seg(q1,.55,.9).toFixed(3));
   const cm=seg(q1,.74,1)*(1-seg(q2,0,.26)),cp=seg(q2,.56,.9);
   css(capM,"opacity",cm.toFixed(3));css(capM,"transform",`translate3d(0,${((1-seg(q1,.74,1))*16-seg(q2,0,.26)*12).toFixed(1)}px,0)`);
@@ -654,7 +657,9 @@ function advance(real){
     pose();
     const tl=mIn&&q1<.2&&!narrow?1:0;leanX+=(clamp((mx-main.x)*.035,-12,12)*tl-leanX)*Math.min(1,dt*5);leanY+=(clamp((my-main.y)*.035,-9,9)*tl-leanY)*Math.min(1,dt*5);
     const bx=main.x,by=main.y,seat=mainSeat();
+    if(seed){seed.t+=dt;const k=clamp(G.R0/66,1,1.7);main.x=main.tx=seat.x;main.y=main.ty=seat.y-4*k;main.vx=main.vy=main.vr=0;main.r=main.tr=(5.5*easeOut(Math.min(1,seed.t/.1))+Math.min(seed.t,.7)*2.6)*k}
     stepBall(main,dt);
+    if(rise){const g=started?main.r/seat.r:0;rise.a+=(g-rise.a)*Math.min(1,dt/.07);rise.b+=(rise.a-rise.b)*Math.min(1,dt/.13)}
     stepPonder(dt,seat.r,main.pa&&!main.path?(main.x-bx-main.vx*dt):0,main.pa&&!main.path?(main.y-by-main.vy*dt):0);
     for(let i=1;i<balls.length;i++)stepBall(balls[i],dt);
     // arriving: the phone dips a little under the drop, and the drop settles with a wobble
@@ -679,15 +684,11 @@ function begin(){
     addEventListener("resize",()=>{layout();pose();const m=mainSeat();main.x=m.x;main.y=m.y;main.r=m.r;balls.slice(1).forEach((b,i)=>{const q=slotSeat(i);b.x=q.x;b.y=q.y});draw()});
     return;
   }
-  if(Pgoal<.03){ // the opening: the drop wells up large and alone, draws back to its size and seat, and only then the words come up over it
-    let seen=false;try{seen=localStorage.getItem("plop.hero.seen")==="1";localStorage.setItem("plop.hero.seen","1")}catch(_){}
-    const big=seen?1.4:clamp(Math.min(vw,vh-NAV)*.3/G.R0,1.5,2.5); // someone who has seen it gets a short one
-    root.classList.add("pre");main.anchor=null;main.pa=null;main.x=main.tx=vw/2;main.y=main.ty=NAV+(vh-NAV)*.48;main.r=0;main.tr=G.R0*big;main.kr=seen?130:64;main.cr=seen?18:12.2;main.vw=.22;
-    at(60,()=>sfx("bloom"));
-    at(seen?340:1180,()=>{main.k=44;main.c=13.2;main.kr=50;main.cr=14.1;main.anchor=mainSeat;main.vw+=.06;
-      at(seen?140:380,()=>{root.classList.remove("pre");started=true});
-      at(seen?760:1350,()=>{main.k=170;main.c=19;main.kr=150;main.cr=17});
-      at(seen?860:1560,cycle)});
+  if(Pgoal<.03){ // the opening is the app's own: a bead forms just above the seat, gathers, then wells up to size (spec 8-3); the words rise with that swelling
+    root.classList.add("pre");main.anchor=null;main.pa=null;main.r=main.tr=0;rise={a:0,b:0};
+    at(100,()=>{seed={t:0}}); // the app waits 0.25 s between the two on launch; a page that has just loaded should not, so this is nearer its drawer timing
+    at(290,()=>{const k=G.R0/66;seed=null;main.anchor=mainSeat;main.pa=null;main.kr=115;main.cr=13;main.vr=70*k;main.vy=46*k;main.vw+=.16;root.classList.remove("pre");started=true;sfx("bloom");
+      at(900,()=>{main.kr=150;main.cr=17});at(1000,()=>{rise=null;cycle()})});
   }else{started=true;at(300,cycle)}
   let rt=0;addEventListener("resize",()=>{cancelAnimationFrame(rt);rt=requestAnimationFrame(()=>{layout();main.pa=null})});
   stick.addEventListener("pointermove",e=>{const r=stick.getBoundingClientRect();mx=e.clientX-r.left;my=e.clientY-r.top;mIn=e.pointerType==="mouse"},{passive:true});
@@ -702,6 +703,6 @@ function begin(){
   if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{layout();main.pa=null});
   applyDOM();raf=requestAnimationFrame(frame);
 }
-window.plopHero={get state(){return{P,q1,q2,de,clock,phase,balls:balls.length}},manual(v){manual=!!v},tick(ms){let t=ms/1000;while(t>1e-6){const d=Math.min(t,1/120);advance(d);t-=d}}};
+window.plopHero={get state(){return{P,q1,q2,de,clock,phase,balls:balls.length,r:main?main.r:0,y:main?main.y:0}},manual(v){manual=!!v},tick(ms){let t=ms/1000;while(t>1e-6){const d=Math.min(t,1/120);advance(d);t-=d}}};
 begin();
 })();
