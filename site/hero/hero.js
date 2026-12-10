@@ -91,7 +91,9 @@ html:lang(ko) .plh-cap b{font-weight:500;letter-spacing:-.035em;font-size:clamp(
 .plh-cap span{display:block;font-size:clamp(14px,1.25vw,17px);color:var(--pi2);margin-top:8px;text-wrap:balance}
 
 .plh-win,.plh-phone{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform;color:var(--pi);font-size:15u;line-height:1.3;letter-spacing:-.01em;pointer-events:none}
-.plh-win{z-index:1;border-radius:14u;background:var(--pp);overflow:hidden;box-shadow:0 0 0 1px var(--pl),0 50u 100u -40u rgba(0,0,0,.3),0 14u 34u -14u rgba(0,0,0,.14)}
+.plh-shell{position:absolute;left:0;top:0;z-index:0;transform-origin:0 0;will-change:transform;pointer-events:none}
+.plh-shell div{position:absolute;background:var(--pp);box-shadow:0 0 0 1px var(--pl)}
+.plh-win{z-index:1;border-radius:14u;overflow:hidden}
 .plh-win svg,.plh-phone svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .plw-side{position:absolute;left:0;top:0;bottom:0;background:#101010;color:#f2f2f2}
 .plw-tl{position:absolute;left:14u;top:14u;display:flex;gap:7u}
@@ -124,11 +126,9 @@ html:lang(ko) .plh-cap b{font-weight:500;letter-spacing:-.035em;font-size:clamp(
 .plh-row b{display:block;font-size:16.5u;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color .4s ease}
 .plh-row small{display:flex;align-items:center;gap:6u;font-size:12.5u;color:var(--pm);margin-top:2u}
 .plh-row small i{width:6u;height:6u}
-.plh-row em{position:absolute;left:24u;top:22u;width:20u;height:20u;border-radius:50%;box-shadow:inset 0 0 0 1.6u var(--pf);opacity:0;transition:opacity .3s ease}
 .plh-row svg{position:absolute;left:24u;top:22u;width:20u;height:20u;stroke:var(--pm);stroke-width:2;stroke-dasharray:24;stroke-dashoffset:24;transition:stroke-dashoffset .4s ease .12s}
 .plh-row.done svg{stroke-dashoffset:0}
 .plh-row.done b{color:var(--pm)}
-.away .plh-row.on:not(.done) em{opacity:1}
 .plh-cmp{position:absolute;left:44u;right:44u;bottom:24u;height:100u;border-radius:28u;background:var(--pc);box-shadow:0 0 0 1px var(--pl),0 16u 36u -18u rgba(0,0,0,.24)}
 .plh-cmp p{position:absolute;left:20u;right:20u;top:16u;margin:0;font-size:16.5u;color:var(--pm);white-space:nowrap;overflow:hidden;transition:opacity .18s ease}
 .plh-cmp p.has{color:var(--pi)}
@@ -138,8 +138,8 @@ html:lang(ko) .plh-cap b{font-weight:500;letter-spacing:-.035em;font-size:clamp(
 .plh-cmp .chip svg{width:13u;height:13u}
 .plh-cmp .cb{position:absolute;right:11u;bottom:11u;width:36u;height:36u;border-radius:50%;background:var(--pi);color:var(--pc);display:grid;place-items:center}
 .plh-cmp .cb svg{width:17u;height:17u;stroke-width:2}
-.plh-phone{z-index:2;width:412u;height:822u;border-radius:60u;background:var(--bz);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 60u 120u -50u rgba(0,0,0,.5),0 22u 44u -22u rgba(0,0,0,.22)}
-.plp-scr{position:absolute;left:11u;top:11u;right:11u;bottom:11u;border-radius:49u;background:var(--pp);overflow:hidden}
+.plh-phone{z-index:2;width:412u;height:822u;opacity:0;will-change:transform,opacity}
+.plp-scr{position:absolute;left:11u;top:11u;right:11u;bottom:11u;border-radius:49u;overflow:hidden}
 .plp-sb{position:absolute;left:34u;right:30u;top:19u;display:flex;justify-content:space-between;align-items:center;font-size:15.5u;font-weight:600}
 .plp-sb i{font-style:normal;font-size:8u;letter-spacing:2.5u}
 .plp-is{position:absolute;left:50%;top:11u;width:120u;height:35u;margin-left:-60u;border-radius:20u;background:#000}
@@ -147,13 +147,13 @@ html:lang(ko) .plh-cap b{font-weight:500;letter-spacing:-.035em;font-size:clamp(
 .plp-hd svg{width:24u;height:24u}
 .plp-scr .plh-rows{top:470u}
 .plp-scr .plh-row{padding-left:56u}
-.plp-scr .plh-row em,.plp-scr .plh-row svg{left:22u}
+.plp-scr .plh-row svg{left:22u}
 .plp-scr .plh-cmp{left:12u;right:12u;bottom:14u;border-radius:30u}
 .plh-fb{position:absolute;z-index:4;border-radius:50%;background:radial-gradient(circle at 34% 28%,rgba(255,255,255,.95) 0 6%,transparent 22%),radial-gradient(circle at 50% 50%,transparent 58%,rgba(0,0,0,.1) 100%);box-shadow:8px 22px 40px -10px rgba(0,0,0,.25),inset 0 0 0 1px rgba(0,0,0,.06);display:none}
 .plh.nogl .plh-fb{display:block}
 .plh.still{height:auto}
 .plh.still .plh-stick{position:relative;background:var(--pp)}
-.plh.still .plh-win,.plh.still .plh-phone,.plh.still .plh-cap,.plh.still .plh-hint{display:none}
+.plh.still .plh-shell,.plh.still .plh-win,.plh.still .plh-phone,.plh.still .plh-cap,.plh.still .plh-hint{display:none}
 @media (prefers-reduced-motion:reduce){.plh *{transition:none!important;animation:none!important}}
 `.replace(/(-?\d*\.?\d+)u\b/g,"calc(var(--u)*$1)");
 document.head.appendChild(Object.assign(document.createElement("style"),{textContent:CSS}));
@@ -179,10 +179,10 @@ const IC={
 
 /* ---------- dom ---------- */
 const head=root.querySelector(".plh-head")||el("div","plh-head");
-const stick=el("div","plh-stick"),cv=el("canvas","plh-gl"),heroL=el("div","plh-hero"),win=el("div","plh-win"),phone=el("div","plh-phone"),fb=el("div","plh-fb");
+const stick=el("div","plh-stick"),cv=el("canvas","plh-gl"),heroL=el("div","plh-hero"),shell=el("div","plh-shell","<div></div>"),scr=shell.firstChild,win=el("div","plh-win"),phone=el("div","plh-phone"),fb=el("div","plh-fb");
 const capM=el("div","plh-cap"),capP=el("div","plh-cap");
 const cmpHTML=()=>`<div class="plh-cmp"><p></p><span class="pl">${IC.plus}</span><span class="chip"><b style="font-weight:inherit" data-x="auto"></b>${IC.down}</span><span class="cb">${IC.up}</span></div>`;
-const rowHTML=()=>`<div class="plh-row"><em></em>${IC.check}<b></b><small><span></span><i></i></small></div>`;
+const rowHTML=()=>`<div class="plh-row">${IC.check}<b></b><small><span></span><i></i></small></div>`;
 win.innerHTML=`<div class="plw-side"><div class="plw-tl"><i></i><i></i><i></i></div><div class="plw-lg">${LOGO?`<img src="${LOGO}" alt="">`:"<b>plop</b>"}<span class="plw-bell">${IC.bell}</span></div><div class="plw-menu"></div><div class="plw-hr"></div><div class="plw-plb"></div><div class="plw-proj"></div><div class="plw-use"><b style="font-weight:inherit" data-x="use"></b><span><i style="background:#d97757"></i><u style="--f:62%"></u></span><span><i style="background:#6b8cff"></i><u style="--f:34%"></u></span></div></div>
 <div class="plw-stage"><div class="plw-in">${cmpHTML()}</div></div>
 <div class="plw-col"><h4 data-x="col"></h4><div class="plh-rows" style="top:calc(var(--u)*64)">${rowHTML().repeat(3)}</div></div>`;
@@ -190,9 +190,9 @@ phone.innerHTML=`<div class="plp-scr"><div class="plp-sb"><span>9:41</span><i>â—
 heroL.innerHTML=`<div class="plh-idea"><b></b></div>${`<div class="plh-tk">${IC.check}<b></b><small><i></i><span></span></small></div>`.repeat(3)}<div class="plh-pts"><span></span><span></span><span></span></div><div class="plh-hint">${IC.down}</div>`;
 capM.innerHTML=capP.innerHTML="<em></em><b></b><span></span>";
 while(root.firstChild)root.removeChild(root.firstChild);
-stick.append(win,phone,heroL,capM,capP,fb,cv,head);root.appendChild(stick);
+stick.append(shell,win,phone,heroL,capM,capP,fb,cv,head);root.appendChild(stick);
 const ideaEl=heroL.querySelector(".plh-idea"),ideaIn=ideaEl.firstChild,tks=[...heroL.querySelectorAll(".plh-tk")],ptsEl=heroL.querySelector(".plh-pts"),pts=[...ptsEl.children],hint=heroL.querySelector(".plh-hint");
-const wSide=win.querySelector(".plw-side"),wStage=win.querySelector(".plw-stage"),wCol=win.querySelector(".plw-col"),wIn=win.querySelector(".plw-in");
+const wSide=win.querySelector(".plw-side"),wStage=win.querySelector(".plw-stage"),wCol=win.querySelector(".plw-col"),wIn=win.querySelector(".plw-in"),wCmp=wIn.querySelector(".plh-cmp"),pCmp=phone.querySelector(".plh-cmp");
 const pRowsEl=phone.querySelector(".plh-rows"),wRows=[...win.querySelectorAll(".plh-row")],pRows=[...phone.querySelectorAll(".plh-row")],cmpP=[win.querySelector(".plh-cmp p"),phone.querySelector(".plh-cmp p")];
 function words(){
   TX=T[LANG];
@@ -212,7 +212,8 @@ let P=0,Pgoal=0,Pv=0,q1=0,q2=0,e1=0,de=0; // scroll progress (smoothed), act 1 a
 let clock=0,timers=[],epoch=0,balls=[],main=null,pnd=null,rgLast="",K=12,started=false,phase=0,nIdea=0,nTask=3;
 let mx=0,my=0,mIn=false,leanX=0,leanY=0,phNudge=0,phNudgeV=0,landed=0;
 const G={}; // geometry, rebuilt on resize
-const Wt={x:0,y:0,k:1},Ph={x:0,y:0,k:1}; // where the window and the phone are right now
+const Wt={x:0,y:0,k:1},Ph={x:0,y:0,k:1}; // where the window's and the phone's insides are right now
+const Sh={x:0,y:0,w:0,h:0,k:1,r:0,b:0,m:0},Cm={l:0,r:0,b:0,u:1,m:0}; // the one body both share: a window that closes in around the drop and becomes the phone
 const at=(ms,fn)=>{timers.push({t:clock+ms/1000,fn,ep:epoch})};
 
 class Ball{constructor(x,y,r){this.x=x;this.y=y;this.r=r;this.z=0;this.vx=0;this.vy=0;this.vr=0;this.vz=0;this.tx=x;this.ty=y;this.tr=r;this.tz=0;
@@ -251,9 +252,7 @@ function layout(){
   G.k0=Math.max(1,(dx+m)/((G.ax-WD.S)*s1),(vw-dx+m)/((WD.W-WD.C-G.ax)*s1),(ddy+m)/(G.ay*s1),(vh-ddy+m)/((WD.H-G.ay)*s1));
   const sp=Math.min(1,(vh-top0+8-16)/822,(vw-36)/412);G.sp=sp;phone.style.setProperty("--u",sp+"px");
   const pw=412*sp,pH=822*sp;
-  if(narrow){G.kb=.8;G.p2={x:(vw-pw)/2,y:top0+Math.max(0,vh-top0-16-pH)*.4};G.w2c={x:-WD.W*s1*.25,y:G.w1.y+WD.H*s1*.42}}
-  else{G.kb=.86;const ww=WD.W*s1*G.kb,gw=ww+pw*.62,left=Math.min((vw-gw)/2,vw-pw-24-ww+pw*.38),py=vh-16-pH;
-    G.p2={x:left+ww-pw*.38,y:py};G.w2c={x:left+ww/2,y:py+pH/2-pH*.03}}
+  G.p2={x:(vw-pw)/2,y:top0+Math.max(0,vh-top0-16-pH)*.4};G.p2c={x:vw/2,y:G.p2.y+pH/2};
   G.w1c={x:G.w1.x+WD.W*s1/2,y:G.w1.y+WD.H*s1/2};
   resizeGL();
 }
@@ -263,31 +262,40 @@ const wpt=(x,y)=>({x:Wt.x+x*G.s1*Wt.k,y:Wt.y+y*G.s1*Wt.k}),ppt=(x,y)=>({x:Ph.x+x
 /* ---------- where things are for this much scroll ---------- */
 const A1=[.04,.42],A2=[.52,.9];
 function pose(){
-  q1=seg(P,A1[0],A1[1]);q2=seg(P,A2[0],A2[1]);e1=smoother(q1);
-  const we=smoother(seg(q2,0,.7)),pe=smoother(seg(q2,0,.64));de=smoother(seg(q2,.3,.96));
+  q1=seg(P,A1[0],A1[1]);q2=seg(P,A2[0],A2[1]);e1=smoother(q1);de=smoother(seg(q2,.04,.74));
   // window: the drop's seat inside it stays under the drop while the camera pulls back
-  const s1=G.s1,fa={x:G.w1.x+G.ax*s1,y:G.w1.y+G.ay*s1},k1=Math.exp(Math.log(G.k0)*(1-e1));
+  const s1=G.s1,sp=G.sp,Ww=WD.W*s1,Wh=WD.H*s1,fa={x:G.w1.x+G.ax*s1,y:G.w1.y+G.ay*s1},k1=Math.exp(Math.log(G.k0)*(1-e1));
   const ax=lerp(G.drop.x,fa.x,e1),ay=lerp(G.drop.y,fa.y,e1);
-  if(q2<=0){Wt.k=k1;Wt.x=ax-G.ax*s1*k1;Wt.y=ay-G.ay*s1*k1}
-  else{const k=lerp(1,G.kb,we),cx=lerp(G.w1c.x,G.w2c.x,we),cy=lerp(G.w1c.y,G.w2c.y,we);Wt.k=k;Wt.x=cx-WD.W*s1*k/2;Wt.y=cy-WD.H*s1*k/2}
-  Ph.k=lerp(1.05,1,pe);Ph.x=G.p2.x+(1-pe)*(narrow?0:36);Ph.y=lerp(vh+40,G.p2.y,pe)+phNudge;
+  Wt.k=k1;Wt.x=ax-G.ax*s1*k1;Wt.y=ay-G.ay*s1*k1;
+  // then its walls close in around the drop: the side list goes first, the task column next, the body grows tall and a bezel inks in
+  const pw=412*sp,pH=822*sp;
+  if(q2<=0){Sh.x=Wt.x;Sh.y=Wt.y;Sh.w=Ww;Sh.h=Wh;Sh.k=k1;Sh.r=14*s1;Sh.b=0;Sh.m=0;Ph.x=G.p2.x;Ph.y=G.p2.y}
+  else{
+    const ml=smoother(seg(q2,0,.62)),mr=smoother(seg(q2,.07,.72)),mh=smoother(seg(q2,.14,.76)),m=(ml+mr)/2;
+    const xl=lerp(G.w1.x,G.p2.x,ml),xr=lerp(G.w1.x+Ww,G.p2.x+pw,mr),h=lerp(Wh,pH,mh),cy=lerp(G.w1c.y,G.p2c.y,mh)+phNudge*mh;
+    Sh.x=xl;Sh.w=xr-xl;Sh.h=h;Sh.y=cy-h/2;Sh.k=1;Sh.m=m;Sh.r=lerp(14*s1,60*sp,smoother(seg(q2,.1,.74)));Sh.b=11*sp*smoother(seg(q2,.3,.8));
+    Ph.x=xl+(Sh.w-pw)/2;Ph.y=cy-pH/2;
+    // the composer is the same one all the way: it narrows with the walls and ends exactly where the phone's sits
+    Cm.m=m;Cm.u=lerp(s1,sp,m);Cm.l=lerp(G.w1.x+(WD.S+44)*s1,G.p2.x+23*sp,ml);Cm.r=lerp(G.w1.x+(WD.W-WD.C-44)*s1,G.p2.x+pw-23*sp,mr);Cm.b=Sh.y+Sh.h-Sh.b-lerp(24*s1,14*sp,mh);
+  }
+  Ph.k=1;
 }
 function mainSeat(){
   const a=wpt(G.ax,G.ay),ra=Math.exp(lerp(Math.log(G.R0),Math.log(G.Rw*G.s1*Wt.k),e1));
   if(de<=0)return{x:a.x,y:a.y,r:ra};
-  const b=ppt(206,261),d=Math.hypot(b.x-a.x,b.y-a.y),arc=Math.sin(Math.PI*de)*clamp(d*.2,24,96);
+  const b=ppt(206,261),d=Math.hypot(b.x-a.x,b.y-a.y),arc=Math.sin(Math.PI*de)*Math.min(d*.14,40);
   return{x:lerp(a.x,b.x,de),y:lerp(a.y,b.y,de)-arc,r:lerp(ra,66*G.sp*Ph.k,de)*(1-.1*Math.sin(Math.PI*de))};
 }
 function slotSeat(i){
   const h=(G.hs[nTask]||G.hs[3])[i]||G.hs[3][1],f=smoother(seg(q1,.12+i*.03,.86+i*.03)),m=wpt(WD.W-WD.C+34,96+64*i);
   let x=lerp(h.x,m.x,f),y=lerp(h.y,m.y,f),r=lerp(G.hsR,8.5*G.s1*Wt.k,f);
-  const d=smoother(seg(q2,.36+i*.05,.9+i*.03));
-  if(d>0){const p=ppt(43,513+64*i),dist=Math.hypot(p.x-x,p.y-y);x=lerp(x,p.x,d);y=lerp(y,p.y,d)-Math.sin(Math.PI*d)*clamp(dist*.16,16,70);r=lerp(r,8.5*G.sp,d)}
+  const d=smoother(seg(q2,.02+i*.035,.62+i*.05));
+  if(d>0){const p=ppt(43,513+64*i),dist=Math.hypot(p.x-x,p.y-y);x=lerp(x,p.x,d);y=lerp(y,p.y,d)-Math.sin(Math.PI*d)*clamp(dist*.1,10,40);r=lerp(r,8.5*G.sp,d)}
   return{x,y,r};
 }
 function ideaSeat(){
   const m=wpt(WD.S+66,WD.H-96);let x=lerp(G.idea.x,m.x,e1),y=lerp(G.idea.y,m.y,e1);
-  if(de>0){const p=ppt(46,730);x=lerp(x,p.x,de);y=lerp(y,p.y,de)}
+  if(q2>0){x=Cm.l+22*Cm.u;y=Cm.b-lerp(72,67,Cm.m)*Cm.u}
   return{x,y};
 }
 
@@ -550,20 +558,34 @@ function draw(){
 
 /* ---------- page -> styles (transform and opacity only) ---------- */
 const memo=new Map();
-function css(e,k,v){let m=memo.get(e);if(!m)memo.set(e,m={});if(m[k]!==v){m[k]=v;e.style[k]=v}}
+function css(e,k,v){let m=memo.get(e);if(!m)memo.set(e,m={});if(m[k]!==v){m[k]=v;if(k[0]==="-")e.style.setProperty(k,v);else e.style[k]=v}}
 function applyDOM(){
-  css(win,"transform",`translate3d(${Wt.x.toFixed(2)}px,${Wt.y.toFixed(2)}px,0) scale(${Wt.k.toFixed(4)})`);
-  const pOn=q2>0;css(phone,"visibility",pOn?"visible":"hidden");
-  if(pOn)css(phone,"transform",`translate3d(${Ph.x.toFixed(2)}px,${Ph.y.toFixed(2)}px,0) scale(${Ph.k.toFixed(4)})`);
-  if(narrow)css(win,"opacity",(1-seg(q2,.25,.7)).toFixed(3));else css(win,"opacity","1");
+  const a2=q2>0,px=v=>v.toFixed(2)+"px";
+  css(win,"transform",`translate3d(${px(Wt.x)},${px(Wt.y)},0) scale(${Wt.k.toFixed(4)})`);
+  css(shell,"transform",`translate3d(${px(Sh.x)},${px(Sh.y)},0) scale(${Sh.k.toFixed(4)})`);
+  css(shell,"width",px(Sh.w));css(shell,"height",px(Sh.h));css(shell,"borderRadius",px(Sh.r));css(shell,"background",Sh.b>0?"var(--bz)":"var(--pp)");
+  const m=Sh.m,L=(a,b)=>px(lerp(a*G.s1,b*G.sp,m)),A=(a,b)=>lerp(a,b,m).toFixed(3);
+  css(shell,"boxShadow",`inset 0 0 0 1px rgba(255,255,255,${A(0,.08)}),0 ${L(50,60)} ${L(100,120)} ${L(-40,-50)} rgba(0,0,0,${A(.3,.5)}),0 ${L(14,22)} ${L(34,44)} ${L(-14,-22)} rgba(0,0,0,${A(.14,.22)})`);
+  const ri=px(Math.max(0,Sh.r-Sh.b));
+  css(scr,"left",px(Sh.b));css(scr,"top",px(Sh.b));css(scr,"width",px(Sh.w-2*Sh.b));css(scr,"height",px(Sh.h-2*Sh.b));css(scr,"borderRadius",ri);
+  // the window's insides are cut by the same walls, and are gone before the phone's fade in
+  const wOn=q2<.86;css(win,"visibility",wOn?"visible":"hidden");css(win,"overflow",a2?"visible":"hidden");
+  if(a2&&wOn){const Ww=WD.W*G.s1,Wh=WD.H*G.s1;css(win,"clipPath",`inset(${px(Sh.y+Sh.b-Wt.y)} ${px(Wt.x+Ww-Sh.x-Sh.w+Sh.b)} ${px(Wt.y+Wh-Sh.y-Sh.h+Sh.b)} ${px(Sh.x+Sh.b-Wt.x)} round ${ri})`)}
+  else css(win,"clipPath","none");
+  css(wSide,"transform",`translate3d(${px(-WD.S*G.s1*smoother(seg(q2,0,.3)))},0,0)`);css(wSide,"visibility",q2<.3?"visible":"hidden");
+  if(a2&&wOn){const s1=G.s1,sx=G.w1.x+WD.S*s1;css(wCmp,"left",px(Cm.l-sx));css(wCmp,"right",px(sx+(WD.W-WD.S-WD.C)*s1-Cm.r));css(wCmp,"bottom",px(G.w1.y+WD.H*s1-Cm.b));css(wCmp,"--u",Cm.u.toFixed(4)+"px");css(wCmp,"borderRadius",px(lerp(28,30,Cm.m)*Cm.u))}
+  else if(!a2)["left","right","bottom","--u","borderRadius"].forEach(k=>css(wCmp,k,""));
+  css(pCmp,"visibility",wOn?"hidden":"visible");
+  css(wCol,"opacity",(1-seg(q2,0,.2)).toFixed(3));
+  const pOn=q2>.5;css(phone,"visibility",pOn?"visible":"hidden");
+  if(pOn){css(phone,"transform",`translate3d(${px(Ph.x)},${px(Ph.y)},0)`);css(phone,"opacity",seg(q2,.56,.84).toFixed(3))}
   const ho=1-seg(q1,0,.24);css(head,"opacity",ho.toFixed(3));css(head,"transform",`translate3d(0,${(-seg(q1,0,.3)*46).toFixed(1)}px,0)`);css(head,"visibility",ho<=0?"hidden":"visible");
   css(heroL,"opacity",(1-seg(q1,.02,.3)).toFixed(3));
   css(wIn,"opacity",seg(q1,.55,.9).toFixed(3));
-  const cm=seg(q1,.74,1)*(1-seg(q2,0,.26)),cp=seg(q2,.66,.97);
+  const cm=seg(q1,.74,1)*(1-seg(q2,0,.26)),cp=seg(q2,.56,.9);
   css(capM,"opacity",cm.toFixed(3));css(capM,"transform",`translate3d(0,${((1-seg(q1,.74,1))*16-seg(q2,0,.26)*12).toFixed(1)}px,0)`);
   css(capP,"opacity",cp.toFixed(3));css(capP,"transform",`translate3d(0,${((1-cp)*16).toFixed(1)}px,0)`);
   css(pRowsEl,"opacity",seg(q2,.62,.92).toFixed(3));
-  const aw=de>.5;if(win._aw!==aw){win._aw=aw;win.classList.toggle("away",aw)}
 }
 
 /* ---------- one frame ---------- */
