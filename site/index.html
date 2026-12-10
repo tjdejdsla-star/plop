@@ -5,9 +5,9 @@
 <title>plop</title>
 <meta name="claude:search" content="Landing page for plop, a free open-source app that turns one typed line into tasks run by the AI tools on a Mac. It shows a live Mac and iPhone demo, explains why it exists, how a line is split and routed, its strengths, a comparison with agent workbenches, privacy and FAQ, in English and Korean.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Write one line. The AI tools on your Mac split the work. You just check. Free and open source.">
+<meta name="description" content="Drop an idea. plop sorts it, decides what comes first and hands each piece to the right AI on your Mac. Free and open source.">
 <meta property="og:title" content="plop">
-<meta property="og:description" content="Write one line. The AI tools on your Mac split the work. You just check.">
+<meta property="og:description" content="Drop an idea. plop does the rest: it sorts, decides what comes first and hands each piece to the right AI on your Mac.">
 <meta property="og:image" content="https://plop.sungdong.app/assets/icon-512.png">
 <meta property="og:url" content="https://plop.sungdong.app/">
 <meta property="og:type" content="website">
@@ -176,18 +176,59 @@ html:lang(ko) .pane h3{letter-spacing:.04em;font-size:14px}
 .btns{display:flex;justify-content:flex-end;gap:6px;margin-top:10px}
 .btns u{text-decoration:none;font-size:13.5px;font-weight:500;border-radius:999px;padding:5px 14px;background:var(--soft)}
 .btns u+u{background:var(--ink);color:var(--bg)}
-/* 1 split and route */
-.on .s1 .chipl{animation:in1 9s both}
-.on .s1 .th:nth-child(1){animation:in2 9s both}
-.on .s1 .th:nth-child(2){animation:in3 9s both}
-.on .s1 .th:nth-child(3){animation:in4 9s both}
-.on .s1 .fine{animation:in5 9s both}
 @keyframes in1{0%{opacity:0;transform:translateY(-8px)}6%,100%{opacity:1;transform:none}}
 @keyframes in2{0%,14%{opacity:0;transform:translateY(-14px) scale(.96)}22%,100%{opacity:1;transform:none}}
 @keyframes in3{0%,24%{opacity:0;transform:translateY(-14px) scale(.96)}32%,100%{opacity:1;transform:none}}
 @keyframes in4{0%,34%{opacity:0;transform:translateY(-14px) scale(.96)}42%,100%{opacity:1;transform:none}}
 @keyframes in5{0%,52%{opacity:0}60%,100%{opacity:1}}
-/* 2 pop-up to phone */
+/* the point: three always-running cards */
+.kp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:44px}
+.kp article{display:flex;flex-direction:column}
+.kst{position:relative;height:340px;border-radius:24px;background:var(--soft);overflow:hidden;padding:20px;display:flex;flex-direction:column;justify-content:center;gap:9px}
+.kst .lay{position:absolute;inset:0;padding:20px;display:flex;flex-direction:column;justify-content:center;gap:9px}
+.kp article>i{font-style:normal;font-size:13px;color:var(--mute);letter-spacing:.08em;margin-top:22px}
+.kp h3{font-weight:500;font-size:clamp(21px,2vw,25px);letter-spacing:-.02em;line-height:1.2;margin:6px 0 8px}
+.kp article>p{margin:0;color:var(--ink2);font-size:16px;max-width:30em;text-wrap:pretty}
+.kc{align-self:flex-end;background:var(--card);border:1px solid var(--line);border-radius:18px 18px 5px 18px;padding:9px 14px;font-size:14.5px;line-height:1.4;max-width:92%;opacity:0}
+.kr{display:grid;grid-template-columns:4.6em minmax(0,1fr);align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;opacity:0}
+.kr.n{grid-template-columns:minmax(0,1fr)}
+.kr em{font-style:normal;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);font-weight:500}
+:lang(ko) .kr em{font-size:12.5px;letter-spacing:0}
+.kr b{display:block;font-weight:500;font-size:15px}
+.kr small{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);margin-top:1px}
+.kst .ln{font-size:14.5px}
+.kst .say1{margin-top:2px;font-size:14.5px;padding:10px 14px;border-radius:18px 18px 18px 5px}
+.kst.inview .k1a .kc{animation:ka 10s infinite}
+.kst.inview .k1a .kc:nth-child(2){animation-name:kb}
+.kst.inview .k1a .kc:nth-child(3){animation-name:kc3}
+.kst.inview .k1b .kr{animation:kd 10s infinite}
+.kst.inview .k1b .kr:nth-child(2){animation-name:ke}
+.kst.inview .k1b .kr:nth-child(3){animation-name:kf}
+@keyframes ka{0%,3%{opacity:0;transform:translateY(-10px)}8%,36%{opacity:1;transform:none}43%,100%{opacity:0;transform:translateY(12px) scale(.9)}}
+@keyframes kb{0%,11%{opacity:0;transform:translateY(-10px)}16%,36%{opacity:1;transform:none}43%,100%{opacity:0;transform:translateY(12px) scale(.9)}}
+@keyframes kc3{0%,19%{opacity:0;transform:translateY(-10px)}24%,36%{opacity:1;transform:none}43%,100%{opacity:0;transform:translateY(12px) scale(.9)}}
+@keyframes kd{0%,45%{opacity:0;transform:translateY(8px)}51%,94%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes ke{0%,53%{opacity:0;transform:translateY(8px)}59%,94%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes kf{0%,61%{opacity:0;transform:translateY(8px)}67%,94%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes kg{0%,3%{opacity:0;transform:translateY(-10px)}8%,94%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes kh{0%,16%{opacity:0;transform:translateY(8px)}22%,94%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes ki{0%,28%{opacity:0;transform:translateY(8px)}34%,94%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes kj{0%,40%{opacity:0;transform:translateY(8px)}46%,94%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes kk{0%,14%{opacity:0;transform:translateY(8px)}19%,94%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes kl{0%,22%{opacity:0;transform:translateY(8px)}27%,94%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes km{0%,30%{opacity:0;transform:translateY(8px)}35%,94%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes kn{0%,46%{opacity:0;transform:translateY(-10px)}51%,94%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes ko{0%,62%{opacity:0;transform:translateY(8px)}68%,94%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+.kst.inview.k2 .kc,.kst.inview.k3 .kc{animation:kg 10s infinite}
+.kst.inview.k2 .kr:nth-of-type(2){animation:kh 10s infinite}
+.kst.inview.k2 .kr:nth-of-type(3){animation:ki 10s infinite}
+.kst.inview.k2 .kr:nth-of-type(4){animation:kj 10s infinite}
+.kst.inview.k3 .ln:nth-of-type(2){animation:kk 10s infinite}
+.kst.inview.k3 .ln:nth-of-type(3){animation:kl 10s infinite}
+.kst.inview.k3 .ln:nth-of-type(4){animation:km 10s infinite}
+.kst.inview.k3 .kc.again{animation-name:kn}
+.kst.inview.k3 .say1{animation:ko 10s infinite}
+/* pop-up to phone */
 .mac{position:absolute;left:0;top:6%;width:66%;height:62%;border-radius:14px;border:1px solid var(--line);background:var(--bg)}
 .mac::before{content:"";position:absolute;left:12px;top:11px;width:36px;height:8px;background:radial-gradient(circle at 4px 4px,var(--mute) 3.4px,transparent 3.8px) 0 0/14px 8px repeat-x;opacity:.45}
 .dlg{position:absolute;left:10%;top:26%;width:80%;padding:14px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:14.5px;line-height:1.4;box-shadow:0 16px 30px -18px var(--shade)}
@@ -325,11 +366,11 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center}
 footer a{text-decoration:none}
 footer a:hover{color:var(--ink)}
 
-@media(max-width:1000px){.lk{display:none}.steps{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:32px}.two{grid-template-columns:minmax(0,1fr)}.ba{grid-template-columns:minmax(0,1fr)}.ft{grid-template-columns:minmax(0,1fr)}.fs{min-height:420px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.tl{grid-template-columns:repeat(2,minmax(0,1fr))}.tl div:nth-child(3){border-left:0}.tl div:nth-child(n+3){border-top:1px solid var(--line)}}
+@media(max-width:1000px){.kp{grid-template-columns:minmax(0,1fr);gap:40px}.kst{height:320px}.kst,.kst .lay{padding:20px max(20px,calc(50% - 230px))}.lk{display:none}.steps{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:32px}.two{grid-template-columns:minmax(0,1fr)}.ba{grid-template-columns:minmax(0,1fr)}.ft{grid-template-columns:minmax(0,1fr)}.fs{min-height:420px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.tl{grid-template-columns:repeat(2,minmax(0,1fr))}.tl div:nth-child(3){border-left:0}.tl div:nth-child(n+3){border-top:1px solid var(--line)}}
 @media(max-width:860px){.dev{display:inline-flex}.show{padding-left:0;padding-bottom:0}.phn{position:static;filter:none;margin:0 auto}.show[data-dev=mac] .phn{display:none}.show[data-dev=phone] .win{display:none}}
 @media(max-width:700px){.gh{display:none}.nums{grid-template-columns:minmax(0,1fr)}.nums div+div{padding-left:0;border-left:0;border-top:1px solid var(--line)}.nums b{font-size:72px}.grid{grid-template-columns:minmax(0,1fr)}.cmp{font-size:14.5px}.cmp td:nth-child(2){white-space:normal}.net{grid-template-columns:minmax(0,1fr)}.net .dv,.net .wire,.net .mc{grid-column:1}.net .wire{width:auto;flex-direction:row;justify-content:center}.net .wire i{width:1px;height:22px}.net .dv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.pane{min-height:0;padding:20px}.desk{min-height:400px}.mw{width:66%}.tabs button{padding:8px 12px;font-size:14px}}
 @media(max-width:460px){.steps{grid-template-columns:minmax(0,1fr)}.tl{grid-template-columns:minmax(0,1fr)}.tl div+div{border-left:0;border-top:1px solid var(--line)}.fs{min-height:480px}.sc{padding:16px}.chipl{font-size:16px}}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.sc .th,.sc .ln,.sc .say1,.sc .prop,.sc .okl,.sc .hand,.sc .ho2,.sc .fine{opacity:1!important}.tap{display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.sc .th,.sc .ln,.sc .say1,.sc .prop,.sc .okl,.sc .hand,.sc .ho2,.sc .fine,.kst .kr,.kst .ln,.kst .kc,.kst .say1{opacity:1!important}.tap,.k1a{display:none}}
 </style>
 </head>
 <body>
@@ -354,8 +395,8 @@ footer a:hover{color:var(--ink)}
 
 <header class="hero wrap" id="top">
   <a class="pill" href="https://github.com/tjdejdsla-star/plop"><b data-t="hero.tag">Preview</b><span data-t="hero.pill">Free and open source under MIT</span></a>
-  <h1 data-t="hero.title">Write one line. Your Mac does the rest.</h1>
-  <p class="sub" data-t="hero.sub">plop splits one line into tasks, hands each to the right AI on your Mac, checks the work, and tells you what happened in plain words.</p>
+  <h1 data-t="hero.title">Drop an idea. plop does the rest.</h1>
+  <p class="sub" data-t="hero.sub">No lists to keep, nothing to sort. plop judges each thought, decides what comes first, and hands every piece to the AI that fits it best, on your own Mac.</p>
   <div class="cta">
     <a class="btn p" href="https://github.com/tjdejdsla-star/plop/releases"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg><span data-t="hero.dl">Download for Mac</span></a>
     <a class="btn" href="https://github.com/tjdejdsla-star/plop" data-t="hero.gh">View on GitHub</a>
@@ -379,6 +420,47 @@ footer a:hover{color:var(--ink)}
   <p class="pcap" data-t="hero.cap">The real plop drop, running live. Type your own line in either screen.</p>
   <div class="strip"><span data-t="st.1">No account</span><span data-t="st.2">No telemetry</span><span data-t="st.3">Runs on your own Mac</span><span data-t="st.4">Open source</span></div>
 </header>
+
+<section id="point" style="padding-bottom:0">
+  <div class="wrap">
+    <p class="lb" data-t="k.lb">The point</p>
+    <h2 data-t="k.title">Having the idea is your whole job</h2>
+    <p class="lead" data-t="k.lead">Thoughts come in pieces, at odd moments. You should not have to write each one down, sort it, and choose a model for it.</p>
+    <div class="kp">
+      <article>
+        <div class="kst k1" aria-hidden="true">
+          <div class="lay k1a"><div class="kc" data-t="k1.c1">What if the app had a dark mode?</div><div class="kc" data-t="k1.c2">Dentist, Friday at 3</div><div class="kc" data-t="k1.c3">That article on caching looked useful</div></div>
+          <div class="lay k1b">
+            <div class="kr"><em data-t="k1.l1">Now</em><div><b data-t="k1.a">Dark mode for the app</b><small data-t="k1.as">Thread opened, planning first</small></div></div>
+            <div class="kr"><em data-t="k1.l2">Friday</em><div><b data-t="k1.b">Dentist, 3:00</b><small data-t="k1.bs">On your calendar</small></div></div>
+            <div class="kr"><em data-t="k1.l3">Kept</em><div><b data-t="k1.c">Article on caching</b><small data-t="k1.cs">Brought up when it helps</small></div></div>
+          </div>
+        </div>
+        <i>01</i><h3 data-t="k1.t">Nothing to write down</h3><p data-t="k1.p">Drop each thought as it comes. plop decides what it is, what comes first, and what can wait.</p>
+      </article>
+      <article>
+        <div class="kst k2" aria-hidden="true">
+          <div class="kc" data-t="d1.line">Fix the Safari login, add a test, and tell me what changed.</div>
+          <div class="kr n"><div><b data-t="d1.a">Fix Safari login</b><small><i class="ai c1"></i>Claude ·&nbsp;<span data-t="d1.as">thinks deep</span></small></div></div>
+          <div class="kr n"><div><b data-t="d1.b">Add a login test</b><small><i class="ai c2"></i>Codex ·&nbsp;<span data-t="d1.bs">checks the fix</span></small></div></div>
+          <div class="kr n"><div><b data-t="d1.c">Explain what changed</b><small><i class="ai c3"></i>Gemini ·&nbsp;<span data-t="d1.cs">quick, two lines</span></small></div></div>
+        </div>
+        <i>02</i><h3 data-t="k2.t">The right AI for every piece</h3><p data-t="k2.p">Hard parts go to a model that thinks deep, light ones to a fast one. plop picks the most efficient route, so you never open a model menu.</p>
+      </article>
+      <article>
+        <div class="kst k3" aria-hidden="true">
+          <div class="kc" data-t="k3.c1">Make me an app that reminds me to water my plants.</div>
+          <div class="ln"><i></i><span data-t="k3.a">Project set up</span></div>
+          <div class="ln"><i></i><span data-t="k3.b">Built and run</span></div>
+          <div class="ln"><i></i><span data-t="k3.c">Checked on screen</span></div>
+          <div class="kc again" data-t="k3.c2">Make the buttons bigger.</div>
+          <div class="say1" data-t="k3.say">Done. I will remember you like big buttons.</div>
+        </div>
+        <i>03</i><h3 data-t="k3.t">An agent of your own</h3><p data-t="k3.p">It builds apps, fixes them, and checks its own work. The more you use it, the better it knows your projects and your ways.</p>
+      </article>
+    </div>
+  </div>
+</section>
 
 <section id="why">
   <div class="wrap">
@@ -438,27 +520,17 @@ footer a:hover{color:var(--ink)}
   <div class="wrap">
     <p class="lb" data-t="f.lb">Strengths</p>
     <h2 data-t="f.title">Built to be left alone</h2>
-    <p class="lead" data-t="f.lead">Six things plop does so that you do not have to sit and watch.</p>
+    <p class="lead" data-t="f.lead">Five more things plop does so that you do not have to sit and watch.</p>
     <div class="ft">
       <div class="fl run" id="fl">
-        <button type="button" aria-pressed="true"><b data-t="s1.t">Splits the line and picks the AI</b><span data-t="s1.p">Each step gets the AI that suits it and the right depth of thinking. You never open a model menu.</span></button>
-        <button type="button" aria-pressed="false"><b data-t="s2.t">Answers Mac pop-ups from your phone</b><span data-t="s2.p">When a task stops at a permission dialog on your Mac, the question comes to your phone as a card. Allow once and plop remembers.</span></button>
+        <button type="button" aria-pressed="true"><b data-t="s2.t">Answers Mac pop-ups from your phone</b><span data-t="s2.p">When a task stops at a permission dialog on your Mac, the question comes to your phone as a card. Allow once and plop remembers.</span></button>
         <button type="button" aria-pressed="false"><b data-t="s3.t">Never stuck at a usage limit</b><span data-t="s3.p">When one AI runs out, another picks up the same task from a hand-off note, in a fresh session.</span></button>
         <button type="button" aria-pressed="false"><b data-t="s4.t">Checked first, then plain words</b><span data-t="s4.p">Code is changed in its own workspace and tested by a second AI. You get one sentence, and the next step worth taking.</span></button>
         <button type="button" aria-pressed="false"><b data-t="s5.t">Starts before you ask</b><span data-t="s5.p">A server going down, a failed build, a meeting coming up or a mail can open a thread with a suggested next step.</span></button>
         <button type="button" aria-pressed="false"><b data-t="s6.t">Grows when you ask it to</b><span data-t="s6.p">Describe an agent in one sentence. plop drafts it, shows you the plan, and attaches it.</span></button>
       </div>
       <div class="fs" id="fs" aria-hidden="true">
-        <div class="sc on"><div class="box s1">
-          <div class="chipl" data-t="d1.line">Fix the Safari login, add a test, and tell me what changed.</div>
-          <div class="stk">
-            <div class="th"><b data-t="d1.a">Fix Safari login</b><small><i class="ai c1"></i>Claude<em data-t="d1.as">thinks deep</em></small></div>
-            <div class="th"><b data-t="d1.b">Add a login test</b><small><i class="ai c2"></i>Codex<em data-t="d1.bs">checks the fix</em></small></div>
-            <div class="th"><b data-t="d1.c">Explain what changed</b><small><i class="ai c3"></i>Gemini<em data-t="d1.cs">quick, two lines</em></small></div>
-          </div>
-          <p class="fine" data-t="d1.f">You chose none of this.</p>
-        </div></div>
-        <div class="sc"><div class="box s2">
+        <div class="sc on"><div class="box s2">
           <div class="mac"><div class="dlg"><span data-t="d2.dlg">"Terminal" wants to control "Finder".</span><div class="btns"><u data-t="d2.no">Don't Allow</u><u data-t="d2.ok">Allow</u></div></div></div>
           <div class="ph"><div class="pc"><span data-t="d2.card">Your Mac is asking for Finder access</span><u data-t="d2.ok">Allow</u></div></div>
           <div class="tap"></div>
@@ -596,7 +668,7 @@ footer a:hover{color:var(--ink)}
 <section class="end">
   <div class="wrap">
     <img class="lt" src="assets/symbol-black.svg" alt=""><img class="dk" src="assets/symbol-white.svg" alt="" style="margin:0 auto">
-    <h2 data-t="e.title">Hand it off</h2>
+    <h2 data-t="e.title">Drop the first one</h2>
     <p class="lead" data-t="e.lead">Get plop for your Mac, or read the code first. Open source under MIT.</p>
     <div class="cta">
       <a class="btn p" href="https://github.com/tjdejdsla-star/plop/releases" data-t="hero.dl">Download for Mac</a>
@@ -623,8 +695,8 @@ footer a:hover{color:var(--ink)}
     ko: {
       "nav.why":"왜 필요한가","nav.how":"작동 방식","nav.features":"강점","nav.privacy":"개인 정보","nav.faq":"묻고 답하기",
       "hero.tag":"미리 보기","hero.pill":"MIT 라이선스 무료 오픈소스",
-      "hero.title":"한 줄만 쓰세요. 나머지는 Mac 이 해요.",
-      "hero.sub":"plop 은 한 줄을 일로 나누고, 일마다 내 Mac 의 알맞은 AI 에게 맡기고, 결과를 확인한 뒤, 무슨 일이 있었는지 쉬운 말로 알려 줘요.",
+      "hero.title":"아이디어를 똑 떨어뜨리면, 나머지는 plop 이 알아서 해요.",
+      "hero.sub":"문득 떠오른 생각을 하나하나 적어 두고 정리하지 않아도 돼요. plop 이 판단하고, 순서를 정하고, 일마다 가장 알맞은 AI 에게 맡겨요. 전부 내 Mac 에서요.",
       "hero.dl":"Mac 용 내려받기","hero.gh":"GitHub 에서 보기","hero.note":"미리 보기예요. 첫 공개 판이 곧 나와요.","hero.with":"함께 쓰는 AI","f.local":"로컬 모델",
       "try.1":"한 줄을 나누기","try.2":"물어보기","try.3":"적고 답하기","try.4":"물방울 누르기",
       "hero.cap":"진짜 plop 물방울이 지금 돌아가고 있어요. 어느 화면에든 직접 써 봐도 돼요.",
@@ -642,14 +714,20 @@ footer a:hover{color:var(--ink)}
       "how.s3":"맡기기","how.p3":"단계마다 AI 와 생각할 깊이를 골라요.",
       "how.s4":"하고 확인하기","how.p4":"코드는 각자 작업 자리에서 하고, 다른 AI 가 시험한 뒤에 합쳐요.",
       "how.s5":"알리기","how.p5":"무슨 일이 있었는지 한 문장, 그다음 짧은 요약. 자세한 건 물을 때만.",
-      "f.lb":"강점","f.title":"맡겨 두면 되게 만들었어요","f.lead":"앉아서 지켜보지 않아도 되도록 plop 이 하는 여섯 가지예요.",
-      "s1.t":"한 줄을 나누고 AI 를 골라요","s1.p":"단계마다 어울리는 AI 와 생각할 깊이를 정해요. 모델 메뉴를 열 일이 없어요.",
+      "f.lb":"강점","f.title":"맡겨 두면 되게 만들었어요","f.lead":"앉아서 지켜보지 않아도 되도록 plop 이 하는 일이 다섯 가지 더 있어요.",
+      "k.lb":"핵심","k.title":"떠올리는 것까지만 내 일이에요","k.lead":"생각은 순간순간, 조각으로 떠올라요. 그걸 하나하나 적어 두고, 정리하고, 모델까지 고르는 건 내 일이 아니어야 해요.",
+      "k1.c1":"앱에 다크 모드 있으면 어떨까","k1.c2":"금요일 3시 치과","k1.c3":"아까 그 캐시 글 괜찮던데",
+      "k1.l1":"지금","k1.a":"앱 다크 모드","k1.as":"스레드를 열고 계획부터 세워요","k1.l2":"금요일","k1.b":"치과 3시","k1.bs":"캘린더에 넣었어요","k1.l3":"담아 둠","k1.c":"캐시 글","k1.cs":"쓸모가 생기면 꺼내 와요",
+      "k1.t":"적어 두지 않아도 돼요","k1.p":"떠오른 대로 똑 떨어뜨리세요. 무슨 일인지, 무엇이 먼저인지, 무엇은 나중에 해도 되는지 plop 이 판단해요.",
+      "k2.t":"일마다 알맞은 AI 에게","k2.p":"어려운 건 깊이 생각하는 모델에게, 가벼운 건 빠른 모델에게 맡겨요. 가장 효율적인 길을 plop 이 고르니 모델 메뉴를 열 일이 없어요.",
+      "k3.c1":"식물 물 주는 날 챙겨 주는 앱 만들어 줘.","k3.a":"프로젝트 만듦","k3.b":"빌드하고 실행함","k3.c":"화면으로 확인함","k3.c2":"단추를 좀 더 크게.","k3.say":"고쳤어요. 큰 단추를 좋아하시는 것도 기억해 둘게요.",
+      "k3.t":"나만의 에이전트가 돼요","k3.p":"앱을 만들고, 고치고, 스스로 확인해요. 쓸수록 내 프로젝트와 내 방식을 더 잘 알아요.",
       "s2.t":"Mac 허용 창을 폰에서 눌러요","s2.p":"일이 Mac 의 권한 창에서 멈추면 그 물음이 폰에 카드로 와요. 한 번 허용하면 기억해요.",
       "s3.t":"한도에 닿아도 멈추지 않아요","s3.p":"한 AI 가 다 쓰면 다른 AI 가 넘김 메모를 받아 새 세션에서 같은 일을 이어 해요.",
       "s4.t":"먼저 확인하고, 쉬운 말로 알려요","s4.p":"코드는 따로 마련한 작업 자리에서 고치고 다른 AI 가 시험해요. 나는 한 문장과 해 볼 만한 다음 걸음을 받아요.",
       "s5.t":"부탁하기 전에 시작해요","s5.p":"서버가 꺼지거나, 빌드가 실패하거나, 일정이 다가오거나, 메일이 오면 스레드를 열고 다음 할 일을 제안해요.",
       "s6.t":"말하면 기능이 늘어요","s6.p":"에이전트를 한 문장으로 말하면 plop 이 짜서 계획을 보여 주고 붙여요.",
-      "d1.line":"Safari 로그인 고치고, 테스트도 넣고, 뭐가 바뀌었는지 알려 줘.","d1.a":"Safari 로그인 고치기","d1.as":"깊게 생각","d1.b":"로그인 테스트 추가","d1.bs":"고친 것을 확인","d1.c":"바뀐 점 쉽게 정리","d1.cs":"빠르게, 두 줄","d1.f":"이 중에 내가 고른 건 없어요.",
+      "d1.line":"Safari 로그인 고치고, 테스트도 넣고, 뭐가 바뀌었는지 알려 줘.","d1.a":"Safari 로그인 고치기","d1.as":"깊게 생각","d1.b":"로그인 테스트 추가","d1.bs":"고친 것을 확인","d1.c":"바뀐 점 쉽게 정리","d1.cs":"빠르게, 두 줄",
       "d2.dlg":"‘터미널’이 ‘Finder’를 제어하려고 해요.","d2.no":"허용 안 함","d2.ok":"허용","d2.card":"Mac 이 Finder 접근을 물어요","d2.done":"폰에서 허용했어요. plop 이 기억해 둘게요.",
       "d3.lim":"사용량 한도에 닿음","d3.go":"넘김 메모를 받아 이어 하는 중","d3.f":"같은 일이에요. 두 번 설명하지 않아요.",
       "d4.a":"따로 마련한 작업 자리에서 고침","d4.b":"다른 AI 가 시험함","d4.c":"되돌릴 길을 남기고 합침","d4.say":"Safari 에서 다시 로그인돼요. 출시 노트에도 적어 둘까요?",
@@ -688,7 +766,7 @@ footer a:hover{color:var(--ink)}
       "q.4q":"내 자료는 어디로 가요?","q.4a":"내 Mac 에 남아요. 연결한 AI 도구는 plop 없이 쓸 때처럼 필요한 내용을 각자의 서비스로 보내요.",
       "q.5q":"plopjs 코드 생성기와 같은 건가요?","q.5a":"아니요. Node.js 코드 생성기 plopjs 와는 관계없어요.",
       "q.6q":"언제 받을 수 있어요?","q.6a":"지금 공개를 준비하고 있어요. 계정 없는 짝짓기, 잠긴 중계, 언어 고르기가 먼저예요. GitHub 저장소를 지켜보기(Watch) 하면 나올 때 알 수 있어요.",
-      "e.title":"이제 맡기세요","e.lead":"Mac 용 plop 을 받거나, 먼저 코드를 읽어 보세요. MIT 오픈소스예요.",
+      "e.title":"첫 생각을 똑 떨어뜨려 보세요","e.lead":"Mac 용 plop 을 받거나, 먼저 코드를 읽어 보세요. MIT 오픈소스예요.",
       "ft.docs":"작동 방식","ft.sec":"보안","ft.by":"김성동이 만들었어요"
     }
   };
@@ -755,7 +833,7 @@ footer a:hover{color:var(--ink)}
   try {
     new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting) && !seen && !still) { seen = true; picked ? go(cur, true) : go(0); } }, { threshold: .25 }).observe($("#fs"));
     const io = new IntersectionObserver((es) => es.forEach((x) => x.target.classList.toggle("inview", x.isIntersecting)), { threshold: .2 });
-    $$(".pane.b,.net").forEach((e) => io.observe(e));
+    $$(".pane.b,.net,.kst").forEach((e) => io.observe(e));
   } catch (e) {}
   if (still) fl.classList.remove("run");
 }
