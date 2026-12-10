@@ -55,12 +55,9 @@ nav .wrap{display:flex;align-items:center;gap:24px;height:60px}
 
 /* hero */
 .hero{padding-top:clamp(40px,6vw,84px);text-align:center}
-.pill{display:inline-flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:999px;padding:5px 14px 5px 6px;font-size:14px;color:var(--ink2);text-decoration:none}
-.pill b{font-weight:500;font-size:12.5px;background:var(--ink);color:var(--bg);border-radius:999px;padding:2px 10px}
-.pill:hover{border-color:var(--mute)}
 h1{font-weight:400;font-size:clamp(40px,6.4vw,84px);line-height:1.02;letter-spacing:-.045em;margin:22px auto 0;max-width:13em;text-wrap:balance}
 html:lang(ko) h1{line-height:1.14;letter-spacing:-.05em;font-size:clamp(36px,5.6vw,74px)}
-.sub{font-size:clamp(17px,1.6vw,21px);color:var(--ink2);max-width:36em;margin:22px auto 0;text-wrap:pretty}
+.sub{font-size:clamp(17px,1.6vw,21px);color:var(--ink2);max-width:36em;margin:0 auto;text-wrap:pretty}
 .cta{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;margin-top:30px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 24px;border-radius:999px;font-size:16px;font-weight:500;text-decoration:none;border:1px solid var(--ink);transition:opacity .15s ease}
 .btn.p{background:var(--ink);color:var(--bg)}
@@ -408,33 +405,41 @@ footer a:hover{color:var(--ink)}
   </div>
 </nav>
 
-<header class="hero wrap" id="top">
-  <a class="pill" href="https://github.com/tjdejdsla-star/plop"><b data-t="hero.tag">Preview</b><span data-t="hero.pill">Free and open source under MIT</span></a>
-  <h1 data-t="hero.title">Just plop it in.</h1>
-  <p class="sub" data-t="hero.sub">Drop an idea and plop does the rest. No lists to keep, nothing to sort. plop judges each thought, decides what comes first, and hands every piece to the AI that fits it best, on your own Mac.</p>
-  <div class="cta">
-    <a class="btn p" href="https://github.com/tjdejdsla-star/plop/releases"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg><span data-t="hero.dl">Download for Mac</span></a>
-    <a class="btn" href="https://github.com/tjdejdsla-star/plop" data-t="hero.gh">View on GitHub</a>
+<!-- first screen: the drop alone; scrolling pulls back into a Mac window, which then becomes the iPhone (hero/hero.js) -->
+<section class="plh" id="plopHero" data-logo="assets/logo-white.svg">
+  <div class="plh-head" id="top">
+    <h1 data-t="hero.title">Just plop it in.</h1>
+    <div class="cta">
+      <a class="btn p" href="https://github.com/tjdejdsla-star/plop/releases"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg><span data-t="hero.dl">Download for Mac</span></a>
+      <a class="btn" href="https://github.com/tjdejdsla-star/plop" data-t="hero.gh">View on GitHub</a>
+    </div>
   </div>
+</section>
+
+<div class="hero wrap">
+  <p class="sub" data-t="hero.sub">Drop an idea and plop does the rest. No lists to keep, nothing to sort. plop judges each thought, decides what comes first, and hands every piece to the AI that fits it best, on your own Mac.</p>
   <p class="note" data-t="hero.note">Preview. The first public build is coming soon.</p>
   <div class="with"><em data-t="hero.with">Works with</em><span><i class="c1"></i>Claude Code</span><span><i class="c2"></i>Codex</span><span><i class="c3"></i>Gemini</span><span><i class="c3"></i>Antigravity</span><span><i class="c4"></i><b data-t="f.local" style="font-weight:inherit">Local models</b></span></div>
 
-  <div>
-    <div class="tabs" id="try" role="group" aria-label="Try a line">
-      <button type="button" data-k="many" data-t="try.1">Split one line</button>
-      <button type="button" data-k="ask" data-t="try.2">Ask a question</button>
-      <button type="button" data-k="mix" data-t="try.3">Note it and answer</button>
-      <button type="button" data-k="tap" data-t="try.4">Tap the drop</button>
+  <!-- the live demos, put away while the first screen above shows both devices; take "hidden" off to bring them back -->
+  <div id="tryit" hidden>
+    <div>
+      <div class="tabs" id="try" role="group" aria-label="Try a line">
+        <button type="button" data-k="many" data-t="try.1">Split one line</button>
+        <button type="button" data-k="ask" data-t="try.2">Ask a question</button>
+        <button type="button" data-k="mix" data-t="try.3">Note it and answer</button>
+        <button type="button" data-k="tap" data-t="try.4">Tap the drop</button>
+      </div>
     </div>
+    <div><div class="dev" id="dev" role="group" aria-label="Device"><button type="button" data-d="mac" aria-pressed="false">Mac</button><button type="button" data-d="phone" aria-pressed="true">iPhone</button></div></div>
+    <div class="show" id="show" data-dev="phone">
+      <div class="win" id="win"><iframe id="dmac" title="plop on a Mac, live demo" data-src="demo/?mode=desk" loading="lazy"></iframe></div>
+      <div class="phn" id="phn"><iframe id="dph" title="plop on an iPhone, live demo" data-src="demo/?mode=phone" loading="lazy"></iframe></div>
+    </div>
+    <p class="pcap" data-t="hero.cap">The real plop drop, running live. Type your own line in either screen.</p>
   </div>
-  <div><div class="dev" id="dev" role="group" aria-label="Device"><button type="button" data-d="mac" aria-pressed="false">Mac</button><button type="button" data-d="phone" aria-pressed="true">iPhone</button></div></div>
-  <div class="show" id="show" data-dev="phone">
-    <div class="win" id="win"><iframe id="dmac" title="plop on a Mac, live demo" data-src="demo/?mode=desk" loading="lazy"></iframe></div>
-    <div class="phn" id="phn"><iframe id="dph" title="plop on an iPhone, live demo" data-src="demo/?mode=phone" loading="lazy"></iframe></div>
-  </div>
-  <p class="pcap" data-t="hero.cap">The real plop drop, running live. Type your own line in either screen.</p>
   <div class="strip"><span data-t="st.1">No account</span><span data-t="st.2">No telemetry</span><span data-t="st.3">Runs on your own Mac</span><span data-t="st.4">Open source</span></div>
-</header>
+</div>
 
 <section id="point" style="padding-bottom:0">
   <div class="wrap">
@@ -720,7 +725,7 @@ footer a:hover{color:var(--ink)}
   const T = {
     ko: {
       "nav.why":"왜 필요한가","nav.how":"작동 방식","nav.features":"강점","nav.privacy":"개인 정보","nav.faq":"묻고 답하기",
-      "hero.tag":"미리 보기","hero.pill":"MIT 라이선스 무료 오픈소스",
+      
       "hero.title":"아이디어를 똑 떨어뜨리면, 나머지는 plop 이 알아서 해요.",
       "hero.sub":"문득 떠오른 생각을 하나하나 적어 두고 정리하지 않아도 돼요. plop 이 판단하고, 순서를 정하고, 일마다 가장 알맞은 AI 에게 맡겨요. 전부 내 Mac 에서요.",
       "hero.dl":"Mac 용 내려받기","hero.gh":"GitHub 에서 보기","hero.note":"미리 보기예요. 첫 공개 판이 곧 나와요.","hero.with":"함께 쓰는 AI","f.local":"로컬 모델",
@@ -816,7 +821,7 @@ footer a:hover{color:var(--ink)}
   };
   addEventListener("resize", fit);
   let lang = "en";
-  const loadDemos = () => { for (const f of [fMac, fPh]) { const u = f.dataset.src + "&lang=" + lang; if (f.dataset.on !== u) { f.dataset.on = u; f.src = u; } } };
+  const loadDemos = () => { if ($("#tryit").hidden) return; for (const f of [fMac, fPh]) { const u = f.dataset.src + "&lang=" + lang; if (f.dataset.on !== u) { f.dataset.on = u; f.src = u; } } };
   const set = (l) => {
     lang = T[l] ? l : "en";
     const d = T[lang];
@@ -866,5 +871,6 @@ footer a:hover{color:var(--ink)}
   if (still) fl.classList.remove("run");
 }
 </script>
+<script src="hero/hero.js"></script>
 </body>
 </html>
