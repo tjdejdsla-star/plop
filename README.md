@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <b>Write one line. The AI tools on your Mac split the work. You just check.</b>
+  <b>Drop an idea. plop does the rest.</b>
 </p>
 
 <p align="center">
@@ -21,6 +21,16 @@
 </p>
 
 ---
+
+Ideas come in pieces, at odd moments. You should not have to write each one
+down, sort it, and choose a model for it.
+
+- **Nothing to write down.** Drop each thought as it comes. plop decides what it
+  is, what comes first, and what can wait.
+- **The right AI for every piece.** Hard parts go to a model that thinks deep,
+  light ones to a fast one. You never open a model menu.
+- **An agent of your own.** It builds apps, fixes them, and checks its own work.
+  The more you use it, the better it knows your projects and your ways.
 
 plop is a free, open-source control room for the AI tools you already use.
 You type one line from your phone, your Mac, a Windows PC or a browser. plop,
