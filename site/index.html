@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>plop</title>
+<meta name="claude:search" content="Landing page for plop, a free open-source app that turns one typed line into tasks run by the AI tools on a Mac. It explains how a line is split and routed, lists features, privacy and FAQ, and switches between English and Korean. Monochrome, minimal product website with a glass water drop illustration.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Write one line. The AI tools on your Mac split the work. You just check. Free and open source.">
+<meta property="og:title" content="plop">
+<meta property="og:description" content="Write one line. The AI tools on your Mac split the work. You just check.">
+<meta property="og:image" content="assets/icon-512.png">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+/* VOICE  calm product site, quiet and exact, like the app itself
+   IDEA   a single drop: one line falls in, the drop splits into threads
+   PICTURE the line, the glass drop and the threads it became, played once
+   COLOUR pure white or near-black, ink, two greys; colour only in the tiny AI dots
+   TYPE   Outfit (the logo face) + Pretendard for Korean
+   LAYOUT title across the top, the split drawn beneath at full width; stacks on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0b0b);--ink:light-dark(#0c0c0c,#f2f2f2);--ink2:light-dark(#3b3b3b,#c9c9c9);--mute:light-dark(#6e6e6e,#9a9a9a);--line:light-dark(#e6e6e6,#262626);--soft:light-dark(#f5f5f5,#141414);--glass1:light-dark(#ffffff,#2a2a2a);--glass2:light-dark(#e9e9e9,#050505);--rim:light-dark(#d4d4d4,#3a3a3a)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Outfit","Pretendard Variable",Pretendard,-apple-system,system-ui,sans-serif;letter-spacing:-.005em;overflow-x:clip}
+:lang(ko) body,html:lang(ko) body{line-height:1.7;letter-spacing:-.01em}
+a{color:inherit}
+img{max-width:100%}
+.wrap{max-width:1180px;margin:0 auto;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:24px;height:60px}
+.logo{display:flex;align-items:center;height:26px}
+.logo img{height:26px;width:auto}
+.lk{display:flex;gap:22px;margin-left:12px;font-size:15px;color:var(--ink2)}
+.lk a{text-decoration:none}
+.lk a:hover{color:var(--ink)}
+.sp{flex:1}
+.lang{display:flex;border:1px solid var(--line);border-radius:999px;padding:3px}
+.lang button{font:inherit;font-size:13px;border:0;background:none;color:var(--mute);padding:5px 11px;border-radius:999px;cursor:pointer;min-height:30px}
+.lang button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.gh{font-size:15px;text-decoration:none;color:var(--ink2)}
+.hero{padding-top:clamp(48px,8vw,104px)}
+h1{font-weight:400;font-size:clamp(40px,6.4vw,76px);line-height:1.02;letter-spacing:-.04em;margin:0;max-width:13em;text-wrap:balance}
+:lang(ko) h1{letter-spacing:-.045em;line-height:1.12;max-width:14em}
+.sub{font-size:clamp(17px,1.6vw,20px);color:var(--ink2);max-width:36em;margin:22px 0 0}
+.cta{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:32px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 22px;border-radius:999px;font-size:16px;font-weight:500;text-decoration:none;border:1px solid var(--ink);transition:opacity .15s ease}
+.btn.p{background:var(--ink);color:var(--bg)}
+.btn:hover{opacity:.82}
+.btn:focus-visible,.lang button:focus-visible,summary:focus-visible,.split:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.note{font-size:14px;color:var(--mute);margin-left:4px}
+.split{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.1fr);align-items:center;gap:clamp(16px,3vw,40px);margin:clamp(40px,6vw,72px) 0 0;padding:clamp(28px,4vw,56px) clamp(16px,3vw,48px);background:var(--soft);border-radius:28px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ask{justify-self:end;display:flex;flex-direction:column;align-items:flex-end;gap:10px;text-align:right}
+.chip{background:var(--bg);border:1px solid var(--line);border-radius:22px 22px 6px 22px;padding:14px 18px;font-size:clamp(15px,1.5vw,18px);max-width:20em;box-shadow:0 1px 0 var(--line)}
+.cap{font-size:13px;color:var(--mute)}
+.drop{width:clamp(120px,15vw,188px);aspect-ratio:1;position:relative}
+.drop svg{width:100%;height:100%;overflow:visible}
+.rows{display:flex;flex-direction:column;gap:10px}
+.row{display:flex;align-items:center;gap:12px;background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:12px 16px}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}
+.rt{font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rs{margin-left:auto;font-size:13px;color:var(--mute);white-space:nowrap}
+.go .chip{animation:fall .7s cubic-bezier(.4,0,.2,1) both}
+.go .bub{animation:gulp .9s .55s cubic-bezier(.3,0,.2,1) both;transform-origin:50% 55%}
+.go .row{animation:out .5s cubic-bezier(.2,.7,.2,1) both}
+.go .row:nth-child(1){animation-delay:1.15s}
+.go .row:nth-child(2){animation-delay:1.3s}
+.go .row:nth-child(3){animation-delay:1.45s}
+@keyframes fall{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+@keyframes gulp{0%{transform:scale(1)}35%{transform:scale(1.07,.94)}70%{transform:scale(.97,1.03)}100%{transform:scale(1)}}
+@keyframes out{from{opacity:0;transform:translateX(-14px) scale(.96)}to{opacity:1;transform:none}}
+section{padding-block:clamp(64px,9vw,120px)}
+h2{font-weight:400;font-size:clamp(30px,3.6vw,44px);line-height:1.08;letter-spacing:-.03em;margin:0 0 14px;text-wrap:balance}
+.lead{color:var(--ink2);max-width:40em;margin:0;font-size:18px}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;margin-top:48px;border-top:1px solid var(--ink)}
+.step{padding:20px 20px 0 0}
+.step b{display:block;font-weight:500;font-size:18px;margin-bottom:6px}
+.step p{margin:0;color:var(--ink2);font-size:15px}
+.feat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:clamp(32px,6vw,96px);margin-top:40px}
+.f{padding:24px 0;border-top:1px solid var(--line)}
+.f h3{font-weight:500;font-size:19px;letter-spacing:-.01em;margin:0 0 6px}
+.f p{margin:0;color:var(--ink2)}
+.tools{display:flex;flex-wrap:wrap;gap:10px;margin-top:32px}
+.tools span{border:1px solid var(--line);border-radius:999px;padding:9px 18px;font-size:16px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(32px,6vw,96px);align-items:start}
+.where{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.where div{background:var(--soft);border-radius:18px;padding:20px}
+.where b{display:block;font-weight:500;font-size:17px}
+.where span{color:var(--mute);font-size:14px}
+.priv{list-style:none;padding:0;margin:0}
+.priv li{padding:18px 0;border-top:1px solid var(--line)}
+.priv b{font-weight:500;font-size:18px;display:block}
+.priv span{color:var(--ink2)}
+.soon{display:inline-block;font-size:12px;font-weight:500;border:1px solid var(--line);color:var(--mute);border-radius:999px;padding:1px 9px;margin-left:8px;vertical-align:2px}
+.dark{background:var(--ink);color:var(--bg)}
+.dark .lead{color:color-mix(in srgb,var(--bg) 75%,var(--ink))}
+.dark .btn{border-color:var(--bg)}
+.dark .btn.p{background:var(--bg);color:var(--ink)}
+.oss{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:32px}
+details{border-top:1px solid var(--line)}
+details:last-child{border-bottom:1px solid var(--line)}
+summary{list-style:none;cursor:pointer;padding:20px 32px 20px 0;font-size:18px;font-weight:500;position:relative}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";position:absolute;right:6px;top:50%;width:10px;height:10px;border-right:1.5px solid var(--ink);border-bottom:1.5px solid var(--ink);transform:translateY(-70%) rotate(45deg);transition:transform .2s ease}
+details[open] summary::after{transform:translateY(-30%) rotate(-135deg)}
+details p{margin:0 0 22px;color:var(--ink2);max-width:46em}
+footer{border-top:1px solid var(--line);padding-block:40px;font-size:14px;color:var(--mute)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center}
+footer a{text-decoration:none}
+footer a:hover{color:var(--ink)}
+.dk{display:none}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .lt{display:none}:root:not([data-theme=light]) .dk{display:block}}
+:root[data-theme=dark] .lt{display:none}
+:root[data-theme=dark] .dk{display:block}
+@media(max-width:900px){.lk{display:none}.steps{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:28px}.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.split{grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center}.ask{justify-self:center;align-items:center;text-align:center}.rows{width:100%}.feat{grid-template-columns:minmax(0,1fr)}.gh{display:none}}
+@media(max-width:420px){.steps{grid-template-columns:minmax(0,1fr)}.where{grid-template-columns:minmax(0,1fr)}.rs{display:none}}
+@media (prefers-reduced-motion:reduce){.go .chip,.go .bub,.go .row{animation:none}}
+</style>
+</head>
+<body>
+<nav>
+  <div class="wrap">
+    <a class="logo" href="#top" aria-label="plop"><img class="lt" src="assets/logo-black.svg" alt="plop"><img class="dk" src="assets/logo-white.svg" alt="plop"></a>
+    <div class="lk">
+      <a href="#how" data-t="nav.how">How it works</a>
+      <a href="#features" data-t="nav.features">Features</a>
+      <a href="#privacy" data-t="nav.privacy">Privacy</a>
+      <a href="#faq" data-t="nav.faq">FAQ</a>
+    </div>
+    <div class="sp"></div>
+    <a class="gh" href="https://github.com/tjdejdsla-star/plop">GitHub</a>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" id="l-en" data-l="en" aria-pressed="true">EN</button>
+      <button type="button" id="l-ko" data-l="ko" aria-pressed="false">한국어</button>
+    </div>
+  </div>
+</nav>
+
+<header class="hero wrap" id="top">
+  <h1 data-t="hero.title">Write one line. Your Mac does the rest.</h1>
+  <p class="sub" data-t="hero.sub">plop turns one line into projects, threads and steps, hands each step to the right AI on your Mac, and tells you what happened in plain words. Free and open source.</p>
+  <div class="cta">
+    <a class="btn p" href="https://github.com/tjdejdsla-star/plop/releases" data-t="hero.dl">Download for Mac</a>
+    <a class="btn" href="https://github.com/tjdejdsla-star/plop" data-t="hero.gh">View on GitHub</a>
+    <span class="note" data-t="hero.note">Preview. First public build coming soon.</span>
+  </div>
+
+  <div class="split go" id="split" role="button" tabindex="0" aria-label="Play the split again">
+    <div class="ask">
+      <div class="chip" data-t="demo.line">Fix the Safari login and add a test for it. Then tell me what changed.</div>
+      <span class="cap" data-t="demo.cap">One line, from your phone</span>
+    </div>
+    <div class="drop" aria-hidden="true">
+      <svg viewBox="0 0 200 200">
+        <defs>
+          <radialGradient id="g" cx="38%" cy="32%" r="75%">
+            <stop offset="0" stop-color="var(--glass1)"/>
+            <stop offset="1" stop-color="var(--glass2)"/>
+          </radialGradient>
+          <radialGradient id="sh" cx="50%" cy="50%" r="50%">
+            <stop offset="0" stop-color="var(--ink)" stop-opacity=".16"/>
+            <stop offset="1" stop-color="var(--ink)" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <ellipse cx="100" cy="186" rx="70" ry="10" fill="url(#sh)"/>
+        <g class="bub">
+          <circle cx="100" cy="98" r="80" fill="url(#g)" stroke="var(--rim)" stroke-width="1"/>
+          <ellipse cx="72" cy="58" rx="26" ry="14" fill="#fff" opacity=".85" transform="rotate(-28 72 58)"/>
+          <circle cx="132" cy="142" r="6" fill="#fff" opacity=".5"/>
+          <path d="M44 120a62 62 0 0 0 54 40" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="3" stroke-linecap="round"/>
+        </g>
+      </svg>
+    </div>
+    <div class="rows">
+      <div class="row"><span class="dot" style="background:#d97757"></span><span class="rt" data-t="demo.r1">Fix Safari login</span><span class="rs" data-t="demo.s1">Claude · done</span></div>
+      <div class="row"><span class="dot" style="background:#7a7a7a"></span><span class="rt" data-t="demo.r2">Add a login test</span><span class="rs" data-t="demo.s2">Codex · checked</span></div>
+      <div class="row"><span class="dot" style="background:#4f8cf6"></span><span class="rt" data-t="demo.r3">Explain what changed</span><span class="rs" data-t="demo.s3">Gemini · 2 lines</span></div>
+    </div>
+  </div>
+</header>
+
+<section id="how">
+  <div class="wrap">
+    <h2 data-t="how.title">What happens to one line</h2>
+    <p class="lead" data-t="how.lead">You never pick a model, a project or a mode. plop does the sorting, and only calls you when something truly needs you.</p>
+    <div class="steps">
+      <div class="step"><b data-t="how.s1">Place</b><p data-t="how.p1">Finds the project it belongs to, even if you wrote it in the wrong spot.</p></div>
+      <div class="step"><b data-t="how.s2">Split</b><p data-t="how.p2">One goal per thread. Each thread becomes a few clear steps.</p></div>
+      <div class="step"><b data-t="how.s3">Route</b><p data-t="how.p3">Picks an AI and how hard it should think, step by step.</p></div>
+      <div class="step"><b data-t="how.s4">Run and check</b><p data-t="how.p4">Code runs in its own worktree. A second AI tests it before it lands.</p></div>
+      <div class="step"><b data-t="how.s5">Report</b><p data-t="how.p5">One sentence on what happened, then a short summary. Details when asked.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="features" style="padding-top:0">
+  <div class="wrap">
+    <h2 data-t="f.title">Built to be left alone</h2>
+    <div class="feat">
+      <div class="f"><h3 data-t="f.1t">Uses the AI you already have</h3><p data-t="f.1p">plop finds the AI tools installed on your Mac and puts them to work side by side.</p></div>
+      <div class="f"><h3 data-t="f.2t">Picks up where another stopped</h3><p data-t="f.2p">When one AI hits its usage limit, another continues from a hand-off note.</p></div>
+      <div class="f"><h3 data-t="f.3t">Answers Mac pop-ups from your phone</h3><p data-t="f.3p">Permission dialogs on your Mac appear as cards on your phone. Approve once and plop remembers.</p></div>
+      <div class="f"><h3 data-t="f.4t">Undo a whole task</h3><p data-t="f.4p">Every code task has its own workspace and can be rolled back in one step.</p></div>
+      <div class="f"><h3 data-t="f.5t">Starts before you ask</h3><p data-t="f.5p">A server going down, a failing build or an upcoming event can open a thread with a suggested next step.</p></div>
+      <div class="f"><h3 data-t="f.6t">Keeps your keys locked</h3><p data-t="f.6p">API keys stay in the macOS Keychain. Each task borrows a short-lived ticket, never the key.</p></div>
+      <div class="f"><h3 data-t="f.7t">Remembers quietly</h3><p data-t="f.7p">Drop a link or a note and forget it. plop brings it back when it becomes useful.</p></div>
+      <div class="f"><h3 data-t="f.8t">Grows with you</h3><p data-t="f.8p">Describe an agent in one sentence. plop drafts it, shows it to you, and attaches it.</p></div>
+    </div>
+    <div class="tools" aria-label="Works with">
+      <span>Claude Code</span><span>Codex</span><span>Antigravity</span><span>Gemini</span><span data-t="f.local">Local models</span>
+    </div>
+  </div>
+</section>
+
+<section id="privacy" style="padding-top:0">
+  <div class="wrap two">
+    <div>
+      <h2 data-t="p.title">Your Mac is the server</h2>
+      <p class="lead" data-t="p.lead">Work, files and history stay on your Mac. Your phone, a Windows PC or a browser are windows into it.</p>
+      <div class="where" style="margin-top:32px">
+        <div><b>iPhone</b><span data-t="p.ios">Native app</span></div>
+        <div><b>Mac</b><span data-t="p.mac">Server and app</span></div>
+        <div><b>Windows</b><span data-t="p.win">Desktop app</span></div>
+        <div><b>Web</b><span data-t="p.web">Any browser</span></div>
+      </div>
+    </div>
+    <ul class="priv">
+      <li><b data-t="p.1t">No account</b><span data-t="p.1p">Pair a device by scanning a QR code on your Mac. Nothing to sign up for.</span><span class="soon" data-t="soon">coming</span></li>
+      <li><b data-t="p.2t">A relay that cannot read</b><span data-t="p.2p">On the same Wi-Fi, devices talk to your Mac directly. Away from home, the relay only passes encrypted data.</span><span class="soon" data-t="soon">coming</span></li>
+      <li><b data-t="p.3t">Your own tools, your own terms</b><span data-t="p.3p">plop calls the AI tools you installed and signed in to yourself. It never shares or resells an account.</span></li>
+      <li><b data-t="p.4t">No telemetry</b><span data-t="p.4p">plop does not report what you do to anyone.</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="dark">
+  <div class="wrap oss">
+    <div>
+      <h2 data-t="o.title">Free and open source</h2>
+      <p class="lead" data-t="o.lead">MIT licensed. Read the code, run it, change it, send a pull request.</p>
+    </div>
+    <div class="cta" style="margin:0">
+      <a class="btn p" href="https://github.com/tjdejdsla-star/plop" data-t="o.gh">Star on GitHub</a>
+      <a class="btn" href="https://github.com/tjdejdsla-star/plop/blob/main/CONTRIBUTING.md" style="color:var(--bg)" data-t="o.c">How to contribute</a>
+    </div>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap two">
+    <h2 data-t="q.title">Questions</h2>
+    <div>
+      <details><summary data-t="q.1q">Is it really free?</summary><p data-t="q.1a">Yes. plop is free and MIT licensed. You pay only for the AI tools you already use, on their own plans.</p></details>
+      <details><summary data-t="q.2q">Which AI tools does it work with?</summary><p data-t="q.2a">Claude Code, Codex, Gemini through Antigravity, and local models. plop finds what is installed on your Mac. You need at least one.</p></details>
+      <details><summary data-t="q.3q">Do I need a Mac?</summary><p data-t="q.3a">Yes. The plop server runs on a Mac that stays on. You can ask from an iPhone, a Windows PC or any browser.</p></details>
+      <details><summary data-t="q.4q">Where does my data go?</summary><p data-t="q.4a">It stays on your Mac. The AI tools you connect send what they need to their own services, as they do without plop.</p></details>
+      <details><summary data-t="q.5q">Is this the plopjs code generator?</summary><p data-t="q.5a">No. This plop is not related to plopjs, the Node.js code generator.</p></details>
+      <details><summary data-t="q.6q">When can I download it?</summary><p data-t="q.6a">The public release is being prepared now: no-account pairing, the encrypted relay and the language picker come first. Watch the GitHub repository to hear when it ships.</p></details>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>plop</span>
+    <a href="https://github.com/tjdejdsla-star/plop">GitHub</a>
+    <a href="https://github.com/tjdejdsla-star/plop/blob/main/LICENSE">MIT</a>
+    <a href="https://github.com/tjdejdsla-star/plop/blob/main/docs/how-it-works.md" data-t="ft.docs">How it works</a>
+    <a href="https://github.com/tjdejdsla-star/plop/blob/main/SECURITY.md" data-t="ft.sec">Security</a>
+    <span class="sp"></span>
+    <a href="https://github.com/tjdejdsla-star" data-t="ft.by">Made by Sungdong Kim</a>
+  </div>
+</footer>
+
+<script>
+{
+  const T = {
+    ko: {
+      "nav.how":"작동 방식","nav.features":"기능","nav.privacy":"개인 정보","nav.faq":"묻고 답하기",
+      "hero.title":"한 줄만 쓰세요. 나머지는 Mac 이 해요.",
+      "hero.sub":"plop 은 한 줄을 프로젝트와 스레드와 단계로 나누고, 단계마다 내 Mac 에 있는 알맞은 AI 에게 맡긴 뒤, 무슨 일이 있었는지 쉬운 말로 알려 줘요. 무료 오픈소스예요.",
+      "hero.dl":"Mac 용 내려받기","hero.gh":"GitHub 에서 보기","hero.note":"미리 보기예요. 첫 공개 판이 곧 나와요.",
+      "demo.line":"Safari 로그인 고치고 테스트도 추가해 줘. 뭐가 바뀌었는지도 알려 줘.","demo.cap":"폰에서 쓴 한 줄",
+      "demo.r1":"Safari 로그인 고치기","demo.s1":"Claude · 끝남","demo.r2":"로그인 테스트 추가","demo.s2":"Codex · 확인됨","demo.r3":"바뀐 점 쉽게 정리","demo.s3":"Gemini · 두 줄",
+      "how.title":"한 줄이 지나가는 길","how.lead":"모델도, 프로젝트도, 방식도 고르지 않아요. 가르는 일은 plop 이 하고, 꼭 필요할 때만 불러요.",
+      "how.s1":"자리 찾기","how.p1":"어느 프로젝트 일인지 찾아요. 엉뚱한 곳에 써도 맞는 곳으로 옮겨요.",
+      "how.s2":"나누기","how.p2":"목표 하나에 스레드 하나. 스레드는 몇 개의 또렷한 단계가 돼요.",
+      "how.s3":"맡기기","how.p3":"단계마다 AI 와 생각할 깊이를 골라요.",
+      "how.s4":"하고 확인하기","how.p4":"코드는 각자 작업 자리에서 하고, 다른 AI 가 시험한 뒤에 합쳐요.",
+      "how.s5":"알리기","how.p5":"무슨 일이 있었는지 한 문장, 그다음 짧은 요약. 자세한 건 물을 때만.",
+      "f.title":"맡겨 두면 되게 만들었어요",
+      "f.1t":"이미 깔린 AI 를 써요","f.1p":"Mac 에 깔린 AI 도구를 찾아 함께 일하게 해요.",
+      "f.2t":"멈춘 곳에서 이어 해요","f.2p":"한 AI 가 사용량 한도에 닿으면 다른 AI 가 넘김 메모를 받아 이어 해요.",
+      "f.3t":"Mac 허용 창을 폰에서 눌러요","f.3p":"Mac 의 권한 창이 폰에 카드로 떠요. 한 번 허용하면 기억해요.",
+      "f.4t":"일 하나를 통째로 되돌려요","f.4p":"코드 일마다 작업 자리가 따로 있어서 한 번에 되돌릴 수 있어요.",
+      "f.5t":"부탁하기 전에 시작해요","f.5p":"서버가 꺼지거나 빌드가 실패하거나 일정이 다가오면 스레드를 열고 다음 할 일을 제안해요.",
+      "f.6t":"키는 잠가 둬요","f.6p":"API 키는 macOS 키체인에 두고, 일마다 잠깐 쓰는 표만 빌려줘요.",
+      "f.7t":"조용히 기억해요","f.7p":"링크나 메모를 던져 두면, 쓸모 있을 때 다시 꺼내 줘요.",
+      "f.8t":"같이 자라요","f.8p":"에이전트를 한 문장으로 말하면 plop 이 짜서 보여 주고 붙여요.","f.local":"로컬 모델",
+      "p.title":"내 Mac 이 서버예요","p.lead":"일과 파일과 기록은 내 Mac 에 남아요. 폰, Windows PC, 브라우저는 그것을 보는 창이에요.",
+      "p.ios":"네이티브 앱","p.mac":"서버와 앱","p.win":"데스크톱 앱","p.web":"어느 브라우저든",
+      "p.1t":"계정이 없어요","p.1p":"Mac 에 뜬 QR 을 찍으면 짝지어져요. 가입할 것이 없어요.",
+      "p.2t":"읽지 못하는 중계","p.2p":"같은 Wi-Fi 에서는 Mac 과 바로 이어지고, 밖에서는 중계가 잠긴 내용만 넘겨요.",
+      "p.3t":"내 도구, 내 약관","p.3p":"plop 은 내가 직접 깔고 로그인한 AI 도구를 부를 뿐, 계정을 나눠 쓰거나 되팔지 않아요.",
+      "p.4t":"사용 기록을 보내지 않아요","p.4p":"내가 하는 일을 누구에게도 보고하지 않아요.","soon":"곧",
+      "o.title":"무료, 오픈소스","o.lead":"MIT 라이선스예요. 코드를 읽고, 돌리고, 고치고, 풀 리퀘스트를 보내 주세요.","o.gh":"GitHub 에서 별 주기","o.c":"함께 만드는 법",
+      "q.title":"묻고 답하기",
+      "q.1q":"정말 무료예요?","q.1a":"네. plop 은 무료이고 MIT 라이선스예요. 이미 쓰는 AI 도구의 요금만 각자 내면 돼요.",
+      "q.2q":"어떤 AI 도구와 같이 써요?","q.2a":"Claude Code, Codex, Antigravity 를 통한 Gemini, 로컬 모델이에요. Mac 에 깔린 것을 plop 이 찾아요. 하나 이상 있으면 돼요.",
+      "q.3q":"Mac 이 꼭 있어야 해요?","q.3a":"네. plop 서버는 늘 켜 둔 Mac 에서 돌아요. 부탁은 아이폰, Windows PC, 브라우저 어디서든 할 수 있어요.",
+      "q.4q":"내 자료는 어디로 가요?","q.4a":"내 Mac 에 남아요. 연결한 AI 도구는 plop 없이 쓸 때처럼 필요한 내용을 각자의 서비스로 보내요.",
+      "q.5q":"plopjs 코드 생성기와 같은 건가요?","q.5a":"아니요. Node.js 코드 생성기 plopjs 와는 관계없어요.",
+      "q.6q":"언제 받을 수 있어요?","q.6a":"지금 공개를 준비하고 있어요. 계정 없는 짝짓기, 잠긴 중계, 언어 고르기가 먼저예요. GitHub 저장소를 지켜보기(Watch) 하면 나올 때 알 수 있어요.",
+      "ft.docs":"작동 방식","ft.sec":"보안","ft.by":"김성동이 만들었어요"
+    }
+  };
+  const nodes = [...document.querySelectorAll("[data-t]")];
+  const EN = {};
+  for (const n of nodes) EN[n.dataset.t] = n.textContent;
+  T.en = EN;
+  const set = (l) => {
+    const d = T[l] || T.en;
+    for (const n of nodes) { const v = d[n.dataset.t]; if (v != null) n.textContent = v; }
+    document.documentElement.lang = l;
+    for (const b of document.querySelectorAll(".lang button")) b.setAttribute("aria-pressed", String(b.dataset.l === l));
+    try { localStorage.setItem("plop.lang", l); } catch (e) {}
+  };
+  let saved = null;
+  try { saved = localStorage.getItem("plop.lang"); } catch (e) {}
+  const nav = (navigator.language || "en").toLowerCase();
+  set(saved || (nav.startsWith("ko") ? "ko" : "en"));
+  for (const b of document.querySelectorAll(".lang button")) b.addEventListener("click", () => set(b.dataset.l));
+  const sp = document.getElementById("split");
+  const replay = () => { sp.classList.remove("go"); void sp.offsetWidth; sp.classList.add("go"); };
+  sp.addEventListener("click", replay);
+  sp.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); replay(); } });
+}
+</script>
+</body>
+</html>

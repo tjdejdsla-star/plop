@@ -1,0 +1,12 @@
+.DS_Store
+*.bak*
+data/
+*.log
+.env
+.env.*
+*.p8
+*.p12
+*.mobileprovision
+HubSecrets.plist
+node_modules/
+__pycache__/

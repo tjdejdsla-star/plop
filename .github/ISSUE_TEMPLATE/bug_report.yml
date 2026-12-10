@@ -1,0 +1,37 @@
+name: Bug report
+description: Something did not work the way you expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for the report. Please remove names, paths, keys and anything private before posting.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you typed or tapped, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      multiple: true
+      options: [Mac server, iPhone app, Mac app, Windows app, Web, Installer, Not sure]
+  - type: input
+    id: version
+    attributes:
+      label: plop version
+      placeholder: e.g. 1.17.0
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Optional. Check them for private data first.
