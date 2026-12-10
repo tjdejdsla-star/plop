@@ -1,11 +1,12 @@
 /* plop hero
    The first screen is only the drop: one line falls in, the drop thinks, then splits the line into tasks.
-   Scrolling pulls the camera back until a Mac window closes around the same drop, then the drop crosses into an iPhone.
+   Scrolling pulls the camera back until a Mac window closes around the same drop, then that window closes in and becomes an iPhone.
+   Sound is the app's own drop sounds (drop.wav beside this file): only from the water, only after a first touch, with a switch.
    Self-contained: injects its own CSS, builds its DOM inside <section id="plopHero">, draws the drop with the app's own shader.
    Everything the page scrolls is transform/opacity only; the drop follows its targets with springs. */
 (()=>{
 "use strict";
-const root=document.getElementById("plopHero");if(!root)return;
+const root=document.getElementById("plopHero");if(!root)return;root.classList.add("plh-on"); // the page keeps the headline back until this script has it (see index.html)
 const SRC=(document.currentScript&&document.currentScript.src)||"";
 const LOGO=root.dataset.logo||(SRC?new URL("../assets/logo-white.svg",SRC).href:"");
 const REDUCE=matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -23,7 +24,7 @@ const T={
     capM:["Mac","On your Mac, wide open.","Every piece you handed off, in one window."],
     capP:["iPhone","Out the door, in your pocket.","Drop a line from anywhere. Your Mac does the work."],
     col:"Handed off",ph:"Hand it off or ask",auto:"Auto",menu:["Today","Notes","Made","Automations"],plb:"PROJECTS",
-    proj:["Web app","My app","Reading list","Home","Everything else"],use:"AI usage",hint:"Scroll"
+    proj:["Web app","My app","Reading list","Home","Everything else"],use:"AI usage",hint:"Scroll",snd:["Turn sound on","Turn sound off"]
   },
   ko:{
     ideas:[
@@ -36,7 +37,7 @@ const T={
     capM:["Mac","집 Mac 에서는 넓게.","맡긴 일이 어디까지 왔는지 한 창에서 봐요."],
     capP:["iPhone","밖에서는 주머니 속에서.","어디서든 한 줄만 떨어뜨리면, 일은 집 Mac 이 해요."],
     col:"맡긴 일",ph:"맡기거나 물어보세요",auto:"알아서",menu:["오늘","메모","만든 것","자동화"],plb:"프로젝트",
-    proj:["웹 앱","내 앱","모아 보기","집","그 밖의 일"],use:"AI 사용량",hint:"아래로"
+    proj:["웹 앱","내 앱","모아 보기","집","그 밖의 일"],use:"AI 사용량",hint:"아래로",snd:["소리 켜기","소리 끄기"]
   }
 };
 const AIC={c:"#d97757",g:"#6b8cff",x:"#8d8d8d",l:"var(--pi)"};
@@ -57,8 +58,7 @@ html:lang(ko) .plh.nar .plh-head h1{font-size:clamp(21px,6.3vw,30px)}
 .plh-head>*{transition:opacity .7s ease,transform .9s cubic-bezier(.2,.7,.2,1)}
 .plh-head>*:nth-child(2){transition-delay:.08s}
 .plh.pre .plh-head>*{opacity:0;transform:translateY(18px)}
-.plh-hero{position:absolute;inset:0;z-index:3;pointer-events:none;will-change:opacity;transition:opacity .6s ease}
-.plh.pre .plh-hero{opacity:0}
+.plh-hero{position:absolute;inset:0;z-index:3;pointer-events:none;will-change:opacity}
 .plh-idea{position:absolute;left:0;right:0;top:0;text-align:center;padding:0 22px;font-size:clamp(16px,1.7vw,23px);line-height:1.35;color:var(--pi);letter-spacing:-.012em;text-wrap:balance}
 .plh-idea b{display:inline-block;font-weight:inherit;transform:translateY(-50%)}
 .plh-idea i{display:inline-block;font-style:normal;white-space:nowrap}
@@ -150,6 +150,17 @@ html:lang(ko) .plh-cap b{font-weight:500;letter-spacing:-.035em;font-size:clamp(
 .plp-scr .plh-row{padding-left:56u}
 .plp-scr .plh-row svg{left:22u}
 .plp-scr .plh-cmp{left:12u;right:12u;bottom:14u;border-radius:30u}
+.plh-snd{position:absolute;right:16px;z-index:6;width:38px;height:38px;padding:0;border:0;border-radius:50%;background:none;color:var(--pm);cursor:pointer;display:grid;place-items:center;transition:color .2s ease,opacity .5s ease;-webkit-tap-highlight-color:transparent}
+.plh-snd:hover{color:var(--pi)}
+.plh-snd:focus-visible{outline:2px solid var(--pi);outline-offset:1px}
+.plh-snd svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.plh-snd .w{transition:opacity .2s ease}
+.plh-snd .x{opacity:0;transition:opacity .2s ease}
+.plh-snd[aria-pressed=false] .w{opacity:0}
+.plh-snd[aria-pressed=false] .x{opacity:1}
+.plh.pre .plh-snd{opacity:0}
+.plh.nar .plh-snd{right:8px}
+.plh.still .plh-snd{display:none}
 .plh-fb{position:absolute;z-index:4;border-radius:50%;background:radial-gradient(circle at 34% 28%,rgba(255,255,255,.95) 0 6%,transparent 22%),radial-gradient(circle at 50% 50%,transparent 58%,rgba(0,0,0,.1) 100%);box-shadow:8px 22px 40px -10px rgba(0,0,0,.25),inset 0 0 0 1px rgba(0,0,0,.06);display:none}
 .plh.nogl .plh-fb{display:block}
 .plh.still{height:auto}
@@ -182,6 +193,7 @@ const IC={
 const head=root.querySelector(".plh-head")||el("div","plh-head");
 const stick=el("div","plh-stick"),cv=el("canvas","plh-gl"),heroL=el("div","plh-hero"),shell=el("div","plh-shell","<div></div>"),scr=shell.firstChild,win=el("div","plh-win"),phone=el("div","plh-phone"),fb=el("div","plh-fb");
 const capM=el("div","plh-cap"),capP=el("div","plh-cap");
+const sndB=el("button","plh-snd",'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.2l4.3 3.6V5.9L7.2 9.5z"/><path class="w" d="M15 9.2a4 4 0 0 1 0 5.6M17.6 6.8a7.4 7.4 0 0 1 0 10.4"/><path class="x" d="M15.5 9.8l4.4 4.4M19.9 9.8l-4.4 4.4"/></svg>');sndB.type="button";
 const cmpHTML=()=>`<div class="plh-cmp"><p></p><span class="pl">${IC.plus}</span><span class="chip"><b style="font-weight:inherit" data-x="auto"></b>${IC.down}</span><span class="cb">${IC.up}</span></div>`;
 const rowHTML=()=>`<div class="plh-row">${IC.check}<b></b><small><span></span><i></i></small></div>`;
 win.innerHTML=`<div class="plw-side"><div class="plw-tl"><i></i><i></i><i></i></div><div class="plw-lg">${LOGO?`<img src="${LOGO}" alt="">`:"<b>plop</b>"}<span class="plw-bell">${IC.bell}</span></div><div class="plw-menu"></div><div class="plw-hr"></div><div class="plw-plb"></div><div class="plw-proj"></div><div class="plw-use"><b style="font-weight:inherit" data-x="use"></b><span><i style="background:#d97757"></i><u style="--f:62%"></u></span><span><i style="background:#6b8cff"></i><u style="--f:34%"></u></span></div></div>
@@ -191,13 +203,13 @@ phone.innerHTML=`<div class="plp-scr"><div class="plp-sb"><span>9:41</span><i>�
 heroL.innerHTML=`<div class="plh-idea"><b></b></div>${`<div class="plh-tk">${IC.check}<b></b><small><i></i><span></span></small></div>`.repeat(3)}<div class="plh-pts"><span></span><span></span><span></span></div><div class="plh-hint">${IC.down}</div>`;
 capM.innerHTML=capP.innerHTML="<em></em><b></b><span></span>";
 while(root.firstChild)root.removeChild(root.firstChild);
-stick.append(shell,win,phone,heroL,capM,capP,fb,cv,head);root.appendChild(stick);
+stick.append(shell,win,phone,heroL,capM,capP,fb,cv,head,sndB);root.appendChild(stick);
 const ideaEl=heroL.querySelector(".plh-idea"),ideaIn=ideaEl.firstChild,tks=[...heroL.querySelectorAll(".plh-tk")],ptsEl=heroL.querySelector(".plh-pts"),pts=[...ptsEl.children],hint=heroL.querySelector(".plh-hint");
 const wSide=win.querySelector(".plw-side"),wStage=win.querySelector(".plw-stage"),wCol=win.querySelector(".plw-col"),wIn=win.querySelector(".plw-in"),wCmp=wIn.querySelector(".plh-cmp"),pCmp=phone.querySelector(".plh-cmp");
 const pRowsEl=phone.querySelector(".plh-rows"),wRows=[...win.querySelectorAll(".plh-row")],pRows=[...phone.querySelectorAll(".plh-row")],cmpP=[win.querySelector(".plh-cmp p"),phone.querySelector(".plh-cmp p")];
 function words(){
   TX=T[LANG];
-  root.querySelectorAll("[data-x]").forEach(e=>{e.textContent=TX[e.dataset.x]});
+  root.querySelectorAll("[data-x]").forEach(e=>{e.textContent=TX[e.dataset.x]});sndLabel();
   const ic=[IC.cal,IC.doc,IC.box,IC.loop],n=[2,4,7,3];
   win.querySelector(".plw-menu").innerHTML=TX.menu.map((m,i)=>`<div>${ic[i]}${m}<em>${n[i]}</em></div>`).join("");
   win.querySelector(".plw-plb").textContent=TX.plb;
@@ -211,7 +223,7 @@ function words(){
 let vw=0,vh=0,NAV=0,rootTop=0,scrollLen=1,narrow=false,DPR=1,dprCap=2;
 let P=0,Pgoal=0,Pv=0,q1=0,q2=0,e1=0,de=0; // scroll progress (smoothed), act 1 and act 2 amounts, eased zoom, eased crossing
 let clock=0,timers=[],epoch=0,balls=[],main=null,pnd=null,rgLast="",K=12,started=false,phase=0,nIdea=0,nTask=3;
-let mx=0,my=0,mIn=false,leanX=0,leanY=0,phNudge=0,phNudgeV=0,landed=0;
+let mx=0,my=0,mIn=false,leanX=0,leanY=0,phNudge=0,phNudgeV=0,landed=0,introA=0;
 const G={}; // geometry, rebuilt on resize
 const Wt={x:0,y:0,k:1},Ph={x:0,y:0,k:1}; // where the window's and the phone's insides are right now
 const Sh={x:0,y:0,w:0,h:0,k:1,r:0,b:0,m:0},Cm={l:0,r:0,b:0,u:1,m:0}; // the one body both share: a window that closes in around the drop and becomes the phone
@@ -233,7 +245,7 @@ function layout(){
   const r=root.getBoundingClientRect();rootTop=r.top+window.scrollY;scrollLen=Math.max(1,root.offsetHeight-stick.offsetHeight);
   Object.assign(WD,narrow?{W:900,H:640,S:168,C:276}:{W:1160,H:700,S:216,C:312});
   // first screen
-  head.style.top=NAV+clamp(vh*.05,14,48)+"px";
+  head.style.top=NAV+clamp(vh*.05,14,48)+"px";sndB.style.top=NAV+(narrow?4:12)+"px";
   const hb=head.offsetTop+head.offsetHeight,floor=vh-(narrow?64:78),av=Math.max(240,floor-hb);
   const R0=clamp(av*.18,40,Math.min(112,vw*.2));
   const iy=hb+av*.07,dy=iy+Math.max(58,av*.24)+R0,spread=Math.min(270,vw*.31),ty=dy+R0+av*.13;
@@ -300,6 +312,34 @@ function ideaSeat(){
   return{x,y};
 }
 
+/* ---------- sound: the app's drop sounds, cut from its bank (11 kHz mono; places are [start, length] in samples) ----------
+   Only the water makes a sound. A browser stays silent until a first press or key, so that is when it begins.
+   It stops by itself when nobody has touched the page for a while: the loop runs on, the sound does not. */
+const SND={bloom:[0,3685],join:[3905,1960,6085,1903,8208,1709],think:[10137,2634,12991,2366,15577,2496],pinch:[18293,1786,20299,1734,22253,1602],land:[24075,3726,28021,3386,31627,3115],poke:[34962,1486]};
+const SND_G=2.6,SND_V={bloom:1,join:.8,think:.55,pinch:.8,land:.5,poke:.7},SND_IDLE=45;
+let sndWant=true,actx=null,abank=null,aload=false,acache={},ajit=0,lastAct=-1e9;
+try{sndWant=localStorage.getItem("plop.hero.sound")!=="0"}catch(_){}
+const sndLive=()=>sndWant&&!!actx&&actx.state==="running";
+function sndLabel(){const on=sndLive();sndB.setAttribute("aria-pressed",String(on));sndB.setAttribute("aria-label",TX.snd[on?1:0]);sndB.title=TX.snd[on?1:0]}
+function sndOpen(){ // call from a press or a key
+  if(!sndWant||!SRC)return;
+  try{if(!actx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;actx=new AC();actx.onstatechange=sndLabel}
+    if(actx.state!=="running"){const p=actx.resume();p&&p.then&&p.then(sndLabel,()=>{})}
+    if(!abank&&!aload){aload=true;fetch(new URL("drop.wav",SRC)).then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(b=>new Promise((ok,no)=>{const p=actx.decodeAudioData(b,ok,no);p&&p.then&&p.then(ok,no)})).then(b=>{abank=b},()=>{aload=false})}
+  }catch(_){}
+  sndLabel();
+}
+function sfx(name,i){
+  if(!abank||!sndLive()||document.hidden||!vis||manual||clock-lastAct>SND_IDLE)return;
+  const sp=SND[name],k=(i||0)%(sp.length/2),key=name+k;let buf=acache[key];
+  if(!buf){const r=abank.sampleRate/11025,st=Math.floor(sp[k*2]*r),n=Math.min(Math.floor(sp[k*2+1]*r),abank.length-st);if(n<2)return;
+    const src=abank.getChannelData(0),fi=abank.sampleRate*.0003,fo=Math.min(abank.sampleRate*.025,n*.4);
+    buf=acache[key]=actx.createBuffer(1,n,abank.sampleRate);const d=buf.getChannelData(0);for(let j=0;j<n;j++)d[j]=src[st+j]*Math.min(1,j/fi,(n-1-j)/fo)}
+  let j;do{j=(Math.random()*2-1)*.0075}while(Math.abs(j-ajit)<.0025);ajit=j; // never twice the same: pitch within 0.75%, level within 1 dB (as the app does)
+  const s=actx.createBufferSource(),g=actx.createGain();s.buffer=buf;s.playbackRate.value=1+j;g.gain.value=SND_G*SND_V[name]*Math.pow(10,(Math.random()*2-1)/20);
+  s.connect(g);g.connect(actx.destination);s.start();
+}
+
 /* ---------- motion (values from the app) ---------- */
 const bz=(a,b,c,d,u)=>{const v=1-u;return v*v*v*a+3*v*v*u*b+3*v*u*u*c+u*u*u*d};
 const CTL={
@@ -336,7 +376,7 @@ function ponder(hold,cb){
   const pool=["front","lean","top","wheel","gyro"].filter(v=>v!==rgLast);
   const p={t:0,e:0,min:.9,rg:pool[Math.floor(Math.random()*pool.length)],a0:Math.random()*6.283,sats:[],stop:false,done:false,decided:false,cb};rgLast=p.rg;
   for(let i=0;i<7;i++){const b=new Ball(main.x,main.y,0);b.w=.05;b.tw=.045;b.tr=0;b.ff=1;p.sats.push(add(b))}
-  pnd=p;main.vw+=.08;main.vr+=14*scale();at(hold,()=>{p.decided=true});
+  pnd=p;main.vw+=.08;main.vr+=14*scale();at(hold,()=>{p.decided=true});at(260,()=>sfx("think",nIdea));
 }
 function stepPonder(dt,R,fx,fy){const p=pnd;if(!p)return;p.t+=dt;
   if(!p.stop&&p.t>=p.min&&p.decided)p.stop=true;
@@ -383,7 +423,7 @@ function send(idea){
   at(fromTop?230:200,()=>{
     const hit=()=>fromTop?{x:main.x,y:main.y-main.r*.5}:{x:main.x,y:main.y+main.r*.55},e=hit(),d=Math.hypot(e.x-b.x,e.y-b.y);
     b.cap=.3;fly(b,hit,{dur:fromTop?.2+d/900:.42+d/1500,r0:b.r,r1:b.tr*.9,ctl:fromTop?"fall":"rise",ease:fromTop?u=>u*u:easeIO,done:()=>{
-      drop(b);gulp(fromTop?64:50,0,fromTop?1:-1);ponder(1250,()=>decide(idea))}});
+      drop(b);gulp(fromTop?64:50,0,fromTop?1:-1);sfx("join",nIdea);ponder(1250,()=>decide(idea))}});
   });
 }
 function decide(idea){
@@ -398,11 +438,11 @@ function detach(t){
   const r0=clamp(main.r*.36,6,40),c=add(new Ball(main.x+dx*main.r*.45,main.y+dy*main.r*.45,r0*.7));c.crisp=.4;c.ff=1;
   const dist=Math.hypot(d.x-c.x,d.y-c.y);t.ball=c;
   fly(c,seat,{dur:Math.min(1.25,.72+dist/900),ease:easeOut,ctl:"arc",r0,r1:()=>seat().r,done:()=>land(t,seat)});
-  main.vx-=dx*40*s;main.vy-=dy*50*s;main.vw+=.12;main.vr-=18*s;
+  main.vx-=dx*40*s;main.vy-=dy*50*s;main.vw+=.12;main.vr-=18*s;sfx("pinch",t.i);
 }
 function land(t,seat){
   const c=t.ball;c.vr+=60*clamp(scale(),.5,1.2);c.vw+=.25;c.anchor=seat;c.k=260;c.c=22;c.tw=.05;
-  t.els.forEach(e=>e.classList.add("on"));
+  t.els.forEach(e=>e.classList.add("on"));sfx("land",t.i);
   if(t.i===tasks.length-1)tasks.forEach((k,j)=>at(1900+j*780,()=>finish(k)));
 }
 function finish(t){
@@ -410,13 +450,15 @@ function finish(t){
   t.els.forEach(e=>e.classList.add("done"));
   const hit=()=>{const a=Math.atan2(c.y-main.y,c.x-main.x);return{x:main.x+Math.cos(a)*main.r*.5,y:main.y+Math.sin(a)*main.r*.5}},e=hit(),d=Math.hypot(e.x-c.x,e.y-c.y);
   fly(c,hit,{dur:.46+d/1300,ctl:"home",ease:easeSuck,r0:c.r,r1:c.r*.8,done:()=>{
-    const a=Math.atan2(main.y-c.y,main.x-c.x);drop(c);gulp(30,Math.cos(a),Math.sin(a));
+    const a=Math.atan2(main.y-c.y,main.x-c.x);drop(c);gulp(30,Math.cos(a),Math.sin(a));sfx("join",t.i+1);
     if(t.i===tasks.length-1){at(1500,()=>{tasks.forEach(k=>k.els.forEach(el2=>el2.classList.remove("on")));ideaEl.className="plh-idea"});at(2100,cycle)}}});
 }
 function restart(){ // new language: drop what is in flight and begin again
   epoch++;timers=[];pnd=null;balls.length=1;tasks=[];setPhase(0);
   [tks,wRows,pRows].forEach(s=>s.forEach(e=>e.classList.remove("on","done")));ideaEl.className="plh-idea";ideaIn.textContent="";
-  cmpP.forEach(p=>{p.className=""});words();layout();main.tr=mainSeat().r;if(started)at(500,cycle);
+  cmpP.forEach(p=>{p.className=""});words();layout();
+  if(!started){started=true;root.classList.remove("pre");main.anchor=mainSeat;main.pa=null;main.k=170;main.c=19;main.kr=150;main.cr=17} // the language changed during the opening
+  main.tr=mainSeat().r;at(500,cycle);
 }
 
 /* ---------- drawing: the app's drop shader (one body of water, one shadow) ---------- */
@@ -581,7 +623,7 @@ function applyDOM(){
   const pOn=q2>.5;css(phone,"visibility",pOn?"visible":"hidden");
   if(pOn){css(phone,"transform",`translate3d(${px(Ph.x)},${px(Ph.y)},0)`);css(phone,"opacity",seg(q2,.56,.84).toFixed(3))}
   const ho=1-seg(q1,0,.24);css(head,"opacity",ho.toFixed(3));css(head,"transform",`translate3d(0,${(-seg(q1,0,.3)*46).toFixed(1)}px,0)`);css(head,"visibility",ho<=0?"hidden":"visible");
-  css(heroL,"opacity",(1-seg(q1,.02,.3)).toFixed(3));
+  css(heroL,"opacity",((1-seg(q1,.02,.3))*sstep(introA)).toFixed(3));
   css(wIn,"opacity",seg(q1,.55,.9).toFixed(3));
   const cm=seg(q1,.74,1)*(1-seg(q2,0,.26)),cp=seg(q2,.56,.9);
   css(capM,"opacity",cm.toFixed(3));css(capM,"transform",`translate3d(0,${((1-seg(q1,.74,1))*16-seg(q2,0,.26)*12).toFixed(1)}px,0)`);
@@ -602,7 +644,7 @@ function advance(real){
   if((fr++&63)===0){readTheme();const r=root.getBoundingClientRect();rootTop=r.top+window.scrollY}
   if(real>.024)slow++;else if(slow>0)slow-=.25; // a display that cannot keep up gets a lighter canvas, never a stutter
   if(slow>24&&dprCap>1){dprCap=dprCap>1.5?1.5:1;slow=0;resizeGL()}
-  readScroll();
+  readScroll();if(started&&introA<1)introA=Math.min(1,introA+real/.9);
   const sub=Math.max(1,Math.ceil(real/.006)),dt=real/sub;
   for(let k=0;k<sub;k++){
     clock+=dt;
@@ -637,20 +679,28 @@ function begin(){
     addEventListener("resize",()=>{layout();pose();const m=mainSeat();main.x=m.x;main.y=m.y;main.r=m.r;balls.slice(1).forEach((b,i)=>{const q=slotSeat(i);b.x=q.x;b.y=q.y});draw()});
     return;
   }
-  if(Pgoal<.03){ // the opening: one bead falls from the top and swells into the drop, and the words rise as it lands
-    root.classList.add("pre");main.anchor=null;main.pa=null;main.x=main.tx=G.drop.x;main.y=main.ty=NAV-30;main.r=main.tr=0;
-    at(260,()=>{main.r=8;main.cap=.24;fly(main,()=>G.drop,{dur:.5,ease:u=>u*u,ctl:"line",r0:8,r1:12,done:()=>{
-      main.cap=.1;main.anchor=mainSeat;main.kr=115;main.cr=13;main.vr=70*G.R0/66;main.vy=150;main.vw=.2;root.classList.remove("pre");started=true;
-      at(900,()=>{main.kr=150;main.cr=17});at(1000,cycle)}})});
+  if(Pgoal<.03){ // the opening: the drop wells up large and alone, draws back to its size and seat, and only then the words come up over it
+    let seen=false;try{seen=localStorage.getItem("plop.hero.seen")==="1";localStorage.setItem("plop.hero.seen","1")}catch(_){}
+    const big=seen?1.4:clamp(Math.min(vw,vh-NAV)*.3/G.R0,1.5,2.5); // someone who has seen it gets a short one
+    root.classList.add("pre");main.anchor=null;main.pa=null;main.x=main.tx=vw/2;main.y=main.ty=NAV+(vh-NAV)*.48;main.r=0;main.tr=G.R0*big;main.kr=seen?130:64;main.cr=seen?18:12.2;main.vw=.22;
+    at(60,()=>sfx("bloom"));
+    at(seen?340:1180,()=>{main.k=44;main.c=13.2;main.kr=50;main.cr=14.1;main.anchor=mainSeat;main.vw+=.06;
+      at(seen?140:380,()=>{root.classList.remove("pre");started=true});
+      at(seen?760:1350,()=>{main.k=170;main.c=19;main.kr=150;main.cr=17});
+      at(seen?860:1560,cycle)});
   }else{started=true;at(300,cycle)}
   let rt=0;addEventListener("resize",()=>{cancelAnimationFrame(rt);rt=requestAnimationFrame(()=>{layout();main.pa=null})});
   stick.addEventListener("pointermove",e=>{const r=stick.getBoundingClientRect();mx=e.clientX-r.left;my=e.clientY-r.top;mIn=e.pointerType==="mouse"},{passive:true});
   stick.addEventListener("pointerleave",()=>{mIn=false},{passive:true});
-  stick.addEventListener("pointerdown",e=>{const r=stick.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;if(Math.hypot(x-main.x,y-main.y)<main.r+8&&!pnd){main.vr-=46*scale();main.vw+=.22}},{passive:true});
+  stick.addEventListener("pointerdown",e=>{const r=stick.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;if(Math.hypot(x-main.x,y-main.y)<main.r+8&&!pnd){main.vr-=46*scale();main.vw+=.22;sfx("poke")}},{passive:true});
+  const touch=()=>{lastAct=clock};["scroll","pointermove","pointerdown","keydown","wheel","touchmove"].forEach(n=>addEventListener(n,touch,{passive:true}));
+  ["pointerup","keydown","click"].forEach(n=>addEventListener(n,()=>{if(!sndLive())sndOpen()},{passive:true,capture:true}));
+  sndB.addEventListener("click",e=>{e.stopPropagation();const on=sndLive();sndWant=!on;try{localStorage.setItem("plop.hero.sound",sndWant?"1":"0")}catch(_){}
+    if(sndWant){sndOpen();lastAct=clock;setTimeout(()=>sfx("poke"),abank?0:400)}else if(actx)actx.suspend();sndLabel()});
   try{new IntersectionObserver(e=>{vis=e[e.length-1].isIntersecting}).observe(root)}catch(_){}
   new MutationObserver(()=>{const l=(document.documentElement.lang||"en").toLowerCase().startsWith("ko")?"ko":"en";if(l!==LANG){LANG=l;restart()}}).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
   if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{layout();main.pa=null});
-  raf=requestAnimationFrame(frame);
+  applyDOM();raf=requestAnimationFrame(frame);
 }
 window.plopHero={get state(){return{P,q1,q2,de,clock,phase,balls:balls.length}},manual(v){manual=!!v},tick(ms){let t=ms/1000;while(t>1e-6){const d=Math.min(t,1/120);advance(d);t-=d}}};
 begin();
