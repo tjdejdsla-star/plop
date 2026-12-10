@@ -12,7 +12,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 sys.path.insert(0, HUB)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hubship-"))
-PORT = 8981
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
@@ -27,7 +28,7 @@ with open(tmp + "/data/config.json", "w") as f:
     json.dump({"route": {"missions": "off", "council": "off"}, "ram_max_wait_min": 0, "parallel": 2, "sian": {"auto": False},
                "blocked_dirs": ["mysite-host", "other-host", "my_agent", "mysite-ai"],
                "live_services": ["mysite-host", "other-host", "my_agent", "mysite-ai"],   # 운영 서비스 이름·말은 설정에서
-               "live_words": ["mysite", "MyNote", "캡션", "caption", "교무", "classroom", "학생들?이\\s*쓰", "학생\\s*화면"]}, f)
+               "live_words": ["mysite", "MyNote", "캡션", "caption", "학교", "classroom", "학생들?이\\s*쓰", "학생\\s*화면"]}, f)
 os.environ["HUB_CONFIG"] = tmp + "/data/config.json"   # 아래 import shipgate 도 같은 설정을 읽게
 # 가짜 Claude 를 한 겹 감싼다: 지시에 'ZSHIP1'이 있으면 끝맺는 줄에 올리기 줄을, 'ZSHIP2'이면 '올리지 않았어' 글을 붙인다
 with open(tmp + "/ship_fake.py", "w") as f:
@@ -149,7 +150,8 @@ try:
     a = ship_asks(A)[0]
     check("카드 제목·내용: %s / %s" % (a["title"], a["what"][:60]), "올릴까요" in a["title"] and "MySite 운영에 도화지 보정" in a["what"])
     more = json.loads(a["more"] or "{}")
-    check("허용하면·거절하면 말", "이어서 올리고" in more.get("if_yes", "") and "그대로" in more.get("if_no", ""))
+    check("허용하면·거절하면 말", ("이어서 올리고" in more.get("if_yes", "") or "이어서 운영 서버에 넣고" in more.get("if_yes", ""))
+          and "그대로" in more.get("if_no", ""))   # polish6-1210 운영 서비스는 '운영 서버에 넣고'로 말한다
     time.sleep(2.0)
     check("일이 끝나도 카드는 남음", ship_asks(A))
     st, s = call("/state")

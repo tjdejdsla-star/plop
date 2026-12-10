@@ -8,6 +8,7 @@
   명령 실행이나 파일 고치기 허락이 플롭 카드로 온다. 설정에 "work_via": "print" 를 적으면 예전 길(--mode accept-edits)로 간다.
 """
 from __future__ import annotations
+import oops  # c1-1210
 import os, re, subprocess, threading, time
 
 import config
@@ -61,8 +62,8 @@ class Agy(CliEngine):
         try:
             out = subprocess.run([self.bin(), "models"], capture_output=True, timeout=20, env=self.env(None)).stdout.decode("utf-8", "replace")
             got = [m.group(1) for m in (re.match(r"^([A-Za-z0-9][\w.\-]{2,80})\t", line) for line in out.splitlines()) if m][:80]
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         self._models = got
         self._models_until = time.time() + (21600 if got else 600)   # 알았으면 6시간, 못 알았으면 10분 뒤에 다시
         self._models_busy = False
@@ -166,8 +167,8 @@ def close_warm(name=None):
     for w in procs:
         try:
             w.close()
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
 
 
 def _find_email(obj):
@@ -205,8 +206,8 @@ def _probe_banner_email(bin_path, env, cwd=None, timeout=10.0):
     try:
         try:
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 120, 0, 0))
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         penv = dict(env or os.environ)
         penv.setdefault("TERM", "xterm-256color")
         penv["COLUMNS"] = "120"
@@ -215,8 +216,8 @@ def _probe_banner_email(bin_path, env, cwd=None, timeout=10.0):
             os.setsid()
             try:
                 fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         p = subprocess.Popen([bin_path], stdin=slave, stdout=slave, stderr=slave,
                              cwd=cwd, env=penv, preexec_fn=_attach, close_fds=True)
         os.close(slave)
@@ -275,12 +276,12 @@ def _probe_banner_email(bin_path, env, cwd=None, timeout=10.0):
             except Exception:
                 try:
                     p.kill()
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
             try:
                 p.wait(timeout=1)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         for fd in (master, slave):
             if fd >= 0:
                 try:
@@ -293,8 +294,8 @@ def _probe_banner_email(bin_path, env, cwd=None, timeout=10.0):
         txt = _ANSI_RE.sub(" ", re.sub(r"\x1b\[[0-9;]*m", "", raw))
         with open(log_path, "w", encoding="utf-8") as f:
             f.write(f"len={len(buf)} poll={p.poll() if p else None}\n{txt[:1500]}\n")
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return ""
 
 
@@ -321,8 +322,8 @@ def active_account(eng, usage_data=None, allow_probe=True):
             got = _find_email((r.stdout or b"").decode("utf-8", "replace"))
             if got:
                 return got
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     if allow_probe and b:
         hub_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         got = _probe_banner_email(b, env, cwd=hub_dir)
@@ -342,8 +343,8 @@ def active_account(eng, usage_data=None, allow_probe=True):
                 got = _find_email(_json.load(f))
             if got:
                 return got
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     return ""
 
 
@@ -370,8 +371,8 @@ class _WarmProc:
         except Exception:
             try:
                 self.p.terminate()
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
 
 
 class WarmRun(_Run):

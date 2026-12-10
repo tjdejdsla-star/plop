@@ -55,7 +55,7 @@ j_fix_code = {"id": 1, "body": "[플롭 고치기] 버튼 고쳐 줘", "need": "
 j_fix_think = {"id": 2, "body": "[플롭 고치기] 구조 고민해 줘", "need": "think", "topic": "플롭"}
 j_mysite_code = {"id": 3, "body": "MySite 색 고치기", "need": "code", "topic": "MySite"}
 j_mysite_write = {"id": 4, "body": "MySite 안내문 쓰기", "need": "write", "topic": "MySite"}
-j_school = {"id": 5, "body": "오늘 할 일 확인", "need": "files", "topic": "학교 업무"}
+j_school = {"id": 5, "body": "오늘 할 일 확인", "need": "files", "topic": "회사 일"}
 j_mission = {"id": 6, "body": "[플롭 고치기] 하위 미션", "need": "code", "topic": "플롭", "parent": 99, "kind": "mission"}
 
 check("플롭 코드 수정 일은 플롭 구역으로 묶인다 (plopfix-334: 어림이 안 되면 전체)", w._code_scope(j_fix_code) == ("plop",))
@@ -68,7 +68,8 @@ check("하위 미션은 코드 잠금 대신 after 로 관리한다", w._code_sc
 # ---------------------------------------------------------------- 2. 통합 시험 (실제 서버 + 가짜 Claude/Gemini)
 print("2. 통합 검증: Claude 한도 100% 상태에서 Gemini 동시 실행 + 충돌 직렬화")
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub313s-"))
-PORT = 8973
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 os.makedirs(tmp + "/plop/작업실")
 os.makedirs(tmp + "/data")
@@ -221,9 +222,9 @@ try:
     got2 = wait_for(code_split, 15)
     check("플롭 코드 1개 + 플롭 검토(think) + MySite 코드는 동시에 돌고, 둘째 플롭 코드(f2)만 기다린다", got2 is not None,
           [(job(i)["status"], job(i).get("wait_why")) for i in (f1, f2, ft, sc)])
-    check("플롭 코드 대기 까닭이 '플롭 고치는 앞 일이 끝나면 시작' 으로 보인다",
-          got2 and "플롭 고치는" in (got2[1].get("wait_why") or ""), got2[1] if got2 else None)
-    check("/status.txt 에도 대기 까닭이 보인다", "플롭 고치는" in call("/status.txt", raw=True)[1])
+    check("plop 코드 대기 까닭이 'plop 고치는 앞 일이 끝나면 시작' 으로 보인다",
+          got2 and "plop 고치는" in (got2[1].get("wait_why") or ""), got2[1] if got2 else None)   # tests1-1210 낱말 바뀜
+    check("/status.txt 에도 대기 까닭이 보인다", "plop 고치는" in call("/status.txt", raw=True)[1])
     check("네 일 모두 끝난다", wait_for(lambda: all(job(i)["status"] == "done" for i in (f1, f2, ft, sc)), 35))
 
     print("\n모두 통과 (%d개)" % ok_n)

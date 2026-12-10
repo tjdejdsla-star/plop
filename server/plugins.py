@@ -19,9 +19,12 @@ import sys
 
 # 일꾼(WORKER)을 켜기 전에 붙는 것
 EARLY = [
+    ("oops", "srv", "넘긴 오류"),                       # c1-1210 말없이 넘기던 오류를 자리마다 한 줄씩 (GET /internal/oops)
+    ("i18n", "srv", "언어"),                          # i18n-1210 밖으로 나가는 글을 사용자 언어로. 맨 앞(다른 조각의 답·알림도 거침)
     ("livepush", "swr", "다이내믹 아일랜드"),          # 12-03 앱이 닫혀도 APNs 로 갱신·종료 (POST /push/live)
     ("otel", "otel", "사용량 기록"),                  # meter-1203 Claude Code OpenTelemetry → data/meter.db
     ("notifseen", "sr", "알림 읽음"),                 # 12-03 통합 알림 읽음 기록을 아이폰·맥이 함께
+    ("presence", "sr", "보고 있음"),                  # b2-1210 앱을 보고 있으면 푸시 대신 앱 안 알림만 (POST /presence)
 ]
 
 # 일꾼을 켠 뒤에 붙는 것 (차례 그대로)
@@ -53,6 +56,7 @@ LATE = [
     ("flow", "srv", "줄 흐름"),                      # 줄 하나 = 목표 하나. 상태 넷·내 차례·/inbox
     ("guard", "srv", "덮어쓰기 지킴이"),               # flow 뒤에
     ("worksite", "srv", "각자 자리"),                 # 코드 일은 그 일만의 자리에서. guard 뒤에
+    ("expert", "srv", "전문가 모드"),                 # x-1210 바뀐 파일·과정·PR (보는 쪽만 다름). worksite 뒤에
     ("phone", "srv", "아이폰 일꾼 통로"),              # need.kind phone. flow 뒤에
     ("talkreply", "srv", "그 자리 답"),               # 줄에서 이어 말하면 답 한 줄과 진행 줄
     ("roundlog", "srv", "결과 기록"),                 # 차례별 결과 카드. talkreply 뒤에

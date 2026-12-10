@@ -13,6 +13,7 @@
 state 는 working|busy|running → 일하는 중, blocked|review_ready|needs_input|waiting → 답을 기다리는 중, 그 밖은 쉬는 중.
 """
 from __future__ import annotations
+import safefile  # a1-1210
 import json
 import os
 import re
@@ -33,7 +34,7 @@ _URL = re.compile(r"^https://[A-Za-z0-9.-]+(/[^\s\"'<>]*)?$")
 _STATE = {"working": "busy", "busy": "busy", "running": "busy", "active": "busy",
           "blocked": "wait", "review_ready": "wait", "needs_input": "wait", "waiting": "wait", "wait": "wait",
           "done": "idle", "idle": "idle", "stopped": "idle", "completed": "idle", "failed": "idle", "archived": "idle"}
-_NOTE = {"review_ready": "확인 기다림", "blocked": "답 기다림", "needs_input": "답 기다림", "failed": "실패", "stopped": "멈춤", "done": "끝남", "completed": "끝남"}
+_NOTE = {"review_ready": "내 차례", "blocked": "내 차례", "needs_input": "내 차례", "failed": "실패", "stopped": "멈춤", "done": "끝남", "completed": "끝남"}
 
 
 def _path():
@@ -61,10 +62,7 @@ def _read():
 
 def _write(data):
     os.makedirs(config.DATA, exist_ok=True)
-    tmp = _path() + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False)
-    os.replace(tmp, _path())
+    safefile.write_json(_path(), data)
     _CACHE.update(mtime=None, data=None)
 
 
@@ -180,7 +178,7 @@ def summary(now=None):
     if busy:
         line += " · 일하는 중 %d개" % busy
     if wait:
-        line += " · 답 기다림 %d개" % wait
+        line += " · 내 차례 %d개" % wait
     if at:
         line += " · %s 소식" % _ago(int(now - at))
     return {"line": line, "total": len(rows), "busy": sum(1 for x in rows if x["state"] == "busy"), "wait": sum(1 for x in rows if x["state"] == "wait"),
@@ -204,10 +202,10 @@ def text(limit=8):
     s = summary()
     if not s["at"]:
         return "클라우드 작업: 받은 소식 없음"
-    head = "클라우드 작업 %d개 (일하는 중 %d개, 내 답을 기다리는 중 %d개) · %s 받은 소식" % (s["total"], s["busy"], s["wait"], _ago(s["age"]))
+    head = "클라우드 작업 %d개 (일하는 중 %d개, 내 차례 %d개) · %s 받은 소식" % (s["total"], s["busy"], s["wait"], _ago(s["age"]))
     if s["stale"]:
         head += " (오래됨)"
-    word = {"busy": "일하는 중", "wait": "내 답을 기다리는 중", "idle": "쉬는 중"}
+    word = {"busy": "일하는 중", "wait": "내 차례", "idle": "쉬는 중"}
     lines = [head]
     for x in s["items"][:limit]:
         lines.append("- %s · %s%s · %s" % (x["name"], word.get(x["state"], ""), " (%s)" % x["note"] if x["note"] else "", _ago(x["moved"])))

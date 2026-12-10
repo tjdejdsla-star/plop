@@ -10,7 +10,8 @@ import json, os, sqlite3, subprocess, sys, tempfile, threading, time, urllib.req
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hubcarry-"))
-PORT = 8979
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",

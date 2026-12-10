@@ -7,6 +7,7 @@
 보기: GET /replylog?n=50  (맥 안쪽이나 로그인된 통로에서만, 다른 주소와 같은 문지기)
 붙이기: server.py 에서  import replylog; replylog.install(sys.modules[__name__])
 """
+import oops  # c1-1210
 import os
 import re
 import sqlite3
@@ -82,14 +83,14 @@ def who_of(handler):
         import link
         if link.is_link(h):
             return h.get("X-Plop-Via") or "link", ip, h.get("X-Plop-Device") or ""
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     try:
         import account
         if account.is_relay(h):
             return "relay", ip, "account"
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     who = ""
     try:
         import access_guard

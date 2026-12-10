@@ -43,7 +43,7 @@ __st(function(){ var E=__ev, o={};
   clear(); send('수행평가 채점 기준 고쳐줘'); run(120,function(){ return !E('thr&&thr.bead&&thr.bead.path') }); E("show('today')"); run(120);
   o.tab_switch=left()===0&&E('!thr'); E("show('flow')"); run(1200);
   // 4 끝난 일의 방울이 큰 방울로 돌아온다
-  E("busy=false"); send('학부모 상담 일정표 만들어줘, 방학 연수 찾아봐줘'); run(900);
+  E("busy=false"); send('고객 미팅 일정표 만들어줘, 방학 연수 찾아봐줘'); run(900);
   var had=E('D.jobs.length'), pk=0; E("complete(D.jobs[0])"); run(150,function(){ pk=Math.max(pk,wave()) }); o.done_comes_home=had>0&&pk>.05&&left()===0&&E('homeUntil===0');
   // 5 대화창이 닫히면 말풍선의 방울이 큰 방울로
   clear(); E("D.talk.push({id:'q1',role:'me',text:'비 와?',done:true,at:'16:00'},{id:'r1',role:'hub',text:'예시 화면이에요.',done:true,at:'16:00'});talkRender();talkOpen(true)"); run(200);

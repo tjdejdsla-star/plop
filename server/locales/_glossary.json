@@ -1,0 +1,16 @@
+{
+ "en": {
+  "plop": "plop", "줄": "thread", "프로젝트": "project", "일": "task", "맡긴 일": "tasks you handed off", "맡기기": "hand off",
+  "내 차례": "your turn", "확인": "approval", "확인 카드": "approval card", "권한": "permission", "허용": "allow",
+  "결과": "result", "끝남": "done", "하는 중": "in progress", "기다리는 중": "waiting", "멈춤": "stopped",
+  "메모": "memo", "담아 둠": "kept", "적용함": "applied", "접음": "set aside", "물방울": "drop", "서랍": "drawer",
+  "한도": "usage limit", "사용량": "usage", "일꾼": "worker", "새 판": "new build", "올리기": "ship", "되돌리기": "undo",
+  "각자 자리": "workspace", "꾸러미": "bundle", "키 보관소": "key vault", "내 기능": "add-ons", "기억 한 장": "memory sheet",
+  "예약": "schedule", "반복": "repeat", "알림": "notification", "최근 삭제된 항목": "Recently Deleted", "설정": "Settings",
+  "오늘": "Today", "만든 것": "made", "자동화": "automations", "바깥 신호": "outside signals", "판단": "judgment",
+  "피드백": "feedback", "검토": "review", "시안": "draft", "다시 켜기": "restart", "연결": "connection", "중계": "relay",
+  "같은 Wi-Fi": "same Wi-Fi", "Mac 화면": "Mac screen", "사본": "copy", "고치기": "fix", "plop 고치기": "fixing plop",
+  "대청소": "cleanup", "보고": "report", "요약": "summary", "근거": "evidence", "바뀐 것": "changes", "못 한 것": "not done",
+  "다음": "next", "학교": "school", "급식": "school lunch", "학사일정": "school calendar"
+ }
+}

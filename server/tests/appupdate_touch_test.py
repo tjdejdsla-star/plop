@@ -18,10 +18,10 @@ def check(name, cond):
     ok_n += 1
 
 ios = os.path.join(tmp, "plop/작업실/projects/hub-ios")
-ssuk = os.path.join(tmp, "Projects/MyApp-testflight")
+mygarden = os.path.join(tmp, "Projects/MyApp-testflight")
 T = {"iphone": {"key": "iphone", "dirs": [ios + "/Hub", ios + "/HubCore/Sources", ios + "/AppShared"]},
      "mac": {"key": "mac", "dirs": [ios + "/HubMac", ios + "/HubCore/Sources", ios + "/AppShared"]},
-     "ssuk": {"key": "ssuk", "dirs": [ssuk + "/MyApp", ssuk + "/MyAppWidgets", ssuk + "/project.yml"]}}
+     "mygarden": {"key": "mygarden", "dirs": [mygarden + "/MyApp", mygarden + "/MyAppWidgets", mygarden + "/project.yml"]}}
 
 class FakeStore:
     def __init__(self, asks, jobs):
@@ -44,7 +44,7 @@ tr = A.job_traces(st, st.job(1))
 check("MySite 일 기록에 paper.js", "paper.js" in tr)
 check("아이폰 앱 아님", not A.touched(tr, T["iphone"]))
 check("맥 앱 아님", not A.touched(tr, T["mac"]))
-check("MyGarden 아님", not A.touched(tr, T["ssuk"]))
+check("MyGarden 아님", not A.touched(tr, T["mygarden"]))
 
 print("2. Claude 대화 기록에서 맥 앱 파일을 고친 일")
 with open(proj + "/sid-mac-0002.jsonl", "w") as f:
@@ -59,12 +59,12 @@ st = FakeStore([(3, json.dumps({"command": "cd ~/plop/작업실/projects/hub-ios
 tr = A.job_traces(st, st.job(3))
 check("아이폰 앱", A.touched(tr, T["iphone"]))
 check("맥 앱", A.touched(tr, T["mac"]))
-check("MyGarden은 아님", not A.touched(tr, T["ssuk"]))
+check("MyGarden은 아님", not A.touched(tr, T["mygarden"]))
 
 print("4. 큰 일은 딸린 미션의 기록까지")
-st = FakeStore([(5, json.dumps({"file_path": ssuk + "/MyApp/Views/Home.swift"}))], {4: {"id": 4, "kind": "project"}, 5: {"id": 5, "parent": 4}})
+st = FakeStore([(5, json.dumps({"file_path": mygarden + "/MyApp/Views/Home.swift"}))], {4: {"id": 4, "kind": "project"}, 5: {"id": 5, "parent": 4}})
 tr = A.job_traces(st, st.job(4))
-check("MyGarden", A.touched(tr, T["ssuk"]))
+check("MyGarden", A.touched(tr, T["mygarden"]))
 check("플롭 앱 아님", not A.touched(tr, T["iphone"]))
 
 print("5. 이상한 세션 번호는 파일을 찾지 않음")

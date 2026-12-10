@@ -8,6 +8,7 @@ Claude Code 에서는 ~/Work/.claude/settings.json 이 하던 안전 규칙을 �
 허락 카드는 Claude Code 와 같은 이름(Write, Bash, Read)으로 올려서 화면에는 똑같이 보인다.
 """
 from __future__ import annotations
+import oops  # c1-1210
 import os, re, subprocess
 
 import autoallow, config
@@ -66,8 +67,8 @@ class Toolbox:
             if permissions._hub_path(os.path.realpath(path)) and os.sep + "data" in os.path.realpath(path):
                 verdict, msg = self._ask("Read", {"file_path": path})
                 return verdict == "allow", msg
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         if self._in(path, self.cwd) or self._in(os.path.realpath(path), os.path.realpath(self.cwd)):
             return True, ""  # 작업 폴더 안(바로가기로 이어진 폴더 포함). macOS 의 /tmp → /private/tmp 처럼 진짜 경로로 와도 같은 곳으로 본다
         verdict, msg = self._ask("Read", {"file_path": path})

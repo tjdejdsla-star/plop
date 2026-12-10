@@ -6,6 +6,7 @@
 약속:  API.md
 """
 from __future__ import annotations
+import oops  # c1-1210
 import base64, binascii, copy, hmac, html, json, os, queue, re, socket, subprocess, sys, threading, time, unicodedata
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,8 +14,8 @@ from urllib.parse import urlparse, parse_qs
 try:   # watch-1210 멈춤 살피기: kill -USR1 <pid> 하면 모든 스레드의 지금 위치가 server.log 에 남는다 (디버거·비밀번호 창 없이)
     import faulthandler as _fh, signal as _sig
     _fh.register(_sig.SIGUSR1, all_threads=True)
-except Exception:
-    pass
+except Exception as _oops_e:
+    oops.note(_oops_e)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -26,25 +27,79 @@ import card as card_mod  # noqa: E402  알림 카드·오늘 자료 모양
 import minedue  # noqa: E402  v1.15.1 내 할 일의 기간
 import access_guard  # noqa: E402  보안 1130: 터널로 온 요청의 Cloudflare 로그인 증표를 직접 확인
 import hooks, plugins  # noqa: E402  조각이 끼어드는 자리, 붙는 조각 목록
+import permmode  # noqa: E402  perm-1210 권한 단계 하나 (Basic·Manual·Auto·Super, 입력창·줄·프로젝트·AI 마다)
+
+
+def _perm_lookup(jid):
+    """perm-1210 일 → 부탁(entry)·줄·프로젝트·AI. permmode 가 줄·프로젝트마다 정한 단계를 찾을 때 쓴다."""
+    out = {}
+    try:
+        r = STORE.q("SELECT entry_id, topic, engine FROM jobs WHERE id=?", (int(jid),))
+        if r:
+            out = {"entry": r[0]["entry_id"], "project": r[0]["topic"], "engine": r[0]["engine"]}
+        t = STORE.q("SELECT i.thread, t.project FROM thread_items i LEFT JOIN threads t ON t.id=i.thread WHERE i.kind='job' AND i.ref=?", (int(jid),))
+        if t:
+            out["thread"] = t[0]["thread"]
+            if t[0]["project"]:
+                out["project"] = t[0]["project"]
+    except Exception as _oops_e:
+        oops.note(_oops_e)
+    return out
+
+
+permmode.LOOKUP = _perm_lookup
 try:
     import keylend  # noqa: E402  vault-1210 키 빌려주기(일 AI 에게 가짜 표, 문에서 진짜 키로 바꿔 끼움)
 except Exception:
     keylend = None
 try:
-    import superpower  # noqa: E402  super-1210 슈퍼권한 모드(켜면 파일 고치기를 막지 않고, 쓴 곳을 일마다 남김)
+    import superpower  # noqa: E402  super-1210 슈퍼권한 모드 → perm-1210 울트라(무엇이든 허용, 사본·기록)
 except Exception:
     superpower = None
+try:
+    import review  # noqa: E402  perm-1210 오토 단계의 검토 AI
+except Exception:
+    review = None
 try:
     import find, sessions  # noqa: E402  찾기와 세션 현황 (v1.12). 파일이 없으면 그 기능만 빠진다
 except ImportError:
     find = sessions = None
 
-VERSION = "1.16.17"  # 1.16.17: 대화 답 빠르게(talkfast-1203) - 대화·나누기는 Mac 플러그인·훅·스킬 없이 켜기(claude_code.lean_args, 설정 engines.claude.lean), 대화는 켜 둔 Claude 로 이어 묻기(engines/claudewarm.py, 설정 talk_warm·engines.claude.warm·warm_turns·warm_life_sec·warm_recycle_sec, 램 15% 아래면 끔), 대화 둘까지 동시에(talk_parallel), 현황 글 한 번만. 1.16.16: 결과 화면 단추를 결과에 맞게(nextact.py) - state.done[].next·GET /jobs/:id 의 job.next·멈춘 일 jobs[].next, 일 지시문 끝 "다음:" 줄(없으면 가벼운 모델이 한 번 채움). 1.16.15: 만져서 고치기(/playground, 화면 값을 슬라이더로 만지면 고칠 지시로 맡김)·저절로 다듬기(/tune, 점수를 재며 고치고 나빠지면 되돌리기를 사본에서 되풀이). 1.16.14: 1.16.14: 줄의 지금 단계 한 줄(now-1203) - GET /threads·/threads/:id·/projects/cards 의 줄에 now(하는 중이면 그 일의 jobs[].now, 답을 기다리면 "답을 기다려요", 차례면 "차례를 기다려요", 끝난 줄은 빈 글)와 now_ai(지금 단계 AI 갈래), 앞 일이 하는 중이면 줄도 하는 중. 1.16.13: 1.16.13: 같은 대상은 한 프로젝트 - 이름 끝의 하는 일의 종류(고치기·디자인·작업…)를 떼고 견줘 같은 프로젝트로("플롭 고치기" = "플롭"), 새 프로젝트는 대상 이름으로, 갈라져 있던 것은 켤 때 하나로 합침. 1.16.12: 바로잡는 말과 붙은 사진 - "(프로젝트: 이름)"은 쓴 자리일 뿐 대상으로 프로젝트를 고름, 붙은 사진은 대상일 수도 예시일 수도(화면 캡처 표시), 앞 일을 잘못 알아들었다고 바로잡으면 새 일로 따로 하지 않고 앞 일을 멈춘 뒤 새 일이 한 줄에서 이어받음(줄은 바로잡은 프로젝트로), 미션으로 나눈 일도 앞 일 목록에. 1.16.11: 한 줄 나누기(dispatch.py) - 프로젝트 카드(목적·최근 줄), 줄(한 갈래의 대화와 일), 나누는 AI 가 프로젝트·줄을 함께 고름(plan.md line·topic_about), 한 번짜리는 후보로 두었다 두 번째에 프로젝트로, 대화도 뒤에서 줄에 묶음, 줄 안 단계별 AI(runs), GET /threads·/threads/:id·/projects/cards, POST /threads/:id/move·rename. 1.16.9: 습관 맞춰 알아듣기 - 답할지 넘길지는 말의 꼴이 아니라 바라는 것으로(되어 있기를 바라면 일, 사람에게 방법을 떠넘기지 않음, 짧은 대답은 앞 맥락의 일로), 앱이 붙이는 "(프로젝트: 이름)"은 가를 때 떼고 일·대화엔 붙임, 주소나 다른 일이 함께인 "자료 찾아줘"는 Mac 파일 찾기가 아니라 일로, 시키는 말과 한 글의 "…도 알려 줘"는 그 일의 보고로, "직접 하라고" 같은 다시 시키는 말은 일로. 1.16.8: Gemini 대화 빠르게 - 인터넷이 필요할 때만 도구(시키지 않아도 웹·파일을 뒤져 30~70초 걸리던 것), agy 를 켜 둔 채 이어 묻기(engines/agy.py WarmRun, 설정 engines.gemini.warm·warm_keep_sec·warm_turns), 대화 모델 Hydrogen Low(조사·영상·긴 글은 그 모델). 1.16.7: AI 나눠 쓰기 - 대화의 빠른 길(Claude Sonnet)은 짧은 물음·현황·Mac·코드만, 조사·글·생각·추천·영상 이야기는 카드대로(대개 Gemini, 대화 모델 Neon Medium, by_role), 첫 글자가 40초 없으면 다음 AI 가 이어받음(talk_first_wait), 대화 기본은 다시 Sonnet. 1.16.6: 하네스 손보기 - 일 지시문은 사용자 원문이 기준(나누기 AI 의 정리는 참고), 맡기기 직전 대화를 일·나누기 AI 에게 함께, 대화는 Opus(보통 노력)가 먼저, Claude 노력 한 칸 올림(보통 일 high), 시키는 말 끝의 "알려줘"는 일로, 대화 AI 가 확인 못 할 것은 일로 넘김. 1.16.4: 핀터레스트 주소 읽기(pinterest.py, 로그인 없이 공개 페이지만) - 핀·보드·pin.it 을 플롭이 미리 읽고 그림을 받아 두어(작업실/첨부/핀터레스트/) AI 가 직접 봄, 움직이는 그림·영상 핀은 장면 몇 장(gifshot.swift·videoshot.swift), "보낸 핀터레스트 자료"는 최근 48시간 보낸 핀(drop.pinterest=false 로 끔). 1.16.3: 일 카드에 쓸 모델과 노력(pick.model_label·effort_label·effort_step·effort_of). 1.16.2: 물음표 든 말은 대화로, 이미 한 일은 내 할 일 아님, 일 난이도에 맞춘 Claude 노력(--effort)과 Gemini 모델, 하던 대화는 그 AI 가 잇기. 1.16.1: 내 할 일의 기간(AI 가 남긴 할 일은 저절로, 사람은 POST /mine/:id/due 로 정하기, state.mine[].due.by). 1.16.0: 시안 고르기(drafts.py) - 만들기 부탁은 서로 다른 시안 여러 개, 고르면(POST /jobs/:id/pick) 그 안으로 이어서 마무리, 다시 만들기, 글로 고르기. 1.15.1: 1.15.1: 끝난 일 보고 문지기(outgate.py) - 한국어만·세 문장·Flop→플롭·내 할 일 거르기, 걸리면 가벼운 모델로 한 번 고쳐 쓰기, 끝남 카드는 전과 후(state.done[].report), 열어 보기는 근거·AI 마지막 말(/jobs/:id 의 report), 보고 수준 초급자·중급자·고급자(report_level, /report/level). 1.15.0: 말 나누기 정확도(rules.py 규칙, tests/route_eval.py 정답 세트), 내 할 일의 때(state.mine[].due), 이번 주 맞힌 비율(state.route.week, /route/week), 대화 답은 빠른 AI 로(talk_fast). 1.14.0: 1.14.0: 말 나누기(talkroute.py) - 받은 말이 대화·일·내 할 일 중 어디로 갔는지 한 번만 알림(/capture 의 route, event: route), 옮기기(/reroute)와 기억, 미리 보기(/guess), 일·내 할 일로 간 말도 대화 기록에(extra.trace). 1.13.3: 1.13.3: 영상 볼 때 제목·채널·길이도 넘김. 1.13.2: 유튜브는 내려받아(yt-dlp, 화면·소리 따로) Gemini 가 파일로 보고 바로 지움, API 안 씀(drop.youtube=download, drop.dl). 1.13.2: 유튜브는 내려받아(yt-dlp, 화면·소리 따로) Gemini 가 파일로 보고 바로 지움, API 안 씀(drop.youtube=download, drop.dl). 1.13.1: 유튜브는 Gemini API 로 직접 봄(drop.youtube, drop.api, 보내는 것은 주소와 보는 방법뿐). 1.13: 나를 기억하기(aboutme.py, /me, state.me), 링크·파일을 던지면 알아서(dropin.py, 유튜브는 영상을 받을 수 있는 AI 가 직접 봄, 문서 첨부와 글 뽑기). 1.12: 찾기 알아듣기(Mac 파일·사진·플롭 기록은 AI 없이 바로, 인터넷은 대화로), 가벼운 부탁은 대화로 바로 답(jobs.kind=quick), 세션 현황(state.sessions, /sessions)과 메모리 알림, 최근 스크린샷 붙이기, /find·/found·/wanted, 첨부 10개. 1.11.6: 플롭 밖 AI 세션(Claude Code·Codex)의 허락 요청도 카드로(tools/ai_hook.py, asks[].src). 1.11.5: 플롭 자체를 고쳐 달라는 말을 적어만 두지 않고 바로 '플롭 고치기' 일로 돌림(feedback_mode, 한 일에서 한 번 허락하면 그 일의 플롭 코드 고치기는 묻지 않음, 서버 코드를 고쳤으면 일이 없을 때 스스로 다시 켬). Claude 모델을 일의 난이도로 고르고(by_level) Fable 처럼 모델만의 한도가 차면 다음 모델로(ladder, engines[].models_cool). 1.11.4: 램 문지기(ramgate.py). 램이 모자라면 한 번에 하나씩, 거의 없으면 새 일을 기다리게 하고 state.ram 으로 알림. 1.11.3: 확인 카드에 어느 일에서·무엇을 하려는지·허용하면 어떻게 되는지(asks[].job·say·does·if_yes·if_no·detail). 1.10.1: 카드 처음 값을 모델별 조사 자료로 채움(근거 함께), 특기에 정도(1·0.5), 같은 AI 안에서 일에 맞는 모델 고르기(by_kind, pick.model). 1.10: AI 능력 카드(cards.json·스스로 알아내기·설정에서 고치기)와 부탁에 필요한 것을 맞춰 고르고, 결과(실패·좋아요·별로)로 배움. 1.9: 부탁마다 가장 잘할 AI 고르기, 고른 까닭 한 줄(pick.why). 1.9.1: 웹 읽기 반복문·case 에 카드가 뜨던 것 고침·asks[].can_always
+VERSION = "1.17.0"  # 무엇이 바뀌었는지는 CHANGELOG.md
 AGENT_ID = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 DATA = os.environ.get("HUB_DATA") or os.path.join(HERE, "data")
 FIX_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 FIX_NOTE = "이 일에서 허락한 플롭 고치기"
 MAX_BODY = 64 * 1024
+
+
+class _BodyReader:
+    """polish4-1210: 요청 하나의 몸통(Content-Length)만큼만 내주는 읽개. 남은 양은 left."""
+    def __init__(self, f, n):
+        self.f, self.left = f, n
+
+    def read(self, k=-1):
+        if self.left <= 0:
+            return b""
+        k = self.left if k is None or k < 0 else min(k, self.left)
+        b = self.f.read(k)
+        self.left -= len(b)
+        if not b:
+            self.left = 0
+        return b
+
+    def readline(self, k=-1):
+        if self.left <= 0:
+            return b""
+        k = self.left if k is None or k < 0 else min(k, self.left)
+        b = self.f.readline(k)
+        self.left -= len(b)
+        if not b:
+            self.left = 0
+        return b
+
+    def __getattr__(self, name):
+        return getattr(self.f, name)
 MAX_TEXT = 8000
 MAX_UPLOAD = 100 * 1024 * 1024  # /capture 에 사진·음성·영상을 실어 보낼 때 (base64 라 원래보다 1.33배). 바깥 연결(cloudflared)이 한 요청 100MB 까지
 MAX_FILE = 20 * 1024 * 1024
@@ -207,8 +262,8 @@ def shortcut_key():
         v = keybox.get("shortcut.key")
         if v:
             return v.strip()
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     try:
         with open(os.path.join(DATA, "shortcut.key"), encoding="utf-8") as f:
             return f.read().strip()
@@ -297,8 +352,8 @@ def _full_state_core():
         try:
             if d.get("id") and H._explain_file(d.get("path")):
                 d["explain"] = "/done/%s/explain" % d["id"]   # plopfix-86: 결과를 그림으로도 설명
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         pairs = shots.get(d.get("id"))
         if pairs:   # plopfix-341: 고친 앱의 전후 실제 화면. 설명 그림 자리(explain)에는 전후를 한 장에 붙인 그림을 넣어 앱을 새로 넣지 않아도 보이게 한다
             d["shots"] = H._shots_public(d["id"], pairs)
@@ -316,26 +371,26 @@ def _full_state_core():
     try:
         import notifseen
         out["notif_seen"] = notifseen.get(STORE)   # 12-03 통합 알림 읽음(at·asks), 아이폰·맥이 같이 씀
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     try:
         import outgate
         out["report_level"] = outgate.level()   # 1.15.1 보고 수준 easy·mid·pro (화면이 위치·AI 말을 보일지 정함)
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     try:
         ss = sessions_state()
         if ss:
             out["sessions"] = ss   # 이 컴퓨터에 열려 있는 AI 세션 (v1.12)
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     try:  # v1.13 바깥 연결: 클라우드 작업은 세션 현황 옆에 따로 (이 Mac 의 세션과 섞지 않는다)
         out["connectors"] = [{k: i[k] for k in ("kind", "label", "state")} for i in connectors.status()["items"]]
         c = cloud.summary()
         if c["at"]:
             out["cloud"] = dict({k: c[k] for k in ("total", "busy", "wait", "idle", "at", "age", "stale", "line")}, items=c["items"][:20])
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return out
 
 
@@ -360,7 +415,7 @@ def sessions_state(fresh=False):
     if s["busy"]:
         line += " · 일하는 중 %d개" % s["busy"]
     if s["wait"]:
-        line += " · 답 기다림 %d개" % s["wait"]
+        line += " · 내 차례 %d개" % s["wait"]
     out["line"] = line
     out["items"] = s["items"][:30]
     if _LOW["on"]:
@@ -376,8 +431,8 @@ def _mem_watch(s):
     ram = None
     try:
         ram = WORKER.ram_state() if WORKER else None   # 램 문지기(v1.11.4)가 모자란다고 보면 그것을 따른다
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     pct = s.get("mem_free")
     try:
         thr = float(conf.get("low_mem", 8))
@@ -417,8 +472,8 @@ def _mem_watch(s):
     STORE.changed()
     try:
         STORE.notify("alert", "Mac 메모리가 모자라요", msg, {"sessions": True, "level": 3, "open": "talk", "nid": "mem"})
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
 
 
 def session_watcher(every=10):
@@ -455,13 +510,19 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Hub-Api", "1")
+        if getattr(self, "_close_hdr", False):
+            self.send_header("Connection", "close")
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
 
     def fail(self, code, msg):
         self.close_connection = True
-        self.send_json({"ok": False, "error": msg}, code)
+        self._close_hdr = True   # polish4-1210: 닫는다고 알려야 앱·웹이 같은 연결에 다음 요청을 보내다 끊기지 않는다
+        try:
+            self.send_json({"ok": False, "error": msg}, code)
+        finally:
+            self._close_hdr = False
 
     def via_tunnel(self):
         return bool(self.headers.get("Cf-Connecting-Ip") or self.headers.get("X-Forwarded-For") or self.headers.get("Cf-Ray"))
@@ -515,8 +576,8 @@ class H(BaseHTTPRequestHandler):
                 sys.stderr.write("[hub] keylend %s: %s\n" % (method, type(e).__name__))
                 try:
                     self.fail(500, "키 보관소 문에서 문제가 생겼어요.")
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
             return
         try:
             self.guard(method not in ("GET", "HEAD"))
@@ -538,29 +599,59 @@ class H(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as e:
-            sys.stderr.write("[hub] error %s %s: %s\n" % (method, path, type(e).__name__))
+            try:   # polish2-1210: 어디서 났는지 한 줄 더 (까닭을 바로 찾게, 글 내용은 남기지 않음)
+                import traceback as _tb
+                where = " <- ".join("%s:%d %s" % (os.path.basename(f.filename), f.lineno, f.name) for f in _tb.extract_tb(e.__traceback__)[-3:][::-1])
+            except Exception:
+                where = ""
+            sys.stderr.write("[hub] error %s %s: %s %s\n" % (method, path, type(e).__name__, where))
             try:
                 self.fail(500, "서버 안에서 문제가 생겼어요.")
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
+
+    def _with_body(self, method):
+        """polish4-1210: 이 요청의 몸통 길이만큼만 읽게 감싸고, 주소가 다 읽지 않았으면 끝난 뒤 남은 것을 버린다.
+        (몸통을 안 읽는 주소에 {} 를 보내면 그 글이 같은 연결의 다음 요청 앞에 붙어 501 로 깨졌다)"""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if n <= 0 or self.headers.get("Transfer-Encoding"):
+            return self.route(method)
+        raw = self.rfile
+        w = _BodyReader(raw, n)
+        self.rfile = w
+        try:
+            self.route(method)
+        finally:
+            self.rfile = raw
+            if w.left > 0:
+                if w.left > 1024 * 1024:
+                    self.close_connection = True
+                else:
+                    try:
+                        w.read()
+                    except Exception:
+                        self.close_connection = True
 
     def do_GET(self):
-        self.route("GET")
+        self._with_body("GET")
 
     def do_HEAD(self):
         self.route("HEAD")
 
     def do_POST(self):
-        self.route("POST")
+        self._with_body("POST")
 
     def do_PUT(self):   # vault-1210
-        self.route("PUT")
+        self._with_body("PUT")
 
     def do_PATCH(self):
-        self.route("PATCH")
+        self._with_body("PATCH")
 
     def do_DELETE(self):
-        self.route("DELETE")
+        self._with_body("DELETE")
 
     # ---- 화면
     def r_index(self, qs):
@@ -633,14 +724,22 @@ class H(BaseHTTPRequestHandler):
     def r_health(self, qs):
         out = {"ok": True, "version": VERSION, "api": 1, "worker": WORKER.status(), "claude": "found" if WORKER.claude else "missing",
                "engines": {e["name"]: ("ok" if e["ok"] else "missing") for e in engines.overview()["engines"]}}
+        try:   # b1-1210 앱-서버 약속: 붙은 기능과 판. 앱은 없는 기능의 단추를 숨긴다(덧붙이기만, 옛 앱은 무시)
+            f = {n: 1 for n in plugins.LOADED}
+            f.update({k: v for k, v in (("flow", 3), ("signals", 2)) if k in f})
+            f.update(pace=1, safefile=1, memo_why=1)   # memowhy-1210 POST /capture {memo:{why}}
+            out["features"] = f
+            out["min_app"] = str((config.get().get("app") or {}).get("min_app") or "")   # 이보다 옛 앱이면 '업데이트해 주세요'
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         if config.error():
             out["config_error"] = config.error()
         try:
             ram = WORKER.ram_state()
             if ram:
                 out["ram"] = ram   # 램이 모자라 새 일을 늦추는 중 (v1.11.4)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         links = hub_links()
         if links:
             out["links"] = links
@@ -652,8 +751,8 @@ class H(BaseHTTPRequestHandler):
                 import aiusage
                 if aiusage.ON:
                     threading.Thread(target=aiusage.refresh, args=(STORE,), kwargs={"force_account": True}, daemon=True).start()
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         return full_state()
 
     def send_plain(self, text):
@@ -738,8 +837,8 @@ class H(BaseHTTPRequestHandler):
                 conv = mediaout.playable_audio(p, os.path.join(DATA, "media_cache"))
                 if conv:
                     p, ctype = conv
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         self._send_file_range(p, ctype or "application/octet-stream", attachment_name=None if ctype else os.path.basename(p))
 
     def r_found_thumb(self, qs, key):
@@ -858,6 +957,11 @@ class H(BaseHTTPRequestHandler):
             raise Bad(413, "글이 너무 길어요. 8000자까지 받아요.")
         mode = d.get("mode") if d.get("mode") in ("ask", "task") else "auto"
         text = text.strip()
+        if isinstance(d.get("memo"), dict):   # memowhy-1210 공유 창: 링크 + 왜 담는지 한 줄 → 일로 나누지 않고 메모로
+            import memo as _memo
+            sent = d.get("files") if has_files else None
+            files = _memo.files_from_att(save_files(sent, worker_mod.WORK_DIR), sent) if sent else None
+            return _memo.take_shared(STORE, text, d["memo"], files=files)
         # 에이전트에게 하는 말: {"to": "이름"} 또는 글 맨 앞의 "@이름 "
         to = d.get("to") if isinstance(d.get("to"), str) else None
         m = re.match(r"^@(\S{1,40})\s+(.+)$", text, re.S)
@@ -890,7 +994,29 @@ class H(BaseHTTPRequestHandler):
                 bound = _disp.bind_capture(STORE, th, out)
                 if bound:
                     out["thread"] = bound
-            except Exception:
+            except Exception as _oops_e:
+                oops.note(_oops_e)
+        lv = permmode.norm(d.get("perm")) if isinstance(d.get("perm"), str) else None
+        if lv:   # perm-1210 입력창에서 고른 단계: 이 부탁에서 나온 일 모두(나중에 나뉘는 것까지)
+            ids = [p.get("id") for p in (out.get("parts") or []) if isinstance(p, dict) and isinstance(p.get("id"), int)]
+            q = out.get("quick") if isinstance(out.get("quick"), dict) else {}
+            if isinstance(q.get("job"), int):
+                ids.append(q["job"])
+            eids = set()
+            for jid in ids:
+                try:
+                    r = STORE.q("SELECT entry_id FROM jobs WHERE id=?", (jid,))
+                    if r and r[0]["entry_id"]:
+                        eids.add(int(r[0]["entry_id"]))
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
+            try:
+                for e in eids:
+                    config.save(permmode.patch({"entry_level": {"entry": e, "level": lv}}, config.get()))
+                for jid in ids if not eids else []:
+                    config.save(permmode.patch({"job_level": {"job": jid, "level": lv}}, config.get()))
+                out["perm"] = {"level": lv, "label": permmode.BY_ID[lv]["label"]}
+            except ValueError:
                 pass
         return out
 
@@ -921,10 +1047,127 @@ class H(BaseHTTPRequestHandler):
         if not STORE.decide(int(aid), d["allow"], note=note[:500] if note else None):
             raise Bad(409, "이미 답했거나 없는 확인이에요.")
         a = STORE.ask(int(aid))
-        if d["allow"] and d.get("remember") is not False and a and a.get("sig"):
+        scope = d.get("scope") if d.get("scope") in ("once", "job", "always") else None   # perm-1210 키 카드와 같은 거절·이번만·이 일 동안·늘
+        if d["allow"] and scope == "job" and a and a.get("job_id"):   # 이름표가 없는 카드(늘 묻는 종류)는 그 종류를 이 일 동안
+            self._job_grant(a["job_id"], a["sig"].split("\n") if a.get("sig") else ["cat:%s" % (a.get("cat") or "")])
+        elif d["allow"] and scope != "once" and d.get("remember") is not False and a and a.get("sig"):
             remember.add(STORE, a["sig"], a["title"], a["what"], cat=a.get("cat"))
         WORKER.wake.set()
         return {"ok": True}
+
+    def _job_granted(self, job_id, sigs):
+        g = (STORE.get("job_grants") or {}).get(str(job_id)) or []
+        return bool(sigs) and all(s in g for s in sigs)
+
+    def _job_grant(self, job_id, sigs):
+        g = dict(STORE.get("job_grants") or {})
+        cur = [s for s in (g.get(str(job_id)) or []) if s]
+        g[str(job_id)] = (cur + [s for s in sigs if s and s not in cur])[-200:]
+        if len(g) > 100:   # 오래된 일 것은 버린다 (끝난 일에는 다시 쓰이지 않음)
+            for k in sorted(g, key=lambda x: int(x) if str(x).isdigit() else 0)[:len(g) - 100]:
+                g.pop(k, None)
+        STORE.set("job_grants", g)
+
+    def r_asks_allow(self, qs):
+        """perm-1210 기다리는 확인을 한꺼번에 허용 (Paseo 식). {job?: 번호, remember?: false} → {allowed: [번호…]}
+        Mac 앞에서 직접 해야 하는 것(Apple 보안 창)은 빼고, 이번만 허용한다."""
+        d = self.body()
+        job = d.get("job") if isinstance(d.get("job"), int) else None
+        done = []
+        for a in STORE.q("SELECT id, job_id, mac, kind FROM asks WHERE status='pending' ORDER BY id"):
+            if a["mac"] or (job is not None and a["job_id"] != job) or a["kind"] in ("키", "올리기"):
+                continue
+            try:
+                if STORE.decide(int(a["id"]), True, note="모두 허용"):
+                    done.append(int(a["id"]))
+            except Exception:
+                continue
+        WORKER.wake.set()
+        return {"allowed": done}
+
+    def r_permissions_log(self, qs):
+        """perm-1210 권한 기록: 최근 며칠 동안 묻지 않고 지나간 것·막은 것·물은 것. ?days=7"""
+        try:
+            days = max(1, min(30, int((qs.get("days") or ["7"])[0])))
+        except (TypeError, ValueError):
+            days = 7
+        since = time.time() - days * 86400
+        try:   # perm-1210 ?job=N 이면 그 일이 쓴 권한만 (전문가 모드 과정 펼치기에서 씀)
+            job = int((qs.get("job") or [""])[0])
+        except (TypeError, ValueError):
+            job = None
+        if job is not None:
+            rows = STORE.q("SELECT id, job_id, status, note, cat, title, what, frm, created FROM asks WHERE job_id=? ORDER BY id DESC LIMIT 2000", (job,))
+        else:
+            rows = STORE.q("SELECT id, job_id, status, note, cat, title, what, frm, created FROM asks WHERE created>? ORDER BY id DESC LIMIT 2000", (since,))
+        def kind(r):
+            note = str(r["note"] or "")
+            if note.startswith(("Super", "슈퍼모드", "울트라", "슈퍼권한")):
+                return "super"
+            if r["status"] == "denied":
+                return "denied"
+            if note.startswith(("자동 허용", "기억한 허락", "모두 맡기기", "검토 AI", "이 일 동안", "plop 고치기")) and r["status"] == "allowed":
+                return "auto"
+            return "asked"
+        counts = {"auto": 0, "asked": 0, "denied": 0, "super": 0}
+        out = []
+        for r in rows:
+            k = kind(r)
+            counts[k] += 1
+            if len(out) < 200:
+                out.append({"id": r["id"], "job": r["job_id"], "kind": k, "status": r["status"], "note": (r["note"] or "")[:80],
+                            "cat": r["cat"], "label": permissions.label(r["cat"]) if r["cat"] else "", "what": (r["what"] or "")[:160],
+                            "from": r["frm"] or "", "at": r["created"]})
+        return {"days": days, "job": job, "counts": counts, "rows": out}
+
+    def r_asks_deny(self, qs):
+        """perm-1210 기다리는 확인을 한꺼번에 거절 (Paseo permit deny). {job?: 번호, note?: 까닭} → {denied: [번호…]}
+        까닭은 일 AI 에게 그대로 전해진다(approve.py 의 사용자의 말)."""
+        d = self.body()
+        job = d.get("job") if isinstance(d.get("job"), int) else None
+        note = d.get("note") if isinstance(d.get("note"), str) and d.get("note").strip() else "모두 거절"
+        done = []
+        for a in STORE.q("SELECT id, job_id, mac, kind FROM asks WHERE status='pending' ORDER BY id"):
+            if a["mac"] or (job is not None and a["job_id"] != job):
+                continue
+            try:
+                if STORE.decide(int(a["id"]), False, note=note[:500]):
+                    done.append(int(a["id"]))
+            except Exception:
+                continue
+        WORKER.wake.set()
+        return {"denied": done}
+
+    def r_permissions_of(self, qs):
+        """perm-1210 일·줄의 지금 단계와 어디서 정했는지. ?job=N 또는 ?thread=N → {level, label, from, own}
+        from: job·entry(입력창)·thread·project·engine·base, own: 이 일·줄에 직접 정한 것(없으면 null)."""
+        c = config.get()
+        def num(k):
+            try:
+                return int((qs.get(k) or [""])[0])
+            except (TypeError, ValueError):
+                return None
+        job, th = num("job"), num("thread")
+        if job is not None:
+            lv, frm = permmode.of_job(job, STORE.job(job))
+            own = permmode.norm((c.get("perm_jobs") or {}).get(str(job))) if isinstance(c.get("perm_jobs"), dict) else None
+        elif th is not None:
+            own = permmode.norm((c.get("perm_threads") or {}).get(str(th))) if isinstance(c.get("perm_threads"), dict) else None
+            lv, frm = (own, "thread") if own else (None, None)
+            if not lv:
+                try:
+                    r = STORE.q("SELECT project FROM threads WHERE id=?", (th,))
+                    pj = r[0]["project"] if r else None
+                except Exception:
+                    pj = None
+                projs = c.get("perm_projects") if isinstance(c.get("perm_projects"), dict) else {}
+                if pj and permmode.norm(projs.get(pj)):
+                    lv, frm = permmode.norm(projs.get(pj)), "project"
+                else:
+                    lv, frm = permmode.stored(c), "base"
+        else:
+            raise Bad(400, "job 이나 thread 를 주세요.")
+        return {"level": lv, "label": permmode.BY_ID[lv]["label"], "from": frm, "own": own}
 
     def r_order(self, qs):
         ids = self.body().get("ids")
@@ -960,8 +1203,8 @@ class H(BaseHTTPRequestHandler):
                 why = (STORE.wait_fn() or {}).get(j["id"])
                 if why:
                     d["wait_why"] = why
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         ids = [j["id"]] + ([k["id"] for k in STORE.children(j["id"])] if j.get("kind") == "project" else [])   # 프로젝트는 딸린 미션이 쓴 것까지
         d["runs"] = [dict(r) for r in STORE.q("SELECT job_id,kind,engine,model,started,finished,input_tokens,output_tokens,cache_read,cache_write,cost,duration_ms,turns,gemini,ok FROM runs WHERE job_id IN (%s) ORDER BY id" % ",".join("?" * len(ids)), tuple(ids))]
         try:   # meter-1203 이 일에 쓴 양 (요청·토큰·모델·도구·허락)
@@ -969,15 +1212,15 @@ class H(BaseHTTPRequestHandler):
             m = otel.job_meter(ids)
             if m:
                 d["meter"] = m
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         if superpower:   # super-1210 슈퍼권한을 쓴 일: 몇 번, 어디에 (안 썼으면 없음)
             try:
                 su = superpower.summary(ids, data_dir=DATA)
                 if su:
                     d["super"] = su
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         return {"job": d}
 
     # ---- 끝난 일의 결과 파일 보여 주기 (v1.5, 플롭-233 영상, 플롭-475 소리·영상·그림 출력).
@@ -1418,8 +1661,8 @@ class H(BaseHTTPRequestHandler):
                 conv = mediaout.playable_audio(path, os.path.join(DATA, "media_cache"))
                 if conv:
                     path, ctype = conv
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         self._send_file_range(path, ctype, csp=self.HTML_CSP if kind == "html" else self.MEDIA_CSP)
 
     # ---- 결과 파일의 작은 미리 보기 그림 (v1.6). 맥에 원래 있는 sips, qlmanage 만 씀. 긴 변 600, JPEG, 100KB 아래.
@@ -1575,8 +1818,8 @@ class H(BaseHTTPRequestHandler):
             try:
                 import dispatch as _disp
                 _disp.touch_job_thread(STORE, j["id"])
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             STORE.changed()
         WORKER.wake.set()
         return {"ok": True}
@@ -1589,11 +1832,21 @@ class H(BaseHTTPRequestHandler):
         return m
 
     def r_mine(self, qs, mid):
+        """내 할 일 끝냄 표시 {"done": bool} · 제목 고치기 {"title": "새 제목"} (minetitle-1210, 둘 다 와도 됨)."""
         m = self._mine(mid)
         d = self.body()
-        if not isinstance(d.get("done"), bool):
+        if "done" not in d and "title" not in d:
+            raise Bad(400, "done 이나 title 을 보내 주세요.")
+        if "done" in d and not isinstance(d.get("done"), bool):
             raise Bad(400, "done 은 true 또는 false 여야 해요.")
-        STORE.set_mine(m["id"], d["done"])
+        if "title" in d:
+            t = " ".join(str(d.get("title") or "").split())[:80]   # 사람이 고친 제목은 다듬지 않고 그대로(공백만)
+            if not t:
+                raise Bad(400, "제목을 적어 주세요.")
+            STORE.x("UPDATE mine SET title=? WHERE id=?", (t, m["id"]))
+            STORE.changed()
+        if "done" in d:
+            STORE.set_mine(m["id"], d["done"])
         return {"ok": True}
 
     def r_mine_due(self, qs, mid):
@@ -1758,8 +2011,8 @@ class H(BaseHTTPRequestHandler):
             try:
                 import talkretry
                 talkretry.wake(reset_gap=True)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         WORKER.wake.set()
         return {"worker": WORKER.status()}
 
@@ -1774,8 +2027,8 @@ class H(BaseHTTPRequestHandler):
                 aiusage.refresh(STORE, force_account=True)
                 return {"ok": True, "refreshing": False}
             threading.Thread(target=aiusage.refresh, args=(STORE,), kwargs={"force_account": True}, daemon=True).start()
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         return {"ok": True, "refreshing": True}
 
 
@@ -1791,8 +2044,8 @@ class H(BaseHTTPRequestHandler):
             try:
                 import modelchoice
                 modelchoice.decorate(out["engines"], WORKER, engines.get)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         if config.error():
             out["config_error"] = config.error()
         return out
@@ -2091,8 +2344,8 @@ class H(BaseHTTPRequestHandler):
         try:
             import storage   # 12-03 설정 > 저장 공간: Mac 저장 공간·메모리·정리 상태(읽기만)
             out["storage"] = storage.snapshot()
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         return out
 
     def r_control_run(self, qs, cid, action):
@@ -2116,7 +2369,8 @@ class H(BaseHTTPRequestHandler):
         if d.get("tool_name"):  # AI 의 허락 요청 (approve.py, engines/base.ask_hub)
             if isinstance(d.get("outside"), dict):  # 플롭 밖에서 도는 AI 세션의 허락 요청 (tools/ai_hook.py, v1.11.6)
                 return self._outside_ask(d)
-            return self._tool_ask(d, job_id, j)
+            with permmode.bound(job_id, j):   # perm-1210 이 일(또는 프로젝트)에 따로 정한 단계
+                return self._tool_ask(d, job_id, j)
         else:
             for k in ("kind", "title", "what"):
                 if not isinstance(d.get(k), str) or not d[k].strip():
@@ -2177,13 +2431,14 @@ class H(BaseHTTPRequestHandler):
             aid = STORE.x("INSERT INTO asks(job_id,kind,title,what,frm,mac,status,tool_name,tool_input,note,blocking,created,decided,cat) VALUES(NULL,?,?,?,?,0,'passed',?,?,?,0,?,?,?)",
                           (kind, title, what, frm, name, raw, "Mac 에서 직접 묻기: " + skip, now, now, pub))
             return {"id": aid, "status": "pass", "why": skip}
-        stop = permissions.every_stop(cat, name, ti) if permissions.free_level() and permissions.mode(cat) == "allow" else None
+        stop = permissions.every_stop(cat, name, ti) if permissions.stop_on() and permissions.mode(cat) == "allow" else None
         if stop:   # 모두 맡기기의 안전선: 묻지 않고 거절 (2026-11-30)
             now = time.time()
             aid = STORE.x("INSERT INTO asks(job_id,kind,title,what,frm,mac,status,tool_name,tool_input,note,blocking,created,decided,cat) VALUES(NULL,?,?,?,?,0,'denied',?,?,?,0,?,?,?)",
                           (kind, title, what, frm, name, raw, "모두 맡기기: 안전선", now, now, pub))
             return {"id": aid, "status": "denied", "message": stop}
-        if permissions.free_level() and permissions.mode(cat) == "allow":
+        if permmode.at_least("auto") and permissions.mode(cat) == "allow" and (
+                permmode.effective() == "super" or not (review and review.wants(cat, name, ti))):   # perm-1210 밖 세션: Auto 는 조심할 일만 그 자리 사람에게 묻는다
             now = time.time()
             aid = STORE.x("INSERT INTO asks(job_id,kind,title,what,frm,mac,status,tool_name,tool_input,note,blocking,created,decided,cat) VALUES(NULL,?,?,?,?,0,'allowed',?,?,?,0,?,?,?)",
                           (kind, title, what, frm, name, raw, "모두 맡기기: 자동 허용", now, now, pub))
@@ -2226,8 +2481,8 @@ class H(BaseHTTPRequestHandler):
                 what = said
                 if cat == "outbox":
                     kind, title = "보내기", permissions.TITLES["outbox"]
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         raw = json.dumps(d.get("tool_input"), ensure_ascii=False)
         pub = permissions.public(cat)
 
@@ -2239,9 +2494,9 @@ class H(BaseHTTPRequestHandler):
                 STORE.note(job_id, note + ": " + what[:120], quiet=True)
             return aid
 
-        stop = permissions.every_stop(cat, name, ti) if how == "allow" and permissions.free_level() else None
+        stop = permissions.every_stop(cat, name, ti) if how == "allow" and permissions.stop_on() else None
         # super-1210 슈퍼권한: 켜져 있고 파일 읽기·고치기·프로그램 실행이면, 막히거나 카드로 물었을 것을 통과시키고 쓴 곳을 일마다 남긴다
-        sup = bool(superpower and job_id and not mac and superpower.on() and superpower.covers(cat, name, ti))
+        sup = bool(superpower and job_id and not mac and superpower.on(job=job_id) and superpower.covers(cat, name, ti))
         esc = d.get("sbx_escape")   # approve.py: 고치기 일의 샌드박스 밖에서 다시 돌리기 (슈퍼권한이 켜져 있을 때만 거절하지 않고 여기로 온다)
         if esc and not sup:   # 슈퍼권한이 그사이 꺼졌거나 이 종류는 풀어 주지 않는다: 예전처럼 거절
             return {"id": record("denied", "샌드박스: 밖에서 다시 돌리기 거절"), "status": "denied",
@@ -2263,9 +2518,23 @@ class H(BaseHTTPRequestHandler):
         if how == "allow":
             if esc:
                 return super_ok("sandbox")
-            return {"id": record("allowed", "자동 허용"), "status": "allowed"}
+            if sup and permissions.beyond_super(cat, name, ti):   # perm-1210 Auto 였으면 막혔을 것: 사본·기록을 남기고 지나감
+                return super_ok("ultra")
+            if review and permmode.effective() == "auto" and review.wants(cat, name, ti):   # perm-1210 Auto: 조심할 일은 검토 AI
+                said = review.judge(cat, name, ti, j, wd, label=permissions.label(cat),
+                                    ask=lambda p: WORKER._gate_rewrite(job_id, review.gate_conf())(p))
+                if said.get("ok") is True:
+                    return {"id": record("allowed", "검토 AI: " + said.get("why", "괜찮음")[:80]), "status": "allowed"}
+                if said.get("ok") is False:
+                    return {"id": record("denied", "검토 AI: " + said.get("why", "위험")[:80]), "status": "denied",
+                            "message": "검토 AI 가 위험하다고 봐서 하지 않았어요: %s. 다른 길로 이어 가고, 꼭 필요하면 결과 글에 한 줄 적어 두세요." % said.get("why", "")[:200]}
+                how = "ask"   # 판단이 안 서면 사람에게
+            else:
+                return {"id": record("allowed", "자동 허용"), "status": "allowed"}
         if how == "remember" and sigs:
             old = remember.signature(name, ti, kind, mac, wd)  # 1.7 까지의 이름표로 기억해 둔 허락도 그대로 통한다
+            if job_id and self._job_granted(job_id, sigs):   # perm-1210 "이 일 동안 허용"
+                return {"id": record("allowed", "이 일 동안 허용", "\n".join(sigs)), "status": "allowed"}
             if remember.known_all(STORE, sigs) or remember.known(STORE, old):
                 remember.touch(STORE, sigs if remember.known_all(STORE, sigs) else old)
                 if esc:
@@ -2275,6 +2544,8 @@ class H(BaseHTTPRequestHandler):
             what = what[:330] + permissions.hint(cat, new)
         else:
             sigs = None
+        if job_id and not sigs and self._job_granted(job_id, ["cat:%s" % pub]):   # perm-1210 늘 묻는 종류를 "이 일 동안" 허용한 일
+            return {"id": record("allowed", "이 일 동안 허용"), "status": "allowed"}
         if self._fix_granted(cat, name, ti, j):
             return {"id": record("allowed", FIX_NOTE), "status": "allowed"}
         if sup:   # super-1210 카드로 물었을 것
@@ -2407,6 +2678,8 @@ ROUTES = [
     (r"/mine/(m?\d+)/drop", "POST", H.r_mine_drop),
     (r"/mine/(m?\d+)/due", "POST", H.r_mine_due),
     (r"/permissions", "GET", H.r_permissions), (r"/permissions", "POST", H.r_permissions_set),
+    (r"/permissions/log", "GET", H.r_permissions_log), (r"/asks/allow", "POST", H.r_asks_allow),
+    (r"/asks/deny", "POST", H.r_asks_deny), (r"/permissions/of", "GET", H.r_permissions_of),
     (r"/acts", "GET", H.r_acts),
     (r"/me", "GET", H.r_me), (r"/me", "POST", H.r_me_add),
     (r"/me/forget", "POST", H.r_me_forget), (r"/me/undo", "POST", H.r_me_undo), (r"/me/settings", "POST", H.r_me_settings),
@@ -2530,8 +2803,8 @@ def main():
     if os.environ.get("HUB_PROBE") != "0":   # v1.13 바깥 연결: 처음이거나 오래됐으면 뒤에서 한 번 알아본다 (모델을 부르지 않음)
         try:
             connectors.refresh_if_old()
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         import aiusage   # plopfix-337: AI별 사용량도 화면이 물을 때 뒤에서 알아본다 (모델을 부르지 않음)
         aiusage.ON = True
         def _on_account_switch(name, old_acct, new_acct):
@@ -2555,6 +2828,8 @@ def main():
         controls.watch_load(STORE.get("watch_controls") or [])
         while True:
             time.sleep(60)
+            if getattr(controls, "taken_by_signals", False):   # watch1-1210: 바깥 신호가 함께 보면 여기서는 쉰다(알림 두 번 막기)
+                continue
             try:
                 if controls.watch_tick(lambda kind, text, **kw: STORE.msg_send("servers", text, kind=kind, label="서버 감시", **kw)):
                     push("controls", json.dumps({"controls": controls.listing()}, ensure_ascii=False))

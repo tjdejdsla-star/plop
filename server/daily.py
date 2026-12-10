@@ -9,6 +9,8 @@ AI 를 쓰지 않는다(한도 0). 저장소에 있는 것만 모아 글과 한 
 받은 글의 원문과 결과물의 내용은 적지 않는다(제목과 요약 한 줄까지만. status.py 와 같은 기준).
 """
 from __future__ import annotations
+import oops  # c1-1210
+import safefile  # a1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import html, json, os, re, time
 from datetime import datetime, timedelta
@@ -60,8 +62,8 @@ def build(store, sch=None, now=None):
             import engines
             e = engines.get(name)
             label = e.label if e else name
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         usage["engines"].append({"name": label, "runs": v.get("runs", 0)})
     ahead = []
     if sch:
@@ -228,10 +230,7 @@ def send(store, sch, now=None):
     if d["empty"]:
         return "오늘은 알릴 것이 없어 보내지 않음", {}
     path = os.path.join(_dir(), d["day"] + ".html")
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(page(d))
-    os.replace(tmp, path)
+    safefile.write_text(path, page(d))
     body = text(d)
     mid = store.msg_send("plop", body, kind="report", label="플롭", card=card(d), quiet=True)
     store.set("daily_last", {"day": d["day"], "title": d["title"], "at": d["made"], "url": "/daily/" + d["day"], "text": body,
@@ -307,8 +306,8 @@ def install(store, sch, routes, bad):
         def state_plus(out):
             try:
                 out.update(extra())
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         hooks.post(store, "state", state_plus, by="daily")
 
     def send_html(h, body):

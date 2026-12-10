@@ -52,7 +52,7 @@ check("차례 줄: 차례를 기다려요", pub(tb)["state"] == "기다림" and 
 c = job("답 기다리는 일", "running", [{"t": "자동 허용: 파일을 고치려고 · sed", "at": 1}])
 st.add_ask("tool", "허락", "무엇", "claude", job_id=c)
 tc = line("답 줄", c)
-check("답 기다림 줄: 답을 기다려요", pub(tc)["state"] == "답 기다림" and pub(tc)["now"] == "답을 기다려요")
+check("내 차례 줄: 내 차례예요", pub(tc)["state"] == "내 차례" and pub(tc)["now"] == "내 차례예요")   # state1-1210
 
 d0 = job("끝난 일", "done")
 st.x("UPDATE jobs SET finished=? WHERE id=?", (time.time() - 7200, d0))

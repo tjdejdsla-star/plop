@@ -17,6 +17,7 @@
 worker·server 는 고치지 않고 바깥에서 감싼다. server 가 켜질 때 install 을 한 번 부른다(예약 조각보다 먼저, 즉 예약·말 나누기가 이것을 감싼다).
 """
 from __future__ import annotations
+import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json, re, sys, threading, time
 
@@ -36,7 +37,7 @@ _MISSING = object()
 
 
 def _say(title):
-    return "'%s' 결과를 놓고 이야기해요. 궁금한 것을 묻거나 고칠 것을 말해 주세요." % (title or "끝낸 일")
+    return "'%s' 결과를 놓고 이야기해요. 궁금한 것을 묻거나 고칠 것을 말해 주세요." % (title or "끝난 일")
 
 
 def _report_lines(j):
@@ -154,12 +155,12 @@ def install(store, worker, routes, bad, max_upload=None):
         try:
             import dispatch as _disp
             _disp.touch_job_thread(store, j["id"])
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         try:
             worker.wake.set()
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         store.changed()
         return {"id": j["id"], "raw": text, "title": j.get("title") or "", "cat": j.get("cat"), "followup": True}
 
@@ -183,8 +184,8 @@ def install(store, worker, routes, bad, max_upload=None):
                         _r = store.q("SELECT project FROM threads WHERE id=?", (int(_tid),))
                         if _r and _r[0]["project"]:
                             k["project"] = _r[0]["project"]
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
             base = real_aboutme.context(st, text, role, *a, **k)
             if role != "talk" or getattr(tl, "reply", None) is None:
                 return base
@@ -208,8 +209,8 @@ def install(store, worker, routes, bad, max_upload=None):
                             extra += _disp.thread_context(store, tid, exclude_reply=tl.reply, exclude_me=explicit_me.get(tl.reply), apart=not jid)
                         except TypeError:
                             extra += _disp.thread_context(store, tid, exclude_reply=tl.reply, exclude_me=explicit_me.get(tl.reply))
-                    except Exception:
-                        pass
+                    except Exception as _oops_e:
+                        oops.note(_oops_e)
                 return base + extra
             except Exception as e:
                 sys.stderr.write("[hub] talkabout context: %s\n" % type(e).__name__)
@@ -263,8 +264,8 @@ def install(store, worker, routes, bad, max_upload=None):
         try:
             if explicit.get(reply) is None:
                 touch_about()   # plopcheck-1201: 이야기가 이어지는 동안만 살아 있게
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         try:
             return raw_talk_one(reply, *a, **k)
         finally:
@@ -286,8 +287,8 @@ def install(store, worker, routes, bad, max_upload=None):
             if len(d) > 200:
                 d = dict(list(d.items())[-200:])
             store.set(RELOC, d)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
 
     def capture_tasks(text, pieces, src, want=None, note=None):
         """relocate-1203: 이 결과·줄과 대상이 다른 말([따로], 플롭 고치기가 아닌 결과에 온 [플롭 피드백])은
@@ -370,8 +371,8 @@ def install(store, worker, routes, bad, max_upload=None):
                             _disp.attach(store, "job", p["id"], tid)
                             if proj:
                                 store.x("UPDATE jobs SET topic=? WHERE id=?", (proj, p["id"]))
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
             return parts
         return raw_tasks(text, pieces, src, want, note=note)
 
@@ -405,8 +406,8 @@ def install(store, worker, routes, bad, max_upload=None):
                 dj = _disp.latest_done_job(store, parsed_tid)
                 if dj:
                     jid = dj["id"]
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         if jid is _MISSING or jid is None or isinstance(jid, bool) or kw.get("many"):
             out = inner(text, src, mode, want, att=att, **kw)
             if parsed_tid is not None and isinstance(out, dict):
@@ -528,8 +529,8 @@ def install(store, worker, routes, bad, max_upload=None):
             if ab.get("job") == about["job"] and time.time() - float(last[0]["at"] or 0) < KEEP:
                 store.changed()
                 return {"ok": True, "about": about, "talk_id": last[0]["id"]}
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         tid = store.add_talk("hub", _say(about["title"]), extra={"about": about})
         store.changed()
         return {"ok": True, "about": about, "talk_id": tid}
@@ -546,8 +547,8 @@ def install(store, worker, routes, bad, max_upload=None):
                 out["talk_about"] = True
                 cur = now_about()
                 out["talk_about_now"] = {"job": cur["job"], "title": cur.get("title") or ""} if cur else None
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     hooks.post(store, "state", state, by="talkabout")
     try:   # 1.16.4 끝낸 일에 이어서 고치기 (carryon.py): 앞 일 목록·멈춘 일 되살리기·앞 결과 붙이기
         carryon.install(store, worker, now_about)

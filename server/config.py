@@ -11,6 +11,8 @@
 자세한 항목 설명은 `docs/설정.md`, 보기는 `config.example.json`.
 """
 from __future__ import annotations
+import oops  # c1-1210
+import safefile  # a1-1210
 import copy, json, os, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,7 +38,7 @@ def _defaults():
         "drafts": "",                     # 결과물을 둘 자리. 비우면 <workshop>/drafts
         "trash": "_정리대기",             # work_dir 기준. 지우는 대신 옮겨 두는 자리
         "guide_file": "CLAUDE.md",        # work_dir 에 있는 사용자 규칙 파일 이름
-        "cats": [],                       # [{"name": "수업 준비", "match": "수업|활동지", "desc": "수업 자료·활동지"}]
+        "cats": [],                       # [{"name": "글쓰기", "match": "글|원고|초안", "desc": "글·원고"}]
         "default_cat": "작업실",
         "blocked_dirs": [],               # 이 이름이 든 명령은 언제나 카드로 묻는다 (운영 서버 폴더 등)
         "deny_commands": [r"\brm\b", r"\brmdir\b", r"\bsudo\b"],  # 플롭 내장 일꾼(로컬 모델)이 절대 실행하지 않는 명령
@@ -191,10 +193,7 @@ def save(patch):
         test = _merge(_defaults(), copy.deepcopy(user))
         _check(test)  # 틀린 값이면 여기서 ValueError
         os.makedirs(os.path.dirname(PATH), exist_ok=True)
-        tmp = PATH + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(user, f, ensure_ascii=False, indent=2)
-        os.replace(tmp, PATH)
+        safefile.write_json(PATH, user, indent=2, mode=0o600)
         try:
             os.chmod(PATH, 0o600)
         except OSError:
@@ -252,8 +251,8 @@ def secret(conf):
                 v = keybox.get(str(nm))
                 if v:
                     return v.strip()
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     if conf.get("key_file"):
         name = os.path.basename(str(conf["key_file"]))
         try:

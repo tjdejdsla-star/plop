@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Claude Code (`claude -p`, 구독 로그인). 허락이 필요한 동작은 approve.py 를 거쳐 플롭 카드로 묻는다."""
 from __future__ import annotations
+import oops  # c1-1210
 import json, os, sys
 
 import config
@@ -123,8 +124,8 @@ class ClaudeCode(CliEngine):
                     out["note"] = kit.form_note(req.role)
                 if out["schema"] and getattr(req, "verify", False) and verify is not None:   # verify-1203 기준마다 돌려 본 결과를 받는 틀
                     out["schema"], out["note"], out["verify"] = verify.schema(), verify.form_note(), True
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         return out
 
     def start(self, req):
@@ -149,8 +150,8 @@ class ClaudeCode(CliEngine):
                 import permissions
                 for d in permissions.talk_read_dirs():
                     cmd += ["--add-dir", d]
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             allow = [a for a in (getattr(req, "allow", None) or []) if _ALLOW_OK.match(str(a))]
             if not allow:   # talkfast-1203 바깥 연결 도구가 플러그인에서 올 수 있으니 연결을 쓸 때는 그대로
                 cmd += lean_args(self.conf)
@@ -160,8 +161,8 @@ class ClaudeCode(CliEngine):
                     import connectors
                     if not connectors.strict_ok():
                         cmd.remove("--strict-mcp-config")
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
         else:
             os.makedirs(os.path.join(req.data_dir, "run"), exist_ok=True)
             cfg = os.path.join(req.data_dir, "run", "mcp-%s.json" % req.job_id)
@@ -197,16 +198,16 @@ class ClaudeCode(CliEngine):
         try:   # meter-1203 일마다 사용량 기록 (OpenTelemetry → plop 안의 작은 수집기, otel.py)
             import otel
             env.update(otel.env(req, mcp="hub" if req.tools not in ("none", "read") else ""))
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         if not k["claudeai"]:
             env["ENABLE_CLAUDEAI_MCP_SERVERS"] = "false"   # harness-1203 캘린더·메일·드라이브 일이 아니면 claude.ai 커넥터를 붙이지 않는다
         if req.tools == "read" and getattr(req, "warm", False) and not getattr(req, "allow", None) and self.conf.get("warm") is not False:
             try:   # talkfast-1203 대화는 켜 둔 Claude 로 (쓰는 중·못 켜면 예전 길)
                 from . import claudewarm
                 return claudewarm.WarmTalk(self, req, cmd, env, cold=lambda: CliRun(self, req, cmd, stdin_text=req.prompt, env=env))
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         return CliRun(self, req, cmd, stdin_text=req.prompt, env=env)
 
     def parse(self, m, state, req):
@@ -249,8 +250,8 @@ class ClaudeCode(CliEngine):
                     try:  # v1.13 바깥 연결: 실제로 부른 연결 도구의 이름을 적어 둔다
                         import connectors
                         connectors.saw(self.name, c.get("name"))
-                    except Exception:
-                        pass
+                    except Exception as _oops_e:
+                        oops.note(_oops_e)
                     yield {"t": "tool", "name": str(c.get("name", "")), "input": c.get("input") or {}}
         elif t == "user":
             for c in ((m.get("message") or {}).get("content") or []):

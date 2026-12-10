@@ -28,7 +28,7 @@ __st(function(){ var E=__ev, o={};
   // 다가감 -> 물러남 -> 들어감: 다가가다가 가장 많이 도로 멀어진 만큼(back)과, 그 직전에 가장 가까웠던 틈(lo)
   function shape(g){ var mn=1e9, lo=1e9, back=0; for(var i=0;i<g.length;i++){ mn=Math.min(mn,g[i]); if(g[i]-mn>back){ back=g[i]-mn; lo=mn } } return {lo:lo,back:back} }
   E('noDraw=true'); run(150);
-  send('학부모 상담 일정표 만들어줘, 방학 연수 찾아봐줘'); run(900); o.has_jobs=E('D.jobs.length')>=1;
+  send('고객 미팅 일정표 만들어줘, 방학 연수 찾아봐줘'); run(900); o.has_jobs=E('D.jobs.length')>=1;
   E("D.talk.push({id:'q1',role:'me',text:'비 와?',done:true,at:'16:00'},{id:'r1',role:'hub',text:'예시 화면이에요.',done:true,at:'16:00'});talkRender()");
   // 1 대화창 열기: 일 방울이 큰 방울로 (네 가지)
   ['tap','twice','round','bounce'].forEach(function(kd){ fx(kd,'drip'); E('talkOpen(true)'); var g=[], n;

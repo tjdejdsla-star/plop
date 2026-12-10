@@ -19,6 +19,7 @@ AI 를 부르지 않는다. 이 플롭에 쌓인 기록(runs, jobs, 한도 안�
   week_per_usd  직접 정한 값: 쓴 양 1 에 이번 주 한도 몇 %
 """
 from __future__ import annotations
+import oops  # c1-1210
 import bisect, json, threading, time
 
 import config
@@ -79,8 +80,8 @@ def note_limit(store, kind, rec):
             store.x("DELETE FROM limit_log WHERE at<?", (now - KEEP_DAYS * 86400,))
         with _lock:
             _cache["calib"] = {}
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
 
 
 # ---------------------------------------------------------------- 기록 읽기
@@ -257,19 +258,19 @@ def _limit(store, cost, name):
         return None, "%s 는 한도를 알려 주지 않아 시간만 어림했어요." % eng.label
     if eng is not None and eng.auth == "key":   # cardinfo-1210 종량제 열쇠: 한도가 아니라 실제로 낼 돈
         if not cost:
-            return None, "쓸 돈은 기록이 조금 더 쌓이면 보여 드려요."
+            return None, "쓸 돈은 기록이 조금 더 쌓이면 보여 줄게요."
         lo, hi = round(cost[0], 2), round(cost[2], 2)
         txt = ("$%.2f 안쪽" % max(hi, 0.01)) if lo < 0.01 or lo == hi else "$%.2f~%.2f" % (lo, hi)
         return {"money": {"min": lo, "max": hi}, "text": "종량제 " + txt}, None
     if not cost:
-        return None, "한도 어림은 기록이 조금 더 쌓이면 보여 드려요."
+        return None, "한도 어림은 기록이 조금 더 쌓이면 보여 줄게요."
     out = {}
     for kind in ("five", "week"):
         c = calib(store, kind)
         if c:
             out[kind] = {"min": round(cost[0] * c["k"], 1), "max": round(cost[2] * c["k"], 1)}
     if "five" not in out:
-        return None, "한도 어림은 기록이 조금 더 쌓이면 보여 드려요."
+        return None, "한도 어림은 기록이 조금 더 쌓이면 보여 줄게요."
     out["text"] = "5시간 한도의 " + pct_text(out["five"]["min"], out["five"]["max"])
     return out, None
 
@@ -370,8 +371,8 @@ def attach_entry(worker, eid):
     try:
         for r in worker.store.q("SELECT id FROM jobs WHERE entry_id=? AND parent IS NULL AND status='planning'", (eid,)):
             attach(worker, r["id"])
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
 
 
 def public(j):
@@ -398,8 +399,8 @@ def hold(worker, j):
             import permissions
             if permissions.allow_every():   # 모두 맡기기: 시작 전에도 묻지 않는다 (2026-11-30)
                 return False
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         if ask == "never" or j.get("followup"):
             return False
         store = worker.store

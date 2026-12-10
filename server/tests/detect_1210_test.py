@@ -7,7 +7,7 @@ HOME = os.path.join(TMP, "home")
 DATA = os.path.join(TMP, "data")
 os.makedirs(HOME)
 os.makedirs(DATA)
-os.environ.update(HOME=HOME, HUB_DATA=DATA, HUB_CONFIG=os.path.join(DATA, "config.json"), PATH=os.path.join(TMP, "nopath"))
+os.environ.update(HUB_DETECT_ROLES="1", HOME=HOME, HUB_DATA=DATA, HUB_CONFIG=os.path.join(DATA, "config.json"), PATH=os.path.join(TMP, "nopath"))
 for k in ("HUB_CLAUDE", "HUB_CODEX", "HUB_AGY"):
     os.environ.pop(k, None)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

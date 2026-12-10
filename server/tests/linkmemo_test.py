@@ -19,7 +19,8 @@ os.environ["HUB_LINK_OFFLINE"] = "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hublm-"))
-PORT = 8987
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 os.makedirs(tmp + "/plop/작업실")
 os.makedirs(tmp + "/data")
@@ -91,7 +92,7 @@ def make_talk_reply(who, full_text, said):
         return (
             "미술 감상 수업 발문 설계 가이드 글이에요.\n"
             "- 색채·구도·질감을 학생 스스로 말하게 하는 질문 12가지를 다뤄요\n"
-            "- 당장 코드에 넣기보다 다음 수업 준비 때 꺼내 쓰기 좋은 자료예요\n"
+            "- 당장 코드에 넣기보다 다음 글쓰기 때 꺼내 쓰기 좋은 자료예요\n"
             "더 할 수 있는 것: 감상 활동지 만들기, 질문 목록 요약하기\n"
             "[링크메모] 메모 | 미술 감상 수업 발문 가이드 | 다음 미술 감상 수업 활동지 만들 때 꺼내 쓰려고 저장한 글 | 수업자료 | 없음 | 미술, 수업, 감상"
         )

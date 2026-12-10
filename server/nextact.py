@@ -19,11 +19,12 @@ state.done[].next, GET /jobs/:id 의 job.next (끝난 일·멈춘 일), state.jo
       write  이어서 말하기 작성칸 열기(text 가 있으면 채워 둠)
       reply  묻는 카드에 답 (POST /msg/:msg/reply {option})   rerun  알아서 고른 AI 로 다시 (POST /jobs/:id/config {rerun:true})
       retry  멈춘 일 다시 (POST /jobs/:id/retry)      cancel 그만두기 (POST /jobs/:id/cancel)
-      redo   모델·노력 바꿔 다시 하기 창              talk   이 결과로 대화 (POST /talk/new {job})
+      redo   AI 바꿔 다시 하기 창              talk   이 결과로 대화 (POST /talk/new {job})
       mine   이 일이 남긴 내 할 일 창 열기 (mine: state.mine[].id)
   place dock 은 아래 단추 자리(최대 둘, primary 가 오른쪽 진한 단추), row 는 몸 아래 한 줄 단추.
   화면은 모르는 do 를 건너뛴다(앞으로 늘어나도 옛 앱이 깨지지 않게).
 """
+import oops  # c1-1210
 import json
 import re
 import threading
@@ -213,7 +214,7 @@ def _for_done_core(done, rep, ctx):
     add(40, {"id": "write", "label": "묻거나 고치기" if plan else "이어서 말하기", "do": "write"})
     # '이 결과로 이야기하기'(talk)는 따로 두지 않는다: 이어서 말하기 작성칸이 대화와 이어 맡기기를 함께 받는다(plopfix-312)
     if not bad:
-        add(12, {"id": "redo", "label": "모델·노력 바꿔 다시 하기", "do": "redo"})
+        add(12, {"id": "redo", "label": "AI 바꿔 다시 하기", "do": "redo"})
     return _place(cand)
 
 
@@ -223,7 +224,7 @@ def for_failed(job):
     lim = bool(LIMIT_RX.search(err))
     cand = [(90, {"id": "rerun" if lim else "retry", "label": "다른 AI로 다시 하기" if lim else "다시 하기", "do": "rerun" if lim else "retry"}),
             (50, {"id": "cancel", "label": "그만두기", "do": "cancel"}),
-            (12, {"id": "redo", "label": "모델·노력 바꿔 다시 하기", "do": "redo"})]
+            (12, {"id": "redo", "label": "AI 바꿔 다시 하기", "do": "redo"})]
     return _place(cand)
 
 
@@ -316,8 +317,8 @@ class Filler:
                 self.busy.add(jid)
             try:
                 self.fill(jid)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             finally:
                 with self.cv:
                     self.busy.discard(jid)
@@ -460,7 +461,8 @@ def install(srv):
                 if rate and rate[0]["rate"]:
                     one["rate"] = rate[0]["rate"]
                 d["next"] = for_done(one, rep, {"cards": update_cards(store), "result_text": rt, "mine": open_mine(store, [d["id"]])})
-                d["plan"] = is_plan(one, rep)
+                # polish-1210 여기서 d["plan"] 을 참·거짓으로 덮으면 GET /jobs/:id 의 단계 목록 job.plan [{t, who, s}](API.md)이 사라졌다.
+                # 기획 판정은 위 next 에 이미 들어가고, 웹·앱은 state.done[].plan 만 읽으므로 단계 목록은 그대로 둔다.
             elif d.get("status") == "failed":
                 d["next"] = for_failed(d)
         except Exception as e:
@@ -490,8 +492,8 @@ def install(srv):
         def finish_job(_out, jid, *a, **kw):
             try:
                 threading.Timer(3, filler.push, args=(jid,)).start()   # 보고가 쓰인 뒤에
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         hooks.post(store, "finish_job", finish_job, by="nextact")
 
         def backfill():
@@ -514,8 +516,8 @@ def install(srv):
                         rep = None
                     if isinstance(rep, dict) and needs_fill(rep):
                         filler.push(r["id"])
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         if not conf().get("backfill_off"):
             threading.Thread(target=backfill, daemon=True).start()
     return filler

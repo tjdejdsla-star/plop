@@ -11,7 +11,8 @@ import json, os, sqlite3, subprocess, sys, tempfile, time, urllib.request, urlli
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hubdisp-"))
-PORT = 8983
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
@@ -172,7 +173,7 @@ try:
     check("묶는 AI 가 새 줄로", wait_for(lambda: q("SELECT thread FROM thread_items WHERE kind='talk' AND ref=?", (me,)), 40))
     tt = q("SELECT thread FROM thread_items WHERE kind='talk' AND ref=?", (me,))[0]["thread"]
     st, r = call("/threads/%d" % tt)
-    check("줄에 내 말과 plop 답", [i["who"] for i in r["items"]] == ["me", "plop"])
+    check("줄에 내 말과 plop 답", [i["who"] for i in r["items"] if i.get("kind") == "talk"] == ["me", "plop"])  # polish-1210 줄에는 걸음·소식 줄도 섞인다
     check("인사는 줄을 만들지 않음", wait_for(lambda: me2 in json.loads((q("SELECT v FROM kv WHERE k='dispatch_talk_seen'") or [{"v": "[]"}])[0]["v"]), 30)
           and not q("SELECT 1 FROM thread_items WHERE kind='talk' AND ref=?", (me2,)))
 

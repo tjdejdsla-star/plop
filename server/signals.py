@@ -22,6 +22,7 @@ API  GET /signals · POST /signals/source/<id> {"on", "do"} · POST /signals/all
 """
 from __future__ import annotations
 
+import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import fnmatch, hmac, json, os, re, subprocess, sys, threading, time
 import urllib.error, urllib.request
@@ -167,8 +168,8 @@ def _bump(store):
     try:
         import flow
         flow.bump()
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     store.changed()
 
 
@@ -297,17 +298,105 @@ def _http_ok(url, timeout=6):
         return False
 
 
-def tick_server(store, c, ok=_http_ok):
+SERVER_DO = ("notify", "ask")   # watch1-1210: 항목마다 알리기만 | 맡길지 묻기
+ITEMS_KEY = "server_items"       # signals_conf 안 {"<id>": {"do": ...}}
+
+
+def _ctl_ok(cid, cc):
+    """watch1-1210: 서비스 항목이 켜져 있나. plop 에서 직접 끈 것(끄는 중·마지막 동작이 '꺼짐')은 장애가 아니라 켜진 것으로 친다."""
+    import controls
+    st = controls._status(cc, fresh=True)
+    s = controls._state.get(cid) or {}
+    last = s.get("last") or {}
+    mine = s.get("busy") or (last.get("ok") and ((cc.get("actions") or {}).get(last.get("action")) or {}).get("expect") == "off")
+    return st != "off" or bool(mine)
+
+
+def server_items(store, c=None, ok=_http_ok):
+    """watch1-1210: 지켜볼 것 한 목록. 주소(config targets) + 서비스에서 '꺼지면 알림'을 켠 항목. 같은 주소는 한 번만."""
+    c = c if c is not None else conf(store)[0]["server"]
+    per = ((store.get(CONF_KEY, None) or {}).get(ITEMS_KEY)) or {}
+    out, urls = [], {}
     for t in c.get("targets") or []:
         tid, url = str(t.get("id") or ""), t.get("url")
         if not tid or not url:
             continue
+        it = {"id": tid, "label": t.get("label") or tid, "kind": "url", "url": url, "project": t.get("project"),
+              "check": (lambda u=url: ok(u)), "do": c.get("do") or "ask"}
+        urls[str(url).rstrip("/")] = it
+        out.append(it)
+    try:
+        import controls
+        for cid in store.get("watch_controls") or []:
+            cc = controls._find(str(cid))
+            if not cc:
+                continue
+            http = str((cc.get("check") or {}).get("http") or "").rstrip("/")
+            if http and http in urls:   # 같은 대상: 주소 쪽 하나로 보고 서비스 이름을 함께 둔다
+                urls[http]["control"] = cid
+                continue
+            out.append({"id": "ctl:%s" % cid, "label": str(cc.get("label") or cid), "kind": "control", "control": cid,
+                        "check": (lambda i=cid, x=cc: _ctl_ok(i, x)), "do": "notify"})
+    except Exception as _oops_e:
+        oops.note(_oops_e)
+    for it in out:
+        d = (per.get(it["id"]) or {}).get("do")
+        if d in SERVER_DO or (it["kind"] == "url" and d == "run"):
+            it["do"] = d
+    return out
+
+
+def set_server_item(store, iid, do):
+    """watch1-1210: 항목 하나의 do 를 바꾼다. 없는 항목·모르는 값이면 None."""
+    if do not in SERVER_DO or iid not in {x["id"] for x in server_items(store)}:
+        return None
+
+    def f(over):
+        items = dict(over.get(ITEMS_KEY) or {})
+        items[iid] = {"do": do}
+        over[ITEMS_KEY] = items
+    _save(store, f)
+    return do
+
+
+def _ctl_mark(it, down_since):
+    """서비스 화면의 '꺼짐 · 몇 시부터' 표시가 그대로 보이게 controls 쪽 기록도 맞춘다."""
+    if it.get("kind") != "control" and not it.get("control"):
+        return
+    try:
+        import controls
+        w = controls._watch.setdefault(str(it.get("control")), {"miss": 0, "down": 0})
+        w["down"] = down_since or 0
+        w["miss"] = 0 if not down_since else max(w.get("miss") or 0, DOWN_MISS)
+    except Exception as _oops_e:
+        oops.note(_oops_e)
+
+
+def _notify(store, it, text, kind, level):
+    nid = "srv-%s" % (it.get("control") or it["id"])
+    try:
+        store.msg_send("servers", text, kind=kind, label="서버 감시", level=level, nid=nid, open="set")
+    except Exception as _oops_e:
+        oops.note(_oops_e)
+
+
+def tick_server(store, c, ok=_http_ok):
+    """watch1-1210: 주소와 서비스 항목을 함께 본다. 두 번 잇달아 꺼져 있으면 한 번, 항목의 do 대로(알리기만 | 맡길지 묻기)."""
+    for it in server_items(store, c, ok):
+        tid, url, name = it["id"], it.get("url") or "", it["label"]
         d = _S["down"].setdefault(tid, {"miss": 0, "since": None, "key": None})
-        name = t.get("label") or tid
-        if ok(url):
+        try:
+            up = bool(it["check"]())
+        except Exception:
+            up = True   # 확인 자체가 안 되면 꺼졌다고 하지 않는다
+        if up:
             if d["key"]:
                 mins = max(1, round((_now() - d["since"]) / 60))
-                resolve(store, d["key"], "%s 서버가 다시 켜졌어요(꺼져 있던 시간 약 %d분)." % (name, mins))
+                if str(d["key"]).startswith("notify:"):
+                    _notify(store, it, "%s · 다시 켜졌어요 (꺼져 있던 시간 약 %d분)." % (name, mins), "info", 5)
+                else:
+                    resolve(store, d["key"], "%s 서버가 다시 켜졌어요(꺼져 있던 시간 약 %d분)." % (name, mins))
+                _ctl_mark(it, 0)
             d.update(miss=0, since=None, key=None)
             continue
         d["miss"] += 1
@@ -315,12 +404,24 @@ def tick_server(store, c, ok=_http_ok):
             d["since"] = _now()
         if d["miss"] == DOWN_MISS and not d["key"]:
             hm = time.strftime("%H:%M", time.localtime(d["since"]))
+            _ctl_mark(it, d["since"])
+            if it["do"] == "notify":
+                d["key"] = "notify:%s:%d" % (tid, int(d["since"] * 1000))
+                _notify(store, it, "%s · 꺼졌어요 (%s쯤부터). plop 설정의 서비스에서 다시 켤 수 있어요." % (name, hm), "alert", 3)
+                continue
             d["key"] = "server:%s:%d" % (tid, int(d["since"] * 1000))
+            if it["kind"] == "control":
+                fire(store, "server", d["key"], "%s 꺼짐" % name,
+                     "%s 가 %s쯤부터 꺼져 있어요. 원인을 찾아 다시 켜 볼까요?" % (name, hm),
+                     "이 Mac 의 %s 가 %s쯤부터 꺼져 있어요(plop 설정 > 서비스 항목 %s). 기록(로그)과 프로세스를 보고 왜 꺼졌는지 찾고, "
+                     "다시 켤 수 있으면 다시 켜 주세요." % (name, hm, it["control"]),
+                     text="%s 꺼짐 %d번" % (name, d["miss"]), who=tid)
+                continue
             fire(store, "server", d["key"], "%s 서버 꺼짐" % name,
                  "%s 서버가 %s쯤부터 응답이 없어요. 원인을 찾아 다시 켜 볼까요?" % (name, hm),
                  "%s 서버(%s)가 %s쯤부터 응답하지 않아요. 이 Mac 에서 그 서버의 기록(로그)과 프로세스를 보고 왜 꺼졌는지 찾고, 다시 켤 수 있으면 다시 켜 주세요. "
                  "집 인터넷이 끊긴 것인지도 먼저 확인해 주세요." % (name, url, hm),
-                 text="%s %s 응답 없음 %d번" % (name, url, d["miss"]), who=tid, project=t.get("project"))
+                 text="%s %s 응답 없음 %d번" % (name, url, d["miss"]), who=tid, project=it.get("project"))
 
 
 # ------------------------------------------------------------ GitHub
@@ -479,7 +580,18 @@ def listing(store):
                     "last": _S["last"].get(sid), "error": (_S["err"].get(sid) or {}).get("text")})
     recent = [{k: r[k] for k in ("id", "source", "title", "ask", "who", "trusted", "state", "thread", "job", "at")}
               for r in store.q("SELECT * FROM signals ORDER BY id DESC LIMIT 30")]
-    return {"sources": out, "allow": allow, "recent": recent}
+    servers = []   # watch1-1210: 지켜보는 것마다 알리기만 | 맡길지 묻기
+    try:
+        for it in server_items(store):
+            d = _S["down"].get(it["id"]) or {}
+            x = {k: it.get(k) for k in ("id", "label", "kind", "do", "control") if it.get(k) is not None}
+            x["down"] = bool(d.get("key"))
+            if d.get("key"):
+                x["since"] = time.strftime("%H:%M", time.localtime(d["since"]))
+            servers.append(x)
+    except Exception as _oops_e:
+        oops.note(_oops_e)
+    return {"sources": out, "allow": allow, "recent": recent, "servers": servers}
 
 
 # ------------------------------------------------------------ 붙이기
@@ -509,8 +621,8 @@ def wrap_flow(store):
             have = {r["id"] for r in rows}
             more = [dict(x) for x in st.q("SELECT t.* FROM signals s JOIN threads t ON t.id=s.thread WHERE s.state='new' AND t.state!='hidden'")]
             rows = rows + [x for x in more if x["id"] not in have]
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         return rows
     flow.phase, flow._candidates = phase, _candidates
 
@@ -562,8 +674,8 @@ def install(srv):
         def state_plus(out):
             try:
                 out.update(extra())
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         hooks.post(store, "state", state_plus, by="signals")
 
     def r_list(h, qs):
@@ -574,6 +686,12 @@ def install(srv):
         got = set_source(store, sid, d.get("on") if isinstance(d.get("on"), bool) else None, d.get("do"))
         if got is None:
             raise Bad(404, "그런 신호는 없어요.")
+        return listing(store)
+
+    def r_server_item(h, qs, iid):   # watch1-1210
+        d = h.body()
+        if set_server_item(store, iid, d.get("do")) is None:
+            raise Bad(400, "do 는 notify(알리기만) 또는 ask(맡길지 묻기)여야 하고, 지켜보는 항목이어야 해요.")
         return listing(store)
 
     def r_allow(h, qs):
@@ -607,6 +725,7 @@ def install(srv):
             raise Bad(409, "이미 처리했거나 없는 신호예요.")
         return out
 
+    srv.ROUTES += [(r"/signals/server/([A-Za-z0-9_:.-]{1,60})", "POST", r_server_item)]   # watch1-1210
     srv.ROUTES += [(r"/signals", "GET", r_list), (r"/signals/source/(\w+)", "POST", r_source), (r"/signals/allow", "POST", r_allow),
                    (r"/signal", "POST", r_hook), (r"/signals/(\d+)/(go|skip|trust)", "POST", r_act)]
 
@@ -620,3 +739,21 @@ def install(srv):
             time.sleep(20)
     if os.environ.get("HUB_SIGNALS", "1") != "0":
         threading.Thread(target=loop, daemon=True, name="signals").start()
+        try:   # watch1-1210: 서비스 '꺼지면 알림'은 이제 바깥 신호가 본다(server.py 의 옛 1분 지켜보기는 쉼)
+            import controls
+            controls.taken_by_signals = True
+            raw_listing = controls.listing
+
+            def listing_with_do(*a, **kw):
+                out = raw_listing(*a, **kw)
+                try:
+                    dos = {x.get("control"): x["do"] for x in server_items(store) if x.get("control")}
+                    for d in out:
+                        if d.get("watch"):
+                            d["watch_do"] = dos.get(d["id"], "notify")
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
+                return out
+            controls.listing = listing_with_do
+        except Exception as _oops_e:
+            oops.note(_oops_e)

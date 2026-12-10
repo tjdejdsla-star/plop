@@ -94,7 +94,8 @@ check("기본은 켜짐", extbox.on(E()) is True)
 check("파일을 못 여는 로컬 모델은 예전처럼", extbox.on(L()) is False)
 
 print("6. 실제 일 지시문 (가짜 claude 로 서버 전체 흐름)")
-PORT = "8937"
+import _kit  # a2-1210: 빈 포트
+PORT = str(_kit.free_port())
 LOG = tmp + "/prompts.jsonl"
 wrap = tmp + "/claude_wrap.py"
 with open(wrap, "w", encoding="utf-8") as f:

@@ -21,6 +21,7 @@ API
 """
 from __future__ import annotations
 
+import oops  # c1-1210
 import json, os, re, sys, threading, time
 
 SCHEMA = """
@@ -355,8 +356,8 @@ def attach(store, kind, ref, thread, at=None):
             th = store.talk_thread(int(ref))
             if th:
                 store.emit("talk_thread", {"id": int(ref), "thread": th})
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
 
 
 def new_thread(store, title, project=None, cand=None):
@@ -483,13 +484,13 @@ def bind_capture(store, tid, out):
 
 
 def thread_state(store, tid):
-    """한 줄 상태: 하는 중 / 기다림 / 답 기다림 / 끝남 N 전 / 대화."""
+    """한 줄 상태: 하는 중 / 기다림 / 내 차례 / 끝남 N 전 / 대화. (state1-1210 '답 기다림' → '내 차례')"""
     j = _latest_job(store, tid)
     if not j:
         return "대화"
     if store.q("SELECT 1 FROM asks a JOIN thread_items i ON i.kind='job' AND i.ref=a.job_id "
                "JOIN jobs j ON j.id=i.ref WHERE i.thread=? AND a.status='pending' AND j.status NOT IN ('done','canceled') LIMIT 1", (int(tid),)):
-        return "답 기다림"
+        return STATE_ME
     s = j["status"]
     if s == "running" or _active_job(store, tid, ("running",)):   # now-1203: 앞 일이 아직 하는 중이면 뒤 일이 기다려도 하는 중
         return "하는 중"
@@ -502,7 +503,8 @@ def thread_state(store, tid):
     return "그만둠"
 
 
-NOW_ANSWER = "답을 기다려요"   # now-1203: 줄의 지금 단계 한 줄
+STATE_ME = "내 차례"   # state1-1210 낱말 표(앱-고칠-목록): 사람이 답할 차례
+NOW_ANSWER = "내 차례예요"   # now-1203: 줄의 지금 단계 한 줄 (state1-1210 '답을 기다려요' → '내 차례예요')
 NOW_QUEUED = "차례를 기다려요"
 NOW_PLANNING = "준비하는 중"
 
@@ -541,7 +543,7 @@ def _step_ai(store, j):
 def thread_now(store, tid, state=None):
     """now-1203: (지금 단계 한 줄, 맡은 AI 갈래). 끝난 줄·대화만 있는 줄은 ("", None)."""
     state = state or thread_state(store, tid)
-    if state == "답 기다림":
+    if state in (STATE_ME, "답 기다림"):   # COMPAT(옛 글 '답 기다림'으로 넘겨받은 state, 2027-01 지나면 뺌)
         return NOW_ANSWER, None
     if state == "하는 중":
         j = _active_job(store, tid, ("running",))
@@ -666,15 +668,15 @@ def on_item(store, jid, it, f, entry=None):
                 try:
                     import carryon
                     carryon.mark(store, jid, base["id"])   # 같은 줄의 앞 결과를 받아 이어서 한다
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
             lt = str(it.get("line_title") or "").strip()   # flow-1203: 잇는 일이 줄의 목표를 다시 적었으면 제목을 바꾼다(사람이 지은 제목은 그대로)
             if lt and lt.lower() not in ("null", "none"):
                 try:
                     import flow
                     flow.set_title(store, tid, lt, by="auto")
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
         else:
             lt = str(it.get("line_title") or "").strip()   # flow-1203: 새 줄은 걸음이 아니라 목표로 이름 짓는다
             if lt.lower() in ("null", "none"):
@@ -811,7 +813,7 @@ def move(store, tid, project):
     store.x("UPDATE threads SET project=?, cand=NULL, updated=? WHERE id=?", (to, time.time(), t["id"]))
     _sync_thread_topics(store, t["id"], to)
     first = store.q("SELECT j.raw FROM thread_items i JOIN jobs j ON j.id=i.ref WHERE i.thread=? AND i.kind='job' ORDER BY j.id LIMIT 1", (t["id"],))
-    text = (first[0]["raw"] if first else "") or t.get("title") or ""
+    text = _ask_text(first[0]["raw"] if first else "") or t.get("title") or ""   # sig2-1210
     mv = list(store.get(MOVES) or [])
     mv.append({"text": " ".join(str(text).split())[:80], "from": t.get("project") or t.get("cand"), "to": to, "at": time.time()})
     store.set(MOVES, mv[-40:])
@@ -924,8 +926,9 @@ def thread_public(store, t, brief=True):
 
 
 def _ask_text(raw):
-    """plopcheck-1201: 일을 맡긴 사람의 말. 첨부·붙임·참고 자료·프로젝트 표시는 뗀다."""
-    s = str(raw or "").split("\n\n[첨부]")[0].split("\n\n[붙임")[0]
+    """plopcheck-1201: 일을 맡긴 사람의 말. 첨부·붙임·참고 자료·프로젝트 표시는 뗀다.
+    sig2-1210 바깥 신호 일은 일 AI 에게만 주는 감싼 지시문·바깥 글을 떼고 첫 줄(무슨 일인지)만."""
+    s = str(raw or "").split("\n\n아래 구분선 안은 바깥에서 들어온 글이에요")[0].split("\n\n[첨부]")[0].split("\n\n[붙임")[0]
     s = re.sub(r"\s*\(참고 자료:.*$", "", s, flags=re.S)
     return _TAG.sub("", s.rstrip()).strip()[:400]
 
@@ -1062,11 +1065,11 @@ def thread_items(store, tid):
                             if where and int(where) != int(tid):
                                 wt = thread(store, where) or {}
                                 ji["elsewhere"] = {"thread": int(where), "project": wt.get("project"), "title": wt.get("title")}
-                        except Exception:
-                            pass
+                        except Exception as _oops_e:
+                            oops.note(_oops_e)
                         items.append(ji)
                     continue
-            txt = str(r["text"] or "").split("\n\n[첨부]")[0]
+            txt = str(r["text"] or "").split("\n\n아래 구분선 안은 바깥에서 들어온 글이에요")[0].split("\n\n[첨부]")[0]   # sig2-1210 바깥 신호로 맡긴 말은 첫 줄만
             txt = _TAG.sub("", txt.rstrip()).rstrip() or ("붙인 것을 보냈어요" if "\n\n[첨부]" in str(r["text"] or "") else txt)   # plopcheck-1201
             it = {"kind": "talk", "id": r["id"], "who": "me" if r["role"] == "me" else "plop", "text": txt, "at": r["at"], "done": bool(r["done"])}
             if r["role"] != "me" and r["engine"]:
@@ -1269,8 +1272,8 @@ def _loop(store, worker):
             hide_empty(store)    # 앞 일에 합쳐져 빈 줄은 숨김
             sync_topics(store)   # plopfix-311: 줄과 일·끝낸 일의 프로젝트 일치
             fix_updated(store)   # 줄 안의 일이 끝나면 그 줄이 위로
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         try:
             classify_talk(store, worker)
         except Exception as e:
@@ -1297,12 +1300,12 @@ def install(store, worker, routes, bad, loop=True):
             out = raw(st, old, new)
             try:
                 rename_project(st, old, new)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             return out
         projectname.rename = rename
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
 
     def r_list(h, qs, *g):
         # 12-03 job-thread: GET /threads?job=N 은 그 일이 든 줄 하나만(앱의 일 화면 "대화 보기"가 그 줄 대화만 보이게).

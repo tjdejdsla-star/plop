@@ -25,6 +25,7 @@
 install() 이 붙어야 켜진다(ON). 붙지 않으면 예전처럼 실패 줄 + talkretry.
 """
 from __future__ import annotations
+import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json, re, sys, threading, time
 
@@ -237,8 +238,8 @@ def join(worker, text, src, mode="auto", want=None, att=""):
             route_hook = getattr(worker, "_route", None)
             if route_hook:
                 route_hook(reply, "talk")
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         st.changed()
         return {"parts": [], "talk": {"id": me, "reply_id": reply}, "held": hid}
     except Exception as e:
@@ -282,8 +283,8 @@ def restore(worker):
                 st.x("DELETE FROM talk WHERE id=?", (r["sent"],))
                 try:
                     st.x("DELETE FROM thread_items WHERE kind='talk' AND ref=?", (r["sent"],))
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
             elif row:
                 _set(st, [r["id"]], state="done")
                 continue
@@ -447,8 +448,8 @@ def _drop_row(st, tid):
     st.x("DELETE FROM talk WHERE id=?", (tid,))
     try:
         st.x("DELETE FROM thread_items WHERE kind='talk' AND ref=?", (tid,))
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
 
 
 def send(worker, g, wait=WAIT_ANSWER, sleep=time.sleep):
@@ -462,8 +463,8 @@ def send(worker, g, wait=WAIT_ANSWER, sleep=time.sleep):
         import talkretry
         if g.get("reply"):
             talkretry._attach_same_thread(st, g["reply"], new)
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     with _lock:
         _sending[new] = g["grp"]
     _set(st, ids, state="sent", sent=new)
@@ -482,8 +483,8 @@ def send(worker, g, wait=WAIT_ANSWER, sleep=time.sleep):
         if d and (d["bare"] or memo):
             worker.drops[new] = d if d["bare"] else dict(d, want_action="memo")
             forced, hint = True, "drop"
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     st.changed()
     worker.talk_q.put((new, q, g.get("src") or "app", bool(forced), None, hint))
     end = time.time() + wait
@@ -523,8 +524,8 @@ def send(worker, g, wait=WAIT_ANSWER, sleep=time.sleep):
     if g.get("tier") == 1 and jobs:
         try:
             st.reorder(jobs)   # 때가 걸린 묶음에서 생긴 일은 일 줄 맨 앞으로
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     for r in _rows(st, "id IN (%s)" % ",".join(str(i) for i in ids)):
         if r["reply"]:
             old = st.q("SELECT text FROM talk WHERE id=?", (r["reply"],))
@@ -631,8 +632,8 @@ def install(srv):
             n = count(store)
             if n:
                 out["held"] = {"wait": n, "items": [x for x in listing(store, 10) if x["state"] == "wait"]}
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     hooks.post(store, "state", full, by="held")
 
     def r_list(self, qs):

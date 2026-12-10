@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """명령줄 프로그램으로 도는 엔진의 공통 부분: 띄우기, 시간 제한, 멈추기, 줄 단위 JSON 읽기."""
 from __future__ import annotations
+import oops  # c1-1210
 import json, os, shutil, signal, subprocess, threading, time
 
 from .base import Engine, Run, classify, empty_usage, settle, billing
@@ -87,8 +88,8 @@ class CliRun(Run):
             extra = keylend.env_for(req)
             if extra:
                 self.env = dict(self.env if self.env is not None else os.environ, **extra)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         self.p = None
         self.killed = False
         self.live = None   # 12-03 파일로 도는 실행 (runlive.Live)
@@ -110,13 +111,13 @@ class CliRun(Run):
             except Exception:
                 try:
                     p.terminate()
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
         elif p:   # 1.16.5 본체는 끝났는데 딸린 프로그램이 통로를 쥐고 있을 수 있다: 무리째 끈다
             try:
                 os.killpg(p.pid, signal.SIGTERM)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
 
     def events(self):
         if self._detach_ok():
@@ -144,8 +145,8 @@ class CliRun(Run):
         try:
             p.stdin.write((self.stdin_text or "").encode("utf-8"))
             p.stdin.close()
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         state = {"result": None, "text": "", "usage": empty_usage(), "plain": []}
         guard_orphans(p, state)
         for raw in p.stdout:

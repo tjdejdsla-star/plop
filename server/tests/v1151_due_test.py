@@ -8,7 +8,8 @@ from datetime import date, datetime, timedelta
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub1151-"))
-PORT = 8957
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
@@ -122,6 +123,15 @@ try:
     m = next(x for x in call("/state")[1]["mine"] if x["id"] == mid)
     check("지우기", c == 200 and r["due"] is None and "due" not in m)
     check("틀린 값은 400", call("/mine/%s/due" % mid, {"day": "내일"})[0] == 400)
+    c, r = call("/mine/%s" % mid, {"title": "  세제  두 통 사기 "})   # minetitle-1210 제목 고치기
+    m = next(x for x in call("/state")[1]["mine"] if x["id"] == mid)
+    check("제목만 고치기", c == 200 and m["title"] == "세제 두 통 사기" and not m["done"])
+    check("빈 제목은 400", call("/mine/%s" % mid, {"title": " "})[0] == 400)
+    check("아무것도 없으면 400", call("/mine/%s" % mid, {})[0] == 400)
+    c, r = call("/mine/%s" % mid, {"title": "세제 사기", "done": True})
+    m = next((x for x in call("/state")[1]["mine"] if x["id"] == mid), {})
+    check("제목과 끝냄을 함께", c == 200 and m.get("title") == "세제 사기" and m.get("done") is True)
+    call("/mine/%s" % mid, {"done": False})
     check("없는 할 일은 404", call("/mine/m99999/due", {"day": "2026-12-04"})[0] == 404)
     c, r = call("/mine/%s/due" % sign["id"], {"day": "2026-12-10"})
     check("AI 가 정한 것도 바꿀 수 있다", c == 200 and r["due"]["by"] == "me")

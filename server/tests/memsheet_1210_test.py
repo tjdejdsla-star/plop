@@ -58,7 +58,7 @@ ids = {i["text"]: i["id"] for i in aboutme.listing(st)["items"]}
 print("2. 사람이 파일을 고침")
 t = rd(ME).replace("- 날씨는 서울 기준", "- 날씨는 서울 기준으로")      # 고쳐 씀(번호 이음)
 t = t.replace("- 답은 짧게 해 줘\n", "")                                 # 지움
-t = t.replace("## 그 밖\n", "## 그 밖\n- 아침 회의는 8시 40분\n자차로 다녀요\n- 비밀번호는 abc123\n- 학교 일은 학교 업무 프로젝트로 (고정)\n")
+t = t.replace("## 그 밖\n", "## 그 밖\n- 아침 회의는 8시 40분\n자차로 다녀요\n- 비밀번호는 abc123\n- 학교 일은 회사 일 프로젝트로 (고정)\n")
 open(ME, "w", encoding="utf-8").write(t)
 L = aboutme.listing(st)
 texts = {i["text"]: i for i in L["items"]}
@@ -67,7 +67,7 @@ check("지운 줄은 빠짐", "답은 짧게 해 줘" not in texts)
 check("새 줄은 새 기억(한 장에서 고침)", texts.get("아침 회의는 8시 40분", {}).get("src") == "sheet", texts)
 check("- 없이 적은 줄도 기억", "자차로 다녀요" in texts, texts)
 check("새 줄의 종류는 칸 제목", texts["아침 회의는 8시 40분"]["kind"] == "etc")
-check("손으로 붙인 (고정)", texts.get("학교 일은 학교 업무 프로젝트로", {}).get("pin") is True, texts)
+check("손으로 붙인 (고정)", texts.get("학교 일은 회사 일 프로젝트로", {}).get("pin") is True, texts)
 check("비밀번호 줄은 읽지 않음", not any("abc123" in k for k in texts), texts)
 check("뺀 줄을 알림", L["sheet"]["skipped"] and "비밀" in L["sheet"]["skipped"][0]["why"], L["sheet"])
 check("파일은 곧바로 다시 쓰지 않음(편집기 보호)", "abc123" in rd(ME))
@@ -142,7 +142,7 @@ config.reload()
 print("6. 내 기능 표준 꼴·딸린 도구")
 A = addons.root()
 os.makedirs(os.path.join(A, "school"), exist_ok=True)
-json.dump({"name": "교무회의 정리", "when": {"every": 1200}, "fetch": {"cmd": ["true"]}, "apply": {"cmd": ["true"]},
+json.dump({"name": "주간 회의 정리", "when": {"every": 1200}, "fetch": {"cmd": ["true"]}, "apply": {"cmd": ["true"]},
            "say": {"agent": "classroom", "label": "학교"}}, open(os.path.join(A, "school", "addon.json"), "w"), ensure_ascii=False)
 os.makedirs(os.path.join(A, "brief"), exist_ok=True)
 json.dump({"name": "아침 소식", "made": "app", "ai": {"links": ["calendar"]}}, open(os.path.join(A, "brief", "addon.json"), "w"), ensure_ascii=False)

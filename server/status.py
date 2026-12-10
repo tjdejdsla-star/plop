@@ -8,6 +8,7 @@
 받은 글의 원문과 학생 정보가 든 결과물 내용은 적지 않는다(제목과 요약 한 줄까지만).
 """
 from __future__ import annotations
+import oops  # c1-1210
 import os, threading, time
 
 import config
@@ -79,7 +80,7 @@ def text(store, with_time=True):
         out += ["", "내가 직접 할 일 %d개" % len(mine)] + ["- " + _one(m["title"], 60) for m in mine[:10]]
     today = time.strftime("%Y-%m-%d")
     done = [d for d in st["done"] if d.get("day") == today]
-    out += ["", "오늘 끝낸 일 %d개" % len(done)]
+    out += ["", "오늘 끝난 일 %d개" % len(done)]
     for d in done[:12]:
         line = "- %s %s" % (d["at"], _one(d["title"], 40))
         if d.get("summary"):
@@ -93,8 +94,8 @@ def text(store, with_time=True):
     try:   # 이 컴퓨터에 열려 있는 AI 세션 (v1.12)
         import sessions
         out += ["", sessions.text(limit=10)]
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     fb = [f for f in st.get("feedback") or [] if f["status"] == "new"]
     if fb:
         out.append("아직 읽어 가지 않은 plop 피드백 %d개" % len(fb))
@@ -164,6 +165,6 @@ class Writer:
             self.dirty.clear()
             try:
                 self.once()
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             time.sleep(self.every)

@@ -15,6 +15,7 @@
 파이썬 기본 기능만 쓴다. 서명 확인은 projects/mac-screen/access.py 와 같은 방식.
 """
 from __future__ import annotations
+import oops  # c1-1210
 import base64, hashlib, hmac, json, os, subprocess, threading, time, urllib.request
 
 import config
@@ -83,8 +84,8 @@ def _refresh(c, force=False):
         if keys:
             with _lock:
                 _keys, _team_loaded = keys, c["team"]
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
 
 
 def claims(token, c, now=None):
@@ -177,8 +178,8 @@ def _relay(headers):
         import link
         if link.is_link(headers):
             return True
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     try:
         import account
         return bool(account.is_relay(headers))

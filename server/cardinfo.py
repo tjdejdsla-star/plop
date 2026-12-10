@@ -25,6 +25,7 @@
 """
 from __future__ import annotations
 
+import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json
 import threading
@@ -123,8 +124,8 @@ def _job_ids(store, jid):
     ids = [int(jid)]
     try:
         ids += [r["id"] for r in store.q("SELECT id FROM jobs WHERE parent=?", (int(jid),))]
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return ids
 
 
@@ -187,8 +188,8 @@ def decorate_done(store, done):
             u = _used_cached(store, jid, rs, i)
             if u:
                 d["used"] = u
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         why = "newer" if i > 0 else ("again" if status.get(jid) in ACTIVE else None)
         if why:
             d["closed"] = {"why": why, "text": CLOSED_TEXT[why]}
@@ -250,8 +251,8 @@ def thread_busy(store, tids):
         import flow
         af = flow.appfix_all(store)
         wait = sorted(set(wait) | {j for j in tops if (af.get(str(j)) or {}).get("state") == "wait"})
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return run, wait
 
 
@@ -277,8 +278,8 @@ def ensure(store):
             cols = [r[1] for r in store.db.execute("PRAGMA table_info(threads)").fetchall()]
             if "deleted_why" not in cols:
                 store.db.execute("ALTER TABLE threads ADD COLUMN deleted_why TEXT")
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
 
 
 def _project_tids(store, name):
@@ -376,8 +377,8 @@ def install(srv):
                     for t in out["threads"]:
                         if why.get(t["id"]):
                             t["why"] = why[t["id"]]
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             return out
         return r_trash
 
@@ -393,8 +394,8 @@ def install(srv):
                         d["used"] = u
                 elif d.get("status") == "running":
                     decorate_jobs(store, [d])
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             return out
         return r_job
 
@@ -415,8 +416,8 @@ def restore_clear(raw):
         out = raw(h, qs, tid)
         try:
             _STORE[0].x("UPDATE threads SET deleted_why=NULL WHERE id=?", (int(tid),))
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         return out
     return r_res
 
@@ -428,10 +429,10 @@ def _leave_why(store, tids, run, wait, why):
     for t in tids:
         try:
             store.x("UPDATE threads SET deleted_why=? WHERE id=?", (why, int(t)))
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     for jid in sorted(set(run) | set(wait)):
         try:
             store.note(jid, "줄을 닫아서 멈췄어요. " + why, quiet=True)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)

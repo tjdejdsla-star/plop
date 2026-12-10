@@ -12,6 +12,7 @@
 key: 에이전트가 due 에 실어 보낸 key(구글 일정 id, 제 할 일 "todo:N"). 없으면 "day|title".
 저장: kv "due_done" = {"agent\\tkey": {agent, key, title, day, cal, done, at}}. 14일 지난 것은 지운다.
 """
+import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import re
 import time
@@ -88,16 +89,16 @@ def install(srv):
         out = orig_today(*a, **kw)
         try:
             mark_today(store, out)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         return out
     store.today_get = today_get
 
     def state(out):
         try:
             out["dueDone"] = done_list(store)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     hooks.post(store, "state", state, by="duedone")
 
     def r_due_done(self, qs):

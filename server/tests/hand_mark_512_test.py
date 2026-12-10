@@ -72,7 +72,8 @@ check("앱에 글 덩이(문단+목록)를 보낸다", kinds == ["p", "li", "li"
 
 print("5. 대화 끝까지: 감싼 넘김 줄은 일로 올라가고 말풍선엔 답만")
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub512-"))
-PORT = 8989
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
            HUB_AGY=tmp + "/none", HUB_CODEX=tmp + "/none", HUB_CARDS=HERE + "/../cards.json", PYTHONDONTWRITEBYTECODE="1",

@@ -14,6 +14,8 @@ server.py 에서:  import account; account.install(ROUTES, Bad, data_dir=DATA, p
 약속: plop-account/API.md
 """
 from __future__ import annotations
+import oops  # c1-1210
+import safefile  # a1-1210
 
 import base64
 import hashlib
@@ -171,12 +173,12 @@ class WS:
         try:
             with self.send_lock:
                 self.sock.sendall(bytes([0x88, 0x80]) + os.urandom(4))
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         try:
             self.sock.close()
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
 
 
 # ---------------------------------------------------------------- 연결 상태
@@ -217,11 +219,7 @@ class Account:
 
     def save_link(self, d):
         os.makedirs(os.path.dirname(self.path), mode=0o700, exist_ok=True)
-        tmp = self.path + ".tmp"
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(d, f, ensure_ascii=False, indent=1)
-        os.replace(tmp, self.path)
+        safefile.write_json(self.path, d, indent=1, mode=0o600)
 
     def drop_link(self):
         try:
@@ -257,8 +255,8 @@ class Account:
             out = subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True, timeout=3).stdout.strip()
             if out:
                 return out[:60]
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         return (socket.gethostname().split(".")[0] or "내 Mac")[:60]
 
     def start_pairing(self):
@@ -479,12 +477,12 @@ class Req:
             try:
                 if c.sock:
                     c.sock.shutdown(socket.SHUT_RDWR)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             try:
                 c.close()
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
 
     def send(self, obj):
         if self.cancelled:
@@ -538,8 +536,8 @@ class Req:
             try:
                 if self.conn:
                     self.conn.close()
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
 
 
 # ---------------------------------------------------------------- server.py 에 붙이기

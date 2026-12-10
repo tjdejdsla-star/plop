@@ -9,7 +9,8 @@ os.environ.setdefault("HUB_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 tmp = tempfile.mkdtemp(prefix="hubpar10-")
-PORT = 8974
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
            FAKE_SLOW="8", FAKE_PLAN_DELAY="0.2", PYTHONDONTWRITEBYTECODE="1")

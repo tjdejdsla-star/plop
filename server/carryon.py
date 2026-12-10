@@ -22,6 +22,8 @@
 - _run_one: 끝낸 일에 이어 시키던 것이 그만둠으로 끝나면 '끝남'으로 되돌린다(앞 결과는 그대로이므로). 바꾼 요청 때문에 멈춘 것은 그대로 둔다.
 """
 from __future__ import annotations
+import hooks  # c2-1210 본체에 끼어드는 자리
+import oops  # c1-1210
 import json, os, sys, time
 
 CARRY = "carry:%d"            # 새 일 번호 → {"job": 바탕이 된 앞 일 번호}
@@ -181,12 +183,10 @@ def install(store, worker, talk_about_now=None):
     worker._others_text = others_text
 
     # ---- 4. 이어 시키던 것이 그만둠으로 끝나면 끝남으로 되돌리기
-    raw_run_one = worker._run_one
-
-    def run_one(jid, eng, model, more, before=None):
+    def run_one(raw_run_one, jid, *a, **k):   # c2-1210 끼울 자리 worker._run_one (모든 인자 그대로)
         j0 = store.job(jid) or {}
         was = bool(j0.get("followup") and (j0.get("summary") or j0.get("path")))
-        out = raw_run_one(jid, eng, model, more, before=before)
+        out = raw_run_one(jid, *a, **k)
         if was and out != "next":
             try:
                 j = store.job(jid)
@@ -199,7 +199,7 @@ def install(store, worker, talk_about_now=None):
                 sys.stderr.write("[hub] carryon 되돌리기: %s\n" % type(e).__name__)
         return out
 
-    worker._run_one = run_one
+    hooks.around(worker, "_run_one", run_one, by="carryon")
 
     # ---- 5. 아직 시작 전인 이어 시키기를 그만두면 끝남으로 (앞 결과는 그대로)
     raw_cancel = worker.cancel
@@ -226,5 +226,5 @@ def mark(store, new_jid, base_jid):
     try:
         if new_jid and base_jid and int(new_jid) != int(base_jid):
             store.set(CARRY % int(new_jid), {"job": int(base_jid), "at": time.time()})
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)

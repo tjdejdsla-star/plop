@@ -12,6 +12,7 @@
 설치·Mac 설정·운영 서버·비밀 파일은 매번, 지우기는 금지(대신 정리대기로 옮김).
 """
 from __future__ import annotations
+import oops  # c1-1210
 import os, re, subprocess, threading, time
 
 import config
@@ -29,7 +30,7 @@ CATS = [
     ("web", "인터넷에서 찾고 읽기", "검색하고 웹 페이지를 읽어요. 보내지는 않아요.", "allow", ALL),
     ("tools", "연결된 도구 쓰기", "Gemini, 캘린더처럼 따로 연결해 둔 도구를 써요.", "remember", ALL),
     ("apps", "Mac 화면과 앱 다루기", "브라우저를 움직이거나 앱을 열고 화면을 찍어요.", "remember", ALL),
-    ("press", "화면 누르기와 글자 넣기", "AI 가 Mac 화면이나 브라우저를 직접 누르거나 글자를 넣어요. 허용 창을 스스로 누르지 못하게 늘 물어요.", "ask", ["ask", "block"]),
+    ("press", "화면 누르기와 글자 넣기", "AI 가 Mac 화면이나 브라우저를 직접 누르거나 글자를 넣어요. Basic 에서는 매번 묻고, Auto 는 검토 AI 가 정하고, Super 는 묻지 않아요.", "ask", ["ask", "block"]),
     ("send", "바깥으로 보내기", "git push, 메일, 올리기처럼 되돌리기 어려운 일이에요. 보내는 곳마다 따로 기억해요.", "remember", ALL),
     ("install", "프로그램 설치", "새 프로그램이나 꾸러미를 내려받아 설치해요.", "ask", ALL),
     ("tweak", "프로그램 끄기와 Mac 설정 값 바꾸기", "번호로 프로그램을 끄거나, Mac 설정 값(defaults)을 바꾸거나, 늘 켜 둔 프로그램을 다시 켜요. 프로그램·설정마다 따로 기억해요. Claude·plop·바깥 연결은 늘 막아요.", "remember", ["remember", "ask", "block"]),
@@ -659,8 +660,8 @@ def _hub_data_dirs():
     out = {d for d in HUB_DIRS if os.path.basename(d) == "data"}
     try:
         out.add(os.path.realpath(config.DATA))
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return out
 
 
@@ -713,8 +714,8 @@ def _hub_forms(d):
         wd = os.path.realpath(config.work_dir())
         if d.startswith(wd + os.sep):
             out.append(d[len(wd) + 1:])
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return out
 
 
@@ -1481,8 +1482,13 @@ def classify(tool_name, tool_input, work_dir, auto_ok=False, kind="명령"):
             if presses(tool_name, ti):
                 return "press", None  # 누르기와 글자 넣기는 기억하지 않고 늘 묻는다
             return "apps", ["화면:" + tool_name]
+        if READ_TOOL.search(tool_name.rsplit("__", 1)[-1]) and not SECRET.search(str(ti)):
+            return "tools_read", None   # perm-1210 읽기만 하는 연결 도구는 따로 (보기만에서도 쓰고, 묻지 않음)
         return "tools", ["도구:" + tool_name]
     return "command", None
+
+
+READ_TOOL = re.compile(r"^(get|list|read|search|find|fetch|lookup|describe|view|whoami)(_|$)|_readonly$", re.I)
 
 
 def hint(cat, sigs):
@@ -1517,13 +1523,18 @@ def hint(cat, sigs):
 EASY = ("read_out", "write_shop", "write_work", "write_out", "command", "web", "tools", "apps")
 
 
+def _pm():   # perm-1210 권한 단계 하나 (permmode.py). 옛 스위치 셋은 단계에서 읽는다
+    import permmode
+    return permmode
+
+
 def allow_all():
-    return config.get().get("allow_all") is True
+    return _pm().flags()["allow_all"]
 
 
 def allow_every():
     """모두 맡기기 (2026-11-29 사용자 "아예 모든 허용"): 지우기와 Claude·플롭·바깥 연결 끄기만 빼고 묻지 않는다."""
-    return config.get().get("allow_every") is True
+    return _pm().flags()["allow_every"]
 
 
 # 모두 맡기기의 안전선 (2026-11-30 사용자 "모두 허용을 누르면 정말 허용 없이 전부 진행"):
@@ -1567,9 +1578,11 @@ def _every_text_hit(text):
 EVERY_READ_TOOLS = ("Read", "Glob", "Grep", "LS", "NotebookRead")
 
 
-def every_stop(cat, tool_name, tool_input):
+def every_stop(cat, tool_name, tool_input, level=None):
     """모두 맡기기로 묻지 않고 지나갈 요청이 안전선에 걸리면 AI 에게 줄 말(거절), 아니면 None.
-    비밀 파일이 얽힌 것은 늘, 운영 서버 폴더는 읽기만 하는 것이 아니면 거절한다."""
+    비밀 파일이 얽힌 것은 늘, 운영 서버 폴더는 읽기만 하는 것이 아니면 거절한다. Super 는 안전선이 없다(perm-1210)."""
+    if (level or _pm().effective()) == "super":
+        return None
     if cat == "secret":
         return EVERY_SECRET
     if cat == "servers":
@@ -1581,15 +1594,15 @@ def every_stop(cat, tool_name, tool_input):
                 import autoallow
                 if autoallow.readonly(str(ti.get("command") or "")):
                     return None
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         return _every_servers()
     return None
 
 
 # 자동 허용 단계 (2026-11-30 사용자 "권한 허용도 대부분 다음 전부, 고르면 권한무시(클로드)처럼 경고창"):
 # 끔 → 일반 작업(allow_all) → 대부분(allow_most: 설치·바깥으로 보내기·Mac 깊은 설정만 묻기) → 전부(allow_every).
-MOST_ASK = ("send", "install", "system")
+MOST_ASK = ("send", "install", "system", "secret")   # perm-1210 오토: 비밀 파일은 사람에게 묻는다 (욜로는 안전선이 막고 다른 길로)
 LEVEL_FLAGS = {"off": {"allow_all": False, "allow_most": False, "allow_every": False},
                "all": {"allow_all": True, "allow_most": False, "allow_every": False},
                "most": {"allow_all": True, "allow_most": True, "allow_every": False},
@@ -1607,7 +1620,7 @@ ALLOW_LEVELS = [
 
 
 def allow_most():
-    return config.get().get("allow_most") is True
+    return _pm().flags()["allow_most"]
 
 
 def free_level():
@@ -1642,21 +1655,47 @@ def talk_read_dirs():
 
 
 def most_keeps():
-    return [BY_ID[c][1] for c in MOST_ASK] + list(EVERY_KEEPS)
+    return [BY_ID[c][1] for c in MOST_ASK] + [k for k in EVERY_KEEPS if not k.startswith("비밀")]   # perm-1210 오토는 비밀 파일을 묻기로 이미 셈
+
+
+def stop_on():
+    """안전선(every_stop)을 볼 단계인가: 넓은 자동 허용(Auto) 또는 보기만(운영 서버 읽기만 거르기). perm-1210"""
+    return bool(free_level()) or _pm().effective() == "read"
+
+
+def beyond_super(cat, tool_name, tool_input):
+    """Super 라서 지나가는 동작인가 (Auto 였으면 막히거나 물었을 것). 이런 것만 사본·기록을 남긴다. perm-1210"""
+    if cat in ("lifeline", "keybox"):
+        return True
+    if policy(level="all").get(cat, "ask") != "allow":
+        return True
+    return bool(every_stop(cat, tool_name, tool_input, level="all"))
 
 
 def every_stop_text(text):
     """AI 가 글로 묻는 카드(파일·명령·설치·보내기)에 안전선에 걸리는 말이 있으면 AI 에게 줄 말, 아니면 None."""
+    if _pm().effective() == "super":
+        return None
     return _every_text_msg() if _every_text_hit(text) else None
 
 
-def policy(stored=False):
-    """종류 → 방식 (설정에 적힌 것 + 기본값). stored=True 면 전부 허용 모드를 덮어씌우기 전 값."""
+READ_BLOCK = ("write_shop", "write_work", "write_out", "command", "unclear", "install", "tweak", "system", "hub",
+              "send", "outbox", "press", "delete")
+
+
+def policy(stored=False, level=None):
+    """종류 → 방식 (설정에 적힌 것 + 기본값). stored=True 면 단계를 덮어씌우기 전 값. level 을 주면 그 단계로 본다(perm-1210)."""
     conf = config.get().get("permissions")
     conf = conf if isinstance(conf, dict) else {}
-    easy = not stored and allow_all()
-    every = not stored and allow_every()
-    most = not stored and not every and allow_most()
+    lv = level or (None if stored else _pm().effective())
+    fl = _pm().FLAGS.get(lv, {}) if lv else {}
+    if lv in ("basic", "read"):   # perm-1210 Basic·보기만은 plop 기본값으로 (사용자가 정한 표는 Manual 에서만), "허용 안 함"은 남김
+        keep = {k: "block" for k, v in conf.items() if v == "block"}
+        conf = dict(PRESETS["normal"]["modes"])
+        conf.update(keep)
+    easy = bool(fl.get("allow_all"))
+    every = bool(fl.get("allow_every"))
+    most = not every and bool(fl.get("allow_most"))
     out = {}
     for cid, _, _, default, modes in CATS:
         m = conf.get(cid)
@@ -1676,12 +1715,24 @@ def policy(stored=False):
         out["unclear"] = "allow"
     if every and out["send"] != "block":
         out["outbox"] = "allow"
+    if out.get("system") == "allow" and lv != "super":
+        out["system"] = "ask"   # perm-1210 plop 의 권한 설정·관리자 권한은 Auto 까지 묻는다 (스스로 권한을 올리는 길을 막음)
+    out["tools_read"] = "block" if out["tools"] == "block" else "allow"   # 읽기만 하는 연결 도구
+    if lv == "read":   # 보기만: 읽고 찾기만. 운영 서버는 읽기만 지나가게 every_stop 이 거른다
+        for k in READ_BLOCK:
+            out[k] = "block"
+        out["tools"] = "block"
+        out["servers"] = "block" if out["servers"] == "block" else "allow"
+        out["read_out"] = "block" if out["read_out"] == "block" else "allow"   # 보기만은 일하는 자리 밖도 읽기는 묻지 않음
+    if lv == "super":   # Super: 무엇이든 (금지로 둔 것까지)
+        for k in list(out):
+            out[k] = "allow"
     return out
 
 
 def mode(cat):
     if cat in ("lifeline", "keybox"):
-        return "block"  # 설정과 상관없이 막는다
+        return "allow" if _pm().effective() == "super" else "block"  # 설정과 상관없이 막는다 (Super 만 연다, perm-1210)
     return policy().get(cat, "ask")
 
 
@@ -1689,12 +1740,12 @@ def label(cat):
     if cat in BY_ID:
         return BY_ID[cat][1]
     return {"read_work": "작업 폴더 안 읽기", "unclear": "프로그램 실행", "lifeline": "Claude·plop·바깥 연결 끄기", "keybox": "키 보관소 열기",
-            "outbox": "다른 사람에게 보내기"}.get(cat, cat)
+            "outbox": "다른 사람에게 보내기", "tools_read": "연결한 도구(읽기)"}.get(cat, cat)
 
 
 def public(cat):
     """화면과 설정에서 쓰는 종류 이름 (안쪽에서만 쓰는 이름은 가까운 것으로)."""
-    return {"unclear": "command", "read_work": "read_out", "lifeline": "system", "outbox": "send", "keybox": "secret"}.get(cat, cat)
+    return {"unclear": "command", "read_work": "read_out", "lifeline": "system", "outbox": "send", "keybox": "secret", "tools_read": "tools"}.get(cat, cat)
 
 
 # 터미널 명령 카드의 제목 (종류를 알면 "이 명령을 실행해도 될까요" 보다 분명하게 묻는다)
@@ -2068,7 +2119,13 @@ def overview():
         sup = {"on": superpower.on(), "label": superpower.LABEL, "desc": superpower.DESC, "warn": superpower.WARN, "keeps": list(superpower.KEEPS)}
     except Exception:
         sup = None
-    return {"items": items,
+    pmo = _pm().overview()
+    try:
+        base = PRESETS[_pm().PRESET_OF[pmo["level"]]]["modes"]
+        pmo["custom"] = any(pol.get(c) != base.get(c) for c in base)   # 항목을 하나씩 바꿨으면 "사용자 지정"
+    except Exception:
+        pmo["custom"] = False
+    return {"items": items, **pmo,
             **({"super": sup} if sup else {}),
             "modes": [{"id": "allow", "label": "항상 허용"}, {"id": "remember", "label": "처음 한 번만 묻기"},
                       {"id": "ask", "label": "매번 묻기"}, {"id": "block", "label": "금지"}],
@@ -2138,4 +2195,6 @@ def patch(data):
             out["ask_wait_min"] = max(5, min(170, int(data["ask_wait_min"])))
         except (TypeError, ValueError):
             raise ValueError("ask_wait_min 은 분 단위 숫자여야 해요.")
+    pm = _pm().patch(data)   # perm-1210 단계가 원본: 옛 스위치 값은 단계에서 다시 쓴다
+    out.update(pm)   # perm-1210 단계를 바꿔도 Manual 표(permissions)는 그대로 둔다: Basic 은 기본값을, Auto·Super 는 정책을 따로 본다
     return out

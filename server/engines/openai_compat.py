@@ -9,6 +9,7 @@
 대화 내용은 data/run/sessions/ 에 남겨 이어 하기(resume)에 쓴다.
 """
 from __future__ import annotations
+import oops  # c1-1210
 import json, os, re, socket, threading, time, urllib.request, urllib.error, uuid
 
 import config
@@ -28,8 +29,8 @@ class OpenAIRun(Run):
         if r is not None:
             try:
                 r.close()
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
 
     # ---- 대화 저장
     def _sess_path(self, sid):
@@ -122,8 +123,8 @@ class OpenAIRun(Run):
                     c["args"] += f.get("arguments") or ""
         try:
             self.resp.close()
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         yield ("done", (text, [calls[i] for i in sorted(calls)]))
 
     def events(self):
@@ -283,8 +284,8 @@ class OpenAICompat(Engine):
                         out["context"] = max(1, int(v // 1000))
                 if out:
                     out["model"] = name
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         # 모델의 사실은 잘 바뀌지 않는다: 알아냈으면 6시간, 못 알아냈으면 10분 동안 다시 묻지 않는다
         self._card[name] = (out, time.time() + (21600 if out else 600))
         return out

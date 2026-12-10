@@ -21,6 +21,7 @@
 """
 from __future__ import annotations
 
+import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json
 import os
@@ -733,8 +734,8 @@ def norm_path(cand):
     if "%" in s:
         try:
             s = unquote(s)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     s = unicodedata.normalize("NFC", os.path.expanduser(s) if s.startswith("~") else s).rstrip(".,;:)")
     try:
         import worker
@@ -758,8 +759,8 @@ def extra(text, lv="easy"):
         try:
             import voice
             s = voice.say(s)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         s = " ".join(str(s or "").split())
         if s and s not in more:
             more.append(s if len(s) <= MORE_LEN else s[:MORE_LEN - 1].rstrip() + "…")
@@ -791,8 +792,8 @@ def tidy_report(rep, lv="easy"):
             rep["said"] = md_plain(rep["said"], keep)
         for m in rep.get("mine") or []:
             m["title"], m["note"] = one_line(m.get("title") or "", keep), one_line(m.get("note") or "", keep)
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return rep
 
 
@@ -951,8 +952,8 @@ def line_for(store, tid_thread, cache):
                     jr = store.q("SELECT j.* FROM thread_items i JOIN jobs j ON j.id=i.ref WHERE i.thread=? AND i.kind='job' AND j.status='done' ORDER BY j.id DESC LIMIT 1", (t["id"],))
                     if jr:
                         out["result"] = flow._result_line(store, dict(jr[0]))
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
     except Exception:
         out = None
     cache[tid_thread] = out
@@ -1093,8 +1094,8 @@ def install(srv):
                         d["note"] = one_line(d["note"])
                     if d.get("title"):
                         d["title"] = one_line(d["title"])
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
         return out
     store.mine_list = mine_list
 
@@ -1106,8 +1107,8 @@ def install(srv):
             try:
                 own = (d.get("agent") or "") in ("plop", "update", "servers")
                 d["text"] = md_plain(d["text"], keep_paths=not own)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         return d
     store.msg_public = msg_public
 
@@ -1117,8 +1118,8 @@ def install(srv):
         if on():
             try:
                 title, text = one_line(title or ""), one_line(text or "")
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         return raw_notify(kind, title, text, extra)
     store.notify = notify
 
@@ -1148,8 +1149,8 @@ def install(srv):
                         if has_rich_md(raw):
                             it["rich"] = md_rich(raw, keep_paths=kp)
                             it["blocks"] = doc_blocks(raw, keep_paths=kp)[:80]
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
             return items
         dispatch.thread_items = thread_items
     except Exception as e:
@@ -1333,8 +1334,8 @@ def install(srv):
                 conv = mediaout.playable_audio(path, os.path.join(data_dir, "media_cache"))
                 if conv:
                     path, ctype = conv
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         if hasattr(h, "_send_file_range"):
             h._send_file_range(path, ctype, csp=H.HTML_CSP if kind == "html" else getattr(H, "MEDIA_CSP", None))
             return None

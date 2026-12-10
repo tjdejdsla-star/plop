@@ -5,7 +5,8 @@ os.environ.setdefault("HUB_RAM_GATE", "0")
 HUB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 tmp = tempfile.mkdtemp(prefix="hubupd-")
 os.makedirs(tmp + "/plop/작업실"); os.makedirs(tmp + "/data")
-PORT = 8991
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), PYTHONDONTWRITEBYTECODE="1")
 srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 srv.stdout.readline()

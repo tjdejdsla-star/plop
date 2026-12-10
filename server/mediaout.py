@@ -14,6 +14,7 @@
 """
 from __future__ import annotations
 
+import oops  # c1-1210
 import hashlib
 import json
 import os
@@ -71,8 +72,8 @@ def playable_audio(src, cache_dir):
             if r.returncode == 0 and os.path.isfile(tmp) and os.path.getsize(tmp) > 0:
                 os.replace(tmp, out)
                 return out, ctype
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         finally:
             if os.path.exists(tmp):
                 try:
@@ -97,8 +98,8 @@ def norm_path(cand):
     if "%" in s:
         try:
             s = unquote(s)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     s = unicodedata.normalize("NFC", os.path.expanduser(s) if s.startswith("~") else s).rstrip(".,;:)")
     return s
 
@@ -126,8 +127,8 @@ def _default_resolve(cand):
         import server as srv_mod
         if hasattr(srv_mod, "H") and hasattr(srv_mod.H, "_media_file"):
             return srv_mod.H._media_file(cand)
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     try:
         import config, find, worker as worker_mod
         p = norm_path(cand)
@@ -375,8 +376,8 @@ def install(srv):
                 png = H._svg_png(path)
                 if png:
                     path, ctype = png, "image/png"
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         if hasattr(h, "_send_file_range"):
             h._send_file_range(path, ctype)
         else:

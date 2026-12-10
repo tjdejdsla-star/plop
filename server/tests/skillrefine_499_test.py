@@ -209,16 +209,17 @@ check("project_row 가 정제 전 이름(raw_name)으로도 기존 후보를 찾
       (D.project_row(st, "수업 평가") or {}).get("name") == t_names[0])
 # 다른 entry 로 두 번째 일이 들어오면 후보 -> 정식 프로젝트 승격 확인
 e1 = st.add_entry("수행평가 기준표 만들기", "hub")
-j1 = st.add_job(e1, "수행평가 기준표 만들기", "수행평가 기준표 만들기", "수업 준비", [], body="수행평가 채점 루브릭 작성")
+j1 = st.add_job(e1, "수행평가 기준표 만들기", "수행평가 기준표 만들기", "글쓰기", [], body="수행평가 채점 루브릭 작성")
 D.on_item(st, j1, {"topic": "수업 평가", "topic_about": "학생 수업 평가 기준"}, {"topic": "수업 평가", "title": "수행평가 기준표 만들기", "body": "수행평가 채점 루브릭 작성"}, {"id": e1})
 e2 = st.add_entry("서술형 배점표 수정", "hub")
-j2 = st.add_job(e2, "서술형 배점표 수정", "서술형 배점표 수정", "수업 준비", [], body="서술형 등급 배점표 수정")
+j2 = st.add_job(e2, "서술형 배점표 수정", "서술형 배점표 수정", "글쓰기", [], body="서술형 등급 배점표 수정")
 D.on_item(st, j2, {"topic": "수업 평가", "topic_about": ""}, {"topic": "수업 평가", "title": "서술형 배점표 수정", "body": "서술형 등급 배점표 수정"}, {"id": e2})
 promoted = st.q("SELECT name, state FROM projects WHERE name=?", (t_names[0],))[0]
 check("같은 갈래가 두 번째로 오면 정제된 후보가 정식 프로젝트(on)로 승격", promoted["state"] == "on", dict(promoted))
 
 print("5. 서버 API 통합 시험 (/skills, /skills/refine, /projects, /projects/cards)")
-PORT = 8997
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
 os.makedirs(WORK + "/작업실", exist_ok=True)

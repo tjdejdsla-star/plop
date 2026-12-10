@@ -8,7 +8,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 HOOK = HUB + "/tools/ai_hook.py"
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub1116-"))
-PORT = 8964
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
@@ -90,13 +91,13 @@ srv.stdout.readline()
 try:
     print("1. 밖 세션의 허락 요청이 카드로 온다")
     check("버전 1.11.6 이상", tuple(int(x) for x in call("/health")[1]["version"].split(".")[:3]) >= (1, 11, 6))
-    call("/permissions", {"preset": "free"})   # 플롭의 일은 거의 다 묻지 않고 지나가는 설정
+    call("/permissions", {"preset": "normal"})   # perm-1210 매뉴얼: 밖 세션의 허락 요청은 카드로 (오토는 조심할 일만 카드)
     p = start_hook("Bash", {"command": "npm test", "description": "고친 것이 맞는지 시험을 돌려 보려고"})
     c = wait_for(lambda: next((a for a in asks() if a.get("src")), None))
     check("맡기기 설정이어도 카드가 뜬다 (스스로 허용하지 않는다)", c is not None and p.poll() is None)
     check("어느 AI 의 어느 폴더인지 온다", c["src"] == {"app": "claude", "label": "Claude", "where": "hub-ios", "cwd": c["src"]["cwd"], "mode": "default"} and c["from"] == "Claude 세션 · hub-ios")
     check("풀이 네 가지가 온다", c.get("say") == "고친 것이 맞는지 시험을 돌려 보려고" and c.get("does") == ["시험 돌리기 (npm)"] and c.get("if_yes") and "거절했다고 알려요" in c.get("if_no", ""))
-    check("왜 묻는지에 밖 세션이라고 적힌다", "플롭 밖" in c.get("why", "") and "Claude" in c["why"])
+    check("왜 묻는지에 밖 세션이라고 적힌다", "plop 밖" in c.get("why", "") and "Claude" in c["why"])  # polish-1210 voice-1203 앱 이름 'plop'(플롭 밖→plop 밖)
     check("'앞으로 묻지 않기'와 기억하기가 없다", "can_always" not in c and "remember" not in c and "job" not in c)
     check("남은 시간이 온다", 28 <= c.get("left_min", 0) <= 30)
     call("/ask/%d" % c["id"], {"allow": True, "remember": True})
@@ -163,6 +164,7 @@ try:
     time.sleep(2.6)
 
     print("5. 플롭이 맡긴 일은 예전 그대로")
+    call("/permissions", {"preset": "free"})   # perm-1210 오토
     made = call("/internal/asks", {"tool_name": "Bash", "tool_input": {"command": "npm test"}})[1]
     check("맡기기 설정에서는 묻지 않고 지나간다", made.get("status") == "allowed")
     check("끄는 명령은 여전히 카드 없이 거절", call("/internal/asks", {"tool_name": "Bash", "tool_input": {"command": "pkill -f claude"}})[1].get("status") == "denied")

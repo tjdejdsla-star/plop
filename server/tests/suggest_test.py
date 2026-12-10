@@ -7,7 +7,8 @@ import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hubsug-"))
-PORT = 8981
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
 FAKE = tmp + "/answer.txt"
@@ -27,7 +28,7 @@ ok_n = 0
 ANSWER = """찾아봤어요.
 ```json
 {"items":[
- {"title":"미술 수업에 쓰는 생성형 AI 사례 <모음>","why":"수업 준비에 바로 쓸 만해요","url":"https://www.example.com/art-ai?utm_source=x","source":"예시 블로그","kind":"글","topic":"미술 수업"},
+ {"title":"미술 수업에 쓰는 생성형 AI 사례 <모음>","why":"발표 준비에 바로 쓸 만해요","url":"https://www.example.com/art-ai?utm_source=x","source":"예시 블로그","kind":"글","topic":"미술 수업"},
  {"title":"Claude Code 새 기능 정리 영상","why":"요즘 쓰시는 도구라서요","url":"https://youtu.be/abc123","source":"유튜브","kind":"영상","topic":"AI 도구"},
  {"title":"같은 글 다른 꼬리","why":"","url":"https://example.com/art-ai/","source":"예시","kind":"글","topic":"미술 수업"},
  {"title":"주소 없는 것","why":"","url":"javascript:alert(1)","kind":"글"},

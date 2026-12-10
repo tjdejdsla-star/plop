@@ -113,7 +113,7 @@ README_APP = """plop {ver}
   3. 아이폰 plop 앱으로 이 Mac 을 연결합니다.
 
 먼저 있어야 하는 것
-  - macOS 13 이상
+  - macOS 13 이상, Apple 칩(M1 이후) Mac
   - 쓰고 싶은 AI 도구 하나 이상: Claude Code(claude), Gemini CLI(gemini), Codex(codex) 중 깔린 것을 저절로 찾아요.
 
 새 판으로 바꾸기·지우기

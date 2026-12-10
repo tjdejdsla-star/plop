@@ -67,7 +67,8 @@ pf = handoff.baton_preface(D, 5)
 check("바통 머리말: 새로 시작·결과물 아님·카드 내용", pf.startswith("[바통 받은 일]") and "새로 시작" in pf and "'파일:' 줄에 적지 않는다" in pf and "[바통] 일 5" in pf and pf.rstrip().endswith("[바통 끝]"))
 
 print("3. 실제 서버: 끝난 일마다 바통, 이어서 시키기가 쌓이면 바통만 들고 새로 시작")
-PORT = "8938"
+import _kit  # a2-1210: 빈 포트
+PORT = str(_kit.free_port())
 LOG = tmp + "/prompts.jsonl"
 wrap = tmp + "/claude_wrap.py"
 with open(wrap, "w", encoding="utf-8") as f:

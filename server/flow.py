@@ -30,6 +30,7 @@ state 에 inbox = {"count", "new"} 와 mine[].kind(mine|check) 를 싣는다.
 """
 from __future__ import annotations
 
+import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json, os, re, sys, threading, time
 
@@ -97,8 +98,8 @@ def plain(s, n=None):
     try:
         import dispatch
         t = dispatch._OUTER_PATH.sub("", t)
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     t = " ".join(t.split()).strip(" ·:-|")
     if n and len(t) > n:
         t = t[:n - 1].rstrip() + "…"
@@ -148,8 +149,8 @@ def mine_kind(row):
         import drafts
         if r.get("job_id") and r.get("title") == drafts.PICK_TITLE:
             return "check"
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return "mine"
 
 
@@ -182,8 +183,8 @@ def _need(store, jobs, fam):
             if rec and rec.get("state") == "open" and rec.get("items"):
                 return {"kind": "pick", "text": "시안 %d개 가운데 하나를 골라 주세요" % len(rec["items"]), "acts": [],
                         "open": "drafts", "ref": "job:%d" % j["id"], "step": "시안 고르기"}
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     if ship:
         a, m = ship
         what = plain((m.get("does") or [""])[0] or a["what"], 60)
@@ -206,8 +207,8 @@ def _need(store, jobs, fam):
             import drafts
             if r["title"] == drafts.PICK_TITLE:
                 continue   # 시안 고르기는 위에서(기록이 닫혔으면 남은 할 일일 뿐)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         if newest > float(r["created"] or 0) + 1:
             continue   # 이 부탁 뒤에 이 줄에서 새 일을 맡겼다(고칠 곳을 말했다): 그 일이 이어 받는다
         need = check_need(r)
@@ -301,7 +302,7 @@ def check_need(r):
         need["show"] = show[:4]
     if where:
         need["where"] = where
-        need["note"] = where.get("how")   # 옛 앱
+        need["note"] = where.get("how")   # 옛 앱  COMPAT(note 대신 how 를 읽는 앱만 남으면 지움)
     return need
 
 
@@ -327,8 +328,8 @@ def job_show(store, jid):
             pairs = H._shots([int(jid)]).get(int(jid))
             if pairs:
                 one["shots"] = H._shots_public(int(jid), pairs)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         got = H._result_file(path) if path else None
         if not got and path and hasattr(H, "_media_file"):
             got = H._media_file(path)
@@ -339,8 +340,8 @@ def job_show(store, jid):
             try:
                 if H._explain_file(path):
                     one["explain"] = "/done/%s/explain" % jid
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         show, _log = readable.show_for(one, rep, H)
     except Exception as e:
         sys.stderr.write("[hub] flow show: %s %s\n" % (type(e).__name__, str(e)[:120]))
@@ -407,8 +408,8 @@ def sofar_rewrite(store, tid, ask):
         rep = {}
         try:
             rep = dispatch._report(j)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         h = plain(rep.get("head") or j.get("summary") or j.get("title"), 140)
         if h:
             lines.append("- %s: %s" % (plain(j.get("title"), 30), h))
@@ -426,8 +427,8 @@ def sofar_rewrite(store, tid, ask):
     try:
         import voice
         s = voice.say(s)
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     s = plain(s, 200)
     if not s:
         return None
@@ -461,7 +462,7 @@ def _steps(jobs, need, appfix_wait):
         cut = len(out) - (STEPS_MAX - 1)
         head = out[:cut]
         if all(x["s"] == "d" for x in head):
-            out = [{"t": "%d걸음 끝남" % len(head), "s": "d"}] + out[cut:]
+            out = [{"t": "%d단계 끝남" % len(head), "s": "d"}] + out[cut:]
         else:
             out = out[-STEPS_MAX:]
     return out
@@ -548,8 +549,8 @@ def seen(store, tid):
             if store.q("SELECT 1 FROM done WHERE job_id=? AND fresh=1", (j["id"],)):
                 _raw_done_seen(store)(j["id"])
                 cleared.append(j["id"])
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     store.changed()
     return {"ok": True, "id": int(tid), "seen_at": now, "cleared": cleared}
 
@@ -634,8 +635,8 @@ def news(store, n=30):
             out.append({"kind": "msg", "id": m["id"], "agent": m.get("agent"), "who": store.agent_label(m.get("agent")),
                         "text": plain(m.get("text"), 160), "day": m.get("day"), "at": m.get("at"),
                         "waiting": bool(m.get("waiting")), "unread": bool(m.get("unread"))})
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     try:
         today = time.strftime("%Y-%m-%d")
         for m in store.mine_list():
@@ -645,8 +646,8 @@ def news(store, n=30):
             if due.get("day") and due["day"] <= today:
                 out.append({"kind": "due", "id": m["id"], "text": plain(m.get("title"), 60), "day": due["day"], "at": due.get("time") or "",
                             "late": due["day"] < today})
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     out.sort(key=lambda x: (x.get("day") or "", x.get("at") or ""), reverse=True)
     return out[:n]
 
@@ -716,8 +717,8 @@ def appfix_in(store, jid, build=None):
         if t:
             _send(store, "done", plain(t.get("title"), 60), tail, {"id": int(jid), "level": 4, "open": "thread:%d" % tid,
                                                                  "thread": tid, "nid": "done-%d" % int(jid), "flow": True})
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return af[k]
 
 
@@ -1134,8 +1135,8 @@ def sort_items(store):
     try:
         import drafts
         rows = [r for r in rows if r["title"] != drafts.PICK_TITLE]
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return rows
 
 
@@ -1221,7 +1222,7 @@ def step_pos(steps):
     """걸음 목록 → {"step_i", "step_n", "step_t"} (접힌 "N걸음 끝남"도 셈에 넣는다). 걸음이 없으면 {}."""
     total, items = 0, []
     for s in steps or []:
-        m = re.match(r"^(\d+)걸음 끝남$", s.get("t") or "") if s.get("s") == "d" and "job" not in s else None
+        m = re.match(r"^(\d+)(?:걸음|단계) 끝남$", s.get("t") or "") if s.get("s") == "d" and "job" not in s else None   # COMPAT(12-10 앞 '걸음' 기록, 2027-01 지나면 '걸음' 뺌)
         if m:
             total += int(m.group(1))
             continue
@@ -1266,8 +1267,8 @@ def flow_items(store, tid, items):
             f = dispatch.ai_family(j.get("engine"), j.get("model"))
             if f and f != "tool":
                 st["ai"] = f
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         add.append(st)
     fam = _family(store, jobs)
     if fam:
@@ -1291,8 +1292,8 @@ def flow_items(store, tid, items):
                     k = str(rec["picked"])
                     add.append({"kind": "answer", "t": "시안 고르기 · %s" % (k + "안" if k.isdigit() or len(k) == 1 else k),
                                 "at": float(rec["picked_at"]), "ref": "job:%d" % j["id"]})
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         ids = [j["id"] for j in jobs]
         for r in store.q("SELECT * FROM mine WHERE status='done' AND kind='check' AND done_at IS NOT NULL AND job_id IN (%s)" % ",".join("?" * len(ids)), tuple(ids)):
             add.append({"kind": "answer", "t": "%s · 좋아요" % plain(r["title"], 24), "at": float(r["done_at"]), "ref": "mine:m%d" % r["id"]})
@@ -1507,7 +1508,7 @@ def install(srv):
     if not (config.get().get("flow") or {}).get("hide_off"):
         threading.Thread(target=hide_loop, daemon=True, name="flow-hide").start()
 
-    # 끝낸 일 '확인'(옛 앱)을 열면 그 줄도 열어 본 것으로
+    # 끝낸 일 '확인'(옛 앱)을 열면 그 줄도 열어 본 것으로  COMPAT('확인' 화면 없는 앱만 남으면 지움)
     raw_seen = store.done_seen
     store._flow_raw_done_seen = raw_seen
 
@@ -1519,8 +1520,8 @@ def install(srv):
                 r = store.q("SELECT j.id FROM thread_items i JOIN jobs j ON j.id=i.ref WHERE i.thread=? AND i.kind='job' ORDER BY j.id DESC LIMIT 1", (tid,))
                 if r and r[0]["id"] == int(job_id):
                     store.x("UPDATE threads SET seen_at=? WHERE id=?", (_now(), tid))
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         return out
     store.done_seen = done_seen
 
@@ -1528,8 +1529,8 @@ def install(srv):
     def finish_pre(jid, summary, path, result_text=None):
         try:
             appfix_check(store, jid, work_dir)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
 
     def finish_post(_out, jid, summary, path, result_text=None):
         try:

@@ -9,6 +9,7 @@
 설정(data/config.json 의 "find"): roots(찾는 폴더들), skip(건너뛸 경로 정규식 목록), photos(true 면 사진 보관함도), days(말이 없을 때 볼 날 수)
 """
 from __future__ import annotations
+import oops  # c1-1210
 import threading
 import base64
 import hashlib
@@ -238,8 +239,8 @@ def _mdfind(p, root_list, cap=2500, budget=4.0):
             timer.cancel()
             try:
                 proc.kill()
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
     return out
 
 
@@ -514,8 +515,8 @@ def attach(paths, work_dir=None):
                 subprocess.run(["/usr/bin/sips", "-s", "format", "jpeg", dst, "--out", jpg], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
                 if os.path.isfile(jpg) and os.path.getsize(jpg) > 0:
                     dst = jpg
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         lines.append("- 사진: %s (%s에 찍음)" % (dst, day_text(at)))
     if not lines:
         return ""

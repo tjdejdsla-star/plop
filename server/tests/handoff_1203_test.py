@@ -203,7 +203,7 @@ names = ["swift-lsp@o", "swiftui-pro@s", "impeccable@i", "kordoc@k", "caveman@c"
 pk = kit.pick_plugins({"title": "아이폰 앱 서랍 고치기", "need": "code"}, "", names, {})
 check("앱 일은 Swift 플러그인만(+코드 일의 보안 안내)", set(pk) == {"swift-lsp@o", "swiftui-pro@s", "security-guidance@o"}, pk)
 check("조사 일은 플러그인 없이", kit.pick_plugins({"title": "요즘 AI 뉴스 조사", "need": "research"}, "", names, {}) == [])
-s = json.loads(kit.plugin_settings({"title": "가정통신문 hwp"}, "", names, {"user_plugins": True}))   # bundle-1210
+s = json.loads(kit.plugin_settings({"title": "가정통신문 hwp"}, "", names, {"user_plugins": True}))   # polish-1210: 기본이 꾸러미 방식(bundle-1210)이 돼서, 켜 둔 플러그인 고르기는 예전 방식(user_plugins)일 때만
 check("켜 둔 것 가운데 고른 것만 true, 나머지 false", s["enabledPlugins"]["kordoc@k"] is True and s["enabledPlugins"]["context-mode@c"] is False and len(s["enabledPlugins"]) == len(names), s)
 check("설정 off 면 예전 그대로", kit.plugin_settings({}, "", names, {"off": True}) is None)
 check("캘린더 일만 claude.ai 커넥터", kit.claudeai_on({"title": "내일 일정 캘린더에 넣어 줘"}, "", None, {}) and not kit.claudeai_on({"title": "표 만들기"}, "", None, {}))

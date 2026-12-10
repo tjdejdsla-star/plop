@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """줄 안에서 이어 말하면 그 말 바로 아래에 답하고, 그 아래에 일의 진행을 단다 (talkreply-1204).
 
-계기(2026-12-04 08:03 사용자, 아이폰 줄 화면 "플랜트덱 금박 은은하게 빛나게 하기"):
+계기(2026-12-04 08:03 사용자, 아이폰 줄 화면 "식물 카드 금박 은은하게 빛나게 하기"):
   결과 아래에 "로고말고 카드 금박에 적용해줘 옆면도"라고 이어 말했는데 plop 이 그 아래에 아무 답도 하지 않고
   맨 위 걸음 줄에 일만 하나 더 붙였다. 바라는 것은 Claude 앱처럼: 말 → 바로 아래 짧은 답 한 줄
   ("~할게요") → 그 아래 맡은 일 이름이 진행 점(하는 중·기다림·끝남)과 함께.
@@ -33,6 +33,7 @@
 """
 from __future__ import annotations
 
+import oops  # c1-1210
 import json
 import re
 import sys
@@ -240,8 +241,8 @@ def round_steps(store, j, want_wait=False):
                 proc = dispatch.job_process(j)
                 if proc:
                     st["now"] = proc[-1]
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         elif s == "failed" or (s == "canceled" and (j.get("summary") or j.get("path"))):
             st["s"], st["at"] = "d", float(j.get("finished") or r["start"])
             if s == "failed":
@@ -256,8 +257,8 @@ def round_steps(store, j, want_wait=False):
             f = dispatch.ai_family(j.get("engine"), j.get("model"))
             if f and f != "tool":
                 st["ai"] = f
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         out.append((r["start"], st))
     return out
 
@@ -587,8 +588,8 @@ def install(srv):
             if done and isinstance(extra, dict) and isinstance(extra.get("ack"), dict) and extra["ack"].get("text") \
                     and is_relay(text) and not failed:
                 text = extra["ack"]["text"]
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         return raw_set_talk(tid, text, done=done, failed=failed, quiet=quiet, extra=extra)
     store.set_talk = set_talk
 
@@ -617,7 +618,7 @@ def install(srv):
     def wrap_one(raw):
         def r_one(h, qs, tid):
             v = (qs.get("steps") or [""])[0] if isinstance(qs, dict) else ""
-            tl.steps2 = str(v) in ("2", "3")
+            tl.steps2 = str(v) in ("2", "3")   # COMPAT(steps=2 를 안 보내는 옛 앱엔 w·m 을 뺌)
             try:
                 return raw(h, qs, tid)
             finally:

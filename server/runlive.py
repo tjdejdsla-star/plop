@@ -15,6 +15,8 @@ plop 이 다시 켜지면 store._recover 가 adoptable() 로 살아 있는(또�
 worker 가 같은 파일을 처음부터 다시 읽어 이어받는다. 표준 라이브러리만 쓴다.
 """
 from __future__ import annotations
+import oops  # c1-1210
+import safefile  # a1-1210
 import json, os, shutil, signal, subprocess, time
 
 WRAP = 'IN="$1"; OUT="$2"; ERR="$3"; RC="$4"; shift 4; "$@" < "$IN" > "$OUT" 2> "$ERR"; echo $? > "$RC.tmp" && mv "$RC.tmp" "$RC"'
@@ -132,10 +134,7 @@ def spawn(data_dir, jid, cmd, stdin_text, env, cwd, extra=None):
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          cwd=cwd, env=env, start_new_session=True)
     meta = dict(extra or {}, pid=p.pid, lstart=_lstart(p.pid), started=time.time(), cmd0=os.path.basename(str(cmd[0])))
-    tmp = os.path.join(d, "meta.json.tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(meta, f, ensure_ascii=False)
-    os.replace(tmp, os.path.join(d, "meta.json"))
+    safefile.write_json(os.path.join(d, "meta.json"), meta)
     return Live(d, meta, p)
 
 
@@ -237,8 +236,8 @@ class Live:
         except Exception:
             try:
                 os.kill(self.pid, sig)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
 
     def sweep(self):
         """끝난 뒤 AI 가 띄워 두고 간 딸린 프로그램(MCP 서버, 개발 서버)이 남아 있으면 무리째 끈다.
@@ -262,8 +261,8 @@ class Live:
         if self.popen is not None:
             try:
                 self.popen.wait(timeout=1)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
 
 
 def sweep_old(data_dir, keep_sec=3 * 86400):

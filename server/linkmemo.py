@@ -16,6 +16,7 @@
 """
 from __future__ import annotations
 
+import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import html as _html
 import ipaddress
@@ -534,8 +535,8 @@ def programs(store=None, limit=24):
                 trows = store.q("SELECT title FROM threads WHERE project=? AND state!='hidden' ORDER BY updated DESC LIMIT 2", (r["name"],))
                 ts = [_one(t["title"], 28) for t in trows if t["title"]]
                 add(r["name"], r["about"] or "", src="hub", threads=ts)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
 
     for g in _guide_programs():
         add(g["name"], g["about"], src="guide")
@@ -955,8 +956,8 @@ def save_memo(store, *, url="", kind=None, title="", source="", summary="", inte
             row = store.q("SELECT * FROM memos WHERE id=?", (existing["id"],))[0]
             try:
                 store.changed()
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             return {"ok": True, "updated": True, "item": public(row, store)}
 
         mid = store.x(
@@ -973,8 +974,8 @@ def save_memo(store, *, url="", kind=None, title="", source="", summary="", inte
         row = store.q("SELECT * FROM memos WHERE id=?", (mid,))[0]
         try:
             store.changed()
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         return {"ok": True, "updated": False, "item": public(row, store)}
 
 
@@ -1019,8 +1020,8 @@ def edit_memo(store, mid, **fields):
         store.x("UPDATE memos SET %s WHERE id=?" % ",".join(sets), tuple(args) + (int(mid),))
         try:
             store.changed()
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     return {"ok": True, "item": get_memo(store, int(mid), full=False)}
 
 
@@ -1333,20 +1334,20 @@ def apply_memo(store, worker, mid, program=None, line=None, note=None, proposal_
         try:   # brief-514 메모에서 '적용하기'로 맡긴 일은 이미 고른 것이라 시작 전 카드를 다시 내지 않는다
             import brief as _brief
             _brief.skip(store, jobs)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         # 대상이 plop 자체이고 fix_mode 가 켜져 있으면 플롭 고치기로 표시
         if prog.lower() in ("plop", "플롭") and hasattr(worker, "fix_mode") and worker.fix_mode():
             for jid in jobs:
                 try:
                     worker._mark_fix(jid, "hub")
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
         if jobs and hasattr(worker, "wake"):
             try:
                 worker.wake.set()
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
     except Exception as e:
         sys.stderr.write("[hub] linkmemo apply: %s\n" % type(e).__name__)
         return {"ok": False, "why": "적용 일을 올리지 못했어요.", "say": "적용 일을 올리지 못했어요. 잠시 뒤 다시 시도해 주세요."}
@@ -1363,8 +1364,8 @@ def apply_memo(store, worker, mid, program=None, line=None, note=None, proposal_
     )
     try:
         store.changed()
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     updated = get_memo(store, m["id"], full=False)
     say = ("%s에 적용하는 일로 맡겼어요: %s" % (prog, _one(plan_line, 50))) if prog else ("적용하는 일로 맡겼어요: %s" % _one(plan_line, 50))
     return {"ok": True, "item": updated, "jobs": jobs, "say": say}
@@ -1577,7 +1578,7 @@ def handle_command(store, worker, cmd):
     if op == "list_apply":
         items = [it for it in search_memos(store, action="apply", limit=12) if not it.get("applied")]
         if not items:
-            return {"say": "아직 적용을 기다리는 링크 제안이 없어요. 링크를 보내시면 진행 중인 프로그램에 쓸 수 있는 방법을 먼저 제안해 드려요."}
+            return {"say": "아직 적용을 기다리는 링크 제안이 없어요. 링크를 보내시면 진행 중인 프로그램에 쓸 수 있는 방법을 먼저 제안할게요."}
         return {"say": _fmt_list(items, "진행 중인 프로그램에 적용해 볼 만한 링크 제안 %d개예요." % len(items))}
 
     if op == "search":
@@ -1859,8 +1860,8 @@ def install(store, worker, routes, bad):
         def state_plus(out):
             try:
                 out.update(extra_state())
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         hooks.post(store, "state", state_plus, by="linkmemo")
 
     def r_list(h, qs):

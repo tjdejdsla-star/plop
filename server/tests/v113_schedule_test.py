@@ -8,7 +8,8 @@ from datetime import datetime, timedelta
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub113-"))
-PORT = 8973
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
@@ -107,7 +108,7 @@ r = f("날씨 알려 줘 내일 아침 8시")
 check("때가 글 끝에 있어도 알아듣는다", r and r["next"] == datetime(2026, 11, 29, 8, 0) and r["rest"] == "날씨 알려 줘")
 r = f("월요일이랑 목요일마다 8시에 알려 줘")
 check("요일 여럿", r and r["rule"]["days"] == [0, 3] and r["rest"] == "알려 줘")
-r = f("매주 화목 8시에 수업 준비물 알려 줘")
+r = f("매주 화목 8시에 글쓰기물 알려 줘")
 check("매주 화목", r and r["rule"]["days"] == [1, 3])
 check("오전·오후를 안 말한 9시는 지난 오전 대신 오늘 밤 9시", f("9시에 뉴스 정리해 줘")["next"] == datetime(2026, 11, 28, 21, 0))
 check("3시는 오후 3시", f("3시에 뉴스 정리해 줘")["next"] == datetime(2026, 11, 28, 15, 0))
@@ -147,6 +148,10 @@ def _h():
 
 
 srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+# polish-1210 포트(8973)를 v113_test·v116_drafts 시험도 써서 잡혀 있으면 서버는 다음 포트로 켜지고, 남의 서버에 물을 수 있었다 → 실제로 연 포트(data/port)로
+_pf = wait_for(lambda: os.path.exists(tmp + "/data/port") and open(tmp + "/data/port").read().strip(), 15)
+if _pf:
+    BASE = "http://127.0.0.1:%d" % int(_pf)
 check("서버가 켜진다", wait_for(_h, 15))
 try:
     print("4. 받은 글에서 예약을 적는다")
@@ -231,7 +236,7 @@ try:
     m = wait_for(lambda: next((x for x in plop_msgs() if x["text"].startswith("알림: 열쇠 반납")), None), 10)
     check("때가 되면 메신저의 플롭이 알림을 보낸다 (읽지 않음 표시)", m is not None and m.get("unread") and m["kind"] == "alert")
     check("알림에는 AI 를 쓰지 않는다", db("SELECT COUNT(*) FROM runs")[0][0] == runs0 and not state()["jobs"])
-    check("플롭이 메신저에 보이고 빠른 단추가 있다", any(a["id"] == "plop" and a["label"] == "플롭" and len(a.get("commands") or []) == 2 for a in state()["agents"]))
+    check("플롭이 메신저에 보이고 빠른 단추가 있다", any(a["id"] == "plop" and a["label"] == "plop" and len(a.get("commands") or []) == 2 for a in state()["agents"]))  # polish-1210 voice-1203 앱 이름 'plop'(이름표 플롭→plop)
     db("UPDATE sched SET next=? WHERE id=?", (time.time() - 1, sid1))   # "날씨 알려 줘"
     m = wait_for(lambda: next((x for x in plop_msgs() if x["text"].startswith("예약한 것: 날씨 알려 줘")), None), 30)
     check("예약한 물음의 답은 대화에 쓰이고 메신저로도 온다", m is not None and len(m["text"]) > 30)

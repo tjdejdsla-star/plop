@@ -9,7 +9,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 sys.path.insert(0, HUB)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub-super-"))
-PORT = 8967
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
@@ -80,19 +81,21 @@ try:
     su = (j.get("job") or j).get("super") or {}
     check("일 화면에 쓴 횟수와 곳이 보인다", su.get("count") == 2 and any("elsewhere" in x.get("where", "") for x in su.get("places", [])))
 
-    print("3. 켜도 그대로 막는 것")
+    print("3. 울트라는 무엇이든 통과하고, 고치기·지우기 전 사본을 남긴다 (perm-1210)")
+    os.makedirs(WORK + "/작업실/tmp", exist_ok=True)
+    open(WORK + "/작업실/tmp/keep.txt", "w").write("keep")
     r = ask(jid, "Read", {"file_path": WORK + "/.env"})
-    check("비밀 파일은 통과시키지 않는다", r.get("status") != "allowed")
+    check("비밀 파일도 통과", r.get("status") == "allowed")
     r = ask(jid, "Bash", {"command": "rm -rf " + WORK + "/작업실/tmp"})
-    check("지우기는 통과시키지 않는다", r.get("status") != "allowed")
-    r = ask(jid, "Bash", {"command": "pkill -f claude"})
-    check("Claude 끄기는 통과시키지 않는다", r.get("status") != "allowed")
+    check("지우기도 통과", r.get("status") == "allowed")
+    bk = os.path.join(tmp, "data", "super", "backup")
+    check("지우기 전 사본이 남는다", any("keep.txt" in fs for _, _, fs in os.walk(bk)))
     r = ask(jid, "Bash", {"command": "sudo pmset -a sleep 0"})
-    check("시스템 바꾸기는 통과시키지 않는다", r.get("status") != "allowed")
+    check("시스템 바꾸기도 통과", r.get("status") == "allowed")
     r = ask(None, "Write", {"file_path": tmp + "/elsewhere/c.txt", "content": "x"})
     check("plop 일이 아닌 요청에는 쓰지 않는다", not r.get("super"))
     j = call("/jobs/%d" % jid)[1]
-    check("막힌 것은 쓴 곳에 남지 않는다", ((j.get("job") or j).get("super") or {}).get("count") == 2)
+    check("울트라로 지나간 것이 쓴 곳에 남는다", ((j.get("job") or j).get("super") or {}).get("count", 0) >= 4)
 
     call("/permissions", {"super_mode": False})
     check("끄면 다시 꺼짐", call("/internal/super")[1].get("on") is False)

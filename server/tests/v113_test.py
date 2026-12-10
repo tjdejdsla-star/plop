@@ -7,7 +7,8 @@ import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub113-"))
-PORT = 8973
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
 ARGS = tmp + "/argv.log"
@@ -44,7 +45,10 @@ if "--strict-mcp-config" not in a:
     tools += ["mcp__blender__execute_code"]
     servers.append({"name": "blender", "status": "connected"})
 out({"type": "system", "subtype": "init", "session_id": "s1", "tools": tools, "mcp_servers": servers})
-prompt = sys.stdin.read()
+if "--input-format" in a and a[a.index("--input-format") + 1] == "stream-json":   # polish-1210 talkfast-1203 켜 둔 대화는 stdin 을 닫지 않음 → 첫 줄만 읽음 (fake_claude.py 와 같게)
+    prompt = sys.stdin.readline()
+else:
+    prompt = sys.stdin.read()
 fmt = a[a.index("--output-format") + 1] if "--output-format" in a else "json"
 U = {"input_tokens": 10, "output_tokens": 20, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
 if fmt == "json":
@@ -199,7 +203,7 @@ n = K.put("cloud", [{"id": "a", "name": "화면 다듬기", "state": "working", 
                     "이상한 줄", {"id": "e"}], every=10800)
 s = K.summary()
 check("모양이 맞는 줄만 받는다", n == 4)
-check("답을 기다리는 것이 맨 앞", s["items"][0]["name"] == "로컬 모델 쓸 때만 켜기" and s["items"][0]["state"] == "wait" and s["items"][0]["note"] == "확인 기다림")
+check("답을 기다리는 것이 맨 앞", s["items"][0]["name"] == "로컬 모델 쓸 때만 켜기" and s["items"][0]["state"] == "wait" and s["items"][0]["note"] == "내 차례")   # state1-1210
 check("세어 준다", (s["total"], s["busy"], s["wait"], s["idle"]) == (3, 1, 1, 1) and not s["stale"])
 check("끝난 지 하루 넘은 것은 뺀다", all(x["name"] != "오래전에 끝난 일" for x in s["items"]))
 check("글자로 받은 시각을 읽는다", 290 <= next(x for x in s["items"] if x["name"] == "화면 다듬기")["moved"] <= 320)
@@ -208,7 +212,7 @@ check("세션 목록과 같은 모양", {"id", "name", "where", "state", "moved"
 old = K.summary(now + 8 * 3600)
 check("소식이 오래되면 '일하는 중'을 믿지 않고 낡았다고 표시", old["busy"] == 0 and old["stale"] is True)
 check("사흘 소식이 없으면 버린다", K.summary(now + 4 * 86400)["total"] == 0)
-check("글", "클라우드 작업 3개" in K.text() and "내 답을 기다리는 중 1개" in K.text())
+check("글", "클라우드 작업 3개" in K.text() and "내 차례 1개" in K.text())
 for bad in (("나쁜 이름!", []), ("cloud", "글")):
     try:
         K.put(*bad)
@@ -223,6 +227,10 @@ K.forget("cloud")
 
 srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
+try:   # polish-1210 포트(8973)를 v113_schedule·v116_drafts 시험도 써서 잡혀 있으면 서버는 다음 포트로 켜진다 → 실제로 연 포트(data/port)로 묻는다
+    BASE = "http://127.0.0.1:%d" % int(open(tmp + "/data/port").read().strip())
+except (OSError, ValueError):
+    pass
 try:
     print("5. 서버: 연결 상태와 가벼운 길")
     code, c = call("/connectors")
@@ -310,7 +318,7 @@ try:
     check("Mac 안에서는 열쇠 없이 받는다", code == 200 and r == {"ok": True, "count": 2})
     c = call("/state")[1].get("cloud")
     check("state.cloud 에 세어 온다", c and (c["total"], c["busy"], c["wait"]) == (2, 1, 1) and c["stale"] is False)
-    check("화면에 쓸 한 줄과 목록", c["line"].startswith("클라우드 2개 · 일하는 중 1개 · 답 기다림 1개") and len(c["items"]) == 2)
+    check("화면에 쓸 한 줄과 목록", c["line"].startswith("클라우드 2개 · 일하는 중 1개 · 내 차례 1개") and len(c["items"]) == 2)
     check("GET /cloud 에 목록이 온다", call("/cloud")[1]["items"][0]["name"] == "로컬 모델 쓸 때만 켜기")
     code, r = call("/agent/sessions", {"agent": "cloud", "items": [{"id": "x", "name": "바깥에서 온 것", "state": "working"}]}, headers={"Cf-Connecting-Ip": "1.2.3.4"})
     check("바깥에서 열쇠 없이 보내면 거절", code == 401)

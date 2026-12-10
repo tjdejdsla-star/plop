@@ -10,6 +10,7 @@ content-state 를 보낸다. 하는 일과 확인이 모두 없어지면 event "
 열쇠·팀 번호·curl 은 channels/apns.py 와 같은 것을 쓴다. 표준 라이브러리만.
 """
 from __future__ import annotations
+import safefile  # a1-1210
 import json, os, re, subprocess, sys, threading, time
 
 import config
@@ -57,7 +58,7 @@ def _wait_items(state):
             continue
         job = a.get("job") if isinstance(a.get("job"), dict) else {}
         who = a.get("src") if isinstance(a.get("src"), str) else a.get("frm")
-        out.append({"t": _clean(a.get("title") or a.get("what") or a.get("say"), 60) or "확인이 필요해요",   # 확인 카드·알림과 같은 글
+        out.append({"t": _clean(a.get("title") or a.get("what") or a.get("say"), 60) or "내 차례예요",   # 확인 카드·알림과 같은 글
                     "job": job.get("id") or a.get("job_id"), "who": who})
     for m in state.get("msgs") or []:
         if m.get("from") == "agent" and m.get("waiting") is True and not m.get("status"):
@@ -134,11 +135,7 @@ class Live:
             return []
 
     def _save(self, toks):
-        tmp = self.path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(toks, f, ensure_ascii=False)
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, self.path)
+        safefile.write_json(self.path, toks, mode=0o600)
 
     def register(self, token, env, activity):
         token = str(token or "").strip()

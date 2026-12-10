@@ -18,6 +18,8 @@
 약속: docs/PROTOCOL.md
 """
 from __future__ import annotations
+import oops  # c1-1210
+import safefile  # a1-1210
 
 import base64
 import hashlib
@@ -44,7 +46,7 @@ import linkcrypto as lc
 from wsock import WS, WSClosed
 
 VERSION = "1.0"
-DEFAULT_RELAY = os.environ.get("PLOP_LINK_RELAY") or "https://relay.plop.example"   # 공개 판에서 정함(config link.relay 가 이김)
+DEFAULT_RELAY = os.environ.get("PLOP_LINK_RELAY") or "https://relay.sungdong.app"   # plop 공개 중계(잠긴 상자만 옮김). 직접 돌리려면 config link.relay
 LAN_PORT = 47821
 PAIR_SECONDS = 600
 MAX_DEVICES = 20
@@ -86,18 +88,14 @@ def device_id(pub: bytes) -> str:
 
 def _write_secret(path, obj):
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-    tmp = path + ".tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(obj, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, path)
+    safefile.write_json(path, obj, indent=1, mode=0o600)
 
 
 def local_addresses():
     """같은 Wi-Fi·Tailscale 에서 닿을 만한 IPv4 주소. 사설망(10/8·172.16/12·192.168/16)과 Tailscale(100.64/10)."""
     out = []
     try:
-        text = subprocess.run(["ifconfig"], capture_output=True, text=True, timeout=3).stdout
+        text = subprocess.run(["/sbin/ifconfig" if os.path.exists("/sbin/ifconfig") else "ifconfig"], capture_output=True, text=True, timeout=3).stdout
         found = re.findall(r"inet (\d+\.\d+\.\d+\.\d+)", text)
     except Exception:
         found = []
@@ -106,14 +104,34 @@ def local_addresses():
         s.connect(("192.0.2.1", 9))          # 보내지는 않음. 기본 길의 내 주소만 알아냄
         found.insert(0, s.getsockname()[0])
         s.close()
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     for ip in found:
         a, b = (int(x) for x in ip.split(".")[:2])
         ok = a == 10 or (a == 172 and 16 <= b <= 31) or (a == 192 and b == 168) or (a == 100 and 64 <= b <= 127)
         if ok and ip not in out:
             out.append(ip)
     return out[:4]
+
+
+def _kill_orphan_bonjour(port):
+    """예전 판이 남긴 주인 없는(부모가 launchd) dns-sd _plop._tcp 알림을 거둔다.
+    지금 판은 sh 로 감싸 부모가 늘 살아 있으니, 부모가 1 인 것은 주인이 이미 죽은 것뿐이다."""
+    try:
+        text = subprocess.run(["/bin/ps", "-axo", "pid=,ppid=,command="], capture_output=True, text=True, timeout=3).stdout
+    except Exception:
+        return 0
+    n = 0
+    for line in text.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) == 3 and parts[1] == "1" and parts[2].startswith("/usr/bin/dns-sd -R") \
+                and " _plop._tcp local " in parts[2]:
+            try:
+                os.kill(int(parts[0]), 15)
+                n += 1
+            except Exception as _oops_e:
+                oops.note(_oops_e)
+    return n
 
 
 # ---------------------------------------------------------------- 길(transport)
@@ -130,8 +148,8 @@ class RelayPipe:
     def close(self, why=""):
         try:
             self.ws.send(struct.pack("!BI", T_CLOSE, self.cid))
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
 
 
 class LanPipe:
@@ -252,8 +270,8 @@ class Session:
         self.reqs.clear()
         try:
             self.pipe.close(why)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         if was_open:
             self.link.session_down(self)
 
@@ -293,8 +311,8 @@ class Req:
             try:
                 if c.sock:
                     c.sock.shutdown(socket.SHUT_RDWR)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
 
     def send(self, plain):
         if self.cancelled:
@@ -346,8 +364,8 @@ class Req:
             try:
                 if self.conn:
                     self.conn.close()
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
 
 
 # ---------------------------------------------------------------- 같은 Wi-Fi 연결 자리
@@ -418,6 +436,7 @@ class Link:
         self.dir = os.path.join(data_dir, "link")
         self.lock = threading.Lock()
         self.stop = threading.Event()
+        self.copy_of = None
         self.keys, self.host_token = self._load_keys()
         self.room = lc.room_of(self.host_token)
         self.relay = (self.conf.get("relay") or DEFAULT_RELAY).rstrip("/")
@@ -449,13 +468,26 @@ class Link:
         try:
             with open(path, encoding="utf-8") as f:
                 d = json.load(f)
-            return lc.KeyPair.from_private(lc.unb64u(d["mac"])), lc.unb64u(d["room"])
+            kp, tok = lc.KeyPair.from_private(lc.unb64u(d["mac"])), lc.unb64u(d["room"])
         except Exception:
             kp = lc.KeyPair.generate()
             tok = os.urandom(32)
             _write_secret(path, {"v": 1, "mac": lc.b64u(kp.private_bytes()), "room": lc.b64u(tok),
-                                 "made": int(time.time())})
+                                 "made": int(time.time()), "home": os.path.realpath(self.data_dir)})
             return kp, tok
+        # 사본 지킴: 시험용으로 data 폴더째 복사한 plop 이 같은 열쇠로 중계에 붙으면 진짜를 밀어낸다.
+        # 열쇠를 처음 만든 자리(home)가 아직 살아 있으면 이 plop 은 사본이니 연결을 켜지 않는다. 옮긴 거면(옛 자리가 없음) 새 자리를 기억한다.
+        here, home = os.path.realpath(self.data_dir), d.get("home")
+        if home != here:
+            if home and os.path.exists(os.path.join(home, "link", "keys.json")):
+                self.copy_of = home
+            else:
+                d["home"] = here
+                try:
+                    _write_secret(path, d)
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
+        return kp, tok
 
     def _load_devices(self):
         try:
@@ -480,11 +512,11 @@ class Link:
         if n:
             return str(n)[:60]
         try:
-            out = subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True, timeout=3).stdout.strip()
+            out = subprocess.run(["/usr/sbin/scutil" if os.path.exists("/usr/sbin/scutil") else "scutil", "--get", "ComputerName"], capture_output=True, text=True, timeout=3).stdout.strip()
             if out:
                 return out[:60]
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         return (socket.gethostname().split(".")[0] or "Mac")[:60]
 
     def lan_hints(self):
@@ -559,8 +591,8 @@ class Link:
         for s in victims:
             try:
                 s.send_json({"t": "bye", "why": "forgotten"})
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             s.close("forgotten")
         if dev:
             self.note("기기 연결 끊음: %s" % dev.get("name"))
@@ -640,6 +672,10 @@ class Link:
 
     # ---- 중계
     def start(self):
+        if self.copy_of and not self.conf.get("allow_copy") and os.environ.get("PLOP_LINK_COPY") != "1":
+            self.relay_error = "copy"
+            self.note("다른 plop 의 열쇠를 복사해 온 사본이라 폰 연결을 켜지 않음")
+            return
         if self.conf.get("lan", True) is not False:
             self._start_lan()
         if self.conf.get("relay") is not False:
@@ -656,9 +692,10 @@ class Link:
             self.lan_server.server_close()
         if self.bonjour:
             try:
-                self.bonjour.terminate()
-            except Exception:
-                pass
+                self.bonjour.stdin.close()      # 감싼 sh 가 읽기 끝을 보고 dns-sd 를 끈다
+                self.bonjour.wait(3)
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         for s in list(self.sessions):
             s.close("shutdown")
 
@@ -671,7 +708,11 @@ class Link:
                                       "X-Plop-Version": self.version})
             except Exception as e:
                 self.relay_online = False
-                self.relay_error = "relay-unreachable" if not isinstance(e, WSClosed) else "relay-refused-%s" % getattr(e, "status", 0)
+                self.relay_error = ("relay-unreachable" if not isinstance(e, WSClosed) else "relay-refused-%s" % getattr(e, "status", 0)) \
+                    + ": " + ("%s %s" % (type(e).__name__, e))[:120]
+                if self.relay_error != getattr(self, "_last_err", None):
+                    self._last_err = self.relay_error
+                    log("relay %s" % self.relay_error)
                 self.stop.wait(wait)
                 wait = min(wait * 2, 60)
                 continue
@@ -754,11 +795,13 @@ class Link:
         self.lan_error = None
         threading.Thread(target=srv.serve_forever, name="link-lan", daemon=True).start()
         if self.conf.get("bonjour", True) is not False and os.path.exists("/usr/bin/dns-sd"):
+            _kill_orphan_bonjour(self.lan_port)
             try:
+                # dns-sd 는 plop 이 죽어도 혼자 남는다(다시 켤 때마다 쌓임). 짧은 sh 로 감싸 plop 쪽 파이프가 닫히면 같이 끈다.
                 self.bonjour = subprocess.Popen(
-                    ["/usr/bin/dns-sd", "-R", self.mac_name(), "_plop._tcp", "local", str(self.lan_port),
-                     "v=1", "r=" + self.room[:10]],
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    ["/bin/sh", "-c", '/usr/bin/dns-sd -R "$@" >/dev/null 2>&1 & p=$!; read _; kill $p', "plop-bonjour",
+                     self.mac_name(), "_plop._tcp", "local", str(self.lan_port), "v=1", "r=" + self.room[:10]],
+                    stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             except Exception:
                 self.bonjour = None
 
@@ -836,7 +879,12 @@ def install(routes, bad, data_dir, port_fn, version=""):
         (r"/internal/link/test", "POST", r_test),
         (r"/internal/link/page", "GET", r_page),
     ]
-    lk.start()
+    # 폰 연결은 늘 켜져 있는 진짜 plop(launchd 가 띄운 것, 부모 1)만 켠다. 시험·사본 plop 이 47821 포트·Bonjour·중계를 잡지 않게.
+    # 손으로 띄운 plop 에서 켜려면 PLOP_LINK_ON=1 이나 config link.always.
+    if os.getppid() == 1 or os.environ.get("PLOP_LINK_ON") == "1" or lk.conf.get("always"):
+        lk.start()
+    else:
+        lk.relay_error = "not-service"
     return lk
 
 

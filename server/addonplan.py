@@ -23,6 +23,7 @@
 """
 from __future__ import annotations
 
+import oops  # c1-1210
 import io, json, re, sys, threading, time
 
 import config
@@ -305,8 +306,8 @@ def listing(store):
 def _changed(store):
     try:
         store.changed()
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
 
 
 # ------------------------------------------------------------ 짜기·고치기·붙이기
@@ -404,7 +405,7 @@ def attach(store, pid, as_new=False):
     elif fit == "mac":
         job = _hand(store, d, _mac_text(d))
         d.update(state="sent", job=job)
-        note = "Mac 에서 만들어 붙이는 일로 맡겼어요. 다 붙이면 알려 드릴게요."
+        note = "Mac 에서 만들어 붙이는 일로 맡겼어요. 다 붙이면 알릴게요."
     else:
         job = _hand(store, d, d["text"])
         d.update(state="sent", job=job)
@@ -456,8 +457,8 @@ def _hand(store, d, text):
     try:   # brief-514 제안 카드에서 이미 만들기로 고른 일이라 시작 전 카드를 다시 내지 않는다
         import brief as _brief
         _brief.skip(w.store, [j for j in jobs if j])
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return next((j for j in jobs if j), None)
 
 
@@ -537,8 +538,8 @@ def _bump():
     try:
         import flow
         flow.bump()
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
 
 
 def need_of(d):
@@ -574,8 +575,8 @@ def wrap_capture(store, worker):
                 try:
                     import dispatch
                     dispatch.attach(store, "talk", me, d["thread"], at=_now())
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
                 try:
                     reply = attach(store, d["id"]).get("talk_id")
                 except Exception as e:
@@ -586,30 +587,30 @@ def wrap_capture(store, worker):
             try:
                 import dispatch
                 dispatch.attach(store, "talk", me, d["thread"], at=_now())
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             revise(store, d["id"], t)
             reply = store.add_talk("hub", "말한 대로 다시 짜 볼게요.")
             try:
                 import dispatch
                 dispatch.attach(store, "talk", reply, d["thread"], at=_now())
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             store.changed()
             return {"parts": [], "talk": {"id": me, "reply_id": reply}, "addon_plan": d["id"]}
         if _conf().get("off") or not wants(t):
             return inner(text, src, mode, want, att=att, **kw)
         bare = re.sub(r"\s*\(프로젝트:\s*[^)]*\)\s*$", "", t)
         me = store.add_talk("me", t)
-        reply = store.add_talk("hub", "어떤 기능으로 붙일지 짜 볼게요. 다 짜면 제안을 보여 드릴게요.")
+        reply = store.add_talk("hub", "어떤 기능으로 붙일지 짜 볼게요. 다 짜면 제안을 보여 줄게요.")
         th = int(tid) if tid else None
         if th:
             try:
                 import dispatch
                 dispatch.attach(store, "talk", me, th, at=_now())
                 dispatch.attach(store, "talk", reply, th, at=_now())
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         d = start(store, bare, src="talk", thread=th)
         store.changed()
         return {"parts": [], "talk": {"id": me, "reply_id": reply}, "addon_plan": d["id"]}
@@ -679,8 +680,8 @@ def wrap_flow():
                 r = st.q("SELECT * FROM threads WHERE id=? AND state!='hidden'", (int(tid),))
                 if r:
                     rows = rows + [dict(r[0])]
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         return rows
     flow.phase, flow._candidates = phase, _candidates
 

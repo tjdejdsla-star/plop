@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
-"""한 번 허락한 종류의 일을 기억해 다음부터 묻지 않게 한다 (2026-11-26 선생님 결정: "한 번 허락하면 기억").
+"""한 번 허락한 종류의 일을 기억해 다음부터 묻지 않게 한다 (2026-11-26 사용자 결정: "한 번 허락하면 기억").
 
 signature() 는 허락 요청을 "같은 종류"로 묶는 이름표를 만든다. 이름표를 만들 수 없으면(None) 기억하지 않고 매번 묻는다.
 - 지우기(rm), sudo, Mac 보안 창이 필요한 일은 기억하지 않는다. (rm·sudo·비밀 파일·운영 서버는 애초에 settings.json 금지 규칙에서 막힌다.)
 - 설치는 무엇을 설치하는지까지, 바깥으로 보내기는 어디로 보내는지까지 같아야 같은 종류로 본다.
 """
 from __future__ import annotations
+import oops  # c1-1210
 import os, re, shlex, time
 from urllib.parse import urlparse
 
@@ -65,8 +66,8 @@ def _bash(cmd, kind):
             import autoallow
             if autoallow.readonly(cmd):  # 아무것도 바꾸지 않는 명령은 한 종류로 묶는다 (2026-11-27: 읽기는 처음 한 번만 묻기)
                 return READ_CMDS
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     names = []
     for seg in _segments(cmd):
         try:

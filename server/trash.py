@@ -23,6 +23,7 @@ server.py 에는 install 한 줄만 붙인다(없거나 잘못돼도 plop 은 �
 """
 from __future__ import annotations
 
+import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json, threading, time
 
@@ -57,8 +58,8 @@ def _bump():
     try:
         import flow
         flow.bump()
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
 
 
 def _thread(store, tid):
@@ -85,8 +86,8 @@ def _stop(store, worker, tid):
                     (time.time(), j["id"]) + ACTIVE)
         try:
             store.cancel_asks_of(j["id"])
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         stopped.append(j["id"])
     return stopped
 
@@ -209,8 +210,8 @@ def delete_project(store, worker, name):
             try:
                 if worker and worker.cancel(j["id"]):
                     stopped.append(j["id"])
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         row = dict(p) if p else {"name": nm, "state": "on"}
         store.x("INSERT OR REPLACE INTO trash_projects(name,row,deleted_at,purged) VALUES(?,?,?,0)",
                 (nm, json.dumps(row, ensure_ascii=False), now))
@@ -375,7 +376,7 @@ def install(store, worker, routes, bad):
             time.sleep(3600)
             try:
                 sweep(store)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
     threading.Thread(target=loop, daemon=True, name="trash-sweep").start()
     return True

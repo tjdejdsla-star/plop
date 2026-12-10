@@ -44,15 +44,16 @@ for c in P.EASY:
     if c != "tools":
         check("켜면 묻지 않음: " + c, on[c] == "allow")
 check("금지로 둔 것은 켜도 금지", on["tools"] == "block")
-for c in ("press", "send", "install", "system", "servers", "secret", "delete", "unclear", "outbox"):
-    check("켜도 그대로: " + c, on[c] == before[c] and on[c] in ("ask", "block", "remember"))
+check("오토에서도 plop 권한은 묻고 지우기는 금지 (perm-1210)", on["system"] == "ask" and on["delete"] == "block")
+for c in ("press", "unclear", "send", "install", "outbox", "secret"):   # 검토 AI·안전선이 거른다
+    check("오토는 검토 AI·안전선에 맡긴다: " + c, on[c] == "allow")
 check("지우기는 켜도 금지", how("rm -rf ~/Work/수업")[1] == "block")
 check("plain 명령은 켜면 바로", how("python3 tests/smoke.py")[1] == "allow")
-check("설치는 켜도 물음", how("brew install ffmpeg")[1] == "ask")
+check("설치는 오토에서 검토 AI 가 본다 (perm-1210)", how("brew install ffmpeg")[1] == "allow")
 check("Claude 끄기는 늘 금지", P.mode("lifeline") == "block")
 ov = P.overview()
 check("화면에는 종류별 원래 설정이 보임", next(i for i in ov["items"] if i["id"] == "command")["mode"] == "remember")
-check("화면에 켜짐과 계속 묻는 목록", ov["allow_all"] is True and "지우기" in ov["allow_all_keeps"] and "프로그램 실행" not in ov["allow_all_keeps"])
+check("화면에 켜짐과 계속 묻는 목록", ov["allow_all"] is True and any(k.startswith("지우기") for k in ov["allow_all_keeps"]) and "프로그램 실행" not in ov["allow_all_keeps"])
 
 save({"allow_all": False})
 check("끄면 원래대로", P.policy() == before)
@@ -65,8 +66,9 @@ except ValueError:
 # 모두 맡기기 (2026-11-29)
 save({"allow_every": True})
 ev = P.policy()
-for c in ("send", "install", "system", "secret", "servers", "press", "unclear", "outbox", "hub", "tweak", "command"):
+for c in ("send", "install", "secret", "servers", "press", "unclear", "outbox", "hub", "tweak", "command"):
     check("모두 맡기기면 묻지 않음: " + c, ev[c] == "allow")
+check("욜로에서도 plop 권한·관리자 권한은 묻는다 (perm-1210)", ev["system"] == "ask")
 check("모두 맡기기여도 금지로 둔 것은 금지", ev["tools"] == "block")
 check("모두 맡기기여도 지우기는 금지", ev["delete"] == "block" and how("rm -rf ~/Work/수업")[1] == "block")
 check("모두 맡기기여도 Claude 끄기는 금지", P.mode("lifeline") == "block")
@@ -89,17 +91,16 @@ except ValueError:
 # 단계 (2026-11-30): 끔·일반 작업·대부분·전부
 save({"allow_most": True, "allow_all": True})
 mo = P.policy()
-check("대부분: 설치·보내기·Mac 깊은 설정은 원래대로", mo["install"] == before["install"] and mo["send"] == before["send"] and mo["system"] == before["system"])
-check("대부분: 나머지는 묻지 않음", all(mo[c] == "allow" for c in ("hub", "press", "tweak", "secret", "servers", "unclear")) and mo["delete"] == "block")
-check("대부분: 단계 이름", P.allow_level() == "most" and P.free_level() == "most" and P.overview()["allow_all_keeps"][:3] == [P.BY_ID[c][1] for c in P.MOST_ASK])
+check("옛 '대부분'도 이제 오토 하나 (perm-1210)", mo == ev and P.allow_level() == "every" and P.overview()["level"] == "auto")
 save({"allow_most": False, "allow_all": False})
 for lv in ("off", "all", "most", "every"):
     save(P.patch({"allow_level": lv}))
-    check("단계 고르기: " + lv, P.allow_level() == lv and P.overview()["allow_level"] == lv)
+    want = {"all": "every", "most": "every"}.get(lv, lv)   # perm-1210 옛 '일반 작업'·'대부분'·'전부'는 오토 하나로
+    check("단계 고르기: " + lv, P.allow_level() == want and P.overview()["allow_level"] == want)
 ov = P.overview()
 check("단계 목록과 경고 글", [x["id"] for x in ov["allow_levels"]] == ["off", "all", "most", "every"] and all(x.get("warn") for x in ov["allow_levels"][2:]))
 save(P.patch({"allow_every": False, "allow_all": True}))
-check("옛 두 스위치로 고르면 대부분은 꺼진다", P.allow_level() == "all")
+check("옛 두 스위치로 고르면 오토로 (perm-1210)", P.allow_level() == "every" and P.overview()["level"] == "auto")
 save(P.patch({"allow_level": "off"}))
 check("끄면 원래대로", P.policy() == before)
 try:

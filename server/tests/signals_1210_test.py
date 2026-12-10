@@ -28,7 +28,7 @@ os.makedirs(T + "/Work/drafts")
 json.dump({"report_gate": {"off": True}, "next_actions": {"off": True},
            "signals": {"server": {"targets": [  # 지켜볼 서버는 설정에서 (기본은 빈 목록)
                {"id": "mysite", "label": "MySite", "url": "http://127.0.0.1:8711/", "project": "MySite"},
-               {"id": "saegim", "label": "MyNote", "url": "http://127.0.0.1:8700/", "project": "MySite"}]}}},
+               {"id": "mynote", "label": "MyNote", "url": "http://127.0.0.1:8700/", "project": "MySite"}]}}},
           open(T + "/data/config.json", "w"))
 import config  # noqa: E402
 config.reload()
@@ -167,7 +167,7 @@ check("새 메일 신호, 목록 밖이라 믿지 않음", m["trusted"] == 0 and
 check("메일 일은 보내지 않고 초안까지만", "보내지는 않아요" in m["task"])
 signals.set_allow(st, "mail", "@school.kr")
 check("@도메인 으로 목록에 넣으면 그 도메인은 믿음", signals.trusted(st, "mail", "boss@school.kr") and not signals.trusted(st, "mail", "x@y.kr"))
-cal = {"v": [{"id": "e1", "title": "학년 회의", "start": "14:00", "where": "교무실", "organizer": "me@x"}]}
+cal = {"v": [{"id": "e1", "title": "학년 회의", "start": "14:00", "where": "회의실", "organizer": "me@x"}]}
 signals.tick_calendar(st, signals.conf(st)[0]["calendar"], ask=ask)
 cg = dict(st.q("SELECT * FROM signals WHERE source='calendar'")[0])
 check("곧 있는 일정 신호", "14:00 학년 회의" in cg["ask"] and cg["trusted"] == 1, cg)

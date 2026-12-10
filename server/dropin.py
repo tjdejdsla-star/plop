@@ -24,6 +24,7 @@
 열쇠는 설정에 적지 않는다(환경 변수 이름이나 data/secrets/ 안 파일 이름만). 열쇠는 기록에도 남기지 않는다.
 """
 from __future__ import annotations
+import oops  # c1-1210
 import html, json, os, re, shutil, subprocess, time, urllib.error, urllib.request, zipfile
 
 import config, route
@@ -311,8 +312,8 @@ def seen(it, worker=None, job_id=None):
         try:
             u = dict(r.get("usage") or {}, ok=bool(r["ok"]))
             worker.store.add_run(job_id, "watch", started, u, engine=r.get("engine") or "gemini_api", model=r.get("model"))
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     out = (r.get("text") or "").strip()
     if not r["ok"] or not out or out.startswith("못 봄"):
         return None, ("못 봄: %s" % (out[4:].strip(" :")[:120] if out.startswith("못 봄") else (r.get("error") or r.get("fail") or "까닭 모름")))
@@ -643,8 +644,8 @@ def _item_lines(drop, card):
                         meta = linkmemo.yt_meta(it.get("id"))
                         if meta and (meta.get("title") or meta.get("source")):
                             how += "\n   [유튜브 공개 정보] 제목: %s · 채널: %s" % (meta.get("title") or "모름", meta.get("source") or "모름")
-                    except Exception:
-                        pass
+                    except Exception as _oops_e:
+                        oops.note(_oops_e)
             else:
                 how = ("영상을 직접 보고(화면과 소리) 답한다. 제목과 설명 글만 읽고 답하지 않는다. 직접 볼 수 없었으면 첫 줄에 그렇게 밝힌다. "
                        "셋째 자리에는 눈여겨볼 대목 두세 곳을 `분:초 무엇` 으로 적는다.")
@@ -659,8 +660,8 @@ def _item_lines(drop, card):
             try:
                 import linkmemo
                 how += linkmemo.web_preview_block(where)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         elif t in ("pdf", "doc", "file"):
             how = "직접 열어 읽는다. 셋째 자리에는 해야 할 일(기한, 금액, 낼 것, 연락할 곳)이 있으면 그것을, 없으면 결론을 적는다."
             if it.get("text"):
@@ -687,8 +688,8 @@ def system(drop, template, card=None, store=None):
             pt = linkmemo.programs_text(store)
             if pt:
                 progs = "\n" + pt
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     return "\n\n" + (template.replace("{items}", _item_lines(drop, card))
                              .replace("{programs}", progs)
                              .replace("{say}", say)
@@ -880,8 +881,8 @@ def notes(worker, j, eng, model):
         try:
             out += pin_context(text, route.card(eng, model),
                                store=getattr(worker, "store", None))
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         try:
             import linkmemo
             webs = [u for u in linkmemo.find_urls(text) if classify(u)["type"] in ("web", "gdoc")][:2]
@@ -889,8 +890,8 @@ def notes(worker, j, eng, model):
                 blk = linkmemo.web_preview_block(u)
                 if blk:
                     out += "\n\n[웹 링크 미리 읽기] %s%s" % (u, blk)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     return out
 
 

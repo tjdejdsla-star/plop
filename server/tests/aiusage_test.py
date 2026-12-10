@@ -70,7 +70,7 @@ p = plans()
 ok([(w["name"], w["pct"]) for w in p["gemini"]["windows"]] == [("5시간", 9), ("이번 주", 44)], p["gemini"])
 ok(p["gemini"]["plan"] == "구독" and p["gemini"]["windows"][0]["reset"], "agy 는 요금제 이름을 알려 주지 않는다")
 ok(p["codex"]["plan"] == "Plus" and [(w["name"], w["pct"]) for w in p["codex"]["windows"]] == [("5시간", 25), ("이번 주", 60)], p["codex"])
-ok(p["claude"]["plan"] == "Max 20x" and "x@y.z" not in json.dumps(st.get(aiusage.KV)), "계정 주소는 적어 두지 않는다")
+ok(p["claude"].get("account") == "x@y.z" and p["claude"]["plan"] == "x", "어느 계정인지 보인다(계정 이름이 요금제 칸에)")  # polish-1210 plopfix-449 뒤로 계정을 보임
 
 # Claude: 한도 안내가 오면 창, 모델별 주간 한도가 있는 요금제면 그것도
 usage.note_rate_limit(st, {"rate_limit_info": {"unifiedWindows": {

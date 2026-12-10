@@ -12,7 +12,8 @@ import rules
 assert not rules.quick("아까 그거 말고 상태 확인해줘"), "앞 일을 바꾸는 말은 가벼운 부탁 길로 새지 않는다"
 
 tmp = tempfile.mkdtemp(prefix="hubamend-")
-PORT = 8973
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
            FAKE_SLOW="6", PYTHONDONTWRITEBYTECODE="1")

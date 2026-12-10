@@ -7,7 +7,8 @@ os.environ.setdefault("HUB_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub-every-"))
-PORT = 8966
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
@@ -16,6 +17,8 @@ env.pop("HUB_PARALLEL", None)
 env.pop("PLOP_INSIDE", None)
 os.makedirs(WORK + "/작업실")
 os.makedirs(tmp + "/data")
+with open(tmp + "/data/config.json", "w") as f:   # perm-1210 오토의 검토 AI 를 끄면 옛 '모두 맡기기'와 같다
+    f.write('{"perm_review": {"off": true}}')
 with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' % (sys.executable, HERE))
 os.chmod(tmp + "/claude", 0o755)
@@ -52,6 +55,11 @@ def pending():
 
 srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
+for _w in range(150):   # perm-1210 켜질 때 먼저 찍는 줄이 생겨 한 줄 읽기로는 모자람: 응답할 때까지 기다림
+    try:
+        urllib.request.urlopen(BASE + "/health", timeout=1).read(); break
+    except Exception:
+        time.sleep(0.1)
 try:
     print("1. 켜기 전에는 묻는다")
     check("설치는 카드", ask("Bash", {"command": "brew install ffmpeg"}).get("status") == "pending")
@@ -62,9 +70,13 @@ try:
 
     print("2. 켜면 카드가 뜨지 않는다")
     for tool, inp in [("Bash", {"command": "brew install ffmpeg"}), ("Bash", {"command": "git push origin main"}),
-                      ("Bash", {"command": "sudo pmset -a sleep 0"}), ("Edit", {"file_path": HUB + "/web/index.html", "old_string": "a", "new_string": "b"}),
+                      ("Edit", {"file_path": HUB + "/web/index.html", "old_string": "a", "new_string": "b"}),
                       ("mcp__chrome-devtools__click", {"uid": "3"}), ("Bash", {"command": "launchctl kickstart -k gui/501/x.y"})]:
         check("묻지 않고 허용: %s %s" % (tool, str(inp)[:40]), ask(tool, inp).get("status") == "allowed")
+    r = ask("Bash", {"command": "sudo pmset -a sleep 0"})
+    check("욜로에서도 Mac 설정·관리자 권한은 묻는다 (perm-1210)", r.get("status") == "pending")
+    for a in pending():
+        call("/ask/%d" % a["id"], {"allow": False})
     r = call("/internal/asks", {"kind": "설치", "title": "새 글꼴을 설치해도 될까요", "what": "Pretendard"})[1]
     check("AI 가 글로 묻는 것도 바로 허용", r.get("status") == "allowed" and call("/internal/asks/%d" % r["id"])[1].get("status") == "allowed")
     check("카드가 하나도 없다", pending() == [])

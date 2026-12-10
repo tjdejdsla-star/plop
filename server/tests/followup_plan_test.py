@@ -31,7 +31,7 @@ def check(name, cond, show=None):
 # 1. 끝난 일 만들기 (1~3단계 모두 'd')
 eid = st.add_entry("오늘 일정 알려 줘", "hub")
 plan0 = [
-    {"t": "시간표와 교무회의 확인", "who": "Claude", "s": "w"},
+    {"t": "시간표와 주간 회의 확인", "who": "Claude", "s": "w"},
     {"t": "오늘 일정·할 일 정리", "who": "Claude", "s": "w"},
     {"t": "결과 파일 저장", "who": "Claude", "s": "w"},
 ]
@@ -54,7 +54,7 @@ check("대기 중 이어하기 중복 추가 방지", len(plan1_dup) == 4, plan1
 
 # 4. _markers 와 _active_plan_base: 이어하기 진행 중 [단계 N]·[검토]가 앞 3단계를 건드리지 않음
 st.update_job(jid, status="running", step=2, plan=[
-    {"t": "시간표와 교무회의 확인", "who": "Claude", "s": "d"},
+    {"t": "시간표와 주간 회의 확인", "who": "Claude", "s": "d"},
     {"t": "오늘 일정·할 일 정리", "who": "Claude", "s": "d"},
     {"t": "결과 파일 저장", "who": "Claude", "s": "d"},
     {"t": "캘린더·메일 직접 확인", "who": "Gemini", "s": "c", "followup": 1},

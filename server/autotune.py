@@ -29,6 +29,8 @@
   POST /tune/<번호>/stop · /apply
 """
 from __future__ import annotations
+import oops  # c1-1210
+import safefile  # a1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import difflib, hashlib, json, os, re, shutil, statistics, subprocess, sys, threading, time
 
@@ -69,8 +71,8 @@ def conf():
     try:
         import config
         out.update({k: v for k, v in (config.get().get("tune") or {}).items() if k in DEF})
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return out
 
 
@@ -182,15 +184,12 @@ def _load(rid):
 def _save(st):
     d = _rdir(st["id"])
     os.makedirs(d, exist_ok=True)
-    tmp = os.path.join(d, "state.json.tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(st, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, os.path.join(d, "state.json"))
+    safefile.write_json(os.path.join(d, "state.json"), st, indent=1)
     try:
         if STORE:
             STORE.changed()
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
 
 
 def all_runs():
@@ -453,8 +452,8 @@ def ask_ai(st, work):
         u["ok"] = bool(result.get("ok"))
         try:
             STORE.add_run(None, "talk", started, u, engine=eng.name, model=model)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         if u["ok"]:
             return (result.get("text") or text), eng.label, None
         if result.get("fail") == "limit":
@@ -569,8 +568,8 @@ def _gate(st, deadline):
         paused = False
         try:
             paused = bool(STORE.get("paused")) if STORE else False
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         tight = pr is not None and pr.get("level") in ("warn", "critical")
         if not tight and not paused:
             if st.get("note"):
@@ -683,8 +682,8 @@ def _end(st, state, why):
         st["diff"] = ""
     try:
         shutil.rmtree(os.path.join(rd, "work"), ignore_errors=True)   # 사본은 지우지 않고 끝나면 비움(다음에 다시 만듦)
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     _save(st)
     _report(st)
     return st
@@ -712,8 +711,8 @@ def _report(st):
         try:
             import card as C
             card = C.clean_card(card) or card
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         try:
             mid = STORE.msg_send("plop", body, kind="ask", options=["넣기", "그대로 두기"], wait=True, ttl=7 * 86400,
                                  label="플롭", card=card, open="/tune/page#t%d" % st["id"])
@@ -726,8 +725,8 @@ def _report(st):
         body = "'%s' 다듬기: %s %s" % (st["title"], st.get("why") or "", "나아진 수를 찾지 못해 원본은 그대로예요." if st.get("base") is not None else "")
         try:
             STORE.msg_send("plop", body.strip(), label="플롭", level=5, quiet=True, open="/tune/page#t%d" % st["id"])
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
 
 
 # ------------------------------------------------------------ 넣기
@@ -992,8 +991,8 @@ def install(store, worker, routes, bad, loop=True):
         def state_plus(out):
             try:
                 out.update(extra())
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         hooks.post(store, "state", state_plus, by="autotune")
     if loop:
         threading.Thread(target=_loop, daemon=True).start()

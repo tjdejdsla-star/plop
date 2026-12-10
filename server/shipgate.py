@@ -9,7 +9,7 @@
 2. 모두 맡기기(전부)의 안전선은 운영 서버 일을 "묻지 말고 결과 글에 적어 두고 이어 가라"고 AI 에게 돌려준다(permissions.EVERY_SERVERS).
    그래서 올리기는 카드로도 묻지 않고 '못 한 것' 한 줄로만 남았다. 사람에게는 누를 단추가 없었다.
 3. 안전선은 운영 서버 폴더를 "읽기만" 하게 한다고 했지만, 읽기만 하는 명령도 모두 거절했다(autoallow.readonly 가 운영 폴더 이름이
-   보이면 무조건 False). 그래서 지금 운영 판도, 실제 학생 사진도 보지 못했다(일 #277 확인 4724·4729).
+   보이면 무조건 False). 그래서 지금 운영 판도, 실제 사진도 보지 못했다(일 #277 확인 4724·4729).
 같은 꼴: #230(MyGarden 새 화면, "'올려 줘'라고 하면 그다음에 진행할게"), #213·#197(앱 새로 설치해야 보임), #229(MyGarden 누끼 커밋 안 함).
 
 고친 것 (worker·server·permissions 는 고치지 않고 바깥에서 감싼다. server.py 끝에서 install(server 모듈))
@@ -23,6 +23,7 @@
 - 모두 맡기기에서 운영 서버 폴더를 읽기만 하는 명령은 지나가게 한다(쓰기·다시 켜기는 그대로 거절).
 """
 from __future__ import annotations
+import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json, re, sys, threading, time
 import config
@@ -198,9 +199,7 @@ def install(srv):
     hooks.post(worker_mod, "read_prompt", read_prompt, by="shipgate")
 
     # ---- 2. 일이 끝나면 올리기 카드, 허락받은 차례가 끝나면 허락을 거둔다
-    raw_run_one = worker._run_one
-
-    def run_one(jid, eng, model, more, before=None):
+    def run_one(raw_run_one, jid, *a, **k):   # c2-1210 끼울 자리 worker._run_one (모든 인자 그대로)
         j0 = store.job(jid) or {}
         _tl.job = j0
         _tl.retitle = j0.get("title") if user_followup(j0) and j0.get("kind") not in ("review", "quick") else None
@@ -208,7 +207,7 @@ def install(srv):
         if shipping:
             store.set(SHIP_RUN % jid, time.time())
         try:
-            out = raw_run_one(jid, eng, model, more, before=before)
+            out = raw_run_one(jid, *a, **k)
         finally:
             _tl.job = None
             _tl.retitle = None
@@ -230,7 +229,7 @@ def install(srv):
             sys.stderr.write("[hub] shipgate 끝: %s\n" % type(e).__name__)
         return out
 
-    worker._run_one = run_one
+    hooks.around(worker, "_run_one", run_one, by="shipgate")
 
     def after_done(j, shipping):
         text = j.get("result_text") or ""
@@ -387,8 +386,8 @@ def install(srv):
                          "text": "올려 줘. 이 일에서 준비해 둔 것(%s)을 올리고 잘 됐는지 확인까지 해 줘." % what}
                     items = [dict(x, primary=False) for x in items]
                     items.insert(0, b)
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             return items
 
         hooks.post(nextact, "for_done", for_done, by="shipgate")
@@ -421,8 +420,8 @@ def install(srv):
         store.note(jid, "올리기를 허락받아 이어서 올려요.", quiet=True)
         try:
             worker.wake.set()
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         store.changed()
 
     # ---- 4. 허락 판단: 허락받은 차례는 운영 서버 폴더를 다룬다, 모두 맡기기에서 읽기만 하는 것은 지나간다
@@ -449,7 +448,7 @@ def install(srv):
 
     raw_stop = permissions.every_stop
 
-    def every_stop(cat, tool_name, tool_input):
+    def every_stop(cat, tool_name, tool_input, *a, **k):
         if cat == "servers":
             if ok_for(getattr(_tl, "ask_job", None)):
                 return None
@@ -458,9 +457,9 @@ def install(srv):
                 try:
                     if permissions.readonly(str(ti.get("command") or "")):
                         return None   # 운영 폴더를 읽기만 함 (안전선이 원래 말한 대로)
-                except Exception:
-                    pass
-        return raw_stop(cat, tool_name, tool_input)
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
+        return raw_stop(cat, tool_name, tool_input, *a, **k)
 
     permissions.every_stop = every_stop
     return True

@@ -13,6 +13,7 @@
   learn  auto: AI 가 알아챈 것도 바로 적고 답 끝에 알린다(기본) · ask: 적을지 먼저 물어본다 · off: 직접 말한 것만
 """
 from __future__ import annotations
+import oops  # c1-1210
 import re, threading, time
 
 import config
@@ -64,8 +65,8 @@ def _save(store, d):
     store.set(KEY, d)
     try:
         store.changed()
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
 
 
 def _public(it):
@@ -501,8 +502,8 @@ def context(store, text="", role="talk", learn=None, project=None):
             note = memsheet.project_note(proj)
             if note:
                 parts.append(note)
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     if (role == "talk" if learn is None else learn) and s["learn"] != "off":
         parts.append(LEARN % config.owner_name())
         if proj:
@@ -541,8 +542,8 @@ def learn(store, text, project=None):
                 for f in pfacts[:2]:
                     if len(f) >= 2 and memsheet.project_add(proj, f) == "added":
                         notes.append("'%s' 기억에 적어 둘게요: %s" % (proj, f))
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         if not facts:
             return shown, notes
         more_shown, more = learn(store, "\n".join("[기억%s] %s" % ((" %d" % r) if r else "", f) for r, f in facts), project=proj)

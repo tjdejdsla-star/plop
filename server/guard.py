@@ -27,6 +27,8 @@ API
   GET  /guard/backups?job=N                                 백업 목록
 """
 from __future__ import annotations
+import oops  # c1-1210
+import safefile  # a1-1210
 
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import glob, hashlib, json, os, re, subprocess, sys, threading, time
@@ -151,8 +153,8 @@ def traces(store, j):
     try:
         import appupdate
         parts.append(appupdate.job_traces(store, j))
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     for k in ("result_text", "path", "summary"):
         if j.get(k):
             parts.append(str(j[k])[-20000:])
@@ -163,8 +165,8 @@ def traces(store, j):
             with open(f, "rb") as fh:
                 fh.seek(max(0, os.path.getsize(f) - 2_000_000))
                 parts.append(fh.read().decode("utf-8", "replace"))
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     text = "\n".join(p for p in parts if p)
     with _lock:
         _trace_cache[jid] = (key, text)
@@ -317,8 +319,8 @@ def touched_tops(store, j):
                 with open(f, "rb") as fh:
                     fh.seek(max(0, os.path.getsize(f) - 2_000_000))
                     text += "\n" + fh.read().decode("utf-8", "replace")
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     tops = tops_in(text)
     with _lock:
         _trace_cache[("tops", jid)] = (key, tops)
@@ -556,9 +558,7 @@ def backup(top, jid, why="start", data_dir=None):
     os.makedirs(d, exist_ok=True)
     name = "%s-%d-%s.json" % (jid, int(now * 1000), hashlib.sha1(top.encode("utf-8")).hexdigest()[:8])
     f = os.path.join(d, name)
-    with open(f + ".tmp", "w", encoding="utf-8") as fh:
-        json.dump(rec, fh, ensure_ascii=False)
-    os.replace(f + ".tmp", f)
+    safefile.write_json(f, rec)
     rec["file"] = f
     return rec
 
@@ -708,8 +708,8 @@ def refresh(store, tid, jid):
             import flow
             flow.bump()
             store.changed()
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     return g
 
 
@@ -726,8 +726,8 @@ def install(srv):
     try:
         import config
         conf = config.get().get("guard") or {}
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     if conf.get("off"):
         return False
 
@@ -762,9 +762,7 @@ def install(srv):
     flow._need = need
 
     # ---- 2. 차례 시작: 백업, 안내
-    raw_run_one = worker._run_one
-
-    def run_one(jid, *a, **k):
+    def run_one(raw_run_one, jid, *a, **k):   # c2-1210 끼울 자리 worker._run_one
         j = store.job(jid) or {}
         _tl.g = None
         _tl.baks = []
@@ -801,7 +799,7 @@ def install(srv):
         finally:
             _tl.job = None
 
-    worker._run_one = run_one
+    hooks.around(worker, "_run_one", run_one, by="guard")
 
     def read_prompt(base, name):
         try:
@@ -870,13 +868,13 @@ def install(srv):
             try:
                 if store.get(SKIP % int(done.get("id"))):
                     items = [b for b in items if b.get("id") != "ship"]
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             return items
 
         hooks.post(nextact, "for_done", for_done, by="guard")
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
 
     # ---- 6. 주소
     def _ref(h):
@@ -892,7 +890,7 @@ def install(srv):
         tid = d.get("thread") or (flow._thread_of_job(store, jid) if jid else None)
         store.set(HOLD % ref, {"at": _now(), "tid": tid, "job": jid, "why": "user"})
         if jid:
-            store.note(jid, "보류했어요. 다른 작업이 조용해지면 다시 알려 드려요.", quiet=True)
+            store.note(jid, "미뤄 뒀어요. 다른 일이 조용해지면 다시 알릴게요.", quiet=True)
         flow.bump()
         store.changed()
         return {"ok": True, "ref": ref, "until": "quiet"}
@@ -924,8 +922,8 @@ def install(srv):
         if tid:
             try:
                 store.x("UPDATE threads SET seen_at=? WHERE id=?", (_now() + 1, int(tid)))
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         flow.bump()
         store.changed()
         return {"ok": True, "ref": ref, "job": jid}
@@ -998,8 +996,8 @@ def install(srv):
                             t = dispatch.thread(store, int(hv["tid"])) if hv.get("tid") else None
                             if t and flow.phase(store, t)["phase"] == "me":
                                 flow._decide_done(store, int(hv["tid"]), "done", "", "", {})
-                        except Exception:
-                            pass
+                        except Exception as _oops_e:
+                            oops.note(_oops_e)
                 if n % 30 == 1:
                     prune()
             except Exception as e:

@@ -27,6 +27,7 @@
 """
 from __future__ import annotations
 
+import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json
 import os
@@ -170,8 +171,8 @@ def unshipped_text(rep, result_text=None):
         import shipgate
         if shipgate.UNSHIPPED.search(t):
             return True
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return bool(NOT_YET.search(t))
 
 
@@ -214,8 +215,8 @@ def snapshot(store, jid, force=False):
     try:
         import flow
         show, _r = flow.job_show(store, int(jid))
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     head = rep.get("head") or (row[0]["summary"] or "").split(" · ")[0]
     snap = {"at": _now(), "job": int(jid), "head": head, "changes": _changes(rep), "show": _card_show(show)}
     store.set(key, snap)
@@ -267,14 +268,14 @@ def result_items(store, tid, H=None):
             if r and r.get("i", 1) > 1:
                 try:
                     name = r.get("title") or talkreply.short_title(r.get("text")) or title
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
             item["t"] = name
             if r and talkreply:
                 try:
                     item["took"] = talkreply._took(store, j["id"], r["start"], r["end"])
-                except Exception:
-                    pass
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
             if latest:
                 show, rep = flow.job_show(store, j["id"])
                 rep = rep or {}
@@ -284,8 +285,8 @@ def result_items(store, tid, H=None):
                 if j["status"] in ("queued", "planning", "running", "waiting"):
                     try:   # 다음 차례가 돌고 있으면 이 차례 보고를 남겨 둔다(끝나면 덮이므로)
                         snapshot(store, j["id"])
-                    except Exception:
-                        pass
+                    except Exception as _oops_e:
+                        oops.note(_oops_e)
                 elif on("ship"):
                     nx = next_for(store, j, row, H)
                     if nx:
@@ -302,8 +303,8 @@ def result_items(store, tid, H=None):
                 f = dispatch.ai_family(j.get("engine"), j.get("model"))
                 if f and f != "tool":
                     item["ai"] = f
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             if item.get("head") or item.get("show"):
                 out.append(item)
     return out

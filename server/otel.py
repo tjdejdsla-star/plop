@@ -22,6 +22,7 @@ plop 이 띄우는 Claude Code 에 OpenTelemetry 를 켜고(CLAUDE_CODE_ENABLE_T
 """
 from __future__ import annotations
 
+import oops  # c1-1210
 import gzip, hmac, json, os, secrets, sqlite3, sys, threading, time
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
@@ -473,8 +474,8 @@ def window(hours=24, titles=None):
         if titles:
             try:
                 j["title"] = titles(j["id"]) or ""
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
     s.update(hours=hours, since=since, jobs=len(jobs), top=top, collector=status())
     if s.get("hub_calls"):
         s["lines"].append("plop 허락 중계가 붙은 요청 %d%% · 그중 plop 이 실제로 물은 허락 %d번" % (
@@ -526,8 +527,8 @@ def install(store, routes, bad, data_dir):
                 m = brief()
                 if m:
                     u["meter"] = m
-            except Exception:
-                pass
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         return u
 
     if base is not None:
@@ -545,8 +546,8 @@ def install(store, routes, bad, data_dir):
         ids = [jid]
         try:
             ids += [k["id"] for k in store.children(jid)]
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         return {"job": jid, "meter": job_meter(ids), "collector": status()}
 
     def r_window(h, qs):

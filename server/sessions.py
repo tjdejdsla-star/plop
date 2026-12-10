@@ -151,12 +151,12 @@ def text(limit=12):
         return "열려 있는 세션 없음"
     head = "열려 있는 세션 %d개 (일하는 중 %d개" % (s["total"], s["busy"])
     if s["wait"]:
-        head += ", 답을 기다리는 중 %d개" % s["wait"]
+        head += ", 내 차례 %d개" % s["wait"]
     head += ", 쉬는 중 %d개)" % s["idle"]
     if s["mem_free"] is not None:
         head += " · 남은 메모리 %d%%" % s["mem_free"]
     lines = [head]
-    word = {"busy": "일하는 중", "wait": "답을 기다리는 중", "idle": "쉬는 중"}
+    word = {"busy": "일하는 중", "wait": "내 차례", "idle": "쉬는 중"}
     for x in s["items"][:limit]:
         lines.append("- %s [%s] %s · %s" % (x["name"], x["where"], word.get(x["state"], ""), _ago(x["moved"])))
     if s["total"] > limit:

@@ -16,6 +16,7 @@
 고른 까닭은 한 줄(pick.why)로 남겨 화면에 보인다.
 """
 from __future__ import annotations
+import oops  # c1-1210
 import json, os, re
 
 import config
@@ -258,8 +259,8 @@ def card(eng, model=""):
                 lv = _local_level(name)
                 if lv:
                     out["level"], src["level"] = lv, "auto"
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     if conf.get("no_tools"):
         out["tools"], src["tools"] = False, "user"
     user = conf.get("card") if isinstance(conf.get("card"), dict) else {}

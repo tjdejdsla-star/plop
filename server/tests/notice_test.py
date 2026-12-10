@@ -173,7 +173,8 @@ st.x("UPDATE mine SET due=? WHERE id=?", (json.dumps({"day": day.strftime("%Y-%m
 assert notice.due_reminders(st, day.replace(hour=15, minute=40).timestamp()) == 1, "기한을 바꾸면 다시"
 
 # ---- 9. 서버 주소: 기기 알리기, 조용한 시간 고르기, state.notice
-PORT = 8962
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 env = dict(os.environ, HUB_PORT=str(PORT), HUB_WORK_DIR=tmp + "/Work", HUB_CLAUDE=tmp + "/none", HUB_AGY=tmp + "/none",
            HUB_CODEX=tmp + "/none", HUB_RAM_GATE="0", HUB_PROBE="0", HUB_SELF_RESTART="0", HUB_SESSIONS_DIR=tmp + "/sessions",
            HUB_SCHED_TICK="99999", HUB_DATA=tmp + "/data2", HUB_CONFIG=tmp + "/data2/config.json", PYTHONDONTWRITEBYTECODE="1")
@@ -232,7 +233,7 @@ assert P._curl("ab" * 32, "sandbox", note) == (200, "")
 h = seen["head"]
 assert seen["path"] == "/3/device/" + "ab" * 32 and h["authorization"].startswith("bearer ey") and h["apns-topic"] == "app.plop.app"
 assert h["apns-push-type"] == "alert" and h["apns-priority"] == "10" and h["apns-collapse-id"] == "ask-5"
-assert seen["body"]["aps"]["alert"]["title"] == "확인이 필요해요" and seen["body"]["askID"] == 5
+assert seen["body"]["aps"]["alert"]["title"] == "내 차례예요" and seen["body"]["askID"] == 5
 assert P._curl("00" * 32, "sandbox", note) == (400, "BadDeviceToken")
 ps = subprocess.run(["ps", "-axww", "-o", "command"], capture_output=True, text=True).stdout
 assert P.jwt() not in ps, "열쇠로 만든 표는 명령 줄에 보이지 않음"

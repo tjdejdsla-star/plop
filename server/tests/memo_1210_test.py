@@ -106,9 +106,9 @@ check("state.memos 에 읽는 중 수", b["reading"] == 3 and b["n"] == 4 and b[
 
 print("3. 곱씹기")
 dispatch.add_project(st, "plop", "어디서든 한 줄로 맡기는 앱")
-dispatch.add_project(st, "플랜트덱", "식물 카드 앱")
+dispatch.add_project(st, "식물 카드", "식물 카드 앱")
 t_plop = dispatch.new_thread(st, "한도 넘겨받기", "plop")
-t_deck = dispatch.new_thread(st, "카드 인쇄 질감", "플랜트덱")
+t_deck = dispatch.new_thread(st, "카드 인쇄 질감", "식물 카드")
 ANS = {}
 
 
@@ -137,8 +137,8 @@ ANS[m2] = "죄송해요, 답을 못 했어요"
 check("AI 가 엉뚱하게 답하면 다시 볼 것으로 남김", memo.ponder(st, w, m2) is False and memo.row(st, m2)["state"] == "reading"
       and memo.row(st, m2)["try_at"] > time.time())
 st.x("UPDATE memos SET try_at=NULL WHERE id=?", (m2,))
-ANS[m2] = {"title": "다른 제목", "gist": "카드 뒷면에 돌본 기록이 쌓이게 하자는 생각이에요.", "line": "인쇄 질감 작업이 끝난 뒤가 좋아요.", "project": "플랜트덱",
-           "where": "플랜트덱 · 카드 뒷면", "cost": "한두 시간", "block": "지금 열린 줄과 같은 파일을 고쳐요", "step": "뒷면에 날짜 한 줄을 찍는 시안부터",
+ANS[m2] = {"title": "다른 제목", "gist": "카드 뒷면에 돌본 기록이 쌓이게 하자는 생각이에요.", "line": "인쇄 질감 작업이 끝난 뒤가 좋아요.", "project": "식물 카드",
+           "where": "식물 카드 · 카드 뒷면", "cost": "한두 시간", "block": "지금 열린 줄과 같은 파일을 고쳐요", "step": "뒷면에 날짜 한 줄을 찍는 시안부터",
            "small": False, "safe": True, "needs": [], "fit": 55, "topic": "카드 뒷면", "same": [], "read": "all", "ask": "뒷면 날짜 시안을 만들어 볼까요?", "why": ""}
 memo.ponder(st, w, m2)
 check("직접 적은 메모의 제목은 내 말 그대로", memo.row(st, m2)["title"].startswith("식물 카드 뒷면"), memo.row(st, m2)["title"])

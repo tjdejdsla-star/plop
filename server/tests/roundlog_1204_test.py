@@ -103,7 +103,7 @@ check("pro 수준은 그대로", "199" in readable.inline("`RHome.swift` 199~201
 t0 = time.time() - 3600
 jid = st.add_job(1, "금박 시안 만들기", "금박 시안 만들기", "작업실", [{"t": "하기"}], status="planning")
 st.x("UPDATE jobs SET created=?, status='running', started=? WHERE id=?", (t0, t0 + 5, jid))
-tid = D.new_thread(st, "금박 은은하게", "PlantDeck")
+tid = D.new_thread(st, "금박 은은하게", "MyCards")
 st.x("UPDATE threads SET created=? WHERE id=?", (t0, tid))
 D.attach(st, "job", jid, tid)
 me1 = st.add_talk("me", "금박 시안 만들기")

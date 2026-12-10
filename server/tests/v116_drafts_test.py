@@ -7,7 +7,8 @@ import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub116-"))
-PORT = 8973
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
@@ -18,7 +19,8 @@ env.pop("HUB_FEEDBACK_MODE", None)
 for d in (WORK + "/작업실", tmp + "/data", tmp + "/sessions"):
     os.makedirs(d)
 with open(tmp + "/data/config.json", "w") as f:
-    json.dump({"route": {"missions": "off", "council": "off"}, "ram_max_wait_min": 0, "parallel": 1, "talk_route": False}, f)
+    json.dump({"route": {"missions": "off", "council": "off"}, "ram_max_wait_min": 0, "parallel": 1, "talk_route": False,
+               "brief": {"on": False}}, f)   # polish-1210 brief-523(12-10) 시작 전 브리프 카드가 "카드 … 만들어 줘"를 답 기다림으로 세움 → 이 시험(시안)과 무관하니 끔
 with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nexec "%s" "%s/fake_drafts.py" "$@"\n' % (sys.executable, HERE))
 os.chmod(tmp + "/claude", 0o755)
@@ -87,6 +89,10 @@ def prompts():
 
 srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
+try:   # polish-1210 포트(8973)를 v113·v113_schedule 시험도 써서 잡혀 있으면 서버는 다음 포트로 켜진다 → 실제로 연 포트(data/port)로 묻는다
+    BASE = "http://127.0.0.1:%d" % int(open(tmp + "/data/port").read().strip())
+except (OSError, ValueError):
+    pass
 time.sleep(0.5)
 try:
     print("1. 만들기 부탁은 기본으로 시안 3개")

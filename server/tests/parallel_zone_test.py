@@ -97,13 +97,13 @@ def look(*ids):
 a, b, c = addq("물방울 떨림 없애기"), addq("물방울 목록 굴절 바꾸기"), addq("목록 스크롤 고치기")
 got = look(a, b, c)
 check("겹치는 앞 일(물방울)이 도는 동안 둘째는 기다리고, 겹치지 않는 셋째(목록)는 먼저 나간다",
-      [g[0] for g in got] == ["running", "queued", "running"] and "플롭 고치는" in (got[1][1] or ""), got)
+      [g[0] for g in got] == ["running", "queued", "running"] and "plop 고치는" in (got[1][1] or ""), got)
 finish(c)
 w.passed_since[b] = time.time() - 16 * 60   # 둘째가 16분째 밀렸다
 d = addq("목록 글자 고치기")
 got = look(b, d)
 check("오래(15분) 밀린 일은 구역을 맡아, 같은 곳을 고칠 뒤 일이 더는 앞지르지 못한다",
-      [g[0] for g in got] == ["queued", "queued"] and "플롭 고치는" in (got[1][1] or ""), got)
+      [g[0] for g in got] == ["queued", "queued"] and "plop 고치는" in (got[1][1] or ""), got)
 finish(a)
 got = look(b, d)
 check("앞 일이 끝나면 밀렸던 일이 먼저 나간다", [g[0] for g in got] == ["running", "queued"], got)
@@ -131,7 +131,8 @@ worker.APP_HOLD = hold0
 # ---------------------------------------------------------------- 2. 통합: 실제 서버 + 가짜 Gemini
 print("2. 통합: 겹치지 않는 플롭 고치기는 동시에, 서버는 하나만, 하는 중은 하는 중으로")
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub334s-"))
-PORT = 8976
+import _kit  # a2-1210: 빈 포트
+PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 os.makedirs(tmp + "/plop/작업실")
 os.makedirs(tmp + "/data")
@@ -149,7 +150,10 @@ json.dump({
     "roles": {"plan": ["gemini"], "talk": ["gemini"], "work": ["gemini"]},
     "route": {"missions": "off", "council": "off"},
     "parallel": 10, "ram_gate": False, "self_restart": False,
+    "app_src": tmp + "/hub-ios",   # tests1-1210 앱 원본 자리를 시험 안에 (진짜처럼 .install-hold: 화면 일이 앱 빌드 자리를 잡지 않음)
 }, open(tmp + "/data/config.json", "w"), ensure_ascii=False)
+os.makedirs(tmp + "/hub-ios", exist_ok=True)
+open(tmp + "/hub-ios/.install-hold", "w").close()
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT),
            HUB_CLAUDE=tmp + "/none", HUB_AGY=agy_bin, HUB_CODEX=tmp + "/none", HUB_CARDS=HERE + "/cards-test.json",
            HUB_RAM_GATE="0", HUB_SELF_RESTART="0", HUB_PROBE="0", FAKE_SLOW="9", FAKE_PLAN_DELAY="0.1", PYTHONDONTWRITEBYTECODE="1")
@@ -223,7 +227,7 @@ try:
     call("/worker", {"action": "resume"})
     got = wait_for(lambda: [job(i)["status"] for i in ids] == ["running", "queued", "running", "running", "queued", "queued"] and statuses(ids), 15)
     check("겹치지 않는 물방울·대화창·서버 일 셋이 동시에 돈다", bool(got), statuses(ids))
-    check("앞 일과 같은 곳(물방울)을 고칠 일은 기다린다", "플롭 고치는" in (got[1][1] or ""), got)
+    check("앞 일과 같은 곳(물방울)을 고칠 일은 기다린다", "plop 고치는" in (got[1][1] or ""), got)
     check("겹치지 않아도 넷째부터는 '한 번에 3개까지'로 기다린다", "3개까지" in (got[4][1] or "") and "3개까지" in (got[5][1] or ""), got)
 
     # 2b. 서버가 켜져 있는 data 를 다른 프로그램이 열어도 하는 중인 일을 되돌리지 않는다

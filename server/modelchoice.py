@@ -6,6 +6,7 @@ GET /engines?models=1 의 엔진마다 덧붙인다.
 - rest:    사용량을 다 써서 쉬는 중이면 "사용량을 다 써서 쉬어요 · 12월 8일(화) 오후 3시 29분에 풀려요"
 - off_why: 쓸 수 없는 AI 면 그 까닭 한 줄
 순수 계산만 한다(엔진을 띄우지 않는다)."""
+import oops  # c1-1210
 import re, time
 
 WEEK = "월화수목금토일"
@@ -111,8 +112,8 @@ def off_why(eng):
             return "이 Mac 의 모델 프로그램이 꺼져 있어요"
         if eng is not None and not eng.where():
             return "이 Mac 에 깔려 있지 않아서 고를 수 없어요"
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return "지금은 연결되지 않아 고를 수 없어요"
 
 

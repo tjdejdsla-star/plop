@@ -8,6 +8,7 @@
 - 일 지시문에는 outgate.prompt_rule 을 감싸 한 덩이를 덧붙인다(prompts/work.md 는 고치지 않음, 끄면 지시도 같이 빠짐).
 - 끄기: config "judge": {"off": true}
 """
+import oops  # c1-1210
 import json
 import re
 
@@ -56,13 +57,13 @@ def _clean_text(s, lv="easy"):
     try:
         import outgate
         s = outgate.fix_brand(s)
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     try:
         import voice
         s = voice.say(s)
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     s = " ".join(str(s or "").split())
     if _ASK_TAIL.search(s):
         return ""   # 권하는 말은 판단이 아니다(시키지 않은 일 제안 금지 규칙)
@@ -104,8 +105,8 @@ def parse(text, lv="easy", head_line="", more=None):
         import outgate
         if outgate.not_korean(t, short=True):
             return None
-    except Exception:
-        pass
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     if head_line and (_norm(t) == _norm(head_line) or (len(_norm(t)) > 12 and _norm(t) in _norm(head_line))):
         return None
     k = _kind_of(kind_part, t)

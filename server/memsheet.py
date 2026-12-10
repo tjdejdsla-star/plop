@@ -19,6 +19,8 @@ plop 이 기억하는 것을 사람이 읽고 고칠 수 있는 마크다운 파
 설정  data/config.json "memory": {"project_chars": 1500}
 """
 from __future__ import annotations
+import oops  # c1-1210
+import safefile  # a1-1210
 import hashlib, os, re, threading, time
 
 import config
@@ -76,10 +78,7 @@ def _read(path):
 
 def _write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.replace(tmp, path)
+    safefile.write_text(path, text)
 
 
 # ------------------------------------------------------------ 나: 읽기·쓰기 (aboutme 가 부른다)
@@ -214,8 +213,8 @@ def sync_me(store, d):
         store.set(aboutme.KEY, d)
         try:
             store.changed()
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         return True
 
 

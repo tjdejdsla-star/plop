@@ -12,6 +12,7 @@ POST /phone/result 로 결과를 돌려준다. 읽은 결과는 그 일에 이�
 - 일 AI 는 결과 끝에 "아이폰: op | {args JSON} | 한 문장" 줄을 적는다(prompts/work.md).
 막힌 것(받은 문자, 메일 앱 내용, 메모 내용, 사파리 기록)은 op 가 없다.
 """
+import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json
 import re
@@ -223,8 +224,8 @@ def install(srv):
         try:
             import dispatch
             dispatch.touch_job_thread(store, j["id"])
-        except Exception:
-            pass
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         worker.wake.set()
         return True
 

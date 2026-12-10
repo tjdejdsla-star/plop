@@ -6,7 +6,7 @@
 `import tg` 를 `import hubmsg as tg` 로 바꾸면 그대로 돈다.
 
     import hubmsg
-    hubmsg.send("교무회의 자료를 캘린더에 넣었어요.")                       # 알림
+    hubmsg.send("주간 회의 자료를 캘린더에 넣었어요.")                       # 알림
     answer = hubmsg.ask("MyNote을 다시 켤까요?", options=["네", "아니요"])     # 물음: 답이 올 때까지 기다림 (없으면 None)
     for u in hubmsg.updates(offset, timeout=50):                          # 사용자가 이 에이전트에게 쓴 말 받기
         msg = hubmsg.incoming(u); offset = msg["update_id"] + 1
@@ -14,7 +14,7 @@
 정하는 값(환경 변수 또는 hubmsg.configure):
     HUB_URL          플롭 주소. 기본 http://127.0.0.1:8787
     HUB_AGENT        이 에이전트의 이름(영문·숫자·-_). 기본 "agent"
-    HUB_AGENT_LABEL  화면에 보일 이름. 예: 교무에이전트
+    HUB_AGENT_LABEL  화면에 보일 이름. 예: 업무 에이전트
     HUB_AGENT_KEY    Mac 밖에서 붙을 때만 필요한 열쇠 (플롭의 data/agents/<이름>.key 와 같은 값)
 
 명령줄로도 쓴다 (셸 스크립트, 다른 언어에서):

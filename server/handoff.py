@@ -9,6 +9,7 @@
 prompt 앞에 preface() 글을 받는다.
 """
 from __future__ import annotations
+import safefile  # a1-1210
 import json
 import os
 import re
@@ -50,10 +51,7 @@ def meta(data_dir, jid):
 
 def _save_meta(data_dir, jid, d):
     p = os.path.join(_dir(data_dir), "%d.json" % int(jid))
-    tmp = p + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False)
-    os.replace(tmp, p)
+    safefile.write_json(p, d)
 
 
 def _cut(s, n):
@@ -77,6 +75,7 @@ def progress(data_dir, jid, tail_text=""):
     """어디까지 했는지: 파일로 받은 출력(data/run/live/<번호>/out.jsonl)의 마지막 글·생각·도구 호출. 없으면 결과 끝부분."""
     p = os.path.join(data_dir, "run", "live", str(int(jid)), "out.jsonl")
     texts, tools, thinks, wrote = [], [], [], []
+    tool_of, failed = {}, []   # a4-1210: 도구 id → 부른 모습, 오류로 끝난 도구
     try:
         size = os.path.getsize(p)
         with open(p, "rb") as f:
@@ -89,6 +88,15 @@ def progress(data_dir, jid, tail_text=""):
                 m = json.loads(line)
             except ValueError:
                 continue
+            if isinstance(m, dict) and m.get("type") == "user":   # a4-1210: 도구 결과 가운데 오류
+                for c in ((m.get("message") or {}).get("content") or []):
+                    if isinstance(c, dict) and c.get("type") == "tool_result" and c.get("is_error"):
+                        body = c.get("content")
+                        if isinstance(body, list):
+                            body = " ".join(str(x.get("text") or "") for x in body if isinstance(x, dict))
+                        first = " ".join(str(body or "").split())[:160]
+                        failed.append("%s → %s" % (tool_of.get(c.get("tool_use_id"), "도구"), first or "오류"))
+                continue
             if not isinstance(m, dict) or m.get("type") != "assistant":
                 continue
             for c in ((m.get("message") or {}).get("content") or []):
@@ -100,13 +108,16 @@ def progress(data_dir, jid, tail_text=""):
                     thinks.append(c["thinking"])
                 elif c.get("type") == "tool_use":
                     tools.append(_arg(str(c.get("name") or ""), c.get("input")))
+                    if c.get("id"):
+                        tool_of[c["id"]] = tools[-1]
                     inp = c.get("input") or {}
                     if c.get("name") in ("Write", "Edit", "MultiEdit", "NotebookEdit") and isinstance(inp, dict) and inp.get("file_path"):
                         wrote.append(str(inp["file_path"]))
     except OSError:
         pass
     out = {"text": scrub(_cut(texts[-1] if texts else tail_text, 900)), "think": scrub(_cut(thinks[-1], 500)) if thinks else "",
-           "tools": [scrub(t) for t in tools[-10:]], "wrote": list(dict.fromkeys(wrote))[-15:], "n_tools": len(tools)}
+           "tools": [scrub(t) for t in tools[-10:]], "wrote": list(dict.fromkeys(wrote))[-15:], "n_tools": len(tools),
+           "failed": [scrub(t) for t in list(dict.fromkeys(failed))[-6:]]}
     marks = re.findall(r"^\s*\[단계\s*(\d+)\]\s*$", "\n".join(texts), re.M)
     out["step"] = int(marks[-1]) if marks else None
     return out
@@ -178,6 +189,23 @@ def write(data_dir, jid, job, eng_label, model, fail, err="", started=None, work
               "- 진행: 도구 %d번 씀%s" % (pr["n_tools"], (", [단계 %d] 까지 표시함" % pr["step"]) if pr["step"] else "")]
     if ws_dir and os.path.isdir(ws_dir):
         lines.append("- 고친 곳: plop 고치기 사본 %s (원본이 아니라 이 사본에서 이어 고친다)" % ws_dir)
+    # a4-1210 (Paseo 넘김 여덟 칸 참고): 어디까지 하면 끝인지, 사람이 이미 정한 것, 해 봤는데 안 된 것
+    lines += ["", "### 끝났다고 볼 모습", ""]
+    if left:
+        lines.append("- 계획의 마지막 단계 '%s' 까지 끝나면 끝이에요." % scrub(str(left[-1]))[:120])
+    lines.append("- 부탁 원문이 바라는 만큼만 해요. 부탁보다 크게 벌이지 않아요.")
+    dec = job.get("_decided") or []
+    lines += ["", "### 이미 정한 것 (다시 묻지 말 것)", ""]
+    if dec:
+        word = {"allowed": "허용함", "denied": "거절함", "answered": "답함"}
+        for a in dec[:8]:
+            what = " ".join(str(a.get("title") or a.get("what") or "").split())[:100]
+            note = " ".join(str(a.get("note") or "").split())[:80]
+            lines.append("- [%s] %s%s" % (word.get(a.get("status"), a.get("status") or "답함"), scrub(what), (" · " + scrub(note)) if note else ""))
+    else:
+        lines.append("- 사람이 답한 확인 카드는 없어요.")
+    lines += ["", "### 해 봤는데 안 된 것", ""]
+    lines += (["- " + t for t in pr.get("failed") or []] or ["- 기록에서 찾지 못했어요."])
     lines += ["", "### 남은 것", ""]
     lines += (["- " + t for t in left] if left else ["- 알 수 없어요. 아래 바뀐 파일부터 확인하세요."])
     lines += ["", "### 바뀐 파일 (시작한 뒤 고친 것)", ""]
@@ -309,10 +337,7 @@ def write_baton(data_dir, jid, job, summary, path, text="", rep=None, work_dir=N
         out.append(ln)
     body = scrub("\n".join(out))[:BATON_MAX]
     p = baton_path(data_dir, jid)
-    tmp = p + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(body + "\n")
-    os.replace(tmp, p)
+    safefile.write_text(p, body + "\n")
     return p
 
 
