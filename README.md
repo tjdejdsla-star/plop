@@ -105,11 +105,11 @@ phone and the other apps are windows into it. More in
 
 ## Install
 
-> The first public build is not out yet. These are the steps it will follow.
+> A preview build is on [Releases](../../releases): Apple silicon Macs, macOS 13 or later.
 
-1. Download `plop.dmg` from [Releases](../../releases). It is signed and
+1. Download `plop-<version>.dmg` from [Releases](../../releases). It is signed and
    notarized by Apple.
-2. Open it and run **Install plop**. plop starts now and every time you log in.
+2. Open it and run **plop 설치** (the installer). plop starts now and every time you log in.
 3. plop looks for the AI tools on your Mac and shows which ones are ready.
 4. Pair your phone or another computer by scanning the QR code shown on the
    Mac. No account, no sign-in. *(coming)*
@@ -153,10 +153,10 @@ installed and signed in to yourself; it does not resell or share any account.
 The work to make plop usable by anyone, tracked in the open:
 
 - [ ] Remove every setting that only fits the original author's Mac
-- [ ] Pair with a QR code, no account
-- [ ] End-to-end encrypted relay, plus direct connection on the same Wi-Fi
+- [x] Pair with a QR code, no account (Mac side; the iPhone app follows)
+- [x] End-to-end encrypted relay, plus direct connection on the same Wi-Fi (Mac side)
 - [ ] Language picker that follows the device (English and Korean first)
-- [ ] Signed and notarized Mac installer on Releases
+- [x] Signed and notarized Mac installer on Releases (preview)
 - [ ] iPhone app on TestFlight, then the App Store
 
 ## Repository layout
