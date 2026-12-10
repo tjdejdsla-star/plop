@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html lang="en"><head><script>if(new URLSearchParams(location.search).get("mode")==="desk")document.documentElement.classList.add("desk")</script><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>plop demo</title>
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -162,6 +162,45 @@ h3{font-size:12.5px;color:var(--mute);font-weight:500;letter-spacing:.06em;margi
 .same li b{color:var(--ink);font-weight:600;margin-right:6px}
 .note{font-size:13px;color:var(--mute);margin-top:16px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* desk mode: the wide-screen plop (dark sidebar | drop stage | handed-off column), drawn by the same code */
+.dside,.rhead,.rturn{display:none}
+.desk .phone{width:100%!important;height:100vh!important;margin:0!important;border-radius:0!important;box-shadow:none!important}
+.desk .sb,.desk .island,.desk .hd,.desk .drw,.desk .dim,.desk .kbd{display:none!important}
+.desk .dside{display:flex;flex-direction:column;position:absolute;left:0;top:0;bottom:0;width:216px;background:#111;color:#f1f1f1;padding:18px 14px 16px;z-index:2;font-size:14px}
+.desk .dside .lg{display:flex;align-items:center;justify-content:space-between;height:40px;padding:0 6px;margin:22px 0 14px}
+.desk .dside .lg img{height:22px}
+.desk .dside .bell{width:32px;height:32px;border-radius:50%;background:#262626;display:grid;place-items:center;position:relative}
+.desk .dside .bell svg{width:16px;height:16px;stroke:#f1f1f1;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.desk .dside .bell b{position:absolute;right:-3px;top:-3px;min-width:15px;height:15px;border-radius:8px;background:#f1f1f1;color:#111;font-size:10px;line-height:15px;text-align:center}
+.desk .dside .wl{display:flex;gap:6px;position:absolute;left:14px;top:14px}
+.desk .dside .wl i{width:10px;height:10px;border-radius:50%;background:#3a3a3a}
+.desk .dm{display:flex;align-items:center;gap:11px;height:36px;padding:0 6px;border-radius:8px;font-weight:500}
+.desk .dm svg{width:17px;height:17px;stroke:#cfcfcf;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.desk .dm em{margin-left:auto;font-style:normal;font-size:12px;color:#8f8f8f;font-variant-numeric:tabular-nums}
+.desk .dlb{font-size:11.5px;color:#8f8f8f;letter-spacing:.05em;margin:18px 6px 6px;padding-top:14px;border-top:1px solid #262626}
+.desk .dp{display:flex;align-items:center;height:34px;padding:0 6px;color:#e2e2e2}
+.desk .dp em{margin-left:auto;font-style:normal;font-size:11.5px;font-weight:600;color:#f1f1f1}
+.desk .dp u{margin-left:auto;width:6px;height:6px;border-radius:50%;background:#8f8f8f;animation:br 2.4s ease-in-out infinite}
+@keyframes br{50%{opacity:.35;transform:scale(.8)}}
+.desk .du{margin-top:auto;padding:12px 6px 0;border-top:1px solid #262626;font-size:11.5px;color:#8f8f8f;display:flex;align-items:center;gap:10px}
+.desk .du span{display:flex;align-items:center;gap:5px}
+.desk .du i{width:5px;height:5px;border-radius:50%}
+.desk .du b{display:block;width:26px;height:2px;border-radius:1px;background:#3a3a3a;position:relative;overflow:hidden}
+.desk .du b::after{content:"";position:absolute;inset:0;background:#f1f1f1;transform-origin:0 50%;transform:scaleX(var(--u,.5))}
+.desk .ex{left:calc(216px + (100% - 528px - 440px)/2)!important;right:auto!important;width:440px}
+.desk .dock{left:216px!important;right:312px!important;padding:0 44px 24px!important}
+.desk .rows{left:auto!important;right:0!important;width:312px!important;padding:0 20px!important;z-index:3}
+.desk .phone::after{content:"";position:absolute;right:312px;top:0;bottom:0;width:1px;background:var(--line);z-index:2}
+.desk .rhead{display:flex;align-items:baseline;gap:8px;position:absolute;right:0;top:0;width:312px;height:60px;padding:22px 20px 0;font-size:15px;font-weight:600;z-index:3}
+.desk .rhead span{font-size:12.5px;color:var(--mute);font-weight:400}
+.desk .rturn{display:block;position:absolute;right:14px;top:64px;width:284px;z-index:3;background:var(--card);border-radius:18px;padding:14px 14px 12px;box-shadow:0 0 0 1px var(--line);transition:opacity .25s,transform .35s cubic-bezier(.32,.72,0,1)}
+.desk .rturn.off{opacity:0;transform:translateY(-8px) scale(.98);pointer-events:none}
+.desk .rturn small{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mute)}
+.desk .rturn b{display:block;font-size:14.5px;margin:3px 0 3px;line-height:1.35}
+.desk .rturn p{margin:0;font-size:13px;line-height:1.45;color:var(--ink2)}
+.desk .rturn div{display:flex;justify-content:flex-end;gap:6px;margin-top:10px}
+.desk .rturn button{padding:6px 14px;border-radius:999px;background:var(--fill);font-size:13px;font-weight:500}
+.desk .rturn button+button{background:var(--inv);color:var(--invt)}
 /* site demo: the phone alone */
 html,body{background:transparent!important}body{overflow:hidden}
 .top,.side,.beats,.under,.hint,.note{display:none!important}
@@ -214,6 +253,16 @@ html,body{background:transparent!important}body{overflow:hidden}
         <div id="dl"></div>
         <div class="df"><span class="pf"></span><span class="dplus"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></div>
       </aside>
+      <aside class="dside" aria-hidden="true">
+        <div class="wl"><i></i><i></i><i></i></div>
+        <div class="lg"><img src="../assets/logo-white.svg" alt=""><span class="bell"><svg viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4"/></svg><b>1</b></span></div>
+        <div id="dmenu"></div>
+        <div class="dlb" id="dlb"></div>
+        <div id="dproj"></div>
+        <div class="du" id="du"></div>
+      </aside>
+      <div class="rhead"><b id="rhT"></b><span id="rhN"></span></div>
+      <div class="rturn" id="rturn"><small><i class="ai c"></i><span id="rtP"></span></small><b id="rtT"></b><p id="rtQ"></p><div><button type="button" id="rtL"></button><button type="button" id="rtY"></button></div></div>
       <canvas id="gl"></canvas>
     </div>
     <div class="beats" id="beats" aria-hidden="true">
@@ -436,6 +485,8 @@ void main(){
 "use strict";
 const LANG=new URLSearchParams(location.search).get("lang")==="ko"?"ko":"en";document.documentElement.lang=LANG;
 const TX={"en": {"scn": {"ask": {"t": "Did last night's backup finish?", "p": [{"k": "talk", "text": "Yes. It finished at 3:12 AM. 214 files, nothing failed.", "ai": "g", "alt": {"k": "job", "name": "Check last night's backup", "proj": "Server", "ai": "g", "result": "The backup finished at 3:12 AM with no errors."}}]}, "follow": {"t": "And the night before?", "p": [{"k": "talk", "text": "That one finished too, at 3:09 AM. Nothing failed either night.", "ai": "g"}]}, "many": {"t": "Fix the Safari login bug, and plan a dark mode for the app", "p": [{"k": "job", "name": "Fix Safari login", "proj": "Web app", "ai": "c", "result": "Login works on Safari again. A second AI tested it before it was merged."}, {"k": "job", "name": "Plan dark mode", "proj": "Web app", "ai": "g", "result": "One page with the colours, the screens that change and a first draft."}]}, "mix": {"t": "Put the dentist on Friday at 3, and what's the weather then?", "p": [{"k": "note", "name": "Fri 3:00 PM Dentist"}, {"k": "talk", "text": "Friday afternoon looks clear, 14°C. The dentist is in Today.", "ai": "g"}]}, "one": {"t": "Summarize this YouTube video", "p": [{"k": "job", "name": "Summarize the video", "proj": "Reading list", "ai": "g", "result": "A 12-minute talk with three points: split work small, check it on screen, keep a way back.", "alt": {"k": "talk", "text": "Paste the link and I'll summarize it right here.", "ai": "g"}}]}}, "old": {"q": "What's on today?", "a": "Two things: reply to Mina and renew the domain. Both are in Today."}, "seed1": {"name": "Tidy the home screen", "proj": "My app", "result": "Evened the spacing under the drop and made the list lighter. It's on your iPhone now."}, "seed2": {"name": "Weekly report", "proj": "Work", "result": "Drafted this week's report from your notes and calendar. One page."}, "menu": ["plop", "Today", "Projects"], "recent": "Recent", "recents": ["Check last night's backup", "Fix Safari login", "Plan dark mode", "Weekly report", "Tidy the home screen", "Summarize the video"], "toJob": "Make it a task", "toTalk": "Just answer", "nogl": "This device can't draw the drop.", "ph": "Ask or hand off anything", "auto": "Auto", "send": "Send", "menuOpen": "Open menu", "fallTalk": "This is a demo, so the answer isn't real. In plop, the drop answers right here.", "fallJob": "Done. The steps are inside the thread.", "projA": "Reading list", "projB": "My app"}, "ko": {"scn": {"ask": {"t": "어젯밤 백업 끝났어?", "p": [{"k": "talk", "text": "네, 새벽 3시 12분에 끝났어요. 파일 214개, 실패한 건 없어요.", "ai": "g", "alt": {"k": "job", "name": "어젯밤 백업 확인", "proj": "서버", "ai": "g", "result": "백업은 새벽 3시 12분에 오류 없이 끝났어요."}}]}, "follow": {"t": "그 전날은?", "p": [{"k": "talk", "text": "그것도 새벽 3시 9분에 끝났어요. 이틀 다 실패한 건 없어요.", "ai": "g"}]}, "many": {"t": "Safari 로그인 버그 고치고, 앱 다크 모드도 기획해 줘", "p": [{"k": "job", "name": "Safari 로그인 고치기", "proj": "웹 앱", "ai": "c", "result": "Safari 에서 다시 로그인돼요. 다른 AI 가 시험한 뒤에 합쳤어요."}, {"k": "job", "name": "다크 모드 기획", "proj": "웹 앱", "ai": "g", "result": "색, 바뀌는 화면, 첫 시안을 한 장에 담았어요."}]}, "mix": {"t": "금요일 3시 치과 적어 주고, 그날 날씨도 알려 줘", "p": [{"k": "note", "name": "금 15:00 치과"}, {"k": "talk", "text": "금요일 오후는 맑고 14도예요. 치과는 오늘에 적어 뒀어요.", "ai": "g"}]}, "one": {"t": "이 유튜브 영상 요약해 줘", "p": [{"k": "job", "name": "유튜브 영상 요약", "proj": "모아 보기", "ai": "g", "result": "12분짜리 영상이에요. 핵심은 세 가지예요. 일을 작게 나누기, 화면으로 확인하기, 되돌릴 길 남기기.", "alt": {"k": "talk", "text": "영상 주소를 붙여 주시면 여기서 바로 요약해 드릴게요.", "ai": "g"}}]}}, "old": {"q": "오늘 할 일 뭐야?", "a": "두 가지예요. 민아에게 답장하기와 도메인 갱신하기. 둘 다 오늘에 있어요."}, "seed1": {"name": "첫 화면 다듬기", "proj": "내 앱", "result": "물방울 아래 간격을 맞추고 줄 글씨를 한 단계 가볍게 했어요. 아이폰에 올려 뒀어요."}, "seed2": {"name": "주간 보고", "proj": "일", "result": "메모와 캘린더로 이번 주 보고를 한 장으로 써 뒀어요."}, "menu": ["plop", "오늘", "프로젝트"], "recent": "최근", "recents": ["어젯밤 백업 확인", "Safari 로그인 고치기", "다크 모드 기획", "주간 보고", "첫 화면 다듬기", "유튜브 영상 요약"], "toJob": "일로 맡기기", "toTalk": "바로 답 듣기", "nogl": "이 기기에서는 물방울 그림을 띄울 수 없어요.", "ph": "맡기거나 물어보세요", "auto": "알아서", "send": "보내기", "menuOpen": "서랍 열기", "fallTalk": "미리 보기라 진짜 답은 아니에요. plop 에서는 물방울이 바로 여기에 답해요.", "fallJob": "다 했어요. 자세한 과정은 줄 안에 있어요.", "projA": "모아 보기", "projB": "내 앱"}}[LANG];
+const DESK=document.documentElement.classList.contains("desk");
+const DX={"en": {"dmenu": ["Today", "Notes", "Made", "Automations"], "dlb": "PROJECTS", "dproj": [["Web app", "Your turn 1", 0], ["My app", "", 1], ["Reading list", "", 0], ["Home", "", 0], ["Everything else", "", 1]], "rhT": "Handed off", "turnTag": "Your turn", "rtP": "Web app", "rtT": "Speed up the first page", "rtQ": "The first page now loads in 0.8 s instead of 2.1 s. Put it live?", "rtL": "Later", "rtY": "Go live", "usage": "AI usage"}, "ko": {"dmenu": ["오늘", "메모", "만든 것", "자동화"], "dlb": "프로젝트", "dproj": [["웹 앱", "내 차례 1", 0], ["내 앱", "", 1], ["모아 보기", "", 0], ["집", "", 0], ["그 밖의 일", "", 1]], "rhT": "맡긴 일", "turnTag": "내 차례", "rtP": "웹 앱", "rtT": "첫 화면 빠르게 하기", "rtQ": "첫 화면이 2.1초에서 0.8초로 빨라졌어요. 실제 사이트에 올릴까요?", "rtL": "나중에", "rtY": "올리기", "usage": "AI 사용량"}}[LANG];
 const $=s=>document.querySelector(s);
 const ph=$("#ph"),cv=$("#gl"),inp=$("#inp"),exEl=$("#ex"),exin=$("#exin"),rowsEl=$("#rows"),ibMenu=$("#ibMenu"),kbd=$("#kbd"),dock=document.querySelector(".dock"),home=$("#home"),drw=$("#drw"),dim=$("#dim");
 kbd.innerHTML=[10,9,9].map((n,r)=>"<div>"+(r===2?'<i class="m"></i>':"")+"<i></i>".repeat(r===2?7:n)+(r===2?'<i class="m"></i>':"")+"</div>").join("")+'<div><i class="m"></i><i class="w"></i><i class="m"></i></div>';
@@ -465,6 +516,7 @@ function add(b){if(balls.length<24)balls.push(b);return b}
 function drop(b){const i=balls.indexOf(b);if(i>0)balls.splice(i,1)}
 function rel(e){const a=e.getBoundingClientRect();return{left:a.left-PR.left,top:a.top-PR.top,right:a.right-PR.left,bottom:a.bottom-PR.top,w:a.width,h:a.height}}
 const dockTop=()=>H-26-100-kbT*KBH;
+const CX=()=>DESK?216+(W-528)/2:W/2;let turnOn=DESK;
 function slotSpot(e){const s=e.querySelector(".slot");return()=>{const r=rel(s),y=r.top+r.h/2;return{x:r.left+r.w/2,y,vis:!aside&&y>L.rows-6&&y<L.rows+L.rh+6}}}
 const gulp=v=>{main.vr+=v;main.vy-=v*.6;main.vw+=.1};
 let sprTok=null;const springR=(k,c,ms)=>{const tok=sprTok={};main.kr=k;main.cr=c;at(ms,()=>{if(sprTok===tok){main.kr=150;main.cr=17}})}; // 반지름 용수철을 잠깐 바꾼다
@@ -505,6 +557,7 @@ function stepBall(b,dt){
 /* ---------- 자리: 물방울은 늘 위, 그 아래 답 한 자리, 그 아래 맡긴 일 줄. 답이 나면 물방울이 조금 올라가며 자리를 내준다 ---------- */
 const L={R:66,Y:250,ex:340,rows:470,rh:128,v:{R:0,Y:0,ex:0,rows:0,rh:0},t:null};
 function layTarget(){
+  if(DESK){const R=clamp(H*.115,54,84),Y=exOpen?H*.29:H*.37,rt=turnOn?$("#rturn").offsetHeight+78:62;return{R,Y,ex:Y+R+26,rows:rt,rh:Math.max(64,H-rt-14)}}
   const n=rows.length,bottom=dockTop()-8;
   const exH=exOpen?exin.offsetHeight:0,exB=exH?exH+14:0;
   let rh=Math.min(n*64,256,Math.max(kbT?0:64,bottom-210-exB));if(rh<56)rh=0; // 키보드가 올라와 자리가 모자라면 줄은 잠시 가린다
@@ -709,8 +762,8 @@ function land(rw,c,dest){
   at((rw.part.alt?6400:5200)+rows.filter(r=>r.st==="run").length*1900+Math.random()*500,()=>finish(rw));
 }
 /* 적어 둘 것은 오늘로: 한 방울이 메뉴 단추로 들어가고 점 하나가 켜진다 */
-function toToday(){const c=bud(7),to=()=>{const r=rel(ibMenu);return{x:r.left+r.w/2,y:r.top+r.h/2}};beat("split");
-  fly(c,to,{dur:.5,r1:4.5,ctl:"line",ease:easeIO,done:()=>{c.anchor=to;c.tr=0;at(260,()=>drop(c));ibMenu.classList.add("got");beat("land")}})}
+function toToday(){const c=bud(7),to=()=>{const r=rel(DESK?$("#dToday"):ibMenu);return DESK?{x:r.left+15,y:r.top+r.h/2}:{x:r.left+r.w/2,y:r.top+r.h/2}};beat("split");
+  fly(c,to,{dur:.5,r1:4.5,ctl:"line",ease:easeIO,done:()=>{c.anchor=to;c.tr=0;at(260,()=>drop(c));ibMenu.classList.add("got");if(DESK){const e=$("#dToday em");e.textContent=String(+e.textContent+1)}beat("land")}})}
 
 /* ---------- 답 한 자리 ---------- */
 function buildEx(x){
@@ -924,7 +977,7 @@ const soft=()=>springR(115,13,900); // 차오를 때만 무른 용수철(한 번
 function leave(by){if(life.st!=="in")return;life.by=by||null;life.st=REDUCE?"gone":"leaving";life.t=0;life.r0=main.r;main.vw+=.1;main.path=null}
 function appear(){
   if(life.st==="in"||REDUCE){life.st="in";lifeK=1;return}
-  life.st="seed";life.t=0;main.x=W/2;main.y=L.Y-4;main.vx=main.vy=0} // 작게 맺힘
+  life.st="seed";life.t=0;main.x=CX();main.y=L.Y-4;main.vx=main.vy=0} // 작게 맺힘
 function grow(){if(life.st==="seed"){life.st="in";soft();main.vr=70;main.vy=46;main.vw+=.16}else if(life.st!=="in")appear()}
 function stepLife(dt){if(life.st==="in")return;life.t+=dt;
   if(life.st==="leaving"){const u=Math.min(1,life.t/.11);main.r=life.r0+(5.5-life.r0)*u*u*(1.5-.5*u);if(u>=1){life.st="bead";life.t=0}} // 느리게 떼어 빠르게 오므라듦
@@ -952,6 +1005,12 @@ function applyDrawer(){const x=dr*W*DRW;home.style.transform=Math.abs(x)>.05?`tr
 $("#dl").innerHTML=[[TX.menu[0],'<circle cx="12" cy="12" r="7.5"/>'],[TX.menu[1],'<path d="M5 7h14M5 12h14M5 17h9"/>'],[TX.menu[2],'<path d="M4 7h6l2 2h8v9H4z"/>']].map((m,i)=>`<div class="di" style="--i:${i}"><svg viewBox="0 0 24 24">${m[1]}</svg><span>${m[0]}</span></div>`).join("")
   +'<div class="dlab" style="--i:3">'+TX.recent+'</div>'+TX.recents.map((t,i)=>`<div class="di r" style="--i:${i+4}"><span></span></div>`).join("");
 [...document.querySelectorAll("#dl .di.r span")].forEach((e,i)=>{e.textContent=TX.recents[i]});
+if(DESK){const IC=['<path d="M5 6h14v13H5zM5 10h14M9 4v3M15 4v3"/>','<path d="M7 4h8l3 3v13H7zM10 11h5M10 15h5"/>','<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>','<path d="M5 9a7 7 0 0 1 12-3l2 2M19 15a7 7 0 0 1-12 3l-2-2M19 4v4h-4M5 20v-4h4"/>'],CT=[2,4,7,3];
+  $("#dmenu").innerHTML=DX.dmenu.map((t,i)=>`<div class="dm"${i===0?' id="dToday"':""}><svg viewBox="0 0 24 24">${IC[i]}</svg><span></span><em>${CT[i]}</em></div>`).join("");[...document.querySelectorAll("#dmenu span")].forEach((e,i)=>{e.textContent=DX.dmenu[i]});
+  $("#dlb").textContent=DX.dlb;$("#dproj").innerHTML=DX.dproj.map(p=>`<div class="dp"><span></span>${p[1]?"<em></em>":p[2]?"<u></u>":""}</div>`).join("");[...document.querySelectorAll("#dproj .dp")].forEach((e,i)=>{e.firstChild.textContent=DX.dproj[i][0];const m=e.querySelector("em");if(m)m.textContent=DX.dproj[i][1]});
+  $("#du").innerHTML='<span></span><span><i style="background:#d97757"></i><b style="--u:.63"></b></span><span><i style="background:#6b8cff"></i><b style="--u:.3"></b></span>';$("#du span").textContent=DX.usage;
+  $("#rhT").textContent=DX.rhT;$("#rtP").textContent=DX.rtP+" · "+DX.turnTag;$("#rtT").textContent=DX.rtT;$("#rtQ").textContent=DX.rtQ;$("#rtL").textContent=DX.rtL;$("#rtY").textContent=DX.rtY;
+  const offTurn=()=>{turnOn=false;$("#rturn").classList.add("off");const b=document.querySelector(".dside .bell b");if(b)b.remove();const m=document.querySelector("#dproj em");if(m)m.remove()};$("#rtL").addEventListener("click",offTurn);$("#rtY").addEventListener("click",offTurn)}
 inp.placeholder=TX.ph;$("#autoTx").textContent=TX.auto;
 ibMenu.addEventListener("click",()=>drawer(!drT));dim.addEventListener("click",()=>drawer(false));
 
@@ -1006,7 +1065,7 @@ const fB=new Float32Array(96),fV=new Float32Array(96),fS=new Float32Array(24),fC
 function readTheme(){const c=getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();const m=c.match(/^#([0-9a-f]{6})$/i);
   if(m){const n=parseInt(m[1],16);paper=[(n>>16&255)/255,(n>>8&255)/255,(n&255)/255]}dark=(paper[0]+paper[1]+paper[2])/3<.5?1:0;
   const k=getComputedStyle(document.documentElement).getPropertyValue("--ink").trim().match(/^#([0-9a-f]{6})$/i);if(k){const n=parseInt(k[1],16);ink=[(n>>16&255)/255,(n>>8&255)/255,(n&255)/255]}}
-function resize(){W=ph.clientWidth;H=ph.clientHeight;DPR=Math.min(2,window.devicePixelRatio||1);const w=Math.round(W*DPR),h=Math.round(H*DPR);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}}
+function resize(){W=ph.clientWidth;H=ph.clientHeight;DPR=Math.min(DESK?1.5:2,window.devicePixelRatio||1);const w=Math.round(W*DPR),h=Math.round(H*DPR);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}}
 function draw(){
   if(!gl)return;gl.viewport(0,0,cv.width,cv.height);
   let n=0;for(const b of balls){if(n>=24)break;if(b.r<.3)continue;fB[n*4]=b.x;fB[n*4+1]=b.y;fB[n*4+2]=b.sh;fB[n*4+3]=b.r;fV[n*4]=b.sx;fV[n*4+1]=b.sy;fV[n*4+2]=b.w;fV[n*4+3]=b.z;fS[n]=b.seed;fC[n]=b.crisp;n++}
@@ -1023,8 +1082,10 @@ function draw(){
 
 /* ---------- 한 프레임 ---------- */
 let last=0,fr=0;const DBG={paused:false,stopAt:null};
+let vis=true;try{new IntersectionObserver(e=>{vis=e[e.length-1].isIntersecting}).observe(ph)}catch(_){}
 function frame(ts){
   requestAnimationFrame(frame);
+  if(!vis||document.hidden){last=ts;return}
   const real=Math.min(.05,(ts-last)/1000||0);last=ts;const dtAll=DBG.paused?0:real*SPD;
   if((fr++&31)===0){readTheme();resize()}
   if((fr&3)===0){const off=busy||talking||!!div;$("#btnDrw").disabled=off&&!drT;$("#btnBorn").disabled=off||!!drT||life.st!=="in"}
@@ -1037,7 +1098,7 @@ function frame(ts){
     stepLay(dt);applyLay();
     if(!main.path){
       if(drag&&drag.k==="drop"&&drag.far){main.tx=clamp(drag.px-drag.gx,main.r*.5,W-main.r*.5);main.ty=clamp(drag.py-drag.gy,96,dockTop()-main.r*.4)} // 끌면 손을 따라온다
-      else{main.tx=W/2+divX;main.ty=L.Y+lean+divY}
+      else{main.tx=CX()+divX;main.ty=L.Y+lean+divY}
       if(!pnd)main.tr=L.R*(drag&&drag.k==="drop"?.94:1)*splitK*lifeK}
     stepOff(dt);stepDiv(dt);stepSuck(dt);if(!(div&&div.ph<3)&&!(suck&&suck.b))splitK+=(1-splitK)*(1-Math.exp(-dt/DIV.refill));stepDrawer(dt);stepLife(dt);
     stepPonder(dt);
@@ -1058,14 +1119,14 @@ function frame(ts){
 function reset(play){
   epoch++;timers=[];sendQ=[];doneQ=[];rows=[];hist=[];cur=-1;busy=false;talking=false;pnd=null;dotsOn=0;drag=null;lean=0;swapT=null;exOpen=false;lastQ=null;pinned=false;leaveT=null;splitK=1;div=null;suck=null;nk.on=false;divX=divY=0;drT=dr=drV=0;aside=false;lifeK=1;life.st="in";life.by=null;pill.fast=false;$("#btnDrw").textContent="서랍 열기";Object.assign(pOff,{x:0,y:0,vx:0,vy:0,tx:0,ty:0,ax:0,ay:0});
   watKill();pill.on=0;pill.mode="rest";pill.frD=pill.frDT=pill.frW=0;pill.writing=false;pill.stir=false;exin.textContent="";exin.className="exin";rowsEl.textContent="";ibMenu.classList.remove("got");
-  balls=[];main=add(new Ball(W/2,250,66));main.k=150;main.c=20;
+  balls=[];main=add(new Ball(CX(),250,66));main.k=150;main.c=20;
   ph.style.setProperty("--s",SPD===1?1:1/SPD);
   const old={q:TX.old.q,a:TX.old.a,ai:"g",time:"9:30",seen:true};hist.push(old);
   L.t=layTarget();
   seedRow({k:"job",ai:"c",...TX.seed1});
   const s2=seedRow({k:"job",ai:"g",...TX.seed2});
   L.t=layTarget();Object.assign(L,L.t,{v:{R:0,Y:0,ex:0,rows:0,rh:0},t:L.t});applyLay();
-  main.x=main.tx=W/2;main.y=main.ty=L.Y;main.r=main.tr=L.R;
+  main.x=main.tx=CX();main.y=main.ty=L.Y;main.r=main.tr=L.R;
   for(const rw of rows)if(rw.ball){const p=rw.ball.anchor();rw.ball.x=p.x;rw.ball.y=p.y}
   at(11000,()=>finish(s2));
   if(play&&!REDUCE){life.st="gone";main.r=0;main.tr=0;at(350,appear);at(600,grow);at(1700,()=>preset("ask"))} // 처음에도 맺혔다 차오르며 나타난다
@@ -1099,7 +1160,7 @@ const PLAN=["many","tap","tap","mix","follow","one","again"];
 const stopAuto=()=>{auto=false};
 ph.addEventListener("pointerdown",stopAuto,true);ph.addEventListener("touchstart",stopAuto,{passive:true,capture:true});inp.addEventListener("focus",stopAuto);
 setInterval(()=>{
-  if(!auto||document.hidden)return;
+  if(!auto||document.hidden||!vis)return;
   if(busy||talking||div||suck||drT||life.st!=="in"){idle=0;return}
   idle+=500;const need=PLAN[step%PLAN.length]==="tap"?2600:3600;
   if(idle<need)return;idle=0;const k=PLAN[step++%PLAN.length];

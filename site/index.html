@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>plop</title>
-<meta name="claude:search" content="Landing page for plop, a free open-source app that turns one typed line into tasks run by the AI tools on a Mac. It explains how a line is split and routed, lists features, privacy and FAQ, and switches between English and Korean. Monochrome, minimal product website with a glass water drop illustration.">
+<meta name="claude:search" content="Landing page for plop, a free open-source app that turns one typed line into tasks run by the AI tools on a Mac. It shows a live Mac and iPhone demo, explains why it exists, how a line is split and routed, its strengths, a comparison with agent workbenches, privacy and FAQ, in English and Korean.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Write one line. The AI tools on your Mac split the work. You just check. Free and open source.">
 <meta property="og:title" content="plop">
@@ -20,23 +20,25 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
-/* VOICE  calm product site, quiet and exact, like the app itself
-   IDEA   the real plop drop: one line falls in, the drop splits it into threads
-   PICTURE the app's own drop running live in a phone (demo/), driven by the "try a line" list
-   COLOUR pure white or near-black, ink, two greys; colour only in the tiny AI dots
-   TYPE   Outfit (the logo face) + Pretendard for Korean
-   LAYOUT words left, live phone right; on phones the phone sits under the buttons */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0b0b);--ink:light-dark(#0c0c0c,#f2f2f2);--ink2:light-dark(#3b3b3b,#c9c9c9);--mute:light-dark(#6e6e6e,#9a9a9a);--line:light-dark(#e6e6e6,#262626);--soft:light-dark(#f5f5f5,#141414);--glass1:light-dark(#ffffff,#2a2a2a);--glass2:light-dark(#e9e9e9,#050505);--rim:light-dark(#d4d4d4,#3a3a3a)}
+/* VOICE   calm product site, quiet and exact, like the app itself
+   IDEA    the real plop drop on a Mac and an iPhone: one line falls in, the drop splits it into threads
+   PICTURE the app's own drop running live (demo/), then the need drawn as a messy desk next to one line
+   COLOUR  pure white or near-black, ink, two greys; colour only in the tiny AI dots
+   TYPE    Outfit (the logo face) + Pretendard for Korean; small spaced labels over big light headings
+   LAYOUT  centred hero over a wide live window with the phone leaning on it; sections ruled by thin lines */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0b0b);--ink:light-dark(#0c0c0c,#f2f2f2);--ink2:light-dark(#3b3b3b,#c9c9c9);--mute:light-dark(#6e6e6e,#9a9a9a);--line:light-dark(#e6e6e6,#262626);--soft:light-dark(#f5f5f5,#141414);--card:light-dark(#ffffff,#1a1a1a);--bezel:light-dark(#1b1b1b,#2a2a2a);--shade:light-dark(rgba(0,0,0,.18),rgba(0,0,0,.7))}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:72px;-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Outfit","Pretendard Variable",Pretendard,-apple-system,system-ui,sans-serif;letter-spacing:-.005em;overflow-x:clip}
-:lang(ko) body,html:lang(ko) body{line-height:1.7;letter-spacing:-.01em;word-break:keep-all}
+html:lang(ko) body{line-height:1.7;letter-spacing:-.01em;word-break:keep-all}
 a{color:inherit}
 img{max-width:100%}
-.wrap{max-width:1180px;margin:0 auto;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
-nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+button{font:inherit;color:inherit;letter-spacing:inherit}
+.wrap{max-width:1220px;margin:0 auto;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+
+nav{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
 nav .wrap{display:flex;align-items:center;gap:24px;height:60px}
 .logo{display:flex;align-items:center;height:26px}
 .logo img{height:26px;width:auto}
@@ -45,118 +47,268 @@ nav .wrap{display:flex;align-items:center;gap:24px;height:60px}
 .lk a:hover{color:var(--ink)}
 .sp{flex:1}
 .lang{display:flex;border:1px solid var(--line);border-radius:999px;padding:3px}
-.lang button{font:inherit;font-size:13px;border:0;background:none;color:var(--mute);padding:5px 11px;border-radius:999px;cursor:pointer;min-height:30px}
+.lang button{font-size:13px;border:0;background:none;color:var(--mute);padding:5px 11px;border-radius:999px;cursor:pointer;min-height:30px}
 .lang button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .gh{font-size:15px;text-decoration:none;color:var(--ink2)}
-.hero{padding-top:clamp(40px,5vw,64px)}
-h1{font-weight:400;font-size:clamp(38px,5vw,60px);line-height:1.04;letter-spacing:-.04em;margin:0;max-width:19em;text-wrap:balance}
-:lang(ko) h1{letter-spacing:-.045em;line-height:1.14;max-width:19em}
-.sub{font-size:clamp(17px,1.5vw,19px);color:var(--ink2);max-width:40em;margin:18px 0 0}
-.cta{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:26px}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 22px;border-radius:999px;font-size:16px;font-weight:500;text-decoration:none;border:1px solid var(--ink);transition:opacity .15s ease}
+.dk{display:none}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .lt{display:none}:root:not([data-theme=light]) .dk{display:block}}
+
+/* hero */
+.hero{padding-top:clamp(40px,6vw,84px);text-align:center}
+.pill{display:inline-flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:999px;padding:5px 14px 5px 6px;font-size:14px;color:var(--ink2);text-decoration:none}
+.pill b{font-weight:500;font-size:12.5px;background:var(--ink);color:var(--bg);border-radius:999px;padding:2px 10px}
+.pill:hover{border-color:var(--mute)}
+h1{font-weight:400;font-size:clamp(40px,6.4vw,84px);line-height:1.02;letter-spacing:-.045em;margin:22px auto 0;max-width:13em;text-wrap:balance}
+html:lang(ko) h1{line-height:1.14;letter-spacing:-.05em;font-size:clamp(36px,5.6vw,74px)}
+.sub{font-size:clamp(17px,1.6vw,21px);color:var(--ink2);max-width:36em;margin:22px auto 0;text-wrap:pretty}
+.cta{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;margin-top:30px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 24px;border-radius:999px;font-size:16px;font-weight:500;text-decoration:none;border:1px solid var(--ink);transition:opacity .15s ease}
 .btn.p{background:var(--ink);color:var(--bg)}
 .btn:hover{opacity:.82}
-.btn:focus-visible,.lang button:focus-visible,summary:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
-.note{font-size:14px;color:var(--mute);margin-left:4px}
-.hero{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"t p" "y p";column-gap:clamp(32px,5vw,80px);align-items:end;padding-bottom:clamp(24px,4vw,48px);padding-top:clamp(28px,4vw,48px)}
-.htx{grid-area:t}.pwrap{grid-area:p;align-self:start}.try{grid-area:y;align-self:start}
-.try{margin-top:36px;max-width:30em}
-.try .tl{font-size:13px;color:var(--mute);letter-spacing:.06em;margin:0 0 6px}
-.try button{display:grid;grid-template-columns:22px minmax(0,1fr);column-gap:12px;align-items:start;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:0;border-top:1px solid var(--line);padding:13px 0;cursor:pointer}
-.try button:last-child{border-bottom:1px solid var(--line)}
-.try i{width:12px;height:12px;margin:6px 0 0 4px;border-radius:50%;border:1.5px solid var(--mute);transition:background .15s ease,border-color .15s ease}
-.try b{font-weight:500;font-size:16px}
-.try span{grid-column:2;font-size:14px;color:var(--mute)}
-.try button:hover i,.try button[aria-pressed=true] i{background:var(--ink);border-color:var(--ink)}
-.try button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-.pbox{position:relative;width:412px;height:822px;transform-origin:50% 0}
-.pbox iframe{position:absolute;inset:0;width:412px;height:822px;border:0;background:transparent}
-.pcap{text-align:center;font-size:13px;color:var(--mute);margin-top:10px}
-.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:40px}
-.card{background:var(--soft);border-radius:24px;padding:22px 22px 24px;display:flex;flex-direction:column;gap:16px}
-.card h3{font-weight:500;font-size:19px;letter-spacing:-.01em;margin:0}
-.card p{margin:0;color:var(--ink2);font-size:15px}
-.stage{position:relative;height:200px;border-radius:16px;background:var(--bg);border:1px solid var(--line);overflow:hidden}
-.mac{position:absolute;left:14px;top:14px;width:62%;height:120px;border-radius:10px;border:1px solid var(--line);background:var(--soft)}
-.mac::before{content:"";position:absolute;left:8px;top:8px;width:26px;height:6px;border-radius:3px;background:radial-gradient(circle at 3px 3px,var(--mute) 2.4px,transparent 2.6px) 0 0/10px 6px repeat-x;opacity:.5}
-.dlg{position:absolute;left:8%;top:30px;width:84%;padding:9px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--line);font-size:11px;line-height:1.35;box-shadow:0 6px 18px -10px rgba(0,0,0,.35)}
-.dlg em{display:flex;gap:5px;margin-top:7px;font-style:normal}
-.dlg em u{flex:1;white-space:nowrap;text-decoration:none;text-align:center;border-radius:5px;padding:2px 0;border:1px solid var(--line);font-size:10px}
-.dlg em u+u{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.ph{position:absolute;right:16px;top:14px;width:92px;height:172px;border-radius:20px;border:4px solid var(--ink);background:var(--bg);overflow:hidden}
-.ph .pc{position:absolute;left:6px;right:6px;top:40px;padding:7px;border-radius:10px;background:var(--soft);font-size:9.5px;line-height:1.3}
-.ph .pc s{display:block;text-decoration:none;margin-top:6px;text-align:center;border-radius:999px;background:var(--ink);color:var(--bg);font-size:9.5px;padding:3px 0}
-.tap{position:absolute;right:42px;top:112px;width:22px;height:22px;border-radius:50%;background:var(--ink);opacity:0}
-.ok{position:absolute;left:14px;top:150px;font-size:12px;color:var(--mute);opacity:0}
-.anim .dlg{animation:dlg 7s infinite}
-.anim .ph .pc{animation:pc 7s infinite}
-.anim .tap{animation:tap 7s infinite}
-.anim .ok{animation:ok 7s infinite}
-@keyframes dlg{0%,8%{opacity:0;transform:translateY(6px)}14%,52%{opacity:1;transform:none}58%,100%{opacity:0;transform:scale(.96)}}
-@keyframes pc{0%,20%{opacity:0;transform:translateY(-10px)}28%,52%{opacity:1;transform:none}60%,100%{opacity:0;transform:translateY(-6px)}}
-@keyframes tap{0%,40%{opacity:0;transform:scale(1.6)}45%{opacity:.18;transform:scale(1)}52%,100%{opacity:0;transform:scale(.8)}}
-@keyframes ok{0%,56%{opacity:0}62%,92%{opacity:1}100%{opacity:0}}
-.th{position:absolute;left:16px;right:16px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--soft)}
-.th b{display:block;font-weight:500;font-size:14px}
-.th small{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mute);margin-top:2px}
-.th .ai{width:6px;height:6px;border-radius:50%;flex:none}
-.bar{position:absolute;left:14px;right:14px;bottom:10px;height:3px;border-radius:2px;background:var(--line);overflow:hidden}
-.bar::after{content:"";position:absolute;inset:0;transform-origin:0 50%;background:var(--ink);transform:scaleX(0)}
-.ho1{top:18px}.ho2{top:104px;opacity:0}
-.hand{position:absolute;left:50%;top:84px;width:1px;height:20px;background:var(--mute);opacity:0}
-.anim .ho1 .bar::after{animation:b1 8s infinite}
-.anim .ho1 small span{animation:lim 8s infinite}
-.anim .hand{animation:hd 8s infinite}
-.anim .ho2{animation:h2 8s infinite}
-.anim .ho2 .bar::after{animation:b2 8s infinite}
-@keyframes b1{0%{transform:scaleX(0)}38%,100%{transform:scaleX(.62)}}
-@keyframes lim{0%,38%{opacity:1}42%,100%{opacity:.35}}
-@keyframes hd{0%,40%{opacity:0;transform:scaleY(0)}46%,94%{opacity:1;transform:none}100%{opacity:0}}
-@keyframes h2{0%,44%{opacity:0;transform:translateY(-6px)}50%,94%{opacity:1;transform:none}100%{opacity:0}}
-@keyframes b2{0%,50%{transform:scaleX(.62)}86%,100%{transform:scaleX(1)}}
-.rv{position:absolute;inset:14px;display:flex;flex-direction:column;gap:8px}
-.ln{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink2);opacity:0}
-.ln i{width:14px;height:14px;flex:none;border-radius:50%;border:1.5px solid var(--mute);position:relative}
-.ln.okk i{background:var(--ink);border-color:var(--ink)}
-.ln.okk i::after{content:"";position:absolute;left:4px;top:1.5px;width:3px;height:6px;border:solid var(--bg);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
-.say1{margin-top:auto;padding:10px 12px;border-radius:12px;background:var(--soft);font-size:13px;line-height:1.45;opacity:0}
-.anim .ln:nth-child(1){animation:l1 8s infinite}
-.anim .ln:nth-child(2){animation:l2 8s infinite}
-.anim .ln:nth-child(3){animation:l3 8s infinite}
-.anim .say1{animation:sy 8s infinite}
-@keyframes l1{0%,4%{opacity:0}10%,94%{opacity:1}100%{opacity:0}}
-@keyframes l2{0%,18%{opacity:0}24%,94%{opacity:1}100%{opacity:0}}
-@keyframes l3{0%,32%{opacity:0}38%,94%{opacity:1}100%{opacity:0}}
-@keyframes sy{0%,50%{opacity:0;transform:translateY(6px)}58%,94%{opacity:1;transform:none}100%{opacity:0}}
-section{padding-block:clamp(64px,9vw,120px)}
-h2{font-weight:400;font-size:clamp(30px,3.6vw,44px);line-height:1.08;letter-spacing:-.03em;margin:0 0 14px;text-wrap:balance}
-.lead{color:var(--ink2);max-width:40em;margin:0;font-size:18px}
-.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;margin-top:48px;border-top:1px solid var(--ink)}
-.step{padding:20px 20px 0 0}
-.step b{display:block;font-weight:500;font-size:18px;margin-bottom:6px}
+.btn svg{width:17px;height:17px;fill:currentColor}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.note{font-size:14px;color:var(--mute);margin:14px 0 0}
+.with{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 20px;margin-top:26px;font-size:14.5px;color:var(--ink2)}
+.with em{font-style:normal;color:var(--mute)}
+.with span{display:inline-flex;align-items:center;gap:7px}
+.with i,.ai{width:7px;height:7px;border-radius:50%;flex:none;display:inline-block}
+.c1{background:#d97757}.c2{background:#8a8a8a}.c3{background:#6b8cff}.c4{background:var(--ink)}
+
+/* live showcase */
+.tabs{display:inline-flex;flex-wrap:wrap;justify-content:center;gap:4px;border:1px solid var(--line);border-radius:16px;padding:4px;margin-top:clamp(40px,5vw,64px);background:var(--bg)}
+.tabs button{border:0;background:none;padding:9px 16px;border-radius:12px;font-size:15px;color:var(--mute);cursor:pointer;min-height:40px}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-pressed=true]{background:var(--soft);color:var(--ink);font-weight:500}
+.show{position:relative;margin:20px auto 0;max-width:1160px;padding-left:clamp(0px,9vw,112px);padding-bottom:44px;text-align:left}
+.win{border-radius:14px;overflow:hidden;box-shadow:0 0 0 1px var(--line),0 40px 80px -40px var(--shade);background:#f3f3f1;position:relative}
+.win iframe,.phn iframe{display:block;border:0;transform-origin:0 0}
+.win iframe{width:1160px;height:700px}
+.phn{position:absolute;left:0;bottom:0;z-index:2;filter:drop-shadow(0 30px 40px var(--shade))}
+.phn iframe{width:412px;height:822px;background:transparent}
+.dev{display:none;margin:18px auto 0;border:1px solid var(--line);border-radius:999px;padding:3px}
+.dev button{font-size:14px;border:0;background:none;color:var(--mute);padding:6px 16px;border-radius:999px;cursor:pointer;min-height:34px}
+.dev button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.pcap{text-align:center;font-size:14px;color:var(--mute);margin:6px 0 0}
+.strip{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 14px;margin-top:clamp(40px,5vw,64px);padding-block:22px;border-block:1px solid var(--line);font-size:15.5px;color:var(--ink2)}
+.strip span+span::before{content:"";display:inline-block;width:3px;height:3px;border-radius:50%;background:var(--mute);margin-right:14px;vertical-align:middle}
+
+/* sections */
+section{padding-block:clamp(72px,10vw,136px)}
+.lb{font-size:12.5px;letter-spacing:.12em;color:var(--mute);font-weight:500;margin:0 0 14px;text-transform:uppercase}
+html:lang(ko) .lb{letter-spacing:.06em}
+h2{font-weight:400;font-size:clamp(32px,4.4vw,56px);line-height:1.05;letter-spacing:-.035em;margin:0 0 16px;max-width:16em;text-wrap:balance}
+html:lang(ko) h2{line-height:1.18;letter-spacing:-.04em}
+.lead{color:var(--ink2);max-width:38em;margin:0;font-size:clamp(17px,1.5vw,19px);text-wrap:pretty}
+
+/* why: the messy desk and the one line */
+.ba{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:16px;margin-top:48px}
+.pane{border-radius:28px;padding:26px;min-height:440px;display:flex;flex-direction:column}
+.pane h3{font-weight:500;font-size:13px;letter-spacing:.1em;text-transform:uppercase;margin:0;color:var(--mute)}
+html:lang(ko) .pane h3{letter-spacing:.04em;font-size:14px}
+.pane .cap{margin:auto 0 0;padding-top:18px;font-size:17px}
+.pane.b{background:var(--soft)}
+.pane.a{background:var(--ink);color:var(--bg)}
+.pane.a h3{color:color-mix(in srgb,var(--bg) 60%,var(--ink))}
+.desk{position:relative;flex:1;min-height:320px;margin-top:14px}
+.mw{position:absolute;width:min(58%,300px);background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 30px -20px var(--shade);font-size:13.5px;line-height:1.4;overflow:hidden}
+.mw header{display:flex;align-items:center;gap:7px;padding:8px 12px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--mute)}
+.mw p{margin:0;padding:11px 12px 12px}
+.mw p b{display:block;font-weight:500}
+.mw p span{color:var(--mute)}
+.mw u{position:absolute;right:-1px;top:-1px;text-decoration:none;font-size:11px;font-weight:600;background:var(--ink);color:var(--bg);border-radius:0 11px 0 9px;padding:2px 8px}
+.mw{width:min(53%,300px)}
+.mw:nth-child(1){left:0;top:0;transform:rotate(-2deg)}
+.mw:nth-child(2){right:0;top:5%;transform:rotate(1.6deg);z-index:1}
+.mw:nth-child(3){left:3%;top:35%;transform:rotate(1deg)}
+.mw:nth-child(4){right:1%;top:46%;transform:rotate(-1.6deg);z-index:1}
+.mw:nth-child(5){left:8%;top:70%;transform:rotate(-.8deg)}
+.inview .mw u{animation:nag 5s infinite}
+.inview .mw:nth-child(2) u{animation-delay:1s}.inview .mw:nth-child(3) u{animation-delay:2s}.inview .mw:nth-child(4) u{animation-delay:3s}.inview .mw:nth-child(5) u{animation-delay:4s}
+@keyframes nag{0%,70%,100%{opacity:.35}78%,92%{opacity:1}}
+.one{flex:1;display:flex;flex-direction:column;justify-content:center;gap:14px;margin-top:14px}
+.one .line{align-self:flex-start;max-width:100%;background:color-mix(in srgb,var(--bg) 12%,var(--ink));border:1px solid color-mix(in srgb,var(--bg) 22%,var(--ink));border-radius:22px;padding:14px 18px;font-size:clamp(16px,1.6vw,19px)}
+.one .arrow{width:1px;height:26px;background:color-mix(in srgb,var(--bg) 40%,var(--ink));margin-left:26px}
+.one ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.one li{display:flex;align-items:center;gap:10px;font-size:15px;color:color-mix(in srgb,var(--bg) 85%,var(--ink))}
+.one li em{margin-left:auto;font-style:normal;font-size:13px;color:color-mix(in srgb,var(--bg) 55%,var(--ink))}
+.one li.you{background:var(--bg);color:var(--ink);border-radius:14px;padding:10px 14px;margin-top:6px}
+.one li.you em{color:var(--bg);background:var(--ink);border-radius:999px;padding:2px 12px;font-weight:500}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:16px;border-block:1px solid var(--line)}
+.nums div{padding:28px 24px 30px 0}
+.nums div+div{padding-left:28px;border-left:1px solid var(--line)}
+.nums b{display:block;font-weight:300;font-size:clamp(64px,9vw,128px);line-height:.95;letter-spacing:-.05em}
+.nums span{display:block;margin-top:10px;color:var(--ink2);max-width:18em}
+
+/* how: five steps */
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:52px;border-top:1px solid var(--ink)}
+.step{padding:18px 20px 0 0;position:relative}
+.step i{font-style:normal;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums;letter-spacing:.06em}
+.step b{display:block;font-weight:500;font-size:21px;margin:26px 0 6px;letter-spacing:-.015em}
 .step p{margin:0;color:var(--ink2);font-size:15px}
-.feat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:clamp(32px,6vw,96px);margin-top:40px}
-.f{padding:24px 0;border-top:1px solid var(--line)}
-.f h3{font-weight:500;font-size:19px;letter-spacing:-.01em;margin:0 0 6px}
-.f p{margin:0;color:var(--ink2)}
-.tools{display:flex;flex-wrap:wrap;gap:10px;margin-top:32px}
-.tools span{border:1px solid var(--line);border-radius:999px;padding:9px 18px;font-size:16px}
+.step::before{content:"";position:absolute;left:0;top:-4px;width:7px;height:7px;border-radius:50%;background:var(--ink)}
+
+/* strengths: tabbed stage */
+.ft{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(24px,4vw,56px);margin-top:48px;align-items:stretch}
+.fl{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.fl button{position:relative;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:18px 0 18px 0;cursor:pointer;color:var(--mute)}
+.fl button b{display:block;font-weight:500;font-size:19px;letter-spacing:-.01em;transition:color .15s ease}
+.fl button span{display:none;margin-top:6px;font-size:15.5px;color:var(--ink2)}
+.fl button[aria-pressed=true]{color:var(--ink)}
+.fl button[aria-pressed=true] span{display:block}
+.fl button:hover b{color:var(--ink)}
+.fl button::after{content:"";position:absolute;left:0;bottom:-1px;height:1px;width:100%;background:var(--ink);transform:scaleX(0);transform-origin:0 50%}
+.fl.run button[aria-pressed=true]::after{animation:prog 9s linear forwards}
+@keyframes prog{to{transform:scaleX(1)}}
+.fs{position:relative;background:var(--soft);border-radius:28px;min-height:440px;overflow:hidden}
+.sc{position:absolute;inset:0;padding:clamp(20px,3vw,40px);display:none}
+.sc.on{display:flex;align-items:center;justify-content:center}
+.box{position:relative;width:100%;max-width:520px;margin:0 auto}
+.box.s2{height:340px}
+.chipl{background:var(--card);border:1px solid var(--line);border-radius:22px 22px 6px 22px;padding:14px 18px;font-size:17px;margin-left:auto;width:fit-content;max-width:92%}
+.th{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:13px 16px}
+.th b{display:block;font-weight:500;font-size:17px}
+.th small{display:flex;align-items:center;gap:7px;font-size:13.5px;color:var(--mute);margin-top:2px}
+.th em{font-style:normal;margin-left:auto}
+.bar{height:3px;border-radius:2px;background:var(--line);overflow:hidden;position:relative;margin-top:10px}
+.bar::after{content:"";position:absolute;inset:0;transform-origin:0 50%;background:var(--ink);transform:scaleX(0)}
+.stk{display:flex;flex-direction:column;gap:10px;margin-top:22px}
+.fine{font-size:14px;color:var(--mute);margin:16px 0 0;text-align:center}
+.btns{display:flex;justify-content:flex-end;gap:6px;margin-top:10px}
+.btns u{text-decoration:none;font-size:13.5px;font-weight:500;border-radius:999px;padding:5px 14px;background:var(--soft)}
+.btns u+u{background:var(--ink);color:var(--bg)}
+/* 1 split and route */
+.on .s1 .chipl{animation:in1 9s both}
+.on .s1 .th:nth-child(1){animation:in2 9s both}
+.on .s1 .th:nth-child(2){animation:in3 9s both}
+.on .s1 .th:nth-child(3){animation:in4 9s both}
+.on .s1 .fine{animation:in5 9s both}
+@keyframes in1{0%{opacity:0;transform:translateY(-8px)}6%,100%{opacity:1;transform:none}}
+@keyframes in2{0%,14%{opacity:0;transform:translateY(-14px) scale(.96)}22%,100%{opacity:1;transform:none}}
+@keyframes in3{0%,24%{opacity:0;transform:translateY(-14px) scale(.96)}32%,100%{opacity:1;transform:none}}
+@keyframes in4{0%,34%{opacity:0;transform:translateY(-14px) scale(.96)}42%,100%{opacity:1;transform:none}}
+@keyframes in5{0%,52%{opacity:0}60%,100%{opacity:1}}
+/* 2 pop-up to phone */
+.mac{position:absolute;left:0;top:6%;width:66%;height:62%;border-radius:14px;border:1px solid var(--line);background:var(--bg)}
+.mac::before{content:"";position:absolute;left:12px;top:11px;width:36px;height:8px;background:radial-gradient(circle at 4px 4px,var(--mute) 3.4px,transparent 3.8px) 0 0/14px 8px repeat-x;opacity:.45}
+.dlg{position:absolute;left:10%;top:26%;width:80%;padding:14px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:14.5px;line-height:1.4;box-shadow:0 16px 30px -18px var(--shade)}
+.dlg .btns u{flex:1;text-align:center;border:1px solid var(--line);background:none}
+.dlg .btns u+u{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ph{position:absolute;right:0;top:0;width:34%;max-width:176px;aspect-ratio:9/18.6;border-radius:28px;border:6px solid var(--bezel);background:var(--bg);overflow:hidden}
+.ph .pc{position:absolute;left:8px;right:8px;top:22%;padding:10px;border-radius:14px;background:var(--soft);font-size:12.5px;line-height:1.35}
+.ph .pc u{display:block;text-decoration:none;margin-top:8px;text-align:center;border-radius:999px;background:var(--ink);color:var(--bg);font-size:12.5px;padding:5px 0}
+.tap{position:absolute;right:calc(17% - 15px);top:46%;width:30px;height:30px;border-radius:50%;background:var(--ink);opacity:0}
+.okl{position:absolute;left:0;top:6%;width:66%;height:62%;padding:0 9%;display:flex;align-items:center;justify-content:center;gap:9px;text-align:left;font-size:15px;line-height:1.4;color:var(--ink);opacity:0}
+.okl .ck{flex:none}
+.on .s2 .dlg{animation:dlg 9s infinite}
+.on .s2 .pc{animation:pc 9s infinite}
+.on .s2 .tap{animation:tap 9s infinite}
+.on .s2 .okl{animation:okl 9s infinite}
+@keyframes dlg{0%,6%{opacity:0;transform:translateY(8px)}12%,50%{opacity:1;transform:none}56%,100%{opacity:0;transform:scale(.96)}}
+@keyframes pc{0%,18%{opacity:0;transform:translateY(-14px)}26%,50%{opacity:1;transform:none}58%,94%{opacity:.32;transform:none}100%{opacity:0;transform:none}}
+@keyframes tap{0%,38%{opacity:0;transform:scale(1.7)}44%{opacity:.2;transform:scale(1)}50%,100%{opacity:0;transform:scale(.8)}}
+@keyframes okl{0%,54%{opacity:0}60%,94%{opacity:1}100%{opacity:0}}
+/* 3 hand-off */
+.s3 .hand{width:1px;height:26px;background:var(--mute);margin:0 auto;opacity:0}
+.s3 .stk{gap:0;margin-top:0}
+.s3 .ho2{opacity:0}
+.on .s3 .ho1 .bar::after{animation:b1 9s infinite}
+.on .s3 .ho1 small span{animation:lim 9s infinite}
+.on .s3 .hand{animation:hd 9s infinite}
+.on .s3 .ho2{animation:h2 9s infinite}
+.on .s3 .ho2 .bar::after{animation:b2 9s infinite}
+.on .s3 .fine{animation:in5 9s infinite}
+@keyframes b1{0%{transform:scaleX(0)}36%,100%{transform:scaleX(.62)}}
+@keyframes lim{0%,36%{opacity:0}40%,100%{opacity:1}}
+@keyframes hd{0%,40%{opacity:0;transform:scaleY(0)}46%,100%{opacity:1;transform:none}}
+@keyframes h2{0%,44%{opacity:0;transform:translateY(-8px)}50%,100%{opacity:1;transform:none}}
+@keyframes b2{0%,50%{transform:scaleX(.62)}84%,100%{transform:scaleX(1)}}
+/* 4 checked, plain words */
+.ln{display:flex;align-items:center;gap:10px;font-size:15.5px;color:var(--ink2);opacity:0}
+.ln i{width:18px;height:18px;flex:none;border-radius:50%;background:var(--ink);position:relative}
+.ln i::after{content:"";position:absolute;left:6.5px;top:3.5px;width:4px;height:8px;border:solid var(--bg);border-width:0 1.6px 1.6px 0;transform:rotate(45deg)}
+.s4 .stk{margin-top:0;gap:14px}
+.say1{margin-top:26px;padding:16px 18px;border-radius:20px 20px 20px 6px;background:var(--card);border:1px solid var(--line);font-size:17px;line-height:1.45;opacity:0;width:fit-content;max-width:92%}
+.on .s4 .ln:nth-child(1){animation:in2 9s both}
+.on .s4 .ln:nth-child(2){animation:in3 9s both}
+.on .s4 .ln:nth-child(3){animation:in4 9s both}
+.on .s4 .say1{animation:in5 9s both}
+/* 5 signals */
+.sig{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sig div{display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14.5px;color:var(--mute)}
+.sig div i{width:6px;height:6px;border-radius:50%;background:var(--mute)}
+.s5 .hand{width:1px;height:26px;background:var(--mute);margin:0 auto;opacity:0}
+.s5 .th{opacity:0}
+.s5 .th p{margin:6px 0 0;font-size:14.5px;color:var(--ink2)}
+.on .s5 .sig div:nth-child(2){animation:hot 9s infinite}
+.on .s5 .hand{animation:hd 9s infinite}
+.on .s5 .th{animation:h2 9s infinite}
+@keyframes hot{0%,12%{color:var(--mute);border-color:var(--line)}18%,100%{color:var(--ink);border-color:var(--ink)}}
+/* 6 agent by words */
+.s6 .prop{margin-top:22px;opacity:0}
+.s6 dl{margin:8px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font-size:14.5px}
+.s6 dt{color:var(--mute)}
+.s6 dd{margin:0}
+.s6 .okl{position:static;width:auto;height:auto;padding:0;margin-top:16px}
+.on .s6 .chipl{animation:in1 9s both}
+.on .s6 .prop{animation:in3 9s both}
+.on .s6 .okl{animation:okl 9s both}
+
+/* more, quietly */
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:48px;border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.grid div{padding:26px 24px 30px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.grid svg{width:22px;height:22px;stroke:var(--ink);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.grid h3{font-weight:500;font-size:18px;letter-spacing:-.01em;margin:14px 0 6px}
+.grid p{margin:0;color:var(--ink2);font-size:15.5px}
+
+/* compare */
+.cmp{width:100%;border-collapse:collapse;margin-top:44px;font-size:16px}
+.cmp th,.cmp td{text-align:left;padding:15px 16px 15px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.cmp thead th{font-weight:500;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);border-bottom-color:var(--ink)}
+html:lang(ko) .cmp thead th{letter-spacing:.03em;font-size:14px}
+.cmp td:nth-child(2){font-weight:500;white-space:nowrap}
+.cmp td:nth-child(3){color:var(--mute)}
+.cmp th:nth-child(2),.cmp td:nth-child(2){width:24%}
+.cmp th:nth-child(3),.cmp td:nth-child(3){width:26%}
+.ck{display:inline-block;width:18px;height:18px;border-radius:50%;background:var(--ink);position:relative;vertical-align:-3px}
+.ck::after{content:"";position:absolute;left:6.5px;top:3.5px;width:4px;height:8px;border:solid var(--bg);border-width:0 1.6px 1.6px 0;transform:rotate(45deg)}
+
+/* your mac is the server */
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(32px,6vw,96px);align-items:start}
-@media(min-width:901px){#faq h2{position:sticky;top:96px}}
-.where{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.where div{background:var(--soft);border-radius:18px;padding:20px}
-.where b{display:block;font-weight:500;font-size:17px}
-.where span{color:var(--mute);font-size:14px}
+.net{position:relative;margin-top:36px;border-radius:28px;background:var(--soft);padding:26px;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:14px}
+.net .mc{grid-column:3;background:var(--ink);color:var(--bg);border-radius:18px;padding:22px 18px;text-align:center}
+.net .mc b{display:block;font-weight:500;font-size:19px}
+.net .mc span{font-size:13.5px;opacity:.7}
+.net .dv{grid-column:1;display:flex;flex-direction:column;gap:8px}
+.net .dv div{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:11px 14px}
+.net .dv b{display:block;font-weight:500;font-size:16px}
+.net .dv span{color:var(--mute);font-size:13.5px}
+.net .wire{grid-column:2;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;color:var(--mute);text-align:center;width:92px}
+.net .wire i{display:block;width:100%;height:1px;background:var(--mute);position:relative;overflow:hidden}
+.net.inview .wire i::after{content:"";position:absolute;top:0;left:0;width:30%;height:1px;background:var(--ink);animation:beam 2.6s linear infinite}
+@keyframes beam{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
 .priv{list-style:none;padding:0;margin:0}
 .priv li{padding:18px 0;border-top:1px solid var(--line)}
+.priv li:last-child{border-bottom:1px solid var(--line)}
 .priv b{font-weight:500;font-size:18px;display:block}
 .priv span{color:var(--ink2)}
 .soon{display:inline-block;font-size:12px;font-weight:500;border:1px solid var(--line);color:var(--mute);border-radius:999px;padding:1px 9px;margin-left:8px;vertical-align:2px}
+
+/* tools */
+.tl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:44px;border:1px solid var(--line);border-radius:20px;overflow:hidden}
+.tl div{padding:22px 22px 24px}
+.tl div+div{border-left:1px solid var(--line)}
+.tl b{display:flex;align-items:center;gap:9px;font-weight:500;font-size:18px}
+.tl span{display:block;margin-top:6px;color:var(--ink2);font-size:15px}
+
+/* open source band, faq, end */
 .dark{background:var(--ink);color:var(--bg)}
 .dark .lead{color:color-mix(in srgb,var(--bg) 75%,var(--ink))}
-.dark .btn{border-color:var(--bg)}
+.dark .lb{color:color-mix(in srgb,var(--bg) 55%,var(--ink))}
+.dark .btn{border-color:var(--bg);color:var(--bg)}
 .dark .btn.p{background:var(--bg);color:var(--ink)}
+.dark a:focus-visible{outline-color:var(--bg)}
 .oss{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:32px}
+@media(min-width:901px){#faq h2{position:sticky;top:96px}}
 details{border-top:1px solid var(--line)}
 details:last-child{border-bottom:1px solid var(--line)}
 summary{list-style:none;cursor:pointer;padding:20px 32px 20px 0;font-size:18px;font-weight:500;position:relative}
@@ -164,19 +316,20 @@ summary::-webkit-details-marker{display:none}
 summary::after{content:"";position:absolute;right:6px;top:50%;width:10px;height:10px;border-right:1.5px solid var(--ink);border-bottom:1.5px solid var(--ink);transform:translateY(-70%) rotate(45deg);transition:transform .2s ease}
 details[open] summary::after{transform:translateY(-30%) rotate(-135deg)}
 details p{margin:0 0 22px;color:var(--ink2);max-width:46em}
+.end{text-align:center;border-top:1px solid var(--line)}
+.end img{height:44px}
+.end h2{margin:22px auto 12px}
+.end .lead{margin-inline:auto}
 footer{border-top:1px solid var(--line);padding-block:40px;font-size:14px;color:var(--mute)}
 footer .wrap{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center}
 footer a{text-decoration:none}
 footer a:hover{color:var(--ink)}
-.dk{display:none}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .lt{display:none}:root:not([data-theme=light]) .dk{display:block}}
-:root[data-theme=dark] .lt{display:none}
-:root[data-theme=dark] .dk{display:block}
-@media(max-width:1020px){.hero{grid-template-columns:minmax(0,1fr);grid-template-areas:"t" "p" "y"}.pwrap{margin-top:36px}.pwrap{justify-self:center}.try{max-width:none}.cards{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:900px){.lk{display:none}.steps{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:28px}.two{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:700px){.feat{grid-template-columns:minmax(0,1fr)}.gh{display:none}}
-@media(max-width:420px){.steps{grid-template-columns:minmax(0,1fr)}.where{grid-template-columns:minmax(0,1fr)}}
-@media (prefers-reduced-motion:reduce){.anim *{animation:none!important;opacity:1!important}.anim .tap{opacity:0!important}}
+
+@media(max-width:1000px){.lk{display:none}.steps{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:32px}.two{grid-template-columns:minmax(0,1fr)}.ba{grid-template-columns:minmax(0,1fr)}.ft{grid-template-columns:minmax(0,1fr)}.fs{min-height:420px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.tl{grid-template-columns:repeat(2,minmax(0,1fr))}.tl div:nth-child(3){border-left:0}.tl div:nth-child(n+3){border-top:1px solid var(--line)}}
+@media(max-width:860px){.dev{display:inline-flex}.show{padding-left:0;padding-bottom:0}.phn{position:static;filter:none;margin:0 auto}.show[data-dev=mac] .phn{display:none}.show[data-dev=phone] .win{display:none}}
+@media(max-width:700px){.gh{display:none}.nums{grid-template-columns:minmax(0,1fr)}.nums div+div{padding-left:0;border-left:0;border-top:1px solid var(--line)}.nums b{font-size:72px}.grid{grid-template-columns:minmax(0,1fr)}.cmp{font-size:14.5px}.cmp td:nth-child(2){white-space:normal}.net{grid-template-columns:minmax(0,1fr)}.net .dv,.net .wire,.net .mc{grid-column:1}.net .wire{width:auto;flex-direction:row;justify-content:center}.net .wire i{width:1px;height:22px}.net .dv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.pane{min-height:0;padding:20px}.desk{min-height:400px}.mw{width:66%}.tabs button{padding:8px 12px;font-size:14px}}
+@media(max-width:460px){.steps{grid-template-columns:minmax(0,1fr)}.tl{grid-template-columns:minmax(0,1fr)}.tl div+div{border-left:0;border-top:1px solid var(--line)}.fs{min-height:480px}.sc{padding:16px}.chipl{font-size:16px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.sc .th,.sc .ln,.sc .say1,.sc .prop,.sc .okl,.sc .hand,.sc .ho2,.sc .fine{opacity:1!important}.tap{display:none}}
 </style>
 </head>
 <body>
@@ -184,144 +337,242 @@ footer a:hover{color:var(--ink)}
   <div class="wrap">
     <a class="logo" href="#top" aria-label="plop"><img class="lt" src="assets/logo-black.svg" alt="plop"><img class="dk" src="assets/logo-white.svg" alt="plop"></a>
     <div class="lk">
+      <a href="#why" data-t="nav.why">Why</a>
       <a href="#how" data-t="nav.how">How it works</a>
-      <a href="#features" data-t="nav.features">Features</a>
+      <a href="#features" data-t="nav.features">Strengths</a>
       <a href="#privacy" data-t="nav.privacy">Privacy</a>
       <a href="#faq" data-t="nav.faq">FAQ</a>
     </div>
     <div class="sp"></div>
     <a class="gh" href="https://github.com/tjdejdsla-star/plop">GitHub</a>
     <div class="lang" role="group" aria-label="Language">
-      <button type="button" id="l-en" data-l="en" aria-pressed="true">EN</button>
-      <button type="button" id="l-ko" data-l="ko" aria-pressed="false">한국어</button>
+      <button type="button" data-l="en" aria-pressed="true">EN</button>
+      <button type="button" data-l="ko" aria-pressed="false">한국어</button>
     </div>
   </div>
 </nav>
 
 <header class="hero wrap" id="top">
-  <div class="htx">
-    <h1 data-t="hero.title">Write one line. Your Mac does the rest.</h1>
-    <p class="sub" data-t="hero.sub">plop turns one line into projects, threads and steps, hands each step to the right AI on your Mac, and tells you what happened in plain words. Free and open source.</p>
-    <div class="cta">
-      <a class="btn p" href="https://github.com/tjdejdsla-star/plop/releases" data-t="hero.dl">Download for Mac</a>
-      <a class="btn" href="https://github.com/tjdejdsla-star/plop" data-t="hero.gh">View on GitHub</a>
-      <span class="note" data-t="hero.note">Preview. First public build coming soon.</span>
+  <a class="pill" href="https://github.com/tjdejdsla-star/plop"><b data-t="hero.tag">Preview</b><span data-t="hero.pill">Free and open source under MIT</span></a>
+  <h1 data-t="hero.title">Write one line. Your Mac does the rest.</h1>
+  <p class="sub" data-t="hero.sub">plop splits one line into tasks, hands each to the right AI on your Mac, checks the work, and tells you what happened in plain words.</p>
+  <div class="cta">
+    <a class="btn p" href="https://github.com/tjdejdsla-star/plop/releases"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg><span data-t="hero.dl">Download for Mac</span></a>
+    <a class="btn" href="https://github.com/tjdejdsla-star/plop" data-t="hero.gh">View on GitHub</a>
+  </div>
+  <p class="note" data-t="hero.note">Preview. The first public build is coming soon.</p>
+  <div class="with"><em data-t="hero.with">Works with</em><span><i class="c1"></i>Claude Code</span><span><i class="c2"></i>Codex</span><span><i class="c3"></i>Gemini</span><span><i class="c3"></i>Antigravity</span><span><i class="c4"></i><b data-t="f.local" style="font-weight:inherit">Local models</b></span></div>
+
+  <div>
+    <div class="tabs" id="try" role="group" aria-label="Try a line">
+      <button type="button" data-k="many" data-t="try.1">Split one line</button>
+      <button type="button" data-k="ask" data-t="try.2">Ask a question</button>
+      <button type="button" data-k="mix" data-t="try.3">Note it and answer</button>
+      <button type="button" data-k="tap" data-t="try.4">Tap the drop</button>
     </div>
   </div>
-  <div class="pwrap">
-    <div class="pbox" id="pbox"><iframe id="demo" title="plop demo" src="demo/?lang=en" loading="eager"></iframe></div>
-    <p class="pcap" data-t="hero.cap">The real plop drop, running live. Type your own line too.</p>
+  <div><div class="dev" id="dev" role="group" aria-label="Device"><button type="button" data-d="mac" aria-pressed="false">Mac</button><button type="button" data-d="phone" aria-pressed="true">iPhone</button></div></div>
+  <div class="show" id="show" data-dev="phone">
+    <div class="win" id="win"><iframe id="dmac" title="plop on a Mac, live demo" data-src="demo/?mode=desk" loading="lazy"></iframe></div>
+    <div class="phn" id="phn"><iframe id="dph" title="plop on an iPhone, live demo" data-src="demo/?mode=phone" loading="lazy"></iframe></div>
   </div>
-  <div class="try" id="try">
-      <p class="tl" data-t="try.t">TRY A LINE ON THE PHONE</p>
-      <button type="button" data-k="many"><i></i><b data-t="try.1b">Split one line</b><span data-t="try.1s">Two tasks fly to their own threads, each with the AI plop picked.</span></button>
-      <button type="button" data-k="ask"><i></i><b data-t="try.2b">Ask a question</b><span data-t="try.2s">The answer flows out of the drop, then it drinks it back in.</span></button>
-      <button type="button" data-k="mix"><i></i><b data-t="try.3b">Note it and answer</b><span data-t="try.3s">Plans drop into Today. The answer comes right away.</span></button>
-      <button type="button" data-k="tap"><i></i><b data-t="try.4b">Tap the drop</b><span data-t="try.4s">Pull the last answer back out. Tap again to swallow it.</span></button>
-    </div>
+  <p class="pcap" data-t="hero.cap">The real plop drop, running live. Type your own line in either screen.</p>
+  <div class="strip"><span data-t="st.1">No account</span><span data-t="st.2">No telemetry</span><span data-t="st.3">Runs on your own Mac</span><span data-t="st.4">Open source</span></div>
 </header>
 
-<section id="why" style="padding-top:clamp(32px,5vw,64px)">
+<section id="why">
   <div class="wrap">
-    <h2 data-t="w.title">You only check</h2>
-    <p class="lead" data-t="w.lead">The parts other tools leave to you, plop takes on by itself.</p>
-    <div class="cards anim">
-      <div class="card">
-        <div class="stage" aria-hidden="true">
-          <div class="mac"><div class="dlg"><span data-t="w.1dlg">"Terminal" wants to control "Finder".</span><em><u data-t="w.no">Don't Allow</u><u data-t="w.ok">Allow</u></em></div></div>
-          <div class="ph"><div class="pc"><span data-t="w.1card">Mac is asking for Finder access</span><s data-t="w.ok">Allow</s></div></div>
-          <div class="tap"></div>
-          <div class="ok" data-t="w.1ok">Allowed from the phone. Remembered.</div>
+    <p class="lb" data-t="w.lb">Why plop</p>
+    <h2 data-t="w.title">AI got good at the work. Running it became your job.</h2>
+    <p class="lead" data-t="w.lead">Every AI tool wants you to pick a model, keep its window open, answer its pop-ups and read its logs. With three tools, that is a job of its own. plop takes that job.</p>
+    <div class="ba">
+      <div class="pane b">
+        <h3 data-t="w.bt">Without plop</h3>
+        <div class="desk" aria-hidden="true">
+          <div class="mw"><header><i class="ai c1"></i>Claude Code</header><p><b data-t="w.m1">Usage limit reached</b><span data-t="w.m1s">Resets at 3:00 PM. Start over somewhere else?</span></p><u>!</u></div>
+          <div class="mw"><header><i class="ai c2"></i>Codex</header><p><b data-t="w.m2">Which model? Which effort?</b><span data-t="w.m2s">Choose before every task.</span></p><u>?</u></div>
+          <div class="mw"><header><i class="ai c4"></i>Terminal</header><p><b data-t="w.m3">Allow access to Finder?</b><span data-t="w.m3s">Waiting for you for 42 minutes.</span></p><u>!</u></div>
+          <div class="mw"><header><i class="ai c3"></i>Gemini</header><p><b data-t="w.m4">Paste the context again</b><span data-t="w.m4s">It does not know what the others did.</span></p><u>?</u></div>
+          <div class="mw"><header><i class="ai c4"></i>Diff</header><p><b data-t="w.m5">412 lines changed</b><span data-t="w.m5s">Read them to learn what happened.</span></p><u>!</u></div>
         </div>
-        <h3 data-t="w.1t">Mac pop-ups, answered from your phone</h3>
-        <p data-t="w.1p">When a task stops at a permission dialog on your Mac, the question comes to your phone as a card.</p>
+        <p class="cap" data-t="w.bc">You switch windows, choose, explain again, and wait.</p>
       </div>
-      <div class="card">
-        <div class="stage" aria-hidden="true">
-          <div class="th ho1"><b data-t="w.2a">Fix Safari login</b><small><i class="ai" style="background:#d97757"></i><span data-t="w.2lim">Usage limit reached</span></small><div class="bar"></div></div>
-          <div class="hand"></div>
-          <div class="th ho2"><b data-t="w.2a">Fix Safari login</b><small><i class="ai" style="background:#6b8cff"></i><span data-t="w.2go">Continuing from the hand-off note</span></small><div class="bar"></div></div>
+      <div class="pane a">
+        <h3 data-t="w.at">With plop</h3>
+        <div class="one" aria-hidden="true">
+          <div class="line" data-t="w.line">Fix the Safari login and plan a dark mode.</div>
+          <div class="arrow"></div>
+          <ul>
+            <li><i class="ai c1"></i><span data-t="w.r1">Fix Safari login</span><em data-t="w.r1s">checked, merged</em></li>
+            <li><i class="ai c3"></i><span data-t="w.r2">Plan dark mode</span><em data-t="w.r2s">one page</em></li>
+            <li class="you"><span data-t="w.r3">Put the fix live?</span><em data-t="w.r3s">Go live</em></li>
+          </ul>
         </div>
-        <h3 data-t="w.2t">No dead ends at usage limits</h3>
-        <p data-t="w.2p">When one AI runs out, another picks up the same task from a hand-off note, in a new session.</p>
+        <p class="cap" data-t="w.ac">You write one line. Later, you check.</p>
       </div>
-      <div class="card">
-        <div class="stage" aria-hidden="true">
-          <div class="rv">
-            <div class="ln okk"><i></i><span data-t="w.3a">Changed in its own workspace</span></div>
-            <div class="ln okk"><i></i><span data-t="w.3b">Tested by a second AI</span></div>
-            <div class="ln okk"><i></i><span data-t="w.3c">Merged, with a way back</span></div>
-            <div class="say1" data-t="w.3say">Login works on Safari again. Want me to add it to the release notes?</div>
-          </div>
-        </div>
-        <h3 data-t="w.3t">Results in one plain sentence</h3>
-        <p data-t="w.3p">A second AI checks the work first. Then you get what happened, and the next step worth taking.</p>
-      </div>
+    </div>
+    <div class="nums">
+      <div><b>1</b><span data-t="w.n1">line to write, from your phone or your desk</span></div>
+      <div><b>0</b><span data-t="w.n2">models, modes or projects to choose</span></div>
+      <div><b>2</b><span data-t="w.n3">AIs on every change: one does it, another checks it</span></div>
     </div>
   </div>
 </section>
 
-<section id="how">
+<section id="how" style="padding-top:0">
   <div class="wrap">
+    <p class="lb" data-t="how.lb">How it works</p>
     <h2 data-t="how.title">What happens to one line</h2>
-    <p class="lead" data-t="how.lead">You never pick a model, a project or a mode. plop does the sorting, and only calls you when something truly needs you.</p>
+    <p class="lead" data-t="how.lead">plop does the sorting, and only calls you when something truly needs you.</p>
     <div class="steps">
-      <div class="step"><b data-t="how.s1">Place</b><p data-t="how.p1">Finds the project it belongs to, even if you wrote it in the wrong spot.</p></div>
-      <div class="step"><b data-t="how.s2">Split</b><p data-t="how.p2">One goal per thread. Each thread becomes a few clear steps.</p></div>
-      <div class="step"><b data-t="how.s3">Route</b><p data-t="how.p3">Picks an AI and how hard it should think, step by step.</p></div>
-      <div class="step"><b data-t="how.s4">Run and check</b><p data-t="how.p4">Code runs in its own worktree. A second AI tests it before it lands.</p></div>
-      <div class="step"><b data-t="how.s5">Report</b><p data-t="how.p5">One sentence on what happened, then a short summary. Details when asked.</p></div>
+      <div class="step"><i>01</i><b data-t="how.s1">Place</b><p data-t="how.p1">Finds the project it belongs to, even if you wrote it in the wrong spot.</p></div>
+      <div class="step"><i>02</i><b data-t="how.s2">Split</b><p data-t="how.p2">One goal per thread. Each thread becomes a few clear steps.</p></div>
+      <div class="step"><i>03</i><b data-t="how.s3">Route</b><p data-t="how.p3">Picks an AI and how hard it should think, step by step.</p></div>
+      <div class="step"><i>04</i><b data-t="how.s4">Run and check</b><p data-t="how.p4">Code runs in its own workspace. A second AI tests it before it lands.</p></div>
+      <div class="step"><i>05</i><b data-t="how.s5">Report</b><p data-t="how.p5">One sentence on what happened, then a short summary. Details when asked.</p></div>
     </div>
   </div>
 </section>
 
 <section id="features" style="padding-top:0">
   <div class="wrap">
+    <p class="lb" data-t="f.lb">Strengths</p>
     <h2 data-t="f.title">Built to be left alone</h2>
-    <div class="feat">
-      <div class="f"><h3 data-t="f.1t">Uses the AI you already have</h3><p data-t="f.1p">plop finds the AI tools installed on your Mac and puts them to work side by side.</p></div>
-      <div class="f"><h3 data-t="f.4t">Undo a whole task</h3><p data-t="f.4p">Every code task has its own workspace and can be rolled back in one step.</p></div>
-      <div class="f"><h3 data-t="f.5t">Starts before you ask</h3><p data-t="f.5p">A server going down, a failing build or an upcoming event can open a thread with a suggested next step.</p></div>
-      <div class="f"><h3 data-t="f.6t">Keeps your keys locked</h3><p data-t="f.6p">API keys stay in the macOS Keychain. Each task borrows a short-lived ticket, never the key.</p></div>
-      <div class="f"><h3 data-t="f.7t">Remembers quietly</h3><p data-t="f.7p">Drop a link or a note and forget it. plop brings it back when it becomes useful.</p></div>
-      <div class="f"><h3 data-t="f.8t">Grows with you</h3><p data-t="f.8p">Describe an agent in one sentence. plop drafts it, shows it to you, and attaches it.</p></div>
+    <p class="lead" data-t="f.lead">Six things plop does so that you do not have to sit and watch.</p>
+    <div class="ft">
+      <div class="fl run" id="fl">
+        <button type="button" aria-pressed="true"><b data-t="s1.t">Splits the line and picks the AI</b><span data-t="s1.p">Each step gets the AI that suits it and the right depth of thinking. You never open a model menu.</span></button>
+        <button type="button" aria-pressed="false"><b data-t="s2.t">Answers Mac pop-ups from your phone</b><span data-t="s2.p">When a task stops at a permission dialog on your Mac, the question comes to your phone as a card. Allow once and plop remembers.</span></button>
+        <button type="button" aria-pressed="false"><b data-t="s3.t">Never stuck at a usage limit</b><span data-t="s3.p">When one AI runs out, another picks up the same task from a hand-off note, in a fresh session.</span></button>
+        <button type="button" aria-pressed="false"><b data-t="s4.t">Checked first, then plain words</b><span data-t="s4.p">Code is changed in its own workspace and tested by a second AI. You get one sentence, and the next step worth taking.</span></button>
+        <button type="button" aria-pressed="false"><b data-t="s5.t">Starts before you ask</b><span data-t="s5.p">A server going down, a failed build, a meeting coming up or a mail can open a thread with a suggested next step.</span></button>
+        <button type="button" aria-pressed="false"><b data-t="s6.t">Grows when you ask it to</b><span data-t="s6.p">Describe an agent in one sentence. plop drafts it, shows you the plan, and attaches it.</span></button>
+      </div>
+      <div class="fs" id="fs" aria-hidden="true">
+        <div class="sc on"><div class="box s1">
+          <div class="chipl" data-t="d1.line">Fix the Safari login, add a test, and tell me what changed.</div>
+          <div class="stk">
+            <div class="th"><b data-t="d1.a">Fix Safari login</b><small><i class="ai c1"></i>Claude<em data-t="d1.as">thinks deep</em></small></div>
+            <div class="th"><b data-t="d1.b">Add a login test</b><small><i class="ai c2"></i>Codex<em data-t="d1.bs">checks the fix</em></small></div>
+            <div class="th"><b data-t="d1.c">Explain what changed</b><small><i class="ai c3"></i>Gemini<em data-t="d1.cs">quick, two lines</em></small></div>
+          </div>
+          <p class="fine" data-t="d1.f">You chose none of this.</p>
+        </div></div>
+        <div class="sc"><div class="box s2">
+          <div class="mac"><div class="dlg"><span data-t="d2.dlg">"Terminal" wants to control "Finder".</span><div class="btns"><u data-t="d2.no">Don't Allow</u><u data-t="d2.ok">Allow</u></div></div></div>
+          <div class="ph"><div class="pc"><span data-t="d2.card">Your Mac is asking for Finder access</span><u data-t="d2.ok">Allow</u></div></div>
+          <div class="tap"></div>
+          <div class="okl"><i class="ck"></i><span data-t="d2.done">Allowed from the phone. plop will remember.</span></div>
+        </div></div>
+        <div class="sc"><div class="box s3">
+          <div class="stk">
+            <div class="th ho1"><b data-t="d1.a">Fix Safari login</b><small><i class="ai c1"></i>Claude<span>&nbsp;·&nbsp;<span data-t="d3.lim">usage limit reached</span></span></small><div class="bar"></div></div>
+            <div class="hand"></div>
+            <div class="th ho2"><b data-t="d1.a">Fix Safari login</b><small><i class="ai c3"></i>Gemini&nbsp;·&nbsp;<span data-t="d3.go">continuing from the hand-off note</span></small><div class="bar"></div></div>
+          </div>
+          <p class="fine" data-t="d3.f">Same task. Nothing explained twice.</p>
+        </div></div>
+        <div class="sc"><div class="box s4">
+          <div class="stk">
+            <div class="ln"><i></i><span data-t="d4.a">Changed in its own workspace</span></div>
+            <div class="ln"><i></i><span data-t="d4.b">Tested by a second AI</span></div>
+            <div class="ln"><i></i><span data-t="d4.c">Merged, with a way back</span></div>
+          </div>
+          <div class="say1" data-t="d4.say">Login works on Safari again. Want me to add it to the release notes?</div>
+        </div></div>
+        <div class="sc"><div class="box s5">
+          <div class="sig"><div><i></i><span data-t="d5.a">Server check</span></div><div><i></i><span data-t="d5.b">Build failed</span></div><div><i></i><span data-t="d5.c">Calendar</span></div><div><i></i><span data-t="d5.d">Mail</span></div></div>
+          <div class="hand"></div>
+          <div class="th"><b data-t="d5.t">The build on main failed</b><p data-t="d5.p">The last merge broke two tests. I can undo that merge and open a fix.</p><div class="btns"><u data-t="d5.no">Later</u><u data-t="d5.ok">Do it</u></div></div>
+        </div></div>
+        <div class="sc"><div class="box s6">
+          <div class="chipl" data-t="d6.line">Make an agent that turns my meeting notes into to-dos.</div>
+          <div class="th prop"><b data-t="d6.t">Meeting notes to to-dos</b><dl><dt data-t="d6.k1">When</dt><dd data-t="d6.v1">a note is added</dd><dt data-t="d6.k2">Does</dt><dd data-t="d6.v2">pulls out the to-dos and puts them in Today</dd><dt data-t="d6.k3">Uses</dt><dd data-t="d6.v3">Gemini, quick</dd></dl><div class="btns"><u data-t="d6.no">Change</u><u data-t="d6.ok">Attach</u></div></div>
+          <div class="okl"><i class="ck"></i><span data-t="d6.done">Attached. It runs from now on.</span></div>
+        </div></div>
+      </div>
     </div>
-    <div class="tools" aria-label="Works with">
-      <span>Claude Code</span><span>Codex</span><span>Antigravity</span><span>Gemini</span><span data-t="f.local">Local models</span>
+
+    <div class="grid">
+      <div><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 3-6.200M4 4v4h4"/></svg><h3 data-t="g.1t">Undo a whole task</h3><p data-t="g.1p">Every code task has its own workspace and can be rolled back in one step.</p></div>
+      <div><svg viewBox="0 0 24 24"><path d="M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5z"/></svg><h3 data-t="g.2t">Keys stay locked</h3><p data-t="g.2p">API keys live in the macOS Keychain. Each task borrows a short-lived ticket, never the key.</p></div>
+      <div><svg viewBox="0 0 24 24"><path d="M7 4h8l3 3v13H7zM10 11h5M10 15h5"/></svg><h3 data-t="g.3t">Remembers quietly</h3><p data-t="g.3p">Drop a link or a note and forget it. plop brings it back when it becomes useful.</p></div>
+      <div><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15v-4M12 15V8M16 15v-6"/></svg><h3 data-t="g.4t">Usage at a glance</h3><p data-t="g.4p">See how much of each AI plan is left, and what each task used.</p></div>
+      <div><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4 4"/></svg><h3 data-t="g.5t">Finds the AI you already have</h3><p data-t="g.5p">plop looks for the AI tools installed on your Mac and puts them to work side by side.</p></div>
+      <div><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.500-3 8-7 10-4-2-7-5.500-7-10V6z"/></svg><h3 data-t="g.6t">Asks only when it matters</h3><p data-t="g.6p">Choose how much plop may do without asking. Deleting and going live always wait for you.</p></div>
     </div>
+  </div>
+</section>
+
+<section id="compare" style="padding-top:0">
+  <div class="wrap">
+    <p class="lb" data-t="c.lb">How it differs</p>
+    <h2 data-t="c.title">Made for handing off, not for operating</h2>
+    <p class="lead" data-t="c.lead">Agent workbenches are good at showing you everything. plop is for when you would rather not look.</p>
+    <table class="cmp">
+      <thead><tr><th data-t="c.h1">What happens</th><th>plop</th><th data-t="c.h3">Typical agent workbench</th></tr></thead>
+      <tbody>
+        <tr><td data-t="c.r1">One line in. The project and thread are found for you</td><td><span class="ck"></span></td><td data-t="c.r1o">You set up each workspace</td></tr>
+        <tr><td data-t="c.r2">The AI and its effort are chosen for every step</td><td><span class="ck"></span></td><td data-t="c.r2o">You choose</td></tr>
+        <tr><td data-t="c.r3">Another AI continues when one hits its limit</td><td><span class="ck"></span></td><td data-t="c.r3o">You restart it</td></tr>
+        <tr><td data-t="c.r4">A second AI tests the change before it lands</td><td><span class="ck"></span></td><td data-t="c.r4o">You review</td></tr>
+        <tr><td data-t="c.r5">Results come as plain words</td><td><span class="ck"></span></td><td data-t="c.r5o">Logs and diffs</td></tr>
+        <tr><td data-t="c.r6">Mac pop-ups can be answered from the phone</td><td><span class="ck"></span></td><td data-t="c.r6o">At the desk</td></tr>
+        <tr><td data-t="c.r7">Diffs, pull requests and terminals on screen</td><td data-t="c.r7p">Expert view, coming</td><td><span class="ck"></span></td></tr>
+      </tbody>
+    </table>
   </div>
 </section>
 
 <section id="privacy" style="padding-top:0">
   <div class="wrap two">
     <div>
+      <p class="lb" data-t="p.lb">Privacy</p>
       <h2 data-t="p.title">Your Mac is the server</h2>
       <p class="lead" data-t="p.lead">Work, files and history stay on your Mac. Your phone, a Windows PC or a browser are windows into it.</p>
-      <div class="where" style="margin-top:32px">
-        <div><b>iPhone</b><span data-t="p.ios">Native app</span></div>
-        <div><b>Mac</b><span data-t="p.mac">Server and app</span></div>
-        <div><b>Windows</b><span data-t="p.win">Desktop app</span></div>
-        <div><b>Web</b><span data-t="p.web">Any browser</span></div>
+      <div class="net">
+        <div class="dv">
+          <div><b>iPhone</b><span data-t="p.ios">Native app</span></div>
+          <div><b>Windows</b><span data-t="p.win">Desktop app</span></div>
+          <div><b>Web</b><span data-t="p.web">Any browser</span></div>
+        </div>
+        <div class="wire"><span data-t="p.w1">same Wi-Fi: direct</span><i></i><span data-t="p.w2">away: locked relay</span></div>
+        <div class="mc"><b>Mac</b><span data-t="p.mac">Server and app</span></div>
       </div>
     </div>
     <ul class="priv">
-      <li><b data-t="p.1t">No account</b><span data-t="p.1p">Pair a device by scanning a QR code on your Mac. Nothing to sign up for.</span><span class="soon" data-t="soon">coming</span></li>
-      <li><b data-t="p.2t">A relay that cannot read</b><span data-t="p.2p">On the same Wi-Fi, devices talk to your Mac directly. Away from home, the relay only passes encrypted data.</span><span class="soon" data-t="soon">coming</span></li>
+      <li><b><span data-t="p.1t">No account</span><span class="soon" data-t="soon">coming</span></b><span data-t="p.1p">Pair a device by scanning a QR code on your Mac. Nothing to sign up for.</span></li>
+      <li><b><span data-t="p.2t">A relay that cannot read</span><span class="soon" data-t="soon">coming</span></b><span data-t="p.2p">On the same Wi-Fi, devices talk to your Mac directly. Away from home, the relay only passes encrypted data.</span></li>
       <li><b data-t="p.3t">Your own tools, your own terms</b><span data-t="p.3p">plop calls the AI tools you installed and signed in to yourself. It never shares or resells an account.</span></li>
       <li><b data-t="p.4t">No telemetry</b><span data-t="p.4p">plop does not report what you do to anyone.</span></li>
     </ul>
   </div>
 </section>
 
+<section id="tools" style="padding-top:0">
+  <div class="wrap">
+    <p class="lb" data-t="t.lb">Your tools</p>
+    <h2 data-t="t.title">Bring the AI you already pay for</h2>
+    <p class="lead" data-t="t.lead">plop finds what is installed, and uses each tool the way you signed in to it. You need at least one.</p>
+    <div class="tl">
+      <div><b><i class="ai c1"></i>Claude Code</b><span data-t="t.1">Hard design and code</span></div>
+      <div><b><i class="ai c2"></i>Codex</b><span data-t="t.2">Second opinions and checks</span></div>
+      <div><b><i class="ai c3"></i>Gemini</b><span data-t="t.3">Research, writing and quick answers, through Antigravity</span></div>
+      <div><b><i class="ai c4"></i><span data-t="f.local" style="display:inline;margin:0;color:inherit;font-size:inherit">Local models</span></b><span data-t="t.4">Private and free, on your own Mac</span></div>
+    </div>
+  </div>
+</section>
+
 <section class="dark">
   <div class="wrap oss">
     <div>
+      <p class="lb" data-t="o.lb">Open source</p>
       <h2 data-t="o.title">Free and open source</h2>
       <p class="lead" data-t="o.lead">MIT licensed. Read the code, run it, change it, send a pull request.</p>
     </div>
     <div class="cta" style="margin:0">
       <a class="btn p" href="https://github.com/tjdejdsla-star/plop" data-t="o.gh">Star on GitHub</a>
-      <a class="btn" href="https://github.com/tjdejdsla-star/plop/blob/main/CONTRIBUTING.md" style="color:var(--bg)" data-t="o.c">How to contribute</a>
+      <a class="btn" href="https://github.com/tjdejdsla-star/plop/blob/main/CONTRIBUTING.md" data-t="o.c">How to contribute</a>
     </div>
   </div>
 </section>
@@ -330,12 +581,26 @@ footer a:hover{color:var(--ink)}
   <div class="wrap two">
     <h2 data-t="q.title">Questions</h2>
     <div>
+      <details><summary data-t="q.0q">Who is it for?</summary><p data-t="q.0a">Anyone who wants the work done and would rather not operate AI tools. You do not need to be a developer. If you can write one line, you can use plop.</p></details>
       <details><summary data-t="q.1q">Is it really free?</summary><p data-t="q.1a">Yes. plop is free and MIT licensed. You pay only for the AI tools you already use, on their own plans.</p></details>
       <details><summary data-t="q.2q">Which AI tools does it work with?</summary><p data-t="q.2a">Claude Code, Codex, Gemini through Antigravity, and local models. plop finds what is installed on your Mac. You need at least one.</p></details>
       <details><summary data-t="q.3q">Do I need a Mac?</summary><p data-t="q.3a">Yes. The plop server runs on a Mac that stays on. You can ask from an iPhone, a Windows PC or any browser.</p></details>
+      <details><summary data-t="q.7q">How is it different from an agent workbench?</summary><p data-t="q.7a">A workbench shows you every agent, terminal and diff so that you can steer them. plop steers them for you and comes back with a result. An expert view with diffs and pull requests is planned for those who want both.</p></details>
       <details><summary data-t="q.4q">Where does my data go?</summary><p data-t="q.4a">It stays on your Mac. The AI tools you connect send what they need to their own services, as they do without plop.</p></details>
       <details><summary data-t="q.5q">Is this the plopjs code generator?</summary><p data-t="q.5a">No. This plop is not related to plopjs, the Node.js code generator.</p></details>
       <details><summary data-t="q.6q">When can I download it?</summary><p data-t="q.6a">The public release is being prepared now: no-account pairing, the encrypted relay and the language picker come first. Watch the GitHub repository to hear when it ships.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="end">
+  <div class="wrap">
+    <img class="lt" src="assets/symbol-black.svg" alt=""><img class="dk" src="assets/symbol-white.svg" alt="" style="margin:0 auto">
+    <h2 data-t="e.title">Hand it off</h2>
+    <p class="lead" data-t="e.lead">Get plop for your Mac, or read the code first. Open source under MIT.</p>
+    <div class="cta">
+      <a class="btn p" href="https://github.com/tjdejdsla-star/plop/releases" data-t="hero.dl">Download for Mac</a>
+      <a class="btn" href="https://github.com/tjdejdsla-star/plop" data-t="hero.gh">View on GitHub</a>
     </div>
   </div>
 </section>
@@ -356,83 +621,143 @@ footer a:hover{color:var(--ink)}
 {
   const T = {
     ko: {
-      "nav.how":"작동 방식","nav.features":"기능","nav.privacy":"개인 정보","nav.faq":"묻고 답하기",
+      "nav.why":"왜 필요한가","nav.how":"작동 방식","nav.features":"강점","nav.privacy":"개인 정보","nav.faq":"묻고 답하기",
+      "hero.tag":"미리 보기","hero.pill":"MIT 라이선스 무료 오픈소스",
       "hero.title":"한 줄만 쓰세요. 나머지는 Mac 이 해요.",
-      "hero.sub":"plop 은 한 줄을 프로젝트와 스레드와 단계로 나누고, 단계마다 내 Mac 에 있는 알맞은 AI 에게 맡긴 뒤, 무슨 일이 있었는지 쉬운 말로 알려 줘요. 무료 오픈소스예요.",
-      "hero.dl":"Mac 용 내려받기","hero.gh":"GitHub 에서 보기","hero.note":"미리 보기예요. 첫 공개 판이 곧 나와요.",
-      "try.t":"폰에 한 줄 보내 보기","try.1b":"한 줄을 나누기","try.1s":"일 두 개가 plop 이 고른 AI 와 함께 각자 줄로 날아가요.","try.2b":"물어보기","try.2s":"답이 물방울에서 흘러나왔다가 도로 삼켜져요.","try.3b":"적고 답하기","try.3s":"일정은 오늘로 들어가고, 답은 바로 나와요.","try.4b":"물방울 누르기","try.4s":"방금 답을 다시 꺼내요. 또 누르면 삼켜요.",
-      "hero.cap":"진짜 plop 물방울이 지금 돌아가고 있어요. 직접 써 봐도 돼요.",
-      "w.title":"나는 확인만 해요","w.lead":"다른 도구가 나에게 남기는 일을 plop 이 알아서 맡아요.",
-      "w.1dlg":"‘터미널’이 ‘Finder’를 제어하려고 해요.","w.no":"허용 안 함","w.ok":"허용","w.1card":"Mac 이 Finder 접근을 물어요","w.1ok":"폰에서 허용했어요. 기억해 둘게요.","w.1t":"Mac 허용 창을 폰에서 눌러요","w.1p":"일이 Mac 의 권한 창에서 멈추면, 그 물음이 폰에 카드로 와요.",
-      "w.2a":"Safari 로그인 고치기","w.2lim":"사용량 한도에 닿음","w.2go":"넘김 메모를 받아 이어 하는 중","w.2t":"한도에 닿아도 멈추지 않아요","w.2p":"한 AI 가 다 쓰면 다른 AI 가 넘김 메모를 받아 새 세션에서 같은 일을 이어 해요.",
-      "w.3a":"각자 작업 자리에서 고침","w.3b":"다른 AI 가 시험함","w.3c":"되돌릴 길을 남기고 합침","w.3say":"Safari 에서 다시 로그인돼요. 출시 노트에도 적어 둘까요?","w.3t":"결과는 쉬운 한 문장","w.3p":"다른 AI 가 먼저 확인하고, 무슨 일이 있었는지와 해 볼 만한 다음 걸음을 알려 줘요.",
-      "how.title":"한 줄이 지나가는 길","how.lead":"모델도, 프로젝트도, 방식도 고르지 않아요. 가르는 일은 plop 이 하고, 꼭 필요할 때만 불러요.",
+      "hero.sub":"plop 은 한 줄을 일로 나누고, 일마다 내 Mac 의 알맞은 AI 에게 맡기고, 결과를 확인한 뒤, 무슨 일이 있었는지 쉬운 말로 알려 줘요.",
+      "hero.dl":"Mac 용 내려받기","hero.gh":"GitHub 에서 보기","hero.note":"미리 보기예요. 첫 공개 판이 곧 나와요.","hero.with":"함께 쓰는 AI","f.local":"로컬 모델",
+      "try.1":"한 줄을 나누기","try.2":"물어보기","try.3":"적고 답하기","try.4":"물방울 누르기",
+      "hero.cap":"진짜 plop 물방울이 지금 돌아가고 있어요. 어느 화면에든 직접 써 봐도 돼요.",
+      "st.1":"계정 없음","st.2":"사용 기록을 보내지 않음","st.3":"내 Mac 에서 돌아감","st.4":"오픈소스",
+      "w.lb":"왜 plop 인가","w.title":"AI 는 일을 잘하게 됐어요. 그런데 AI 를 돌리는 게 내 일이 됐어요.",
+      "w.lead":"AI 도구마다 모델을 고르고, 창을 켜 두고, 허용 창에 답하고, 기록을 읽어야 해요. 도구가 셋이면 그것만으로 일이에요. 그 일을 plop 이 맡아요.",
+      "w.bt":"plop 이 없을 때","w.m1":"사용량 한도에 닿았어요","w.m1s":"오후 3시에 풀려요. 다른 데서 처음부터 할까요?","w.m2":"어떤 모델로? 얼마나 깊게?","w.m2s":"일마다 먼저 골라야 해요.","w.m3":"Finder 접근을 허용할까요?","w.m3s":"42분째 나를 기다리는 중이에요.","w.m4":"앞 내용을 다시 붙여 주세요","w.m4s":"다른 AI 가 한 일을 몰라요.","w.m5":"412줄이 바뀌었어요","w.m5s":"무슨 일이 있었는지 읽어서 알아내야 해요.",
+      "w.bc":"창을 오가고, 고르고, 다시 설명하고, 기다려요.",
+      "w.at":"plop 이 있을 때","w.line":"Safari 로그인 고치고 다크 모드도 기획해 줘.","w.r1":"Safari 로그인 고치기","w.r1s":"확인하고 합침","w.r2":"다크 모드 기획","w.r2s":"한 장","w.r3":"고친 걸 실제 사이트에 올릴까요?","w.r3s":"올리기",
+      "w.ac":"한 줄을 써요. 나중에 확인만 해요.",
+      "w.n1":"줄이면 돼요. 폰에서든 책상에서든","w.n2":"개. 고를 모델도, 방식도, 프로젝트도 없어요","w.n3":"개의 AI 가 고칠 때마다 붙어요. 하나는 하고, 하나는 확인해요",
+      "how.lb":"작동 방식","how.title":"한 줄이 지나가는 길","how.lead":"가르는 일은 plop 이 하고, 꼭 필요할 때만 불러요.",
       "how.s1":"자리 찾기","how.p1":"어느 프로젝트 일인지 찾아요. 엉뚱한 곳에 써도 맞는 곳으로 옮겨요.",
       "how.s2":"나누기","how.p2":"목표 하나에 스레드 하나. 스레드는 몇 개의 또렷한 단계가 돼요.",
       "how.s3":"맡기기","how.p3":"단계마다 AI 와 생각할 깊이를 골라요.",
       "how.s4":"하고 확인하기","how.p4":"코드는 각자 작업 자리에서 하고, 다른 AI 가 시험한 뒤에 합쳐요.",
       "how.s5":"알리기","how.p5":"무슨 일이 있었는지 한 문장, 그다음 짧은 요약. 자세한 건 물을 때만.",
-      "f.title":"맡겨 두면 되게 만들었어요",
-      "f.1t":"이미 깔린 AI 를 써요","f.1p":"Mac 에 깔린 AI 도구를 찾아 함께 일하게 해요.",
-      "f.2t":"멈춘 곳에서 이어 해요","f.2p":"한 AI 가 사용량 한도에 닿으면 다른 AI 가 넘김 메모를 받아 이어 해요.",
-      "f.3t":"Mac 허용 창을 폰에서 눌러요","f.3p":"Mac 의 권한 창이 폰에 카드로 떠요. 한 번 허용하면 기억해요.",
-      "f.4t":"일 하나를 통째로 되돌려요","f.4p":"코드 일마다 작업 자리가 따로 있어서 한 번에 되돌릴 수 있어요.",
-      "f.5t":"부탁하기 전에 시작해요","f.5p":"서버가 꺼지거나 빌드가 실패하거나 일정이 다가오면 스레드를 열고 다음 할 일을 제안해요.",
-      "f.6t":"키는 잠가 둬요","f.6p":"API 키는 macOS 키체인에 두고, 일마다 잠깐 쓰는 표만 빌려줘요.",
-      "f.7t":"조용히 기억해요","f.7p":"링크나 메모를 던져 두면, 쓸모 있을 때 다시 꺼내 줘요.",
-      "f.8t":"같이 자라요","f.8p":"에이전트를 한 문장으로 말하면 plop 이 짜서 보여 주고 붙여요.","f.local":"로컬 모델",
-      "p.title":"내 Mac 이 서버예요","p.lead":"일과 파일과 기록은 내 Mac 에 남아요. 폰, Windows PC, 브라우저는 그것을 보는 창이에요.",
-      "p.ios":"네이티브 앱","p.mac":"서버와 앱","p.win":"데스크톱 앱","p.web":"어느 브라우저든",
+      "f.lb":"강점","f.title":"맡겨 두면 되게 만들었어요","f.lead":"앉아서 지켜보지 않아도 되도록 plop 이 하는 여섯 가지예요.",
+      "s1.t":"한 줄을 나누고 AI 를 골라요","s1.p":"단계마다 어울리는 AI 와 생각할 깊이를 정해요. 모델 메뉴를 열 일이 없어요.",
+      "s2.t":"Mac 허용 창을 폰에서 눌러요","s2.p":"일이 Mac 의 권한 창에서 멈추면 그 물음이 폰에 카드로 와요. 한 번 허용하면 기억해요.",
+      "s3.t":"한도에 닿아도 멈추지 않아요","s3.p":"한 AI 가 다 쓰면 다른 AI 가 넘김 메모를 받아 새 세션에서 같은 일을 이어 해요.",
+      "s4.t":"먼저 확인하고, 쉬운 말로 알려요","s4.p":"코드는 따로 마련한 작업 자리에서 고치고 다른 AI 가 시험해요. 나는 한 문장과 해 볼 만한 다음 걸음을 받아요.",
+      "s5.t":"부탁하기 전에 시작해요","s5.p":"서버가 꺼지거나, 빌드가 실패하거나, 일정이 다가오거나, 메일이 오면 스레드를 열고 다음 할 일을 제안해요.",
+      "s6.t":"말하면 기능이 늘어요","s6.p":"에이전트를 한 문장으로 말하면 plop 이 짜서 계획을 보여 주고 붙여요.",
+      "d1.line":"Safari 로그인 고치고, 테스트도 넣고, 뭐가 바뀌었는지 알려 줘.","d1.a":"Safari 로그인 고치기","d1.as":"깊게 생각","d1.b":"로그인 테스트 추가","d1.bs":"고친 것을 확인","d1.c":"바뀐 점 쉽게 정리","d1.cs":"빠르게, 두 줄","d1.f":"이 중에 내가 고른 건 없어요.",
+      "d2.dlg":"‘터미널’이 ‘Finder’를 제어하려고 해요.","d2.no":"허용 안 함","d2.ok":"허용","d2.card":"Mac 이 Finder 접근을 물어요","d2.done":"폰에서 허용했어요. plop 이 기억해 둘게요.",
+      "d3.lim":"사용량 한도에 닿음","d3.go":"넘김 메모를 받아 이어 하는 중","d3.f":"같은 일이에요. 두 번 설명하지 않아요.",
+      "d4.a":"따로 마련한 작업 자리에서 고침","d4.b":"다른 AI 가 시험함","d4.c":"되돌릴 길을 남기고 합침","d4.say":"Safari 에서 다시 로그인돼요. 출시 노트에도 적어 둘까요?",
+      "d5.a":"서버 확인","d5.b":"빌드 실패","d5.c":"캘린더","d5.d":"메일","d5.t":"main 의 빌드가 실패했어요","d5.p":"마지막으로 합친 것 때문에 시험 두 개가 깨졌어요. 그 합침을 되돌리고 고칠 수 있어요.","d5.no":"나중에","d5.ok":"그렇게 해",
+      "d6.line":"회의 메모를 할 일로 바꿔 주는 에이전트 만들어 줘.","d6.t":"회의 메모를 할 일로","d6.k1":"언제","d6.v1":"메모가 들어오면","d6.k2":"하는 일","d6.v2":"할 일을 뽑아 오늘에 넣어요","d6.k3":"쓰는 AI","d6.v3":"Gemini, 빠르게","d6.no":"고치기","d6.ok":"붙이기","d6.done":"붙였어요. 이제부터 돌아가요.",
+      "g.1t":"일 하나를 통째로 되돌려요","g.1p":"코드 일마다 작업 자리가 따로 있어서 한 번에 되돌릴 수 있어요.",
+      "g.2t":"키는 잠가 둬요","g.2p":"API 키는 macOS 키체인에 두고, 일마다 잠깐 쓰는 표만 빌려줘요.",
+      "g.3t":"조용히 기억해요","g.3p":"링크나 메모를 던져 두면, 쓸모 있을 때 다시 꺼내 줘요.",
+      "g.4t":"사용량을 한눈에","g.4p":"AI 요금제마다 얼마나 남았는지, 일마다 얼마나 썼는지 보여 줘요.",
+      "g.5t":"이미 깔린 AI 를 찾아요","g.5p":"Mac 에 깔린 AI 도구를 찾아 함께 일하게 해요.",
+      "g.6t":"꼭 필요할 때만 물어요","g.6p":"plop 이 묻지 않고 해도 되는 범위를 고를 수 있어요. 지우기와 실제 반영은 늘 나를 기다려요.",
+      "c.lb":"무엇이 다른가","c.title":"조종하는 도구가 아니라 맡기는 도구예요","c.lead":"에이전트 작업대는 모든 것을 보여 주는 데 뛰어나요. plop 은 들여다보고 싶지 않을 때 쓰는 도구예요.",
+      "c.h1":"일어나는 일","c.h3":"보통의 에이전트 작업대",
+      "c.r1":"한 줄만 쓰면 프로젝트와 스레드를 찾아 줘요","c.r1o":"작업 자리를 하나씩 직접 만들어요",
+      "c.r2":"단계마다 AI 와 생각할 깊이를 골라 줘요","c.r2o":"내가 골라요",
+      "c.r3":"한 AI 가 한도에 닿으면 다른 AI 가 이어 해요","c.r3o":"내가 다시 시작해요",
+      "c.r4":"합치기 전에 다른 AI 가 시험해요","c.r4o":"내가 검토해요",
+      "c.r5":"결과를 쉬운 말로 알려 줘요","c.r5o":"기록과 바뀐 줄",
+      "c.r6":"Mac 허용 창을 폰에서 누를 수 있어요","c.r6o":"책상 앞에서",
+      "c.r7":"바뀐 줄, 풀 리퀘스트, 터미널을 화면에서 봐요","c.r7p":"전문가 보기, 곧",
+      "p.lb":"개인 정보","p.title":"내 Mac 이 서버예요","p.lead":"일과 파일과 기록은 내 Mac 에 남아요. 폰, Windows PC, 브라우저는 그것을 보는 창이에요.",
+      "p.ios":"네이티브 앱","p.mac":"서버와 앱","p.win":"데스크톱 앱","p.web":"어느 브라우저든","p.w1":"같은 Wi-Fi: 바로","p.w2":"밖에서: 잠긴 중계",
       "p.1t":"계정이 없어요","p.1p":"Mac 에 뜬 QR 을 찍으면 짝지어져요. 가입할 것이 없어요.",
       "p.2t":"읽지 못하는 중계","p.2p":"같은 Wi-Fi 에서는 Mac 과 바로 이어지고, 밖에서는 중계가 잠긴 내용만 넘겨요.",
       "p.3t":"내 도구, 내 약관","p.3p":"plop 은 내가 직접 깔고 로그인한 AI 도구를 부를 뿐, 계정을 나눠 쓰거나 되팔지 않아요.",
       "p.4t":"사용 기록을 보내지 않아요","p.4p":"내가 하는 일을 누구에게도 보고하지 않아요.","soon":"곧",
-      "o.title":"무료, 오픈소스","o.lead":"MIT 라이선스예요. 코드를 읽고, 돌리고, 고치고, 풀 리퀘스트를 보내 주세요.","o.gh":"GitHub 에서 별 주기","o.c":"함께 만드는 법",
+      "t.lb":"내 도구","t.title":"이미 돈 내고 쓰는 AI 를 그대로","t.lead":"plop 은 깔려 있는 도구를 찾아, 내가 로그인한 그대로 써요. 하나 이상 있으면 돼요.",
+      "t.1":"어려운 설계와 코드","t.2":"다른 눈으로 확인하기","t.3":"조사, 글, 빠른 답. Antigravity 를 통해 써요","t.4":"내 Mac 안에서, 무료로",
+      "o.lb":"오픈소스","o.title":"무료, 오픈소스","o.lead":"MIT 라이선스예요. 코드를 읽고, 돌리고, 고치고, 풀 리퀘스트를 보내 주세요.","o.gh":"GitHub 에서 별 주기","o.c":"함께 만드는 법",
       "q.title":"묻고 답하기",
+      "q.0q":"누구를 위한 건가요?","q.0a":"AI 도구를 조종하기보다 일이 되기를 바라는 모든 사람이에요. 개발자가 아니어도 돼요. 한 줄을 쓸 수 있으면 plop 을 쓸 수 있어요.",
       "q.1q":"정말 무료예요?","q.1a":"네. plop 은 무료이고 MIT 라이선스예요. 이미 쓰는 AI 도구의 요금만 각자 내면 돼요.",
       "q.2q":"어떤 AI 도구와 같이 써요?","q.2a":"Claude Code, Codex, Antigravity 를 통한 Gemini, 로컬 모델이에요. Mac 에 깔린 것을 plop 이 찾아요. 하나 이상 있으면 돼요.",
       "q.3q":"Mac 이 꼭 있어야 해요?","q.3a":"네. plop 서버는 늘 켜 둔 Mac 에서 돌아요. 부탁은 아이폰, Windows PC, 브라우저 어디서든 할 수 있어요.",
+      "q.7q":"에이전트 작업대와 무엇이 달라요?","q.7a":"작업대는 에이전트, 터미널, 바뀐 줄을 모두 보여 줘서 내가 조종하게 해요. plop 은 대신 조종하고 결과를 들고 와요. 둘 다 원하는 분을 위해 바뀐 줄과 풀 리퀘스트가 보이는 전문가 보기도 준비하고 있어요.",
       "q.4q":"내 자료는 어디로 가요?","q.4a":"내 Mac 에 남아요. 연결한 AI 도구는 plop 없이 쓸 때처럼 필요한 내용을 각자의 서비스로 보내요.",
       "q.5q":"plopjs 코드 생성기와 같은 건가요?","q.5a":"아니요. Node.js 코드 생성기 plopjs 와는 관계없어요.",
       "q.6q":"언제 받을 수 있어요?","q.6a":"지금 공개를 준비하고 있어요. 계정 없는 짝짓기, 잠긴 중계, 언어 고르기가 먼저예요. GitHub 저장소를 지켜보기(Watch) 하면 나올 때 알 수 있어요.",
+      "e.title":"이제 맡기세요","e.lead":"Mac 용 plop 을 받거나, 먼저 코드를 읽어 보세요. MIT 오픈소스예요.",
       "ft.docs":"작동 방식","ft.sec":"보안","ft.by":"김성동이 만들었어요"
     }
   };
-  const nodes = [...document.querySelectorAll("[data-t]")];
+  const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+  const nodes = $$("[data-t]");
   const EN = {};
-  for (const n of nodes) EN[n.dataset.t] = n.textContent;
+  for (const n of nodes) if (!(n.dataset.t in EN)) EN[n.dataset.t] = n.textContent;
   T.en = EN;
+
+  /* live demos: the wide window and the phone, scaled to fit, loaded in the page language */
+  const show = $("#show"), win = $("#win"), phn = $("#phn"), fMac = $("#dmac"), fPh = $("#dph");
+  const fit = () => {
+    const narrow = innerWidth <= 860, cs = getComputedStyle(show);
+    const inner = show.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const k = Math.min(1, inner / 1160);
+    fMac.style.transform = `scale(${k.toFixed(4)})`; win.style.height = (700 * k).toFixed(0) + "px";
+    const pk = narrow ? Math.min(1, show.clientWidth / 412) : Math.min(.62, Math.max(.42, (700 * k + 44) * .8 / 822));
+    fPh.style.transform = `scale(${pk.toFixed(4)})`; phn.style.width = (412 * pk).toFixed(0) + "px"; phn.style.height = (822 * pk).toFixed(0) + "px";
+  };
+  addEventListener("resize", fit);
+  let lang = "en";
+  const loadDemos = () => { for (const f of [fMac, fPh]) { const u = f.dataset.src + "&lang=" + lang; if (f.dataset.on !== u) { f.dataset.on = u; f.src = u; } } };
   const set = (l) => {
-    const d = T[l] || T.en;
+    lang = T[l] ? l : "en";
+    const d = T[lang];
     for (const n of nodes) { const v = d[n.dataset.t]; if (v != null) n.textContent = v; }
-    document.documentElement.lang = l;
-    for (const b of document.querySelectorAll(".lang button")) b.setAttribute("aria-pressed", String(b.dataset.l === l));
-    try { localStorage.setItem("plop.lang", l); } catch (e) {}
+    document.documentElement.lang = lang;
+    for (const b of $$(".lang button")) b.setAttribute("aria-pressed", String(b.dataset.l === lang));
+    try { localStorage.setItem("plop.lang", lang); } catch (e) {}
+    loadDemos();
   };
   let saved = null;
   try { saved = localStorage.getItem("plop.lang"); } catch (e) {}
-  const nav = (navigator.language || "en").toLowerCase();
-  set(saved || (nav.startsWith("ko") ? "ko" : "en"));
-  for (const b of document.querySelectorAll(".lang button")) b.addEventListener("click", () => set(b.dataset.l));
-  const fr = document.getElementById("demo"), box = document.getElementById("pbox");
-  const fit = () => {
-    const wide = innerWidth > 1020;
-    const hero = box.closest(".hero"), cs = getComputedStyle(hero);
-    const w = Math.min(412, hero.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
-    const k = Math.max(.62, Math.min(1, w / 412, wide ? (innerHeight - 130) / 822 : 1));
-    box.style.transform = k < 1 ? `scale(${k.toFixed(3)})` : "";
-    box.style.marginBottom = k < 1 ? `${(-822 * (1 - k)).toFixed(0)}px` : "";
-    box.style.marginInline = k < 1 ? `${(-206 * (1 - k)).toFixed(0)}px` : "";
-  };
-  addEventListener("resize", fit); fit();
-  let demoLang = "en";
-  const loadDemo = (l) => { if (l === demoLang && fr.src.includes("lang=" + l)) return; demoLang = l; fr.src = "demo/?lang=" + l; };
-  for (const b of document.querySelectorAll(".lang button")) b.addEventListener("click", () => loadDemo(b.dataset.l));
-  loadDemo(document.documentElement.lang === "ko" ? "ko" : "en");
-  for (const b of document.querySelectorAll("#try button")) b.addEventListener("click", () => {
-    for (const x of document.querySelectorAll("#try button")) x.setAttribute("aria-pressed", String(x === b));
-    try { fr.contentWindow.plopDemo.preset(b.dataset.k); } catch (e) {}
+  set(saved || ((navigator.language || "en").toLowerCase().startsWith("ko") ? "ko" : "en"));
+  for (const b of $$(".lang button")) b.addEventListener("click", () => set(b.dataset.l));
+  fit();
+  for (const b of $$("#dev button")) b.addEventListener("click", () => {
+    show.dataset.dev = b.dataset.d;
+    for (const x of $$("#dev button")) x.setAttribute("aria-pressed", String(x === b));
+    fit();
   });
+  for (const b of $$("#try button")) b.addEventListener("click", () => {
+    for (const x of $$("#try button")) x.setAttribute("aria-pressed", String(x === b));
+    for (const f of [fMac, fPh]) { try { if (f.offsetParent !== null) f.contentWindow.plopDemo.preset(b.dataset.k); } catch (e) {} }
+  });
+
+  /* strengths: one stage, six scenes; moves on by itself until someone picks */
+  const fl = $("#fl"), tabs = $$("#fl button"), scs = $$("#fs .sc");
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let cur = 0, timer = 0, seen = false, picked = false;
+  const go = (i, user) => {
+    cur = i;
+    tabs.forEach((b, j) => b.setAttribute("aria-pressed", String(j === i)));
+    scs.forEach((s, j) => { s.classList.remove("on"); if (j === i) { void s.offsetWidth; s.classList.add("on"); } });
+    clearTimeout(timer);
+    if (user) fl.classList.remove("run");
+    else if (seen) { fl.classList.remove("run"); void fl.offsetWidth; fl.classList.add("run"); timer = setTimeout(() => go((cur + 1) % tabs.length), 9000); }
+  };
+  tabs.forEach((b, i) => b.addEventListener("click", () => {
+    picked = true; go(i, true);
+    const r = $("#fs").getBoundingClientRect();
+    if (r.bottom > innerHeight || r.top < 0) $("#fs").scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+  }));
+  try {
+    new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting) && !seen && !still) { seen = true; picked ? go(cur, true) : go(0); } }, { threshold: .25 }).observe($("#fs"));
+    const io = new IntersectionObserver((es) => es.forEach((x) => x.target.classList.toggle("inview", x.isIntersecting)), { threshold: .2 });
+    $$(".pane.b,.net").forEach((e) => io.observe(e));
+  } catch (e) {}
+  if (still) fl.classList.remove("run");
 }
 </script>
 </body>
