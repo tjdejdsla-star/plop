@@ -1,0 +1,75 @@
+const { chromium } = require("playwright");
+const [base, frag, qr, sig] = process.argv.slice(2);
+const fs = require("fs");
+const signal = (n) => fs.writeFileSync(sig + "/" + n, "");
+const waitSig = async (n, ms = 30000) => { const t = Date.now(); while (!fs.existsSync(sig + "/" + n)) { if (Date.now() - t > ms) return false; await new Promise((r) => setTimeout(r, 200)); } return true; };
+let fails = 0;
+const ok = (n, c, x) => { console.log((c ? "  ok   " : "  FAIL ") + n + (c ? "" : "  " + JSON.stringify(x))); if (!c) fails++; };
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ locale: "ko-KR", viewport: { width: 420, height: 800 } });
+  const pg = await ctx.newPage();
+  const logs = [];
+  pg.on("console", (m) => logs.push(m.type() + ": " + m.text()));
+  pg.on("pageerror", (e) => logs.push("pageerror: " + e.message));
+  await pg.goto(base + "/#" + frag);
+  try {
+    await pg.waitForSelector("#plop", { timeout: 20000 });
+    const fr = await (await pg.$("#plop")).contentFrame();
+    await fr.waitForFunction(() => window.T && window.T.length >= 6, null, { timeout: 20000 });
+    const got = await fr.evaluate(() => ({ T: window.T, st: st.textContent, ev: ev.textContent, up: up.textContent, rd: rd.textContent, nf: nf.textContent, i18n: window.I18N_OK, url: location.pathname }));
+    ok("frame loaded through tunnel", got.url === "/_/" && got.i18n === 1, got);
+    ok("fetch /state reaches plop as link", got.st === "/state plop-link", got.st);
+    ok("SSE /events streamed", got.ev.startsWith("ev3:"), got.ev);
+    ok("img through tunnel", got.T.includes("img"), got.T);
+    ok("200KB upload intact", got.up.startsWith("200000 "), got.up);
+    ok("redirect followed", got.rd === "/landed", got.rd);
+    ok("404 passes", got.nf === "404", got.nf);
+    ok("pairing token removed from address", (await pg.evaluate(() => location.href)) === base + "/", await pg.evaluate(() => location.href));
+    await pg.waitForTimeout(1700);
+    ok("tab title mirrored", (await pg.title()) === "(2) plop", await pg.title());
+    const key = await pg.evaluate(() => new Promise((res) => { const r = indexedDB.open("plop-link"); r.onsuccess = () => { const g = r.result.transaction("kv").objectStore("kv").get("me"); g.onsuccess = () => res({ kind: g.result.kind, ext: g.result.priv && g.result.priv.extractable, type: g.result.priv && g.result.priv.type }); }; }));
+    ok("browser key is non-extractable WebCrypto", key.kind === "webcrypto" && key.ext === false && key.type === "private", key);
+    await pg.screenshot({ path: sig + "/shot-run.png" });
+    // reload: no pairing, stored keys
+    await pg.goto(base + "/");
+    await pg.waitForSelector("#plop", { timeout: 20000 });
+    const fr2 = await (await pg.$("#plop")).contentFrame();
+    await fr2.waitForFunction(() => window.T && window.T.includes("state"), null, { timeout: 20000 });
+    ok("reopen without pairing", true);
+    // Mac goes away while the page is open: the page's own requests get 503 quickly, then it comes back by itself
+    signal("stop-mac"); await waitSig("mac-stopped");
+    const r503 = await fr2.evaluate(() => fetch("/state").then((r) => r.status).catch(() => "net"));
+    ok("Mac away: page gets 503", r503 === 503, r503);
+    await pg.goto(base + "/");
+    await pg.waitForSelector("#off:not([hidden])", { timeout: 20000 });
+    ok("offline screen when Mac is off", (await pg.textContent("#off h1")).includes("이어지지 않아요"));
+    await pg.screenshot({ path: sig + "/shot-off.png" });
+    signal("start-mac"); await waitSig("mac-started");
+    await pg.waitForSelector("#plop", { timeout: 40000 });
+    const fr3 = await (await pg.$("#plop")).contentFrame();
+    await fr3.waitForFunction(() => window.T && window.T.includes("state"), null, { timeout: 20000 });
+    ok("reconnects by itself when Mac is back", true);
+    signal("forget"); await waitSig("forgot");
+    await pg.waitForSelector("#pair:not([hidden])", { timeout: 20000 });
+    ok("removed on Mac: back to pairing with message", (await pg.textContent("#err")).includes("끊었어요"), await pg.textContent("#err"));
+    ok("frame gone after removal", !(await pg.$("#plop")));
+  } catch (e) { ok("main flow", false, e.message); }
+  // second browser pastes the used code
+  const ctx2 = await b.newContext({ locale: "ko-KR", viewport: { width: 420, height: 800 } });
+  const p2 = await ctx2.newPage();
+  await p2.goto(base + "/");
+  await p2.waitForSelector("#pair:not([hidden])", { timeout: 15000 });
+  await p2.screenshot({ path: sig + "/shot-pair.png" });
+  await p2.fill("#code", "hello");
+  await p2.click("#go");
+  ok("bad text message", (await p2.textContent("#err")).includes("연결 글이 아니에요"), await p2.textContent("#err"));
+  await p2.fill("#code", qr);
+  await p2.click("#go");
+  await p2.waitForFunction(() => !document.getElementById("err").hidden && document.getElementById("err").textContent.includes("QR"), null, { timeout: 15000 }).catch(() => {});
+  ok("used QR refused with message", (await p2.textContent("#err")).includes("QR 시간이 지났어요"), await p2.textContent("#err"));
+  await p2.screenshot({ path: sig + "/shot-expired.png" });
+  console.log(logs.filter((l) => !l.startsWith("log")).slice(0, 20).join("\n"));
+  await b.close();
+  process.exit(fails ? 1 : 0);
+})();

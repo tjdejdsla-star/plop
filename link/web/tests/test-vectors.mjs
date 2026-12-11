@@ -1,0 +1,27 @@
+import * as N from "../src/noise.js";
+import fs from "node:fs";
+const v = JSON.parse(fs.readFileSync(process.argv[2]));
+const hx = (s) => Uint8Array.from(Buffer.from(s, "hex"));
+const he = (b) => Buffer.from(b).toString("hex");
+let ok = true; const chk = (n, c) => { console.log((c ? "ok   " : "FAIL ") + n); ok &&= c; };
+const s = N.rawStatic(hx(v.phone_static_priv));
+chk("phone pub", he(s.pub) === v.phone_static_pub);
+const ini = new N.Initiator(s, hx(v.mac_static_pub), hx(v.phone_ephemeral_priv));
+const m1 = await ini.write1(hx(v.payload1_hex));
+chk("msg1", he(m1) === v.msg1_hex);
+const r = await ini.read2(hx(v.msg2_hex));
+chk("payload2", he(r.payload) === v.payload2_hex);
+chk("hash", he(ini.hash) === v.handshake_hash);
+const t0 = v.transport[0], t1 = v.transport[1];
+chk("tx", he(r.tx.encrypt(new Uint8Array(0), hx(t0.plain_hex))) === t0.cipher_hex);
+chk("rx", he(r.rx.decrypt(new Uint8Array(0), hx(t1.cipher_hex))) === t1.plain_hex);
+chk("room", N.roomOf(hx(v.room.host_token_hex)) === v.room.room);
+// WebCrypto X25519 path, same static key via pkcs8
+const pk8 = N.cat(hx("302e020100300506032b656e04220420"), hx(v.phone_static_priv));
+const ck = await crypto.subtle.importKey("pkcs8", pk8, { name: "X25519" }, false, ["deriveBits"]);
+const w = await N.webStatic(ck, s.pub);
+const ini2 = new N.Initiator(w, hx(v.mac_static_pub), hx(v.phone_ephemeral_priv));
+chk("msg1 webcrypto", he(await ini2.write1(hx(v.payload1_hex))) === v.msg1_hex);
+const r2 = await ini2.read2(hx(v.msg2_hex));
+chk("hash webcrypto", he(ini2.hash) === v.handshake_hash);
+process.exit(ok ? 0 : 1);

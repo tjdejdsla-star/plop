@@ -1,0 +1,7 @@
+{
+  "name": "plop-web-link",
+  "private": true,
+  "license": "MIT",
+  "description": "plop in any browser, no install: Noise IK tunnel to your Mac through the plop relay",
+  "devDependencies": { "@noble/ciphers": "2.5.0", "@noble/curves": "2.5.0", "@noble/hashes": "2.5.0", "esbuild": "^0.28.2" }
+}

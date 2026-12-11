@@ -166,7 +166,7 @@ site/        the website (static, no build step)
 docs/        guides and design notes
 server/      the plop server that runs on your Mac (Python)
 apps/        iPhone, Mac and Windows apps                 (coming)
-relay/       the encrypted relay                          (coming)
+link/        the encrypted relay, plop in a browser with no install, and the link protocol
 ```
 
 ## Contributing
