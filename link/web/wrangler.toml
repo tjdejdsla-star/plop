@@ -1,0 +1,9 @@
+# plop web link: a static page. Anyone can run their own copy (npx wrangler deploy).
+# It only serves these files; your browser talks to the relay named in the QR code.
+name = "plop-web"
+compatibility_date = "2026-11-01"
+
+[assets]
+directory = "./dist"
+not_found_handling = "none"
+html_handling = "auto-trailing-slash"

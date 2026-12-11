@@ -1,0 +1,9 @@
+{
+  "name": "plop-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "plop relay: connects a phone and a Mac. Content is end-to-end encrypted; the relay cannot read it.",
+  "license": "MIT",
+  "scripts": { "dev": "wrangler dev", "deploy": "wrangler deploy" },
+  "devDependencies": { "wrangler": "^4" }
+}
