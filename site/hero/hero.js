@@ -15,29 +15,27 @@ const REDUCE=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const T={
   en:{
     ideas:[
-      {t:"Draft the pitch deck, book the meeting, and check flight prices",p:[["Draft the pitch deck","c"],["Book the meeting","g"],["Check flight prices","x"]]},
-      {t:"Fix the Safari login bug and plan a dark mode",p:[["Fix Safari login","c"],["Plan dark mode","g"]]},
-      {t:"Summarize this video, draft the post, and make a thumbnail",p:[["Summarize the video","g"],["Draft the post","c"],["Make a thumbnail","l"]]}
+      {t:"Fix sign-in, add a test and draft the release notes",p:[["Fix sign-in","c"],["Add a test","x"],["Release notes","g"]]},
+      {t:"Compare the two proposals and draft a reply",p:[["Compare proposals","g"],["Draft a reply","c"]]},
+      {t:"Review the changes and update the docs",p:[["Code review","x"],["Update docs","c"]]}
     ],
     ai:{c:"Claude Code",g:"Gemini",x:"Codex",l:"Local model"},
-    pts:["Nothing to write down","The right AI for every piece","An agent of your own"],
-    capM:["Mac","On your Mac, wide open.","Every piece you handed off, in one window."],
-    capP:["iPhone","Out the door, in your pocket.","Drop a line from anywhere. Your Mac does the work."],
+    capM:"Track tasks on your Mac",
+    capP:"Approve changes on your iPhone",
     col:"Handed off",ph:"Hand it off or ask",auto:"Auto",menu:["Today","Notes","Made","Automations"],plb:"PROJECTS",
-    proj:["Web app","My app","Reading list","Home","Everything else"],use:"AI usage",hint:"Scroll",snd:["Turn sound on","Turn sound off"]
+    proj:["Web app","My app","Reading list","Home","Everything else"],use:"AI usage",snd:["Turn sound on","Turn sound off"]
   },
   ko:{
     ideas:[
-      {t:"발표 자료 만들고, 회의 잡고, 항공권 가격도 알아봐 줘",p:[["발표 자료 만들기","c"],["회의 일정 잡기","g"],["항공권 가격 알아보기","x"]]},
-      {t:"사파리 로그인 버그 고치고, 다크 모드도 계획해 줘",p:[["사파리 로그인 고치기","c"],["다크 모드 계획하기","g"]]},
-      {t:"이 영상 요약하고, 글 초안 쓰고, 썸네일도 만들어 줘",p:[["영상 요약하기","g"],["글 초안 쓰기","c"],["썸네일 만들기","l"]]}
+      {t:"로그인 오류 고치고 테스트 추가한 뒤 공지 써 줘",p:[["오류 수정","c"],["테스트 추가","x"],["공지 작성","g"]]},
+      {t:"두 제안서를 비교하고 답장 초안 써 줘",p:[["제안서 비교","g"],["답장 작성","c"]]},
+      {t:"코드 검토하고 사용 설명서도 고쳐 줘",p:[["코드 검토","x"],["설명서 수정","c"]]}
     ],
     ai:{c:"Claude Code",g:"Gemini",x:"Codex",l:"로컬 모델"},
-    pts:["적어 두지 않아도 돼요","일마다 알맞은 AI 에게","나만의 에이전트가 돼요"],
-    capM:["Mac","집 Mac 에서는 넓게.","맡긴 일이 어디까지 왔는지 한 창에서 봐요."],
-    capP:["iPhone","밖에서는 주머니 속에서.","어디서든 한 줄만 떨어뜨리면, 일은 집 Mac 이 해요."],
+    capM:"Mac에서 작업별 진행 상황 확인",
+    capP:"iPhone에서 변경 사항 승인",
     col:"맡긴 일",ph:"맡기거나 물어보세요",auto:"알아서",menu:["오늘","메모","만든 것","자동화"],plb:"프로젝트",
-    proj:["웹 앱","내 앱","모아 보기","집","그 밖의 일"],use:"AI 사용량",hint:"아래로",snd:["소리 켜기","소리 끄기"]
+    proj:["웹 앱","내 앱","모아 보기","집","그 밖의 일"],use:"AI 사용량",snd:["소리 켜기","소리 끄기"]
   }
 };
 const AIC={c:"#d97757",g:"#6b8cff",x:"#8d8d8d",l:"var(--pi)"};
@@ -45,20 +43,15 @@ let LANG=(document.documentElement.lang||"en").toLowerCase().startsWith("ko")?"k
 
 /* ---------- css (Nu = N design pixels of a device, scaled by that device's --u) ---------- */
 const CSS=`
-.plh{position:relative;height:440vh;padding:0;--pp:light-dark(#f3f3f1,#0c0c0c);--pc:light-dark(#ffffff,#1a1a1a);--pf:light-dark(#dcdcd8,#333333);--pl:light-dark(rgba(0,0,0,.09),rgba(255,255,255,.1));--pm:light-dark(#767676,#8f8f8f);--pi:light-dark(#121212,#f1f1f1);--pi2:light-dark(#3a3a3a,#cfcfcf);--bz:light-dark(#1b1b1b,#2c2c2c)}
+.plh{position:relative;height:300vh;padding:0;--pp:var(--paper);--pm:var(--body);--pi:var(--ink);--pi2:var(--body)}
 .plh *{box-sizing:border-box}
-.plh-stick{position:sticky;top:0;height:100vh;height:100lvh;overflow:hidden;background:var(--bg,#fff);contain:layout paint;-webkit-user-select:none;user-select:none}
+.plh-stick{position:sticky;top:0;height:100vh;height:100lvh;min-height:520px;overflow:hidden;background:var(--bg,#fff);contain:layout paint;-webkit-user-select:none;user-select:none}
 .plh-gl{position:absolute;left:0;top:0;z-index:4;pointer-events:none}
 .plh-head{position:absolute;left:0;right:0;z-index:5;text-align:center;padding:0 20px;will-change:transform,opacity}
-.plh-head h1{font-weight:400;font-size:clamp(36px,min(6vw,9.6vh),84px);line-height:1.02;letter-spacing:-.045em;margin:0 auto;max-width:14em;text-wrap:balance;color:var(--pi)}
-html:lang(ko) .plh-head h1{font-weight:500;font-size:clamp(28px,min(4.7vw,7.6vh),66px);line-height:1.14;letter-spacing:-.04em;max-width:none;word-break:keep-all}
-html:lang(ko) .plh.nar .plh-head h1{font-size:clamp(21px,6.3vw,30px)}
-.plh-head .cta{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:clamp(14px,3vh,26px)}
-.plh-head .btn{min-height:44px;padding:0 20px;font-size:15px}
 .plh-head>*{transform-origin:50% 100%;will-change:transform,opacity}
 .plh.pre .plh-head>*{opacity:0}
 .plh-hero{position:absolute;inset:0;z-index:3;pointer-events:none;will-change:opacity}
-.plh-idea{position:absolute;left:0;right:0;top:0;text-align:center;padding:0 22px;font-size:clamp(16px,1.7vw,23px);line-height:1.35;color:var(--pi);letter-spacing:-.012em;text-wrap:balance}
+.plh-idea{position:absolute;left:0;right:0;top:0;text-align:center;padding:0 22px;font-size:clamp(15px,1.5vw,20px);line-height:1.35;color:var(--pi);letter-spacing:-.012em;text-wrap:balance}
 .plh-idea b{display:inline-block;font-weight:inherit;transform:translateY(-50%)}
 .plh-idea i{display:inline-block;font-style:normal;white-space:nowrap}
 .plh-idea span{display:inline-block;opacity:0;transform:translateY(7px);white-space:pre}
@@ -72,23 +65,9 @@ html:lang(ko) .plh.nar .plh-head h1{font-size:clamp(21px,6.3vw,30px)}
 .plh-tk svg{position:absolute;left:50%;top:-33px;width:22px;height:22px;margin-left:-11px;fill:none;stroke:var(--pm);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24;stroke-dashoffset:24;transition:stroke-dashoffset .4s ease .12s}
 .plh-tk.done svg{stroke-dashoffset:0}
 .plh-tk.done b{color:var(--pm)}
-.plh.nar .plh-tk{width:116px;margin-left:-58px}
+.plh.nar .plh-tk{width:min(29vw,180px);transform-origin:center;translate:-50% 0;margin-left:0}
 .plh.nar .plh-tk small{font-size:11.5px}
-.plh-pts{position:absolute;left:0;right:0;display:flex;justify-content:center;gap:clamp(18px,3.4vw,52px);font-size:clamp(13px,1.1vw,15px);color:var(--pm);letter-spacing:-.005em}
-.plh-pts span{display:flex;align-items:center;gap:9px;white-space:nowrap;transition:color .45s ease,opacity .45s ease}
-.plh-pts span::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.4;transition:opacity .45s ease,transform .45s cubic-bezier(.2,.8,.2,1)}
-.plh-pts span.on{color:var(--pi)}
-.plh-pts span.on::before{opacity:1;transform:scale(1.5)}
-.plh.nar .plh-pts span{position:absolute;opacity:0}
-.plh.nar .plh-pts span.on{opacity:1}
-.plh-hint{position:absolute;left:50%;width:22px;height:22px;margin-left:-11px;color:var(--pm);animation:phbob 2.2s ease-in-out infinite}
-.plh-hint svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-@keyframes phbob{0%,100%{transform:translateY(-2px);opacity:.5}50%{transform:translateY(3px);opacity:1}}
-.plh-cap{position:absolute;left:0;right:0;top:0;z-index:3;text-align:center;padding:0 20px;opacity:0;pointer-events:none;will-change:transform,opacity;color:var(--pi)}
-.plh-cap em{display:block;font-style:normal;font-size:12.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--pm);font-weight:500}
-.plh-cap b{display:block;font-weight:400;font-size:clamp(24px,min(3.3vw,5.4vh),46px);letter-spacing:-.04em;line-height:1.1;margin-top:8px}
-html:lang(ko) .plh-cap b{font-weight:500;letter-spacing:-.035em;font-size:clamp(22px,min(3vw,5vh),42px);line-height:1.18}
-.plh-cap span{display:block;font-size:clamp(14px,1.25vw,17px);color:var(--pi2);margin-top:8px;text-wrap:balance}
+.plh-cap{position:absolute;left:0;right:0;top:0;z-index:3;text-align:center;padding:0 20px;opacity:0;pointer-events:none;will-change:transform,opacity;color:var(--pi);font-weight:600;font-size:var(--title);line-height:1.2;letter-spacing:-.04em;text-wrap:balance}
 
 .plh-win,.plh-phone{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform;color:var(--pi);font-size:15u;line-height:1.3;letter-spacing:-.01em;pointer-events:none}
 .plh-shell{position:absolute;left:0;top:0;z-index:0;transform-origin:0 0;will-change:transform;pointer-events:none}
@@ -164,7 +143,7 @@ html:lang(ko) .plh-cap b{font-weight:500;letter-spacing:-.035em;font-size:clamp(
 .plh.nogl .plh-fb{display:block}
 .plh.still{height:auto}
 .plh.still .plh-stick{position:relative;background:var(--pp)}
-.plh.still .plh-shell,.plh.still .plh-win,.plh.still .plh-phone,.plh.still .plh-cap,.plh.still .plh-hint{display:none}
+.plh.still .plh-shell,.plh.still .plh-win,.plh.still .plh-phone,.plh.still .plh-cap{display:none}
 @media (prefers-reduced-motion:reduce){.plh *{transition:none!important;animation:none!important}}
 `.replace(/(-?\d*\.?\d+)u\b/g,"calc(var(--u)*$1)");
 document.head.appendChild(Object.assign(document.createElement("style"),{textContent:CSS}));
@@ -199,11 +178,10 @@ win.innerHTML=`<div class="plw-side"><div class="plw-tl"><i></i><i></i><i></i></
 <div class="plw-stage"><div class="plw-in">${cmpHTML()}</div></div>
 <div class="plw-col"><h4 data-x="col"></h4><div class="plh-rows" style="top:calc(var(--u)*64)">${rowHTML().repeat(3)}</div></div>`;
 phone.innerHTML=`<div class="plp-scr"><div class="plp-sb"><span>9:41</span><i>●●●</i></div><div class="plp-is"></div><div class="plp-hd">${IC.menu}${IC.talk}</div><div class="plh-rows">${rowHTML().repeat(3)}</div>${cmpHTML()}</div>`;
-heroL.innerHTML=`<div class="plh-idea"><b></b></div>${`<div class="plh-tk">${IC.check}<b></b><small><i></i><span></span></small></div>`.repeat(3)}<div class="plh-pts"><span></span><span></span><span></span></div><div class="plh-hint">${IC.down}</div>`;
-capM.innerHTML=capP.innerHTML="<em></em><b></b><span></span>";
+heroL.innerHTML=`<div class="plh-idea"><b></b></div>${`<div class="plh-tk">${IC.check}<b></b><small><i></i><span></span></small></div>`.repeat(3)}`;
 while(root.firstChild)root.removeChild(root.firstChild);
 stick.append(shell,win,phone,heroL,capM,capP,fb,cv,head,sndB);root.appendChild(stick);
-const ideaEl=heroL.querySelector(".plh-idea"),ideaIn=ideaEl.firstChild,tks=[...heroL.querySelectorAll(".plh-tk")],ptsEl=heroL.querySelector(".plh-pts"),pts=[...ptsEl.children],hint=heroL.querySelector(".plh-hint");
+const ideaEl=heroL.querySelector(".plh-idea"),ideaIn=ideaEl.firstChild,tks=[...heroL.querySelectorAll(".plh-tk")];
 const wSide=win.querySelector(".plw-side"),wStage=win.querySelector(".plw-stage"),wCol=win.querySelector(".plw-col"),wIn=win.querySelector(".plw-in"),wCmp=wIn.querySelector(".plh-cmp"),pCmp=phone.querySelector(".plh-cmp");
 const pRowsEl=phone.querySelector(".plh-rows"),wRows=[...win.querySelectorAll(".plh-row")],pRows=[...phone.querySelectorAll(".plh-row")],cmpP=[win.querySelector(".plh-cmp p"),phone.querySelector(".plh-cmp p")];
 function words(){
@@ -213,8 +191,7 @@ function words(){
   win.querySelector(".plw-menu").innerHTML=TX.menu.map((m,i)=>`<div>${ic[i]}${m}<em>${n[i]}</em></div>`).join("");
   win.querySelector(".plw-plb").textContent=TX.plb;
   win.querySelector(".plw-proj").innerHTML=TX.proj.map((m,i)=>`<div>${m}${i===1||i===4?"<i></i>":""}</div>`).join("");
-  pts.forEach((e,i)=>e.textContent=TX.pts[i]);
-  [[capM,TX.capM],[capP,TX.capP]].forEach(([c,t])=>{c.children[0].textContent=t[0];c.children[1].textContent=t[1];c.children[2].textContent=t[2]});
+  capM.textContent=TX.capM;capP.textContent=TX.capP;
   cmpP.forEach(p=>{if(!p.classList.contains("has"))p.textContent=TX.ph});
 }
 
@@ -236,24 +213,24 @@ const drop=b=>{const i=balls.indexOf(b);if(i>0)balls.splice(i,1)};
 /* ---------- geometry ---------- */
 const WD={W:1160,H:700,S:216,C:312};
 function layout(){
-  vw=stick.clientWidth;vh=Math.min(window.innerHeight,stick.clientHeight)||stick.clientHeight;
+  vw=stick.clientWidth;vh=Math.max(520,Math.min(window.innerHeight,stick.clientHeight)||stick.clientHeight);
   narrow=vw<760;root.classList.toggle("nar",narrow);
   const nav=document.querySelector("nav");NAV=nav&&getComputedStyle(nav).position==="sticky"?nav.offsetHeight:0;
-  if(root.classList.contains("still")){stick.style.height=Math.max(420,window.innerHeight-NAV)+"px";vh=stick.clientHeight;NAV=0}
+  if(root.classList.contains("still")){stick.style.height=Math.max(520,window.innerHeight-NAV)+"px";vh=stick.clientHeight;NAV=0}
   if(!root.classList.contains("still")){root.style.marginTop="";const top=root.getBoundingClientRect().top+window.scrollY;root.style.marginTop=NAV&&Math.abs(top-NAV)<2?-NAV+"px":""}
   const r=root.getBoundingClientRect();rootTop=r.top+window.scrollY;scrollLen=Math.max(1,root.offsetHeight-stick.offsetHeight);
   Object.assign(WD,narrow?{W:900,H:640,S:168,C:276}:{W:1160,H:700,S:216,C:312});
   // first screen
-  head.style.top=NAV+clamp(vh*.05,14,48)+"px";sndB.style.top=NAV+(narrow?4:12)+"px";
-  const hb=head.offsetTop+head.offsetHeight,floor=vh-(narrow?64:78),av=Math.max(240,floor-hb);
-  const R0=clamp(av*.18,40,Math.min(112,vw*.2));
-  const iy=hb+av*.07,dy=iy+Math.max(58,av*.24)+R0,spread=Math.min(270,vw*.31),ty=dy+R0+av*.13;
+  head.style.top=NAV+clamp(vh*.068,32,76)+"px";sndB.style.top=NAV+(narrow?2:10)+"px";
+  const hb=head.offsetTop+head.offsetHeight,av=Math.max(180,vh-hb);
+  const R0=clamp((av-88)*.22,24,Math.min(116,vw*.21));
+  const iy=hb+Math.max(34,av*.13),dy=hb+Math.max((av-64)*.5,64+R0),spread=Math.min(258,vw*.31),ty=dy+R0+av*.12;
   G.R0=R0;G.drop={x:vw/2,y:dy};G.idea={x:vw/2,y:iy};
   G.hs={3:[-1,0,1].map(i=>({x:vw/2+i*spread,y:ty+(i?0:av*.035)})),2:[-1,1].map(i=>({x:vw/2+i*spread*.62,y:ty}))};G.hsR=narrow?10:14;
-  ideaEl.style.top=G.idea.y+"px";ptsEl.style.top=floor+(narrow?8:14)+"px";hint.style.top=vh-30+"px";hint.style.display=vh<620?"none":"";
+  ideaEl.style.top=G.idea.y+"px";
   placeTk();
   // captions, the window and the phone
-  const capTop=NAV+clamp(vh*.034,12,34);capM.style.top=capP.style.top=capTop+"px";
+  const capTop=NAV+clamp(vh*.05,26,44);capM.style.top=capP.style.top=capTop+"px";
   const capH=Math.max(capM.offsetHeight,capP.offsetHeight)+clamp(vh*.03,12,30),top0=capTop+capH,room=vh-top0-22;
   const s1=Math.min(1,(vw-(narrow?20:64))/WD.W,room/WD.H);G.s1=s1;
   win.style.setProperty("--u",s1+"px");win.style.width=WD.W*s1+"px";win.style.height=WD.H*s1+"px";
@@ -272,7 +249,7 @@ function placeTk(){const hs=G.hs[nTask]||G.hs[3];tks.forEach((e,i)=>{const s=hs[
 const wpt=(x,y)=>({x:Wt.x+x*G.s1*Wt.k,y:Wt.y+y*G.s1*Wt.k}),ppt=(x,y)=>({x:Ph.x+x*G.sp*Ph.k,y:Ph.y+y*G.sp*Ph.k});
 
 /* ---------- where things are for this much scroll ---------- */
-const A1=[.04,.42],A2=[.52,.9];
+const A1=[.02,.4],A2=[.55,.92];
 function pose(){
   q1=seg(P,A1[0],A1[1]);q2=seg(P,A2[0],A2[1]);e1=smoother(q1);de=smoother(seg(q2,.04,.74));
   // window: the drop's seat inside it stays under the drop while the camera pulls back
@@ -316,8 +293,8 @@ function ideaSeat(){
    It stops by itself when nobody has touched the page for a while: the loop runs on, the sound does not. */
 const SND={bloom:[0,4278],join:[4498,3126,7844,3084,11148,2991],think:[14359,3679,18258,3474,21952,3599],pinch:[25771,6167,32158,6167,38545,6167],land:[44932,3606,48758,3484,52462,3328],poke:[56010,2786]};
 const SND_G=2.6,SND_V={bloom:1,join:.8,think:.55,pinch:.8,land:.5,poke:.7},SND_IDLE=45;
-let sndWant=true,actx=null,abank=null,aload=false,acache={},ajit=0,lastAct=-1e9;
-try{sndWant=localStorage.getItem("plop.hero.sound")!=="0"}catch(_){}
+let sndWant=false,actx=null,abank=null,aload=false,acache={},ajit=0,lastAct=-1e9;
+try{sndWant=localStorage.getItem("plop.hero.sound")==="1"}catch(_){}
 const sndLive=()=>sndWant&&!!actx&&actx.state==="running";
 function sndLabel(){const on=sndLive();sndB.setAttribute("aria-pressed",String(on));sndB.setAttribute("aria-label",TX.snd[on?1:0]);sndB.title=TX.snd[on?1:0]}
 function sndOpen(){ // call from a press or a key
@@ -399,7 +376,7 @@ function stepPonder(dt,R,fx,fy){const p=pnd;if(!p)return;p.t+=dt;
 
 /* ---------- the loop: a line arrives, falls in, is thought over, split, done, and comes home ---------- */
 let tasks=[];
-function setPhase(n){phase=n;pts.forEach((e,i)=>e.classList.toggle("on",i===n-1))}
+function setPhase(n){phase=n}
 function typeIdea(t){
   ideaEl.className="plh-idea";ideaIn.textContent="";let i=0;
   for(const w of t.split(" ")){const g=el("i");for(const ch of w){const s=el("span");s.textContent=ch;s.style.setProperty("--i",i++);g.appendChild(s)}ideaIn.appendChild(g);ideaIn.appendChild(document.createTextNode(" "));i++}
@@ -413,7 +390,7 @@ function cycle(){
   const idea=TX.ideas[nIdea++%TX.ideas.length];
   setPhase(1);
   const typed=typeIdea(idea.t);
-  at(typed+620,()=>send(idea));
+  at(typed+1100,()=>send(idea));
 }
 function send(idea){
   ideaEl.classList.add("go");cmpP.forEach(p=>p.classList.add("out"));
@@ -422,7 +399,7 @@ function send(idea){
   at(fromTop?230:200,()=>{
     const hit=()=>fromTop?{x:main.x,y:main.y-main.r*.5}:{x:main.x,y:main.y+main.r*.55},e=hit(),d=Math.hypot(e.x-b.x,e.y-b.y);
     b.cap=.3;fly(b,hit,{dur:fromTop?.2+d/900:.42+d/1500,r0:b.r,r1:b.tr*.9,ctl:fromTop?"fall":"rise",ease:fromTop?u=>u*u:easeIO,done:()=>{
-      drop(b);gulp(fromTop?64:50,0,fromTop?1:-1);sfx("join",nIdea);ponder(1250,()=>decide(idea))}});
+      drop(b);gulp(fromTop?64:50,0,fromTop?1:-1);sfx("join",nIdea);ponder(950,()=>decide(idea))}});
   });
 }
 function decide(idea){
@@ -576,7 +553,17 @@ function initGL(){
   gl.clearColor(0,0,0,0);
   return true;
 }
-function readTheme(){const m=getComputedStyle(win).backgroundColor.match(/[\d.]+/g);if(m&&m.length>=3){const s=/color\(/.test(getComputedStyle(win).backgroundColor)?1:255;paper=[m[0]/s,m[1]/s,m[2]/s]}dark=(paper[0]+paper[1]+paper[2])/3<.5?1:0}
+// The inner screen paints the paper. The window above it is transparent.
+const scheme=matchMedia("(prefers-color-scheme: dark)");
+function readTheme(){
+  const channels=getComputedStyle(scr).backgroundColor.match(/^rgb\(\s*(\d+),\s*(\d+),\s*(\d+)\s*\)$/);
+  const preference=document.documentElement.dataset.theme;
+  const night=preference ? preference==="dark" : scheme.matches;
+  const rgb=channels ? channels.slice(1).map(Number) : night ? [12,12,12] : [243,243,241];
+  paper=rgb.map(c=>c/255);
+  dark=paper[0]+paper[1]+paper[2]<1.5 ? 1 : 0;
+}
+function refreshTheme(){readTheme();draw()}
 function resizeGL(){
   const W=stick.clientWidth,H=stick.clientHeight;DPR=Math.min(dprCap,window.devicePixelRatio||1);if(W*H*DPR*DPR>7e6)DPR=Math.min(DPR,1.5);
   const w=Math.round(W*DPR),h=Math.round(H*DPR);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;cv.style.width=W+"px";cv.style.height=H+"px"}
@@ -644,7 +631,7 @@ function frame(ts){
   const real=Math.min(.05,(ts-last)/1000||0);last=ts;advance(real);
 }
 function advance(real){
-  if((fr++&63)===0){readTheme();const r=root.getBoundingClientRect();rootTop=r.top+window.scrollY}
+  if((fr++&63)===0){const r=root.getBoundingClientRect();rootTop=r.top+window.scrollY}
   if(real>.024)slow++;else if(slow>0)slow-=.25; // a display that cannot keep up gets a lighter canvas, never a stutter
   if(slow>24&&dprCap>1){dprCap=dprCap>1.5?1.5:1;slow=0;resizeGL()}
   readScroll();if(started&&introA<1)introA=Math.min(1,introA+real/.9);
@@ -675,20 +662,41 @@ function begin(){
   const ok=initGL(),still=REDUCE||!ok;
   if(still){root.classList.add("still");if(!gl)root.classList.add("nogl")}
   layout();readTheme();readScroll();P=Pgoal;pose();
+  scheme.addEventListener("change",refreshTheme);
+  new MutationObserver(refreshTheme).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
   const s=mainSeat();main=add(new Ball(s.x,s.y,s.r));main.cap=.1;main.ff=.8;main.anchor=mainSeat;main.pa=mainSeat();main.w=.035;
-  if(still){ // one quiet picture: the drop, the line already split
-    const idea=TX.ideas[0];nTask=idea.p.length;placeTk();setPhase(2);
-    idea.p.forEach((p,i)=>{const e=tks[i];e.classList.add("on");e.querySelector("b").textContent=p[0];e.querySelector("small span").textContent=TX.ai[p[1]];e.querySelector("small i").style.background=AIC[p[1]];const q=slotSeat(i);add(new Ball(q.x,q.y,q.r))});
-    fb.style.cssText=`left:${s.x-s.r}px;top:${s.y-s.r}px;width:${s.r*2}px;height:${s.r*2}px`;
-    win.style.display=phone.style.display="none";draw();
-    addEventListener("resize",()=>{layout();pose();const m=mainSeat();main.x=m.x;main.y=m.y;main.r=m.r;balls.slice(1).forEach((b,i)=>{const q=slotSeat(i);b.x=q.x;b.y=q.y});draw()});
+  if(still){
+    // Static frames must also follow language, font metrics and viewport changes.
+    function renderStill(){
+      LANG=document.documentElement.lang==="ko"?"ko":"en";
+      words();layout();pose();
+      const seat=mainSeat();
+      Object.assign(main,{x:seat.x,y:seat.y,r:seat.r});
+      balls.length=1;
+      const idea=TX.ideas[0];nTask=idea.p.length;placeTk();setPhase(2);
+      ideaIn.textContent=idea.t;
+      idea.p.forEach(([title,ai],i)=>{
+        const e=tks[i],q=slotSeat(i);
+        e.classList.add("on");
+        e.querySelector("b").textContent=title;
+        e.querySelector("small span").textContent=TX.ai[ai];
+        e.querySelector("small i").style.background=AIC[ai];
+        add(new Ball(q.x,q.y,q.r));
+      });
+      fb.style.cssText=`left:${seat.x-seat.r}px;top:${seat.y-seat.r}px;width:${seat.r*2}px;height:${seat.r*2}px`;
+      draw();
+    }
+    renderStill();
+    addEventListener("resize",renderStill);
+    new MutationObserver(renderStill).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
+    document.fonts.ready.then(renderStill);
     return;
   }
   if(Pgoal<.03){ // the opening is the app's own: a bead forms just above the seat, gathers, then wells up to size (spec 8-3); the words rise with that swelling
     root.classList.add("pre");main.anchor=null;main.pa=null;main.r=main.tr=0;rise={a:0,b:0};
     at(100,()=>{seed={t:0}}); // the app waits 0.25 s between the two on launch; a page that has just loaded should not, so this is nearer its drawer timing
     at(290,()=>{const k=G.R0/66;seed=null;main.anchor=mainSeat;main.pa=null;main.kr=115;main.cr=13;main.vr=70*k;main.vy=46*k;main.vw+=.16;root.classList.remove("pre");started=true;sfx("bloom");
-      at(900,()=>{main.kr=150;main.cr=17});at(1000,()=>{rise=null;cycle()})});
+      at(900,()=>{main.kr=150;main.cr=17});at(780,()=>{rise=null;cycle()})});
   }else{started=true;at(300,cycle)}
   let rt=0;addEventListener("resize",()=>{cancelAnimationFrame(rt);rt=requestAnimationFrame(()=>{layout();main.pa=null})});
   stick.addEventListener("pointermove",e=>{const r=stick.getBoundingClientRect();mx=e.clientX-r.left;my=e.clientY-r.top;mIn=e.pointerType==="mouse"},{passive:true});
