@@ -1,0 +1,61 @@
+name: Link E2E
+
+on:
+  push:
+    branches: [main]
+    paths: &link-files
+      - '.github/workflows/link-e2e.yml'
+      - 'link/**'
+      - 'server/link.py'
+      - 'server/linkcrypto.py'
+      - 'server/wsock.py'
+      - 'server/oops.py'
+      - 'server/safefile.py'
+  pull_request:
+    paths: *link-files
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  link:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install test dependencies and build the browser client
+        run: |
+          docker build -t plop-link-ci -f - . <<'DOCKERFILE'
+          FROM node:24.22.0-bookworm-slim@sha256:91acba91b842bec0bf7ea6f5e09c644c7ccad72c4996ed9616d861d1c7cd60d4
+          ENV PATH="/opt/venv/bin:$PATH" NODE_PATH=/opt/pw/node_modules PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+          RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates python3-venv \
+              && python3 -m venv /opt/venv && python -m pip install --only-binary=:all: cryptography==51.0.1 \
+              && npm install --prefix /opt/pw --no-save --ignore-scripts --no-audit playwright@1.66.0 \
+              && /opt/pw/node_modules/.bin/playwright install --with-deps --only-shell chromium
+          USER node
+          WORKDIR /home/node
+          COPY --chown=node:node link/relay/package*.json link/relay/
+          COPY --chown=node:node link/web/package*.json link/web/
+          RUN npm ci --prefix link/relay --ignore-scripts --no-audit && npm ci --prefix link/web --ignore-scripts --no-audit
+          COPY --chown=node:node server/link.py server/linkcrypto.py server/wsock.py server/oops.py server/safefile.py server/
+          COPY --chown=node:node link/relay/src/ link/relay/src/
+          COPY --chown=node:node link/relay/wrangler.toml link/relay/
+          COPY --chown=node:node link/tests/ link/tests/
+          COPY --chown=node:node link/web/ link/web/
+          WORKDIR /home/node/link
+          ENV CI=true WRANGLER_SEND_METRICS=false npm_config_offline=true
+          RUN --network=none rm -rf web/dist && sh web/build.sh
+          DOCKERFILE
+
+      - name: Relay and Mac (31 checks)
+        run: docker run --rm --init --network=none plop-link-ci python tests/e2e.py
+
+      - name: Noise and WebCrypto vectors
+        run: docker run --rm --init --network=none plop-link-ci node web/tests/test-vectors.mjs tests/vectors.json
+
+      - name: Chromium (19 checks)
+        run: docker run --rm --init --network=none --shm-size=1g plop-link-ci python web/tests/run_web.py
