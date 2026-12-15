@@ -17,6 +17,8 @@ const ok = (n, c, x) => { console.log((c ? "  ok   " : "  FAIL ") + n + (c ? "" 
     await pg.waitForSelector("#plop", { timeout: 20000 });
     const fr = await (await pg.$("#plop")).contentFrame();
     await fr.waitForFunction(() => window.T && window.T.length >= 6, null, { timeout: 20000 });
+    const worker = await fr.evaluate(() => navigator.serviceWorker.controller?.scriptURL);
+    ok("tunnel frame uses the local service worker", worker === base + "/sw.js", worker);
     const got = await fr.evaluate(() => ({ T: window.T, st: st.textContent, ev: ev.textContent, up: up.textContent, rd: rd.textContent, nf: nf.textContent, i18n: window.I18N_OK, url: location.pathname }));
     ok("frame loaded through tunnel", got.url === "/_/" && got.i18n === 1, got);
     ok("fetch /state reaches plop as link", got.st === "/state plop-link", got.st);
