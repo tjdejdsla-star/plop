@@ -73,6 +73,12 @@ try:
     check("true/false 가 아니면 막는다", st == 400)
     call("/permissions", {"super_mode": True})
     check("켜짐", call("/internal/super")[1].get("on") is True)
+    with open(tmp + "/data/newapp.env", "w") as f:
+        f.write("WEB_DIR=%s/web-apps\n" % tmp)
+    r = ask(jid, "Bash", {"command": "bash tools/newapp/newapp.sh publish /tmp/a"})
+    check("켜져 있어도 누구나 여는 주소로 올리기는 카드로 묻는다", r.get("status") == "pending" and "누구나" in json.dumps(call("/state")[1].get("asks"), ensure_ascii=False))
+    r = ask(jid, "Bash", {"command": "osascript -l JavaScript -e 'Application(\"Mail\").outgoingMessages[0].send()'"})
+    check("켜져 있어도 메일 앱으로 보내기는 카드로 묻는다", r.get("status") == "pending")
     r = ask(jid, "Write", {"file_path": tmp + "/elsewhere/a.txt", "content": "x"})
     check("금지로 둔 밖 고치기가 통과", r.get("status") == "allowed" and r.get("super") is True)
     r = ask(jid, "Bash", {"command": "echo hi > " + tmp + "/elsewhere/b.txt"}, sbx_escape="샌드박스 밖", sbx_refuse="거절했어요")

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""새 iOS(SwiftUI) 앱 틀을 만든다. xcodegen·brew 없이 Xcode 만 있으면 된다.
+"""새 아이폰·맥(SwiftUI) 앱 틀을 만든다. xcodegen·brew 없이 Xcode 만 있으면 된다.
 
-  python3 gen_project.py --dir 폴더 --target 영문이름 --name "보이는 이름" --bundle app.x.y --team ABCDE12345 [--caps homekit,push]
+  python3 gen_project.py --dir 폴더 --target 영문이름 --name "보이는 이름" --bundle app.x.y --team ABCDE12345 [--caps homekit,push] [--platform mac [--menubar]]
 
 - 프로젝트는 '폴더 그대로 묶기'(Xcode 16+ PBXFileSystemSynchronizedRootGroup)라서
   <target>/ 안에 .swift 파일을 더하기만 하면 따로 프로젝트 파일을 고치지 않아도 빌드에 들어간다.
@@ -78,6 +78,54 @@ def write_if_absent(path, text):
     return True
 
 
+SHOTS_IOS = """import Foundation
+
+/// 화면 찍기용. `newapp.sh shot <폴더> --screens "목록,적기"` 가 `-demo -screen 적기` 를 붙여 켠다.
+/// demo 면 저장된 자료 대신 예시 자료로, screen 이 있으면 그 화면을 바로 연다.
+enum Shots {
+    static let demo = ProcessInfo.processInfo.arguments.contains("-demo")
+    static let screen = UserDefaults.standard.string(forKey: "screen") ?? ""
+}
+"""
+
+SHOTS_MAC = """import SwiftUI
+
+/// 화면 찍기용. `newapp.sh shot <폴더>` 가 `-shots <폴더>` 를 붙여 켜면 아래 화면들을 밝게·어둡게 그려 저장하고 끝난다.
+/// 메뉴 막대 앱도, 화면 녹화 권한이 없어도 된다. 앱 화면마다 예시 자료를 넣어 한 줄씩 더한다.
+enum Shots {
+    @MainActor static var screens: [(name: String, view: AnyView)] {
+        [
+            ("첫 화면", AnyView(ContentView())),
+        ]
+    }
+
+    static func runIfAsked() {
+        guard let dir = UserDefaults.standard.string(forKey: "shots") else { return }
+        DispatchQueue.main.async { Task { @MainActor in await save(to: dir); exit(0) } }
+    }
+
+    @MainActor private static func save(to dir: String) async {
+        for (name, view) in screens {
+            for (tag, look) in [("", NSAppearance.Name.aqua), (" 어둡게", .darkAqua)] {
+                let host = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor)))
+                let win = NSWindow(contentRect: .init(x: -9000, y: -9000, width: 10, height: 10), styleMask: [.titled], backing: .buffered, defer: false)
+                win.isReleasedWhenClosed = false
+                win.appearance = NSAppearance(named: look)
+                win.contentView = host
+                win.setContentSize(host.fittingSize)
+                win.orderBack(nil)
+                try? await Task.sleep(for: .milliseconds(600))
+                guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { continue }
+                host.cacheDisplay(in: host.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + tag + ".png"))
+                win.close()
+            }
+        }
+    }
+}
+"""
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", required=True)
@@ -87,6 +135,9 @@ def main():
     ap.add_argument("--team", default="")
     ap.add_argument("--caps", default="")
     ap.add_argument("--ios", default="18.0")
+    ap.add_argument("--platform", choices=("ios", "mac"), default="ios")
+    ap.add_argument("--macos", default="14.0")
+    ap.add_argument("--menubar", action="store_true", help="메뉴 막대에만 사는 맥 앱(Dock 아이콘 없음)")
     ap.add_argument("--force", action="store_true", help="프로젝트 파일을 다시 만든다(소스는 그대로)")
     a = ap.parse_args()
 
@@ -97,6 +148,9 @@ def main():
     if unknown:
         sys.exit("모르는 기능: %s (쓸 수 있는 것: %s)" % (", ".join(unknown), ", ".join(sorted(CAPS))))
 
+    mac = a.platform == "mac"
+    if a.menubar and not mac:
+        sys.exit("--menubar 는 맥 앱(--platform mac)에서만 돼요")
     root = os.path.abspath(a.dir)
     T = a.target
     src = os.path.join(root, T)
@@ -104,23 +158,35 @@ def main():
     os.makedirs(src, exist_ok=True)
 
     # ---- 소스 틀 (있으면 건드리지 않음)
+    title = json.dumps(a.name, ensure_ascii=False)
+    if a.menubar:
+        scene = f"""        MenuBarExtra {{
+            ContentView()
+        }} label: {{
+            Text({title})
+        }}
+        .menuBarExtraStyle(.window)"""
+    else:
+        scene = """        WindowGroup {
+            ContentView()
+        }"""
+    start = "\n    init() { Shots.runIfAsked() }\n" if mac else ""
     write_if_absent(os.path.join(src, T + "App.swift"), f"""import SwiftUI
 
 @main
-struct {T}App: App {{
+struct {T}App: App {{{start}
     var body: some Scene {{
-        WindowGroup {{
-            ContentView()
-        }}
+{scene}
     }}
 }}
 """)
+    write_if_absent(os.path.join(src, "Shots.swift"), SHOTS_MAC if mac else SHOTS_IOS)
     write_if_absent(os.path.join(src, "ContentView.swift"), f"""import SwiftUI
 
 struct ContentView: View {{
     var body: some View {{
         VStack(spacing: 12) {{
-            Text({json.dumps(a.name, ensure_ascii=False)})
+            Text({title})
                 .font(.title2.weight(.semibold))
         }}
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -133,9 +199,12 @@ struct ContentView: View {{
 """)
     write_if_absent(os.path.join(src, "Assets.xcassets", "Contents.json"),
                     '{\n  "info" : {\n    "author" : "xcode",\n    "version" : 1\n  }\n}\n')
+    if mac:
+        images = [{"idiom": "mac", "scale": "%dx" % x, "size": "%dx%d" % (n, n)} for n in (16, 32, 128, 256, 512) for x in (1, 2)]
+    else:
+        images = [{"idiom": "universal", "platform": "ios", "size": "1024x1024"}]
     write_if_absent(os.path.join(src, "Assets.xcassets", "AppIcon.appiconset", "Contents.json"),
-                    '{\n  "images" : [\n    {\n      "idiom" : "universal",\n      "platform" : "ios",\n      "size" : "1024x1024"\n    }\n  ],\n'
-                    '  "info" : {\n    "author" : "xcode",\n    "version" : 1\n  }\n}\n')
+                    json.dumps({"images": images, "info": {"author": "xcode", "version": 1}}, indent=2) + "\n")
     write_if_absent(os.path.join(src, "Assets.xcassets", "AccentColor.colorset", "Contents.json"),
                     '{\n  "colors" : [\n    {\n      "idiom" : "universal"\n    }\n  ],\n  "info" : {\n    "author" : "xcode",\n    "version" : 1\n  }\n}\n')
     write_if_absent(os.path.join(root, ".gitignore"),
@@ -182,6 +251,9 @@ struct ContentView: View {{
             "SDKROOT": "iphoneos",
             "SWIFT_EMIT_LOC_STRINGS": "YES",
         }
+        if mac:
+            del common_proj["IPHONEOS_DEPLOYMENT_TARGET"]
+            common_proj.update(SDKROOT="macosx", MACOSX_DEPLOYMENT_TARGET=a.macos)
         pdbg = dict(common_proj, DEBUG_INFORMATION_FORMAT="dwarf", ENABLE_TESTABILITY="YES", GCC_OPTIMIZATION_LEVEL="0",
                     ONLY_ACTIVE_ARCH="YES", SWIFT_ACTIVE_COMPILATION_CONDITIONS="DEBUG $(inherited)",
                     SWIFT_OPTIMIZATION_LEVEL="-Onone", MTL_ENABLE_DEBUG_INFO="INCLUDE_SOURCE")
@@ -208,6 +280,15 @@ struct ContentView: View {{
             "SWIFT_VERSION": "5.0",
             "TARGETED_DEVICE_FAMILY": "1",
         }
+        if mac:
+            for k in [k for k in tgt if k.startswith("INFOPLIST_KEY_UI")] + ["TARGETED_DEVICE_FAMILY", "INFOPLIST_KEY_ITSAppUsesNonExemptEncryption"]:
+                del tgt[k]
+            tgt.update(LD_RUNPATH_SEARCH_PATHS=["$(inherited)", "@executable_path/../Frameworks"], COMBINE_HIDPI_IMAGES="YES",
+                       ENABLE_HARDENED_RUNTIME="YES")
+            if a.menubar:
+                tgt["INFOPLIST_KEY_LSUIElement"] = "YES"
+            if not a.team:
+                tgt.update(CODE_SIGN_STYLE="Manual", CODE_SIGN_IDENTITY="-")
         if a.team:
             tgt["DEVELOPMENT_TEAM"] = a.team
         if ent_rel:
@@ -429,7 +510,7 @@ struct ContentView: View {{
 """)
         print("프로젝트 파일을 만들었어요: %s" % pbx)
 
-    meta = {"target": T, "name": a.name, "bundle": a.bundle, "team": a.team, "caps": caps}
+    meta = {"target": T, "name": a.name, "bundle": a.bundle, "team": a.team, "caps": caps, "platform": a.platform}
     with open(os.path.join(root, ".newapp.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=1)
 

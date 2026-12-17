@@ -150,6 +150,10 @@ check("고치기 전 파일 사본", saved and any("a.txt" in f for _, _, f in o
 saved = superpower.backup(6, "Bash", {"command": "rm -rf %s/sub" % src}, data_dir=tmp + "/unit")
 check("지우기 전 폴더 사본", saved and any("b.txt" in f for _, _, f in os.walk(tmp + "/unit/super/backup/6")))
 check("없는 파일은 건너뜀", superpower.backup(7, "Write", {"file_path": src + "/new.txt"}, data_dir=tmp + "/unit") == [])
+check("읽기만 하는 명령은 사본 없음", superpower.backup(8, "Bash", {"command": "cat a | sed -E 's/x/y/'; ls %s/" % src}, data_dir=tmp + "/unit") == [])
+check("제자리 고치기는 사본", superpower.backup(8, "Bash", {"command": "sed -i '' 's/x/y/' %s/a.txt; ls %s/" % (src, src)}, data_dir=tmp + "/unit") != [])
+superpower.backup(9, "Bash", {"command": "mv %s /nowhere" % tmp}, data_dir=tmp + "/unit")
+check("사본 자리를 품은 폴더도 한 겹만", not os.path.exists(tmp + "/unit/super/backup/9/" + os.listdir(tmp + "/unit/super/backup/9")[0] + os.path.realpath(tmp) + "/unit/super/backup"))
 
 print("7. 서버: 이 일 동안·모두 허용·모두 거절·권한 기록·지금 단계·입력창에서 고르기")
 import _kit  # a2-1210: 빈 포트

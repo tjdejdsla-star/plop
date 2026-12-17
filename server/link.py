@@ -53,6 +53,9 @@ LAN_PORT = 47821
 PAIR_SECONDS = 600
 MAX_DEVICES = 20
 MAX_REQS = 32
+MAX_HS, MAX_HS_IP = 48, 8        # 같은 Wi-Fi 에서 아직 누구인지 모르는 접속을 한꺼번에 받는 수(모두, 주소 하나)
+HS_SECONDS = 10                  # 그 안에 열쇠를 대지 못하면 끊는다
+EXPIRE_DAYS = 180                # 이만큼 안 쓴 기기는 저절로 끊는다(config link.expire_days, 0 이면 끄기)
 CHUNK = 60000                    # Noise 한 통(65535) 안에 머리까지 들어가게
 PING_EVERY = 25
 DEAD_AFTER = 80
@@ -61,6 +64,8 @@ PASS_RES = ("content-type", "cache-control", "content-disposition", "x-hub-api",
 PASS_REQ = ("content-type", "accept", "last-event-id", "x-hub-key", "accept-language", "range", "if-none-match")
 T_OPEN, T_DATA, T_CLOSE = 1, 2, 3
 K_JSON, K_DATA = 1, 2
+
+LOG_KEEP = 500
 
 # 연결로 넘긴 요청에만 붙이는 표시. 켤 때마다 새로 만들고 밖에 내보내지 않는다.
 MARK = base64.urlsafe_b64encode(os.urandom(24)).decode().rstrip("=")
@@ -413,9 +418,27 @@ class Req:
 # ---------------------------------------------------------------- 같은 Wi-Fi 연결 자리
 class _LanHandler(socketserver.BaseRequestHandler):
     def handle(self):
-        link = self.server.link
+        link, ip = self.server.link, self.client_address[0]
+        link.hs_enter(self.request, ip)
+        # 조금씩 흘려 보내며 자리를 차지해도 시간이 되면 끊는다
+        late = threading.Timer(HS_SECONDS, _cut_sock, (self.request,))
+        late.daemon = True
+        late.start()
+        known = [False]
+
+        def opened():
+            if not known[0]:
+                known[0] = True
+                late.cancel()
+                link.hs_leave(self.request)
+        try:
+            self._talk(link, ip, opened)
+        finally:
+            opened()
+
+    def _talk(self, link, ip, opened):
         sock = self.request
-        sock.settimeout(10)
+        sock.settimeout(HS_SECONDS)
         raw = b""
         try:
             while b"\r\n\r\n" not in raw:
@@ -439,13 +462,14 @@ class _LanHandler(socketserver.BaseRequestHandler):
             ws = WS.accept(sock, hdrs, rest)
         except (WSClosed, OSError):
             return
-        ip = self.client_address[0]
         via = "tailscale" if ip.startswith("100.") and 64 <= int(ip.split(".")[1]) <= 127 else "lan"
         sess = Session(link, LanPipe(ws, via))
-        sock.settimeout(PING_EVERY)
         quiet = 0
         try:
             while sess.state in ("hs", "open") and not link.stop.is_set():
+                if sess.state == "open":
+                    opened()
+                    sock.settimeout(PING_EVERY)
                 try:
                     data = ws.recv()
                     quiet = 0
@@ -461,6 +485,13 @@ class _LanHandler(socketserver.BaseRequestHandler):
             pass
         finally:
             sess.close("gone")
+
+
+def _cut_sock(sock):
+    try:
+        sock.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass      # 이미 닫힘
 
 
 class _LanServer(socketserver.ThreadingTCPServer):
@@ -497,7 +528,10 @@ class Link:
         self.lan_error = None
         self.bonjour = None
         self._hints = None
-        self.events = []      # 최근 일 몇 개(화면용)
+        self.hs = {}          # 같은 Wi-Fi 에서 열쇠를 기다리는 접속 {소켓: 주소}, 오래된 차례
+        self.log_lock = threading.Lock()
+        self.log_path = os.path.join(self.dir, "log.jsonl")
+        self.events = self._load_log()[-20:]      # 최근 일(화면용). 전체는 log.jsonl
 
     # ---- 파일
     def _read_conf(self):
@@ -545,10 +579,71 @@ class Link:
         _write_secret(os.path.join(self.dir, "devices.json"),
                       {"v": 1, "devices": sorted(self.devices.values(), key=lambda x: x.get("added", 0))})
 
-    def note(self, text):
-        self.events.append({"at": int(time.time()), "text": text})
+    def _load_log(self):
+        try:
+            with open(self.log_path, encoding="utf-8") as f:
+                return [json.loads(x) for x in f.read().splitlines()[-LOG_KEEP:] if x.strip()]
+        except (OSError, ValueError):
+            return []
+
+    def note(self, text, name=""):
+        """기록 한 줄. 파일에도 남겨 다시 켜도 누가 언제 이었는지 볼 수 있게 한다."""
+        ev = {"at": int(time.time()), "text": text}
+        if name:
+            ev["name"] = str(name)[:60]
+        self.events.append(ev)
         del self.events[:-20]
-        log(text)
+        log(text + (": " + ev["name"] if name else ""))
+        try:
+            with self.log_lock:
+                old = self._load_log()[-(LOG_KEEP - 1):]
+                os.makedirs(self.dir, mode=0o700, exist_ok=True)
+                tmp = self.log_path + ".tmp"
+                with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+                    f.write("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in old + [ev]))
+                os.replace(tmp, self.log_path)
+        except OSError as _oops_e:
+            oops.note(_oops_e)
+
+    # ---- 모르는 접속이 몰려도 plop 이 느려지지 않게
+    def hs_enter(self, sock, ip):
+        """꽉 차면 새 접속을 막지 않고 가장 오래 버틴 것을 끊는다. 짝지은 폰은 곧바로 열쇠를 대므로 밀리지 않는다."""
+        with self.lock:
+            same = [s for s, i in self.hs.items() if i == ip]
+            old = same[0] if len(same) >= MAX_HS_IP else next(iter(self.hs)) if len(self.hs) >= MAX_HS else None
+            self.hs.pop(old, None)
+            self.hs[sock] = ip
+        if old:
+            _cut_sock(old)
+
+    def hs_leave(self, sock):
+        with self.lock:
+            self.hs.pop(sock, None)
+
+    # ---- 기기마다 화면 보기
+    def screen_ok(self, did):
+        with self.lock:
+            dev = self.devices.get(did)
+            return bool(dev) and dev.get("screen", True) is not False
+
+    def set_screen(self, did, on):
+        with self.lock:
+            dev = self.devices.get(did)
+            if not dev:
+                return False
+            dev["screen"] = bool(on)
+            self._save_devices()
+            name = dev.get("name")
+        self.note("Mac 화면 보기를 켰어요" if on else "Mac 화면 보기를 껐어요", name)
+        return True
+
+    def device_name(self, did):
+        with self.lock:
+            return (self.devices.get(did) or {}).get("name") or ""
+
+    def _expired(self, dev):
+        days = self.conf.get("expire_days", EXPIRE_DAYS)
+        return isinstance(days, (int, float)) and days > 0 and time.time() - (dev.get("seen") or 0) > days * 86400
 
     # ---- 이름·주소
     def mac_name(self):
@@ -608,6 +703,12 @@ class Link:
             if dev:
                 if not hmac.compare_digest(lc.unb64u(dev["pub"]), pub):
                     return None, "unknown-device"
+                if self._expired(dev):
+                    self.devices.pop(did)
+                    self._save_devices()
+                    gone = dev.get("name")
+                    threading.Thread(target=self.note, args=("오래 안 쓴 기기를 끊었어요", gone), daemon=True).start()
+                    return None, "unknown-device"
                 dev["seen"] = int(time.time())
                 dev["via"] = via
                 if name:
@@ -625,8 +726,18 @@ class Link:
                    "added": int(time.time()), "seen": int(time.time()), "via": via}
             self.devices[did] = dev
             self._save_devices()
-        self.note("새 기기 연결: %s" % dev["name"])
+        self.note("새 기기를 연결했어요", dev["name"])
+        # 내가 하지 않은 연결이면 바로 알 수 있게, 먼저 이어 둔 기기에 알린다
+        others = [d for d, _ in self.push_targets() if d != did]
+        if others:
+            threading.Thread(target=self._tell_new, args=(dev["name"], others), daemon=True).start()
         return dev, None
+
+    def _tell_new(self, name, others):
+        import i18n
+        say = lambda s: i18n.out(s, i18n.home_lang())
+        self.notify(say("새 기기가 연결됐어요"), name + "\n" + say("모르는 기기면 설정 > Mac > 기기에서 끊어 주세요."),
+                    only=others, collapse="link-new")
 
     def forget(self, did):
         with self.lock:
@@ -641,7 +752,7 @@ class Link:
                 oops.note(_oops_e)
             s.close("forgotten")
         if dev:
-            self.note("기기 연결 끊음: %s" % dev.get("name"))
+            self.note("기기를 끊었어요", dev.get("name"))
         return bool(dev)
 
     def session_up(self, s):
@@ -674,7 +785,7 @@ class Link:
 
     def push_targets(self):
         with self.lock:
-            return [(d["id"], dict(d["push"])) for d in self.devices.values() if d.get("push")]
+            return [(d["id"], dict(d["push"])) for d in self.devices.values() if d.get("push") and not self._expired(d)]
 
     def notify(self, title, body="", *, kind="alert", level="active", thread=None, collapse=None, data=None,
                badge=None, only=None):
@@ -828,6 +939,10 @@ class Link:
         pipes = {}
         heard = time.time()
         while not self.stop.is_set():
+            for cid, s in list(pipes.items()):      # 열쇠를 대지 않고 자리만 차지한 접속
+                if s.state == "hs" and time.time() - s.opened > HS_SECONDS:
+                    del pipes[cid]
+                    s.close("slow")
             try:
                 raw = ws.recv()
             except socket.timeout:
@@ -894,7 +1009,8 @@ class Link:
                 if s.device:
                     live.setdefault(s.device["id"], []).append(s.pipe.via)
             devs = [{"id": d["id"], "name": d.get("name"), "kind": d.get("kind"), "added": d.get("added"),
-                     "seen": d.get("seen"), "via": live.get(d["id"]) or [], "push": bool(d.get("push"))}
+                     "seen": d.get("seen"), "via": live.get(d["id"]) or [], "push": bool(d.get("push")),
+                     "screen": d.get("screen", True) is not False}
                     for d in sorted(self.devices.values(), key=lambda x: x.get("added", 0))]
         return {"ok": True, "v": VERSION, "mac": self.mac_name(), "mac_family": mac_family(), "room": self.room, "relay": self.relay,
                 "relay_online": self.relay_online, "relay_error": self.relay_error,

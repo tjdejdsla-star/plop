@@ -1,0 +1,105 @@
+@font-face{font-family:'Pretendard Variable';font-weight:45 920;font-style:normal;font-display:swap;src:url('../fonts/pretendard-variable.woff2?v=5adc70b0') format('woff2')}
+:root{
+  --bg:#0b0b0b; --panel:#161616; --panel2:#1f1f1f; --line:#2c2c2c; --line2:#3a3a3a;
+  --ink:#f4f4f4; --ink2:#cfcfcf; --mute:#8d8d8d;
+  --on:#f4f4f4; --on-ink:#0b0b0b; --neg:#e0685f;
+  --font:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",system-ui,sans-serif;
+  --r:14px; --r-sm:10px;
+  --bar-h:52px;
+  --safe-b:env(safe-area-inset-bottom,0px);
+  --safe-l:env(safe-area-inset-left,0px);
+  --safe-r:env(safe-area-inset-right,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);
+  font-size:14px;letter-spacing:-0.005em;overflow:hidden;overscroll-behavior:none;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%;
+  font-variant-emoji:text}
+button,input,textarea{font:inherit;color:inherit;letter-spacing:inherit}
+button{cursor:pointer}
+[hidden]{display:none !important}
+
+/* 화면 */
+#stage{position:fixed;inset:0;overflow:hidden;background:var(--bg)}
+#view{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+#screen{display:block}
+#screen canvas{display:block;margin:0 !important}
+#pad{position:fixed;inset:0;touch-action:none;cursor:default;z-index:5}
+body[data-state="connected"] #pad{cursor:none}
+body[data-pointer="mouse"] #cursor{display:none}
+body:not([data-state="connected"]) #cursor{display:none}
+
+/* 손가락 조종 때 보이는 화살표 */
+#cursor{position:absolute;left:0;top:0;width:22px;height:22px;transform-origin:0 0;pointer-events:none;
+  background:no-repeat 0 0/22px 22px url("cursor.svg")}
+#cursor.hold::after{content:"";position:absolute;left:-14px;top:-14px;width:28px;height:28px;border-radius:50%;
+  border:1.5px solid var(--on);opacity:.9}
+
+/* 한 줄 알림 */
+#hint{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 12px);transform:translateX(-50%);z-index:20;
+  max-width:calc(100% - 32px);padding:8px 14px;border-radius:18px;background:rgba(22,22,22,.92);
+  border:1px solid var(--line);color:var(--ink2);font-size:13px;line-height:1.4;width:max-content;
+  text-align:center;text-wrap:balance;word-break:keep-all;opacity:0;pointer-events:none;transition:opacity .15s ease-out}
+#hint.show{opacity:1}
+
+/* 연결 전 */
+#gate{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;
+  background:var(--bg);padding:24px}
+body[data-state="connected"] #gate{display:none}
+.gate-box{width:100%;max-width:320px}
+.brand{margin:0 0 28px;font-size:15px;font-weight:500;letter-spacing:0;color:var(--mute)}
+#gate h1{margin:0;font-size:24px;font-weight:500;letter-spacing:-0.025em;line-height:1.25;text-wrap:balance}
+.sub{margin:10px 0 0;color:var(--mute);line-height:1.55;min-height:1.55em}
+#login{margin-top:28px;display:grid;gap:14px}
+#login label{display:grid;gap:7px}
+#login label span{font-size:12px;font-weight:500;letter-spacing:.04em;color:var(--mute)}
+#login input{height:48px;padding:0 14px;border-radius:var(--r-sm);border:1px solid var(--line2);
+  background:var(--panel);font-size:16px;outline:none;-webkit-user-select:text;user-select:text}
+#login input:focus-visible{border-color:var(--ink)}
+.primary{height:48px;margin-top:6px;border:0;border-radius:var(--r-sm);background:var(--on);color:var(--on-ink);
+  font-size:15px;font-weight:600;width:100%}
+#retry{margin-top:28px}
+.primary:active{opacity:.85}
+
+/* 아래 조작 줄 */
+#bar{position:fixed;z-index:15;left:50%;transform:translateX(-50%);
+  bottom:calc(var(--kb,0px) + var(--safe-b) + 10px);height:var(--bar-h);
+  display:flex;align-items:center;gap:6px;padding:6px;border-radius:var(--r);
+  background:rgba(22,22,22,.94);border:1px solid var(--line);
+  max-width:calc(100% - 16px - var(--safe-l) - var(--safe-r))}
+body:not([data-state="connected"]) #bar,body:not([data-state="connected"]) #keys{display:none}
+#bar button{height:40px;min-width:44px;padding:0 13px;border:0;border-radius:var(--r-sm);background:transparent;
+  color:var(--ink2);font-size:14px;font-weight:500;white-space:nowrap;letter-spacing:0}
+#bar button:active{background:var(--panel2)}
+#bar button[aria-pressed="true"]{background:var(--on);color:var(--on-ink)}
+.seg{display:flex;gap:2px;padding:2px;border-radius:12px;background:var(--panel2)}
+.seg button{height:36px !important;padding:0 11px !important;border-radius:10px !important}
+#btnView{display:flex;align-items:center;gap:6px}
+#btnView .k{color:var(--mute)}
+#viewName{font-variant-numeric:tabular-nums;min-width:1.6em;text-align:left}
+body[data-pointer="mouse"] .seg{display:none}
+
+/* 특수 키 */
+#keys{position:fixed;z-index:15;left:50%;transform:translateX(-50%);
+  bottom:calc(var(--kb,0px) + var(--safe-b) + 10px + var(--bar-h) + 8px);
+  width:min(calc(100% - 16px - var(--safe-l) - var(--safe-r)),372px);
+  display:grid;gap:6px;padding:8px;border-radius:var(--r);background:rgba(22,22,22,.94);border:1px solid var(--line)}
+#keys .row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+#keys button{height:42px;min-width:0;padding:0 4px;border-radius:var(--r-sm);border:1px solid var(--line);
+  background:var(--panel);color:var(--ink);font-size:15px;white-space:nowrap;letter-spacing:0}
+#keys .words button{font-size:13px}
+#keys button.quiet{color:var(--mute)}
+#keys button:active{background:var(--panel2)}
+#keys button[aria-pressed="true"]{background:var(--on);color:var(--on-ink);border-color:var(--on)}
+
+/* 글자 받는 칸: 보이지 않게 두고 아이폰 키보드만 띄움 */
+#kbd{position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;border:0;padding:0;margin:0;resize:none;
+  font-size:16px;background:transparent;color:transparent;caret-color:transparent;z-index:1;
+  -webkit-user-select:text;user-select:text}
+
+@media (max-width:420px){
+  #bar{gap:4px;padding:5px}
+  #bar button{padding:0 10px;font-size:13.5px}
+  .seg button{padding:0 9px !important}
+}
+@media (prefers-reduced-motion:reduce){#hint{transition:none}}

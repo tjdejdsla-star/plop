@@ -158,7 +158,7 @@ check("받는 것 짐작(가져오기)", "가져오기" in sc["input"] and sc["o
 br = L["brief"]
 check("연결 읽기 권한·받는 것", "calendar.read" in {p["id"] for p in br["perms"]} and "캘린더" in br["input"] and br["made"] == "app", br)
 note = addons.tools_note(st, "물 마시기 아이폰 앱 만들어줘")
-check("켜진 도구는 일 지시문에", "[붙여 둔 도구]" in note and "새 아이폰 앱 만들기" in note and "tools/newapp/newapp.sh" in note and "{plop}" not in note, note)
+check("켜진 도구는 일 지시문에", "[붙여 둔 도구]" in note and "새 앱 만들기" in note and "tools/newapp/newapp.sh" in note and "{plop}" not in note, note)
 addons.set_on(st, "newapp", False)
 check("끄면 일 지시문에서 빠짐", addons.tools_note(st, "앱 만들어줘") == "")
 addons.set_on(st, "newapp", True)
@@ -175,7 +175,7 @@ addons.update(st, "newapp", {"on": True})
 addons.set_on(st, "school", False)
 addons.set_on(st, "brief", False)
 check("정한 때 돌기는 도구를 건너뜀", "newapp" not in addons.tick(st, now=time.time()))
-check("부를 말은 도구를 안 봄", addons.match_ask("새 아이폰 앱 만들기") is None)
+check("부를 말은 도구를 안 봄", addons.match_ask("새 앱 만들기") is None)
 
 print("7. plop 이 새 도구 붙이기")
 conf = addons.register_tool({"id": "pdf-merge", "name": "PDF 합치기", "when": "여러 PDF 를 한 파일로 합쳐 달라는 일", "cmd": "python3 {dir}/merge.py",

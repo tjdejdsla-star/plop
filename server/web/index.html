@@ -1833,6 +1833,13 @@ html.sb-on .view:not(#v-flow){padding-left:24px;padding-right:24px}
 .th-fail button{color:var(--s-ink);text-decoration:underline;text-underline-offset:3px;font-size:12px;margin-left:6px}
 .th-pl{max-width:88%;font-size:15px;line-height:1.65;color:var(--s-body,var(--s-ink));white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 .th-pl small{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:11.5px;color:var(--s-mute);white-space:normal}
+/* 824: 좁은 웹은 아이폰처럼 답을 물 말풍선에 담는다(넓은 웹은 맥처럼 맨 글, 12-04 "데스크탑에선 산만"). 시각 줄은 말풍선 아래 */
+@media(max-width:900px){
+.th-pl{position:relative;align-self:flex-start;box-sizing:border-box;margin-bottom:23px;padding:12px 18px;border-radius:20px;box-shadow:inset 0 1.5px 2px rgb(0 0 0/.34),inset 1px 0 1.5px rgb(0 0 0/.12),inset 0 -2px 2px rgb(255 255 255/.95),inset -1.5px 0 1.5px rgb(255 255 255/.8),0 3px 7px rgb(0 0 0/.07)}
+.th-pl:has(> .th-dots):not(:has(> .md-list)){padding:4px 0;box-shadow:none!important}   /* 쓰기 전 물방울 셋은 아이폰처럼 말풍선 없이 */
+.th-pl > small:last-child{position:absolute;left:6px;top:100%;margin-top:5px;white-space:nowrap}
+html[data-pc="k"] .th-pl{box-shadow:inset 0 1.5px 2px rgb(255 255 255/.3),inset 1px 0 1.5px rgb(255 255 255/.12),inset 0 -2px 2px rgb(0 0 0/.5),0 3px 7px rgb(0 0 0/.3)}
+}
 .th-state[data-s=stopped]{color:var(--s-ink2,var(--s-ink))}   /* 일 799: 답 아래 상태(확인 중 · 답변 끝 · 도중에 멈춤) */
 .th-state[data-s=writing]{animation:thDot 2s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.th-state[data-s=writing]{animation:none}}
@@ -3593,10 +3600,11 @@ h1,h2,h3,p,ul{ margin:0; padding:0; } ul{ list-style:none; }
    카드 판·타일·기둥 판을 걷어 냈다. 큰 제목, 밑줄 단추, 맨 줄 목록(점 · 제목 · 한 줄 · 오른쪽 작은 글)만 쓴다.
    흰 카드는 아이폰과 같은 세 곳(plop 이 꺼낸 것, 내 차례, 지금까지)에만. */
 .pane{ container-type:inline-size; }
-.pane[data-mode="w"]:not(:first-child){ background:var(--paper); }
-.t-dark .pane[data-mode="w"]:not(:first-child){ background:#161616; }
+/* 824: 흰 바탕은 넓은 웹에서만. 좁은 웹은 아이폰처럼 첫 화면과 같은 바탕 */
+:where(.app:not(.nar)) .pane[data-mode="w"]:not(:first-child){ background:var(--paper); }
+.t-dark:where(:not(.nar)) .pane[data-mode="w"]:not(:first-child){ background:#161616; }
 .pane.base-swap .bd{ animation:bswap .26s var(--m-out); } @keyframes bswap{ from{ opacity:.35; } }
-.pane{ --pbg:var(--bg); } .pane[data-mode="w"]:not(:first-child){ --pbg:var(--paper); } .t-dark .pane[data-mode="w"]:not(:first-child){ --pbg:#161616; }
+.pane{ --pbg:var(--bg); } :where(.app:not(.nar)) .pane[data-mode="w"]:not(:first-child){ --pbg:var(--paper); } .t-dark:where(:not(.nar)) .pane[data-mode="w"]:not(:first-child){ --pbg:#161616; }
 .ft{ flex:none; position:relative; padding:8px 0 0; }
 .ft::before{ content:""; position:absolute; left:0; right:0; top:-28px; height:28px; background:linear-gradient(to top,var(--pbg),transparent); pointer-events:none; }
 .ft .acts{ display:flex; justify-content:flex-end; gap:8px; padding:0 32px 12px; }
@@ -3838,8 +3846,8 @@ button.out .oa{ font-size:var(--t-sub); line-height:18px; color:var(--ink2); }
 .out.cur{ box-shadow:0 0 0 1.5px var(--ink),0 10px 26px -18px rgb(0 0 0/.3); }
 
 /* --- 흰 내용 칸 위에서는 카드가 옅은 바탕 --- */
-.pane[data-mode="w"]:not(:first-child) :is(.card,.mine,.applied){ background:var(--bg); box-shadow:none; }
-.t-dark .pane[data-mode="w"]:not(:first-child) :is(.card,.mine,.applied){ background:#222; }
+:where(.app:not(.nar)) .pane[data-mode="w"]:not(:first-child) :is(.card,.mine,.applied){ background:var(--bg); box-shadow:none; }
+.t-dark:where(:not(.nar)) .pane[data-mode="w"]:not(:first-child) :is(.card,.mine,.applied){ background:#222; }
 .card,.mine{ border-radius:16px; }
 .card:hover .more{ color:var(--ink); }
 
@@ -8552,6 +8560,9 @@ function macEngines(list){ if(!Array.isArray(list)) return; var s=JSON.stringify
   if(setOn()){ macEngFill(); macLoadEng() } }
 function hostSet(o){ var n=o&&typeof o.name==='string'?o.name.replace(/\s+/g,' ').trim().slice(0,24):''; if(!n||n===HOST) return; HOST=n; var sh=typeof o.short==='string'?o.short.replace(/\s+/g,' ').trim().slice(0,10):''; HOSTS=sh||(n.length<=8?n:n.split(' ').pop().slice(0,10));
   var b=$('#macName'), c=$('#macChip'); if(b) b.textContent=HOST; if(c){ c._s=''; macChip() } if(MW.el&&MW.hEl) MW.hEl.textContent=HOST }
+/* macview-1217: 폰 연결(QR)로 열었으면 이 Mac 화면을 plop 안에서 바로 본다(도메인·Tailscale 없이). 앱 안에서는 앱이 제 화면으로 연다 */
+var MACVIEW='/macview/index.html', macView=false;
+function macViewAsk(){ if(!live||vwApp()) return; fetch(API+'/macview/status',{cache:'no-store'}).then(function(r){ return r.ok?r.json():null }).then(function(r){ if(!r||!r.link||macView) return; macView=true; if(setOn()) macLinkFill() }).catch(function(){}) }
 function macLinks(l){ var n=linkNorm(l), s=JSON.stringify(n); if(s===linkSig) return; linkSig=s; D.links=n; if(setOn()) macLinkFill() }
 function macLoadEng(){ if(!live||macOff.eng) return; var tok=++engTok;                                // API: GET /engines
   fetch(API+'/engines').then(function(r){ if(r.status===404) macOff.eng=true; return r.ok?r.json():null }).then(function(r){ if(tok!==engTok) return; macGot.eng=true;
@@ -8635,7 +8646,8 @@ function macGo(url,e){ if(!live){ e.preventDefault(); toast('예시 화면이라
   if(native('open',{url:url})) e.preventDefault(); haptic('select') }                                 // inside the app the app opens it; in a browser the link itself does
 function macLinkFill(){ var box=$('#mcLink'); if(!box) return; var L=D.links||{}; box.textContent='';
   function row(url,title,sub,blank){ var a=h('a','mc-row'), bd=h('div','bd'); a.href=url; if(blank){ a.target='_blank'; a.rel='noopener noreferrer' } bd.appendChild(h('b',null,title)); if(sub) bd.appendChild(h('small',null,sub)); a.append(bd,h('i','chev')); a.onclick=function(e){ macGo(url,e) }; box.appendChild(a) }
-  if(L.screen) row(L.screen,'Mac 화면 보기','',true);
+  if(macView){ row(MACVIEW,'Mac 화면 보기','',false); box.lastChild.onclick=function(e){ e.preventDefault(); screenGo() } }
+  else if(L.screen) row(L.screen,'Mac 화면 보기','',true);
   if(L.vnc&&macDesk&&live) row(L.vnc,'화면 공유 앱으로 열기','',false);
   box.hidden=!box.children.length }
 
@@ -9003,9 +9015,10 @@ function pickEl(p,cls){ if(!p||!p.why) return null; var e=h('p','pick'+(cls?' '+
 
 /* 16판: a card that waits for a press on the Mac itself. One press goes to the Mac's screen (the hub's links.screen), where the window can be pressed.
    In the app the app opens it; in a browser it opens inside this page. (To come, Mac 조종 스레드: only the part of the screen where the window is.) */
-function macScreenUrl(a){ return a&&a.mac&&D.links&&D.links.screen?String(D.links.screen):'' }
-function screenGo(){ var u=D.links&&D.links.screen?String(D.links.screen):''; if(!u) return; if(!live){ toast('예시 화면이라 열지 않아요'); return }
-  haptic('select'); if(native('open',{url:u})) return;
+function screenUrl(){ return macView?MACVIEW:D.links&&D.links.screen?String(D.links.screen):'' }
+function macScreenUrl(a){ return a&&a.mac?screenUrl():'' }
+function screenGo(){ var u=screenUrl(); if(!u) return; if(!live){ toast('예시 화면이라 열지 않아요'); return }
+  haptic('select'); if(!macView&&native('open',{url:u})) return;
   if(!viewOpen({kind:'frame',title:'Mac 화면',src:u})) window.open(u,'_blank','noopener') }
 function macScreenGo(a){ if(macScreenUrl(a)) screenGo() }
 function macScreenBtn(a,cls){ if(!macScreenUrl(a)||mwOn()) return null;   /* 17판: while the window itself is shown at the top of 확인 (mwin7.js), the card needs no second way to the Mac's screen */ var b=h('button',cls,'Mac 화면에서 누르기'); b.type='button'; b.onclick=function(ev){ ev.stopPropagation(); macScreenGo(a) }; return b }
@@ -9041,7 +9054,7 @@ function vwApp(){ try{ return !!(window.webkit&&window.webkit.messageHandlers&&w
 function vwAppFiles(){ return !!(window.hubAppShell&&window.hubAppShell.files===true) }
 function vwPath(src){ return /^\/[^\/\\]/.test(String(src||'').replace(API||'','')) }   // one of the hub's own files
 function vwSafe(o){ var s=String(o.src||'');
-  if(o.kind==='frame'){ try{ var u=new URL(s); return u.protocol==='https:'&&u.origin!==location.origin }catch(e){ return false } }
+  if(o.kind==='frame'){ if(s===MACVIEW) return true; try{ var u=new URL(s); return u.protocol==='https:'&&u.origin!==location.origin }catch(e){ return false } }
   if(o.kind==='html') return (typeof o.doc==='string'&&!!o.doc)||vwPath(s);   // a page is only ever one of the hub's own result files (or, in the example, one carried in this page)
   if(typeof o.text==='string'&&!s) return true;
   return vwPath(s)||/^data:(image|audio|video)\//.test(s) }
@@ -9581,7 +9594,7 @@ function mwMake(){ var c=h('article','ask sq mwin'), k=h('div','k mac'), bt=h('d
   MW.box=h('div','mwin-f'); if(!MW.out) c.appendChild(MW.box);
   if(MW.out){ var go=h('button','yes','허용 창 열기'); go.type='button'; go.onclick=mwOpen; bt.appendChild(go) }
   else { MW.fid=h('button','yes','Face ID로 열기'); MW.fid.type='button'; MW.fid.hidden=true; MW.fid.onclick=mpUnlock; bt.appendChild(MW.fid) }
-  if(D.links&&D.links.screen){ var full=h('button','no','Mac 화면 전체 보기'); full.type='button'; full.onclick=function(){ screenGo() }; bt.appendChild(full) }
+  if(screenUrl()){ var full=h('button','no','Mac 화면 전체 보기'); full.type='button'; full.onclick=function(){ screenGo() }; bt.appendChild(full) }
   var close=h('button','no','닫기'); close.type='button';
   close.onclick=function(){ MW.hiddenKey=MW.key; MW.sample=0; mwDrop(); toast('Mac 창은 열려 있어요') };
   bt.appendChild(close); c.appendChild(bt);
@@ -11443,7 +11456,7 @@ theme(saved);
   resize(); new ResizeObserver(resize).observe(view);
   D.jobs.forEach(function(j,i){ var b=new Ball(flowCol().left,slotY(i),0); addBall(b); j._ball=b; makeLabel(j,false) });
   layout(); main.x=main.bx; main.y=main.by; renderAsks(); renderToday(); renderUse(); var v0=(location.hash||'').slice(1); if(!tabPresented) show(ORDER.indexOf(v0)>-1?v0:'flow',true); idleState(); qPause(2500); requestAnimationFrame(frame);
-  if(live){ listen(); pmLoad(); fetch(API+'/health').then(function(r){ return r.json() }).then(function(r){ if(r&&r.worker) setPaused(r.worker==='paused'); if(r&&r.links) macLinks(r.links) }).catch(function(){}) }   // API: GET /health -> {worker, links?}
+  if(live){ listen(); pmLoad(); fetch(API+'/health').then(function(r){ return r.json() }).then(function(r){ if(r&&r.worker) setPaused(r.worker==='paused'); if(r&&r.links) macLinks(r.links) }).catch(function(){}); macViewAsk() }   // API: GET /health -> {worker, links?}
   try{ var q0=new URLSearchParams(location.search).get('text'); if(q0) compose(q0,false) }catch(e){}
   shellLive=true; if(!shell.tabs||!shell.composer){ resize(); mirSoon(500) }
   native('ready',{version:'16',tabs:ORDER}); badgeSig=''; badge();
@@ -15902,6 +15915,7 @@ function s3DirectOpen(w){
 function s3Mac(){ const out=[]; const sub=doc.getElementById('macSub'), dot=doc.getElementById('macDot'), sw=doc.getElementById('swPause');
   if(['localhost','127.0.0.1','[::1]'].includes(location.hostname)) out.push(s3box('',[s3r('Mac 제어와 Google','<button type="button" class="s3b" data-s3="directopen">설정 열기</button>','앱 조작 권한 · Gmail 발송 · Drive 업로드')]));
   const a=[updRow()].filter(Boolean); if(sub&&!(sw&&sw.getAttribute('aria-checked')==='true')){ const pz=false; a.push(s3r('내 Mac',pz?'':`<span class="s3q"><i class="s3st" data-s="${esc(dot&&dot.dataset.s||'')}"></i>${esc(sub.textContent.trim())}</span>`)); } a.push(devRow()); if(sw) a.push(s3r('잠깐 멈추기',s3sw(sw,sw.getAttribute('aria-checked')==='true','잠깐 멈추기'))); a.push(...awRows());
+  const ml=doc.querySelector('#mcLink>a.mc-row'); if(ml) a.push(s3r('Mac 화면 보기',s3lnk(ml)));   // 앱과 같은 자리
   out.push(s3box('',a));
   const adv=[]; const ct=doc.getElementById('mcCtl'); if(ct&&!ct.hidden){ const rows=[]; ct.querySelectorAll(':scope>.mc-row').forEach(r=>{ const b=r.querySelector('.bd>b'), nm=esc(s3Name(b&&b.textContent)), sm=r.querySelector('.bd>small'), s=sm&&sm.textContent.trim(), sw=r.querySelector(':scope>.sw'), acts=[...r.querySelectorAll('.mc-act')], c=((typeof D!=='undefined'&&D.controls)||[]).find(x=>x.id===r.dataset.c)||{};
       const word=c.state==='on'?'켜져 있어요':c.state==='off'?'꺼져 있어요':'알 수 없어요';
@@ -15912,8 +15926,8 @@ function s3Mac(){ const out=[]; const sub=doc.getElementById('macSub'), dot=doc.
   const kb=doc.getElementById('kbBox'); if(kb&&!kb.hidden){ const rows=[]; kb.querySelectorAll(':scope>.mc-row:not(.kb-f)').forEach(r=>{ const b=r.querySelector('.bd>b'), sm=r.querySelector('.bd>small'), x=r.querySelector('.mc-act'); const kr=kbRow(b?b.textContent:'',x); if(kr){ rows.push(kr); return; } rows.push(s3r(esc(s3Tx(b?b.textContent:'')),(sm?`<span class="s3q">${esc(s3Tx(sm.textContent.replace(/^끝 /,'')))}</span>`:'')+(x&&!x.hidden?s3btn(x):''))) });
     const f=kb.querySelector('form.kb-f'); if(f){ if(s3Add) rows.push(`<form class="s3r s3f" data-s3="kf"><input name="n" placeholder="이름" aria-label="키 이름" autocapitalize="off" spellcheck="false" autocomplete="off"><input name="v" type="password" placeholder="키 값" aria-label="키 값" autocomplete="off"><span class="s3v"><button type="button" class="s3b" data-s3="kx">취소</button><button type="submit" class="s3b dk">맡기기</button></span></form>`); else rows.push(`<button type="button" class="s3r s3a" data-s3="ka"><span class="s3n"><b>키 더하기</b></span></button>`); }
     out.push(s3box('키',rows)); }
-  const ml=doc.querySelector('#mcLink>a.mc-row'); const sv=[...(doc.getElementById('svcBox')||{children:[]}).children].filter(e=>e.matches&&e.matches('.mc-row'));
-  const more=[]; if(ml) more.push(s3r('Mac 화면 보기',s3lnk(ml))); more.push(...adv);
+  const sv=[...(doc.getElementById('svcBox')||{children:[]}).children].filter(e=>e.matches&&e.matches('.mc-row'));
+  const more=[...adv];
   const svr=sv.filter(r=>{ const b=r.querySelector('.bd>b'); return !/^\s*(plop|플롭)\s*$/i.test(b?b.textContent:'') }).map(r=>{ const b=r.querySelector('.bd>b'); return s3r(esc(b?b.textContent:''),r.matches('a')?s3lnk(r):`<span class="s3q">Mac 에서만 열려요</span>`) });
   const tail=[trRow(),arcRow(),...(HP.mine||[]).map(x=>hpA(x.label,API+x.path)),shRows()].filter(Boolean); if(true) out.push(`${s3moreB()}`+(s3More?s3box('',more)+s3box('내 서비스',svr)+s3box('터미널',aiHandRows())+bkBox()+s3box('',tail):''));   /* 더 보기 글 줄은 늘 끝, 처음 안내는 그 안 맨 아래 */
   return out.join(''); }
@@ -15978,7 +15992,7 @@ function s3MemHTML(){ const M=s3M;
 function s3Click(e){ const t=e.target;
   const acc=t.closest('[data-account]');
   if(acc){ e.preventDefault(); accountAction(acc.dataset.account,acc.dataset.id); return; }
-  const p=t.closest('[data-px]'); if(p){ if(p.tagName==='A'){ const el=s3Px[+p.dataset.px]; if(el&&el.onclick){ e.preventDefault(); el.click(); } return; } e.preventDefault(); const el=s3Px[+p.dataset.px]; if(el&&!el.disabled) el.click(); s3Soon(); return; }
+  const p=t.closest('[data-px]'); if(p){ if(p.tagName==='A'){ const el=s3Px[+p.dataset.px]; if(el&&el.onclick){ e.preventDefault(); el.click(); if(vwOn&&!vwCovers()) settingsClose(); } return; } e.preventDefault(); const el=s3Px[+p.dataset.px]; if(el&&!el.disabled) el.click(); s3Soon(); return; }
   const k=t.closest('[data-s3]'); if(!k) return; const a=k.dataset.s3;
   if(a==='directopen'){s3DirectOpen(doc.getElementById('wdS'));return;}
   if(a==='directback'){const w=doc.getElementById('wdS');s3DirectClose(w);s3Draw();w.querySelector('[data-s3="directopen"]')?.focus();return;}
@@ -16657,7 +16671,7 @@ function syncWorkLayer(){
     workUnder=null; workOrigin=null;
   }
 }
-function liftWatch(){ const ph=doc.querySelector('.phone'); if(!ph) return; const chk=()=>{ let on=false; try{ on=!!((vwOn&&!VW.wide)||shOpen) }catch(_){} root.classList.toggle('wd-lift',on&&S.on&&(S.settingsOpen||!(S.page==='plop'&&!S.stack.length))); syncWorkLayer(); };
+function liftWatch(){ const ph=doc.querySelector('.phone'); if(!ph) return; const chk=()=>{ let on=false; try{ on=!!((vwOn&&!VW.wide)||shOpen) }catch(_){} root.classList.toggle('wd-lift',on&&S.on&&(vwCovers()||S.settingsOpen||!(S.page==='plop'&&!S.stack.length))); syncWorkLayer(); };
   new MutationObserver(chk).observe(ph,{subtree:true,attributes:true,attributeFilter:['class']}); }
 
 /* ---------- 켜고 끄기(넓은 창일 때만) ---------- */

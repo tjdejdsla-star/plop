@@ -6,14 +6,17 @@ export function mount(host){
 <div class="s3hh"><h1 class="s3h">Mac 제어와 Google</h1><span class="s3hx"><button type="button" class="s3b" id="direct-refresh">다시 확인</button></span></div>
 <p class="s3e" id="direct-error" role="alert" hidden></p>
 <h2 class="s3t">Mac 접근 권한</h2>
+<p class="s3e" id="direct-plain" hidden>지금 자리에서는 권한을 켜도 Mac 이 알아보지 못해요. 서버 파일을 영문 이름 폴더로 옮긴 뒤 켜 주세요.</p>
 <div class="s3x">
+  <div class="s3r two" id="direct-allrow"><div class="s3n"><b>한 번에 켜기</b><small id="direct-allhint">Mac 앞에서 눌러 주세요. 뜨는 창마다 허용을 누르면 돼요.</small></div><button class="s3b dk" id="direct-all">켜기 시작</button></div>
   <div class="s3r two"><div class="s3n"><b>손쉬운 사용</b><small>앱 버튼을 누르고 문서를 편집해요.</small></div><div class="s3v"><span class="s3q" id="direct-ax">확인 중</span><button class="s3b" data-pane="accessibility" aria-label="손쉬운 사용 권한 요청과 설정">설정 열기</button></div></div>
-  <div class="s3r two"><div class="s3n"><b>화면 기록</b><small id="direct-screenHint">실행 중인 서버에서 접근 여부를 확인해요.</small></div><div class="s3v"><span class="s3q" id="direct-screen">확인 중</span><button class="s3b" data-pane="screen" aria-label="화면 기록 설정 열기">설정 열기</button></div></div>
-  <div class="s3r two"><div class="s3n"><b>앱 자동화</b><small>Safari와 Chrome은 각각 허용해 주세요.</small></div><button class="s3b" data-pane="automation" aria-label="자동화 설정 열기">설정 열기</button></div>
+  <div class="s3r two"><div class="s3n"><b>화면 기록</b><small>화면을 찍어 눈으로 확인해요.</small></div><div class="s3v"><span class="s3q" id="direct-screen">확인 중</span><button class="s3b" data-pane="screen" aria-label="화면 기록 설정 열기">설정 열기</button></div></div>
+  <div class="s3r two"><div class="s3n"><b>전체 디스크 접근</b><small>메일·메시지·다른 앱의 파일까지 읽어요. 목록에 없으면 함께 열리는 폴더의 ‘<span class="direct-who"></span>’를 목록으로 끌어다 놓아요.</small></div><div class="s3v"><span class="s3q" id="direct-disk">확인 중</span><button class="s3b" data-pane="disk" aria-label="전체 디스크 접근 설정 열기">설정 열기</button></div></div>
+  <div class="s3r two"><div class="s3n"><b>앱 자동화</b><small id="direct-auto">앱마다 한 번씩 허용해요.</small></div><button class="s3b" data-pane="automation" aria-label="자동화 설정 열기">설정 열기</button></div>
 </div>
 <details class="s3d"><summary>지원하는 앱과 권한 확인 방법</summary>
   <p id="direct-apps"></p><p>메모와 텍스트 편집기에서 본문을 바꾸려면 한 번 더 확인해요. 웹페이지 내부와 보안 창은 조작하지 않아요.</p>
-  <p>시스템 설정에서 ‘서버 플롭 본체’를 확인하세요. 위 상태는 실행 중인 서버가 읽은 값이에요. 설정과 다르면 서버를 다시 시작하고 ‘다시 확인’을 누르세요.</p>
+  <p>시스템 설정에서 ‘<span class="direct-who"></span>’을 확인하세요. 위 상태는 실행 중인 서버가 읽은 값이에요. 설정과 다르면 서버를 다시 시작하고 ‘다시 확인’을 누르세요.</p>
 </details>
 <h2 class="s3t">Google 계정</h2>
 <div class="s3x">
@@ -40,11 +43,10 @@ export function mount(host){
 </div>`;
   const root='/internal/direct';
   const names={finder:'Finder',safari:'Safari',chrome:'Chrome',calendar:'캘린더',mail:'Mail',textedit:'텍스트 편집기',notes:'메모',preview:'미리보기'};
-  let busy=false,pending=false,linked=false,registered=false,initialized=false,poll,requestId=0;
+  let busy=false,pending=false,linked=false,registered=false,asking=false,initialized=false,poll,requestId=0;
   function say(t){el('error').hidden=!t;el('error').textContent=t||'';}
   function tag(id,v){
-    el(id).textContent=v===true?'허용됨':v===false?(id==='screen'?'접근 미확인':'허용 필요'):'확인 불가';
-    if(id==='screen')el('screenHint').textContent=v===false?'시스템 설정에서 켜져 있어도 서버가 접근을 확인하지 못할 수 있어요.':'실행 중인 서버에서 접근 여부를 확인해요.';
+    el(id).textContent=v===true?'허용됨':v===false?'허용 필요':'확인 불가';
   }
   async function api(payload){
     const response=await fetch(root+(payload?'':'/state'),payload?{method:'POST',headers:{'Content-Type':'application/json','X-Plop-Settings':'direct'},body:JSON.stringify(payload)}:{cache:'no-store'});
@@ -70,7 +72,13 @@ export function mount(host){
       const data=await api();
       if(seq!==requestId)return;
       const m=data.mac,g=data.google;
-      tag('ax',m.accessibility);tag('screen',m.screen);
+      tag('ax',m.accessibility);tag('screen',m.screen);tag('disk',m.disk);
+      const auto=m.automation||[],need=auto.filter(x=>x.ok!==true);
+      el('auto').textContent=!auto.length?'앱마다 한 번씩 허용해요.':!need.length?'모두 허용됨':'아직: '+need.map(x=>x.name+(x.ok===false?'(거절됨)':'')).join(', ');
+      for(const n of host.querySelectorAll('.direct-who'))n.textContent=(m.who||{}).name||'plop 서버';
+      el('plain').hidden=!m.who||m.who.plain!==false;
+      el('allrow').hidden=!!(m.accessibility&&m.screen&&!auto.some(x=>x.ok==null));
+      el('all').textContent=m.asking?'묻는 중':'켜기 시작';asking=!!m.asking;
       el('apps').textContent=(m.apps||[]).map(n=>names[n]).filter(Boolean).join(' · ');
       if(g.connected&&(!initialized||pending||!linked))for(const id of ['mail','drive'])el(id).setAttribute('aria-checked',String(g.services.includes(id)));
       pending=!!g.pending;linked=!!g.connected;registered=!!g.registered;initialized=!g.error;
@@ -82,7 +90,7 @@ export function mount(host){
       el('paused').textContent=data.paused.map(x=>x==='mail'?'Gmail':'Drive').join(', ')+' 연결을 플롭에서 일시정지했어요.';
       say(m.error||g.error);
     }catch(e){say(e.message);}
-    finally{controls();if(!disposed&&pending&&seq===requestId)poll=setTimeout(refresh,2200);}
+    finally{controls();if(!disposed&&(pending||asking)&&seq===requestId)poll=setTimeout(refresh,2200);}
   }
   async function act(action,pane){
     if(busy)return;
@@ -120,7 +128,7 @@ export function mount(host){
     controls();
   };
   for(const b of host.querySelectorAll('[data-pane]'))b.onclick=()=>act('settings',b.dataset.pane);
-  el('refresh').onclick=refresh;el('connect').onclick=()=>act('connect');
+  el('refresh').onclick=refresh;el('all').onclick=()=>act('mac_all');el('connect').onclick=()=>act('connect');
   el('register').onclick=()=>act('register');el('forget').onclick=()=>act('forget');
   el('remove').onclick=()=>act('disconnect');el('cancel').onclick=()=>act('cancel');
   const focus=()=>{if(!busy)refresh();};

@@ -21,6 +21,7 @@ import direct_mac as mac
 import permissions
 import permmode
 import preview
+import superpower
 
 ASK = '플롭 직접 전송'
 MAX = 15 * 1024 * 1024
@@ -207,6 +208,18 @@ def _approve(store, jid, title, what, kind=ASK):
         raise PermissionError('확인을 받지 못해 중단했어요. 다시 시도하지 않았어요.')
 
 
+def _told(store, jid, j, service, sender, d):
+    """Super 일에서 카드 없이 보내도 되나: Drive 는 내 자리에 저장이라 되고, 메일은 받는 사람이 나이거나 내가 쓴 글에 있는 주소가 그 하나뿐일 때만(여럿이면 붙여 넣은 글일 수 있어 카드로)."""
+    if permmode.of_job(jid, j)[0] != 'super':
+        return False
+    if service != 'mail':
+        return True
+    to = str(d.get('to') or '').strip().lower()
+    row = store.q('SELECT text FROM entries WHERE id=?', (j.get('entry_id'),)) if j.get('entry_id') else []
+    words = ' '.join([str(row[0]['text'] or '') if row else '', str(j.get('followup') or '')]).lower()
+    return to == sender.lower() or {m.group(0) for m in MAILBOX.finditer(words)} == {to}
+
+
 def _send(store, jid, d, service):
     cat = 'outbox' if service == 'mail' else 'send'
     def check():
@@ -220,7 +233,11 @@ def _send(store, jid, d, service):
         return duplicate
     try:
         title = 'Gmail로 이 메일을 보낼까요?' if service == 'mail' else '내 Drive에 파일을 올릴까요?'
-        _approve(store, jid, title, what)
+        if _told(store, jid, j, service, account, d):
+            superpower.note(jid, 'plop_gmail_send' if service == 'mail' else 'plop_drive_upload', {}, cat, 'ask',
+                            label='Gmail 보내기' if service == 'mail' else 'Drive 올리기')
+        else:
+            _approve(store, jid, title, what)
         if check().get('started') != j.get('started'):
             raise PermissionError('작업이 재시작되어 전송을 중단했어요.')
     except Exception:
@@ -351,6 +368,8 @@ def install(srv):
                 google.disconnect()
             elif action == 'cancel':
                 google.cancel()
+            elif action == 'mac_all':
+                mac.ask_all()
             elif action == 'settings':
                 mac.settings(d.get('pane'))
             else:

@@ -62,6 +62,16 @@ h2{font-size:13px;font-weight:600;color:var(--mute);margin:36px 0 8px;letter-spa
   <h2 data-t="devices"></h2>
   <div class="list" id="devs"></div>
 
+  <section id="mv" hidden>
+    <h2 data-t="mv"></h2>
+    <div class="list"><div class="item"><div class="grow"><div class="name" id="mvName"></div><div class="meta" id="mvMeta"></div></div><button class="small" id="mvOpen" data-t="mvOpen"></button></div></div>
+  </section>
+
+  <section id="lg" hidden>
+    <h2 data-t="lg"></h2>
+    <div id="log"></div>
+  </section>
+
   <h2 data-t="paths"></h2>
   <div id="paths"></div>
 </main>
@@ -77,6 +87,10 @@ const W = {
         scan: (m, s) => "폰의 plop 에서 이 QR 을 찍어 주세요 · " + m + ":" + String(s).padStart(2, "0"), expired: "시간이 지났어요",
         forget: "끊기", sure: "한 번 더", now: "지금 연결됨", seen: "마지막 연결 ", push: "알림 켜짐",
         lan: "같은 Wi-Fi", relay: "중계", tailscale: "Tailscale", on: "켜짐", off: "꺼짐", relayErr: "중계에 붙는 중",
+        mv: "폰에서 Mac 화면 보기", mvOpen: "설정 열기", mvOn: "쓸 수 있어요", mvOff: "화면 공유가 꺼져 있어요",
+        mvOnSay: "폰의 plop 에서 설정 > Mac > ‘Mac 화면 보기’를 열고 이 Mac 의 암호를 넣으면 돼요.",
+        mvOffSay: "설정을 열어 ‘화면 공유’를 켜 주세요. 한 번만 켜 두면 폰에서 이 Mac 을 보고 조종할 수 있어요.",
+        lg: "최근 기록", scrOn: "화면 보기 켜기", scrOff: "화면 보기 끄기", ev: {},
         segApp: "plop 앱", segWeb: "브라우저", copy: "연결 주소 복사", copied: "복사했어요",
         scanWeb: (m, s) => "폰 카메라로 찍으면 브라우저에서 plop 이 열려요 · " + m + ":" + String(s).padStart(2, "0") },
   en: { title: "Connect a phone", sub: "Scan one QR code to link your phone with this Mac. No account. Only your phone and this Mac can read what passes between them.",
@@ -84,6 +98,11 @@ const W = {
         scan: (m, s) => "Scan this code in plop on your phone · " + m + ":" + String(s).padStart(2, "0"), expired: "Expired",
         forget: "Remove", sure: "Tap again", now: "Connected now", seen: "Last seen ", push: "Notifications on",
         lan: "Same Wi-Fi", relay: "Relay", tailscale: "Tailscale", on: "On", off: "Off", relayErr: "Connecting to relay",
+        mv: "See this Mac’s screen on your phone", mvOpen: "Open Settings", mvOn: "Ready", mvOff: "Screen Sharing is off",
+        mvOnSay: "In plop on your phone, open Settings > Mac > ‘View Mac screen’ and enter this Mac’s password.",
+        mvOffSay: "Open Settings and turn on ‘Screen Sharing’. Do this once, and you can see and control this Mac from your phone.",
+        lg: "Recent activity", scrOn: "Allow screen", scrOff: "Block screen",
+        ev: { "새 기기를 연결했어요": "Device connected", "기기를 끊었어요": "Device removed", "오래 안 쓴 기기를 끊었어요": "Unused device removed", "Mac 화면을 열었어요": "Opened this Mac’s screen", "Mac 화면 보기를 켰어요": "Screen allowed", "Mac 화면 보기를 껐어요": "Screen blocked" },
         segApp: "plop app", segWeb: "Browser", copy: "Copy link", copied: "Copied",
         scanWeb: (m, s) => "Scan with your phone camera to open plop in the browser · " + m + ":" + String(s).padStart(2, "0") },
 };
@@ -92,6 +111,7 @@ const T = W[lang] || W.en;
 document.documentElement.lang = W[lang] ? lang : "en";
 document.querySelectorAll("[data-t]").forEach((e) => { e.textContent = T[e.dataset.t]; });
 const $ = (id) => document.getElementById(id);
+let sure = "", sureT = 0;
 let left = 0, lastQr = "", lastP = null, mode = localStorage.getItem("plopLinkMode") === "web" ? "web" : "app", WEB = "https://link.sungdong.app";
 // web-link-1211: 브라우저로 열 때는 같은 짝 표를 웹 주소의 # 뒤에 실어 보낸다(# 뒤는 서버로 가지 않음).
 function qrText(p) { return mode === "web" ? WEB.replace(/\/+$/, "") + "/#" + p.qr.split("#")[1] : p.qr; }
@@ -126,14 +146,21 @@ function render(s) {
     el.innerHTML = '<span class="dot' + (live ? " on" : "") + '"></span><div class="grow"><div class="name"></div><div class="meta"></div></div>';
     el.querySelector(".name").textContent = d.name || d.id;
     el.querySelector(".meta").textContent = (live ? T.now + " · " + d.via.map((v) => T[v] || v).join(", ") : T.seen + when(d.seen)) + (d.push ? " · " + T.push : "");
-    const b = document.createElement("button"); b.className = "small"; b.textContent = T.forget;
+    const b = document.createElement("button"); b.className = "small"; b.textContent = sure === d.id ? T.sure : T.forget;
     b.onclick = async () => {
-      if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = T.sure; return; }
+      if (sure !== d.id) { sure = d.id; b.textContent = T.sure; clearTimeout(sureT); sureT = setTimeout(() => { sure = ""; }, 6000); return; }
+      sure = "";
       try { await api("/forget", { id: d.id }); } catch (x) { err(x.message); }
       refresh();
     };
-    el.appendChild(b); box.appendChild(el);
+    const c = document.createElement("button"); c.className = "small"; c.textContent = d.screen ? T.scrOff : T.scrOn;
+    c.onclick = async () => { await fetch("/internal/macview/allow", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: d.id, on: !d.screen }) }).catch(() => {}); refresh(); };
+    el.append(c, b); box.appendChild(el);
   }
+  const evs = (s.events || []).slice().reverse();
+  $("lg").hidden = !evs.length;
+  $("log").innerHTML = evs.map(() => '<div class="row"><span class="k"></span><span class="v"></span></div>').join("");
+  [...$("log").children].forEach((r, i) => { const e = evs[i]; r.children[0].textContent = when(e.at); r.children[1].textContent = (T.ev[e.text] || e.text) + (e.name ? " · " + e.name : ""); });
   const rows = [[T.lan, s.lan.on ? T.on + (s.lan.hints.length ? " · " + s.lan.hints.join(", ") : "") : T.off],
                 [T.relay, s.relay_online ? T.on : (s.relay_error ? T.relayErr : T.off)]];
   $("paths").innerHTML = rows.map(() => '<div class="row"><span class="k"></span><span class="v"></span></div>').join("");
@@ -149,6 +176,16 @@ $("cancel").onclick = async () => { await api("/cancel", {}).catch(() => {}); re
 $("copy").onclick = async () => { if (!lastQr) return; try { await navigator.clipboard.writeText(lastQr); } catch { const t = document.createElement("textarea"); t.value = lastQr; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); } $("copy").textContent = T.copied; setTimeout(() => { $("copy").textContent = T.copy; }, 1600); };
 refresh();
 setInterval(refresh, 2000);
+// Mac 화면 보기: 화면 공유가 꺼져 있는 동안만 켜졌는지 다시 본다
+async function mv() {
+  const r = await fetch("/macview/status", { cache: "no-store" }).then((x) => x.ok ? x.json() : null).catch(() => null);
+  $("mv").hidden = !r;
+  if (!r) return;
+  $("mvName").textContent = r.on ? T.mvOn : T.mvOff; $("mvMeta").textContent = r.on ? T.mvOnSay : T.mvOffSay; $("mvOpen").hidden = r.on;
+  if (!r.on) setTimeout(mv, 3000);
+}
+$("mvOpen").onclick = () => fetch("/internal/macview/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+mv();
 </script>
 </body>
 </html>

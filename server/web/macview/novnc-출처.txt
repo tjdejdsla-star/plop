@@ -1,0 +1,7 @@
+noVNC 1.7.0 (MPL-2.0) https://github.com/novnc/noVNC  npm @novnc/novnc@1.7.0 의 core/ 와 vendor/.
+고친 곳 한 군데: core/display.js 의 resize(). 화면 크기가 바뀔 때 옛 그림을 통째로 읽어 두는 부분을 뺐습니다("plop:" 주석). 나머지는 원본 그대로입니다.
+
+novnc.js 는 위 파일들을 한 파일로 묶은 것입니다. 파일 54개를 따로 받으면 plop 연결이 한 번에 받는 요청 수(32)를 넘어 일부가 실패했습니다.
+고친 줄: core/display.js resize() 에서 `saveImg`(옛 그림 getImageData/putImageData) 를 뺌.
+다시 묶기: core/rfb.js 의 default 를 RFB, core/input/keysymdef.js 의 default 를 keysyms 로 내보내는 파일 하나를 만들어
+  esbuild entry.js --bundle --format=esm --target=es2022 --charset=utf8 --minify --legal-comments=inline --outfile=novnc.js

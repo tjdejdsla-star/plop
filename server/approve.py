@@ -75,7 +75,7 @@ def decide(tool_name, tool_input):
     if sbx and not isinstance(sbx, dict):
         return "deny", sbx
     try:
-        body = {"job_id": int(JOB) if JOB else None, "tool_name": tool_name, "tool_input": tool_input}
+        body = {"job_id": int(JOB) if JOB else None, "tool_name": tool_name, "tool_input": tool_input, "cwd": os.getcwd()}
         if isinstance(sbx, dict):   # super-1210 슈퍼권한: 샌드박스 밖 다시 돌리기를 plop 이 정한다 (꺼졌으면 plop 이 refuse 말로 거절)
             body.update(sbx_escape=sbx.get("why") or "샌드박스 밖", sbx_refuse=sbx.get("refuse") or "")
         end = time.time() + 120   # 12-03 plop 이 다시 켜지는 몇 초 동안은 닿지 않는다: 잠깐 기다렸다 다시 묻는다

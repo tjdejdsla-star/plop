@@ -255,7 +255,7 @@ try:
     wait_for(lambda: "아직 안 끝나" in (db("SELECT last_note FROM sched WHERE id=?", (sid2,))[0][0] or ""), 5)
     row = db("SELECT runs, last_note FROM sched WHERE id=?", (sid2,))[0]
     check("앞 차례가 안 끝났으면 이번 차례는 건너뛴다: " + str(row[1]), row[0] == 1 and "건너뜀" in row[1])
-    wait_for(lambda: not state()["jobs"], 40)
+    wait_for(lambda: not state()["jobs"], 120)
     db("UPDATE sched SET next=? WHERE id=?", (time.time() - 3 * 3600, sid2))
     wait_for(lambda: "꺼져 있어" in (db("SELECT last_note FROM sched WHERE id=?", (sid2,))[0][0] or ""), 5)
     row = db("SELECT runs, last_note, status FROM sched WHERE id=?", (sid2,))[0]

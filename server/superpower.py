@@ -203,19 +203,22 @@ def _targets(tool_name, ti):
     if not cmd:
         return []
     out = [m.group(1).strip("'\"") for m in _WRITE_TO.finditer(cmd) if not m.group(0).startswith("&")]
-    try:
-        words = shlex.split(cmd, posix=True)
+    try:   # newapp-1217 '...'; ls 폴더 처럼 붙은 ; 도 끊는다 (안 끊으면 뒤 명령의 폴더까지 통째로 복사했음)
+        lex = shlex.shlex(cmd, posix=True, punctuation_chars=";|&")
+        lex.whitespace_split, lex.commenters = True, ""
+        words = list(lex)
     except ValueError:
         words = cmd.split()
     for i, w in enumerate(words):
         b = os.path.basename(w)
         if b in _RM or b == "sed" or b == "perl":
-            args = []
+            args, opts = [], []
             for x in words[i + 1:]:
-                if x in ("|", "&&", ";", "||", "&"):
+                if x and not x.strip(";|&"):
                     break
-                if not x.startswith("-"):
-                    args.append(x)
+                (opts if x.startswith("-") else args).append(x)
+            if b in ("sed", "perl") and not any(re.match(r"-[a-zA-Z]*i|--in-place", o) for o in opts):
+                continue   # 읽기만 하는 sed·perl
             out += args[:-1] if b == "mv" else args   # mv 는 옮길 것들(마지막은 갈 곳)
     return [os.path.expanduser(x) for x in out if x and x != "/dev/null"][:12]
 
@@ -244,11 +247,13 @@ def backup(jid, tool_name, tool_input, data_dir=None):
         p = os.path.realpath(p)
         if not os.path.exists(p) or p in ("/", HOME) or _size(p) > BACKUP_MAX:
             continue
-        dst = os.path.join(_data(data_dir), "super", "backup", str(int(jid)), stamp, p.lstrip("/"))
+        root = os.path.realpath(os.path.join(_data(data_dir), "super", "backup"))
+        dst = os.path.join(root, str(int(jid)), stamp, p.lstrip("/"))
         try:
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             if os.path.isdir(p):
-                shutil.copytree(p, dst, symlinks=True, dirs_exist_ok=True)
+                shutil.copytree(p, dst, symlinks=True, dirs_exist_ok=True,   # 사본 자리를 품은 폴더면 사본이 사본을 끝없이 품는다
+                                ignore=lambda d, names: [n for n in names if os.path.realpath(os.path.join(d, n)) == root])
             else:
                 shutil.copy2(p, dst)
             saved.append(_short(p))

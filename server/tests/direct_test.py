@@ -217,6 +217,23 @@ class Job(Base):
         self.store.add_ask.assert_not_called()
         self.request.assert_not_called()
 
+    def test_super_sends_without_card_only_to_named_people(self):
+        store = SimpleNamespace(q=lambda *_: [{'text': 'kim@example.invalid 에게 자료 보내 줘'}])
+        job = {'entry_id': 1, 'followup': ''}
+        told = lambda lv, to, kind='mail': bool(patch_level(lv) and d._told(store, 7, job, kind, ACCOUNT, {'to': to}))
+        def patch_level(lv):
+            level.return_value = (lv, 'base')
+            return True
+        with patch('permmode.of_job') as level:
+            self.assertTrue(told('super', 'Kim@example.invalid'))
+            self.assertTrue(told('super', ACCOUNT))
+            self.assertTrue(told('super', '', 'drive'))
+            for lv, to in [('auto', 'kim@example.invalid'), ('super', 'im@example.invalid'), ('super', 'kim@example.invalid.evil.com'),
+                           ('super', 'other@example.invalid')]:
+                self.assertFalse(told(lv, to), (lv, to))
+            store.q = lambda *_: [{'text': 'kim@example.invalid 과 lee@example.invalid 에게'}]
+            self.assertFalse(told('super', 'kim@example.invalid'))
+
     def test_denial_cannot_be_replayed(self):
         self.store.wait_ask.return_value = {'status': 'denied'}
         for _ in range(2):
@@ -301,7 +318,9 @@ class Job(Base):
     def test_mcp_and_cli_route(self):
         self.assertNotIn('plop_gmail_send', plopcall.OUT_TOOLS)
         self.assertIn('plop_gmail_send', plopcall.TOOLS)
-        note = plopcall.cli_note({'id':7}, 'codex')
+        self.assertNotIn('plop_mac', plopcall.cli_note({'id':7}, 'codex'))   # Super: direct_mac.guide 가 더 넓게 안내
+        with patch('permmode.ultra', return_value=False):
+            note = plopcall.cli_note({'id':7}, 'codex')
         for name in ['plop_gmail_send','plop_drive_upload','plop_mac']:
             self.assertIn(name, note)
         self.assertNotIn(fake['refresh'], note)

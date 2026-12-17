@@ -215,6 +215,21 @@ try:
         subprocess.run([sys.executable, hk, "uninstall", "claude"], capture_output=True, text=True, env=dict(os.environ, HOME=HM), timeout=20)
         st = json.load(open(HM + "/.claude/settings.json"))
         check("uninstall 이 다 뺌", "hooks" not in st, st)
+        # 권한 훅만 먼저 켜 둔 설정 + 사용자가 따로 둔 Stop 훅: install 은 끝남·기다림만 더하고 남의 것은 그대로
+        subprocess.run([sys.executable, hk, "install", "claude"], capture_output=True, text=True, env=dict(os.environ, HOME=HM), timeout=20)
+        st = json.load(open(HM + "/.claude/settings.json"))
+        st["hooks"]["Stop"] = [{"hooks": [{"type": "command", "command": "echo mine"}]}]
+        st["hooks"].pop("Notification")
+        json.dump(st, open(HM + "/.claude/settings.json", "w"))
+        r = subprocess.run([sys.executable, hk, "install", "claude"], capture_output=True, text=True, env=dict(os.environ, HOME=HM), timeout=20)
+        st = json.load(open(HM + "/.claude/settings.json"))
+        check("권한 훅만 있으면 끝남·기다림만 더함", len(st["hooks"]["PermissionRequest"]) == 1 and len(st["hooks"]["Stop"]) == 2
+              and st["hooks"]["Stop"][0]["hooks"][0]["command"] == "echo mine" and len(st["hooks"]["Notification"]) == 1, (r.stdout, st))
+        r = subprocess.run([sys.executable, hk, "install", "claude"], capture_output=True, text=True, env=dict(os.environ, HOME=HM), timeout=20)
+        check("다시 install 은 그대로", "이미" in r.stdout and json.load(open(HM + "/.claude/settings.json")) == st, r.stdout)
+        subprocess.run([sys.executable, hk, "uninstall", "claude"], capture_output=True, text=True, env=dict(os.environ, HOME=HM), timeout=20)
+        st = json.load(open(HM + "/.claude/settings.json"))
+        check("uninstall 은 남의 훅을 남김", st.get("hooks") == {"Stop": [{"hooks": [{"type": "command", "command": "echo mine"}]}]}, st)
         shutil.rmtree(HM, ignore_errors=True)
 
     # ------------------------------------------------------------------ 2. 파일

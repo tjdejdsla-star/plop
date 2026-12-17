@@ -89,7 +89,9 @@ def cli_note(info, engine=""):
     # tools/plop(cli-1211)은 사람용 명령(넓은 권한)이라 쓰지 않음. 일 키·한도는 plop_mcp.py 쪽만 지킴
     tool = "python3 %s call" % os.path.join(HERE, "tools", "plop_mcp.py")
     import direct_google
-    extra = ("\nMac 앱을 직접 조작할 때 plop_mac {action:status|open|inspect|press|set_text,app,control?,text?}. "
+    import permmode
+    # Super 일에는 더 넓은 길을 적은 direct_mac.guide 가 따로 붙는다
+    extra = "" if permmode.ultra(jid) else ("\nMac 앱을 직접 조작할 때 plop_mac {action:status|open|inspect|press|set_text,app,control?,text?}. "
              "inspect에서 받은 control만 한 번 사용. set_text는 문서 전체 교체. 보안·승인 창 조작 금지.")
     if direct_google.ready("mail", "out") or direct_google.ready("drive", "upload"):
         extra += ("\nGoogle 전송 요청은 위 명령의 JSON 자리에 - 를 쓰고 표준 입력으로 전달한다. "

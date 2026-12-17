@@ -26,6 +26,7 @@ import connectors, cloud  # noqa: E402  v1.13 바깥 연결
 import card as card_mod  # noqa: E402  알림 카드·오늘 자료 모양
 import access_guard  # noqa: E402  보안 1130: 터널로 온 요청의 Cloudflare 로그인 증표를 직접 확인
 import hooks, plugins  # noqa: E402  조각이 끼어드는 자리, 붙는 조각 목록
+import sendgate  # noqa: E402  sendgate-1217 Super 도 메일·메신저로 보내기는 카드
 import permmode  # noqa: E402  perm-1210 권한 단계 하나 (Basic·Manual·Auto·Super, 입력창·줄·프로젝트·AI 마다)
 
 
@@ -2817,6 +2818,12 @@ class H(BaseHTTPRequestHandler):
         raw = json.dumps(d.get("tool_input"), ensure_ascii=False)
         pub = permissions.public(cat)
 
+        told = name == "Bash" and sendgate.sends(ti.get("command"), d.get("cwd") or wd, job_id)   # 앱을 시켜 남에게 보내기: 받는 사람을 카드로 보여 준다(Super 도)
+        if told and how != "block":
+            how, sigs, kind, title = "ask", None, "보내기", permissions.TITLES["outbox"]
+        elif how != "block" and sendgate.posts(name, ti, DATA, d.get("cwd") or wd, job_id):
+            told, how, sigs, kind, title = True, "ask", None, "올리기", "누구나 여는 주소로 올려도 될까요"
+
         def record(status, note, sig=None):
             now = time.time()
             aid = STORE.x("INSERT INTO asks(job_id,kind,title,what,frm,mac,status,tool_name,tool_input,note,blocking,created,decided,sig,cat) VALUES(?,?,?,?,?,0,?,?,?,?,1,?,?,?,?)",
@@ -2827,7 +2834,7 @@ class H(BaseHTTPRequestHandler):
 
         stop = permissions.every_stop(cat, name, ti) if how == "allow" and permissions.stop_on() else None
         # super-1210 슈퍼권한: 켜져 있고 파일 읽기·고치기·프로그램 실행이면, 막히거나 카드로 물었을 것을 통과시키고 쓴 곳을 일마다 남긴다
-        sup = bool(superpower and job_id and not mac and superpower.on(job=job_id) and superpower.covers(cat, name, ti))
+        sup = bool(superpower and job_id and not mac and not told and superpower.on(job=job_id) and superpower.covers(cat, name, ti))
         esc = d.get("sbx_escape")   # approve.py: 고치기 일의 샌드박스 밖에서 다시 돌리기 (슈퍼권한이 켜져 있을 때만 거절하지 않고 여기로 온다)
         if esc and not sup:   # 슈퍼권한이 그사이 꺼졌거나 이 종류는 풀어 주지 않는다: 예전처럼 거절
             return {"id": record("denied", "샌드박스: 밖에서 다시 돌리기 거절"), "status": "denied",

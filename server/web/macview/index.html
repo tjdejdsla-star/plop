@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#0b0b0b">
+<title>plop Mac 화면</title>
+<link rel="stylesheet" href="app.css">
+<script src="/i18n.js"></script>
+</head>
+<body data-state="connecting" data-mode="pad">
+
+<main id="stage" aria-label="Mac 화면">
+  <div id="view">
+    <div id="screen"></div>
+    <div id="cursor" aria-hidden="true"></div>
+  </div>
+</main>
+<div id="pad" aria-hidden="true"></div>
+
+<div id="hint" role="status" aria-live="polite"></div>
+
+<section id="gate" aria-live="polite">
+  <div class="gate-box">
+    <p class="brand">plop</p>
+    <h1 id="gateTitle">Mac 화면에 연결하는 중</h1>
+    <p id="gateText" class="sub"></p>
+    <form id="login" hidden autocomplete="on">
+      <label id="userRow" hidden>
+        <span>Mac 사용자 이름</span>
+        <input id="user" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
+      </label>
+      <label>
+        <span id="passLabel">화면 공유 암호</span>
+        <input id="pass" name="password" type="password" autocomplete="current-password">
+      </label>
+      <button type="submit" class="primary">연결</button>
+    </form>
+    <button id="retry" type="button" class="primary" hidden>다시 연결</button>
+  </div>
+</section>
+
+<nav id="bar" aria-label="조작">
+  <div class="seg" role="group" aria-label="손가락으로 조종하는 방법">
+    <button type="button" id="modePad" aria-pressed="true">터치패드</button>
+    <button type="button" id="modeDirect" aria-pressed="false">바로 누르기</button>
+  </div>
+  <button type="button" id="btnView" aria-label="보는 범위 바꾸기"><span class="k">화면</span><span id="viewName">전체</span></button>
+  <button type="button" id="btnKbd" aria-pressed="false">키보드</button>
+  <button type="button" id="btnKeys" aria-pressed="false" aria-controls="keys">키</button>
+</nav>
+
+<div id="keys" hidden aria-label="특수 키">
+  <div class="row">
+    <button type="button" data-mod="cmd" aria-pressed="false" aria-label="커맨드">⌘</button>
+    <button type="button" data-mod="opt" aria-pressed="false" aria-label="옵션">⌥</button>
+    <button type="button" data-mod="ctrl" aria-pressed="false" aria-label="컨트롤">⌃</button>
+    <button type="button" data-mod="shift" aria-pressed="false" aria-label="시프트">⇧</button>
+    <button type="button" data-key="Escape">esc</button>
+    <button type="button" data-key="Tab">tab</button>
+  </div>
+  <div class="row">
+    <button type="button" data-key="Left" aria-label="왼쪽">←</button>
+    <button type="button" data-key="Up" aria-label="위">↑</button>
+    <button type="button" data-key="Down" aria-label="아래">↓</button>
+    <button type="button" data-key="Right" aria-label="오른쪽">→</button>
+    <button type="button" data-key="Return" aria-label="엔터">⏎</button>
+    <button type="button" data-key="BackSpace" aria-label="지우기">⌫</button>
+  </div>
+  <div class="row words">
+    <button type="button" data-key="space">space</button>
+    <button type="button" data-combo="cmd+space">찾기</button>
+    <button type="button" data-combo="cmd+Tab">앱 바꾸기</button>
+    <button type="button" id="btnQuit" class="quiet">연결 끊기</button>
+  </div>
+</div>
+
+<textarea id="kbd" aria-label="Mac 으로 보낼 글자" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false"></textarea>
+
+<script src="boot.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

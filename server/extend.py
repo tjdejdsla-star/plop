@@ -1793,6 +1793,11 @@ def notes_post(out, info, text="", engine=""):
         add.append(plopcall.cli_note(info, engine))
     except Exception as _oops_e:
         oops.note(_oops_e)
+    try:
+        import direct_mac
+        add.append(direct_mac.guide(jid))
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return (out or "") + "".join(a for a in add if a)
 
 

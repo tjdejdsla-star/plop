@@ -5,10 +5,10 @@ const out=process.env.SHOTS||fs.mkdtempSync(require('node:os').tmpdir()+'/plop-c
 const wk=process.env.WK, old=!!process.env.OLD;
 const add=(day,n)=>new Date(Date.parse(day+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
 const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
-const gradeFor=day=>day===today?'1팀':day===add(today,1)?'1·3팀':'전 팀';
+const meetFor=day=>day===today?'1팀 회의':day===add(today,1)?'1·3팀 회의':'전체 회의';
 const row=(day,kind='일정')=>({day,agents:[{agent:'calendar',label:'달력',
   line:[{title:kind+' '+day,time:'09:00',end:'09:45'},{title:'모둠 활동 계획과 참고 자료 점검',time:'10:00',end:'10:45'}],
-  events:[{title:'학급 회의',grades:gradeFor(day),time:'16:00',end:'17:00'}],due:[{title:'안내문 준비',day}]}]});
+  events:[{title:meetFor(day),time:'16:00',end:'17:00'}],due:[{title:'안내문 준비',day}]}]});
 const state={asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today:null,agents:[],inbox:{count:0,new:0,pending:[]}};
 (async()=>{
  const browser=wk?await webkit.launch({executablePath:wk,headless:true}):await chromium.launch({executablePath:process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
@@ -67,8 +67,8 @@ const state={asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today
    const target=scenario==='late'?add(today,7-(new Date(today).getUTCDay()+6)%7):today;
    const one=['legacy','partial'].includes(scenario);
    assert((await agenda.innerText()).includes((one?'단일 ':'일정 ')+target));
-   const checkGrade=async day=>assert.deepEqual(await agenda.locator('.grade').allTextContents(),[gradeFor(day)]);
-   await checkGrade(target);
+   const checkMeet=async day=>assert((await agenda.innerText()).includes(meetFor(day)));
+   await checkMeet(target);
    assert((await agenda.innerText()).includes('09:45'));
    assert.equal(calls.length,scenario==='offline'?3:scenario==='late'||one?2:1);
    const active=page.locator('#wd .today .wk button[aria-pressed=true]:visible');
@@ -120,7 +120,7 @@ const state={asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today
        await $('.today [data-act=wkgo][data-v="'+delta+'"]').click();
        assert.equal(await $('.today').getAttribute('data-day'),add(today,n));
        assert((await agenda.innerText()).includes(add(today,n)));
-       await checkGrade(add(today,n));
+       await checkMeet(add(today,n));
        assert.equal(await active.count(),1);
      };
      await step(1,1); await step(1,2); await step(-1,1);
@@ -130,14 +130,14 @@ const state={asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today
      await page.keyboard.press('ArrowRight');await wait(480);
      assert((await agenda.innerText()).includes(add(today,1)));
      await shot('next');
-     await checkGrade(add(today,1));
+     await checkMeet(add(today,1));
      if(one){
        await $('.today [aria-label="이전 날"]').click();
        assert.equal(await $('.today').getAttribute('data-day'),today);
-       await checkGrade(today);
+       await checkMeet(today);
        await $('.today [aria-label="다음 날"]').click();
        assert.equal(await $('.today').getAttribute('data-day'),add(today,1));
-       await checkGrade(add(today,1));
+       await checkMeet(add(today,1));
      }
      await page.keyboard.press('t');await wait(390);
      assert((await agenda.innerText()).includes(today));

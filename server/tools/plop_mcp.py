@@ -19,7 +19,7 @@ TOOLS = [
          "action": {"type": "string", "enum": ["status", "open", "inspect", "press", "set_text"]},
          "app": {"type": "string", "enum": ["finder", "textedit", "notes", "preview", "calendar", "mail", "safari", "chrome"]},
          "control": {"type": "string"}, "text": {"type": "string", "maxLength": 8000}}, "required": ["action"]}},
-    {"name": "plop_gmail_send", "description": "직접 연결한 Gmail로 사용자가 명시한 메일을 한 사람에게 보낸다. 플롭에서 한 번 확인. 첨부는 작업실 첨부/, drafts/, reports/. 결과 불명·거절·오류는 다른 수단으로 재시도하지 않는다.",
+    {"name": "plop_gmail_send", "description": "직접 연결한 Gmail로 사용자가 명시한 메일을 한 사람에게 보낸다. 필요하면 plop 이 사용자에게 한 번 확인한다. 첨부는 작업실 첨부/, drafts/, reports/. 결과 불명·거절·오류는 다른 수단으로 재시도하지 않는다.",
      "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
          "to": {"type": "string"}, "subject": {"type": "string"}, "body": {"type": "string"},
          "files": {"type": "array", "maxItems": 5, "items": {"type": "string"}}}, "required": ["to", "subject", "body"]}},

@@ -249,24 +249,32 @@ def install(app, quiet=False):
             {"type": "command", "command": cmd, "timeout": 5}]}]}
         _save(path, d)
         return 0
-    if any(_mine(e) for e in _entries(d)):
-        if not quiet: print("%s 의 권한 요청은 이미 plop 으로 오고 있어요." % NAMES[app])
-        return 0
+    already = any(_mine(e) for e in _entries(d))
     hooks = d.setdefault("hooks", {})
     if not isinstance(hooks, dict) or any(not isinstance(hooks.get(k, []), list)
                                           for k in ("PermissionRequest", *EVENTS.get(app, {}))):
         raise ValueError("기존 권한 설정의 형식이 달라 그대로 두었어요.")
-    lst = hooks.get("PermissionRequest")
-    if not isinstance(lst, list):
-        lst = hooks["PermissionRequest"] = []
     py = "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else (sys.executable or "python3")
-    lst.append({"matcher": "*", "hooks": [{"type": "command", "command": '%s "%s" --app %s' % (py, ME, app), "timeout": HOOK_TIMEOUT}]})
-    for ev, kind in EVENTS.get(app, {}).items():   # term-1211(515) 끝남·기다림
+    added = False
+    if not already:
+        lst = hooks.get("PermissionRequest")
+        if not isinstance(lst, list):
+            lst = hooks["PermissionRequest"] = []
+        lst.append({"matcher": "*", "hooks": [{"type": "command", "command": '%s "%s" --app %s' % (py, ME, app), "timeout": HOOK_TIMEOUT}]})
+        added = True
+    for ev, kind in EVENTS.get(app, {}).items():   # term-1211(515) 끝남·기다림 (권한 훅만 먼저 켠 설정에도 채워 넣음)
         el = hooks.get(ev) if isinstance(hooks.get(ev), list) else []
         if not any(_mine(e) for e in el):
             el.append({"hooks": [{"type": "command", "command": '%s "%s" --event %s --app %s' % (py, ME, kind, app), "timeout": 10}]})
             hooks[ev] = el
+            added = True
+    if not added:
+        if not quiet: print("%s 의 권한 요청과 끝남 알림은 이미 plop 으로 오고 있어요." % NAMES[app])
+        return 0
     _save(path, d)
+    if already:
+        if not quiet: print("%s 의 끝남·기다림 알림도 이제 plop 으로 와요. 새로 여는 세션부터예요." % NAMES[app])
+        return 0
     if not quiet: print("%s 의 권한 요청이 이제 plop 의 확인 카드로 와요. 새로 여는 세션부터예요." % NAMES[app])
     if app == "codex":
         if not quiet: print("Codex 는 새 훅을 처음 한 번 직접 믿는다고 해 줘야 돌아요: codex 를 열고 /hooks 에서 확인해 주세요.")

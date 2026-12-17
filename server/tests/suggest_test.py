@@ -234,14 +234,14 @@ try:
     check("'나중에' 답은 부탁으로 새지 않는다", wait_for(lambda: any("찾아 둔 것에 그대로" in (m.get("text") or "") for m in state()["msgs"]), 5)
           and not sqlite3.connect(p).execute("SELECT 1 FROM entries WHERE text LIKE '나중에%'").fetchall())
     with open(FAKE, "w", encoding="utf-8") as f:
-        f.write('{"items":[{"title":"퀴즈 만드는 AI","why":"모임에","url":"https://quiz.example.org/a","kind":"도구","topic":"음악 모임","apply":"다음 주 음악 모임용 퀴즈 초안 5문항 만들어 보기"},'
+        f.write('{"items":[{"title":"퀴즈 만드는 AI","why":"모임에","url":"https://quiz.example.org/a","kind":"도구","topic":"음악 모임","apply":"다음 주 음악 모자격증 퀴즈 초안 5문항 만들어 보기"},'
                 '{"title":"없음 적힌 것","url":"https://none.example.org/b","kind":"글","apply":"없음"},'
                 '{"title":"둘째 적용","url":"https://two.example.org/c","kind":"글","apply":"이 글의 방법으로 모임 계획표 고쳐 보기"}]}')
     call("/suggest/run", {})
     idle()
     d = call("/suggest")[1]
     q = next(x for x in d["new"] if x["title"] == "퀴즈 만드는 AI")
-    check("찾을 때 바로 해 볼 일 한 줄(apply)을 같이 받는다", q.get("apply") == "다음 주 음악 모임용 퀴즈 초안 5문항 만들어 보기"
+    check("찾을 때 바로 해 볼 일 한 줄(apply)을 같이 받는다", q.get("apply") == "다음 주 음악 모자격증 퀴즈 초안 5문항 만들어 보기"
           and not next(x for x in d["new"] if x["title"] == "없음 적힌 것").get("apply"))
     asks = [m for m in state()["msgs"] if m["agent"] == "plop" and m.get("waiting") and (m.get("card") or {}).get("title") == "이렇게 적용해 볼까요?"]
     check("하루 하나만 묻는다(첫째 것)", len(asks) == 1 and "퀴즈 초안" in asks[0]["text"] and (q.get("offer") or {}).get("state") == "asked")

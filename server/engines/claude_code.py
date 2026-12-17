@@ -232,6 +232,15 @@ class ClaudeCode(CliEngine):
             cmd += ["--output-format", "stream-json", "--verbose", "--mcp-config", cfg,
                     "--permission-prompt-tool", "mcp__hub__approve", "--append-system-prompt", req.system]
             cmd += ["--disallowedTools", "AskUserQuestion" + (",Edit,Write,NotebookEdit,MultiEdit" if getattr(req, "verify", False) else "")]   # 1.16.5 사람이 옆에 없다: 되묻는 도구는 답이 오지 않아 일이 헛돈다 (verify-1203 검토는 고치는 도구도 없이)
+            if sup:
+                try:   # 로그인된 웹을 누르는 일: 사용자의 Chrome 을 붙인다
+                    import preview
+                    chrome = preview.claude_chrome(req)
+                    if chrome:
+                        cmd[cmd.index("--append-system-prompt") + 1] += chrome
+                        cmd += ["--chrome"]
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
             if getattr(req, "light", False):   # 가벼운 일은 허락 중계만 달고 시작한다 (Mac 에 깔린 다른 도구 묶음을 읽지 않아 시작이 빠르고 덜 든다)
                 cmd += ["--strict-mcp-config"]
         if k["settings"]:

@@ -33,6 +33,7 @@ EARLY = [
 LATE = [
     ("account", "account", "plop 계정"),
     ("link", "link", "폰 연결"),                    # 로그인 없는 QR 짝짓기·잠긴 중계·같은 Wi-Fi (link-1210)              # 로그인·내 Mac 연결. 열쇠 파일이 없으면 아무것도 안 함
+    ("macview", "srv", "Mac 화면 보기"),              # macview-1217 폰 연결 위로 이 Mac 화면 보고 조종. link 뒤에
     ("keylend", "keylend", "키 빌려주기"),            # vault-1210 (data/keybox.db)
     ("macask_push", "r", "Mac 허용 창 알림"),          # mac-screen 1.4 가 부름
     ("talkabout", "talkabout", "끝난 일로 대화"),      # 예약·말 나누기보다 안쪽에서 감싼다

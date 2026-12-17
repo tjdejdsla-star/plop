@@ -1363,3 +1363,16 @@ plop 은 AI 로그인을 직접 받지 않아요. 각 회사 앱·공식 도구�
 - 설치 내역에 요약이 있는 차례는 `done[].summary`, `report.head`, `GET /jobs/:id`의 `job.result.summary`와 대화에 설치 확인 요약을 쓴다. `app_delivery`의 `build`, `in_at`은 해당 차례 당시 판과 설치 시각이다. 기기의 현재 버전은 별도 확인이 필요하다.
 - 설치 전의 미확인 사항은 상세 보고서의 `before_install`과 본문에 남긴다. 설치만으로 기기 시험이나 외부 배포가 끝났다는 뜻은 아니다. 원문과 파일은 유지한다.
 - `GET /status.txt`와 현황 문서는 같은 날 같은 일을 여러 번 마치면 마지막 결과 아래에 이전 결과 개수를 표시한다. 차례별 결과는 대화에 보존한다.
+
+### Mac 화면 보기 (`macview`, macview-1217)
+
+폰 연결(QR, `link.py`)로 들어온 기기만 이 Mac 의 화면 공유(127.0.0.1:5900)를 보고 조종한다. 같은 Wi-Fi 는 곧바로, 밖에서는 중계로 다닌다. 도메인·Cloudflare 로그인·Tailscale 이 필요 없다. 서버는 바이트만 나르고 암호는 보관하지 않는다.
+
+- `GET /macview/status` → `{ok, link, on, user?}`. `link` 폰 연결로 들어왔나, `on` 화면 공유가 켜졌나. `user` 는 폰 연결일 때만
+- `POST /macview/open {}` → `{sid}`. 안 되면 `error`: `sharing-off`(화면 공유 꺼짐) · `busy`(동시에 셋까지) · `too-many`(기기마다 1분 12번) · `not-allowed`(이 기기는 화면 보기가 꺼져 있음)
+- `POST /internal/macview/allow {id, on}` 그 기기의 화면 보기를 켜고 끈다(이 Mac 에서만). 끄면 보고 있던 화면도 닫는다. 지금 값은 `GET /internal/link` 의 `devices[].screen`
+- `GET /macview/stream?sid=` → 끝나지 않는 응답. 4바이트 길이(빅 엔디언)와 그만큼의 RFB 바이트가 되풀이. 길이 0 은 20초마다 오는 살아 있다는 표시
+- `POST /macview/send {sid, n, d}` n 은 0부터 하나씩, d 는 base64. 순서가 바뀌어 와도 n 대로 넣는다. 몸통 64KB 까지
+- `POST /macview/close {sid}` 이미 끝난 것이어도 `{ok: true}`
+- `GET /macview/index.html` 웹 보는 화면(noVNC). `POST /internal/macview/settings` Mac 의 공유 설정 열기(이 Mac 에서만)
+- 끄기: `config.json` 의 `"macview": {"off": true}`

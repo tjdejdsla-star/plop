@@ -20,7 +20,7 @@ const HELP = `plop 화면 찍기 — 사진(전·후)과 짧은 영상을 한 �
         --steps "click #저장; wait 500; js document.title"   누르며 확인(아래 영상 걸음과 같음)
 
   어디서·대상
-    web  <주소 또는 html[#조각]>   크롬을 몰래 띄워 찍음. --w 430 --h 932 --dpr 2, 열고 나서 --js "코드", --wait 1500
+    web  <주소 또는 html[#조각]>   크롬을 몰래 띄워 찍음. --w 430 --h 932 --dpr 2, 열고 나서 --js "코드", --wait 1500 (--theme dark 면 어둡게)
     sim  [가상 아이폰 이름·번호]    켜 둔 가상 아이폰(앱을 빌드해 켠 뒤). 켜진 기기가 하나면 비워도 됨, 여럿이면 이름을 적는다
     mac  <앱 이름>                  맥 앱 창 하나만(다른 창·바탕화면은 안 담김)
     file <그림·영상 파일>           이미 찍은 것을 plop 이름으로(가리기·자막도 됨)
@@ -387,6 +387,7 @@ async function openWeb() {
   await cdp('Runtime.enable'); await cdp('Log.enable'); await cdp('Network.enable');   // shot-1211(552)
   if (opt.perf) await cdp('Performance.enable');   // cli-1217 보기 --perf: 열기 전부터 세야 레이아웃·스크립트 시간이 잡힌다
   await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: w < 600 });
+  if (opt.theme) await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: opt.theme === 'dark' ? 'dark' : 'light' }] });   // newapp-1217
   const js = async code => {
     const r = await cdp('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true });
     if (r.result && r.result.exceptionDetails) say(3, 'js 가 실패했어요: ' + String((r.result.exceptionDetails.exception || {}).description || r.result.exceptionDetails.text).slice(0, 300));

@@ -118,8 +118,11 @@ dirs, miss = kit.plugin_dirs({"title": "로고 만들어 줘"}, "", {})
 check("안 받은 로고 스킬은 받을 것으로", [i["name"] for i in miss] == ["logo-design"] and dirs == [], (dirs, [i["name"] for i in miss]))
 n = kit.notes({"title": "로고 만들어 줘"}, "", "claude_code")
 check("안내 글에 받는 명령", "[꾸러미에서 받을 것]" in n and "pack.py get logo-design" in n, n)
+import preview  # noqa: E402  shot-1211(560) Mac 앱 조작 도구는 그 일에 허락이 있어야 붙는다. 여기선 허락된 일로 본다
+real_mac_ok, preview.mac_ok = preview.mac_ok, lambda jid, names: True
 n = kit.notes({"title": "화면을 눌러서 설정 바꿔 줘"}, "", "claude_code")
 check("화면 누르기 도구는 권한 카드를 거친다고 알림", "agent-desktop" in n and "권한 카드" in n, n)
+preview.mac_ok = real_mac_ok
 got = os.path.join(T, "data", "bundle", "logo-design")
 os.makedirs(os.path.join(got, ".claude-plugin"))
 os.makedirs(os.path.join(got, "skills", "logo-design"))
