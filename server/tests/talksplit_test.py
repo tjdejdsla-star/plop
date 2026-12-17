@@ -5,7 +5,6 @@ python3 tests/talksplit_test.py"""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
 os.environ["HUB_FEEDBACK_MODE"] = "job"   # 설치판(.git 없음)은 기본이 note 라서
 os.environ.setdefault("HUB_RAM_GATE", "0")
-os.environ.pop("HUB_FEEDBACK_MODE", None)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
