@@ -1457,7 +1457,11 @@ _C_SEARCH_C = re.compile(
 )
 _C_ARCHIVE = re.compile(
     r"^(?:(?:메모|링크\s*메모)\s*#?(\d{1,5})\s*번?|#?(\d{1,5})\s*번\s*(?:메모|링크\s*메모)|방금\s*메모)\s*"
-    r"(?:(?:을|를|은|는)\s*)?(?:지워|삭제해|보관함으로\s*옮겨|치워|없애|숨겨)\s*(?:줘|주세요|줄래)?" + _END
+    r"(?:(?:을|를|은|는)\s*)?(?:보관함으로\s*옮겨|보관해|치워|숨겨|접어)\s*(?:줘|둬|주세요|줄래)?" + _END
+)
+_C_DELETE = re.compile(
+    r"^(?:(?:메모|링크\s*메모)\s*#?(\d{1,5})\s*번?|#?(\d{1,5})\s*번\s*(?:메모|링크\s*메모)|방금\s*메모)\s*"
+    r"(?:(?:을|를|은|는)\s*)?(?:지워|삭제해|없애|버려)\s*(?:줘|주세요|줄래)?" + _END
 )
 _C_RESTORE = re.compile(r"^(?:지운\s*|삭제한\s*)?메모\s*(?:을|를)?\s*(?:되돌려|복구해|되살려|돌려\s*놔)\s*(?:줘|주세요)?" + _END)
 
@@ -1480,6 +1484,10 @@ def command(text):
     if m:
         mid = m.group(1) or m.group(2)
         return {"op": "archive", "id": int(mid) if mid else None}
+    m = _C_DELETE.match(t)
+    if m:
+        mid = m.group(1) or m.group(2)
+        return {"op": "delete", "id": int(mid) if mid else None}
     m = _C_APPLY_PROP_ID.match(t)
     if m:
         mid = int(m.group(1) or m.group(2))
@@ -1645,13 +1653,35 @@ def handle_command(store, worker, cmd):
         if not res.get("ok"):
             return {"say": res.get("why") or "그런 메모는 없어요."}
         it = res["item"]
-        return {"say": "#%d번 메모(%s)를 보관함으로 옮겼어요. 되돌리려면 \"메모 되돌려 줘\"라고 말해 주세요." % (it["id"], _one(it["title"], 30))}
+        return {"say": "#%d번 메모(%s)를 보관했어요. 되돌리려면 \"메모 되돌려 줘\"라고 말해 주세요." % (it["id"], _one(it["title"], 30))}
+
+    if op == "delete":      # 지우기: 최근 삭제된 항목으로(30일 안에 되살릴 수 있음). memo.py 가 맡는다
+        import memo
+        mid = cmd.get("id")
+        if mid is None:
+            recent = search_memos(store, limit=1)
+            if not recent:
+                return {"say": "지울 메모가 없어요."}
+            mid = recent[0]["id"]
+        res = memo.delete(store, mid)
+        if not res:
+            return {"say": "그런 메모는 없어요."}
+        store.set("memo_last_gone", {"id": res["id"], "at": time.time()})
+        return {"say": "#%d번 메모(%s)를 지웠어요. 최근 삭제된 항목에 %d일 동안 있고, \"메모 되돌려 줘\"라고 하면 되살려요." % (res["id"], _one(res["title"], 30), memo.TRASH_DAYS)}
 
     if op == "restore":
+        gone = store.get("memo_last_gone") or {}
+        arch = store.q("SELECT MAX(updated) u FROM memos WHERE archived=1")
+        if gone.get("id") and gone.get("at", 0) >= ((arch[0]["u"] if arch else 0) or 0):      # 마지막에 한 것이 지우기였으면 그것을 되살린다
+            import memo
+            res = memo.undelete(store, gone["id"])
+            store.set("memo_last_gone", None)
+            if res:
+                return {"say": "#%d번 메모(%s)를 되살렸어요." % (res["id"], _one(res["item"]["title"], 30)), "extra": {"link_memo": talk_extra(res["item"])}}
         it = restore_last(store)
         if not it:
             return {"say": "되돌릴 메모가 없어요."}
-        return {"say": "#%d번 메모(%s)를 다시 꺼내 뒀어요." % (it["id"], _one(it["title"], 30)),
+        return {"say": "#%d번 메모(%s)를 다시 담아 뒀어요." % (it["id"], _one(it["title"], 30)),
                 "extra": {"link_memo": talk_extra(it)}}
 
     return {"say": "무슨 메모 동작인지 알아듣지 못했어요."}

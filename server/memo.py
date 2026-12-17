@@ -16,7 +16,10 @@
 - plop 이 찾아 둔 것(suggest.py)의 보관: 보관하면 메모로 들어온다(origin=found). "이렇게 적용해 볼까요?" 카드는 내지 않고 위 기준으로만 꺼낸다.
 따로 두는 것: 나를 기억하기(aboutme), 일정(keep), 받아 둔 말(held), 피드백.
 
-상태 state: reading(읽는 중) · kept(담아 둠) · out(plop 이 꺼냄) · applied(적용함) · folded(접음)
+상태 state: reading(읽는 중) · kept(담아 둠) · out(plop 의 제안) · applied(적용함) · folded(보관)
+화면 낱말(2026-12-17): 접어 두기 → 보관, 되돌리기는 "다시 담기", 더 두기 → 나중에, plop 이 꺼냈어요 → plop 의 제안.
+지우기: 메모를 trash_memos 로 옮겨 30일 동안 되살릴 수 있다(줄·프로젝트의 '최근 삭제된 항목'과 한 목록, trash.py).
+내일 알려 주기: 메모는 담아 둔 채 알림만 건다(remind 칸). 적용함은 AI 에게 맡긴 것만.
 저장: memos 표에 칸을 더한다(state, origin, body, think, log, fresh, grp, out_*, later_*, pondered_at, ponder_n, redo, try_at, tries).
       묶음 이름은 kv memo_groups, 눈높이는 kv memo_tune, 하루 하나는 kv memo_out.
 API  GET /memos · POST /memos {text, files?} · GET /memos/<n> · POST /memos/<n>/apply|later|fold|unfold|note|seen|relook
@@ -36,13 +39,13 @@ import linkmemo
 COLS = [("state", "TEXT"), ("origin", "TEXT"), ("body", "TEXT DEFAULT ''"), ("think", "TEXT"), ("log", "TEXT"), ("fresh", "INTEGER DEFAULT 0"),
         ("grp", "TEXT"), ("out_at", "REAL"), ("out_thread", "INTEGER"), ("later_at", "REAL"), ("later_n", "INTEGER DEFAULT 0"),
         ("later_sig", "TEXT"), ("pondered_at", "REAL"), ("ponder_n", "INTEGER DEFAULT 0"), ("redo", "INTEGER DEFAULT 0"),
-        ("try_at", "REAL"), ("tries", "INTEGER DEFAULT 0"), ("files", "TEXT"), ("reason", "TEXT")]   # memowhy-1210 reason: 공유하며 적은 '보낸 이유'
+        ("try_at", "REAL"), ("tries", "INTEGER DEFAULT 0"), ("files", "TEXT"), ("reason", "TEXT"), ("remind", "TEXT")]   # memowhy-1210 reason: 공유하며 적은 '보낸 이유'
 DEFAULT = {"on": True, "quiet": True, "per_hour": 6, "per_day": 30, "out_per_day": 1, "max_turns": 3, "fit": 70, "live_days": 14,
            "move_hours": 48, "timeout": 420, "offer": False, "rest_hours": 3}
 STATES = ("reading", "kept", "out", "applied", "folded")
 LIVE = ("reading", "kept", "out")
 GROUPS, TUNE, OUT, MIG = "memo_groups", "memo_tune", "memo_out", "memo_migrated"
-LATER_REST = 3 * 86400        # "더 두기" 뒤 적어도 이만큼은 다시 묻지 않는다(그 뒤에도 사정이 바뀌어야)
+LATER_REST = 3 * 86400        # "나중에" 뒤 적어도 이만큼은 다시 묻지 않는다(그 뒤에도 사정이 바뀌어야)
 RELOOK_EVERY = 7 * 86400      # 같은 메모를 저절로 다시 보는 것은 일주일에 한 번까지
 RELOOK_MAX = 6
 DATE_NEAR = 3 * 86400
@@ -325,6 +328,9 @@ def public(store, r, full=False):
         if out.get("action") == "apply":
             out["action"] = "memo"
     out["who"] = who(d)   # 822 "mine" = 사람이 몸으로 하는 걸음. 적용하기가 묻지 않고 내일 알림으로 간다
+    rm = _remind_of(store, d) if d.get("remind") else None
+    if rm:      # 걸어 둔 알림(아직 안 울림). 지우기는 POST /memos/:id/unremind
+        out["remind"] = {"line": rm.get("line") or "", "day": rm.get("day"), "sched": rm.get("sched")}
     if st == "out":
         out["ask"] = th.get("ask") or ""
         out["why"] = th.get("out_why") or th.get("why") or ""
@@ -613,7 +619,7 @@ def _prompt(store, worker, m):
         prev = "\n[전에 적어 둔 생각] (%s) %s / 쓸 곳: %s / 걸리는 것: %s\n다시 보는 것이니 그 사이 바뀐 사정(줄이 끝났는지, 날짜가 다가왔는지)을 보고 고친다. 바뀐 것이 없으면 line 을 그대로 둔다.\n" % (
             _day(m.get("pondered_at")), th.get("line") or "", th.get("where") or "", th.get("block") or "")
     if m.get("later_at"):
-        prev += "(사용자가 %s 에 '더 두기'를 골랐다. 사정이 바뀌지 않았으면 fit 을 올리지 않는다.)\n" % _day(m["later_at"])
+        prev += "(사용자가 %s 에 '나중에'를 골랐다. 사정이 바뀌지 않았으면 fit 을 올리지 않는다.)\n" % _day(m["later_at"])
     asked = _unanswered(m)
     if asked:      # 플롭-820: 덧붙인 말에는 답을 한다(입력창 옆에 보인다)
         prev += ("\n[덧붙인 말] 사용자가 이 메모 화면에서 방금 이렇게 덧붙였다:\n%s\n"
@@ -978,7 +984,7 @@ def why_not(store, m, now=None):
         changed = (sit["grp_n"] >= 3 and sit["grp_n"] > int(sig.get("grp_n") or 0)) or (sit["date_hit"] and not sig.get("date_hit")) \
             or (sit["made"] > m["later_at"] and now - m["later_at"] > LATER_REST)
         if not changed:
-            return "later", "더 두기로 하셨고 사정이 그대로예요"
+            return "later", "나중에 보기로 하셨고 사정이 그대로예요"
     return None, when
 
 
@@ -1063,9 +1069,10 @@ def need_of(m):
     if who(m) == "mine":   # 822 몸으로 하는 걸음: AI 에게 맡길 수 없으니 알림으로
         acts = [{"id": "apply", "label": "내일 알려 주기", "call": {"path": "/memos/%d/apply" % n, "body": {"to": "remind"}}}]
     else:                  # AI 도 할 수 있는 걸음: 누가 할지 고른다
-        acts = [{"id": "apply", "label": "AI에게 맡기기", "call": {"path": "/memos/%d/apply" % n, "body": {"to": "task"}}},
-                {"id": "remind", "label": "내일 알려 주기", "call": {"path": "/memos/%d/apply" % n, "body": {"to": "remind"}}}]
-    acts.append({"id": "later", "label": "더 두기", "call": {"path": "/memos/%d/later" % n, "body": {}}})
+        acts = [{"id": "apply", "label": "AI에게 맡기기", "call": {"path": "/memos/%d/apply" % n, "body": {"to": "task"}}}]
+    acts.append({"id": "later", "label": "나중에", "call": {"path": "/memos/%d/later" % n, "body": {}}})   # 단추를 둘만 그리는 화면에서도 미루기가 보이게 둘째에
+    if len(acts) == 2 and acts[0]["label"] != "내일 알려 주기":
+        acts.append({"id": "remind", "label": "내일 알려 주기", "call": {"path": "/memos/%d/apply" % n, "body": {"to": "remind"}}})
     ask = th.get("ask") or "담아 둔 메모를 지금 해 볼까요?"
     return {"kind": "memo", "text": ask, "sub": th.get("out_why") or th.get("why") or ask, "acts": acts, "ref": "memo:%d" % n,
             "step": "해 볼지 고르기", "memo": n, "note": _one("%s · %s" % (th.get("where") or "", th.get("cost") or ""), 120).strip(" ·")}
@@ -1158,31 +1165,256 @@ _remind_lock = threading.Lock()
 def _to_remind(store, m, line, was_out, tid):
     """822: 메모의 한 걸음을 내일 아침 알림으로 적는다. 두 번 눌러도 한 번만(먼저 applied 로 바꾼다)."""
     mid = int(m["id"])
-    with _remind_lock:
-        if (row(store, mid) or {}).get("state") == "applied":
-            return {"ok": False, "why": "이미 적용한 메모예요."}
-        store.x("UPDATE memos SET state='applied', archived=0 WHERE id=?", (mid,))
     import keep
-    got = keep.put(store, _one(line, 80), src="memo", hint="내일")
-    title = got["title"]
-    store.x("UPDATE memos SET applied=?, fresh=0, out_thread=NULL, updated=? WHERE id=?",
-            (json.dumps({"line": title, "to": "remind", "at": _now()}, ensure_ascii=False), _now(), mid))
+    with _remind_lock:      # 두 번 눌러도 알림은 하나
+        cur = row(store, mid) or {}
+        if cur.get("state") == "applied":
+            return {"ok": False, "why": "이미 적용한 메모예요."}
+        if _remind_of(store, cur):
+            return {"ok": False, "why": "이미 알림을 걸어 뒀어요."}
+        got = keep.put(store, _one(line, 80), src="memo", hint="내일")
+        sid = (got.get("schedule") or {}).get("id")
+        ev = (got.get("schedule") or {}).get("event") or {}
+        sit = situation(store, cur)
+        # 메모는 담아 둔 채로 둔다(적용함은 AI 에게 맡긴 것만). 알림을 걸었으니 사정이 바뀔 때까지 다시 묻지 않는다
+        store.x("UPDATE memos SET state=CASE WHEN state='out' THEN 'kept' ELSE state END, archived=0, remind=?, later_at=?, later_sig=?, fresh=0, "
+                "out_thread=NULL, updated=? WHERE id=?",
+                (json.dumps({"line": got["title"], "sched": sid, "day": ev.get("day"), "at": _now()}, ensure_ascii=False), _now(),
+                 json.dumps({"grp_n": sit["grp_n"], "date_hit": sit["date_hit"]}), _now(), mid))
     _log(store, mid, "내일 알려 드리기로 했어요.")
     if was_out and tid:
         _hide_thread(store, tid)
     _bump(store)
-    return {"ok": True, "item": public(store, row(store, mid)), "to": "remind", "say": "내일 아침에 알려 드릴게요."}
+    return {"ok": True, "item": public(store, row(store, mid)), "to": "remind", "say": "내일 아침에 알려 드릴게요. 메모는 담아 둔 채로 있어요."}
+
+
+def _sched():
+    try:
+        import schedule
+        return schedule.SCH
+    except Exception:
+        return None
+
+
+def _remind_of(store, m):
+    """이 메모에 걸려 있는(아직 울리지 않은) 알림 {"sched", "day", "line"} 또는 None."""
+    rm = _json((m or {}).get("remind"), {})
+    if not isinstance(rm, dict) or not rm.get("sched"):
+        return None
+    sch = _sched()
+    r = sch.row(rm["sched"]) if sch is not None else None
+    if not r or r.get("status") not in ("on", "paused"):
+        return None
+    return rm
+
+
+def _drop_remind(store, m):
+    """메모에 걸어 둔 알림을 지운다. → 지웠는가"""
+    rm = _remind_of(store, m)
+    store.x("UPDATE memos SET remind=NULL WHERE id=?", (int(m["id"]),))
+    if not rm:
+        return False
+    try:
+        _sched().set_status(int(rm["sched"]), "cancelled")
+        return True
+    except Exception as e:
+        oops.note(e)
+        return False
+
+
+def unremind(store, mid):
+    """걸어 둔 알림만 지운다. 메모는 그대로."""
+    m = row(store, mid)
+    if not m:
+        return None
+    if not _drop_remind(store, m):
+        return {"ok": False, "why": "걸어 둔 알림이 없어요."}
+    _log(store, mid, "알림을 지우셨어요.")
+    _bump(store)
+    return {"ok": True, "item": public(store, row(store, mid)), "say": "알림을 지웠어요."}
+
+
+def unapply(store, worker, mid):
+    """적용 되돌리기: 메모를 담아 둠으로 돌린다. 걸어 둔 알림은 지우고, 아직 시작하지 않은 일은 그만둔다. 이미 한 일은 그 줄에 남는다."""
+    m = row(store, mid)
+    if not m:
+        return None
+    if m.get("state") != "applied":
+        return {"ok": False, "why": "적용한 메모가 아니에요."}
+    ap = _json(m.get("applied"), {})
+    ap = ap if isinstance(ap, dict) else {}
+    stopped, left, alarm = 0, 0, False
+    for jid in ap.get("jobs") or []:
+        try:
+            j = store.job(int(jid))
+            if j and j["status"] in ("planning", "queued") and worker.cancel(int(jid)):
+                stopped += 1
+            elif j:
+                left += 1
+        except Exception as e:
+            oops.note(e)
+    if ap.get("to") in ("remind", "mine"):      # 예전 판: 알림으로 보내며 적용함이 된 메모. 같은 이름의 아직 안 울린 알림을 찾아 지운다
+        sch = _sched()
+        for r in (sch.rows() if sch is not None else []):
+            ev = (_json(r.get("rule"), {}) or {}).get("event") or {}
+            if r.get("kind") == "remind" and ev.get("title") and ev.get("title") == ap.get("line"):
+                sch.set_status(r["id"], "cancelled")
+                alarm = True
+                break
+    sit = situation(store, m)
+    store.x("UPDATE memos SET state='kept', archived=0, applied='', action='memo', later_at=?, later_sig=?, fresh=0, out_thread=NULL, updated=? WHERE id=?",
+            (_now(), json.dumps({"grp_n": sit["grp_n"], "date_hit": sit["date_hit"]}), _now(), int(mid)))
+    _log(store, mid, "적용을 되돌리셨어요.")
+    _bump(store)
+    say = "담아 둠으로 되돌렸어요."
+    if alarm:
+        say += " 걸어 둔 알림도 지웠어요."
+    if stopped:
+        say += " 아직 시작하지 않은 일 %d개는 그만뒀어요." % stopped
+    if left:
+        say += " 이미 한 일은 그 줄에 그대로 있어요."
+    return {"ok": True, "item": public(store, row(store, mid)), "say": say, "stopped": stopped, "left": left}
+
+
+def edit(store, mid, title=None, text=None):
+    """메모 글 고치기. title: 제목, text: 직접 적은 메모의 글(링크 메모면 함께 적은 말). 글이 바뀌면 plop 이 다시 본다."""
+    m = row(store, mid)
+    if not m:
+        return None
+    t = _one(title, 100) if isinstance(title, str) else None
+    b = str(text).strip()[:2000] if isinstance(text, str) else None
+    if (t is None or len(t) < 1) and b is None:
+        return {"ok": False, "why": "고칠 글을 보내 주세요."}
+    try:
+        import aboutme
+        for x in (t, b):
+            why = aboutme.refuse(x) if x else None
+            if why and "까지" not in why and "비어" not in why:
+                return {"ok": False, "why": "비밀번호나 개인정보처럼 보이는 내용은 적을 수 없어요."}
+    except Exception as _oops_e:
+        oops.note(_oops_e)
+    now = _now()
+    if b is not None and b != (m.get("body") or ""):
+        if not m.get("url"):       # 직접 적은 메모: 글이 곧 메모
+            if len(b) < 2:
+                return {"ok": False, "why": "메모 글이 비어 있어요."}
+            auto = not t and _one(m.get("title")) in ("", _one(m.get("body"), 70), _one(m.get("summary"), 70))
+            store.x("UPDATE memos SET body=?, summary=?, raw_notes=?, updated=? WHERE id=?", (b, _one(b, 500), b[:linkmemo.RAW_CAP], now, int(mid)))
+            if auto:
+                t = _one(b, 70)
+        else:
+            store.x("UPDATE memos SET body=?, updated=? WHERE id=?", (b, now, int(mid)))
+        if m.get("state") in LIVE:
+            store.x("UPDATE memos SET redo=1, try_at=NULL WHERE id=?", (int(mid),))
+            _wake.set()
+    if t:
+        store.x("UPDATE memos SET title=?, updated=? WHERE id=?", (t, now, int(mid)))
+    _log(store, mid, "고치셨어요.", now)
+    store.changed()
+    return {"ok": True, "item": public(store, row(store, mid)), "say": "고쳤어요."}
+
+
+# ------------------------------------------------------------ 지우기 (최근 삭제된 항목, 30일)
+TRASH_SCHEMA = "CREATE TABLE IF NOT EXISTS trash_memos(id INTEGER PRIMARY KEY, row TEXT, title TEXT, kind TEXT, deleted_at REAL)"
+TRASH_DAYS = 30
+
+
+def _trash_ready(store):
+    if not getattr(store, "_memo_trash", False):
+        store.x(TRASH_SCHEMA)
+        store._memo_trash = True
+
+
+def delete(store, mid):
+    """메모를 지운다. 바로 없애지 않고 '최근 삭제된 항목'으로 옮겨 30일 동안 되살릴 수 있다."""
+    ensure(store)
+    _trash_ready(store)
+    m = row(store, mid)
+    if not m:
+        return None
+    now = _now()
+    with _lock:
+        _drop_remind(store, m)
+        if m.get("state") == "out":
+            _hide_thread(store, m.get("out_thread"))
+        m = row(store, mid)
+        store.x("INSERT OR REPLACE INTO trash_memos(id, row, title, kind, deleted_at) VALUES(?,?,?,?,?)",
+                (int(mid), json.dumps(m, ensure_ascii=False), m.get("title") or "", m.get("kind") or "", now))
+        store.x("DELETE FROM memos WHERE id=?", (int(mid),))
+    _bump(store)
+    return {"ok": True, "id": int(mid), "title": m.get("title") or "", "until": now + TRASH_DAYS * 86400,
+            "say": "최근 삭제된 항목으로 옮겼어요. %d일 안에는 되살릴 수 있어요." % TRASH_DAYS}
+
+
+def delete_many(store, state):
+    """한 칸을 통째로 비운다(보관 칸의 '모두 지우기'). 모두 최근 삭제된 항목으로 간다."""
+    if state != "folded":
+        return {"ok": False, "why": "보관한 메모만 한꺼번에 지울 수 있어요."}
+    ids = [r["id"] for r in store.q("SELECT id FROM memos WHERE state='folded'")]
+    n = sum(1 for i in ids if delete(store, i))
+    return {"ok": True, "n": n, "say": ("%d개를 최근 삭제된 항목으로 옮겼어요." % n) if n else "지울 메모가 없어요."}
+
+
+def undelete(store, mid):
+    """최근 삭제된 항목에서 되살린다. 꺼내 묻던 것·읽던 것은 담아 둠으로 돌아온다."""
+    ensure(store)
+    _trash_ready(store)
+    r = store.q("SELECT * FROM trash_memos WHERE id=?", (int(mid),))
+    if not r:
+        return None
+    d = _json(r[0]["row"], {})
+    cols = [c[1] for c in store.q("PRAGMA table_info(memos)")]
+    d = {k: v for k, v in d.items() if k in cols}
+    if d.get("state") == "out":
+        d["state"] = "kept"
+    d.update(out_thread=None, fresh=0, remind=None, updated=_now())
+    with _lock:
+        if store.q("SELECT 1 FROM memos WHERE id=?", (int(mid),)):      # 그 번호를 새 메모가 쓰고 있으면 새 번호로
+            d.pop("id", None)
+        keys = list(d.keys())
+        new_id = store.x("INSERT INTO memos(%s) VALUES(%s)" % (",".join(keys), ",".join("?" * len(keys))), tuple(d[k] for k in keys))
+        new_id = d.get("id") or new_id
+        store.x("DELETE FROM trash_memos WHERE id=?", (int(mid),))
+    _log(store, new_id, "되살리셨어요.")
+    _bump(store)
+    _wake.set()
+    return {"ok": True, "id": new_id, "item": public(store, row(store, new_id)), "say": "되살렸어요."}
+
+
+def _left_days(at):
+    return max(0, TRASH_DAYS - int((_now() - (at or 0)) // 86400))
+
+
+def trash_list(store):
+    """최근 삭제된 항목에 보일 메모들. 30일 지난 것은 이때 실제로 지운다."""
+    _trash_ready(store)
+    store.x("DELETE FROM trash_memos WHERE deleted_at<?", (_now() - TRASH_DAYS * 86400,))
+    return [{"id": r["id"], "title": r["title"] or "메모", "kind": r["kind"] or "", "deleted_at": r["deleted_at"], "left_days": _left_days(r["deleted_at"])}
+            for r in store.q("SELECT id, title, kind, deleted_at FROM trash_memos ORDER BY deleted_at DESC LIMIT 300")]
+
+
+def trash_purge(store, mid=None):
+    """완전히 지우기(되살릴 수 없음). mid 가 없으면 지운 메모 모두. 붙인 파일은 작업 폴더에 그대로 둔다. → 지운 수"""
+    _trash_ready(store)
+    if mid is None:
+        n = store.q("SELECT COUNT(*) n FROM trash_memos")[0]["n"]
+        store.x("DELETE FROM trash_memos")
+        return n
+    if not store.q("SELECT 1 FROM trash_memos WHERE id=?", (int(mid),)):
+        raise KeyError(mid)
+    store.x("DELETE FROM trash_memos WHERE id=?", (int(mid),))
+    return 1
 
 
 def later(store, mid):
-    """더 두기: 다시 담아 두고, 사정이 바뀔 때까지 묻지 않는다."""
+    """나중에: 다시 담아 두고, 사정이 바뀔 때까지 묻지 않는다."""
     m = row(store, mid)
     if not m or m.get("state") != "out":
         return None
     sit = situation(store, m)
     store.x("UPDATE memos SET state='kept', later_at=?, later_n=IFNULL(later_n,0)+1, later_sig=?, out_thread=NULL, updated=? WHERE id=?",
             (_now(), json.dumps({"grp_n": sit["grp_n"], "date_hit": sit["date_hit"]}), _now(), int(mid)))
-    _log(store, mid, "더 두기로 하셨어요. 사정이 바뀌면 다시 여쭤볼게요.")
+    _log(store, mid, "나중에 보기로 하셨어요. 사정이 바뀌면 다시 여쭤볼게요.")
     _hide_thread(store, m.get("out_thread"))
     _tune_add(store, 5)
     _bump(store)
@@ -1203,14 +1435,14 @@ def fold(store, mid, on=True):
         if m.get("state") == "folded":
             return {"ok": True, "item": public(store, m)}
         store.x("UPDATE memos SET state='folded', archived=1, fresh=0, out_thread=NULL, updated=? WHERE id=?", (_now(), int(mid)))
-        _log(store, mid, "접어 두셨어요.")
+        _log(store, mid, "보관하셨어요.")
         if m.get("state") == "out":
             _hide_thread(store, m.get("out_thread"))
     else:
         if m.get("state") != "folded":
             return {"ok": True, "item": public(store, m)}
         store.x("UPDATE memos SET state=?, archived=0, updated=? WHERE id=?", (_unfolded(m), _now(), int(mid)))
-        _log(store, mid, "다시 꺼내 두셨어요.")
+        _log(store, mid, "다시 담으셨어요.")
     _bump(store)
     return {"ok": True, "item": public(store, row(store, mid))}
 
@@ -1276,7 +1508,7 @@ def adopt_found(store, it):
         return mid
     think = {"gist": _one(it.get("why"), 500), "line": "", "where": "아직 없어요", "step": _one(it.get("apply"), 200), "old": True}
     store.x("UPDATE memos SET state='kept', origin='found', think=?, fresh=0, ponder_n=0, archived=0, log=? WHERE id=?",
-            (json.dumps(think, ensure_ascii=False), json.dumps([{"at": _now(), "text": "plop 이 찾아서 보관하셨어요."}], ensure_ascii=False), mid))
+            (json.dumps(think, ensure_ascii=False), json.dumps([{"at": _now(), "text": "plop 이 찾아 온 것을 담으셨어요."}], ensure_ascii=False), mid))
     store.changed()
     return mid
 
@@ -1522,11 +1754,26 @@ def install(srv):
             return need(add_note(store, mid, d.get("text"), files=saved(d)), 400, "덧붙일 글을 보내 주세요.")
         if what == "seen":
             return need(seen(store, mid))
+        if what == "delete":
+            return need(delete(store, mid))
+        if what == "undelete":
+            return need(undelete(store, mid), 404, "최근 삭제된 항목에 없어요.")
+        if what == "unapply":
+            return need(unapply(store, worker, mid))
+        if what == "unremind":
+            return need(unremind(store, mid))
+        if what == "edit":
+            return need(edit(store, mid, title=d.get("title"), text=d.get("text")))
         return need(relook(store, mid), 409, "다시 볼 수 없는 메모예요.")
+
+    def r_clear(h, qs):
+        d = h.body() or {}
+        return need(delete_many(store, d.get("state")))
 
     srv.ROUTES[:0] = [(r"/memos", "GET", r_list), (r"/memos", "POST", r_add), (r"/memos/(\d+)", "GET", r_get),
                       (r"/memos/(\d+)/files/(\d+)", "GET", r_file),
-                      (r"/memos/(\d+)/(apply|later|fold|unfold|archive|restore|note|seen|relook)", "POST", r_act)]
+                      (r"/memos/clear", "POST", r_clear),
+                      (r"/memos/(\d+)/(apply|later|fold|unfold|archive|restore|note|seen|relook|delete|undelete|unapply|unremind|edit)", "POST", r_act)]
 
     def loop():
         time.sleep(float(os.environ.get("HUB_MEMO_WAIT") or 40))

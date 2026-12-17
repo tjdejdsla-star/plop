@@ -182,8 +182,8 @@ check("기준을 넘은 하나를 꺼냄", got == m1, got)
 r = memo.row(st, m1)
 p = flow.phase(st, dispatch.thread(st, r["out_thread"]))
 check("꺼낸 줄은 내 차례, need.kind=memo", r["state"] == "out" and p["phase"] == "me" and p["need"]["kind"] == "memo" and p["need"]["memo"] == m1, p)
-check("단추는 AI에게 맡기기·내일 알려 주기·더 두기 (822)", [(a["id"], a["label"], a["call"]["path"]) for a in p["need"]["acts"]]
-      == [("apply", "AI에게 맡기기", "/memos/%d/apply" % m1), ("remind", "내일 알려 주기", "/memos/%d/apply" % m1), ("later", "더 두기", "/memos/%d/later" % m1)], p["need"]["acts"])
+check("단추는 AI에게 맡기기·나중에·내일 알려 주기 (둘만 그리는 화면에서도 미루기가 보이게)", [(a["id"], a["label"], a["call"]["path"]) for a in p["need"]["acts"]]
+      == [("apply", "AI에게 맡기기", "/memos/%d/apply" % m1), ("later", "나중에", "/memos/%d/later" % m1), ("remind", "내일 알려 주기", "/memos/%d/apply" % m1)], p["need"]["acts"])
 check("묻는 말과 까닭", "도구 하나를 더해 볼까요" in p["need"]["text"] and p["need"]["sub"] == "어제 한도로 받아 둔 말이 쌓였어요.", p["need"])
 check("그 프로젝트에 줄이 열림", dispatch.thread(st, r["out_thread"])["project"] == "plop" and dispatch.thread(st, r["out_thread"])["title"].startswith("한도 끝난 날"))
 check("가벼운 inbox 후보에도", r["out_thread"] in [x["id"] for x in flow._candidates(st)])
@@ -192,13 +192,13 @@ check("하나를 묻는 동안 또 꺼내지 않음", memo.calm(st) == "이미 �
 b = memo.brief(st)
 check("state.memos.out 에 꺼낸 메모", b["out"] == m1 and b["apply_n"] == 1, b)
 
-print("5. 더 두기")
+print("5. 나중에")
 tid_out = r["out_thread"]
 res = memo.later(st, m1)
 r = memo.row(st, m1)
 check("다시 담아 둠, 꺼냈던 줄은 거둠", res["ok"] and r["state"] == "kept" and r["later_n"] == 1 and dispatch.thread(st, tid_out)["state"] == "hidden", r)
 check("눈높이가 올라감", memo._tune(st) == 5)
-check("기록에 남음", "더 두기로 하셨어요" in json.loads(r["log"])[-1]["text"])
+check("기록에 남음", "나중에 보기로 하셨어요" in json.loads(r["log"])[-1]["text"])
 st.set(memo.OUT, None)
 check("사정이 그대로면 다시 묻지 않음", memo.why_not(st, r)[0] == "later" and memo.try_out(st) is None, memo.why_not(st, r))
 made_max = st.q("SELECT MAX(created) c FROM threads WHERE project='plop' AND state!='hidden'")[0]["c"]
@@ -262,7 +262,7 @@ res = linkmemo.handle_command(st, w, {"op": "add", "text": "말로 적는 메모
 check("말로 적은 메모도 같은 길", res["say"] == "담아 뒀어요." and res["extra"]["memo"]["id"])
 mid = memo.adopt_found(st, {"url": "https://developer.apple.com/x", "title": "Xcode 공식 문서", "why": "빌드가 느릴 때 볼 만해요", "apply": "빌드 설정 살펴보기"})
 r = memo.row(st, mid)
-check("찾아 둔 것의 보관은 메모로", r["origin"] == "found" and r["state"] == "kept" and "보관하셨어요" in json.loads(r["log"])[0]["text"], r)
+check("찾아 둔 것의 보관은 메모로", r["origin"] == "found" and r["state"] == "kept" and "찾아 온 것을 담으셨어요" in json.loads(r["log"])[0]["text"], r)
 
 print("9. 찾아 둔 것(suggest)과 합치기")
 import suggest  # noqa: E402

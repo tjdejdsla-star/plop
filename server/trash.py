@@ -20,8 +20,10 @@ API
                                           "threads": [{id, title, project, deleted_at, left_days, project_gone}]}
   GET  /threads/<id>/delete-info       → {"id", "title", "running": n}  (지우기 전 확인 문구용: 도는 일이 있으면 알려 주기)
   GET  /projects/delete-info?name=     → {"name", "threads": n, "running": n}
-  POST /trash/purge {"thread": id} | {"project": name} | {"all": true}
-                                       → {"ok", "threads": n, "projects": n}  (되살릴 수 없음, 최근 삭제된 항목에 있는 것만)
+  POST /trash/purge {"thread": id} | {"project": name} | {"memo": id} | {"all": true}
+                                       → {"ok", "threads": n, "projects": n, "memos": n}  (되살릴 수 없음, 최근 삭제된 항목에 있는 것만)
+  메모(memo.py 가 지운 것)도 GET /trash 의 "memos": [{id, title, kind, deleted_at, left_days}] 로 함께 보인다.
+  지우기·되살리기는 POST /memos/<id>/delete · /memos/<id>/undelete.
 server.py 에는 install 한 줄만 붙인다(없거나 잘못돼도 plop 은 그대로 돈다).
 """
 from __future__ import annotations
@@ -127,10 +129,29 @@ def _purge_thread_rows(store, tid):
     store.x("DELETE FROM threads WHERE id=?", (int(tid),))
 
 
-def purge(store, thread=None, project=None, everything=False):
+def _memo():
+    try:
+        import memo
+        return memo
+    except Exception as e:
+        oops.note(e)
+        return None
+
+
+def purge(store, thread=None, project=None, everything=False, memo=None):
     """'최근 삭제된 항목'의 '완전히 지우기'. 그 목록에 있는 것만 지운다(되살릴 수 없음)."""
     ensure(store)
-    n_t = n_p = 0
+    n_t = n_p = n_m = 0
+    if memo is not None:
+        mm = _memo()
+        if mm is None:
+            raise KeyError(memo)
+        n_m = mm.trash_purge(store, int(memo))
+        _bump()
+        store.changed()
+        return {"ok": True, "threads": 0, "projects": 0, "memos": n_m}
+    if everything and _memo() is not None:
+        n_m = _memo().trash_purge(store)
     with _lock:
         if everything:
             tids = [r["id"] for r in store.q("SELECT id FROM threads WHERE deleted_at IS NOT NULL AND state='hidden'")]
@@ -156,7 +177,7 @@ def purge(store, thread=None, project=None, everything=False):
             n_t += 1
     _bump()
     store.changed()
-    return {"ok": True, "threads": n_t, "projects": n_p}
+    return {"ok": True, "threads": n_t, "projects": n_p, "memos": n_m}
 
 
 # ------------------------------------------------------------ 줄
@@ -339,7 +360,12 @@ def listing(store):
                         "deleted_at": t["deleted_at"], "left_days": _left(t["deleted_at"]),
                         "project_gone": bool((t.get("project") or t.get("cand")) and
                                              store.q("SELECT 1 FROM trash_projects WHERE name=? AND purged=0", (t.get("project") or t.get("cand"),)))})
-    return {"days": KEEP_DAYS, "projects": projects, "threads": threads, "purge": True}
+    memos = []
+    try:
+        memos = _memo().trash_list(store) if _memo() is not None else []
+    except Exception as e:
+        oops.note(e)
+    return {"days": KEEP_DAYS, "projects": projects, "threads": threads, "memos": memos, "purge": True}
 
 
 # ------------------------------------------------------------ state 에서 빼기
@@ -446,11 +472,13 @@ def install(store, worker, routes, bad):
                 return purge(store, project=b.get("project"))
             if b.get("thread") is not None:
                 return purge(store, thread=int(b.get("thread")))
+            if b.get("memo") is not None:
+                return purge(store, memo=int(b.get("memo")))
         except KeyError:
             raise bad(404, "최근 삭제된 항목에 없어요.")
         except (TypeError, ValueError) as e:
             raise bad(400, str(e) or "줄 번호가 이상해요.")
-        raise bad(400, "무엇을 지울지 알려 주세요(thread·project·all).")
+        raise bad(400, "무엇을 지울지 알려 주세요(thread·project·memo·all).")
 
     routes.append((r"/threads/(\d+)/delete", "POST", r_del))
     routes.append((r"/threads/(\d+)/restore", "POST", r_res))

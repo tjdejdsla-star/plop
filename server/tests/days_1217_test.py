@@ -71,7 +71,7 @@ try:
     it = call("/capture", {"text": "내일 오후 3시에 치과"})[1]["schedule"][0]
     call("/agent/today", {"agent": "desk", "day": k(1), "events": [{"title": "회의", "time": "10:00"}]})
     A = {a["agent"]: a for a in call("/days?from=%s&to=%s" % (k(1), k(1)))[1]["days"][0]["agents"]}
-    check("plop 일정과 에이전트 일정이 같은 꼴로", A["plop"]["events"] == [{"title": "치과", "sched": it["id"], "time": "15:00"}] and A["desk"]["events"][0]["title"] == "회의")
+    check("plop 일정과 에이전트 일정이 같은 꼴로", A["plop"]["events"] == [{"title": "치과", "sched": it["id"], "live": True, "time": "15:00"}] and A["desk"]["events"][0]["title"] == "회의")
     c, r = call("/schedule/%d" % it["id"], {"when": "모레 4시"})
     check("때를 고치면 달력도", c == 200 and r["item"]["event"] == {"title": "치과", "day": k(2), "time": "16:00"} and r["item"]["next"][11:16] == "15:30")
     c, r = call("/schedule/%d" % it["id"], {"text": "치과 검진"})

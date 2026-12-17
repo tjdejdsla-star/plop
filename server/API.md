@@ -1058,7 +1058,7 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - POST /projects/delete {"name"} → {"ok", "name", "threads", "stopped", "until"}
 - POST /projects/restore {"name"} → {"ok", "name", "threads"}
 - GET  /projects/delete-info?name= → {"name", "threads", "running", "exists"}
-- GET  /trash → {"days": 30, "projects": [{name, about, threads, deleted_at, left_days}], "threads": [{id, title, project, deleted_at, left_days, project_gone}]}
+- GET  /trash → {"days": 30, "projects": [{name, about, threads, deleted_at, left_days}], "threads": [{id, title, project, deleted_at, left_days, project_gone}], "memos": [{id, title, kind, deleted_at, left_days}]}
 
 
 ## 덮어쓰기 지킴 (guard-1203, 2026-12-03)
@@ -1104,8 +1104,8 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - `POST /memos` `{url?, text?, title?, summary?, intent?, program?, action?, apply_plan?, proposals?, tags?, pinned?, analyze?:bool}` → `{ok, item, updated?}` (또는 `analyze:true` 이면 `{ok, analyzing:true, capture}`)
 - `POST /memos/:id` `{title?, summary?, intent?, program?, action?, apply_plan?, proposals?, tags?, pinned?, archived?}` → `{ok, item}`
 - `POST /memos/:id/apply` `{program?, line?, note?, proposal_index?}` → `{ok, item, jobs:[...], say}` (선택한 적용 제안 번호 또는 지정 내용으로 현재 프로그램 적용 일을 맡기고 메모에 진행 상태 기록)
-- `POST /memos/:id/archive` `{}` → `{ok, item}` (보관함으로 옮김, 영구 삭제 안 함)
-- `POST /memos/:id/restore` `{}` → `{ok, item}` (보관함에서 되살림)
+- `POST /memos/:id/archive` `{}` → `{ok, item}` (보관. 지우지 않음. `/fold` 와 같음)
+- `POST /memos/:id/restore` `{}` → `{ok, item}` (다시 담기. `/unfold` 와 같음)
 - 말로 바로 꺼내 쓰기(AI 호출 없음): "메모 보여 줘", "적용 제안 보여 줘", "메모에서 ○○ 찾아 줘", "3번 메모 보여 줘", "3번 메모 2번 제안 적용해 줘", "방금 링크 1번 제안 적용해 줘", "3번 메모 적용해 줘", "방금 링크 plop에 적용해 줘", "메모: 내용", "3번 메모 지워 줘", "메모 되돌려 줘".
 - 대화·일 처리 시 질문과 관련된 저장 메모와 적용 제안이 `[저장해 둔 링크·메모]`로 자동 첨부됩니다.
 
@@ -1187,13 +1187,22 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - `POST /memos {text}` 담기(링크면 링크마다 하나, 최대 6) → `{ok, item, items, say, again}`. 같은 링크를 또 보내면 새로 만들지 않고 `again: true`.
 - `GET /memos/<n>` → `{item}` · `POST /memos/<n>/seen` 새 생각 고리 끄기(메모를 열 때)
 - `POST /memos/<n>/apply {note?, line?}` 적용하기: '해 본다면' 한 걸음을 일로 맡긴다. 꺼낸 것이면 그 줄에 붙는다 → `{ok, item, jobs, thread, say}`
-- `POST /memos/<n>/later` 더 두기(꺼낸 것만): 다시 담아 두고 사정이 바뀔 때까지 묻지 않는다. 꺼내며 연 줄은 거둔다. 아니면 409
-- `POST /memos/<n>/fold` 접어 두기 · `/unfold` 다시 꺼내 두기(예전 `/archive`·`/restore` 도 같다)
+- `POST /memos/<n>/later` 나중에(꺼낸 것만): 다시 담아 두고 사정이 바뀔 때까지 묻지 않는다. 꺼내며 연 줄은 거둔다. 아니면 409
+- `POST /memos/<n>/fold` 보관 · `/unfold` 다시 담기(예전 `/archive`·`/restore` 도 같다). 적용했던 메모를 다시 담으면 적용함으로 돌아간다
+- 메모 점검 1217(화면 낱말: 담아 둠 · 찾아 온 것 · 적용함 · 보관, 꺼낸 카드는 "plop 의 제안", 단추는 AI에게 맡기기 · 나중에 · 내일 알려 주기)
+  - `POST /memos/<n>/apply {to: "remind"}` 내일 알려 주기: 메모는 담아 둔 채(state kept) 알림만 건다. 메모에 `remind: {line, day, sched}` 가 붙고 두 번 누르면 `{ok: false, why}`
+  - `POST /memos/<n>/unremind` 걸어 둔 알림 취소 · `POST /memos/<n>/unapply` 적용 되돌리기(아직 시작 안 한 일은 그만두고 담아 둠으로, 적용한 메모가 아니면 400)
+  - `POST /memos/<n>/edit {title?, text?}` 글 고치기(text 는 직접 적은 메모의 글·링크 메모면 함께 적은 말. 글이 바뀌면 plop 이 다시 본다)
+  - `POST /memos/<n>/delete` 삭제(최근 삭제된 항목으로, 30일) · `POST /memos/<n>/undelete` 되살리기 · `POST /memos/clear {state: "folded"}` 보관한 메모 한꺼번에 삭제 → `{ok, n, say}`
+  - 지운 메모는 `GET /trash` 의 `memos: [{id, title, kind, deleted_at, left_days}]`, 완전히 지우기는 `POST /trash/purge {memo: id}`(`{all: true}` 에도 들어간다)
+  - 찾아 온 것: `GET /suggest` 에 `hidden`(관심 없음으로 넘긴 것, 최근 20) · `POST /suggest/<id>/unhide` 관심 없음 되돌리기
+  - 일정: `GET /days` 의 plop 일정은 `{title, sched, live, time?}`. `live` 면 `POST /schedule/<sched> {text?, when?}` 로 이름·때를 고치고 `/schedule/<sched>/cancel` 로 지운다
 - `POST /memos/<n>/note {text}` 생각 덧붙이기(plop 이 그 말을 넣어 다시 본다) · `POST /memos/<n>/relook` 지금 다시 보게 하기
 - 붙이기(플롭-526): `POST /memos` 와 `POST /memos/<n>/note` 에 `files: [{type, data(base64), name?}]`(/capture 와 같은 꼴·같은 크기 규칙). 대화창과 같은 `_AI작업실/첨부/날짜/` 에 저장하고 메모의 `files` 에 둔다. 글 없이 붙인 것만 보내도 된다(제목은 "사진 1장" 처럼). 받지 않는 형식은 415.
   `GET /memos/<n>/files/<i>` 붙인 것 하나(Range 됨). 자리는 표에서만 꺼내고 첨부 폴더 밖이면 404. 한글·워드처럼 볼 수 없는 문서는 내려받기로 준다.
 - 줄의 `need.kind = "memo"`: `{text: 묻는 말, sub: 지금인 까닭, note: "쓸 곳 · 드는 품", memo: 메모 id, ref: "memo:<n>",
-  acts: [{id: "apply", label: "적용하기", call: {path: "/memos/<n>/apply", body: {}}}, {id: "later", label: "더 두기", call: {path: "/memos/<n>/later", body: {}}}]}`
+  acts: [{id: "apply", label: "AI에게 맡기기", call: {path: "/memos/<n>/apply", body: {to: "task"}}}, {id: "later", label: "나중에", call: {path: "/memos/<n>/later", body: {}}}, {id: "remind", label: "내일 알려 주기", call: {path: "/memos/<n>/apply", body: {to: "remind"}}}]}`
+  (몸으로 하는 걸음이면 내일 알려 주기 · 나중에 둘. 단추를 둘만 그리는 화면도 앞의 둘로 고를 수 있게 이 차례로 준다)
   푸시는 내 차례 한 번(`nid: "memo-<n>"`, `open: "thread:<줄>"`).
 - `state.memos = {n: 담아 둔 수, out: 꺼낸 메모 id|null, fresh: 새 생각 수, reading: 읽는 중 수, apply_n, recent_at}`
   서랍 '메모' 줄의 방울: out 이 있으면 가득, reading>0 이면 숨 쉼, fresh>0 이면 고리, 아니면 작은 점.

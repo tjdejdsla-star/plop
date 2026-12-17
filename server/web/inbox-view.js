@@ -163,7 +163,7 @@ const inboxSending=new Set(), inboxMarking=new Set();
 function inboxMessageHTML(item){
   const {m,key,stamp,todo,suggest}=item, id=+m.id;
   const {title,detail}=inboxCopy(m);
-  const name=todo?'확인할 것':suggest?'찾아 둔 것':(D.agents||[]).find(a=>a.id===m.agent)?.label||m.agent||'plop';
+  const name=todo?'확인할 것':suggest?'찾아 온 것':(D.agents||[]).find(a=>a.id===m.agent)?.label||m.agent||'plop';
   const busy=inboxSending.has(id);
   const time=item.kind==='report'?stamp.slice(11,16):stamp.slice(5,16);
   const actions=[];

@@ -530,6 +530,10 @@ class Scheduler:
         if not r or r["status"] not in ("on", "paused", "missed"):
             return "%d번 예약은 없어요.\n%s" % (sid, self.list_text())
         name = lambda: "%d번 예약(%s)" % (sid, "하루 정리" if r["kind"] == "daily" else rules.tidy(r["text"]))
+        ev = (json.loads(r["rule"] or "{}") or {}).get("event")
+        if ev and act == "cancel":      # 사람이 가는 약속(keep.py 가 적은 일정)은 예약이 아니라 일정이라고 부른다
+            self.set_status(sid, "cancelled")
+            return "일정(%s)을 지웠어요." % ev.get("title")
         if act == "cancel":
             self.set_status(sid, "cancelled")
             return name() + "을 지웠어요."
