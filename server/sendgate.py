@@ -45,15 +45,20 @@ def _files(cmd, wd, was=None):
     except ValueError:
         words = [w.strip("'\"") for w in re.findall(r"[;|&<>()\n]+|[^\s;|&<>()]+", line)]
     out, dark, here = [], False, was or wd or os.getcwd()
-    osa = any(os.path.basename(w) == "osascript" for w in words)
+    # osa: 명령에 나오는 파일을 모두 읽어 본다(osascript 를 쓰거나, 파일을 bash·python 에 흘려 넣어 돌릴 때)
+    osa = any(os.path.basename(w) == "osascript" for w in words) or bool(re.search(r"\|\s*(?:\S*/)?(?:bash|sh|zsh|python3?|node|ruby|perl)(?:\s+-)?\s*(?:$|[\n;&|)])", line))
     run, prev = True, ""   # run: 지금 낱말이 돌릴 것의 자리(명령 맨 앞이거나 돌리는 프로그램 바로 뒤)
     seen, left = set(), BIG
     for w in words:
         if w and not w.strip(";|&<>()\n"):
-            run, prev = True, w
+            run, prev = w not in (">", ">>", ">&", "&>", ">|"), w   # 적어 넣을 파일은 돌리는 것이 아니다
             continue
         if prev == "cd":
             here = os.path.normpath(os.path.join(here, os.path.expanduser(w)))
+        if w in ("--pre", "-exec", "-execdir", "xargs") or w.startswith("--pre="):   # 다음 낱말을 돌리는 것
+            run, prev, w = True, "", w[6:]
+            if not w or w[0] not in "./~":
+                continue
         script = run and prev == "osascript"
         at, name = run, os.path.basename(w)
         if prev == "osascript" and (w.startswith("-") and len(w) > 1 or w in ("JavaScript", "AppleScript")):   # 옵션 뒤에도 돌릴 파일 자리
@@ -62,7 +67,7 @@ def _files(cmd, wd, was=None):
             continue
         prev = name
         if run and (name in RUNNERS or w.startswith("-") or re.match(r"\w+=", w)):
-            run = w not in ("-e", "-c", "-m")
+            run = w not in ("-e", "-c", "-m", "-")
             continue
         run = False
         if not (at or osa) or not w or len(w) > 500:
@@ -100,43 +105,60 @@ def _front():
         return ""
 
 
-KIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "newapp", "newapp.sh")
-LOOK = re.compile(r"\s*(?:git|grep|rg|cat|ls|head|tail|wc|stat|sed -n)\b[^;|&>`$\n]*$")   # 보기만 하는 명령 하나
+KIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "newapp")
+MARK = "publish|unpublish)"   # newapp.sh 속 올리기 갈래. 이름을 바꾼 사본이나 바로가기로 돌려도 이것으로 알아본다
+LOOK = re.compile(r"\s*(?:git\s+(?:status|log|show|diff|add|commit)|grep|rg|cat|ls|head|tail|wc|stat)\b(?!.*--(?:pre|output|ext-diff)\b)[^;|&<>`$\n]*$")   # 보기만 하는 명령 하나
 
 
-def web_dir(data):
-    """누구나 여는 주소로 보이는 폴더(data/newapp.env 의 WEB_DIR). 안 정했으면 ''."""
-    try:
-        with open(os.path.join(data, "newapp.env"), encoding="utf-8") as f:
-            got = re.findall(r"""^\s*WEB_DIR=["']?([^"'\n]+)""", f.read(), re.M)
-    except OSError:
-        return ""
-    return os.path.realpath(os.path.expandvars(os.path.expanduser(got[-1]))) if got else ""
+def web_dirs(data):
+    """누구나 여는 주소로 보이는 폴더(newapp.sh 가 읽는 설정 파일들의 WEB_DIR). 적힌 그대로의 자리 목록."""
+    out = []
+    for p in (os.path.join(KIT, "config.env"), os.path.join(data, "newapp.env"), os.environ.get("NEWAPP_CONFIG") or ""):
+        try:
+            with open(p, encoding="utf-8") as f:
+                out += re.findall(r"""^\s*(?:export\s+)?WEB_DIR=["']?([^"'\n]+)""", f.read(), re.M)
+        except OSError:
+            continue
+    return [os.path.abspath(os.path.expandvars(os.path.expanduser(x.strip()))) for x in out]
+
+
+def _within(path, roots):
+    """path 가 그 폴더 안인가. 바로가기·대소문자·한글 풀어쓰기가 달라도 같은 폴더면 안이다."""
+    for p in {os.path.abspath(path), os.path.realpath(path)}:
+        while True:
+            for r in roots:
+                if p == r or os.path.exists(p) and os.path.exists(r) and os.path.samefile(p, r):
+                    return True
+            if p == os.path.dirname(p):
+                break
+            p = os.path.dirname(p)
+    return False
 
 
 def posts(name, ti, data, wd=None, job=None):
-    """만든 것을 누구나 여는 주소로 올리는 동작이면 True: newapp.sh publish(스크립트 속까지), 그 폴더에 바로 쓰기."""
-    root, ti = web_dir(data), ti if isinstance(ti, dict) else {}
-    if not root:
-        return False   # 올릴 곳이 없으면 올라가지 않는다
+    """만든 것을 누구나 여는 주소로 올리는 동작이면 True: newapp.sh publish(스크립트 속까지), 그 폴더에 바로 쓰기.
+    shortcut: 일부러 글자를 쪼개 숨긴 명령은 못 본다. 완전히 막으려면 올리는 폴더를 다른 사용자 것으로 두어야 한다."""
+    roots, ti = web_dirs(data), ti if isinstance(ti, dict) else {}
     if name != "Bash":
         p = ti.get("file_path") or ti.get("notebook_path")
-        return name in ("Write", "Edit", "MultiEdit", "NotebookEdit") and bool(p) and os.path.realpath(os.path.join(wd or "", os.path.expanduser(str(p)))).startswith(root + os.sep)
+        return name in ("Write", "Edit", "MultiEdit", "NotebookEdit") and bool(p) and _within(os.path.join(wd or "", os.path.expanduser(str(p))), roots)
     cmd = str(ti.get("command") or "")
     if LOOK.match(cmd):
         return False
     if len(cmd) > LONG:
         return True
     inside, _, here = _files(cmd, wd, _cwd.get(job))
+    kit = MARK in inside
     try:
-        with open(KIT, encoding="utf-8") as f:
+        with open(os.path.join(KIT, "newapp.sh"), encoding="utf-8") as f:
             inside = inside.replace(f.read(), "")   # 도구 자신에는 올리기가 늘 들어 있다
     except OSError:
         pass
     text = re.sub(r"[\\'\"]", "", (cmd + "\n" + inside).replace("\\\n", " "))
-    if re.search(r"newapp", text) and re.search(r"(?<!un)publish\b", text):
+    if (kit or "newapp" in text) and re.search(r"(?<!un)publish\b|newapp\.sh\s+[$`]", text):
         return True
-    return bool(re.search(r"\bWEB_DIR\b|(?:^|[\s/=])" + re.escape(os.path.basename(root)) + r"(?=[/\s;]|$)", text)) or (str(here) + os.sep).startswith(root + os.sep)
+    names = "|".join(re.escape(os.path.basename(x)) for r in roots for x in {r, os.path.realpath(r)})
+    return bool(re.search(r"\bWEB_DIR\b" + (r"|(?:^|[\s/=])(?:" + names + r")(?=[/\s;]|$)" if names else ""), text, re.I)) or _within(str(here), roots)
 
 
 def sends(cmd, wd=None, job=None, front=_front):
@@ -151,10 +173,10 @@ def sends(cmd, wd=None, job=None, front=_front):
         return True
     text = cmd + "\n" + inside
     told = re.search(r"\btell\b|Application\s*\(", text) and TOLD.search(text)
-    if told and re.compile(r"\bsend\b", re.I).search(text, told.end()) and not re.match(r"\s*(?:git|grep|rg|cat|ls|head|tail|sed -n)\b[^;|&]*$", cmd):
+    if told and re.compile(r"\bsend\b", re.I).search(text, told.end()) and not LOOK.match(cmd):
         return True
     if not DRIVE.search(text):
-        return bool(inside and re.search(r"\bsmtplib\b|\bnodemailer\b|\bsendmail\b|\bshortcuts\s+run\b", inside) and re.match(r"\s*(?:\S+/)?(?:python3?|node|bash|sh|zsh|ruby|perl)\b", cmd))
+        return bool(re.search(r"\bsmtplib\b|\bnodemailer\b|\bsendmail\b|\bshortcuts\s+run\b", inside))
     hit = bool(APPS.search(text))
     if hit and job:
         _touched[job] = True
