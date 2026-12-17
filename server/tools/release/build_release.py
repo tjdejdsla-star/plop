@@ -26,6 +26,7 @@ SKIP_DIRS = {"data", "data-verify", "__pycache__", "tests", "tunnel", "profiles"
 SKIP_FILES = re.compile(r"(^\.git$|\.bak[^/]*$|\.pyc$|\.log$|^\.DS_Store$|^index-.*-보관\.html$|^단축어-열쇠\.|^검증하기\.command$"
                         r"|^build_release\.py$)")
 TEXT = re.compile(r"\.(py|md|html|js|mjs|css|json|txt|sh|command|swift|metal|yml|yaml|plist)$")
+MACHO = (b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")   # 실행 파일 첫 글자(한 종류, 여러 종류)
 HARD = r"@naver\.com|@gmail\.com|sk-ant-[A-Za-z0-9]|AIza[0-9A-Za-z_-]{20}|-----BEGIN [A-Z ]*PRIVATE KEY"
 
 
@@ -183,6 +184,12 @@ def make_app(top, ver, sign):
     run(["/bin/bash", os.path.join(HUB, "tools", "keyhelper", "build.sh"), "--release", os.path.join(res, "app", "bin", "plop-keyhelper"), "--sign", sign])
     shutil.move(tmp, os.path.join(os.path.dirname(top), ".build-%d" % os.getpid()))
     ts = ["--timestamp"] if sign.startswith("Developer ID") else []
+    for root, _, files in os.walk(os.path.join(res, "app")):   # 받아 둔 부품 속 실행 파일도 같은 서명이어야 공증을 통과한다
+        for p in (os.path.join(root, f) for f in files if f != "plop-keyhelper"):   # 위에서 이미 서명함
+            with open(p, "rb") as f:
+                if f.read(4) not in MACHO:
+                    continue
+            run(["/usr/bin/codesign", "--force", "--options", "runtime"] + ts + ["--sign", sign, p])
     run(["/usr/bin/codesign", "--force", "--options", "runtime"] + ts + ["--sign", sign, bundle])
     run(["/usr/bin/codesign", "--verify", "--strict", "--verbose=2", bundle])
     return bundle
