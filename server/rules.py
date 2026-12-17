@@ -429,6 +429,27 @@ def is_mine(text: str) -> bool:
     return False
 
 
+# 숫자로만 적은 날짜("12/24", "12.24.", "12/24(목)")를 "12월 24일"로 읽는다. 버전(2.0.1)·분수·단위가 붙은 수(1.5배)는 건드리지 않는다.
+_NUM_DATE = re.compile(r"(?<![\w./])(1[0-2]|0?[1-9])\s?([/.])\s?(3[01]|[12]\d|0?[1-9])\.?(?![\d./%])(\s?[(（][월화수목금토일][)）])?"
+                       r"(?!\s*(?:조각|정도|쯤|만큼|이상|이하|컵|스푼|큰술|작은술|배|개|명|번|점|퍼|프로|버전|판|kg|g|cm|mm|km|m|ml|l|gb|mb|인치|원|만|억|천|달러|시간|분|초|년|월|주|회|쪽|장|권|차|도)\b)", re.I)
+_DATE_CUE = re.compile(r"\s*(일|날|에|까지|부터|[월화수목금토일]요일|오전|오후|아침|점심|저녁|밤|낮|새벽|\d{1,2}\s*시)")
+_FRACTION = {(1, 2), (1, 3), (2, 3), (1, 4), (3, 4)}
+
+
+def _num_date(t: str) -> str:
+    def fix(m):
+        mo, sep, d = int(m.group(1)), m.group(2), int(m.group(3))
+        if d > (29 if mo == 2 else 30 if mo in (4, 6, 9, 11) else 31):
+            return m.group(0)
+        cue = bool(m.group(4) or _DATE_CUE.match(t[m.end():]))
+        if sep == "." and not (cue or m.start() == 0 or m.end() == len(t)):
+            return m.group(0)      # 점으로 적은 것은 문장 맨 앞·맨 끝이거나 뒤에 때 말이 올 때만 날짜로 본다
+        if sep == "/" and (mo, d) in _FRACTION and not cue:
+            return m.group(0)      # 1/2·3/4 같은 흔한 분수는 뒤에 때 말이 올 때만
+        return "%d월 %d일" % (mo, d)
+    return _NUM_DATE.sub(fix, t)
+
+
 def due(text: str, now=None):
     """내 할 일에 붙은 때 {"day": "YYYY-MM-DD", "time": "HH:MM" | None, "phrase": 읽은 말, "rest": 때를 뗀 글} 또는 None (v1.15).
     "3시에 책 반납" → 오늘(지났으면 내일) 15:00, "금요일까지 서류 제출" → 금요일, 시각 없음. 되풀이("매일 8시")는 할 일 때가 아니라 None."""
@@ -441,6 +462,7 @@ def due(text: str, now=None):
     t = " ".join(str(text or "").split())
     if len(t) < 3 or len(t) > 300:
         return None
+    t = _num_date(t)
     day0 = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(seconds=1)   # polish5-1210
     best = None
     for m in when._START.finditer(t):

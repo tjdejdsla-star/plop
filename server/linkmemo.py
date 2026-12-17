@@ -924,6 +924,7 @@ def save_memo(store, *, url="", kind=None, title="", source="", summary="", inte
                 return {"ok": False, "why": "비밀번호나 개인정보처럼 보이는 내용은 메모장에 적지 않아요."}
     if not u and not title and not summary:
         return {"ok": False, "why": "적어 둘 링크나 메모 내용이 비어 있어요."}
+    named = bool(title)      # 제목을 받아 왔는가. 안 받았으면 있던 제목을 주소로 덮지 않는다
     if not title:
         title = _one(summary or intent or source or u, 70)
 
@@ -952,7 +953,7 @@ def save_memo(store, *, url="", kind=None, title="", source="", summary="", inte
                 "action=?, apply_plan=?, proposals=?, tags=?, raw_notes=?, applied=?, talk_id=COALESCE(?, talk_id), "
                 "pinned=COALESCE(?, pinned), archived=0, updated=? WHERE id=?",
                 (
-                    u or existing["url"], k, title or existing["title"], source or existing["source"],
+                    u or existing["url"], k, (title if named else existing["title"]) or title, source or existing["source"],
                     summary or existing["summary"], intent or existing["intent"],
                     program if program != "" else existing["program"],
                     act if (act == "apply" or not existing.get("action")) else existing["action"],

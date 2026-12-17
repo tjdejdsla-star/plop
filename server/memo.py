@@ -113,6 +113,22 @@ def migrate(store):
                  json.dumps(log, ensure_ascii=False), d.get("updated") or _now(), d["id"]))
     if rows:
         store.changed()
+    if not store.get("memo_bare_titles"):      # 한 번: 제목이 주소뿐인 링크 메모는 읽어 둔 제목을 붙이고, 없으면 담아 둔 것만 다시 읽게 한다
+        n = 0
+        for r in store.q("SELECT id, url, source, title, state, think FROM memos WHERE IFNULL(url,'')<>''"):
+            d = dict(r)
+            if not _bare_title(d):
+                continue
+            t = _one(_json(d.get("think"), {}).get("title") or "", 100)
+            if t and not _bare_title(dict(d, title=t)):
+                store.x("UPDATE memos SET title=? WHERE id=?", (t, d["id"]))
+                n += 1
+            elif d.get("state") == "kept":
+                store.x("UPDATE memos SET redo=1, try_at=NULL WHERE id=?", (d["id"],))
+                n += 1
+        store.set("memo_bare_titles", {"n": n, "at": _now()})
+        if n:
+            store.changed()
 
 
 def _json(raw, default):
@@ -414,7 +430,7 @@ def capture(store, text, src="hub", talk_id=None, origin=None, files=None):
     say_part = _one(linkmemo._MEMO_SAVE_RE.sub(" ", linkmemo._URL_RE.sub(" ", body)), 600).strip(" .,:;")
     if len(say_part) < 2:
         say_part = ""
-    made, again, why = [], False, None
+    made, again, why, done = [], False, None, False
     now = _now()
     for u in (urls or [""]):
         nu = linkmemo.norm_url(u) if u else ""
@@ -432,9 +448,10 @@ def capture(store, text, src="hub", talk_id=None, origin=None, files=None):
             again = True
             m = row(store, mid)
             add = (" 덧붙인 말: " + say_part) if say_part and say_part not in (m.get("body") or "") else ""
-            store.x("UPDATE memos SET state=CASE WHEN state='folded' OR state IS NULL THEN 'kept' ELSE state END, archived=0, "
-                    "body=TRIM(IFNULL(body,'') || ?), redo=CASE WHEN state='applied' THEN 0 ELSE 1 END, try_at=NULL, updated=? WHERE id=?",
-                    ((" " + say_part) if add else "", now, mid))
+            st = _unfolded(m) if m.get("state") in ("folded", None) else m["state"]
+            done = done or st == "applied"
+            store.x("UPDATE memos SET state=?, archived=0, body=TRIM(IFNULL(body,'') || ?), redo=?, try_at=NULL, updated=? WHERE id=?",
+                    (st, (" " + say_part) if add else "", 0 if st == "applied" else 1, now, mid))
             _log(store, mid, "다시 보내셨어요." + add, now)
         else:
             store.x("UPDATE memos SET state='reading', origin=?, body=?, think=NULL, fresh=0, ponder_n=0, redo=0, tries=0, try_at=NULL, log=? WHERE id=?",
@@ -447,7 +464,9 @@ def capture(store, text, src="hub", talk_id=None, origin=None, files=None):
         attach(store, made[0], files)
     store.changed()
     _wake.set()
-    say = "전에 담아 둔 거예요. 다시 볼게요." if again and len(made) == 1 else "담아 뒀어요."
+    say = "담아 뒀어요."
+    if again and len(made) == 1:
+        say = "전에 담아서 이미 적용한 거예요." if done else "전에 담아 둔 거예요. 다시 볼게요."
     return {"ok": True, "items": [public(store, row(store, m)) for m in made], "say": say, "again": again}
 
 
@@ -792,7 +811,11 @@ def ponder(store, worker, mid):
     ring = changed and not old.get("old")      # 옛 메모장·보관에서 넘어온 것을 새 눈으로 처음 볼 때는 고리를 켜지 않는다(한꺼번에 수십 개가 켜지지 않게)
     title = th.get("title") or m.get("title") or ""
     # 제목은 방금 담은 링크(아직 제목이 없는 것)에만 붙인다. 직접 적은 메모, 이미 제목이 있는 메모, 못 연 링크는 그대로 둔다
-    keep_title = bool(m.get("title")) and (m.get("origin") == "note" or m["state"] != "reading" or th.get("read") == "none")
+    bare = _bare_title(m)
+    keep_title = not bare and (m.get("origin") == "note" or m["state"] != "reading" or th.get("read") == "none")
+    if bare and (_bare_title(dict(m, title=title)) or th.get("read") == "none"):      # 끝내 못 읽었으면 함께 적은 말을 제목으로
+        said = _one(_NOTE_SPLIT.split(m.get("body") or "")[0], 70).strip(" .,:;")
+        title = said if len(said) >= 2 else (m.get("title") or title)
     gid = _group(store, int(mid), th)
     store.x("UPDATE memos SET title=?, summary=?, program=?, apply_plan=?, think=?, state=CASE WHEN state='reading' THEN 'kept' ELSE state END, "
             "fresh=CASE WHEN ? THEN 1 ELSE fresh END, pondered_at=?, ponder_n=IFNULL(ponder_n,0)+1, "
@@ -830,6 +853,20 @@ def _moved_at(store, proj):
     r = store.q("SELECT MAX(updated) u, MAX(created) c FROM threads WHERE project=? AND state!='hidden' "
                 "AND id NOT IN (SELECT out_thread FROM memos WHERE out_thread IS NOT NULL)", (proj,))
     return (r[0]["u"] or 0, r[0]["c"] or 0) if r else (0, 0)
+
+
+_NOTE_SPLIT = re.compile(r"\n| 덧붙인 말: ")
+
+
+def _bare_title(m):
+    """제목이 비었거나 주소·사이트 이름뿐인가(instagram.com 처럼). 이런 제목은 읽은 제목으로 바꿔도 된다."""
+    t = str(m.get("title") or "").strip().lower()
+    if not t:
+        return True
+    u = str(m.get("url") or "").strip()
+    if not u:
+        return False
+    return t in {linkmemo.source_of(u), str(m.get("source") or "").strip().lower(), u.lower(), linkmemo.norm_url(u).lower()} or bool(re.fullmatch(r"(https?://)?[\w.-]+\.[a-z]{2,}(/\S*)?", t))
 
 
 def next_job(store):
@@ -1152,6 +1189,12 @@ def later(store, mid):
     return {"ok": True, "item": public(store, row(store, mid))}
 
 
+def _unfolded(m):
+    """접었던 메모가 돌아갈 자리. 적용한 적이 있으면 적용함, 아니면 담아 둠(다시 적용해 알림·일이 겹치지 않게)."""
+    ap = _json(m.get("applied"), {})
+    return "applied" if isinstance(ap, dict) and (ap.get("to") or ap.get("jobs") or ap.get("line")) else "kept"
+
+
 def fold(store, mid, on=True):
     m = row(store, mid)
     if not m:
@@ -1166,7 +1209,7 @@ def fold(store, mid, on=True):
     else:
         if m.get("state") != "folded":
             return {"ok": True, "item": public(store, m)}
-        store.x("UPDATE memos SET state='kept', archived=0, updated=? WHERE id=?", (_now(), int(mid)))
+        store.x("UPDATE memos SET state=?, archived=0, updated=? WHERE id=?", (_unfolded(m), _now(), int(mid)))
         _log(store, mid, "다시 꺼내 두셨어요.")
     _bump(store)
     return {"ok": True, "item": public(store, row(store, mid))}
@@ -1191,8 +1234,12 @@ def add_note(store, mid, text, files=None):
             return {"ok": False, "why": "비밀번호나 개인정보처럼 보이는 내용은 적을 수 없어요."}
     except Exception as _oops_e:
         oops.note(_oops_e)
+    back = m.get("state") == "folded" and _unfolded(m) == "kept"
     store.x("UPDATE memos SET body=TRIM(IFNULL(body,'') || ?), redo=1, try_at=NULL, updated=? WHERE id=?", ("\n" + t, _now(), int(mid)))
     _log(store, mid, _NOTE_HEAD + _one(t, 120), who="me", say=t)
+    if back:      # 접은 메모는 plop 이 다시 보지 않는다. 말을 덧붙였으면 다시 담아 두고 본다
+        store.x("UPDATE memos SET state='kept', archived=0 WHERE id=?", (int(mid),))
+        _log(store, mid, "덧붙이셔서 다시 담아 뒀어요.")
     attach(store, mid, files)
     store.changed()
     _wake.set()

@@ -111,6 +111,9 @@ def put(store, raw, src="hub", hint="", note="", now=None):
     got = memo.capture(store, words, src)
     if not got.get("items"):
         raise ValueError(got.get("say") or "적어 두지 못했어요.")
+    it = got["items"][0]
+    if not got.get("again") and not it.get("url") and title and title != it.get("title") and not note and not hint:
+        store.x("UPDATE memos SET title=? WHERE id=?", (title, int(it["id"])))      # "할 일: 빨래 돌리기" 는 제목만 "빨래 돌리기"로(적은 말은 그대로 둔다)
     return {"to": "memo", "title": title, "memo": got["items"][0]["id"], "say": "메모에 담았어요. %s" % title}
 
 

@@ -12978,7 +12978,7 @@ let mmBusy=false; function memoLoad(force){ if(mmBusy||(!force&&Date.now()-S.mem
     if(S.memos.some(x=>waited.has(x.id)&&!x.talkWait)) setTimeout(()=>{ for(const b of $$('.pg.mm .bd')) if(b.querySelector('.mtalk')) b.scrollTo({top:b.scrollHeight,behavior:'smooth'}); },500);   // 플롭-820: 답이 오면 그 자리까지(다시 그리면 맨 위로 가서 답이 안 보였다)
   },()=>{ mmBusy=false }) }
 function mMap(x,G,outId,out){ const ap=x.applied; return {id:+x.id,kind:x.kind||'web',kl:x.kind_label||'',src:x.source||'',title:x.title||'',url:x.url||'',state:(outId&&+outId===+x.id)?'out':(x.state||'kept'),origin:x.origin||'',line:x.line||'',
-  gist:x.gist||x.summary||'',where:x.where||'',cost:x.cost||'',block:x.block||'',step:x.step||x.apply_plan||'',say:x.say||'',p:(ap&&ap.program)||x.program||'',ask:(out&&outId&&+outId===+x.id&&(out.say||out.text||out.ask))||x.say||x.line||'',
+  gist:x.gist||x.summary||'',where:x.where||'',cost:x.cost||'',block:x.block||'',step:x.step||x.apply_plan||'',say:x.say||'',p:(ap&&ap.program)||x.program||'',ask:x.ask||(out&&outId&&+outId===+x.id&&(out.say||out.text||out.ask))||x.say||x.line||'',
   other:(x.proposals||[]).map(o=>({p:o.program||'',idea:o.idea||'',why:o.why||''})),log:(x.log||[]).filter(l=>!l.who).map(l=>({d:l.day||'',t:l.text||''})),talk:(x.talk||[]).map(t=>({me:t.me||'',re:t.re||'',d:t.day||''})),talkWait:!!x.talk_wait,talkStuck:!!x.talk_stuck,group:x.group&&G[x.group]?x.group:null,fresh:!!x.fresh,
   who:x.who||'ask',applied:ap?{st:/^(done|end|canceled)$/.test(ap.state||'')?'end':'run',thread:ap.line||'',tid:x.thread_id||null,to:ap.to||''}:null}; }
 let sgBusy=false; function sugLoad(force){ if(sgBusy||(!force&&Date.now()-S.sugAt<20000)) return; sgBusy=true;
@@ -14704,7 +14704,7 @@ function memoItems(){ const seg=S.memoSeg, q=S.q.trim().toLowerCase(); const inS
 const memoCnt=()=>({sug:S.sugs.length,kept:keptN(),applied:S.memos.filter(x=>x.state==='applied').length,folded:S.memos.filter(x=>x.state==='folded').length,past:S.memos.filter(x=>x.state==='applied'||x.state==='folded').length});
 const memoEmpty={sug:'새로 찾아 둔 것이 없어요<br>아침에 다시 찾아볼게요',kept:'링크를 보내거나 + 로 적어 보세요<br>읽어 보고 생각을 적어 둘게요',applied:'아직 적용한 메모가 없어요',folded:'접어 둔 메모가 없어요',past:'지난 메모가 없어요'};
 function memoRow(m,cur){ const right=m.state==='applied'&&m.applied&&m.applied.st==='run'?'하는 중':'';
-  return `<button class="row${cur?' cur':''}" data-act="pick" data-v="memo:${m.id}" data-mm="${m.id}"><span class="mk">${memoMark(m)}</span><span class="tx"><span class="tt">${esc(m.title||m.src||'메모')}</span><span class="lt">${m.state==='reading'?'읽고 있어요.':m.state==='applied'?`${esc(m.p||'plop')} 줄로 넘겼어요.`:esc(m.line||'')}</span></span><span class="src">${right}</span></button>`; }
+  return `<button class="row${cur?' cur':''}" data-act="pick" data-v="memo:${m.id}" data-mm="${m.id}"><span class="mk">${memoMark(m)}</span><span class="tx"><span class="tt">${esc(m.title||m.src||'메모')}</span><span class="lt">${m.state==='reading'?'읽고 있어요.':m.state==='applied'?(m.applied&&m.applied.to==='remind'?'알림으로 적어 뒀어요.':`${esc(m.p||'plop')} 줄로 넘겼어요.`):esc(m.line||'')}</span></span><span class="src">${right}</span></button>`; }
 function memoHTML(m){ if(S.memoSeg==='applied'||S.memoSeg==='folded') S.memoSeg='past'; const {items,out,q}=memoItems(), cnt=memoCnt(), msg=S.memoSeg, sel=selOf('memo'), qaddSlot=qadd('링크나 메모를 적어 두세요','memo');
   const head=LH('메모','',quickB('새로 적기')+srchB())+qaddSlot+tabs('mseg',msg,[['kept','담아 둠',''],['sug','제안',cnt.sug||''],['past','지난 것','']],'메모 칸');
   let list='';
