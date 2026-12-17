@@ -596,8 +596,10 @@ def bind_folder(path):
 
 
 def _wcapture(nxt, text, *a, **k):
-    m = FOLDER_ASK.search(" ".join(str(text or "").split())) if len(str(text or "")) < 400 else None
-    if not m or k.get("many"):
+    t = " ".join(str(text or "").split())
+    m = FOLDER_ASK.search(t) if len(str(text or "")) < 400 else None
+    # 앞에 시킨 일이 있으면("README 고쳐 줘. ~/p 에서 해 줘") 폴더 묶기로 삼키지 않고 일로 넘긴다(12-17 점검 높음 19)
+    if not m or k.get("many") or t[:m.start()].strip(" .,!~"):
         return nxt(text, *a, **k)
     try:
         name, made = bind_folder(m.group(1))
@@ -696,8 +698,8 @@ def img_bytes(jid, path, side):
         if s.get("kind", "git") != "git":
             continue
         o = s.get("origin") or ""
-        rel = os.path.relpath(path, o) if os.path.isabs(path) else path
-        if rel.startswith(".."):
+        rel = os.path.normpath(os.path.relpath(path, o) if os.path.isabs(path) else path)
+        if rel == ".." or rel.startswith(".." + os.sep) or os.path.isabs(rel):   # a/../../ 처럼 가운데 .. 로 자리 밖을 읽던 것(12-17 점검 중간)
             continue
         if s.get("state") in ("open", "held") and os.path.isdir(s.get("dir") or ""):
             if side == "after":

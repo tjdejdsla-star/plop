@@ -13,7 +13,7 @@
   확인 칸의 카드로 "이렇게 적용해 볼까요?" 하고 묻고(찾을 때는 하루 ask_max 개, 기본 1개. 더 알아봐 달라고 한 것은 늘),
   "적용하기"를 누르면 그 줄을 자료 주소와 함께 일로 맡긴다. 답은 예약 조각의 reply_hooks 로 받는다(일반 부탁으로 새지 않게).
   화면에서 바로 POST /suggest/:id/apply {line} 해도 같다. 맡긴 일의 진행은 제안의 applied.state(하는 중|끝남|안 됨)로 보인다.
-주소: GET /suggest, GET /suggest/page(한 장짜리 화면), POST /suggest/run, POST /suggest/:id/(open|keep|unkeep|hide|more|later),
+주소: GET /suggest(new·kept·hidden), GET /suggest/page(한 장짜리 화면), POST /suggest/run, POST /suggest/:id/(open|keep|unkeep|hide|unhide|more|later),
       POST /suggest/:id/apply {line?, note?}, POST /suggest/settings {on, at, n, ask_max}. state.suggest = {n, busy, on}.
 """
 from __future__ import annotations
@@ -397,8 +397,8 @@ def _note(store, n, by, fail):
 
 
 def _tell(store, got):
-    body = "새 제안 %d개를 찾았어요.\n" % len(got) + "\n".join("- " + g["title"] for g in got[:5])
-    card = {"v": 1, "title": "새 제안 %d개" % len(got), "sub": "제안",
+    body = "자료 %d개를 새로 찾아 왔어요.\n" % len(got) + "\n".join("- " + g["title"] for g in got[:5])
+    card = {"v": 1, "title": "찾아 온 것 %d개" % len(got), "sub": "찾아 온 것",
             "rows": [{"title": g["title"], "sub": g["why"] or None, "tag": g["kind"]} for g in got[:5]],
             "open": {"label": "보기", "path": "/suggest/page"}}
     try:
@@ -415,9 +415,9 @@ def _tell(store, got):
 def start(store, worker, why="직접"):
     """뒤에서 찾기 시작한다. 돌려주는 것: 사람에게 할 말."""
     if _busy.is_set():
-        return "지금 찾고 있어요. 다 되면 오늘의 'plop 이 찾아 둔 것'에 올려 둘게요."
+        return "지금 찾고 있어요. 다 되면 메모의 '찾아 온 것'에 올려 둘게요."
     threading.Thread(target=find_now, args=(store, worker, why), daemon=True).start()
-    return "원하실 만한 자료를 찾기 시작했어요. 다 되면 오늘의 'plop 이 찾아 둔 것'에 올려 둘게요."
+    return "원하실 만한 자료를 찾기 시작했어요. 다 되면 메모의 '찾아 온 것'에 올려 둘게요."
 
 
 # ------------------------------------------------------------ 손짓
@@ -437,14 +437,26 @@ def act(store, worker, iid, what):
             if topic:
                 d["more"][topic] = d["more"].get(topic, 0) + 1
                 d["less"].pop(topic, None)
-            say = "보관했어요. 비슷한 것을 더 찾을게요."
+            say = "담았어요. 비슷한 것을 더 찾을게요."
         elif what == "unkeep":
             it["status"] = "new" if time.time() - (it.get("at") or 0) <= KEEP_NEW else "old"
             if topic and d["more"].get(topic):
                 d["more"][topic] -= 1
                 if d["more"][topic] <= 0:
                     d["more"].pop(topic)
-            say = "보관에서 뺐어요."
+            say = "담은 것에서 뺐어요."
+        elif what == "unhide":      # 관심 없음 되돌리기: 다시 목록으로, 덜 찾기로 센 것도 물린다
+            if it.get("status") != "hidden":
+                return public(it), "관심 없음으로 넘긴 자료가 아니에요."
+            it["status"] = "new" if time.time() - (it.get("at") or 0) <= KEEP_NEW else "old"
+            if it["status"] == "old":      # 오래된 것은 목록에서 내려가 있으니 다시 보이게 새것으로 친다
+                it["status"], it["at"] = "new", time.time()
+            it.pop("hid_at", None)
+            if topic and d["less"].get(topic):
+                d["less"][topic] -= 1
+                if d["less"][topic] <= 0:
+                    d["less"].pop(topic)
+            say = "관심 없음을 되돌렸어요."
         elif what == "hide":
             it["status"], it["hid_at"] = "hidden", time.time()
             if topic:
@@ -567,7 +579,7 @@ def more_now(store, worker, iid):
             except Exception as _oops_e:
                 oops.note(_oops_e)
             try:
-                store.msg_send("plop", "\"%s\"을 더 알아봤어요. 오늘 > plop 이 찾아 둔 것 > 보관에서 볼 수 있어요.\n%s" % (_one(title, 60), _one(first, 160)),
+                store.msg_send("plop", "\"%s\"을 더 알아봤어요. 메모의 담아 둠에서 볼 수 있어요.\n%s" % (_one(title, 60), _one(first, 160)),
                                kind="report", label="플롭", card=card)
             except Exception as _oops_e:
                 oops.note(_oops_e)
@@ -657,7 +669,7 @@ def on_reply(store, worker, m):
         if _NO.match(text):
             off["state"] = "later"
             _save(store, d)
-            store.msg_send("plop", "알겠어요. 찾아 둔 것에 그대로 둘게요.", label="플롭", level=5, quiet=True)
+            store.msg_send("plop", "알겠어요. 찾아 온 것에 그대로 둘게요.", label="플롭", level=5, quiet=True)
             return True
         line, note = off["line"], (None if (not text or _YES.match(text)) else _one(text, 300))   # 글로 답하면 덧붙인 의견으로
     _, say = apply_now(store, worker, iid, line, via="card", note=note)
@@ -773,7 +785,7 @@ def page(store):
         out.append("<section><h2>보관</h2>")
         rows([public(x) for x in kept[:SHOW_KEPT]])
         out.append('<div style="height:6px"></div></section>')
-    out.append("<footer>plop 이 찾아 둔 제안</footer></main></body></html>")
+    out.append("<footer>plop 이 찾아 온 것</footer></main></body></html>")
     return "".join(out)
 
 
@@ -854,8 +866,8 @@ def install(store, worker, sch, routes, bad, tick=None):
     def say_list():
         fresh, kept, _ = lists(store)
         if not fresh:
-            return "새 제안이 없어요. \"제안 찾아 줘\"라고 하면 지금 찾아볼게요."
-        return "새 제안이에요. 오늘의 'plop 이 찾아 둔 것'에서 열어 볼 수 있어요.\n" + "\n".join("- %s (%s)" % (x["title"], x.get("source") or x["kind"]) for x in fresh[:SHOW_NEW])
+            return "새로 찾아 온 것이 없어요. \"제안 찾아 줘\"라고 하면 지금 찾아볼게요."
+        return "새로 찾아 온 것이에요. 메모의 '찾아 온 것'에서 열어 볼 수 있어요.\n" + "\n".join("- %s (%s)" % (x["title"], x.get("source") or x["kind"]) for x in fresh[:SHOW_NEW])
 
     def command(t):
         t = t.strip()
@@ -901,10 +913,11 @@ def install(store, worker, sch, routes, bad, tick=None):
         hooks.post(store, "state", state_plus, by="suggest")
 
     def r_list(h, qs):
-        fresh, kept, _ = lists(store)
+        fresh, kept, _d = lists(store)
         out = info(store)
         out["new"] = [public(x) for x in fresh[:SHOW_NEW]]
         out["kept"] = [public(x) for x in kept[:SHOW_KEPT]]
+        out["hidden"] = [public(x) for x in sorted((i for i in _d["items"] if i.get("status") == "hidden"), key=lambda i: -(i.get("hid_at") or 0))[:20]]   # 관심 없음으로 넘긴 것(되돌리기용)
         out["more_busy"] = any((x.get("more") or {}).get("state") == "busy" for x in out["new"] + out["kept"])
         return out
 
@@ -966,6 +979,6 @@ def install(store, worker, sch, routes, bad, tick=None):
         return info(store)
 
     routes += [(r"/suggest", "GET", r_list), (r"/suggest/page", "GET", r_page), (r"/suggest/run", "POST", r_run),
-               (r"/suggest/(\d+)/(open|keep|unkeep|hide|more|later)", "POST", r_act),
+               (r"/suggest/(\d+)/(open|keep|unkeep|hide|unhide|more|later)", "POST", r_act),
                (r"/suggest/(\d+)/apply", "POST", r_apply), (r"/suggest/settings", "POST", r_settings)]
     return command

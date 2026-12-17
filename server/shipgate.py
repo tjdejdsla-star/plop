@@ -394,6 +394,33 @@ def ship_round_by_notes(store, j):
                for n in notes)
 
 
+# 플롭-840: '올리기'만으로는 어디로 가는지 몰랐다. 무엇을 올리는지 적은 말에서 갈 곳을 찾아 단추 이름으로 쓴다.
+_WHERE = [(re.compile(r"앱\s*스토어|app\s*store", re.I), "App Store 에 올리기"),
+          (re.compile(r"드라이브|drive", re.I), "드라이브에 저장"),
+          (re.compile(r"github|깃허브|\bpush\b|\bPR\b|풀\s*리퀘", re.I), "GitHub 에 올리기"),
+          (re.compile(r"서버|운영|사이트|홈페이지", re.I), "서버에 반영")]
+_IOS = re.compile(r"아이폰|iphone|\bios\b|테스트\s*플라이트|testflight", re.I)
+_MAC = re.compile(r"맥(?!락|박|주)|\bmac\b", re.I)
+
+
+def where(*texts):
+    """올릴 것을 적은 말 → 갈 곳이 드러난 단추 이름. 모르면 '올리기'."""
+    t = " ".join(str(x or "") for x in texts)
+    ios, mac = _IOS.search(t), _MAC.search(t)
+    if ios or mac:
+        return "아이폰·Mac 에 넣기" if ios and mac else "아이폰에 넣기" if ios else "Mac 에 넣기"
+    return next((name for rx, name in _WHERE if rx.search(t)), "올리기")
+
+
+def please(label):
+    """단추 이름 → 고른 뒤 말풍선에 남는 부탁 말. '아이폰에 넣기' → '아이폰에 넣어 주세요'."""
+    if label.endswith("넣기"):
+        return label[:-2] + "넣어 주세요"
+    if label.endswith("올리기"):
+        return label[:-3] + "올려 주세요"
+    return label + "해 주세요"
+
+
 def parse(text):
     """결과 글에서 올리기 줄을 꺼낸다 → (무엇, 어떻게) 또는 None"""
     found = [m.strip() for m in LINE.findall(text or "") if m.strip() and not NONE.match(m.strip())]
@@ -668,7 +695,7 @@ def install(srv):
                     if (rec["phase"] == "review" and rec.get("aid") and
                             (store.job(jid) or {}).get("status") == "done" and
                             (not done.get("summary") or done["summary"] == rec.get("summary"))):
-                        items = [{"id": "ship", "label": "올리기", "do": "follow", "place": "dock", "primary": True,
+                        items = [{"id": "ship", "label": where(rec.get("summary")), "do": "follow", "place": "dock", "primary": True,
                                   "text": fixrelease.BUTTON + str(rec["aid"])}] + [dict(b, primary=False) for b in items]
                     import execution
                     return execution.actions(store, store.job(jid) or {}, items)
@@ -686,7 +713,7 @@ def install(srv):
                         q = {"what": c.get("what") or "고친 것"}
                 if q and not any(b.get("id") == "ship" for b in items):
                     what = q.get("what") or "고친 것"
-                    b = {"id": "ship", "label": "올리기", "do": "follow", "place": "dock", "primary": True,
+                    b = {"id": "ship", "label": where(what, q.get("how")), "do": "follow", "place": "dock", "primary": True,
                          "text": "올려 줘. 이 일에서 준비해 둔 것(%s)을 올리고 잘 됐는지 확인까지 해 줘." % what}
                     items = [dict(x, primary=False) for x in items]
                     items.insert(0, b)

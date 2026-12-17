@@ -2,6 +2,7 @@
 """x-1210 시험: 전문가 모드 자료(expert.py) — 바뀐 파일·diff·과정·결과 단추·state.done[].x·PR 막기.
 python3 tests/x_1210_test.py"""
 import http.client, json, os, socket, subprocess, sys, tempfile, time
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
 HUB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="x1210-")

@@ -247,7 +247,7 @@ check("말로 하는 메모·제안 명령 인식",
       and linkmemo.command("3번 메모 책장에 적용해 줘") == {"op": "apply", "id": 3, "program": "책장"}
       and linkmemo.command("방금 링크 플롭에 적용해 줘") == {"op": "apply", "id": None, "program": "플롭"}
       and linkmemo.command("메모: 다음 모임 아이디어") == {"op": "add", "text": "다음 모임 아이디어"}
-      and linkmemo.command("3번 메모 지워 줘") == {"op": "archive", "id": 3}
+      and linkmemo.command("3번 메모 지워 줘") == {"op": "delete", "id": 3} and linkmemo.command("3번 메모 보관해 줘") == {"op": "archive", "id": 3}
       and linkmemo.command("메모 되돌려 줘") == {"op": "restore"})
 check("일반 작업 부탁은 메모 명령으로 가로채지 않는다",
       all(linkmemo.command(t) is None for t in (
@@ -436,12 +436,18 @@ try:
 
     c, d_ar = call("/capture", {"text": "4번 메모 지워 줘"})
     t_ar = wait_talk(d_ar["talk"]["reply_id"])
-    check("메모 보관함으로 옮기기", d_ar.get("memo") == "archive" and "보관함" in t_ar["text"])
-    check("보관된 메모는 기본 목록에서 빠짐", len(call("/memos")[1]["items"]) == 3)
+    check("지워 달라면 최근 삭제된 항목으로", d_ar.get("memo") == "delete" and "최근 삭제된 항목" in t_ar["text"])
+    check("지운 메모는 목록에서 빠지고 최근 삭제된 항목에 있음", len(call("/memos")[1]["items"]) == 3 and [m["id"] for m in call("/trash")[1]["memos"]] == [4])
 
     c, d_re = call("/capture", {"text": "메모 되돌려 줘"})
     t_re = wait_talk(d_re["talk"]["reply_id"])
-    check("보관한 메모 되돌리기", d_re.get("memo") == "restore" and len(call("/memos")[1]["items"]) == 4)
+    check("지운 메모 되살리기", d_re.get("memo") == "restore" and "되살렸어요" in t_re["text"] and len(call("/memos")[1]["items"]) == 4 and call("/trash")[1]["memos"] == [])
+    c, d_ar2 = call("/capture", {"text": "4번 메모 보관해 줘"})
+    t_ar2 = wait_talk(d_ar2["talk"]["reply_id"])
+    check("보관해 달라면 보관", d_ar2.get("memo") == "archive" and "보관했어요" in t_ar2["text"] and len(call("/memos")[1]["items"]) == 3)
+    c, d_re2 = call("/capture", {"text": "메모 되돌려 줘"})
+    t_re2 = wait_talk(d_re2["talk"]["reply_id"])
+    check("보관한 메모 되돌리기", d_re2.get("memo") == "restore" and "다시 담아 뒀어요" in t_re2["text"] and len(call("/memos")[1]["items"]) == 4)
     ai_after = len(open(LOG, encoding="utf-8").readlines())
     check("말로 하는 메모 조회·검색·추가·보관·복구는 AI 호출 0회", ai_after == ai_before)
 

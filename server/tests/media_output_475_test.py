@@ -269,26 +269,10 @@ try:
             auds: await Promise.all(tkAuds.map(waitMedia)),
             vids: await Promise.all(tkVids.map(waitMedia)),
           };
-          // Close chat and open done sheet via 오늘 탭
+          // Close chat (결과 화면은 오늘 탭이 없어져 줄 화면의 일 카드에서 연다, 아래 4)
           const tkX = document.getElementById('tkX');
           if (tkX) tkX.click();
           await sleep(400);
-          const todayBtn = document.querySelector('[data-v="today"]');
-          if (todayBtn) todayBtn.click();
-          await sleep(500);
-          const rows = [...document.querySelectorAll('#todayList .row.fin')];
-          const target = rows.find(r => r.textContent.includes('가계북 미디어 출력 확인'));
-          if (target) target.click();
-          await sleep(1000);
-          const shImgs = [...document.querySelectorAll('#shB .sh-show .md-img img')];
-          const shAuds = [...document.querySelectorAll('#shB .sh-show .md-aud audio')];
-          const shVids = [...document.querySelectorAll('#shB .sh-show .md-vid video')];
-          out.done = {
-            opened: !!target,
-            imgs: await Promise.all(shImgs.map(waitImg)),
-            auds: await Promise.all(shAuds.map(waitMedia)),
-            vids: await Promise.all(shVids.map(waitMedia)),
-          };
           // 3) Open thread view and verify thread talk + jobCard media
           const shX = document.querySelector('#shClose, .sh-x');
           if (shX) shX.click();
@@ -305,7 +289,23 @@ try:
             auds: await Promise.all(thAuds.map(waitMedia)),
             vids: await Promise.all(thVids.map(waitMedia)),
           };
-          out.errs = errs;
+          // 4) 결과 화면(오늘 탭이 없어져 새 화면의 결과 쪽으로 바로 연다)
+          const dj = (st.done || []).find(d => String(d.title || '').includes('가계북 미디어 출력 확인'));
+          const target = !!(dj && window.plopWide);
+          const before = new Set([...document.querySelectorAll('img, audio, video')]);
+          if (target) window.plopWide.push({ t: 'done', id: +dj.id });
+          await sleep(1200);
+          const shImgs = [...document.querySelectorAll('img')].filter(x => !before.has(x) && x.src.includes('/show/'));
+          const shAuds = [...document.querySelectorAll('audio')].filter(x => !before.has(x));
+          const shVids = [...document.querySelectorAll('video')].filter(x => !before.has(x));
+          out.done = {
+            opened: !!target,
+            imgs: await Promise.all(shImgs.map(waitImg)),
+            auds: await Promise.all(shAuds.map(waitMedia)),
+            vids: await Promise.all(shVids.map(waitMedia)),
+          };
+          // 새 화면의 칸 크기 맞춤에서 나는 브라우저 안내(오류 아님)는 뺀다.
+          out.errs = errs.filter(e => !String(e).includes('ResizeObserver loop'));
           return out;
         })()
         """.replace("__TID__", str(tid))
@@ -313,7 +313,7 @@ try:
         const { spawn } = require('node:child_process');
         const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
         const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'p475-'));
-        const ch = spawn(%r, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + tmp, '--no-first-run', '--no-default-browser-check', '--mute-audio', 'about:blank'], { stdio: 'ignore' });
+        const ch = spawn(%r, ['--headless=new', '--use-mock-keychain', '--remote-debugging-port=0', '--user-data-dir=' + tmp, '--no-first-run', '--no-default-browser-check', '--mute-audio', 'about:blank'], { stdio: 'ignore' });
         const sleep = ms => new Promise(r => setTimeout(r, ms));
         (async () => {
           let t;

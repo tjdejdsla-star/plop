@@ -59,14 +59,18 @@ def wants(cat, tool_name, tool_input):
 
 
 def _action(tool_name, ti):
+    """검토 AI 에게 보일 한 줄. 잘라야만 보일 만큼 긴 명령·입력이면 None(사람에게 묻는다):
+    앞만 보고 허락하면 뒤에 붙은 명령이 그대로 통과한다(12-17 점검 높음 15)."""
     ti = ti if isinstance(ti, dict) else {}
     if ti.get("command"):
-        return "터미널 명령: " + " ".join(str(ti["command"]).split())[:1200]
+        cmd = " ".join(str(ti["command"]).split())
+        return None if len(cmd) > 1200 else "터미널 명령: " + cmd
     p = ti.get("file_path") or ti.get("notebook_path") or ti.get("path")
     if p:
         body = ti.get("new_string") or ti.get("content") or ""
         return "%s %s%s" % (tool_name, p, (" · 넣을 글 앞부분: " + str(body)[:300]) if body else "")
-    return "%s %s" % (tool_name, json.dumps(ti, ensure_ascii=False)[:800])
+    raw = json.dumps(ti, ensure_ascii=False)
+    return None if len(raw) > 800 else "%s %s" % (tool_name, raw)
 
 
 def parse(text):
@@ -84,7 +88,10 @@ def judge(cat, tool_name, tool_input, job=None, work_dir="", ask=None, label="")
     """→ {"ok": True|False, "why"} 또는 {} (사람에게 묻기)."""
     jid = (job or {}).get("id") if isinstance(job, dict) else None
     act = _action(tool_name, tool_input)
-    key = (cat, act)
+    if act is None:
+        return {}
+    # 앞부분만 같은 다른 동작이 허락을 물려받지 않게. 일(jid)도 넣는다: 다른 일이 같은 명령으로 허락을 물려받던 것(12-17 점검 중간)
+    key = (jid, cat, tool_name, json.dumps(tool_input, ensure_ascii=False, sort_keys=True, default=str))
     now = time.time()
     with _lock:
         if _strikes.get(jid, 0) >= STRIKES:

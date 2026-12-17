@@ -51,7 +51,7 @@ for(const width of [390,768,1440,320,980,1920]){
  const $=selector=>page.locator('#wd '+selector+':visible').first();
  const button=(a,id)=>$('[data-act="'+a+'"]'+(id?'[data-id="'+id+'"]':''));
 
- await page.locator('#wd :is(.bell,.tb-bell) em:visible').first().waitFor();
+ await page.locator('#wd .stg-tools [data-act="talk"]:visible').first().waitFor();
  await page.waitForTimeout(520);
  const menu=$('.media-menu'),plus=page.locator('#attBtn');
  const shot=async n=>page.screenshot({path:out+'/'+n+'-'+width+'.png'});
@@ -134,16 +134,15 @@ for(const width of [390,768,1440,320,980,1920]){
    });
    assert(bounds,'작업실 필터의 글과 개수가 잘렸어요');
    const bar=$('.wb-tabs');
-   const missing=await bar.evaluate(e=>[...e.querySelectorAll('[data-v]')].filter(b=>!b.offsetWidth).map(b=>b.firstChild.textContent));
-   // 반영 대기를 포함한 아홉 가지를 각각 한 번씩 확인한다.
+   const missing=await bar.evaluate(e=>[...e.querySelectorAll('[data-v]')].filter(b=>!b.offsetWidth&&b.querySelector('span').textContent).map(b=>b.firstChild.textContent));
+   // 반영 대기를 포함한 여덟 가지를 각각 한 번씩 확인한다.
    const keys=await bar.locator('button[data-v]').evaluateAll(bs=>bs.map(b=>b.dataset.v).sort());
-   assert.deepEqual(keys,['all','apply','done','draft','later','me','new','pin','run']);
-   assert.equal(keys.length,missing.length+await bar.locator('button[data-v]:visible').count());
-   if(missing.length){
+   assert.deepEqual(keys,['all','apply','done','later','me','new','pin','run']);
+   {
      await button('wbMore').click();
      const choices=page.locator('#wd #ctx.wb-menu button:visible');
      await $('#ctx.wb-menu').evaluate(menu=>Promise.all(menu.getAnimations().map(a=>a.finished)));
-     assert.deepEqual(await choices.evaluateAll(nodes=>nodes.map(b=>b.firstChild.textContent.trim())),width>900?[...missing,'최근 활동순']:missing);
+     assert.deepEqual(await choices.evaluateAll(nodes=>nodes.map(b=>b.firstChild.textContent.trim())),[...missing,...width>900?['최근 활동순','이름순','프로젝트순']:['새로고침']]);
      assert(await choices.evaluateAll(nodes=>nodes.every(b=>{const r=b.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth+1 && r.bottom<=innerHeight+1 && r.height>=44})),'필터 선택 영역');
      await page.keyboard.press('Escape');
      assert(await button('wbMore').evaluate(el=>el===el.getRootNode().activeElement),'필터 초점 복원');

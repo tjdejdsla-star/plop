@@ -58,7 +58,7 @@ def _ask_card(a, job, now):
         d["remember"] = True  # 허락하면 같은 종류는 다음부터 묻지 않음
     if a["cat"]:
         d["cat"] = a["cat"]   # 허락 설정의 종류 (GET /permissions 의 items[].id)
-        if a["cat"] in store_module.CARD_ALWAYS and not a["mac"]:
+        if a["cat"] in store_module.CARD_ALWAYS and a["sig"] and not a["mac"]:
             d["can_always"] = True  # 카드에서 "이런 일은 앞으로 묻지 않기"를 보여도 되는 종류 (보내기·설치·작업 폴더 밖 고치기는 설정에서만)
     if a["why"]:
         d["why"] = a["why"]   # 왜 묻는지 한 줄
@@ -73,6 +73,9 @@ def _ask_card(a, job, now):
         for k in ("say", "does", "if_yes", "if_no", "detail"):
             if more.get(k):
                 d[k] = more[k]
+        for k, head in (("if_yes", "허용하면 "), ("if_no", "거절하면 ")):   # 앱이 앞말을 붙여 보여 준다
+            if str(d.get(k) or "").startswith(head):
+                d[k] = d[k][len(head):]
         # 사본 올리기에서 같은 설명이 두 번 오는 경우 기존 앱에도 한 번만 보낸다.
         if more.get("ship") and d.get("why") and d.get("if_yes") == d["why"]:
             d.pop("if_yes")
@@ -181,11 +184,14 @@ def snapshot(store, now):
     jobs = _job_cards(store, active, waiting, topics, receipts)
     asks = [_ask_card(a, store.ask_job(a["job_id"], linked), now) for a in visible]
     seen, done = set(), []
+    import notifkey   # notif-1217: 칸·열쇠는 한 곳(notifkey)에서
     for row in recent:
-        done.append(_done_card(row, row["job_id"] not in seen, receipts, topics))
+        d = _done_card(row, row["job_id"] not in seen, receipts, topics)
+        d["place"] = notifkey.done_place(store, d)
+        done.append(d)
         seen.add(row["job_id"])
     usage = store.usage_fn(store) if store.usage_fn else {
         "week": None, "five": None, "gemini": 0, "days": store.done_days()}
     return {"jobs": jobs, "asks": asks, "done": done, "usage": usage, "talk": store.talk_list(),
-            "mine": store.mine_list(), "worker": "idle", "msgs": store.msg_list(),
+            "mine": store.mine_list(), "worker": "idle", "msgs": notifkey.fold_store(store),
             "agents": store.agent_list(), "today": store.today_get(), "feedback": store.feedback_list(limit=20)}

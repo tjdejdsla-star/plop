@@ -1,7 +1,6 @@
 const PH={me:'mine',run:'run',new:'new',done:'end'};
-const isToday=at=>{ if(!at) return false; const d=new Date(at*1000), n=new Date(); return d.toDateString()===n.toDateString() };
 function tMap(t){ const ph=t.pending_app?'end':PH[t.phase]||(/^하는 중|기다림/.test(String(t.state||''))?'run':'end'); const need=t.need||null;
-  return {id:+t.id,t:t.title||'이름 없는 일',s:ph,ai:aiK(t.now_ai||(t.ai||[])[0]),now:String(t.now||t.sub||'').trim(),when:String(t.state||'').replace(/^끝남\s*/,''),ask:need?String(need.text||''):'',need,raw:t,p:t.project||LOOSE,today:isToday(t.updated)}; }
+  return {id:+t.id,t:t.title||'이름 없는 일',s:ph,ai:aiK(t.now_ai||(t.ai||[])[0]),now:String(t.now||t.sub||'').trim(),when:String(t.state||'').replace(/^끝남\s*/,''),ask:need?String(need.text||''):'',need,raw:t,p:t.project||LOOSE}; }
 let PC=null, pcSig='', pcLists=[];
 const TC={}; /* 한 번 본 줄은 기억: 열어 본 뒤 목록에서 빠져도 장이 이어지게 */
 // A project page can have 40 rows while the fresh card has just five.
@@ -69,6 +68,7 @@ function projects(){
     for(const p of out)p.threads=p.threads.filter(t=>!HP6.gone.has(t.id));
   }
   for(const p of out)for(const t of p.threads)TC[t.id]=t.raw;
+  { const lo=out.findIndex(p=>p.n===LOOSE); if(lo>=0&&lo<out.length-1) out.push(out.splice(lo,1)[0]); }   /* 그 밖의 일은 언제나 맨 아래 */
   PC=out;
   return out;
 }

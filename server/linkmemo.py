@@ -210,10 +210,7 @@ def _host_safe(url):
     if not host or _PRIVATE_HOSTS.match(host):
         return False
     try:
-        ip = ipaddress.ip_address(host)
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
-            return False
-        return True
+        return not _bad_ip(ipaddress.ip_address(host))
     except ValueError:
         pass
     try:
@@ -224,12 +221,18 @@ def _host_safe(url):
         return False
     for info in infos:
         try:
-            ip = ipaddress.ip_address(info[4][0])
-            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+            if _bad_ip(ipaddress.ip_address(info[4][0])):
                 return False
         except ValueError:
             return False
     return True
+
+
+def _bad_ip(ip):
+    """바깥 인터넷 주소가 아니면 True. is_global 은 Tailscale(100.64/10)·사설·자기 주소를 모두 뺀다(12-17 점검 중간)."""
+    if getattr(ip, "ipv4_mapped", None):
+        ip = ip.ipv4_mapped
+    return not ip.is_global or ip.is_multicast
 
 
 class _SafeRedirect(urllib.request.HTTPRedirectHandler):
@@ -240,8 +243,45 @@ class _SafeRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+_HTML_SCAN = 300_000   # 닫히지 않은 <nav> 가 많은 큰 쪽에서 정규식이 제곱으로 느려져 서버가 굳었다(12-17 점검 중간). 앞쪽만 본다
+
+
+_BLOCK_OPEN = re.compile(r"(?i)<(script|style|noscript|svg|nav|footer|header|aside)\b[^>]*>")
+
+
+def _drop_blocks(s):
+    """<nav>…</nav> 같은 덩이를 뺀다. 정규식 하나(.*?</\1>)는 닫히지 않은 여는 꼬리표마다 끝까지 훑어 제곱으로 느렸다.
+    이름마다 마지막 닫는 꼬리표 자리를 한 번 재 두고, 그 뒤의 여는 꼬리표는 찾지 않고 그것만 뺀다."""
+    low, out, i, last = s.lower(), [], 0, {}
+    while True:
+        m = _BLOCK_OPEN.search(s, i)
+        if not m:
+            out.append(s[i:])
+            return "".join(out)
+        out.append(s[i:m.start()])
+        name = m.group(1).lower()
+        if name not in last:
+            last[name] = low.rfind("</" + name)
+        end = low.find("</" + name, m.end()) if last[name] >= m.end() else -1
+        if end < 0:
+            i = m.end()
+            continue
+        gt = s.find(">", end)
+        i = gt + 1 if gt >= 0 else len(s)
+        out.append(" ")
+
+
+def _main_part(page):
+    """본문 덩이(<article> 또는 <main>) 하나. 없으면 None."""
+    m = re.search(r"(?i)<(article|main)\b[^>]*>", page)
+    if not m:
+        return None
+    end = page.lower().find("</" + m.group(1).lower(), m.end())
+    return page[m.end():end] if end >= 0 else None
+
+
 def _strip_html(raw, cap=2400):
-    s = re.sub(r"(?is)<(script|style|noscript|svg|nav|footer|header|aside)\b[^>]*>.*?</\1>", " ", raw or "")
+    s = _drop_blocks((raw or "")[:_HTML_SCAN])
     s = re.sub(r"(?i)<(br|p|div|li|h[1-6]|tr)\b[^>]*>", "\n", s)
     s = _html.unescape(re.sub(r"<[^>]+>", " ", s))
     lines = [" ".join(ln.split()) for ln in s.splitlines()]
@@ -322,8 +362,8 @@ def web_read(url, timeout=6):
     desc = _meta(page, "og:description", "description", "twitter:description")
     site = _meta(page, "og:site_name") or source_of(final)
     # 본문 우선: <article> 또는 <main>
-    main_m = re.search(r"(?is)<(?:article|main)\b[^>]*>(.*?)</(?:article|main)>", page)
-    excerpt = _strip_html(main_m.group(1) if main_m else page, cap=2200)
+    main_p = _main_part(page[:_HTML_SCAN])
+    excerpt = _strip_html(main_p if main_p is not None else page, cap=2200)
     if not title and not desc and len(excerpt) < 30:
         return {"ok": False, "url": final, "error": "공개 본문이 비어 있음"}
     return {
@@ -924,6 +964,7 @@ def save_memo(store, *, url="", kind=None, title="", source="", summary="", inte
                 return {"ok": False, "why": "비밀번호나 개인정보처럼 보이는 내용은 메모장에 적지 않아요."}
     if not u and not title and not summary:
         return {"ok": False, "why": "적어 둘 링크나 메모 내용이 비어 있어요."}
+    named = bool(title)      # 제목을 받아 왔는가. 안 받았으면 있던 제목을 주소로 덮지 않는다
     if not title:
         title = _one(summary or intent or source or u, 70)
 
@@ -952,7 +993,7 @@ def save_memo(store, *, url="", kind=None, title="", source="", summary="", inte
                 "action=?, apply_plan=?, proposals=?, tags=?, raw_notes=?, applied=?, talk_id=COALESCE(?, talk_id), "
                 "pinned=COALESCE(?, pinned), archived=0, updated=? WHERE id=?",
                 (
-                    u or existing["url"], k, title or existing["title"], source or existing["source"],
+                    u or existing["url"], k, (title if named else existing["title"]) or title, source or existing["source"],
                     summary or existing["summary"], intent or existing["intent"],
                     program if program != "" else existing["program"],
                     act if (act == "apply" or not existing.get("action")) else existing["action"],
@@ -1052,8 +1093,8 @@ def restore_last(store):
     return res.get("item") if res.get("ok") else None
 
 
-def search_memos(store, q="", kind="", program="", action="", archived=False, limit=60):
-    """메모 목록·검색·필터."""
+def search_memos(store, q="", kind="", program="", action="", archived=False, limit=60, recent=False):
+    """메모 목록·검색·필터. recent: 고정과 상관없이 최근 것부터('방금 메모' 고르기)."""
     ensure(store)
     where = ["archived=?"]
     args = [1 if archived else 0]
@@ -1071,13 +1112,15 @@ def search_memos(store, q="", kind="", program="", action="", archived=False, li
         where.append("(LOWER(program) LIKE ? OR LOWER(proposals) LIKE ?)")
         args.extend([like, like])
 
+    n = max(1, min(200, int(limit or 60)))
+    q = _one(q)
+    # 찾을 말이 있으면 최근 n개 안에서만 찾지 않고 전부에서 점수를 매긴 뒤 n개로 자른다(12-17 점검 높음 21)
     rows = store.q(
-        "SELECT * FROM memos WHERE %s ORDER BY pinned DESC, updated DESC, id DESC LIMIT ?" % " AND ".join(where),
-        tuple(args) + (max(1, min(200, int(limit or 60))),),
+        "SELECT * FROM memos WHERE %s ORDER BY %supdated DESC, id DESC LIMIT ?" % (" AND ".join(where), "" if recent else "pinned DESC, "),
+        tuple(args) + (5000 if q else n,),
     )
     items = [public(r, store) for r in rows]
 
-    q = _one(q)
     if not q:
         return items
 
@@ -1120,7 +1163,7 @@ def search_memos(store, q="", kind="", program="", action="", archived=False, li
         if score > 0:
             scored.append((score, it.get("pinned", False), it.get("updated", 0), it))
     scored.sort(key=lambda x: (x[0], x[1], x[2]), reverse=True)
-    return [x[3] for x in scored]
+    return [x[3] for x in scored[:n]]
 
 
 def counts(store):
@@ -1456,7 +1499,11 @@ _C_SEARCH_C = re.compile(
 )
 _C_ARCHIVE = re.compile(
     r"^(?:(?:메모|링크\s*메모)\s*#?(\d{1,5})\s*번?|#?(\d{1,5})\s*번\s*(?:메모|링크\s*메모)|방금\s*메모)\s*"
-    r"(?:(?:을|를|은|는)\s*)?(?:지워|삭제해|보관함으로\s*옮겨|치워|없애|숨겨)\s*(?:줘|주세요|줄래)?" + _END
+    r"(?:(?:을|를|은|는)\s*)?(?:보관함으로\s*옮겨|보관해|치워|숨겨|접어)\s*(?:줘|둬|주세요|줄래)?" + _END
+)
+_C_DELETE = re.compile(
+    r"^(?:(?:메모|링크\s*메모)\s*#?(\d{1,5})\s*번?|#?(\d{1,5})\s*번\s*(?:메모|링크\s*메모)|방금\s*메모)\s*"
+    r"(?:(?:을|를|은|는)\s*)?(?:지워|삭제해|없애|버려)\s*(?:줘|주세요|줄래)?" + _END
 )
 _C_RESTORE = re.compile(r"^(?:지운\s*|삭제한\s*)?메모\s*(?:을|를)?\s*(?:되돌려|복구해|되살려|돌려\s*놔)\s*(?:줘|주세요)?" + _END)
 
@@ -1479,6 +1526,10 @@ def command(text):
     if m:
         mid = m.group(1) or m.group(2)
         return {"op": "archive", "id": int(mid) if mid else None}
+    m = _C_DELETE.match(t)
+    if m:
+        mid = m.group(1) or m.group(2)
+        return {"op": "delete", "id": int(mid) if mid else None}
     m = _C_APPLY_PROP_ID.match(t)
     if m:
         mid = int(m.group(1) or m.group(2))
@@ -1611,7 +1662,7 @@ def handle_command(store, worker, cmd):
     if op == "apply":
         mid = cmd.get("id")
         if mid is None:
-            recent = search_memos(store, limit=1)
+            recent = search_memos(store, limit=1, recent=True)   # 고정한 메모가 아니라 방금 것(12-17 점검 중간)
             if not recent:
                 return {"say": "적용할 메모가 아직 없어요. 먼저 링크를 보내 주세요."}
             mid = recent[0]["id"]
@@ -1636,7 +1687,7 @@ def handle_command(store, worker, cmd):
     if op == "archive":
         mid = cmd.get("id")
         if mid is None:
-            recent = search_memos(store, limit=1)
+            recent = search_memos(store, limit=1, recent=True)   # 고정한 메모가 아니라 방금 것(12-17 점검 중간)
             if not recent:
                 return {"say": "지울 메모가 없어요."}
             mid = recent[0]["id"]
@@ -1644,13 +1695,35 @@ def handle_command(store, worker, cmd):
         if not res.get("ok"):
             return {"say": res.get("why") or "그런 메모는 없어요."}
         it = res["item"]
-        return {"say": "#%d번 메모(%s)를 보관함으로 옮겼어요. 되돌리려면 \"메모 되돌려 줘\"라고 말해 주세요." % (it["id"], _one(it["title"], 30))}
+        return {"say": "#%d번 메모(%s)를 보관했어요. 되돌리려면 \"메모 되돌려 줘\"라고 말해 주세요." % (it["id"], _one(it["title"], 30))}
+
+    if op == "delete":      # 지우기: 최근 삭제된 항목으로(30일 안에 되살릴 수 있음). memo.py 가 맡는다
+        import memo
+        mid = cmd.get("id")
+        if mid is None:
+            recent = search_memos(store, limit=1, recent=True)   # 고정한 메모가 아니라 방금 것(12-17 점검 중간)
+            if not recent:
+                return {"say": "지울 메모가 없어요."}
+            mid = recent[0]["id"]
+        res = memo.delete(store, mid)
+        if not res:
+            return {"say": "그런 메모는 없어요."}
+        store.set("memo_last_gone", {"id": res["id"], "at": time.time()})
+        return {"say": "#%d번 메모(%s)를 지웠어요. 최근 삭제된 항목에 %d일 동안 있고, \"메모 되돌려 줘\"라고 하면 되살려요." % (res["id"], _one(res["title"], 30), memo.TRASH_DAYS)}
 
     if op == "restore":
+        gone = store.get("memo_last_gone") or {}
+        arch = store.q("SELECT MAX(updated) u FROM memos WHERE archived=1")
+        if gone.get("id") and gone.get("at", 0) >= ((arch[0]["u"] if arch else 0) or 0):      # 마지막에 한 것이 지우기였으면 그것을 되살린다
+            import memo
+            res = memo.undelete(store, gone["id"])
+            store.set("memo_last_gone", None)
+            if res:
+                return {"say": "#%d번 메모(%s)를 되살렸어요." % (res["id"], _one(res["item"]["title"], 30)), "extra": {"link_memo": talk_extra(res["item"])}}
         it = restore_last(store)
         if not it:
             return {"say": "되돌릴 메모가 없어요."}
-        return {"say": "#%d번 메모(%s)를 다시 꺼내 뒀어요." % (it["id"], _one(it["title"], 30)),
+        return {"say": "#%d번 메모(%s)를 다시 담아 뒀어요." % (it["id"], _one(it["title"], 30)),
                 "extra": {"link_memo": talk_extra(it)}}
 
     return {"say": "무슨 메모 동작인지 알아듣지 못했어요."}
@@ -1772,7 +1845,7 @@ def context(store, query="", limit=MAX_MEMOS_CONTEXT, slim=None):
     q = str(query or "").split("\n\n[첨부]\n")[0].strip()
     if not q:
         return ""
-    all_items = search_memos(store, limit=40)
+    all_items = search_memos(store, limit=200)   # 40개면 그보다 오래된 메모는 대화에 못 붙었다(12-17 점검 높음 21)
     if not all_items:
         return ""
 

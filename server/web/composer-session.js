@@ -21,8 +21,6 @@ function composerRows(){
       if(p.st==='fail') row('th:'+id).failed++;
     }
   }
-  const edit=$('#wb-dialog[open]');
-  if(edit?.dataset.pending) row('edit').waiting=edit.dataset.pending==='saving';
   if(s3M?.sh && (s3M.saving||s3M.txt!==String(s3M.sh.text||''))) row('memory').waiting=!!s3M.saving;
   if(ta.value||AT.length||homeSubmission.pending||attBusy||attHeld){
     const r=row('home');
@@ -42,10 +40,8 @@ function composerDestination(key){
     if(talkList().some(m=>m.tmp&&m.failed&&m.role==='me')) talkOpen(true);
   }];
   if(key==='memo'||key.startsWith('pj:')){
-    const page=key==='memo'?'memo':'proj:'+key.slice(3);
-    return [key==='memo'?'새 메모':PN(key.slice(3)),()=>{
-      go(page); S.quick=page; renderMain();
-    }];
+    if(key!=='memo') return [PN(key.slice(3)),()=>{ go('proj:'+key.slice(3)); pjAsk(key.slice(3)); }];
+    return ['새 메모',()=>{ go('memo'); S.quick='memo'; renderMain(); }];
   }
   if(key.startsWith('note:')){
     const id=+key.slice(5),m=memoBy(id);
@@ -62,7 +58,6 @@ function composerDestination(key){
       else openThread(id,false);
     }),p?.n||t?.project];
   }
-  if(key==='edit') return ['작업실 초안',()=>$('#wb-dialog textarea')?.focus()];
   if(key==='memory') return ['기억 편집',()=>($('.memta')||doc.querySelector('#wdS textarea.s3ta'))?.focus()];
   const input=$('#mn .pane:not([data-gone]) [data-in="'+CSS.escape(key)+'"]');
   return [key.startsWith('autofix:')?'예약 수정':'요청 답변',input&&(()=>{narClose();input.focus()})];

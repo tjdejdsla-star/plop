@@ -19,7 +19,7 @@ API
 from __future__ import annotations
 
 import oops  # c1-1210
-import copy, json, os, subprocess, threading, time
+import copy, json, os, signal, subprocess, threading, time
 
 # acp-cli 레지스트리(2026-11)와 각 도구 문서의 ACP 켜는 법. 깔린 실행 파일로만 띄운다(npx 로 받지 않음).
 CATALOG = [
@@ -133,8 +133,15 @@ def probe(cmd, timeout=20, popen=None):
     except Exception:
         pass
     t.join(timeout)
+    try:   # 무리째 끄고 거둔다: 맨 앞만 끄면 CLI 가 띄운 node 등이 남고 좀비가 쌓였다(12-17 점검 중간)
+        os.killpg(p.pid, signal.SIGKILL)
+    except (OSError, AttributeError):
+        try:
+            p.kill()
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     try:
-        p.kill()
+        p.wait(timeout=3)
     except Exception as _oops_e:
         oops.note(_oops_e)
     m = got.get("m")

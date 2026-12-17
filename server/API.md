@@ -228,7 +228,10 @@ GET  /health             engines: {이름: "ok"|"missing"}, config_error? 가 �
 ### 에이전트가 쓰는 주소 (Mac 안에서는 열쇠 없이, 터널로 오면 X-Agent-Key 필요)
 
 ```
-POST /agent/send         {agent, text, kind?, label?, options?, wait?, ttl?, reply_to?}   → {id}
+POST /agent/send         {agent, text, kind?, label?, options?, wait?, ttl?, reply_to?, nid?}   → {id}
+POST /agent/settle       {agent, nid}                                                     → {settled}
+                         notif-1217 기다림 알림: kind alert + ttl + nid 로 보낸 알림은 기다림이 끝나면 settle 로 거둔다
+                         (읽음, status "settled", 칸 log. 지우지 않음). 같은 nid 새 알림·ttl 지남도 거둠. 확인했어요(/msg/:id/read)는 같은 열쇠 경고 묶음 전체에
 GET  /agent/reply/:id?wait=25                                                             → {status, text?, option?}
 GET  /agent/inbox?agent=..&after=..&wait=25                                               → {msgs:[{id, text, reply_to, option}], next}
 POST /agent/typing       {agent, on}
@@ -1058,7 +1061,7 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - POST /projects/delete {"name"} → {"ok", "name", "threads", "stopped", "until"}
 - POST /projects/restore {"name"} → {"ok", "name", "threads"}
 - GET  /projects/delete-info?name= → {"name", "threads", "running", "exists"}
-- GET  /trash → {"days": 30, "projects": [{name, about, threads, deleted_at, left_days}], "threads": [{id, title, project, deleted_at, left_days, project_gone}]}
+- GET  /trash → {"days": 30, "projects": [{name, about, threads, deleted_at, left_days}], "threads": [{id, title, project, deleted_at, left_days, project_gone}], "memos": [{id, title, kind, deleted_at, left_days}]}
 
 
 ## 덮어쓰기 지킴 (guard-1203, 2026-12-03)
@@ -1104,8 +1107,8 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - `POST /memos` `{url?, text?, title?, summary?, intent?, program?, action?, apply_plan?, proposals?, tags?, pinned?, analyze?:bool}` → `{ok, item, updated?}` (또는 `analyze:true` 이면 `{ok, analyzing:true, capture}`)
 - `POST /memos/:id` `{title?, summary?, intent?, program?, action?, apply_plan?, proposals?, tags?, pinned?, archived?}` → `{ok, item}`
 - `POST /memos/:id/apply` `{program?, line?, note?, proposal_index?}` → `{ok, item, jobs:[...], say}` (선택한 적용 제안 번호 또는 지정 내용으로 현재 프로그램 적용 일을 맡기고 메모에 진행 상태 기록)
-- `POST /memos/:id/archive` `{}` → `{ok, item}` (보관함으로 옮김, 영구 삭제 안 함)
-- `POST /memos/:id/restore` `{}` → `{ok, item}` (보관함에서 되살림)
+- `POST /memos/:id/archive` `{}` → `{ok, item}` (보관. 지우지 않음. `/fold` 와 같음)
+- `POST /memos/:id/restore` `{}` → `{ok, item}` (다시 담기. `/unfold` 와 같음)
 - 말로 바로 꺼내 쓰기(AI 호출 없음): "메모 보여 줘", "적용 제안 보여 줘", "메모에서 ○○ 찾아 줘", "3번 메모 보여 줘", "3번 메모 2번 제안 적용해 줘", "방금 링크 1번 제안 적용해 줘", "3번 메모 적용해 줘", "방금 링크 plop에 적용해 줘", "메모: 내용", "3번 메모 지워 줘", "메모 되돌려 줘".
 - 대화·일 처리 시 질문과 관련된 저장 메모와 적용 제안이 `[저장해 둔 링크·메모]`로 자동 첨부됩니다.
 
@@ -1187,13 +1190,22 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - `POST /memos {text}` 담기(링크면 링크마다 하나, 최대 6) → `{ok, item, items, say, again}`. 같은 링크를 또 보내면 새로 만들지 않고 `again: true`.
 - `GET /memos/<n>` → `{item}` · `POST /memos/<n>/seen` 새 생각 고리 끄기(메모를 열 때)
 - `POST /memos/<n>/apply {note?, line?}` 적용하기: '해 본다면' 한 걸음을 일로 맡긴다. 꺼낸 것이면 그 줄에 붙는다 → `{ok, item, jobs, thread, say}`
-- `POST /memos/<n>/later` 더 두기(꺼낸 것만): 다시 담아 두고 사정이 바뀔 때까지 묻지 않는다. 꺼내며 연 줄은 거둔다. 아니면 409
-- `POST /memos/<n>/fold` 접어 두기 · `/unfold` 다시 꺼내 두기(예전 `/archive`·`/restore` 도 같다)
+- `POST /memos/<n>/later` 나중에(꺼낸 것만): 다시 담아 두고 사정이 바뀔 때까지 묻지 않는다. 꺼내며 연 줄은 거둔다. 아니면 409
+- `POST /memos/<n>/fold` 보관 · `/unfold` 다시 담기(예전 `/archive`·`/restore` 도 같다). 적용했던 메모를 다시 담으면 적용함으로 돌아간다
+- 메모 점검 1217(화면 낱말: 담아 둠 · 찾아 온 것 · 적용함 · 보관, 꺼낸 카드는 "plop 의 제안", 단추는 AI에게 맡기기 · 나중에 · 내일 알려 주기)
+  - `POST /memos/<n>/apply {to: "remind"}` 내일 알려 주기: 메모는 담아 둔 채(state kept) 알림만 건다. 메모에 `remind: {line, day, sched}` 가 붙고 두 번 누르면 `{ok: false, why}`
+  - `POST /memos/<n>/unremind` 걸어 둔 알림 취소 · `POST /memos/<n>/unapply` 적용 되돌리기(아직 시작 안 한 일은 그만두고 담아 둠으로, 적용한 메모가 아니면 400)
+  - `POST /memos/<n>/edit {title?, text?}` 글 고치기(text 는 직접 적은 메모의 글·링크 메모면 함께 적은 말. 글이 바뀌면 plop 이 다시 본다)
+  - `POST /memos/<n>/delete` 삭제(최근 삭제된 항목으로, 30일) · `POST /memos/<n>/undelete` 되살리기 · `POST /memos/clear {state: "folded"}` 보관한 메모 한꺼번에 삭제 → `{ok, n, say}`
+  - 지운 메모는 `GET /trash` 의 `memos: [{id, title, kind, deleted_at, left_days}]`, 완전히 지우기는 `POST /trash/purge {memo: id}`(`{all: true}` 에도 들어간다)
+  - 찾아 온 것: `GET /suggest` 에 `hidden`(관심 없음으로 넘긴 것, 최근 20) · `POST /suggest/<id>/unhide` 관심 없음 되돌리기
+  - 일정: `GET /days` 의 plop 일정은 `{title, sched, live, time?}`. `live` 면 `POST /schedule/<sched> {text?, when?}` 로 이름·때를 고치고 `/schedule/<sched>/cancel` 로 지운다
 - `POST /memos/<n>/note {text}` 생각 덧붙이기(plop 이 그 말을 넣어 다시 본다) · `POST /memos/<n>/relook` 지금 다시 보게 하기
 - 붙이기(플롭-526): `POST /memos` 와 `POST /memos/<n>/note` 에 `files: [{type, data(base64), name?}]`(/capture 와 같은 꼴·같은 크기 규칙). 대화창과 같은 `_AI작업실/첨부/날짜/` 에 저장하고 메모의 `files` 에 둔다. 글 없이 붙인 것만 보내도 된다(제목은 "사진 1장" 처럼). 받지 않는 형식은 415.
   `GET /memos/<n>/files/<i>` 붙인 것 하나(Range 됨). 자리는 표에서만 꺼내고 첨부 폴더 밖이면 404. 한글·워드처럼 볼 수 없는 문서는 내려받기로 준다.
 - 줄의 `need.kind = "memo"`: `{text: 묻는 말, sub: 지금인 까닭, note: "쓸 곳 · 드는 품", memo: 메모 id, ref: "memo:<n>",
-  acts: [{id: "apply", label: "적용하기", call: {path: "/memos/<n>/apply", body: {}}}, {id: "later", label: "더 두기", call: {path: "/memos/<n>/later", body: {}}}]}`
+  acts: [{id: "apply", label: "AI에게 맡기기", call: {path: "/memos/<n>/apply", body: {to: "task"}}}, {id: "later", label: "나중에", call: {path: "/memos/<n>/later", body: {}}}, {id: "remind", label: "내일 알려 주기", call: {path: "/memos/<n>/apply", body: {to: "remind"}}}]}`
+  (몸으로 하는 걸음이면 내일 알려 주기 · 나중에 둘. 단추를 둘만 그리는 화면도 앞의 둘로 고를 수 있게 이 차례로 준다)
   푸시는 내 차례 한 번(`nid: "memo-<n>"`, `open: "thread:<줄>"`).
 - `state.memos = {n: 담아 둔 수, out: 꺼낸 메모 id|null, fresh: 새 생각 수, reading: 읽는 중 수, apply_n, recent_at}`
   서랍 '메모' 줄의 방울: out 이 있으면 가득, reading>0 이면 숨 쉼, fresh>0 이면 고리, 아니면 작은 점.
@@ -1366,13 +1378,27 @@ plop 은 AI 로그인을 직접 받지 않아요. 각 회사 앱·공식 도구�
 
 ### Mac 화면 보기 (`macview`, macview-1217)
 
-폰 연결(QR, `link.py`)로 들어온 기기만 이 Mac 의 화면 공유(127.0.0.1:5900)를 보고 조종한다. 같은 Wi-Fi 는 곧바로, 밖에서는 중계로 다닌다. 도메인·Cloudflare 로그인·Tailscale 이 필요 없다. 서버는 바이트만 나르고 암호는 보관하지 않는다.
+폰 연결(QR, `link.py`)로 들어온 기기만 이 Mac 의 화면 공유(127.0.0.1:5900)를 보고 조종한다. 같은 Wi-Fi 와 Tailscale 로 곧바로 온 기기에만 연다. 중계로 온 기기에는 `"macview": {"relay": true}` 일 때만 연다. 서버는 바이트만 나르고 암호는 보관하지 않는다.
 
-- `GET /macview/status` → `{ok, link, on, user?}`. `link` 폰 연결로 들어왔나, `on` 화면 공유가 켜졌나. `user` 는 폰 연결일 때만
-- `POST /macview/open {}` → `{sid}`. 안 되면 `error`: `sharing-off`(화면 공유 꺼짐) · `busy`(동시에 셋까지) · `too-many`(기기마다 1분 12번) · `not-allowed`(이 기기는 화면 보기가 꺼져 있음)
+- `GET /macview/status` → `{ok, link, on, user?, relay}`. `relay` 중계로 온 기기에도 여나. `link` 폰 연결로 들어왔나, `on` 화면 공유가 켜졌나. `user` 는 폰 연결일 때만
+- `POST /macview/open {}` → `{sid}`. 안 되면 `error`: `sharing-off`(화면 공유 꺼짐) · `busy`(동시에 셋까지) · `too-many`(기기마다 1분 12번) · `not-allowed`(이 기기는 화면 보기가 꺼져 있음). 중계로 왔으면 `code: "need-tailscale"` 이고 `error` 는 그대로 보여 줄 말
+- `POST /internal/macview/relay {on}` 중계로 온 기기에도 열지(이 Mac 에서만). 끄면 열린 화면을 모두 닫는다
 - `POST /internal/macview/allow {id, on}` 그 기기의 화면 보기를 켜고 끈다(이 Mac 에서만). 끄면 보고 있던 화면도 닫는다. 지금 값은 `GET /internal/link` 의 `devices[].screen`
 - `GET /macview/stream?sid=` → 끝나지 않는 응답. 4바이트 길이(빅 엔디언)와 그만큼의 RFB 바이트가 되풀이. 길이 0 은 20초마다 오는 살아 있다는 표시
 - `POST /macview/send {sid, n, d}` n 은 0부터 하나씩, d 는 base64. 순서가 바뀌어 와도 n 대로 넣는다. 몸통 64KB 까지
 - `POST /macview/close {sid}` 이미 끝난 것이어도 `{ok: true}`
 - `GET /macview/index.html` 웹 보는 화면(noVNC). `POST /internal/macview/settings` Mac 의 공유 설정 열기(이 Mac 에서만)
 - 끄기: `config.json` 의 `"macview": {"off": true}`
+
+### 알림 다시 짜기 (notif-1217)
+
+알림 하나에 열쇠 하나(`notifkey.py`). 줄이 있으면 줄(`t:줄번호`), 없으면 보낸 곳 + 첫 줄 꼴(숫자·시각 뺌) + 날짜. 칸 나누기·묶기·푸시가 같은 열쇠를 쓴다. 저장된 글은 고치지 않고 읽을 때 묶는다.
+
+- `GET /state` 의 `msgs[]` 에 더해진 것: `place`(`me` 답·단추가 있음 · `news` 스스로 도는 것의 글과 할 일 없는 경고 · `log` 조용한 보고·등급 5 · `none` 내가 보낸 말), `key`, `n`(묶인 수), `kids`(묶인 앞 글 `{id, day, at, text}` 최근 30개, 새것 먼저). 소식 칸 글만 묶고, 대표는 가장 새 글(그 `id`). 묶은 뒤 60줄
+- `GET /state` 의 `done[].place`: `new` 또는 `log`(뒤처리 일)
+- `GET /inbox` 에 더해진 것: `news[]` 의 `key·n·kids`, `new[]` 줄마다 `key·n·prev`, `new_loose`(줄 없는 결과를 열쇠로 묶은 것), `me_more`(답 기다리는 글·줄에 안 묶인 확인 카드·실패한 뒤처리 일). `count` 와 배지는 예전 그대로
+- `GET /push/log?days=7`(1~30) → `{days: {날짜: {종류: {sent, skip}}}, why: {까닭: 수}, recent: [최근 50줄]}`. 보낸 푸시와 거른 푸시가 `data/push-log.jsonl` 에 한 줄씩(30일 지나면 지움, 기기 번호 없음)
+- 설정(`POST /notify/settings`, `GET /state` 의 `notice`): `news_view`(`group` 기본 보낸 곳 × 날짜 한 줄 · `brief` 하루 정리 한 장만 소식 칸 · `off`), `fold`(`false` 면 묶지 않음, 되돌리기용). 소식 푸시를 고르던 `news`(away|always|off)는 그대로
+- `config.json` 의 `notify.ring`: 소식 가운데 울릴 것 `[{agent, re}]`. 없으면 `mine/notify_ring.json`, 둘 다 없으면 소식은 울리지 않음
+- 푸시 기준: 등급 1·2 는 그대로. 같은 줄의 내 차례·끝남은 같은 `apns-collapse-id`(줄 열쇠). 끝남은 같은 열쇠로 10분에 한 번, 같은 줄이 10분 안에 내 차례로 울렸으면 끝남은 안 울림. 할 일 없는 경고는 그날 그 열쇠로 처음만. 소식·보고(등급 4·6 글)는 `notify.ring` 에 적은 것과 `news: always` 의 등급 6 만. 밖 Claude·Codex 끝남은 끝남처럼 10분 한 번. 뒤처리 일 끝남은 울리지 않음. 소식 글의 thread-id 는 `news`
+- 하루 정리 글에 `소식: 보낸 곳 N, …` 한 줄. `news_view: brief` 면 그 카드(`nid: brief-날짜`)가 그날의 소식 한 줄

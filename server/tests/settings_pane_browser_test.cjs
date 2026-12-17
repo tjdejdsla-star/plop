@@ -100,9 +100,9 @@ const state={asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today
     await page.locator('#wdS[data-g=use]').waitFor();
     await rail.locator('.s3back').click();
     assert.equal(await mode(),'plop');
-    await open.click();await main.locator('[data-act=page][data-v=today]').click();
+    await open.click();await main.locator('[data-act=page][data-v=memo]').click();
     await panel.waitFor({state:'hidden'});
-    assert.equal(await mode(),'today');
+    assert.equal(await mode(),'memo');
     await main.locator('.drx').click();
     await page.waitForTimeout(500);
     await page.keyboard.press('Control+Comma');
@@ -110,7 +110,7 @@ const state={asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today
     const bounds=await panel.boundingBox();
     assert(Math.abs(bounds.x+bounds.width/2-720)<2);
     await page.keyboard.press('Escape');
-    assert.equal(await mode(),'today');
+    assert.equal(await mode(),'memo');
     assert.deepEqual(errors,[]);
     console.log('close, restore and navigate OK');
   }finally{await browser.close()}

@@ -1,5 +1,6 @@
 """격리된 합성 이벤트만 사용한다. 계정, CLI 실행, 열린 앱, 실 DB가 필요 없다."""
 import ast
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 from contextlib import ExitStack
 from pathlib import Path
 from types import SimpleNamespace

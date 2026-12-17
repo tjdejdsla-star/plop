@@ -284,7 +284,7 @@ def _addon_items(store, ups):
                        p.get("about") or _one((a.get("prompt") or "").split("\n")[0], 120), frm, p["on"],
                        "broken" if p.get("error") else "ready", (p.get("needs") or {}).get("id") or "read",
                        p.get("error") or (last.get("note") if last and last.get("ok") is False else None),
-                       ("addon:" + a["id"]) in ups, toggle=not p.get("error"), delete=not a.get("builtin"),
+                       ("addon:" + a["id"]) in ups, toggle=not p.get("error"), delete=True,   # tidyauto-1217 딸린 것도 지움(목록에서 빼기)
                        commands=cmds, hooks=hk, outside=p.get("outside") or None))
     return out
 

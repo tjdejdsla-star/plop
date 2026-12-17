@@ -350,7 +350,8 @@ def bad_setup(origin, e):
 def setup_spec(origin, repo_raw):
     """worksite.read_setup 이 부른다: plop 쪽 규칙 위에 plop.json(repo_raw, 옛 꼴)을 덮어 옛 꼴 {setup 글, share, policy} 로."""
     name = project_of_dir(origin)
-    r = dict(all_rules().get(name) or {}) if name else {}
+    base = dict(all_rules().get(name) or {}) if name else {}
+    r = dict(base)
     if isinstance(repo_raw, dict):
         try:
             r.update(_clean(repo_raw, strict=False))
@@ -365,6 +366,10 @@ def setup_spec(origin, repo_raw):
     for k in ("setup_timeout", "teardown", "teardown_timeout"):
         if r.get(k):
             out[k] = r[k]
+    # 저장소 글쓴이가 정한 명령은 내 쪽 규칙이 같은 값을 'run' 으로 허락했을 때만 묻지 않고 돈다(12-17 점검 중간)
+    same = (r.get("setup") or []) == (base.get("setup") or []) and str(r.get("teardown") or "") == str(base.get("teardown") or "")
+    if out["policy"] == "run" and not (same and base.get("policy") == "run"):
+        out["policy"] = "ask"
     return out
 
 

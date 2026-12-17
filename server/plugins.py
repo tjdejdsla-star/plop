@@ -69,7 +69,7 @@ LATE = [
     ("mediaout", "srv", "미디어 출력"),               # 소리·영상·그림 출력
     ("skillrefine", "sr", "스킬 설명 정제"),           # GET/POST /skills
     ("cardinfo", "srv", "일 카드 쓴 양·닫기 지킴"),     # state.done[].used, closed
-    ("signals", "srv", "바깥 신호"),                  # 서버 꺼짐·빌드 실패·일정·메일 → 줄 열기. flow 뒤에
+    ("signals", "srv", "지켜보기"),                  # 서버 꺼짐·빌드 실패·일정·메일 → 줄 열기. flow 뒤에
     ("addons", "srv", "내 기능"),                    # 사용자가 붙이는 작은 에이전트. 예약 말·신호 뒤에
     ("addonplan", "srv", "말로 기능 붙이기"),
     ("memsheet", "srv", "기억 한 장"),                # GET/POST /memory
@@ -100,6 +100,7 @@ LATE = [
     ("files", "srv", "파일"),                       # files-1211 트리·보기·고쳐 저장·찾기·휴지통·zip (workwhere.py)
     ("siteopts", "srv", "작업 자리 옵션"),          # site-1211 맡길 때 자리 고르기·가지 이름·프로젝트 규칙 한 곳. worksite 뒤에
     ("projhome", "srv", "프로젝트 폴더·꾸미기"),   # proj2-1211(160·196·197·214·219·221·225) 규칙 한 곳(siteopts)에 칸만 더함
+    ("room", "srv", "프로젝트 대화방"),           # room-1217 프로젝트마다 메인 대화: 있는 기록을 모아 보여 줌(새 저장 없음). projhome 뒤에
     ("ports", "srv", "포트·스크립트"),             # ports-1211 빈 포트·듣는 포트·거쳐 보기·프로젝트 스크립트. term 뒤에
     ("quick", "srv", "빠른 말"),                    # quick-1211 자주 맡기는 말
     ("preview", "srv", "미리보기·브라우저"),         # shot-1211 폰·넓은 화면 두 장, 콘솔 오류, 마지막 화면, 전용 브라우저, 확장 보기 창

@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """v1.10 시험: AI 이름으로 정해 둔 표가 아니라 능력 카드와 부탁에 필요한 것을 맞춰 고르고, 결과로 배운다.  python3 tests/v110_test.py"""
 import json, os, subprocess, sys, tempfile, threading, time, urllib.request, urllib.error
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 os.environ.setdefault("HUB_RAM_GATE", "0")   # 시험은 이 컴퓨터의 램 사정과 상관없이 돈다 (램 문지기 시험은 ram_test.py)
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 

@@ -17,7 +17,7 @@ worker 가 같은 파일을 처음부터 다시 읽어 이어받는다. 표준 �
 from __future__ import annotations
 import oops  # c1-1210
 import safefile  # a1-1210
-import json, os, shutil, signal, subprocess, time
+import json, os, shutil, signal, subprocess, threading, time
 
 WRAP = 'IN="$1"; OUT="$2"; ERR="$3"; RC="$4"; shift 4; "$@" < "$IN" > "$OUT" 2> "$ERR"; echo $? > "$RC.tmp" && mv "$RC.tmp" "$RC"'
 
@@ -230,7 +230,15 @@ class Live:
                     return
                 time.sleep(tick)
 
-    def kill(self, sig=signal.SIGTERM):
+    def _reused(self):
+        """적어 둔 번호를 지금은 다른 프로그램이 쓰고 있나(시작 시각이 다름). 그 프로그램의 무리를 죽이지 않게(12-17 점검 중간)."""
+        want = self.meta.get("lstart")
+        got = _lstart(self.pid) if want else None
+        return bool(got) and got != want
+
+    def kill(self, sig=signal.SIGTERM, hard_after=8.0):
+        if self._reused():
+            return
         try:
             os.killpg(self.pid, sig)   # start_new_session 으로 띄웠으니 무리 번호 = sh 의 번호
         except Exception:
@@ -238,6 +246,22 @@ class Live:
                 os.kill(self.pid, sig)
             except Exception as _oops_e:
                 oops.note(_oops_e)
+            return
+        if sig != signal.SIGKILL and hard_after:   # SIGTERM 을 무시하는 딸린 프로그램은 몇 초 뒤 SIGKILL
+            t = threading.Timer(hard_after, self._finish_kill)
+            t.daemon = True
+            t.start()
+
+    def _finish_kill(self):
+        try:
+            os.killpg(self.pid, 0)
+        except OSError:
+            return   # 무리가 다 끝났다
+        if not self._reused():
+            try:
+                os.killpg(self.pid, signal.SIGKILL)
+            except OSError:
+                pass
 
     def sweep(self):
         """끝난 뒤 AI 가 띄워 두고 간 딸린 프로그램(MCP 서버, 개발 서버)이 남아 있으면 무리째 끈다.

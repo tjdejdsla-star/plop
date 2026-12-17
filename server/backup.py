@@ -36,7 +36,7 @@ def _keylike(s):
     if _KEYVAL.search(s):
         return True
     return bool(_LONG.match(s)) and "__" not in s and any(c.isdigit() for c in s) and any(c.isalpha() for c in s)
-_lock = threading.Lock()
+_lock = threading.RLock()
 _busy = {"on": False}
 
 
@@ -267,12 +267,15 @@ def install(srv):
 
     def r_make(h, qs):
         d = h.body() or {}
-        if _busy["on"]:
+        # 확인과 잡기를 한 번에: 전에는 두 번째 요청이 409 대신 자물쇠에서 몇 분씩 기다렸다(12-17 점검 중간)
+        if _busy["on"] or not _lock.acquire(blocking=False):
             raise Bad(409, "백업을 만드는 중이에요. 조금 뒤에 다시 해 주세요.")
         try:
             return make(d.get("why") or "손으로")
         except (OSError, sqlite3.Error, zipfile.BadZipFile) as e:
             raise Bad(500, "백업을 만들지 못했어요(%s)." % type(e).__name__)
+        finally:
+            _lock.release()
 
     def r_get(h, qs, name):
         from urllib.parse import unquote

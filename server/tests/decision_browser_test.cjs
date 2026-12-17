@@ -54,8 +54,8 @@ for(const width of (process.env.WIDTHS||'390,768,1440').split(',').map(Number)){
   const shot=key=>page.screenshot({path:shots+'/'+key+'-'+width+'.png'});
   try{
     await page.goto('http://plop.test/',{waitUntil:'domcontentloaded'});
-    if(width<=900) await el('.drshow').click();
-    await el('[data-act="page"][data-v="inbox"]').click();
+    // 첫 화면의 내 차례 단추로 연다(종은 없앴다).
+    await el('.home-turn').click();
     await page.waitForTimeout(590);
     const row=id=>el('[data-v="ask:'+id+'"]');
     const fix=el('[data-act="askfix"][data-id="22"]');

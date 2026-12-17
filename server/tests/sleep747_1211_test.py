@@ -1,5 +1,6 @@
 """Mac 잠듦 구분 시험(747, 12-11). python3 tests/sleep747_1211_test.py"""
 import os
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

@@ -18,6 +18,7 @@ import time
 from urllib.parse import urlparse
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+MAX_MESSAGE = 4 << 20   # 조각을 모은 한 메시지
 MAX_FRAME = 1 << 20
 
 
@@ -239,6 +240,8 @@ class WS:
                 first_op, parts = op, [data]
             elif op == 0:
                 parts.append(data)
+            if sum(map(len, parts)) > MAX_MESSAGE:   # 조각 수에 한도가 없어 FIN 없는 조각으로 메모리가 찼다(12-17 점검 중간)
+                raise WSClosed("message too big", code=1009)
             if fin:
                 out = b"".join(parts)
                 return out.decode("utf-8", "replace") if first_op == 1 else out

@@ -258,8 +258,27 @@ def install(srv):
             raise ValueError("지원하는 AI를 골라 주세요.")
         return add(body.get("label"), provider=provider)
 
+    def listed(h, qs, *g):
+        every = (qs.get("provider") or [""])[0] == "all"
+        out = listing(fresh=(qs.get("fresh") or ["0"])[0] == "1", provider="all" if every else "claude")
+        if every:  # 설정의 '계정' 목록은 Google 계정도 함께 보여 준다. 토큰은 내보내지 않는다.
+            import direct, direct_google
+            try:
+                direct._local(h, Bad)
+                local = True
+            except Exception:
+                local = False
+            try:
+                st = direct_google.status()
+                rows = st["accounts"] if local else [  # Mac 밖에서는 주소·uid 없이 별칭과 기능만
+                    {"label": a["label"], "services": a["services"], "default": a["default"]} for a in st["accounts"]]
+                out["google"] = {"registered": st["registered"], "accounts": rows, "pending": st["pending"], "local": local}
+            except direct_google.Problem as e:
+                out["google"] = {"registered": False, "accounts": [], "error": str(e), "local": local}
+        return out
+
     srv.ROUTES += [
-        (r"/engines/accounts", "GET", lambda h, qs, *g: listing(fresh=(qs.get("fresh") or ["0"])[0] == "1", provider="all" if (qs.get("provider") or [""])[0]=="all" else "claude")),
+        (r"/engines/accounts", "GET", listed),
         (r"/engines/accounts", "POST", guard(create)),
         (r"/engines/accounts/order", "POST", guard(lambda h: order((h.body() or {}).get("names")))),
         (r"/engines/accounts/([A-Za-z0-9_-]+)/select", "POST", guard(lambda h, n: select(n))),

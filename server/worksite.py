@@ -99,8 +99,16 @@ class _flock:
 
     def __enter__(self):
         _lock.acquire()
-        self.f = open(self.p, "a")
-        fcntl.flock(self.f, fcntl.LOCK_EX)
+        try:   # 열기·잠그기가 실패하면 _lock 이 영영 안 풀려 일 시작·합치기가 모두 멈춘다(12-17 점검 높음 8)
+            self.f = open(self.p, "a")
+            try:
+                fcntl.flock(self.f, fcntl.LOCK_EX)
+            except BaseException:
+                self.f.close()
+                raise
+        except BaseException:
+            _lock.release()
+            raise
         return self
 
     def __exit__(self, *a):
@@ -244,17 +252,29 @@ def _teardown(s):
     d = s.get("dir") or ""
     spec = read_setup(s.get("origin") or "") or {}
     td = str(spec.get("teardown") or "").strip()[:300]
-    if not td or not os.path.isdir(d) or spec.get("policy") == "skip" or s.get("teardown_done"):
+    # 치우기 명령은 물을 자리가 없어 'run' 일 때만, 남의 PR 에서 연 자리는 돌리지 않는다(12-17 점검 중간)
+    if not td or not os.path.isdir(d) or spec.get("policy") != "run" or (s.get("prep") or {}).get("careful") or s.get("teardown_done"):
         return None
     try:
         lim = max(10, min(600, int(spec.get("teardown_timeout") or 120)))
     except (TypeError, ValueError):
         lim = 120
     try:
-        r = subprocess.run(td, shell=True, cwd=d, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=lim)
-        s["teardown_done"] = {"rc": r.returncode, "at": time.time()}
+        p = subprocess.Popen(td, shell=True, cwd=d, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+        try:
+            rc = p.wait(timeout=lim)
+        except subprocess.TimeoutExpired:   # 셸만 끄면 그 아래가 남았다: 무리째 끈다
+            try:
+                os.killpg(p.pid, 9)
+            except OSError:
+                pass
+            p.wait(timeout=5)
+            rc = 124
+        s["teardown_done"] = {"rc": rc, "at": time.time()}
     except Exception as e:
-        s["teardown_done"] = {"rc": 124 if isinstance(e, subprocess.TimeoutExpired) else 99, "at": time.time()}
+        s["teardown_done"] = {"rc": 99, "at": time.time()}
+        oops.note(e)
     return s["teardown_done"]
 
 
@@ -413,8 +433,10 @@ def _prepare(origin, site, careful=False):
     if not spec:
         return None
     out = {"shared": [], "setup": str(spec.get("setup") or "")[:300], "policy": str(spec.get("policy") or "ask")}
-    if careful and out["policy"] == "run":   # site2-1211(178) 남이 보낸 PR 에서 시작하면 돌리기 전에 묻기
-        out["policy"], out["careful"] = "ask", True
+    if careful:   # site2-1211(178) 남이 보낸 PR 에서 시작하면 돌리기 전에 묻기(치우기 명령도 돌리지 않게 표시는 늘)
+        out["careful"] = True
+        if out["policy"] == "run":
+            out["policy"] = "ask"
     ex = []
     for rel in list(spec.get("share") or [])[:10]:
         rel = str(rel).strip().strip("/")
@@ -770,6 +792,16 @@ def _commit_site(s, jid, title):
     return git(d, *args, timeout=120)[0] == 0
 
 
+def _keep_work(s, jid):
+    """지우기 전에 저장 안 한 고친 것을 plop-N 가지에 커밋해 둔다: 화면은 '가지에 남는다'고 하는데 --force 로 사라지던 것(12-17 점검 중간)."""
+    if s.get("kind", "git") != "git":
+        return
+    try:
+        _commit_site(s, int(jid), "치우기 전에 남긴 것")
+    except Exception as _oops_e:
+        oops.note(_oops_e)
+
+
 def _remove_worktree(s):
     d = s.get("dir") or ""
     if os.path.isdir(d):
@@ -996,6 +1028,7 @@ def undo(jid, data=None, trash=None):
         rec = load(jid, data)
         for s in rec["sites"]:
             if s.get("state") in ("open", "held"):   # 아직 원본에 안 넣은 자리는 버리기만
+                _keep_work(s, jid)
                 _remove_worktree(s)
                 s["state"] = "dropped"
                 res["done"].append("%s: 합치기 전이던 자리를 치웠어요" % s["name"])
@@ -1105,6 +1138,7 @@ def drop(jid, data=None, branch=False):
         n = 0
         for s in rec["sites"]:
             if s.get("state") in ("open", "held", "left"):
+                _keep_work(s, jid)
                 _remove_worktree(s)
                 s["state"] = "dropped"
                 n += 1

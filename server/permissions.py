@@ -16,6 +16,7 @@ import oops  # c1-1210
 import os, re, subprocess, threading, time
 
 import config
+import i18n
 
 MODES = ("allow", "remember", "ask", "block")
 ALL = list(MODES)
@@ -62,7 +63,8 @@ PRESETS["none"] = {"label": "안 묻기",
                              "web": "allow", "tools": "allow", "apps": "allow", "press": "ask", "send": "allow", "install": "allow",
                              "tweak": "remember", "system": "ask", "hub": "allow", "servers": "ask", "secret": "ask", "delete": "block"}}
 
-SECRET = re.compile(r"\.env\b|secret|credential|telegram\.json|\.key\b|\.pem\b|oauth|token|id_rsa|id_ed25519|\.ssh\b|keychain|password|passwd|\.netrc|\.aws\b|\.gnupg|\.cloudflared|\.gemini\b", re.I)
+SECRET = re.compile(r"\.env\b|secret|credential|telegram\.json|\.key\b|\.pem\b|oauth|token|id_rsa|id_ed25519|\.ssh\b|keychain|password|passwd|\.netrc|\.aws\b|\.gnupg|\.cloudflared|\.gemini\b"
+                    r"|keys\.json\b|keybox\.db|hub\.db|\.git-credentials|\.npmrc\b|\.pypirc\b|/\.config/gh\b|\.git/config\b", re.I)
 
 # vault-1210 키 보관소: 열쇠고리에서 키를 꺼내거나(security 의 꺼내기·내보내기·풀기·접근 목록 바꾸기), 보관소 도우미·항목을 직접 부르거나,
 # 프로그램에 남의 코드를 끼워 넣는(DYLD_INSERT_LIBRARIES) 동작. 어떤 허락 설정에서도 막는다(키는 plop 이 대신 붙여 주는 문으로만 씀).
@@ -586,7 +588,10 @@ def _read_prog(name, args):
 
 SECRET_FILE = re.compile(r"[\w.~/-]*(?:secret|credential|token|passw(?:or)?d|oauth)[\w.-]*\.(?:json|txt|env|key|pem|plist|ya?ml|ini|cfg|conf|db|sqlite)\b"
                          r"|\.env\b|telegram\.json|(?:/|~)[\w./-]*\.(?:key|pem|p8|p12)\b|id_rsa|id_ed25519|/\.ssh\b|\.netrc|/\.aws\b|\.gnupg|\.cloudflared"
-                         r"|keychain|find-(?:generic|internet)-password", re.I)
+                         r"|keychain|find-(?:generic|internet)-password"
+                         # 이름에 비밀 낱말이 없어도 키·토큰이 든 것(12-17 점검 높음 12)
+                         r"|keys\.json\b|keybox\.db|hub\.db|HubSecrets|access-token\.txt|\.git-credentials|\.npmrc\b|\.pypirc\b"
+                         r"|/\.config/gh\b|/gh/hosts\.ya?ml\b|\.git/config\b", re.I)
 
 
 def _secret_word(w):
@@ -1781,7 +1786,7 @@ def why(cat, how, sigs):
     if cat == "outbox":
         return "메일 보내기, 초대, 공유처럼 다른 사람에게 가는 일은 늘 물어요. 한 번 가면 되돌릴 수 없어서예요."
     if how == "ask":
-        return "'%s' 을(를) 매번 묻기로 해 두셨어요." % label(cat)
+        return "'%s' 종류는 매번 묻기로 해 두셨어요." % label(cat)
     if sigs:
         return "'%s' 종류예요. 처음 한 번만 물어요." % label(cat)
     return "'%s' 종류인데, 같은 것으로 묶어 기억할 수 없는 모양이라 물어봐요." % label(cat)
@@ -1877,6 +1882,13 @@ def _proc_name(pid):
     return base
 
 
+def plain_say(text):
+    """AI 가 적은 설명이 화면 언어로 된 글이면 그대로, 우리말 화면에 영어로 적었으면 ''(대신 plop 이 읽은 것을 보여 준다)."""
+    text = " ".join(str(text or "").split())
+    ko = len(re.findall(r"[가-힣]", text))
+    return text if i18n.home_lang() != "ko" or ko >= 3 and ko * 3 >= len(re.findall(r"[A-Za-z]", text)) else ""
+
+
 def _prog_line(name, args, work_dir):
     """프로그램 하나가 하는 일을 쉬운 말 한 줄로. 읽기만 하거나 말할 것이 없으면 None."""
     plain = [a for a in args if not a.startswith("-")]
@@ -1885,6 +1897,10 @@ def _prog_line(name, args, work_dir):
         return None
     if name == "sudo":
         return "관리자 권한으로 실행"
+    if name == "agent-desktop":
+        if sub in ("snapshot", "find", "get", "is", "screenshot", "wait", "version", "status", "skills") or sub.startswith("list"):
+            return None
+        return "Mac 앱 화면 " + ("누르기" if "click" in sub or sub in ("press", "toggle", "check", "uncheck", "select", "expand", "collapse") else "에 글자 넣기" if sub in ("type", "set-value", "clear", "key-down", "key-up") else "조작하기")
     if name in ("kill", "pkill", "killall"):
         if name == "kill":
             who = []
@@ -2046,7 +2062,7 @@ def explain(cat, tool_name, tool_input, work_dir=None, mac=False):
     out = {"does": [], "if_no": IF_NO}
     hub = cat in ("system", "hub", "unclear") and _about_hub(tool_name, ti)
     try:
-        say = " ".join(str(ti.get("description") or "").split())
+        say = plain_say(ti.get("description"))
         if say:
             out["say"] = say[:SAY_MAX]
         if tool_name == "Bash":

@@ -53,7 +53,7 @@ for(const width of (process.env.WIDTHS||'390,768,1440,320,980,1920').split(',').
  const $=selector=>page.locator('#wd '+selector+':visible').first();
  const button=(a,id)=>$('[data-act="'+a+'"]'+(id?'[data-id="'+id+'"]':''));
 
- await page.locator('#wd :is(.bell,.tb-bell) em:visible').first().waitFor();
+ await page.locator('#wd .stg-tools [data-act="talk"]:visible').first().waitFor();
  await page.waitForTimeout(520);
  const menu=$('.media-menu'),plus=page.locator('#attBtn');
  const shot=async n=>page.screenshot({path:out+'/'+n+'-'+width+'.png'});

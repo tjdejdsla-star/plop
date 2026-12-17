@@ -59,6 +59,7 @@ function entry(i){
     await page.goto('http://plop.test/',{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>window.plopWide?.state().on);
     await page.evaluate(()=>window.plopWide.go('workbench')); await row(28).waitFor(); await settle();
+    if(await $('.wb-find').count()) await $('.wb-find').click();
     await q.fill('자료실');
     await q.evaluate(el=>{
       window.searchBox=el;
@@ -179,6 +180,7 @@ function entry(i){
     if(width===1440)check('reloaded selection visible',await at(28)>155 && await at(28)<730,await at(28));
     await page.goBack();await page.waitForURL(listUrl);await row(28).waitFor();await settle();
     assert.equal((await root()).stack.length,0);
+    if(await $('.wb-find').count()) await $('.wb-find').click();
     await q.fill('체험');
     check('new query starts at top',await box.evaluate(b=>b.scrollTop===0));
     await q.fill('');

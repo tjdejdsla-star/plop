@@ -2,6 +2,7 @@
 """플롭-452: web/index.html Base64 폰트 분리·캐시 서빙·실제 브라우저 글꼴 적용 확인.
 쓰는 법: HUB_RAM_GATE=0 python3 tests/font_split_test.py"""
 import http.client, json, os, re, shutil, socket, subprocess, sys, tempfile, time, urllib.error, urllib.request
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
 os.environ.setdefault("HUB_RAM_GATE", "0")
 HUB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -79,7 +80,7 @@ try:
     if os.path.exists(CHROME):
         prof = os.path.join(tmp, "chrome-prof")
         ch = subprocess.Popen(
-            [CHROME, "--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + prof,
+            [CHROME, "--headless=new", "--use-mock-keychain", "--remote-debugging-port=0", "--user-data-dir=" + prof,
              "--no-first-run", "--no-default-browser-check", "--disable-extensions",
              "--disable-background-networking", "--mute-audio", "about:blank"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

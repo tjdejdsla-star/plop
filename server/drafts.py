@@ -18,7 +18,7 @@
 from __future__ import annotations
 import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
-import json, os, re, time
+import json, os, re, threading, time
 
 import config
 
@@ -258,14 +258,19 @@ def _close_mine(store, rec):
 
 
 def _requeue(store, jid, follow, label=None):
-    top = store.q("SELECT MIN(pos) m FROM jobs WHERE status IN ('planning','queued')")[0]["m"]
-    j = store.job(jid)
-    plan = store.append_followup_plan(j, text=follow, label=label)
-    store.update_job(jid, status="queued", step=1, error=None, followup=follow,
-                     pos=(top if top is not None else j["pos"]) - 1, plan=plan)
+    store.requeue_followup(store.job(jid), follow, label=label, error=None)
+
+
+_PICK_LOCK = threading.Lock()
 
 
 def pick(store, jid, key=None, note=None, again=False, src="hub"):
+    """고르기를 한 번에 하나씩: 거의 같이 두 번 누르면 두 번 다시 줄에 서던 것(12-17 점검 중간)."""
+    with _PICK_LOCK:
+        return _pick(store, jid, key, note, again, src)
+
+
+def _pick(store, jid, key=None, note=None, again=False, src="hub"):
     """시안 하나를 고르거나(key) 다시 만들기(again). 같은 일을 다시 줄 세운다. → 화면에 돌려줄 dict."""
     j = store.job(jid)
     rec = record(store, jid)
@@ -310,7 +315,9 @@ def pick(store, jid, key=None, note=None, again=False, src="hub"):
     return {"ok": True, "picked": key, "name": it["name"], "job": jid}
 
 
-_SAID = re.compile(r"(?<![A-Za-z])([A-Ea-e])\s*(?:안|시안|번|버전)|(?:시안|안)\s*([A-Ea-e])(?![A-Za-z])|([1-5]|첫|두|세|네|다섯)\s*(?:번째|번)\s*(?:시안|안|거|것)?")
+# 숫자 꼴은 '시안·안·거·것'까지 있어야 고른 말로 본다: "2번 줄 고쳐 줘"가 2안 고르기로 잡히던 것(12-17 점검 중간)
+_SAID = re.compile(r"(?<![A-Za-z])([A-Ea-e])\s*(?:안|시안|번|버전)|(?:시안|안)\s*([A-Ea-e])(?![A-Za-z])|([1-5]|첫|두|세|네|다섯)\s*(?:번째|번)\s*(?:시안|안|거|것)")
+_NOT_PICK = re.compile(r"^\s*(?:은|는|을|를|이|가)?\s*(?:말고|빼고|아니|대신|싫|별로)")
 _ORD = {"첫": 1, "두": 2, "세": 3, "네": 4, "다섯": 5}
 
 
@@ -318,6 +325,8 @@ def said_key(text, items):
     """글에서 고른 시안 글자를 읽는다 ("B안으로", "두 번째 거"). 모르면 None."""
     keys = [i["key"] for i in items]
     for m in _SAID.finditer(text or ""):
+        if _NOT_PICK.match((text or "")[m.end():m.end() + 8]):
+            continue   # "B 버전 말고" 는 고른 말이 아니다
         if m.group(1) or m.group(2):
             k = (m.group(1) or m.group(2)).upper()
             if k in keys:

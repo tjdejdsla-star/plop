@@ -64,7 +64,8 @@ h2{font-size:13px;font-weight:600;color:var(--mute);margin:36px 0 8px;letter-spa
 
   <section id="mv" hidden>
     <h2 data-t="mv"></h2>
-    <div class="list"><div class="item"><div class="grow"><div class="name" id="mvName"></div><div class="meta" id="mvMeta"></div></div><button class="small" id="mvOpen" data-t="mvOpen"></button></div></div>
+    <div class="list"><div class="item"><div class="grow"><div class="name" id="mvName"></div><div class="meta" id="mvMeta"></div></div><button class="small" id="mvOpen" data-t="mvOpen"></button></div>
+    <div class="item"><div class="grow"><div class="name" data-t="far"></div><div class="meta" id="farMeta"></div></div><button class="small" id="farBtn"></button></div></div>
   </section>
 
   <section id="lg" hidden>
@@ -89,6 +90,7 @@ const W = {
         lan: "같은 Wi-Fi", relay: "중계", tailscale: "Tailscale", on: "켜짐", off: "꺼짐", relayErr: "중계에 붙는 중",
         mv: "폰에서 Mac 화면 보기", mvOpen: "설정 열기", mvOn: "쓸 수 있어요", mvOff: "화면 공유가 꺼져 있어요",
         mvOnSay: "폰의 plop 에서 설정 > Mac > ‘Mac 화면 보기’를 열고 이 Mac 의 암호를 넣으면 돼요.",
+        far: "밖에서 볼 때", farTs: "폰과 이 Mac 에 Tailscale 을 깔고 같은 계정으로 로그인해 주세요. 무료 요금제는 개인용이에요.", farRelay: "Tailscale 없이 plop 중계로도 열려요.", farOn: "중계도 허용", farOff: "Tailscale 만",
         mvOffSay: "설정을 열어 ‘화면 공유’를 켜 주세요. 한 번만 켜 두면 폰에서 이 Mac 을 보고 조종할 수 있어요.",
         lg: "최근 기록", scrOn: "화면 보기 켜기", scrOff: "화면 보기 끄기", ev: {},
         segApp: "plop 앱", segWeb: "브라우저", copy: "연결 주소 복사", copied: "복사했어요",
@@ -100,6 +102,7 @@ const W = {
         lan: "Same Wi-Fi", relay: "Relay", tailscale: "Tailscale", on: "On", off: "Off", relayErr: "Connecting to relay",
         mv: "See this Mac’s screen on your phone", mvOpen: "Open Settings", mvOn: "Ready", mvOff: "Screen Sharing is off",
         mvOnSay: "In plop on your phone, open Settings > Mac > ‘View Mac screen’ and enter this Mac’s password.",
+        far: "Away from home", farTs: "Install Tailscale on your phone and this Mac, and sign in with the same account. Its free plan is for personal use.", farRelay: "Also opens through the plop relay, without Tailscale.", farOn: "Allow relay", farOff: "Tailscale only",
         mvOffSay: "Open Settings and turn on ‘Screen Sharing’. Do this once, and you can see and control this Mac from your phone.",
         lg: "Recent activity", scrOn: "Allow screen", scrOff: "Block screen",
         ev: { "새 기기를 연결했어요": "Device connected", "기기를 끊었어요": "Device removed", "오래 안 쓴 기기를 끊었어요": "Unused device removed", "Mac 화면을 열었어요": "Opened this Mac’s screen", "Mac 화면 보기를 켰어요": "Screen allowed", "Mac 화면 보기를 껐어요": "Screen blocked" },
@@ -177,12 +180,15 @@ $("copy").onclick = async () => { if (!lastQr) return; try { await navigator.cli
 refresh();
 setInterval(refresh, 2000);
 // Mac 화면 보기: 화면 공유가 꺼져 있는 동안만 켜졌는지 다시 본다
+let mvT = 0;
 async function mv() {
   const r = await fetch("/macview/status", { cache: "no-store" }).then((x) => x.ok ? x.json() : null).catch(() => null);
   $("mv").hidden = !r;
   if (!r) return;
   $("mvName").textContent = r.on ? T.mvOn : T.mvOff; $("mvMeta").textContent = r.on ? T.mvOnSay : T.mvOffSay; $("mvOpen").hidden = r.on;
-  if (!r.on) setTimeout(mv, 3000);
+  $("farMeta").textContent = r.relay ? T.farRelay : T.farTs; $("farBtn").textContent = r.relay ? T.farOff : T.farOn;
+  $("farBtn").onclick = async () => { await fetch("/internal/macview/relay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: !r.relay }) }).catch(() => {}); mv(); };
+  clearTimeout(mvT); if (!r.on) mvT = setTimeout(mv, 3000);
 }
 $("mvOpen").onclick = () => fetch("/internal/macview/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
 mv();

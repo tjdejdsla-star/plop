@@ -4,6 +4,7 @@
 python3 tests/key2_1211_test.py
 """
 import json
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 import os
 import sys
 import tempfile

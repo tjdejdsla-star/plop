@@ -21,8 +21,32 @@ function attachmentButton(m){
   };
   return button;
 }
+// 12-17 결과 카드의 파일 한 줄: 줄을 누르면 미리 보기(없으면 내려받기), 오른쪽 화살표는 내려받기
+function fileRowEl(m){
+  var nm=m.name||'첨부 파일', ext=mediaExt(m), row=h('div','md-frow'), dl=attachmentButton(m), pg=h('span','md-fthumb');
+  for(var i=0;i<5;i++) pg.appendChild(h('i'));
+  pg.setAttribute('aria-hidden','true');
+  var tx=h('span','md-ftx'); tx.append(h('strong',null,nm),h('small',null,{HWP:'한글 문서',HWPX:'한글 문서',PDF:'PDF',DOCX:'워드 문서',XLSX:'엑셀 표',PPTX:'발표 자료'}[ext]||(ext?ext+' 파일':'파일')));
+  row.tabIndex=0; row.setAttribute('role','button'); row.setAttribute('aria-label',nm+(m.preview?' 미리 보기':' 내려받기'));
+  dl.textContent=''; dl.className='md-fdl'; dl.setAttribute('aria-label',nm+' 내려받기');
+  dl.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
+  var go=function(){ if(m.preview) viewOpen({kind:'html',title:nm,name:nm.replace(/\.[^.]+$/,'')+' 미리보기.html',src:mediaSrc(m.preview.replace('preview=1','preview=html'))}); else dl.click() };
+  row.addEventListener('pointerdown',mediaStop);
+  row.onclick=function(e){ e.stopPropagation(); if(!e.target.closest('.md-fdl')) go() };
+  row.onkeydown=function(e){ if(e.target===row&&(e.key==='Enter'||e.key===' ')){ e.preventDefault(); e.stopPropagation(); go() } };
+  row.append(pg,tx,dl); return row;
+}
 function mediaItemEl(m,opt){ opt=opt||{}; var k=m.kind, src=mediaSrc(m.url), psrc=m.play_url?mediaSrc(m.play_url):src, th=m.thumb?mediaSrc(m.thumb):'';
   var cap=m.caption||'', nm=m.name||'', title=opt.title||cap||nm||({image:'그림',audio:'소리',video:'영상',page:'화면',pdf:'PDF',doc:'글'}[k]||'결과');
+  if(k==='file'&&opt.row) return fileRowEl(m);
+  if(k==='file'&&m.preview){   // 한글 파일: 서버가 그린 쪽 그림 한 장을 오른쪽 보기 창으로(휴대전화 브라우저는 PDF 를 바로 못 보여 줌)
+    var hw=h('div','md-pdf-file'), see=h('button','md-pdf-open');
+    see.type='button'; see.append(h('span',null,'미리 보기'),h('span',null,'↗'));
+    see.setAttribute('aria-label',(nm||'문서')+' 미리 보기');
+    see.addEventListener('pointerdown',mediaStop);
+    see.onclick=function(e){ e.stopPropagation(); viewOpen({kind:'html',title:nm||'문서',name:(nm||'문서').replace(/\.[^.]+$/,'')+' 미리보기.html',src:mediaSrc(m.preview.replace('preview=1','preview=html'))}) };
+    hw.append(attachmentButton(m),see); return hw;
+  }
   if(k==='file') return attachmentButton(m);
   if(k==='image'){
     var w=h('figure','md-it md-img'+(opt.compact?' sm':'')), im=h('img'), open=h('button','md-photo');

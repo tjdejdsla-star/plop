@@ -47,15 +47,8 @@ def _proj(p):
 
 
 def add(text, project=None):
-    with _lock:
-        it = compose.add_snippet(_st(), _text(text))["item"]
-        if _proj(project):
-            lst = items()
-            for x in lst:
-                if x["id"] == it["id"]:
-                    x["project"] = it["project"] = _proj(project)
-            _save(lst)
-        return it
+    with _lock:   # 프로젝트를 처음부터 넘긴다: 뒤에서 붙이면 같은 글의 공통 빠른 말이 지워졌다(12-17 점검 중간)
+        return compose.add_snippet(_st(), _text(text), project=_proj(project))["item"]
 
 
 def edit(qid, d):

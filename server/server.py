@@ -25,8 +25,10 @@ import store as store_mod, usage, worker as worker_mod, autoallow, rules, rememb
 import connectors, cloud  # noqa: E402  v1.13 바깥 연결
 import card as card_mod  # noqa: E402  알림 카드·오늘 자료 모양
 import access_guard  # noqa: E402  보안 1130: 터널로 온 요청의 Cloudflare 로그인 증표를 직접 확인
+import localpeer  # noqa: E402  12-18 맡긴 일 안에서 권한·허락·키·터미널 바꾸기 막기
 import hooks, plugins  # noqa: E402  조각이 끼어드는 자리, 붙는 조각 목록
 import sendgate  # noqa: E402  sendgate-1217 Super 도 메일·메신저로 보내기는 카드
+import plopdelivery  # noqa: E402,F401  notif-1217 뒤처리 일 표시(notifkey.AFTERCARE)를 켤 때 알림
 import permmode  # noqa: E402  perm-1210 권한 단계 하나 (Basic·Manual·Auto·Super, 입력창·줄·프로젝트·AI 마다)
 
 
@@ -356,6 +358,19 @@ def _original_testflight_build():
     return _TF["v"]
 
 
+def _from_job(self):
+    """이 연결을 연 프로세스가 맡긴 일인가. lsof 가 0.1초쯤 걸려 연결마다 한 번만 본다(같은 연결은 같은 프로세스)."""
+    if not hasattr(self, "_fj"):
+        self._fj = localpeer.from_job(self.client_address, self.server.server_address[1], _term_pids())
+    return self._fj
+
+
+def _term_pids():
+    """사용자가 연 plop 터미널의 셸 번호. 그 아래에서 보낸 요청은 사람이 보낸 것으로 본다(localpeer)."""
+    t = sys.modules.get("term")
+    return [x.pid for x in list(getattr(t, "TERMS", {}).values()) if getattr(x, "alive", False) and x.pid] if t else []
+
+
 def shortcut_key():
     try:   # vault-1210: 키 보관소로 옮겼으면 거기서(옛 파일은 지워도 됨)
         import keybox
@@ -608,6 +623,8 @@ def session_watcher(every=10):
 
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    # 쉬는 keep-alive 연결이 스레드·파일 번호를 영영 붙잡지 않게(12-17 점검 높음 9). SSE 는 25초마다 쓰니 안 끊긴다.
+    timeout = 75
     server_version = "hub/" + VERSION
 
     def log_message(self, fmt, *args):  # 받은 글 내용은 로그에 남기지 않는다 (주소와 결과 번호만)
@@ -698,6 +715,13 @@ class H(BaseHTTPRequestHandler):
             self.guard(method not in ("GET", "HEAD"))
             if path.startswith("/internal/"):
                 self.guard_internal()
+            # 터널 머리말은 누구나 붙일 수 있어 보지 않는다. cloudflared 는 plop 이 띄운 것이 아니라 걸리지 않는다
+            if localpeer.sensitive(method, path) and _from_job(self):
+                raise Bad(403, "plop 이 맡긴 일 안에서는 plop 설정·권한·키·터미널을 바꿀 수 없어요(쓸 수 있는 것: plop 도구, 새 부탁). plop 화면에서 해 주세요.")
+            if localpeer.relay_denied(method, path):
+                import account as _acct
+                if _acct.is_relay(self.headers):
+                    raise Bad(403, "계정 중계로는 터미널·키·AI 실행기·업데이트를 쓸 수 없어요. 같은 Wi-Fi 나 폰 연결로 열어 주세요.")
             fn = None
             for pat, m, f in ROUTES:
                 mt = re.match("^" + pat + "$", path)
@@ -985,6 +1009,8 @@ class H(BaseHTTPRequestHandler):
             top = (100 if ext in (".mp4", ".mov", ".m4v", ".webm") else 50) * 1024 * 1024
         if os.path.getsize(p) > top:
             raise Bad(413, "파일이 커서 여기서는 열 수 없어요. Mac 에서 열어 주세요.")
+        if self._send_preview(qs, p):
+            return
         ctype = self.FOUND_INLINE.get(ext)
         want_play = str(((qs or {}).get("play") or ["0"])[0]) not in ("0", "", "false")
         if want_play and ctype and ctype.startswith("audio/"):
@@ -1166,7 +1192,7 @@ class H(BaseHTTPRequestHandler):
         pre = d.get("_preset") if isinstance(d.get("_preset"), dict) else None   # ai3-1211(263)
         if pre:
             import presets as _presets
-            _presets.after(WORKER, out, pre)
+            _presets.after(WORKER, out, pre, engine=d.get("engine"))
         if att:
             out["files"] = att.count("\n- ")
         th = d.get("thread")
@@ -1192,6 +1218,8 @@ class H(BaseHTTPRequestHandler):
         except Exception as _oops_e:
             oops.note(_oops_e)
         lv = permmode.norm(d.get("perm")) if isinstance(d.get("perm"), str) else None
+        if lv and _from_job(self):
+            lv = None   # 맡긴 일이 새 부탁을 내며 권한 단계를 올리던 길(보안 검토): 단계는 사람이 고른 것만
         if lv:   # perm-1210 입력창에서 고른 단계: 이 부탁에서 나온 일 모두(나중에 나뉘는 것까지)
             ids = [p.get("id") for p in (out.get("parts") or []) if isinstance(p, dict) and isinstance(p.get("id"), int)]
             q = out.get("quick") if isinstance(out.get("quick"), dict) else {}
@@ -1928,12 +1956,39 @@ class H(BaseHTTPRequestHandler):
             raise Bad(404, "전후 화면 사진을 열지 못했어요.")
         self._send_pic(body, "image/svg+xml")
 
+    def _send_preview(self, qs, path):
+        """?preview= 가 붙은 한글 파일(hwp·hwpx)은 그 자리에서 그린 미리 보기로 보낸다(docview). =html 은 쪽 그림 한 장, 그 밖은 PDF. 보냈으면 True."""
+        import docview
+        how = docview.wanted(qs, path)
+        if not how:
+            return False
+        sorry = "미리 보기를 만들지 못했어요. 내려받아서 한글로 열어 주세요."
+        if how == "pdf":
+            pdf = docview.preview_pdf(path, DATA)
+            if not pdf:
+                raise Bad(404, sorry)
+            self._send_file_range(pdf, "application/pdf", csp=self.MEDIA_CSP)
+            return True
+        body = docview.preview_html(path, DATA, os.path.basename(path))
+        if not body:
+            raise Bad(404, sorry)
+        self.send_response(200)
+        for k, v in (("Content-Type", "text/html; charset=utf-8"), ("Content-Length", str(len(body))), ("Cache-Control", "no-store"),
+                     ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"), ("Content-Security-Policy", self.HTML_CSP)):
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+        return True
+
     def r_job_file(self, qs, jid):
         j = self._job(jid)
         f = self._result_file(j["path"]) or self._media_file(j["path"])
         if not f:
             raise Bad(404, "보여 줄 수 있는 결과 파일이 없어요.")
         path, kind, ctype = f[0], f[1], ("text/html; charset=utf-8" if f[1] == "html" else f[2])
+        if self._send_preview(qs, path):
+            return
         if kind == "file" or qs.get("download") == ["1"]:
             return self._send_file_range(path, ctype, attachment_name=os.path.basename(path))
         if kind == "image":
@@ -2068,7 +2123,7 @@ class H(BaseHTTPRequestHandler):
             return {"ok": True, "feedback": fid}
         elif act == "retry":
             import execution
-            if execution.current(STORE, j):
+            if execution.guarded(execution.current(STORE, j)):
                 if not execution.retry(WORKER, j["id"]):
                     raise Bad(409, "지금은 다시 실행할 수 없어요. 필요한 조치를 확인해 주세요.")
                 return {"ok": True}
@@ -2129,7 +2184,6 @@ class H(BaseHTTPRequestHandler):
                 if not fixrelease.button(WORKER, j["id"], text.strip()):
                     raise Bad(409, "이미 처리했거나 결과가 바뀌었어요. 최신 결과를 확인해 주세요.")
                 return {"ok": True}
-            pos = (STORE.q("SELECT MIN(pos) m FROM jobs WHERE status IN ('planning','queued')")[0]["m"] or j["pos"]) - 1
             try:   # site-1211(174)
                 import siteopts as _so
                 _so.set_job(j["id"], d.get("site"))
@@ -2137,8 +2191,8 @@ class H(BaseHTTPRequestHandler):
                 raise Bad(400, str(e))
             except ImportError:
                 pass
-            plan = STORE.append_followup_plan(j, text=text)
-            STORE.update_job(j["id"], status="queued", step=1, followup=text.strip(), pos=pos, plan=plan)
+            if not STORE.requeue_followup(j, text.strip()):
+                raise Bad(409, "그사이 이 일의 상태가 바뀌었어요. 다시 해 주세요.")
             try:
                 import dispatch as _disp
                 _disp.touch_job_thread(STORE, j["id"])
@@ -2555,8 +2609,24 @@ class H(BaseHTTPRequestHandler):
         label = str(d["label"])[:40] if isinstance(d.get("label"), str) and d["label"].strip() else (config.get().get("agents") or {}).get(d["agent"], {}).get("label")
         mid = STORE.msg_send(d["agent"], text.strip()[:16000], kind=kind, options=opts, wait=bool(d.get("wait")) or bool(opts), ttl=ttl,
                              label=label, reply_to=d.get("reply_to") if isinstance(d.get("reply_to"), int) else None,
-                             card=card_mod.clean_card(d.get("card")), quiet=bool(d.get("quiet")) and kind in ("info", "report"))
+                             card=card_mod.clean_card(d.get("card")), quiet=bool(d.get("quiet")) and kind in ("info", "report"),
+                             nid=self._nid(d))
         return {"id": mid}
+
+    @staticmethod
+    def _nid(d):
+        """notif-1217: 보낸 쪽이 붙인 알림 이름(같은 이름 새 알림이 앞의 것을 갈아 끼움, /agent/settle 로 거둠)."""
+        n = d.get("nid")
+        return n if isinstance(n, str) and re.fullmatch(r"[A-Za-z0-9._:-]{1,80}", n) and not n.startswith(("msg-", "ask-", "done-", "mine-", "brief-")) else None
+
+    def a_settle(self, qs):
+        """notif-1217: 기다림이 끝났어요 {agent, nid} → 그 기다림 알림을 거둔다(읽음, 칸 log). 거둔 수."""
+        d = self.body()
+        self.guard_agent(d.get("agent"))
+        nid = self._nid(d)
+        if not nid:
+            raise Bad(400, "nid 가 필요해요.")
+        return {"settled": STORE.msg_settle(d["agent"], nid)}
 
     def a_today(self, qs):
         """에이전트가 오늘 자료를 보낸다 (card.py 맨 위 설명). 같은 날 다시 보내면 그 에이전트 몫만 바뀐다."""
@@ -2775,6 +2845,8 @@ class H(BaseHTTPRequestHandler):
             return {"id": aid, "status": "allowed"}
         if app == "agy":
             return {"status": "pass"}
+        if o.get("probe") is True:   # ask-gone-1217: 데스크톱 앱 세션은 그 앱에서 먼저 답할 틈을 준 뒤 다시 묻는다. 카드는 아직 안 만듦
+            return {"status": "ask"}
         more = permissions.explain(cat, name, ti, cwd or wd, mac=mac)
         more["if_no"] = "거절하면 이 동작은 하지 않고, 그 세션에 거절했다고 알려요."
         wait = permissions.outside_wait_min() * 60
@@ -2819,10 +2891,15 @@ class H(BaseHTTPRequestHandler):
         pub = permissions.public(cat)
 
         told = name == "Bash" and sendgate.sends(ti.get("command"), d.get("cwd") or wd, job_id)   # 앱을 시켜 남에게 보내기: 받는 사람을 카드로 보여 준다(Super 도)
+        dark_why = None
         if told and how != "block":
-            how, sigs, kind, title = "ask", None, "보내기", permissions.TITLES["outbox"]
+            how, sigs = "ask", None
+            if told == "send" or sendgate.APPS.search(str(ti.get("command"))):   # 속을 못 읽은 것뿐이면 '보내기'라고 하지 않는다
+                kind, title, cat, pub = "보내기", permissions.TITLES["outbox"], "outbox", permissions.public("outbox")
+            elif cat != "unclear":   # 보내는 것은 안 보였다: 그 명령의 종류 그대로 두고, 묻는 까닭만 바로 말한다
+                dark_why = "plop 이 이 명령 속을 다 읽지 못해서, 실행해도 되는지 물어요."
         elif how != "block" and sendgate.posts(name, ti, DATA, d.get("cwd") or wd, job_id):
-            told, how, sigs, kind, title = True, "ask", None, "올리기", "누구나 여는 주소로 올려도 될까요"
+            told, how, sigs, kind, title, cat, pub = True, "ask", None, "보내기", "누구나 여는 주소로 올려도 될까요", "send", permissions.public("send")
 
         def record(status, note, sig=None):
             now = time.time()
@@ -2875,7 +2952,7 @@ class H(BaseHTTPRequestHandler):
             old = remember.signature(name, ti, kind, mac, wd)  # 1.7 까지의 이름표로 기억해 둔 허락도 그대로 통한다
             if job_id and self._job_granted(job_id, sigs):   # perm-1210 "이 일 동안 허용"
                 return {"id": record("allowed", "이 일 동안 허용", "\n".join(sigs)), "status": "allowed"}
-            if remember.known_all(STORE, sigs) or remember.known(STORE, old):
+            if remember.known_all(STORE, sigs) or (remember.old_ok(old) and remember.known(STORE, old)):
                 remember.touch(STORE, sigs if remember.known_all(STORE, sigs) else old)
                 if esc:
                     return super_ok("sandbox")
@@ -2884,7 +2961,7 @@ class H(BaseHTTPRequestHandler):
             what = what[:330] + permissions.hint(cat, new)
         else:
             sigs = None
-        if job_id and not sigs and self._job_granted(job_id, ["cat:%s" % pub]):   # perm-1210 늘 묻는 종류를 "이 일 동안" 허용한 일
+        if job_id and not sigs and self._job_granted(job_id, ["cat:%s" % ("send" if told else pub)]):   # 속을 못 본 명령은 '명령' 허락으로 지나가지 않는다   # perm-1210 늘 묻는 종류를 "이 일 동안" 허용한 일
             return {"id": record("allowed", "이 일 동안 허용"), "status": "allowed"}
         if self._fix_granted(cat, name, ti, j):
             return {"id": record("allowed", FIX_NOTE), "status": "allowed"}
@@ -2892,7 +2969,7 @@ class H(BaseHTTPRequestHandler):
             return super_ok("ask")
         aid = STORE.add_ask(kind, title, what, frm, mac=mac, job_id=job_id, tool_name=name, tool_input=d.get("tool_input"),
                             sig="\n".join(sigs) if sigs else None, timeout=permissions.ask_wait_min() * 60, cat=pub,
-                            why=permissions.why(cat, how, sigs), more=permissions.explain(cat, name, ti, wd, mac=mac))
+                            why=dark_why or permissions.why(cat, how, sigs), more=permissions.explain(cat, name, ti, wd, mac=mac))
         WORKER.wake.set()  # 확인을 기다리는 동안 다른 일이 빈 자리를 쓸 수 있게
         return {"id": aid, "status": "pending", "wait_min": permissions.ask_wait_min()}
 
@@ -2933,6 +3010,13 @@ class H(BaseHTTPRequestHandler):
         if a["status"] == "denied" and a["note"] == "설정에서 금지":
             out["message"] = permissions.blocked_message(a.get("cat") or "")
         return out
+
+    def i_ask_gone(self, qs, aid):
+        """ask-gone-1217: 밖 세션이 자기 쪽 창에서 먼저 답해 더는 기다리지 않는 카드를 거둔다(지우지 않음)."""
+        a = STORE.ask(int(aid))
+        if not a or '"src"' not in (a.get("more") or ""):   # 밖 세션의 카드만
+            raise Bad(404, "그 확인을 찾지 못했어요.")
+        return {"ok": STORE.decide(int(aid), False, note="그 세션 쪽에서 먼저 답함", status="expired")}
 
     def i_job_new(self, qs):
         d = self.body()
@@ -3035,6 +3119,7 @@ ROUTES = [
     (r"/cloud", "GET", H.r_cloud),
     (r"/agent/sessions", "POST", H.a_sessions),
     (r"/agent/send", "POST", H.a_send),
+    (r"/agent/settle", "POST", H.a_settle),
     (r"/agent/today", "POST", H.a_today),
     (r"/today", "GET", H.r_today),
     (r"/agent/reply/(\d+)", "GET", H.a_reply),
@@ -3050,6 +3135,7 @@ ROUTES = [
     (r"/controls/([A-Za-z0-9_-]+)/([A-Za-z0-9_-]+)", "POST", H.r_control_run),
     (r"/internal/asks", "POST", H.i_ask_new),
     (r"/internal/asks/(\d+)", "GET", H.i_ask_get),
+    (r"/internal/asks/(\d+)/gone", "POST", H.i_ask_gone),
     (r"/internal/super", "GET", H.i_super),   # super-1210 approve.py 가 샌드박스 밖 다시 돌리기를 넘길지 묻는다
     (r"/internal/hooks", "GET", H.i_hooks),
     (r"/internal/jobs", "POST", H.i_job_new),
@@ -3096,6 +3182,14 @@ def main():
     global STORE, WORKER, LOCK, SENT
     os.environ["PLOP_INSIDE"] = "1"   # 플롭이 띄운 AI 라는 표시: tools/ai_hook.py 가 이것을 보고 비켜난다 (플롭이 제 길로 이미 묻는다)
     os.makedirs(DATA, exist_ok=True)
+    try:   # launchd 기본 파일 한도 256 은 연결·DB·로그만으로 금방 찬다(12-17 점검 높음 9)
+        import resource
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        want = 4096 if hard == resource.RLIM_INFINITY else min(4096, hard)
+        if soft < want:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (want, hard))
+    except (ValueError, OSError) as _oops_e:
+        oops.note(_oops_e)
     try:
         os.chmod(DATA, 0o700)
     except OSError:

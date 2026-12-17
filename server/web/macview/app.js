@@ -24,6 +24,7 @@ const REFUSED = {
   'sharing-off': ['Mac 의 화면 공유가 꺼져 있어요', 'Mac 에서 시스템 설정 > 일반 > 공유를 열고 ‘화면 공유’를 켜 주세요. 한 번만 켜 두면 돼요.'],
   busy: ['이미 다른 기기에서 보고 있어요', '다른 기기에서 화면을 닫고 다시 연결해 주세요.'],
   'not-allowed': ['이 기기는 Mac 화면 보기가 꺼져 있어요', 'Mac 의 plop 에서 폰 연결을 열고 이 기기의 화면 보기를 켜 주세요.'],
+  'need-tailscale': ['밖에서는 Tailscale 로 볼 수 있어요', '폰과 Mac 에서 Tailscale 을 켜고 plop 앱에서 열어 주세요. 브라우저로 연 plop 에서는 볼 수 없어요.'],
   'too-many': ['잠깐 쉬었다 다시 해 주세요', '짧은 동안 너무 여러 번 연결했어요. 1분 뒤에 다시 연결해 주세요.'],
 };
 const b64 = (u8) => { let t = ''; for (let i = 0; i < u8.length; i += 0x8000) t += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(t); };
@@ -55,7 +56,7 @@ function linkChannel() {
   (async () => {
     try {
       const j = await (await post('open', {})).json();
-      if (!j.ok) { st.refused = REFUSED[j.error] || ''; return end(1006); }
+      if (!j.ok) { st.refused = REFUSED[j.code || j.error] || ''; return end(1006); }
       sid = j.sid;
       if (ch.readyState === 3) return bye();
       const r = await fetch('stream?sid=' + sid, { cache: 'no-store', signal: stop.signal });

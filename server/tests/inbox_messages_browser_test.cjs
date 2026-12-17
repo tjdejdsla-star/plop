@@ -13,16 +13,15 @@ for(const width of (process.env.WIDTHS||'320,390,768,980,1440').split(',').map(N
   const page=await browser.newPage({viewport:{width,height:850},reducedMotion:width===390?'reduce':'no-preference',
     colorScheme:width===768?'dark':'light',hasTouch:width<1000,serviceWorkers:'block'});
   page.setDefaultTimeout(4300);
-  const today=new Date().toLocaleDateString('sv-SE'), stamp=today+' 09:42:00';
+  const today=new Date().toLocaleDateString('sv-SE');
   const msg=(id,text,more={})=>({id,text,at:'09:42',day:today,from:'agent',kind:'report',agent:'plop',unread:true,...more});
-  const state={asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today:[],agents:[{id:'plop',label:'plop'}],inbox:{count:0,new:0,pending:[]},
-    notif_seen:{at:null,asks:[],unread:[],opened:{}}};
+  const state={asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today:[],agents:[{id:'plop',label:'plop'}],inbox:{count:0,new:0,pending:[]}};
   state.msgs=[
     msg(1,'내가 쓴 글',{from:'me'}),msg(2,'이미 보낸 답',{kind:'reply'}),msg(3,'받았어요',{kind:'info'}),msg(4,'만료',{kind:'ask',status:'expired'}),
     msg(5,'조용한 오늘 아침\n다음 문단입니다.'),msg(6,'한 주 보고\n새로 정리한 폴더는 다섯 개예요.'),
     msg(7,'관찰 기록 마감',{nid:'mine-3'}),msg(8,'새 제안이 도착했어요.\n내일 쓸 사진을 준비할까요?'),
-    msg(9,'오늘의 정리\n대체 텍스트',{card:{title:'오늘의 정리',sub:'모아 둔 모임 자료를 정리했어요.',sections:[{title:'과학 모임',lines:['실험 기록 12개를 한 폴더에 넣었어요.']},{title:'음악 모임',rows:[{title:'합주 연습',time:'10:45'}]}],note:'문서함에서 다시 확인할 수 있어요.'}}),
-    msg(10,'같은 시각에 도착한 소식\n보관함 정리를 마쳤어요. <img src=x onerror=alert(3)>'),
+    msg(9,'오늘의 정리\n대체 텍스트',{kind:'ask',waiting:true,card:{title:'오늘의 정리',sub:'모아 둔 모임 자료를 정리했어요.',sections:[{title:'과학 모임',lines:['실험 기록 12개를 한 폴더에 넣었어요.']},{title:'음악 모임',rows:[{title:'합주 연습',time:'10:45'}]}],note:'문서함에서 다시 확인할 수 있어요.'}}),
+    msg(10,'같은 시각에 도착한 소식\n보관함 정리를 마쳤어요. <img src=x onerror=alert(3)>',{kind:'ask',waiting:true}),
     msg(11,'오래된 안내',{kind:'alert',nid:'sync'}),msg(12,'새 안내',{kind:'alert',nid:'sync',unread:false})];
   const answers={'/state':state,'/inbox':{me:[],new:[],count:0},'/projects/cards':{projects:[]},'/threads':{threads:[]},'/workbench':{version:1,items:[]},'/health':{ok:true,worker:'idle'}};
   const errors=[], writes=[];
@@ -35,7 +34,7 @@ for(const width of (process.env.WIDTHS||'320,390,768,980,1440').split(',').map(N
       close(){}
     };
   });
-  let replies=0,delayed;
+  let replies=0;
   const delay=t=>new Promise(r=>setTimeout(r,t));
   await page.route('**/*',async r=>{
     const u=new URL(r.request().url());
@@ -46,14 +45,6 @@ for(const width of (process.env.WIDTHS||'320,390,768,980,1440').split(',').map(N
     if(r.request().method()==='POST'){
       const data=r.request().postDataJSON();
       writes.push([k,data]);
-      if(k==='/notif/seen'){
-        const seen=state.notif_seen;
-        Object.assign(seen.opened,data.opened);
-        seen.unread=seen.unread.filter(x=>!data.keys.includes(x));
-        const copy=JSON.parse(JSON.stringify({...seen,ok:true}));
-        if(data.keys[0]==='msg:10')await new Promise(resolve=>delayed=resolve);
-        return r.fulfill({json:copy});
-      }
       if(k.endsWith('/reply')){
         replies++;await delay(210);
         if(replies===1)return r.fulfill({status:400,json:{error:'실패'}});
@@ -63,12 +54,10 @@ for(const width of (process.env.WIDTHS||'320,390,768,980,1440').split(',').map(N
     return r.fulfill({json:answers[k]||{ok:true}});
   });
   const el=s=>page.locator('#wd .pane:not([data-gone]) '+s+':visible').first();
-  const tab=k=>el('[data-act=iseg][data-v='+k+']');
   const item=id=>el('article[data-key="msg:'+id+'"]');
   const title=id=>item(id).locator('button.ib-toggle');
   const send=()=>page.evaluate(st=>window.events.dispatchEvent(new MessageEvent('state',{data:JSON.stringify(st)})),state);
   const shot=key=>page.screenshot({path:shots+'/'+key+'-'+width+'.png'});
-  const expectSelected=async k=>el('[data-act=iseg][data-v='+k+'][aria-selected=true]').waitFor();
   const fits=async()=>{
     const overflow=await el('.inbox').evaluate(n=>[...n.querySelectorAll('button,.ib-label,.ib-body,.ut,.bd,.ib-input,input')].filter(x=>x.offsetWidth && x.tagName!=='INPUT' && x.clientWidth+1<x.scrollWidth).map(x=>[x.className,x.clientWidth,x.scrollWidth]));
     assert.deepEqual(overflow,[]);
@@ -79,28 +68,24 @@ for(const width of (process.env.WIDTHS||'320,390,768,980,1440').split(',').map(N
     await send();
     await page.waitForTimeout(480);
     await page.evaluate(()=>window.plopWide.go('inbox'));
-    await expectSelected('report');
     await title(9).waitFor();
     await page.waitForTimeout(560);
-    assert.equal(await el('.inbox').locator('.ib-message').count(),6);
-    assert.equal(writes.filter(([path])=>path.endsWith('/seen')).length,0);
-    await fits();await shot('reports');
+    assert.equal(await el('.inbox').locator('.ib-message').count(),2);   // 소식은 빼고 답을 기다리는 것만
+    await fits();await shot('messages');
     const node=await title(9).elementHandle();
     const panel=item(9).locator('.ib-reveal');
     assert.equal(await panel.evaluate(x=>x.offsetHeight),0);
     const animation=await panel.evaluate(x=>getComputedStyle(x).transitionDuration);
     assert.equal(animation,width===390?'0s':'0.26s');
     await title(9).click();
-    await el('article[data-key="msg:9"][data-unread=false]').waitFor();
     await page.waitForTimeout(300);
-    assert(await node.evaluate(x=>x.isConnected),'read receipt interrupted expansion');
+    assert(await node.evaluate(x=>x.isConnected),'expansion replaced the row');
     assert(await panel.evaluate(x=>x.offsetHeight>=90));
     const copy=await item(9).innerText();
     assert.match(copy,/실험 기록/);assert.doesNotMatch(copy,/대체 텍스트/);
     assert.equal((copy.match(/오늘의 정리/g)||[]).length,1);
     assert.equal(await item(9).locator('img').count(),0);
-    assert.equal(await item(10).getAttribute('data-unread'),'true');
-    assert.deepEqual(writes.filter(([p])=>p==='/notif/seen'),[['/notif/seen',{keys:['msg:9'],opened:{'msg:9':stamp}}]]);
+    assert.equal(writes.length,0);   // 펼쳐 보기는 아무것도 쓰지 않는다
     await fits();await shot('expanded');
     await title(9).click();await title(9).click();
     await page.waitForTimeout(340);
@@ -108,25 +93,17 @@ for(const width of (process.env.WIDTHS||'320,390,768,980,1440').split(',').map(N
     await title(9).focus();await page.keyboard.press('Escape');
     assert.equal(await title(9).getAttribute('aria-expanded'),'false');
     await title(10).click();
-    for(let tries=0;!delayed&&tries<60;tries++)await delay(35);
-    assert.ok(delayed);
     await item(10).locator('.ib-reveal:not([inert])').waitFor({state:'visible'});
     await item(10).locator('.ib-reveal').evaluate(x=>Promise.all(x.getAnimations().map(a=>a.finished.catch(()=>{}))));
     assert.equal(await item(10).locator('img').count(),0);
     assert.match(await item(10).innerText(),/<img/);
-    state.notif_seen.unread=['msg:10','msg:9'];await send();
-    await el('article[data-key="msg:9"][data-unread=true]').waitFor();delayed();
-    await page.waitForTimeout(240);
-    assert.equal(await item(10).getAttribute('data-unread'),'true');
     state.msgs.push(msg(20,'어떤 사진을 남길까요?',{kind:'ask',waiting:true,options:['첫 번째','두 번째','세 번째','네 번째','다섯 번째']}),
-      msg(21,'어떤 사진을 남길까요?',{kind:'ask',waiting:true}),msg(22,'파일이 잠겨 있어요.',{kind:'alert'}));
-    await send();await el('[data-act=iseg][data-v=mine] small').waitFor();
-    assert.equal((await tab('mine').locator('small').innerText()).trim(),'3');
-    await tab('report').focus();await page.keyboard.press('Home');await expectSelected('mine');
-    await tab('mine').focus();await page.keyboard.press('ArrowDown');
-    assert.equal(await title(22).evaluate(x=>x.matches(':focus')),true);
+      msg(21,'어떤 사진을 남길까요?',{kind:'ask',waiting:true}));
+    await send();await title(21).waitFor();
+    await title(21).focus();
     const before=writes.length;
     await page.keyboard.press('ArrowDown');assert.equal(writes.length,before);
+    assert.equal(await title(20).evaluate(x=>x.matches(':focus')),true);
     await title(20).click();
     await page.waitForTimeout(420);
     const fifth=item(20).getByText('다섯 번째',{exact:true});
@@ -135,13 +112,15 @@ for(const width of (process.env.WIDTHS||'320,390,768,980,1440').split(',').map(N
     await input.fill('촬영한 순서로 정리해 주세요');
     const composing=await input.elementHandle();
     await input.evaluate(x=>x.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true,data:'요'})));
-    state.msgs.push(msg(23,'다른 기기에서 온 소식'));
+    state.msgs.push(msg(23,'다른 기기에서 온 물음',{kind:'ask',waiting:true}));
     await send();await page.waitForTimeout(1100);
     assert(await composing.evaluate(x=>x.isConnected),'IME detached');
     await input.evaluate(x=>x.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'요'})));
-    await tab('report').locator('small').filter({hasText:'7'}).waitFor();
+    await title(23).waitFor();
     assert.equal(await input.inputValue(),'촬영한 순서로 정리해 주세요');
-    await tab('report').click();await tab('mine').click();
+    await page.evaluate(()=>window.plopWide.go('memo'));await page.waitForTimeout(500);
+    await page.evaluate(()=>window.plopWide.go('inbox'));await item(20).waitFor();
+    if(await title(20).getAttribute('aria-expanded')!=='true')await title(20).click();
     assert.equal(await input.inputValue(),'촬영한 순서로 정리해 주세요');
     await input.press('Enter');await page.waitForTimeout(520);
     assert.equal(replies,1);assert.equal(await input.inputValue(),'촬영한 순서로 정리해 주세요');
@@ -152,32 +131,18 @@ for(const width of (process.env.WIDTHS||'320,390,768,980,1440').split(',').map(N
     await item(21).getByText('보내기').evaluate(b=>{b.click();b.click()});
     await item(21).waitFor({state:'hidden'});
     assert.equal(replies,3);
-    await title(22).click();await item(22).getByText('확인했어요').click();
+    state.msgs=state.msgs.filter(m=>!m.waiting);await send();
     await el('.inbox-empty').waitFor();
-    assert.deepEqual(writes.filter(([k])=>k.endsWith('/read')),[['/msg/22/read',{}]]);
     assert.equal(writes.some(([k])=>/\/(ask|jobs|threads)\//.test(k)),false);
-    // No job history or projects exist. Newer navigation must win, including
-    // when an earlier link finally becomes resolvable on a later stream event.
-    await page.evaluate(()=>location.hash='#open=msg:99');
-    await page.waitForTimeout(300);
-    await tab('new').click();
-    await expectSelected('new');
-    state.msgs=state.msgs.filter(x=>x.id!==22);
-    state.msgs.push(msg(99,'새로 도착한 소식\\n이전 화면을 다시 열면 안 됩니다.'));
-    await send();await page.waitForTimeout(1150);
-    await expectSelected('new');
+    // 답을 기다리는 메시지 주소는 그 자리를 펼치고, 그냥 소식 주소는 대화 기록을 연다.
+    state.msgs.push(msg(40,'링크로 여는 물음',{kind:'ask',waiting:true}));
+    await send();await page.waitForTimeout(700);
+    await page.evaluate(()=>window.plopWide.go('memo'));await page.waitForTimeout(400);
+    await page.evaluate(()=>location.hash='#open=msg:40');
+    await title(40).waitFor({timeout:2400});
+    assert.equal(await title(40).getAttribute('aria-expanded'),'true');
     await page.evaluate(()=>location.hash='#open=msg:6');
-    await title(6).waitFor({timeout:2400});
-    assert.equal(await title(6).getAttribute('aria-expanded'),'true');
-    assert.equal(writes.some(([,data])=>data?.keys?.includes('msg:99')),false);
-    await page.evaluate(()=>location.hash='#open=msg:100');
-    await page.waitForTimeout(300);
-    await page.evaluate(()=>location.hash='#open=msg:5');
-    await el('[data-act="ib:open"][data-id="5"][aria-expanded=true]').waitFor({timeout:2400});
-    state.msgs.push(msg(100,'미뤄진 소식'));
-    await send();await page.waitForTimeout(900);
-    assert.equal(await title(5).getAttribute('aria-expanded'),'true');
-    assert.equal(writes.some(([,data])=>data?.keys?.includes('msg:100')),false);
+    await page.locator('#talk.on').waitFor({timeout:2400});
     assert.deepEqual(errors,[]);
     console.log(width,'OK');
   }catch(e){

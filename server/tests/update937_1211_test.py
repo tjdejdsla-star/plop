@@ -1,5 +1,6 @@
 """plop 새 판 받기 시험(937). 바깥·launchctl·진짜 설치는 건드리지 않는다. python3 tests/update937_1211_test.py"""
 import json, os, shutil, subprocess, sys, tempfile, time, types
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T = tempfile.mkdtemp(prefix="upd937-")
 APP = os.path.join(T, "root", "app")
@@ -42,15 +43,21 @@ s = U.check(st, force=True, fetch=lambda u: (_ for _ in ()).throw(OSError("x")))
 check("못 보면 앞 값 유지", st.kv["selfupdate:last"].get("error") == "OSError", st.kv)
 # verify
 dmg = os.path.join(T, "a.dmg"); open(dmg, "wb").write(b"abc")
-ok, why = U.verify(dmg, "sha256:" + "0" * 64, run=lambda *a, **k: types.SimpleNamespace(returncode=0))
+U._team = lambda p: "ABCDE12345"   # codesign 대신
+ok, why = U.verify(dmg, "sha256:" + "0" * 64, "ABCDE12345", run=lambda *a, **k: types.SimpleNamespace(returncode=0))
 check("digest 다르면 거절", not ok and "달라" in why)
-ok, why = U.verify(dmg, "sha256:" + U._sha256(dmg), run=lambda *a, **k: types.SimpleNamespace(returncode=3))
+ok, why = U.verify(dmg, "sha256:" + U._sha256(dmg), "ABCDE12345", run=lambda *a, **k: types.SimpleNamespace(returncode=3))
 check("공증 아니면 거절", not ok and "공증" in why)
-ok, why = U.verify(dmg, "", run=lambda *a, **k: types.SimpleNamespace(returncode=0))
-check("팀 안 정했으면 공증만", ok)
+ok, why = U.verify(dmg, "", "ABCDE12345", run=lambda *a, **k: types.SimpleNamespace(returncode=0))
+check("확인 값 없으면 거절(12-17 점검)", not ok and "확인 값" in why)
+ok, why = U.verify(dmg, "sha256:" + U._sha256(dmg), "", run=lambda *a, **k: types.SimpleNamespace(returncode=0))
+check("팀 안 정했으면 거절(12-17 점검)", not ok and "팀" in why)
+ok, why = U.verify(dmg, "sha256:" + U._sha256(dmg), "ABCDE12345", run=lambda *a, **k: types.SimpleNamespace(returncode=0))
+check("확인 값·공증·팀이 맞으면 받음", ok, why)
 # apply: 받기→확인→코드 남기기→떨어진 스크립트
-st.kv["selfupdate:last"] = {"at": time.time(), "latest": "1.18.0", "url": "https://x/plop-1.18.0.dmg", "digest": ""}
-json.dump({"repo": "me/plop", "version": "1.17.0", "team": ""}, open(os.path.join(APP, "release.json"), "w"))
+import hashlib
+st.kv["selfupdate:last"] = {"at": time.time(), "latest": "1.18.0", "url": "https://x/plop-1.18.0.dmg", "digest": "sha256:" + hashlib.sha256(b"dmg").hexdigest()}
+json.dump({"repo": "me/plop", "version": "1.17.0", "team": "ABCDE12345"}, open(os.path.join(APP, "release.json"), "w"))
 got = []
 U.apply(st, fetch_file=lambda u, p: open(p, "wb").write(b"dmg"), run=lambda *a, **k: types.SimpleNamespace(returncode=0),
         popen=lambda argv, **k: got.append(argv))

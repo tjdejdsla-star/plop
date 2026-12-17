@@ -6,6 +6,7 @@ import oops  # c1-1210
 import codex_display
 import json, os, re, sqlite3, threading, time
 import hooks
+import notifkey
 from resultguard import ResultGuard
 from datetime import datetime, timedelta
 try:
@@ -872,28 +873,33 @@ class Store:
             args += (expected_started,)
         if expected_status is None:
             self.x(sql, args)
-        elif not self.db.execute(sql + " AND status=?", args + (expected_status,)).rowcount:
-            return
+        else:
+            with self.lock:   # 다른 쓰기처럼 자물쇠 안에서
+                hit = self.db.execute(sql + " AND status=?", args + (expected_status,)).rowcount
+            if not hit:
+                return False   # 그사이 상태가 바뀌어 쓰지 않았다
         if not quiet:
             self.changed()
         if f.get("status") == "failed" and self.notify_fns:
             j = self.job(jid)
             if not (j and j.get("parent")):   # 미션이 멈춘 것은 프로젝트가 대신 알린다
                 self.notify("failed", j["title"] if j else "일", f.get("error") or "", {"id": jid, "level": 3, "open": "job:%d" % jid, "nid": "failed-%d" % jid})
+        return True
 
     def note(self, jid, text, quiet=False):
-        j = self.job(jid)
-        if not j:
-            return
-        plan = j.get("plan") or []
-        step_idx = next((i for i, p in enumerate(plan) if isinstance(p, dict) and p.get("s") == "c"), None)
-        if step_idx is None and plan:
-            step_idx = next((i for i in range(len(plan) - 1, -1, -1) if isinstance(plan[i], dict) and plan[i].get("s") == "d"), None)
         entry = {"at": time.time(), "t": _voiced(text)}   # voice-1203
-        if step_idx is not None:
-            entry["step"] = step_idx
-        notes = j["notes"] + [entry]
-        self.x("UPDATE jobs SET notes=? WHERE id=?", (json.dumps(notes[-150:], ensure_ascii=False), jid))
+        with self.lock:   # 읽고-붙이고-쓰기를 한 번에: 두 스레드가 같은 일에 적으면 한 줄이 사라졌다(12-17 점검 중간)
+            j = self.job(jid)
+            if not j:
+                return
+            plan = j.get("plan") or []
+            step_idx = next((i for i, p in enumerate(plan) if isinstance(p, dict) and p.get("s") == "c"), None)
+            if step_idx is None and plan:
+                step_idx = next((i for i in range(len(plan) - 1, -1, -1) if isinstance(plan[i], dict) and plan[i].get("s") == "d"), None)
+            if step_idx is not None:
+                entry["step"] = step_idx
+            notes = j["notes"] + [entry]
+            self.x("UPDATE jobs SET notes=? WHERE id=?", (json.dumps(notes[-150:], ensure_ascii=False), jid))
         if not quiet:
             self.changed()
 
@@ -998,6 +1004,18 @@ class Store:
         if not s:
             return default
         return s if len(s) <= 32 else s[:31].rstrip() + "…"
+
+    def requeue_followup(self, j, text, label=None, **extra):
+        """끝난(멈춘) 일 j 에 이어 시킬 말 text 를 붙여 맨 앞에 다시 세운다. 한 잠금 안에서 status 가 그대로일 때만 → 바꿨나.
+        같은 일에 두 곳에서 동시에 이어 시키면 한쪽 글이 덮이던 것, MIN(pos)·pos 가 둘 다 비면 죽던 것(12-17 점검 중간)."""
+        # 자물쇠를 쥔 채 update_job 훅을 부르지 않는다: UPDATE … WHERE status=? 한 문장이 둘 중 하나만 통과시킨다
+        cur = self.job(j["id"]) or {}
+        if cur.get("status") != j["status"]:
+            return False
+        top = self.q("SELECT MIN(pos) m FROM jobs WHERE status IN ('planning','queued')")[0]["m"]
+        pos = (top if top is not None else (cur.get("pos") or 0)) - 1
+        plan = self.append_followup_plan(cur, text=text, label=label)
+        return self.update_job(j["id"], expected_status=j["status"], status="queued", step=1, followup=text, pos=pos, plan=plan, **extra) is not False
 
     def append_followup_plan(self, j, text=None, label=None, steps=None, who=None):
         """끝난 일에 이어서 작업할 때 이전 완료 단계는 모두 체크('d') 상태로 두고,
@@ -1202,7 +1220,7 @@ class Store:
 
     def _notify_done(self, title, cat, path, summary, job_id):
         self.notify("done", title, summary or "", {"path": path, "cat": cat, "id": job_id, "level": 4,
-                                                   "open": "done:%d" % job_id if job_id else "today", "nid": "done-%s" % (job_id or title[:40])})
+                                                   "open": "done:%d" % job_id if job_id else "talk", "nid": "done-%s" % (job_id or title[:40])})
 
     def done_seen(self, job_id):
         """plopfix-196: 끝난 일을 열어 봤다. 바뀐 게 있었으면 True."""
@@ -1882,14 +1900,17 @@ class Store:
                      (agent, "in", kind, text, json.dumps(options, ensure_ascii=False) if options else None, reply_to,
                       "waiting" if waiting else "", now, now + ttl if ttl else None,
                       json.dumps(card, ensure_ascii=False) if card else None, 1 if quiet else 0, level, nid))
+        if nid and ttl and kind == "alert":   # notif-1217: 같은 nid 의 새 기다림 알림이 오면 앞의 것은 거둔다
+            self._settle("agent=? AND nid=? AND id<?", (agent, nid, mid), clear=False)   # 폰 알림은 같은 nid 새 푸시가 갈아 끼움
         self.x("UPDATE agents SET typing=0 WHERE id=?", (agent,))
         m = self.msg_public(self.q("SELECT * FROM msgs WHERE id=?", (mid,))[0])
         self.emit("msg", m)
         self.changed()
         if not quiet:
-            self.notify("msg", self.agent_label(agent), text, {"id": mid, "agent": agent, "kind": kind, "waiting": waiting,
+            self.notify("msg", self.agent_label(agent), m["text"] if kind == "alert" and agent in notifkey.OUTSIDE else text, {"id": mid, "agent": agent, "kind": kind, "waiting": waiting,
                                                                "level": m["level"], "nid": m["nid"], "rewrite": bool(nid),
-                                                               "open": open or "agent:%s" % agent})
+                                                               # 12-17 알림 탭 없앰: 답할 것 없는 경고는 plop 대화의 그 한 줄로
+                                                               "open": open or ("talk" if kind == "alert" and not waiting else "agent:%s" % agent)})
         return mid
 
     def msg_reply(self, agent, text, reply_to=None, option=None):
@@ -1967,11 +1988,41 @@ class Store:
     def msg_read(self, agent=None, *, mid=None):
         if mid is not None:
             self.x("UPDATE msgs SET read=1 WHERE id=? AND dir='in' AND read=0", (mid,))
+            self._read_fold(mid)
         elif agent:
             self.x("UPDATE msgs SET read=1 WHERE agent=? AND dir='in' AND read=0", (agent,))
         else:
             self.x("UPDATE msgs SET read=1 WHERE dir='in' AND read=0")
         self.changed()
+
+    def _read_fold(self, mid):
+        """notif-1217: 알림 화면은 같은 열쇠(보낸 곳·제목 꼴·날짜)의 경고를 한 줄로 묶어 보인다. 확인했어요도 그 묶음 전체에."""
+        r = self.q("SELECT * FROM msgs WHERE id=? AND dir='in' AND kind='alert'", (mid,))
+        if not r:
+            return
+        k = notifkey.msg_key(self.msg_public(r[0]))
+        start = datetime.fromtimestamp(r[0]["at"]).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+        ids = [o["id"] for o in self.q("SELECT * FROM msgs WHERE agent IS ? AND dir='in' AND kind='alert' AND read=0 AND at>=? AND at<?",
+                                       (r[0]["agent"], start, start + 86400))
+               if notifkey.msg_key(self.msg_public(o)) == k]
+        if ids:
+            self.x("UPDATE msgs SET read=1 WHERE id IN (%s)" % ",".join("?" * len(ids)), tuple(ids))
+
+    def _settle(self, where, args, clear=True):
+        """notif-1217 기다림 알림 거두기: 끝 시각이 있는 alert 를 읽음 + status settled 로(지우지 않음). 거둔 수."""
+        cond = "dir='in' AND kind='alert' AND status='' AND expires IS NOT NULL AND " + where
+        rows = self.q("SELECT id, nid FROM msgs WHERE " + cond, args)
+        if not rows:
+            return 0
+        self.x("UPDATE msgs SET read=1, status='settled' WHERE id IN (%s)" % ",".join("?" * len(rows)), tuple(r["id"] for r in rows))
+        self.changed()
+        if clear:   # 폰 알림도 지운다
+            self.notify("clear", "", "", {"nids": sorted({r["nid"] or "msg-%d" % r["id"] for r in rows})})
+        return len(rows)
+
+    def msg_settle(self, agent, nid):
+        """보낸 쪽이 '기다림이 끝났어요' 라고 알림(POST /agent/settle)."""
+        return self._settle("agent=? AND nid=?", (agent, nid))
 
     def expire_msgs(self):
         now = time.time()
@@ -1979,6 +2030,7 @@ class Store:
         if n:
             self.x("UPDATE msgs SET status='expired' WHERE status='waiting' AND expires IS NOT NULL AND expires<?", (now,))
             self.changed()
+        self._settle("expires<?", (now,))   # notif-1217: 신호가 끝내 안 온 기다림 알림(터미널을 닫음 등)
 
     def agent_label(self, agent):
         r = self.q("SELECT label FROM agents WHERE id=?", (agent,))
@@ -2012,6 +2064,13 @@ class Store:
         if r["dir"] == "in":   # 플롭-246: 알림 등급과 알림 이름. 앱·웹이 이 값으로 띄우는 방식을 고른다
             d["level"] = msg_level(r["kind"], bool(d.get("waiting")), d.get("quiet"), r["level"] if "level" in keys else None)
             d["nid"] = (r["nid"] if "nid" in keys else None) or "msg-%d" % r["id"]
+            if r["kind"] == "alert" and r["agent"] in notifkey.OUTSIDE:   # notif-1217: 밖 AI 기다림 글을 쉬운 말로(한국어 화면만)
+                try:
+                    import i18n
+                    if i18n.is_ko():
+                        d["text"] = notifkey.wait_text(d["text"])
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
         return d
 
     # ---- 오늘 자료: 에이전트마다 하루 한 덩어리 (card.clean_today 를 거친 것). 같은 날 다시 보내면 바뀐다.

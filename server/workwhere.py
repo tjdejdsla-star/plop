@@ -42,6 +42,13 @@ _SECRET_DIR = re.compile(r"(^|/)(secrets?|credentials?|\.ssh|\.gnupg|\.aws|\.clo
 
 def is_secret(path):
     p = str(path or "")
+    rp = os.path.realpath(p) if os.path.isabs(p) else p
+    if rp != os.path.normpath(p) and _secret_text(rp):
+        return True   # 링크를 푼 대상도 본다: 'notes.txt → …/secrets/token' 같은 링크로 비밀이 열리던 것(12-17 점검 중간)
+    return _secret_text(p)
+
+
+def _secret_text(p):
     try:
         import permissions
         if permissions.SECRET_FILE.search("/" + p.lstrip("/")):
@@ -52,8 +59,8 @@ def is_secret(path):
         return True
     # plop 자료 폴더의 설정(토큰이 들 수 있음)
     rp = os.path.realpath(p) if os.path.isabs(p) else p
-    if os.path.isabs(p) and (rp + os.sep).startswith(os.path.join(os.path.realpath(config.DATA), "browser") + os.sep):
-        return True   # b6-1211 plop 브라우저 자리·사이트 로그인
+    if os.path.isabs(p) and (rp + os.sep).startswith(os.path.realpath(config.DATA) + os.sep):
+        return True   # plop 자료 폴더 전체(키·hub.db·터미널 기록): 파일 보기·zip 으로 통째로 받던 것(12-17 점검 중간). b6-1211 브라우저 자리 포함
     return os.path.basename(rp) == "config.json" and os.path.dirname(rp) == os.path.realpath(config.DATA)
 
 
@@ -156,6 +163,8 @@ def need_ok(path, what="그 폴더"):
     """작업 폴더 안이거나 Super 여야 한다."""
     if in_roots(path) and not blocked(path):
         return
+    if blocked(path):   # 운영 서버 폴더는 Super 여도 열지 않는다(12-17 점검 중간)
+        raise Err(403, "%s는 운영 중인 서버 폴더라 plop 에서 열지 않아요." % what)
     if super_on():
         return
     raise Err(403, "%s는 작업 폴더 밖이라 Super 단계에서만 열 수 있어요." % what)

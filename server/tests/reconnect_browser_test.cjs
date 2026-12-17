@@ -8,11 +8,9 @@ const threads=[7,42].map(id=>({id,project:'모임',title:id===7?'실험 기록':
 const items=threads.map(t=>({...t,rev:0,draft:'',model:'테스트',engine:'local',sub:'',pinned:false}));
 const job={id:9,kind:'job',status:'done',at:Date.now()/1000-300,ask:'기존 요청',title:'이전 결과',summary:'검토 완료'};
 const state={webver:1,asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today:[],agents:[],inbox:{count:0,new:0,pending:[]}};
-const streams=new Set(), received=new Map(), posts=[], saves=[], errors=[];
+const streams=new Set(), received=new Map(), posts=[], errors=[];
 let holdHome=null, memoPending=null, memoPosts=0;
-let rejectStream=false,roots=0,events=0,failures=0,health=0,rejectCapture=0,race=false,held=null,blockRead=false,reply='최신 응답';
-const broadcast=()=>{for(const stream of streams) stream.write('event: workbench\ndata: {"id":7}\n\n')};
-function otherDraft(text){items[0].draft=text; items[0].rev++;broadcast();}
+let rejectStream=false,roots=0,events=0,failures=0,health=0,rejectCapture=0,held=null,blockRead=false,reply='최신 응답';
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://localhost');
  const path=url.pathname;
@@ -44,12 +42,6 @@ const server=http.createServer(async(req,res)=>{
  if(req.method==='POST'){
    let raw='';for await(const part of req)raw+=part;
    const body=JSON.parse(raw);
-   if(path==='/workbench/7/draft'){
-     saves.push(body);
-     if(race){race=false;items[0].rev++;items[0].draft='직전의 새 편집';}
-     if(body.rev!==items[0].rev)return json({error:'다른 기기에서 수정했어요'},409);
-     otherDraft(body.text);return json({text:body.text,rev:items[0].rev});
-   }
    if(path==='/memos'){
      memoPosts++;
      if(memoPosts===1) return json({error:'임시 오류'},400);
@@ -84,7 +76,7 @@ async function open(browser,width){
  await p.goto(origin+'/',{waitUntil:'domcontentloaded'});
  await p.waitForFunction(()=>!!window.plopWide);
  await p.evaluate(()=>window.plopWide.go('workbench'));
- await button(p,width<600?'wbActions':'wbEdit',7).waitFor();
+ await button(p,'wbOpen',7).waitFor();
  return p;
 }
 (async()=>{
@@ -96,41 +88,10 @@ async function open(browser,width){
    const a=await open(browser,1440);pages.push(a);
    const b=await open(browser,320);pages.push(b);
    await wait(()=>streams.size===2,'both live streams');
-   const edit=p=>field(p,'#wb-dialog textarea');
-   const saved=p=>field(p,'#wb-dialog .wb-remote p');
-   await button(a,'wbEdit',7).click();
-   await button(b,'wbActions',7).click();
-   await b.locator('#wd #ctx.wb-menu button:visible').filter({hasText:'초안'}).click();
-   await edit(a).fill('맥에서 작성한 첫 문단');
-   await edit(b).fill('이어서 작성한 내용');
-   await field(a,'#wb-save').click();
-   await saved(b).waitFor();
-   assert.equal(await saved(b).textContent(),'맥에서 작성한 첫 문단');
-   assert.equal(await edit(b).inputValue(),'이어서 작성한 내용');
-   const fit=await field(b,'#wb-dialog').evaluate(d=>[d.scrollWidth<=d.clientWidth+1,d.getBoundingClientRect().width<=innerWidth]);
-   assert.deepEqual(fit,[true,true]);
-   await b.screenshot({path:shots+'/compare-320.png'});
-   await field(b,'#wb-join').click();
-   const joined='맥에서 작성한 첫 문단\n\n이어서 작성한 내용';
-   assert.equal(await edit(b).inputValue(),joined);
-   race=true;
-   await field(b,'#wb-save').click();
-   await saved(b).waitFor();
-   assert.equal(await saved(b).textContent(),'직전의 새 편집');
-   assert.equal(await edit(b).inputValue(),joined);
-   assert.equal(saves.length,2);
-   b.once('dialog',d=>d.dismiss());
-   await field(b,'#wb-save').click();
-   assert.equal(saves.length,2);
-   await field(b,'#wb-join').click();
-   await field(b,'#wb-save').click();
-   await edit(b).waitFor({state:'hidden'});
-   assert.equal(items[0].draft,'직전의 새 편집\n\n'+joined);
-   assert.deepEqual(saves.map(s=>s.rev),[0,1,2]);
-   console.log('OK two editors, 409, merge, cancel overwrite, save with current revision');
-   await button(b,'wbActions',7).click();
-   await b.locator('#wd #ctx.wb-menu button:visible').filter({hasText:'초안'}).click();
-   await edit(b).fill('저장하지 않은 내 글');
+   // 좁은 창은 대화 입력창에 보내지 않은 글을 둔 채로 기다린다.
+   await button(b,'wbOpen',42).click();
+   const unsent=field(b,'[data-in="th:42"]');
+   await unsent.fill('보내지 않은 내 글');
    await button(a,'wbOpen',7).click();
    const composer=field(a,'[data-in="th:7"]');
    await composer.fill('첨부와 쓸 초안');
@@ -162,7 +123,7 @@ async function open(browser,width){
    await a.waitForTimeout(3100);
    assert.equal(roots,2,'version change must not reload open pages');
    assert.equal(await session(a).textContent(),'새 버전');
-   assert.equal(await edit(b).inputValue(),'저장하지 않은 내 글');
+   assert.equal(await unsent.inputValue(),'보내지 않은 내 글');
    assert.equal(await composer.inputValue(),'첨부와 쓸 초안');
    assert.equal(await a.locator('#wd .draft-media .remove-picked:visible').count(),1);
    await session(a).click();
@@ -191,15 +152,12 @@ async function open(browser,width){
    await new Promise(r=>setTimeout(r,5800));
    assert.equal(roots,2,'no reload on successful health probe');
    assert.equal(await composer.inputValue(),'첨부와 쓸 초안');
-   assert.equal(await edit(b).inputValue(),'저장하지 않은 내 글');
-   otherDraft('끊긴 동안 새 기기에서 저장');
+   assert.equal(await unsent.inputValue(),'보내지 않은 내 글');
    blockRead=true;reply='뒤늦은 이전 응답';
    rejectStream=false;
    for(const page of pages)await page.evaluate(()=>window.dispatchEvent(new Event('online')));
    await wait(()=>streams.size===2 && held,'two new streams and refreshed thread');
-   await saved(b).waitFor();
-   assert.equal(await saved(b).textContent(),'끊긴 동안 새 기기에서 저장');
-   assert.equal(await edit(b).inputValue(),'저장하지 않은 내 글');
+   assert.equal(await unsent.inputValue(),'보내지 않은 내 글');
    assert.equal(await composer.inputValue(),'첨부와 쓸 초안');
    assert.equal(await a.locator('#wd .draft-media .remove-picked:visible').count(),1);
    assert.equal(posts.length,0,'no automatic submissions');
@@ -271,9 +229,7 @@ async function open(browser,width){
    console.log('OK memo error, repeated Enter, and new input while saving');
    await memo.fill('');
    assert.equal(await guarded(a),false);
-   await field(b,'#wb-cancel').click();
-   await button(b,'wbOpen',42).click();
-   await field(b,'[data-in="th:42"]').fill('모바일 초안');
+   await unsent.fill('모바일 초안');
    await b.evaluate(()=>window.plopWide.go('plop'));
    await field(b,'.drshow').click();
    await b.waitForTimeout(390);
@@ -343,7 +299,7 @@ async function open(browser,width){
    assert.deepEqual(errors,[]);
    console.log('OK keyboard dismissal and resume at 320px, in-flight guard, search excluded, voluntary update once');
  }catch(e){
-   console.log(String(e),{roots,events,failures,health,errors,posts:posts.length,saves:saves.length});
+   console.log(String(e),{roots,events,failures,health,errors,posts:posts.length});
    for(const [i,page] of pages.entries())await page.screenshot({path:shots+'/failed-'+i+'.png'}).catch(()=>{});
    throw e;
  }finally{

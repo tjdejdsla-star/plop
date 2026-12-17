@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import oops  # c1-1210
+import docview
 import hashlib
 import json
 import os
@@ -255,7 +256,7 @@ def public_items(tid, extra, resolver=None):
                 d["thumb"] = url + "/thumb"
             if it.get("caption"):
                 d["caption"] = str(it["caption"])[:60]
-            out.append(d)
+            out.append(docview.tag(d))
     if out:
         return out
     # Mac 파일 찾기(extra.find.items)에 소리·영상·그림이 있으면 말풍선 안에서 바로 재생·표시되게 연결한다
@@ -279,7 +280,7 @@ def public_items(tid, extra, resolver=None):
             cap = " · ".join(x for x in (name, it.get("where")) if x)
             if cap:
                 d["caption"] = cap[:60]
-            out.append(d)
+            out.append(docview.tag(d))
     return out
 
 
@@ -395,6 +396,8 @@ def install(srv):
         if not got:
             raise Bad(404, "보여 줄 미디어 파일을 찾지 못했어요.")
         path, kind, ctype = got
+        if hasattr(h, "_send_preview") and h._send_preview(qs, path):
+            return None
         if kind == "file" or (qs or {}).get("download") == ["1"]:
             return h._send_file_range(path, ctype, attachment_name=os.path.basename(path))
         want_play = str(((qs or {}).get("play") or ["0"])[0]) not in ("0", "", "false")

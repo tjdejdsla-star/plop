@@ -2,6 +2,7 @@
 """b-1210 시험: /health features(b1), 보고 있으면 푸시 안 함(b2 presence), 작업 자리 준비 파일 plop.json(b3).
 python3 tests/b_1210_test.py"""
 import http.client, json, os, socket, subprocess, sys, tempfile, time
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
 HUB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="b1210-")
@@ -66,6 +67,9 @@ g("init", "-q"); g("config", "user.email", "t@t"); g("config", "user.name", "t")
 g("add", "-A"); g("commit", "-qm", "첫")
 os.environ["HUB_SITE_ROOT"] = os.path.join(TMP, "sites")
 worksite.root = lambda: os.path.join(TMP, "sites")
+import siteopts
+check("저장소 plop.json 만으로는 run 이 아니라 묻기", (siteopts.setup_spec(repo, json.load(open(os.path.join(repo, "plop.json")))) or {}).get("policy") == "ask")
+siteopts.save_rules("시험", {"dir": repo, "setup": ["echo 준비됨 > ready.txt"], "policy": "run"})   # 내 쪽 규칙이 같은 명령을 허락
 r = worksite.open_site(repo, 7, "시험", data=DATA)
 check("자리를 연다", not r.get("error") and os.path.isdir(r.get("dir") or ""), r)
 site = r.get("dir") or ""

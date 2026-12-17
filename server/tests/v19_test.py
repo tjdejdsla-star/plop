@@ -3,6 +3,7 @@
 """v1.9 시험: 부탁마다 내용을 보고 가장 잘할 AI 를 고른다 (route.py).  python3 tests/v19_test.py
 고르는 방식은 v1.10 에서 능력 카드로 바뀌었고(tests/v110_test.py), 여기서는 1.9 에서 약속한 동작이 그대로인지 본다."""
 import json, os, subprocess, sys, tempfile, threading, time, urllib.request, urllib.error
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 os.environ.setdefault("HUB_RAM_GATE", "0")   # 시험은 이 컴퓨터의 램 사정과 상관없이 돈다 (램 문지기 시험은 ram_test.py)
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 

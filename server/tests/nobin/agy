@@ -1,0 +1,4 @@
+#!/bin/sh
+# 시험용 빈 도구(12-17 점검 높음 25): 진짜 agy 를 띄워 구독 한도를 쓰거나 바깥에 닿지 않게. 아무것도 하지 않고 실패한다.
+echo "test stub: agy is not available in tests" >&2
+exit 1

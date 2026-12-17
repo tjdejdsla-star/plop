@@ -73,9 +73,40 @@ def build(store, sch=None, now=None):
             if now < t < end:
                 ahead.append({"when": when.say_time(t, now), "text": _one(r["text"], 60), "remind": r["kind"] == "remind"})
     n_wait = len(wait["asks"]) + len(wait["mine"]) + len(wait["failed"]) + wait["agents"]
+    news = news_counts(store, a, b, {x["id"]: x.get("label") or x["id"] for x in st.get("agents") or []})
+    brief = _brief()
     return {"day": day.strftime("%Y-%m-%d"), "title": "%d월 %d일 %s요일" % (day.month, day.day, WD[day.weekday()]), "made": now.strftime("%H:%M"),
-            "done": done, "wait": wait, "n_wait": n_wait, "usage": usage, "ahead": ahead,
-            "empty": not (done or n_wait or ahead or wait["open"])}
+            "done": done, "wait": wait, "n_wait": n_wait, "usage": usage, "ahead": ahead, "news": news, "brief": brief,
+            "empty": not (done or n_wait or ahead or wait["open"] or (brief and news))}
+
+
+def _brief():
+    try:
+        import notifkey
+        return notifkey.news_view() == "brief"
+    except Exception as _oops_e:
+        oops.note(_oops_e)
+        return False
+
+
+def news_counts(store, a, b, labels):
+    """notif-1217: 그날 소식 칸에 든 글 수를 보낸 곳별로, 많은 순. [(이름, 수), ...]"""
+    import notifkey
+    n = {}
+    for m in store.msg_list(n=1000):
+        t = notifkey._ts(m)
+        if a <= t < b and not notifkey.is_brief(m) and notifkey.msg_place(m, "group") == "news":
+            k = labels.get(m.get("agent")) or m.get("agent") or "?"
+            n[k] = n.get(k, 0) + 1
+    return sorted(n.items(), key=lambda kv: -kv[1])
+
+
+def news_line(news, top=5):
+    """'소식: 학교 44, Claude Code 21 외 3곳'. 없으면 ''."""
+    if not news:
+        return ""
+    head = ", ".join("%s %d" % (k, v) for k, v in news[:top])
+    return "소식: " + head + (" 외 %d곳" % (len(news) - top) if len(news) > top else "")
 
 
 def _left(pct):
@@ -98,6 +129,8 @@ def text(d):
         out.append("- %s %s" % (x["at"], x["title"]))
     if len(d["done"]) > 10:
         out.append("- 외 %d개" % (len(d["done"]) - 10))
+    if d.get("news"):
+        out += ["", news_line(d["news"])]
     w = d["wait"]
     if d["n_wait"] or w["open"]:
         out += ["", "기다리는 것"]
@@ -178,6 +211,8 @@ def page(d):
     else:
         out.append('<p class="none">오늘 끝난 일은 없어요.</p>')
     out.append("</section>")
+    if d.get("news"):
+        out.append('<section><h2>소식</h2><p class="note">%s</p></section>' % e(news_line(d["news"], top=12)[4:]))
     if d["n_wait"] or w["open"]:
         out.append("<section><h2>기다리는 것</h2>")
         for key, name in (("asks", "확인 카드"), ("mine", "확인할 것"), ("failed", "멈춘 일")):
@@ -232,7 +267,11 @@ def send(store, sch, now=None):
     path = os.path.join(_dir(), d["day"] + ".html")
     safefile.write_text(path, page(d))
     body = text(d)
-    mid = store.msg_send("plop", body, kind="report", label="플롭", card=card(d), quiet=True)
+    # notif-1217: 소식 보기가 '하루 한 장'(brief)이면 이 카드가 그날의 소식 한 줄(소식 칸, 푸시 없음). 아니면 예전처럼 조용히
+    if d.get("brief"):
+        mid = store.msg_send("plop", body, kind="report", label="플롭", card=card(d), nid="brief-" + d["day"])
+    else:
+        mid = store.msg_send("plop", body, kind="report", label="플롭", card=card(d), quiet=True)
     store.set("daily_last", {"day": d["day"], "title": d["title"], "at": d["made"], "url": "/daily/" + d["day"], "text": body,
                              "done": len(d["done"]), "waiting": d["n_wait"], "ahead": len(d["ahead"]), "msg": mid})
     store.changed()

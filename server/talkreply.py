@@ -541,9 +541,11 @@ def install(srv):
         if on():
             lines = t.split("\n")
             marks = getattr(worker_mod, "MARKS", ("[일로 넘김]", "[플롭 피드백]"))
-            body = [ln for ln in lines if ln.strip() and ln.strip() not in marks]
-            if body and any(ln.strip() in marks for ln in lines):
-                t = "\n".join((ln.strip() + " " + BARE) if ln.strip() in marks else ln for ln in lines)
+            # `[일로 넘김] [따로]` 처럼 [따로] 만 붙은 줄도 내용 없는 표시다. 못 알아보면 일이 안 생기고 표시가 남는다(12-17 점검 높음 20)
+            bare = lambda ln: " ".join(ln.replace("[따로]", " ").split()) in marks
+            body = [ln for ln in lines if ln.strip() and not bare(ln)]
+            if body and any(bare(ln) for ln in lines):
+                t = "\n".join((ln.strip() + " " + BARE) if bare(ln) else ln for ln in lines)
         return raw_cut(t)
     worker_mod.cut_marks = cut_marks
 

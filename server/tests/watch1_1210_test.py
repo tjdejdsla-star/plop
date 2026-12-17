@@ -3,6 +3,7 @@
 몸통을 안 읽는 주소가 다음 요청을 깨뜨리지 않음, 바깥 신호 글은 줄마다 나누지 않음.
 python3 tests/watch1_1210_test.py"""
 import http.client, json, os, socket, subprocess, sys, tempfile, time
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
 HUB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="watch1-")
@@ -41,7 +42,7 @@ print("2. 꺼지면 항목의 뜻대로 한 번씩")
 fired = []
 signals.fire = lambda store, source, key, title, ask, task, **kw: fired.append((key, title))
 resolved = []
-signals.resolve = lambda store, key, text: resolved.append(key)
+signals.resolve = lambda store, key, text, who=None: resolved.append(key)
 c = signals.conf(st)[0]["server"]
 for _ in range(3):
     signals.tick_server(st, c, ok=lambda u: False)

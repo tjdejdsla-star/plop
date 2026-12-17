@@ -163,6 +163,7 @@ def pause(store, worker, jid):
     os.killpg(g, signal.SIGSTOP)
     with _lock:
         PAUSED[jid] = {"at": time.time(), "pgid": g}
+    _persist(store)
     store.note(jid, "잠시 멈췄어요.", quiet=True)
     store.changed()
     return {"ok": True, "paused": True, "until": int(time.time() + PAUSE_MAX)}
@@ -174,6 +175,7 @@ def resume(store, jid, why=None):
         p = PAUSED.pop(jid, None)
     if not p:
         return {"ok": True, "paused": False}
+    _persist(store)
     try:
         os.killpg(p["pgid"], signal.SIGCONT)
     except OSError:
@@ -188,10 +190,45 @@ def release(jid):
     with _lock:
         p = PAUSED.pop(int(jid), None)
     if p:
+        _persist(ST["store"])
         try:
             os.killpg(p["pgid"], signal.SIGCONT)
         except OSError:
             pass
+
+
+_KV = "jobctl:paused"
+
+
+def _persist(store):
+    """멈춤 목록을 DB 에도 적는다: plop 이 다시 켜져도 멈춘 AI 를 잊지 않게(12-17 점검 중간)."""
+    if not store:
+        return
+    with _lock:
+        snap = {str(k): v for k, v in PAUSED.items()}
+    try:
+        store.set(_KV, snap)
+    except Exception as _oops_e:
+        oops.note(_oops_e)
+
+
+def _restore(store):
+    """켤 때: 적어 둔 멈춤 가운데 일이 아직 돌고 그 무리가 살아 있는 것은 멈춤으로 되살린다(2시간 뒤 저절로 이어 함)."""
+    try:
+        saved = store.get(_KV) or {}
+    except Exception as _oops_e:
+        oops.note(_oops_e)
+        return
+    for k, p in saved.items():
+        try:
+            jid, g = int(k), int(p["pgid"])
+            os.killpg(g, 0)
+        except (ValueError, KeyError, TypeError, OSError):
+            continue
+        if (store.job(jid) or {}).get("status") == "running" and g != os.getpgid(0) and g > 1:
+            with _lock:
+                PAUSED[jid] = {"at": float(p.get("at") or time.time()), "pgid": g}
+    _persist(store)
 
 
 def _sweep():
@@ -350,6 +387,7 @@ def install(srv):
     import hooks, choice
     store, worker, Bad = srv.STORE, srv.WORKER, srv.Bad
     ST.update(store=store, worker=worker)
+    _restore(store)
     threading.Thread(target=_sweep, daemon=True, name="jobctl-sweep").start()
 
     def state_plus(out, *a, **k):

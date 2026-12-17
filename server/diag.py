@@ -363,6 +363,11 @@ _KEYISH = re.compile(r"(sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[abp]
 
 def scrub(text):
     t = _KEYISH.sub("(뺌)", str(text or ""))
+    try:   # 일 넘기기와 같은 가림 규칙도 건다(bearer·password= 꼴 등)
+        import handoff
+        t = handoff.SECRET.sub("(뺌)", t)
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return t.replace(HOME, "~")
 
 
@@ -439,7 +444,8 @@ def report(srv=None, store=None):
             fh.seek(max(0, os.path.getsize(p) - 60000))
             for ln in fh.read().decode("utf-8", "replace").splitlines():
                 if "[hub] error" in ln or "넘긴 오류" in ln:
-                    tail.append(re.sub(r" · \d+번째$", "", ln[:200]).replace("[hub]", "[plop]"))   # diagtag-1211 보내는 글에 옛 꼬리표 이름이 새지 않게(로그 자체는 그대로)
+                    ln = re.sub(r"(['\"]).*?\1", "'…'", ln)   # 따옴표 속 글(사용자 글·이름이 섞일 수 있음)은 뺀다(12-17 점검 중간)
+                    tail.append(re.sub(r" · \d+번째$", "", ln[:160]).replace("[hub]", "[plop]"))   # diagtag-1211 보내는 글에 옛 꼬리표 이름이 새지 않게(로그 자체는 그대로)
         if tail:
             seen = {}
             for ln in tail:   # 같은 줄은 한 번만, 몇 번인지 함께

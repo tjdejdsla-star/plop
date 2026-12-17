@@ -3,6 +3,7 @@
 """addonplan-1210: 말로 기능 붙이기(plop 이 짜서 제안 → 붙이기). 임시 폴더·가짜 AI 답만 쓴다:  python3 tests/addonplan_1210_test.py"""
 from __future__ import annotations
 import json, os, socket, subprocess, sys, tempfile, time, urllib.request
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
 os.environ.setdefault("HUB_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

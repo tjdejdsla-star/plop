@@ -46,6 +46,12 @@ class Store:
     def update_job(self, jid, **kw):
         self.jobs[int(jid)].update(kw)
 
+    def requeue_followup(self, j, text, label=None, **extra):   # store.Store 와 같은 이름(12-17 점검에서 한 곳으로 모음)
+        if self.jobs[int(j["id"])]["status"] != j["status"]:
+            return False
+        self.update_job(j["id"], status="queued", step=1, followup=text, pos=0, plan="[]", **extra)
+        return True
+
     def finish_job(self, jid, summary, path, result_text=None):
         self.jobs[int(jid)]["status"] = "done"
 

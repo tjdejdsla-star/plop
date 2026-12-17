@@ -99,7 +99,7 @@ for(const mode of ['normal','wide','reduce','fallback']){
      assert.deepEqual(final.switches.slice(-2),['out','arc']);
      assert.deepEqual(errors,[]);
      console.log('OK close during separation');
-     for(const tab of ['today','ask','flow']){
+     for(const tab of ['ask','use','flow']){
        await page.evaluate(name=>window.__waterTab(name),tab);
        await page.waitForFunction(home=>window.__water().flowOn===home,tab==='flow');
        const frames=await page.evaluate(async()=>{

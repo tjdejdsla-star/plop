@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """줄 하나 = 목표 하나(flow-1203) 시험. 임시 DB 로만 돈다(서버를 켜지 않음). python3 tests/flow_1203_test.py"""
 import json, os, sys, tempfile, time
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
 HUB = os.environ.get("HUB_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HUB)
@@ -67,8 +68,8 @@ st.finish_job(a, "고른 안으로 고쳤어요.", None, "요약: 고침")
 aid = st.add_ask("올리기", "'카드 목록' 올릴까요", "운영 서버에 넣기", "카드", job_id=a, blocking=False, timeout=3600,
                  more={"say": "준비됐어요", "does": ["운영 서버에 넣기"], "ship": True})
 p = pub(tid)
-check("올릴까요: me·ship, 단추 올리기·나중에", p["phase"] == "me" and p["need"]["kind"] == "ship"
-      and [x["label"] for x in p["need"]["acts"]] == ["올리기", "나중에"], p.get("need"))
+check("올릴까요: me·ship, 단추는 갈 곳(서버에 반영)·나중에", p["phase"] == "me" and p["need"]["kind"] == "ship"
+      and [x["label"] for x in p["need"]["acts"]] == ["서버에 반영", "나중에"], p.get("need"))
 check("올리기 단추는 /ask/<번호> allow", p["need"]["acts"][0]["call"] == {"path": "/ask/%d" % aid, "body": {"allow": True}})
 
 st.decide(aid, True)
@@ -359,8 +360,8 @@ check("items 맨 앞 opened", kinds[0] == "opened" and out[0]["at"], kinds)
 stp = [i for i in out if i["kind"] == "step"]
 check("step: 끝난 걸음 d·at·job", stp and stp[0]["s"] == "d" and stp[0]["job"] == y and stp[0]["at"], stp)
 ans = [i for i in out if i["kind"] == "answer"]
-check("answer: 사람이 답한 물음 한 줄", any(a["t"] == "이 명령을 실행해도 될까요 · 허용" for a in ans), ans)
-check("answer: 고른 단추를 오른쪽 말로 보일 글", any(a.get("pick") == "허용 선택" and a.get("q") == "이 명령을 실행해도 될까요" for a in ans), ans)
+check("answer: 사람이 답한 물음 한 줄", any(a["t"] == "이 명령을 실행해도 될까요 · 해도 돼요" for a in ans), ans)
+check("answer: 고른 단추를 오른쪽 말로 보일 글", any(a.get("pick") == "해도 돼요" and a.get("q") == "이 명령을 실행해도 될까요" for a in ans), ans)
 mv = [i for i in out if i["kind"] == "moved"]
 check("moved: 옮긴 말 뒤에 옮긴 줄", mv and mv[0]["to"]["id"] == tv and mv[0]["to"]["title"] == "가계북 오프닝 다듬기", mv)
 check("있던 items 차례는 그대로", [i for i in out if i["kind"] in ("talk", "job")] == items)

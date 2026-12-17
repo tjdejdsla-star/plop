@@ -57,9 +57,10 @@ def callback(query, host=None):
 class Base(unittest.TestCase):
     def setUp(self):
         self.addCleanup(g.cancel)
-        g._access = None
+        g._access = {}
         g._services = frozenset()
         (root/'keys'/g.KEY).unlink(missing_ok=True)
+        (root/'keys'/g.KEY2).unlink(missing_ok=True)
         (root/'keys'/g.CLIENT).unlink(missing_ok=True)
         self.stack = ExitStack()
         self.addCleanup(self.stack.close)
@@ -161,6 +162,8 @@ class OAuth(Base):
         with self.assertRaises(keybox.KeyboxError):
             keybox.put(g.KEY.upper(), 'overwrite')
         self.assertEqual(g.identity('mail')[1], ACCOUNT)
+        self.assertIsNone(keybox.get(g.KEY2))
+        self.assertFalse(keybox.has(g.KEY2))
 
     def test_no_redirect_or_retry(self):
         self.assertIsNone(g.NoRedirect().redirect_request(None))
@@ -283,7 +286,7 @@ class Job(Base):
         self.token = None
         with patch.object(g, '_access_for', ORIGINAL_ACCESS):
             def wait(*_):
-                keybox._store_put(g.KEY, json.dumps(dict(fake, grant='new-grant')))
+                keybox._store_put(g.KEY2, json.dumps({'version': 2, 'default': '1', 'accounts': [dict(fake, grant='new-grant')]}))
                 return {'status': 'allowed'}
             self.store.wait_ask.side_effect = wait
             with self.assertRaisesRegex(g.Problem, '달라졌'):
@@ -400,6 +403,125 @@ class Job(Base):
         for name, value in [('Origin', 'https://example.invalid'), ('X-Forwarded-Host', 'evil.invalid'), ('Host', 'relay.invalid')]:
             with patch.dict(h.headers, {name:value}), self.assertRaises(ValueError):
                 d._local(h, bad, True)
+
+
+SECOND = 'second@example.invalid'
+
+
+class MultiAccount(Base):
+    """Several Google accounts: migrate, add, pick per job, default, rename, disconnect one."""
+    def connect(self, uid, email, services, label='', want=200):
+        u = g.begin(None if g.status()['registered'] or g.status()['accounts'] else DOC, services, label)
+        q = url.parse_qs(url.urlsplit(u).query)
+        self.request.side_effect = [
+            {'access_token': 'synthetic-access', 'scope': ' '.join(g.SCOPE[k] for k in services), 'refresh_token': 'refresh-' + uid},
+            {'id': uid, 'email': email, 'verified_email': True}]
+        code, body = callback(dict(state=q['state'], redirect_uri=q['redirect_uri'], code=['fixture-code']))
+        self.assertEqual(code, want)
+        self.request.side_effect = AssertionError('unexpected network')
+        return body
+
+    def test_migrate_add_pick_default_and_disconnect_one(self):
+        keybox._store_put(g.KEY, json.dumps(fake))
+        self.assertEqual([a['email'] for a in g.status()['accounts']], [ACCOUNT])
+        self.assertFalse((root/'keys'/g.KEY).exists())
+        self.assertEqual(g.accounts_line('mail'), '')
+        self.connect('2', SECOND, ['mail'], '학교')
+        st = g.status()
+        self.assertEqual([(a['email'], a['label'], a['default']) for a in st['accounts']],
+                         [(ACCOUNT, '', True), (SECOND, '학교', False)])
+        self.assertNotIn('refresh', str(st))
+        self.assertEqual(g.identity('mail')[1], ACCOUNT)
+        self.assertEqual(g.identity('mail', '학교')[1], SECOND)
+        self.assertEqual(g.identity('mail', SECOND.upper())[1], SECOND)
+        self.assertEqual(g.identity('drive')[1], ACCOUNT)
+        with self.assertRaisesRegex(g.Problem, '켜지 않았'):
+            g.identity('drive', '학교')
+        with self.assertRaisesRegex(g.Problem, '없거나'):
+            g.identity('mail', 'nobody@example.invalid')
+        self.assertIn('학교 ' + SECOND, g.accounts_line('mail'))
+        self.assertEqual(g.accounts_line('drive'), '')
+        g.set_default('2')
+        self.assertEqual(g.identity('mail')[1], SECOND)
+        self.assertEqual(g.identity('drive')[1], ACCOUNT)  # default lacks Drive; the only Drive account is used
+        g.rename('1', '개인')
+        self.assertEqual(g.identity('mail', '개인')[1], ACCOUNT)
+        with self.assertRaises(g.Problem):
+            g.rename('1', 'x' * 21)
+        # Same Google account again keeps its label and place.
+        self.connect('2', SECOND, ['mail', 'drive'])
+        self.assertEqual([(a['label'], a['services']) for a in g.status()['accounts']],
+                         [('개인', ['mail', 'drive']), ('학교', ['drive', 'mail'])])
+        g.set_default('1')
+        with self.assertRaises(g.Problem):
+            g.disconnect()  # two accounts: must name one
+        self.request.side_effect = [{}]
+        g.disconnect('1')
+        self.assertEqual(self.request.call_args.args[1], g._form({'token': 'fake-refresh'}))
+        st = g.status()
+        self.assertEqual([(a['email'], a['default']) for a in st['accounts']], [(SECOND, True)])
+        self.assertEqual(st['email'], SECOND)
+
+    def test_two_without_default_service_must_choose(self):
+        self.connect('1', ACCOUNT, ['drive'])
+        self.connect('2', SECOND, ['mail'])
+        self.connect('3', 'third@example.invalid', ['mail'])
+        with self.assertRaisesRegex(g.Problem, '정해 주세요'):
+            g.identity('mail')
+        with patch.object(g, 'MAX_ACCOUNTS', 3):
+            self.assertIn('3개까지', self.connect('4', 'fourth@example.invalid', ['mail'], want=400))
+        self.assertEqual(len(g.status()['accounts']), 3)
+
+    def test_job_sends_from_named_account(self):
+        keybox._store_put(g.KEY, json.dumps(fake))
+        self.connect('2', SECOND, ['mail'], '학교')
+        jid = int(time.time_ns() % 10**15)
+        store = Mock()
+        store.job.return_value = {'id': jid, 'status': 'running', 'started': 1}
+        store.add_ask.return_value = 20
+        store.wait_ask.return_value = {'status': 'allowed'}
+        self.stack.enter_context(patch.object(g, '_access_for', return_value='fake'))
+        self.request.side_effect = None
+        self.request.return_value = {'id': 'receipt-2'}
+        self.assertTrue(d.gmail_send(store, jid, dict(PAYLOAD, account='학교'))['ok'])
+        message = BytesParser(policy=policy.default).parsebytes(base64.urlsafe_b64decode(json.loads(self.request.call_args.args[1])['raw']))
+        self.assertEqual(message['From'], SECOND)
+        self.assertIn(SECOND, store.add_ask.call_args.args[2])
+        with self.assertRaises(ValueError):
+            d.gmail_send(store, jid + 1, dict(PAYLOAD, account=['학교']))
+
+    def test_super_named_account_needs_users_words(self):
+        store = SimpleNamespace(q=lambda *_: [{'text': '보고서 드라이브에 올려 줘'}])
+        job = {'entry_id': 1, 'followup': ''}
+        with patch('permmode.of_job', return_value=('super', 'base')):
+            self.assertTrue(d._told(store, 7, job, 'drive', ACCOUNT, {}))
+            self.assertFalse(d._told(store, 7, job, 'drive', SECOND, {}, '학교'))
+            store.q = lambda *_: [{'text': '보고서 학교 드라이브에 올려 줘'}]
+            self.assertTrue(d._told(store, 7, job, 'drive', SECOND, {}, '학교'))
+
+
+class Listing(Base):
+    def test_accounts_listing_hides_addresses_off_mac(self):
+        import aiaccounts
+        keybox._store_put(g.KEY, json.dumps(fake))
+        srv = SimpleNamespace(Bad=type('Bad', (Exception,), {'__init__': lambda self, c, m: Exception.__init__(self, m)}), ROUTES=[])
+        aiaccounts.install(srv)
+        route = next(fn for pat, method, fn in srv.ROUTES if pat == r"/engines/accounts" and method == 'GET')
+        def h(host, inside=True):
+            def guard():
+                if not inside:
+                    raise srv.Bad(403, 'outside')
+            return SimpleNamespace(headers={'Host': host}, guard_internal=guard)
+        with patch.object(aiaccounts, 'listing', return_value={'items': []}):
+            near = route(h('127.0.0.1:8787'), {'provider': ['all']})['google']
+            far = route(h('127.0.0.1:8787', inside=False), {'provider': ['all']})['google']
+            proxied = route(h('plop.example.invalid'), {'provider': ['all']})['google']
+        self.assertEqual(near['accounts'][0]['email'], ACCOUNT)
+        self.assertTrue(near['local'])
+        for out in (far, proxied):
+            self.assertFalse(out['local'])
+            self.assertNotIn(ACCOUNT, json.dumps(out))
+            self.assertNotIn('uid', out['accounts'][0])
 
 
 ORIGINAL_ACCESS = g._access_for

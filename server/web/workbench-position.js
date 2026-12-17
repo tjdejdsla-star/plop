@@ -19,7 +19,8 @@ const wbView=(()=>{
         if(rows[mid].getBoundingClientRect().bottom<=frame.top)lo=mid+1;
         else hi=mid;
       }
-      item=rows[lo]?.querySelector('.wb-open');
+      // A group title has no conversation: take the row after it.
+      for(item=null;!item&&rows[lo];lo++)item=rows[lo].querySelector('.wb-open');
     }
     if(!item)return;
     const row=item.parentElement;
@@ -63,15 +64,17 @@ const wbView=(()=>{
       desk=live;
       box=$('.work-scroll',desk);
       box.onscroll=()=>capture();
+      box.onpointerdown=box.oncontextmenu=wbHold;
       observer??=new ResizeObserver(restore);
       observer.observe(box);
     }
     const input=$('[data-in=wbQuery]',desk);
     if(input.value!==WB.query)input.value=WB.query;
+    wbFindSync(desk);
     const filter=JSON.stringify([WB.query,WB.filter,WB.sort,WB.direction,WB.project]);
     const reset=filter!==lastFilter;
     if(reset){mark=null;lastFilter=filter}
-    const parts=[WB.items,WB.failed,filter,Array.from(WB.pins).join(','),new Date().toDateString()];
+    const parts=[WB.items,WB.failed,filter,Array.from(WB.pins).join(','),new Date().toDateString(),Array.from(WB.folded||[]).join('|')];
     const changed=mounted||parts.some((x,i)=>lastParts[i]!==x);
     if(changed){
       const active=SR.activeElement, btn=desk.contains(active)&&active?.dataset;

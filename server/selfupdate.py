@@ -182,8 +182,13 @@ def _team(path):
 
 
 def verify(dmg, digest="", team="", run=None):
-    """받은 dmg 를 믿어도 되는지. (True, '') 또는 (False, 까닭)."""
-    if digest.startswith("sha256:") and _sha256(dmg) != digest.split(":", 1)[1]:
+    """받은 dmg 를 믿어도 되는지. (True, '') 또는 (False, 까닭).
+    확인 값(digest)·서명 팀(team)이 없으면 받지 않는다: 아무 공증 dmg 나 받던 것(12-17 점검 중간)."""
+    if not digest.startswith("sha256:"):
+        return False, "릴리스에 파일 확인 값이 없어요"
+    if not team:
+        return False, "확인할 서명 팀이 정해져 있지 않아요"
+    if _sha256(dmg) != digest.split(":", 1)[1]:
         return False, "받은 파일이 릴리스와 달라요"
     r = (run or subprocess.run)(["/usr/sbin/spctl", "-a", "-t", "open", "--context", "context:primary-signature", "-v", dmg],
                                capture_output=True, text=True)

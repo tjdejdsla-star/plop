@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory(prefix="plop-composer-") as d:
     with open(page, "w", encoding="utf-8") as f:
         f.write(src + SCENE)
     r = subprocess.run(
-        [CHROME, "--headless=new", "--no-first-run", "--mute-audio",
+        [CHROME, "--headless=new", "--use-mock-keychain", "--no-first-run", "--mute-audio",
          "--host-resolver-rules=MAP * ~NOTFOUND",
          "--user-data-dir=" + os.path.join(d, "p"),
          "--window-size=390,844", "--virtual-time-budget=5000",

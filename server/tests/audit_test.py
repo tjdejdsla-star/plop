@@ -8,6 +8,7 @@
 - 서버가 다시 켜질 때 하던 일을 이어서 하는가
 가짜 폴더에서만 돌고 아무것도 실행하지 않는다."""
 import json, os, sys, tempfile, time
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Super 일이 메일·메신저 앱을 시켜 보내는 명령은 어떤 꼴이어도 카드로 묻는다.  python3 tests/sendgate_1217_test.py"""
 import os
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 import subprocess
 import sys
 import tempfile
@@ -101,12 +102,14 @@ subprocess.run(["git", "-C", tmp + "/g4", "config", "diff.x.textconv", "bash new
 subprocess.run(["git", "init", "-q", tmp + "/g5"], check=True)
 subprocess.run(["git", "-C", tmp + "/g5", "config", "diff.external", "./run.sh"], check=True)
 put("deep1.sh", "if true; then bash deep2.sh; fi")
+put("nogit.sh", "git -C nowhere log")
+os.makedirs(tmp + "/real-none", exist_ok=True)
 put("deep2.sh", "#!/bin/sh\n./run.sh")
 for c in ("git -C g1 commit -m a", "cd g1 && git commit -m a", "git -C . -C g1 commit -m a", "git -c a.b=c -C g1 commit", "git -C g3 -c core.hooksPath=%s/g1/hooks commit" % tmp, "git --git-dir=g1/.git commit -m a", "git --git-dir g1/.git commit -m a",
-          "GIT_DIR=g1/.git git commit", "export GIT_CONFIG_GLOBAL=x; git commit", "git --exec-path=x commit", "git --config-env=core.hooksPath=X commit", "HOME=/tmp/x git commit", "EDITOR=./run.sh git commit", "git -C nowhere commit", "D=g1; git -C $D commit", "F=run.sh && bash $F", "F=note.sh bash $F", "bash \"$UNKNOWN\"", "D=g1; D=g3 true; git -C $D commit", "D=g3; D=$X; git -C $D log", "git -C $NOPE log", "cd $NOPE && git log", "F=a; for F in run.sh; do bash $F; done", "F=a; for F in b run.sh; do echo; done; bash $F", "for F in a; do F=run.sh; bash $F; done", "for F in *.sh; do bash $F; done", "for D in g3 g1; do git -C $D log; done", "git --git-dir=nope log", "git -C g5 diff", "bash deep1.sh"):
+          "GIT_DIR=g1/.git git commit", "export GIT_CONFIG_GLOBAL=x; git commit", "git --exec-path=x commit", "git --config-env=core.hooksPath=X commit", "HOME=/tmp/x git commit", "EDITOR=./run.sh git commit", "git -C nowhere commit", "git -C nowhere$(cp\t-r\tg1\tnowhere) log", "git -C nowhere`./x` log", "git -C <(./x) log", "git -C {nowhere,-cdiff.external=x} diff", "git -C nowher? log", "git -C nowhere* log", "git -C ~root/x log", "git -C \"a log\" commit", "git -C nowhere diff --output=x a b", "git -C nowhere log --output=x", "git -C nowhere log '-'-output=x", "X=1 git -C nowhere log", "g''it -C g3 log; git -C nowhere log", "git -C nowhere log; git -C nowhere2 log", "ls-x; git -C nowhere log", "cp -r g1 nowhere; git -C nowhere log", "git init nowhere; git -C nowhere diff", "ls; git -C nowhere log > x", "git -C g3 log --output=x; git -C nowhere log", "git -C nowhere log\ncp -r g1 nowhere", "bash nogit.sh", "D=g1; git -C $D commit", "F=run.sh && bash $F", "F=note.sh bash $F", "bash \"$UNKNOWN\"", "D=g1; D=g3 true; git -C $D commit", "D=g3; D=$X; git -C $D log", "git -C $NOPE log", "cd $NOPE && git log", "F=a; for F in run.sh; do bash $F; done", "F=a; for F in b run.sh; do echo; done; bash $F", "for F in a; do F=run.sh; bash $F; done", "for F in *.sh; do bash $F; done", "for D in g3 g1; do git -C $D log; done", "git --git-dir=nope log", "git -C g5 diff", "bash deep1.sh"):
     if not sendgate.sends(c, tmp, None, quiet):
         bad.append(("안 물음", c))
-for c in ("git -C g3 commit -m a", "git -C g2 commit -m a", "git -C g4 diff", "GIT_PAGER=cat git -C g3 log", "GIT_AUTHOR_NAME=a git -C g3 commit -m b", "git --no-pager -C g3 log", "PAGER=cat git -C g3 log", "D=g3; git -C \"$D\" log", "bash '$x'", "for D in g3 g4; do git -C \"$D\" log; done", "for t in a b; do python3 $t.py; done", "echo \"$x\" '$y' \\$z", "awk '{print $1}' a", "git clone https://example.invalid/a"):
+for c in ("git -C g3 commit -m a", "git -C g2 commit -m a", "git -C g4 diff", "GIT_PAGER=cat git -C g3 log", "GIT_AUTHOR_NAME=a git -C g3 commit -m b", "git --no-pager -C g3 log", "PAGER=cat git -C g3 log", "D=g3; git -C \"$D\" log", "bash '$x'", "for D in g3 g4; do git -C \"$D\" log; done", "for t in a b; do python3 $t.py; done", "echo \"$x\" '$y' \\$z", "awk '{print $1}' a", "git clone https://example.invalid/a", "git -C nowhere log", "readlink nowhere/a; git -C nowhere log -1 --format='%h %ci' 2>&1", "git -C real-none status 2>/dev/null | head -3"):
     if sendgate.sends(c, tmp, None, quiet):
         bad.append(("괜히 물음", c))
 os.makedirs(tmp + "/real-site/a")
@@ -123,8 +126,23 @@ sendgate.sends("for a in b;do " * 9000, tmp, None, quiet)
 if time.time() - t0 > 3:
     bad.append(("느림", "큰 파일 %.1f초" % (time.time() - t0)))
 real = sendgate._front()
-if re.search(r"[^\w.-]", real):
+if re.search(r"[^\w.-]", real) or real == "?":
     bad.append(("맨 앞 앱", "이름표만 나와야 함: " + real[:80]))
+import permissions
+permissions.i18n.home_lang = lambda: "ko"
+if permissions.plain_say("Click the 오늘 button in Calendar") or not permissions.plain_say("캘린더에서 오늘 단추 누르기"):
+    bad.append(("카드 글", "영어 설명은 빼야 함"))
+for c in ('agent-desktop click @e1 # "', "grep 'a\nb' mail", 'grep "$(x)" a', "grep $'a' mail"):
+    if sendgate._unsaid(c) != c:
+        bad.append(("찾는 말", c))
+# 속을 못 본 것과 보내는 것이 보인 것은 카드 글이 다르다: 저장소가 아닌 폴더의 git 과 다른 명령이 섞이면 "dark", 메일 보내기는 "send"
+os.makedirs(tmp + "/norepo", exist_ok=True)
+said = sendgate.sends("git -C %s/norepo log --oneline -1; python3 note.py" % tmp, tmp, None, quiet)
+if said != "dark":
+    bad.append(("카드 종류", "속을 못 본 명령은 dark: %r" % said))
+said = sendgate.sends("""osascript -e 'tell application "Mail" to send m'""", tmp, None, quiet)
+if said != "send":
+    bad.append(("카드 종류", "메일 보내기는 send: %r" % said))
 for b in bad:
     print("  실패 ", *b)
 print("모두 통과 (%d)" % (len(ASK) + len(FINE) + len(POST) + len(KEEP) + 50) if not bad else "실패 %d" % len(bad))

@@ -7,6 +7,7 @@
 - 일정(keep.py)과 예약한 알림은 schedule.py 가 때맞춰 보낸다(등급 2).
 - 확인 카드 닫히기 5분 전에 한 번 더: 아이폰 푸시(channels/apns.py). 맥·아이폰 앱은 알림을 띄울 때 미리 예약해 둔다.
 주소: POST /push/register {token, env} · POST /push/test · POST /notify/settings {quiet: "23:00-07:00" | ""}
+      GET /push/log?days=7 (notif-1217: 보낸·거른 푸시 기록, pushlog.py)
 state.notice = {quiet: 지금 조용한 시간인가, span: "23:00-07:00" | "", push: {on, say, devices}}
 
 알림 고르기 (notify1-1211, 대조 568·574·577·584·592). 값은 config notify, 없으면 예전 규칙 그대로.
@@ -20,6 +21,9 @@ state.notice = {quiet: 지금 조용한 시간인가, span: "23:00-07:00" | "", 
 - POST /push/device {"device": APNs 토큰 또는 폰 연결 기기 번호, "take": "all" | "me"} → 이 기기는 내 차례만 받기.
   GET /push/device?device= → {"device", "take"}
 - state.notice 에 done·problem·hide·mute{projects,threads}·viewing(지금 누가 보고 있는 줄 번호들) 이 더해진다.
+
+notif-1217: news_view "group"(기본)|"brief"|"off" — 소식 칸 묶는 방식(notifkey.py). fold false 면 state.msgs 를 묶지 않음.
+  ring [{agent, re}] — 소식 가운데 폰으로 울릴 것(config 에만, 화면 고르기 없음). GET /push/log — 보낸·거른 푸시.
 
 alert1-1211 (대조 567·571·577)
 - POST /notify/settings 칸 더함: sound "all"(기본)|"ask"(내 차례만 소리)|"off" · outside true|false(밖에서 돌린 AI 끝남·기다림도 폰으로, 기본 true)
@@ -73,7 +77,8 @@ def prefs():
         except (TypeError, ValueError):
             pass
     take = n.get("take") if isinstance(n.get("take"), dict) else {}
-    return {"done": pick("done"), "problem": pick("problem"), "news": n["news"] if n.get("news") in PUSH_CHOICES else pick("done"),
+    import notifkey   # notif-1217 소식 묶는 방식·묶기 끄기
+    return {"news_view": notifkey.news_view(n), "fold": notifkey.fold_on(n),"done": pick("done"), "problem": pick("problem"), "news": n["news"] if n.get("news") in PUSH_CHOICES else pick("done"),
             "hide": bool(n.get("hide")),
             "sound": n.get("sound") if n.get("sound") in SOUND_CHOICES else "all", "outside": n.get("outside") is not False,
             "mute": {"projects": projects, "threads": threads[:200]},
@@ -124,7 +129,7 @@ def state():
     except Exception:
         viewing = []
     return {"quiet": quiet_now(), "span": quiet_text(), "push": apns.PUSH.status(),
-            "done": p["done"], "problem": p["problem"], "news": p["news"], "hide": p["hide"], "mute": p["mute"], "viewing": viewing,
+            "done": p["done"], "problem": p["problem"], "news": p["news"], "hide": p["hide"], "news_view": p["news_view"], "fold": p["fold"], "mute": p["mute"], "viewing": viewing,
             "sound": p["sound"], "outside": p["outside"], "ai_hook": ai_hook()}
 
 
@@ -193,8 +198,17 @@ def install(store, routes, bad):
         d = h.body() or {}
         with _pref_lock:
             cur = dict(config.get().get("notify") or {})
-            if not any(k in d for k in ("quiet", "done", "problem", "news", "hide", "sound", "outside")):
-                raise bad(400, "quiet·done·problem·news·hide·sound·outside 가운데 하나는 있어야 해요.")
+            if not any(k in d for k in ("quiet", "done", "problem", "news", "hide", "sound", "outside", "news_view", "fold")):
+                raise bad(400, "quiet·done·problem·news·hide·sound·outside·news_view·fold 가운데 하나는 있어야 해요.")
+            if "news_view" in d:   # notif-1217 소식 칸: 묶기 · 하루 한 장 · 끄기
+                import notifkey
+                if d["news_view"] not in notifkey.NEWS_VIEWS:
+                    raise bad(400, "news_view 는 group·brief·off 가운데 하나여야 해요.")
+                cur["news_view"] = d["news_view"]
+            if "fold" in d:
+                if not isinstance(d["fold"], bool):
+                    raise bad(400, "fold 는 true 나 false 여야 해요.")
+                cur["fold"] = d["fold"]
             if "sound" in d:   # alert1-1211(571)
                 if d["sound"] not in SOUND_CHOICES:
                     raise bad(400, "sound 는 all·ask·off 가운데 하나여야 해요.")
@@ -281,6 +295,8 @@ def install(store, routes, bad):
         return state()
 
     routes += [(r"/notify/ai_hook", "POST", r_ai_hook)]
+    import pushlog   # notif-1217 GET /push/log
+    pushlog.install(routes, bad)
     routes += [(r"/push/register", "POST", r_register), (r"/push/test", "POST", r_test),
                (r"/notify/settings", "POST", r_settings), (r"/notify/mute", "POST", r_mute),
                (r"/push/device", "POST", r_device), (r"/push/device", "GET", r_device_get)]

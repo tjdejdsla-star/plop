@@ -355,7 +355,7 @@ async function openWeb() {
   let busy = false; try { lstatSync(join(plopProf, 'SingletonLock')); busy = true; } catch {}
   const prof = (!process.env.APPSHOT_FRESH && existsSync(plopProf) && !busy) ? plopProf : join(tmp, 'prof');
   try { rmSync(join(prof, 'DevToolsActivePort'), { force: true }); } catch {}
-  const ch = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + prof, '--no-first-run', '--no-default-browser-check',
+  const ch = spawn(chrome, ['--headless=new', '--use-mock-keychain', '--remote-debugging-port=0', '--user-data-dir=' + prof, '--no-first-run', '--no-default-browser-check',
     '--disable-extensions', '--disable-background-networking', '--mute-audio', '--hide-scrollbars', '--force-device-scale-factor=' + num('dpr', 2, 1, 4), 'about:blank'], { stdio: 'ignore' });
   process.prependListener('exit', () => { try { ch.kill('SIGKILL'); } catch {} });
   setTimeout(() => say(3, '웹 화면 찍기가 너무 오래 걸려 멈췄어요.'), 150000 + num('wait', 1500) + num('secs', 6, 1, 20) * 1000).unref();

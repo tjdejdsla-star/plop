@@ -66,7 +66,7 @@ with tempfile.TemporaryDirectory(prefix="plop-feint-") as d:
     page = os.path.join(d, "t.html")
     with open(page, "w", encoding="utf-8") as f:
         f.write(src[:head] + CLOCK + src[head:at] + TAP + src[at:] + SCENE)
-    r = subprocess.run([CHROME, "--headless=new", "--no-first-run", "--mute-audio", "--host-resolver-rules=MAP * ~NOTFOUND", "--user-data-dir=" + os.path.join(d, "p"),
+    r = subprocess.run([CHROME, "--headless=new", "--use-mock-keychain", "--no-first-run", "--mute-audio", "--host-resolver-rules=MAP * ~NOTFOUND", "--user-data-dir=" + os.path.join(d, "p"),
                         "--window-size=430,932", "--virtual-time-budget=5000", "--dump-dom", "file://" + page + "#demo"], capture_output=True, text=True)
 m = re.findall(r'<pre id="__out"[^>]*>(\{[^<]*)', r.stdout)
 assert m, "화면이 열리지 않음: " + r.stderr[-300:]

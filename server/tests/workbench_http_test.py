@@ -1,6 +1,7 @@
 """작업실 API 통합 검증. 임시 허브만 사용하고 AI에 메시지를 보내지 않는다."""
 from pathlib import Path
 import hashlib, json, os, socket, subprocess, sys, tempfile
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 

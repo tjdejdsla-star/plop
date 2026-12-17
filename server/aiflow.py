@@ -162,27 +162,31 @@ def _result_of(store, jid):
 def finished(store, worker, jid, result_text):
     """일 하나가 끝났을 때: ① 기다리던 묻기를 이제 보냄 ② 하위 일이면, 형제가 다 끝났을 때 맡긴 일에 돌려줌."""
     jid = int(jid)
-    wait = store.get(KV + ":wait", None) or []
-    now_go = [w for w in wait if int(w.get("to", 0)) == jid]
-    if now_go:
-        store.set(KV + ":wait", [w for w in wait if int(w.get("to", 0)) != jid])
-        for w in now_go:
-            take(store, worker, w["from"], "묻기: #%d | %s" % (jid, w["q"]))
-    d = _subs(store)
-    me = d.get(str(jid))
-    if not me or me.get("back"):
-        return None
-    me["result"] = str(result_text or _result_of(store, jid) or "")[:3000]
-    me["state"] = (store.job(jid) or {}).get("status")
+    # 읽고-고치고-쓰기는 모두 _lock 안에서: 형제 일이 같이 끝나면 한쪽 질문이 사라지거나 결과가 두 번 가던 것(12-17 점검 중간)
     with _lock:
+        wait = store.get(KV + ":wait", None) or []
+        now_go = [w for w in wait if int(w.get("to", 0)) == jid]
+        if now_go:
+            store.set(KV + ":wait", [w for w in wait if int(w.get("to", 0)) != jid])
+    for w in now_go:
+        take(store, worker, w["from"], "묻기: #%d | %s" % (jid, w["q"]))
+    result = str(result_text or _result_of(store, jid) or "")[:3000]
+    with _lock:
+        d = _subs(store)
+        me = d.get(str(jid))
+        if not me or me.get("back"):
+            return None
+        me["result"] = result
+        me["state"] = (store.job(jid) or {}).get("status")
         d[str(jid)] = me
-        _save(store, d)
-    parent = int(me["parent"])
-    sibs = {k: v for k, v in d.items() if isinstance(v, dict) and v.get("parent") == parent and not v.get("back")}
-    for k in sibs:
-        st = (store.job(int(k)) or {}).get("status")
-        if st not in ("done", "failed", "canceled"):
+        parent = int(me["parent"])
+        sibs = {k: v for k, v in d.items() if isinstance(v, dict) and v.get("parent") == parent and not v.get("back")}
+        if any((store.job(int(k)) or {}).get("status") not in ("done", "failed", "canceled") for k in sibs):
+            _save(store, d)
             return None   # 형제가 아직 도는 중
+        for k in sibs:   # 돌려줄 차례를 여기서 차지한다: 다른 스레드가 같은 결과를 또 보내지 않게
+            d[k]["back"] = time.time()
+        _save(store, d)
     parts = []
     for k, v in sorted(sibs.items(), key=lambda kv: int(kv[0])):
         st = (store.job(int(k)) or {}).get("status")
@@ -191,13 +195,11 @@ def finished(store, worker, jid, result_text):
         parts.append("- %s%s\n%s" % (head, "" if st == "done" else " — %s" % ("실패" if st == "failed" else "취소"), body[:2500]))
     text = "[맡긴 하위 일·물음의 결과가 왔어요]\n%s\n\n위 결과를 받아 원래 일을 이어서 마무리해 줘." % "\n".join(parts)
     import choice
-    ok = choice._followup(store, worker, parent, text)
-    with _lock:
-        d = _subs(store)
-        for k in sibs:
-            if k in d:
-                d[k]["back"] = time.time()
-        _save(store, d)
+    try:
+        ok = choice._followup(store, worker, parent, text)
+    except Exception as _oops_e:
+        oops.note(_oops_e)
+        ok = False
     if not ok:   # 맡긴 일이 이미 다시 도는 중이면 줄에 남겨 둔다
         _say(store, _thread(store, parent), text[:4000])
     store.changed()
@@ -303,22 +305,36 @@ def race(store, worker, text, engines=None, tid=None):
             tid = dispatch.new_thread(store, (rules.tidy(t) or t)[:40], None)
         except Exception as _oops_e:
             oops.note(_oops_e)
+    # 경주 기록을 일보다 먼저 적는다: 빨리 끝난 일이 기록 전에 원본에 합쳐지지 않게(hold_why). ready 전에는 고르는 카드를 안 띄움
+    with _lock:
+        d = _races(store)
+        d[gid] = {"jobs": [], "text": t[:300], "at": time.time(), "picked": None, "thread": tid, "labels": {}, "ready": False}
+        if len(d) > 30:
+            for k in sorted(d, key=lambda k: d[k].get("at", 0))[:len(d) - 30]:
+                d.pop(k, None)
+        store.set(RACE, d)
     jobs = []
     for e in cands:
         body = "%s\n\n[여러 AI 경주] 같은 일을 다른 AI 도 따로 하고 있다. 사용자가 결과를 견줘 하나를 고른다. 네 방식대로 끝까지 완성해." % t
         jid = _new_job(store, worker, tid, body, want=e.name)
         if jid:
             jobs.append(jid)
-    if len(jobs) < 2:
-        raise ValueError("경주할 일을 만들지 못했어요.")
+            with _lock:
+                d = _races(store)
+                if gid in d:
+                    d[gid]["jobs"].append(jid)
+                    d[gid]["labels"][str(jid)] = e.label
+                    store.set(RACE, d)
     with _lock:
         d = _races(store)
-        d[gid] = {"jobs": jobs, "text": t[:300], "at": time.time(), "picked": None, "thread": tid,
-                  "labels": {str(j): e.label for j, e in zip(jobs, cands)}}
-        if len(d) > 30:
-            for k in sorted(d, key=lambda k: d[k].get("at", 0))[:len(d) - 30]:
-                d.pop(k, None)
+        if len(jobs) < 2:
+            d.pop(gid, None)
+        elif gid in d:
+            d[gid]["ready"] = True
         store.set(RACE, d)
+    if len(jobs) < 2:
+        raise ValueError("경주할 일을 만들지 못했어요.")
+    race_finished(store, jobs[0])   # 만드는 사이 다 끝났으면 지금 카드
     labels = [e.label for e in cands]
     if tid:
         _say(store, tid, "%s 같은 일을 따로 해요. 다 끝나면 견줘 고르게 할게요." % (", ".join(labels[:-1]) + " 와 " + labels[-1] if len(labels) > 1 else labels[0]),
@@ -341,26 +357,31 @@ def race_view(store, gid):
 
 def race_finished(store, jid):
     """경주 일이 끝날 때: 다 끝났으면 고르는 카드."""
-    g, r = race_of(store, jid)
-    if not r or r.get("picked") is not None or r.get("card"):
-        return None
-    sts = {j: (store.job(j) or {}).get("status") for j in r["jobs"]}
-    if any(v not in ("done", "failed", "canceled") for v in sts.values()):
-        return None
-    ok = [j for j in r["jobs"] if sts[j] == "done"]
-    if not ok:
-        return None
+    with _lock:   # 확인과 '카드 띄우는 중' 표시를 한 번에: 두 스레드가 카드를 두 장 띄우던 것
+        g, r = race_of(store, jid)
+        if not r or r.get("picked") is not None or r.get("card") or r.get("ready") is False:
+            return None
+        sts = {j: (store.job(j) or {}).get("status") for j in r["jobs"]}
+        if any(v not in ("done", "failed", "canceled") for v in sts.values()):
+            return None
+        ok = [j for j in r["jobs"] if sts[j] == "done"]
+        if not ok:
+            return None
+        d = _races(store)
+        d[g]["card"] = -1
+        store.set(RACE, d)
     import choice
     opts = [{"label": ("%s 안" % (r["labels"].get(str(j)) or "#%d" % j))[:30], "does": (_result_of(store, j) or "결과를 열어 견줘 보세요.")[:180]} for j in ok[:4]]
     aid, err = choice.create(store, ok[0], "여러 AI 가 한 것 가운데 어느 안으로 할까요?", opts, 0,
                              "고른 안만 원본에 넣고 나머지는 버려요.", True, via="race")
     if aid:
         choice._set_more(store, aid, race={"group": g, "jobs": ok[:4]})
-        with _lock:
-            d = _races(store)
-            if g in d:
-                d[g]["card"] = aid
-                store.set(RACE, d)
+    with _lock:
+        d = _races(store)
+        if g in d:
+            d[g]["card"] = aid or None
+            store.set(RACE, d)
+    if aid:
         store.changed()
     return aid
 
@@ -373,14 +394,25 @@ def race_pick(store, gid, jid):
             raise KeyError(gid)
         if int(jid) not in r["jobs"]:
             raise ValueError("이 경주의 일이 아니에요.")
+        if r.get("picked") is not None:
+            raise ValueError("이미 골랐어요.")
         r["picked"] = int(jid)
         store.set(RACE, d)
     merged, dropped = [], []
+    import worksite
     try:
-        import worksite
         jj = store.job(int(jid)) or {}
         res = worksite.finish(int(jid), jj.get("title") or "", 0, force=True)
         merged = [m[0] for m in res.get("merged") or []]
+    except Exception as _oops_e:   # 합치지 못했으면 고르지 않은 것으로 되돌린다: '골랐어요'만 보이고 안 합쳐지던 것
+        oops.note(_oops_e)
+        with _lock:
+            d = _races(store)
+            if gid in d:
+                d[gid]["picked"] = None
+                store.set(RACE, d)
+        raise ValueError("고른 안을 원본에 넣지 못했어요. 다시 골라 주세요.")
+    try:
         for other in r["jobs"]:
             if other != int(jid) and worksite.load(other).get("sites"):
                 worksite.drop(other, branch=True)
@@ -445,8 +477,11 @@ def install(srv):
                     out = dict(_o(h, qs, aid) or {})
                     js = more["race"].get("jobs") or []
                     if isinstance(pick, int) and 0 <= pick < len(js):
-                        out["race"] = race_pick(store, more["race"]["group"], js[pick])
-                        out["say"] = out["race"]["say"]
+                        try:
+                            out["race"] = race_pick(store, more["race"]["group"], js[pick])
+                            out["say"] = out["race"]["say"]
+                        except (ValueError, KeyError) as e:
+                            out["say"] = str(e) if isinstance(e, ValueError) else "그 경주를 찾지 못했어요."
                     return out
                 if not more.get("sched") or a.get("status") != "pending":
                     return _o(h, qs, aid)

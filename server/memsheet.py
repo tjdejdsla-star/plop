@@ -170,6 +170,12 @@ def sync_me(store, d):
         if v == d.get("sheet"):
             return False
         parsed, skipped = parse_me(text)
+        if len(d["items"]) >= 4 and len(parsed) * 2 < len(d["items"]):
+            try:   # 크게 줄었는데 방금 쓴 파일이면 편집기가 쓰는 중일 수 있다: 이번엔 받지 않고 다음에 다시 읽는다(12-17 점검 중간)
+                if time.time() - os.path.getmtime(me_path()) < 3:
+                    return False
+            except OSError:
+                return False
         first = "sheet" not in d   # 한 번도 맞춰 본 적 없는 자료(옛 판·되살린 DB)면 파일에 없는 기억도 지우지 않고 합친다
         old = list(d["items"])
         by_norm = {aboutme._norm(i["text"]): i for i in old}

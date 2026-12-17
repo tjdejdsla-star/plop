@@ -41,15 +41,15 @@ async function test(browser,width){
    await page.waitForTimeout(230);
  };
  if(width===288){
-   await filter('진행 중');
+   await $('.wb-tabs [data-v=run]').click();
    check(await page.locator('#wd .wb-tabs [aria-pressed=true]:visible').count()===1,'active running filter remains visible at 288');
    check(await page.locator('#wd .wb-open:visible').count()===1,'only the running conversation is shown');
  }
  if(width<=320){
    await filter('반영 대기');
-   const name=await more.getAttribute('aria-label');
-   check((name||'').includes('반영 대기'),'collapsed filter has accessible name at '+width);
-   const right=await more.evaluate(el=>el.getBoundingClientRect().right);
+   const chosen=$('.wb-tabs [aria-pressed=true]');
+   check((await chosen.textContent()).includes('반영 대기'),'the chosen filter is shown by name at '+width);
+   const right=await chosen.evaluate(el=>el.getBoundingClientRect().right);
    check(right<=width-12,'filter strip fits at '+width+' with a three-digit count, right='+right);
    await page.screenshot({path:out+'/selected-'+width+'.png'});
    await page.keyboard.press('Enter');

@@ -72,8 +72,9 @@ commit(r["dir"], "c.txt", "c\n", "plop change")
 res = W.finish(1, "a", 0, force=True)
 check("177 합침", res["merged"], res)
 check("177 원본에 원격 것도", os.path.exists(os.path.join(src, "b.txt")) and os.path.exists(os.path.join(src, "c.txt")))
-check("184 teardown 돌았음", os.path.exists(os.path.join(T, "plop-일자리", "1", "teardown-ran.txt")) or
-      os.path.exists(os.path.join(T, "plop-일자리", "teardown-ran.txt")), os.listdir(os.path.join(T, "plop-일자리")))
+# 12-17 점검: 저장소 plop.json 이 정한 치우기 명령은 내 쪽 규칙의 허락(run) 없이 돌지 않는다
+check("184 남의 teardown 은 묻지 않고 돌리지 않음", not os.path.exists(os.path.join(T, "plop-일자리", "1", "teardown-ran.txt")) and
+      not os.path.exists(os.path.join(T, "plop-일자리", "teardown-ran.txt")), os.listdir(os.path.join(T, "plop-일자리")))
 
 # 193 합친 가지는 sweep 이 지움
 check("193 가지 아직", out(src, "rev-parse", "--verify", "--quiet", "refs/heads/plop-1") != "")

@@ -27,6 +27,7 @@ import functools
 import plistlib
 import hmac
 import http.client
+import ipaddress
 import json
 import os
 import re
@@ -289,6 +290,9 @@ class Session:
                 self.send_json({"t": "err", "id": m.get("id"), "msg": "busy"})
                 return
             req = Req(self, m)
+            if req.need > Req.MAX:   # 잘린 몸으로 보내지 않고 바로 거절
+                self.send_json({"t": "err", "id": m.get("id"), "msg": "too big"})
+                return
             self.reqs[req.id] = req
             if req.need == 0:
                 req.start()
@@ -323,6 +327,34 @@ class Session:
             self.link.session_down(self)
 
 
+class _Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+_NO_REDIRECT = urllib.request.build_opener(_Stay)
+
+
+def _push_url_ok(url):
+    """기기가 알려 준 알림 주소: https 이고 바깥(공인) 호스트만."""
+    import ipaddress
+    import socket
+    import urllib.parse
+    u = urllib.parse.urlparse(url)
+    if u.scheme != "https" or not u.hostname:
+        return False
+    try:
+        ips = {ai[4][0] for ai in socket.getaddrinfo(u.hostname, u.port or 443)}
+    except OSError:
+        return False
+    for x in ips:
+        ip = ipaddress.ip_address(x.split("%")[0])
+        ip = getattr(ip, "ipv4_mapped", None) or ip
+        if not ip.is_global:
+            return False
+    return bool(ips)
+
+
 class Req:
     """잠긴 길로 온 HTTP 요청 하나 → 127.0.0.1 의 plop → 답을 조각으로."""
 
@@ -340,8 +372,11 @@ class Req:
         self.parts, self.size = [], 0
         self.conn = None
         self.cancelled = False
+        self.started = False
 
     def add(self, data):
+        if self.started:   # 다 받은 뒤 늦게 온 조각: 같은 요청이 두 번 돌던 것(12-17 점검 중간)
+            return
         self.size += len(data)
         if self.size <= self.MAX:
             self.parts.append(data)
@@ -349,6 +384,9 @@ class Req:
             self.start()
 
     def start(self):
+        if self.started:
+            return
+        self.started = True
         threading.Thread(target=self.run, name="link-req", daemon=True).start()
 
     def cancel(self):
@@ -419,6 +457,9 @@ class Req:
 class _LanHandler(socketserver.BaseRequestHandler):
     def handle(self):
         link, ip = self.server.link, self.client_address[0]
+        # 공유기 없이 인터넷에 바로 붙은 Mac 도 있다. 이 문은 같은 Wi-Fi 와 Tailscale 만 받고, 밖은 중계로 온다
+        if ipaddress.ip_address(ip).is_global:
+            return
         link.hs_enter(self.request, ip)
         # 조금씩 흘려 보내며 자리를 차지해도 시간이 되면 끊는다
         late = threading.Timer(HS_SECONDS, _cut_sock, (self.request,))
@@ -766,6 +807,9 @@ class Link:
 
     # ---- 알림
     def set_push(self, did, m):
+        url = str((m or {}).get("url") or "")[:200] or None
+        if url and not _push_url_ok(url):   # 로컬·사설 주소로 알림을 보내게 하던 것(SSRF, 12-17 점검 중간). 이름 풀기는 자물쇠 밖에서
+            url = None
         with self.lock:
             dev = self.devices.get(did)
             if not dev:
@@ -780,7 +824,7 @@ class Link:
                     ok = False
                 if not ok:
                     return
-                dev["push"] = {"id": pid, "key": key, "url": str(m.get("url") or "")[:200] or None}
+                dev["push"] = {"id": pid, "key": key, "url": url}
             self._save_devices()
 
     def push_targets(self):
@@ -805,6 +849,8 @@ class Link:
             for k, v in (("thread", thread), ("collapse", collapse), ("badge", badge)):
                 if v is not None:
                     req[k] = v
+            if p.get("url") and not _push_url_ok(p["url"]):   # 보낼 때 다시: 이름이 그사이 로컬 주소로 바뀌었을 수 있다(보안 검토)
+                continue
             d = self._post((p.get("url") or self.push_url) + "/v1/push/send", req)
             if d.get("ok"):
                 sent += 1
@@ -817,7 +863,7 @@ class Link:
         req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="POST",
                                      headers={"Content-Type": "application/json", "User-Agent": "plop-link/" + VERSION})
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
+            with _NO_REDIRECT.open(req, timeout=timeout) as r:   # 넘겨주기(3xx)로 로컬 주소에 닿지 않게
                 return json.loads(r.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             try:

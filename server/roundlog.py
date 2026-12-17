@@ -168,6 +168,7 @@ def _install_doc():
 # ------------------------------------------------------------------ 2. 바로 올리기
 NOTHING_TO_SHIP = re.compile(r"않아도\s*(돼|되|괜찮)|필요\s*(가|는)?\s*없|(넣|올리)지\s*않(는|기로)")   # macallow-1211-cards
 SHIPPED_ALREADY = re.compile(r"올렸|올리고|넣었|넣고\s*다시|(?:반영|배포)(?:했|됐|돼|되었)|깔렸|올라가\s*있|들어가\s*있")
+REVIEW_LINE = re.compile(r"^\s*검토(?:\s*확인)?\s*[:：].*$", re.M)
 STILL_TO_SHIP = re.compile(r"아직\s*(안|못)|올리기\s*전|(못|안)\s*(올|넣|반영)|하지\s*못|설치해야")
 
 
@@ -182,7 +183,9 @@ def unshipped_text(rep, result_text=None):
     head = str(rep.get("head") or "")
     if NOTHING_TO_SHIP.search(head) or (SHIPPED_ALREADY.search(head) and not STILL_TO_SHIP.search(head)):
         return False   # macallow-1211-cards 이미 올렸거나 올릴 것이 없다고 한 결과에는 '올리기' 단추를 붙이지 않는다
-    parts = [rep.get("head") or "", rep.get("missed") or "", (rep.get("said") or "")[-1500:], (result_text or "")[-1500:]]
+    # 검토 줄('검토 확인: 통과 · 설치 전에 이미 깔려 있었는지 …')은 검토 기준을 옮긴 말이지 못 올렸다는 말이 아니다 (플롭-840)
+    body = REVIEW_LINE.sub("", result_text or "")
+    parts = [rep.get("head") or "", rep.get("missed") or "", (rep.get("said") or "")[-1500:], body[-1500:]]
     t = "\n".join(" ".join(str(p).split()) for p in parts)
     try:
         t = " ".join(shipgate.strip_done(t).split())   # 플롭-600 '올리기 전 … 백업', '이미 올렸고' 마디는 안 올림으로 읽지 않는다
@@ -193,8 +196,8 @@ def unshipped_text(rep, result_text=None):
     return bool(NOT_YET.search(t))
 
 
-def ship_button():
-    return {"id": "ship", "label": "올리기", "do": "follow", "place": "dock", "primary": True, "text": SHIP_SAY}
+def ship_button(label="올리기"):
+    return {"id": "ship", "label": label, "do": "follow", "place": "dock", "primary": True, "text": SHIP_SAY}
 
 
 # ------------------------------------------------------------------ 1. 차례별 결과
@@ -209,9 +212,21 @@ def _rep_of(store, jid):
     return (rep if isinstance(rep, dict) else {}), r[0]["result_text"]
 
 
-def _changes(rep):
+def _pairs(s):
+    s = re.sub(r"[^\w가-힣]", "", str(s or ""))
+    return {s[i:i + 2] for i in range(len(s) - 1)}
+
+
+def _repeats(text, head, cut=0.55):
+    """12-17 결과 카드: 바뀐 것 한 줄이 요약(head)과 같은 말이면 True(두 글자 묶음이 cut 넘게 겹침)."""
+    a = _pairs(text)
+    return bool(a) and len(a & _pairs(head)) / len(a) >= cut
+
+
+def _changes(rep, head=""):
     return [{"before": c.get("before") or "", "after": c.get("after") or ""}
-            for c in (rep.get("changes") or []) if isinstance(c, dict) and c.get("after")][:CHANGES_MAX]
+            for c in (rep.get("changes") or []) if isinstance(c, dict) and c.get("after")
+            and not _repeats(c["after"], head)][:CHANGES_MAX]
 
 
 def _card_show(show):
@@ -238,7 +253,7 @@ def snapshot(store, jid, force=False):
         oops.note(_oops_e)
     rec = app_receipts.confirmed(app_receipts.records(store), jid, row[0]["at"], row[0]["id"])
     head = (rec or {}).get("summary") or rep.get("head") or (row[0]["summary"] or "").split(" · ")[0]
-    snap = {"at": _now(), "job": int(jid), "head": head, "changes": _changes(rep), "show": _card_show(show)}
+    snap = {"at": _now(), "job": int(jid), "head": head, "changes": _changes(rep, head), "show": _card_show(show)}
     store.set(key, snap)
     return snap
 
@@ -306,7 +321,7 @@ def result_items(store, tid, H=None):
                 rep = rep or {}
                 installed = app_receipts.confirmed(receipts, j["id"], row["at"], row["id"])
                 item["head"] = _plain((installed or {}).get("summary") or rep.get("head") or (row["summary"] or "").split(" · ")[0], 200)
-                item["changes"] = _changes(rep)
+                item["changes"] = _changes(rep, item["head"])
                 item["show"] = _card_show(show)
                 if j["status"] in ("queued", "planning", "running", "waiting"):
                     try:   # 다음 차례가 돌고 있으면 이 차례 보고를 남겨 둔다(끝나면 덮이므로)
@@ -323,7 +338,7 @@ def result_items(store, tid, H=None):
                 snap = store.get(SNAP % int(row["id"])) or {}
                 item["head"] = _plain(snap.get("head") or (row["summary"] or "").split(" · ")[0], 200)
                 if snap.get("changes"):
-                    item["changes"] = snap["changes"][:CHANGES_MAX]
+                    item["changes"] = [c for c in snap["changes"] if not _repeats(c.get("after"), item["head"])][:CHANGES_MAX]
                 if snap.get("show"):
                     item["show"] = _card_show(snap["show"])
             try:
@@ -494,7 +509,8 @@ def install(srv):
                 if ok and float(ok.get("at") or 0) >= float(j.get("finished") or 0) - 1:
                     return items   # 끝난 뒤 '올리기'를 눌러 곧 이어 올린다
                 items = [dict(x, primary=False) for x in items]
-                items.insert(0, ship_button())
+                fin = shipgate.final_section(REVIEW_LINE.sub("", j.get("result_text") or "")[-3000:])
+                items.insert(0, ship_button(shipgate.where((shipgate.parse(fin) or ("",))[0], j.get("title"), j.get("raw"), fin)))
             except Exception as e:
                 _err("ship", e)
             return items

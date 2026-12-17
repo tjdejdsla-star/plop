@@ -208,15 +208,18 @@ def _approve(store, jid, title, what, kind=ASK):
         raise PermissionError('확인을 받지 못해 중단했어요. 다시 시도하지 않았어요.')
 
 
-def _told(store, jid, j, service, sender, d):
-    """Super 일에서 카드 없이 보내도 되나: Drive 는 내 자리에 저장이라 되고, 메일은 받는 사람이 나이거나 내가 쓴 글에 있는 주소가 그 하나뿐일 때만(여럿이면 붙여 넣은 글일 수 있어 카드로)."""
+def _told(store, jid, j, service, sender, d, who=None):
+    """Super 일에서 카드 없이 보내도 되나: Drive 는 내 자리에 저장이라 되고, 메일은 받는 사람이 나이거나 내가 쓴 글에 있는 주소가 그 하나뿐일 때만(여럿이면 붙여 넣은 글일 수 있어 카드로).
+    AI 가 기본이 아닌 계정(who)을 골랐으면 그 별칭·주소가 내가 쓴 글에 있을 때만 카드 없이 간다."""
     if permmode.of_job(jid, j)[0] != 'super':
+        return False
+    row = store.q('SELECT text FROM entries WHERE id=?', (j.get('entry_id'),)) if j.get('entry_id') else []
+    words = ' '.join([str(row[0]['text'] or '') if row else '', str(j.get('followup') or '')]).lower()
+    if who and who.strip().lower() not in words:
         return False
     if service != 'mail':
         return True
     to = str(d.get('to') or '').strip().lower()
-    row = store.q('SELECT text FROM entries WHERE id=?', (j.get('entry_id'),)) if j.get('entry_id') else []
-    words = ' '.join([str(row[0]['text'] or '') if row else '', str(j.get('followup') or '')]).lower()
     return to == sender.lower() or {m.group(0) for m in MAILBOX.finditer(words)} == {to}
 
 
@@ -225,7 +228,13 @@ def _send(store, jid, d, service):
     def check():
         return _check(store, jid, cat, service)
     j = check()
-    grant, account = google.identity(service)
+    if not isinstance(d, dict):
+        raise ValueError('요청 형식을 확인해 주세요.')
+    who = d.get('account')
+    if who is not None and not isinstance(who, str):
+        raise ValueError('account 는 계정 별칭이나 주소 한 개로 적어 주세요.')
+    grant, account = google.identity(service, who)
+    d = {k: v for k, v in d.items() if k != 'account'}
     what, identity, data, media, verify = (_mail if service == 'mail' else _drive)(d, account)
     fp = hashlib.sha256(json.dumps([jid, service, identity], ensure_ascii=False).encode()).hexdigest()
     duplicate = _claim(fp, jid)
@@ -233,7 +242,7 @@ def _send(store, jid, d, service):
         return duplicate
     try:
         title = 'Gmail로 이 메일을 보낼까요?' if service == 'mail' else '내 Drive에 파일을 올릴까요?'
-        if _told(store, jid, j, service, account, d):
+        if _told(store, jid, j, service, account, d, who):
             superpower.note(jid, 'plop_gmail_send' if service == 'mail' else 'plop_drive_upload', {}, cat, 'ask',
                             label='Gmail 보내기' if service == 'mail' else 'Drive 올리기')
         else:
@@ -359,13 +368,17 @@ def install(srv):
         action = d.get('action')
         try:
             if action == 'connect':
-                return {'url': google.begin(d.get('desktop'), d.get('services'))}
+                return {'url': google.begin(d.get('desktop'), d.get('services'), d.get('label'))}
             if action == 'register':
                 google.register(d.get('desktop'))
             elif action == 'forget':
                 google.forget()
             elif action == 'disconnect':
-                google.disconnect()
+                google.disconnect(d.get('uid'))
+            elif action == 'default':
+                google.set_default(d.get('uid'))
+            elif action == 'rename':
+                google.rename(d.get('uid'), d.get('label'))
             elif action == 'cancel':
                 google.cancel()
             elif action == 'mac_all':

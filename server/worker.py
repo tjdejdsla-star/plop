@@ -10,7 +10,7 @@ import json, os, re, sys, threading, time, queue, unicodedata
 import errno
 import sqlite3
 
-import config, engines, route, rules, usage
+import config, engines, permissions, route, rules, usage
 import model_harness as harness
 from queue_policy import Capacity, Reservations, preference, zones_clash
 import codex_display
@@ -357,9 +357,8 @@ def describe_ask(tool_name, tool_input, work_dir=WORK_DIR):
         return "파일", "파일을 새로 쓰거나 덮어써도 될까요", short(ti.get("file_path")) + " · 이미 있는 파일이면 내용이 바뀝니다.", False
     if tool_name == "Bash":
         cmd = str(ti.get("command") or "")
-        line = cmd.strip().splitlines()[0][:160] if cmd.strip() else ""
-        desc = str(ti.get("description") or "")
-        what = (desc + " · " if desc else "") + line
+        # 명령 글자는 카드의 detail 로 따로 간다. 여기는 무엇을 하려는지 한 줄만
+        what = permissions.plain_say(ti.get("description")) or " · ".join(permissions.explain("command", tool_name, ti, work_dir)["does"][:2]) or "Mac 에서 명령을 하나 실행해요."
         if MAC_PAT.search(cmd):
             return "Mac에서 직접", "Mac 화면에 허용 창이 뜰 수 있어요", what + " · Apple 보안 창은 Mac 앞에서만 누를 수 있어요.", True
         if INSTALL_PAT.search(cmd):
@@ -440,6 +439,7 @@ class Worker:
         self.wait_reasons = {}   # plopfix-313: 줄에서 기다리는 일 번호 → 왜 기다리는지 한 줄
         self.lock = threading.RLock()
         self.plock = threading.RLock()   # 프로젝트의 다음 걸음은 한 번에 하나씩 (v1.11)
+        self._finishing = set()   # 마무리 보고를 쓰는 중인 프로젝트(plock 밖에서 쓴다)
         self.ram_hold = 0        # 램이 위험해 아무 일도 못 시작하고 기다리기 시작한 시각 (v1.11.4)
         self.ram_since = 0       # 램이 모자라기 시작한 시각 (화면에 "13:20 부터")
         self.ram_last = "ok"
@@ -903,7 +903,7 @@ class Worker:
             return False, 409, "끝난 일은 다시 하기로만 바꿀 수 있어요."
         if rerun:
             import execution
-            if execution.current(st, target, fresh=True):
+            if execution.guarded(execution.current(st, target, fresh=True)):
                 return False, 409, "실행 상태를 확인하고 있어요. 가능한 경우에만 다시 시도 단추가 나타나요."
 
         eng_name = str(engine or "").strip()
@@ -3457,6 +3457,11 @@ class Worker:
                 if rv.get("fix") == "w":
                     rv["fix"] = "d"
                 c["review"] = rv
+            if pid in self._finishing:   # 다른 스레드가 이미 마무리 보고를 쓰고 있다
+                return
+            self._finishing.add(pid)
+        # 보고 고쳐 쓰기는 AI 를 불러 90초까지 걸린다. plock 을 쥔 채 하면 그동안 다른 프로젝트 걸음·취소가 멈춘다(12-17 점검 높음 7).
+        try:
             summary = last["summary"] or "끝났어요."
             rep = self._report(pid, dict(p, parent=None), last.get("result_text") or "") if last.get("result_text") else None
             if rep:   # 1.15: 큰 일의 보고는 마지막 미션의 답으로 한 번 거른다
@@ -3465,9 +3470,16 @@ class Worker:
                 summary = summary[:250] + " · %s 검토를 반영함" % rv["by"]
             elif rv.get("by") and rv.get("ok"):
                 summary = summary[:250] + " · %s 검토 통과" % rv["by"]
-            st.update_job(pid, quiet=True, engine=last.get("engine"), model=last.get("model"), session_id=last.get("session_id"),
-                          council=json.dumps(c, ensure_ascii=False) if c else None)
-            st.finish_job(pid, summary[:300], last.get("path"), last.get("result_text"))
+            with self.plock:
+                now = st.job(pid)
+                if not now or now["status"] != "running" or now.get("followup"):   # 그사이 취소·다시 하기가 들어왔다
+                    return
+                st.update_job(pid, quiet=True, engine=last.get("engine"), model=last.get("model"), session_id=last.get("session_id"),
+                              council=json.dumps(c, ensure_ascii=False) if c else None)
+                st.finish_job(pid, summary[:300], last.get("path"), last.get("result_text"))
+        finally:
+            with self.plock:
+                self._finishing.discard(pid)
 
     def retry_project(self, pid):
         """멈추거나 그만둔 프로젝트를 다시: 끝나지 않은 미션만 다시 줄에 세운다. 다시 세울 것이 없으면 False."""
@@ -3530,7 +3542,9 @@ class Worker:
                 self._work_tick()
             except (sqlite3.OperationalError, OSError) as exc:
                 if not self._temporary_storage_error(exc):
-                    raise
+                    oops.note(exc)   # 다른 DB·파일 오류도 스레드를 죽이지 않는다
+                    time.sleep(5)
+                    continue
                 # An exhausted disk can also break logging. Do not write to the DB
                 # here, and do not let repeated enqueue events create a busy loop.
                 try:
@@ -3538,6 +3552,11 @@ class Worker:
                 except OSError:
                     pass
                 time.sleep(15)
+                continue
+            except Exception as exc:
+                # 예상 밖 예외 하나로 이 스레드가 죽으면 다시 켤 때까지 새 일이 안 시작된다(12-17 점검 높음 6). 남기고 계속 돈다.
+                oops.note(exc)
+                time.sleep(5)
                 continue
             self.wake.wait(5)
             self.wake.clear()

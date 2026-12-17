@@ -24,13 +24,13 @@ def each(a, b):
 def events(store, day):
     """그날의 plop 일정. 알림이 울린 뒤(done)에도 그날 달력에는 남는다."""
     out = []
-    for r in store.q("SELECT id, rule FROM sched WHERE status NOT IN ('cancelled') AND rule LIKE '%\"event\"%'"):
+    for r in store.q("SELECT id, rule, status FROM sched WHERE status NOT IN ('cancelled') AND rule LIKE '%\"event\"%'"):
         try:
             e = json.loads(r["rule"]).get("event") or {}
         except (ValueError, TypeError, AttributeError):
             continue
         if e.get("day") == day and e.get("title"):
-            x = {"title": e["title"], "sched": r["id"]}
+            x = {"title": e["title"], "sched": r["id"], "live": r["status"] in ("on", "paused")}   # live: 아직 고치거나 지울 수 있는 일정
             if e.get("time"):
                 x["time"] = e["time"]
             out.append(x)

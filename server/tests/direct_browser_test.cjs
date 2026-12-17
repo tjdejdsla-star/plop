@@ -37,7 +37,7 @@ if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(root))throw Error('Use an isolated local 
   assert.equal(reply.status(),200);
   assert(reply.headers()['content-security-policy'].includes("frame-ancestors 'none'"));
   assert.equal(reply.headers()['cache-control'],'no-store');
-  await page.waitForFunction(()=>document.querySelector('#direct-account').textContent.includes('없어요'));
+  await page.waitForFunction(()=>document.querySelector('#direct-list').textContent.includes('없어요'));
   assert(await page.isEnabled('#direct-refresh'));
   assert(await page.isDisabled('#direct-connect'));
   if(process.env.PLOP_CAPTURE)await page.screenshot({path:path.join(process.env.PLOP_CAPTURE,'desktop.png'),fullPage:true});
@@ -57,7 +57,8 @@ if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(root))throw Error('Use an isolated local 
   assert.equal(await page.locator('#direct-desktop').inputValue(),'');
   await page.reload();
   await page.waitForSelector('#direct-saved:not([hidden])',{state:'attached'});
-  await page.click('#direct-options > summary');
+  await page.click('#direct-open');
+  await page.fill('#direct-label','시험');
   await page.click('#direct-drive');
   await page.click('#direct-connect');
   await page.waitForSelector('#direct-cancel:visible',{timeout:6000});
@@ -89,7 +90,7 @@ if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(root))throw Error('Use an isolated local 
   await host.locator('[data-s3=directopen]').click();
   await host.locator('#direct-saved:not([hidden])').waitFor({state:'attached'});
   assert(await host.locator('#direct-connect').isEnabled());
-  await host.locator('#direct-options > summary').click();
+  await host.locator('#direct-open').click();
   for(const width of [1440,768,390,320]){
     await app.setViewportSize({width,height:850});
     await app.waitForTimeout(240);
@@ -97,6 +98,9 @@ if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(root))throw Error('Use an isolated local 
     assert(await host.locator('#direct-drive').evaluate(el=>getComputedStyle(el).width==='36px'));
     if(width===1440&&process.env.PLOP_CAPTURE)await app.screenshot({path:path.join(process.env.PLOP_CAPTURE,'plop-mac.png')});
   }
+  await app.keyboard.press('Escape');
+  await host.locator('#direct-form').waitFor({state:'hidden'});
+  assert(await host.locator('[data-s3=directback]').isVisible());
   await host.locator('[data-s3=directback]').click();
   await host.locator('[data-s3=directopen]').waitFor();
   await host.locator('[data-s3=directopen]').click();

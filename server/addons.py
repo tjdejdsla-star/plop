@@ -34,7 +34,9 @@ addon.json 예
 API  GET /addons · POST /addons/<이름>/run
      POST /addons {"name","prompt","when"?,"ask"?,"links"?,"label"?}   명령 없는 기능 새로 만들기(앱에서). links: calendar·mail·drive 읽기
      POST /addons/<이름> {"on"?, "name"?, "prompt"?, "when"?, "ask"?, "links"?, "label"?}   명령 없는 기능은 다 고침, 명령 있는 기능은 on 만
-     POST /addons/<이름>/delete   지우기(data/addons/.trash/ 로 옮김, 되살릴 수 있음)
+     POST /addons/<이름>/delete   지우기(data/addons/.trash/ 로 옮김, 되살릴 수 있음). plop 에 딸린 것도 지움(목록에서 빼고 끔)
+     POST /addons/<이름>/restore  지운 것 되살리기(30일). GET /addons 의 trash, GET /trash 의 addons 에 보임 (tidyauto-1217)
+     POST /addons/<이름>/edit {"text"}  말 한 줄로 고치기(addonplan.edit). POST /addons/<이름>/edit/undo 바로 앞으로 되돌리기
 state.addons = [{"id","name","on","busy","when","ask","last","editable","prompt","links","about","label"}], state.brains(brain.py)
 명령(fetch·apply)은 Mac 의 자료 폴더에만 적는다. 화면·바깥에서 명령을 적는 주소는 일부러 두지 않는다(남이 명령을 심지 못하게).
 사람은 칸을 채우지 않는다(addonplan-1210): 바라는 것을 말로 적으면 addonplan.py 가 이 꼴로 짜서 제안하고, 붙이기를 누르면
@@ -47,7 +49,9 @@ create 로 생긴다. 명령이 필요한 기능(내 스크립트·봇과 잇기
   plop    맞는 plop 판 ">=1.17" · ">=1.17,<2". 안 맞으면 꺼진 채 까닭을 보인다 (c3-1210)
   도구(tool)는 use {"when": 언제 쓰는지, "cmd": 명령, "doc": 쓰는 법 파일} 을 갖고, 켜진 도구만 일 지시문의 [붙여 둔 도구] 에 들어간다.
   끄면 plop 이 쓰지 않는다. 도구는 서버가 직접 돌리지 않고 일 AI 가 자기 권한 안에서 돌린다(새 실행 길 없음).
-  plop 코드에 딸린 도구는 addons_builtin/<이름>/ 에 있고(다른 사람 plop 에도 있음) 끄기만 된다. 사용자 폴더에 같은 이름이 있으면 그것이 먼저다.
+  plop 코드에 딸린 도구는 addons_builtin/<이름>/ 에 있고(다른 사람 plop 에도 있음). 사용자 폴더에 같은 이름이 있으면 그것이 먼저다.
+  tidyauto-1217(사용자 "내 기능 모두 삭제가 돼야"): 딸린 것도 지울 수 있다. 폴더는 plop 코드라 두고 kv addons_gone 에 적어
+  목록·도구·돌리기에서 뺀다. 화면의 내 기능 목록에는 딸린 것을 보이지 않는다(사용자가 붙인 것만, builtin 칸으로 거름).
   plop 이 못 하던 일을 하려고 다시 쓸 도구를 새로 만들면 `python3 addons.py tool --id … --name … --when … --cmd … --input … --output … --perms …`
   로 붙인다(일 지시문 work.md 가 시킴). 화면·바깥 주소로는 도구를 만들 수 없다.
 """
@@ -156,13 +160,19 @@ def _expand(p):
 
 # ------------------------------------------------------------ 읽기
 def load():
-    """data/addons/*/addon.json 을 읽는다. 깨진 것도 error 와 함께 목록에 둔다(화면에서 까닭을 보이게)."""
+    """data/addons/*/addon.json 을 읽는다. 깨진 것도 error 와 함께 목록에 둔다(화면에서 까닭을 보이게).
+    지운 딸린 기능(addons_gone)은 뺀다."""
+    return _load_all()
+
+
+def _load_all(gone_ok=False):
     out, have = [], set()
+    gone = {} if gone_ok else _gone()
     for base, builtin in ((root(), False), (builtin_root(), True)):
         if not os.path.isdir(base):
             continue
         for name in sorted(os.listdir(base)):
-            if name in have:
+            if name in have or (builtin and name in gone):
                 continue
             a = _load_one(base, name, builtin)
             if a is not None:
@@ -242,6 +252,36 @@ def set_on(store, aid, on):
         over = dict(store.get("addons_on", None) or {})
         over[aid] = bool(on)
         store.set("addons_on", over)
+
+
+# ------------------------------------------------------------ 지운 것 (tidyauto-1217)
+GONE_KEY = "addons_gone"     # 지운 딸린 기능 {id: 지운 시각}
+TRASH_KEY = "addons_trash"   # 지운 내 기능 [{"id","name","dir","at"}] (폴더는 data/addons/.trash/ 에)
+KEEP_DAYS = 30
+
+
+def _gone(store=None):
+    store = store or _S.get("store")
+    try:
+        return dict((store.get(GONE_KEY, None) or {}) if store else {})
+    except Exception:
+        return {}
+
+
+def trash_list(store):
+    """최근 지운 기능(30일). 딸린 것은 다시 켜기만 하면 되니 같은 칸으로 보인다."""
+    cut = _now() - KEEP_DAYS * 86400
+    out = [{"id": x["id"], "name": x.get("name") or x["id"], "deleted_at": x.get("at"),
+            "left_days": max(0, int(KEEP_DAYS - (_now() - float(x.get("at") or 0)) // 86400))}
+           for x in (store.get(TRASH_KEY, None) or []) if float(x.get("at") or 0) >= cut and os.path.isdir(x.get("dir") or "")]
+    names = {}
+    for a in _load_all(gone_ok=True):
+        names[a["id"]] = a.get("name")
+    for aid, at in _gone(store).items():
+        if float(at or 0) >= cut:
+            out.append({"id": aid, "name": names.get(aid) or aid, "deleted_at": at,
+                        "left_days": max(0, int(KEEP_DAYS - (_now() - float(at or 0)) // 86400))})
+    return sorted(out, key=lambda x: -float(x.get("deleted_at") or 0))
 
 
 # ------------------------------------------------------------ 언제
@@ -670,17 +710,73 @@ def delete(store, aid):
         raise LookupError("그런 기능이 없어요")
     if aid in _S["busy"]:
         raise RuntimeError("지금 하고 있어요. 끝난 뒤 지워 주세요.")
-    if a.get("builtin"):
-        raise PermissionError("plop 에 딸린 도구는 뗄 수 없어요. 끄면 plop 이 쓰지 않아요.")
+    if a.get("builtin"):   # tidyauto-1217 plop 코드 폴더는 그대로 두고 목록에서만 뺀다
+        with _lock:
+            gone = _gone(store)
+            gone[aid] = _now()
+            store.set(GONE_KEY, gone)
+        _changed(store)
+        return {"ok": True, "deleted": aid, "name": a.get("name")}
     trash = os.path.join(root(), ".trash")
     os.makedirs(trash, exist_ok=True)
-    os.replace(a["dir"], os.path.join(trash, "%s-%d" % (aid, int(_now()))))
+    dest = os.path.join(trash, "%s-%d" % (aid, int(_now())))
+    os.replace(a["dir"], dest)
     with _lock:
         over = dict(store.get("addons_on", None) or {})
-        over.pop(aid, None)
+        was = over.pop(aid, None)
         store.set("addons_on", over)
+        cut = _now() - KEEP_DAYS * 86400
+        tr = [x for x in (store.get(TRASH_KEY, None) or []) if float(x.get("at") or 0) >= cut and x.get("id") != aid]
+        store.set(TRASH_KEY, (tr + [{"id": aid, "name": a.get("name"), "dir": dest, "at": _now(), "on": was}])[-100:])
     _changed(store)
-    return {"ok": True, "deleted": aid}
+    return {"ok": True, "deleted": aid, "name": a.get("name")}
+
+
+def restore(store, aid):
+    """지운 기능 되살리기. 같은 이름이 이미 다시 생겼으면 409."""
+    with _lock:
+        gone = _gone(store)
+        if aid in gone:
+            gone.pop(aid)
+            store.set(GONE_KEY, gone)
+            _changed(store)
+            return public(store, get(aid))
+        tr = list(store.get(TRASH_KEY, None) or [])
+        it = next((x for x in reversed(tr) if x.get("id") == aid and os.path.isdir(x.get("dir") or "")), None)
+        if not it:
+            raise LookupError("최근 삭제된 항목에 없어요.")
+        dest = os.path.join(root(), aid)
+        if os.path.exists(dest):
+            raise RuntimeError("같은 이름의 기능이 이미 있어요.")
+        os.replace(it["dir"], dest)
+        store.set(TRASH_KEY, [x for x in tr if x is not it])
+        if isinstance(it.get("on"), bool):
+            set_on(store, aid, it["on"])
+    _changed(store)
+    return public(store, get(aid))
+
+
+def purge(store, aid=None):
+    """최근 삭제된 항목에서 완전히 지우기(aid 없으면 모두). 딸린 것은 목록에서 빠진 채로 둔다."""
+    import shutil
+    with _lock:
+        tr = list(store.get(TRASH_KEY, None) or [])
+        keep = []
+        for x in tr:
+            if aid is None or x.get("id") == aid:
+                d = x.get("dir") or ""
+                if d.startswith(os.path.join(root(), ".trash")) and os.path.isdir(d):
+                    shutil.rmtree(d, ignore_errors=True)
+            else:
+                keep.append(x)
+        store.set(TRASH_KEY, keep)
+        if aid is None or aid in _gone(store):
+            gone = _gone(store)
+            for k in ([aid] if aid else list(gone)):
+                gone[k] = 0   # 0 이면 지운 채로 두되 최근 삭제된 항목에는 안 보임
+            store.set(GONE_KEY, gone)
+    _changed(store)
+    return {"ok": True}
 
 
 # ------------------------------------------------------------ 목록·서버
@@ -754,7 +850,8 @@ def public(store, a):
             # memsheet-1210 표준 꼴
             "kind": kind(a), "made": "plop" if a.get("builtin") else (a.get("made") if a.get("made") in MADE else "me"),
             "made_label": MADE["plop" if a.get("builtin") else (a.get("made") if a.get("made") in MADE else "me")],
-            "builtin": bool(a.get("builtin")), "removable": not a.get("builtin"), "job": a.get("job"), "outside": outside(a),
+            "builtin": bool(a.get("builtin")), "removable": True, "job": a.get("job"), "outside": outside(a),
+            "when_label": when_label(a) if kind(a) == "agent" else "",   # tidyauto-1217 화면은 이 한 줄만 보임
             "use": _fill((a.get("use") or {}).get("when"), a)[:200] if kind(a) == "tool" else "",
             "palette": palette_of(a), **std(a)}
 
@@ -768,7 +865,20 @@ def _brains(store):
 
 
 def listing(store):
-    return {"addons": [public(store, a) for a in load()], "brains": _brains(store), "dir": root()}
+    return {"addons": [public(store, a) for a in load()], "brains": _brains(store), "dir": root(), "trash": trash_list(store)}
+
+
+def when_label(a):
+    """tidyauto-1217 언제 도는지 사람 말로. 부를 말만 있으면 그 말."""
+    try:
+        import addonplan
+        w = a.get("when") or {}
+        if w:
+            return addonplan.when_label(w)
+    except Exception as _oops_e:
+        oops.note(_oops_e)
+    ask = list(a.get("ask") or [])
+    return ("\"%s\" 라고 하면" % ask[0]) if ask else ""
 
 
 def _changed(store):
@@ -823,6 +933,24 @@ def install(srv):
         _call(delete, store, aid)
         return listing(store)
 
+    def r_restore(h, qs, aid):   # tidyauto-1217
+        h.body()
+        return {"addon": _call(restore, store, aid), **listing(store)}
+
+    def r_edit(h, qs, aid):   # tidyauto-1217 말로 고치기
+        d = h.body() or {}
+        import addonplan
+        return {**_call(addonplan.edit, store, aid, d.get("text")), **listing(store)}
+
+    def r_edit_undo(h, qs, aid):
+        h.body()
+        import addonplan
+        return {**_call(addonplan.edit_undo, store, aid), **listing(store)}
+
+    def r_purge1(h, qs, aid):
+        h.body()
+        return {**_call(purge, store, aid), **listing(store)}
+
     def r_run(h, qs, aid):
         h.body()
         a = get(aid)
@@ -838,7 +966,10 @@ def install(srv):
 
     srv.ROUTES += [(r"/palette", "GET", r_palette)]
     srv.ROUTES += [(r"/addons", "GET", r_list), (r"/addons", "POST", r_new), (r"/addons/([A-Za-z0-9_\-]+)", "POST", r_set),
-                   (r"/addons/([A-Za-z0-9_\-]+)/run", "POST", r_run), (r"/addons/([A-Za-z0-9_\-]+)/delete", "POST", r_del)]
+                   (r"/addons/([A-Za-z0-9_\-]+)/run", "POST", r_run), (r"/addons/([A-Za-z0-9_\-]+)/delete", "POST", r_del),
+                   (r"/addons/([A-Za-z0-9_\-]+)/restore", "POST", r_restore), (r"/addons/([A-Za-z0-9_\-]+)/edit", "POST", r_edit),
+                   (r"/addons/([A-Za-z0-9_\-]+)/edit/undo", "POST", r_edit_undo), (r"/addons/([A-Za-z0-9_\-]+)/purge", "POST", r_purge1)]
+    _hook_trash(store)
     if getattr(srv, "WORKER", None) is not None:
         wrap_capture(store, srv.WORKER)
 
@@ -852,6 +983,36 @@ def install(srv):
             time.sleep(60)
     if os.environ.get("HUB_ADDONS", "1") != "0":
         threading.Thread(target=loop, daemon=True, name="addons").start()
+
+
+def _hook_trash(store):
+    """tidyauto-1217 최근 삭제된 항목(GET /trash)에 지운 기능을 "addons" 로 더하고, 모두 지우기에 함께 넣는다.
+    trash.py 는 고치지 않고 감싼다(그 파일의 주소 함수가 부를 때마다 모듈 이름을 다시 찾으므로)."""
+    try:
+        import trash
+    except Exception:
+        return
+    if getattr(trash, "_addons_wrapped", False):
+        return
+    base_list, base_purge = trash.listing, trash.purge
+
+    def listing_plus(st, *a, **k):
+        out = base_list(st, *a, **k)
+        try:
+            out["addons"] = trash_list(st)
+        except Exception as _oops_e:
+            oops.note(_oops_e)
+        return out
+
+    def purge_plus(st, *a, **k):
+        out = base_purge(st, *a, **k)
+        if k.get("everything"):
+            try:
+                purge(st)
+            except Exception as _oops_e:
+                oops.note(_oops_e)
+        return out
+    trash.listing, trash.purge, trash._addons_wrapped = listing_plus, purge_plus, True
 
 
 # ------------------------------------------------------------ 도구: 일 지시문에 넣기·붙이기 (memsheet-1210)

@@ -3,6 +3,7 @@
 """결과를 요약으로 깔끔하게(readable-1203) 시험. 임시 DB·임시 폴더로만 돈다(서버를 켜지 않고 AI 도 부르지 않음).
 python3 tests/readable_1203_test.py"""
 import json, os, sys, tempfile, types
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
 HUB = os.environ.get("HUB_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HUB)

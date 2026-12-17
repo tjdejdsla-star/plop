@@ -284,8 +284,13 @@ def sandbox(jid, j, work_dir, drafts, trash, live, data_dir, c=None):
     for rule in ("Edit", "Write", "NotebookEdit", "MultiEdit"):
         if rule not in deny:
             deny.append(rule)
-    s["sandbox"]["excludedCommands"] = list(s["sandbox"].get("excludedCommands") or []) + [
-        "bash tools/vischeck/vischeck.sh", "bash tools/vischeck/vischeck.sh *", "bash tools/water-parity/run.sh"]
+    # 상대 경로면 검토 AI 가 자기 상자에 같은 이름 파일을 만들어 샌드박스 밖에서 돌릴 수 있었다: 진짜 앱 폴더의 절대 경로만(12-17 점검 중간)
+    ios = os.path.join(os.path.dirname(os.path.realpath(live)), "hub-ios") if live else ""
+    extra = []
+    if ios:   # 없는 폴더여도 그 절대 경로에는 검토 AI 가 쓸 수 없다
+        vis, water = os.path.join(ios, "tools", "vischeck", "vischeck.sh"), os.path.join(ios, "tools", "water-parity", "run.sh")
+        extra = ["bash %s" % vis, "bash %s *" % vis, "bash %s" % water]
+    s["sandbox"]["excludedCommands"] = list(s["sandbox"].get("excludedCommands") or []) + extra
     return {"cwd": box, "ws": box, "roots": roots, "settings": s, "note": "", "app": app, "shots": shots, "verify": True}
 
 

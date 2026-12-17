@@ -186,7 +186,10 @@ def _now():
 
 # ---------------------------------------------------------------- 붙이기
 def install(store, worker, routes, bad):
-    lock = threading.RLock()
+    lock = threading.RLock()   # 메모리 집합(routed·pending·moved)만. 쥔 채 store 를 부르지 않는다
+    # TRACE_KEY 읽고 쓰기는 store.lock 하나로 감싼다. lock 을 쥐고 store 를 부르면, store.lock 을 쥔 채
+    # changed() → _settle 이 lock 을 기다리는 스레드와 엇갈려 서버 전체가 멈춘다(12-17 점검 치명 1).
+    trace_lock = store.lock
 
     def on():
         return config.get().get("talk_route", True) is not False
@@ -201,7 +204,7 @@ def install(store, worker, routes, bad):
         ex = {"trace": {"to": "task", "jobs": [{"id": p["id"], "title": p.get("title") or ""} for p in jobs]}}
         say = "일로 맡겼어요 · " + ", ".join((p.get("title") or "")[:30] for p in jobs[:3]) + (" 외 %d개" % (len(jobs) - 3) if len(jobs) > 3 else "")
         tid = store.add_talk("hub", say, extra=ex)
-        with lock:
+        with trace_lock:
             m = dict(store.get(TRACE_KEY) or {})
             for p in jobs:
                 m[str(p["id"])] = tid
@@ -210,7 +213,7 @@ def install(store, worker, routes, bad):
 
     def _settle(*_):
         """기다리던 일이 끝났으면 대화 기록의 그 줄에 끝남과 결과를 붙인다 (store.changed 때마다, 가볍게)."""
-        with lock:
+        with trace_lock:
             m = dict(store.get(TRACE_KEY) or {})
             if not m:
                 return
@@ -366,7 +369,7 @@ def install(store, worker, routes, bad):
     def route_hook(reply, to, parts=None):
         jobs = [p["id"] for p in parts or [] if isinstance(p, dict) and p.get("id") is not None]
         if jobs and trace_on():
-            with lock:
+            with trace_lock:
                 m = dict(store.get(TRACE_KEY) or {})
                 for j in jobs:
                     m[str(j)] = reply
@@ -450,7 +453,7 @@ def install(store, worker, routes, bad):
     def _retrace(j, to):
         """일로 맡겼던 기록 줄을 '대화로 바꿨어요 · 제목'처럼 고쳐 둔다 (끝나기를 기다리지 않게 목록에서도 뺀다)."""
         import json
-        with lock:
+        with trace_lock:
             m = dict(store.get(TRACE_KEY) or {})
             tid = m.pop(str(j["id"]), None)
             store.set(TRACE_KEY, m)

@@ -21,7 +21,8 @@ import json, os, re, sys, time, shlex, urllib.request, urllib.error
 
 HUB = os.environ.get("HUB_URL", "http://127.0.0.1:8787").rstrip("/")
 ME = os.path.abspath(__file__)
-POLL = 25
+POLL = 5   # ask-gone-1217: 짧게 물어야 Claude 쪽에서 먼저 답한 것을 몇 초 안에 알아챈다
+HOLD = 20   # ask-gone-1217: 데스크톱 앱 세션은 그 앱에 물음 창이 함께 뜬다. 이만큼 기다려도 답이 없을 때만 카드를 올린다
 HOOK_TIMEOUT = 3600   # 설정 파일에 적는 훅 제한 시간(초). 카드를 띄워 두는 시간(최대 55분)보다 길다.
 FILES = {"claude": "~/.claude/settings.json", "codex": "~/.codex/hooks.json", "agy": "~/.gemini/config/hooks.json"}
 NAMES = {"claude": "Claude Code", "codex": "Codex", "agy": "Antigravity CLI"}
@@ -73,6 +74,79 @@ def agy_preflight(m):
     return 0
 
 
+class Seen:
+    """ask-gone-1217: Claude 기록(transcript)에서 이 물음의 도구 호출에 결과가 붙었는지 본다.
+    결과가 붙었으면 Claude 쪽 창에서 이미 답한 것(허용해서 돌았거나 거절됨). 기록을 못 찾으면 늘 False(예전처럼 기다림).
+    Claude 는 그 창에서 답해도 이 훅을 끄지 않아서, 이것 없이는 카드가 최대 55분 남았다."""
+    TAIL = 512 * 1024
+
+    def __init__(self, path, name, ti):
+        self.want = (name, json.dumps(ti, sort_keys=True, ensure_ascii=False))
+        self.id, self.open_ids, self.left, self.f, self.late = None, [], b"", None, False
+        try:
+            self.f = open(str(path), "rb")
+            size = os.fstat(self.f.fileno()).st_size
+            self.f.seek(max(0, size - self.TAIL))
+            if self.f.tell():
+                self.f.readline()   # 중간에서 시작한 줄은 버림
+            self._read()
+            self.id = self.open_ids[-1] if self.open_ids else None   # 아직 결과가 없는 같은 호출 가운데 마지막 것
+            self.late = True   # 이제부터 새로 써지는 같은 호출은 이 물음의 것(훅이 기록보다 먼저 불린 경우)
+        except (OSError, TypeError, ValueError):
+            self.f = None
+
+    def _read(self):
+        data = self.left + self.f.read()
+        lines = data.split(b"\n")
+        self.left = lines.pop()   # 아직 다 안 써진 줄
+        hit = False
+        for line in lines:
+            if b'"tool_use' not in line:
+                continue
+            try:
+                r = json.loads(line)
+                c = r["message"]["content"]
+            except (ValueError, KeyError, TypeError):
+                continue
+            for x in c if isinstance(c, list) else ():
+                if not isinstance(x, dict):
+                    continue
+                if x.get("type") == "tool_use" and (x.get("name"), json.dumps(x.get("input"), sort_keys=True, ensure_ascii=False)) == self.want:
+                    self.open_ids.append(x.get("id"))
+                    if self.id is None and self.late:
+                        self.id = x.get("id")
+                elif x.get("type") == "tool_result":
+                    tid = x.get("tool_use_id")
+                    if tid in self.open_ids:
+                        self.open_ids.remove(tid)
+                    hit = hit or (tid is not None and tid == self.id)
+        return hit
+
+    def done(self):
+        if not self.f:
+            return False
+        try:
+            return self._read()
+        except (OSError, ValueError):
+            return False
+
+
+def withdraw(aid):
+    """Claude 쪽에서 먼저 답한 카드를 plop 에서 거둔다(지우지 않음, 기록으로 남음)."""
+    try:
+        call("/internal/asks/%d/gone" % aid, {}, timeout=5)
+        return
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            return
+    except Exception:
+        return
+    try:   # 옛 서버(다시 켜기 전): '이제 기다리지 않는다'를 알린다. 끝 시각이 지금이 되어 곧 저절로 거둬진다
+        call("/internal/asks/%d?wait=-3600" % aid, timeout=5)
+    except Exception:
+        pass
+
+
 def hook(app):
     """아무것도 찍지 않고 0 으로 끝나면 '정하지 않음': 그 AI 가 원래의 물음 창을 띄운다."""
     try:
@@ -86,10 +160,21 @@ def hook(app):
     if not isinstance(m, dict) or m.get("hook_event_name") != "PermissionRequest" or not m.get("tool_name"):
         return 0
     ti = m.get("tool_input") if isinstance(m.get("tool_input"), dict) else {}
+    seen = Seen(m.get("transcript_path"), str(m["tool_name"]), ti)
+    desk = os.environ.get("CLAUDE_CODE_ENTRYPOINT", "cli") not in ("cli", "")
     try:
-        made = call("/internal/asks", {"tool_name": str(m["tool_name"]), "tool_input": ti,
-                                       "outside": {"app": app, "cwd": str(m.get("cwd") or os.getcwd()),
-                                                   "session": str(m.get("session_id") or "")[:60], "mode": str(m.get("permission_mode") or "")}}, timeout=8)
+        body = {"tool_name": str(m["tool_name"]), "tool_input": ti,
+                "outside": {"app": app, "cwd": str(m.get("cwd") or os.getcwd()), "probe": desk,
+                            "session": str(m.get("session_id") or "")[:60], "mode": str(m.get("permission_mode") or "")}}
+        made = call("/internal/asks", body, timeout=8)
+        if made.get("status") == "ask":   # 카드를 올려야 하지만 아직 안 만듦(probe): 그 앱에서 먼저 답하는지 본다
+            end = time.time() + HOLD
+            while time.time() < end:
+                if seen.done() or os.getppid() == 1:
+                    return 0
+                time.sleep(2)
+            body["outside"]["probe"] = False
+            made = call("/internal/asks", body, timeout=8)
         if made.get("status") == "allowed":   # 모두 맡기기: 플롭이 바로 허용
             answer("allow")
             return 0
@@ -102,6 +187,9 @@ def hook(app):
         end = time.time() + min(55, float(made.get("wait_min") or 30)) * 60 + 30
         miss = 0
         while time.time() < end:
+            if seen.done() or os.getppid() == 1:   # Claude 쪽에서 먼저 답함(도구가 돌았거나 거절됨) 또는 그 세션이 꺼짐
+                withdraw(aid)
+                return 0
             try:
                 a = call("/internal/asks/%d?wait=%d" % (aid, POLL), timeout=POLL + 15)
                 miss = 0
@@ -150,25 +238,85 @@ def event(app, kind, m=None):
         except Exception:
             pass
     if kind == "stop":
+        settle(app, m)   # 끝남 = 기다림도 끝남
         text = "%s 가 끝났어요 · %s" % (NAMES.get(app, app), folder)
     else:
+        # Claude Code 의 안내는 원문 그대로 보낸다. 서버가 읽을 때 쉬운 말로 바꿔 보인다(notifkey.wait_text, 영어 화면은 원문).
         say = " ".join(str(m.get("message") or "").split())[:200]
-        # Claude Code 가 주는 영어 안내를 우리말로(서버가 사용자 언어로 다시 옮김)
-        hit = re.match(r"Claude needs your permission to use (.+)$", say)
-        say = ("%s 쓰기를 허락해 주세요" % hit.group(1)) if hit else \
-            {"Claude is waiting for your input": "입력을 기다려요"}.get(say, say)
         text = "%s 가 답을 기다려요 · %s%s" % (NAMES.get(app, app), folder, (": " + say) if say else "")
     if tid:
         text += " (plop 터미널)"
+    body = {"agent": AGENTS.get(app, "codex"), "label": NAMES.get(app, app), "kind": "report" if kind == "stop" else "alert", "text": text}
+    if kind != "stop":   # notif-1217 기다림 알림: 이 세션의 이름을 붙이고, 끝 시각(12시간)을 둔다. 다음 신호가 오면 settle 로 거둔다
+        body.update(nid=wait_nid(app, m), ttl=WAIT_TTL)
     try:
-        call("/agent/send", {"agent": "claude-code" if app == "claude" else "codex", "label": NAMES.get(app, app),
-                             "kind": "report" if kind == "stop" else "alert", "text": text}, timeout=3)
+        call("/agent/send", body, timeout=3)
+        if kind != "stop":
+            hit = re.match(r"Claude needs your permission to use (\S+)$", say)
+            os.makedirs(WAITDIR, exist_ok=True)
+            with open(os.path.join(WAITDIR, body["nid"]), "w", encoding="utf-8") as f:
+                f.write(hit.group(1) if hit else "")   # 기다리는 도구. 그 도구가 돌면(PostToolUse) 기다림이 끝난 것
     except Exception:
         pass
     return 0
 
 
-EVENTS = {"claude": {"Stop": "stop", "Notification": "notify"}, "codex": {"Stop": "stop"}}   # 설정 파일의 훅 이름 → --event
+# ------------------------------------------------------------ 기다림 거두기 (notif-1217)
+AGENTS = {"claude": "claude-code", "codex": "codex"}
+WAIT_TTL = 12 * 3600
+WAITDIR = os.path.join(os.environ.get("HUB_DATA") or os.path.join(os.path.dirname(os.path.dirname(ME)), "data"), "waiting")   # 기다림 알림을 보낸 세션의 표시 파일. 있을 때만 훅이 파이썬을 부른다
+SETTLE_ON = ("PostToolUse", "UserPromptSubmit", "SessionEnd")   # 설정 파일에 가벼운 꼴로 거는 훅(installed by install)
+
+
+def wait_nid(app, m):
+    sid = str(m.get("session_id") or "")
+    if not re.fullmatch(r"[A-Za-z0-9-]{8,64}", sid):
+        import hashlib
+        sid = hashlib.sha1(str(m.get("cwd") or os.getcwd()).encode("utf-8")).hexdigest()[:16]
+    return "wait-%s-%s" % (app, sid[:40])
+
+
+def settle(app, m):
+    """이 세션의 기다림 알림이 있으면(표시 파일) 거둔다. PostToolUse 는 기다리던 도구가 돌았을 때만."""
+    path = os.path.join(WAITDIR, wait_nid(app, m))
+    try:
+        with open(path, encoding="utf-8") as f:
+            tool = f.read().strip()
+    except OSError:
+        tool = None
+    if tool is not None and not (m.get("hook_event_name") == "PostToolUse" and tool and m.get("tool_name") != tool):
+        try:
+            call("/agent/settle", {"agent": AGENTS.get(app, "codex"), "nid": os.path.basename(path)}, timeout=3)
+            os.remove(path)
+        except Exception:
+            pass
+    try:   # 신호가 끝내 안 온 표시(터미널을 닫음 등)는 12시간 뒤 치운다. 서버 알림도 그때 저절로 거둬짐
+        for n in os.listdir(WAITDIR):
+            p = os.path.join(WAITDIR, n)
+            if time.time() - os.path.getmtime(p) > WAIT_TTL:
+                os.remove(p)
+        os.rmdir(WAITDIR)   # 비었을 때만 지워짐 → 다음 도구부터 파이썬을 부르지 않음
+    except OSError:
+        pass
+    return 0
+
+
+def settle_event(app):
+    try:
+        m = json.loads(sys.stdin.read() or "{}")
+    except ValueError:
+        m = {}
+    return settle(app, m if isinstance(m, dict) else {})
+
+
+EVENTS = {"claude": {"Stop": "stop", "Notification": "notify", **{e: "settle" for e in SETTLE_ON}},
+          "codex": {"Stop": "stop"}}   # 설정 파일의 훅 이름 → --event. Codex 는 기다림 알림이 없어 거둘 것도 없음
+
+
+def _event_cmd(py, kind, app):
+    cmd = '%s "%s" --event %s --app %s' % (py, ME, kind, app)
+    # settle 은 도구마다 불리니 가볍게: 기다림 표시 폴더가 없으면 파이썬을 띄우지 않고 0 으로 끝남
+    return 'test -d "%s" && %s || true' % (WAITDIR, cmd) if kind == "settle" else cmd
 
 
 
@@ -193,6 +341,8 @@ def _owned(handler):
         words = shlex.split(str(handler.get("command") or ""))
     except ValueError:
         return False
+    if words[:2] == ["test", "-d"] and len(words) > 4 and words[3] == "&&" and words[-2:] == ["||", "true"]:   # _event_cmd 의 가벼운 꼴
+        words = words[4:-2]
     return (len(words) in (4, 6) and words[1] == ME and words[-2] == "--app"
             and words[-1] in FILES and (len(words) == 4 or words[2] == "--event"))
 
@@ -273,7 +423,7 @@ def install(app, quiet=False):
     for ev, kind in EVENTS.get(app, {}).items():   # term-1211(515) 끝남·기다림 (권한 훅만 먼저 켠 설정에도 채워 넣음)
         el = hooks.get(ev) if isinstance(hooks.get(ev), list) else []
         if not any(_mine(e) for e in el):
-            el.append({"hooks": [{"type": "command", "command": '%s "%s" --event %s --app %s' % (py, ME, kind, app), "timeout": 10}]})
+            el.append({"hooks": [{"type": "command", "command": _event_cmd(py, kind, app), "timeout": 10}]})
             hooks[ev] = el
             added = True
     if not added:
@@ -345,7 +495,10 @@ def main(argv):
     if "--event" in argv and argv.index("--event") + 1 < len(argv):
         kind = argv[argv.index("--event") + 1]
         app = argv[argv.index("--app") + 1] if "--app" in argv and argv.index("--app") + 1 < len(argv) else "claude"
-        return event(app if app in FILES else "claude", "stop" if kind == "stop" else "notify")
+        app = app if app in FILES else "claude"
+        if kind == "settle":
+            return settle_event(app) if not os.environ.get("PLOP_INSIDE") else 0
+        return event(app, "stop" if kind == "stop" else "notify")
     app = argv[argv.index("--app") + 1] if "--app" in argv and argv.index("--app") + 1 < len(argv) else "claude"
     return hook(app) if app in FILES else 0
 

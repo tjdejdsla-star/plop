@@ -229,6 +229,8 @@ def open_term(where="", cols=100, rows=30, run="", title="", job=None, env_more=
     if not os.path.exists(shell):
         shell = "/bin/zsh" if os.path.exists("/bin/zsh") else "/bin/sh"
     env = dict(os.environ, TERM="xterm-256color", COLORTERM="truecolor", PLOP_TERM=tid, PLOP_URL="http://127.0.0.1:%s" % os.environ.get("HUB_PORT", "8787"))
+    if job is None:
+        env.pop("PLOP_INSIDE", None)   # 사람이 쓰는 터미널이다. 남겨 두면 그 안 AI 의 끝남·기다림 표시와 허락 중계(ai_hook)가 늘 꺼진다(12-17 점검 높음 17)
     env.setdefault("LANG", "ko_KR.UTF-8")
     for fn in ENV_MORE:
         try:
@@ -578,6 +580,7 @@ def install(srv):
         if (h.headers.get("Upgrade") or "").lower() != "websocket":
             raise Bad(400, "웹소켓으로 붙어 주세요. 아니면 GET /term/<id>?since= 를 써요.")
         import wsock
+        h.connection.settimeout(None)   # 서버의 쉬는 연결 시간제한(75초)이 가만히 둔 터미널을 끊지 않게
         ws = wsock.WS.accept(h.connection, {k.lower(): v for k, v in h.headers.items()})
         h.close_connection = True
         try:

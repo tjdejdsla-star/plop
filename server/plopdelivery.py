@@ -10,6 +10,10 @@ KIND = "plop_delivery"
 _lock = threading.Lock()
 
 
+import notifkey
+notifkey.aftercare(KIND)   # notif-1217: 세 곳 배포 확인은 뒤처리 일 — 결과 칸·푸시에 안 뜨고, 멈추면 내 차례로
+
+
 def _settings():
     # 개인 배포를 설정한 작업실에서만 켠다. 공개판이나 테스트 서버는 기본으로 끈다.
     path = Path(config.work_dir()) / config.drafts() / "플롭-2.0" / "세곳배포.json"

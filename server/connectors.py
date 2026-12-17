@@ -359,7 +359,8 @@ def guide(kind, act="read"):
         how = ("plop_gmail_send로 명시한 수신자와 내용만 발송한다. 초안 요청에는 쓰지 않는다." if kind == "mail" else
                "plop_drive_upload로 내 Drive 최상위에 새 파일을 만든다. 다른 폴더나 공유 요청을 이 동작으로 대체하지 않는다.")
         return ("[플롭 직접 연결] " + how + " 플롭이 제출한 확인에 사용자가 답할 때까지 기다린다. "
-                "성공 번호가 있어야 완료다. 거절·응답 누락·실패 시 멈추고 다른 도구로 다시 보내지 않는다.")
+                "성공 번호가 있어야 완료다. 거절·응답 누락·실패 시 멈추고 다른 도구로 다시 보내지 않는다." +
+                (" " + direct_google.accounts_line(kind)).rstrip())
     label = KINDS[kind]["label"]
     tz = time.strftime("%Z") or ""
     lines = ["[바깥 연결: %s]" % label,

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """plopfix-319: 일 상세 화면의 단계별 상세 정보(step_details)와 통합 기록 검증."""
 import json
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 import os
 import sys
 import tempfile

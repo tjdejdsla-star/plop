@@ -1,131 +1,116 @@
 /* Sizes follow the space left after the sidebar and detail pane, including a dragged divider. */
-.app {--ls:-.016em;--ink3:#646464;--work-action:#1d1d1d;--work-title:15px;--work-meta:13px;--work-hit:37px;--work-gap:4px}
+.app {--ls:-.016em;--ink3:#646464;--work-action:#1d1d1d}
 .app.t-dark,.t-dark .app,.app .t-dark{--ink3:#a6a6a6;--work-action:#e4e4e4}
 .app .dr .li {height:35px}
 .app .dr .go {letter-spacing:-.012em;line-height:1.4}
 .app .dm {line-height:1.64;letter-spacing:-.012em;overflow-wrap:anywhere}
 .app .dw .dm {max-width: min(100%, 760px)}
 .app .ft .comp.ln1 textarea {font-size:15px;line-height:1.52;letter-spacing:-.01em}
-.work-desk {container:desk / inline-size;background:var(--paper);color:var(--ink);--pad:clamp(20px,3.7cqw,64px);--tools:74px;--grid:minmax(0,1fr) minmax(110px,16%) 98px minmax(112px,16%) 96px;--gap:clamp(12px,1.6cqw,32px)}
+/* 12-18 한 눈금(앱과 같게): 좁은 화면 작업실은 줄 사이 선과 오른쪽 꺾쇠 없이, 메모는 글을 왼쪽 끝에서 시작하고 상태 점을 오른쪽으로(담아 둠 작은 점은 탭이 이미 말해서 뺌), 제목은 보통 굵기 16. */
+.app.nar .wb-row+.wb-row{border-top:0}
+/* 12-18 Claude 스레드 목록 결(좁은 화면): 묶음 머리 "내 차례 · 2 ⌄" 접기, 상태 점은 줄 앞(제목 왼쪽 끝 50, 점 가운데 16 앞), 상태가 없으면 AI 색점이 그 자리에. */
+.wb-cap button{all:inherit;padding:0;display:inline-flex;align-items:center;gap:6px;pointer-events:none}
+.wb-cap button span{display:none}
+.wb-cap button svg{display:none}
+.app.nar .wb-cap{padding:6px 0 0}
+.app.nar .wb-cap button{pointer-events:auto;min-height:44px;font-size:13px;font-weight:500;letter-spacing:0;cursor:pointer}
+.app.nar .wb-cap button span{display:inline}
+.app.nar .wb-cap button svg{display:block;width:11px;height:11px;stroke-width:2.4;rotate:90deg;transition:rotate .2s}
+.app.nar .wb-cap button[aria-expanded=false] svg{rotate:0deg}
+.app.nar .wb-open{position:relative;padding-left:30px}
+.app.nar .wb-status{position:absolute;left:4px;top:9px;width:20px;height:20px}
+.app.nar .wb-open small .ai{position:absolute;left:11px;top:16px;width:6px;height:6px;margin:0}
+.app.nar .wb-open:has(.wb-status:is([data-phase=me],[data-phase=new],[data-phase=run],[data-phase=apply],[data-phase=later])) small .ai{display:none}
+.app.nar .wb-go{display:none}
+.app.nar .pg.memo .rows .row>.mk{order:9}
+.app.nar .pg.memo .rows .row>.mk:has(>.m-dot:only-child){display:none}
+.app.nar .pg.memo .rows .row .tt{font-size:16px;font-weight:400;letter-spacing:-.01em}
+/* The same parts as the other lists: large title, strip of three, group titles, two-line rows, one mark at the end. */
+.work-desk{container:desk / inline-size;--pad:24px;--row:56px;--hit:38px}
+.app.nar .work-desk{--pad:20px;--row:60px;--hit:44px}
+.wb-link{flex:none;font-size:var(--t-sub);font-weight:550;border-radius:22px;padding:4px 10px;background:var(--pick);margin-left:auto}
 .mn .pane[data-key="p:workbench"]{transition-property:left,opacity}
-.work-desk>header,.work-desk>#wb-tools{margin-inline:var(--pad);flex:none}
-.work-scroll {padding:0 var(--pad) 64px;overflow-anchor:none;overscroll-behavior:contain;overflow-x:hidden;letter-spacing:-.014em}
-.work-desk header,.work-desk label,.wb-head,.wb-row,.wb-controls,.wb-tabs,.wb-bring,#wb-dialog footer{display:flex;align-items:center}
-.work-desk header{gap:12px;background:var(--paper);padding:32px 0 22px}
-.work-desk h1{margin:0 auto 0 0;font-size:26px;line-height:1.3;font-weight:690;letter-spacing:-.035em}
-/* The drawer toggle floats over the page even above the stacked search breakpoint. */
-.app.nodr .work-desk h1{margin-inline-start:max(0px,calc(56px - var(--pad)))}
-.app.nar .work-desk h1{display:flex;align-items:center;min-height:44px;margin-inline-start:max(0px,calc(66px - var(--pad)))}
-.app.nar .work-desk header{padding-top:9px}
-.work-desk header button,.wb-tool{display:grid;place-items:center;width:var(--work-hit);height:var(--work-hit);flex:none;border-radius:9px;color:var(--ink3)}
-.work-desk svg,.wb-bring svg{width:17px;height:17px}
-.work-desk label{width:clamp(230px,32cqw,400px);padding:0 13px;border:1px solid var(--hair);border-radius:10px;gap:8px;color:var(--ink3);background:var(--bg)}
-.work-desk label:focus-within{border-color:var(--ink2)}
-.work-desk input::placeholder{color:var(--ink3);opacity:1}
-.work-desk input{margin:0;width:100%;height:38px;min-width:0;padding:0;outline:none;border:0;background:transparent;color:var(--ink);font-size:14px;letter-spacing:-.012em}
-.wb-controls{justify-content:space-between;gap:6px;border-bottom:1px solid var(--hair)}
-.wb-tabs{gap:clamp(12px,2cqw,28px);white-space:nowrap;flex-wrap:wrap;row-gap:0}
-.wb-tabs button,.wb-reset{flex:none;font-size:14px;font-weight:520;line-height:1.4;padding:11px 0 13px;letter-spacing:-.015em;color:var(--ink3);border-bottom:2px solid transparent}
-.wb-tabs span{font-size:12px;font-weight:500;font-variant-numeric:tabular-nums;margin-left:6px}
-.wb-tabs [aria-pressed=true]{color:var(--ink);border-bottom-color:currentColor;font-weight:670}
-.wb-tabs button:hover,.wb-head button:hover,.wb-head button[aria-pressed=true]{color:var(--ink)}
-.wb-head>div,.wb-open{display:grid;grid-template-columns:var(--grid);align-items:center;gap:var(--gap);min-width:0;flex:1;text-align:left}
-.wb-head>span{width:var(--tools)}
-.wb-head{font-size:13px;line-height:1.45;font-weight:520;color:var(--ink3);padding:10px 0 8px}
-.wb-head button{font:inherit;color:inherit;justify-self:start;white-space:nowrap}
-.wb-row{isolation:isolate;min-width:0;border-top:1px solid var(--hair);position:relative}
-.wb-row:is(:hover,.active):before{content:'';position:absolute;inset:2px -10px;z-index:-1;background:var(--pick);border-radius:10px;pointer-events:none}
-.work-desk header button:hover,.wb-tool:hover{color:var(--ink);background:var(--pick)}
-.wb-open{padding:14px 0;min-height:63px;font-size:14px;line-height:1.5;color:var(--ink2)}
-.wb-open>* , .wb-name>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wb-name b{font-size:var(--work-title);line-height:1.5;font-weight:610;letter-spacing:-.019em;color:var(--ink)}
-.wb-name small{font-size:13.5px;color:var(--ink3);line-height:1.5;margin-top:var(--work-gap)}
-.wb-open time,.wb-model,.wb-status{font-size:var(--work-meta);color:var(--ink3);font-variant-numeric:tabular-nums}
-/* The state label always carries the meaning. Marks are silent and differ in shape. */
-.wb-status i{box-sizing:border-box;display:inline-block;border-radius:50%;width:8px;height:8px;margin:0 7px 1px 1px;vertical-align:baseline}
-.wb-status[data-phase=me] i{background:var(--work-action)}
-.wb-status[data-phase=new] i{border:1.6px solid currentColor}
-.wb-status[data-phase=run] i{border:1.6px solid currentColor;border-top-color:transparent;transform:rotate(40deg)}
-.wb-status[data-phase=apply] i{border:1.5px solid currentColor;border-radius:1.5px;transform:rotate(45deg)}
-.wb-status[data-phase=me],.wb-status[data-phase=new]{color:var(--ink);font-weight:600}
-.wb-status[data-phase=apply],.wb-status[data-phase=run]{color:var(--ink2);font-weight:520}
-.wb-status:not(:is([data-phase=me],[data-phase=run],[data-phase=new],[data-phase=apply])) i{visibility:hidden}
-.wb-name b>span:first-child{white-space:normal;overflow-wrap:anywhere;word-break:keep-all;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-.wb-head button{min-height:30px}
-.work-desk .wb-open:focus-visible{outline-offset:1px}
-.wb-tabs button:focus-visible,.wb-head button:focus-visible{outline-offset:2px}
-.wb-tabs button,.wb-head button,.wb-tool,.work-desk header button{transition:color .14s ease,background-color .14s ease}
-@media(prefers-reduced-motion:reduce){.work-desk button{transition:none}}
-.wb-tool.marked{color:var(--ink)}.wb-tool.marked svg{fill:currentColor}
-.wb-bring,#wb-dialog button,.wb-link{flex:none;font-size:var(--t-sub);font-weight:550;border-radius:22px;padding:7px 12px;background:var(--pick)}
-.wb-link{margin-left:auto;padding:4px 10px}
-#wb-save{color:var(--paper);background:var(--ink)}
-.work-desk button:focus-visible{outline:2px solid var(--ink);outline-offset:-2px;border-radius:6px}
+.work-desk .ib[data-act]{flex:none}
+.app.nar .work-desk .lt2{height:62px;margin-bottom:4px;gap:8px;margin-right:-4px}
+.work-desk .wb-more svg{stroke-width:2.8}
+.app.nar .work-desk .lt2 .ib{width:44px;height:44px;color:var(--ink);background:var(--glass);box-shadow:var(--rim),var(--float,0 2px 10px rgb(0 0 0/.06))}
+.app.nar .work-desk .wb-reload,.app:not(.nar) .work-desk .wb-find,.work-desk .wb-close,.work-desk.finding .wb-lens{display:none}
+.work-desk.finding .wb-close{display:block}
+.wb-field{display:flex;align-items:center;gap:10px;flex:none;min-height:44px;margin:10px var(--pad) 0;color:var(--ink3);border-bottom:1px solid var(--hair)}
+.wb-field:focus-within{border-color:var(--ink)}
+.app.nar .work-desk:not(.finding) .wb-field{display:none}
+.wb-field svg{width:17px;height:17px;flex:none}
+.wb-field input{flex:1;min-width:0;height:42px;margin:0;padding:0;border:0;outline:none;background:transparent;color:var(--ink);font-size:var(--t-body);letter-spacing:-.012em}
+.wb-field input::placeholder{color:var(--ink3);opacity:1}
+.app.nar .wb-field input{font-size:16px}
+#wb-tools{flex:none;margin:8px var(--pad) 0}
+.app.nar .work-desk:not(.finding) #wb-tools{margin-top:14px}
+.wb-proj{display:flex;align-items:center;gap:6px;min-height:var(--hit);font-size:var(--t-sub);font-weight:500;color:var(--ink)}
+.wb-proj svg{width:15px;height:15px;color:var(--ink3)}
+.wb-tabs{display:flex;border-bottom:1px solid var(--hair)}
+.wb-tabs button{position:relative;flex:1 1 0;min-width:max-content;height:42px;padding:0 4px;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;font-size:var(--t-row);font-weight:600;letter-spacing:-.006em;color:var(--ink3);transition:color .14s}
+.app.nar .wb-tabs button{height:44px;font-size:15px}
+.wb-tabs span{font-size:var(--t-sub);font-weight:500;font-variant-numeric:tabular-nums;opacity:.8}
+.wb-tabs span:empty,.wb-tabs .wb-extra:not([aria-pressed=true]){display:none}
+.wb-tabs button:is(:hover,[aria-pressed=true]){color:var(--ink)}
+.wb-tabs [aria-pressed=true]::after{content:'';position:absolute;inset:auto 0 -1px;height:2px;background:var(--ink)}
+.work-scroll{padding:0 var(--pad) 64px;overflow-anchor:none;overscroll-behavior:contain;overflow-x:hidden}
+.wb-cap{margin:0;padding:24px 0 8px;font-size:var(--t-meta);font-weight:600;line-height:18px;letter-spacing:.012em;color:var(--ink3)}
+.wb-items>.wb-row:first-child{margin-top:8px}
+.wb-row{position:relative;isolation:isolate}
+.wb-row+.wb-row{border-top:1px solid var(--hair)}
+.wb-row:is(:hover,.active)::before{content:'';position:absolute;inset:2px -12px;z-index:-1;border-radius:12px;background:var(--pick);pointer-events:none}
+.wb-row.active::before{background:var(--well)}
+@media(hover:none){.wb-row:hover:not(.active)::before{content:none}}
+/* Time, mark and arrow at the end of the row, as in the app, sized to the web's smaller text. */
+.wb-open{width:100%;min-height:var(--row);display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;column-gap:6px;padding:8px 0;text-align:left;color:var(--ink);-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.wb-open:active .wb-name{opacity:.6}
+.wb-name{min-width:0;padding-right:6px}
+.wb-name b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;word-break:keep-all;font-size:var(--t-row);font-weight:600;line-height:20px;letter-spacing:-.012em}
+.app.nar .wb-name b{font-size:16px;font-weight:500;line-height:22px;letter-spacing:-.016em}
+.wb-name small{display:flex;align-items:center;margin-top:3px;font-size:var(--t-sub);line-height:18px;letter-spacing:-.004em;color:var(--ink3);white-space:nowrap}
+.wb-name small .ai{flex:none;width:5px;height:5px;margin:0 6px 0 1px;border-radius:50%}
+.wb-name small span{overflow:hidden;text-overflow:ellipsis}
+.wb-name small :is(.wb-project,.wb-tag){flex:none;max-width:60%}
+.wb-name small span+span::before{content:'·';margin:0 5px}
+.wb-open time{font-size:var(--t-meta);color:var(--ink3);font-variant-numeric:tabular-nums}
+/* A ring turns while it works, amber waits for a person, ink is a new result, grey waits its turn. */
+.wb-status{display:grid;place-items:center;width:14px;height:14px}
+.wb-status i{box-sizing:border-box;width:7px;height:7px;border-radius:50%}
+.wb-status[data-phase=me] i{background:#f8c600;box-shadow:inset 0 0 0 .5px rgb(120 84 0/.28)}
+.app.t-dark .wb-status[data-phase=me] i,.t-dark .app .wb-status[data-phase=me] i,.app .t-dark .wb-status[data-phase=me] i{background:#ffd60a;box-shadow:none}
+.wb-status[data-phase=new] i{background:var(--ink)}
+.wb-status:is([data-phase=apply],[data-phase=later]) i{background:var(--ink3)}
+.wb-status[data-phase=run] i{width:9px;height:9px;border:1.3px solid var(--ink);border-right-color:transparent;animation:wb-turn 1s linear infinite}
+@keyframes wb-turn{to{transform:rotate(1turn)}}
+.wb-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.wb-go{margin-left:2px;width:13px;height:13px;rotate:-90deg;stroke-width:2;color:var(--ink3)}
+/* The row menu takes the place of the arrow. On touch it opens with a long press and stays reachable for a screen reader. */
+.wb-actions{position:absolute;right:-12px;top:50%;translate:0 -50%;width:38px;height:38px;display:grid;place-items:center;border-radius:50%;color:var(--ink2);opacity:0}
+.wb-actions svg{width:18px;height:18px;stroke-width:2.6}
+.wb-actions:hover{color:var(--ink)}
+.wb-row:is(:hover,:has(.wb-actions:focus-visible)) .wb-actions,.wb-actions:focus-visible{opacity:1}
+.wb-row:is(:hover,:has(.wb-actions:focus-visible)) .wb-go{opacity:0}
+@media(hover:none){
+ .wb-row .wb-actions:not(:focus-visible){width:1px;height:1px;right:0;overflow:hidden;opacity:0}
+ .wb-row:hover .wb-go{opacity:1}
+}
+.work-desk button:focus-visible{outline:2px solid var(--ink);outline-offset:-2px;border-radius:8px}
 .work-desk .wb-open:focus-visible{outline:none}
-.wb-row:has(.wb-open:focus-visible):after{content:'';position:absolute;inset:2px -9px;border:2px solid var(--ink2);border-radius:10px;pointer-events:none}
-.wb-row.active:before{background:color-mix(in srgb,var(--work-action) 9%,var(--paper))}
-.wb-row.active .wb-name b{font-weight:660}
+.wb-row:has(.wb-open:focus-visible)::after{content:'';position:absolute;inset:2px -12px;border:2px solid var(--ink2);border-radius:12px;pointer-events:none}
+.wb-msg{text-align:center;padding:48px 0;font-size:var(--t-row);color:var(--ink3)}.wb-msg button{color:var(--ink);font-weight:600}
+@media(prefers-reduced-motion:reduce){.wb-status[data-phase=run] i{animation:none;rotate:-35deg}.wb-tabs button{transition:none}}
+@container desk (max-width:300px){
+ /* Four names do not fit: the chosen extra filter takes the place of the running one. */
+ .wb-tabs:has(.wb-extra[aria-pressed=true]) [data-v=run]{display:none}
+}
 @media(max-height:520px){
- .app .work-desk header{padding:5px 0;gap:4px;flex-wrap:nowrap}
- .app .work-desk h1{font-size:17px;flex:none}
- .app .work-desk label{order:0;min-width:0;margin-left:6px;flex:0 1 300px}
- .app .work-desk header button{margin-right:-6px}
- .wb-head{padding:0}
-}
-@container desk (max-width:910px){
-  .work-desk>#wb-tools,.work-scroll{--grid:minmax(0,1fr) minmax(100px,19%) 84px 80px}
-  .wb-model{display:none}
-}
-/* A narrow list has a single filter bar and a single menu for each conversation. */
-.wb-tabs .wb-more,.wb-row .wb-actions,.wb-name .wb-sign{display:none}
-.wb-name .wb-sign{width:13px;height:13px;flex:none;color:var(--ink2)}
-.wb-name .wb-pin{fill:currentColor}
-@media(hover:hover) and (pointer:fine) {
-  .wb-row:not(:hover,:focus-within) .wb-tool:not(.marked):not(.wb-actions){opacity:0}
-}
-.wb-row .wb-actions svg{width:21px;height:21px;stroke-width:3}
-@container desk (max-width:720px){
-  .work-desk>header,.work-desk>#wb-tools,.work-scroll{--pad:clamp(18px,5cqw,28px)}
-  .work-desk header{flex-wrap:wrap;padding:13px 0 6px;gap:7px}
-  .work-desk label{order:3;width:100%;border:0;border-radius:14px;background:var(--pick);gap:9px}
-  .work-desk label:focus-within{box-shadow:inset 0 0 0 1.5px var(--ink2)}
-  .work-desk h1{font-size:20px;letter-spacing:-.025em}
-  .work-desk input{height:42px;font-size:16px}
-  .work-desk header button{width:44px;height:44px;margin-right:-8px}
-  .wb-controls{flex-wrap:wrap;gap:0}
-  .wb-tabs{display:flex;width:100%;flex-wrap:nowrap;gap:clamp(10px,4.6cqw,24px);align-items:center}
-  .wb-tabs button{font-size:14px;display:inline-flex;justify-content:center;align-items:center;
-    min-width:44px;min-height:48px;padding:0;gap:5px;letter-spacing:-.012em}
-  .wb-tabs button:not([data-v=me]) span,.wb-tabs span:empty,
-  .wb-tabs button:is([data-v=apply],[data-v=new],[data-v=done],[data-v=pin],[data-v=draft],[data-v=later]){display:none}
-  .wb-tabs span{margin:0;color:var(--ink);font-size:12px;font-weight:600}
-  .wb-tabs .wb-more{display:flex;margin-left:auto;gap:4px}
-  .wb-tabs .wb-more svg{width:13px;height:13px}
-  .wb-reset{margin-left:auto;padding-block:7px;font-size:13px}
-  .wb-head,.wb-row>.wb-tool{display:none}
-  .wb-row .wb-actions{display:grid;width:44px;height:44px;margin-right:-9px;opacity:1}
-  .wb-row{border-top:none;align-items:flex-start;padding:17px 0;gap:7px}
-  .wb-row+.wb-row{border-top:1px solid var(--hair)}
-  .wb-open{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:7px 10px;padding:0;
-    min-height:50px;line-height:1.45}
-  .wb-open .wb-name{grid-column:1/-1;grid-row:1}
-  .wb-name b{display:flex;gap:6px;align-items:baseline;font-size:16px;line-height:1.42;font-weight:610}
-  .wb-name .wb-sign{display:inline-block}
-  .wb-name small{margin:4px 0 0;font-size:14px;color:var(--ink2);line-height:1.45}
-  .wb-open .wb-project{grid-column:2;grid-row:2;font-size:12.5px;color:var(--ink3)}
-  .wb-open time{grid-column:3;grid-row:2;font-size:12px}
-  .wb-status{grid-column:1;grid-row:2;font-size:12.5px}
-  .wb-status i{margin-right:5px}
-  .wb-status:not(:is([data-phase=me],[data-phase=run],[data-phase=new],[data-phase=apply])) i{display:none}
-  .wb-row .wb-actions{margin-top:-10px}
-  .wb-row.active:before,.wb-row:has(.wb-open:focus-visible):after{inset:3px -10px}
-  .wb-open:has(.wb-status[data-phase="done"]) .wb-status{display:none}
-  .wb-open:has(.wb-status[data-phase="done"]) .wb-project{grid-column:1/3}
-}
-@container desk (max-width:305px){
- /* Keep the active primary filter on the strip even when only two fit. */
- .wb-tabs button[data-v=run][aria-pressed=false],
- .wb-tabs:has([data-v=run][aria-pressed=true]) [data-v=me]{display:none}
+ .app .work-desk .lh{display:flex;flex-direction:row-reverse;align-items:center;justify-content:space-between}
+ .app .work-desk .lt2{height:54px;padding-left:0}
+ .app .work-desk h1{font-size:17px;line-height:24px}
+ .app.nar .work-desk h1{margin-left:48px}
+ .app .work-desk .wb-field{margin-top:0}
+ .app .work-desk #wb-tools{margin-top:0}
 }
 .ctx.wb-menu{transform-origin:top right;padding:6px;min-width:178px;max-width:calc(100% - 16px);border-radius:16px;max-height:calc(100% - 16px);overflow:auto}
 .ctx.wb-menu button{display:flex;align-items:center;gap:12px;height:auto;min-height:44px;line-height:1.35;font-size:15px;padding:8px 13px;border-radius:10px}
@@ -135,45 +120,10 @@
 .ctx.wb-menu svg{width:17px;height:17px;flex:none}
 .ctx.wb-menu button:focus-visible{outline:1.5px solid var(--ink2);outline-offset:-2px}
 @media(max-width:700px),(pointer:coarse){
- .work-desk>header,.work-desk>#wb-tools,.work-scroll{--tools:88px;--work-title:16px;--work-hit:44px}
- .work-desk header button,.wb-tool{width:var(--work-hit);height:var(--work-hit)}
- .wb-tabs button,.wb-reset,.wb-head button{min-height:var(--work-hit)}
  .app .dr .li{height:auto;min-height:44px}
- .work-desk input{font-size:16px;height:42px}
- .wb-name small{font-size:14px}
  .app .ft .comp.ln1 textarea{font-size:16px}
+}
 
-}
-.wb-bring{gap:4px;margin:0 auto 6px}
-.wb-msg{text-align:center;padding:22px 0}.wb-msg button{text-decoration:underline}
-#wb-dialog{background:var(--paper);color:var(--ink);width:min(92vw,480px);padding:24px;border:none;border-radius:22px;margin:auto;box-shadow:var(--pop);max-height:calc(100dvh - 28px);overflow:auto;overscroll-behavior:contain}
-#wb-dialog::backdrop{background:#0006}
-#wb-dialog h2{font-size:var(--t-h);margin:0 0 16px}
-#wb-dialog textarea{display:block;resize:vertical;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%;height:170px;padding:12px;font:inherit;border-radius:13px;margin:12px 0}
-#wb-dialog>b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#wb-dialog footer{gap:7px;margin-top:18px;flex-wrap:wrap}
-#wb-dialog footer span{flex:1;white-space:nowrap;font-size:var(--t-sub);color:var(--ink3);font-variant-numeric:tabular-nums}
-#wb-dialog .wb-remote{background:var(--bg);padding:12px;border-radius:14px;margin:12px 0}
-#wb-dialog .wb-remote strong{font-size:var(--t-sub)}
-#wb-dialog .wb-remote>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
-#wb-dialog .wb-remote button{flex:0 1 auto;min-height:36px}
-@media(pointer:coarse),(max-width:600px){#wb-dialog .wb-remote button{min-height:44px}}
-#wb-dialog .wb-remote p{max-height:clamp(80px,17dvh,156px);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font-size:var(--t-row);margin:8px 0 0;user-select:text}
-#wb-dialog .wb-help,#wb-dialog [role=alert]{line-height:1.55;color:var(--ink3);font-size:var(--t-sub)}
-#wb-dialog:has(.wb-remote:not([hidden])) textarea{height:clamp(90px,20dvh,160px)}
-#wb-dialog #wb-save:enabled{background:var(--ink);color:var(--paper)}
-#wb-dialog button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-@media(max-width:410px){
- #wb-dialog footer span{order:-1;flex-basis:100%;text-align:right}
- #wb-dialog #wb-cancel{margin-left:auto}
- #wb-dialog footer{gap:6px;margin-top:12px}
-}
-#wb-dialog button:disabled{opacity:.5;cursor:default}
-#wb-dialog [role=alert]{font-size:var(--t-row);margin-top:8px}
-
-@media(max-width:700px),(pointer:coarse){
- #wb-dialog{padding:18px}#wb-dialog button{padding:7px 10px;min-height:44px}
-}
 /* Keep each disclosure inside its own row. Counts, hover and pointer areas never share space. */
 .app .dr .li:has(>.tw)>.go{min-width:0;overflow:hidden;padding-right:8px}
 .app .dr .li>.tw{position:static;translate:none;flex:0 0 30px;height:30px;width:30px;border-radius:9px;margin-right:3px}
@@ -185,6 +135,3 @@
 .app:not(.nar) .stg-tools .home-quick[data-act=results],.app.nar:not(.nrail) .stg-tools .home-quick[data-act=results]{
  display:flex;align-items:center;min-height:34px;padding:0 12px;font-size:13px;font-weight:560;border-radius:17px;background:var(--pick)
 }
-.wb-name b:has(.wb-tag){display:flex;align-items:baseline;gap:7px}
-.wb-name b:has(.wb-tag)>span:first-child{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
-.wb-name .wb-tag{font-weight:500;font-size:12px;color:var(--ink3);font-variant-numeric:tabular-nums;flex:none}

@@ -1,6 +1,7 @@
 """여러 Mac 시험(709·702): 이 프로세스 안에 상대 Mac(link 주인 + 가짜 plop)을 띄워 짝짓기·요청·넘기기. 바깥 중계 안 씀.
 python3 tests/peers709_1211_test.py"""
 import json, os, socket, sys, tempfile, threading, time, types
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T = tempfile.mkdtemp(prefix="peers709-")

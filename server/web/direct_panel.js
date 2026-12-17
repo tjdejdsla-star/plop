@@ -18,20 +18,21 @@ export function mount(host){
   <p id="direct-apps"></p><p>메모와 텍스트 편집기에서 본문을 바꾸려면 한 번 더 확인해요. 웹페이지 내부와 보안 창은 조작하지 않아요.</p>
   <p>시스템 설정에서 ‘<span class="direct-who"></span>’을 확인하세요. 위 상태는 실행 중인 서버가 읽은 값이에요. 설정과 다르면 서버를 다시 시작하고 ‘다시 확인’을 누르세요.</p>
 </details>
-<h2 class="s3t">Google 계정</h2>
-<div class="s3x">
-  <div class="s3r two"><div class="s3n"><b id="direct-account" aria-live="polite">확인 중</b><small><span id="direct-scope">Gmail 발송 · Drive 파일 저장</span></small></div>
-    <div class="s3v"><button class="s3b" id="direct-remove" hidden>연결 해제</button><button class="s3b dk" id="direct-connect" disabled>Google 연결</button><button class="s3b" id="direct-cancel" hidden>연결 취소</button></div>
-  </div>
+<h2 class="s3th"><span>Google 계정</span><button type="button" class="s3b dk" id="direct-open">계정 추가</button></h2>
+<div class="s3x" id="direct-gbox">
+  <div id="direct-list" aria-live="polite"><div class="s3r two"><div class="s3n"><b>확인 중</b></div></div></div>
 </div>
-<details class="s3d" id="direct-options"><summary>연결할 기능 선택</summary>
-<p>계정 확인에 이메일 주소를 사용해요. 기능을 바꾼 뒤 Google에 다시 연결하세요.</p>
-<div class="s3x">
-  <div class="s3r two"><div class="s3n"><b>Gmail로 보내기</b><small>받은편지함을 읽지 않아요. 보내기 전에 내용을 확인해요.</small></div><button class="s3sw" role="switch" aria-label="Gmail로 보내기" aria-checked="true" id="direct-mail"></button></div>
-  <div class="s3r two"><div class="s3n"><b>Drive에 파일 올리기</b><small>내 드라이브에 새 파일로 저장해요. 다른 사람과 공유하지 않아요.</small></div><button class="s3sw" role="switch" aria-label="Drive에 파일 올리기" aria-checked="true" id="direct-drive"></button></div>
+<div class="direct-scrim" id="direct-scrim" hidden></div>
+<div class="direct-form" id="direct-form" role="dialog" aria-modal="true" aria-labelledby="direct-form-t" hidden>
+    <h3 id="direct-form-t">Google 계정 추가</h3>
+    <label class="direct-field"><span>별칭</span><input id="direct-label" type="text" maxlength="20" autocomplete="off" placeholder="예: 학교, 개인"></label>
+    <div class="s3r two"><div class="s3n"><b>Gmail로 보내기</b><small>받은편지함은 읽지 않아요. 보내기 전에 내용을 확인해요.</small></div><button class="s3sw" role="switch" aria-label="Gmail로 보내기" aria-checked="true" id="direct-mail"></button></div>
+    <div class="s3r two"><div class="s3n"><b>Drive에 파일 올리기</b><small>내 드라이브에 새 파일로 저장해요. 공유하지 않아요.</small></div><button class="s3sw" role="switch" aria-label="Drive에 파일 올리기" aria-checked="true" id="direct-drive"></button></div>
+    <p class="direct-hint" id="direct-scope"></p>
+    <div class="direct-acts"><button class="s3b q" id="direct-close">취소</button><button class="s3b dk" id="direct-connect" disabled>Google에서 계속</button><button class="s3b" id="direct-cancel" hidden>연결 취소</button></div>
 </div>
-<details class="s3d" id="direct-saved" hidden><summary>이 Mac의 앱 등록 관리</summary><p>인증 정보는 이 Mac의 키체인에 보관해요. <button class="s3k" id="direct-forget">등록 지우기</button></p></details>
-</details>
+<p class="s3d" id="direct-note">일을 맡길 때 "학교 메일로"처럼 말하면 그 계정을 써요. 말하지 않으면 기본 계정을 써요.</p>
+<details class="s3d" id="direct-saved" hidden><summary>Google Cloud 앱 등록</summary><p>이 Mac의 키체인에 하나 등록돼 있어요. 계정 여러 개가 이 등록 하나를 같이 써요. <button class="s3k" id="direct-forget">등록 지우기</button></p></details>
 <p class="s3e" id="direct-paused" hidden></p>
 <p class="s3e" role="status" id="direct-status" hidden></p>
 <div id="direct-setup" hidden>
@@ -43,7 +44,15 @@ export function mount(host){
 </div>`;
   const root='/internal/direct';
   const names={finder:'Finder',safari:'Safari',chrome:'Chrome',calendar:'캘린더',mail:'Mail',textedit:'텍스트 편집기',notes:'메모',preview:'미리보기'};
-  let busy=false,pending=false,linked=false,registered=false,asking=false,initialized=false,poll,requestId=0;
+  let busy=false,pending=false,linked=false,registered=false,asking=false,initialized=false,adding=false,poll,requestId=0,accounts=[];
+  const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+  const kinds=k=>k.map(x=>x==='mail'?'Gmail 보내기':'Drive 올리기').join(', ');
+  function draw(){
+    el('list').innerHTML=accounts.length?accounts.map(a=>`<div class="s3r two" data-uid="${esc(a.uid)}"><span class="direct-mk" aria-hidden="true">${esc((a.label||a.email)[0].toUpperCase())}</span><div class="s3n"><b>${esc(a.label||a.email)}${a.default&&accounts.length>1?'<span class="s3q">기본</span>':''}</b><small>${a.label?esc(a.email)+' · ':''}${kinds(a.services)}</small></div>
+      <div class="s3v">${a.default?'':'<button class="s3b q" data-g="default">기본으로</button>'}<button class="s3b q" data-g="rename">별칭</button><button class="s3b q" data-g="disconnect">해제</button></div></div>`).join('')
+      :`<div class="s3r two"><div class="s3n"><b>${initialized?'연결된 계정이 없어요':'연결 확인 필요'}</b><small>${registered||!initialized?'계정 추가를 눌러 Gmail 보내기와 Drive 올리기에 쓸 계정을 이어요.':'아래에서 Google Cloud 앱을 먼저 한 번 등록해요.'}</small></div></div>`;
+    for(const b of el('list').querySelectorAll('[data-g]'))b.onclick=()=>act(b.dataset.g,null,b.closest('[data-uid]').dataset.uid);
+  }
   function say(t){el('error').hidden=!t;el('error').textContent=t||'';}
   function tag(id,v){
     el(id).textContent=v===true?'허용됨':v===false?'허용 필요':'확인 불가';
@@ -56,10 +65,11 @@ export function mount(host){
   }
   function controls(){
     const chosen=['mail','drive'].filter(id=>el(id).getAttribute('aria-checked')==='true');
-    el('scope').textContent=chosen.map(k=>k==='mail'?'Gmail 발송':'Drive 파일 저장').join(' · ')||'연결할 기능을 선택하세요.';
+    el('scope').textContent=chosen.length?'브라우저에서 Google 로그인 창이 열려요.':'쓸 기능을 하나 이상 고르세요.';
     el('connect').disabled=busy||pending||!initialized||(!linked&&!registered)||!chosen.length;
-    el('connect').hidden=pending;el('cancel').hidden=!pending;el('remove').hidden=!linked||pending;
-    for(const id of ['desktop','mail','drive'])el(id).disabled=busy||pending;
+    el('connect').hidden=pending;el('cancel').hidden=!pending;el('close').hidden=pending;
+    el('form').hidden=el('scrim').hidden=!(adding||pending);el('open').disabled=busy||pending||!initialized||(!linked&&!registered);
+    for(const id of ['desktop','mail','drive','label'])el(id).disabled=busy||pending;
     for(const b of host.querySelectorAll('button:not(#direct-connect):not(.s3sw)'))b.disabled=busy;
     el('register').disabled=busy||pending||!initialized||linked||registered||!el('desktop').files.length;
     el('forget').disabled=busy||pending||linked||!initialized;
@@ -80,11 +90,12 @@ export function mount(host){
       el('allrow').hidden=!!(m.accessibility&&m.screen&&!auto.some(x=>x.ok==null));
       el('all').textContent=m.asking?'묻는 중':'켜기 시작';asking=!!m.asking;
       el('apps').textContent=(m.apps||[]).map(n=>names[n]).filter(Boolean).join(' · ');
-      if(g.connected&&(!initialized||pending||!linked))for(const id of ['mail','drive'])el(id).setAttribute('aria-checked',String(g.services.includes(id)));
+      const wasPending=pending;
       pending=!!g.pending;linked=!!g.connected;registered=!!g.registered;initialized=!g.error;
-      el('account').textContent=g.error?'연결 확인 필요':linked?g.email:'연결된 계정이 없어요';
-      el('setup').hidden=linked||registered;el('saved').hidden=linked||!registered;
-      el('connect').textContent=linked?'Google 다시 연결':'Google 연결';
+      accounts=g.accounts||[];draw();
+      if(wasPending&&!pending){adding=false;el('label').value='';}
+      el('setup').hidden=linked||registered;el('saved').hidden=!registered;
+      el('note').hidden=accounts.length<2;
       el('status').textContent=g.message||'';el('status').hidden=!g.message;
       el('paused').hidden=!data.paused.length;
       el('paused').textContent=data.paused.map(x=>x==='mail'?'Gmail':'Drive').join(', ')+' 연결을 플롭에서 일시정지했어요.';
@@ -92,19 +103,25 @@ export function mount(host){
     }catch(e){say(e.message);}
     finally{controls();if(!disposed&&(pending||asking)&&seq===requestId)poll=setTimeout(refresh,2200);}
   }
-  async function act(action,pane){
+  async function act(action,pane,uid){
     if(busy)return;
     if(action==='forget'&&!confirm('이 Mac에서 데스크톱 앱 등록을 지울까요? Google Cloud에 만든 클라이언트는 유지돼요.'))return;
-    if(action==='disconnect'&&!confirm('이 Mac에 저장한 플롭 Google 연결을 지우고 Google에서 이 앱의 권한을 해제할까요?'))return;
+    const who=accounts.find(a=>a.uid===uid);
+    if(action==='disconnect'&&!confirm((who?who.email+' ':'')+'연결을 이 Mac에서 지우고 Google에서 플롭 권한을 해제할까요?'))return;
+    let label;
+    if(action==='rename'){label=prompt('이 계정의 별칭 (20자까지, 비우면 주소로 보여요)',who?.label||'');if(label===null)return;}
     busy=true;controls();say('');++requestId;clearTimeout(poll);
     let tab;
     try{
       const args={action,pane};
+      if(uid)args.uid=uid;
+      if(action==='rename')args.label=label;
       if(action==='connect'){
         tab=window.open('about:blank','_blank');
         if(!tab)throw new Error('이 화면에서 팝업을 허용하고 다시 연결하세요.');
         tab.opener=null;
         args.services=['mail','drive'].filter(k=>el(k).getAttribute('aria-checked')==='true');
+        args.label=el('label').value.trim();
       }else if(action==='register'){
           const file=el('desktop').files[0];
           if(!file||file.size>15000)throw new Error('데스크톱 앱 JSON을 다시 선택하세요.');
@@ -130,7 +147,12 @@ export function mount(host){
   for(const b of host.querySelectorAll('[data-pane]'))b.onclick=()=>act('settings',b.dataset.pane);
   el('refresh').onclick=refresh;el('all').onclick=()=>act('mac_all');el('connect').onclick=()=>act('connect');
   el('register').onclick=()=>act('register');el('forget').onclick=()=>act('forget');
-  el('remove').onclick=()=>act('disconnect');el('cancel').onclick=()=>act('cancel');
+  el('cancel').onclick=()=>act('cancel');
+  el('open').onclick=()=>{adding=true;controls();el('label').focus();};
+  const shut=()=>{if(pending)return;adding=false;el('label').value='';controls();el('open').focus();};
+  el('close').onclick=shut;el('scrim').onclick=shut;
+  el('form').onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();shut();}};
+  el('label').onkeydown=e=>{if(e.key==='Enter'&&!el('connect').disabled)act('connect');};
   const focus=()=>{if(!busy)refresh();};
   window.addEventListener('focus',focus);
   refresh();

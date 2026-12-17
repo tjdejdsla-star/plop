@@ -209,9 +209,8 @@ def _followup(store, worker, jid, text):
     j = store.job(jid)
     if not j or j["status"] != "done":
         return False
-    pos = (store.q("SELECT MIN(pos) m FROM jobs WHERE status IN ('planning','queued')")[0]["m"] or j["pos"]) - 1
-    plan = store.append_followup_plan(j, text=text)
-    store.update_job(j["id"], status="queued", step=1, followup=text.strip()[:20000], pos=pos, plan=plan)
+    if not store.requeue_followup(j, text.strip()[:20000]):
+        return False
     try:
         import dispatch
         dispatch.touch_job_thread(store, j["id"])
@@ -495,8 +494,10 @@ def install(srv):
                 for n in ([] if text else new):
                     jj = st.job(n) or {}
                     text = text or str(jj.get("raw") or jj.get("title") or "")
-                if text:
-                    for a in pending_for(st, [x for x in jids if x not in new]):
+                # 열린 고르기가 여럿이어도 가장 최근 것 하나에만 답한다: 한 말이 모든 카드의 답이 되던 것(12-17 점검 중간)
+                pend = pending_for(st, [x for x in jids if x not in new]) if text else []
+                if pend:
+                    for a in [max(pend, key=lambda x: x["id"])]:
                         if answer(st, a["id"], words=text, by="thread"):
                             q0 = _more(a).get("say")
                             for p in parts:   # 같은 일이 잇는다면 그 말이 무엇에 대한 답인지 붙여 준다

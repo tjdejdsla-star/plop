@@ -218,9 +218,8 @@ def install(srv):
         j = store.job(jid)
         if not j or j["status"] != "done":
             return False
-        pos = (store.q("SELECT MIN(pos) m FROM jobs WHERE status IN ('planning','queued')")[0]["m"] or j["pos"]) - 1
-        plan = store.append_followup_plan(j, text=text)
-        store.update_job(j["id"], status="queued", step=1, followup=text.strip(), pos=pos, plan=plan)
+        if not store.requeue_followup(j, text.strip()):
+            return False
         try:
             import dispatch
             dispatch.touch_job_thread(store, j["id"])

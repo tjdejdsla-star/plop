@@ -197,8 +197,8 @@ try:
 
         # 515 ai_hook 끝남·기다림
         hk = os.path.join(HERE, "tools", "ai_hook.py")
-        e2 = dict(os.environ, HUB_URL=B, PLOP_TERM=tid2)
-        e2.pop("PLOP_INSIDE", None)
+        e2 = dict(os.environ, HUB_URL=B, PLOP_TERM=tid2, HUB_DATA=S + "/data")   # 기다림 표시 파일(data/waiting)도 시험 폴더에
+        e2.pop("PLOP_INSIDE", None)   # 이 시험 프로세스 자신의 env 만 치운다. 터미널 셸은 term.py 가 치운다
         r = subprocess.run([sys.executable, hk, "--event", "notify", "--app", "claude"], input='{"cwd":"/x/myproj","message":"허락해 주세요"}',
                            capture_output=True, text=True, env=e2, timeout=20)
         c, j = call("/term")

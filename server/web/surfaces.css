@@ -150,13 +150,12 @@
 .app.nar .dr-chat :is(.dr-context,.dr-phase) {font-size:12.5px}
 .app.nar .dr .foot {padding-top:0;height:48px;gap:8px}
 .app.nar .dr .foot .ib {width:44px;height:44px;flex:none}
-.app.nar .dr .foot .plus {display:flex;gap:8px;width:auto;padding-inline:16px;border-radius:24px;align-items:center;justify-content:center;font-size:14px;font-weight:600}
-.app.nar .dr .foot .plus svg {flex:none}
+/* 12-17 사용자: 새 대화는 글자 없이 물방울 하나. 오른쪽 찾기·설정과 같은 20/1.85 선 그림, 같은 유리 44 */
+.app.nar .dr .foot .plus {display:grid;place-items:center;width:44px;padding:0;border-radius:50%}
+.app.nar .dr .foot .plus svg {width:20px;height:20px;stroke-width:1.85}
 .app.nar .dr .foot .session-link {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:360px) {
   .app.nar .dr .foot {gap:5px}
-  .app.nar .dr .foot:has(.session-link:not([hidden])) .plus {width:44px;padding:0}
-  .app.nar .dr .foot:has(.session-link:not([hidden])) .plus span {display:none}
 }
 .app.nar .dr .dr-tools {display:flex;align-items:center;gap:4px;background:var(--glass);box-shadow:var(--rim);border-radius:24px;padding:0 3px}
 .app.nar .dr .dr-tools svg {width:20px;height:20px;stroke-width:1.85}
@@ -255,3 +254,21 @@
 @media (prefers-reduced-motion:no-preference) {
   .app :is(.ph,.today-h,.lt2,.stop,.stg-tools,.tb) button.ib:active,.app .s3back:active {scale:.96}
 }
+/* 12-17 사용자 요청: 좁은 화면은 큰 제목을 빼고 ≡ 줄 가운데 작은 제목(앱 KPage big:false 와 같게) */
+.lh-t {display:none}
+.app.nar .lh-bar {position:relative}
+.app.nar .lh-bar .lh-t {display:flex;position:absolute;left:72px;right:72px;top:0;height:66px;align-items:center;justify-content:center;font-size:17px;font-weight:600;letter-spacing:-.2px;color:var(--ink);white-space:nowrap;overflow:hidden;pointer-events:none}
+.app.nar .work-desk .lh-bar .lh-t {height:62px}
+.app.nar .lh-bar h1.big {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* 12-17 결과 그림 잇기(서랍): 접힌 채가 기본, 이름 뒤 화살표로 0.26초에 펼침. 선과 그림은 프로젝트의 .pjr 그대로 */
+.dr-chat .dr-nm {display:flex;align-items:center;min-width:0}
+.dr-chat .dr-nm>span:first-child {overflow:hidden;text-overflow:ellipsis}
+.dr-chat .dr-res {flex:none;display:grid;place-items:center;width:28px;height:28px;margin:-6px 0;color:var(--ink3);cursor:pointer}
+.dr-chat .dr-res svg {width:14px;height:14px;stroke-width:1.8;transition:rotate .26s var(--m-out)}
+.dr-chat .dr-res[aria-expanded="true"] svg {rotate:180deg}
+.dr .dr-shots {display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows .26s var(--m-out),opacity .26s var(--m-out),visibility 0s .26s}
+.dr .dr-shots.open {grid-template-rows:1fr;opacity:1;visibility:visible;transition-delay:0s}
+.dr .dr-shots>div {overflow:hidden;min-height:0}
+.dr .dr-shots .pjr {margin:0 0 8px 16px;min-height:48px}
+.app.nar .dr .dr-shots .pjr {margin-left:12px}
+@media (prefers-reduced-motion:reduce) {.dr .dr-shots,.dr-chat .dr-res svg {transition:none}}

@@ -72,7 +72,9 @@ try{
       await toggle.click();await wait(380);
       assert.equal(await menu.evaluate(n=>n.inert),true);
       assert.ok(await $('.dr-tools').evaluate(n=>[...n.children].every(c=>c.offsetWidth>=44&&c.offsetHeight>=44)));
-      assert.equal(await $('.dr .foot .plus').innerText(),'새 대화');
+      // 12-17 사용자: 새 대화는 글자 없이 물방울 하나(이름은 읽어 주는 말로만).
+      assert.equal(await $('.dr .foot .plus').innerText(),'');
+      assert.equal(await $('.dr .foot .plus').getAttribute('aria-label'),'새 대화');
     }else{
       // 824: 넓은 서랍의 새 대화는 머리에 하나만, 아래는 맥과 같게 설정 · 찾기.
       assert.equal(await page.locator('#wd .dr [data-act="newtalk"]').count(),1);
@@ -117,15 +119,22 @@ try{
     }
     assert.ok(await page.locator('#wd #dr-usage').evaluate(n=>n.inert));
     assert.equal(seen.length,0);
-    const pinProject=$('.dr .tw[data-v="모임"]');
-    await pinProject.click();await wait(420);
-    assert.equal(await page.locator('#wd .dr [data-act="thread"][data-id="42"]:visible').count(),narrow?2:1);
-    assert.equal(await page.locator('#wd .dr-pins [data-id="42"]').count(),narrow?1:0);
-    await pinProject.click();await wait(430);
-    const fold=$('.dr .tw[data-v="plop"]');
-    await fold.click();await wait(500);
-    assert.equal(await page.locator('#wd .dr-chat[data-id="7"]').count(),narrow?1:0);
-    const selected=$('.dr .sub.open [data-id="7"]');
+    // 넓은 서랍은 이름만 둔다. 펼치기는 본문의 프로젝트 화면에 하나만 있다.
+    let selected;
+    if(narrow){
+      const pinProject=$('.dr .tw[data-v="모임"]');
+      await pinProject.click();await wait(420);
+      assert.equal(await page.locator('#wd .dr [data-act="thread"][data-id="42"]:visible').count(),2);
+      assert.equal(await page.locator('#wd .dr-pins [data-id="42"]').count(),1);
+      await pinProject.click();await wait(430);
+      await $('.dr .tw[data-v="plop"]').click();await wait(500);
+      assert.equal(await page.locator('#wd .dr-chat[data-id="7"]').count(),1);
+      selected=$('.dr .sub.open [data-id="7"]');
+    }else{
+      assert.equal(await page.locator('#wd .dr .tw,#wd .dr .sub').count(),0);
+      await $('.dr [data-pj="plop"]').click();await wait(500);
+      selected=$('.pjl[data-tid="7"]');
+    }
     if(width===320){await selected.focus();await page.keyboard.press('Enter')}else await selected.click();
     await $('[data-in="th:7"]').waitFor();await wait(490);await shot('thread');
     assert.equal(await $('.app').evaluate(e=>e.classList.contains('drov')),false);
@@ -133,10 +142,9 @@ try{
     assert.equal(await page.locator('#wd .dr #sel.show').count(),0);
     if(narrow)assert.equal(await page.locator('#wd .dr .list [aria-current="page"][data-id="7"]').count(),1);
     else {
-      await $('.session-row[aria-current="true"][data-tid="7"]').waitFor();
-      assert.equal(await page.locator('#wd .dr .sub.open:visible').count(),1);
+      await $('.pjl[aria-current="true"][data-tid="7"]').waitFor();
     }
-    assert.equal(await page.locator('#wd .dr [data-sel="proj:plop"].on').count(),1);
+    assert.equal(await page.locator('#wd .dr .li.on:has([data-pj="plop"])').count(),1);
     if(narrow){
       await $('.th-pg [data-act="back"]').click();await wait(450);
       await $('.drshow').click();await wait(410);await $('.dr-tools [data-act="pal"]').click();
@@ -152,7 +160,7 @@ try{
       await page.keyboard.press('Enter');
     }else {
       await $('.dr [data-pj="모임"]').click();
-      await $('.session-row[data-tid="42"]').click();
+      await $('.pjl[data-tid="42"]').click();
     }
     await $('[data-in="th:42"]').waitFor();await wait(330);
     if(narrow){

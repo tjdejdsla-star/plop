@@ -131,7 +131,7 @@ try:
     check("새 제안 셋이 올라온다", len(d["new"]) == 3 and d["last"]["n"] == 3 and d["last"]["by"] == "시험")
     check("제안 모양: 제목·까닭·주소·출처·종류·주제", all(k in d["new"][0] for k in ("id", "title", "why", "url", "source", "kind", "topic", "day")))
     check("state.suggest.n 은 안 본 새 제안 수", state()["suggest"]["n"] == 3)
-    pm = [m for m in state()["msgs"] if m["agent"] == "plop" and "새 제안" in (m.get("text") or "")]
+    pm = [m for m in state()["msgs"] if m["agent"] == "plop" and "새로 찾아 왔어요" in (m.get("text") or "")]
     check("플롭이 조용히 한 줄 알린다(카드, 보기 → /suggest/page)", len(pm) == 1 and pm[0].get("quiet") and (pm[0].get("card") or {}).get("open", {}).get("path") == "/suggest/page")
     p = os.path.join(tmp, "data", "hub.db")
     import sqlite3
@@ -205,7 +205,7 @@ try:
     check("말로 때를 바꾸면 다시 켜진다: " + t, s["at"] == "07:00" and s["on"] is True)
     c, d, _ = call("/capture", {"text": "제안 보여 줘"})
     t = talk_text(d["talk"]["reply_id"])
-    check("말로 목록을 본다", "새 제안이에요" in t)
+    check("말로 목록을 본다", "새로 찾아 온 것이에요" in t)
 
     print("8. 정한 때가 되면 혼자 찾는다")
     with open(FAKE, "w", encoding="utf-8") as f:
@@ -231,7 +231,7 @@ try:
     c, r, _ = call("/msg/%d/reply" % MORE_ASK, {"option": 1})
     got = wait_for(lambda: (next(x for x in call("/suggest")[1]["kept"] if x["id"] == a["id"]).get("offer") or {}).get("state") == "later", 5)
     check("'나중에'를 누르면 미루고 일은 만들지 않는다", got and not next(x for x in call("/suggest")[1]["kept"] if x["id"] == a["id"]).get("applied"))
-    check("'나중에' 답은 부탁으로 새지 않는다", wait_for(lambda: any("찾아 둔 것에 그대로" in (m.get("text") or "") for m in state()["msgs"]), 5)
+    check("'나중에' 답은 부탁으로 새지 않는다", wait_for(lambda: any("찾아 온 것에 그대로" in (m.get("text") or "") for m in state()["msgs"]), 5)
           and not sqlite3.connect(p).execute("SELECT 1 FROM entries WHERE text LIKE '나중에%'").fetchall())
     with open(FAKE, "w", encoding="utf-8") as f:
         f.write('{"items":[{"title":"퀴즈 만드는 AI","why":"모임에","url":"https://quiz.example.org/a","kind":"도구","topic":"음악 모임","apply":"다음 주 음악 모자격증 퀴즈 초안 5문항 만들어 보기"},'

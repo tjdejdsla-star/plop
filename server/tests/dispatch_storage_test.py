@@ -37,13 +37,20 @@ with tempfile.TemporaryDirectory() as tmp:
     assert w._temporary_storage_error(sqlite3.OperationalError("database is locked"))
     assert not w._temporary_storage_error(OSError(errno.EACCES, "denied"))
     assert not w._temporary_storage_error(sqlite3.OperationalError("no such table"))
-    w._work_tick = Mock(side_effect=sqlite3.OperationalError("bad syntax"))
-    try:
-        w._work_loop()
-    except sqlite3.OperationalError:
+    # A permanent error must not kill the dispatch thread (no new job would start until restart).
+    # It is recorded, the loop backs off, then keeps going.
+    class Stop(BaseException):
         pass
-    else:
-        raise AssertionError("Permanent error was suppressed")
+    for err in (sqlite3.OperationalError("bad syntax"), KeyError("x")):
+        w._work_tick = Mock(side_effect=[err, Stop()])
+        with patch.object(worker.time, "sleep") as backoff, patch.object(worker.oops, "note") as noted:
+            try:
+                w._work_loop()
+            except Stop:
+                pass
+            noted.assert_called_once_with(err)
+            backoff.assert_called_once_with(5)
+        assert w._work_tick.call_count == 2
 
     # Result storage may fail again after the task has ended. Never repeat its side effects.
     w._run = Mock(side_effect=OSError(errno.ENOSPC, "full"))

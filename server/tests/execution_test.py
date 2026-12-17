@@ -107,6 +107,17 @@ class Execution(unittest.TestCase):
             self.assertEqual(target["report"]["execution"]["label"],"연결 대기")
             self.assertEqual(target["next"],[])
 
+    def test_plain_failure_keeps_normal_retry(self):
+        # 승인도 연결 끊김도 아닌 그냥 실패는 보통 '다시 하기'를 막지 않는다(12-17 점검 높음 5)
+        E.record_failure(self.db, self.job(), dict(fail="other", acted=True, text="작업이 끝까지 가지 못했어요."))
+        rec = E.current(self.db, self.job())
+        self.assertEqual(rec["state"], "failed")
+        self.assertFalse(E.guarded(rec))
+        items = [dict(id="retry", do="retry")]
+        self.assertEqual(E.actions(self.db, self.job(), items), items)
+        E.record_failure(self.db, self.job(), dict(fail="down", acted=True))
+        self.assertTrue(E.guarded(E.current(self.db, self.job())))
+
     def test_legacy_failed_approved_round(self):
         self.db.set(shipgate.SHIP_DONE % self.n,dict(finished=self.job()["finished"],outcome="blocked"))
         self.assertEqual(shipgate.last_outcome(self.db,self.n),"blocked")

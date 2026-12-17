@@ -27,7 +27,7 @@ ask = {"id": 9, "status": "pending", "title": "SHOP 폴더 파일을 고쳐도 �
        "job": {"id": 350, "title": "SHOP 사진 고치기"}}
 
 # 08:32 잠금화면: 하는 일 + 막지 않는 '새 판 넣기' 물음 → 일 제목 밑에 '답을 기다려요'가 붙던 것
-cs, on = livepush.snapshot({"jobs": [run], "asks": [], "msgs": [upd]})
+cs, on = livepush.snapshot({"jobs": [run], "asks": [], "msgs": [upd], "inbox": {"count": 1}})
 check("막지 않는 물음은 하는 중 그대로", on and cs["phase"] == "running")
 check("일 제목과 지금 단계", cs["jobTitle"] == run["title"] and cs["stepTitle"] == "계획 짜기" and cs["stepCurrent"] == 2 and cs["stepTotal"] == 3)
 check("답할 것 수와 무엇인지", cs["askCount"] == 1 and cs["askTitle"] == "고르지 않아서 플롭 아이폰 앱, 플롭 맥 앱 에는 넣지 않았어요")
@@ -40,8 +40,14 @@ check("어느 일에서인지 둘째 줄", cs["stepTitle"] == "SHOP 사진 고�
 check("막힌 일의 AI 갈래", cs.get("agentName") == "gemini" and cs["activeCount"] == 2)
 
 # 확인만 있으면 띄우지 않음(알림이 따로 감)
-cs, on = livepush.snapshot({"jobs": [], "asks": [ask], "msgs": [upd]})
+cs, on = livepush.snapshot({"jobs": [], "asks": [ask], "msgs": [upd], "inbox": {"count": 2}})
 check("확인만 있으면 안 띄움", not on and cs["askCount"] == 2)
+
+# notif-1217: 숫자는 따로 세지 않고 inbox.count 그대로(배지·위젯과 같은 숫자)
+cs, on = livepush.snapshot({"jobs": [run], "asks": [ask], "msgs": [upd], "inbox": {"count": 5}})
+check("askCount 는 inbox.count", cs["askCount"] == 5)
+cs, on = livepush.snapshot({"jobs": [run], "asks": [ask], "msgs": [upd]})
+check("inbox 없으면 0(따로 세지 않음)", cs["askCount"] == 0)
 
 # 답한 물음·사람 말은 세지 않음
 cs, on = livepush.snapshot({"jobs": [run], "asks": [dict(ask, status="allowed")],
@@ -59,7 +65,7 @@ import notice
 notice.quiet_now = lambda now: False
 outs = [P.plan("done", "일 %d" % i, "", {"level": 4, "open": "done:%d" % i, "nid": "done-%d" % i}, 1000 + i) for i in range(3)]
 check("하나씩일 때는 그 일로", outs[0]["payload"]["open"] == "done:0")
-check("세 개째 묶음은 알림 끝남 칸", outs[2]["payload"]["open"] == "notif:done" and outs[2]["payload"]["nid"] == "done-batch")
+check("세 개째 묶음은 알림 탭 대신 plop 대화(줄 없음)", outs[2]["payload"]["open"] == "talk" and outs[2]["payload"]["nid"] == "done-batch")
 check("묶음도 긴급 아님", outs[2]["payload"]["aps"]["interruption-level"] == "active")
 o = P.plan("ask", "확인", "", {"level": 1, "id": 1, "open": "ask:1", "nid": "ask-1"}, 2000)
 check("물음 알림도 active(긴급 아님)", o and o["payload"]["aps"]["interruption-level"] == "active")

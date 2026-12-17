@@ -210,6 +210,9 @@ def run(cid, action, done=None):
             ok, text = False, "너무 오래 걸려 멈췄어요."
         except OSError as e:
             ok, text = False, "실행하지 못했어요: %s" % str(e)[:160]
+        except Exception as e:   # 설정 값이 틀려도(timeout 이 글자 등) 스레드가 죽어 '바쁨'이 영영 남지 않게(12-17 점검 중간)
+            oops.note(e)
+            ok, text = False, "설정을 읽지 못해 멈췄어요(%s)." % type(e).__name__
         with _lock:
             _state[cid] = {"last": {"at": time.strftime("%Y-%m-%d %H:%M"), "ok": ok, "text": text, "action": action}}
         _cache.pop(cid, None)
@@ -238,7 +241,11 @@ def llm_now(stale_after=3600):
                 row = json.load(f)
         except (OSError, ValueError):
             continue
-        if now - row.get("updated", row.get("started", now)) > stale_after:
+        try:   # 다른 프로그램이 쓴 파일이라 꼴을 믿지 않는다(12-17 점검 중간)
+            if not isinstance(row, dict) or now - float(row.get("updated", row.get("started", now))) > stale_after:
+                continue
+            started = float(row.get("started", now))
+        except (TypeError, ValueError):
             continue
         if "pid" in row:
             try:
@@ -248,6 +255,6 @@ def llm_now(stale_after=3600):
             except PermissionError:
                 pass
         d = {k: row[k] for k in ("app", "kind", "task", "detail", "done", "total") if k in row}
-        d["since"] = int(now - row.get("started", now))
+        d["since"] = int(now - started)
         out.append(d)
     return out

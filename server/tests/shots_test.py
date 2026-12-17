@@ -3,6 +3,7 @@
 """plopfix-341 시험: 고친 앱의 전후 실제 화면을 끝난 일에 붙인다 (진짜 서버를 임시 폴더로 켜서 본다).
 python3 tests/shots_test.py"""
 import json, os, sys, tempfile, threading, time, unicodedata, urllib.error, urllib.request
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub341-"))

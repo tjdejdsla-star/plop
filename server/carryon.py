@@ -182,14 +182,15 @@ def install(store, worker, talk_about_now=None):
 
     worker._others_text = others_text
 
-    def restore_result(jid, job, quiet=False):
+    def restore_result(jid, job, quiet=False, expected=None):
         # 취소 시각이 새 결과 시각으로 둔갑하면 이미 확인한 알림이 되살아난다.
         prior = store.q("SELECT at FROM done WHERE job_id=? ORDER BY at DESC, id DESC LIMIT 1", (jid,))
         when = {"finished": prior[0]["at"]} if prior else {}
         import fixrelease
         fixrelease.interrupted(store, jid)
-        store.update_job(jid, quiet=quiet, status="done", step=4, error=None, followup=None,
+        store.update_job(jid, quiet=quiet, expected_status=expected, status="done", step=4, error=None, followup=None,
                          plan=store.drop_pending_followup_plan(job), **when)
+        return (store.job(jid) or {}).get("status") == "done"
 
     # ---- 4. 이어 시키던 것이 그만둠으로 끝나면 끝남으로 되돌리기
     def run_one(raw_run_one, jid, *a, **k):   # c2-1210 끼울 자리 worker._run_one (모든 인자 그대로)
@@ -217,8 +218,8 @@ def install(store, worker, talk_about_now=None):
         if j and j["status"] in ("planning", "queued") and j.get("followup") and (j.get("summary") or j.get("path")):
             with worker.lock:
                 busy = jid in worker.active
-            if not busy:
-                restore_result(jid, j)
+            # 확인과 쓰기 사이에 일이 시작됐으면 status 가 바뀌어 쓰지 않는다: 그때는 보통 그만두기로(12-17 점검 중간)
+            if not busy and restore_result(jid, j, expected=j["status"]):
                 store.note(jid, "이어서 시키려던 것을 그만뒀어요. 앞서 낸 결과는 그대로 있어요.", quiet=True)
                 store.changed()
                 return True

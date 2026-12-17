@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """memowhy-1210: 공유 창에서 링크 + '왜 담는지' → 일로 나누지 않고 메모로, 보낸 이유(reason). 임시 폴더만 쓴다."""
 import json, os, sys, tempfile
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)

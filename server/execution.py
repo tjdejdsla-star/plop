@@ -58,6 +58,12 @@ def current(store, job, *, fresh=False):
     return {}
 
 
+def guarded(rec):
+    """이 기록이 보통 '다시 하기'·'AI 바꿔 다시'를 막아야 하는가. 승인한 실행, 도구를 쓰다 연결이 끊긴 것(겹쳐 보낼 수 있음),
+    자동 재시도 중, 다시 시도 단추가 따로 있는 것만 막는다. 그냥 실패까지 막으면 멈춘 일을 다시 할 길이 없다(12-17 점검 높음 5)."""
+    return bool(rec) and bool(rec.get("approved") or rec.get("can_retry") or rec.get("state") in ("retrying", "waiting"))
+
+
 def record_failure(store, job, result, *, resumed=False):
     """도구·텍스트 이벤트가 없던 최초 실행의 연결 실패만 자동 복구한다."""
     jid = job["id"]
@@ -125,7 +131,7 @@ def public(store, job):
 
 def actions(store, job, items):
     rec = current(store, job)
-    if not rec:
+    if not guarded(rec):
         return items
     # 실행 보류 때 AI가 쓴 재전송/올리기나 AI 바꾸기 단추가 되살아나지 않는다.
     from engines.codex import DESKTOP_ACTION

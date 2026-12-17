@@ -232,7 +232,7 @@ function drawMedia(){
 }
 async function sendMedia(key,field,text,box) {
   if(composerOffline() || box.atBusy || box.sending || (!box.at.length && !text)) return;
-  const memo=key==='memo'||key.startsWith('note:'),thread=key.startsWith('th:');
+  const memo=key==='memo'||key.startsWith('note:'),thread=key.startsWith('th:'),room=key.startsWith('room:');
   const total=box.at.reduce((sum,item)=>sum+item.size,0);
   if(total>(box.at.some(item=>item.kind==='vid')?ATT_VONE:ATT_ALL)){
     wToast('한 번에 보내기엔 너무 커요. 나눠서 보내 주세요');return;
@@ -243,7 +243,8 @@ async function sendMedia(key,field,text,box) {
   if(key==='memo') body.analyze=true;
   const permission=PSEL[key];
   if(!memo){
-    const proj=thread?findT(+key.slice(3))[0]?.n:key.slice(3);
+    const proj=thread?findT(+key.slice(3))[0]?.n:room?key.slice(5):key.slice(3);
+    if(room) body.room=proj;   // room-1217 서버가 대화방에서 한 말로 적는다
     if(thread){
       const id=+key.slice(3),target=SW.thD||SW.th;
       if(!target || +target.id!==id){wToast('대화를 확인한 뒤 다시 보내 주세요');return;}
@@ -286,16 +287,17 @@ async function sendMedia(key,field,text,box) {
     memoLoad(true); if(key==='memo') wToast('담아 뒀어요');
   }else {
     if(thread && +(SW.thD||SW.th)?.id===body.thread){ thLoad(true); talkFromDone(body.thread); }
-    if(!thread){
+    if(room){ roomSent(key.slice(5),text); }
+    else if(!thread){
       const project=key.slice(3);
-      if(unchanged&&S.page==='proj:'+project) S.quick=null;
+      if(unchanged&&S.pjTo===project) S.pjTo='';
       SW.lists[project]=null;
       jget('/threads?project='+encodeURIComponent(project===LOOSE?'-':project)+'&limit=40').then(r=>{
         if(r?.threads){ SW.lists[project]=r.threads; PC=null; kick(); }
       }).catch(()=>{});
     }
     SW.cardsAt=0; cardsLoad(true);
-    wToast(!thread&&result?.mode==='talk'?'plop 화면에서 답할게요':files?'첨부 '+files.length+'개를 보냈어요':'맡겼어요');
+    if(!room) wToast(!thread&&result?.mode==='talk'?'plop 화면에서 답할게요':files?'첨부 '+files.length+'개를 보냈어요':'맡겼어요');
   }
   $('#toast')?.setAttribute('data-receipt',key);
   renderMain();
@@ -353,8 +355,8 @@ function wireSurfaces(){
 
 function drawerSelectedThread(){
   const active=S.stack.length?S.stack.at(-1):null;
-  return active?.t==='thread'?active.id:!active&&S.page.startsWith('proj:')&&S.sel[S.page]?.startsWith('chat:')?
-    +S.sel[S.page].slice(5):null;
+  return active?.t==='thread'?active.id:!active&&S.page==='projects'&&S.sel.projects?.startsWith('chat:')?
+    +S.sel.projects.slice(5):null;
 }
 
 // Only use conversation titles already loaded for the drawer. Never mirror draft or message bodies.
@@ -376,11 +378,13 @@ function drawerThreads(projects){
     <div class="slab"><span>${title}</span>${more}</div>
     ${list.map(t=>{
       const context=stamps.get(t.id)||'';
+      // 12-17 확정: 결과 그림이 있는 줄만 이름 뒤 작은 화살표, 누르면 줄 아래로 선과 그림(셋까지 + "+N")이 펼쳐진다.
+      const shots=typeof pjShots==='function'?pjShots(t,3):'', ro=!!(shots&&S.drRes&&S.drRes[t.id]);
       const status=t.raw.pending_app?'반영 대기':({mine:'내 차례',run:'진행 중'})[t.s], dot=!t.raw.pending_app&&status;
       return `<button type="button" class="dr-chat" data-act="thread" data-id="${t.id}" ${t.id===selected?'aria-current="page"':''}
-        title="${esc(t.t)}"><span class="dr-name">${esc(t.t)}</span>
+        title="${esc(t.t)}">${shots?`<span class="dr-name dr-nm"><span>${esc(t.t)}</span><span class="dr-res" data-act="drres" data-id="${t.id}" role="button" aria-expanded="${ro}" aria-label="결과 그림 ${ro?'접기':'펼치기'}">${ic('chev')}</span></span>`:`<span class="dr-name">${esc(t.t)}</span>`}
         ${context?`<span class="dr-context">${esc(context)}</span>`:''}
-        ${status?`<span class="dr-phase"${dot?` role="img" aria-label="${status}"><i class="${t.s}"></i>`:'>'+status}</span>`:''}</button>`;
+        ${status?`<span class="dr-phase"${dot?` role="img" aria-label="${status}"><i class="${t.s}"></i>`:'>'+status}</span>`:''}</button>${shots?`<div class="dr-shots${ro?' open':''}"><div>${shots}</div></div>`:''}`;
     }).join('')}
   </section>` : '';
   return {pins:group('고정됨',pinned),chats:group('채팅',recent,`<button data-act="history">${ic('clock')}대화 기록</button>`)};
@@ -388,7 +392,7 @@ function drawerThreads(projects){
 
 function drawerFooter(own,narrow){
   const session='<button type="button" class="session-link" data-act="composers" aria-haspopup="dialog" hidden></button>';
-  const compose=`<button class="ib plus" data-act="newtalk" aria-label="새 대화" title="새 대화 (N)">${ic('compose')}${narrow?'<span>새 대화</span>':''}</button>`;
+  const compose=`<button class="ib plus" data-act="newtalk" aria-label="새 대화" title="새 대화 (N)">${ic('drop')}</button>`;
   const gear=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.7 3.3a2.45 2.45 0 0 1 4.6 0 2.45 2.45 0 0 0 3.1 1.8 2.45 2.45 0 0 1 2.3 4 2.45 2.45 0 0 0 0 3.6 2.45 2.45 0 0 1-2.3 4 2.45 2.45 0 0 0-3.1 1.8 2.45 2.45 0 0 1-4.6 0 2.45 2.45 0 0 0-3.1-1.8 2.45 2.45 0 0 1-2.3-4 2.45 2.45 0 0 0 0-3.6 2.45 2.45 0 0 1 2.3-4 2.45 2.45 0 0 0 3.1-1.8Z" transform="translate(0 1.1)"/><circle cx="12" cy="12" r="3.2"/></svg>`;
   const settings=`<button aria-haspopup="dialog" class="ib${narrow?'':' gear-label'}" data-act="legacy" data-v="set" aria-label="설정" title="설정">${gear}${narrow?'':'<span>설정</span>'}</button>`;
   /* 824: 넓을 때 '새 대화'는 서랍 머리에 이미 있다(맥 서랍과 같게 아래는 설정 · 찾기). */

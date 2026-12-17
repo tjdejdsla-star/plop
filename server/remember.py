@@ -7,11 +7,11 @@ signature() 는 허락 요청을 "같은 종류"로 묶는 이름표를 만든�
 """
 from __future__ import annotations
 import oops  # c1-1210
-import os, re, shlex, time
+import os, re, shlex, threading, time
 from urllib.parse import urlparse
 
 SUBCMD = {"git", "npm", "npx", "pnpm", "yarn", "brew", "pip", "pip3", "uv", "gh", "docker", "cargo", "launchctl", "defaults", "open", "osascript"}
-NEVER = re.compile(r"(^|[\s;&|(])(rm|rmdir|unlink|sudo|shred|dd|mkfs|diskutil|chmod|chown|killall|pkill|kill)\b|\$\(|`|>\s*/dev/|\beval\b")
+NEVER = re.compile(r"(^|[\s;&|('\"])(rm|rmdir|unlink|sudo|shred|dd|mkfs|diskutil|chmod|chown|killall|pkill|kill)\b|\$\(|`|>\s*/dev/|\beval\b")
 SECRET = re.compile(r"secret|\.key\b|\.pem\b|\.env\b|credential|token|telegram\.json|oauth|\.ssh|\.cloudflared|password|passwd", re.I)
 HOST = re.compile(r"https?://([A-Za-z0-9.-]+)|[\w.-]+@([A-Za-z0-9.-]+):")
 
@@ -101,6 +101,19 @@ def _bash(cmd, kind):
     return sig[:300]
 
 
+# 1.7 옛 이름표가 이 프로그램 이름뿐이면 무엇이든 돌릴 수 있어 대신 통과시키지 않는다(12-17 점검 중간)
+INTERP = {"python", "python3", "sh", "bash", "zsh", "node", "ruby", "perl", "osascript", "swift", "deno", "bun"}
+
+
+def old_ok(sig):
+    """옛 이름표(signature)로 기억한 허락을 아직 믿어도 되나: 인터프리터 하나만 가리키면 아니다."""
+    if not sig or ":" not in sig:
+        return bool(sig)
+    names = [n.strip().split(" ")[0] for n in sig.split(":", 1)[1].split("→")[0].split("+")]
+    # 보안 검토: 막을 이름을 세는 대신 믿을 이름만. 하위 명령이 있는 도구(git·npm 등, osascript 빼고)만 옛 이름표를 믿는다
+    return all(n in SUBCMD and n not in INTERP for n in names)
+
+
 def signature(tool_name, tool_input, kind, mac, work_dir):
     ti = tool_input if isinstance(tool_input, dict) else {}
     if mac or kind == "Mac에서 직접":
@@ -149,7 +162,15 @@ def missing(store, sigs):
     return [x for x in sigs or [] if x not in d]
 
 
+_LOCK = threading.RLock()   # touch·add·forget 이 같은 kv 를 통째로 고쳐 써서, 지운 허락이 되살아나던 것(12-17 점검 중간)
+
+
 def touch(store, sig):
+    with _LOCK:
+        _touch(store, sig)
+
+
+def _touch(store, sig):
     d = store.get("remembered") or {}
     hit = False
     for x in split(sig) if isinstance(sig, str) else list(sig or []):
@@ -163,20 +184,22 @@ def touch(store, sig):
 
 def add(store, sig, title, what, cat=None):
     """허락한 이름표를 기억한다. 이미 기억한 것은 그대로 둔다."""
-    d = store.get("remembered") or {}
-    for x in split(sig) if isinstance(sig, str) else list(sig or []):
-        if x not in d:
-            d[x] = {"title": title, "what": what[:160], "at": time.time(), "count": 0}
-            if cat:
-                d[x]["cat"] = cat
-    store.set("remembered", d)
+    with _LOCK:
+        d = store.get("remembered") or {}
+        for x in split(sig) if isinstance(sig, str) else list(sig or []):
+            if x not in d:
+                d[x] = {"title": title, "what": what[:160], "at": time.time(), "count": 0}
+                if cat:
+                    d[x]["cat"] = cat
+        store.set("remembered", d)
 
 
 def forget(store, sig=None):
-    d = {} if sig is None else (store.get("remembered") or {})
-    if sig is not None:
-        d.pop(sig, None)
-    store.set("remembered", d)
+    with _LOCK:
+        d = {} if sig is None else (store.get("remembered") or {})
+        if sig is not None:
+            d.pop(sig, None)
+        store.set("remembered", d)
 
 
 def listing(store):

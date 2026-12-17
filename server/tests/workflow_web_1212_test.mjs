@@ -22,7 +22,7 @@ const state=vm.createContext({S,D,location,history,addEventListener(){},wdApp:()
   SW:{cardsSig:'x',lists:{},loose:[]},cardsAll:()=>[{name:'p',threads:[
     {id:7,end:{job:41},phase:'new'}, {id:42,end:{job:7},phase:'done'},
     {id:10,phase:'run'},req(11,'hold:11'),{id:60,phase:'done'}]}],
-  LEGACY:[],render(){},lgFor(){},narClose(){},narOn:()=>false,settingsClose(){},ibLoad(){},nbPost(){},ORD:{mine:0,run:1}});
+  LEGACY:[],render(){},lgFor(){},narClose(){},narOn:()=>false,settingsClose(){},ibLoad(){},inboxReset(){},pjEnter(){},pjShow(){},nbPost(){},ORD:{mine:0,run:1}});
 const a=vm.runInContext([
  slice('// start workbench-navigation.js','// end workbench-navigation.js'),
  slice('// start decision-receipts.js','// end decision-receipts.js'),
@@ -33,21 +33,20 @@ const a=vm.runInContext([
  slice('function defSel(pg)', 'function pageHTML(id,m)'),
  slice('const dkey=d=>','\n'),
  slice('function workDismiss(){','function syncWorkLayer(){'),
- slice('function go(page,segment){','function freshFor('),
+ slice('function go(page,only){','function freshFor('),
  slice('function openKey(key){','var OH0='),
  slice('function hpKey(){','\n'),
- '({defSel,pendingRows,resultRows,recentResults,resultBadgeCount,work,homeResults,inboxItems,mineN,doneOf,openJobResult,openKey,openDone,hpKey,go,wbRoute})'
+ '({defSel,pendingRows,resultRows,turnResults,work,inboxItems,mineN,doneOf,openJobResult,openKey,openDone,hpKey,go,wbRoute})'
 ].join('\n'),state);
 D.inbox={pending:[req(21,'ask:13'),req(22,'ask:13'),req(23,'ask:15'),req(24,'ship:13')]};
 S.ib.new=[{id:7,project:'p',phase:'new',end:{job:41}},{id:7},req(21,'ask:13')];
 assert.equal(a.mineN(),3);
 assert.equal(a.inboxItems().asks.map(x=>x.id).join(), '14');
-assert.equal(a.inboxItems().news.length,1);
+assert.equal(a.resultRows().map(x=>x.id).join(),'7');
 assert.equal(a.work().map(x=>x.t.id).join(),'21,24,10');
-assert.match(a.homeResults(),/새 결과 1개/);
 layers.add('wd-task');
-a.go('inbox');assert.equal(S.inSeg,'mine');assert.equal(layers.has('wd-task'),false);
-a.go('inbox','new');assert.equal(S.inSeg,'new');assert.equal(a.defSel('inbox'),null);
+a.go('inbox');assert.equal(S.page,'inbox');assert.equal(layers.has('wd-task'),false);
+assert.equal(a.defSel('inbox'),null);
 a.openKey('done:7');assert.equal(S.stack.at(-1).id,'job:7');
 assert.equal(a.doneOf('job:7').t.id,42);assert.equal(a.doneOf('job:7').d.id,7);
 assert.equal(a.doneOf(7).jid,41);
@@ -55,24 +54,24 @@ assert.equal(a.doneOf('job:10').t,null);
 assert.equal(a.doneOf(60).jid,null);
 a.openDone(7);assert.equal(a.hpKey(),'done:41');
 a.openKey('done:999');assert.equal(S.stack.at(-1).id,'job:999');
-a.openKey('ask:14');assert.equal(S.inSeg,'mine');assert.equal(S.stack.at(-1).id,'14');
+a.openKey('ask:14');assert.equal(S.page,'inbox');assert.equal(S.stack.at(-1).id,'14');
+// 없앤 화면의 옛 주소는 프로젝트로 간다.
+a.openKey('today');assert.equal(S.page,'projects');assert.equal(S.stack.length,0);
+a.openKey('notif');assert.equal(S.page,'projects');
+a.openKey('notif:answer');assert.equal(S.page,'inbox');
 D.inbox.pending=[]; D.ibGen=1; D.asks=[];
-a.go('inbox');assert.equal(S.inSeg,'new');assert.equal(a.mineN(),0);
+a.go('inbox');assert.equal(a.mineN(),0);
 assert.equal(a.work().map(x=>x.t.id).join(),'10');
 S.on=true;
 a.go('workbench');assert.equal(location.hash,'#workbench');
 a.wbRoute.open(7);assert.equal(location.hash,'#workbench/thread/7');
 a.go('inbox');assert.equal(location.hash,'');
 location.hash='#open=job:7';
-a.go('inbox','new');assert.equal(location.hash,'#open=job:7');
+a.go('inbox');assert.equal(location.hash,'#open=job:7');
 // 대화 7의 새 결과는 작업 41이다. 작업 7은 별도 결과로 남아야 한다.
 D.done=[{id:41,title:'같은 제목'},{id:7,title:'같은 제목'},{id:41},{id:99},{id:10},{}];
 D.jobs=[{id:10}];
-const historyIds=()=>a.recentResults(a.resultRows()).map(d=>d.id).join();
-assert.equal(historyIds(),'7,99');
 S.ib.new=[];
-assert.equal(historyIds(),'41,7,99');
-assert.equal(a.resultBadgeCount(),0);
 assert.equal(a.mineN(),0);
 assert.equal(a.doneOf('job:99').d.id,99);
 assert.equal(a.doneOf('job:41').d.title,'같은 제목');
@@ -81,18 +80,14 @@ D.asks=[{id:7,kind:'올리기',job:{id:41,title:'같은 제목'}}];
 D.inbox={pending:[req(99,'ask:7')],result_jobs:[41,7]};
 S.ib.new=[{id:88,phase:'new',end:{job:41}}];
 assert.equal(a.resultRows().length,0);
-assert.equal(a.resultBadgeCount(),1);
-assert.equal(historyIds(),'7,99');
+assert.equal(a.turnResults().byRef.get('ask:7').id,41);
 a.openJobResult(41);
 assert.equal(S.stack.at(-1).id,'job:41');
 assert.equal(a.mineN(),1);
-D.inbox.pending=[]; S.ib.new=[];
-assert.equal(historyIds(),'7,99'); // 대화 밖에서 온 올리기도 같은 규칙
-D.asks=[];
-assert.equal(historyIds(),'41,7,99');
+D.inbox.pending=[]; S.ib.new=[]; D.asks=[];
 D.mine=[{id:'m7',job:99}];
 D.inbox.pending=[req(41,'mine:m7'),req(99,'job:7')];
-assert.equal(historyIds(),'41');
+assert.equal([...a.turnResults().held].join(),'99,7');
 D.inbox.pending=[{...req(41,'memo:7'),end:{job:41}}];
-assert.equal(historyIds(),'41,7,99');
+assert.equal(a.turnResults().held.size,0);
 console.log('workflow_web OK');

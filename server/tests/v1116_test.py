@@ -24,7 +24,7 @@ with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' % (sys.executable, HERE))
 os.chmod(tmp + "/claude", 0o755)
 ok_n = 0
-HENV = dict(os.environ, HUB_URL=BASE, HOME=tmp + "/home", PYTHONDONTWRITEBYTECODE="1")
+HENV = dict(os.environ, HUB_URL=BASE, HOME=tmp + "/home", PYTHONDONTWRITEBYTECODE="1", CLAUDE_CODE_ENTRYPOINT="cli")   # 터미널 세션처럼 (데스크톱 앱 세션은 4-2)
 HENV.pop("PLOP_INSIDE", None)
 
 
@@ -154,6 +154,49 @@ try:
     p.kill()
     p.wait()
     check("세션이 닫히면 카드가 거둬진다", wait_for(lambda: not any(a["id"] == c["id"] for a in asks()), 45))
+
+    print("4-2. 그 세션 쪽 창에서 먼저 답하면 카드를 거둔다 (ask-gone-1217)")
+    import sqlite3
+    tr = tmp + "/transcript.jsonl"
+    use = lambda i, cmd: json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": i, "name": "Bash", "input": {"command": cmd}}]}}) + "\n"
+    res = lambda i: json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": i, "content": "ok"}]}}) + "\n"
+    with open(tr, "w") as f:
+        f.write(use("tu0", "make app") + res("tu0") + use("tu1", "make app"))   # 앞서 같은 명령은 이미 끝남, tu1 이 지금 묻는 것
+    p = start_hook("Bash", {"command": "make app"}, extra={"transcript_path": tr})
+    c = wait_for(lambda: next((a for a in asks() if a.get("src")), None))
+    time.sleep(6)
+    check("앞서 끝난 같은 명령의 결과로는 거두지 않는다", c is not None and p.poll() is None and any(a["id"] == c["id"] for a in asks()))
+    with open(tr, "a") as f:
+        f.write(res("tu1")[:20])
+        f.flush()
+        time.sleep(1)
+        f.write(res("tu1")[20:])   # 반쯤 써진 줄도 견딘다
+    code, out = done(p, 20)
+    note = lambda i: sqlite3.connect(tmp + "/data/hub.db").execute("SELECT status, note FROM asks WHERE id=?", (i,)).fetchone()
+    check("그 세션에서 도구가 돌면 훅이 조용히 끝나고 카드가 바로 거둬진다", code == 0 and out is None and not any(a["id"] == c["id"] for a in asks()))
+    check("지우지 않고 '그 세션 쪽에서 먼저 답함'으로 남는다", note(c["id"]) == ("expired", "그 세션 쪽에서 먼저 답함"))
+    desk = dict(HENV, CLAUDE_CODE_ENTRYPOINT="claude-desktop")
+    with open(tr, "a") as f:
+        f.write(use("tu2", "make lint"))
+    n0 = len(asks())
+    t0 = time.time()
+    p = start_hook("Bash", {"command": "make lint"}, extra={"transcript_path": tr}, environ=desk)
+    time.sleep(3)
+    with open(tr, "a") as f:
+        f.write(res("tu2"))
+    code, out = done(p, 20)
+    check("데스크톱 앱 세션: 그 앱에서 곧 답하면 카드를 아예 올리지 않는다", (code, out) == (0, None) and len(asks()) == n0 and time.time() - t0 < 15)
+    with open(tr, "a") as f:
+        f.write(use("tu3", "make lint"))
+    t0 = time.time()
+    p = start_hook("Bash", {"command": "make lint"}, extra={"transcript_path": tr}, environ=desk)
+    time.sleep(8)
+    check("데스크톱 앱 세션: 기다리는 동안은 카드가 없다", p.poll() is None and not any(a.get("src") for a in asks()))
+    c = wait_for(lambda: next((a for a in asks() if a.get("src")), None), 30)
+    check("데스크톱 앱 세션: 20초 지나도 기다리면 그때 카드가 뜬다", c is not None and time.time() - t0 >= 19)
+    call("/ask/%d" % c["id"], {"allow": True})
+    check("그 카드에서 허용하면 허용이 간다", done(p)[1]["hookSpecificOutput"]["decision"]["behavior"] == "allow")
+
     cfg = json.load(open(tmp + "/data/config.json"))
     cfg["outside_asks"] = False
     json.dump(cfg, open(tmp + "/data/config.json", "w"), ensure_ascii=False)

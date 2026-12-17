@@ -60,7 +60,11 @@ cases = [
     ("xcodebuild -scheme X build 2>&1 | tail -20", True),
     ("timeout 120 xcodebuild test 2>&1 | grep -E 'FAIL|PASS' | head", True),
     ("S=ABC; xcrun simctl io $S screenshot %s/플롭-9-후/a.png" % D, True),
-    ("cd %s && node tools/appshot.mjs %s/플롭-9 후 '홈 화면' web x.html 2>&1 | tail -3" % (WS, D), True),
+    ("cd %s && node %s/tools/appshot.mjs %s/플롭-9 후 '홈 화면' web x.html 2>&1 | tail -3" % (WS, HERE, D), True),
+    # 12-17 점검: 사본 안 tools/ 는 AI 가 고칠 수 있어 밖에서 돌리지 않는다. 지시문처럼 plop 의 절대 경로만
+    ("node %s/tools/x.mjs" % WS, False),
+    ("NODE_OPTIONS=--require=/tmp/a.js node %s/tools/appshot.mjs a" % HERE, False),
+    ("PATH=/tmp:$PATH; node %s/tools/appshot.mjs a" % HERE, False),
     ("xcodebuild build > build.log 2>&1", True),
     ("xcrun simctl boot X 2>/dev/null", True),
     ("xcodebuild build > /tmp/b.log 2>&1", False),

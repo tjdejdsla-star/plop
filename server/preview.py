@@ -236,7 +236,7 @@ def _cdp_cookies():
         os.remove(port_file)
     except OSError:
         pass
-    p = subprocess.Popen([c, "--headless=new", "--user-data-dir=" + pd, "--remote-debugging-port=0", "--no-first-run",
+    p = subprocess.Popen([c, "--headless=new", "--use-mock-keychain", "--user-data-dir=" + pd, "--remote-debugging-port=0", "--no-first-run",
                           "--no-default-browser-check", "about:blank"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, start_new_session=True)
     try:

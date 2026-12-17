@@ -106,6 +106,14 @@ try:
             break
         time.sleep(0.1)
     check("자리가 모두 돌아옴", not lk.hs, lk.hs)
+
+    class Out(link._LanHandler):         # 부른 쪽 주소만 바꿔 진짜 문을 지나게
+        def _talk(self, *a):
+            seen.append(self.client_address[0])
+    for ip, ok in (("8.8.8.8", False), ("192.168.0.9", True), ("100.73.1.2", True)):
+        seen, (a, b) = [], socket.socketpair()
+        Out(a, (ip, 5), lk.lan_server)
+        check("%s 은 %s" % (ip, "받음" if ok else "안 받음"), bool(seen) == ok and not lk.hs)
 finally:
     lk.shutdown()
 print("모두 통과")

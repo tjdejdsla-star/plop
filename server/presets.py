@@ -93,9 +93,12 @@ def apply(d, pre):
     return d
 
 
-def after(worker, out, pre):
-    """맡긴 일마다 모델·노력을 묶음대로."""
+def after(worker, out, pre, engine=None):
+    """맡긴 일마다 모델·노력을 묶음대로. 사용자가 다른 AI(engine)를 골랐으면 손대지 않는다:
+    묶음의 AI 로 다시 바꿔 버리던 것(12-17 점검 중간)."""
     if not (pre.get("model") or pre.get("effort")):
+        return
+    if engine and pre.get("engine") and engine != pre["engine"]:
         return
     ids = [p.get("id") for p in (out.get("parts") or []) if isinstance(p, dict) and isinstance(p.get("id"), int)]
     q = out.get("quick") if isinstance(out.get("quick"), dict) else {}

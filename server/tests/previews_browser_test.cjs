@@ -79,7 +79,7 @@ for(const width of [1440,390,980]){
  try{
  const $=selector=>page.locator('#wd '+selector+':visible').first();
  const button=(a,id)=>$('[data-act="'+a+'"]'+(id?'[data-id="'+id+'"]':''));
- await page.locator('#wd :is(.bell,.tb-bell) em:visible').first().waitFor();
+ await page.locator('#wd .stg-tools [data-act="talk"]:visible').first().waitFor();
  await page.waitForTimeout(680);
  assert.equal(await page.evaluate(()=>window.bootCheck),true,'live boot must hide mock controls before application code');
  assert.equal(await page.locator('body>.stage').isVisible(),true);
@@ -97,6 +97,7 @@ for(const width of [1440,390,980]){
  const mode=await page.locator('#wd .dr').first().evaluate(el=>getComputedStyle(el).colorScheme);
  assert.equal(mode,dark?'dark':'light');
  if(width<=900){await $('.dr-more').click();await page.waitForTimeout(420)}
+ if(width<=900){
  const fold=$('.dr .tw');
  await fold.waitFor();
  const bounds=await fold.evaluate(btn=>{
@@ -105,6 +106,7 @@ for(const width of [1440,390,980]){
     return [g.right<=a.left+0.1,r.top<=a.top+0.1,r.bottom>=a.bottom-0.1];
  });
  assert(bounds.every(Boolean),JSON.stringify(bounds));
+ }
  await $('.dr [data-act="page"][data-v="workbench"]').click();
  await load();
  await page.waitForTimeout(520);

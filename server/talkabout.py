@@ -142,13 +142,17 @@ def install(store, worker, routes, bad, max_upload=None):
         if not j:
             return None
         text = str(text).strip()
+        # 상태가 그대로일 때만 바꾼다: 두 곳에서 같이 이어 시키면 앞 지시가 사라지던 것(12-17 점검 중간)
         if j["status"] == "done" or (carryon.has_result(j) and not j.get("followup")):   # 1.16.4: 이어 하다 멈춘 끝낸 일도
-            m = store.q("SELECT MIN(pos) m FROM jobs WHERE status IN ('planning','queued')")[0]["m"]
-            pos = (m if m is not None else (j["pos"] or 0)) - 1
-            plan = store.append_followup_plan(j, text=text)
-            store.update_job(j["id"], status="queued", step=1, error=None, followup=text, pos=pos, plan=plan)
+            if not store.requeue_followup(j, text, error=None):
+                return None
         elif j["status"] == "queued" and j.get("followup"):   # 아직 시작 전인 이어 시키기가 있으면 덧붙인다
-            store.update_job(j["id"], followup=j["followup"] + "\n" + text)
+            with store.lock:   # 그사이 일이 시작됐으면 덧붙이지 않는다(덧붙인 말이 읽히지 않던 것)
+                hit = store.db.execute("UPDATE jobs SET followup=? WHERE id=? AND status='queued' AND followup=?",
+                                       (j["followup"] + "\n" + text, j["id"], j["followup"])).rowcount
+            if not hit:
+                return None
+            store.changed()
         else:
             return None   # 하는 중이거나 멈춘 일: 새 일로 (쪽지를 붙여)
         store.note(j["id"], "결과를 놓고 한 대화에서 이어서 시켰어요: " + text[:200], quiet=True)

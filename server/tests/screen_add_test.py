@@ -43,7 +43,7 @@ def preview(src, width, tmp):
     content = html.escape(src + "\n<script>" + script + "</script>", quote=True)
     page.write_text('<!doctype html><meta charset="utf-8"><iframe width="%d" height="844" '
                     'srcdoc="%s"></iframe>' % (width, content), encoding="utf-8")
-    run = subprocess.run([CHROME, "--headless=new", "--no-first-run", "--mute-audio",
+    run = subprocess.run([CHROME, "--headless=new", "--use-mock-keychain", "--no-first-run", "--mute-audio",
                           "--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND",
                           "--user-data-dir=" + str(tmp / "profile"), "--window-size=%d,880" % width,
                           "--virtual-time-budget=3600", "--dump-dom", page.as_uri() + "#demo"],

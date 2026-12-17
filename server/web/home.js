@@ -1,7 +1,7 @@
 function railW(w){ return Math.round(clamp(284,w*.28,354)); }
 function homeHTML(m){
   const items=work(), mine=items.filter(({t})=>t.s==='mine'), run=items.filter(({t})=>t.s==='run');
-  const asks=looseAsks(mine.map(x=>x.t)), messages=inboxMessages().cards.length;
+  const asks=looseAsks(mine.map(x=>x.t)), messages=inboxMessages().length;
   const total=mine.length+asks.length+messages;
   const messageLink=messages?'<button class="wr home-messages" data-act="page" data-v="inbox"><span>확인할 메시지 '+messages+'개</span>'+ic('chev')+'</button>':'';
   const idle=!total&&!run.length?'<p class="home-idle">현재 진행 중인 일이 없어요.</p>':'';
@@ -26,7 +26,7 @@ function homeHTML(m){
   const recent=visible.filter(({t})=>!t.raw?.pending_app&&t.raw?.phase!=='apply'&&['new','end'].includes(t.s))
     .sort((a,b)=>(b.t.raw?.updated||0)-(a.t.raw?.updated||0)).slice(0,20);
   const stamps=conversationStamps(recent.map(x=>x.t.raw));
-  const recentHTML=recent.map(({p,t})=>'<button class="wr" data-act="thread" data-id="'+esc(t.id)+'"><span class="mk">'+markOf(t)+'</span><span class="tx"><b>'+esc(t.t)+'</b><small>'+esc([PN(p.n),stamps.get(t.id)].filter(Boolean).join(' · '))+'</small></span><time>'+esc(wbStamp(t.raw?.updated))+'</time></button>').join('');
+  const recentHTML=recent.map(({p,t})=>'<button class="wr" data-act="thread" data-id="'+esc(t.id)+'"><span class="mk">'+markOf(t)+'</span><span class="tx"><b>'+esc(t.t)+'</b><small>'+esc([PN(p.n),stamps.get(t.id)].filter(Boolean).join(' · '))+'</small></span></button>').join('');
   const history=active&&recentHTML?`<details class="home-history" ${S.historyOpen?'open':''}><summary>최근 대화</summary>${recentHTML}</details>`:recentHTML;
   const turn=total?'<button class="home-turn" data-act="page" data-v="inbox" aria-label="내 차례 '+total+'개"><span>내 차례</span><b>'+total+'</b>'+ic('chev')+'</button>':'';
   if(typeof window!=='undefined'){

@@ -53,20 +53,35 @@ def _gitopts(words):
     return out
 
 
+# 만들거나 바꾸는 것 없이 읽기만 하는 명령 줄. 이때만 "저장소가 없음"을 믿는다(만들면서 돌리면 물어볼 때와 달라진다)
+# diff 는 저장소 밖에서도 돌아 뺀다. 자리는 셸이 펼치거나 따옴표로 달라질 글자가 없는 것만
+READS = re.compile(r"\s*(?:(?:readlink|ls|cat|head|tail|wc|stat|echo|pwd)(?=\s|$)|(git)\s+-C\s+(?:~/)?[\w./][\w./-]*\s+(?:log|status|show|rev-parse)(?=\s|$)(?!.*-[\"'-]*o)).*", re.S)
+
+
+def _reads(cmd):
+    cmd = re.sub(r"2>\s*(?:&1|/dev/null)(?=$|[\s;&|])", "", cmd)
+    if re.search(r"[$`<>(){}\\*?\[\]]", cmd):   # 속에서 또 돌리거나 셸이 펼치는 꼴
+        return False
+    got = [READS.fullmatch(x) for x in re.split(r"[;&|\n]+", cmd) if x.strip()]   # 따옴표 속 ; 도 나눠 본다: 조각이 늘 뿐 빠지지 않는다
+    return all(got) and sum(bool(m[1]) for m in got) == 1
+
+
 def _git(here, opts):
-    """git 이 저절로 돌릴 수 있는 것: 훅 파일들과 설정 글(별명·diff 도구·textconv). → (훅 자리 목록, 설정 글, 앞 옵션을 따라가지 못했나)"""
-    where = here
+    """git 이 저절로 돌릴 수 있는 것: 훅 파일들과 설정 글(별명·diff 도구·textconv). → (훅 자리 목록, 설정 글, 앞 옵션을 따라가지 못했나: "none" 은 git 이 저장소가 없다고 답함)"""
+    where, said = here, []
     for a, b in zip(opts, opts[1:]):
         if a == "-C":
             where = os.path.join(where, b)
     def ask(*a):
         try:
-            return subprocess.run(["git", *opts, *a], cwd=here, capture_output=True, text=True, errors="replace", timeout=3).stdout
+            r = subprocess.run(["git", *opts, *a], cwd=here, capture_output=True, text=True, errors="replace", timeout=3, env=dict(os.environ, LC_ALL="C"))
+            said.append(r.stderr)
+            return r.stdout
         except (OSError, ValueError, subprocess.SubprocessError):
             return ""
     got = ask("rev-parse", "--git-path", "hooks").strip()
     d = os.path.join(where, got or ".git/hooks")
-    return [os.path.join(d, f) for f in sorted(os.listdir(d)) if not f.endswith(".sample")] if os.path.isdir(d) else [], ask("config", "--list"), bool(opts) and not got
+    return [os.path.join(d, f) for f in sorted(os.listdir(d)) if not f.endswith(".sample")] if os.path.isdir(d) else [], ask("config", "--list"), bool(opts) and not got and ("none" if re.match(r"fatal: (?:not a git repository|cannot change to)", "".join(said[:1])) else "?")
 
 
 def _unroll(m):
@@ -173,7 +188,7 @@ def _files(cmd, wd, was=None, st=None):
             if (here, *opts) not in seen:
                 seen.add((here, *opts))
                 hooks, conf, lost = _git(here, opts)
-                dark = dark or lost
+                dark = dark or bool(lost) and not (lost == "none" and not st["deep"] and _reads(cmd))
                 out.append(conf)
                 if st["deep"] < 3:   # 설정에 적힌 프로그램이 스크립트면 그 속도
                     st["deep"] += 1
@@ -199,7 +214,8 @@ def _front():
     try:
         a = subprocess.run(["/usr/bin/lsappinfo", "front"], capture_output=True, text=True, timeout=3).stdout.strip()
         got = subprocess.run(["/usr/bin/lsappinfo", "info", "-only", "bundleid", a], capture_output=True, text=True, timeout=3).stdout
-        return "".join(re.findall(r'bundleID="([^"]*)"', got))   # 나머지 글에 "signalled" 가 있어 늘 Signal 앱으로 보였다
+        ids = re.findall(r'(?:bundleID|CFBundleIdentifier)"?\s*=\s*"([^"]+)"', got)   # 나머지 글에 "signalled" 가 있어 늘 Signal 앱으로 보였다
+        return ids[0] if ids else "?" if got.strip() else ""   # ?: 무엇이 앞에 있는지 못 읽음 → 묻는다
     except (OSError, subprocess.SubprocessError):
         return ""
 
@@ -261,7 +277,9 @@ def posts(name, ti, data, wd=None, job=None):
 
 
 def _unsaid(cmd):
-    """grep·rg 에 찾을 말로 적힌 글은 돌지 않으므로 뺀 명령. 낱말로 못 나누면 그대로."""
+    """grep·rg 에 찾을 말로 적힌 글은 돌지 않으므로 뺀 명령. 낱말 나누기가 셸과 달라질 수 있는 꼴이면 그대로 둔다."""
+    if re.search(r"[#\n\r]|<<|\$['\"(]|`", cmd):
+        return cmd
     try:
         lex = shlex.shlex(cmd, posix=True, punctuation_chars=";|&<>()\n")
         lex.whitespace_split, lex.commenters, lex.whitespace = True, "", " \t\r"
@@ -283,24 +301,26 @@ def _unsaid(cmd):
 
 
 def sends(cmd, wd=None, job=None, front=_front):
-    """이 명령이 메일·메신저로 보낼 수 있으면 True."""
+    """이 명령이 메일·메신저로 보낼 수 있으면 "send", 보내는 것은 안 보이지만 속을 다 못 봤으면 "dark", 아니면 False.
+    둘 다 참이라 묻는 것은 같고, 카드 글만 갈린다(속을 못 본 것을 '보내기'라고 하지 않으려고)."""
     cmd = str(cmd or "")
     if len(cmd) > LONG:
-        return True
+        return "dark"
     inside, dark, here = _files(cmd, wd, _cwd.get(job))
     if job and re.search(r"\bcd\b", cmd):
         _cwd[job] = here
-    if dark or BLIND.search(cmd) and BLIND.search(_unsaid(cmd)):
-        return True
+    dark = "dark" if dark else False
+    if BLIND.search(cmd) and BLIND.search(_unsaid(cmd)):
+        return "send"
     text = cmd + "\n" + inside
     told = re.search(r"\btell\b|Application\s*\(", text) and TOLD.search(text)
     if told and re.compile(r"\bsend\b", re.I).search(text, told.end()) and not LOOK.match(cmd):
-        return True
+        return "send"
     if not DRIVE.search(text):
-        return bool(re.search(r"\bsmtplib\b|\bnodemailer\b|\bsendmail\b|\bshortcuts\s+run\b", inside))
+        return "send" if re.search(r"\bsmtplib\b|\bnodemailer\b|\bsendmail\b|\bshortcuts\s+run\b", inside) else dark
     hit = bool(APPS.search(text))
     if hit and job:
         _touched[job] = True
     if hit:
-        return bool(ACT.search(text))
-    return bool(PRESS.search(text) and (_touched.get(job) or BUNDLES.search(front())))
+        return "send" if ACT.search(text) else dark
+    return "send" if PRESS.search(text) and (_touched.get(job) or front() == "?" or BUNDLES.search(front())) else dark

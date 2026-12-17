@@ -31,7 +31,7 @@ cs, on = livepush.snapshot({"jobs": [queued, run], "asks": []}, active_ids={9})
 check("일꾼이 돌리는 일은 상태가 queued 여도 하는 중", on and cs["activeCount"] == 1 and cs["jobTitle"] == "사용량 부족 대응")
 check("지금 단계와 단계 수", cs["stepTitle"] == "주의 만들기" and cs["stepCurrent"] == 2 and cs["stepTotal"] == 3)
 check("AI 갈래", cs["agentName"] == "claude")
-cs, on = livepush.snapshot({"jobs": [], "asks": [{"say": "Mac 에서 허용할까요", "status": "pending"}]})
+cs, on = livepush.snapshot({"jobs": [], "asks": [{"say": "Mac 에서 허용할까요", "status": "pending"}], "inbox": {"count": 1}})
 check("확인만 있으면 띄우지 않음(알림이 따로 감, 12-03)", not on and cs["phase"] == "waitingAsk" and cs["askCount"] == 1)
 
 check("토큰 없으면 안 보냄", L.tick({"jobs": [run], "asks": []}) is False and not sent)

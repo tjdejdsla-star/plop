@@ -48,7 +48,7 @@ for(const width of (process.env.WIDTHS||'390,1440,768,320').split(',').map(Numbe
  const $=selector=>page.locator('#wd '+selector+':visible').first();
  const button=(a,id)=>$('[data-act="'+a+'"]'+(id?'[data-id="'+id+'"]':''));
 
- await page.locator('#wd :is(.bell,.tb-bell) em:visible').first().waitFor();
+ await page.locator('#wd .stg-tools [data-act="talk"]:visible').first().waitFor();
  await page.waitForTimeout(520);
  const wait=n=>page.waitForTimeout(n);
  const shot=n=>page.screenshot({path:out+'/'+n+'-'+width+'.png'});

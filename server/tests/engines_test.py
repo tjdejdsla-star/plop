@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """엔진 바꿔 끼우기, 메신저, 조작판, 바깥 알림 통로 시험 (가짜 프로그램과 가짜 모델 서버로):  python3 tests/engines_test.py"""
 import json, os, re, subprocess, sys, tempfile, threading, time, urllib.request, urllib.error
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 os.environ.setdefault("HUB_RAM_GATE", "0")   # 시험은 이 컴퓨터의 램 사정과 상관없이 돈다 (램 문지기 시험은 ram_test.py)
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 

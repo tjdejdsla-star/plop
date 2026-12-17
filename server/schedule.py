@@ -400,7 +400,7 @@ class Scheduler:
         if not r:
             return None
         nxt = r["next"]
-        if status == "on" and r["status"] == "paused":   # 다시 켤 때: 지나간 차례는 건너뛰고 다음 차례부터
+        if status == "on" and r["status"] in ("paused", "cancelled"):   # 다시 켤 때: 지나간 차례는 건너뛰고 다음 차례부터
             rule = json.loads(r["rule"] or "{}")
             if rule.get("type") != "once" and (not nxt or nxt <= time.time()):
                 n = when.next_after(rule, self.now())
@@ -497,11 +497,20 @@ class Scheduler:
         if _C_LIST.match(t):
             return self.list_text()
         m = _C_CANCEL_ALL.match(t)
-        if m:
-            rows = [r for r in self.rows() if r["kind"] != "daily"]
+        if m:   # 일정(event)은 빼고, 한 번 더 말해야 지운다. 지운 것도 "N번 예약 다시 켜 줘"로 살린다(12-17 점검 중간)
+            rows = [r for r in self.rows() if r["kind"] != "daily" and not (json.loads(r["rule"] or "{}") or {}).get("event")]
+            if not rows:
+                return "지울 예약이 없어요."
+            ids = sorted(r["id"] for r in rows)
+            asked = self.store.get("sched_cancel_all", None) or {}
+            if asked.get("ids") != ids or time.time() - float(asked.get("at") or 0) > 180:
+                self.store.set("sched_cancel_all", {"ids": ids, "at": time.time()})
+                return "예약 %d개(%s)를 모두 지울까요? 맞으면 \"예약 다 취소\"를 한 번 더 말해 주세요. 일정은 그대로 둬요." % (
+                    len(ids), ", ".join("%d번" % i for i in ids[:8]) + (" 등" if len(ids) > 8 else ""))
+            self.store.set("sched_cancel_all", None)
             for r in rows:
                 self.set_status(r["id"], "cancelled")
-            return "예약 %d개를 모두 지웠어요." % len(rows) if rows else "지울 예약이 없어요."
+            return "예약 %d개를 모두 지웠어요. 하나를 살리려면 \"%d번 예약 다시 켜 줘\"라고 해 주세요." % (len(ids), ids[0])
         m = _C_CANCEL_N.match(t)
         if m:
             return self._do(int(m.group(1) or m.group(2)), "cancel")
@@ -527,9 +536,13 @@ class Scheduler:
     def _do(self, sid, act):
         """번호로 고른 예약에 한 가지를 한다. 돌려주는 것: 답할 글."""
         r = self.row(sid)
-        if not r or r["status"] not in ("on", "paused", "missed"):
+        if not r or r["status"] not in ("on", "paused", "missed") + (("cancelled",) if act == "resume" else ()):
             return "%d번 예약은 없어요.\n%s" % (sid, self.list_text())
         name = lambda: "%d번 예약(%s)" % (sid, "하루 정리" if r["kind"] == "daily" else rules.tidy(r["text"]))
+        ev = (json.loads(r["rule"] or "{}") or {}).get("event")
+        if ev and act == "cancel":      # 사람이 가는 약속(keep.py 가 적은 일정)은 예약이 아니라 일정이라고 부른다
+            self.set_status(sid, "cancelled")
+            return "일정(%s)을 지웠어요." % ev.get("title")
         if act == "cancel":
             self.set_status(sid, "cancelled")
             return name() + "을 지웠어요."
@@ -563,12 +576,23 @@ class Scheduler:
         """한 번 살핀다: 때가 된 예약 돌리기, 예약한 물음의 답 전하기, 메신저로 온 말 받기, 오래된 줄 치우기."""
         self.store.agent_touch(AGENT, "플롭")
         now = time.time()
+        # 줄 하나·단계 하나가 예외를 내도 뒤 예약·메신저 받기가 계속 돈다(12-17 점검 중간)
         for r in self.rows("status='on' AND next IS NOT NULL AND next<=?", (now,)):
-            self._due(r, now)
-        self._forward()
-        self._wrap_quiet()   # sched2-1211(479)
-        self._ask_timeout()   # sched2-1211(499)
-        self._inbox()
+            try:
+                self._due(r, now)
+            except Exception as e:
+                sys.stderr.write("[hub] schedule row: %s\n" % type(e).__name__)
+                try:   # 같은 줄이 다음 차례에도 맨 앞에서 막지 않게 멈춰 둔다
+                    self.store.x("UPDATE sched SET status='paused', last_note=?, updated=? WHERE id=? AND status='on'",
+                                 ("돌리다 오류가 나 멈춰 뒀어요(%s)" % type(e).__name__, now, r["id"]))
+                    self.store.changed()
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
+        for step in (self._forward, self._wrap_quiet, self._ask_timeout, self._inbox):   # sched2-1211(479·499)
+            try:
+                step()
+            except Exception as e:
+                sys.stderr.write("[hub] schedule %s: %s\n" % (step.__name__, type(e).__name__))
         self.store.x("DELETE FROM sched WHERE status IN ('done','cancelled','missed') AND updated<? AND (status='cancelled' OR rule NOT LIKE '%\"event\"%' OR updated<?)",
                      (now - KEEP_DAYS * 86400, now - 400 * 86400))   # 일정은 지난 뒤에도 달력에 남는다
 
@@ -1072,32 +1096,42 @@ class Scheduler:
         """메신저에서 플롭에게 쓴 말과 누른 보기를 받는다."""
         after = self.store.get("sched_inbox", 0) or 0
         for m in self.store.q("SELECT * FROM msgs WHERE agent=? AND dir='out' AND id>? ORDER BY id LIMIT 20", (AGENT, after)):
-            self.store.set("sched_inbox", m["id"])
-            text = (m["text"] or "").strip()
-            hit = None
-            if m["reply_to"]:
-                hit = next((r for r in self.rows("status='missed'") if (json.loads(r["last_ref"] or "{}") or {}).get("ask") == m["reply_to"]), None)
-            if hit:
-                if text.startswith("지금"):
-                    self.fire(hit, manual=True)
-                    self.store.x("UPDATE sched SET status='done', updated=? WHERE id=?", (time.time(), hit["id"]))
-                    self.store.msg_send(AGENT, "\"%s\"을 지금 시작했어요." % rules.tidy(hit["text"]), label="플롭", level=5)   # 내 답에 대한 대답: 울리지 않음 (플롭-246)
-                else:
-                    self.store.x("UPDATE sched SET status='cancelled', last_note='놓친 뒤 넘어감', updated=? WHERE id=?", (time.time(), hit["id"]))
-                    self.store.msg_send(AGENT, "넘어갔어요.", label="플롭", level=5)
-                self.store.changed()
-                continue
-            if m["reply_to"] and self._reply_hook(m):   # 다른 조각이 낸 물음(제안의 '적용할까요?' 등)의 답은 그 조각이 받는다
-                continue
-            if not text:
-                continue
-            got = self.handle(text, "hub")
-            rest = got["rest"] if got else text
-            if got:
-                self.store.msg_send(AGENT, got["say"], label="플롭", level=5)
-            if rest:   # 예약 말이 아닌 것은 보통 부탁으로 넣는다 (예약은 위에서 이미 적었으니 원래 문으로)
-                self.capture(rest, "hub", "auto", None, att="")
-                self.store.msg_send(AGENT, "받았어요. 대화와 일 목록에서 이어 갈게요.", label="플롭", level=5)
+            self.store.set("sched_inbox", m["id"])   # 위치는 먼저 올린다(같은 말이 두 번 일이 되지 않게). 대신 실패하면 알린다
+            try:
+                self._inbox_one(m)
+            except Exception as e:   # 처리 중 예외로 말이 조용히 사라지던 것(12-17 점검 중간)
+                sys.stderr.write("[hub] schedule inbox: %s\n" % type(e).__name__)
+                try:
+                    self.store.msg_send(AGENT, "방금 보낸 말을 받지 못했어요. 한 번 더 보내 주세요.", label="플롭", level=4)
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
+
+    def _inbox_one(self, m):
+        text = (m["text"] or "").strip()
+        hit = None
+        if m["reply_to"]:
+            hit = next((r for r in self.rows("status='missed'") if (json.loads(r["last_ref"] or "{}") or {}).get("ask") == m["reply_to"]), None)
+        if hit:
+            if text.startswith("지금"):
+                self.fire(hit, manual=True)
+                self.store.x("UPDATE sched SET status='done', updated=? WHERE id=?", (time.time(), hit["id"]))
+                self.store.msg_send(AGENT, "\"%s\"을 지금 시작했어요." % rules.tidy(hit["text"]), label="플롭", level=5)   # 내 답에 대한 대답: 울리지 않음 (플롭-246)
+            else:
+                self.store.x("UPDATE sched SET status='cancelled', last_note='놓친 뒤 넘어감', updated=? WHERE id=?", (time.time(), hit["id"]))
+                self.store.msg_send(AGENT, "넘어갔어요.", label="플롭", level=5)
+            self.store.changed()
+            return
+        if m["reply_to"] and self._reply_hook(m):   # 다른 조각이 낸 물음(제안의 '적용할까요?' 등)의 답은 그 조각이 받는다
+            return
+        if not text:
+            return
+        got = self.handle(text, "hub")
+        rest = got["rest"] if got else text
+        if got:
+            self.store.msg_send(AGENT, got["say"], label="플롭", level=5)
+        if rest:   # 예약 말이 아닌 것은 보통 부탁으로 넣는다 (예약은 위에서 이미 적었으니 원래 문으로)
+            self.capture(rest, "hub", "auto", None, att="")
+            self.store.msg_send(AGENT, "받았어요. 대화와 일 목록에서 이어 갈게요.", label="플롭", level=5)
 
 
 # ------------------------------------------------------------ 서버에 붙이기
@@ -1112,9 +1146,13 @@ def install(store, worker, routes, bad, tick=None):
     def capture(text, src, mode="auto", want=None, att="", **kw):
         """kw: 다른 조각이 더한 이름 붙은 값(같이 묻기의 many 등). 손대지 않고 그대로 넘긴다."""
         got = None
-        if src != "schedule" and not kw.get("many"):   # 여러 AI 에게 같이 묻는 말은 예약으로 읽지 않는다
+        if src not in ("schedule", "signal") and not kw.get("many"):   # 여러 AI 에게 같이 묻는 말은 예약으로 읽지 않는다
+            # 바깥 글(메일·웹훅)에 든 줄이 사람 없이 돌 예약이 되지 않게: 신호로 온 일과 바깥 글 구분선 안은 예약으로 읽지 않는다(12-17 점검 높음 16)
+            mine = str(text).split("\n----- 바깥 글 -----\n")[0]
             try:
-                got = sch.handle(text, src, want, att)
+                got = sch.handle(mine, src, want, att)
+                if got and mine != str(text):
+                    got["rest"] = "\n".join(x for x in (got["rest"], str(text)[len(mine):].strip()) if x)
             except Exception as e:    # 예약 읽기가 잘못돼도 부탁은 그대로 받는다
                 sys.stderr.write("[hub] schedule handle: %s\n" % type(e).__name__)
         if not got:

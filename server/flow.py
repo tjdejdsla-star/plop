@@ -273,7 +273,7 @@ def _need(store, jobs, fam):
         what = plain((m.get("does") or [""])[0] or a["what"], 60)
         text = "올릴까요? " + what if what else "올릴까요?"
         need = {"kind": "ship", "text": text, "sub": text, "note": plain(a["why"], 120) or None,
-                "acts": [{"id": "ship", "label": "올리기", "call": {"path": "/ask/%d" % a["id"], "body": {"allow": True}}},
+                "acts": [{"id": "ship", "label": shipgate.where(what, a["what"]), "call": {"path": "/ask/%d" % a["id"], "body": {"allow": True}}},
                          {"id": "later", "label": "나중에", "call": {"path": "/ask/%d" % a["id"], "body": {"allow": False}}}],
                 "ref": "ask:%d" % a["id"], "step": "올리기"}
         pairs = [s for s in job_show(store, a["job_id"])[0] if m.get("fix") or s.get("kind") == "pair" or s.get("clip")]
@@ -830,30 +830,130 @@ def _inbox_rows(store, rows, full):
             # Only public list metadata. The project card may also carry model and pin details.
             active_steps = [step for step in p["steps"] if step.get("job") and step["s"] in ("r", "w")]
             running.append(dict(d, title=t.get("title") or "", now=d["sub"], steps=active_steps))
-    out = {"count": len(me), "me": me, "new": new}
+    loose = []
+    try:   # notif-1217: 줄 밖의 내 차례(묻는 글·확인 카드)도 숫자에 든다
+        loose = me_more(store, me)
+    except Exception as _oops_e:
+        oops.note(_oops_e)
+    out = {"count": me_count(me, loose), "me": me, "new": new}
     if later:
         out["later"] = later
     if full:
         out["news"] = news(store)
+        out["me_more"] = loose
+        try:   # notif-1217: 결과는 줄 하나에 한 줄(n·prev), 줄 없는 결과
+            result_runs(store, new)
+            out["new_loose"] = loose_results(store)
+        except Exception as _oops_e:
+            oops.note(_oops_e)
     else:
         out["running"] = running
     return out
 
 
 def news(store, n=30):
-    """소식: 에이전트 글, 매일 정리. 숫자에 들어가지 않는다."""
+    """소식: 스스로 도는 것의 글과 할 일 없는 경고. 숫자에 들어가지 않는다.
+    notif-1217: 칸은 notifkey.msg_place 한 곳에서, 묶음은 설정 notify.news_view(group·brief·off)."""
+    import notifkey
     out = []
     try:
-        for m in store.msg_list(n=40):
-            if m.get("from") != "agent" or m.get("quiet"):
+        view = notifkey.news_view()
+        if view == "off":
+            return []
+        for m in notifkey.fold(store.msg_list(n=400), view, keep=0):
+            if m["place"] != "news":
                 continue
-            out.append({"kind": "msg", "id": m["id"], "agent": m.get("agent"), "who": store.agent_label(m.get("agent")),
-                        "text": plain(m.get("text"), 160), "day": m.get("day"), "at": m.get("at"),
-                        "waiting": bool(m.get("waiting")), "unread": bool(m.get("unread"))})
+            d = {"kind": "msg", "id": m["id"], "agent": m.get("agent"), "who": store.agent_label(m.get("agent")),
+                 "text": plain(m.get("text"), 160), "day": m.get("day"), "at": m.get("at"),
+                 "waiting": False, "unread": bool(m.get("unread")), "key": m["key"], "n": m["n"]}
+            if m.get("kids"):
+                d["kids"] = m["kids"]
+            out.append(d)
     except Exception as _oops_e:
         oops.note(_oops_e)
     out.sort(key=lambda x: (x.get("day") or "", x.get("at") or ""), reverse=True)
     return out[:n]
+
+
+def _done_rows(store, where, args, n):
+    import notifkey
+    rows = store.q("SELECT d.job_id, d.title, d.at, d.fresh, j.kind AS jkind FROM done d LEFT JOIN jobs j ON j.id=d.job_id "
+                   "WHERE d.at>? AND " + where + " ORDER BY d.at DESC LIMIT ?", (_now() - NEW_DAYS * 86400,) + tuple(args) + (n,))
+    return [dict(r) for r in rows if r["jkind"] not in notifkey.AFTERCARE]
+
+
+def _run(rows):
+    one = lambda r: {"job": r["job_id"], "title": plain(r["title"], 60),
+                     "at": time.strftime("%Y-%m-%d %H:%M", time.localtime(r["at"]))}
+    return len(rows), [one(r) for r in rows[1:31]]
+
+
+def result_runs(store, new):
+    """새 결과 줄마다 n(이 줄의 결과 수, 7일)과 prev(앞선 결과 최근 30개, 새 것 먼저). 줄 하나에 한 줄."""
+    for d in new:
+        rows = _done_rows(store, "d.job_id IN (SELECT ref FROM thread_items WHERE kind='job' AND thread=?)", (d["id"],), 31)
+        d["key"] = "t:%d" % d["id"]
+        d["n"], prev = _run(rows) if rows else (1, [])
+        if prev:
+            d["prev"] = prev
+
+
+def loose_results(store, n=30):
+    """줄 없는 결과(뒤처리 일 빼고): 열쇠(끝남 + 제목 꼴 + 날짜)마다 한 줄, 아직 안 열어 봤거나 오늘 것만."""
+    import notifkey
+    rows = _done_rows(store, "d.job_id IS NOT NULL AND d.job_id NOT IN (SELECT ref FROM thread_items WHERE kind='job') "
+                             "AND IFNULL((SELECT parent FROM jobs WHERE id=d.job_id), 0) NOT IN (SELECT ref FROM thread_items WHERE kind='job')",
+                      (), 300)
+    today = time.strftime("%Y-%m-%d")
+    groups = {}
+    for r in rows:
+        if not (r["fresh"] or notifkey.day_of(r["at"]) == today):
+            continue
+        groups.setdefault(notifkey.key(src="done", text=r["title"], at=r["at"]), []).append(r)
+    out = []
+    for k, rs in groups.items():
+        cnt, prev = _run(rs)
+        d = {"key": k, "job": rs[0]["job_id"], "title": plain(rs[0]["title"], 60), "unread": bool(rs[0]["fresh"]),
+             "at": time.strftime("%Y-%m-%d %H:%M", time.localtime(rs[0]["at"])), "n": cnt}
+        if prev:
+            d["prev"] = prev
+        out.append(d)
+    out.sort(key=lambda x: x["at"], reverse=True)
+    return out[:n]
+
+
+def me_count(me, loose):
+    """내 차례 숫자 하나(inbox.count·푸시 배지·/state): 내 차례 줄 + 줄 밖의 답을 기다리는 글(칸 me)·확인 카드.
+    결과·소식·멈춘 뒤처리 일은 세지 않는다(앱 배지도 내 차례만 센다)."""
+    return len(me) + sum(1 for x in loose if x.get("kind") in ("msg", "ask"))
+
+
+def me_more(store, me):
+    """줄로 잡히지 않은 내 차례: 답을 기다리는 글, 줄 없는 확인 카드, 멈춘 뒤처리 일. 숫자는 me_count."""
+    import notifkey
+    out = []
+    for m in store.msg_list(n=400):
+        if notifkey.msg_place(m) == "me":
+            out.append({"kind": "msg", "id": m["id"], "agent": m.get("agent"), "who": store.agent_label(m.get("agent")),
+                        "text": plain(m.get("text"), 160), "day": m.get("day"), "at": m.get("at"),
+                        "options": m.get("options") or [], "key": notifkey.msg_key(m)})
+    seen = {int(t["id"]) for t in me}
+    for a in store.q("SELECT id, job_id, title, created FROM asks WHERE status='pending' AND (expires IS NULL OR expires>?) ORDER BY id",
+                     (_now(),)):
+        tid = _thread_of_job(store, a["job_id"]) if a["job_id"] else None
+        if tid and tid in seen:
+            continue
+        out.append({"kind": "ask", "id": a["id"], "title": plain(a["title"], 80), "thread": tid,
+                    "at": time.strftime("%Y-%m-%d %H:%M", time.localtime(a["created"])),
+                    "key": "t:%d" % tid if tid else "ask:%d" % a["id"]})
+    if notifkey.AFTERCARE:   # 뒤처리 일은 멈췄을 때만 드러난다
+        kinds = sorted(notifkey.AFTERCARE)
+        for j in store.q("SELECT id, title, finished FROM jobs WHERE status='failed' AND finished>? AND kind IN (%s) ORDER BY id DESC LIMIT 10"
+                         % ",".join("?" * len(kinds)), (_now() - NEW_DAYS * 86400,) + tuple(kinds)):
+            out.append({"kind": "failed", "id": j["id"], "title": plain(j["title"], 80), "after": True,
+                        "at": time.strftime("%Y-%m-%d %H:%M", time.localtime(j["finished"])),
+                        "key": notifkey.key(src="failed", text=j["title"], at=j["finished"])})
+    return out
 
 
 # ------------------------------------------------------------ 앱 고침은 앱에 들어가야 끝남
@@ -1210,6 +1310,17 @@ def _thread_of_job(store, jid):
     return tid
 
 
+def _skip(kind, extra, title, why):
+    """notif-1217: 줄 판단으로 안 보낸 푸시도 push-log 에 한 줄."""
+    try:
+        import pushlog
+        pushlog.add(kind, level=extra.get("level"), key="t:%d" % int(extra["thread"]) if extra.get("thread") else None,
+                    thread=extra.get("thread"), src=kind, title=title, sent=False, why=why)
+    except Exception as _oops_e:
+        oops.note(_oops_e)
+    return None
+
+
 def _decide_done(store, tid, kind, title, text, extra):
     with _lock:
         _timers.pop(tid, None)
@@ -1222,10 +1333,10 @@ def _decide_done(store, tid, kind, title, text, extra):
     ex = dict(extra, thread=tid, flow=True)
     add_news(store, tid, p)
     if p["phase"] == "run" or p.get("pending_app"):
-        return None                                   # 줄이 이어지는 가운데 걸음: 줄 화면에만
+        return _skip(kind, ex, name, "줄이 이어지는 중")     # 줄이 이어지는 가운데 걸음: 줄 화면에만
     if p["phase"] == "me":
         if p["need"]["kind"] in ("ask", "ship"):
-            return None                               # 확인 카드가 이미 내 차례 푸시로 감
+            return _skip(kind, ex, name, "확인 카드가 대신")  # 확인 카드가 이미 내 차례 푸시로 감
         return _send(store, "turn", name, p["need"]["text"], dict(ex, level=1, open="thread:%d" % tid, nid="turn-%d" % tid))
     return _send(store, kind, name, p.get("result") or text, ex)
 
@@ -1318,7 +1429,7 @@ def result_badge(store, ib):
 
 
 def patch_apns(store):
-    """요청과 미확인 결과를 함께 세고 푸시에 줄 번호를 싣는다."""
+    """푸시 배지는 내 차례 숫자(inbox.count) 하나만 쓰고, 푸시에 줄 번호를 싣는다. 결과·소식은 세지 않는다."""
     try:
         from channels import apns
     except Exception:
@@ -1333,15 +1444,7 @@ def patch_apns(store):
             note["payload"]["thread"] = int(extra["thread"])
         return note
 
-    def badge(self):
-        try:
-            target = self.store or store
-            ib = inbox(target, full=False)
-            return int(ib["count"]) + len(result_badge(target, ib))
-        except Exception:
-            return None
-    apns.Push.plan = plan
-    apns.Push.badge = badge
+    apns.Push.plan = plan   # 배지 숫자는 apns.Push.badge 가 inbox.count 를 그대로 읽는다(notif-1217)
     apns.Push._flow = True
 
 
@@ -1549,13 +1652,17 @@ def flow_items(store, tid, items):
                 continue
             m = _more(a)
             yes = a["status"] == "allowed"
+            # 플롭-840: 고른 뒤 남는 말풍선은 내가 한 말처럼. '허용 선택'은 무엇을 허락했는지 몰랐다 → 위에 한 일, 말풍선에 쉬운 답.
             if m.get("ship") or a["kind"] == "올리기":
-                q, pick = "", "올리기" if yes else "나중에"
-                txt = "올리기 · %s" % ("올렸어요" if yes else "나중에")
+                import shipgate
+                q = plain((m.get("does") or [""])[0] or a["what"], 28)
+                pick = shipgate.please(shipgate.where(q, a["what"])) if yes else "나중에 할게요"
+                txt = "%s · %s" % (q or "올리기", "올렸어요" if yes else "나중에")
             else:
-                q, pick = plain(m.get("say") or a["title"], 28), (m.get("yes_label") or "허용") if yes else (m.get("no_label") or "거절")
+                q = plain(m.get("say") or a["title"], 28)
+                pick = (m.get("yes_label") or "해도 돼요") if yes else (m.get("no_label") or "하지 마세요")
                 txt = "%s · %s" % (q, pick)
-            add.append({"kind": "answer", "t": txt, "q": q, "pick": "%s 선택" % pick, "at": float(a["decided"]), "ref": "ask:%d" % a["id"]})
+            add.append({"kind": "answer", "t": txt, "q": q, "pick": pick, "at": float(a["decided"]), "ref": "ask:%d" % a["id"]})
         try:
             page = thread_read.detail_for(store, tid)
             records = page.drafts if page else thread_read.drafts(store, (j["id"] for j in jobs))
@@ -1564,13 +1671,13 @@ def flow_items(store, tid, items):
                 if rec.get("picked") and rec.get("picked_at"):
                     k = str(rec["picked"])
                     name = k + "안" if k.isdigit() or len(k) == 1 else k
-                    add.append({"kind": "answer", "t": "시안 고르기 · %s" % name, "q": "", "pick": "%s 선택" % name,
+                    add.append({"kind": "answer", "t": "시안 고르기 · %s" % name, "q": "시안 고르기", "pick": "%s 할게요" % name,
                                 "at": float(rec["picked_at"]), "ref": "job:%d" % j["id"]})
         except Exception as _oops_e:
             oops.note(_oops_e)
         ids = [j["id"] for j in jobs]
         for r in store.q("SELECT * FROM mine WHERE status='done' AND kind='check' AND done_at IS NOT NULL AND job_id IN (%s)" % ",".join("?" * len(ids)), tuple(ids)):
-            add.append({"kind": "answer", "t": "%s · 좋아요" % plain(r["title"], 24), "q": plain(r["title"], 24), "pick": "좋아요 선택", "at": float(r["done_at"]), "ref": "mine:m%d" % r["id"]})
+            add.append({"kind": "answer", "t": "%s · 좋아요" % plain(r["title"], 24), "q": plain(r["title"], 24), "pick": "좋아요", "at": float(r["done_at"]), "ref": "mine:m%d" % r["id"]})
     add.sort(key=lambda x: x["at"])
     out, k = [], 0
     first_at = float(t.get("created") or 0) or min([float(i.get("at") or 0) for i in items if i.get("at")] or [0])
@@ -1648,10 +1755,11 @@ def talk_news(store, talk):
             continue
         candidates.append((int(x["thread"]), it))
 
+    alerts = talk_alerts(store, start)
     attached = [(d, d["line"]) for d in talk if isinstance(d.get("line"), dict) and d["line"].get("id")]
     ids = [ln["id"] for _, ln in attached] + [tid for tid, _ in candidates]
     if not ids or readable is None:
-        return talk
+        return _weave(talk, alerts, key)
     lines, _ = readable.lines_for(store, ids, steps=True)
     for d, ln in attached:
         got = lines.get(int(ln["id"]))
@@ -1665,8 +1773,13 @@ def talk_news(store, talk):
         it["line"] = dict(ln)
         it["thread"] = {"id": ln["id"], "title": ln.get("title") or "", "project": ln.get("project")}
         adds.append(it)
+    return _weave(talk, adds + alerts, key)
+
+
+def _weave(talk, adds, key):
     if not adds:
         return talk
+    adds = sorted(adds, key=key)
     out, k = [], 0
     for d in talk:
         while k < len(adds) and key(adds[k]) < key(d):
@@ -1675,6 +1788,27 @@ def talk_news(store, talk):
         out.append(d)
     out.extend(adds[k:])
     return out
+
+
+def talk_alerts(store, start, n=20):
+    """12-17 알림 탭 없앰: 할 일 없는 경고(notifkey 칸 news)는 plop 대화에 plop 이 전하는 한 줄로.
+    kind "news" 에 line 이 없으면 앱·웹은 plop 말 한 줄로 그리고, 답으로 치지 않는다. 대화 기록 범위(start) 안의 것만."""
+    import notifkey
+    out = []
+    try:
+        if notifkey.news_view() == "off":
+            return []
+        for m in notifkey.fold(store.msg_list(n=400), keep=0):
+            if m["place"] != "news" or m.get("kind") != "alert":
+                continue
+            it = {"id": -int(m["id"]), "role": "plop", "kind": "news", "done": True, "msg": m["id"], "agent": m.get("agent"),
+                  "text": "%s · %s" % (store.agent_label(m.get("agent")), plain(str(m.get("text") or "").split("\n")[0], 120)),
+                  "day": m.get("day") or "", "at": m.get("at") or ""}
+            if "%s %s" % (it["day"], it["at"]) >= start:
+                out.append(it)
+    except Exception as _oops_e:
+        oops.note(_oops_e)
+    return out[-n:]
 
 
 # ------------------------------------------------------------ 빈 줄 숨기기 (12-03 21:20 사용자 "너가 직접 해서 내용이 없는 것들 다 빼 버려")

@@ -233,7 +233,13 @@ def check_run(cmd, args):
         return "args_extra 는 글 20개까지의 목록이에요."
     if any(SECRETISH.search(a) for a in args):
         return "인자에 키 같은 값이 보여요. 키는 키 보관소에 넣고 via 로 이어 주세요."
+    if any(_BYPASS.match(a) for a in args):   # 권한·샌드박스를 푸는 인자는 받지 않는다(12-17 점검 중간)
+        return "권한이나 샌드박스를 바꾸는 인자는 넣을 수 없어요."
     return None
+
+
+_BYPASS = re.compile(r"^--?(dangerously|yolo|permission|allowed-?tools|disallowed-?tools|settings|add-dir|sandbox|bypass|full-auto|"
+                     r"ask-for-approval|approval|mcp-config|config|c$|s$|a$)", re.I)
 
 
 def _cli_init(nxt, self, engine, req, cmd, *a, **k):

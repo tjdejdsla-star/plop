@@ -97,9 +97,9 @@ def cli_note(info, engine=""):
         extra += ("\nGoogle 전송 요청은 위 명령의 JSON 자리에 - 를 쓰고 표준 입력으로 전달한다. "
                   "거절·오류·응답 누락 시 다른 수단으로 재전송하지 않는다. 경로는 작업실 기준 첨부/, drafts/, reports/.")
         if direct_google.ready("mail", "out"):
-            extra += " 명시한 발송은 plop_gmail_send {to,subject,body,files?}."
+            extra += " 명시한 발송은 plop_gmail_send {to,subject,body,files?,account?}. " + direct_google.accounts_line("mail")
         if direct_google.ready("drive", "upload"):
-            extra += " 내 Drive 최상위에 새 파일 저장은 plop_drive_upload {file}."
+            extra += " 내 Drive 최상위에 새 파일 저장은 plop_drive_upload {file,account?}. " + direct_google.accounts_line("drive")
     return ("\n\n[plop 도구] 하위 일 맡기기·일 상태 보기·멈추기·예약·다른 줄에 묻기·알림이 필요하면 이 명령을 쓴다(이 일에서만 통하는 키):\n"
             "HUB_URL=%s PLOP_JOB=%d PLOP_TOKEN=%s %s <도구> '<JSON>'\n"
             "도구: plop_delegate {\"text\",\"project\"?} · plop_job {\"n\"} · plop_stop {\"n\"} · plop_later {\"text\",\"when\"} · "
@@ -419,13 +419,23 @@ def out_result(store, name, d):
             "file": (r[0]["path"] if r else None) or None, "answer": answer_from(text), "text": text[:6000]}
 
 
+# 바깥 AI(좁은 키)가 스스로 답하면 안 되는 확인: 키 빌려주기·올리기·Mac 직접·보내기·설치·시스템·비밀·지우기 (12-17 점검 높음 14)
+# 막을 것을 적는 대신 답해도 되는 종류만 적는다: 종류가 비었거나 새로 생긴 것은 사람에게 (12-18 보안 검토)
+_OUT_NO_KIND = ("플롭 직접 전송", "플롭 본문 변경", "키", "올리기", "Mac에서 직접")
+_OUT_OK_CAT = ("read_out", "read_work", "write_shop", "write_work", "write_out", "command", "unclear", "web", "tools", "tools_read", "apps")
+
+
+def _out_answerable(a):
+    return not a.get("mac") and a.get("kind") not in _OUT_NO_KIND and (a.get("cat") or "") in _OUT_OK_CAT
+
+
 def out_ask(store, name, d):
     """내 차례 물음: 비우면 그 키로 맡긴 일의 기다리는 확인 목록, {id, allow, note?} 면 확인에 답, {n, text} 면 끝난 일에 이어 답."""
     if d.get("id") is not None:
         a = store.ask(int(d["id"]))
         if not a or not a.get("job_id") or not _own(store, name, a["job_id"]):
             raise LookupError("이 키로 맡긴 일의 확인이 아니에요.")
-        if a.get("kind") in ("플롭 직접 전송", "플롭 본문 변경"):
+        if not _out_answerable(a):
             raise PermissionError("이 확인은 플롭에서 직접 답해 주세요.")
         if not isinstance(d.get("allow"), bool):
             raise ValueError("allow 는 true 또는 false 여야 해요.")
@@ -439,9 +449,9 @@ def out_ask(store, name, d):
         _self("/jobs/%d/followup" % n, {"text": str(d["text"]).strip()[:4000]})
         return {"n": n, "answered": True, "note": "끝난 일에 이어서 맡겼어요. plop_status 로 봐요."}
     m = _mine(store, name)
-    rows = store.q("SELECT id, job_id, kind, title, what, why FROM asks WHERE status='pending' ORDER BY id DESC LIMIT 50")
+    rows = store.q("SELECT id, job_id, mac, kind, cat, title, what, why FROM asks WHERE status='pending' ORDER BY id DESC LIMIT 50")
     waiting = [{"id": r["id"], "n": r["job_id"], "kind": r["kind"], "title": r["title"], "what": (r["what"] or "")[:300], "why": r["why"] or ""}
-                for r in rows if r["job_id"] and r["kind"] not in ("플롭 직접 전송", "플롭 본문 변경") and _own(store, name, r["job_id"])][:10]
+                for r in rows if r["job_id"] and _out_answerable(dict(r)) and _own(store, name, r["job_id"])][:10]
     return {"waiting": waiting, "note": "답하려면 plop_ask 에 {id, allow} 를, 끝난 일에 이어 말하려면 {n, text} 를 줘요." if waiting or m["jobs"] else "이 키로 맡긴 일이 아직 없어요."}
 
 

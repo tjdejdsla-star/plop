@@ -194,6 +194,8 @@ os.makedirs(repo)
 json.dump({"setup": "read x; echo got", "policy": "run", "setup_timeout": 30}, open(repo + "/plop.json", "w"))
 site = T + "/site"
 os.makedirs(site)
+import siteopts  # noqa: E402
+siteopts.save_rules("diag", {"dir": repo, "setup": ["read x; echo got"], "policy": "run"})   # 12-17 점검: run 은 내 쪽 규칙이 허락해야
 t0 = time.time()
 out = worksite._prepare(repo, site)
 check("입력을 기다리는 준비 명령도 바로 끝남(멈추지 않음)", out and time.time() - t0 < 20 and out["rc"] is not None, out)

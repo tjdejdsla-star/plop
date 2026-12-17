@@ -57,8 +57,9 @@ def pick_of(body):
     keys = ("allow", "remember", "option", "text", "note", "pick", "action", "on", "mode", "value", "id", "ids")
     out = []
     for k in keys:
-        if k in body:
-            out.append("%s=%s" % (k, _short(body[k])))
+        if k in body:   # 사람이 쓴 글은 길이만: 학생 이름 같은 글이 90일 남던 것(12-17 점검 중간)
+            v = body[k]
+            out.append("%s=%s" % (k, ("%d자" % len(v)) if k in ("text", "note") and isinstance(v, str) else _short(v)))
     rest = [k for k in sorted(body) if k not in keys]
     if rest:
         out.append("+" + ",".join(rest[:8]))

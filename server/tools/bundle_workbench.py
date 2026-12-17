@@ -10,9 +10,9 @@ def bundle(html, directory):
                                  ('offline.js', '// ', ''), ('offline.css', '/* ', ' */'), ('settings-pane.js', '// ', ''), ('settings-pane.css', '/* ', ' */'), ('surfaces.css', '/* ', ' */'), ('surfaces.js', '// ', ''),
                                  ('attachment-tray.css', '/* ', ' */'), ('attachment-review.css', '/* ', ' */'),
                                  ('attachment-review.js', '// ', ''), ('composer-session.js', '// ', ''), ('composer-session.css', '/* ', ' */'),
-                                 ('water-motion.js', '// ', ''), ('workbench.js', '// ', ''), ('workbench-draft.js', '// ', ''), ('workbench-position.js', '// ', ''), ('workbench-navigation.js', '// ', ''), ('workbench.css', '/* ', ' */'),
+                                 ('water-motion.js', '// ', ''), ('workbench.js', '// ', ''), ('workbench-position.js', '// ', ''), ('workbench-navigation.js', '// ', ''), ('workbench.css', '/* ', ' */'),
                                  ('reading-position.js', '// ', ''), ('reading-position.css', '/* ', ' */'),
-                                 ('calendar-data.js', '// ', ''), ('calendar-view.js', '// ', ''), ('calendar.css', '/* ', ' */'),
+                                 ('projects-view.js', '// ', ''), ('projects.css', '/* ', ' */'),
                                  ('previews.js', '// ', ''), ('previews.css', '/* ', ' */')]:
         start, end = (prefix + word + ' ' + name + suffix for word in ['start', 'end'])
         if html.count(start) != 1 or html.count(end) != 1:

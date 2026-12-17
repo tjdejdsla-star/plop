@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """macview-1217: 폰 연결 위로 Mac 화면. 시험 plop + 가짜 화면 공유(받은 것을 되돌려 주는 소켓). python3 tests/macview_1217_test.py"""
 import base64, json, os, socket, struct, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
@@ -138,6 +139,21 @@ try:
     check("끈 기기는 못 엶", json.loads(b).get("error") == "not-allowed", b)
     check("다른 기기는 그대로 됨", t3.json("POST", "/macview/open", {})["ok"])
     local("/internal/macview/allow", {"id": me, "on": True})
+
+    # 길: 부른 쪽 길 이름만 바꿔 진짜 판단을 지나게
+    import macview
+    import config
+    class H:
+        def __init__(self, via): self.headers = {"X-Plop-Via": via} if via else {}
+    check("같은 Wi-Fi 와 Tailscale 만", [macview.way_ok(H(v)) for v in ("lan", "tailscale", "relay", "", "x")] == [True, True, False, False, False])
+    check("중계 허용은 Mac 에서만", t.request("POST", "/internal/macview/relay", {"on": True})[0] in (403, 404))
+    check("중계 허용 켜기", local("/internal/macview/relay", {"on": True})[0] == 200 and t.json("GET", "/macview/status")["relay"])
+    config.reload()
+    check("켜면 중계도, 다른 설정은 그대로", macview.way_ok(H("relay")) and config.part("macview")["port"] == VNC)
+    sid = t3.json("POST", "/macview/open", {})["sid"]
+    check("끄면 열린 화면도 닫힘", local("/internal/macview/relay", {"on": False})[0] == 200 and t3.request("GET", "/macview/stream?sid=" + sid)[0] == 404)
+    config.reload()
+    check("다시 막힘", not macview.way_ok(H("relay")))
     codes = [json.loads(t.request("POST", "/macview/open", {})[2]).get("error") for _ in range(14)]
     check("한꺼번에 셋까지, 1분에 열두 번까지", "busy" in codes and codes[-1] == "too-many", codes)
 

@@ -303,9 +303,8 @@ def continue_job(jid, text):
     if not j or j["status"] in ("planning", "queued", "running"):
         return None
     text = text.strip()[:7900]
-    pos = (store.q("SELECT MIN(pos) m FROM jobs WHERE status IN ('planning','queued')")[0]["m"] or j["pos"]) - 1
-    plan = store.append_followup_plan(j, text=text)
-    store.update_job(j["id"], status="queued", step=1, error=None, followup=text, pos=pos, plan=plan)
+    if not store.requeue_followup(j, text, error=None):
+        return None
     try:
         import dispatch
         dispatch.touch_job_thread(store, j["id"])

@@ -3,6 +3,7 @@
 """출력 양식·비주얼 UI 개선(plop-483) 시험. 임시 DB·메모리로만 돈다.
 python3 tests/output_ui_483_test.py"""
 import os, sys, tempfile, types
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
 HUB = os.environ.get("HUB_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HUB)

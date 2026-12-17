@@ -102,7 +102,9 @@ def settings(roots, live, work_dir, c=None, box=None):
     """--settings 에 합칠 dict. box(작업 폴더, 사본 상자)는 샌드박스가 늘 쓰기를 열어 두므로 기준 모습(base)·앞 사본(prev)만 다시 막는다."""
     c = conf() if c is None else c
     deny_w = [os.path.join(_real(box), n) for n in ("base", "prev", "meta.json")] if box else []
-    excl = ["xcrun *", "xcodebuild *", "node *", "swift *", "open *", "sips *"] + [str(x) for x in (c.get("excluded") or [])]
+    # node·swift 를 통째로 밖에 두면 AI 가 사본에 쓴 스크립트가 샌드박스 밖에서 돌았다: plop 의 도구 스크립트와 빌드·시험만(12-17 점검 중간)
+    tools = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools")
+    excl = ["xcrun *", "xcodebuild *", "node %s/*" % tools, "swift build *", "swift test *", "open *", "sips *"] + [str(x) for x in (c.get("excluded") or [])]
     perms = _work_permissions(work_dir)
     lv = _real(live)
     # verify-1203 ~/Work 의 허락 Edit(_AI작업실/**)·Write(...) 가 샌드박스 쓰기 허용으로도 옮겨져 _AI작업실 전체가 열리던 것
@@ -236,23 +238,52 @@ def escape_ok(command, roots, cwd=None, c=None):
         if not seg:
             continue
         words = [unq(w) for w in seg.split()]
+        envs = []
         while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
+            envs.append(words[0])
             words = words[1:]
         while words and words[0] in ("timeout", "time", "nice", "env") and len(words) > 1:
             words = words[1:]
             while words and (re.match(r"^-|^\d+[smh]?$", words[0]) or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0])):
+                if "=" in words[0] and not words[0].startswith("-"):
+                    envs.append(words[0])
                 words = words[1:]
+        # 환경 변수로 다른 코드를 끼워 넣는 길(NODE_OPTIONS·PATH·DYLD_ 등, 보안 검토).
+        # 명령 앞에 붙인 것은 말·색 같은 몇 가지만, 홀로 쓴 셸 변수(S=ABC;)는 실행에 닿는 이름만 막는다
+        if words and any(not re.match(r"^(LANG|LC_[A-Z]+|TZ|NO_COLOR|FORCE_COLOR|CI|TERM)=", e) for e in envs):
+            return False, "실행 방식을 바꿀 수 있는 환경 변수가 붙은 명령은 샌드박스 안에서 돌려요"
+        if not words and any(re.match(r"^(PATH|NODE_\w*|DYLD_\w*|LD_\w*|BASH_ENV|ENV|PYTHON\w*|SWIFT\w*|IFS)=", e) for e in envs):
+            return False, "실행 방식을 바꿀 수 있는 셸 변수는 샌드박스 밖에서 바꾸지 않아요"
         if not words:
             continue
         prog = os.path.basename(words[0])
+        if prog in ok_progs and "/" in words[0] and not os.path.realpath(words[0]).startswith(("/usr/bin/", "/Applications/Xcode")):
+            return False, "%s 는 시스템에 깔린 것만 샌드박스 밖에서 돌려요" % prog   # 사본에 둔 같은 이름 파일이 아니게
         if prog in ok_progs:
             if prog == "node" and any(w in ("-e", "--eval", "-p", "--print", "-i", "--interactive") for w in words[1:]):
                 return False, "node -e 는 샌드박스 안에서 돌려요(스크립트 파일로 실행하면 밖에서 돌 수 있어요)"
+            # AI 가 사본에 쓴 node·swift 스크립트가 밖에서 돌면 원본을 쓸 수 있다: plop 도구와 빌드·시험만(12-17 점검 중간)
+            if prog == "node" and words[1:] == ["--version"]:
+                hit = True
+                continue
+            if prog == "node":
+                # 스크립트가 바로 뒤에 와야 한다: --require·--import·--loader 같은 앞 인자로 다른 코드를 끼우던 길(보안 검토)
+                script = words[1] if len(words) > 1 and not words[1].startswith("-") else ""
+                tools = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools")
+                if not script or not _inside(os.path.realpath(os.path.join(cwd or "", os.path.expanduser(script))), [tools]):
+                    return False, "node 는 plop 도구 스크립트(tools/)만 샌드박스 밖에서 돌려요"
+            if prog == "swift" and (len(words) < 2 or words[1] not in ("build", "test", "--version")):
+                return False, "swift 는 build·test 만 샌드박스 밖에서 돌려요"
             hit = True
             continue
         if prog in HELPERS:
             if prog == "awk" and ("system" in raw or "print >" in raw or ">" in unq(seg)):
                 return False, "%s 는 샌드박스 안에서 돌려요" % prog
+            # sort -o <파일>, uniq <입력> <출력> 은 > 없이 파일을 쓴다
+            if prog == "sort" and any(w == "-o" or w.startswith(("-o", "--output")) for w in words[1:]):
+                return False, "sort -o 는 샌드박스 안에서 돌려요"
+            if prog == "uniq" and len([w for w in words[1:] if not w.startswith("-")]) > 1:
+                return False, "출력 파일을 주는 uniq 는 샌드박스 안에서 돌려요"
             continue
         return False, "%s 는 샌드박스 안에서 돌려요" % prog
     if not hit:

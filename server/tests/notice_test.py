@@ -36,6 +36,9 @@ assert L("alert", False, False, 2) == 2 and L("alert", False, False) == 3
 assert L("report", False, False) == 4 and L("report", False, True) == 5
 assert L("info", False, False) == 6 and L("info", False, False, 6) == 6 and L("info", False, True) == 5, "828: 등급 없는 말은 소식(6), 끝남(4) 아님"
 st = storemod.Store(tmp + "/hub.db")
+import dispatch, flow  # noqa: E402  notif-1217: 배지는 flow.inbox 의 내 차례 숫자라 줄 표가 있어야 함
+dispatch.ensure(st)
+flow.ensure(st)
 got = []
 st.notify_fns.append(lambda k, t, x, e: got.append((k, t, x, e)))
 mid = st.msg_send("plop", "지금 할까요?", kind="ask", options=["지금 하기", "넘어가기"], wait=True, label="플롭")
@@ -106,10 +109,13 @@ f = P.plan("failed", "책장 글 고치기", "Traceback /Users/x", {"id": 9, "le
 assert f and f["payload"]["aps"]["category"] == "HUB_FAILED" and "/Users" not in json.dumps(f) and f["payload"]["jobID"] == 9
 r = P.plan("msg", "서버 감시", "책장 · 다시 켜졌어요", {"level": 5, "rewrite": True, "nid": "srv-web"}, now)
 assert r and "sound" not in r["payload"]["aps"] and r["payload"]["aps"]["interruption-level"] == "passive" and r["collapse"] == "srv-web"
+# notif-1217: 소식은 기본으로 울리지 않는다. notify.ring 에 적은 것만
+assert P.plan("msg", "회의에이전트", "좋은 아침이에요", {"id": 39, "level": 6, "agent": "meeting", "nid": "msg-39"}, now) is None
+conf(notify={"quiet": "", "ring": [{"agent": "meeting", "re": "^좋은 아침"}]})
 # 828: 소식(6)은 끝남(4)과 섞이지 않는다 — 소리·묶음·고르기 칸이 따로
 nw = P.plan("msg", "회의에이전트", "좋은 아침이에요", {"id": 40, "level": 6, "agent": "meeting", "nid": "msg-40"}, now)
 na = nw["payload"]["aps"]
-assert na["sound"] == "default" and na["sound"] != apns.SOUND[4] and na["thread-id"] == "agent-회의에이전트" and "category" not in na
+assert na["sound"] == "default" and na["sound"] != apns.SOUND[4] and na["thread-id"] == "news" and "category" not in na
 assert nw["payload"]["level"] == 6 and nw["priority"] == 5
 assert P.plan("msg", "회의에이전트", "좋은 아침이에요", {"id": 41, "agent": "meeting"}, now)["payload"]["level"] == 6, "등급 없이 온 말도 소식"
 conf(notify={"quiet": "", "done": "off"})

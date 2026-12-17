@@ -5,7 +5,9 @@
 받은 AuthKey_<열쇠번호>.p8 를 data/secrets/ 에 둔다. 팀 번호는 config "apns": {"team_id": ...} 가 먼저, 없으면
 hub-ios/Config/Local.xcconfig 의 DEVELOPMENT_TEAM. 아이폰 앱이 켜지면 기기 번호를 POST /push/register 로 알린다.
 
-무엇을 보내나: 등급 1·2(답 기다림·때 됨)는 언제나. 3·4(문제·끝남)는 Mac 을 2분 넘게 안 만졌을 때만(맥 앞이면 맥이 울림).
+무엇을 보내나(notif-1217 열쇠 거르기는 notifkey.Gate): 끝남은 같은 열쇠로 10분에 한 번, 같은 줄이 10분 안에 내 차례를 받았으면 안 보냄,
+할 일 없는 경고는 같은 열쇠가 그날 처음일 때만, 소식·보고 글은 notify.ring 에 맞는 것만, 뒤처리 일은 안 보냄.
+등급 1·2(답 기다림·때 됨)는 언제나. 3·4(문제·끝남)는 Mac 을 2분 넘게 안 만졌을 때만(맥 앞이면 맥이 울림).
 5(조용한 보고)는 보내지 않는다(같은 알림을 바꿔 쓰는 '다시 켜짐'만 소리 없이). 조용한 시간에는 3·4를 모았다가 끝날 때 한 장.
 넣는 것: 제목·부제·한 줄·갈 곳·번호. 확인 카드의 명령 원문은 넣지 않는다(쉬운 말 say 만).
 표준 라이브러리와 macOS 의 curl(HTTP/2)·openssl 만 쓴다. 열쇠 내용은 어디에도 적지 않는다.
@@ -125,6 +127,7 @@ class Push:
         self.held = {}                     # 조용한 시간에 모아 둔 것: 종류 → 수
         self.warned = set()                # '5분 뒤 닫혀요'를 보낸 카드 번호
         self.last = {"ok": None, "why": "", "at": 0}
+        self._tl = threading.local()       # notif-1217: plan 이 거른 까닭(push-log)
 
     # ---- 열쇠와 기기
     def ready(self):
@@ -172,8 +175,23 @@ class Push:
         return True
 
     def send(self, kind, title, text, extra):
-        note = self.plan(kind, title, text, extra or {}, time.time())
-        return self.deliver(note) if note else 0
+        extra = extra or {}
+        self._tl.why, self._tl.meta = "", None
+        now = time.time()
+        note = self.plan(kind, title, text, extra, now)
+        if note:
+            meta = getattr(self._tl, "meta", None)
+            if meta and meta.get("key"):   # notif-1217: 실제로 보낼 때만 열쇠에 적는다(plan 은 미리 보기로도 불림)
+                import notifkey
+                notifkey.GATE.mark(meta["key"], kind, meta.get("level") or 0, now)
+            return self.deliver(note, meta)
+        if kind != "clear":   # notif-1217: 거른 것도 한 줄
+            _log(kind, extra, title, text, False, getattr(self._tl, "why", "") or "-")
+        return 0
+
+    def _no(self, why):
+        self._tl.why = why
+        return None
 
     def away(self, now):
         with self.lock:
@@ -184,9 +202,9 @@ class Push:
         return idle >= AWAY_SEC
 
     def badge(self):
-        try:
-            return int(self.store.q("SELECT (SELECT COUNT(*) FROM asks WHERE status='pending')"
-                                    " + (SELECT COUNT(*) FROM msgs WHERE status='waiting' AND dir='in') n")[0]["n"])
+        try:   # notif-1217: 내 차례 숫자는 flow.me_count 한 곳(inbox.count)
+            import flow
+            return int(flow.inbox(self.store, full=False)["count"])
         except Exception:
             return None
 
@@ -199,28 +217,33 @@ class Push:
         level = int(extra.get("level") or (6 if kind == "msg" else 4))
         p = notice.prefs()   # notify1-1211: 알림 고르기
         if kind != "test" and level >= 3 and notice.muted(self.store, kind, extra, p):
-            return None
+            return self._no("음소거")
         try:   # b2-1210: 앱을 열어 보고 있으면 푸시하지 않는다(앱 안 알림만). 기척을 안 보내는 옛 앱이면 예전 그대로
             import presence   # notify1-1211: Mac 앱 창만 열려 있고 Mac 을 안 쓰고 있으면 보고 있는 것으로 치지 않음
             if kind != "test" and presence.watching(now, mac_away=self.away(now)):
-                return None
+                return self._no("화면 보는 중")
         except Exception as _oops_e:
             oops.note(_oops_e)
         if extra.get("quick") or (level == 5 and not extra.get("rewrite")):
-            return None
+            return self._no("조용한 보고")
         if kind == "msg" and level >= 3 and not p.get("outside", True) and str(extra.get("agent") or "") in ("claude-code", "codex"):
-            return None   # alert1-1211(567) 밖에서 돌린 AI 알림 끔
+            return self._no("밖 AI 알림 끔")   # alert1-1211(567) 밖에서 돌린 AI 알림 끔
         proj, tid = notice.where(self.store, kind, extra)   # alert1-1211(577) 어느 줄의 알림인가(보고 있으면 위 watching 이 이미 거름)
+        import notifkey   # notif-1217: 열쇠 하나로 되풀이·소식·뒤처리 거르기(등급 1·2 는 늘 보냄)
+        ok, why, gkey = notifkey.GATE.check(self.store, kind, level, dict(extra, thread=extra.get("thread") or tid), title, text, now,
+                                            news_always=p.get("news") == "always")
+        if not ok:
+            return self._no(why)
         if level in PICK:
             pick = p[PICK[level]]
             if pick == "off":
-                return None
+                return self._no("설정에서 끔")
             if pick == "away" and not self.away(now):
-                return None
+                return self._no("Mac 쓰는 중")
             if notice.quiet_now(now):
                 with self.lock:
                     self.held[kind] = self.held.get(kind, 0) + 1
-                return None
+                return self._no("조용한 시간")
         head, sub, body = self.words(kind, title, text, extra)
         nid = str(extra.get("nid") or "")
         if kind == "done":
@@ -229,11 +252,13 @@ class Push:
                 names = [t for _, t in self.recent_done]
             if len(names) >= BATCH_N:
                 head, sub, body, nid = "끝난 일 %d개" % len(names), "", " · ".join(names[-3:]), "done-batch"
-                extra = dict(extra or {}, open="notif:done")   # 12-03: 묶음은 마지막 일 하나가 아니라 알림 끝남 칸으로
+                # 12-17 알림 탭 없앰: 묶음은 마지막 일의 줄(서랍에 다른 줄의 점이 함께 보임), 줄이 없으면 plop 대화
+                extra = dict(extra or {}, open="thread:%d" % tid if tid else "talk")
         if p["hide"]:   # notify1-1211: 잠금 화면엔 내용 가리기
             head, sub, body = self.hidden_words(kind, head)
         aps = {"alert": {"title": head, "body": body}, "interruption-level": LOUD.get(level, "active"),
-               "thread-id": ("agent-%s" % line(title, 40)) if kind == "msg" and level in (1, 4, 6) else THREAD.get(level, "report")}
+               "thread-id": ("agent-%s" % line(title, 40)) if kind == "msg" and level == 1
+               else "news" if kind == "msg" and level in (4, 6) else THREAD.get(level, "report")}   # notif-1217: 소식 글은 news 묶음
         if sub:
             aps["alert"]["subtitle"] = sub
         snd = p.get("sound", "all")   # alert1-1211(571) 모두 · 내 차례만 · 끔
@@ -258,7 +283,11 @@ class Push:
             pay["msgID"], pay["agent"] = extra.get("id"), extra.get("agent")
         elif kind == "failed":
             pay["jobID"] = extra.get("id")
-        return {"type": "alert", "priority": 10 if level <= 3 else 5, "collapse": nid, "payload": pay}
+        self._tl.meta = {"kind": kind, "level": level, "thread": extra.get("thread") or tid, "src": extra.get("agent") or kind,
+                         "title": text if kind == "msg" else title, "key": gkey}   # notif-1217 push-log 에만(알림에 안 실음)
+        # notif-1217: 같은 줄의 내 차례·끝남은 줄 열쇠로 갈아 끼운다(폰의 앞 알림을 바꿈). 지우기는 payload 의 nid 로 그대로
+        collapse = gkey if gkey.startswith("t:") and nid != "done-batch" else nid
+        return {"type": "alert", "priority": 10 if level <= 3 else 5, "collapse": collapse, "payload": pay}
 
     @staticmethod
     def hidden_words(kind, head):
@@ -338,7 +367,7 @@ class Push:
             why = out[:60]
         return int(code) if code.strip().isdigit() else 0, why or r.stderr.strip()[:60]
 
-    def deliver(self, note):
+    def deliver(self, note, meta=None):
         sent = 0
         with self.lock:
             devs = self.devices()
@@ -376,6 +405,10 @@ class Push:
             sent += link.from_note(note, skip=skip)
         except Exception as e:
             sys.stderr.write("[hub] link push %s\n" % type(e).__name__)
+        meta = meta or {"kind": note.get("type"), "level": (note.get("payload") or {}).get("level"),
+                                   "title": (((note.get("payload") or {}).get("aps") or {}).get("alert") or {}).get("title")}
+        _log(meta.get("kind"), {"level": meta.get("level"), "thread": meta.get("thread"), "agent": meta.get("src"), "key": meta.get("key")},
+             meta.get("title"), "", bool(sent), "" if sent else ("기기 없음" if not tried else "보내지 못함"), sent)
         with self.lock:
             if changed:
                 self._save(keep)
@@ -417,7 +450,7 @@ class Push:
             parts.append("다른 소식 %d개" % rest)
         note = {"type": "alert", "priority": 5, "collapse": "night",
                 "payload": {"aps": {"alert": {"title": "밤사이 소식", "body": "밤사이 " + " · ".join(parts)}, "sound": SOUND[4],
-                                    "interruption-level": "active", "thread-id": "report"}, "level": 4, "nid": "night", "open": "today"}}
+                                    "interruption-level": "active", "thread-id": "report"}, "level": 4, "nid": "night", "open": "talk"}}
         n = self.badge()
         if n is not None:
             note["payload"]["aps"]["badge"] = n
@@ -425,6 +458,16 @@ class Push:
 
     def test(self):
         return self.send("test", "", "", {"level": 2, "open": "set", "nid": "test"})
+
+
+def _log(kind, extra, title, text, sent, why, devices=0):
+    """notif-1217 push-log 한 줄. 실패해도 보내기는 그대로."""
+    try:
+        import pushlog
+        pushlog.add(kind, level=extra.get("level"), key=extra.get("key"), thread=extra.get("thread"),
+                    src=extra.get("agent") or kind, title=title or text, sent=sent, why=why, devices=devices)
+    except Exception as _oops_e:
+        oops.note(_oops_e)
 
 
 PUSH = Push()

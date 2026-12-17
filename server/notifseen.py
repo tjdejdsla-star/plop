@@ -15,6 +15,7 @@ state.notif_seen 에도 같은 것을 실어 열린 화면이 바로 따라온�
 """
 import re
 import threading
+import time
 
 # 같은 시각의 다른 알림까지 읽히지 않게, 직접 연 것만 종류·번호와 그때의 시각으로 구분한다.
 _WRITE = threading.RLock()
@@ -111,6 +112,11 @@ def _mark(store, at, asks, keys, opened):
         at = at.strip()
         if len(at) == 16:
             at += ":00"
+        cap = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() + 300))
+        if at > cap:   # 앞선 기기 시계·잘못된 값이 미래로 굳어 새 알림을 모두 읽음으로 만들던 것(12-17 점검 중간)
+            at = cap
+        if nat is not None and nat > cap:   # 이미 미래로 굳은 값도 풀어 준다
+            nat = None
         if nat is None or at > nat:
             nat = at
     ids = set(cur["asks"])

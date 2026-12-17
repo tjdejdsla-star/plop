@@ -902,9 +902,11 @@ def show_for(d, rep, H):
             dia = None
     if dia:
         show.append({"kind": "image", "url": dia, "caption": "한눈에 보기"})
+    import docview
     for s in show:
         if not s.get("caption"):
             s.pop("caption", None)
+        docview.tag(s)
     return show[:SHOW_MAX], log
 
 
@@ -1328,6 +1330,8 @@ def install(srv):
     def show_file(h, qs, jid, n):
         got, title, src = _doc_src(jid, n)
         path, kind, ctype = got[0], got[1], ("text/html; charset=utf-8" if got[1] == "html" else got[2])
+        if hasattr(h, "_send_preview") and h._send_preview(qs, path):
+            return None
         if kind == "file" or (qs or {}).get("download") == ["1"]:
             return h._send_file_range(path, ctype, attachment_name=os.path.basename(path))
         if kind == "image" and hasattr(H, "_image_body"):
@@ -1389,13 +1393,17 @@ def install(srv):
         try:
             with open(src, "r", encoding="utf-8", errors="replace") as fh:
                 md = fh.read(8000)
+            import shutil
             d = tempfile.mkdtemp(prefix="hubrd")
-            tmp = os.path.join(d, os.path.basename(src))
-            with open(tmp, "w", encoding="utf-8") as fh:
-                fh.write(md_plain(md))
-            st = os.stat(src)
-            os.utime(tmp, (st.st_atime, st.st_mtime))
-            return raw_thumb(self, "%s-r" % jid, tmp, kind)
+            try:   # 부를 때마다 결과 글 사본이 든 임시 폴더가 쌓이던 것(12-17 점검 중간)
+                tmp = os.path.join(d, os.path.basename(src))
+                with open(tmp, "w", encoding="utf-8") as fh:
+                    fh.write(md_plain(md))
+                st = os.stat(src)
+                os.utime(tmp, (st.st_atime, st.st_mtime))
+                return raw_thumb(self, "%s-r" % jid, tmp, kind)
+            finally:
+                shutil.rmtree(d, ignore_errors=True)
         except Exception as e:
             err(e)
             return raw_thumb(self, jid, src, kind)

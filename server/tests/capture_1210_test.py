@@ -3,6 +3,7 @@
 """plop 화면 찍기 하나로 + 영상(capture-1210) 시험. 임시 폴더·임시 서버로만 돈다(진짜 plop·AI 안 부름, 가상 아이폰 안 켬).
 python3 tests/capture_1210_test.py   (QUICK=1 이면 크롬·영상 만들기 빼고)"""
 import json, os, shutil, socket, subprocess, sys, tempfile, time, types, urllib.request, urllib.error
+import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
 HERE = os.environ.get("HUB_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)

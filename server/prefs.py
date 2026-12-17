@@ -45,7 +45,7 @@ SETTINGS = [
     ("keys", "keys", "키 보관소", "키 api 키 열쇠 보관소 비밀"),
     ("addons", "addons", "내 기능", "내 기능 애드온 에이전트 기능 붙이기"),
     ("addons.skills", "addons", "AI 기술", "기술 스킬 skill 플러그인 꾸러미"),
-    ("signals", "signals", "바깥 신호", "바깥 신호 웹훅 github 깃허브 알림 받기"),
+    ("signals", "signals", "지켜보기", "지켜보기 바깥 신호 서버 멈춤 웹훅 github 깃허브 알림 받기"),
     ("schedule", "schedule", "자동화", "자동화 예약 되풀이 반복"),
     ("memory", "memory", "기억", "기억 메모리 나에 대해"),
     ("backup", "backup", "백업", "백업 되살리기 복원"),
@@ -54,7 +54,7 @@ SETTINGS = [
     ("connectors", "connectors", "바깥 서비스 연결", "서비스 연결 커넥터 캘린더 메일 드라이브"),
     ("update", "update", "새 판", "업데이트 새 판 버전"),
 ]
-_ASK = re.compile(r"(바꿔|바꾸|켜|꺼|열어|보여|어디|설정|끄고|켜고|돌려)")
+_ASK = re.compile(r"(바꿔|바꾸|켜|꺼(?!내)|열어|보여|어디|설정|끄고|켜고)")   # 돌려(되돌려)·꺼내 는 설정 열기가 아니다(12-17 점검 높음 22)
 _NOT = re.compile(r"(만들|코드|에이전트|추가해|짜 줘|구현|앱에|화면에)")   # 무엇을 만들어 달라는 부탁은 일로
 
 
@@ -227,7 +227,8 @@ def install(srv):
             if not h:
                 return inner(text, src, mode, want, att=att, **kw)
             me = store.add_talk("me", str(text).strip())
-            reply = store.add_talk("hub", "설정 > %s 를 열게요." % h["label"])
+            import route
+            reply = store.add_talk("hub", "설정 > %s 열게요." % (h["label"] + ("을" if route._batchim(h["label"]) else "를")))
             store.changed()
             return {"parts": [], "talk": {"id": me, "reply_id": reply}, "open": "settings:%s" % h["page"], "setting": h}
         w.capture = capture

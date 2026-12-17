@@ -180,6 +180,12 @@ def make_app(top, ver, sign):
         run(["/usr/bin/xcrun", "swiftc", "-O", "-suppress-warnings", "-target", arch + "-apple-macos13.0",
              os.path.join(inst, "launcher.swift"), "-o", os.path.join(tmp, "l-" + arch)])
     run(["/usr/bin/lipo", "-create", os.path.join(tmp, "l-arm64"), os.path.join(tmp, "l-x86_64"), "-output", os.path.join(macos, "plop-installer")])
+    # 한글 미리 보기 도우미(플롭-840): 설치하는 Mac 에 스위프트가 없어도 되게 미리 만든다. 서명은 아래 Mach-O 모두 서명에서.
+    for arch in ("arm64", "x86_64"):
+        run(["/usr/bin/xcrun", "swiftc", "-O", "-suppress-warnings", "-target", arch + "-apple-macos13.0",
+             os.path.join(HUB, "tools", "hwpview", "main.swift"), "-o", os.path.join(tmp, "h-" + arch)])
+    os.makedirs(os.path.join(res, "app", "bin"), exist_ok=True)
+    run(["/usr/bin/lipo", "-create", os.path.join(tmp, "h-arm64"), os.path.join(tmp, "h-x86_64"), "-output", os.path.join(res, "app", "bin", "plop-hwpview")])
     # 키 보관소 도우미: 설치 자리용으로 미리 만들어 서명(설치하는 Mac 에 스위프트가 없어도 되고, 판을 바꿔도 같은 도우미)
     run(["/bin/bash", os.path.join(HUB, "tools", "keyhelper", "build.sh"), "--release", os.path.join(res, "app", "bin", "plop-keyhelper"), "--sign", sign])
     shutil.move(tmp, os.path.join(os.path.dirname(top), ".build-%d" % os.getpid()))
@@ -298,14 +304,14 @@ def main():
         mac_app = a.mac_app or os.path.join(os.path.abspath(a.out), "mac", "plop.app")
         mac_app = mac_app if os.path.isdir(mac_app) else None
         if mac_app:
-            who = subprocess.run(["/usr/bin/codesign", "-dv", mac_app], capture_output=True, text=True).stderr
+            who = subprocess.run(["/usr/bin/codesign", "-dvv", mac_app], capture_output=True, text=True).stderr
             print("Mac 앱 함께: %s (%s)" % (mac_app, "Developer ID" if "Developer ID Application" in who else "개발용 서명"))
             if a.notarize and "Developer ID Application" not in who:
                 raise SystemExit("멈춤: Mac 앱이 Developer ID 로 서명되지 않아 공증할 수 없어요(앱 담당이 Developer ID 로 내보낸 plop.app 을 넣어 주세요).")
             if a.notarize:
                 z = os.path.join(top, ".mac-notarize.zip")
                 run(["/usr/bin/ditto", "-c", "-k", "--keepParent", mac_app, z])
-                print("Mac 앱 공증 통과: %s" % notarize(z))
+                print("Mac 앱 공증 통과: %s" % notarize(z, staple=mac_app))
                 shutil.move(z, os.path.join(os.path.dirname(top), ".mac-notarize-%d.zip" % os.getpid()))
         dmg = make_dmg(top, ver, sign, mac_app)
         print("dmg: %s" % dmg)

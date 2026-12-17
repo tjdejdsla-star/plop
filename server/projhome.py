@@ -83,6 +83,16 @@ def all_dirs(name):
 
 def add_folder(name, path):
     p = _ok_dir(_real(path))
+    import workwhere
+    if not workwhere.in_roots(p) and not workwhere.super_on():
+        # 작성칸 한 줄로 ~/Library·숨은 폴더까지 작업 폴더가 되던 것(12-17 점검 중간). 집 안 보통 폴더는 그대로 묶는다
+        # shortcut: 보통 폴더는 Super 없이 묶인다, 바깥 AI 말로 묶는 길을 따로 막게 되면 여기서 need_ok 로 바꾼다
+        rel = os.path.relpath(p, os.path.realpath(HOME))
+        mine = not rel.startswith("..")
+        if (mine and (rel.split(os.sep)[0] == "Library" or any(x.startswith(".") for x in rel.split(os.sep)))) or \
+                (not mine and p.split(os.sep)[1:2] in (["System"], ["Library"], ["etc"], ["usr"], ["bin"], ["sbin"], ["private"]) and
+                 not p.startswith(("/private/tmp/", "/private/var/folders/"))):
+            raise ValueError("그 폴더는 Super 단계에서만 묶을 수 있어요: %s" % p)
     r = _rules(name)
     if not r.get("dir") or not os.path.isdir(r["dir"]):
         _save(name, {"dir": p})

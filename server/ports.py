@@ -220,6 +220,9 @@ def proxy(h, tok):
         if kl == "location" and val.startswith("/") and not val.startswith("//"):
             val = base + val
         h.send_header(k, val)
+    # 거쳐 보는 화면은 plop 과 같은 주소에서 열린다. sandbox(allow-same-origin 없음)로 따로 떼어
+    # 그 화면의 JS 가 plop 저장소를 읽거나 Origin 검사를 지나 plop 쓰기 주소를 부르지 못하게 한다(12-17 점검 높음 13).
+    h.send_header("Content-Security-Policy", "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads")
     h.send_header("Content-Length", str(len(body)))
     h.end_headers()
     if h.command != "HEAD":

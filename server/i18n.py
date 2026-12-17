@@ -183,11 +183,12 @@ def reset(token):
 
 
 def from_headers(headers):
-    """요청 머리에서 언어: X-Plop-Lang 이 있으면 그것(기억함), 없으면 Accept-Language(기억하지 않음)."""
+    """요청 머리에서 언어: X-Plop-Lang 이 있으면 그것, 없으면 Accept-Language. 여기서는 기억하지 않는다:
+    기억(seen)은 guard 를 지난 요청만(install 의 guard 감싸기). 막힌 요청이 서버 언어를 바꾸던 것(12-17 점검 중간)."""
     try:
         x = headers.get("X-Plop-Lang")
         if x:
-            return seen(x)
+            return _fit(x)
         a = headers.get("Accept-Language")
         if a and _setting() == "auto" and not _state.get("device"):
             return _fit(a)
@@ -519,6 +520,19 @@ def install(srv):
                     reset(tok)
         return route
     _wrap(H, "route", mk_route)
+
+    def mk_guard(old):
+        def guard(self, write):
+            out = old(self, write)
+            x = self.headers.get("X-Plop-Lang")
+            if x:
+                try:
+                    seen(x)
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
+            return out
+        return guard
+    _wrap(H, "guard", mk_guard)
 
     def mk_send(old):
         def send_json(self, obj, code=200):

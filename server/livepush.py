@@ -50,7 +50,7 @@ def _head(text, n=48):
 
 
 def _wait_items(state):
-    """답을 기다리는 것(앱 PlopLiveNative 와 같은 기준): 확인 카드(pending)와 답을 기다리는 AI 말.
+    """답을 기다리는 것: 확인 카드(pending)와 답을 기다리는 AI 말. 무엇을 묻는지·막힌 일만 고르고, 숫자는 세지 않는다(askCount 는 inbox.count).
     → [{"t": 무엇을 묻는지, "job": 막고 있는 일 번호 또는 None, "who": 갈래}]"""
     out = []
     for a in state.get("asks") or []:
@@ -79,7 +79,8 @@ def snapshot(state, active_ids=(), now=None):
     jobs = [j for j in (state.get("jobs") or []) if j.get("status") == "running" or j.get("id") in act]
     waits = _wait_items(state)
     cs = {"phase": "running", "jobTitle": "", "stepTitle": "", "stepCurrent": 0,
-          "stepTotal": 0, "activeCount": len(jobs), "askCount": len(waits), "updatedAt": int(now)}
+          "stepTotal": 0, "activeCount": len(jobs), "askCount": int((state.get("inbox") or {}).get("count") or 0),
+          "updatedAt": int(now)}   # notif-1217: 숫자는 배지·위젯과 같은 inbox.count(flow.me_count) 하나
     if waits:
         cs["askTitle"] = waits[0]["t"]
     if not jobs:
@@ -107,6 +108,16 @@ def snapshot(state, active_ids=(), now=None):
     if len(plan) >= 2 and cur is not None:
         cs["stepCurrent"], cs["stepTotal"] = cur + 1, len(plan)
     return cs, True
+
+def me_count(store):
+    """내 차례 숫자: 배지·/state inbox.count 와 같은 곳(flow.inbox → flow.me_count)에서 읽는다."""
+    try:
+        import flow
+        return int(flow.inbox(store, full=False)["count"])
+    except Exception as e:
+        sys.stderr.write("[hub] live count %s\n" % type(e).__name__)
+        return 0
+
 
 def signature(cs):
     return json.dumps({k: v for k, v in cs.items() if k != "updatedAt"}, ensure_ascii=False, sort_keys=True)
@@ -214,12 +225,12 @@ class Live:
     def tick(self, state=None, now=None):
         """한 번 견주고 필요하면 보낸다. → 곧 다시 볼 것인가(미룬 것이 있음)"""
         now = time.time() if now is None else now
-        if state is None:
-            state = self.store.state()
-        cs, on = snapshot(state, self.active_fn(), now)
-        if not self.tokens():
-            self.was_on, self.last_cs = on, cs
+        if not self.tokens():   # 받을 Live Activity 가 없으면 전체 상태를 만들지 않는다(store.lock 을 쥔 snapshot, 12-17 점검 중간)
+            self.was_on, self.last_cs = False, None
             return False
+        if state is None:
+            state = dict(self.store.state(), inbox={"count": me_count(self.store)})
+        cs, on = snapshot(state, self.active_fn(), now)
         if not self.ready_fn():
             return False
         if on:

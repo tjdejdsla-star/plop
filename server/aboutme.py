@@ -182,6 +182,8 @@ def add(store, text, src="said", kind=None, replace_id=None):
             old = next((i for i in d["items"] if i["id"] == replace_id), None)
         if old is None:
             old = next((i for i in d["items"] if _same_frame(i["text"], t)), None)
+        if old is not None and old.get("pin") and src == "noticed":   # 고정한 기억은 사람만 바꾼다: AI 가 옮겨 적은 글로 바뀌지 않게(12-17 점검 중간)
+            return {"ok": False, "why": "고정한 기억은 직접 바꿔 주세요."}
         if old is None and len(d["items"]) >= settings()["max"]:
             return {"ok": False, "why": "기억은 %d개까지예요. 설정에서 안 쓰는 것을 지운 뒤 다시 말해 주세요." % settings()["max"]}
         d["seq"] += 1

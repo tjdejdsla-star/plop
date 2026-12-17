@@ -24,13 +24,16 @@ DRIVE = 'https://www.googleapis.com/upload/drive/v3/files'
 SCOPE = {'mail': 'https://www.googleapis.com/auth/gmail.send',
          'drive': 'https://www.googleapis.com/auth/drive.file'}
 EMAIL = 'https://www.googleapis.com/auth/userinfo.email'
-KEY = 'plop.direct.google.v1'
+KEY = 'plop.direct.google.v1'      # one account (before multi-account); moved into KEY2 on first read
+KEY2 = 'plop.direct.google.v2'     # {'version': 2, 'default': uid, 'accounts': [record, ...]}
 CLIENT = 'plop.direct.desktop.v1'
 TIMEOUT = 300
+MAX_ACCOUNTS = 8
+UNSAFE = re.compile(r'[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069]')
 _lock = threading.RLock()
 _pending = None
 _notice = ''
-_access = None
+_access = {}                       # grant -> (expires, token)
 _services = frozenset()
 
 
@@ -102,21 +105,74 @@ def _b64(data):
     return base64.urlsafe_b64encode(data).decode('ascii').rstrip('=')
 
 
-def _load():
+def _record(saved):
+    if (not isinstance(saved, dict) or not all(isinstance(saved.get(k), str) and saved[k]
+            for k in ('id', 'secret', 'refresh', 'email', 'uid', 'grant')) or
+            not isinstance(saved.get('services'), list) or not set(saved['services']) <= set(SCOPE)):
+        raise ValueError()
+    saved['label'] = _label(saved.get('label'))
+    return saved
+
+
+def _label(value):
+    value = value.strip() if isinstance(value, str) else ''
+    if len(value) > 20 or UNSAFE.search(value):
+        raise ValueError()
+    return value
+
+
+def _book():
+    """All connected accounts. Moves a one-account (v1) record into the list on first read."""
     try:
+        raw = keybox._store_get(KEY2)
+        if raw:
+            book = json.loads(raw)
+            if book.get('version') != 2 or not isinstance(book.get('accounts'), list):
+                raise ValueError()
+            book['accounts'] = [_record(a) for a in book['accounts']]
+            if book.get('default') not in [a['uid'] for a in book['accounts']]:
+                book['default'] = book['accounts'][0]['uid'] if book['accounts'] else ''
+            return book
         raw = keybox._store_get(KEY)
         if not raw:
-            return None
-        saved = json.loads(raw)
-        if (saved.get('version') != 1 or not all(isinstance(saved.get(k), str) and saved[k]
-                for k in ('id', 'secret', 'refresh', 'email', 'uid', 'grant')) or
-                not isinstance(saved.get('services'), list) or not set(saved['services']) <= set(SCOPE)):
+            return {'version': 2, 'default': '', 'accounts': []}
+        old = json.loads(raw)
+        if old.get('version') != 1:
             raise ValueError()
-        return saved
+        old = _record({k: v for k, v in old.items() if k != 'version'})
+        book = {'version': 2, 'default': old['uid'], 'accounts': [old]}
+        _save(book)
+        keybox._store_del(KEY)
+        return book
     except keybox.KeyboxError:
         raise Problem('플롭 서버에서 Mac 키체인에 접근할 수 없어요. 로그인 상태와 서명된 도우미를 확인하세요.') from None
-    except (ValueError, AttributeError, TypeError):
+    except (ValueError, AttributeError, TypeError, KeyError, IndexError):
         raise Problem('저장된 Google 연결 정보를 확인할 수 없어요. 다시 연결하세요.') from None
+
+
+def _save(book):
+    global _services
+    raw = json.dumps(book, separators=(',', ':'))
+    if len(raw.encode()) > keybox.MAX_LEN:
+        raise Problem('연결 정보가 키체인 한도를 넘었어요. 쓰지 않는 계정을 먼저 해제하세요.')
+    if book['accounts']:
+        keybox._store_put(KEY2, raw)
+    else:
+        keybox._store_del(KEY2)
+    _services = frozenset(k for a in book['accounts'] for k in a['services'])
+
+
+def _find(book, who):
+    """who: uid, email or label (case-insensitive). None if nothing matches."""
+    w = who.strip().lower() if isinstance(who, str) else ''
+    if not w:
+        return None
+    hit = [a for a in book['accounts'] if w in (a['uid'], a['email'].lower(), a['label'].lower())]
+    return hit[0] if len(hit) == 1 else None
+
+
+def _brief(a):
+    return (a['label'] + ' ' if a['label'] else '') + a['email']
 
 
 def _desktop(doc):
@@ -143,7 +199,7 @@ def register(doc):
     global _notice
     client, secret = _desktop(doc)
     with _lock:
-        if _pending or _load() or _registered():
+        if _pending or _book()['accounts'] or _registered():
             raise Problem('진행 중인 연결이나 기존 등록을 먼저 확인해 주세요.')
         try:
             # Persist only the two validated fields, never endpoints from an input file.
@@ -158,8 +214,8 @@ def register(doc):
 def forget():
     global _notice
     with _lock:
-        if _pending or _load():
-            raise Problem('Google 계정 연결을 먼저 종료하세요.')
+        if _pending or _book()['accounts']:
+            raise Problem('Google 계정 연결을 먼저 모두 해제하세요.')
         try:
             keybox._store_del(CLIENT)
         except keybox.KeyboxError:
@@ -170,11 +226,28 @@ def forget():
 def status():
     global _services
     with _lock:
-        g = _load()
-        _services = frozenset(g['services']) if g else frozenset()
-        return {'connected': bool(g), 'registered': bool(_registered()), 'email': g['email'] if g else '',
-                'services': list(g['services']) if g else [],
+        book = _book()
+        _services = frozenset(k for a in book['accounts'] for k in a['services'])
+        first = next((a for a in book['accounts'] if a['uid'] == book['default']), None)
+        return {'connected': bool(first), 'registered': bool(_registered()), 'email': first['email'] if first else '',
+                'services': sorted(_services),
+                'accounts': [{'uid': a['uid'], 'email': a['email'], 'label': a['label'], 'services': a['services'],
+                              'default': a['uid'] == book['default']} for a in book['accounts']],
                 'pending': bool(_pending), 'message': _notice}
+
+
+def accounts_line(kind):
+    """One line for the AI: which accounts it may name in `account`. Empty with fewer than two."""
+    try:
+        with _lock:
+            book = _book()
+    except Problem:
+        return ''
+    rows = [a for a in book['accounts'] if kind in a['services']]
+    if len(rows) < 2:
+        return ''
+    return ('연결된 Google 계정: ' + ', '.join(_brief(a) + (' (기본)' if a['uid'] == book['default'] else '') for a in rows) +
+            '. 사용자가 계정을 말했으면 account 에 그 별칭이나 주소를 넣고, 말하지 않았으면 account 를 빼서 기본 계정을 쓴다.')
 
 
 def paused(kind):
@@ -186,11 +259,20 @@ def ready(kind, act):
     return (kind, act) in (('mail', 'out'), ('drive', 'upload')) and kind in _services
 
 
-def identity(service):
+def identity(service, who=None):
     with _lock:
-        g = _load()
-        if not g or service not in g['services']:
+        book = _book()
+        rows = [a for a in book['accounts'] if service in a['services']]
+        if not rows:
             raise Problem('Mac의 플롭 설정에서 해당 Google 서비스를 연결해 주세요.')
+        if who not in (None, ''):
+            g = _find(book, who)
+            if not g or g not in rows:
+                raise Problem('그 Google 계정이 없거나 이 기능을 켜지 않았어요. 연결된 계정: ' + ', '.join(_brief(a) for a in rows))
+        else:
+            g = next((a for a in rows if a['uid'] == book['default']), rows[0] if len(rows) == 1 else None)
+            if not g:
+                raise Problem('어느 Google 계정으로 할지 정해 주세요: ' + ', '.join(_brief(a) for a in rows))
         return g['grant'], g['email']
 
 
@@ -217,20 +299,26 @@ def _finish(flow, code):
     if not (who.get('verified_email') is True and who.get('id') and isinstance(who.get('email'), str)
             and re.fullmatch(r'[^@\s]+@[^@\s]+', who['email'])):
         raise Problem('Google 계정의 확인된 이메일을 받지 못했어요.')
-    record = dict(version=1, id=flow['id'], secret=flow['secret'], email=who['email'], uid=str(who['id']),
-                  refresh=refresh, services=flow['services'], grant=secrets.token_hex(16))
-    raw = json.dumps(record, separators=(',', ':'))
+    record = dict(id=flow['id'], secret=flow['secret'], email=who['email'], uid=str(who['id']),
+                  refresh=refresh, services=flow['services'], grant=secrets.token_hex(16), label=flow['label'])
     with _lock:
         if _pending is not flow or time.monotonic() >= flow['deadline']:
             raise Problem('이 연결 요청은 끝났어요.')
-        if len(raw.encode()) > keybox.MAX_LEN:
-            raise Problem('연결 정보가 키체인 한도를 넘었어요.')
+        book = _book()
+        old = next((a for a in book['accounts'] if a['uid'] == record['uid']), None)
+        if old:  # Same Google account again: new grant and services, keep its place and label.
+            record['label'] = record['label'] or old['label']
+            book['accounts'][book['accounts'].index(old)] = record
+            _access.pop(old['grant'], None)
+        elif len(book['accounts']) >= MAX_ACCOUNTS:
+            raise Problem('Google 계정은 %d개까지 연결할 수 있어요.' % MAX_ACCOUNTS)
+        else:
+            book['accounts'].append(record)
+        book['default'] = book['default'] or record['uid']
         try:
-            keybox._store_put(KEY, raw)
+            _save(book)
         except keybox.KeyboxError:
             raise Problem('Mac 키체인에 연결 정보를 저장하지 못했어요.') from None
-        _access = None
-        _services = frozenset(record['services'])
 
 
 def _same_state(flow, value):
@@ -268,7 +356,7 @@ class Callback(http.server.BaseHTTPRequestHandler):
             if 'error' in q or len(q.get('code', [])) != 1 or not q['code'][0]:
                 raise Problem('Google 연결을 취소했어요.')
             _finish(flow, q['code'][0])
-            msg, code = 'Google 계정을 연결했어요.', 200
+            msg, code = 'Google 계정을 연결했어요. 다른 계정도 같은 방법으로 더할 수 있어요.', 200
         except Problem as exc:
             msg, code = str(exc), 400
         except Exception:
@@ -305,30 +393,35 @@ def _listen(server):
         _close(f, '연결 시간이 지났어요. 다시 시작하세요.')
 
 
-def begin(doc, services):
+def begin(doc, services, label=None):
     global _pending, _notice
     if not isinstance(services, list) or not services or not all(isinstance(k, str) and k in SCOPE for k in services):
         raise Problem('연결할 서비스를 골라 주세요.')
+    try:
+        label = _label(label)
+    except ValueError:
+        raise Problem('별칭은 20자 안으로 적어 주세요.') from None
     with _lock:
         if _pending:
             raise Problem('이미 연결 중이에요. 이전 요청을 취소하거나 완료하세요.')
-        old = _load()
+        accounts = _book()['accounts']
+        old = accounts[0] if accounts else None
         registered = _registered()
         if doc is None and (old or registered):
-            client, secret = (old['id'], old['secret']) if old else registered
+            client, secret = registered or (old['id'], old['secret'])
         else:
             client, secret = _desktop(doc)
         if registered and registered != (client, secret):
             raise Problem('등록한 데스크톱 앱이 달라요. 먼저 이 Mac의 등록을 확인하세요.')
         if old and client != old['id']:
-            raise Problem('다른 앱으로 바꾸려면 기존 연결을 먼저 해제하세요.')
+            raise Problem('다른 앱으로 바꾸려면 기존 연결을 먼저 모두 해제하세요.')
         chosen = sorted(set(services))
         server = Loopback(('127.0.0.1', 0), Callback)
         server.timeout = .5
         flow = {'state': secrets.token_urlsafe(32), 'verifier': secrets.token_urlsafe(64),
                 'deadline': time.monotonic() + TIMEOUT, 'id': client, 'secret': secret,
                 'redirect': 'http://127.0.0.1:%d/' % server.server_port,
-                'services': chosen, 'used': False, 'closed': threading.Event()}
+                'services': chosen, 'label': label, 'used': False, 'closed': threading.Event()}
         _pending = server.flow = flow
         _notice = '브라우저에서 Google 동의를 마쳐 주세요.'
         threading.Thread(target=_listen, args=(server,), daemon=True, name='plop-google-consent').start()
@@ -344,33 +437,77 @@ def cancel():
             _close(_pending, 'Google 연결을 취소했어요.')
 
 
-def disconnect():
-    global _access, _notice, _services
+def _one(book, uid):
+    if uid in (None, '') and len(book['accounts']) == 1:
+        return book['accounts'][0]
+    g = next((a for a in book['accounts'] if a['uid'] == uid), None)
+    if not g:
+        raise Problem('해당 Google 계정을 찾을 수 없어요. 화면을 다시 확인하세요.')
+    return g
+
+
+def disconnect(uid=None):
+    global _notice
     with _lock:
         cancel()
-        g = _load()
-        if g:
-            _request(REVOKE, _form({'token': g['refresh']}))
-            try:
-                keybox._store_del(KEY)
-            except keybox.KeyboxError:
-                raise Problem('Google에서 해제했지만 Mac에서 연결 정보를 지우지 못했어요.') from None
-        _access, _services, _notice = None, frozenset(), 'Google 연결을 해제했어요.'
+        book = _book()
+        if not book['accounts']:
+            _notice = 'Google 연결을 해제했어요.'
+            return
+        g = _one(book, uid)
+        _request(REVOKE, _form({'token': g['refresh']}))
+        book['accounts'].remove(g)
+        if book['default'] == g['uid']:
+            book['default'] = book['accounts'][0]['uid'] if book['accounts'] else ''
+        try:
+            _save(book)
+        except keybox.KeyboxError:
+            raise Problem('Google에서 해제했지만 Mac에서 연결 정보를 지우지 못했어요.') from None
+        _access.pop(g['grant'], None)
+        _notice = '%s 연결을 해제했어요.' % g['email']
+
+
+def set_default(uid):
+    global _notice
+    with _lock:
+        book = _book()
+        book['default'] = _one(book, uid)['uid']
+        try:
+            _save(book)
+        except keybox.KeyboxError:
+            raise Problem('Mac 키체인에 저장하지 못했어요.') from None
+        _notice = ''
+
+
+def rename(uid, label):
+    global _notice
+    try:
+        label = _label(label)
+    except ValueError:
+        raise Problem('별칭은 20자 안으로 적어 주세요.') from None
+    with _lock:
+        book = _book()
+        _one(book, uid)['label'] = label
+        try:
+            _save(book)
+        except keybox.KeyboxError:
+            raise Problem('Mac 키체인에 저장하지 못했어요.') from None
+        _notice = ''
 
 
 def _access_for(service, grant):
-    global _access
-    g = _load()
-    if not g or g['grant'] != grant or service not in g['services']:
+    g = next((a for a in _book()['accounts'] if a['grant'] == grant), None)
+    if not g or service not in g['services']:
         raise Problem('승인할 때와 Google 연결이 달라졌어요.')
-    if _access and _access[0] == grant and _access[1] > time.monotonic():
-        return _access[2]
+    hit = _access.get(grant)
+    if hit and hit[0] > time.monotonic():
+        return hit[1]
     result = _request(TOKEN, _form(dict(client_id=g['id'], client_secret=g['secret'],
                                       refresh_token=g['refresh'], grant_type='refresh_token')))
     token = _valid_token(result)
     if 'scope' in result and SCOPE[service] not in result['scope'].split():
         raise Problem('필요한 Google 접근 권한이 없어요.')
-    _access = (grant, time.monotonic() + max(0, min(int(result.get('expires_in', 0)), 3600) - 90), token)
+    _access[grant] = (time.monotonic() + max(0, min(int(result.get('expires_in', 0)), 3600) - 90), token)
     return token
 
 

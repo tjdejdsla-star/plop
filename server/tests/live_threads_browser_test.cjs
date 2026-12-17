@@ -53,7 +53,7 @@ console.log('Screenshots',out);
    await wait(620);
    assert.deepEqual(await active(),[13]);
    if(width===1440){
-     await wd.locator('.tw[data-v="사진"]').click();
+     await wd.locator('.dr [data-pj="사진"]').click();
      await wait(450);
      assert.ok(expanded);
      const n=loads;
@@ -63,6 +63,7 @@ console.log('Screenshots',out);
      assert.ok(loads>n);
      console.log('expanded + refreshed',await active());
      if(!process.env.SAMPLE)assert.deepEqual(await active(),[]);
+     await page.evaluate(()=>window.plopWide.go('plop'));
    }
    cards=pins;
    await snapshot([live]);
@@ -83,10 +84,11 @@ console.log('Screenshots',out);
      assert.match(await wd.locator('.rail').innerText(),/밝기를 맞추고/);
    }else{
      await page.evaluate(()=>window.plopWide.go('workbench'));
+     if(width<=900) await wd.locator('.work-desk [data-act=wbFind]').click();
      await wd.locator('.work-desk [data-in=wbQuery]').fill('기록 3');
      await page.evaluate(()=>window.plopWide.go('plop'));
      await wait(650);
-     // 824: 좁은 첫 화면은 아이폰처럼 점 하나. 작업실은 서랍에서 열어 '진행 중'을 고른다.
+     // 824: 좁은 첫 화면은 아이폰처럼 점 하나. 작업실은 서랍에서 열어 '하는 중'을 고른다.
      if(width<=900){
        assert.equal(await wd.locator('.home-dot').evaluate(n=>n.classList.contains('on')),true);
        await page.evaluate(()=>window.plopWide.go('workbench'));

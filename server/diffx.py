@@ -849,10 +849,13 @@ def install(srv):
     hooks.around(srv.WORKER, "capture", lambda nxt, text, *a, **k: _wcapture(nxt, text, *a, **k), by="diffx")
     import signals
     hooks.around(signals, "need_of", lambda nxt, r: _need_of(nxt, r), by="diffx")
-    signals.DEFAULT.setdefault("github_issues", {"on": False, "do": "ask", "every": 600})
-    signals.ALLOW.setdefault("github_issues", [])
-    signals.LABEL.setdefault("github_issues", "GitHub 이슈")
-    signals.TICKS.setdefault("github_issues", tick_issues)
+    # tidyauto-1217: 따로 두던 github_issues 줄은 GitHub 줄의 "내게 배정"(sig3-1211 assigned)과 같은 일이라 붙이지 않는다.
+    # 예전에 켜 둔 사람만 이어서 돈다(kv 에 켜짐이 적혀 있을 때).
+    if (((store.get(signals.CONF_KEY, None) or {}).get("sources") or {}).get("github_issues") or {}).get("on"):
+        signals.DEFAULT.setdefault("github_issues", {"on": False, "do": "ask", "every": 600})
+        signals.ALLOW.setdefault("github_issues", [])
+        signals.LABEL.setdefault("github_issues", "GitHub 이슈")
+        signals.TICKS.setdefault("github_issues", tick_issues)
     if os.environ.get("HUB_DIFFX_WATCH") != "0":
         threading.Thread(target=_loop, daemon=True, name="diffx-env").start()
     return True

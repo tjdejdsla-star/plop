@@ -28,12 +28,6 @@ for(const width of [320,390,720,768,900,980,1440,1920]){
    if(k==='/i18n.js'||k==='/fonts/pretendard-variable.woff2')return r.fulfill({path:(process.env.PLOP_WEB||__dirname+'/../web')+k});
    if(r.request().method()==='POST') writes.push(k);
    if(k==='/workbench') return r.fulfill({json:{version:1,items:rows}});
-   if(k==='/workbench/7/draft'){
-     const b=r.request().postDataJSON();
-     if(rows[0].rev!==b.rev)return r.fulfill({status:409,json:{error:'다른 기기에서 수정했어요'}});
-     rows[0].draft=b.text; rows[0].rev++;
-     return r.fulfill({json:{text:b.text,rev:rows[0].rev}});
-   }
    if(k==='/threads/7/pin'){ rows[0].pinned=r.request().postDataJSON().on;return r.fulfill({json:{ok:true}}); }
    if(k==='/threads/7')return r.fulfill({json:{...threads[0],items:[]}});
    if(k==='/threads')return r.fulfill({json:{threads:threads.filter(t=>t.project===u.searchParams.get("project"))}});
@@ -45,7 +39,7 @@ for(const width of [320,390,720,768,900,980,1440,1920]){
  try{
  const $=selector=>page.locator('#wd '+selector+':visible').first();
  const button=(a,id)=>$('[data-act="'+a+'"]'+(id?'[data-id="'+id+'"]':''));
- await page.locator('#wd :is(.bell,.tb-bell) em:visible').first().waitFor();
+ await page.locator('#wd .stg-tools [data-act="talk"]:visible').first().waitFor();
  assert.equal(await page.locator('#wd .rail [data-act="results"]').count(),0);
  assert.equal(await page.locator('#wd .rail .wr[data-id="42"]').count(),0);
  await page.waitForTimeout(680);
@@ -56,16 +50,19 @@ for(const width of [320,390,720,768,900,980,1440,1920]){
  await load();
  await page.waitForTimeout(520);
  await page.screenshot({path:out+'/list-'+width+'.png'});
- const compact=await button('wbMore').isVisible();
  const actions=()=>button('wbActions',7);
  const menu=text=>page.locator('#wd #ctx.wb-menu button:visible').filter({hasText:text}).first();
- if(compact){
-   const filters=$('.wb-tabs');
-   assert(await filters.evaluate(e=>e.scrollWidth<=e.clientWidth+1&&e.offsetHeight<64));
-   assert.equal(await page.locator('#wd .wb-row [data-act=wbEdit]:visible').count(),0);
-   await button('wbMore').click();
-   await menu('반영 대기').click();
- }else await $('[data-act="wbFilter"][data-v="apply"]').click();
+ assert(await $('.wb-tabs').evaluate(e=>e.scrollWidth<=e.clientWidth+1&&e.offsetHeight<64));
+ assert.deepEqual((await page.locator('#wd .wb-cap:visible').allInnerTexts()).map(s=>s.replace(/\s*·\s*\d+$/,'').trim()),['새 결과','반영 대기']);
+ if(await page.locator('#wd .wb-cap button[data-act=wbFold]:visible').first().evaluate(b=>getComputedStyle(b).pointerEvents!=='none')){
+   // 12-18 좁은 화면: 묶음 머리를 눌러 접고 편다.
+   const rows=await page.locator('#wd .wb-open:visible').count(), fold=page.locator('#wd .wb-cap button[data-v="새 결과"]');
+   await fold.click(); assert.equal(await page.locator('#wd .wb-open:visible').count(),rows-1); assert.equal(await page.locator('#wd .wb-cap button[data-v="새 결과"]').getAttribute('aria-expanded'),'false');
+   await page.locator('#wd .wb-cap button[data-v="새 결과"]').click(); assert.equal(await page.locator('#wd .wb-open:visible').count(),rows);
+ }
+ await button('wbMore').click();
+ await menu('반영 대기').click();
+ assert.equal(await page.locator('#wd .wb-cap:visible').count(),0);
  assert.equal(await page.locator('#wd .wb-open:visible').count(),1);
  assert.equal(await $('.wb-open').getAttribute('data-id'),'42');
  assert.equal((await $('.wb-status').innerText()).trim(),'반영 대기');
@@ -79,12 +76,20 @@ for(const width of [320,390,720,768,900,980,1440,1920]){
  await $('[data-act="wbFilter"][data-v="all"]').click();
  const q=$('[data-in="wbQuery"]');
  if(width<=900){
-   const gap=await $('.work-desk h1').evaluate(h=>{
+   const clear=await $('.work-desk h1').evaluate(h=>{
      const toggle=h.getRootNode().querySelector('.drshow').getBoundingClientRect();
      const text=document.createRange(); text.selectNodeContents(h); const title=text.getBoundingClientRect();
-     return [title.left-toggle.right,Math.abs(title.top+title.height/2-toggle.top-toggle.height/2)];
+     return title.left>=toggle.right+8||title.top>=toggle.bottom;
    });
-   assert(gap[0]>=8 && gap[1]<=3,'drawer and title '+width+' '+gap);
+   assert(clear,'drawer and title '+width);
+   // A phone opens the search line from the header button and closes it there again.
+   assert.equal(await q.count(),0);
+   await button('wbFind').click();
+   await q.waitFor();
+   assert(await q.evaluate(el=>el.getRootNode().activeElement===el));
+   await button('wbFind').click();
+   assert.equal(await q.count(),0);
+   await button('wbFind').click();
  }
  await q.fill('사진');
  assert.equal(await page.locator('#wd .wb-open:visible').count(),1);
@@ -142,60 +147,40 @@ for(const width of [320,390,720,768,900,980,1440,1920]){
  await page.getByText(rows[0].sub,{exact:true}).first().waitFor();
  assert.equal(await q.inputValue(),'모임 gpt');
  assert.equal(hits.filter(x=>x==='/workbench').length,reads+1);
- if(compact){
-   const rect=await actions().boundingBox();
-   assert(rect.width>=44&&rect.height>=44);
-   await actions().click();
-   await menu('고정').waitFor();
-   await page.keyboard.press('Escape');
-   assert(await focused(actions()));
-   await actions().click();
-   await menu('고정').click();
-   await button('wbOpen',7).locator('.wb-pin').waitFor();
-   await actions().click();
-   await menu('고정 해제').waitFor();
-   await menu('초안 쓰기').click();
- }else{
-   await button('wbPin',7).click();
-   await $('[data-act="wbPin"][aria-pressed=true]').waitFor();
-   await button('wbEdit',7).click();
- }
- const ta=$('#wb-dialog textarea');
- const msg='둘째 줄도 유지\n<작업> & 검토';
- await ta.fill(msg);
- await page.screenshot({path:out+'/editor-'+width+'.png'});
- await $('#wb-save').click();
- if(compact){
-   await button('wbOpen',7).locator('.wb-sign:not(.wb-pin)').waitFor();
- }else await $('[data-act="wbEdit"][aria-label="초안 편집"]').waitFor();
- assert.equal(rows[0].draft,msg);
- if(compact){await actions().click();await menu('초안 편집').click()}else await button('wbEdit',7).click();
- rows[0].rev++;
- await ta.fill('아직 저장 안 함');
+ const hold=()=>button('wbOpen',7).click({button:'right'});
+ await hold();
+ await menu('고정').waitFor();
+ await page.keyboard.press('Escape');
+ assert(await focused(actions()));
+ await page.keyboard.press('Enter');
+ await menu('고정').click();
+ await page.locator('#wd .wb-row:has([data-id="7"]) .wb-pin').waitFor({state:'attached'});
+ await hold();
+ await menu('고정 해제').waitFor();
+ await page.keyboard.press('Escape');
+ // A finger held on a row opens the same menu and does not open the conversation.
+ await button('wbOpen',7).evaluate(async b=>{
+   const r=b.getBoundingClientRect(), at={pointerType:'touch',bubbles:true,composed:true,clientX:r.left+20,clientY:r.top+20};
+   b.dispatchEvent(new PointerEvent('pointerdown',at));
+   await new Promise(done=>setTimeout(done,620));
+   b.dispatchEvent(new PointerEvent('pointerup',at));
+   b.click();
+ });
+ await menu('고정 해제').waitFor();
+ assert.equal(await page.locator('#wd [data-in="th:7"]:visible').count(),0);
+ await page.keyboard.press('Escape');
  rows[0].sub='다시 연결됨';
  await page.evaluate(()=>{
    window.events.onerror();
    window.dispatchEvent(new Event('online'));
  });
  await page.getByText(rows[0].sub,{exact:true}).first().waitFor();
- assert.equal(await ta.inputValue(),'아직 저장 안 함');
- // Another device advances the revision after the reconnect read, before Save.
- rows[0].rev++;
- await $('#wb-save').click();
- await page.getByText('다른 기기에서 수정했어요',{exact:true}).waitFor();
- assert.equal(await ta.inputValue(),'아직 저장 안 함');
- await $('#wb-cancel').click();
+ assert.equal(await page.locator('#wd .work-desk:visible').getByText('초안').count(),0);
  await button('wbOpen',7).click();
- const el=$('[data-in="th:7"]');
- await el.waitFor();
- await el.fill('기존 입력');
- await button('wbInsert',7).click();
- assert.equal(await el.inputValue(),'기존 입력');
- await el.fill('');
- await button('wbInsert',7).click();
- assert.equal(await el.inputValue(),msg);
+ await $('[data-in="th:7"]').waitFor();
  assert(!writes.some(k=>k==='/capture'||k.startsWith('/ask/')));
- await page.screenshot({path:out+'/draft-'+width+'.png'});
+ await page.waitForTimeout(520);
+ await page.screenshot({path:out+'/thread-'+width+'.png'});
  assert.deepEqual(errors,[]);
  console.log(width,'OK');
  }catch(e){

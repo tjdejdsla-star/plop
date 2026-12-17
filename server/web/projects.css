@@ -1,0 +1,133 @@
+/* 프로젝트: 누르면 그 자리에서 펼친다 */
+.projs{--pjf:cubic-bezier(.2,.75,.2,1);--pjx:60px}
+.projs .lpad{padding-inline:0}
+.pjs+.pjs{border-top:1px solid var(--hair)}
+.pjh{position:sticky;top:0;z-index:3;display:grid;grid-template-columns:46px minmax(0,1fr) auto 20px 22px;align-items:stretch;gap:0 6px;width:100%;min-height:58px;padding:0 6px 0 0;background:var(--pbg);transition:min-height .28s var(--pjf)}
+/* room-1217 이름 자리(그림·이름·수·점)는 들어가기, 오른쪽 끝 꺾쇠만 펼치기 */
+.pjgo{grid-column:1/5;display:grid;grid-template-columns:subgrid;align-items:center;padding:8px 0 8px 20px;text-align:left;border-radius:12px}
+.pjgo.cur{background:var(--pick)}
+.pjcv{display:grid;place-items:center;width:44px;margin-right:-10px;justify-self:end}
+.pjs.on>.pjh{min-height:46px}
+.pjh .pji{width:20px;height:20px;stroke-width:1.5;color:var(--ink2)}
+.pjn{min-width:0;padding-left:8px}
+.pjn b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15.5px;font-weight:600;line-height:1.35;letter-spacing:-.022em}
+.pjb{display:grid;grid-template-rows:1fr;font-size:13px;line-height:18px;color:var(--ink3);transition:grid-template-rows .26s var(--pjf),opacity .16s}
+.pjb>span{min-height:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pjs.on .pjb{grid-template-rows:0fr;opacity:0}
+.pjh .num{font-size:13px;font-weight:500;color:var(--ink3);font-variant-numeric:tabular-nums}
+.projs .mk{display:grid;place-items:center;width:20px;height:20px}
+.pjh .cv{width:14px;height:14px;stroke-width:2;color:var(--ink3);transition:rotate .26s var(--pjf)}
+.pjs.on .cv{rotate:180deg}
+.pjx{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .28s var(--pjf),visibility 0s .28s}
+.pjs.on>.pjx{grid-template-rows:1fr;visibility:visible;transition-delay:0s}
+.pjx>div{min-height:0;overflow:hidden;opacity:0;transition:opacity .18s}
+.pjs.on>.pjx>div{opacity:1;transition-delay:.06s}
+.projs .row.pjl{align-items:center;gap:8px;min-height:46px;padding:6px 42px 6px var(--pjx);border-radius:0}
+.projs .row.pjl .tt{font-weight:500;line-height:1.38}
+.projs .row.pjl.end .tt{font-weight:400;color:var(--ink2)}
+.projs .row.pjl .lt{margin-top:0;-webkit-line-clamp:1}
+.projs .row.pjl.cur::before{inset:0 8px;border-radius:10px}
+/* room-1217 대화방 장: 줄 화면과 같은 모양(내 말 = 회색 말풍선, plop = 좁으면 물 말풍선·넓으면 맨 글), 둥글기는 말풍선 곡률 */
+.rm{display:flex;flex-direction:column;gap:14px;max-width:680px;margin:0 auto;padding:12px 0 20px}
+.rm-me{align-self:flex-end;max-width:78%;padding:10px 15px;border-radius:var(--plop-corner,19px);background:#EDEDED;color:var(--s-ink,var(--ink));font-size:15px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.t-dark .rm-me{background:#2A2A2A}
+.rm-me.wait{opacity:.6}
+.rm-q{align-self:flex-end;margin:0 4px -8px 0;font-size:12px;color:var(--s-mute,var(--ink3))}
+.rm-pl{align-self:flex-start;max-width:88%;display:flex;flex-direction:column;gap:10px;font-size:15px;line-height:1.65;color:var(--s-body,var(--s-ink,var(--ink)));overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.rm-pl p{margin:0;white-space:pre-wrap}
+.rm-step{align-self:flex-start;max-width:100%;margin:-6px 0;padding:2px 0;font-size:12.5px;line-height:18px;color:var(--s-mute,var(--ink3));text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(hover:hover){.rm-step:hover{color:var(--s-ink,var(--ink))}}
+.rm-ans{align-self:stretch;margin:0;font-size:12px;line-height:18px;color:var(--s-mute,var(--ink3))}
+@media(max-width:900px){
+.rm-pl{box-sizing:border-box;padding:12px 18px;border-radius:20px;box-shadow:inset 0 1.5px 2px rgb(0 0 0/.34),inset 1px 0 1.5px rgb(0 0 0/.12),inset 0 -2px 2px rgb(255 255 255/.95),inset -1.5px 0 1.5px rgb(255 255 255/.8),0 3px 7px rgb(0 0 0/.07)}
+.t-dark .rm-pl{box-shadow:inset 0 1.5px 2px rgb(255 255 255/.3),inset 1px 0 1.5px rgb(255 255 255/.12),inset 0 -2px 2px rgb(0 0 0/.5),0 3px 7px rgb(0 0 0/.3)}
+}
+/* 12-18 꼬리·파란 줄 이름: 파랑은 무채색 규칙의 예외(사용자가 고름), 줄로 가는 자리에만 */
+.rm{--rm-blue:#2F6FDB;--rm-blue-bg:rgb(47 111 219/.1)}
+.t-dark .rm{--rm-blue:#8AB4F8;--rm-blue-bg:rgb(138 180 248/.15)}
+.rm-tail{align-self:flex-start;display:flex;align-items:flex-end;gap:4px;max-width:84%;margin:6px 0 -8px 26px;font-size:13px;line-height:18px;color:var(--s-mute,var(--ink3));text-align:left}
+.rm-tail svg{flex:none;width:16px;height:14px;margin-bottom:-6px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;opacity:.7}
+.rm-tail span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rm-pill{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:0 8px 0 6px;border-radius:8px;background:var(--rm-blue-bg);color:var(--rm-blue);font:inherit;font-weight:500;line-height:1.55;vertical-align:baseline}
+.rm-pill svg{flex:none;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8}
+.rm-pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(hover:hover){.rm-tail:hover{color:var(--s-ink,var(--ink))}.rm-pill:hover{background:color-mix(in srgb,var(--rm-blue) 18%,transparent)}}
+.rm-ask{display:flex;flex-direction:column;gap:8px}
+.rm-ask small{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--ink3)}
+.rm-ask small .mk{display:grid;place-items:center;width:14px;height:14px}
+.rm-ask .acts{display:flex;flex-wrap:wrap;gap:6px}
+/* 결과 그림은 실선으로 그 줄에 잇는다 */
+.pjr{position:relative;display:flex;align-items:center;gap:6px;min-height:50px;margin:-1px 0 6px var(--pjx);padding-left:24px}
+.pjr::before{content:"";position:absolute;left:6px;top:-3px;width:18px;height:28px;border:solid #ADADAD;border-width:0 0 1px 1px;border-radius:0 0 0 9px}
+.t-dark .pjr::before{border-color:#5C5C5C}
+.pjr button{position:relative;display:grid;place-items:center;flex:none;width:66px;height:44px;overflow:hidden;border-radius:9px;background:var(--paper);box-shadow:inset 0 0 0 1px var(--line)}
+.pjr button>svg{width:18px;height:18px;stroke-width:1.5;color:var(--ink3)}
+.pjr img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top;border:1px solid var(--line);border-radius:9px;box-sizing:border-box}
+.pjr small{padding-left:2px;font-size:12px;font-weight:500;color:var(--ink3)}
+.pj0{padding:6px 20px 10px var(--pjx);font-size:13px;color:var(--ink3)}
+.pjm{display:flex;align-items:center;gap:5px;min-height:40px;width:100%;padding:0 20px 0 var(--pjx);font-size:13.5px;font-weight:500;color:var(--ink3);text-align:left}
+.pjm svg{width:12px;height:12px;stroke-width:2}
+.pjf{display:flex;align-items:center;gap:8px;padding:4px 11px 14px var(--pjx)}
+.pjf .pl{position:relative;display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px;border-radius:999px;background:var(--pick);font-size:13.5px;font-weight:600}
+.pjf .pl::after{content:"";position:absolute;inset:-5px 0}
+.pjf .pl svg{width:14px;height:14px;stroke-width:2}
+.pjf .ib{margin-left:auto}
+.pjto{display:flex;align-items:center;justify-content:space-between;padding:0 24px 4px 36px;font-size:13px;font-weight:600;color:var(--ink3)}
+.pjto .ib{width:32px;height:32px}
+.pjto .ib svg{width:14px;height:14px}
+.pjgo:focus-visible,.pjcv:focus-visible,.pjm:focus-visible{outline-offset:-3px}
+@media(hover:hover){.pjm:hover{color:var(--ink)}.pjf .pl:hover{background:var(--well)}.pjgo:hover .pjn b,.pjcv:hover .cv{color:var(--ink2)}}
+.app.nar .pjh{min-height:68px;background:var(--bg)}
+.app.nar .pjs.on>.pjh{min-height:52px}
+.app.nar .pjh .pji{width:22px;height:22px;stroke-width:1.35}
+.app.nar .pjn b{font-size:18px;letter-spacing:-.028em}
+.app.nar .projs .row.pjl{min-height:52px;padding-block:7px}
+.app.nar .projs .row.pjl .tt{font-size:15.5px}
+.app.nar .pjm{min-height:44px}
+.app.nar .pjf .pl{height:36px}
+.app.nar :is(.pjf,.pjto) .ib{width:44px;height:44px}
+.app.nar .pjto{padding:0 14px 0 28px}
+@media(prefers-reduced-motion:reduce){.pjh,.pjb,.pjh .cv,.pjx,.pjx>div{transition:none}}
+#mn .pane.back .projs:has(.pjto) .ft .comp{display:block}
+.dr .li>.go>:is(.m-full,.m-ring){flex:none;margin:0 2px 0 auto}
+/* 12-18 한 눈금(앱과 같게): 이름 16 굵게·이름 줄 52, 일 줄 44(밑글 있으면 60), 결과 그림 52×36, 알약은 유리 32, 일 앞 AI 색점. 맡기기와 대화하기가 같은 일이라 대화하기 하나(그 밖의 일만 맡기기). */
+.projs .row.pjl .tx{position:relative}
+.pjai{position:absolute;left:-14px;top:8px}
+.pjai>i{display:block;width:6px;height:6px;border-radius:50%;background:var(--ink3)}
+.pjai[data-ai="claude"]>i{background:#D97757}
+.pjai[data-ai="gemini"]>i{background:linear-gradient(135deg,#4285F4,#9B72CB 55%,#D96570)}
+.pjai:is([data-ai="gpt"],[data-ai="codex"])>i{background:#10A37F}
+.pjf .pl{background:var(--glass,var(--pick));box-shadow:var(--rim,none),var(--glass-sh,none);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4)}
+.app.nar .pjf .ib{position:relative;isolation:isolate}
+.app.nar .pjf .ib::before{content:"";position:absolute;inset:calc(50% - 16px);z-index:-1;border-radius:50%;background:var(--glass,var(--pick));box-shadow:var(--rim,none)}
+.app.nar .projs{--pjx:54px}
+.app.nar .pjn{padding-left:2px}
+.app.nar .pjh,.app.nar .pjs.on>.pjh{min-height:52px}
+.app.nar .pjh .pji{width:20px;height:20px;stroke-width:1.5}
+.app.nar .pjn b{font-size:16px;letter-spacing:-.02em}
+.app.nar .projs .row.pjl{min-height:44px;padding-block:8px}
+.app.nar .projs .row.pjl .tt{font-size:16px;font-weight:400;letter-spacing:-.01em}
+.app.nar .pjr{min-height:42px;margin-bottom:4px}
+.app.nar .pjr button,.app.nar .pjr img{width:52px;height:36px;border-radius:8px}
+.app.nar .pjr::before{height:24px}
+.app.nar .pjf{padding-top:4px;padding-bottom:16px}
+.app.nar .pjf .pl{height:32px;padding:0 14px;font-size:13px;font-weight:500}
+.app.nar .pjf .pl svg{width:12px;height:12px}
+/* 12-18 사용자 "버튼은 오른쪽으로 몰아줘": 단추 줄은 오른쪽 끝에 모은다(앱과 같게). */
+.pjf{justify-content:flex-end}
+.pjf .ib{margin-left:0}
+.app.nar .pjf{padding-right:14px}
+.app.nar .pjf .ib{margin-left:-4px}
+/* 12-18 사용자 "여기 간격이 안예뻐": 이름 줄도 일 줄과 같은 44(이름→첫 일 = 일→일), 그림→단추 8, 단추→선 12. */
+.app.nar .pjh,.app.nar .pjs.on>.pjh{min-height:44px}
+.app.nar .pjr{margin-bottom:0;padding-bottom:8px}
+.app.nar .pjf{padding-top:0;padding-bottom:12px}
+.app.nar .pjf .ib{height:32px}
+/* 12-18 사용자 "점에서 나오고 저 선": 좁은 화면은 줄 앞 점(상태, 없으면 AI 색점) 가운데가 제목 16 앞, 결과 선은 그 점 바로 아래에서 내려와 제목 왼쪽 끝의 그림에 닿는다. */
+.pjst{display:none}
+.app.nar .pjst{position:absolute;left:-26px;top:1px;display:grid}
+.app.nar .pjai{left:-19px}
+.app.nar .pjai.under,.app.nar .projs .row.pjl>.mk{display:none}
+.app.nar .pjr{margin-left:calc(var(--pjx) - 16px);padding-left:16px}
+.app.nar .pjr::before{left:0;top:-13px;width:12px;height:31px}
+.app.nar .row.pjl:has(.lt)+.pjr::before{top:-32px;height:50px}
