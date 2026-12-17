@@ -152,7 +152,7 @@ installed and signed in to yourself; it does not resell or share any account.
 
 The work to make plop usable by anyone, tracked in the open:
 
-- [ ] Remove every setting that only fits the original author's Mac
+- [x] Remove every setting that only fits the original author's Mac
 - [x] Pair with a QR code, no account (Mac side; the iPhone app follows)
 - [x] End-to-end encrypted relay, plus direct connection on the same Wi-Fi (Mac side)
 - [ ] Language picker that follows the device (English and Korean first)
