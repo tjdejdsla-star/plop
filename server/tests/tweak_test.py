@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """프로그램 끄기·Mac 설정 값 바꾸기(tweak)가 처음 한 번만 묻기로 가고, 위험한 것은 그대로 묻거나 막히는지 (2026-11-28)."""
 import os, subprocess, sys
+os.environ["HUB_FEEDBACK_MODE"] = "job"   # 설치판(.git 없음)은 기본이 note 라서
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import permissions as P
 

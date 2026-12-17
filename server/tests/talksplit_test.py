@@ -3,6 +3,7 @@
 """플롭-188 시험: 한 말에 물음과 맡길 일이 섞이면, 물음은 대화로 답하고 맡길 부분만 일로 올린다.
 python3 tests/talksplit_test.py"""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
+os.environ["HUB_FEEDBACK_MODE"] = "job"   # 설치판(.git 없음)은 기본이 note 라서
 os.environ.setdefault("HUB_RAM_GATE", "0")
 os.environ.pop("HUB_FEEDBACK_MODE", None)
 

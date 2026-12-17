@@ -7,6 +7,7 @@
 4) 접수 직후 즉시 카드 및 job_public(j)["now"] 실시간 준비 단계 스트리밍 검증
 """
 import json, os, sys, tempfile, time
+os.environ["HUB_FEEDBACK_MODE"] = "job"   # 설치판(.git 없음)은 기본이 note 라서
 
 os.environ["HUB_RAM_GATE"] = "0"
 HERE = os.path.dirname(os.path.abspath(__file__))
