@@ -3545,6 +3545,7 @@ h1,h2,h3,p,ul{ margin:0; padding:0; } ul{ list-style:none; }
 .oth .o span{ flex:1; font-size:var(--t-row); line-height:20px; }
 .oth .o button{ flex:none; font-size:var(--t-sub); font-weight:600; color:var(--ink3); padding:2px 2px; }
 .oth .o button:hover{ color:var(--ink); }
+.wl .o{ align-items:center; } .wl .o span{ display:flex; align-items:baseline; gap:8px; min-width:0; } .wl .wsub{ font-size:var(--t-sub); color:var(--ink3); }
 .log{ position:relative; padding-left:24px; }
 .log::before{ content:''; position:absolute; left:4px; top:10px; bottom:calc(100% - var(--lb,100%)); width:1px; background:var(--line); }
 .log li{ position:relative; display:flex; gap:12px; padding:8px 0; font-size:var(--t-row); line-height:20px; }
@@ -12984,14 +12985,14 @@ function mMap(x,G,outId,out){ const ap=x.applied; return {id:+x.id,kind:x.kind||
 let sgBusy=false; function sugLoad(force){ if(sgBusy||(!force&&Date.now()-S.sugAt<20000)) return; sgBusy=true;
   jget('/suggest').then(r=>{ sgBusy=false; S.sugAt=Date.now(); if(!r) return; S.sugBusy=!!r.busy; S.sugs=(r.new||[]).map(x=>({id:x.id,kind:x.kind||'',source:x.source||'',title:x.title||'',why:x.why||'',apply:x.apply||'',p:x.topic||'',url:x.url||''})); kick() },()=>{ sgBusy=false }) }
 let auBusy=false; function autoLoad(force){ if(auBusy||(!force&&Date.now()-S.autoAt<20000)) return; auBusy=true;
-  Promise.all([jget('/addons').catch(()=>null),jget('/signals').catch(()=>null)]).then(r=>{ auBusy=false; S.autoAt=Date.now(); if(r[0]&&Array.isArray(r[0].addons)) S.addons=r[0].addons; if(r[1]&&Array.isArray(r[1].sources)) S.signals=r[1].sources; kick() },()=>{ auBusy=false }) }
+  Promise.all([jget('/addons').catch(()=>null),jget('/signals').catch(()=>null)]).then(r=>{ auBusy=false; S.autoAt=Date.now(); if(r[0]&&Array.isArray(r[0].addons)) S.addons=r[0].addons; if(r[1]&&Array.isArray(r[1].sources)){ S.signals=r[1].sources; S.sigX=r[1]; } kick() },()=>{ auBusy=false }) }
 function schedList(){ let L=[]; try{ L=(window.__plopState&&window.__plopState.schedule)||D.schedule||[] }catch(e){} return Array.isArray(L)?L:[]; }
 function autos(){ return {
   sched:schedList().map(s=>({id:s.id,t:s.title||s.text||'예약',tm:String(s.next||'').slice(11,16),rp:String(s.say||(s.repeat?'반복':'한 번')).replace(/\s*(오전|오후|아침|저녁|밤)?\s*\d{1,2}\s*시(\s*(\d{1,2}\s*분|반))?\s*$/,'').trim()||(s.repeat?'반복':'한 번'),nx:s.status==='on'?(s.next_say||''):'꺼 둠',on:s.status==='on',runs:s.runs,last:s.last,raw:s})),
   /* tidyauto-1217: 내 기능은 사용자가 붙인 것만(plop 에 딸린 도구는 안 보임), 줄 밑글은 문제·바깥에서 받음·바로 맡김처럼 평소와 다를 때만 */
   addon:S.addons.filter(a=>!a.builtin).map(a=>({id:a.id,t:a.name||a.id,s:a.about||'',w:a.when_label||'',lt:a.error?String(a.error):'',nx:a.last&&a.last.at?'마지막 '+dayTxt(a.last.at):'',on:!!a.on,raw:a})),
-  signal:S.signals.map(x=>({id:x.id,t:x.label||x.id,s:x.about||'',lt:x.error?'연결을 확인해 주세요':x.do==='run'?'바로 맡겨요':'',nx:x.error?'연결을 확인해 주세요':x.last?'마지막 '+dayTxt(x.last):'',on:!!x.on,raw:x})) }; }
-const autoN=()=>{ const a=autos(); return a.sched.filter(x=>x.on).length+a.addon.filter(x=>x.on).length+a.signal.filter(x=>x.on).length; };
+  signal:S.signals.map(x=>({id:x.id,t:x.label||x.id,s:x.about||'',lt:x.error?'연결을 확인해 주세요':x.do==='run'?'바로 맡겨요':'',nx:x.error?'연결을 확인해 주세요':x.last?'마지막 '+dayTxt(x.last):'',on:!!x.on,hide:!!x.empty,raw:x})) }; }
+const autoN=()=>{ const a=autos(); return a.sched.filter(x=>x.on).length+a.addon.filter(x=>x.on).length+a.signal.filter(x=>x.on&&!x.hide).length; };
 function dayTxt(at){ if(!at) return ''; let d; if(typeof at==='string'){ const m=at.match(/^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d))?/); if(!m) return at; d=new Date(+m[1],+m[2]-1,+m[3],+(m[4]||0),+(m[5]||0)); } else d=new Date(at*1000); const n=new Date(); const hm=d.getHours()+':'+String(d.getMinutes()).padStart(2,'0'); return d.toDateString()===n.toDateString()?'오늘 '+hm:(d.getMonth()+1)+'월 '+d.getDate()+'일'; }
 
 /* 만든 것: 파일·그림·보여 줄 것이 남은 끝난 일 */
@@ -14844,18 +14845,22 @@ function madeOneHTML(id,m){ const x=made().find(o=>String(o.id)===String(id)); i
   return `<div class="pg md1">${DH('만든 것','',mT,!m.deep)}<div class="bd">${body2(m,main,`<p class="lab">이 결과</p>${kv([['프로젝트',esc(PN(x.p))],['만든 날',esc(x.d)],['종류',esc(x.kl)]])}`)}</div>${foot('',mB)}</div>`; }
 
 /* ---------- 자동화 ---------- */
-function autoHTML(m){ const A=autos(), sg=S.autoSeg, L=A[sg], sel=selOf('auto');
+function autoHTML(m){ const A=autos(), sg=S.autoSeg, L=A[sg].filter(a=>!a.hide), sel=selOf('auto');
+  /* watchadd-1217: 지켜볼 서버가 없으면 그 줄은 숨기고, Mac 에서 도는 서버를 찾았으면 위에 한 번 묻는다 */
+  const X=S.sigX||{}, srvHid=A.signal.some(a=>a.id==='server'&&a.hide), F=Array.isArray(X.found)?X.found:[];
+  const offer=sg==='signal'&&srvHid&&X.offer&&F.length?`<div class="rows memtop"><button class="row ar memrow${sel&&sel.id==='signal:server'?' cur':''}" data-act="pick" data-v="auto:signal:server"><span class="tx"><span class="tt">서버가 멈추면 알려 드릴까요?</span><span class="lt">${esc(F.slice(0,3).map(f=>f.label).join(' · ')+(F.length>3?' 외 '+(F.length-3)+'개':''))}</span></span><span class="src">${ic('chev')}</span></button></div>`:'';
   const hint=sg==='sched'?'plop 에게 "매일 7시에 날씨 알려 줘"처럼 말하면 여기에 생겨요.':sg==='addon'?'plop 에게 "회의 녹음을 정리하는 기능 만들어 줘"처럼 말하면 붙여요.':'서버가 멈추거나 배포가 실패하면 plop 이 먼저 줄을 열어요.';
-  return `<div class="pg auto"><div class="bd">${LH('자동화','',sg==='signal'?'':`<button class="ib" data-act="autoadd" data-v="${sg==='addon'?'':'매일 아침 7시에 '}" aria-label="말로 만들기" title="말로 만들기">${ic('plus')}</button>`)}${tabs('aseg',sg,[['sched','예약',''],['addon','내 기능',''],['signal','지켜보기','']],'자동화 칸')}<div class="lpad">${sg==='addon'?`<div class="rows memtop"><button class="row ar memrow${sel&&sel.id==='addon:__mem'?' cur':''}" data-act="pick" data-v="auto:addon:__mem"><span class="tx"><span class="tt">나를 기억하기</span></span><span class="src">${ic('chev')}</span></button></div>`:''}<div class="rows${sg==='sched'&&L.length?' grid2':''}">${L.map((a,i)=>`<div class="row ar${a.on?'':' off'}${sel&&sel.id===sg+':'+a.id?' cur':''}" data-act="pick" data-v="auto:${sg}:${esc(a.id)}" role="button" tabindex="0">${a.tm?`<span class="tm">${a.tm}</span>`:''}<span class="tx"><span class="tt">${esc(a.t)}</span>${(()=>{ const lt=sg==='sched'?(a.rp||(a.s&&WDPROB.test(a.s)?a.s:'')):(a.lt||''); return lt?`<span class="lt">${esc(lt)}</span>`:''; })()}</span><button class="sw" role="switch" aria-checked="${a.on}" data-act="sw" data-v="${esc(a.id)}" aria-label="${esc(a.t)} 켜기"></button></div>`).join('')||empty(!S.autoAt&&sg!=='sched'?'불러오는 중이에요.':'아직 없어요.')}${sg==='sched'&&L.length?`<button class="auto-new" data-act="autoadd" data-v="매일 아침 7시에 " aria-label="말로 만들기">${ic('plus')}</button>`:''}</div>${L.length?'':`<p class="hint">${hint}</p>`}</div></div>${dockFoot()}</div>`; }
+  return `<div class="pg auto"><div class="bd">${LH('자동화','',sg==='signal'?`<button class="ib" data-act="pick" data-v="auto:signal:server" aria-label="지켜볼 서버 더하기" title="지켜볼 서버 더하기">${ic('plus')}</button>`:`<button class="ib" data-act="autoadd" data-v="${sg==='addon'?'':'매일 아침 7시에 '}" aria-label="말로 만들기" title="말로 만들기">${ic('plus')}</button>`)}${tabs('aseg',sg,[['sched','예약',''],['addon','내 기능',''],['signal','지켜보기','']],'자동화 칸')}<div class="lpad">${sg==='addon'?`<div class="rows memtop"><button class="row ar memrow${sel&&sel.id==='addon:__mem'?' cur':''}" data-act="pick" data-v="auto:addon:__mem"><span class="tx"><span class="tt">나를 기억하기</span></span><span class="src">${ic('chev')}</span></button></div>`:''}${offer}<div class="rows${sg==='sched'&&L.length?' grid2':''}">${L.map((a,i)=>`<div class="row ar${a.on?'':' off'}${sel&&sel.id===sg+':'+a.id?' cur':''}" data-act="pick" data-v="auto:${sg}:${esc(a.id)}" role="button" tabindex="0">${a.tm?`<span class="tm">${a.tm}</span>`:''}<span class="tx"><span class="tt">${esc(a.t)}</span>${(()=>{ const lt=sg==='sched'?(a.rp||(a.s&&WDPROB.test(a.s)?a.s:'')):(a.lt||''); return lt?`<span class="lt">${esc(lt)}</span>`:''; })()}</span><button class="sw" role="switch" aria-checked="${a.on}" data-act="sw" data-v="${esc(a.id)}" aria-label="${esc(a.t)} 켜기"></button></div>`).join('')||empty(!S.autoAt&&sg!=='sched'?'불러오는 중이에요.':'아직 없어요.')}${sg==='sched'&&L.length?`<button class="auto-new" data-act="autoadd" data-v="매일 아침 7시에 " aria-label="말로 만들기">${ic('plus')}</button>`:''}</div>${L.length?'':`<p class="hint">${hint}</p>`}</div></div>${dockFoot()}</div>`; }
 function autoOneHTML(key,m){ if(key==='addon:__mem') return memAutoHTML(m); const i=key.indexOf(':'), sg=key.slice(0,i), id=key.slice(i+1), a=(autos()[sg]||[]).find(x=>String(x.id)===id); if(!a) return '';
   const r=a.raw||{}; let recent=[];
   if(sg==='sched'){ if(r.last) recent.push([dayTxt(r.last.at||r.last),r.last.text||r.last.say||(r.last.ok===false?'못 했어요':'했어요')]); }
   else if(sg==='addon'){ if(r.last&&r.last.at) recent.push([dayTxt(r.last.at),r.last.note||r.last.text||r.last.summary||(r.last.ok===false?'못 했어요':'했어요')]); }
-  else { if(r.last) recent.push([dayTxt(r.last),'마지막으로 봤어요']); if(r.error) recent.push(['문제',String(r.error)]); }
+  else { if(r.last&&!a.hide) recent.push([dayTxt(r.last),'마지막으로 봤어요']); if(r.error) recent.push(['문제',String(r.error)]); }
   /* tidyauto-1217: 이름·한 문장·언제만. 받는 것·내놓는 것·권한·붙인 곳은 빼고, 내 기능은 지우기와 말로 고치기 */
-  const main=`<p class="crumb2">${sg==='sched'?'예약':sg==='addon'?'내 기능':'지켜보기'}</p>${a.tm?`<div class="bigtm">${a.tm}</div>`:''}<h2 class="dt">${esc(a.t)}</h2>${a.s?`<p class="gist">${esc(a.s)}</p>`:''}${sg==='addon'&&typeof NT!=='undefined'&&NT&&NT.aw[a.id]?`<p class="gist adw">${esc(AWS)}</p>`:''}${kv([[sg==='addon'?'언제':'반복',esc(sg==='addon'?(a.w||''):(a.rp||''))]].concat(a.on?[]:[['상태','꺼 둠']]).concat(sg==='addon'&&a.raw&&a.raw.error?[['문제',esc(a.raw.error)]]:[]))}`;
+  const main=`<p class="crumb2">${sg==='sched'?'예약':sg==='addon'?'내 기능':'지켜보기'}</p>${a.tm?`<div class="bigtm">${a.tm}</div>`:''}<h2 class="dt">${esc(a.t)}</h2>${a.s?`<p class="gist">${esc(a.s)}</p>`:''}${sg==='addon'&&typeof NT!=='undefined'&&NT&&NT.aw[a.id]?`<p class="gist adw">${esc(AWS)}</p>`:''}${kv([[sg==='addon'?'언제':'반복',esc(sg==='addon'?(a.w||''):(a.rp||''))]].concat(a.on?[]:[['상태','꺼 둠']]).concat(sg==='addon'&&a.raw&&a.raw.error?[['문제',esc(a.raw.error)]]:[]))}${sg==='signal'&&a.id==='server'?watchHTML():''}`;
+  const srvX=sg==='signal'&&a.id==='server'?watchHTML():'';
   const [tA,bA]=place(m,`${sg==='addon'&&a.on&&!(a.raw&&a.raw.kind==='tool')?`<button class="btn k" data-act="addonrun" data-v="${esc(a.id)}">지금 하기</button>`:''}${sg==='addon'?`<button class="btn w" data-act="addondel" data-v="${esc(a.id)}">삭제</button>`:''}`);
-  return `<div class="pg au1">${DH('','',tA,!m.deep)}<div class="bd">${body2(m,main,recent.length?`<p class="lab">최근에 한 것</p><ul class="log">${recent.map(r=>`<li><b>${esc(r[0])}</b><span>${esc(r[1])}</span></li>`).join('')}</ul>`:'')}</div>${foot(sg==='sched'?comp('말로 고치기 · "7시 반으로 바꿔 줘"','autofix:'+a.id):sg==='addon'?comp('말로 고치기 · "평일 아침 8시로 바꿔 줘"','addonfix:'+a.id):'',bA)}</div>`; }
+  return `<div class="pg au1">${DH('','',tA,!m.deep)}<div class="bd">${body2(m,main,recent.length?`<p class="lab">최근에 한 것</p><ul class="log">${recent.map(r=>`<li><b>${esc(r[0])}</b><span>${esc(r[1])}</span></li>`).join('')}</ul>`:'')}</div>${foot(sg==='sched'?comp('말로 고치기 · "7시 반으로 바꿔 줘"','autofix:'+a.id):sg==='addon'?comp('말로 고치기 · "평일 아침 8시로 바꿔 줘"','addonfix:'+a.id):srvX?comp('지켜볼 서버 · "블로그 멈추면 알려 줘"','watchsay:'):'',bA)}</div>`; }
 
 /* 나를 기억하기: 자동화 > 내 기능 맨 위(12-11 통일 스레드 부탁). 상태는 s3M/s3ML 그대로 */
 function memAutoHTML(m){ const M=s3M&&s3M.id?s3M:null;
@@ -16328,6 +16333,7 @@ function sendFrom(inp){
   el.value=''; delete DRAFT[inp]; focusSel=inp;
   if(inp.startsWith('autofix:')){ act('/capture',{text:v+' (예약 고치기)',from:'hub',rid:rid()},'말씀대로 고칠게요').catch(()=>{}); return; }
   if(inp.startsWith('addonfix:')){ addonFix(inp.slice(9),v,el); return; }
+  if(inp==='watchsay:'){ watchSay(v,el); return; }
   if(inp.startsWith('th:')){ const id=+inp.slice(3); lgThread(id);
     const target=SW.thD||SW.th;
     if(!target||+target.id!==id){
@@ -16464,6 +16470,8 @@ function onClick(e){
       render(false); break; }
     case 'addonrun': act('/addons/'+encodeURIComponent(v)+'/run',{},'지금 할게요').catch(()=>{}); break;
     case 'addondel': addonDel(v); break;
+    case 'wadd': watchAdd(v); break;
+    case 'wdel': watchDel(v); break;
     case 'autoadd': sendToPlop(v||''); break;
     case 'wk': S.dsel=+v; calSync(); renderMain(); break;
     case 'calRetry': calSync(true); renderMain(); break;
@@ -17226,6 +17234,20 @@ function addonDel(id){ const a=S.addons.find(x=>x.id===id), was=S.addons.slice()
   post('/addons/'+encodeURIComponent(id)+'/delete',{},15000).then(r=>{ addonUse(r);
     wToast('지웠어요','되돌리기',()=>post('/addons/'+encodeURIComponent(id)+'/restore',{},15000).then(r2=>{ addonUse(r2); S.sel.auto='auto:addon:'+id; render(false); wToast('되살렸어요'); },()=>wToast('되살리지 못했어요. 최근 삭제된 항목에서 해 주세요')),6000); },
     e=>{ S.addons=was; render(false); wToast(e&&e.status===409?'지금 하고 있어요. 끝난 뒤 지워 주세요':'지우지 못했어요. 잠시 뒤에 다시 해 주세요'); }); }
+/* watchadd-1217 지켜볼 서버: 지켜보는 것(빼기)·Mac 에서 도는 것(지켜보기)·아래 칸에 말로 */
+function watchHTML(){ const X=S.sigX||{}, W=Array.isArray(X.servers)?X.servers:[], F=Array.isArray(X.found)?X.found:[];
+  const host=u=>String(u||'').replace(/^https?:\/\//,'').replace(/^(127\.0\.0\.1|localhost):/,'포트 ').replace(/\/$/,'');
+  const one=(t,sub,btn)=>`<div class="o"><span>${esc(t)}${sub?`<small class="wsub">${esc(sub)}</small>`:''}</span>${btn}</div>`;
+  return (W.length?`<p class="lab">지켜보는 것</p><div class="oth wl">${W.map(w=>one(w.label,w.down?'꺼짐 · '+(w.since||''):w.kind==='control'?'서비스':host(w.url),`<button data-act="wdel" data-v="${esc(w.id)}">빼기</button>`)).join('')}</div>`:'')
+    +(F.length?`<p class="lab">Mac 에서 도는 것</p><div class="oth wl">${F.map(f=>one(f.label,host(f.url),`<button data-act="wadd" data-v="${f.port}">지켜보기</button>`)).join('')}</div>`:''); }
+function sigUse(r){ if(r&&Array.isArray(r.sources)){ S.signals=r.sources; S.sigX=r; S.autoAt=Date.now(); } kick(); }
+function watchAdd(port){ const f=((S.sigX||{}).found||[]).find(x=>String(x.port)===String(port)); if(!f) return;
+  post('/signals/server/add',{label:f.label,url:f.url},15000).then(r=>{ sigUse(r); wToast(f.label+' 서버를 지켜볼게요'); },e=>wToast(e&&e.plop?e.message:'더하지 못했어요. 잠시 뒤 다시 해 주세요')); }
+function watchDel(id){ post('/signals/server/'+encodeURIComponent(id)+'/remove',{},15000).then(r=>{ sigUse(r); const g=r&&r.removed;
+    wToast('뺐어요',g&&g.url?'되돌리기':null,g&&g.url?()=>post('/signals/server/add',{label:g.label,url:g.url},15000).then(r2=>{ sigUse(r2); wToast('되돌렸어요'); },()=>wToast('되돌리지 못했어요')):null,6000); },
+    ()=>wToast('빼지 못했어요. 잠시 뒤 다시 해 주세요')); }
+function watchSay(v,el){ post('/signals/server/say',{text:v},60000).then(r=>{ sigUse(r); wToast((r&&r.say)||'지켜볼게요',null,null,5000); },
+    e=>{ if(el&&!el.value){ el.value=v; DRAFT['watchsay:']=v; } wToast(e&&e.plop?e.message:'알아듣지 못했어요. 이름이나 주소를 함께 말해 주세요'); }); }
 function addonFix(id,v,el){ wToast('고치는 중이에요',null,null,20000);
   post('/addons/'+encodeURIComponent(id)+'/edit',{text:v},120000).then(r=>{ addonUse(r);
     if(r&&r.undo) wToast(r.note||'고쳤어요','되돌리기',()=>post('/addons/'+encodeURIComponent(id)+'/edit/undo',{},15000).then(r2=>{ addonUse(r2); wToast('되돌렸어요'); },()=>wToast('되돌리지 못했어요')),8000);
