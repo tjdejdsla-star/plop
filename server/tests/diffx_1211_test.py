@@ -212,7 +212,8 @@ srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=sub
 srv.stdout.readline()
 try:
     c, d = call("/signals")
-    check("github_issues 신호 기본 꺼짐", "github_issues" in json.dumps(d, ensure_ascii=False), str(d)[:300])
+    check("github_issues 줄은 GitHub 줄(내게 배정)에 합쳐 따로 안 보임(tidyauto-1217)",
+          "github_issues" not in json.dumps(d.get("sources"), ensure_ascii=False) and any(x.get("id") == "github" for x in d.get("sources") or []), str(d)[:300])
 
     # ---- 1) 바뀐 것 꾸미기
     j1 = job_done("앱 a.txt 고치기")

@@ -37,7 +37,23 @@ CREATE INDEX IF NOT EXISTS signals_thread ON signals(thread, state);
 """
 CONF_KEY = "signals_conf"
 SEEN_KEY = "signals_seen:%s"      # kv: 소스마다 이미 본 것(기준) {"at", "ids": [...]}
-LABEL = {"server": "서버", "github": "GitHub", "calendar": "캘린더", "mail": "메일", "hook": "바깥 알림"}
+LABEL = {"server": "서버가 멈추면", "github": "GitHub 에 일이 생기면", "calendar": "일정이 다가오면", "mail": "새 메일이 오면",
+         "hook": "다른 앱이 알리면"}   # tidyauto-1217 화면 이름 "지켜보기": 줄 이름만 봐도 무엇을 지켜보는지 알게
+SHORT = {"server": "서버", "github": "GitHub", "calendar": "캘린더", "mail": "메일", "hook": "바깥 알림"}   # 카드·기록 속 짧은 이름
+ABOUT = {"server": "%s 응답이 없으면 줄을 열고 %s.",
+         "github": "내 저장소에서 빌드가 실패하거나 이슈·리뷰 요청이 오면 줄을 열고 %s.",
+         "calendar": "곧 시작하는 일정이 있으면 미리 줄을 열고 %s.",
+         "mail": "답이 필요한 메일이 오면 줄을 열고 %s. 메일을 보내지는 않아요.",
+         "hook": "단축어나 다른 앱이 plop 에 알리면 줄을 열고 %s."}
+
+
+def about_of(sid, do, servers=None):
+    """tidyauto-1217 지켜보기 줄 하나가 하는 일 한 문장."""
+    then = "바로 맡겨요" if do == "run" else "먼저 물어봐요"
+    if sid == "server":
+        names = [str(x.get("label") or "") for x in (servers or []) if x.get("label")][:4]
+        return ABOUT["server"] % (("%s 서버가 1분 넘게" % "·".join(names)) if names else "지켜보는 서버가 1분 넘게", then)
+    return ABOUT[sid] % then if sid in ABOUT else ""
 DEFAULT = {
     "server": {"on": True, "do": "ask", "every": 60, "targets": []},   # 지켜볼 서버는 config signals.server.targets [{id,label,url,project}]
     "github": {"on": True, "do": "ask", "every": 600, "days": 14, "max_repos": 10, "events": ["fail", "issue", "assigned", "review"]},   # sig3-1211
@@ -199,7 +215,7 @@ def fire(store, source, key, title, ask, task, text="", who="", project=None, de
     trust = trusted(store, source, who)
     proj = _project(store, project)
     now = _now()
-    title = " ".join(str(title or LABEL.get(source, "신호")).split())[:40]
+    title = " ".join(str(title or SHORT.get(source, LABEL.get(source, "신호"))).split())[:40]
     nid = store.x("INSERT INTO signals(source,key,title,text,who,trusted,state,ask,task,project,at,updated,detail) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                   (source, key, title, str(text or "")[:6000], str(who or "")[:200], 1 if trust else 0, "new", ask, task, proj, now, now,
                    json.dumps(detail or {}, ensure_ascii=False)))
@@ -210,7 +226,7 @@ def fire(store, source, key, title, ask, task, text="", who="", project=None, de
     if tid is None:
         tid = dispatch.new_thread(store, title, proj)
     store.x("UPDATE signals SET thread=? WHERE id=?", (tid, nid))
-    _say(store, tid, "%s · %s" % (LABEL.get(source, "신호"), ask if trust else ask + " (처음 보는 곳에서 왔어요)"), nid)
+    _say(store, tid, "%s · %s" % (SHORT.get(source, LABEL.get(source, "신호")), ask if trust else ask + " (처음 보는 곳에서 왔어요)"), nid)
     auto = trust and c.get("do") == "run" and not ask_only   # sig3-1211
     try:
         import flow
@@ -542,7 +558,7 @@ def _ask_link(kind, prompt, model="haiku", timeout=150):
         if res and res.get("ok"):
             return res.get("text") or ""
         raise RuntimeError("연결을 읽지 못했어요(%s)" % ((res or {}).get("fail") or "응답 없음"))
-    raise RuntimeError("%s 연결이 있는 AI 가 없어요" % LABEL.get(kind, kind))
+    raise RuntimeError("%s 연결이 있는 AI 가 없어요" % SHORT.get(kind, kind))
 
 
 ERR_NOTE = " 도구가 오류를 내거나 연결이 풀려 읽지 못했으면 [{\"error\": \"오류 글 그대로\"}] 로만 답해요."
@@ -631,9 +647,15 @@ def once(store, force=None):
 def listing(store):
     srcs, allow = conf(store)
     out = []
+    try:
+        _srv_items = server_items(store)
+    except Exception:
+        _srv_items = []
     for sid in DEFAULT:
         c = srcs[sid]
-        out.append({"id": sid, "label": LABEL[sid], "on": bool(c.get("on")), "do": c.get("do") or "ask", "every": c.get("every"),
+        out.append({"id": sid, "label": LABEL.get(sid, sid), "short": SHORT.get(sid, LABEL.get(sid, sid)),
+                    "about": about_of(sid, c.get("do") or "ask", _srv_items),
+                    "on": bool(c.get("on")), "do": c.get("do") or "ask", "every": c.get("every"),
                     "last": _S["last"].get(sid), "error": (_S["err"].get(sid) or {}).get("text"), "only": c.get("only") or []})
         if sid == "github":   # sig3-1211
             out[-1]["events"] = [e for e in (c.get("events") or GH_EVENTS) if e in GH_EVENTS]

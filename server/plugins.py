@@ -69,7 +69,7 @@ LATE = [
     ("mediaout", "srv", "미디어 출력"),               # 소리·영상·그림 출력
     ("skillrefine", "sr", "스킬 설명 정제"),           # GET/POST /skills
     ("cardinfo", "srv", "일 카드 쓴 양·닫기 지킴"),     # state.done[].used, closed
-    ("signals", "srv", "바깥 신호"),                  # 서버 꺼짐·빌드 실패·일정·메일 → 줄 열기. flow 뒤에
+    ("signals", "srv", "지켜보기"),                  # 서버 꺼짐·빌드 실패·일정·메일 → 줄 열기. flow 뒤에
     ("addons", "srv", "내 기능"),                    # 사용자가 붙이는 작은 에이전트. 예약 말·신호 뒤에
     ("addonplan", "srv", "말로 기능 붙이기"),
     ("memsheet", "srv", "기억 한 장"),                # GET/POST /memory

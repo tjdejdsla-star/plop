@@ -148,7 +148,7 @@ os.makedirs(os.path.join(A, "brief"), exist_ok=True)
 json.dump({"name": "아침 소식", "made": "app", "ai": {"links": ["calendar"]}}, open(os.path.join(A, "brief", "addon.json"), "w"), ensure_ascii=False)
 L = {a["id"]: a for a in addons.listing(st)["addons"]}
 na = L.get("newapp")
-check("plop 에 딸린 새 앱 만들기 도구", na and na["kind"] == "tool" and na["builtin"] and na["made"] == "plop" and not na["removable"], na)
+check("plop 에 딸린 새 앱 만들기 도구", na and na["kind"] == "tool" and na["builtin"] and na["made"] == "plop" and na["removable"], na)   # tidyauto-1217 딸린 것도 지울 수 있음
 check("도구 표준 꼴(받는 것·내놓는 것·권한)", na["input"] and na["output"] and {"apple", "iphone"} <= {p["id"] for p in na["perms"]}, na)
 check("권한은 우리말", any(p["label"] == "아이폰에 앱 넣기" for p in na["perms"]))
 check("도구는 고치기 칸 없음", na["editable"] is False)
@@ -162,8 +162,7 @@ check("켜진 도구는 일 지시문에", "[붙여 둔 도구]" in note and "�
 addons.set_on(st, "newapp", False)
 check("끄면 일 지시문에서 빠짐", addons.tools_note(st, "앱 만들어줘") == "")
 addons.set_on(st, "newapp", True)
-for fn, args, exc, nm in ((addons.delete, (st, "newapp"), PermissionError, "딸린 도구는 뗄 수 없음"),
-                          (addons.run, (st, "newapp"), ValueError, "도구는 '지금 한 번' 없음"),
+for fn, args, exc, nm in ((addons.run, (st, "newapp"), ValueError, "도구는 '지금 한 번' 없음"),
                           (addons.update, (st, "newapp", {"name": "x"}), PermissionError, "도구 이름 고치기 막음")):
     try:
         fn(*args)

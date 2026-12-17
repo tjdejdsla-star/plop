@@ -45,7 +45,7 @@ SETTINGS = [
     ("keys", "keys", "키 보관소", "키 api 키 열쇠 보관소 비밀"),
     ("addons", "addons", "내 기능", "내 기능 애드온 에이전트 기능 붙이기"),
     ("addons.skills", "addons", "AI 기술", "기술 스킬 skill 플러그인 꾸러미"),
-    ("signals", "signals", "바깥 신호", "바깥 신호 웹훅 github 깃허브 알림 받기"),
+    ("signals", "signals", "지켜보기", "지켜보기 바깥 신호 서버 멈춤 웹훅 github 깃허브 알림 받기"),
     ("schedule", "schedule", "자동화", "자동화 예약 되풀이 반복"),
     ("memory", "memory", "기억", "기억 메모리 나에 대해"),
     ("backup", "backup", "백업", "백업 되살리기 복원"),
