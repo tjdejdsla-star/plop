@@ -1144,6 +1144,9 @@ def from_note(note, skip=None):
     if isinstance(alert, str):
         alert = {"body": alert}
     silent = note.get("type") == "background" or (aps.get("content-available") and not alert)
+    for k in ("category", "sound"):   # 12-17 중계 알림도 단추·plop 소리를 쓰게(앱의 알림 서비스 확장이 꺼내 씀)
+        if aps.get(k) and not silent:
+            pay[k] = aps[k]
     return LINK.notify(alert.get("title") or "", alert.get("body") or "",
                        kind="silent" if silent else "alert",
                        level=aps.get("interruption-level") or ("passive" if note.get("priority") == 5 else "active"),

@@ -220,7 +220,7 @@ class ClaudeCode(CliEngine):
             os.makedirs(os.path.join(req.data_dir, "run"), exist_ok=True)
             cfg = os.path.join(req.data_dir, "run", "mcp-%s.json" % req.job_id)
             with open(cfg, "w", encoding="utf-8") as f:
-                json.dump({"mcpServers": {**({} if getattr(req, "light", False) else dict(k.get("mcp") or {})), "hub": {"command": sys.executable or "python3", "args": [os.path.join(req.here, "approve.py")],
+                json.dump({"mcpServers": {**{n: v for n, v in (k.get("mcp") or {}).items() if n == "plop" or not getattr(req, "light", False)}, "hub": {"command": sys.executable or "python3", "args": [os.path.join(req.here, "approve.py")],
                                                   "env": dict({"HUB_URL": req.hub_url, "HUB_JOB_ID": str(req.job_id)},
                                                               **({"HUB_SBX": json.dumps({"roots": sb["roots"], "cwd": sb["cwd"],   # sandbox-1203 approve.py 가 밖에서 다시 돌리기를 거른다
                                                                                          "log": os.path.join(req.data_dir, "run", "sbx-%s.log" % req.job_id)},

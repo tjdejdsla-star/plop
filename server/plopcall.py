@@ -72,7 +72,7 @@ def server_entry(jid):
 
 def _mcp_post(out, info, text="", c=None, user=None):
     try:
-        jid = int((info or {}).get("id") or 0) if isinstance(info, dict) else 0
+        jid = int((info or {}).get("job_id") or (info or {}).get("id") or 0) if isinstance(info, dict) else 0
         if jid and on():
             out = dict(out or {})
             out["plop"] = server_entry(jid)

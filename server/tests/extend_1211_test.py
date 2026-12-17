@@ -296,6 +296,12 @@ tk = plopcall.token(12)
 check("일마다 다른 키", tk != plopcall.token(13) and len(tk) == 32)
 srv_ = plopcall._mcp_post({}, {"id": 12})
 check("Claude 일에 plop 서버", srv_["plop"]["env"]["PLOP_JOB"] == "12" and srv_["plop"]["env"]["PLOP_TOKEN"] == tk)
+check("일꾼이 넘기는 job_id 로도", plopcall._mcp_post({}, {"job_id": 12}) == srv_)
+import inspect, worker, kit as kit_  # noqa: E402
+src_ = inspect.getsource(worker)
+check("일꾼이 일 번호를 넘긴다(검토는 빼고, id 로는 안 넘김: Super 의 막기 규칙이 풀리지 않게)",
+      'if not review and not vsb:\n                req.job["job_id"] = jid' in src_ and 'req.job = {"id"' not in src_)
+check("job_id 만으로는 막기 규칙이 그대로", '"deny": []' not in (kit_.plugin_settings({"job_id": 12}, "") or ""))
 check("Codex 일에는 명령줄 안내", "plop_delegate" in plopcall.cli_note({"id": 12}, "codex") and plopcall.cli_note({"id": 12}, "claude_code") == "")
 now = time.time()
 jid = st.x("INSERT INTO jobs(raw,title,status,created) VALUES('x','부모 일','running',?)", (now,))

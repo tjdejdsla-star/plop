@@ -4672,6 +4672,8 @@ class Worker:
                       effort=effort)
             req.job = {"title": j.get("title"), "raw": j.get("raw"), "followup": j.get("followup"), "cat": j.get("cat"), "need": j.get("need"),
                        "uses": [u for u in str(j.get("uses") or "").split(",") if u]}   # harness-1203 엔진이 켤 플러그인을 고를 때 본다
+            if not review and not vsb:
+                req.job["job_id"] = jid   # plop 도구(메일·Mac 조작·하위 일)를 붙일 일 번호. "id" 로 두면 kit 이 Super 의 막기 규칙까지 푼다
             if vsb:   # verify-1203 직접 돌려 보는 검토: 자기 상자에서, 샌드박스 안, 고치는 도구 없이
                 req.cwd, req.sbx, req.verify = vsb["cwd"], vsb, True
             sb = self._sandbox(j, eng, sid, review, req.job)   # sandbox-1203 고치기 일은 사본을 작업 폴더로, 샌드박스 안에서

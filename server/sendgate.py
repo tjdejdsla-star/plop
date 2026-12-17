@@ -1,7 +1,7 @@
 """sendgate-1217 Super 일이 Mac 의 메일·메신저 앱을 시켜 남에게 보내는 명령을 알아본다. 보이면 server._tool_ask 가 Super 여도 카드로 묻는다.
 
 명령 글자만이 아니라 그 명령이 돌리는 스크립트 파일 속까지 본다. 속을 볼 수 없는 것(단축어, 묶인 스크립트, 아직 없는 파일)은 보내는 것으로 친다.
-shortcut: 일부러 글자를 쪼개 숨긴 스크립트나 묶은 프로그램 속까지는 못 본다. 완전히 막으려면 macOS 자동화 권한에서 Mail 을 꺼 두어야 한다.
+shortcut: 일부러 글자를 쪼개 숨긴 것, 스크립트가 받은 값($1)으로 돌리는 것, 묶은 프로그램 속까지는 못 본다. 완전히 막으려면 macOS 자동화 권한에서 Mail 을 꺼 두어야 한다.
 """
 import os
 import re
@@ -26,7 +26,7 @@ _cwd = {}       # 일 번호 → cd 로 옮겨 간 폴더(다음 명령에도 �
 _touched = {}   # 일 번호 → 그 일이 메일·메신저 앱을 만진 적 있음. 다음 명령의 앱 이름 없는 누르기도 묻는다
 
 
-RUNNERS = {"bash", "sh", "zsh", "python", "python3", "node", "ruby", "perl", "swift", "source", ".", "osascript", "osacompile", "env", "nohup", "sudo", "time", "exec"}
+RUNNERS = {"export", "local", "readonly", "declare", "then", "do", "else", "if", "while", "!", "{", "eval", "command", "bash", "sh", "zsh", "python", "python3", "node", "ruby", "perl", "swift", "source", ".", "osascript", "osacompile", "env", "nohup", "sudo", "time", "exec"}
 
 
 def _written(cmd, w):
@@ -35,26 +35,119 @@ def _written(cmd, w):
     return cmd.count(w) == 2 and bool(re.search(r"(?m)(?:^|[;&|]\s*)cat\s*(?:>\s*" + q + r"\s*<<-?\s*(['\"])\w+\1|<<-?\s*(['\"])\w+\2\s*>\s*" + q + r")[ \t]*$", cmd))
 
 
-def _files(cmd, wd, was=None):
-    """명령이 돌리는 스크립트 파일의 글. → (글, 속을 못 보는 스크립트가 있나, 끝난 폴더). was: 앞 명령이 옮겨 간 폴더"""
+GITOPT = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}   # 값을 받는 git 앞 옵션
+GITENV = re.compile(r"\bGIT_(?!INDEX_FILE|AUTHOR_|COMMITTER_|TERMINAL_PROMPT|OPTIONAL_LOCKS|PAGER=(?:cat)?(?:\s|$)|EDITOR=(?:true|:)(?:\s|$))\w+="
+                    r"|\b(?:HOME|XDG_CONFIG_HOME|VISUAL|(?<!GIT_)EDITOR|(?<!GIT_)PAGER)=(?!(?:cat|true|:)?(?:\s|$))|--(?:exec-path|config-env)\b")   # 훅·도구를 바꿀 수 있는 것
+
+
+def _gitopts(words):
+    """git 바로 뒤의 앞 옵션만 그대로 추린다(어느 저장소의 어떤 설정으로 도는지 똑같이 물어보려고)."""
+    out, i = [], 0
+    while i < len(words) and words[i].startswith("-"):
+        if words[i] in GITOPT:
+            out += [words[i], os.path.expanduser("".join(words[i + 1:i + 2]))]
+            i += 1
+        elif words[i].split("=")[0] in GITOPT:
+            out.append(words[i])
+        i += 1
+    return out
+
+
+def _git(here, opts):
+    """git 이 저절로 돌릴 수 있는 것: 훅 파일들과 설정 글(별명·diff 도구·textconv). → (훅 자리 목록, 설정 글, 앞 옵션을 따라가지 못했나)"""
+    where = here
+    for a, b in zip(opts, opts[1:]):
+        if a == "-C":
+            where = os.path.join(where, b)
+    def ask(*a):
+        try:
+            return subprocess.run(["git", *opts, *a], cwd=here, capture_output=True, text=True, errors="replace", timeout=3).stdout
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return ""
+    got = ask("rev-parse", "--git-path", "hooks").strip()
+    d = os.path.join(where, got or ".git/hooks")
+    return [os.path.join(d, f) for f in sorted(os.listdir(d)) if not f.endswith(".sample")] if os.path.isdir(d) else [], ask("config", "--list"), bool(opts) and not got
+
+
+def _unroll(m):
+    """for X in a b; do 몸통; done 을 몸통 a; 몸통 b 로 펼친다. 글자 그대로 바꿔도 되는 꼴만."""
+    x, vals, body = m[1], m[2].split(), m[3]
+    if not vals or len(vals) * len(body) > LONG or re.search(r"\b(?:for|read|unset|" + x + r"\+?=)", body):
+        return m[0]
+    return ";".join(re.sub(r"\$(?:\{" + x + r"\}|" + x + r"\b)", lambda _: v, body) for v in vals) + ";%s=%s;%s=%s" % (x, vals[0], x, vals[-1])
+
+
+def _files(cmd, wd, was=None, st=None):
+    """명령이 돌리는 스크립트 파일의 글. → (글, 속을 못 보는 스크립트가 있나, 끝난 폴더). was: 앞 명령이 옮겨 간 폴더
+    셸 스크립트가 또 돌리는 파일은 세 겹까지 따라간다. st: 겹마다 나눠 쓰는 셈(본 파일, 남은 글 한도, 깊이)"""
+    st = st or {"seen": set(), "left": BIG, "deep": 0}
     line = cmd.replace("\\\n", " ")
+    # 홑따옴표 안의 $ 와 앞에 역슬래시가 붙은 $ 는 펼치지 않는 $ 라 표시해 둔다
+    line = re.sub(r"""\\\$|\\.|"(?:\\.|[^"\\])*"|'[^']*'""", lambda m: m[0].replace("$", "\x01") if m[0][0] == "'" else m[0].replace("\\$", "\x01"), line, flags=re.S)
+    if line.count("for") <= 50:   # 더 많으면 펼치지 않고, 남은 변수를 모르는 것으로 본다
+        line = re.sub(r"\bfor\s+(\w+)\s+in\s+([\w./:@%+, -]+)[;\n]\s*do\b(.*?)\bdone\b", _unroll, line, flags=re.S)
     try:
         lex = shlex.shlex(line, posix=True, punctuation_chars=";|&<>()\n")   # 줄바꿈도 새 명령의 시작
         lex.whitespace_split, lex.commenters, lex.whitespace = True, "", " \t\r"
         words = list(lex)
     except ValueError:
         words = [w.strip("'\"") for w in re.findall(r"[;|&<>()\n]+|[^\s;|&<>()]+", line)]
-    out, dark, here = [], False, was or wd or os.getcwd()
+    out, dark, here = [], bool(GITENV.search(line) and re.search(r"\bgit\b", line)), was or wd or os.getcwd()
     # osa: 명령에 나오는 파일을 모두 읽어 본다(osascript 를 쓰거나, 파일을 bash·python 에 흘려 넣어 돌릴 때)
     osa = any(os.path.basename(w) == "osascript" for w in words) or bool(re.search(r"\|\s*(?:\S*/)?(?:bash|sh|zsh|python3?|node|ruby|perl)(?:\s+-)?\s*(?:$|[\n;&|)])", line))
     run, prev = True, ""   # run: 지금 낱말이 돌릴 것의 자리(명령 맨 앞이거나 돌리는 프로그램 바로 뒤)
-    seen, left = set(), BIG
-    for w in words:
+    seen = st["seen"]
+
+    def read(p, at):
+        """파일 하나를 읽어 out 에 더한다. → 속을 다 못 봤나"""
+        if p in seen:
+            return False
+        seen.add(p)
+        if len(seen) > FILES:
+            return True
+        try:
+            with open(p, "rb") as f:
+                b = f.read(st["left"] + 1)
+        except OSError:
+            return at
+        if b[:4] in MACHO:   # 묶인 프로그램은 스크립트가 아니다
+            return False
+        miss = (b[:4] == b"Fasd" or len(b) > st["left"]) and (at or osa)   # 묶인 스크립트(.scpt)이거나 끝까지 못 읽음
+        st["left"] = max(0, st["left"] - len(b))
+        text = b.replace(b"\0", b"").decode("utf-8", "replace")
+        out.append(text)
+        if at and st["deep"] < 3 and len(text) < LONG and (p.endswith((".sh", ".command")) or re.match(r"#!.*\b(?:ba|z)?sh\b", text)):
+            st["deep"] += 1
+            more, dim, _ = _files(text, here, None, st)
+            st["deep"] -= 1
+            out.append(more)
+            miss = miss or dim
+        return miss
+
+    names, fresh = {"HOME": os.path.expanduser("~"), "PWD": here, "TMPDIR": os.environ.get("TMPDIR", "/tmp")}, {}   # 이 명령 안에서 정한 변수 · 아직 정하는 중인 것(X=1 명령 꼴이면 버린다)
+
+    def fill(w):
+        return re.sub(r"\$(?:\{(\w+)\}|(\w+))", lambda m: names.get(m[1] or m[2], m[0]), w)
+
+    def keep():
+        for a, v in fresh.items():
+            names[a] = v if names.get(a, v) == v else "$" + a   # 두 값으로 갈리면 모르는 것
+        fresh.clear()
+
+    lost_cd = False   # 옮겨 간 폴더를 모르나
+    for k, w in enumerate(words):
+        w = fill(w)
+        hole = not st["deep"] and bool(re.search(r"\$[\w{@*]", w))   # 무엇이 될지 모르는 변수가 남았다
+        w = w.replace("\x01", "$")
         if w and not w.strip(";|&<>()\n"):
+            keep()
             run, prev = w not in (">", ">>", ">&", "&>", ">|"), w   # 적어 넣을 파일은 돌리는 것이 아니다
             continue
         if prev == "cd":
             here = os.path.normpath(os.path.join(here, os.path.expanduser(w)))
+            names["PWD"], lost_cd = here, hole
+        if prev in ("for", "read"):
+            names[w] = "$" + w
         if w in ("--pre", "-exec", "-execdir", "xargs") or w.startswith("--pre="):   # 다음 낱말을 돌리는 것
             run, prev, w = True, "", w[6:]
             if not w or w[0] not in "./~":
@@ -68,31 +161,36 @@ def _files(cmd, wd, was=None):
         prev = name
         if run and (name in RUNNERS or w.startswith("-") or re.match(r"\w+=", w)):
             run = w not in ("-e", "-c", "-m", "-")
+            if "=" in w and w[0] != "-":
+                fresh[w.split("=", 1)[0]] = w.split("=", 1)[1]
             continue
         run = False
+        fresh.clear()
+        if at and name == "git":
+            opts = _gitopts([fill(x) for x in words[k + 1:k + 60]])
+            dark = dark or lost_cd or not st["deep"] and any(re.search(r"\$[\w{@*]", x) for x in opts)
+            opts = [x.replace("\x01", "$") for x in opts]
+            if (here, *opts) not in seen:
+                seen.add((here, *opts))
+                hooks, conf, lost = _git(here, opts)
+                dark = dark or lost
+                out.append(conf)
+                if st["deep"] < 3:   # 설정에 적힌 프로그램이 스크립트면 그 속도
+                    st["deep"] += 1
+                    more, dim, _ = _files("\n".join(x.split("=", 1)[-1].lstrip("!") for x in conf.splitlines()), here, None, st)
+                    st["deep"] -= 1
+                    out.append(more)
+                    dark = dark or dim
+                for h in hooks:
+                    dark = read(h, True) or dark
+            continue
         if not (at or osa) or not w or len(w) > 500:
             continue
         p = next((x for x in (os.path.join(b, os.path.expanduser(w)) for b in (here, wd or here)) if os.path.isfile(x)), "")
         if not p:
-            dark = dark or script and not _written(cmd, w)   # osascript 가 돌릴 파일이 안 보이면 속을 모르는 것
+            dark = dark or at and (hole or lost_cd and "/" in w) or script and not _written(cmd, w)   # osascript 가 돌릴 파일이 안 보이면 속을 모르는 것
             continue
-        if p in seen:
-            continue
-        seen.add(p)
-        if len(seen) > FILES:
-            return "\n".join(out), True, here
-        try:
-            with open(p, "rb") as f:
-                b = f.read(left + 1)
-        except OSError:
-            dark = dark or at
-            continue
-        if b[:4] in MACHO:   # 묶인 프로그램은 스크립트가 아니다
-            continue
-        if b[:4] == b"Fasd" or len(b) > left:   # 묶인 스크립트(.scpt)이거나 끝까지 못 읽음
-            dark = dark or at or osa
-        left = max(0, left - len(b))
-        out.append(b.replace(b"\0", b"").decode("utf-8", "replace"))
+        dark = read(p, at) or dark
     return "\n".join(out), dark, here
 
 
@@ -100,14 +198,15 @@ def _front():
     """맨 앞에 있는 앱의 이름표 (권한이 필요 없는 길)."""
     try:
         a = subprocess.run(["/usr/bin/lsappinfo", "front"], capture_output=True, text=True, timeout=3).stdout.strip()
-        return subprocess.run(["/usr/bin/lsappinfo", "info", "-only", "bundleid", a], capture_output=True, text=True, timeout=3).stdout
+        got = subprocess.run(["/usr/bin/lsappinfo", "info", "-only", "bundleid", a], capture_output=True, text=True, timeout=3).stdout
+        return "".join(re.findall(r'bundleID="([^"]*)"', got))   # 나머지 글에 "signalled" 가 있어 늘 Signal 앱으로 보였다
     except (OSError, subprocess.SubprocessError):
         return ""
 
 
 KIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "newapp")
 MARK = "publish|unpublish)"   # newapp.sh 속 올리기 갈래. 이름을 바꾼 사본이나 바로가기로 돌려도 이것으로 알아본다
-LOOK = re.compile(r"\s*(?:git\s+(?:status|log|show|diff|add|commit)|grep|rg|cat|ls|head|tail|wc|stat)\b(?!.*--(?:pre|output|ext-diff)\b)[^;|&<>`$\n]*$")   # 보기만 하는 명령 하나
+LOOK = re.compile(r"\s*(?:grep|rg|cat|ls|head|tail|wc|stat)\b(?!.*--pre\b)[^;|&<>`$\n]*$")   # 보기만 하는 명령 하나. git 은 훅·diff 도구를 돌릴 수 있어 뺀다
 
 
 def web_dirs(data):
@@ -161,6 +260,28 @@ def posts(name, ti, data, wd=None, job=None):
     return bool(re.search(r"\bWEB_DIR\b" + (r"|(?:^|[\s/=])(?:" + names + r")(?=[/\s;]|$)" if names else ""), text, re.I)) or _within(str(here), roots)
 
 
+def _unsaid(cmd):
+    """grep·rg 에 찾을 말로 적힌 글은 돌지 않으므로 뺀 명령. 낱말로 못 나누면 그대로."""
+    try:
+        lex = shlex.shlex(cmd, posix=True, punctuation_chars=";|&<>()\n")
+        lex.whitespace_split, lex.commenters, lex.whitespace = True, "", " \t\r"
+        words = list(lex)
+    except ValueError:
+        return cmd
+    out, look, first = [], False, True
+    for w in words:
+        if w and not w.strip(";|&<>()\n"):
+            look, first = False, True
+        elif first:
+            look, first = w in ("grep", "rg"), False
+        elif w.startswith("--pre"):
+            look = False
+        elif look and not re.search(r"[$`]", w):
+            continue
+        out.append(w)
+    return " ".join(out)
+
+
 def sends(cmd, wd=None, job=None, front=_front):
     """이 명령이 메일·메신저로 보낼 수 있으면 True."""
     cmd = str(cmd or "")
@@ -169,7 +290,7 @@ def sends(cmd, wd=None, job=None, front=_front):
     inside, dark, here = _files(cmd, wd, _cwd.get(job))
     if job and re.search(r"\bcd\b", cmd):
         _cwd[job] = here
-    if BLIND.search(cmd) or dark:
+    if dark or BLIND.search(cmd) and BLIND.search(_unsaid(cmd)):
         return True
     text = cmd + "\n" + inside
     told = re.search(r"\btell\b|Application\s*\(", text) and TOLD.search(text)

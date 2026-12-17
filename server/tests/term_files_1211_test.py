@@ -208,6 +208,11 @@ try:
         r = subprocess.run([sys.executable, hk, "--event", "stop"], input="{}", capture_output=True, text=True,
                            env=dict(e2, HUB_URL="http://127.0.0.1:9"), timeout=20)
         check("plop 꺼져도 조용히 0", r.returncode == 0 and r.stdout == "", r)
+        e3 = dict(e2, CLAUDE_CODE_ENTRYPOINT="claude-desktop")
+        e3.pop("PLOP_TERM", None)
+        subprocess.run([sys.executable, hk, "--event", "stop"], input='{"cwd":"/x/deskproj"}', capture_output=True, text=True, env=e3, timeout=20)
+        c, j = call("/msgs?agent=claude-code")
+        check("데스크톱 앱 세션 끝남은 안 보냄", "deskproj" not in json.dumps(j, ensure_ascii=False), j)
         HM = tempfile.mkdtemp(prefix="po3home-")
         r = subprocess.run([sys.executable, hk, "install", "claude"], capture_output=True, text=True, env=dict(os.environ, HOME=HM), timeout=20)
         st = json.load(open(HM + "/.claude/settings.json"))

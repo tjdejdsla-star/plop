@@ -17,7 +17,7 @@
 
 환경 변수: HUB_URL (기본 http://127.0.0.1:8787)
 """
-import json, os, sys, time, shlex, urllib.request, urllib.error
+import json, os, re, sys, time, shlex, urllib.request, urllib.error
 
 HUB = os.environ.get("HUB_URL", "http://127.0.0.1:8787").rstrip("/")
 ME = os.path.abspath(__file__)
@@ -131,6 +131,10 @@ def event(app, kind, m=None):
     """term-1211(515) 끝남(stop)·기다림(notify)을 plop 으로. 실패해도 조용히 0."""
     if os.environ.get("PLOP_INSIDE"):
         return 0
+    # 12-17 알림 폭주: 데스크톱 앱·SDK 로 돌린 세션(여러 스레드가 함께 돎)은 그 앱이 따로 알리므로 끝남·기다림을 보내지 않는다.
+    # 터미널(cli)과 plop 터미널만 보낸다.
+    if not os.environ.get("PLOP_TERM") and os.environ.get("CLAUDE_CODE_ENTRYPOINT", "cli") not in ("cli", ""):
+        return 0
     if m is None:
         try:
             m = json.loads(sys.stdin.read() or "{}")
@@ -149,6 +153,10 @@ def event(app, kind, m=None):
         text = "%s 가 끝났어요 · %s" % (NAMES.get(app, app), folder)
     else:
         say = " ".join(str(m.get("message") or "").split())[:200]
+        # Claude Code 가 주는 영어 안내를 우리말로(서버가 사용자 언어로 다시 옮김)
+        hit = re.match(r"Claude needs your permission to use (.+)$", say)
+        say = ("%s 쓰기를 허락해 주세요" % hit.group(1)) if hit else \
+            {"Claude is waiting for your input": "입력을 기다려요"}.get(say, say)
         text = "%s 가 답을 기다려요 · %s%s" % (NAMES.get(app, app), folder, (": " + say) if say else "")
     if tid:
         text += " (plop 터미널)"
