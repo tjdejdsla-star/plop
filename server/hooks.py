@@ -11,6 +11,7 @@ Store.finish_job            끝내기 앞 / 끝낸 뒤                        pr
                                                                       post(None, jid, summary, path, result_text)
 server.full_state           화면에 보낼 state 를 다 만든 뒤            post(out) -> 새 out 또는 None
 nextact.for_done            끝난 일 단추를 다 고른 뒤                  post(items, done, rep, ctx) -> 새 items 또는 None
+worker.first_note           새 일의 첫 글을 만든 뒤(이어 하기 빼고)        post(prompt, 일) -> 새 prompt 또는 None
 worker.read_prompt          지시문을 읽은 뒤                           post(text, name) -> 새 text 또는 None
 
 붙는 차례는 server.py 의 조각 목록(plugins.py PLUGINS) 차례 그대로다.

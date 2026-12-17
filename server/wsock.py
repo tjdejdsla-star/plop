@@ -9,10 +9,12 @@ import oops  # c1-1210
 import base64
 import hashlib
 import os
+import select
 import socket
 import ssl
 import struct
 import threading
+import time
 from urllib.parse import urlparse
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -29,6 +31,56 @@ class WSClosed(Exception):
 
 def _accept_of(key: str) -> str:
     return base64.b64encode(hashlib.sha1((key + GUID).encode()).digest()).decode()
+
+
+class TLS:
+    """SSLSocket 하나를 읽는 실과 쓰는 실이 함께 쓰게 하는 얇은 껍질.
+
+    OpenSSL 은 한 연결에 두 실이 동시에 들어오면 속이 깨진다(BlockingIOError, 망가진 글, 말없이 멈춤).
+    소켓을 기다리지 않는 꼴로 두고, OpenSSL 에 들어가는 순간만 자물쇠를 잡고, 기다리기는 자물쇠 밖에서 한다.
+    """
+
+    def __init__(self, sock):
+        self.sock, self.lock, self.timeout = sock, threading.Lock(), sock.gettimeout()
+        sock.setblocking(False)
+
+    def settimeout(self, t):
+        self.timeout = t
+
+    def _do(self, fn, *a):
+        end = None if self.timeout is None else time.monotonic() + self.timeout
+        while True:
+            with self.lock:
+                try:
+                    return fn(*a)
+                except ssl.SSLWantReadError:
+                    want = select.POLLIN
+                except ssl.SSLWantWriteError:
+                    want = select.POLLOUT
+                fd = self.sock.fileno()
+            if fd < 0:
+                raise OSError("closed")
+            left = 5 if end is None else end - time.monotonic()
+            if left <= 0:
+                raise socket.timeout("timed out")
+            p = select.poll()
+            p.register(fd, want)
+            p.poll(min(left, 5) * 1000)      # 다른 실이 그 사이 읽어 갔을 수 있어 길어도 5초마다 다시 본다
+
+    def recv(self, n):
+        return self._do(self.sock.recv, n)
+
+    def sendall(self, data):
+        mv = memoryview(data)
+        while mv:
+            mv = mv[self._do(self.sock.send, mv[:16384]):]
+
+    def shutdown(self, how):
+        self.sock.shutdown(how)
+
+    def close(self):
+        with self.lock:
+            self.sock.close()
 
 
 class WS:
@@ -49,7 +101,7 @@ class WS:
         path = (u.path or "/") + (("?" + u.query) if u.query else "")
         sock = socket.create_connection((host, port), timeout=timeout)
         if secure:
-            sock = ssl.create_default_context().wrap_socket(sock, server_hostname=host)
+            sock = TLS(ssl.create_default_context().wrap_socket(sock, server_hostname=host))
         key = base64.b64encode(os.urandom(16)).decode()
         lines = ["GET %s HTTP/1.1" % path,
                  "Host: %s" % (host if u.port in (None, 80, 443) else "%s:%d" % (host, port)),
@@ -130,13 +182,34 @@ class WS:
         with self.send_lock:
             if self.closed:
                 raise WSClosed("closed")
-            self.sock.sendall(out)
+            try:
+                self.sock.sendall(out)
+            except OSError as e:       # 시간 넘김 포함. 글이 반만 갔을 수 있어 이 연결은 더 못 쓴다
+                self._cut()
+                raise WSClosed("send cut %s" % type(e).__name__)
+
+    def _cut(self):
+        self.closed = True
+        try:
+            self.sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
 
     def recv(self):
-        """글 한 통(str 또는 bytes). ping 은 알아서 pong, 닫힘은 WSClosed(code)."""
+        """글 한 통(str 또는 bytes). ping 은 알아서 pong, 닫힘은 WSClosed(code).
+        글 사이에서 시간이 넘으면 socket.timeout(다시 불러도 됨), 글 가운데에서 넘으면 WSClosed."""
+        b = self._read(2)
+        try:
+            return self._recv(b)
+        except socket.timeout:
+            self._cut()
+            raise WSClosed("cut mid-frame")
+
+    def _recv(self, b):
         parts, first_op = [], None
         while True:
-            b0, b1 = self._read(2)
+            b0, b1 = b or self._read(2)
+            b = None
             fin, op = b0 & 0x80, b0 & 0x0F
             n = b1 & 0x7F
             if n == 126:

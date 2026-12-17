@@ -263,6 +263,20 @@ def _meta(page, *names):
     return ""
 
 
+def _ascii_url(u):
+    """noise1-1211: 한글 주소(IRI)를 보낼 수 있는 꼴로. 호스트는 IDNA, 경로·물음은 %인코딩(이미 인코딩된 %XX 는 그대로)."""
+    try:
+        p = urllib.parse.urlsplit(u)
+        netloc = p.netloc
+        if p.hostname and not p.hostname.isascii():
+            netloc = netloc.lower().replace(p.hostname, p.hostname.encode("idna").decode("ascii"))
+        safe = "/:@!$&'()*+,;=%~-._"
+        return urllib.parse.urlunsplit((p.scheme, netloc, urllib.parse.quote(p.path, safe=safe),
+                                        urllib.parse.quote(p.query, safe=safe + "?"), ""))
+    except (ValueError, UnicodeError):
+        return u
+
+
 def web_read(url, timeout=6):
     """공개 웹 페이지의 제목·설명·본문 앞부분을 안전하게 읽는다.
     → {"ok": bool, "url", "title", "source", "description", "excerpt", "error"?}"""
@@ -273,7 +287,7 @@ def web_read(url, timeout=6):
         return {"ok": False, "url": u, "error": "오프라인 모드"}
     if not _host_safe(u):
         return {"ok": False, "url": u, "error": "열 수 없는 주소"}
-    req = urllib.request.Request(u, headers={
+    req = urllib.request.Request(_ascii_url(u), headers={
         "User-Agent": UA,
         "Accept": "text/html,application/xhtml+xml,text/plain;q=0.8,*/*;q=0.5",
         "Accept-Language": "ko-KR,ko;q=0.9,en;q=0.8",
@@ -495,7 +509,7 @@ def _guide_programs():
             # 비밀키 문구가 섞였어도 프로그램 설명 앞부분만 안전하게 남기되, 폐기된 것은 건너뜀
             if "폐기" in desc:
                 continue
-            desc = re.sub(r"[^.]*(?:비밀|학생\s*자료|secret|token)[^.]*\.?", "", desc, flags=re.I).strip(" ·,")
+            desc = re.sub(r"[^.]*(?:비밀|개인\s*정보|secret|token)[^.]*\.?", "", desc, flags=re.I).strip(" ·,")
         # 괄호·슬래시로 된 이름 정리
         clean_name = name.rstrip("/").strip()
         if aboutme.refuse(clean_name + " " + desc):
@@ -736,7 +750,7 @@ _MEMO_SAVE_RE = re.compile(
     r"(?:나중에\s*(?:쓰게|보게|참고하게|꺼내\s*쓰게)\s*)?(?:메모|스크랩|저장|보관)\s*(?:해\s*(?:줘|둬|놔|주세요)|해줘|해둬|해놔|해)",
     re.I,
 )
-_BUILD_MAKE_RE = re.compile(r"만들|구현|적용|반영|고쳐|수정|코딩|활동지|보고서|계획서|통신문|번역|비교해")
+_BUILD_MAKE_RE = re.compile(r"만들|구현|적용|반영|고쳐|수정|코딩|보고서|계획서|번역|비교해")
 _APPLY_INTENT_RE = re.compile(r"적용|반영|넣어\s*줘|붙여\s*줘|도입|고쳐\s*줘|구현|만들어\s*줘|바꿔\s*줘", re.I)
 
 
@@ -902,7 +916,7 @@ def save_memo(store, *, url="", kind=None, title="", source="", summary="", inte
     act = "apply" if action == "apply" else "memo"
     tag_list = _parse_tags(tags or [])
 
-    # 비밀·학생 개인정보 차단
+    # 비밀·개인정보 차단
     for field in (title, summary, intent, apply_plan):
         if field:
             why = aboutme.refuse(field)
@@ -1159,7 +1173,7 @@ def _infer_proposals(store, shown, prog="", apply_plan=""):
                 if len(idea) >= 6:
                     found.append({"program": name, "idea": idea})
                 break
-        if len(found) >= 3:
+        if len(found) >= 2:   # 지시문과 같은 기준: 많아야 두 줄
             break
     if not found and apply_plan:
         found.append({"program": prog, "idea": apply_plan})
@@ -1182,7 +1196,7 @@ def learn(store, user_text, reply_text, drop=None, talk_id=None, want_action=Non
         return shown, None
 
     user_say = _one(_URL_RE.sub(" ", str(user_text or "").split("\n\n[첨부]\n")[0]))
-    if user_say in ("첨부한 것을 보고 내용을 알려 줘.",):
+    if user_say in ("첨부한 것을 보고 내용을 알려 줘.", "첨부한 것을 보고 알아서 처리해 줘."):  # dropin1-1210
         user_say = ""
 
     saved_item = None

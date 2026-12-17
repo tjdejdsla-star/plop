@@ -49,10 +49,10 @@ judge.install(FakeSrv())
 judge.install(FakeSrv())   # 두 번 붙여도 한 겹
 check("END_KEYS 에 판단", "판단" in outgate.END_KEYS and outgate.END_KEYS.count("판단") == 1)
 check("gate 한 겹", getattr(outgate.gate, "_judge", False) and not getattr(getattr(outgate.gate, "__wrapped__", None), "_judge", False))
-text = BASE.replace("파일: 없음", "더 알아둘 것: 마감 날짜가 학사 일정과 하루 어긋나 그대로 보내면 혼선이 생겨요.\n더 알아둘 것: 글꼴은 학교 기본 글꼴이에요.\n파일: 없음") + "판단: 위험 | 마감 날짜가 학사 일정과 하루 어긋나 그대로 보내면 혼선이 생겨요."
+text = BASE.replace("파일: 없음", "더 알아둘 것: 마감 날짜가 학사 일정과 하루 어긋나 그대로 보내면 혼선이 생겨요.\n더 알아둘 것: 글꼴은 회사 기본 글꼴이에요.\n파일: 없음") + "판단: 위험 | 마감 날짜가 학사 일정과 하루 어긋나 그대로 보내면 혼선이 생겨요."
 rep = outgate.gate(text, title="안내문", rewrite=None)
 check("보고에 judge", rep.get("judge", {}).get("kind") == "risk")
-check("같은 말 더 알아둘 것 뺌", rep.get("more") == ["글꼴은 학교 기본 글꼴이에요."] or rep.get("more") == ["글꼴은 학교 기본 글꼴이에요"])
+check("같은 말 더 알아둘 것 뺌", rep.get("more") == ["글꼴은 회사 기본 글꼴이에요."] or rep.get("more") == ["글꼴은 회사 기본 글꼴이에요"])
 check("said 에 판단 줄 없음", "판단:" not in (rep.get("said") or ""))
 check("지시문에 판단 규칙", "판단:" in outgate.prompt_rule() and outgate.prompt_rule().count("판단: (종류") == 1)
 s = json.dumps(rep, ensure_ascii=False)

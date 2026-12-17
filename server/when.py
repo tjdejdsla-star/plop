@@ -58,6 +58,134 @@ _CUE_TAIL = re.compile(r"\s*(?:으로|로|에)?\s*예약\s*(?:해|해서|걸어|
 _PUNCT_END = re.compile(r"[\s.!?？~,]*$")
 
 
+# ---- sched2-1211(475·476) 격주·n째 주·시간 구간·다른 나라 시각: 바탕 읽기가 아는 말로 바꿔 읽고 규칙에 칸을 더한다
+_TZ = {"서울": "Asia/Seoul", "한국": "Asia/Seoul", "도쿄": "Asia/Tokyo", "일본": "Asia/Tokyo", "베이징": "Asia/Shanghai",
+       "중국": "Asia/Shanghai", "상하이": "Asia/Shanghai", "홍콩": "Asia/Hong_Kong", "싱가포르": "Asia/Singapore",
+       "시드니": "Australia/Sydney", "런던": "Europe/London", "영국": "Europe/London", "파리": "Europe/Paris",
+       "베를린": "Europe/Berlin", "독일": "Europe/Berlin", "뉴욕": "America/New_York", "미국 동부": "America/New_York",
+       "시카고": "America/Chicago", "LA": "America/Los_Angeles", "로스앤젤레스": "America/Los_Angeles",
+       "샌프란시스코": "America/Los_Angeles", "시애틀": "America/Los_Angeles", "미국 서부": "America/Los_Angeles",
+       "UTC": "UTC", "GMT": "UTC", "세계 표준시": "UTC"}
+_P_TZ = re.compile(r"(%s)\s*(?:시간|시각|기준|표준시)(?:\s*(?:기준으로|기준|으로|로))?\s*"
+                   % "|".join(sorted((re.escape(k) for k in _TZ), key=len, reverse=True)), re.I)
+_ORD = {"첫째": 1, "첫": 1, "둘째": 2, "두째": 2, "셋째": 3, "세째": 3, "넷째": 4, "네째": 4, "다섯째": 5, "마지막": -1}
+_ORD_SAY = {1: "첫째", 2: "둘째", 3: "셋째", 4: "넷째", 5: "다섯째", -1: "마지막"}
+_P_NTH = re.compile(r"(?:(?:매달|매월|달마다)\s*)?(첫째|둘째|두째|셋째|세째|넷째|네째|다섯째|마지막|첫)\s*주\s*([월화수목금토일])요일")
+_P_BIWEEK = re.compile(r"격주(?:로)?|(\d|두|세|네)\s*주\s*(?:마다|에\s*한\s*번(?:씩)?)")
+_HM1 = r"(?:(오전|오후|아침|낮|저녁|밤)\s*)?(\d{1,2})\s*(?:시(?:\s*(\d{1,2})\s*분|\s*(반))?|:(\d{2}))"
+_P_RANGE = re.compile(_HM1 + r"\s*(?:부터|~|-|에서)\s*" + _HM1 + r"\s*(?:까지|사이)?(?:에는|에|엔)?\s*")
+_P_DAYSW = re.compile(r"(평일|주중|주말)(?:에는|에|엔|마다)?\s*")
+
+
+def _zone(name):
+    try:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo(name)
+    except Exception:
+        return None
+
+
+def _hm_of(part, h, m, half, colon):
+    h, m = int(h), int(colon or m or 0) + (30 if half else 0)
+    if part in ("오후", "저녁", "밤") and h < 12:
+        h += 12
+    return h, m
+
+
+def _special(t):
+    """바탕 읽기가 모르는 말을 아는 말로 바꿔 두고, 바꾼 것을 {칸} 으로 돌려준다."""
+    ex = {}
+    m = _P_TZ.search(t)
+    if m:
+        key = next((k for k in _TZ if k.lower() == m.group(1).lower()), None)
+        if key and _zone(_TZ[key]):
+            ex["tz"], ex["tz_say"] = _TZ[key], key
+            t = (t[:m.start()] + t[m.end():]).strip()
+    m = _P_NTH.search(t)
+    if m:
+        ex["nth"], ex["wd"] = _ORD[m.group(1)], WD.index(m.group(2))
+        t = t[:m.start()] + "매주 %s요일" % m.group(2) + t[m.end():]
+    else:
+        m = _P_BIWEEK.search(t)
+        if m:
+            n = 2 if m.group(0).startswith("격주") else (_KNUM.get(m.group(1)) or int(m.group(1)))
+            if 2 <= n <= 8:
+                ex["every_w"] = n
+                t = t[:m.start()] + "매주" + t[m.end():]
+    if _P_EVERY.search(t):
+        m = _P_RANGE.search(t)
+        if m:
+            g = m.groups()
+            a, b = _hm_of(*g[:5]), _hm_of(*g[5:])
+            if not g[5] and b <= a and b[0] < 12:
+                b = (b[0] + 12, b[1])
+            if a < b and b[0] < 24 and a[1] < 60 and b[1] < 60:
+                ex["win"] = ["%02d:%02d" % a, "%02d:%02d" % b]
+                t = t[:m.start()] + t[m.end():]
+        m = _P_DAYSW.search(t)
+        if m:
+            ex["days"] = [5, 6] if m.group(1) == "주말" else [0, 1, 2, 3, 4]
+            t = t[:m.start()] + t[m.end():]
+    return " ".join(t.split()), ex
+
+
+def _apply(rule, nxt, ex, now):
+    """_special 이 적어 둔 것을 읽은 규칙에 더한다. (규칙, 다음 차례) 또는 None."""
+    rule = dict(rule)
+    if "nth" in ex:
+        if rule.get("type") != "weekly":
+            return None
+        rule = {"type": "monthly", "nth": ex["nth"], "wd": ex["wd"], "at": rule.get("at", "09:00")}
+    if ex.get("every_w"):
+        if rule.get("type") != "weekly":
+            return None
+        rule["every"], rule["anchor"] = ex["every_w"], (nxt or now).date().isoformat()
+    if "win" in ex or "days" in ex:
+        if rule.get("type") != "every":
+            return None
+        for k in ("win", "days"):
+            if k in ex:
+                rule[k] = ex[k]
+    if ex.get("tz"):
+        rule["tz"], rule["tz_say"] = ex["tz"], ex["tz_say"]
+        if rule.get("type") == "once":
+            z = _zone(rule["tz"])
+            nxt = nxt.replace(tzinfo=z).astimezone().replace(tzinfo=None) if (z and nxt) else None
+            return (rule, nxt) if nxt and nxt > now else None
+    if rule.get("type") != "once":
+        nxt = next_after(rule, now)
+    return (rule, nxt) if nxt else None
+
+
+def _wk(d, a):
+    return ((d - timedelta(days=d.weekday())) - (a - timedelta(days=a.weekday()))).days // 7
+
+
+def _nth_day(y, mo, nth, wd):
+    last = calendar.monthrange(y, mo)[1]
+    if nth == -1:
+        return last - (calendar.weekday(y, mo, last) - wd) % 7
+    d = 1 + (wd - calendar.weekday(y, mo, 1)) % 7 + 7 * (nth - 1)
+    return d if d <= last else None
+
+
+def _in_win(rule, c):
+    """시간 구간·요일 안의 첫 때 (c 부터)."""
+    a, b = (rule.get("win") or ["00:00", "23:59"])
+    ah, am = [int(x) for x in a.split(":")]
+    bh, bm = [int(x) for x in b.split(":")]
+    days = rule.get("days")
+    for _ in range(9):
+        lo, hi = c.replace(hour=ah, minute=am), c.replace(hour=bh, minute=bm)
+        if not days or c.weekday() in days:
+            if c < lo:
+                return lo
+            if c <= hi:
+                return c
+        c = (c + timedelta(days=1)).replace(hour=ah, minute=am)
+    return None
+
+
 def _int(v):
     return _KNUM[v] if v in _KNUM else int(v)
 
@@ -349,6 +477,7 @@ def find(text, now):
         new = cue.sub("", t, count=1)
         if new != t:
             t, lenient = new.strip(), True
+    t, _ex = _special(t)   # sched2-1211
     best = None
     for m in _START.finditer(t):
         a = m.start()
@@ -374,6 +503,12 @@ def find(text, now):
             best = cand
     if best:
         best.pop("span")
+        if _ex:   # sched2-1211
+            got = _apply(best["rule"], best["next"], _ex, now)
+            if not got:
+                return None
+            best["rule"], best["next"] = got
+            best["say"] = say(got[0], got[1], now)
     return best
 
 
@@ -387,12 +522,18 @@ def read(phrase, now):
         return {"rule": {"type": "once"}, "next": dt, "say": say_time(dt, now)} if dt > now else None
     except ValueError:
         pass
+    t, _ex = _special(t)   # sched2-1211
     s, b = _scan(t, 0)
     if not s or not _PUNCT_END.fullmatch(t[b:]) or s.close in ("까지", "부터"):
         return None
     got = _resolve(s, now, lenient=True)
     if not got:
         return None
+    if _ex:   # sched2-1211
+        two = _apply(got["rule"], got["next"], _ex, now)
+        if not two:
+            return None
+        got = {"rule": two[0], "next": two[1]}
     return {"rule": got["rule"], "next": got["next"], "say": say(got["rule"], got["next"], now)}
 
 
@@ -402,23 +543,61 @@ def _at(rule):
     return int(h), int(m)
 
 
+def _next_weekly(rule, base, after):
+    """기준 주와의 간격으로 해당 주를 정하고, 그 주에서 가장 이른 예약 요일을 고른다."""
+    every = int(rule.get("every") or 1)
+    days = [int(d) for d in rule.get("days") or [] if 0 <= d <= 6 and d == int(d)]
+    if not days or every < 0:
+        return None
+    if every == 0:  # 옛 입력에서 문자열 "0"은 오늘 남은 시각만 살폈다.
+        return base if base.weekday() in days and base > after else None
+    weeks_ahead = 0
+    if every > 1 and rule.get("anchor"):
+        anchor = date.fromisoformat(rule["anchor"])
+        weeks_ahead = -_wk(base.date(), anchor) % every
+    else:
+        every = 1  # 기준 날짜가 없는 예전 예약은 매주 되풀이했다.
+    weekday = base.weekday()
+    if weeks_ahead == 0:
+        first = weekday if base > after else weekday + 1
+        remaining = [d for d in days if d >= first]
+        if remaining:
+            return base + timedelta(days=min(remaining) - weekday)
+        weeks_ahead = every
+    return base + timedelta(days=7 * weeks_ahead + min(days) - weekday)
+
+
 def next_after(rule, after):
     """되풀이 규칙에서 after 보다 뒤인 첫 차례. 한 번짜리이거나 규칙이 틀리면 None."""
     kind = rule.get("type")
     try:
+        if rule.get("tz"):   # sched2-1211(476) 그 나라 시각으로 셈하고 이 Mac 시각으로
+            z = _zone(rule["tz"])
+            sub = {k: v for k, v in rule.items() if k not in ("tz", "tz_say")}
+            if not z or kind == "once":
+                return None
+            n = next_after(sub, after.astimezone(z).replace(tzinfo=None))
+            return n.replace(tzinfo=z).astimezone().replace(tzinfo=None) if n else None
         if kind == "every":
             n = int(rule["min"])
-            return (after + timedelta(minutes=n)).replace(second=0, microsecond=0) if n >= 1 else None
+            if n < 1:
+                return None
+            c = (after + timedelta(minutes=n)).replace(second=0, microsecond=0)
+            return _in_win(rule, c) if (rule.get("win") or rule.get("days")) else c   # sched2-1211(475) 시간 구간
         h, m = _at(rule)
         base = after.replace(hour=h, minute=m, second=0, microsecond=0)
         if kind == "daily":
             return base if base > after else base + timedelta(days=1)
         if kind == "weekly":
-            days = [d for d in rule.get("days") or [] if 0 <= d <= 6]
-            for i in range(8):
-                c = base + timedelta(days=i)
-                if c.weekday() in days and c > after:
+            return _next_weekly(rule, base, after)
+        if kind == "monthly" and rule.get("nth"):   # sched2-1211(475) 매달 n째 주 무슨 요일
+            y, mo = after.year, after.month
+            for _ in range(14):
+                d = _nth_day(y, mo, int(rule["nth"]), int(rule["wd"]))
+                c = datetime(y, mo, d, h, m) if d else None
+                if c and c > after:
                     return c
+                y, mo = (y + 1, 1) if mo == 12 else (y, mo + 1)
             return None
         if kind == "monthly":
             y, mo = after.year, after.month
@@ -458,9 +637,17 @@ def say_time(dt, now):
 def say_rule(rule):
     """되풀이 규칙: "매일 오전 8시", "평일 오전 7시 30분", "매주 월·수요일 오전 8시", "매달 1일 오전 9시", "30분마다"."""
     kind = rule.get("type")
+    if rule.get("tz"):   # sched2-1211(476)
+        sub = {k: v for k, v in rule.items() if k not in ("tz", "tz_say")}
+        return "%s (%s 시간)" % (say_rule(sub), rule.get("tz_say") or rule["tz"])
     if kind == "every":
         n = int(rule["min"])
-        return ("%d시간마다" % (n // 60)) if n % 60 == 0 else ("%d분마다" % n)
+        base = ("%d시간마다" % (n // 60)) if n % 60 == 0 else ("%d분마다" % n)
+        days = sorted(rule.get("days") or [])   # sched2-1211(475) 시간 구간
+        pre = {(0, 1, 2, 3, 4): "평일 ", (5, 6): "주말 "}.get(tuple(days), ("매주 %s요일 " % "·".join(WD[d] for d in days)) if days else "")
+        if rule.get("win"):
+            pre += "%s~%s " % tuple(_hm_text(*[int(x) for x in w.split(":")]) for w in rule["win"])
+        return pre + base
     at = _hm_text(*_at(rule))
     if kind == "daily":
         return "매일 " + at
@@ -470,11 +657,19 @@ def say_rule(rule):
             return "평일 " + at
         if days == [5, 6]:
             return "주말 " + at
+        if int(rule.get("every") or 1) > 1:   # sched2-1211(475)
+            n = int(rule["every"])
+            return "%s %s요일 %s" % ("격주" if n == 2 else "%d주마다" % n, "·".join(WD[d] for d in days), at)
         return "매주 %s요일 %s" % ("·".join(WD[d] for d in days), at)
+    if kind == "monthly" and rule.get("nth"):   # sched2-1211(475)
+        return "매달 %s 주 %s요일 %s" % (_ORD_SAY.get(int(rule["nth"]), ""), WD[int(rule["wd"])], at)
     if kind == "monthly":
         return "매달 %s %s" % ("말일" if rule["day"] == -1 else "%d일" % rule["day"], at)
     return ""
 
 
 def say(rule, nxt, now):
+    if rule.get("type") == "once" and rule.get("tz") and _zone(rule["tz"]):   # sched2-1211(476)
+        there = nxt.astimezone(_zone(rule["tz"]))
+        return "%s (%s 시간 %s)" % (say_time(nxt, now), rule.get("tz_say") or rule["tz"], _hm_text(there.hour, there.minute))
     return say_time(nxt, now) if rule.get("type") == "once" else say_rule(rule)

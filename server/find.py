@@ -23,6 +23,7 @@ import sys
 import time
 
 import config
+from history_search import score
 
 DATA = os.environ.get("HUB_DATA") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 
@@ -167,7 +168,7 @@ def _place(path):
     names = {"Downloads": "다운로드", "Desktop": "데스크탑", "Documents": "문서", "Pictures": "그림"}
     d = os.path.dirname(os.path.realpath(path))
     wd = os.path.realpath(config.work_dir())
-    if d == wd or d.startswith(wd + os.sep):   # 작업 폴더 안은 "작업 폴더 › 판화"
+    if d == wd or d.startswith(wd + os.sep):   # 작업 폴더 안은 "작업 폴더 › 벽화"
         rest = [x for x in d[len(wd):].split("/") if x]
         return "작업 폴더" + (" › " + rest[-1] if rest else "")
     rel = d[len(home):].strip("/") if d.startswith(home) else d
@@ -384,8 +385,14 @@ def plop(q, store, limit=6):
     """끝낸 일과 결과에서 찾는다. → {"items": [{"id", "title", "day", "at", "summary", "path"}], "total", "words"}"""
     p = parse(q)
     words = [w for w in p["words"] if w not in ("플롭",)]
-    rows = store.q("SELECT id, title, raw, summary, path, finished, created, status FROM jobs "
-                   "WHERE status='done' AND IFNULL(kind,'') NOT IN ('mission','review','quick') ORDER BY finished DESC LIMIT 600")
+    needles = [w.lower() for w in words]
+    # 먼저 가벼운 번호로 최근 600건을 정한다. 날짜만 찾을 때는 요청 원문을 읽지 않는다.
+    raw = ", j.raw" if needles else ""
+    rows = store.q(f"""SELECT j.id, j.title, j.summary, j.path, j.finished, j.created{raw}
+                       FROM (SELECT id FROM jobs
+                             WHERE status='done' AND IFNULL(kind,'') NOT IN ('mission','review','quick')
+                             ORDER BY finished DESC, id LIMIT 600) recent
+                       JOIN jobs j ON j.id = recent.id ORDER BY j.finished DESC, j.id""")
     scored = []
     for r in rows:
         at = r["finished"] or r["created"] or 0
@@ -393,10 +400,12 @@ def plop(q, store, limit=6):
             continue
         if p.get("until") and at >= p["until"]:
             continue
-        hay = " ".join(str(r[k] or "") for k in ("title", "raw", "summary")).lower()
-        hit = sum(1 for w in words if w.lower() in hay)
-        if words and not hit:
-            continue
+        hit = 0
+        if needles:
+            hay = "%s %s %s" % (r["title"] or "", r["raw"] or "", r["summary"] or "")
+            hit = score(hay, needles)
+            if not hit:
+                continue
         scored.append((hit, at, r))
     scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
     items = []
@@ -544,7 +553,7 @@ def wanted(text):
 VIEW = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".avif",
         ".mp4", ".mov", ".m4v", ".webm",
         ".mp3", ".m4a", ".wav", ".aac", ".ogg", ".oga", ".opus", ".flac", ".aiff", ".aif", ".caf",
-        ".md", ".txt", ".csv", ".json", ".html", ".pdf")
+        ".md", ".txt", ".csv", ".json", ".html", ".pdf", ".hwp", ".hwpx", ".xlsx", ".docx", ".pptx", ".xls", ".doc", ".ppt", ".zip")
 
 
 def viewable(rel):

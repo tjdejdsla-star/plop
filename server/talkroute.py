@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
-"""말 나누기 이어 붙이기 (v1.14, v1.15 정확도: 내 할 일의 때 mine.due, 이번 주 맞힌 비율 state.route.week·GET /route/week, 받은 말 기록 kv route_log): 받은 말이 대화·일·내 할 일 가운데 어디로 갔는지 화면에 알리고, 잘못 갔으면 옮기고, 옮긴 것을 기억한다.
+"""말 나누기 이어 붙이기 (v1.14, v1.15 정확도: 이번 주 맞힌 비율 state.route.week·GET /route/week, 받은 말 기록 kv route_log): 받은 말이 대화·일·내 할 일 가운데 어디로 갔는지 화면에 알리고, 잘못 갔으면 옮기고, 옮긴 것을 기억한다.
 
 사용자 2026-11-29: "대화로 할지 일로 할지 나누고 넘기는 과정이 부자연스럽고 연결이 안 돼".
 지금까지는 애매한 말이 대화로 먼저 열렸다가 답하던 AI 가 `[일로 넘김]` 을 내면 닫히고 일 목록으로 옮겨졌다.
 이 조각은 나누는 규칙과 AI 는 그대로 두고, 그 둘레를 잇는다.
 
 - 갈 곳 알리기: POST /capture 의 답에 route {to, by, why?, reply_id?} 를 붙인다.
-    to = talk | task | mine | schedule | mixed | pending | other
+    to = talk | task | schedule | memo | mixed | pending | other
     pending: 규칙으로는 애매해서 대화 AI 가 정하는 중. 정해지면 event: route {reply_id, to, jobs?} 가 온다.
     화면은 pending 이면 대화를 열지 말고 물방울만 생각하게 두었다가 route 를 받고 움직인다.
 - 미리 보기: POST /guess {text} → {to, why, ai?}. 쓰는 동안 "↩ 일로 맡겨요"를 띄울 때 (규칙만 써서 바로 답한다).
-- 옮기기: POST /reroute {job|talk|mine: 번호, to: talk|task|mine|drop} → 올린 일을 거두고 다른 쪽으로 옮긴다.
+- 옮기기: POST /reroute {job|talk: 번호, to: talk|task|keep|drop} (keep = 일정이나 메모로. 옛 앱의 mine 도 같은 뜻) → 올린 일을 거두고 다른 쪽으로 옮긴다.
 - 기억: 옮긴 말은 data 의 kv route_fixes 에 남아, 같은(비슷한) 말이 다시 오면 처음부터 그쪽으로 보내고, 대화 AI 에게도 보기로 준다.
-- 대화 기록에 남기기: 일·내 할 일로 간 말도 대화 기록에 한 줄(extra.trace)로 남고, 그 일이 끝나면 같은 줄에 끝남과 결과가 붙는다.
+- 대화 기록에 남기기: 일로 간 말도 대화 기록에 한 줄(extra.trace)로 남고, 그 일이 끝나면 같은 줄에 끝남과 결과가 붙는다.
   설정 talk_trace: false 면 남기지 않는다.
 
 worker 가 부르는 자리 두 곳: worker.route_hook(reply, to, parts) 와 worker.route_context(q) (없으면 그냥 지나간다).
@@ -22,7 +22,7 @@ import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json, re, sys, threading, time
 
-import config, rules
+import config, keep, rules
 
 try:
     import when
@@ -35,7 +35,7 @@ LOG_DAYS = 15
 LOG_MAX = 3000
 TRACE_KEY = "route_traces"  # {"<일 번호>": <대화 줄 번호>} 끝나기를 기다리는 일
 MAX_FIX = 60
-TOS = ("talk", "task", "mine", "drop")
+TOS = ("talk", "task", "keep", "drop")
 
 
 # ---------------------------------------------------------------- 비슷한 말 찾기
@@ -71,7 +71,7 @@ def fixes(store):
 def fixed_to(store, text):
     """예전에 사람이 옮긴 말과 비슷하면 그때 옮긴 곳 (가장 최근 것)."""
     for f in reversed(fixes(store)):
-        if isinstance(f, dict) and f.get("to") in ("talk", "task", "mine") and similar(text, f.get("text") or ""):
+        if isinstance(f, dict) and f.get("to") in ("talk", "task") and similar(text, f.get("text") or ""):
             return f["to"]
     return None
 
@@ -139,29 +139,6 @@ def week(store, days=7):
     return {"n": n, "fixed": fixed, "rate": rate, "by_ai": by_ai, "merged": merged, "days": days, "line": line}
 
 
-# ---------------------------------------------------------------- 내 할 일의 때 (v1.15)
-def put_due(store, mid, raw):
-    """내 할 일 글에서 때를 읽어 mine.due 에 적고, 제목에서 때를 뗀다. 붙인 {"day","time"} 또는 None."""
-    try:
-        d = rules.due(raw)
-    except Exception:
-        d = None
-    if not d:
-        return None
-    due = {"day": d["day"], "time": d["time"]}
-    title = rules.clean_title(rules.mine_title(d["rest"])) if d.get("rest") and len(d["rest"]) >= 2 else None
-    try:
-        num = int(str(mid).lstrip("m"))
-        if title:
-            store.x("UPDATE mine SET due=?, title=? WHERE id=?", (json.dumps(due), title[:80], num))
-        else:
-            store.x("UPDATE mine SET due=? WHERE id=?", (json.dumps(due), num))
-    except Exception as e:
-        sys.stderr.write("[hub] talkroute due: %s\n" % type(e).__name__)
-        return None
-    return dict(due, title=title) if title else due
-
-
 def context(store, q):
     """대화 AI 에게 줄 보기: 사용자가 예전에 옮긴 말들 (최근 8개)."""
     L = [f for f in fixes(store) if isinstance(f, dict) and f.get("to") in ("talk", "task")][-8:]
@@ -189,7 +166,7 @@ def guess(store, text):
             return {"to": "schedule", "why": w.get("say") or "", "by": "rule"}
     pieces = rules.split(t)[:8]
     if len(pieces) == 1 and rules.is_mine(t):
-        return {"to": "mine", "why": "직접 하실 일로 보여요", "by": "rule"}
+        return {"to": "memo", "why": "메모에 담아 둘게요", "by": "rule"}
     if rules.find(t):
         return {"to": "talk", "why": "찾아서 바로 알려요", "by": "rule"}
     if rules.quick(t):
@@ -217,24 +194,18 @@ def install(store, worker, routes, bad):
     def trace_on():
         return config.get().get("talk_trace", True) is not False
 
-    def _trace(jobs=None, mine=None, text=""):
+    def _trace(jobs):
         """대화 기록에 "일로 맡김 · 제목" 한 줄. 끝나기를 기다리는 일은 적어 둔다."""
         if not trace_on():
             return None
-        ex = {"trace": {"to": "task" if jobs else "mine"}}
-        if jobs:
-            ex["trace"]["jobs"] = [{"id": p["id"], "title": p.get("title") or ""} for p in jobs]
-            say = "일로 맡겼어요 · " + ", ".join((p.get("title") or "")[:30] for p in jobs[:3]) + (" 외 %d개" % (len(jobs) - 3) if len(jobs) > 3 else "")
-        else:
-            ex["trace"]["mine"] = [{"id": p["id"], "title": p.get("title") or ""} for p in mine]
-            say = "내 할 일에 적었어요 · " + ", ".join((p.get("title") or "")[:30] for p in mine[:3])
+        ex = {"trace": {"to": "task", "jobs": [{"id": p["id"], "title": p.get("title") or ""} for p in jobs]}}
+        say = "일로 맡겼어요 · " + ", ".join((p.get("title") or "")[:30] for p in jobs[:3]) + (" 외 %d개" % (len(jobs) - 3) if len(jobs) > 3 else "")
         tid = store.add_talk("hub", say, extra=ex)
-        if jobs:
-            with lock:
-                m = dict(store.get(TRACE_KEY) or {})
-                for p in jobs:
-                    m[str(p["id"])] = tid
-                store.set(TRACE_KEY, dict(list(m.items())[-200:]))
+        with lock:
+            m = dict(store.get(TRACE_KEY) or {})
+            for p in jobs:
+                m[str(p["id"])] = tid
+            store.set(TRACE_KEY, dict(list(m.items())[-200:]))
         return tid
 
     def _settle(*_):
@@ -244,7 +215,7 @@ def install(store, worker, routes, bad):
             if not m:
                 return
             ids = [int(k) for k in m if str(k).isdigit()]
-            rows = store.q("SELECT id, status, title, path FROM jobs WHERE id IN (%s)" % ",".join("?" * len(ids)), tuple(ids)) if ids else []
+            rows = store.q("SELECT id, status, title, path, report FROM jobs WHERE id IN (%s)" % ",".join("?" * len(ids)), tuple(ids)) if ids else []
             ended = {r["id"]: r for r in rows if r["status"] in ("done", "canceled", "failed")}
             gone = [k for k in m if not str(k).isdigit() or int(k) not in {r["id"] for r in rows}]
             if not ended and not gone:
@@ -276,6 +247,10 @@ def install(store, worker, routes, bad):
                     j["title"] = j.get("title") or r["title"]
                     if r["status"] == "done":
                         j["done"] = True
+            from mediaout import completed_files
+            files = completed_files(rs, ex.get("media_files") or [])
+            if files:
+                ex["media_files"] = files
             ex[key] = tr
             left = [j for j in tr.get("jobs") or [] if not j.get("status")]
             done = [j for j in tr.get("jobs") or [] if j.get("done")]
@@ -338,12 +313,11 @@ def install(store, worker, routes, bad):
         if not isinstance(out, dict):
             return out
         parts = [p for p in out.get("parts") or [] if isinstance(p, dict)]
-        jobs = [p for p in parts if not p.get("mine") and p.get("id") is not None and not str(p.get("id")).startswith("m")]
-        mines = [p for p in parts if p.get("mine")]
+        jobs = [p for p in parts if p.get("id") is not None]
         tk = out.get("talk") or {}
         if out.get("schedule"):
             to = "schedule"
-        elif tk.get("reply_id") is not None and (jobs or mines):
+        elif tk.get("reply_id") is not None and jobs:
             to = "mixed"
         elif tk.get("reply_id") is not None:
             pend = mode == "auto" and by != "you" and not out.get("find") and not out.get("quick") and not out.get("memo") and not out.get("me") and not out.get("drop") and _unsure(text)
@@ -352,23 +326,11 @@ def install(store, worker, routes, bad):
                 with lock:
                     if tk["reply_id"] not in routed:
                         pending.add(tk["reply_id"])
-        elif jobs and mines:
-            to = "mixed"
         elif jobs:
             to = "task"
-        elif mines:
-            to = "mine"
         else:
             to = "other"
-        for p in mines:   # v1.15: "3시에 책 반납" → 내 할 일에 때(due)를 붙이고 제목에서 뗀다
-            got = put_due(store, p.get("id"), p.get("raw") or p.get("title") or "")
-            if got:
-                p["due"] = {"day": got["day"], "time": got["time"]}
-                if got.get("title"):
-                    p["title"] = got["title"]
         r = {"to": to, "by": by}
-        if to == "mine" and any(rules.todo(p.get("raw") or "")[0] == "ask" for p in mines):
-            r["ask"], why = True, "plop 에게 맡길까요?"   # 플롭-206: "할 일"이 든 애매한 말은 올려 두고 화면이 묻는다
         if why:
             r["why"] = why
         if tk.get("reply_id") is not None:
@@ -376,20 +338,19 @@ def install(store, worker, routes, bad):
         out["route"] = r
         if mode == "auto" and src != "schedule" and not kw.get("many"):
             try:
-                ids = [p["id"] for p in jobs] + [p["id"] for p in mines] + (["t%s" % tk["reply_id"]] if tk.get("reply_id") is not None else [])
+                ids = [p["id"] for p in jobs] + (["t%s" % tk["reply_id"]] if tk.get("reply_id") is not None else [])
                 log_route(store, to, by, len(jobs), ids)
             except Exception as e:
                 sys.stderr.write("[hub] talkroute log: %s\n" % type(e).__name__)
-        if jobs or mines:   # 일·내 할 일로 간 말도 대화 기록에 남긴다 (대화로 간 말은 이미 남는다)
+        if jobs:   # 일로 간 말도 대화 기록에 남긴다 (대화로 간 말은 이미 남는다)
             try:
                 if tk.get("reply_id") is None:
-                    me_tid = store.add_talk("me", str(text).split("\n\n[붙임")[0].strip()[:4000])
+                    me_tid = store.add_talk("me", str(text).split("\n\n[붙임")[0].strip())
                     if me_tid:
                         r["me_id"] = me_tid
-                tid = _trace(jobs=jobs) if jobs else None
-                mine_tid = _trace(mine=mines) if mines else None
-                if tid or mine_tid:
-                    r["trace_id"] = tid or mine_tid
+                tid = _trace(jobs)
+                if tid:
+                    r["trace_id"] = tid
                 store.changed()
             except Exception as e:
                 sys.stderr.write("[hub] talkroute trace: %s\n" % type(e).__name__)
@@ -413,7 +374,7 @@ def install(store, worker, routes, bad):
         return _emit(reply, to, jobs)
 
     worker.route_hook = route_hook
-    worker.route_trace = lambda jobs: _trace(jobs=jobs)   # 답은 대화에 두고 떼어 낸 일만 "일로 맡김" 줄로 (플롭-188)
+    worker.route_trace = _trace   # 답은 대화에 두고 떼어 낸 일만 "일로 맡김" 줄로 (플롭-188)
     worker.route_moved = lambda reply: reply in moved
     worker.route_context = lambda q: context(store, q)
 
@@ -442,20 +403,18 @@ def install(store, worker, routes, bad):
 
     def r_reroute(h, qs):
         d = h.body()
-        to = d.get("to")
+        to = "keep" if d.get("to") == "mine" else d.get("to")   # mine: 할 일 목록이 있던 앱이 보내는 이름
         if to not in TOS:
-            raise bad(400, "to 는 talk, task, mine, drop 가운데 하나예요.")
+            raise bad(400, "to 는 talk, task, keep, drop 가운데 하나예요.")
         if d.get("job") is not None:
             return _from_job(d["job"], to)
         if d.get("talk") is not None:
             return _from_talk(d["talk"], to)
-        if d.get("mine") is not None:
-            return _from_mine(d["mine"], to)
-        raise bad(400, "job, talk, mine 가운데 하나에 번호를 적어 주세요.")
+        raise bad(400, "job 이나 talk 에 번호를 적어 주세요.")
 
     def _num(v):
         try:
-            return int(str(v).lstrip("m"))
+            return int(v)
         except (TypeError, ValueError):
             raise bad(400, "번호가 맞지 않아요.")
 
@@ -472,7 +431,7 @@ def install(store, worker, routes, bad):
             raise bad(409, "지금은 옮길 수 없어요.")
         tid0 = _retrace(j, to)
         _log_mark(store, j["id"], fixed=to)
-        store.note(j["id"], {"talk": "대화로 바꿨어요.", "mine": "내 할 일로 옮겼어요.", "drop": "거뒀어요."}[to], quiet=True)
+        store.note(j["id"], {"talk": "대화로 바꿨어요.", "keep": "일정이나 메모로 옮겼어요.", "drop": "거뒀어요."}[to], quiet=True)
         out = {"ok": True}
         if to == "talk":
             # 기록에 이미 내 말이 있으면(일로 맡김 줄 바로 앞) 다시 적지 않고 그 아래에 답만 단다
@@ -482,11 +441,9 @@ def install(store, worker, routes, bad):
             worker.talk_q.put((reply, raw, "hub", True, None, None))
             out["talk"] = {"id": me, "reply_id": reply}
             remember(store, raw, "talk", was="task")
-        elif to == "mine":
-            mid = store.add_mine(rules.mine_title(raw), quiet=True)
-            put_due(store, mid, raw)
-            out["mine"] = "m%d" % mid
-            remember(store, raw, "mine", was="task")
+        elif to == "keep":
+            out["kept"] = keep.put(store, raw)
+            store.add_talk("hub", out["kept"]["say"])
         store.changed()
         return out
 
@@ -509,7 +466,7 @@ def install(store, worker, routes, bad):
         c["jobs"] = [dict(x, status="moved", to=to) if isinstance(x, dict) and x.get("id") == j["id"] else x
                      for x in (c.get("jobs") or [])]
         ex[key] = c
-        say = {"talk": "대화로 바꿨어요", "mine": "내 할 일로 옮겼어요", "drop": "거뒀어요"}.get(to, "옮겼어요")
+        say = {"talk": "대화로 바꿨어요", "keep": "일정이나 메모로 옮겼어요", "drop": "거뒀어요"}.get(to, "옮겼어요")
         raw_set_talk(tid, "%s · %s" % (say, _voice_short(j.get("title"))), done=True, quiet=True, extra=ex)
         return tid
 
@@ -539,37 +496,12 @@ def install(store, worker, routes, bad):
                 raw_set_talk(reply, "일로 바꿨어요.", done=True, extra={"moved": {"to": "task", "jobs": [p["id"] for p in parts]}})
                 route_hook(reply, "task", parts)
             worker.wake.set()
-        elif to == "mine":
-            mid = store.add_mine(rules.mine_title(q), quiet=True)
-            put_due(store, mid, q)
-            out["mine"] = "m%d" % mid
+        elif to == "keep":
+            out["kept"] = keep.put(store, q)
             if reply:
-                raw_set_talk(reply, "내 할 일에 적었어요.", done=True, extra={"moved": {"to": "mine", "mine": ["m%d" % mid]}})
-        if to != "drop":
+                raw_set_talk(reply, out["kept"]["say"], done=True, extra={"moved": {"to": out["kept"]["to"]}})
+        if to == "task":
             remember(store, q, to, was="talk")
-        store.changed()
-        return out
-
-    def _from_mine(mid, to):
-        m = store.mine(_num(mid))
-        if not m or m["status"] not in ("open", "done"):
-            raise bad(404, "그 할 일을 찾지 못했어요.")
-        # 화면의 할 일 목록에서 빠진다. 지우기는 틀 스레드의 POST /mine/:id/drop 과 같은 'dropped'
-        store.x("UPDATE mine SET status=? WHERE id=?", ("dropped" if to == "drop" else "handed", m["id"]))
-        if to != "drop":
-            _log_mark(store, "m%d" % m["id"], fixed=to)
-        title = m["title"]
-        out = {"ok": True}
-        if to == "talk":
-            me = store.add_talk("me", title)
-            reply = store.add_talk("hub", "", done=False)
-            worker.talk_q.put((reply, title, "hub", True, None, None))
-            out["talk"] = {"id": me, "reply_id": reply}
-        elif to == "task":
-            out["parts"] = worker._capture_tasks(title, [title], "hub")
-            worker.wake.set()
-        if to in ("talk", "task"):
-            remember(store, title, to, was="mine")
         store.changed()
         return out
 
@@ -610,14 +542,13 @@ def install(store, worker, routes, bad):
             out.append(d)
         return dict(_week(), fixes=out)
 
-    # ---- 대화 답은 빠른 AI 로 (1.15): 그냥 묻는 말은 첫 글자가 1~2초 안에 오는 AI 가 먼저 받는다.
-    #      설정 talk_fast: "claude:sonnet"(기본) | "엔진:모델" | false(끄기). 사람이 고른 AI·인터넷 찾기·사진·소리·긴 글은 그대로.
+    # 기본은 공통 배정 결과다. 사용자가 지정한 빠른 대화 계정만 허용 목록 안에서 앞세운다.
     raw_choose = worker._choose
 
     def choose(role, req=None, size=None, want=None, cat=None, how="user", stick=None, **kw):   # plopfix-336: worker._choose 에 더해진 인자(free)는 그대로 넘긴다
         out = raw_choose(role, req=req, size=size, want=want, cat=cat, how=how, stick=stick, **kw)
         try:
-            if stick and str(stick).partition(":")[0] != str(config.get().get("talk_fast", "claude:sonnet")).partition(":")[0]:
+            if stick and str(stick).partition(":")[0] != str(config.get().get("talk_fast") or "").partition(":")[0]:
                 return out   # 다른 AI 와 하던 대화를 잇는 물음은 그 AI 가 (앞 내용을 안다)
             return _fast(role, req, want, cat, out)
         except Exception:
@@ -625,7 +556,7 @@ def install(store, worker, routes, bad):
 
     def _fast(role, req, want, cat, out):
         order, ch, pick = out
-        conf = config.get().get("talk_fast", "claude:sonnet")   # 1.16.7 다시 Sonnet (Opus 는 Claude 한도를 더 씀)
+        conf = config.get().get("talk_fast")
         if role != "talk" or want or not conf or not order:
             return out
         r = req or {}
@@ -644,8 +575,14 @@ def install(store, worker, routes, bad):
         hit = [c for c in order if c[0].name == name]
         if not hit:
             return out   # 대화 역할(roles.talk)에 없는 AI 는 끼워 넣지 않는다 (로컬만 쓰는 설정 등)
-        first = (hit[0][0], model or hit[0][1])
-        first = worker._fit(*first)
+        first = hit[0]
+        if model and model != first[1]:
+            import model_harness as harness
+            import route
+            valid, _ = harness.choose_models([(first[0], model)], dict(req or {}, role="talk"), route, worker)
+            if not valid or valid[0][1] != model:
+                return out
+            first = valid[0]
         if order[0][0].name == name:   # 1.16.6 이미 그 AI 가 첫째면 고른 까닭은 두고 모델만 빠른 쪽으로
             if not model or order[0][1] == first[1]:
                 return out

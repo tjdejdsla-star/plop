@@ -43,24 +43,21 @@ check("목록과 대화창을 함께 건드리면 두 구역", set(Z("맨 아래
 check("화면 낱말만 있으면 화면 전체", Z("버튼 색 고치기") == ("plop:web",))
 check("서버 일은 서버 구역", Z("동시 실행 다시 시작") == ("plop:server",))
 check("어림이 안 되면 플롭 전체를 잡는다", Z("이상한 것 고치기") == ("plop",))
-os.remove(worker.APP_HOLD)
+worker.APP_HOLD = tmp_u + "/no-hold"
 check("앱 원본을 직접 고치는 때는 화면 일이 앱 구역도 잡는다", "plop:app" in Z("버튼 색 고치기") and "plop:app" not in Z("서버 알림 고치기"))
-open(worker.APP_HOLD, "w").close()
+worker.APP_HOLD = tmp_u + "/hold"
 C = worker.zones_clash
 check("다른 화면 구역끼리는 안 겹친다", not C(("plop:web:drop",), ("plop:web:talk", "plop:server")))
 check("같은 구역은 겹친다", C(("plop:web:drop", "plop:web:list"), ("plop:web:list",)))
 check("화면 전체는 화면의 작은 구역과 겹친다", C(("plop:web",), ("plop:web:set",)) and C(("plop:web:set",), ("plop:web",)))
 check("플롭 전체는 무엇과도 겹친다", C(("plop",), ("plop:server",)) and C(("plop:web:job",), ("plop",)))
 check("화면 전체와 서버는 안 겹친다", not C(("plop:web",), ("plop:server",)))
-check("다른 프로젝트 코드와는 안 겹친다", not C(("plop",), ("code:mysite",)))
+check("다른 프로젝트 코드와는 안 겹친다", not C(("plop",), ("code:shop",)))
 
 w = worker.Worker(store.Store(tmp_u + "/data/hub.db"), "http://127.0.0.1:1")
 fixj = {"id": 1, "title": "물방울 떨림 없애기", "raw": "물방울 떨리는 것 없애 줘", "body": "[플롭 고치기] 물방울", "need": "code"}
 check("플롭 고치기 일의 구역은 제목과 원문으로 어림한다", w._code_scope(fixj) == ("plop:web:drop",), w._code_scope(fixj))
 check("플롭 고치기여도 고민·조사는 구역을 잡지 않는다", w._code_scope(dict(fixj, need="think")) is None)
-check("플롭 고치기는 한꺼번에 3개까지(기본)", w._fix_cap(10) == 3)
-check("램이 모자라 전체가 1로 줄면 플롭 고치기도 1", w._fix_cap(1) == 1)
-check("설정 fix_parallel 로 바꿀 수 있다", config.get().update(fix_parallel=5) is None and w._fix_cap(10) == 5 and w._fix_cap(4) == 4)
 check("처음에는 새 일을 막지 않는다", not w.draining())
 w.restarting = time.time()
 check("다시 켜라고 시킨 직후에는 새 일을 꺼내지 않는다", w.draining())
@@ -71,7 +68,7 @@ check("바깥에서 다시 켜 달라고 하면 새 일을 멈추고 기다린�
 w.restart_wanted = None
 
 # 줄에서 꺼내는 순서 (엔진은 돌리지 않고 꺼내기만 본다)
-config.get().update(fix_parallel=3)
+config.get().update(fix_parallel=3)  # 이전 설정이 남아 있어도 독립적인 수정을 막지 않는다.
 st = w.store
 threads = {}
 w._slot = lambda jid: None
@@ -116,10 +113,32 @@ for i in (b, d, e, f, g_):
 w.passed_since.clear()
 many = [addq(t) for t in ("물방울 고치기", "대화창 고치기", "서버 알림 고치기", "설정 창 고치기")]
 got = look(*many)
-check("겹치지 않아도 넷째는 '한 번에 3개까지'로 기다린다",
-      [x[0] for x in got] == ["running", "running", "running", "queued"] and "3개까지" in (got[3][1] or ""), got)
+check("직접 고칠 때도 네 구역이 다르면 모두 시작한다", all(x == ("running", None) for x in got), got)
 for i in many:
     finish(i)
+
+# 사본에서는 같은 구역도 함께 시작하지만 대화 순서와 전체 자리 제한은 지킨다.
+os.environ["HUB_FIXWS"] = "1"
+config.get().update(parallel=5)
+many = [addq("물방울 고치기", thread=t) for t in (1, 2, 3, 4, 1, 5, 6)]
+got = look(*many)
+check("서로 다른 대화의 사본 다섯 개가 같은 구역에서 시작한다",
+      [x[0] for x in got] == ["running"] * 4 + ["queued", "running", "queued"], got)
+check("같은 대화는 앞 일을 기다리고 나머지는 전체 자리를 기다린다",
+      "같은 스레드" in got[4][1] and got[6][1] == "앞의 일이 끝나면 시작", got)
+finish(many[0])
+got = look(many[4], many[6])
+check("앞 대화가 끝나면 다음 수정이 자리를 이어받는다", [x[0] for x in got] == ["running", "queued"], got)
+for i in many[1:]:
+    finish(i)
+worker.APP_HOLD = tmp_u + "/no-hold"
+many = [addq(t) for t in ("물방울 고치기", "설정 창 고치기", "서버 알림 고치기")]
+got = look(*many)
+check("앱 원본을 함께 쓸 때만 기다리고 서버 일은 진행한다",
+      [x[0] for x in got] == ["running", "queued", "running"] and "plop 고치는" in got[1][1], got)
+for i in many:
+    finish(i)
+os.environ["HUB_FIXWS"] = "0"
 
 lk = store.lock_server(tmp_u + "/data")
 check("서버 자리를 잡는다", lk is not None)
@@ -134,7 +153,7 @@ tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub334s-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
-os.makedirs(tmp + "/plop/작업실")
+os.makedirs(tmp + "/Work/_AI작업실")
 os.makedirs(tmp + "/data")
 agy_bin = "%s/agy" % tmp
 with open(agy_bin, "w") as f:
@@ -204,7 +223,7 @@ def db_one(sql, args=()):
 
 def fix_jobs(titles):
     """플롭 고치기 일을 제목대로 줄에 세운다 (서로 다른 스레드)."""
-    ids = [call("/capture", {"text": "천천히 수업 자료 %d 정리하기" % (i + int(time.time() * 10) % 100000), "mode": "task"})[1]["parts"][0]["id"]
+    ids = [call("/capture", {"text": "천천히 모임 자료 %d 정리하기" % (i + int(time.time() * 10) % 100000), "mode": "task"})[1]["parts"][0]["id"]
            for i in range(len(titles))]
     assert wait_for(lambda: all(job(i)["status"] == "queued" for i in ids)), "줄에 서지 않음"
     for i, t in zip(ids, titles):
@@ -225,10 +244,9 @@ try:
         "천천히 물방울 떨림 없애기", "천천히 물방울 목록 굴절 바꾸기", "천천히 대화창 잘림 고치기",
         "천천히 서버 알림 고치기", "천천히 설정 창 고치기", "천천히 목록 스크롤 고치기"])
     call("/worker", {"action": "resume"})
-    got = wait_for(lambda: [job(i)["status"] for i in ids] == ["running", "queued", "running", "running", "queued", "queued"] and statuses(ids), 15)
-    check("겹치지 않는 물방울·대화창·서버 일 셋이 동시에 돈다", bool(got), statuses(ids))
+    got = wait_for(lambda: [job(i)["status"] for i in ids] == ["running", "queued"] + ["running"] * 4 and statuses(ids), 15)
+    check("서로 겹치지 않는 다섯 구역이 동시에 돈다", bool(got), statuses(ids))
     check("앞 일과 같은 곳(물방울)을 고칠 일은 기다린다", "plop 고치는" in (got[1][1] or ""), got)
-    check("겹치지 않아도 넷째부터는 '한 번에 3개까지'로 기다린다", "3개까지" in (got[4][1] or "") and "3개까지" in (got[5][1] or ""), got)
 
     # 2b. 서버가 켜져 있는 data 를 다른 프로그램이 열어도 하는 중인 일을 되돌리지 않는다
     check("서버가 켜져 있음을 안다", store.server_alive(tmp + "/data"))
@@ -253,10 +271,11 @@ try:
     # 2e. 다시 켜 달라는 바깥 부탁: 하던 일은 끝까지 하고, 그동안 새 일은 기다린다
     st, r = call("/worker", {"action": "restart"})
     check("다시 켜 달라는 부탁을 받는다", st == 200 and r.get("restart") == "pending", r)
-    check("기다리는 일에 '다시 켠 뒤 시작' 이 보인다", wait_for(lambda: "다시 켠 뒤" in (job(lst).get("wait_why") or ""), 8), statuses(ids))
-    check("하던 일 셋은 끊기지 않고 끝난다", wait_for(lambda: all(job(i)["status"] == "done" for i in (drop, talk, server_j)), 30), statuses(ids))
-    check("끊겨서 이어 한 기록이 없다", not any("이어서" in (db_one("SELECT notes FROM jobs WHERE id=?", (i,)) or "") for i in (drop, talk, server_j)))
-    check("한 일에 엔진은 한 번씩만 돌았다(두 번 돌지 않음)", all(db_one("SELECT COUNT(*) FROM runs WHERE job_id=? AND kind IN ('work','followup')", (i,)) == 1 for i in (drop, talk, server_j)))
+    check("기다리는 일에 '다시 켠 뒤 시작' 이 보인다", wait_for(lambda: "다시 켠 뒤" in (job(droplist).get("wait_why") or ""), 8), statuses(ids))
+    check("하던 일 다섯은 끊기지 않고 끝난다", wait_for(lambda: all(job(i)["status"] == "done" for i in (drop, talk, server_j, sett, lst)), 30), statuses(ids))
+    started = (drop, talk, server_j, sett, lst)
+    check("끊겨서 이어 한 기록이 없다", not any("이어서" in (db_one("SELECT notes FROM jobs WHERE id=?", (i,)) or "") for i in started))
+    check("한 일에 엔진은 한 번씩만 돌았다(두 번 돌지 않음)", all(db_one("SELECT COUNT(*) FROM runs WHERE job_id=? AND kind IN ('work','followup')", (i,)) == 1 for i in started))
     # 시험 서버는 스스로 다시 켜지 않는다(self_restart 꺼짐): 하던 일이 끝나면 기다리던 일이 나간다
     check("나머지 일도 차례로 끝난다", wait_for(lambda: all(job(i)["status"] == "done" for i in ids), 60), statuses(ids))
 finally:

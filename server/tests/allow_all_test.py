@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config, permissions as P  # noqa: E402
 
 WORK = tmp + "/Work"
-os.makedirs(WORK + "/작업실")
+os.makedirs(WORK + "/_AI작업실")
 n = 0
 
 
@@ -32,7 +32,7 @@ def save(d):
     config.reload()
 
 
-config.save(dict(config.get(), blocked_dirs=["mysite-host", "other-host"]))   # vault-1210: 운영 서버 이름은 설정에서
+config.save(dict(config.get(), blocked_dirs=["shop-host", "photo-host"]))   # vault-1210: 운영 서버 이름은 설정에서
 config.reload()
 save({"modes": {"tools": "block"}})
 before = dict(P.policy())
@@ -47,7 +47,7 @@ check("금지로 둔 것은 켜도 금지", on["tools"] == "block")
 check("오토에서도 plop 권한은 묻고 지우기는 금지 (perm-1210)", on["system"] == "ask" and on["delete"] == "block")
 for c in ("press", "unclear", "send", "install", "outbox", "secret"):   # 검토 AI·안전선이 거른다
     check("오토는 검토 AI·안전선에 맡긴다: " + c, on[c] == "allow")
-check("지우기는 켜도 금지", how("rm -rf ~/Work/수업")[1] == "block")
+check("지우기는 켜도 금지", how("rm -rf ~/Work/모임")[1] == "block")
 check("plain 명령은 켜면 바로", how("python3 tests/smoke.py")[1] == "allow")
 check("설치는 오토에서 검토 AI 가 본다 (perm-1210)", how("brew install ffmpeg")[1] == "allow")
 check("Claude 끄기는 늘 금지", P.mode("lifeline") == "block")
@@ -70,7 +70,7 @@ for c in ("send", "install", "secret", "servers", "press", "unclear", "outbox", 
     check("모두 맡기기면 묻지 않음: " + c, ev[c] == "allow")
 check("욜로에서도 plop 권한·관리자 권한은 묻는다 (perm-1210)", ev["system"] == "ask")
 check("모두 맡기기여도 금지로 둔 것은 금지", ev["tools"] == "block")
-check("모두 맡기기여도 지우기는 금지", ev["delete"] == "block" and how("rm -rf ~/Work/수업")[1] == "block")
+check("모두 맡기기여도 지우기는 금지", ev["delete"] == "block" and how("rm -rf ~/Work/모임")[1] == "block")
 check("모두 맡기기여도 Claude 끄기는 금지", P.mode("lifeline") == "block")
 check("설치도 바로", how("brew install ffmpeg")[1] == "allow")
 ov = P.overview()
@@ -79,7 +79,7 @@ check("안전선: 비밀 파일은 거절", P.every_stop("secret", "Read", {"fil
 check("안전선: 운영 서버는 읽기만", P.every_stop("servers", "Read", {"file_path": "/x"}) is None and P.every_stop("servers", "Bash", {"command": "cat a.txt"}) is None
       and P.every_stop("servers", "Edit", {"file_path": "/x"}) == P.EVERY_SERVERS and P.every_stop("servers", "Bash", {"command": "launchctl kickstart x"}) == P.EVERY_SERVERS)
 check("안전선: 다른 종류는 그냥 지나감", all(P.every_stop(c, "Bash", {"command": "x"}) is None for c in ("send", "install", "system", "hub", "press", "command")))
-check("안전선: 글로 묻는 카드", P.every_stop_text("임시 폴더를 지워도 될까요") == P.EVERY_TEXT_MSG and P.every_stop_text("mysite-host 를 고쳐도 될까요")
+check("안전선: 글로 묻는 카드", P.every_stop_text("임시 폴더를 지워도 될까요") == P.EVERY_TEXT_MSG and P.every_stop_text("shop-host 를 고쳐도 될까요")
       and P.every_stop_text("새 글꼴을 설치해도 될까요") is None)
 save({"allow_every": False})
 check("모두 맡기기를 끄면 원래대로", P.policy() == before and P.overview()["allow_every"] is False)

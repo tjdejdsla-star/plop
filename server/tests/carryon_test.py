@@ -19,7 +19,7 @@ env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(P
            HUB_SELF_RESTART="0", HUB_SESSIONS_DIR=tmp + "/sessions", HUB_RAM_GATE="0", HUB_PROBE="0", FAKE_SLOW="6")
 env.pop("HUB_PARALLEL", None)
 env.pop("HUB_FEEDBACK_MODE", None)
-for d in (WORK + "/작업실", tmp + "/data", tmp + "/sessions"):
+for d in (WORK + "/_AI작업실", tmp + "/data", tmp + "/sessions"):
     os.makedirs(d)
 with open(tmp + "/data/config.json", "w") as f:
     json.dump({"route": {"missions": "off", "council": "off"}, "ram_max_wait_min": 0, "parallel": 1, "sian": {"auto": False}}, f)
@@ -94,7 +94,7 @@ srv.stdout.readline()
 time.sleep(0.5)
 try:
     print("1. 끝낸 일 하나")
-    st, r = call("/capture", {"text": "가정통신문 초안 써 줘 보고시험", "mode": "task"})
+    st, r = call("/capture", {"text": "안내문 초안 써 줘 보고시험", "mode": "task"})
     A = r["parts"][0]["id"]
     check("끝남", wait_for(lambda: status(A) == "done", 60))
     path = row(A).get("path")
@@ -149,7 +149,7 @@ try:
     print("6. 결과를 놓고 하던 대화에서 새 일로 넘어간 말은 그 결과를 받고 시작")
     clear()
     st, r = call("/talk/new", {"job": A})
-    st, r = call("/capture", {"text": "이걸로 학부모 안내 문자도 만들어서 넘겨 줄래?", "mode": "auto"})
+    st, r = call("/capture", {"text": "이걸로 고객 안내 문자도 만들어서 넘겨 줄래?", "mode": "auto"})
     print("    받은 답: %s" % {k: r.get(k) for k in ("route", "parts", "talk")})
     def new_job():
         with db() as c:

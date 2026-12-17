@@ -6,6 +6,7 @@
 2. 겹치는 문구: 앱(Swift)·웹 화면의 한글 문구 가운데 띄어쓰기·문장부호만 다른 같은 말, 해요체가 아닌 말(~습니다·~십시오).
 3. 합칠 코드: 여러 파일에 똑같이 들어 있는 함수, 한 함수를 여러 조각이 겹겹이 감싼 것.
 4. 쌓인 찌꺼기: 고치기 전 백업(*.bak*), 보관 화면, 낡은 사본 폴더.
+5. 일하는 법: 일 종류마다 못 한 것·다시 한 일·실패한 명령(evolve.facts, 관리자 plop 만). 월요일 검토가 여기서 바꿔 볼 것을 고르고 evolve 가 시험한다.
 
 쓰는 곳: 월요일 점검(harness-check check.py)이 scan() 을 불러 같은 보고서에 '대청소' 칸으로 싣고, 같은 AI 검토가 정리 제안을 고른다.
 혼자 돌리기: python3 tidyweek.py [--json]
@@ -463,7 +464,14 @@ def install_routes(srv):
         if h.via_tunnel() or h.client_address[0] not in ("127.0.0.1", "::1"):
             raise Bad(403, "이 Mac 안에서만 볼 수 있어요.")
         flush()
-        return scan(HERE, srv.ROUTES)
+        rep = scan(HERE, srv.ROUTES)
+        try:   # evolve-1217 일 종류별 기록과 지금 해 보는 것도 같은 점검에
+            evolve = sys.modules.get("evolve")   # 관리자 plop 에만 붙어 있다
+            if evolve and evolve.STORE:
+                rep["work"] = {"facts": evolve.facts(), "trials": evolve.listing()}
+        except Exception as e:
+            oops.note(e)
+        return rep
     srv.ROUTES[:0] = [(r"/tidyweek", "GET", r_scan)]
 
 

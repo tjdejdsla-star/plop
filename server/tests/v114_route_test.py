@@ -16,7 +16,7 @@ env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(P
            HUB_SELF_RESTART="0", HUB_SESSIONS_DIR=tmp + "/sessions", HUB_RAM_GATE="0", HUB_PROBE="0")
 env.pop("HUB_PARALLEL", None)
 env.pop("HUB_FEEDBACK_MODE", None)
-for d in (WORK + "/작업실", tmp + "/data", tmp + "/sessions"):
+for d in (WORK + "/_AI작업실", tmp + "/data", tmp + "/sessions"):
     os.makedirs(d)
 with open(tmp + "/data/config.json", "w") as f:
     json.dump({"route": {"missions": "off", "council": "off"}, "ram_max_wait_min": 0, "parallel": 1}, f)
@@ -98,7 +98,7 @@ try:
     talk_done(r["talk"]["reply_id"])
 
     print("2. 애매한 말은 pending, 답이 시작되기 전에 route talk 가 꼭 한 번")
-    st, r = call("/capture", {"text": "요즘 수업 분위기 어떤 것 같아"})
+    st, r = call("/capture", {"text": "요즘 모임 분위기 어떤 것 같아"})
     rid = r["talk"]["reply_id"]
     check("route.to = pending", r["route"]["to"] == "pending")
     t = talk_done(rid)
@@ -123,13 +123,13 @@ try:
     handed_job, handed_reply = rs[0]["jobs"][0], rid
 
     print("4. 확실한 일은 task, 대화 기록에 내 말과 '일로 맡겼어요' 한 줄")
-    st, r = call("/capture", {"text": "2학기 수행평가 안내 가정통신문 써 줘"})
+    st, r = call("/capture", {"text": "2학기 보고서 안내 안내문 써 줘"})
     check("route task", r["route"]["to"] == "task" and r["parts"])
     jid = r["parts"][0]["id"]
     L = call("/state")[1]["talk"]
     tr = [x for x in L if (x.get("extra") or {}).get("trace")]
     check("trace 줄이 있다", tr and tr[-1]["extra"]["trace"]["jobs"][0]["id"] == jid and tr[-1]["id"] == r["route"].get("trace_id"))
-    check("그 앞에 내 말", any(x["role"] == "me" and "가정통신문" in x["text"] for x in L))
+    check("그 앞에 내 말", any(x["role"] == "me" and "안내문" in x["text"] for x in L))
 
     print("5. 일로 간 말을 대화로 바꾸기: 일은 거두고 바로 답한다")
     st, o = call("/reroute", {"job": jid, "to": "talk"})
@@ -139,14 +139,14 @@ try:
     t = talk_done(o["talk"]["reply_id"])
     check("대화로 답했다(넘기지 않음)", t and not t["text"].startswith("일로"))
     print("   같은 말이 다시 오면 처음부터 대화로")
-    st, r = call("/capture", {"text": "2학기 수행평가 안내 가정통신문 써 줘"})
+    st, r = call("/capture", {"text": "2학기 보고서 안내 안내문 써 줘"})
     check("route talk by you", r["route"]["to"] == "talk" and r["route"]["by"] == "you" and not r["parts"])
     talk_done(r["talk"]["reply_id"])
-    st, g = call("/guess", {"text": "2학기 수행평가 안내 가정통신문 써줘"})
+    st, g = call("/guess", {"text": "2학기 보고서 안내 안내문 써줘"})
     check("미리 보기도 대화로: %s" % g, g["to"] == "talk" and g["by"] == "you")
 
     print("6. 대화로 간 말을 일로 바꾸기: 뒤늦게 오는 답은 버린다")
-    st, r = call("/capture", {"text": "판화 수업 아이디어가 뭐가 있을까?"})
+    st, r = call("/capture", {"text": "벽화 모임 아이디어가 뭐가 있을까?"})
     rid = r["talk"]["reply_id"]
     st, o = call("/reroute", {"talk": rid, "to": "task"})
     check("일로 올렸다", st == 200 and o.get("parts"))
@@ -159,20 +159,15 @@ try:
 
     print("7. 미리 보기")
     check("물음", call("/guess", {"text": "오늘 날씨 어때?"})[1]["to"] in ("talk",))
-    check("일", call("/guess", {"text": "모의고사 해설 써 줘"})[1]["to"] == "task")
-    check("내 할 일", call("/guess", {"text": "도서관 책 반납해야 해"})[1]["to"] == "mine")
+    check("일", call("/guess", {"text": "여행기 해설 써 줘"})[1]["to"] == "task")
+    check("메모", call("/guess", {"text": "도서관 책 반납해야 해"})[1]["to"] == "memo")
     check("예약", call("/guess", {"text": "내일 아침 8시에 날씨 알려 줘"})[1]["to"] == "schedule")
-    check("애매", call("/guess", {"text": "요즘 수업 분위기"})[1]["to"] == "unsure")
+    check("애매", call("/guess", {"text": "요즘 모임 분위기"})[1]["to"] == "unsure")
     check("틀린 to 는 400", call("/reroute", {"job": 1, "to": "x"})[0] == 400)
 
-    print("8. 내 할 일")
+    print("8. 사람이 하는 일은 메모로")
     st, r = call("/capture", {"text": "도서관 책 반납해야 해"})
-    check("route mine", r["route"]["to"] == "mine")
-    L = call("/state")[1]["talk"]
-    check("대화 기록에 '내 할 일에 적었어요'", any((x.get("extra") or {}).get("trace", {}).get("to") == "mine" for x in L))
-    mid = next(p["id"] for p in r["parts"] if p.get("mine"))
-    st, o = call("/reroute", {"mine": mid, "to": "drop"})
-    check("되돌리기(지우기)", st == 200 and not any(m["id"] == mid for m in call("/state")[1].get("mine") or []))
+    check("일은 만들지 않고 메모에", r["parts"] == [] and r.get("memo") == "add" and any("책 반납" in m["title"] for m in call("/memos?state=all")[1]["items"]))
 
     print("9. 일이 끝나면 대화 기록의 그 줄에 끝남")
     ok = wait_for(lambda: call("/jobs/%d" % handed_job)[1]["job"]["status"] == "done", 60)

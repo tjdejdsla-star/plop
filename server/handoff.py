@@ -71,8 +71,9 @@ def _arg(name, inp):
     return name
 
 
-def progress(data_dir, jid, tail_text=""):
-    """어디까지 했는지: 파일로 받은 출력(data/run/live/<번호>/out.jsonl)의 마지막 글·생각·도구 호출. 없으면 결과 끝부분."""
+def progress(data_dir, jid, tail_text="", tool_rows=None):
+    """어디까지 했는지: 파일로 받은 출력(data/run/live/<번호>/out.jsonl)의 마지막 글·생각·도구 호출.
+    out.jsonl 이 없거나 도구 이력이 비어 있으면(Gemini ACP·Codex 등) 통합 도구 로그(tool_rows)에서 보충한다."""
     p = os.path.join(data_dir, "run", "live", str(int(jid)), "out.jsonl")
     texts, tools, thinks, wrote = [], [], [], []
     tool_of, failed = {}, []   # a4-1210: 도구 id → 부른 모습, 오류로 끝난 도구
@@ -115,6 +116,21 @@ def progress(data_dir, jid, tail_text=""):
                         wrote.append(str(inp["file_path"]))
     except OSError:
         pass
+    if not tools and tool_rows:   # plopfix-659: out.jsonl 이 없는 엔진(Gemini ACP·Codex 등)은 통합 도구 로그로 채운다
+        edit_names = ("write", "edit", "multiedit", "notebookedit", "write_file", "edit_file", "file_change")
+        for r in tool_rows:
+            if not isinstance(r, dict):
+                continue
+            tname = str(r.get("tool") or "도구")
+            inp_s = " ".join(str(r.get("input") or "").split())[:140]
+            label = ("%s %s" % (tname, inp_s)).strip()
+            tools.append(label)
+            fp = str(r.get("file_path") or "").strip()
+            if fp and tname.lower() in edit_names:
+                wrote.append(fp)
+            if r.get("ok") is False:
+                res_s = " ".join(str(r.get("result") or "").split())[:160]
+                failed.append("%s → %s" % (label, res_s or "오류"))
     out = {"text": scrub(_cut(texts[-1] if texts else tail_text, 900)), "think": scrub(_cut(thinks[-1], 500)) if thinks else "",
            "tools": [scrub(t) for t in tools[-10:]], "wrote": list(dict.fromkeys(wrote))[-15:], "n_tools": len(tools),
            "failed": [scrub(t) for t in list(dict.fromkeys(failed))[-6:]]}
@@ -158,12 +174,12 @@ def _rel(p, root):
         return p
 
 
-def write(data_dir, jid, job, eng_label, model, fail, err="", started=None, work_dir=None, ws_dir=None, tail_text="", sid=None):
+def write(data_dir, jid, job, eng_label, model, fail, err="", started=None, work_dir=None, ws_dir=None, tail_text="", sid=None, tool_rows=None):
     """끊긴 차례 하나를 적는다. → (차례 번호, md 경로)"""
     job = job or {}
     m = meta(data_dir, jid)
     n = int(m.get("n") or 0) + 1
-    pr = progress(data_dir, jid, tail_text)
+    pr = progress(data_dir, jid, tail_text, tool_rows=tool_rows)
     plan = job.get("plan") or []
     if isinstance(plan, str):
         try:

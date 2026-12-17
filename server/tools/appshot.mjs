@@ -11,6 +11,13 @@ const HELP = `plop 화면 찍기 — 사진(전·후)과 짧은 영상을 한 �
 
   사진  node appshot.mjs <drafts>/플롭-<일번호> 전|후 "<화면 이름>" <어디서> <대상> [옵션]
   영상  node appshot.mjs <drafts>/플롭-<일번호> 영상  "<장면 이름>" <어디서> <대상> [옵션]
+  보기  node appshot.mjs 보기 <주소 또는 html[#조각]> [옵션]   찍어 두지 않고 웹 화면을 열어 결과를 글로만
+        (크롬 개발 도구 MCP 대신. 주소·제목·콘솔·네트워크 오류는 늘. --w 1280 --h 800 이 기본)
+        --js "식"        열고 나서 돌린 값(JSON). --steps 의 js 걸음도 값을 하나씩 보여 줌
+        --text 1500      화면 글자(innerText) 앞부분
+        --perf           속도: DOMContentLoaded·load·LCP·CLS(ms), DOM 수, JS 메모리, 레이아웃 횟수
+        --png 파일.png   화면 사진 한 장(Read 로 연다. drafts 결과에는 안 붙음)
+        --steps "click #저장; wait 500; js document.title"   누르며 확인(아래 영상 걸음과 같음)
 
   어디서·대상
     web  <주소 또는 html[#조각]>   크롬을 몰래 띄워 찍음. --w 430 --h 932 --dpr 2, 열고 나서 --js "코드", --wait 1500
@@ -38,18 +45,22 @@ const HELP = `plop 화면 찍기 — 사진(전·후)과 짧은 영상을 한 �
     사진  플롭-<번호>-전-<화면 이름>.jpg · 플롭-<번호>-후-<화면 이름>.jpg  (이름이 같으면 한 쌍)
     영상  플롭-<번호>-영상-<장면 이름>.mp4 + 확인용 장면 띠 drafts/.장면/….jpg (Read 로 열어 본다)
   찍은 것은 '보여 줄 것:' 에 따로 적지 않아도 plop 이 결과에 붙인다. 내 차례 확인을 부탁하면 '볼 것' 칸에 영상 경로를 적는다.
-  학생 정보·비밀이 보이면 예시 자료로 바꿔 찍거나 --mask 로 가린다.`;
+  개인정보·비밀이 보이면 예시 자료로 바꿔 찍거나 --mask 로 가린다.`;
 
 const say = (code, msg) => { (code ? console.error : console.log)(msg); process.exit(code); };
 const args = process.argv.slice(2);
 if (!args.length || args.includes('-h') || args.includes('--help')) say(0, HELP);
+const LOOK = args[0] === '보기';   // cli-1217 찍어 두지 않고 웹을 열어 글로만 (chrome-devtools MCP 대신 쓰는 짧은 명령)
 const opt = {};
-for (let i = args.length - 2; i >= 4; i--) if (args[i].startsWith('--')) { opt[args[i].slice(2)] = args[i + 1]; args.splice(i, 2); }
-const [prefix0, when0, name0, how, what] = args, home = p => p.replace(/^~(?=\/)/, homedir());
+if (LOOK && args.includes('--perf')) { opt.perf = '1'; args.splice(args.indexOf('--perf'), 1); }   // 값 없이 쓰는 칸
+for (let i = args.length - 2; i >= (LOOK ? 2 : 4); i--) if (args[i].startsWith('--')) { opt[args[i].slice(2)] = args[i + 1]; args.splice(i, 2); }
+if (LOOK) { if (opt.w === undefined && opt.h === undefined) { opt.w = 1280; opt.h = 800; } opt.dpr ??= 1; }
+const [prefix0, when0, name0, how, what] = LOOK ? ['.', '보기', '보기', 'web', args[1]] : args, home = p => p.replace(/^~(?=\/)/, homedir());
 const prefix = resolve(home(String(prefix0 || ''))).normalize('NFC'), when = String(when0 || '').normalize('NFC');
 const name = String(name0 || '').normalize('NFC').replace(/[\/\\:*?"<>|.\x00-\x1f]+/g, ' ').trim().slice(0, 24);
 const VIDEO = when === '영상';
-if (!/\/플롭-\d+$/.test(prefix) || !/^(전|후|영상)$/.test(when) || !name || !['web', 'sim', 'mac', 'file'].includes(how) || (how !== 'sim' && !what))
+if (LOOK && !what) say(2, '쓰는 법: node appshot.mjs 보기 <주소 또는 html> [--js "식"] [--text 1500] [--perf] [--png 파일.png]  (자세히: -h)');
+if (!LOOK && (!/\/플롭-\d+$/.test(prefix) || !/^(전|후|영상)$/.test(when) || !name || !['web', 'sim', 'mac', 'file'].includes(how) || (how !== 'sim' && !what)))
   say(2, '쓰는 법: node appshot.mjs <drafts>/플롭-<일번호> 전|후|영상 "<이름>" web|sim|mac|file <대상>  (자세히: -h)');
 const num = (k, d, lo = 0, hi = 100000) => { const n = Number(opt[k] ?? d); if (!(n >= lo && n <= hi)) say(2, '--' + k + ' 값이 이상해요'); return n; };
 const tmp = mkdtempSync(join(tmpdir(), 'appshot-'));
@@ -57,6 +68,13 @@ process.on('exit', () => { if (process.env.APPSHOT_KEEP) return console.error('�
 const run = (cmd, a, t = 60000) => execFileSync(cmd, a, { encoding: 'utf8', timeout: t, stdio: ['ignore', 'pipe', 'pipe'] });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const errText = e => String(e.stderr || e.message || e).trim().slice(0, 200);
+
+// shot-1211(549·552·548) 웹은 폰·넓은 화면 두 장, 콘솔 오류 모으기, 2초마다 마지막 화면, plop 전용 브라우저 자리
+const { lstatSync, renameSync } = await import('node:fs');
+const plopData = process.env.HUB_DATA || join(dirname(fileURLToPath(import.meta.url)), '..', 'data');
+const jobNo = (prefix.match(/플롭-(\d+)$/) || [])[1];
+const consoleErr = [], reqUrl = new Map();   // b6-1211(1008) 네트워크 실패 주소
+let nameTag = '';
 
 // ---- 영상 다듬기 도우미(clip.swift)는 처음 한 번 묶어 두고 쓴다
 const here = dirname(fileURLToPath(import.meta.url));
@@ -120,9 +138,9 @@ const steps = String(opt.steps || '').split(new RegExp(';\\s*(?=(?:' + VERBS + '
 for (const s of steps) if (!new RegExp('^(' + VERBS + ')$').test(s.v)) say(2, '모르는 걸음: ' + s.v + ' (쓸 수 있는 것: ' + VERBS.replace(/\|/g, ' ') + ')');
 const xy = s => { const v = String(s).trim().split(/[\s,]+/).map(Number); return v.length >= 2 && v.every(Number.isFinite) ? v : null; };
 
-const outPhoto = w => `${prefix}-${w}-${name}.jpg`;
+const outPhoto = w => `${prefix}-${w}-${name}${nameTag}.jpg`;   // shot-1211 nameTag
 const outVideo = `${prefix}-영상-${name}.mp4`;
-mkdirSync(dirname(prefix), { recursive: true });
+if (!LOOK) mkdirSync(dirname(prefix), { recursive: true });
 
 // 가리기 좌표: web 은 CSS 픽셀, mac 은 창 안 pt → 비율로 바꿔 넘기고(장면이 배율만큼 커서), sim 은 도우미가 pt 배율을 안다
 let webBox = null, macBox = null;
@@ -134,7 +152,16 @@ function frac(m) {
 }
 const unitFor = () => how === 'sim' ? 'auto' : '1';
 
-if (VIDEO) await video(); else await photo();
+if (LOOK) await look();
+else if (VIDEO) await video();
+else if (how === 'web' && opt.w === undefined && opt.h === undefined && !process.env.APPSHOT_ONE) {   // shot-1211(549) 폰·넓은 화면 두 장
+  for (const [w, h, tag] of [[393, 852, ''], [1280, 800, ' 넓은 화면']]) { opt.w = w; opt.h = h; nameTag = tag; await photo(); }
+} else await photo();
+if (jobNo && consoleErr.length) {   // shot-1211(552) 콘솔 오류는 plop 이 결과 끝에 한 줄로
+  const errs = [...new Set(consoleErr.filter(Boolean))];
+  try { mkdirSync(join(plopData, 'shots', 'console'), { recursive: true }); writeFileSync(join(plopData, 'shots', 'console', jobNo + '.txt'), errs.slice(0, 50).join('\n') + '\n', { flag: 'a' }); } catch {}
+  console.log('알림: 화면 콘솔 오류 ' + errs.length + '개 — ' + String(errs[0] || '').slice(0, 160));
+}
 process.exit(0);
 
 // =================================================================== 사진
@@ -179,17 +206,7 @@ async function video() {
     await p.cdp('Page.startScreencast', { format: 'jpeg', quality: 85, maxWidth: Math.round(p.w * p.dpr), maxHeight: Math.round(p.h * p.dpr), everyNthFrame: 1 });
     const t0 = Date.now() / 1000;
     await sleep(400);
-    for (const s of steps) {
-      const at = Date.now() / 1000 - t0;
-      if (s.v === 'wait') await sleep(Math.min(20000, Number(s.a) || 500));
-      else if (s.v === 'click' || s.v === 'tap') { const pt = await p.click(s.a); if (pt) taps.push([at, pt[0] / p.w, pt[1] / p.h]); await sleep(250); }
-      else if (s.v === 'type') await p.cdp('Input.insertText', { text: s.a });
-      else if (s.v === 'key') await p.key(s.a);
-      else if (s.v === 'scroll') await p.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: p.w / 2, y: p.h / 2, deltaX: 0, deltaY: Number(s.a) || 400 });
-      else if (s.v === 'url') await p.nav(s.a);
-      else if (s.v === 'js') await p.js(s.a);
-      else say(2, '웹에서는 쓸 수 없는 걸음: ' + s.v);
-    }
+    await webSteps(p, (at, pt) => taps.push([at - t0, pt[0] / p.w, pt[1] / p.h]));
     const left = secs - (Date.now() / 1000 - t0);
     if (left > 0) await sleep(left * 1000);
     await p.cdp('Page.stopScreencast');
@@ -272,6 +289,56 @@ async function video() {
   if ((j.bytes || 0) > 40 * 1024 * 1024) console.log('알림: 영상이 커요. --secs 를 줄이세요.');
 }
 
+// 웹 걸음(영상·보기 같이 씀). onTap(누르기 직전 시각(초), [x, y]), onJs(걸음 번호, 값)
+async function webSteps(p, onTap = () => {}, onJs = () => {}) {
+  let n = 0;
+  for (const s of steps) {
+    const at = Date.now() / 1000;
+    if (s.v === 'wait') await sleep(Math.min(20000, Number(s.a) || 500));
+    else if (s.v === 'click' || s.v === 'tap') { const pt = await p.click(s.a); if (pt) onTap(at, pt); await sleep(250); }
+    else if (s.v === 'type') await p.cdp('Input.insertText', { text: s.a });
+    else if (s.v === 'key') await p.key(s.a);
+    else if (s.v === 'scroll') await p.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: p.w / 2, y: p.h / 2, deltaX: 0, deltaY: Number(s.a) || 400 });
+    else if (s.v === 'url') await p.nav(s.a);
+    else if (s.v === 'js') onJs(++n, await p.js(s.a));
+    else say(2, '웹에서는 쓸 수 없는 걸음: ' + s.v);
+  }
+}
+
+// =================================================================== 보기 (cli-1217)
+// 결과는 짧은 글로만: 일 AI 가 읽는 양을 줄이려고 값마다 길이를 자른다.
+async function look() {
+  const cut = (v, n) => { const t = typeof v === 'string' ? v : JSON.stringify(v); return t === undefined ? 'undefined' : t.length > n ? t.slice(0, n) + ' …(' + t.length + '자)' : t; };
+  const p = await openWeb();
+  await sleep(num('wait', 800, 0, 20000));
+  await webSteps(p, undefined, (i, v) => console.log('js' + i + ': ' + cut(v, 2000)));
+  if (opt.js) console.log('js: ' + cut(await p.js(opt.js), 4000));
+  const head = await p.js('[location.href, document.title, document.querySelectorAll("*").length]');
+  console.log('주소: ' + head[0] + '\n제목: ' + (head[1] || '(없음)') + ' · 요소 ' + head[2] + '개 · 크기 ' + p.w + '×' + p.h);
+  if (opt.text) console.log('글:\n' + cut(await p.js('document.body ? document.body.innerText : ""'), num('text', 1500, 1, 20000)));
+  if (opt.perf) {
+    const v = await p.js(`new Promise(ok => {
+      const n = performance.getEntriesByType('navigation')[0] || {}, r = { dcl: Math.round(n.domContentLoadedEventEnd || 0), load: Math.round(n.loadEventEnd || 0), lcp: null, cls: 0 };
+      try { new PerformanceObserver(l => { const e = l.getEntries(); r.lcp = Math.round(e[e.length - 1].startTime); }).observe({ type: 'largest-contentful-paint', buffered: true }); } catch {}
+      try { new PerformanceObserver(l => { for (const e of l.getEntries()) if (!e.hadRecentInput) r.cls += e.value; }).observe({ type: 'layout-shift', buffered: true }); } catch {}
+      setTimeout(() => { r.cls = +r.cls.toFixed(3); ok(r); }, 300);
+    })`);
+    const m = Object.fromEntries((((await p.cdp('Performance.getMetrics')).result || {}).metrics || []).map(x => [x.name, x.value]));
+    console.log(`속도: DOMContentLoaded ${v.dcl}ms · load ${v.load}ms · LCP ${v.lcp ?? '?'}ms · CLS ${v.cls} · DOM ${m.Nodes ?? '?'}개 · JS 메모리 ${Math.round((m.JSHeapUsedSize || 0) / 1048576)}MB · 레이아웃 ${m.LayoutCount ?? '?'}번 · 스크립트 ${Math.round((m.ScriptDuration || 0) * 1000)}ms`);
+  }
+  if (opt.png) {
+    const f = resolve(home(String(opt.png)));
+    if (!/\.png$/i.test(f)) say(2, '--png 는 .png 파일 이름이어야 해요');
+    mkdirSync(dirname(f), { recursive: true });
+    writeFileSync(f, await p.png());
+    console.log('사진: ' + f);
+  }
+  let errs = [...new Set(consoleErr.filter(Boolean))];
+  if (errs.some(e => e.startsWith('네트워크'))) errs = errs.filter(e => !e.startsWith('Failed to load resource'));   // 같은 실패를 크롬이 한 번 더 적은 줄
+  console.log(errs.length ? '오류 ' + errs.length + '개:\n' + errs.slice(0, 15).map(e => '- ' + cut(e, 300)).join('\n') + (errs.length > 15 ? '\n- …' : '') : '오류 없음');
+  p.close();
+}
+
 // =================================================================== 크롬(웹)
 async function openWeb() {
   const chrome = process.env.APPSHOT_CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium',
@@ -284,11 +351,15 @@ async function openWeb() {
     return pathToFileURL(resolve(f)).href + (hash.length ? '#' + hash.join('#') : '');
   };
   toUrl(what);   // 파일이 없으면 여기서 멈춤
-  const ch = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + join(tmp, 'prof'), '--no-first-run', '--no-default-browser-check',
+  const plopProf = join(plopData, 'browser', 'profile');   // shot-1211(548) 비어 있으면 plop 전용 브라우저 자리(로그인 그대로)
+  let busy = false; try { lstatSync(join(plopProf, 'SingletonLock')); busy = true; } catch {}
+  const prof = (!process.env.APPSHOT_FRESH && existsSync(plopProf) && !busy) ? plopProf : join(tmp, 'prof');
+  try { rmSync(join(prof, 'DevToolsActivePort'), { force: true }); } catch {}
+  const ch = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + prof, '--no-first-run', '--no-default-browser-check',
     '--disable-extensions', '--disable-background-networking', '--mute-audio', '--hide-scrollbars', '--force-device-scale-factor=' + num('dpr', 2, 1, 4), 'about:blank'], { stdio: 'ignore' });
   process.prependListener('exit', () => { try { ch.kill('SIGKILL'); } catch {} });
   setTimeout(() => say(3, '웹 화면 찍기가 너무 오래 걸려 멈췄어요.'), 150000 + num('wait', 1500) + num('secs', 6, 1, 20) * 1000).unref();
-  const portFile = join(tmp, 'prof', 'DevToolsActivePort');
+  const portFile = join(prof, 'DevToolsActivePort');   // shot-1211
   let t;
   for (let i = 0; i < 80 && !t; i++) {
     await sleep(250);
@@ -301,12 +372,20 @@ async function openWeb() {
   s.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.method === 'Page.loadEventFired') loaded();
+    if (m.method === 'Runtime.exceptionThrown') { const x = m.params.exceptionDetails || {}; consoleErr.push(String((x.exception || {}).description || x.text || '').split('\n')[0].slice(0, 300)); }   // shot-1211(552)
+    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') consoleErr.push((m.params.args || []).map(v => v.value ?? v.description ?? '').join(' ').slice(0, 300));
+    if (m.method === 'Log.entryAdded' && m.params.entry && m.params.entry.level === 'error') consoleErr.push(String(m.params.entry.text || '').slice(0, 300));
+    if (m.method === 'Network.requestWillBeSent' && reqUrl.size < 5000) reqUrl.set(m.params.requestId, String((m.params.request || {}).url || ''));   // b6-1211(1008)
+    if (m.method === 'Network.responseReceived' && (m.params.response || {}).status >= 400) consoleErr.push('네트워크 ' + m.params.response.status + ' ' + String(m.params.response.url || '').slice(0, 200));
+    if (m.method === 'Network.loadingFailed' && !m.params.canceled) consoleErr.push('네트워크 실패 ' + (m.params.errorText || '') + ' ' + (reqUrl.get(m.params.requestId) || '').slice(0, 200));
     if (m.method === 'Page.screencastFrame') { if (frameFn) frameFn(m.params.data, m.params.metadata.timestamp); cdp('Page.screencastFrameAck', { sessionId: m.params.sessionId }); }
     if (wait.has(m.id)) { wait.get(m.id)(m); wait.delete(m.id); }
   };
   const w = num('w', 430, 100, 4000), h = num('h', 932, 100, 4000), dpr = num('dpr', 2, 1, 4);
   webBox = { w, h };
   await cdp('Page.enable');
+  await cdp('Runtime.enable'); await cdp('Log.enable'); await cdp('Network.enable');   // shot-1211(552)
+  if (opt.perf) await cdp('Performance.enable');   // cli-1217 보기 --perf: 열기 전부터 세야 레이아웃·스크립트 시간이 잡힌다
   await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: w < 600 });
   const js = async code => {
     const r = await cdp('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true });
@@ -320,6 +399,12 @@ async function openWeb() {
     await Promise.race([load, sleep(20000)]);
   };
   await nav(what);
+  if (jobNo) {   // shot-1211(552) 찍는 동안 2초마다 마지막 화면 → GET /jobs/<일>/live.jpg
+    const liveDir = join(plopData, 'shots', 'live'), liveF = join(liveDir, jobNo + '.jpg');
+    try { mkdirSync(liveDir, { recursive: true }); } catch {}
+    const tick = async () => { try { const p = await cdp('Page.captureScreenshot', { format: 'jpeg', quality: 55 }); if (p.result && p.result.data) { writeFileSync(liveF + '.tmp', Buffer.from(p.result.data, 'base64')); renameSync(liveF + '.tmp', liveF); } } catch {} };
+    tick(); setInterval(tick, 2000).unref();
+  }
   const mouse = async (x, y) => {
     await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
     await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });

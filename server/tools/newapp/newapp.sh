@@ -58,7 +58,7 @@ appdir() {
 }
 
 ram_gate() {
-  local tidy="$HOME/plop/작업실/projects/mac-cleanup/tidy.py"
+  local tidy="$HOME/Work/_AI작업실/projects/mac-cleanup/tidy.py"
   [ -f "$tidy" ] && /usr/bin/python3 "$tidy" gate --wait 900 >/dev/null 2>&1
   return 0
 }

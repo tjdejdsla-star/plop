@@ -7,7 +7,7 @@ import json, os, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hubnext-"))
 WORK = tmp + "/Work"
-os.makedirs(WORK + "/작업실/drafts")
+os.makedirs(WORK + "/_AI작업실/drafts")
 os.makedirs(tmp + "/data")
 os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_RAM_GATE="0", PYTHONDONTWRITEBYTECODE="1")
 open(tmp + "/data/config.json", "w").write(json.dumps({"next_actions": {"fill_off": True}}))
@@ -23,7 +23,7 @@ def check(name, ok, got=None):
 ST = store_mod.Store(tmp + "/data/hub.db")
 server.STORE, server.WORKER = ST, worker_mod.Worker(ST, "http://127.0.0.1:9")
 nextact.install(server)
-D = WORK + "/작업실/drafts/"
+D = WORK + "/_AI작업실/drafts/"
 
 def job(title, text, path=None, rate=None):
     j = ST.add_job(None, "r", title, "작업실", [], status="running")
@@ -50,18 +50,18 @@ check("다음 줄이 아예 없으면 키가 없다(가벼운 모델이 채울 �
 # --- 여러 결과
 open(D + "보고서.md", "w").write("# 보고서\n")
 open(D + "그림.png", "wb").write(b"\x89PNG\r\n\x1a\n")
-doc = job("수행평가 안내문 쓰기", "다 씀" + END.format(h="안내문을 썼어요", f="작업실/drafts/보고서.md") + "다음: 학부모용으로 바꾸기 | 학부모에게 보낼 말투로 바꿔 줘\n", path="작업실/drafts/보고서.md")
-pic = job("포스터 그리기", "그림" + END.format(h="포스터를 그렸어요", f="작업실/drafts/그림.png") + "다음: 없음\n", path="작업실/drafts/그림.png")
+doc = job("보고서 안내문 쓰기", "다 씀" + END.format(h="안내문을 썼어요", f="_AI작업실/drafts/보고서.md") + "다음: 고객용으로 바꾸기 | 고객에게 보낼 말투로 바꿔 줘\n", path="_AI작업실/drafts/보고서.md")
+pic = job("포스터 그리기", "그림" + END.format(h="포스터를 그렸어요", f="_AI작업실/drafts/그림.png") + "다음: 없음\n", path="_AI작업실/drafts/그림.png")
 plan = job("홈 조명 앱 기획하기", "기획" + END.format(h="기획을 정리했어요", f="없음") + "다음: 없음\n")
 # plopfix-487: 제목은 기획이지만 이미 실제로 넣고 끝낸 일(#481 모양)
 built = job("한도 초과 시 요청 처리 및 저장 방식 기획하기", "넣음" + END.format(h="한도 중 받은 말을 모았다가 풀리면 묶고 순서대로 나누는 기능을 plop 에 넣었어요", f="없음") + "다음: 없음\n")
 plan2 = job("상용화 기획안 만들기", "기획" + END.format(h="상용화 단계와 수익 구조를 정리한 기획안을 완성했어요", f="없음") + "다음: 없음\n")
 quota = job("영상 요약하기", "⚠ Individual quota reached. Please upgrade your subscription")
-link = job("발표 자료 올리기", "올렸어요 https://claude.ai/artifact/abc123 에서 보세요" + END.format(h="자료를 올렸어요", f="없음") + "다음: 없음\n")
+link = job("발표 자료 올리기", "올렸어요 https://example.com/d/abc123 에서 보세요" + END.format(h="자료를 올렸어요", f="없음") + "다음: 없음\n")
 bad_rate = job("메일 초안 쓰기", "초안" + END.format(h="초안을 썼어요", f="없음") + "다음: 없음\n", rate=-1)
 appfix = job("플롭 버튼 고치기", "고침" + END.format(h="버튼을 고쳤어요", f="없음") + "다음: 없음\n")
 login = job("쇼핑몰 주문 정리", "정리" + END.format(h="주문을 정리했어요", f="없음") + "다음: 없음\n")
-ST.add_mine("쇼핑몰 로그인", frm="쇼핑몰 주문 정리", quiet=True, job_id=login)
+ST.x("UPDATE mine SET kind='check' WHERE id=?", (ST.add_mine("주문 화면 보기", frm="쇼핑몰 주문 정리", quiet=True, job_id=login),))
 # 새 판 카드: appupdate 가 이 일 때문에 띄운 것처럼
 mid = ST.msg_send("update", "「플롭 버튼 고치기」 끝났어요.\n새로 넣을 곳: 플롭 아이폰 앱", kind="ask", options=["지금 넣기", "폰 안 쓸 때", "오늘 밤", "늘 바로"], wait=True, label="새 판")
 ST.set("appupdate", {"asks": {str(mid): ["plop-iphone"]}})
@@ -84,11 +84,11 @@ for t, h, want in [("홈 조명 앱 기획하기", "맥이 꺼져도 조명이 �
     check("판정 '%s' → %s" % (h[:20], want), nextact.is_plan({"title": t}, {"head": h}) is want)
 check("한도 글만 온 결과: 다른 AI로 다시 하기가 맨 앞, 열기·모델 바꾸기 없음",
       ids(by[quota], "dock")[0] == "rerun" and by[quota][0]["label"] == "다른 AI로 다시 하기" and "open" not in ids(by[quota]) and "redo" not in ids(by[quota]), by[quota])
-check("링크 하나가 결과면 링크 열기", any(b["do"] == "link" and b["url"] == "https://claude.ai/artifact/abc123" for b in by[link]), by[link])
+check("링크 하나가 결과면 링크 열기", any(b["do"] == "link" and b["url"] == "https://example.com/d/abc123" for b in by[link]), by[link])
 check("별로를 누른 결과는 다시 하기가 앞으로", by[bad_rate][0]["id"] == "rerun", by[bad_rate])
 check("새 판 카드가 이 일 것이면 아이폰에 넣기(카드에 답)",
       by[appfix][0] == dict(by[appfix][0], id="install", do="reply", msg=mid, option=0, label="아이폰에 넣기", primary=True), by[appfix])
-check("이 일이 남긴 할 일이 열려 있으면 내가 할 일 보기(state.mine 의 id 로)", any(b["do"] == "mine" and b["mine"] in [m["id"] for m in st["mine"]] for b in by[login] if b["place"] == "dock"), by[login])
+check("이 일이 남긴 확인 부탁이 열려 있으면 확인할 것 보기(state.mine 의 id 로)", any(b["do"] == "mine" and b["mine"] in [m["id"] for m in st["mine"]] for b in by[login] if b["place"] == "dock"), by[login])
 check("아래 단추는 언제나 둘 이하, 주된 것은 하나", all(len(ids(v, "dock")) <= 2 and sum(1 for b in v if b.get("primary")) == 1 for v in by.values()))
 ST.x("UPDATE msgs SET status='answered' WHERE id=?", (mid,))
 check("카드에 답하면 넣기 단추는 사라진다", "install" not in ids({d["id"]: d.get("next") or [] for d in server.full_state()["done"]}[appfix]))

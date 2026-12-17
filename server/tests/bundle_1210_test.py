@@ -39,7 +39,7 @@ LIC = ("LICENSE", "LICENSE.txt", "LICENSE.md", "LICENSE-MIT", "COPYING")
 print("1. 꾸러미 목록과 폴더")
 mf = kit.manifest()
 names = [it["name"] for it in mf["items"]]
-check("목록이 읽힌다(24가지)", len(names) == 24 and len(set(names)) == len(names), names)
+check("목록이 읽힌다(27가지)", len(names) == 27 and len(set(names)) == len(names), names)
 check("죽은 xcode 줄이 없다", "xcode" not in names and "xcode" not in kit.rules({}), names)
 for it in mf["items"]:
     if it.get("rule"):
@@ -47,7 +47,7 @@ for it in mf["items"]:
         re.compile(it["rule"])
 check("규칙 정규식이 모두 맞는 꼴", True)
 ins = [it for it in mf["items"] if it.get("ship") == "in" and it["kind"] in ("plugin", "skills")]
-check("함께 나눠 주는 플러그인·스킬은 9가지(+plop 도구)", len(ins) == 9, [i["name"] for i in ins])
+check("함께 나눠 주는 플러그인·스킬은 9가지(+plop 도구)", len(ins) == 11, [i["name"] for i in ins])
 for it in ins:
     d = os.path.join(kit.BUNDLE, "plugins", it["name"])
     check("%s: 플러그인 꼴·라이선스·출처" % it["name"],
@@ -71,7 +71,7 @@ check("조사 일은 아무것도 안 붙임", picked("요즘 AI 뉴스 조사",
 check("구조도 일 → archify", picked("plop 구조도 그려 줘") == ["archify"])
 check("웹 긁기 일 → scrapling", "scrapling" in picked("이 사이트에서 공지 글 긁어 와 줘"))
 check("발표 자료 일 → 문서 스킬", picked("발표 자료 pptx 로 만들어 줘") == ["docs"])
-check("가정통신문 hwp → kordoc", picked("가정통신문 hwp 정리") == ["kordoc"])
+check("안내문 hwp → kordoc", picked("안내문 hwp 정리") == ["kordoc"])
 check("디자인 일 → impeccable", "impeccable" in picked("랜딩 페이지 디자인 시안"))
 check("always 로 늘 켜기", "docs" in picked("아무 일", c={"always": ["docs"]}))
 check("설정 plugins 로 규칙 덮어쓰기", picked("아무 일", c={"plugins": {"docs": "아무"}}) == ["docs"])
@@ -98,18 +98,20 @@ kit._user_settings = real_us
 print("4. 사용자 MCP 고르기")
 user = {"schoolinfo": {"type": "http", "url": "https://s"}, "firecrawl": {"type": "http", "url": "https://f/KEY"},
         "chrome-devtools": {"type": "stdio", "command": "npx", "args": []}, "mine": {"type": "stdio", "command": "x"}}
-m = kit.mcp_servers({"title": "내일 급식 알려 줘"}, "", {}, user)
-check("학교 일 → schoolinfo + 목록에 없는 사용자 MCP", set(m) == {"schoolinfo", "mine"}, m)
+m = kit.mcp_servers({"title": "내일 날씨 알려 줘"}, "", {}, user)
+check("회사 일 → schoolinfo + 목록에 없는 사용자 MCP", set(m) == {"schoolinfo", "mine"}, m)
 m = kit.mcp_servers({"title": "웹 페이지 콘솔 오류 고치기"}, "", {}, user)
-check("웹 일 → chrome-devtools", "chrome-devtools" in m and "schoolinfo" not in m, m)
+check("보통 웹 일 → chrome-devtools 안 붙임(cli-1217 appshot 보기)", "chrome-devtools" not in m and "schoolinfo" not in m, m)
+m = kit.mcp_servers({"title": "웹 페이지 성능 추적해서 느린 곳 찾기"}, "", {}, user)
+check("성능 추적 일 → chrome-devtools", "chrome-devtools" in m, m)
 m = kit.mcp_servers({"title": "사이트 전체 긁어 와 줘"}, "", {}, user)
 check("긁기 일 → 사용자 firecrawl(열쇠 든 주소 그대로)", m.get("firecrawl", {}).get("url") == "https://f/KEY", m)
 check("user_mcp all 이면 다", set(kit.mcp_servers({"title": "x"}, "", {"user_mcp": "all"}, user)) == set(user))
 check("user_mcp known 이면 목록에 없는 건 뺌", "mine" not in kit.mcp_servers({"title": "x"}, "", {"user_mcp": "known"}, user))
-m = kit.mcp_servers({"title": "내일 급식"}, "", {}, {})
+m = kit.mcp_servers({"title": "내일 날씨"}, "", {}, {})
 check("사용자에게 없으면 꾸러미 기본 연결(schoolinfo)", m.get("schoolinfo", {}).get("url", "").startswith("https://mcp.gomdori.app"), m)
 check("열쇠가 사람마다 필요한 firecrawl 은 사용자 것이 없으면 안 붙임", "firecrawl" not in kit.mcp_servers({"title": "사이트 긁어"}, "", {}, {}))
-check("예전 방식이면 {}", kit.mcp_servers({"title": "급식"}, "", {"user_plugins": True}, user) == {})
+check("예전 방식이면 {}", kit.mcp_servers({"title": "날씨"}, "", {"user_plugins": True}, user) == {})
 
 print("5. 처음 쓸 때 받기")
 dirs, miss = kit.plugin_dirs({"title": "로고 만들어 줘"}, "", {})
@@ -165,7 +167,7 @@ def req(title, light=False):
 
 kit_user = kit.user_mcp
 kit.user_mcp = lambda path=None: {"chrome-devtools": {"type": "stdio", "command": "npx", "args": ["-y", "x"]}, "schoolinfo": {"type": "http", "url": "https://s"}}
-eng.start(req("웹 페이지 index.html 고치기"))
+eng.start(req("웹 페이지 index.html 성능 추적"))
 cmd = seen["cmd"]
 check("명령에 --setting-sources·--plugin-dir", "--setting-sources" in cmd and cmd[cmd.index("--setting-sources") + 1] == "project,local" and cmd.count("--plugin-dir") >= 2, cmd)
 check("--settings 에 막기 규칙", any('"deny"' in str(a) for a in cmd), cmd)

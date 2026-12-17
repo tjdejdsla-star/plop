@@ -1,0 +1,130 @@
+// Both the Mac web settings and the standalone local page mount these same plop settings rows.
+export function mount(host){
+  let disposed=false;
+  const el=id=>host.querySelector('#direct-'+id);
+  host.innerHTML=`
+<div class="s3hh"><h1 class="s3h">Mac 제어와 Google</h1><span class="s3hx"><button type="button" class="s3b" id="direct-refresh">다시 확인</button></span></div>
+<p class="s3e" id="direct-error" role="alert" hidden></p>
+<h2 class="s3t">Mac 접근 권한</h2>
+<div class="s3x">
+  <div class="s3r two"><div class="s3n"><b>손쉬운 사용</b><small>앱 버튼을 누르고 문서를 편집해요.</small></div><div class="s3v"><span class="s3q" id="direct-ax">확인 중</span><button class="s3b" data-pane="accessibility" aria-label="손쉬운 사용 권한 요청과 설정">설정 열기</button></div></div>
+  <div class="s3r two"><div class="s3n"><b>화면 기록</b><small id="direct-screenHint">실행 중인 서버에서 접근 여부를 확인해요.</small></div><div class="s3v"><span class="s3q" id="direct-screen">확인 중</span><button class="s3b" data-pane="screen" aria-label="화면 기록 설정 열기">설정 열기</button></div></div>
+  <div class="s3r two"><div class="s3n"><b>앱 자동화</b><small>Safari와 Chrome은 각각 허용해 주세요.</small></div><button class="s3b" data-pane="automation" aria-label="자동화 설정 열기">설정 열기</button></div>
+</div>
+<details class="s3d"><summary>지원하는 앱과 권한 확인 방법</summary>
+  <p id="direct-apps"></p><p>메모와 텍스트 편집기에서 본문을 바꾸려면 한 번 더 확인해요. 웹페이지 내부와 보안 창은 조작하지 않아요.</p>
+  <p>시스템 설정에서 ‘서버 플롭 본체’를 확인하세요. 위 상태는 실행 중인 서버가 읽은 값이에요. 설정과 다르면 서버를 다시 시작하고 ‘다시 확인’을 누르세요.</p>
+</details>
+<h2 class="s3t">Google 계정</h2>
+<div class="s3x">
+  <div class="s3r two"><div class="s3n"><b id="direct-account" aria-live="polite">확인 중</b><small><span id="direct-scope">Gmail 발송 · Drive 파일 저장</span></small></div>
+    <div class="s3v"><button class="s3b" id="direct-remove" hidden>연결 해제</button><button class="s3b dk" id="direct-connect" disabled>Google 연결</button><button class="s3b" id="direct-cancel" hidden>연결 취소</button></div>
+  </div>
+</div>
+<details class="s3d" id="direct-options"><summary>연결할 기능 선택</summary>
+<p>계정 확인에 이메일 주소를 사용해요. 기능을 바꾼 뒤 Google에 다시 연결하세요.</p>
+<div class="s3x">
+  <div class="s3r two"><div class="s3n"><b>Gmail로 보내기</b><small>받은편지함을 읽지 않아요. 보내기 전에 내용을 확인해요.</small></div><button class="s3sw" role="switch" aria-label="Gmail로 보내기" aria-checked="true" id="direct-mail"></button></div>
+  <div class="s3r two"><div class="s3n"><b>Drive에 파일 올리기</b><small>내 드라이브에 새 파일로 저장해요. 다른 사람과 공유하지 않아요.</small></div><button class="s3sw" role="switch" aria-label="Drive에 파일 올리기" aria-checked="true" id="direct-drive"></button></div>
+</div>
+<details class="s3d" id="direct-saved" hidden><summary>이 Mac의 앱 등록 관리</summary><p>인증 정보는 이 Mac의 키체인에 보관해요. <button class="s3k" id="direct-forget">등록 지우기</button></p></details>
+</details>
+<p class="s3e" id="direct-paused" hidden></p>
+<p class="s3e" role="status" id="direct-status" hidden></p>
+<div id="direct-setup" hidden>
+  <details id="direct-help" class="s3d"><summary>처음 연결할 때 필요한 파일</summary><ol><li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener noreferrer">Google Cloud</a>에서 플롭용 프로젝트를 선택하거나 만들어요.</li>
+<li>사용할 <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener noreferrer">Gmail API</a> 또는 <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">Google Drive API</a>를 켜세요.</li>
+<li><a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener noreferrer">Google Auth Platform</a>에서 앱 이름과 사용자 범위를 설정하세요. 테스트 중인 외부 앱이라면 본인 계정을 테스트 사용자로 추가하세요.</li>
+<li><a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">클라이언트</a>에서 OAuth 클라이언트를 만들고 <b>데스크톱 앱</b>을 선택하세요. JSON을 내려받아 아래에서 선택하세요. 파일을 채팅에 올리지 마세요.</li></ol></details>
+  <div class="s3x"><div class="s3r two"><div class="s3n"><b><label for="direct-desktop">데스크톱 앱 JSON</label></b><input id="direct-desktop" type="file" accept=".json,application/json"></div><button class="s3b" id="direct-register" disabled>이 Mac에 등록</button></div></div>
+</div>`;
+  const root='/internal/direct';
+  const names={finder:'Finder',safari:'Safari',chrome:'Chrome',calendar:'캘린더',mail:'Mail',textedit:'텍스트 편집기',notes:'메모',preview:'미리보기'};
+  let busy=false,pending=false,linked=false,registered=false,initialized=false,poll,requestId=0;
+  function say(t){el('error').hidden=!t;el('error').textContent=t||'';}
+  function tag(id,v){
+    el(id).textContent=v===true?'허용됨':v===false?(id==='screen'?'접근 미확인':'허용 필요'):'확인 불가';
+    if(id==='screen')el('screenHint').textContent=v===false?'시스템 설정에서 켜져 있어도 서버가 접근을 확인하지 못할 수 있어요.':'실행 중인 서버에서 접근 여부를 확인해요.';
+  }
+  async function api(payload){
+    const response=await fetch(root+(payload?'':'/state'),payload?{method:'POST',headers:{'Content-Type':'application/json','X-Plop-Settings':'direct'},body:JSON.stringify(payload)}:{cache:'no-store'});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||'서버에 연결할 수 없어요.');
+    return data;
+  }
+  function controls(){
+    const chosen=['mail','drive'].filter(id=>el(id).getAttribute('aria-checked')==='true');
+    el('scope').textContent=chosen.map(k=>k==='mail'?'Gmail 발송':'Drive 파일 저장').join(' · ')||'연결할 기능을 선택하세요.';
+    el('connect').disabled=busy||pending||!initialized||(!linked&&!registered)||!chosen.length;
+    el('connect').hidden=pending;el('cancel').hidden=!pending;el('remove').hidden=!linked||pending;
+    for(const id of ['desktop','mail','drive'])el(id).disabled=busy||pending;
+    for(const b of host.querySelectorAll('button:not(#direct-connect):not(.s3sw)'))b.disabled=busy;
+    el('register').disabled=busy||pending||!initialized||linked||registered||!el('desktop').files.length;
+    el('forget').disabled=busy||pending||linked||!initialized;
+  }
+  async function refresh(){
+    if(disposed)return;
+    const seq=++requestId;
+    clearTimeout(poll);
+    try{
+      const data=await api();
+      if(seq!==requestId)return;
+      const m=data.mac,g=data.google;
+      tag('ax',m.accessibility);tag('screen',m.screen);
+      el('apps').textContent=(m.apps||[]).map(n=>names[n]).filter(Boolean).join(' · ');
+      if(g.connected&&(!initialized||pending||!linked))for(const id of ['mail','drive'])el(id).setAttribute('aria-checked',String(g.services.includes(id)));
+      pending=!!g.pending;linked=!!g.connected;registered=!!g.registered;initialized=!g.error;
+      el('account').textContent=g.error?'연결 확인 필요':linked?g.email:'연결된 계정이 없어요';
+      el('setup').hidden=linked||registered;el('saved').hidden=linked||!registered;
+      el('connect').textContent=linked?'Google 다시 연결':'Google 연결';
+      el('status').textContent=g.message||'';el('status').hidden=!g.message;
+      el('paused').hidden=!data.paused.length;
+      el('paused').textContent=data.paused.map(x=>x==='mail'?'Gmail':'Drive').join(', ')+' 연결을 플롭에서 일시정지했어요.';
+      say(m.error||g.error);
+    }catch(e){say(e.message);}
+    finally{controls();if(!disposed&&pending&&seq===requestId)poll=setTimeout(refresh,2200);}
+  }
+  async function act(action,pane){
+    if(busy)return;
+    if(action==='forget'&&!confirm('이 Mac에서 데스크톱 앱 등록을 지울까요? Google Cloud에 만든 클라이언트는 유지돼요.'))return;
+    if(action==='disconnect'&&!confirm('이 Mac에 저장한 플롭 Google 연결을 지우고 Google에서 이 앱의 권한을 해제할까요?'))return;
+    busy=true;controls();say('');++requestId;clearTimeout(poll);
+    let tab;
+    try{
+      const args={action,pane};
+      if(action==='connect'){
+        tab=window.open('about:blank','_blank');
+        if(!tab)throw new Error('이 화면에서 팝업을 허용하고 다시 연결하세요.');
+        tab.opener=null;
+        args.services=['mail','drive'].filter(k=>el(k).getAttribute('aria-checked')==='true');
+      }else if(action==='register'){
+          const file=el('desktop').files[0];
+          if(!file||file.size>15000)throw new Error('데스크톱 앱 JSON을 다시 선택하세요.');
+          try{args.desktop=JSON.parse(await file.text());}catch(_){throw new Error('JSON 파일을 읽을 수 없어요.');}
+      }
+      const res=await api(args);
+      if(action==='register')el('desktop').value='';
+      if(tab){
+        const u=new URL(res.url);
+        if(u.origin!=='https://accounts.google.com')throw new Error('인증 주소를 확인할 수 없어요.');
+        tab.location.replace(u.href);el('desktop').value='';
+      }
+      await refresh();
+    }catch(e){if(tab)tab.close();say(e.message);}
+    finally{busy=false;controls();}
+  }
+  el('desktop').onchange=controls;
+  for(const key of ['mail','drive'])el(key).onclick=()=>{
+    const b=el(key);
+    b.setAttribute('aria-checked',String(b.getAttribute('aria-checked')!=='true'));
+    controls();
+  };
+  for(const b of host.querySelectorAll('[data-pane]'))b.onclick=()=>act('settings',b.dataset.pane);
+  el('refresh').onclick=refresh;el('connect').onclick=()=>act('connect');
+  el('register').onclick=()=>act('register');el('forget').onclick=()=>act('forget');
+  el('remove').onclick=()=>act('disconnect');el('cancel').onclick=()=>act('cancel');
+  const focus=()=>{if(!busy)refresh();};
+  window.addEventListener('focus',focus);
+  refresh();
+  return ()=>{disposed=true;++requestId;clearTimeout(poll);window.removeEventListener('focus',focus);};
+}

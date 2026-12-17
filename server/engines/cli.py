@@ -90,6 +90,20 @@ class CliRun(Run):
                 self.env = dict(self.env if self.env is not None else os.environ, **extra)
         except Exception as _oops_e:
             oops.note(_oops_e)
+        try:   # proj2-1211(219) 그 일 프로젝트의 환경 값(비밀 아닌 것)
+            import projhome
+            extra = projhome.env_for(req)
+            if extra:
+                self.env = dict(self.env if self.env is not None else os.environ, **extra)
+        except Exception as _oops_e:
+            oops.note(_oops_e)
+        try:   # ports-1211(556) 일마다 빈 포트 하나 (PORT·PLOP_PORT)
+            import ports
+            extra = ports.env_for(req)
+            if extra:
+                self.env = dict(self.env if self.env is not None else os.environ, **extra)
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         self.p = None
         self.killed = False
         self.live = None   # 12-03 파일로 도는 실행 (runlive.Live)

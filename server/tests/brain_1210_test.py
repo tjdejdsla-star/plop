@@ -58,16 +58,16 @@ print("[한 번 답하기]")
 seen = []
 brain.think = lambda system, prompt, w, timeout=600: (seen.append((system, prompt, w)) or ('좋아요 {"events": []}', "claude"))
 out = brain.complete({"model": "google/gemma-4-26b-a4b", "messages": [{"role": "system", "content": "다음 JSON 스키마에 맞는 JSON 객체 하나만 출력한다"},
-                                                                   {"role": "user", "content": "자료"}], "max_tokens": 8000}, "classroom-meeting", st)
+                                                                   {"role": "user", "content": "자료"}], "max_tokens": 8000}, "meeting-meeting", st)
 check("OpenAI 모양", out["object"] == "chat.completion" and out["choices"][0]["message"]["role"] == "assistant", out)
 check("JSON 을 바라면 JSON 만", out["choices"][0]["message"]["content"] == '{"events": []}', out)
 check("usage 칸이 있음(부르는 쪽이 토큰을 찍음)", all(k in out["usage"] for k in ("prompt_tokens", "completion_tokens")))
 check("요청한 모델 이름 그대로 돌려줌", out["model"] == "google/gemma-4-26b-a4b")
 check("JSON 지시를 덧붙임", "JSON 객체 하나만, 앞뒤 설명" in seen[-1][0])
-out = brain.complete({"messages": [{"role": "user", "content": "안녕"}], "max_tokens": 300}, "classroom-chat", st)
+out = brain.complete({"messages": [{"role": "user", "content": "안녕"}], "max_tokens": 300}, "meeting-chat", st)
 check("짧은 한도면 짧게 답하라고", "짧게(300 토큰" in seen[-1][0] and out["choices"][0]["message"]["content"].startswith("좋아요"), seen[-1])
 cl = brain.clients(st)
-check("부른 에이전트 기록", {c["who"] for c in cl} == {"classroom-meeting", "classroom-chat"} and all(c["calls"] == 1 for c in cl), cl)
+check("부른 에이전트 기록", {c["who"] for c in cl} == {"meeting-meeting", "meeting-chat"} and all(c["calls"] == 1 for c in cl), cl)
 
 
 def boom(*a, **k):
@@ -76,11 +76,11 @@ def boom(*a, **k):
 
 brain.think = boom
 try:
-    brain.complete({"messages": [{"role": "user", "content": "x"}]}, "classroom-chat", st)
+    brain.complete({"messages": [{"role": "user", "content": "x"}]}, "meeting-chat", st)
     check("AI 실패는 RuntimeError", False)
 except RuntimeError:
     check("AI 실패는 RuntimeError", True)
-c = next(x for x in brain.clients(st) if x["who"] == "classroom-chat")
+c = next(x for x in brain.clients(st) if x["who"] == "meeting-chat")
 check("실패 횟수 기록", c["calls"] == 2 and c["fails"] == 1, c)
 
 print("[주소]")
@@ -122,8 +122,8 @@ for bad_h, why in ((H(tunnel=True), "터널"), (H(ip="10.0.0.5"), "다른 기기
     except Bad as e:
         check("%s 로 온 부름은 거절" % why, e.code == 401)
 brain.think = lambda system, prompt, w, timeout=600: ("네", "gemini")
-r = routes[("/v1/chat/completions", "POST")](H(body={"messages": [{"role": "user", "content": "x"}]}, headers={"X-LLM-Client": "classroom-plan"}), {})
-check("부른 쪽 이름은 X-LLM-Client", r["plop"]["engine"] == "gemini" and any(c["who"] == "classroom-plan" for c in brain.clients(st)))
+r = routes[("/v1/chat/completions", "POST")](H(body={"messages": [{"role": "user", "content": "x"}]}, headers={"X-LLM-Client": "meeting-plan"}), {})
+check("부른 쪽 이름은 X-LLM-Client", r["plop"]["engine"] == "gemini" and any(c["who"] == "meeting-plan" for c in brain.clients(st)))
 try:
     routes[("/v1/chat/completions", "POST")](H(body={"stream": True, "messages": [{"role": "user", "content": "x"}]}), {})
     check("stream 은 거절", False)

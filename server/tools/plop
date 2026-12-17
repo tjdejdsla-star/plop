@@ -1,0 +1,592 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""plop 터미널 명령 (cli-1211). 파이썬 표준 라이브러리만 쓴다. 서버 주소를 감싼 얇은 명령.
+
+  plop "할 말" | plop capture "할 말" [--project 이름]   맡기기 → 일 번호
+  plop followup N "말"                 그 일(끝났으면 같은 대화, 아니면 같은 줄)에 이어 말하기
+  plop wait N [--timeout 초]           끝나면 0, 내 답이 필요하면 2, 실패·취소면 1, 시간이 다 되면 124
+  plop ls [--all] · show N · logs N [-f] [--filter 글]
+  plop stop N|--all · rm N [--force] [--thread]
+  plop status · server start|stop|restart
+  plop config get 키 · config set 키 값        (키는 점으로: link.off)
+  plop open 폴더|일번호 · plop 폴더경로        그 폴더로 일한 줄을 열거나, 없으면 그 폴더로 맡기기 창
+  plop pair                            폰 연결 QR (qrencode 가 있으면 터미널에, 없으면 연결 화면을 연다)
+  plop site ls · site rm N · site clean [--dry] [--days N]
+모든 명령에 --json. 환경 변수: HUB_URL(기본 http://127.0.0.1:<data/port 또는 8787>), HUB_KEY(밖에서 붙을 때, X-Hub-Key 로 보냄).
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+HUB = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+DATA = os.environ.get("HUB_DATA") or os.path.join(HUB, "data")
+
+
+def _label():
+    """늘 켜기(launchd) 이름: 환경 → 설정 launchd_label → 설치판 기본."""
+    try:
+        with open(os.environ.get("HUB_CONFIG") or os.path.join(DATA, "config.json"), encoding="utf-8") as f:
+            own = json.load(f).get("launchd_label")
+    except (OSError, ValueError, AttributeError):
+        own = None
+    return os.environ.get("PLOP_LABEL") or str(own or "app.plop.server")
+
+
+LABEL = _label()
+LAUNCHCTL = os.environ.get("PLOP_LAUNCHCTL") or "launchctl"   # 시험에서 가짜로 바꿈
+OPEN = os.environ.get("PLOP_OPEN") or "open"
+ACTIVE = ("planning", "queued", "running")
+SAY = {"planning": "나누는 중", "queued": "기다림", "running": "하는 중", "done": "끝남", "failed": "실패", "canceled": "취소"}
+SECRET_WORDS = ("token", "secret", "password", "apikey", "api_key")
+JSON = False
+
+
+class Fail(Exception):
+    def __init__(self, msg, code=1, data=None):
+        Exception.__init__(self, msg)
+        self.code, self.data = code, data
+
+
+def base():
+    u = os.environ.get("HUB_URL")
+    if u:
+        return u.rstrip("/")
+    try:
+        with open(os.path.join(DATA, "port")) as f:
+            return "http://127.0.0.1:%d" % int(f.read().strip())
+    except (OSError, ValueError):
+        return "http://127.0.0.1:8787"
+
+
+def call(method, path, body=None, timeout=30, ok=(200,)):
+    headers = {"Accept": "application/json"}
+    data = None
+    if method == "POST":
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(body or {}, ensure_ascii=False).encode("utf-8")
+    if os.environ.get("HUB_KEY"):
+        if not os.environ["HUB_KEY"].isascii():
+            raise Fail("HUB_KEY 에 영문·숫자가 아닌 글자가 있어요.")
+        headers["X-Hub-Key"] = os.environ["HUB_KEY"]
+    req = urllib.request.Request(base() + path, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw, code = r.read(), r.status
+    except urllib.error.HTTPError as e:
+        raw, code = e.read(), e.code
+    except (urllib.error.URLError, OSError) as e:
+        raise Fail("plop 서버에 닿지 않아요 (%s). plop server start 로 켜 보세요." % base(), 1, {"error": "unreachable"})
+    try:
+        d = json.loads(raw.decode("utf-8") or "{}")
+    except ValueError:
+        d = {"error": raw.decode("utf-8", "replace")[:200]}
+    if code not in ok:
+        msg = d.get("error") if isinstance(d, dict) else None
+        raise Fail(msg or "서버가 %d 로 답했어요." % code, 1, dict(d if isinstance(d, dict) else {}, status=code))
+    return d
+
+
+def say(data, text):
+    if JSON:
+        print(json.dumps(data, ensure_ascii=False, indent=1))
+    elif text:
+        print(text)
+
+
+def pop_flag(args, name, has_value=False, default=None):
+    if name not in args:
+        return default
+    i = args.index(name)
+    if has_value:
+        if i + 1 >= len(args):
+            raise Fail("%s 다음에 값을 주세요." % name)
+        v = args[i + 1]
+        del args[i:i + 2]
+        return v
+    del args[i]
+    return True
+
+
+def need_num(args, what="일 번호"):
+    if not args or not args[0].lstrip("#").isdigit():
+        raise Fail("%s를 주세요." % what)
+    return int(args.pop(0).lstrip("#"))
+
+
+# ---- 맡기기·이어 말하기
+def job_ids(out):
+    ids = [p["id"] for p in out.get("parts") or [] if isinstance(p, dict) and isinstance(p.get("id"), int)]
+    q = out.get("quick") if isinstance(out.get("quick"), dict) else {}
+    if isinstance(q.get("job"), int):
+        ids.append(q["job"])
+    return ids
+
+
+def thread_of(jid, tries=1):
+    for i in range(tries):
+        w = call("GET", "/cli/where?job=%d" % jid)
+        if w.get("found"):
+            return w
+        if i + 1 < tries:
+            time.sleep(1)
+    return None
+
+
+def cmd_capture(args):
+    project = pop_flag(args, "--project", True)
+    text = " ".join(args).strip()
+    if not text:
+        raise Fail("맡길 말을 주세요. 예: plop \"안내문 초안 써 줘\"")
+    out = call("POST", "/capture", {"text": text, "mode": "task", "from": "hub"})
+    ids = job_ids(out)
+    moved = []
+    if project and ids:
+        for jid in ids:
+            w = thread_of(jid, tries=15)   # 줄은 맡긴 뒤 조금 있다 묶일 수 있다
+            if w:
+                call("POST", "/threads/%d/move" % w["thread"], {"project": project})
+                moved.append(w["thread"])
+    out["jobs"] = ids
+    if project:
+        out["moved"] = moved
+    if not ids:
+        say(out, "맡겼지만 일 번호가 없어요(대화로 받았어요).")
+        return 0
+    titles = {p["id"]: p.get("title") or "" for p in out.get("parts") or [] if isinstance(p, dict)}
+    lines = ["맡겼어요 · %d번 %s" % (j, titles.get(j, "")) for j in ids]
+    if project and not moved:
+        lines.append("줄이 아직 안 묶여서 프로젝트로 옮기지 못했어요. 앱에서 옮겨 주세요.")
+    elif project:
+        lines.append("프로젝트 '%s' 로 옮겼어요." % project)
+    say(out, "\n".join(lines))
+    return 0
+
+
+def cmd_followup(args):
+    jid = need_num(args)
+    text = " ".join(args).strip()
+    if not text:
+        raise Fail("이어 말할 글을 주세요.")
+    j = call("GET", "/jobs/%d" % jid)["job"]
+    if j.get("status") == "done":
+        out = call("POST", "/jobs/%d/followup" % jid, {"text": text})
+        say(dict(out, job=jid, how="followup"), "%d번에 이어서 맡겼어요." % jid)
+        return 0
+    w = thread_of(jid)
+    if not w:
+        raise Fail("%d번은 아직 끝나지 않았고 묶인 줄도 없어서 이어 말할 곳이 없어요." % jid)
+    out = call("POST", "/capture", {"text": text, "mode": "task", "from": "hub", "thread": w["thread"]})
+    ids = job_ids(out)
+    say(dict(out, jobs=ids, how="thread", thread=w["thread"]),
+        "같은 줄에 맡겼어요 · %s" % (", ".join("%d번" % i for i in ids) or "대화로 받았어요"))
+    return 0
+
+
+WAIT_STEP = 110   # 서버가 한 번에 붙잡는 최대(120)보다 조금 짧게
+WAIT_LOG = 25   # logs -f 한 번에 서버가 기다리는 초
+
+
+def cmd_wait(args):
+    limit = float(pop_flag(args, "--timeout", True, 0) or 0)
+    jid = need_num(args)
+    end = time.time() + limit if limit else None
+    while True:
+        left = WAIT_STEP if end is None else max(1, min(WAIT_STEP, int(end - time.time())))
+        j = call("GET", "/jobs/%d?wait=%d" % (jid, left), timeout=left + 30)["job"]
+        st = j.get("status")
+        if st == "done":
+            say(j, "%d번 끝났어요 · %s" % (jid, j.get("title") or ""))
+            return 0
+        if st in ("failed", "canceled"):
+            say(j, "%d번 %s · %s" % (jid, SAY.get(st, st), j.get("error") or ""))
+            return 1
+        if j.get("need"):
+            say(j, "%d번이 내 답을 기다려요 · %s" % (jid, j["need"].get("text") or ""))
+            return 2
+        if end is not None and time.time() >= end:
+            say(j, "%d번 아직 %s · 기다리는 시간이 다 됐어요." % (jid, SAY.get(st, st)))
+            return 124
+
+
+# ---- 보기
+def cmd_ls(args):
+    show_all = pop_flag(args, "--all", default=False)
+    s = call("GET", "/state")
+    jobs = [{"id": j["id"], "status": j.get("status"), "title": j.get("title") or "", "need": bool(j.get("waiting"))}
+            for j in s.get("jobs") or [] if isinstance(j, dict) and j.get("id")]
+    out = {"jobs": jobs, "worker": s.get("worker")}
+    lines = ["%5d  %-6s %s%s" % (j["id"], SAY.get(j["status"], j["status"] or ""), j["title"],
+                                  "  [내 답 기다림]" if j["need"] else "") for j in jobs]
+    if show_all:
+        done = [{"id": d.get("id"), "title": d.get("title") or "", "at": d.get("at")} for d in (s.get("done") or [])[:20] if isinstance(d, dict)]
+        out["done"] = done
+        lines += ["%5s  %-6s %s" % (d["id"] or "-", "끝남", d["title"]) for d in done]
+    if not lines:
+        lines = ["하는 일이 없어요." + ("" if show_all else " 끝난 일까지 보려면 plop ls --all")]
+    say(out, "\n".join(lines))
+    return 0
+
+
+def cmd_show(args):
+    jid = need_num(args)
+    j = call("GET", "/jobs/%d?need=1" % jid)["job"]
+    lines = ["%d번 %s · %s" % (jid, j.get("title") or "", SAY.get(j.get("status"), j.get("status") or ""))]
+    for p in j.get("plan") or []:
+        if isinstance(p, dict):
+            lines.append("  %s %s" % ({"d": "v", "r": ">", "w": "."}.get(p.get("s"), " "), p.get("t") or ""))
+    if j.get("need"):
+        lines.append("내 답이 필요해요: " + (j["need"].get("text") or ""))
+    if j.get("error"):
+        lines.append("문제: " + str(j["error"])[:300])
+    if j.get("result_text"):
+        lines += ["", str(j["result_text"])[:1500]]
+    say(j, "\n".join(lines))
+    return 0
+
+
+def _notes(j):
+    out = []
+    for n in j.get("notes") or []:
+        if isinstance(n, dict):
+            out.append(str(n.get("text") or n.get("t") or ""))
+        else:
+            out.append(str(n))
+    return [x for x in out if x]
+
+
+def cmd_logs(args):
+    follow = pop_flag(args, "-f", default=False) or pop_flag(args, "--follow", default=False)
+    filt = pop_flag(args, "--filter", True, "") or ""
+    jid = need_num(args)
+    j = call("GET", "/jobs/%d" % jid)["job"]
+    notes = [n for n in _notes(j) if filt.lower() in n.lower()]
+    lines, pos, live = list(notes), 0, True
+    try:
+        r = call("GET", "/jobs/%d/log?from=0&filter=%s" % (jid, urllib.parse.quote(filt)))
+        lines += r["lines"]
+        pos = r["next"]
+    except Fail as e:
+        if (e.data or {}).get("status") != 403:
+            raise
+        live, r = False, {"running": False}
+    if JSON and not follow:
+        say({"job": jid, "notes": notes, "lines": lines[len(notes):], "live": live}, "")
+        return 0
+    for ln in lines:
+        print(json.dumps({"line": ln}, ensure_ascii=False) if JSON else ln, flush=True)
+    if not lines and not follow:
+        print("남은 기록이 없어요.")
+    try:
+        while follow and live:   # 새 줄이 올 때까지 서버가 기다렸다 답한다(GET /term/job/N 과 같은 읽기)
+            r = call("GET", "/jobs/%d/log?from=%d&wait=%d&filter=%s" % (jid, pos, WAIT_LOG, urllib.parse.quote(filt)))
+            for ln in r["lines"]:
+                print(json.dumps({"line": ln}, ensure_ascii=False) if JSON else ln, flush=True)
+            pos = r["next"]
+            if not r["lines"] and not r.get("running") and not r.get("alive"):
+                break
+            if not r["lines"] and not r.get("alive") and pos == r["next"]:
+                time.sleep(2)   # 아직 출력이 없는 일(줄 서 있음)
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
+# ---- 멈추기·지우기
+def cmd_stop(args):
+    if pop_flag(args, "--all", default=False):
+        ids = [j["id"] for j in call("GET", "/state").get("jobs") or [] if isinstance(j, dict) and j.get("status") in ACTIVE]
+    else:
+        ids = [need_num(args)]
+    done, failed = [], {}
+    for jid in ids:
+        try:
+            call("POST", "/jobs/%d/cancel" % jid)
+            done.append(jid)
+        except Fail as e:
+            failed[jid] = str(e)
+    lines = ["멈췄어요 · " + ", ".join("%d번" % i for i in done)] if done else []
+    lines += ["%d번 못 멈춤 · %s" % (k, v) for k, v in failed.items()]
+    say({"stopped": done, "failed": failed}, "\n".join(lines) or "멈출 일이 없어요.")
+    return 1 if failed else 0
+
+
+def cmd_rm(args):
+    force = pop_flag(args, "--force", default=False)
+    as_thread = pop_flag(args, "--thread", default=False)
+    n = need_num(args)
+    tid = n
+    if not as_thread:
+        w = thread_of(n)
+        if not w:
+            raise Fail("%d번 일이 든 줄을 찾지 못했어요. 줄 번호라면 --thread 를 붙여 주세요." % n)
+        tid = w["thread"]
+    try:
+        out = call("POST", "/threads/%d/delete" % tid, {"force": True} if force else {})
+    except Fail as e:
+        if (e.data or {}).get("status") == 409:
+            raise Fail("%s 그래도 지우려면 --force 를 붙여 주세요." % e, 1, e.data)
+        raise
+    say(out, "지웠어요 · %s · 최근 삭제된 항목에서 30일 동안 되살릴 수 있어요." % (out.get("title") or "줄 %d" % tid))
+    return 0
+
+
+# ---- 서버
+def cmd_status(args):
+    try:
+        h = call("GET", "/health", timeout=5)
+    except Fail as e:
+        say({"on": False, "url": base()}, "꺼져 있어요 · " + base())
+        return 1
+    try:
+        s = call("GET", "/state", timeout=10)
+        problems = s.get("problems") or []
+    except Fail:
+        problems = []
+    out = {"on": True, "url": base(), "version": h.get("version"), "worker": h.get("worker"), "problems": problems}
+    if h.get("config_error"):
+        out["config_error"] = h["config_error"]
+    text = "켜짐 · %s · 판 %s · 일꾼 %s" % (base(), h.get("version"), h.get("worker"))
+    text += " · 문제 없음" if not problems else " · 문제 %d: %s" % (len(problems), "; ".join(str(p.get("say") or p.get("name") or "") for p in problems if isinstance(p, dict)))
+    if h.get("config_error"):
+        text += "\n설정: " + h["config_error"]
+    say(out, text)
+    return 0
+
+
+def _lc(*a):
+    return subprocess.run([LAUNCHCTL] + list(a), capture_output=True, text=True)
+
+
+def cmd_server(args):
+    act = args[0] if args else ""
+    dom = "gui/%d" % os.getuid()
+    plist = os.path.expanduser("~/Library/LaunchAgents/%s.plist" % LABEL)
+    if act == "restart":
+        try:
+            out = call("POST", "/worker", {"action": "restart"})
+            say(out, "다시 켜요 · 하던 일이 끝나면 바로 다시 켜져요.")
+            return 0
+        except Fail as e:
+            if (e.data or {}).get("error") != "unreachable":
+                raise
+            act = "start"
+    if act == "start":
+        loaded = _lc("print", "%s/%s" % (dom, LABEL)).returncode == 0
+        r = _lc("kickstart", "%s/%s" % (dom, LABEL)) if loaded else _lc("bootstrap", dom, plist)
+    elif act == "stop":
+        r = _lc("bootout", "%s/%s" % (dom, LABEL))
+    else:
+        raise Fail("plop server start|stop|restart 가운데 하나를 주세요.")
+    ok = r.returncode == 0
+    say({"ok": ok, "action": act, "rc": r.returncode, "stderr": r.stderr.strip()[:300]},
+        ("켰어요." if act == "start" else "껐어요.") if ok else "못 했어요 · %s" % (r.stderr.strip()[:300] or r.returncode))
+    return 0 if ok else 1
+
+
+# ---- 설정
+def config_path():
+    return os.environ.get("HUB_CONFIG") or os.path.join(DATA, "config.json")
+
+
+def _read_config():
+    try:
+        with open(config_path(), encoding="utf-8") as f:
+            d = json.load(f)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        raise Fail("설정 파일을 읽지 못했어요 (%s)." % type(e).__name__)
+    if not isinstance(d, dict):
+        raise Fail("설정 파일 맨 바깥이 { } 가 아니에요.")
+    return d
+
+
+def _masked(key, v):
+    if any(w in key.lower().replace("-", "_") for w in SECRET_WORDS):
+        return "(가려 둠)"
+    return v
+
+
+def cmd_config(args):
+    act = args.pop(0) if args else ""
+    if act not in ("get", "set") or not args:
+        raise Fail("plop config get 키 · plop config set 키 값")
+    key = args.pop(0)
+    parts = key.split(".")
+    cfg = _read_config()
+    if act == "get":
+        cur = cfg
+        for p in parts:
+            if not isinstance(cur, dict) or p not in cur:
+                raise Fail("설정에 %s 가 없어요(기본값으로 돌고 있어요)." % key, 1, {"key": key, "found": False})
+            cur = cur[p]
+        v = _masked(key, cur)
+        say({"key": key, "value": v}, v if isinstance(v, str) else json.dumps(v, ensure_ascii=False, indent=1))
+        return 0
+    if not args:
+        raise Fail("바꿀 값을 주세요.")
+    raw = " ".join(args)
+    try:
+        val = json.loads(raw)
+    except ValueError:
+        val = raw
+    path = config_path()
+    bak = None
+    if os.path.exists(path):
+        bak = "%s.bak-cli-%s" % (path, time.strftime("%Y%m%d-%H%M%S"))
+        shutil.copy2(path, bak)
+        os.chmod(bak, 0o600)
+        olds = sorted(x for x in os.listdir(os.path.dirname(path)) if x.startswith(os.path.basename(path) + ".bak-cli-"))
+        for x in olds[:-5]:   # 내가 만든 백업은 5개만 남긴다
+            os.remove(os.path.join(os.path.dirname(path), x))
+    cur = cfg
+    for p in parts[:-1]:
+        if not isinstance(cur.get(p), dict):
+            cur[p] = {}
+        cur = cur[p]
+    cur[parts[-1]] = val
+    tmp = path + ".tmp-cli"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, ensure_ascii=False, indent=2)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+    try:
+        out = call("POST", "/config/reload")
+    except Fail as e:
+        if (e.data or {}).get("error") == "unreachable":
+            say({"ok": True, "applied": False, "backup": bak}, "고쳤어요 · 서버가 꺼져 있어 다음에 켤 때 적용돼요.")
+            return 0
+        if bak:
+            shutil.copy2(bak, path)
+        raise Fail("%s 원래대로 되돌렸어요." % e, 1, e.data)
+    out.update(backup=bak, key=key)
+    text = "고쳤어요 · %s" % key
+    if out.get("restart_needed"):
+        text += " · 다시 켜야 적용돼요(%s). plop server restart" % ", ".join(out["restart_needed"])
+    say(out, text)
+    return 0
+
+
+# ---- 열기
+def _open(url):
+    r = subprocess.run([OPEN, url], capture_output=True, text=True)
+    return r.returncode == 0
+
+
+def open_folder(path):
+    path = os.path.realpath(os.path.expanduser(path))
+    w = call("GET", "/cli/where?path=" + urllib.parse.quote(path))
+    if w.get("found"):
+        url = base() + "/#open=thread:%d" % w["thread"]
+        _open(url)
+        say(dict(w, url=url), "열었어요 · %s%s" % (w.get("title") or "줄 %d" % w["thread"], " (%s)" % w["project"] if w.get("project") else ""))
+        return 0
+    url = "hub://quick?text=" + urllib.parse.quote("%s 에서 " % path)
+    if _open(url):
+        say(dict(w, url=url), "이 폴더로 일한 줄이 없어서 맡기기 창을 열었어요.")
+        return 0
+    say(dict(w, url=None), "이 폴더로 일한 줄이 없어요. 맡기려면: plop \"%s 에서 ...\"" % path)
+    return 1
+
+
+def cmd_open(args):
+    if not args:
+        raise Fail("열 폴더나 일 번호를 주세요.")
+    if args[0].lstrip("#").isdigit() and not os.path.isdir(args[0]):
+        jid = int(args[0].lstrip("#"))
+        url = base() + "/#open=job:%d" % jid
+        ok = _open(url)
+        say({"url": url, "opened": ok}, ("열었어요 · " if ok else "이 주소를 열어 주세요 · ") + url)
+        return 0 if ok else 1
+    if not os.path.isdir(os.path.expanduser(args[0])):
+        raise Fail("그런 폴더가 없어요: %s" % args[0])
+    return open_folder(args[0])
+
+
+# ---- 폰 연결
+def cmd_pair(args):
+    if not JSON and not shutil.which("qrencode"):   # 그릴 수 없으면 연결 화면(스스로 QR 을 띄움)을 연다
+        url = base() + "/internal/link/page"
+        ok = _open(url)
+        print(("연결 화면을 열었어요 · " if ok else "이 주소를 열어 주세요 · ") + url)
+        print("터미널에 QR 을 그리려면 qrencode 가 있어야 해요(brew install qrencode).")
+        return 0 if ok else 1
+    out = call("POST", "/internal/link/pair")
+    p = out.get("pairing") or {}
+    qr = p.get("qr")
+    if not qr:
+        raise Fail("짝짓기 값을 받지 못했어요(연결이 꺼져 있나 봐요).")
+    if JSON:
+        say(out, "")
+        return 0
+    subprocess.run(["qrencode", "-t", "UTF8", "-m", "1", qr])
+    print("폰의 plop 앱에서 찍어 주세요 · %d분 안에" % max(1, p.get("expires_in", 600) // 60))
+    return 0
+
+
+# ---- 작업 자리
+def cmd_site(args):
+    act = args.pop(0) if args else "ls"
+    if act == "ls":
+        items = call("GET", "/site").get("items") or []
+        lines = []
+        for it in items:
+            for s in it.get("sites") or []:
+                lines.append("%5d  %-7s %s %s" % (it["job"], s.get("state") or "", s.get("name") or "", s.get("dir") or "(치움)"))
+            if it.get("hub"):
+                lines.append("%5d  %-7s plop 자기 코드 %d번 합침" % (it["job"], "plop", len(it["hub"])))
+        say({"items": items}, "\n".join(lines) or "작업 자리가 없어요.")
+        return 0
+    if act == "rm":
+        jid = need_num(args)
+        out = call("POST", "/site/%d/drop" % jid)
+        say(out, "%d번 자리를 버렸어요(가지 plop-%d 는 남아요)." % (jid, jid) if out.get("ok") else "버릴 자리가 없어요.")
+        return 0
+    if act == "clean":   # 이미 있는 GET /site/space(미리 보기)·POST /site/clean {days} 를 쓴다
+        dry = bool(pop_flag(args, "--dry", default=False))
+        days = pop_flag(args, "--days", True, None)
+        if dry:
+            sp = call("GET", "/site/space?fresh=1")
+            say(sp, "작업 자리 %s곳 · %s GB · 3일 넘게 안 건드린 자리 %s곳 (미리 보기)" % (sp.get("n", 0), sp.get("gb", 0), sp.get("old", 0)))
+            return 0
+        out = call("POST", "/site/clean", {"days": int(days)} if days and days.isdigit() else {})
+        sp = out.get("space") or {}
+        say(out, "자리 %s곳을 치웠어요 · 남은 자리 %s곳 · %s GB" % (out.get("cleaned", 0), sp.get("n", 0), sp.get("gb", 0)))
+        return 0
+    raise Fail("plop site ls · site rm N · site clean [--dry] [--days N]")
+
+
+CMDS = {"capture": cmd_capture, "followup": cmd_followup, "wait": cmd_wait, "ls": cmd_ls, "show": cmd_show,
+        "logs": cmd_logs, "stop": cmd_stop, "rm": cmd_rm, "status": cmd_status, "server": cmd_server,
+        "config": cmd_config, "open": cmd_open, "pair": cmd_pair, "site": cmd_site}
+
+
+def main(argv):
+    global JSON
+    args = list(argv)
+    JSON = bool(pop_flag(args, "--json", default=False))
+    if not args or args[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0
+    try:
+        if args[0] in CMDS:
+            return CMDS[args[0]](args[1:])
+        if len(args) == 1 and os.path.isdir(os.path.expanduser(args[0])) and ("/" in args[0] or args[0].startswith((".", "~"))):
+            return open_folder(args[0])
+        return cmd_capture(args)
+    except Fail as e:
+        if JSON:
+            print(json.dumps(dict(e.data or {}, error=str(e)), ensure_ascii=False))
+        else:
+            sys.stderr.write(str(e) + "\n")
+        return e.code
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

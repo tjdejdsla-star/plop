@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""메모: 담기 → 곱씹기 → 꺼내 묻기 (memo-1210, 2026-12-10 사용자 "이대로 만들기", 기획·시안 https://claude.ai/artifact/example).
+"""메모: 담기 → 곱씹기 → 꺼내 묻기 (memo-1210, 2026-12-10 사용자 "이대로 만들기", 기획·시안.
 
 링크만 보내거나 "메모: …"라고 적으면 plop 은 바로 길게 답하지 않고 조용히 담는다("담아 뒀어요" 한 줄).
 뒤에서 가벼운 AI 가 읽고, 지금 하는 일에 비추어 따져 본 생각(요지·쓸 곳·드는 품·걸리는 것·해 본다면)을 메모 옆에 적어 둔다.
@@ -14,7 +14,7 @@
 - 링크 메모장(linkmemo.py, 일 459): 저장·찾기·적용은 그대로 쓰고, 이 파일이 상태(state)와 생각(think)·기록(log)을 얹는다.
   대화 답 끝의 긴 메모 안내와 바로 붙던 적용 제안 단추는 없앤다(답에서 떼어 메모의 생각으로만 남긴다).
 - plop 이 찾아 둔 것(suggest.py)의 보관: 보관하면 메모로 들어온다(origin=found). "이렇게 적용해 볼까요?" 카드는 내지 않고 위 기준으로만 꺼낸다.
-따로 두는 것: 나를 기억하기(aboutme), 내 할 일(mine), 받아 둔 말(held), 피드백.
+따로 두는 것: 나를 기억하기(aboutme), 일정(keep), 받아 둔 말(held), 피드백.
 
 상태 state: reading(읽는 중) · kept(담아 둠) · out(plop 이 꺼냄) · applied(적용함) · folded(접음)
 저장: memos 표에 칸을 더한다(state, origin, body, think, log, fresh, grp, out_*, later_*, pondered_at, ponder_n, redo, try_at, tries).
@@ -143,13 +143,45 @@ def _sync(store, every=0):
         store.x("UPDATE memos SET state='kept' WHERE archived=0 AND state='folded'")
 
 
-def _log(store, mid, text, at=None):
+def _log(store, mid, text, at=None, who=None, say=None):
+    """기록 한 줄. who: me(덧붙인 말)·plop(그 말에 한 답) — 화면이 입력창 옆 주고받기로 따로 보인다(플롭-820)."""
     m = row(store, mid)
     if not m:
         return
     log = _json(m.get("log"), [])
-    log.append({"at": at or _now(), "text": _one(text, 200)})
+    one = {"at": at or _now(), "text": _one(text, 200)}
+    if who:
+        one["who"] = who
+    if say:
+        one["say"] = _one(say, 600)
+    log.append(one)
     store.x("UPDATE memos SET log=? WHERE id=?", (json.dumps(log[-LOG_MAX:], ensure_ascii=False), int(mid)))
+
+
+_NOTE_HEAD = "덧붙이셨어요: "
+
+
+def _talk(log):
+    """기록에서 덧붙인 말과 plop 의 답을 짝지어 꺼낸다(옛 '덧붙이셨어요:' 줄도). → [{"me", "re", "at"}]"""
+    out = []
+    for x in log or []:
+        t = x.get("text") or ""
+        if x.get("who") == "me" or (not x.get("who") and t.startswith(_NOTE_HEAD)):
+            out.append({"me": x.get("say") or t[len(_NOTE_HEAD):], "re": None, "at": x.get("at")})
+        elif x.get("who") == "plop" and out and out[-1]["re"] is None:
+            out[-1]["re"] = t
+    return out
+
+
+def _unanswered(m):
+    """아직 답하지 않은 덧붙인 말들(마지막 답 뒤의 것)."""
+    talk = _talk(_json(m.get("log"), []))
+    left = []
+    for x in reversed(talk):
+        if x["re"] is not None:
+            break
+        left.append(x["me"])
+    return list(reversed(left))
 
 
 def _day(ts):
@@ -158,7 +190,7 @@ def _day(ts):
 
 
 # ------------------------------------------------------------ 붙인 것(플롭-526, 12-10 사용자 "메모에서도 사진등 첨부할 수 있어야함")
-# 대화창과 같은 길: server.save_files 가 작업실/첨부/날짜/ 에 저장하고 [첨부] 글을 돌려주면, 그 줄을 읽어 메모의 files 칸(JSON)에 둔다.
+# 대화창과 같은 길: server.save_files 가 _AI작업실/첨부/날짜/ 에 저장하고 [첨부] 글을 돌려주면, 그 줄을 읽어 메모의 files 칸(JSON)에 둔다.
 # 화면은 GET /memos/<n>/files/<i> 로 다시 연다(자리는 표에서만 꺼내므로 주소로 다른 파일에 닿을 수 없다).
 FILE_MAX = 20
 _FILE_VIEW = {".jpg": "image", ".jpeg": "image", ".png": "image", ".webp": "image", ".gif": "image", ".pdf": "pdf",
@@ -251,11 +283,32 @@ def public(store, r, full=False):
     line = th.get("line") or ""
     if st == "reading":
         line = "읽고 있어요."
+    where = th.get("where") or "아직 없어요"
+    cost, step = th.get("cost") or "", th.get("step") or ""
+    # 쓸 곳이 '구상'인 메모(지시문 규칙: 구상은 드는 품·해 본다면을 비운다)는 저장돼 있던 값도 내보내지 않는다
+    dormant = "구상" in where
+    if dormant:
+        cost, step = "", ""
     out.update({"state": st, "origin": d.get("origin") or ("note" if d.get("kind") == "note" else "link"), "say": d.get("body") or "",
                 "fresh": bool(d.get("fresh")) and st in ("kept", "out"), "line": line, "gist": th.get("gist") or out.get("summary") or "",
-                "where": th.get("where") or "아직 없어요", "cost": th.get("cost") or "", "block": th.get("block") or "", "step": th.get("step") or "",
+                "where": where, "cost": cost, "block": th.get("block") or "", "step": step,
                 "group": d.get("grp") or None, "files": files_public(d), "reason": d.get("reason") or "",   # memowhy-1210 보낸 이유
-                "log": [{"day": _day(x.get("at")), "at": x.get("at"), "text": x.get("text") or ""} for x in _json(d.get("log"), [])]})
+                "log": [dict({"day": _day(x.get("at")), "at": x.get("at"), "text": x.get("text") or ""}, **({"who": x["who"]} if x.get("who") else {}))
+                        for x in _json(d.get("log"), [])]})
+    # 플롭-820: 덧붙인 말과 답(입력창 옆에 보인다). wait: plop 이 다시 보는 중, stuck: 다시 보려다 못 해 곧 또 본다
+    talk = _talk(_json(d.get("log"), []))
+    waiting = bool(talk) and talk[-1]["re"] is None and bool(d.get("redo")) and st in LIVE
+    out["talk"] = [{"me": x["me"], "re": x["re"], "day": _day(x.get("at")), "at": x.get("at")} for x in talk[-3:]]
+    out["talk_wait"] = waiting
+    out["talk_stuck"] = waiting and int(d.get("tries") or 0) > 0
+    if talk and out["say"]:     # 덧붙인 말은 위 '함께 적은 말'에 섞어 보이지 않는다(입력창 옆에 따로 보인다)
+        said = {x["me"] for x in talk}
+        out["say"] = "\n".join(s for s in out["say"].split("\n") if s.strip() not in said).strip()
+    if dormant:   # 구상 메모는 적용하기 제안을 내지 않는다(웹·앱 모두 빈 값이면 단추가 안 뜬다)
+        out["proposals"], out["apply_plan"] = [], ""
+        if out.get("action") == "apply":
+            out["action"] = "memo"
+    out["who"] = who(d)   # 822 "mine" = 사람이 몸으로 하는 걸음. 적용하기가 묻지 않고 내일 알림으로 간다
     if st == "out":
         out["ask"] = th.get("ask") or ""
         out["why"] = th.get("out_why") or th.get("why") or ""
@@ -272,6 +325,10 @@ def public(store, r, full=False):
         tid = tid or d.get("out_thread")
     if tid:
         out["thread_id"], out["thread"] = tid, _thread_title(store, tid)
+    # '다른 곳에 쓴다면'이 '해 본다면'과 같은 문장을 다시 내지 않게 한다(글자 공백·끝 마침표 무시)
+    key = re.sub(r"[\s.]", "", out["step"] or "")
+    if key and out.get("proposals"):
+        out["proposals"] = [p for p in out["proposals"] if re.sub(r"[\s.]", "", p.get("idea") or "") != key]
     return out
 
 
@@ -538,6 +595,11 @@ def _prompt(store, worker, m):
             _day(m.get("pondered_at")), th.get("line") or "", th.get("where") or "", th.get("block") or "")
     if m.get("later_at"):
         prev += "(사용자가 %s 에 '더 두기'를 골랐다. 사정이 바뀌지 않았으면 fit 을 올리지 않는다.)\n" % _day(m["later_at"])
+    asked = _unanswered(m)
+    if asked:      # 플롭-820: 덧붙인 말에는 답을 한다(입력창 옆에 보인다)
+        prev += ("\n[덧붙인 말] 사용자가 이 메모 화면에서 방금 이렇게 덧붙였다:\n%s\n"
+                 "이 말에 바로 하는 답을 JSON 의 \"reply\" 에 한두 문장(해요체, 120자 안)으로 적는다. 물음이면 답을, 부탁이면 할 수 있는지와 첫걸음을 적는다. "
+                 "덧붙인 말 때문에 생각이 바뀌면 다른 칸도 고친다.\n") % "\n".join("- \"%s\"" % _one(a, 400) for a in asked[-3:])
     me = ""
     try:
         import aboutme
@@ -627,7 +689,7 @@ def parse(text):
         return None
     out = {}
     for k, n in (("title", 100), ("gist", 500), ("line", 80), ("where", 60), ("cost", 60), ("block", 120), ("step", 200), ("topic", 30),
-                 ("ask", 160), ("why", 160)):
+                 ("ask", 160), ("why", 160), ("reply", 200)):
         v = d.get(k)
         out[k] = _one(v, n) if isinstance(v, str) else ""
     out["project"] = _one(d.get("project"), 40) if isinstance(d.get("project"), str) else None
@@ -690,6 +752,7 @@ def ponder(store, worker, mid):
     if not m or m.get("state") not in LIVE:
         return False
     first = not m.get("ponder_n")
+    t0 = _now()
     prompt, drop = _prompt(store, worker, m)
     try:
         text, who = _ask_ai(worker, store, m, prompt, drop)
@@ -724,6 +787,7 @@ def ponder(store, worker, mid):
         if th.get(k) and "L" in th[k]:
             th[k] = _no_line_ids(store, th[k])
     th["at"], th["by"] = now, who
+    reply_ai = th.pop("reply", "")
     changed = first or _one(old.get("line")) != _one(th.get("line")) or old.get("where") != th.get("where")
     ring = changed and not old.get("old")      # 옛 메모장·보관에서 넘어온 것을 새 눈으로 처음 볼 때는 고리를 켜지 않는다(한꺼번에 수십 개가 켜지지 않게)
     title = th.get("title") or m.get("title") or ""
@@ -731,14 +795,19 @@ def ponder(store, worker, mid):
     keep_title = bool(m.get("title")) and (m.get("origin") == "note" or m["state"] != "reading" or th.get("read") == "none")
     gid = _group(store, int(mid), th)
     store.x("UPDATE memos SET title=?, summary=?, program=?, apply_plan=?, think=?, state=CASE WHEN state='reading' THEN 'kept' ELSE state END, "
-            "fresh=CASE WHEN ? THEN 1 ELSE fresh END, pondered_at=?, ponder_n=IFNULL(ponder_n,0)+1, redo=0, tries=0, try_at=NULL, updated=? WHERE id=?",
+            "fresh=CASE WHEN ? THEN 1 ELSE fresh END, pondered_at=?, ponder_n=IFNULL(ponder_n,0)+1, "
+            "redo=CASE WHEN redo=1 AND IFNULL(updated,0)>? THEN 1 ELSE 0 END, tries=0, try_at=NULL, updated=? WHERE id=?",   # 읽는 사이 덧붙인 말이 오면 한 번 더 본다
             (m["title"] if keep_title else _one(title, 100), _one(th.get("gist"), 500), proj or "", _one(th.get("step"), 240),
-             json.dumps(th, ensure_ascii=False), 1 if ring else 0, now, now if ring else (m.get("updated") or now), int(mid)))
+             json.dumps(th, ensure_ascii=False), 1 if ring else 0, now, t0, now if ring else (m.get("updated") or now), int(mid)))
+    asked = _unanswered(m)
     if first:
         _log(store, mid, th.get("line") or "읽어 봤어요.", now)
         if gid:
             _log(store, mid, "비슷한 메모와 묶었어요.", now)
-    elif changed:
+    if asked:       # 플롭-820: 덧붙인 말에는 생각이 그대로여도 답을 남긴다(입력창 옆에 보인다)
+        reply = reply_ai or ("생각을 고쳤어요. " if changed else "다시 봤는데 생각은 그대로예요. ") + (th.get("line") or "")
+        _log(store, mid, reply, now, who="plop")
+    if not first and (changed or asked):
         _log(store, mid, "다시 봤어요. " + (th.get("line") or ""), now)
     store.changed()
     return True
@@ -954,8 +1023,12 @@ def surface(store, mid, when="", now=None):
 def need_of(m):
     th = _json(m.get("think"), {})
     n = m["id"]
-    acts = [{"id": "apply", "label": "적용하기", "call": {"path": "/memos/%d/apply" % n, "body": {}}},
-            {"id": "later", "label": "더 두기", "call": {"path": "/memos/%d/later" % n, "body": {}}}]
+    if who(m) == "mine":   # 822 몸으로 하는 걸음: AI 에게 맡길 수 없으니 알림으로
+        acts = [{"id": "apply", "label": "내일 알려 주기", "call": {"path": "/memos/%d/apply" % n, "body": {"to": "remind"}}}]
+    else:                  # AI 도 할 수 있는 걸음: 누가 할지 고른다
+        acts = [{"id": "apply", "label": "AI에게 맡기기", "call": {"path": "/memos/%d/apply" % n, "body": {"to": "task"}}},
+                {"id": "remind", "label": "내일 알려 주기", "call": {"path": "/memos/%d/apply" % n, "body": {"to": "remind"}}}]
+    acts.append({"id": "later", "label": "더 두기", "call": {"path": "/memos/%d/later" % n, "body": {}}})
     ask = th.get("ask") or "담아 둔 메모를 지금 해 볼까요?"
     return {"kind": "memo", "text": ask, "sub": th.get("out_why") or th.get("why") or ask, "acts": acts, "ref": "memo:%d" % n,
             "step": "해 볼지 고르기", "memo": n, "note": _one("%s · %s" % (th.get("where") or "", th.get("cost") or ""), 120).strip(" ·")}
@@ -984,8 +1057,20 @@ def _hide_thread(store, tid):
     store.x("UPDATE threads SET state='hidden' WHERE id=?", (int(tid),))
 
 
-def apply(store, worker, mid, note=None, line=None, program=None, proposal_index=None):
-    """적용하기: 메모의 '해 본다면' 한 걸음을 일로 맡긴다. 꺼낸 것이면 그 줄에, 아니면 plop 이 알맞은 줄에 둔다."""
+def who(m):
+    """822: 이 메모의 한 걸음을 누가 할지. "mine" = 몸·손으로만 하는 일이라 AI 에게 맡기지 않고 알림으로, "ask" = AI 도 할 수 있어 고르게 묻는다."""
+    th = _json(m.get("think"), {}) if isinstance(m, dict) else {}
+    step = th.get("step") or (m.get("apply_plan") if isinstance(m, dict) else "") or ""
+    try:
+        import rules
+        return "mine" if rules.hands_only(step) else "ask"
+    except Exception:
+        return "ask"
+
+
+def apply(store, worker, mid, note=None, line=None, program=None, proposal_index=None, to=None):
+    """적용하기: 메모의 '해 본다면' 한 걸음을 일로 맡긴다. 꺼낸 것이면 그 줄에, 아니면 plop 이 알맞은 줄에 둔다.
+    822 to="remind": AI 에게 맡기지 않고 내일 아침 알림으로 적는다(몸으로 하는 걸음이면 to 가 없어도). 옛 앱은 "mine" 으로 보낸다."""
     ensure(store)
     m = row(store, mid)
     if not m:
@@ -996,6 +1081,8 @@ def apply(store, worker, mid, note=None, line=None, program=None, proposal_index
         return {"ok": False, "why": "아직 읽는 중이에요. 다 읽으면 맡길 수 있어요."}
     th = _json(m.get("think"), {})
     was_out, tid = m.get("state") == "out", m.get("out_thread")
+    if proposal_index is None and (to in ("remind", "mine") or (to is None and who(m) == "mine")):
+        return _to_remind(store, m, line or th.get("step") or m.get("apply_plan") or m.get("title") or "메모 해 보기", was_out, tid)
     store.x("UPDATE memos SET state='applied', archived=0 WHERE id=?", (int(mid),))    # 두 번 눌러도 한 번만
     if proposal_index is not None:      # 예전 메모장 화면의 '몇 번째 제안 적용'
         res = linkmemo.apply_memo(store, worker, int(mid), program=program, line=line, note=note, proposal_index=proposal_index)
@@ -1026,6 +1113,28 @@ def apply(store, worker, mid, note=None, line=None, program=None, proposal_index
     store.x("UPDATE memos SET fresh=0, updated=? WHERE id=?", (_now(), int(mid)))
     _bump(store)
     return {"ok": True, "item": public(store, row(store, mid)), "jobs": jobs, "thread": tid, "say": res.get("say") or "맡겼어요."}
+
+
+_remind_lock = threading.Lock()
+
+
+def _to_remind(store, m, line, was_out, tid):
+    """822: 메모의 한 걸음을 내일 아침 알림으로 적는다. 두 번 눌러도 한 번만(먼저 applied 로 바꾼다)."""
+    mid = int(m["id"])
+    with _remind_lock:
+        if (row(store, mid) or {}).get("state") == "applied":
+            return {"ok": False, "why": "이미 적용한 메모예요."}
+        store.x("UPDATE memos SET state='applied', archived=0 WHERE id=?", (mid,))
+    import keep
+    got = keep.put(store, _one(line, 80), src="memo", hint="내일")
+    title = got["title"]
+    store.x("UPDATE memos SET applied=?, fresh=0, out_thread=NULL, updated=? WHERE id=?",
+            (json.dumps({"line": title, "to": "remind", "at": _now()}, ensure_ascii=False), _now(), mid))
+    _log(store, mid, "내일 알려 드리기로 했어요.")
+    if was_out and tid:
+        _hide_thread(store, tid)
+    _bump(store)
+    return {"ok": True, "item": public(store, row(store, mid)), "to": "remind", "say": "내일 아침에 알려 드릴게요."}
 
 
 def later(store, mid):
@@ -1083,7 +1192,7 @@ def add_note(store, mid, text, files=None):
     except Exception as _oops_e:
         oops.note(_oops_e)
     store.x("UPDATE memos SET body=TRIM(IFNULL(body,'') || ?), redo=1, try_at=NULL, updated=? WHERE id=?", ("\n" + t, _now(), int(mid)))
-    _log(store, mid, "덧붙이셨어요: " + _one(t, 120))
+    _log(store, mid, _NOTE_HEAD + _one(t, 120), who="me", say=t)
     attach(store, mid, files)
     store.changed()
     _wake.set()
@@ -1352,7 +1461,8 @@ def install(srv):
             return need(apply(store, worker, mid, note=d.get("note") if isinstance(d.get("note"), str) else None,
                               line=d.get("line") if isinstance(d.get("line"), str) else None,
                               program=d.get("program") if isinstance(d.get("program"), str) else None,
-                              proposal_index=d.get("proposal_index") if isinstance(d.get("proposal_index"), int) else None))
+                              proposal_index=d.get("proposal_index") if isinstance(d.get("proposal_index"), int) else None,
+                              to=d.get("to") if d.get("to") in ("task", "remind", "mine") else None))
         if what == "later":
             return need(later(store, mid), 409, "꺼내 여쭤보는 중인 메모가 아니에요.")
         if what in ("fold", "archive"):

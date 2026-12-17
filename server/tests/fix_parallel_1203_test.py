@@ -4,6 +4,10 @@
 plop 이 다시 켜져도 돌던 AI 는 끊기지 않고 새 plop 이 이어받는다, 다시 켜기는 하던 일이 다 끝나기를 기다리지 않는다.
 python3 tests/fix_parallel_1203_test.py   (시험용 사본 폴더에서 돈다. 진짜 plop 은 건드리지 않는다)"""
 import json, os, shutil, signal, sqlite3, subprocess, sys, tempfile, time, urllib.request, urllib.error
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from threading import Barrier
+from unittest.mock import patch
 
 os.environ.setdefault("HUB_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -59,7 +63,7 @@ open(w2 + "/a.py", "w").write("x = 1\ny = 2\nz = 30\n")
 open(w2 + "/web/new.css", "w").write("p{}\n")
 r1 = fixws.merge(live, 1)
 check("첫 일을 합친다", r1["ok"] and r1["files"] == ["a.py"] and r1["py"], r1)
-check("합칠 때 원본 옆에 .bak-plopfix-번호 를 만든다", open(live + "/a.py.bak-plopfix-1").read() == "x = 1\ny = 2\nz = 3\n")
+check("합칠 때 옛 원본을 사본 상자 bak 에 두고 원본 옆엔 안 만든다", open(fixws.box(live, 1) + "/bak/a.py").read() == "x = 1\ny = 2\nz = 3\n" and not os.path.exists(live + "/a.py.bak-plopfix-1"))
 r2 = fixws.merge(live, 2)
 check("같은 파일의 다른 줄을 고친 둘째 일도 합친다(첫 일의 줄은 살림)", r2["ok"] and open(live + "/a.py").read() == "x = 10\ny = 2\nz = 30\n", r2)
 check("새로 만든 파일도 넣는다", open(live + "/web/new.css").read() == "p{}\n" and "web/new.css" in r2["files"])
@@ -95,6 +99,31 @@ r6 = fixws.merge(live, 6)
 check("바뀐 것이 없으면(사본 안 .bak 은 셈하지 않음) 합칠 것도 없다", r6["ok"] and r6["files"] == [] and not r6["py"], r6)
 fixws.drop(live, 6)
 check("사본을 치운다", not os.path.exists(fixws.box(live, 6)))
+
+# 모두 같은 기준에서 출발한다. 같은 줄을 바꾼 둘 중 한쪽만 충돌해야 한다.
+shared = Path(live, "shared.txt")
+shared.write_text("".join("base-%d\n" % x for x in range(50)))
+edits = {11: 0, 12: 10, 13: 20, 14: 30, 15: 40, 16: 0}
+ready = Barrier(len(edits), timeout=20)
+
+
+def change(jid):
+    path = Path(fixws.prepare(live, jid), shared.name)
+    lines = path.read_text().splitlines(keepends=True)
+    lines[edits[jid]] = "job-%d\n" % jid
+    path.write_text("".join(lines))
+    ready.wait()
+    return jid, fixws.merge(live, jid)
+
+
+with ThreadPoolExecutor(max_workers=len(edits)) as pool:
+    merged = dict(pool.map(change, edits))
+blocked = [i for i, result in merged.items() if not result["ok"]]
+check("여섯 사본 중 같은 줄을 다르게 쓴 한 건만 보류한다",
+      len(blocked) == 1 and blocked[0] in (11, 16) and merged[blocked[0]]["conflicts"] == [shared.name], merged)
+rows = shared.read_text().splitlines()
+check("나머지 다섯 건이 한 파일에 모두 남는다",
+      all(rows[line] == "job-%d" % jid for jid, line in edits.items() if jid not in blocked), rows)
 
 # ---------------------------------------------------------------- 2. 파일로 도는 실행과 이어받기
 print("2. 파일로 도는 AI 를 이어받기")
@@ -147,6 +176,13 @@ fixj = {"id": 11, "title": "물방울 고치기", "raw": "물방울", "body": "[
 check("사본에서 고치는 일은 구역이 같아도 겹침으로 보지 않는다", w._clash_scope(fixj, ("plop:web:drop",)) is None)
 check("앱 원본 빌드 자리는 그대로 겹침으로 본다", w._clash_scope(fixj, ("plop:web", "plop:app")) == ("plop:app",))
 check("고민·조사만 하는 고치기 일은 사본을 뜨지 않는다", w._ws(dict(fixj, need="think")) is None)
+with patch.object(fixws, "prepare", side_effect=OSError("시험용 사본 실패")), patch.object(w.store, "note"):
+    try:
+        w._ws(fixj)
+    except OSError:
+        check("사본 실패 시 원본에서 대신 실행하지 않는다", True)
+    else:
+        check("사본 실패 시 원본에서 대신 실행하지 않는다", False)
 
 # ---------------------------------------------------------------- 4. 통합: 진짜 서버 + 가짜 Claude
 print("4. 통합: 다시 켜도 이어받기, 고치기 셋이 동시에, 겹치면 다시 얹기")
@@ -157,7 +193,7 @@ os.makedirs(T + "/hub-ios")
 open(T + "/hub-ios/.install-hold", "w").close()   # 지금 진짜 plop 처럼: 앱 원본은 앱 담당만 고친다(화면 일이 앱 빌드 자리를 잡지 않음)
 data, work = T + "/data", T + "/Work"
 os.makedirs(data)
-os.makedirs(work + "/작업실")
+os.makedirs(work + "/_AI작업실")
 claude = T + "/claude"
 open(claude, "w").write("#!%s\nimport subprocess, sys\nsys.exit(subprocess.call([sys.executable, %r] + sys.argv[1:]))\n" % (sys.executable, HERE + "/fake_claude.py"))
 os.chmod(claude, 0o755)
@@ -229,7 +265,7 @@ def fake_runs(word):
 srv = start_server()
 try:
     # 4a. 다시 켜도 이어받기
-    (aj,) = add_tasks(["천천히 수업 자료 정리하기"])
+    (aj,) = add_tasks(["천천히 모임 자료 정리하기"])
     check("일이 파일로 도는 AI 로 시작한다", wait_for(lambda: job(aj)["status"] == "running" and os.path.exists(runlive.dir_for(data, aj) + "/meta.json"), 15))
     ameta = json.load(open(runlive.dir_for(data, aj) + "/meta.json"))
     db("INSERT INTO asks(job_id,kind,title,what,frm,status,blocking,created) VALUES(?,?,?,?,?,?,?,?)", (aj, "Bash", "시험 확인", "ls", "시험", "pending", 1, time.time()))
@@ -241,12 +277,12 @@ try:
     check("이어받는 일의 확인 카드는 닫지 않는다", db("SELECT status FROM asks WHERE job_id=? AND title='시험 확인'", (aj,))[0] == "pending")
     db("UPDATE asks SET status='expired' WHERE job_id=?", (aj,))
     check("이어받은 일이 끝까지 끝난다", wait_for(lambda: job(aj)["status"] == "done", 30), job(aj))
-    check("AI 는 한 번만 돌았다(처음부터 다시 돌리지 않음)", fake_runs("천천히 수업 자료") == 1, open(work + "/models.log", encoding="utf-8").read())
+    check("AI 는 한 번만 돌았다(처음부터 다시 돌리지 않음)", fake_runs("천천히 모임 자료") == 1, open(work + "/models.log", encoding="utf-8").read())
     check("결과 요약이 남는다", "처리함" in (job(aj).get("summary") or "") or "처리함" in json.dumps(job(aj), ensure_ascii=False), job(aj))
 
     # 4b. 고치기 셋이 같은 구역이어도 동시에, 바뀐 줄만 합치고 겹치면 다시 얹는다
     call("/worker", {"action": "pause"})
-    ids = add_tasks(["천천히 수업 자료 %d 정리하기" % i for i in range(3)])
+    ids = add_tasks(["천천히 모임 자료 %d 정리하기" % i for i in range(3)])
     raws = ["천천히 물방울 떨림 없애기 사본편집=zz_note.txt:1:A", "천천히 물방울 굴절 바꾸기 사본편집=zz_note.txt:5:B",
             "천천히 물방울 색 바꾸기 더천천히 사본편집=zz_note.txt:1:C"]
     for i, r in zip(ids, raws):
@@ -265,7 +301,7 @@ try:
     lines = open(hub + "/zz_note.txt").read().split("\n")
     check("둘이 고친 줄이 모두 원본에 들어갔다", lines[0] == "A" and lines[4] == "B", lines)
     check("합친 일의 사본은 치우고 기록은 남긴다", not os.path.exists(fixws.box(hub, a)) and os.path.exists(data + "/fixws/%d.diff" % a))
-    check("원본 옆에 .bak 을 남긴다", os.path.exists(hub + "/zz_note.txt.bak-plopfix-%d" % a))
+    check("옛 원본은 사본 상자에 남고 원본 옆엔 없다", os.path.exists(fixws.box(hub, a) + "/bak/zz_note.txt") and not os.path.exists(hub + "/zz_note.txt.bak-plopfix-%d" % a))
     check("같은 줄을 고친 셋째는 겹쳐서 최신 위에 다시 얹으러 간다", wait_for(lambda: "다시 얹어요" in json.dumps(job(c), ensure_ascii=False), 30), job(c))
     check("다시 얹은 셋째도 끝난다", wait_for(lambda: job(c)["status"] == "done", 40), job(c))
     lines = open(hub + "/zz_note.txt").read().split("\n")

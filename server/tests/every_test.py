@@ -15,7 +15,7 @@ env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(P
            FAKE_SLOW="1", PYTHONDONTWRITEBYTECODE="1", HUB_PROBE="0")
 env.pop("HUB_PARALLEL", None)
 env.pop("PLOP_INSIDE", None)
-os.makedirs(WORK + "/작업실")
+os.makedirs(WORK + "/_AI작업실")
 os.makedirs(tmp + "/data")
 with open(tmp + "/data/config.json", "w") as f:   # perm-1210 오토의 검토 AI 를 끄면 옛 '모두 맡기기'와 같다
     f.write('{"perm_review": {"off": true}}')
@@ -84,7 +84,7 @@ try:
     print("3. 안전선은 묻지 않고 안전한 쪽으로")
     r = ask("Read", {"file_path": WORK + "/.env"})
     check("비밀 파일 읽기는 거절과 다른 길 안내", r.get("status") == "denied" and "비밀 파일" in r.get("message", ""))
-    r = ask("Bash", {"command": "rm -rf " + WORK + "/작업실/tmp"})
+    r = ask("Bash", {"command": "rm -rf " + WORK + "/_AI작업실/tmp"})
     check("지우기는 거절하고 정리대기로 옮기라고 한다", r.get("status") == "denied" and "_정리대기" in r.get("message", ""))
     r = ask("Bash", {"command": "pkill -f claude"})
     check("Claude 끄기는 거절", r.get("status") == "denied")

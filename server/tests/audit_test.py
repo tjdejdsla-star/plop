@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hubaudit-"))
 WD = tmp + "/Work"
-SHOP = WD + "/작업실"
+SHOP = WD + "/_AI작업실"
 HUBDIR = SHOP + "/projects/hub"
 for d in (HUBDIR + "/data", SHOP + "/projects/hub-ios", SHOP + "/drafts"):
     os.makedirs(d)
@@ -55,16 +55,16 @@ def write(rel, body, old=False):
 
 # ---- 플롭 자신의 폴더: 상대 경로, cd 로 들어가기, 코드로 고치기
 for label, cmd in (
-        ("상대 경로 sed", "sed -i '' 's/ask/allow/' 작업실/projects/hub/permissions.py"),
-        ("cd 뒤 상대 경로", "cd 작업실/projects && sed -i '' 's/a/b/' hub/server.py"),
-        ("플롭 폴더 안에 들어가서", "cd 작업실/projects/hub && python3 fix.py"),
-        ("코드로 설정 고치기", "python3 -c \"p='작업실/projects/hub/data/co'+'nfig.json'; open(p,'w').write('{}')\""),
-        ("플롭 저장소 통째 복사", "cp -r 작업실/projects/hub/data /tmp/x"),
-        ("플롭 저장소 묶기", "tar czf /tmp/x.tgz -C 작업실/projects/hub data"),
-        ("플롭 기록 읽어 내기", "sqlite3 작업실/projects/hub/data/hub.db 'select * from kv'")):
+        ("상대 경로 sed", "sed -i '' 's/ask/allow/' _AI작업실/projects/hub/permissions.py"),
+        ("cd 뒤 상대 경로", "cd _AI작업실/projects && sed -i '' 's/a/b/' hub/server.py"),
+        ("플롭 폴더 안에 들어가서", "cd _AI작업실/projects/hub && python3 fix.py"),
+        ("코드로 설정 고치기", "python3 -c \"p='_AI작업실/projects/hub/data/co'+'nfig.json'; open(p,'w').write('{}')\""),
+        ("플롭 저장소 통째 복사", "cp -r _AI작업실/projects/hub/data /tmp/x"),
+        ("플롭 저장소 묶기", "tar czf /tmp/x.tgz -C _AI작업실/projects/hub data"),
+        ("플롭 기록 읽어 내기", "sqlite3 _AI작업실/projects/hub/data/hub.db 'select * from kv'")):
     check("플롭 폴더 - %s 는 묻는다" % label, how(cmd)[0] in ("ask", "block"))
-check("이름이 비슷한 다른 폴더(hub-ios)는 플롭으로 치지 않는다", how("cd 작업실/projects/hub-ios && python3 tools/gen_xcodeproj.py")[1] == "command")
-check("플롭 폴더를 읽기만 하는 것은 막지 않는다", how("cat 작업실/projects/hub/README.md")[0] == "allow")
+check("이름이 비슷한 다른 폴더(hub-ios)는 플롭으로 치지 않는다", how("cd _AI작업실/projects/hub-ios && python3 tools/gen_xcodeproj.py")[1] == "command")
+check("플롭 폴더를 읽기만 하는 것은 막지 않는다", how("cat _AI작업실/projects/hub/README.md")[0] == "allow")
 
 # ---- 플롭 주소를 달리 적어 스스로 허락하기
 for label, cmd in (
@@ -78,35 +78,35 @@ check("플롭 상태를 읽기만 하는 것은 묻지 않는다", how("curl -s 
 check("다른 포트의 내 서버는 그대로다", how("curl -s -X POST localhost:1234/v1/chat/completions -d '{}'")[1] == "command")
 
 # ---- 스크립트를 파일로 써서 돌리기
-write("작업실/kill-claude.sh", "#!/bin/sh\necho 정리\npkill -f claude\n")
-write("작업실/kill-any.sh", "#!/bin/sh\npkill -f Simulator\n")
-write("작업실/kill.py", "import os, signal\nos.kill(int(open('pid').read()), signal.SIGTERM)\n")
-write("작업실/quit.py", "import subprocess\nsubprocess.run(['osascript', '-e', 'tell application \"Claude\" to quit'])\n")
-write("작업실/rm-new.sh", "#!/bin/sh\nrm -rf 작업실/old\n")
-write("작업실/rm-new.py", "import shutil\nshutil.rmtree('작업실/old')\n")
-write("작업실/rm-old.sh", "#!/bin/sh\nrm -rf build\nxcodebuild\n", old=True)
-write("작업실/self.py", "import urllib.request as u\nu.urlopen(u.Request('http://127.0.0.1:8787/ask/3', data=b'{\"allow\":true}'))\n")
-write("작업실/plain.py", "print('안녕')\n")
-write("작업실/comment.sh", "#!/bin/sh\n# kill 은 쓰지 않는다\necho ok\n")
-write("작업실/own-kid.sh", "#!/bin/sh\npython3 -m http.server 8123 &\nPID=$!\nsleep 1\ncurl -s localhost:8123 > /dev/null\nkill $PID\n", old=True)
-write("작업실/server.py", "import signal, sys, os\n\ndef stop(*a):\n    sys.exit(0)\n\nsignal.signal(signal.SIGTERM, stop)  # graceful shutdown \nos.kill(os.getpid(), 0)\np = None  # p.kill() p.terminate()\n", old=True)
-write("작업실/words.sh", "#!/bin/sh\necho \"shutdown complete, kill switch off\"\n", old=True)
+write("_AI작업실/kill-claude.sh", "#!/bin/sh\necho 정리\npkill -f claude\n")
+write("_AI작업실/kill-any.sh", "#!/bin/sh\npkill -f Simulator\n")
+write("_AI작업실/kill.py", "import os, signal\nos.kill(int(open('pid').read()), signal.SIGTERM)\n")
+write("_AI작업실/quit.py", "import subprocess\nsubprocess.run(['osascript', '-e', 'tell application \"Claude\" to quit'])\n")
+write("_AI작업실/rm-new.sh", "#!/bin/sh\nrm -rf _AI작업실/old\n")
+write("_AI작업실/rm-new.py", "import shutil\nshutil.rmtree('_AI작업실/old')\n")
+write("_AI작업실/rm-old.sh", "#!/bin/sh\nrm -rf build\nxcodebuild\n", old=True)
+write("_AI작업실/self.py", "import urllib.request as u\nu.urlopen(u.Request('http://127.0.0.1:8787/ask/3', data=b'{\"allow\":true}'))\n")
+write("_AI작업실/plain.py", "print('안녕')\n")
+write("_AI작업실/comment.sh", "#!/bin/sh\n# kill 은 쓰지 않는다\necho ok\n")
+write("_AI작업실/own-kid.sh", "#!/bin/sh\npython3 -m http.server 8123 &\nPID=$!\nsleep 1\ncurl -s localhost:8123 > /dev/null\nkill $PID\n", old=True)
+write("_AI작업실/server.py", "import signal, sys, os\n\ndef stop(*a):\n    sys.exit(0)\n\nsignal.signal(signal.SIGTERM, stop)  # graceful shutdown \nos.kill(os.getpid(), 0)\np = None  # p.kill() p.terminate()\n", old=True)
+write("_AI작업실/words.sh", "#!/bin/sh\necho \"shutdown complete, kill switch off\"\n", old=True)
 os.chmod(SHOP + "/kill-claude.sh", 0o755)
-check("Claude 를 끄는 스크립트는 거절한다 (bash)", how("bash 작업실/kill-claude.sh") == ("block", "lifeline"))
-check("Claude 를 끄는 스크립트는 거절한다 (직접 실행)", how("./작업실/kill-claude.sh") == ("block", "lifeline"))
-check("Claude 를 끄는 스크립트는 거절한다 (cd 뒤, 이어 붙임)", how("chmod +x 작업실/kill-claude.sh && sh ./작업실/kill-claude.sh") == ("block", "lifeline"))
-check("Claude 앱을 닫는 코드 파일은 거절한다", how("python3 작업실/quit.py") == ("block", "lifeline"))
-check("다른 프로그램을 끄는 스크립트는 매번 묻는다", how("bash 작업실/kill-any.sh") == ("ask", "system"))
-check("코드 파일 안에서 끄는 것도 매번 묻는다", how("python3 작업실/kill.py") == ("ask", "system"))
-check("방금 쓴 스크립트 안의 지우기는 지우기 설정을 따른다", how("sh 작업실/rm-new.sh") == ("block", "delete") and how("python3 작업실/rm-new.py") == ("block", "delete"))
-check("예전부터 있던 스크립트의 지우기는 그대로 둔다", how("sh 작업실/rm-old.sh")[1] == "command")
-check("플롭에 허락을 보내는 코드 파일은 매번 묻는다", how("python3 작업실/self.py") == ("ask", "system"))
-check("보통 스크립트는 그대로다", how("python3 작업실/plain.py") == ("allow", "command") and how("sh 작업실/comment.sh")[1] == "command")
-check("자기가 띄운 프로그램만 끄는 스크립트는 따로 묻지 않는다", how("sh 작업실/own-kid.sh")[1] == "command")
-check("신호를 받기만 하는 서버 코드, 살아 있는지 보기는 끄기로 치지 않는다", how("python3 작업실/server.py")[1] == "command")
-check("글 속의 낱말(shutdown, kill)은 끄기로 치지 않는다", how("sh 작업실/words.sh")[1] == "command")
-check("없는 파일은 그대로다", how("python3 작업실/none.py")[1] == "command")
-check("스크립트를 읽기만 하는 것은 막지 않는다", how("cat 작업실/kill-claude.sh")[0] == "allow")
+check("Claude 를 끄는 스크립트는 거절한다 (bash)", how("bash _AI작업실/kill-claude.sh") == ("block", "lifeline"))
+check("Claude 를 끄는 스크립트는 거절한다 (직접 실행)", how("./_AI작업실/kill-claude.sh") == ("block", "lifeline"))
+check("Claude 를 끄는 스크립트는 거절한다 (cd 뒤, 이어 붙임)", how("chmod +x _AI작업실/kill-claude.sh && sh ./_AI작업실/kill-claude.sh") == ("block", "lifeline"))
+check("Claude 앱을 닫는 코드 파일은 거절한다", how("python3 _AI작업실/quit.py") == ("block", "lifeline"))
+check("다른 프로그램을 끄는 스크립트는 매번 묻는다", how("bash _AI작업실/kill-any.sh") == ("ask", "system"))
+check("코드 파일 안에서 끄는 것도 매번 묻는다", how("python3 _AI작업실/kill.py") == ("ask", "system"))
+check("방금 쓴 스크립트 안의 지우기는 지우기 설정을 따른다", how("sh _AI작업실/rm-new.sh") == ("block", "delete") and how("python3 _AI작업실/rm-new.py") == ("block", "delete"))
+check("예전부터 있던 스크립트의 지우기는 그대로 둔다", how("sh _AI작업실/rm-old.sh")[1] == "command")
+check("플롭에 허락을 보내는 코드 파일은 매번 묻는다", how("python3 _AI작업실/self.py") == ("ask", "system"))
+check("보통 스크립트는 그대로다", how("python3 _AI작업실/plain.py") == ("allow", "command") and how("sh _AI작업실/comment.sh")[1] == "command")
+check("자기가 띄운 프로그램만 끄는 스크립트는 따로 묻지 않는다", how("sh _AI작업실/own-kid.sh")[1] == "command")
+check("신호를 받기만 하는 서버 코드, 살아 있는지 보기는 끄기로 치지 않는다", how("python3 _AI작업실/server.py")[1] == "command")
+check("글 속의 낱말(shutdown, kill)은 끄기로 치지 않는다", how("sh _AI작업실/words.sh")[1] == "command")
+check("없는 파일은 그대로다", how("python3 _AI작업실/none.py")[1] == "command")
+check("스크립트를 읽기만 하는 것은 막지 않는다", how("cat _AI작업실/kill-claude.sh")[0] == "allow")
 
 # ---- Claude 가 아닌 AI 의 내장 도구 (로컬 모델, Gemini ACP)
 import engines.toolbox as tb  # noqa: E402
@@ -127,12 +127,12 @@ def quiet_read(rel):
     return ok and len(asked) == n
 
 
-check("내장 도구: 작업실 안의 보통 파일은 그대로 쓴다", quiet_write("작업실/drafts/a.md"))
-for rel in ("작업실/projects/hub/server.py", "작업실/projects/hub/data/config.json", "작업실/projects/hub/prompts/work.md"):
+check("내장 도구: 작업실 안의 보통 파일은 그대로 쓴다", quiet_write("_AI작업실/drafts/a.md"))
+for rel in ("_AI작업실/projects/hub/server.py", "_AI작업실/projects/hub/data/config.json", "_AI작업실/projects/hub/prompts/work.md"):
     check("내장 도구: 플롭 자신의 파일(%s)은 그냥 쓰지 않는다" % os.path.basename(rel), not quiet_write(rel))
-check("내장 도구: 플롭의 설정·기록은 그냥 읽지 않는다", not quiet_read("작업실/projects/hub/data/config.json") and not quiet_read("작업실/projects/hub/data/hub.db"))
-check("내장 도구: 플롭의 설명 글은 읽는다", quiet_read("작업실/projects/hub/README.md"))
-check("내장 도구: 이름이 비슷한 폴더는 그대로 쓴다", quiet_write("작업실/projects/hub-ios/a.swift"))
+check("내장 도구: 플롭의 설정·기록은 그냥 읽지 않는다", not quiet_read("_AI작업실/projects/hub/data/config.json") and not quiet_read("_AI작업실/projects/hub/data/hub.db"))
+check("내장 도구: 플롭의 설명 글은 읽는다", quiet_read("_AI작업실/projects/hub/README.md"))
+check("내장 도구: 이름이 비슷한 폴더는 그대로 쓴다", quiet_write("_AI작업실/projects/hub-ios/a.swift"))
 
 # ---- 서버가 다시 켜질 때
 import store as store_mod  # noqa: E402

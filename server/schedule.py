@@ -19,6 +19,7 @@ import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json, re, sys, threading, time
 from datetime import datetime, timedelta
 
+import config
 import rules
 import when
 
@@ -28,6 +29,40 @@ MAX_TEXT = 2000
 LATE_OK = 2 * 3600        # 이만큼까지는 늦어도 그대로 한다
 ASK_TTL = 7 * 86400       # 놓친 예약을 "지금 할까요?"로 물어 두는 시간
 KEEP_DAYS = 14            # 끝난·지운 예약을 표에 남겨 두는 날 수
+
+
+# auto2-1211(380·381) 자동화 예시 꾸러미: 고르면 말로 만들기 칸에 채워 넣는다(그대로 고쳐 써도 됨)
+TEMPLATES = [
+    {"group": "개인", "items": [
+        {"label": "아침 브리핑", "text": "매일 아침 8시에 오늘 일정·날씨·밀린 할 일 정리해 줘"},
+        {"label": "메일 요약", "text": "평일 오후 5시에 오늘 온 메일 중 답해야 할 것만 추려 줘"},
+        {"label": "답 밀린 것", "text": "매일 저녁 9시에 내가 답을 안 한 메시지·카드 모아 줘"},
+        {"label": "주간 돌아보기", "text": "매주 일요일 저녁 8시에 이번 주 한 일과 다음 주 할 일 정리해 줘"},
+        {"label": "회의 준비", "text": "매주 월요일 아침 8시에 이번 주 회의마다 준비할 것 정리해 줘"},
+        {"label": "구독·결제 점검", "text": "매월 1일 아침 9시에 이번 달 나갈 구독·결제 정리해 줘"}]},
+    {"group": "코딩", "items": [
+        {"label": "실패한 시험 보기", "text": "평일 아침 9시에 깨진 시험·빌드가 있으면 까닭 찾아 고쳐 줘"},
+        {"label": "의존성 점검", "text": "매주 월요일 오전 10시에 의존성 업데이트와 보안 경고 정리해 줘"},
+        {"label": "PR 정리", "text": "평일 오후 4시에 열린 PR 중 내 답이 필요한 것 모아 줘"},
+        {"label": "할 일 주석", "text": "매주 금요일 오후 3시에 TODO 주석 모아 정리해 줘"},
+        {"label": "변경 기록", "text": "매주 금요일 오후 5시에 이번 주 바뀐 것을 변경 기록으로 써 줘"},
+        {"label": "문서 맞추기", "text": "매주 수요일 오후 2시에 코드와 어긋난 문서를 찾아 고쳐 줘"}]},
+    {"group": "운영", "items": [
+        {"label": "서버 살피기", "text": "매시간 서버가 살아 있는지 보고 이상하면 알려 줘"},
+        {"label": "오류 기록 요약", "text": "매일 아침 7시에 밤사이 오류 기록을 요약해 줘"},
+        {"label": "디스크·백업", "text": "매주 월요일 아침 6시에 디스크 여유와 백업 상태 확인해 줘"},
+        {"label": "사용량 보고", "text": "매월 1일 아침 9시에 지난달 사용량·비용 정리해 줘"},
+        {"label": "인증서 만료", "text": "매주 월요일 아침 9시에 곧 끝나는 인증서·도메인 있으면 알려 줘"},
+        {"label": "느린 곳 찾기", "text": "매주 목요일 아침 10시에 느려진 페이지·요청 찾아 정리해 줘"}]},
+    {"group": "계획·지원", "items": [
+        {"label": "릴리스 준비", "text": "매주 목요일 오후 3시에 다음 출시에 들어갈 것과 막힌 것 정리해 줘"},
+        {"label": "문의 정리", "text": "평일 오전 11시에 들어온 문의를 종류별로 묶고 답 초안 써 줘"},
+        {"label": "피드백 모으기", "text": "매주 금요일 오후 4시에 이번 주 받은 피드백 모아 정리해 줘"},
+        {"label": "목표 점검", "text": "매월 말일 오후 5시에 이번 달 목표 진행 정리해 줘"},
+        {"label": "다음 주 계획", "text": "매주 금요일 오후 6시에 다음 주 계획 초안 써 줘"},
+        {"label": "기한 알림", "text": "매일 아침 8시 30분에 사흘 안에 끝나는 마감 알려 줘"}]},
+]
+SCH = None   # auto2-1211: install 이 채움
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sched(
@@ -82,6 +117,179 @@ def _iso(ts):
     return datetime.fromtimestamp(ts).strftime("%Y-%m-%dT%H:%M")
 
 
+# ---- sched2-1211(477·479·480·483·486·487·488·491·499) 예약 더 다듬기
+import os
+ASK_SKIP = int(os.environ.get("HUB_SCHED_ASK_SKIP") or 1800)   # 사람 없이 도는 차례가 물음에 이만큼 답을 못 받으면 그 차례를 건너뜀
+QUIET_TAIL = "\n(앞 차례와 견주어 달라진 것이 없으면 결과 첫 줄을 '변화 없음' 한 마디로만 적어 주세요.)"
+_P_TIMES = re.compile(r"[\s,]*(?:총\s*)?(\d{1,3}|%s)\s*번(?:만|까지만)\s*" % when._KN)
+_P_UNTIL = re.compile(r"[\s,]*((?:\d{1,2}\s*월\s*)?\d{1,2}\s*일|이번\s*주|이번\s*달|다음\s*주|다음\s*달|올해|연말)\s*까지(?:만)?\s*")
+_P_FOR = re.compile(r"[\s,]*(\d{1,3}|%s)\s*(일|주|달|개월)\s*동안(?:만)?\s*" % when._KN)
+_P_QUIET = re.compile(r"(?:달라진|바뀐|변한)\s*(?:게|것이|거|점이|것)?\s*없으면\s*(?:조용히|알리지\s*말고|알림\s*없이|알리지\s*마)")
+_P_CK_FILE = re.compile(r"((?:~|/)[^\s,]+)\s*(?:파일|폴더)?\s*(?:이|가)?\s*(?:바뀌면|바뀌었으면|달라지면|달라졌으면)")
+_P_CK_URL = re.compile(r"(https?://[^\s,]+)\s*(?:페이지|주소)?\s*(?:이|가)?\s*(?:바뀌면|바뀌었으면|달라지면|달라졌으면)")
+_P_CK_MAIL = re.compile(r"새\s*메일(?:이)?\s*(?:오면|왔으면|있으면)")
+_P_PROJ = re.compile(r"(?:^|\s)([^\s,]{1,30})\s*프로젝트(?:에서|에|로)\s")
+_C_WHY = re.compile(r"^(?:예약\s*)?(\d{1,6})\s*번\s*(?:예약\s*)?(?:은|는|이|가)?\s*왜\s*(?:안\s*(?:돌아|돌았|해|했|돼|됐|되|와)|멈췄|건너뛰었|건너뛰)")
+LAUNCH_DIR = os.environ.get("HUB_LAUNCH_DIR") or os.path.expanduser("~/Library/LaunchAgents")
+
+
+def _mac_names():
+    """(plop 이 붙인 launchd 이름의 앞머리들, 멈추면 plop 에 닿지 못해 지키는 것들)"""
+    own = config.launch_labels()
+    return ("app.plop.",) + tuple(x + "." for x in own), own + tuple(x + ".tunnel" for x in own)
+
+
+def _launchctl(args):
+    import subprocess
+    return subprocess.run(["/bin/launchctl"] + list(args), capture_output=True, text=True, timeout=10)
+
+
+LAUNCHCTL = _launchctl   # 시험이 바꿔 끼움
+
+
+def _int0(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _cut(t, m):
+    return " ".join((t[:m.start()] + " " + t[m.end():]).split())
+
+
+def _until_of(w, now):
+    import calendar
+    w = " ".join(w.split())
+    end = lambda d: datetime(d.year, d.month, d.day, 23, 59)
+    if w.endswith("주"):
+        return end(now + timedelta(days=(6 if w.startswith("이번") else 13) - now.weekday()))
+    if w.endswith("달"):
+        y, mo = now.year, now.month
+        if w.startswith("다음"):
+            y, mo = (y + 1, 1) if mo == 12 else (y, mo + 1)
+        return datetime(y, mo, calendar.monthrange(y, mo)[1], 23, 59)
+    if w in ("올해", "연말"):
+        return datetime(now.year, 12, 31, 23, 59)
+    m = re.match(r"(?:(\d{1,2})\s*월\s*)?(\d{1,2})\s*일", w)
+    if not m:
+        return None
+    d = int(m.group(2))
+    tries = [(now.year, int(m.group(1))), (now.year + 1, int(m.group(1)))] if m.group(1) else \
+        [(now.year, now.month), (now.year + 1, 1) if now.month == 12 else (now.year, now.month + 1)]
+    for y, mo in tries:
+        try:
+            c = datetime(y, mo, d, 23, 59)
+        except ValueError:
+            return None
+        if c > now:
+            return c
+    return None
+
+
+def _ieyo(w):   # fix3-1211 받침 따라 이에요/예요
+    c = (w or " ")[-1]
+    if "가" <= c <= "힣":
+        return w + ("이에요" if (ord(c) - 0xAC00) % 28 else "예요")
+    return w + " 이에요"
+
+def _ck(r):
+    try:
+        return json.loads(r.get("checks") or "null") or {}
+    except ValueError:
+        return {}
+
+
+def _unchanged(s):
+    s = (s or "").strip().lstrip("#*-> ").split("\n")[0].strip()
+    return bool(re.match(r"^(변화\s*없음|달라진\s*(것|게|점)\s*(이\s*)?없|바뀐\s*(것|게|점)\s*(이\s*)?없)", s))
+
+
+def _mac_what(prog):
+    args = [a for a in (prog or []) if isinstance(a, str) and a and not a.startswith("-")]
+    tail = [a for a in args if "/" in a]
+    return os.path.basename((tail or args or [""])[-1])
+
+
+def _cal_say(cal):
+    out = []
+    for c in (cal if isinstance(cal, list) else [cal]):
+        if not isinstance(c, dict):
+            continue
+        at = "%02d:%02d" % (int(c.get("Hour", 0)), int(c.get("Minute", 0)))
+        if "Weekday" in c:
+            rule = {"type": "weekly", "days": [(int(c["Weekday"]) - 1) % 7], "at": at}
+        elif "Day" in c:
+            rule = {"type": "monthly", "day": int(c["Day"]), "at": at}
+        elif "Hour" in c:
+            rule = {"type": "daily", "at": at}
+        else:
+            out.append("매시 %d분" % int(c.get("Minute", 0)))
+            continue
+        out.append(when.say_rule(rule))
+    return ", ".join(out)
+
+
+def mac_list():
+    """491 이 Mac 에 걸린 plop 쪽 정기 작업(launchd) 목록."""
+    import plistlib
+    loaded = {}
+    try:
+        for ln in (LAUNCHCTL(["list"]).stdout or "").splitlines()[1:]:
+            p = ln.split("\t")
+            if len(p) == 3:
+                loaded[p[2]] = p[0]
+    except Exception as e:
+        oops.note(e)
+    items = []
+    prefix, keep = _mac_names()
+    names = sorted(os.listdir(LAUNCH_DIR)) if os.path.isdir(LAUNCH_DIR) else []
+    for f in names:
+        if not (f.endswith(".plist") and f.startswith(prefix)):
+            continue
+        try:
+            with open(os.path.join(LAUNCH_DIR, f), "rb") as fh:
+                pl = plistlib.load(fh)
+        except Exception:
+            continue
+        label = pl.get("Label") or f[:-6]
+        d = {"label": label, "file": f, "what": _mac_what(pl.get("ProgramArguments") or [pl.get("Program") or ""]),
+             "on": label in loaded, "keep": label in keep}
+        if pl.get("StartInterval"):
+            d["every_min"] = max(1, int(pl["StartInterval"]) // 60)
+            d["say"] = when.say_rule({"type": "every", "min": d["every_min"]})
+        if pl.get("StartCalendarInterval"):
+            d["say"] = _cal_say(pl["StartCalendarInterval"])
+        if pl.get("KeepAlive"):
+            d["always"] = True
+            d.setdefault("say", "늘 켜 둠")
+        if loaded.get(label) not in (None, "-", ""):
+            d["running"] = True
+        items.append(d)
+    return items
+
+
+def mac_act(label, action):
+    """491 멈추기(다시 켜도 안 돎)·다시 켜기. plop 자신·바깥 길은 막는다."""
+    if action not in ("pause", "resume"):
+        raise ValueError("pause 나 resume 만 돼요.")
+    it = next((x for x in mac_list() if x["label"] == label), None)
+    if not it:
+        raise LookupError("그 작업은 없어요.")
+    if it["keep"]:
+        raise PermissionError("plop 이 쓰는 것이라 여기서 멈출 수 없어요.")
+    dom = "gui/%d" % os.getuid()
+    if action == "pause":
+        LAUNCHCTL(["disable", "%s/%s" % (dom, label)])
+        r = LAUNCHCTL(["bootout", "%s/%s" % (dom, label)])
+    else:
+        LAUNCHCTL(["enable", "%s/%s" % (dom, label)])
+        r = LAUNCHCTL(["bootstrap", dom, os.path.join(LAUNCH_DIR, it["file"])])
+    ok = r.returncode == 0 or (action == "pause" and not it["on"]) or (action == "resume" and it["on"])
+    return {"ok": bool(ok), "say": ("%s 을 멈췄어요." if action == "pause" else "%s 을 다시 켰어요.") % it["what"] if ok
+            else "바꾸지 못했어요: " + ((r.stderr or "").strip()[:120] or "까닭을 알 수 없어요")}
+
+
 class Scheduler:
     def __init__(self, store, worker, tick=20, now=datetime.now):
         self.store, self.worker, self.tick, self.now = store, worker, tick, now
@@ -92,6 +300,25 @@ class Scheduler:
         self.lock = threading.RLock()
         with store.lock:
             store.db.executescript(SCHEMA)
+            for col, typ in (("thread", "INTEGER"), ("until", "REAL"), ("checks", "TEXT"),
+                             ("quiet", "INTEGER"), ("project", "TEXT")):   # sched2-1211   # auto2-1211(376): 이 줄 이어 하기·언제까지
+                try:
+                    store.db.execute("ALTER TABLE sched ADD COLUMN %s %s" % (col, typ))
+                except Exception:
+                    pass
+        try:   # merge1-1211 언제까지·같은 줄의 원본은 workmore kv(sched_more:<id>) 하나. 옛 칸 값은 옮기고 비움
+            for r in store.q("SELECT id, thread, until FROM sched WHERE thread IS NOT NULL OR until IS NOT NULL"):
+                mo = self._more(r["id"])
+                patch = {}
+                if r["until"] and not mo.get("until"):
+                    patch["until"] = float(r["until"])
+                if r["thread"] and not mo.get("thread"):
+                    patch["thread"] = int(r["thread"])
+                if patch:
+                    self._more(r["id"], patch)
+                store.x("UPDATE sched SET thread=NULL, until=NULL WHERE id=?", (r["id"],))
+        except Exception as _oops_e:
+            oops.note(_oops_e)
 
     # ------------------------------------------------------------ 저장
     def row(self, sid):
@@ -106,6 +333,9 @@ class Scheduler:
         rule = json.loads(r["rule"] or "{}")
         d = {"id": r["id"], "text": r["text"], "title": rules.tidy(r["text"]), "kind": r["kind"], "say": r["say"],
              "repeat": rule.get("type") != "once", "status": r["status"], "runs": r["runs"] or 0}
+        if rule.get("event"):   # 일정(keep.py): 알릴 때(next)와 따로, 달력에 보일 날·시각 {"title", "day", "time"}
+            d["event"] = rule["event"]
+            d["title"] = rule["event"]["title"]
         if r["next"] and r["status"] in ("on", "paused"):
             d["next"] = _iso(r["next"])
             d["next_say"] = when.say_time(datetime.fromtimestamp(r["next"]), now)
@@ -115,6 +345,22 @@ class Scheduler:
                 d["last"]["note"] = r["last_note"]
         if r["want"]:
             d["engine"] = r["want"]
+        if self._th(r):   # auto2-1211(376) · merge1-1211 원본은 workmore kv
+            d["thread"] = self._th(r)
+        if self._u(r):
+            d["until"] = _iso(self._u(r))
+            d["until_say"] = when.say_time(datetime.fromtimestamp(self._u(r)), now) + "까지"
+        if _ck(r):   # sched2-1211
+            d["checks"] = _ck(r)
+        if r.get("quiet"):
+            d["quiet"] = True
+        d["project"] = r.get("project") or None
+        try:   # use2-1211(409) 건강·한 번에 드는 양
+            d.update(self.cost_of(r["id"]))
+        except Exception as _oops_e:
+            oops.note(_oops_e)
+        if r.get("last_note") and "건너" in r["last_note"]:
+            d["skipped"] = r["last_note"]
         return d
 
     def listing(self):
@@ -136,6 +382,19 @@ class Scheduler:
         self.store.changed()
         return self.row(sid)
 
+    def bind(self, sid, thread=..., until=...):
+        """auto2-1211(376) 예약을 줄에 잇기(그 줄에 이어 붙음)·언제까지. None 이면 뗌."""
+        patch = {}   # merge1-1211 원본은 workmore kv 하나
+        if thread is not ...:
+            patch["thread"] = int(thread) if thread else None
+        if until is not ...:
+            patch["until"] = float(until) if until else None
+        if patch:
+            self._more(sid, patch)
+            self.store.x("UPDATE sched SET thread=NULL, until=NULL, updated=? WHERE id=?", (time.time(), int(sid)))
+        self.store.changed()
+        return self.row(sid)
+
     def set_status(self, sid, status, note=None):
         r = self.row(sid)
         if not r:
@@ -154,15 +413,23 @@ class Scheduler:
     def read_line(self, line, lenient=False):
         """한 줄이 예약이면 {"text","rule","next","say","kind"}, 아니면 None."""
         if rules.is_mine(line) or rules.is_feedback(line):
-            return None      # "내일 3시에 병원 가야 해"는 내가 할 일, 플롭에 대한 의견은 피드백
-        hit = when.find(line, self.now())
+            return None      # "내일 3시에 병원 가야 해"는 일정(keep.py), 플롭에 대한 의견은 피드백
+        hit, ext = None, {}
+        bare, got = self._extras(line)   # sched2-1211(477·479·480·483)
+        if got:
+            hit = when.find(bare, self.now())
+            if hit and hit["rule"].get("type") == "once" and (got.get("until") or got.get("max_runs")):
+                hit = None   # 한 번짜리에 '언제까지·몇 번'은 뜻이 없으니 원래 글로
+            ext = got if hit else {}
+        if not hit:
+            hit = when.find(line, self.now())
         if not hit:
             return None
         rest = hit["rest"]
         remind = _remind_text(rest)
         if not (remind or hit.get("lenient") or lenient or _actionable(rest)):
             return None
-        return {"text": remind or rest, "rule": hit["rule"], "next": hit["next"], "say": hit["say"], "kind": "remind" if remind else "run"}
+        return {"text": remind or rest, "rule": hit["rule"], "next": hit["next"], "say": hit["say"], "kind": "remind" if remind else "run", "ext": ext}
 
     def handle(self, text, src="hub", want=None, att=""):
         """받은 글을 먼저 본다. 예약 말(목록·취소…)이거나 때가 붙은 부탁이면 처리하고
@@ -179,7 +446,10 @@ class Scheduler:
                 rest.append(line)
                 continue
             try:
-                made.append(self.add(hit["text"], hit["rule"], hit["next"], hit["say"], hit["kind"], src, want, att if len(lines) == 1 else ""))
+                row = self.add(hit["text"], hit["rule"], hit["next"], hit["say"], hit["kind"], src, want, att if len(lines) == 1 else "")
+                if hit.get("ext"):   # sched2-1211
+                    row = self.extend(row["id"], **hit["ext"])
+                made.append(row)
             except ValueError as e:
                 errors.append(str(e))
         if not made and not errors:
@@ -190,6 +460,9 @@ class Scheduler:
         return {"say": "\n".join(says), "schedule": [self.public(r) for r in made], "rest": "\n".join(rest)}
 
     def _made_text(self, r):
+        return self._made_base(r) + self._extra_say(r)   # sched2-1211
+
+    def _made_base(self, r):
         rule = json.loads(r["rule"])
         nxt = when.say_time(datetime.fromtimestamp(r["next"]), self.now())
         what = ("알림 \"%s\"" if r["kind"] == "remind" else "\"%s\"") % r["text"]
@@ -293,14 +566,23 @@ class Scheduler:
         for r in self.rows("status='on' AND next IS NOT NULL AND next<=?", (now,)):
             self._due(r, now)
         self._forward()
+        self._wrap_quiet()   # sched2-1211(479)
+        self._ask_timeout()   # sched2-1211(499)
         self._inbox()
-        self.store.x("DELETE FROM sched WHERE status IN ('done','cancelled','missed') AND updated<?", (now - KEEP_DAYS * 86400,))
+        self.store.x("DELETE FROM sched WHERE status IN ('done','cancelled','missed') AND updated<? AND (status='cancelled' OR rule NOT LIKE '%\"event\"%' OR updated<?)",
+                     (now - KEEP_DAYS * 86400, now - 400 * 86400))   # 일정은 지난 뒤에도 달력에 남는다
 
     def _due(self, r, now):
         rule = json.loads(r["rule"] or "{}")
         once = rule.get("type") == "once"
         late = now - r["next"]
+        if self._u(r) and now > self._u(r):   # auto2-1211(376) 언제까지가 지났으면 끝 · merge1-1211
+            self.store.x("UPDATE sched SET status='done', next=NULL, last_note=?, updated=? WHERE id=?", ("정한 때가 지나 끝냈어요", now, r["id"]))
+            self.store.changed()
+            return
         nxt = None if once else when.next_after(rule, self.now())
+        if nxt and self._u(r) and nxt.timestamp() > self._u(r):
+            nxt = None   # 이번이 마지막 차례
         every = (nxt.timestamp() - now) if nxt else 0
         # 다음 차례를 먼저 적어 둔다 (돌리다 서버가 꺼져도 같은 차례가 두 번 돌지 않게)
         self.store.x("UPDATE sched SET next=?, status=?, updated=? WHERE id=?", (nxt.timestamp() if nxt else None, "on" if nxt else "done", now, r["id"]))
@@ -309,10 +591,12 @@ class Scheduler:
                 self._ask_missed(r, late)
             else:
                 self._note(r["id"], "Mac 이 꺼져 있어 %s 차례를 건너뜀" % when.say_time(datetime.fromtimestamp(r["next"]), self.now()))
+                self._log(r["id"], "Mac 이 꺼져 있어 건너뜀", skipped=True)   # sched2-1211
             self.store.changed()
             return
         if not once and self._still_running(r):
             self._note(r["id"], "앞 차례의 일이 아직 안 끝나 이번 차례를 건너뜀")
+            self._log(r["id"], "앞 차례의 일이 아직 안 끝나 건너뜀", skipped=True)   # sched2-1211
             self.store.changed()
             return
         self.fire(r, late)
@@ -343,8 +627,28 @@ class Scheduler:
             got = self.extra[r["kind"]](r, late)
             note, ref = (got[0] or note), (got[1] or {})
         else:
-            out = self.capture(r["text"], "schedule", "auto", r["want"], att=r["att"] or "")
+            skip = None if manual else self._precheck(r)   # sched2-1211(483)
+            if skip:
+                self._note(r["id"], skip)   # 기록은 workmore 의 fire 감싸기가 적음
+                self.store.changed()
+                return skip
+            out = self.capture(r["text"] + (QUIET_TAIL if r.get("quiet") else ""), "schedule", "auto", r["want"], att=r["att"] or "")
+            if self._th(r):   # merge1-1211 정한 줄(또는 첫 차례 줄)에 붙임
+                r = dict(r, thread=self._th(r))
+            if not r.get("thread") and r.get("project"):   # sched2-1211(477) 고른 프로젝트에 새 줄로
+                try:
+                    import dispatch
+                    r = dict(r, thread=dispatch.new_thread(self.store, rules.tidy(r["text"])[:60], r["project"]))
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
+            if r.get("thread"):   # auto2-1211(376) 이 줄 이어 하기: 같은 줄에 붙인다
+                try:
+                    import dispatch
+                    dispatch.bind_capture(self.store, r["thread"], out)
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
             ref = {"jobs": [p["id"] for p in out.get("parts") or [] if isinstance(p.get("id"), int)]}
+            self._mark_jobs(r, ref["jobs"])   # sched2-1211(487·479·499)
             talk = out.get("talk") or {}
             if talk.get("reply_id"):
                 ref["talk"] = talk["reply_id"]
@@ -354,6 +658,388 @@ class Scheduler:
         self._note(r["id"], note, ref, ran=True)
         self.store.changed()
         return note
+
+    # ------------------------------------------------------------ sched2-1211 더 다듬기
+    def _extras(self, line):
+        """예약 글에서 '언제까지·몇 번'은 떼고, '바뀌었으면·조용히·프로젝트'는 남긴 채 읽는다. (글, {칸})"""
+        t, got = " ".join(str(line).split()), {}
+        now = self.now()
+        m = _P_TIMES.search(t)
+        if m:
+            n = when._KNUM.get(m.group(1)) or _int0(m.group(1))
+            if 1 <= n <= 999:
+                got["max_runs"], t = n, _cut(t, m)
+        m = _P_UNTIL.search(t)
+        if m:
+            u = _until_of(m.group(1), now)
+            if u:
+                got["until"], t = u.timestamp(), _cut(t, m)
+        else:
+            m = _P_FOR.search(t)
+            if m:
+                n = when._KNUM.get(m.group(1)) or _int0(m.group(1))
+                days = n * {"일": 1, "주": 7, "달": 30, "개월": 30}[m.group(2)]
+                if 1 <= days <= 366:
+                    got["until"], t = (now + timedelta(days=days)).timestamp(), _cut(t, m)
+        if _P_QUIET.search(t):
+            got["quiet"] = True
+        ck = {}
+        m = _P_CK_URL.search(t)
+        if m:
+            ck["url"] = m.group(1)
+        m = _P_CK_FILE.search(t)
+        if m and not ck.get("url"):
+            ck["file"] = m.group(1)
+        if _P_CK_MAIL.search(t):
+            ck["mail"] = True
+        if ck:
+            got["checks"] = ck
+        m = _P_PROJ.search(t)
+        if m:
+            try:
+                import dispatch
+                if dispatch.project_row(self.store, m.group(1)):
+                    got["project"] = m.group(1)
+            except Exception as e:
+                oops.note(e)
+        return t.strip(" ,"), got
+
+    def extend(self, sid, **kw):
+        """quiet·checks·project·until·max_runs 를 적는다. None 이면 뗌. 횟수(max_runs)는 workmore 와 같은 칸(sched_more)."""
+        if "max_runs" in kw:
+            self._more(sid, {"max_runs": kw["max_runs"]})
+        sets, args = [], []
+        for k in ("quiet", "checks", "project"):
+            if k in kw:
+                v = kw[k]
+                if k == "checks":
+                    v = json.dumps(v, ensure_ascii=False) if v else None
+                elif k == "quiet":
+                    v = 1 if v else None
+                sets.append("%s=?" % k)
+                args.append(v)
+        if sets:
+            self.store.x("UPDATE sched SET %s, updated=? WHERE id=?" % ", ".join(sets), tuple(args) + (time.time(), int(sid)))
+        if "until" in kw:
+            self.bind(sid, until=kw["until"])
+        self._tcache = None
+        self.store.changed()
+        return self.row(sid)
+
+    def _extra_say(self, r):
+        bits = []
+        if self._u(r):   # merge1-1211
+            bits.append(when.say_time(datetime.fromtimestamp(self._u(r)), self.now()) + "까지")
+        if self._more(r["id"]).get("max_runs"):
+            bits.append("%d번만" % self._more(r["id"])["max_runs"])
+        ck = _ck(r)
+        if ck.get("file") or ck.get("url"):
+            bits.append("%s이 바뀌었을 때만" % ("파일" if ck.get("file") else "페이지"))
+        if ck.get("mail"):
+            bits.append("새 메일이 있을 때만")
+        if r.get("quiet"):
+            bits.append("달라진 게 없으면 알리지 않고 같은 줄에 이어서")
+        if r.get("project"):
+            bits.append("%s 프로젝트에서" % r["project"])
+        return (" " + ", ".join(bits) + " 할게요.") if bits else ""
+
+    def _u(self, r):
+        """merge1-1211 언제까지(epoch). workmore kv 가 원본, 옛 칸은 읽기만."""
+        return r.get("until") or self._more(r["id"]).get("until")
+
+    def _th(self, r):
+        """merge1-1211 이어 붙일 줄 번호: 정한 줄, 또는 '첫 차례의 줄로'(thread true)가 이미 정해졌으면 그 줄."""
+        if r.get("thread"):
+            return r["thread"]
+        mo = self._more(r["id"])
+        t = mo.get("thread_id") if mo.get("thread") is True else mo.get("thread")
+        return t if isinstance(t, int) and not isinstance(t, bool) else None
+
+    def _more(self, sid, patch=None):
+        """workmore(b3b-1211)의 예약 덧칸 sched_more:<id> {max_runs, until, thread, thread_id} 를 같이 쓴다."""
+        key = "sched_more:%d" % int(sid)
+        cur = dict(self.store.get(key, None) or {})
+        if patch:
+            try:
+                import workmore
+                return workmore.save_more(self.store, sid, patch)
+            except Exception:
+                for k, v in patch.items():
+                    if v is None:
+                        cur.pop(k, None)
+                    else:
+                        cur[k] = v
+                self.store.set(key, cur)
+        return cur
+
+    def _precheck(self, r):
+        """483 돌리기 전 살피기. 할 때면 None, 건너뛸 때면 적어 둘 말."""
+        ck = _ck(r)
+        if not ck:
+            return None
+        key = "sched:ck:%d" % r["id"]
+        old = self.store.get(key, None) or {}
+        new = {}
+        if ck.get("file"):
+            p = os.path.expanduser(ck["file"])
+            try:
+                s = os.stat(p)
+                sig = s.st_mtime
+                if os.path.isdir(p):
+                    for f in os.listdir(p)[:2000]:
+                        if not f.startswith("."):
+                            try:
+                                sig = max(sig, os.stat(os.path.join(p, f)).st_mtime)
+                            except OSError:
+                                pass
+                new["file"] = "%s:%s" % (sig, s.st_size)
+            except OSError:
+                new["file"] = "none"
+        if ck.get("url"):
+            try:
+                import hashlib, urllib.request
+                req = urllib.request.Request(ck["url"], headers={"User-Agent": "plop"})
+                new["url"] = hashlib.sha1(urllib.request.urlopen(req, timeout=15).read(2000000)).hexdigest()
+            except Exception:
+                new["url"] = old.get("url")   # 못 읽으면 바뀌지 않은 것으로
+        if ck.get("mail"):
+            try:
+                import signals
+                ids = (self.store.get(signals.SEEN_KEY % "mail", None) or {}).get("ids") or []
+                new["mail"] = ",".join(sorted(str(i) for i in ids)[-50:]) if ids else None
+            except Exception:
+                new["mail"] = None
+        self.store.set(key, new)
+        if not old:
+            return None   # 처음은 견줄 것이 없으니 한다
+        if ck.get("mail") and new.get("mail") is None:
+            return None   # 메일 살피기가 꺼져 있으면 그냥 한다
+        if any(new.get(k) != old.get(k) for k in new):
+            return None
+        return "바뀐 것이 없어 이번 차례를 건너뜀"
+
+    def _log(self, sid, note, ref=None, skipped=False):
+        """차례 기록은 workmore 와 같은 sched_runs:<id> 하나에(돌린 차례는 workmore 가 적고, 여기선 fire 밖에서 건너뛴 차례만)."""
+        key = "sched_runs:%d" % int(sid)
+        items = self.store.get(key, None) or []
+        it = {"at": int(time.time()), "jobs": (ref or {}).get("jobs") or [], "note": note or "", "manual": False}
+        if skipped:
+            it["skipped"] = True
+        self.store.set(key, (items + [it])[-50:])
+
+    def runs(self, sid):
+        """486 차례마다 한 일·결과 (최근 것 먼저)."""
+        out = []
+        for it in reversed(self.store.get("sched_runs:%d" % int(sid), None) or []):
+            d = dict(it, at=_iso(it["at"]))
+            if "건너" in str(it.get("note") or ""):   # 건너뛴 차례(workmore 는 앞 차례 일을 함께 적어 둠)
+                d["skipped"] = it["skipped"] = True
+                it["jobs"] = []
+            js = []
+            for jid in it.get("jobs") or []:
+                j = self.store.q("SELECT id, status, title FROM jobs WHERE id=?", (int(jid),))
+                if j:
+                    js.append({"id": j[0]["id"], "status": j[0]["status"], "title": j[0]["title"]})
+            d["jobs"] = js
+            d["ok"] = (not it.get("skipped")) and bool(js) and all(x["status"] == "done" for x in js)
+            d["failed"] = any(x["status"] in ("failed", "cancelled") for x in js)
+            out.append(d)
+        return out
+
+    def _jmap(self):
+        m = getattr(self, "_jm", None)
+        if m is None:
+            m = self._jm = dict(self.store.get("sched:jobs", None) or {})
+        return m
+
+    def sid_of_job(self, jid):
+        return self._jmap().get(str(jid)) if jid else None
+
+    def _mark_jobs(self, r, jobs):
+        if not jobs:
+            return
+        m = self._jmap()
+        for j in jobs:
+            m[str(j)] = r["id"]
+        if len(m) > 500:
+            for k in list(m)[:-500]:
+                m.pop(k, None)
+        self.store.set("sched:jobs", m)
+        if r.get("quiet") and not r.get("thread") and not self._more(r["id"]).get("thread"):
+            try:   # 479 조용한 예약은 첫 차례의 줄에 이어 감(workmore 의 thread=true 와 같은 칸)
+                import dispatch
+                tid = dispatch.mapped(self.store, "job", int(jobs[0])) or dispatch.new_thread(self.store, rules.tidy(r["text"])[:60])
+                for j in jobs:
+                    dispatch.attach(self.store, "job", int(j), tid)
+                self._more(r["id"], {"thread": True})
+                self._more(r["id"], {"thread_id": tid})
+                self._tcache = None
+            except Exception as e:
+                oops.note(e)
+
+    def by_thread(self):
+        c = getattr(self, "_tcache", None)
+        if c and time.time() - c[0] < 10:
+            return c[1]
+        rows = self.store.q("""SELECT s.id, s.say, s.thread, kv.v AS more
+                               FROM sched AS s LEFT JOIN kv ON kv.k = 'sched_more:' || s.id
+                               WHERE s.status IN ('on','paused') ORDER BY s.id""")
+        m = {}
+        # 예전 예약에 직접 저장한 대화 번호가 덧칸보다 먼저다. 같은 번호에서는 앞선 예약을 쓴다.
+        for r in rows:
+            if r["thread"] is not None:
+                m.setdefault(r["thread"], {"id": r["id"], "say": "%d번 예약 · %s" % (r["id"], r["say"])})
+        for r in rows:
+            mo = dict(json.loads(r["more"]) or {}) if r["more"] is not None else {}
+            tid = mo.get("thread_id") if mo.get("thread") is True else mo.get("thread")
+            if isinstance(tid, int):
+                m.setdefault(tid, {"id": r["id"], "say": "%d번 예약 · %s" % (r["id"], r["say"])})
+        self._tcache = (time.time(), m)
+        return m
+
+    def _wrap_quiet(self):
+        st = self.store
+        if getattr(st, "_sched_quiet", None) is self:
+            return
+        raw = st.notify
+
+        def notify(kind, title, text, extra=None, *a, **k):
+            try:
+                jid = (extra or {}).get("id") if isinstance(extra, dict) else None
+                sid = self.sid_of_job(jid) if kind == "done" and jid else None
+                r = self.row(sid) if sid else None
+                if r and r.get("quiet"):
+                    summ = self.store.q("SELECT summary FROM done WHERE job_id=? ORDER BY rowid DESC LIMIT 1", (int(jid),))
+                    if _unchanged(text) or (summ and _unchanged(summ[0]["summary"])):
+                        self._note(sid, "달라진 것이 없어 알리지 않음")
+                        return None
+            except Exception as e:
+                oops.note(e)
+            return raw(kind, title, text, extra, *a, **k)
+        st.notify = notify
+        st._sched_quiet = self
+
+    def _ask_timeout(self):
+        """499 사람 없이 도는 되풀이 차례가 물음에 오래 답을 못 받으면 그 차례만 건너뛴다."""
+        m = self._jmap()
+        if not m:
+            return
+        ids = [int(k) for k in list(m)[-100:]]
+        marks = ",".join("?" * len(ids))
+        rows = self.store.q("SELECT a.id aid, a.job_id jid, j.parent parent FROM asks a JOIN jobs j ON j.id=a.job_id "
+                            "WHERE a.status='pending' AND a.created<? AND (a.job_id IN (%s) OR j.parent IN (%s)) "
+                            "AND j.status IN ('planning','queued','running')" % (marks, marks),
+                            (time.time() - ASK_SKIP,) + tuple(ids) + tuple(ids))
+        for x in rows:
+            top = x["jid"] if str(x["jid"]) in m else x["parent"]
+            sid = m.get(str(top))
+            r = self.row(sid) if sid else None
+            if not r or json.loads(r["rule"] or "{}").get("type") == "once":
+                continue
+            try:
+                self.store.decide(x["aid"], False, note="예약한 일이라 답을 기다리지 않고 이번 차례를 건너뜀")
+            except Exception as e:
+                oops.note(e)
+            try:
+                if hasattr(self.worker, "cancel"):
+                    self.worker.cancel(int(top))
+            except Exception as e:
+                oops.note(e)
+            note = "물음에 %d분 동안 답이 없어 이번 차례를 건너뜀" % max(1, ASK_SKIP // 60)
+            self._note(sid, note)
+            self._log(sid, note, {"jobs": [top]}, skipped=True)
+            self.store.changed()
+
+    def cost_of(self, sid):
+        """use2-1211(409) 자동화 건강·한 번에 드는 양(최근 다섯 차례 평균, 5분 기억)."""
+        c = getattr(self, "_costc", None)
+        if c is None:
+            c = self._costc = {}
+        hit = c.get(sid)
+        if hit and time.time() - hit[0] < 300:
+            return hit[1]
+        items = self.store.get("sched_runs:%d" % int(sid), None) or []   # workmore·sched2 의 차례 기록
+        for it in items:
+            if "건너" in str(it.get("note") or ""):   # 건너뛴 차례
+                it["skipped"], it["jobs"] = True, []
+        out = {}
+        last = items[-1] if items else None
+        if last:
+            if last.get("skipped"):
+                out["health"] = "skipped"
+            elif last.get("jobs"):
+                sts = [x["status"] for x in self.store.q("SELECT status FROM jobs WHERE id IN (%s)" % ",".join("?" * len(last["jobs"])),
+                                                           tuple(int(j) for j in last["jobs"]))]
+                out["health"] = ("failed" if any(s in ("failed", "cancelled") for s in sts) else
+                                 "ok" if sts and all(s == "done" for s in sts) else "running")
+        costs, toks = [], []
+        for it in [x for x in items if x.get("jobs") and not x.get("skipped")][-5:]:
+            ids = tuple(int(j) for j in it["jobs"])
+            mk = ",".join("?" * len(ids))
+            r = self.store.q("SELECT COALESCE(SUM(cost),0) c, COALESCE(SUM(input_tokens+output_tokens),0) t FROM runs "
+                             "WHERE job_id IN (%s) OR job_id IN (SELECT id FROM jobs WHERE parent IN (%s))" % (mk, mk), ids + ids)[0]
+            if r["t"] or r["c"]:
+                costs.append(float(r["c"] or 0))
+                toks.append(int(r["t"] or 0))
+        if toks:
+            avg_c, avg_t = sum(costs) / len(costs), sum(toks) / len(toks)
+            cost = {"tokens": int(avg_t), "runs": len(toks)}
+            try:
+                import estimate
+                cal = estimate.calib(self.store, "week")
+                if cal and cal.get("k") and avg_c:
+                    cost["pct"] = round(avg_c * float(cal["k"]), 1)
+            except Exception as _oops_e:
+                oops.note(_oops_e)
+            if cost.get("pct") is not None:
+                cost["say"] = ("한 번에 이번 주 한도 약 %s%% 써요" % cost["pct"]) if cost["pct"] >= 0.1 else "한 번에 이번 주 한도 0.1%도 안 써요"
+            else:
+                cost["say"] = "한 번에 약 %s 토큰 써요" % (("%.1f만" % (avg_t / 10000)).replace(".0만", "만") if avg_t >= 10000 else "{:,}".format(int(avg_t)))
+            out["cost"] = cost
+        c[sid] = (time.time(), out)
+        return out
+
+    def why_not(self, sid):
+        """488 이 예약이 왜 안 도는지(또는 잘 도는지) 쉬운 말로."""
+        r = self.row(sid)
+        if not r:
+            return {"say": "%d번 예약은 없어요." % int(sid), "reasons": []}
+        now, rs = time.time(), []
+        rule = json.loads(r["rule"] or "{}")
+        st = r["status"]
+        if st == "paused":
+            rs.append("멈춰 둔 예약이에요. 다시 켜면 이어 가요.")
+        elif st == "cancelled":
+            rs.append("지운 예약이에요.")
+        elif st == "missed":
+            rs.append("Mac 이 꺼져 있어 때를 놓쳐서 '지금 할까요?'라고 물어 둔 채예요.")
+        elif st == "done":
+            if r.get("until") and now > r["until"]:
+                rs.append("정한 때가 지나 끝났어요.")
+            elif self._more(sid).get("max_runs") and (r["runs"] or 0) >= int(self._more(sid)["max_runs"]):
+                rs.append("정한 %d번을 다 해서 끝났어요." % int(self._more(sid)["max_runs"]))
+            elif self._more(sid).get("until") and now > self._more(sid)["until"]:
+                rs.append("정한 때가 지나 끝났어요.")
+            else:
+                rs.append("한 번짜리라 이미 했어요." if rule.get("type") == "once" else "끝난 예약이에요.")
+        if self.store.get("paused"):
+            rs.append("plop 일꾼이 멈춰 있어 일이 시작되지 않아요.")
+        if self._still_running(r):
+            rs.append("앞 차례의 일이 아직 안 끝났어요.")
+            try:
+                jobs = (json.loads(r["last_ref"] or "{}") or {}).get("jobs") or []
+                mk = ",".join("?" * len(jobs))
+                if jobs and self.store.q("SELECT a.id FROM asks a JOIN jobs j ON j.id=a.job_id WHERE a.status='pending' AND (a.job_id IN (%s) OR j.parent IN (%s))"
+                                         % (mk, mk), tuple(jobs) * 2):
+                    rs.append("그 일이 물음에 답을 기다리고 있어요.")
+            except Exception as e:
+                oops.note(e)
+        if r.get("last_note") and ("건너" in r["last_note"] or "알리지 않음" in r["last_note"]):
+            rs.append("지난 차례: %s." % r["last_note"])
+        if st == "on" and r["next"]:
+            rs.append(("잘 켜져 있어요. " if not rs else "") + "다음 차례는 %s." % _ieyo(when.say_time(datetime.fromtimestamp(r["next"]), self.now())))
+        return {"say": " ".join(rs), "reasons": rs, "item": self.public(r)}
+
 
     def _ask_missed(self, r, late):
         """때를 놓친 한 번짜리 예약: 그냥 버리지도, 뒤늦게 멋대로 하지도 않고 묻는다."""
@@ -405,8 +1091,8 @@ class Scheduler:
                 continue
             if not text:
                 continue
-            got = self.handle(text[:8000], "hub")
-            rest = got["rest"] if got else text[:8000]
+            got = self.handle(text, "hub")
+            rest = got["rest"] if got else text
             if got:
                 self.store.msg_send(AGENT, got["say"], label="플롭", level=5)
             if rest:   # 예약 말이 아닌 것은 보통 부탁으로 넣는다 (예약은 위에서 이미 적었으니 원래 문으로)
@@ -419,6 +1105,8 @@ def install(store, worker, routes, bad, tick=None):
     """서버가 켜질 때 한 번 부른다. 받은 글을 먼저 보게 worker.capture 를 감싸고, state.schedule 과 주소를 붙이고, 시계를 돌린다."""
     import os
     sch = Scheduler(store, worker, tick=float(tick or os.environ.get("HUB_SCHED_TICK") or 20))
+    global SCH
+    SCH = sch   # auto2-1211: 다른 조각(aiflow)이 예약을 만들 때
     inner = worker.capture
 
     def capture(text, src, mode="auto", want=None, att="", **kw):
@@ -471,17 +1159,76 @@ def install(store, worker, routes, bad, tick=None):
             raise bad(400, "글에서 때를 찾지 못했어요. when 을 따로 보내거나 \"내일 아침 8시에 …\"처럼 적어 주세요.")
         return hit
 
+    def _thread_until(d):
+        """auto2-1211(376) {thread: 줄 번호, until: \"다음 주 금요일\"|ISO|epoch} → (줄, epoch)"""
+        th = d.get("thread")
+        th = int(th) if isinstance(th, int) and not isinstance(th, bool) and th > 0 else None
+        u = d.get("until")
+        until = None
+        if isinstance(u, (int, float)) and not isinstance(u, bool) and u > time.time():
+            until = float(u)
+        elif isinstance(u, str) and u.strip():
+            got = when.read(u.strip()[:100], sch.now())
+            if not got:
+                raise bad(400, "언제까지(until)를 알아듣지 못했어요. \"다음 주 금요일\", \"12월 31일\"처럼 적어 주세요.")
+            until = got["next"].timestamp()
+        return th, until
+
     def r_list(h, qs):
         return {"schedule": sch.listing()}
+
+    def r_templates(h, qs):   # auto2-1211(380·381) 자동화 예시 꾸러미
+        return {"groups": TEMPLATES}
+
+    def r_preview(h, qs):   # auto2-1211(381) 만들기 전에 네 가지를 채워 보여 주기
+        d = h.body()
+        hit = body_when(d)
+        th, until = _thread_until(d)
+        t = hit["text"]
+        ask = "하기 전에 물어봐요" if re.search(r"(물어|확인\s*받|허락)", t) else "묻지 않고 해요(되돌릴 수 없는 일만 물어요)"
+        return {"when": hit["say"], "what": rules.tidy(t), "kind": hit["kind"],
+                "tell": ("이 줄에 이어 붙여요" if th else ("알림으로 보내요" if hit["kind"] == "remind" else "끝나면 plop 알림으로 알려요")),
+                "ask": ask, "until": (when.say_time(datetime.fromtimestamp(until), sch.now()) + "까지") if until else None}
+
+    def r_import(h, qs):   # auto2-1211(382) 다른 비서 앱의 일정·규칙 가져오기: 계획 보이고, apply 면 꺼 둔 채로 만들기
+        d = h.body()
+        raw = d.get("text")
+        if not isinstance(raw, str) or not raw.strip():
+            raise bad(400, "가져올 글(text)이 비어 있어요. 다른 앱의 예약·규칙 목록을 붙여 넣어 주세요.")
+        lines = [re.sub(r"^\s*(?:[-*•]|\d+[.)])\s*", "", x).strip() for x in raw.splitlines()]
+        lines = [x for x in lines if len(x) > 3][:40]
+        items, made = [], []
+        for ln in lines:
+            hit = sch.read_line(ln[:MAX_TEXT], lenient=True)
+            if not hit:
+                items.append({"line": ln[:120], "ok": False, "say": "때를 못 찾아 건너뛰어요"})
+                continue
+            it = {"line": ln[:120], "ok": True, "what": rules.tidy(hit["text"]), "when": hit["say"]}
+            if d.get("apply") is True:
+                try:
+                    r = sch.add(hit["text"], hit["rule"], hit["next"], hit["say"], hit["kind"], "import", None)
+                    r = sch.set_status(r["id"], "paused", "가져온 예약이라 꺼 둔 채로 시작해요. 예약 목록에서 켜 주세요.") or r
+                    it["id"] = r["id"]
+                    made.append(r["id"])
+                except ValueError as e:
+                    it.update(ok=False, say=str(e))
+            items.append(it)
+        n = sum(1 for x in items if x["ok"])
+        say = ("%d개를 꺼 둔 채로 가져왔어요. 예약 목록에서 켜 주세요." % len(made)) if made else ("%d개를 이렇게 옮길게요. 가져오기를 누르면 꺼 둔 채로 만들어요." % n if n else "때가 적힌 줄을 찾지 못했어요.")
+        return {"items": items, "made": made, "say": say}
 
     def r_new(h, qs):
         d = h.body()
         hit = body_when(d)
         want = d.get("engine") if isinstance(d.get("engine"), str) and re.match(r"^[A-Za-z0-9_-]{1,40}$", d["engine"]) else None
+        th, until = _thread_until(d)
         try:
             r = sch.add(hit["text"], hit["rule"], hit["next"], hit["say"], hit["kind"], "hub", want)
         except ValueError as e:
             raise bad(409, str(e))
+        if th or until:
+            r = sch.bind(r["id"], thread=th or None, until=until or None)
+        r = _ext_body(r["id"], d) or r   # sched2-1211
         return {"item": sch.public(r), "say": sch._made_text(r)}
 
     def r_act(h, qs, sid, act):
@@ -499,6 +1246,17 @@ def install(store, worker, routes, bad, tick=None):
         if not r or r["status"] not in ("on", "paused"):
             raise bad(404, "그 예약은 없어요.")
         text, rule, nxt, say = r["text"], r["rule"], r["next"], r["say"]
+        ev = (json.loads(rule or "{}") or {}).get("event")
+        if ev:   # 일정(keep.py): 날·시각·이름을 함께 바꾼다
+            import keep
+            at = keep.read(d["when"].strip()[:200], sch.now()) if isinstance(d.get("when"), str) and d["when"].strip() else None
+            if d.get("when") and not (at and keep.remind_at(at, sch.now())):
+                raise bad(400, "언제인지(when) 알아듣지 못했거나 지난 때예요.")
+            name = " ".join(d["text"].split())[:80] if isinstance(d.get("text"), str) and len(d["text"].strip()) >= 2 else ev["title"]
+            text, rule, nxt, say = keep.row_of(name, at or ev, sch.now())
+            nxt = nxt.timestamp() if at else r["next"]
+            rule = json.dumps(rule, ensure_ascii=False)
+            d = dict(d, when=None, text=None)
         if isinstance(d.get("when"), str) and d["when"].strip():
             got = when.read(d["when"].strip()[:200], sch.now())
             if not got:
@@ -507,9 +1265,91 @@ def install(store, worker, routes, bad, tick=None):
         if isinstance(d.get("text"), str) and len(d["text"].strip()) >= 2 and r["kind"] != "daily":
             text = " ".join(d["text"].split())[:MAX_TEXT]
         store.x("UPDATE sched SET text=?, rule=?, next=?, say=?, updated=? WHERE id=?", (text, rule, nxt, say, time.time(), int(sid)))
+        _ext_body(int(sid), d)   # sched2-1211
+        if "thread" in d or "until" in d:   # auto2-1211(376) null 이면 뗌
+            th, until = _thread_until(d)
+            sch.bind(int(sid), **({"thread": th} if "thread" in d else {}), **({"until": until} if "until" in d else {}))
         store.changed()
         return {"ok": True, "item": sch.public(sch.row(sid))}
 
+    routes += [(r"/schedule/templates", "GET", r_templates), (r"/schedule/preview", "POST", r_preview),
+               (r"/schedule/import", "POST", r_import)]   # auto2-1211
+    def _ext_body(sid, d):   # sched2-1211 quiet·checks·project (null 이면 뗌). 횟수·끝·같은 줄은 workmore 가 받음(max_runs·until·thread)
+        kw = {}
+        if "quiet" in d:
+            kw["quiet"] = bool(d["quiet"])
+        if "checks" in d:
+            c = d["checks"] if isinstance(d["checks"], dict) else None
+            c = {k: v for k, v in (c or {}).items() if (k in ("file", "url") and isinstance(v, str) and 0 < len(v) < 500) or (k == "mail" and v is True)}
+            if c.get("url") and not re.match(r"^https?://", c["url"]):
+                raise bad(400, "주소(url)는 http 로 시작해야 해요.")
+            kw["checks"] = c or None
+        if "project" in d:
+            p = d["project"] if isinstance(d["project"], str) and d["project"].strip() else None
+            if p:
+                import dispatch
+                if not dispatch.project_row(store, p.strip()):
+                    raise bad(404, "그 프로젝트는 없어요.")
+            kw["project"] = p.strip() if p else None
+        return sch.extend(sid, **kw) if kw else None
+
+    def r_runs(h, qs, sid):   # 486
+        if not sch.row(sid):
+            raise bad(404, "그 예약은 없어요.")
+        items = sch.runs(int(sid))   # workmore 의 GET /schedule/:id/runs 꼴(id·runs·count·max_runs…)에 일 상태·됐음/안 됨을 더함
+        out = {"id": int(sid), "runs": items, "items": items, "count": len(items), "retry": "POST /schedule/%d/run" % int(sid)}
+        try:
+            import workmore
+            workmore.decor(out, sch._more(sid))
+        except Exception as _oops_e:
+            oops.note(_oops_e)
+        return out
+
+    def r_why(h, qs, sid):   # 488
+        if not sch.row(sid):
+            raise bad(404, "그 예약은 없어요.")
+        return sch.why_not(int(sid))
+
+    def r_mac(h, qs):   # 491
+        return {"items": mac_list()}
+
+    def r_mac_act(h, qs):
+        d = h.body()
+        try:
+            return mac_act(str(d.get("label") or ""), str(d.get("action") or ""))
+        except ValueError as e:
+            raise bad(400, str(e))
+        except LookupError as e:
+            raise bad(404, str(e))
+        except PermissionError as e:
+            raise bad(403, str(e))
+
+    def _why_cmd(t):
+        m = _C_WHY.match(t)
+        return sch.why_not(int(m.group(1)))["say"] if m else None
+    sch.commands.append(_why_cmd)
+
+    def _job_pub(out, j, *a, **k):   # 487 일 머리 "3번 예약 · 매일 오전 7시"
+        if isinstance(out, dict) and isinstance(j, dict):
+            sid = sch.sid_of_job(j.get("id")) or sch.sid_of_job(j.get("parent"))
+            r = sch.row(sid) if sid else None
+            if r:
+                out["sched"] = {"id": sid, "say": "%d번 예약 · %s" % (sid, r["say"])}
+        return out
+    hooks.post(store, "job_public", _job_pub, by="schedule")
+    try:
+        import dispatch
+
+        def _thr_pub(out, _st, t=None, *a, **k):   # 487 줄 머리 (dispatch.thread_public(store, t))
+            got = sch.by_thread().get((t or {}).get("id")) if isinstance(out, dict) else None
+            if got:
+                out["sched"] = got
+            return out
+        hooks.post(dispatch, "thread_public", _thr_pub, by="schedule")
+    except Exception as _oops_e:
+        oops.note(_oops_e)
+    routes += [(r"/schedule/mac", "GET", r_mac), (r"/schedule/mac", "POST", r_mac_act),
+               (r"/schedule/(\d+)/runs", "GET", r_runs), (r"/schedule/(\d+)/why", "GET", r_why)]   # sched2-1211
     routes += [(r"/schedule", "GET", r_list), (r"/schedule", "POST", r_new),
                (r"/schedule/(\d+)/(cancel|pause|resume|run)", "POST", r_act), (r"/schedule/(\d+)", "POST", r_edit)]
     try:

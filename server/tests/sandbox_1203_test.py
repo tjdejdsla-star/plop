@@ -22,15 +22,15 @@ def check(name, cond):
 
 T = tempfile.mkdtemp(prefix="sbx-")
 WORK = os.path.join(T, "Work")
-LIVE = os.path.join(WORK, "작업실", "projects", "hub")
-WS = os.path.join(WORK, "작업실", "projects", "plop-고치기사본", "9", "hub")
-for d in (LIVE, WS, os.path.join(WORK, "작업실", "projects", "hub-ios"), os.path.join(WORK, ".claude")):
+LIVE = os.path.join(WORK, "_AI작업실", "projects", "hub")
+WS = os.path.join(WORK, "_AI작업실", "projects", "plop-고치기사본", "9", "hub")
+for d in (LIVE, WS, os.path.join(WORK, "_AI작업실", "projects", "hub-ios"), os.path.join(WORK, ".claude")):
     os.makedirs(d, exist_ok=True)
 with open(os.path.join(WORK, ".claude", "settings.json"), "w") as f:
     json.dump({"permissions": {"allow": ["WebSearch"], "deny": ["Bash(rm:*)"]}}, f)
 
-R = J.write_roots(WS, 9, WORK, "작업실/drafts", "_정리대기", LIVE, app=False, c={})
-RA = J.write_roots(WS, 9, WORK, "작업실/drafts", "_정리대기", LIVE, app=True, c={})
+R = J.write_roots(WS, 9, WORK, "_AI작업실/drafts", "_정리대기", LIVE, app=False, c={})
+RA = J.write_roots(WS, 9, WORK, "_AI작업실/drafts", "_정리대기", LIVE, app=True, c={})
 real = os.path.realpath
 check("사본이 첫 자리", R[0] == real(WS))
 check("사진 자리 두 꼴", any(r.endswith("플롭-9") for r in R) and any(r.endswith("플롭-9-*") for r in R))
@@ -55,7 +55,7 @@ check("합치기: deny 더함", m["permissions"]["deny"][0] == "X" and "Bash(rm:
 check("합치기: None", json.loads(J.merge(None, s))["sandbox"]["enabled"] is True)
 check("합치기: 깨진 글", json.loads(J.merge("{oops", s))["sandbox"]["enabled"] is True)
 
-D = os.path.join(WORK, "작업실", "drafts")
+D = os.path.join(WORK, "_AI작업실", "drafts")
 cases = [
     ("xcodebuild -scheme X build 2>&1 | tail -20", True),
     ("timeout 120 xcodebuild test 2>&1 | grep -E 'FAIL|PASS' | head", True),
@@ -88,7 +88,7 @@ check("켜기 기본", J.on("fix", c={}) and not J.on("fix", c={"off": True}) an
 os.environ["HUB_JOB_SANDBOX"] = "0"
 check("환경 변수로 끔", not J.on("fix", c={}))
 del os.environ["HUB_JOB_SANDBOX"]
-p = J.plan({"title": "plop 웹 고치기"}, WS, 9, WORK, "작업실/drafts", "_정리대기", LIVE, c={})
+p = J.plan({"title": "plop 웹 고치기"}, WS, 9, WORK, "_AI작업실/drafts", "_정리대기", LIVE, c={})
 check("plan 꼴", p["cwd"] == os.path.dirname(WS) and p["ws"] == WS and p["settings"]["sandbox"]["filesystem"]["denyWrite"][0].endswith("/9/base") and p["roots"] == R and "샌드박스" in p["note"] and p["settings"]["sandbox"]["enabled"])
 
 # approve.py 의 거르기

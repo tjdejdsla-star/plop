@@ -1,9 +1,12 @@
 # -*- coding: utf-8 -*-
 """플롭 상태 저장소 (SQLite). 서버를 껐다 켜도 남는다."""
 from __future__ import annotations
+import app_receipts
 import oops  # c1-1210
+import codex_display
 import json, os, re, sqlite3, threading, time
 import hooks
+from resultguard import ResultGuard
 from datetime import datetime, timedelta
 try:
     import voice as _voice   # voice-1203: plop 이 쓰는 글의 목소리(이름 plop, 해요체)를 한곳에서. 없으면 예전 글 그대로
@@ -24,7 +27,7 @@ def _voiced(s, polite=True):
 STEPS = ["받음", "정리", "작업", "검토", "끝"]
 # a3-1210: 일(jobs.status) 상태 낱말은 이것뿐. 새 낱말이 필요하면 여기에 먼저 더하고 화면·앱도 함께 고친다.
 JOB_STATUSES = ("planning", "queued", "running", "done", "failed", "canceled")
-# 참고(검사는 안 함): 확인 카드 asks.status, 할 일 mine.status, 예약 sched.status
+# 참고(검사는 안 함): 확인 카드 asks.status, 확인할 것 mine.status, 예약 sched.status
 ASK_STATUSES = ("pending", "allowed", "denied", "expired", "answered")
 MINE_STATUSES = ("open", "done", "dropped", "handed")
 
@@ -47,6 +50,8 @@ CREATE TABLE IF NOT EXISTS asks(
   id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER, kind TEXT, title TEXT, what TEXT, frm TEXT,
   mac INTEGER DEFAULT 0, status TEXT DEFAULT 'pending', tool_name TEXT, tool_input TEXT, note TEXT,
   blocking INTEGER DEFAULT 1, created REAL, decided REAL, expires REAL);
+-- State and thread lookups read a small, id-ordered set many times per refresh.
+CREATE INDEX IF NOT EXISTS asks_pending ON asks(status) WHERE status='pending';
 CREATE TABLE IF NOT EXISTS runs(
   id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER, kind TEXT, started REAL, finished REAL,
   input_tokens INTEGER DEFAULT 0, output_tokens INTEGER DEFAULT 0, cache_read INTEGER DEFAULT 0,
@@ -67,12 +72,103 @@ CREATE TABLE IF NOT EXISTS limit_log(id INTEGER PRIMARY KEY AUTOINCREMENT, at RE
 CREATE INDEX IF NOT EXISTS limit_log_kind ON limit_log(kind, at);
 CREATE TABLE IF NOT EXISTS feedback(id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT, src TEXT, status TEXT DEFAULT 'new', note TEXT, created REAL, updated REAL);
 CREATE TABLE IF NOT EXISTS today(agent TEXT, day TEXT, data TEXT, at REAL, PRIMARY KEY(agent, day));
+CREATE TABLE IF NOT EXISTS tool_calls(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER, step_idx INTEGER, step_title TEXT,
+  engine TEXT, model TEXT, call_id TEXT, tool TEXT, input TEXT, file_path TEXT,
+  ok INTEGER, result TEXT, started REAL, finished REAL, duration_ms INTEGER DEFAULT 0);
+CREATE INDEX IF NOT EXISTS tool_calls_job ON tool_calls(job_id, id);
+CREATE INDEX IF NOT EXISTS tool_calls_started ON tool_calls(started);
 """
+
+_TRACE_SECRET_KEY = re.compile(r"(?i)(?:api[_-]?key|token|secret|password|passwd|authorization|cookie|private[_-]?key|credential|session[_-]?key)")
+_TRACE_SECRET_RE = re.compile(
+    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----"
+    r"|sk-(?:ant-|proj-)?[A-Za-z0-9_\-]{12,}"
+    r"|gh[pousr]_[A-Za-z0-9]{20,}"
+    r"|AIza[0-9A-Za-z_\-]{20,}"
+    r"|xox[abpr]-[A-Za-z0-9\-]{10,}"
+    r"|eyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}"
+    r"|(?i:(?:bearer|basic)\s+)[A-Za-z0-9._\-+/=]{12,}"
+    r"|(?i:[\"\']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|plop[_-]?token|hub[_-]?token|token|secret|password|passwd|authorization|cookie|private[_-]?key)[\"\']?\s*[=:]\s*[\"\']?)[^\s\"',;}{]{6,}"
+)
+
+
+def scrub_trace(s, limit=0):
+    """도구 호출 로그(plopfix-659): API 키·토큰·비밀번호·개인키를 가리고 길이를 자른다."""
+    text = str(s or "")
+    if not text:
+        return ""
+    def _mask(m):
+        val = m.group(0)
+        eq = re.match(r"^(?i:(?:bearer|basic)\s+|[\"\']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|plop[_-]?token|hub[_-]?token|token|secret|password|passwd|authorization|cookie|private[_-]?key)[\"\']?\s*[=:]\s*[\"\']?)", val)
+        return (eq.group(0) + "[가림]") if eq else "[가림]"
+    cleaned = _TRACE_SECRET_RE.sub(_mask, text)
+    if limit and len(cleaned) > limit:
+        return cleaned[:limit - 1].rstrip() + "…"
+    return cleaned
+
+
+def _scrub_obj(obj, depth=0):
+    if depth > 3:
+        return "…"
+    if isinstance(obj, dict):
+        out = {}
+        for k, v in list(obj.items())[:20]:
+            ks = str(k)
+            if _TRACE_SECRET_KEY.search(ks):
+                out[ks] = "[가림]"
+            else:
+                out[ks] = _scrub_obj(v, depth + 1)
+        return out
+    if isinstance(obj, list):
+        return [_scrub_obj(x, depth + 1) for x in obj[:10]]
+    if isinstance(obj, str):
+        return scrub_trace(obj, 300)
+    return obj
+
+
+def _tool_file_path(tool_input):
+    if not isinstance(tool_input, dict):
+        return ""
+    for k in ("file_path", "path", "notebook_path", "target_file", "TargetFile", "AbsolutePath", "Path"):
+        v = tool_input.get(k)
+        if isinstance(v, str) and v.strip():
+            return scrub_trace(v.strip(), 300)
+    changes = tool_input.get("changes")
+    if isinstance(changes, list):
+        for ch in changes:
+            if isinstance(ch, dict) and ch.get("path"):
+                return scrub_trace(str(ch["path"]).strip(), 300)
+    return ""
+
+
+def _tool_input_summary(tool_name, tool_input, limit=600):
+    """도구 입력을 비밀값 가림 처리된 짧은 한 줄 요약으로 만든다."""
+    if tool_input is None:
+        return ""
+    if isinstance(tool_input, str):
+        return scrub_trace(" ".join(tool_input.split()), limit)
+    if isinstance(tool_input, dict):
+        safe = _scrub_obj(tool_input)
+        for k in ("command", "CommandLine", "file_path", "path", "Path", "notebook_path", "url", "Url", "query", "Query", "pattern", "description"):
+            v = safe.get(k)
+            if isinstance(v, str) and v.strip():
+                return scrub_trace(" ".join(v.split()), limit)
+        if isinstance(safe.get("changes"), list) and safe["changes"]:
+            paths = [str(x.get("path") or "") for x in safe["changes"] if isinstance(x, dict) and x.get("path")]
+            if paths:
+                return scrub_trace(", ".join(paths[:6]), limit)
+        try:
+            raw = json.dumps(safe, ensure_ascii=False, separators=(",", ":"))
+        except (TypeError, ValueError):
+            raw = str(safe)
+        return scrub_trace(raw, limit)
+    return scrub_trace(str(tool_input), limit)
 
 # 나중에 더해진 열. 옛 저장소를 열 때 없으면 붙인다.
 CARD_ALWAYS = {"read_out", "write_shop", "write_work", "command", "web", "tools", "apps"}
 ADDED = [("talk", "many", "TEXT"), ("jobs", "est", "TEXT"),  # 같이 묻기·어림: talk.many = 나란히 보일 답의 묶음 {id, n, of, label, picked?}, jobs.est = 시작 전 어림 (askmany.py, estimate.py)
-         ("mine", "job_id", "INTEGER"), ("mine", "note", "TEXT"), ("mine", "due", "TEXT"), ("asks", "sig", "TEXT"), ("asks", "cat", "TEXT"), ("asks", "why", "TEXT"), ("jobs", "engine", "TEXT"), ("jobs", "model", "TEXT"), ("jobs", "size", "TEXT"), ("jobs", "want", "TEXT"),
+         ("mine", "job_id", "INTEGER"), ("mine", "note", "TEXT"), ("mine", "due", "TEXT"), ("mine", "kind", "TEXT"), ("mine", "detail", "TEXT"), ("asks", "sig", "TEXT"), ("asks", "cat", "TEXT"), ("asks", "why", "TEXT"), ("jobs", "engine", "TEXT"), ("jobs", "model", "TEXT"), ("jobs", "size", "TEXT"), ("jobs", "want", "TEXT"),
          ("runs", "engine", "TEXT"), ("runs", "model", "TEXT"), ("talk", "engine", "TEXT"),
          ("jobs", "need", "TEXT"), ("jobs", "pick", "TEXT"), ("talk", "why", "TEXT"),  # v1.9: 부탁마다 AI 고르기
          ("jobs", "lvl", "TEXT"), ("jobs", "uses", "TEXT"), ("jobs", "rate", "INTEGER"),  # v1.10: 난이도, 꼭 필요한 것, 좋아요(1)·별로(-1)
@@ -103,15 +199,19 @@ ADDED = [("talk", "many", "TEXT"), ("jobs", "est", "TEXT"),  # 같이 묻기·�
 FIX_TOPIC = "플롭 고치기"
 
 
+NEWS = 6   # 828: 소식 등급. 번호는 순서가 아니라 이름이다(5 조용한 보고보다 덜 중요하다는 뜻이 아님)
+
+
 def msg_level(kind, waiting, quiet, level=None):
-    """플롭-246 알림 등급(설계 플롭-242 1장): 1 답 기다림 · 2 때 됨 · 3 문제 · 4 끝남 · 5 조용한 보고."""
+    """플롭-246 알림 등급(설계 플롭-242 1장): 1 답 기다림 · 2 때 됨 · 3 문제 · 4 끝남 · 5 조용한 보고 · 6 소식.
+    828: 등급 없이 온 말(아침 소식·안내 같은 info)은 끝남(4)이 아니라 소식(6)이다. 끝남은 report(보고·밖 AI 끝남)만."""
     if waiting:
         return 1
-    if level in (1, 2, 3, 4, 5):
+    if level in (1, 2, 3, 4, 5, NEWS):
         return level
     if quiet:
         return 5
-    return 3 if kind == "alert" else 4
+    return 3 if kind == "alert" else 4 if kind == "report" else NEWS
 
 
 def topic_of(given, known=(), text=""):
@@ -126,7 +226,7 @@ def topic_of(given, known=(), text=""):
     return max(hit, key=lambda k: len(key(k))) if hit else None
 
 
-_TALK_ATT_RE = re.compile(r"(?:^|\r?\n\r?\n?)\[첨부\]\r?\n(- (?:사진: |음성: |문서: |영상 )[\s\S]*)$")
+_TALK_ATT_RE = re.compile(r"(?:^|\r?\n\r?\n?)\[첨부\]\r?\n(- (?:사진: |음성: |문서: |영상[: ])[\s\S]*)$")
 _TALK_PIC_RE = re.compile(r"^- 사진: .*?[/\\]첨부[/\\](\d{4}-\d{2}-\d{2})[/\\](\d{6}-\d+(?:-\d+)?\.(?:jpg|png|webp|gif))\s*$", re.M)
 
 
@@ -134,6 +234,27 @@ def talk_pics(text):
     """[첨부] 덩어리에서 server.save_files 가 저장한 사진만 골라 ["날짜/파일이름", ...] 으로 돌려준다."""
     m = _TALK_ATT_RE.search(str(text or ""))
     return ["%s/%s" % p for p in _TALK_PIC_RE.findall(m.group(1))] if m else []
+
+
+_VIDEO_LINE = re.compile(
+    r"^- 영상[^\r\n]*?[/\\]첨부[/\\](\d{4}-\d{2}-\d{2})[/\\](\d{6}-\d+(?:-\d+)?)"
+    r"(?:-영상기록\.md|\.(mp4|mov|m4v))\s*$", re.M)
+
+
+def talk_videos(raw):
+    """같은 말의 기록 번호로만 연결한다. 예전 장면을 재생 가능한 영상으로 표시하지 않는다."""
+    import config
+    videos = []
+    for day, stem, ext in _VIDEO_LINE.findall(raw)[:10]:
+        base = os.path.join(config.workshop_dir(), "첨부", day, stem)
+        url = "/att/%s/%s" % (day, stem)
+        frames = [url + "-frame-%d.jpg" % i for i in range(1, 5)
+                  if os.path.isfile(base + "-장면-%d.jpg" % i)]
+        files = [ext] if ext else ["mp4", "mov", "m4v"]
+        playable = [url + "." + e for e in files if os.path.isfile(base + "." + e)]
+        if frames or len(playable) == 1:
+            videos.append({"frames": frames, "url": playable[0] if len(playable) == 1 else None})
+    return videos
 
 
 def split_talk_att(text):
@@ -211,6 +332,7 @@ def _pick(v):
 
 
 # plopfix-334: 같은 data 폴더에 서버는 하나만. 둘이 켜지거나 다른 프로그램이 Store 를 만들면 _recover 가 하는 중인 일을 줄로 되돌렸다.
+UNSURE_KIND = "전송 확인"   # 플롭-798: 보내던 중에 꺼진 바깥 행동을 확인하는 카드 (답하기 전까지 그 일은 줄에서 멈춤)
 RECOVER_AGAIN = "서버가 다시 켜져서 멈췄던 일이다. 이미 한 것(만든 파일, 보낸 것, 올린 것)은 다시 하지 말고, 하던 데서 이어서 끝까지 해 줘."
 
 
@@ -346,6 +468,7 @@ class Store:
         """owner: 서버 자리(lock_server)를 잡은 서버가 만든다는 표시. 서버가 켜져 있는 data 를 다른 프로그램이 열 때는 하던 일을 되돌리지 않는다."""
         os.makedirs(os.path.dirname(path), exist_ok=True)
         self.data_dir = os.path.dirname(os.path.abspath(path))
+        self._tool_pruned = 0.0
         self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
@@ -376,8 +499,12 @@ class Store:
         self.notice_fn = None   # notice.py 가 채움: 알림 설정과 아이폰 푸시 상태 (플롭-246)
         self.emitters = []    # (event, data) 를 화면으로 바로 보내는 통로
         self.hooks = hooks.known("STORE", hooks.table(("state", "finish_job")))   # 조각이 끼어드는 자리 (hooks.py)
+        self.result_guard = ResultGuard(self.data_dir, bool(self.get("storage_build_hold")))
         if owner or not server_alive(os.path.dirname(path)):
+            self.result_guard.restore(self)
             self._recover()
+        if owner:
+            self.result_guard.prepare()
 
     # ---- 기본 도구
     def q(self, sql, args=()):
@@ -456,11 +583,27 @@ class Store:
 
     def talk_list(self, n=30):
         out = []
-        for r in reversed(self.q("SELECT * FROM talk ORDER BY id DESC LIMIT ?", (n,))):
+        rows = self.q("SELECT * FROM talk ORDER BY id DESC LIMIT ?", (n,))
+        from thread_read import select_ids
+        try:
+            links = {r["ref"]: {"id": r["id"], "title": r["title"] or "", "project": r["project"] or None}
+                     for r in select_ids(self, """
+                         SELECT i.ref,t.id,t.title,t.project FROM thread_items i JOIN threads t ON t.id=i.thread
+                         WHERE i.kind='talk' AND i.ref IN ({ids})
+                     """, (r["id"] for r in rows))}
+        except sqlite3.OperationalError:
+            links = {}
+        for r in reversed(rows):
             t = datetime.fromtimestamp(r["at"])
             txt = r["text"]
             att = r["att"] if "att" in r.keys() else None
+            raw = ""
             if r["role"] == "me":
+                match = _TALK_ATT_RE.search(txt or "")
+                if match:
+                    raw = match.group(1)
+                if isinstance(att, str) and _TALK_ATT_RE.match("[첨부]\n" + att):
+                    raw, att = att, split_talk_att("글\n\n[첨부]\n" + att)[1]
                 txt, auto_att = split_talk_att(txt)
                 att = att or auto_att or None
             d = {"id": r["id"], "role": r["role"], "text": txt, "at": t.strftime("%H:%M"), "day": t.strftime("%Y-%m-%d"), "done": bool(r["done"])}
@@ -470,8 +613,6 @@ class Store:
                 pics = json.loads(r["pics"]) if "pics" in r.keys() and r["pics"] else []
             except ValueError:
                 pics = []
-            if pics:
-                d["pics"] = ["/att/" + p for p in pics]
             if r["failed"]:
                 d["failed"] = True
             if r["engine"]:
@@ -487,12 +628,26 @@ class Store:
                 try:
                     ex_d = json.loads(r["extra"])   # v1.12: {"find": {...}} 찾은 것과 좁히는 단추, {"quick": {...}} 가벼운 일
                     if isinstance(ex_d, dict) and "_att_raw" in ex_d:
+                        raw = ex_d["_att_raw"] if isinstance(ex_d["_att_raw"], str) else raw
                         ex_d = {k: v for k, v in ex_d.items() if k != "_att_raw"}
                     if ex_d:
                         d["extra"] = ex_d
                 except (ValueError, TypeError):
                     pass
-            th = self.talk_thread(r["id"], d.get("extra"))
+            if r["role"] == "me":
+                paths = list(pics) if isinstance(pics, list) else []
+                if raw:
+                    paths.extend(talk_pics("[첨부]\n" + raw))
+                    videos = talk_videos(raw)
+                    if videos:
+                        d["videos"] = videos
+                paths = dict.fromkeys(p for p in paths if isinstance(p, str) and re.fullmatch(
+                    r"\d{4}-\d{2}-\d{2}/\d{6}-\d+(?:-\d+)?\.(?:jpg|png|webp|gif)", p))
+                if paths:
+                    d["pics"] = ["/att/" + p for p in paths]
+            th = links.get(r["id"])
+            if not th and isinstance(d.get("extra"), dict):
+                th = self.talk_thread(r["id"], d["extra"])
             if th:
                 d["thread"] = th
             out.append(d)
@@ -554,6 +709,20 @@ class Store:
         self.x("UPDATE asks SET status='expired', decided=? WHERE status='pending' AND blocking=1 AND IFNULL(kind,'')!='시작 전'" +
                (" AND IFNULL(job_id,0) NOT IN (%s)" % ",".join(str(int(k)) for k in adopt) if adopt else ""), (now,))   # 이어받는 일의 확인 카드는 그대로
         self.x("UPDATE talk SET done=1, failed=1, text=CASE WHEN text='' THEN '서버가 다시 켜져서 답이 끊겼어요. 다시 물어봐 주세요.' ELSE text END WHERE done=0")
+        # 플롭-798: 보내던 중에 꺼진 바깥 행동(Gmail·Drive, 알림, Mac 앱 조작)이 있으면 보냈는지 모르니, 확인 카드에 답할 때까지 줄에서 붙잡는다.
+        try:
+            import direct
+            unsure = direct.unsure_jobs()
+        except Exception:
+            unsure = {}
+        for jid, labels in unsure.items():
+            if not self.q("SELECT 1 FROM jobs WHERE id=? AND status='queued'", (jid,)):
+                continue
+            self.add_ask(UNSURE_KIND, "확인 못 한 전송이 있어요", "멈추기 전에 보내던 것: %s\n" % ", ".join(labels) +
+                         "보냈는지 Gmail·Drive나 해당 앱에서 먼저 확인해 주세요. 확인하지 않고 이어 가면 같은 것을 또 보낼 수 있어요.",
+                         "plop", job_id=jid, blocking=True, timeout=None,
+                         why="서버가 꺼지기 직전에 보내던 것이라 보냈는지 알 수 없어요.",
+                         more={"say": "확인 못 한 전송이 있어요", "yes_label": "확인했고 이어하기", "no_label": "그만두기"})
 
     # ---- kv
     def get(self, k, default=None):
@@ -574,7 +743,7 @@ class Store:
     # ---- 플롭 자체에 대한 의견 (플롭의 AI 가 처리하지 않고 모아 두었다가 만드는 쪽에서 읽어 감)
     def add_feedback(self, text, src=None, quiet=False):
         fid = self.x("INSERT INTO feedback(text,src,status,created,updated) VALUES(?,?,?,?,?)",
-                     (text.strip()[:4000], src, "new", time.time(), time.time()))
+                     (text.strip(), src, "new", time.time(), time.time()))
         if not quiet:
             self.changed()
         return fid
@@ -606,12 +775,12 @@ class Store:
             out.append(d)
         return out
 
-    # ---- 내가 할 일 (AI 가 아니라 사람이 직접 하는 일)
+    # ---- 내가 확인할 것 (끝난 일이 남긴 확인 부탁·시안 고르기). 체크하는 할 일 목록은 없다: 사람이 하는 일은 keep.py 가 일정·메모로
     def add_mine(self, title, frm=None, quiet=False, job_id=None, note=None):
         try:   # 12-03 어디서 온 제목이든 "할 일 등록" 같은 부탁 말·프로젝트 표시는 떼고 넣는다
             import rules
             tag = rules.strip_tag(title)[1]
-            if tag and not frm:   # "(프로젝트: MySite)" 는 제목 대신 어디서 왔는지로 남긴다
+            if tag and not frm:   # "(프로젝트: 여행)" 는 제목 대신 어디서 왔는지로 남긴다
                 frm = re.sub(r"^\((프로젝트|project)\s*[:：]\s*|\)$", "", tag, flags=re.I).strip() or None
             title = rules.clean_title(title) or title
         except Exception as _oops_e:
@@ -635,9 +804,11 @@ class Store:
         return True
 
     def mine_list(self):
+        import drafts
         out = []
         cut = time.time() - KEEP_MINE_DAYS * 86400
-        for r in self.q("SELECT * FROM mine WHERE status='open' OR (status='done' AND done_at>?) ORDER BY (status='done'), id DESC", (cut,)):
+        for r in self.q("SELECT * FROM mine WHERE (kind='check' OR title=?) AND (status='open' OR (status='done' AND done_at>?)) ORDER BY (status='done'), id DESC",
+                        (drafts.PICK_TITLE, cut)):
             d = {"id": "m%d" % r["id"], "title": r["title"], "done": r["status"] == "done"}
             if r["frm"]:
                 d["from"] = r["frm"]
@@ -645,11 +816,6 @@ class Store:
                 d["job"] = r["job_id"]   # 이 할 일을 남긴 일의 번호 (done[].id 와 같은 값)
             if r["note"]:
                 d["note"] = r["note"]    # 무엇을 어디서 보고 하면 되는지 한두 문장
-            if r["due"]:                 # v1.15: 말에 붙은 때 {"day": "YYYY-MM-DD", "time": "HH:MM" | null} (오늘 탭 세로 줄)
-                try:
-                    d["due"] = json.loads(r["due"])
-                except ValueError:
-                    pass
             if r["done_at"]:
                 t = datetime.fromtimestamp(r["done_at"])
                 d["at"], d["day"] = t.strftime("%H:%M"), t.strftime("%Y-%m-%d")
@@ -676,15 +842,17 @@ class Store:
 
     def job(self, jid):
         r = self.q("SELECT * FROM jobs WHERE id=?", (jid,))
-        if not r:
-            return None
-        d = dict(r[0])
+        return self.decode_job(r[0]) if r else None
+
+    @staticmethod
+    def decode_job(row):
+        d = dict(row)
         d["plan"] = json.loads(d["plan"] or "[]")
         d["notes"] = json.loads(d["notes"] or "[]")
         d["pick"] = _pick(d.get("pick"))
         return d
 
-    def update_job(self, jid, quiet=False, **f):
+    def update_job(self, jid, quiet=False, *, expected_status=None, expected_started=None, **f):
         if not f:
             return
         for k in ("summary", "error"):   # voice-1203: 사람에게 보이는 한 줄
@@ -697,7 +865,15 @@ class Store:
         if isinstance(f.get("pick"), dict):
             f["pick"] = json.dumps(f["pick"], ensure_ascii=False)
         cols = ",".join("%s=?" % k for k in f)
-        self.x("UPDATE jobs SET %s WHERE id=?" % cols, tuple(f.values()) + (jid,))
+        sql = "UPDATE jobs SET %s WHERE id=?" % cols
+        args = tuple(f.values()) + (jid,)
+        if expected_started is not None:
+            sql += " AND started=?"
+            args += (expected_started,)
+        if expected_status is None:
+            self.x(sql, args)
+        elif not self.db.execute(sql + " AND status=?", args + (expected_status,)).rowcount:
+            return
         if not quiet:
             self.changed()
         if f.get("status") == "failed" and self.notify_fns:
@@ -747,23 +923,61 @@ class Store:
             ch = hooks.run_pre(reg, "finish_job", {"summary": summary, "path": path, "result_text": result_text}, jid)
             summary, path, result_text = ch["summary"], ch["path"], ch["result_text"]
         out = self._finish_core(jid, summary, path, result_text)
+        if out is False:  # 취소 또는 다른 차례가 먼저 처리했다.
+            return
         if reg["finish_job"]["post"]:
             hooks.run_post(reg, "finish_job", out, jid, summary, path, result_text)
         return out
 
     def _finish_core(self, jid, summary, path, result_text=None):
         j = self.job(jid)
-        if not j:
-            return
+        if not j or j["status"] in ("done", "canceled"):
+            return False
         summary = _voiced(summary)   # voice-1203: 끝낸 일 목록(done)에도 같은 글이 가게
         now = time.time()
-        self.update_job(jid, quiet=True, status="done", step=4, summary=summary, path=path,
-                        result_text=result_text, finished=now, error=None,
-                        plan=[dict(p, s="d") for p in j["plan"]])
-        if j.get("parent"):   # 미션은 끝난 일 목록에 따로 올리지 않는다 (프로젝트가 끝날 때 한 번 올린다)
-            self.changed()
-            return
-        self.add_done(j["title"], j["cat"], path, summary, job_id=jid, topic=j.get("topic"))
+        done_plan = []
+        for p in j["plan"]:
+            if not isinstance(p, dict):
+                done_plan.append(p)
+                continue
+            sp = dict(p, s="d")
+            if not sp.get("finished"):
+                sp["finished"] = now
+                if isinstance(sp.get("started"), (int, float)):
+                    sp["dur_ms"] = int(max(0.0, now - sp["started"]) * 1000)
+            done_plan.append(sp)
+        item = dict(kind="finish", id=jid, started=j["started"], status=j["status"], summary=summary,
+                    path=path, result_text=result_text, plan=done_plan, finished=now)
+        if not self.result_guard.save(self, item, lambda: self._commit_finished(item)):
+            return False
+        self.changed()
+        if not j.get("parent"):
+            self._notify_done(j["title"], j["cat"], path, summary, jid)
+
+    def _commit_finished(self, item):
+        """완료 상태와 읽지 않은 결과를 함께 기록한다. 알림과 외부 동작은 잠금 밖에서 한 번만."""
+        jid = item["id"]
+        with self.lock:
+            self.db.execute("SAVEPOINT finish_result")
+            try:
+                row = self.db.execute(
+                    "UPDATE jobs SET status='done',step=4,summary=?,path=?,result_text=?,finished=?,error=NULL,plan=? "
+                    "WHERE id=? AND status=? AND started IS ?",
+                    (item["summary"], item["path"], item["result_text"], item["finished"],
+                     json.dumps(item["plan"], ensure_ascii=False), jid, item["status"], item["started"]))
+                if row.rowcount:
+                    j = self.db.execute("SELECT parent,title,cat,topic FROM jobs WHERE id=?", (jid,)).fetchone()
+                    if not j["parent"]:
+                        self._insert_done(j["title"], j["cat"], item["path"], item["summary"],
+                                          jid, j["topic"], item["finished"])
+                self.db.execute("RELEASE finish_result")
+                return bool(row.rowcount)
+            except BaseException:
+                # SQLITE_FULL은 트랜잭션 자체를 이미 되돌렸을 수 있다.
+                if self.db.in_transaction:
+                    self.db.execute("ROLLBACK TO finish_result")
+                    self.db.execute("RELEASE finish_result")
+                raise
 
     @staticmethod
     def followup_label(text, default="이어서 작업하기"):
@@ -875,27 +1089,29 @@ class Store:
             p["s"] = "d"
         return plan
 
+    @staticmethod
+    def decode_child(row):
+        d = dict(row)
+        d["plan"] = json.loads(d["plan"] or "[]")
+        d["pick"] = _pick(d.get("pick"))
+        return d
+
     def children(self, pid):
         """프로젝트에 딸린 미션과 검토 (만든 순서대로)."""
-        out = []
-        for r in self.q("SELECT * FROM jobs WHERE parent=? ORDER BY id", (pid,)):
-            d = dict(r)
-            d["plan"] = json.loads(d["plan"] or "[]")
-            d["pick"] = _pick(d.get("pick"))
-            out.append(d)
-        return out
+        return [self.decode_child(r) for r in self.q("SELECT * FROM jobs WHERE parent=? ORDER BY id", (pid,))]
 
-    def missions_public(self, pid):
-        """화면용: 프로젝트의 미션 목록. s: w(기다림) c(하는 중) d(끝) f(멈춤)"""
-        waiting = set(r["job_id"] for r in self.q("SELECT job_id FROM asks WHERE status='pending' AND blocking=1"))
+    def missions_public(self, pid, children=None, waiting=None):
+        """화면용 미션 목록. 전체 상태에서는 같은 요청이 읽은 자료를 받는다."""
+        if waiting is None:
+            waiting = {r["job_id"] for r in self.q("SELECT job_id FROM asks WHERE status='pending' AND blocking=1")}
         out = []
-        for k in self.children(pid):
+        for k in self.children(pid) if children is None else children:
             if k["status"] == "canceled" and k["kind"] == "review":
                 continue
             st = {"done": "d", "running": "c", "failed": "f", "canceled": "f"}.get(k["status"], "w")
             d = {"id": k["id"], "title": k["title"], "s": st, "kind": k["kind"] or "mission",
                  "status": k["status"], "editable": k["status"] in ("planning", "queued", "failed", "canceled")}
-            pick = k["pick"] or {}
+            pick = codex_display.display_pick(k)
             if pick.get("label"):
                 d["who"] = pick["label"]
             if pick.get("why"):
@@ -976,9 +1192,15 @@ class Store:
         return list(out.values())
 
     def add_done(self, title, cat, path=None, summary=None, job_id=None, topic=None):
-        self.x("INSERT INTO done(job_id,title,cat,at,path,summary,topic,fresh) VALUES(?,?,?,?,?,?,?,1)",
-               (job_id, title, cat or "작업실", time.time(), path, summary, topic or None))
+        self._insert_done(title, cat, path, summary, job_id, topic, time.time())
         self.changed()
+        self._notify_done(title, cat, path, summary, job_id)
+
+    def _insert_done(self, title, cat, path, summary, job_id, topic, at):
+        self.x("INSERT INTO done(job_id,title,cat,at,path,summary,topic,fresh) VALUES(?,?,?,?,?,?,?,1)",
+               (job_id, title, cat or "작업실", at, path, summary, topic or None))
+
+    def _notify_done(self, title, cat, path, summary, job_id):
         self.notify("done", title, summary or "", {"path": path, "cat": cat, "id": job_id, "level": 4,
                                                    "open": "done:%d" % job_id if job_id else "today", "nid": "done-%s" % (job_id or title[:40])})
 
@@ -1010,7 +1232,9 @@ class Store:
         line = " · ".join(x for x in ["'%s' 일에서" % frm if frm and frm != "플롭" else "", (more or {}).get("say") if isinstance(more, dict) else "", does[0] if does else ""] if x)
         # 플롭-246: 잠금화면·아이폰 푸시에는 명령 원문(what) 대신 쉬운 말(say)만 쓴다
         say = (more or {}).get("say") if isinstance(more, dict) else None
-        self.notify("ask", title, (line + "\n" + what) if line else what, {"id": aid, "kind": kind, "from": frm, "level": 1, "mac": bool(mac),
+        # Keep recipients, mail bodies and draft text inside the plop review card.
+        text = title if kind in ("플롭 직접 전송", "플롭 본문 변경") else ((line + "\n" + what) if line else what)
+        self.notify("ask", title, text, {"id": aid, "kind": kind, "from": frm, "level": 1, "mac": bool(mac),
                                                                           "open": "ask:%d" % aid, "nid": "ask-%d" % aid, "say": say or ""})
         return aid
 
@@ -1026,9 +1250,10 @@ class Store:
         if isinstance(src, dict) and src.get("until"):
             self.x("UPDATE asks SET expires=? WHERE id=? AND status='pending'", (min(float(src["until"]), time.time() + seconds), aid))
 
-    def ask_job(self, job_id):
+    def ask_job(self, job_id, linked=None):
         """확인 카드에 보일 '어느 일에서': 일 번호와 이름, 지금 단계. 미션이면 속한 큰 일을 이름으로, 미션은 part 로."""
-        j = self.job(job_id) if job_id else None
+        lookup = self.job if linked is None else linked.get
+        j = lookup(job_id) if job_id else None
         if not j:
             return None
         d = {"id": j["id"], "title": j["title"] or ""}
@@ -1039,7 +1264,7 @@ class Store:
         if j.get("raw"):
             d["asked"] = " ".join(str(j["raw"]).split("\n\n아래 구분선 안은 바깥에서 들어온 글이에요")[0].split())[:120]   # 처음에 맡긴 말 그대로 (sig2-1210 바깥 신호는 첫 줄만)
         if j.get("parent"):
-            p = self.job(j["parent"])
+            p = lookup(j["parent"])
             if p:
                 d.update({"id": p["id"], "title": p["title"] or d["title"], "part": j["title"] or ""})
                 if p.get("raw"):
@@ -1055,11 +1280,28 @@ class Store:
             a = self.ask(aid)
             if not a or a["status"] != "pending":
                 return False
-            st = status or ("allowed" if allow else "denied")
-            self.x("UPDATE asks SET status=?, note=?, decided=? WHERE id=?", (st, note, time.time(), aid))
+            # 정기 만료 처리 직전에 도착해도 같은 잠금 안에서 기한을 지킨다.
+            now = time.time()
+            late = status != "expired" and a["expires"] is not None and now >= a["expires"]
+            if not late:
+                st = status or ("allowed" if allow else "denied")
+                self.x("UPDATE asks SET status=?, note=?, decided=? WHERE id=?", (st, note, now, aid))
+        if late:
+            # 정기 만료와 같은 경로를 거쳐 올리기 등 연결된 대기 상태도 정리한다.
+            self.decide(aid, False, status="expired")
+            return False
         if a["job_id"]:
             word = {"allowed": "허용", "denied": "거절", "expired": "답이 없어 자동 거절"}.get(st, st)
             self.note(a["job_id"], "확인 '%s': %s" % (a["title"], word), quiet=True)
+            if a["kind"] == UNSURE_KIND:
+                # 플롭-798: 확인 카드에 답하면 그 일의 보내던 기록을 확인 끝(acked)으로 바꾼다. 그만두기면 일도 멈춘다.
+                try:
+                    import direct
+                    direct.ack_unsure(a["job_id"])
+                except Exception:
+                    pass
+                if st == "denied":
+                    self.x("UPDATE jobs SET status='canceled' WHERE id=? AND status='queued'", (a["job_id"],))
         self.changed()
         self.notify("clear", "", "", {"nids": ["ask-%d" % aid]})   # 플롭-246: 한쪽에서 답하면 다른 기기 알림을 지운다
         return True
@@ -1102,6 +1344,93 @@ class Store:
                 u.get("cache_read", 0), u.get("cache_write", 0), u.get("cost", 0) or 0,
                 u.get("duration_ms", 0), u.get("turns", 0), u.get("gemini", 0), 1 if u.get("ok") else 0, engine, model or None))
 
+    # ---- 통합 도구 호출 로그 (plopfix-659)
+    def _prune_tool_calls(self, keep_days=30):
+        now = time.time()
+        if now - getattr(self, "_tool_pruned", 0.0) < 6 * 3600:
+            return
+        self._tool_pruned = now
+        try:
+            self.x("DELETE FROM tool_calls WHERE started < ?", (now - float(keep_days) * 86400,))
+        except Exception as _oops_e:
+            oops.note(_oops_e)
+
+    def start_tool_call(self, job_id, engine="", model="", tool="", tool_input=None, call_id="", step_idx=None, step_title="", started=None):
+        """모든 엔진 공통 도구 호출 시작 기록(비밀값 가림 포함). 행 번호를 돌려준다."""
+        now = float(started) if started is not None else time.time()
+        if step_idx is None and job_id is not None:
+            try:
+                j = self.job(job_id)
+                plan = (j or {}).get("plan") or []
+                step_idx = next((i for i, p in enumerate(plan) if isinstance(p, dict) and p.get("s") == "c"), None)
+                if step_idx is not None and not step_title:
+                    step_title = str(plan[step_idx].get("t") or "")[:80]
+            except Exception as _oops_e:
+                oops.note(_oops_e)
+        inp_txt = _tool_input_summary(tool, tool_input, limit=600)
+        fpath = _tool_file_path(tool_input)
+        rid = self.x(
+            "INSERT INTO tool_calls(job_id,step_idx,step_title,engine,model,call_id,tool,input,file_path,ok,result,started,finished,duration_ms) "
+            "VALUES(?,?,?,?,?,?,?,?,?,NULL,'',?,NULL,0)",
+            (job_id, step_idx, str(step_title or "")[:80], str(engine or ""), str(model or "") or None,
+             str(call_id or "")[:120], str(tool or "")[:80], inp_txt, fpath, now),
+        )
+        self._prune_tool_calls()
+        return rid
+
+    def finish_tool_call(self, row_id=None, job_id=None, call_id="", ok=True, result="", finished=None):
+        """열려 있는 도구 호출에 결과·성공 여부·소요 시간을 채운다."""
+        fin = float(finished) if finished is not None else time.time()
+        row = None
+        if row_id:
+            r = self.q("SELECT id, started FROM tool_calls WHERE id=?", (int(row_id),))
+            row = r[0] if r else None
+        if row is None and job_id is not None and call_id:
+            r = self.q("SELECT id, started FROM tool_calls WHERE job_id=? AND call_id=? AND finished IS NULL ORDER BY id DESC LIMIT 1",
+                       (int(job_id), str(call_id)[:120]))
+            row = r[0] if r else None
+        if row is None and job_id is not None:
+            r = self.q("SELECT id, started FROM tool_calls WHERE job_id=? AND finished IS NULL ORDER BY id DESC LIMIT 1",
+                       (int(job_id),))
+            row = r[0] if r else None
+        if row is None:
+            return False
+        started = row["started"] if isinstance(row["started"], (int, float)) else fin
+        dur_ms = int(max(0.0, fin - started) * 1000)
+        res_txt = scrub_trace(str(result or "").strip(), limit=1200)
+        self.x("UPDATE tool_calls SET ok=?, result=?, finished=?, duration_ms=? WHERE id=?",
+               (1 if ok else 0, res_txt, fin, dur_ms, row["id"]))
+        return True
+
+    def close_open_tool_calls(self, job_id, reason="실행이 중간에 끝났어요", finished=None):
+        """실행이 중단·종료될 때 닫히지 않은 도구 호출을 정리한다."""
+        if job_id is None:
+            return 0
+        fin = float(finished) if finished is not None else time.time()
+        rows = self.q("SELECT id, started FROM tool_calls WHERE job_id=? AND finished IS NULL", (int(job_id),))
+        for r in rows:
+            started = r["started"] if isinstance(r["started"], (int, float)) else fin
+            dur_ms = int(max(0.0, fin - started) * 1000)
+            self.x("UPDATE tool_calls SET ok=0, result=?, finished=?, duration_ms=? WHERE id=?",
+                   (scrub_trace(reason, 300), fin, dur_ms, r["id"]))
+        return len(rows)
+
+    def tool_calls(self, job_id, limit=200):
+        """일의 도구 호출 로그를 시간순으로 돌려준다(최근 limit 건)."""
+        lim = max(1, min(1000, int(limit or 200)))
+        rows = self.q("SELECT * FROM (SELECT * FROM tool_calls WHERE job_id=? ORDER BY id DESC LIMIT ?) ORDER BY id ASC",
+                      (int(job_id), lim))
+        out = []
+        for r in rows:
+            out.append({
+                "id": r["id"], "job_id": r["job_id"], "step_idx": r["step_idx"], "step_title": r["step_title"] or "",
+                "engine": r["engine"] or "", "model": r["model"] or "", "call_id": r["call_id"] or "",
+                "tool": r["tool"] or "", "input": r["input"] or "", "file_path": r["file_path"] or "",
+                "ok": None if r["ok"] is None else bool(r["ok"]), "result": r["result"] or "",
+                "started": r["started"], "finished": r["finished"], "duration_ms": int(r["duration_ms"] or 0),
+            })
+        return out
+
     @staticmethod
     def _same_ai_label(a, b):
         a = str(a or "").strip().lower()
@@ -1126,10 +1455,21 @@ class Store:
         meta = {k: pick[k] for k in ("engine", "model", "model_label", "effort", "effort_label") if pick.get(k)}
         if not meta:
             return steps
+        codex = "codex" in str(meta.get("engine")).lower()
+        latest = max((int(p.get("followup") or 0) for p in steps if isinstance(p, dict)), default=0) if codex else 0
         out = []
         for p in steps:
-            if not isinstance(p, dict):
+            if not isinstance(p, dict) or (latest and int(p.get("followup") or 0) < latest):
                 out.append(p)
+                continue
+            if (p.get("job_id") is None and codex
+                    and cls._same_ai_label(p.get("engine") or p.get("who"), "Codex")
+                    and not p.get("model") and p.get("model_label") in (None, "", "Codex")):
+                row = dict(meta, **p)
+                for key in ("model", "model_label"):
+                    if meta.get(key):
+                        row[key] = meta[key]
+                out.append(row)
                 continue
             if p.get("job_id") is not None or any(p.get(k) for k in ("model", "model_label", "effort", "effort_label")):
                 out.append(p)
@@ -1143,17 +1483,19 @@ class Store:
         return out
 
     # ---- 화면용 상태
-    def job_public(self, j, tproj=None):
+    def job_public(self, j, tproj=None, *, receipts=None, children=None, waiting=None):
         d = {"id": j["id"], "raw": j["raw"], "title": j["title"], "cat": j["cat"], "step": j["step"],
              "status": j.get("status") or "",
              "plan": j["plan"] if isinstance(j["plan"], list) else json.loads(j["plan"] or "[]")}
         if j.get("kind") == "project":   # 미션으로 나눈 일 (v1.11): 단계 목록이 곧 미션 목록이다. 예전 화면도 그대로 보인다.
             d["kind"] = "project"
-            ms = self.missions_public(j["id"])
+            if children is None:
+                children = self.children(j["id"])
+            ms = self.missions_public(j["id"], children, waiting)
             if ms:
                 d["missions"] = ms
                 one = [m for m in ms if m["kind"] == "mission"]
-                kid = next((k for k in self.children(j["id"]) if k["id"] == one[0]["id"]), None) if len(one) == 1 else None
+                kid = next((k for k in children if k["id"] == one[0]["id"]), None) if len(one) == 1 else None
 
                 def _mstep(m, st_val, default_who):
                     row = {"t": m["title"], "who": m.get("who", default_who), "s": st_val,
@@ -1166,11 +1508,11 @@ class Store:
                 if j.get("followup"):   # 끝난 뒤 이어서 시킨 말을 하는 중이면 그 일의 단계를 보인다
                     pass
                 elif kid:   # 나누지 않고 검토만 붙인 일: 그 일의 단계를 그대로 보이고 검토를 한 줄 더한다
-                    d["plan"] = self._fill_step_meta(list(kid["plan"]), _pick(kid.get("pick"))) + [_mstep(m, m["s"] if m["s"] != "f" else "w", "다른 AI") for m in ms if m["kind"] == "review"]
+                    d["plan"] = self._fill_step_meta(list(kid["plan"]), codex_display.display_pick(kid)) + [_mstep(m, m["s"] if m["s"] != "f" else "w", "다른 AI") for m in ms if m["kind"] == "review"]
                 else:
                     d["plan"] = [_mstep(m, m["s"] if m["s"] != "f" else "c", "AI") for m in ms]
                 if kid and not j.get("pick"):   # 누가 맡았는지는 그 일 하나의 것을 그대로 보인다
-                    j = dict(j, pick=kid["pick"], engine=j.get("engine") or kid.get("engine"),
+                    j = dict(j, pick=codex_display.display_pick(kid), engine=j.get("engine") or kid.get("engine"),
                              want=j.get("want") or kid.get("want"), effort=j.get("effort") or kid.get("effort"))
                 if any(m.get("waiting") for m in ms):
                     d["waiting"] = True
@@ -1203,12 +1545,14 @@ class Store:
                 d["topic"] = tproj[j["id"]]
             else:
                 d.pop("topic", None)
-        if j.get("status") == "running":   # plopcheck-1201: 지금 하는 것 한 줄 (화면 "작업" 대신)
+        if j.get("status") in ("running", "planning"):   # plopcheck-1201 · plopfix-661: 작업·준비 단계의 지금 하는 것 한 줄
             try:
                 import dispatch
                 p = dispatch.job_process(j, n=1)
                 if p:
                     d["now"] = p[-1]
+                elif j.get("status") == "planning":
+                    d["now"] = dispatch.NOW_PLANNING
             except Exception as _oops_e:
                 oops.note(_oops_e)
         rep = _report_full(j.get("report"))
@@ -1223,13 +1567,21 @@ class Store:
         ho = _pick(j.get("handoff"))
         if ho:
             d["handoff"] = ho   # handoff-1203 끊겨서 다른 AI 가 넘김 파일로 이어받은 기록
-        pick = _pick(j.get("pick"))
+        pick = codex_display.display_pick(j)
+        if j.get("status") == "running" and "codex" in str(pick.get("engine")).lower():
+            d["now"] = codex_display.progress(pick["model_label"], d.get("now"))
         if pick:  # 이 일을 맡은(맡을) AI 와 그 까닭 한 줄 (v1.9) + 모델·노력 (1.16.3, plopfix-317)
             d["pick"] = {k: pick[k] for k in ("engine", "label", "why", "by", "need", "model", "model_label", "effort", "effort_label", "effort_step", "effort_of") if pick.get(k) is not None}
             if d.get("plan"):
                 d["plan"] = self._fill_step_meta(d["plan"], pick)
         if j["summary"] or j["path"]:
             d["result"] = {"summary": j["summary"] or "", "path": j["path"]}
+        if j["status"] == "done":
+            rec = app_receipts.current(receipts if receipts is not None else app_receipts.records(self), j)
+            if rec:
+                d["report"] = app_receipts.project(rep, rec, detail=True)
+                d["result"] = {"summary": rec["summary"], "path": j["path"]}
+                d["app_delivery"] = app_receipts.delivery(rec)
         if j.get("rate"):
             d["rate"] = j["rate"]
         if j.get("est"):   # 시작 전 어림: 걸릴 시간과 사용 한도 (estimate.py)
@@ -1420,6 +1772,10 @@ class Store:
             sl["notes"].sort(key=lambda x: x.get("at") if isinstance(x.get("at"), (int, float)) else 0)
             merged.extend(sl["notes"])
             item = {"index": sl["index"], "notes": sl["notes"][-40:]}
+            p_row = plan[sl["index"]] if 0 <= sl["index"] < len(plan) and isinstance(plan[sl["index"]], dict) else {}
+            for tk in ("started", "finished", "dur_ms", "failed_at", "fail_reason"):
+                if p_row.get(tk) is not None:
+                    item[tk] = p_row[tk]
             for k in ("summary", "error", "body", "now", "substeps"):
                 if sl.get(k):
                     item[k] = sl[k]
@@ -1438,118 +1794,9 @@ class Store:
         return out
 
     def _state_core(self):
-        now = time.time()
+        from state_read import snapshot
         with self.lock:
-            rows = self.q("SELECT * FROM jobs WHERE parent IS NULL AND IFNULL(kind,'')!='quick' AND (status IN ('planning','queued','running','failed') OR (status='done' AND finished>?)) ORDER BY (status='done') DESC, (status='running') DESC, pos", (now - KEEP_DONE_SEC,))
-            waiting = set(r["job_id"] for r in self.q("SELECT job_id FROM asks WHERE status='pending' AND blocking=1"))
-            tproj = {}   # plopfix-311: 열린 줄에 속한 일은 그 줄의 project 를 topic 으로 내려 스레드와 작업중 표시가 절대 어긋나지 않게 한다
-            try:
-                for tr in self.q("SELECT i.ref, t.project FROM thread_items i JOIN threads t ON t.id=i.thread WHERE i.kind='job' AND t.state!='hidden'"):
-                    tproj[tr["ref"]] = tr["project"] or None
-            except sqlite3.OperationalError:
-                pass
-            try:
-                import dispatch as _disp_mod
-            except Exception:
-                _disp_mod = None
-            jobs = []
-            for r in rows:
-                d = self.job_public(dict(r), tproj=tproj)
-                if r["id"] not in tproj and d.get("topic") and _disp_mod:
-                    try:   # plopfix-312: 아직 줄에 붙기 전(planning)에도 후보·별칭 이름으로 새지 않게 정규 프로젝트로 맞춤
-                        p = _disp_mod.project_row(self, d["topic"])
-                        if p and p.get("state") == "on":
-                            d["topic"] = p["name"]
-                        elif p and p.get("state") == "maybe":
-                            d.pop("topic", None)
-                    except Exception as _oops_e:
-                        oops.note(_oops_e)
-                if r["id"] in waiting:
-                    d["waiting"] = True
-                jobs.append(d)
-            asks = []
-            for a in self.q("SELECT * FROM asks WHERE status='pending' ORDER BY id"):
-                if not a["blocking"] and a["expires"] and now >= a["expires"]:
-                    continue   # 묻던 밖 세션이 사라진 카드 (곧 정리된다)
-                d = {"id": a["id"], "kind": a["kind"], "title": a["title"], "what": a["what"], "from": a["frm"]}
-                if a["mac"]:
-                    d["mac"] = True
-                if a["sig"]:
-                    d["remember"] = True  # 허락하면 같은 종류는 다음부터 묻지 않음
-                if a["cat"]:
-                    d["cat"] = a["cat"]   # 허락 설정의 종류 (GET /permissions 의 items[].id)
-                    if a["cat"] in CARD_ALWAYS and not a["mac"]:
-                        d["can_always"] = True  # 카드에서 "이런 일은 앞으로 묻지 않기"를 보여도 되는 종류 (보내기·설치·작업 폴더 밖 고치기는 설정에서만)
-                if a["why"]:
-                    d["why"] = a["why"]   # 왜 묻는지 한 줄
-                # v1.11.3: 어느 일에서(job), AI 가 적은 까닭(say), 플롭이 읽은 것(does), 허용하면·거절하면(if_yes·if_no), 원래 명령(detail)
-                job = self.ask_job(a["job_id"])
-                if job:
-                    d["job"] = job
-                try:
-                    more = json.loads(a["more"]) if a["more"] else None
-                except (ValueError, TypeError):
-                    more = None
-                if isinstance(more, dict):
-                    for k in ("say", "does", "if_yes", "if_no", "detail"):
-                        if more.get(k):
-                            d[k] = more[k]
-                    if more.get("brief"):   # brief-523 시작 전 브리프: 다섯 줄(brief)·가까움/곁가지(side)·단추 이름(yes_label·no_label)
-                        try:
-                            import brief as _brief
-                            d.update(_brief.public(more))
-                        except Exception as _oops_e:
-                            oops.note(_oops_e)
-                    src = more.get("src")
-                    if isinstance(src, dict):   # v1.11.6: 플롭 밖에서 도는 AI 세션이 묻는 카드. 늘 직접 정한다.
-                        d["src"] = {k: src[k] for k in ("app", "label", "where", "cwd", "mode") if src.get(k)}
-                        d.pop("can_always", None)
-                        d.pop("remember", None)
-                        if src.get("until"):
-                            d["left_min"] = max(0, int((float(src["until"]) - now) // 60))
-                if a["expires"] and "src" not in d:
-                    d["left_min"] = max(0, int((a["expires"] - now) // 60))  # 이만큼 지나면 답이 없는 것으로 치고 넘어감
-                asks.append(d)
-            done = []
-            for r in self.q("SELECT d.*, j.pick jpick, j.rate jrate, j.report jreport, j.handoff jhandoff FROM done d LEFT JOIN jobs j ON j.id=d.job_id ORDER BY d.at DESC LIMIT 30"):
-                t = datetime.fromtimestamp(r["at"])
-                d = {"title": r["title"], "at": t.strftime("%H:%M"), "day": t.strftime("%Y-%m-%d"), "cat": r["cat"]}
-                if r["job_id"]:
-                    d["id"] = r["job_id"]
-                if r["path"]:
-                    d["path"] = r["path"]
-                if r["summary"]:
-                    d["summary"] = r["summary"]
-                pick = _pick(r["jpick"])
-                if pick:
-                    d["pick"] = {k: pick[k] for k in ("engine", "label", "why", "model", "model_label", "effort", "effort_label", "effort_step", "effort_of") if pick.get(k) is not None}
-                if r["jrate"]:
-                    d["rate"] = r["jrate"]   # 좋아요 1 · 별로 -1 (v1.10)
-                if r["job_id"] and r["job_id"] in tproj:
-                    if tproj[r["job_id"]]:
-                        d["topic"] = tproj[r["job_id"]]
-                elif r["topic"]:
-                    d["topic"] = r["topic"]   # plopfix-88
-                if r["fresh"]:
-                    d["fresh"] = True   # plopfix-196: 아직 열어 보지 않았다
-
-                rep = _report_card(r["jreport"])
-                if rep:
-                    d["report"] = rep   # 1.15 끝남 카드: 한 일 한 문장 + 전과 후
-                if r["job_id"]:
-                    try:   # super-1210 슈퍼권한을 쓴 횟수 (끝난 일 줄의 표시. 쓴 곳 목록은 GET /jobs/:id 의 job.super)
-                        import superpower
-                        su = superpower.used(r["job_id"])
-                        if su:
-                            d["super"] = su
-                    except Exception as _oops_e:
-                        oops.note(_oops_e)
-                done.append(d)
-            usage = self.usage_fn(self) if self.usage_fn else {"week": None, "five": None, "gemini": 0, "days": self.done_days()}
-            talk = self.talk_list()
-            out = {"jobs": jobs, "asks": asks, "done": done, "usage": usage, "talk": talk,
-                   "mine": self.mine_list(), "worker": "idle",
-                   "msgs": self.msg_list(), "agents": self.agent_list(), "today": self.today_get(), "feedback": self.feedback_list(limit=20)}
+            out = snapshot(self, time.time())
         if self.worker_fn:
             try:
                 out["worker"] = self.worker_fn()
@@ -1583,13 +1830,22 @@ class Store:
         return out
 
     def done_days(self, n=7):
+        """한 번에 센다. 일광 절약 시간 전환일에도 종전 자정 기준 24시간 구간을 지킨다."""
         today = datetime.now().date()
-        out = []
+        starts = []
         for i in range(n - 1, -1, -1):
             d = today - timedelta(days=i)
-            a = datetime(d.year, d.month, d.day).timestamp()
-            out.append(self.q("SELECT COUNT(*) c FROM done WHERE at>=? AND at<?", (a, a + 86400))[0]["c"])
-        return out
+            starts.append(datetime(d.year, d.month, d.day).timestamp())
+        if not starts:
+            return []
+        if any(b - a != 86400 for a, b in zip(starts, starts[1:])):
+            return [self.q("SELECT COUNT(*) FROM done WHERE at>=? AND at<?", (a, a + 86400))[0][0]
+                    for a in starts]
+        counts = [0] * n
+        for day, count in self.q("SELECT CAST((at-?)/86400 AS INTEGER), COUNT(*) FROM done "
+                                 "WHERE at>=? AND at<? GROUP BY 1", (starts[0], starts[0], starts[-1] + 86400)):
+            counts[day] = count
+        return counts
 
     # ---- 메신저: 에이전트가 보내고, 사용자가 답한다
     def agent_touch(self, agent, label=None):
@@ -1645,13 +1901,24 @@ class Store:
                 r = self.q("SELECT * FROM msgs WHERE id=? AND agent=? AND dir='in'", (reply_to, agent))
                 if not r:
                     return None
+                # 같은 질문에 두 기기가 동시에 답해도 잠금 안에서 한 번만 받는다.
+                if r[0]["status"] in ("answered", "expired"):
+                    return None
                 if r[0]["status"] == "waiting":
+                    if r[0]["expires"] is not None and time.time() >= r[0]["expires"]:
+                        self.x("UPDATE msgs SET status='expired' WHERE id=?", (reply_to,))
+                        self.changed()
+                        self.notify("clear", "", "", {"nids": ["msg-%d" % int(reply_to)]})
+                        return None
                     self.x("UPDATE msgs SET status='answered' WHERE id=?", (reply_to,))
                     self.notify("clear", "", "", {"nids": ["msg-%d" % int(reply_to)]})   # 플롭-246
             mid = self.x("INSERT INTO msgs(agent,dir,kind,text,options,reply_to,status,at,read) VALUES(?,?,?,?,?,?,?,?,1)",
                          (agent, "out", "reply" if reply_to else "say", text, json.dumps(option, ensure_ascii=False) if option is not None else None,
                           reply_to, "", time.time()))
-            self.x("UPDATE msgs SET read=1 WHERE agent=? AND dir='in'", (agent,))
+            if reply_to:
+                self.x("UPDATE msgs SET read=1 WHERE id=?", (reply_to,))
+            else:
+                self.x("UPDATE msgs SET read=1 WHERE agent=? AND dir='in'", (agent,))
             self.cond.notify_all()
         self.emit("msg", self.msg_public(self.q("SELECT * FROM msgs WHERE id=?", (mid,))[0]))
         self.changed()
@@ -1697,8 +1964,10 @@ class Store:
                              "option": json.loads(r["options"]) if r["options"] else None} for r in rows]
                 self.cond.wait(min(left, 5))
 
-    def msg_read(self, agent=None):
-        if agent:
+    def msg_read(self, agent=None, *, mid=None):
+        if mid is not None:
+            self.x("UPDATE msgs SET read=1 WHERE id=? AND dir='in' AND read=0", (mid,))
+        elif agent:
             self.x("UPDATE msgs SET read=1 WHERE agent=? AND dir='in' AND read=0", (agent,))
         else:
             self.x("UPDATE msgs SET read=1 WHERE dir='in' AND read=0")
@@ -1724,7 +1993,10 @@ class Store:
         if r["reply_to"]:
             d["reply_to"] = r["reply_to"]
         if r["status"] == "waiting":
-            d["waiting"] = True
+            if r["expires"] is not None and time.time() >= r["expires"]:
+                d["status"] = "expired"
+            else:
+                d["waiting"] = True
         elif r["status"]:
             d["status"] = r["status"]
         if r["dir"] == "in" and not r["read"]:
@@ -1738,7 +2010,7 @@ class Store:
         if "quiet" in keys and r["quiet"]:
             d["quiet"] = True
         if r["dir"] == "in":   # 플롭-246: 알림 등급과 알림 이름. 앱·웹이 이 값으로 띄우는 방식을 고른다
-            d["level"] = msg_level(r["kind"], r["status"] == "waiting", d.get("quiet"), r["level"] if "level" in keys else None)
+            d["level"] = msg_level(r["kind"], bool(d.get("waiting")), d.get("quiet"), r["level"] if "level" in keys else None)
             d["nid"] = (r["nid"] if "nid" in keys else None) or "msg-%d" % r["id"]
         return d
 

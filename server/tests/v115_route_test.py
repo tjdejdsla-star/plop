@@ -11,7 +11,7 @@ tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub115-"))
 os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_CLAUDE=tmp + "/none", HUB_AGY=tmp + "/none",
                   HUB_CODEX=tmp + "/none", HUB_CARDS=os.path.join(HUB, "cards.json"), HUB_RAM_GATE="0", HUB_PROBE="0",
                   HUB_SELF_RESTART="0", HUB_SESSIONS_DIR=tmp + "/sessions", HUB_SCHED_TICK="99999")
-for d in (tmp + "/plop/작업실", tmp + "/data", tmp + "/sessions"):
+for d in (tmp + "/Work/_AI작업실", tmp + "/data", tmp + "/sessions"):
     os.makedirs(d)
 with open(tmp + "/data/config.json", "w") as f:
     json.dump({"route": {"missions": "off", "council": "off"}, "parallel": 1}, f)
@@ -44,11 +44,11 @@ class H:
 print("1. 덜 쪼개기")
 check("덧말 줄은 앞 줄에 붙는다(다만 …)", len(rules.split("앱 구조 다시 짜 줘\n다만, 웹앱도 함께 발전시켜줘")) == 1)
 check("어떻게 할지(나눠서 해 줘)는 일이 아니다", len(rules.split("메모리 아끼는 법 정리 글 써 줘. 나눠서 해 줘. 같이 논의해서 해 줘.")) == 1)
-check("예시 늘어놓기는 한 조각", len(rules.split("플롭 피드백: MySite, MyNote, 플롭 같은 내 서비스를 한 곳에 모아 줘")) == 1)
+check("예시 늘어놓기는 한 조각", len(rules.split("플롭 피드백: SHOP, 책장, 플롭 같은 내 서비스를 한 곳에 모아 줘")) == 1)
 check("주소만 있는 줄은 다음 줄과 한 조각", len(rules.split("https://www.instagram.com/reel/x\n인스타 열람 가능여부 테스트")) == 1)
 check("끝나지 않은 줄은 다음 줄과 한 조각", len(rules.split("대화 출력 대기시\n점 세개 애니메이션 적용해줘")) == 1)
-check("'한 장으로만'은 꾸밈말", len(rules.split("미술 감상 수업안 짜 줘, 한 장으로만")) == 1)
-check("두 부탁은 둘 ('주고' 뒤)", len(rules.split("수업 피피티 만들어 주고 학습지도 같이 만들어 줘")) == 2)
+check("'한 장으로만'은 꾸밈말", len(rules.split("음악 감상 모임안 짜 줘, 한 장으로만")) == 1)
+check("두 부탁은 둘 ('주고' 뒤)", len(rules.split("모임 피피티 만들어 주고 학습지도 같이 만들어 줘")) == 2)
 check("두 부탁은 둘 (줄바꿈)", len(rules.split("사진 첨부 오류 고쳐줘\n그리고 음성 녹음 길이 제한도 늘려줘")) == 2)
 
 print("2. 갈 곳")
@@ -59,7 +59,7 @@ for t in ("안녕", "안녕?", "테스트 텍스트", "집도착!", "오늘 날�
     check("대화: " + t, rules.kind(t) == "ask")
 check("요청했는데 안 움직이는디? 는 일", rules.kind("그리고 이 화면에서 점점점 애니메이션 요청했는데 안움직이는디?") == "task")
 check("찾아낼것 은 인터넷 찾기가 아니다", rules.find("글꼴 알고리즘 개선점 찾아낼것") is None)
-check("서버 로그 알아봐 줘 는 인터넷 찾기가 아니다", rules.find("mysite 서버 로그 확인해서 왜 꺼졌는지 알아봐 줘") is None)
+check("서버 로그 알아봐 줘 는 인터넷 찾기가 아니다", rules.find("shop 서버 로그 확인해서 왜 꺼졌는지 알아봐 줘") is None)
 
 check("물음 뒤 사정 붙인 말은 대화 (승인은 언제나? 금요일날 결제했는데)", rules.kind("보통 개발자 계정 승인은 언제나? 금요일날 결제했는데") == "ask" and not rules.is_mine("보통 개발자 계정 승인은 언제나? 금요일날 결제했는데"))
 check("이미 한 일은 내 할 일이 아니다", not rules.is_mine("내일 병원 예약했어") and rules.due("저번주 금요일에 결제") is None)
@@ -72,22 +72,20 @@ d = rules.due("금요일까지 서류 제출해야 함", now)
 check("금요일까지 → 그 금요일, 시각 없음", d and d["day"] == "2026-12-04" and d["time"] is None)
 check("되풀이는 할 일 때가 아니다", rules.due("매일 8시 약 먹기", now) is None)
 check("때 없는 할 일", rules.due("마트 가서 세제 사기", now) is None)
-check("3시에 책 반납 은 내 할 일", rules.is_mine("3시에 책 반납"))
-check("모레 학부모 상담 있어 는 내 할 일", rules.is_mine("모레 학부모 상담 있어"))
-check("내일 3시에 회의록 정리해 줘 는 내 할 일이 아니다", not rules.is_mine("내일 3시에 회의록 정리해 줘"))
+check("3시에 책 반납 은 사람이 하는 일", rules.is_mine("3시에 책 반납"))
+check("모레 고객 상담 있어 는 사람이 하는 일", rules.is_mine("모레 고객 상담 있어"))
+check("내일 3시에 회의록 정리해 줘 는 사람 몫이 아니다", not rules.is_mine("내일 3시에 회의록 정리해 줘"))
 
 st, w = route_eval.build()
+import schedule  # noqa: E402
+schedule.SCH = schedule.Scheduler(st, w)
 out = w.capture("내일 오후 3시에 책 반납", "hub", "auto", None, att="")
-mine = [p for p in out.get("parts") or [] if p.get("mine")]
 tom = (date.today() + timedelta(days=1)).isoformat()
-check("받기: 내 할 일로 감", out["route"]["to"] == "mine" and len(mine) == 1)
-check("받기: parts 에 due", mine and mine[0].get("due") == {"day": tom, "time": "15:00"})
-check("받기: 제목에서 때를 뗌", mine and mine[0]["title"] == "책 반납")
-sm = [m for m in st.state()["mine"] if m["id"] == mine[0]["id"]]
-check("state.mine[].due", sm and sm[0].get("due") == {"day": tom, "time": "15:00"} and sm[0]["title"] == "책 반납")
+check("받기: 일정으로 감", out["route"]["to"] == "schedule" and out["parts"] == [])
+check("받기: 날과 시각, 제목에서 때를 뗌", out["schedule"][0]["event"] == {"title": "책 반납", "day": tom, "time": "15:00"})
 
 print("4. 이번 주 맞힌 비율과 고친 말")
-w.capture("수업 활동지 만들어줘", "hub", "auto", None, att="")
+w.capture("모임 안내서 만들어줘", "hub", "auto", None, att="")
 o2 = w.capture("회의록 양식 만들어줘", "hub", "auto", None, att="")
 fn = {p: f for p, m, f in w._eval_routes}
 check("state.route.week 가 있다", isinstance(st.state().get("route", {}).get("week"), dict))
@@ -124,6 +122,9 @@ w5._choose = lambda role, req=None, size=None, want=None, cat=None, how="user", 
     [(gem, None), (cla, "sonnet")], [(gem, None), (cla, "sonnet")],
     {"engine": "gemini", "label": "Gemini", "why": "잘해서", "by": "card"})
 _tr.install(st5, w5, [], route_eval.Bad)
+# 기본은 공통 배정 결과를 따르고, 설정한 빠른 대화 선호는 그대로 동작한다.
+check("선호 미설정 시 배정 순서를 지킨다", w5._choose("talk")[0][0][0] is gem)
+_cfg.get()["talk_fast"] = "claude:sonnet"
 import route as _route  # noqa: E402
 o, _, pk = w5._choose("talk", req=_route.request("오늘 뭐 먹지", role="talk"))
 check("그냥 묻는 말은 Claude sonnet 이 먼저", o[0][0].name == "claude" and o[0][1] == "sonnet" and pk["by"] == "fast")

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""내 기능 (addons-1210, 2026-12-10 사용자: "주간 회의 요약은 내 커스텀 기능으로. plop 자체 기능으로 넣고 싶진 않아.
+"""내 기능 (addons-1210, 2026-12-10 사용자: "주간회의 요약은 내 커스텀 기능으로. plop 자체 기능으로 넣고 싶진 않아.
 이런 식으로도 plop 을 개인 에이전트로 활용할 수 있게").
 
 사람마다 자기 일에 맞춰 붙이는 작은 에이전트. plop 코드에는 '틀'만 있고, 무엇을 할지는 사용자 자료 폴더
@@ -20,13 +20,13 @@
 같은 key 는 한 번만(kv addon_done:<이름>). 정해진 때 돌다 실패하면 10분·30분·2시간 뒤 다시, 세 번 잇달아 실패하면 한 번 알린다.
 
 addon.json 예
-  {"name": "주간 회의 정리", "on": true,
+  {"name": "회의 정리", "on": true,
    "when": {"every": 1200, "hours": "7-18", "days": "1-5"},      # 또는 {"at": ["08:45", "13:00"], "days": "1-5"}
    "fetch": {"cmd": ["python3", "x.py", "fetch"], "cwd": "~/폴더", "timeout": 300},
    "ai": {"model": "opus", "effort": "high", "timeout": 900},
    "apply": {"cmd": ["python3", "x.py", "apply"], "cwd": "~/폴더", "timeout": 600},
-   "say": {"agent": "classroom", "label": "학교"},
-   "ask": ["주간 회의 정리", "주간 회의 요약"]}
+   "say": {"agent": "meeting", "label": "회의"},
+   "ask": ["회의 정리", "회의 요약"]}
   ask: plop 에 이 말이 든 짧은 부탁(물음표 없이)을 쓰면 지금 한 번 돈다. 이때 명령에는 PLOP_MANUAL=1 이 붙어
        가져오기가 '이미 한 것'도 가장 최근 것으로 돌려줄 수 있다.
   days 는 1(월)~7(일), hours 는 "7-18"(그 시각 안에서만).
@@ -591,6 +591,15 @@ def _clean_spec(d, base=None):
         out["say"] = {"label": lab} if lab else {}
     if "on" in d and isinstance(d["on"], bool):
         out["on"] = d["on"]
+    if "palette" in d:   # set2-1211(627·653)
+        pv = d.get("palette")
+        if not pv:
+            out.pop("palette", None)
+        else:
+            pv = pv if isinstance(pv, dict) else {}
+            if pv.get("key") and not norm_key(pv.get("key")):
+                raise ValueError("그 단축키는 쓸 수 없어요. ⌘ 나 ⌃ 를 함께 누르는 키로, plop 이 쓰는 키는 빼고 골라 주세요.")
+            out["palette"] = {"say": " ".join(str(pv.get("say") or "").split())[:40], "key": norm_key(pv.get("key"))}
     return out
 
 
@@ -619,15 +628,29 @@ def create(store, d):
     return public(store, get(aid))
 
 
+WARN_OUTSIDE = "plop 밖에서 온 기능이라 이 Mac 에서 명령을 돌려요 · 믿는 곳에서 받은 것만 켜 주세요"   # words3-1211
+
+
+def outside(a):
+    """trust1-1211(967): plop 에 딸리지 않았고 명령을 돌리는 기능(사용자가 받아 붙인 코드)."""
+    return not a.get("builtin") and bool(a.get("fetch") or a.get("apply") or kind(a) == "tool" or needs_of(a) == "run")
+
+
 def update(store, aid, d):
     a = get(aid)
     if not a:
         raise LookupError("그런 기능이 없어요")
+    warn = None
+    if d.get("on") is True and outside(a) and not is_on(store, a):   # 꾸러미 밖 기능을 처음 켤 때 한 번
+        seen = list(store.get("addons_warned", None) or [])
+        if aid not in seen:
+            warn = WARN_OUTSIDE
+            store.set("addons_warned", (seen + [aid])[-200:])
     keys = set(d) - {"on"}
     if keys and (a.get("fetch") or a.get("apply") or a.get("builtin") or kind(a) == "tool"):
         raise PermissionError("명령이 있는 기능은 켜고 끄기만 할 수 있어요.")
-    if keys - {"name", "prompt", "when", "ask", "links", "label"}:
-        raise PermissionError("고칠 수 없는 칸이에요: %s" % ", ".join(sorted(keys - {"name", "prompt", "when", "ask", "links", "label"})))
+    if keys - {"name", "prompt", "when", "ask", "links", "label", "palette"}:   # set2-1211 palette
+        raise PermissionError("고칠 수 없는 칸이에요: %s" % ", ".join(sorted(keys - {"name", "prompt", "when", "ask", "links", "label", "palette"})))
     if isinstance(d.get("on"), bool):
         set_on(store, aid, d["on"])
     if keys:
@@ -635,7 +658,10 @@ def update(store, aid, d):
             base = json.load(f)
         _write(aid, _clean_spec(d, base))
     _changed(store)
-    return public(store, get(aid))
+    out = public(store, get(aid))
+    if warn:
+        out["warn"] = warn
+    return out
 
 
 def delete(store, aid):
@@ -658,6 +684,64 @@ def delete(store, aid):
 
 
 # ------------------------------------------------------------ 목록·서버
+# set2-1211(627·653) 내 기능이 찾기 창에 명령 한 줄·단축키를 더함. addon.json "palette": true | {"say", "key"}
+KEY_MODS = ("cmd", "ctrl", "alt", "shift")
+KEY_ALIAS = {"command": "cmd", "⌘": "cmd", "control": "ctrl", "⌃": "ctrl", "option": "alt", "opt": "alt", "⌥": "alt", "⇧": "shift"}
+KEY_RESERVED = set(["cmd+" + k for k in "qwnkcvxzasfpthmrlo123456789"] + ["cmd+comma", "cmd+period", "cmd+slash", "cmd+shift+z",
+                    "cmd+shift+n", "cmd+shift+k", "cmd+shift+f"] + ["ctrl+" + k for k in "cvxzasfwqnk"])
+
+
+def norm_key(k):
+    """'⌘⇧M'·'Cmd+Shift+m' → 'cmd+shift+m'. ⌘ 나 ⌃ 가 없거나 plop 이 쓰는 키면 빈 글."""
+    s = str(k or "").strip().lower()
+    for sym, name in (("⌘", "cmd+"), ("⌃", "ctrl+"), ("⌥", "alt+"), ("⇧", "shift+")):
+        s = s.replace(sym, name)
+    parts = [KEY_ALIAS.get(x, x) for x in re.split(r"[+\s]+", s) if x]
+    if len(parts) < 2:
+        return ""
+    mods, last = parts[:-1], parts[-1]
+    if any(m not in KEY_MODS for m in mods) or len(set(mods)) != len(mods) or not ({"cmd", "ctrl"} & set(mods)):
+        return ""
+    if not re.match(r"^([a-z0-9]|f([1-9]|1[0-2])|comma|period|slash|semicolon|quote)$", last):
+        return ""
+    out = "+".join([m for m in KEY_MODS if m in mods] + [last])
+    return "" if out in KEY_RESERVED else out
+
+
+def palette_of(a):
+    raw = a.get("palette")
+    if not raw or a.get("error"):
+        return None
+    raw = raw if isinstance(raw, dict) else {}
+    say = " ".join(str(raw.get("say") or a.get("name") or "").split())[:40]
+    return {"id": "addon:%s" % a["id"], "say": say, "key": norm_key(raw.get("key"))} if say else None
+
+
+def palette(store):
+    """GET /palette: 찾기 창에 더할 명령(내 기능이 적은 것 + 저장한 빠른 말). 같은 키는 먼저 적은 기능만 갖는다.
+    고르면 call 의 주소로 POST."""
+    items, taken = [], {}
+    for a in load():
+        p = palette_of(a)
+        if not p:
+            continue
+        p.update(kind="addon", addon=a["id"], on=is_on(store, a), call={"path": "/addons/%s/run" % a["id"], "body": {}})
+        if p["key"]:
+            if p["key"] in taken:
+                p["key_taken"], p["key"] = taken[p["key"]], ""
+            else:
+                taken[p["key"]] = p["id"]
+        items.append(p)
+    try:
+        import quick
+        for q in quick.items()[:30]:
+            items.append({"id": "quick:%s" % q["id"], "kind": "quick", "say": " ".join(str(q.get("text") or "").split())[:60],
+                          "key": "", "project": q.get("project"), "call": {"path": "/quick/%s/run" % q["id"], "body": {}}})
+    except Exception as _oops_e:
+        oops.note(_oops_e)
+    return {"items": items, "keys": taken, "reserved": sorted(KEY_RESERVED)}
+
+
 def public(store, a):
     last = dict(store.get("addon_last:%s" % a["id"], None) or {})
     return {"id": a["id"], "name": a.get("name"), "on": is_on(store, a), "busy": a["id"] in _S["busy"],
@@ -670,8 +754,9 @@ def public(store, a):
             # memsheet-1210 표준 꼴
             "kind": kind(a), "made": "plop" if a.get("builtin") else (a.get("made") if a.get("made") in MADE else "me"),
             "made_label": MADE["plop" if a.get("builtin") else (a.get("made") if a.get("made") in MADE else "me")],
-            "builtin": bool(a.get("builtin")), "removable": not a.get("builtin"), "job": a.get("job"),
-            "use": _fill((a.get("use") or {}).get("when"), a)[:200] if kind(a) == "tool" else "", **std(a)}
+            "builtin": bool(a.get("builtin")), "removable": not a.get("builtin"), "job": a.get("job"), "outside": outside(a),
+            "use": _fill((a.get("use") or {}).get("when"), a)[:200] if kind(a) == "tool" else "",
+            "palette": palette_of(a), **std(a)}
 
 
 def _brains(store):
@@ -748,6 +833,10 @@ def install(srv):
         run_bg(store, aid, manual=True)
         return {"ok": True, "started": aid}
 
+    def r_palette(h, qs):   # set2-1211(627·653)
+        return palette(store)
+
+    srv.ROUTES += [(r"/palette", "GET", r_palette)]
     srv.ROUTES += [(r"/addons", "GET", r_list), (r"/addons", "POST", r_new), (r"/addons/([A-Za-z0-9_\-]+)", "POST", r_set),
                    (r"/addons/([A-Za-z0-9_\-]+)/run", "POST", r_run), (r"/addons/([A-Za-z0-9_\-]+)/delete", "POST", r_del)]
     if getattr(srv, "WORKER", None) is not None:

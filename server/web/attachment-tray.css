@@ -1,0 +1,79 @@
+/* Used by the home composer and the workbench shadow tree. */
+html.wd-on #attRow:not([hidden]),.app .comp .draft-media:not(:empty){
+  display:flex;flex:0 0 100%;min-width:0;max-width:100%;flex-wrap:nowrap;
+  align-items:center;gap:var(--picked-gap,12px);padding:9px 9px 5px 5px;overflow:auto hidden;overscroll-behavior-x:contain;
+  scrollbar-width:thin;scroll-snap-type:x proximity;scroll-padding-inline:22px;
+}
+html.wd-on #attRow{--chip:var(--s-fill2);--edge:var(--s-line);--text:var(--s-ink)}
+.app .draft-media{--chip:var(--pick);--edge:var(--hair);--text:var(--ink)}
+:is(#attRow,.draft-media) .picked{
+  display:flex;align-items:center;position:relative;scroll-snap-align:start;flex:none;
+  background:var(--chip);box-shadow:none;height:58px;padding:0;min-width:var(--picked-width);max-width:190px;
+  border-radius:14px;color:var(--text);gap:0;
+}
+:is(#attRow,.draft-media) .picked button{
+  display:flex;align-items:center;justify-content:center;flex:none;margin:0;
+  box-sizing:border-box;border:0;cursor:pointer;appearance:none;font:inherit;color:inherit;
+}
+:is(#attRow,.draft-media) .picked .inspect{
+  position:relative;background:transparent;height:100%;min-width:var(--picked-width);max-width:100%;
+  border-radius:inherit;gap:8px;padding:0;box-shadow:inset 0 0 0 .75px var(--edge);
+}
+:is(#attRow,.draft-media) .picked .inspect img{
+  display:block;object-fit:cover;width:var(--picked-width);height:58px;border-radius:inherit;
+}
+:is(#attRow,.draft-media) .picked .inspect span{
+  padding:0;color:inherit;max-width:none;overflow:hidden;font-size:13px;
+}
+:is(#attRow,.draft-media) .picked .inspect .picked-name{
+  display:grid;min-width:0;text-align:left;gap:2px;padding-right:18px;white-space:nowrap;line-height:1.35;
+}
+:is(#attRow,.draft-media) .picked .inspect .picked-title{display:flex;font-weight:550}
+:is(#attRow,.draft-media) .picked .inspect .picked-title>span{min-width:0;text-overflow:ellipsis}
+:is(#attRow,.draft-media) .picked .inspect .picked-meta{
+  font-size:11.5px;font-variant-numeric:tabular-nums;opacity:.72;text-overflow:ellipsis;
+}
+:is(#attRow,.draft-media) .picked .inspect .file-symbol{
+  display:flex;align-items:center;margin-left:12px;flex:none;
+}
+:is(#attRow,.draft-media) .picked .file-symbol svg{
+  position:static;display:block;width:20px;height:20px;stroke:currentColor;fill:none;
+  padding:0;background:none;color:inherit;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;
+}
+:is(#attRow,.draft-media) .picked button.remove-picked{
+  position:absolute;z-index:1;top:-8px;right:-7px;width:30px;height:30px;padding:0;
+  color:white;background:transparent;border-radius:50%;box-shadow:none;
+}
+:is(#attRow,.draft-media) .picked .remove-picked svg{
+  position:static;display:block;color:white;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;
+  box-sizing:border-box;width:21px;height:21px;padding:4px;border-radius:50%;
+  background:rgb(23 23 25/.86);box-shadow:0 0 0 1px #fff7;
+}
+:is(#attRow,.draft-media) .picked .remove-picked::before,
+:is(#attRow,.draft-media) .picked .remove-picked::after{content:none}
+:is(#attRow,.draft-media) .picked button:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+:is(#attRow,.draft-media) .picked button:disabled{opacity:.65;cursor:default}
+@media(pointer:coarse),(max-width:600px){
+  :is(#attRow,.draft-media) .picked .remove-picked::after{content:"";position:absolute;inset:-4px -1px -4px -7px}
+  :is(#attRow,.draft-media) .picked .remove-picked svg{width:24px;height:24px}
+  html.wd-on #attBtn{width:38px;height:38px;background:var(--s-fill2);color:var(--s-body)}
+  html.wd-on #attBtn::after{inset:-3px}
+}
+/* Only the side with more content fades. An end tile keeps its full hit area. */
+html.wd-on #attRow,.app .comp .draft-media{
+  container-type:inline-size;
+  --picked-width:clamp(45px,var(--photo-share,58px),58px);
+  --edge-mask:linear-gradient(to right,transparent,#000 var(--start,0px),#000 calc(100% - var(--end,0px)),transparent);
+}
+:is(#attRow,.draft-media).more-start{--start:20px}
+:is(#attRow,.draft-media).more-end{--end:20px}
+:is(#attRow,.draft-media):is(.more-start,.more-end){-webkit-mask-image:var(--edge-mask);mask-image:var(--edge-mask)}
+:is(#attRow,.draft-media) .picked:not(.img){max-width:clamp(132px,var(--file-share,55cqw),190px)}
+:is(#attRow,.draft-media) .picked.img{width:var(--picked-width)}
+html.wd-on #attBtn:disabled{opacity:.45;cursor:default}
+
+/* The home notice follows the whole composer, including multi-line drafts. */
+html.wd-on .screen.sh-tabs:not(.sh-box):has(#v-flow.on):not(:has(#askStrip.on)) #toast{
+  margin-bottom:0;
+  bottom:calc(max(var(--shb,0px) + 10px,env(safe-area-inset-bottom,0px) + 6px,var(--wd-bottom,0px) + 10px) + var(--composer-h,54px) + 12px);
+}

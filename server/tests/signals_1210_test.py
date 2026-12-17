@@ -27,8 +27,8 @@ os.makedirs(T + "/data/secrets")
 os.makedirs(T + "/Work/drafts")
 json.dump({"report_gate": {"off": True}, "next_actions": {"off": True},
            "signals": {"server": {"targets": [  # 지켜볼 서버는 설정에서 (기본은 빈 목록)
-               {"id": "mysite", "label": "MySite", "url": "http://127.0.0.1:8711/", "project": "MySite"},
-               {"id": "mynote", "label": "MyNote", "url": "http://127.0.0.1:8700/", "project": "MySite"}]}}},
+               {"id": "shop", "label": "SHOP", "url": "http://127.0.0.1:8711/", "project": "SHOP"},
+               {"id": "notebook", "label": "책장", "url": "http://127.0.0.1:8700/", "project": "SHOP"}]}}},
           open(T + "/data/config.json", "w"))
 import config  # noqa: E402
 config.reload()
@@ -74,13 +74,13 @@ signals.tick_server(st, c, ok=lambda u: up["v"])
 check("한 번 응답 없음은 아직 신호 아님", not st.q("SELECT 1 FROM signals"))
 signals.tick_server(st, c, ok=lambda u: up["v"])
 sg = [dict(r) for r in st.q("SELECT * FROM signals")]
-check("두 번 잇달아 없으면 서버마다 신호(MySite·MyNote)", len(sg) == 2 and all(s["source"] == "server" for s in sg), sg)
+check("두 번 잇달아 없으면 서버마다 신호(SHOP·책장)", len(sg) == 2 and all(s["source"] == "server" for s in sg), sg)
 s1 = sg[0]
 p = flow.phase(st, th(s1["thread"]))
 check("신호 줄은 내 차례, need.kind=signal", p["phase"] == "me" and p["need"]["kind"] == "signal", p)
 check("맡기기·괜찮아요 단추, 믿는 곳이라 '늘 맡기기' 없음", [a["id"] for a in p["need"]["acts"]] == ["go", "skip"], p["need"]["acts"])
-check("묻는 말에 서버 이름과 시각", "MySite 서버가" in p["need"]["text"] and "쯤부터" in p["need"]["text"], p["need"]["text"])
-check("줄 이름이 무엇인지 바로 보임", th(s1["thread"])["title"] == "MySite 서버 꺼짐", th(s1["thread"]))
+check("묻는 말에 서버 이름과 시각", "SHOP 서버가" in p["need"]["text"] and "쯤부터" in p["need"]["text"], p["need"]["text"])
+check("줄 이름이 무엇인지 바로 보임", th(s1["thread"])["title"] == "SHOP 서버 꺼짐", th(s1["thread"]))
 check("줄에 plop 말 한 줄", any("서버 · " in i["text"] for i in items(s1["thread"])), items(s1["thread"]))
 check("가벼운 inbox 후보에도 들어감", s1["thread"] in [r["id"] for r in flow._candidates(st)])
 d = dispatch.thread_public(st, th(s1["thread"]))
@@ -114,6 +114,10 @@ def gh(args):
     if a.startswith("user/repos"):
         now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         return [{"full_name": k, "pushed_at": now} for k in runs]
+    if a.startswith("search/"):   # sig3-1211(492) 새 종류(이슈·배정·리뷰)는 이 시험에서 없음
+        return {"items": []}
+    if "/issues" in a or a.startswith("issues?"):
+        return []
     full = a.split("repos/")[1].split("/actions")[0]
     return {"workflow_runs": runs[full]}
 
@@ -167,10 +171,10 @@ check("새 메일 신호, 목록 밖이라 믿지 않음", m["trusted"] == 0 and
 check("메일 일은 보내지 않고 초안까지만", "보내지는 않아요" in m["task"])
 signals.set_allow(st, "mail", "@school.kr")
 check("@도메인 으로 목록에 넣으면 그 도메인은 믿음", signals.trusted(st, "mail", "boss@school.kr") and not signals.trusted(st, "mail", "x@y.kr"))
-cal = {"v": [{"id": "e1", "title": "학년 회의", "start": "14:00", "where": "회의실", "organizer": "me@x"}]}
+cal = {"v": [{"id": "e1", "title": "팀 회의", "start": "14:00", "where": "사무실", "organizer": "me@x"}]}
 signals.tick_calendar(st, signals.conf(st)[0]["calendar"], ask=ask)
 cg = dict(st.q("SELECT * FROM signals WHERE source='calendar'")[0])
-check("곧 있는 일정 신호", "14:00 학년 회의" in cg["ask"] and cg["trusted"] == 1, cg)
+check("곧 있는 일정 신호", "14:00 팀 회의" in cg["ask"] and cg["trusted"] == 1, cg)
 signals.tick_calendar(st, signals.conf(st)[0]["calendar"], ask=ask)
 check("같은 일정은 한 번만", st.q("SELECT COUNT(*) c FROM signals WHERE source='calendar'")[0]["c"] == 1)
 try:

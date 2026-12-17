@@ -10,7 +10,7 @@ T = os.path.dirname(os.path.abspath(__file__))
 HERE = os.path.dirname(T)
 sys.path.insert(0, HERE)
 tmp = tempfile.mkdtemp(prefix="hub336-")
-os.makedirs(tmp + "/plop/작업실/drafts")
+os.makedirs(tmp + "/Work/_AI작업실/drafts")
 os.makedirs(tmp + "/data")
 json.dump({"roles": {"work": ["claude", "gemini"]}}, open(tmp + "/data/config.json", "w"))
 os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_CARDS=T + "/cards-test.json",
@@ -102,7 +102,10 @@ ok(4380 < left < 4480, "안내문의 '1h13m29s' 만큼 쉰다: %d초" % left)
 ok((st.get("engine_cool") or {}).get("gemini"), "쉬는 때를 적어 둔다")
 ok(worker.Worker(st, base).cool.get("gemini", 0) > time.time(), "다시 켠 뒤에도 Gemini 가 쉬는 줄 안다")
 lim = limitwatch.state(w)
-ok(lim and lim["level"] == "warn" and "Gemini 사용 한도에 닿았어요" in lim["text"] and "Claude가 대신" in lim["text"], lim)
+ok(lim and lim["level"] == "warn" and "Gemini 는 " in lim["text"] and "쯤까지 쉬어요 · Claude 가 대신 해요" in lim["text"], lim)   # tests-1211-words3
+ok(lim["short"] == "Gemini 가 한도에 닿아 Claude 가 대신 해요" and lim["by"] == "claude" and lim["by_label"] == "Claude"
+   and abs(lim["until"] - w.cool["gemini"]) < 2, lim)   # limit1-1210
+ok(limitwatch._ga_sp("로컬 모델") == "로컬 모델이" and limitwatch._ga_sp("Claude Sonnet") == "Claude Sonnet 가", "조사 띄우기")
 # 조사는 Gemini 특기라 Claude 가 대신 한 결과는 재작업 목록에 오른다 (원래 맡을 AI = 사람이 고른 Gemini)
 redo = limitwatch.listing(st)
 ok(len(redo) == 1 and redo[0]["id"] == a["id"] and redo[0]["want"].startswith("Gemini") and redo[0]["did"].startswith("Claude") and not redo[0]["ready"], redo)
@@ -146,6 +149,7 @@ ok("주의: Claude 5시간 한도가 3%밖에 남지 않아" in notes(st.job(e_i
 ok(w.active[e_id]["ideal"][0].name == "claude", "한도가 넉넉했다면 Claude 가 맡았을 일")
 lim = limitwatch.state(w)
 ok(lim and lim["key"].startswith("near:five") and "97%" in lim["text"], lim)
+ok(lim["short"] == "Claude 5시간 한도를 97% 썼어요" and lim["until"] > time.time() and "by" not in lim, lim)   # limit1-1210
 e = run(e_id)
 ok(e["status"] == "done" and e["engine"] == "gemini" and limitwatch.listing(st)[0]["id"] == e_id, "미리 넘긴 일도 재작업 목록에: %s" % e["engine"])
 st.set("limit_five", {})

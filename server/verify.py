@@ -2,18 +2,20 @@
 """verify-1203 검토 AI 가 직접 써 보고 판정한다 (하네스 추천 3번, Anthropic 하네스 글의 '평가하는 AI' 방식).
 
 예전: 검토 AI 는 읽기 도구만 받아 결과 파일과 요약을 읽고 "괜찮아 보인다"로 판정했다(큰 일에만).
-이제: 코드·화면 일은
-  1) 계획 때 나누기 AI 가 통과 기준(checks)을 1~4개 정한다 (data/verify/<번호>.json)
+이제: 독립 검토가 필요한 일은
+  1) 계획 때 통과 기준(checks)을 1~4개 정한다. 별도 계획 검토가 붙으면 그 AI 가 기준을 살펴 확정한다 (data/verify/<번호>.json)
   2) 일 AI 는 그 기준을 받아 끝내기 전에 스스로 확인하고 근거에 적는다
-  3) 일이 끝나면 새 Claude 가 macOS 샌드박스 안에서 시험·빌드·화면 찍기를 직접 돌려 기준마다 통과/안 됨/확인 못 함을 가른다
+  3) 일이 끝나면 새 Claude 가 macOS 샌드박스 안에서 관련 근거를 직접 확인해 기준마다 통과/안 됨/확인 못 함을 가른다
      (코드는 고치지 못한다: Edit·Write 없음, Bash 는 자기 상자와 화면 사진 자리에만 쓸 수 있음)
   4) 안 됨이 있으면 결과를 만든 AI 의 같은 대화로 한 번 돌려보내 고치게 하고, 다시 직접 돌려 본다
   5) 판정은 일 기록·결과 글('검토 확인:' 줄)·요약 끝(' · 직접 돌려 본 검토 통과')에 남는다
   큰 일(프로젝트)의 '다른 AI 의 검토'도 Claude 가 맡으면 같은 방식으로 돈다(다른 AI 가 맡으면 예전처럼 읽기만).
+  last-1217 가벼운 모델(Haiku·Flash·mini 등, 능력 카드 등급 3 이하)이 한 일은 쉬운 일·기준 없는 일·가벼운 부탁이어도
+  무언가 바꿨거나 코드 일이면 Opus 가 마지막에 원래 부탁대로 됐는지·다른 곳이 망가지지 않았는지 직접 확인한다.
 
 설정 data/config.json "verify": {
   "off": false,
-  "who": "code",       # code: 코드 일 가운데 무언가 고친 것(쉬운 일 빼고) · all: 코드 일 모두 · off
+  "who": "code",       # code: 바뀐 코드와 시작 전 기준이 있는 일 · all: 쉬운 코드도 포함 · off
   "model": "",         # 비우면 어려운 일 opus, 나머지 sonnet
   "effort": "high",
   "rounds": 1,         # 고치게 하고 다시 돌려 보는 횟수
@@ -89,10 +91,10 @@ def record(data_dir, jid, **kw):
 
 
 def save_plan(data_dir, jid, it):
-    """계획(나누기 AI 의 item)에 통과 기준이 있으면 남긴다. 코드 일만."""
+    """일 종류와 관계없이 계획 단계 통과 기준을 남긴다."""
     it = it or {}
     checks = clean(it.get("checks"))
-    if it.get("need") != "code" or not checks:
+    if not checks:
         return []
     record(data_dir, jid, checks=checks, by="plan", at=time.time())
     return checks
@@ -117,18 +119,26 @@ def changed(text):
     return False
 
 
-def wants(j, text, store=None, data_dir=None, c=None):
-    """끝난 일을 직접 돌려 보는 검토에 넘길까. → (넘길까, 까닭)"""
+def calibration_note():
+    """평가자 판정 흔들림을 줄이는 비식별 보정 사례. 실제 결과나 개인 자료는 넣지 않는다."""
+    return ("\n\n[판정 보정 사례]\n"
+            "- 실행으로 기준 미달이 드러난 뒤 '사소하다'고 낮춰 승인한 경우: 기준 미달로 판정한다.\n"
+            "- 핵심 흐름만 확인하고 주요 가장자리 조건을 확인하지 않은 경우: 전체 통과로 추정하지 않고 확인 못 함으로 남긴다.\n"
+            "- 기준은 충족했는데 취향이나 요청 밖의 개선만 남은 경우: 고칠 것으로 올리지 않는다.")
+
+
+def wants(j, text, store=None, data_dir=None, c=None, light=False):
+    """끝난 일을 직접 돌려 보는 검토에 넘길까. light: 가벼운 모델이 한 일. → (넘길까, 까닭)"""
     c = conf() if c is None else c
     j = j or {}
     if not on(c):
         return False, "꺼 둠"
-    if j.get("kind") in ("review", "quick", "project"):
+    if j.get("kind") in ("review", "project") or (j.get("kind") == "quick" and not light):
         return False, "검토·가벼운 일"
     if str(j.get("followup") or "").lstrip().startswith("[올리기 허락]"):
         return False, "올리기 차례"   # polish-1210 검토를 마친 것을 올리기만 하는 차례: 다시 검토·고치기를 돌리지 않는다
     has = bool(checks_for(store, data_dir, j)) if data_dir else False
-    if j.get("need") != "code" and not has:
+    if j.get("need") != "code" and not has and not (light and changed(text)):
         return False, "코드 일이 아님"
     if j.get("parent") and store is not None:   # 미션은 마지막 것(사용자에게 줄 결과물을 모으는 것)만
         try:
@@ -137,19 +147,23 @@ def wants(j, text, store=None, data_dir=None, c=None):
                 return False, "앞 미션"
         except Exception as _oops_e:
             oops.note(_oops_e)
+    if light:   # last-1217 가벼운 모델이 한 일은 쉬운 일·바뀐 것 없다는 말이어도 마지막에 확인한다
+        if not changed(text) and re.search(r"^\s*못 한 것\s*[:：]", text or "", re.M):
+            return False, "바꾼 것 없이 못 했다고 적음"   # 실제로 돌려 보니 확인할 결과가 없어 Opus 를 두 번 헛돌렸다(12-17)
+        return True, ""
     who = str(c.get("who") or "code")
     if who != "all":
-        if not changed(text):
+        if j.get("need") == "code" and not changed(text):
             return False, "바뀐 것이 없음"
-        if j.get("lvl") == "easy" and not has:
+        if j.get("need") == "code" and j.get("lvl") == "easy" and not has:
             return False, "쉬운 일"
     return True, ""
 
 
 def project_mode(j, store, data_dir, eng, c=None):
-    """큰 일의 '다른 AI 의 검토'를 직접 돌려 보는 검토로 할까 (검토를 Claude 가 맡고, 코드 일이거나 통과 기준이 있을 때)."""
+    """독립 검토를 직접 돌려 볼까 (Claude 가 맡고, 코드 일이거나 통과 기준이 있을 때)."""
     c = conf() if c is None else c
-    if not on(c) or getattr(eng, "type", "") != "claude_code" or not j or j.get("kind") != "review":
+    if not on(c) or not getattr(eng, "isolated_verify", False) or not j or j.get("kind") != "review":
         return False
     p = store.job(j["parent"]) if (store is not None and j.get("parent")) else None
     if not p:
@@ -165,6 +179,12 @@ def model_for(j, c=None):
     if c.get("model"):
         return str(c["model"])
     return "opus" if (j or {}).get("lvl") == "hard" else "sonnet"
+
+
+def strong(model):
+    """last-1217 가벼운 모델이 한 일을 확인할 모델: Opus (설정한 검토 모델이 Opus·Fable 이면 그대로)."""
+    m = str(model or "")
+    return m if re.search(r"opus|fable", m, re.I) else "opus"
 
 
 def effort(c=None):
@@ -206,8 +226,8 @@ FIX = ("다른 AI(%s)가 네 결과를 직접 돌려 보고(시험·빌드·화�
 
 # ───────────────────────── 4. 검토 AI 에게
 
-def prompt(j, checks, result_text, author, ws=None, parent=None, kids=None, work_dir=None):
-    """검토 AI 에게 줄 말. j 는 일(바로 검토) 또는 프로젝트(큰 일의 검토)."""
+def prompt(j, checks, result_text, author, ws=None, parent=None, kids=None, work_dir=None, light=""):
+    """검토 AI 에게 줄 말. j 는 일(바로 검토) 또는 프로젝트(큰 일의 검토). light: 일을 한 가벼운 모델 이름."""
     p = parent or j or {}
     out = "[검토 맡은 일] %s\n다른 AI(%s)가 아래 부탁을 처리했다. 고친 결과를 직접 돌려 보고 판정한다.\n\n[사용자가 쓴 원문]\n%s" % (
         p.get("title") or "", author or "다른 AI", p.get("raw") or "")
@@ -218,10 +238,14 @@ def prompt(j, checks, result_text, author, ws=None, parent=None, kids=None, work
     if body and " ".join(body.split()) != " ".join(str(p.get("raw") or "").split()):
         out += "\n\n[plop 이 정리한 지시 - 참고용]\n" + body[:3000]
     if checks:
-        out += "\n\n[통과 기준] (계획 때 정함. 기준마다 직접 돌려 보고 가른다)\n" + "\n".join("%d. %s" % (n + 1, x) for n, x in enumerate(checks))
+        out += "\n\n[시작 전 통과 기준] (각 기준을 근거로 판정한다)\n" + "\n".join("%d. %s" % (n + 1, x) for n, x in enumerate(checks))
     else:
-        out += ("\n\n[통과 기준] 계획 때 정한 기준이 없다. 원문을 보고 '돌려 보면 맞다/아니다가 갈리는' 기준을 2~4개 먼저 세우고(원문에 없는 요구는 넣지 않는다), "
-                "그 기준으로 판정한다.")
+        out += ("\n\n[시작 전 통과 기준] 이 예전 일에는 기준이 전달되지 않았다. 결과를 본 뒤 새 요구를 통과 조건으로 만들지 말고, "
+                "사용자가 시킨 내용과 직접 확인 가능한 증거만으로 판정한다. 확인할 근거가 없으면 통과로 추정하지 않는다.")
+    if light:
+        out += ("\n\n[마지막 확인] 이 일은 가벼운 모델(%s)이 했다. 사용자가 원문에서 바란 것이 실제로 그렇게 됐는지, "
+                "고치면서 다른 곳이 망가지거나 빠뜨린 것이 없는지 직접 돌려 보고 판정한다. 일 AI 가 '됐다'고 적은 말은 근거로 치지 않는다." % light)
+    out += calibration_note()
     if kids and len(kids) > 1:
         out += "\n\n[이 일은 미션으로 나눠 처리했다]"
         for k in kids:
@@ -253,7 +277,7 @@ def sandbox(jid, j, work_dir, drafts, trash, live, data_dir, c=None):
         roots.append(os.path.join(HOME, "Library", "Developer"))
     sc = jobsbox.conf()
     s = jobsbox.settings(roots, live, work_dir, sc, box=None)
-    # ~/Work 의 허락 규칙 Edit(작업실/**)·Write(...) 가 샌드박스 쓰기 허용으로도 옮겨져 작업실 전체가 열린다(12-03 시험으로 확인).
+    # ~/Work 의 허락 규칙 Edit(_AI작업실/**)·Write(...) 가 샌드박스 쓰기 허용으로도 옮겨져 _AI작업실 전체가 열린다(12-03 시험으로 확인).
     # 검토는 고치지 않으니 쓰기 허락 규칙은 모두 뺀다(웹 찾기 같은 나머지 허락은 둔다).
     s["permissions"]["allow"] = [a for a in (s["permissions"].get("allow") or []) if not str(a).startswith(("Edit", "Write", "MultiEdit", "NotebookEdit"))]
     deny = s["permissions"].setdefault("deny", [])

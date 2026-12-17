@@ -48,23 +48,30 @@
       if (hit != null) return m[1] + pick(hit);
     }
     if (depth > 3) return null;
-    var size = s.replace(/\s/g, "").length;
+    var size = (s.match(/[가-힣]/g) || []).length;   // 한글 글자만 센다(영어 시각·이름이 길게 들어가도 틀에 걸리게)
     for (var i = 0; i < st.tpl.length; i++) {
       var t = st.tpl[i];
       if (t.anchor && s.indexOf(t.anchor) < 0) continue;
       if (t.w < 0.35 * size || (t.w < 2 && size > 4)) continue;
       var mm = t.rx.exec(s);
       if (!mm) continue;
-      var g = {}, num = null;
-      t.order.forEach(function (name, j) { if (!(name in g)) g[name] = mm[j + 1]; });
+      var g = {}, num = null, across = false;
+      t.order.forEach(function (name, j) { if (!(name in g)) g[name] = mm[j + 1]; if (/\n|\s·\s/.test(mm[j + 1] || "")) across = true; });
+      if (across) continue;   // 자리 하나가 " · "·줄바꿈을 넘으면 이어 붙인 글 → 나눠 옮기기에 맡김
       Object.keys(g).sort().forEach(function (k) { if (num == null && /^\s*[\d.,]+\s*$/.test(g[k])) num = g[k]; });
-      return pick(t.v, num).replace(/\{(\d+)\}/g, function (all, k) {
+      return pick(t.v, num).replace(/\{(\d+)\}/g, function (all, k, at, whole) {
         var x = g[k]; if (x == null) return all;
         x = x.replace(PTAIL, "$1");
-        return HAN.test(x) ? tr(x, depth + 1) : x;
+        if (at > 0 && "'\"‘“「『".indexOf(whole.charAt(at - 1)) >= 0) return x;   // 따옴표 안 자리는 제목·이름이라 그대로
+        return HAN.test(x) ? mid(tr(x, depth + 1), at, whole) : x;
       });
     }
     return null;
+  }
+  // 옮긴 조각이 문장 가운데 들어가면 첫 글자를 작게("...use it all up Tomorrow night" → "tomorrow night"). "AI"·"Mac" 같은 이름은 그대로
+  function mid(x, at, whole) {
+    if (at > 0 && /[^\s.!?:]\s*$/.test(whole.slice(0, at)) && /^[A-Z][a-z]/.test(x)) return x.charAt(0).toLowerCase() + x.slice(1);
+    return x;
   }
   var PTAIL = /^([\s\S]*[A-Za-z0-9)\]」』"'])\s?(?:이|가|은|는|을|를|에게|에게서|에|에서|로|으로|와|과|의|랑|이랑|도|만|께|한테|이에요|예요|이야|야|이고|고)$/;
   var QUOTED = /「[^」]*」|『[^』]*』|'[^'\n]{1,60}'|"[^"\n]{1,60}"|“[^”\n]{1,60}”|`[^`\n]*`/g;

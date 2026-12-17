@@ -15,11 +15,15 @@ class Webhook(Channel):
         fmt = self.conf.get("format", "json")
         line = title + (": " + text if text else "")
         headers = {}
+        url = self.link(extra)   # 724-1211
+        if url:
+            line += "\nplop 에서 보기 " + url
+            headers["Click"] = url   # ntfy: 알림을 누르면 그 주소로
         if fmt == "text":
             data, headers["Content-Type"] = line.encode("utf-8"), "text/plain; charset=utf-8"
             headers["Title"] = title.encode("utf-8").decode("latin-1", "ignore") or "hub"
         else:
-            body = {"slack": {"text": line}, "discord": {"content": line[:1900]}}.get(fmt) or dict(extra, kind=kind, title=title, text=text)
+            body = {"slack": {"text": line}, "discord": {"content": line[:1900]}}.get(fmt) or dict(extra, kind=kind, title=title, text=text, **({"link": url} if url else {}))
             data, headers["Content-Type"] = json.dumps(body, ensure_ascii=False).encode("utf-8"), "application/json"
         key = config.secret(self.conf)
         if key:

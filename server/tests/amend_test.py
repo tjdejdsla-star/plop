@@ -75,7 +75,7 @@ srv.stdout.readline()
 try:
     # 1) 기다리는 앞 일: 일꾼을 멈춰 두고 앞 일·뒤 일을 넣는다
     call("/worker", {"action": "pause"})
-    a = task("가정통신문 초안 쓰기")
+    a = task("안내문 초안 쓰기")
     check("앞 일이 줄에 선다", wait_for(lambda: job(a)["status"] == "queued"))
     b = task("앞일=%d 날짜를 12일로 바꿔줘" % a)
     jb = wait_for(lambda: (lambda j: j if j["status"] == "canceled" else None)(job(b)))
@@ -94,16 +94,16 @@ try:
     check("끝난 앞 일이 바뀐 요청으로 다시 끝난다", ja and "바뀐 요청 반영" in summ(ja), job(a))
 
     # 3) 하는 중인 앞 일: 멈추고 바뀐 요청으로 이어 한다
-    d = task("천천히 활동지 만들기")
+    d = task("천천히 안내서 만들기")
     check("앞 일이 하는 중이 된다", wait_for(lambda: job(d)["status"] == "running"))
     time.sleep(1)
-    e = task("앞일=%d 활동지를 두 쪽으로 늘려줘" % d)
+    e = task("앞일=%d 안내서를 두 쪽으로 늘려줘" % d)
     check("하는 중인 앞 일을 바꾸는 뒤 일도 거둬진다", wait_for(lambda: job(e)["status"] == "canceled"), job(e))
     jd = wait_for(lambda: (lambda j: j if j["status"] == "done" else None)(job(d)), 40)
     check("하는 중이던 앞 일이 멈췄다가 바뀐 요청으로 끝난다", jd and "바뀐 요청 반영" in summ(jd) and len(jd["runs"]) >= 2, job(d))
 
     # 4) 관계없는 새 일은 그대로 따로 한다
-    f = task("수업 자료 목록 만들기")
+    f = task("모임 자료 목록 만들기")
     jf = wait_for(lambda: (lambda j: j if j["status"] == "done" else None)(job(f)))
     check("관계없는 새 일은 따로 끝난다", jf and "바뀐 요청" not in summ(jf), job(f))
     print("모두 통과 (%d)" % ok_n)

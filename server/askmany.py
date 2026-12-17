@@ -26,6 +26,7 @@ import json, os, re, threading, time
 import config
 import engines
 import route
+import model_harness as harness
 import usage
 from engines import Req
 
@@ -159,10 +160,14 @@ def pool():
     return ok
 
 
+@harness.decision
 def choose(worker, info, req):
     """물을 AI 들을 정한다. → ([(엔진, 모델)], [뺀 까닭 한 줄씩])"""
     st, notes, now = settings(), [], time.time()
     cands = pool()
+    if info.get("local_only"):
+        cands = [c for c in cands if c[0].auth == "local"]
+    cands, scores = harness.choose_models(cands, dict(req or {}, role="talk"), route, worker)
     by_name = {e.name: (e, m) for e, m in cands}
     used = worker._used()
     quality = route.settings().get("save") == "quality"
@@ -184,7 +189,7 @@ def choose(worker, info, req):
 
     if who:
         order = []
-        for name in who:
+        for name in dict.fromkeys(who):
             if name in by_name:
                 order.append(by_name[name])
             else:
@@ -194,14 +199,14 @@ def choose(worker, info, req):
         base = [c for c in cands if c[0].auth != "local"]
         if len(base) < 2:   # 다른 AI 가 없으면 내 컴퓨터의 AI 도 넣는다
             base = cands
-        order = route.rank(base, req, used=used, learned=worker._learned())[0] if base else []
+        order = route.rank(base, req, used=used, learned=worker._learned(), load=worker._load(), adjustments=scores)[0] if base else []
     picked = []
     for eng, model in order:
         why = out_of(eng, bool(who))
         if why:
             notes.append(why)
             continue
-        picked.append((eng, model or route.model_for(eng, (req or {}).get("kind"))))
+        picked.append((eng, model))
     n = st["max"] if (who or info.get("all")) else 2
     if mem == "crit" and len(picked) > 1:   # 메모리가 거의 없으면 AI 를 여럿 띄우지 않는다
         notes.append("Mac 메모리가 거의 없어서 %s 혼자 답해요." % route._ga(picked[0][0].label))
@@ -257,6 +262,19 @@ def _last_question(store, engs):
     return ""
 
 
+def _again(store, many):
+    """auto3-1211(389) many \"again\"(바로 앞 묶음) 또는 {group: 물음 번호} → 그 묶음의 AI 이름들(둘 이상) 또는 True."""
+    g = _groups(store)
+    key = str(many.get("group")) if isinstance(many, dict) and many.get("group") is not None else (max(g, key=lambda k: g[k].get("at", 0)) if g else None)
+    grp = g.get(key) if key else None
+    names = []
+    for rid in (grp or {}).get("rids") or []:
+        r = store.q("SELECT engine FROM talk WHERE id=?", (int(rid),))
+        if r and r[0]["engine"] and r[0]["engine"] not in names and engines.get(r[0]["engine"]):
+            names.append(r[0]["engine"])
+    return names if len(names) >= 2 else True
+
+
 # ---------------------------------------------------------------- 받기
 def capture(worker, text, src, many=None, att=""):
     """같이 묻기로 받을 글이면 대화에 올리고 AI 들을 띄운 뒤 /capture 의 답을 돌려준다. 아니면 None (예전 길로 간다).
@@ -265,6 +283,8 @@ def capture(worker, text, src, many=None, att=""):
     if not settings()["on"]:
         return None
     store = worker.store
+    if many == "again" or isinstance(many, dict):   # auto3-1211(389) 같은 AI 들과 이어서(앞 답들은 [앞선 대화]로 함께 감)
+        many = _again(store, many)
     engs = [e for e in (engines.get(n) for n in engines.confs()) if e]
     info = asked(text, engs)
     if many:
@@ -291,6 +311,8 @@ def capture(worker, text, src, many=None, att=""):
     except Exception:
         web = False
     req = route.request(q_full, role="talk", need="research", uses=["web"]) if web else route.request(q_full, role="talk")
+    import rules
+    info["local_only"] = rules.cat(q) in (config.get().get("local_only_cats") or [])
     cands, notes = choose(worker, info, req)
     if not cands:
         rid = store.add_talk("hub", "지금 물어볼 수 있는 AI 가 없어요. " + " ".join(notes))
@@ -379,8 +401,11 @@ def _one(worker, rid, q, eng, model, recent, sids, total, web=False):
         system += "\n(같은 물음을 다른 AI 도 따로 받았고, 사용자는 답들을 나란히 놓고 본다. 다른 AI 에게 묻거나 미루지 말고 네 답을 한다. 받은 말에 여러 AI 의 이름이 있어도 너에게 한 물음으로 읽는다.)"
     limit = W.timeout("talk")
     started = time.time()
-    run = eng.start(Req("talk", recent + "[받은 말]\n" + q, system=system, model=model, cwd=W.WORK_DIR, resume=None, tools="read",
-                        stream=True, timeout=limit, hub_url=worker.hub_url, data_dir=W.DATA, here=W.HERE))
+    question = W.extbox.question(rid, q, eng) if W.extbox else q
+    req = Req("talk", recent + "[받은 말]\n" + question, system=system, model=model, cwd=W.WORK_DIR, resume=None, tools="read",
+              stream=True, timeout=limit, hub_url=worker.hub_url, data_dir=W.DATA, here=W.HERE)
+    req.web = web or question != q  # 긴 글은 자료함을 읽는 도구가 필요하다.
+    run = eng.start(req)
     text, last_push, result, sid = "", 0.0, None, None
     for ev in run.events():
         t = ev["t"]

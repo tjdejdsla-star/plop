@@ -7,7 +7,7 @@ import json, os, sys, tempfile, threading, time, unicodedata, urllib.error, urll
 HERE = os.path.dirname(os.path.abspath(__file__))
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub341-"))
 WORK = tmp + "/Work"
-os.makedirs(WORK + "/작업실/drafts")
+os.makedirs(WORK + "/_AI작업실/drafts")
 os.makedirs(tmp + "/data")
 os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_RAM_GATE="0", PYTHONDONTWRITEBYTECODE="1")
 open(tmp + "/data/config.json", "w").write("{}")
@@ -23,7 +23,7 @@ def check(name, ok):
 
 H, ST = server.H, store_mod.Store(tmp + "/data/hub.db")
 server.STORE, server.WORKER = ST, worker_mod.Worker(ST, "http://127.0.0.1:9")
-D = WORK + "/작업실/drafts/"
+D = WORK + "/_AI작업실/drafts/"
 
 def bmp(path, w, h):   # 표준 라이브러리로 만드는 한 색 PNG
     import struct, zlib
@@ -44,7 +44,7 @@ for n, f in enumerate(("전-홈", "후-홈", "후-새 창")):   # 찍은 차례
     os.utime(D + "플롭-%d-%s.png" % (a, f), (1000 + n, 1000 + n))
 open(D + "플롭-%d-전-아님.txt" % a, "w").write("x")
 open(D + "플롭-%d-보고.md" % a, "w").write("# 보고\n")
-ST.finish_job(a, "고침", "작업실/drafts/플롭-%d-보고.md" % a, "끝")
+ST.finish_job(a, "고침", "_AI작업실/drafts/플롭-%d-보고.md" % a, "끝")
 ST.finish_job(b, "글", None, "끝")
 ST.finish_job(proj, "프로젝트", None, "끝")
 
@@ -107,7 +107,7 @@ t = "못 한 것: 전후 화면 (앱을 켜지 못함)" if ask else "요약: 화
 out({"type": "result", "subtype": "success", "is_error": False, "session_id": "s1", "result": t, "usage": {"input_tokens": 1, "output_tokens": 1}})
 """)
 os.chmod(fake, 0o755)
-os.environ.update(HUB_CLAUDE=fake, HUB_REPORT_GATE="0")
+os.environ.update(HUB_CLAUDE=fake, HUB_REPORT_GATE="0", HUB_VERIFY="0")   # tests-1210 검토 AI 도 같은 가짜를 불러 차례가 하나 늘던 것
 ST.set("paused", True)
 
 def run(raw):

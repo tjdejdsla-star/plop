@@ -7,6 +7,9 @@ python3 bundle/pack.py get <이름>        '처음 쓸 때 받기' 항목을 dat
                                          (이 Mac 에 이미 깔린 것이 있으면 그것을 복사, 없으면 원래 만든 곳에서 git 으로 받음)
 python3 bundle/pack.py mine <스킬 이름>…   사용자가 직접 만든 스킬(~/.claude/skills/<이름>)을 data/bundle/mine 에 묶어 plop 일에 늘 붙인다
 python3 bundle/pack.py build [<이름>…]   (plop 을 고치는 사람용) '넣음' 항목을 bundle/plugins/<이름> 에 다시 만든다
+python3 bundle/pack.py hash [<이름>…]    (plop 을 고치는 사람용) 지금 폴더들의 확인 값(sha256)을 bundle/hashes.json 에 적는다
+받은 폴더의 확인 값은 .plop-source.json 의 sha256 에 남고, 목록(bundle.json 의 sha256 또는 hashes.json)에 값이 있으면
+원래 만든 곳에서 받은 것이 그 값과 같아야 받는다(trust1-1211, 대조 963).
 
 받은 것·만든 것은 Claude 플러그인 꼴(.claude-plugin/plugin.json + skills/ + agents/ + LICENSE + .plop-source.json)이라
 kit.py 가 --plugin-dir 로 붙이고, Claude 밖 AI 에게는 skills/*/SKILL.md 경로를 알려 준다.
@@ -14,6 +17,7 @@ kit.py 가 --plugin-dir 로 붙이고, Claude 밖 AI 에게는 skills/*/SKILL.md
 import argparse
 import datetime
 import glob
+import hashlib
 import json
 import os
 import shutil
@@ -33,6 +37,40 @@ def data_dir():
 
 def manifest():
     return json.load(open(os.path.join(HERE, "bundle.json"), encoding="utf-8"))
+
+
+HASHES = os.path.join(HERE, "hashes.json")
+
+
+def tree_sha(d):
+    """폴더 통째의 확인 값. 경로·내용(링크는 가리키는 곳)을 차례대로. .plop-source.json·.DS_Store·.git 은 뺀다."""
+    h = hashlib.sha256()
+    for root, dirs, files in os.walk(d):
+        dirs[:] = sorted(x for x in dirs if x not in (".git", "__pycache__"))
+        for f in sorted(files):
+            if f in (".plop-source.json", ".DS_Store"):
+                continue
+            p = os.path.join(root, f)
+            h.update(os.path.relpath(p, d).encode("utf-8") + b"\0")
+            if os.path.islink(p):
+                h.update(b"L" + os.readlink(p).encode("utf-8"))
+            else:
+                with open(p, "rb") as fh:
+                    for chunk in iter(lambda: fh.read(65536), b""):
+                        h.update(chunk)
+            h.update(b"\0")
+    return h.hexdigest()
+
+
+def known_sha(it):
+    """목록이 아는 확인 값(없으면 None)."""
+    if it.get("sha256"):
+        return str(it["sha256"])
+    try:
+        v = json.load(open(HASHES, encoding="utf-8")).get(it["name"])
+        return (v or {}).get("sha256") if isinstance(v, dict) else (v or None)
+    except (OSError, ValueError):
+        return None
 
 
 def item(name):
@@ -192,8 +230,12 @@ def make(it, dst):
                 _copy(f, os.path.join(tmp, os.path.basename(f)))
         if it.get("ship") == "in" and not _has_license(tmp):
             raise RuntimeError("라이선스 파일을 찾지 못했어요(나눠 주려면 꼭 필요)")
+        sha = tree_sha(tmp)   # trust1-1211(963)
+        want = known_sha(it)
+        if want and sha != want and str(how).startswith(("https://", "git@")):
+            raise RuntimeError("받은 파일이 꾸러미 목록의 확인 값과 달라요(바뀌었거나 다른 판이에요). 받지 않았어요.")
         json.dump({"name": it["name"], "license": it.get("license"), "source": it.get("source"), "from": how, "ver": ver,
-                   "at": datetime.datetime.now().isoformat(timespec="seconds")},
+                   "sha256": sha, "at": datetime.datetime.now().isoformat(timespec="seconds")},
                   open(os.path.join(tmp, ".plop-source.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
         old = dst + ".old"
         shutil.rmtree(old, ignore_errors=True)
@@ -243,7 +285,27 @@ def main(argv=None):
     mi.add_argument("names", nargs="+")
     b = sub.add_parser("build")
     b.add_argument("names", nargs="*")
+    hs = sub.add_parser("hash")
+    hs.add_argument("names", nargs="*")
     a = ap.parse_args(argv)
+    if a.act == "hash":
+        try:
+            cur = json.load(open(HASHES, encoding="utf-8"))
+        except (OSError, ValueError):
+            cur = {}
+        n = 0
+        for it in manifest()["items"]:
+            if a.names and it["name"] not in a.names:
+                continue
+            d = os.path.join(HERE, "plugins", it["name"])
+            if it.get("ship") == "in" and os.path.isfile(os.path.join(d, ".claude-plugin", "plugin.json")):
+                cur[it["name"]] = {"sha256": tree_sha(d), "ver": it.get("ver") or ""}
+                n += 1
+        with open(HASHES + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(dict(sorted(cur.items())), f, ensure_ascii=False, indent=1)
+        os.replace(HASHES + ".tmp", HASHES)
+        print("확인 값 %d개를 적었어요: %s" % (n, HASHES))
+        return 0
     if a.act == "list":
         for it in manifest()["items"]:
             print("%-26s %-4s %-14s %s" % (it["name"], it.get("ship"), it.get("license") or "", status(it)))

@@ -28,7 +28,7 @@ WRITE_KINDS = ("edit", "delete", "move")
 DENIED_MAX = 5
 DENIED = ("방금 하려던 동작은 plop 이 허락하지 않았다. 까닭: %s\n같은 동작을 다른 방법으로 돌려 하지 말고, 그 동작 없이 할 수 있는 데까지 "
           "맡은 일을 이어서 끝까지 해라. 그래서 못 한 것은 끝맺는 말의 '못 한 것'에 적는다.")
-PATH_KEYS = ("file_path", "path", "filePath", "AbsolutePath", "TargetFile", "target_file", "absolute_path", "DirectoryPath", "SearchPath")
+PATH_KEYS = ("Path", "file_path", "path", "filePath", "AbsolutePath", "TargetFile", "target_file", "absolute_path", "DirectoryPath", "SearchPath")
 CMD_KEYS = ("CommandLine", "command", "cmd", "commandLine")
 
 
@@ -72,6 +72,13 @@ class AcpRun(Run):
         try:   # vault-1210 키 보관소: 빌려줄 키가 있으면 그 일 전용 가짜 표(PLOP_VAULT_URL·PLOP_VAULT_TICKET)
             import keylend
             extra = keylend.env_for(req)
+            if extra:
+                self.env = dict(self.env if self.env is not None else os.environ, **extra)
+        except Exception as _oops_e:
+            oops.note(_oops_e)
+        try:   # proj2-1211(219) 그 일 프로젝트의 환경 값(비밀 아닌 것)
+            import projhome
+            extra = projhome.env_for(req)
             if extra:
                 self.env = dict(self.env if self.env is not None else os.environ, **extra)
         except Exception as _oops_e:
@@ -130,6 +137,9 @@ class AcpRun(Run):
         path = _tool_path(tc)
         if path:
             path = self.box._path(path)
+        cmd = _first(raw, CMD_KEYS)
+        if cmd and kind in READ_KINDS:
+            return False, "명령과 읽기 요청이 섞여 있어요."
         if kind in READ_KINDS:
             if kind == "fetch" or not path:
                 return True, ""
@@ -141,9 +151,10 @@ class AcpRun(Run):
                 v, why = self.box._ask("Write", {"file_path": title})
                 return v == "allow", why
             return self.box.write_ok(path)
-        cmd = _first(raw, CMD_KEYS)
         if kind == "execute" or cmd:
-            return self.box.command_ok(cmd or title, raw.get("description") or "")
+            if not cmd:
+                return False, "실행할 명령이 빠졌어요."
+            return self.box.command_ok(cmd, raw.get("description") or "")
         if path:  # 종류를 모르지만 파일을 건드리는 도구: 쓰기로 본다
             return self.box.write_ok(path)
         v, why = self.box._ask(str(tc.get("name") or title)[:60], raw or {"what": title})
@@ -155,15 +166,19 @@ class AcpRun(Run):
             allow, why = self._decide(tc)
         except Exception:
             allow, why = False, ""
-        if not allow:
-            self._nos.append(str(why or "") or "허락되지 않은 동작이다.")
-        opts = [o for o in params.get("options") or [] if isinstance(o, dict)]
-        want = ("allow_once", "allow") if allow else ("reject_once", "reject")
-        pick = next((o for o in opts if o.get("kind") == want[0]), None) or next((o for o in opts if str(o.get("kind") or "").startswith(want[1])), None)
-        if pick:
-            out = {"outcome": "selected", "optionId": pick.get("optionId")}
+        # A decision applies to this request only. Some providers offer a permanent grant first.
+        opts = [o for o in params.get("options") or [] if isinstance(o, dict) and
+                isinstance(o.get("optionId"), str) and o["optionId"].strip()]
+        choices = ("allow_once", "allow") if allow else ("reject_once", "reject")
+        pick = next((o for k in choices for o in opts if o.get("kind") == k), None)
+        if pick and sum(o["optionId"] == pick["optionId"] for o in opts) == 1:
+            out = {"outcome": "selected", "optionId": pick["optionId"]}
         else:
             out = {"outcome": "cancelled"}
+            allow = False
+            why = why or "이번에만 적용할 수 있는 선택지가 없어요."
+        if not allow:
+            self._nos.append(str(why or "") or "허락되지 않은 동작이다.")
         self._send({"jsonrpc": "2.0", "id": mid, "result": {"outcome": out}})
 
     # ---- 돌리기
@@ -256,11 +271,13 @@ class AcpRun(Run):
                         full.append("\n\n")
                         yield {"t": "gap"}
                     name = str(up.get("name") or up.get("title") or up.get("kind") or "tool")
+                    cid = str(up.get("toolCallId") or up.get("id") or "")
                     yield {"t": "log", "line": "tool %s" % str(up.get("kind") or name)[:40]}
-                    yield {"t": "tool", "name": name, "input": up.get("rawInput") if isinstance(up.get("rawInput"), dict) else {}}
+                    yield {"t": "tool", "id": cid, "name": name, "input": up.get("rawInput") if isinstance(up.get("rawInput"), dict) else {}}
                 elif kind == "tool_call_update":
                     if up.get("status") in ("completed", "failed"):
-                        yield {"t": "tool_result", "text": _out_text(up.get("rawOutput"))}
+                        cid = str(up.get("toolCallId") or up.get("id") or "")
+                        yield {"t": "tool_result", "id": cid, "is_error": up.get("status") == "failed", "text": _out_text(up.get("rawOutput"))}
                 else:
                     yield {"t": "beat"}
                 continue

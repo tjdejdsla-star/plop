@@ -21,7 +21,7 @@ __st(function(){ var E=__ev, o={};
   try{
   function run(n,f){ for(var i=0;i<n;i++){ __tick(); if(f&&f(i)===false) return i } return n }
   function send(t){ E("ta.value="+JSON.stringify(t)+";sendFit();fitTa();go()") }
-  function fx(f,p){ E("window.plopFx={feint:'"+f+"',pop:'"+p+"'}") }
+  function fx(f,p){ E("window.plopFx={feint:'"+f+"',absorb:'"+f+"',pop:'"+p+"'}") }
   function wet(){ var a=document.querySelectorAll('.tk-hub'); return !!a.length&&a[a.length-1].classList.contains('wet') }
   function ans(s){ window.__a=s; E("sampleReply=function(){ return window.__a };fakeAnswer=function(q,rid){ setTimeout(function(){ talkEvent({id:rid,text:window.__a,done:true}) },1300) }") }
   function fresh(){ E("talkOpen(false)"); run(260); E("document.getElementById('tkNew').onclick()"); run(60) }
@@ -31,7 +31,7 @@ __st(function(){ var E=__ev, o={};
   E('noDraw=true'); run(150);
   // 1 움직임 1.5배: 무작위를 묶어 두고 예전 빠르기(SLOW 1)와 지금(1.5)을 같은 장면에서 잰다
   var R=Math.random, S=E('SLOW'); o.slow_is=S===1.5;
-  send('고객 미팅 일정표 만들어줘, 방학 연수 찾아봐줘'); run(900);
+  send('고객 상담 일정표 만들어줘, 방학 연수 찾아봐줘'); run(900);
   E("D.talk.push({id:'q1',role:'me',text:'비 와?',done:true,at:'16:00'},{id:'r1',role:'hub',text:'예시 화면이에요.',done:true,at:'16:00'});talkRender()");
   Math.random=function(){ return .5 }; E("lifePick=function(){ return 'blink' }");   // 값이 늘 같으면 쉬는 몸짓 고르기(지난번과 다른 것)가 끝나지 않으니 하나로 정해 둔다
   var FE="balls.filter(function(b){ return b.free&&(b.melt||b.path&&b.path.ez) })";

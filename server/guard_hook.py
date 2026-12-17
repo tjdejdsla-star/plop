@@ -52,6 +52,8 @@ def site_check(jid, data, tool, ti, targets):
         import worksite
         if not worksite.on() or _ship_turn(data, jid):
             return
+        if worksite._site_mode(jid, data) == "direct" if hasattr(worksite, "_site_mode") else False:   # site-1211(174)
+            return
         if tool == "Bash" and PUSH_ONLY.match(str(ti.get("command") or "")):
             return
         sf = os.path.join(data, "site", "hook-%d.json" % jid)
@@ -80,6 +82,16 @@ def site_check(jid, data, tool, ti, targets):
         pass
 
 
+def _super(jid):
+    """macallow-1211-super 이 일이 Super 단계인가. 틀리면 아님."""
+    try:
+        sys.path.insert(0, HERE)
+        import permmode
+        return bool(permmode.ultra(jid))
+    except Exception:
+        return False
+
+
 def main():
     jid = int(sys.argv[1])
     data = sys.argv[2]
@@ -95,12 +107,15 @@ def main():
         targets = [p if os.path.isabs(p) else os.path.join(cwd, p)]
     elif tool == "Bash":
         cmd = str(ti.get("command") or "")
-        if FORCE.search(cmd):
+        forced = bool(FORCE.search(cmd))
+        if forced and _super(jid):   # macallow-1211-super Super 면 막지 않고 아래에서 저장소를 먼저 백업
+            pass
+        elif forced:
             deny("plop 에서는 강제 올리기(push --force 같은 것)를 막아 두었어요. 다른 작업이 같은 가지에 올린 것을 지울 수 있어서예요. "
                  "최신을 받아(git fetch 뒤 rebase 나 merge) 그 위에 맞춘 다음 보통으로 올려 주세요. 겹치면 양쪽 바뀜을 모두 살려요.")
         if not MUTATE.search(cmd):
             return
-        destructive = bool(DESTRUCT.search(cmd))
+        destructive = bool(DESTRUCT.search(cmd)) or forced
         found = []
         for m in DIRS.finditer(cmd):
             x = m.group(1) or m.group(2)

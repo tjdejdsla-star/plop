@@ -102,7 +102,7 @@ try:
     check("사진을 다시 열면 같은 바이트", s == 200 and body == PNG and ct == "image/png", (s, ct, len(body)))
     s, ct, body = raw(f1["url"])
     check("문서도 다시 열림", s == 200 and body == DOC, (s, ct))
-    saved = os.path.join(tmp, "Work", "작업실", "첨부")
+    saved = os.path.join(tmp, "Work", "_AI작업실", "첨부")
     check("대화창과 같은 첨부 폴더에 저장", os.path.isdir(saved) and sum(len(fs) for _, _, fs in os.walk(saved)) >= 2, saved)
 
     print("2. 글 없이 사진만 붙여도 메모 하나")

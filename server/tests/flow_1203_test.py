@@ -84,8 +84,8 @@ check("봄: done, 밑글 없음", p["phase"] == "done" and p["sub"] == "", p)
 check("열어 보면 끝낸 일 확인 표시도 내림", not st.q("SELECT 1 FROM done WHERE job_id=? AND fresh=1", (a,)))
 
 # ---- 2. plop 이 넣은 확인 부탁(check)
-b = job("식물 카드 오프닝 영상 만들기", "running")
-tb = D.new_thread(st, "식물 카드 오프닝 영상", "식물 카드")
+b = job("가계북 오프닝 영상 만들기", "running")
+tb = D.new_thread(st, "가계북 오프닝 영상", "가계북")
 D.attach(st, "job", b, tb)
 st.finish_job(b, "영상을 넣었어요.", None, "요약: 넣음\n확인할 것: 폰에서 새 판 켜 보기 | TestFlight 에서 새 판을 받아 오프닝을 봐 주세요.")
 got = F.add_checks(st, b, "요약: 넣음\n확인할 것: 폰에서 새 판 켜 보기 | TestFlight 에서 새 판을 받아 오프닝을 봐 주세요.")
@@ -101,7 +101,7 @@ check("확인 끝냄 → new", ph(tb) == "new")
 um = st.add_mine("출석현황 제출하기")
 check("내가 말한 할 일은 kind mine", F.mine_kind(st.q("SELECT * FROM mine WHERE id=?", (um,))[0]) == "mine")
 
-# ---- 3. 앱 고침은 앱에 들어가야 끝남
+# ---- 3. 실행 종료와 앱 반영은 서로 다른 상태
 c = job("서랍에 사용량 넣기", "running")
 tc = D.new_thread(st, "서랍에 사용량 보이기", "plop")
 D.attach(st, "job", c, tc)
@@ -109,14 +109,31 @@ open(os.path.join(tmp, "work", F.APPFIX_FILE % c), "w").write("고칠 거리")
 F.appfix_check(st, c, os.path.join(tmp, "work"))
 st.finish_job(c, "웹을 고치고 앱 고칠 거리를 적었어요.", None, "요약")
 p = pub(tc)
-check("앱 대기: run, 밑글 '앱에 넣기를 기다려요'", p["phase"] == "run" and p["sub"] == F.APPFIX_NOW, p)
-check("걸음 끝에 아이폰·맥 앱에 넣기(r)", p["steps"][-1] == {"t": F.APPFIX_STEP, "s": "r"})
+check("AI 완료 후 앱 반영 대기는 실행 목록에서 제외", p["phase"] == "done" and p["pending_app"] and p["sub"] == F.APPFIX_NOW, p)
+check("걸음 끝에 아이폰·맥 앱에 넣기(w)", p["steps"][-1] == {"t": F.APPFIX_STEP, "s": "w"})
 check("GET /appfix 목록에 보임", [x["job"] for x in F.appfix_list(st)] == [c])
+stamp = F.appfix_list(st)[0]["at"]
+F.appfix_progress(st, c, "apply", expected=stamp)
+F.appfix_progress(st, c, "apply", expected=stamp)
+F.appfix_check(st, c, os.path.join(tmp, "work"))
+check("같은 요청 중복 처리 없이 진행 내역 유지", len(F.appfix_history(st, tc)[0]["events"]) == 2 and pub(tc)["sub"] == F.APPFIX_STAGES["apply"])
+try:
+    F.appfix_in(st, c, "old", expected=stamp - 1)
+    raise AssertionError("stale receipt")
+except ValueError:
+    pass
 F.seen(st, tc)
-F.appfix_in(st, c, "202612031900")
+route = {"text": "끝났어요 · 테스트", "kind": "route", "extra": {"trace": {"jobs": [{"id": c, "status": "done"}]}}}
+F.appfix_present(st, {"talk": [route]})
+check("설치 전에 끝났다고 알리지 않음", route["text"] == F.APPFIX_STAGES["apply"])
+F.appfix_in(st, c, "202612031900", summary="손본 내용을 반영했어요.")
+check("반영 후 새 차례에 이전 결과 적용 안 함", F.appfix_result(st, c, 0) == "손본 내용을 반영했어요." and F.appfix_result(st, c, time.time()+5) is None)
 p = pub(tc)
 check("앱에 들어감 → new(본 뒤라도), 결과 끝에 판 이름", p["phase"] == "new" and "202612031900" in (st.q("SELECT summary FROM done WHERE job_id=?", (c,))[0]["summary"]), p)
-check("목록에서 빠짐", F.appfix_list(st) == [])
+check("목록에서 빠짐", F.appfix_list(st) == [] and not p.get("pending_app"))
+
+check("설치 내역과 대기 해제", F.appfix_history(st, tc)[0]["events"][-1]["stage"] == "in")
+check("중복 완료 요청은 이전 판 유지", F.appfix_in(st, c, "wrong")["build"] == "202612031900")
 
 # ---- 4. 멈춤
 d = job("자료 모으기", "failed")
@@ -124,8 +141,9 @@ st.x("UPDATE jobs SET error=? WHERE id=?", ("한도가 차서 멈췄어요", d))
 td = D.new_thread(st, "자료 모으기", None)
 D.attach(st, "job", d, td)
 p = pub(td)
-check("실패하고 이어받을 일이 없으면 me·stuck, 다시 하기", p["phase"] == "me" and p["need"]["kind"] == "stuck"
-      and p["need"]["acts"][0]["call"]["path"] == "/jobs/%d/retry" % d, p.get("need"))
+# execution.py: 실행 전 실패가 확인된 때만 다시 시도를 권한다. 중간에 멈춘 일은 두 번 실행될 수 있어 단추가 없다.
+check("실패하고 이어받을 일이 없으면 me·stuck, 두 번 실행될 수 있으면 다시 시도 단추 없음", p["phase"] == "me" and p["need"]["kind"] == "stuck"
+      and p["need"]["acts"] == [] and bool(p["need"].get("note")), p.get("need"))
 
 # ---- 5. 확인 카드(ask)는 끝나지 않은 일의 것만
 e = job("서버 고치기", "running")
@@ -142,7 +160,7 @@ check("자동 제목 바꾸기", F.set_title(st, t6, "출석부 앱 만들기") 
 F.set_title(st, t6, "내가 지은 이름", by="user")
 check("사람이 지은 제목은 자동으로 안 바뀜", not F.set_title(st, t6, "다른 이름") and D.thread(st, t6)["title"] == "내가 지은 이름")
 check("title_by=user 가 줄에 실림", pub(t6)["title_by"] == "user")
-check("마크다운 기호·경로 거르기", F.plain("## **카드** 목록 `빠르게` [보기](/Users/a/b.html) ~/x.md") == "카드 목록 빠르게 보기", F.plain("## **카드** 목록 `빠르게` [보기](/Users/a/b.html) ~/x.md"))
+check("마크다운 기호·경로 거르기", F.plain("## **카드** 목록 `빠르게` [보기](/Users/a/b.html) /Users/me/x.md") == "카드 목록 빠르게 보기", F.plain("## **카드** 목록 `빠르게` [보기](/Users/a/b.html) /Users/me/x.md"))
 
 # on_item: 새 줄은 line_title 로
 f = job("카드 목록 속도 개선 시안 만들기")
@@ -197,11 +215,11 @@ st.add_ask("올리기", "'플롭' 올릴까요", "올리기", "플롭", job_id=k
 time.sleep(0.4)
 kinds = [s[0] for s in sent]
 check("끝나자마자 올릴까요가 붙으면 내 차례 하나만(끝남 푸시 없음)", kinds == ["ask"] and sent[0][3].get("thread") == tk, sent)
-check("내 차례 푸시 제목은 줄 제목", sent[0][1] == "플롭 고치기")
+check("내 차례 푸시 제목은 줄 제목", sent[0][1] == "plop 고치기")   # tests-1211-words3 제목의 플롭 → plop
 
 sent.clear()
 m = job("새 판 만들기", "running")
-tm = D.new_thread(st, "식물 카드 새 판", "식물 카드")
+tm = D.new_thread(st, "가계북 새 판", "가계북")
 D.attach(st, "job", m, tm)
 st.finish_job(m, "새 판을 올렸어요.", None, "요약")
 F.add_checks(st, m, "확인할 것: 폰에서 켜 보기 | 새 판을 켜 봐 주세요")
@@ -217,13 +235,9 @@ n = job("새 판 만들기 2", "done")
 tn = D.new_thread(st, "새 판", None)
 D.attach(st, "job", n, tn)
 m1 = st.add_mine("폰에서 켜 보기", job_id=n, note="새 판을 켜 봐요")
-m2 = st.add_mine("앱 담당에게 넘기기", job_id=n, note="앱 담당에게 말해요")
-m3 = st.add_mine("유료 앱 계약 맺기", job_id=n, note="App Store Connect 에서")
-fake = json.dumps({"items": [{"id": "m%d" % m1, "kind": "check"}, {"id": m2, "kind": "drop"}, {"id": m3, "kind": "mine"}]})
-got = F.sort_once(st, lambda p: fake)
-row = lambda i: st.q("SELECT status, kind FROM mine WHERE id=?", (i,))[0]
-check("할 일 가르기: check·drop·mine", row(m1)["kind"] == "check" and row(m2)["status"] == "dropped" and row(m3)["kind"] == "mine", got)
-check("가른 뒤 그 줄은 내 차례(check)", pub(tn)["phase"] == "me" and pub(tn)["need"]["text"] == "폰에서 켜 봐 주세요.")
+st.x("UPDATE mine SET kind='check' WHERE id=?", (m1,))
+F.bump()
+check("확인 부탁이 남은 줄은 내 차례(check)", pub(tn)["phase"] == "me" and pub(tn)["need"]["text"] == "폰에서 켜 봐 주세요.")
 F.bump()
 check("배지 숫자도 따라옴", F.inbox(st, full=False)["count"] == F.inbox(st)["count"])
 
@@ -261,17 +275,17 @@ F._SRV["H"] = FakeH
 for fn in ("플롭-1-찢김.png", "플롭-1-볼것.mp4"):
     open(os.path.join(WORK, "drafts", fn), "wb").write(b"x")
 
-check("제목 꼴 → 부탁 문장", F.ask_sentence("", "식물 카드 찢김과 소리 확인") == "식물 카드 찢김과 소리가 괜찮은지 봐 주세요.", F.ask_sentence("", "식물 카드 찢김과 소리 확인"))
+check("제목 꼴 → 부탁 문장", F.ask_sentence("", "가계북 찢김과 소리 확인") == "가계북 찢김과 소리가 괜찮은지 봐 주세요.", F.ask_sentence("", "가계북 찢김과 소리 확인"))
 check("부탁 문장은 그대로", F.ask_sentence("오프닝 끝 찢김이 마음에 드는지 봐 주세요") == "오프닝 끝 찢김이 마음에 드는지 봐 주세요.")
 check("하기·고르기 꼴", F.ask_sentence("", "볕에서 조명 고르기") == "볕에서 조명 골라 주세요." and F.ask_sentence("", "새 글꼴 확인하기") == "새 글꼴이 괜찮은지 봐 주세요.")
 
 # 네 칸: 볼 것(영상) + 어디서 + 어떻게
-v = job("식물 카드 종이 찢김 다듬기", "running")
-tv = D.new_thread(st, "식물 카드 오프닝 다듬기", "식물 카드")
+v = job("가계북 종이 찢김 다듬기", "running")
+tv = D.new_thread(st, "가계북 오프닝 다듬기", "가계북")
 D.attach(st, "job", v, tv)
 st.finish_job(v, "찢김을 다듬었어요.", None, "요약")
 st.x("UPDATE jobs SET report=? WHERE id=?", (json.dumps({"head": "찢김을 더 부드럽게 했어요", "changes": [{"before": "뚝", "after": "스르륵"}]}, ensure_ascii=False), v))
-txt = "확인할 것: 오프닝 끝에 종이가 찢어지는 모습과 소리가 마음에 드는지 봐 주세요. | drafts/플롭-1-볼것.mp4 (오프닝 끝), drafts/없는파일.png | 식물 카드 | 앱을 완전히 닫았다 다시 열면 오프닝이 나와요. 소리는 무음 스위치를 꺼야 들려요."
+txt = "확인할 것: 오프닝 끝에 종이가 찢어지는 모습과 소리가 마음에 드는지 봐 주세요. | drafts/플롭-1-볼것.mp4 (오프닝 끝), drafts/없는파일.png | 가계북 | 앱을 완전히 닫았다 다시 열면 오프닝이 나와요. 소리는 무음 스위치를 꺼야 들려요."
 gv = F.add_checks(st, v, txt)
 F.bump()
 p = pub(tv)
@@ -279,7 +293,7 @@ nd = p.get("need") or {}
 check("네 칸 → me·check, text 는 부탁 문장", p["phase"] == "me" and nd.get("text") == "오프닝 끝에 종이가 찢어지는 모습과 소리가 마음에 드는지 봐 주세요.", nd)
 check("show: 찍어 둔 영상(없는 파일은 뺌), 결과 창과 같은 길", [s["kind"] for s in nd.get("show") or []] == ["video"]
       and nd["show"][0]["url"] == "/done/%d/show/0" % v and nd["show"][0].get("caption") == "오프닝 끝", nd.get("show"))
-check("where: how·label, 주소 모르는 앱은 url 없음", nd["where"]["how"].startswith("앱을 완전히") and nd["where"]["label"] == "식물 카드 열기" and "url" not in nd["where"]
+check("where: how·label, 주소 모르는 앱은 url 없음", nd["where"]["how"].startswith("앱을 완전히") and nd["where"]["label"] == "가계북 열기" and "url" not in nd["where"]
       and nd["note"] == nd["where"]["how"], nd.get("where"))
 check("sub 는 짧은 이름", nd["sub"] and len(nd["sub"]) <= 24, nd.get("sub"))
 rep = json.loads(st.q("SELECT report FROM jobs WHERE id=?", (v,))[0]["report"])
@@ -290,8 +304,8 @@ check("내 차례 줄의 맺음 카드는 sofar, 볼 것이 카드에 있으면 
       and e.get("changes_n") == 1 and e.get("job") == v, e)
 
 # 주소가 있는 곳
-w = F.make_where("https://mysite.example.kr/login", "컴싸 학생 글을 열어 봐 주세요.")
-check("주소면 url·label", w["url"] == "https://mysite.example.kr/login" and w["label"] == "mysite.example.kr 열기", w)
+w = F.make_where("https://shop.example.kr/login", "컴싸 회원 글을 열어 봐 주세요.")
+check("주소면 url·label", w["url"] == "https://shop.example.kr/login" and w["label"] == "shop.example.kr 열기", w)
 
 # 볼 것도 갈 곳도 없음 → 더 알아둘 것, 줄은 새 결과
 x = job("설명 글 다듬기", "running")
@@ -324,7 +338,7 @@ check("sofar: 끝난 걸음들을 묶은 요약(기호 걷음)", s and "**" not 
 
 # 올릴까요 + 전후 화면
 y = job("하단바 가림 고치기", "running")
-ty = D.new_thread(st, "전시관 하단바", "식물 카드")
+ty = D.new_thread(st, "전시관 하단바", "가계북")
 D.attach(st, "job", y, ty)
 st.finish_job(y, "고쳤어요.", None, "요약")
 SHOTS[y] = [{"name": "전시관", "전": "/b.jpg", "후": "/a.jpg"}]
@@ -346,8 +360,9 @@ stp = [i for i in out if i["kind"] == "step"]
 check("step: 끝난 걸음 d·at·job", stp and stp[0]["s"] == "d" and stp[0]["job"] == y and stp[0]["at"], stp)
 ans = [i for i in out if i["kind"] == "answer"]
 check("answer: 사람이 답한 물음 한 줄", any(a["t"] == "이 명령을 실행해도 될까요 · 허용" for a in ans), ans)
+check("answer: 고른 단추를 오른쪽 말로 보일 글", any(a.get("pick") == "허용 선택" and a.get("q") == "이 명령을 실행해도 될까요" for a in ans), ans)
 mv = [i for i in out if i["kind"] == "moved"]
-check("moved: 옮긴 말 뒤에 옮긴 줄", mv and mv[0]["to"]["id"] == tv and mv[0]["to"]["title"] == "식물 카드 오프닝 다듬기", mv)
+check("moved: 옮긴 말 뒤에 옮긴 줄", mv and mv[0]["to"]["id"] == tv and mv[0]["to"]["title"] == "가계북 오프닝 다듬기", mv)
 check("있던 items 차례는 그대로", [i for i in out if i["kind"] in ("talk", "job")] == items)
 rec = {"round": 1, "state": "picked", "picked": "3", "picked_at": time.time(), "items": [{"key": "3", "name": "3", "path": "c.html"}]}
 st.set("drafts:%d" % y, rec)

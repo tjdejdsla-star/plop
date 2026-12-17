@@ -7,7 +7,7 @@ import json, os, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub-alloc-"))
-os.makedirs(tmp + "/data"); os.makedirs(tmp + "/plop/작업실")
+os.makedirs(tmp + "/data"); os.makedirs(tmp + "/Work/_AI작업실")
 os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_RAM_GATE="0", HUB_PROBE="0", HUB_SELF_RESTART="0",
                   HUB_SCHED_TICK="99999", PYTHONDONTWRITEBYTECODE="1")
 os.environ.pop("HUB_CARDS", None)   # 진짜 cards.json 의 분배표로 본다

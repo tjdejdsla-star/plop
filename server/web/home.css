@@ -1,0 +1,43 @@
+.home .rh{height:58px;align-items:center;padding:0 18px 0 24px}
+.home .wb-link,.home .home-messages{display:flex;gap:6px;align-items:center;color:var(--ink2);background:transparent}
+.home .wb-link{min-height:34px;padding:0 8px;border-radius:9px}
+.home .wb-link svg,.home .home-messages svg{width:14px;height:14px;flex:none;transform:rotate(-90deg)}
+.home .home-messages{justify-content:space-between;min-height:44px;font-size:var(--t-body)}
+.home .home-idle{font-size:var(--t-sub);color:var(--ink3);margin:12px;line-height:1.55}
+.home .rail .wr{gap:4px;padding:12px 10px 12px 4px}
+.home .rail .wr.home-messages{padding-left:12px}
+.home .rail .wr .mk{width:24px;height:23px}
+.home .rail .tx b{overflow-wrap:anywhere;line-height:1.5}
+.home .rail .tx small{margin-top:4px}
+.home .rail .tx small span{white-space:normal;overflow-wrap:anywhere;line-height:1.55}
+@media(hover:hover){.home .wb-link:hover,.home .home-messages:hover{color:var(--ink);background:var(--pick)}}
+@media(pointer:coarse){.home .wb-link{min-height:44px}}
+
+.home .stage.thru{min-width:0}
+.home.hA .home-turn{position:absolute;top:var(--home-turn-y,236px);left:50%;transform:translateX(-50%);z-index:3;display:inline-flex;align-items:center;gap:10px;height:44px;padding:0 12px 0 18px;border:0;border-radius:999px;background:var(--s-inv,#0b0b0b);color:var(--s-on-inv,#ffffff);font:inherit;font-size:14.5px;font-weight:600;letter-spacing:-.015em;cursor:pointer;pointer-events:auto;box-shadow:0 4px 16px rgb(0 0 0/.14);transition:transform .16s var(--m-out),opacity .2s,top .32s var(--m-out)}
+.home.hA .home-turn b{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:rgb(255 255 255/.18);color:inherit;font-size:12.5px;font-weight:650;font-variant-numeric:tabular-nums}
+.t-dark .home.hA .home-turn b{background:rgb(0 0 0/.14)}
+.home.hA .home-turn svg{width:14px;height:14px;flex:none;opacity:.65;transform:rotate(-90deg)}
+@media(hover:hover){.home.hA .home-turn:hover{transform:translateX(-50%) scale(1.02)}}
+.home.hA .home-turn:active{transform:translateX(-50%) scale(.97)}
+.home .rail .rh{height:54px;border-bottom:1px solid var(--hair);padding-left:20px}
+.home .rail .rh b{font-size:14px;font-weight:620}
+.home .rail .tx b{font-size:13.5px;font-weight:520;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.home .rail .tx small,.home .rail time{color:var(--ink3);font-size:12px}
+.home .rail time{font-variant-numeric:tabular-nums;flex:none}
+:host([data-talking]) .home.hA .home-turn{visibility:hidden;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.home.hA .home-turn{transition:none}}
+
+.home .home-start{margin:18px 12px;color:var(--ink);font-size:14px;line-height:1.55;word-break:keep-all}
+.home .home-start p{color:var(--ink2);font-size:13px;margin:6px 0 14px}
+.home .home-start button{display:flex;align-items:center;justify-content:space-between;gap:8px;font:inherit;font-size:13px;color:inherit;text-align:left;background:var(--well);padding:10px 12px;border-radius:10px;margin:6px 0;width:100%;min-height:44px;cursor:pointer}
+.home .home-start button:hover,.home .home-start button:focus-visible{background:var(--pick)}
+.home .home-start svg{width:14px;height:14px;transform:rotate(-90deg)}
+.app .dr .foot .gear-label{display:inline-flex;align-items:center;justify-content:center;flex-direction:row;white-space:nowrap;width:auto;min-width:72px;padding:0 9px;gap:8px;font-size:14px;flex:none}
+.app .dr .gear-label svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.65}
+
+.home .home-history summary{cursor:pointer;font-size:14px;font-weight:600;padding:14px 12px;border-top:1px solid var(--hair);margin-top:8px}
+.home .home-history summary:focus-visible{outline:2px solid var(--ink2);outline-offset:-2px}
+.app.nrail .home .stg-tools{max-width:calc(100% - 65px);flex-wrap:wrap;justify-content:flex-end}
+.app.nrail .home .home-running{white-space:nowrap}
+@media(max-width:420px){.app.nrail .home .home-quick{font-size:12px;min-height:40px;padding-inline:7px}}

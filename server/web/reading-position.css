@@ -1,0 +1,24 @@
+.th-pg .ph .thread-latest {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.35;
+  color: var(--ink);
+  background: transparent;
+  border-radius: 12px;
+}
+.th-pg .ph .thread-latest[hidden] { display: none; }
+.th-pg .ph .thread-latest svg { width: 19px; height: 19px; }
+@media (pointer:coarse), (max-width:900px) {
+  .th-pg .ph .thread-latest { min-height: 44px; min-width: 44px; padding: 0 6px; }
+}
+@media (max-width:900px) { .th-pg .ph .thread-latest span { display: none; } }
+@media (hover:hover) { .th-pg .ph .thread-latest:hover { background: color-mix(in srgb, currentColor 7%, transparent); } }
+.th-pg .ph .thread-latest:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }

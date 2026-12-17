@@ -8,7 +8,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIMIT = 800
-KNOWN_BIG = {'server.py', 'permissions.py', 'memo.py', 'route.py', 'suggest.py', 'linkmemo.py', 'worker.py', 'autotune.py', 'link.py', 'addons.py', 'dispatch.py', 'worksite.py', 'readable.py', 'store.py', 'skillrefine.py', 'flow.py', 'dropin.py', 'guard.py'}
+KNOWN_BIG = {'server.py', 'permissions.py', 'memo.py', 'route.py', 'suggest.py', 'linkmemo.py', 'worker.py', 'link.py', 'addons.py', 'dispatch.py', 'worksite.py', 'readable.py', 'store.py', 'skillrefine.py', 'flow.py', 'dropin.py', 'guard.py'}
 
 
 def main():

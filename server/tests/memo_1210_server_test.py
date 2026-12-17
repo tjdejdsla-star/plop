@@ -90,14 +90,14 @@ try:
     check("꺼냄(state=out), 묻는 말과 까닭", m and "더해 볼까요" in m["ask"] and "쌓였어요" in m["why"] and m.get("thread_id"), m)
     ib = call("/inbox")[1]
     me = next((x for x in ib["me"] if (x.get("need") or {}).get("kind") == "memo"), None)
-    check("받은 편지함 내 차례에 메모 카드", me and me["need"]["memo"] == mid and [a["id"] for a in me["need"]["acts"]] == ["apply", "later"], ib)
+    check("받은 편지함 내 차례에 메모 카드", me and me["need"]["memo"] == mid and [a["id"] for a in me["need"]["acts"]] == ["apply", "remind", "later"], ib)
     st = call("/state")[1]
     check("state.memos.out", st["memos"]["out"] == mid and st["memos"]["n"] == 1, st["memos"])
     ls = call("/memos?state=all")[1]
     check("목록 맨 위가 꺼낸 것", ls["out"] == mid and ls["items"][0]["id"] == mid and ls["seg"]["out"] == 1, ls["seg"])
 
     print("3. 더 두기")
-    c, r = call(me["need"]["acts"][1]["call"]["path"], {})
+    c, r = call(me["need"]["acts"][-1]["call"]["path"], {})
     check("더 두기 → 다시 담아 둠", c == 200 and r["item"]["state"] == "kept" and "더 두기로 하셨어요" in r["item"]["log"][-1]["text"], r)
     check("내 차례에서 내려가고 줄도 거둠", not [x for x in call("/inbox")[1]["me"] if (x.get("need") or {}).get("kind") == "memo"]
           and db.execute("SELECT state FROM threads WHERE id=?", (m["thread_id"],)).fetchone()[0] == "hidden")

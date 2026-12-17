@@ -19,12 +19,12 @@ def check(name, cond):
 
 run = {"id": 343, "status": "running", "title": "굵은 펜 손글씨 인식 계획 세우기", "engine": "claude",
        "plan": [{"t": "자료 모으기", "s": "d"}, {"t": "계획 짜기", "s": "c"}, {"t": "정리", "s": "w"}]}
-run2 = {"id": 350, "status": "running", "title": "MySite 사진 고치기", "engine": "gemini",
+run2 = {"id": 350, "status": "running", "title": "SHOP 사진 고치기", "engine": "gemini",
         "plan": [{"t": "고치기", "s": "c"}, {"t": "확인", "s": "w"}]}
 upd = {"id": 192, "agent": "update", "from": "agent", "kind": "ask", "waiting": True,
        "text": "고르지 않아서 플롭 아이폰 앱, 플롭 맥 앱 에는 넣지 않았어요(앱 설치 멈춤 중).\n넣으려면 아래를 눌러 주세요."}
-ask = {"id": 9, "status": "pending", "title": "MySite 폴더 파일을 고쳐도 될까요?", "say": "사진 편집 화면 원인을 고치려고",
-       "job": {"id": 350, "title": "MySite 사진 고치기"}}
+ask = {"id": 9, "status": "pending", "title": "SHOP 폴더 파일을 고쳐도 될까요?", "say": "사진 편집 화면 원인을 고치려고",
+       "job": {"id": 350, "title": "SHOP 사진 고치기"}}
 
 # 08:32 잠금화면: 하는 일 + 막지 않는 '새 판 넣기' 물음 → 일 제목 밑에 '답을 기다려요'가 붙던 것
 cs, on = livepush.snapshot({"jobs": [run], "asks": [], "msgs": [upd]})
@@ -35,8 +35,8 @@ check("답할 것 수와 무엇인지", cs["askCount"] == 1 and cs["askTitle"] =
 # 일을 막는 확인 → 그 일을 앞세우고 무엇을 묻는지
 cs, on = livepush.snapshot({"jobs": [run, run2], "asks": [ask], "msgs": []})
 check("막는 확인이면 waitingAsk", on and cs["phase"] == "waitingAsk")
-check("묻는 것이 큰 글", cs["jobTitle"] == "MySite 폴더 파일을 고쳐도 될까요?")
-check("어느 일에서인지 둘째 줄", cs["stepTitle"] == "MySite 사진 고치기")
+check("묻는 것이 큰 글", cs["jobTitle"] == "SHOP 폴더 파일을 고쳐도 될까요?")
+check("어느 일에서인지 둘째 줄", cs["stepTitle"] == "SHOP 사진 고치기")
 check("막힌 일의 AI 갈래", cs.get("agentName") == "gemini" and cs["activeCount"] == 2)
 
 # 확인만 있으면 띄우지 않음(알림이 따로 감)

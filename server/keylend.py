@@ -149,7 +149,7 @@ def prompt_line():
             " 키를 넣는 자리(Authorization: Bearer, x-api-key, x-goog-api-key, ?key=)에 $PLOP_VAULT_TICKET 을 넣어요. 예: "
             "curl \"$PLOP_VAULT_URL/%s/v1/models\" -H \"Authorization: Bearer $PLOP_VAULT_TICKET\"\n"
             "- SDK 는 base_url 을 \"$PLOP_VAULT_URL/<키 이름>\" 으로, api_key 를 $PLOP_VAULT_TICKET 으로 주면 돼요.\n"
-            "- 처음 쓸 때 사용자 폰에 허락 카드가 뜨니 답이 올 때까지 기다려요. 보관소에 없는 키를 찾으려고 파일·열쇠고리·환경을 뒤지지 마요."
+            "- 처음 쓸 때 사용자 폰에 허락 카드가 뜨니 답이 올 때까지 기다려요. 보관소에 없는 키를 찾으려고 파일·키체인·환경을 뒤지지 마요."
             % (lst, keys[0][0]))
 
 
@@ -518,6 +518,7 @@ def key_stats():
         for r in rec:
             recent.append({"job": r["job"], "title": _job_label(r["job"]) if STORE else "", "at": r["at"], "n": r["n"]})
         out[n] = {"month": m, "recent": recent}
+        out[n]["last"] = _last_line(n, recent)   # 230-1211
         try:   # 잔액 없음으로 쉬는 중이면 언제까지
             ea = float((keybox._load().get(n) or {}).get("empty_at") or 0)
         except (TypeError, ValueError):
@@ -525,6 +526,228 @@ def key_stats():
         if ea and ea + EMPTY_REST > time.time():
             out[n]["paused_until"] = ea + EMPTY_REST
     return out
+
+
+def _when(at):
+    """'오늘 14:05'·'어제 14:05'·'12월 3일 14:05'."""
+    import datetime
+    lt, now = time.localtime(at), time.localtime()
+    hm = "%02d:%02d" % (lt.tm_hour, lt.tm_min)
+    d = (datetime.date(*now[:3]) - datetime.date(*lt[:3])).days
+    if d == 0:
+        return "오늘 " + hm
+    if d == 1:
+        return "어제 " + hm
+    return "%d월 %d일 %s" % (lt.tm_mon, lt.tm_mday, hm)
+
+
+def _last_line(name, recent):
+    """키 화면 한 줄(230-1211): 마지막으로 쓴 때와 그때 쓴 일. 일 밖(plop 안)에서 쓴 것이 더 늦으면 때만."""
+    try:
+        used = float((keybox.policy(name) or {}).get("used") or 0)
+    except (TypeError, ValueError):
+        used = 0
+    at = float(recent[0]["at"] or 0) if recent else 0
+    if not (used or at):
+        return {"at": None, "say": "아직 쓴 적 없어요"}
+    if at and at >= used - 120:
+        t = recent[0].get("title") or "일 %s" % recent[0]["job"]
+        return {"at": at, "job": recent[0]["job"], "title": t, "say": "마지막 %s · %s" % (_when(at), t)}
+    return {"at": used, "say": "마지막 %s" % _when(used)}
+
+
+# 958-1211 키 시험: 곳마다 해가 없는 읽기 한 번(모델 목록·내 계정)
+PROBE = {
+    "api.anthropic.com": "/v1/models",
+    "api.openai.com": "/v1/models",
+    "generativelanguage.googleapis.com": "/v1beta/models",
+    "api.github.com": "/user",
+    "api.mistral.ai": "/v1/models",
+    "api.groq.com": "/openai/v1/models",
+    "openrouter.ai": "/api/v1/key",
+    "api.deepseek.com": "/models",
+    "api.x.ai": "/v1/models",
+    "api.telegram.org": "/bot{}/getMe",
+}
+NAME_HOST = (("gemini", "generativelanguage.googleapis.com"), ("google", "generativelanguage.googleapis.com"),
+             ("claude", "api.anthropic.com"), ("anthropic", "api.anthropic.com"), ("openai", "api.openai.com"),
+             ("gpt", "api.openai.com"), ("github", "api.github.com"), ("telegram", "api.telegram.org"),
+             ("openrouter", "openrouter.ai"), ("mistral", "api.mistral.ai"), ("groq", "api.groq.com"))
+TEST_EVERY = 10
+_TEST_AT = {}
+
+
+def _tested(name, ok, host, say, code=0):
+    rec = {"at": time.time(), "ok": ok, "host": host, "say": say, "code": int(code or 0)}
+    with keybox._lock:
+        d = keybox._load()
+        if isinstance(d.get(name), dict):
+            d[name]["tested"] = rec
+            keybox._save(d)
+    return rec
+
+
+def _get_with(name, real, pol, host, path, guessed):
+    """use2-1211: 키 하나로 그 곳에 GET 한 번 (키 시험·잔액이 함께 씀). → (코드, 글)"""
+    auth = keybox.guess_auth([host]) if guessed else (pol.get("auth") or keybox.guess_auth([host]))
+    hdr = {"Host": host, "User-Agent": "plop", "Accept": "application/json", "Accept-Encoding": "identity"}
+    if "{}" in path:
+        path = path.format(quote(real, safe=":"))
+    elif auth == "query-key":
+        path += "?key=" + quote(real, safe="")
+    elif auth == "bearer":
+        hdr["Authorization"] = "Bearer " + real
+    elif auth in ("x-api-key", "x-goog-api-key"):
+        hdr[auth] = real
+    if host == "api.anthropic.com":
+        hdr["anthropic-version"] = "2023-06-01"
+    test = os.environ.get("HUB_KEYLEND_TEST_UPSTREAM") if os.environ.get("HUB_KEYBOX_STORE") else None
+    if test:   # 시험 때만(가짜 보관소일 때): 바깥 대신 가짜 곳으로
+        conn = http.client.HTTPConnection(test.split(":")[0], int(test.split(":")[1]), timeout=15)
+    else:
+        conn = http.client.HTTPSConnection(host, 443, timeout=15, context=ssl.create_default_context())
+    conn.request("GET", path, headers=hdr)
+    res = conn.getresponse()
+    code, text = res.status, res.read(4096).decode("utf-8", "replace")
+    conn.close()
+    return code, text
+
+
+# use2-1211(398) 선불 잔액: 곳마다 해가 없는 읽기 한 번
+BALANCE = {"openrouter.ai": "/api/v1/credits", "api.deepseek.com": "/user/balance"}
+BALANCE_EVERY = 6 * 3600
+
+
+def _hosts_of(name, pol):
+    hosts = list(pol.get("hosts") or [])
+    if not hosts:
+        low = name.lower()
+        hosts = [h for w, h in NAME_HOST if w in low][:1] + [h for h in BALANCE if h.split(".")[-2] in low][:1]
+    return hosts
+
+
+def _parse_balance(host, d):
+    if host == "openrouter.ai":
+        x = d.get("data") or {}
+        return float(x.get("total_credits") or 0) - float(x.get("total_usage") or 0), "$"
+    if host == "api.deepseek.com":
+        infos = d.get("balance_infos") or []
+        b = next((i for i in infos if i.get("currency") == "USD"), infos[0] if infos else None)
+        if not b:
+            return None, ""
+        return float(b.get("total_balance") or 0), {"USD": "$", "CNY": "¥"}.get(b.get("currency"), b.get("currency") or "")
+    return None, ""
+
+
+def low_balance():
+    try:
+        import config
+        return float(((config.get().get("usage") or {}).get("low_balance")) or 2)
+    except Exception:
+        return 2.0
+
+
+def key_balance(name):
+    """키 하나의 남은 돈을 한 번 읽어 키 목록에 적는다. 잔액을 알 수 없는 곳이면 None. 값은 남기지 않는다."""
+    pol = keybox.policy(name) or {}
+    host = next((h for h in _hosts_of(name, pol) if h in BALANCE), None)
+    if not host:
+        return None
+    rec = {"at": time.time(), "host": host}
+    try:
+        real = keybox._store_get(name)
+        if not real:
+            raise keybox.KeyboxError("키를 꺼내지 못했어요.")
+        code, text = _get_with(name, real, pol, host, BALANCE[host], not pol.get("hosts"))
+        if 200 <= code < 300:
+            left, unit = _parse_balance(host, json.loads(text or "{}"))
+            if left is None:
+                rec.update(ok=False, say="잔액 글을 읽지 못했어요.")
+            else:
+                rec.update(ok=True, left=round(left, 2), unit=unit)
+        else:
+            rec.update(ok=False, say="%s 에서 잔액을 알려 주지 않았어요(%d)." % (host, code))
+    except Exception as e:
+        rec.update(ok=False, say="잔액을 읽지 못했어요(%s)." % type(e).__name__)
+    with keybox._lock:
+        d = keybox._load()
+        if isinstance(d.get(name), dict):
+            d[name]["balance"] = rec
+            keybox._save(d)
+    return rec
+
+
+def refresh_balances(force=False):
+    for n in keybox.names():
+        pol = keybox.policy(n) or {}
+        if not any(h in BALANCE for h in _hosts_of(n, pol)):
+            continue
+        b = pol.get("balance") or {}
+        if force or time.time() - float(b.get("at") or 0) > BALANCE_EVERY:
+            key_balance(n)
+
+
+def balances():
+    """state.usage.balances: [{key, host, left, unit, at, low}]"""
+    out, lim = [], low_balance()
+    for n in keybox.names():
+        b = (keybox.policy(n) or {}).get("balance")
+        if isinstance(b, dict) and b.get("ok"):
+            out.append({"key": n, "host": b.get("host"), "left": b.get("left"), "unit": b.get("unit") or "",
+                        "at": b.get("at"), "low": float(b.get("left") or 0) < lim})
+    return out
+
+
+def balance_problems():
+    """diag.EXTRA: 모자란 잔액은 문제 줄 하나씩."""
+    return [{"id": "balance:%s" % b["key"], "kind": "money", "name": b["key"],
+             "say": "%s 남은 돈이 %s%s 이에요. 곧 그 AI 를 못 쓸 수 있어요." % (b["key"], b["unit"], b["left"])} for b in balances() if b["low"]]
+
+
+def test_key(name):
+    """키가 맞는지 한 번 물어본다(958-1211). 값은 답에도 기록에도 남기지 않고, '쓴 때'도 바꾸지 않는다."""
+    name = str(name or "")
+    pol = keybox.policy(name)
+    if not pol:
+        raise keybox.KeyboxError("그 이름의 키가 없어요.")
+    now = time.time()
+    if now - _TEST_AT.get(name, 0) < TEST_EVERY:
+        raise keybox.KeyboxError("방금 시험했어요. 10초 뒤에 다시 해 주세요.")
+    _TEST_AT[name] = now
+    hosts = list(pol.get("hosts") or [])
+    guessed = not hosts
+    if guessed:   # 쓸 곳을 안 적은 옛 키: 이름으로 짐작(gemini·claude 처럼)
+        low = name.lower()
+        hosts = [h for w, h in NAME_HOST if w in low][:1]
+    if not hosts:
+        return _tested(name, None, "", "쓸 곳 주소가 없어 시험할 수 없어요. 쓸 곳을 먼저 적어 주세요.")
+    host = next((x for x in hosts if x in PROBE), hosts[0])
+    try:
+        real = keybox._store_get(name)   # keybox.get 은 '마지막 쓴 때'를 바꾸니 바로 꺼냄
+    except keybox.KeyboxError as e:
+        return _tested(name, False, host, str(e))
+    if not real:
+        return _tested(name, False, host, "키 보관소에서 키를 꺼내지 못했어요.")
+    code, text = 0, ""
+    try:   # use2-1211 잔액 읽기와 같은 길(_get_with)
+        code, text = _get_with(name, real, pol, host, PROBE.get(host, "/"), guessed)
+    except Exception as e:
+        return _tested(name, False, host, "%s 에 닿지 못했어요(%s)." % (host, type(e).__name__))
+    known = host in PROBE
+    low = text.lower()
+    if 200 <= code < 300:
+        ok, say = True, "맞는 키예요. 방금 %s 에서 확인했어요." % host
+    elif code in (401, 403) or (code == 400 and "invalid" in low and ("api key" in low or "api_key" in low)):
+        ok = False
+        say = ("%s 에서 이 키를 받지 않았어요. 값이 틀렸거나 지워진 키예요." if known else
+               "%s 에서 이 키를 받지 않았어요. 값이 틀렸거나, 이 곳은 다른 주소로 확인해야 할 수 있어요.") % host
+    elif code in (402, 429) or any(w in low for w in ("credit", "quota", "balance")):
+        ok, say = True, "키는 맞지만 %s 에서 잔액이나 한도가 남지 않았다고 해요." % host
+    elif not known and code < 500:
+        ok, say = None, "%s 에 닿았어요. 이 곳은 키를 확인할 주소를 몰라 연결만 봤어요." % host
+    else:
+        ok, say = False, "%s 에서 지금 답을 못 해요(%d). 잠시 뒤 다시 해 봐요." % (host, code)
+    return _tested(name, ok, host, say, code)
 
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "keys.html")

@@ -1,0 +1,60 @@
+/* Keep the main sidebar available beside settings. Size the category rail
+   against the actual remaining space, including when the sidebar is hidden. */
+.settings-layer {
+  position:absolute;inset:0 0 0 var(--wd-pl,0px);z-index:45;pointer-events:auto;
+  display:grid;place-items:center;grid-template: minmax(0,1fr)/minmax(0,1fr);
+  padding:clamp(16px,3.5vmin,44px);background:rgb(20 20 24/.16);
+  container:settings-room / inline-size;
+}
+.settings-layer[hidden]{display:none}
+.t-dark .settings-layer{background:rgb(0 0 0/.40)}
+.settings-pane{
+  display:flex;width:min(100%,912px);height:min(100%,666px);
+  background:var(--paper);color:var(--ink);border-radius:15px;overflow:hidden;
+  box-shadow:0 0 0 1px var(--hair),0 20px 64px rgb(0 0 0/.16),0 4px 12px rgb(0 0 0/.06);
+}
+.settings-rail{
+  width:218px;flex:none;padding:18px 12px 16px;overflow:auto;overscroll-behavior:contain;
+  background:color-mix(in srgb,var(--ink) 4%,var(--paper));border-right:1px solid var(--hair);
+}
+.settings-rail h2{display:flex;justify-content:space-between;align-items:center;font-size:16px;font-weight:620;padding-left:12px;line-height:30px}
+.settings-rail h2 .s3back{width:30px;height:30px;display:grid;place-items:center;background:none;box-shadow:none;padding:0;border-radius:7px}
+.settings-rail h2 .s3back:hover{background:var(--pick)}
+.settings-rail h2 .s3back svg{width:15px;height:15px}
+@container settings-room (min-width:795.01px){.settings-tools .settings-close{display:none}}
+@media(min-width:901px){.settings-layer{backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}}
+.settings-rail .s3nav{padding-top:12px}
+.settings-rail .s3li{height:33px;gap:10px;color:var(--ink)}
+.settings-rail .s3li[data-v="help"]{margin-top:16px}
+.settings-rail .s3li.on{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.settings-rail .s3li.on svg{color:currentColor}
+.settings-main{position:relative;display:flex;flex-direction:column;flex:1;min-width:0}
+.settings-tools{display:flex;align-items:center;position:absolute;top:12px;right:12px;z-index:1}
+.settings-close,.settings-picker{
+  position:relative;display:inline-flex;align-items:center;justify-content:center;
+  background:var(--bg);color:var(--ink2);border:0;cursor:pointer;
+}
+.settings-close{width:32px;height:32px;border-radius:8px}
+.settings-tools svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.settings-picker{display:none;gap:7px;padding:0 10px;height:34px;border-radius:9px;font:500 14px/1 var(--ff)}
+.settings-picker svg:last-of-type{width:14px;height:14px}
+.settings-picker select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+.settings-pane button:focus-visible,.settings-picker:has(select:focus-visible){outline:2px solid var(--ink2);outline-offset:2px}
+.settings-close:hover,.settings-picker:hover{background:var(--well);color:var(--ink)}
+.settings-scroll{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;scroll-padding-block:26px}
+@container settings-room (max-width:795px){
+  .settings-rail{display:none}
+  .settings-tools{position:static;justify-content:space-between;flex:none;min-height:56px;padding:6px 14px 6px 18px;border-bottom:1px solid var(--hair)}
+  .settings-close{width:36px;height:36px}
+  .settings-picker{display:inline-flex}
+}
+@media(max-width:620px){
+  .settings-layer{padding:max(16px,env(safe-area-inset-top)) 8px max(16px,env(safe-area-inset-bottom))}
+  .settings-tools{padding:5px 10px 5px 15px}
+  .settings-close{width:40px;height:40px}
+  .settings-picker{height:40px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .settings-pane{animation:settings-appear .19s var(--m-out)}
+  @keyframes settings-appear{from{opacity:0;transform:translateY(6px) scale(.99)}}
+}

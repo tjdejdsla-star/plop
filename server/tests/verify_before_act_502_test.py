@@ -43,9 +43,9 @@ plan_md = open(os.path.join(HUB, "prompts", "plan.md"), encoding="utf-8").read()
 quick_md = open(os.path.join(HUB, "prompts", "quick.md"), encoding="utf-8").read()
 
 check("work.md 에 [먼저 검증하기] 규칙이 있다",
-      "[먼저 검증하기" in work_md and "이미 적용·처리돼 있으면 새로 고치거나 중복으로 만들지 않는다" in work_md and "바뀐 것: 없음" in work_md)
+      "[먼저 검증하기" in work_md and "중복으로 고치지 않는다" in work_md and "바뀐 것: 없음" in work_md)  # tests-1211
 check("work.md 에 불필요한 요청·일부 반영 처리 기준이 있다",
-      "굳이 할 필요가 없는 요청" in work_md and "일부만 이미 반영돼 있으면" in work_md)
+      "전제가 현재와 다르거나" in work_md and "일부만 반영돼 있으면" in work_md)
 check("talk.md 에 넘기기 전 사전 검증 규칙이 있다",
       "이미 적용·처리돼 있거나 굳이 할 필요가 없는 요청인지 먼저 검증" in talk_md and "이미 반영·처리됐거나 지금 상태로 충분해" in talk_md)
 check("talk.md 의 플롭 피드백에도 사전 검증 규칙이 있다",

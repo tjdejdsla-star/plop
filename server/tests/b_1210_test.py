@@ -36,12 +36,16 @@ check("목록에 기기 둘", len(lst["devices"]) == 2 and lst["watching"], lst)
 print("2. 보고 있으면 푸시 대신 앱 안 알림만")
 from channels import apns
 src = open(os.path.join(HUB, "channels", "apns.py"), encoding="utf-8").read()
-check("apns.plan 이 presence 를 본다", "presence.watching(now)" in src)
+check("apns.plan 이 presence 를 본다", "presence.watching(now" in src)   # tests-1211: mac_away 를 함께 넘김
 P = apns.Push() if hasattr(apns, "Push") else None
 if P is not None:
-    P.idle_fn = lambda: 999
+    P.idle_fn = lambda: 5   # tests-1211: Mac 을 쓰는 중(자리 비움이면 Mac 앱 기척은 세지 않음, notify1)
     P.badge = lambda: None
     check("보고 있는 동안 내 차례 알림도 푸시 안 함", P.plan("ask", "시험", "", {"level": 1, "id": 1}, now) is None)
+    P._idle = (0, 0)
+    P.idle_fn = lambda: 999
+    presence.note("iphone", False, None, "ios", now=now)
+    check("Mac 앱 창만 열고 자리 비우면 폰으로 감(notify1)", P.plan("ask", "시험", "", {"level": 1, "id": 1}, now) is not None)
     presence.note("mac", False, None, "mac", now=now)
     presence.note("iphone", False, None, "ios", now=now)
     n = P.plan("ask", "시험", "", {"level": 1, "id": 1}, now)

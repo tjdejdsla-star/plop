@@ -7,6 +7,7 @@ CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 if not os.path.exists(CHROME):
     print("Chrome 없음, 건너뜀"); sys.exit(0)
 src = open(os.path.join(HERE, "..", "web", "index.html"), encoding="utf-8").read()
+# Inspect the observer installed by the production page.
 tap = "window.__t={mirOps:mirOps,get dirty(){return mirDirty},set dirty(v){mirDirty=v;mirUntil=0}};\n"
 at = src.index("window.__hub={")
 SCENE = r"""
@@ -30,17 +31,22 @@ SCENE = r"""
     var ab=document.createElement('div'); ab.className='zz-above'; document.querySelector('.views').appendChild(ab);
     Promise.resolve().then(function(){ o.dirty=t.dirty; e.style.transition='none';
       var ops=t.mirOps(null), by=function(k,f){ return ops.some(function(x){ return x[0]===k&&f(x) }) };
+      // Convert CSS pixels to the same scene units as the water shader, rounded to .01.
+      var ratio=e.getBoundingClientRect().width;
+      var measured=ops.find(x=>x[0]==='r'&&Math.abs(x[5]-ratio)<2&&Math.abs(x[6]-90)<2);
+      var scale=measured?measured[5]/ratio:1;
+      function size(x,w,h){return Math.abs(x[5]-scale*w)<.025&&Math.abs(x[6]-scale*h)<.025}
       o.flat=ops.every(function(x){ return x.every(function(v){ return typeof v!=='object' }) });
       o.text=by('t',function(x){ return x[9]==='새기능글' });
       o.ground=by('r',function(x){ return Math.abs(x[5]-204)<2||Math.abs(x[5]-200)<2 });
       o.border=by('s',function(x){ return x[3]===2 });
       o.line=by('l',function(x){ return x[3]===2 });
-      o.pseudo=by('r',function(x){ return x[5]===9&&x[6]===9 });
+      o.pseudo=by('r',function(x){ return size(x,9,9) });
       o.chevron=by('l',function(x){ return x.length>12 });
-      o.shadow=by('b',function(x){ return x[5]===30&&x[6]===20 });
+      o.shadow=by('b',function(x){ return size(x,30,20) });
       o.icon=by('p',function(x){ return x[1]==='M1 2L3 5' });
-      o.hidden_left_out=!by('r',function(x){ return x[5]===33&&x[6]===11 });
-      o.above_left_out=!by('r',function(x){ return x[5]===77 });
+      o.hidden_left_out=!by('r',function(x){ return size(x,33,11) });
+      o.above_left_out=!by('r',function(x){ return size(x,77,9) });
       o.tucked_left_out=!by('t',function(x){ return x[9]==='접힌글' });
       o.typed=by('t',function(x){ return x[9]===document.getElementById('ta').placeholder });
       document.getElementById('__out').textContent=JSON.stringify(o) }) },1500);

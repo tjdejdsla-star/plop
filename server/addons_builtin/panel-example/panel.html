@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  body { font: 15px/1.5 -apple-system, "Apple SD Gothic Neo", sans-serif; margin: 16px; color: #222; letter-spacing: -0.01em; }
+  h1 { font-size: 17px; margin: 0 0 8px; }
+  button { font: inherit; padding: 6px 12px; border: 1px solid #ccc; border-radius: 8px; background: #fff; }
+  @media (prefers-color-scheme: dark) { body { color: #eee; background: #1c1c1e; } button { background: #2c2c2e; color: #eee; border-color: #444; } }
+</style>
+<h1>보기 창 예제</h1>
+<p>확장 폴더의 panel.html 이 이 칸에 보여요. 바깥과는 막힌 칸(sandbox)이라 이 안의 글만 움직여요.</p>
+<button id="b">눌러 보기</button> <span id="n">0</span>
+<script>let n = 0; document.getElementById("b").onclick = () => { document.getElementById("n").textContent = ++n; };</script>

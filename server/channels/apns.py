@@ -17,7 +17,7 @@ import base64, glob, json, os, re, subprocess, sys, threading, time
 
 import config
 
-TOPIC = "app.plop.app"   # 기본값. 실제로는 config app_bundle (topic())
+TOPIC = "app.sungdong.hub"   # 기본값. 실제로는 config app_bundle (topic())
 
 
 def topic():
@@ -29,9 +29,10 @@ def topic():
 HOSTS = {"production": "https://api.push.apple.com", "sandbox": "https://api.sandbox.push.apple.com"}
 DEVICES = os.path.join(config.DATA, "push-devices.json")
 LOCAL_XC = os.path.join(config.app_src_path(), "Config", "Local.xcconfig")
-SOUND = {1: "plop-n1.caf", 2: "plop-n2.caf", 3: "plop-n3.caf", 4: "plop-n4.caf"}   # 앱이 웹 소리(tick 두 번·ok·warn·pop)로 만들어 둔다
-LOUD = {1: "active", 2: "active", 3: "active", 4: "active", 5: "passive"}   # 12-03: time-sensitive 은 잠금화면에 "긴급"으로 떠서 뺌(사용자)
-THREAD = {1: "ask", 2: "remind", 3: "trouble", 4: "done", 5: "report"}
+SOUND = {1: "plop-n1.caf", 2: "plop-n2.caf", 3: "plop-n3.caf", 4: "plop-n4.caf", 6: "default"}   # 앱이 웹 소리(tick 두 번·ok·warn·pop)로 만들어 둔다. 6 소식은 끝남(pop)과 섞이지 않게 기본 소리(828)
+LOUD = {1: "active", 2: "active", 3: "active", 4: "active", 5: "passive", 6: "active"}   # 12-03: time-sensitive 은 잠금화면에 "긴급"으로 떠서 뺌(사용자)
+THREAD = {1: "ask", 2: "remind", 3: "trouble", 4: "done", 5: "report", 6: "news"}
+PICK = {3: "problem", 4: "done", 6: "news"}   # 828: 등급 → 알림 고르기 칸(소식은 끝남 칸을 따르지 않는다)
 AWAY_SEC = 120            # Mac 을 이만큼 안 만졌으면 자리에 없는 것으로 본다
 BATCH_SEC, BATCH_N = 120, 3   # 끝남이 2분 안에 3개째가 되면 한 장으로 합친다
 CLOSE_SEC = 300           # 확인 카드가 닫히기 이만큼 전에 한 번 더
@@ -157,7 +158,7 @@ class Push:
         if _link_push():
             return {"on": True, "say": "켜짐 · 새 연결 %d대" % _link_count(), "devices": n, "can_test": True}
         if not key_path():
-            return {"on": False, "say": "Apple 푸시 열쇠가 아직 없어요", "devices": n, "can_test": False}
+            return {"on": False, "say": "Apple 푸시 키가 아직 없어요", "devices": n, "can_test": False}
         if not team_id():
             return {"on": False, "say": "팀 번호를 찾지 못했어요", "devices": n, "can_test": False}
         if not n:
@@ -195,17 +196,26 @@ class Push:
         if kind == "clear":
             nids = [str(x)[:64] for x in (extra.get("nids") or [])][:20]
             return {"type": "background", "priority": 5, "payload": {"aps": {"content-available": 1}, "clear": nids}} if nids else None
-        level = int(extra.get("level") or 4)
+        level = int(extra.get("level") or (6 if kind == "msg" else 4))
+        p = notice.prefs()   # notify1-1211: 알림 고르기
+        if kind != "test" and level >= 3 and notice.muted(self.store, kind, extra, p):
+            return None
         try:   # b2-1210: 앱을 열어 보고 있으면 푸시하지 않는다(앱 안 알림만). 기척을 안 보내는 옛 앱이면 예전 그대로
-            import presence
-            if kind != "test" and presence.watching(now):
+            import presence   # notify1-1211: Mac 앱 창만 열려 있고 Mac 을 안 쓰고 있으면 보고 있는 것으로 치지 않음
+            if kind != "test" and presence.watching(now, mac_away=self.away(now)):
                 return None
         except Exception as _oops_e:
             oops.note(_oops_e)
-        if extra.get("quick") or (level >= 5 and not extra.get("rewrite")):
+        if extra.get("quick") or (level == 5 and not extra.get("rewrite")):
             return None
-        if level in (3, 4):
-            if not self.away(now):
+        if kind == "msg" and level >= 3 and not p.get("outside", True) and str(extra.get("agent") or "") in ("claude-code", "codex"):
+            return None   # alert1-1211(567) 밖에서 돌린 AI 알림 끔
+        proj, tid = notice.where(self.store, kind, extra)   # alert1-1211(577) 어느 줄의 알림인가(보고 있으면 위 watching 이 이미 거름)
+        if level in PICK:
+            pick = p[PICK[level]]
+            if pick == "off":
+                return None
+            if pick == "away" and not self.away(now):
                 return None
             if notice.quiet_now(now):
                 with self.lock:
@@ -220,11 +230,14 @@ class Push:
             if len(names) >= BATCH_N:
                 head, sub, body, nid = "끝난 일 %d개" % len(names), "", " · ".join(names[-3:]), "done-batch"
                 extra = dict(extra or {}, open="notif:done")   # 12-03: 묶음은 마지막 일 하나가 아니라 알림 끝남 칸으로
+        if p["hide"]:   # notify1-1211: 잠금 화면엔 내용 가리기
+            head, sub, body = self.hidden_words(kind, head)
         aps = {"alert": {"title": head, "body": body}, "interruption-level": LOUD.get(level, "active"),
-               "thread-id": ("agent-%s" % line(title, 40)) if kind == "msg" and level in (1, 4) else THREAD.get(level, "report")}
+               "thread-id": ("agent-%s" % line(title, 40)) if kind == "msg" and level in (1, 4, 6) else THREAD.get(level, "report")}
         if sub:
             aps["alert"]["subtitle"] = sub
-        if level <= 4:
+        snd = p.get("sound", "all")   # alert1-1211(571) 모두 · 내 차례만 · 끔
+        if level in SOUND and (snd == "all" or (snd == "ask" and level <= 2)):
             aps["sound"] = SOUND[level]
         n = self.badge()
         if n is not None:
@@ -233,6 +246,12 @@ class Push:
         if cat:
             aps["category"] = cat
         pay = {"aps": aps, "level": level, "nid": nid, "open": str(extra.get("open") or "")}
+        if tid is not None and nid != "done-batch":   # alert1-1211(577)
+            pay["threadID"] = tid
+        if proj:
+            pay["project"] = str(proj)[:60]
+        if kind == "done" and extra.get("id") is not None and nid != "done-batch":
+            pay["jobID"] = extra.get("id")
         if kind == "ask":
             pay["askID"] = extra.get("id")
         elif kind == "msg":
@@ -240,6 +259,19 @@ class Push:
         elif kind == "failed":
             pay["jobID"] = extra.get("id")
         return {"type": "alert", "priority": 10 if level <= 3 else 5, "collapse": nid, "payload": pay}
+
+    @staticmethod
+    def hidden_words(kind, head):
+        """'잠금 화면엔 내용 가리기'일 때: 무엇이 왔는지만, 일 이름·내용은 빼고."""
+        if kind == "ask":
+            return "내 차례예요", "", "plop 에서 확인해 주세요"
+        if kind == "done":
+            return (head if head.startswith("끝난 일 ") else "끝났어요"), "", ""
+        if kind == "failed":
+            return "멈춘 일이 있어요", "", ""
+        if kind == "test":
+            return "시험 알림이에요", "", ""
+        return "plop", "", "새 소식이 있어요"
 
     @staticmethod
     def words(kind, title, text, extra):
@@ -311,7 +343,20 @@ class Push:
         with self.lock:
             devs = self.devices()
         keep, changed = [], False
+        skip = set()   # notify1-1211: '이 기기는 내 차례만'(take me) 이면 등급 3~ 은 건너뜀
+        try:
+            lv = int((note.get("payload") or {}).get("level") or 0)
+            if note.get("type") == "alert" and lv >= 3:
+                import notice
+                skip = {k for k, v in notice.prefs()["take"].items() if v == "me"}
+        except Exception as _oops_e:
+            oops.note(_oops_e)
+        code, why, tried = 0, "", False
         for d in devs:
+            if d["token"] in skip:
+                keep.append(d)
+                continue
+            tried = True
             code, why = self.post_fn(d["token"], d["env"], note)
             if code == 400 and why == "BadDeviceToken":   # 개발용(시험판)과 정식판 기기 번호는 서로 다른 곳으로 간다
                 other = "sandbox" if d["env"] == "production" else "production"
@@ -328,7 +373,7 @@ class Push:
                 sys.stderr.write("[hub] apns %s %s\n" % (code, why))
         try:   # 폰 연결(link.py)로 짝지은 폰: 같은 알림을 잠가서 중계로
             import link
-            sent += link.from_note(note)
+            sent += link.from_note(note, skip=skip)
         except Exception as e:
             sys.stderr.write("[hub] link push %s\n" % type(e).__name__)
         with self.lock:
@@ -336,7 +381,7 @@ class Push:
                 self._save(keep)
             if sent:
                 self.last = {"ok": True, "why": "", "at": time.time()}
-            elif devs and note["type"] == "alert":
+            elif tried and note["type"] == "alert":
                 self.last = {"ok": False, "why": why or str(code), "at": time.time()}
         return sent
 

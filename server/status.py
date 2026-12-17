@@ -5,7 +5,7 @@
 - text(): 지금 하는 일, 기다리는 일, 확인 카드, 끝낸 일, 사용량을 사람이 읽는 글로 만든다. GET /status.txt 가 이것을 준다.
 - Writer: 같은 글을 작업실의 파일(기본 `플롭-현황.md`)에 적어 둔다. 플롭 화면을 열지 않아도, 다른 AI(Claude 앱의 대화 등)가
   이 파일만 읽으면 진행 상황을 안다. 플롭 자체에 대한 의견은 `플롭-피드백.md` 에 모은다.
-받은 글의 원문과 학생 정보가 든 결과물 내용은 적지 않는다(제목과 요약 한 줄까지만).
+받은 글의 원문과 결과물 내용은 적지 않는다(제목과 요약 한 줄까지만).
 """
 from __future__ import annotations
 import oops  # c1-1210
@@ -77,12 +77,22 @@ def text(store, with_time=True):
         out += ["", "에이전트가 답을 기다리는 물음 %d개" % asking]
     mine = [m for m in st.get("mine") or [] if not m.get("done")]
     if mine:
-        out += ["", "내가 직접 할 일 %d개" % len(mine)] + ["- " + _one(m["title"], 60) for m in mine[:10]]
+        out += ["", "확인할 것 %d개" % len(mine)] + ["- " + _one(m["title"], 60) for m in mine[:10]]
     today = time.strftime("%Y-%m-%d")
-    done = [d for d in st["done"] if d.get("day") == today]
+    done, counts = [], {}
+    for d in st["done"]:
+        if d.get("day") != today:
+            continue
+        jid = d.get("id")
+        if not jid or jid not in counts:
+            done.append(d)
+        if jid:
+            counts[jid] = counts.get(jid, 0) + 1
     out += ["", "오늘 끝난 일 %d개" % len(done)]
     for d in done[:12]:
         line = "- %s %s" % (d["at"], _one(d["title"], 40))
+        if counts.get(d.get("id"), 0) > 1:
+            line += " (이전 결과 %d건)" % (counts[d["id"]] - 1)
         if d.get("summary"):
             line += ": " + _one(d["summary"], 100)
         if d.get("path"):

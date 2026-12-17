@@ -37,7 +37,7 @@ CATS = [
     ("system", "권한·시스템 바꾸기", "관리자 권한, 파일 권한, 자동 실행 등록, 절전·네트워크 설정처럼 Mac 깊은 곳을 바꿔요. plop 의 설정·기록과 권한을 정하는 코드를 고치는 것도 여기에 들어요.", "ask", ["ask", "block"]),
     ("hub", "plop 자신 고치기", "plop 의 코드 폴더에서 화면·서버 코드를 고치거나 시험을 돌려요. 설정·기록(data)과 권한을 정하는 코드는 여기에 들지 않고 늘 물어요.", "ask", ["allow", "ask", "block"]),
     ("servers", "운영 서버 폴더", "운영 중인 서버 폴더가 얽힌 일이에요.", "ask", ["ask", "block"]),
-    ("secret", "비밀 파일이 얽힌 동작", "열쇠, 토큰, 비밀번호 같은 이름이 보이는 일이에요.", "ask", ["ask", "block"]),
+    ("secret", "비밀 파일이 얽힌 동작", "키, 토큰, 비밀번호 같은 이름이 보이는 일이에요.", "ask", ["ask", "block"]),
     ("delete", "지우기", "파일이나 폴더를 지워요. 금지로 두면 지우는 대신 정리대기 폴더로 옮겨요.", "block", ["block", "ask"]),
 ]
 BY_ID = {c[0]: c for c in CATS}
@@ -1026,7 +1026,7 @@ def lifeline(res, progs, text):
         elif n == "pmset" and any(x in ("sleepnow", "displaysleepnow") for x in a):
             return True
         elif n == "launchctl" and any(x in ("bootout", "unload", "remove", "stop", "kill", "disable", "kickstart") for x in a):
-            if LIFE.search(" ".join(a)) or _hub_text(" ".join(a)):
+            if _life(" ".join(a)) or _hub_text(" ".join(a)):
                 return True
         elif n == "networksetup" and any(x in ("-setairportpower", "-setnetworkserviceenabled", "-setv4off") for x in a) and (
                 "off" in a or "-setv4off" in a):
@@ -1116,7 +1116,7 @@ def script_cat(path):
     shell = bool(re.search(r"\.(sh|bash|zsh|command)$", path, re.I)) or bool(re.match(r"#!\s*\S*(/|env\s+)(ba|z|da|k)?sh\b", body))
     pat = SHELL_KILL if shell else CODE_KILL
     kills = [l for l in body.splitlines() if pat.search(l) and not l.lstrip().startswith(("#", "//"))]
-    if guard and (QUIT_SCRIPT.search(body) or any(LIFE.search(l) or WIDE_KILL.search(l) for l in kills)):
+    if guard and (QUIT_SCRIPT.search(body) or any(_life(l) or WIDE_KILL.search(l) for l in kills)):
         return "lifeline"
     asks = bool(kills)
     if shell and kills:
@@ -1311,12 +1311,12 @@ def _tweak(res, progs):
             sigs += ["Mac:%s 끄기" % x for x in plain]
         elif n == "defaults" and plain[:1] in (["write"], ["delete"]):
             dom = "NSGlobalDomain" if any(x in ("-g", "-globalDomain") for x in a) else (plain[1] if len(plain) > 1 else "")
-            if not dom or "-currentHost" in a or TWEAK_NO_DOMAIN.search(dom) or LIFE.search(dom) or _hub_text(dom):
+            if not dom or "-currentHost" in a or TWEAK_NO_DOMAIN.search(dom) or _life(dom) or _hub_text(dom):
                 return None
             sigs.append("Mac:%s 설정 바꾸기" % dom)
         elif n == "launchctl" and plain[:1] and plain[0] in TWEAK_LAUNCH and len(plain) == 2:
             lab = plain[1].rsplit("/", 1)[-1]
-            if LIFE.search(lab) or _hub_text(lab) or _blocked(lab):
+            if _life(lab) or _hub_text(lab) or _blocked(lab):
                 return None
             sigs.append("Mac:%s 켜고 멈추기" % lab)
         else:
@@ -1540,7 +1540,7 @@ def allow_every():
 # 모두 맡기기의 안전선 (2026-11-30 사용자 "모두 허용을 누르면 정말 허용 없이 전부 진행"):
 # 묻지는 않되, 지켜 온 선(지우기는 정리대기로, 비밀 파일은 다루지 않기, 운영 서버는 고치지 않기, 결제 않기)은 조용히 안전한 쪽으로 돌린다.
 EVERY_KEEPS = ["지우기(정리대기로 옮겨요)", "비밀 파일", "운영 서버 고치기", "Claude·plop·바깥 연결 끄기"]
-EVERY_SECRET = ("모두 맡기기에서도 비밀 파일(열쇠·토큰·비밀번호가 든 파일)은 다루지 않아요. 그 파일은 읽거나 고치지 말고 없이 할 수 있는 길로 이어 가세요. "
+EVERY_SECRET = ("모두 맡기기에서도 비밀 파일(키·토큰·비밀번호가 든 파일)은 다루지 않아요. 그 파일은 읽거나 고치지 말고 없이 할 수 있는 길로 이어 가세요. "
                 "사용자에게 묻지 말고, 건너뛴 것이 있으면 결과 글에 한 줄 적어 두세요.")
 def _servers():   # vault-1210 운영 서버 이름은 설정 blocked_dirs 에서(사용자 Mac 에 박혀 있던 이름을 뗌)
     got = config.get().get("blocked_dirs")
@@ -1811,7 +1811,7 @@ IF_YES = {
     "system": "허용하면 Mac 의 설정이 바뀌어요.",
     "hub": "허용하면 plop 자신의 코드가 바뀌거나 시험이 돌아요.",
     "servers": "허용하면 운영 중인 서버의 폴더를 건드려요. 서버가 잠깐 멈출 수 있어요.",
-    "secret": "허용하면 열쇠나 비밀번호가 든 파일을 AI 가 다뤄요.",
+    "secret": "허용하면 키나 비밀번호가 든 파일을 AI 가 다뤄요.",
     "delete": "허용하면 지워져요. 되돌릴 수 없어요.",
 }
 GIT_WORDS = {"push": "깃 저장소에 올리기(push)", "commit": "바뀐 것 기록하기(commit)", "pull": "깃 저장소에서 받아 오기(pull)", "fetch": "깃 저장소에서 받아 오기",
@@ -2019,7 +2019,7 @@ def _about_hub(tool_name, ti):
 
 
 # 플롭 밖에서 도는 AI 세션의 허락 요청 (v1.11.6, tools/ai_hook.py 가 넘긴다)
-OUTSIDE_APPS = {"claude": "Claude", "codex": "Codex"}
+OUTSIDE_APPS = {"claude": "Claude", "codex": "Codex", "agy": "Antigravity"}
 OUTSIDE_LOCAL = {"AskUserQuestion", "ExitPlanMode", "EnterPlanMode"}   # 허락이 아니라 고르거나 답하는 물음: 그 AI 의 화면에서 답한다
 try:
     OUTSIDE_STALE = max(3, int(os.environ.get("HUB_OUTSIDE_STALE", "75")))   # 묻는 쪽이 이만큼 소식이 없으면 카드를 거둔다(초)
@@ -2095,7 +2095,7 @@ def blocked_message(cat):
                 "(pkill·killall 은 Claude 나 plop 이 함께 걸리지 않는 이름일 때만, $( )·xargs·코드로 돌려서 끄지 않기). "
                 "Claude, plop, 바깥 연결에 속한 것은 끄지 말고 요약의 '못 한 것'에 한 줄로 적으세요. 사용자에게 꺼 달라고 넘기지도 마세요.")
     if cat == "keybox":
-        return ("이 동작은 막혀 있습니다. Mac 열쇠고리와 plop 키 보관소에서 키 값을 직접 꺼내거나, 보관소 도우미를 부르거나 바꾸는 일은 하지 않습니다. "
+        return ("이 동작은 막혀 있습니다. Mac 키체인과 plop 키 보관소에서 키 값을 직접 꺼내거나, 보관소 도우미를 부르거나 바꾸는 일은 하지 않습니다. "
                 "키가 필요하면 일 지시문의 '키 보관소' 안내대로 $PLOP_VAULT_URL 과 $PLOP_VAULT_TICKET 으로 부르세요(plop 이 대신 진짜 키를 붙여 줍니다). "
                 "안내가 없으면 빌려줄 키가 없는 것이니, 키 없이 할 수 있는 데까지 하고 요약의 '못 한 것'에 한 줄로 적으세요.")
     if cat == "delete":

@@ -16,7 +16,7 @@ SKIP_CALL = {"compile", "search", "match", "fullmatch", "findall", "finditer", "
              "print", "debug", "info", "warning", "exception", "_log", "log", "_plan_log", "add_argument",
              "frozenset", "set", "getattr", "hasattr", "strftime", "strptime", "encode", "decode", "_josa"}
 SKIP_RECV = {"re", "log", "logger", "logging"}
-SKIP_DIRS = {".git", "__pycache__", "data", "tests", "vendor", "backup", "bundle", "node_modules", "fonts", "tools"}
+SKIP_DIRS = {".git", "__pycache__", "data", "tests", "vendor", "backup", "bundle", "node_modules", "fonts", "tools", "mine", "tunnel"}
 PH = re.compile(r"%(?:\([^)]*\))?[-+ #0]*\d*(?:\.\d+)?[sdifr%]|\{[^{}]*\}")
 
 

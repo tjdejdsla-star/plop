@@ -20,7 +20,7 @@ state.done[].next, GET /jobs/:id 의 job.next (끝난 일·멈춘 일), state.jo
       reply  묻는 카드에 답 (POST /msg/:msg/reply {option})   rerun  알아서 고른 AI 로 다시 (POST /jobs/:id/config {rerun:true})
       retry  멈춘 일 다시 (POST /jobs/:id/retry)      cancel 그만두기 (POST /jobs/:id/cancel)
       redo   AI 바꿔 다시 하기 창              talk   이 결과로 대화 (POST /talk/new {job})
-      mine   이 일이 남긴 내 할 일 창 열기 (mine: state.mine[].id)
+      mine   이 일이 남긴 확인할 것 열기 (mine: state.mine[].id)
   place dock 은 아래 단추 자리(최대 둘, primary 가 오른쪽 진한 단추), row 는 몸 아래 한 줄 단추.
   화면은 모르는 do 를 건너뛴다(앞으로 늘어나도 옛 앱이 깨지지 않게).
 """
@@ -150,13 +150,13 @@ def update_cards(store):
 
 
 def open_mine(store, ids):
-    """끝난 일이 남긴, 아직 열린 내 할 일: {일 번호: [할 일 번호, ...]}"""
+    """끝난 일이 남긴, 아직 열린 확인할 것: {일 번호: [번호, ...]}"""
     ids = [i for i in ids if isinstance(i, int)]
     if not ids:
         return {}
     out = {}
     try:
-        for r in store.q("SELECT id, job_id FROM mine WHERE status='open' AND job_id IN (%s) ORDER BY id" % ",".join("?" * len(ids)), tuple(ids)):
+        for r in store.q("SELECT id, job_id FROM mine WHERE status='open' AND (kind='check' OR title='시안 고르기') AND job_id IN (%s) ORDER BY id" % ",".join("?" * len(ids)), tuple(ids)):
             out.setdefault(r["job_id"], []).append(r["id"])
     except Exception:
         return {}
@@ -200,8 +200,8 @@ def _for_done_core(done, rep, ctx):
     for i, n in enumerate(nxt):
         add(80 - 18 * i, {"id": "next%d" % (i + 1), "label": n["label"], "do": "follow", "text": n["text"]})
     mine = (ctx.get("mine") or {}).get(jid)
-    if mine:   # 이 일이 사람에게 남긴 할 일(로그인·고르기 같은 것)이 아직 열려 있다
-        add(72, {"id": "mine", "label": "내가 할 일 보기", "do": "mine", "mine": "m%d" % mine[0]})   # state.mine[].id 모양
+    if mine:   # 이 일이 사람에게 남긴 확인 부탁·고르기가 아직 열려 있다
+        add(72, {"id": "mine", "label": "확인할 것 보기", "do": "mine", "mine": "m%d" % mine[0]})   # state.mine[].id 모양
     if f.get("url") and not bad:
         add(66, {"id": "open", "label": OPEN_LABEL.get(f.get("kind"), "열어 보기"), "do": "open"})
         # 결과물 자체(그림·문서)는 보내기도. 무엇을 고쳤는지 적은 보고 글(바뀐 것이 있는 일의 글)은 보낼 거리가 아니다
@@ -414,9 +414,19 @@ def install(srv):
 
     conf = lambda: (config.get().get("next_actions") or {})
 
+    def execution_state(state):
+        import execution, shipgate
+        for item in (state.get("done") or []) + (state.get("jobs") or []):
+            if item.get("id") is not None:
+                execution.decorate(store, store.job(item["id"]) or item, item)
+        state["asks"] = [a for a in state.get("asks", []) if not (
+            a.get("kind") == shipgate.KIND and (a.get("job") or {}).get("id")
+            and shipgate.last_outcome(store, a["job"]["id"]))]
+        return state
+
     def decorate(state):
         if conf().get("off"):
-            return state
+            return execution_state(state)
         cards = update_cards(store)
         ta = state.get("talk_about") is True
         done = state.get("done") or []
@@ -431,7 +441,7 @@ def install(srv):
         for j in state.get("jobs") or []:
             if j.get("status") == "failed" or j.get("failed"):
                 j["next"] = for_failed(j)
-        return state
+        return execution_state(state)
 
     def full_state(out):
         try:
@@ -447,6 +457,9 @@ def install(srv):
         try:
             d = out.get("job") or {}
             if conf().get("off"):
+                import execution
+                if d.get("id") is not None:
+                    execution.decorate(store, store.job(d["id"]) or d, d)
                 return out
             if d.get("status") == "done":
                 rep, rt = reports([d["id"]]).get(d["id"], (None, None))
@@ -465,6 +478,8 @@ def install(srv):
                 # 기획 판정은 위 next 에 이미 들어가고, 웹·앱은 state.done[].plan 만 읽으므로 단계 목록은 그대로 둔다.
             elif d.get("status") == "failed":
                 d["next"] = for_failed(d)
+            import execution
+            execution.decorate(store, store.job(d["id"]) or d, d)
         except Exception as e:
             srv.sys.stderr.write("[hub] nextact job: %s %s\n" % (type(e).__name__, str(e)[:120]))
         return out

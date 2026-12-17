@@ -69,6 +69,8 @@ def _super_on():
 
 def decide(tool_name, tool_input):
     """플롭에 묻고 (behavior, message) 를 돌려준다. 플롭에 닿지 못하면 거절."""
+    if str(tool_name).startswith(("mcp__hub__", "mcp__plop__")):   # extend-1211 plop 도구(plop_mcp)도 서버가 한도를 지켜 묻지 않는다
+        return "allow", ""   # choice-1210 plop 자신의 도구(고르는 카드 내기·답 보기)는 묻지 않는다
     sbx = _sbx_check(tool_name, tool_input)
     if sbx and not isinstance(sbx, dict):
         return "deny", sbx
@@ -128,6 +130,50 @@ TOOL = {
 }
 
 
+# choice-1210 고르는 카드: 일을 멈추지 않고 사용자에게 고르게 한다 (plop choice.py)
+CHOICE = {
+    "name": "ask_choice",
+    "description": ("사용자에게 고르는 카드를 낸다. 답을 기다리지 않고 곧바로 돌아온다. "
+                    "사용자의 목표가 갈리는 선택(어느 쪽이냐에 따라 결과물이 크게 달라짐)이나 되돌릴 수 없는 단계 앞에서만, 한 일에 한두 번만 쓴다. "
+                    "내고 나면 멈추지 말고 추천안대로 할 수 있는 것을 계속한다. 되돌릴 수 없는 단계는 hold=true 로 내고 그 단계만 하지 않는다. "
+                    "끝맺기 전에 choice_answer 로 답을 보고, 답이 왔으면 그대로 맞춘다. 답이 아직 없으면 추천대로 마무리하고 요약에 그렇게 했다고 적는다."),
+    "inputSchema": {"type": "object", "properties": {
+        "q": {"type": "string", "description": "묻는 말 한 줄, 해요체, 40자 안팎. 예: 설정에 남은 '나를 기억하기'를 어디로 옮길까요?"},
+        "options": {"type": "array", "minItems": 2, "maxItems": 4, "items": {"type": "object", "properties": {
+            "label": {"type": "string", "description": "보기 이름, 20자 안팎"},
+            "does": {"type": "string", "description": "고르면 어떻게 되는지 한 문장, 해요체, 60자 안팎"}},
+            "required": ["label", "does"]}},
+        "rec": {"type": "integer", "description": "추천하는 보기 번호(0부터). 지금 추천대로 하고 있는 것"},
+        "why": {"type": "string", "description": "추천하는 까닭 한 줄(없어도 됨)"},
+        "hold": {"type": "boolean", "description": "되돌릴 수 없어 답을 받은 뒤에만 할 단계가 있으면 true"}},
+        "required": ["q", "options", "rec"]},
+}
+CHOICE_ANSWER = {
+    "name": "choice_answer",
+    "description": "ask_choice 로 낸 카드의 답을 본다. 기다리지 않는다. status: pending(아직)·answered(pick·label 또는 사용자가 쓴 words)·expired.",
+    "inputSchema": {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]},
+}
+
+
+def choice_call(name, args):
+    try:
+        if name == "ask_choice":
+            body = {"job_id": int(JOB) if JOB else None, "q": args.get("q"), "options": args.get("options"),
+                    "rec": args.get("rec", 0), "why": args.get("why"), "hold": bool(args.get("hold"))}
+            r = call("/internal/choice", body)
+            return dict(r, say="카드를 냈어요. 기다리지 말고 추천안대로 이어서 하세요. 끝맺기 전에 choice_answer(id=%s) 로 답을 보세요." % r.get("id"))
+        r = call("/internal/choice/%d" % int(args.get("id") or 0))
+        return r
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read().decode("utf-8")).get("error")
+        except Exception:
+            msg = None
+        return {"error": msg or "plop 이 받지 않았어요 (%s)." % e.code}
+    except Exception as e:
+        return {"error": "plop 에 닿지 못했어요 (%s). 추천안대로 하고 요약에 적으세요." % type(e).__name__}
+
+
 def main():
     for line in sys.stdin:
         line = line.strip()
@@ -143,10 +189,13 @@ def main():
             reply(mid, {"protocolVersion": ver, "capabilities": {"tools": {}},
                         "serverInfo": {"name": "hub", "version": "1.0.0"}})
         elif method == "tools/list":
-            reply(mid, {"tools": [TOOL]})
+            reply(mid, {"tools": [TOOL, CHOICE, CHOICE_ANSWER] if JOB else [TOOL]})
         elif method == "tools/call":
             p = m.get("params") or {}
             args = p.get("arguments") or {}
+            if p.get("name") in ("ask_choice", "choice_answer"):
+                reply(mid, {"content": [{"type": "text", "text": json.dumps(choice_call(p["name"], args), ensure_ascii=False)}]})
+                continue
             tool_input = args.get("input") or {}
             behavior, message = decide(args.get("tool_name") or "?", tool_input)
             out = {"behavior": "allow", "updatedInput": tool_input} if behavior == "allow" else {"behavior": "deny", "message": message}

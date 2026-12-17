@@ -182,6 +182,15 @@ def install(store, worker, talk_about_now=None):
 
     worker._others_text = others_text
 
+    def restore_result(jid, job, quiet=False):
+        # 취소 시각이 새 결과 시각으로 둔갑하면 이미 확인한 알림이 되살아난다.
+        prior = store.q("SELECT at FROM done WHERE job_id=? ORDER BY at DESC, id DESC LIMIT 1", (jid,))
+        when = {"finished": prior[0]["at"]} if prior else {}
+        import fixrelease
+        fixrelease.interrupted(store, jid)
+        store.update_job(jid, quiet=quiet, status="done", step=4, error=None, followup=None,
+                         plan=store.drop_pending_followup_plan(job), **when)
+
     # ---- 4. 이어 시키던 것이 그만둠으로 끝나면 끝남으로 되돌리기
     def run_one(raw_run_one, jid, *a, **k):   # c2-1210 끼울 자리 worker._run_one (모든 인자 그대로)
         j0 = store.job(jid) or {}
@@ -191,8 +200,7 @@ def install(store, worker, talk_about_now=None):
             try:
                 j = store.job(jid)
                 if j and j["status"] == "canceled" and jid not in getattr(worker, "amends", {}):
-                    plan = store.drop_pending_followup_plan(j)
-                    store.update_job(jid, quiet=True, status="done", step=4, error=None, followup=None, plan=plan)
+                    restore_result(jid, j, quiet=True)
                     store.note(jid, "이어서 고치던 것을 멈췄어요. 앞서 낸 결과는 그대로 있어요.", quiet=True)
                     store.changed()
             except Exception as e:
@@ -210,8 +218,7 @@ def install(store, worker, talk_about_now=None):
             with worker.lock:
                 busy = jid in worker.active
             if not busy:
-                plan = store.drop_pending_followup_plan(j)
-                store.update_job(jid, status="done", step=4, error=None, followup=None, plan=plan)
+                restore_result(jid, j)
                 store.note(jid, "이어서 시키려던 것을 그만뒀어요. 앞서 낸 결과는 그대로 있어요.", quiet=True)
                 store.changed()
                 return True

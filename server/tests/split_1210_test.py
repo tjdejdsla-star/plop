@@ -37,15 +37,19 @@ w = worker.Worker(st, "http://127.0.0.1:1")
 
 # ───────────────────────── 1. 할 일 줄마다
 print("1. 할 일 줄마다 나누기")
-TXT = "할 일\n2학년은 평화롭고 안전한 학교만들기 12월 10일에 학급함에 넣어두기\n1, 3학년은 평화롭고 안전한 학교만들기 12월 15일에 학급함에 넣어두기"
+import datetime as _dt  # tests-1211: 지난날이 되면 날짜를 안 떼므로 늘 앞날로
+_A, _B = _dt.date.today() + _dt.timedelta(days=3), _dt.date.today() + _dt.timedelta(days=8)
+TXT = "할 일\n2팀은 평화롭고 안전한 회사만들기 %d월 %d일에 학급함에 넣어두기\n1, 3팀은 평화롭고 안전한 회사만들기 %d월 %d일에 학급함에 넣어두기" % (_A.month, _A.day, _B.month, _B.day)
 check("머리 줄 + 두 줄 → 둘로", len(rules.split(TXT)) == 2, rules.split(TXT))
+import schedule  # noqa: E402
+schedule.SCH = schedule.Scheduler(st, w)   # 서버 없이 일정만 받아 적게
 out = w.capture(TXT, "app")
-ms = st.q("SELECT title, due FROM mine ORDER BY id")
-check("내 할 일 둘로 적힘", len(ms) == 2 and all(p.get("mine") for p in out["parts"]), [dict(m) for m in ms])
-check("제목에서 날짜를 떼고 깔끔하게", ms[0]["title"] == "2학년은 평화롭고 안전한 학교만들기 학급함에 넣어두기"
-      and ms[1]["title"] == "1, 3학년은 평화롭고 안전한 학교만들기 학급함에 넣어두기", [dict(m) for m in ms])
-d0, d1 = json.loads(ms[0]["due"] or "{}"), json.loads(ms[1]["due"] or "{}")
-check("줄마다 자기 날짜(12-10, 12-15)", d0.get("day", "").endswith("-12-10") and d1.get("day", "").endswith("-12-15"), [d0, d1])
+ms = [x["event"] for x in out.get("schedule") or []]
+check("일정 둘로 적힘", len(ms) == 2 and out["parts"] == [], ms)
+check("제목에서 날짜를 떼고 깔끔하게", ms[0]["title"] == "2팀은 평화롭고 안전한 회사만들기 학급함에 넣어두기"
+      and ms[1]["title"] == "1, 3팀은 평화롭고 안전한 회사만들기 학급함에 넣어두기", ms)
+d0, d1 = ms
+check("줄마다 자기 날짜", d0.get("day") == _A.isoformat() and d1.get("day") == _B.isoformat(), [d0, d1])
 check("목록 기호도 떼고 하나씩", rules.split("오늘 할 일:\n- 우유 사기\n- 서류 제출\n- 치과 예약") == ["오늘 할 일: 우유 사기", "오늘 할 일: 서류 제출", "오늘 할 일: 치과 예약"])
 check("한 줄뿐이면 예전처럼 한 덩이", rules.split("할 일\n보고서 내일까지 내기") == ["할 일 보고서 내일까지 내기"])
 check("머리 줄이 아닌 글은 그대로", rules.split("할 일 정리해줘\n그리고 메일 보내줘") == ["할 일 정리해줘", "그리고 메일 보내줘"])

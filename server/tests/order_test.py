@@ -56,7 +56,7 @@ st.update_job(b, quiet=True, status="running")
 check("하는 중인 일은 옮기지 않는다", not w._reorder(b, "first", "x") and line() == [a, c, d])
 
 # 같은 스레드(줄)의 일끼리는 순서를 뒤집지 않는다: 뒤 일이 앞 결과를 이어받기 때문
-t = D.new_thread(st, "통신문", "회사 일")
+t = D.new_thread(st, "안내문", "회사 업무")
 D.attach(st, "job", c, t)
 D.attach(st, "job", d, t)
 check("같은 스레드의 앞 일은 앞지르지 않는다", not w._reorder(d, "first", "x") and line() == [a, c, d], line())
@@ -142,9 +142,9 @@ srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=sub
 srv.stdout.readline()
 try:
     call("/worker", {"action": "pause"})
-    a, b, c = queued("가정통신문 초안 쓰기"), queued("수업 자료 목록 만들기"), queued("활동지 표 만들기")
+    a, b, c = queued("안내문 초안 쓰기"), queued("모임 자료 목록 만들기"), queued("안내서 표 만들기")
     check("들어온 순서대로 줄을 선다", waiting() == [a, b, c], waiting())
-    d = queued("순서=first 내일 아침 통신문 고치기")
+    d = queued("순서=first 내일 아침 안내문 고치기")
     check("나중에 들어온 급한 일이 줄 맨 앞에 선다", waiting() == [d, a, b, c], waiting())
     check("바꾼 까닭이 그 일 기록에 남는다", "줄 순서를 바꿨어요" in jnotes(d) and "시험에서 정한 까닭" in jnotes(d), job(d))
     e = queued("순서=%d 표에 넣을 자료 모으기" % c)

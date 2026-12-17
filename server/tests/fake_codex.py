@@ -21,9 +21,9 @@ if "[맡은 일]" in prompt:
     assert a[a.index("-s") + 1] == "workspace-write"
     out({"type": "item.completed", "item": {"id": "i0", "type": "agent_message", "text": "[단계 1]"}})
     m = re.search(r"플롭-(\d+)-", prompt)
-    fn = "작업실/drafts/플롭-%s-코덱스.md" % (m.group(1) if m else "x")
+    fn = "_AI작업실/drafts/플롭-%s-코덱스.md" % (m.group(1) if m else "x")
     out({"type": "item.started", "item": {"id": "i1", "type": "command_execution", "command": "write " + fn}})
-    os.makedirs("작업실/drafts", exist_ok=True)
+    os.makedirs("_AI작업실/drafts", exist_ok=True)
     open(fn, "w").write("코덱스 결과\n")
     out({"type": "item.completed", "item": {"id": "i1", "type": "command_execution", "aggregated_output": "", "exit_code": 0}})
     out({"type": "item.completed", "item": {"id": "i2", "type": "agent_message", "text": "[검토]\n요약: 코덱스가 처리함\n파일: " + fn}})

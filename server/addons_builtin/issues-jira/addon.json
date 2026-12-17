@@ -1,0 +1,29 @@
+{
+  "name": "Jira 새 이슈",
+  "on": false,
+  "about": "Jira 에서 나에게 맡겨진 새 이슈를 한 시간마다 골라 알려 줘요(이어진 커넥터로 읽기만).",
+  "when": {
+    "every": 3600,
+    "hours": "8-19",
+    "days": "1-5"
+  },
+  "ai": {
+    "links": [
+      "jira"
+    ],
+    "effort": "low",
+    "timeout": 300,
+    "model": "haiku"
+  },
+  "ask": [
+    "Jira 이슈 확인",
+    "Jira 새 이슈"
+  ],
+  "input": "Jira 에서 나에게 맡겨진 이슈",
+  "output": "새 이슈 알림 카드",
+  "perms": [
+    "jira.read",
+    "plop.say"
+  ],
+  "needs": "read"
+}

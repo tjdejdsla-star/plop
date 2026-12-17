@@ -68,7 +68,7 @@ get_one = srv.ROUTES[0][2]
 # ---- 1. 결과 글: 기계 줄 빼기, 표는 글 덩이로
 said = ("세 시안을 카드 금박으로 바꿨어요.\n\n| | A | B |\n| --- | --- | --- |\n| 앞면 | 넓은 빛 | 금빛 결 |\n| 옆면 | 매끈 | 흐름 |\n\n"
         "- **앞면은 A와 B가 비슷해요.**\n- 확인한 범위: 브라우저에서만 봤어요.\n\n"
-        "시안: A | 눌린 금박 | 그대로 | 작업실/drafts/a.html\n검토: Claude Opus 직접 돌려 봄 · 통과\n검토 확인: 통과 · 폴더에 3개")
+        "시안: A | 눌린 금박 | 그대로 | _AI작업실/drafts/a.html\n검토: Claude Opus 직접 돌려 봄 · 통과\n검토 확인: 통과 · 폴더에 3개")
 c = R.clean_said(said)
 check("기계 줄(시안·검토·검토 확인) 뺌", "시안:" not in c and "검토" not in c and "카드 금박" in c, c)
 bl = R.said_blocks(said)
@@ -103,7 +103,7 @@ check("pro 수준은 그대로", "199" in readable.inline("`RHome.swift` 199~201
 t0 = time.time() - 3600
 jid = st.add_job(1, "금박 시안 만들기", "금박 시안 만들기", "작업실", [{"t": "하기"}], status="planning")
 st.x("UPDATE jobs SET created=?, status='running', started=? WHERE id=?", (t0, t0 + 5, jid))
-tid = D.new_thread(st, "금박 은은하게", "MyCards")
+tid = D.new_thread(st, "금박 은은하게", "MoneyBook")
 st.x("UPDATE threads SET created=? WHERE id=?", (t0, tid))
 D.attach(st, "job", jid, tid)
 me1 = st.add_talk("me", "금박 시안 만들기")
@@ -159,6 +159,46 @@ st.x("UPDATE jobs SET status='done', finished=? WHERE id=?", (time.time(), jid))
 st.set(shipgate.SHIP_OK % jid, {"at": time.time() + 5, "by": "button"})
 nx = nextact.for_done({"id": jid, "title": j["title"], "summary": "B안"}, {"head": "아직 올리기 전이에요."}, {"cards": {}, "result_text": ""})
 check("올리기 차례 바로 뒤에는 단추를 다시 띄우지 않음", not any(b["id"] == "ship" for b in nx), nx)
+# 플롭-600 실제 모양: 누른 시각(ship_ok)은 차례 시작 전이고 끝나면 지워진다. 잘 끝난 올리기 차례는 ship_done 으로 안다
+fin = time.time()
+st.x("UPDATE jobs SET status='done', finished=? WHERE id=?", (fin, jid))
+st.set(shipgate.SHIP_OK % jid, None)
+st.set(shipgate.SHIP_DONE % jid, {"at": fin, "finished": fin})
+nx = nextact.for_done({"id": jid, "title": j["title"], "summary": "B안"}, {"head": "새 판으로 바꿨어요. 올리기 전 상태는 백업해 뒀어요."}, {"cards": {}, "result_text": "올리기 전 상태는 백업해 뒀어요."})
+check("잘 올린 차례 결과에는 '올리기 전' 말이 있어도 단추 없음", not any(b["id"] == "ship" for b in nx), nx)
+st.x("UPDATE jobs SET finished=? WHERE id=?", (fin + 600, jid))   # 그 뒤 다른 고침을 한 차례가 또 끝남
+nx = nextact.for_done({"id": jid, "title": j["title"], "summary": "B안"}, {"head": "글자 크기를 고쳤어요. 아직 올리기 전이에요."}, {"cards": {}, "result_text": ""})
+check("올린 뒤 새로 고친 차례에는 단추가 다시 보임", nx[0]["id"] == "ship", nx)
+# 표시(ship_done)가 없는 지난 일: 마지막 차례 바로 앞의 '올리기' 쪽지와 결과 글로 판단 (일 #564 꼴, 손으로 고르지 않고 실제 판단 길)
+st.set(shipgate.SHIP_DONE % jid, None)
+st.x("UPDATE jobs SET finished=? WHERE id=?", (fin, jid))
+check("쪽지로 올리기 차례를 알아봄", shipgate.ship_round_by_notes(st, st.job(jid)))
+
+
+def round_end(head, text):
+    st.x("UPDATE jobs SET report=?, result_text=? WHERE id=?", (json.dumps({"head": head}, ensure_ascii=False), text, jid))
+    return nextact.for_done({"id": jid, "title": j["title"], "summary": head}, {"head": head}, {"cards": {}, "result_text": text})
+
+
+nx = round_end("운영 중인 책장에 이번 일 변경이 들어간 것을 확인했어요.", "근거: 올리기 전 자료 백업이 있고, 새 표도 들어갔어요.")
+check("#564 꼴: 올리기 차례 뒤 '올리기 전 자료 백업' 말로 단추가 다시 뜨지 않음", not any(b["id"] == "ship" for b in nx), nx)
+nx = round_end("권한이 막혀 아직 못 올렸어요.", "권한이 막혀 아직 못 올렸어요. 올리기 전 상태는 백업해 뒀어요.")
+check("승인 뒤 실패한 지난 결과는 새 승인 없이 막힘", all(b["id"] != "ship" for b in nx) and shipgate.last_outcome(st, jid) == "blocked", nx)
+nx = round_end("서버는 이미 올렸고, 아이폰 앱은 권한 거절로 아직 못 올렸어요.", "서버는 이미 올렸고, 아이폰 앱은 권한 거절로 아직 못 올렸어요.")
+check("일부만 올린 차례에도 중복 승인 없음", all(b["id"] != "ship" for b in nx) and not shipgate.shipped_last(st, jid), nx)
+
+head = "이미 처리된 상태이며 추가 변경이 없어 새로 수정하거나 배포하지 않았어요."
+no_change = head + "\n바뀐 것: 없음\n근거: 변경·삭제 파일이 모두 0개였어요."
+nx = round_end(head, no_change)
+check("변경 파일이 0개면 배포하지 않았다는 말이 있어도 단추 없음", not any(b["id"] == "ship" for b in nx), nx)
+deployed = "운영판에 이미 반영됐어요. 이번에는 다시 배포하지 않았어요."
+nx = round_end(deployed, deployed)
+check("이미 운영판에 반영됐으면 단추 없음", not any(b["id"] == "ship" for b in nx), nx)
+nx = round_end(head, no_change + "\n올리기: 앞서 만든 앱 판 설치 | 설치하고 실행해요.")
+check("승인한 차례에 올리기 줄이 남아도 재승인 없음", not any(b["id"] == "ship" for b in nx), nx)
+st.x("UPDATE jobs SET finished=?, notes='[]' WHERE id=?", (fin + 1200, jid))
+nx = round_end(head, no_change + "\n올리기: 새로 준비한 앱 판 설치 | 설치하고 실행해요.")
+check("이번 차례 변경이 없어도 남은 설치를 명시했으면 단추 표시", nx and nx[0]["id"] == "ship", nx)
 
 # ---- 5. 결과 화면(GET /jobs/:id) 옛 결과도 said_blocks
 st.x("UPDATE jobs SET report=?, result_text=? WHERE id=?", (json.dumps({"head": "h", "said": "가 · 나"}, ensure_ascii=False),

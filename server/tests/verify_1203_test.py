@@ -4,6 +4,7 @@
 안 되면 같은 대화로 한 번 고치게 하고 다시 돌려 봄. AI 를 부르지 않는다(가짜 엔진).
 python3 tests/verify_1203_test.py"""
 import json, os, sys, tempfile, time
+from unittest.mock import patch
 
 os.environ.setdefault("HUB_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -31,7 +32,7 @@ os.makedirs(T + "/Work/drafts")
 json.dump({"parallel": 4, "ram_gate": False, "report_gate": {"off": True}, "next_actions": {"off": True}}, open(T + "/data/config.json", "w"))
 import config  # noqa: E402
 config.reload()
-import store, verify, worker  # noqa: E402
+import store, verify, worker, route  # noqa: E402
 from engines import base as ebase  # noqa: E402
 from engines import claude_code  # noqa: E402
 
@@ -40,13 +41,22 @@ D = T + "/data"
 # ───────────────────────── 1. 통과 기준
 print("1. 계획 때 통과 기준")
 check("기준은 4개까지, 한 줄씩", verify.clean(["  앱이 빌드된다 ", "앱이 빌드된다", "x", "a b c d", "가나다라", "마바사아", "자차카타"]) == ["앱이 빌드된다", "a b c d", "가나다라", "마바사아"])
-check("코드 일이 아니면 남기지 않는다", verify.save_plan(D, 9001, {"need": "write", "checks": ["글이 세 문단이다"]}) == [] and not verify.load(D, 9001))
+check("비코드 일도 기준이 있으면 시작 전에 남긴다", verify.save_plan(D, 9001, {"need": "write", "checks": ["안내문에 장소와 시간이 있다"]}) == ["안내문에 장소와 시간이 있다"] and verify.load(D, 9001)["checks"] == ["안내문에 장소와 시간이 있다"])
 got = verify.save_plan(D, 9002, {"need": "code", "checks": ["tests/a_test.py 가 통과한다", "첫 화면에 단추가 보인다"]})
 check("코드 일은 data/verify/<번호>.json 에 남긴다", got and verify.load(D, 9002)["checks"][1] == "첫 화면에 단추가 보인다", verify.load(D, 9002))
 check("미션은 프로젝트의 기준을 받는다", verify.checks_for(None, D, {"id": 9099, "parent": 9002}) == got)
 plan_md = open(os.path.join(HUB, "prompts", "plan.md"), encoding="utf-8").read()
-check("나누기 지시문에 checks 칸과 예가 있다", "- checks: need 가 \"code\" 일 때만" in plan_md and "\"checks\":[]" in plan_md)
+check("나누기 지시문이 위험·어려움·주관 판단에도 기준을 세운다", "risk 가 high" in plan_md and "feel 이 true" in plan_md and "시작하기 전" in plan_md and "\"checks\":[]" in plan_md)
 check("일 AI 에게 줄 말에 기준이 번호로", "[통과 기준]" in verify.work_note(got) and "2. 첫 화면에 단추가 보인다" in verify.work_note(got) and verify.work_note([]) == "")
+check("독립 검토 선별이 큰 일 밖 위험·어려움·주관성도 본다",
+      route.council_wanted("big", {"risk": "high"}) and route.council_wanted("big", {"level": "hard"})
+      and route.council_wanted("big", {"feel": True}) and route.council_wanted("big", {}, big=True)
+      and not route.council_wanted("big", {}) and not route.council_wanted("off", {"risk": "high"}))
+with patch.object(route, "settings", return_value={"save": "save"}):
+    check("절약 모드의 big 검토는 큰 일과 명시 요청에만 붙는다",
+          not route.council_wanted("big", {"risk": "high", "level": "hard", "feel": True})
+          and route.council_wanted("big", {}, big=True) and route.council_wanted("big", {}, requested=True)
+          and route.council_wanted("always", {}) and not route.council_wanted("off", {}, requested=True))
 
 # ───────────────────────── 2. 맡을지
 print("2. 어떤 일을 직접 돌려 볼까")
@@ -55,11 +65,15 @@ N = "요약: 살펴봤어요\n바뀐 것: 없음\n파일: 없음"
 check("코드 일 + 바뀐 것 있음 → 돌려 본다", verify.wants({"need": "code", "lvl": "normal"}, C, None, D, {})[0])
 check("바뀐 것이 없으면 안 돌린다", not verify.wants({"need": "code"}, N, None, D, {})[0])
 check("코드 일이 아니면 안 돌린다", not verify.wants({"need": "write"}, C, None, D, {})[0])
+check("기준이 있는 비코드 결과는 바뀐 것 표기와 무관하게 검토한다",
+      verify.wants({"id": 9001, "need": "write", "lvl": "easy"}, N, None, D, {})[0])
 check("쉬운 일은 안 돌린다(기준이 없을 때)", not verify.wants({"need": "code", "lvl": "easy"}, C, None, D, {})[0])
 check("쉬운 일이라도 계획 때 기준이 있으면 돌린다", verify.wants({"id": 9002, "need": "code", "lvl": "easy"}, C, None, D, {})[0])
 check("검토·가벼운 일은 안 돌린다", not verify.wants({"need": "code", "kind": "quick"}, C, None, D, {})[0])
 check("설정 off", not verify.wants({"need": "code"}, C, None, D, {"off": True})[0] and not verify.wants({"need": "code"}, C, None, D, {"who": "off"})[0])
 check("who=all 이면 바뀐 것이 없어도", verify.wants({"need": "code"}, N, None, D, {"who": "all"})[0])
+check("평가자 보정 사례는 기준 미달·얕은 확인·취향 지적을 구분한다",
+      "사소하다" in verify.calibration_note() and "확인 못 함" in verify.calibration_note() and "취향" in verify.calibration_note())
 check("모델: 어려운 일 opus, 나머지 sonnet", verify.model_for({"lvl": "hard"}, {}) == "opus" and verify.model_for({"lvl": "normal"}, {}) == "sonnet")
 
 # ───────────────────────── 3. 결과 틀·판정
@@ -170,6 +184,17 @@ w._limit_plan = lambda jid, j, c, p: (c, p)
 w._cool = lambda eng, blob="": time.time() + 3600
 w._model_limit = lambda *a, **k: None
 
+peer = FEng("peer", "다른 AI", ['{"item":{"title":"검토","checks":["계획 검토 기준"]},"changes":"기준을 다듬었어요"}'])
+old_large = w._large
+w._large = lambda *a, **k: ([(peer, "sonnet")], "")
+plan_after, _seen = w._plan_council({"title": "보고서 쓰기", "body": "보고서 작성", "checks": ["초안 기준"],
+                                     "size": "heavy", "need": "write", "level": "normal", "uses": [], "missions": []},
+                                    "보고서를 써 줘", FEng("planner", "계획 AI", []), "작업실")
+w._large = old_large
+check("두 번째 계획 AI 가 기존 기준을 보고 확정 기준을 돌려준다",
+      "초안 기준" in peer.calls[0]["prompt"] and plan_after["checks"] == ["계획 검토 기준"],
+      [peer.calls[0]["prompt"], plan_after])
+
 
 def run_job(jid, cands, verifier):
     w._choose_job = lambda j, free=False: (cands, cands, None)
@@ -193,12 +218,13 @@ jid = st.add_job(None, "보내기 단추 작성칸 안으로 옮겨줘", "보내
 verify.save_plan(D, jid, {"need": "code", "checks": ["시험 통과", "단추가 보인다"]})
 A = FEng("fa", "Gemini", [WORK1, WORK2])
 V = FEng("claude", "Claude", [V_BAD, V_OK], typ="claude_code")
+V.isolated_verify = True
 jj = run_job(jid, [(A, "neon")], (V, "sonnet"))
 check("일은 끝남", jj["status"] == "done", jj)
 check("일 AI 는 통과 기준을 받았다", "[통과 기준]" in A.calls[0]["prompt"] and "2. 단추가 보인다" in A.calls[0]["prompt"], A.calls[0]["prompt"][-800:])
 check("검토 AI: 고치는 도구 없이, 샌드박스, 자기 상자, 일 실행 자리 안 씀", V.calls[0]["tools"] == "full" and V.calls[0]["verify"] and V.calls[0]["sbx"]
       and V.calls[0]["cwd"].endswith("box-%d" % jid) and V.calls[0]["nolive"], V.calls[0])
-check("검토 AI 는 원문·기준·일 AI 결과를 받는다", "보내기 단추 작성칸 안으로 옮겨줘" in V.calls[0]["prompt"] and "1. 시험 통과" in V.calls[0]["prompt"] and "단추가 밖 → 안" in V.calls[0]["prompt"], V.calls[0]["prompt"])
+check("검토 AI 는 원문·시작 전 기준·일 AI 결과를 받는다", "보내기 단추 작성칸 안으로 옮겨줘" in V.calls[0]["prompt"] and "1. 시험 통과" in V.calls[0]["prompt"] and "단추가 밖 → 안" in V.calls[0]["prompt"], V.calls[0]["prompt"])
 check("안 되는 것 → 같은 대화로 고치게 했다", len(A.calls) == 2 and A.calls[1]["resume"] == "fa-s1" and "RootView 의 단추 폭" in A.calls[1]["prompt"], A.calls[-1])
 check("고친 뒤 다시 돌려 봤다", len(V.calls) == 2 and "단추가 잘리던 것을 고쳤어요" in V.calls[1]["prompt"])
 check("요약은 고친 결과 + ' · 직접 돌려 본 검토 반영함'", jj["summary"].startswith("단추가 잘리던 것을 고쳤어요") and jj["summary"].endswith("직접 돌려 본 검토 반영함"), jj["summary"])
@@ -206,8 +232,8 @@ check("결과 글에 검토 확인 줄", "검토 확인: 통과 · 단추가 보
 rec = verify.load(D, jid)
 check("data/verify 에 두 번의 판정이 남는다", len(rec.get("rounds") or []) == 2 and rec["last"]["ok"] is True and rec["last"]["fixed"] == 1, rec)
 
-jid2 = st.add_job(None, "학급 통신문 써줘", "통신문 쓰기", "작업실", [{"t": "쓰기", "s": "w"}, {"t": "확인", "s": "w"}], status="queued", need="write")
-A2 = FEng("fa", "Gemini", ["다 썼어요.\n요약: 통신문을 썼어요\n바뀐 것: 없음 → 통신문\n파일: 없음"])
+jid2 = st.add_job(None, "학급 안내문 써줘", "안내문 쓰기", "작업실", [{"t": "쓰기", "s": "w"}, {"t": "확인", "s": "w"}], status="queued", need="write")
+A2 = FEng("fa", "Gemini", ["다 썼어요.\n요약: 안내문을 썼어요\n바뀐 것: 없음 → 안내문\n파일: 없음"])
 V2 = FEng("claude", "Claude", [], typ="claude_code")
 jj2 = run_job(jid2, [(A2, "neon")], (V2, "sonnet"))
 check("글 일은 직접 돌려 보지 않는다", jj2["status"] == "done" and not V2.calls and "검토" not in (jj2["summary"] or ""), jj2)
@@ -216,7 +242,7 @@ jid3 = st.add_job(None, "로그 줄이는 스크립트 고쳐줘", "스크립트
 A3 = FEng("fa", "Gemini", [WORK1])
 V3 = FEng("claude", "Claude", [V_OK], typ="claude_code")
 jj3 = run_job(jid3, [(A3, "neon")], (V3, "sonnet"))
-check("기준이 없으면 검토 AI 가 원문으로 기준을 세운다 + 통과면 한 번만", "기준을 2~4개 먼저 세우고" in V3.calls[0]["prompt"] and len(A3.calls) == 1
+check("옛 일에 사후 기준을 새로 만들지 않고 통과면 한 번만", "결과를 본 뒤 새 요구를 통과 조건으로 만들지 말고" in V3.calls[0]["prompt"] and len(A3.calls) == 1
       and jj3["summary"].endswith("직접 돌려 본 검토 통과"), [V3.calls[0]["prompt"][:600], jj3["summary"]])
 
 jid4 = st.add_job(None, "버그 고쳐줘", "버그 고치기", "작업실", [{"t": "고치기", "s": "w"}, {"t": "확인", "s": "w"}], status="queued", need="code", lvl="normal")
@@ -236,7 +262,42 @@ check("Claude 가 검토를 맡으면 직접 돌려 보는 검토", verify.proje
 check("다른 AI 가 맡으면 예전처럼 읽기만", not verify.project_mode(rj, st, D, A, {}))
 sbp, sysp, prp = w._verify_setup(rj, project=True)
 check("큰 일 검토 말: 원문과 마지막 미션 결과", "앱 고쳐줘" in prp and "단추가 밖 → 안" in prp and sbp["cwd"].endswith("box-%d" % rid), prp[:500])
+verify.save_plan(D, pid, {"need": "write", "checks": ["결과에 세 항목이 각각 근거와 상태를 갖는다"]})
+review_prompt = w._review_prompt(rj)
+check("일반 독립 검토에도 시작 전 기준과 보정 원칙이 전달된다",
+      "시작 전 통과 기준" in review_prompt and "결과에 세 항목" in review_prompt and "사소하다" in review_prompt,
+      review_prompt)
 mid2 = st.add_job(None, "앱 고쳐줘", "모아 정리하기", "작업실", [{"t": "x", "s": "w"}], kind="mission", parent=pid, need="code")
 check("미션이면 마지막 미션만 직접 돌려 본다", not verify.wants(st.job(mid), C, st, D, {})[0] and verify.wants(st.job(mid2), C, st, D, {})[0])
+
+# ───────────────────────── 8. 가벼운 모델이 한 일은 Opus 가 마지막에 확인 (last-1217)
+print("8. 가벼운 모델이 한 일")
+check("가벼운 모델: 쉬운 코드 일·기준 없어도 돌린다", verify.wants({"need": "code", "lvl": "easy"}, C, None, D, {}, light=True)[0])
+check("가벼운 모델: 바뀐 것 없다고 해도 코드 일이면 돌린다", verify.wants({"need": "code"}, N, None, D, {}, light=True)[0])
+check("가벼운 모델: 가벼운 부탁도 바꿨으면 돌린다", verify.wants({"need": "write", "kind": "quick"}, C, None, D, {}, light=True)[0])
+check("가벼운 모델: 바꾼 것 없는 글 답은 안 돌린다", not verify.wants({"need": "write", "kind": "quick"}, N, None, D, {}, light=True)[0])
+check("가벼운 모델: 바꾼 것 없이 못 했다고 적었으면 안 돌린다", not verify.wants({"need": "code"}, N + "\n못 한 것: 권한이 막혀 못 고쳤어요", None, D, {}, light=True)[0])
+check("가벼운 모델: 설정 off 면 안 돌린다", not verify.wants({"need": "code"}, C, None, D, {"off": True}, light=True)[0])
+check("확인 모델은 Opus (Fable 로 정해 뒀으면 그대로)", verify.strong("sonnet") == "opus" and verify.strong("") == "opus" and verify.strong("fable") == "fable")
+import engines  # noqa: E402
+ce = engines.get("claude")
+if ce:
+    check("Haiku 는 가벼운 모델, Sonnet·Opus 는 아님", w._light_run(ce, "haiku") == "Haiku" and w._light_run(ce, "claude-haiku-5-5") == "Haiku"
+          and not w._light_run(ce, "sonnet") and not w._light_run(ce, "opus"))
+old_light = w._light_run
+w._light_run = lambda e, m: "Haiku" if m == "haiku" else ""
+jid5 = st.add_job(None, "제목 글씨 크기 줄여줘", "제목 글씨 줄이기", "작업실", [{"t": "고치기", "s": "w"}, {"t": "확인", "s": "w"}], status="queued", need="code", lvl="easy")
+A5 = FEng("fa", "Claude", [WORK1])
+V5 = FEng("claude", "Claude", [V_OK], typ="claude_code")
+jj5 = run_job(jid5, [(A5, "haiku")], (V5, "sonnet"))
+check("Haiku 가 한 쉬운 일 → Opus 가 마지막에 직접 확인", len(V5.calls) == 1 and V5.calls[0]["model"] == "opus" and "[마지막 확인]" in V5.calls[0]["prompt"]
+      and "Haiku" in V5.calls[0]["prompt"] and jj5["summary"].endswith("직접 돌려 본 검토 통과"), [V5.calls, jj5["summary"]])
+check("결과 글에 Opus 가 확인했다고 남는다", "검토: Claude Opus 직접 돌려 봄 · 통과" in (jj5["result_text"] or ""), jj5["result_text"])
+jid6 = st.add_job(None, "제목 글씨 크기 줄여줘", "제목 글씨 줄이기", "작업실", [{"t": "고치기", "s": "w"}, {"t": "확인", "s": "w"}], status="queued", need="code", lvl="easy")
+A6 = FEng("fa", "Claude", [WORK1])
+V6 = FEng("claude", "Claude", [], typ="claude_code")
+jj6 = run_job(jid6, [(A6, "sonnet")], (V6, "sonnet"))
+check("Sonnet 이 한 쉬운 일은 예전처럼 건너뛴다", jj6["status"] == "done" and not V6.calls, jj6)
+w._light_run = old_light
 
 print("\n%d개 모두 통과" % ok_n)

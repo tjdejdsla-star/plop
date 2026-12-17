@@ -33,6 +33,7 @@ import instagram   # [insta] 인스타그램 게시물 읽기(로그인 없이, 
 
 ATT_MARK = "\n\n[첨부]\n"
 DEFAULT_TEXT = "첨부한 것을 보고 내용을 알려 줘."   # 글 없이 파일만 오면 server 가 넣는 말
+DEFAULT_TEXTS = (DEFAULT_TEXT, "첨부한 것을 보고 알아서 처리해 줘.")   # dropin1-1210: server._capture 가 넣는 말도 빈 말로
 MAX_ITEMS = 6
 KEEP_NOTES = 30 * 86400
 TEXT_CAP = 200000
@@ -465,7 +466,7 @@ _FILL = re.compile(r"Take a look!?|Check (?:this|it) out!?|Look at this!?|이\s*
                    r"이\s*(영상|동영상|링크|주소|글|기사|파일|문서|사진|그림|사이트|페이지|자료|논문|음성|녹음|핀|보드|레퍼런스|느낌|분위기|스타일)|이거|이것|이건|요거|여기|"
                    r"(좀|한번|한\s*번|빨리|그냥|대충|간단히|짧게)|(봐|읽어|확인해|요약해|정리해|알려|설명해|들어)\s*(줘|주세요|줄래|봐)?|"
                    r"봐줘|보고|확인|요약|정리|내용|뭐야|뭔지|뭐임|뭔가요|어때|어떤지|참고|부탁해?|해\s*줘|해줘|줘|ㄱㄱ|\bgo\b|(은|는|을|를|이|가|도|만|의)(?=\s|$)", re.I)
-_MAKE = re.compile(r"만들|작성|써\s*(줘|주|서)|쓰기|기획|구현|적용|고쳐|수정|저장|보내|올려|옮겨|번역|활동지|계획서|보고서|파일로|표로|비교|조사|찾아|검색|왜|어떻게|언제|누가|얼마|몇")
+_MAKE = re.compile(r"만들|작성|써\s*(줘|주|서)|쓰기|기획|구현|적용|고쳐|수정|저장|보내|올려|옮겨|번역|계획서|보고서|파일로|표로|비교|조사|찾아|검색|왜|어떻게|언제|누가|얼마|몇")
 
 
 def _trim(u):
@@ -541,7 +542,7 @@ def look(text, att=""):
     if not items:
         return None
     say = re.sub(r"\s+", " ", rest).strip()
-    if say == DEFAULT_TEXT:
+    if say in DEFAULT_TEXTS:
         say = ""
     left = re.sub(r"[\s.,!?~…:;\-·\"'()\[\]]+", "", _FILL.sub(" ", say))
     bare = len(left) <= 4 and not _MAKE.search(say) and len(say) <= 40

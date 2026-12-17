@@ -1,0 +1,117 @@
+// Test the real panel against an isolated hub, including a responsive resize
+// without replacing the conversation, settings controls or drawer.
+const assert=require('node:assert/strict');
+const {chromium,webkit}=require(process.env.PW||'playwright-core');
+const web=process.env.PLOP_WEB||__dirname+'/../web';
+const state={asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today:[],agents:[],
+  inbox:{count:0,pending:[]},report_level:'mid',notice:{sound:'all',done:'away',span:'22:00-07:00'}};
+(async()=>{
+  const browser=process.env.WK?await webkit.launch({executablePath:process.env.WK}):
+    await chromium.launch({executablePath:process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
+  try{
+    const page=await browser.newPage({viewport:{width:1440,height:900},serviceWorkers:'block',reducedMotion:'reduce'});
+    page.setDefaultTimeout(5000);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.addInitScript(require('./stream_fixture.cjs'),state);
+    await page.addInitScript(()=>{
+      localStorage.hub9snd=JSON.stringify({s:'off',pk:'gpt',ri:1,c5:1});
+      localStorage.plopSetG='look';
+    });
+    await page.route('**/*',r=>{
+      const u=new URL(r.request().url()), k=u.pathname;
+      if(u.origin!=='http://plop.test')return r.abort();
+      if(k==='/permissions')return r.fulfill({json:{
+        level:'basic',levels:['basic','manual','auto','super'].map(id=>({id,label:id})),
+        modes:[{id:'ask',label:'묻기'}],items:[{id:'files',label:'파일',modes:['ask'],mode:'ask'}]
+      }});
+      if(k==='/')return r.fulfill({path:web+'/index.html'});
+      if(k==='/i18n.js'||k==='/fonts/pretendard-variable.woff2')return r.fulfill({path:web+k});
+      return r.fulfill({json:k==='/state'?state:k==='/engines'?{engines:[{name:'codex',label:'Codex',ok:true}]}:{ok:true}});
+    });
+    await page.goto('http://plop.test/',{waitUntil:'domcontentloaded'});
+    await page.waitForFunction(()=>window.plopWide?.state().on);
+    const panel=page.locator('#wd .settings-pane'),rail=panel.locator('.settings-rail');
+    const main=page.locator('#wd .dr');
+    const open=main.locator('[data-act=legacy][data-v=set]');
+    const menu=panel.locator('select');
+    const area=page.locator('#wdS');
+    const mode=()=>page.evaluate(()=>window.plopWide.state().page);
+    const choose=async key=>{
+      if(await panel.locator('.settings-back').isVisible())await panel.locator('.settings-back').click();
+      if(await menu.isVisible())await menu.selectOption(key);
+      else await rail.locator('[data-v="'+key+'"]').click();
+      await page.locator('#wdS[data-g="'+key+'"]').waitFor();
+    };
+    const shot=async name=>{if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/pane-'+name+'.png'})};
+    await open.click(); await panel.waitFor();
+    assert(await main.isVisible());
+    assert(await rail.isVisible());
+    assert.deepEqual(await rail.locator('.s3li span').allTextContents(),['권한','AI','사용량','화면 및 소리','알림','Mac','도움말']);
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await area.getAttribute('data-g'),'use');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await area.getAttribute('data-g'),'look');
+    for(const width of [1440,1160,980,901,768,390,320]){
+      const height=width===320?568:810;
+      await page.setViewportSize({width,height});await page.waitForTimeout(300);
+      const box=await panel.boundingBox();
+      // 824: 좁은 창(900 이하)의 설정은 아이폰처럼 화면 한 장. 목록에서 고르면 그 항목으로 간다.
+      const phone=width<=900;
+      if(phone)assert.deepEqual([box.x,box.y,box.width,box.height],[0,0,width,height]);
+      else assert(box.x>0&&box.y>0&&box.width+box.x<width&&box.height+box.y<height);
+      assert.equal(await rail.isVisible(),width>=1160);
+      assert.equal(await menu.isVisible(),!phone&&width<1160);
+      if(width>900)assert((await main.boundingBox()).width<=box.x);
+      for(const key of ['help','eng','mac','noti','use','perm','look']){
+        await choose(key);
+        await page.waitForTimeout(65);
+        if(key==='perm'){
+          await area.locator('#pmBox .s3lv4').waitFor();
+          if(width===1440||width===320){
+            await area.getByText('권한 기록',{exact:true}).first().click();
+            await area.locator('.s3bk').waitFor();
+            await page.keyboard.press('Escape');
+            await area.locator('.s3lv4').waitFor();
+          }
+        }
+        if(key==='look') await area.getByText('구름섬',{exact:true}).waitFor();
+        const overflow=await panel.locator('.settings-scroll').evaluate(e=>e.scrollWidth-e.clientWidth);
+        if(overflow>1) await shot(width+'-'+key+'-overflow');
+        assert(overflow<=1,JSON.stringify({width,key,overflow}));
+      }
+      await shot(width);
+      console.log('settings',width,'OK');
+    }
+    await page.keyboard.press('Escape');assert(await rail.isVisible());
+    await page.keyboard.press('Escape');await panel.waitFor({state:'hidden'});
+    assert.equal(await mode(),'plop');
+    await page.locator('#wd .drshow').click();await open.click();
+    assert(await rail.isVisible());
+    await rail.locator('.s3back').click();
+    await panel.waitFor({state:'hidden'});
+    await page.setViewportSize({width:1000,height:810});await page.waitForTimeout(300);
+    await page.keyboard.press('Control+Comma');
+    await panel.waitFor();await panel.locator('.settings-close').click();await panel.waitFor({state:'hidden'});
+    await page.keyboard.press('Control+Comma');
+    await panel.waitFor();await page.mouse.click(292,3);await panel.waitFor({state:'hidden'});
+    await page.setViewportSize({width:1440,height:900});
+    await page.evaluate(()=>plopWide.go('use'));
+    await page.locator('#wdS[data-g=use]').waitFor();
+    await rail.locator('.s3back').click();
+    assert.equal(await mode(),'plop');
+    await open.click();await main.locator('[data-act=page][data-v=today]').click();
+    await panel.waitFor({state:'hidden'});
+    assert.equal(await mode(),'today');
+    await main.locator('.drx').click();
+    await page.waitForTimeout(500);
+    await page.keyboard.press('Control+Comma');
+    await panel.waitFor();
+    const bounds=await panel.boundingBox();
+    assert(Math.abs(bounds.x+bounds.width/2-720)<2);
+    await page.keyboard.press('Escape');
+    assert.equal(await mode(),'today');
+    assert.deepEqual(errors,[]);
+    console.log('close, restore and navigate OK');
+  }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

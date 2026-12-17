@@ -10,7 +10,7 @@
 끄기: data/config.json 에 "ext_box": false (또는 HUB_EXT_BOX=0). 끄면 예전처럼 모두 그대로 싣는다.
 """
 from __future__ import annotations
-import os, re
+import hashlib, os, re
 
 import config
 
@@ -145,6 +145,22 @@ def section(jid, name, text):
     return "\n\n".join(out)
 
 
+def _middle(text):
+    """가운데에서도 같은 간격으로 세 곳을 뽑아 긴 글의 주제와 지시를 찾을 단서를 남긴다."""
+    if len(text) < LONG * 2:
+        return ""
+    return " … ".join(text[i - 60:i + 60] for i in (len(text) // 4, len(text) // 2, len(text) * 3 // 4))
+
+
+def planning(text):
+    """파일을 읽지 않는 계획 단계용 발췌. 원문은 접수 기록에서 따로 가져온다."""
+    if len(text) <= LONG or not on():
+        return text
+    sample = " … ".join(filter(None, (text[:HEAD], _middle(text), text[-TAIL:])))
+    return "[긴 글 %d자 중 발췌. 실제 작업 때 원문 전체를 확인할 수 있다] %s" % (
+        len(text), " ".join(sample.split()))
+
+
 def raw(jid, text, name="원문-전체"):
     """사용자가 붙여 넣은 긴 원문(또는 그만큼 긴 정리한 지시): 앞뒤만 남기고 가운데는 자료함 파일로 (전체도 그 파일에)."""
     t, att = str(text or ""), ""
@@ -154,7 +170,32 @@ def raw(jid, text, name="원문-전체"):
         return t + att
     p = put(jid, name, t)
     mid = len(t) - HEAD - TAIL
-    return "%s\n\n…(%s 가운데 약 %d자는 줄였다. 원문 전체: %s)…\n\n%s%s" % (t[:HEAD], TAG, mid, p, t[-TAIL:], att)
+    sample = _middle(t)
+    excerpt = ("\n가운데 발췌: " + sample) if sample else ""
+    return ("%s\n\n…(%s 가운데 약 %d자는 줄였다. 원문 전체: %s)\n"
+            "전체 검토·요약은 빠지는 구간 없이 나눠 읽고 각 구간의 요점을 합친다.%s\n\n%s%s" %
+            (t[:HEAD], TAG, mid, p, excerpt, t[-TAIL:], att))
+
+
+def message(jid, text, name):
+    """대화·이어 시키기는 저장된 원문 대신 AI에 넘길 사본만 줄인다."""
+    if not text or len(text) <= LONG:
+        return text
+    body, mark, files = text.partition(_ATT)
+    try:
+        if name == "이어서":
+            # 같은 일을 여러 번 이어도 앞 차례에 준 파일을 바꾸지 않는다.
+            name += "-" + hashlib.sha256(text.encode()).hexdigest()[:16]
+        return raw(jid, body, name) + (attach(mark + files, jid) if mark else "")
+    except OSError:
+        return text
+
+
+def question(reply, text, eng):
+    if len(text) <= LONG or not on(eng):
+        return text
+    out = message("대화-%d" % reply, text, "원문-전체")
+    return out + guide() if used(out) else out
 
 
 def used(text):

@@ -6,7 +6,7 @@
   1. 공개 자료 모으기: GitHub 트렌딩(주간), 지정한 유튜브 채널의 새 영상 제목 (로그인·쿠키 없이)
   2. 이 Mac에 이미 있는 것 확인: ~/Work/CLAUDE.md, 설치된 스킬 이름
   3. Claude(구독 로그인, claude -p)가 맞는 것만 골라 판단. 영상 내용이 꼭 필요할 때만 gemini-pro 를 부름
-  4. 리포트 쓰기: ~/plop/작업실/reports/weekly/YYYY-MM-DD.html (+ .md, .json)
+  4. 리포트 쓰기: <작업실>/reports/weekly/YYYY-MM-DD.html (+ .md, .json)
   5. 플롭이 켜져 있으면 알림과 확인 카드(최대 3개)를 올림. 꺼져 있으면 조용히 넘어감
 
 절대 하지 않는 일: 설치, 업데이트, 삭제, 작업실 밖 파일 수정.
@@ -33,16 +33,15 @@ try:   # plop 설정의 작업 구역 (없으면 예전 자리)
     ROOM = _config.workshop_dir()
     WORK = _config.work_dir()
 except Exception:
-    ROOM = os.path.join(WORK, "작업실")
+    _config, ROOM = None, os.path.join(WORK, "_AI작업실")
 HUB = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(ROOM, "reports", "weekly")
 DATA = os.path.join(HUB, "data", "weekly")
 PROMPT = os.path.join(HUB, "prompts", "weekly.md")
 
-# 살펴볼 유튜브 채널. 주소만 바꾸면 됩니다.
-CHANNELS = [
-    {"name": "Solostack", "url": "https://www.youtube.com/@Solostack-1"},
-]
+# 설정 weekly: {"channels": [{"name", "url"}] 살펴볼 유튜브 채널, "note": "고를 때 지킬 것 한두 줄"}
+CONF = _config.part("weekly") if _config else {}
+CHANNELS = [c for c in (CONF.get("channels") or []) if isinstance(c, dict) and c.get("name") and c.get("url")]
 MAX_PICKS = 5      # 리포트에 싣는 추천 수
 MAX_CARDS = 3      # 플롭 "확인" 탭에 올리는 카드 수
 UA = "Mozilla/5.0 (Macintosh) weekly-report/1.0"
@@ -186,6 +185,9 @@ def judge(material):
         return None
     with open(PROMPT, encoding="utf-8") as f:
         prompt = f.read()
+    prompt = prompt.replace("{owner}", _config.owner_text() if _config else "사용자").replace("{owner_name}", _config.owner_name() if _config else "사용자")
+    if CONF.get("note"):
+        prompt += "\n\n## 사용자가 정한 것\n\n" + str(CONF["note"])[:1000]
     prompt += "\n\n## 이번 주 자료\n\n```json\n" + json.dumps(material, ensure_ascii=False) + "\n```\n"
     env = dict(os.environ)
     env.pop("ANTHROPIC_API_KEY", None)  # 구독 로그인만 씁니다
@@ -481,9 +483,9 @@ def hub_check():
             p = it["pick"]
             body = ("'%s' (%s) 를 설치하기 전에 확인하는 일입니다. 아직 설치하지 마세요.\n"
                     "1. 저장소의 설치 스크립트와 요구 권한을 읽고 위험한 점을 찾습니다.\n"
-                    "2. 출처, 필요한 권한, 위험, 되돌리는 방법을 ~/plop/작업실/drafts/ 에 HTML 한 장으로 정리합니다.\n"
+                    "2. 출처, 필요한 권한, 위험, 되돌리는 방법을 %s/drafts/ 에 HTML 한 장으로 정리합니다.\n"
                     "3. 실제 설치 명령은 사용자에게 다시 확인을 받은 뒤에만 실행합니다.\n"
-                    "리포트에 적힌 설치 방법: %s") % (p.get("name"), p.get("url"), p.get("install", ""))
+                    "리포트에 적힌 설치 방법: %s") % (p.get("name"), p.get("url"), ROOM, p.get("install", ""))
             hub_call("POST", "/internal/jobs", {
                 "raw": "%s 설치 전 확인" % p.get("name"), "title": "%s 설치 전 확인" % p.get("name"),
                 "cat": "작업실", "body": body})

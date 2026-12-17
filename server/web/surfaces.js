@@ -1,0 +1,471 @@
+// The drawer stays in the same tree during a swipe. A project disclosure never dismisses it.
+function drawerState(open, restoreFocus=false){
+  const a=$('.app'), dr=$('.dr'), opener=$('.drshow');
+  if(!a || !dr) return;
+  const narrow=narOn() && S.on;
+  const was=a.classList.contains('drov');
+  open=narrow && open;
+  a.classList.toggle('drov',open);
+  dr.inert=narrow && !open;
+  $('#mn').inert=open||!!S.settingsOpen;
+  root.classList.toggle('wd-drawer-open',open);
+  const stage=doc.querySelector('.stage .phone');
+  if(stage) stage.inert=open;
+  opener.inert=open||!!S.settingsOpen;
+  opener.setAttribute('aria-expanded',String(narrow ? open : !S.drHide));
+  const close=$('.drx');
+  if(close && narrow){
+    close.setAttribute('aria-label','서랍 닫기'); close.title='서랍 닫기';
+    close.innerHTML=ic('clearMedia');
+  }
+  if(open===was) return;
+  if(open){
+    const active=SR.activeElement||doc.activeElement;
+    if(active?.matches('input,textarea')) active.blur();
+    if(narKb) dr.querySelector('.home-b,button')?.focus({preventScroll:true});
+  } else if(restoreFocus && narrow) opener.focus({preventScroll:true});
+}
+function drawerKeys(e) {
+  if(!$('.app')?.classList.contains('drov')) return false;
+  if(e.key==='Escape'){e.preventDefault();drawerState(false,true);}
+  if(e.key==='Tab'){
+    const row=$$('.dr button:not(:disabled),.dr a[href],.dr input').filter(x=>x.offsetWidth && !x.closest('.sub:not(.open),.use-rows:not(.open)'));
+    const cur=row.indexOf(SR.activeElement);
+    if(row.length && (cur<0 || (e.shiftKey ? cur===0 : cur===row.length-1))){
+      e.preventDefault();row[e.shiftKey ? row.length-1 : 0].focus({preventScroll:true});
+    }
+  }
+  return true;
+}
+function drawerGestures(a){
+  let drag=null;
+  // Past the open end the panel stretches like an iOS scroll edge: 0.55 of the finger at first, settling near 80px.
+  // 12-17 사용자 "고무줄 같아지지 않았는데": the open drawer refused rightward drags, and 1/5 of --travel .24 was ~1px on phones.
+  // Same curve and 0.3s no-bounce return as the app drawer (RDrawer.swift), so web, iPhone and Mac feel alike.
+  const rubber=o=>(1-1/(o*0.55/160+1))*160;
+  // WebKit can turn a tap on empty padding into a click on a nearby menu row.
+  // Use the unadjusted endpoint. Leave buttons and keyboard clicks alone.
+  $('.dr').addEventListener('touchend',e=>{
+    if(e.cancelable && !e.target.closest('button,a,input,[role=button],[data-act]')) e.preventDefault();
+  },{passive:false});
+  const reduced=matchMedia('(prefers-reduced-motion:reduce)');
+  doc.addEventListener('touchstart',e=>{
+    if(e.touches.length!==1) return finish(true);
+    if(!S.on || S.settingsOpen || !narOn() || $('dialog[open]') || shOpen || vwOn) return;
+    const target=e.composedPath()[0], t=e.touches[0], open=a.classList.contains('drov');
+    if(!open && (t.clientX>30 || !a.classList.contains('ntop') || target.closest?.('input,textarea,canvas,[contenteditable]'))) return;
+    if(open && !target.closest?.('.dr,.drscrim')) return;
+    const panel=$('.dr'), bounds=panel.getBoundingClientRect(), w=Math.max(1,bounds.width);
+    const travel=Number(getComputedStyle(panel).getPropertyValue('--travel'))||1;
+    // Reversing a sliding drawer starts where the panel is now.
+    const from=clamp(0,1+bounds.left/(w*travel),1);
+    doc.addEventListener('touchmove',move,{passive:false});
+    drag={x:t.clientX,y:t.clientY,open,w,from,sample:t.clientX,time:e.timeStamp,v:0};
+  },{passive:true});
+  function finish(cancel){
+    if(!drag) return;
+    const d=drag; drag=null;
+    root.classList.remove('wd-drawer-drag');
+    doc.removeEventListener('touchmove',move);
+    a.classList.remove('drag-nav'); a.style.removeProperty('--reveal'); a.style.removeProperty('--over');
+    if(d.over>0){ a.classList.add('dr-back'); setTimeout(()=>a.classList.remove('dr-back'),320); }
+    if(d.active && !cancel) drawerState(d.p+clamp(-0.35,d.v*160/d.w,0.35)>0.5);
+  }
+  function move(e){
+    if(!drag) return;
+    if(e.touches.length!==1 || !narOn()) return finish(true);
+    const t=e.touches[0], dx=t.clientX-drag.x, dy=t.clientY-drag.y;
+    if(!drag.active){
+      if(Math.max(Math.abs(dx),Math.abs(dy))<8) return;
+      if(Math.abs(dx)<Math.abs(dy)*1.25 || (!drag.open && dx<=0)) return finish(true);
+      drag.active=true;
+      if(!reduced.matches) root.classList.add('wd-drawer-drag');
+    }
+    if(e.cancelable) e.preventDefault();
+    if(e.timeStamp-drag.time>=8){
+      drag.v=(t.clientX-drag.sample)/(e.timeStamp-drag.time);
+      drag.sample=t.clientX; drag.time=e.timeStamp;
+    }
+    const raw=drag.from+dx/drag.w;
+    drag.p=clamp(0,raw,1);
+    if(!reduced.matches){
+      a.style.setProperty('--reveal',drag.p);
+      drag.over=raw>1 ? rubber((raw-1)*drag.w) : 0;
+      a.style.setProperty('--over',drag.over.toFixed(1)+'px');
+      a.classList.add('drag-nav');
+    }
+  }
+  doc.addEventListener('touchend',e=>{ if(drag && e.timeStamp-drag.time>100) drag.v=0; finish(false); },{passive:true});
+  doc.addEventListener('touchcancel',()=>finish(true),{passive:true});
+}
+
+Object.assign(ICON,{
+  media:'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z|M3 16l6-6 6 6 3-3 3 3|M16 8h.1',
+  clip:'M20 11 11 20a6 6 0 0 1-8-8l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l9-9',
+  camera:'M3 8h4l2-3h6l2 3h4v12H3Z|M16 13.5a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+  compose:'M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7|M17 4l3 3|M9 12 19 2l3 3-10 10-4 1Z',
+  clearMedia:'M6 6l12 12M18 6 6 18'
+});
+
+// Keep file bytes in memory only. A draft is scoped to its actual destination.
+const mediaDrafts=new Map();
+function mediaControl(inp){
+  if(!/^(?:th:|pj:|note:|memo$)/.test(inp)) return '';
+  return '<div class="draft-media" aria-live="polite"></div><button type="button" class="add-media" data-act="attachment" data-v="'+esc(inp)+'" aria-label="사진 또는 파일 첨부" aria-haspopup="dialog">'+ic('plus')+'</button>';
+}
+function showMedia(trigger,key) {
+  if($('.media-menu') || (key==='home' && busy)) return;
+  const dlg=doc.createElement('dialog');
+  dlg.className='media-menu';
+  dlg.classList.toggle('pointer-open',!narKb);
+  dlg.setAttribute('aria-label','첨부하기');
+  const oldFocus=SR.activeElement || doc.activeElement;
+  const close=()=>{ if(dlg.open) dlg.close(); dlg.remove(); trigger.setAttribute('aria-expanded','false'); };
+  const choices=[['media','사진 및 동영상','image/*,video/*'],['clip','파일 선택',attIn.accept]];
+  if(matchMedia('(pointer:coarse)').matches && 'capture' in doc.createElement('input')) choices.unshift(['camera','카메라','image/*']);
+  for(const [kind,label,accept] of choices){
+    const b=doc.createElement('button'); b.type='button'; b.dataset.media=kind;
+    b.innerHTML=ic(kind)+label;
+    b.onclick=()=>{
+      if(dismissing)return;
+      close();
+      const input=doc.createElement('input');
+      input.type='file';input.multiple=kind!=='camera';input.accept=accept;
+      if(kind==='camera') input.setAttribute('capture','environment');
+      input.onchange=()=>{
+        if(!input.files?.length) return;
+        if(key==='home'){attAdd(input.files);return;}
+        addToDraft(key,input.files);
+      };
+      input.click();
+    };
+    dlg.appendChild(b);
+  }
+  // A file chooser must open synchronously on the original click. Only animate cancellation.
+  let dismissing=false, entrance;
+  function dismiss(){
+    if(dismissing)return;
+    dismissing=true;
+    const end=()=>{close();(narKb?trigger:oldFocus)?.focus?.({preventScroll:true});};
+    if(!dlg.animate || matchMedia('(prefers-reduced-motion:reduce)').matches) return end();
+    // Start from the current frame even if the opening animation is still running.
+    const style=getComputedStyle(dlg);
+    const from={opacity:style.opacity,transform:style.transform};
+    entrance?.cancel();
+    const out=dlg.animate([from,{opacity:0,transform:'scale(.89) translateY(8px)'}],
+      {duration:125,easing:'ease-out',fill:'forwards'});
+    out.onfinish=end;
+    out.oncancel=end;
+  }
+  dlg.oncancel=e=>{e.preventDefault();dismiss();};
+  dlg.addEventListener('keydown',e=>{
+    dlg.classList.remove('pointer-open');
+    if(e.isComposing || e.altKey || e.shiftKey)return;
+    if(e.metaKey || e.ctrlKey){
+      if(e.key==='['){e.preventDefault();e.stopPropagation();dismiss();}
+      return;
+    }
+    if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;
+    e.preventDefault();e.stopPropagation();
+    if(dismissing)return;
+    const rows=dlg.querySelectorAll('button:not(:disabled)'),n=rows.length;
+    if(!n)return;
+    const i=Array.prototype.indexOf.call(rows,SR.activeElement);
+    const next=e.key==='Home'?0:e.key==='End'?n-1:e.key==='ArrowDown'?(i+1)%n:(i<1?n:i)-1;
+    rows[next].focus();
+  });
+  dlg.onclick=e=>{
+    if(e.target===dlg){const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismiss();}
+  };
+  function position(){
+    if(!trigger.isConnected) return close();
+    const r=trigger.getBoundingClientRect(),v=window.visualViewport;
+    const x=v?.offsetLeft||0,y=v?.offsetTop||0,w=v?.width||innerWidth,h=v?.height||innerHeight;
+    dlg.style.maxWidth=Math.max(1,w-24)+'px';
+    dlg.style.maxHeight=Math.max(1,h-24)+'px';
+    const left=clamp(x+12,r.left-5,x+w-dlg.offsetWidth-12);
+    // Leave the same space above a single line, a multiline draft or its photo tray.
+    const composer=trigger.closest('.comp,#composer')?.getBoundingClientRect()||r;
+    const above=composer.top-dlg.offsetHeight-10;
+    const down=above<y+12 && composer.bottom+dlg.offsetHeight+22<=y+h;
+    const top=clamp(y+12,down?composer.bottom+10:above,y+h-dlg.offsetHeight-12);
+    dlg.style.left=left+'px';dlg.style.top=top+'px';
+    dlg.style.transformOrigin=clamp(0,r.left+r.width/2-left,dlg.offsetWidth)+'px '+(down?'top':'bottom');
+  }
+  $('.app').appendChild(dlg);trigger.setAttribute('aria-expanded','true');
+  dlg.showModal();position();
+  const vp=window.visualViewport||window;
+  const observer=window.ResizeObserver && new ResizeObserver(position);
+  observer?.observe(trigger.closest('.comp,#composer')||trigger);
+  vp.addEventListener('resize',position);
+  vp.addEventListener('scroll',position);
+  dlg.addEventListener('close',()=>{
+    observer?.disconnect();
+    vp.removeEventListener('resize',position);
+    vp.removeEventListener('scroll',position);
+  },{once:true});
+  if(dlg.animate && !matchMedia('(prefers-reduced-motion:reduce)').matches) entrance=dlg.animate([{opacity:0,transform:'scale(.89) translateY(8px)'},{opacity:1,transform:'none'}],{duration:200,easing:'cubic-bezier(.2,.85,.2,1)'});
+}
+function addToDraft(key,files){
+  const box=mediaDrafts.get(key)||{at:[],atBusy:0};
+  if(box.sending) return;
+  // A receipt belongs to the previous selection. Leave unrelated alerts alone.
+  const receipt=$('#toast');
+  if(receipt?.dataset.receipt===key) receipt.classList.remove('on');
+  mediaDrafts.set(key,box);
+  mmAttAdd(files,()=>{ if(!box.atBusy && !box.at.length)mediaDrafts.delete(key); drawMedia(); },box);
+}
+function drawMedia(){
+  scheduleComposerStatus();
+  for(const add of $$('.comp .add-media')){
+    const key=add.dataset.v,box=mediaDrafts.get(key),row=add.previousElementSibling;
+    const sig=box?[box.atBusy,!!box.sending,...box.at.map(f=>f.q)].join(':'):'';
+    const send=add.parentElement.querySelector('.snd');
+    if(send)send.disabled=composerOffline()||!!(box?.atBusy||box?.sending);
+    if(row.dataset.sig===sig)continue;
+    row.dataset.sig=sig;row.replaceChildren();
+    add.disabled=!!box && (box.sending||box.at.length+box.atBusy>=ATT_MAX);
+    if(!box) continue;
+    box.at.forEach((f,n)=>appendPicked(row,key,f,n,box));
+    if(box.atBusy||box.sending){const t=doc.createElement('small');t.textContent=box.sending?'보내는 중':'준비 중';row.appendChild(t);}
+  }
+}
+async function sendMedia(key,field,text,box) {
+  if(composerOffline() || box.atBusy || box.sending || (!box.at.length && !text)) return;
+  const memo=key==='memo'||key.startsWith('note:'),thread=key.startsWith('th:');
+  const total=box.at.reduce((sum,item)=>sum+item.size,0);
+  if(total>(box.at.some(item=>item.kind==='vid')?ATT_VONE:ATT_ALL)){
+    wToast('한 번에 보내기엔 너무 커요. 나눠서 보내 주세요');return;
+  }
+  const files=box.at.length?attBody(text,null,{files:box.at,filesOnly:true}).files:undefined;
+  const path=!memo?'/capture':key==='memo'?'/memos':'/memos/'+Number(key.slice(5))+'/note';
+  const body={text,files};
+  if(key==='memo') body.analyze=true;
+  const permission=PSEL[key];
+  if(!memo){
+    const proj=thread?findT(+key.slice(3))[0]?.n:key.slice(3);
+    if(thread){
+      const id=+key.slice(3),target=SW.thD||SW.th;
+      if(!target || +target.id!==id){wToast('대화를 확인한 뒤 다시 보내 주세요');return;}
+      body.thread=id;
+      const items=target.items||[];
+      if(!items.some(t=>t.kind==='job'&&/^(running|planning|queued)$/.test(t.status||''))){
+        const done=items.slice().reverse().find(t=>t.kind==='job'&&t.status==='done');
+        if(done)body.about=done.id;
+      }
+    }
+    if(proj && proj!==LOOSE) body.text+=(text?'\n':'')+'(프로젝트: '+proj+')';
+    body.from='hub';body.rid=rid();
+    box.fileIDs=box.at.map(f=>f.q);
+    body[submission]=box;
+    useComposerPermission(body,key);
+  }
+  const previous=field.value;box.sending=true;drawMedia();
+  let result;
+  try{
+    result=await post(path,body,files?90000:15000);
+  }catch(e){
+    if(permission && !PSEL[key]) PSEL[key]=permission;
+    box.sending=false;
+    if(memo&&!files) mediaDrafts.delete(key);
+    drawMedia();
+    wToast(files?'보내지 못했어요. 글과 첨부는 남겨 두었어요.':'보내지 못했어요. 작성한 글은 남겨 두었어요.');
+    return;
+  }
+  mediaDrafts.delete(key);
+  const unchanged=(DRAFT[key]??previous)===previous;
+  if(unchanged){
+    delete DRAFT[key];for(const el of $$('#mn [data-in="'+CSS.escape(key)+'"]'))el.value='';
+  }
+  drawMedia();
+  if(memo){
+    if(unchanged&&key==='memo'&&S.page==='memo'){ S.quick=null; S.memoSeg='kept'; }
+    if(key!=='memo'&&result&&result.ok===false){ wToast(result.why||'덧붙이지 못했어요'); memoLoad(true); return; }
+    const it=key!=='memo'&&result&&result.item, at=it?S.memos.findIndex(x=>x.id===+it.id):-1;
+    if(at>-1){ S.memos[at]=mMap(it,S.groups,null,null); kick(); setTimeout(()=>{ for(const b of $$('.pg.mm .bd')) b.scrollTo({top:b.scrollHeight,behavior:'smooth'}); },60); }
+    memoLoad(true); if(key==='memo') wToast('담아 뒀어요');
+  }else {
+    if(thread && +(SW.thD||SW.th)?.id===body.thread){ thLoad(true); talkFromDone(body.thread); }
+    if(!thread){
+      const project=key.slice(3);
+      if(unchanged&&S.page==='proj:'+project) S.quick=null;
+      SW.lists[project]=null;
+      jget('/threads?project='+encodeURIComponent(project===LOOSE?'-':project)+'&limit=40').then(r=>{
+        if(r?.threads){ SW.lists[project]=r.threads; PC=null; kick(); }
+      }).catch(()=>{});
+    }
+    SW.cardsAt=0; cardsLoad(true);
+    wToast(!thread&&result?.mode==='talk'?'plop 화면에서 답할게요':files?'첨부 '+files.length+'개를 보냈어요':'맡겼어요');
+  }
+  $('#toast')?.setAttribute('data-receipt',key);
+  renderMain();
+}
+// VisualViewport can shrink without a window resize on iOS and Android.
+function followViewport(){
+  const vp=window.visualViewport;
+  if(!vp || wdApp()) return;
+  let pending=0, baseW=0, baseH=0;
+  function measure(){
+    pending=0;
+    // 일 807: interactive-widget=resizes-content(Safari 27.3~)면 자판이 화면 자체를 줄여 가리는 몫(inset)이 0이 된다. 같은 너비에서 가장 컸던 높이로 자판이 떴는지만 알고, 들어 올리는 건 아직 가리는 몫만큼만.
+    if(window.innerWidth!==baseW){ baseW=window.innerWidth; baseH=window.innerHeight; } else if(window.innerHeight>baseH) baseH=window.innerHeight;
+    const inset=window.innerHeight-vp.height, el=document.activeElement;
+    const editing=!!el && (el.isContentEditable || /^(TEXTAREA|INPUT|SELECT)$/.test(el.tagName));
+    const keyboard=vp.scale===1 && (inset>=70 || (editing && baseH-vp.height>=120));
+    const top=keyboard?Math.max(0,Math.round(vp.offsetTop)):0;
+    const bottom=keyboard?Math.max(0,Math.round(inset)-top):0;
+    root.style.setProperty('--wd-top',top+'px');
+    root.style.setProperty('--wd-bottom',bottom+'px');
+    root.classList.toggle('wd-typing',keyboard);
+    try{ tabsRoom() }catch(_){}
+  }
+  function refresh(){ if(!pending) pending=requestAnimationFrame(measure); }
+  vp.addEventListener('scroll',refresh);
+  vp.addEventListener('resize',refresh);
+  window.addEventListener('resize',refresh);
+  measure();
+}
+function wireSurfaces(){
+  followViewport();
+  const homeBox=doc.getElementById('composer'), notice=doc.getElementById('toast');
+  if(homeBox&&notice) new ResizeObserver(([entry])=>{
+    const height=entry.borderBoxSize?.[0]?.blockSize||homeBox.offsetHeight;
+    if(height)notice.style.setProperty('--composer-h',Math.ceil(height)+'px');
+  }).observe(homeBox);
+  drawPickedHome=(f,i)=>{
+    if(!S.on)return false;
+    appendPicked(attRow,'home',f,i,pickedSource('home'));
+    return true;
+  };
+  drawerGestures($('.app'));
+  const home=doc.getElementById('attBtn');
+  if(home){
+    const old=home.onclick;
+    home.setAttribute('aria-haspopup','dialog');
+    home.onclick=e=>S.on?showMedia(home,'home'):old?.call(home,e);
+  }
+  SR.addEventListener('paste',e=>{
+    const key=e.target.dataset?.in,files=e.clipboardData?.files;
+    if(!files?.length||!key||!e.target.closest('.comp')?.querySelector('.add-media')||e.clipboardData.getData('text/plain'))return;
+    e.preventDefault();addToDraft(key,files);
+  });
+}
+
+function drawerSelectedThread(){
+  const active=S.stack.length?S.stack.at(-1):null;
+  return active?.t==='thread'?active.id:!active&&S.page.startsWith('proj:')&&S.sel[S.page]?.startsWith('chat:')?
+    +S.sel[S.page].slice(5):null;
+}
+
+// Only use conversation titles already loaded for the drawer. Never mirror draft or message bodies.
+function drawerThreads(projects){
+  const used=new Set(), rows=[];
+  for(const project of projects){
+    for(const thread of project.threads){
+      if(!thread.id || used.has(thread.id)) continue;
+      used.add(thread.id);
+      rows.push(thread);
+    }
+  }
+  rows.sort((a,b)=>(+b.raw.updated||0)-(+a.raw.updated||0)||b.id-a.id);
+  const selected=drawerSelectedThread();
+  const pinned=rows.filter(t=>t.raw.pinned);
+  const recent=rows.filter(t=>!t.raw.pinned).slice(0,30);
+  const stamps=conversationStamps([...pinned,...recent].map(t=>t.raw));
+  const group=(title,list,more='')=>list.length||more ? `<section class="dr-chats" aria-label="${title}">
+    <div class="slab"><span>${title}</span>${more}</div>
+    ${list.map(t=>{
+      const context=stamps.get(t.id)||'';
+      const status=t.raw.pending_app?'반영 대기':({mine:'내 차례',run:'진행 중'})[t.s], dot=!t.raw.pending_app&&status;
+      return `<button type="button" class="dr-chat" data-act="thread" data-id="${t.id}" ${t.id===selected?'aria-current="page"':''}
+        title="${esc(t.t)}"><span class="dr-name">${esc(t.t)}</span>
+        ${context?`<span class="dr-context">${esc(context)}</span>`:''}
+        ${status?`<span class="dr-phase"${dot?` role="img" aria-label="${status}"><i class="${t.s}"></i>`:'>'+status}</span>`:''}</button>`;
+    }).join('')}
+  </section>` : '';
+  return {pins:group('고정됨',pinned),chats:group('채팅',recent,`<button data-act="history">${ic('clock')}대화 기록</button>`)};
+}
+
+function drawerFooter(own,narrow){
+  const session='<button type="button" class="session-link" data-act="composers" aria-haspopup="dialog" hidden></button>';
+  const compose=`<button class="ib plus" data-act="newtalk" aria-label="새 대화" title="새 대화 (N)">${ic('compose')}${narrow?'<span>새 대화</span>':''}</button>`;
+  const gear=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.7 3.3a2.45 2.45 0 0 1 4.6 0 2.45 2.45 0 0 0 3.1 1.8 2.45 2.45 0 0 1 2.3 4 2.45 2.45 0 0 0 0 3.6 2.45 2.45 0 0 1-2.3 4 2.45 2.45 0 0 0-3.1 1.8 2.45 2.45 0 0 1-4.6 0 2.45 2.45 0 0 0-3.1-1.8 2.45 2.45 0 0 1-2.3-4 2.45 2.45 0 0 0 0-3.6 2.45 2.45 0 0 1 2.3-4 2.45 2.45 0 0 0 3.1-1.8Z" transform="translate(0 1.1)"/><circle cx="12" cy="12" r="3.2"/></svg>`;
+  const settings=`<button aria-haspopup="dialog" class="ib${narrow?'':' gear-label'}" data-act="legacy" data-v="set" aria-label="설정" title="설정">${gear}${narrow?'':'<span>설정</span>'}</button>`;
+  /* 824: 넓을 때 '새 대화'는 서랍 머리에 이미 있다(맥 서랍과 같게 아래는 설정 · 찾기). */
+  return narrow ? `${compose}${session}<span class="sp"></span><div class="dr-tools">${srchB()}${settings}</div>` :
+                  `${settings}${session}<span class="sp"></span>${srchB()}`;
+}
+
+function drawerNavigation(menu,active,narrow,tail=''){
+  const rows=menu.map(([page,icon,title,n,hot],i)=>`<div class="li${active===page?' on':''}" data-sel="${page}">
+    <button class="go" data-act="page" data-v="${page}" ${active===page?'aria-current="page"':''} title="${title} (${i+1})">${ic(icon)}<span class="t">${title}</span>
+    ${n&&hot&&!(OFF&&OFF.on)?`<small class="hot">${n}</small>`:''}</button></div>`);
+  if(!narrow) return rows.join('');
+  const open=!!S.drawerMore;
+  return `<div class="li${active==='projects'?' on':''}" data-sel="projects"><button class="go" data-act="page" data-v="projects" ${active==='projects'?'aria-current="page"':''}>${ic('deskFolder')}<span class="t">프로젝트</span></button></div><div class="li"><button class="go dr-more" data-act="drmore" aria-controls="dr-more-pages" aria-expanded="${open}">
+    ${ic('grid')}<span class="t">더 보기</span>${ic('chev')}</button></div>
+    <div id="dr-more-pages" class="sub${open?' open':''}" ${open?'':'inert'}><div>${rows.join('')}${tail}</div></div>`;
+}
+
+function drawerUsage(rows){
+  if(!rows.length) return '';
+  const info=reachSay();
+  const meter=a=>`<i class="mbar" aria-hidden="true"><b style="width:${clamp(0,a.v,100)}%"></b></i>`;
+  const dot=a=>`<i class="ai" style="background:${a.c}" aria-hidden="true"></i>`;
+  return `<div class="use">
+    <button class="use-h" data-act="use" aria-controls="dr-usage" aria-expanded="${S.useOpen}">
+      <span>AI 사용량</span><span class="sp"></span>
+      <span class="mini">${rows.filter(a=>a.v!=null).slice(0,4).map(a=>`<span>${dot(a)}${meter(a)}</span>`).join('')}</span>
+      ${ic('chev')}
+    </button>
+    ${info?`<p class="reach" title="${esc(info)}">${esc(info)}</p>`:''}
+    <div id="dr-usage" class="use-rows${S.useOpen?' open':''}" ${S.useOpen?'':'inert'}><div>
+      ${rows.map(a=>`<button class="ur" data-act="legacy" data-v="use" title="${esc(a.n)}">
+        ${dot(a)}<span class="ur-name">${esc(a.n)}</span>
+        ${a.v==null?'<i></i>':meter(a)}
+        <span class="ur-limit">${esc(a.lab)}${a.v==null?'':` <b>${a.about?'약 ':''}${a.v}%</b>`}</span>
+      </button>`).join('')}
+    </div></div>
+  </div>`;
+}
+
+// Coordinates from the trigger are in layout pixels. The visible window can be
+// smaller and panned, including after the menu was opened.
+function placeContextMenu(c){
+  const app=c.parentElement?.getBoundingClientRect();
+  if(!app || !c._anchor) return;
+  const v=window.visualViewport;
+  const x=v?.offsetLeft||0, y=v?.offsetTop||0;
+  const edge=v?.scale>1.01 ? 12 : 8;
+  const left=Math.ceil(Math.max(x,app.left)+edge), right=Math.floor(Math.min(x+(v?.width||innerWidth),app.right)-edge);
+  const top=Math.ceil(Math.max(y,app.top)+edge), bottom=Math.floor(Math.min(y+(v?.height||innerHeight),app.bottom)-edge);
+  c.style.boxSizing='border-box';
+  const width=Math.max(1,right-left), height=Math.max(1,bottom-top);
+  c.style.maxWidth=width+'px';
+  c.style.maxHeight=height+'px';
+  if(width<210) c.style.minWidth=Math.min(178,width)+'px'; else c.style.removeProperty('min-width');
+  const r=c._wbTrigger?.getBoundingClientRect();
+  const w=c.offsetWidth,h=c.offsetHeight;
+  const anchorX=r?r.right-w:c._anchor.x;
+  const anchorY=r?(r.bottom+4+h<=bottom?r.bottom+4:r.top-h-4):c._anchor.y;
+  c.style.left=clamp(left,anchorX,right-w)-app.left+'px';
+  c.style.top=clamp(top,anchorY,bottom-h)-app.top+'px';
+}
+function watchContextMenu(c,x,y){
+  c._anchor={x,y};
+  placeContextMenu(c);
+  const vp=window.visualViewport||window;
+  let frame=0;
+  const update=()=>{
+    if(!frame) frame=requestAnimationFrame(()=>{frame=0;placeContextMenu(c)});
+  };
+  vp.addEventListener('resize',update);
+  vp.addEventListener('scroll',update);
+  c.addEventListener('animationend',update);
+  c._stop=()=>{
+    c.removeEventListener('animationend',update);
+    vp.removeEventListener('resize',update);
+    vp.removeEventListener('scroll',update);
+    cancelAnimationFrame(frame);
+  };
+}

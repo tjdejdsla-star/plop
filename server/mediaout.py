@@ -26,7 +26,7 @@ import unicodedata
 V = 1
 MAX_MEDIA = 6
 PLAY_TRANSCODE_EXTS = (".caf", ".aiff", ".aif")
-MEDIA_KINDS = ("image", "audio", "video")
+MEDIA_KINDS = ("image", "audio", "video", "pdf", "file")
 TAG = "[보여주기]"
 _TAG_LINE = re.compile(r"^\s*(?:\[보여주기\]|보여\s*줄\s*것\s*[:：])\s*(.+)$")
 _TAG_START = ("[보여주기]", "보여 줄 것:", "보여 줄 것：", "보여줄 것:", "보여줄 것：")
@@ -201,6 +201,36 @@ def extract(text, resolver=None):
     return clean, items
 
 
+def completed_files(jobs, previous, resolver=None):
+    """완료된 일의 원본 파일을 기존 대화 답장에 이어 붙인다."""
+    resolve = resolver or _default_resolve
+    items = list(previous[:MAX_MEDIA])
+    seen = {os.path.realpath(it["path"]) for it in items if isinstance(it, dict) and it.get("path")}
+    for job in jobs:
+        if job["status"] != "done":
+            continue
+        try:
+            report = json.loads(job["report"] or "{}")
+        except (ValueError, TypeError):
+            report = {}
+        candidates = list(report.get("show_files") or []) if isinstance(report, dict) else []
+        candidates.append({"path": job["path"]})
+        for candidate in candidates:
+            if len(items) >= MAX_MEDIA:
+                return items
+            if not isinstance(candidate, dict) or not candidate.get("path"):
+                continue
+            got = resolve(candidate["path"])
+            if not got or got[1] not in MEDIA_KINDS:
+                continue
+            path = os.path.realpath(got[0])
+            if path not in seen:
+                items.append({"path": path, "kind": got[1], "name": os.path.basename(path),
+                              "caption": str(candidate.get("caption") or "")[:60]})
+                seen.add(path)
+    return items
+
+
 def public_items(tid, extra, resolver=None):
     """talk.extra(dict) → 화면에 보낼 공개 media 목록 [{kind, url, play_url?, thumb?, name, caption?}]."""
     if not isinstance(extra, dict):
@@ -365,6 +395,8 @@ def install(srv):
         if not got:
             raise Bad(404, "보여 줄 미디어 파일을 찾지 못했어요.")
         path, kind, ctype = got
+        if kind == "file" or (qs or {}).get("download") == ["1"]:
+            return h._send_file_range(path, ctype, attachment_name=os.path.basename(path))
         want_play = str(((qs or {}).get("play") or ["0"])[0]) not in ("0", "", "false")
         if kind == "audio" and want_play:
             conv = playable_audio(path, os.path.join(srv.DATA, "media_cache"))

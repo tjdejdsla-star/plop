@@ -1,0 +1,257 @@
+/* 좁은 창은 배경 전체를 흐리고 내비게이션만 이동한다. */
+.app.nar .dr {
+  --travel:1; width:min(380px,100%); transform:translate3d(-100%,0,0); visibility:hidden;
+  transition:transform .34s cubic-bezier(.21,.82,.21,1), opacity .23s ease, visibility 0s linear .34s;
+  background:color-mix(in srgb,var(--dr) 85%,transparent);
+  padding:max(12px,env(safe-area-inset-top)) 14px max(16px,env(safe-area-inset-bottom));
+}
+.app.nar .drscrim {
+  background:color-mix(in srgb,var(--paper) 28%,transparent);
+  -webkit-backdrop-filter:blur(24px) saturate(130%);backdrop-filter:blur(24px) saturate(130%);
+  visibility:hidden;pointer-events:auto;width:100%;height:100%;border:0;border-radius:0;
+  transition:opacity .28s ease,visibility 0s linear .28s;
+}
+.app.nar.drov .drscrim,.app.nar.drag-nav .drscrim {visibility:visible;transition-delay:0s}
+.app.nar.drov .dr {visibility:visible;transition-delay:0s;transform:none;box-shadow:12px 0 48px -24px #0004}
+.app.nar:is(.drov,.drag-nav) .drx {display:grid;opacity:1;right:60px;top:calc(max(12px,env(safe-area-inset-top)) + 1px);width:44px;height:44px}
+.app.nar .dr .st {padding-right:44px;text-overflow:ellipsis}
+.app.nar .dr .go,.app.nar .dr .tw {min-height:44px}
+.app.nar .dr .li {height:auto;min-height:44px}
+.app.nar .dr .go {font-size:15.5px;letter-spacing:-.015em}
+.app.nar .dr .sl .go {font-size:15px}
+.app.nar .dr .nav {overflow-y:auto;overscroll-behavior:contain}
+.app.nar .dr .scroll {flex:1 0 auto;overflow:visible}
+.app.nar .dr .foot {padding-top:12px}
+.app.nar .drshow {min-width:44px;min-height:44px}
+.app.nar .drshow[aria-expanded=true] {visibility:hidden}
+.app.nar.drag-nav .dr {visibility:visible;transform:translate3d(calc((var(--reveal) - 1)*var(--travel)*100% + var(--over,0px)),0,0);transition:none;
+  /* Fill the strip the stretch opens at the left edge with the panel's own paper. */
+  box-shadow:calc(-1*var(--over,0px)) 0 0 0 color-mix(in srgb,var(--dr) 85%,transparent),12px 0 48px -24px #0004}
+/* Back from the stretch: critically damped spring (response .28s, damping 1), no bounce. */
+.app.nar.dr-back .dr {transition:transform .3s linear(0,.109,.309,.501,.656,.770,.849,.903,.938,.961,.976,.985,1),opacity .23s ease,visibility 0s}
+.app.nar.drag-nav .drscrim {opacity:clamp(0,calc(var(--reveal)*2.2),1);transition:none}
+.app.nar .dr,.app.nar .drscrim {touch-action:pan-y pinch-zoom}
+.app .dr .foot .plus {color:var(--ink);background:var(--glass);box-shadow:var(--rim)}
+.app .dr .foot .plus svg {width:18px;height:18px}
+.app .dr .li .tw {flex-shrink:0}
+@media(max-width:599px){
+  .app.nar .dr {--travel:.24;width:100%;border:0;opacity:0;transform:translate3d(-24%,0,0);background:transparent}
+  .app.nar .drscrim {background:color-mix(in srgb,var(--paper) 70%,transparent)}
+  .app.nar.drov .dr {box-shadow:none;opacity:1}
+  .app.nar.drag-nav .dr {opacity:var(--reveal);box-shadow:none}
+  .app.nar.drag-nav .drshow {visibility:hidden}
+  .app.nar .dr .li .go {padding-left:12px}
+  .app.nar .dr .nav {margin-top:12px}
+}
+@media(max-height:560px){
+  .app.nar .dr{overflow-y:auto;overscroll-behavior:contain}
+  .app.nar .dr .nav {flex:none;overflow:visible}
+}
+.app .media-menu {
+  position:fixed; pointer-events:auto; margin:0; padding:8px; border:1px solid var(--hair); color:var(--ink);
+  width:min(250px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;
+  border-radius:19px; background:color-mix(in srgb,var(--paper) 80%,transparent);
+  -webkit-backdrop-filter:blur(26px) saturate(145%);backdrop-filter:blur(26px) saturate(145%);
+  box-shadow:var(--pop);transform-origin:left bottom; font:inherit;
+}
+.app .media-menu::backdrop {background:rgb(0 0 0/.055)}
+.app .media-menu button {display:flex;align-items:center;gap:12px;padding:6px 10px;min-height:46px;width:100%;font-size:14px;font-weight:500;border-radius:12px}
+.app .media-menu button:is(:hover,:focus-visible){background:var(--pick);outline-offset:-2px}
+.media-menu svg {width:30px;height:30px;stroke-width:1.7;padding:6px;background:var(--pick);border-radius:50%}
+.comp.ln1 input,.comp.ln1 textarea {min-width:0}
+.comp.ln1 .add-media {display:grid;place-items:center;flex:none;background:var(--pick);width:32px;height:32px;border-radius:50%;color:var(--ink2)}
+.add-media svg {width:18px;height:18px;stroke-width:1.8}
+.comp .add-media:hover {color:var(--ink);background:var(--well)}
+.comp button:disabled {opacity:.45;cursor:default}
+.comp .draft-media:not(:empty){display:flex;flex:0 0 100%;order:-1;gap:10px;padding:4px 4px 8px;overflow-x:auto;align-items:center}
+.comp.ln1:has(.draft-media:not(:empty)){flex-wrap:wrap}
+.comp .draft-media:empty{display:none}
+.draft-media small {font-size:13px;color:var(--ink3)}
+@media(max-width:600px),(pointer:coarse){
+  .app .media-menu {border-radius:28px;width:min(288px,calc(100vw - 24px));padding:10px}
+  .app .media-menu button {min-height:56px;font-size:16px}
+  .media-menu svg{width:38px;height:38px;padding:9px}
+  .comp.ln1 .add-media,.comp.ln1 .snd {width:38px;height:38px}
+  .comp.ln1 .add-media,.comp.ln1 .snd {position:relative}
+  .comp.ln1 .add-media::after,.comp.ln1 .snd::after {content:"";position:absolute;inset:-3px}
+}
+@media(prefers-reduced-motion:reduce){
+  .app.nar .dr,.app.nar .drscrim {transition:none}
+}
+@media(prefers-reduced-transparency:reduce){
+  .app.nar .dr,.app.nar .drscrim,.app .media-menu {background:var(--paper);backdrop-filter:none;-webkit-backdrop-filter:none}
+}
+.app.nar .dr .sl {height:auto;min-height:44px}
+.app.nar .dr .li>.tw {flex-basis:44px;width:44px;height:44px;margin:0}
+.app.nar .dr .slab {padding-left:12px;min-height:38px;margin-top:10px}
+.app.nar .dr .slab button {height:40px;margin-block:0}
+.app.nar .dr .sl .go {padding-left:32px;padding-right:12px}
+.app.nar .dr .sub:not(.open) {visibility:hidden;transition:grid-template-rows .32s var(--m-out),visibility 0s .32s}
+.app .media-menu::backdrop {pointer-events:auto}
+@media(prefers-reduced-motion:reduce){
+  .app .dr :is(.sub,.sl,.tw svg,.sel,.use-rows) {transition:none!important}
+}
+.app .dr .sl .go {min-width:0;overflow:hidden}
+.app .dr .sl:has(.dr-stamp) {height:auto}
+.app .dr .sl:has(.dr-stamp) .go {padding-block:7px}
+.app .dr .sl .dr-stamp {display:block;line-height:1.45;font-size:12px;font-variant-numeric:tabular-nums;margin-top:2px;color:var(--ink3)}
+.app .dr .sl .t:has(.dr-stamp)>span {display:block;overflow:hidden;text-overflow:ellipsis}
+.app .media-menu button {height:auto;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere;text-align:start}
+.app .media-menu svg {flex:none}
+.app .media-menu {overscroll-behavior:contain}
+
+@media (pointer:coarse){
+  .app .comp.ln1 :is(input,textarea){font-size:16px}
+}
+
+@supports (-webkit-backdrop-filter:blur(1px)){
+  .app.nar .drscrim {backdrop-filter:none;-webkit-backdrop-filter:none}
+  .app.nar:is(.drov,.drag-nav) .mn, .app:has(.attachment-review[open]) .mn {filter:blur(17px)}
+  @media(prefers-reduced-motion:no-preference){
+    .app.nar .mn{transition:filter .19s ease}
+  }
+  @media(prefers-reduced-transparency:reduce){
+    .app.nar:is(.drov,.drag-nav) .mn, .app:has(.attachment-review[open]) .mn {filter:none}
+  }
+}
+
+.app.nar .drshow{top:calc(9px + env(safe-area-inset-top,0px))}
+.app.nar .mn{margin-top:env(safe-area-inset-top,0px)}
+.app.nar .ft{padding-bottom:max(0px,calc(env(safe-area-inset-bottom,0px) - 8px))}
+.app .media-menu {scroll-padding-block:8px}
+.app .media-menu button {cursor:pointer}
+.app .media-menu button:focus-visible {outline:2px solid var(--ink2);outline-offset:-2px}
+@media (forced-colors:none){
+  .app .media-menu.pointer-open button:focus-visible {outline:none}
+  .app .media-menu.pointer-open button:focus-visible:not(:hover) {background:transparent}
+}
+@media(hover:none){
+  .app .media-menu button:hover:not(:focus-visible){background:transparent}
+  .app .media-menu button:active{background:var(--pick)}
+}
+
+/* The drawer scrolls as one list on phones. Leave room for a full touch target at either edge. */
+.app .dr .dr-chats .slab {margin-top:16px;margin-bottom:4px;min-height:24px}
+.app .dr .dr-chat {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:2px;
+  align-items:center;width:100%;min-height:38px;padding:7px 16px;text-align:start;
+  color:var(--ink);font:500 var(--t-body)/1.4 var(--ff);letter-spacing:-.012em;border-radius:12px;
+}
+.dr-chat .dr-name,.dr-chat .dr-context {grid-column:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dr-chat .dr-context,.dr-chat .dr-phase {color:var(--ink3);font-size:var(--t-meta);font-weight:450}
+.dr-chat .dr-phase {grid-area:1/2/3/3;align-self:center;color:var(--ink2)}
+.app .dr .dr-chat:active {background:var(--pick)}
+@media (hover:hover) {
+  .app .dr .dr-chat:hover {background:var(--pick)}
+}
+.app .dr .dr-chat:focus-visible {outline:2px solid var(--ink2);outline-offset:-2px}
+.app.nar .dr .dr-chat {min-height:48px;padding:9px 12px;font-size:15px}
+.app.nar .dr .dr-chats .slab {font-size:13px}
+.app.nar .dr-chat :is(.dr-context,.dr-phase) {font-size:12.5px}
+.app.nar .dr .foot {padding-top:0;height:48px;gap:8px}
+.app.nar .dr .foot .ib {width:44px;height:44px;flex:none}
+.app.nar .dr .foot .plus {display:flex;gap:8px;width:auto;padding-inline:16px;border-radius:24px;align-items:center;justify-content:center;font-size:14px;font-weight:600}
+.app.nar .dr .foot .plus svg {flex:none}
+.app.nar .dr .foot .session-link {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:360px) {
+  .app.nar .dr .foot {gap:5px}
+  .app.nar .dr .foot:has(.session-link:not([hidden])) .plus {width:44px;padding:0}
+  .app.nar .dr .foot:has(.session-link:not([hidden])) .plus span {display:none}
+}
+.app.nar .dr .dr-tools {display:flex;align-items:center;gap:4px;background:var(--glass);box-shadow:var(--rim);border-radius:24px;padding:0 3px}
+.app.nar .dr .dr-tools svg {width:20px;height:20px;stroke-width:1.85}
+.app.nar .dr .dr-tools .ib {border-radius:50%}
+.app.nar .dr .dr-tools .ib:focus-visible {outline:2px solid var(--ink2);outline-offset:-2px}
+@media(max-width:430px){
+  .app.nar .dr .dr-tools {gap:0;padding:0}
+}
+.app.nar .dr .dr-more svg:last-child {width:14px;height:14px;transition:transform .25s var(--m-out)}
+.app.nar .dr .dr-more[aria-expanded="true"] svg:last-child {transform:rotate(180deg)}
+.app.nar .dr .mg .sub .go {padding-inline-start:28px}
+.app.nar .dr .mg .sub {transition:grid-template-rows .27s var(--m-out)}
+@media(min-height:360px){
+  .app.nar .dr .nav {-webkit-mask-image:linear-gradient(#000 calc(100% - 25px),transparent);mask-image:linear-gradient(#000 calc(100% - 25px),transparent);scroll-padding-bottom:28px}
+  .app.nar .dr .list {padding-bottom:28px}
+  .app.nar .dr .scroll {-webkit-mask-image:none;mask-image:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .app.nar .dr .mg .sub,.app.nar .dr .dr-more svg:last-child {transition:none}
+}
+/* Highlight scrollable rows in their own clipping region, never over the fixed menu. */
+.app .dr .mg .sub .li.on,.app .dr .list:not(:has([aria-current="page"])) .li.on {background:var(--pick)}
+.app .dr .list .sub.open>div {padding-block:3px}
+.app .dr .list .sub.open .go[aria-current="page"] {background:var(--pick);color:var(--ink);font-weight:620}
+.app .dr .list .sub .go {border-radius:12px}
+.app .dr .dr-chat[aria-current="page"] {background:var(--pick);color:var(--ink)}
+.app .dr .dr-chat[aria-current="page"] .dr-name {font-weight:620}
+
+@media(min-height:360px) and (max-height:560px){
+  .app.nar .dr {overflow:hidden;padding-block:max(6px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-bottom))}
+  .app.nar .dr .nav {flex:1 1 auto;overflow-y:auto;margin-top:0}
+  .app.nar .dr .foot {margin-top:4px}
+  .app.nar .dr .drx {top:calc(max(6px,env(safe-area-inset-top)) + 1px)}
+}
+.app.nar .pal .pbox {top:max(12px,env(safe-area-inset-top));width:min(540px,100% - 24px);max-height:calc(100% - 32px - env(safe-area-inset-top));display:flex;flex-direction:column;border-radius:22px}
+.app.nar .pal .pin {flex:none;padding-right:6px;gap:8px}
+.app.nar .pal .pin input {font-size:16px;min-width:0}
+.app.nar .pal .pin .ib {flex:none;width:44px;height:44px}
+.app.nar #pall {min-height:0;overscroll-behavior:contain}
+.app.nar #pall .pi {min-height:46px;align-items:center}
+.app.nar #pall .pi b {font-size:15px}
+.app.nar #pall .pi small {flex:0 1 auto;min-width:0}
+.app.nar #pall kbd,.app.nar .pal .pin kbd {display:none}
+.app:not(.nar) .pal .pin .ib {display:none}
+
+.app .dr .use .ur {
+  display:grid;grid-template-columns:7px minmax(0,.85fr) minmax(16px,1fr) minmax(0,1.45fr);
+  width:100%;gap:8px;min-height:35px;height:auto;line-height:1.35;padding-block:5px;border-radius:10px;
+  text-align:start;font-size:13px;
+}
+.app .dr .ur-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink);font-weight:500}
+.app .dr .ur .ur-limit {min-width:0;text-align:end;word-break:keep-all;overflow-wrap:anywhere}
+.app .dr .ur .ur-limit b {white-space:nowrap}
+.app .dr .ur:is(:hover,:focus-visible) {background:var(--pick)}
+.app .dr .use-rows>div {max-height:min(232px,34dvh);overscroll-behavior:contain}
+.app .dr .use-rows.open>div {overflow-y:auto}
+.app.nar .dr .use :is(.use-h,.ur) {min-height:44px;padding-inline:12px;font-size:13.5px}
+.app.nar .dr .use .reach {margin-inline:12px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@media(max-height:560px){
+  .app.nar .dr .use .reach {-webkit-line-clamp:1}
+}
+
+/* Reflow long actions inside the visible area at high magnification. */
+.app .ctx[role=menu]{overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+.app .ctx[role=menu]:not(.wb-menu) button{height:auto;min-height:32px;white-space:normal;line-height:1.45;padding-block:7px}
+@media(pointer:coarse){.app .ctx[role=menu] button{min-height:44px}}
+
+/* 단추의 높이와 터치 범위는 유지한다. 자료와 AI 표기는 필터를 거치지 않는다. */
+.app :is(.ph,.today-h,.lt2,.stop,.stg-tools,.tb) button.ib,
+.app .s3back {
+  --face:var(--paper);
+  --edge:color-mix(in srgb,var(--ink) 12%,transparent);
+  --gleam:color-mix(in srgb,white 38%,transparent);
+  background-color:var(--face);
+  box-shadow:inset 0 0 0 1px var(--edge),inset 0 1px 1px var(--gleam),0 2px 7px #00000009;
+  border-radius:999px;
+}
+.app.t-dark :is(.ib,.s3back) {--gleam:#ffffff21}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  @media (prefers-reduced-transparency:no-preference) and (forced-colors:none) {
+    .app :is(.ph,.today-h,.lt2,.stop,.stg-tools,.tb) button.ib,
+    .app .s3back {
+      background-color:color-mix(in srgb,var(--face) 73%,transparent);
+      background-image:linear-gradient(157deg,var(--gleam),transparent 46%);
+      -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+    }
+  }
+}
+@media (hover:hover) {
+  .app :is(.ph,.today-h,.lt2,.stop,.stg-tools,.tb) button.ib:hover,
+  .app .s3back:hover {
+    --edge:color-mix(in srgb,var(--ink) 24%,transparent);
+    --face:var(--well);
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .app :is(.ph,.today-h,.lt2,.stop,.stg-tools,.tb) button.ib:active,.app .s3back:active {scale:.96}
+}

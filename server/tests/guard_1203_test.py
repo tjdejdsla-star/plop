@@ -42,7 +42,7 @@ class FakeStore:
         return self.jobs.get(int(jid))
 
 
-base = os.path.expanduser("~/plop/작업실/tmp/guard-1203/t")
+base = os.path.expanduser("~/Work/_AI작업실/tmp/guard-1203/t")
 os.makedirs(base, exist_ok=True)
 root = tempfile.mkdtemp(prefix="g", dir=base)
 data = os.path.join(root, "data")
@@ -67,7 +67,7 @@ try:
     st.jobs[500] = {"id": 500, "engine": "gemini"}
     tops = guard.tops_in("편집 %s/a.swift 끝" % plop_wt)
     check("경로에서 작업 폴더 찾기", list(tops) == [plop_wt], tops)
-    check("집 폴더는 저장소로 안 봄", guard.root_of(os.path.expanduser("~/plop/작업실/x.md")) is None)
+    check("집 폴더는 저장소로 안 봄", guard.root_of(os.path.expanduser("~/Work/_AI작업실/x.md")) is None)
 
     g = guard.scan(st, 1, t0, fam=[500], jobs=[], tops=tops)
     check("아무도 안 바꿨으면 겹침 없음", not g["busy"], g)
@@ -164,7 +164,7 @@ try:
     # AI 안내
     g = guard.scan(st, 1, t0, fam=[500], jobs=[], tops=tops)
     txt = guard.guide_text({"busy": True, "live": True, "who": [{"kind": "branch", "name": "claude/work", "at": time.time(), "files": 2}],
-                            "overlap": ["a.swift"]}, "사용자", rebase=True, skipped=[381], baks=[b])
+                            "overlap": ["a.swift"]}, "하늘", rebase=True, skipped=[381], baks=[b])
     check("안내: 강제 올리기 금지", "push --force" in txt)
     check("안내: 맞춰 올리기", "맞춰 올리기" in txt and "rebase" in txt)
     check("안내: 반영하지 않기", "381" in txt and "합치거나 올리지" in txt)

@@ -1,0 +1,7 @@
+{
+  "name": "보기 창 예제",
+  "kind": "tool",
+  "on": false,
+  "about": "확장이 보기 창(panel.html)을 어떻게 내는지 보여 주는 예제예요. 켜도 일에는 쓰이지 않아요.",
+  "panel": "panel.html"
+}

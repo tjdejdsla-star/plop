@@ -20,7 +20,7 @@ def answer(who, system, said):
         if "직접 받을 수 없다" in system:
             return "영상을 직접 보지는 못했고 설명 글만 읽었어요. (%s)" % who
         got = re.findall(r"^\d+\. ([^:]+): (\S+)", system.split("던진 것\n")[-1], re.M)
-        return "%s가 직접 열어 봄: %s\n- 핵심 하나\n더 할 수 있는 것: 자세히 정리하기, 활동지로 바꾸기" % (who, ", ".join("%s %s" % g for g in got))
+        return "%s가 직접 열어 봄: %s\n- 핵심 하나\n더 할 수 있는 것: 자세히 정리하기, 안내서로 바꾸기" % (who, ", ".join("%s %s" % g for g in got))
     if "디자이너" in said:
         return "반갑습니다, 선생님.\n\n[기억] 디자이너다"
     if "부산으로 이사" in said:
@@ -93,6 +93,8 @@ if fmt == "json":   # 나누기: 줄마다 일 하나
     sys.exit(0)
 if "--include-partial-messages" in a:   # 바로 답하기
     said = prompt.split("[받은 말]\n")[-1]
+    if "[이번 말에 덧붙는 지시]" in prompt:   # tests-1210 켜 둔 Claude(talkfast): 이번 말에만 붙는 지시는 받은 말 앞에 온다
+        system = system + "\n\n" + prompt
     note("claude", "talk", system, said)
     ans = answer("클로드", system, said)
     out({"type": "system", "subtype": "init", "session_id": "md-talk-1"})
@@ -105,9 +107,9 @@ if "--include-partial-messages" in a:   # 바로 답하기
 note("claude", "work", system, prompt)
 out({"type": "system", "subtype": "init", "session_id": "md-work-1"})
 out({"type": "assistant", "message": {"content": [{"type": "text", "text": "[단계 1]"}]}})
-os.makedirs("작업실/drafts", exist_ok=True)
+os.makedirs("_AI작업실/drafts", exist_ok=True)
 m = re.search(r"허브-(\d+)-", system)
-fn = "작업실/drafts/허브-%s-결과.md" % (m.group(1) if m else "x")
+fn = "_AI작업실/drafts/허브-%s-결과.md" % (m.group(1) if m else "x")
 open(fn, "w").write("결과\n")
 bits = ["처리함"]
 if "[기억해 둔 것]" in prompt:

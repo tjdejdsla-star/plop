@@ -68,7 +68,7 @@ def wait(cond, sec=5):
 # ---- 1. 넘김 표시: 답 한 줄 뒤 내용 없는 표시 → 받은 말 그대로
 ans, cuts = W.cut_marks("로고 말고 카드 금박과 옆면에 넣을게요.\n[일로 넘김]")
 check("답 한 줄은 남고 표시는 떼어짐", ans == "로고 말고 카드 금박과 옆면에 넣을게요." and len(cuts) == 1, (ans, cuts))
-wk._talk_split(1, "로고말고 카드 금박에 적용해줘 옆면도\n(프로젝트: MyCards)", "x", ans, cuts, True)
+wk._talk_split(1, "로고말고 카드 금박에 적용해줘 옆면도\n(프로젝트: MoneyBook)", "x", ans, cuts, True)
 check("내용 없는 표시 → 받은 말(프로젝트 표시 뗌)", split_calls[-1][3] == [("[일로 넘김]", "로고말고 카드 금박에 적용해줘 옆면도")], split_calls[-1])
 ans, cuts = W.cut_marks("카드 금박에 넣을게요.\n[일로 넘김] 카드 금박과 옆면에 셰이더 넣기")
 check("내용 있는 표시는 그대로", cuts == [("[일로 넘김]", "카드 금박과 옆면에 셰이더 넣기")] and ans == "카드 금박에 넣을게요.", cuts)
@@ -79,16 +79,16 @@ check("넘김 없는 답은 그대로", cuts == [] and ans == "그냥 답이에�
 
 # ---- 2. 줄 하나: 일 → 끝 → 이어 말함 → 이어 시킴
 t0 = time.time() - 1800
-jid = st.add_job(1, "이 글 방식으로 금박 셰이더 시안 만들기", "식물 카드 금박 셰이더 시안 만들기", "작업실", [{"t": "하기"}], status="planning")
+jid = st.add_job(1, "이 글 방식으로 금박 셰이더 시안 만들기", "가계북 금박 셰이더 시안 만들기", "작업실", [{"t": "하기"}], status="planning")
 st.x("UPDATE jobs SET created=?, status='running', started=? WHERE id=?", (t0, t0 + 5, jid))
-tid = D.new_thread(st, "식물 카드 금박 은은하게 빛나게 하기", "MyCards")
+tid = D.new_thread(st, "가계북 금박 은은하게 빛나게 하기", "MoneyBook")
 st.x("UPDATE threads SET created=? WHERE id=?", (t0, tid))
 D.attach(st, "job", jid, tid)
 me1 = st.add_talk("me", "이 글 방식으로 금박 셰이더 시안 만들기")
 st.x("UPDATE talk SET at=? WHERE id=?", (t0 + 0.2, me1))
 D.attach(st, "talk", me1, tid)
 st.x("INSERT INTO runs(job_id, kind, started, finished, ok) VALUES(?,?,?,?,1)", (jid, "work", t0 + 6, t0 + 600))
-st.finish_job(jid, "금박 시안 3개를 만들었어요.", "작업실/drafts/a.html", "금박 시안 3개를 만들었어요.")
+st.finish_job(jid, "금박 시안 3개를 만들었어요.", "_AI작업실/drafts/a.html", "금박 시안 3개를 만들었어요.")
 st.x("UPDATE done SET at=? WHERE job_id=?", (t0 + 900, jid))
 st.x("UPDATE jobs SET finished=? WHERE id=?", (t0 + 900, jid))
 
@@ -101,16 +101,16 @@ check("첫 차례 걸음은 그 일을 맡긴 내 말 뒤(카드가 앞에 있�
 
 # 이어 말함: 사람 말 + 답 자리(대화 AI 가 넘김 표시만 냄 → 중계 말)
 t1 = time.time() - 30
-me2 = st.add_talk("me", "로고말고 카드 금박에 적용해줘 옆면도\n(프로젝트: MyCards)")
+me2 = st.add_talk("me", "로고말고 카드 금박에 적용해줘 옆면도\n(프로젝트: MoneyBook)")
 rep = st.add_talk("hub", "", done=False)
 st.x("UPDATE talk SET at=? WHERE id IN (?,?)", (t1, me2, rep))
 D.attach(st, "talk", me2, tid)
 D.attach(st, "talk", rep, tid)
 # talkabout.followup 과 같은 차례 바꾸기 (끝난 일 → queued + followup)
-st.update_job(jid, status="queued", step=1, error=None, followup="금박 셰이더를 로고(인장) 말고 식물 카드 카드의 금박에 넣기. 카드 옆면에도.")
+st.update_job(jid, status="queued", step=1, error=None, followup="금박 셰이더를 로고(인장) 말고 가계북 카드의 금박에 넣기. 카드 옆면에도.")
 recs = st.get(T.ROUNDS)[str(jid)]
 check("이어 시킨 차례를 적음", len(recs) == 1 and "카드의 금박" in recs[0]["text"], recs)
-st.set_talk(rep, "일로 맡겼어요 · 식물 카드 금박 셰이더 시안 만들기", done=True, extra={"moved": {"to": "task", "jobs": [jid]}})
+st.set_talk(rep, "일로 맡겼어요 · 가계북 금박 셰이더 시안 만들기", done=True, extra={"moved": {"to": "task", "jobs": [jid]}})
 
 d = get_one(None, {}, str(tid))
 steps = [i for i in d["items"] if i["kind"] == "step"]
@@ -145,7 +145,7 @@ d = get_one(None, {}, str(tid))
 w = [i for i in d["items"] if i.get("kind") == "step"]
 check("하는 중: 둘째 차례 r(옛 앱에도)", [s["s"] for s in w] == ["d", "r"], w)
 st.finish_job(jid, "카드 금박과 옆면에 넣었어요.", None, "카드 금박과 옆면에 넣었어요.")
-st.set_talk(rep, "끝났어요 · 식물 카드 금박 셰이더 시안 만들기", done=True, quiet=True, extra=json.loads(st.q("SELECT extra FROM talk WHERE id=?", (rep,))[0]["extra"]))
+st.set_talk(rep, "끝났어요 · 가계북 금박 셰이더 시안 만들기", done=True, quiet=True, extra=json.loads(st.q("SELECT extra FROM talk WHERE id=?", (rep,))[0]["extra"]))
 check("끝난 뒤에도 답 한 줄 그대로", st.q("SELECT text FROM talk WHERE id=?", (rep,))[0]["text"] == "로고 말고 카드 금박과 옆면에 넣을게요.")
 d = get_one(None, {}, str(tid))
 w = [i for i in d["items"] if i.get("kind") == "step"]
@@ -156,13 +156,13 @@ check("끝난 둘째 차례도 답 자리 바로 뒤", items[idx_rep + 1].get("k
 
 # ---- 4. 모델이 엉뚱한 답 → 기본 문장
 model_answer["text"] = '{"ack": "일로 맡겼어요 · 무엇", "title": ""}'
-me3 = st.add_talk("me", "MySite 알림 문구 바꿔 줘")
-jid2 = st.add_job(1, "MySite 알림 문구 바꿔 줘", "MySite 알림 문구 바꾸기", "일", [{"t": "하기"}], status="planning")
-tr = st.add_talk("hub", "일로 맡겼어요 · MySite 알림 문구 바꾸기", extra={"trace": {"to": "task", "jobs": [{"id": jid2, "title": "MySite 알림 문구 바꾸기"}]}})
+me3 = st.add_talk("me", "SHOP 알림 문구 바꿔 줘")
+jid2 = st.add_job(1, "SHOP 알림 문구 바꿔 줘", "SHOP 알림 문구 바꾸기", "일", [{"t": "하기"}], status="planning")
+tr = st.add_talk("hub", "일로 맡겼어요 · SHOP 알림 문구 바꾸기", extra={"trace": {"to": "task", "jobs": [{"id": jid2, "title": "SHOP 알림 문구 바꾸기"}]}})
 st.changed()
 time.sleep(1.5)
 check("줄에 안 든 말(첫 화면)은 건드리지 않음", st.q("SELECT text FROM talk WHERE id=?", (tr,))[0]["text"].startswith("일로 맡겼어요"))
-tid2 = D.new_thread(st, "MySite 알림 문구", "MySite")
+tid2 = D.new_thread(st, "SHOP 알림 문구", "SHOP")
 D.attach(st, "talk", me3, tid2)
 D.attach(st, "talk", tr, tid2)
 st.changed()

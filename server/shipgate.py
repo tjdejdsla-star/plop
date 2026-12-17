@@ -10,12 +10,12 @@
    그래서 올리기는 카드로도 묻지 않고 '못 한 것' 한 줄로만 남았다. 사람에게는 누를 단추가 없었다.
 3. 안전선은 운영 서버 폴더를 "읽기만" 하게 한다고 했지만, 읽기만 하는 명령도 모두 거절했다(autoallow.readonly 가 운영 폴더 이름이
    보이면 무조건 False). 그래서 지금 운영 판도, 실제 사진도 보지 못했다(일 #277 확인 4724·4729).
-같은 꼴: #230(MyGarden 새 화면, "'올려 줘'라고 하면 그다음에 진행할게"), #213·#197(앱 새로 설치해야 보임), #229(MyGarden 누끼 커밋 안 함).
+같은 꼴: #230(숲 새 화면, "'올려 줘'라고 하면 그다음에 진행할게"), #213·#197(앱 새로 설치해야 보임), #229(숲 누끼 커밋 안 함).
 
 고친 것 (worker·server·permissions 는 고치지 않고 바깥에서 감싼다. server.py 끝에서 install(server 모듈))
 - 일을 시작할 때 지시문에 [올리기까지] 안내를 붙인다. 고친 것은 실제로 쓰는 곳에 들어가야 끝이다. 할 수 있는 올리기는 끝까지,
   운영 서버처럼 이 차례에 못 하는 것은 모두 준비하고 끝맺는 줄에 "올리기: 무엇을 어디에 | 어떻게"를 적는다.
-  부탁에 "올려·배포·푸시" 같은 말이 있거나, 운영 중인 서비스(MySite 등)를 고치는 부탁이면 그 점을 더 분명히 적는다.
+  부탁에 "올려·배포·푸시" 같은 말이 있거나, 운영 중인 서비스(SHOP 등)를 고치는 부탁이면 그 점을 더 분명히 적는다.
 - 일이 끝났을 때 "올리기:" 줄이 있거나, 올려 달라는 부탁인데 결과가 "올리지 않음"이면 '올릴까요' 확인 카드를 띄운다(아이폰 알림).
   카드는 일주일 동안 기다린다. 같은 일에 새 카드가 뜨면 앞 카드는 거둔다.
 - 카드에서 허용하면 그 일에 이어서(하던 대화를 이어) 올리기를 시킨다. 그 한 차례에서만 운영 서버 폴더를 다루는 것을 허용한다
@@ -35,10 +35,39 @@ SHIP_RUN = "ship_run:%d"     # 일 번호 → 허락받고 이어 하는 차례�
 OK_FOR = 24 * 3600           # 허락은 하루 안에 시작한 차례에만
 CARD_WAIT = 7 * 24 * 3600
 SHIP_QUIET = "ship_quiet:%d"   # 일 번호 → {"what","how","at"}: 사람이 이어서 고치는 중이라 카드 대신 결과 화면 '올리기' 단추로 둔다 (askship-1203)
+SHIP_DONE = "ship_done:%d"     # 일 번호 → {"at", "finished"}: 허락받은 올리기 차례가 잘 끝남. 그 차례 결과에는 '올리기'를 다시 붙이지 않는다 (플롭-600)
+# 플롭-600 사용자 "올렸는데 자꾸 올리기 뜨는 문제": 다시 누른 차례가 "이미 올라가 있어 새로 올리지 않았어요"라고 하면 UNSHIPPED 가 걸려 카드가 또 떴다
+ALREADY = re.compile(r"이미[^.\n,]{0,20}?(올라가|올라와|올렸|반영돼|반영되어|반영했|반영됨|적용돼|적용되어|적용했|처리돼|처리되어|들어가\s*있|넣었|배포했|배포돼)")
+NO_CHANGE = re.compile(r"^\s*바뀐\s*것\s*[:：]\s*(없음|없어요|없습니다)\s*$", re.M)
+# "올리기 전 상태는 백업했어요", "근거: 올리기 전 자료 백업이 있고"처럼 올리는 절차를 말한 것은 안 올림이 아니다 (플롭-600 일 #564)
+BEFORE_SHIP = re.compile(r"(올리기|배포|반영|업로드|설치|바꾸기|넣기)\s*전[^.\n,]{0,24}?(백업|상태|판|자료|기록|사본|모습|화면)")
+FAILED = re.compile(r"(올리기|배포|반영|업로드|설치)\s*(는|은)?\s*(아직\s*)?(전이|하지\s*않(?!은|는|도록|게|으면|을|아도|았거나|았는데|았을)|안\s*했|못\s*했)|"
+                    r"아직\s*(안|못)\s*(올|넣|반영|배포|풀)|(못|안)\s*올렸|"
+                    r"(올리|넣|반영하|배포하|풀)지\s*(는\s*)?(?:않(?!은|는|도록|게|으면|을|아도|았거나|았는데|았을)|못(?!한|하는|하도록|하게|하면|할|했거나|했는데|했을))|올리기\s*전이")
+SHIP_NOTES = ("결과 화면에서 '올리기'를 눌러", "올리기를 허락받아", "맞춰 올리기:")   # 이 쪽지 뒤에 돈 차례 = 올리기 차례
 
-# 부탁에 올리라는 말이 있나. "일로 올려", "플롭 고치기로 올려"처럼 일 목록에 올리라는 말은 뺀다.
-SAID = re.compile(r"올려|올리자|올리고|올릴래|올리기|배포|푸시|\bpush\b|(운영|서버|사이트|실서버|라이브|앱|테스트\s*플라이트|testflight)\S{0,4}\s*(반영|적용|넣어|올)", re.I)
-NOT_SAID = re.compile(r"(일로|할\s*일로|목록에|플롭\s*고치기로|대화로|여기|채팅에|카톡에|인스타에?|사진(을|도)?)\s*(바로\s*)?올려")
+
+def strip_done(text):
+    """플롭-600: 올리는 절차를 말한 마디와 '이미 올렸다'는 마디만 빼고 남은 글. 같은 글의 다른 마디의 '못 올림'은 그대로 남는다."""
+    parts = re.split(r"[.\n!?;,]", BEFORE_SHIP.sub(" ", str(text or "")))
+    return " ".join(p for p in parts if not ALREADY.search(p))
+
+
+def ship_failed(text):
+    """올리기 차례 결과 글이 못 올렸다고 하나 (올리기 줄·못 올림·안 올림, 일부만 올린 것도)."""
+    t = str(text or "")
+    if parse(t) or re.search(r"^\s*못 한 것\s*[:：]\s*(?!없(?:음|어요|습니다)\s*[.。]?\s*$)\S", t, re.M):
+        return True
+    rest = " ".join(strip_done(t).split())
+    return bool(UNSHIPPED.search(rest) or FAILED.search(rest))
+
+# 부탁에 올리라는 말이 있나. "일로 올려", "플롭 고치기로 올려"처럼 일 목록에 올리라는 말과 기능 이름으로서의 '올리기'는 뺀다.
+# 플롭-816: '배포판 전체 화면 캡처해 보여주기', '지금 배포된 버전에서 데모'처럼 배포를 이름으로 쓴 말은 올려 달라는 말이 아니다.
+SAID = re.compile(r"올려|올리자|올리고|올릴래|올리기|배포(?!\s*(?:판|본|된|되어|돼\s*있|중인|버전|용\s*(?:앱|판)))|푸시|\bpush\b|(운영|서버|사이트|실서버|라이브|앱|테스트\s*플라이트|testflight)\S{0,4}\s*(반영|적용|넣어|올)", re.I)
+NOT_SAID = re.compile(
+    r"(일로|할\s*일로|목록에|플롭\s*고치기로|대화로|여기|채팅에|카톡에|인스타에?|사진(을|도)?)\s*(바로\s*)?올려|"
+    r"올리기\s*(?:가|는|도|만|와|과|랑|이랑|뜨는|버튼|단추|카드|알고리즘|로직|규칙|조건|문제|오류|버그|기능|화면|표시|안내|문구|쪽|부분)"
+)
 LIVE_BASE = r"운영\s*중|운영\s*서버|사이트|홈페이지"   # 실제로 쓰는 서비스를 고친다는 말 (사람마다 더할 말은 config live_words)
 
 
@@ -70,10 +99,22 @@ LIVE = _Live()
 FIX = re.compile(r"고쳐|고치|수정|바꿔|바꾸|개선|오류|버그|안\s*돼|안\s*되|날아|깨[져지졌]|사라|이상해|느려")
 LINE = re.compile(r"^\s*올리기\s*[:：]\s*(.+)$", re.M)
 NONE = re.compile(r"^(없음|없어요|없습니다|다 올림|올렸음|올렸어요|끝)")
-# 올리기 줄이 없을 때: 올려 달라는 부탁이었는데 결과가 올리지 않았다고 하는가
-UNSHIPPED = re.compile(r"(올리지|배포하지|반영하지|푸시하지|넣지)\s*(는\s*)?않|올리지는|작업\s*폴더에만|"
+# 올리기 줄이 없을 때: 올려 달라는 부탁이었는데 결과가 올리지 않았다고 하는가 (조건·수식 표현 '올리지 않은 상태' 등은 제외)
+UNSHIPPED = re.compile(r"(올리지|배포하지|반영하지|푸시하지|넣지)\s*(는\s*)?않(?!은|는|도록|게|으면|을|아도|았거나|았는데|았을)|올리지는|작업\s*폴더에만|"
                        r"(운영|테스트\s*플라이트|앱\s*스토어|기기)\S{0,6}\s*(아직\s*)?(안|못)\s*(올|넣|반영)|"
                        r"(운영에|운영\s*서버에)\S{0,4}\s*(는\s*)?(아직\s*)?(손대지|올리지)")
+_STAGE_MARK = re.compile(r"^\s*\[(?:검토|단계\s*\d+)\]\s*$", re.M)
+
+
+def final_section(text):
+    """중간 진행 안내([단계 N])를 빼고 마지막 결론 부분만 돌려준다."""
+    t = str(text or "")
+    marks = list(_STAGE_MARK.finditer(t))
+    if marks:
+        tail = t[marks[-1].end():].strip()
+        if len(tail) >= 20:
+            return tail
+    return t
 
 _tl = threading.local()
 
@@ -110,6 +151,166 @@ def intent(raw):
     return None
 
 
+# ---- 플롭-816 변경 기록: 화면 찍기·조사만 한 일(#801)에 '올리기'를 붙이지 않으려고 본다.
+# 임시·결과 자리(작업 기록, 화면 사진, 시험용 사본)에 쓴 것은 올릴 변경이 아니다.
+SCRATCH = ("drafts", "tmp", "reports", "notes")   # 작업실 안
+SCRATCH_OUT = ("~/.cache", "~/Library/Caches", "/tmp", "/private/tmp", "/var/folders", "/dev")
+_GIT_CHANGE = re.compile(r"\bgit\b[^;&|\n]*\b(commit|push|apply|am|merge|rebase|cherry-pick|reset|checkout|restore|revert|pull|stash|switch)\b")
+_DEPLOY = re.compile(r"install-mac\.sh|testflight\.sh|아이폰에-설치|맥앱-설치|\bdeploy\b|\bwrangler\b|\bvercel\b|\bfly\s+deploy|launchctl\s+(kickstart|load|bootstrap)")
+_COPY = {"cp", "mv", "rsync", "ditto", "ln", "install", "tee", "touch", "mkdir", "rm", "rmdir", "truncate", "unzip", "tar", "patch"}
+
+
+def _scratch(p, cwd=None):
+    import os
+    home = os.path.expanduser("~")
+
+    def full(x):
+        x = str(x or "").strip("\"'")
+        if x.startswith("~"):
+            x = home + x[1:]
+        return x.replace("${HOME}", home).replace("$HOME", home)
+    p = full(p)
+    if p.startswith(("$TMPDIR", "${TMPDIR}")):
+        return True
+    if not p.startswith("/"):
+        cwd = full(cwd)
+        if cwd.startswith(("$TMPDIR", "${TMPDIR}")):
+            return True
+        if not cwd.startswith("/"):
+            return False
+        p = os.path.join(cwd, p)
+    p = os.path.normpath(p)
+    c = config.get()
+    roots = [os.path.join(config.workshop_dir(), r) for r in SCRATCH] + [os.path.join(config.work_dir(), str(c.get("trash") or "_정리대기"))]
+    roots = [os.path.normpath(os.path.expanduser(r)) for r in roots + list(SCRATCH_OUT)]
+    tmp = os.environ.get("TMPDIR")
+    if tmp:
+        roots.append(os.path.normpath(tmp))
+    return any(p == r or p.startswith(r + "/") for r in roots)
+
+
+def _cmd_changes(cmd):
+    """셸 명령 하나가 임시 자리 밖을 바꾸었나. 모르면 True."""
+    import appupdate
+    c = str(cmd or "")
+    if appupdate._read_only_cmd(c):
+        return False
+    if _DEPLOY.search(c):
+        return True
+    segs = appupdate._segments(c, keep=True)
+    if segs is None:   # 따옴표가 깨진 명령: 바꾸는 말이 있으면 바뀐 것으로 본다
+        return bool(_GIT_CHANGE.search(c) or re.search(r"sed\s+(-\S+\s+)*-i|>", c))
+    cwd, var = None, {}
+    for w in segs:
+        w = [re.sub(r"\$\{?([A-Za-z_]\w*)\}?", lambda m: var.get(m.group(1), m.group(0)), x) for x in w]
+        while w and re.match(r"^[A-Za-z_]\w*=", w[0]):
+            k, v = w[0].split("=", 1)
+            var[k] = v
+            w = w[1:]
+        outs = [x[1:] for x in w if x.startswith(">")]
+        w = [x for x in w if not x.startswith(">")]
+        if outs and not all(_scratch(x, cwd) for x in outs):
+            return True
+        if not w:
+            continue
+        name = w[0].rsplit("/", 1)[-1]
+        if name == "cd":
+            x = w[1] if len(w) > 1 else "~"
+            if x.startswith(("/", "~", "$")):
+                cwd = x
+            elif cwd and cwd.startswith(("/", "~")):   # cd .. 처럼 앞 자리에서 옮김
+                import os
+                cwd = os.path.normpath(os.path.join(os.path.expanduser(cwd), x))
+            else:
+                cwd = ""
+            continue
+        line = " ".join(w)
+        if _DEPLOY.search(line):
+            return True
+        if name == "git" and _GIT_CHANGE.search(line):
+            if not (cwd and _scratch(cwd)):
+                return True
+            continue
+        if name == "sed" and any(x.startswith("-i") for x in w[1:]):
+            rest, files, script = w[1:], [], any(x in ("-e", "-f") for x in w[1:])
+            k = 0
+            while k < len(rest):
+                x = rest[k]
+                if x in ("-e", "-f"):
+                    k += 2
+                    continue
+                if x.startswith("-i") and x == "-i" and k + 1 < len(rest) and rest[k + 1] == "":
+                    k += 2   # macOS sed -i '' (빈 꼬리)
+                    continue
+                if not x.startswith("-") and x:
+                    if script:
+                        files.append(x)
+                    else:
+                        script = True   # 첫 낱말은 고칠 규칙
+                k += 1
+            if not files or not all(_scratch(x, cwd) for x in files):
+                return True
+            continue
+        if name in _COPY:
+            args = [x for x in w[1:] if not x.startswith("-")]
+            dest = args[-1:] if name in ("cp", "mv", "rsync", "ditto", "ln", "install") else args
+            if not dest or not all(_scratch(x, cwd) for x in dest):
+                return True
+    return False
+
+
+def changed_anything(store, j):
+    """일이 올릴 만한 것을 바꾼 기록: True(바꿈) | False(임시·결과 자리만 씀) | None(기록 없음, 다른 AI 등).
+    파일 고치기 도구(Edit·Write·MultiEdit·NotebookEdit)와 바꾸는 셸 명령만 보고, 읽은 것과 결과 글의 경로는 세지 않는다."""
+    import appupdate
+    key = (j.get("id"), j.get("status"), j.get("finished"), j.get("session_id"))
+    if key in _CHANGED and j.get("status") not in ("running", "planning"):
+        return _CHANGED[key]
+    try:
+        tr = appupdate.job_traces(store, j)
+    except Exception as _oops_e:
+        oops.note(_oops_e)
+        return None
+    out = _changed_in(tr)
+    if len(_CHANGED) > 300:
+        _CHANGED.clear()
+    _CHANGED[key] = out
+    return out
+
+
+_CHANGED = {}   # (일 번호, 상태, 끝난 때, 세션) → changed_anything 결과 (결과 화면마다 대화 기록을 다시 읽지 않게)
+
+
+def _changed_in(tr):
+    if not tr.strip():
+        return None
+    for line in tr.splitlines():
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(d, dict):
+            continue
+        fp = d.get("file_path") or d.get("notebook_path")
+        if fp and any(k in d for k in ("old_string", "content", "edits", "new_source")) and not _scratch(fp):
+            return True
+        if isinstance(d.get("command"), str) and _cmd_changes(d["command"]):
+            return True
+    return False
+
+
+def nothing_to_ship(store, j):
+    """올려 달라는 부탁도 아니고, 바꾼 기록도 없는 일(화면 찍기·조사). 이런 결과에는 '올리기' 단추·카드를 두지 않는다."""
+    if not j or intent(j.get("raw")):
+        return False
+    return changed_anything(store, j) is False
+
+
+def service_transfer(job):
+    import connectors
+    return connectors.is_transfer(connectors.for_job(job or {}))
+
+
 def _live_dirs():
     """운영 중인 서버 이름(config live_services)을 넣은 첫머리."""
     try:
@@ -143,8 +344,54 @@ def ship_text(owner, what, when):
             "- 그 프로젝트의 운영 반영 절차(AGENTS.md 등)를 처음부터 끝까지 그대로 따른다. 지금 운영 판 확인, 자료 백업, 새 판 풀기, 바꾸기, 다시 켜기, 상태와 첫 화면 확인까지.\n"
             "- 이 차례에 한해 이 일이 올릴 운영 서버 폴더를 다루는 것이 허락됐다. 다른 운영 서버는 건드리지 않는다. 지우기와 비밀 파일은 여전히 안 된다.\n"
             "- 확인에서 문제가 보이면 바로 앞 판으로 되돌리고 그렇게 했다고 적는다.\n"
-            "- 끝나면 올린 판, 되돌릴 판, 확인한 것을 결과에 적는다. 다 올렸으면 '올리기:' 줄은 쓰지 않는다. 못 올렸으면 왜 못 했는지 '못 한 것:'에 적고 '올리기:' 줄을 다시 쓴다."
+            "- 이 차례에는 올리기 승인을 이미 받았다. 결과에는 '올리기:'를 다시 쓰지 않는다. 막히면 확인한 원인과 필요한 조치를 '못 한 것:'에 적는다. 일시적인 오류이고 중복 실행 위험 없이 재시도할 수 있을 때만 '다음: 다시 시도하기 | 앞선 실행 결과를 확인하고 남은 작업만 다시 시도해 줘'를 적는다."
             % (owner, when, what))
+
+
+def last_outcome(store, jid, job=None):
+    """마지막 승인 차례의 완료와 막힘을 구분한다. 예전 결과도 당시 쪽지로 판정한다."""
+    try:
+        j = (store.job(int(jid)) if job is None else job) or {}
+        if j.get("status") not in ("done", "failed", "canceled"):
+            return None
+        fin = float(j.get("finished") or 0)
+        d = store.get(SHIP_DONE % int(jid)) or {}
+        if d:
+            if d.get("finished") != fin:
+                return None
+            return d.get("outcome") or ("blocked" if j.get("status") != "done" or ship_failed(_round_text(j)) else "done")
+        if ship_round_by_notes(store, j):
+            return "blocked" if j.get("status") != "done" or ship_failed(_round_text(j)) else "done"
+    except Exception:
+        return None
+
+
+def shipped_last(store, jid):
+    return last_outcome(store, jid) == "done"
+
+
+def _round_text(j):
+    try:
+        rep = json.loads(j.get("report") or "{}") if isinstance(j.get("report"), str) else (j.get("report") or {})
+    except (TypeError, ValueError):
+        rep = {}
+    return "\n".join([str(rep.get("head") or ""), str(rep.get("missed") or ""), str(rep.get("said") or "")[-3000:],
+                      str(j.get("result_text") or "")[-6000:]])
+
+
+def ship_round_by_notes(store, j):
+    """플롭-600: 표시(ship_done)가 없는 지난 일. 마지막 차례 바로 앞에 올리기 쪽지(단추·카드 허락)가 있으면 올리기 차례였다."""
+    fin = float(j.get("finished") or 0)
+    r = store.q("SELECT MAX(at) m FROM done WHERE job_id=? AND at < ?", (int(j["id"]), fin - 1))
+    prev = float((r[0]["m"] if r else None) or 0)
+    notes = j.get("notes") or []
+    if isinstance(notes, str):
+        try:
+            notes = json.loads(notes)
+        except ValueError:
+            notes = []
+    return any(isinstance(n, dict) and prev < float(n.get("at") or 0) <= fin and str(n.get("t") or "").startswith(SHIP_NOTES)
+               for n in notes)
 
 
 def parse(text):
@@ -191,6 +438,8 @@ def install(srv):
                 if user_followup(j) and j.get("kind") not in ("review", "quick"):
                     base += title_guide(j)
                 if not skip(j):
+                    if str(j.get("followup") or "").startswith("[올리기 허락]") or service_transfer(j):
+                        return base
                     return base + guide(j, owner())
         except Exception as e:
             sys.stderr.write("[hub] shipgate 안내: %s\n" % type(e).__name__)
@@ -203,7 +452,9 @@ def install(srv):
         j0 = store.job(jid) or {}
         _tl.job = j0
         _tl.retitle = j0.get("title") if user_followup(j0) and j0.get("kind") not in ("review", "quick") else None
-        shipping = ok_for(jid) and str(j0.get("followup") or "").startswith("[올리기 허락]")
+        # 실행 권한의 만료와 이미 받은 결정은 별개다. 만료돼도 재승인 카드를 되살리지 않는다.
+        shipping = bool(store.get(SHIP_OK % jid)) and str(j0.get("followup") or "").startswith("[올리기 허락]")
+        grant = store.get(SHIP_OK % jid) if shipping else None
         if shipping:
             store.set(SHIP_RUN % jid, time.time())
         try:
@@ -216,8 +467,16 @@ def install(srv):
         try:
             j = store.job(jid) or {}
             if shipping and j.get("status") in ("done", "failed", "canceled"):
+                outcome = "blocked" if j.get("status") != "done" or ship_failed(final_section(j.get("result_text") or "")) else "done"
+                store.set(SHIP_DONE % jid, {"at": time.time(), "finished": j.get("finished"), "outcome": outcome, "grant": grant})
                 store.set(SHIP_OK % jid, None)
                 store.set(SHIP_RUN % jid, None)
+            if j.get("status") == "done":
+                import execution
+                if (shipping or service_transfer(j)) and ship_failed(final_section(j.get("result_text") or "")):
+                    execution.record_blocked(store, j, _round_text(j), approved=shipping)
+                else:
+                    store.set(execution.KEY % jid, None)
             if j.get("status") == "done" and not skip(j):
                 after_done(j, shipping)
             t = store.get("ship_after:%d" % jid)   # 하는 중에 허락받은 것: 끝나자마자 이어서 올린다
@@ -234,9 +493,17 @@ def install(srv):
     def after_done(j, shipping):
         text = j.get("result_text") or ""
         last = text[-6000:]
+        body = final_section(last)
         got = parse(last)
         how = intent(j.get("raw"))
-        if not got and how and UNSHIPPED.search(last):
+        if shipping:
+            outcome = "blocked" if ship_failed(body) else "done"
+            old = store.get(SHIP_DONE % int(j["id"])) or {}
+            store.set(SHIP_DONE % int(j["id"]), dict(old, at=time.time(), finished=j.get("finished"), outcome=outcome))
+            return
+        elif service_transfer(j):
+            return  # 전송은 해당 서비스의 권한으로 처리하며 운영 배포 승인을 만들지 않는다.
+        elif not got and how and not NO_CHANGE.search(last) and UNSHIPPED.search(" ".join(strip_done(body).split())):
             got = ("고친 것을 실제로 쓰는 곳에", "")
         if not got:
             return
@@ -244,7 +511,7 @@ def install(srv):
         if j.get("parent"):   # 미션: 큰 일이 다 끝났을 때 한 번만 묻는다
             store.set("ship_want:%d" % target, {"what": got[0], "how": got[1], "from": j["id"]})
             return
-        card(target, got[0], got[1], said=(how == "said"), again=shipping)
+        card(target, got[0], got[1], said=(how == "said"))
 
     raw_step = getattr(worker, "_project_step", None)
     if raw_step:
@@ -261,9 +528,11 @@ def install(srv):
             return out
         worker._project_step = project_step
 
-    def card(jid, what, how, said=False, again=False):
+    def card(jid, what, how, said=False):
         j = store.job(jid) or {}
-        if store.get(SHIP_QUIET % jid) and not said and not again:
+        if last_outcome(store, jid, j):
+            return
+        if store.get(SHIP_QUIET % jid) and not said:
             # 2026-12-03 사용자: "피드백 주는데 왜 계속 허용하라고 뜨는거야". 이어서 고치는 동안은 확인 카드를 다시 띄우지 않고
             # 결과 화면에 '올리기' 단추로만 둔다. 사람이 그 단추를 누르거나 '올려'라고 하면 그때 올린다.
             store.set(SHIP_QUIET % jid, {"what": what, "how": how, "at": time.time()})
@@ -278,8 +547,6 @@ def install(srv):
                 raw_decide(int(old["aid"]), False, note="새 올리기 카드로 바뀜", status="expired")
         title = (j.get("title") or "맡긴 일")[:40]
         head = "올려 달라고 하셨던 일이에요. " if said else ""
-        if again:
-            head = "올리다가 멈췄어요. "
         say = how or "AI 가 올릴 준비를 마쳤어요."
         live = bool(LIVE.search(what + " " + how))
         more = {"say": say, "does": [what],
@@ -307,8 +574,22 @@ def install(srv):
 
     hooks.pre(store, "finish_job", finish_job, by="shipgate")
 
+    def fix_card(_out, jid, summary, path, result_text=None):
+        if store.get("fixrelease:%d" % jid):
+            import fixrelease
+            fixrelease.ask(store, jid, summary, result_text or "")
+
+    hooks.post(store, "finish_job", fix_card, by="shipgate")
+
     # ---- 3. 카드에 답하면: 허락은 이어서 올리기, 거절은 그대로 두기
     raw_decide = store.decide
+
+    # 이전 판이 승인 차례 직후 자동 생성한 재승인 카드만 거둔다.
+    for old in store.q("SELECT id, job_id FROM asks WHERE kind=? AND status='pending'", (KIND,)):
+        jid = old["job_id"]
+        if jid and last_outcome(store, jid) and raw_decide(old["id"], False, note="이미 승인한 차례", status="expired"):
+            if (store.get(SHIP_CARD % jid) or {}).get("aid") == old["id"]:
+                store.set(SHIP_CARD % jid, None)
 
     def decide(aid, allow, note=None, status=None):
         ok = raw_decide(aid, allow, note=note, status=status)
@@ -352,6 +633,8 @@ def install(srv):
         try:
             fu = str(f.get("followup") or "").lstrip()
             if fu and not fu.startswith(RESUME) and not fu.startswith("[올리기 허락]"):
+                import execution
+                store.set(execution.KEY % int(jid), None)
                 j = store.job(int(jid)) or {}
                 ids = [int(jid)] + ([int(j["parent"])] if j.get("parent") else [])   # 미션에 말해도 큰 일의 카드를 거둔다
                 if any([drop_card(i, "이어서 말씀하신 것을 먼저 해요") for i in ids]):
@@ -372,6 +655,27 @@ def install(srv):
         def for_done(items, done, rep, ctx):
             try:
                 jid = int(done.get("id"))
+                # 상세 결과 단추가 바뀔 수 있는 행만 확인한다. 실제 승인·실행은 항상 원래 경로에서 다시 본다.
+                import thread_read
+                page = thread_read.current(store)
+                if (page and not any(b.get("id") == "ship" for b in items)
+                        and not page.has_metadata(jid, ("fixrelease:%d", SHIP_QUIET, SHIP_CARD, SHIP_DONE, "execution:%d"))):
+                    return items
+                rec = store.get("fixrelease:%d" % jid)
+                if rec:
+                    import fixrelease
+                    items = [b for b in items if b.get("id") not in ("ship", "install")]
+                    if (rec["phase"] == "review" and rec.get("aid") and
+                            (store.job(jid) or {}).get("status") == "done" and
+                            (not done.get("summary") or done["summary"] == rec.get("summary"))):
+                        items = [{"id": "ship", "label": "올리기", "do": "follow", "place": "dock", "primary": True,
+                                  "text": fixrelease.BUTTON + str(rec["aid"])}] + [dict(b, primary=False) for b in items]
+                    import execution
+                    return execution.actions(store, store.job(jid) or {}, items)
+                j = store.job(jid) or {}
+                if last_outcome(store, jid, j) or service_transfer(j):
+                    import execution
+                    return execution.actions(store, j, [b for b in items if b.get("id") != "ship"])
                 q = store.get(SHIP_QUIET % jid)
                 # 2026-12-04 사용자 "결과 나왔는데 왜 올리는 건 바로 요청할 수 없는지": 올릴 것이 남아 있으면
                 # (확인 카드가 떠 있든, 이어 고치는 중이라 카드를 접었든) 결과 화면 맨 앞 단추로 '올리기'를 둔다.
@@ -398,6 +702,13 @@ def install(srv):
         c = store.get(SHIP_CARD % jid) or {}
         if c.get("aid") == a.get("id"):
             store.set(SHIP_CARD % jid, None)
+        if (json.loads(a.get("more") or "{}") or {}).get("fix"):
+            import fixrelease
+            if allow:
+                fixrelease.approve(worker, jid, a["id"])
+            else:
+                store.note(jid, "올리지 않고 사본으로 남겼어요.")
+            return
         if not allow:
             if a.get("status") != "expired":   # 사람이 '나중에'를 고름: 이어서 고치는 동안 다시 묻지 않는다
                 store.set(SHIP_QUIET % jid, {"what": c.get("what") or "고친 것", "how": "", "at": time.time()})

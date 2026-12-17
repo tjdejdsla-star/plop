@@ -225,8 +225,21 @@ def build(store):
             out["saved"]["limit"] = lim
     except Exception as _oops_e:
         oops.note(_oops_e)
+    try:   # 737-1211: 사용량 장 한 줄 "이번 주 맡긴 일 N개 · AI 가 일한 시간"
+        out["mine"] = week_mine(store, wk0)
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     if est:
         out["est"] = True
+    try:   # use2-1211(398·399) 선불 잔액·읽기 끔
+        import aiusage, keylend
+        if aiusage.read_off(store):
+            out["read_off"] = True
+        bal = keylend.balances()
+        if bal:
+            out["balances"] = bal
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     try:   # plopfix-337: AI마다 요금제에 맞는 사용량 (aiusage.py)
         import aiusage
         out["plans"] = aiusage.public(store, out, datetime(t.year, t.month, 1).timestamp(), wk0)
@@ -240,6 +253,21 @@ def build(store):
     return out
 
 
+
+def week_mine(store, since):
+    """이번 주(7일) 내가 맡긴 일 수와 AI 가 일한 시간(737-1211). 나눠 돈 하위 일·대화 답·취소한 일은 세지 않음."""
+    n = store.q("SELECT COUNT(*) c FROM jobs WHERE created>=? AND parent IS NULL AND status!='canceled' "
+                "AND COALESCE(kind,'')!='quick'", (since,))[0]["c"]
+    r = store.q("SELECT COALESCE(SUM(CASE WHEN duration_ms>0 THEN duration_ms/1000.0 "
+                "WHEN finished>started THEN MIN(finished-started, 21600) ELSE 0 END),0) s FROM runs WHERE started>=?",
+                (since,))[0]["s"]
+    secs = int(r or 0)
+    if not n and not secs:
+        return {"jobs": 0, "secs": 0, "say": "이번 주 맡긴 일은 아직 없어요"}
+    h, m = secs // 3600, (secs % 3600) // 60
+    took = ("%d시간 %d분" % (h, m)) if h else ("%d분" % max(m, 1))
+    return {"jobs": int(n), "secs": secs, "say": "이번 주 맡긴 일 %d개 · AI 가 일한 시간 %s" % (n, took)}
+
 # ---------------------------------------------------------------- 아낀 Claude 한도 (#256)
 # 예전 "아낀 사용량"은 Claude 말고 다른 AI 가 한 실행 수의 몫이었다. 대화 한 줄, 일을 나누는 짧은 계획까지 일 하나로 세어
 # 크게 부풀었다(대화·계획이 몫의 대부분). 새 기준: 다른 AI 가 대신 한 것을 Claude 가 했다면 Claude 주간 한도를 몇 % 썼을지.
@@ -251,20 +279,31 @@ _SAVED_CACHE = {"at": 0, "out": None}
 _SAVED_KINDS = ("work", "followup", "talk", "plan")
 
 
+def _typical_costs(store, since):
+    import statistics
+
+    samples = {kind: [] for kind in _SAVED_KINDS}
+    placeholders = ",".join("?" for _ in _SAVED_KINDS)
+    rows = store.q(f"""SELECT kind, cost FROM runs WHERE kind IN ({placeholders})
+                       AND IFNULL(engine,'claude')='claude' AND cost>0 AND started>?""",
+                   (*_SAVED_KINDS, since))
+    for row in rows:
+        samples[row["kind"]].append(row["cost"])
+    return {kind: statistics.median(costs) for kind, costs in samples.items() if len(costs) >= 3}
+
+
 def saved_limit(store, day0, wk0):
     now = time.time()
     if _SAVED_CACHE["out"] is not None and now - _SAVED_CACHE["at"] < 120:
         return _SAVED_CACHE["out"]
-    import estimate, statistics
+    import estimate
     cal = estimate.calib(store, "week")
     out = None
     if cal and cal.get("k"):
         k = float(cal["k"])
-        typical = {}
-        for kind in _SAVED_KINDS:
-            c = [r["cost"] for r in store.q("SELECT cost FROM runs WHERE kind=? AND IFNULL(engine,'claude')='claude' AND cost>0 AND started>?",
-                                             (kind, now - 14 * 86400))]
-            typical[kind] = statistics.median(c) if len(c) >= 3 else None
+        typical = _typical_costs(store, now - 14 * 86400)
+        # 한 번의 집계에서 종류·요구·크기가 같은 일은 같은 비교 표본을 쓴다.
+        work_costs = {}
         rows = store.q("SELECT r.engine, r.kind, r.job_id, r.started, j.need, j.size, j.kind jkind FROM runs r LEFT JOIN jobs j ON j.id=r.job_id "
                        "WHERE r.started>=? AND IFNULL(r.engine,'claude')!='claude' AND IFNULL(r.ok,1)=1", (wk0,))
         by, week, today, jobs, talks = {}, 0.0, 0.0, set(), 0
@@ -274,9 +313,12 @@ def saved_limit(store, day0, wk0):
                 continue
             cost = None
             if kind == "work" and r["job_id"]:
-                e = estimate.one(store, {"need": r["need"], "size": r["size"], "kind": r["jkind"]}, engine="claude")
-                if e.get("cost") and e.get("engine") == "claude":
-                    cost = e["cost"][1]
+                need, size, job_kind = r["need"], r["size"], r["jkind"]
+                profile = (need, size, job_kind)
+                if profile not in work_costs:
+                    e = estimate.one(store, {"need": need, "size": size, "kind": job_kind}, engine="claude")
+                    work_costs[profile] = e["cost"][1] if e.get("cost") and e.get("engine") == "claude" else None
+                cost = work_costs[profile]
             if cost is None:
                 cost = typical.get(kind) or (typical.get("work") if kind == "followup" else None)
             if not cost:
@@ -302,25 +344,46 @@ def saved_limit(store, day0, wk0):
     return out
 
 
+_RUN_TOTALS = """COUNT(*) runs,
+    COALESCE(SUM(input_tokens),0) input_tokens, COALESCE(SUM(output_tokens),0) output_tokens,
+    COALESCE(SUM(cache_read),0) cache_read_tokens, COALESCE(SUM(cache_write),0) cache_write_tokens,
+    COALESCE(SUM(duration_ms),0) duration_ms, ROUND(COALESCE(SUM(cost),0),4) cost_usd_equiv,
+    COALESCE(SUM(gemini),0) gemini"""
+
+
+def _daily_runs(store, start, days):
+    # 상세 화면의 하루는 시작 시각부터 24시간이다. 비어 있는 날도 한 줄을 돌려준다.
+    if days == 1:
+        row = store.q(f"SELECT {_RUN_TOTALS} FROM runs WHERE started >= ? AND started < ?",
+                      (start, start + 86400))[0]
+        return [dict(row, date=datetime.fromtimestamp(start).strftime("%Y-%m-%d"))]
+    rows = store.q(f"""SELECT CAST((started - ?) / 86400 AS INTEGER) AS day_index, {_RUN_TOTALS}
+                       FROM runs WHERE started >= ? AND started < ? GROUP BY day_index""",
+                   (start, start, start + days * 86400))
+    by_day = {}
+    for row in rows:
+        totals = dict(row)
+        index = totals.pop("day_index")
+        by_day[index] = totals
+    empty = dict(runs=0, input_tokens=0, output_tokens=0, cache_read_tokens=0,
+                 cache_write_tokens=0, duration_ms=0, cost_usd_equiv=0.0, gemini=0)
+    return [dict(by_day.get(i, empty), date=datetime.fromtimestamp(start + i * 86400).strftime("%Y-%m-%d"))
+            for i in range(days)]
+
+
 def detail(store, days=7):
     """일별·일감별 사용 기록 (GET /usage/detail)."""
     days = max(1, min(90, int(days)))
     t = datetime.now()
     day0 = datetime(t.year, t.month, t.day).timestamp()
     start = day0 - 86400 * (days - 1)
-    cols = "COUNT(*) runs, COALESCE(SUM(input_tokens),0) input_tokens, COALESCE(SUM(output_tokens),0) output_tokens, COALESCE(SUM(cache_read),0) cache_read_tokens, COALESCE(SUM(cache_write),0) cache_write_tokens, COALESCE(SUM(duration_ms),0) duration_ms, ROUND(COALESCE(SUM(cost),0),4) cost_usd_equiv, COALESCE(SUM(gemini),0) gemini"
-    out_days = []
-    for i in range(days):
-        a = start + 86400 * i
-        r = dict(store.q("SELECT %s FROM runs WHERE started>=? AND started<?" % cols, (a, a + 86400))[0])
-        r["date"] = datetime.fromtimestamp(a).strftime("%Y-%m-%d")
-        out_days.append(r)
-    totals = dict(store.q("SELECT %s FROM runs WHERE started>=?" % cols, (start,))[0])
+    out_days = _daily_runs(store, start, days)
+    totals = dict(store.q(f"SELECT {_RUN_TOTALS} FROM runs WHERE started>=?", (start,))[0])
     top = [dict(r) for r in store.q(
         "SELECT r.job_id, j.title, COALESCE(SUM(r.output_tokens),0) output_tokens, COALESCE(SUM(r.input_tokens),0) input_tokens, ROUND(COALESCE(SUM(r.cost),0),4) cost_usd_equiv, COALESCE(SUM(r.duration_ms),0) duration_ms FROM runs r LEFT JOIN jobs j ON j.id=r.job_id WHERE r.started>=? AND r.job_id IS NOT NULL GROUP BY r.job_id ORDER BY output_tokens DESC LIMIT 20", (start,))]
     raw = store.get("limit_raw")
     by_engine = [dict(r) for r in store.q(
-        "SELECT COALESCE(engine,'claude') engine, COALESCE(model,'') model, kind, %s FROM runs WHERE started>=? GROUP BY 1,2,3 ORDER BY output_tokens DESC" % cols, (start,))]
+        f"SELECT COALESCE(engine,'claude') engine, COALESCE(model,'') model, kind, {_RUN_TOTALS} FROM runs WHERE started>=? GROUP BY 1,2,3 ORDER BY output_tokens DESC", (start,))]
     return {"days": out_days, "totals": totals, "top_jobs": top, "by_engine": by_engine, "limit_last_seen": raw}
 
 
@@ -362,4 +425,21 @@ def install_refresh(store, worker, routes, Bad):
         store.changed()
         return {"ok": True, "cleared": cleared, "refreshed": refreshed, "refreshing": refreshing, "usage": build(store)}
 
+    def r_usage_settings(self, qs):   # use2-1211(399) 사용량 읽기 켜고 끄기
+        import aiusage
+        if getattr(self, "command", "GET") == "POST":
+            d = self.body()
+            if not isinstance(d.get("read"), bool):
+                raise Bad(400, "read 는 true 나 false 예요.")
+            aiusage.set_read(store, d["read"])
+        return {"read": not aiusage.read_off(store),
+                "say": "사용량을 읽어요." if not aiusage.read_off(store) else "사용량을 읽지 않아요. 한도 예측과 AI 나누기는 어림으로 해요."}
+
+    try:   # use2-1211(398) 모자란 잔액은 문제 줄로
+        import diag, keylend
+        if keylend.balance_problems not in diag.EXTRA:
+            diag.EXTRA.append(keylend.balance_problems)
+    except Exception as _oops_e:
+        oops.note(_oops_e)
+    routes[:0] = [(r"/usage/settings", "GET", r_usage_settings), (r"/usage/settings", "POST", r_usage_settings)]   # use2-1211
     routes[:0] = [(r"/usage/refresh", "POST", r_usage_refresh)]

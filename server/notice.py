@@ -1,12 +1,31 @@
 # -*- coding: utf-8 -*-
-"""알림 설정과 때맞춰 보내는 알림 (플롭-246, 설계 작업실/drafts/플롭-242-알림-설계.md).
+"""알림 설정과 때맞춰 보내는 알림 (플롭-246, 설계 _AI작업실/drafts/플롭-242-알림-설계.md).
 
-- 등급: 1 답 기다림 · 2 때 됨 · 3 문제 · 4 끝남 · 5 조용한 보고 (store.msg_level, channels.KIND_LEVEL)
+- 등급: 1 답 기다림 · 2 때 됨 · 3 문제 · 4 끝남 · 5 조용한 보고 · 6 소식 (store.msg_level, channels.KIND_LEVEL)
+  828: 6 소식(아침 소식·안내처럼 등급 없이 온 말)은 끝남과 따로 울리고 따로 고른다(news). 고른 적 없으면 끝남 칸 값을 따른다.
 - 조용한 시간(기본 23:00~07:00, Mac 시각): 1·2만 울린다. 3·4는 앱이 소리 없이 쌓고, 아이폰 푸시는 끝날 때 한 장으로 모은다.
-- 내 할 일 기한: 시각이 있으면 30분 전, 날짜만 있으면 그날 아침 8시에 한 번(등급 2, 플롭 말로 온다).
+- 일정(keep.py)과 예약한 알림은 schedule.py 가 때맞춰 보낸다(등급 2).
 - 확인 카드 닫히기 5분 전에 한 번 더: 아이폰 푸시(channels/apns.py). 맥·아이폰 앱은 알림을 띄울 때 미리 예약해 둔다.
 주소: POST /push/register {token, env} · POST /push/test · POST /notify/settings {quiet: "23:00-07:00" | ""}
 state.notice = {quiet: 지금 조용한 시간인가, span: "23:00-07:00" | "", push: {on, say, devices}}
+
+알림 고르기 (notify1-1211, 대조 568·574·577·584·592). 값은 config notify, 없으면 예전 규칙 그대로.
+- POST /notify/settings 는 아래 칸을 하나 이상(전부 골라 써도 됨): quiet · done · problem · hide
+    done    : 끝난 일·보고(등급 4)를 폰으로 — "away"(Mac 을 안 쓸 때만, 기본) | "always" | "off"
+    problem : 멈춘 일·문제(등급 3)를 폰으로 — 같은 세 값
+    news    : 소식(등급 6)을 폰으로 — 같은 세 값. 없으면 done 값을 따른다(828)
+    hide    : true 면 잠금 화면에 내용을 가림("끝났어요"·"내 차례예요"만)
+- POST /notify/mute {"project": 이름 | "thread": 번호, "on": true|false} → 그 프로젝트·줄의 끝남·보고·문제는 폰으로 안 보냄
+  (내 차례 = 등급 1·2 는 늘 보냄). 앱은 이 목록으로 앱 안 알림도 조용히 둘 수 있다.
+- POST /push/device {"device": APNs 토큰 또는 폰 연결 기기 번호, "take": "all" | "me"} → 이 기기는 내 차례만 받기.
+  GET /push/device?device= → {"device", "take"}
+- state.notice 에 done·problem·hide·mute{projects,threads}·viewing(지금 누가 보고 있는 줄 번호들) 이 더해진다.
+
+alert1-1211 (대조 567·571·577)
+- POST /notify/settings 칸 더함: sound "all"(기본)|"ask"(내 차례만 소리)|"off" · outside true|false(밖에서 돌린 AI 끝남·기다림도 폰으로, 기본 true)
+- state.notice.sound·outside·ai_hook{claude:{on,name},codex:{on,name}} — ai_hook 은 Claude Code·Codex 설정에 plop 훅이 걸렸나
+- POST /notify/ai_hook {"app": "claude"|"codex"|"agy", "on": true|false} → 훅 걸기·빼기(그 AI 설정 파일, 옆에 사본) → state()
+- 푸시 payload 에 threadID·project(아는 때), 끝남엔 jobID(멈춤은 원래 jobID). 앱이 보는 줄이면 배너를 거를 때 쓴다.
 """
 from __future__ import annotations
 import json, re, sys, threading, time
@@ -16,8 +35,6 @@ import config
 
 DEFAULT_QUIET = "23:00-07:00"
 QUIET_CHOICES = ("", "22:00-07:00", "23:00-07:00", "00:00-08:00")   # 화면의 고르기(웹·앱 같은 값)
-DUE_AHEAD = 30 * 60      # 시각이 있는 기한은 이만큼 전에
-DUE_MORNING = 8          # 날짜만 있는 기한은 그날 이 시각에
 _SPAN = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$")
 
 
@@ -36,42 +53,123 @@ def quiet_now(now=None):
     return (a <= x < b) if a < b else (x >= a or x < b)
 
 
+PUSH_CHOICES = ("away", "always", "off")
+SOUND_CHOICES = ("all", "ask", "off")   # alert1-1211(571) 알림 소리: 모두 · 내 차례만 · 끔
+
+
+def prefs():
+    """알림 고르기(notify1-1211). 모르는 값은 기본(예전 규칙)으로 읽는다."""
+    n = config.get().get("notify") or {}
+
+    def pick(k):
+        v = n.get(k)
+        return v if v in PUSH_CHOICES else "away"
+    m = n.get("mute") if isinstance(n.get("mute"), dict) else {}
+    projects = [str(x) for x in (m.get("projects") or []) if str(x).strip()][:100]
+    threads = []
+    for x in m.get("threads") or []:
+        try:
+            threads.append(int(x))
+        except (TypeError, ValueError):
+            pass
+    take = n.get("take") if isinstance(n.get("take"), dict) else {}
+    return {"done": pick("done"), "problem": pick("problem"), "news": n["news"] if n.get("news") in PUSH_CHOICES else pick("done"),
+            "hide": bool(n.get("hide")),
+            "sound": n.get("sound") if n.get("sound") in SOUND_CHOICES else "all", "outside": n.get("outside") is not False,
+            "mute": {"projects": projects, "threads": threads[:200]},
+            "take": {str(k): v for k, v in take.items() if v in ("all", "me")}}
+
+
+def where(store, kind, extra):
+    """알림이 어느 프로젝트·줄의 것인지(모르면 None, None). 끝남·멈춤은 일 번호, 물음은 물음 번호로 찾는다."""
+    if store is None:
+        return None, None
+    try:
+        jid = extra.get("id")
+        if kind == "ask" and jid is not None:
+            r = store.q("SELECT job_id FROM asks WHERE id=?", (int(jid),))
+            jid = r[0]["job_id"] if r else None
+        elif kind not in ("done", "failed"):
+            jid = extra.get("job")
+        if jid is None:
+            return None, None
+        jid = int(jid)
+        r = store.q("SELECT t.id, t.project, t.cand FROM thread_items i JOIN threads t ON t.id=i.thread "
+                    "WHERE i.kind='job' AND i.ref=?", (jid,))
+        if r:
+            return (r[0]["project"] or r[0]["cand"] or None), r[0]["id"]
+        r = store.q("SELECT topic FROM jobs WHERE id=?", (jid,))
+        return ((r[0]["topic"] or None) if r else None), None
+    except Exception:
+        return None, None
+
+
+def muted(store, kind, extra, p=None):
+    """조용히 둔 프로젝트·줄의 끝남·보고·문제인가. 내 차례(등급 1·2)는 조용히 두지 않는다."""
+    if int(extra.get("level") or 4) <= 2:
+        return False
+    p = p or prefs()
+    if not (p["mute"]["projects"] or p["mute"]["threads"]):
+        return False
+    proj, tid = where(store, kind, extra)
+    return (tid is not None and tid in p["mute"]["threads"]) or (proj is not None and proj in p["mute"]["projects"])
+
+
 def state():
     from channels import apns
-    return {"quiet": quiet_now(), "span": quiet_text(), "push": apns.PUSH.status()}
+    p = prefs()
+    try:
+        import presence
+        viewing = presence.viewing()
+    except Exception:
+        viewing = []
+    return {"quiet": quiet_now(), "span": quiet_text(), "push": apns.PUSH.status(),
+            "done": p["done"], "problem": p["problem"], "news": p["news"], "hide": p["hide"], "mute": p["mute"], "viewing": viewing,
+            "sound": p["sound"], "outside": p["outside"], "ai_hook": ai_hook()}
 
 
-def due_reminders(store, now=None):
-    """기한이 다가온 내 할 일을 한 번씩 알린다. 알린 것은 store 의 mine_reminded 에 기한 값과 함께 적는다(기한을 바꾸면 다시 알림)."""
-    now = now or time.time()
-    done = store.get("mine_reminded") or {}
-    keep, sent = {}, 0
-    for r in store.q("SELECT id, title, due FROM mine WHERE status='open' AND due IS NOT NULL"):
-        try:
-            due = json.loads(r["due"])
-            day = datetime.strptime(due["day"], "%Y-%m-%d")
-        except (ValueError, TypeError, KeyError):
-            continue
-        key = "%s %s" % (due.get("day"), due.get("time") or "")
-        if done.get(str(r["id"])) == key:
-            keep[str(r["id"])] = key
-            continue
-        if due.get("time"):
-            hh, mm = (int(x) for x in str(due["time"]).split(":")[:2])
-            end = day.replace(hour=hh, minute=mm)
-            start, say = end - timedelta(seconds=DUE_AHEAD), "%s까지" % due["time"]
-        else:
-            end = day + timedelta(days=1)
-            start, say = day.replace(hour=DUE_MORNING), "오늘까지"
-        if not (start.timestamp() <= now < end.timestamp()):
-            continue
-        store.msg_send("plop", "할 일: %s · %s" % (r["title"][:80], say), kind="alert", label="플롭",
-                       level=2, nid="mine-%d" % r["id"], open="mine:m%d" % r["id"])
-        keep[str(r["id"])] = key
-        sent += 1
-    if keep != done:
-        store.set("mine_reminded", keep)
-    return sent
+_HOOK_LOCK = threading.RLock()
+_HOOK = {"at": 0, "v": None}
+
+
+def _hook_tool():
+    import importlib.util, os
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "ai_hook.py")
+    spec = importlib.util.spec_from_file_location("plop_ai_hook", path)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def ai_hook(fresh=False):
+    with _HOOK_LOCK:
+        return _hook_status(fresh)
+
+
+def _hook_status(fresh):
+    if not fresh and _HOOK["v"] is not None and time.time() - _HOOK["at"] < 30:
+        return _HOOK["v"]
+    try:
+        m = _hook_tool()
+        v = {a: {"on": bool(m.is_on(a)), "name": m.NAMES.get(a, a)} for a in m.NAMES}
+    except Exception:
+        v = {}
+    _HOOK.update(at=time.time(), v=v)
+    return v
+
+
+def set_ai_hook(app, on):
+    if app not in ("claude", "codex", "agy"):
+        raise ValueError("지원하지 않는 CLI예요.")
+    with _HOOK_LOCK:
+        m = _hook_tool()
+        (m.install if on else m.uninstall)(app, quiet=True)
+        return _hook_status(True)
+
+
+# 설정·프로젝트 음소거·기기별 수신은 한 notify 사전을 공유한다.
+# HTTP 본문을 다 읽은 뒤, 읽기부터 저장까지를 한 번에 처리한다.
+_pref_lock = threading.Lock()
 
 
 def install(store, routes, bad):
@@ -88,22 +186,104 @@ def install(store, routes, bad):
 
     def r_test(h, qs):
         if not apns.PUSH.ready():
-            raise bad(409, "Apple 푸시 열쇠가 아직 없어요.")
+            raise bad(409, "Apple 푸시 키가 아직 없어요.")
         return {"ok": True, "sent": apns.PUSH.test()}
 
     def r_settings(h, qs):
-        d = h.body()
-        q = d.get("quiet")
-        if q not in QUIET_CHOICES:
-            raise bad(400, "quiet 은 %s 가운데 하나여야 해요." % ", ".join(repr(x) for x in QUIET_CHOICES))
-        cur = dict(config.get().get("notify") or {})
-        cur["quiet"] = q
-        config.save({"notify": cur})
+        d = h.body() or {}
+        with _pref_lock:
+            cur = dict(config.get().get("notify") or {})
+            if not any(k in d for k in ("quiet", "done", "problem", "news", "hide", "sound", "outside")):
+                raise bad(400, "quiet·done·problem·news·hide·sound·outside 가운데 하나는 있어야 해요.")
+            if "sound" in d:   # alert1-1211(571)
+                if d["sound"] not in SOUND_CHOICES:
+                    raise bad(400, "sound 는 all·ask·off 가운데 하나여야 해요.")
+                cur["sound"] = d["sound"]
+            if "outside" in d:   # alert1-1211(567)
+                if not isinstance(d["outside"], bool):
+                    raise bad(400, "outside 는 true 나 false 여야 해요.")
+                cur["outside"] = d["outside"]
+            if "quiet" in d:
+                if d["quiet"] not in QUIET_CHOICES:
+                    raise bad(400, "quiet 은 %s 가운데 하나여야 해요." % ", ".join(repr(x) for x in QUIET_CHOICES))
+                cur["quiet"] = d["quiet"]
+            for k in ("done", "problem", "news"):
+                if k in d:
+                    if d[k] not in PUSH_CHOICES:
+                        raise bad(400, "%s 는 away·always·off 가운데 하나여야 해요." % k)
+                    cur[k] = d[k]
+            if "hide" in d:
+                if not isinstance(d["hide"], bool):
+                    raise bad(400, "hide 는 true 나 false 여야 해요.")
+                cur["hide"] = d["hide"]
+            config.save({"notify": cur})
         store.changed()
         return state()
 
+    def r_mute(h, qs):
+        d = h.body() or {}
+        on = d.get("on", True)
+        if not isinstance(on, bool):
+            raise bad(400, "on 은 true 나 false 여야 해요.")
+        with _pref_lock:
+            cur = dict(config.get().get("notify") or {})
+            m = prefs()["mute"]
+            if d.get("project") not in (None, ""):
+                name = " ".join(str(d["project"]).split())[:60]
+                m["projects"] = [x for x in m["projects"] if x != name] + ([name] if on else [])
+            elif d.get("thread") not in (None, ""):
+                try:
+                    tid = int(d["thread"])
+                except (TypeError, ValueError):
+                    raise bad(400, "thread 는 줄 번호여야 해요.")
+                m["threads"] = [x for x in m["threads"] if x != tid] + ([tid] if on else [])
+            else:
+                raise bad(400, "project 나 thread 가 있어야 해요.")
+            cur["mute"] = m
+            config.save({"notify": cur})
+        store.changed()
+        return state()
+
+    def r_device(h, qs):
+        d = h.body() or {}
+        dev = str(d.get("device") or d.get("token") or "").strip()[:200]
+        if not dev:
+            raise bad(400, "device 가 없어요.")
+        if d.get("take") not in ("all", "me"):
+            raise bad(400, "take 는 all 이나 me 여야 해요.")
+        with _pref_lock:
+            cur = dict(config.get().get("notify") or {})
+            take = dict(prefs()["take"])
+            take.pop(dev, None)
+            if d["take"] == "me":
+                take[dev] = "me"
+            cur["take"] = dict(list(take.items())[-20:])
+            config.save({"notify": cur})
+        return {"ok": True, "device": dev, "take": d["take"]}
+
+    def r_device_get(h, qs):
+        dev = str((qs.get("device") or [""])[0]).strip()[:200]
+        if not dev:
+            raise bad(400, "device 가 없어요.")
+        return {"device": dev, "take": prefs()["take"].get(dev, "all")}
+
+    def r_ai_hook(h, qs):   # alert1-1211(567)
+        d = h.body() or {}
+        if not isinstance(d.get("on"), bool):
+            raise bad(400, "on 은 true 나 false 여야 해요.")
+        try:
+            set_ai_hook(d.get("app"), d["on"])
+        except ValueError as e:
+            raise bad(400, str(e))
+        except Exception:
+            raise bad(500, "그 AI 의 설정 파일을 고치지 못했어요.")
+        store.changed()
+        return state()
+
+    routes += [(r"/notify/ai_hook", "POST", r_ai_hook)]
     routes += [(r"/push/register", "POST", r_register), (r"/push/test", "POST", r_test),
-               (r"/notify/settings", "POST", r_settings)]
+               (r"/notify/settings", "POST", r_settings), (r"/notify/mute", "POST", r_mute),
+               (r"/push/device", "POST", r_device), (r"/push/device", "GET", r_device_get)]
 
     def loop():
         was_quiet = quiet_now()
@@ -111,7 +291,6 @@ def install(store, routes, bad):
             time.sleep(60)
             now = time.time()
             try:
-                due_reminders(store, now)
                 apns.PUSH.warn_closing(now)
                 q = quiet_now(now)
                 if was_quiet and not q:

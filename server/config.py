@@ -34,11 +34,11 @@ def _defaults():
     return {
         "owner": {"name": "사용자", "about": ""},
         "work_dir": env("HUB_WORK_DIR") or os.path.abspath(os.path.join(HERE, "..", "..", "..")),
-        "workshop": "작업실",          # work_dir 기준. 플롭이 마음대로 써도 되는 구역
+        "workshop": "_AI작업실",          # work_dir 기준. 플롭이 마음대로 써도 되는 구역
         "drafts": "",                     # 결과물을 둘 자리. 비우면 <workshop>/drafts
         "trash": "_정리대기",             # work_dir 기준. 지우는 대신 옮겨 두는 자리
         "guide_file": "CLAUDE.md",        # work_dir 에 있는 사용자 규칙 파일 이름
-        "cats": [],                       # [{"name": "글쓰기", "match": "글|원고|초안", "desc": "글·원고"}]
+        "cats": [],                       # [{"name": "여행", "match": "여행|숙소|항공", "desc": "여행 계획과 예약"}]
         "default_cat": "작업실",
         "blocked_dirs": [],               # 이 이름이 든 명령은 언제나 카드로 묻는다 (운영 서버 폴더 등)
         "deny_commands": [r"\brm\b", r"\brmdir\b", r"\bsudo\b"],  # 플롭 내장 일꾼(로컬 모델)이 절대 실행하지 않는 명령
@@ -52,7 +52,7 @@ def _defaults():
                   "save": "balance",      # 한도 아끼기: quality(품질만 봄) | balance(80% 넘게 쓰면 조금씩 양보) | save(50% 부터 양보)
                   "learn": True,          # 그동안의 결과(실패, 좋아요·별로)로 점수를 고친다 (v1.10)
                   "missions": "big",      # 큰 일을 미션으로 나눠 미션마다 맞는 AI 에게: off | big(큰 일만) | always (v1.11)
-                  "council": "big"},      # 다른 AI 가 계획과 결과를 한 번씩 검토(함께 논의): off | big(큰 일만) | always (v1.11)
+                  "council": "big"},      # 다른 AI 가 계획과 결과를 검토: off | big(큰 일·고위험·어려움·주관 판단) | always (v1.11)
         "parallel": int(env("HUB_PARALLEL", "10")),  # 한꺼번에 처리할 일의 수 (1 이면 한 줄로, 10 까지). plopfix-248: 기본 3 → 10
         "parallel_save_at": 85,           # 5시간 한도를 이만큼(%) 쓰면 풀릴 때까지 한 번에 하나씩만
         "ram_gate": env("HUB_RAM_GATE", "1") != "0",   # 램 문지기: 램이 모자라면 한 번에 하나씩, 거의 없으면 새 일을 기다리게 (v1.11.4). False 로 끔
@@ -68,17 +68,18 @@ def _defaults():
         "ask_wait_min": 60,               # 확인 카드의 답을 기다리는 시간(분). 지나면 그 동작만 건너뛰고 일을 이어 감
         "status_file": "플롭-현황.md",     # 작업실에 적어 두는 현황 글 (비우면 적지 않음)
         "feedback_file": "플롭-피드백.md", # 플롭 자체에 대한 의견을 모으는 파일 (비우면 적지 않음)
-        "feedback_mode": env("HUB_FEEDBACK_MODE", "job"),  # 플롭 자체를 고쳐 달라는 말: job(바로 '플롭 고치기' 일로 올려 처리, 1.11.5) | note(예전처럼 적어만 둠)
+        "feedback_mode": env("HUB_FEEDBACK_MODE") or ("job" if os.path.exists(os.path.join(HERE, ".git")) else "note"),  # 플롭 자체를 고쳐 달라는 말: job(바로 '플롭 고치기' 일로, 원본 저장소에서 켠 plop 의 기본) | note(적어만 둠, 설치판의 기본)
         "self_restart": env("HUB_SELF_RESTART", "1") != "0",  # 플롭 고치기 일이 서버 코드를 고쳤으면 다른 일이 없을 때 스스로 다시 켠다 (1.11.5)
         "launchd_label": "app.plop.server",   # 스스로 다시 켤 때 쓰는 launchd 이름 (설치판 기본. 예전 Mac 은 config 에 적어 둠)
-        "app_bundle": "app.plop.app",     # 아이폰 앱 묶음 id (푸시 주제 apns-topic). 앱 id 를 바꾸면 여기만
+        "app_bundle": "app.sungdong.hub",     # 아이폰 앱 묶음 id (푸시 주제 apns-topic). 앱 id 를 바꾸면 여기만
         "live_services": [],              # 운영 중인 서버 폴더 이름. 이 차례에서 바로 넣지 않고 준비만 함 (shipgate)
+        "services": [],                   # 설정 화면 "내 서비스" 바로 가기 [{"label", "url", "note"?, "mac"?}]
         "live_words": [],                 # 이 말(정규식)이 든 부탁은 실제로 쓰는 서비스를 고치는 것으로 봄 (shipgate)
         "tidy_dir": "",                   # Mac 정리 도구 자리. 비우면 <workshop>/projects/mac-cleanup
         "app_src": "",                    # 아이폰·맥 앱 원본 자리(plop 을 만드는 사람만). 비우면 plop 폴더 옆 hub-ios
         "timeouts": {"plan": int(env("HUB_PLAN_TIMEOUT", "90")), "talk": int(env("HUB_TALK_TIMEOUT", "180")),
                      "work": int(env("HUB_WORK_TIMEOUT", str(3 * 3600)))},
-        "agents": {},                     # 이름 → {"label": "학교"}  (적지 않아도 처음 보낼 때 저절로 등록)
+        "agents": {},                     # 이름 → {"label": "집 기기"}  (적지 않아도 처음 보낼 때 저절로 등록)
         "agents_local_open": True,        # Mac 안에서 오는 에이전트는 열쇠 없이 받는다
         "channels": {},                   # 이름 → {"type": "telegram"|"webhook"|"command", ...}  바깥 알림 통로 (기본 없음)
         "controls": [],                   # 켜고 끌 수 있는 것들 (LM Studio, Claude 원격 제어 등)
@@ -207,7 +208,7 @@ def work_dir():
 
 
 def workshop():
-    return get().get("workshop") or "작업실"
+    return get().get("workshop") or "_AI작업실"
 
 
 def drafts():
@@ -218,6 +219,11 @@ def owner_text():
     o = get().get("owner") or {}
     name, about = str(o.get("name") or "사용자"), str(o.get("about") or "")
     return name + ("(%s)" % about if about else "")
+
+
+def launch_labels():
+    """plop 서버로 쓰일 수 있는 launchd 이름들: 설정 launchd_label 과 설치판 기본."""
+    return tuple(dict.fromkeys([str(get().get("launchd_label") or "app.plop.server"), "app.plop.server"]))
 
 
 def workshop_dir():
@@ -231,7 +237,7 @@ def app_src_path():
 
 
 def app_bundle():
-    return str(get().get("app_bundle") or "app.plop.app")
+    return str(get().get("app_bundle") or "app.sungdong.hub")
 
 
 def owner_name():

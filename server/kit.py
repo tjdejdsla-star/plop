@@ -60,7 +60,7 @@ def _cached(cache, path, read):
     return cache["v"]
 
 
-_MF = {}
+_MF, _OWN = {}, {}
 
 
 def manifest(path=None):
@@ -70,7 +70,9 @@ def manifest(path=None):
 
 
 def items(kind=None):
-    out = [it for it in (manifest().get("items") or []) if isinstance(it, dict) and it.get("name")]
+    own = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mine", "tools.json")   # 나만 쓰는 도구(mine/ 이 있을 때만)
+    got = (manifest().get("items") or []) + (_cached(_OWN, own, lambda p: json.load(open(p, encoding="utf-8")).get("items") or []) if os.path.exists(own) else [])
+    out = [it for it in got if isinstance(it, dict) and it.get("name")]
     if kind == "mcp":
         return [it for it in out if it.get("kind") == "mcp"]
     if kind == "kit":   # 일에 붙이는 것(플러그인·스킬)
@@ -113,10 +115,64 @@ def _wanted(it, hay, code, keep, r):
     return bool(rx and re.search(rx, hay, re.I))
 
 
+BAD = {}       # trust1-1211(963): 이름 → 까닭. 받은 때와 달라져 붙이지 않은 꾸러미(diag 가 한 줄로 보임)
+_SHA = {}      # 폴더 → ((가장 새 파일 시각, 파일 수), 확인 값)
+
+
+def _want_sha(it, d):
+    """그 폴더가 맞아야 할 값: 받을 때 적은 .plop-source.json 의 sha256, 없으면 꾸러미 목록(hashes.json·bundle.json)."""
+    try:
+        v = json.load(open(os.path.join(d, ".plop-source.json"), encoding="utf-8")).get("sha256")
+        if v:
+            return v
+    except (OSError, ValueError):
+        pass
+    if it.get("sha256"):
+        return it["sha256"]
+    try:
+        v = json.load(open(os.path.join(BUNDLE, "hashes.json"), encoding="utf-8")).get(it["name"])
+        return (v or {}).get("sha256") if isinstance(v, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _sha_ok(it, d):
+    want = _want_sha(it, d)
+    if not want:
+        return True   # 값을 모르는 옛 것은 그대로(받을 때부터 적음)
+    stamp, n = 0.0, 0
+    for root, dirs, files in os.walk(d):
+        dirs[:] = [x for x in dirs if x not in (".git", "__pycache__")]
+        for f in files:
+            try:
+                stamp = max(stamp, os.lstat(os.path.join(root, f)).st_mtime)
+            except OSError:
+                pass
+            n += 1
+    hit = _SHA.get(d)
+    if not hit or hit[0] != (stamp, n):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("plop_bundle_pack", os.path.join(BUNDLE, "pack.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        hit = _SHA[d] = ((stamp, n), mod.tree_sha(d))
+    if hit[1] != want:
+        BAD[it["name"]] = "받은 때와 파일이 달라졌어요"
+        return False
+    BAD.pop(it["name"], None)
+    return True
+
+
 def item_dir(it):
-    """이 Mac 에서 쓸 수 있는 플러그인 폴더(없으면 None). 함께 나눠 주는 것은 bundle/plugins, 받은 것은 data/bundle."""
+    """이 Mac 에서 쓸 수 있는 플러그인 폴더(없으면 None). 함께 나눠 주는 것은 bundle/plugins, 받은 것은 data/bundle.
+    trust1-1211: 받은 때(또는 꾸러미 목록)의 확인 값과 달라진 폴더는 붙이지 않는다."""
     for d in (os.path.join(BUNDLE, "plugins", it["name"]), os.path.join(data_dir(), "bundle", it["name"])):
         if os.path.isfile(os.path.join(d, ".claude-plugin", "plugin.json")):
+            try:
+                if not _sha_ok(it, d):
+                    continue
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             return d
     return None
 
@@ -128,7 +184,13 @@ def pick_items(info, text="", c=None):
     code = str((info or {}).get("need") or "") == "code"
     keep = set(str(x).split("@")[0] for x in (c.get("always") or []))
     r = rules(c)
-    return [it for it in items("kit") if _wanted(it, hay, code, keep, r) and needs_ok(it)]
+    got = [it for it in items("kit") if _wanted(it, hay, code, keep, r) and needs_ok(it)]
+    try:   # shot-1211(560)
+        import preview
+        got = preview.gate_items(got, info)
+    except Exception as _oops_e:
+        oops.note(_oops_e)
+    return got
 
 
 def plugin_dirs(info, text="", c=None):
@@ -258,6 +320,11 @@ def mcp_servers(info, text="", c=None, user=None):
             continue
         if needs_ok(it) and _wanted(it, hay, False, keep, r):
             out[name] = dict(it["server"])
+    try:   # shot-1211(560) Mac 앱 조작(컴퓨터 사용) 도구는 그 일이 Super 일 때만
+        import preview
+        out = preview.gate_mcp(out, info)
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     return out
 
 
@@ -357,7 +424,7 @@ def form_note(role):
                 "틀을 채웠으면 '판정:/고칠 것:/요약:/파일:' 줄은 글에 다시 쓰지 않는다.")
     return ("\n\n[결과 틀] 일을 마치면 마지막에 StructuredOutput 도구로 결과 틀을 채운다. 칸은 위 '마지막 답의 끝' 줄들과 같은 뜻이다"
             "(summary=요약, changes=바뀐 것, evidence=근거, file=파일, next=다음, missed=못 한 것, mine=내가 할 일). "
-            "틀을 채웠으면 그 일곱 줄은 글에 다시 쓰지 않는다. '할 일 적기:', '확인할 것:', '아이폰:', '시안:', '다시 켜기:' 처럼 틀에 없는 줄은 예전처럼 글에 쓴다. "
+            "틀을 채웠으면 그 일곱 줄은 글에 다시 쓰지 않는다. '일정 적기:', '확인할 것:', '아이폰:', '고르기:', '시안:', '다시 켜기:' 처럼 틀에 없는 줄은 예전처럼 글에 쓴다. "
             "틀은 [단계]·[검토] 표시와 마지막 말까지 다 쓴 뒤 맨 끝에 한 번만 채운다.")
 
 
@@ -452,3 +519,5 @@ def structured(m):
         except ValueError:
             so = None
     return so if isinstance(so, dict) else None
+
+# choice-1210 '고르기:' 줄은 틀 밖

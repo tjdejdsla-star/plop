@@ -64,7 +64,7 @@ def chain(role, size=None, want=None, local_only=False):
     for r in refs:
         r = config._ref(r)
         eng = get(r["engine"])
-        if not eng or (r["engine"], r["model"]) in seen:
+        if not eng or eng.conf.get("account_pending") or (r["engine"], r["model"]) in seen:
             continue
         if local_only and eng.auth != "local":
             continue
@@ -83,7 +83,7 @@ def overview():
     out = []
     for name in confs():
         eng = get(name)
-        if not eng:
+        if not eng or eng.conf.get("account_pending"):
             continue
         d = eng.info()
         d["roles"] = used.get(name, [])

@@ -179,6 +179,7 @@ def hold(worker, j):
         side, rows, est_text = card(store, top, rec)
         yes = YES_NEAR if side["near"] else YES_SIDE
         more = {"say": side["text"], "brief": rows, "side": side, "yes_label": yes, "no_label": NO,
+                "fix_label": "이렇게 고쳐서",   # 대조 305: 한 줄 적어 POST /ask/{id} {"allow": true, "fix": …} → 지시에 붙이고 시작
                 "does": ["%s: %s" % (r["k"], r["v"]) for r in rows if r["k"] != "더 나은 길"][:4],
                 "if_yes": "지금 시작해요.", "if_no": "일을 멈추고 맡긴 말을 메모에 담아 둬요. 메모에서 언제든 다시 맡길 수 있어요.",
                 "brief_of": top["id"]}
@@ -208,6 +209,8 @@ def public(more):
     out = {}
     if not isinstance(more, dict):
         return out
+    if more.get("fix_label"):
+        out["fix_label"] = more["fix_label"]
     rows = more.get("brief")
     if isinstance(rows, list):
         out["brief"] = [{"k": _s(r.get("k"), 12), "v": _s(r.get("v"), 110)} for r in rows if isinstance(r, dict) and r.get("v")][:5]

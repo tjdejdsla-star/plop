@@ -8,7 +8,7 @@ os.environ.setdefault("HUB_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 tmp = tempfile.mkdtemp(prefix="hubbaton-")
-os.makedirs(tmp + "/plop/작업실", exist_ok=True)
+os.makedirs(tmp + "/Work/_AI작업실", exist_ok=True)
 os.makedirs(tmp + "/data", exist_ok=True)
 sys.path.insert(0, HUB)
 import handoff  # noqa: E402
@@ -26,7 +26,7 @@ def check(name, cond, extra=""):
 
 D, W = tmp + "/data", tmp + "/Work"
 print("1. 바통 카드 적기")
-made = os.path.join(W, "작업실", "drafts", "결과.md")
+made = os.path.join(W, "_AI작업실", "drafts", "결과.md")
 os.makedirs(os.path.dirname(made), exist_ok=True)
 open(made, "w").write("결과")
 live = os.path.join(D, "run", "live", "5")
@@ -38,13 +38,13 @@ with open(os.path.join(live, "out.jsonl"), "w", encoding="utf-8") as f:
 rep = {"changes": [{"before": "표 없음", "after": "표 두 개"}, "그림 한 장 더함"],
        "evidence": ["시험 12개 통과"], "missed": "인쇄는 못 했어요"}
 text = "본문\n더 알아둘 것: 둘째 표의 숫자는 2025년 기준\n근거: 무시됨(보고가 앞섬)\n"
-p = handoff.write_baton(D, 5, {"title": "보고서 표 만들기"}, "표 두 개를 만들었어요", "작업실/drafts/결과.md", text, rep, W)
+p = handoff.write_baton(D, 5, {"title": "보고서 표 만들기"}, "표 두 개를 만들었어요", "_AI작업실/drafts/결과.md", text, rep, W)
 b = handoff.baton(D, 5)
 check("바통 파일 자리", p == handoff.baton_path(D, 5) and p.endswith("5-baton.md") and os.path.isfile(p))
 check("머리줄과 결론", b.startswith("[바통] 일 5 · 보고서 표 만들기") and "- 결론: 표 두 개를 만들었어요" in b, b)
-check("결과 파일", "- 결과 파일: 작업실/drafts/결과.md" in b)
+check("결과 파일", "- 결과 파일: _AI작업실/drafts/결과.md" in b)
 check("바꾼 것(전 → 후)", "- 바꾼 것: 표 없음 → 표 두 개 / 그림 한 장 더함" in b, b)
-check("고친 파일(작업 폴더 기준, 백업 빼고)", "- 고친 파일: 작업실/drafts/결과.md" in b and ".bak-" not in b, b)
+check("고친 파일(작업 폴더 기준, 백업 빼고)", "- 고친 파일: _AI작업실/drafts/결과.md" in b and ".bak-" not in b, b)
 check("근거는 보고에서", "- 근거: 시험 12개 통과" in b and "무시됨" not in b, b)
 check("주의점: 못 한 것 + 더 알아둘 것", "인쇄는 못 했어요" in b and "2025년 기준" in b, b)
 
@@ -128,7 +128,7 @@ def done(jid):
 srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 try:
     srv.stdout.readline()
-    c, d = call("/capture", {"text": "활동지 하나 만들어 줘", "mode": "task"})
+    c, d = call("/capture", {"text": "안내서 하나 만들어 줘", "mode": "task"})
     check("일 받음", c == 200, d)
     jid = (d.get("parts") or [{}])[0].get("id") or wait(lambda: (call("/state")[1].get("jobs") or [{}])[0].get("id"))
     check("일이 끝남", bool(done(jid)))
@@ -143,7 +143,7 @@ try:
         kinds.append(("바통" if new and new[0]["prompt"].startswith("[바통 받은 일]") else ("이음" if new and new[0]["resume"] else "새로")) if new else "없음")
     check("앞 세 번은 하던 대화를 잇고 네 번째는 바통으로 새로 (%s)" % " · ".join(kinds), kinds == ["이음", "이음", "이음", "바통"], kinds)
     last = [r for r in logs() if r["prompt"].startswith("[바통 받은 일]")][-1]
-    check("새로 시작한 지시문에 바통 카드·원문·이어서 시킨 말", "[바통] 일 %d" % jid in last["prompt"] and "활동지 하나 만들어 줘" in last["prompt"]
+    check("새로 시작한 지시문에 바통 카드·원문·이어서 시킨 말", "[바통] 일 %d" % jid in last["prompt"] and "안내서 하나 만들어 줘" in last["prompt"]
           and "표로 4번 고쳐줘" in last["prompt"] and not last["resume"], last["prompt"][:500])
     j = call("/jobs/%d" % jid)[1]["job"]
     check("일 기록에 바통으로 새로 시작했다는 줄", any("바통 한 장만 들고 새로 시작" in n["t"] for n in j.get("notes") or []))

@@ -30,7 +30,7 @@ if [ -n "$REL" ]; then
 fi
 # plop 서버를 돌리는 파이썬: 주지 않으면 늘 켜기 등록(launchd)에서 찾고, 없으면 python3
 if [ -z "$REL" ] && [ -z "$PY" ]; then
-  for pl in "$HOME/Library/LaunchAgents/app.plop.server.plist" "$HOME/Library/LaunchAgents/app.plop.server.plist"; do
+  for pl in "$HOME/Library/LaunchAgents/"*.plist; do
     if [ -f "$pl" ] && /usr/bin/plutil -extract ProgramArguments.1 raw "$pl" 2>/dev/null | grep -q "^$HUB/server.py$"; then
       PY="$(/usr/bin/plutil -extract ProgramArguments.0 raw "$pl")"; break
     fi

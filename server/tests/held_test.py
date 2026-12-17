@@ -12,7 +12,7 @@ HERE = os.path.dirname(T)
 sys.path.insert(0, HERE)
 
 tmp = tempfile.mkdtemp(prefix="hub481-")
-os.makedirs(tmp + "/plop/작업실/drafts")
+os.makedirs(tmp + "/Work/_AI작업실/drafts")
 os.makedirs(tmp + "/data")
 os.environ.update(
     HUB_DATA=tmp + "/data",
@@ -68,7 +68,7 @@ b = put("이 영상에서 플롭에서 받아들일만한게 있는지 기록 �
 c = put("https://youtu.be/y2nSGwdLVwQ?si=다른꼬리", now - 500)   # 같은 영상을 다시 보냄
 d = put("10분 뒤 알려 줘", now - 3600)                           # 때가 지난 말
 e = put("내일 회의 일정 캘린더에 넣어 줘", now - 400)
-f = put("식물 카드 앱 화면 고쳐 줘", now - 300)
+f = put("가계북 앱 화면 고쳐 줘", now - 300)
 g = put("지금 서울 날씨 어때?", now - 200)
 rows = {r["id"]: r for r in held.waiting(s1)}
 ok(rows[b]["grp"] == rows[a]["grp"], "링크 뒤 '이 영상에서…' 는 링크와 같은 묶음")

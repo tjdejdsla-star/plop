@@ -30,6 +30,9 @@ class Telegram(Channel):
     def send(self, kind, title, text, extra):
         head = WORDS.get(kind, "")
         body = ("[%s] " % head if head else "") + title + ("\n" + text if text else "")
+        url = self.link(extra)   # 724-1211
+        if url:
+            body += "\nplop 에서 보기 " + url
         for i in range(0, len(body), 4000):
             self.api("sendMessage", chat_id=self.conf.get("chat_id"), text=body[i:i + 4000], disable_web_page_preview=True)
 

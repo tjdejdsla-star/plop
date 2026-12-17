@@ -2,7 +2,7 @@
 """깔린 AI 저절로 찾기 (detect-1210). plop 안에서 AI·도구 실행 파일을 찾는 일은 모두 여기 하나로 한다.
 
 - find_bin(names, env_var, extra): 실행 파일 하나 찾기. 엔진 공통(engines/cli.py)·처음 설정(tools/install/first_config.py)·
-  주간 보고(weekly.py)·저절로 다듬기(autotune.py)·Antigravity 계정(engines/agy.py)이 같이 쓴다.
+  주간 보고(weekly.py)·Antigravity 계정(engines/agy.py)이 같이 쓴다.
   launchd 로 켜면 PATH 가 짧으므로 흔한 자리와, 회사 앱 안에 든 공식 도구 자리(Claude 앱 안 Claude Code,
   ChatGPT 앱 안 Codex)까지 본다. 터미널판이 있으면 그것이 먼저다.
 - scan(): AI 마다 상태 넷. ready(바로 씀) | login(로그인만 하면 됨) | install(깔면 씀) | none(없음).
@@ -136,10 +136,10 @@ def _env():
     return env
 
 
-def _run(cmd, timeout=20):
+def _run(cmd, timeout=20, *, env=None):
     """(종료 코드, 출력). 못 돌리면 (None, 까닭)."""
     try:
-        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout, env=_env(), cwd=HOME)
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout, env=env or _env(), cwd=HOME)
         return r.returncode, (r.stdout or b"").decode("utf-8", "replace") + (r.stderr or b"").decode("utf-8", "replace")
     except subprocess.TimeoutExpired:
         return None, "timeout"
@@ -239,7 +239,51 @@ def check(id_):
 
 
 # ------------------------------------------------------------------ Codex 모델 (ChatGPT 앱이 고른 모델을 터미널판이 못 쓸 때)
-_cx = {}   # bin → (때, 고를 수 있는 모델들, 기본 모델이 되는가)
+_cx = {}   # bin → (때, 고를 수 있는 모델들)
+_cx_label = {}   # slug → (화면 이름, 고를 수 있는 공들이는 정도)
+_cx_lock = threading.Lock()
+_cx_fetching = set()
+_cx_guard = threading.Lock()
+
+
+def codex_snapshot(b, refresh=None, home=None):
+    """계정마다 별도로 조회한다. 배정은 조회 완료를 기다리지 않는다."""
+    if not b:
+        return None
+    key = (b, home) if home else b
+    hit = _cx.get(key)
+    if not hit or time.time() - hit[0] >= CODEX_MODELS_TTL:
+        with _cx_guard:
+            if key not in _cx_fetching and _cx_after.get(key, 0) <= time.monotonic():
+                _cx_fetching.add(key)
+                threading.Thread(target=_warm_models, args=(key, refresh or (lambda: codex_models(b))), daemon=True).start()
+    return list(hit[1]) if hit else None
+
+
+_cx_after = {}
+
+
+def _warm_models(key, refresh):
+    try:
+        refresh()
+    finally:
+        with _cx_guard:
+            _cx_fetching.discard(key)
+            _cx_after[key] = time.monotonic() + 60
+
+
+def _listed_models(rc, out):
+    if rc:
+        return None
+    try:
+        rows = json.loads(out[out.index("{"):]).get("models")
+        if isinstance(rows, list) and all(isinstance(row, dict) for row in rows):
+            return rows
+    except (TypeError, ValueError, AttributeError):
+        pass
+    return None
+
+CODEX_MODELS_TTL = 30 * 60   # 선택 화면을 다시 열 때, 30분 지난 목록만 CLI 에서 갱신
 
 
 def _codex_default():
@@ -257,17 +301,32 @@ def _codex_default():
     return ""
 
 
-def codex_models(b):
-    """이 계정이 고를 수 있는 Codex 모델(공식 `codex debug models`, 화면에 보이는 것만, 앞선 차례). 한 시간 기억."""
+def clear_codex_models():
+    # 진행 중인 조회가 끝난 뒤 비워야 이전 목록이 뒤늦게 돌아오지 않는다.
+    with _cx_lock:
+        _cx.clear()
+        _cx_label.clear()
+
+
+def codex_models(b, env=None):
+    """이 계정이 고를 수 있는 Codex 모델(공식 `codex debug models`, 화면에 보이는 것만, 앞선 차례). 30분 기억."""
     if not b:
         return []
-    hit = _cx.get(b)
-    if hit and time.time() - hit[0] < 3600:
+    with _cx_lock:
+        return _codex_models(b, env)
+
+
+def _codex_models(b, env=None):
+    key = (b, env["CODEX_HOME"]) if env and env.get("CODEX_HOME") else b
+    hit = _cx.get(key)
+    if hit and time.time() - hit[0] < CODEX_MODELS_TTL:
         return hit[1]
-    rc, out = _run([b, "debug", "models"], timeout=30)
+    rc, out = _run([b, "debug", "models"], timeout=30, **({"env":env} if env else {}))
     names = []
     try:
-        ms = json.loads(out[out.index("{"):]).get("models") or []
+        ms = _listed_models(rc, out)
+        if ms is None:  # 없는 목록을 저장하지 않는다. 정상 응답의 빈 목록은 아래에서 저장한다.
+            return list(hit[1]) if hit else []
         ms = sorted((m for m in ms if m.get("visibility") == "list" and m.get("slug")), key=lambda m: m.get("priority") or 99)
         names = [str(m["slug"]) for m in ms]
         for m in ms:
@@ -275,11 +334,8 @@ def codex_models(b):
                                          [str(x.get("effort")) for x in m.get("supported_reasoning_levels") or [] if isinstance(x, dict)])
     except (ValueError, AttributeError):
         names = []
-    _cx[b] = (time.time(), names)
+    _cx[key] = (time.time(), names)
     return names
-
-
-_cx_label = {}   # slug → (화면 이름, 고를 수 있는 공들이는 정도)
 
 
 def codex_label(slug):
@@ -674,7 +730,10 @@ def install(srv):
             raise Bad(400, str(e))
 
     def r_scan(h, qs):
-        return scan()
+        import aiops
+        result = scan()
+        aiops.refresh(srv.STORE, force=True, codex_only=True)
+        return result
 
     srv.ROUTES += [(r"/engines/connect", "POST", r_connect), (r"/engines/scan", "POST", r_scan)]
     threading.Thread(target=_loop, args=(every,), daemon=True, name="detect").start()

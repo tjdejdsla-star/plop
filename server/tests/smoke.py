@@ -8,7 +8,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 tmp = tempfile.mkdtemp(prefix="hubtest-")
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT="8911",
-           HUB_CLAUDE=tmp + "/claude", ANTHROPIC_API_KEY="should-be-removed", PYTHONDONTWRITEBYTECODE="1")
+           HUB_CLAUDE=tmp + "/claude", ANTHROPIC_API_KEY="should-be-removed", PYTHONDONTWRITEBYTECODE="1",
+           PLOP_LANG="ko")
 os.makedirs(tmp + "/Work")
 with open(tmp + "/claude", "w") as f:  # 가짜 claude 를 실행 파일로 감싼다
     f.write('#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' % (sys.executable, HERE))
@@ -66,10 +67,10 @@ try:
     threading.Thread(target=listen, daemon=True).start()
 
     t0 = time.time()
-    c, d = call("/capture", {"text": "모의고사 해설 써줘, 활동지 아이디어, 그리고 Mac 정리 방법 알려줘", "from": "hub"})
+    c, d = call("/capture", {"text": "여행기 해설 써줘, 안내서 아이디어, 그리고 Mac 정리 방법 알려줘", "from": "hub"})
     check("일 2개와 물음 1개로 갈린다", c == 200 and len(d["parts"]) == 2 and d.get("talk"))
     check("6초 안에 답한다 (%.2f초)" % (time.time() - t0), time.time() - t0 < 6)
-    check("규칙으로 문구가 다듬어진다: " + d["parts"][0]["title"], d["parts"][0]["title"] == "모의고사 해설 쓰기")
+    check("규칙으로 문구가 다듬어진다: " + d["parts"][0]["title"], d["parts"][0]["title"] == "여행기 해설 쓰기")
     check("처음 단계는 받음(0)", call("/state")[1]["jobs"][0]["step"] in (0, 1, 2))
     st = wait_for(lambda: (lambda s: s if len(s["done"]) == 2 else None)(call("/state")[1]), 30)
     check("두 일이 모두 끝까지 간다", st is not None)
@@ -77,7 +78,7 @@ try:
     tk = wait_for(lambda: (lambda L: L if len(L) == 2 and L[1]["done"] else None)(_tk(call("/state")[1])))
     check("물음에는 바로 답한다: " + (tk[1]["text"] if tk else ""), tk and tk[0]["role"] == "me" and tk[1]["text"].startswith("바로 답합니다"))
     check("Claude 가 다듬은 문구로 바뀐다", st["done"][0]["title"].startswith("다듬은"))
-    check("결과 파일 경로가 남는다", st["done"][0].get("path", "").startswith("작업실/drafts/플롭-"))
+    check("결과 파일 경로가 남는다", st["done"][0].get("path", "").startswith("_AI작업실/drafts/플롭-"))
     # 한 번에 하나씩 할 때(HUB_PARALLEL=1)는 줄에서 기다리는 단계(1)도 보인다. 동시에 할 때는 바로 작업(2)으로 간다.
     need = {1, 2, 3, 4} if os.environ.get("HUB_PARALLEL") == "1" else {2, 3, 4}
     wait_for(lambda: need <= {j["step"] for e in list(events) for j in e["jobs"]}, 5)  # 마지막 알림이 조금 늦게 닿을 수 있다
@@ -206,7 +207,7 @@ try:
     st = call("/state")[1]
     check("AI 일로 넘기기", c == 200 and not any(m["id"] == mid for m in st["mine"]) and call("/jobs/%d" % h["id"])[0] == 200)
     check("넘긴 뒤에는 없는 할 일", call("/mine/%s" % mid, {"done": True})[0] == 404)
-    c, d3 = call("/capture", {"text": "가정통신문 초안 써줘, 내일 병원 예약 전화해야 해"})
+    c, d3 = call("/capture", {"text": "안내문 초안 써줘, 내일 병원 예약 전화해야 해"})
     check("섞인 글은 일과 내가 할 일로 나뉜다", [bool(p.get("mine")) for p in d3["parts"]] == [False, True])
     wait_for(lambda: not call("/state")[1]["jobs"], 40)
     check("끝낸 일에 일 번호가 붙는다", isinstance(call("/state")[1]["done"][0].get("id"), int))

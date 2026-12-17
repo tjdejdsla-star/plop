@@ -95,7 +95,7 @@ def acp():
                 continue
             say("[단계 1]")
             mm = re.search(r"플롭-(\d+)-", prompt)
-            fn = "작업실/drafts/플롭-%s-제미나이.md" % (mm.group(1) if mm else "x")
+            fn = "_AI작업실/drafts/플롭-%s-제미나이.md" % (mm.group(1) if mm else "x")
             if "밖에쓰기" in prompt:
                 fn = "바깥-제미나이.md"
             note = "이어받아 끝냄" if "하다가 멈췄다" in prompt else ("이어서 끝냄" if state["loaded"] else "제미나이가 처리함")
@@ -187,9 +187,9 @@ if "[맡은 일]" in prompt or "[이어서 시키는 말]" in prompt:  # 일 처
     assert "--mode" in a, "일 처리에는 mode 가 붙어야 함"
     say(1, "[단계 1]")
     m = re.search(r"플롭-(\d+)-", prompt)
-    fn = "작업실/drafts/플롭-%s-제미나이.md" % (m.group(1) if m else "x")
+    fn = "_AI작업실/drafts/플롭-%s-제미나이.md" % (m.group(1) if m else "x")
     out({"event": "step_update", "step_update": {"conversation_id": cid, "step_index": 2, "state": "ACTIVE", "step_type": "tool", "tool_name": "write_to_file", "tool_info": {"name": "write_to_file", "parameters": {"Path": fn}}}})
-    os.makedirs("작업실/drafts", exist_ok=True)
+    os.makedirs("_AI작업실/drafts", exist_ok=True)
     open(fn, "w").write("제미나이 결과\n")
     out({"event": "step_update", "step_update": {"conversation_id": cid, "step_index": 2, "state": "DONE", "step_type": "tool", "tool_name": "write_to_file"}})
     note = "이어받아 끝냄" if "하다가 멈췄다" in prompt else "제미나이가 처리함"

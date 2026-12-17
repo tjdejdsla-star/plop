@@ -188,23 +188,40 @@ def _measure(store, kind):
     names = [n for n, c in engines.confs().items() if c.get("type") == "claude_code"] or ["claude"]
     runs = store.q("SELECT started, finished, cost FROM runs WHERE cost>0 AND finished>? AND IFNULL(engine,'claude') IN (%s) ORDER BY finished"
                    % ",".join("?" * len(names)), (since,) + tuple(names))
-    ends = [r["finished"] for r in runs]
-    ratios = []
-    for i, a in enumerate(logs):
-        for b in logs[i + 1:]:
-            if b["at"] - a["at"] > WINDOW[kind]:
-                break
-            if abs((a["reset"] or 0) - (b["reset"] or 0)) > 120 or b["pct"] < a["pct"]:
-                continue   # 한도가 새로 시작된 사이는 견주지 않는다
-            lo, hi = bisect.bisect_left(ends, a["at"]), bisect.bisect_right(ends, b["at"])
-            cost = sum(r["cost"] for r in runs[lo:hi] if r["started"] >= a["at"] - 60)
-            if cost >= MIN_COST:
-                ratios.append((b["pct"] - a["pct"] + 1.0) / cost)   # +1: 비율이 정수로 오므로 그만큼은 더 올랐을 수 있다
+    ratios = list(_window_ratios(logs, runs, WINDOW[kind]))
     if len(ratios) < MIN_PAIRS:
         return None
     ratios.sort()
     k = ratios[int(len(ratios) * 0.1)] if len(ratios) >= 10 else ratios[0]   # 다른 세션이 함께 쓴 사이는 값이 커지므로 작은 쪽을 믿는다
     return {"k": round(k, 4), "n": len(ratios), "src": "measured"}
+
+
+def _window_ratios(logs, runs, window):
+    """시작 안내마다 실행을 한 번씩 읽고, 끝 안내가 바뀌면 해당 비용까지 합산한다."""
+    if not runs:
+        return
+    ends = [r["finished"] for r in runs]
+    for i, start in enumerate(logs):
+        at = start["at"]
+        next_run = bisect.bisect_left(ends, at)
+        earliest = at - 60
+        eligible = []
+        cost = 0
+        for j in range(i + 1, len(logs)):
+            end = logs[j]
+            if end["at"] - at > window:
+                break
+            if abs((start["reset"] or 0) - (end["reset"] or 0)) > 120 or end["pct"] < start["pct"]:
+                continue
+            if next_run < len(runs) and ends[next_run] <= end["at"]:
+                stop = bisect.bisect_right(ends, end["at"], next_run)
+                eligible.extend(r["cost"] for r in runs[next_run:stop] if r["started"] >= earliest)
+                next_run = stop
+                # sum의 소수 합산은 파이썬 판마다 다르다. 경계에서 기존 판정과 같은 방식으로 더한다.
+                cost = sum(eligible)
+            if cost >= MIN_COST:
+                # 한도 안내가 정수로 반올림되어 올라간 몫에 1을 더한다.
+                yield (end["pct"] - start["pct"] + 1.0) / cost
 
 
 def remaining(store, kind):

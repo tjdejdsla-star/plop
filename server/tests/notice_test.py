@@ -33,7 +33,8 @@ def conf(**kw):
 L = storemod.msg_level
 assert L("ask", True, False) == 1 and L("info", True, False) == 1
 assert L("alert", False, False, 2) == 2 and L("alert", False, False) == 3
-assert L("report", False, False) == 4 and L("info", False, False) == 4 and L("report", False, True) == 5
+assert L("report", False, False) == 4 and L("report", False, True) == 5
+assert L("info", False, False) == 6 and L("info", False, False, 6) == 6 and L("info", False, True) == 5, "828: 등급 없는 말은 소식(6), 끝남(4) 아님"
 st = storemod.Store(tmp + "/hub.db")
 got = []
 st.notify_fns.append(lambda k, t, x, e: got.append((k, t, x, e)))
@@ -44,14 +45,14 @@ assert got[-1][3]["level"] == 2 and got[-1][3]["open"] == "talk"
 n = len(got)
 st.msg_send("plop", "하루 정리", kind="report", quiet=True)
 assert len(got) == n, "조용한 보고는 바깥 알림 없음"
-st.msg_send("servers", "MyNote · 꺼졌어요", kind="alert", level=3, nid="srv-web")
+st.msg_send("servers", "책장 · 꺼졌어요", kind="alert", level=3, nid="srv-web")
 assert got[-1][3]["level"] == 3 and got[-1][3]["rewrite"] and got[-1][3]["nid"] == "srv-web"
 pub = st.msg_list()
 assert [m for m in pub if m["id"] == mid][0]["level"] == 1
 assert any(m.get("nid") == "srv-web" and m["level"] == 3 for m in pub)
 st.msg_reply("plop", "지금", reply_to=mid)
 assert any(k == "clear" and e["nids"] == ["msg-%d" % mid] for k, _, _, e in got), "답하면 다른 기기 알림 지우기"
-aid = st.add_ask("write_work", "화면 파일 고치기", "cp a b && sed -i x web/index.html", "MyGarden 개편", more={"say": "화면 파일을 고치려 해요"})
+aid = st.add_ask("write_work", "화면 파일 고치기", "cp a b && sed -i x web/index.html", "숲 개편", more={"say": "화면 파일을 고치려 해요"})
 e = got[-1][3]
 assert got[-1][0] == "ask" and e["level"] == 1 and e["open"] == "ask:%d" % aid and e["say"] == "화면 파일을 고치려 해요"
 st.decide(aid, True)
@@ -101,10 +102,24 @@ assert P.plan("failed", "일", "", {"level": 3}, now) is None
 assert P.plan("msg", "플롭", "보고", {"level": 5}, now) is None and P.plan("done", "x", "", {"level": 5, "quick": True}, now) is None
 P._idle = (0, 0)
 P.idle_fn = lambda: 600.0        # 자리에 없음
-f = P.plan("failed", "MyNote 글 고치기", "Traceback /Users/x", {"id": 9, "level": 3, "nid": "failed-9", "open": "job:9"}, now)
+f = P.plan("failed", "책장 글 고치기", "Traceback /Users/x", {"id": 9, "level": 3, "nid": "failed-9", "open": "job:9"}, now)
 assert f and f["payload"]["aps"]["category"] == "HUB_FAILED" and "/Users" not in json.dumps(f) and f["payload"]["jobID"] == 9
-r = P.plan("msg", "서버 감시", "MyNote · 다시 켜졌어요", {"level": 5, "rewrite": True, "nid": "srv-web"}, now)
+r = P.plan("msg", "서버 감시", "책장 · 다시 켜졌어요", {"level": 5, "rewrite": True, "nid": "srv-web"}, now)
 assert r and "sound" not in r["payload"]["aps"] and r["payload"]["aps"]["interruption-level"] == "passive" and r["collapse"] == "srv-web"
+# 828: 소식(6)은 끝남(4)과 섞이지 않는다 — 소리·묶음·고르기 칸이 따로
+nw = P.plan("msg", "회의에이전트", "좋은 아침이에요", {"id": 40, "level": 6, "agent": "meeting", "nid": "msg-40"}, now)
+na = nw["payload"]["aps"]
+assert na["sound"] == "default" and na["sound"] != apns.SOUND[4] and na["thread-id"] == "agent-회의에이전트" and "category" not in na
+assert nw["payload"]["level"] == 6 and nw["priority"] == 5
+assert P.plan("msg", "회의에이전트", "좋은 아침이에요", {"id": 41, "agent": "meeting"}, now)["payload"]["level"] == 6, "등급 없이 온 말도 소식"
+conf(notify={"quiet": "", "done": "off"})
+assert notice.prefs()["news"] == "off", "소식 칸을 고른 적 없으면 끝남 칸 값을 따른다(예전 그대로)"
+conf(notify={"quiet": "", "done": "off", "news": "always"})
+assert P.plan("done", "일", "", {"level": 4}, now) is None and P.plan("msg", "a", "b", {"level": 6}, now), "끝남을 꺼도 소식은 온다"
+conf(notify={"quiet": "", "done": "always", "news": "off"})
+assert P.plan("msg", "a", "b", {"level": 6}, now) is None and P.plan("done", "일", "", {"level": 4, "nid": "done-x"}, now), "소식을 꺼도 끝남은 온다"
+assert notice.state()["news"] == "off"
+conf(notify={"quiet": ""})
 P.recent_done = []
 d1 = P.plan("done", "가", "", {"level": 4, "nid": "done-1"}, now)
 d2 = P.plan("done", "나", "", {"level": 4, "nid": "done-2"}, now + 10)
@@ -157,28 +172,13 @@ st.add_ask("command", "밖 세션", "ls", "플롭", timeout=100, more={"src": {"
 P.warn_closing(time.time())
 assert len(sent) == 1, "플롭 밖 세션 카드는 다시 울리지 않음"
 
-# ---- 8. 내 할 일 기한 (등급 2)
-day = datetime.now().replace(hour=12, minute=0, second=0, microsecond=0)
-m1 = st.x("INSERT INTO mine(title,status,created,due) VALUES(?,?,?,?)", ("가정통신문 내기", "open", time.time(), json.dumps({"day": day.strftime("%Y-%m-%d"), "time": "15:00"})))
-m2 = st.x("INSERT INTO mine(title,status,created,due) VALUES(?,?,?,?)", ("보고서", "open", time.time(), json.dumps({"day": day.strftime("%Y-%m-%d"), "time": None})))
-got.clear()
-assert notice.due_reminders(st, day.replace(hour=7).timestamp()) == 0, "날짜만 있으면 8시 전엔 안 울림"
-assert notice.due_reminders(st, day.replace(hour=9).timestamp()) == 1 and "보고서 · 오늘까지" in got[-1][2]
-assert notice.due_reminders(st, day.replace(hour=14, minute=20).timestamp()) == 0, "30분 전보다 이르면 아직"
-assert notice.due_reminders(st, day.replace(hour=14, minute=35).timestamp()) == 1
-e = got[-1][3]
-assert "15:00까지" in got[-1][2] and e["level"] == 2 and e["nid"] == "mine-%d" % m1 and e["open"] == "mine:m%d" % m1
-assert notice.due_reminders(st, day.replace(hour=14, minute=50).timestamp()) == 0, "한 번만"
-st.x("UPDATE mine SET due=? WHERE id=?", (json.dumps({"day": day.strftime("%Y-%m-%d"), "time": "16:00"}), m1))
-assert notice.due_reminders(st, day.replace(hour=15, minute=40).timestamp()) == 1, "기한을 바꾸면 다시"
-
 # ---- 9. 서버 주소: 기기 알리기, 조용한 시간 고르기, state.notice
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 env = dict(os.environ, HUB_PORT=str(PORT), HUB_WORK_DIR=tmp + "/Work", HUB_CLAUDE=tmp + "/none", HUB_AGY=tmp + "/none",
            HUB_CODEX=tmp + "/none", HUB_RAM_GATE="0", HUB_PROBE="0", HUB_SELF_RESTART="0", HUB_SESSIONS_DIR=tmp + "/sessions",
            HUB_SCHED_TICK="99999", HUB_DATA=tmp + "/data2", HUB_CONFIG=tmp + "/data2/config.json", PYTHONDONTWRITEBYTECODE="1")
-for d in (tmp + "/plop/작업실", tmp + "/sessions", tmp + "/data2"):
+for d in (tmp + "/Work/_AI작업실", tmp + "/sessions", tmp + "/data2"):
     os.makedirs(d, exist_ok=True)
 srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 try:
@@ -194,7 +194,7 @@ try:
         except Exception:
             time.sleep(0.25)
     s = call("/state")["notice"]
-    assert s["span"] == "23:00-07:00" and s["push"]["on"] is False and "열쇠" in s["push"]["say"], s
+    assert s["span"] == "23:00-07:00" and s["push"]["on"] is False and ("키" in s["push"]["say"] or "열쇠" in s["push"]["say"]), s
     assert call("/notify/settings", {"quiet": ""})["span"] == ""
     assert call("/notify/settings", {"quiet": "22:00-07:00"})["span"] == "22:00-07:00"
     try:
@@ -231,7 +231,7 @@ P.post_fn = P._curl
 note = P.plan("ask", "파일 고치기", "", {"id": 5, "level": 1, "nid": "ask-5", "open": "ask:5", "say": "고치려 해요"}, time.time())
 assert P._curl("ab" * 32, "sandbox", note) == (200, "")
 h = seen["head"]
-assert seen["path"] == "/3/device/" + "ab" * 32 and h["authorization"].startswith("bearer ey") and h["apns-topic"] == "app.plop.app"
+assert seen["path"] == "/3/device/" + "ab" * 32 and h["authorization"].startswith("bearer ey") and h["apns-topic"] == "app.sungdong.hub"
 assert h["apns-push-type"] == "alert" and h["apns-priority"] == "10" and h["apns-collapse-id"] == "ask-5"
 assert seen["body"]["aps"]["alert"]["title"] == "내 차례예요" and seen["body"]["askID"] == 5
 assert P._curl("00" * 32, "sandbox", note) == (400, "BadDeviceToken")

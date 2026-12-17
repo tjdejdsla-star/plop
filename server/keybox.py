@@ -168,6 +168,8 @@ def locked_since():
 # ---- 바깥에서 쓰는 것
 def check_name(name):
     name = str(name or "").strip()
+    if name.lower().startswith("plop.direct."):
+        raise KeyboxError("플롭 직접 연결용 이름은 일반 키로 쓸 수 없어요.")
     if not NAME_RE.match(name):
         raise KeyboxError("키 이름은 영문·숫자·.-_ 로 40자 안에서 지어 주세요.")
     return name
@@ -205,7 +207,7 @@ def guess_auth(hosts):
 
 
 def has(name):
-    return isinstance(_load().get(str(name or "")), dict)
+    return not str(name or "").lower().startswith("plop.direct.") and isinstance(_load().get(str(name or "")), dict)
 
 
 def put(name, value, hosts=None, src="manual"):
@@ -218,6 +220,7 @@ def put(name, value, hosts=None, src="manual"):
         now = time.time()
         hs = _hosts(hosts) if hosts is not None else old.get("hosts", [])
         row = dict(old)
+        row.pop("tested", None)   # 958-1211 새 값이면 다시 시험
         row.update({"last4": value[-4:], "from": src, "added": old.get("added", now), "changed": now,
                     "used": old.get("used"), "uses": int(old.get("uses") or 0), "hosts": hs})
         row.setdefault("auth", guess_auth(hs))
@@ -316,7 +319,8 @@ def _row(name, r):
     return {"name": name, "last4": r.get("last4") or "", "from": r.get("from") or "manual",
             "added": r.get("added"), "used": r.get("used"), "uses": int(r.get("uses") or 0),
             "hosts": list(r.get("hosts") or []), "auth": r.get("auth") or guess_auth(r.get("hosts")),
-            "ask": r.get("ask") or "job", "limit": int(r.get("limit") or 0), "old_file": bool(_old_path(name))}
+            "ask": r.get("ask") or "job", "limit": int(r.get("limit") or 0), "old_file": bool(_old_path(name)),
+            "tested": r.get("tested")}   # 958-1211
 
 
 def _old_path(name):
@@ -390,7 +394,7 @@ def plain_copies():
         for f in sorted(os.listdir(docs)):
             if f.startswith("단축어-열쇠."):
                 out.append({"path": os.path.join(docs, f), "name": f, "safe": "shortcut.key" in kept,
-                            "why": "단축어 열쇠를 사람이 보려고 둔 사본"})
+                            "why": "단축어 키를 사람이 보려고 둔 사본"})
     except OSError:
         pass
     return out

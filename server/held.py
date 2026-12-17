@@ -2,7 +2,7 @@
 """한도·꺼짐 동안 온 말을 받아 두었다가, 풀리면 한 번 정리해서 차례로 나눈다 (플롭-481, 2026-12-07).
 
 사용자(12-06): "한도에 찼을때 온 링크와, 요청들을 한도가 풀렸을때 바로 받는것이 아니고, 모두 정리하고 순서에 맡게 분배해야해.
-그리고 동작하지 않는동안의 요청들을 어떻게 저장해둘지도 고민해봐야해."  기획: 작업실/drafts/플롭-481-한도대기-정리분배-기획.md
+그리고 동작하지 않는동안의 요청들을 어떻게 저장해둘지도 고민해봐야해."  기획: _AI작업실/drafts/플롭-481-한도대기-정리분배-기획.md
 겪은 일: 21:04 유튜브 링크는 한도로 실패 줄, 바로 뒤 "이 영상에서 … 제안해"는 다른 AI 가 링크 없이 받아 엉뚱한 일(#480)을 만들었고,
 2시간 46분 뒤 링크만 talkretry 로 따로 메모가 됐다.
 
@@ -646,18 +646,47 @@ def install(srv):
         return {"ok": True, "items": listing(store)}
 
     def r_capture_held(self, qs):
-        b = self.body()
-        items = [x for x in (b.get("items") or []) if isinstance(x, dict) and str(x.get("text") or "").strip()][:50]
-        if not items:
-            raise Bad(400, "items 에 받아 둘 글이 없어요.")
+        b = self.body(srv.MAX_UPLOAD)
+        raw = b.get("items")
+        if not isinstance(raw, list) or not 1 <= len(raw) <= 50:
+            raise Bad(400, "글은 한 번에 1개부터 50개까지 보낼 수 있어요.")
         src = str(b.get("src") or "phone")[:20]
-        if len(items) == 1:   # 하나뿐이면 정리할 것이 없다: 평소처럼 바로
-            return worker.capture(str(items[0]["text"])[:8000], src, "auto")
-        n = 0
-        for x in sorted(items, key=lambda x: float(x.get("at") or 0)):
-            if offline(worker, str(x["text"])[:8000], src, x.get("at") or time.time(), force=True):
-                n += 1
-        return {"ok": True, "held": n, "wait": count(store)}
+        numbered = any(isinstance(x, dict) and "rid" in x for x in raw)
+        items, seen = [], set()
+        for x in raw:
+            if not isinstance(x, dict) or not isinstance(x.get("text"), str) or not x["text"].strip():
+                raise Bad(400, "비어 있는 글이 있어요.")
+            rid = x.get("rid")
+            if numbered:
+                if not isinstance(rid, str) or not srv.RID.fullmatch(rid) or rid in seen:
+                    raise Bad(400, "맡아 둔 글마다 서로 다른 보내기 번호가 필요해요.")
+                seen.add(rid)
+            try:
+                at = float(x.get("at") or 0)
+                if not 0 <= at < 1e12:
+                    raise ValueError()
+            except (TypeError, ValueError, OverflowError):
+                raise Bad(400, "글을 쓴 시각을 확인해 주세요.")
+            items.append((at, x["text"], rid))
+        if len(items) == 1 and not numbered:
+            return worker.capture(items[0][1], src, "auto")
 
+        def accept(text, at):
+            if not offline(worker, text, src, at or time.time(), force=True):
+                raise RuntimeError("offline receipt not confirmed")
+            return {"held": True}
+
+        accepted = []
+        for at, text, rid in sorted(items, key=lambda it: it[0]):
+            if numbered:
+                # 다음 연결에서 꾸러미 구성이 달라져도 글마다 원래 번호로 확인한다.
+                srv.SENT.run(rid, {"held": text, "at": at, "src": src}, lambda: accept(text, at))
+                accepted.append(rid)
+            elif offline(worker, text, src, at or time.time(), force=True):
+                accepted.append(None)
+        result = {"ok": True, "held": len(accepted), "wait": count(store)}
+        if numbered:
+            result["accepted"] = accepted
+        return result
     srv.ROUTES[:0] = [(r"/held", "GET", r_list), (r"/held/(\d+)", "POST", r_act), (r"/capture/held", "POST", r_capture_held)]
     threading.Thread(target=loop, args=(worker,), daemon=True, name="held").start()

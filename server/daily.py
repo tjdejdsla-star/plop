@@ -101,7 +101,7 @@ def text(d):
     w = d["wait"]
     if d["n_wait"] or w["open"]:
         out += ["", "기다리는 것"]
-        for key, name in (("asks", "확인 카드"), ("mine", "내가 할 일"), ("failed", "멈춘 일")):
+        for key, name in (("asks", "확인 카드"), ("mine", "확인할 것"), ("failed", "멈춘 일")):
             if w[key]:
                 out.append("- %s %d개: %s" % (name, len(w[key]), ", ".join(w[key][:3]) + (" 외" if len(w[key]) > 3 else "")))
         if w["agents"]:
@@ -180,7 +180,7 @@ def page(d):
     out.append("</section>")
     if d["n_wait"] or w["open"]:
         out.append("<section><h2>기다리는 것</h2>")
-        for key, name in (("asks", "확인 카드"), ("mine", "내가 할 일"), ("failed", "멈춘 일")):
+        for key, name in (("asks", "확인 카드"), ("mine", "확인할 것"), ("failed", "멈춘 일")):
             for t in w[key]:
                 out.append('<div class="row wide"><span class="t">%s</span><span>%s</span></div>' % (name, e(t)))
         if w["agents"]:

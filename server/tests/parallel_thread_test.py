@@ -53,15 +53,15 @@ check("서버 재시작 시 이미 소진된 Claude 는 바로 cool 에 등록�
 # 충돌 구역 판정
 j_fix_code = {"id": 1, "body": "[플롭 고치기] 버튼 고쳐 줘", "need": "code", "topic": "플롭"}
 j_fix_think = {"id": 2, "body": "[플롭 고치기] 구조 고민해 줘", "need": "think", "topic": "플롭"}
-j_mysite_code = {"id": 3, "body": "MySite 색 고치기", "need": "code", "topic": "MySite"}
-j_mysite_write = {"id": 4, "body": "MySite 안내문 쓰기", "need": "write", "topic": "MySite"}
-j_school = {"id": 5, "body": "오늘 할 일 확인", "need": "files", "topic": "회사 일"}
+j_shop_code = {"id": 3, "body": "SHOP 색 고치기", "need": "code", "topic": "SHOP"}
+j_shop_write = {"id": 4, "body": "SHOP 안내문 쓰기", "need": "write", "topic": "SHOP"}
+j_school = {"id": 5, "body": "오늘 할 일 확인", "need": "files", "topic": "회사 업무"}
 j_mission = {"id": 6, "body": "[플롭 고치기] 하위 미션", "need": "code", "topic": "플롭", "parent": 99, "kind": "mission"}
 
 check("플롭 코드 수정 일은 플롭 구역으로 묶인다 (plopfix-334: 어림이 안 되면 전체)", w._code_scope(j_fix_code) == ("plop",))
 check("플롭 프로젝트여도 생각·검토(think)는 코드 잠금이 없다", w._code_scope(j_fix_think) is None)
-check("다른 프로젝트 코드 수정은 해당 프로젝트 구역으로 나뉜다", w._code_scope(j_mysite_code) == ("code:mysite",))
-check("글쓰기·파일 확인은 코드 잠금이 없다", w._code_scope(j_mysite_write) is None and w._code_scope(j_school) is None)
+check("다른 프로젝트 코드 수정은 해당 프로젝트 구역으로 나뉜다", w._code_scope(j_shop_code) == ("code:shop",))
+check("글쓰기·파일 확인은 코드 잠금이 없다", w._code_scope(j_shop_write) is None and w._code_scope(j_school) is None)
 check("하위 미션은 코드 잠금 대신 after 로 관리한다", w._code_scope(j_mission) is None)
 
 
@@ -71,7 +71,7 @@ tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub313s-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
-os.makedirs(tmp + "/plop/작업실")
+os.makedirs(tmp + "/Work/_AI작업실")
 os.makedirs(tmp + "/data")
 
 
@@ -104,6 +104,7 @@ cfg = {
     "parallel": 10,
     "ram_gate": False,
     "self_restart": False,
+    "app_src": tmp + "/hub-ios",   # tests1-1210 앱 원본 자리를 시험 안에(.install-hold 없음: 플롭 고치기 둘이 앱 자리에서 겹친다). 진짜 hub-ios 의 .install-hold 유무로 갈리던 것
 }
 json.dump(cfg, open(tmp + "/data/config.json", "w"), ensure_ascii=False)
 
@@ -167,9 +168,9 @@ srv.stdout.readline()
 try:
     # 2a. 서로 다른 스레드 3개: Claude 주간 100% 여도 Gemini 로 3개가 동시에 돈다!
     call("/worker", {"action": "pause"})
-    a = call("/capture", {"text": "천천히 수업 자료 가 정리하기", "mode": "task"})[1]["parts"][0]["id"]
-    b = call("/capture", {"text": "천천히 수업 자료 나 정리하기", "mode": "task"})[1]["parts"][0]["id"]
-    c = call("/capture", {"text": "천천히 수업 자료 다 정리하기", "mode": "task"})[1]["parts"][0]["id"]
+    a = call("/capture", {"text": "천천히 모임 자료 가 정리하기", "mode": "task"})[1]["parts"][0]["id"]
+    b = call("/capture", {"text": "천천히 모임 자료 나 정리하기", "mode": "task"})[1]["parts"][0]["id"]
+    c = call("/capture", {"text": "천천히 모임 자료 다 정리하기", "mode": "task"})[1]["parts"][0]["id"]
     check("세 일이 모두 줄에 선다", wait_for(lambda: all(job(i)["status"] == "queued" for i in (a, b, c))))
     call("/worker", {"action": "resume"})
     both3 = wait_for(lambda: [job(i)["status"] for i in (a, b, c)].count("running") == 3, 15)
@@ -201,17 +202,17 @@ try:
     check("같은 스레드 대기 까닭이 화면 데이터에 실린다", got and "같은 스레드" in (got[1].get("wait_why") or ""), got[1] if got else None)
     check("앞 일이 끝나면 같은 스레드 뒤 일도 이어서 끝난다", wait_for(lambda: all(job(i)["status"] == "done" for i in (t1_a, t1_b, t2_a)), 35))
 
-    # 2c. 플롭 코드 고치기 2개 + 플롭 검토(think) 1개 + 다른 프로젝트 코드(MySite) 1개
+    # 2c. 플롭 코드 고치기 2개 + 플롭 검토(think) 1개 + 다른 프로젝트 코드(SHOP) 1개
     call("/worker", {"action": "pause"})
     f1 = call("/capture", {"text": "천천히 need=code 플롭 단추 고치기", "mode": "task"})[1]["parts"][0]["id"]
     f2 = call("/capture", {"text": "천천히 need=code 플롭 색깔 고치기", "mode": "task"})[1]["parts"][0]["id"]
     ft = call("/capture", {"text": "천천히 need=think 플롭 구조 고민하기", "mode": "task"})[1]["parts"][0]["id"]
-    sc = call("/capture", {"text": "천천히 need=code MySite 목록 고치기", "mode": "task"})[1]["parts"][0]["id"]
+    sc = call("/capture", {"text": "천천히 need=code SHOP 목록 고치기", "mode": "task"})[1]["parts"][0]["id"]
     check("충돌 시험 4개가 줄에 선다", wait_for(lambda: all(job(i)["status"] == "queued" for i in (f1, f2, ft, sc))))
-    # f1, f2, ft 는 플롭 고치기([플롭 고치기] 태그), sc 는 MySite 프로젝트 코드로 지정
+    # f1, f2, ft 는 플롭 고치기([플롭 고치기] 태그), sc 는 SHOP 프로젝트 코드로 지정
     db_exec("UPDATE jobs SET body='[플롭 고치기] ' || body, topic='플롭', need='code' WHERE id IN (?,?)", (f1, f2))
     db_exec("UPDATE jobs SET body='[플롭 고치기] ' || body, topic='플롭', need='think' WHERE id=?", (ft,))
-    db_exec("UPDATE jobs SET topic='MySite', need='code' WHERE id=?", (sc,))
+    db_exec("UPDATE jobs SET topic='SHOP', need='code' WHERE id=?", (sc,))
     call("/worker", {"action": "resume"})
 
     def code_split():
@@ -220,7 +221,7 @@ try:
             return s1, s2, st_, ss
         return None
     got2 = wait_for(code_split, 15)
-    check("플롭 코드 1개 + 플롭 검토(think) + MySite 코드는 동시에 돌고, 둘째 플롭 코드(f2)만 기다린다", got2 is not None,
+    check("플롭 코드 1개 + 플롭 검토(think) + SHOP 코드는 동시에 돌고, 둘째 플롭 코드(f2)만 기다린다", got2 is not None,
           [(job(i)["status"], job(i).get("wait_why")) for i in (f1, f2, ft, sc)])
     check("plop 코드 대기 까닭이 'plop 고치는 앞 일이 끝나면 시작' 으로 보인다",
           got2 and "plop 고치는" in (got2[1].get("wait_why") or ""), got2[1] if got2 else None)   # tests1-1210 낱말 바뀜

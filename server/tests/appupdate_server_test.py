@@ -4,7 +4,7 @@ import json, os, subprocess, sys, tempfile, time, urllib.request
 os.environ.setdefault("HUB_RAM_GATE", "0")
 HUB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 tmp = tempfile.mkdtemp(prefix="hubupd-")
-os.makedirs(tmp + "/plop/작업실"); os.makedirs(tmp + "/data")
+os.makedirs(tmp + "/Work/_AI작업실"); os.makedirs(tmp + "/data")
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), PYTHONDONTWRITEBYTECODE="1")

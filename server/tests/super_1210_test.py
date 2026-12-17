@@ -17,7 +17,7 @@ env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(P
            FAKE_SLOW="1", PYTHONDONTWRITEBYTECODE="1", HUB_PROBE="0")
 for k in ("HUB_PARALLEL", "PLOP_INSIDE", "HUB_SUPER"):
     env.pop(k, None)
-os.makedirs(WORK + "/작업실")
+os.makedirs(WORK + "/_AI작업실")
 os.makedirs(tmp + "/data")
 with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' % (sys.executable, HERE))
@@ -82,11 +82,11 @@ try:
     check("일 화면에 쓴 횟수와 곳이 보인다", su.get("count") == 2 and any("elsewhere" in x.get("where", "") for x in su.get("places", [])))
 
     print("3. 울트라는 무엇이든 통과하고, 고치기·지우기 전 사본을 남긴다 (perm-1210)")
-    os.makedirs(WORK + "/작업실/tmp", exist_ok=True)
-    open(WORK + "/작업실/tmp/keep.txt", "w").write("keep")
+    os.makedirs(WORK + "/_AI작업실/tmp", exist_ok=True)
+    open(WORK + "/_AI작업실/tmp/keep.txt", "w").write("keep")
     r = ask(jid, "Read", {"file_path": WORK + "/.env"})
     check("비밀 파일도 통과", r.get("status") == "allowed")
-    r = ask(jid, "Bash", {"command": "rm -rf " + WORK + "/작업실/tmp"})
+    r = ask(jid, "Bash", {"command": "rm -rf " + WORK + "/_AI작업실/tmp"})
     check("지우기도 통과", r.get("status") == "allowed")
     bk = os.path.join(tmp, "data", "super", "backup")
     check("지우기 전 사본이 남는다", any("keep.txt" in fs for _, _, fs in os.walk(bk)))

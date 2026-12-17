@@ -430,6 +430,94 @@ def save(store, id_, text, base_ver=None):
 
 
 # ------------------------------------------------------------ 서버
+
+# ------------------------------------------------------------ auto3-1211(387) 겹친 기억 정리
+TIDY_AT = 60      # 기억이 이만큼 넘고 겹친 것이 있으면 정리를 권한다(state.memory_tidy)
+_tidy_cache = {"at": 0, "v": None}
+
+
+def _ikey(it):
+    return (it.get("id"), it.get("text"), it.get("at"))
+
+
+def tidy_plan(store, keys=False):
+    """나.md 기억에서 거의 같은 줄(같은 종류)을 묶는다. 고정·최근·긴 줄을 남긴다. → {n, groups:[{keep, drop:[…]}], suggest, say}"""
+    import aboutme
+    d = aboutme._load(store)
+    items = d.get("items") or []
+    groups, used = [], set()
+    for i, a in enumerate(items):
+        if i in used:
+            continue
+        na = aboutme._norm(a["text"])
+        same = [j for j in range(i + 1, len(items)) if j not in used and (items[j].get("kind") or "etc") == (a.get("kind") or "etc")
+                and (_close(na, aboutme._norm(items[j]["text"])) or aboutme._same_frame(a["text"], items[j]["text"]))]
+        if not same:
+            continue
+        grp = [i] + same
+        keep = max(grp, key=lambda k: (bool(items[k].get("pin")), items[k].get("at") or 0, len(items[k]["text"])))
+        used.update(grp)
+        gone = [k for k in grp if k != keep and not items[k].get("pin")]
+        groups.append({"keep": items[keep]["text"], "drop": [items[k]["text"] for k in gone], "_keys": [_ikey(items[k]) for k in gone]})
+    groups = [g for g in groups if g["drop"]]
+    n = len(items)
+    if not keys:
+        for g in groups:
+            g.pop("_keys", None)
+    return {"n": n, "groups": groups, "suggest": bool(groups) and n >= TIDY_AT,
+            "say": ("겹치는 기억 %d묶음을 하나씩으로 합칠 수 있어요." % len(groups)) if groups else "겹치는 기억이 없어요."}
+
+
+def tidy_apply(store):
+    import aboutme
+    with aboutme._lock:
+        plan = tidy_plan(store, keys=True)
+        drop = {k for g in plan["groups"] for k in g["_keys"]}
+        if not drop:
+            return {"ok": True, "dropped": 0, "say": plan["say"]}
+        d = aboutme._load(store)
+        batch = time.time()
+        keep, gone = [], []
+        for it in d["items"]:
+            if _ikey(it) in drop and not it.get("pin"):
+                gone.append(dict(it, gone=batch, by="tidy", batch=batch))
+            else:
+                keep.append(it)
+        d["items"], d["trash"] = keep, d["trash"] + gone
+        aboutme._save(store, d)
+    _tidy_cache["v"] = None
+    return {"ok": True, "dropped": len(gone), "say": "겹치는 기억 %d줄을 합쳤어요. 되돌리기로 한 번에 돌려요." % len(gone)}
+
+
+def tidy_undo(store):
+    """마지막 정리에서 뺀 줄을 모두 되살린다(비슷한 줄이 남아 있어도)."""
+    import aboutme
+    with aboutme._lock:
+        d = aboutme._load(store)
+        bs = [t.get("batch") for t in d["trash"] if t.get("by") == "tidy" and t.get("batch")]
+        back = []
+        if bs:
+            last = max(bs)
+            back = [t for t in d["trash"] if t.get("by") == "tidy" and t.get("batch") == last]
+            d["trash"] = [t for t in d["trash"] if t not in back]
+            d["items"] += [{k: v for k, v in t.items() if k not in ("gone", "by", "batch")} for t in back]
+            aboutme._save(store, d)
+    _tidy_cache["v"] = None
+    return {"ok": True, "back": len(back), "say": ("%d줄을 되돌렸어요." % len(back)) if back else "되돌릴 정리가 없어요."}
+
+
+def tidy_hint(store):
+    now = time.time()
+    if _tidy_cache["v"] is None or now - _tidy_cache["at"] > 600:
+        try:
+            p = tidy_plan(store)
+            _tidy_cache.update(at=now, v={"n": p["n"], "groups": len(p["groups"]), "say": p["say"]} if p["suggest"] else {})
+        except Exception as _oops_e:
+            oops.note(_oops_e)
+            _tidy_cache.update(at=now, v={})
+    return _tidy_cache["v"] or None
+
+
 def install(srv):
     store = srv.STORE
     Bad = srv.Bad
@@ -456,5 +544,16 @@ def install(srv):
         except ValueError as e:
             raise Bad(400, str(e))
 
+    def state_tidy(out, *a, **k):   # auto3-1211(387)
+        if isinstance(out, dict):
+            h = tidy_hint(store)
+            if h:
+                out["memory_tidy"] = h
+        return out
+    import hooks
+    hooks.post(store, "state", state_tidy, by="memsheet")
+    srv.ROUTES += [(r"/memory/tidy", "GET", lambda h, qs, *a: tidy_plan(store)),
+                   (r"/memory/tidy", "POST", lambda h, qs, *a: tidy_apply(store) if (h.body() or {}).get("apply") is True else tidy_plan(store)),
+                   (r"/memory/tidy/undo", "POST", lambda h, qs, *a: (h.body(), tidy_undo(store))[1])]
     srv.ROUTES += [(r"/memory", "GET", r_list), (r"/memory/(me|p-[0-9a-f]{10})", "GET", r_one),
                    (r"/memory/(me|p-[0-9a-f]{10})", "POST", r_save)]

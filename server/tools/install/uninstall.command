@@ -20,6 +20,13 @@ say "plop 을 지울게요."
 # plop 을 다시 켜도 이어 가도록 따로 돌던 AI 일도 멈춤
 /usr/bin/pkill -f "$ROOT/data/run/" >/dev/null 2>&1 && say "  돌던 AI 일을 멈췄어요."
 /usr/bin/pkill -f "$ROOT/app/" >/dev/null 2>&1
+# purge1-1211: Claude·Codex 설정에 넣어 둔 'plop 으로 권한 묻기' 고리를 뺀다(plop 이 넣은 줄만, 나머지 설정은 그대로)
+if [ -f "$ROOT/app/tools/ai_hook.py" ]; then
+  for ai in claude codex; do
+    /usr/bin/python3 "$ROOT/app/tools/ai_hook.py" status "$ai" >/dev/null 2>&1 && \
+      /usr/bin/python3 "$ROOT/app/tools/ai_hook.py" uninstall "$ai" 2>/dev/null | sed 's/^/  /'
+  done
+fi
 to_trash "$PLIST"
 to_trash "$ROOT/app"
 to_trash "$ROOT/logs"
@@ -29,11 +36,11 @@ if want PLOP_DEL_DATA "설정과 기록(대화·일 기록)도 지울까요?"; t
 else
   say "  설정과 기록은 남겼어요: $ROOT/data (다시 설치하면 이어서 써요)"
 fi
-if want PLOP_DEL_KEYS "맡겨 둔 AI 키도 Mac 열쇠고리에서 지울까요?"; then
+if want PLOP_DEL_KEYS "맡겨 둔 AI 키도 Mac 키체인에서 지울까요?"; then
   n=0
   while /usr/bin/security delete-generic-password -s plop.keybox >/dev/null 2>&1; do n=$((n+1)); done
-  say "  열쇠고리에서 키 ${n}개를 지웠어요."
+  say "  키체인에서 키 ${n}개를 지웠어요."
 else
-  say "  키는 열쇠고리에 남겼어요('키체인 접근' 앱에서 plop 으로 찾을 수 있어요)."
+  say "  키는 키체인에 남겼어요('키체인 접근' 앱에서 plop 으로 찾을 수 있어요)."
 fi
 say "다 됐어요. 작업 폴더(${PLOP_WORK:-~/plop})의 결과물은 그대로예요."

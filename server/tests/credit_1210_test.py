@@ -126,7 +126,7 @@ def run(jid, cands):
 
 A = FEng("claude_api", "Claude API", ["billing"], auth="key")
 B = FEng("claude", "Claude", ["done"])
-j1 = st.add_job(None, "우리 학교 급식 알려 줘", "급식 알려 주기", "작업실", [{"t": "일 하기", "s": "w"}], status="queued")
+j1 = st.add_job(None, "숭의여중 날씨 알려 줘", "날씨 알려 주기", "작업실", [{"t": "일 하기", "s": "w"}], status="queued")
 t0 = time.time()
 jj = run(j1, [(A, "opus"), (B, "opus")])
 check("Claude API 잔액 없음 → 구독 Claude 가 이어서 끝냄", jj["status"] == "done" and B.calls, jj)

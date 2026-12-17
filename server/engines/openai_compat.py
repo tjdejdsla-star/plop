@@ -53,7 +53,7 @@ class OpenAIRun(Run):
             pass
 
     # ---- 한 번 부르기 (글자가 오는 대로 조각을 낸다)
-    def _post(self, body):
+    def _post(self, body, deadline=None):
         e = self.engine
         headers = {"Content-Type": "application/json", "Accept": "text/event-stream",
                    "X-LLM-Client": str(e.conf.get("client_name") or "plop")}   # 모델 문지기 같은 중계가 누가 불렀는지 기록에 남기게
@@ -61,9 +61,12 @@ class OpenAIRun(Run):
         if key:
             headers["Authorization"] = "Bearer " + key
         req = urllib.request.Request(e.base + "/chat/completions", data=json.dumps(body).encode("utf-8"), headers=headers)
-        return urllib.request.urlopen(req, timeout=float(e.conf.get("read_timeout", 600)))
+        read_to = float(e.conf.get("read_timeout", 600))
+        if deadline is not None:
+            read_to = min(read_to, max(1.0, deadline - time.time()))
+        return urllib.request.urlopen(req, timeout=read_to)
 
-    def _turn(self, messages, tools, usage):
+    def _turn(self, messages, tools, usage, deadline=None):
         """(글, 도구 부름 목록, 조각 사건들) 을 만든다. 서버가 옵션을 싫어하면 하나씩 빼고 다시 해 본다."""
         body = {"model": self.req.model or self.engine.conf.get("model") or "", "messages": messages, "stream": True,
                 "stream_options": {"include_usage": True}}
@@ -77,7 +80,7 @@ class OpenAIRun(Run):
         tried = []
         while True:
             try:
-                self.resp = self._post(body)
+                self.resp = self._post(body, deadline=deadline)
                 break
             except urllib.error.HTTPError as err:
                 detail = err.read().decode("utf-8", "replace")[:400]
@@ -93,7 +96,7 @@ class OpenAIRun(Run):
                 raise RuntimeError("HTTP %s %s" % (err.code, detail))
         text, calls = "", {}
         for raw in self.resp:
-            if self.stop.is_set():
+            if self.stop.is_set() or (deadline is not None and time.time() > deadline):
                 break
             line = raw.decode("utf-8", "replace").strip()
             if not line.startswith("data:"):
@@ -156,11 +159,14 @@ class OpenAIRun(Run):
                 text, calls = "", []
                 if turn:
                     yield {"t": "gap"}
-                for kind, val in self._turn(messages, None if self.no_tools else tools, usage):
+                for kind, val in self._turn(messages, None if self.no_tools else tools, usage, deadline=deadline):
                     if kind == "delta":
                         yield {"t": "delta", "text": val}
                     else:
                         text, calls = val
+                if time.time() > deadline:
+                    fail, sub = "timeout", "deadline"
+                    break
                 yield {"t": "log", "line": "assistant text%s" % "".join(",tool_use:" + c["name"] for c in calls)}
                 if text:
                     yield {"t": "text", "text": text}
@@ -177,14 +183,18 @@ class OpenAIRun(Run):
                         args = json.loads(c["args"] or "{}")
                     except ValueError:
                         args = {}
-                    yield {"t": "tool", "name": c["name"], "input": args}
+                    cid = c["id"] or "call_%d" % i
+                    yield {"t": "tool", "id": cid, "name": c["name"], "input": args}
                     out = box.call(c["name"], args if isinstance(args, dict) else {})
-                    yield {"t": "tool_result", "text": out[:2000]}
-                    messages.append({"role": "tool", "tool_call_id": c["id"] or "call_%d" % i, "content": out})
+                    is_err = isinstance(out, str) and (out.startswith("오류:") or out.startswith("거절:") or out.startswith("Error:"))
+                    yield {"t": "tool_result", "id": cid, "is_error": is_err, "text": out[:2000]}
+                    messages.append({"role": "tool", "tool_call_id": cid, "content": out})
             else:
                 fail, sub = "other", "max_turns"
         except (urllib.error.URLError, socket.timeout, ConnectionError, OSError) as err:
-            fail, sub = "down", type(err).__name__
+            is_to = isinstance(err, (socket.timeout, TimeoutError)) or time.time() >= deadline - 0.5
+            fail = "timeout" if is_to else "down"
+            sub = type(err).__name__
             final = str(err)[:300]
         except RuntimeError as err:
             sub = "http"
@@ -201,7 +211,7 @@ class OpenAIRun(Run):
 class OpenAICompat(Engine):
     type = "openai"
     label = "로컬 모델"
-    login_hint = "설정의 열쇠(key_env 또는 key_file)를 확인해 주세요."
+    login_hint = "설정의 키(key_env 또는 key_file)를 확인해 주세요."
 
     def __init__(self, name, conf):
         super().__init__(name, conf)

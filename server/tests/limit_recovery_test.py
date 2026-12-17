@@ -13,7 +13,7 @@ HERE = os.path.dirname(T)
 sys.path.insert(0, HERE)
 
 tmp = tempfile.mkdtemp(prefix="hub460-")
-os.makedirs(tmp + "/plop/작업실/drafts")
+os.makedirs(tmp + "/Work/_AI작업실/drafts")
 os.makedirs(tmp + "/data")
 
 # 가짜 로컬(OpenAI 호환) 서버: 로컬 모델(Gemma)이 켜져 있는 상황을 재현
@@ -121,7 +121,7 @@ ok(len(local_calls) == local_before + 1 and rp["done"] == 1 and rp["failed"] == 
 
 # talkretry._ready(): 유료 AI 가 모두 쿨다운 중이고 로컬만 있으면 False 여야 한다 (미리 소모 방지!)
 ok(talkretry._ready(w, link_q) is False, "유료 AI 쿨다운 중 로컬만 남았을 때 talkretry._ready 는 False")
-ok(talkretry._ready(w, "mysite UI 재제작") is False, "일반 보류 요청도 유료 AI 쿨다운 중엔 로컬로 소모하지 않음")
+ok(talkretry._ready(w, "shop UI 재제작") is False, "일반 보류 요청도 유료 AI 쿨다운 중엔 로컬로 소모하지 않음")
 
 # ---- 2) 50시간 전(36시간 초과, 7일 이내)의 한도 실패 + 첨부(att) 복원 + reply_to 동시 요청 매칭
 old_at = now - 50 * 3600

@@ -62,10 +62,10 @@ check("쓰는 중에는 이름만", st.q("SELECT text FROM talk WHERE id=?", (t1
 st.set_talk(t1, "플롭이 다 썼어.", done=True)
 check("다 쓰면 말끝까지", st.q("SELECT text FROM talk WHERE id=?", (t1,))[0]["text"] == "plop 이 다 썼어요.")
 m1 = st.msg_send("plop", "플롭 아이폰 앱 에 새 판을 넣었다.")
-m2 = st.msg_send("classroom", "학교 있는 동안 비 소식 없음")
+m2 = st.msg_send("meeting", "회사 있는 동안 비 소식 없음")
 msgs = {r["id"]: r["text"] for r in st.q("SELECT id, text FROM msgs")}
 check("plop 알림은 해요체", msgs[m1] == "plop 아이폰 앱에 새 판을 넣었어요.", msgs[m1])
-check("바깥 에이전트 글은 말끝 그대로", msgs[m2] == "학교 있는 동안 비 소식 없음", msgs[m2])
+check("바깥 에이전트 글은 말끝 그대로", msgs[m2] == "회사 있는 동안 비 소식 없음", msgs[m2])
 
 print("5. 다시 켜기 알림")
 import worker, config  # noqa: E402

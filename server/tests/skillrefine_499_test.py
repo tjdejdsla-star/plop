@@ -80,7 +80,7 @@ s_unrel = SR.register_skill(
     st,
     "식단표 관리",
     "주간 식단과 장보기 목록을 정리한다",
-    "일주일 아침·점심·저녁 급식 식단표와 재료별 마트 장보기 목록을 만든다.",
+    "일주일 아침·점심·저녁 날씨 식단표와 재료별 마트 장보기 목록을 만든다.",
 )
 check("유사도 낮은 무관 스킬은 이름·설명 그대로 유지",
       not s_unrel["collided"] and s_unrel["name"] == "식단표 관리" and s_unrel["closest"] is None and "맡지 않는 일:" not in s_unrel["desc"],
@@ -99,12 +99,12 @@ check("원본 기록 분리 저장: 2번째 스킬의 raw_desc 에 제외 구문
 check("3번째 스킬 제외 목록에 앞선 이웃(최대 3개) 반영", "맡지 않는 일:" in s4["desc"] and len(s4["excludes"]) <= 3 and len(s4["excludes"]) >= 2, s4)
 
 print("2. 머리 낱말 충돌 규칙(한국어 2글자 이상 / 영문 4글자 이상)과 이중 한정어·길이 상한")
-h_ko = [{"name": "수업 자료", "raw_name": "수업 자료", "raw_desc": "미술 감상 활동지와 명화 도판 제작", "body": "중학교 미술 감상 활동지와 모둠 토의 질문지를 제작한다."}]
-r_head = SR.refine("수업 평가", "학생 수업 평가 기준을 만든다", "수행평가 채점 루브릭과 서술형 배점표를 작성한다.", existing=h_ko)
-check("한국어 첫 낱말('수업') 충돌 시 한정어 부착", r_head["collided"] and r_head["name"].startswith("수업 평가 (") and r_head["qualifier"] in ("수행평가", "채점", "루브릭"), r_head)
+h_ko = [{"name": "모임 자료", "raw_name": "모임 자료", "raw_desc": "음악 감상 안내서와 영화 도판 제작", "body": "동호회 음악 감상 안내서와 모둠 토의 질문지를 제작한다."}]
+r_head = SR.refine("모임 평가", "회원 모임 평가 기준을 만든다", "보고서 채점 루브릭과 서술형 배점표를 작성한다.", existing=h_ko)
+check("한국어 첫 낱말('모임') 충돌 시 한정어 부착", r_head["collided"] and r_head["name"].startswith("모임 평가 (") and r_head["qualifier"] in ("보고서", "채점", "루브릭"), r_head)
 
-r_already = SR.refine("수업 평가 (루브릭)", "서술형 배점표 작성", "수행평가 채점 루브릭 작성", existing=h_ko)
-check("이미 괄호 한정어가 있고 동명이 아니면 이중 괄호 없음", r_already["name"] == "수업 평가 (루브릭)", r_already)
+r_already = SR.refine("모임 평가 (루브릭)", "서술형 배점표 작성", "보고서 채점 루브릭 작성", existing=h_ko)
+check("이미 괄호 한정어가 있고 동명이 아니면 이중 괄호 없음", r_already["name"] == "모임 평가 (루브릭)", r_already)
 
 h_en = [
     {"name": "pdf-merge", "raw_name": "pdf-merge", "raw_desc": "Merge multiple PDF documents into one file", "body": "Combines PDF pages in order with bookmarks."},
@@ -118,7 +118,7 @@ r_en_exact = SR.refine("paper-writing", "Draft academic papers", "Biology micros
 check("영문 slug 동명 충돌 시 하이픈 한정어 부착", r_en_exact["collided"] and r_en_exact["name"].startswith("paper-writing-"), r_en_exact)
 
 # 이미 '맡지 않는 일:' 이 들어 있는 설명도 중복 표기되지 않음(유사도 있는 관련 스킬)
-r_nodup = SR.refine("감상문 피드백", "미술 감상 활동지 피드백. 맡지 않는 일: 명화 도판 제작", "중학교 미술 감상문 첨삭과 표현 조언 작성", existing=h_ko)
+r_nodup = SR.refine("독후감 피드백", "음악 감상 안내서 피드백. 맡지 않는 일: 영화 도판 제작", "동호회 음악 독후감 첨삭과 표현 조언 작성", existing=h_ko)
 check("'맡지 않는 일:' 중복 표기 없음", r_nodup["desc"].count("맡지 않는 일:") == 1, r_nodup)
 
 # 검토 2: 영어 2글자 허사(is·or·in·as 등) 때문에 무관한 'morning' 이 붙지 않는지 확인
@@ -179,41 +179,41 @@ check("CLI apply: 새 스킬 본문과 기존 스킬 파일은 한 글자도 안
 
 print("4. dispatch.py 프로젝트 자동 정제")
 D.ensure(st)
-p1 = D.add_project(st, "MySite", "학생 작품 웹 전시 사이트 운영", body="학생 미술 작품 온라인 전시, 웹 갤러리, 교사 관리 페이지 운영")
-check("첫 프로젝트는 이름·설명 그대로", p1["name"] == "MySite" and p1["about"] == "학생 작품 웹 전시 사이트 운영", p1)
+p1 = D.add_project(st, "SHOP", "회원 작품 웹 전시 사이트 운영", body="회원 음악 작품 온라인 전시, 웹 갤러리, 주최자 관리 페이지 운영")
+check("첫 프로젝트는 이름·설명 그대로", p1["name"] == "SHOP" and p1["about"] == "회원 작품 웹 전시 사이트 운영", p1)
 
-p2 = D.add_project(st, "MySite", "학생 작품 전시 서비스", body="아이폰 카메라 촬영, 출품 QR 스캔, 모바일 현장 심사 앱")
-check("동명 새 프로젝트는 본문 한정어 부착", p2["name"].startswith("MySite (") and p2["refinement"]["collided"], p2)
+p2 = D.add_project(st, "SHOP", "회원 작품 전시 서비스", body="아이폰 카메라 촬영, 출품 QR 스캔, 모바일 현장 심사 앱")
+check("동명 새 프로젝트는 본문 한정어 부착", p2["name"].startswith("SHOP (") and p2["refinement"]["collided"], p2)
 check("새 프로젝트 설명 차별화 + '맡지 않는 일' 자동 기재", "구분" in p2["about"] and "맡지 않는 일:" in p2["about"], p2)
-check("기존 MySite 프로젝트는 원본 그대로 유지", st.q("SELECT about FROM projects WHERE name='MySite'")[0]["about"] == "학생 작품 웹 전시 사이트 운영")
+check("기존 SHOP 프로젝트는 원본 그대로 유지", st.q("SELECT about FROM projects WHERE name='SHOP'")[0]["about"] == "회원 작품 웹 전시 사이트 운영")
 
-p3 = D.add_project(st, "전시 도록", "학생 작품 전시 도록 PDF 제작", body="학생 미술 작품 사진과 캡션을 모아 전시 도록을 편집한다.")
+p3 = D.add_project(st, "전시 도록", "회원 작품 전시 도록 PDF 제작", body="회원 음악 작품 사진과 캡션을 모아 전시 도록을 편집한다.")
 check("이름이 안 겹치는 관련 새 프로젝트는 이름 그대로 + 차별화 + 맡지 않는 일",
       p3["name"] == "전시 도록" and not p3["refinement"]["collided"] and "구분" in p3["about"] and "맡지 않는 일:" in p3["about"], p3)
 
 # 검토 1: touch_project 로 머리 낱말이 겹치는 새 프로젝트가 여러 번 들어와도 후보 1개만 생기고 두 번째 항목에서 승격 가능
-D.add_project(st, "수업 자료", "미술 감상 활동지 제작", body="중학교 미술 감상 활동지와 명화 도판 카드 제작")
+D.add_project(st, "모임 자료", "음악 감상 안내서 제작", body="동호회 음악 감상 안내서와 영화 도판 카드 제작")
 t_names = [
-    D.touch_project(st, "수업 평가", state="maybe", about="학생 수업 평가 기준 만들기", body="수행평가 채점 루브릭과 서술형 등급 배점표 작성")
+    D.touch_project(st, "모임 평가", state="maybe", about="회원 모임 평가 기준 만들기", body="보고서 채점 루브릭과 서술형 등급 배점표 작성")
     for _ in range(4)
 ]
-t_rows = [dict(r) for r in st.q("SELECT name, state, about, raw_name, raw_about FROM projects WHERE raw_name='수업 평가'")]
+t_rows = [dict(r) for r in st.q("SELECT name, state, about, raw_name, raw_about FROM projects WHERE raw_name='모임 평가'")]
 check("touch_project 4회 반복 호출에도 후보 1개만 유지(중복 생성 없음)",
-      len(set(t_names)) == 1 and len(t_rows) == 1 and t_names[0].startswith("수업 평가 ("),
+      len(set(t_names)) == 1 and len(t_rows) == 1 and t_names[0].startswith("모임 평가 ("),
       (t_names, t_rows))
 t_row = t_rows[0]
 check("touch_project 로 새 프로젝트 생성 시에도 머리 충돌 한정어·차별화·맡지 않는 일 자동 적용",
-      "구분" in t_row["about"] and "맡지 않는 일:" in t_row["about"] and t_row["raw_name"] == "수업 평가",
+      "구분" in t_row["about"] and "맡지 않는 일:" in t_row["about"] and t_row["raw_name"] == "모임 평가",
       t_row)
 check("project_row 가 정제 전 이름(raw_name)으로도 기존 후보를 찾음",
-      (D.project_row(st, "수업 평가") or {}).get("name") == t_names[0])
+      (D.project_row(st, "모임 평가") or {}).get("name") == t_names[0])
 # 다른 entry 로 두 번째 일이 들어오면 후보 -> 정식 프로젝트 승격 확인
-e1 = st.add_entry("수행평가 기준표 만들기", "hub")
-j1 = st.add_job(e1, "수행평가 기준표 만들기", "수행평가 기준표 만들기", "글쓰기", [], body="수행평가 채점 루브릭 작성")
-D.on_item(st, j1, {"topic": "수업 평가", "topic_about": "학생 수업 평가 기준"}, {"topic": "수업 평가", "title": "수행평가 기준표 만들기", "body": "수행평가 채점 루브릭 작성"}, {"id": e1})
+e1 = st.add_entry("보고서 기준표 만들기", "hub")
+j1 = st.add_job(e1, "보고서 기준표 만들기", "보고서 기준표 만들기", "글쓰기", [], body="보고서 채점 루브릭 작성")
+D.on_item(st, j1, {"topic": "모임 평가", "topic_about": "회원 모임 평가 기준"}, {"topic": "모임 평가", "title": "보고서 기준표 만들기", "body": "보고서 채점 루브릭 작성"}, {"id": e1})
 e2 = st.add_entry("서술형 배점표 수정", "hub")
 j2 = st.add_job(e2, "서술형 배점표 수정", "서술형 배점표 수정", "글쓰기", [], body="서술형 등급 배점표 수정")
-D.on_item(st, j2, {"topic": "수업 평가", "topic_about": ""}, {"topic": "수업 평가", "title": "서술형 배점표 수정", "body": "서술형 등급 배점표 수정"}, {"id": e2})
+D.on_item(st, j2, {"topic": "모임 평가", "topic_about": ""}, {"topic": "모임 평가", "title": "서술형 배점표 수정", "body": "서술형 등급 배점표 수정"}, {"id": e2})
 promoted = st.q("SELECT name, state FROM projects WHERE name=?", (t_names[0],))[0]
 check("같은 갈래가 두 번째로 오면 정제된 후보가 정식 프로젝트(on)로 승격", promoted["state"] == "on", dict(promoted))
 
@@ -222,7 +222,7 @@ import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
-os.makedirs(WORK + "/작업실", exist_ok=True)
+os.makedirs(WORK + "/_AI작업실", exist_ok=True)
 os.makedirs(tmp + "/srv_data", exist_ok=True)
 os.makedirs(tmp + "/sessions", exist_ok=True)
 with open(tmp + "/srv_data/config.json", "w") as f:
@@ -254,36 +254,36 @@ try:
     code, r1 = call("/skills", {"name": "번역 도우미", "desc": "문서를 한국어로 번역한다", "body": "영어 논문과 기술 문서를 자연스러운 한국어로 번역한다."})
     check("POST /skills 첫 스킬 등록", code == 200 and r1["ok"] and r1["skill"]["name"] == "번역 도우미", r1)
 
-    code, prev = call("/skills/refine", {"name": "번역 도우미", "desc": "문서를 한국어로 번역한다", "body": "일본어 미술사 도록과 전시 해설 문장을 한국어로 번역한다."})
+    code, prev = call("/skills/refine", {"name": "번역 도우미", "desc": "문서를 한국어로 번역한다", "body": "일본어 음악사 도록과 전시 해설 문장을 한국어로 번역한다."})
     check("POST /skills/refine 미리 보기(한정어·차별화·맡지 않는 일)",
           code == 200 and prev["result"]["name"] == "번역 도우미 (일본어)" and "구분" in prev["result"]["desc"] and "맡지 않는 일:" in prev["result"]["desc"],
           prev)
 
-    code, r2 = call("/skills", {"name": "번역 도우미", "desc": "문서를 한국어로 번역한다", "body": "일본어 미술사 도록과 전시 해설 문장을 한국어로 번역한다."})
+    code, r2 = call("/skills", {"name": "번역 도우미", "desc": "문서를 한국어로 번역한다", "body": "일본어 음악사 도록과 전시 해설 문장을 한국어로 번역한다."})
     check("POST /skills 동명 스킬 자동 정제 등록", code == 200 and r2["skill"]["name"] == "번역 도우미 (일본어)" and "맡지 않는 일:" in r2["skill"]["desc"], r2)
 
-    code, r3 = call("/skills", {"name": "해설 다듬기", "desc": "전시 도록 문장을 한국어로 다듬는다", "body": "미술관 전시 해설과 도록 문장을 관람객이 읽기 쉬운 한국어로 교정한다."})
+    code, r3 = call("/skills", {"name": "해설 다듬기", "desc": "전시 도록 문장을 한국어로 다듬는다", "body": "음악관 전시 해설과 도록 문장을 관람객이 읽기 쉬운 한국어로 교정한다."})
     check("POST /skills 비충돌 관련 스킬 이름 유지 + 차별화 + 맡지 않는 일",
           code == 200 and r3["skill"]["name"] == "해설 다듬기" and "구분" in r3["skill"]["desc"] and "맡지 않는 일:" in r3["skill"]["desc"], r3)
 
     code, lst = call("/skills")
     check("GET /skills 3건 조회", code == 200 and len(lst["skills"]) == 3, lst)
 
-    code, pr1 = call("/projects", {"name": "MyNote", "about": "가정통신문과 세특 글쓰기 웹 도구", "body": "학교 가정통신문 초안 작성과 세특 문장 다듬기 웹 서비스"})
-    code, pr2 = call("/projects", {"name": "MyNote", "about": "글쓰기 도구", "body": "학생 포트폴리오 PDF 조판과 인쇄 레이아웃 편집기"})
-    code, pr3 = call("/projects", {"name": "임용 기본서", "about": "미술 임용 기본서 PDF 조판", "body": "B5 인쇄용 미술 교육론·서양미술사 서브노트 조판"})
+    code, pr1 = call("/projects", {"name": "책장", "about": "안내문과 소개글 글쓰기 웹 도구", "body": "회사 안내문 초안 작성과 소개글 문장 다듬기 웹 서비스"})
+    code, pr2 = call("/projects", {"name": "책장", "about": "글쓰기 도구", "body": "회원 포트폴리오 PDF 조판과 인쇄 레이아웃 편집기"})
+    code, pr3 = call("/projects", {"name": "자격증 기본서", "about": "음악 자격증 기본서 PDF 조판", "body": "B5 인쇄용 음악 교육론·서양음악사 서브노트 조판"})
     check("POST /projects 동명 한정어·비충돌 이름 유지·차별화·맡지 않는 일",
           code == 200
-          and pr1["project"]["name"] == "MyNote"
-          and pr2["project"]["name"].startswith("MyNote (")
+          and pr1["project"]["name"] == "책장"
+          and pr2["project"]["name"].startswith("책장 (")
           and "구분" in pr2["project"]["about"] and "맡지 않는 일:" in pr2["project"]["about"]
-          and pr3["project"]["name"] == "임용 기본서" and "맡지 않는 일:" in pr3["project"]["about"],
+          and pr3["project"]["name"] == "자격증 기본서" and "맡지 않는 일:" in pr3["project"]["about"],
           (pr1, pr2, pr3))
 
     code, cards = call("/projects/cards")
     card_map = {c["name"]: c for c in cards.get("projects") or []}
     check("GET /projects/cards 에 정제된 프로젝트 카드 반영",
-          "MyNote" in card_map and pr2["project"]["name"] in card_map and "맡지 않는 일:" in card_map[pr2["project"]["name"]]["about"],
+          "책장" in card_map and pr2["project"]["name"] in card_map and "맡지 않는 일:" in card_map[pr2["project"]["name"]]["about"],
           card_map)
 
     err = open(tmp + "/srv.err", encoding="utf-8").read()

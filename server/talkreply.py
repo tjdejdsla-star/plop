@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """줄 안에서 이어 말하면 그 말 바로 아래에 답하고, 그 아래에 일의 진행을 단다 (talkreply-1204).
 
-계기(2026-12-04 08:03 사용자, 아이폰 줄 화면 "식물 카드 금박 은은하게 빛나게 하기"):
+계기(2026-12-04 08:03 사용자, 아이폰 줄 화면 "가계북 금박 은은하게 빛나게 하기"):
   결과 아래에 "로고말고 카드 금박에 적용해줘 옆면도"라고 이어 말했는데 plop 이 그 아래에 아무 답도 하지 않고
   맨 위 걸음 줄에 일만 하나 더 붙였다. 바라는 것은 Claude 앱처럼: 말 → 바로 아래 짧은 답 한 줄
   ("~할게요") → 그 아래 맡은 일 이름이 진행 점(하는 중·기다림·끝남)과 함께.
@@ -34,6 +34,8 @@
 from __future__ import annotations
 
 import oops  # c1-1210
+import codex_display
+from timeline_read import History, history_for
 import json
 import re
 import sys
@@ -135,8 +137,8 @@ def default_ack(follow):
 
 
 # ------------------------------------------------------------------ 차례(round)
-def _recs(store, jid):
-    d = store.get(ROUNDS) or {}
+def _recs(store, jid, history=None):
+    d = history.records if history else store.get(ROUNDS) or {}
     v = d.get(str(jid)) if isinstance(d, dict) else None
     return [r for r in v if isinstance(r, dict) and r.get("at")] if isinstance(v, list) else []
 
@@ -177,11 +179,11 @@ def _notes(j):
     return n if isinstance(n, list) else []
 
 
-def rounds(store, j):
+def rounds(store, j, history=None):
     """일 하나의 차례들 [{"i", "start", "end"|None, "text", "title"?, "sum"?}] (오래된 것부터).
     차례 = 처음 맡김 + 끝난 뒤 이어 시킨 것. 끝 = 그 차례 뒤 첫 끝냄(done 표). 아직 안 끝난 차례에 덧붙인 말은 같은 차례."""
     starts = [{"at": float(j.get("created") or 0), "text": "", "first": True}]
-    recs = _recs(store, j["id"])
+    recs = _recs(store, j["id"], history)
     for k, r in enumerate(recs):
         starts.append({"at": float(r["at"]), "text": r.get("text") or "", "title": r.get("title"), "rec": k})
     for x in _notes(j):   # 옛 이어 시키기(기록 전)
@@ -191,7 +193,9 @@ def rounds(store, j):
             if at and not any(abs(at - s["at"]) < 30 for s in starts):
                 starts.append({"at": at, "text": t.split(":", 1)[-1].strip()})
     starts.sort(key=lambda s: s["at"])
-    ends = [(float(r["at"]), r["summary"] or "") for r in store.q("SELECT at, summary FROM done WHERE job_id=? ORDER BY at", (j["id"],))]
+    rows = history.done[j["id"]] if history else store.q(
+        "SELECT at, summary FROM done WHERE job_id=? ORDER BY at", (j["id"],))
+    ends = [(float(r["at"]), r["summary"] or "") for r in rows]
     out = []
     for s in starts:
         if out:
@@ -210,18 +214,14 @@ def rounds(store, j):
     return out
 
 
-def _took(store, jid, start, end):
-    r = store.q("SELECT MIN(started) s FROM runs WHERE job_id=? AND started>=? AND started<=? AND kind!='gate'",
-                (int(jid), float(start) - 1, float(end)))
-    s = r[0]["s"] if r and r[0]["s"] else start
-    return max(0, int(float(end) - float(s)))
 
 
-def round_steps(store, j, want_wait=False):
+def round_steps(store, j, want_wait=False, history=None):
     """일 하나의 차례별 경과 줄 [(자리 잡을 때, 걸음)]."""
     import dispatch
     title = _plain(j.get("title"), 30) or "일"
-    rs = rounds(store, j)
+    history = history or History(store, [j], ROUNDS)
+    rs = rounds(store, j, history)
     out = []
     for k, r in enumerate(rs):
         last = k == len(rs) - 1
@@ -230,7 +230,7 @@ def round_steps(store, j, want_wait=False):
         s = j["status"]
         if r["end"] is not None:
             st["s"], st["at"] = "d", r["end"]
-            st["took"] = _took(store, j["id"], r["start"], r["end"])
+            st["took"] = history.took(j["id"], r["start"], r["end"])
             if r.get("sum") and not last:
                 st["sum"] = _plain(r["sum"].split(" · ")[0], 90)
         elif not last:
@@ -257,6 +257,26 @@ def round_steps(store, j, want_wait=False):
             f = dispatch.ai_family(j.get("engine"), j.get("model"))
             if f and f != "tool":
                 st["ai"] = f
+            if last:
+                codex_display.annotate(st, j, detail=True)
+                meta = dispatch.job_model_meta(j)
+                for k in ("ai", "model", "effort"):
+                    if meta.get(k) and not st.get(k):
+                        st[k] = meta[k]
+            else:
+                run = history.model(j["id"], r["start"], r["end"])
+                if run:
+                    rd = {"engine": run["engine"], "model": run["model"]}
+                    if dispatch.ai_family(rd.get("engine"), rd.get("model")) == "codex":
+                        codex_display.annotate(st, rd, detail=True)
+                    meta = dispatch.job_model_meta(rd)
+                    for k in ("ai", "model", "effort"):
+                        if meta.get(k) and not st.get(k):
+                            st[k] = meta[k]
+            if st.get("s") in ("r", "w", "m"):
+                plan = dispatch.job_plan_steps(store, j)
+                if plan:
+                    st["plan"] = plan
         except Exception as _oops_e:
             oops.note(_oops_e)
         out.append((r["start"], st))
@@ -605,8 +625,10 @@ def install(srv):
             try:
                 steps = []
                 want = bool(getattr(tl, "steps2", False))
-                for j in flow._jobs(st, tid):
-                    steps.extend(round_steps(st, j, want_wait=want))
+                jobs = flow._jobs(st, tid)
+                history = history_for(st, tid, jobs, ROUNDS)
+                for j in jobs:
+                    steps.extend(round_steps(st, j, want_wait=want, history=history))
                 return place_steps(out, steps)
             except Exception as e:
                 _err("rounds", e)

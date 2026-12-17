@@ -84,6 +84,8 @@ try:
     check("물음 부분의 답만 대화에 남는다", row and row["text"] == "보관함 둘째 줄이 글씨체 자료예요.")
     new = wait_for(lambda: [j for j in all_jobs() if j["id"] not in ids0] if len(all_jobs()) >= len(ids0) + 2 else None)
     check("맡길 부분 두 개가 일로 올라간다", new and len(new) == 2)
+    then = ((talk_row(rid).get("extra") or {}).get("then") or {}).get("jobs") or []
+    check("답에 이어진 일이 적힌다(799)", {x["id"] for x in then} == {j["id"] for j in new})
     full = [call("/jobs/%d" % j["id"])[1]["job"] for j in new]
     fix = [j for j in full if (j["body"] or "").startswith("[플롭 고치기] ")]
     check("플롭 의견 부분은 '플롭 고치기' 일이 된다", len(fix) == 1 and "사진 첨부" in fix[0]["raw"])

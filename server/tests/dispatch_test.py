@@ -20,7 +20,7 @@ env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(P
            HUB_SELF_RESTART="0", HUB_SESSIONS_DIR=tmp + "/sessions", HUB_RAM_GATE="0", HUB_PROBE="0", FAKE_SLOW="1")
 env.pop("HUB_PARALLEL", None)
 env.pop("HUB_FEEDBACK_MODE", None)
-for d in (WORK + "/작업실", tmp + "/data", tmp + "/sessions"):
+for d in (WORK + "/_AI작업실", tmp + "/data", tmp + "/sessions"):
     os.makedirs(d)
 with open(tmp + "/data/config.json", "w") as f:
     json.dump({"route": {"missions": "off", "council": "off"}, "ram_max_wait_min": 0, "parallel": 2, "sian": {"auto": False},
@@ -97,13 +97,13 @@ srv.stdout.readline()
 time.sleep(0.5)
 try:
     print("1. 처음 짓는 이름은 후보로만")
-    A = task("전시 사진 오류 고치기 주제=MySite 목적=학생작품전시사이트")
+    A = task("전시 사진 오류 고치기 주제=SHOP 목적=회원작품전시사이트")
     TA = wait_for(lambda: thread_of(A), 20)
     check("줄이 생김", bool(TA))
     t = q("SELECT * FROM threads WHERE id=?", (TA,))[0]
-    check("줄은 후보 MySite, 프로젝트 없음", t["cand"] == "MySite" and not t["project"])
+    check("줄은 후보 SHOP, 프로젝트 없음", t["cand"] == "SHOP" and not t["project"])
     check("일은 아직 묶지 않음(topic 없음)", not job(A).get("topic"))
-    check("후보 카드에 목적", q("SELECT state, about FROM projects WHERE name='MySite'") == [{"state": "maybe", "about": "학생작품전시사이트"}])
+    check("후보 카드에 목적", q("SELECT state, about FROM projects WHERE name='SHOP'") == [{"state": "maybe", "about": "회원작품전시사이트"}])
     check("나누기 지시에 프로젝트 카드·열린 줄 자리", "프로젝트 카드:" in log() and "열린 줄:" in log())
 
     print("1-2. 한 말 안의 여러 일은 한 번으로 친다")
@@ -116,12 +116,12 @@ try:
     check("아직 후보", q("SELECT state FROM projects WHERE name='식단'") == [{"state": "maybe"}])
 
     print("2. 같은 갈래가 두 번째로 오면 프로젝트가 되고 앞 줄도 옮겨진다")
-    B = task("전시 그리기 속도 줄이기 주제=MySite")
+    B = task("전시 그리기 속도 줄이기 주제=SHOP")
     TB = wait_for(lambda: thread_of(B), 20)
-    check("나누기 지시에 후보가 보였음", "MySite (후보)" in log())
-    check("프로젝트가 됨", wait_for(lambda: q("SELECT state FROM projects WHERE name='MySite'") == [{"state": "on"}], 10))
-    check("두 일 모두 MySite 로 묶임", wait_for(lambda: job(A).get("topic") == "MySite" and job(B).get("topic") == "MySite", 10))
-    check("앞 줄도 프로젝트로", q("SELECT project, cand FROM threads WHERE id=?", (TA,)) == [{"project": "MySite", "cand": None}])
+    check("나누기 지시에 후보가 보였음", "SHOP (후보)" in log())
+    check("프로젝트가 됨", wait_for(lambda: q("SELECT state FROM projects WHERE name='SHOP'") == [{"state": "on"}], 10))
+    check("두 일 모두 SHOP 로 묶임", wait_for(lambda: job(A).get("topic") == "SHOP" and job(B).get("topic") == "SHOP", 10))
+    check("앞 줄도 프로젝트로", q("SELECT project, cand FROM threads WHERE id=?", (TA,)) == [{"project": "SHOP", "cand": None}])
     check("두 줄은 따로", TA != TB)
 
     print("3. 고른 줄에 이어지고 앞 결과를 받는다")
@@ -129,8 +129,8 @@ try:
     open(tmp + "/args.log", "w").close()
     C = task("사진 오류 그거 다시 봐줘 줄=%d" % TA)
     check("같은 줄에 붙음", wait_for(lambda: thread_of(C) == TA, 20) or (job(C).get("status") == "canceled" and thread_of(C) == TA))
-    check("나누기 지시의 열린 줄에 그 줄이 보였음", ("L%d [MySite]" % TA) in log())
-    check("주제를 비워도 줄의 프로젝트를 따름", job(C).get("topic") == "MySite" or job(C).get("status") == "canceled")
+    check("나누기 지시의 열린 줄에 그 줄이 보였음", ("L%d [SHOP]" % TA) in log())
+    check("주제를 비워도 줄의 프로젝트를 따름", job(C).get("topic") == "SHOP" or job(C).get("status") == "canceled")
     check("앞 결과를 받게 적힘(carry) 또는 앞 일에 합쳐짐",
           bool(q("SELECT 1 FROM kv WHERE k=?", ("carry:%d" % C,))) or job(C).get("status") == "canceled")
 
@@ -140,17 +140,17 @@ try:
     check("프로젝트 없음", q("SELECT project, cand FROM threads WHERE id=?", (TD,)) == [{"project": None, "cand": None}])
 
     print("5. API")
-    st, r = call("/threads?project=MySite")
-    check("MySite 줄 2개: %s" % [x["title"] for x in r.get("threads", [])], st == 200 and len(r["threads"]) == 2)
+    st, r = call("/threads?project=SHOP")
+    check("SHOP 줄 2개: %s" % [x["title"] for x in r.get("threads", [])], st == 200 and len(r["threads"]) == 2)
     st, r = call("/threads?project=-")
     check("프로젝트 없는 줄에 조사", any(x["id"] == TD for x in r["threads"]))
     st, r = call("/threads/%d" % TA)
     jobs = [i for i in r["items"] if i["kind"] == "job"]
-    check("줄 하나: 일과 상태", st == 200 and len(jobs) >= 1 and r["project"] == "MySite" and r["state"])
+    check("줄 하나: 일과 상태", st == 200 and len(jobs) >= 1 and r["project"] == "SHOP" and r["state"])
     check("단계별 AI: %s" % jobs[0]["steps"], jobs[0]["steps"] and all(s["ai"] in ("claude", "gemini", "local", "codex", "tool") for s in jobs[0]["steps"]))
     st, r = call("/projects/cards")
-    c = next((p for p in r["projects"] if p["name"] == "MySite"), {})
-    check("카드: 목적과 줄", c.get("about") == "학생작품전시사이트" and len(c.get("threads") or []) == 2)
+    c = next((p for p in r["projects"] if p["name"] == "SHOP"), {})
+    check("카드: 목적과 줄", c.get("about") == "회원작품전시사이트" and len(c.get("threads") or []) == 2)
     st, r = call("/threads/999999")
     check("없는 줄은 404", st == 404)
 
@@ -178,7 +178,7 @@ try:
           and not q("SELECT 1 FROM thread_items WHERE kind='talk' AND ref=?", (me2,)))
 
     print("8. 프로젝트 이름을 바꾸면 줄도")
-    st, r = call("/projects/rename", {"from": "MySite", "to": "씨악"})
+    st, r = call("/projects/rename", {"from": "SHOP", "to": "씨악"})
     check("이름 바뀜", st == 200 and q("SELECT project FROM threads WHERE id=?", (TA,))[0]["project"] == "씨악")
     check("카드도", q("SELECT name FROM projects WHERE name='씨악'") == [{"name": "씨악"}])
 

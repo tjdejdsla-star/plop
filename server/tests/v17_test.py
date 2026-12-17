@@ -134,7 +134,7 @@ try:
     print("4. 플롭 밖에서 보는 현황")
     s = status()
     check("현황 글에 끝낸 일과 사용량이 있다", "오늘 끝난 일 7개" in s and "사용량:" in s)
-    f = tmp + "/plop/작업실/플롭-현황.md"
+    f = tmp + "/Work/_AI작업실/플롭-현황.md"
     check("작업실에 현황 파일이 생긴다", wait_for(lambda: os.path.exists(f) and "오늘 끝난 일 7개" in open(f, encoding="utf-8").read(), 30))
 
     print("5. 플롭에 남긴 플롭 피드백")
@@ -154,7 +154,7 @@ try:
     st = call("/state")[1]
     check("state 에 피드백과 답이 보인다", [x for x in st["feedback"] if x["status"] == "taken" and x.get("note")])
     check("없는 번호는 거절", call("/feedback/999", {"status": "done"})[0] == 404)
-    f = tmp + "/plop/작업실/플롭-피드백.md"
+    f = tmp + "/Work/_AI작업실/플롭-피드백.md"
     check("작업실에 피드백 파일이 생긴다", wait_for(lambda: os.path.exists(f) and "글씨를 키워" in open(f, encoding="utf-8").read()
                                               and "다음 화면 판에 넣습니다" in open(f, encoding="utf-8").read(), 30))
     check("현황 글에 새 피드백 수가 보인다", "plop 피드백 2개" in status())  # polish-1210 voice-1203 앱 이름 'plop'

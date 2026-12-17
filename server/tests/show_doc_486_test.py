@@ -53,7 +53,7 @@ MD = """# 효과음 소스 비교 안내
 
 tmp = tempfile.mkdtemp(prefix="hub486-")
 work = os.path.join(tmp, "work")
-dr = os.path.join(work, "작업실", "drafts")
+dr = os.path.join(work, "_AI작업실", "drafts")
 os.makedirs(dr)
 for name, body in (("플롭-5-안내.md", MD), ("플롭-5-표.csv", "a,b\n1,2\n"), ("플롭-5-듣기.html", "<!doctype html><p>듣기</p>"),
                    ("플롭-5-메모.txt", "첫 줄\n둘째 줄")):
@@ -126,9 +126,9 @@ routes = {pat: fn for pat, _, fn in srv.ROUTES}
 show = routes[r"/done/(\d+)/show/(\d)"]
 
 j = st.add_job(1, "효과음 비교", "효과음 비교", "일", [{"t": "하기"}], status="planning")
-files = [{"path": "작업실/drafts/플롭-5-안내.md", "caption": "비교 안내"}, {"path": "작업실/drafts/플롭-5-표.csv", "caption": ""},
-         {"path": "작업실/drafts/플롭-5-듣기.html", "caption": ""}, {"path": "작업실/drafts/플롭-5-메모.txt", "caption": ""}]
-st.x("UPDATE jobs SET status='done', path=?, report=? WHERE id=?", ("작업실/drafts/플롭-5-안내.md", json.dumps({"head": "x", "show_files": files}, ensure_ascii=False), j))
+files = [{"path": "_AI작업실/drafts/플롭-5-안내.md", "caption": "비교 안내"}, {"path": "_AI작업실/drafts/플롭-5-표.csv", "caption": ""},
+         {"path": "_AI작업실/drafts/플롭-5-듣기.html", "caption": ""}, {"path": "_AI작업실/drafts/플롭-5-메모.txt", "caption": ""}]
+st.x("UPDATE jobs SET status='done', path=?, report=? WHERE id=?", ("_AI작업실/drafts/플롭-5-안내.md", json.dumps({"head": "x", "show_files": files}, ensure_ascii=False), j))
 
 # ---- 1. 글 결과를 '화면' 길로 열기
 h = FakeReq()
@@ -173,19 +173,19 @@ F._SRV["H"] = FakeH
 F._SRV["srv"] = srv
 v = st.add_job(1, "시험 효과음 다시 만들기", "시험 효과음", "일", [{"t": "하기"}], status="planning")
 st.x("UPDATE jobs SET status='done', report=? WHERE id=?", (json.dumps({"head": "만들었어요"}, ensure_ascii=False), v))
-got = F.add_checks(st, v, "확인할 것: 새 효과음을 들어 봐 주세요. | 작업실/drafts/플롭-5-듣기.html (듣기) | 없음 | 재생 단추를 눌러 들어 보시면 돼요.")
+got = F.add_checks(st, v, "확인할 것: 새 효과음을 들어 봐 주세요. | _AI작업실/drafts/플롭-5-듣기.html (듣기) | 없음 | 재생 단추를 눌러 들어 보시면 돼요.")
 row = [dict(r) for r in st.q("SELECT * FROM mine WHERE job_id=?", (v,))][0]
 det = json.loads(row["detail"])
-check("담을 때 파일 자리도 같이(다시 찾기용)", det["show"][0].get("path") == "작업실/drafts/플롭-5-듣기.html" and det["show"][0]["kind"] == "page", det)
+check("담을 때 파일 자리도 같이(다시 찾기용)", det["show"][0].get("path") == "_AI작업실/drafts/플롭-5-듣기.html" and det["show"][0]["kind"] == "page", det)
 need = F.check_need(row)
 check("처음: 화면 카드, 자리는 화면에 안 나감", need["show"] == [{"kind": "page", "url": "/done/%d/show/0" % v, "thumb": "/done/%d/show/0/thumb" % v, "caption": "듣기"}], need["show"])
 
 # 같은 일을 다시 돌려 보고가 새로 씀: 보여 줄 것 0번이 글로 바뀜(사진 속 일)
-st.x("UPDATE jobs SET report=? WHERE id=?", (json.dumps({"head": "비교했어요", "show_files": [{"path": "작업실/drafts/플롭-5-안내.md", "caption": "비교 안내"}]}, ensure_ascii=False), v))
+st.x("UPDATE jobs SET report=? WHERE id=?", (json.dumps({"head": "비교했어요", "show_files": [{"path": "_AI작업실/drafts/플롭-5-안내.md", "caption": "비교 안내"}]}, ensure_ascii=False), v))
 need = F.check_need(row)
 rep = json.loads(st.q("SELECT report FROM jobs WHERE id=?", (v,))[0]["report"])
 check("다시 돈 뒤에도 담아 둔 화면 파일로(목록에 다시 붙임)", need["show"][0]["kind"] == "page" and need["show"][0]["url"] == "/done/%d/show/1" % v
-      and [f["path"] for f in rep["show_files"]] == ["작업실/drafts/플롭-5-안내.md", "작업실/drafts/플롭-5-듣기.html"], (need["show"], rep.get("show_files")))
+      and [f["path"] for f in rep["show_files"]] == ["_AI작업실/drafts/플롭-5-안내.md", "_AI작업실/drafts/플롭-5-듣기.html"], (need["show"], rep.get("show_files")))
 need2 = F.check_need(row)
 rep2 = json.loads(st.q("SELECT report FROM jobs WHERE id=?", (v,))[0]["report"])
 check("두 번째부터는 다시 붙이지 않음", need2["show"] == need["show"] and len(rep2["show_files"]) == 2, rep2.get("show_files"))

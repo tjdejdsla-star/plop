@@ -11,7 +11,7 @@
   - 한국어만: 영어 문장이 섞이면 고쳐 쓴다(코드·명령·파일 이름·고유한 이름은 그대로).
   - 이름: Flop·플랍 → 플롭 (모델 없이 바로 고침).
   - 길이: 요약은 세 문장 안. 넘치면 고쳐 쓴다.
-  - 내 할 일: AI 가 할 수 없는 것(로그인·결제·몸으로 가기·취향 고르기·바깥에 올리기)만 남긴다.
+  - 직접 하실 것: AI 가 할 수 없는 것(로그인·결제·몸으로 가기·취향 고르기·바깥에 올리기)만 남긴다.
 걸린 것이 있으면 가벼운 모델로 딱 한 번 고쳐 쓴다(rewrite 콜백). 그래도 남으면 규칙으로 자르고 넘긴다. 일을 막지 않는다.
 
 이 파일은 표준 라이브러리만 쓰고, 모델 부르기는 부르는 쪽(worker)이 넘긴 함수로만 한다.
@@ -40,7 +40,7 @@ EASY_KEEP = {w.lower() for w in "plop Claude Gemini Codex ChatGPT Mac iPhone iPa
 _JARGON = re.compile(r"함수|변수|스크립트|커밋|브랜치|빌드|컴파일|파싱|정규식|엔드포인트|포트\s*\d|프로세스|토큰|백엔드|프론트엔드|프런트엔드|배포|패치|모듈|"
                      r"저장소|레포|디렉터리|디렉토리|경로|절대 경로|설정 파일|서버 코드|코드를|코드 |소스|로그 파일|터미널|명령어|명령을|환경 변수|의존성|라이브러리|패키지|시뮬레이터|"
                      r"\bAPI\b|\bJSON\b|\bHTML\b|\bCSS\b|\bSQL\b|\bCLI\b|\bMCP\b|\bURL\b")
-_ABS = re.compile(r"(?:~|/Users|/home|/tmp|/mnt|/opt|/var)/\S+|작업실/\S+|\b\w+/\w+/\S+")
+_ABS = re.compile(r"(?:~|/Users|/home|/tmp|/mnt|/opt|/var)/\S+|_AI작업실/\S+|\b\w+/\w+/\S+")
 
 
 def level():
@@ -115,7 +115,7 @@ _HANGUL = re.compile(r"[가-힣]")
 _BRAND = [(re.compile(r"\bF[Ll][Oo][Pp]s?\b"), "plop"), (re.compile(r"\bflop\b"), "plop"), (re.compile(r"플랍"), "plop")]   # voice-1203: 이름은 plop
 _NONE = re.compile(r"^\s*(없음|없어요|없습니다|해당 없음|-)\s*[.]?\s*$")
 
-# 내 할 일로 남겨도 되는 것 / AI 가 할 수 있어 남기면 안 되는 것
+# 직접 하실 것으로 남겨도 되는 것 / AI 가 할 수 있어 남기면 안 되는 것
 _MINE_OK = re.compile(r"비우기|지우기|삭제|로그인|인증|본인|결제|구매|충전|잔액|비밀번호|약관|동의|서명|가져오|가지고 오|챙기|들고|가서|방문|만나|전화|"
                       r"고르|골라|선택|정해 주|마음에 드는|올리|게시|보내|발송|제출|신청|등록하기|업로드|붙이기|꽂|연결해 주|켜 주|눌러 주|허용해 주|승인")
 _MINE_AI = re.compile(r"확인하기|확인해|살펴|읽어|읽기|검토|돌려|실행|시험|테스트|설치|고치|수정|정리|옮기|복사|저장|찾아|찾기|만들|"
@@ -211,7 +211,7 @@ def last_words(text):
 
 
 def mine_ok(item):
-    """내 할 일로 남겨도 되는지. (True 남김, False 뺌)"""
+    """직접 하실 것으로 남겨도 되는지. (True 남김, False 뺌)"""
     title = str(item.get("title") if isinstance(item, dict) else item or "")
     if _MINE_OK.search(title):
         return True
@@ -421,6 +421,8 @@ def gate(text, title="", summary=None, rewrite=None, lv=None):
         readable.tidy_report(out, lv)
     except Exception as _oops_e:
         oops.note(_oops_e)
+    if keep:   # 사람만 할 수 있는 것은 목록으로 쌓지 않고 그 결과의 '더 알아둘 것'에 보인다
+        out["more"] = ["직접 하실 것: %s" % " · ".join(x for x in (m["title"], m["note"]) if x) for m in keep] + out.get("more", [])
     return out
 
 

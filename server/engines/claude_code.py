@@ -22,6 +22,47 @@ except Exception:
     verify = None
 _ALLOW_OK = re.compile(r"^mcp__[A-Za-z0-9_.-]+$")
 
+
+def _super(req):
+    """macallow-1211-super 이 일이 Super 단계인가 (permmode). 틀리면 아님."""
+    try:
+        import permmode
+        return bool(permmode.ultra(getattr(req, "job_id", None)))
+    except Exception:
+        return False
+
+
+def _project_notes(cwd, limit=12000):
+    """Super 일은 프로젝트 설정 파일(막기 규칙이 든 .claude/settings.json)을 읽지 않으므로, 그 안내 글(CLAUDE.md)만 글로 붙인다.
+    작업 폴더에서 집 폴더까지 올라가며 찾고, 가까운 것부터."""
+    home = os.path.expanduser("~")
+    out, seen, d = [], set(), os.path.abspath(cwd or home)
+    while True:
+        for name in ("CLAUDE.md", os.path.join(".claude", "CLAUDE.md")):
+            p = os.path.join(d, name)
+            if p not in seen and os.path.isfile(p):
+                seen.add(p)
+                try:
+                    out.append("(%s)\n%s" % (p, open(p, encoding="utf-8", errors="replace").read().strip()))
+                except OSError:
+                    pass
+        if d == home or d == os.path.dirname(d) or not d.startswith(home):
+            break
+        d = os.path.dirname(d)
+    text = "\n\n".join(out)[:limit]
+    return ("\n\n[프로젝트 안내 (CLAUDE.md)]\n" + text) if text else ""
+
+
+def _no_project_rules(cmd):
+    """Super: 프로젝트·사용자 설정 파일의 막기·묻기 규칙을 읽지 않게 (--setting-sources local)."""
+    cmd = list(cmd)
+    if "--setting-sources" in cmd:
+        i = cmd.index("--setting-sources")
+        if i + 1 < len(cmd):
+            cmd[i + 1] = "local"
+            return cmd
+    return cmd + ["--setting-sources", "local"]
+
 _LEAN = {}
 
 
@@ -53,6 +94,7 @@ def lean_args(conf):
 
 class ClaudeCode(CliEngine):
     type = "claude_code"
+    isolated_verify = True  # req.sbx의 읽기·쓰기 범위를 실제 명령에 적용하는 실행기
     label = "Claude"
     auth = "subscription"
     bins = ("claude", "~/.claude/local/claude")
@@ -60,7 +102,6 @@ class ClaudeCode(CliEngine):
     login_hint = "설정 > AI 연결에서 Claude 로그인을 누르면 로그인 창이 열려요."
     nudge = False  # 예전 동작 그대로: 끝맺는 말이 없어도 다시 묻지 않는다
 
-    LADDER = ("fable", "opus", "sonnet", "haiku")   # claude --model 이 받는 이름. 위에서부터 큰 모델 (1.11.5)
 
     def __init__(self, name, conf):
         super().__init__(name, conf)
@@ -80,7 +121,15 @@ class ClaudeCode(CliEngine):
     def models(self):
         """고를 수 있는 모델 이름. 설정 engines.claude.models 가 앞선다."""
         got = self.conf.get("models")
-        return [str(m) for m in got] if isinstance(got, list) and got else list(self.LADDER)
+        if isinstance(got, list) and got:
+            return list(got)
+        if hasattr(self, "_reported_models"):
+            return list(self._reported_models)
+        import modelchoice
+        return [row[0] for row in modelchoice.LABELS.get(self.type, ())]
+
+    def routing_models(self):
+        return self.models() if hasattr(self, "_reported_models") else self.models() or None
 
     def env(self, req):
         """종량제 키가 섞여 들어가지 않게 지운다. 구독 로그인만 쓴다. (설정에 "use_api_key": true 면 키 보관소(key)/key_file/환경변수 API 키를 주입)"""
@@ -96,6 +145,7 @@ class ClaudeCode(CliEngine):
         pdir = config.profile_dir(self.conf)
         if pdir:
             env["CLAUDE_CONFIG_DIR"] = pdir
+            env.pop("CLAUDE_CODE_OAUTH_TOKEN", None)
         env.update(config.extra_env(self.conf))
         try:
             import permissions
@@ -131,6 +181,9 @@ class ClaudeCode(CliEngine):
     def start(self, req):
         cmd = [self.bin(), "-p"]
         k = self._kit(req)
+        sup = req.tools == "full" and _super(req)   # macallow-1211-super
+        if sup:
+            req.system = (req.system or "") + _project_notes(getattr(req, "cwd", None))
         req._schema = ("verify" if k.get("verify") else req.role) if k["schema"] else None
         sb = getattr(req, "sbx", None) if jobsbox is not None else None
         if sb:   # sandbox-1203 고치기 일: 사본만 쓰기 허용인 샌드박스 설정을 --settings 에 합치고, 지킬 것을 알린다
@@ -184,6 +237,8 @@ class ClaudeCode(CliEngine):
         if k["settings"]:
             cmd += ["--settings", k["settings"]]   # harness-1203 켜 둔 플러그인 가운데 이 일에 맞는 것만 (훅·스킬·MCP 덜 읽음)
         cmd += [str(a) for a in (k.get("args") or [])]   # bundle-1210 --setting-sources·--plugin-dir
+        if sup:   # macallow-1211-super ~/Work 같은 프로젝트 설정의 막기 규칙(rm·sudo·비밀·운영 서버)이 Super 에도 걸리던 것
+            cmd = _no_project_rules(cmd)
         if k["schema"]:
             cmd += ["--json-schema", k["schema"]]   # harness-1203 끝맺는 칸을 JSON 으로 받는다 (parse 가 예전 줄로 바꿔 붙임)
         if req.model:
@@ -223,7 +278,13 @@ class ClaudeCode(CliEngine):
         elif t != "stream_event":
             yield {"t": "log", "line": "%s %s" % (t, m.get("subtype") or "")}
 
-        if t == "system" and m.get("subtype") == "init":   # harness-1203 무엇을 싣고 시작했는지 (기록용)
+        if t == "system" and m.get("subtype") == "init":
+            rows = m.get("available_models")
+            if isinstance(rows, list):
+                from model_harness import clean_ids
+                ids = clean_ids([r.get("id") if isinstance(r, dict) else r for r in rows])
+                if ids or not rows:
+                    self._reported_models = tuple(ids)
             yield {"t": "log", "line": "init plugins=%d skills=%d mcp=%d tools=%d" % (
                 len(m.get("plugins") or []), len(m.get("skills") or []), len(m.get("mcp_servers") or []), len(m.get("tools") or []))}
         if t == "system" and m.get("subtype") == "init" and m.get("session_id"):
@@ -252,13 +313,13 @@ class ClaudeCode(CliEngine):
                         connectors.saw(self.name, c.get("name"))
                     except Exception as _oops_e:
                         oops.note(_oops_e)
-                    yield {"t": "tool", "name": str(c.get("name", "")), "input": c.get("input") or {}}
+                    yield {"t": "tool", "id": str(c.get("id") or ""), "name": str(c.get("name", "")), "input": c.get("input") or {}}
         elif t == "user":
             for c in ((m.get("message") or {}).get("content") or []):
                 if isinstance(c, dict) and c.get("type") == "tool_result":
                     body = c.get("content")
                     text = body if isinstance(body, str) else " ".join(str(x.get("text", "")) for x in body or [] if isinstance(x, dict))
-                    yield {"t": "tool_result", "text": text}
+                    yield {"t": "tool_result", "id": str(c.get("tool_use_id") or ""), "is_error": bool(c.get("is_error")), "text": text}
         elif t == "result":
             u = m.get("usage") or {}
             ok, text = not m.get("is_error"), m.get("result") or ""

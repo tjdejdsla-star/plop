@@ -6,22 +6,25 @@
    플롭에 카드를 올리고 답을 기다렸다가, 사람이 누른 대로 허용/거절을 돌려준다.
    플롭이 꺼져 있거나, 답이 없거나, 플롭에서 정할 수 없는 물음이면 아무 말 없이 끝낸다 → 그 AI 가 원래대로 Mac 화면에서 묻는다.
    이 프로그램이 스스로 허용하는 일은 없다. 허용은 사람이 카드에서 눌렀을 때, 또는 모두 맡기기를 켰을 때 플롭의 답으로만 나간다.
+1-2) 끝남·기다림 (term-1211, 515):  ai_hook.py --event stop|notify --app claude|codex   (Claude Code 의 Stop·Notification 훅, Codex 의 Stop 훅)
+     ai_hook.py --codex-notify '<json>'                    (Codex config.toml 의 notify = [...] 로 부를 때. install codex 가 줄을 알려 줌)
+   plop 알림(에이전트 줄, 끝남=보고·기다림=알림)으로 보내고, plop 터미널 안이면(PLOP_TERM) 그 터미널에 done·waiting 표시.
+   아무것도 찍지 않고 늘 0 으로 끝난다(그 AI 를 막지 않음). plop 이 맡긴 일(PLOP_INSIDE)은 건너뜀.
 
-2) 켜고 끄기:  ai_hook.py install claude|codex   /   uninstall claude|codex   /   status claude|codex
-   그 AI 의 설정 파일(~/.claude/settings.json, ~/.codex/hooks.json)에 위 훅을 한 줄 넣거나 뺀다. 고치기 전 파일은 옆에 사본으로 남긴다.
+2) ai_hook.py install|uninstall|status claude|codex|agy
+   그 AI 의 설정 파일(~/.claude/settings.json, ~/.codex/hooks.json, ~/.gemini/config/hooks.json)에 위 훅을 한 줄 넣거나 뺀다. 고치기 전 파일은 옆에 사본으로 남긴다.
    status 는 켜져 있으면 끝난 코드 0, 꺼져 있으면 1.
 
 환경 변수: HUB_URL (기본 http://127.0.0.1:8787)
 """
-import json, os, sys, time, urllib.request, urllib.error
+import json, os, sys, time, shlex, urllib.request, urllib.error
 
 HUB = os.environ.get("HUB_URL", "http://127.0.0.1:8787").rstrip("/")
 ME = os.path.abspath(__file__)
-MARK = "ai_hook.py"
 POLL = 25
 HOOK_TIMEOUT = 3600   # 설정 파일에 적는 훅 제한 시간(초). 카드를 띄워 두는 시간(최대 55분)보다 길다.
-FILES = {"claude": "~/.claude/settings.json", "codex": "~/.codex/hooks.json"}
-NAMES = {"claude": "Claude Code", "codex": "Codex"}
+FILES = {"claude": "~/.claude/settings.json", "codex": "~/.codex/hooks.json", "agy": "~/.gemini/config/hooks.json"}
+NAMES = {"claude": "Claude Code", "codex": "Codex", "agy": "Antigravity CLI"}
 
 
 def call(path, body=None, timeout=10):
@@ -40,15 +43,47 @@ def answer(behavior, message=None):
     sys.stdout.flush()
 
 
+def agy_preflight(m):
+    """Only a bounded read-only command is sent. All other actions stay in the CLI."""
+    if m.get("hookEventName") != "PreToolUse":
+        return 0
+    tool = m.get("toolCall")
+    if not isinstance(tool, dict) or tool.get("name") != "run_command":
+        return 0
+    args = tool.get("args")
+    if not isinstance(args, dict) or args.get("BypassSandbox") or args.get("IsDaemon"):
+        return 0
+    cmd = args.get("CommandLine")
+    if not isinstance(cmd, str) or cmd.strip() not in ("pwd", "ls", "ls -l", "ls -a", "ls -la", "ls -al"):
+        return 0
+    cwd = m.get("cwd")
+    if (not isinstance(cwd, str) or not os.path.isabs(cwd) or not os.path.isdir(cwd)
+            or args.get("Cwd", cwd) != cwd or set(args) - {"Cwd", "CommandLine", "BypassSandbox", "IsDaemon", "WaitMsBeforeAsync", "SafeToAutoRun"}):
+        return 0
+    if any(p.startswith(".") for p in os.path.realpath(cwd).split(os.sep) if p):
+        return 0
+    try:
+        result = call("/internal/asks", {"tool_name": "Bash", "tool_input": {"command": cmd.strip()},
+                     "outside": {"app": "agy", "cwd": cwd, "preflight": True}}, timeout=3)
+        choice = {"allowed": "auto_approve", "denied": "deny"}.get(result.get("status"))
+        if choice:
+            print(json.dumps({"decision": choice}))
+    except (OSError, TypeError, ValueError, AttributeError):
+        pass
+    return 0
+
+
 def hook(app):
     """아무것도 찍지 않고 0 으로 끝나면 '정하지 않음': 그 AI 가 원래의 물음 창을 띄운다."""
     try:
         m = json.loads(sys.stdin.read() or "{}")
     except ValueError:
         return 0
-    if not isinstance(m, dict) or m.get("hook_event_name") != "PermissionRequest" or not m.get("tool_name"):
+    if os.environ.get("PLOP_INSIDE"):
         return 0
-    if os.environ.get("PLOP_INSIDE"):   # 플롭이 맡긴 일: 플롭이 제 길(approve.py)로 이미 묻는다
+    if app == "agy" and isinstance(m, dict):
+        return agy_preflight(m)
+    if not isinstance(m, dict) or m.get("hook_event_name") != "PermissionRequest" or not m.get("tool_name"):
         return 0
     ti = m.get("tool_input") if isinstance(m.get("tool_input"), dict) else {}
     try:
@@ -92,6 +127,43 @@ def hook(app):
 
 
 # ------------------------------------------------------------ 켜고 끄기
+def event(app, kind, m=None):
+    """term-1211(515) 끝남(stop)·기다림(notify)을 plop 으로. 실패해도 조용히 0."""
+    if os.environ.get("PLOP_INSIDE"):
+        return 0
+    if m is None:
+        try:
+            m = json.loads(sys.stdin.read() or "{}")
+        except ValueError:
+            m = {}
+    m = m if isinstance(m, dict) else {}
+    cwd = str(m.get("cwd") or os.getcwd())
+    folder = os.path.basename(cwd.rstrip("/")) or cwd
+    tid = os.environ.get("PLOP_TERM") or ""
+    if tid:
+        try:
+            call("/internal/term/%s/ai" % tid, {"state": "done" if kind == "stop" else "waiting", "app": app}, timeout=3)
+        except Exception:
+            pass
+    if kind == "stop":
+        text = "%s 가 끝났어요 · %s" % (NAMES.get(app, app), folder)
+    else:
+        say = " ".join(str(m.get("message") or "").split())[:200]
+        text = "%s 가 답을 기다려요 · %s%s" % (NAMES.get(app, app), folder, (": " + say) if say else "")
+    if tid:
+        text += " (plop 터미널)"
+    try:
+        call("/agent/send", {"agent": "claude-code" if app == "claude" else "codex", "label": NAMES.get(app, app),
+                             "kind": "report" if kind == "stop" else "alert", "text": text}, timeout=3)
+    except Exception:
+        pass
+    return 0
+
+
+EVENTS = {"claude": {"Stop": "stop", "Notification": "notify"}, "codex": {"Stop": "stop"}}   # 설정 파일의 훅 이름 → --event
+
+
+
 def _path(app):
     return os.path.expanduser(FILES[app])
 
@@ -106,8 +178,31 @@ def _load(path):
     return d
 
 
+def _owned(handler):
+    if not isinstance(handler, dict) or handler.get("type") != "command":
+        return False
+    try:
+        words = shlex.split(str(handler.get("command") or ""))
+    except ValueError:
+        return False
+    return (len(words) in (4, 6) and words[1] == ME and words[-2] == "--app"
+            and words[-1] in FILES and (len(words) == 4 or words[2] == "--event"))
+
+
 def _mine(entry):
-    return isinstance(entry, dict) and any(isinstance(h, dict) and MARK in str(h.get("command") or "") for h in entry.get("hooks") or [])
+    return isinstance(entry, dict) and isinstance(entry.get("hooks"), list) and any(map(_owned, entry["hooks"]))
+
+
+def _without_ours(entries):
+    kept = []
+    for entry in entries:
+        if not _mine(entry):
+            kept.append(entry)
+            continue
+        other = [h for h in entry["hooks"] if not _owned(h)]
+        if other:
+            kept.append(dict(entry, hooks=other))
+    return kept
 
 
 def _entries(d):
@@ -118,7 +213,12 @@ def _entries(d):
 
 def is_on(app):
     try:
-        return any(_mine(e) for e in _entries(_load(_path(app))))
+        d = _load(_path(app))
+        if app == "agy":
+            section = d.get("plop-review")
+            return bool(isinstance(section, dict) and section.get("enabled", True) and
+                        any(_mine(e) for e in section.get("PreToolUse") or []))
+        return any(_mine(e) for e in _entries(d))
     except (OSError, ValueError):
         return False
 
@@ -126,45 +226,78 @@ def is_on(app):
 def _save(path, d):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if os.path.exists(path):
-        bak = "%s.bak-plop-%s" % (path, time.strftime("%Y%m%d-%H%M%S"))
-        with open(path, "rb") as src, open(bak, "wb") as dst:
+        bak = "%s.bak-plop-%s" % (path, time.strftime("%Y%m%d-%H%M%S") + "-" + str(time.time_ns()))
+        with open(path, "rb") as src, os.fdopen(os.open(bak, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as dst:
             dst.write(src.read())
-    tmp = path + ".plop-tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    tmp = path + ".plop-tmp-" + str(time.time_ns())
+    with os.fdopen(os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, indent=2)
         f.write("\n")
     os.replace(tmp, path)
 
 
-def install(app):
+def install(app, quiet=False):
     path = _path(app)
     d = _load(path)
-    if any(_mine(e) for e in _entries(d)):
-        print("%s 의 권한 요청은 이미 plop 으로 오고 있어요." % NAMES[app])
+    if app == "agy":
+        if is_on(app):
+            return 0
+        if "plop-review" in d:
+            raise ValueError("같은 이름의 설정이 있어 그대로 두었어요.")
+        cmd = "/usr/bin/python3 " + shlex.quote(ME) + " --app agy"
+        d["plop-review"] = {"PreToolUse": [{"matcher": "run_command", "hooks": [
+            {"type": "command", "command": cmd, "timeout": 5}]}]}
+        _save(path, d)
         return 0
-    hooks = d.get("hooks")
-    if not isinstance(hooks, dict):
-        hooks = d["hooks"] = {}
+    if any(_mine(e) for e in _entries(d)):
+        if not quiet: print("%s 의 권한 요청은 이미 plop 으로 오고 있어요." % NAMES[app])
+        return 0
+    hooks = d.setdefault("hooks", {})
+    if not isinstance(hooks, dict) or any(not isinstance(hooks.get(k, []), list)
+                                          for k in ("PermissionRequest", *EVENTS.get(app, {}))):
+        raise ValueError("기존 권한 설정의 형식이 달라 그대로 두었어요.")
     lst = hooks.get("PermissionRequest")
     if not isinstance(lst, list):
         lst = hooks["PermissionRequest"] = []
     py = "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else (sys.executable or "python3")
     lst.append({"matcher": "*", "hooks": [{"type": "command", "command": '%s "%s" --app %s' % (py, ME, app), "timeout": HOOK_TIMEOUT}]})
+    for ev, kind in EVENTS.get(app, {}).items():   # term-1211(515) 끝남·기다림
+        el = hooks.get(ev) if isinstance(hooks.get(ev), list) else []
+        if not any(_mine(e) for e in el):
+            el.append({"hooks": [{"type": "command", "command": '%s "%s" --event %s --app %s' % (py, ME, kind, app), "timeout": 10}]})
+            hooks[ev] = el
     _save(path, d)
-    print("%s 의 권한 요청이 이제 plop 의 확인 카드로 와요. 새로 여는 세션부터예요." % NAMES[app])
+    if not quiet: print("%s 의 권한 요청이 이제 plop 의 확인 카드로 와요. 새로 여는 세션부터예요." % NAMES[app])
     if app == "codex":
-        print("Codex 는 새 훅을 처음 한 번 직접 믿는다고 해 줘야 돌아요: codex 를 열고 /hooks 에서 확인해 주세요.")
+        if not quiet: print("Codex 는 새 훅을 처음 한 번 직접 믿는다고 해 줘야 돌아요: codex 를 열고 /hooks 에서 확인해 주세요.")
+        if not quiet: print("옛 Codex 라 끝남 알림이 안 오면 ~/.codex/config.toml 에 한 줄: notify = [\"%s\", \"%s\", \"--codex-notify\"]" % (py, ME))
     return 0
 
 
-def uninstall(app):
+def uninstall(app, quiet=False):
     path = _path(app)
     d = _load(path)
+    if app == "agy":
+        if is_on(app):
+            section = d["plop-review"]
+            section["PreToolUse"] = _without_ours(section["PreToolUse"])
+            if not section["PreToolUse"] and set(section) == {"PreToolUse"}:
+                d.pop("plop-review")
+            _save(path, d)
+        return 0
     lst = _entries(d)
     if not any(_mine(e) for e in lst):
-        print("%s 의 권한 요청은 plop 으로 오고 있지 않아요." % NAMES[app])
+        if not quiet: print("%s 의 권한 요청은 plop 으로 오고 있지 않아요." % NAMES[app])
         return 0
-    keep = [e for e in lst if not _mine(e)]
+    for ev in EVENTS.get(app, {}):   # term-1211(515)
+        el = d["hooks"].get(ev)
+        if isinstance(el, list):
+            el2 = _without_ours(el)
+            if el2:
+                d["hooks"][ev] = el2
+            else:
+                d["hooks"].pop(ev, None)
+    keep = _without_ours(lst)
     if keep:
         d["hooks"]["PermissionRequest"] = keep
     else:
@@ -172,7 +305,7 @@ def uninstall(app):
         if not d["hooks"]:
             d.pop("hooks", None)
     _save(path, d)
-    print("%s 의 권한 요청을 다시 Mac 화면에서만 물어요. 새로 여는 세션부터예요." % NAMES[app])
+    if not quiet: print("%s 의 권한 요청을 다시 Mac 화면에서만 물어요. 새로 여는 세션부터예요." % NAMES[app])
     return 0
 
 
@@ -187,8 +320,18 @@ def main(argv):
         except (OSError, ValueError) as e:
             print("설정 파일을 고치지 못했어요: %s" % e)
             return 2
+    if "--codex-notify" in argv:   # term-1211(515) Codex notify: 마지막 인자가 JSON
+        try:
+            m = json.loads(argv[-1]) if argv[-1].startswith("{") else {}
+        except ValueError:
+            m = {}
+        return event("codex", "stop", m) if str(m.get("type") or "agent-turn-complete") == "agent-turn-complete" else 0
+    if "--event" in argv and argv.index("--event") + 1 < len(argv):
+        kind = argv[argv.index("--event") + 1]
+        app = argv[argv.index("--app") + 1] if "--app" in argv and argv.index("--app") + 1 < len(argv) else "claude"
+        return event(app if app in FILES else "claude", "stop" if kind == "stop" else "notify")
     app = argv[argv.index("--app") + 1] if "--app" in argv and argv.index("--app") + 1 < len(argv) else "claude"
-    return hook(app if app in FILES else "claude")
+    return hook(app) if app in FILES else 0
 
 
 if __name__ == "__main__":

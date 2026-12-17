@@ -1,0 +1,77 @@
+.app .attachment-review{
+  --gap:14px;--thumb:52px;pointer-events:auto;padding:0;overflow:hidden;
+  width:min(860px,calc(100vw - 48px));height:min(740px,calc(100dvh - 64px));
+  max-width:calc(100vw - 20px);max-height:calc(100dvh - 20px);margin:auto;
+  background:var(--paper);color:var(--ink);box-shadow:var(--pop);border:1px solid var(--hair);
+  border-radius:22px;font:inherit;
+}
+.app .attachment-review[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto}
+.attachment-review::backdrop{background:rgb(10 10 12/.32);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.attachment-review :is(header,footer){display:flex;align-items:center;gap:var(--gap);padding:7px 18px;min-width:0}
+.attachment-review header strong{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:550;text-align:center}
+.attachment-review .review-count{min-width:48px;font-variant-numeric:tabular-nums;color:var(--ink3);font-size:14px}
+.attachment-review button{font-size:14px;font-weight:500;color:inherit}
+.attachment-review :is(footer,header) button{
+  display:flex;align-items:center;justify-content:center;gap:4px;min-height:44px;min-width:46px;border-radius:12px;
+}
+.attachment-review button svg{width:18px;height:18px}
+.attachment-review .toward-end svg{transform:rotate(180deg)}
+.attachment-review .review-close{font-weight:650}
+.attachment-review .discard-picked{margin-left:auto;color:var(--ink2)}
+.attachment-review .discard-picked svg{width:15px;height:15px}
+.attachment-review footer{gap:12px}
+.attachment-review footer button:not(.discard-picked){padding-inline:9px;background:var(--pick);border-radius:14px}
+.attachment-review.from-touch .review-close:focus{outline:none}
+@media(max-width:360px){
+  .attachment-review footer{gap:8px;padding-inline:12px}
+  .attachment-review footer button:not(.discard-picked){padding-inline:6px}
+}
+.attachment-review button:disabled{opacity:.35;cursor:default}
+.attachment-review .review-body{position:relative;overflow:auto;background:var(--bg);touch-action:pan-y pinch-zoom;overscroll-behavior:contain}
+.attachment-review .review-zoom{display:block;cursor:zoom-in;width:100%;height:100%;padding:0}
+.attachment-review .review-zoom img{display:block;width:100%;height:100%;object-fit:contain}
+.attachment-review .review-body.zoom{touch-action:auto}
+.attachment-review .zoom .review-zoom{cursor:zoom-out;width:220%;height:220%}
+.attachment-review .file-info{display:grid;align-content:center;justify-items:center;gap:10px;min-height:100%;padding:20px;overflow-wrap:anywhere;text-align:center}
+.attachment-review .file-info strong{font-weight:500;max-width:min(100%,40ch)}
+.attachment-review .file-info span{color:var(--ink3);font-size:14px}
+.attachment-review .file-info svg{width:42px;height:42px;stroke-width:1.4}
+.attachment-review .review-strip{position:relative;display:flex;align-items:center;gap:10px;overflow-x:auto;
+  padding:var(--gap) 12px 6px;scrollbar-width:thin;overscroll-behavior:contain}
+.attachment-review .review-strip button{
+  width:var(--thumb);height:var(--thumb);display:grid;flex:none;place-items:center;border-radius:11px;
+  background:var(--pick);padding:0;
+}
+.attachment-review .review-strip button:first-child{margin-left:auto}
+.attachment-review .review-strip button:last-child{margin-right:auto}
+.attachment-review .review-strip button[aria-pressed=true]{box-shadow:0 0 0 2px var(--paper),0 0 0 4px var(--ink)}
+.attachment-review .review-strip img{display:block;width:100%;height:100%;border-radius:inherit;object-fit:cover}
+.attachment-review button:focus-visible{outline-offset:-2px}
+@media(hover:hover){
+ .attachment-review :is(header,footer) button:enabled:hover{background:var(--pick)}
+}
+@media(max-width:600px){
+ .app .attachment-review{--thumb:46px;width:calc(100vw - 20px);height:min(85dvh,740px);border-radius:26px}
+ .attachment-review :is(header,footer) button{font-size:15px}
+}
+@media(max-height:485px){
+ .app .attachment-review{--thumb:44px;--gap:7px;height:calc(100dvh - 20px)}
+ .attachment-review :is(header,footer){padding-block:1px}
+}
+@media(prefers-reduced-transparency:reduce){
+ .attachment-review::backdrop{background:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+@media(prefers-reduced-motion:no-preference){
+ .attachment-review[open]{animation:review-appear .22s var(--m-out)}
+ .attachment-review .review-body img{animation:review-change .16s var(--m-out)}
+ @keyframes review-change{from{opacity:.72;transform:translateY(3px)}to{opacity:1;transform:none}}
+ @keyframes review-appear{from{opacity:0;transform:translateY(6px) scale(.985)}to{opacity:1;transform:none}}
+}
+@media(max-width:390px){
+  .app .attachment-review{--thumb:clamp(44px,calc((100vw - 56px)/6),46px)}
+  .attachment-review .review-strip{gap:4px;padding-inline:7px}
+}
+.app .attachment-review{
+  position:fixed;inset:var(--wd-top,0px) 0 var(--wd-bottom,0px);
+  max-height:calc(100dvh - var(--wd-top,0px) - var(--wd-bottom,0px) - 20px)
+}

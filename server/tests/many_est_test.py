@@ -9,7 +9,7 @@ tmp = os.path.realpath(tempfile.mkdtemp(prefix="hubmany-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
-os.makedirs(tmp + "/plop/작업실")
+os.makedirs(tmp + "/Work/_AI작업실")
 os.makedirs(tmp + "/data")
 ok_n = 0
 
@@ -34,6 +34,7 @@ CFG = {
     "engines": {
         "claude": {"type": "claude_code", "bin": shim("claude", "fake_claude.py")},
         "gemini": {"type": "agy", "bin": shim("agy", "fake_agy.py")},
+        "codex": {"off": True},   # tests-1210 이 Mac 에 깔린 진짜 Codex 를 같이 묻기에 넣지 않게
     },
     "roles": {"plan": ["claude:sonnet"], "talk": ["claude:sonnet", "gemini"], "work": ["claude", "gemini"]},
     "permissions": {"write_shop": "allow", "write_work": "allow"},
@@ -72,7 +73,7 @@ check("클로드랑 제미나이 답 비교해 줘", (A("서울의 인구는? �
 a = A("둘 다한테 물어봐")
 check("물음 없이 그 말만 오면 물음은 빈 것 (앞의 물음을 쓴다)", a and a["q"] == "")
 check("둘 다 물어봐 (받는 말 없이)", A("이 색 조합 괜찮아? 둘 다 물어봐") is not None)
-for t in ["이 두 문장 둘 다 맞아?", "서울이랑 부산 날씨 둘 다 알려줘", "아이 둘 다한테 줄 선물 추천해 줘", "학생들 모두에게 물어볼 질문 만들어 줘",
+for t in ["이 두 문장 둘 다 맞아?", "서울이랑 부산 날씨 둘 다 알려줘", "아이 둘 다한테 줄 선물 추천해 줘", "회원들 모두에게 물어볼 질문 만들어 줘",
           "아래 세 질문에 각각 답해 줘", "클로드로 초안 쓰고 제미나이한테 검토 맡겨", "제미나이한테 물어봐", "여러 AI 가 나눠서 해 줘",
           "설문에서 의견을 모아 정리해 줘", "둘 다 좋아 보이는데 뭐가 나아?"]:
     check("아닌 말: " + t, A(t) is None)
@@ -272,7 +273,7 @@ try:
     check("걸릴 시간 어림이 함께 온다", t["estimate"]["time"]["text"])
     ts = answered(t["reply_ids"])
     check("두 AI 가 저마다 답한다", ts and ts[0]["engine"] == "claude" and ts[1]["engine"] == "gemini"
-          and ts[0]["text"].startswith("바로 답합니다") and ts[1]["text"].startswith("제미나이가 답합니다"))
+          and ts[0]["text"].startswith("바로 답합니다") and ts[1]["text"].startswith(("제미나이가 답합니다", "제미나이가 답해요")))   # tests-1210 말씨 맞춤(해요체)이 답 끝을 바꾼다
     check("물어 달라는 말을 뺀 물음만 건넨다", "[받은 말]\n수채화 종이는" in ts[0]["text"])
     check("답마다 같은 묶음 표시가 붙는다", [x["many"]["n"] for x in ts] == [1, 2] and all(x["many"]["of"] == 2 and x["many"]["id"] == t["id"] for x in ts))
     check("왜 이렇게 답하는지 한 줄", "Claude와 Gemini가 따로 답해요" in ts[0]["why"] and "한도를 더 써요" in ts[0]["why"] and "Gemini가 따로" in ts[1]["why"])

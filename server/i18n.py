@@ -69,6 +69,12 @@ def available():
                 out.add(f[:-5])
     except OSError:
         pass
+    try:   # extend-1211(861) 사용자가 더한 사전 data/locales/<코드>.json
+        for f in os.listdir(os.path.join(DATA, "locales")):
+            if f.endswith(".json") and not f.startswith("_") and re.fullmatch(r"[a-z]{2,3}\.json", f):
+                out.add(f[:-5])
+    except OSError:
+        pass
     return sorted(out)
 
 
@@ -212,20 +218,32 @@ def _compile(key):
 def catalog(code):
     """{"exact": {원문: 옮김}, "tpl": [...]} — 파일이 바뀌면 다시 읽음."""
     p = os.path.join(LOCALES, code + ".json")
-    try:
-        mt = os.path.getmtime(p)
-    except OSError:
+    p2 = os.path.join(DATA, "locales", code + ".json")   # extend-1211(861) 사용자가 더한 말이 plop 사전 위에
+    mts = []
+    for q in (p, p2):
+        try:
+            mts.append(os.path.getmtime(q))
+        except OSError:
+            mts.append(None)
+    if mts == [None, None]:
         return None
+    mt = tuple(mts)
     with _lock:
         c = _cat.get(code)
         if c and c["mtime"] == mt:
             return c
-        try:
-            with open(p, encoding="utf-8") as f:
-                raw = json.load(f)
-        except Exception:
-            return c
-        strings = raw.get("strings", raw) if isinstance(raw, dict) else {}
+        strings = {}
+        for q in (p, p2):
+            if not os.path.isfile(q):
+                continue
+            try:
+                with open(q, encoding="utf-8") as f:
+                    raw = json.load(f)
+            except Exception:
+                if q == p:
+                    return c
+                continue
+            strings.update(raw.get("strings", raw) if isinstance(raw, dict) else {})
         exact, tpl = {}, []
         for k, v in strings.items():
             if not isinstance(k, str) or k.startswith("_") or v in (None, ""):
@@ -274,7 +292,15 @@ def _fill(value, groups, code, depth):
         if g is None:
             return m.group(0)
         g = _PARTICLE_TAIL.sub(r"\1", g)     # 'Gemini가'·'Claude에게' 처럼 이름 뒤에 붙은 조사는 뗌
-        return _tr(g, code, depth + 1) if HAN.search(g) else g
+        if not HAN.search(g):
+            return g
+        if m.start() > 0 and text[m.start() - 1] in "'\"‘“「『" :
+            return g        # '{1}'·「{1}」 처럼 따옴표 안 자리는 제목·이름이라 그대로
+        t = _tr(g, code, depth + 1)
+        # 옮긴 조각이 문장 가운데 들어가면 첫 글자를 작게("Tomorrow night" → "tomorrow night"), "AI"·"Mac" 같은 이름은 그대로
+        if m.start() > 0 and re.search(r"[^\s.!?:]\s*$", text[:m.start()]) and re.match(r"[A-Z][a-z]", t):
+            t = t[0].lower() + t[1:]
+        return t
     return _HOLE.sub(rep, text)
 
 
@@ -295,7 +321,7 @@ def _tr_one(s, code, c, depth):
             return head + _pick(hit) + tail
     if depth > 3:
         return None
-    size = len(re.sub(r"\s", "", s))
+    size = len(HAN.findall(s))   # 한글 글자만 센다: 영어 시각·이름이 길게 들어간 "Saturday 10:31 PM에 풀려요" 도 틀에 걸리게
     for key, rx, value, w, anchor in c["tpl"]:
         if anchor and anchor not in s:
             continue
@@ -304,10 +330,13 @@ def _tr_one(s, code, c, depth):
         mm = rx.match(s)
         if mm:
             groups = {k[1:]: v for k, v in mm.groupdict().items()}
+            if any(_ACROSS.search(v or "") for v in groups.values()):
+                continue        # 자리 하나가 " · "·줄바꿈을 넘으면 틀이 아니라 이어 붙인 글 → 나눠 옮기기에 맡김
             return _fill(value, groups, code, depth)
     return None
 
 
+_ACROSS = re.compile(r"\n|\s·\s")
 _SPLITS = (re.compile(r"(\n)"), re.compile(r"(\s+·\s+|\s+—\s+|\s+-\s+)"), re.compile(r"((?<=[요다\.\?!])\s+)"), re.compile(r"(:\s+|,\s+)"))
 
 

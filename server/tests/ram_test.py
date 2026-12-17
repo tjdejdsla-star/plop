@@ -10,7 +10,7 @@ tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub112-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
-os.makedirs(tmp + "/plop/작업실")
+os.makedirs(tmp + "/Work/_AI작업실")
 os.makedirs(tmp + "/data")
 RAM = tmp + "/ram.json"
 ok_n = 0

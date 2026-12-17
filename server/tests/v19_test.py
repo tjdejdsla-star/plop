@@ -11,7 +11,7 @@ HUB = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub19-"))
 PORT, LLM_PORT = 8961, 8962
 BASE = "http://127.0.0.1:%d" % PORT
-os.makedirs(tmp + "/plop/작업실")
+os.makedirs(tmp + "/Work/_AI작업실")
 os.makedirs(tmp + "/data")
 ok_n = 0
 
@@ -97,15 +97,15 @@ def who(text, cands=both, **kw):
     return route.rank(cands, route.request(text), **kw)[1]
 
 
-for text, want in [("요즘 중학교 미술 수업 동향 조사해줘", "gemini"), ("이 pdf 읽고 요약해줘", "gemini"), ("가정통신문 초안 써줘", "claude"),
+for text, want in [("요즘 동호회 음악 모임 동향 조사해줘", "gemini"), ("이 pdf 읽고 요약해줘", "gemini"), ("안내문 초안 써줘", "claude"),
                    ("로그인 버그 고쳐줘", "claude"), ("다운로드 폴더 정리해줘", "claude"), ("포스터 이미지 만들어줘", "gemini"),
-                   ("수업 구조 설계해줘", "claude"), ("모의고사 10회 해설 써줘", "claude")]:
+                   ("모임 구조 설계해줘", "claude"), ("여행기 10회 해설 써줘", "claude")]:
     check("「%s」 → %s" % (text, want), who(text)["engine"] == want)
 check("까닭이 한 줄로 나온다", who("요즘 동향 조사해줘")["why"] == "찾아보고 조사하는 일이라 Gemini에게 맡겼어요.")
 p = who("이것 좀 해줘")
 check("가릴 것이 없으면 적힌 순서대로", p["engine"] == "claude" and p["by"] == "order" and "순서" in p["why"])
 check("순서를 바꿔 적으면 가릴 것이 없을 때 그 순서를 따른다", who("이것 좀 해줘", [(G, ""), (C, "")])["engine"] == "gemini")
-check("순서가 뒤여도 더 잘하는 AI 가 맡는다", who("가정통신문 초안 써줘", [(G, ""), (C, "")])["engine"] == "claude")
+check("순서가 뒤여도 더 잘하는 AI 가 맡는다", who("안내문 초안 써줘", [(G, ""), (C, "")])["engine"] == "claude")
 check("맡길 AI 가 하나뿐이면 그 AI", who("조사해줘", [(C, "")])["by"] == "only")
 check("로컬만 있어도 고른다", who("조사해줘", [(L, "")])["engine"] == "local")
 check("쉬운 일은 가벼운 AI 에게", route.rank([(C, ""), (L, "")], route.request("x", need="simple", level="easy"))[1]["engine"] == "local")
@@ -128,7 +128,7 @@ check("설정의 good 으로 잘하는 일을 바꿀 수 있다", "write" in rou
       and route.goods(E("x", "acp", "X", conf={"good": ["code"]})) == ["code"])
 att = "회의 내용 정리해줘\n\n[첨부]\n- 음성: /x/a.m4a\n  받아쓴 글: 없음 (화면에서 받아쓰지 못했다)"
 check("받아쓰지 못한 음성이 붙으면 들을 수 있는 AI 에게", who(att)["engine"] == "gemini")
-check("받아쓴 글이 있는 음성은 평소대로", who("가정통신문 써줘\n\n[첨부]\n- 음성: /x/a.m4a\n  받아쓴 글: 안녕하세요")["engine"] == "claude")
+check("받아쓴 글이 있는 음성은 평소대로", who("안내문 써줘\n\n[첨부]\n- 음성: /x/a.m4a\n  받아쓴 글: 안녕하세요")["engine"] == "claude")
 
 
 # ---------------------------------------------------------------- 2. 서버에서
@@ -179,13 +179,13 @@ try:
     check("고르는 방식이 보인다 (기본: 가장 잘할 AI)", {k: e["route"][k] for k in ("mode", "save")} == {"mode": "best", "save": "balance"})
     check("엔진마다 잘하는 일이 보인다", "찾아보고 조사하기" in next(x for x in e["engines"] if x["name"] == "gemini")["good"]
           and "글쓰기" in next(x for x in e["engines"] if x["name"] == "claude")["good"])
-    d = cap("요즘 중학교 미술 수업 동향 조사해줘")
+    d = cap("요즘 동호회 음악 모임 동향 조사해줘")
     p = d["parts"][0]
     check("받자마자 누가 맡을지와 까닭이 온다", p["pick"]["engine"] == "gemini" and p["pick"]["why"].startswith("찾아보고 조사하는 일이라"))
     j = done(p["id"])
     check("조사하는 일은 Gemini 가 끝낸다", j["status"] == "done" and j["engine"] == "gemini" and [r["engine"] for r in j["runs"] if r["kind"] != "gate"] == ["gemini"])   # gate: 1.15.1 보고 고쳐 쓰기
     check("끝난 일에도 까닭이 남는다", next(x for x in call("/state")[1]["done"] if x.get("id") == p["id"])["pick"]["label"] == "Gemini")
-    d = cap("가정통신문 초안 써줘")
+    d = cap("안내문 초안 써줘")
     j = done(d["parts"][0]["id"])
     check("글쓰기는 Claude 가 끝낸다", j["status"] == "done" and j["engine"] == "claude" and j["pick"]["need"] == "write")
     check("계획의 이름표도 고른 AI", all(s["who"] == "Claude" for s in j["plan"]))
@@ -198,7 +198,7 @@ try:
     d = cap("요즘 동향 조사해줘", engine="claude")
     j = done(d["parts"][0]["id"])
     check("직접 고르면 그 AI 가 맡는다", j["engine"] == "claude" and j["pick"]["by"] == "user" and "직접 고르셔서" in j["pick"]["why"])
-    d = cap("제미나이로 가정통신문 초안 써줘")
+    d = cap("제미나이로 안내문 초안 써줘")
     j = done(d["parts"][0]["id"])
     check("글에서 AI 를 짚어 말하면 그 AI 가 맡는다", j["engine"] == "gemini" and j["pick"]["by"] == "user")
     d = cap("비밀일기 정리해줘")
@@ -231,7 +231,7 @@ try:
     done(d["parts"][0]["id"])
     call("/engines", {"route": {"save": "balance"}})
     call("/internal/usage", {"five": 10, "fiveReset": time.time() + 3600})
-    d = cap("한도시험 가정통신문 초안 써줘")
+    d = cap("한도시험 안내문 초안 써줘")
     j = done(d["parts"][0]["id"])
     check("고른 AI 가 한도에 닿으면 다음 AI 가 이어받는다", j["status"] == "done" and [r["engine"] for r in j["runs"] if r["kind"] != "gate"] == ["claude", "gemini"]
           and j["pick"]["by"] == "handoff" and "Claude가 한도에 닿아 Gemini가 이어받았어요" in j["pick"]["why"])

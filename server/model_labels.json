@@ -1,0 +1,63 @@
+{
+  "short": [
+    ["flash", "Flash"],
+    ["orchestrator", "Orchestrator"],
+    ["gemma", "Gemma"]
+  ],
+  "claude_code": [
+    [
+      "fable",
+      "Fable",
+      "가장 깊게",
+      "어렵고 큰 일에, 사용량이 빨리 차요",
+      true
+    ],
+    [
+      "opus",
+      "Opus",
+      "꼼꼼하게",
+      "대부분의 일에 알맞아요",
+      true
+    ],
+    [
+      "sonnet",
+      "Sonnet",
+      "빠르고 넉넉하게",
+      "가벼운 일·대화에",
+      true
+    ],
+    [
+      "haiku",
+      "Haiku",
+      "아주 가볍게",
+      "짧은 일만, 공들이는 정도는 못 골라요",
+      false
+    ]
+  ],
+  "agy": [
+    [
+      "neon",
+      "Neon",
+      "가장 똑똑하게",
+      "생각이 많은 일·코드에"
+    ],
+    [
+      "argon",
+      "Argon",
+      "정확하게 찾아보기",
+      "조사에, 모르면 모른다고 해요"
+    ],
+    [
+      "carbon",
+      "Carbon",
+      "글 잘 쓰게",
+      "글쓰기·정리에"
+    ],
+    [
+      "hydrogen",
+      "Hydrogen",
+      "빠르고 가볍게",
+      "짧은 물음·가벼운 일에"
+    ]
+  ]
+}

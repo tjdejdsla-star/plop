@@ -39,7 +39,7 @@ a, c = W.cut_marks("`[일로 넘김]` 줄이 말풍선에 그대로 보여요.\n
 check("표시를 말하는 줄은 그대로 둔다", c == [] and a.startswith("`[일로 넘김]` 줄이"), (a, c))
 a, c = W.cut_marks("사진에는 `[일로 넘김]` 줄이 보여요.")
 check("줄 가운데 표시는 그대로", c == [] and a == "사진에는 `[일로 넘김]` 줄이 보여요.", (a, c))
-check("통째 넘김도 알아본다", W.unwrap_marks("`[일로 넘김] 급식 메뉴 확인하기`").startswith(W.MARK_TASK))
+check("통째 넘김도 알아본다", W.unwrap_marks("`[일로 넘김] 날씨 메뉴 확인하기`").startswith(W.MARK_TASK))
 check("감싸지 않은 넘김 줄은 예전 그대로", W.cut_marks("답이에요.\n[일로 넘김] 표 만들기") == ("답이에요.", [("[일로 넘김]", "표 만들기")]))
 check("넘김 줄 없는 답은 그대로", W.cut_marks("**굵게** 와 `코드`\n- 목록") == ("**굵게** 와 `코드`\n- 목록", []))
 
@@ -92,7 +92,7 @@ if "--include-partial-messages" in a and "감싼넘김" in data:
     def out(o):
         sys.stdout.write(json.dumps(o, ensure_ascii=False) + "\n"); sys.stdout.flush()
     out({"type": "system", "subtype": "init", "session_id": "talk-512"})
-    ans = "급식 메뉴를 확인해 볼게요.\n\n`[일로 넘김] 감싼넘김 급식 메뉴 확인하기`"
+    ans = "날씨 메뉴를 확인해 볼게요.\n\n`[일로 넘김] 감싼넘김 날씨 메뉴 확인하기`"
     for i in range(0, len(ans), 3):
         out({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": ans[i:i + 3]}}})
         time.sleep(0.03)
@@ -138,13 +138,13 @@ srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=sub
 srv.stdout.readline()
 try:
     ids0 = {j["id"] for j in all_jobs()}
-    c, d = call("/capture", {"text": "감싼넘김 오늘 급식 뭐야? 확인해 줘"})
+    c, d = call("/capture", {"text": "감싼넘김 오늘 날씨 뭐야? 확인해 줘"})
     rid = (d.get("talk") or {}).get("reply_id")
     check("대화로 받는다", c == 200 and rid is not None, d)
     row = wait_for(lambda: (talk_row(rid) or {}).get("done") and talk_row(rid))
-    check("말풍선엔 답 한 줄만(넘김 줄 없음)", row and row["text"].strip() == "급식 메뉴를 확인해 볼게요." and "넘김" not in json.dumps(row, ensure_ascii=False), row)
+    check("말풍선엔 답 한 줄만(넘김 줄 없음)", row and row["text"].strip() == "날씨 메뉴를 확인해 볼게요." and "넘김" not in json.dumps(row, ensure_ascii=False), row)
     new = wait_for(lambda: [j for j in all_jobs() if j["id"] not in ids0] or None)
-    check("넘김 줄의 내용이 일로 올라간다", new and any("급식 메뉴 확인하기" in (call("/jobs/%d" % j["id"])[1]["job"].get("raw") or "") for j in new),
+    check("넘김 줄의 내용이 일로 올라간다", new and any("날씨 메뉴 확인하기" in (call("/jobs/%d" % j["id"])[1]["job"].get("raw") or "") for j in new),
           [call("/jobs/%d" % j["id"])[1]["job"].get("raw") for j in (new or [])])
 finally:
     srv.terminate()

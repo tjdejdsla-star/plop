@@ -25,7 +25,7 @@ print("1. 규칙 (모델 없이)")
 EN156 = ("[검토]\nI worked out how to auto-approve everything, but I couldn't apply it. Before editing, the command that makes backup copies "
          "raised a confirmation card. Nobody answered it for 30 minutes, so it was turned down automatically.\n\n"
          "- **Inside Flop:** the \"전부 허용\" (allow all) mode is already on.\n\n"
-         "요약: 지금 허락 설정을 다 살펴보고 '모두 맡기기' 스위치 방법을 정해 결과 파일에 적었어요.\n파일: 작업실/drafts/플롭-156.md\n"
+         "요약: 지금 허락 설정을 다 살펴보고 '모두 맡기기' 스위치 방법을 정해 결과 파일에 적었어요.\n파일: _AI작업실/drafts/플롭-156.md\n"
          "못 한 것: 사본 만들기 카드에 30분 답이 없어 고치지 못함")
 r = g.gate(EN156, "모든 허용 자동 승인 설정하기", lv="pro")
 check("영어로 끝맺은 마지막 말을 알아본다 (#156)", "lang:said" in r["gate"]["issues"])
@@ -73,7 +73,7 @@ mean = g.gate("요약: Done with the thing you asked for today\n파일: 없음",
 check("고쳐 써도 영어면 그대로 두되 남은 것을 적는다", mean["gate"]["ok"] is False and "lang:head" in mean["gate"]["left"])
 
 print("1-2. 보고 수준 (초급자·중급자·고급자)")
-TECH = ("요약: `server.py` 의 finish_job 함수를 고쳐 ~/plop/작업실/projects/hub/data 에 저장되게 했어요.\n"
+TECH = ("요약: `server.py` 의 finish_job 함수를 고쳐 ~/Work/_AI작업실/projects/hub/data 에 저장되게 했어요.\n"
         "바뀐 것: 결과가 사라짐 → 결과가 남음\n근거: tests/smoke.py 65개 통과\n파일: 없음")
 seen = []
 easy = g.gate(TECH, rewrite=lambda p: seen.append(p) or json.dumps({"head": "결과가 사라지지 않고 남도록 고쳤어요.", "changes": [{"before": "결과가 사라짐", "after": "결과가 남음"}],
@@ -82,7 +82,7 @@ check("초급자: 파일 이름·위치·코드 낱말이 있으면 고쳐 쓴�
 check("초급자: 고쳐 쓰기 지시에 쉬운 말 규칙이 들어간다", "처음 쓰는 사람" in seen[0])
 check("초급자: 고친 보고는 쉬운 말", easy["head"] == "결과가 사라지지 않고 남도록 고쳤어요." and easy["gate"]["ok"] and easy["level"] == "easy")
 rule_easy = g.gate(TECH, lv="easy")
-check("초급자: 모델이 없으면 코드 표시와 위치를 걷어 낸다", "`" not in rule_easy["head"] and "작업실" not in rule_easy["head"] and "~/" not in rule_easy["head"])
+check("초급자: 모델이 없으면 코드 표시와 위치를 걷어 낸다", "`" not in rule_easy["head"] and "_AI작업실" not in rule_easy["head"] and "~/" not in rule_easy["head"])
 mid = g.gate(TECH, rewrite=lambda p: None, lv="mid")
 check("중급자: 코드 표시·긴 위치는 걸리고 파일 이름만은 괜찮다", "plain:head" in mid["gate"]["issues"] and "plain:evidence" not in mid["gate"]["issues"])
 pro = g.gate(TECH, rewrite=lambda p: (_ for _ in ()).throw(AssertionError("부르면 안 됨")), lv="pro")
@@ -168,9 +168,9 @@ try:
     dn = next(x for x in st["done"] if x.get("id") == j1)
     check("끝난 일 목록 summary 도 고친 요약", dn["summary"].startswith("한국어로 고친 요약이에요."))
     check("끝남 카드 모양에는 마지막 말을 싣지 않는다", "said" not in dn["report"] and dn["report"]["head"] == rep["head"])
-    mine = [m["title"] for m in st["mine"]]
-    check("AI 가 할 수 있는 내 할 일은 빠지고 로그인은 남는다", "본인 계정으로 로그인하기" in mine and "시험 돌려서 확인하기" not in mine)
-    check("뺀 것은 일 기록에 남긴다", any("내 할 일에서 뺐어요" in n["t"] for n in d["notes"]))
+    more = " ".join(dn["report"].get("more") or [])
+    check("AI 가 할 수 있는 것은 빠지고 로그인은 더 알아둘 것에 남는다", "직접 하실 것: 본인 계정으로 로그인하기" in more and "시험 돌려서 확인하기" not in more)
+    check("뺀 것은 일 기록에 남긴다", any("직접 하실 것에서 뺐어요" in n["t"] for n in d["notes"]))
     runs = [r for r in d["runs"] if r["kind"] == "gate"]
     check("고쳐 쓰기도 사용량 기록에 남는다", len(runs) == 1 and runs[0]["model"] == "haiku")
 

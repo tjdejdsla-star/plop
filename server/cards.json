@@ -34,7 +34,7 @@
         {
           "about": "model",
           "text": "모델을 적지 않으면 Claude Code 의 기본 모델로 돈다(이 Mac 에서는 Claude Opus 5.5, 11월 27일 확인).",
-          "url": "https://claude.ai/artifact/example"
+          "url": ""
         },
         {
           "about": "code",
@@ -68,8 +68,8 @@
         },
         {
           "about": "by_level",
-          "text": "사용자 요청(2026-11-28): 모델을 일에 맞게 고르고 Fable 만 쓰지 말 것, Fable 한도가 차면 Opus 로. 가벼운 일(등급 2)은 Sonnet, 보통·어려운 일(3·4)은 Opus, 어렵고 큰 일(5)만 Fable. 한도가 차면 ladder 차례(Fable→Opus→Sonnet)로 넘어간다.",
-          "url": "https://github.com/tjdejdsla-star/plop"
+          "text": "모델을 일에 맞게 고르고 Fable 만 쓰지 말 것, Fable 한도가 차면 Opus 로. 가벼운 일(등급 2)은 Sonnet, 보통·어려운 일(3·4)은 Opus, 어렵고 큰 일(5)만 Fable. 한도가 차면 ladder 차례(Fable→Opus→Sonnet)로 넘어간다.",
+          "url": ""
         },
         {
           "about": "effort",
@@ -93,8 +93,8 @@
         },
         {
           "about": "alloc",
-          "text": "이 plop 의 기록(2026-11-26~12-03, 일 346개): 일의 72%가 코드. Opus 로 한 보통 코드 일은 한 건에 주간 한도의 약 0.3%, Fable 은 약 2%(Opus 의 3~4배), 끝난 일을 기본 설정으로 이어 시키면 약 0.8%. 대부분을 Opus 높음으로 돌리면 지난 사흘 분량만으로 주간 한도를 넘는다. 나누기·대화의 첫 답은 Claude Sonnet 이 2.7~4.5초, Gemini 가 8~36초라 바로 답하는 자리는 한도가 빠듯해도 Claude 에 남긴다.",
-          "url": "https://github.com/tjdejdsla-star/plop"
+          "text": "개발하며 쓴 기록(2026-11-26~12-03, 일 346개): Opus 로 한 보통 코드 일은 한 건에 주간 한도의 약 0.3%, Fable 은 약 2%(Opus 의 3~4배), 끝난 일을 기본 설정으로 이어 시키면 약 0.8%. 대부분을 Opus 높음으로 돌리면 지난 사흘 분량만으로 주간 한도를 넘는다. 나누기·대화의 첫 답은 Claude Sonnet 이 2.7~4.5초, Gemini 가 8~36초라 바로 답하는 자리는 한도가 빠듯해도 Claude 에 남긴다.",
+          "url": ""
         }
       ],
       "by_level": {
@@ -223,7 +223,7 @@
         {
           "about": "model",
           "text": "모델을 적지 않으면 agy 의 기본 모델로 돈다(이 Mac 에서는 Gemini 4 Neon High, 11월 27일 확인). 조사는 Argon, 글은 Carbon, 가벼운 일은 Hydrogen 으로 바꿔 맡긴다.",
-          "url": "https://claude.ai/artifact/example"
+          "url": ""
         },
         {
           "about": "research",
@@ -243,7 +243,7 @@
         {
           "about": "longread",
           "text": "긴 자료: 한 번에 읽는 양은 셋 다 100만 토큰으로 같음. Gemini 는 영상·음성·PDF·오피스 파일을 그대로 받음. 품질을 견준 독립 수치는 찾지 못함(근거 약함).",
-          "url": "https://claude.ai/artifact/example"
+          "url": ""
         },
         {
           "about": "code",
@@ -262,8 +262,8 @@
         },
         {
           "about": "by_level",
-          "text": "사용자 물음(2026-11-30). Gemini 는 조사·글·가벼운 일만 모델을 바꾸고 나머지는 늘 기본(Neon High)으로 돌았다. agy 는 노력이 모델 이름에 들어 있어(-low·-medium·-high·-xhigh, `agy models` 11월 30일 확인), 종류가 정해지지 않은 일은 난이도로 고른다: 가벼운 일 Hydrogen Low, 보통 Neon Medium, 어려운 일 Neon High, 어렵고 큰 일 Neon XHigh.",
-          "url": "https://claude.ai/artifact/example"
+          "text": "Gemini 는 조사·글·가벼운 일만 모델을 바꾸고 나머지는 늘 기본(Neon High)으로 돌았다. agy 는 노력이 모델 이름에 들어 있어(-low·-medium·-high·-xhigh, `agy models` 11월 30일 확인), 종류가 정해지지 않은 일은 난이도로 고른다: 가벼운 일 Hydrogen Low, 보통 Neon Medium, 어려운 일 Neon High, 어렵고 큰 일 Neon XHigh.",
+          "url": ""
         }
       ],
       "by_level": {
@@ -273,9 +273,10 @@
         "5": "gemini-4-neon-xhigh"
       },
       "by_role": {
-        "talk": "gemini-4-hydrogen-low"
+        "talk": "gemini-4-hydrogen-low",
+        "plan": "gemini-4-hydrogen-low"
       },
-      "by_role_note": "1.16.8: 대화는 Hydrogen Low (2026-12-01 Mac 에서 플롭 대화 지시문으로 잼, 켜 둔 채 첫 글자: Hydrogen Low 7.5→2.6→3.6초, Neon Low 10.9→15.7→9.5초, Carbon Low 14.9→12.1→10.4초. 대화는 조사·영상·긴 글만 by_kind 모델)",
+      "by_role_note": "1.16.8: 대화는 Hydrogen Low (2026-12-01 Mac 에서 플롭 대화 지시문으로 잼, 켜 둔 채 첫 글자: Hydrogen Low 7.5→2.6→3.6초, Neon Low 10.9→15.7→9.5초, Carbon Low 14.9→12.1→10.4초. 대화는 조사·영상·긴 글만 by_kind 모델). plopfix-661: plan(요청 정리)도 모델 미지정 시 Neon High(평균 46초) 대신 Hydrogen Low 지정.",
       "alloc": {
         "about": "plop 분배표(12-03). agy 는 노력이 모델 이름에 들어 있다. lines 는 일의 종류마다 따로 쓰는 모델 줄(그 모델이 지금 없으면 steps 로).",
         "steps": [

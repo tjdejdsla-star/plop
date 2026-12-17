@@ -7,7 +7,7 @@ os.environ["HUB_RAM_GATE"] = "0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 tmp = tempfile.mkdtemp(prefix="hubplanlocal-")
-os.makedirs(tmp + "/plop/작업실")
+os.makedirs(tmp + "/Work/_AI작업실")
 os.makedirs(tmp + "/data")
 os.environ["HUB_DATA"] = tmp + "/data"
 os.environ["HUB_WORK_DIR"] = tmp + "/Work"
@@ -17,8 +17,8 @@ import config, store, worker, engines
 
 cfg = {
     "owner": {"name": "시험", "about": ""},
-    "cats": [{"name": "학생", "match": "학생|생활기록부"}],
-    "local_only_cats": ["학생"],
+    "cats": [{"name": "회원", "match": "회원|가계부"}],
+    "local_only_cats": ["회원"],
     "engines": {
         "claude": {"type": "claude_code"},
         "gemini": {"type": "agy"},
@@ -79,7 +79,7 @@ check("여러 줄 요청은 로컬 계획 차단: " + why, (not ok) and "긴 요
 ok, why = w._plan_local_ok({"text": "이 일은 나눠서 해 줘"})
 check("미션 나누기 요청은 로컬 계획 차단: " + why, (not ok) and "나누기" in why)
 
-ok, why = w._plan_local_ok({"text": "학생 코드 활동 기록 정리해줘"}, local_only=True)
+ok, why = w._plan_local_ok({"text": "회원 코드 활동 기록 정리해줘"}, local_only=True)
 check("local_only_cats 분류는 예외로 로컬 계획 허용", ok)
 
 
@@ -128,7 +128,7 @@ w._plan(eid_fix)
 check("플롭 고치기 작업이 붙은 요청은 로컬 Gemma 호출 안 함", called == [])
 
 called.clear()
-eid_local_only = st.add_entry("학생 코드 과제 피드백 정리해줘", "web")
+eid_local_only = st.add_entry("회원 코드 과제 피드백 정리해줘", "web")
 w._plan(eid_local_only)
 check("local_only_cats 분류는 로컬 Gemma 호출 허용", called == [(eid_local_only, "local")])
 

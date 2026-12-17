@@ -16,7 +16,7 @@ env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(P
            HUB_SELF_RESTART="0", HUB_SESSIONS_DIR=tmp + "/sessions", HUB_RAM_GATE="0", HUB_PROBE="0")
 env.pop("HUB_PARALLEL", None)
 env.pop("HUB_FEEDBACK_MODE", None)
-for d in (WORK + "/작업실", tmp + "/data", tmp + "/sessions"):
+for d in (WORK + "/_AI작업실", tmp + "/data", tmp + "/sessions"):
     os.makedirs(d)
 with open(tmp + "/data/config.json", "w") as f:
     json.dump({"route": {"missions": "off", "council": "off"}, "ram_max_wait_min": 0, "parallel": 1}, f)
@@ -120,7 +120,7 @@ try:
     check("놓고 이야기하는 결과는 아직 없음", s.get("talk_about_now") is None)
 
     print("1. 끝난 일 하나 만들기")
-    st, r = call("/capture", {"text": "가정통신문 초안 써 줘", "mode": "task"})
+    st, r = call("/capture", {"text": "안내문 초안 써 줘", "mode": "task"})
     jid = r["parts"][0]["id"]
     check("끝났다", wait_for(lambda: job_status(jid) == "done", 60))
     title = job(jid).get("title") or (job(jid).get("job") or {}).get("title")

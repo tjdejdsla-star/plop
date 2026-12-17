@@ -1,0 +1,46 @@
+{
+ "archify": {
+  "sha256": "61458f4a04f8e597f605b60fe4295cfd68c4cacd359d3286bcc48a7a0fc75b72",
+  "ver": ""
+ },
+ "docs": {
+  "sha256": "6eb368145407d1192aebdb40e00c65aadb0fe163e8168936ffd9b2e978224ba4",
+  "ver": ""
+ },
+ "impeccable": {
+  "sha256": "e42b51649c90e72a367c0bc866f3ca26b5813bf9fa338cef84d7731c60c08980",
+  "ver": "4.9.2"
+ },
+ "issue-work": {
+  "sha256": "32a3c8a86922491ff5efdb27d997cd805b110b2083b9694ea8ceb7c00ff93111",
+  "ver": ""
+ },
+ "kordoc": {
+  "sha256": "d9524d85157d45c1f26247363e34978253fc6e38839a18a6283de70cc592fcd6",
+  "ver": "4.24.52"
+ },
+ "modern-web-guidance": {
+  "sha256": "ec3232c1e1853c06d07e01d1ddfb2f53c315300987bd80caa017ee571b9e3803",
+  "ver": "1.0.1"
+ },
+ "plop-handoff": {
+  "sha256": "4ce6b644de40fae48c67fb3e6de6c2d13fffc6ec3a290884cb57ecb1c292a22c",
+  "ver": ""
+ },
+ "scrapling": {
+  "sha256": "315f36967b4ecb671f52bfb557f2af300f04a853235c2dbd4eccd9d9be0761dc",
+  "ver": ""
+ },
+ "security-guidance": {
+  "sha256": "57158e86302415f205ae8689ae2be3cb42388b96bf26060b881a4e181a6799aa",
+  "ver": "2.0.23"
+ },
+ "swift-lsp": {
+  "sha256": "66051c3e933a8805dd6251465c51ee23cefa38e18dfa5751a9b6446c1226d22c",
+  "ver": "1.0.0"
+ },
+ "swiftui-pro": {
+  "sha256": "b3541ac8f5e10ed513c822161a6f4a6485c5a7d244a4be324fa30a0a37637c9b",
+  "ver": "2.0.0"
+ }
+}

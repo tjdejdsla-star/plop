@@ -13,7 +13,7 @@ WORK = tmp + "/Work"
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
            FAKE_SLOW="1", PYTHONDONTWRITEBYTECODE="1")
 env.pop("HUB_PARALLEL", None)
-os.makedirs(WORK + "/수업")
+os.makedirs(WORK + "/모임")
 os.makedirs(tmp + "/data")
 os.makedirs(tmp + "/else")
 with open(tmp + "/claude", "w") as f:
@@ -110,13 +110,13 @@ e = P.explain("command", "Bash", {"command": "npm test", "description": "  고�
 check("AI 가 적은 까닭은 한 줄로 다듬어 따로 담는다", e["say"] == "고친 것이 맞는지 시험을 돌려 보려고" and e["does"] == ["시험 돌리기 (npm)"] and e["detail"] == "npm test")
 check("AI 의 까닭이 길면 자른다", len(P.explain("command", "Bash", {"command": "ls", "description": "가" * 500}, WORK)["say"]) == 140)
 check("AI 가 까닭을 안 적으면 say 가 없다", "say" not in P.explain("command", "Bash", {"command": "npm test"}, WORK))
-e = P.explain("write_work", "Edit", {"file_path": WORK + "/수업/a.md"}, WORK)
-check("파일 고치기는 자리와 되돌릴 수 있음을", e["does"] == ["파일 고치기: 수업/a.md"] and "되돌릴 수 있어요" in e["if_yes"])
-open(WORK + "/수업/있음.md", "w").write("x")
-check("새로 만드는 것과 덮어쓰는 것을 가른다", P.explain("write_work", "Write", {"file_path": WORK + "/수업/새.md"}, WORK)["does"] == ["새 파일 만들기: 수업/새.md"]
-      and P.explain("write_work", "Write", {"file_path": WORK + "/수업/있음.md"}, WORK)["does"] == ["있는 파일 덮어쓰기: 수업/있음.md"])
+e = P.explain("write_work", "Edit", {"file_path": WORK + "/모임/a.md"}, WORK)
+check("파일 고치기는 자리와 되돌릴 수 있음을", e["does"] == ["파일 고치기: 모임/a.md"] and "되돌릴 수 있어요" in e["if_yes"])
+open(WORK + "/모임/있음.md", "w").write("x")
+check("새로 만드는 것과 덮어쓰는 것을 가른다", P.explain("write_work", "Write", {"file_path": WORK + "/모임/새.md"}, WORK)["does"] == ["새 파일 만들기: 모임/새.md"]
+      and P.explain("write_work", "Write", {"file_path": WORK + "/모임/있음.md"}, WORK)["does"] == ["있는 파일 덮어쓰기: 모임/있음.md"])
 check("웹 페이지와 검색", P.explain("web", "WebFetch", {"url": "https://docs.python.org/3/x"}, WORK)["does"] == ["웹 페이지 읽기: docs.python.org"]
-      and P.explain("web", "WebSearch", {"query": "미술 수업 자료"}, WORK)["does"] == ["인터넷 검색: 미술 수업 자료"])
+      and P.explain("web", "WebSearch", {"query": "음악 모임 자료"}, WORK)["does"] == ["인터넷 검색: 음악 모임 자료"])
 check("Gemini 는 Google 로 간다고 말한다", "Google" in P.explain("tools", "mcp__gemini-pro__gemini_ask", {"q": "x"}, WORK)["if_yes"])
 check("연결된 도구가 돌리는 명령도 푼다", P.explain("command", "mcp__desktop-commander__start_process", {"command": "brew install jq"}, WORK)["does"] == ["설치: jq (Homebrew)"])
 check("Apple 허용 창이 뜰 동작은 그렇게 알린다", "허용 창" in P.explain("system", "Bash", {"command": "tccutil reset All"}, WORK, mac=True)["if_yes"])
@@ -148,13 +148,13 @@ try:
 
     print("3. 어느 일에서 온 카드인지")
     call("/permissions", {"preset": "normal"})
-    a = call("/capture", {"text": "수업 자료 깃에 push 해줘", "mode": "task"})[1]["parts"][0]["id"]
+    a = call("/capture", {"text": "모임 자료 깃에 push 해줘", "mode": "task"})[1]["parts"][0]["id"]
     held = wait_for(lambda: next((x for x in call("/state")[1]["asks"] if x.get("cat") == "send"), None))
     check("일이 보내기 카드에서 기다린다", held is not None)
     j = held.get("job") or {}
     title = call("/jobs/%d" % a)[1]["job"]["title"]
     check("카드에 일 번호와 이름이 온다", j.get("id") == a and j.get("title") == title and title)
-    check("처음에 맡긴 말이 온다", j.get("asked") == "수업 자료 깃에 push 해줘")
+    check("처음에 맡긴 말이 온다", j.get("asked") == "모임 자료 깃에 push 해줘")
     check("지금 단계가 온다", isinstance(j.get("step"), str) and j["step"])
     check("플롭이 읽은 것과 결과", held.get("does") == ["깃 저장소에 올리기(push)"] and "밖으로 나가요" in held.get("if_yes", ""))
 

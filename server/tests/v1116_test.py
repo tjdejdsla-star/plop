@@ -16,7 +16,7 @@ env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(P
            FAKE_SLOW="1", PYTHONDONTWRITEBYTECODE="1", HUB_OUTSIDE_STALE="4")
 env.pop("HUB_PARALLEL", None)
 env.pop("PLOP_INSIDE", None)
-os.makedirs(WORK + "/수업")
+os.makedirs(WORK + "/모임")
 os.makedirs(tmp + "/data")
 os.makedirs(tmp + "/proj/hub-ios")
 os.makedirs(tmp + "/home")

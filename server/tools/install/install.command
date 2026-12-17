@@ -31,6 +31,9 @@ say "1/5 준비물 확인했어요."
 # 2. 이미 켜져 있으면 잠깐 끄고 코드 바꾸기 (자료 폴더는 따로라 그대로)
 /bin/launchctl bootout "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || true
 mkdir -p "$APP" "$DATA" "$LOGS" "$AGENTS"
+if [ -f "$DATA/hub.db" ] && [ -f "$SRC/backup.py" ]; then   # backup-1211: 새 판으로 바꾸기 전에 자료 통째 백업 하나
+  HUB_DATA="$DATA" /usr/bin/python3 "$SRC/backup.py" --why "새 판으로 바꾸기 전" 2>/dev/null | sed 's/^/  /' || true
+fi
 /usr/bin/rsync -a --delete --exclude 'data/' --exclude 'bin/plop-keyhelper' --exclude '__pycache__/' "$SRC/" "$APP/"
 say "2/5 plop 을 $APP 에 넣었어요."
 

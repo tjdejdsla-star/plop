@@ -48,14 +48,14 @@ m_id = re.search(r"플롭-(\d+)-시안", prompt) or re.search(r"플롭-(\d+)-최
 if not work or not m_id or not re.search(r"\[시안 (고름|다시)\]|개로 만들기\]", prompt):
     delegate()
 jid = m_id.group(1)
-os.makedirs("작업실/drafts", exist_ok=True)
+os.makedirs("_AI작업실/drafts", exist_ok=True)
 out({"type": "system", "subtype": "init", "session_id": "sess-drafts-%s" % jid})
 out({"type": "assistant", "message": {"content": [{"type": "text", "text": "[단계 1]"}]}})
 time.sleep(0.2)
 lines = []
 if "[시안 고름]" in prompt:
     key = re.search(r"고른 시안: ([A-Z]) 「", prompt).group(1)
-    fn = "작업실/drafts/플롭-%s-최종-포스터.html" % jid
+    fn = "_AI작업실/drafts/플롭-%s-최종-포스터.html" % jid
     open(fn, "w").write("<!doctype html><p>최종 %s</p>" % key)
     tail = "요약: %s안으로 마무리했어요.%s\n파일: %s" % (key, " (덧붙인 말 반영)" if "덧붙인 말:" in prompt else "", fn)
 else:
@@ -65,11 +65,11 @@ else:
         n = int(re.search(r"\[시안 (\d)개로 만들기\]", prompt).group(1))
         keys = "ABCDE"[:n]
     for k in keys:
-        fn = "작업실/drafts/플롭-%s-시안%s-안.html" % (jid, k)
+        fn = "_AI작업실/drafts/플롭-%s-시안%s-안.html" % (jid, k)
         open(fn, "w").write("<!doctype html><h1>시안 %s</h1>" % k)
         lines.append("시안: %s | %s안 이름 | %s안은 이렇게 달라요 | %s" % (k, k, k, fn))
     if "빼먹기" in prompt:
-        lines.append("시안: Z | 없는 파일 | 없음 | 작업실/drafts/없음.html")
+        lines.append("시안: Z | 없는 파일 | 없음 | _AI작업실/drafts/없음.html")
     tail = "\n".join(lines) + "\n요약: 시안 %d개를 만들었어요.\n파일: %s\n내가 할 일: 시안 보고 하나 고르기 | 시안을 골라 주세요." % (len(keys), lines[0].split(" | ")[-1])
 out({"type": "assistant", "message": {"content": [{"type": "text", "text": "[검토]"}]}})
 out({"type": "result", "subtype": "success", "is_error": False, "session_id": "sess-drafts-%s" % jid,

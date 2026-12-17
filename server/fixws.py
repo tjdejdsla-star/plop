@@ -86,6 +86,11 @@ def prepare(here, jid):
     old = os.path.join(b, "prev")
     if os.path.isdir(old):   # 다시 얹기(rebase) 때 앞 사본은 prev 로 남겨 둔다
         shutil.move(old, os.path.join(tmp, "prev"))
+        # 서버만 최신판에 다시 얹는다. 같은 일의 Apple 변경과 기준판은 한 쌍으로 이어 간다.
+        for name in ("apple", "apple-version"):
+            path = os.path.join(b, name)
+            if os.path.exists(path) and not os.path.islink(path):
+                os.rename(path, os.path.join(tmp, name))
     shutil.rmtree(b, ignore_errors=True)
     os.rename(tmp, b)
     return w
@@ -197,12 +202,17 @@ def merge(here, jid, data_dir=None):
             try:
                 for rel, data, old in plan:
                     dst = os.path.join(here, rel)
-                    bak = "%s.bak-plopfix-%d" % (dst, int(jid))
+                    # 합치기 전 원본은 hub 밖 사본 상자(plop-고치기사본/N/bak)에 둔다. hub 안에 .bak 을 만들지 않는다(CLAUDE.md).
+                    bak = os.path.join(box(here, jid), "bak", rel)
                     if old is not None and not os.path.exists(bak):
                         _write(bak, old)
                     _write(dst, data)
                     done.append((rel, old))
+                expected = {rel: data for rel, data, _ in plan}
                 for rel, _ in done:
+                    if _read(os.path.join(here, rel)) != expected[rel]:
+                        res["broken"].append(rel)
+                        continue
                     if rel.endswith(".py"):
                         try:
                             py_compile.compile(os.path.join(here, rel), doraise=True,

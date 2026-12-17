@@ -18,6 +18,7 @@ from .acp import AcpRun
 
 class Agy(CliEngine):
     type = "agy"
+    provider_default = True  # 명시적 선호와 측정 근거가 없을 때 실행기의 자동 선택을 보존한다.
     label = "Gemini"
     auth = "subscription"
     bins = ("agy",)
@@ -38,6 +39,8 @@ class Agy(CliEngine):
         if pdir:
             if str(self.conf.get("profile_mode") or "xdg").lower() == "home":
                 env["HOME"] = pdir
+                for k in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"):
+                    env.pop(k, None)
             else:
                 for k, sub in (("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache")):
                     sd = os.path.join(pdir, sub)
@@ -57,16 +60,30 @@ class Agy(CliEngine):
             threading.Thread(target=self._fetch_models, daemon=True).start()
         return list(getattr(self, "_models", []))
 
+    def routing_models(self):
+        # 같은 실행기가 내놓는 타사 모델과 자동 조합은 계정 범위 밖이다.
+        got = self.models()
+        if not got:
+            return [] if getattr(self, "_confirmed_empty", False) else None
+        return [m for m in got if m.lower().startswith("gemini-") and "orchestrator" not in m.lower()]
+
     def _fetch_models(self):
-        got = []
+        """정상인 빈 목록과 일시 오류를 구별하고, 오류로 기존 목록을 지우지 않는다."""
+        updated = False
         try:
-            out = subprocess.run([self.bin(), "models"], capture_output=True, timeout=20, env=self.env(None)).stdout.decode("utf-8", "replace")
-            got = [m.group(1) for m in (re.match(r"^([A-Za-z0-9][\w.\-]{2,80})\t", line) for line in out.splitlines()) if m][:80]
-        except Exception as _oops_e:
-            oops.note(_oops_e)
-        self._models = got
-        self._models_until = time.time() + (21600 if got else 600)   # 알았으면 6시간, 못 알았으면 10분 뒤에 다시
-        self._models_busy = False
+            result = subprocess.run([self.bin(), "models"], capture_output=True, timeout=20, env=self.env(None))
+            out = result.stdout.decode("utf-8", "replace")
+            ids = [m.group(1) for line in out.splitlines()
+                   if (m := re.match(r"^([A-Za-z0-9][\w.\-]{2,127})\t", line))]
+            if not result.returncode and (ids or not out.strip()):
+                self._confirmed_empty = not ids
+                self._models = ids
+                updated = bool(ids)
+        except Exception as exc:
+            oops.note(exc)
+        finally:
+            self._models_until = time.time() + (1800 if updated else 60)
+            self._models_busy = False
 
     def start(self, req):
         if req.tools == "full" and self.conf.get("work_via", "acp") == "acp":
@@ -136,8 +153,15 @@ class Agy(CliEngine):
                         yield {"t": "text", "text": state["cur"]}
                     state["cur"] = ""
             elif kind == "tool" and s.get("state") == "ACTIVE":
+                cid = str(s.get("step_index") if s.get("step_index") is not None else "")
                 yield {"t": "log", "line": "tool %s" % s.get("tool_name")}
-                yield {"t": "tool", "name": str(s.get("tool_name") or ""), "input": (s.get("tool_info") or {}).get("parameters") or {}}
+                yield {"t": "tool", "id": cid, "name": str(s.get("tool_name") or ""), "input": (s.get("tool_info") or {}).get("parameters") or {}}
+            elif kind == "tool" and s.get("state") in ("DONE", "FAILED", "ERROR"):
+                cid = str(s.get("step_index") if s.get("step_index") is not None else "")
+                info = s.get("tool_info") or {}
+                out = info.get("result") or info.get("output") or info.get("error") or ""
+                yield {"t": "tool_result", "id": cid, "is_error": s.get("state") in ("FAILED", "ERROR") or bool(info.get("error")),
+                       "text": out if isinstance(out, str) else str(out)[:2000]}
         elif ev == "result":
             r = m.get("result") or {}
             u = r.get("usage") or {}
@@ -338,6 +362,8 @@ def active_account(eng, usage_data=None, allow_probe=True):
     if xdg:
         cands.insert(0, os.path.join(xdg, "antigravity", "account.json"))
     for p in cands:
+        if not os.path.isfile(p):   # noise1-1211: 없는 후보는 흔한 일이라 '넘긴 오류'로 적지 않음
+            continue
         try:
             with open(p, encoding="utf-8") as f:
                 got = _find_email(_json.load(f))

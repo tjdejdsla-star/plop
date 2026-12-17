@@ -57,17 +57,17 @@ def make_png(path, w=120, h=80):
         f.write(png)
 
 
-os.makedirs(os.path.join(WORK, "작업실", "drafts"), exist_ok=True)
-os.makedirs(os.path.join(WORK, "MyCards", "Sounds"), exist_ok=True)
+os.makedirs(os.path.join(WORK, "_AI작업실", "drafts"), exist_ok=True)
+os.makedirs(os.path.join(WORK, "MoneyBook", "Sounds"), exist_ok=True)
 os.makedirs(DATA, exist_ok=True)
 
-img_p = os.path.join(WORK, "작업실", "drafts", "sample-card.png")
-wav_p = os.path.join(WORK, "작업실", "drafts", "demo_riffle.wav")
-caf_p = os.path.join(WORK, "MyCards", "Sounds", "tap_1.caf")
-mov_p = os.path.join(WORK, "작업실", "drafts", "demo_clip.mov")
-empty_png = os.path.join(WORK, "작업실", "drafts", "empty.png")
-secret_p = os.path.join(WORK, "작업실", "drafts", ".env")
-key_p = os.path.join(WORK, "MyCards", "Sounds", "secret.key")
+img_p = os.path.join(WORK, "_AI작업실", "drafts", "sample-card.png")
+wav_p = os.path.join(WORK, "_AI작업실", "drafts", "demo_riffle.wav")
+caf_p = os.path.join(WORK, "MoneyBook", "Sounds", "tap_1.caf")
+mov_p = os.path.join(WORK, "_AI작업실", "drafts", "demo_clip.mov")
+empty_png = os.path.join(WORK, "_AI작업실", "drafts", "empty.png")
+secret_p = os.path.join(WORK, "_AI작업실", "drafts", ".env")
+key_p = os.path.join(WORK, "MoneyBook", "Sounds", "secret.key")
 
 make_png(img_p)
 make_wav(wav_p, sec=0.5, freq=523.25)
@@ -86,7 +86,7 @@ with open(os.path.join(DATA, "config.json"), "w", encoding="utf-8") as f:
 
 # 단위 검증: mediaout.hide / extract
 import mediaout
-h1 = mediaout.hide("효과음을 준비했어요.\n[보여주기] 작업실/drafts/demo_riffle.wav | 종이 넘김\n[보여")
+h1 = mediaout.hide("효과음을 준비했어요.\n[보여주기] _AI작업실/drafts/demo_riffle.wav | 종이 넘김\n[보여")
 check("스트리밍 중 [보여주기] 줄과 미완성 머리 가림", h1 == "효과음을 준비했어요.", h1)
 
 # DB 에 테스트용 대화·줄·완료 작업 미리 넣기
@@ -101,32 +101,32 @@ F.ensure(st)
 # 1) 완료된 일: 그림 + WAV + CAF(작업실 밖 프로젝트 폴더) + MOV 영상 모두 보여 줄 것에 포함
 report_text = (
     "효과음과 확인용 그림·영상을 모두 준비했어요.\n\n"
-    "요약: 식물 카드 효과음과 확인 화면을 바로 재생할 수 있게 묶었어요.\n"
+    "요약: 가계북 효과음과 확인 화면을 바로 재생할 수 있게 묶었어요.\n"
     "바뀐 것: 파일 경로만 안내 → 그림·소리·영상을 화면에서 바로 확인\n"
     "근거: 소리 두 개, 그림 한 장, 영상 한 개를 연결해 확인했어요.\n"
-    "파일: 작업실/drafts/플롭-99-기록.md\n"
-    "보여 줄 것: 작업실/drafts/sample-card.png | 카드 색감 시안\n"
-    "보여 줄 것: 작업실/drafts/demo_riffle.wav | 도톰한 종이 카드 넘김\n"
-    "보여 줄 것: MyCards/Sounds/tap_1.caf | 앱 기본 탭 효과음\n"
-    "보여 줄 것: 작업실/drafts/demo_clip.mov | 카드 넘김 시험 영상\n"
-    "보여 줄 것: 작업실/drafts/empty.png | 빈 그림(걸러져야 함)\n"
-    "보여 줄 것: 작업실/drafts/.env | 비밀 파일(걸러져야 함)\n"
+    "파일: _AI작업실/drafts/플롭-99-기록.md\n"
+    "보여 줄 것: _AI작업실/drafts/sample-card.png | 카드 색감 시안\n"
+    "보여 줄 것: _AI작업실/drafts/demo_riffle.wav | 도톰한 종이 카드 넘김\n"
+    "보여 줄 것: MoneyBook/Sounds/tap_1.caf | 앱 기본 탭 효과음\n"
+    "보여 줄 것: _AI작업실/drafts/demo_clip.mov | 카드 넘김 시험 영상\n"
+    "보여 줄 것: _AI작업실/drafts/empty.png | 빈 그림(걸러져야 함)\n"
+    "보여 줄 것: _AI작업실/drafts/.env | 비밀 파일(걸러져야 함)\n"
     "다음: 없음"
 )
-open(os.path.join(WORK, "작업실", "drafts", "플롭-99-기록.md"), "w", encoding="utf-8").write("# 작업 기록\n완료.\n")
-eid = st.add_entry("식물 카드 소리·영상·그림 출력 확인", "hub")
-jid = st.add_job(eid, "식물 카드 미디어 출력 확인", "식물 카드 미디어 출력 확인", "작업실", [{"t": "하기", "s": "d"}], status="running")
-rep = O.gate(report_text, title="식물 카드 미디어 출력 확인", rewrite=None, lv="easy")
+open(os.path.join(WORK, "_AI작업실", "drafts", "플롭-99-기록.md"), "w", encoding="utf-8").write("# 작업 기록\n완료.\n")
+eid = st.add_entry("가계북 소리·영상·그림 출력 확인", "hub")
+jid = st.add_job(eid, "가계북 미디어 출력 확인", "가계북 미디어 출력 확인", "작업실", [{"t": "하기", "s": "d"}], status="running")
+rep = O.gate(report_text, title="가계북 미디어 출력 확인", rewrite=None, lv="easy")
 st.x("UPDATE jobs SET report=? WHERE id=?", (json.dumps(rep, ensure_ascii=False), jid))
-st.finish_job(jid, rep["head"], "작업실/drafts/플롭-99-기록.md", report_text)
+st.finish_job(jid, rep["head"], "_AI작업실/drafts/플롭-99-기록.md", report_text)
 
 # 2) 주 결과 파일 자체가 소리(.wav)인 일
 eid2 = st.add_entry("단독 효과음 파일 만들기", "hub")
 jid2 = st.add_job(eid2, "단독 효과음 생성", "단독 효과음 생성", "작업실", [{"t": "하기", "s": "d"}], status="running")
-st.finish_job(jid2, "종이 넘김 효과음을 만들었어요.", "작업실/drafts/demo_riffle.wav", "요약: 종이 넘김 효과음을 만들었어요.")
+st.finish_job(jid2, "종이 넘김 효과음을 만들었어요.", "_AI작업실/drafts/demo_riffle.wav", "요약: 종이 넘김 효과음을 만들었어요.")
 
 # 3) 대화 말풍선 + 줄에 연결된 미디어 출력
-me_id = st.add_talk("me", "식물 카드 효과음과 카드 그림·영상 바로 보여줘")
+me_id = st.add_talk("me", "가계북 효과음과 카드 그림·영상 바로 보여줘")
 media_files = [
     {"path": img_p, "kind": "image", "name": "sample-card.png", "caption": "카드 색감 시안"},
     {"path": wav_p, "kind": "audio", "name": "demo_riffle.wav", "caption": "도톰한 종이 넘김"},
@@ -136,7 +136,7 @@ media_files = [
     {"path": key_p, "kind": "audio", "name": "secret.key", "caption": "비밀키(차단)"},
 ]
 hub_id = st.add_talk("hub", "바로 확인해 보실 수 있게 그림·소리·영상을 띄워 드렸어요.", extra={"media_files": media_files})
-tid = D.new_thread(st, "식물 카드 미디어 확인", "MyCards")
+tid = D.new_thread(st, "가계북 미디어 확인", "MoneyBook")
 D.attach(st, "talk", me_id, tid)
 D.attach(st, "talk", hub_id, tid)
 D.attach(st, "job", jid, tid)
@@ -277,7 +277,7 @@ try:
           if (todayBtn) todayBtn.click();
           await sleep(500);
           const rows = [...document.querySelectorAll('#todayList .row.fin')];
-          const target = rows.find(r => r.textContent.includes('식물 카드 미디어 출력 확인'));
+          const target = rows.find(r => r.textContent.includes('가계북 미디어 출력 확인'));
           if (target) target.click();
           await sleep(1000);
           const shImgs = [...document.querySelectorAll('#shB .sh-show .md-img img')];
@@ -294,7 +294,7 @@ try:
           if (shX) shX.click();
           await sleep(300);
           if (window.plopSide && typeof window.plopSide.go === 'function') {
-            window.plopSide.go({ v: 'th', id: __TID__, p: 'MyCards' });
+            window.plopSide.go({ v: 'th', id: __TID__, p: 'MoneyBook' });
             await sleep(1200);
           }
           const thImgs = [...document.querySelectorAll('#v-th .md-img img')];

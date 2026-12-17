@@ -16,7 +16,7 @@ env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(P
            HUB_SELF_RESTART="0", HUB_SESSIONS_DIR=tmp + "/sessions", HUB_RAM_GATE="0", HUB_PROBE="0")
 env.pop("HUB_PARALLEL", None)
 env.pop("HUB_FEEDBACK_MODE", None)
-for d in (WORK + "/작업실", tmp + "/data", tmp + "/sessions"):
+for d in (WORK + "/_AI작업실", tmp + "/data", tmp + "/sessions"):
     os.makedirs(d)
 with open(tmp + "/data/config.json", "w") as f:
     json.dump({"route": {"missions": "off", "council": "off"}, "ram_max_wait_min": 0, "parallel": 1, "talk_route": False,
@@ -160,7 +160,7 @@ try:
     jid3 = job_of("카드 하나만 만들어 줘")
     rows = finished(jid3)
     check("'하나만'이면 시안 안내 없음", rows and "drafts" not in rows[0] and not prompts()[-1]["guide"])
-    jid4 = job_of("수업 자료 정리해 줘")
+    jid4 = job_of("모임 자료 정리해 줘")
     rows = finished(jid4)
     check("정리 일은 시안 없음", rows and "drafts" not in rows[0] and not prompts()[-1]["guide"])
     jid5 = job_of("배너 만들어 줘 drafts=0")

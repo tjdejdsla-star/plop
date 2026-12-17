@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """권한 네 단계 시험 (perm-1210): Basic·Manual·Auto·Super 하나로 고르고, 옛 값을 옮기고, 입력창·줄·프로젝트·AI·일마다 단계(보기만 포함),
-오토의 검토 AI 답 읽기, 슈퍼모드 사본, 확인 카드 '이 일 동안'·모두 허용·모두 거절·권한 기록·지금 단계 묻기.  python3 tests/perm_1210_test.py"""
+Auto 의 검토 AI 답 읽기·이번만 허용, Super 사본, 바깥 통로는 Basic 까지, 확인 카드 '이 일 동안'·모두 허용·모두 거절·권한 기록·지금 단계 묻기·시작 전 카드 고쳐서.  python3 tests/perm_1210_test.py"""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
 os.environ.setdefault("HUB_RAM_GATE", "0")
 
@@ -44,11 +44,10 @@ save({"level": "basic"})
 check("Basic 으로 내리면 옛 스위치 모두 꺼짐", not any(config.get().get(k) for k in ("allow_all", "allow_most", "allow_every", "super_mode")))
 for word, lv in (("yolo", "auto"), ("욜로", "auto"), ("manual", "manual"), ("매뉴얼", "manual"), ("basic", "basic"), ("ask", "basic"), ("기본", "basic"), ("오토", "auto"), ("울트라", "super"), ("ultra", "super"), ("슈퍼모드", "super"), ("plan", "read")):
     check("이름으로도 받음: " + word, M.norm(word) == lv)
-try:
-    P.patch({"level": "read"})
-    check("기본 단계에 보기만은 거절", False)
-except ValueError:
-    check("기본 단계에 보기만은 거절", True)
+save({"level": "read"})
+check("Read only 도 기본 단계로 (첫 실행 메뉴)", M.stored() == "read" and P.overview()["level"] == "read" and P.overview()["level_read"]["hint"] == "읽기만"
+      and P.policy()["write_work"] == "block")
+save({"level": "basic"})
 
 print("2. 옛 값 옮기기")
 for old, lv in (({"allow_every": True}, "auto"), ({"super_mode": True, "allow_every": True}, "super"), ({"allow_most": True}, "auto"),
@@ -91,11 +90,11 @@ os.environ.pop("HUB_SUPER")
 save({"level": "basic"})
 
 print("4. 입력창·줄·프로젝트·AI·일마다 단계, 보기만")
-FACTS = {7: {"entry": 70, "thread": 700, "project": "수업", "engine": "codex"}, 8: {"entry": 80, "thread": 800, "project": "MyGarden", "engine": "claude"}}
+FACTS = {7: {"entry": 70, "thread": 700, "project": "모임", "engine": "codex"}, 8: {"entry": 80, "thread": 800, "project": "숲", "engine": "claude"}}
 M.LOOKUP = lambda jid: FACTS.get(jid, {})
 save({"engine_level": {"engine": "codex", "level": "basic"}, "level": "auto"})
 check("AI 마다: Codex 는 Basic", M.of_job(7) == ("basic", "engine") and M.of_job(8) == ("auto", "base"))
-save({"project_level": {"project": "수업", "level": "auto"}})
+save({"project_level": {"project": "모임", "level": "auto"}})
 check("프로젝트가 AI 보다 좁다", M.of_job(7) == ("auto", "project"))
 save({"thread_level": {"thread": 700, "level": "super"}})
 check("줄이 프로젝트보다 좁다", M.of_job(7) == ("super", "thread") and M.ultra(7) and not M.ultra(8))
@@ -113,13 +112,18 @@ ov = P.overview()
 check("화면에 범위별 단계가 보임", ov["level_threads"] == {"700": "super"} and ov["level_engines"] == {"codex": "basic"} and ov["level_entries"] == {"70": "read"}
       and ov["supermode"]["threads"] == [700])
 for k, f, name in (("entry_level", "perm_entries", "entry"), ("thread_level", "perm_threads", "thread"), ("project_level", "perm_projects", "project"), ("engine_level", "perm_engines", "engine")):
-    save({k: {name: {"entry": 70, "thread": 700, "project": "수업", "engine": "codex"}[name], "level": "base"}})
+    save({k: {name: {"entry": 70, "thread": 700, "project": "모임", "engine": "codex"}[name], "level": "base"}})
 check("기본으로 돌리면 모두 기본 단계", M.of_job(7) == ("auto", "base"))
 try:
     P.patch({"thread_level": {"thread": 1, "level": "max"}})
     check("틀린 단계는 거절", False)
 except ValueError:
     check("틀린 단계는 거절", True)
+FACTS[9] = {"entry": 90, "thread": 900, "src": "signal"}
+check("바깥 통로로 온 부탁은 Auto 여도 Basic 까지", M.of_job(9) == ("basic", "outside") and M.of_job(8) == ("auto", "base"))
+save({"entry_level": {"entry": 90, "level": "auto"}})
+check("그 부탁에 사람이 정한 단계는 그대로", M.of_job(9) == ("auto", "entry"))
+save({"entry_level": {"entry": 90, "level": "base"}})
 check("비밀이 든 연결 도구 읽기는 따로 본다", P.classify("mcp__x__read_file", {"path": "/a/credentials.json"}, "/w")[0] == "secret")
 M.LOOKUP = None
 save({"level": "basic"})
@@ -152,7 +156,7 @@ import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
-os.makedirs(WORK + "/작업실")
+os.makedirs(WORK + "/_AI작업실")
 os.makedirs(tmp + "/data")
 with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' % (sys.executable, HERE))
@@ -202,13 +206,38 @@ try:
     code, r = call("/asks/allow", {})
     check("모두 허용은 기다리는 카드를 한 번에", code == 200 and len(r.get("allowed") or []) >= 2
           and call("/internal/asks/%d" % a2["id"])[1].get("status") == "allowed")
+    first = st.add_ask("설치", "같은 제목", "하나", "test")
+    late = st.add_ask("설치", "같은 제목", "둘", "test")
+    special = [st.add_ask(kind, kind, "별도 확인", "test", mac=kind=="Mac에서 직접")
+               for kind in ("Mac에서 직접", "키", "시작 전", "고르기", "올리기")]
+    special.append(st.add_ask("설치", "기한 지남", "셋", "test", blocking=False, timeout=-1))
+    def selected(ids, allow=True):
+        return call("/asks/selected", {"ids": ids, "allow": allow})
+    check("묶음의 잘못된 번호와 답은 처리하지 않는다", selected([first, True])[0] == 400 and selected([first], 1)[0] == 400)
+    check("빈 목록은 아무것도 하지 않는다", selected([]) == (200, {"decided": []}))
+    got = selected([first, first]+special)
+    check("보인 번호만 한 번 처리", got == (200, {"decided": [first]})
+          and all(st.ask(i)["status"] == "pending" for i in special[:-1]+[late])
+          and st.ask(special[-1])["status"] in ("pending", "expired"))
+    check("이미 답한 카드와 새 카드 구분", selected([first, late], False) == (200, {"decided": [late]})
+          and st.ask(first)["status"] == "allowed" and st.ask(late)["status"] == "denied")
+    for i in special:
+        st.decide(i, False)
+    one, two = [st.msg_send("sample", title, kind="alert", quiet=True) for title in ("하나", "둘")]
+    question = st.msg_send("sample", "답", kind="ask", options=["네", "아니요"])
+    check("읽음 한 건", call("/msg/%d/read" % one, {})[0] == 200)
+    import concurrent.futures
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        codes = list(pool.map(lambda n: call("/msg/%d/reply" % question, {"option": n})[0], [0, 1]))
+    check("두 기기의 답은 하나만 기록", sorted(codes)==[200,409] and len(st.q("SELECT id FROM msgs WHERE reply_to=?", (question,))) == 1)
+    check("다른 알림은 계속 안 읽음", [x["read"] for x in st.q("SELECT read FROM msgs WHERE id IN (?,?,?) ORDER BY id", (one,two,question))] == [1,0,1])
     a3 = ask(j2, "Bash", {"command": "npm install left-pad"})
     a4 = ask(j2, "Bash", {"command": "gem install rails"})
     code, r = call("/asks/deny", {"job": j2, "note": "설치 없이 해 주세요"})
     g = call("/internal/asks/%d" % a3["id"])[1]
     check("모두 거절은 그 일의 카드를 한 번에, 까닭은 AI 에게", code == 200 and set(r.get("denied") or []) >= {a3["id"], a4["id"]}
           and g.get("status") == "denied" and "설치 없이" in json.dumps(g, ensure_ascii=False))
-    r = ask(j1, "Bash", {"command": "rm -rf %s/작업실/x" % WORK})
+    r = ask(j1, "Bash", {"command": "rm -rf %s/_AI작업실/x" % WORK})
     check("지우기는 매뉴얼에서 거절", r.get("status") == "denied")
     code, lg = call("/permissions/log?days=7")
     check("권한 기록 7일", code == 200 and lg["counts"]["denied"] >= 1 and set(lg["counts"]) == {"auto", "asked", "denied", "super"})
@@ -216,7 +245,7 @@ try:
     check("일 하나가 쓴 권한만", code == 200 and lg.get("job") == j2 and lg["rows"] and all(x["job"] == j2 for x in lg["rows"]))
     code, p = call("/permissions", {"job_level": {"job": j2, "level": "read"}})
     check("일 하나를 보기만으로", code == 200 and ask(j2, "Write", {"file_path": WORK + "/a.txt", "content": "x"}).get("status") == "denied"
-          and ask(j1, "Write", {"file_path": WORK + "/작업실/a.txt", "content": "x"}).get("status") in ("allowed", "pending"))
+          and ask(j1, "Write", {"file_path": WORK + "/_AI작업실/a.txt", "content": "x"}).get("status") in ("allowed", "pending"))
     code, o = call("/permissions/of?job=%d" % j2)
     check("일의 지금 단계와 어디서 정했는지", code == 200 and o["level"] == "read" and o["from"] == "job" and o["label"] == "Read only")
     code, o = call("/permissions/of?thread=99999")
@@ -231,6 +260,21 @@ try:
     check("그 부탁에서 나온 일은 보기만", o["level"] == "read" and o["from"] in ("entry", "job"))
     code, p = call("/permissions")
     check("화면에 입력창에서 고른 것이 보임", any(v == "read" for v in (p.get("level_entries") or {}).values()))
+    rid = st.x("INSERT INTO asks(job_id,kind,title,what,frm,mac,status,tool_name,tool_input,note,blocking,created,decided,cat) VALUES(?,?,?,?,?,0,'denied',?,?,?,1,?,?,?)",
+               (j1, "확인", "설치", "brew install wget", "", "Bash", json.dumps({"command": "brew install wget"}, ensure_ascii=False), "검토 AI: 위험", time.time(), time.time(), "install"))
+    code, lg = call("/permissions/log?job=%d" % j1)
+    check("검토 AI 가 막은 줄에 '이번만 해도 돼요' 표시", any(x["id"] == rid and x.get("pass") for x in lg["rows"]))
+    code, r = call("/permissions/pass", {"id": rid})
+    code2, _ = call("/permissions/pass", {"id": a3["id"]})
+    check("이번만 허용은 검토 AI 가 막은 줄만", code == 200 and r.get("ok") and code2 == 409)
+    call("/permissions", {"level": "auto"})
+    r = ask(j1, "Bash", {"command": "brew install wget"})
+    check("같은 동작이 한 번 지나감", r.get("status") == "allowed" and "이번만" in json.dumps(call("/internal/asks/%d" % r["id"])[1], ensure_ascii=False))
+    call("/permissions", {"level": "basic"})
+    bid = st.x("INSERT INTO asks(job_id,kind,title,what,frm,mac,status,blocking,created) VALUES(?,?,?,?,?,0,'pending',1,?)",
+               (j2, "시작 전", "시작하기 전에 볼까요", "다섯 줄", "", time.time()))
+    code, _ = call("/ask/%d" % bid, {"allow": True, "fix": "표 대신 목록으로"})
+    check("시작 전 카드 '이렇게 고쳐서'는 그 일에 남음", code == 200 and "표 대신 목록으로" in json.dumps(st.job(j2), ensure_ascii=False))
     print("모두 통과 (%d)" % n)
 finally:
     srv.terminate()

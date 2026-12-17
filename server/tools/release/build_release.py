@@ -3,13 +3,14 @@
 
 python3 tools/release/build_release.py [--out <폴더>] [--zip]
 python3 tools/release/build_release.py --app [--notarize]   # 남에게 줄 판: "plop 설치.app" 이 든 plop-<판>.dmg
+  - dist60-1211: Mac 앱도 함께 넣으려면 --mac-app <plop.app>(없으면 <out>/mac/plop.app 이 있을 때 그것). Developer ID 로 서명된 앱이어야 공증돼요.
+    dmg 에 plop.app·Applications 바로 가기가 함께 들어가고, 끝에 Casks/plop.rb(Homebrew, cask.py)를 만들어요.
   - 서명: Developer ID Application 이 있으면 그것(공증 가능), 없으면 Apple Development(내 Mac 시험용).
   - 공증: xcrun notarytool 의 열쇠고리 이름 plop-notary 로 보내고 받은 표를 dmg 에 붙임(stapler). 끝에 Gatekeeper 검사.
 
 - 지금 plop 폴더에서 개인 자료·기록·백업·시험·이 Mac 전용 파일을 빼고 복사한다(원본은 건드리지 않음).
 - 꾸러미 모습: plop-<판>/설치하기.command · 지우기.command · 읽어보기.txt · app/
-- 복사본 글에서 "사용자"은 "사용자"로 바꾼다(주석·안내 글).
-- 끝에 개인 정보 검사: 키 모양이 남아 있으면 멈춘다. 개인 낱말은 PLOP_PRIVATE_RE·PLOP_SOFT_RE 로 더한다.
+- 끝에 개인 정보 검사: 메일 주소·키 모양이나 mine/traces.json 에 적은 개인 흔적이 남아 있으면 멈춘다.
 """
 import argparse
 import json
@@ -21,12 +22,21 @@ import sys
 
 HUB = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-SKIP_DIRS = {"data", "data-verify", "__pycache__", "tests", "tunnel", "profiles", "launchd", "bin", ".git", "clients"}
-SKIP_FILES = re.compile(r"(\.bak[^/]*$|\.pyc$|\.log$|^\.DS_Store$|^index-.*-보관\.html$|^단축어-열쇠\.|^검증하기\.command$"
-                        r"|^터미널-정리\.command$|^report_real_check\.py$|^build_release\.py$)")
+SKIP_DIRS = {"data", "data-verify", "__pycache__", "tests", "tunnel", "profiles", "launchd", "bin", ".git", "clients", "mine"}
+SKIP_FILES = re.compile(r"(^\.git$|\.bak[^/]*$|\.pyc$|\.log$|^\.DS_Store$|^index-.*-보관\.html$|^단축어-열쇠\.|^검증하기\.command$"
+                        r"|^build_release\.py$)")
 TEXT = re.compile(r"\.(py|md|html|js|mjs|css|json|txt|sh|command|swift|metal|yml|yaml|plist)$")
-HARD = re.compile(os.environ.get("PLOP_PRIVATE_RE") or r"-----BEGIN [A-Z ]*PRIVATE KEY|sk-ant-[A-Za-z0-9]{20}|AIza[0-9A-Za-z_-]{30}|gh[pousr]_[A-Za-z0-9]{30}")
-SOFT = re.compile(os.environ.get("PLOP_SOFT_RE") or r"(?!x)x")
+HARD = r"@naver\.com|@gmail\.com|sk-ant-[A-Za-z0-9]|AIza[0-9A-Za-z_-]{20}|-----BEGIN [A-Z ]*PRIVATE KEY"
+
+
+def traces():
+    """(걸리는 모양, 그대로 둬도 되는 말). 만드는 사람의 이름 같은 개인 흔적은 mine/traces.json 에 있다(배포판에는 없음)."""
+    try:
+        with open(os.environ.get("PLOP_TRACES") or os.path.join(HUB, "mine", "traces.json"), encoding="utf-8") as f:
+            d = json.load(f)
+    except OSError:
+        d = {}
+    return re.compile("|".join([HARD] + list((d.get("deny") or {}).values()))), list(d.get("ok") or [])
 
 
 def version():
@@ -48,20 +58,15 @@ def copy_tree(src, dst):
             if os.path.islink(s):
                 continue
             shutil.copy2(s, d)
-            if TEXT.search(f):
-                try:
-                    t = open(d, encoding="utf-8").read()
-                except UnicodeDecodeError:
-                    t = None
-                if t is not None and "사용자" in t:
-                    open(d, "w", encoding="utf-8").write(t.replace("사용자", "사용자"))
             n += 1
     return n
 
 
 def scan(app):
-    hard, soft = [], {}
+    hard, (deny, ok) = [], traces()
     for root, _, files in os.walk(app):
+        if re.search(r"/(vendor|bundle/plugins)(/|$)", root):   # 남이 만든 부품의 만든 사람 메일은 개인 흔적이 아님
+            continue
         for f in files:
             p = os.path.join(root, f)
             if not TEXT.search(f):
@@ -70,15 +75,14 @@ def scan(app):
                 t = open(p, encoding="utf-8").read()
             except (UnicodeDecodeError, OSError):
                 continue
+            for w in ok:
+                t = t.replace(w, "")
             third = "/bundle/plugins/" in "/" + os.path.relpath(p, app).replace(os.sep, "/")   # bundle-1210 남이 만든 꾸러미
-            for m in HARD.finditer(t):
+            for m in deny.finditer(t):
                 if third and ("@" in m.group(0) or (m.group(0).startswith("sk-ant-") and not re.match(r"sk-ant-[A-Za-z0-9_-]{40}", t[m.start():m.start() + 60]))):
                     continue   # 만든 이 이메일·키를 알아보는 코드의 앞부분(진짜 키는 40자 넘게 이어짐)
                 hard.append("%s: %s" % (os.path.relpath(p, app), m.group(0)[:20]))
-            k = len(SOFT.findall(t))
-            if k:
-                soft[os.path.relpath(p, app)] = k
-    return hard, soft
+    return hard
 
 
 README = """plop {ver}
@@ -86,7 +90,7 @@ README = """plop {ver}
 설치
   1. '설치하기.command' 를 두 번 눌러 엽니다. 처음이면 Mac 이 확인을 물을 수 있어요(열기를 누르세요).
      Apple '명령어 도구'가 없으면 설치 창이 뜨니, 다 받은 뒤 다시 엽니다.
-  2. 열리는 '키 보관소' 화면에서 쓰는 AI 키를 맡깁니다. 키는 Mac 열쇠고리에만 들어가고,
+  2. 열리는 '키 보관소' 화면에서 쓰는 AI 키를 맡깁니다. 키는 Mac 키체인에만 들어가고,
      plop 의 AI 들은 키 값을 보지 못한 채 plop 이 대신 붙여 주는 문으로만 씁니다.
   3. 아이폰 plop 앱으로 이 Mac 을 연결합니다.
 
@@ -108,7 +112,7 @@ README_APP = """plop {ver}
 설치
   1. 'plop 설치' 를 두 번 눌러 열고 '설치'를 누릅니다.
      Apple '명령어 도구'가 없으면 설치 창이 뜨니, 다 받은 뒤 다시 엽니다.
-  2. 열리는 '키 보관소' 화면에서 쓰는 AI 키를 맡깁니다. 키는 Mac 열쇠고리에만 들어가고,
+  2. 열리는 '키 보관소' 화면에서 쓰는 AI 키를 맡깁니다. 키는 Mac 키체인에만 들어가고,
      plop 의 AI 들은 키 값을 보지 못한 채 plop 이 대신 붙여 주는 문으로만 씁니다.
   3. 아이폰 plop 앱으로 이 Mac 을 연결합니다.
 
@@ -184,9 +188,12 @@ def make_app(top, ver, sign):
     return bundle
 
 
-def make_dmg(top, ver, sign):
+def make_dmg(top, ver, sign, mac_app=None):
     stage = os.path.join(top, ".dmg")
     os.makedirs(stage)
+    if mac_app:   # dist60-1211 Mac 앱 함께
+        run(["/usr/bin/ditto", mac_app, os.path.join(stage, "plop.app")])
+        os.symlink("/Applications", os.path.join(stage, "Applications"))
     shutil.move(os.path.join(top, "plop 설치.app"), os.path.join(stage, "plop 설치.app"))
     open(os.path.join(stage, "읽어보기.txt"), "w", encoding="utf-8").write(README_APP.format(ver=ver))
     dmg = os.path.join(os.path.dirname(top), "plop-%s.dmg" % ver)
@@ -238,6 +245,8 @@ def main():
     ap.add_argument("--zip", action="store_true")
     ap.add_argument("--app", action="store_true")
     ap.add_argument("--notarize", action="store_true")
+    ap.add_argument("--mac-app")
+    ap.add_argument("--cask-repo")
     a = ap.parse_args()
     ver = version()
     top = os.path.join(os.path.abspath(a.out), "plop-" + ver)
@@ -251,15 +260,22 @@ def main():
     for f in ("설치하기.command", "지우기.command"):
         os.chmod(os.path.join(top, f), 0o755)
     open(os.path.join(top, "읽어보기.txt"), "w", encoding="utf-8").write(README.format(ver=ver))
-    hard, soft = scan(top)
+    hard = scan(top)
     print("꾸러미: %s (파일 %d개)" % (top, n))
-    if soft:
-        print("알림: 특정 기관 낱말이 남은 곳 %d개 파일(기능 설명·주석): %s" % (len(soft), ", ".join(sorted(soft)[:8])))
     if hard:
         print("멈춤: 개인 정보로 보이는 것이 남았어요")
         for h in hard[:30]:
             print("  " + h)
         return 2
+    repo = a.cask_repo or os.environ.get("PLOP_RELEASE_REPO")
+    if repo:   # 937-1211 받은 판의 새 판 받기(selfupdate.py)가 볼 곳. 개인 정보 검사 뒤에 쓴다(저장소 이름은 일부러 남김)
+        team = ""
+        if a.app:
+            import re as _re
+            m = _re.search(r"\(([A-Z0-9]{10})\)", identity())
+            team = m.group(1) if m else ""
+        with open(os.path.join(app, "release.json"), "w", encoding="utf-8") as f:
+            json.dump({"repo": repo, "version": ver, "team": team}, f, ensure_ascii=False)
     if a.app:
         sign = identity()
         print("서명: %s" % sign)
@@ -272,10 +288,28 @@ def main():
             run(["/usr/bin/ditto", "-c", "-k", "--keepParent", bundle, z])
             print("앱 공증 통과: %s" % notarize(z, staple=bundle))
             shutil.move(z, os.path.join(os.path.dirname(top), ".app-notarize-%d.zip" % os.getpid()))
-        dmg = make_dmg(top, ver, sign)
+        mac_app = a.mac_app or os.path.join(os.path.abspath(a.out), "mac", "plop.app")
+        mac_app = mac_app if os.path.isdir(mac_app) else None
+        if mac_app:
+            who = subprocess.run(["/usr/bin/codesign", "-dv", mac_app], capture_output=True, text=True).stderr
+            print("Mac 앱 함께: %s (%s)" % (mac_app, "Developer ID" if "Developer ID Application" in who else "개발용 서명"))
+            if a.notarize and "Developer ID Application" not in who:
+                raise SystemExit("멈춤: Mac 앱이 Developer ID 로 서명되지 않아 공증할 수 없어요(앱 담당이 Developer ID 로 내보낸 plop.app 을 넣어 주세요).")
+            if a.notarize:
+                z = os.path.join(top, ".mac-notarize.zip")
+                run(["/usr/bin/ditto", "-c", "-k", "--keepParent", mac_app, z])
+                print("Mac 앱 공증 통과: %s" % notarize(z))
+                shutil.move(z, os.path.join(os.path.dirname(top), ".mac-notarize-%d.zip" % os.getpid()))
+        dmg = make_dmg(top, ver, sign, mac_app)
         print("dmg: %s" % dmg)
         if a.notarize:
             print("dmg 공증 통과: %s" % notarize(dmg))
+        try:   # dist60-1211 Homebrew 꾸러미 글
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import cask
+            print("Homebrew: %s" % cask.write(dmg, ver, os.path.dirname(dmg), a.cask_repo, app=bool(mac_app)))
+        except Exception as e:
+            print("Homebrew 글을 못 만들었어요: %s" % type(e).__name__)
         for k, (rc, msg) in gatekeeper(dmg).items():
             print("Gatekeeper %s: %s %s" % (k, "통과" if rc == 0 else "거절", msg.replace("\n", " / ")[:300]))
         return 0

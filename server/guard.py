@@ -32,6 +32,7 @@ import safefile  # a1-1210
 
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import glob, hashlib, json, os, re, subprocess, sys, threading, time
+_LSOF = "/usr/sbin/lsof" if os.path.exists("/usr/sbin/lsof") else "lsof"   # lsof-1211: plop 은 launchd 로 떠서 PATH 에 /usr/sbin 이 없음
 
 HOME = os.path.expanduser("~")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -208,7 +209,7 @@ def ai_cwds():
     with _lock:
         if _now() - _proc_cache["at"] < 30:
             return _proc_cache["v"]
-    cmd = ["lsof", "-a", "-d", "cwd", "-Fn"]
+    cmd = [_LSOF, "-a", "-d", "cwd", "-Fn"]
     for n in AI_PROCS:
         cmd += ["-c", n]
     v = []
@@ -371,6 +372,13 @@ def scan(store, tid, since, fam=None, jobs=None, tops=None):
     for top, common in tops.items():
         groups.setdefault(common, []).append(top)
     plop_br = re.compile(r"(^|/)(feat/)?plop-(%s)(\D|$)" % "|".join(str(i) for i in fam)) if fam else None
+    try:   # site-1211(180·56) 이름을 바꾸거나 접두가 다른 가지도 이 줄의 것(자리 기록의 가지 이름)
+        import worksite as _ws
+        _nm = sorted({s["branch"] for i in fam for s in _ws.load(i).get("sites") or [] if s.get("branch")}) if fam else []
+        if _nm:
+            plop_br = re.compile(r"(^|/)(feat/)?plop-(%s)(\D|$)|(^|/)(%s)$" % ("|".join(str(i) for i in fam), "|".join(re.escape(n) for n in _nm)))
+    except Exception as _oops_e:
+        oops.note(_oops_e)
     wins = _windows(store, fam)
 
     def in_win(ts):

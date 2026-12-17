@@ -12,11 +12,14 @@ import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
+os.makedirs(tmp + "/data", exist_ok=True)
+with open(tmp + "/data/config.json", "w") as _f:
+    _f.write('{"dispatch": {"talk_lines": false}}')   # 대화를 줄로 나누는 AI 는 제 박자로 돌아서 AI 부른 횟수를 흔든다
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
            FAKE_SLOW="1", FAKE_PLAN_DELAY="0.1", HUB_SCHED_TICK="0.3", PYTHONDONTWRITEBYTECODE="1")
 env.pop("HUB_PARALLEL", None)
 os.makedirs(WORK)
-os.makedirs(tmp + "/data")
+os.makedirs(tmp + "/data", exist_ok=True)
 with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' % (sys.executable, HERE))
 os.chmod(tmp + "/claude", 0o755)
@@ -108,7 +111,7 @@ r = f("날씨 알려 줘 내일 아침 8시")
 check("때가 글 끝에 있어도 알아듣는다", r and r["next"] == datetime(2026, 11, 29, 8, 0) and r["rest"] == "날씨 알려 줘")
 r = f("월요일이랑 목요일마다 8시에 알려 줘")
 check("요일 여럿", r and r["rule"]["days"] == [0, 3] and r["rest"] == "알려 줘")
-r = f("매주 화목 8시에 글쓰기물 알려 줘")
+r = f("매주 화목 8시에 준비물 알려 줘")
 check("매주 화목", r and r["rule"]["days"] == [1, 3])
 check("오전·오후를 안 말한 9시는 지난 오전 대신 오늘 밤 9시", f("9시에 뉴스 정리해 줘")["next"] == datetime(2026, 11, 28, 21, 0))
 check("3시는 오후 3시", f("3시에 뉴스 정리해 줘")["next"] == datetime(2026, 11, 28, 15, 0))
@@ -124,7 +127,7 @@ r = f("주간 안내 초안 만들기 월요일로 예약해 줘")
 check("\"예약해 줘\"가 있으면 때 없이 날만 말해도 (오전 8시)", r and r["next"] == datetime(2026, 11, 30, 8, 0) and r["rest"] == "주간 안내 초안 만들기")
 
 print("2. 때가 내용을 꾸미는 말이면 예약으로 보지 않는다")
-for t in ["내일 9시 회의 자료 만들어 줘", "내일 수업 자료 만들어 줘", "3시에 있는 회의 자료 만들어 줘", "내일 8시까지 보고서 써 줘",
+for t in ["내일 9시 회의 자료 만들어 줘", "내일 모임 자료 만들어 줘", "3시에 있는 회의 자료 만들어 줘", "내일 8시까지 보고서 써 줘",
           "매일 8시까지 출석부 정리해 줘", "매일 일기 쓰는 방법 알려 줘", "오늘 3시에 뭐 했어?", "내일 아침에 먹을 식단 짜 줘", "회의 30분 후 정리본 만들어 줘",
           "30분 뒤 회의 자료 만들어 줘", "3시부터 5시까지 회의 일정 넣어 줘", "2시간 동안 할 수 있는 활동 알려 줘", "8시 뉴스 요약해 줘",
           "3일 치 식단 짜 줘", "식당 예약 취소 방법 알려 줘", "2월 30일 9시에 알려 줘", "25시에 알려 줘", "오늘 1시에 알려 줘", "한시적 규정 정리해 줘"]:
@@ -171,9 +174,9 @@ try:
     c, d, _ = call("/capture", {"text": "내일 9시 회의 자료 만들어 줘", "mode": "task"})
     check("때가 내용인 부탁은 그대로 지금 일이 된다", len(d["parts"]) == 1 and not d.get("schedule"))
     c, d, _ = call("/capture", {"text": "내일 3시에 병원 가야 해"})
-    check("내가 직접 할 일은 예약이 아니라 내 할 일로", not d.get("schedule") and any(p.get("mine") for p in d["parts"]))
+    check("내가 직접 하는 일은 그때 시키는 예약이 아니라 일정으로", d["parts"] == [] and d["schedule"][0]["kind"] == "remind" and d["schedule"][0]["event"]["time"] == "15:00")
     c, d, _ = call("/capture", {"text": "내일 9시에 회의 있어"})
-    check("부탁이 아닌 말은 예약하지 않는다", not d.get("schedule"))
+    check("부탁이 아닌 말은 그때 시키지 않고 일정으로", d["parts"] == [] and d["schedule"][0]["kind"] == "remind" and d["schedule"][0]["event"]["title"].startswith("회의"))
     c, d, _ = call("/capture", {"text": "모레 오전 9시에 학급 소식 초안 써 줘\n지금 출석부 양식 만들어 줘"})
     check("여러 줄이면 때가 붙은 줄만 예약하고 나머지는 지금 한다", len(d.get("schedule") or []) == 1 and len(d["parts"]) == 1 and "출석부" in d["parts"][0]["raw"])
     sid3 = d["schedule"][0]["id"]
@@ -190,7 +193,7 @@ try:
     c, d, _ = call("/capture", {"text": "99번 예약 취소"})
     check("없는 번호면 없다고 하고 목록을 보여 준다", "99번 예약은 없어요" in talk_text(d["talk"]["reply_id"]))
     c, d, _ = call("/capture", {"text": "예약 취소"})
-    check("여럿인데 번호 없이 지우라고 하면 어느 것인지 묻는다", "번호로 말해 주세요" in talk_text(d["talk"]["reply_id"]) and len(state()["schedule"]) == 3)
+    check("여럿인데 번호 없이 지우라고 하면 어느 것인지 묻는다", "번호로 말해 주세요" in talk_text(d["talk"]["reply_id"]) and len(state()["schedule"]) == 5)
     check("이런 말들에 AI 를 부르지 않았다", db("SELECT COUNT(*) FROM runs")[0][0] == runs0)
     c, d, _ = call("/capture", {"text": "식당 예약 취소 방법 알려 줘"})
     check("예약이라는 말이 든 보통 물음은 가로채지 않는다", not d.get("schedule") and d.get("talk") and "지웠어요" not in talk_text(d["talk"]["reply_id"]))
@@ -210,7 +213,7 @@ try:
     c, d, _ = call("/schedule/%d" % sid4, {"when": "매주 금요일 오후 4시", "text": "주간 보고서 초안 써 줘"})
     check("때와 글 고치기", d["item"]["say"] == "매주 금요일 오후 4시" and d["item"]["text"] == "주간 보고서 초안 써 줘")
     check("없는 예약은 404", call("/schedule/9999/cancel", {})[0] == 404)
-    check("GET /schedule", len(call("/schedule")[1]["schedule"]) == 4)
+    check("GET /schedule", len(call("/schedule")[1]["schedule"]) == 6)
     call("/schedule/%d/cancel" % sid4, {})
 
     print("7. 때가 되면 보통 부탁처럼 돈다")

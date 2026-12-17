@@ -169,7 +169,7 @@ def _save_key(name, api_key):
                           headers={"Content-Type": "application/json"})
         with _ur.urlopen(req, timeout=20) as r:
             if _json.loads(r.read().decode()).get("ok"):
-                return {"key": name}, "plop 키 보관소(Mac 열쇠고리)"
+                return {"key": name}, "plop 키 보관소(Mac 키체인)"
     except Exception:
         pass
     sec_dir = os.path.join(DATA, "secrets")

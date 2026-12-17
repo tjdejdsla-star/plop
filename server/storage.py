@@ -62,4 +62,9 @@ def snapshot():
         out["last"] = {"at": line[5:16], "text": line[20:].strip()}
     agent = os.path.expanduser("~/Library/LaunchAgents/app.plop.tidy.plist")
     out["auto"] = os.path.exists(agent)
+    try:   # site2-1211(216) plop 작업 자리 N개 · N GB, 치우기는 POST /site/clean
+        import worksite
+        out["sites"] = worksite.space()
+    except Exception:
+        pass
     return out

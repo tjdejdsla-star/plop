@@ -106,9 +106,9 @@ check("state.memos 에 읽는 중 수", b["reading"] == 3 and b["n"] == 4 and b[
 
 print("3. 곱씹기")
 dispatch.add_project(st, "plop", "어디서든 한 줄로 맡기는 앱")
-dispatch.add_project(st, "식물 카드", "식물 카드 앱")
+dispatch.add_project(st, "가계북", "식물 카드 앱")
 t_plop = dispatch.new_thread(st, "한도 넘겨받기", "plop")
-t_deck = dispatch.new_thread(st, "카드 인쇄 질감", "식물 카드")
+t_deck = dispatch.new_thread(st, "카드 인쇄 질감", "가계북")
 ANS = {}
 
 
@@ -137,8 +137,8 @@ ANS[m2] = "죄송해요, 답을 못 했어요"
 check("AI 가 엉뚱하게 답하면 다시 볼 것으로 남김", memo.ponder(st, w, m2) is False and memo.row(st, m2)["state"] == "reading"
       and memo.row(st, m2)["try_at"] > time.time())
 st.x("UPDATE memos SET try_at=NULL WHERE id=?", (m2,))
-ANS[m2] = {"title": "다른 제목", "gist": "카드 뒷면에 돌본 기록이 쌓이게 하자는 생각이에요.", "line": "인쇄 질감 작업이 끝난 뒤가 좋아요.", "project": "식물 카드",
-           "where": "식물 카드 · 카드 뒷면", "cost": "한두 시간", "block": "지금 열린 줄과 같은 파일을 고쳐요", "step": "뒷면에 날짜 한 줄을 찍는 시안부터",
+ANS[m2] = {"title": "다른 제목", "gist": "카드 뒷면에 돌본 기록이 쌓이게 하자는 생각이에요.", "line": "인쇄 질감 작업이 끝난 뒤가 좋아요.", "project": "가계북",
+           "where": "가계북 · 카드 뒷면", "cost": "한두 시간", "block": "지금 열린 줄과 같은 파일을 고쳐요", "step": "뒷면에 날짜 한 줄을 찍는 시안부터",
            "small": False, "safe": True, "needs": [], "fit": 55, "topic": "카드 뒷면", "same": [], "read": "all", "ask": "뒷면 날짜 시안을 만들어 볼까요?", "why": ""}
 memo.ponder(st, w, m2)
 check("직접 적은 메모의 제목은 내 말 그대로", memo.row(st, m2)["title"].startswith("식물 카드 뒷면"), memo.row(st, m2)["title"])
@@ -182,8 +182,8 @@ check("기준을 넘은 하나를 꺼냄", got == m1, got)
 r = memo.row(st, m1)
 p = flow.phase(st, dispatch.thread(st, r["out_thread"]))
 check("꺼낸 줄은 내 차례, need.kind=memo", r["state"] == "out" and p["phase"] == "me" and p["need"]["kind"] == "memo" and p["need"]["memo"] == m1, p)
-check("단추는 적용하기·더 두기", [(a["id"], a["label"], a["call"]["path"]) for a in p["need"]["acts"]]
-      == [("apply", "적용하기", "/memos/%d/apply" % m1), ("later", "더 두기", "/memos/%d/later" % m1)], p["need"]["acts"])
+check("단추는 AI에게 맡기기·내일 알려 주기·더 두기 (822)", [(a["id"], a["label"], a["call"]["path"]) for a in p["need"]["acts"]]
+      == [("apply", "AI에게 맡기기", "/memos/%d/apply" % m1), ("remind", "내일 알려 주기", "/memos/%d/apply" % m1), ("later", "더 두기", "/memos/%d/later" % m1)], p["need"]["acts"])
 check("묻는 말과 까닭", "도구 하나를 더해 볼까요" in p["need"]["text"] and p["need"]["sub"] == "어제 한도로 받아 둔 말이 쌓였어요.", p["need"])
 check("그 프로젝트에 줄이 열림", dispatch.thread(st, r["out_thread"])["project"] == "plop" and dispatch.thread(st, r["out_thread"])["title"].startswith("한도 끝난 날"))
 check("가벼운 inbox 후보에도", r["out_thread"] in [x["id"] for x in flow._candidates(st)])
@@ -268,7 +268,7 @@ print("9. 찾아 둔 것(suggest)과 합치기")
 import suggest  # noqa: E402
 memo.wrap_suggest(st)
 d = suggest._load(st)
-d["items"].append({"id": 1, "title": "퀴즈 만드는 AI", "url": "https://quiz.example.org/a", "why": "수업 퀴즈에 쓸 만해요", "kind": "도구",
+d["items"].append({"id": 1, "title": "퀴즈 만드는 AI", "url": "https://quiz.example.org/a", "why": "모임 퀴즈에 쓸 만해요", "kind": "도구",
                    "status": "new", "at": time.time(), "apply": "퀴즈 초안 5문항 만들어 보기"})
 suggest._save(st, d)
 check("plop 이 스스로 내던 적용 카드는 내지 않음", suggest.offer(st, 1, "퀴즈 초안 5문항 만들어 보기") is None

@@ -19,7 +19,7 @@ env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(P
            HUB_SELF_RESTART="0", HUB_SESSIONS_DIR=tmp + "/sessions", HUB_RAM_GATE="0", HUB_PROBE="0", FAKE_SLOW="1")
 env.pop("HUB_PARALLEL", None)
 env.pop("HUB_FEEDBACK_MODE", None)
-for d in (WORK + "/작업실", tmp + "/data", tmp + "/sessions"):
+for d in (WORK + "/_AI작업실", tmp + "/data", tmp + "/sessions"):
     os.makedirs(d)
 with open(tmp + "/data/config.json", "w") as f:
     json.dump({"route": {"missions": "off", "council": "off"}, "ram_max_wait_min": 0, "parallel": 2, "sian": {"auto": False},
@@ -107,7 +107,7 @@ srv.stdout.readline()
 try:
     call("/worker", {"action": "pause"})
     # ---- 1) 바로잡는 말: 다른 프로젝트로
-    a = task("주제=전시 목적=학생작품전시사이트 점 표기를 더 보기 좋게 바꿔줘")
+    a = task("주제=전시 목적=회원작품전시사이트 점 표기를 더 보기 좋게 바꿔줘")
     check("앞 일이 줄에 선다", wait_for(lambda: job(a).get("status") == "queued"), job(a))
     ta = thread_of(a)
     check("앞 일은 전시 프로젝트 줄에", ta and q("SELECT project FROM threads WHERE id=?", (ta,))[0]["project"] == "전시")
@@ -139,7 +139,7 @@ try:
     check("줄 화면에서 일이 하나로 보임(멈춘 앞 일은 빠짐)", c == 200 and [i["id"] for i in d["items"] if i["kind"] == "job"] == [b], d)
 
     # ---- 2) 같은 프로젝트 안에서 내용만 바꾸는 말은 예전처럼
-    c1 = task("주제=전시 통신문 초안 쓰기")
+    c1 = task("주제=전시 안내문 초안 쓰기")
     check("두 번째 앞 일도 줄에", wait_for(lambda: job(c1).get("status") == "queued"))
     d1 = task("앞일=%d 주제=전시 날짜를 12일로 바꿔줘" % c1)
     jd = wait_for(lambda: (lambda j: j if j.get("status") == "canceled" else None)(job(d1)))
@@ -147,7 +147,7 @@ try:
     check("앞 일은 그대로 기다리며 바뀐 점이 붙음", job(c1)["status"] == "queued" and "날짜를 12일로" in job(c1)["body"], job(c1))
 
     # ---- 2-2) 다른 프로젝트 이름을 댔어도 바로잡는 말이 아니면(앞 일에 더하는 말) 앞 일을 멈추지 않는다
-    g1 = task("앞일=%d 주제=앱 그 통신문 앱 공지에도 올려줘" % c1)
+    g1 = task("앞일=%d 주제=앱 그 안내문 앱 공지에도 올려줘" % c1)
     jg = wait_for(lambda: (lambda j: j if j.get("status") in ("canceled", "queued") and j.get("topic") else None)(job(g1)))
     check("더하는 말은 앞 일을 멈추지 않음", job(c1)["status"] == "queued" and "바로잡" not in str((jg or {}).get("raw")), [job(c1), jg])
 

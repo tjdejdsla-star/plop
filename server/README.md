@@ -39,9 +39,9 @@ HUB_DATA=/tmp/plop-data HUB_PORT=8790 python3 server.py   # 시험용: 다른 �
 | 그 밖의 `*.py` | 조각(기능 하나 = 파일 하나). 무엇이 있는지는 `plugins.py` |
 | `web/` | 웹 화면 |
 | `tools/` | 설치판 만들기(`release/`, `install/`), 키 도우미(`keyhelper/`), 화면 찍기(`appshot.mjs`, `capture/`), 새 앱 틀(`newapp/`) |
-| `docs/` | 구조·설정·승인·내 기능·에이전트 붙이기·단축어 |
-| `clients/` | 에이전트가 plop 에 말을 보내는 작은 파일(`hubmsg.py`)과 예시 에이전트 |
-| `tunnel/`, `launchd/` | (선택) 자기 Cloudflare 터널·launchd 예시 |
+| `docs/` | 구조·설정·승인·내 기능·에이전트 붙이기 |
+| `clients/` | 에이전트가 plop 에 말을 보내는 작은 파일(`hubmsg.py`) |
+| `mine/` | (있을 때만) 내 plop 에만 붙는 조각. `mine/pieces.py` 에 목록 |
 | `data/` | 설정·기록·열쇠. 코드가 아님(꾸러미·저장소에 넣지 않음) |
 
 ## 새 기능(조각) 넣기

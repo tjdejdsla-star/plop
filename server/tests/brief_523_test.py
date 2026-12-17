@@ -60,7 +60,7 @@ def job(raw, topic=None):
 print("1. 새로 만들기 가르기")
 check("짐작: '출석 앱 만들어 줘'는 새로 만들기", brief.guess_make("출석 체크 앱 하나 만들어 줘"))
 check("짐작: '버튼 오류 고쳐 줘'는 아님", not brief.guess_make("보내기 버튼 오류 고쳐 줘"))
-check("짐작: '오늘 급식 알려 줘'는 아님", not brief.guess_make("오늘 급식 알려 줘"))
+check("짐작: '오늘 날씨 알려 줘'는 아님", not brief.guess_make("오늘 날씨 알려 줘"))
 j_fix = job("보내기 버튼 고쳐 줘")
 check("나누는 AI 가 make=false 면 적지 않음", brief.save(st, j_fix, {"raw": "보내기 버튼 고쳐 줘", "make": False}) is None and st.get("brief:%d" % j_fix) is None)
 j_am = job("그 앱에 탭 하나 더 만들어 줘")

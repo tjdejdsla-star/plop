@@ -27,6 +27,9 @@
 """
 from __future__ import annotations
 
+import app_receipts
+from timeline_read import history_for
+from thread_read import detail_for
 import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json
@@ -163,12 +166,26 @@ def _install_doc():
 
 
 # ------------------------------------------------------------------ 2. 바로 올리기
+NOTHING_TO_SHIP = re.compile(r"않아도\s*(돼|되|괜찮)|필요\s*(가|는)?\s*없|(넣|올리)지\s*않(는|기로)")   # macallow-1211-cards
+SHIPPED_ALREADY = re.compile(r"올렸|올리고|넣었|넣고\s*다시|(?:반영|배포)(?:했|됐|돼|되었)|깔렸|올라가\s*있|들어가\s*있")
+STILL_TO_SHIP = re.compile(r"아직\s*(안|못)|올리기\s*전|(못|안)\s*(올|넣|반영)|하지\s*못|설치해야")
+
+
 def unshipped_text(rep, result_text=None):
     rep = rep or {}
+    import shipgate
+    final = shipgate.final_section((result_text or "")[-6000:])
+    if shipgate.parse(final):
+        return True
+    if shipgate.NO_CHANGE.search(final):
+        return False
+    head = str(rep.get("head") or "")
+    if NOTHING_TO_SHIP.search(head) or (SHIPPED_ALREADY.search(head) and not STILL_TO_SHIP.search(head)):
+        return False   # macallow-1211-cards 이미 올렸거나 올릴 것이 없다고 한 결과에는 '올리기' 단추를 붙이지 않는다
     parts = [rep.get("head") or "", rep.get("missed") or "", (rep.get("said") or "")[-1500:], (result_text or "")[-1500:]]
-    t = " ".join(" ".join(str(p).split()) for p in parts)
+    t = "\n".join(" ".join(str(p).split()) for p in parts)
     try:
-        import shipgate
+        t = " ".join(shipgate.strip_done(t).split())   # 플롭-600 '올리기 전 … 백업', '이미 올렸고' 마디는 안 올림으로 읽지 않는다
         if shipgate.UNSHIPPED.search(t):
             return True
     except Exception as _oops_e:
@@ -198,13 +215,15 @@ def _changes(rep):
 
 
 def _card_show(show):
+    if any(s.get("kind") in ("file", "pdf") for s in (show or []) if isinstance(s, dict)):
+        return [s for s in show if isinstance(s, dict) and s.get("kind") in ("file", "pdf", "image", "video", "audio", "page", "doc")][:6]
     media = [s for s in (show or []) if isinstance(s, dict) and s.get("kind") in ("audio", "video", "image")]
     return media[:4] if len(media) > 1 else list(show or [])[:1]
 
 
 def snapshot(store, jid, force=False):
     """이 일의 마지막 끝냄(done 한 줄)에 지금 보고를 붙여 둔다(다음 차례가 보고를 덮기 전에)."""
-    row = store.q("SELECT id, at, summary FROM done WHERE job_id=? ORDER BY at DESC LIMIT 1", (int(jid),))
+    row = store.q("SELECT id, at, summary FROM done WHERE job_id=? ORDER BY at DESC, id DESC LIMIT 1", (int(jid),))
     if not row:
         return None
     key = SNAP % int(row[0]["id"])
@@ -217,7 +236,8 @@ def snapshot(store, jid, force=False):
         show, _r = flow.job_show(store, int(jid))
     except Exception as _oops_e:
         oops.note(_oops_e)
-    head = rep.get("head") or (row[0]["summary"] or "").split(" · ")[0]
+    rec = app_receipts.confirmed(app_receipts.records(store), jid, row[0]["at"], row[0]["id"])
+    head = (rec or {}).get("summary") or rep.get("head") or (row[0]["summary"] or "").split(" · ")[0]
     snap = {"at": _now(), "job": int(jid), "head": head, "changes": _changes(rep), "show": _card_show(show)}
     store.set(key, snap)
     return snap
@@ -245,17 +265,22 @@ def result_items(store, tid, H=None):
         import talkreply
     except Exception:
         talkreply = None
+    jobs = [j for j in flow._jobs(store, tid) if not j.get("parent")]
+    if not jobs:
+        return []
+    history = history_for(store, tid, jobs, talkreply.ROUNDS if talkreply else "talkreply_rounds")
+    page = detail_for(store, tid)
+    receipts = page.receipts if page else app_receipts.records(store)
+    actions = None
     out = []
-    for j in flow._jobs(store, tid):
-        if j.get("parent"):
-            continue
-        rows = [dict(r) for r in store.q("SELECT id, at, summary, path FROM done WHERE job_id=? ORDER BY at", (j["id"],))]
+    for j in jobs:
+        rows = history.done[j["id"]]
         if not rows:
             continue
         rs = []
         if talkreply:
             try:
-                rs = talkreply.rounds(store, j)
+                rs = talkreply.rounds(store, j, history)
             except Exception:
                 rs = []
         title = _plain(j.get("title"), 30) or "일"
@@ -273,13 +298,14 @@ def result_items(store, tid, H=None):
             item["t"] = name
             if r and talkreply:
                 try:
-                    item["took"] = talkreply._took(store, j["id"], r["start"], r["end"])
+                    item["took"] = history.took(j["id"], r["start"], r["end"])
                 except Exception as _oops_e:
                     oops.note(_oops_e)
             if latest:
                 show, rep = flow.job_show(store, j["id"])
                 rep = rep or {}
-                item["head"] = _plain(rep.get("head") or (row["summary"] or "").split(" · ")[0], 200)
+                installed = app_receipts.confirmed(receipts, j["id"], row["at"], row["id"])
+                item["head"] = _plain((installed or {}).get("summary") or rep.get("head") or (row["summary"] or "").split(" · ")[0], 200)
                 item["changes"] = _changes(rep)
                 item["show"] = _card_show(show)
                 if j["status"] in ("queued", "planning", "running", "waiting"):
@@ -288,7 +314,9 @@ def result_items(store, tid, H=None):
                     except Exception as _oops_e:
                         oops.note(_oops_e)
                 elif on("ship"):
-                    nx = next_for(store, j, row, H)
+                    if actions is None:
+                        actions = _next_context(store, [job["id"] for job in jobs])
+                    nx = next_for(store, j, dict(row), H, actions)
                     if nx:
                         item["next"] = nx
             else:
@@ -300,9 +328,14 @@ def result_items(store, tid, H=None):
                     item["show"] = _card_show(snap["show"])
             try:
                 import dispatch
-                f = dispatch.ai_family(j.get("engine"), j.get("model"))
-                if f and f != "tool":
-                    item["ai"] = f
+                meta = dispatch.job_model_meta(j)
+                if meta.get("ai"):
+                    item["ai"] = meta["ai"]
+                if latest:
+                    if meta.get("model"):
+                        item["model"] = meta["model"]
+                    if meta.get("effort"):
+                        item["effort"] = meta["effort"]
             except Exception as _oops_e:
                 oops.note(_oops_e)
             if item.get("head") or item.get("show"):
@@ -310,18 +343,34 @@ def result_items(store, tid, H=None):
     return out
 
 
-def next_for(store, j, row, H=None):
+def _next_context(store, ids):
+    try:
+        import nextact
+        return {"cards": nextact.update_cards(store), "mine": nextact.open_mine(store, ids)}
+    except Exception as e:
+        _err("next", e)
+        return {"cards": {}, "mine": {}}
+
+
+def next_for(store, j, row, H=None, actions=None):
     """맨 마지막 결과 카드 단추: 결과 화면(GET /jobs/:id job.next)과 같은 길. 줄 화면은 작성칸이 늘 있어 write 는 뺀다."""
     try:
         import nextact
-        rep, rt = _rep_of(store, j["id"])
+        if actions is None:
+            actions = _next_context(store, [j["id"]])
+            rep, rt = _rep_of(store, j["id"])
+        else:
+            import dispatch
+            rep, rt = dispatch._report(j), j.get("result_text")
         one = {"id": j["id"], "title": j.get("title"), "summary": row.get("summary")}
         if H is not None and row.get("path"):
             f = H._result_file(row["path"])
             if f:
                 one["file"] = {"url": "/jobs/%s/file" % j["id"], "kind": f[1], "name": os.path.basename(f[0])}
-        nx = nextact.for_done(one, rep, {"cards": nextact.update_cards(store), "talk_about": False, "result_text": rt,
-                                         "mine": nextact.open_mine(store, [j["id"]])})
+        jid = j["id"]
+        mine = actions["mine"]
+        nx = nextact.for_done(one, rep, {"cards": actions["cards"], "talk_about": False, "result_text": rt,
+                                         "mine": {jid: mine[jid]} if jid in mine else {}})
         return [b for b in nx if b.get("do") not in ("write",)][:3]
     except Exception as e:
         _err("next", e)
@@ -341,7 +390,7 @@ def place(items, results):
             if r is not None and id(r) not in used:
                 used.add(id(r))
                 rr = dict(r)
-                for k in ("took", "ai", "failed"):
+                for k in ("took", "ai", "model", "effort", "failed"):
                     if it.get(k) is not None and rr.get(k) is None:
                         rr[k] = it[k]
                 out.append(rr)
@@ -403,6 +452,11 @@ def install(srv):
                     bl = blocks_from_result(rt, rep.get("level") == "pro") if rt else []
                     if bl:
                         rep["said_blocks"] = bl
+            if d.get("app_delivery") and isinstance(rep, dict):
+                if not rep.get("said") and d.get("result_text"):
+                    import outgate
+                    rep["said"] = clean_said(outgate.last_words(d["result_text"]))
+                app_receipts.label_history(rep, d["app_delivery"])
         except Exception as e:
             _err("r_job", e)
         return out
@@ -418,19 +472,29 @@ def install(srv):
                 return items
             try:
                 jid = int(done.get("id"))
-                if any(b.get("id") == "ship" for b in items):
-                    return [dict(b, text=SHIP_SAY) if b.get("id") == "ship" else b for b in items]
+                has_button = any(b.get("id") == "ship" for b in items)
+                # 단추도 없고 올릴 내용도 없으면, 승인·설치 기록을 확인할 이유가 없다.
+                if not has_button and not unshipped_text(rep, (ctx or {}).get("result_text")):
+                    return items
+                if store.get("fixrelease:%d" % jid):
+                    return items   # 사본 승인 번호를 그대로 둔다. 운영 서버 허락과 별개다.
+                import shipgate
                 j = store.job(jid) or {}
+                if shipgate.last_outcome(store, jid, j) or shipgate.service_transfer(j):
+                    return [b for b in items if b.get("id") != "ship"]
+                if has_button:
+                    return [dict(b, text=SHIP_SAY) if b.get("id") == "ship" else b for b in items]
                 if j.get("kind") in ("review", "quick") or str(j.get("raw") or "").startswith("[플롭 고치기]"):
                     return items
                 if j.get("status") != "done":
                     return items
+                if shipgate.nothing_to_ship(store, j):
+                    return items   # 플롭-816 화면 찍기·조사만 한 일: 글에 '안 올림'이 있어도 올릴 것이 없다
                 ok = store.get("ship_ok:%d" % jid)
                 if ok and float(ok.get("at") or 0) >= float(j.get("finished") or 0) - 1:
-                    return items   # 이번 차례가 올리기 차례였다
-                if unshipped_text(rep, (ctx or {}).get("result_text")):
-                    items = [dict(x, primary=False) for x in items]
-                    items.insert(0, ship_button())
+                    return items   # 끝난 뒤 '올리기'를 눌러 곧 이어 올린다
+                items = [dict(x, primary=False) for x in items]
+                items.insert(0, ship_button())
             except Exception as e:
                 _err("ship", e)
             return items
@@ -447,7 +511,7 @@ def install(srv):
             if f.get("status") in ("queued", "planning") and j0.get("status") in ("done", "canceled", "failed") and on("results"):
                 snapshot(store, int(jid))
             fu = str(f.get("followup") or "")
-            if on("ship") and fu.strip().startswith(SHIP_SAY):
+            if on("ship") and fu.strip().startswith(SHIP_SAY) and not store.get("fixrelease:%d" % int(jid)):
                 import shipgate
                 c = store.get(shipgate.SHIP_CARD % int(jid)) or {}
                 q = store.get(shipgate.SHIP_QUIET % int(jid)) or {}

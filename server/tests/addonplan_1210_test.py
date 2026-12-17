@@ -25,10 +25,10 @@ os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_
                   HUB_SELF_RESTART="0", HUB_SIGNALS="0", HUB_ADDONS="0")
 os.makedirs(T + "/data/secrets")
 os.makedirs(T + "/Work/drafts")
-MAIL = {"fit": "addon", "name": "학부모 메일 골라 주기", "about": "아침마다 학부모가 보낸 메일만 골라 누가 무엇을 물었는지 알려 줘요.",
-        "prompt": "어제 아침부터 온 메일을 읽어요. 보낸 사람이 학부모로 보이는 것만 골라요. 누가, 무엇을 물었는지 한 줄씩 알려 줘요.",
-        "when": {"at": ["07:30"], "days": "1-5"}, "links": ["mail", "nope"], "ask": ["학부모 메일"], "input": "새 메일",
-        "output": "학부모 메일 요약 카드", "why": "학교 메일은 평일 아침에 보는 게 좋아서 7시 30분으로 정했어요.", "check": ""}
+MAIL = {"fit": "addon", "name": "고객 메일 골라 주기", "about": "아침마다 고객가 보낸 메일만 골라 누가 무엇을 물었는지 알려 줘요.",
+        "prompt": "어제 아침부터 온 메일을 읽어요. 보낸 사람이 고객로 보이는 것만 골라요. 누가, 무엇을 물었는지 한 줄씩 알려 줘요.",
+        "when": {"at": ["07:30"], "days": "1-5"}, "links": ["mail", "nope"], "ask": ["고객 메일"], "input": "새 메일",
+        "output": "고객 메일 요약 카드", "why": "회사 메일은 평일 아침에 보는 게 좋아서 7시 30분으로 정했어요.", "check": ""}
 CONF = {"report_gate": {"off": True}, "next_actions": {"off": True}, "addonplan": {"fake": MAIL}}
 
 
@@ -65,11 +65,11 @@ W = FakeWorker()
 addonplan._S["worker"] = W
 
 print("1. 작성칸 알아듣기(넓게 잡지 않기)")
-for t in ("매일 아침 학부모 메일만 골라 알려 주는 에이전트 만들어 줘", "내 기능에 저녁마다 내일 일정 정리 붙여 줘",
+for t in ("매일 아침 고객 메일만 골라 알려 주는 에이전트 만들어 줘", "내 기능에 저녁마다 내일 일정 정리 붙여 줘",
           "마감 앞둔 일 알려 주는 걸 기능으로 붙여 줘", "주식 뉴스 모아 주는 봇 하나 만들어 줘"):
     check("기능 부탁: %s" % t, addonplan.wants(t))
-for t in ("plop 에 에이전트 화면 추가해 줘", "식물 카드 앱에 카드 기능 추가해 줘", "에이전트가 뭐야?", "내 기능 어떻게 써?",
-          "로봇 청소기 사 줘", "보고서 만들어 줘", "학부모 메일 정리해 줘"):
+for t in ("plop 에 에이전트 화면 추가해 줘", "가계북 앱에 카드 기능 추가해 줘", "에이전트가 뭐야?", "내 기능 어떻게 써?",
+          "로봇 청소기 사 줘", "보고서 만들어 줘", "고객 메일 정리해 줘"):
     check("기능 부탁 아님: %s" % t, not addonplan.wants(t))
 
 print("2. 때 읽기")
@@ -83,13 +83,13 @@ check("조사 을/를", addonplan.josa("세 줄 요약", "을/를") == "을" and
 check("조사 은/는·숫자", addonplan.josa("답장 초안", "은/는") == "은" and addonplan.josa("정리 2", "을/를") == "를" and addonplan.josa("정리 3", "을/를") == "을")
 
 print("3. 짜기 → 제안 한 장")
-p = addonplan.start(st, "매일 아침 학부모 메일만 골라서 알려줘", wait=True)
+p = addonplan.start(st, "매일 아침 고객 메일만 골라서 알려줘", wait=True)
 check("다 짬", p["state"] == "draft", p)
 v = p["view"]
-check("이름·한 줄·때", v["name"] == "학부모 메일 골라 주기" and v["when_label"] == "평일 07:30" and v["about"], v)
+check("이름·한 줄·때", v["name"] == "고객 메일 골라 주기" and v["when_label"] == "평일 07:30" and v["about"], v)
 check("모르는 연결은 버림", v["links"] == ["mail"], v)
 check("권한은 표준 낱말로(메일 읽기·plop 알리기)", [x["id"] for x in v["perms"]] == ["mail.read", "plop.say"], v["perms"])
-check("받는 것·내놓는 것", v["input"] == "새 메일" and v["output"] == "학부모 메일 요약 카드", v)
+check("받는 것·내놓는 것", v["input"] == "새 메일" and v["output"] == "고객 메일 요약 카드", v)
 check("연결 안 됐으면 필요하다고", v["needs"] == ["메일 연결"], v)
 check("제안 글과 단추", "붙일까요" in p["say"] and [a["id"] for a in p["acts"]] == ["attach", "drop"], p)
 check("짠 까닭", "7시 30분" in p["why"])
@@ -98,8 +98,8 @@ check("붙이기 전엔 아무것도 안 생김", addons.load() == [] or all(a.g
 print("4. 붙이기")
 r = addonplan.attach(st, p["id"])
 a = addons.get(r["plan"]["addon"])
-check("기능이 생김", a and a["name"] == "학부모 메일 골라 주기", r)
-check("때·연결·부를 말", a["when"] == {"at": ["07:30"], "days": "1-5"} and a["ai"]["links"] == ["mail"] and a["ask"] == ["학부모 메일"], a)
+check("기능이 생김", a and a["name"] == "고객 메일 골라 주기", r)
+check("때·연결·부를 말", a["when"] == {"at": ["07:30"], "days": "1-5"} and a["ai"]["links"] == ["mail"] and a["ask"] == ["고객 메일"], a)
 check("지시 끝에 결과 꼴(say)", a["prompt"].strip().endswith("알리지 않아요).") and "\"say\"" in a["prompt"], a["prompt"][-200:])
 pub = addons.public(st, a)
 check("내가 붙임·한 줄·받는 것", pub["made"] == "me" and pub["about"].startswith("아침마다") and pub["input"] == "새 메일", pub)
@@ -111,23 +111,23 @@ except RuntimeError:
     check("두 번 붙이기 막음", True)
 
 print("5. 같은 기능이면 고치기")
-conf(fake=dict(MAIL, fit="same", same=a["id"], when={"at": ["08:10"], "days": "1-5"}, prompt="학부모 메일만 골라 급한 것부터 알려 줘요. 담임 반 학부모를 먼저."))
-p2 = addonplan.start(st, "학부모 메일 알려 주는 거 8시 10분으로, 급한 것부터", wait=True)
+conf(fake=dict(MAIL, fit="same", same=a["id"], when={"at": ["08:10"], "days": "1-5"}, prompt="고객 메일만 골라 급한 것부터 알려 줘요. 팀장 반 고객를 먼저."))
+p2 = addonplan.start(st, "고객 메일 알려 주는 거 8시 10분으로, 급한 것부터", wait=True)
 check("같은 기능이라고", p2["fit"] == "same" and p2["view"]["same"]["id"] == a["id"], p2)
 check("단추 고치기·따로 붙이기·그만두기", [x["id"] for x in p2["acts"]] == ["attach", "new", "drop"], p2["acts"])
 addonplan.attach(st, p2["id"])
 a2 = addons.get(a["id"])
 check("그 기능이 고쳐짐", a2["when"]["at"] == ["08:10"] and "급한 것부터" in a2["prompt"], a2)
 check("기능 수는 그대로", len([x for x in addons.load() if not x.get("builtin")]) == 1)
-p3 = addonplan.start(st, "학부모 메일 하나 더", wait=True)
+p3 = addonplan.start(st, "고객 메일 하나 더", wait=True)
 addonplan.attach(st, p3["id"], as_new=True)
 names = sorted(x["name"] for x in addons.load() if not x.get("builtin"))
-check("따로 붙이면 이름이 겹치지 않게", names == ["학부모 메일 골라 주기", "학부모 메일 골라 주기 2"], names)
+check("따로 붙이면 이름이 겹치지 않게", names == ["고객 메일 골라 주기", "고객 메일 골라 주기 2"], names)
 
 print("6. 읽기만으로 안 되면 Mac 에서 만드는 일로")
-conf(fake=dict(MAIL, fit="mac", name="학부모 답장 초안", mac_task="메일함에 답장 초안을 만들어 두는 명령"))
-p4 = addonplan.start(st, "학부모 메일에 답장 초안까지 써서 메일함에 넣어 줘", wait=True)
-check("mac 안", p4["fit"] == "mac" and "'학부모 답장 초안'은 Mac 에서" in p4["say"] and p4["acts"][0]["label"] == "만들어 붙이기", p4)
+conf(fake=dict(MAIL, fit="mac", name="고객 답장 초안", mac_task="메일함에 답장 초안을 만들어 두는 명령"))
+p4 = addonplan.start(st, "고객 메일에 답장 초안까지 써서 메일함에 넣어 줘", wait=True)
+check("mac 안", p4["fit"] == "mac" and "'고객 답장 초안'은 Mac 에서" in p4["say"] and p4["acts"][0]["label"] == "만들어 붙이기", p4)
 check("Mac 안엔 지시를 보이지 않음", p4["view"]["prompt"] == "")
 r4 = addonplan.attach(st, p4["id"])
 check("일로 맡김", r4["plan"]["state"] == "sent" and r4["plan"]["job"] == 901 and W.got[-1][2] == "task", (r4, W.got))
@@ -174,9 +174,9 @@ class Inner:
 
 inner = Inner()
 addonplan.wrap_capture(st, inner)
-out = inner.capture("학부모 메일 정리해 줘", "app")
-check("기능 부탁이 아니면 그대로", out.get("inner") and inner.got == ["학부모 메일 정리해 줘"])
-out = inner.capture("매일 아침 학부모 메일만 골라 알려 주는 에이전트 만들어 줘 (프로젝트: 회사 일)", "app")
+out = inner.capture("고객 메일 정리해 줘", "app")
+check("기능 부탁이 아니면 그대로", out.get("inner") and inner.got == ["고객 메일 정리해 줘"])
+out = inner.capture("매일 아침 고객 메일만 골라 알려 주는 에이전트 만들어 줘 (프로젝트: 회사 일)", "app")
 check("바로 한 줄 답", out.get("addon_plan") and out["talk"]["reply_id"], out)
 pid = out["addon_plan"]
 for _ in range(50):
@@ -184,10 +184,10 @@ for _ in range(50):
         break
     time.sleep(0.1)
 dd = addonplan.get(st, pid)
-check("프로젝트 표시는 떼고 짬", dd["text"] == "매일 아침 학부모 메일만 골라 알려 주는 에이전트 만들어 줘", dd["text"])
+check("프로젝트 표시는 떼고 짬", dd["text"] == "매일 아침 고객 메일만 골라 알려 주는 에이전트 만들어 줘", dd["text"])
 check("다 짜면 줄이 열림", dd["state"] == "draft" and dd.get("thread"), dd)
 th = dispatch.thread(st, dd["thread"])
-check("줄 이름", th["title"].startswith("기능: 학부모 메일"), th)
+check("줄 이름", th["title"].startswith("기능: 고객 메일"), th)
 talks = [dict(r) for r in st.q("SELECT * FROM talk ORDER BY id DESC LIMIT 3")] if st.q("SELECT name FROM sqlite_master WHERE name='talk'") else []
 check("줄에 제안 글(받는 것·권한)", any("붙일까요" in (x.get("text") or "") and "메일 읽기" in (x.get("text") or "") for x in talks), talks)
 import flow  # noqa: E402
@@ -196,13 +196,13 @@ ph = flow.phase(st, dispatch.thread(st, dd["thread"]))
 check("내 차례 카드", ph["phase"] == "me" and ph["need"]["kind"] == "addon_plan" and [x["id"] for x in ph["need"]["acts"]] == ["attach", "drop"], ph)
 check("카드 밑글에 때·권한", "평일 07:30" in ph["need"]["note"] and "메일 읽기" in ph["need"]["note"], ph["need"])
 addonplan._T.thread = dd["thread"]
-out = inner.capture("아침 7시로 하고 담임 반만", "app")
+out = inner.capture("아침 7시로 하고 팀장 반만", "app")
 check("줄에서 이어 말하면 다르게 말하기", out.get("addon_plan") == pid and len(inner.got) == 1, out)
 for _ in range(50):
     if addonplan.get(st, pid)["state"] != "thinking":
         break
     time.sleep(0.1)
-check("고친 말이 쌓임", addonplan.get(st, pid)["changes"] == ["아침 7시로 하고 담임 반만"])
+check("고친 말이 쌓임", addonplan.get(st, pid)["changes"] == ["아침 7시로 하고 팀장 반만"])
 addonplan._T.thread = dd["thread"]
 out = inner.capture("좋아 붙여 줘", "app")
 addonplan._T.thread = None
@@ -258,7 +258,7 @@ try:
                 break
         except Exception:
             time.sleep(0.25)
-    c, j = call("/addons/plan", {"text": "매일 아침 학부모 메일만 골라 알려 줘", "wait": True})
+    c, j = call("/addons/plan", {"text": "매일 아침 고객 메일만 골라 알려 줘", "wait": True})
     check("POST /addons/plan 이 /addons/<이름> 에 먹히지 않음", c == 200 and j["plan"]["state"] == "draft", (c, j))
     pid = j["plan"]["id"]
     c, j = call("/addons/plan/%s" % pid)
@@ -266,7 +266,7 @@ try:
     c, j = call("/addons/plan", {"text": "아침 메일"})
     check("기다리지 않으면 thinking 으로 바로", c == 200 and j["plan"]["state"] in ("thinking", "draft"), j)
     c, j = call("/addons/plan/%s/attach" % pid, {})
-    check("붙이기 → 내 기능 목록에", c == 200 and any(x["name"] == "학부모 메일 골라 주기" for x in j["addons"]), j)
+    check("붙이기 → 내 기능 목록에", c == 200 and any(x["name"] == "고객 메일 골라 주기" for x in j["addons"]), j)
     c, j = call("/addons/plan/%s/attach" % pid, {})
     check("두 번 붙이기 409", c == 409, (c, j))
     c, j = call("/addons/plan/zzzz")

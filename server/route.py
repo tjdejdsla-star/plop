@@ -18,9 +18,11 @@
 from __future__ import annotations
 import oops  # c1-1210
 import json, os, re
+from functools import lru_cache
 
 import config
 import alloc
+import model_harness
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CARDS = os.environ.get("HUB_CARDS") or os.path.join(HERE, "cards.json")
@@ -56,6 +58,7 @@ _SIZE = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s*b\b", re.I)   # "26b", "7B", "3
 _data_cache = {"at": None, "v": None}
 
 
+@model_harness.once
 def data():
     """cards.json 을 읽는다(바뀌면 다시 읽는다). → {"engines": {종류: {"card", "good", "evidence"}}, "models": [{"match", "engine"?, "card", "good"?, "evidence"?}]}"""
     try:
@@ -84,19 +87,29 @@ def data():
     return _data_cache["v"]
 
 
+def _model_matcher(rows):
+    """능력표 한 판에만 속하는 색인. 같은 종류의 여러 계정이 식별 규칙을 공유한다."""
+    @lru_cache(maxsize=512)
+    def find(kind, engine_type, name):
+        for row in rows:
+            if row.get("engine") in (None, "", "*", kind, engine_type) and row["rx"].search(name):
+                return row
+        return {}
+    return find
+
+
 def _known(eng, model):
-    """cards.json 에서 이 엔진과 모델에 맞는 줄들: (엔진 종류의 줄, 모델 이름이 맞는 첫 줄)."""
+    """표를 다시 읽으면 지난 판에서 찾은 모델 정보도 함께 버린다."""
     d = data()
     kind = _kind(eng)
     e = d["engines"].get(kind) or {}
-    name = str(model or "")
-    m = {}
-    if name and eng.auth != "local":   # 내 컴퓨터의 모델은 이름이 아니라 크기와 서버가 알려 주는 것으로 본다
-        for row in d["models"]:
-            if row.get("engine") in (None, "", "*", kind, eng.type) and row["rx"].search(name):
-                m = row
-                break
-    return e, m
+    if not model or eng.auth == "local":
+        return e, {}
+    source, find = _data_cache.get("matcher", (None, None))
+    if source is not d:
+        find = _model_matcher(d["models"])
+        _data_cache["matcher"] = (d, find)
+    return e, find(kind, getattr(eng, "type", kind), str(model))
 
 
 PRIOR = {"claude_code": ("code", "write", "files", "think"), "agy": ("research", "longread", "media"), "codex": ("code",)}   # cards.json 이 없을 때만
@@ -115,7 +128,7 @@ _P = {
     "longread": r"(pdf|논문|보고서|영상|유튜브|youtube|강의|회의록|녹취|전문|기본서|교재|책|문서|자료|파일들)\S*\s*(\S+\s*){0,3}(읽|요약|훑|분석|정리)|요약해|긴\s*글|통째로|전부\s*읽|다\s*읽|youtu\.?be|유튜브",
     "media": r"(그림|이미지|일러스트|삽화|포스터|썸네일|아이콘|로고|사진|영상|동영상|배경화면)\s*(을|를|도|좀)?\s*(\S+\s*){0,2}(그려|만들|생성|뽑아|편집|합성)|그려\s*(줘|주|봐)|(영상|동영상|유튜브|음성|녹음)\S*\s*(\S+\s*){0,2}(보고|듣고|받아\s*써|자막)",
     "code": r"코드|코딩|버그|에러|오류\s*(를|좀)?\s*고|스크립트|프로그램\s*(을|를)?\s*(만들|짜|고쳐)|함수|배포|빌드|\bgit\b|깃허브|github|html|css|파이썬|python|swift|자바스크립트|javascript|\bapi\b|웹사이트|사이트\s*(를|을)?\s*(만들|고쳐)|개발|디버그|리팩터|앱\s*(을|를)?\s*(만들|고쳐)|서버",
-    "write": r"(글|문장|초안|원고|통신문|세특|공문|메일|편지|해설|활동지|안내문|소개글|기획안|계획서|대본|발표문|자소서|에세이|보고서|문구|카피)\S*\s*(\S+\s*){0,3}(써|작성|다듬|첨삭|윤문|고쳐|만들)|다듬어|첨삭|윤문",
+    "write": r"(글|문장|초안|원고|공문|메일|편지|해설|안내문|소개글|기획안|계획서|대본|발표문|자소서|에세이|보고서|문구|카피)\S*\s*(\S+\s*){0,3}(써|작성|다듬|첨삭|윤문|고쳐|만들)|다듬어|첨삭|윤문",
     "files": r"(파일|폴더|바탕화면|다운로드|디렉터리)\S*\s*(\S+\s*){0,3}(정리|옮겨|이름|찾아|모아|백업|복사|압축|바꿔)|용량|백업해|세션\s*(을|를)?\s*닫|프로그램\s*(을|를)?\s*(꺼|켜|종료)|캘린더|일정\s*(을|를)?\s*(넣|등록|잡)|메일\s*(을|를)?\s*보내|드라이브|단축어",
     "think": r"추천|아이디어|의견|어떻게\s*생각|어떨까|브레인스토밍|더\s*나은\s*방법|설계|기획|전략|구조\s*(를|을)?\s*잡|아키텍처|방향\s*(을|를)?\s*(잡|정)|장단점|따져|계획\s*(을|를)?\s*세|로드맵|어떻게\s*하면\s*좋",
     "simple": r"번역|맞춤법|한\s*줄로|간단히|짧게|제목\s*(을|를)?\s*지어|이름\s*(을|를)?\s*지어|계산해|몇\s*(개|명|일|시간)",
@@ -208,7 +221,8 @@ def _ro(label):
 
 # ---- 능력 카드
 def _kind(eng):
-    return ("openai:" + ("local" if eng.auth == "local" else "key")) if eng.type == "openai" else eng.type
+    kind = getattr(eng, "type", "acp")
+    return ("openai:" + ("local" if eng.auth == "local" else "key")) if kind == "openai" else kind
 
 
 def _local_level(model):
@@ -224,6 +238,7 @@ def _local_level(model):
 CARD_KEYS = ("web", "tools", "see", "hear", "context", "level", "note")
 
 
+@model_harness.once
 def card(eng, model=""):
     """엔진 하나의 능력 카드. 값마다 어디서 왔는지(src)를 함께 준다: default(시작값) < auto(스스로 알아낸 것) < user(설정에서 고친 것).
 
@@ -232,7 +247,7 @@ def card(eng, model=""):
     context 한 번에 읽을 수 있는 양(천 토큰)   level 어려운 일을 어디까지 해내는가 (1~5)
     local 내 컴퓨터 안에서만 도는가          cost  subscription(구독) | key(쓴 만큼 냄) | local(내 컴퓨터)
     """
-    conf = eng.conf or {}
+    conf = getattr(eng, "conf", None) or {}
     name = str(model or conf.get("model") or "")
     known, row = _known(eng, name)
     out = dict(BASE.get(_kind(eng)) or BASE["acp"])
@@ -263,7 +278,13 @@ def card(eng, model=""):
             oops.note(_oops_e)
     if conf.get("no_tools"):
         out["tools"], src["tools"] = False, "user"
-    user = conf.get("card") if isinstance(conf.get("card"), dict) else {}
+    per_model = model_harness.profile(eng, name)
+    user = dict(conf.get("card")) if isinstance(conf.get("card"), dict) else {}
+    for key in ("tools", "see", "hear", "web", "level", "context"):
+        if key in per_model and user.get(key) is not False:
+            user[key] = per_model[key]
+    if conf.get("no_tools"):
+        user["tools"] = False
     for k in CARD_KEYS:
         v = user.get(k)
         if k in ("web", "tools", "see", "hear") and isinstance(v, bool):
@@ -299,13 +320,13 @@ def _weights(v):
 
 def good_w(eng, model=""):
     """이 엔진(과 모델)이 다른 AI 보다 앞선다고 보는 일의 종류와 그 정도. 설정의 good > cards.json 의 모델 줄 > 엔진 줄."""
-    conf = eng.conf or {}
+    conf = getattr(eng, "conf", None) or {}
     known, row = _known(eng, str(model or conf.get("model") or ""))
     start = _weights(row.get("good"))
     if start is None:
         start = _weights(known.get("good"))
     if start is None:
-        start = _weights(PRIOR.get(eng.type, ()))
+        start = _weights(PRIOR.get(getattr(eng, "type", "acp"), ()))
     good = conf.get("good")
     if isinstance(good, list):
         return _weights(good)
@@ -332,7 +353,7 @@ def goods(eng, model=""):
 
 def alloc_table(eng):
     """이 엔진의 분배표 (cards.json 의 alloc, 설정 engines.<이름>.alloc 이 앞선다). 모델을 못박았거나 껐으면 None."""
-    conf = eng.conf or {}
+    conf = getattr(eng, "conf", None) or {}
     if conf.get("model") or conf.get("alloc") is False or conf.get("by_kind") is False:
         return None
     t = conf.get("alloc") if isinstance(conf.get("alloc"), dict) else (data()["engines"].get(_kind(eng)) or {}).get("alloc")
@@ -350,7 +371,7 @@ def alloc_for(eng, req):
     r["_pace"] = (req.get("pace") or {}).get(getattr(eng, "name", ""))
     r["save"] = settings()["save"]
     try:
-        models = eng.models() or None
+        models = model_harness.inventory(eng)
     except Exception:
         models = None
     try:
@@ -364,13 +385,13 @@ def model_for(eng, kind, level=None, role=None, stuck=False, req=None):
     없으면 by_level(필요한 등급 2~5 → 모델, 1.11.5)에서. 그 엔진이 지금 내놓는 모델일 때만 준다. 없으면 "" (엔진의 기본 모델).
     12-03 공식 기준: top(가장 큰 모델, Fable)은 top.kinds 의 일이 top.min_level 이상일 때, 또는 stuck(한 번 해 본 결과가
     검토에서 모자랐던 어려운 일)일 때만. 나머지는 by_level 로. 아무 것도 안 맞으면 default (엔진 기본에 맡기지 않는다)."""
-    conf = eng.conf or {}
+    conf = getattr(eng, "conf", None) or {}
     if conf.get("model") or conf.get("by_kind") is False:
         return ""
     a = alloc_for(eng, req) if (req is not None and role != "talk") else None
     if a and a.get("model"):   # 12-03 분배표: 일의 모습·지난 결과·한도 빠르기로 고른 단계
         try:
-            return a["model"] if a["model"] in (eng.models() or []) else ""
+            return a["model"] if a["model"] in (model_harness.inventory(eng) or []) else ""
         except Exception:
             return ""
     row = data()["engines"].get(_kind(eng)) or {}
@@ -398,7 +419,11 @@ def model_for(eng, kind, level=None, role=None, stuck=False, req=None):
     if not m or not isinstance(m, str):
         return ""
     try:
-        return m if m in (eng.models() or []) else ""
+        avail = model_harness.inventory(eng)
+        # plopfix-661: agy.models() 가 비동기 로딩 전(빈 목록)일 때도 by_role(plan) 모델은 즉시 적용한다
+        if avail is None and role == "plan":
+            return m
+        return m if m in (avail or ()) else ""
     except Exception:
         return ""
 
@@ -406,7 +431,7 @@ def model_for(eng, kind, level=None, role=None, stuck=False, req=None):
 def effort_for(eng, level=None, model="", req=None):
     """이 난이도의 일을 이 엔진에 맡길 때 쓸 노력(low·medium·high·xhigh) 또는 "" (엔진 기본). (1.15.1)
     cards.json 의 effort_by_level(설정 engines.<이름>.effort_by_level 이 앞선다). 설정 effort 가 글이면 늘 그것, false 면 끔."""
-    conf = eng.conf or {}
+    conf = getattr(eng, "conf", None) or {}
     if conf.get("effort") is False or not level:
         return ""
     if isinstance(conf.get("effort"), str):
@@ -429,17 +454,13 @@ def effort_for(eng, level=None, model="", req=None):
 
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 EFFORT_LABEL = {"low": "낮음", "medium": "보통", "high": "높음", "xhigh": "아주 높음", "max": "최대"}
-_MODEL_LABEL = (("fable", "Fable"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku"), ("neon", "Neon"), ("argon", "Argon"),
-                ("carbon", "Carbon"), ("hydrogen", "Hydrogen"), ("flash", "Flash"), ("orchestrator", "Orchestrator"), ("gemma", "Gemma"))
 
 
 def model_label(model):
-    """화면에 보일 짧은 모델 이름 ("claude-opus-5-5" → "Opus", "gemini-4-neon-medium" → "Neon"). 모르면 "". (1.16.3)"""
-    m = str(model or "").lower()
-    for k, v in _MODEL_LABEL:
-        if k in m:
-            return v
-    return ""
+    """표시용 별칭은 선택 창과 공유한다. 새 이름은 호출하는 쪽에서 원문을 쓴다."""
+    from modelchoice import SHORT_NAMES
+    name = str(model or "").lower()
+    return next((title for key, title in SHORT_NAMES if key in name), "")
 
 
 def apply_effort_model(eng, model="", effort=""):
@@ -453,16 +474,11 @@ def apply_effort_model(eng, model="", effort=""):
         if base.lower().endswith("-" + x):
             base = base[:-(len(x) + 1)]
             break
+    avail = model_harness.inventory(eng)
     if not base:
-        base = "gemini-4-neon"
+        return next((x for x in (avail or ()) if x.endswith("-" + eff)), m)
     cand = "%s-%s" % (base, eff)
-    try:
-        avail = eng.models() or []
-    except Exception:
-        avail = []
-    if not avail or cand in avail:
-        return cand
-    return m
+    return cand if avail is None or cand in avail else m
 
 
 def detail(pick, eng, model="", level=None, role="work", effort_override="", req=None):
@@ -505,7 +521,7 @@ def detail(pick, eng, model="", level=None, role="work", effort_override="", req
 
 def ladder(eng):
     """같은 엔진 안에서 한도가 차면 넘어갈 모델 차례 (큰 것부터). 설정 ladder 가 앞선다. (1.11.5)"""
-    conf = eng.conf or {}
+    conf = getattr(eng, "conf", None) or {}
     lad = conf.get("ladder") if isinstance(conf.get("ladder"), list) else (data()["engines"].get(_kind(eng)) or {}).get("ladder")
     return [str(m) for m in lad] if isinstance(lad, list) else []
 
@@ -525,6 +541,7 @@ def good_names(eng, n=4, model=""):
     return [NAMES[k] for k in goods(eng, model)][:n]
 
 
+@model_harness.once
 def settings():
     r = config.get().get("route")
     r = r if isinstance(r, dict) else {}
@@ -533,8 +550,21 @@ def settings():
     three = lambda v: v if v in ("off", "big", "always") else "big"
     return {"mode": mode, "save": save, "learn": r.get("learn") is not False,
             "missions": three(r.get("missions")),   # 큰 일을 미션으로 나누기 (v1.11): off | big(큰 일만) | always(나눌 수 있으면 언제나)
-            "council": three(r.get("council")),     # 다른 AI 가 계획과 결과를 한 번씩 검토: off | big | always
+            "council": three(r.get("council")),     # 다른 AI 가 계획과 결과를 검토: off | big(큰 일·고위험·어려움·주관 판단) | always
+            "council_style": "both" if r.get("council_style") == "both" else "review",   # auto3-1211(368) review(계획 고쳐 보기) | both(따로 계획 → 합침)
             "pace": "off" if r.get("pace") == "off" else "auto"}   # 12-03 한도를 쓰는 빠르기로 아끼기: auto | off(한도를 보지 않고 늘 기준표대로)
+
+
+def council_wanted(mode, item, big=False, requested=False):
+    """big 은 절약 모드에서 큰 일과 명시 요청만, 평소에는 위험·난이도·주관 판단도 본다."""
+    if mode not in ("big", "always"):
+        return False
+    if requested or mode == "always":
+        return True
+    if settings()["save"] == "save":
+        return bool(big)
+    item = item if isinstance(item, dict) else {}
+    return bool(big or item.get("risk") == "high" or item.get("level") == "hard" or item.get("feel") is True)
 
 
 # ---- 그동안의 결과로 배우기
@@ -576,10 +606,10 @@ CAN = {  # 꼭 필요한 것 → (일의 모습, 그 능력)
 }
 
 
-def parts(eng, model, req, used=None, stick=None, learned=None, st=None):
+def parts(eng, model, req, used=None, stick=None, learned=None, st=None, capability=None):
     """엔진 하나가 이 부탁에 얼마나 맞는지를 조각별 점수로 낸다. → ({조각: 점수}, 못 하는 것들)"""
     st = st or settings()
-    c = card(eng, model)
+    c = capability or card(eng, model)
     req = req or {}
     out = {"can": 0.0, "level": 0.0, "long": 0.0, "cost": 0.0, "good": 0.0, "learn": 0.0, "stick": 0.0}
     miss = []
@@ -600,8 +630,7 @@ def parts(eng, model, req, used=None, stick=None, learned=None, st=None):
         elif st["save"] == "save" or (st["save"] == "balance" and need_lv <= LEVELS["easy"] and req.get("kind")):
             out["level"] = -P_EXTRA * gap     # 쉬운 일은 가벼운 AI 쪽으로 (쉬운 일인 줄 알 때만)
     if req.get("long"):
-        ctx = c.get("context")
-        out["long"] = -0.2 if ctx is None else (-1.0 if ctx < 64 else (-0.4 if ctx < 200 else (0.3 if ctx >= 500 else 0.0)))
+        out["long"] = model_harness.context_score(c.get("context"))
     light = not req.get("heavy")
     pc = (req.get("pace") or {}).get(eng.name) if isinstance(req.get("pace"), dict) else None
     if c["cost"] == "subscription" and pc is not None:   # 12-03 쓴 비율이 아니라 쓰는 빠르기로 양보한다. 바로 답하는 자리는 끝까지 남긴다
@@ -627,7 +656,7 @@ def score(eng, model, req, **kw):
     return round(sum(parts(eng, model, req, **kw)[0].values()), 3)
 
 
-def rank(cands, req, used=None, stick=None, alone=None, learned=None, load=None):
+def rank(cands, req, used=None, stick=None, alone=None, learned=None, load=None, adjustments=None):
     """맡길 수 있는 (엔진, 모델) 목록을 이 부탁을 잘할 차례로 다시 세운다.
 
     cands   적힌 순서대로의 (엔진, 모델). 지금 쓸 수 있는 것만.
@@ -646,7 +675,7 @@ def rank(cands, req, used=None, stick=None, alone=None, learned=None, load=None)
     req = req or {}
     kind = req.get("kind")
     full = {}
-    if st["mode"] != "order":   # 모델을 적지 않은 엔진은 이 종류의 일에 맞는 모델로 (같은 AI 안에서도 모델마다 잘하는 일이 다르다)
+    if st["mode"] != "order" and adjustments is None:  # 직접 호출했을 때만 모델을 정한다
         given = cands
         cands = [(e, m or model_for(e, kind, req.get("level"), role=req.get("role") if req.get("role") == "talk" else None,
                                     stuck=bool(req.get("stuck")), req=req)) for e, m in given]
@@ -664,8 +693,11 @@ def rank(cands, req, used=None, stick=None, alone=None, learned=None, load=None)
     rows = []
     for i, (eng, model) in enumerate(cands):
         sm = full.get(id(eng), model)
-        p, miss = parts(eng, sm, req, used=used, stick=stick, learned=learned, st=st)
-        gap = (card(eng, sm).get("level") or 3) - (req.get("level") or LEVELS["normal"])
+        capability = card(eng, sm)
+        p, miss = parts(eng, sm, req, used=used, stick=stick, learned=learned, st=st, capability=capability)
+        if adjustments:
+            p["run"] = adjustments.get((eng.name, model), 0)
+        gap = (capability.get("level") or 3) - (req.get("level") or LEVELS["normal"])
         rows.append({"i": i, "eng": eng, "model": model, "p": p, "miss": miss, "val": sum(p.values()), "gap": gap})
     top = max(r["val"] for r in rows)
     tied = [r for r in rows if top - r["val"] < TIE]

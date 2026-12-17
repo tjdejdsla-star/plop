@@ -23,6 +23,8 @@ import safefile  # a1-1210
 
 import base64
 import hashlib
+import functools
+import plistlib
 import hmac
 import http.client
 import json
@@ -63,6 +65,44 @@ K_JSON, K_DATA = 1, 2
 # 연결로 넘긴 요청에만 붙이는 표시. 켤 때마다 새로 만들고 밖에 내보내지 않는다.
 MARK = base64.urlsafe_b64encode(os.urandom(24)).decode().rstrip("=")
 LINK = None
+
+
+def _mac_family(product):
+    """A product family only. ComputerName can be an arbitrary nickname."""
+    model = re.sub(r"[^a-z0-9]", "", product.lower())
+    for prefix, family in (("macbookpro", "book-pro"), ("macbookair", "air"),
+                           ("macbook", "book"), ("macmini", "mini"),
+                           ("macstudio", "studio"), ("macpro", "pro"), ("imac", "imac")):
+        if model.startswith(prefix):
+            return family
+    return ""
+
+
+@functools.lru_cache(maxsize=1)
+def mac_family():
+    if sys.platform != "darwin":
+        return ""
+    # Apple silicon's hw.model often only contains a number such as Mac18,5.
+    # Read just the product node. Older Intel models use the family in hw.model.
+    try:
+        raw = subprocess.check_output(
+            ["/usr/sbin/ioreg", "-a", "-p", "IODeviceTree", "-r", "-n", "product", "-d", "1"],
+            timeout=2, stderr=subprocess.DEVNULL)
+        for node in plistlib.loads(raw):
+            product = node.get("product-name", "")
+            if isinstance(product, bytes):
+                product = product.decode("utf-8", errors="ignore")
+            family = _mac_family(str(product))
+            if family:
+                return family
+    except (OSError, ValueError, TypeError, AttributeError, plistlib.InvalidFileException, subprocess.SubprocessError):
+        pass
+    try:
+        product = subprocess.check_output(["/usr/sbin/sysctl", "-n", "hw.model"],
+                                          timeout=1, text=True, stderr=subprocess.DEVNULL)
+        return _mac_family(product)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return ""
 
 
 def is_link(headers):
@@ -208,6 +248,8 @@ class Session:
         hello = {"v": 1, "ok": True, "device": dev["id"], "mac": self.link.mac_name(), "ver": self.link.version,
                  "via": self.pipe.via, "lan": self.link.lan_hints(), "push": bool(dev.get("push")),
                  "relay": self.link.relay}       # 중계를 옮기면 폰이 이것으로 갱신(다시 짝짓지 않아도 됨)
+        if family := mac_family():
+            hello["mac_family"] = family
         msg, self.tx, self.rx = r.write2(json.dumps(hello, ensure_ascii=False).encode("utf-8"))
         self.device = dev
         self.state = "open"
@@ -436,6 +478,8 @@ class Link:
         self.dir = os.path.join(data_dir, "link")
         self.lock = threading.Lock()
         self.stop = threading.Event()
+        self.relay_stop = threading.Event()   # 691-1211 중계만 끄기
+        self._started = False
         self.copy_of = None
         self.keys, self.host_token = self._load_keys()
         self.room = lc.room_of(self.host_token)
@@ -537,6 +581,8 @@ class Link:
         from urllib.parse import quote
         q = ["v=1", "k=" + lc.b64u(self.keys.pub), "r=" + self.room, "t=" + tok,
              "u=" + quote(self.relay, safe=":/"), "n=" + quote(self.mac_name(), safe="")]
+        if family := mac_family():
+            q.append("m=" + family)
         hints = self.lan_hints()
         if hints:
             q.append("l=" + ",".join(hints))
@@ -674,13 +720,48 @@ class Link:
     def start(self):
         if self.copy_of and not self.conf.get("allow_copy") and os.environ.get("PLOP_LINK_COPY") != "1":
             self.relay_error = "copy"
-            self.note("다른 plop 의 열쇠를 복사해 온 사본이라 폰 연결을 켜지 않음")
+            self.note("다른 plop 의 키를 복사해 온 사본이라 폰 연결을 켜지 않음")
             return
         if self.conf.get("lan", True) is not False:
             self._start_lan()
-        if self.conf.get("relay") is not False:
+        self._started = True
+        if self.relay_wanted():   # 691-1211
             self.relay_thread = threading.Thread(target=self._relay_loop, name="link-relay", daemon=True)
             self.relay_thread.start()
+        else:
+            self.relay_error = "off"
+
+    def relay_wanted(self):
+        return self.conf.get("relay") is not False and self.conf.get("relay_on", True) is not False
+
+    def set_relay(self, on):
+        """691-1211 밖에서도 연결(중계) 켜기·끄기. 끄면 같은 Wi-Fi 에서만 이어진다. 바로 바뀌고 설정에 남는다."""
+        import config
+        on = bool(on)
+        cur = dict(config.get().get("link") or {})
+        cur["relay_on"] = on
+        config.save({"link": cur})
+        self.conf["relay_on"] = on
+        if on:
+            self.relay_stop.clear()
+            if self.relay_error == "off":
+                self.relay_error = None
+            alive = self.relay_thread is not None and self.relay_thread.is_alive()
+            if self._started and self.conf.get("relay") is not False and not alive:
+                self.relay_thread = threading.Thread(target=self._relay_loop, name="link-relay", daemon=True)
+                self.relay_thread.start()
+        else:
+            self.relay_stop.set()
+            ws = self.relay_ws
+            if ws:
+                try:
+                    ws.close()
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
+            self.relay_online = False
+            self.relay_error = "off"
+        self.note("밖에서도 연결(중계)을 %s" % ("켰어요" if on else "껐어요"))
+        return self.status()
 
     def shutdown(self):
         self.stop.set()
@@ -702,7 +783,7 @@ class Link:
     def _relay_loop(self):
         wait = 2
         url = self.relay.replace("https://", "wss://").replace("http://", "ws://") + "/v1/host/" + self.room
-        while not self.stop.is_set():
+        while not self.stop.is_set() and not self.relay_stop.is_set():   # 691-1211
             try:
                 ws = WS.connect(url, {"Authorization": "Bearer " + lc.b64u(self.host_token),
                                       "X-Plop-Version": self.version})
@@ -737,7 +818,7 @@ class Link:
             if replaced:
                 # 같은 열쇠로 다른 곳(사본 plop 등)이 붙었다. 서로 밀어내지 않게 오래 쉰다.
                 self.relay_error = "replaced"
-                self.note("다른 곳에서 같은 Mac 열쇠로 중계에 붙어서 잠시 물러남")
+                self.note("다른 곳에서 같은 Mac 키로 중계에 붙어서 잠시 물러남")
                 self.stop.wait(120)
             else:
                 self.stop.wait(1)
@@ -815,8 +896,9 @@ class Link:
             devs = [{"id": d["id"], "name": d.get("name"), "kind": d.get("kind"), "added": d.get("added"),
                      "seen": d.get("seen"), "via": live.get(d["id"]) or [], "push": bool(d.get("push"))}
                     for d in sorted(self.devices.values(), key=lambda x: x.get("added", 0))]
-        return {"ok": True, "v": VERSION, "mac": self.mac_name(), "room": self.room, "relay": self.relay,
+        return {"ok": True, "v": VERSION, "mac": self.mac_name(), "mac_family": mac_family(), "room": self.room, "relay": self.relay,
                 "relay_online": self.relay_online, "relay_error": self.relay_error,
+                "relay_on": self.relay_wanted(), "relay_say": RELAY_SAY,   # 691-1211
                 "lan": {"on": bool(self.lan_port), "port": self.lan_port, "hints": self.lan_hints(),
                         "bonjour": bool(self.bonjour), "error": self.lan_error},
                 "devices": devs, "pairing": self.public_pairing(), "events": self.events[-8:]}
@@ -824,6 +906,9 @@ class Link:
 
 # ---------------------------------------------------------------- server.py 에 붙이기
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "link.html")
+
+
+RELAY_SAY = "집 밖에서도 폰이 이 Mac 에 닿게 중계를 거쳐요. 중계는 잠긴 상자만 옮기고 안을 못 봐요. 끄면 같은 Wi-Fi 에서만 이어져요."
 
 
 def install(routes, bad, data_dir, port_fn, version=""):
@@ -852,6 +937,12 @@ def install(routes, bad, data_dir, port_fn, version=""):
             raise bad(404, "그 기기를 찾지 못했어요.")
         return {"ok": True}
 
+    def r_relay(h, qs):   # 691-1211
+        d = h.body() or {}
+        if not isinstance(d.get("on"), bool):
+            raise bad(400, "on 은 true 또는 false 여야 해요.")
+        return lk.set_relay(d["on"])
+
     def r_test(h, qs):
         h.body()
         n = lk.notify("plop", "알림 시험이에요.", collapse="link-test")
@@ -871,12 +962,35 @@ def install(routes, bad, data_dir, port_fn, version=""):
         h.wfile.write(data)
         return None
 
+    def _me(h):   # linkdev-1211 폰 연결을 거쳐 온 요청이면 그 기기 번호(연결 통로가 붙인 표가 맞을 때만 믿음)
+        try:
+            if h.headers.get("X-Plop-Link") == MARK:
+                return str(h.headers.get("X-Plop-Device") or "")
+        except Exception as _oops_e:
+            oops.note(_oops_e)
+        return ""
+
+    def r_devices(h, qs):   # linkdev-1211 아이폰 설정 > Mac > 기기
+        me = _me(h)
+        return {"devices": [dict(d, me=bool(me) and d["id"] == me) for d in lk.status()["devices"]]}
+
+    def r_dev_forget(h, qs, did):
+        h.body()
+        if did and did == _me(h):
+            raise bad(400, "지금 쓰는 이 기기는 여기서 끊을 수 없어요. 다른 기기나 Mac 에서 끊어 주세요.")
+        if not lk.forget(did):
+            raise bad(404, "그 기기를 찾지 못했어요.")
+        return {"ok": True, "devices": r_devices(h, qs)["devices"]}
+
     routes[0:0] = [
+        (r"/link/devices", "GET", r_devices),
+        (r"/link/devices/([A-Za-z0-9_-]{4,80})/forget", "POST", r_dev_forget),
         (r"/internal/link", "GET", r_status),
         (r"/internal/link/pair", "POST", r_pair),
         (r"/internal/link/cancel", "POST", r_cancel),
         (r"/internal/link/forget", "POST", r_forget),
         (r"/internal/link/test", "POST", r_test),
+        (r"/internal/link/relay", "POST", r_relay),
         (r"/internal/link/page", "GET", r_page),
     ]
     # 폰 연결은 늘 켜져 있는 진짜 plop(launchd 가 띄운 것, 부모 1)만 켠다. 시험·사본 plop 이 47821 포트·Bonjour·중계를 잡지 않게.
@@ -897,11 +1011,17 @@ def has_push():
     return bool(LINK and LINK.push_targets())
 
 
-def from_note(note):
+def from_note(note, skip=None):
     """channels/apns.py 가 짠 알림(note: type·priority·collapse·payload)을 그대로 잠가서 보낸다.
-    조용한 시간·묶음·글 다듬기는 apns.Push.plan 이 이미 했으므로 여기선 옮기기만 한다."""
+    조용한 시간·묶음·글 다듬기는 apns.Push.plan 이 이미 했으므로 여기선 옮기기만 한다.
+    skip: 이 알림을 받지 않을 기기 번호들(notify1-1211 '이 기기는 내 차례만')."""
     if not LINK:
         return 0
+    only = None
+    if skip:
+        only = [d for d, _ in LINK.push_targets() if d not in skip]
+        if not only:
+            return 0
     pay = dict(note.get("payload") or {})
     aps = pay.pop("aps", {}) or {}
     alert = aps.get("alert") or {}
@@ -912,4 +1032,4 @@ def from_note(note):
                        kind="silent" if silent else "alert",
                        level=aps.get("interruption-level") or ("passive" if note.get("priority") == 5 else "active"),
                        thread=aps.get("thread-id"), collapse=note.get("collapse"),
-                       badge=aps.get("badge"), data=pay or None)
+                       badge=aps.get("badge"), data=pay or None, only=only)

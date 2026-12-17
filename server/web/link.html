@@ -33,6 +33,10 @@ h2{font-size:13px;font-weight:600;color:var(--mute);margin:36px 0 8px;letter-spa
 .row .k{flex:1;color:var(--mute)}
 .err{background:var(--fill);border-radius:12px;padding:12px 14px;margin-top:16px;font-size:14px;text-align:left}
 .empty{color:var(--mute);font-size:14px;padding:14px 0}
+.seg{display:inline-flex;gap:2px;background:var(--fill);border-radius:10px;padding:3px;margin:0 auto 18px}
+.seg button{height:30px;width:auto;margin:0;padding:0 14px;border-radius:8px;background:transparent;color:var(--mute);font-size:13px;font-weight:600}
+.seg button.on{background:var(--bg);color:var(--ink)}
+#copy{margin-top:14px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -46,8 +50,10 @@ h2{font-size:13px;font-weight:600;color:var(--mute);margin:36px 0 8px;letter-spa
   </section>
 
   <section class="card" id="pairing" hidden>
+    <div class="seg" id="seg"><button data-m="app" data-t="segApp"></button><button data-m="web" data-t="segWeb"></button></div>
     <div id="qr"></div>
     <div class="time" id="time"></div>
+    <button class="small" id="copy" data-t="copy"></button>
     <button class="ghost" id="cancel" data-t="cancel"></button>
   </section>
 
@@ -70,19 +76,28 @@ const W = {
         add: "새 기기 연결", cancel: "그만두기", devices: "연결된 기기", paths: "연결 길", none: "아직 없어요",
         scan: (m, s) => "폰의 plop 에서 이 QR 을 찍어 주세요 · " + m + ":" + String(s).padStart(2, "0"), expired: "시간이 지났어요",
         forget: "끊기", sure: "한 번 더", now: "지금 연결됨", seen: "마지막 연결 ", push: "알림 켜짐",
-        lan: "같은 Wi-Fi", relay: "중계", tailscale: "Tailscale", on: "켜짐", off: "꺼짐", relayErr: "중계에 붙는 중" },
+        lan: "같은 Wi-Fi", relay: "중계", tailscale: "Tailscale", on: "켜짐", off: "꺼짐", relayErr: "중계에 붙는 중",
+        segApp: "plop 앱", segWeb: "브라우저", copy: "연결 주소 복사", copied: "복사했어요",
+        scanWeb: (m, s) => "폰 카메라로 찍으면 브라우저에서 plop 이 열려요 · " + m + ":" + String(s).padStart(2, "0") },
   en: { title: "Connect a phone", sub: "Scan one QR code to link your phone with this Mac. No account. Only your phone and this Mac can read what passes between them.",
         add: "Connect a device", cancel: "Cancel", devices: "Connected devices", paths: "Connection paths", none: "None yet",
         scan: (m, s) => "Scan this code in plop on your phone · " + m + ":" + String(s).padStart(2, "0"), expired: "Expired",
         forget: "Remove", sure: "Tap again", now: "Connected now", seen: "Last seen ", push: "Notifications on",
-        lan: "Same Wi-Fi", relay: "Relay", tailscale: "Tailscale", on: "On", off: "Off", relayErr: "Connecting to relay" },
+        lan: "Same Wi-Fi", relay: "Relay", tailscale: "Tailscale", on: "On", off: "Off", relayErr: "Connecting to relay",
+        segApp: "plop app", segWeb: "Browser", copy: "Copy link", copied: "Copied",
+        scanWeb: (m, s) => "Scan with your phone camera to open plop in the browser · " + m + ":" + String(s).padStart(2, "0") },
 };
 const lang = (new URLSearchParams(location.search).get("lang") || navigator.language || "en").slice(0, 2);
 const T = W[lang] || W.en;
 document.documentElement.lang = W[lang] ? lang : "en";
 document.querySelectorAll("[data-t]").forEach((e) => { e.textContent = T[e.dataset.t]; });
 const $ = (id) => document.getElementById(id);
-let left = 0, lastQr = "";
+let left = 0, lastQr = "", lastP = null, mode = localStorage.getItem("plopLinkMode") === "web" ? "web" : "app", WEB = "https://link.sungdong.app";
+// web-link-1211: 브라우저로 열 때는 같은 짝 표를 웹 주소의 # 뒤에 실어 보낸다(# 뒤는 서버로 가지 않음).
+function qrText(p) { return mode === "web" ? WEB.replace(/\/+$/, "") + "/#" + p.qr.split("#")[1] : p.qr; }
+function segPaint() { document.querySelectorAll("#seg button").forEach((b) => b.classList.toggle("on", b.dataset.m === mode)); }
+document.querySelectorAll("#seg button").forEach((b) => { b.onclick = () => { mode = b.dataset.m; localStorage.setItem("plopLinkMode", mode); segPaint(); lastQr = ""; if (lastP) { lastQr = qrText(lastP); qr(lastQr); } }; });
+segPaint();
 async function api(path, body) {
   const r = await fetch("/internal/link" + path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
   const d = await r.json().catch(() => ({ ok: false, error: "?" }));
@@ -101,7 +116,8 @@ function when(t) {
 function render(s) {
   const p = s.pairing;
   $("idle").hidden = !!p; $("pairing").hidden = !p;
-  if (p) { if (p.qr !== lastQr) { lastQr = p.qr; qr(p.qr); } left = p.expires_in; } else { lastQr = ""; }
+  if (s.web) WEB = s.web;
+  if (p) { lastP = p; const tq = qrText(p); if (tq !== lastQr) { lastQr = tq; qr(tq); } left = p.expires_in; } else { lastQr = ""; lastP = null; }
   const box = $("devs"); box.innerHTML = "";
   if (!s.devices.length) box.innerHTML = '<div class="empty">' + T.none + "</div>";
   for (const d of s.devices) {
@@ -126,10 +142,11 @@ function render(s) {
 async function refresh() { try { render(await api("")); err(""); } catch (e) { err(e.message); } }
 setInterval(() => {
   if (left > 0) left -= 1;
-  $("time").textContent = left > 0 ? T.scan(Math.floor(left / 60), left % 60) : T.expired;
+  $("time").textContent = left > 0 ? (mode === "web" ? T.scanWeb : T.scan)(Math.floor(left / 60), left % 60) : T.expired;
 }, 1000);
 $("start").onclick = async (e) => { e.target.disabled = true; try { await api("/pair", {}); } catch (x) { err(x.message); } e.target.disabled = false; refresh(); };
 $("cancel").onclick = async () => { await api("/cancel", {}).catch(() => {}); refresh(); };
+$("copy").onclick = async () => { if (!lastQr) return; try { await navigator.clipboard.writeText(lastQr); } catch { const t = document.createElement("textarea"); t.value = lastQr; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); } $("copy").textContent = T.copied; setTimeout(() => { $("copy").textContent = T.copy; }, 1600); };
 refresh();
 setInterval(refresh, 2000);
 </script>

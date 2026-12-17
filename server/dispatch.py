@@ -21,7 +21,11 @@ API
 """
 from __future__ import annotations
 
+import app_receipts
+import thread_read
+import timeline_read
 import oops  # c1-1210
+import codex_display
 import json, os, re, sys, threading, time
 
 SCHEMA = """
@@ -53,6 +57,12 @@ def ensure(store):
         for col in ("raw_name", "raw_about", "body"):
             if col not in cols:
                 store.db.execute("ALTER TABLE projects ADD COLUMN %s TEXT" % col)
+        if "pinned" not in cols:   # lines2-1211 고정·보관·메모 (lineopt.py)
+            store.db.execute("ALTER TABLE projects ADD COLUMN pinned REAL")
+        tcols = {r[1] for r in store.db.execute("PRAGMA table_info(threads)").fetchall()}
+        for col, kind in (("pinned", "REAL"), ("archived_at", "REAL"), ("memo", "TEXT"), ("later_until", "REAL"), ("origin", "TEXT")):
+            if col not in tcols:
+                store.db.execute("ALTER TABLE threads ADD COLUMN %s %s" % (col, kind))
 
 
 def clean_name(s):
@@ -75,7 +85,7 @@ def _ago(t):
 
 
 # ------------------------------------------------------------ 프로젝트
-# 1.16.13 같은 대상은 한 프로젝트: 이름 끝의 "하는 일의 종류"는 떼고 대상 이름으로 견준다("플롭 고치기" = "플롭", "MySite 디자인" = "MySite")
+# 1.16.13 같은 대상은 한 프로젝트: 이름 끝의 "하는 일의 종류"는 떼고 대상 이름으로 견준다("플롭 고치기" = "플롭", "SHOP 디자인" = "SHOP")
 KIND_WORDS = ("고치기", "고침", "수정", "작업", "개발", "디자인", "개선", "손보기", "다듬기", "프로젝트")
 
 
@@ -289,7 +299,7 @@ def bootstrap(store):
             if mapped(store, "job", j["id"]):
                 continue
             tid = store.x("INSERT INTO threads(project,title,state,created,updated) VALUES(?,?,?,?,?)",
-                          (j["topic"] or None, str(j["title"] or "")[:40], "open", j["created"] or now, j["finished"] or j["created"] or now))
+                          (j["topic"] or None, _plop_title(j["title"]), "open", j["created"] or now, j["finished"] or j["created"] or now))
             attach(store, "job", j["id"], tid, at=j["created"])
     fix_updated(store)
     store.set(BOOT, {"at": now})
@@ -347,10 +357,25 @@ def mapped(store, kind, ref):
     return r[0]["thread"] if r else None
 
 
+# 첫 기록과 함께 저장된 접수 안내(같은 요청의 0.001초 뒤)는 기존 대화의 일 접수 근거다.
+# 나중에 옮겨 온 항목의 원래 시각은 더 이를 수 있으므로, 처음 연결된 기록은 rowid로 찾는다.
+FIRST_THREAD_KIND = """
+    SELECT CASE WHEN first.kind='talk' AND EXISTS (
+        SELECT 1 FROM thread_items i JOIN talk a ON i.kind='talk' AND a.id=i.ref
+        WHERE i.thread=first.thread AND i.rowid>first.rowid AND ABS(i.at-first.at-0.001)<0.00001
+        AND CASE WHEN json_valid(a.extra) THEN json_extract(a.extra, '$.trace.to') END='task'
+    ) THEN 'job' ELSE first.kind END
+    FROM thread_items first WHERE first.thread=threads.id AND first.kind IN ('job','talk')
+    ORDER BY first.rowid LIMIT 1
+"""
+
+
 def attach(store, kind, ref, thread, at=None):
     store.x("INSERT INTO thread_items(kind,ref,thread,at) VALUES(?,?,?,?) ON CONFLICT(kind,ref) DO UPDATE SET thread=excluded.thread",
             (kind, int(ref), int(thread), at or time.time()))
-    store.x("UPDATE threads SET updated=MAX(IFNULL(updated,0), ?), state='open' WHERE id=?", (at or time.time(), int(thread)))   # 옛 일을 넣을 땐 그때로
+    store.x(f"UPDATE threads SET origin=COALESCE(origin, ({FIRST_THREAD_KIND})), "
+            "updated=MAX(IFNULL(updated,0), ?), state='open'%s WHERE id=?" % ("" if at else ", archived_at=NULL"),
+            (at or time.time(), int(thread)))   # 옛 일을 넣을 땐 그때로 · lines2-1211 새 것이 붙으면 보관함에서 꺼냄
     if kind == "talk" and hasattr(store, "talk_thread"):   # talkthread-1203: 말풍선이 줄에 붙은 것을 바로 알린다
         try:
             th = store.talk_thread(int(ref))
@@ -360,10 +385,19 @@ def attach(store, kind, ref, thread, at=None):
             oops.note(_oops_e)
 
 
-def new_thread(store, title, project=None, cand=None):
+def _plop_title(t):
+    try:
+        import flow
+        return flow.plop_word(t)[:40]
+    except Exception:
+        return str(t or "")[:40]
+
+
+def new_thread(store, title, project=None, cand=None, *, origin=None):
     now = time.time()
-    return store.x("INSERT INTO threads(project,cand,title,state,created,updated) VALUES(?,?,?,?,?,?)",
-                   (project or None, cand or None, str(title or "")[:40], "open", now, now))
+    title = _plop_title(title)   # words3-1211 제목의 '플롭' → 'plop'
+    return store.x("INSERT INTO threads(project,cand,title,state,created,updated,origin) VALUES(?,?,?,?,?,?,?)",
+                   (project or None, cand or None, str(title or "")[:40], "open", now, now, origin))
 
 
 def thread(store, tid):
@@ -406,9 +440,11 @@ def thread_context(store, tid, exclude_reply=None, exclude_me=None, limit=8, apa
              "- 제목: %s" % (t.get("title") or "줄 #%d" % t["id"])]
     if t.get("project"):
         lines.append("- 프로젝트: %s" % t["project"])
+    if t.get("memo"):   # lines2-1211
+        lines.append("- 사용자가 이 줄에 적어 둔 메모: %s" % t["memo"])
     recent = []
     for it in items:
-        if it.get("kind") == "talk":
+        if it.get("kind") == "talk" and not it.get("relay"):
             if exclude_reply is not None and it.get("id") == exclude_reply:
                 continue
             if exclude_me is not None and it.get("id") == exclude_me:
@@ -463,6 +499,11 @@ def bind_capture(store, tid, out):
     me_id = tk.get("id") if tk.get("id") is not None else rt.get("me_id")
     reply_id = tk.get("reply_id")
     trace_id = rt.get("trace_id")
+    jobs = [(idx, p) for idx, p in enumerate(out.get("parts") or [])
+            if isinstance(p, dict) and not p.get("mine") and isinstance(p.get("id"), int)]
+    if jobs and not t.get("origin"):
+        # 첫 요청을 일로 받으면, 같은 요청의 말풍선을 먼저 붙이더라도 시작은 일이다.
+        store.x(f"UPDATE threads SET origin=COALESCE(({FIRST_THREAD_KIND}), 'job') WHERE id=? AND origin IS NULL", (tid,))
     if me_id is not None:
         attach(store, "talk", int(me_id), tid, at=now)
         changed = True
@@ -472,12 +513,11 @@ def bind_capture(store, tid, out):
     if trace_id is not None and trace_id != reply_id:
         attach(store, "talk", int(trace_id), tid, at=now + 0.001)
         changed = True
-    for idx, p in enumerate(out.get("parts") or []):
-        if isinstance(p, dict) and not p.get("mine") and isinstance(p.get("id"), int):
-            attach(store, "job", p["id"], tid, at=now + 0.002 + idx * 0.001)
-            if proj:
-                store.x("UPDATE jobs SET topic=? WHERE id=?", (proj, p["id"]))
-            changed = True
+    for idx, p in jobs:
+        attach(store, "job", p["id"], tid, at=now + 0.002 + idx * 0.001)
+        if proj:
+            store.x("UPDATE jobs SET topic=? WHERE id=?", (proj, p["id"]))
+        changed = True
     if changed:
         store.changed()
     return tid
@@ -485,14 +525,18 @@ def bind_capture(store, tid, out):
 
 def thread_state(store, tid):
     """한 줄 상태: 하는 중 / 기다림 / 내 차례 / 끝남 N 전 / 대화. (state1-1210 '답 기다림' → '내 차례')"""
-    j = _latest_job(store, tid)
+    page = thread_read.current(store)
+    if page and int(tid) not in page.ids:
+        page = None
+    j = page.latest(int(tid)) if page else _latest_job(store, tid)
     if not j:
         return "대화"
-    if store.q("SELECT 1 FROM asks a JOIN thread_items i ON i.kind='job' AND i.ref=a.job_id "
-               "JOIN jobs j ON j.id=i.ref WHERE i.thread=? AND a.status='pending' AND j.status NOT IN ('done','canceled') LIMIT 1", (int(tid),)):
+    waiting = page.waiting(int(tid)) if page else store.q("SELECT 1 FROM asks a JOIN thread_items i ON i.kind='job' AND i.ref=a.job_id "
+               "JOIN jobs j ON j.id=i.ref WHERE i.thread=? AND a.status='pending' AND j.status NOT IN ('done','canceled') LIMIT 1", (int(tid),))
+    if waiting:
         return STATE_ME
     s = j["status"]
-    if s == "running" or _active_job(store, tid, ("running",)):   # now-1203: 앞 일이 아직 하는 중이면 뒤 일이 기다려도 하는 중
+    if s == "running":   # latest는 진행 중인 일을 먼저 고른다
         return "하는 중"
     if s in ("planning", "queued"):
         return "기다림"
@@ -510,6 +554,9 @@ NOW_PLANNING = "준비하는 중"
 
 
 def _active_job(store, tid, statuses=("running", "planning", "queued")):
+    page = thread_read.current(store)
+    if page and int(tid) in page.ids:
+        return next((j for j in reversed(page.jobs[int(tid)]) if j["status"] in statuses), None)
     marks = ",".join("?" * len(statuses))
     r = store.q("SELECT j.* FROM thread_items i JOIN jobs j ON j.id=i.ref WHERE i.thread=? AND i.kind='job' "
                 "AND j.status IN (%s) ORDER BY j.id DESC LIMIT 1" % marks, (int(tid),) + tuple(statuses))
@@ -522,7 +569,12 @@ def _job_now(store, j):
     if p:
         return p[-1]
     if j.get("kind") == "project":   # 미션을 거느린 일: 하는 중인 미션의 과정
-        for c in store.q("SELECT * FROM jobs WHERE parent=? AND status='running' ORDER BY id DESC LIMIT 3", (j["id"],)):
+        page = thread_read.current(store)
+        if page and page.by_id.get(j["id"]) is j:
+            rows = [r for r in reversed(page.missions.get(j["id"], ())) if r["status"] == "running"][:3]
+        else:
+            rows = store.q("SELECT * FROM jobs WHERE parent=? AND status='running' ORDER BY id DESC LIMIT 3", (j["id"],))
+        for c in rows:
             p = job_process(dict(c), n=1)
             if p:
                 return p[-1]
@@ -531,8 +583,12 @@ def _job_now(store, j):
 
 def _step_ai(store, j):
     """지금 돌고 있는 AI 갈래. 끝난 돌기만 runs 에 남으므로, 덜 끝난 돌기가 없으면 그 일이 지금 맡긴 엔진(engine·model)."""
+    page = thread_read.current(store)
     try:
-        r = store.q("SELECT engine, model FROM runs WHERE job_id=? AND ok IS NULL ORDER BY started DESC LIMIT 1", (j["id"],))
+        if page and j["id"] in page.by_id:
+            r = [page.runs[j["id"]]] if j["id"] in page.runs else []
+        else:
+            r = store.q("SELECT engine, model FROM runs WHERE job_id=? AND ok IS NULL ORDER BY started DESC LIMIT 1", (j["id"],))
     except Exception:
         r = []
     eng, mdl = (r[0]["engine"], r[0]["model"]) if r else (j.get("engine"), j.get("model"))
@@ -549,7 +605,11 @@ def thread_now(store, tid, state=None):
         j = _active_job(store, tid, ("running",))
         if not j:
             return "", None
-        return _job_now(store, j), _step_ai(store, j)
+        now, ai = _job_now(store, j), _step_ai(store, j)
+        if ai == "codex":
+            pick = codex_display.display_pick(j)
+            now = codex_display.progress(pick.get("model_label") or "모델 미확인", now)
+        return now, ai
     if state == "기다림":
         j = _active_job(store, tid, ("planning", "queued"))
         if not j:
@@ -561,7 +621,7 @@ def thread_now(store, tid, state=None):
 
 
 def open_threads(store, prefer=None, n=LINES_N):
-    rows = [dict(r) for r in store.q("SELECT * FROM threads WHERE updated>? AND state!='hidden' ORDER BY updated DESC LIMIT 60",
+    rows = [dict(r) for r in store.q("SELECT * FROM threads WHERE updated>? AND state!='hidden' AND archived_at IS NULL ORDER BY updated DESC LIMIT 60",
                                       (time.time() - OPEN_DAYS * 86400,))]
     if prefer:
         k = _key(prefer)
@@ -578,35 +638,100 @@ def place_of(text):
     return clean_name(m.group(1)) if m else None
 
 
-def cards_text(store):
+_QWORD = re.compile(r"[가-힣A-Za-z0-9]{2,}")
+
+
+def _qwords(text):
+    """요청 본문에서 프로젝트·줄 관련도 비교에 쓸 2글자 이상 낱말 집합."""
+    s = str(text or "").split("\n\n[첨부]")[0]
+    s = _TAG.sub("", s)
+    return {w.lower() for w in _QWORD.findall(s)}
+
+
+def _hit_score(qwords, *texts):
+    if not qwords:
+        return 0
+    blob = " ".join(str(t or "") for t in texts).lower()
+    if not blob.strip():
+        return 0
+    return sum(1 for w in qwords if w in blob)
+
+
+def cards_text(store, query="", prefer=None, limit=None):
     rows = [dict(r) for r in store.q("SELECT * FROM projects WHERE updated>? OR state='on' ORDER BY updated DESC LIMIT 24", (time.time() - 60 * 86400,))]
-    out = []
-    for p in rows:
+    enriched = []
+    for idx, p in enumerate(rows):
         lines = [t["title"] for t in store.q("SELECT title FROM threads WHERE project=? ORDER BY updated DESC LIMIT 3", (p["name"],))]
         if p["state"] == "maybe":
             lines = [t["title"] for t in store.q("SELECT title FROM threads WHERE cand=? ORDER BY updated DESC LIMIT 2", (p["name"],))]
         about = p.get("about") or auto_about(store, p["name"])
+        enriched.append((idx, p, about, lines))
+    if limit and len(enriched) > limit:
+        qw = _qwords(query)
+        pk = _key(prefer) if prefer else ""
+        def _rank(item):
+            idx, p, about, lines = item
+            sc = _hit_score(qw, p["name"], about, " ".join(lines))
+            same_p = 1 if (pk and _key(p["name"]) == pk) else 0
+            is_on = 1 if p.get("state") == "on" else 0
+            return (-same_p, -sc, -is_on, idx)
+        enriched.sort(key=_rank)
+        enriched = enriched[:limit]
+    out = []
+    for _, p, about, lines in enriched:
         out.append("  - %s%s: %s%s" % (p["name"], " (후보)" if p["state"] == "maybe" else "", about or "목적 모름",
                                        (" / 최근 줄: " + ", ".join(lines)) if lines else ""))
     return "\n".join(out) or "  (아직 없음)"
 
 
-def lines_text(store, prefer=None):
+def lines_text(store, prefer=None, query="", limit=None):
+    rows = open_threads(store, prefer, n=max(LINES_N, int(limit or 0)))
+    if limit and len(rows) > limit:
+        qw = _qwords(query)
+        pk = _key(prefer) if prefer else ""
+        def _lrank(item):
+            idx, t = item
+            proj = t.get("project") or t.get("cand") or ""
+            sc = _hit_score(qw, proj, t.get("title") or "")
+            same_p = 1 if (pk and _key(proj) == pk) else 0
+            return (-same_p, -sc, idx)
+        ranked = sorted(enumerate(rows), key=_lrank)
+        rows = [t for _, t in ranked[:limit]]
     out = []
-    for t in open_threads(store, prefer):
+    for t in rows:
         out.append("  L%d [%s] %s · %s" % (t["id"], t.get("project") or (t.get("cand") and t["cand"] + " 후보") or "프로젝트 없음",
                                           t.get("title") or "", thread_state(store, t["id"])))
     return "\n".join(out) or "  (없음)"
 
 
-def moves_text(store):
-    mv = list(store.get(MOVES) or [])[-8:]
+def moves_text(store, query="", limit=8):
+    mv = list(store.get(MOVES) or [])[-16:]
+    if limit and len(mv) > limit:
+        qw = _qwords(query)
+        if qw:
+            ranked = sorted(enumerate(mv), key=lambda x: (-_hit_score(qw, x[1].get("text"), x[1].get("to")), -x[0]))
+            mv = [m for _, m in ranked[:limit]]
+        else:
+            mv = mv[-limit:]
     return "\n".join('  "%s" → %s' % (m.get("text", "")[:50], m.get("to") or "프로젝트 없음") for m in mv) or "  (없음)"
 
 
-def fill(store, prompt, entry=None):
+def fill(store, prompt, entry=None, slim=False):
     ensure(store)
-    place = place_of((entry or {}).get("text"))
+    raw = (entry or {}).get("text") or ""
+    place = place_of(raw)
+    try:
+        import config as _cfg
+        prune = _cfg.get().get("plan_prune", True) is not False
+    except Exception:
+        prune = True
+    if prune and raw:
+        p_lim = 5 if slim else 8
+        l_lim = 6 if slim else 10
+        m_lim = 3 if slim else 5
+        return (prompt.replace("{projects}", cards_text(store, query=raw, prefer=place, limit=p_lim))
+                      .replace("{lines}", lines_text(store, prefer=place, query=raw, limit=l_lim))
+                      .replace("{moves}", moves_text(store, query=raw, limit=m_lim)))
     return (prompt.replace("{projects}", cards_text(store))
                   .replace("{lines}", lines_text(store, place))
                   .replace("{moves}", moves_text(store)))
@@ -681,7 +806,7 @@ def on_item(store, jid, it, f, entry=None):
             lt = str(it.get("line_title") or "").strip()   # flow-1203: 새 줄은 걸음이 아니라 목표로 이름 짓는다
             if lt.lower() in ("null", "none"):
                 lt = ""
-            tid = new_thread(store, lt or f.get("title") or it.get("title"), proj, cand)
+            tid = new_thread(store, lt or f.get("title") or it.get("title"), proj, cand, origin="job")
         attach(store, "job", jid, tid)
         try:   # relocate-1203: 보낸 자리와 다른 곳으로 갔으면 보낸 자리에 한 줄
             src_tid = origin0 or _pop_from(store, jid)
@@ -852,6 +977,8 @@ def ai_family(engine, model=""):
 
 
 def model_label(engine, model=""):
+    if ai_family(engine, model) == "codex" and model:
+        return codex_display.label(model)
     m = str(model or "").lower()
     for w, lab in (("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku"), ("fable", "Fable"),
                    ("argon", "Gemini Argon"), ("carbon", "Gemini Carbon"), ("neon", "Gemini Neon"), ("hydrogen", "Gemini Hydrogen"),
@@ -862,37 +989,162 @@ def model_label(engine, model=""):
     return {"claude": "Claude", "gemini": "Gemini", "codex": "Codex", "local": "내 Mac AI"}.get(f, "")
 
 
+EFFORT_LABELS = {"low": "낮음", "medium": "보통", "high": "높음", "xhigh": "아주 높음", "max": "최대"}
+
+
+def _effort_label(effort="", model=""):
+    e = str(effort or "").strip().lower()
+    if e in EFFORT_LABELS:
+        return EFFORT_LABELS[e]
+    m = str(model or "").strip().lower()
+    if "-" in m:
+        tail = m.rsplit("-", 1)[-1]
+        if tail in EFFORT_LABELS:
+            return EFFORT_LABELS[tail]
+    return ""
+
+
+def job_model_meta(j):
+    """모든 AI(Claude·Gemini·Codex·로컬)의 현재 실행 모델·노력 정보를 정리한다."""
+    if not isinstance(j, dict):
+        return {}
+    pk = codex_display.display_pick(j)
+    engine = j.get("engine") or pk.get("engine") or ""
+    raw_model = j.get("model") or pk.get("model") or ""
+    ai = ai_family(engine, raw_model)
+    if not ai or ai == "tool":
+        return {}
+    if ai == "codex":
+        lab = pk.get("model_label") or (codex_display.label(raw_model) if raw_model else "모델 미확인")
+    else:
+        lab = str(pk.get("model_label") or "").strip() or model_label(engine, raw_model)
+    eff = str(pk.get("effort_label") or "").strip() or _effort_label(pk.get("effort") or j.get("effort"), raw_model)
+    out = {"ai": ai}
+    if lab:
+        out["model"] = lab
+    if eff:
+        out["effort"] = eff
+    return out
+
+
+def job_plan_steps(store, j, only_active_round=True):
+    """일의 현재 회차 세부 단계 목록(plan)을 대화창 표시용으로 간결하게 정리한다."""
+    if not isinstance(j, dict):
+        return []
+    raw_plan = None
+    if store is not None and j.get("kind") == "project":
+        try:
+            page = thread_read.current(store)
+            if page and page.by_id.get(j["id"]) is j:
+                children = [store.decode_child(r) for r in page.missions.get(j["id"], ())]
+                card = store.job_public(j, tproj={}, children=children, waiting=page.blocking)
+            else:
+                card = store.job_public(j)
+            raw_plan = card.get("plan") or []
+        except Exception:
+            raw_plan = None
+    if raw_plan is None:
+        raw_plan = j.get("plan")
+        if isinstance(raw_plan, str):
+            try:
+                raw_plan = json.loads(raw_plan or "[]")
+            except ValueError:
+                raw_plan = []
+        if isinstance(raw_plan, list) and raw_plan and store is not None and hasattr(store, "_fill_step_meta"):
+            try:
+                raw_plan = store._fill_step_meta(raw_plan, codex_display.display_pick(j))
+            except Exception:
+                pass
+    if not isinstance(raw_plan, list) or not raw_plan:
+        return []
+    steps = [p for p in raw_plan if isinstance(p, dict) and str(p.get("t") or "").strip()]
+    if not steps:
+        return []
+    if only_active_round:
+        active_fu = max((int(p.get("followup") or 0) for p in steps if (p.get("followup") or 0) > 0 and p.get("s") != "d"), default=0)
+        if active_fu:
+            steps = [p for p in steps if int(p.get("followup") or 0) == active_fu]
+    out = []
+    for p in steps:
+        row = {"t": " ".join(str(p.get("t") or "").split())[:60], "s": str(p.get("s") or "w")}
+        who = p.get("engine") or p.get("who") or ""
+        raw_m = p.get("model") or ""
+        f = ai_family(who, raw_m)
+        if f and f != "tool":
+            row["ai"] = f
+            row["engine"] = f
+        if p.get("who"):
+            row["who"] = str(p["who"])
+        ml = str(p.get("model_label") or "").strip()
+        if not ml and raw_m:
+            ml = codex_display.label(raw_m) if f == "codex" else model_label(who, raw_m)
+        if ml:
+            row["model"] = ml
+        ef = str(p.get("effort_label") or "").strip() or _effort_label(p.get("effort"), raw_m)
+        if ef:
+            row["effort"] = ef
+        if p.get("followup"):
+            row["followup"] = int(p["followup"])
+        out.append(row)
+    return out
+
+
 STEP = {"plan": "알아듣기", "work": "하기", "followup": "이어서 하기", "review": "검토", "gate": "보고 다듬기",
         "watch": "영상 보기", "quick": "답하기", "talk": "답하기", "mission": "나눠 하기"}
 
 
-def job_steps(store, j):
-    rows = store.q("SELECT kind, engine, model, started, ok FROM runs WHERE job_id=? ORDER BY started", (j["id"],))
-    pk = j.get("pick")
-    try:
-        pk = json.loads(pk) if isinstance(pk, str) else (pk or {})
-    except ValueError:
-        pk = {}
+def job_steps(store, j, rows=None):
+    if rows is None:
+        rows = store.q("SELECT kind, engine, model, started, ok FROM runs WHERE job_id=? ORDER BY started", (j["id"],))
+    pk = codex_display.display_pick(j)
+    # 한 세션의 이름을 앞선 회차나 별도의 검토에 소급하지 않는다.
+    last_work = next((r for r in reversed(rows) if r["kind"] in ("work", "followup", "review", "mission")), None)
     out = []
     for r in rows:
         k = str(r["kind"] or "work")
-        lab = model_label(r["engine"], r["model"] or (j.get("model") if r["engine"] == j.get("engine") else ""))
+        if ai_family(r["engine"], r["model"]) == "codex":
+            current = r is last_work and j["status"] != "running" and r["engine"] == pk.get("engine")
+            lab = codex_display.label(r["model"]) if r["model"] else (pk.get("model_label") if current else None) or "모델 미확인"
+        else:
+            lab = model_label(r["engine"], r["model"] or (j.get("model") if r["engine"] == j.get("engine") else ""))
         if lab in ("Claude", "Gemini") and pk.get("model_label") and r["engine"] == pk.get("engine"):
             lab = pk["model_label"]   # 기본 모델로 돈 기록은 고를 때 적어 둔 이름으로
         st = {"what": STEP.get(k, "하기"), "ai": ai_family(r["engine"], r["model"]), "model": lab}
         if out and out[-1]["what"] == st["what"] and out[-1]["model"] == st["model"]:
             continue
         out.append(st)
-    if not out:
+    if not out or (j["status"] == "running" and "codex" in str(pk.get("engine")).lower()):
         if pk.get("engine"):
             out.append({"what": "하기", "ai": ai_family(pk.get("engine"), pk.get("model")),
                         "model": pk.get("model_label") or model_label(pk.get("engine"), pk.get("model")), "planned": j["status"] in ("planning", "queued")})
     return out
 
 
+def threads_public(store, rows):
+    """한 번 읽은 자료로 목록을 만든다. 각 줄은 일정 등 기존 확장 함수를 그대로 거친다."""
+    rows = [dict(r) for r in rows]
+    import flow
+    with flow.read_threads(store, (t["id"] for t in rows)):
+        return [thread_public(store, t) for t in rows]
+
+
 def thread_public(store, t, brief=True):
+    import flow
+    with flow.read_threads(store, [t["id"]]) as page:
+        return _thread_card(store, t, page)
+
+
+def _thread_card(store, t, page):
     d = {"id": t["id"], "title": t.get("title") or "", "project": t.get("project") or None, "state": thread_state(store, t["id"]),
          "updated": t.get("updated")}
+    if t.get("pinned"):   # lines2-1211
+        d["pinned"] = True
+    if t.get("archived_at"):
+        d["archived"] = True
+    if t.get("memo"):
+        d["memo"] = t["memo"]
+    if t.get("later_until") and t["later_until"] > time.time():   # flowb-1211(385)
+        d["later"] = t["later_until"]
     try:   # now-1203: 줄의 지금 단계 한 줄(하는 중·기다림만, 없으면 빈 글)
         nw, nai = thread_now(store, t["id"], d["state"])
     except Exception:
@@ -903,20 +1155,18 @@ def thread_public(store, t, brief=True):
     if t.get("cand"):
         d["cand"] = t["cand"]
     dots = []
-    for r in store.q("SELECT j.id, j.engine, j.model FROM thread_items i JOIN jobs j ON j.id=i.ref WHERE i.thread=? AND i.kind='job' ORDER BY j.id DESC LIMIT 4", (t["id"],)):
-        f = ai_family(r["engine"], r["model"])
-        if f != "tool" and f not in dots:
-            dots.append(f)
+    for r in reversed(page.jobs[t["id"]][-4:]):
+        family = ai_family(r["engine"], r["model"])
+        if family != "tool" and family not in dots:
+            dots.append(family)
     d["ai"] = dots
-    last = store.q("SELECT kind, ref, at FROM thread_items WHERE thread=? ORDER BY at DESC LIMIT 1", (t["id"],))
-    if last:
-        l = last[0]
-        if l["kind"] == "job":
-            j = store.q("SELECT title, summary FROM jobs WHERE id=?", (l["ref"],))
-            d["last"] = (j[0]["summary"] or j[0]["title"] or "")[:80] if j else ""
-        else:
-            x = store.q("SELECT text FROM talk WHERE id=?", (l["ref"],))
-            d["last"] = " ".join(str(x[0]["text"] or "").split())[:80] if x else ""
+    last = page.last.get(t["id"])
+    if last and last["kind"] == "job":
+        j = page.by_id.get(last["ref"])
+        rec = app_receipts.current(page.receipts, j) if j else None
+        d["last"] = ((rec or {}).get("summary") or j["summary"] or j["title"] or "")[:80] if j else ""
+    elif last:
+        d["last"] = " ".join(str(last["text"] or "").split())[:80]
     try:   # flow-1203: 줄 상태 넷(phase)·내 차례(need)·걸음(steps)·밑글(sub)·title_by. 옛 칸은 그대로
         import flow
         flow.decorate(store, t, d)
@@ -1007,10 +1257,23 @@ def _report(j):
     return r if isinstance(r, dict) else {}
 
 
-def job_item(store, j):
+def job_item(store, j, receipts=None, runs=None):
     rep = _report(j)
+    rec = app_receipts.current(receipts if receipts is not None else app_receipts.records(store), j)
+    if rec:
+        rep = app_receipts.project(rep, rec)
     it = {"kind": "job", "id": j["id"], "title": j.get("title") or "", "status": j["status"], "at": j.get("created"),
-          "summary": rep.get("head") or j.get("summary") or "", "steps": job_steps(store, j), "ask": _ask_text(j.get("raw"))}
+          "summary": rep.get("head") or j.get("summary") or "", "steps": job_steps(store, j, runs), "ask": _ask_text(j.get("raw"))}
+    pick = codex_display.display_pick(j)
+    if "codex" in str(pick.get("engine")).lower() and pick.get("model"):
+        it.update(ai="codex", model=pick["model_label"])
+    meta = job_model_meta(j)
+    for k in ("ai", "model", "effort"):
+        if meta.get(k) and not it.get(k):
+            it[k] = meta[k]
+    plan = job_plan_steps(store, j)
+    if plan:
+        it["plan"] = plan
     proc = job_process(j)
     if proc:
         it["process"] = proc
@@ -1026,78 +1289,86 @@ def job_item(store, j):
 
 
 def _moved_jobs(extra):
-    try:
-        e = json.loads(extra or "{}")
-    except (TypeError, ValueError):
-        return []
-    out = []
-    for k in ("moved", "trace"):
-        for x in ((e.get(k) or {}) if isinstance(e.get(k), dict) else {}).get("jobs") or []:
-            try:
-                jid = int(x.get("id") if isinstance(x, dict) else x)
-            except (TypeError, ValueError):
-                continue
-            if jid not in out:
-                out.append(jid)
-    return out
+    return timeline_read.job_refs(timeline_read.extra_fields(extra))
 
 
 def _gone(j):
     return not j or (j["status"] == "canceled" and not (j.get("summary") or j.get("path")))   # 다른 일과 합쳐져 거둔 일
 
 
+def _talk_item(r, data):
+    txt = str(r["text"] or "").split("\n\n아래 구분선 안은 바깥에서 들어온 글이에요")[0].split("\n\n[첨부]")[0]   # sig2-1210 바깥 신호로 맡긴 말은 첫 줄만
+    txt = _TAG.sub("", txt.rstrip()).rstrip() or ("붙인 것을 보냈어요" if "\n\n[첨부]" in str(r["text"] or "") else txt)   # plopcheck-1201
+    it = {"kind": "talk", "id": r["id"], "who": "me" if r["role"] == "me" else "plop", "text": txt, "at": r["at"], "done": bool(r["done"])}
+    if r["role"] != "me" and r["failed"]:   # 일 799: 쓰다가 끊긴 답은 끝난 답과 다르게 보이게
+        it["failed"] = True
+    if r["role"] != "me" and r["engine"]:
+        it["ai"], it["model"] = ai_family(r["engine"]), model_label(r["engine"])
+    extra = data.extra.get(r["id"], {})
+    target = timeline_read.destination(extra)
+    if target is not None:
+        rel = extra["relocated"]
+        dest = data.threads.get(target, {})
+        it["relocated"] = {"job": rel.get("job"), "thread": target,
+                           "project": dest.get("project") or rel.get("project"), "title": dest.get("title")}
+        it["to_thread"], it["to_project"] = target, it["relocated"]["project"]
+    memo = extra.get("link_memo")
+    if isinstance(memo, dict) and memo.get("id"):
+        it["link_memo"] = memo
+    return it
+
+
 def thread_items(store, tid):
+    data = timeline_read.Timeline(store, tid)
+    origin = int(tid)
     items, shown = [], set()
-    for i in store.q("SELECT kind, ref, at FROM thread_items WHERE thread=? ORDER BY at, ref", (int(tid),)):
-        if i["kind"] == "talk":
-            r = store.q("SELECT id, role, text, at, engine, done, extra FROM talk WHERE id=?", (i["ref"],))
-            if not r:
+    notices = {ref: (job, target) for ref, (job, target) in data.relocated.items()
+               if target != origin and target in data.threads
+               and (job is None or data.where.get(job) == target)}
+    announced = set(notices.values())
+    linked = set()
+    for idx, row in enumerate(data.rows):
+        talk = row["kind"] == "talk"
+        if talk and row["id"] is None:
+            continue
+        if not talk and row["kind"] != "job":
+            continue
+        refs = data.moved.get(row["id"], ()) if talk else (row["ref"],)
+        foreign = {job for job in refs if data.where.get(job, origin) != origin} if talk else set()
+        if foreign and len(foreign) == len(refs) and idx and items:
+            # Only hide a request that immediately precedes this reply and matches the moved job.
+            previous = data.rows[idx - 1]
+            if (previous["role"] == "me" and previous["id"] + 1 == row["id"]
+                    and items[-1].get("kind") == "talk" and items[-1]["id"] == previous["id"]
+                    and (text := (previous["text"] or "").strip())
+                    and any(text == ((data.jobs.get(job) or {}).get("raw") or "").strip() for job in foreign)):
+                items.pop()
+        before = len(items)
+        for jid in refs:
+            if jid in foreign:
+                target = data.where[jid]
+                move = (jid, target)
+                if (target in data.threads and move not in linked
+                        and move not in announced and (None, target) not in announced):
+                    items.append({"kind": "relay", "relocated": {"thread": target}, "at": row["at"]})
+                    linked.add(move)
                 continue
-            r = r[0]
-            if r["role"] != "me":   # 일로 넘긴 대답("일로 맡겼어요 · …")은 그 일의 카드로 (그 일이 다른 줄에 있어도)
-                cards = [j for j in (store.job(x) for x in _moved_jobs(r["extra"])) if not _gone(j) and j["id"] not in shown]
-                if cards:
-                    for j in cards:
-                        shown.add(j["id"])
-                        ji = job_item(store, j)
-                        try:   # relocate-1203: 다른 줄로 옮겨 처리하는 일이면 어디로 갔는지
-                            where = thread_of(store, "job", j["id"])
-                            if where and int(where) != int(tid):
-                                wt = thread(store, where) or {}
-                                ji["elsewhere"] = {"thread": int(where), "project": wt.get("project"), "title": wt.get("title")}
-                        except Exception as _oops_e:
-                            oops.note(_oops_e)
-                        items.append(ji)
-                    continue
-            txt = str(r["text"] or "").split("\n\n아래 구분선 안은 바깥에서 들어온 글이에요")[0].split("\n\n[첨부]")[0]   # sig2-1210 바깥 신호로 맡긴 말은 첫 줄만
-            txt = _TAG.sub("", txt.rstrip()).rstrip() or ("붙인 것을 보냈어요" if "\n\n[첨부]" in str(r["text"] or "") else txt)   # plopcheck-1201
-            it = {"kind": "talk", "id": r["id"], "who": "me" if r["role"] == "me" else "plop", "text": txt, "at": r["at"], "done": bool(r["done"])}
-            if r["role"] != "me" and r["engine"]:
-                it["ai"], it["model"] = ai_family(r["engine"]), model_label(r["engine"])
-            if r["role"] != "me" and r["extra"] and "relocated" in str(r["extra"]):   # relocate-1203b
-                try:
-                    rel = (json.loads(r["extra"]) or {}).get("relocated") or {}
-                    if rel.get("thread"):
-                        t_to = thread(store, rel["thread"]) or {}
-                        it["relocated"] = {"job": rel.get("job"), "thread": int(rel["thread"]),
-                                           "project": t_to.get("project") or rel.get("project"), "title": t_to.get("title")}
-                        it["to_thread"], it["to_project"] = it["relocated"]["thread"], it["relocated"]["project"]
-                except (TypeError, ValueError):
-                    pass
-            if r["role"] != "me" and r["extra"] and "link_memo" in str(r["extra"]):   # plop-459 링크 분석·메모 카드
-                try:
-                    lm = (json.loads(r["extra"]) or {}).get("link_memo")
-                    if isinstance(lm, dict) and lm.get("id"):
-                        it["link_memo"] = lm
-                except (TypeError, ValueError):
-                    pass
-            items.append(it)
-        elif i["kind"] == "job":
-            j = store.job(i["ref"])
-            if _gone(j) or j["id"] in shown:
+            j = data.jobs.get(jid)
+            if jid in shown or _gone(j):
                 continue
-            shown.add(j["id"])
-            items.append(job_item(store, j))
+            shown.add(jid)
+            items.append(job_item(store, j, data.receipts, data.runs.get(jid, ())))
+        if not talk:
+            continue
+        if "relocated" in data.extra.get(row["id"], {}):
+            move = notices.get(row["id"])
+            if move and move not in linked:
+                item = _talk_item(row, data)
+                item["relay"] = True   # flow publishes the link, not a second chat bubble.
+                items.append(item)
+                linked.add(move)
+        elif not foreign and len(items) == before:
+            items.append(_talk_item(row, data))
     return items
 
 
@@ -1244,7 +1515,7 @@ def sweep_jobs(store):
             tid = mapped(store, "talk", j["talk_id"])
         if not tid:
             p = project_row(store, j["topic"]) if j["topic"] else None
-            tid = new_thread(store, j["title"], p["name"] if p and p["state"] == "on" else None)
+            tid = new_thread(store, j["title"], p["name"] if p and p["state"] == "on" else None, origin="job")
             if p and p["state"] == "on" and p["name"] != j["topic"]:
                 store.x("UPDATE jobs SET topic=? WHERE id=?", (p["name"], j["id"]))   # 1.16.13 같은 대상의 다른 이름이면 그 프로젝트 이름으로
                 store.x("UPDATE done SET topic=? WHERE job_id=?", (p["name"], j["id"]))
@@ -1324,13 +1595,15 @@ def install(store, worker, routes, bad, loop=True):
             lim = max(1, min(100, int((qs.get("limit") or ["30"])[0])))
         except ValueError:
             lim = 30
+        ar = "IS NOT NULL" if (qs.get("archived") or ["0"])[0] == "1" else "IS NULL"   # lines2-1211 보관한 줄은 빼고, 고정은 맨 위
+        order = "ORDER BY IFNULL(pinned,0) DESC, updated DESC LIMIT ?"
         if proj == "-":
-            rows = store.q("SELECT * FROM threads WHERE project IS NULL AND state!='hidden' ORDER BY updated DESC LIMIT ?", (lim,))
+            rows = store.q("SELECT * FROM threads WHERE project IS NULL AND state!='hidden' AND archived_at %s %s" % (ar, order), (lim,))
         elif proj:
-            rows = store.q("SELECT * FROM threads WHERE project=? AND state!='hidden' ORDER BY updated DESC LIMIT ?", (proj, lim))
+            rows = store.q("SELECT * FROM threads WHERE project=? AND state!='hidden' AND archived_at %s %s" % (ar, order), (proj, lim))
         else:
-            rows = store.q("SELECT * FROM threads WHERE state!='hidden' ORDER BY updated DESC LIMIT ?", (lim,))
-        return {"threads": [thread_public(store, dict(r)) for r in rows]}
+            rows = store.q("SELECT * FROM threads WHERE state!='hidden' AND archived_at %s %s" % (ar, order), (lim,))
+        return {"threads": threads_public(store, rows)}
 
     def r_one(h, qs, tid):
         t = thread(store, int(tid))
@@ -1338,6 +1611,11 @@ def install(store, worker, routes, bad, loop=True):
             raise bad(404, "그런 줄이 없어요.")
         d = thread_public(store, t)
         d["items"] = thread_items(store, t["id"])
+        origin = t.get("origin")
+        if origin is None:
+            rows = store.q(f"SELECT ({FIRST_THREAD_KIND}) AS kind FROM threads WHERE id=?", (t["id"],))
+            origin = rows[0]["kind"] if rows else None
+        d["origin"] = origin
         return d
 
     def r_move(h, qs, tid):
@@ -1355,18 +1633,25 @@ def install(store, worker, routes, bad, loop=True):
         return {"ok": True, "id": int(tid), "title": title}
 
     def r_cards(h, qs, *g):
-        out = []
-        for p in store.q("SELECT * FROM projects ORDER BY updated DESC LIMIT 40"):
+        out, groups = [], []
+        for p in store.q("SELECT * FROM projects ORDER BY IFNULL(pinned,0) DESC, updated DESC LIMIT 40"):   # lines2-1211
             p = dict(p)
             col = "cand" if p["state"] == "maybe" else "project"
             ts = store.q(
-                "SELECT * FROM threads WHERE %s=? AND state!='hidden' "
-                "ORDER BY EXISTS(SELECT 1 FROM thread_items i JOIN jobs j ON i.kind='job' AND j.id=i.ref "
+                "SELECT * FROM threads WHERE %s=? AND state!='hidden' AND archived_at IS NULL "
+                "ORDER BY IFNULL(pinned,0) DESC, EXISTS(SELECT 1 FROM thread_items i JOIN jobs j ON i.kind='job' AND j.id=i.ref "
                 "WHERE i.thread=threads.id AND j.status IN ('running','planning','queued')) DESC, updated DESC LIMIT 5" % col,
                 (p["name"],),
             )
+            groups.append([dict(t) for t in ts])
             out.append({"name": p["name"], "about": p.get("about") or auto_about(store, p["name"]), "state": p["state"],
-                        "updated": p.get("updated"), "threads": [thread_public(store, dict(t)) for t in ts]})
+                        "updated": p.get("updated")})
+            if p.get("pinned"):
+                out[-1]["pinned"] = True
+        import flow
+        with flow.read_threads(store, (t["id"] for group in groups for t in group)):
+            for card, group in zip(out, groups):
+                card["threads"] = [thread_public(store, t) for t in group]
         return {"projects": out}
 
     def r_project_add(h, qs, *g):

@@ -2,7 +2,7 @@
 
 화면, 아이폰 단축어, 주간 보고가 플롭 서버와 맞추는 약속입니다. 화면 쪽 약속은 `플롭-기능조각.md`의 "API 약속 v1"과 같고, 여기에는 거기에 없는 세부와 안쪽 통로를 더했습니다. 바꿀 때는 이 문서를 먼저 고치고 맨 아래 "바뀐 기록"에 한 줄 남깁니다.
 
-- 자리: Mac mini `~/plop/작업실/projects/hub`
+- 자리: Mac mini `~/Work/_AI작업실/projects/hub`
 - 주소: `http://127.0.0.1:8787` (Mac 안에서만 열림). 8787이 쓰는 중이면 8788부터 차례로 열고, 실제 번호를 `hub/data/port`에 적습니다.
 - 요청과 응답은 JSON, UTF-8. 오류는 `{"ok": false, "error": "쉬운 말 설명"}`과 알맞은 상태 번호(400, 401, 403, 404, 409, 413, 415, 500).
 
@@ -21,9 +21,17 @@
 GET  /            hub/web/index.html 을 내보냄. 맨 앞에 <script>window.HUB_API=""</script> 한 줄을 붙임
 GET  /state       { jobs, asks, done, usage, talk, mine, worker, engines, agents, msgs }
 GET  /events      text/event-stream. 연결 직후와 바뀔 때마다  event: state / data: {전체 state}
+GET  /events?pulse=1  웹용. 첫 state 직후와 25초 동안 다른 이벤트가 없을 때 event: pulse / data: 25 (초).
+                       기존 /events 는 유휴 상태에서 SSE 주석만 보낸다. 첫 state를 받아야 연결 복구로 본다.
                   25초마다 빈 주석 한 줄(":")로 연결 유지
 POST /capture     {text, from:"hub"|"shortcut"}  →  {parts:[{id, raw, title, cat}]}
-POST /ask/:id     {allow:true|false, note?}      →  {ok:true}   (이미 답한 카드면 409)
+POST /ask/:id     {allow:true|false, note?}      →  {ok:true}   (이미 답했거나 만료된 카드면 409)
+POST /asks/selected {ids:[양의 정수…], allow:true|false} → {decided:[이번에 처리한 번호…]}
+  화면에 표시했던 번호와 지금 대기 중인 번호의 교집합만 처리한다. 빈 배열은 0건, 누락·잘못된 값은 400.
+  Mac 직접 확인, 키, 올리기, 고르기, 시작 전 브리프는 개별 응답만 받는다. 종전 일괄 API는 그대로 둔다.
+  기한이 지난 확인은 정기 만료 처리 전이라도 답할 수 없다. 동시 응답의 경우 먼저 처리된 답 하나만 반영한다.
+  단일 응답의 ok가 true이거나 일괄 응답의 decided에 번호가 있을 때만 성공으로 표시한다.
+  409를 받으면 해당 항목만 닫는다. 전송 실패나 불완전한 응답에는 입력을 보존하고 목록을 다시 확인한다.
 POST /order       {ids:[...]}                    →  {ok:true}
 GET  /health      {ok, version, api, worker:"idle"|"busy"|"paused", claude:"found"|"missing"}
 ```
@@ -54,8 +62,10 @@ usage: { week, five, gemini, days:[7], weekReset?, fiveReset?, est? }
 
 - 바로(1초 안) 쉼표·줄바꿈·"그리고" 기준으로 나누고 규칙으로 문구를 다듬어 `parts`를 돌려줍니다. 이때 일은 `step 0`.
 - 뒤에서 Claude 가 다시 나누고 다듬습니다. 끝나면 `/events`로 `title`, `cat`, `plan`이 고쳐져 오고 `step 1`이 됩니다. Claude 가 나눈 개수가 다르면 일이 늘거나(새 id) 줄 수 있습니다(합쳐진 일은 jobs 에서 빠짐).
-- `text`는 8000자까지, 한 번에 일 8개까지.
-- `rid`(선택, 영문·숫자·`_-` 8~64자): 보내기 번호. 같은 번호로 다시 오면 글·첨부를 다시 넣지 않고 처음 응답을 그대로 줍니다(최근 300개 기억, 처음 것이 처리 중이면 끝날 때까지 기다림). 플롭이 거절한 보내기는 기억하지 않습니다. 앱은 `ios-…`, 웹은 `web-…` 를 붙이고, 이유 글 없는 오류·끊김이면 같은 번호로 1·3초 뒤 다시 묻습니다(플롭-189).
+- `text`에 별도 글자 수 제한은 없습니다. 긴 글은 한 덩어리로 접수하고 원문을 보관합니다. 첨부를 포함한 요청 전체는 100MB까지, 한 번에 일 8개까지입니다.
+- `rid`는 영문·숫자·밑줄·하이픈으로 이루어진 8~64자의 선택 번호입니다. 앱은 `ios-…`, 웹은 `web-…`를 사용합니다. 응답을 못 받으면 같은 번호와 같은 본문으로 다시 보냅니다. 같은 번호의 요청이 처리 중이면 최대 60초 기다립니다.
+- 같은 허브의 `hub.db`에 최근 300건의 번호, 본문 지문과 응답을 저장합니다. 재시작 뒤에도 같은 요청은 저장한 응답을 돌려줍니다. 첨부 원본은 이 표에 보관하지 않습니다. 처음 요청의 입력 검증이 실패하면 같은 번호로 고쳐 보낼 수 있습니다.
+- 내용이나 첨부 순서가 바뀌었거나 접수 도중 서버가 멈춰 결과가 불확실하면 HTTP 409를 돌려줍니다. 이때 목록에서 실제 접수 여부를 먼저 확인합니다. 번호가 없거나 유효하지 않은 기존 요청과 보관 범위를 지난 요청에는 중복 방지가 적용되지 않습니다.
 - `files` 의 영상(`video/mp4`·`video/quicktime`·`video/x-m4v`, 하나 70MB, 요청 전체 100MB): 받으면 `videoshot.swift` 로 장면 4장과 길이·크기·찍은 때를 뽑아 `첨부/날짜/…-영상기록.md` 에 남기고 **원본은 바로 지웁니다**. 열 수 없는 영상은 415. 앱은 보내기 전에 960×540 mp4 로 줄입니다(플롭-238).
 
 ### 물음과 일 가르기 (v1.1)
@@ -88,26 +98,20 @@ state.talk: [{ id, role:"me"|"hub", text, at:"HH:MM", day, done, failed? }]   �
 
 일하다 Claude 사용 한도에 닿으면 실패로 두지 않고 `step 1` 로 되돌려 기다렸다가, 한도가 풀리는 시각에 하던 데서 이어 합니다. 기다리는 동안 다른 일도 시작하지 않습니다.
 
-### 내가 할 일과 AI가 하는 일 (v1.2)
+### 일정·메모로 간직하기와 확인할 것 (2026-12-17)
 
-사람이 몸으로 직접 해야 하는 일("내일 열쇠 반납해야 해")은 일꾼에게 넘기지 않고 `mine` 에 따로 적습니다.
+체크해서 지우는 할 일 목록은 없습니다. 사람이 직접 할 일("내일 3시 치과")을 적으면 날짜가 있는 것은 일정, 없는 것은 메모로 갑니다(`keep.py`).
 
 ```
-state.mine:   [{ id:"m12", title, from?, done, at?, day? }]   안 끝낸 것(최근 것부터) 다음에 끝낸 것. 끝낸 것은 3일 남김
-               from 은 이 할 일을 남긴 AI 일의 제목. at/day 는 끝낸 시각
-state.worker: "idle" | "busy" | "paused"
-state.done[]: id(일 번호)가 붙음. GET /jobs/:id, POST /jobs/:id/followup 에 씀 (안쪽 통로 /internal/done 으로 온 것은 id 없음)
-
-POST /capture        응답 parts[] 에서 내가 할 일로 간 조각은 {id:"m12", raw, title, cat, mine:true}. jobs 에는 없음
-                     mode:"task" 로 보내면 가르지 않고 모두 AI 일로
-POST /mine/:id       {done:true|false} → {ok:true}        (없거나 넘긴 것이면 404)
-POST /mine/:id/hand  {}                → {ok:true, id}    AI 일로 넘김. id 는 새 일 번호
-POST /mine/:id/drop  {}                → {ok:true}        끝내지 않고 지움(목록에서 빠짐). 2026-11-29
+대화 AI 가 답 끝에 "[적어 두기] 내용" 줄을 쓰면(prompts/talk.md) 그 줄을 떼어 같은 길로 간직하고 어디에 적었는지 답에 붙임
+POST /capture        응답 parts[] 에서 간직한 조각은 AI 일이 아니라서 jobs 에는 없음. mode:"task" 로 보내면 가르지 않고 모두 AI 일로
+state.today, GET /days   plop 일정은 agents[] 의 {agent:"plop", label:"일정", events:[{title, time?, sched}]}. 지우기·고치기는 /schedule/:sched
+state.mine:          [{ id:"m12", title, from?, job?, note?, kind:"check", done, at?, day? }]   plop 이 확인을 부탁한 것(시안 고르기 포함)만
+state.worker:        "idle" | "busy" | "paused"
+state.done[]:        id(일 번호)가 붙음. GET /jobs/:id, POST /jobs/:id/followup 에 씀
+POST /mine/:id       {done:true|false} → {ok:true}        (없으면 404)
+POST /mine/:id/drop  {}                → {ok:true}
 ```
-
-- 가르는 방식: 바로 가를 때는 규칙("~해야 해/~하기"이면서 반납·제출·가기·전화·예약·결제 같은 낱말)으로 확실한 것만 mine 으로 보냅니다. 나머지는 일로 올린 뒤 Claude 가 다시 나누면서 사람만 할 수 있는 일이면 mine 으로 옮깁니다(그 일은 jobs 에서 빠지고 mine 에 나타남).
-- AI 가 일을 끝내며 사용자가 직접 해야 할 것(읽고 고르기, 직접 올리기 등)이 있으면 mine 에 올립니다(`from` 에 그 일 제목, 한 일에 최대 3개).
-- `plan[].who` 는 그 단계를 맡은 엔진의 보이는 이름("Claude", "Gemini", "Gemma" 등, 설정의 label) 또는 "나" 입니다. 엔진을 바꾸지 않았으면 모두 "Claude".
 
 ### /ask/:id
 
@@ -174,7 +178,7 @@ POST /internal/usage             사용량 써넣기 {week?, five?, weekReset?, 
 1. 글이 오면 규칙으로 바로 나누고, 이어서 `claude -p`(구독 로그인, 도구 없음, 가벼운 모델)로 다시 나누고 다듬습니다.
 2. 일꾼이 줄에 선 일을 한 번에 열까지(설정 `parallel`) 꺼내 저마다 따로 `claude -p`를 `~/Work`에서 실행합니다. `~/Work/CLAUDE.md`와 `~/Work/.claude/settings.json`의 규칙이 그대로 적용됩니다. 프로젝트 폴더로 들어가 실행하지 않는 이유는 그래야 금지 규칙이 빠지지 않기 때문입니다.
 3. 규칙상 "물어볼 일"은 Claude Code 가 `--permission-prompt-tool`로 `approve.py`를 부르고, 플롭이 확인 카드의 답을 돌려줍니다. "금지"는 카드 없이 그대로 막힙니다.
-4. 결과는 `작업실/drafts/플롭-<번호>-<제목>` 파일로 남고, 요약과 경로가 `done`에 올라갑니다.
+4. 결과는 `_AI작업실/drafts/플롭-<번호>-<제목>` 파일로 남고, 요약과 경로가 `done`에 올라갑니다.
 5. 종량제 API 키와 타사 로그인 프록시는 쓰지 않습니다. 서버는 `ANTHROPIC_API_KEY` 같은 환경 변수를 지우고 Claude 를 띄웁니다.
 
 ## 5. 엔진, 메신저, 조작판 (v1.4)
@@ -205,7 +209,8 @@ POST /capture            {text, from, mode?, engine?, to?}
                            engine: 이번 한 번만 맡길 엔진 이름.  to: 에이전트 이름(그 에이전트에게 하는 말).
                            글이 "@이름 할 말" 로 시작해도 그 에이전트에게 갑니다. 이때 응답은 {parts:[], msg:{id, agent}}
 POST /msg                {agent, text, reply_to?}   → {id}        에이전트에게 말하기
-POST /msg/:id/reply      {option: 0} 또는 {text}    → {id}        물음에 답하기 (이미 답했으면 409)
+POST /msg/:id/reply      {option: 0} 또는 {text}    → {id}        물음에 답하기 (이미 답했거나 만료되면 409)
+POST /msg/:id/read       {}                         → {ok}        해당 알림만 읽음 처리
 POST /msg/read           {agent?}                   → {ok}        읽음 처리
 GET  /msgs?agent=..&n=100                           → {msgs, agents}   한 에이전트와 주고받은 말 더 보기
 
@@ -244,7 +249,7 @@ POST /agent/commands     {agent, label?, commands:[{cmd, desc}]}
 
 ## v1.5 (2026-11-26) 결과 파일 보기, 엔진별 사용량
 
-- `GET /jobs/:id/file` : 끝난 일의 결과 파일을 그대로 돌려줌. `작업실` 안의 파일만, 20MB 까지, 종류는 그림(png jpg gif webp svg), 글(md txt csv json html 은 모두 text/plain), pdf. 그 밖이거나 없으면 404. 비밀 파일 이름은 막음. 응답에 `Content-Security-Policy: sandbox` 가 붙음(그림은 img 로, 글은 fetch 로 읽어 쓰기).
+- `GET /jobs/:id/file` : 끝난 일의 결과 파일을 그대로 돌려줌. `_AI작업실` 안의 파일만, 20MB 까지, 종류는 그림(png jpg gif webp svg), 글(md txt csv json html 은 모두 text/plain), pdf. 그 밖이거나 없으면 404. 비밀 파일 이름은 막음. 응답에 `Content-Security-Policy: sandbox` 가 붙음(그림은 img 로, 글은 fetch 로 읽어 쓰기).
 - `state.done[].file` : 보여 줄 수 있을 때만 `{url:"/jobs/14/file", kind:"image|text|pdf", name:"파일이름"}`. 없으면 이 칸이 없음.
 - `state.usage.engines` : 오늘 엔진별 `{이름:{runs,tokens}}` (플롭이 시킨 것만, 이름은 claude gemini codex local).
 - `state.usage.enginesWeek` : 같은 모양으로 최근 7일.
@@ -253,7 +258,7 @@ POST /agent/commands     {agent, label?, commands:[{cmd, desc}]}
 ## v1.6 (2026-11-27) 결과 미리 보기 그림
 
 - `GET /done/:id/thumb` (같은 것: `GET /jobs/:id/thumb`) : 끝난 일의 결과 파일을 작은 JPEG 로 돌려줌. 긴 변 600px, 100KB 아래, `image/jpeg`. 그림은 줄인 것, 글·html·pdf 는 첫 장. 처음 한 번 만들 때 1~3초 걸리고 그 뒤로는 저장해 둔 것을 줌. 출입 확인은 다른 GET 과 같음.
-- 만들 수 없으면 404: 결과 파일이 없음, `작업실` 밖, 비밀 파일 이름, 지원하지 않는 종류(v1.5 의 `/jobs/:id/file` 과 같은 조건).
+- 만들 수 없으면 404: 결과 파일이 없음, `_AI작업실` 밖, 비밀 파일 이름, 지원하지 않는 종류(v1.5 의 `/jobs/:id/file` 과 같은 조건).
 - `state.done[].thumb` : 미리 보기가 될 때만 `"/done/14/thumb"`. 없으면 이 칸이 없음.
 - `state.done[].shots` (plopfix-341) : 앱·웹 화면을 고친 일의 전후 실제 화면 `[{name:"홈", before:"/done/14/shot/0b?v=…"|null, after:"/done/14/shot/0a?v=…"}]`, 최대 4쌍. 없으면 이 칸이 없음. 이 칸이 있으면 `explain` 은 전후를 한 장에 붙인 그림(`/done/14/shots`, SVG), 원래의 설명 그림은 `diagram`, `thumb` 는 고친 뒤 화면이 된다. 글 결과의 `file.name` 은 확장자 없이 온다.
 - `GET /jobs/:id` 의 `job.shots` : 끝난 일이면 같은 모양(plopfix-341).
@@ -292,7 +297,7 @@ POST /capture  {text, from, mode?, files?:[{type, data, transcript?}]}  →  앞
 - `data`: 파일 내용 base64(data: 머리 없이). 하나 20MB, 한 번에 6개, 요청 전체 40MB 까지(넘으면 413).
 - `transcript`: 음성일 때 화면이 받아쓴 글(선택). 이 Mac 에는 음성 받아쓰기 도구가 없어서, 없으면 AI 는 소리 내용을 모릅니다.
 - `files` 가 있으면 `text` 가 비어도 됨("첨부한 것을 보고 내용을 알려 줘" 로 채움).
-- 저장 자리: `~/plop/작업실/첨부/YYYY-MM-DD/HHMMSS-n.확장자` (받은 파일 이름은 쓰지 않음). 내용은 로그에 남기지 않음.
+- 저장 자리: `~/Work/_AI작업실/첨부/YYYY-MM-DD/HHMMSS-n.확장자` (받은 파일 이름은 쓰지 않음). 내용은 로그에 남기지 않음.
 - 받은 글 끝에 `[첨부]` 덩어리(파일 경로, 받아쓴 글)를 붙여 AI 에게 줍니다. 맡기는 일은 일 처리 지시문 끝에, 물음은 바로 답하기에 붙습니다. 사진은 AI 가 Read 로 열어 직접 봅니다.
 - 화면: 입력칸 왼쪽 + (사진·음성 파일 고르기), 마이크(녹음, 다시 누르면 멈춤). 사진은 화면에서 긴 변 2048px JPEG 로 바꿔 보냅니다(HEIC 도 이때 바뀜).
 - 플롭 의견("피드백: …")에 붙인 첨부는 그 피드백 글 끝에 `[첨부]` 덩어리로 함께 적힙니다.
@@ -368,7 +373,7 @@ POST /capture  {text, from, mode?, files?:[{type, data, transcript?}]}  →  앞
 
 `GET /permissions` 의 `items[].desc`, `presets[].desc`, `fixed[].desc` 와 `state.asks[].why` 를 화면과 같은 "~해요" 말씨로 바꿨다. 항목과 값은 1.8.0 과 같다.
 
-## v1.8.2 (2026-11-27) 눌러 보는 html 결과, 내가 할 일에 일 번호와 한마디
+## v1.8.2 (2026-11-27) 눌러 보는 html 결과, 확인할 것에 일 번호와 한마디
 
 - `GET /jobs/:id/file` 이 html 결과를 `text/html` 로 준다(그 밖의 글은 예전대로 `text/plain`). iframe 이나 새 창으로 바로 열면 페이지가 그려지고 페이지 안의 단추가 눌린다. 응답의 `Content-Security-Policy`:
   `sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src data: https://cdn.jsdelivr.net https://fonts.gstatic.com; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'`
@@ -501,7 +506,7 @@ POST /jobs/:id/seen  {}   끝난 일을 열어 봤다. 그 일의 fresh 를 끈�
 ```
 GET  /engines 의 route   { mode, save, learn, missions, council }
                            missions  "off" | "big"(기본: 나누는 AI 가 큰 일로 본 것만) | "always"(나눌 수 있으면 언제나)
-                           council   "off" | "big"(기본: 큰 일만) | "always"(모든 일)
+                           council   "off" | "big"(기본: 큰 일·고위험·어려움·주관 판단) | "always"(모든 일)
 POST /engines            { route: { missions: "off", council: "always" } }     적은 것만 바뀐다. 틀린 값은 400.
 ```
 
@@ -573,7 +578,7 @@ detail: "brew install ffmpeg"                 원래 명령 그대로(1500자). 
 ```
 
 - 권하는 카드 차례: (1) `job.title`(+ `job.part`, `job.step`) (2) `title` (3) `does` 를 줄로 (4) `say` 를 "AI 의 말"로 (5) `if_yes`, `if_no` (6) `why` (7) 접힌 `detail`. `does` 가 있으면 `what` 은 보이지 않아도 된다(같은 내용의 옛 모양).
-- `does` 의 보기: "프로그램 끄기: Blender(번호 1234)", "지우기: build, dist", "깃 저장소에 올리기(push)", "인터넷 주소로 보내기: hooks.example.com", "늘 켜 둔 프로그램 다시 켜기: com.example.app", "스크립트 실행: tests/run.py", "새 파일 만들기: 수업/a.md", "플롭 자신의 코드·설정·주소를 건드림".
+- `does` 의 보기: "프로그램 끄기: Blender(번호 1234)", "지우기: build, dist", "깃 저장소에 올리기(push)", "인터넷 주소로 보내기: hooks.example.com", "늘 켜 둔 프로그램 다시 켜기: com.example.app", "스크립트 실행: tests/run.py", "새 파일 만들기: 글/a.md", "플롭 자신의 코드·설정·주소를 건드림".
 - `POST /internal/asks` 로 글 카드를 올릴 때도 `say`, `if_yes`, `if_no` 를 함께 보낼 수 있다(300자).
 - 바깥 알림(텔레그램 등)의 확인 글 첫 줄에 "'일 이름' 일에서 · AI 의 까닭 · 플롭이 읽은 첫 줄"이 붙는다.
 
@@ -653,8 +658,8 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
   - "찾아서 표로 정리해서 줘"처럼 길게 할 것이 붙으면 보통 일로 간다.
 - **말풍선에 딸린 것** `talk[].extra` (그 말풍선의 `/events` 의 `talk` 알림에도 `extra`):
 ```
-{"find": {"where": "file"|"photo"|"plop", "q": "판화 활동지", "total": 3, "places": ["작업 폴더", "다운로드", …],
-          "items": [{"name", "where": "작업 폴더 › 판화", "day": "오늘 13:05", "at": 초, "kind": "image|pdf|text|html|file", "size",
+{"find": {"where": "file"|"photo"|"plop", "q": "벽화 안내서", "total": 3, "places": ["작업 폴더", "다운로드", …],
+          "items": [{"name", "where": "작업 폴더 › 벽화", "day": "오늘 13:05", "at": 초, "kind": "image|pdf|text|html|file", "size",
                      "url": "/found/<표>", "thumb"?: "/found/<표>/thumb"}],            plop 는 [{"id","title","day","summary"?,"path"?,"url"?: "/jobs/N/file"}]
           "chips"?: [{"label": "스크린샷만", "send": "스크린샷 찾아줘", "mode"?: "ask"|"task"}]}}   누르면 send 를 그 mode 로 /capture
 {"quick": {"state": "doing"|"done"|"failed"|"moved"|"canceled", "job": N}}       가벼운 부탁의 답 말풍선
@@ -669,7 +674,7 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 - **세션 현황** `state.sessions` (이 Mac 에 열려 있는 Claude 세션, `~/.claude/sessions` 를 읽기만 함. `.key` 파일은 열지 않음):
 ```
 {"total": 9, "busy": 2, "wait": 0, "idle": 7, "mem_free"?: 12, "line": "세션 9개 · 일하는 중 2개",
- "items": [{"id", "name", "where": "mysite", "state": "busy"|"wait"|"idle", "moved": 초 전, "started": 초 전, "app": "Claude 앱"|"터미널"|"Claude Code", "engine": "claude"}],
+ "items": [{"id", "name", "where": "shop", "state": "busy"|"wait"|"idle", "moved": 초 전, "started": 초 전, "app": "Claude 앱"|"터미널"|"Claude Code", "engine": "claude"}],
  "low"?: {"text": "Mac 메모리가 모자라요 (남은 램 0.8GB).", "since": "13:20"}}
 ```
   - 권하는 자리: '지금' 화면에 `line` 한 줄, 누르면 `items` 를 펼침(일하는 것이 먼저). `low` 가 있으면 그 줄 끝에 함께. 닫기·끄기 단추는 두지 않는다(플롭은 아무것도 끄지 않는다).
@@ -709,7 +714,7 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 ### 나를 기억하기
 - **말로**: AI 를 거치지 않고 바로 처리한다(0초, `/capture` 의 답에 `me: "add"|"forget"|"forget_all"|"forget_last"|"list"|"undo"|"keep"|"drop"|"mine"`, `parts: []`, `talk`).
   - 넣기: "기억해 줘: 날씨는 서울 기준", "…라고 기억해 줘", "앞으로 답은 짧게 해 줘", "다음부터는 표로 정리해 줘", "항상 출처를 붙여 줘". 일 사이에 섞여 와도 그 줄만 기억으로 빼고 나머지는 일로.
-  - "내일 3시 치과 기억해 줘"처럼 날짜·시각이 붙은 것은 기억이 아니라 **내가 할 일**(`state.mine`)로 적는다.
+  - "내일 3시 치과 기억해 줘"처럼 날짜·시각이 붙은 것은 기억이 아니라 **일정**으로 적는다.
   - 빼기: "날씨 기준 잊어 줘", "3번 잊어 줘", "방금 거 잊어 줘", "기억한 거 다 지워 줘". 여럿이 걸리면 빼지 않고 번호로 말해 달라고 답한다. 뺀 것은 7일 동안 "기억 되돌려 줘"로 되살린다.
   - 보기: "뭘 기억하고 있어?"
 - **대화에서 알아채기**: 답하는 AI 가 사용자가 새로 알려 준 오래 갈 사정을 답 끝에 `[기억] 한 문장`(앞의 것을 바꾸면 `[기억 3] …`)으로 적으면, 플롭이 그 줄을 떼어 적고 답 끝에 "기억해 둘게요: … (아니면 "방금 거 잊어 줘")"를 붙인다. 그 줄은 글자가 늘어나며 오는 동안에도 화면에 보이지 않는다. 설정 `me.learn`: `auto`(기본) · `ask`(적기 전에 "기억해 둘까요"라고 묻고, "응 기억해 줘"/"아니"로 답) · `off`.
@@ -721,7 +726,7 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 - 권하는 자리(화면 스레드 몫): 설정 탭에 "나를 기억하기" 구역. 목록(종류 표시, 고정, 지우기), 켜기·끄기, 알아채기 세 가지, 되돌리기. 대화의 "기억해 둘게요" 말풍선은 그대로 보여도 된다.
 
 ### 링크·파일을 던지면 알아서
-- **설명 없이 던진 것**(주소·파일만, 또는 "이거 봐줘", "요약해줘" 정도만 붙은 것)은 나누지도 묻지도 않고 대화로 바로 답한다. `/capture` 의 답에 `drop: ["youtube"|"web"|"pdf"|"image"|"media"|"gdoc"|"photo"|"audio"|"doc"|"file", …]`, `parts: []`, `talk`. "이 영상 보고 활동지 만들어 줘"처럼 할 일이 붙으면 예전처럼 일로 간다.
+- **설명 없이 던진 것**(주소·파일만, 또는 "이거 봐줘", "요약해줘" 정도만 붙은 것)은 나누지도 묻지도 않고 대화로 바로 답한다. `/capture` 의 답에 `drop: ["youtube"|"web"|"pdf"|"image"|"media"|"gdoc"|"photo"|"audio"|"doc"|"file", …]`, `parts: []`, `talk`. "이 영상 보고 안내서 만들어 줘"처럼 할 일이 붙으면 예전처럼 일로 간다.
 - **누가 보나**: 능력 카드의 `hear`(영상·음성을 그대로 받음)가 있는 AI. 이 Mac 에서는 Gemini. 이름으로 정하지 않는다. 그런 AI 가 없으면 답 첫 줄에 "영상을 직접 보지는 못했고 설명 글만 읽었어요"라고 밝히고, 영상 안의 내용을 짐작해 쓰지 않는다. 말이 붙은 물음에 유튜브 주소가 있어도 같은 AI 쪽으로 간다.
 - **답의 틀**(`prompts/drop.md`): 무엇인지 한 줄 → 핵심 3~5줄 → 영상은 눈여겨볼 대목 `분:초`, 문서는 기한·낼 것, 웹 글은 근거 → "더 할 수 있는 것: …" 두 가지. 주소의 `t=` 시각부터 본다. 영상은 답을 7분(`drop.timeout`)까지 기다린다.
 - **일을 영상을 못 보는 AI 가 맡으면**: 볼 수 있는 AI 가 먼저 보고 적은 것(`prompts/watch.md`: 제목·요지·분:초 흐름·화면에만 나온 것·숫자)을 주문에 붙인다. 같은 영상은 30일 동안 다시 보지 않는다(`data/drops/yt-<id>.md`). `GET /jobs/:id` 의 `runs[]` 에 `kind: "watch"`.
@@ -735,13 +740,11 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 
 - 덜 쪼개기: 앞 부탁을 꾸미는 말("나눠서 해 줘", "다만, …", "한 장으로만", "제미나이와 협력하고 …"), 늘어놓은 예시("A, B 같은 …"), 주소만 있는 줄, 끝나지 않은 줄("대화 출력 대기시")은 앞·뒤 조각에 붙는다. "써 주고 …도 만들어 줘"처럼 '주고' 뒤에서는 가른다.
 - 갈 곳: '줘' 없이 시키는 말끝(새로짜·다듬어·좋겠어·해야할듯·하지마라·좀 더 둥글게·다시 돌려), 고장 알림(동작하지 않아·너무 넓음·어색하네·안 보여)은 일로, 인사·짧은 시험 말·추천·물음표 없는 물음("왜 …", "무슨 …야")은 대화로 바로. 그래서 `route.to=pending`(대화 AI 가 정하는 중)이 크게 줄었다.
-- `state.mine[].due` (새 값, 없을 수 있음): `{"day": "YYYY-MM-DD", "time": "HH:MM" | null}`. "3시에 책 반납", "금요일까지 서류 제출해야 함", "모레 학부모 상담 있어"처럼 때가 붙은 내 할 일. 제목에서는 때를 뗀다("책 반납"). 되풀이("매일 8시")는 예약 몫이라 붙지 않는다. `/capture` 답의 `parts[]` 내 할 일에도 `due` 가 같이 온다. 오늘 탭 세로 줄이 이 값으로 할 일을 시각대로 넣는다.
 - `state.route.week` (새 값): 최근 7일 받은 말 가운데 사람이 바꾸기(`/reroute`)로 고치지 않은 비율.
   `{"n": 받은 말 수, "fixed": 바꾼 수, "rate": % | null, "by_ai": 규칙으로 애매해 AI 가 정한 수, "merged": 나눈 일을 AI 가 다시 합친 말 수, "days": 7, "line": "이번 주 맞힌 비율 92% · 받은 말 48개 중 4개를 바꿨어요"}`. 30초마다 새로 셈.
 - `GET /route/week`: 위 값을 지금 셈 + `fixes` (바꾸기로 고친 말 최근 20개 `{text, to, was, at, ts}`; `at` 은 보이는 글 "11-30 01:58", `ts` 는 유닉스 초).
 - kv `route_log`: 받은 말마다 `{at, to, by, n, ids, final?, fixed?}` (15일, 3000개까지). kv `route_fixes` 에 `was`(처음 간 곳)가 붙는다.
 - 고친 말은 다음에 비슷한 말이 오면 처음부터 그쪽으로 가고(by: you), 대화 AI 에게도 보기로 가며, `tests/route_eval.py` 가 돌 때 `data/hub.db` 의 고친 말을 정답으로 더해 잰다.
-- 시험: `tests/route_eval.py`(정답 세트 `tests/route_gold.json`: 실제 말 179 + 처음 보는 말 63, floor 85%/90% 아래면 실패), `tests/v115_route_test.py`(52).
 - 대화 답은 빠른 AI 로: 그냥 묻는 말(인터넷 찾기·사진·소리·긴 글이 아니고, 사람이 AI 를 고르지 않은 말)은 설정 `talk_fast`(기본 `"claude:sonnet"`, `false` 면 끔)의 AI 가 먼저 받는다. `pick.by="fast"`, `pick.why="바로 답하려고 빠른 Claude 가 받았어요."`. 그 AI 가 한도로 쉬면 원래 차례. Mac 에서 잰 첫 글자: Claude sonnet 1.2초, Gemini 21~28초. 규칙으로 정하지 못한 말(pending)도 이 AI 가 받아 빨리 정한다.
 
 ## 1.15.1 끝난 일 보고 문지기와 보고 수준 (2026-11-30, outgate.py)
@@ -799,12 +802,12 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 
 ## 고친 뒤 새 판 넣기 (plopfix-199, appupdate.py)
 
-- 일이 끝나면 그 일이 시작된 뒤 바뀐 앱 코드(플롭 아이폰 앱·플롭 맥 앱·MyGarden, 사본 *.bak* 과 열쇠 파일은 뺌)를 찾는다. 플롭 고치기 일이 아직 돌면 다 끝난 뒤 한 번만 묻는다.
+- 일이 끝나면 그 일이 시작된 뒤 바뀐 앱 코드(플롭 아이폰 앱·플롭 맥 앱·숲, 사본 *.bak* 과 열쇠 파일은 뺌)를 찾는다. 플롭 고치기 일이 아직 돌면 다 끝난 뒤 한 번만 묻는다.
 - 메신저 에이전트 `update`(이름 "새 판")가 물음을 보낸다: options `["지금 넣기","폰 안 쓸 때","오늘 밤","늘 바로"]`, ttl 600초. 답이 없으면 지금 넣기. 답은 보통 `POST /msg/:id/reply` 로.
 - 폰 안 쓸 때: User-Agent 가 `Hub/` 로 시작하는 `/events` 흐름이 없고 2분 동안 아이폰 앱 요청이 없을 때. 오늘 밤: 23시.
 - 넣고 나면 `update` 가 "…에 새 판을 넣었어요 (N분 걸림)\n바뀐 것: 「일 제목」" 또는 "…에 넣지 못했어요" + 까닭 + options `["다시 해 보기"]` 를 보낸다. 늘 바로로 넣을 때는 options `["다음부터 묻기"]`.
 - 플롭 아이폰 앱: 같은 와이파이·케이블로 바로 넣기(`아이폰에-설치.command --now`), 안 되면 TestFlight 로 올리기(`tools/testflight.sh --now`). 둘 다 안 되면 "바로 넣기: 까닭 / TestFlight: 까닭".
-- MyGarden: 기능을 모은 `MyApp-testflight`(release/testflight 갈래)를 지켜보고 `scripts/testflight.sh` 로 TestFlight 에 올린다.
+- 숲: 기능을 모은 `MyApp-testflight`(release/testflight 갈래)를 지켜보고 `scripts/testflight.sh` 로 TestFlight 에 올린다.
 - 묻거나 미뤄 둔 동안 `hub-ios/build/.hold` 를 새로 써서 30분 자동 설치(`아이폰에-설치.command --auto`)와 TestFlight 예약(`testflight.sh --auto`)이 먼저 넣지 않게 한다.
 - `state.webver`: web/index.html 의 바뀐 시각(초). 웹 화면은 이 값이 달라지면 글을 쓰는 중이 아닐 때 스스로 새로 고친다.
 - 상태는 kv `appupdate` 에 둔다(플롭이 다시 켜져도 이어 감).
@@ -822,7 +825,7 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 
 ## 알림 등급과 아이폰 푸시 (플롭-246, 2026-11-30, notice.py · channels/apns.py)
 
-설계: `작업실/drafts/플롭-242-알림-설계.md`. 알림마다 등급이 붙는다: 1 답 기다림 · 2 때 됨 · 3 문제 · 4 끝남 · 5 조용한 보고.
+설계: `_AI작업실/drafts/플롭-242-알림-설계.md`. 알림마다 등급이 붙는다: 1 답 기다림 · 2 때 됨 · 3 문제 · 4 끝남 · 5 조용한 보고.
 
 - `state.msgs[]` 에 `level`(1~5)과 `nid`(알림 이름. 같으면 앞 알림을 바꿔 씀, 없으면 `msg-번호`)가 붙는다.
   서버 감시 `srv-<id>`(꺼짐 3 → 다시 켜짐 5, 소리 없이 바꿔 씀), 내 할 일 기한 `mine-<번호>`(2), 예약 알림(2).
@@ -861,27 +864,11 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 - `state.redo` = `[{"id": 일 번호, "title", "did": 대신 한 AI, "want": 원래 맡을 AI, "ready": bool, "when"?: "HH:MM"}]` 한도 때문에 다른 AI·모델이 대신 끝냈고 결과가 그만 못할 것 같은 일. 최근 것부터, 14일·30개까지.
 - `POST /redo/<일 번호>` `{"act": "go"}` 원래 맡을 AI 로 다시 줄에 세움(끝난 일 다시 하기와 같은 길) · `{"act": "drop"}` 그대로 두기 → `{"ok": true, "redo": [...]}`. 한도가 풀리면 대화에 한 번 알린다.
 
-## 1.16.15 만져서 고치기·저절로 다듬기 (playground.py·autotune.py, 2026-12-03)
-만져서 고치기: 화면 값을 슬라이더로 만지면 바꾼 값만 모아 고칠 지시로 맡긴다. 판(board) JSON 모양은 playground.py 맨 위.
-- `GET /playground` → {boards:[{name,title,about,n,kind:"task"|"draft",path}], busy}
-- `GET /playground/page` 판 목록 화면(새 판 만들기 칸), `GET /playground/b/<이름>` 한 판 화면, `GET /playground/b/<이름>/json` 판(지금 값을 파일에서 읽은 뒤)
-- `POST /playground/b/<이름>/send` {changes:{아이디:값}, note} → {ok, say, text, n, jobs?|draft?}. kind=task 는 plop 일 하나로, draft(앱 원본)는 작업실/drafts/만져서고치기-*.md
-- `POST /playground/make` {about} → {ok, busy, say}. 뒤에서 AI 가 파일을 읽어 판을 만들고 카드(open /playground/b/<이름>)로 알림
-- 판은 안에 든 것(plop-app), data/playground/*.json, 작업실/playground/*.json(일하는 AI 가 둔 것)
-저절로 다듬기: 점수를 재며 AI 가 작은 수 하나씩 고치고, 나빠지면 되돌리기를 사본에서 되풀이. 주문서 모양은 autotune.py 맨 위.
-- `GET /tune` → {runs:[{id,title,state:queued|running|done|stopped|failed,base,best,gain_pct,round,rounds,kept,tries:[{n,score,kept}],note,why,applied,app}], busy, presets:[{name,title,goal}], ram}
-- `GET /tune/page` 화면, `GET /tune/<번호>` 자세히(tries 의 idea·why, diff)
-- `POST /tune` {preset} | {spec} → {ok,id,say}. `POST /tune/<번호>/stop`, `POST /tune/<번호>/apply`
-- 끝나면 나아졌을 때 확인 카드 "넣기·그대로 두기"(reply 는 예약 조각 답 고리로 받음). 앱 원본·사이에 바뀐 원본은 넣지 않고 drafts/저절로다듬기-*.md
-- 일하는 AI 는 작업실/tune/inbox/*.json 에 주문서를 두면 됨(1분 안에 집어 감). 램: mac-cleanup pressure.json 이 warn·critical 이면 기다리고 10분 넘으면 멈춤(config tune.ram_wait_min)
-- state.tune = 돌고 있거나 기다리는 다듬기 {id,title,state,round,rounds} | null
-- 정해 둔 것: tune_presets/water-web.json (웹 물방울, tools/tune/water_web.mjs, 머리 없는 Chrome·CPU 4배 느리게·바깥 요청 막음)
-
 ## 일 동시에 돌리기 · 서버 하나만 (plopfix-334, 2026-12-03)
 - **플롭 고치기 구역**: 플롭 고치기 일(`body` 가 `[플롭 고치기] `, `need: code`)은 제목과 원문 낱말로 손댈 곳을 어림한다(worker.py `FIX_ZONES`·`fix_zones`). 구역: 화면의 물방울·목록·대화창·일 상세·설정(`plop:web:*`), 화면 전체(`plop:web`), 서버(`plop:server`), 어림이 안 되면 전체(`plop`). 구역이 겹치는 일끼리만 기다리고 나머지는 동시에 돈다. 앱 원본은 `hub-ios/.install-hold` 가 있는 동안 고치지 않고 drafts 에 적으므로 구역을 잡지 않는다(없어지면 화면 일은 `plop:app` 도 잡아 한 번에 하나).
 - 겹치지 않는 뒤 일은 앞 일보다 먼저 나갈 수 있다. 다만 같은 스레드의 뒤 일은 앞 일을 앞지르지 않고, 설정 `fix_patience_min`(기본 15)분 넘게 밀린 일은 자기 구역을 맡아 같은 곳을 고칠 뒤 일이 더 앞지르지 못한다.
-- 플롭 고치기는 한꺼번에 설정 `fix_parallel`(기본 3)개까지. 램이 모자라 전체 동시 개수(`parallel`)가 줄면 함께 줄고, Claude 한도 절약(`parallel_save_at`) 중에는 Claude 가 맡는 일이 하나씩 나간다.
-- 기다리는 일의 `wait_why`: `플롭 고치는 앞 일이 끝나면 시작`(구역 겹침), `플롭 고치기는 한 번에 N개까지 · 앞 일이 끝나면 시작`(개수), `고친 플롭을 다시 켠 뒤 시작`(다시 켜기를 기다림). 화면은 받은 글을 그대로 보인다(바뀐 것 없음).
+- plop 수정도 전체 실행 자리(`parallel`)와 메모리 여유, 엔진별 한도 안에서 함께 진행한다. 이전 설정 `fix_parallel`은 더 이상 적용하지 않는다.
+- 기다리는 일의 `wait_why`에는 같은 대화의 순서, 작업 구역 겹침, 메모리 부족 등 실제 대기 이유를 표시한다.
 - **서버는 data 폴더마다 하나**: server.py 가 `data/server.lock` 을 잡은(flock) 뒤에만 기록(Store)을 연다. 못 잡으면 "이 data 폴더로 켜진 플롭 서버가 이미 있어서 켜지 않아요" 로 바로 끝난다(포트를 옮겨 하나 더 켜지지 않는다). 시험 서버는 `HUB_DATA` 를 따로 준다. 서버가 켜져 있는 data 의 hub.db 를 다른 프로그램이 `Store()` 로 열어도 하는 중인 일을 줄로 되돌리지 않는다(되살리기는 서버가 켜질 때만).
 - 엔진이 돌고 있는 일의 `status` 가 바깥에서 `queued` 로 바뀌면 일꾼이 5초 안에 `running` 으로 바로잡는다.
 - **다시 켜기**: 서버 코드를 고친 다른 세션·스크립트는 `launchctl kickstart -k` 로 바로 끄지 말고 `curl -s -X POST localhost:8787/worker -H 'Content-Type: application/json' -d '{"action":"restart"}'` 를 쓴다. 새 일을 멈추고 하던 일이 모두 끝나면 문법을 보고 스스로 다시 켠다(플롭 고치기 일의 `다시 켜기: 필요` 와 같은 길). 다시 켜라고 시킨 뒤 꺼질 때까지는 새 일을 꺼내지 않는다. launchctl 로 바로 끄면 예전처럼 하던 일이 끊겼다가 켜진 뒤 이어서 한다.
@@ -891,7 +878,7 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 - **사본에서 고치기** (`fixws.py`, 설정 `fix_workspace` 기본 켬, `HUB_FIXWS=0` 이면 끔): 플롭 고치기 일(읽기만 하는 일·검토 제외)은 시작할 때 원본을 `projects/plop-고치기사본/<일 번호>/hub` 로 뜨고(macOS `cp -c` 복제, data·.bak 제외, 옆에 `hub-ios` 바로가기) 거기서 고친다. 뜰 때의 모습은 `…/base`. 안내문 `PLOPFIX_GUIDE` 의 `{here}` 가 사본을 가리키고 `PLOPFIX_WS` 가 덧붙는다.
 - 끝나면(`_fix_merge`, 보고·내 할 일보다 먼저) base·사본·지금 원본을 세 갈래로 견줘(`git merge-file`) 이 일이 바꾼 줄만 원본에 넣는다. 원본 옆에 `파일.bak-plopfix-<번호>` 를 남기고, 바뀐 줄은 `data/fixws/<번호>.diff`, 사본은 지운다. 합친 `.py` 가 문법이 깨지면 모두 되돌린다. 사본에서 지운 파일은 원본에서 지우지 않는다.
 - 다른 일이 같은 줄을 먼저 바꿨으면(겹침) 아무것도 넣지 않고 최신 원본에서 새 사본을 떠(`rebase`, 앞 사본·바뀐 줄은 `…/prev/`) 같은 일을 이어서 하게 줄에 다시 세운다(`followup` = `FIX_REBASE`). 두 번(`FIX_RETRY`) 넘게 겹치면 `failed`, 사본은 남긴다.
-- 그래서 고치기 일은 구역(`FIX_ZONES`)을 보지 않고 `fix_parallel`(기본 3)개까지 함께 돈다. 같은 스레드의 뒤 일은 그대로 앞 일을 기다리고, `hub-ios/.install-hold` 가 없을 때의 앱 빌드 자리(`plop:app`)만 겹침으로 본다. 사본을 끄면 예전 구역 나누기로 돌아간다.
+- 사본에서는 같은 구역도 동시에 고친다. 같은 대화와 앱 원본 빌드 자리(`plop:app`)는 순서를 지킨다. 사본을 만들지 못하면 해당 작업을 중단해 원본을 보호한다. 사본 기능을 끄면 `FIX_ZONES`로 겹치는 구역만 기다린다.
 - 서버 코드(`tests/` 밖 `.py`)를 합쳤으면 일꾼이 스스로 다시 켠다(`다시 켜기: 필요` 를 안 써도).
 - **이어받기** (`runlive.py`, 설정 `detach_runs` 기본 켬, `HUB_DETACH=0` 이면 끔): 일(`role` work·review, 도구 full·read)을 하는 명령줄 AI(Claude·Codex·agy print)는 출력을 `data/run/live/<일 번호>/out.jsonl` 에 쓰게 새 세션으로 띄우고 plop 은 그 파일을 따라 읽는다(`meta.json` pid·시작 시각·엔진·모델, `rc` 종료 코드, `consumed` 다 읽음). plop 이 꺼져도 AI 는 계속 돈다.
 - 다시 켜질 때 `store._recover` 가 살아 있거나 그사이 끝난 실행이 있는 일은 `running` 으로 두고(`kv adopt_runs`), 그 일의 확인 카드도 닫지 않는다. `worker._adopt` 가 같은 엔진·모델로 같은 파일을 처음부터 읽어 이어받는다(새로 띄우지 않음, 일 기록에 "끊지 않고 그대로 이어받았어요"). 그만둔 일의 AI 는 끈다. pid 는 시작 시각(ps lstart)까지 맞아야 같은 것으로 본다.
@@ -994,20 +981,25 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - `POST /threads/:id/seen` 줄을 열면 부른다. seen_at = 지금, 끝낸 일 '확인'(done.fresh)도 내림. 옛 `/jobs/:id/seen` 도 그 줄의 마지막 일이면 줄을 본 것으로.
 - `POST /threads/:id/rename` 은 title_by=user(그 뒤 자동으로 바꾸지 않음).
 - `GET /inbox` → `{"count": 내 차례 줄 수, "me": [줄], "new": [줄], "news": [{"kind": "msg|due", ...}]}`. 줄은 /threads 와 같은 모양.
-- `state.inbox = {"count", "new"}` 배지·위젯·실시간 현황의 "답할 것" 은 이 count. 푸시 배지도 이 값.
-- `state.mine[].kind`: mine(내가 말했거나 학교 마감, 오늘 > 할 일에 보임) · check(plop 이 넣은 확인 부탁, 그 줄의 내 차례로 보임).
-- `GET /appfix` → `{"items": [{job, file, at, thread, title, job_title}]}` 앱에 넣기를 기다리는 고침. 그 줄은 run("아이폰·맥 앱에 넣기를 기다려요").
-- `POST /appfix/:job {"state": "in", "build": "202612…"}` 앱에 들어감 → 그 줄이 new, 결과 끝에 "아이폰·맥 … 판에 들어갔어요", 새 결과 푸시.
+- `GET /workbench`는 `{"version": 1, "items": [...]}` 형태로 숨김·보관을 제외한 대화를 한 번씩 돌려준다. 각 항목에 `id, title, project, pinned, phase, sub, updated, engine, model, draft, rev`가 있다. 고정 우선, 상태 순서(me, run, new, done, later), 최근순이다. 엔진·모델이 확인되지 않으면 빈 문자열로 돌려준다. `updated`는 대화, 실행, 초안 중 마지막 활동의 Unix 시각이다. 조회만으로 읽음 상태는 바뀌지 않는다.
+- `POST /workbench/:id/draft`에 `{"text": "이어서 쓸 글", "rev": 0}`을 보낸다. 최초 버전은 0, 본문은 최대 4,000 유니코드 스칼라다. 성공하면 `text, rev, at`을 돌려준다. 같은 내용의 재시도는 버전을 올리지 않는다. 공백만 보내면 비운다. 다른 기기에서 먼저 변경한 경우 409, 숨김·보관·존재하지 않는 대화는 404, 형식 오류는 400이다. 전송·승인·메모를 건드리지 않는다. 본문은 같은 허브에 접근할 수 있는 기기에 공유된다.
+- `POST /threads/:id/pin`과 기존 대화 상세·보내기 경로를 재사용한다. 초안은 보내기와 별개로 보관한다.
+- `state.inbox = {"count", "new", "pending"}` 배지·위젯·실시간 현황의 "답할 것" 은 이 count. 푸시 배지도 이 값.
+- `state.mine[].kind`: check(plop 이 넣은 확인 부탁, 그 줄의 내 차례로 보임).
+- GET /appfix 는 설치 전 요청의 job, file, at, thread, title, job_title, stage, status를 반환한다. 완료된 실행은 phase=done, pending_app=true이며 작업실에서만 반영 대기로 분류한다. 대화 상세의 delivery에는 각 작업의 단계, 실제 시각과 문구를 보낸다.
+- POST /appfix/:job 에 state=progress, at=요청 시각, stage=apply·build·test·install·blocked, 선택 사항 note를 보낸다. 요청서가 바뀌면 409를 반환한다.
+- 두 기기의 확인을 마치고 POST /appfix/:job 에 state=in, at, build, summary를 보내면 대기에서 빠지고 설치 이력이 남는다. 같은 완료 처리는 중복 알림을 만들지 않는다. 여러 건을 함께 넣을 때는 마지막 건을 제외하고 notify=false를 지원한다.
+- 각 일의 apple 사본은 설치한 판의 Swift와 Metal만 포함한다. 사본에서 바꾼 줄은 요청서 옆에 판 번호와 해시가 붙은 패치로 남는다. 요청서 작성만으로 설치되지는 않는다.
 - 푸시: 내 차례(등급 1, kind ask 또는 turn, `open: "thread:N"` 또는 옛 ask:N, payload.thread) · 새 결과(등급 4, 제목은 줄 제목, payload.thread). 줄이 이어지는 가운데 걸음의 끝남은 보내지 않는다.
 - 제목: plan.md 의 `line_title`(새 줄은 목표로, 잇는 일은 목표가 바뀔 때만), 처음 켤 때 한 번 최근 10일 줄 제목을 목표로 다시 짓기(kv flow_retitle, `flow.retitle_undo` 로 되돌림).
 - 일 AI 가 "확인할 것: 이름 | 설명" 줄을 쓰면 kind=check 할 일로 들어간다. 처음 켤 때 남은 AI 할 일을 check·mine·drop 으로 한 번 가른다(kv flow_minesort).
 
 ## 직접 돌려 보는 검토 (verify-1203, 2026-12-03)
 
-코드 일은 끝난 뒤 다른 Claude 가 macOS 샌드박스 안에서 시험·빌드·화면 찍기를 직접 돌려 기준마다 판정한다(코드는 못 고침).
+코드 일과 시작 전 통과 기준이 정해진 일은 끝난 뒤 다른 Claude 가 macOS 샌드박스 안에서 관련 근거를 직접 확인해 기준마다 판정한다(코드는 못 고침).
 안 됨이 있으면 결과를 만든 AI 의 같은 대화로 한 번 고치게 하고 다시 돌려 본다. API 모양은 그대로이고 아래 값만 더해진다.
 
-- 계획: 나누기 AI 의 item 에 `checks` (코드 일만, 통과 기준 1~4개) → `data/verify/<일 번호>.json` {checks, by:"plan", at}
+- 계획: 코드·큰 일·고위험·어려움·주관 판단이 큰 일은 나누기 AI 가 `checks`(통과 기준 1~4개)를 만든다. 다른 계획 검토가 붙으면 그 AI 가 시작 전에 기준을 확정하고, 작성 AI 와 마지막 평가 AI 에 같은 기준을 전달해 `data/verify/<일 번호>.json` {checks, by:"plan", at} 에 남긴다.
 - 끝난 뒤: 같은 파일에 `last` {at, ok, who, fixed, checks:[{result:"통과"|"안 됨"|"확인 못 함", criterion, how}], shot, notes}, `rounds` [...]
 - jobs[].result_text 끝: `검토: <AI> 직접 돌려 봄 · 통과 (기준 N개 중 통과 M)`, `검토 확인: <결과> · <기준> (<무엇을 돌려 봤나>)` (찍은 사진 경로는 data/verify 의 last.shot 에만)
 - 요약(summary) 끝: ` · 직접 돌려 본 검토 통과` 또는 ` · 직접 돌려 본 검토 반영함`. 남은 것이 있으면 ` · 못 한 것: 직접 돌려 본 검토에서 …`
@@ -1043,6 +1035,8 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 말이 남는 세 자리 (12절)
 - `state.talk[]` 의 plop 줄 가운데 일로 간 것: `kind` = "route"(새 줄을 연 말) | "join"(열린 줄에 이은 말) | "mine"(할 일로 적음), `line` = `{"id", "project", "title", "phase", "now", "result"?}` (phase 는 flow 의 줄 상태). 새 앱의 대화 기록은 이 줄을 글 대신 줄 딱지로 그리고, 상태는 그 자리에서 바뀐다. 옛 text·extra.trace 는 그대로.
 - `GET /threads/:id` items 의 plop 말 가운데 중계 말("일로 맡겼어요 · …", "끝났어요 · …", "○○에 이었어요")은 `relay: true`. 새 앱은 그리지 않는다(걸음 카드가 대신). kind 는 옛 앱 때문에 "talk" 그대로.
+- (일 799) `GET /threads/:id` items 의 plop 말이 쓰다가 끊겼으면 `failed: true`(state.talk·event: talk 와 같은 뜻). `done` 과 함께 "확인 중 · 답변 끝 · 도중에 멈춤"을 가른다.
+- (일 799) 답은 끝났고 이어서 일로 넘어갔으면 그 답의 `extra.then.jobs: [{id}]`(말 자체가 일로 바뀐 `moved` 와 다르다). 지금 상태는 jobs·done 에서 같은 번호를 찾아 보인다.
 
 일 지시문(prompts/work.md) 끝맺는 줄에 "더 알아둘 것:"·"보여 줄 것:" 이 더해지고, 요약·바뀐 것 등에는 파일 이름·위치·기호를 쓰지 않는다. 대화·가벼운 부탁 지시문도 기호·위치는 물을 때만.
 끄기: data/config.json `readable` {"off": true} · 부분 {"talk": false} {"show": false} {"line": false}. 시험: tests/readable_1203_test.py.
@@ -1116,19 +1110,21 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - 대화·일 처리 시 질문과 관련된 저장 메모와 적용 제안이 `[저장해 둔 링크·메모]`로 자동 첨부됩니다.
 
 ## 한도·꺼짐 동안 온 말 받아 두기 (플롭-481, 2026-12-07, held.py)
-한도로 못 답한 말은 실패 줄 대신 '받아 둔 말'(hub.db 표 `held`)에 넣고, 맡을 AI 가 돌아오면 90초 더 모은 뒤 한 번 정리해서 차례로 대화 길로 보낸다. 기획: `작업실/drafts/플롭-481-한도대기-정리분배-기획.md`.
+한도로 못 답한 말은 실패 줄 대신 '받아 둔 말'(hub.db 표 `held`)에 넣고, 맡을 AI 가 돌아오면 90초 더 모은 뒤 한 번 정리해서 차례로 대화 길로 보낸다. 기획: `_AI작업실/drafts/플롭-481-한도대기-정리분배-기획.md`.
 - 받을 때: 대화 답 줄은 `done=true, failed=false`, 글 "받아 뒀어요…", `talk[].extra.held = 받아 둔 말 번호`. 기다리는 말을 가리키는 뒤 말(10분 안, "이 영상"·"이거"·"아까 거"·"그거 말고" …)과 같은 링크를 다시 보낸 말은 AI 가 비어 있어도 같은 묶음으로 받아 둔다(`/capture` 답에 `held` 번호).
 - 정리: 때 지난 말("10분 뒤 …")은 건너뜀, 같은 링크만 다시 보낸 말은 접음. 차례 = 앞으로 뺀 것 → 때가 걸린 것 → 짧은 물음 → 링크·자료 → 큰 일, 같은 차례는 먼저 쓴 말부터. 말이 2개 이상이면 정리 한 줄(`talk[].extra.held_batch`)을 남기고 바로 시작한다.
 - 나누기: 묶음 하나씩 새 답 줄(`extra.held_send = 묶음 번호, retry_of`)로 대화 길에 보낸다. 또 한도면 그 줄을 지우고 순서 그대로 다시 기다림. 끝나면 원래 줄 끝에 "(기다렸다가 대화 아래쪽에 이어서 답했어요)".
 - `state.held` = `{"wait": 기다리는 말 수, "items": [{id, grp, state, why, title, at, note}]}` (기다리는 말이 있을 때만). why: `limit`·`join`·`offline`·`restart`.
 - `GET /held` → `{ok, wait, items}` (기다림·보내는 중, 하루 안에 건너뛴·뺀·실패한 것)
 - `POST /held/<번호>` `{"act": "drop"}` 빼기 · `{"act": "first"}` 그 묶음을 맨 앞으로 · `{"act": "go"}` 건너뛴·뺀·실패한 말 다시 넣기 → `{ok, items}`
-- `POST /capture/held` `{"items": [{"text", "at": 쓴 시각(초)}], "src"?: "phone"}` 꺼져 있던 동안 맡아 둔 글을 한 꾸러미로(최대 50). 하나면 평소 `/capture` 와 같고, 둘 이상이면 받아 두고 `{ok, held, wait}`.
+- `POST /capture/held`는 꺼져 있을 때 쓴 글을 최대 50개, 합계 2 MiB까지 받는다. `items`의 각 항목은 `text`, 작성 시각 `at`(초), 선택 번호 `rid`를 담는다. `src`의 기본값은 `phone`이다.
+- 번호를 쓰면 모든 글에 서로 다른 번호가 필요하다. 글별 접수 기록은 위의 300건에 포함된다. 같은 글을 다시 보내면 처음 접수를 인정한다. 응답에는 `ok`, 접수를 확인한 수 `held`, 대기 중인 수 `wait`, 작성 순서대로 확인한 번호 목록 `accepted`가 들어간다. 일부만 처리된 뒤 연결이 끊겨도 같은 번호와 글, 시각, 출처로 재시도한다.
+- 번호 없는 예전 요청은 한 글이면 기존 `/capture` 동작을 따르고 둘 이상이면 `ok`, `held`, `wait`를 돌려준다. 앱에서 대화·AI·참조를 지정한 글은 개별 `/capture`로 보낸다.
 - 텔레그램: 켜진 뒤 받은 밀린 글 가운데 plop 이 켜지기 전에 쓴 것은 받아 둔다. 켜질 때 재시작으로 끊긴 대화("서버가 다시 켜져서 답이 끊겼어요")와 보내던 중이던 묶음도 다시 기다림으로.
 - talkretry 는 `extra.held`·`held_send` 줄을 다시 하지 않는다(옛 실패 줄만 맡음). held 가 붙지 않으면 예전처럼 실패 줄 + talkretry.
 
 ## 일 카드 어림·쓴 양, 끝난 카드 거두기, 줄 닫기 지킴 (cardinfo-1210, 2026-12-10, cardinfo.py)
-로드맵 1단계(https://claude.ai/artifact/example). 끄기: config `cardinfo` {"off": true}.
+로드맵 1단계. 끄기: config `cardinfo` {"off": true}.
 - 어림 `state.jobs[].estimate` (예전 그대로 + 바뀐 것): 일을 실제로 맡을 AI 가 정해지면(시작·이어서 시킴) 그 AI 기준으로 다시 적는다. 종량제 열쇠 AI(Claude API)는 한도 % 대신 `limit = {"money": {"min","max"}, "text": "종량제 $0.50~1.50"}`(`limit.five` 없음). 이어서 시킨 차례는 `basis` 가 "이어서 시킨 차례예요. …"로 시작.
   화면 한 줄: `estimate.text` (예 "10~20분 · 5시간 한도의 약 1%").
 - 쓴 양 `state.done[].used`, `GET /jobs/:id` 의 `job.used`(끝난 일: 마지막 결과, 하는 중: 지금까지), `state.jobs[].used`(하는 중인 일만):
@@ -1194,7 +1190,7 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - `POST /memos/<n>/later` 더 두기(꺼낸 것만): 다시 담아 두고 사정이 바뀔 때까지 묻지 않는다. 꺼내며 연 줄은 거둔다. 아니면 409
 - `POST /memos/<n>/fold` 접어 두기 · `/unfold` 다시 꺼내 두기(예전 `/archive`·`/restore` 도 같다)
 - `POST /memos/<n>/note {text}` 생각 덧붙이기(plop 이 그 말을 넣어 다시 본다) · `POST /memos/<n>/relook` 지금 다시 보게 하기
-- 붙이기(플롭-526): `POST /memos` 와 `POST /memos/<n>/note` 에 `files: [{type, data(base64), name?}]`(/capture 와 같은 꼴·같은 크기 규칙). 대화창과 같은 `작업실/첨부/날짜/` 에 저장하고 메모의 `files` 에 둔다. 글 없이 붙인 것만 보내도 된다(제목은 "사진 1장" 처럼). 받지 않는 형식은 415.
+- 붙이기(플롭-526): `POST /memos` 와 `POST /memos/<n>/note` 에 `files: [{type, data(base64), name?}]`(/capture 와 같은 꼴·같은 크기 규칙). 대화창과 같은 `_AI작업실/첨부/날짜/` 에 저장하고 메모의 `files` 에 둔다. 글 없이 붙인 것만 보내도 된다(제목은 "사진 1장" 처럼). 받지 않는 형식은 415.
   `GET /memos/<n>/files/<i>` 붙인 것 하나(Range 됨). 자리는 표에서만 꺼내고 첨부 폴더 밖이면 404. 한글·워드처럼 볼 수 없는 문서는 내려받기로 준다.
 - 줄의 `need.kind = "memo"`: `{text: 묻는 말, sub: 지금인 까닭, note: "쓸 곳 · 드는 품", memo: 메모 id, ref: "memo:<n>",
   acts: [{id: "apply", label: "적용하기", call: {path: "/memos/<n>/apply", body: {}}}, {id: "later", label: "더 두기", call: {path: "/memos/<n>/later", body: {}}}]}`
@@ -1286,3 +1282,84 @@ plop 은 AI 로그인을 직접 받지 않아요. 각 회사 앱·공식 도구�
 - `POST /engines/scan` → 지금 다시 찾기(connect 와 같은 꼴).
 - 찾는 곳: 터미널판(흔한 자리 8곳·nvm)이 먼저, 없으면 Claude 앱 안 Claude Code(가장 새 판), ChatGPT 앱 안 Codex. 로그인 확인은 공식 상태 명령(`claude auth status`, `codex login status`, `agy login --status`)만 써요. 로그인 정보 파일·열쇠고리는 열지 않아요.
 - 다른 모듈도 `detect.find_bin(names, env_var)` 하나로 찾아요(engines/cli.py, tools/install/first_config.py, weekly.py, autotune.py, engines/agy.py).
+
+<!-- cli-1211 -->
+## 터미널 명령의 서버 몫 (cli.py, cli-1211)
+- `GET /jobs/:id?wait=초` (최대 120): 끝남·실패·취소·내 답 필요가 될 때까지 붙잡았다가 기존 `GET /jobs/:id` 와 같은 답. `wait` 나 `need=1` 이면 `job.need` = `{kind: ask|pick, id?, text}` (끝난 일엔 없음).
+- `GET /jobs/:id/log?from=바이트&filter=글` → `{lines, next, exists, status, running}` 일 AI 출력 기록(data/run/live/N/out.jsonl)을 읽기 좋은 줄로. Mac 안에서만(밖은 403).
+- `POST /config/reload` → `{ok, restart_needed: [칸]}`. 파일이 틀리면 400 과 까닭, 적용하지 않음. `restart_needed` 는 켤 때만 읽는 칸(work_dir, link) 가운데 켠 뒤 바뀐 것.
+- `GET /cli` · `POST /cli {on}` → `{installed, path, target, on_path, hint}`. `~/.local/bin/plop` 링크. 남의 파일이 있으면 409 로 건드리지 않음. Mac 안에서만.
+- `GET /cli/where?job=N | ?path=폴더` → `{found, job, thread, project, title}` (폴더는 작업 자리 기록과 맡긴 글에서 찾음)
+- 작업 자리 치우기는 worksite 의 `GET /site/space`(미리 보기)·`POST /site/clean {days}` 를 그대로 써요(`plop site clean --dry`·`--days N`).
+
+<!-- gitpr-1211 -->
+## gh 와 PR 의 한살이 (gitpr.py, gitpr-1211)
+밖으로 나가는 일(PR 만들기·합치기·닫기·다시 열기·댓글·gh 설치·로그인)은 몸에 `confirm: true` 가 있어야 해요(없으면 400). 앱이 한 번 묻고 불러요.
+- `GET /gh` → `{state: ready|login|install, user, rate}` · `POST /gh/setup {action: install|login, confirm}` → `{ok, started}` | `{ok, code, url}`
+- `POST /site/:n/pr {confirm, title?, body?, draft?, to?: parent|fork, auto?}` → `{ok, url, made, number, prs: [{site, branch, ok, url, made, number?, error?, fix_job?, auto?}]}`
+  포크면 409 `{ask: "원본 저장소로 낼까요?", fork, parent, choices}`. GitLab·Bitbucket 은 요청 만드는 주소만(made false). 올리기·만들기가 실패하면 그 출력을 붙여 같은 일에 '고쳐 줘'를 한 번만(fix_job). 규칙 pr never 면 409.
+- `GET /site/:n/pr` → `{number, url, state: open|merged|closed|draft, checks: pass|fail|running|none, review: approved|changes|commented|none, mergeable, prs}`
+- `POST /site/:n/pr/merge {method?, confirm}` · `/close {confirm}` · `/reopen {confirm}` · `/ready` · `/rerun` (gh run rerun --failed) · `/edit {title?, body?, reviewers?, labels?}` · `/comment {body, path?, line?, confirm}` → `{ok, results}` (실패 409)
+- `GET /site/:n/pr/comments` → `{comments: [{kind: comment|review|line, who, body, at, state?, path?, line?, site}]}`
+- `GET /signals/log` → `{items: [{at, source, what, why}]}` (최근 200, 지켜보기에서 넘긴 까닭 포함)
+- `state.tools.gh = {state, user}`, `state.done[].x.pr = {number, state, checks}`
+- 지켜보기 카드는 신호 표(signals)의 줄: `need.kind = "signal"`, 검사 실패 acts 고치기(go)·다시 돌려 보기(/site/:n/pr/rerun)·괜찮아요, 리뷰 acts 반영하기(go)·괜찮아요. go 는 같은 일에 이어 맡겨요.
+
+<!-- diffx-1211 -->
+## 바뀐 것 다루기 (diffx.py, diffx-1211)
+되돌리기·이슈에 글 남기기·닫기는 몸에 `confirm: true` 가 있어야 해요(없으면 400).
+- `GET /jobs/:n/diff` 에 더해짐: `files[].kind` (text|code|image|table|binary) · `files[].hard`·`say` (보기 어려운 파일) · `files[].test`·`gen` · `tree: [{site, dir, files, add, del}]` · `warn` (200개 넘으면)
+- `state.done[].x` 에 더해짐: `test_add`, `gen_add`, `warn?`
+- `POST /jobs/:n/explain {fresh?}` → `{text, at, cached}` (자리 없으면 404, 모델이 답 못 하면 502). `/capture {text: "무엇이 바뀌었는지 설명해 줘", thread}` → `{parts: [], talk: {id, reply_id}, explain: {job}, thread}`, 답 말풍선은 다 되면 채워짐
+- `GET /site/blame?path=&line=(&repo=)` → `{job, engine, title, commit}` 또는 `null`
+- `POST /site/:n/revert-file {path, confirm}` → `{ok, how: site|commit|plain|backup, path, commit?}` (못 하면 409, 이 일이 안 바꾼 파일 404)
+- `GET /site/:n` 에 더해짐: `conflicts: [파일]` · `POST /site/:n/resolve {choice: mine|theirs|redo}` → `{ok, choice, result}` | `{ok, choice: "redo", job}`  (mine = 원본 쪽, theirs = 일 쪽)
+- `POST /jobs/:n/notes {at: {kind: line|text|shot, path?, line?, quote?, x?, y?}, say}` → `{ok, note, notes}` · `GET` → `{notes}` · `DELETE` → `{ok, notes: []}` · `POST /jobs/:n/notes/send` → `{ok, job, notes}` (note.state open → sent → done)
+- `POST /threads/:n/links {url, on?}` → `{ok, links}` · `GET /links?url=` → `{url, threads}` · `GET /threads/:n` 에 더해짐: `links`
+- `POST /links/issue {url, act: comment|close, job?, signal?, confirm}` → `{ok, act}`. 이슈 카드는 신호 표의 줄(`need.kind = "signal"`, acts 결과 남기기·이슈 닫기·괜찮아요)
+- 신호 소스 `github_issues` (기본 `on: false`, `do: ask`)
+
+<!-- cli-log-1211 -->
+- `GET /jobs/:n/log?from=&filter=&wait=` 은 term 의 `GET /term/job/:n` 과 같은 읽기(job_out)로 넘겨요. 답에 `alive`, `exit` 이 더해졌고, `plop logs N -f` 는 `wait=25` 로 새 줄을 기다려요.
+
+<!-- aiops-1211 -->
+## AI·모델·사용량 (aiops.py, aiops-1211)
+- `GET /models` · `POST /models/refresh` → `{models: {엔진: [{id, label, old?, custom?}]}, at}`
+  - Codex의 활성 목록과 순서는 `GET /engines?models=1`과 같은 30분 캐시를 사용한다. 조회에 실패하면 저장한 목록을 쓴다. `at`은 목록을 마지막으로 저장한 시각이다. 수동 새로 고침과 엔진 재검색은 캐시를 비우고 다시 읽는다.
+- `POST /models/custom {engine, id, on?}` → 위 꼴 + `ok` (켤 때 한 번 불러 봄, 안 되면 400 까닭, 모르는 AI 404)
+- `GET /engines/:name/diag` → `{engine, lines, text}`
+- `GET /engines/:name/run` → `{cmd, args_extra, found}` · `POST /engines/:name/run {cmd?, args_extra?}` → 같은 꼴 (검사 실패 400)
+- `POST /engines/:name/via {key, base_url?, on?}` → `{ok, via: {key, base_url} | null}` (Claude Code·Codex)
+- `GET /jobs/:n/trace` 에 더해짐: `sub: [{id, name, did, started, finished, steps, result?}]`, `ctx: {used, limit, pct} | null` · `state.jobs[].ctx` (하는 중)
+- `GET /usage/report?days=7|30|90` → `{days, total: {runs, tokens, cost}, by_day: [{day, …}], by_model: [{engine, model, …}], by_project: [{project, jobs, …}]}`
+- `GET /import/sessions` → `{sessions: [{engine, id, title, at, folder}]}` · `POST /import/session {engine: claude|codex, id}` → `{job, thread, resume}`
+
+<!-- workmore-1211 -->
+## 예약·찾기·백업·기기·공유 넓히기 (workmore.py, b3b-1211)
+- `POST /schedule` · `POST /schedule/:id` 에 더해 `{max_runs?, until?, thread?: true|줄번호|null}` → item 에 `max_runs, left, until, thread, thread_mode`
+- `GET /schedule/:id/runs` → `{id, runs: [{at, jobs, note, manual}], count, max_runs?, until?, thread?}`
+- `GET /find?where=talk|note&q=` → `{items, total, words, where, q}` · where=plop 답에 `talk`·`notes` (3개씩)
+- `POST /backup/restore {name, confirm: true}` → `{ok, name, before, restored, restart: true, say}` · `GET /backup` 의 keep 은 7
+- `GET /devices` → `{devices: [{id, kind: mac|phone|push, name, via, seen?, added?, me, can_forget}]}` · `POST /devices/:id/forget {confirm: true}` → `{ok, devices}`
+- `POST /done/:n/share {on: true, confirm: true, days?}` → `{ok, url, until, how: relay|mac, say}` · `{on: false}` → `{ok, stopped}` · `GET /s/:표` 보기 쪽
+- `GET /threads/:n/done_when` · `POST {text}` → `{thread, done_when}`
+- `GET /calendar/free?days=1..14` → `{days, hours, free: [{day, weekday, from, to, minutes}], busy}` (캘린더 연결 없으면 409)
+- `GET·POST /projects/:이름/folders {path, on?} | {url, into?}` → `{dir, dirs, all}`
+- `GET /jobs/:n/diff/img?path=&side=before|after` → 그림
+- `GET /site/log?repo=경로|프로젝트&n=` → `{repo, branch, items: [{sha, who, at, title, job?, thread?}]}`
+- `GET /issues` → `{items: [{url, repo, number, title, tags: [assigned|opened], threads}]}`
+
+<!-- reach-1211 -->
+## 원격·Mac 목록·로그인 상태 (reach.py, b3c-1211)
+- `GET /remote/:이름` · `POST {ssh?, dir?, on?, hide?}` → `{project, ssh, dir, on, hide, aliases, alias_known, forwards: [{port, remote_port, alive}]}`
+- `POST /remote/:이름/forward {port, remote_port?, on}` → 같은 꼴 (포트 틀리면 400, 이미 잇는 중 409, ssh 가 바로 끝나면 502)
+- `GET /macs` → `{macs: [{id, name, me, online, idle, running, queued?, via?}], pick, how, note?}`
+- `GET /logins?fresh=1` → `{items: [{id: gh|claude|codex|gemini|google_<kind>, name, state, say, user?, via?}], at}` (5분 묶음)
+- 바깥 꾸러미: `clients/plop.py`·`clients/plop.mjs` (submit·wait·result·follow), 예 `clients/examples/`, 설명 `docs/바깥에서-부르기.md`
+
+### 앱 설치 확인과 차례별 결과 (12월 13일)
+
+- `GET /state`의 `done[].id`는 기존 일 번호이며 `done_id`는 개별 완료 기록 번호다. 같은 일의 앞선 차례에는 이후에 작성된 보고서를 붙이지 않는다.
+- 설치 내역에 요약이 있는 차례는 `done[].summary`, `report.head`, `GET /jobs/:id`의 `job.result.summary`와 대화에 설치 확인 요약을 쓴다. `app_delivery`의 `build`, `in_at`은 해당 차례 당시 판과 설치 시각이다. 기기의 현재 버전은 별도 확인이 필요하다.
+- 설치 전의 미확인 사항은 상세 보고서의 `before_install`과 본문에 남긴다. 설치만으로 기기 시험이나 외부 배포가 끝났다는 뜻은 아니다. 원문과 파일은 유지한다.
+- `GET /status.txt`와 현황 문서는 같은 날 같은 일을 여러 번 마치면 마지막 결과 아래에 이전 결과 개수를 표시한다. 차례별 결과는 대화에 보존한다.

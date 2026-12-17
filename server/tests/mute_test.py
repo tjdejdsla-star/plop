@@ -9,7 +9,7 @@ os.environ["HUB_REPORT_GATE"] = "0"
 T = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(T))
 tmp = tempfile.mkdtemp(prefix="hub363-")
-os.makedirs(tmp + "/plop/작업실/drafts")
+os.makedirs(tmp + "/Work/_AI작업실/drafts")
 os.makedirs(tmp + "/data")
 os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_CARDS=T + "/cards-test.json",
                   HUB_CLAUDE=T + "/fake_claude.py", HUB_AGY=T + "/fake_agy.py", HUB_CODEX="/nonexistent/codex")
@@ -94,15 +94,16 @@ e = run("계속말없이 혼자 조사")
 ok(e["status"] == "failed" and "답 없이 멈췄어요" in (e["error"] or ""), (e["status"], e["error"]))
 conf["roles"]["work"] = BOTH
 
-# 7) 남은 차례는 Claude 부터
+# 7) 새 차례를 따르되 이미 실패한 계정은 건너뛴다.
 class E:
-    def __init__(self, t):
-        self.type = t
+    def __init__(self, name):
+        self.name = name
 
 
-cands = [(E("agy"), ""), (E("openai"), ""), (E("claude_code"), "opus"), (E("claude_code"), "sonnet")]
-w._claude_next(cands, 0)
-ok([c[0].type for c in cands] == ["agy", "claude_code", "claude_code", "openai"] and cands[1][1] == "opus", cands)
+cands = [(E("first"), "m1"), (E("second"), "m2")]
+fresh = [(E("first"), "m3"), (E("new"), "m4"), (E("second"), "m2")]
+w._handoff_order(cands, 0, fresh)
+ok([(e.name, m) for e, m in cands] == [("first", "m1"), ("new", "m4"), ("second", "m2")], cands)
 
 # 8) 대화: 빈 답이나 끊김이면 Claude 가 답한다
 for q in ("빈답시험 안녕", "툭끊김 안녕"):

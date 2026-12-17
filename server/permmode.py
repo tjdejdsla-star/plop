@@ -37,15 +37,18 @@ LEVELS = [
     {"id": "auto", "label": "Auto", "tag": "알아서 끝까지",
      "desc": "묻지 않고 끝까지 해요. 설치나 바깥으로 보내기처럼 조심할 일은 검토 AI 가 먼저 보고 정해요. "
              "지울 건 지우는 대신 따로 옮겨 두고, 비밀 파일은 건너뛰고, 운영 서버는 읽기만 해요. plop 의 권한 설정을 바꿀 때만 물어요.",
-     "warn": "Auto 를 켜면 plop 의 AI 가 검토 AI 가 괜찮다고 본 일(프로그램 설치, git push, Mac 설정 바꾸기, plop 밖 Claude 세션의 허용)을 묻지 않고 바로 해요. "
-             "지울 건 지우는 대신 따로 옮겨 두고, 비밀 파일과 운영 서버 고치기는 하지 않아요."},
+     "warn": "묻지 않고 끝까지 해요. 조심할 일은 검토 AI 가 먼저 봐요."},
     {"id": "super", "label": "Super", "tag": "무엇이든", "icon": "super",
-     "desc": "무엇이든 묻지 않고 해요. 지우기, 비밀 파일, 운영 서버, plop 자신의 설정까지요. 고치거나 지우기 전에 원래 파일을 사본으로 남겨 되돌릴 수 있게 해요. 직접 끌 때까지 켜져 있어요.",
-     "warn": "Super 를 켜면 plop 의 AI 가 파일 지우기, 비밀 파일 읽기, 운영 중인 서버 고치기, plop 자신의 설정과 권한 바꾸기, "
-             "\"허용 안 함\"으로 둔 일까지 묻지 않고 해요. 고치거나 지우기 전 사본과 기록은 남지만, 바깥으로 보낸 것이나 서버에서 일어난 일은 되돌릴 수 없어요. "
-             "Apple 보안 창만은 직접 눌러야 해요. 믿고 맡길 때만 켜고, 끝나면 꺼 주세요."},
+     "desc": "무엇이든 묻지 않고 해요. 지우기, 비밀 파일, 운영 서버, plop 자신의 설정까지요. 고치거나 지우기 전에 원래 파일을 사본으로 남겨 되돌릴 수 있게 해요. 바깥으로 보낸 것과 서버에서 일어난 일은 되돌릴 수 없어요. 직접 끌 때까지 켜져 있어요.",
+     "warn": "지우기와 비밀 파일까지 묻지 않고 해요. 끌 때까지 켜져 있어요."},   # 23:25 사용자 "정말 필요한 말만", 나머지는 desc
 ]
-READ_ONLY = {"id": "read", "label": "Read only", "desc": "읽고 찾기만 하고 아무것도 바꾸지 않아요. 입력창·줄·프로젝트마다 고르는 옵션이에요."}
+READ_ONLY = {"id": "read", "label": "Read only", "tag": "읽기만", "desc": "읽고 찾기만 하고 아무것도 바꾸지 않아요."}
+# Read only 는 설정 단계 줄(levels)에는 없지만 기본 단계로도 둘 수 있다(12-11 첫 실행 한 장의 권한 메뉴: Read only·Basic·Manual·Auto).
+
+# 바깥 통로(신호·대화 봇·메일·웹훅)로 들어온 부탁은 기본 단계가 더 넓어도 이 단계까지만 (대조표 317, Paseo 의 봇 권한).
+# 그 부탁·줄·일에 사람이 직접 정한 단계는 그대로 따른다. 설정 perm_outside 로 바꿈.
+OUTSIDE_SRC = ("signal", "bot", "telegram", "mail", "webhook")
+OUTSIDE_DEFAULT = "basic"
 BY_ID = {x["id"]: x for x in LEVELS + [READ_ONLY]}
 ALIAS = {"ask": "basic", "default": "basic", "normal": "basic", "custom": "manual", "yolo": "auto", "all": "auto", "every": "auto", "most": "auto",
          "work": "auto", "ultra": "super", "supermode": "super", "readonly": "read", "read only": "read", "view": "read", "plan": "read",
@@ -101,7 +104,7 @@ def stored(c=None):
     """설정에 적힌 기본 단계. 새 칸(perm_level)이 없으면 옛 값에서 읽는다."""
     c = _conf(c)
     lv = norm(c.get("perm_level"))
-    if lv and lv != "read":
+    if lv:
         return lv
     if c.get("super_mode") is True:
         return "super"
@@ -141,17 +144,30 @@ def _facts(job_id=None, job=None):
     return out
 
 
+def outside_cap(c=None):
+    c = _conf(c)
+    return norm(c.get("perm_outside")) or OUTSIDE_DEFAULT
+
+
 def of_job(job_id=None, job=None, c=None):
-    """이 일에 걸리는 단계와 까닭. → (단계, "job"|"entry"|"thread"|"project"|"engine"|"base")"""
+    """이 일에 걸리는 단계와 까닭. → (단계, "job"|"entry"|"thread"|"project"|"engine"|"base"|"outside")"""
     c = _conf(c)
     f = _facts(job_id, job)
     keys = {"job": job_id, "entry": f.get("entry"), "thread": f.get("thread"), "project": f.get("project"), "engine": f.get("engine")}
+    lv, why = None, "base"
     for _, field, name in SCOPES:
         table = c.get(field) if isinstance(c.get(field), dict) else {}
         k = keys.get(name)
         if k not in (None, "") and norm(table.get(str(k))):
-            return norm(table.get(str(k))), name
-    return stored(c), "base"
+            lv, why = norm(table.get(str(k))), name
+            break
+    if lv is None:
+        lv = stored(c)
+    if why in ("project", "engine", "base") and str(f.get("src") or "") in OUTSIDE_SRC:   # 바깥 통로로 온 부탁은 넓은 단계를 줄임
+        cap = outside_cap(c)
+        if ORDER.index(lv) > ORDER.index(cap):
+            return cap, "outside"
+    return lv, why
 
 
 @contextlib.contextmanager
@@ -207,8 +223,8 @@ def patch(data, c=None):
         raise ValueError("super_mode 는 true 또는 false 여야 해요.")
     if data.get("level") is not None:
         lv = norm(data["level"])
-        if not lv or lv == "read":
-            raise ValueError("level 은 basic, manual, auto, super(Basic·Manual·Auto·Super) 가운데 하나여야 해요. 입력창·줄·프로젝트에는 read(Read only)도 돼요.")
+        if not lv:
+            raise ValueError("level 은 read, basic, manual, auto, super(Read only·Basic·Manual·Auto·Super) 가운데 하나여야 해요.")
     elif data.get("super_mode") is True:
         lv = "super"
     elif data.get("allow_level") is not None:
@@ -264,7 +280,7 @@ def overview(c=None):
         t = c.get(field) if isinstance(c.get(field), dict) else {}
         return {k: norm(v) for k, v in t.items() if norm(v)}
     jobs, threads = table("perm_jobs"), table("perm_threads")
-    return {"level": lv, "levels": [dict(x, hint=x["tag"]) for x in LEVELS], "level_read": dict(READ_ONLY),
+    return {"level": lv, "levels": [dict(x, hint=x["tag"]) for x in LEVELS], "level_read": dict(READ_ONLY, hint=READ_ONLY["tag"]), "level_outside": outside_cap(c),
             "manual_groups": [dict(g) for g in GROUPS], "mode_labels": dict(MODE_LABELS),
             "level_projects": table("perm_projects"), "level_threads": threads, "level_engines": table("perm_engines"),
             "level_jobs": jobs, "level_entries": table("perm_entries"),

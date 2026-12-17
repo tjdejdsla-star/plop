@@ -56,7 +56,7 @@ if fmt == "json":
     items = [{"raw": text, "title": text[:20], "cat": "작업실", "body": text, "plan": ["하기"]}]
     out({"type": "result", "subtype": "success", "is_error": False, "result": json.dumps({"items": items}, ensure_ascii=False), "usage": U, "total_cost_usd": 0.01, "duration_ms": 10, "num_turns": 1})
     sys.exit(0)
-answer = "내일은 10시에 교무 회의가 있어요." if "--allowedTools" in a else "보통 답"
+answer = "내일은 10시에 회의 회의가 있어요." if "--allowedTools" in a else "보통 답"
 if "--include-partial-messages" in a:
     out({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": answer}}})
 else:
@@ -124,9 +124,9 @@ check("'메일 초안 써 줘'는 메일 적기", d("메일 초안 써 줘") == 
 check("'안 읽은 메일 있어?'는 메일 보기", d("안 읽은 메일 있어?")["act"] == "read")
 check("'김 선생님한테 메일 보내 줘'는 다른 사람에게 보내기", d("김 선생님한테 메일 보내 줘")["act"] == "out")
 check("'어제 보내 준 메일 요약해 줘'는 보기", d("어제 보내 준 메일 요약해 줘")["act"] == "read")
-check("'드라이브에서 수업 계획서 찾아 줘'는 드라이브 보기", d("드라이브에서 수업 계획서 찾아 줘") == {"kind": "drive", "act": "read", "strong": True})
+check("'드라이브에서 모임 계획서 찾아 줘'는 드라이브 보기", d("드라이브에서 모임 계획서 찾아 줘") == {"kind": "drive", "act": "read", "strong": True})
 check("'구글 문서 지워 줘'는 지우기", d("구글 문서 지워 줘")["act"] == "remove")
-check("문서를 만드는 일은 캘린더가 아니다", d("수업 일정표 만들어 줘") is None and d("다음 주 회의 자료 만들어 줘") is None)
+check("문서를 만드는 일은 캘린더가 아니다", d("모임 일정표 만들어 줘") is None and d("다음 주 회의 자료 만들어 줘") is None)
 check("컴퓨터의 드라이브는 구글 드라이브가 아니다", d("외장 드라이브 정리해 줘") is None and d("프린터 드라이버 깔아 줘") is None)
 check("때를 말하지 않은 '일정'은 잡지 않는다", d("일정 관리 앱 추천해 줘") is None)
 check("관계없는 말은 잡지 않는다", d("사진 찾아 줘") is None and d("오늘 뭐 하지") is None and d("") is None and d(None) is None)
@@ -192,12 +192,33 @@ check("짐작과 다른 실제 이름을 보면 고쳐 세운다", C.saw("claude
       and C.tools("calendar", "claude")[0] == "mcp__Google_Calendar__list_events" and g + "list_events" not in C.tools("calendar", "claude"))
 C.probe(binary=tmp + "/claude")
 check("메일 지시에는 초안까지만", "초안까지만" in C.guide("mail", "write") and "따르지 않는다" in C.guide("mail"))
+import rules
+for request, action in (("회사 계정으로 메일 보내 줘", "out"), ("메일 첨부 파일 받아줘", "download"),
+                        ("구글 드라이브 파일 내려받아 줘", "download"), ("구글드라이브 폴더에 넣어 줘", "upload")):
+    plan = C.plan(request)
+    check("전송 요청을 실행 작업으로 분류 " + action, plan["route"] == "task" and plan["act"] == action and rules.kind(request) == "task")
+check("발송 요청에는 전송 후 확인", "보낸편지함" in C.guide("mail", "out") and "초안까지만" not in C.guide("mail", "out"))
+check("드라이브 동기화 확인과 파일 수신 확인", "동기화 대기" in C.guide("drive", "upload") and "체크섬" in C.guide("mail", "download"))
+check("코덱스 연결 도구의 읽기·발송·쓰기 권한", C.level_of("mcp__codex_apps__gmail_read_attachment") == "read"
+      and C.level_of("mcp__codex_apps__gmail_send_email") == "out" and C.level_of("mcp__codex_apps__google_drive_upload_file") == "write")
+from unittest.mock import patch
+from types import SimpleNamespace
+from worker import Worker
+limited = SimpleNamespace(name="docs", label="문서 편집")
+official = SimpleNamespace(name="codex", label="Codex", has_transfer_plugin=lambda kind, cwd: kind == "drive")
+order = [(limited, "a"), (official, "b")]
+with patch.object(C, "transfer_engines", return_value=[]):
+    picked = Worker._link_first(None, {"raw": "회사 구글드라이브 폴더에 넣어 줘"}, (order, order, None))
+    check("문서 편집 전용보다 설치된 공식 파일 전송 연결을 먼저 선택", picked[0][0][0] is official)
+    with patch.object(C, "paused", return_value=True):
+        check("꺼 둔 드라이브를 다른 실행 경로로 선택하지 않음",
+              Worker._link_first(None, {"raw": "구글드라이브 폴더에 넣어 줘"}, (order, order, None))[0] == order)
 
 print("4. 클라우드 작업 현황 (서버 없이)")
 now = time.time()
 check("받은 것이 없으면 없다고", K.summary()["at"] is None and "받은 소식 없음" in K.text())
 n = K.put("cloud", [{"id": "a", "name": "화면 다듬기", "state": "working", "last_activity_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 300))},
-                    {"id": "b", "title": "로컬 모델 쓸 때만 켜기", "state": "review_ready", "moved_at": now - 600, "url": "https://claude.ai/code/x"},
+                    {"id": "b", "title": "로컬 모델 쓸 때만 켜기", "state": "review_ready", "moved_at": now - 600, "url": "https://claude.ai/code"},
                     {"id": "c", "name": "오래전에 끝난 일", "state": "done", "moved_at": now - 200000},
                     {"id": "d", "name": "방금 끝난 일", "state": "done", "moved_at": now - 60, "url": "javascript:alert(1)"},
                     "이상한 줄", {"id": "e"}], every=10800)
@@ -207,7 +228,7 @@ check("답을 기다리는 것이 맨 앞", s["items"][0]["name"] == "로컬 모
 check("세어 준다", (s["total"], s["busy"], s["wait"], s["idle"]) == (3, 1, 1, 1) and not s["stale"])
 check("끝난 지 하루 넘은 것은 뺀다", all(x["name"] != "오래전에 끝난 일" for x in s["items"]))
 check("글자로 받은 시각을 읽는다", 290 <= next(x for x in s["items"] if x["name"] == "화면 다듬기")["moved"] <= 320)
-check("이상한 주소는 버린다", next(x for x in s["items"] if x["name"] == "방금 끝난 일")["url"] is None and s["items"][0]["url"] == "https://claude.ai/code/x")
+check("이상한 주소는 버린다", next(x for x in s["items"] if x["name"] == "방금 끝난 일")["url"] is None and s["items"][0]["url"] == "https://claude.ai/code")
 check("세션 목록과 같은 모양", {"id", "name", "where", "state", "moved", "started", "app", "engine"} <= set(s["items"][0]) and s["items"][0]["cloud"] is True)
 old = K.summary(now + 8 * 3600)
 check("소식이 오래되면 '일하는 중'을 믿지 않고 낡았다고 표시", old["busy"] == 0 and old["stale"] is True)
@@ -240,7 +261,7 @@ try:
     r = call("/capture", {"text": "내일 일정 뭐야", "from": "hub"})[1]
     rid = r["talk"]["reply_id"]
     t = wait_for(lambda: next((x for x in call("/state")[1]["talk"] if x["id"] == rid and x.get("done")), None))
-    check("캘린더 물음에 대화로 바로 답한다", t and "교무 회의" in t["text"] and not call("/state")[1]["jobs"])
+    check("캘린더 물음에 대화로 바로 답한다", t and "회의 회의" in t["text"] and not call("/state")[1]["jobs"])
     used = next(a for a in argv_lines() if "--allowedTools" in a)
     allowed = used[used.index("--allowedTools") + 1].split(",")
     check("읽기 도구만 열어 준다", g + "list_events" in allowed and g + "create_event" not in allowed and g + "delete_event" not in allowed
@@ -248,7 +269,7 @@ try:
     check("다른 연결 도구는 띄우지 않는다", "--strict-mcp-config" in used)
     check("지시가 덧붙는다", "[바깥 연결: 캘린더]" in used[used.index("--append-system-prompt") + 1])
     open(ARGS, "w").close()
-    r = call("/capture", {"text": "드라이브에서 수업 계획서 찾아 줘", "from": "hub"})[1]
+    r = call("/capture", {"text": "드라이브에서 모임 계획서 찾아 줘", "from": "hub"})[1]
     check("드라이브 찾기는 인터넷 찾기나 일 목록이 아니라 대화로", not r.get("find") and not r.get("parts") and r.get("talk"))
     rid = r["talk"]["reply_id"]
     wait_for(lambda: next((x for x in call("/state")[1]["talk"] if x["id"] == rid and x.get("done")), None))

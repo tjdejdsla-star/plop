@@ -146,7 +146,46 @@ def _usage_jumped(old_wins, new_wins):
     return False
 
 
+
+# use2-1211(397) 사용량 읽기 꼴: 프로그램 종류 → fn(eng, prev, force_account) → {"windows", "plan"?, "account"?}
+SOURCES = {}
+READ_KEY = "usage_read"   # kv {"off": bool} (399)
+
+
+def _ask_cmd(eng, prev=None, force_account=False):
+    """붙인 AI 설정에 usage_cmd 가 있으면 그 명령의 JSON {"windows": [{name, pct, reset?, group?}], "plan"?} 을 읽는다."""
+    cmd = (eng.conf or {}).get("usage_cmd")
+    cmd = cmd.split() if isinstance(cmd, str) else list(cmd or [])
+    if not cmd:
+        return {}
+    r = subprocess.run([str(x) for x in cmd[:12]], capture_output=True, timeout=20, stdin=subprocess.DEVNULL)
+    d = json.loads(r.stdout.decode("utf-8", "replace") or "{}")
+    wins = [_win(str(w.get("name") or "한도")[:20], w["pct"], _ts(w.get("reset")), str(w.get("group") or "")[:20])
+            for w in (d.get("windows") or []) if isinstance(w, dict) and _num(w.get("pct")) is not None]
+    out = {"windows": wins}
+    if d.get("plan"):
+        out["plan"] = str(d["plan"])[:40]
+    return out
+
+
+def _reads(eng):
+    return eng.type in ("agy", "codex", "claude_code") or eng.type in SOURCES or bool((eng.conf or {}).get("usage_cmd"))
+
+
+def read_off(store):
+    return bool((store.get(READ_KEY, None) or {}).get("off")) if store else False
+
+
+def set_read(store, on):
+    store.set(READ_KEY, {"off": not on, "at": time.time()})
+    store.changed()
+    return not read_off(store)
+
+
 def _ask(eng, prev=None, force_account=False):
+    fn = SOURCES.get(eng.type) or (_ask_cmd if (eng.conf or {}).get("usage_cmd") else None)   # use2-1211(397)
+    if fn:
+        return fn(eng, prev, force_account)
     if eng.type == "agy":
         data = _run(eng, "usage", "--json")
         wins = parse_agy(data)
@@ -196,6 +235,8 @@ def claude_usage_text(eng):
 def refresh(store, force_account=False):
     """프로그램마다 한 번씩 물어 적어 둔다. 실패한 것은 옛값을 그대로 둔다(오래되면 est).
     force_account=True 이면 agy 계정도 가상 터미널로 강제 확인한다."""
+    if read_off(store):   # use2-1211(399) 사용량 읽기를 꺼 두면 묻지 않음(한도 예측·분배는 어림으로)
+        return
     if force_account:
         _force_pending.set()
     if not _busy.acquire(blocking=False):
@@ -210,7 +251,7 @@ def refresh(store, force_account=False):
             new = dict(old)
             for name in engines.confs():
                 eng = engines.get(name)
-                if not eng or _kind(eng) != "sub" or eng.type not in ("agy", "codex", "claude_code") or not eng.available():
+                if not eng or _kind(eng) != "sub" or not _reads(eng) or not eng.available():   # use2-1211(397)
                     continue
                 try:
                     got = _ask(eng, prev=old.get(name), force_account=want_force)
@@ -233,6 +274,11 @@ def refresh(store, force_account=False):
                     except Exception as _oops_e:
                         oops.note(_oops_e)
             store.set(KV, new)
+            try:   # use2-1211(398) 선불 키의 남은 돈(6시간에 한 번)
+                import keylend
+                keylend.refresh_balances()
+            except Exception as _oops_e:
+                oops.note(_oops_e)
             def shown(d):
                 return {k: {x: y for x, y in v.items() if x != "at"} for k, v in d.items()}
             if shown(new) != shown(old):
@@ -299,7 +345,7 @@ def _live(wins, now):
 def public(store, usage, month0, wk0):
     """state.usage.plans. usage.build 가 만든 것(Claude 한도, enginesWeek)에 프로그램들이 알려 준 것을 얹는다."""
     now = time.time()
-    if ON and now - _last["at"] > EVERY:
+    if ON and now - _last["at"] > EVERY and not read_off(store):   # use2-1211(399)
         threading.Thread(target=refresh, args=(store,), daemon=True).start()
     seen, week, out = store.get(KV) or {}, usage.get("enginesWeek") or {}, []
     for name in engines.confs():

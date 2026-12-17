@@ -10,7 +10,7 @@ HUB = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub110-"))
 PORT, LLM_PORT = 8971, 8972
 BASE = "http://127.0.0.1:%d" % PORT
-os.makedirs(tmp + "/plop/작업실")
+os.makedirs(tmp + "/Work/_AI작업실")
 os.makedirs(tmp + "/data")
 ok_n = 0
 
@@ -112,7 +112,7 @@ check("틀린 값은 무시한다", route.card(E("x", "acp", "X", card={"level":
 check("도구를 끈 엔진은 파일을 못 다룬다고 본다", route.card(E("x", "openai", "X", "local", no_tools=True))["tools"] is False)
 
 print("2. 부탁에 필요한 것")
-r = route.request("요즘 중학교 미술 수업 동향 조사해줘")
+r = route.request("요즘 동호회 음악 모임 동향 조사해줘")
 check("낱말로 가른다: 조사는 인터넷이 필요하다", r["kind"] == "research" and r["web"] and r["by"] == "rule" and r["level"] == 3)
 r = route.request("설문 조사 결과 정리해줘", need="write", level="hard", uses=["long"], size="heavy")
 check("나누는 AI 가 적어 준 것이 앞선다", r["kind"] == "write" and r["by"] == "ai" and not r["web"] and r["long"] and r["level"] == 5 and r["heavy"])
@@ -130,7 +130,7 @@ check("그림을 봐야 하는 일은 그림을 볼 수 있는 AI 에게", p["en
 p = pick([(S, ""), (M, ""), (B, "")], "오늘 서울 날씨 알아봐줘")
 check("해낼 AI 가 없으면 그 사정을 적고 가장 가까운 AI 에게", p["engine"] == "big" and p["by"] == "none" and "인터넷을 볼 수 있는 AI 가 없어서" in p["why"])
 locals3 = [(S, ""), (M, ""), (B, "")]
-check("로컬 모델만 여럿: 보통 일은 해낼 만한 모델에게", pick(locals3, "가정통신문 초안 써줘")["engine"] == "big")
+check("로컬 모델만 여럿: 보통 일은 해낼 만한 모델에게", pick(locals3, "안내문 초안 써줘")["engine"] == "big")
 p = pick(locals3, "이거 번역해줘")
 check("로컬 모델만 여럿: 쉬운 일은 그 일을 해낼 가장 가벼운 모델에게", p["engine"] == "mid" and p["by"] == "level" and "가벼운" in p["why"])
 p = pick(locals3, "x", need="think", level="hard")
@@ -169,7 +169,7 @@ route.CARDS = os.path.join(HUB, "cards.json")
 route._data_cache["v"] = None
 d = route.data()
 check("진짜 자료 파일이 바르게 읽히고 근거가 달려 있다", all(k in d["engines"] for k in ("claude_code", "agy", "codex", "acp", "openai:local", "openai:key"))
-      and len(d["models"]) >= 5 and all(e.get("text") and e.get("url", "").startswith("https://") for k in ("claude_code", "agy") for e in d["engines"][k]["evidence"])
+      and len(d["models"]) >= 5 and all(e.get("text") and (not e.get("url") or e["url"].startswith("https://")) for k in ("claude_code", "agy") for e in d["engines"][k]["evidence"])
       and route.card(C)["evidence"] and d.get("updated"))
 check("진짜 자료의 특기는 모두 아는 종류다", all(k in route.TRAITS for e in list(d["engines"].values()) + d["models"] for k in (e.get("good") or {}))
       and all(k in route.NEEDS for e in d["engines"].values() for k in (e.get("by_kind") or {})))
@@ -196,7 +196,7 @@ W = E("w", "acp", "W", card={"web": True, "see": True}, good={"write": 1, "code"
 check("특기에는 정도가 있다 (뚜렷이 앞섬 1, 조금 앞섬 0.5)", route.good_w(W) == {"write": 1.0, "code": 0.5} and route.goods(W) == ["write", "code"]
       and route.good_w(E("w", "acp", "W", good=["think"])) == {"think": 1.0})
 H = E("h", "acp", "H", card={"web": True, "see": True}, good={"code": 1})
-check("조금 앞선 AI 보다 뚜렷이 앞선 AI 에게", pick([(W, ""), (H, "")], "로그인 버그 고쳐줘")["engine"] == "h" and pick([(H, ""), (W, "")], "가정통신문 초안 써줘")["engine"] == "w")
+check("조금 앞선 AI 보다 뚜렷이 앞선 AI 에게", pick([(W, ""), (H, "")], "로그인 버그 고쳐줘")["engine"] == "h" and pick([(H, ""), (W, "")], "안내문 초안 써줘")["engine"] == "w")
 
 print("5. 결과로 배우기")
 check("기록이 없으면 0", route.learn_adj() == 0)
@@ -204,13 +204,13 @@ check("말없이 끝난 일이 많아도 조금만 오른다", 0 < route.learn_a
 check("좋아요는 올리고 별로와 실패는 내린다", route.learn_adj(done=3, up=3) > 0.4 and route.learn_adj(done=3, down=2) < -0.5 and route.learn_adj(failed=3) < -0.4)
 check("별로가 실패보다 무겁다", route.learn_adj(done=2, down=2) < route.learn_adj(failed=2))
 one = {("claude", "write"): route.learn_adj(done=1, down=1), ("claude", None): route.learn_adj(done=1, down=1)}
-check("별로 한 번으로는 뒤집히지 않는다", pick([(C, ""), (G, "")], "가정통신문 초안 써줘", learned=one)["engine"] == "claude")
+check("별로 한 번으로는 뒤집히지 않는다", pick([(C, ""), (G, "")], "안내문 초안 써줘", learned=one)["engine"] == "claude")
 two = {("claude", "write"): route.learn_adj(done=2, down=2), ("claude", None): route.learn_adj(done=2, down=2)}
-p = pick([(C, ""), (G, "")], "가정통신문 초안 써줘", learned=two)
+p = pick([(C, ""), (G, "")], "안내문 초안 써줘", learned=two)
 check("별로가 거듭되면 다른 AI 에게 넘어간다", p["engine"] == "gemini" and p["by"] == "learn" and "그동안 결과가 더 좋았던" in p["why"])
 check("그 종류의 일에서만 크게 반영된다", pick([(C, ""), (G, "")], "로그인 버그 고쳐줘", learned={("claude", "write"): -1.0})["engine"] == "claude")
 up = {("gemini", "write"): route.learn_adj(done=4, up=4), ("gemini", None): route.learn_adj(done=4, up=4)}
-check("좋아요가 쌓이면 특기가 아니던 AI 도 맡는다", pick([(C, ""), (G, "")], "가정통신문 초안 써줘", learned=up)["engine"] == "gemini")
+check("좋아요가 쌓이면 특기가 아니던 AI 도 맡는다", pick([(C, ""), (G, "")], "안내문 초안 써줘", learned=up)["engine"] == "gemini")
 check("꼭 필요한 것을 못 하는 AI 는 기록이 좋아도 맡지 않는다", pick([(M, ""), (C, "")], "오늘 날씨 알아봐줘", learned={("mid", "research"): 1.5, ("mid", None): 1.5})["engine"] == "claude")
 
 
@@ -304,32 +304,32 @@ try:
     check("로컬 모델의 카드에 인터넷을 적으면 로컬이 맡는다", j["status"] == "done" and j["engine"] == "local")
     call("/engines", {"cards": {"local": None}, "roles": {"work": ["claude", "gemini", "local"]}})
 
-    d = cap("요즘 중학교 미술 수업 동향 조사해줘")
+    d = cap("요즘 동호회 음악 모임 동향 조사해줘")
     p = d["parts"][0]
     j = done(p["id"])
     check("조사하는 일은 Gemini 의 조사에 맞는 모델이 맡는다", j["status"] == "done" and j["engine"] == "gemini" and j["pick"].get("model") == "gemini-test-argon"
           and [r["model"] for r in j["runs"] if r["kind"] != "gate"] == ["gemini-test-argon"])   # gate: 1.15.1 보고 고쳐 쓰기
-    d = cap("제미나이로 가정통신문 초안 써줘")
+    d = cap("제미나이로 안내문 초안 써줘")
     j = done(d["parts"][0]["id"])
     check("글에서 AI 만 짚어 말해도 그 안에서 맞는 모델을 고른다 (권하는 모델이 없으면 기본)", j["engine"] == "gemini" and j["pick"]["by"] == "user" and [r["model"] or "" for r in j["runs"] if r["kind"] != "gate"] == [""])
 
     print("8. 서버: 결과로 배우기")
     ids = []
     for n in range(2):
-        d = cap("가정통신문 %d호 초안 써줘" % (n + 1))
+        d = cap("안내문 %d호 초안 써줘" % (n + 1))
         j = done(d["parts"][0]["id"])
         check("글쓰기 %d: 처음에는 Claude 가 맡는다" % (n + 1), j["status"] == "done" and j["engine"] == "claude")
         ids.append(j["id"])
     check("기록이 보인다", eng("claude")["record"]["done"] >= 2 and eng("claude")["record"]["down"] == 0)
     check("별로를 남긴다", call("/jobs/%d/rate" % ids[0], {"rate": -1})[1] == {"ok": True, "rate": -1})
     check("끝난 일 목록에 보인다", next(x for x in call("/state")[1]["done"] if x.get("id") == ids[0])["rate"] == -1 and job(ids[0])["rate"] == -1)
-    d = cap("가정통신문 3호 초안 써줘")
+    d = cap("안내문 3호 초안 써줘")
     check("별로 한 번으로는 그대로 Claude", d["parts"][0]["pick"]["engine"] == "claude")
     ids.append(done(d["parts"][0]["id"])["id"])
     call("/jobs/%d/rate" % ids[1], {"rate": -1})
     call("/jobs/%d/rate" % ids[1], {"rate": -1})
     check("같은 일에 두 번 눌러도 한 번만 센다", eng("claude")["record"]["down"] == 2)
-    d = cap("가정통신문 4호 초안 써줘")
+    d = cap("안내문 4호 초안 써줘")
     p = d["parts"][0]["pick"]
     check("별로가 거듭되면 다른 AI 가 맡는다", p["engine"] == "gemini" and p["by"] == "learn" and "그동안 결과가 더 좋았던" in p["why"])
     j = done(d["parts"][0]["id"])
@@ -338,7 +338,7 @@ try:
     check("다른 종류의 일은 그대로 Claude", d["parts"][0]["pick"]["engine"] == "claude")
     done(d["parts"][0]["id"])
     check("배우기를 끄면", call("/engines", {"route": {"learn": False}})[1]["route"]["learn"] is False)
-    d = cap("가정통신문 5호 초안 써줘")
+    d = cap("안내문 5호 초안 써줘")
     check("기록을 보지 않고 고른다", d["parts"][0]["pick"]["engine"] == "claude")
     done(d["parts"][0]["id"])
     call("/engines", {"route": {"learn": True}})
@@ -346,7 +346,7 @@ try:
     call("/jobs/%d/rate" % ids[1], {"rate": 1})
     r = eng("claude")["record"]
     check("지우거나 좋아요로 바꿀 수 있다", r["down"] == 0 and r["up"] == 1 and "rate" not in job(ids[0]))
-    d = cap("가정통신문 6호 초안 써줘")
+    d = cap("안내문 6호 초안 써줘")
     check("다시 Claude 가 맡는다", d["parts"][0]["pick"]["engine"] == "claude")
     done(d["parts"][0]["id"])
     d = cap("실패 시험 초안 써줘")

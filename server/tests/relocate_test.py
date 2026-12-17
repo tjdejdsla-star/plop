@@ -19,11 +19,12 @@ env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(P
            HUB_SELF_RESTART="0", HUB_SESSIONS_DIR=tmp + "/sessions", HUB_RAM_GATE="0", HUB_PROBE="0", FAKE_SLOW="1")
 env.pop("HUB_PARALLEL", None)
 env.pop("HUB_FEEDBACK_MODE", None)
-for d in (WORK + "/작업실", tmp + "/data", tmp + "/sessions"):
+for d in (WORK + "/_AI작업실", tmp + "/data", tmp + "/sessions"):
     os.makedirs(d)
 with open(tmp + "/data/config.json", "w") as f:
     json.dump({"route": {"missions": "off", "council": "off"}, "ram_max_wait_min": 0, "parallel": 2, "sian": {"auto": False},
-               "quick": False, "dispatch": {"sweep_sec": 2, "oneoff": "keep"}}, f)
+               "quick": False, "dispatch": {"sweep_sec": 2, "oneoff": "keep"},
+               "talk_warm": False}, f)   # tests-1210 가짜는 표준 입력을 끝까지 읽어서 켜 둔 Claude(talkfast)를 못 흉내 낸다. 기다리다 한 번 더 부르면 안내가 두 번 찍혔다
 with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nprintf "%%s\\n----\\n" "$*" >> "%s/args.log"\ntee -a "%s/args.log" | "%s" "%s/fake_relocate.py" "$@"\n' % (tmp, tmp, sys.executable, HERE))
 os.chmod(tmp + "/claude", 0o755)

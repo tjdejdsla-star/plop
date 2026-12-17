@@ -1,0 +1,45 @@
+.dr .session-link {
+  background:var(--pick);color:var(--ink);padding:0 14px;min-height:36px;border-radius:24px;
+  font-size:var(--t-sub);font-weight:550;letter-spacing:-.01em;white-space:nowrap;
+}
+.dr .session-link[hidden],#composer-dialog [hidden]{display:none}
+#composer-dialog{pointer-events:auto;
+  width:min(410px,100vw - 28px);max-height:calc(100dvh - 36px);padding:24px;border:none;
+  margin:auto;border-radius:22px;background:var(--paper);color:var(--ink);box-shadow:var(--pop);
+  overflow:auto;overscroll-behavior:contain;
+}
+#composer-dialog[open]{display:flex;flex-direction:column}
+#composer-dialog::backdrop{pointer-events:auto;background:#0005;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+#composer-dialog h2{font-size:var(--t-h);font-weight:650;margin:0}
+#composer-dialog p{font-size:var(--t-row);line-height:1.6;color:var(--ink2);margin:8px 0 0;word-break:keep-all}
+#composer-dialog .composer-list:not(:empty){margin-top:16px;overflow:auto;min-height:64px;overscroll-behavior:contain}
+#composer-dialog .composer-list>*{
+  display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;text-align:left;
+  padding:12px 14px;background:var(--pick);border-radius:14px;
+}
+#composer-dialog .composer-list>*+*{margin-top:6px}
+#composer-dialog .composer-list span{min-width:0}
+#composer-dialog .composer-list svg{flex:none;width:16px;height:16px;rotate:-90deg;stroke-width:2;color:var(--ink2)}
+#composer-dialog strong,#composer-dialog small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.5}
+#composer-dialog strong em{float:right;font-size:var(--t-sub);font-style:normal;color:var(--ink2);font-weight:450;margin-left:6px}
+#composer-dialog strong{font-size:var(--t-row);font-weight:550}
+#composer-dialog small{margin-top:2px;font-size:var(--t-sub);color:var(--ink2)}
+#composer-dialog footer{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+#composer-dialog footer button{font-size:var(--t-row);min-height:38px;border-radius:24px;padding:0 16px;background:var(--pick)}
+#composer-dialog button.apply-web{background:var(--ink);color:var(--paper)}
+#composer-dialog button:disabled{opacity:.45;cursor:default}
+#composer-dialog button:focus-visible{outline:2px solid var(--ink);outline-offset:-3px}
+#composer-dialog .apply-web:focus-visible{outline-color:var(--paper)}
+@media(hover:hover){
+  #composer-dialog button:enabled:hover,.dr .session-link:hover{filter:brightness(.94)}
+  #composer-dialog .composer-list button:hover,.dr .session-link:hover{background:color-mix(in srgb,var(--ink) 11%,transparent)}
+}
+@media(max-width:600px),(pointer:coarse){
+  #composer-dialog{padding:20px}
+  .dr .session-link,#composer-dialog footer button{min-height:44px}
+}
+@media(prefers-reduced-transparency:reduce){#composer-dialog::backdrop{backdrop-filter:none;-webkit-backdrop-filter:none;background:#0008}}
+@media(prefers-reduced-motion:no-preference){
+  #composer-dialog[open]{animation:composer-enter .18s cubic-bezier(.2,.8,.2,1)}
+  @keyframes composer-enter{from{opacity:0;transform:translateY(6px) scale(.985)}}
+}

@@ -1,7 +1,7 @@
 {
   "owner": {"name": "홍길동", "about": "하는 일이나 알아 둘 점 한 줄"},
   "work_dir": "~/Work",
-  "workshop": "작업실",
+  "workshop": "_AI작업실",
   "guide_file": "CLAUDE.md",
   "default_cat": "작업실",
   "cats": [

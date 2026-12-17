@@ -10,7 +10,7 @@ tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub111-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
-os.makedirs(tmp + "/plop/작업실")
+os.makedirs(tmp + "/Work/_AI작업실")
 os.makedirs(tmp + "/data")
 ok_n = 0
 
@@ -39,6 +39,7 @@ CFG = {
     "roles": {"plan": ["claude:sonnet"], "talk": ["gemini", "claude:sonnet"], "work": ["gemini", "claude"]},
     "permissions": {"write_shop": "allow", "write_work": "allow"},
 }
+CFG["brief"] = {"on": False}   # tests-1210 시작 전 브리프(brief-523)가 "프로그램 만들기" 일을 카드 답까지 세워 두던 것
 json.dump(CFG, open(tmp + "/data/config.json", "w"), ensure_ascii=False)
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), PYTHONDONTWRITEBYTECODE="1",
            FAKE_PLAN_DELAY="0.2", FAKE_SLOW="4")
@@ -244,7 +245,7 @@ try:
     check("다시 하기", call("/jobs/%d/retry" % pid, {})[0] == 200)
     j = done(pid, states=("done",))
     check("멈춘 미션만 다시 해서 끝난다", j is not None and j["status"] == "done" and all(m["s"] == "d" for m in j["missions"]))
-    again = [len([r for r in j["runs"] if r["job_id"] == m["id"]]) for m in j["missions"]]
+    again = [len([r for r in j["runs"] if r["job_id"] == m["id"] and r["kind"] != "gate"]) for m in j["missions"]]   # tests-1210 끝맺음 문지기(gate) 차례는 일을 다시 한 것이 아니다
     check("끝난 미션은 다시 하지 않는다", sorted(again) == [1, 1, 1, 2])
 
     print("9. 프로젝트 그만두기")

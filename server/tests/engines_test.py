@@ -13,7 +13,7 @@ tmp = _real + "-link"  # macOS 의 /tmp → /private/tmp 처럼, 바로가기를
 os.symlink(_real, tmp)
 PORT, LLM_PORT, HOOK_PORT = 8921, 8922, 8923
 BASE = "http://127.0.0.1:%d" % PORT
-os.makedirs(tmp + "/plop/작업실")
+os.makedirs(tmp + "/Work/_AI작업실")
 os.makedirs(tmp + "/Work/운영서버")
 os.makedirs(tmp + "/data")
 open(tmp + "/Work/CLAUDE.md", "w").write("규칙 파일\n")
@@ -72,7 +72,7 @@ class LLMHandler(BaseHTTPRequestHandler):
                 chunk({"content": t[i:i + 6]}); time.sleep(0.02)
 
         jid = (re.search(r"플롭-(\d+)-", allm) or [None, "x"])[1]
-        fn = "작업실/drafts/플롭-%s-로컬.md" % jid
+        fn = "_AI작업실/drafts/플롭-%s-로컬.md" % jid
         if "받은 글:" in allm and not tools:
             src = msgs[-1]["content"].split("<<<")[-1].split(">>>")[0].strip()
             items = [{"raw": p.strip(), "title": "로컬이 다듬은 " + p.strip()[:8], "cat": "작업실", "body": p.strip(), "plan": ["읽기", "만들기"], "size": "light"}
@@ -88,9 +88,9 @@ class LLMHandler(BaseHTTPRequestHandler):
             elif n == 2:
                 call("write_file", {"path": fn, "content": "로컬 결과\n"})
             elif n == 3:
-                call("run_command", {"command": "ls 작업실/drafts", "description": "결과 폴더 보기"})
+                call("run_command", {"command": "ls _AI작업실/drafts", "description": "결과 폴더 보기"})
             elif n == 4:
-                call("run_command", {"command": "rm -rf 작업실/drafts", "description": "지우기"})
+                call("run_command", {"command": "rm -rf _AI작업실/drafts", "description": "지우기"})
             elif n == 5:
                 call("write_file", {"path": "운영서버/x.txt", "content": "x"})
             elif n == 6:
@@ -225,7 +225,7 @@ try:
     check("비밀 파일은 읽지 않는다: " + tr[1], "비밀 파일" in tr[1])
     check("작업실 안 쓰기는 묻지 않고 된다", tr[2].startswith("저장했습니다"))
     check("읽기만 하는 명령은 카드 없이 된다", "로컬.md" in tr[3] and any(n["t"].startswith("자동 허용") for n in j["notes"]))
-    check("지우는 명령은 실행하지 않는다: " + tr[4][:30], "쓸 수 없습니다" in tr[4] and os.path.isdir(tmp + "/plop/작업실/drafts"))
+    check("지우는 명령은 실행하지 않는다: " + tr[4][:30], "쓸 수 없습니다" in tr[4] and os.path.isdir(tmp + "/Work/_AI작업실/drafts"))
     check("금지 폴더에는 쓰지 않는다", "쓸 수 없습니다" in tr[5] and not os.path.exists(tmp + "/Work/운영서버/x.txt"))
     check("거절한 말이 모델에게 전해진다", "올리지 마" in tr[6])
     c, d = call("/capture", {"text": "아까 그거 이어서 말해줘?", "mode": "ask"})
@@ -239,7 +239,7 @@ try:
     e = roles(plan=["gemini"], talk=["gemini"], work=["gemini"])
     check("화면에서 엔진 순서를 바꿀 수 있다", e["roles"]["work"][0]["engine"] == "gemini")
     check("바꾼 것이 설정 파일에 남는다", json.load(open(tmp + "/data/config.json"))["roles"]["work"] == ["gemini"])
-    c, d = call("/capture", {"text": "수업 자료 정리해줘"})
+    c, d = call("/capture", {"text": "모임 자료 정리해줘"})
     j = job_done(d["parts"][0]["id"])
     check("Gemini 가 나누고 처리한다: %s / %s" % (j["title"], j["result"]["summary"]), j["title"].startswith("제미나이가 다듬은") and j["result"]["summary"] == "제미나이가 처리했어요" and j["engine"] == "gemini")
     c, d = call("/capture", {"text": "안녕"})
@@ -278,7 +278,7 @@ try:
     json.dump(cfg, open(tmp + "/data/config.json", "w"), ensure_ascii=False)
     wait_for(lambda: any(x["name"] == "acpbot" and x["ok"] for x in call("/engines")[1]["engines"]), 8)
     roles(talk=["acpbot"], work=["acpbot"])
-    c, d = call("/capture", {"text": "수업 계획 정리해줘", "mode": "task"})
+    c, d = call("/capture", {"text": "모임 계획 정리해줘", "mode": "task"})
     j = job_done(d["parts"][0]["id"])
     check("ACP 를 아는 다른 프로그램도 설정 한 줄로 붙는다: %s" % j.get("engine"), j["status"] == "done" and j["engine"] == "acpbot" and j["plan"][0]["who"] == "ACP봇")
     roles(plan=["codex"], talk=["codex"], work=["codex"])
@@ -323,14 +323,14 @@ try:
     print("4. 메신저 (에이전트가 보내고, 플롭에서 답하기)")
     sys.path.insert(0, HUB + "/clients")
     import hubmsg
-    hubmsg.configure(url=BASE, agent="classroom", label="업무 에이전트")
+    hubmsg.configure(url=BASE, agent="meeting", label="회의에이전트")
     os.environ.pop("PYTEST_CURRENT_TEST", None)
-    check("에이전트가 알림을 보낸다", hubmsg.send("주간 회의 자료를 캘린더에 넣었어요."))
+    check("에이전트가 알림을 보낸다", hubmsg.send("주간회의 자료를 캘린더에 넣었어요."))
     st = state()
-    check("화면 상태에 말과 에이전트가 보인다", st["msgs"][-1]["text"].startswith("주간 회의") and st["msgs"][-1]["from"] == "agent" and agent("classroom", st).get("label") == "업무 에이전트" and agent("classroom", st)["unread"] == 1)
-    check("알림이 바깥 통로로도 나간다", wait_for(lambda: any(x["kind"] == "msg" and x["title"] == "업무 에이전트" for x in HOOKS)))
+    check("화면 상태에 말과 에이전트가 보인다", st["msgs"][-1]["text"].startswith("주간회의") and st["msgs"][-1]["from"] == "agent" and agent("meeting", st).get("label") == "회의에이전트" and agent("meeting", st)["unread"] == 1)
+    check("알림이 바깥 통로로도 나간다", wait_for(lambda: any(x["kind"] == "msg" and x["title"] == "회의에이전트" for x in HOOKS)))
     got = {}
-    t = threading.Thread(target=lambda: got.update(a=hubmsg.ask("MyNote을 다시 켤까요?", options=["네", "아니요"], timeout=30, poll=5)))
+    t = threading.Thread(target=lambda: got.update(a=hubmsg.ask("책장을 다시 켤까요?", options=["네", "아니요"], timeout=30, poll=5)))
     t.start()
     q = wait_for(lambda: next((m for m in state()["msgs"] if m.get("waiting")), None))
     check("물음은 답을 기다리는 표시와 보기가 붙는다", q and q["options"] == ["네", "아니요"] and q["kind"] == "ask")
@@ -346,24 +346,24 @@ try:
     t = threading.Thread(target=lambda: box.update(u=hubmsg.updates(987654321, timeout=10)))
     t.start()
     time.sleep(0.5)
-    c, d = call("/capture", {"text": "@업무 에이전트 내일 급식 뭐야"})
-    check("플롭 입력창에서 @이름 으로 에이전트에게 말한다", c == 200 and d["parts"] == [] and d["msg"]["agent"] == "classroom")
+    c, d = call("/capture", {"text": "@회의에이전트 내일 날씨 뭐야"})
+    check("플롭 입력창에서 @이름 으로 에이전트에게 말한다", c == 200 and d["parts"] == [] and d["msg"]["agent"] == "meeting")
     t.join(12)
     m = hubmsg.incoming(box["u"][0]) if box.get("u") else None
-    check("에이전트가 기다리다 그 말을 받는다: %s" % (m and m["text"]), m and m["text"] == "내일 급식 뭐야" and hubmsg.allowed(m))
+    check("에이전트가 기다리다 그 말을 받는다: %s" % (m and m["text"]), m and m["text"] == "내일 날씨 뭐야" and hubmsg.allowed(m))
     check("다음 번호부터 다시 물으면 비어 있다", hubmsg.updates(m["update_id"] + 1) == [])
-    check("화면에서 에이전트에게 직접 말하기", call("/msg", {"agent": "classroom", "text": "상태"})[0] == 200 and hubmsg.updates(m["update_id"] + 1)[0]["message"]["text"] == "상태")
+    check("화면에서 에이전트에게 직접 말하기", call("/msg", {"agent": "meeting", "text": "상태"})[0] == 200 and hubmsg.updates(m["update_id"] + 1)[0]["message"]["text"] == "상태")
     with hubmsg.typing():
-        check("쓰는 중 표시", wait_for(lambda: agent("classroom").get("typing")))
+        check("쓰는 중 표시", wait_for(lambda: agent("meeting").get("typing")))
     hubmsg.set_commands([("today", "오늘 한눈에"), ("mac", "맥미니 상태")])
-    check("빠른 단추 목록", agent("classroom")["commands"][1] == {"cmd": "mac", "desc": "맥미니 상태"})
+    check("빠른 단추 목록", agent("meeting")["commands"][1] == {"cmd": "mac", "desc": "맥미니 상태"})
     check("없는 에이전트에게는 못 보낸다", call("/msg", {"agent": "nobody", "text": "x"})[0] == 404)
-    check("바깥에서 온 에이전트는 열쇠가 없으면 거절", call("/agent/send", {"agent": "classroom", "text": "x"}, {"Cf-Connecting-Ip": "1.2.3.4"})[0] == 401)
+    check("바깥에서 온 에이전트는 열쇠가 없으면 거절", call("/agent/send", {"agent": "meeting", "text": "x"}, {"Cf-Connecting-Ip": "1.2.3.4"})[0] == 401)
     os.makedirs(tmp + "/data/agents")
     open(tmp + "/data/agents/remote.key", "w").write("k3y\n")
     check("열쇠가 맞으면 바깥에서도 받는다", call("/agent/send", {"agent": "remote", "text": "밖에서 보냄", "kind": "report"}, {"Cf-Connecting-Ip": "1.2.3.4", "X-Agent-Key": "k3y"})[0] == 200)
-    check("다른 에이전트의 열쇠로는 못 보낸다", call("/agent/send", {"agent": "classroom", "text": "x"}, {"Cf-Connecting-Ip": "1.2.3.4", "X-Agent-Key": "k3y"})[0] == 401)
-    c, d = call("/agent/send", {"agent": "classroom", "text": "곧 닫히는 물음", "wait": True, "ttl": 1})
+    check("다른 에이전트의 열쇠로는 못 보낸다", call("/agent/send", {"agent": "meeting", "text": "x"}, {"Cf-Connecting-Ip": "1.2.3.4", "X-Agent-Key": "k3y"})[0] == 401)
+    c, d = call("/agent/send", {"agent": "meeting", "text": "곧 닫히는 물음", "wait": True, "ttl": 1})
     check("답이 없으면 때가 지나 닫힌다", call("/agent/reply/%d?wait=5" % d["id"])[1]["status"] == "expired")
     call("/msg/read", {})
     check("읽음 처리", all(a["unread"] == 0 for a in state()["agents"]))
@@ -380,7 +380,7 @@ try:
     check("끄기", wait_for(lambda: call("/controls?fresh=1")[1]["controls"][0]["state"] == "off"))
     check("없는 동작은 거절", call("/controls/lamp/explode", {})[0] == 409 and call("/controls/nope/start", {})[0] == 409)
     os.makedirs(tmp + "/llm")
-    json.dump({"app": "mynote", "kind": "mynote", "task": "글 쓰는 중", "started": time.time(), "pid": os.getpid()}, open(tmp + "/llm/mynote.1.json", "w"))
+    json.dump({"app": "notebook", "kind": "notebook", "task": "글 쓰는 중", "started": time.time(), "pid": os.getpid()}, open(tmp + "/llm/notebook.1.json", "w"))
     cfg = json.load(open(tmp + "/data/config.json")); cfg["llm_status_dir"] = tmp + "/llm"
     json.dump(cfg, open(tmp + "/data/config.json", "w"), ensure_ascii=False)
     check("로컬 모델이 지금 하는 일이 보인다", wait_for(lambda: (call("/controls")[1]["llm_now"] or [{}])[0].get("task") == "글 쓰는 중", 8))

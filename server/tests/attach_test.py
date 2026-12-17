@@ -45,18 +45,55 @@ assert "- 문서: " + work in doc, doc
 tid3 = st.add_talk("me", "이거 요약해 줘" + doc)
 row3 = [t for t in st.talk_list() if t["id"] == tid3][0]
 assert row3["text"] == "이거 요약해 줘" and row3["att"] == "파일 첨부", row3
-# 플롭-238: 영상은 장면·기록만 남기고 원본은 바로 지운다. 열 수 없는 영상은 415 이고 아무것도 남기지 않는다
+# 저장된 사진 열이 없던 대화도 그 말에 붙은 자료만 되찾는다.
+st.x("UPDATE talk SET pics=NULL WHERE id=?", (tid,))
+restored = next(t for t in st.talk_list() if t["id"] == tid)
+assert restored["pics"] == row["pics"] and "_att_raw" not in str(restored)
+st.x("UPDATE talk SET extra=NULL, text=? WHERE id=?", ("옛 대화" + out, tid))
+restored = next(t for t in st.talk_list() if t["id"] == tid)
+assert restored["pics"] == row["pics"] and restored["text"] == "옛 대화"
+assert work not in str(restored)
+
+# 영상은 재생 파일과 장면을 함께 보관한다. 잘못된 영상은 기존처럼 거절한다.
+import config, io, re
+config.work_dir = lambda: work
+server.worker_mod.WORK_DIR = work
+pat = next(p for p, method, fn in server.ROUTES if fn == server.H.r_att)
+for bad in ("../secret.jpg", "123456-1-영상기록.md", "123456-1-frame-9.jpg", "123456-1.txt"):
+    assert not re.fullmatch(pat, "/att/2026-12-15/" + bad)
 mov = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sample.mov")
 if os.path.isfile(mov) and os.path.isfile("/usr/bin/swift"):
     with open(mov, "rb") as fh:
         vid = server.save_files([{"type": "video/quicktime", "data": base64.b64encode(fh.read()).decode()}], work)
-    assert "- 영상 (원본은 받은 즉시 지움): 기록 " + work in vid and "장면 4장" in vid, vid
+    assert "- 영상 기록 " + work in vid and "장면 4장" in vid, vid
     rec = vid.split("기록 ", 1)[1].split()[0]
-    assert os.path.isfile(rec) and "원본은 받은 즉시 지움" in open(rec, encoding="utf-8").read()
+    assert os.path.isfile(rec) and "재생 파일" in open(rec, encoding="utf-8").read()
     folder = os.path.dirname(rec)
-    assert not [n for n in os.listdir(folder) if n.endswith((".mov", ".mp4", ".m4v"))], os.listdir(folder)
+    assert os.path.isfile(rec.replace("-영상기록.md", ".mov"))
     tid4 = st.add_talk("me", "이 영상 뭐야" + vid)
-    assert [t for t in st.talk_list() if t["id"] == tid4][0]["att"] == "영상 첨부"
+    message = st.talk_list()[-1]
+    video = message["videos"][0]
+    assert message["att"] == "영상 첨부" and len(video["frames"]) == 4
+    assert work not in str(message) and video["url"].endswith(".mov")
+    handler = object.__new__(server.H)
+    handler.headers = {"Range": "bytes=2-11"}
+    headers = {}
+    handler.send_response = lambda code: headers.update(status=code)
+    handler.send_header = headers.__setitem__
+    handler.end_headers = lambda: None
+    handler.wfile = io.BytesIO()
+    handler.r_att({}, *re.fullmatch(pat, video["url"]).groups())
+    assert headers["status"] == 206 and headers["Content-Type"] == "video/quicktime"
+    assert handler.wfile.getvalue() == open(mov, "rb").read()[2:12]
+    handler.headers, handler.wfile = {}, io.BytesIO()
+    handler.r_att({}, *re.fullmatch(pat, video["frames"][0]).groups())
+    assert headers["status"] == 200 and handler.wfile.getvalue().startswith(b"\xff\xd8")
+    old_rec = os.path.join(folder, "000000-43-2-영상기록.md")
+    os.link(rec.replace("-영상기록.md", "-장면-2.jpg"), old_rec.replace("-영상기록.md", "-장면-2.jpg"))
+    old = server.ATT_MARK + "- 영상 (원본은 받은 즉시 지움): 기록 " + old_rec
+    st.add_talk("me", old)
+    legacy = st.talk_list()[-1]["videos"][0]
+    assert legacy["url"] is None and legacy["frames"][0].endswith("/000000-43-2-frame-2.jpg")
 else:
     print("영상 시험 건너뜀 (sample.mov 또는 swift 없음)")
 before = sorted(os.listdir(os.path.dirname(rec))) if os.path.isfile(mov) else None

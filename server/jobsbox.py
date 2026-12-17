@@ -105,8 +105,8 @@ def settings(roots, live, work_dir, c=None, box=None):
     excl = ["xcrun *", "xcodebuild *", "node *", "swift *", "open *", "sips *"] + [str(x) for x in (c.get("excluded") or [])]
     perms = _work_permissions(work_dir)
     lv = _real(live)
-    # verify-1203 ~/Work 의 허락 Edit(작업실/**)·Write(...) 가 샌드박스 쓰기 허용으로도 옮겨져 작업실 전체가 열리던 것
-    # (12-03 시험: 사본 밖 작업실 에 touch 가 됐음). 쓰기 허락은 쓸 수 있는 자리로만 좁힌다
+    # verify-1203 ~/Work 의 허락 Edit(_AI작업실/**)·Write(...) 가 샌드박스 쓰기 허용으로도 옮겨져 _AI작업실 전체가 열리던 것
+    # (12-03 시험: 사본 밖 _AI작업실 에 touch 가 됐음). 쓰기 허락은 쓸 수 있는 자리로만 좁힌다
     perms["allow"] = [a for a in (perms.get("allow") or []) if not str(a).startswith(("Edit", "Write", "MultiEdit", "NotebookEdit"))]
     for r in roots:
         if not str(r).endswith("*"):

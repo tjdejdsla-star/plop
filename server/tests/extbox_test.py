@@ -8,7 +8,7 @@ os.environ.setdefault("HUB_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB = os.path.dirname(HERE)
 tmp = tempfile.mkdtemp(prefix="hubxb-")
-os.makedirs(tmp + "/plop/작업실/첨부", exist_ok=True)
+os.makedirs(tmp + "/Work/_AI작업실/첨부", exist_ok=True)
 os.makedirs(tmp + "/data", exist_ok=True)
 os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_CONFIG=tmp + "/data/config.json")
 sys.path.insert(0, HUB)
@@ -95,7 +95,7 @@ check("파일을 못 여는 로컬 모델은 예전처럼", extbox.on(L()) is Fa
 
 print("6. 실제 일 지시문 (가짜 claude 로 서버 전체 흐름)")
 import _kit  # a2-1210: 빈 포트
-PORT = str(_kit.free_port())
+PORT = os.environ.get("PLOP_PORT") or str(_kit.free_port())
 LOG = tmp + "/prompts.jsonl"
 wrap = tmp + "/claude_wrap.py"
 with open(wrap, "w", encoding="utf-8") as f:
@@ -138,9 +138,23 @@ def work_prompts():
 srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 try:
     srv.stdout.readline()
-    body = "이 안내문을 세 줄로 요약해 줘 " + "학부모 안내 문장이 길게 이어집니다. " * 260
+    body = "이 글을 세 줄로 요약해 줘\n" + "봄의 기록입니다.\n" * 2500 + "가운데표식" + "가을 기록입니다.\n" * 2500 + "끝표식"
+    check("빈 글은 거절", call("/capture", {"text": "  "})[0] == 400)
+    short = "가" * 8000 + "끝"
+    c, d = call("/capture", {"text": short, "mode": "ask"})
+    check("8001자 질문 접수", c == 200 and d.get("talk"), c)
+    talk_path = os.path.join(extbox.box_dir("대화-%d" % d["talk"]["reply_id"]), "원문-전체.md")
+    end = time.time() + 15
+    while time.time() < end and not os.path.isfile(talk_path):
+        time.sleep(0.1)
+    check("대화 원문을 줄여 전달", len(extbox.question(91, short, E())) < 4000)
+    check("실제 대화 경로에서 원문 보존", os.path.isfile(talk_path) and open(talk_path, encoding="utf-8").read() == short)
+    check("파일을 못 읽는 AI에는 원문 전달", extbox.question(91, short, L()) == short)
+    first = extbox.message(92, body, "이어서")
+    second = extbox.message(92, body + "추가", "이어서")
+    check("후속 글 압축과 앞 차례 보존", len(first) < 4000 and second.endswith("추가") and len(os.listdir(extbox.box_dir(92))) == 2)
     c, d = call("/capture", {"text": body, "mode": "task"})
-    check("긴 글 일 받음", c == 200, d)
+    check("여러 줄 긴 글을 한 번에 끝까지 접수", c == 200 and len(d["parts"]) == 1 and d["parts"][0]["raw"] == body, c)
     end = time.time() + 60
     while time.time() < end and not [x for x in work_prompts() if extbox.used(x)]:
         time.sleep(0.3)
@@ -149,11 +163,32 @@ try:
     p = ps[-1]
     check("자료함 읽는 법 안내가 붙음", "통째로 읽지 말고" in p, p[:400])
     check("지시문 전체가 긴 원문 하나보다도 짧음 (%d자 < %d자)" % (len(p), len(body)), len(p) < len(body), len(p))
-    check("원문과 정리한 지시 모두 가운데를 줄임", p.count("가운데 약 ") == 2, p.count("가운데 약 "))
-    box = os.path.join(tmp, "Work", "작업실", "첨부", "자료함")
+    check("가운데와 끝 발췌 및 전체 확인 안내", "가운데표식" in p and "끝표식" in p and "빠지는 구간 없이" in p)
+    plans = [json.loads(x)["prompt"] for x in open(LOG, encoding="utf-8") if "중 발췌" in x and "[맡은 일]" not in x]
+    check("계획 단계부터 압축", any("끝표식" in x and len(x) < len(body) for x in plans))
+    box = os.path.join(tmp, "Work", "_AI작업실", "첨부", "자료함")
     files = [os.path.join(dp, n) for dp, _, ns in os.walk(box) for n in ns]
     check("자료함에 원문 전체 파일", any(n.endswith("원문-전체.md") for n in files), files)
-    check("원문 전체가 빠짐없이 들어 있음", any(open(x, encoding="utf-8").read().count("학부모 안내 문장이 길게 이어집니다.") == 260 for x in files if x.endswith("원문-전체.md")))
+    check("계획을 거쳐도 작업에 연결된 파일은 원문과 일치", any(x in p and open(x, encoding="utf-8").read() == body for x in files if x.endswith("원문-전체.md")))
+    import sqlite3
+    db = sqlite3.connect("file:" + tmp + "/data/hub.db?mode=ro", uri=True)
+    jid = d["parts"][0]["id"]
+    end = time.time() + 30
+    while time.time() < end and db.execute("SELECT status FROM jobs WHERE id=?", (jid,)).fetchone()[0] != "done":
+        time.sleep(0.2)
+    follow = body + "후속표식"
+    c, d = call("/jobs/%d/followup" % jid, {"text": follow})
+    check("큰 후속 요청 접수", c == 200, c)
+    end = time.time() + 20
+    while time.time() < end and not any(name.startswith("이어서-") for name in os.listdir(extbox.box_dir(jid))):
+        time.sleep(0.2)
+    check("실제 이어 시키기 원문 일치", any(open(os.path.join(extbox.box_dir(jid), name), encoding="utf-8").read() == follow
+                                       for name in os.listdir(extbox.box_dir(jid)) if name.startswith("이어서-")))
+    c, d = call("/feedback", {"text": body})
+    check("의견 원문 일치", c == 200 and db.execute("SELECT 1 FROM feedback WHERE text=?", (body,)).fetchone(), c)
+    c, d = call("/capture/held", {"items": [{"text": body, "rid": "held-long-687"}]})
+    check("전송 대기 원문 일치", c == 200 and db.execute("SELECT 1 FROM held WHERE text=?", (body,)).fetchone(), c)
+    db.close()
 finally:
     srv.terminate()
     try:

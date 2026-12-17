@@ -40,11 +40,18 @@ cmd = got["cmd"]
 i = cmd.index("--disallowedTools")
 ok(cmd[i + 2].startswith("--"), "뒤 인자를 도구 이름으로 먹지 않게: %s" % cmd)
 
-# 2) "할 일 적기:" 줄 읽기
+# 2) "일정 적기:"(옛 이름 "할 일 적기:") 줄은 일정이나 메모로
 W = worker.Worker
-txt = "요약: 했어요\n할 일 적기: 예산요구서 내기 | 2027학년도 예산요구서를 행정실에 제출 | 12월 10일\n할 일 적기: 없음\n내가 할 일: 다른 것"
-ok(W._asked_todos(W, txt) == [("예산요구서 내기", "2027학년도 예산요구서를 행정실에 제출 | 12월 10일")], W._asked_todos(W, txt))
-ok(W._asked_todos(W, "요약: 끝") == [], "없으면 비어 있음")
+import keep  # noqa: E402
+kept = []
+keep.put, real_put = (lambda s, what, src="hub", hint="", note="", now=None: kept.append((what, note, hint))), keep.put
+txt = "요약: 했어요\n일정 적기: 예산요구서 내기 | 2027팀도 예산요구서를 행정실에 제출 | 12월 10일\n할 일 적기: 없음\n내가 할 일: 다른 것"
+w0 = W.__new__(W)
+w0.store = None
+w0._keep_asked({}, txt)
+w0._keep_asked({}, "요약: 끝")
+keep.put = real_put
+ok(kept == [("예산요구서 내기", "2027팀도 예산요구서를 행정실에 제출", "12월 10일")], kept)
 
 # 3) 나누는 AI 에게 붙은 것을 알린다
 att = worker.ATT_MARK + "- 사진: /x/첨부/2026-12-01/110147-1.jpg\n- 사진: /x/2.jpg"
@@ -70,7 +77,7 @@ ok(len(st.q("SELECT id FROM mine")) >= mine_after, out2)
 # 6) 지시문
 for name in ("work.md", "quick.md"):
     body = open(os.path.join(os.path.dirname(HERE), "prompts", name), encoding="utf-8").read()
-    ok("할 일 적기:" in body and "with timeout of 10 seconds" in body and "미리 알림" in body, name)
+    ok("일정 적기:" in body and "with timeout of 10 seconds" in body and "미리 알림" in body, name)
 for name in ("work.md", "quick.md", "talk.md"):
     body = open(os.path.join(os.path.dirname(HERE), "prompts", name), encoding="utf-8").read()
     ok("[알아듣기" in body and "시킨 것만 한다" in body, "알아듣기 " + name)
@@ -79,9 +86,9 @@ ok("[붙은 것]" in plan and "물어본다" in plan, "plan.md")
 
 # 7) 부탁 뒤에 덧붙인 설명은 따로 일로 쪼개지 않는다
 import rules  # noqa: E402
-for t in ("ship-demo 사이트 첫 화면 인사말 오타 고쳐줘. 손님들이 보는 화면이야", "통신문 써 줘. 내일까지야", "회의록 정리해 줘. 급한 거거든"):
+for t in ("ship-demo 사이트 첫 화면 인사말 오타 고쳐줘. 손님들이 보는 화면이야", "안내문 써 줘. 내일까지야", "회의록 정리해 줘. 급한 거거든"):
     ok(len(rules.split(t)) == 1, (t, rules.split(t)))
-for t, k in (("보고서 써 줘. 그리고 활동지 만들어 줘", 2), ("메일 정리해 줘. 사진도 찾아 줘", 2), ("오타 고쳐줘. 이건 뭐야?", 2)):
+for t, k in (("보고서 써 줘. 그리고 안내서 만들어 줘", 2), ("메일 정리해 줘. 사진도 찾아 줘", 2), ("오타 고쳐줘. 이건 뭐야?", 2)):
     ok(len(rules.split(t)) == k, (t, rules.split(t)))
 
 print("1.16.5 느림 고치기 시험 %d개 통과" % n)

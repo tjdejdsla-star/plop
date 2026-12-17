@@ -34,7 +34,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlparse
 
-DEFAULT_SERVER = "https://account.example.com"
+DEFAULT_SERVER = "https://account.sungdong.app"
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC11B65"
 PING_EVERY = 25
 DEAD_AFTER = 75
@@ -76,7 +76,8 @@ class WS:
         sock = socket.create_connection((host, port), timeout=timeout)
         if secure:
             ctx = ssl.create_default_context()
-            sock = ctx.wrap_socket(sock, server_hostname=host)
+            import wsock
+            sock = wsock.TLS(ctx.wrap_socket(sock, server_hostname=host))     # 읽는 실과 쓰는 실이 함께 써도 안 깨지게
         key = base64.b64encode(os.urandom(16)).decode()
         lines = ["GET %s HTTP/1.1" % path, "Host: %s" % (host if u.port in (None, 80, 443) else "%s:%d" % (host, port)),
                  "Upgrade: websocket", "Connection: Upgrade", "Sec-WebSocket-Key: " + key, "Sec-WebSocket-Version: 13",

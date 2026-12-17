@@ -1,0 +1,140 @@
+// Keep only row identifiers and geometry. Text, drafts, media and credentials stay out of storage.
+function threadReading() {
+  const marks = new Map();
+  const storageKey = API === '' ? 'plop.reading.v1' : null;
+  const valid = s => typeof s === 'string' && /^(talk|job|ask|answer|step|result|moved|opened)-\d+$/.test(s);
+  let pending = 0, saveTimer, dirty = false, observer, scroller, restoreFrame, listeners;
+  if (storageKey) {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(storageKey) || '[]');
+      for (const [id,m] of saved.slice(-48)) {
+        if (Number.isSafeInteger(id) && id>0 && valid(m.id) && Number.isFinite(m.y) && Number.isFinite(m.h))
+          marks.set(id,{id:m.id,y:m.y,h:m.h,prev:valid(m.prev)?m.prev:null,next:valid(m.next)?m.next:null});
+      }
+    } catch (_) {}
+  }
+  function flush() {
+    if (!dirty || !storageKey) return;
+    dirty = false;
+    try { sessionStorage.setItem(storageKey, JSON.stringify([...marks])); } catch (_) {}
+  }
+  function remember(id, mark) {
+    if (!Number.isSafeInteger(id) || id<=0 || (!mark && !marks.has(id))) return;
+    marks.delete(id);
+    if (mark) marks.set(id, mark);
+    if (marks.size > 48) marks.delete(marks.keys().next().value);
+    dirty = true;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flush, 350);
+  }
+  const thread = () => S.cur?.v === 'th' && S.thD && !S.thIn ? +S.th?.id : 0;
+  const usable = box => box === thV && box.isConnected && box.clientHeight && !box.closest('[data-gone]');
+  function show(box) {
+    const button = box.parentElement?.querySelector('.thread-latest');
+    if (button) button.hidden = !S.thUp || !thread();
+  }
+  function capture(box, id) {
+    if (!id || thread() !== id || !S.thUp || !usable(box)) return;
+    const nodes = thLog.children, top = box.getBoundingClientRect().top;
+    let lo = 0, hi = nodes.length;
+    // Only probe a few visible rows, even for very long logs.
+    while (lo < hi) {
+      const i = (lo+hi) >> 1, rect = nodes[i].getBoundingClientRect();
+      if (!rect.height) { hi = i; continue; }
+      if (rect.bottom <= top+2) lo = i+1;
+      else hi = i;
+    }
+    for (let i=lo; i<nodes.length; i++) {
+      const node=nodes[i], key=node.dataset.read;
+      if (!valid(key)) continue;
+      const r=node.getBoundingClientRect();
+      if (!r.height || r.bottom <= top+2) continue;
+      if (r.top >= top+box.clientHeight) break;
+      remember(id,{id:key, y:r.top-top, h:r.height, prev:nodes[i-1]?.dataset.read, next:nodes[i+1]?.dataset.read});
+      break;
+    }
+  }
+  function moved(box) {
+    if (!usable(box)) return;
+    const top = box.scrollTop, id = thread();
+    if (id) {
+      if (nearBottom()) {
+        S.thUp=false;
+        remember(id,null);
+      } else if (top < (S.thTop||0)-2) S.thUp=true;
+      show(box);
+      if (S.thUp) {
+        cancelAnimationFrame(pending);
+        pending=requestAnimationFrame(()=>capture(box,id));
+      }
+    }
+    S.thTop=top;
+  }
+  function restore(box = thV) {
+    const id = thread(), m = marks.get(id);
+    if (!id || !usable(box)) return false;
+    if (!m) { show(box); return false; }
+    const find = key => valid(key) && thLog.querySelector('[data-read="'+key+'"]');
+    const row = find(m.id) || find(m.next) || find(m.prev);
+    if (!row) {
+      remember(id,null);
+      S.thUp=false;
+      show(box);
+      return false;
+    }
+    const rect=row.getBoundingClientRect();
+    if (!rect.height) return false;
+    const y=row.dataset.read!==m.id?0:m.y<0 && m.h>0?m.y*rect.height/m.h:m.y;
+    const delta=rect.top-box.getBoundingClientRect().top-y;
+    if (Math.abs(delta)>0.6) box.scrollTop+=delta;
+    S.thTop=box.scrollTop;
+    S.thUp=!nearBottom();
+    if (!S.thUp) remember(id,null);
+    show(box);
+    return true;
+  }
+  function latest() {
+    remember(+S.th?.id,null);
+    S.thUp=false;
+    show(thV);
+    thV.scrollTop=thV.scrollHeight;
+    S.thTop=thV.scrollTop;
+  }
+  function mount(box) {
+    if (scroller === box) return;
+    scroller = box;
+    observer?.disconnect();
+    listeners?.abort();
+    cancelAnimationFrame(restoreFrame);
+    cancelAnimationFrame(pending);
+    if (!box) return;
+    listeners = new AbortController();
+    const options = {passive:true, signal:listeners.signal};
+    box.addEventListener('scroll',()=>moved(box),options);
+    box.addEventListener('wheel',e=>{
+      if (box===thV && e.deltaY<0 && S.thD) { S.thUp=true; S.thIn=false; }
+    },options);
+    box.parentElement?.querySelector('.thread-latest')?.addEventListener('click',latest,options);
+    if (window.ResizeObserver) {
+      let height=box.clientHeight;
+      observer = new ResizeObserver(()=>{
+        // 일 799: 작성칸이 커지거나 자판이 올라와 상자가 줄면, 따라가던 대화는 맨 아래를 그대로 붙든다(마지막 말풍선이 가려지고 다음 답부터 안 따라오던 것).
+        if (box.clientHeight!==height) {
+          height=box.clientHeight;
+          if (box===scroller && height && thread() && !S.thUp) { box.scrollTop=box.scrollHeight; S.thTop=box.scrollTop; }
+        }
+        cancelAnimationFrame(restoreFrame);
+        restoreFrame=requestAnimationFrame(()=>{
+          if (box===scroller && S.thUp && !restore(box)) show(box);
+        });
+      });
+      observer.observe(box);
+      observer.observe(thLog);
+    }
+  }
+  window.addEventListener('pagehide',()=>{
+    if (scroller && S.thUp) capture(scroller,thread());
+    flush();
+  });
+  return {mount,restore,latest,forget:()=>remember(+S.th?.id,null)};
+}

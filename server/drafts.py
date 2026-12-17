@@ -64,11 +64,16 @@ def want(text, planner=None, fix=False, mission=False):
     """이 일에 시안을 몇 개 만들지. 0 이면 시안 없이.
     planner: 나누기 AI 가 적은 값(int 또는 None). 글에 개수나 '시안 없이'가 분명하면 글이 이긴다."""
     t = text or ""
-    if fix or mission:
+    if mission:
         return 0
     if _NO.search(t):
         return 0
     n = count_in(t)
+    if fix:
+        # '시안 고르기 오류'는 고치기다. 여러 안을 실제로 요청한 경우에만 시안 안내를 붙인다.
+        if re.search(r"시안\s*(?:을|으로)?\s*(?:보여|만들|내\s*줘|부탁)|여러\s*(?:안|후보).*고르", t) or (n and "시안" in t):
+            return n or conf()["n"]
+        return 0
     if n:
         return n
     if _ASK.search(t):
@@ -256,7 +261,7 @@ def _requeue(store, jid, follow, label=None):
     top = store.q("SELECT MIN(pos) m FROM jobs WHERE status IN ('planning','queued')")[0]["m"]
     j = store.job(jid)
     plan = store.append_followup_plan(j, text=follow, label=label)
-    store.update_job(jid, status="queued", step=1, error=None, followup=follow[:8000],
+    store.update_job(jid, status="queued", step=1, error=None, followup=follow,
                      pos=(top if top is not None else j["pos"]) - 1, plan=plan)
 
 
@@ -499,7 +504,7 @@ def install(srv):
 
     def r_followup(self, qs, jid):
         """끝난 시안 일에 "B안으로 해 줘"처럼 이어서 시키면 고른 것으로 적는다. 아니면 원래대로."""
-        d = self.body()
+        d = self.body(srv.MAX_UPLOAD)
         text = d.get("text") if isinstance(d.get("text"), str) else ""
         if text.strip() and note_amend(store, int(jid), text):
             worker.wake.set()

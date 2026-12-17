@@ -204,7 +204,7 @@ def _stem_en(key):
 
 
 def _char_ngrams(text):
-    """한국어 붙여쓰기·복합어(예: 학생작품전시사이트)만 2·3음절 조각을 만든다.
+    """한국어 붙여쓰기·복합어(예: 여행사진전시사이트)만 2·3음절 조각을 만든다.
     영어 2·3글자 철자 조각(er·in·st 등)은 관계없는 낱말 사이에 거짓 유사도를 만들므로 넣지 않는다."""
     grams = []
     for key, _ in extract_terms(text, keep_stop=False):

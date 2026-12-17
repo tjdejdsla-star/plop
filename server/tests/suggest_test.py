@@ -28,9 +28,9 @@ ok_n = 0
 ANSWER = """찾아봤어요.
 ```json
 {"items":[
- {"title":"미술 수업에 쓰는 생성형 AI 사례 <모음>","why":"발표 준비에 바로 쓸 만해요","url":"https://www.example.com/art-ai?utm_source=x","source":"예시 블로그","kind":"글","topic":"미술 수업"},
+ {"title":"음악 모임에 쓰는 생성형 AI 사례 <모음>","why":"글쓰기에 바로 쓸 만해요","url":"https://www.example.com/art-ai?utm_source=x","source":"예시 블로그","kind":"글","topic":"음악 모임"},
  {"title":"Claude Code 새 기능 정리 영상","why":"요즘 쓰시는 도구라서요","url":"https://youtu.be/abc123","source":"유튜브","kind":"영상","topic":"AI 도구"},
- {"title":"같은 글 다른 꼬리","why":"","url":"https://example.com/art-ai/","source":"예시","kind":"글","topic":"미술 수업"},
+ {"title":"같은 글 다른 꼬리","why":"","url":"https://example.com/art-ai/","source":"예시","kind":"글","topic":"음악 모임"},
  {"title":"주소 없는 것","why":"","url":"javascript:alert(1)","kind":"글"},
  {"title":"SwiftUI 접근성 안내","why":"아이폰 앱을 다듬고 계셔서요","url":"https://developer.apple.com/a11y","source":"Apple","kind":"이상한종류","topic":"앱 만들기"}
 ]}
@@ -90,7 +90,7 @@ items = suggest.parse(ANSWER)
 check("글 사이에 낀 JSON 을 찾아 읽는다", len(items) == 5)
 check("JSON 이 없으면 빈 목록", suggest.parse("못 찾았어요") == [] and suggest.parse("{깨진") == [])
 got = suggest.clean(items, [], 5)
-check("겹치는 주소와 잘못된 주소를 빼고 셋이 남는다", [g["title"].split()[0] for g in got] == ["미술", "Claude", "SwiftUI"])
+check("겹치는 주소와 잘못된 주소를 빼고 셋이 남는다", [g["title"].split()[0] for g in got] == ["음악", "Claude", "SwiftUI"])
 check("모르는 종류는 '자료'로", got[2]["kind"] == "자료")
 check("이미 내놓은 주소는 다시 내놓지 않는다", len(suggest.clean(items, [got[0]["key"]], 5)) == 2)
 check("개수를 넘지 않는다", len(suggest.clean(items, [], 1)) == 1)
@@ -234,14 +234,14 @@ try:
     check("'나중에' 답은 부탁으로 새지 않는다", wait_for(lambda: any("찾아 둔 것에 그대로" in (m.get("text") or "") for m in state()["msgs"]), 5)
           and not sqlite3.connect(p).execute("SELECT 1 FROM entries WHERE text LIKE '나중에%'").fetchall())
     with open(FAKE, "w", encoding="utf-8") as f:
-        f.write('{"items":[{"title":"퀴즈 만드는 AI","why":"수업에","url":"https://quiz.example.org/a","kind":"도구","topic":"미술 수업","apply":"다음 주 미술 수업용 퀴즈 초안 5문항 만들어 보기"},'
+        f.write('{"items":[{"title":"퀴즈 만드는 AI","why":"모임에","url":"https://quiz.example.org/a","kind":"도구","topic":"음악 모임","apply":"다음 주 음악 모임용 퀴즈 초안 5문항 만들어 보기"},'
                 '{"title":"없음 적힌 것","url":"https://none.example.org/b","kind":"글","apply":"없음"},'
-                '{"title":"둘째 적용","url":"https://two.example.org/c","kind":"글","apply":"이 글의 방법으로 수업 계획표 고쳐 보기"}]}')
+                '{"title":"둘째 적용","url":"https://two.example.org/c","kind":"글","apply":"이 글의 방법으로 모임 계획표 고쳐 보기"}]}')
     call("/suggest/run", {})
     idle()
     d = call("/suggest")[1]
     q = next(x for x in d["new"] if x["title"] == "퀴즈 만드는 AI")
-    check("찾을 때 바로 해 볼 일 한 줄(apply)을 같이 받는다", q.get("apply") == "다음 주 미술 수업용 퀴즈 초안 5문항 만들어 보기"
+    check("찾을 때 바로 해 볼 일 한 줄(apply)을 같이 받는다", q.get("apply") == "다음 주 음악 모임용 퀴즈 초안 5문항 만들어 보기"
           and not next(x for x in d["new"] if x["title"] == "없음 적힌 것").get("apply"))
     asks = [m for m in state()["msgs"] if m["agent"] == "plop" and m.get("waiting") and (m.get("card") or {}).get("title") == "이렇게 적용해 볼까요?"]
     check("하루 하나만 묻는다(첫째 것)", len(asks) == 1 and "퀴즈 초안" in asks[0]["text"] and (q.get("offer") or {}).get("state") == "asked")
@@ -271,19 +271,19 @@ try:
     check("하루 묻는 수를 바꾼다", c == 200 and r["ask_max"] == 3)
     c, r, _ = call("/suggest/settings", {"ask_max": "많이"})
     check("이상한 수는 400", c == 400)
-    c, r, _ = call("/suggest/%d/apply" % two["id"], {"line": "수업 계획표를 이 방법으로 고친 시안 만들기"})
-    check("POST /suggest/:id/apply 는 고친 줄로 맡긴다", c == 200 and r["item"]["applied"]["line"].startswith("수업 계획표") and "맡겼어요" in r["say"] and r["item"]["status"] == "kept")
+    c, r, _ = call("/suggest/%d/apply" % two["id"], {"line": "모임 계획표를 이 방법으로 고친 시안 만들기"})
+    check("POST /suggest/:id/apply 는 고친 줄로 맡긴다", c == 200 and r["item"]["applied"]["line"].startswith("모임 계획표") and "맡겼어요" in r["say"] and r["item"]["status"] == "kept")
     c, r, _ = call("/suggest/%d/apply" % two["id"], {"line": " "})
-    check("빈 줄이면 원래 적용 줄로", c == 200 and r["item"]["applied"]["line"] == "이 글의 방법으로 수업 계획표 고쳐 보기")
+    check("빈 줄이면 원래 적용 줄로", c == 200 and r["item"]["applied"]["line"] == "이 글의 방법으로 모임 계획표 고쳐 보기")
     c, r, _ = call("/suggest/9999/apply", {})
     check("없는 제안은 404", c == 404)
-    c, r, _ = call("/suggest/%d/apply" % two["id"], {"line": "", "note": "3학년 수업에 맞춰서"})
+    c, r, _ = call("/suggest/%d/apply" % two["id"], {"line": "", "note": "3팀 모임에 맞춰서"})
     row = sqlite3.connect(p).execute("SELECT raw FROM jobs ORDER BY id DESC LIMIT 1").fetchone()
-    check("의견을 덧붙여 적용하면 일 지시에 함께 들어간다", c == 200 and r["item"]["applied"].get("note") == "3학년 수업에 맞춰서" and "3학년 수업에 맞춰서" in row[0] and "수업 계획표" in row[0])
+    check("의견을 덧붙여 적용하면 일 지시에 함께 들어간다", c == 200 and r["item"]["applied"].get("note") == "3팀 모임에 맞춰서" and "3팀 모임에 맞춰서" in row[0] and "모임 계획표" in row[0])
     def ask_of(title):
         return next((m for m in state()["msgs"] if m["agent"] == "plop" and (m.get("card") or {}).get("sub") == title and (m.get("card") or {}).get("title") == "이렇게 적용해 볼까요?"), None)
     with open(FAKE, "w", encoding="utf-8") as f:
-        f.write('{"items":[{"title":"넷째 도구","url":"https://four.example.org/e","kind":"도구","apply":"이 도구로 수업 안내 슬라이드 시안 만들어 보기"}]}')
+        f.write('{"items":[{"title":"넷째 도구","url":"https://four.example.org/e","kind":"도구","apply":"이 도구로 모임 안내 슬라이드 시안 만들어 보기"}]}')
     call("/suggest/run", {})
     idle()
     m4 = wait_for(lambda: ask_of("넷째 도구"), 5)

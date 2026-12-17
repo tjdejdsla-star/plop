@@ -798,7 +798,7 @@ def tidy_report(rep, lv="easy"):
 
 
 # ------------------------------------------------------------------ 결과 창에 보일 것
-WRITING = re.compile(r"메모|글\b|글 |통신문|안내문|가정통신|공문|편지|해설|설명서|조사|정리|요약|점검표|목록|계획|기획안|보고서|원고|대본|문구|목차|체크리스트|일정표|명단|레시피")
+WRITING = re.compile(r"메모|글\b|글 |안내문|공문|편지|해설|설명서|조사|정리|요약|점검표|목록|계획|기획안|보고서|원고|대본|문구|목차|체크리스트|일정표|명단|레시피")
 
 
 def _rep(store, jid):
@@ -856,7 +856,7 @@ def show_for(d, rep, H):
             show.append(it)
         elif kind == "video":
             show.append({"kind": "video", "url": base, "thumb": base + "/thumb", "name": name, "caption": cap})
-        elif kind in ("image", "pdf"):
+        elif kind in ("image", "pdf", "file"):
             show.append({"kind": kind, "url": base, "name": name, "caption": cap})
         elif kind == "text":
             show.append({"kind": "doc", "url": base + "/doc", "caption": cap})
@@ -870,7 +870,7 @@ def show_for(d, rep, H):
         fname = f.get("name") or (os.path.basename(main) if main else "")
         if k == "html":
             show.insert(0, {"kind": "page", "url": f["url"], "thumb": d.get("thumb") or "/done/%s/thumb" % jid})
-        elif k in ("audio", "video", "image", "pdf"):
+        elif k in ("audio", "video", "image", "pdf", "file"):
             if not main or main_real is not None:
                 it = {"kind": k, "url": f["url"]}
                 if fname:
@@ -931,33 +931,47 @@ def _talk_jobs(extra):
     return [], None
 
 
-def line_for(store, tid_thread, cache):
-    """줄 번호 → {"id","project","title","phase","now","result"} (같은 부름 안에서는 한 번만 계산)."""
-    if tid_thread in cache:
-        return cache[tid_thread]
-    out = None
-    try:
-        r = store.q("SELECT * FROM threads WHERE id=?", (int(tid_thread),))
-        if r:
-            t = dict(r[0])
-            out = {"id": t["id"], "project": t.get("project") or None, "title": t.get("title") or ""}
+def lines_for(store, ids, steps=False):
+    """말풍선·소식에 필요한 줄과 첫 작업을 함께 읽는다. 같은 단계 계산을 두 번 하지 않는다."""
+    import flow
+    import thread_read
+    lines, first = {}, {}
+    keys = {int(i) for i in ids if str(i).isdigit()}
+    if not keys:
+        return lines, first
+    rows = thread_read.select_ids(store, "SELECT * FROM threads WHERE id IN ({ids})", keys)
+    with flow.read_threads(store, keys, preview=False) as page:
+        for row in rows:
+            t = dict(row)
+            tid = t["id"]
+            first[tid] = min(page.refs[tid], default=None)
+            line = {"id": tid, "project": t.get("project") or None, "title": t.get("title") or ""}
+            lines[tid] = line
             try:
-                import flow
                 ph = flow.phase(store, t) or {}
-                out["phase"] = ph.get("phase") or "done"
-                out["now"] = ph.get("now") or ""
+                line["phase"] = ph.get("phase") or "done"
+                line["now"] = ph.get("now") or ""
                 if ph.get("result"):
-                    out["result"] = ph["result"]
-                elif out["phase"] == "done":
-                    jr = store.q("SELECT j.* FROM thread_items i JOIN jobs j ON j.id=i.ref WHERE i.thread=? AND i.kind='job' AND j.status='done' ORDER BY j.id DESC LIMIT 1", (t["id"],))
-                    if jr:
-                        out["result"] = flow._result_line(store, dict(jr[0]))
-            except Exception as _oops_e:
-                oops.note(_oops_e)
-    except Exception:
-        out = None
-    cache[tid_thread] = out
-    return out
+                    line["result"] = ph["result"]
+                elif line["phase"] == "done":
+                    last = next((j for j in reversed(page.jobs[tid]) if j["status"] == "done"), None)
+                    if last:
+                        line["result"] = flow._result_line(store, last)
+                if steps:
+                    line.update(flow.step_pos(ph.get("steps") or []))
+            except Exception as e:
+                oops.note(e)
+    return lines, first
+
+
+def line_for(store, tid_thread, cache):
+    if tid_thread not in cache:
+        try:
+            lines, _ = lines_for(store, [tid_thread])
+            cache[tid_thread] = lines.get(int(tid_thread))
+        except Exception:
+            cache[tid_thread] = None
+    return cache[tid_thread]
 
 
 def hide_hand(raw):
@@ -974,7 +988,7 @@ def hide_hand(raw):
 
 def decorate_talk(store, items):
     """state.talk[] 를 화면용으로: plop 말 다듬기(위치를 물은 답은 위치 그대로), 일로 간 줄에 kind·line."""
-    prev_me, cache = "", {}
+    prev_me, routed = "", []
     do_talk, do_line = on("talk"), on("line")
     for d in items:
         if d.get("role") == "me":
@@ -996,15 +1010,13 @@ def decorate_talk(store, items):
         th = d.get("thread") or {}
         if not ids or not th.get("id"):
             continue
-        try:
-            first = store.q("SELECT MIN(ref) m FROM thread_items WHERE thread=? AND kind='job'", (int(th["id"]),))
-            first_id = first[0]["m"] if first else None
-        except Exception:
-            first_id = None
-        d["kind"] = "route" if (first_id is None or int(first_id) in [int(x) for x in ids if str(x).isdigit()]) else "join"
-        ln = line_for(store, th["id"], cache)
-        if ln:
-            d["line"] = ln
+        routed.append((d, int(th["id"]), ids))
+    lines, first = lines_for(store, (tid for _, tid, _ in routed))
+    for d, tid, jobs in routed:
+        first_id = first.get(tid)
+        d["kind"] = "route" if first_id is None or first_id in {int(j) for j in jobs if str(j).isdigit()} else "join"
+        if tid in lines:
+            d["line"] = lines[tid]
     return items
 
 
@@ -1316,6 +1328,8 @@ def install(srv):
     def show_file(h, qs, jid, n):
         got, title, src = _doc_src(jid, n)
         path, kind, ctype = got[0], got[1], ("text/html; charset=utf-8" if got[1] == "html" else got[2])
+        if kind == "file" or (qs or {}).get("download") == ["1"]:
+            return h._send_file_range(path, ctype, attachment_name=os.path.basename(path))
         if kind == "image" and hasattr(H, "_image_body"):
             raw = str(((qs or {}).get("raw") or ["0"])[0]) not in ("0", "", "false")
             body, ctype = H._image_body(path, ctype, raw=raw)

@@ -15,7 +15,7 @@ import json, os, re, subprocess, sys, threading, time
 
 import config
 
-TOPIC = "app.plop.app.push-type.liveactivity"   # 기본값. 실제로는 config app_bundle + .push-type.liveactivity
+TOPIC = "app.sungdong.hub.push-type.liveactivity"   # 기본값. 실제로는 config app_bundle + .push-type.liveactivity
 FILE = os.path.join(config.DATA, "live-activities.json")
 MIN_GAP = 4.0          # 같은 토큰에 이보다 자주 보내지 않는다 (Apple 갱신 예산)
 IDLE_TICK = 30.0       # 바뀐 것이 없어도 이만큼마다 한 번 견줘 본다

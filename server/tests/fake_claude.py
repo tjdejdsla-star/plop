@@ -113,6 +113,7 @@ if "--include-partial-messages" in a:  # 바로 답하기
         time.sleep(float(os.environ.get("FAKE_TALK_SLOW", "4")))
     answer = ("보관함 둘째 줄이 글씨체 자료예요.\n[플롭 피드백] 대화창에서 사진 첨부가 안 됨\n[일로 넘김] 글씨체 자료 두 개 비교표 만들기" if "섞어말" in got else
               "[일로 넘김] 섞인답전부 정리하기" if "전부일" in got else
+              "[적어 두기]" if "적기만" in got else "가까운 세탁소는 8시까지 해요.\n[적어 두기] 내일 5시 세탁소 들르기\n[적어 두기] 우유 사기" if "적고답" in got else
               "[플롭 피드백]" if "글씨가 작아" in got else "[일로 넘김]" if "넘겨" in prompt else ("이어서 답합니다. " if resumed else "") + "바로 답합니다: " + prompt[:20])
     for i in range(0, len(answer), 4):
         out({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": answer[i:i + 4]}}})
@@ -131,7 +132,7 @@ if "가벼운 부탁 안내" in " ".join(a):   # 가벼운 부탁 (v1.12): 가�
         sys.exit(0)
 model = a[a.index("--model") + 1] if "--model" in a else ""
 with open("models.log", "a") as f:   # 어떤 모델로 불렸는지 (v1.11.5 시험)
-    f.write("%s\t%s\t%s\n" % (model or "-", "fix" if "[플롭 고치기 일]" in prompt else "-", prompt.split("\n")[0][:60]))
+    f.write("%s\t%s\t%s\n" % (model or "-", "fix" if "[플롭 고치기 일]" in prompt else "-", (prompt.split("\n\n", 1)[-1] if prompt.startswith("[이 일의 번호와 진행 표시]") else prompt).split("\n")[0][:60]))   # tests-1210 일 글 맨 앞의 번호·단계 머리(플롭-522)는 건너뛴다
 if "Fable한도" in prompt and model == "fable":   # 모델만의 한도 (v1.11.5): 실제 Claude Code 와 같은 모양
     out({"type": "system", "subtype": "init", "session_id": "sess-fable", "model": "claude-fable-5-2"})
     out({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": int(time.time()) + 400000, "rateLimitType": "seven_day_overage_included",
@@ -170,11 +171,44 @@ if "push" in prompt.split("[지금 함께 진행 중인 다른 일]")[0]:  # 허
     assert rpc(2, "tools/list", {})["result"]["tools"][0]["name"] == "approve"
     r = rpc(3, "tools/call", {"name": "approve", "arguments": {"tool_name": "Bash", "input": {"command": "git push origin main"}}})
     verdict = json.loads(r["result"]["content"][0]["text"])
-    r2 = rpc(4, "tools/call", {"name": "approve", "arguments": {"tool_name": "Bash", "input": {"command": "mkdir -p 작업실/drafts && ls -la 작업실/drafts"}}})
+    r2 = rpc(4, "tools/call", {"name": "approve", "arguments": {"tool_name": "Bash", "input": {"command": "mkdir -p _AI작업실/drafts && ls -la _AI작업실/drafts"}}})
     assert json.loads(r2["result"]["content"][0]["text"])["behavior"] == "allow", "해가 없는 명령은 카드 없이 통과해야 함"
     p.stdin.close()
     out({"type": "assistant", "message": {"content": [{"type": "text", "text": "허락 결과: " + verdict["behavior"]}]}})
     note = "push 함" if verdict["behavior"] == "allow" else "push 는 거절되어 하지 않음"
+elif "고르기시험" in prompt.split("[지금 함께 진행 중인 다른 일]")[0] and "골랐어요" not in prompt and "답했어요" not in prompt:   # choice-1210 일하는 중에 고르는 카드를 내고, 멈추지 않고 하다가 답을 본다
+    cfg = json.load(open(a[a.index("--mcp-config") + 1]))["mcpServers"]["hub"]
+    env = dict(os.environ); env.update(cfg["env"])
+    p = subprocess.Popen([cfg["command"]] + cfg["args"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
+    def rpc(i, method, params):
+        p.stdin.write((json.dumps({"jsonrpc": "2.0", "id": i, "method": method, "params": params}) + "\n").encode()); p.stdin.flush()
+        return json.loads(p.stdout.readline())
+    rpc(1, "initialize", {"protocolVersion": "2024-11-05"})
+    names = [t["name"] for t in rpc(2, "tools/list", {})["result"]["tools"]]
+    assert "ask_choice" in names and "choice_answer" in names, names
+    perm = json.loads(rpc(3, "tools/call", {"name": "approve", "arguments": {"tool_name": "mcp__hub__ask_choice", "input": {}}})["result"]["content"][0]["text"])
+    assert perm["behavior"] == "allow", "plop 자신의 도구는 묻지 않아야 함"
+    made = json.loads(rpc(4, "tools/call", {"name": "ask_choice", "arguments": {
+        "q": "설정에 남은 '나를 기억하기'를 어디로 옮길까요", "rec": 0, "why": "자동화와 함께 두면 찾기 쉬워요.",
+        "options": [{"label": "자동화의 내 기능 맨 위", "does": "설정에서 빼고 자동화 첫 줄에 둬요."},
+                    {"label": "메모 화면 맨 위", "does": "메모 머리 아래 한 줄로 둬요."},
+                    {"label": "설정에 그대로 두기", "does": "지금처럼 설정 맨 아래에 둬요."}]}})["result"]["content"][0]["text"])
+    with open(os.path.join(os.environ.get("HUB_WORK_DIR") or ".", "choice.log"), "a") as f:
+        f.write(json.dumps(made, ensure_ascii=False) + "\n")
+    got, end = {}, time.time() + float(os.environ.get("FAKE_CHOICE_WAIT", "6"))
+    while time.time() < end:   # 추천대로 일하는 흉내 + 틈틈이 답 보기
+        time.sleep(0.4)
+        got = json.loads(rpc(5, "tools/call", {"name": "choice_answer", "arguments": {"id": made["id"]}})["result"]["content"][0]["text"])
+        if got.get("status") != "pending":
+            break
+    p.stdin.close()
+    note = "답 받음: %s" % (got.get("label") or got.get("words")) if got.get("status") == "answered" else "답이 없어 추천대로 해 둠"
+elif "고르기줄시험" in prompt.split("[지금 함께 진행 중인 다른 일]")[0] and "골랐어요" not in prompt and "답했어요" not in prompt:
+    note = "추천대로 해 둠\n고르기: " + json.dumps({"q": "새 판을 어디에 먼저 넣을까요", "rec": 0, "hold": "보류" in prompt,
+                                              "options": [{"label": "아이폰 먼저", "does": "아이폰에 넣고 Mac 은 밤에 넣어요."},
+                                                          {"label": "Mac 먼저", "does": "Mac 에 넣고 아이폰은 내일 넣어요."}]}, ensure_ascii=False)
+elif "골랐어요" in prompt or "답했어요" in prompt:
+    note = "고른 대로 이어서 마무리함"
 else:
     note = "처리함"
 if "천천히" in prompt:  # 여러 일이 동시에 도는지 보는 시험 (v1.7)
@@ -204,9 +238,9 @@ if "[검토에서 나온 지적]" in prompt:
 out({"type": "assistant", "message": {"content": [{"type": "text", "text": "[단계 2]"}, {"type": "tool_use", "name": "mcp__gemini-pro__gemini_ask", "input": {}}]}})
 time.sleep(0.4)
 out({"type": "assistant", "message": {"content": [{"type": "text", "text": "[검토]"}]}})
-os.makedirs("작업실/drafts", exist_ok=True)
+os.makedirs("_AI작업실/drafts", exist_ok=True)
 m = re.search(r"플롭-(\d+)-", " ".join(a))
-fn = "작업실/drafts/플롭-%s-결과.md" % (m.group(1) if m else "x")
+fn = "_AI작업실/drafts/플롭-%s-결과.md" % (m.group(1) if m else "x")
 open(fn, "w").write("결과\n")
 time.sleep(0.3)
 extra = ""

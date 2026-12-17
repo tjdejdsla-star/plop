@@ -27,7 +27,7 @@ assert len(font_bytes) > 100_000, "폰트 파일이 비정상적으로 작아요
 
 # 2. 서버 서빙·캐시 헤더·ETag/304·보안 확인
 tmp = tempfile.mkdtemp(prefix="hubfont-")
-os.makedirs(tmp + "/plop/작업실")
+os.makedirs(tmp + "/Work/_AI작업실")
 os.makedirs(tmp + "/data")
 port = free_port()
 env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(port),

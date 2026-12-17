@@ -8,21 +8,19 @@ GET /engines?models=1 의 엔진마다 덧붙인다.
 순수 계산만 한다(엔진을 띄우지 않는다)."""
 import oops  # c1-1210
 import re, time
+import model_harness as harness
 
 WEEK = "월화수목금토일"
 
-CLAUDE = [   # (모델 id 에 든 낱말, 이름, 쉬운 제목, 한 줄)
-    ("fable", "Fable", "가장 깊게", "어렵고 큰 일에, 사용량이 빨리 차요"),
-    ("opus", "Opus", "꼼꼼하게", "대부분의 일에 알맞아요"),
-    ("sonnet", "Sonnet", "빠르고 넉넉하게", "가벼운 일·대화에"),
-    ("haiku", "Haiku", "아주 가볍게", "짧은 일만, 공들이는 정도는 못 골라요"),
-]
-GEMINI = [
-    ("neon", "Neon", "가장 똑똑하게", "생각이 많은 일·코드에"),
-    ("argon", "Argon", "정확하게 찾아보기", "조사에, 모르면 모른다고 해요"),
-    ("carbon", "Carbon", "글 잘 쓰게", "글쓰기·정리에"),
-    ("hydrogen", "Hydrogen", "빠르고 가볍게", "짧은 물음·가벼운 일에"),
-]
+from pathlib import Path
+import json
+
+# 공급자가 목록을 노출하지 않을 때 쓰는 별칭과 기존 화면 문구만 둔다. 선택 자격은 이 표에 의존하지 않는다.
+try:
+    LABELS = json.loads(Path(__file__).with_name("model_labels.json").read_text(encoding="utf-8"))
+except (OSError, ValueError):
+    LABELS = {}
+SHORT_NAMES = tuple((row[0], row[1]) for rows in LABELS.values() for row in rows)
 EFF = ("low", "medium", "high", "xhigh", "max")
 
 
@@ -54,17 +52,19 @@ def _strip_eff(m):
     return m, None
 
 
-def choices(etype, models):
+def choices(etype, models, *, local=True):
     """엔진 종류와 모델 목록 → 고를 것들. 모르는 종류면 이름 그대로."""
-    models = [str(m) for m in (models or []) if m]
+    models = harness.clean_ids(models)
     out = []
     if etype == "claude_code":
         for m in models:
-            for key, name, title, note in CLAUDE:
+            for key, name, title, note, supports_effort in LABELS.get(etype, ()):
                 if key in m.lower():
                     out.append({"id": m, "name": name, "title": title, "note": note,
-                                "efforts": [] if key == "haiku" else list(EFF)})
+                                "efforts": list(EFF) if supports_effort else []})
                     break
+            else:
+                out.append({"id": m, "name": m, "title": m, "note": "", "efforts": []})
         return out
     if etype == "agy":
         fams = {}
@@ -76,13 +76,18 @@ def choices(etype, models):
             fams.setdefault(base, [])
             if eff and eff not in fams[base]:
                 fams[base].append(eff)
-        for key, name, title, note in GEMINI:   # 정한 차례대로(똑똑한 것 먼저)
+        for key, name, title, note in LABELS.get(etype, ()):
             for base, effs in fams.items():
                 if key in base.lower():
                     out.append({"id": base, "name": name, "title": title, "note": note,
                                 "efforts": [e for e in EFF if e in effs]})
+        named = {item["id"] for item in out}
+        for base, effs in fams.items():
+            if base not in named:
+                out.append({"id": base, "name": base, "title": base, "note": "",
+                            "efforts": [e for e in EFF if e in effs]})
         return out
-    if etype == "codex":   # detect-1210 ChatGPT 구독으로 도는 Codex: 회사가 붙인 이름 그대로, 앞선 것이 새 모델
+    if etype == "codex":
         try:
             import detect
             label = detect.codex_label
@@ -101,7 +106,7 @@ def choices(etype, models):
         name = m.split("/")[-1]
         pretty = re.sub(r"-(\d+)", r" \1", name.split("-a")[0] if "gemma" in name.lower() else name)
         out.append({"id": m, "name": pretty.title() if pretty.islower() else pretty,
-                    "title": pretty.title() if pretty.islower() else pretty, "note": "이 Mac 안에서, 사용량 없이", "efforts": []})
+                    "title": pretty.title() if pretty.islower() else pretty, "note": "이 Mac 안에서, 사용량 없이" if local else "", "efforts": []})
     return out
 
 
@@ -120,6 +125,7 @@ def off_why(eng):
 def decorate(items, worker, get_engine):
     """GET /engines 답의 엔진 목록에 choices·rest·off_why 를 붙인다."""
     now = time.time()
+    custom = harness.custom(worker)
     for e in items or []:
         eng = get_engine(e.get("name"))
         until = (getattr(worker, "cool", {}) or {}).get(e.get("name"), 0)
@@ -128,6 +134,15 @@ def decorate(items, worker, get_engine):
             e["rest_until"] = int(until)
         if not e.get("ok"):
             e["off_why"] = off_why(eng)
-        if e.get("models") and eng is not None:
-            e["choices"] = choices(getattr(eng, "type", ""), e["models"])
+        if "models" in e and eng is not None:
+            models = harness.clean_ids(e["models"])
+            current = models or harness.inventory(eng)
+            models = harness.combined(current, custom.get(eng.name)) or []
+            e["models"] = [m for m in models if harness.permits(harness.profile(eng, m), "work")
+                           and (getattr(worker, "mcool", {}) or {}).get("%s:%s" % (eng.name, m), 0) <= now]
+            e["choices"] = choices(getattr(eng, "type", ""), e["models"], local=getattr(eng, "auth", "") == "local")
+            for item in e["choices"]:
+                allowed = harness.profile(eng, item["id"]).get("efforts")
+                if isinstance(allowed, list):
+                    item["efforts"] = [eff for eff in EFF if eff in allowed]
     return items

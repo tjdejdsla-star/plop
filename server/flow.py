@@ -6,10 +6,10 @@
 줄 상태(phase) 넷, 위에서부터 먼저 맞는 것
   me   내 차례: 이 줄의 일에 사람이 답할 것이 남았다. need = {kind, text, note?, acts, ref}
        kind: ask(확인 카드) · pick(시안 고르기) · ship(올릴까요) · check(plop 이 넣은 확인 부탁) · stuck(멈춤, 다시 하기)
-  run  하는 중: 돌고 있거나 차례를 기다리는 일이 있다, 또는 앱에 넣기를 기다리는 고침(appfix)이 있다
+  run  하는 중: 실행 중이거나 작업 대기열에 있는 일이 있다
   new  새 결과: 마지막 일이 끝났고 아직 줄을 열어 보지 않았다(seen_at)
-  done 끝남: 그 밖. 일이 없는 줄도 done(화면 글 "대화")
-숫자는 어디서나 하나: 내 차례인 줄 수(inbox.count).
+  done 끝남: 앱 반영만 기다리는 완료 건은 pending_app으로 구분한다. 일이 없는 줄도 done
+inbox.count는 내 차례 수, 종 숫자는 내 차례와 안 읽은 새 결과의 합이다.
 
 옛 칸(state·now·now_ai)은 dispatch.thread_public 이 그대로 낸다. 여기는 phase·need·steps·title_by 를 더할 뿐이다.
 
@@ -18,7 +18,7 @@ API
   GET  /inbox                       {"count", "me": [줄], "new": [줄], "news": [소식]}
   GET  /appfix                      앱에 넣기를 기다리는 고침 [{job, file, at, thread, title}]
   POST /appfix/<일> {"state": "in", "build": "202612…"}   앱에 들어감 → 그 줄이 새 결과가 된다
-state 에 inbox = {"count", "new"} 와 mine[].kind(mine|check) 를 싣는다.
+state 에 inbox = {"count", "new"} 와 mine[].kind(check) 를 싣는다.
 푸시는 두 가지: 내 차례(등급 1) "줄 제목" / need.text, 새 결과(등급 4) "줄 제목" / 결과 한 줄. 줄이 이어지는 가운데 걸음의 끝남은 보내지 않는다.
 
 3판(명세 14-1~14-3, 12-03 20:39 사용자 폰 피드백)
@@ -30,7 +30,10 @@ state 에 inbox = {"count", "new"} 와 mine[].kind(mine|check) 를 싣는다.
 """
 from __future__ import annotations
 
+import app_receipts
+import thread_read
 import oops  # c1-1210
+import codex_display
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json, os, re, sys, threading, time
 
@@ -40,21 +43,31 @@ INBOX_DAYS = 14         # 내 차례·새 결과를 찾을 줄의 범위(마지�
 STEPS_MAX = 12
 APPFIX = "appfix"       # kv: {"391": {"file", "at", "state": "wait"|"in", "build"?, "in_at"?}}
 APPFIX_FILE = "drafts/플롭-%d-앱고칠거리.md"   # work_dir 기준. 실제 자리는 _appfix_rel (config.drafts)
-APPFIX_NOW = "아이폰·맥 앱에 넣기를 기다려요"
+APPFIX_NOW = "앱 수정 요청을 저장했어요. 아이폰과 맥에는 아직 설치되지 않았어요."
+_APPFIX_LOCK = threading.RLock()
+APPFIX_STAGES = {
+    "wait": "수정 요청을 저장했어요. 여러 버전이 서로 덮어쓰지 않도록 앱을 한 번에 하나씩 반영해요. 아직 설치를 시작하지 않았어요.",
+    "apply": "현재 앱 코드와 요청을 대조하고 필요한 변경을 적용하고 있어요.",
+    "build": "아이폰과 맥 앱을 빌드하고 있어요.",
+    "test": "새 버전의 동작을 확인하고 있어요.",
+    "install": "아이폰과 맥에 설치하고 있어요.",
+    "blocked": "앱 반영이 멈췄어요.",
+}
 APPFIX_STEP = "아이폰·맥 앱에 넣기"
 PUSH_WAIT = 3.5         # 끝남 푸시는 이만큼 기다렸다가 줄 상태를 보고 정한다(올리기 카드·이어 하기가 곧 붙는다)
 CHECK_LINE = re.compile(r"^\s*확인할 것\s*[:：]\s*(.+)$", re.M)
 
 ACT_OK = {"id": "ok", "label": "좋아요"}                       # 3판(명세 14-1): "봤어요," 뺌
 ACT_FIX = {"id": "fix", "label": "고칠 곳 말하기", "open": "compose"}
-SOFAR_KEY = "flow_sofar:%d"   # kv: 줄의 '지금까지' 요약 {"head", "n"(묶은 끝난 걸음 수), "at"}
+SOFAR_KEY = thread_read.SOFAR_KEY
 NEWS_KEY = "flow_news"        # kv: [{"thread", "text", "at", "phase"}] 줄이 내 차례·새 결과가 된 순간(대화 기록 소식 줄)
 NEWS_MAX = 60
 END_TTL = 30                  # 맺음 카드의 볼 것(파일 찾기) 기억 시간(초)
 _SRV = {}
 
 _ready = set()
-_cache = {"at": 0.0, "v": None, "gen": -1}
+_cache_lock = threading.Lock()
+_cache = {"until": 0.0, "v": None, "gen": -1}
 _gen = [0]
 _timers = {}
 _lock = threading.RLock()
@@ -83,7 +96,8 @@ def ensure(store):
 
 
 def bump(*a):
-    _gen[0] += 1
+    with _cache_lock:
+        _gen[0] += 1
 
 
 # ------------------------------------------------------------ 글 다듬기 (경로·마크다운 기호가 화면에 새지 않게)
@@ -91,8 +105,16 @@ _MD_LINK = re.compile(r"\[([^\]]+)\]\([^)]*\)")
 _MD_MARK = re.compile(r"(\*\*|__|`+|^#{1,6}\s+|^\s*[-*•]\s+|^\s*>\s?)", re.M)
 
 
+_PLOP_KO = re.compile(r"플롭(?=[가-힣])")
+
+
+def plop_word(s):
+    """words3-1211 화면 글의 '플롭' → 'plop'(뒤에 조사가 붙으면 띄움: 플롭에 → plop 에)."""
+    return _PLOP_KO.sub("plop ", str(s or "")).replace("플롭", "plop")
+
+
 def plain(s, n=None):
-    t = str(s or "")
+    t = plop_word(s)
     t = _MD_LINK.sub(r"\1", t)
     t = _MD_MARK.sub("", t)
     try:
@@ -107,15 +129,17 @@ def plain(s, n=None):
 
 
 # ------------------------------------------------------------ 줄의 일
+def _visible(jobs):
+    return [j for j in jobs if j["status"] != "canceled" or j.get("summary") or j.get("path")]
+
+
 def _jobs(store, tid):
+    """상세 요청에만 전체 행이 있다. 수정은 항상 별도 사본에서 한다."""
+    page = thread_read.detail_for(store, tid)
+    if page:
+        return [dict(j) for j in _visible(page.jobs[int(tid)])]
     rows = store.q("SELECT j.* FROM thread_items i JOIN jobs j ON j.id=i.ref WHERE i.thread=? AND i.kind='job' ORDER BY j.id", (int(tid),))
-    out = []
-    for r in rows:
-        j = dict(r)
-        if j["status"] == "canceled" and not (j.get("summary") or j.get("path")):
-            continue   # 다른 일과 합쳐져 거둔 일
-        out.append(j)
-    return out
+    return _visible(map(dict, rows))
 
 
 def _family(store, jobs):
@@ -123,13 +147,15 @@ def _family(store, jobs):
     ids = [j["id"] for j in jobs]
     if not ids:
         return []
-    kids = store.q("SELECT id FROM jobs WHERE parent IN (%s)" % ",".join("?" * len(ids)), tuple(ids))
+    page = thread_read.current(store)
+    if page and all(i in page.owner for i in ids):
+        return page.family(jobs)
+    kids = thread_read.select_ids(store, "SELECT id FROM jobs WHERE parent IN ({ids})", ids)
     return ids + [k["id"] for k in kids]
 
 
 def appfix_all(store):
-    v = store.get(APPFIX, None) or {}
-    return v if isinstance(v, dict) else {}
+    return app_receipts.records(store)
 
 
 def _more(a):
@@ -141,7 +167,7 @@ def _more(a):
 
 
 def mine_kind(row):
-    """mine 한 줄의 갈래: check(plop 이 넣은 확인 부탁, 줄의 내 차례로 감) · mine(내가 말했거나 학교 마감)."""
+    """mine 한 줄의 갈래: check(plop 이 넣은 확인 부탁, 줄의 내 차례로 감) · mine(할 일 목록이 있던 때의 옛 줄)."""
     r = dict(row)
     if r.get("kind") in ("mine", "check"):
         return r["kind"]
@@ -154,20 +180,77 @@ def mine_kind(row):
     return "mine"
 
 
+def _check_blocked(store, jid, jobs, af):
+    """아직 반영·설치가 안 끝났거나 실행 중이면 확인 부탁(좋아요)을 내 차례로 올리지 않는다."""
+    if any(j.get("status") in ACTIVE for j in jobs):
+        return True
+    if (af.get(str(jid)) or {}).get("state") == "wait":
+        return True
+    if any((af.get(str(x["id"])) or {}).get("state") == "wait" for x in jobs if x.get("id") is not None):
+        return True
+    fr = store.get("fixrelease:%d" % int(jid)) or {}
+    if isinstance(fr, dict) and fr.get("phase") in ("pick", "review", "applying", "retrying", "interrupted"):
+        return True
+    shipped = False
+    try:
+        import shipgate
+        shipped = bool(shipgate.shipped_last(store, int(jid)))
+    except Exception as _oops_e:
+        oops.note(_oops_e)
+    if not shipped:
+        if store.get("ship_ok:%d" % int(jid)) or store.get("ship_quiet:%d" % int(jid)):
+            return True
+        sa = store.q("SELECT status FROM asks WHERE job_id=? AND kind='올리기' ORDER BY id DESC LIMIT 1", (int(jid),))
+        if sa and sa[0]["status"] != "allowed":
+            return True
+        j = next((x for x in jobs if x.get("id") == int(jid)), None)
+        if not j or not j.get("result_text"):
+            j = (store.job(int(jid)) if hasattr(store, "job") else None) or j
+        installed = bool(j and app_receipts.current(af, j))
+        if j and not installed:
+            try:
+                import shipgate
+                if shipgate.parse(j.get("result_text") or ""):
+                    return True
+            except Exception as _oops_e:
+                oops.note(_oops_e)
+            try:
+                import roundlog
+                rep = json.loads(j.get("report") or "{}") if isinstance(j.get("report"), str) else (j.get("report") or {})
+                if roundlog.unshipped_text(rep, j.get("result_text")):
+                    import shipgate   # 플롭-816 화면 찍기·조사만 한 일은 올릴 것이 없다
+                    if not shipgate.nothing_to_ship(store, (store.job(int(jid)) if hasattr(store, "job") else None) or j):
+                        return True
+            except Exception as _oops_e:
+                oops.note(_oops_e)
+    return False
+
+
 def _need(store, jobs, fam):
     if not jobs:
         return None
-    ph = ",".join("?" * len(fam))
+    page = thread_read.current(store)
+    tid = page.owner.get(jobs[0]["id"]) if page else None
+    if tid is None:
+        page = None
     now = _now()
     status = {j["id"]: j["status"] for j in jobs}
-    asks = [dict(a) for a in store.q("SELECT * FROM asks WHERE status='pending' AND job_id IN (%s) ORDER BY id" % ph, tuple(fam))]
-    asks = [a for a in asks if a["blocking"] or not a["expires"] or now < a["expires"]]
+    pending = page.asks if page else thread_read.pending(store, fam)
+    asks = thread_read.ordered(pending, fam)
+    asks = [a for a in asks if a["expires"] is None or now < a["expires"]]
+    import shipgate
+    asks = [a for a in asks if not (a["kind"] == shipgate.KIND and a["job_id"]
+                                  and shipgate.last_outcome(store, a["job_id"]))]
     ship = None
     for a in asks:
         m = _more(a)
         if m.get("ship") or a["kind"] == "올리기":
+            if status.get(a["job_id"]) in ACTIVE and not a["blocking"]:
+                continue
             ship = ship or (a, m)
             continue
+        if a["kind"] == "고르기":
+            continue   # choice-1210 고르는 카드는 choice.py 가 따로(일이 끝나도 남음)
         if status.get(a["job_id"], "running") in ("done", "canceled") and not a["blocking"]:
             continue
         acts = [{"id": "allow", "label": str(m.get("yes_label") or "허용")[:12], "call": {"path": "/ask/%d" % a["id"], "body": {"allow": True}}},
@@ -179,7 +262,7 @@ def _need(store, jobs, fam):
     try:
         import drafts
         for j in reversed(jobs):
-            rec = drafts.record(store, j["id"])
+            rec = page.drafts.get(j["id"]) if page else drafts.record(store, j["id"])
             if rec and rec.get("state") == "open" and rec.get("items"):
                 return {"kind": "pick", "text": "시안 %d개 가운데 하나를 골라 주세요" % len(rec["items"]), "acts": [],
                         "open": "drafts", "ref": "job:%d" % j["id"], "step": "시안 고르기"}
@@ -193,14 +276,23 @@ def _need(store, jobs, fam):
                 "acts": [{"id": "ship", "label": "올리기", "call": {"path": "/ask/%d" % a["id"], "body": {"allow": True}}},
                          {"id": "later", "label": "나중에", "call": {"path": "/ask/%d" % a["id"], "body": {"allow": False}}}],
                 "ref": "ask:%d" % a["id"], "step": "올리기"}
-        pairs = [s for s in job_show(store, a["job_id"])[0] if s.get("kind") == "pair" or s.get("clip")]   # 3판: 전후 화면이 있으면 같이 (capture-1210: 찍은 영상도)
+        pairs = [s for s in job_show(store, a["job_id"])[0] if m.get("fix") or s.get("kind") == "pair" or s.get("clip")]
         if pairs:
             need["show"] = pairs
         return need
-    tids = store.q("SELECT DISTINCT thread FROM thread_items WHERE kind='job' AND ref=?", (jobs[0]["id"],))
-    jids = [r["ref"] for r in store.q("SELECT ref FROM thread_items WHERE kind='job' AND thread=?", (tids[0]["thread"],))] if tids else [j["id"] for j in jobs]
-    newest = max([float(j.get("created") or 0) for j in jobs] or [0])
-    for r in store.q("SELECT * FROM mine WHERE status='open' AND job_id IN (%s) ORDER BY id DESC" % ",".join("?" * len(jids)), tuple(jids)):   # 거둔 일이 남긴 확인 부탁도
+    if page:
+        tasks = page.tasks
+        jids = page.refs[tid]
+        af = page.receipts
+    else:   # 확인 카드 한 장만 직접 만드는 확장도 지원한다.
+        refs = store.q("SELECT ref FROM thread_items WHERE kind='job' AND thread=("
+                       "SELECT thread FROM thread_items WHERE kind='job' AND ref=?)", (jobs[0]["id"],))
+        jids = [r["ref"] for r in refs] or list(status)
+        tasks = thread_read.open_tasks(store, jids)
+        af = appfix_all(store)
+    newest_run = max([max(float(j.get("created") or 0), float(j.get("started") or 0)) for j in jobs] or [0])
+    newest_fin = max([float(j.get("finished") or 0) for j in jobs] or [0])
+    for r in thread_read.ordered(tasks, jids, reverse=True):   # 거둔 일이 남긴 확인 부탁도
         if mine_kind(r) != "check":
             continue
         try:
@@ -209,12 +301,31 @@ def _need(store, jobs, fam):
                 continue   # 시안 고르기는 위에서(기록이 닫혔으면 남은 할 일일 뿐)
         except Exception as _oops_e:
             oops.note(_oops_e)
-        if newest > float(r["created"] or 0) + 1:
-            continue   # 이 부탁 뒤에 이 줄에서 새 일을 맡겼다(고칠 곳을 말했다): 그 일이 이어 받는다
+        check_at = float(r["created"] or 0)
+        if newest_run > check_at + 1 or newest_fin > check_at + 2:
+            continue   # 이 부탁 뒤에 새 일을 맡겼거나 같은 일을 다시 돌렸다: 이전 확인 부탁은 지나간 것
+        if status.get(r["job_id"]) == "failed":
+            continue
+        if _check_blocked(store, r["job_id"], jobs, af):
+            continue
         need = check_need(r)
         if need:
             return need
     last = jobs[-1]
+    import execution
+    outcome = execution.current(store, last)
+    if outcome and not any(j["status"] in ACTIVE for j in jobs):
+        if outcome["state"] in ("waiting", "retrying") and not outcome.get("can_retry"):
+            return None
+        acts = []
+        if outcome.get("can_retry") and outcome["state"] != "retrying":
+            acts = [{"id": "retry", "label": "다시 시도", "call": {
+                "path": "/jobs/%d/%s" % (last["id"], "followup" if last["status"] == "done" else "retry"),
+                "body": {"text": execution.RETRY} if last["status"] == "done" else {}}}]
+        if outcome["state"] == "retrying":
+            return None
+        return {"kind": "stuck", "text": execution.LABELS[outcome["state"]], "note": outcome["reason"],
+                "acts": acts, "ref": "job:%d" % last["id"], "step": execution.LABELS[outcome["state"]]}
     if last["status"] == "failed" and not any(j["status"] in ACTIVE for j in jobs):
         return {"kind": "stuck", "text": plain(last.get("error"), 80) or "멈췄어요. 다시 해 볼까요?",
                 "acts": [{"id": "retry", "label": "다시 하기", "call": {"path": "/jobs/%d/retry" % last["id"], "body": {}}}],
@@ -306,6 +417,20 @@ def check_need(r):
     return need
 
 
+def read_threads(store, ids, preview=True, detail=False):
+    return thread_read.reading(store, ids, _gen[0], preview=preview, detail=detail)
+
+
+def _job_shots(handler, page, jid):
+    if page is None or jid not in page.by_id or not hasattr(handler, "_shot_index"):
+        return handler._shots([jid]).get(jid)
+    if page.shots is None:
+        page.shots = handler._shot_index()
+    owner = {i: jid for i in page.children.get(jid, ())}
+    owner[jid] = jid
+    return handler._shot_pairs(owner, page.shots).get(jid)
+
+
 _show_memo = {}
 
 
@@ -314,18 +439,25 @@ def job_show(store, jid):
     H = _SRV.get("H")
     if not jid or not H:
         return [], {}
-    key = (int(jid), _gen[0])
+    page = thread_read.current(store)
+    job = page.by_id.get(int(jid)) if page else None
+    # 자료를 읽은 뒤 갱신이 와도 이전 응답을 새 세대의 캐시에 넣지 않는다.
+    key = (store, int(jid), page.generation if job else _gen[0])
     hit = _show_memo.get(key)
     if hit and _now() - hit[0] < END_TTL:
         return hit[1], hit[2]
     show, rep = [], {}
     try:
         import readable
-        rep, title, path = readable._rep(store, jid)
+        if job:
+            import dispatch
+            rep, title, path = dispatch._report(job), job["title"], job["path"]
+        else:
+            rep, title, path = readable._rep(store, jid)
         rep = rep or {}
         one = {"id": int(jid), "title": title, "path": path}
         try:
-            pairs = H._shots([int(jid)]).get(int(jid))
+            pairs = _job_shots(H, page, int(jid))
             if pairs:
                 one["shots"] = H._shots_public(int(jid), pairs)
         except Exception as _oops_e:
@@ -360,24 +492,34 @@ def end_of(store, t, p, jobs):
     dones = _done_jobs(jobs)
     if not dones:
         return None
-    last = dones[-1]
+    last = next((j for j in dones if j["id"] == p.get("result_job")), dones[-1])
     show, rep = job_show(store, last["id"])
     if p["phase"] in ("new", "done") and not any(j["status"] in ACTIVE for j in jobs):
-        kind, head = "result", plain(rep.get("head") or last.get("summary"), 200)
-        if p.get("result") and p["result"].startswith("아이폰·맥"):
+        page = thread_read.current(store)
+        receipts = page.receipts if page and t["id"] in page.ids else appfix_all(store)
+        installed = app_receipts.confirmed(receipts, last["id"], last.get("finished"))
+        kind, head = "result", plain((installed or {}).get("summary") or rep.get("head") or last.get("summary"), 200)
+        if p.get("result") and p["result"].startswith("아이폰·맥") and p["result"] not in head:
             head = (head + " " if head else "") + p["result"]
     else:
         kind = "sofar"
         head = ""
-        got = store.get(SOFAR_KEY % int(t["id"]), None) if len(dones) > 1 else None
+        got = None
+        if len(dones) > 1:
+            page = thread_read.current(store)
+            key = SOFAR_KEY % int(t["id"])
+            if page and page.preview and t["id"] in page.ids:
+                got = json.loads(page.sofar.get(key, "null"))
+            else:
+                got = store.get(key)
         if isinstance(got, dict) and got.get("head") and int(got.get("n") or 0) >= len(dones) - 1:
             head = got["head"]
         head = head or plain(rep.get("head") or last.get("summary"), 200)
     if not head and not show:
         return None
     ch = [c for c in (rep.get("changes") or []) if isinstance(c, dict) and c.get("after")]
-    media_show = [s for s in (show or []) if s.get("kind") in ("audio", "video", "image")]
-    card_show = media_show[:4] if len(media_show) > 1 else list(show or [])[:1]
+    from roundlog import _card_show
+    card_show = _card_show(show)
     e = {"kind": kind, "head": head, "show": card_show, "changes_n": len(ch), "job": last["id"]}
     if (p.get("need") or {}).get("show"):
         e["show"] = []      # 내 차례 카드에 볼 것이 있으면 맺음 카드의 그림은 뺀다
@@ -446,26 +588,40 @@ def _result_line(store, j):
     return plain(rep.get("head") or j.get("summary") or "", 90)
 
 
-def _steps(jobs, need, appfix_wait):
-    out = []
-    for j in jobs:
-        s = j["status"]
-        st = "d" if s in ("done", "canceled", "failed") else ("r" if s == "running" else "w")
-        if s == "failed" and need and need.get("kind") == "stuck":
-            continue   # 멈춘 걸음은 '다시 하기'로
-        out.append({"t": plain(j.get("title"), 30) or "일", "s": st, "job": j["id"]})
+def _steps(jobs, need, appfix_wait, store=None):
+    """표시할 걸음부터 고른다. 접히는 과거 작업의 세션·모델은 읽지 않는다."""
+    import dispatch
+    extra = []
     if need:
-        out.append({"t": need.get("step") or need.get("text") or "", "s": "m"})
+        extra.append({"t": need.get("step") or need.get("text") or "", "s": "m"})
     if appfix_wait:
-        out.append({"t": APPFIX_STEP, "s": "r"})
-    if len(out) > STEPS_MAX:
-        cut = len(out) - (STEPS_MAX - 1)
-        head = out[:cut]
-        if all(x["s"] == "d" for x in head):
-            out = [{"t": "%d단계 끝남" % len(head), "s": "d"}] + out[cut:]
+        extra.append({"t": APPFIX_STEP, "s": "w"})
+    if need and need.get("kind") == "stuck":
+        jobs = [j for j in jobs if j["status"] != "failed"]
+    room = STEPS_MAX - len(extra)
+    complete = ("done", "canceled", "failed")
+    out = []
+    if len(jobs) > room:
+        cut = len(jobs) - room + 1
+        if all(j["status"] in complete for j in jobs[:cut]):
+            out.append({"t": "%d단계 끝남" % cut, "s": "d"})
+            jobs = jobs[cut:]
         else:
-            out = out[-STEPS_MAX:]
-    return out
+            jobs = jobs[-room:]
+    for j in jobs:
+        status = j["status"]
+        state = "d" if status in complete else ("r" if status == "running" else "w")
+        step = {"t": plain(j.get("title"), 30) or "일", "s": state, "job": j["id"]}
+        codex_display.annotate(step, j)
+        for key, value in dispatch.job_model_meta(j).items():
+            if value and not step.get(key):
+                step[key] = value
+        if state in ("r", "w"):
+            plan = dispatch.job_plan_steps(store, j)
+            if plan:
+                step["plan"] = plan
+        out.append(step)
+    return out + extra
 
 
 def phase(store, t):
@@ -473,16 +629,22 @@ def phase(store, t):
     ensure(store)
     t = dict(t)
     tid = t["id"]
-    jobs = _jobs(store, tid)
+    with read_threads(store, [tid], preview=False) as page:
+        return _phase(store, t, page)
+
+
+def _phase(store, t, page):
+    tid = t["id"]
+    jobs = _visible(page.jobs[tid])
     if not jobs:
         return {"phase": "done", "now": "대화", "need": None, "steps": []}
-    fam = _family(store, jobs)
-    af = appfix_all(store)
+    fam = page.family(jobs)
+    af = page.receipts
     wait = [j["id"] for j in jobs if (af.get(str(j["id"])) or {}).get("state") == "wait"]
     need = _need(store, jobs, fam)
     if need:
         need.setdefault("sub", need["text"])
-    steps = _steps(jobs, need, bool(wait))
+    steps = _steps(jobs, need, bool(wait), store=store)
     if need:
         return {"phase": "me", "now": need["text"], "need": need, "steps": steps}
     if any(j["status"] in ACTIVE for j in jobs):
@@ -492,25 +654,34 @@ def phase(store, t):
         except Exception:
             nw = ""
         return {"phase": "run", "now": plain(nw, 60), "need": None, "steps": steps}
+    # App integration is a hand-off after execution, not an active worker.
     if wait:
-        return {"phase": "run", "now": APPFIX_NOW, "need": None, "steps": steps}
+        record = af[str(wait[-1])]
+        return {"phase": "done", "pending_app": True, "now": appfix_status(record),
+                "need": None, "steps": steps, "result": _result_line(store, jobs[-1])}
     last = jobs[-1]
+    # 작업 번호순으로 기록한 단계는 유지한다. 나중에 설치한 앞 단계는 별도의 새 결과다.
+    if last["status"] in ("done", "canceled"):
+        def result_time(j):
+            entry = af.get(str(j["id"])) or {}
+            installed = entry.get("in_at") if entry.get("state") == "in" else 0
+            return max(float(j.get("finished") or 0), float(installed or 0)), j["id"]
+        last = max(_done_jobs(jobs), key=result_time, default=last)
     res = _result_line(store, last)
     if last["status"] == "done" or (last["status"] == "canceled" and (last.get("summary") or last.get("path"))):
         fin = float(last.get("finished") or 0)
         a = af.get(str(last["id"])) or {}
-        if a.get("state") == "in":
+        if a.get("state") == "in" and fin <= float(a.get("in_at") or 0):
             fin = max(fin, float(a.get("in_at") or 0))
-            res = "아이폰·맥 %s판에 들어갔어요" % ((a.get("build") + " ") if a.get("build") else "")
+            res = a.get("summary") or "아이폰·맥 %s판에 들어갔어요" % ((a.get("build") + " ") if a.get("build") else "")
         seen = t.get("seen_at")
         if seen is None:
-            fresh = store.q("SELECT 1 FROM done WHERE job_id=? AND fresh=1 LIMIT 1", (last["id"],))
-            is_new = bool(fresh)
+            is_new = last["id"] in page.fresh
         else:
             is_new = fin > float(seen)
         if is_new and _now() - fin < NEW_DAYS * 86400:
-            return {"phase": "new", "now": res, "need": None, "steps": steps, "result": res}
-    return {"phase": "done", "now": "", "need": None, "steps": steps, "result": res}
+            return {"phase": "new", "now": res, "need": None, "steps": steps, "result": res, "result_job": last["id"]}
+    return {"phase": "done", "now": "", "need": None, "steps": steps, "result": res, "result_job": last["id"]}
 
 
 def decorate(store, t, d):
@@ -524,11 +695,16 @@ def decorate(store, t, d):
     d["need"] = p["need"]
     d["steps"] = p["steps"]
     d["sub"] = p["now"] if p["phase"] != "done" else ""    # 줄 행의 밑글 한 줄(me: need.sub · run: now · new: 결과 한 줄)
+    if p.get("pending_app"):
+        d["pending_app"] = True
+        d["sub"] = p["now"]
     if p["phase"] == "me" and p["need"].get("sub"):
         d["sub"] = p["need"]["sub"]
     d["title_by"] = (t.get("title_by") if isinstance(t, dict) else None) or "auto"
     try:   # 3판: 줄 맨 끝 맺음 카드
-        e = end_of(store, t, p, _jobs(store, t["id"]))
+        page = thread_read.current(store)
+        jobs = _visible(page.jobs[t["id"]]) if page and t["id"] in page.ids else _jobs(store, t["id"])
+        e = end_of(store, t, p, jobs)
         if e:
             d["end"] = e
     except Exception as ex:
@@ -566,10 +742,13 @@ def _thread_rows(store):
 
 
 def _candidates(store):
-    """내 차례·새 결과일 수 있는 줄만 몇 번의 질의로 고른다(가벼운 inbox 용)."""
+    """상태 전송에 필요한 대화만 고른다. 최근 프로젝트의 표시 개수에는 의존하지 않는다."""
     now = _now()
     ids = set()
     q = lambda sql, a=(): [r[0] for r in store.q(sql, a)]
+    ids.update(q("SELECT DISTINCT i.thread FROM jobs j JOIN thread_items i ON i.kind='job' AND i.ref=j.id "
+                 "JOIN threads t ON t.id=i.thread AND t.archived_at IS NULL WHERE j.status IN (%s)" %
+                 ",".join("?" for _ in ACTIVE), ACTIVE))
     ids.update(q("SELECT DISTINCT i.thread FROM asks a JOIN jobs j ON j.id=a.job_id JOIN thread_items i ON i.kind='job' "
                  "AND (i.ref=j.id OR i.ref=j.parent) WHERE a.status='pending'"))
     ids.update(q("SELECT DISTINCT i.thread FROM mine m JOIN thread_items i ON i.kind='job' AND i.ref=m.job_id WHERE m.status='open'"))
@@ -597,13 +776,40 @@ def _candidates(store):
 
 def inbox(store, full=True):
     ensure(store)
-    if not full:
-        with _lock:
-            if _cache["v"] is not None and _cache["gen"] == _gen[0] and _now() - _cache["at"] < 30:
+    if full:
+        return _read_inbox(store, True)
+    # Do not tag an old read with a newer generation. A completion can arrive
+    # while phase() is running. Never hold the cache lock across database I/O.
+    for _ in range(2):
+        with _cache_lock:
+            generation = _gen[0]
+            if (_cache["v"] is not None and _cache["gen"] == generation
+                    and _cache.get("store") is store and _now() < _cache["until"]):
                 return _cache["v"]
-    import dispatch
-    me, new = [], []
+        started = _now()
+        out = _read_inbox(store, False)
+        with _cache_lock:
+            if generation == _gen[0]:
+                until = min([started + 30] + [t["later"] for t in out.get("later", ())])
+                _cache.update(until=until, v=out, gen=generation, store=store)
+                return out
+    return out
+
+
+def _read_inbox(store, full):
     rows = _thread_rows(store) if full else _candidates(store)
+    with read_threads(store, (t["id"] for t in rows), preview=full):
+        return _inbox_rows(store, rows, full)
+
+
+def _inbox_rows(store, rows, full):
+    import dispatch
+    running = []
+    me, new, later = [], [], []
+    try:   # flowb-1211(385) 나중에로 미룬 줄은 그때까지 내 차례에서 뺀다
+        snooze = {r["id"]: r["later_until"] for r in store.q("SELECT id, later_until FROM threads WHERE later_until>?", (_now(),))}
+    except Exception:
+        snooze = {}
     for t in rows:
         if full:
             d = dispatch.thread_public(store, t)
@@ -611,22 +817,31 @@ def inbox(store, full=True):
         else:
             p = phase(store, t)
             ph, d = p["phase"], {"id": t["id"], "title": plain(t.get("title"), 40), "project": t.get("project"), "phase": p["phase"],
-                                  "sub": p["now"], "need": p["need"]}
-        if ph == "me":
+                                  "sub": p["now"], "need": p["need"], "updated": t.get("updated")}
+        if ph == "me" and t["id"] in snooze:
+            later.append(dict(d, later=snooze[t["id"]]))
+        elif ph == "me":
             me.append(d)
         elif ph == "new":
+            if not full:
+                d["result_job"] = p["result_job"]
             new.append(d)
+        elif not full and ph == "run" and t.get("archived_at") is None:
+            # Only public list metadata. The project card may also carry model and pin details.
+            active_steps = [step for step in p["steps"] if step.get("job") and step["s"] in ("r", "w")]
+            running.append(dict(d, title=t.get("title") or "", now=d["sub"], steps=active_steps))
     out = {"count": len(me), "me": me, "new": new}
+    if later:
+        out["later"] = later
     if full:
         out["news"] = news(store)
     else:
-        with _lock:
-            _cache.update(at=_now(), v=out, gen=_gen[0])
+        out["running"] = running
     return out
 
 
 def news(store, n=30):
-    """소식: 에이전트 글(학교·Mac), 매일 정리, 할 일 기한. 숫자에 들어가지 않는다."""
+    """소식: 에이전트 글, 매일 정리. 숫자에 들어가지 않는다."""
     out = []
     try:
         for m in store.msg_list(n=40):
@@ -635,17 +850,6 @@ def news(store, n=30):
             out.append({"kind": "msg", "id": m["id"], "agent": m.get("agent"), "who": store.agent_label(m.get("agent")),
                         "text": plain(m.get("text"), 160), "day": m.get("day"), "at": m.get("at"),
                         "waiting": bool(m.get("waiting")), "unread": bool(m.get("unread"))})
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    try:
-        today = time.strftime("%Y-%m-%d")
-        for m in store.mine_list():
-            if m.get("done") or m.get("kind") == "check":
-                continue
-            due = m.get("due") or {}
-            if due.get("day") and due["day"] <= today:
-                out.append({"kind": "due", "id": m["id"], "text": plain(m.get("title"), 60), "day": due["day"], "at": due.get("time") or "",
-                            "late": due["day"] < today})
     except Exception as _oops_e:
         oops.note(_oops_e)
     out.sort(key=lambda x: (x.get("day") or "", x.get("at") or ""), reverse=True)
@@ -661,11 +865,94 @@ def _appfix_rel(jid):
         return APPFIX_FILE % int(jid)
 
 
+def appfix_status(rec):
+    if rec.get("state") == "in":
+        return rec.get("summary") or "아이폰과 맥에 설치했어요."
+    return (rec.get("events") or [{}])[-1].get("text") or APPFIX_NOW
+
+
+def appfix_result(store, jid, at, done_id=None):
+    rec = app_receipts.confirmed(appfix_all(store), jid, at, done_id)
+    return rec["summary"] if rec else None
+
+
+def appfix_present(store, out):
+    """요청만 저장한 뒤 '끝났어요'로 보이는 중계 문구를 실제 설치 상태로 바꾼다."""
+    af = appfix_all(store)
+    if not af:
+        return
+    for t in out.get("talk") or []:
+        if t.get("kind") != "route" or not str(t.get("text") or "").startswith("끝났어요"):
+            continue
+        jobs = ((t.get("extra") or {}).get("trace") or {}).get("jobs") or []
+        if len(jobs) != 1 or not isinstance(jobs[0], dict):
+            continue
+        job = jobs[0]
+        rec = af.get(str(job.get("id")))
+        if not rec or job.get("status") != "done":
+            continue
+        # talk.at은 HH:MM 표기일 수 있다. 뒤에 이어 시킨 일에 앞선 설치를 표시하지 않는다.
+        if rec.get("state") == "in":
+            at = job.get("finished") or t.get("at")
+            if isinstance(at, str) and t.get("id"):
+                row = store.q("SELECT at FROM talk WHERE id=?", (t["id"],))
+                at = row[0]["at"] if row else None
+            if at and not app_receipts.confirmed(af, job["id"], at):
+                continue
+        t["text"] = appfix_status(rec)
+
+
+def appfix_history(store, tid):
+    """대화 안에서만 보여 준다. 요청서 경로나 기기 식별자는 보내지 않는다."""
+    page = thread_read.detail_for(store, tid)
+    af = page.receipts if page else appfix_all(store)
+    out = []
+    for job in _jobs(store, tid):
+        r = af.get(str(job["id"]))
+        if not r:
+            continue
+        events = [{"stage": "wait", "text": APPFIX_STAGES["wait"], "at": r.get("at") or 0}]
+        events.extend(r.get("events") or [])
+        if r.get("state") == "in":
+            build = str(r.get("build") or "")
+            events.append({"stage": "in", "at": r.get("in_at") or 0,
+                           "text": "아이폰과 맥에 %s설치했어요." % ((build + " 버전을 ") if build else "")})
+        out.append({"job": job["id"], "events": events})
+    return out
+
+
+def appfix_progress(store, jid, stage, note="", expected=None):
+    if not isinstance(stage, str) or stage not in APPFIX_STAGES or stage == "wait":
+        raise ValueError("알 수 없는 반영 단계예요.")
+    with _APPFIX_LOCK:
+        af = dict(appfix_all(store))
+        key = str(int(jid))
+        r = af[key]
+        if r.get("state") != "wait" or expected != r.get("at"):
+            raise ValueError("대기 중인 요청이 바뀌었어요.")
+        text = str(note or "").strip()[:180] or APPFIX_STAGES[stage]
+        events = list(r.get("events") or [])
+        if events and events[-1]["stage"] == stage and events[-1]["text"] == text:
+            return r
+        events.append({"stage": stage, "text": text, "at": _now()})
+        af[key] = dict(r, events=events[-12:])
+        store.set(APPFIX, af)
+        bump()
+    store.changed()
+    return af[key]
+
+
 def appfix_mark(store, jid, path=None, at=None):
+    with _APPFIX_LOCK:
+        return _appfix_mark(store, jid, path, at)
+
+
+def _appfix_mark(store, jid, path=None, at=None):
     af = dict(appfix_all(store))
     k = str(int(jid))
-    if (af.get(k) or {}).get("state") == "in":
-        return af[k]
+    current = af.get(k) or {}
+    if current and (not at or at <= (current.get("at") or 0) or at <= (current.get("in_at") or 0)):
+        return current
     af[k] = {"file": path or APPFIX_FILE % int(jid), "at": at or _now(), "state": "wait"}
     store.set(APPFIX, af)
     bump()
@@ -673,6 +960,8 @@ def appfix_mark(store, jid, path=None, at=None):
 
 
 def appfix_check(store, jid, work_dir):
+    if store.get("fixrelease:%d" % jid):
+        return None   # 사본과 같이 반영할 때에만 담당에게 전달
     for rel in dict.fromkeys((_appfix_rel(jid), APPFIX_FILE % int(jid))):
         p = os.path.join(work_dir, rel)
         if os.path.isfile(p):
@@ -686,26 +975,33 @@ def appfix_list(store):
     import dispatch
     out = []
     for k, v in sorted(appfix_all(store).items(), key=lambda kv: float((kv[1] or {}).get("at") or 0)):
-        if (v or {}).get("state") != "wait":
+        if (v or {}).get("state") != "wait" or (store.get("fixrelease:%d" % int(k)) or {}).get("phase", "released") != "released":
             continue
         tid = dispatch.mapped(store, "job", int(k))
         t = dispatch.thread(store, tid) if tid else None
         j = store.job(int(k)) or {}
         out.append({"job": int(k), "file": v.get("file"), "at": v.get("at"), "thread": tid,
+                    "stage": (v.get("events") or [{}])[-1].get("stage", "wait"), "status": appfix_status(v),
                     "title": plain((t or {}).get("title") or j.get("title"), 40), "job_title": plain(j.get("title"), 40)})
     return out
 
 
-def appfix_in(store, jid, build=None):
-    af = dict(appfix_all(store))
-    k = str(int(jid))
-    if k not in af:
-        raise KeyError(k)
-    now = _now()
-    af[k] = dict(af[k], state="in", in_at=now, build=str(build or "")[:20] or None)
-    store.set(APPFIX, af)
+def appfix_in(store, jid, build=None, expected=None, summary=None, notify=True):
+    with _APPFIX_LOCK:
+        af = dict(appfix_all(store))
+        k = str(int(jid))
+        if expected is not None and expected != af[k].get("at"):
+            raise ValueError("앱 요청이 변경되어 완료 처리하지 않았어요.")
+        if af[k].get("state") == "in":
+            return af[k]
+        now = _now()
+        af[k] = dict(af[k], state="in", in_at=now, build=str(build or "")[:20] or None,
+                     summary=plain(str(summary or ""), 160))
+        r = store.q("SELECT id AS rid, summary FROM done WHERE job_id=? ORDER BY at DESC, id DESC LIMIT 1", (int(jid),))
+        if r:
+            af[k]["done_id"] = r[0]["rid"]
+        store.set(APPFIX, af)
     tail = "아이폰·맥 %s판에 들어갔어요." % (af[k]["build"] + " " if af[k]["build"] else "")
-    r = store.q("SELECT rowid AS rid, summary FROM done WHERE job_id=? ORDER BY at DESC LIMIT 1", (int(jid),))
     if r and tail not in str(r[0]["summary"] or ""):
         store.x("UPDATE done SET summary=?, fresh=1 WHERE rowid=?", (((r[0]["summary"] or "").rstrip() + " " + tail).strip(), r[0]["rid"]))
     bump()
@@ -715,6 +1011,8 @@ def appfix_in(store, jid, build=None):
         tid = dispatch.mapped(store, "job", int(jid))
         t = dispatch.thread(store, tid) if tid else None
         if t:
+            if not notify:
+                return af[k]
             _send(store, "done", plain(t.get("title"), 60), tail, {"id": int(jid), "level": 4, "open": "thread:%d" % tid,
                                                                  "thread": tid, "nid": "done-%d" % int(jid), "flow": True})
     except Exception as _oops_e:
@@ -863,7 +1161,10 @@ def add_checks(store, jid, text):
     옛 두 칸(이름 | 어디서 무엇을 보면 되는지)도 받는다. 볼 것도 갈 곳도 없으면 결과의 '더 알아둘 것'으로."""
     got = []
     frm = (store.job(jid) or {}).get("title")
-    for line in CHECK_LINE.findall(text or "")[:2]:
+    lines = CHECK_LINE.findall(text or "")[:2]
+    if lines:
+        store.x("UPDATE mine SET status='dropped', done_at=? WHERE status='open' AND kind='check' AND job_id=?", (_now(), int(jid)))
+    for line in lines:
         cells = [c for c in line.strip().split("|")]
         what = plain(_cell(cells[0]), 200)
         if not what:
@@ -920,7 +1221,7 @@ def _decide_done(store, tid, kind, title, text, extra):
     name = plain(t.get("title"), 60) or title
     ex = dict(extra, thread=tid, flow=True)
     add_news(store, tid, p)
-    if p["phase"] == "run":
+    if p["phase"] == "run" or p.get("pending_app"):
         return None                                   # 줄이 이어지는 가운데 걸음: 줄 화면에만
     if p["phase"] == "me":
         if p["need"]["kind"] in ("ask", "ship"):
@@ -990,8 +1291,34 @@ def wrap_notify(store):
     store.notify = notify
 
 
+def result_badge(store, ib):
+    """한 줄의 가장 최근 결과만 센다. 새로 설치된 결과는 이전 사본의 읽음 시각을 물려받지 않는다."""
+    ids = list(dict.fromkeys(int(t["result_job"]) for t in ib["new"] if t.get("result_job")))
+    if not ids:
+        return []
+    import notifseen
+    seen = notifseen.get(store)
+    read = seen.get("opened") or {}
+    unread = set(seen.get("unread") or ())
+    marks = ",".join("?" for _ in ids)
+    rows = store.q("SELECT job_id, MAX(at) AS at FROM done WHERE job_id IN (" + marks + ") GROUP BY job_id", tuple(ids))
+    dates = {int(row["job_id"]): float(row["at"]) for row in rows}
+    receipts = appfix_all(store)
+    out = []
+    for jid in ids:
+        key = "done:%d" % jid
+        when = dates.get(jid, 0)
+        rec = receipts.get(str(jid)) or {}
+        if rec.get("state") == "in":
+            when = max(when, float(rec.get("in_at") or 0))
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(when))
+        if key in unread or not when or stamp > max(seen.get("at") or "", read.get(key) or ""):
+            out.append(jid)
+    return out
+
+
 def patch_apns(store):
-    """배지 = 내 차례 줄 수, 푸시에 줄 번호를 싣는다."""
+    """요청과 미확인 결과를 함께 세고 푸시에 줄 번호를 싣는다."""
     try:
         from channels import apns
     except Exception:
@@ -1008,7 +1335,9 @@ def patch_apns(store):
 
     def badge(self):
         try:
-            return int(inbox(self.store or store, full=False)["count"])
+            target = self.store or store
+            ib = inbox(target, full=False)
+            return int(ib["count"]) + len(result_badge(target, ib))
         except Exception:
             return None
     apns.Push.plan = plan
@@ -1118,74 +1447,6 @@ def retitle_undo(store):
     return back
 
 
-SORT_KEY = "flow_minesort"
-SORT_PROMPT = """너는 plop 의 '내 할 일' 가운데 AI 가 남긴 것을 가른다. 도구는 쓰지 말고 JSON 하나만 출력한다.
-할 일마다 셋 중 하나를 고른다.
-- check: plop 이 만든 결과를 사람이 켜 보거나 보거나 들어 보며 확인하는 것(새 판 켜 보기, 화면·소리 확인, 시안 보기). 그 일의 줄 안에서 '내 차례'로 보인다.
-- mine: 결과와 따로, 사람이 바깥에서 직접 해야 하는 일(계정 로그인·계약·결제, 서류 내기·도장, 어디 가기, 전화, 정해진 마감이 있는 일).
-- drop: plop 이나 다른 AI 가 할 수 있어 사람에게 넘길 까닭이 없는 것(예: 앱 담당에게 넘기기, 파일 옮기기).
-할 일(번호: 이름 / 설명 / 남긴 일):
-{items}
-출력 형식
-{"items":[{"id":번호,"kind":"check"}]}"""
-
-
-def sort_items(store):
-    rows = [dict(r) for r in store.q("SELECT * FROM mine WHERE status='open' AND job_id IS NOT NULL AND kind IS NULL ORDER BY id DESC LIMIT 30")]
-    try:
-        import drafts
-        rows = [r for r in rows if r["title"] != drafts.PICK_TITLE]
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    return rows
-
-
-def sort_apply(store, ans, rows):
-    m = re.search(r"\{.*\}", ans or "", re.S)
-    if not m:
-        return {}
-    try:
-        items = json.loads(m.group(0)).get("items") or []
-    except ValueError:
-        return {}
-    ids = {r["id"] for r in rows}
-    got = {}
-    for it in items:
-        try:
-            mid = int(str(it.get("id")).lstrip("m"))
-        except (TypeError, ValueError):
-            continue
-        k = str(it.get("kind") or "")
-        if mid not in ids or k not in ("check", "mine", "drop"):
-            continue
-        if k == "drop":
-            store.x("UPDATE mine SET status='dropped', done_at=?, kind='check' WHERE id=?", (_now(), mid))
-        else:
-            store.x("UPDATE mine SET kind=? WHERE id=?", (k, mid))
-        got[mid] = k
-    if got:
-        bump()
-        store.changed()
-    return got
-
-
-def sort_once(store, ask, force=False):
-    """남아 있는 AI 가 남긴 할 일을 check·mine·drop 으로 한 번 가른다(앞으로는 '확인할 것:' 줄로 처음부터 갈림)."""
-    if store.get(SORT_KEY) and not force:
-        return None
-    rows = sort_items(store)
-    if not rows:
-        store.set(SORT_KEY, {"at": _now(), "n": 0})
-        return {}
-    lines = "\n".join("  m%d: %s / %s / %s" % (r["id"], plain(r["title"], 60), plain(r["note"], 140), plain(r["frm"], 40)) for r in rows)
-    ans = ask(SORT_PROMPT.replace("{items}", lines))
-    if not ans:
-        return None
-    got = sort_apply(store, ans, rows)
-    store.set(SORT_KEY, {"at": _now(), "got": {str(k): v for k, v in got.items()}})
-    return got
-
-
 # ------------------------------------------------------------ 처음 한 번 맞추기
 BOOT_KEY = "flow_boot"
 BOOT_APPFIX = (384, 389, 391, 393)   # 12-03 19:30 앱에 안 들어간 채 끝난 앱 고침
@@ -1267,6 +1528,15 @@ def flow_items(store, tid, items):
             f = dispatch.ai_family(j.get("engine"), j.get("model"))
             if f and f != "tool":
                 st["ai"] = f
+            codex_display.annotate(st, j, detail=True)
+            meta = dispatch.job_model_meta(j)
+            for k in ("ai", "model", "effort"):
+                if meta.get(k) and not st.get(k):
+                    st[k] = meta[k]
+            if s in ("running", "planning"):
+                plan = dispatch.job_plan_steps(store, j)
+                if plan:
+                    st["plan"] = plan
         except Exception as _oops_e:
             oops.note(_oops_e)
         add.append(st)
@@ -1280,23 +1550,27 @@ def flow_items(store, tid, items):
             m = _more(a)
             yes = a["status"] == "allowed"
             if m.get("ship") or a["kind"] == "올리기":
+                q, pick = "", "올리기" if yes else "나중에"
                 txt = "올리기 · %s" % ("올렸어요" if yes else "나중에")
             else:
-                txt = "%s · %s" % (plain(m.get("say") or a["title"], 28), (m.get("yes_label") or "허용") if yes else (m.get("no_label") or "거절"))
-            add.append({"kind": "answer", "t": txt, "at": float(a["decided"]), "ref": "ask:%d" % a["id"]})
+                q, pick = plain(m.get("say") or a["title"], 28), (m.get("yes_label") or "허용") if yes else (m.get("no_label") or "거절")
+                txt = "%s · %s" % (q, pick)
+            add.append({"kind": "answer", "t": txt, "q": q, "pick": "%s 선택" % pick, "at": float(a["decided"]), "ref": "ask:%d" % a["id"]})
         try:
-            import drafts
+            page = thread_read.detail_for(store, tid)
+            records = page.drafts if page else thread_read.drafts(store, (j["id"] for j in jobs))
             for j in jobs:
-                rec = drafts.record(store, j["id"]) or {}
+                rec = records.get(j["id"], {})
                 if rec.get("picked") and rec.get("picked_at"):
                     k = str(rec["picked"])
-                    add.append({"kind": "answer", "t": "시안 고르기 · %s" % (k + "안" if k.isdigit() or len(k) == 1 else k),
+                    name = k + "안" if k.isdigit() or len(k) == 1 else k
+                    add.append({"kind": "answer", "t": "시안 고르기 · %s" % name, "q": "", "pick": "%s 선택" % name,
                                 "at": float(rec["picked_at"]), "ref": "job:%d" % j["id"]})
         except Exception as _oops_e:
             oops.note(_oops_e)
         ids = [j["id"] for j in jobs]
         for r in store.q("SELECT * FROM mine WHERE status='done' AND kind='check' AND done_at IS NOT NULL AND job_id IN (%s)" % ",".join("?" * len(ids)), tuple(ids)):
-            add.append({"kind": "answer", "t": "%s · 좋아요" % plain(r["title"], 24), "at": float(r["done_at"]), "ref": "mine:m%d" % r["id"]})
+            add.append({"kind": "answer", "t": "%s · 좋아요" % plain(r["title"], 24), "q": plain(r["title"], 24), "pick": "좋아요 선택", "at": float(r["done_at"]), "ref": "mine:m%d" % r["id"]})
     add.sort(key=lambda x: x["at"])
     out, k = [], 0
     first_at = float(t.get("created") or 0) or min([float(i.get("at") or 0) for i in items if i.get("at")] or [0])
@@ -1357,44 +1631,35 @@ def talk_news(store, talk):
         import readable
     except Exception:
         readable = None
-    cache, pos = {}, {}
-
-    def line(tid):
-        if readable is None:
-            return None
-        ln = readable.line_for(store, tid, cache)
-        if ln and tid not in pos:
-            try:
-                import dispatch
-                t = dispatch.thread(store, int(tid))
-                pos[tid] = step_pos(phase(store, t)["steps"]) if t else {}
-            except Exception:
-                pos[tid] = {}
-        if ln:
-            ln.update(pos.get(tid) or {})
-        return ln
-    for d in talk:
-        ln = d.get("line")
-        if isinstance(ln, dict) and ln.get("id"):
-            got = line(ln["id"])
-            if got:
-                d["line"] = dict(ln, **{k: got[k] for k in ("step_i", "step_n", "step_t") if k in got})
-    lst = [x for x in (store.get(NEWS_KEY, None) or []) if isinstance(x, dict)]
-    if not lst:
-        return talk
 
     def key(d):
         return "%s %s" % (d.get("day") or "", d.get("at") or "")
+
     start = key(talk[0]) if talk else ""
-    adds = []
-    for x in lst:
+    candidates = []
+    for x in store.get(NEWS_KEY, None) or []:
+        if not isinstance(x, dict):
+            continue
         ts = float(x.get("at") or 0)
         dt = datetime.datetime.fromtimestamp(ts)
         it = {"id": -(int(ts) * 1000 + int(x["thread"]) % 1000), "role": "plop", "kind": "news", "text": x.get("text") or "",
               "at": dt.strftime("%H:%M"), "day": dt.strftime("%Y-%m-%d"), "done": True}
         if key(it) < start:
             continue
-        ln = line(x["thread"])
+        candidates.append((int(x["thread"]), it))
+
+    attached = [(d, d["line"]) for d in talk if isinstance(d.get("line"), dict) and d["line"].get("id")]
+    ids = [ln["id"] for _, ln in attached] + [tid for tid, _ in candidates]
+    if not ids or readable is None:
+        return talk
+    lines, _ = readable.lines_for(store, ids, steps=True)
+    for d, ln in attached:
+        got = lines.get(int(ln["id"]))
+        if got:
+            d["line"] = dict(ln, **{k: got[k] for k in ("step_i", "step_n", "step_t") if k in got})
+    adds = []
+    for tid, it in candidates:
+        ln = lines.get(tid)
         if not ln:
             continue
         it["line"] = dict(ln)
@@ -1554,10 +1819,13 @@ def install(srv):
             for m in out.get("mine") or []:
                 m["kind"] = kinds.get(m.get("id"), "mine")
             ib = inbox(store, full=False)
-            out["inbox"] = {"count": ib["count"], "new": len(ib["new"])}
+            # 빈 목록은 전부 끝났다는 신호다. 필드가 없으면 예전 서버의 카드로 돌아간다.
+            out["inbox"] = {"count": ib["count"], "new": len(ib["new"]), "pending": ib["me"],
+                            "running": ib["running"], "result_jobs": result_badge(store, ib)}
         except Exception as e:
             srv.sys.stderr.write("[hub] flow state: %s %s\n" % (type(e).__name__, str(e)[:120]))
         try:   # 3판: 대화 기록 소식 줄·줄 딱지 걸음 진행
+            appfix_present(store, out)
             if isinstance(out.get("talk"), list):
                 out["talk"] = talk_news(store, out["talk"])
         except Exception as e:
@@ -1586,22 +1854,33 @@ def install(srv):
 
     def r_appfix_set(h, qs, jid):
         d = h.body() or {}
-        if d.get("state") != "in":
-            raise srv.Bad(400, "state 는 \"in\" 이어야 해요.")
         try:
-            return dict(appfix_in(store, int(jid), d.get("build")), ok=True, job=int(jid))
+            if d.get("state") == "progress":
+                rec = appfix_progress(store, int(jid), d.get("stage"), d.get("note"), d.get("at"))
+            elif d.get("state") == "in":
+                rec = appfix_in(store, int(jid), d.get("build"), d.get("at"), d.get("summary"), d.get("notify") is not False)
+            else:
+                raise srv.Bad(400, "반영 상태를 확인해 주세요.")
+            return dict(rec, ok=True, job=int(jid))
+        except ValueError as e:
+            raise srv.Bad(409, str(e))
         except KeyError:
             raise srv.Bad(404, "앱에 넣기를 기다리는 고침이 아니에요.")
 
     def wrap_one(raw):
         def r_one(h, qs, tid):
-            out = raw(h, qs, tid)
-            try:   # 3판: 줄 화면 경과 줄·답한 물음·옮긴 말·맨 앞 맡긴 때
-                if isinstance(out, dict) and isinstance(out.get("items"), list):
-                    out["items"] = flow_items(store, int(tid), out["items"])
-            except Exception as e:
-                srv.sys.stderr.write("[hub] flow items: %s %s\n" % (type(e).__name__, str(e)[:120]))
-            return out
+            # 이전 버전·현재 버전의 확장들이 한 요청의 작업·회차·사진을 함께 쓴다.
+            with read_threads(store, [tid], detail=True):
+                out = raw(h, qs, tid)
+                try:   # 3판: 줄 화면 경과 줄·답한 물음·옮긴 말·맨 앞 맡긴 때
+                    if isinstance(out, dict) and isinstance(out.get("items"), list):
+                        out["items"] = flow_items(store, int(tid), out["items"])
+                        history = appfix_history(store, int(tid))
+                        if history:
+                            out["delivery"] = history
+                except Exception as e:
+                    srv.sys.stderr.write("[hub] flow items: %s %s\n" % (type(e).__name__, str(e)[:120]))
+                return out
         return r_one
 
     for i, r in enumerate(srv.ROUTES):
@@ -1611,6 +1890,9 @@ def install(srv):
             srv.ROUTES[i] = (r[0], r[1], wrap_one(r[2])) + tuple(r[3:])
     srv.ROUTES += [(r"/threads/(\d+)/seen", "POST", r_seen), (r"/inbox", "GET", r_inbox),
                    (r"/appfix", "GET", r_appfix), (r"/appfix/(\d+)", "POST", r_appfix_set)]
+
+    import workbench
+    workbench.install(srv)
 
     # 한 번 손보기(제목): 가벼운 AI 한 번, 뒤에서
     def later():
@@ -1622,10 +1904,6 @@ def install(srv):
             got = retitle_once(store, lambda p: rw(last, c)(p))
             if got:
                 srv.sys.stderr.write("[hub] flow: 줄 제목 %d개를 목표로 다시 지음\n" % len(got))
-            got = sort_once(store, lambda p: rw(last, c)(p))
-            if got:
-                srv.sys.stderr.write("[hub] flow: 남은 할 일 %d개를 갈래로 나눔\n" % len(got))
-                bump()
             if not store.get("flow_sofar_boot"):   # 3판 처음 켤 때 한 번: 내 차례·하는 중인 줄의 '지금까지'
                 n = 0
                 for t in _thread_rows(store)[:60]:

@@ -62,7 +62,7 @@ check("listing 에 around 가 바깥부터 보인다", row and row[0]["around"] 
 # 4. 진짜 worker: 일꾼마다 자리가 있고, adopt=True 가 조각을 지나도 TypeError 가 나지 않는다
 import worker
 src = open(worker.__file__, encoding="utf-8").read()
-check("일꾼이 _run_one 자리를 만든다", 'self.hooks = hooks.known("worker", hooks.table(("_run_one",)))' in src)
+check("일꾼이 _run_one 자리를 만든다", 'self.hooks = hooks.known("worker", hooks.table(("_run_one",' in src)
 check("_run_one 이 자리를 지난다", 'hooks.run_around(reg, "_run_one"' in src)
 w = object.__new__(worker.Worker)
 w.hooks = hooks.table(("_run_one",))

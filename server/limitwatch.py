@@ -33,11 +33,26 @@ _next = {"at": 0}
 
 def _hm(ts):
     same = time.strftime("%Y%m%d", time.localtime(ts)) == time.strftime("%Y%m%d")
-    return time.strftime("%H:%M" if same else "%m월 %d일 %H:%M", time.localtime(ts))
+    lt = time.localtime(ts)
+    return time.strftime("%H:%M", lt) if same else "%d월 %d일 %s" % (lt.tm_mon, lt.tm_mday, time.strftime("%H:%M", lt))
 
 
 def _name(eng, model=""):
     return (eng.label + " " + (route.model_label(model) or "")).strip()
+
+
+def _ga_sp(label):
+    """limit1-1210 짧은 알림 줄의 조사: 영어 낱말 뒤는 띄우고(Gemini 가), 한글 뒤는 붙인다(로컬 모델이)."""
+    label = str(label or "").strip()
+    ga = route._ga(label)
+    return ga if ("가" <= label[-1:] <= "힣") else label + " " + ga[len(label):]
+
+
+def _eun_sp(label):
+    """words3-1211 '는/은': 영어 낱말 뒤는 띄우고(Gemini 는), 한글 뒤는 붙인다(로컬 모델은)."""
+    label = str(label or "").strip()
+    eun = "은" if route._batchim(label) else "는"
+    return label + eun if ("가" <= label[-1:] <= "힣") else label + " " + eun
 
 
 def _left(store, kind):
@@ -89,7 +104,8 @@ def state(worker):
     store, now = worker.store, time.time()
     if worker.paused_until > now and not store.get("paused"):
         return {"key": "stop:%d" % (worker.paused_until // 900), "level": "stop",
-                "text": "사용 한도에 닿아 일을 멈췄어요. %s쯤 풀리면 스스로 이어서 해요." % _hm(worker.paused_until)}
+                "text": "사용 한도에 닿아 %s쯤까지 쉬어요 · 풀리면 스스로 이어서 해요" % _hm(worker.paused_until),   # words3-1211
+                "short": "사용 한도에 닿아 일을 멈췄어요", "until": int(worker.paused_until)}   # limit1-1210
     rest = [(until, engines.get(name), "") for name, until in list(worker.cool.items()) if until > now and engines.get(name)]
     rest += [(until, engines.get(k.partition(":")[0]), k.partition(":")[2]) for k, until in list(worker.mcool.items())
              if until > now and engines.get(k.partition(":")[0])]
@@ -99,8 +115,23 @@ def state(worker):
         other = next((e for e, _ in engines.chain("work") if e.available() and e.name not in resting and (model or e.name != eng.name)), None)
         tail = ("그동안 %s 대신 해요." % route._ga(route.model_label(route.fallback(eng, model)) or eng.label) if model and route.fallback(eng, model)
                 else "그동안 %s 대신 해요." % route._ga(other.label) if other else "풀리면 스스로 이어서 해요.")
-        return {"key": "cool:%s:%s:%d" % (eng.name, model, until // 900), "level": "warn",
-                "text": "%s 사용 한도에 닿았어요. %s쯤 풀려요. %s" % (_name(eng, model), _hm(until), tail)}
+        # limit1-1210 화면이 글을 자르지 않게: 한 마디(short)·풀리는 때(until)·대신 하는 AI(by, by_label)
+        fb = route.fallback(eng, model) if model else ""
+        if fb:
+            by, by_label = "%s:%s" % (eng.name, fb), route.model_label(fb) or eng.label
+        elif other:
+            by, by_label = other.name, other.label
+        else:
+            by = by_label = None
+        out = {"key": "cool:%s:%s:%d" % (eng.name, model, until // 900), "level": "warn",
+               "text": ("%s %s쯤까지 쉬어요 · %s 대신 해요" % (_eun_sp(_name(eng, model)), _hm(until), _ga_sp(by_label)) if by
+                        else "%s %s쯤까지 쉬어요 · 풀리면 스스로 이어서 해요" % (_eun_sp(_name(eng, model)), _hm(until))),   # words3-1211
+               "short": ("%s 한도에 닿아 %s 대신 해요" % (_ga_sp(_name(eng, model)), _ga_sp(by_label)) if by
+                         else "%s 한도에 닿았어요" % _ga_sp(_name(eng, model))),
+               "until": int(until)}
+        if by:
+            out.update(by=by, by_label=by_label)
+        return out
     for kind, name in (("five", "5시간"), ("week", "이번 주")):
         left, reset = _left(store, kind)
         if left is None or 100 - left < NEAR[kind]:
@@ -108,7 +139,8 @@ def state(worker):
         n = store.q("SELECT COUNT(*) c FROM jobs WHERE status IN ('planning','queued','running') AND IFNULL(kind,'')!='project'")[0]["c"]
         if n:
             return {"key": "near:%s:%d" % (kind, reset), "level": "warn",
-                    "text": "Claude %s 한도를 %d%% 썼어요. 남은 일 %d개를 다 못 끝낼 수 있어요. 모자라면 다른 AI 로 넘겨요." % (name, 100 - left, n)}
+                    "text": "Claude %s 한도를 %d%% 썼어요 · 남은 일 %d개는 모자라면 다른 AI 로 넘겨요" % (name, 100 - left, n),   # words3-1211
+                    "short": "Claude %s 한도를 %d%% 썼어요" % (name, 100 - left), "until": int(reset)}   # limit1-1210
     return None
 
 

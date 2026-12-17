@@ -32,11 +32,11 @@ linkmemo._FETCH_FN = lambda u: {"title": "", "excerpt": "", "source": ""}
 linkmemo._YT_META_FN = lambda v: None
 memo.ensure(st)
 
-r = memo.take_shared(st, "https://example.com/plant-cards Take a look!", {"why": "식물 카드 카드 뒷면 참고하려고"})
+r = memo.take_shared(st, "https://example.com/plant-cards Take a look!", {"why": "가계북 카드 뒷면 참고하려고"})
 check("메모로 담고 일로 나누지 않는다", r["memo"] == "keep" and r["parts"] == [] and r["memo_id"], r)
 m = memo.public(st, memo.row(st, r["memo_id"]))
-check("보낸 이유가 reason 과 말(say)에", m["reason"] == "식물 카드 카드 뒷면 참고하려고" and m["say"] == "식물 카드 카드 뒷면 참고하려고", m)
-check("내 말 풍선에 링크와 이유", "식물 카드 카드 뒷면" in (st.q("SELECT text FROM talk WHERE id=?", (r["talk"]["id"],))[0]["text"] or ""))
+check("보낸 이유가 reason 과 말(say)에", m["reason"] == "가계북 카드 뒷면 참고하려고" and m["say"] == "가계북 카드 뒷면 참고하려고", m)
+check("내 말 풍선에 링크와 이유", "가계북 카드 뒷면" in (st.q("SELECT text FROM talk WHERE id=?", (r["talk"]["id"],))[0]["text"] or ""))
 
 r2 = memo.take_shared(st, "https://example.com/plant-cards", {"why": "색도 볼 것"})
 m2 = memo.public(st, memo.row(st, r2["memo_id"]))
