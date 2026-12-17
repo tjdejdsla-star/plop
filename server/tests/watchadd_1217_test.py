@@ -43,8 +43,13 @@ ROWS = [{"port": 8711, "pid": 11, "proc": "Python", "url": "http://localhost:871
         {"port": 4000, "pid": 12, "proc": "node", "url": "http://localhost:4000"},
         {"port": 5000, "pid": 13, "proc": "ControlCe", "url": "http://localhost:5000"},
         {"port": 6000, "pid": 14, "proc": "node", "url": "http://localhost:6000", "mine": True, "job": 3},
-        {"port": 5432, "pid": 15, "proc": "postgres", "url": "http://localhost:5432"}]
-CWD = {11: HOME + "/Work/diary/server", 12: HOME + "/Work/blog", 13: "/", 14: HOME + "/x", 15: "/usr/local/var"}
+        {"port": 5432, "pid": 15, "proc": "postgres", "url": "http://localhost:5432"},
+        {"port": 7000, "pid": 16, "proc": "AirPlayRe", "url": "http://localhost:7000"},
+        {"port": 8100, "pid": 17, "proc": "Python", "url": "http://localhost:8100"},
+        {"port": 8200, "pid": 18, "proc": "Python", "url": "http://localhost:8200"},
+        {"port": 8300, "pid": 19, "proc": "Bionic", "url": "http://localhost:8300"}]
+CWD = {11: HOME + "/Work/diary/server", 12: HOME + "/Work/blog", 13: "/", 14: HOME + "/x", 15: "/usr/local/var", 16: "/", 17: HOME,
+       18: HOME + "/Work/_AI/tmp/fake-macask", 19: "/Applications/Bionic.app/Contents"}
 FAKE = dict(listen=lambda: ROWS, cwd=lambda pid: CWD.get(pid, ""), probe=lambda u: ":5432" not in u)
 srow = lambda: next(x for x in signals.listing(st)["sources"] if x["id"] == "server")
 
@@ -58,6 +63,7 @@ names = {r["label"]: r["port"] for r in f}
 check("diary/server 는 diary 로", names.get("diary") == 8711, f)
 check("blog 폴더 이름", names.get("blog") == 4000, f)
 check("시스템·plop 일·HTTP 아닌 것은 뺌", not ({5000, 6000, 5432} & set(names.values())), f)
+check("홈 밖·홈 자체(이름 없는 파이썬)·임시·시험 폴더·앱 꾸러미는 뺌", not ({7000, 8100, 8200, 8300} & set(names.values())), f)
 L = signals.listing(st)
 check("목록에 found 와 offer", L.get("offer") is True and len(L.get("found") or []) == 2, L.get("found"))
 
@@ -135,6 +141,11 @@ out = w.capture("회의록 정리해 줘", "hub")
 check("다른 말은 그대로 넘김", w.got == ["회의록 정리해 줘"], out)
 out = w.capture("Diary 멈추면 알려 줘", "schedule")
 check("예약에서 온 말은 건드리지 않음", w.got[-1] == "Diary 멈추면 알려 줘")
+
+out = w.capture("집 공유기 http://192.168.0.1 멈추면 알려 줘", "hub")
+check("작성칸(바깥 통로 포함)에선 Mac 밖 주소를 더하지 않음", out.get("watch") == "ask" and not any("192.168" in str(x.get("url")) for x in signals.server_items(st)), out)
+out = w.capture("9300번 포트 꺼지면 알려 줘", "hub")
+check("작성칸에서도 이 Mac 주소는 더함", out.get("watch") == "add", out)
 
 print("7. 서버 꺼짐 확인은 그대로")
 signals._S["down"].clear()

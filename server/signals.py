@@ -429,8 +429,19 @@ def _cwd(pid):
     return ""
 
 
+_SKIP_DIR = re.compile(r"/(tmp|temp|\.Trash|Library|node_modules|\.cache|Applications)(/|$)|/(fake|test|tests|sample)[-_]", re.I)
+
+
+def _own_dir(cwd):
+    """사용자가 직접 띄운 서버인가: 홈 아래 프로젝트 폴더에서 돈다(홈 자체·시스템·앱 꾸러미·임시 폴더는 아님).
+    AirPlay 같은 시스템 것, 이름 없는 파이썬, 시험용으로 잠깐 띄운 것이 묻는 목록에 섞이지 않게(12-17 Mac 에서 11개 중 6개가 그런 것)."""
+    home = os.path.expanduser("~").rstrip("/")
+    d = str(cwd or "").rstrip("/")
+    return bool(d) and d.startswith(home + "/") and not _SKIP_DIR.search(d[len(home):])
+
+
 def _name_of(proc, cwd):
-    """폴더 이름이 프로그램 이름보다 사람이 알아보기 쉽다(~/Work/seac → seac, …/blog/server → blog)."""
+    """폴더 이름이 프로그램 이름보다 사람이 알아보기 쉽다(~/Work/shop → shop, …/blog/server → blog)."""
     home = os.path.expanduser("~")
     d = str(cwd or "").rstrip("/")
     if d and d not in ("", "/", home) and not d.startswith(("/System", "/usr", "/Library", "/private", "/Applications")):
@@ -461,7 +472,10 @@ def _scan(listen=None, cwd=None, probe=None):
     for r, good in zip(cand, oks):
         if not good:
             continue
-        name = _name_of(r.get("proc"), (cwd or _cwd)(r.get("pid")))
+        d = (cwd or _cwd)(r.get("pid"))
+        if not _own_dir(d):
+            continue
+        name = _name_of(r.get("proc"), d)
         out.append({"port": int(r["port"]), "url": "http://127.0.0.1:%d" % int(r["port"]), "label": name or ("포트 %d" % r["port"]),
                     "proc": str(r.get("proc") or "")[:30]})
     return out
@@ -594,8 +608,16 @@ def _url_from(text):
     return u if u.lower().startswith("http") else "http://" + u
 
 
-def words(store, text, **kw):
-    """지켜보기를 더하거나 빼는 말이면 {"say", "did"} 를, 아니면 None. 찾는 데 Mac 을 한 번 훑는다(kw 는 시험용)."""
+def _local(url):
+    try:
+        return (urllib.parse.urlparse(url).hostname or "") in ("127.0.0.1", "localhost", "::1")
+    except ValueError:
+        return False
+
+
+def words(store, text, any_url=True, **kw):
+    """지켜보기를 더하거나 빼는 말이면 {"say", "did"} 를, 아니면 None. 찾는 데 Mac 을 한 번 훑는다(kw 는 시험용).
+    any_url=False(작성칸: 텔레그램 같은 바깥 통로도 이 길로 옴)면 이 Mac 안 주소만 더하고, 바깥·집 안 다른 주소는 화면에서 더하라고 답한다."""
     t = " ".join(str(text or "").split())
     if not t or len(t) > 200 or "\n" in str(text or ""):
         return None
@@ -641,6 +663,8 @@ def words(store, text, **kw):
             return None   # "이 일 지켜봐 줘" 같은 다른 뜻일 수 있어 평소처럼 넘긴다
         return {"say": "%s 서버를 이 Mac 에서 찾지 못했어요. \"%s http://주소 멈추면 알려 줘\"처럼 주소를 함께 말해 주세요." % (
             name or "그", name or "블로그"), "did": "ask"}
+    if not any_url and not _local(url):
+        return {"say": "이 Mac 밖 주소는 자동화 > 지켜보기 > 서버가 멈추면 아래 칸에서 더해 주세요.", "did": "ask"}
     try:
         got = add_server(store, name, url)
     except ValueError as e:
@@ -658,7 +682,7 @@ def wrap_capture(store, worker):
         if src in ("schedule", "signal") or att or kw.get("many") or mode == "task":
             return inner(text, src, mode, want, att=att, **kw)
         try:
-            r = words(store, text)
+            r = words(store, text, any_url=False)
         except Exception as _oops_e:
             oops.note(_oops_e)
             r = None
