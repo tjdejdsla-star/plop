@@ -16,7 +16,7 @@ const html=fs.readFileSync(process.env.PLOP_HTML||__dirname+'/../web/index.html'
     {k:'sent',at:1754000001,entry:9,lines:[{id:31,title:'글자 크기 키우기',new:true,project:'사진'}]},
     {k:'start',job:5,line:31,title:'글자 크기 키우기'},
     {k:'step',job:5,line:31,title:'글자 크기 키우기',text:'화면 읽기',i:1,n:2,at:1754000001.5},
-    {k:'done',job:5,line:31,title:'글자 크기 키우기',text:'두 곳을 키웠어요',ok:true,path:''}]};
+    {k:'done',job:5,line:31,title:'글자 크기 키우기',text:'두 곳을 키웠어요',ok:true,path:'',meta:{files:{n:1,kind:'한글 문서'},missed:true,time:'12분'}}]};
   await page.addInitScript(()=>{window.HUB_API='';window.EventSource=class extends EventTarget{
    constructor(){super();window.stream=this;queueMicrotask(()=>{this.onopen?.({});this.dispatchEvent(new Event('open'))})}
    close(){}
@@ -50,10 +50,22 @@ const html=fs.readFileSync(process.env.PLOP_HTML||__dirname+'/../web/index.html'
   const rm=wd.locator('.rm');
   await rm.waitFor();
   assert.equal(await rm.locator('.rm-me').count(),1);
-  assert.match(await rm.innerText(),/새 줄을 열어 맡겼어요/);
-  assert.equal(await rm.locator('.rm-pill[data-id="31"]').count(),2,'맡긴 줄과 끝난 줄 이름은 파란 알약');
-  assert.equal(await rm.locator('.rm-tail[data-id="31"]').count(),1,'끝남 위 꼬리에 줄 이름');
-  assert.deepEqual(await rm.locator('.rm-step').allInnerTexts(),['"글자 크기 키우기" 시작했어요','1/2 화면 읽기'],'단계마다 작은 줄');
+  const card=rm.locator('.rm-card[data-id="31"]');
+  assert.equal(await card.count(),1,'맡긴 줄은 카드 한 장(12-18 앱 그림)');
+  assert.match(await card.innerText(),/글자 크기 키우기[\s\S]*새 줄 · 끝났어요/);
+  assert.equal(await rm.locator('.rm-pill').count(),0,'파란 알약 없음(12-18)');
+  assert.equal(await rm.locator('.rm-step').count(),0,'단계는 줄을 세우지 않음(12-18)');
+  assert.equal(await rm.locator('.rm-grp').count(),1,'맡김과 끝남은 한 묶음');
+  assert.equal(await rm.locator('.rm-grp .rm-pl').count(),1,'카드 아래 결과 말풍선 하나');
+  assert.equal(await rm.locator('.rm-tail').count(),0,'꼬리 없음');
+  assert.match(await card.innerText(),/끝났어요 · 12분/,'12-18 시안 A: 끝난 카드에 걸린 시간');
+  assert.equal((await rm.locator('.rm-grp .rm-pl .rm-meta').innerText()).trim(),'한글 문서 1 · 못 한 것 1','12-18 시안 A: 접힌 결과 아래 작은 메타');
+  if(process.env.SHOT_DIR) await page.screenshot({path:process.env.SHOT_DIR+'/대화방-가짜자료-'+width+'.png'});
+  if(width<700){   // 좁은 화면 머리줄: 오른쪽 유리 동그라미가 이 방의 줄 목록을 연다
+    await wd.locator('.rm-lsb').click();
+    assert.deepEqual(await wd.locator('.rm-ls:popover-open button').allInnerTexts(),['글자 크기 키우기']);
+    await wd.locator('.rm-lsb').click();   // Esc 는 뒤로 가기라 단추로 닫는다
+  }
   const input=wd.locator('[data-in="room:사진"]').last();
   await input.fill('사진도 같이');
   await input.press('Enter');
@@ -62,7 +74,7 @@ const html=fs.readFileSync(process.env.PLOP_HTML||__dirname+'/../web/index.html'
   assert.equal(sent[0].room,'사진','대화방에서 보낸 말에 room');
   assert.match(sent[0].text,/사진도 같이/);
   assert.equal(await rm.locator('.rm-me').count(),2,'보낸 말은 바로 보임');
-  await rm.locator('.rm-pill[data-id="31"]').first().click();
+  await card.click();
   await wait(600);
   assert.equal(await wd.locator('#mn .pane:not([data-gone]) [data-in="th:31"]').count(),1,'조각은 그 줄을 오른쪽에서 연다');
   await page.evaluate(()=>window.plopWide.go('projects'));

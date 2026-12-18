@@ -569,6 +569,10 @@ class Store:
         self.x("UPDATE talk SET text=?, done=?, failed=? WHERE id=?", (text, 1 if done else 0, 1 if failed else 0, tid))
         ev = {"id": tid, "text": text, "done": bool(done), "failed": bool(failed)}
         if extra is not None:   # 찾은 것, 좁히는 단추 (v1.12)
+            old = self.q("SELECT extra FROM talk WHERE id=? AND json_valid(extra)", (tid,))
+            keep = json.loads(old[0]["extra"]).get("reply_to") if old else None
+            if keep is not None and (not extra or "reply_to" not in extra):   # room-1217 어느 말의 답인지는 extra 를 바꿔도 남긴다(대화방이 답을 찾는 끈)
+                extra = dict(extra or {}, reply_to=keep)
             self.x("UPDATE talk SET extra=? WHERE id=?", (json.dumps(extra, ensure_ascii=False) if extra else None, tid))
             if extra:
                 ev["extra"] = extra

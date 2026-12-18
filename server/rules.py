@@ -130,6 +130,12 @@ def _item_line(t: str) -> bool:
 _PROJ_TAG = re.compile(r"\s*\n?\s*\((프로젝트|project)\s*[:：]\s*[^()\n]{1,60}\)?\s*$", re.I)
 
 
+def tag_name(tag: str) -> str:
+    """"(프로젝트: 여행)" → "여행"."""
+    m = re.match(r"^\(\s*(?:프로젝트|project)\s*[:：]\s*(.*?)\s*\)$", str(tag or "").strip(), re.I)
+    return m.group(1) if m else ""
+
+
 def strip_tag(text: str):
     """(프로젝트 표시를 뗀 글, 뗀 표시 "(프로젝트: 여행)" 또는 "")."""
     t = str(text or "")

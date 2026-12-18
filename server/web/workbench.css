@@ -20,7 +20,10 @@
 .app.nar .wb-open{position:relative;padding-left:30px}
 .app.nar .wb-status{position:absolute;left:4px;top:9px;width:20px;height:20px}
 .app.nar .wb-open small .ai{position:absolute;left:11px;top:16px;width:6px;height:6px;margin:0}
-.app.nar .wb-open:has(.wb-status:is([data-phase=me],[data-phase=new],[data-phase=run],[data-phase=apply],[data-phase=later])) small .ai{display:none}
+.app.nar .wb-open:has(.wb-status:is([data-phase=me],[data-phase=new],[data-phase=apply],[data-phase=later])) small .ai{display:none}
+/* 12-18 사용자 "여기서도 오른쪽에 돌아야 돼, 왼쪽에는 AI 점": 하는 중은 도는 고리를 줄 오른쪽에, 앞에는 AI 점 */
+.app.nar .wb-status[data-phase=run]{left:auto;right:6px;top:50%;translate:0 -50%}
+.app.nar .wb-open:has(.wb-status[data-phase=run]){padding-right:34px}
 .app.nar .wb-go{display:none}
 .app.nar .pg.memo .rows .row>.mk{order:9}
 .app.nar .pg.memo .rows .row>.mk:has(>.m-dot:only-child){display:none}

@@ -1154,6 +1154,11 @@ class H(BaseHTTPRequestHandler):
             raise Bad(400, "보낼 글(text)이 비어 있어요.")
         mode = d.get("mode") if d.get("mode") in ("ask", "task") else "auto"
         text = text.strip()
+        room = d.get("room").strip() if isinstance(d.get("room"), str) else ""
+        if room and mode == "auto" and (d.get("thread") is None or isinstance(d.get("thread"), bool)) and not d.get("to"):
+            mode = "talk"   # room-1217 프로젝트 대화방에서 한 말은 그 방에서 대화로 답한다(맡길 일은 답하는 AI 가 줄로 넘김)
+            if not rules.strip_tag(text)[1]:
+                text += "\n(프로젝트: %s)" % " ".join(room.split())[:40]
         if isinstance(d.get("memo"), dict):   # memowhy-1210 공유 창: 링크 + 왜 담는지 한 줄 → 일로 나누지 않고 메모로
             import memo as _memo
             sent = d.get("files") if has_files else None

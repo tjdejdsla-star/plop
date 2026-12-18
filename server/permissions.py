@@ -118,7 +118,7 @@ READERS = {"ls", "stat", "file", "du", "df", "basename", "dirname", "realpath", 
            "top", "system_profiler", "ioreg", "otool", "nm", "plutil", "sips", "seq", "expr", "bc", "locale", "groups", "netstat", "lsappinfo"}
 GIT_READ = {"status", "log", "diff", "show", "branch", "remote", "rev-parse", "ls-files", "describe", "blame", "shortlog", "tag", "stash list",
             "config --get", "config --list", "ls-tree", "cat-file", "reflog", "grep", "worktree list"}
-SUB_READ = {"launchctl": {"list", "print", "blame"}, "defaults": {"read", "domains", "find", "read-type"}, "brew": {"list", "info", "--version", "--prefix", "outdated", "config", "doctor", "leaves", "deps", "search"},
+SUB_READ = {"launchctl": {"list", "print", "print-disabled", "print-cache", "blame"}, "defaults": {"read", "domains", "find", "read-type"}, "brew": {"list", "info", "--version", "--prefix", "outdated", "config", "doctor", "leaves", "deps", "search"},
             "pip": {"list", "show", "freeze", "--version"}, "pip3": {"list", "show", "freeze", "--version"}, "npm": {"ls", "list", "view", "--version", "outdated", "root", "prefix"},
             "diskutil": {"list", "info"}, "lms": {"ps", "ls", "status", "version"}, "docker": {"ps", "images", "version", "info", "logs", "inspect"},
             "gh": {"auth status"}, "xcrun": {"--find", "--show-sdk-path", "simctl list"}, "tailscale": {"status", "ip"}, "pmset": {"-g"},
@@ -537,6 +537,39 @@ def _git_args(args):
     return out
 
 
+_SED_ADDR = r"(?:\d+|\$|/(?:\\.|[^/\\\n])*/I?)"
+_SED_CMD = re.compile(r"\s*(?:%s(?:\s*,\s*%s)?\s*!?)?\s*(?:[pdq=]|s/(?:\\.|[^/\\\n])*/(?:\\.|[^/\\\n])*/[gpI0-9]*)\s*" % (_SED_ADDR, _SED_ADDR))
+
+
+def _sed_read(args):
+    """허용 목록 방식: 옵션은 -n·-E·-r·-s·-u·-z(와 긴 이름), -e 로 준 대본만. 대본은 ';' 로 이은 p·d·q·=·s/…/…/[gpI숫자] 만.
+    -f(대본 파일), -i, w·W·e·r 명령, s///w·e, 다른 구분자 등 하나라도 모르는 것이 있으면 읽기로 보지 않는다."""
+    scripts, files, i = [], [], 0
+    while i < len(args):
+        a = args[i]
+        if a in ("--quiet", "--silent", "--regexp-extended", "--separate", "--unbuffered", "--null-data", "--posix"):
+            pass
+        elif a in ("-e", "--expression"):
+            if i + 1 >= len(args):
+                return False
+            scripts.append(args[i + 1]); i += 1
+        elif a.startswith("--expression="):
+            scripts.append(a.split("=", 1)[1])
+        elif a.startswith("-e") and len(a) > 2:
+            scripts.append(a[2:])
+        elif a.startswith("-") and len(a) > 1:
+            if a.startswith("--") or set(a[1:]) - set("nErsuz"):
+                return False
+        else:
+            files.append(a)
+        i += 1
+    if not scripts:
+        if not files:
+            return False
+        scripts.append(files.pop(0))
+    return all(s.strip() and all(_SED_CMD.fullmatch(c) for c in s.split(";") if c.strip()) for s in scripts)
+
+
 def _read_prog(name, args):
     """이 프로그램 실행이 아무것도 바꾸지 않는가."""
     if name in QUIET:
@@ -565,8 +598,8 @@ def _read_prog(name, args):
         return False
     if name == "find":
         return not any(a in FIND_BAD for a in args)
-    if name == "sed":
-        return "-i" not in args and not any(a.startswith("-i") for a in args) and not any(re.search(r"(^|;)\s*\d*,?\d*\s*w\s", a) for a in args)
+    if name == "sed":   # 허용 목록에 맞는 대본만 읽기 (파일 쓰기·명령 실행·대본 파일은 모두 아님)
+        return _sed_read(args)
     if name == "sort":
         return not any(a in ("-o", "--output") or a.startswith("--output=") for a in args)
     if name == "awk":
@@ -1965,10 +1998,10 @@ def _prog_line(name, args, work_dir):
         if files:
             return "스크립트 실행: " + _names(files[:1], work_dir)
         return "적어 넣은 코드 실행 (%s)" % name if inline or not plain else "프로그램 실행: %s %s" % (name, _short(plain[0], work_dir))
+    if _read_prog(name, args):  # sed -n 처럼 읽기만 하는 것은 '글자 바꾸기'로 적지 않는다
+        return None
     if name in PROG_WORDS:
         return PROG_WORDS[name] + (": " + _names(plain[-1:], work_dir) if name in ("chmod", "chown", "chflags", "sed", "tar", "zip", "unzip") and plain else "")
-    if _read_prog(name, args):
-        return None
     if SCRIPT_EXT.search(name) or "/" in name:
         return "스크립트 실행: " + _short(name, work_dir)
     return "프로그램 실행: " + (name + (" " + sub if sub and name in SUBCMD else ""))

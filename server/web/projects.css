@@ -32,12 +32,12 @@
 .rm-me{align-self:flex-end;max-width:78%;padding:10px 15px;border-radius:var(--plop-corner,19px);background:#EDEDED;color:var(--s-ink,var(--ink));font-size:15px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 .t-dark .rm-me{background:#2A2A2A}
 .rm-me.wait{opacity:.6}
-.rm-q{align-self:flex-end;margin:0 4px -8px 0;font-size:12px;color:var(--s-mute,var(--ink3))}
+.rm-q{align-self:flex-end;margin:0 4px -8px 0;font-size:11.5px;color:var(--s-mute,var(--ink3))}
 .rm-pl{align-self:flex-start;max-width:88%;display:flex;flex-direction:column;gap:10px;font-size:15px;line-height:1.65;color:var(--s-body,var(--s-ink,var(--ink)));overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 .rm-pl p{margin:0;white-space:pre-wrap}
 .rm-step{align-self:flex-start;max-width:100%;margin:-6px 0;padding:2px 0;font-size:12.5px;line-height:18px;color:var(--s-mute,var(--ink3));text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(hover:hover){.rm-step:hover{color:var(--s-ink,var(--ink))}}
-.rm-ans{align-self:stretch;margin:0;font-size:12px;line-height:18px;color:var(--s-mute,var(--ink3))}
+.rm-ans{align-self:stretch;margin:0;font-size:11.5px;line-height:18px;color:var(--s-mute,var(--ink3))}
 @media(max-width:900px){
 .rm-pl{box-sizing:border-box;padding:12px 18px;border-radius:20px;box-shadow:inset 0 1.5px 2px rgb(0 0 0/.34),inset 1px 0 1.5px rgb(0 0 0/.12),inset 0 -2px 2px rgb(255 255 255/.95),inset -1.5px 0 1.5px rgb(255 255 255/.8),0 3px 7px rgb(0 0 0/.07)}
 .t-dark .rm-pl{box-shadow:inset 0 1.5px 2px rgb(255 255 255/.3),inset 1px 0 1.5px rgb(255 255 255/.12),inset 0 -2px 2px rgb(0 0 0/.5),0 3px 7px rgb(0 0 0/.3)}
@@ -45,9 +45,14 @@
 /* 12-18 꼬리·파란 줄 이름: 파랑은 무채색 규칙의 예외(사용자가 고름), 줄로 가는 자리에만 */
 .rm{--rm-blue:#2F6FDB;--rm-blue-bg:rgb(47 111 219/.1)}
 .t-dark .rm{--rm-blue:#8AB4F8;--rm-blue-bg:rgb(138 180 248/.15)}
+.rm-wait{align-self:flex-start;display:flex;gap:5px;padding:10px 4px}
+.rm-wait i{width:7px;height:7px;border-radius:50%;background:var(--s-mute,var(--ink3));animation:rmDot 1.2s ease-in-out infinite}
+.rm-wait i:nth-child(2){animation-delay:.15s}.rm-wait i:nth-child(3){animation-delay:.3s}
+@keyframes rmDot{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:.9;transform:translateY(-3px)}}
+@media(prefers-reduced-motion:reduce){.rm-wait i{animation:none;opacity:.5}}
 .rm-tail{align-self:flex-start;display:flex;align-items:flex-end;gap:4px;max-width:84%;margin:6px 0 -8px 26px;font-size:13px;line-height:18px;color:var(--s-mute,var(--ink3));text-align:left}
 .rm-tail svg{flex:none;width:16px;height:14px;margin-bottom:-6px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;opacity:.7}
-.rm-tail span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rm-tail span{flex:0 1 auto;min-width:3em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rm-pill{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:0 8px 0 6px;border-radius:8px;background:var(--rm-blue-bg);color:var(--rm-blue);font:inherit;font-weight:500;line-height:1.55;vertical-align:baseline}
 .rm-pill svg{flex:none;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8}
 .rm-pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -128,6 +133,47 @@
 .app.nar .pjst{position:absolute;left:-26px;top:1px;display:grid}
 .app.nar .pjai{left:-19px}
 .app.nar .pjai.under,.app.nar .projs .row.pjl>.mk{display:none}
+/* 12-18 사용자 "펼치면 프로젝트 옆에는 없어지고 아래 작업 중인 곳으로 내려가야지, 오른쪽으로": 펼친 이름 줄의 표시는 숨기고, 하는 중인 줄은 도는 고리를 오른쪽에 */
+.app.nar .projs .row.pjl.pjrun>.mk{display:grid}
+.pjh .mk{transition:opacity .2s}
+.pjs.on>.pjh .mk{opacity:0}
 .app.nar .pjr{margin-left:calc(var(--pjx) - 16px);padding-left:16px}
 .app.nar .pjr::before{left:0;top:-13px;width:12px;height:31px}
 .app.nar .row.pjl:has(.lt)+.pjr::before{top:-32px;height:50px}
+/* 12-18 앱과 같게: 꼬리는 말풍선에서 띄우고(겹치지 않게) 회색 하나, 아래 꼬리는 뒤집어 맡긴 줄을 가리킨다 */
+.rm-grp{align-self:flex-start;display:flex;flex-direction:column;gap:8px;max-width:88%}
+/* 12-18 사용자 상시 규칙: 대화 화면에서 말풍선(15px) 말고 다른 것은 늘 조금씩 작게 */
+.rm-card{display:grid;grid-template-columns:19px minmax(0,1fr) 14px;align-items:center;gap:12px;width:280px;max-width:100%;box-sizing:border-box;padding:9px 14px 9px 16px;border-radius:18px;background:#E9E9EB;color:var(--s-ink,var(--ink));text-align:left}
+.t-dark .rm-card{background:#1C1C1E}
+.rm-card .mk{display:grid;place-items:center;width:19px;height:19px;color:var(--s-ink,var(--ink2))}
+.rm-card .mk svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.rm-card .mk .spin{animation:rmSpin 1s linear infinite;stroke-width:2.2}
+.rm-card .tx{display:flex;flex-direction:column;gap:1px;min-width:0}
+.rm-card b{font-size:13.5px;font-weight:600;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rm-card small{font-size:11.5px;line-height:1.35;color:var(--s-mute,var(--ink3));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rm-card>svg{width:13px;height:13px;fill:none;stroke:var(--s-mute,var(--ink3));stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@keyframes rmSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.rm-card .mk .spin{animation:none}}
+@media(hover:hover){.rm-card:hover{background:#E1E1E3}.t-dark .rm-card:hover{background:#242426}}
+.rm-grp>.rm-pl{max-width:100%}
+.rm-grp>.rm-tail{margin:0 0 0 22px;max-width:100%}
+.rm-tail{align-items:center}
+.rm-tail svg{margin:0 0 6px}
+.rm-tail.dn svg{transform:scaleY(-1);margin:0 0 -6px}
+.rm-tail>svg+svg{width:13px;height:13px;margin:0;opacity:1}
+.rm-tail small{flex:0 1 auto;min-width:3em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;opacity:.75}
+/* 12-18 좁은 화면 대화방 머리줄: 유리 동그라미 둘과 가운데 유리 이름 알약(넓은 화면은 그대로) */
+.rm-fd,.rm-lsb,.rm-ls{display:none}
+.app.nar .rm-pg .ph{justify-content:space-between}
+.app.nar .rm-pg .ph>.ib{width:44px;height:44px;background:var(--glass);box-shadow:var(--rim),var(--glass-sh);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2)}
+.app.nar .rm-pg .ph>.ib[data-act=more]{display:none}
+.app.nar .rm-pg .rm-lsb{display:grid}
+.app.nar .rm-pg .ph .mid{flex:0 1 auto;flex-direction:row;align-items:center;gap:8px;min-width:0;height:44px;padding:0 16px 0 7px;border-radius:22px;background:var(--glass);box-shadow:var(--rim),var(--glass-sh);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2)}
+.app.nar .rm-pg .ph .mid b{display:none}
+.app.nar .rm-pg .ph .mid small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--t-body);font-weight:500;color:var(--ink)}
+.app.nar .rm-pg .rm-fd{display:block;flex:none;box-sizing:border-box;width:30px;height:30px;padding:7px;border-radius:50%;background:var(--pick);fill:none;stroke:var(--ink3);stroke-width:1.8}
+.app.nar .rm-pg .ph .nb{width:44px}
+.rm-ls:popover-open{display:flex;flex-direction:column;position:fixed;inset:auto 12px auto auto;top:calc(env(safe-area-inset-top) + 58px);margin:0;min-width:180px;max-width:min(300px,80vw);padding:6px;border:0;border-radius:18px;color:var(--ink)}
+.rm-ls button{padding:10px 12px;border-radius:12px;text-align:left;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rm-ls button:hover{background:var(--pick)}
+.rm-ls p{margin:0;padding:10px 12px;font-size:14px;color:var(--ink3)}

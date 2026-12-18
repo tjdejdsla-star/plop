@@ -15,6 +15,7 @@ python3 tools/release/build_release.py --app [--notarize]   # 남에게 줄 판:
 import argparse
 import json
 import os
+import plistlib
 import re
 import shutil
 import subprocess
@@ -119,7 +120,7 @@ README_APP = """plop {ver}
 
 먼저 있어야 하는 것
   - macOS 13 이상, Apple 칩(M1 이후) Mac
-  - 쓰고 싶은 AI 도구 하나 이상: Claude Code(claude), Gemini CLI(gemini), Codex(codex) 중 깔린 것을 저절로 찾아요.
+{macline}  - 쓰고 싶은 AI 도구 하나 이상: Claude Code(claude), Gemini CLI(gemini), Codex(codex) 중 깔린 것을 저절로 찾아요.
 
 새 판으로 바꾸기·지우기
   새 판의 'plop 설치' 를 열면 '새 판으로 바꾸기'와 '지우기'가 나와요. 맡긴 키와 기록은 새 판에서도 그대로예요.
@@ -201,6 +202,21 @@ def make_app(top, ver, sign):
     return bundle
 
 
+def mac_app_line(mac_app):
+    """함께 넣는 Mac 앱이 요구하는 macOS 판을 앱의 Info.plist 에서 읽어 읽어보기 한 줄로. 앱이 없으면 빈 줄."""
+    if not mac_app:
+        return ""
+    try:
+        with open(os.path.join(mac_app, "Contents", "Info.plist"), "rb") as f:
+            low = plistlib.load(f).get("LSMinimumSystemVersion", "")
+    except (OSError, ValueError):
+        low = ""
+    if not low:
+        return ""
+    low = low[:-2] if low.endswith(".0") else low
+    return "  - 함께 든 plop 앱(Mac)은 macOS %s 이상. 그보다 낮으면 아이폰 앱이나 브라우저로 써요.\n" % low
+
+
 def make_dmg(top, ver, sign, mac_app=None):
     stage = os.path.join(top, ".dmg")
     os.makedirs(stage)
@@ -208,7 +224,7 @@ def make_dmg(top, ver, sign, mac_app=None):
         run(["/usr/bin/ditto", mac_app, os.path.join(stage, "plop.app")])
         os.symlink("/Applications", os.path.join(stage, "Applications"))
     shutil.move(os.path.join(top, "plop 설치.app"), os.path.join(stage, "plop 설치.app"))
-    open(os.path.join(stage, "읽어보기.txt"), "w", encoding="utf-8").write(README_APP.format(ver=ver))
+    open(os.path.join(stage, "읽어보기.txt"), "w", encoding="utf-8").write(README_APP.format(ver=ver, macline=mac_app_line(mac_app)))
     dmg = os.path.join(os.path.dirname(top), "plop-%s.dmg" % ver)
     if os.path.exists(dmg):
         shutil.move(dmg, dmg + ".old-%d" % os.getpid())

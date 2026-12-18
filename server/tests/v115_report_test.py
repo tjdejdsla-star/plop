@@ -33,7 +33,7 @@ check("요약은 한국어라 걸리지 않는다", "lang:head" not in r["gate"]
 check("Flop 은 plop 으로 고친다", "Flop" not in r.get("said", "") and "plop" in r.get("said", "") and "이름" in r["gate"]["fixed"])   # voice-1203
 check("바뀐 것 줄이 없으면 걸린다", "nochange:changes" in r["gate"]["issues"])
 check("모델이 없으면 규칙으로만 마무리하고 남은 것을 적는다", r["gate"]["by"] == "rule" and r["gate"]["ok"] is False and "lang:said" in r["gate"]["left"])
-check("못 한 것은 따로 남는다", r["missed"].startswith("사본 만들기") and "못 한 것" in g.legacy_summary(r))
+check("못 한 것은 따로 남는다(12-18 요약에 이어 붙이지 않음)", r["missed"].startswith("사본 만들기") and "못 한 것" not in g.legacy_summary(r))
 
 check("코드·경로·고유한 이름은 영어로 쳐 주지 않는다",
       not g.not_korean("`bypassPermissions` 를 쓰지 않고 ~/Work/.claude/settings.json 과 Claude Code·Gemini 설정을 고쳤어요", short=True))

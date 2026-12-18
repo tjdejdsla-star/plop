@@ -140,7 +140,8 @@ def _pgid_of(worker, jid):
         run = a.get("run") if a else None
     if run is None:
         return None
-    pid = getattr(getattr(run, "p", None), "pid", None) or getattr(run, "pid", None)
+    pid = (getattr(getattr(run, "p", None), "pid", None) or getattr(run, "pid", None)
+           or getattr(getattr(run, "live", None), "pid", None))   # 12-18 파일로 띄운 실행(runlive, 보통 일은 다 이쪽)은 live.pid: 이게 없어 멈추기가 늘 '멈출 실행이 없어요'였다
     if not pid:
         return None
     try:

@@ -452,11 +452,9 @@ def broken_head(s):
 
 
 def legacy_summary(rep):
-    """예전 화면·알림이 읽는 summary 한 줄(300자 안): 요약 + 못 한 것."""
-    s = rep["head"]
-    if rep.get("missed"):
-        s = s[:200] + " · 못 한 것: " + rep["missed"][:90]
-    return s[:300]
+    """예전 화면·알림이 읽는 summary 한 줄(300자 안): 요약만. 못 한 것은 report.missed 에 따로 둔다
+    (cardrole-1218: 이어 붙이면 결과 카드에 같은 글이 두 번 나옴. 옛 기록의 붙은 꼴은 cardrole.split_missed 가 내보낼 때 뗀다)."""
+    return rep["head"][:300]
 
 
 def install(store, routes, bad):

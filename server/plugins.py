@@ -109,6 +109,7 @@ LATE = [
     ("plopcall", "srv", "plop 도구"),               # extend-1211 일 AI 가 쓰는 plop MCP (/internal/plop/*). extend 뒤에
     ("bridges", "srv", "바깥 통로·가져오기"),         # extend-1211 텔레그램·Slack 잇기, 이슈 출처, /import, 좁은 키. extend 뒤에
     ("prefs", "srv", "설정 더하기"),               # set2-1211(766·814·815·822·838) 설정 찾기·작성칸에서 설정 열기·프록시·작업 폴더·디스크
+    ("cardrole", "srv", "과정·결과 카드 나눔"),        # cardrole-1218 결과 줄·결과 화면·대화방에 process·missed·card 를 더함. 앞 조각들이 감싼 길을 다시 감싸므로 뒤쪽에
     ("tidyweek", "tidyweek", "대청소"),               # 꼭 맨 뒤에(그때까지 붙은 주소를 셈)
 ]
 

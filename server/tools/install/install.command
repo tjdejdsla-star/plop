@@ -28,9 +28,23 @@ PY="$(/usr/bin/python3 -c 'import os,sys;print(os.path.realpath(sys.executable))
 /usr/bin/python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' || stop "파이썬이 3.9 보다 오래됐어요. 명령어 도구를 새로 받아 주세요."
 say "1/5 준비물 확인했어요."
 
+# 1-1. 늘 켜 두기 폴더(~/Library/LaunchAgents)에 쓸 수 있는지. 다른 앱이 sudo 로 만들어 주인이 root 인 Mac 이 있다(12-18 다른 Mac 에서 PermissionError).
+mkdir -p "$AGENTS" 2>/dev/null || true
+if [ ! -w "$AGENTS" ]; then
+  say "  $AGENTS 폴더에 쓸 수 없어요. 관리자 암호 창이 뜨면 이 Mac 암호를 넣어 주세요."
+  /usr/bin/osascript - "$AGENTS" "$(id -un)" >/dev/null 2>&1 <<'OSA' || true
+on run argv
+  set d to quoted form of (item 1 of argv)
+  do shell script "/bin/mkdir -p " & d & " && /usr/sbin/chown " & quoted form of (item 2 of argv) & " " & d & " && /bin/chmod u+rwx " & d with administrator privileges
+end run
+OSA
+  [ -w "$AGENTS" ] || stop "$AGENTS 폴더에 쓸 수 없어요. 터미널에서 sudo chown $(id -un) ~/Library/LaunchAgents 를 한 번 실행한 뒤 이 설치를 다시 열어 주세요."
+  say "  폴더 권한을 고쳤어요."
+fi
+
 # 2. 이미 켜져 있으면 잠깐 끄고 코드 바꾸기 (자료 폴더는 따로라 그대로)
 /bin/launchctl bootout "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || true
-mkdir -p "$APP" "$DATA" "$LOGS" "$AGENTS"
+mkdir -p "$APP" "$DATA" "$LOGS"
 if [ -f "$DATA/hub.db" ] && [ -f "$SRC/backup.py" ]; then   # backup-1211: 새 판으로 바꾸기 전에 자료 통째 백업 하나
   HUB_DATA="$DATA" /usr/bin/python3 "$SRC/backup.py" --why "새 판으로 바꾸기 전" 2>/dev/null | sed 's/^/  /' || true
 fi

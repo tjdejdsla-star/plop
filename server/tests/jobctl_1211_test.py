@@ -127,6 +127,21 @@ except ValueError:
     check("도는 일만 멈춤", True)
 
 
+p2 = subprocess.Popen(["sleep", "60"], start_new_session=True)   # 12-18 보통 일은 파일로 띄운 실행(runlive): pid 는 run.live.pid 에만
+j6 = st.add_job(None, "파일로 띄운 일", "파일", "work", [], status="running")
+run2 = Run()
+run2.p, run2.live = None, Run()
+run2.live.pid = p2.pid
+W.active[j6] = {"run": run2}
+r = jobctl.pause(st, W, j6)
+time.sleep(0.3)
+check("파일로 띄운 실행도 멈춤 → T", r["paused"] and stat(p2.pid).startswith("T"), stat(p2.pid))
+jobctl.resume(st, j6)
+time.sleep(0.3)
+check("파일로 띄운 실행 이어 하기 → S", stat(p2.pid).startswith("S"), stat(p2.pid))
+p2.kill()
+
+
 class RunSelf:
     pid = os.getpid()
 

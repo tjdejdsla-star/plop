@@ -149,6 +149,11 @@ def timeout(role):
 
 MARK_TASK, MARK_FB, MARK_KEEP = "[일로 넘김]", "[플롭 피드백]", "[적어 두기]"
 ATT_MARK = "\n\n[첨부]\n"  # server.save_files 가 받은 글 끝에 붙이는 첨부 덩어리의 표시
+
+
+def room_of(hint):
+    """room-1217 대화 차례의 hint "room:이름" → 이름 (아니면 "")."""
+    return hint[5:].strip() if isinstance(hint, str) and hint.startswith("room:") else ""
 MARKS = (MARK_TASK, MARK_FB, MARK_KEEP)
 
 
@@ -208,6 +213,37 @@ def hide_marks(shown):
     if len(shown) < len(shown0) and "\n" in shown and re.fullmatch(r"(```|~~~)[\w-]*", last) and shown.count(last[:3]) % 2:
         shown = shown.rsplit("\n", 1)[0]   # 넘김 줄을 감싸려고 연 코드 칸(```)도 함께 가린다
     return shown.rstrip()
+
+def _josa_fix(word, rest):
+    """word 뒤에 붙은 rest 의 첫 조사(은/는·이/가·을/를·과/와)를 word 받침에 맞춘다."""
+    last = word[-1:] if word else ""
+    if not ("가" <= last <= "힣"):
+        return rest
+    has = (ord(last) - 0xAC00) % 28 != 0
+    for a, b in (("은", "는"), ("이", "가"), ("을", "를"), ("과", "와")):
+        if rest[:1] in (a, b) and rest[1:2] not in ("다", "며", "고", "라"):   # "이다"·"이며" 같은 말은 그대로 둔다
+            return (a if has else b) + rest[1:]
+    return rest
+
+
+def marker_note(text, hit, names):
+    """[단계 N] 표시 뒤 진행 안내. AI 가 표시를 문장 속 낱말로 쓰면("[단계 1]은 이미 …") 표시만 떼서
+    "은 이미 …" 처럼 잘리던 것을, 표시 자리에 단계 이름을 넣어 그 줄을 살린다. names: {"1": "단계 이름"}."""
+    after = text[hit.end():]
+    start = text.rfind("\n", 0, hit.start()) + 1
+    if not text[start:hit.start()].strip() and after[:1] in ("", "\n", "\r", " ", "\t"):
+        return after.strip()   # 표시가 줄 머리에 따로 있다: 그 뒤 글이 안내
+    end = text.find("\n", hit.end())
+    line = text[start:] if end < 0 else text[start:end]
+    out, pos = "", 0
+    for m in re.finditer(r"\[단계\s*(\d+)\]", line):
+        name = names.get(m.group(1)) or "%s단계" % m.group(1)
+        out += line[pos:m.start()] + name
+        pos = m.end()
+        rest = _josa_fix(name, line[pos:])
+        line, pos = line[:pos] + rest, pos
+    return (out + line[pos:]).strip()
+
 
 # 플롭 자체를 고쳐 달라는 부탁 (1.11.5): 적어만 두지 않고 바로 '플롭 고치기' 일로 돌린다
 PLOPFIX_TAG = "[플롭 고치기] "
@@ -1423,6 +1459,15 @@ class Worker:
         early = self._capture_me_drop(bare if tag else text, src, mode, want, att)   # 기억을 다루는 말, 설명 없이 던진 주소·파일은 나누지 않고 바로
         if early is not None:
             return early
+        if mode == "talk" and tag:   # room-1217 프로젝트 대화방(사용자 결정 12-18): 가르지 않고 대화로 답한다. 맡길 일은 답하는 AI 가 `[일로 넘김]` 줄로 그 프로젝트의 줄에 넘긴다
+            q = text.strip() + att
+            me = self.store.add_talk("me", q)
+            reply = self.store.add_talk("hub", "", done=False, extra={"reply_to": me})
+            self.store.changed()
+            self.talk_q.put((reply, q, src, False, want, "room:" + rules.tag_name(tag)))
+            return {"parts": [], "talk": {"id": me, "reply_id": reply}}
+        if mode == "talk":
+            mode = "auto"
         pieces = [text] if src == "signal" else rules.split(text)[:8]   # polish4-1210: 바깥 신호 글(구분선으로 감싼 자료)은 줄마다 나누지 않는다
         kept = [p for p in pieces if (aboutme.command(p) or {}).get("op") == "add"] if mode == "auto" and len(pieces) > 1 else []
         if kept:   # 일 사이에 섞인 "앞으로 …는 …해 줘"는 일로 돌리지 않고 기억해 둔다
@@ -1985,7 +2030,7 @@ class Worker:
             link = None
         if link:
             hint = None   # 연결 부탁이 인터넷 찾기로 잘못 잡혔어도 연결 쪽으로
-        sess = st.get("talk_session") or {}
+        sess = st.get(self._sess_key(hint)) or {}
         stick = sess.get("engine", "claude") if sess.get("sid") and time.time() - sess.get("at", 0) < TALK_KEEP else None
         if link:   # 보기만 하는 부탁: 그 연결을 가진 AI 에게, 읽기 도구만 열어서
             want, stick = want or link["engine"], None
@@ -2084,6 +2129,12 @@ class Worker:
             self.mcool[key] = max(self.mcool.get(key, 0), time.time() + 300)
         return True
 
+    @staticmethod
+    def _sess_key(hint):
+        """room-1217 대화방마다 대화를 따로 잇는다(홈 대화와 섞지 않음)."""
+        r = room_of(hint)
+        return "talk_session:room:" + re.sub(r"\s+", "", r).lower() if r else "talk_session"
+
     def _recent_talk(self, reply, q, n=6):
         """다른 AI 가 대화를 이어받을 때 건네줄 앞선 대화 몇 줄."""
         q_clean = q.split(ATT_MARK)[0].rstrip()
@@ -2129,13 +2180,19 @@ class Worker:
                        "찾은 것 서너 가지를 한두 줄씩 적고, 끝에 '출처:' 로 사이트 이름과 주소를 적는다. 찾지 못했으면 못 찾았다고 한다.)")
         elif forced:
             system += "\n(이번 말은 사용자가 '물어보기'로 정해서 보냈다. `[일로 넘김]` 을 쓰지 말고 답한다.)"
+        if room_of(hint):   # room-1217 프로젝트 대화방: 그 프로젝트의 줄과 최근 흐름을 보고 대화로 답한다
+            try:
+                import room as _room
+                system += _room.context(st, room_of(hint), reply)
+            except Exception as _oops_e:
+                oops.note(_oops_e)
         rc = getattr(self, "route_context", None)   # v1.14 말 나누기: 사용자가 예전에 고친 나누기를 보기로
         if rc and not forced and not hint:
             try:
                 system += rc(q)
             except Exception as _oops_e:
                 oops.note(_oops_e)
-        sess = st.get("talk_session") or {}
+        sess = st.get(self._sess_key(hint)) or {}
         resume = None
         if sess.get("sid") and time.time() - sess.get("at", 0) < TALK_KEEP and sess.get("engine", "claude") == eng.name:
             resume = sess["sid"]
@@ -2149,7 +2206,7 @@ class Worker:
         busy_sid = resume
         started = time.time()
         now_note = "[지금 plop 현황 - 앞 대화 내용과 다르면 이것이 맞다]\n%s\n\n" % status_now
-        if not resume and sess.get("sid") and time.time() - sess.get("at", 0) < TALK_KEEP and not (drop and drop.get("bare")):
+        if not resume and sess.get("sid") and time.time() - sess.get("at", 0) < TALK_KEEP and not (drop and drop.get("bare")) and not room_of(hint):
             now_note += self._recent_talk(reply, q)   # split-1210 링크만 던진 말은 앞 대화를 붙이지 않는다(다른 링크 답을 베끼던 것)
         now_note += self._history_text(q)
         now_note += "[받은 말]\n"
@@ -2236,7 +2293,7 @@ class Worker:
         st.add_run(None, "talk", started, u, engine=eng.name, model=model)
         final = unwrap_marks((result.get("text") or text or "").strip())   # 플롭-512: `…` 로 감싼 넘김 줄도 넘김 줄로
         if u["ok"] and sid and not side:
-            st.set("talk_session", {"sid": sid, "at": time.time(), "engine": eng.name})
+            st.set(self._sess_key(hint), {"sid": sid, "at": time.time(), "engine": eng.name})
         if getattr(self, "route_moved", None) and self.route_moved(reply):
             return   # v1.14: 사람이 답을 기다리지 않고 이미 다른 쪽으로 옮긴 말: 넘기거나 적지 않는다
         if u["ok"] and not forced:
@@ -2344,7 +2401,8 @@ class Worker:
         if pieces and self._talk_onepass_ok(pieces, q=q, att=att, fixes=fixes):
             parts = self._capture_onepass(q, pieces[0], src, fix=(pieces[0] in fixes))
         else:
-            parts = self._capture_tasks("\n".join(pieces) + att, pieces, src) if pieces else []
+            tag = rules.strip_tag(q.split(ATT_MARK)[0].rstrip())[1]   # room-1217 대화방에서 맡긴 일은 그 프로젝트의 줄로
+            parts = self._capture_tasks("\n".join(pieces) + ("\n" + tag if tag else "") + att, pieces, src) if pieces else []
             for part in parts:
                 if part.get("raw") in fixes:
                     self._mark_fix(part["id"], src)
@@ -4394,6 +4452,13 @@ class Worker:
                 wait = min(limit, soon) if soon and not beat.get("tool") else limit
                 if beat["end"] or time.time() - beat["at"] < wait:
                     continue
+                try:   # 12-18 사람이 '잠시 멈추기'로 세운 일은 소식이 없는 게 맞다: 끊지 않는다(멈춤은 2시간 뒤 저절로 풀림)
+                    import jobctl
+                    if jid in jobctl.PAUSED:
+                        beat["at"] = time.time()
+                        continue
+                except Exception as _oops_e:
+                    oops.note(_oops_e)
                 try:
                     if self.store.q("SELECT 1 FROM asks WHERE job_id=? AND status='pending' AND IFNULL(kind,'')!='고르기' LIMIT 1", (jid,)):   # choice-1210
                         beat["at"] = time.time()   # 사람 답을 기다리는 시간은 멈춤이 아니다
@@ -4953,9 +5018,9 @@ class Worker:
             lines = [l.strip() for l in text.splitlines() if l.strip() and not l.strip().startswith("[")]
             summary = (lines[-1] if lines else "끝났어요.")
         missed = [m.strip() for m in re.findall(r"^\s*못 한 것\s*[:：]\s*(.+)$", text, re.M) if m.strip() and not re.match(r"^(없음|없어요|없습니다)", m.strip())]
-        if missed:  # 허락이 거절되거나 답이 없어 건너뛴 것 (v1.8): 내가 할 일로 넘기지 않고 요약에 붙여 둔다
+        if missed:  # 허락이 거절되거나 답이 없어 건너뛴 것 (v1.8): 내가 할 일로 넘기지 않는다.
+            # cardrole-1218 요약에 이어 붙이지 않는다(같은 글이 결과 카드 두 곳에 나옴). 못 한 것은 보고(report.missed)에 따로 있다
             st.note(jid, "못 한 것: " + missed[-1][:200], quiet=True)
-            summary = summary[:200] + " · 못 한 것: " + missed[-1][:90]
         st.update_job(jid, followup=None, quiet=True)
         if review:   # 검토는 판정만 남긴다 (프로젝트가 읽고 다음 걸음을 정한다)
             st.finish_job(jid, summary[:300], None, text[-20000:])
@@ -5325,7 +5390,7 @@ class Worker:
                     _set_step_state(active[-1], "c" if active[-1]["s"] != "d" else "d")
         self.store.update_job(jid, plan=plan, step=step)
         # plopfix-319: 단계 마커 바로 뒤에 AI 가 적은 짧은 진행 안내가 있으면 해당 단계 상세 기록으로 남긴다
-        tail = text[hits[-1].end():].strip()
+        tail = marker_note(text, hits[-1], {str(i + 1): str(p.get("t") or "") for i, p in enumerate(active) if isinstance(p, dict)}) if hits[-1].group(2) else text[hits[-1].end():].strip()
         if tail:
             first_ln = next((ln.strip() for ln in tail.splitlines() if ln.strip()), "")
             if (8 <= len(first_ln) <= 140

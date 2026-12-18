@@ -377,7 +377,7 @@ def _s(desc):
 WORK = {
     "type": "object",
     "properties": {
-        "summary": _s("요약: 무엇을 해서 어떻게 됐는지 한 문장, 70자 안팎, 쉬운 해요체"),
+        "summary": _s("요약: 무엇을 해서 어떻게 됐는지 한두 문장, 60자 안, 끝맺은 완결된 문장, 쉬운 해요체"),
         "changes": {"type": "array", "maxItems": 3, "description": "바뀐 것: 한 가지에 하나(전→후, 각 쪽 짧게). 알아보기·답하기만 했으면 []",
                     "items": {"type": "object", "properties": {"before": _s("전"), "after": _s("후")}, "required": ["before", "after"]}},
         "evidence": {"type": "array", "maxItems": 3, "items": {"type": "string"}, "description": "근거: 돌려 본 시험·읽은 자료·확인한 화면, 한 줄씩"},
