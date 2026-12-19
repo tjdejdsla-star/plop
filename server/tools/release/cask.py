@@ -17,7 +17,7 @@ TPL = '''cask "plop" do
   version "{ver}"
   sha256 "{sha}"
 
-  url "https://github.com/{repo}/releases/download/v#{{version}}/plop-#{{version}}.dmg"
+  url "{url}"
   name "plop"
   desc "Hand off work in one line; the AIs on your Mac split it up and you just check"
   homepage "{home}"
@@ -68,19 +68,27 @@ def has_mac_app(dmg):
         return False
 
 
-def text(ver, sha, repo, home="https://plop.sungdong.app", app=False):
-    return TPL.format(ver=ver, sha=sha, repo=repo, home=home, app='  app "plop.app"\n' if app else "")
+def text(ver, sha, repo, home="https://plop.sungdong.app", app=False, tag=None):
+    """tag 가 v<판> 과 다르면(미리보기 v1.17.0-preview.6 처럼) 판을 "1.17.0,preview.6" 로 적어 받는 주소를 맞춘다. 파일 이름은 늘 plop-<판>.dmg."""
+    base = "https://github.com/%s/releases/download/" % repo
+    if tag and tag != "v" + ver and tag.startswith("v" + ver + "-"):
+        ver = ver + "," + tag[len("v" + ver + "-"):]
+        url = base + "v#{version.csv.first}-#{version.csv.second}/plop-#{version.csv.first}.dmg"
+    else:
+        url = base + "v#{version}/plop-#{version}.dmg"
+    return TPL.format(ver=ver, sha=sha, url=url, home=home, app='  app "plop.app"\n' if app else "")
 
 
-def write(dmg, ver, out, repo=None, app=None):
-    repo = repo or os.environ.get("PLOP_CASK_REPO") or "OWNER/plop"
+def write(dmg, ver, out, repo=None, app=None, tag=None):
+    repo = repo or os.environ.get("PLOP_CASK_REPO") or "tjdejdsla-star/plop"
+    tag = tag or os.environ.get("PLOP_RELEASE_TAG")
     if app is None:
         app = has_mac_app(dmg)
     d = os.path.join(out, "Casks")
     os.makedirs(d, exist_ok=True)
     p = os.path.join(d, "plop.rb")
     with open(p, "w", encoding="utf-8") as f:
-        f.write(text(ver, sha256(dmg), repo, app=app))
+        f.write(text(ver, sha256(dmg), repo, app=app, tag=tag))
     return p
 
 
@@ -89,10 +97,11 @@ def main(argv):
     ap.add_argument("dmg")
     ap.add_argument("--repo")
     ap.add_argument("--out")
+    ap.add_argument("--tag", help="릴리스 태그(예: v1.17.0-preview.6). 없으면 v<판>")
     a = ap.parse_args(argv)
     base = os.path.basename(a.dmg)
     ver = base[len("plop-"):-len(".dmg")] if base.startswith("plop-") and base.endswith(".dmg") else "0"
-    print(write(a.dmg, ver, a.out or os.path.dirname(os.path.abspath(a.dmg)), a.repo))
+    print(write(a.dmg, ver, a.out or os.path.dirname(os.path.abspath(a.dmg)), a.repo, tag=a.tag))
     return 0
 
 

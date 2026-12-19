@@ -3,10 +3,11 @@
 
 도는 일(일꾼의 active)이 있을 때만 `caffeinate -i -w <plop pid>` 를 띄워 잠자기를 막고, 일이 다 끝나면 끈다.
 -w 로 plop 서버에 묶어서 plop 이 꺼지면 caffeinate 도 저절로 끝난다. 화면은 끄지 않는다(-i: 잠자기만 막음).
-설정 config "awake": {"on": true}(기본 켬). macOS 가 아니거나 caffeinate 가 없으면 아무것도 안 함.
+설정 config "awake": {"on": true, "always": false}(기본: 일할 때만). always 면 plop 이 켜져 있는 동안 늘 깨워 둔다(밖에서 아이폰으로 이을 때).
+macOS 가 아니거나 caffeinate 가 없으면 아무것도 안 함.
 
-GET  /awake → {on, holding, available}
-POST /awake {on} → 같은 꼴
+GET  /awake → {on, always, holding, available}
+POST /awake {on?, always?} → 같은 꼴
 """
 from __future__ import annotations
 
@@ -29,6 +30,11 @@ _lock = threading.Lock()
 def on():
     a = config.get().get("awake")
     return not (isinstance(a, dict) and a.get("on") is False)
+
+
+def always():
+    a = config.get().get("awake")
+    return isinstance(a, dict) and a.get("always") is True
 
 
 def available():
@@ -124,7 +130,7 @@ def power():
 
 
 def tick(worker):
-    busy = bool(getattr(worker, "active", None))
+    busy = bool(getattr(worker, "active", None)) or always()
     if busy and on() and available():
         _hold()
     else:
@@ -142,7 +148,7 @@ def _loop(worker):
 
 
 def status():
-    return {"on": on(), "holding": holding(), "available": available(), "power": power()}
+    return {"on": on(), "always": always(), "holding": holding(), "available": available(), "power": power()}
 
 
 def install(srv):
@@ -154,9 +160,11 @@ def install(srv):
 
     def r_post(h, qs):
         d = h.body() or {}
-        if not isinstance(d.get("on"), bool):
-            raise Bad(400, "on 은 true 또는 false 여야 해요.")
-        config.save({"awake": {"on": d["on"]}})
+        new = {k: d[k] for k in ("on", "always") if k in d}
+        if not new or any(not isinstance(v, bool) for v in new.values()):
+            raise Bad(400, "on·always 는 true 또는 false 여야 해요.")
+        cur = config.get().get("awake")
+        config.save({"awake": dict(cur if isinstance(cur, dict) else {}, **new)})
         tick(srv.WORKER)
         return status()
 

@@ -3003,13 +3003,27 @@ html.wd-on.wd-off{--connection-row:calc(44px + env(safe-area-inset-top,0px))}
 html.wd-on.wd-off #wd{top:calc(var(--wd-top,0px) + var(--connection-row))}
 html.wd-on.wd-off .phone{top:var(--connection-row)}
 html.wd-off #state{visibility:hidden}
-#offp,#off-info{
+html.wd-on.wd-noai:not(.wd-off){--connection-row:calc(44px + env(safe-area-inset-top,0px))}
+html.wd-on.wd-noai:not(.wd-off) #wd{top:calc(var(--wd-top,0px) + var(--connection-row))}
+html.wd-on.wd-noai:not(.wd-off) .phone{top:var(--connection-row)}
+#noaip{position:fixed;top:var(--wd-top,0px);left:0;right:0;z-index:41;display:flex;align-items:center;justify-content:center;gap:12px;
+  padding:env(safe-area-inset-top,0px) max(12px,env(safe-area-inset-right,0px)) 0 max(12px,env(safe-area-inset-left,0px));
+  min-height:calc(44px + env(safe-area-inset-top,0px));background:var(--oc-tint);box-shadow:inset 0 -1px var(--oc-line)}
+#noaip .of-label{font-weight:600;white-space:nowrap}
+#noaip .of-hint{color:var(--oc-muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#noaip .of-actions{display:flex;gap:2px;align-items:center}
+#noaip button{appearance:none;font:inherit;white-space:nowrap;border:0;border-radius:10px;padding:0 11px;min-height:36px;cursor:pointer;color:inherit;background:none;font-weight:600}
+#noaip button:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
+#noaip button:disabled{opacity:.6;cursor:default}
+#noaip .of-retry{font-size:13px;text-decoration:underline;text-underline-offset:3px}
+@media (max-width:560px){#noaip .of-hint{display:none}}
+#offp,#noaip,#off-info{
   --oc-paper:#fff;--oc-ink:#252526;--oc-muted:#636363;--oc-line:rgba(0,0,0,.10);
   --oc-tint:#f5f5f6;--oc-warn:#363636;--oc-hover:#0001;
   color:var(--oc-ink);font:14px/1.5 "Pretendard Variable",Pretendard,-apple-system,system-ui,sans-serif;letter-spacing:-.012em;
   box-sizing:border-box
 }
-#offp.k,#off-info.k{
+#offp.k,#noaip.k,#off-info.k{
   --oc-paper:#1c1c1e;--oc-ink:#f2f2f3;--oc-muted:#b6b6b6;--oc-line:rgba(255,255,255,.15);
   --oc-tint:#242427;--oc-warn:#e2e2e2;--oc-hover:#fff1;color-scheme:dark
 }
@@ -15533,7 +15547,7 @@ function s3Look(){ const rows=[], adv=[]; ['rlBox','stLook'].forEach(id=>{ const
 let s3EL=null, s3ELat=0; const s3Conn={};
 function s3ELoad(force){ if(!force&&Date.now()-s3ELat<60000) return; s3ELat=Date.now(); jget('/engines').then(r=>{ const m={}; ((r&&r.engines)||[]).forEach(e=>{ if(e&&e.link) m[e.name]=e.link }); s3EL=m; const w=doc.getElementById('wdS'); if(w) w._h=''; s3Soon(); }).catch(()=>{}); }
 function s3Eng(){ s3ELoad(); const box=doc.getElementById('mcEng'); if(!box||box.hidden) return accountPanel()+'<p class="s3e">불러오는 중이에요</p>';
-  const a=[]; const tm=box.querySelector('.tog.rt'); if(tm) a.push(s3r('고르는 법',s3seg(tm)));
+  const a=[s3r('AI 다시 찾기',`<button type="button" class="s3b ol" data-s3="scan"${AISCAN?' disabled':''}>${AISCAN?'찾는 중':'지금 찾기'}</button>`,'새로 설치하거나 로그인한 AI 를 바로 찾아요')]; const tm=box.querySelector('.tog.rt'); if(tm) a.push(s3r('고르는 법',s3seg(tm)));
   const sv=[...box.querySelectorAll('.wd-nv')].find(x=>/한도/.test(x.textContent)); const st=sv&&sv.querySelector('.tog'); if(st) a.push(s3r('한도 아끼기',s3seg(st)));
   const cols=[...box.querySelectorAll('.wd-e3c')]; const best=box.classList.contains('wd-best');
   const col=(c,i)=>{ const hd=(c.querySelector('.wd-e3h .t-all')||c.querySelector('.wd-e3h b')||{}).textContent||''; const rows=[...c.querySelectorAll(':scope>.mc-row')].map((r,j)=>{ const b=r.querySelector('.bd b'), sm=r.querySelector('.bd small'), sw=r.querySelector('.sw'), dot=r.querySelector('.ai[data-ai]'), up=r.querySelector('.mc-up');
@@ -15662,6 +15676,8 @@ function s3Click(e){ const t=e.target;
   if(a==='kx'){ s3Add=false; doc.getElementById('wdS')._h=''; s3Draw(); return; }
   if(a==='view'){ const v=k.dataset.v; const vb=doc.querySelector('.wx-view [data-view="'+v+'"]'); if(vb) vb.click(); else{ try{ localStorage.setItem('plopView',v) }catch(_){} } doc.getElementById('wdS')._h=''; s3Soon(); return; }
   if(a==='use'){ s3UseSet(k.dataset.v); return; }
+  if(a==='scan'){ aiScan(); return; }
+  if(a==='awakeall'){ const v=!(AW.st&&AW.st.always); AW.st=Object.assign({},AW.st,{always:v}); doc.getElementById('wdS')._h=''; s3Draw(); post('/awake',{always:v}).then(r=>{ if(r&&typeof r.on==='boolean'){ AW.st=r; doc.getElementById('wdS')._h=''; s3Draw(); } },()=>{ AW.st.always=!v; doc.getElementById('wdS')._h=''; s3Draw(); wToast('바꾸지 못했어요. 다시 시도하세요'); }); return; }
   if(a==='awake'){ const on=!(AW.st&&AW.st.on); AW.st=Object.assign({},AW.st,{on}); doc.getElementById('wdS')._h=''; s3Draw(); post('/awake',{on}).then(r=>{ if(r&&typeof r.on==='boolean'){ AW.st=r; doc.getElementById('wdS')._h=''; s3Draw(); } },()=>{ AW.st.on=!on; doc.getElementById('wdS')._h=''; s3Draw(); wToast('바꾸지 못했어요. 다시 시도하세요'); }); return; }
   if(a==='frreset'){ frReset(); return; }
   if(a==='hpkeys'){ hpKeysOpen(); return; }
@@ -16464,7 +16480,7 @@ function frCheck(){ if(frApp()||FR.open||FR.busy) return; const F=(typeof D!=='u
   FR.busy=true; frGet().then(r=>{ FR.busy=false; if(!r||r.done_at) return; FR.st=r; frPermLoad(); FR.set={perm:['read','basic','manual','auto'].includes(r.perm)?r.perm:'basic',awake:r.awake!==false,view:r.view==='detail'?'detail':'simple',pick:{}}; (r.folders||[]).forEach(f=>{ FR.set.pick[f.path]=!!f.picked }); FR.open=true; frDraw(); },()=>{ FR.busy=false; }); }
 function frRoot(){ let o=document.getElementById('fr1'); if(!o){ o=document.createElement('div'); o.id='fr1'; o.addEventListener('click',frClick); o.addEventListener('submit',frSubmit); document.body.appendChild(o); } const ph=document.querySelector('.phone'); o.classList.toggle('k',!!(ph&&ph.dataset.c==='k')); return o; }
 document.addEventListener('keydown',e=>{ if(FR.open&&document.getElementById('fr1')) frKey(e); },true);
-function frClose(){ FR.open=false; clearTimeout(FR.poll); const o=document.getElementById('fr1'); if(o) o.remove(); }
+function frClose(){ FR.open=false; FR.connOnly=false; clearTimeout(FR.poll); const o=document.getElementById('fr1'); if(o) o.remove(); }
 const frTop=()=>`<div class="frt">${logo()}<button type="button" class="frl" data-fr="lang" aria-haspopup="menu">${fic('lang')}${esc(FR.lang&&FR.lang.name||'한국어')}${fic('down','dn')}</button>${FR.langOpen&&FR.lang&&FR.lang.list?`<div class="frm frlm" role="menu">${FR.lang.list.map(l=>`<button type="button" role="menuitemradio" aria-checked="${l.code===FR.lang.code}" data-fr="setlang" data-v="${esc(l.code)}">${l.code===FR.lang.code?fic('check'):'<span></span>'}<span><b>${esc(l.name)}</b></span></button>`).join('')}</div>`:''}</div>`;
 function frAIrow(a){ const busy=a.busy||FR.conn&&FR.conn[a.id]; const act=a.action||{};
   const r=a.state==='ready'?`<span class="frok">${fic('check')}쓸 수 있어요</span>`:busy?`<span class="frwait"><i class="frsp"></i>${act.do==='install'?'설치 중':a.id==='codex'?'ChatGPT 앱에서 로그인해 주세요':'기다리는 중'}</span>`:`<button type="button" class="frb" data-fr="conn" data-v="${esc(a.id)}" data-do="${esc(act.do||(a.state==='install'?'install':'login'))}">${esc(act.label||(a.state==='install'?'설치':'로그인'))}</button>`;
@@ -16488,7 +16504,7 @@ function frSheet(){ const r=FR.st, s=FR.set, AI=r.ai||[], ready=AI.filter(a=>a.s
    <details class="fr-lesson"><summary>첫 요청은 어떻게 보내나요?</summary><p>‘이번 주 소식 찾아 정리해 줘’라고 보내세요. 진행 상황은 작업실에, 답할 일은 알림에 보여요.</p></details></section>
   </div></div>
   <div class="frft"><span>다시 보기 · 설정 › Mac</span><button type="button" class="frgo" data-fr="go"${FR.saving?' disabled':''}>${FR.saving?'<i class="frsp"></i>시작하는 중':'시작하기'}<kbd>${FRK}</kbd></button></div></div>`; }
-const FRNA=[['claude','Claude','Claude 구독'],['codex','Codex','ChatGPT 구독'],['gemini','Gemini','Google 계정'],['local','내 Mac 안의 AI','구독 없이 써요 · 조금 느려요']];
+const FRNA=[['claude','Claude','Claude 구독'],['codex','Codex','ChatGPT 구독'],['gemini','Antigravity','Gemini · Google 계정'],['local','내 Mac 안의 AI','구독 없이 써요 · 조금 느려요']];
 function frNoAI(){ const A={}; (FR.st.ai||[]).forEach(a=>{ A[a.id]=a });
   const row=x=>{ const a=A[x[0]]||{id:x[0],state:'install'}, busy=a.busy||FR.conn&&FR.conn[x[0]], act=a.action||{};
     const b=x[0]==='local'?`<a class="frb" href="https://lmstudio.ai" target="_blank" rel="noopener">알아보기</a>`:busy?`<span class="frwait"><i class="frsp"></i>${act.do==='login'?'기다리는 중':'설치 중'}</span>`:`<button type="button" class="frb" data-fr="conn" data-v="${x[0]}" data-do="${esc(act.do||'install')}">${esc(act.label||'설치')}</button>`;
@@ -16496,8 +16512,8 @@ function frNoAI(){ const A={}; (FR.st.ai||[]).forEach(a=>{ A[a.id]=a });
   return `<div class="frsh nar" role="dialog" aria-modal="true" aria-labelledby="frh" tabindex="-1">${frTop()}
   <h2 id="frh">먼저 AI 하나를 연결하세요</h2><p class="frsub">서비스를 고르고 Mac에서 로그인하세요.</p>
   <div class="frbd one"><section class="frsec"><div class="frg">${FRNA.map(row).join('')}</div><p class="frtrust"><i class="frsp"></i><span>설치 후 자동으로 연결을 확인해요.</span></p></section></div>
-  <div class="frft"><span></span><button type="button" class="frq" data-fr="skip">AI 없이 둘러보기</button></div></div>`; }
-function frDraw(){ if(!FR.open||!FR.st) return; const o=frRoot(); const na=FR.st.no_ai&&!FR.skipNoAI;
+  <div class="frft"><button type="button" class="frq" data-fr="scan"${AISCAN?' disabled':''}>${AISCAN?'<i class="frsp"></i>찾는 중':'지금 다시 찾기'}</button><button type="button" class="frq" data-fr="skip">${FR.connOnly?'닫기':'AI 없이 둘러보기'}</button></div></div>`; }
+function frDraw(){ if(!FR.open||!FR.st) return; const o=frRoot(); const na=FR.connOnly||FR.st.no_ai&&!FR.skipNoAI;
   const f=document.activeElement, keep=f&&o.contains(f)&&f.dataset&&f.dataset.fr?f.dataset.fr+'|'+(f.dataset.v||''):null, inp=o.querySelector('.frad2 input'), iv=inp&&inp.value;
   const top=o.querySelector('.frbd')?.scrollTop||0, lesson=o.querySelector('.fr-lesson')?.open;
   o.innerHTML=`<div class="frov">${na?frNoAI():frSheet()}</div>`;
@@ -16508,7 +16524,7 @@ function frDraw(){ if(!FR.open||!FR.st) return; const o=frRoot(); const na=FR.st
   else if(!o._f){ o._f=1; const g=o.querySelector('.frsh'); if(g) g.focus({preventScroll:true}); }   /* 열릴 때는 창에만 초점(테 없음), 단축키는 창이 들음. 테는 Tab 으로 옮겼을 때만 */
   clearTimeout(FR.poll); const wait=(FR.st.ai||[]).some(a=>a.busy)||Object.keys(FR.conn||{}).length||na; if(wait) FR.poll=setTimeout(frRefresh,na?5000:3000);
   try{ if(window.plopI18n) plopI18n.watch(o) }catch(_){} }
-function frRefresh(){ frGet().then(r=>{ if(!FR.open) return; if(!r){FR.poll=setTimeout(frRefresh,5000);return;} if(r.done_at){ frClose(); return; } const was=FR.st; FR.st=r; (r.ai||[]).forEach(a=>{ if(FR.conn&&FR.conn[a.id]&&(!a.busy&&a.state!==((was.ai||[]).find(x=>x.id===a.id)||{}).state||Date.now()-FR.conn[a.id]>60000)) delete FR.conn[a.id]; }); frDraw(); }); }
+function frRefresh(){ frGet().then(r=>{ if(!FR.open) return; if(!r){FR.poll=setTimeout(frRefresh,5000);return;} if(FR.connOnly&&!r.no_ai){ frClose(); wToast('AI 를 이었어요. 이제 일을 맡길 수 있어요'); try{ if(typeof refetch==='function') refetch() }catch(_){} return; } if(r.done_at&&!FR.connOnly){ frClose(); return; } const was=FR.st; FR.st=r; (r.ai||[]).forEach(a=>{ if(FR.conn&&FR.conn[a.id]&&(!a.busy&&a.state!==((was.ai||[]).find(x=>x.id===a.id)||{}).state||Date.now()-FR.conn[a.id]>60000)) delete FR.conn[a.id]; }); frDraw(); }); }
 function frStart(){ if(FR.saving) return; const s=FR.set, F=(FR.st.folders||[]).concat(FR.extra).filter(f=>s.pick[f.path]).map(f=>f.path);
   FR.saving=true; frDraw();
   fetch(API+'/firstrun',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({folders:F,perm:s.perm,awake:s.awake,view:s.view})}).then(r=>r.json().catch(()=>({})).then(j=>[r.status,j])).then(([st,j])=>{ FR.saving=false;
@@ -16533,7 +16549,8 @@ function frClick(e){ const t=e.target.closest('[data-fr]'); const o=document.get
   else if(a==='lang'){ frLang(); return; }
   else if(a==='setlang'){ fetch(API+'/i18n',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lang:v})}).then(()=>location.reload()).catch(()=>{}); return; }
   else if(a==='conn'){ FR.conn=FR.conn||{}; FR.conn[v]=Date.now(); post('/engines/connect',{id:v,do:t.dataset.do||'login'}).then(()=>{},()=>{ delete FR.conn[v]; frDraw(); wToast('창을 열지 못했어요. 다시 시도하세요'); }); }
-  else if(a==='skip'){ FR.skipNoAI=true; frClose(); FR.locked=true; frLock(); return; }
+  else if(a==='skip'){ if(FR.connOnly){ frClose(); return; } FR.skipNoAI=true; frClose(); FR.locked=true; frLock(); return; }
+  else if(a==='scan'){ aiScan(); return; }
   else if(a==='go'){ frStart(); return; }
   frDraw(); }
 function frSubmit(e){ const f=e.target.closest('.frad2'); if(!f) return; e.preventDefault(); let p=String(f.elements.p.value||'').trim(); if(!p) { FR.add=false; frDraw(); return; }
@@ -16546,6 +16563,25 @@ function frKey(e){ if((e.metaKey||e.ctrlKey)&&e.key==='Enter'&&!FR.st.no_ai){ e.
 function frLock(){ const ta=document.getElementById('ta'); if(!ta) return; const no=!!(FR.locked&&typeof D!=='undefined'&&D.firstrun&&D.firstrun.no_ai);
   if(no){ if(ta.dataset.frph==null){ ta.dataset.frph=ta.placeholder; } ta.placeholder='AI 를 하나 이으면 쓸 수 있어요'; ta.disabled=true; }
   else if(ta.dataset.frph!=null){ ta.placeholder=ta.dataset.frph; delete ta.dataset.frph; ta.disabled=false; FR.locked=false; } }
+/* 연결된 AI 가 없을 때(첫 안내 뒤에도) 맨 위 한 줄: AI 연결하기 · 지금 다시 찾기(POST /engines/scan). 연결이 끊긴 줄이 있으면 그쪽이 먼저 */
+let AISCAN=0;
+function aiScan(){ if(AISCAN) return; AISCAN=1; aiScanDraw();
+  post('/engines/scan',{}).then(r=>{ AISCAN=0; const n=((r&&r.tools)||[]).filter(t=>t&&t.state==='ready').length;
+    if(!(n&&FR.connOnly)) wToast(n?`AI ${n}개를 찾았어요`:'아직 쓸 수 있는 AI 가 없어요. 설치하고 로그인한 뒤 다시 찾아 주세요');
+    if(typeof D!=='undefined'&&D.firstrun&&n) D.firstrun.no_ai=false;
+    try{ if(typeof refetch==='function') refetch() }catch(_){} try{ s3ELoad(true) }catch(_){} if(FR.open) frRefresh(); aiScanDraw(); },
+   ()=>{ AISCAN=0; aiScanDraw(); wToast('찾지 못했어요. 다시 시도하세요'); }); }
+function aiScanDraw(){ if(FR.open) frDraw(); naDraw(); const w=doc.getElementById('wdS'); if(w){ w._h=''; try{ s3Draw() }catch(_){} } }
+function naOpen(){ if(FR.open) return; frGet().then(r=>{ if(!r||FR.open) return; FR.st=r; FR.connOnly=true; FR.conn={}; FR.open=true; frDraw(); }); }
+function naDraw(){ let el=doc.getElementById('noaip'); const show=!!(S.on&&!frApp()&&!FR.open&&!OFF.on&&typeof D!=='undefined'&&D.firstrun&&D.firstrun.no_ai&&!(D.firstrun.show&&!FR.skipNoAI));
+  doc.documentElement.classList.toggle('wd-noai',show);
+  if(!show){ el?.remove(); return; }
+  if(!el){ el=doc.createElement('aside'); el.id='noaip'; el.setAttribute('aria-label','AI 연결');
+    el.addEventListener('click',e=>{ const b=e.target.closest('[data-na]'); if(!b) return; if(b.dataset.na==='open') naOpen(); else aiScan(); });
+    doc.body.appendChild(el); }
+  el.classList.toggle('k',doc.querySelector('.phone')?.dataset.c==='k');
+  const sig=String(AISCAN); if(el._sig===sig) return; el._sig=sig;
+  el.innerHTML=`<span role="status" class="of-label">연결된 AI 가 없어요</span><span class="of-hint">Claude Code, Codex, Antigravity 중 하나를 설치하고 로그인하세요.</span><div class="of-actions"><button type="button" data-na="open">AI 연결하기</button><button type="button" class="of-retry" data-na="scan"${AISCAN?' disabled':''}>${AISCAN?'찾는 중':'지금 다시 찾기'}</button></div>`; }
 /* 처음 해 볼 것(서랍 아래 상자): state.firstrun.todo, × 는 POST /firstrun/todo {close:true} */
 const FRT={send:'한 줄 맡겨 보기',phone:'아이폰 잇기',schedule:'예약 하나 만들기'};
 function frTodoHTML(){ const F=(typeof D!=='undefined'&&D.firstrun)||null, T=F&&Array.isArray(F.todo)?F.todo:[]; if(!T.length) return ''; const d=T.filter(x=>x.done).length;
@@ -16572,7 +16608,8 @@ function tookOf(t){ try{ const j=t&&t.raw&&t.raw.end&&t.raw.end.job; if(!j||Stri
 /* 설정: 일하는 동안 Mac 깨워 두기(GET·POST /awake), 처음 안내 다시 보기(POST /firstrun/reset) */
 const AW={st:null,at:0};
 function awLoad(){ if(!FEAT||!+FEAT.awake) return; if(Date.now()-AW.at<20000) return; AW.at=Date.now(); fetch(API+'/awake',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(r=>{ if(r){ AW.st=r; const w=doc.getElementById('wdS'); if(w) w._h=''; s3Draw(); } }).catch(()=>{}); }
-function awRows(){ awLoad(); const r=[]; if(AW.st&&AW.st.available!==false) r.push(s3r('일하는 동안 Mac 깨워 두기',`<button type="button" class="s3sw" role="switch" data-s3="awake" aria-checked="${!!AW.st.on}" aria-label="일하는 동안 Mac 깨워 두기"></button>`,AW.st.on&&AW.st.holding?'지금 맡긴 일이 있어 잠들지 않게 하고 있어요':''));
+function awRows(){ awLoad(); const r=[]; if(AW.st&&AW.st.available!==false) r.push(s3r('일하는 동안 Mac 깨워 두기',`<button type="button" class="s3sw" role="switch" data-s3="awake" aria-checked="${!!AW.st.on}" aria-label="일하는 동안 Mac 깨워 두기"></button>`,AW.st.on&&AW.st.holding&&!AW.st.always?'지금 맡긴 일이 있어 잠들지 않게 하고 있어요':''));
+  if(AW.st&&AW.st.available!==false&&AW.st.on&&'always' in AW.st) r.push(s3r('plop 켜진 동안 늘 깨워 두기',`<button type="button" class="s3sw" role="switch" data-s3="awakeall" aria-checked="${!!AW.st.always}" aria-label="plop 켜진 동안 늘 깨워 두기"></button>`,'아이폰으로 밖에서 이을 때 켜 두세요. 배터리를 더 써요'));
   return r; }
 function frResetRow(){ return FEAT&&+FEAT.firstrun?`<button type="button" class="s3r s3a" data-s3="frreset"><span class="s3n"><b>처음 안내 다시 보기</b></span><span class="s3v"><i class="s3c"></i></span></button>`:''; }
 function frReset(){ post('/firstrun/reset',{}).then(()=>{ try{ localStorage.removeItem('plopFirstrunDone') }catch(_){} FR.open=false; FR.skipNoAI=false; FR.extra=[]; FR.add=false; FR.err=''; FR.st=null; if(typeof D!=='undefined'){ D.firstrun=Object.assign({},D.firstrun||{},{show:true}); } FR.busy=false; frCheck(); },()=>wToast('다시 열지 못했어요. 다시 시도하세요')); }
@@ -16689,7 +16726,7 @@ function offDraw(){
   const dark=doc.querySelector('.phone')?.dataset.c==='k';
   el.classList.toggle('k',dark);
   d?.classList.toggle('k',dark);
-  const label=navigator.onLine===false?'오프라인':'연결 대기 중';
+  const label=navigator.onLine===false?'오프라인':(OFF.why&&OFF.why!=='back'&&OFF.why!=='unknown'&&OFFW[OFF.why])?OFFW[OFF.why][0]:'연결 대기 중';   // 잠자기·꺼짐·plop 멈춤을 줄 자체에서 바로 구분
   const sig=JSON.stringify([label,!!OFF.busy,OFF.why,OFF.log]);
   if(el._sig!==sig){
     el._sig=sig;
@@ -16742,7 +16779,7 @@ window.addEventListener('plop-connection',()=>{
 });
 // end offline.js
 setInterval(()=>{ try{ offTick(); frPhoneSay(); }catch(_){} },1000);
-setInterval(()=>{ try{ if(FEAT==null&&typeof featLoad==='function') featLoad(); frCheck(); frLock(); }catch(_){} },1500);
+setInterval(()=>{ try{ if(FEAT==null&&typeof featLoad==='function') featLoad(); frCheck(); frLock(); naDraw(); }catch(_){} },1500);
 try{ const _ap=applyState; applyState=function(st){ const r=_ap.apply(this,arguments); try{ if(st){ if(Array.isArray(st.asks)){ const M={}; st.asks.forEach(x=>{ if(x&&x.fix_label) M[x.id]=String(x.fix_label) }); (D.asks||[]).forEach(x=>{ if(M[x.id]) x.fix_label=M[x.id]; else delete x.fix_label; }); }   /* 305 옛 정리가 fix_label 을 버려서 다시 붙임 */ D.firstrun=st.firstrun&&typeof st.firstrun==='object'?st.firstrun:null; const T={}; (st.done||[]).forEach(d=>{ if(d&&d.id!=null&&d.took) T[d.id]=d.took }); (D.done||[]).forEach(d=>{ if(T[d.id]) d.took=T[d.id] }); } }catch(_){} return r; }; }catch(e){}
 /*/fr-1211*/
 /*nt-1211*/

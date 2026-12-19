@@ -280,7 +280,8 @@ def finish(store, d):
     if d.get("awake") is not None:
         if not isinstance(d["awake"], bool):
             raise ValueError("awake 는 true 또는 false 여야 해요.")
-        patch["awake"] = {"on": d["awake"]}
+        cur = config.get().get("awake")
+        patch["awake"] = dict(cur if isinstance(cur, dict) else {}, on=d["awake"])   # 'plop 켜진 동안 늘' 은 그대로
     if d.get("view") is not None:
         if d["view"] not in VIEWS:
             raise ValueError("view 는 simple 또는 detail 이에요.")
@@ -338,13 +339,12 @@ def state_part(store, out):
     try:
         rec = _rec(store)
         fr = {"show": not rec.get("done_at"), "todo": _todo(store, rec)}
-        if fr["show"]:
-            try:
-                import detect
-                if not detect.ready_names():
-                    fr["no_ai"] = True
-            except Exception as _oops_e:
-                oops.note(_oops_e)
+        try:   # 첫 안내가 끝난 뒤에도 알린다: 화면이 'AI 를 하나 이어 주세요' 띠를 띄운다
+            import detect
+            if not detect.ready_names():
+                fr["no_ai"] = True
+        except Exception as _oops_e:
+            oops.note(_oops_e)
         out["firstrun"] = fr
         ids = [d["id"] for d in out.get("done") or [] if d.get("id")]
         if ids:   # 끝난 일에 걸린 시간(초): 맡긴 때부터 끝난 때까지
