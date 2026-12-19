@@ -97,10 +97,10 @@ phone and the other apps are windows into it. More in
 
 ## Requirements
 
-- A Mac with a recent version of macOS that stays on (Apple silicon or Intel)
+- A Mac with Apple silicon (M1 or later) running macOS 13 or later that stays on (the optional Mac app requires macOS 26 or later)
 - At least one AI tool installed and signed in on that Mac, for example
   [Claude Code](https://docs.anthropic.com/en/docs/claude-code),
-  [Codex](https://github.com/openai/codex) or Antigravity
+  [Codex](https://github.com/openai/codex), or Antigravity (`agy`)
 - Optional: an iPhone, a Windows PC or any browser for asking from elsewhere
 
 ## Install
@@ -109,10 +109,10 @@ phone and the other apps are windows into it. More in
 
 1. Download `plop-<version>.dmg` from [Releases](../../releases). It is signed and
    notarized by Apple.
-2. Open it and run **plop 설치** (the installer). plop starts now and every time you log in.
+2. Open it and run **plop 설치** (the installer). plop starts now and every time you log in, and opens in your browser at `http://127.0.0.1:8787`.
 3. plop looks for the AI tools on your Mac and shows which ones are ready.
-4. Pair your phone or another computer by scanning the QR code shown on the
-   Mac. No account, no sign-in. *(coming)*
+4. Optional: pair your phone or another computer by scanning the QR code shown on the
+   Mac. No account, no sign-in. *(iPhone app: TestFlight preview)*
 
 To remove plop, open the same disk image and choose **Remove**.
 
