@@ -153,8 +153,76 @@ try:
     j = call("/jobs/%d" % jid)[1]
     check("슈퍼로 지나간 것이 쓴 곳에 남는다", ((j.get("job") or j).get("super") or {}).get("count", 0) >= 3)
 
+    print("Super: screen previews, simulator testing and read-only local checks")
+    import shlex
+    shot = "node " + shlex.quote(HUB + "/tools/appshot.mjs") + " 보기 " + BASE + "/ "
+    scratch = "~/.gemini/antigravity-cli/brain/abc-123/scratch/"
+    kit = HUB + "/tools/newapp/newapp.sh"
+    project = WORK + "/publish/demo"
+    os.makedirs(project)
+    for action, expected in (("shot", "allowed"), ("publish", "pending")):
+        cmd = shlex.join(["bash", kit, action, project])
+        result = ask(jid, "Bash", {"command": cmd}, cwd=WORK)
+        check("publish 폴더의 실제 동작 " + action, result.get("status") == expected)
+    check("조회 전용 폴더 API", call("/workfolders", {"text": "예시 폴더 수정"})[0] == 200)
+    folder = """curl -fsS --json '{"text":"예시 폴더 수정"}' """ + BASE + "/workfolders"
+    fmt = """ | python3 -c 'import sys,json; d=json.load(sys.stdin); print(d.get("ok"))'"""
+    child = "python3 mock_hub.py 18986 &\nPID=$!\nsleep 1\nxcodebuild test -scheme Demo > test.log 2>&1\nkill $PID 2>/dev/null || true"
+    sim = "xcrun simctl shutdown 00000000-0000-0000-0000-000000000001"
+    safe = [
+        folder, folder + fmt, "curl -sS " + BASE + "/health" + fmt, "curl -s " + BASE + "/state" + fmt,
+        "curl -sI " + BASE + "/jobs/12/file; curl -sS " + BASE + "/jobs/12?desktop=1" + fmt,
+        shot + "--w 1390 --h 820 --png " + scratch + "page.png",
+        shot + """--steps "wait 500; js (() => { const el = document.querySelector('#wd'); return !!el; })()" """,
+        shot + """--steps "wait 500; click [data-act='page'][data-v='workbench']; wait 100" --text 200""",
+        shot + """--js "JSON.stringify({w:document.querySelector('main')?.getBoundingClientRect().width})" """,
+        "sips -g pixelWidth " + scratch + "icon.png",
+        "git -C clean-copy log -n 20 --oneline", 'git -C first log --oneline; echo "---"; git -C second log -1 --oneline',
+        child, child + "\n" + sim, sim,
+    ]
+    for cmd in safe:
+        decision = ask(jid, "Bash", {"command": cmd}, cwd=WORK)
+        check("일반 작업은 즉시 허용 " + cmd, decision.get("status") == "allowed")
+    check("임시 스크린샷 열기", ask(jid, "Read", {"file_path": scratch + "screen.png"}).get("status") == "allowed")
+    for filename in ("theme/tokens.css", "design-tokens.scss", "Colors.tokens.swift"):
+        check("디자인 토큰 " + filename, ask(jid, "Edit", {"file_path": WORK + "/" + filename}, cwd=WORK).get("status") == "allowed")
+    check("실제 인증 파일은 확인", ask(jid, "Read", {"file_path": "~/.gemini/oauth_creds.json"}).get("status") == "pending")
+    check("임시 위치여도 실제 인증 파일은 확인", ask(jid, "Read", {"file_path": scratch + "token.txt"}).get("status") == "pending")
+    for cmd in (
+        folder + "/remember", folder + "; sudo pmset -a sleep 0",
+        "git -C clean-copy log --oneline --output=x", "git -C clean-copy log --oneline; git push origin main",
+        "curl -X POST " + BASE + "/worker -d '{}'", "curl -fsS " + BASE + "/internal/link" + fmt,
+        "curl -sS " + BASE + "/state | python3 -c 'import os; os.remove(\"x\")'",
+        "curl -sS " + BASE + "/state" + fmt + " && git push origin main",
+        child + "\nkill 99999", child + "\nrm -rf src", child.replace("PID=$!", "PID=99999"),
+        sim + " && sudo shutdown -h now",
+        shot + """--js "fetch('/worker', {method:'POST'})" """,
+        shot + """--steps "click [data-do=allow]" """,
+        shot + """--steps "js document.querySelector('button').click()" """,
+        shot + "--png " + scratch + "screen.png && cat ~/.gemini/oauth_creds.json",
+        "sips -g pixelWidth " + scratch + "../secrets.png",
+    ):
+        check("확인이 필요한 작업 " + cmd, ask(jid, "Bash", {"command": cmd}, cwd=WORK).get("status") in ("pending", "denied"))
+
+
+    stop_path = tmp + "/data/auto-allow.txt"
+    with open(stop_path, "w") as f:
+        f.write("off")
+    check("자동 허용 중단 우선", ask(jid, "Bash", {"command": folder}, cwd=WORK).get("status") == "pending")
+    os.remove(stop_path)
+    for mode in ("basic", "manual", "read"):
+        code, _ = call("/permissions", {"job_level": {"job": jid, "level": mode}})
+        check("작업별 권한 우선 " + mode, code == 200 and
+              call("/permissions/of?job=%d" % jid)[1]["level"] == mode and
+              ask(jid, "Bash", {"command": folder}, cwd=WORK).get("status") in ("pending", "denied"))
+    call("/permissions", {"job_level": {"job": jid, "level": "base"}})
+    check("기본 단계로 복귀", ask(jid, "Bash", {"command": folder}, cwd=WORK).get("status") == "allowed")
     call("/permissions", {"super_mode": False})
     check("끄면 다시 꺼짐", call("/internal/super")[1].get("on") is False)
+    call("/permissions", {"level": "basic", "job_level": {"job": jid, "level": "super"}})
+    check("작업에서만 Super", call("/permissions/of?job=%d" % jid)[1]["level"] == "super"
+          and ask(jid, "Bash", {"command": folder}, cwd=WORK).get("status") == "allowed")
+    check("다른 작업에 전파하지 않음", ask(None, "Bash", {"command": folder}, cwd=WORK).get("status") != "allowed")
     print("모두 통과 (%d)" % n)
 finally:
     srv.terminate()

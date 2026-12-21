@@ -85,6 +85,9 @@ def _important_command(cmd):
     for program, args in parsed["progs"]:
         if program in {"echo", "printf", "rg", "grep", "cat", "less"}:
             continue
+        if (program == "xcrun" and len(args) == 3 and args[:2] == ["simctl", "shutdown"]
+                and re.fullmatch(r"booted|[0-9a-fA-F-]{36}", args[-1])):
+            continue  # shutting down one simulator does not shut down the Mac
         if program == "git" and permissions._git_args(args)[:1] == ["commit"]:
             continue
         tokens = [word if not any(c.isspace() for c in word) else "_" for word in args]
@@ -147,6 +150,10 @@ def check(cat, name="", ti=None, cwd=None):
     if cat in BLOCK:
         return "block", None
     cmd = str(ti.get("command") or "")
+    if cat in ("secret", "system"):
+        from super_routine import routine
+        if routine(cat, name, ti, cwd) and not _important_command(cmd):
+            return "allow", None
     if cat == "servers":
         import permissions
         if not permissions.every_stop(cat, name, ti, level="auto"):
@@ -154,6 +161,8 @@ def check(cat, name="", ti=None, cwd=None):
     if cat == "delete" and name == "Bash" and cleanup(cmd, cwd):
         return "allow", None
     if cat in CONFIRM:
+        if cat in ("system", "secret") and re.search(r"(?i)(?:\bhub\.db\b|/data/[\w.*-]+\.db\b)", cmd):
+            return "ask", "플롭의 실제 작업 기록을 직접 열어요."
         return "ask", CONFIRM[cat]
     if _PURCHASE.search(name) or (cat in ("apps", "press", "tools") and
             _PURCHASE.search(" ".join(str(ti.get(k) or "") for k in ("action", "label", "title", "target")))):
