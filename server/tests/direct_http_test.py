@@ -54,6 +54,9 @@ with tempfile.TemporaryDirectory() as tmp:
             panel = '/internal/direct'
             assert '__NONCE__' not in check(panel)
             assert json.loads(check(panel+'/state'))['mac'] == fake_mac
+            assert json.loads(check(panel+'/access')) == dict(fake_mac, pid=os.getpid())
+            check(panel+'/access', headers={'X-Forwarded-For':'plop-link'}, code=403)
+            check(panel+'/access', headers={'Host':'somewhere.invalid:8787'}, code=403)
             check(panel+'/state', headers={'X-Forwarded-For':'plop-link'}, code=403)
             check(panel, {'action':'settings'}, code=403)
             check(panel, {'action':'connect'}, {'Origin':srv_addr,'X-Plop-Settings':'direct'}, code=400)

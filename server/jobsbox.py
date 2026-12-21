@@ -156,7 +156,7 @@ def plan(info, ws, jid, work_dir, drafts, trash, live, c=None):
     box = os.path.dirname(ws)   # 작업 폴더는 사본 상자: 상대 경로로 만든 군것(로그·임시 파일)이 사본에 섞여 원본에 합쳐지지 않게
     try:   # super-1210 슈퍼권한이 켜져 있으면 막혔을 때 쓰는 길을 알린다 (쓰기 자리는 그대로: 사본 밖은 밖에서 다시 돌리기로만, 그래야 쓴 곳이 남는다)
         import superpower
-        extra = superpower.job_note()
+        extra = superpower.job_note(jid)
     except Exception:
         extra = ""
     return {"cwd": box, "ws": ws, "roots": roots, "settings": settings(roots, live, work_dir, c, box=box), "note": note(ws, roots) + extra, "app": app}

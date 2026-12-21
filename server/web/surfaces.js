@@ -109,8 +109,55 @@ Object.assign(ICON,{
 
 // Keep file bytes in memory only. A draft is scoped to its actual destination.
 const mediaDrafts=new Map();
+// Compact composers keep the same input while the controls move to a second row.
+function compactFolderButton(key,folder){
+ if(!FEAT?.workfolders||!/^(home$|th:|pj:|room:)/.test(key))return '';
+ return `<button type="button" class="quick-folder" aria-haspopup="dialog" data-v="${esc(key)}">${ic('deskFolder')}<span>${esc(folder?plopFolders.short(folder):'폴더')}</span></button>`
+}
+function updateCompactFolder(button,folder){
+ if(!button)return;
+ const text=folder?plopFolders.short(folder):'폴더';
+ const label=button.querySelector('span');
+ if(label&&label.textContent!==text)label.textContent=text;
+ button.title=folder?.path||'작업 폴더 · 자동';
+ button.setAttribute('aria-label',folder?'작업 폴더, '+text:'작업 폴더, 자동');
+ button.classList.toggle('on',!!folder);
+}
+async function pickCompactFolder(trigger,key){
+ const composer=trigger.closest('.composer,.comp');
+ if(!composer||plopFolders.active())return;
+ const home=key==='home',slot=home?homeSubmission:mediaDrafts.get(key)||{at:[],atBusy:0};
+ if(slot.sending||slot.resolving)return;
+ const project=key.startsWith('room:')?key.slice(5):key.startsWith('pj:')?key.slice(3):'';
+ const field=composer.querySelector('textarea,input[data-in]');
+ const context=plopFolders.where(project,key.startsWith('th:')?key.slice(3):0,field?.value||'');
+ composer.classList.add('tools-open');
+ try{
+  const folder=await plopFolders.pick(context,slot.folder,composer);
+  if(!composer.isConnected||folder===undefined||slot.sending||slot.resolving)return;
+  if(!home&&mediaDrafts.has(key)&&mediaDrafts.get(key)!==slot)return;
+  slot.folder=folder;
+  if(!home){
+   if(folder||slot.at.length||slot.atBusy)mediaDrafts.set(key,slot);
+   else mediaDrafts.delete(key);
+  }
+  const add=composer.querySelector('.add-media,#attBtn');
+  if(add){
+   add.classList.toggle('with-folder',!!folder);
+   add.title=folder?'작업 폴더 · '+plopFolders.short(folder):'첨부하기'
+  }
+  updateCompactFolder(composer.querySelector('.quick-folder'),folder);
+  drawMedia();
+ }finally{
+  if(composer.isConnected&&S.on)field?.focus({preventScroll:true});
+  composer.classList.remove('tools-open')
+ }
+}
+function wireFolderButton(b){
+ b.onclick=e=>{e.preventDefault();e.stopPropagation();pickCompactFolder(b,b.dataset.v)}
+}
 function mediaControl(inp){
-  if(!/^(?:th:|pj:|note:|memo$)/.test(inp)) return '';
+  if(!/^(?:th:|pj:|room:|note:|memo$)/.test(inp)) return '';
   return '<div class="draft-media" aria-live="polite"></div><button type="button" class="add-media" data-act="attachment" data-v="'+esc(inp)+'" aria-label="사진 또는 파일 첨부" aria-haspopup="dialog">'+ic('plus')+'</button>';
 }
 function showMedia(trigger,key) {
@@ -123,12 +170,20 @@ function showMedia(trigger,key) {
   const close=()=>{ if(dlg.open) dlg.close(); dlg.remove(); trigger.setAttribute('aria-expanded','false'); };
   const choices=[['media','사진 및 동영상','image/*,video/*'],['clip','파일 선택',attIn.accept]];
   if(matchMedia('(pointer:coarse)').matches && 'capture' in doc.createElement('input')) choices.unshift(['camera','카메라','image/*']);
+  const slot=key==='home'?homeSubmission:mediaDrafts.get(key)||{at:[],atBusy:0};
+  if(FEAT?.workfolders&&/^(home$|th:|pj:|room:)/.test(key)){
+    choices.push(['deskFolder',slot.folder?'작업 폴더 · '+plopFolders.short(slot.folder):'Mac 폴더 찾기','']);
+  }
   for(const [kind,label,accept] of choices){
     const b=doc.createElement('button'); b.type='button'; b.dataset.media=kind;
-    b.innerHTML=ic(kind)+label;
+    b.innerHTML=ic(kind)+esc(label);
     b.onclick=()=>{
       if(dismissing)return;
       close();
+      if(kind==='deskFolder'){
+        pickCompactFolder(trigger,key);
+        return;
+      }
       const input=doc.createElement('input');
       input.type='file';input.multiple=kind!=='camera';input.accept=accept;
       if(kind==='camera') input.setAttribute('capture','environment');
@@ -213,19 +268,35 @@ function addToDraft(key,files){
   const receipt=$('#toast');
   if(receipt?.dataset.receipt===key) receipt.classList.remove('on');
   mediaDrafts.set(key,box);
-  mmAttAdd(files,()=>{ if(!box.atBusy && !box.at.length)mediaDrafts.delete(key); drawMedia(); },box);
+  mmAttAdd(files,()=>{ if(!box.atBusy && !box.at.length && !box.folder)mediaDrafts.delete(key); drawMedia(); },box);
 }
 function drawMedia(){
   scheduleComposerStatus();
   for(const add of $$('.comp .add-media')){
     const key=add.dataset.v,box=mediaDrafts.get(key),row=add.previousElementSibling;
-    const sig=box?[box.atBusy,!!box.sending,...box.at.map(f=>f.q)].join(':'):'';
+    const sig=box?[box.atBusy,!!box.sending,box.folder?.path,box.folder?.refs?.length,...box.at.map(f=>f.q)].join(':'):'';
+    add.classList.toggle('with-folder',!!box?.folder);
+    add.title=box?.folder?'작업 폴더 · '+plopFolders.short(box.folder):'사진 또는 파일 첨부';
+    add.setAttribute('aria-label',add.title);
+    const quick=add.parentElement.querySelector('.quick-folder');
+    if(quick){
+      wireFolderButton(quick);
+      updateCompactFolder(quick,box?.folder);
+      quick.disabled=!!box?.sending
+    }
     const send=add.parentElement.querySelector('.snd');
     if(send)send.disabled=composerOffline()||!!(box?.atBusy||box?.sending);
     if(row.dataset.sig===sig)continue;
     row.dataset.sig=sig;row.replaceChildren();
     add.disabled=!!box && (box.sending||box.at.length+box.atBusy>=ATT_MAX);
     if(!box) continue;
+    if(box.folder&&!quick){
+      const tag=doc.createElement('button');tag.type='button';tag.className='draft-where';
+      tag.innerHTML=ic('deskFolder')+'<span>'+esc(plopFolders.short(box.folder))+'</span>';
+      tag.title=box.folder.short||tag.textContent;
+      tag.onclick=()=>showMedia(add,key);
+      row.append(tag);
+    }
     box.at.forEach((f,n)=>appendPicked(row,key,f,n,box));
     if(box.atBusy||box.sending){const t=doc.createElement('small');t.textContent=box.sending?'보내는 중':'준비 중';row.appendChild(t);}
   }
@@ -235,7 +306,7 @@ async function sendMedia(key,field,text,box) {
   const memo=key==='memo'||key.startsWith('note:'),thread=key.startsWith('th:'),room=key.startsWith('room:');
   const total=box.at.reduce((sum,item)=>sum+item.size,0);
   if(total>(box.at.some(item=>item.kind==='vid')?ATT_VONE:ATT_ALL)){
-    wToast('한 번에 보내기엔 너무 커요. 나눠서 보내 주세요');return;
+    wToast('첨부 용량 초과 · 나눠서 보내세요');return;
   }
   const files=box.at.length?attBody(text,null,{files:box.at,filesOnly:true}).files:undefined;
   const path=!memo?'/capture':key==='memo'?'/memos':'/memos/'+Number(key.slice(5))+'/note';
@@ -247,7 +318,7 @@ async function sendMedia(key,field,text,box) {
     if(room) body.room=proj;   // room-1217 서버가 대화방에서 한 말로 적는다
     if(thread){
       const id=+key.slice(3),target=SW.thD||SW.th;
-      if(!target || +target.id!==id){wToast('대화를 확인한 뒤 다시 보내 주세요');return;}
+      if(!target || +target.id!==id){wToast('대화가 변경됨 · 다시 확인하세요');return;}
       body.thread=id;
       const items=target.items||[];
       if(!items.some(t=>t.kind==='job'&&/^(running|planning|queued)$/.test(t.status||''))){
@@ -258,6 +329,7 @@ async function sendMedia(key,field,text,box) {
     if(proj && proj!==LOOSE) body.text+=(text?'\n':'')+'(프로젝트: '+proj+')';
     body.from='hub';body.rid=rid();
     box.fileIDs=box.at.map(f=>f.q);
+    box.inputKey=key;
     body[submission]=box;
     useComposerPermission(body,key);
   }
@@ -270,7 +342,8 @@ async function sendMedia(key,field,text,box) {
     box.sending=false;
     if(memo&&!files) mediaDrafts.delete(key);
     drawMedia();
-    wToast(files?'보내지 못했어요. 글과 첨부는 남겨 두었어요.':'보내지 못했어요. 작성한 글은 남겨 두었어요.');
+    if(e?.canceled&&field.isConnected)field.focus({preventScroll:true});
+    if(!e?.canceled)wToast(e?.plop?e.message:files?'전송 실패 · 글과 첨부 유지':'전송 실패 · 초안 유지');
     return;
   }
   mediaDrafts.delete(key);
@@ -281,10 +354,10 @@ async function sendMedia(key,field,text,box) {
   drawMedia();
   if(memo){
     if(unchanged&&key==='memo'&&S.page==='memo'){ S.quick=null; S.memoSeg='kept'; }
-    if(key!=='memo'&&result&&result.ok===false){ wToast(result.why||'덧붙이지 못했어요'); memoLoad(true); return; }
+    if(key!=='memo'&&result&&result.ok===false){ wToast(result.why||'추가 실패'); memoLoad(true); return; }
     const it=key!=='memo'&&result&&result.item, at=it?S.memos.findIndex(x=>x.id===+it.id):-1;
     if(at>-1){ S.memos[at]=mMap(it,S.groups,null,null); kick(); setTimeout(()=>{ for(const b of $$('.pg.mm .bd')) b.scrollTo({top:b.scrollHeight,behavior:'smooth'}); },60); }
-    memoLoad(true); if(key==='memo') wToast('담아 뒀어요');
+    memoLoad(true); if(key==='memo') wToast('저장됨');
   }else {
     if(thread && +(SW.thD||SW.th)?.id===body.thread){ thLoad(true); talkFromDone(body.thread); }
     if(room){ roomSent(key.slice(5),text); }
@@ -297,7 +370,7 @@ async function sendMedia(key,field,text,box) {
       }).catch(()=>{});
     }
     SW.cardsAt=0; cardsLoad(true);
-    if(!room) wToast(!thread&&result?.mode==='talk'?'plop 화면에서 답할게요':files?'첨부 '+files.length+'개를 보냈어요':'맡겼어요');
+    if(!room) wToast(!thread&&result?.mode==='talk'?'plop에서 답변 확인':files?'첨부 '+files.length+'개 전송':'전송됨');
   }
   $('#toast')?.setAttribute('data-receipt',key);
   renderMain();
@@ -319,6 +392,7 @@ function followViewport(){
     root.style.setProperty('--wd-top',top+'px');
     root.style.setProperty('--wd-bottom',bottom+'px');
     root.classList.toggle('wd-typing',keyboard);
+    if(typeof syncWritingArea==='function')syncWritingArea();
     try{ tabsRoom() }catch(_){}
   }
   function refresh(){ if(!pending) pending=requestAnimationFrame(measure); }

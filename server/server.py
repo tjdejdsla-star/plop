@@ -19,6 +19,9 @@ except Exception as _oops_e:
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import workfolders
+import request_scope
+import super_check
 import config, engines, controls, channels, route, notice  # noqa: E402
 import aboutme, dropin  # noqa: E402  나를 기억하기, 링크·파일 던지면 알아서
 import store as store_mod, usage, worker as worker_mod, autoallow, rules, remember, status, permissions  # noqa: E402
@@ -36,9 +39,11 @@ def _perm_lookup(jid):
     """perm-1210 일 → 부탁(entry)·줄·프로젝트·AI. permmode 가 줄·프로젝트마다 정한 단계를 찾을 때 쓴다."""
     out = {}
     try:
-        r = STORE.q("SELECT j.entry_id, j.topic, j.engine, e.src FROM jobs j LEFT JOIN entries e ON e.id=j.entry_id WHERE j.id=?", (int(jid),))
+        r = STORE.q("SELECT j.entry_id, j.topic, j.engine, e.src, k.v AS request_level FROM jobs j LEFT JOIN entries e ON e.id=j.entry_id LEFT JOIN kv k ON k.k='reqperm:entry:'||j.entry_id WHERE j.id=?", (int(jid),))
         if r:
             out = {"entry": r[0]["entry_id"], "project": r[0]["topic"], "engine": r[0]["engine"], "src": r[0]["src"]}   # src: 바깥 통로면 Basic 까지(대조 317)
+        if r and r[0]["request_level"]:
+            out["request_level"] = json.loads(r[0]["request_level"])
         t = STORE.q("SELECT i.thread, t.project FROM thread_items i LEFT JOIN threads t ON t.id=i.thread WHERE i.kind='job' AND i.ref=?", (int(jid),))
         if t:
             out["thread"] = t[0]["thread"]
@@ -750,6 +755,13 @@ class H(BaseHTTPRequestHandler):
                 self.fail(500, "서버 안에서 문제가 생겼어요.")
             except Exception as _oops_e:
                 oops.note(_oops_e)
+        finally:
+            # Plug-ins may override body() to replay the current request to an
+            # inner handler. HTTP/1.1 reuses this instance for the next request.
+            # Discard both the override and the (possibly large) decoded body.
+            self.__dict__.pop("body", None)
+            self.__dict__.pop("_body_got", None)
+            self.__dict__.pop("_body_for", None)
 
     def _with_body(self, method):
         """polish4-1210: 이 요청의 몸통 길이만큼만 읽게 감싸고, 주소가 다 읽지 않았으면 끝난 뒤 남은 것을 버린다.
@@ -886,6 +898,8 @@ class H(BaseHTTPRequestHandler):
             f.update(pace=1, safefile=1, memo_why=1)   # memowhy-1210 POST /capture {memo:{why}}
             if "link" in f:
                 f["link_devices"] = 1   # linkdev-1211 GET /link/devices · POST /link/devices/<id>/forget
+            if "room" in f:
+                f["workfolders"] = 1
             out["features"] = f
             out["mine"] = [{"label": a, "path": p} for a, p in plugins.pages() if any(re.fullmatch(r[0], p) for r in ROUTES)]   # 내 조각의 화면(mine/)
             try:   # term-1211 디스크 여유
@@ -1144,7 +1158,24 @@ class H(BaseHTTPRequestHandler):
                 raise Bad(502, "그 Mac 에 넘기지 못했어요(%s)." % type(e).__name__)
             if fwd is not None:
                 return fwd
-        return SENT.run(d.get("rid"), original, lambda: self._capture(d, text, src))
+        def capture_once():
+            choice = None
+            requested = request_scope.permission(d, Bad)
+            agent = _from_job(self) if src == "hub" or requested or "folder" in d else False
+            if agent and "folder" in d:
+                raise Bad(403, "폴더는 plop 화면에서 직접 선택해 주세요.")
+            if agent:
+                requested = None
+            elif "folder" in d or src == "hub" and "room" in plugins.LOADED:
+                choice = workfolders.prepare(STORE, d, Bad)
+            with request_scope.using(choice, requested):
+                result = self._capture(d, text, src)
+            if requested:
+                result["perm"] = {"level": requested, "label": permmode.BY_ID[requested]["label"]}
+            if choice and choice.get("path"):
+                result["folder"] = choice
+            return result
+        return SENT.run(d.get("rid"), original, capture_once)
 
     def _capture(self, d, text, src):
         has_files =isinstance(d.get("files"), list) and len(d["files"]) > 0
@@ -1222,30 +1253,6 @@ class H(BaseHTTPRequestHandler):
             out["site_error"] = str(e)
         except Exception as _oops_e:
             oops.note(_oops_e)
-        lv = permmode.norm(d.get("perm")) if isinstance(d.get("perm"), str) else None
-        if lv and _from_job(self):
-            lv = None   # 맡긴 일이 새 부탁을 내며 권한 단계를 올리던 길(보안 검토): 단계는 사람이 고른 것만
-        if lv:   # perm-1210 입력창에서 고른 단계: 이 부탁에서 나온 일 모두(나중에 나뉘는 것까지)
-            ids = [p.get("id") for p in (out.get("parts") or []) if isinstance(p, dict) and isinstance(p.get("id"), int)]
-            q = out.get("quick") if isinstance(out.get("quick"), dict) else {}
-            if isinstance(q.get("job"), int):
-                ids.append(q["job"])
-            eids = set()
-            for jid in ids:
-                try:
-                    r = STORE.q("SELECT entry_id FROM jobs WHERE id=?", (jid,))
-                    if r and r[0]["entry_id"]:
-                        eids.add(int(r[0]["entry_id"]))
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
-            try:
-                for e in eids:
-                    config.save(permmode.patch({"entry_level": {"entry": e, "level": lv}}, config.get()))
-                for jid in ids if not eids else []:
-                    config.save(permmode.patch({"job_level": {"job": jid, "level": lv}}, config.get()))
-                out["perm"] = {"level": lv, "label": permmode.BY_ID[lv]["label"]}
-            except ValueError:
-                pass
         return out
 
     def r_talk_new(self, qs):
@@ -1279,7 +1286,7 @@ class H(BaseHTTPRequestHandler):
         if fix and d["allow"] and a and a.get("job_id"):   # 대조 305 시작 전 카드 '이렇게 고쳐서': 고친 말을 지시에 붙이고 시작
             self._brief_fix(a, fix.strip()[:500])
         scope = d.get("scope") if d.get("scope") in ("once", "job", "always") else None   # perm-1210 키 카드와 같은 거절·이번만·이 일 동안·늘
-        if d["allow"] and scope == "job" and a and a.get("job_id"):   # 이름표가 없는 카드(늘 묻는 종류)는 그 종류를 이 일 동안
+        if d["allow"] and scope == "job" and a and a.get("kind") != super_check.IMPORTANT and a.get("job_id"):   # 이름표가 없는 카드(늘 묻는 종류)는 그 종류를 이 일 동안
             self._job_grant(a["job_id"], a["sig"].split("\n") if a.get("sig") else ["cat:%s" % (a.get("cat") or "")])
         elif d["allow"] and scope != "once" and d.get("remember") is not False and a and a.get("sig"):
             remember.add(STORE, a["sig"], a["title"], a["what"], cat=a.get("cat"))
@@ -1364,7 +1371,7 @@ class H(BaseHTTPRequestHandler):
         decided = []
         for a in STORE.q("SELECT id, mac, kind FROM asks WHERE status='pending' "
                          "AND (blocking OR NOT expires OR expires IS NULL OR expires>?) ORDER BY id", (time.time(),)):
-            if a["id"] not in wanted or a["mac"] or a["kind"] in ("키", "올리기", "고르기", "시작 전", "플롭 직접 전송", "플롭 본문 변경"):
+            if a["id"] not in wanted or a["mac"] or a["kind"] in (super_check.IMPORTANT, "키", "올리기", "고르기", "시작 전", "플롭 직접 전송", "플롭 본문 변경"):
                 continue
             if STORE.decide(a["id"], allow, note="모두 허용" if allow else "모두 거절"):
                 decided.append(a["id"])
@@ -1379,7 +1386,7 @@ class H(BaseHTTPRequestHandler):
         job = d.get("job") if isinstance(d.get("job"), int) else None
         done = []
         for a in STORE.q("SELECT id, job_id, mac, kind FROM asks WHERE status='pending' ORDER BY id"):
-            if a["mac"] or (job is not None and a["job_id"] != job) or a["kind"] in ("키", "올리기", "플롭 직접 전송", "플롭 본문 변경"):
+            if a["mac"] or (job is not None and a["job_id"] != job) or a["kind"] in (super_check.IMPORTANT, "키", "올리기", "플롭 직접 전송", "플롭 본문 변경"):
                 continue
             try:
                 if STORE.decide(int(a["id"]), True, note="모두 허용"):
@@ -1493,6 +1500,18 @@ class H(BaseHTTPRequestHandler):
     def r_job(self, qs, jid):
         j = self._job(jid)
         d = STORE.job_public(j)
+        eid = j.get("entry_id")
+        context = workfolders.receipts(STORE, [eid]).get(eid)
+        if context:
+            d["requestContext"] = context
+        if qs.get("desktop") == ["1"] and "dispatch" in plugins.LOADED:
+            import dispatch as _dispatch
+            d["thread"] = _dispatch.thread_of(STORE, "job", j["id"])
+        if qs.get("desktop") == ["1"] and j["status"] == "done" and j.get("path"):
+            # The recent list is capped. Older threads still need the same preview affordance.
+            f = self._result_file(j["path"]) or self._media_file(j["path"])
+            if f:
+                d["file"] = {"url": "/jobs/%s/file" % j["id"], "kind": f[1], "name": os.path.basename(f[0])}
         step_details, merged_notes = STORE.job_step_details(j, d.get("plan"))
         d.update(status=j["status"], body=j["body"], result_text=j["result_text"], error=j["error"], notes=merged_notes)
         if keylend:   # vault-1210 일 결과 맨 아래 "빌린 키 1개 · 4번"
@@ -2333,6 +2352,9 @@ class H(BaseHTTPRequestHandler):
     # ---- 허락 설정 (v1.8)
     def r_permissions(self, qs):
         out = permissions.overview()
+        recent = STORE.q("SELECT k, v FROM kv WHERE k GLOB 'reqperm:entry:*' ORDER BY rowid DESC LIMIT 300")
+        for row in recent:
+            out.setdefault("level_entries", {}).setdefault(row["k"].split(":")[-1], json.loads(row["v"]))
         out["remembered"] = len(STORE.get("remembered") or {})
         return out
 
@@ -2344,6 +2366,9 @@ class H(BaseHTTPRequestHandler):
                 config.save(patch)
         except ValueError as e:
             raise Bad(400, str(e))
+        if isinstance(d.get("entry_level"), dict):
+            # A later explicit per-entry change replaces the original choice.
+            STORE.x("DELETE FROM kv WHERE k=?", ("reqperm:entry:%s" % d["entry_level"].get("entry"),))
         if d.get("forget") is True:  # 기억한 허락을 모두 지우고 처음부터
             remember.forget(STORE)
         STORE.changed()
@@ -2767,13 +2792,19 @@ class H(BaseHTTPRequestHandler):
                     return self._outside_ask(d)
             with permmode.bound(job_id, j):   # perm-1210 이 일(또는 프로젝트)에 따로 정한 단계
                 return self._tool_ask(d, job_id, j)
-        else:
+        with permmode.bound(job_id, j):
             for k in ("kind", "title", "what"):
                 if not isinstance(d.get(k), str) or not d[k].strip():
                     raise Bad(400, "%s 가 필요해요." % k)
             if d["kind"] not in ("파일", "명령", "설치", "보내기", "Mac에서 직접"):
                 raise Bad(400, "kind 는 파일, 명령, 설치, 보내기, Mac에서 직접 중 하나여야 해요.")
-            if (permissions.allow_every() and d["kind"] != "Mac에서 직접") or (permissions.free_level() == "most" and d["kind"] in ("파일", "명령")):   # 모두 맡기기: AI 가 글로 묻는 것도 바로 답한다 (2026-11-30)
+            if permmode.effective() == "read":
+                return {"status": "denied", "message": "읽기 전용으로 요청한 일이에요."}
+            important = permmode.effective() == "super" and super_check.important_text(
+                d["kind"], d["title"] + "\n" + d["what"])
+            if not important and not d.get("mac") and (
+                    (permissions.allow_every() and d["kind"] != "Mac에서 직접")
+                    or (permissions.free_level() == "most" and d["kind"] in ("파일", "명령"))):
                 stop = permissions.every_stop_text(d["title"] + "\n" + d["what"])
                 now = time.time()
                 aid = STORE.x("INSERT INTO asks(job_id,kind,title,what,frm,mac,status,note,blocking,created,decided) VALUES(?,?,?,?,?,0,?,?,0,?,?)",
@@ -2781,7 +2812,7 @@ class H(BaseHTTPRequestHandler):
                                "denied" if stop else "allowed", stop or "모두 맡기기: 자동 허용", now, now))
                 return {"id": aid, "status": "denied", "message": stop} if stop else {"id": aid, "status": "allowed"}
             timeout = d.get("timeout", permissions.ask_wait_min() * 60)
-            aid = STORE.add_ask(d["kind"], d["title"][:120], d["what"][:400], str(d.get("from") or (j["title"] if j else "플롭"))[:80],
+            aid = STORE.add_ask(super_check.IMPORTANT if important else d["kind"], d["title"][:120], d["what"][:400], str(d.get("from") or (j["title"] if j else "플롭"))[:80],
                                 mac=bool(d.get("mac")) or d["kind"] == "Mac에서 직접", job_id=job_id,
                                 timeout=timeout if isinstance(timeout, (int, float)) and timeout > 0 else None,
                                 more={k: str(d[k])[:300] for k in ("say", "if_yes", "if_no") if isinstance(d.get(k), str) and d[k].strip()} or None)
@@ -2842,7 +2873,8 @@ class H(BaseHTTPRequestHandler):
         # Never create a second approval prompt or upgrade an unknown command.
         if app == "agy" and not autoallow.readonly(ti.get("command", "")):
             return {"status": "pass"}
-        if cat != "unclear" and permmode.at_least("auto") and permissions.mode(cat) == "allow" and (
+        important = permmode.effective() == "super" and super_check.check(cat, name, ti, cwd or wd)[0] != "allow"
+        if not important and cat != "unclear" and permmode.at_least("auto") and permissions.mode(cat) == "allow" and (
                 permmode.effective() == "super" or not (review and review.wants(cat, name, ti))):   # perm-1210 밖 세션: Auto 는 조심할 일만 그 자리 사람에게 묻는다
             now = time.time()
             aid = STORE.x("INSERT INTO asks(job_id,kind,title,what,frm,mac,status,tool_name,tool_input,note,blocking,created,decided,cat) VALUES(NULL,?,?,?,?,0,'allowed',?,?,?,0,?,?,?)",
@@ -2915,15 +2947,23 @@ class H(BaseHTTPRequestHandler):
             return aid
 
         stop = permissions.every_stop(cat, name, ti) if how == "allow" and permissions.stop_on() else None
-        # super-1210 슈퍼권한: 켜져 있고 파일 읽기·고치기·프로그램 실행이면, 막히거나 카드로 물었을 것을 통과시키고 쓴 곳을 일마다 남긴다
-        sup = bool(superpower and job_id and not mac and not told and superpower.on(job=job_id) and superpower.covers(cat, name, ti))
+        strong = permmode.effective() == "super"
+        decision, why = super_check.check(cat, name, ti, d.get("cwd") or wd) if strong else (None, None)
+        important = strong and (decision == "ask" or bool(told) or mac)
+        sup = bool(superpower and job_id and not important and superpower.on(job=job_id) and decision == "allow")
+        if important and how != "block":
+            how, sigs = "ask", None
+            dark_why = dark_why or why or "이 동작은 직접 확인해 주세요."
+        elif sup and how == "ask" and cat in ("servers", "delete"):
+            how = "allow"
         esc = d.get("sbx_escape")   # approve.py: 고치기 일의 샌드박스 밖에서 다시 돌리기 (슈퍼권한이 켜져 있을 때만 거절하지 않고 여기로 온다)
         if esc and not sup:   # 슈퍼권한이 그사이 꺼졌거나 이 종류는 풀어 주지 않는다: 예전처럼 거절
             return {"id": record("denied", "샌드박스: 밖에서 다시 돌리기 거절"), "status": "denied",
                     "message": str(d.get("sbx_refuse") or "샌드박스 밖에서 다시 돌리는 것은 거절했어요. 사본 안에서만 고치세요.")[:600]}
 
         def super_ok(reason):
-            superpower.note(job_id, name, ti, cat, "sandbox" if esc else reason, data_dir=DATA, label=permissions.label(cat))
+            superpower.note(job_id, name, ti, cat, "sandbox" if esc else reason, data_dir=DATA,
+                            label=permissions.label(cat), cwd=d.get("cwd") or wd)
             return {"id": record("allowed", superpower.NOTE + ": " + superpower.WHY["sandbox" if esc else reason]), "status": "allowed", "super": True}
 
         if stop:   # 모두 맡기기의 안전선(비밀 파일, 운영 서버 고치기): 묻지 않고 거절해 다른 길로 가게 한다 (2026-11-30)
@@ -2966,15 +3006,19 @@ class H(BaseHTTPRequestHandler):
             what = what[:330] + permissions.hint(cat, new)
         else:
             sigs = None
-        if job_id and not sigs and self._job_granted(job_id, ["cat:%s" % ("send" if told else pub)]):   # 속을 못 본 명령은 '명령' 허락으로 지나가지 않는다   # perm-1210 늘 묻는 종류를 "이 일 동안" 허용한 일
+        if not important and job_id and not sigs and self._job_granted(job_id, ["cat:%s" % ("send" if told else pub)]):   # 속을 못 본 명령은 '명령' 허락으로 지나가지 않는다   # perm-1210 늘 묻는 종류를 "이 일 동안" 허용한 일
             return {"id": record("allowed", "이 일 동안 허용"), "status": "allowed"}
-        if self._fix_granted(cat, name, ti, j):
+        if not important and self._fix_granted(cat, name, ti, j):
             return {"id": record("allowed", FIX_NOTE), "status": "allowed"}
         if sup:   # super-1210 카드로 물었을 것
             return super_ok("ask")
+        detail = permissions.explain(cat, name, ti, wd, mac=mac)
+        if important:
+            kind = super_check.IMPORTANT
+            detail = dict(detail or {}, yes_label="이번만 허용", no_label="거절", once=True)
         aid = STORE.add_ask(kind, title, what, frm, mac=mac, job_id=job_id, tool_name=name, tool_input=d.get("tool_input"),
                             sig="\n".join(sigs) if sigs else None, timeout=permissions.ask_wait_min() * 60, cat=pub,
-                            why=dark_why or permissions.why(cat, how, sigs), more=permissions.explain(cat, name, ti, wd, mac=mac))
+                            why=dark_why or permissions.why(cat, how, sigs), more=detail)
         WORKER.wake.set()  # 확인을 기다리는 동안 다른 일이 빈 자리를 쓸 수 있게
         return {"id": aid, "status": "pending", "wait_min": permissions.ask_wait_min()}
 
@@ -2999,7 +3043,11 @@ class H(BaseHTTPRequestHandler):
 
     def i_super(self, qs):
         """super-1210 슈퍼권한 모드가 켜져 있나 (approve.py). 이 길이 없는 옛 plop 이면 404 라 approve.py 는 예전처럼 거절한다."""
-        return {"on": bool(superpower and superpower.on())}
+        try:
+            jid = int((qs.get("job") or [0])[0]) or None
+        except (TypeError, ValueError):
+            return {"on": False}
+        return {"on": bool(superpower and (not jid or STORE.job(jid)) and superpower.on(job=jid))}
 
     def i_hooks(self, qs):
         """붙은 조각과 끼울 자리 (hooks.py, plugins.py). 이 Mac 안에서만."""

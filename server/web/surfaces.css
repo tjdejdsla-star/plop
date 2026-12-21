@@ -272,3 +272,9 @@
 .dr .dr-shots .pjr {margin:0 0 8px 16px;min-height:48px}
 .app.nar .dr .dr-shots .pjr {margin-left:12px}
 @media (prefers-reduced-motion:reduce) {.dr .dr-shots,.dr-chat .dr-res svg {transition:none}}
+
+.comp .draft-where{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:12px;max-width:82%;font-size:13px;color:var(--ink);background:var(--pick)}
+.comp .draft-where span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.comp .draft-where svg{width:15px;height:15px}
+.comp .add-media.with-folder{background:var(--pick)}
+.media-menu button[data-media=deskFolder]{text-overflow:ellipsis;white-space:nowrap;overflow:hidden}

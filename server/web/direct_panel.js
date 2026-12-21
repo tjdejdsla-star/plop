@@ -6,14 +6,25 @@ export function mount(host){
 <div class="s3hh"><h1 class="s3h">Mac 제어와 Google</h1><span class="s3hx"><button type="button" class="s3b" id="direct-refresh">다시 확인</button></span></div>
 <p class="s3e" id="direct-error" role="alert" hidden></p>
 <h2 class="s3t">Mac 접근 권한</h2>
-<p class="s3e" id="direct-plain" hidden>지금 자리에서는 권한을 켜도 Mac 이 알아보지 못해요. 서버 파일을 영문 이름 폴더로 옮긴 뒤 켜 주세요.</p>
+<p class="s3d">Mac에서 필요한 항목만 허용하세요.</p>
+<p class="s3e" id="direct-plain" hidden>이름이 같으면 실행 경로를 확인하세요.</p>
 <div class="s3x">
-  <div class="s3r two" id="direct-allrow"><div class="s3n"><b>한 번에 켜기</b><small id="direct-allhint">Mac 앞에서 눌러 주세요. 뜨는 창마다 허용을 누르면 돼요.</small></div><button class="s3b dk" id="direct-all">켜기 시작</button></div>
-  <div class="s3r two"><div class="s3n"><b>손쉬운 사용</b><small>앱 버튼을 누르고 문서를 편집해요.</small></div><div class="s3v"><span class="s3q" id="direct-ax">확인 중</span><button class="s3b" data-pane="accessibility" aria-label="손쉬운 사용 권한 요청과 설정">설정 열기</button></div></div>
-  <div class="s3r two"><div class="s3n"><b>화면 기록</b><small>화면을 찍어 눈으로 확인해요.</small></div><div class="s3v"><span class="s3q" id="direct-screen">확인 중</span><button class="s3b" data-pane="screen" aria-label="화면 기록 설정 열기">설정 열기</button></div></div>
-  <div class="s3r two"><div class="s3n"><b>전체 디스크 접근</b><small>메일·메시지·다른 앱의 파일까지 읽어요. 목록에 없으면 함께 열리는 폴더의 ‘<span class="direct-who"></span>’를 목록으로 끌어다 놓아요.</small></div><div class="s3v"><span class="s3q" id="direct-disk">확인 중</span><button class="s3b" data-pane="disk" aria-label="전체 디스크 접근 설정 열기">설정 열기</button></div></div>
-  <div class="s3r two"><div class="s3n"><b>앱 자동화</b><small id="direct-auto">앱마다 한 번씩 허용해요.</small></div><button class="s3b" data-pane="automation" aria-label="자동화 설정 열기">설정 열기</button></div>
+  <div class="s3r two"><div class="s3n"><b>파일 및 폴더</b><small>문서 · 다운로드 등 선택한 위치</small></div><button class="s3b" data-pane="files" aria-label="파일 및 폴더 설정 열기">설정 열기</button></div>
+  <div class="s3r two"><div class="s3n"><b>손쉬운 사용</b><small>앱 클릭과 키보드 입력</small></div><div class="s3v"><span class="s3q" id="direct-ax">확인 중</span><button class="s3b" data-pane="accessibility" aria-label="손쉬운 사용 권한 요청과 설정">설정 열기</button></div></div>
+  <div class="s3r two"><div class="s3n"><b>화면 기록</b><small>다른 창도 화면에 포함될 수 있습니다.</small></div><div class="s3v"><span class="s3q" id="direct-screen">확인 중</span><button class="s3b" data-pane="screen" aria-label="화면 기록 설정 열기">설정 열기</button></div></div>
+  <div class="s3r two"><div class="s3n"><b>앱 자동화</b><small id="direct-auto">Finder · 메모 등 앱별 허용</small></div><button class="s3b" data-pane="automation" aria-label="자동화 설정 열기">설정 열기</button></div>
 </div>
+<section id="direct-guide" class="s3d" aria-live="polite" hidden>
+  <b id="direct-which"></b>
+  <ol><li>시스템 설정 › 개인정보 보호 및 보안</li>
+   <li><b class="direct-who"></b><span id="direct-guide-text"></span></li><li id="direct-next"></li></ol>
+  <button type="button" class="s3b" id="direct-recheck">다시 확인</button>
+  <button type="button" class="s3b q" id="direct-guide-close">닫기</button>
+</section>
+<details class="s3d"><summary>추가 옵션</summary><div class="s3x">
+  <div class="s3r two"><div class="s3n"><b>전체 디스크 접근</b><small>메일·메시지 등 보호된 데이터도 읽을 수 있습니다. 일반 폴더 작업에는 필요 없습니다.</small></div><div class="s3v"><span class="s3q" id="direct-disk">확인 중</span><button class="s3b" data-pane="disk" aria-label="전체 디스크 접근 설정 열기">설정 열기</button></div></div>
+  <div class="s3r two" id="direct-allrow"><div class="s3n"><b>여러 권한 함께 요청</b><small id="direct-allhint">필요한 항목만 허용하세요.</small></div><button class="s3b" id="direct-all">요청하기</button></div>
+</div></details>
 <details class="s3d"><summary>지원하는 앱과 권한 확인 방법</summary>
   <p id="direct-apps"></p><p>메모와 텍스트 편집기에서 본문을 바꾸려면 한 번 더 확인해요. 웹페이지 내부와 보안 창은 조작하지 않아요.</p>
   <p>시스템 설정에서 ‘<span class="direct-who"></span>’을 확인하세요. 위 상태는 실행 중인 서버가 읽은 값이에요. 설정과 다르면 서버를 다시 시작하고 ‘다시 확인’을 누르세요.</p>
@@ -74,6 +85,16 @@ export function mount(host){
     el('register').disabled=busy||pending||!initialized||linked||registered||!el('desktop').files.length;
     el('forget').disabled=busy||pending||linked||!initialized;
   }
+  let selectedPane='',lastMac=null;
+  function guide(){
+    const panel=el('guide');
+    panel.hidden=!selectedPane;
+    if(!selectedPane)return;
+    const name={files:'파일 및 폴더',accessibility:'손쉬운 사용',screen:'화면 기록',automation:'앱 자동화',disk:'전체 디스크 접근'}[selectedPane];
+    el('which').textContent=name+' 안내';
+    el('guide-text').textContent=selectedPane==='files'?' 아래에서 폴더를 켜세요. 목록에 없으면 해당 폴더를 먼저 여세요.':selectedPane==='automation'?' 아래에서 앱을 선택하세요. 처음 조작할 때 승인을 요청합니다.':selectedPane==='disk'?'을 켜세요. 목록에 없으면 Finder에서 아이콘을 끌어 넣으세요.':'을 켜세요. 목록에 없으면 Mac의 plop 설정 › Mac › 접근 권한 안내에서 아이콘을 끌어 넣으세요.';
+    el('next').textContent=selectedPane==='files'?'대화에서 폴더를 다시 검색하세요.':lastMac?.[selectedPane]===true?'접근 허용됨':'‘다시 확인’을 누르세요. 재시작이 필요하면 먼저 저장하세요.';
+  }
   async function refresh(){
     if(disposed)return;
     const seq=++requestId;
@@ -88,7 +109,7 @@ export function mount(host){
       for(const n of host.querySelectorAll('.direct-who'))n.textContent=(m.who||{}).name||'plop 서버';
       el('plain').hidden=!m.who||m.who.plain!==false;
       el('allrow').hidden=!!(m.accessibility&&m.screen&&!auto.some(x=>x.ok==null));
-      el('all').textContent=m.asking?'묻는 중':'켜기 시작';asking=!!m.asking;
+      el('all').textContent=m.asking?'묻는 중':'요청하기';asking=!!m.asking;lastMac=m;guide();
       el('apps').textContent=(m.apps||[]).map(n=>names[n]).filter(Boolean).join(' · ');
       const wasPending=pending;
       pending=!!g.pending;linked=!!g.connected;registered=!!g.registered;initialized=!g.error;
@@ -144,7 +165,13 @@ export function mount(host){
     b.setAttribute('aria-checked',String(b.getAttribute('aria-checked')!=='true'));
     controls();
   };
-  for(const b of host.querySelectorAll('[data-pane]'))b.onclick=()=>act('settings',b.dataset.pane);
+  for(const b of host.querySelectorAll('[data-pane]'))b.onclick=()=>{
+    selectedPane=b.dataset.pane;guide();
+    el('guide').scrollIntoView({block:'nearest'});
+    act('settings',selectedPane);
+  };
+  el('recheck').onclick=refresh;
+  el('guide-close').onclick=()=>{selectedPane='';guide()};
   el('refresh').onclick=refresh;el('all').onclick=()=>act('mac_all');el('connect').onclick=()=>act('connect');
   el('register').onclick=()=>act('register');el('forget').onclick=()=>act('forget');
   el('cancel').onclick=()=>act('cancel');

@@ -64,7 +64,11 @@ def current():
             for ln in f:
                 m = re.match(r'^VERSION\s*=\s*"([^"]+)"', ln)
                 if m:
-                    return m.group(1)
+                    base = m.group(1)
+                    installed = release().get("version")
+                    if isinstance(installed, str) and re.fullmatch(re.escape(base) + r"-preview\.\d+", installed):
+                        return installed
+                    return base
     except OSError:
         pass
     return "0"

@@ -1,0 +1,217 @@
+// Real production HTML, synthetic projects only. No hub or agent process.
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {chromium}=require(process.env.PW||'playwright');
+const web=path.resolve(__dirname,'../web');
+const project='사진',ts=Date.now()/1000;
+const threads=['me','run','new','later','done'].map((phase,i)=>({
+ id:i+1,job:101+i,project,title:i===4?'매우 긴 스레드 이름 '.repeat(10):i<2?'동일 이름':'다른 이름 '+i,
+ phase,sub:'요청을 확인해 주세요',engine:['claude','codex','gemini','local',''][i],pinned:false,updated:ts-i*60
+}));
+threads[0].need={ref:'ask:42',text:'작업을 진행할까요?',acts:[{label:'확인',call:{path:'/ask/42',body:{allow:true}}}]};
+const room={name:project,items:[{k:'me',text:'<img src=x onerror=alert(1)> 사진을 정리해 줘',entry:7,at:ts},
+ {k:'reply',text:'두 곳을 확인할게요.',at:ts},{k:'sent',entry:7,lines:threads.slice(0,2),at:ts}]};
+const job=id=>({job:{id,status:'done',title:'단계 '+id,result_text:'작업 '+id+'의 결과',file:{name:'test.html',url:'/jobs/'+id+'/file',kind:'html'}}});
+const diff={files:[{site:'a',path:'one.html',add:1,del:1},{site:'a',path:'two.html',add:1,del:1}],
+ sites:[{name:'a',range:'change',patch:['one.html','two.html'].map((p,i)=>'diff --git a/'+p+' b/'+p+'\n--- a/'+p+'\n+++ b/'+p+'\n@@ -14 +14 @@\n-기존 내용\n+바뀐 부분 '+i+'\n').join('')}]};
+const origin='http://plop.test';
+async function test(){
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',args:['--enable-unsafe-swiftshader']});
+ try{
+  const page=await browser.newPage({viewport:{width:1440,height:900},serviceWorkers:'block',reducedMotion:'reduce'});
+  const writes=[],errors=[];
+  page.on('pageerror',e=>errors.push(e.stack||String(e)));
+  page.on('console',m=>{if(m.type()==='warning'&&m.text().startsWith('plop'))errors.push(m.text())});
+  await page.addInitScript(()=>{window.HUB_API='';window.EventSource=class extends EventTarget{
+   constructor(){super();queueMicrotask(()=>{this.onopen?.({});this.dispatchEvent(new Event('open'))})}
+   close(){}
+  }});
+  let delayed=true,drop=true;
+  await page.route('**/*',async r=>{
+   const request=r.request(),url=new URL(request.url()),p=decodeURIComponent(url.pathname);
+   if(url.origin!==origin)return r.abort();
+   if(p==='/')return r.fulfill({contentType:'text/html',body:fs.readFileSync(web+'/index.html','utf8')});
+   if(p==='/i18n.js'||p==='/fonts/pretendard-variable.woff2')return r.fulfill({path:web+p});
+   let json={ok:true};
+   if(request.method()==='POST')writes.push([p,request.postData()?request.postDataJSON():null]);
+   if(p==='/workfolders'){
+    const body=request.postDataJSON(),choose=body.browse||body.text==='프로젝트 초안'||body.text==='겹치는 이름';
+    const items=['개발/별빛','문서/별빛','자료/공연'].map((path,i)=>({name:path.split('/')[1],path:'/Users/test/'+path,short:'~/'+path,stamp:'0-'+i,kind:i===0?'Git':'문서'}));
+    if(body.query==='느린 검색')await wait(930);
+    json={state:choose?'pick':'none',items:body.query==='공연'?items.slice(2):choose?items:[],reason:'어느 원본에서 일할까요?',alias:'별빛',remembered:false,home:{short:'~/plop/작업실'}};
+   }
+   if(p==='/desktop')json={version:1,workfolders:1,permission:{level:'basic',level_threads:{1:'auto'}},items:threads,assignmentLimit:12,projects:[{name:project},{name:'빈 프로젝트'}]};
+   if(p==='/projects/cards')json={projects:[{name:project,state:'on',threads}]};
+   if(p==='/threads')json={threads};
+   if(p==='/inbox')json={me:[threads[0]],new:[threads[2]],count:1};
+   if(p==='/workbench')json={version:1,items:threads};
+   if(p==='/state')json={jobs:[],asks:[],worker:'idle',done:[],mine:[],today:[],talk:[{id:301,role:'me',at:'9:09',text:'테스트 질문',done:true},{id:302,role:'hub',at:'9:10',text:'작업실 답변',done:true}],agents:[],msgs:[],engines:[{name:'codex',ok:true}],inbox:{pending:[],count:0,new:0}};
+   if(p==='/project/사진/room')json=room;
+   if(p==='/project/빈 프로젝트/room')json={items:[]};
+   if(p==='/project/사진/assign'){
+    const body=request.postDataJSON();
+    if(drop){drop=false;return r.fulfill({status:200,contentType:'application/json',body:'{}'})}
+    json={ok:true,entry:21,parts:body.targets.map((t,i)=>({thread:t.id||99,id:120+i}))};
+   }
+   if(/^\/threads\/\d+$/.test(p)){
+    const id=+p.split('/').pop();
+    if(id===1&&delayed){delayed=false;await new Promise(resolve=>setTimeout(resolve,480))}
+    json={...threads[id-1],items:[{kind:'talk',who:'plop',text:'스레드 '+id+'의 대화',done:true}]}
+   }
+   if(/^\/jobs\/\d+$/.test(p))json=job(+p.split('/').pop());
+   if(p.endsWith('/diff'))json=diff;
+   if(p.endsWith('/file'))return r.fulfill({contentType:'text/html',body:'<title>결과</title><input aria-label="입력">'});
+   if(p==='/files')json={items:[{name:'보고서.md',dir:false,size:104}]};
+   if(p==='/files/read')json={text:'문서 내용',path:'보고서.md',etag:'abc'};
+   if(p==='/term')json={terms:[]};
+   if(p.startsWith('/term/job/'))json={data:'출력 확인',next:11,alive:false,exit:0};
+   return r.fulfill({json});
+  });
+  page.setDefaultTimeout(3500);
+  await page.goto(origin,{waitUntil:'domcontentloaded'});
+  const l=s=>page.locator('#studio '+s),doIt=(name,scope='')=>l(scope+' [data-do="'+name+'"]').first().click();
+  const wait=ms=>page.waitForTimeout(ms),thread=n=>l('.leaf[data-id="'+n+'"]').click();
+  await l('#shell').waitFor();
+  await l('#messages .work-row').first().waitFor();
+  assert.equal(await l('#messages img').count(),0);
+  assert.deepEqual(await l('.leaf .state').evaluateAll(nodes=>nodes.map(n=>n.dataset.state)),['me','run','new','wait','done']);
+  assert.equal(await l('.leaf .state svg').evaluate(n=>getComputedStyle(n).animationName),'none');
+  assert.equal(await l('#tabs .chosen').innerText(),'프로젝트 대화');
+  await doIt('fold');assert.equal(await l('.leaf').count(),0);
+  assert.equal(await l('#messages .work-row').count(),2);await doIt('fold');
+  console.log('PASS phase priority and reduced motion, project toggle, duplicate names');
+  const editor=l('#entry'),controls=l('#request-mode button');
+  const compact=await l('#composer').boundingBox();
+  assert(!await controls.isVisible()&&!await l('#working-folder button').isVisible());
+  await editor.click();
+  await controls.waitFor();
+  const expanded=await l('#composer').boundingBox();
+  assert(expanded.height>compact.height);
+  await doIt('request-mode');
+  const popup=await l('.sheet').boundingBox();
+  assert(popup.y+popup.height<=expanded.y+1&&expanded.y-popup.y-popup.height<18);
+  assert(await l('.sheet [data-level=manual]').isVisible());
+  await page.keyboard.press('Escape');
+  assert(await editor.evaluate(el=>el.getRootNode().activeElement===el));
+  assert(!writes.some(([p])=>p==='/permissions'||p==='/capture'));
+  console.log('PASS controls on focus, anchored menu, Escape returns to the input');
+  await l('#entry').fill('프로젝트 초안');
+  await thread(1);await l('#entry').fill('첫 초안');await thread(2);await wait(580);
+  assert.match(await l('#messages').innerText(),/스레드 2의 대화/);
+  assert.doesNotMatch(await l('#messages').innerText(),/스레드 1의 대화/);
+  await thread(1);assert.equal(await l('#entry').inputValue(),'첫 초안');
+  await doIt('project','#tabs');assert.equal(await l('#entry').inputValue(),'프로젝트 초안');
+  await l('#entry').focus();await l('#entry').dispatchEvent('keydown',{key:'Enter',code:'Enter',isComposing:true});
+  assert(!writes.some(([p])=>p==='/capture'||p.endsWith('/assign')));
+  console.log('PASS draft isolation, out-of-order replies and Korean composition');
+  await doIt('request-mode');await l('[data-level=super]').click();
+  assert.match(await l('.sheet').innerText(),/이번 요청에 Super/);
+  await doIt('mode-back');await l('[data-level=read]').click();
+  assert.equal(await l('#request-mode').textContent(),'읽기 전용');
+  await thread(1);assert.equal(await l('#request-mode').textContent(),'Auto');
+  await doIt('project','#tabs');await doIt('send');
+  const picker=page.locator('.folder-picker');
+  await picker.locator('#fp-list button').first().waitFor();
+  await page.keyboard.press('Escape');await wait(140);
+  assert.equal(await picker.count(),0);assert.equal(await l('#entry').inputValue(),'프로젝트 초안');
+  assert.equal(await l('#request-mode').textContent(),'읽기 전용');
+  assert(!writes.some(([p])=>p==='/capture'||p.endsWith('/assign')));
+  await doIt('work-folders');
+  const lookup=picker.locator('input[type=search]');
+  const pendingSearch=page.waitForRequest(r=>r.url().endsWith('/workfolders')&&r.postDataJSON()?.query==='느린 검색');
+  await lookup.fill('느린 검색');await pendingSearch;
+  await lookup.fill('공연');
+  await picker.locator('#fp-list button').filter({hasText:'공연'}).waitFor();
+  await wait(1010);
+  assert.equal(await picker.locator('#fp-list button').count(),1);
+  assert.match(await picker.locator('#fp-list').innerText(),/공연/);
+  await lookup.clear();await picker.locator('#fp-list button').nth(2).waitFor();
+  await picker.locator('[data-act=pick]').first().click();
+  await picker.locator('#fp-save input').check();
+  await picker.locator('[data-i="1"][data-act=pick]').click();
+  assert(!(await picker.locator('#fp-save input').isChecked()));
+  await picker.locator('[data-act=pick]').first().click();
+  await picker.locator('[data-act=refs]').click();await picker.locator('[data-i="2"][data-act=pick]').click();
+  await picker.locator('[data-act=ok]').click();
+  assert.match(await l('#working-folder').textContent(),/별빛 \+1/);
+  console.log('PASS Super confirmation, permission isolation, cancel preserves draft and folder selection');
+  await doIt('scope');
+  await l('[data-do=target][data-id="1"]').click();await l('[data-instruction="0"]').fill('첫 작업');
+  await l('[data-do=target][data-id="2"]').click();await l('[data-instruction="1"]').fill('다른 작업');
+  await doIt('set-scope');await doIt('review-request');
+  assert.match(await l('.sheet').innerText(),/다른 작업/);
+  await doIt('confirm-send');await wait(360);
+  assert.equal(await l('#entry').inputValue(),'프로젝트 초안');
+  await doIt('send');await wait(600);
+  const parts=writes.filter(([p])=>p.endsWith('/assign')).map(([,b])=>b);
+  assert.equal(parts[0].perm,'read');assert.equal(parts[1].perm,'read');
+  assert.deepEqual(parts[0].folder,{path:'/Users/test/개발/별빛',stamp:'0-0',refs:[{path:'/Users/test/자료/공연',stamp:'0-2'}]});
+  assert.deepEqual(parts[1].folder,parts[0].folder);
+  assert.equal(await l('#request-mode').textContent(),'Basic');
+  assert.equal(await l('#working-folder').textContent(),'폴더');
+  assert.equal(parts.length,2);assert.equal(parts[0].rid,parts[1].rid);
+  assert.deepEqual(parts[0].targets.map(t=>[t.id,t.instruction]),[[1,'첫 작업'],[2,'다른 작업']]);
+  assert.equal(await l('#entry').inputValue(),'');
+  console.log('PASS separate instructions, review, ambiguous response and retry token');
+  await l('[data-tab=changes][data-do]').click();await l('.code-line.add').waitFor();
+  assert.match(await l('.code-line.add').innerText(),/부분 0/);
+  await doIt('checked');await doIt('next-change');await l('.code-line.add').click();
+  assert.match(await l('#entry').inputValue(),/two.html · 14행/);
+  assert.match(await l('#inspect-footer').innerText(),/1 \/ 2/);
+  await l('[data-do=inspect-tab][data-tab=files]').click();await doIt('read-file');await l('.source .code-line').first().click();
+  assert.match(await l('#entry').inputValue(),/보고서.md · 1행/);
+  await l('[data-do=inspect-tab][data-tab=terminal]').click();
+  await l('.terminal pre').getByText('출력 확인').or(l('.terminal pre').filter({hasText:'출력 확인'})).first().waitFor();
+  assert(!writes.some(([p])=>p==='/term'||p.includes('/input')));
+  await l('[data-do=inspect-tab][data-tab=preview]').click();
+  await l('.device iframe').waitFor();
+  assert.equal(await l('.device iframe').getAttribute('sandbox'),'allow-scripts');
+  await doIt('locate');await doIt('point');assert.match(await l('#entry').inputValue(),/390×844/);
+  console.log('PASS review per file, line quotes, file view, read-only job log and preview coordinates');
+  await page.keyboard.press('Control+k');await l('#query').fill('다른 이름 2');await l('#query').press('Enter');await wait(350);
+  assert.match(await l('#messages').innerText(),/스레드 3의 대화/);
+  assert(writes.some(([p])=>p==='/threads/3/seen'));
+  await doIt('settings');await l('[data-do=preferences][data-page=look]').click();
+  await page.locator('#wd .settings-layer [data-act=setback]:visible').click();await wait(250);
+  await doIt('memo','#rail');await doIt('manage-memo');
+  await page.locator('#return-desktop').click();await doIt('main','#rail');
+  console.log('PASS search, seen on explicit navigation, preferences and return to workspace');
+  for(const [width,height] of [[1920,1080],[1440,900],[1280,800],[1120,720],[1024,768],[901,620],[390,844],[1440,900]]){
+   await page.setViewportSize({width,height});await wait(180);
+   if(width<=900){assert(!(await l('#shell').isVisible()));continue}
+   await l('#entry').waitFor();
+   const bounds=await l('#shell').evaluate(shell=>['#entry','#panes','#bar','.send','#output','#dock'].map(s=>{
+    const el=shell.querySelector(s),b=el.getBoundingClientRect();return[s,b.left,b.right,b.top,b.bottom,el.scrollWidth-el.clientWidth]
+   }));
+   for(const [s,x,y,top,bottom,over] of bounds){
+    assert(x>=-1&&y<=width+1&&top>=-1&&bottom<=height+1&&over<=2,[width,s,x,y,top,bottom,over].join(' '));
+   }
+  }
+  console.log('PASS resizing and phone switch');
+  await thread(1);await l('#entry').fill('현재 스레드에서 공통 요청');
+  await l('#upload').setInputFiles({name:'확인.txt',mimeType:'text/plain',buffer:Buffer.from('내용')});
+  await doIt('scope');await doIt('all-targets');await doIt('set-scope');
+  assert.equal(await l('#entry').inputValue(),'현재 스레드에서 공통 요청');
+  assert.match(await l('#attached').innerText(),/확인.txt/);
+  assert.match(await l('#scope').innerText(),/프로젝트 전체/);
+  await doIt('scope');await doIt('thread-only');await doIt('set-scope');
+  assert.match(await l('#scope').innerText(),/이 스레드/);
+  await doIt('scope');await doIt('all-targets');await doIt('set-scope');await doIt('send');
+  await wait(400);
+  const request=writes.find(([p])=>p==='/capture')?.[1];
+  assert(request&&request.room===project&&!request.thread&&request.files[0].name==='확인.txt');
+  assert.match(await l('#entry').inputValue(),/390×844/);
+  await doIt('project-menu');await doIt('general');
+  await l('.answer').first().waitFor();
+  const reply=l('.message.response').first();
+  assert.equal((await reply.innerText()).trim(),'작업실 답변');
+  assert.match(await reply.getAttribute('title'),/09:10/);
+  assert.equal(await reply.locator('.logo,.byline,time,.aiName').count(),0);
+  assert(await reply.evaluate(el=>{
+   const answer=el.querySelector('.answer'), box=el.getBoundingClientRect(), body=answer.getBoundingClientRect();
+   return Math.abs(body.left-box.left)<1 && Math.abs(body.top-box.top)<1 && getComputedStyle(answer).textAlign==='left';
+  }));
+  console.log('PASS changing recipients, attachments and project draft, general conversation');
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close()}
+}
+test().catch(e=>{console.error(e);process.exitCode=1})

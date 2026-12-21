@@ -20,7 +20,7 @@ APPS = {
     'safari': '/Applications/Safari.app',
     'chrome': '/Applications/Google Chrome.app',
 }
-PANES = {'accessibility': 'Privacy_Accessibility', 'screen': 'Privacy_ScreenCapture',
+PANES = {'files': 'Privacy_FilesAndFolders', 'accessibility': 'Privacy_Accessibility', 'screen': 'Privacy_ScreenCapture',
          'automation': 'Privacy_Automation', 'disk': 'Privacy_AllFiles'}
 # 자동화(Apple 이벤트)를 물어볼 앱. 묻는 창은 앱마다 한 번씩 Mac 이 띄운다.
 AUTOMATE = {'systemevents': ('com.apple.systemevents', '화면 조작(System Events)'), 'finder': ('com.apple.finder', 'Finder'),

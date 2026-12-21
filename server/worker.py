@@ -10,6 +10,9 @@ import json, os, re, sys, threading, time, queue, unicodedata
 import errno
 import sqlite3
 
+import workfolders
+import permmode
+import request_scope
 import config, engines, permissions, route, rules, usage
 import model_harness as harness
 from queue_policy import Capacity, Reservations, preference, zones_clash
@@ -1360,7 +1363,13 @@ class Worker:
         """함께 진행 중인 다른 일들을 지시문에 적어 서로의 파일을 건드리지 않게 한다."""
         with self.lock:
             ids = [i for i in self.active if i != jid]
-        titles = [(self.store.job(i) or {}).get("title") for i in ids]
+        # A title for a targeted request can itself contain a private instruction.
+        # Keep the warning about concurrent work without copying sibling requests.
+        titles = []
+        for i in ids:
+            job = self.store.job(i) or {}
+            source = self.store.entry(job["entry_id"]) if job.get("entry_id") else None
+            titles.append("별도 작업 #%d" % i if (source or {}).get("src") == "room" else job.get("title"))
         titles = [t for t in titles if t]
         if not titles:
             return ""
@@ -2005,7 +2014,12 @@ class Worker:
         while True:
             reply, q, src, forced, want, hint = (tuple(self.talk_q.get()) + (None,))[:6]
             try:
-                self._talk(reply, q, src, forced, want, hint)
+                location = workfolders.saved(self.store, "talk", reply)
+                if not workfolders.still_here(location):
+                    self.store.set_talk(reply, "선택한 폴더가 이동했어요. ‘폴더 찾기’에서 다시 골라 주세요.", done=True, failed=True)
+                else:
+                    with request_scope.using(location, self.store.get("reqperm:talk:%d" % reply)):
+                        self._talk(reply, q, src, forced, want, hint)
             except Exception as e:
                 self.store.set_talk(reply, "답하다가 문제가 생겼어요 (%s). 다시 물어봐 주세요." % type(e).__name__, done=True, failed=True)
             self.drops.pop(reply, None)
@@ -2216,14 +2230,16 @@ class Worker:
         if ATT_MARK in q:   # plopcheck-1201: 붙인 파일부터 바로 (Gemini 가 사진 하나에 다른 파일·웹까지 뒤져 2분 넘게 걸리던 것, 바로 열면 20초 안팎)
             system += ("\n(이번 말에는 붙인 파일이 있다. [첨부]에 적힌 경로의 파일부터 곧바로 Read 로 열어 직접 보고 답한다. "
                        "다른 파일이나 인터넷은 꼭 필요할 때만 찾는다. 열지 못했으면 무엇이 막혔는지 짧게 말한다.)")
-        warm = self._talk_warm_ok(eng, link)
+        folder = workfolders.current()
+        system += workfolders.note(folder)
+        warm = not folder and self._talk_warm_ok(eng, link)
         if warm:   # talkfast-1203 지시문은 늘 같게(켜 둔 Claude 를 그대로 쓰려고), 이번 말에만 붙는 지시는 받은 말 앞에
             extra_sys = system[sys_head:].strip()
             system = system[:sys_head]
             if extra_sys:
                 now_note = "[이번 말에 덧붙는 지시]\n" + extra_sys + "\n\n" + now_note
         question = extbox.question(reply, q, eng) if extbox else q
-        treq = Req("talk", now_note + question, system=system, model=model, cwd=WORK_DIR, resume=resume, tools="read",
+        treq = Req("talk", now_note + question, system=system, model=model, cwd=workfolders.start_folder(folder, WORK_DIR), resume=resume if not folder else None, tools="read",
                             stream=True, timeout=limit, hub_url=self.hub_url, data_dir=DATA, here=HERE,
                             effort=str(config.get().get("talk_effort") or "medium"),   # 1.16.6 대화는 Opus 를 보통 노력으로: 빠르면서 덜 엉뚱하게
                             allow=(link or {}).get("tools") if link and link.get("engine") == eng.name else None)
@@ -3367,8 +3383,11 @@ class Worker:
             self._project_step(p["id"])
 
     @staticmethod
-    def _verdict(text):
+    def _verdict(text, checks=None):
         """검토 결과에서 (통과인가, 고칠 것) 을 꺼낸다. 판정 줄이 없으면 (None, "")."""
+        if verify is not None:
+            v = verify.parse(text, checks)
+            return v["ok"], v["notes"]
         text = text or ""
         vs = re.findall(r"^\s*판정\s*[:：]\s*(.+)$", text, re.M)
         if not vs:
@@ -3442,7 +3461,7 @@ class Worker:
             p["title"], e.label if e else "다른 AI", source, details or source)
         checks = verify.checks_for(st, DATA, p) if verify is not None else []
         if checks:
-            out += "\n\n[시작 전 통과 기준]\n" + "\n".join("%d. %s" % (n + 1, x) for n, x in enumerate(checks))
+            out += "\n\n[시작 전 통과 기준] (문구를 그대로 확인 항목에 옮기고 빠짐없이 근거와 함께 판정한다)\n" + "\n".join("%d. %s" % (n + 1, x) for n, x in enumerate(checks))
         if verify is not None:
             out += verify.calibration_note()
         if len(kids) > 1:
@@ -3498,7 +3517,8 @@ class Worker:
                     rv = {"skipped": "검토하던 %s 멈춰서 검토 없이 마무리했어요." % route._ga(who)}
                     st.note(pid, rv["skipped"], quiet=True)
                 elif not rv.get("by"):
-                    ok, notes = self._verdict(review.get("result_text"))
+                    checks = verify.checks_for(st, DATA, p) if verify is not None else []
+                    ok, notes = self._verdict(review.get("result_text"), checks)
                     rv = {"by": who, "ok": ok, "notes": notes[:1500]}
                     if ok is False and notes:   # 고칠 것이 있으면 결과를 만든 AI 에게 한 번만 돌려보낸다
                         self.note_redo(last["id"], "fix")   # 12-03 분배표: 이 단계의 결과가 검토에서 모자랐다 (고칠 때 한 단계 올린다)
@@ -3920,7 +3940,7 @@ class Worker:
             if res.get("fail") == "limit":
                 self._cool(ve, (res.get("text") or "") + " " + str(res.get("stderr") or ""))
             return None, "직접 돌려 보는 검토가 끝까지 가지 못해(%s) 건너뛰었어요." % (res.get("fail") or "오류")
-        v = verify.parse(res.get("text") or "")
+        v = verify.parse(res.get("text") or "", verify.checks_for(st, DATA, j))
         v["who"] = "%s %s" % (ve.label, str(vm or "").capitalize())
         return v, ""
 
@@ -4529,6 +4549,11 @@ class Worker:
     def _run_one(self, jid, eng, model, more, before=None, adopt=False, _core=False):
         """엔진 하나로 일을 해 본다. 다음 엔진에게 넘겨야 하면 "next" 를 돌려준다."""
         reg = getattr(self, "hooks", None)
+        if not _core:
+            chosen = workfolders.for_job(self.store, self.store.job(jid))
+            if not workfolders.still_here(chosen):
+                self.store.update_job(jid, status="failed", error="작업 폴더가 이동했거나 바뀌었어요. ‘폴더 찾기’에서 다시 골라 주세요.", finished=time.time())
+                return
         if not _core and reg and reg["_run_one"]["around"]:   # c2-1210 조각들(이어 하기·올리기·덮어쓰기 지킴·각자 자리)을 지나 본래 일로
             return hooks.run_around(reg, "_run_one", lambda *a, **k: self._run_one(*a, _core=True, **k),
                                     jid, eng, model, more, before=before, adopt=adopt)
@@ -4659,7 +4684,11 @@ class Worker:
                     except Exception as _oops_e:
                         oops.note(_oops_e)
                 prompt += att
-            prompt += self._talk_context(j)   # 1.16.6 맡기기 직전에 나눈 대화 ("그거", "아까 그 파일"을 알아듣게)
+            if (ent or {}).get("src") == "room":
+                import room_work
+                prompt += room_work.prior(st, j)
+            else:
+                prompt += self._talk_context(j)
             if before:
                 prompt += "\n\n(앞서 %s 이(가) 이 일을 하다가 멈췄다. 이미 만들어 둔 파일이 있으면 확인하고 이어서 한다.)" % before.label
             if j.get("parent"):
@@ -4748,6 +4777,9 @@ class Worker:
         seen = {"tcc": False, "ui": False}
         began = time.time()
 
+        location = workfolders.for_job(st, j) if not review and not self.is_fix(j) else None
+        system += workfolders.note(location)
+
         def go(prompt, sid, kind):
             """엔진을 한 번 돌리고 (결과, 끝 줄을 받았는가, 시작 시각) 을 돌려준다."""
             started = time.time()
@@ -4763,6 +4795,15 @@ class Worker:
             sb = self._sandbox(j, eng, sid, review, req.job)   # sandbox-1203 고치기 일은 사본을 작업 폴더로, 샌드박스 안에서
             if sb:
                 req.cwd, req.sbx = sb["cwd"], sb
+            elif location and not vsb:
+                req.cwd = workfolders.start_folder(location, WORK_DIR, jid)
+            if permmode.of_job(jid, j)[0] == "read":
+                req.tools = "read"
+            elif req.tools == "full" and not sb and not review:
+                import superpower
+                req.system += superpower.job_note(jid)
+            if location and not workfolders.still_here(location):
+                raise RuntimeError("작업 폴더가 바뀌었어요. 폴더 찾기에서 다시 선택해 주세요.")
             run = eng.start(req)
             run_model = getattr(req, "launch_model", None) or model
             codex = getattr(eng, "type", "") == "codex"
@@ -5023,6 +5064,8 @@ class Worker:
             st.note(jid, "못 한 것: " + missed[-1][:200], quiet=True)
         st.update_job(jid, followup=None, quiet=True)
         if review:   # 검토는 판정만 남긴다 (프로젝트가 읽고 다음 걸음을 정한다)
+            if verify is not None:
+                text, summary = verify.finalize(text, verify.checks_for(st, DATA, j))
             st.finish_job(jid, summary[:300], None, text[-20000:])
             return
         waiting = False

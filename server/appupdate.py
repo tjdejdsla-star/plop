@@ -59,7 +59,7 @@ TARGETS = [
      "dirs": _ios("HubMac", "HubCore/Sources", "AppShared", "Shared"),
      "cmd": ["/bin/bash", os.path.join(IOS, "맥앱-설치.command"), "--now"],
      "result": os.path.join(IOS, "맥앱-설치-결과.txt"), "ok": "넣었어요: ", "same": "이미 최신 판이 들어 있어요",
-     "process": "HubMac",
+     "process": "plop",
      "ver_src": PBX, "ver_app": MAC_PLISTS, "ver_group": "plop", "ver_show": True,
      "mark": os.path.join(IOS, "build", ".installed-mac"),
      "lock": os.path.join(IOS, ".install-hold"),
@@ -867,7 +867,12 @@ class Updater:
             return t["opened"] in text
         if t.get("process"):
             try:
-                return subprocess.run(["/usr/bin/pgrep", "-x", t["process"]], stdout=subprocess.DEVNULL,
+                match = ["-x", t["process"]]
+                if t.get("key") == "plop-mac":
+                    # Match the installed GUI only, including older builds. The CLI is also named plop.
+                    roots = "|".join(re.escape(os.path.dirname(p)) for p in MAC_PLISTS)
+                    match = ["-f", "^(" + roots + ")/MacOS/(plop|HubMac)([[:space:]]|$)"]
+                return subprocess.run(["/usr/bin/pgrep", *match], stdout=subprocess.DEVNULL,
                                       stderr=subprocess.DEVNULL, timeout=5).returncode == 0
             except (OSError, subprocess.TimeoutExpired):
                 return False

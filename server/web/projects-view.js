@@ -51,19 +51,19 @@ function pjSection(p,sel,made){
     .concat(rows.map(t=>()=>pjRow(t,sel?.id===t.id)));
   const cut=S.pjMore.has(p.n)?all.length:PJN, left=all.length-cut, name=esc(PN(p.n)), rcur=sel?.t==='room'&&sel.id===p.n;
   return `<section class="pjs" data-pjn="${esc(p.n)}"><div class="pjh" data-v="${esc(p.n)}"${p.loose?'':` data-pj="${esc(p.n)}"`}><button class="pjgo${rcur?' cur':''}" data-act="${p.loose?'pjfold':'pjroom'}" data-v="${esc(p.n)}"${rcur?' aria-current="true"':''}>${ic('deskFolder','pji')}<span class="pjn"><b>${name}${isMutedP(p.n)?MUTEI:''}</b></span><span class="num">${mine>1?mine:''}</span><span class="mk"${PJS[state]?` role="img" aria-label="${PJS[state]}"`:''}>${pjMark(state)}</span></button><button class="pjcv" data-act="pjfold" data-v="${esc(p.n)}" aria-expanded="false" aria-label="${name} 펼치기">${ic('chev','cv')}</button></div>
-   <div class="pjx" inert><div>${all.slice(0,cut).map(f=>f()).join('')||'<p class="pj0">아직 맡긴 일이 없어요</p>'}${left>0?`<button class="pjm" data-act="pjmore" data-v="${esc(p.n)}">${left}개 더 보기${ic('chev')}</button>`:''}
+   <div class="pjx" inert><div>${all.slice(0,cut).map(f=>f()).join('')||'<p class="pj0">작업 없음</p>'}${left>0?`<button class="pjm" data-act="pjmore" data-v="${esc(p.n)}">${left}개 더 보기${ic('chev')}</button>`:''}
    <div class="pjf">${p.loose?`<button class="pl" data-act="pjask" data-v="${esc(p.n)}">${ic('plus')}맡기기</button>`:`<button class="pl" data-act="pjroom" data-v="${esc(p.n)}">${ic('room')}대화하기</button>`}${made?`<button class="pl" data-act="pjmade" data-v="${esc(p.n)}">만든 것 ${made}</button>`:''}${p.loose?'':`<button class="ib" data-act="more" data-id="${esc(p.n)}" data-k="proj" aria-label="${name} 더 보기" title="더 보기">${ic('more')}</button>`}</div></div></div></section>`;
 }
 function projectsHTML(){
   const sel=narOn()?null:selOf('projects'), P=pjList(), made_={};
   for(const x of made())made_[x.p||LOOSE]=(made_[x.p||LOOSE]||0)+1;
-  return `<div class="pg projs"><div class="bd">${LH('프로젝트','',srchB(),true)}<div class="lpad">${cardsBad()?(P.length?ldRowHTML('projects'):ldEmptyHTML('projects')):''}${P.map(p=>pjSection(p,sel,made_[p.n])).join('')||(cardsBad()?'':empty('아직 맡긴 일이 없어요'))}${mcRows('new')}</div></div>${pjFoot()}</div>`;
+  return `<div class="pg projs"><div class="bd">${LH('프로젝트','',srchB(),true)}<div class="lpad">${cardsBad()?(P.length?ldRowHTML('projects'):ldEmptyHTML('projects')):''}${P.map(p=>pjSection(p,sel,made_[p.n])).join('')||(cardsBad()?'':empty('작업 없음'))}${mcRows('new')}</div></div>${pjFoot()}</div>`;
 }
 function pjFoot(){
   const n=S.pjTo||(narOn()?LOOSE:'');
   if(!n)return '';
   const to=S.pjTo?`<div class="pjto"><span>${n===LOOSE?'plop 에':esc(ptc(PN(n),'에'))} 맡기기</span><button class="ib" data-act="pjask" data-v="" aria-label="닫기" title="닫기 (esc)">${ic('x')}</button></div>`:'';
-  return foot(to+comp(S.pjTo?'맡길 일을 적어 주세요':'맡기거나 물어보세요','pj:'+n));
+  return foot(to+comp('메시지 입력','pj:'+n));
 }
 function pjAsk(n){
   S.pjTo=n; renderMain();

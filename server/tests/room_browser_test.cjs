@@ -27,6 +27,11 @@ const html=fs.readFileSync(process.env.PLOP_HTML||__dirname+'/../web/index.html'
     if(k==='/')return r.fulfill({contentType:'text/html',body:html});
     if(k==='/i18n.js'||k==='/fonts/pretendard-variable.woff2')return r.fulfill({path:(process.env.PLOP_WEB||__dirname+'/../web')+k});
     let json={ok:true};
+    if(width===390){
+      if(k==='/health')json={features:{workfolders:1}};
+      if(k==='/permissions')json={level:'basic',levels:['basic','auto','super','manual'].map(id=>({id,label:id}))};
+      if(k==='/workfolders')json={state:'pick',alias:'사진',items:[{name:'원본 자료',path:'/home/example/Projects/원본 자료',stamp:'1-2',short:'~/Projects/원본 자료'}],home:{short:'~/plop'}};
+    }
     if(k==='/projects/cards')json={projects:[{name:'사진',state:'on',threads:[line]}]};
     if(k==='/project/사진/room')json=room;
     if(k==='/state')json={jobs:[],asks:[],worker:'idle',done:[],mine:[],today:[],talk:[],agents:[],msgs:[],inbox:{pending:[],count:0,new:0}};
@@ -67,12 +72,26 @@ const html=fs.readFileSync(process.env.PLOP_HTML||__dirname+'/../web/index.html'
     await wd.locator('.rm-lsb').click();   // Esc 는 뒤로 가기라 단추로 닫는다
   }
   const input=wd.locator('[data-in="room:사진"]').last();
+  if(width===390){
+    await wd.locator('.rm-pg [data-act=attachment]').click();
+    await wd.locator('[data-media=deskFolder]').click();
+    const folders=page.locator('dialog.folder-picker[open]');
+    await folders.locator('[data-act=pick]').first().click();
+    await folders.locator('[data-act=ok]').click();
+    await wd.locator('.rm-pg [data-act=lvpick]').click();
+    await wd.locator('.ctx button').filter({hasText:/^auto$/i}).last().click();
+  }
   await input.fill('사진도 같이');
   await input.press('Enter');
   await wait(400);
   assert.equal(sent.length,1);
   assert.equal(sent[0].room,'사진','대화방에서 보낸 말에 room');
   assert.match(sent[0].text,/사진도 같이/);
+  if(width===390){
+    assert.equal(sent[0].folder.stamp,'1-2');
+    assert.equal(sent[0].perm,'auto');
+    assert.equal(await wd.locator('.rm-pg [data-act=lvpick].on').count(),0);
+  }
   assert.equal(await rm.locator('.rm-me').count(),2,'보낸 말은 바로 보임');
   await card.click();
   await wait(600);

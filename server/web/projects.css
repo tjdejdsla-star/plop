@@ -128,11 +128,11 @@
 .app.nar .pjr{margin-bottom:0;padding-bottom:8px}
 .app.nar .pjf{padding-top:0;padding-bottom:12px}
 .app.nar .pjf .ib{height:32px}
-/* 12-18 사용자 "점에서 나오고 저 선": 좁은 화면은 줄 앞 점(상태, 없으면 AI 색점) 가운데가 제목 16 앞, 결과 선은 그 점 바로 아래에서 내려와 제목 왼쪽 끝의 그림에 닿는다. */
+/* 12-18 사용자 "점에서 나오고 저 선": 좁은 화면은 AI 색점을 왼쪽에, 상태 점을 줄 오른쪽에 둔다. 결과 선은 제목 왼쪽 끝의 그림에 닿는다. */
 .pjst{display:none}
-.app.nar .pjst{position:absolute;left:-26px;top:1px;display:grid}
+.app.nar .pjst{position:absolute;left:auto;right:-26px;top:1px;display:grid}
 .app.nar .pjai{left:-19px}
-.app.nar .pjai.under,.app.nar .projs .row.pjl>.mk{display:none}
+.app.nar .pjai.under{display:none}
 /* 12-18 사용자 "펼치면 프로젝트 옆에는 없어지고 아래 작업 중인 곳으로 내려가야지, 오른쪽으로": 펼친 이름 줄의 표시는 숨기고, 하는 중인 줄은 도는 고리를 오른쪽에 */
 .app.nar .projs .row.pjl.pjrun>.mk{display:grid}
 .pjh .mk{transition:opacity .2s}
@@ -143,7 +143,7 @@
 /* 12-18 앱과 같게: 꼬리는 말풍선에서 띄우고(겹치지 않게) 회색 하나, 아래 꼬리는 뒤집어 맡긴 줄을 가리킨다 */
 .rm-grp{align-self:flex-start;display:flex;flex-direction:column;gap:8px;max-width:88%}
 /* 12-18 사용자 상시 규칙: 대화 화면에서 말풍선(15px) 말고 다른 것은 늘 조금씩 작게 */
-.rm-card{display:grid;grid-template-columns:19px minmax(0,1fr) 14px;align-items:center;gap:12px;width:280px;max-width:100%;box-sizing:border-box;padding:9px 14px 9px 16px;border-radius:18px;background:#E9E9EB;color:var(--s-ink,var(--ink));text-align:left}
+.rm-card{display:grid;grid-template-columns:minmax(0,1fr) 20px 14px;align-items:center;gap:9px;width:320px;min-height:46px;max-width:100%;box-sizing:border-box;padding:9px 14px 9px 16px;border-radius:18px;background:#E9E9EB;color:var(--s-ink,var(--ink));text-align:left}
 .t-dark .rm-card{background:#1C1C1E}
 .rm-card .mk{display:grid;place-items:center;width:19px;height:19px;color:var(--s-ink,var(--ink2))}
 .rm-card .mk svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -153,6 +153,14 @@
 .rm-card small{font-size:11.5px;line-height:1.35;color:var(--s-mute,var(--ink3));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rm-card>svg{width:13px;height:13px;fill:none;stroke:var(--s-mute,var(--ink3));stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 @keyframes rmSpin{to{transform:rotate(360deg)}}
+.rm-card .rt{display:grid;place-items:center;width:14px;height:14px;color:var(--s-ink,var(--ink2))}
+.rm-card .rt svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;animation:rmSpin 1s linear infinite}
+.rm-ai{display:block;width:8px;height:8px;border-radius:50%;background:#9A9A9A}
+.rm-ai[data-ai="claude"]{background:#D97757}
+.rm-ai[data-ai="gemini"]{background:linear-gradient(135deg,#4285F4,#9B72CB 55%,#D96570)}
+.rm-ai:is([data-ai="gpt"],[data-ai="codex"]){background:#10A37F}
+.rm-meta{font-size:12px;line-height:1.4;color:var(--s-mute,var(--ink3));font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){.rm-card .rt svg{animation:none}}
 @media(prefers-reduced-motion:reduce){.rm-card .mk .spin{animation:none}}
 @media(hover:hover){.rm-card:hover{background:#E1E1E3}.t-dark .rm-card:hover{background:#242426}}
 .rm-grp>.rm-pl{max-width:100%}

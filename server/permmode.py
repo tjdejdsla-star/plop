@@ -11,7 +11,7 @@
   Auto     auto   묻지 않고 끝까지. 애매·위험한 일(설치, 바깥으로 보내기, 화면 누르기, plop 고치기 …)은 검토 AI(review.py)가
                   먼저 보고, 안전선(지우기→정리대기, 비밀 파일 건너뛰기, 운영 서버 읽기만)은 지킨다. plop 권한 설정만 묻는다.
                   = 옛 free / all / most / every / none 을 하나로                                           (Orca Yolo + Claude Code·Codex 자동 검토)
-  Super    super  무엇이든 허용(지우기·비밀·운영 서버·plop 자신·"허용 안 함"까지). 막는 대신 고치기·지우기 전 사본과 기록. = 옛 super_mode
+  Super    super  일상 작업은 자동 허용. 외부 전송·원본 삭제 등 중요한 작업은 개별 확인. super_check 참조.
                   시간 제한 없음. 사람만 켠다(설정 화면, 앱은 Face ID). 줄(일) 하나에만 켤 수도 있다.
   Read only read   단계 줄에는 없고 입력창·줄·프로젝트·일마다 고르는 옵션: 읽고 찾기만, 아무것도 바꾸지 않는다. (Paseo plan · Codex 읽기 전용)
 
@@ -38,9 +38,9 @@ LEVELS = [
      "desc": "묻지 않고 끝까지 해요. 설치나 바깥으로 보내기처럼 조심할 일은 검토 AI 가 먼저 보고 정해요. "
              "지울 건 지우는 대신 따로 옮겨 두고, 비밀 파일은 건너뛰고, 운영 서버는 읽기만 해요. plop 의 권한 설정을 바꿀 때만 물어요.",
      "warn": "묻지 않고 끝까지 해요. 조심할 일은 검토 AI 가 먼저 봐요."},
-    {"id": "super", "label": "Super", "tag": "무엇이든", "icon": "super",
-     "desc": "무엇이든 묻지 않고 해요. 지우기, 비밀 파일, 운영 서버, plop 자신의 설정까지요. 고치거나 지우기 전에 원래 파일을 사본으로 남겨 되돌릴 수 있게 해요. 바깥으로 보낸 것과 서버에서 일어난 일은 되돌릴 수 없어요. 직접 끌 때까지 켜져 있어요.",
-     "warn": "지우기와 비밀 파일까지 묻지 않고 해요. 끌 때까지 켜져 있어요."},   # 23:25 사용자 "정말 필요한 말만", 나머지는 desc
+    {"id": "super", "label": "Super", "tag": "중요한 일만 확인", "icon": "super",
+     "desc": "다른 폴더의 파일 수정, 실행, 일반 설치까지 바로 진행해요. 원본 삭제, 인증 정보, 결제·외부 전송, 운영 서버와 보안 설정 변경은 확인해요. Mac 접근 권한은 직접 허용해야 해요.",
+     "warn": "다른 폴더의 파일도 수정할 수 있어요. 모든 변경을 되돌릴 수 있는 건 아니에요."},
 ]
 READ_ONLY = {"id": "read", "label": "Read only", "tag": "읽기만", "desc": "읽고 찾기만 하고 아무것도 바꾸지 않아요."}
 # Read only 는 설정 단계 줄(levels)에는 없지만 기본 단계로도 둘 수 있다(12-11 첫 실행 한 장의 권한 메뉴: Read only·Basic·Manual·Auto).
@@ -161,13 +161,23 @@ def of_job(job_id=None, job=None, c=None):
         if k not in (None, "") and norm(table.get(str(k))):
             lv, why = norm(table.get(str(k))), name
             break
+        if name == "entry" and norm(f.get("request_level")):
+            lv, why = norm(f["request_level"]), "entry"
+            break
     if lv is None:
         lv = stored(c)
     if why in ("project", "engine", "base") and str(f.get("src") or "") in OUTSIDE_SRC:   # 바깥 통로로 온 부탁은 넓은 단계를 줄임
         cap = outside_cap(c)
         if ORDER.index(lv) > ORDER.index(cap):
             return cap, "outside"
+    if lv == "super" and _super_disabled():
+        return "basic", "base"
     return lv, why
+
+
+def _super_disabled():
+    import os
+    return os.environ.get("HUB_SUPER") == "0"
 
 
 @contextlib.contextmanager
@@ -187,7 +197,8 @@ def bound(job_id=None, job=None):
 def effective(c=None):
     """지금 볼 단계: 일에 걸어 둔 것이 있으면 그것, 없으면 설정의 기본 단계."""
     lv = getattr(_T, "lv", None)
-    return lv if lv in BY_ID else stored(c)
+    chosen = lv if lv in BY_ID else stored(c)
+    return "basic" if chosen == "super" and _super_disabled() else chosen
 
 
 def flags(c=None):
@@ -201,8 +212,7 @@ def at_least(lv, c=None):
 
 def ultra(job_id=None, c=None):
     """슈퍼모드인가. job_id 를 주면 그 일의 단계로 본다(걸어 둔 것이 없을 때). HUB_SUPER=0 이면 늘 아님. (옛 이름 그대로 둠)"""
-    import os
-    if os.environ.get("HUB_SUPER") == "0":
+    if _super_disabled():
         return False
     if getattr(_T, "lv", None) in BY_ID:
         return _T.lv == "super"
@@ -287,4 +297,4 @@ def overview(c=None):
             "supermode": {"on": lv == "super",
                       "threads": sorted(int(k) for k, v in threads.items() if v == "super" and str(k).isdigit()),
                       "jobs": sorted(int(k) for k, v in jobs.items() if v == "super" and str(k).isdigit()),
-                      "keeps": ["Apple 보안 창(Mac 이 사람에게만 허락해요)"]}}
+                      "keeps": ["원본 삭제·인증 정보", "운영 서버·보안 설정 변경", "결제·외부 전송", "Mac 접근 권한"]}}

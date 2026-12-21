@@ -184,7 +184,7 @@ def release(worker, j, approved=False):
 
 def delivered(store, agent):
     """반영 뒤 기기에 첫 상태를 정상 전송했을 때만 기록한다. 기기 식별자나 상태 내용은 남기지 않는다."""
-    if agent.startswith("HubMac/"):
+    if agent.startswith(("plop/", "HubMac/")):
         client = "맥"
     elif agent.startswith("Hub/"):
         client = "아이폰"

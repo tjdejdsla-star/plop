@@ -17,7 +17,7 @@ function pickedButton(label,icon,action){
 function updatePicked(key,box){
   if(key==='home') attDraw();
   else{
-    if(!box.at.length&&!box.atBusy) mediaDrafts.delete(key);
+    if(!box.at.length&&!box.atBusy&&!box.folder) mediaDrafts.delete(key);
     drawMedia();
   }
 }

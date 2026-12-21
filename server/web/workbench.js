@@ -89,13 +89,13 @@ function wbPreviewHTML(){
 // The server already orders the rows. Only a title is added where the group changes.
 const wbGroup=t=>t.pinned?'고정됨':wbFilters[t.phase]||wbFilters.done;
 function wbEmpty(){
-  if(WB.failed) return '<button data-act="wbReload">불러오지 못했어요. 다시 시도</button>';
+  if(WB.failed) return '<button data-act="wbReload">다시 불러오기</button>';
   if(!WB.items) return '불러오는 중…';
   const q=WB.query.trim(), all=' <button data-act="wbReset">전체 보기</button>';
-  if(q) return `“${esc(q)}”와 맞는 대화가 없어요.`+all;
-  if(WB.filter==='me') return '지금 내 차례인 일이 없어요.'+all;
-  if(WB.filter==='run') return '지금 하는 중인 일이 없어요.'+all;
-  return WB.filter!=='all'||WB.project!=null?'여기에 해당하는 대화가 없어요.'+all:'아직 대화가 없어요.';
+  if(q) return `“${esc(q)}” 검색 결과 없음`+all;
+  if(WB.filter==='me') return '확인할 일 없음'+all;
+  if(WB.filter==='run') return '진행 중인 작업 없음'+all;
+  return WB.filter!=='all'||WB.project!=null?'일치하는 대화 없음'+all:'대화 없음';
 }
 function wbRows(){
   const hits=wbHits();
@@ -111,7 +111,7 @@ function wbRows(){
   let group;
   const body=list.map(t=>{
     const hint=marks.get(+t.id), tag=hint?.startsWith('#')?hint:'';
-    const status=wbFilters[t.phase]||'대화', model=t.model||t.engine, ai=aiDot(aiK(t.engine)||aiK(model));
+    const status=t.queued?'기다림':wbFilters[t.phase]||'대화', model=t.model||t.engine, ai=aiDot(aiK(t.engine)||aiK(model));
     const note=[t.title,status,t.project].includes(t.sub?.trim())?'':t.sub;
     const sub=[WB.project==null&&t.project?`<span class="wb-project">${esc(PN(t.project))}</span>`:'',
       tag?`<span class="wb-tag">${esc(tag)}</span>`:'', note?`<span class="wb-note">${esc(note)}</span>`:''].join('');
@@ -124,7 +124,7 @@ function wbRows(){
         <span class="wb-name"><b>${esc(t.title)}</b>${sub?`<small>${ai}${sub}</small>`:''}</span>
         ${t.pinned?'<span class="wb-sr wb-pin">고정됨</span>':''}
         <time>${esc(!tag&&hint||'')}</time>
-        <span class="wb-status" data-phase="${esc(t.phase)}"><i aria-hidden="true"></i><span class="wb-sr">${esc(status)}</span></span>
+        <span class="wb-status" data-phase="${esc(t.queued?'wait':t.phase)}"><i aria-hidden="true"></i><span class="wb-sr">${esc(status)}</span></span>
         ${ic('chev','wb-go')}
       </button>
       <button class="wb-actions" data-act="wbActions" data-id="${t.id}" aria-label="${esc(t.title)} 동작" aria-haspopup="menu">${ic('more')}</button>
@@ -214,7 +214,7 @@ function wbAction(a,id,v,keys=false){
     openThread(id,false);
   }else if(a==='wbPin'&&!WB.pins.has(id)){
     WB.pins.add(id); renderMain();
-    post('/threads/'+id+'/pin',{on:!t.pinned}).then(()=>{SW.cardsAt=0; cardsLoad(true)},()=>wToast('고정을 바꾸지 못했어요')).finally(()=>{ WB.pins.delete(id); wbLoad() });
+    post('/threads/'+id+'/pin',{on:!t.pinned}).then(()=>{SW.cardsAt=0; cardsLoad(true)},()=>wToast('고정 변경 실패')).finally(()=>{ WB.pins.delete(id); wbLoad() });
   }
 }
 // Right click, or a long press where the browser sends no contextmenu event (iOS Safari).

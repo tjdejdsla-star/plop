@@ -72,6 +72,8 @@ live = s.add_job(None, "새 일", "새 일", "work", [], status="queued")
 dispatch.attach(s, "job", live, b, at=time.time())
 s.changed()
 assert items()[1]["phase"] == "run" and items()[1]["sub"] == "시작을 기다려요"
+assert items()[1]["queued"] is True
+assert next(t for t in wb.snapshot(s, desktop=True)["items"] if t["id"] == b)["phase"] == "wait"
 assert flow.phase(s, dispatch.thread(s, b))["phase"] == "run"
 s.x("UPDATE jobs SET status='done' WHERE id=?", (live,))
 s.x("INSERT INTO runs(job_id,kind,engine,model,started) VALUES(?,?,?,?,?)", (live, "work","codex","gpt-5.4-mini",1))

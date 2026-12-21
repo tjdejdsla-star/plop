@@ -62,7 +62,7 @@ def _super_on():
     if not JOB:
         return False
     try:
-        return call("/internal/super", timeout=10).get("on") is True
+        return call("/internal/super?job=%d" % int(JOB), timeout=10).get("on") is True
     except Exception:
         return False
 

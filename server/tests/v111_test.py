@@ -54,7 +54,8 @@ import worker  # noqa: E402
 
 W = worker.Worker
 print("1. 검토 판정 읽기")
-check("통과", W._verdict("[검토]\n판정: 통과\n요약: 좋음\n파일: 없음") == (True, ""))
+check("근거 없는 판정은 미확인", W._verdict("[검토]\n판정: 통과\n요약: 좋음\n파일: 없음") == (None, ""))
+check("근거 있는 판정은 통과", W._verdict("확인: 통과 | 글 저장 | 저장 뒤 다시 읽어 일치\n판정: 통과") == (True, ""))
 ok, notes = W._verdict("봤습니다.\n판정: 고칠 것 있음\n고칠 것:\n1. 숫자가 틀림\n2. 표가 빠짐\n요약: 두 가지\n파일: 없음")
 check("고칠 것이 있으면 그 목록을 꺼낸다", ok is False and notes == "1. 숫자가 틀림\n2. 표가 빠짐")
 check("판정 줄이 없으면 알 수 없음", W._verdict("요약: 봤음\n파일: 없음") == (None, ""))
@@ -160,13 +161,13 @@ try:
           and "다른 AI 가 보도록" in ms[3]["why"])
     check("검토는 마지막 미션 뒤에", r4[0]["started"] >= r3[-1]["finished"] - 0.05)
     rv = j["council"]["review"]
-    check("검토 결과가 남는다", rv["ok"] is True and rv["by"] in ("Claude", "Gemini") and "fix" not in rv)
-    check("프로젝트의 결과는 마지막 미션의 결과", j["result"]["path"] == kids[2]["result"]["path"] and "검토 통과" in j["result"]["summary"]
+    check("근거 없는 가짜 검토는 미확인으로 남는다", rv["ok"] is None and rv["by"] in ("Claude", "Gemini") and "fix" not in rv)
+    check("프로젝트의 결과는 마지막 미션의 결과", j["result"]["path"] == kids[2]["result"]["path"] and "검토 통과" not in j["result"]["summary"]
           and os.path.exists(tmp + "/Work/" + j["result"]["path"]))
     st = call("/state")[1]
     dn = [x for x in st["done"] if x.get("id") in [pid] + [m["id"] for m in ms]]
     check("끝난 일에는 프로젝트 한 줄만 오른다", len(dn) == 1 and dn[0]["id"] == pid and dn[0]["title"] == j["title"])
-    check("일 기록에 함께 본 내용이 남는다", any("계획을 함께 봤어요" in n["t"] for n in j["notes"]) and any("검토: 통과" in n["t"] for n in j["notes"]))
+    check("일 기록에 함께 본 내용이 남는다", any("계획을 함께 봤어요" in n["t"] for n in j["notes"]) and any("판정을 알 수 없어" in n["t"] for n in j["notes"]))
     c, _ = call("/jobs/%d/rate" % pid, {"rate": 1})
     check("프로젝트에 좋아요를 남길 수 있다", c == 200 and job(pid)["rate"] == 1)
 
@@ -202,7 +203,7 @@ try:
     d = cap("need=write 짧은 인사말을 같이 논의해서 써 줘")
     b = d["parts"][0]["id"]
     j = done(b)
-    check("같이 논의하라고 하면 작은 일도 검토가 붙는다", j["status"] == "done" and j.get("kind") == "project" and j["council"]["review"]["ok"] is True
+    check("같이 논의하라고 하면 작은 일도 검토가 붙는다", j["status"] == "done" and j.get("kind") == "project" and j["council"]["review"]["ok"] is None
           and j["council"]["plan"]["by"] == "Gemini")
     d = cap("need=write 짧은 소개글 쓰기", engine="claude")
     j = done(d["parts"][0]["id"])
@@ -230,7 +231,7 @@ try:
     check("언제나 함께 논의", e["route"]["council"] == "always")
     d = cap("need=write 짧은 메모 쓰기")
     j = done(d["parts"][0]["id"])
-    check("작은 일에도 검토가 붙는다", j.get("kind") == "project" and j["council"]["review"]["ok"] is True)
+    check("작은 일에도 검토가 붙는다", j.get("kind") == "project" and j["council"]["review"]["ok"] is None)
     call("/engines", {"route": {"council": "big"}})
 
     print("8. 미션 하나가 멈추면")

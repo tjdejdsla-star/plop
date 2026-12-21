@@ -398,11 +398,15 @@ WORK = {
 REVIEW = {
     "type": "object",
     "properties": {
-        "verdict": {"type": "string", "enum": ["통과", "고칠 것 있음"], "description": "판정"},
+        "checks": {"type": "array", "minItems": 1, "maxItems": 6, "items": {"type": "object", "properties": {
+            "criterion": _s("시작 전 기준 문구 그대로"),
+            "result": {"type": "string", "enum": ["통과", "안 됨", "확인 못 함"]},
+            "how": _s("직접 확인한 자료나 실행 결과. 확인 못 함이면 까닭")}, "required": ["criterion", "result", "how"]}},
+        "verdict": {"type": "string", "enum": ["통과", "고칠 것 있음", "확인 못 함"], "description": "모든 필수 기준이 근거와 함께 통과해야 통과"},
         "fixes": {"type": "array", "maxItems": 5, "items": {"type": "string"}, "description": "고칠 것: 어디의 무엇이 왜 문제인지·어떻게 고치면 되는지 한두 문장씩. 통과면 []"},
         "summary": _s("요약: 검토 결과 한 문장, 쉬운 말"),
     },
-    "required": ["verdict", "fixes", "summary"],
+    "required": ["checks", "verdict", "fixes", "summary"],
 }
 
 
@@ -420,8 +424,8 @@ def schema(role, light=False, c=None):
 
 def form_note(role):
     if role == "review":
-        return ("\n\n[결과 틀] 검토를 마치면 마지막에 StructuredOutput 도구로 결과 틀을 채운다(verdict=판정, fixes=고칠 것, summary=요약). "
-                "틀을 채웠으면 '판정:/고칠 것:/요약:/파일:' 줄은 글에 다시 쓰지 않는다.")
+        return ("\n\n[결과 틀] 검토를 마치면 마지막에 StructuredOutput 도구로 결과 틀을 채운다(checks=기준마다 결과와 근거, verdict=판정, fixes=고칠 것, summary=요약). "
+                "틀을 채웠으면 '확인:/판정:/고칠 것:/요약:/파일:' 줄은 글에 다시 쓰지 않는다.")
     return ("\n\n[결과 틀] 일을 마치면 마지막에 StructuredOutput 도구로 결과 틀을 채운다. 칸은 위 '마지막 답의 끝' 줄들과 같은 뜻이다"
             "(summary=요약, changes=바뀐 것, evidence=근거, file=파일, next=다음, missed=못 한 것, mine=내가 할 일). "
             "틀을 채웠으면 그 일곱 줄은 글에 다시 쓰지 않는다. '일정 적기:', '확인할 것:', '아이폰:', '고르기:', '시안:', '다시 켜기:' 처럼 틀에 없는 줄은 예전처럼 글에 쓴다. "
@@ -453,17 +457,8 @@ def lines(role, data):
     d = data if isinstance(data, dict) else {}
     out = []
     if role == "review":
-        v = _one(d.get("verdict")) or "통과"
-        fixes = [_one(x) for x in (d.get("fixes") or []) if _one(x)]
-        if fixes and "통과" in v and "고칠" not in v:
-            v = "고칠 것 있음"
-        out.append("판정: " + v)
-        if fixes and "고칠" in v:
-            out.append("고칠 것:")
-            out += ["%d. %s" % (i + 1, f) for i, f in enumerate(fixes[:5])]
-        out.append("요약: " + (_one(d.get("summary")) or ("통과했어요." if "통과" in v else "고칠 것을 찾았어요.")))
-        out.append("파일: 없음")
-        return out
+        import verify
+        return verify.lines(dict(d, shot=""))
     out.append("요약: " + _one(d.get("summary")))
     ch = [c for c in (d.get("changes") or []) if isinstance(c, dict) and (_one(c.get("before")) or _one(c.get("after")))]
     if ch:
@@ -494,7 +489,7 @@ def strip_end(role, said):
     """글에서 틀이 대신할 끝맺는 줄을 뺀다(다른 줄은 둔다)."""
     t = str(said or "")
     if role == "review":
-        m = re.search(r"^\s*판정\s*[:：]", t, re.M)
+        m = re.search(r"^\s*(?:확인|판정)\s*[:：]", t, re.M)
         if m:
             t = t[:m.start()]
         t = re.sub(r"^\s*(?:요약|파일)\s*[:：].*$", "", t, flags=re.M)

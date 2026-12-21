@@ -133,7 +133,7 @@ assert (pending[0]["yes_label"], pending[0]["no_label"]) == ("올리기", "나�
 assert [a["call"]["path"] for a in need["acts"]] == ["/ask/%d" % rec["aid"]] * 2
 assert len(buttons(jid)) == 1
 btn = buttons(jid)[0]["text"]
-agents = ["Mozilla/5.0", "Mozilla/5.0 (Windows NT 10.0)", "HubMac/123", "Hub/123"]
+agents = ["Mozilla/5.0", "Mozilla/5.0 (Windows NT 10.0)", "plop/123", "Hub/123"]
 for agent in agents:
     assert [b["text"] for b in client_state(agent)["next"] if b["id"] == "ship"] == [btn]
 s = up.st()
@@ -221,7 +221,7 @@ with patch.object(w, "_fix_merge", side_effect=OSError("가상 중단")):
 assert fixrelease.state(db, jid)["phase"] == "interrupted"
 assert fixrelease.state(db, jid)["approved"] is True
 assert not buttons(jid)
-for agent in ("Mozilla/5.0", "HubMac/755", "Hub/755"):
+for agent in ("Mozilla/5.0", "HubMac/755", "plop/755", "Hub/755"):
     public = client_state(agent)
     assert public["id"] == jid and public["execution"]["approved"]
     assert public["report"]["execution"]["label"] == "실행 실패"

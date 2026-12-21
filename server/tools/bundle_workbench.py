@@ -8,6 +8,7 @@ def bundle(html, directory):
                                  ('decision-receipts.js', '// ', ''), ('notice-settings.js', '// ', ''), ('notice-panel.js', '// ', ''),
                                  ('notice-settings.css', '/* ', ' */'), ('connection.js', '// ', ''),
                                  ('offline.js', '// ', ''), ('offline.css', '/* ', ' */'), ('settings-pane.js', '// ', ''), ('settings-pane.css', '/* ', ' */'), ('surfaces.css', '/* ', ' */'), ('surfaces.js', '// ', ''),
+                                 ('workfolders.js', '// ', ''), ('workfolders.css', '/* ', ' */'),
                                  ('attachment-tray.css', '/* ', ' */'), ('attachment-review.css', '/* ', ' */'),
                                  ('attachment-review.js', '// ', ''), ('composer-session.js', '// ', ''), ('composer-session.css', '/* ', ' */'),
                                  ('water-motion.js', '// ', ''), ('workbench.js', '// ', ''), ('workbench-position.js', '// ', ''), ('workbench-navigation.js', '// ', ''), ('workbench.css', '/* ', ' */'),
@@ -20,6 +21,15 @@ def bundle(html, directory):
         left = html.index(start) + len(start)
         right = html.index(end, left)
         html = html[:left] + '\n' + (directory / name).read_text().rstrip() + '\n' + html[right:]
+    desktop = directory / "desktop"
+    for ext, names in (("css", ["layout", "conversation", "inspector", "tools"]),
+                       ("js", ["core", "water", "navigation", "conversation", "inspector", "tools", "actions", "start"])):
+        start, end = ("/* " + word + " desktop." + ext + " */" for word in ("start", "end"))
+        if html.count(start) != 1 or html.count(end) != 1:
+            raise ValueError("Missing or duplicate desktop marker")
+        left, right = html.index(start) + len(start), html.index(end)
+        parts = [(desktop / (name + "." + ext)).read_text().rstrip() for name in names]
+        html = html[:left] + "\n" + "\n".join(parts) + "\n" + html[right:]
     return html
 
 if __name__ == '__main__':
