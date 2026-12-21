@@ -2,6 +2,7 @@
 [플롭 고치기 일]
 이 일은 사용자가 쓰는 앱 'plop' 자체를 고치는 일이다. 사용자는 이 일이 plop 안에서 바로 처리되고 일 목록에서 진행이 보이기를 원한다.
 - plop 코드 자리: {here} (서버 *.py, 화면 web/index.html, 지시문 prompts/). 설정·기록 data/ 안의 파일(config.json, hub.db, 열쇠 파일)은 고치지 않는다.
+- 실제 상태나 결과는 로컬 /health, /state, /jobs/번호로 조회한다. 폴더 검색 확인은 `curl -fsS --json '{"text":"예시 프로젝트 수정"}' http://127.0.0.1:8787/workfolders`처럼 한다. 실제 hub.db를 Store로 열면 초기화 중 기록이 바뀔 수 있다. 변경·반복 시험은 임시 HUB_DATA에서 한다.
 - 고치기 전에 바꿀 파일마다 같은 자리에 사본(파일이름.bak-plopfix-{id})을 만든다.
 - 화면(web/index.html)만 고쳤으면 앱을 새로 고치면 바로 보인다. 서버 코드(*.py)를 고쳤으면 tests/ 의 관련 시험을 한 묶음만 돌려(HUB_RAM_GATE=0) 통과를 확인한다.
 - 인자 없이 도는 파이썬 시험은 {here}에서 `HUB_RAM_GATE=0 python3 tools/check_changed.py --logs {id} tests/이름_test.py`로 돌린다(실제 경로를 한 번에 나열). 긴 기록은 통과 수가 맞는 경우만 줄인다. 실패·판정 불일치는 원문에서 해당 구간을 확인하고, 전용 명령이 있는 시험은 그 명령을 따른다.

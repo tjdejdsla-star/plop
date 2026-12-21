@@ -58,10 +58,21 @@ def _gitopts(words):
 READS = re.compile(r"\s*(?:(?:readlink|ls|cat|head|tail|wc|stat|echo|pwd)(?=\s|$)|(git)\s+-C\s+(?:~/)?[\w./][\w./-]*\s+(?:log|status|show|rev-parse)(?=\s|$)(?!.*-[\"'-]*o)).*", re.S)
 
 
+# A missing repository cannot run hooks. --oneline displays history, unlike
+# --output. Keep the existing fallback for unknown options and mixed commands.
+_HISTORY = re.compile(r"\s*git\s+-C\s+(?:~/)?[\w./][\w./-]*\s+log(?:\s+(?:-\d+|-n\s*\d+|--max-count=\d+|--oneline|--no-color|--decorate|--graph))*\s*")
+
+
 def _reads(cmd):
     cmd = re.sub(r"2>\s*(?:&1|/dev/null)(?=$|[\s;&|])", "", cmd)
     if re.search(r"[$`<>(){}\\*?\[\]]", cmd):   # 속에서 또 돌리거나 셸이 펼치는 꼴
         return False
+    if "--oneline" in cmd:
+        parts = [p for p in re.split(r"[;&|\n]+", cmd) if p.strip()]
+        if parts and all(_HISTORY.fullmatch(p) or re.fullmatch(r"""\s*echo\s+["']?[\w .-]+["']?\s*""", p) for p in parts):
+            import permmode
+            if permmode.effective() == "super":
+                return True
     got = [READS.fullmatch(x) for x in re.split(r"[;&|\n]+", cmd) if x.strip()]   # 따옴표 속 ; 도 나눠 본다: 조각이 늘 뿐 빠지지 않는다
     return all(got) and sum(bool(m[1]) for m in got) == 1
 
@@ -270,7 +281,8 @@ def posts(name, ti, data, wd=None, job=None):
     except OSError:
         pass
     text = re.sub(r"[\\'\"]", "", (cmd + "\n" + inside).replace("\\\n", " "))
-    if (kit or "newapp" in text) and re.search(r"(?<!un)publish\b|newapp\.sh\s+[$`]", text):
+    # A checkout can itself live in a directory called publish/.
+    if (kit or "newapp" in text) and re.search(r"(?<!un)publish\b(?!/)|newapp\.sh\s+[$`]", text):
         return True
     names = "|".join(re.escape(os.path.basename(x)) for r in roots for x in {r, os.path.realpath(r)})
     return bool(re.search(r"\bWEB_DIR\b" + (r"|(?:^|[\s/=])(?:" + names + r")(?=[/\s;]|$)" if names else ""), text, re.I)) or _within(str(here), roots)

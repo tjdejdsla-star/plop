@@ -2949,7 +2949,8 @@ class H(BaseHTTPRequestHandler):
         stop = permissions.every_stop(cat, name, ti) if how == "allow" and permissions.stop_on() else None
         strong = permmode.effective() == "super"
         decision, why = super_check.check(cat, name, ti, d.get("cwd") or wd) if strong else (None, None)
-        important = strong and (decision == "ask" or bool(told) or mac)
+        # Keep the explicit emergency stop even for a routine Super action.
+        important = strong and (decision == "ask" or bool(told) or mac or lvl == "off")
         sup = bool(superpower and job_id and not important and superpower.on(job=job_id) and decision == "allow")
         if important and how != "block":
             how, sigs = "ask", None
