@@ -57,8 +57,16 @@ a:where(:not(.logo,.download)):hover,button:hover,summary:hover{color:var(--ink)
 .plh-head{text-align:center}
 #plopHero:not(.plh-on){background:var(--paper);padding:var(--space) 20px}
 .plh-head p{font-size:clamp(16px,1.6vw,20px);line-height:1.5;margin:14px auto 0;text-wrap:balance}
-.download{display:inline-flex;gap:9px;align-items:center;justify-content:center;min-height:46px;padding:0 22px;background:var(--ink);color:var(--bg);font-size:15px;font-weight:600;border-radius:24px;margin-top:24px;transition:transform .18s,opacity .18s}
+.downloads{display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;margin-top:24px}
+.download{display:inline-flex;white-space:nowrap;gap:9px;align-items:center;justify-content:center;min-height:46px;padding:0 22px;background:var(--ink);color:var(--bg);font-size:15px;font-weight:600;border-radius:24px;transition:transform .18s,opacity .18s}
 .download:hover{color:var(--bg);text-decoration:none;opacity:.85}
+.download.phone{background:transparent;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 32%,transparent);color:var(--ink)}
+@media (pointer:coarse) and (hover:none){
+  .download.phone{background:var(--ink);color:var(--bg);box-shadow:none}
+  .download.mac{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 32%,transparent)}
+}
+.download:focus-visible{outline:2px solid var(--ink);outline-offset:4px}
+.plh-head .requirements{font-size:13px;margin-top:10px;max-width:none}
 .download:active{transform:scale(.98)}
 .download svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none}
 section.wrap{display:grid;grid-template-columns:1fr 1.7fr;gap:5%;padding-block:var(--space);border-bottom:1px solid var(--line)}
@@ -82,12 +90,20 @@ footer strong{color:var(--ink);margin-right:auto}
   #faq h2{padding-top:0}
   #faq{gap:12px}
   .plh-head p{max-width:22em}
-  .download{margin-top:20px}
+  .downloads{margin-top:20px;gap:8px}
+  .download{font-size:14px;gap:6px;padding:0 16px}
+  .plh-head .requirements{font-size:12px}
   footer strong{width:100%}
+}
+@media(max-width:360px){
+  .download{padding:0 12px}
+  .download svg{width:16px;height:16px}
+  .plh-head .requirements{font-size:11.5px}
 }
 @media(max-height:620px){
   .plh-head p{margin-top:6px;font-size:15px}
-  .download{margin-top:12px;min-height:42px}
+  .downloads{margin-top:12px}
+  .download{min-height:44px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -109,12 +125,18 @@ footer strong{color:var(--ink);margin-right:auto}
   <section class="plh" id="plopHero" data-logo="assets/logo-white.svg">
     <div class="plh-head">
       <h1 data-ko="한 줄로 여러 AI에 일을 맡기세요">One request, multiple AI tools</h1>
-      <p data-ko="Mac에서 실행하고 iPhone에서 진행 상황을 확인하세요.">plop splits the work on your Mac. Track each task from your iPhone.</p>
-      <a class="download" href="https://github.com/tjdejdsla-star/plop/releases/download/v1.17.0-preview.6/plop-1.17.0.dmg">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>
-        <span data-ko="Mac용 다운로드">Download for Mac</span>
-      </a>
-      <p style="font-size:13.5px;margin-top:10px;opacity:.85" data-ko="Apple Silicon · macOS 13 이상 · Claude Code, Codex, Antigravity 중 하나 필요">Apple Silicon · macOS 13+ · Requires Claude Code, Codex, or Antigravity</p>
+      <p data-ko="Mac에서 작업하고 iPhone이나 iPad에서 확인하세요.">Run tasks on your Mac. Check in from your iPhone or iPad.</p>
+      <div class="downloads">
+        <a class="download mac" href="https://github.com/tjdejdsla-star/plop/releases/download/v1.17.0-preview.7/plop-1.17.0-preview.7.dmg">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>
+          <span data-ko="Mac용 다운로드">Get for Mac</span>
+        </a>
+        <a class="download phone" href="https://apps.apple.com/app/id6840802721">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="2" width="13" height="20" rx="3"/><path d="M10.5 18.5h3"/></svg>
+          <span>App Store</span>
+        </a>
+      </div>
+      <p class="requirements" data-ko="Apple 칩 Mac · 웹 macOS 13+ · Mac 앱 26+">Apple silicon · Web on macOS 13+ · Mac app 26+</p>
     </div>
   </section>
   <section class="wrap" id="features">
@@ -129,8 +151,12 @@ footer strong{color:var(--ink);margin-right:auto}
         <p data-ko="한 도구의 사용 한도에 도달하면 다른 AI가 진행 기록을 받아 남은 작업을 이어갑니다.">When a tool reaches its usage limit, another available AI picks up the remaining work from a handoff note.</p>
       </article>
       <article>
+        <h3 data-ko="작업 폴더와 권한">Folders and permissions</h3>
+        <p data-ko="프로젝트 이름으로 폴더를 찾고, 대화 입력창에서 작업 위치와 권한을 바꿀 수 있습니다.">Find a folder by project name. Change the folder or permissions right in the message box.</p>
+      </article>
+      <article>
         <h3 data-ko="변경 사항 검토">Review changes</h3>
-        <p data-ko="코드는 별도 사본에서 수정합니다. iPhone에서 변경 내용과 테스트 결과를 보고 반영 여부를 결정할 수 있습니다.">Code changes stay in a separate copy while you review them. Check the test results and approve changes from your iPhone.</p>
+        <p data-ko="Mac과 웹에서 대화 옆에 변경된 파일을 열어 보세요. 승인이 필요한 작업은 iPhone이나 iPad에서도 확인할 수 있습니다.">Open changed files beside your conversation on Mac and web. Review requests for approval on iPhone or iPad.</p>
       </article>
     </div>
   </section>
@@ -139,11 +165,16 @@ footer strong{color:var(--ink);margin-right:auto}
     <div>
       <details>
         <summary data-ko="어떤 Mac에 설치할 수 있나요?">Which Macs are supported?</summary>
-        <p data-ko="미리 보기 버전 1.17.0을 설치하려면 Apple 칩이 탑재된 Mac과 macOS 13 이상이 필요합니다.">The 1.17.0 preview requires a Mac with Apple silicon running macOS 13 or later.</p>
+        <p data-ko="Apple 칩 Mac에서 사용할 수 있습니다. 웹은 macOS 13 이상, 함께 제공되는 Mac 앱은 macOS 26 이상이 필요합니다.">Use an Apple silicon Mac. The web interface requires macOS 13 or later. The optional Mac app requires macOS 26 or later.</p>
+        <p><a href="https://github.com/tjdejdsla-star/plop/releases/tag/v1.17.0-preview.7" data-ko="Mac 미리보기 7 변경 사항 ↗">Mac Preview 7 release notes ↗</a></p>
+      </details>
+      <details>
+        <summary data-ko="어떻게 업데이트하나요?">How do I update?</summary>
+        <p data-ko="다운로드한 파일에서 ‘plop 설치’를 열고 ‘새 판으로 바꾸기’를 선택하세요. Mac 앱도 사용한다면 앱을 종료하고 새 plop.app을 응용 프로그램 폴더에 덮어쓰세요.">Open the disk image, run “plop 설치” and choose Update. If you also use the Mac app, quit it and replace plop.app in Applications.</p>
       </details>
       <details>
         <summary data-ko="집 밖에서도 쓸 수 있나요?">Can I use plop away from home?</summary>
-        <p data-ko="Mac에 표시된 QR 코드를 iPhone으로 스캔해 연결하세요. 밖에서 작업을 맡기려면 Mac이 깨어 있고 인터넷에 연결돼 있어야 합니다.">Scan the QR code on your Mac with your iPhone to pair them. Keep your Mac awake and online to run tasks remotely.</p>
+        <p data-ko="iPhone 또는 iPad 앱으로 Mac의 QR 코드를 스캔하세요. 외부에서 연결하려면 Mac이 잠자기 상태가 아니어야 하고 두 기기 모두 인터넷에 연결돼 있어야 합니다.">Scan the QR code on your Mac with the iPhone or iPad app. Keep the Mac awake and both devices online for remote access.</p>
       </details>
       <details id="privacy">
         <summary data-ko="파일과 작업 기록은 어디에 저장되나요?">Where are my files and task history stored?</summary>
