@@ -3271,7 +3271,7 @@ html[data-studio] #wd[data-studio-overlay]{pointer-events:none!important}
 :host{
  --desk:#f7f7f7;--paper:#fff;--side:#fbfbfb;--inset:#efefef;--hover:#0000000a;--chosen:#00000012;
  --line:#00000014;--edge:#00000024;--ink:#161616;--mute:#606060;--faint:#757575;--quiet:#9a9a9a;
- --bubble:#f1f1f1;--field:#fff;--gold:#f8c600;--shade:0 7px 27px #00000013,0 1px 4px #00000009;
+ --bubble:#f1f1f1;--field:#fff;--gold:#f8c600;--turn:#ffda42;--turn-ink:#1d1909;--shade:0 7px 27px #00000013,0 1px 4px #00000009;
  --blur:rgb(255 255 255/.92);--curve:cubic-bezier(.2,.77,.23,1);--sans:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
  font:400 14px/1.5 var(--sans);letter-spacing:-.017em;text-align:left;
@@ -3281,7 +3281,7 @@ html[data-studio] #wd[data-studio-overlay]{pointer-events:none!important}
 :host([data-theme=dark]){
  color-scheme:dark;--desk:#101010;--paper:#1d1d1d;--side:#191919;--inset:#121212;--chosen:#ffffff14;--hover:#ffffff0c;
  --line:#ffffff13;--edge:#ffffff24;--ink:#f6f6f6;--mute:#b9b9b9;--faint:#a4a4a4;--quiet:#737373;
- --bubble:#2a2a2a;--field:#242424;--gold:#ffd60a;--blur:rgb(35 35 35/.94);--shade:0 12px 36px #0005,0 1px 5px #0003
+ --bubble:#2a2a2a;--field:#242424;--gold:#ffd60a;--turn:#ffd60a;--blur:rgb(35 35 35/.94);--shade:0 12px 36px #0005,0 1px 5px #0003
 }
 *,*::before,*::after{box-sizing:border-box}
 *{scrollbar-width:thin;scrollbar-color:transparent transparent}
@@ -3351,9 +3351,10 @@ kbd{font:500 11px/17px var(--sans);letter-spacing:.01em;color:var(--mute);white-
 .water:not(.painted)::before{position:absolute;content:"";inset:14%;border-radius:50%;background:radial-gradient(ellipse 15% 11% at 25% 20%,#fff 50%,transparent),radial-gradient(circle at 67% 64%,#fff9 0 1.2%,transparent 3%),radial-gradient(circle at 60% 63%,var(--bubble) 38%,var(--inset) 56%,var(--quiet));box-shadow:inset 1px 2px 8px #ffffff77,4px 6px 17px #0003,0 0 12px var(--edge)}
 .water canvas{position:absolute;width:100%;height:100%;inset:0;object-fit:contain;pointer-events:none}
 #pulse{display:flex;align-items:center;gap:10px;flex-direction:column;min-width:0}
-.mine,.mine:hover:not(:disabled){min-height:38px;border-radius:22px;padding:0 12px 0 16px;background:var(--ink);color:var(--desk);font-size:14px;font-weight:640;gap:8px}
-.mine b{border-radius:22px;background:rgb(128 128 128/.25);padding:0 6px;min-width:20px;line-height:20px;text-align:center;font-size:12px}
+.mine,.mine:hover:not(:disabled){min-height:38px;border-radius:22px;padding:0 12px 0 16px;background:var(--turn);color:var(--turn-ink);font-size:14px;font-weight:640;gap:8px}
+.mine b{border-radius:22px;background:var(--turn-ink);color:var(--turn);padding:0 6px;min-width:20px;line-height:20px;text-align:center;font-size:12px}
 .mine svg{width:13px}
+svg.sup-i{stroke:none;fill:currentColor;width:15px;height:15px}
 .pulses,.headsub{display:flex;align-items:center;gap:16px;white-space:nowrap}
 .pulses{gap:11px;min-height:20px;font-size:12px}
 .pulses .state,.headsub .state{color:var(--mute)}
@@ -3591,18 +3592,19 @@ kbd{font:500 11px/17px var(--sans);letter-spacing:.01em;color:var(--mute);white-
  .inputActions #scope .select>svg:first-child{display:none}
 }
 @container pane (width < 552px){.inputActions [data-do=expand-entry]{display:none}}
-@container pane (width < 425px){.inputActions .select>svg:last-child{display:none}}
+@container pane (width < 425px){.inputActions .select>svg:last-child:not(:only-child){display:none}}
 
 #request-mode{display:flex;flex:none}
 #request-mode:empty{display:none}
 #request-mode .select{font-size:12.5px;gap:5px;padding-inline:7px}
 #request-mode .strong{color:var(--ink);background:color-mix(in srgb,#edaa23 17%,transparent)}
-#request-mode .strong svg{stroke:#d69112}
-#request-mode svg,#working-folder svg{width:15.5px;height:15.5px}
+#request-mode .strong .sup-i{color:#d69112}
+#request-mode svg{width:15.5px;height:15.5px}
+#working-folder svg{width:14px;height:14px;stroke-width:2}
+#working-folder .select:not(.chosen){min-width:30px;justify-content:center}
 @container pane (width < 700px){
  #scope{max-width:30%}
  #engine .aiName{max-width:71px}
- #working-folder .select:not(.chosen)>span{display:none}
  #working-folder .chosen>span{display:block;max-width:61px}
  #working-folder .select,#request-mode .select{padding-inline:5px}
 }
@@ -5116,9 +5118,9 @@ li.gone{ opacity:.45; }
 @media(pointer:coarse){.home .wb-link{min-height:44px}}
 
 .home .stage.thru{min-width:0}
-.home.hA .home-turn{position:absolute;top:var(--home-turn-y,236px);left:50%;transform:translateX(-50%);z-index:3;display:inline-flex;align-items:center;gap:10px;height:44px;padding:0 12px 0 18px;border:0;border-radius:999px;background:var(--s-inv,#0b0b0b);color:var(--s-on-inv,#ffffff);font:inherit;font-size:14.5px;font-weight:600;letter-spacing:-.015em;cursor:pointer;pointer-events:auto;box-shadow:0 4px 16px rgb(0 0 0/.14);transition:transform .16s var(--m-out),opacity .2s,top .32s var(--m-out)}
-.home.hA .home-turn b{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:rgb(255 255 255/.18);color:inherit;font-size:12.5px;font-weight:650;font-variant-numeric:tabular-nums}
-.t-dark .home.hA .home-turn b{background:rgb(0 0 0/.14)}
+.home.hA .home-turn{position:absolute;top:var(--home-turn-y,236px);left:50%;transform:translateX(-50%);z-index:3;display:inline-flex;align-items:center;gap:10px;height:44px;padding:0 12px 0 18px;border:0;border-radius:999px;--home-gold:#ffda42;background:var(--home-gold);color:#1d1909;font:inherit;font-size:14.5px;font-weight:600;letter-spacing:-.015em;cursor:pointer;pointer-events:auto;box-shadow:0 4px 16px rgb(0 0 0/.14);transition:transform .16s var(--m-out),opacity .2s,top .32s var(--m-out)}
+.home.hA .home-turn b{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:#1d1909;color:var(--home-gold);font-size:12.5px;font-weight:650;font-variant-numeric:tabular-nums}
+.t-dark .home.hA .home-turn{--home-gold:#ffd60a}
 .home.hA .home-turn svg{width:14px;height:14px;flex:none;opacity:.65;transform:rotate(-90deg)}
 @media(hover:hover){.home.hA .home-turn:hover{transform:translateX(-50%) scale(1.02)}}
 .home.hA .home-turn:active{transform:translateX(-50%) scale(.97)}
@@ -18718,8 +18720,6 @@ const rowsHere=()=>X.thread?ids().filter(t=>t.id===X.thread):X.project?group(X.p
 const scopedJob=()=>X.job?(ids().find(t=>t.job===X.job)||item(X.owner)):item(X.thread);
 const asList=v=>Array.isArray(v)?v:[];
 Object.assign(ICON,{
-  requestShield:'M12 2.5c-2.7 2-5.5 2.8-8 3.1V12c0 4.8 4 7.8 8 9.5 4-1.7 8-4.7 8-9.5V5.6c-2.5-.3-5.3-1.1-8-3.1z',
-  superShield:'M12 2.5c-2.7 2-5.5 2.8-8 3.1V12c0 4.8 4 7.8 8 9.5 4-1.7 8-4.7 8-9.5V5.6c-2.5-.3-5.3-1.1-8-3.1z|M13.5 7l-4 5h5l-4 5',
   tune:'M4 7h9m4 0h3M4 17h3m4 0h9|M13 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
   settings:'M9 4l.9-1.5h4.2L15 4l2.3 1.4 1.8.1 2 3.6-.9 1.6v2.6l.9 1.6-2 3.6-1.8.1-2.3 1.4-.9 1.5H9.9L9 20l-2.3-1.4-1.8-.1-2-3.6.9-1.6v-2.6l-.9-1.6 2-3.6 1.8-.1z|M15.3 12a3.3 3.3 0 1 1-6.6 0 3.3 3.3 0 1 1 6.6 0Z',
   pencil:'M19 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5|M10 11l8-8 3 3-8 8-4 1z',
@@ -19158,9 +19158,9 @@ function renderControls(){
  q('#composer').classList.toggle('has-draft',!!(d.text||d.files.length||n||d.perm||loc));
  const mode=requestLevel(d),strong=mode==='super'||mode==='mixed-super';
  setHtml('#request-mode',X.index.permission?btn('request-mode','권한 방식 · '+modeName(mode)+(d.perm?' · 이번 요청만':' · 기본값'),
-  ic(strong?'superShield':'requestShield')+'<span>'+esc(modeName(mode))+'</span>',
+  SUPI+'<span>'+esc(modeName(mode))+'</span>',
   'select'+(d.perm?' chosen':'')+(strong?' strong':''),{},busy?' disabled':''):'');
- setHtml('#working-folder',X.index.workfolders?btn('work-folders',loc?(loc.short||plopFolders.short(loc))+(loc.refs?.length?' · 참고 '+loc.refs.length+'개':''):'작업 폴더 · 자동',ic('deskFolder')+'<span class="truncate">'+esc(loc?plopFolders.short(loc):'폴더')+'</span>','select'+(loc?' chosen':'')):'');
+ setHtml('#working-folder',X.index.workfolders?btn('work-folders',loc?(loc.short||plopFolders.short(loc))+(loc.refs?.length?' · 참고 '+loc.refs.length+'개':''):'작업 폴더 · 자동',ic('deskFolder')+(loc?'<span class="truncate">'+esc(plopFolders.short(loc))+'</span>':''),'select'+(loc?' chosen':'')):'');
  setHtml('#attached',d.files.map((f,i)=>`<span>${ic('doc')}<span class="truncate">${esc(f.file.name)}</span>${icon('remove-file',f.file.name+' 첨부 해제','x',{i})}</span>`).join(''));
  const send=q('.send');
  send.disabled=busy||!(d.text.trim()||d.files.length||n&&d.targets.every(t=>t.instruction?.trim()));
@@ -19871,7 +19871,7 @@ function permissionPicker(){
  const local=['localhost','127.0.0.1','[::1]'].includes(location.hostname);
  const row=level=>{
   const name=level==='base'?'기본값 · '+modeName(inherited):modeName(level);
-  return btn('mode-choose',name,`<span class="grow">${esc(name)}</span>${choice===level?ic('check'):''}`,
+  return btn('mode-choose',name,`<span class="grow">${esc(name)}</span>${level==='super'?SUPI:''}${choice===level?ic('check'):''}`,
    'option mode-option',{level},' aria-pressed="'+(choice===level)+'"')
  };
  const title='이번 요청'+(d.targets.length?' · '+d.targets.length+'개 스레드':'');
@@ -19895,7 +19895,7 @@ function reviewOptions(d){
  return `<div class="mode-review">
    <p>${ic('deskFolder')} ${esc(folder?.short||folder?.path||(folder?.none?'폴더 지정 안 함':'폴더 자동 찾기'))}</p>
    ${(folder?.refs||[]).map(x=>'<p>참고 · '+esc(x.short||x.path)+'</p>').join('')}
-   <p>${ic('requestShield')} ${esc(modeName(requestLevel(d)))} · ${d.perm?'이번 요청만':'기본값'}</p></div>`
+   <p>${SUPI} ${esc(modeName(requestLevel(d)))} · ${d.perm?'이번 요청만':'기본값'}</p></div>`
 }
 function toggle(k,v=!X[k]){
  X[k]=v;write(k,v);if(k!=='subtle')X.subtle=false;
@@ -20112,7 +20112,8 @@ studioKeys=function(e){
  }
  if(el?.id==='entry'&&key==='Enter'&&!e.shiftKey&&!e.altKey){hit();q('.send').click()}
  if(key==='Escape'){
-  if(X.locate){hit();X.locate=false;renderInspector()}
+  if(el?.id==='entry'){hit();el.blur();q('#composer').classList.remove('editing')}
+  else if(X.locate){hit();X.locate=false;renderInspector()}
   else if(el?.id==='find'){hit();q('[data-do=tree-search]').click()}
   else if(X.tool){hit();closeTool()}
   else if(X.subtle){hit();toggle('subtle',false)}

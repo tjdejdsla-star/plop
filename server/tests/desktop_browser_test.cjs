@@ -86,6 +86,18 @@ async function test(){
   await controls.waitFor();
   const expanded=await l('#composer').boundingBox();
   assert(expanded.height>compact.height);
+  const folderControl=l('#working-folder button');
+  assert.equal(await folderControl.textContent(),'');
+  assert.match(await folderControl.getAttribute('aria-label'),/작업 폴더 · 자동/);
+  assert(await l('#working-folder button svg').isVisible());
+  const symbol=await controls.locator('svg.sup-i path').getAttribute('d');
+  assert(symbol.includes('Zm'));
+  assert.equal(await controls.locator('svg.sup-i').evaluate(e=>getComputedStyle(e).stroke),'none');
+  assert.match(await l('#pulse .mine').evaluate(e=>getComputedStyle(e).backgroundColor),/^rgb\(255, (218, 66|214, 10)\)$/);
+  await page.keyboard.press('Escape');
+  assert(!await folderControl.isVisible()&&!await controls.isVisible());
+  await editor.click();
+  console.log('PASS gold My Turn, icon-only folder, bolt shield and empty field collapse');
   await doIt('request-mode');
   const popup=await l('.sheet').boundingBox();
   assert(popup.y+popup.height<=expanded.y+1&&expanded.y-popup.y-popup.height<18);
@@ -107,6 +119,7 @@ async function test(){
   assert.match(await l('.sheet').innerText(),/이번 요청에 Super/);
   await doIt('mode-back');await l('[data-level=read]').click();
   assert.equal(await l('#request-mode').textContent(),'읽기 전용');
+  assert.equal(await controls.locator('svg.sup-i path').getAttribute('d'),symbol);
   await thread(1);assert.equal(await l('#request-mode').textContent(),'Auto');
   await doIt('project','#tabs');await doIt('send');
   const picker=page.locator('.folder-picker');
@@ -147,7 +160,8 @@ async function test(){
   assert.deepEqual(parts[0].folder,{path:'/Users/test/개발/별빛',stamp:'0-0',refs:[{path:'/Users/test/자료/공연',stamp:'0-2'}]});
   assert.deepEqual(parts[1].folder,parts[0].folder);
   assert.equal(await l('#request-mode').textContent(),'Basic');
-  assert.equal(await l('#working-folder').textContent(),'폴더');
+  assert.equal(await l('#working-folder').textContent(),'');
+  assert.match(await folderControl.getAttribute('title'),/자동/);
   assert.equal(parts.length,2);assert.equal(parts[0].rid,parts[1].rid);
   assert.deepEqual(parts[0].targets.map(t=>[t.id,t.instruction]),[[1,'첫 작업'],[2,'다른 작업']]);
   assert.equal(await l('#entry').inputValue(),'');
