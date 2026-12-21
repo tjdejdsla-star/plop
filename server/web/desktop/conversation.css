@@ -180,18 +180,19 @@
  .inputActions #scope .select>svg:first-child{display:none}
 }
 @container pane (width < 552px){.inputActions [data-do=expand-entry]{display:none}}
-@container pane (width < 425px){.inputActions .select>svg:last-child{display:none}}
+@container pane (width < 425px){.inputActions .select>svg:last-child:not(:only-child){display:none}}
 
 #request-mode{display:flex;flex:none}
 #request-mode:empty{display:none}
 #request-mode .select{font-size:12.5px;gap:5px;padding-inline:7px}
 #request-mode .strong{color:var(--ink);background:color-mix(in srgb,#edaa23 17%,transparent)}
-#request-mode .strong svg{stroke:#d69112}
-#request-mode svg,#working-folder svg{width:15.5px;height:15.5px}
+#request-mode .strong .sup-i{color:#d69112}
+#request-mode svg{width:15.5px;height:15.5px}
+#working-folder svg{width:14px;height:14px;stroke-width:2}
+#working-folder .select:not(.chosen){min-width:30px;justify-content:center}
 @container pane (width < 700px){
  #scope{max-width:30%}
  #engine .aiName{max-width:71px}
- #working-folder .select:not(.chosen)>span{display:none}
  #working-folder .chosen>span{display:block;max-width:61px}
  #working-folder .select,#request-mode .select{padding-inline:5px}
 }

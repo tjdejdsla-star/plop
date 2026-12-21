@@ -213,7 +213,8 @@ studioKeys=function(e){
  }
  if(el?.id==='entry'&&key==='Enter'&&!e.shiftKey&&!e.altKey){hit();q('.send').click()}
  if(key==='Escape'){
-  if(X.locate){hit();X.locate=false;renderInspector()}
+  if(el?.id==='entry'){hit();el.blur();q('#composer').classList.remove('editing')}
+  else if(X.locate){hit();X.locate=false;renderInspector()}
   else if(el?.id==='find'){hit();q('[data-do=tree-search]').click()}
   else if(X.tool){hit();closeTool()}
   else if(X.subtle){hit();toggle('subtle',false)}

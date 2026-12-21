@@ -298,7 +298,7 @@ function permissionPicker(){
  const local=['localhost','127.0.0.1','[::1]'].includes(location.hostname);
  const row=level=>{
   const name=level==='base'?'기본값 · '+modeName(inherited):modeName(level);
-  return btn('mode-choose',name,`<span class="grow">${esc(name)}</span>${choice===level?ic('check'):''}`,
+  return btn('mode-choose',name,`<span class="grow">${esc(name)}</span>${level==='super'?SUPI:''}${choice===level?ic('check'):''}`,
    'option mode-option',{level},' aria-pressed="'+(choice===level)+'"')
  };
  const title='이번 요청'+(d.targets.length?' · '+d.targets.length+'개 스레드':'');
@@ -322,5 +322,5 @@ function reviewOptions(d){
  return `<div class="mode-review">
    <p>${ic('deskFolder')} ${esc(folder?.short||folder?.path||(folder?.none?'폴더 지정 안 함':'폴더 자동 찾기'))}</p>
    ${(folder?.refs||[]).map(x=>'<p>참고 · '+esc(x.short||x.path)+'</p>').join('')}
-   <p>${ic('requestShield')} ${esc(modeName(requestLevel(d)))} · ${d.perm?'이번 요청만':'기본값'}</p></div>`
+   <p>${SUPI} ${esc(modeName(requestLevel(d)))} · ${d.perm?'이번 요청만':'기본값'}</p></div>`
 }

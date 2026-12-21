@@ -185,9 +185,9 @@ function renderControls(){
  q('#composer').classList.toggle('has-draft',!!(d.text||d.files.length||n||d.perm||loc));
  const mode=requestLevel(d),strong=mode==='super'||mode==='mixed-super';
  setHtml('#request-mode',X.index.permission?btn('request-mode','권한 방식 · '+modeName(mode)+(d.perm?' · 이번 요청만':' · 기본값'),
-  ic(strong?'superShield':'requestShield')+'<span>'+esc(modeName(mode))+'</span>',
+  SUPI+'<span>'+esc(modeName(mode))+'</span>',
   'select'+(d.perm?' chosen':'')+(strong?' strong':''),{},busy?' disabled':''):'');
- setHtml('#working-folder',X.index.workfolders?btn('work-folders',loc?(loc.short||plopFolders.short(loc))+(loc.refs?.length?' · 참고 '+loc.refs.length+'개':''):'작업 폴더 · 자동',ic('deskFolder')+'<span class="truncate">'+esc(loc?plopFolders.short(loc):'폴더')+'</span>','select'+(loc?' chosen':'')):'');
+ setHtml('#working-folder',X.index.workfolders?btn('work-folders',loc?(loc.short||plopFolders.short(loc))+(loc.refs?.length?' · 참고 '+loc.refs.length+'개':''):'작업 폴더 · 자동',ic('deskFolder')+(loc?'<span class="truncate">'+esc(plopFolders.short(loc))+'</span>':''),'select'+(loc?' chosen':'')):'');
  setHtml('#attached',d.files.map((f,i)=>`<span>${ic('doc')}<span class="truncate">${esc(f.file.name)}</span>${icon('remove-file',f.file.name+' 첨부 해제','x',{i})}</span>`).join(''));
  const send=q('.send');
  send.disabled=busy||!(d.text.trim()||d.files.length||n&&d.targets.every(t=>t.instruction?.trim()));
