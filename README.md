@@ -39,9 +39,8 @@ running on your own Mac, turns that line into projects, threads and steps, picks
 the right AI and effort for each step, runs them, and comes back with a short
 answer in plain language. You only step in when something needs you.
 
-> **Status: preview.** plop has been in daily use for months, and the public
-> release is being prepared now. Items marked *coming* below are being built.
-> See [Public release](#public-release).
+> [Download plop for Mac](https://plop.sungdong.app/) · [iPhone and iPad on the App Store](https://apps.apple.com/app/id6840802721)
+> See [Public release](#public-release) for the current Mac preview.
 
 ## What it does
 
@@ -105,14 +104,16 @@ phone and the other apps are windows into it. More in
 
 ## Install
 
-> A preview build is on [Releases](../../releases): Apple silicon Macs, macOS 13 or later.
+> [Mac Preview 7](https://github.com/tjdejdsla-star/plop/releases/tag/v1.17.0-preview.7) requires an Apple silicon Mac running macOS 13 or later.
 
 1. Download `plop-<version>.dmg` from [Releases](../../releases). It is signed and
    notarized by Apple.
 2. Open it and run **plop 설치** (the installer). plop starts now and every time you log in, and opens in your browser at `http://127.0.0.1:8787`.
 3. plop looks for the AI tools on your Mac and shows which ones are ready.
-4. Optional: pair your phone or another computer by scanning the QR code shown on the
-   Mac. No account, no sign-in. *(iPhone app: TestFlight preview)*
+4. On macOS 26 or later, you can also drag **plop.app** to Applications.
+5. To pair an iPhone or iPad, [get the app](https://apps.apple.com/app/id6840802721) and scan the QR code on your Mac.
+
+To update, run **plop 설치** and select **Update**. If you also use the Mac app, quit it and replace **plop.app** in Applications.
 
 To remove plop, open the same disk image and choose **Remove**.
 
@@ -153,11 +154,11 @@ installed and signed in to yourself; it does not resell or share any account.
 The work to make plop usable by anyone, tracked in the open:
 
 - [x] Remove every setting that only fits the original author's Mac
-- [x] Pair with a QR code, no account (Mac side; the iPhone app follows)
+- [x] Pair with a QR code without a separate account
 - [x] End-to-end encrypted relay, plus direct connection on the same Wi-Fi (Mac side)
 - [ ] Language picker that follows the device (English and Korean first)
 - [x] Signed and notarized Mac installer on Releases (preview)
-- [ ] iPhone app on TestFlight, then the App Store
+- [x] [iPhone and iPad app on the App Store](https://apps.apple.com/app/id6840802721)
 
 ## Repository layout
 

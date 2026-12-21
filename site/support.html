@@ -81,34 +81,36 @@ footer .sp{flex:1}
 <main><div class="wrap">
 <div data-l="ko">
 <p class="lb">지원</p>
-<h1>도움이 필요하세요?</h1>
-<p class="date">처음 연결하는 법과 자주 묻는 것을 모았어요.</p>
+<h1>설치와 연결</h1>
 
 <h2>필요한 것</h2>
 <ul>
-<li><b>plop Mac 판</b>: 켜 두는 Mac 에 설치해요(Apple 칩, macOS 13 이상). 무료이고 <a href="https://github.com/tjdejdsla-star/plop/releases">GitHub 릴리스</a>에서 받아요.</li>
-<li><b>AI 도구 하나 이상</b>: Mac 에 Claude Code, Codex, Antigravity(agy) 같은 도구나 로컬 모델이 있어야 해요.</li>
-<li><b>plop 아이폰 앱(선택)</b>: 밖에서도 한 줄을 보내고 결과를 확인할 때 써요. Mac 만으로도 브라우저(<code>http://127.0.0.1:8787</code>)에서 바로 쓸 수 있어요.</li>
+<li><b><a href="https://github.com/tjdejdsla-star/plop/releases/download/v1.17.0-preview.7/plop-1.17.0-preview.7.dmg">Mac용 다운로드</a></b> · Apple 칩 Mac에서 웹은 macOS 13 이상, Mac 앱은 macOS 26 이상이 필요합니다.</li>
+<li><b>AI 도구</b> · Mac에 Claude Code, Codex, Antigravity 또는 로컬 모델을 설치하세요.</li>
+<li><b><a href="https://apps.apple.com/app/id6840802721">iPhone 및 iPad 앱</a></b> · iOS 26 또는 iPadOS 26 이상에서 사용할 수 있습니다.</li>
 </ul>
 
 <h2>처음 연결하기</h2>
 <ol class="steps">
-<li><b>Mac 판 설치</b>내려받은 파일을 열고 "plop 설치"를 실행해요. 설치가 끝나면 Mac 브라우저에서 바로 시작할 수 있어요.</li>
-<li><b>QR 찍기(선택)</b>아이폰과 연결하려면 Mac 의 plop 이 보여 주는 QR 을 아이폰 앱으로 찍어요. 계정은 필요 없고, QR 은 10분 동안 한 번만 쓸 수 있어요.</li>
-<li><b>한 줄 보내기</b>생각나는 것을 한 줄 써서 보내요. 나머지는 plop 이 알아서 해요.</li>
+<li><b>Mac에 설치</b>다운로드한 파일을 열고 ‘plop 설치’를 실행하세요. 브라우저에서 <code>http://127.0.0.1:8787</code>이 열립니다.</li>
+<li><b>Mac 앱 추가</b>macOS 26 이상에서는 plop.app을 응용 프로그램 폴더에 복사해 사용할 수도 있습니다.</li>
+<li><b>iPhone 또는 iPad 연결</b>앱에서 Mac의 QR 코드를 스캔하세요. 코드는 10분 동안 한 번만 쓸 수 있습니다.</li>
 </ol>
 
-<h2>자주 묻는 것</h2>
-<h3>아이폰이 연결되지 않아요</h3>
-<p>Mac 이 켜져 있고 잠들지 않았는지, plop 이 실행 중인지 확인해 주세요. QR 은 10분이 지나면 만료되니 Mac 에서 새 QR 을 띄워 다시 찍어요. 집 밖에서는 중계를 거치므로 아이폰과 Mac 둘 다 인터넷에 이어져 있어야 해요. 그래도 안 되면 앱 설정에서 "연결 끊기"를 한 뒤 다시 짝을 지어 주세요.</p>
-<h3>AI 가 보이지 않아요</h3>
-<p>plop 은 내 Mac 에 설치된 AI 도구(Claude Code, Codex, Antigravity)를 찾아 써요. 도구를 하나 이상 설치하고 로그인해 주세요. plop 설정의 <b>AI 연결</b>에서 바로 다시 찾거나 plop 을 다시 켜면 즉시 인식돼요(켜 둔 채로는 한 시간 안에 자동 탐색).</p>
+<h2>업데이트</h2>
+<p>‘plop 설치’를 열고 ‘새 판으로 바꾸기’를 선택하세요. 설정과 기록은 유지됩니다. Mac 앱도 쓴다면 앱을 종료한 뒤 응용 프로그램 폴더의 plop.app을 새 파일로 교체하세요.</p>
+
+<h2>자주 묻는 질문</h2>
+<h3>iPhone이나 iPad가 연결되지 않아요</h3>
+<p>Mac에서 plop이 실행 중인지 확인하고 새 QR 코드를 스캔하세요. 밖에서 연결하려면 Mac이 깨어 있어야 하고 두 기기 모두 인터넷에 연결돼 있어야 합니다.</p>
+<h3>AI가 보이지 않아요</h3>
+<p>Mac에 사용할 도구를 설치하고 로그인한 뒤 plop 설정의 <b>AI 연결</b>에서 다시 검색하세요.</p>
 <h3>알림이 오지 않아요</h3>
-<p>아이폰 설정 > 알림 > plop 에서 알림 허용이 켜져 있는지 확인해 주세요.</p>
-<h3>연결을 끊고 자료를 지우고 싶어요</h3>
-<p>아이폰 앱 설정에서 "연결 끊기"를 누르면 짝과 알림 토큰이 지워져요. Mac 의 자료는 설치 도구의 "지우기"로 지울 수 있어요. 자세한 내용은 <a href="privacy">개인정보처리방침</a>에 있어요.</p>
-<h3>돈이 드나요</h3>
-<p>plop 은 무료이고 MIT 라이선스 오픈소스예요. AI 도구는 내가 이미 쓰는 구독이나 로컬 모델을 그대로 써요.</p>
+<p>iPhone 또는 iPad의 설정 → 알림 → plop에서 ‘알림 허용’을 켜세요.</p>
+<h3>연결을 끊거나 자료를 지우려면 어떻게 하나요?</h3>
+<p>앱 설정에서 ‘연결 끊기’를 누르면 기기 연결 정보와 알림 토큰이 삭제됩니다. Mac에 저장된 자료는 ‘plop 설치’를 열고 ‘지우기’를 선택해 삭제할 수 있습니다. <a href="privacy">개인정보처리방침</a></p>
+<h3>비용이 드나요?</h3>
+<p>plop은 무료입니다. 사용하는 AI 서비스에 따라 구독료나 사용료가 별도로 발생할 수 있습니다.</p>
 
 <h2>문의</h2>
 <div class="card"><p>메일: <a href="mailto:upload0616@gmail.com">upload0616@gmail.com</a><br>버그와 제안: <a href="https://github.com/tjdejdsla-star/plop/issues">GitHub Issues</a><br>보안 문제는 공개 이슈 대신 <a href="https://github.com/tjdejdsla-star/plop/security">비공개 신고</a>로 알려 주세요.</p></div>
@@ -116,34 +118,36 @@ footer .sp{flex:1}
 </div>
 <div data-l="en">
 <p class="lb">Support</p>
-<h1>Need a hand?</h1>
-<p class="date">How to connect for the first time, and answers to common questions.</p>
+<h1>Installation and pairing</h1>
 
 <h2>What you need</h2>
 <ul>
-<li><b>plop for Mac</b> on a Mac that stays on (Apple silicon, macOS 13 or later). It is free, from GitHub Releases.</li>
-<li><b>At least one AI tool</b> on that Mac, such as Claude Code, Codex, Antigravity (<code>agy</code>), or a local model.</li>
-<li><b>The plop iPhone app (optional)</b>, to send a line from anywhere and check the result. You can also use plop right away in your Mac browser at <code>http://127.0.0.1:8787</code>.</li>
+<li><b><a href="https://github.com/tjdejdsla-star/plop/releases/download/v1.17.0-preview.7/plop-1.17.0-preview.7.dmg">Get plop for Mac</a></b> · Apple silicon, macOS 13 or later for the web interface, macOS 26 or later for the Mac app.</li>
+<li><b>AI tools</b> · Install Claude Code, Codex, Antigravity or a local model on your Mac.</li>
+<li><b><a href="https://apps.apple.com/app/id6840802721">iPhone and iPad app</a></b> · Requires iOS 26 or iPadOS 26 or later.</li>
 </ul>
 
 <h2>Connect for the first time</h2>
 <ol class="steps">
-<li><b>Install plop on your Mac</b>Open the download and run the plop installer. Once finished, plop opens in your Mac browser.</li>
-<li><b>Scan the QR code (optional)</b>To connect your iPhone, scan the QR code shown by plop on your Mac. No account is needed. The code works once, for ten minutes.</li>
-<li><b>Send a line</b>Write whatever is on your mind and send it. plop does the rest.</li>
+<li><b>Install plop on your Mac</b>Open the disk image and run “plop 설치”. Your browser opens at <code>http://127.0.0.1:8787</code>.</li>
+<li><b>Add the Mac app</b>On macOS 26 or later, you can also drag plop.app into Applications.</li>
+<li><b>Connect an iPhone or iPad</b>Use the app to scan the QR code on your Mac. The code works once and expires after ten minutes.</li>
 </ol>
 
+<h2>Updates</h2>
+<p>Run “plop 설치” and choose Update to keep your settings and history. If you also use the Mac app, quit it and replace plop.app in Applications.</p>
+
 <h2>Common questions</h2>
-<h3>My iPhone will not connect</h3>
-<p>Check that the Mac is on and awake, and that plop is running. A QR code expires after ten minutes, so show a new one on the Mac and scan again. Away from home the connection goes through the relay, so both the iPhone and the Mac need internet access. If it still fails, choose Disconnect in the app's Settings and pair again.</p>
-<h3>No AI shows up</h3>
-<p>plop finds and uses the AI tools installed on your Mac (Claude Code, Codex, Antigravity). Install and sign in to at least one, then rescan from <b>Settings &gt; AI connection</b> or restart plop to detect it immediately (otherwise plop rescans automatically within an hour).</p>
-<h3>I get no notifications</h3>
-<p>In iOS Settings, open Notifications, then plop, and check that Allow Notifications is on.</p>
-<h3>How do I disconnect and delete my data?</h3>
-<p>Choose Disconnect in the iPhone app's Settings to delete the pairing and the notification token. Data on the Mac can be deleted with the installer's Remove option. The <a href="privacy">privacy policy</a> has the details.</p>
-<h3>Does it cost anything?</h3>
-<p>plop is free and open source under the MIT license. It uses the AI subscriptions you already have, or local models.</p>
+<h3>My iPhone or iPad won’t connect</h3>
+<p>Make sure plop is running on your Mac and scan a new QR code. For remote access, keep the Mac awake and both devices online.</p>
+<h3>I can’t find my AI tool</h3>
+<p>Install the tool and sign in on your Mac. In plop, open <b>Settings → AI connection</b> and scan again.</p>
+<h3>I don’t get notifications</h3>
+<p>On your iPhone or iPad, open Settings → Notifications → plop and turn on Allow Notifications.</p>
+<h3>How do I disconnect or delete my data?</h3>
+<p>In the app’s settings, choose Disconnect to remove the pairing and notification token. To delete local data, run the installer on your Mac and choose Remove. See the <a href="privacy">privacy policy</a>.</p>
+<h3>How much does it cost?</h3>
+<p>plop is free. Your AI service may charge a subscription or usage fees.</p>
 
 <h2>Contact</h2>
 <div class="card"><p>Email: <a href="mailto:upload0616@gmail.com">upload0616@gmail.com</a><br>Bugs and ideas: <a href="https://github.com/tjdejdsla-star/plop/issues">GitHub Issues</a><br>For security problems, please use <a href="https://github.com/tjdejdsla-star/plop/security">private reporting</a> instead of a public issue.</p></div>
