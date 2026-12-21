@@ -1,0 +1,287 @@
+const roomEvents=()=>asList(X.room?.items);
+const timeline=()=>asList(X.log?.items);
+async function readConversation(fresh=false){
+ const key=currentKey(),seq=++X.contentSeq;
+ contentRequest?.abort();contentRequest=new AbortController();
+ try{
+  const data=X.thread?await jget('/threads/'+X.thread,contentRequest.signal):
+   X.project?await jget(roomPath(X.project)+'/room?desktop=1&limit='+X.limit,contentRequest.signal):null;
+  if(key!==currentKey()||seq!==X.contentSeq||!X.on)return;
+  if(data&&!Array.isArray(data.items))throw Error('room');
+  if(X.thread){
+   X.log=data;
+   if(fresh&&item(X.thread)?.phase==='new'&&!doc.hidden){
+    const id=X.thread;
+    nbPost('/threads/'+id+'/seen').then(r=>{if(r?.ok)schedule()})
+   }
+  }else X.room=data;
+  X.loadError=''
+ }catch(e){
+  if(e.name==='AbortError'||seq!==X.contentSeq)return;
+  X.loadError='대화 불러오기 실패'
+ }
+ if(seq===X.contentSeq){X.loading=false; renderConversation(fresh)}
+}
+function myLine(text,at){
+ if(!text)return '';
+ return `<div class="message user"><div title="${hm(at)}">${esc(text)}</div></div>`
+}
+function plopLine(text,at,waiting=false,a='',model=''){
+ if(!text&&!waiting)return '';
+ const detail=[a&&(AIN[aiK(a)]||a),model,hm(at)].filter(Boolean).join(' · ');
+ const answer=text?`<div class="answer">${esc(text)}</div>`:'';
+ const state=waiting?mark(typeof waiting==='string'?waiting:'run'):'';
+ return `<div class="message response"${detail?` title="${esc(detail)}"`:''}>${answer}${state}</div>`
+}
+function workRows(lines,entry=0,results=[]){
+ const mapped=lines.map((l,i)=>{
+  const r=results.find(r=>r.line===l.id)||{}, t=item(l.id),title=t?.title||l.title;
+  const phase=t&&(!r.job||r.job===t.job)?t.phase:statusOf(r.status||l.state);
+  const hint=r.text||(r.status==='failed'?'실패':r.status==='canceled'?'취소됨':t?.sub)||r.request||'';
+  return `<div class="work-row">${btn('thread',title+' 대화 열기',`${agent(r.engine||t?.engine)}<span class="grow"><b class="truncate">${t?displayName(t):esc(title)}</b>${hint?`<span class="truncate muted">${esc(hint)}</span>`:''}</span>${mark(phase)}`,'work', {id:l.id,focus:'work'+entry+'-'+i})}
+    ${icon('look',title+' 옆에서 보기','side',{id:l.id,job:r.job||t?.job||0},X.job&&(r.job||t?.job)===X.job?'chosen':'')}</div>`
+ }).join('');
+ const back=results.filter(r=>r.text).length;
+ const actions=entry&&results.length>0?`<div class="receipt">${btn('receipt','요청 #'+entry+' 세부 내용',`요청 #${entry} <span>${back} / ${lines.length}</span>${ic('fwd')}`,'text',{entry})}
+  <div class="grow"></div>${back?textBtn('combine','결과 모아 묻기','',{entry}):''}</div>`:'';
+ return mapped?`<div class="worklist">${mapped}${actions}</div>`:''
+}
+function roomBody(){
+ const events=roomEvents(),inGroups=new Set(events.filter(v=>v.k==='sent').flatMap(v=>asList(v.results).map(r=>r.job)));
+ let body='';
+ for(const e of events){
+  if(e.k==='me')body+=myLine(e.text,e.at);
+  if(e.k==='reply')body+=plopLine(e.text,e.at,e.wait);
+  if(e.k==='sent')body+=workRows(asList(e.lines),e.entry,asList(e.results));
+  if(e.k==='done'&&!inGroups.has(e.job)){
+   body+=btn('look',(e.title||'결과')+' 옆에서 보기',`${mark(e.ok?'done':'wait')}<span class="grow"><b>${esc(e.title)}</b> <time>${hm(e.at)}</time><span>${esc(e.text||(!e.ok?'작업 중단':'완료'))}</span></span>${ic('side')}`,'event-result',{job:e.job,id:e.line})
+  }
+ }
+ return (X.room?.more&&X.limit<200?textBtn('earlier','이전 내용 보기','earlier'):'')+body
+}
+function generalBody(){
+ return asList(D.talk).map(m=>{
+  if(m.role==='me')return myLine(m.text||m.att,m.at);
+  return plopLine(m.text,m.at,m.done===false&&!m.failed,m.ai,m.model)+(m.failed?'<p class="error">답변 중단</p>':'')
+ }).join('')
+}
+function threadBody(){
+ let prior='',body='';
+ for(const r of timeline()){
+  if(r.relocated?.thread){
+   body+=textBtn('thread',(r.relocated.title||'이동한 스레드')+' 열기','relay',{id:r.relocated.thread});
+   continue
+  }
+  if(r.kind==='talk'){
+   if(r.who==='me'){body+=myLine(r.text,r.at);prior=r.text}
+   else{body+=plopLine(r.text,r.at,r.done===false&&!r.failed,r.ai,r.model);prior=''}
+   if(r.failed)body+='<p class="error">답변 중단</p>'
+  }
+  if(r.kind==='job'){
+   if(r.ask&&r.ask!==prior)body+=myLine(r.ask,r.at);prior='';
+   const busy=['planning','running'].includes(r.status);
+   body+=plopLine(r.summary||r.now||r.title,r.at,busy?'run':r.status==='queued'?'wait':'',r.ai,r.model);
+   const steps=asList(r.plan).length?asList(r.plan):asList(r.steps);
+   body+=`<div class="job-steps">${steps.length?`<details data-detail="job${r.id}"><summary>진행 기록 <small>${steps.length}</small></summary>
+    ${steps.map(v=>`<p>${mark(v.s==='doing'?'run':v.s)}${esc(v.t||v.text||v.title||(typeof v==='string'?v:''))}</p>`).join('')}</details>`:''}
+    ${btn('look','검토 창에서 보기',ic('side')+(busy?'진행 보기':'결과 보기'),'text',{job:r.id,id:X.thread})}
+    ${textBtn('details','세부 내용','',{job:r.id})}</div>`
+  }
+ }
+ return body
+}
+function renderConversation(fresh=false){
+ const container=q('#log'),inner=q('#messages'),k=currentKey(),r=rowsHere(),t=item(X.thread);
+ const anchor=!fresh&&saveAnchor(),fold=qa('details[open]',inner).map(el=>el.dataset.detail);
+ const head=`<div class="chathead"><div class="grow">
+   <div class="headline"><h1>${esc(currentTitle())}</h1>${t?mark(t.phase):`<small>${r.length}개 스레드</small>`}</div>
+   <div class="headsub">${t?agent(t.engine)+esc(t.model||'')+`<span class="truncate">${esc(t.sub||'')}</span>`:summary(r)}</div></div>
+   ${X.project?btn('project-note','프로젝트 메모',ic('note')+'<span>프로젝트 메모</span>','text'):''}</div>`;
+ let body=X.thread?threadBody():X.project?roomBody():generalBody();
+ if(X.loadError)body+=empty(X.loadError,'',textBtn('reload','다시 불러오기'));
+ else if(X.loading)body=loadable();
+ else if(!X.project&&!X.thread&&!body){
+  body=`<h2>${r.some(t=>t.phase==='me')?'확인할 일':'최근 대화'}</h2>`+workRows((r.some(t=>t.phase==='me')?r.filter(t=>t.phase==='me'):r).slice(0,10));
+  if(!r.length)body=textBtn('new-project','새 프로젝트','primary')
+ }else if(!body){
+  body=!t&&r.length?workRows(r.slice(0,12)):t?'':textBtn('new','새 스레드','primary')
+ }
+ if(setHtml(inner,head+body)){
+  for(const a of qa('.answer',inner)){const v=a.textContent;try{mdInto(a,v)}catch{a.textContent=v}}
+  for(const el of qa('details',inner))if(fold.includes(el.dataset.detail))el.open=true;
+  restoreAnchor(anchor||X.positions.get(k));
+  if(fresh)inner.classList.remove('enter');
+  if(fresh&&!X.loading){void inner.offsetWidth;inner.classList.add('enter')}
+ }
+ renderDecision();renderActivity();followEnd()
+}
+function saveAnchor(){
+ const scroll=q('#log'), top=scroll.getBoundingClientRect().top;
+ const nodes=[...q('#messages').children],idx=nodes.findIndex(el=>el.getBoundingClientRect().bottom>top);
+ return {bottom:scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop<56,y:scroll.scrollTop,
+  len: nodes.length,idx,dy:idx<0?0:nodes[idx].getBoundingClientRect().top-top}
+}
+function rememberPosition(){if(!X.loading&&!X.loadError)X.positions.set(currentKey(),saveAnchor())}
+function restoreAnchor(pos){
+ const scroll=q('#log'),nodes=q('#messages').children;
+ if(!pos||pos.bottom)scroll.scrollTop=scroll.scrollHeight;
+ else if(nodes[pos.idx]&&pos.len===nodes.length)scroll.scrollTop+=nodes[pos.idx].getBoundingClientRect().top-scroll.getBoundingClientRect().top-pos.dy;
+ else scroll.scrollTop=pos.y
+}
+function followEnd(){const el=q('#log');q('.jump').hidden=el.scrollHeight-el.scrollTop-el.clientHeight<72}
+function renderActivity(){
+ const events=X.thread?timeline().map(r=>({id:X.thread,title:currentTitle(),at:r.at,text:r.summary||r.text||r.title,job:r.kind==='job'?r.id:0})):
+  roomEvents().filter(r=>['step','done','start','ask'].includes(r.k)).map(r=>({id:r.line,title:r.title,at:r.at,text:r.text||r.what||(r.k==='start'?'시작':''),job:r.job}));
+ const data=(events.length?events:rowsHere().map(t=>({id:t.id,job:t.job,at:t.updated,title:t.title,text:t.sub||t.model})).sort((a,b)=>a.at-b.at)).slice(-3).reverse();
+ setHtml('#activity',`<div class="mini-tabs">${textBtn('history','최근 활동')}${textBtn('terminal','터미널')}<div class="grow"></div>${icon('activity','최근 활동 닫기','x')}</div>${data.map(e=>btn('look',e.title||'자세히 보기',
+  `<time>${hm(e.at)}</time>${agent(item(e.id)?.engine,true)}<span class="truncate">${esc(e.title)}</span><span class="truncate muted">${esc(e.text)}</span>`,'activity-row',{id:e.id,job:e.job||0})).join('')||'<p class="muted">활동 없음</p>'}`)
+}
+const decisionKey=(t,a)=>JSON.stringify([t.id,t.need?.ref,t.need?.text,a]);
+function renderDecision(){
+ const active=rowsHere().filter(r=>r.phase==='me'),t=active.find(t=>t.job===X.job)||active[0];
+ if(!t){setHtml('#decision','');return}
+ const n=t.need||{},acts=asList(n.acts),compact=acts.length&&acts.length<=3&&!n.clash&&!asList(n.show).length&&!n.where&&!n.note&&!acts.some(a=>a.phone||a.place==='more'||a.sub||a.open&&a.open!=='compose');
+ const choices=compact?acts.map((a,i)=>btn('decide',a.label,esc(a.label),'text '+(!i?'primary':'soft'),
+  {key:decisionKey(t,a),i,id:t.id},X.decisions.has(t.id)?'disabled':'')).join(''):textBtn('decision-details','확인하기','primary',{id:t.id});
+ setHtml('#decision',`<div class="question-title">${mark('me')}내 차례 ${btn('thread',t.title,agent(t.engine,true)+`<span class="truncate">${displayName(t)}</span>`+ic('fwd'),'text',{id:t.id})}
+ <div class="grow"></div>${active.length>1?textBtn('inbox','+'+(active.length-1)+'개'):''}</div>
+ <div class="question"><b>${esc(n.text||t.sub||'확인 필요')}</b><div class="answers">${choices}</div></div>`)
+}
+async function decide(d){
+ const t=item(d.id),a=t?.need?.acts?.[+d.i];
+ if(!a||decisionKey(t,a)!==d.key){message('요청이 변경됨 · 다시 확인하세요');schedule();return}
+ if(a.open==='compose'){visit(t.project,t.id);q('#entry').focus();return}
+ if(!a.call?.path?.startsWith('/')||a.call.path.startsWith('//')){detailThread(t.id);return}
+ if(X.decisions.has(t.id))return;
+ const key=t.need.ref||'',id=Number(/^ask:(\d+)$/.exec(key)?.[1]);
+ if(id&&(askPending.has(id)||decisionReceipts.has(id))){message('처리 중');schedule();return}
+ X.decisions.add(t.id);if(id)askPending.add(id);
+ renderDecision();
+ try{
+  await post(a.call.path,a.call.body||{},18000);
+  if(id)finishAsks([id]);message('답변 전송됨')
+ }catch(e){
+  if(e.status===409&&id)finishAsks([id]);
+  message(e.status===409?'이미 처리된 요청':failure(e,'처리 여부 확인 필요'))
+ }finally{
+  X.decisions.delete(t.id);if(id)askPending.delete(id);
+  ibLoad(true);cardsLoad(true);await refresh();renderDecision()
+ }
+}
+function loadDraft(){
+ const d=draft(),el=q('#entry');el.value=d.text;el.placeholder=X.thread?'답장':X.project?X.project+'에 메시지':'메시지 입력';
+ fitInput();renderControls()
+}
+function fitInput(){
+ const el=q('#entry');el.style.height='auto';el.style.height=Math.min(innerHeight*.24,el.scrollHeight+1)+'px'
+}
+function renderControls(){
+ const d=draft(),key=currentKey(),busy=X.pending.has(key),n=d.targets.length;
+ let label=X.thread&&!d.whole?'이 스레드':X.project?'프로젝트 전체':'plop';
+ if(n)label=n===1?item(d.targets[0].id)?.title||d.targets[0].title||'스레드 1개':n+'개 스레드';
+ setHtml('#scope',btn('scope',label+' · 보낼 곳',ic('room')+`<span class="truncate">${esc(label)}</span>`+ic('chev'),'select'+(n||X.thread&&d.whole?' chosen':'')));
+ setHtml('#engine',btn('engine','맡길 AI 선택',agent(d.engine)+ic('chev'),'select'));
+ const loc=d.folder;
+ q('#composer').classList.toggle('has-draft',!!(d.text||d.files.length||n||d.perm||loc));
+ const mode=requestLevel(d),strong=mode==='super'||mode==='mixed-super';
+ setHtml('#request-mode',X.index.permission?btn('request-mode','권한 방식 · '+modeName(mode)+(d.perm?' · 이번 요청만':' · 기본값'),
+  ic(strong?'superShield':'requestShield')+'<span>'+esc(modeName(mode))+'</span>',
+  'select'+(d.perm?' chosen':'')+(strong?' strong':''),{},busy?' disabled':''):'');
+ setHtml('#working-folder',X.index.workfolders?btn('work-folders',loc?(loc.short||plopFolders.short(loc))+(loc.refs?.length?' · 참고 '+loc.refs.length+'개':''):'작업 폴더 · 자동',ic('deskFolder')+'<span class="truncate">'+esc(loc?plopFolders.short(loc):'폴더')+'</span>','select'+(loc?' chosen':'')):'');
+ setHtml('#attached',d.files.map((f,i)=>`<span>${ic('doc')}<span class="truncate">${esc(f.file.name)}</span>${icon('remove-file',f.file.name+' 첨부 해제','x',{i})}</span>`).join(''));
+ const send=q('.send');
+ send.disabled=busy||!(d.text.trim()||d.files.length||n&&d.targets.every(t=>t.instruction?.trim()));
+ send.title=send.ariaLabel=busy?'전송 중':n?n+'개 스레드에 보내기':'보내기';
+ setHtml(send,busy?mark('run'):ic('up'))
+}
+function addText(s,top=false){
+ const d=draft(),el=q('#entry');d.text=(top?[s,d.text]:[d.text,s]).filter(Boolean).join('\n');
+ el.value=d.text;fitInput();renderControls();el.focus();el.setSelectionRange(el.value.length,el.value.length)
+}
+function addFiles(list){
+ const d=draft(),files=[...list],bytes=files.concat(d.files.map(x=>x.file)).reduce((n,f)=>n+f.size,0);
+ if(files.length+d.files.length>10||bytes>72*1024*1024){message('한 번에 최대 10개 · 총 72MB');return}
+ if(files.some(f=>!f.size||f.size>(/^video\//.test(f.type)?70:20)*1024*1024)){message('빈 파일 제외 · 파일당 20MB, 영상 70MB 이내');return}
+ d.files.push(...files.map(file=>({file,id:rid()})));renderControls()
+}
+async function serialized(f){
+ const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(reader.error);
+  reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(f)});
+ return {type:f.type,name:f.name,data}
+}
+function submissionData(d,p,id){
+ const active=d.targets.length>0;
+ const payload={text:d.text.trim()||(d.files.length?'붙인 파일을 확인해 주세요.':'')};
+ if(d.engine)payload.engine=d.engine;
+ if(d.perm)payload.perm=d.perm;
+ if(active)payload.targets=d.targets.map(t=>({...t,engine:t.engine||d.engine||''}));
+ else if(id&&!d.whole)payload.thread=id;
+ else if(p)payload.room=p;
+ return {path:active?roomPath(p)+'/assign':'/capture',payload}
+}
+async function sendRequest(){
+ const d=draft(),key=currentKey(),p=X.project,id=X.thread;
+ if(X.pending.has(key))return;
+ if(!d.text.trim()&&!d.files.length&&(!d.targets.length||!d.targets.every(t=>t.instruction.trim()))){q('#entry').focus();return}
+ if(d.targets.some(t=>t.id&&item(t.id)?.project!==p)){
+  message('스레드 변경됨 · 보낼 곳 확인');return
+ }
+ const {path,payload}=submissionData(d,p,id),files=d.files.slice(),text=d.text,targets=d.targets;
+ const folder=d.folder,mode=d.perm;
+ if((mode&&!X.index.permission)||(folder&&!X.index.workfolders)){
+  message('요청 설정 확인 실패 · Mac 재연결 필요');return
+ }
+ const sig=JSON.stringify([path,payload,files.map(f=>f.id),plopFolders.encode(folder)]);
+ if(d.retry?.sig!==sig)d.retry={sig,rid:rid()};
+ payload.rid=d.retry.rid;
+ X.pending.add(key);renderControls();
+ try{
+  if(X.index.workfolders){
+   const existing=d.retry.folder;
+   const selected=existing||await plopFolders.request(plopFolders.where(p,payload.thread,payload.text),folder,()=>key===currentKey()&&!X.popup,q('#composer'));
+   if(selected===undefined)return;
+   if(sig!==JSON.stringify([path,submissionData(d,p,id).payload,d.files.map(f=>f.id),plopFolders.encode(d.folder)])){
+    if(key===currentKey())message('초안 변경됨 · 다시 보내세요');
+    return
+   }
+   if(selected){
+    d.retry.folder=selected;payload.folder=plopFolders.encode(selected);
+    // Keep an automatic match only with this exact request. A changed draft resolves afresh.
+   }
+  }
+  if(files.length)payload.files=await Promise.all(files.map(f=>serialized(f.file)));
+  const reply=await post(path,payload,files.length?90000:26000);
+  const ok=payload.targets?reply?.ok===true&&reply.entry&&reply.parts?.length===payload.targets.length:
+   Array.isArray(reply?.parts)||reply?.talk?.id||reply?.ok===true;
+  if(!ok)throw Error('receipt');
+  if(d.text===text)d.text='';
+  d.files=d.files.filter(f=>!files.includes(f));
+  if(d.targets===targets){d.targets=[];d.whole=false}
+  if(d.folder===folder)d.folder=null;
+  if(d.perm===mode)delete d.perm;
+  d.retry=null;
+  const parts=asList(reply.parts);
+  if(reply.folder?.path||payload.targets)message((reply.folder?.path?reply.folder.path.split('/').pop()+' · ':'')+(payload.targets?parts.length+'개 스레드에 전송':'전송됨'));
+  if(key===currentKey()){loadDraft();q('#entry').focus();X.positions.delete(key)}
+  await refresh(true);
+  if(key===currentKey()){
+   if(id&&(payload.targets||payload.room)&&!d.text&&!d.files.length&&!d.targets.length)visit(p);
+   if(payload.targets&&parts.length){
+    for(const part of parts)if(part.thread&&!X.tabs.includes(part.thread))X.tabs.push(part.thread);
+    write('tabs',X.tabs.slice(-48));renderTabs();
+    if(!X.pin)chooseJob(parts[0].id,true,parts[0].thread)
+   }
+   q('#log').scrollTop=q('#log').scrollHeight
+  }
+ }catch(e){
+  message(failure(e,'전송 확인 실패 · 같은 요청으로 재시도 가능'));
+  schedule()
+ }finally{X.pending.delete(key);if(key===currentKey())renderControls()}
+}
+function combine(entry){
+ if(!X.project||X.thread)return;
+ if(draft().targets.length){
+  message('작성 중인 스레드 요청 있음 · 보낼 곳 확인');return
+ }
+ addText('요청 #'+entry+' 결과를 모아 완료한 내용과 남은 쟁점을 정리해 줘.')
+}

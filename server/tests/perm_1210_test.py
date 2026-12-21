@@ -78,14 +78,15 @@ check("오토: 안전선은 비밀 파일을 거절", P.every_stop("secret", "Re
 check("오토: 검토 AI 가 볼 것", all(review.wants(c, "x", {}) for c in ("install", "send", "outbox", "press", "unclear", "hub")) and not review.wants("command", "x", {}))
 save({"level": "super"})
 po = P.policy()
-check("슈퍼모드: 모두 허용", all(v == "allow" for v in po.values()))
-check("슈퍼모드: 안전선 없음", P.every_stop("secret", "Read", {"file_path": "/x/.env"}) is None and P.every_stop_text("임시 폴더를 지워도 될까요") is None)
-check("슈퍼모드: Claude 끄기도 허용", P.mode("lifeline") == "allow")
+check("슈퍼모드: 일상 작업 허용, 중요한 일 확인", all(po[v] == "allow" for v in ("command", "read_out", "write_work", "write_out", "install", "press", "hub")) and all(po[v] == "ask" for v in ("secret", "servers", "system", "send", "delete")))
+check("슈퍼모드: 자동 거절 대신 별도 확인", P.every_stop("secret", "Read", {"file_path": "/x/.env"}) is None and P.every_stop_text("임시 폴더를 지워도 될까요") is None)
+check("슈퍼모드: 키 보관소와 연결 보호", P.mode("lifeline") == P.mode("keybox") == "block")
 save({"level": "auto"})
 check("오토로 내리면 Claude 끄기는 다시 금지", P.mode("lifeline") == "block")
 os.environ["HUB_SUPER"] = "0"
 save({"level": "super"})
 check("HUB_SUPER=0 이면 슈퍼모드라도 사본·기록 쪽은 꺼짐", not M.ultra())
+check("서버에서 Super를 끄면 요청도 기본 권한을 넘지 않음", M.effective({"perm_level":"super"}) == "basic" and M.of_job(1, c={"perm_jobs":{"1":"super"}})[0]=="basic")
 os.environ.pop("HUB_SUPER")
 save({"level": "basic"})
 

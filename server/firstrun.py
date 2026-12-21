@@ -225,9 +225,10 @@ def _no_ai(ai):
 
 
 def get(store):
+    import workfolders
     rec = _rec(store)
     ai = _ai()
-    out = {"done_at": rec.get("done_at"), "ai": ai, "folders": folders(), "perm": _perm(),
+    out = {"done_at": rec.get("done_at"), "ai": ai, "storage": workfolders.public_home(), "folders": folders(), "perm": _perm(),
            "notify": {"asked": bool(rec.get("notify_asked"))}, "awake": _awake_on(), "view": _view()}
     if rec.get("notify_asked") and rec.get("notify_allowed") is not None:
         out["notify"]["allowed"] = bool(rec["notify_allowed"])

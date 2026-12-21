@@ -246,6 +246,12 @@ def _project_of_job(store, jid):
 STORE = {"s": None}
 
 
+def _selected(store, jid):
+    import workfolders
+    value = workfolders.for_job(store, store.job(jid))
+    return value.get("path") if value else None
+
+
 def env_for(req):
     """engines 가 AI 를 띄울 때 더할 환경: 그 일 프로젝트의 env(비밀 아닌 값)."""
     try:
@@ -254,6 +260,9 @@ def env_for(req):
         if not jid or st is None:
             return {}
         name = _project_of_job(st, jid)
+        selected = _selected(st, jid)
+        if selected and (not name or selected not in all_dirs(name)):
+            return {}
         env = _rules(name).get("env") if name else None
         return {str(k): str(v) for k, v in (env or {}).items() if ENV_NAME.match(str(k)) and not SECRET_NAME.search(str(k))}
     except Exception:
@@ -266,6 +275,11 @@ def job_note(store, jid):
         return ""
     r = _rules(name)
     dirs = all_dirs(name)
+    selected = _selected(store, jid)
+    if selected:
+        if selected not in dirs:
+            return ""
+        dirs = []
     parts = []
     if len(dirs) > 1:
         parts.append("[이 프로젝트의 폴더들] " + " · ".join(dirs) + " (여러 저장소를 함께 쓰는 프로젝트다. 고칠 곳에 맞는 폴더를 고른다.)")

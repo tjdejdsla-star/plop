@@ -349,6 +349,13 @@ def install(srv):
         if h.command != 'HEAD':
             h.wfile.write(content)
 
+    def access(h, qs):
+        _local(h, srv.Bad)
+        try:
+            return dict(mac.status(), pid=os.getpid())
+        except (ValueError, OSError, AttributeError):
+            raise srv.Bad(503, 'Mac에서 권한 상태를 확인하지 못했어요.')
+
     def state(h, qs):
         _local(h, srv.Bad)
         result = {'mac': {}, 'google': {}, 'paused': [k for k in google.SCOPE if google.paused(k)]}
@@ -393,4 +400,5 @@ def install(srv):
 
     srv.ROUTES[:0] = [(r'/internal/direct', 'GET', page), (r'/internal/direct/panel\.js', 'GET', page),
                       (r'/internal/direct/state', 'GET', state),
+                      (r'/internal/direct/access', 'GET', access),
                       (r'/internal/direct', 'POST', update)]

@@ -46,6 +46,15 @@ def version():
     return m.group(1) if m else "0"
 
 
+def distribution_version(base, tag):
+    """Use the release tag in the updater and disk image, keeping Apple's bundle version numeric."""
+    if not tag or tag == "v" + base:
+        return base
+    if not re.fullmatch(r"v" + re.escape(base) + r"-preview\.\d+", tag):
+        raise ValueError("Release tag doesn't match server version: " + tag)
+    return tag[1:]
+
+
 def copy_tree(src, dst):
     n = 0
     for root, dirs, files in os.walk(src):
@@ -278,6 +287,7 @@ def main():
     ap.add_argument("--cask-repo")
     a = ap.parse_args()
     ver = version()
+    release_ver = distribution_version(ver, os.environ.get("PLOP_RELEASE_TAG"))
     top = os.path.join(os.path.abspath(a.out), "plop-" + ver)
     if os.path.exists(top):
         shutil.move(top, top + ".old-%d" % os.getpid())   # 지우지 않고 옆으로
@@ -304,7 +314,7 @@ def main():
             m = _re.search(r"\(([A-Z0-9]{10})\)", identity())
             team = m.group(1) if m else ""
         with open(os.path.join(app, "release.json"), "w", encoding="utf-8") as f:
-            json.dump({"repo": repo, "version": ver, "team": team}, f, ensure_ascii=False)
+            json.dump({"repo": repo, "version": release_ver, "team": team}, f, ensure_ascii=False)
     if a.app:
         sign = identity()
         print("서명: %s" % sign)
@@ -329,14 +339,14 @@ def main():
                 run(["/usr/bin/ditto", "-c", "-k", "--keepParent", mac_app, z])
                 print("Mac 앱 공증 통과: %s" % notarize(z, staple=mac_app))
                 shutil.move(z, os.path.join(os.path.dirname(top), ".mac-notarize-%d.zip" % os.getpid()))
-        dmg = make_dmg(top, ver, sign, mac_app)
+        dmg = make_dmg(top, release_ver, sign, mac_app)
         print("dmg: %s" % dmg)
         if a.notarize:
             print("dmg 공증 통과: %s" % notarize(dmg))
         try:   # dist60-1211 Homebrew 꾸러미 글
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
             import cask
-            print("Homebrew: %s" % cask.write(dmg, ver, os.path.dirname(dmg), a.cask_repo, app=bool(mac_app)))
+            print("Homebrew: %s" % cask.write(dmg, release_ver, os.path.dirname(dmg), a.cask_repo, app=bool(mac_app)))
         except Exception as e:
             print("Homebrew 글을 못 만들었어요: %s" % type(e).__name__)
         for k, (rc, msg) in gatekeeper(dmg).items():

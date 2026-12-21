@@ -106,7 +106,7 @@ function offDraw(){
   const dark=doc.querySelector('.phone')?.dataset.c==='k';
   el.classList.toggle('k',dark);
   d?.classList.toggle('k',dark);
-  const label=navigator.onLine===false?'오프라인':'연결 대기 중';
+  const label=navigator.onLine===false?'오프라인':(OFF.why&&OFF.why!=='back'&&OFF.why!=='unknown'&&OFFW[OFF.why])?OFFW[OFF.why][0]:'연결 대기 중';   // 잠자기·꺼짐·plop 멈춤을 줄 자체에서 바로 구분
   const sig=JSON.stringify([label,!!OFF.busy,OFF.why,OFF.log]);
   if(el._sig!==sig){
     el._sig=sig;

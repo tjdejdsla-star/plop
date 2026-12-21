@@ -13,8 +13,9 @@ const answers={'/state':state,'/inbox':{me:[],new:threads.slice(0,1),count:0},'/
 const wk=process.env.WK;
 const browser=wk?await webkit.launch({executablePath:wk,headless:true}):await chromium.launch({executablePath:process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,args:['--no-first-run','--disable-background-networking']});
 try{
-for(const scenario of (process.env.SCENARIO||'drawer,files').split(','))
+for(const scenario of (process.env.SCENARIO||'drawer,files,folder').split(','))
 for(const width of (process.env.WIDTHS||'390,768,1440,320,980,1920').split(',').map(Number)){
+ if(scenario==='folder'&&width>900)continue;
  const dark=width===980||width===768;
  const page=await browser.newPage({reducedMotion:width===320?'reduce':'no-preference',colorScheme:dark?'dark':'light',viewport:{width,height:width===320?568:width===768?550:width===844?390:860},hasTouch:width<901,isMobile:width<901,serviceWorkers:'block'}); page.setDefaultTimeout(9500);
  const errors=[], hits=[], writes=[]; const uploads=[]; let rejectOnce=true;
@@ -31,6 +32,12 @@ for(const width of (process.env.WIDTHS||'390,768,1440,320,980,1920').split(',').
    const k=u.pathname;hits.push(k);
    if(k==='/i18n.js'||k==='/fonts/pretendard-variable.woff2')return r.fulfill({path:(process.env.PLOP_WEB||__dirname+'/../web')+k});
    if(r.request().method()==='POST') writes.push(k);
+   if(scenario==='folder'){
+     if(k==='/health')return r.fulfill({json:{features:{workfolders:1}}});
+     if(k==='/permissions')return r.fulfill({json:{level:'basic',levels:['basic','auto','super','manual'].map(id=>({id,label:id}))}});
+     if(k==='/workfolders')return r.fulfill({json:{state:'pick',alias:'Apricot',items:[{name:'Apricot',path:'/home/example/Apricot',stamp:'1-2',short:'~/Apricot'}],home:{short:'~/plop'}}});
+     rejectOnce=false;
+   }
    if(k==='/capture'){uploads.push(r.request().postDataJSON());
      if(rejectOnce){rejectOnce=false;return r.fulfill({status:400,json:{error:'검증용 전송 오류'}});}
      return r.fulfill({json:{ok:true}})}
@@ -72,13 +79,62 @@ for(const width of (process.env.WIDTHS||'390,768,1440,320,980,1920').split(',').
    return composer;
  };
  const waitFor=async n=>page.waitForTimeout(n);
- if(scenario==='drawer'){
- const surface=$('.app');
  const keyboard=async n=>page.evaluate(n=>{
    const v=visualViewport;
    Object.defineProperty(v,'height',{value:innerHeight-n,configurable:true});
    v.dispatchEvent(new Event('resize'));
  },n);
+ if(scenario==='folder'){
+   const input=page.locator('#ta'),perm=page.locator('#wdLv'),picker=page.locator('dialog.folder-picker[open]');
+   const msg='Apricot 첫 화면을 고쳐줘';
+   const folder=page.locator('#composer .quick-folder'),dock=page.locator('#composer');
+   await perm.waitFor({state:'attached'});
+   const initial=await dock.boundingBox();
+   assert(!await perm.isVisible()&&!await folder.isVisible());
+   await input.fill(msg);await perm.waitFor();await waitFor(290);
+   const active=await dock.boundingBox(),left=await folder.boundingBox(),right=await perm.boundingBox();
+   assert(active.height>=initial.height+35&&left.x<active.x+68&&right.x>left.x+left.width);
+   assert(Math.abs(left.y-right.y)<3);
+   const kb=width===320?244:width===390?310:width===844?155:203;
+   await keyboard(kb);
+   const longer='가\n'.repeat(6)+msg;
+   await input.fill(longer);
+   await waitFor(520);
+   const expanded=await dock.boundingBox(),end=page.viewportSize().height-kb;
+   assert(expanded.y>=0&&expanded.y+expanded.height<=end+1);
+   await folder.click();
+   const row=picker.locator('#fp-list button').first();
+   await row.waitFor();
+   await waitFor(340);
+   const panel=await picker.boundingBox(),option=await row.boundingBox(),footer=await picker.locator('footer').boundingBox();
+   assert(panel.y>=0&&panel.y+panel.height<=end+1&&Math.abs(panel.x-expanded.x)<2);
+   assert(option.y+Math.min(44,option.height)<=footer.y+1,JSON.stringify({width,option,footer}));
+   await picker.locator('[data-act=close]').click();
+   assert.equal(await input.inputValue(),longer);
+   await input.fill(msg);
+   await waitFor(300);
+   await perm.click();
+   await page.locator('#wd .ctx button').filter({hasText:/^Auto$/}).click();
+   await page.locator('#send').click();
+   await picker.waitFor();
+   await shot('cancel');
+   assert.equal(uploads.length,0);
+   await picker.locator('[data-act=close]').click();
+   assert.equal(await input.inputValue(),msg);
+   assert(await input.evaluate(t=>t.ownerDocument.activeElement===t));
+   assert.equal(await perm.innerText(),'Auto');
+   await page.locator('#send').click();
+   await picker.locator('[data-act=pick]').click();
+   await picker.locator('[data-act=ok]').click();
+   await waitFor(600);
+   assert.equal(uploads.length,1);
+   assert.equal(uploads[0].folder.stamp,'1-2');
+   assert.equal(uploads[0].perm,'auto');
+   assert.equal(writes.filter(k=>k==='/workfolders').length,3);
+   await keyboard(0);
+   assert.equal(await perm.textContent(),'Basic');
+ }else if(scenario==='drawer'){
+ const surface=$('.app');
  const shows=async(el,kb=0)=>{
    const r=await el.boundingBox(), bottom=page.viewportSize().height-kb;
    assert(r && r.x>=0 && r.y>=0 && r.x+r.width<=width+1 && r.y+r.height<=bottom+1,JSON.stringify({r,bottom}));

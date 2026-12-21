@@ -7,12 +7,13 @@ import flow
 
 PREFIX = "workbench:draft:"
 VISIBLE = "state!='hidden' AND archived_at IS NULL"
-ORDER = {"me": 0, "run": 1, "new": 2, "apply": 3, "done": 4, "later": 5}
+ORDER = {"me": 0, "run": 1, "new": 2, "apply": 3, "done": 4, "later": 5, "wait": 3}
 
 
-def snapshot(store):
+def snapshot(store, desktop=False):
     box = flow.inbox(store, full=False)
     phases = {row["id"]: (key, row) for key in ("me", "new", "later") for row in box.get(key, [])}
+    running = {entry["id"]: entry.get("now", "") for entry in box.get("running", [])}
     fix = flow.appfix_all(store)
     jobs = {}
     # 한 대화에 여러 일이 있으면 진행 중을 먼저, 그 안에서 최신 한 건을 고른다.
@@ -23,7 +24,7 @@ def snapshot(store):
         ORDER BY j.id DESC"""):
         tid = job["thread"]
         waiting = (fix.get(str(job["id"])) or {}).get("state") == "wait"
-        priority = 2 if job["status"] in flow.ACTIVE else int(waiting)
+        priority = 3 if job["status"] in ("running", "planning") else 2 if job["status"] in flow.ACTIVE else int(waiting)
         if tid not in jobs or priority > jobs[tid][0]:
             jobs[tid] = (priority, job)
     runs = {}
@@ -36,17 +37,22 @@ def snapshot(store):
                              WHERE job_id IN ({marks}) AND kind IN ('work','followup','mission','quick','talk')
                              ORDER BY started DESC,id DESC""", batch):
             runs.setdefault(r["job_id"], r)
-    drafts = {k: json.loads(v) for k, v in store.q("SELECT k,v FROM kv WHERE k LIKE ?", (PREFIX + "%",))}
+    drafts = {} if desktop else {k: json.loads(v) for k, v in store.q("SELECT k,v FROM kv WHERE k LIKE ?", (PREFIX + "%",))}
     rows = []
-    for t in store.q("SELECT id,project,title,pinned,updated FROM threads WHERE " + VISIBLE):
+    visible = VISIBLE
+    if "deleted_at" in {r[1] for r in store.q("PRAGMA table_info(threads)")}:
+        visible += " AND deleted_at IS NULL"
+    for t in store.q("SELECT id,project,title,pinned,updated FROM threads WHERE " + visible):
         tid = t["id"]
         priority, j = jobs.get(tid, (0, None))
-        phase, detail = phases.get(tid, ({2: "run", 1: "apply", 0: "done"}[priority], {}))
+        phase, detail = phases.get(tid, ({3: "run", 2: "run", 1: "apply", 0: "done"}[priority], {}))
         sub = detail.get("sub") or ""
         if phase == "apply":
             sub = flow.appfix_status(fix.get(str(j["id"])) or {})
         elif phase == "run":
             sub = {"queued": "시작을 기다려요", "planning": "계획을 세우고 있어요"}.get(j["status"], "")
+            if desktop and j["status"] == "running":
+                sub = running.get(tid) or ""
         saved = drafts.get(PREFIX + str(tid), {})
         engine = model = ""
         if j and j["status"] not in ("queued", "planning"):
@@ -67,8 +73,24 @@ def snapshot(store):
                          phase=phase, sub=flow.plain(sub, 100), updated=updated,
                          pinned=bool(t["pinned"]), engine=engine, model=model,
                          draft=saved.get("text", ""), rev=saved.get("rev", 0)))
+        if phase == "run" and j["status"] == "queued":
+            # Older workbench filters include queued requests in the run group.
+            # Preserve that API while distinguishing work awaiting a worker.
+            if desktop:
+                rows[-1]["phase"] = "wait"
+            else:
+                rows[-1]["queued"] = True
+        if desktop:
+            # Index only. Drafts remain on their explicit read/write path.
+            row = rows[-1]
+            row.pop("draft")
+            row.pop("rev")
+            row.update(job=j["id"] if j else None, need=detail.get("need"))
     rows.sort(key=lambda t: (not t["pinned"], ORDER[t["phase"]], -t["updated"], -t["id"]))
-    return {"version": 1, "items": rows}
+    out = {"version": 1, "items": rows}
+    if desktop:
+        out["turnCount"] = box["count"]
+    return out
 
 
 def save(store, tid, data, bad):

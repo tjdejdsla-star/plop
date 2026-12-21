@@ -90,10 +90,43 @@ check("worker 의 예전 판정 읽기가 그대로 읽는다", ok is False and 
 v = verify.parse(t)
 check("verify.parse 도 같은 판정 + 기준별 결과", v["ok"] is False and len(v["checks"]) == 3 and v["checks"][2]["result"] == "확인 못 함" and v["shot"] == "/tmp/x.png", v)
 v2 = verify.parse(verify.rebuild("", dict(so, checks=so["checks"][:1] + so["checks"][2:])))
-check("확인 못 함만 있으면 통과", v2["ok"] is True, v2)
+check("확인 못 함이 남으면 전체 통과하지 않는다", v2["ok"] is None and not verify.stamp(v2), v2)
 tl = verify.tail(v, "Claude Sonnet")
 check("일 결과 끝에 붙는 줄은 요약:/파일: 을 쓰지 않는다", "\n요약" not in tl and "\n파일" not in tl and "검토 확인: 안 됨 · 단추가 보인다 (찍어 보니" in tl and "/tmp/x.png" not in tl and "못 한 것: 직접 돌려 본 검토에서" in tl, tl)
-check("통과면 요약 끝에 ' · 직접 돌려 본 검토 통과'", verify.stamp(v2) == " · 직접 돌려 본 검토 통과" and verify.stamp(v2, 1).endswith("반영함") and verify.stamp(v) == "")
+v_ok = verify.parse(verify.rebuild("", dict(so, checks=so["checks"][:1])))
+check("통과면 요약 끝에 ' · 직접 돌려 본 검토 통과'", verify.stamp(v_ok) == " · 직접 돌려 본 검토 통과" and verify.stamp(v_ok, 1).endswith("반영함") and verify.stamp(v) == "")
+
+# 필수 기준 누락·빈 근거·중복·틀/글 경로를 같은 판정으로 막는다.
+required = ["저장에 성공한다", "다시 열어도 남는다"]
+full = [{"criterion": required[0], "result": "통과", "how": "저장 시험에서 성공 응답을 확인"},
+        {"criterion": required[1], "result": "통과", "how": "다시 연 글과 저장한 글이 같음"}]
+cases = [
+    ("필수 기준 누락", full[:1]),
+    ("전부 누락", []),
+    ("빈 근거", [full[0], dict(full[1], how="   ")]),
+    ("대신 적은 빈 표시", [full[0], dict(full[1], how="-")]),
+    ("확인 못 함 포함", [full[0], dict(full[1], result="확인 못 함", how="실제 기기 없음")]),
+    ("다른 기준으로 바꿈", [full[0], dict(full[1], criterion="창이 다시 보인다")]),
+    ("같은 기준 중복", full + [full[0]]),
+    ("알 수 없는 상태", [full[0], dict(full[1], result="아마 통과")]),
+]
+import kit
+for label, rows in cases:
+    data = dict(checks=rows, verdict="통과", fixes=[], summary="모두 통과했어요.", shot="")
+    for mode, text in [("틀", verify.rebuild("", data)), ("일반 검토 틀", kit.rebuild("review", "", data)),
+                       ("글", "\n".join("확인: {result} | {criterion} | {how}".format(**c) for c in rows) + "\n판정: 통과")]:
+        got = verify.settle(verify.parse(text, required))
+        check(label + " · " + mode, got["ok"] is None and not verify.stamp(got) and "직접 돌려 봄 · 통과" not in verify.tail(got, "검토 AI"), got)
+        check(label + " · " + mode + " · 필수 항목 보존", all(any(c["criterion"] == x for c in got["checks"]) for x in required), got)
+check("판정 한 줄만으로는 통과하지 않는다", verify.parse("판정: 통과")["ok"] is None)
+check("조건 없는 옛 일도 근거가 있으면 통과", verify.parse(verify.rebuild("", dict(checks=full, verdict="통과")))["ok"] is True)
+check("조건의 순서와 공백 차이는 허용", verify.parse(verify.rebuild("", dict(checks=[dict(full[1], criterion="다시  열어도 남는다"), full[0]], verdict="통과")), required)["ok"] is True)
+bad = verify.parse(verify.rebuild("", dict(checks=[dict(full[0], result="안 됨")], verdict="통과")), required)
+check("실패와 누락이 함께면 실패가 우선", verify.settle(bad)["ok"] is False and bad["checks"][-1]["result"] == "확인 못 함")
+text, summary = verify.finalize(verify.rebuild("", dict(checks=full[:1], verdict="통과", summary="모두 통과")), required)
+check("검토 일 저장 글과 요약도 누락을 표시", "판정: 확인 못 함" in text and "모두 통과" not in summary and required[1] in text, text)
+check("일반 프로젝트 판정도 필수 조건을 대조", worker.Worker._verdict(verify.rebuild("", dict(checks=full[:1], verdict="통과")), required)[0] is None)
+check("근거 없는 실패를 사후 통과로 올리지 않음", verify.settle(dict(ok=False, checks=[dict(full[0], how="")], notes="지적"))["ok"] is False)
 
 # ───────────────────────── 4. 샌드박스
 print("4. 검토 AI 의 샌드박스")
@@ -231,6 +264,20 @@ check("요약은 고친 결과 + ' · 직접 돌려 본 검토 반영함'", jj["
 check("결과 글에 검토 확인 줄", "검토 확인: 통과 · 단추가 보인다" in (jj["result_text"] or ""), jj["result_text"])
 rec = verify.load(D, jid)
 check("data/verify 에 두 번의 판정이 남는다", len(rec.get("rounds") or []) == 2 and rec["last"]["ok"] is True and rec["last"]["fixed"] == 1, rec)
+
+for label, review_text in [
+    ("필수 조건 누락", V_OK.replace("확인: 통과 | 단추가 보인다 | 찍어 보니 안 잘림\n", "")),
+    ("빈 확인 근거", V_OK.replace("찍어 보니 안 잘림", "")),
+    ("미확인 항목", V_OK.replace("통과 | 단추가 보인다 | 찍어 보니 안 잘림", "확인 못 함 | 단추가 보인다 | 기기 없음")),
+]:
+    missing_id = st.add_job(None, "저장 단추 고쳐줘", "저장 단추 고치기", "작업실", [{"t": "고치기", "s": "w"}], status="queued", need="code", lvl="normal")
+    verify.save_plan(D, missing_id, {"checks": ["시험 통과", "단추가 보인다"]})
+    author = FEng("fa", "작업 AI", [WORK1])
+    reviewer = FEng("claude", "검토 AI", [review_text], typ="claude_code")
+    done = run_job(missing_id, [(author, "neon")], (reviewer, "sonnet"))
+    record = verify.load(D, missing_id)
+    check(label + " · 저장된 판정과 요약에 통과 없음", record["last"]["ok"] is None and "검토 통과" not in done["summary"], record)
+    check(label + " · 결과에 미확인 표시와 자동 수정 없음", "검토 확인: 확인 못 함 · 단추가 보인다" in done["result_text"] and len(author.calls) == 1 and len(reviewer.calls) == 1, done["result_text"])
 
 jid2 = st.add_job(None, "학급 안내문 써줘", "안내문 쓰기", "작업실", [{"t": "쓰기", "s": "w"}, {"t": "확인", "s": "w"}], status="queued", need="write")
 A2 = FEng("fa", "Gemini", ["다 썼어요.\n요약: 안내문을 썼어요\n바뀐 것: 없음 → 안내문\n파일: 없음"])

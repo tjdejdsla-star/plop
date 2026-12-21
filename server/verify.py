@@ -238,7 +238,7 @@ def prompt(j, checks, result_text, author, ws=None, parent=None, kids=None, work
     if body and " ".join(body.split()) != " ".join(str(p.get("raw") or "").split()):
         out += "\n\n[plop 이 정리한 지시 - 참고용]\n" + body[:3000]
     if checks:
-        out += "\n\n[시작 전 통과 기준] (각 기준을 근거로 판정한다)\n" + "\n".join("%d. %s" % (n + 1, x) for n, x in enumerate(checks))
+        out += "\n\n[시작 전 통과 기준] (각 기준의 문구를 그대로 criterion에 옮기고, 빠짐없이 근거와 함께 판정한다)\n" + "\n".join("%d. %s" % (n + 1, x) for n, x in enumerate(checks))
     else:
         out += ("\n\n[시작 전 통과 기준] 이 예전 일에는 기준이 전달되지 않았다. 결과를 본 뒤 새 요구를 통과 조건으로 만들지 말고, "
                 "사용자가 시킨 내용과 직접 확인 가능한 증거만으로 판정한다. 확인할 근거가 없으면 통과로 추정하지 않는다.")
@@ -307,13 +307,13 @@ def _s(desc):
 SCHEMA = {
     "type": "object",
     "properties": {
-        "checks": {"type": "array", "maxItems": 6, "description": "기준마다 직접 돌려 본 결과",
+        "checks": {"type": "array", "minItems": 1, "maxItems": 6, "description": "시작 전 기준 문구를 그대로 옮긴 항목마다 확인 결과와 근거",
                    "items": {"type": "object", "properties": {
                        "criterion": _s("기준 한 줄"),
                        "result": {"type": "string", "enum": list(RESULTS), "description": "통과 · 안 됨 · 확인 못 함"},
                        "how": _s("무엇을 돌려 무엇을 봤는지 한 줄(명령·화면·시험 이름과 결과). 확인 못 함이면 까닭")},
                        "required": ["criterion", "result", "how"]}},
-        "verdict": {"type": "string", "enum": ["통과", "고칠 것 있음"], "description": "판정: 안 됨이 하나라도 있으면 고칠 것 있음"},
+        "verdict": {"type": "string", "enum": ["통과", "고칠 것 있음", "확인 못 함"], "description": "안 됨은 고칠 것 있음, 누락·근거 부족·미확인은 확인 못 함, 모두 근거와 함께 통과해야 통과"},
         "fixes": {"type": "array", "maxItems": 5, "items": {"type": "string"},
                   "description": "고칠 것: 어디서 무엇을 돌렸더니 무엇이 나왔는지 + 어떻게 고치면 되는지, 한두 문장씩. 통과면 []"},
         "summary": _s("요약: 검토 결과 한 문장, 쉬운 해요체"),
@@ -336,23 +336,25 @@ def lines(d):
     """틀 → 끝맺는 줄 (worker._verdict 가 판정·고칠 것을 그대로 읽는다)."""
     d = d if isinstance(d, dict) else {}
     out, bad = [], []
-    for c in (d.get("checks") or [])[:6]:
-        if not isinstance(c, dict) or not _one(c.get("criterion")):
-            continue
-        r = _one(c.get("result"))
-        r = r if r in RESULTS else "확인 못 함"
+    checked = assess({"ok": True, "checks": d.get("checks") or []})
+    for c in checked["checks"]:
+        r = c["result"]
         out.append("확인: %s | %s | %s" % (r, _one(c.get("criterion")), _one(c.get("how")) or "-"))
         if r == "안 됨":
             bad.append("%s (%s)" % (_one(c.get("criterion")), _one(c.get("how")) or "직접 돌려 보니 안 됨"))
     fixes = [_one(x) for x in (d.get("fixes") or []) if _one(x)]
     if bad and not fixes:
         fixes = ["기준을 넘지 못했어요: " + b for b in bad]
-    v = "고칠 것 있음" if (fixes or bad) else "통과"
+    v = "고칠 것 있음" if (fixes or bad or d.get("verdict") == "고칠 것 있음") else (
+        "통과" if checked["ok"] and d.get("verdict") == "통과" else "확인 못 함")
     out.append("판정: " + v)
-    if v != "통과":
+    if fixes:
         out.append("고칠 것:")
         out += ["%d. %s" % (i + 1, f) for i, f in enumerate(fixes[:5])]
-    out.append("요약: " + (_one(d.get("summary")) or ("직접 돌려 봤고 통과했어요." if v == "통과" else "직접 돌려 보니 고칠 것이 있어요.")))
+    summary = _one(d.get("summary"))
+    if v != "통과" and d.get("verdict") == "통과":
+        summary = "확인하지 못한 기준이 남아 있어요." if v == "확인 못 함" else "직접 돌려 보니 고칠 것이 있어요."
+    out.append("요약: " + (summary or {"통과": "직접 돌려 봤고 통과했어요.", "고칠 것 있음": "직접 돌려 보니 고칠 것이 있어요.", "확인 못 함": "확인하지 못한 기준이 남아 있어요."}[v]))
     shot = _one(d.get("shot")).strip("`'\"<> ")
     out.append("파일: " + (shot if shot and not re.match(r"^(없음|none|null|-)$", shot, re.I) else "없음"))
     return out
@@ -370,7 +372,42 @@ def rebuild(said, data):
     return (t + "\n\n" + tail) if t else tail
 
 
-def parse(text):
+def assess(v, expected=None):
+    """필수 기준과 근거를 대조한다. 미확인은 오류와 구분해 자동 고치기를 반복하지 않는다."""
+    if not v:
+        return v
+    v = dict(v)
+    required = clean(expected if expected is not None else v.get("required_checks"))
+    checks = []
+    for row in v.get("checks") or []:
+        row = row if isinstance(row, dict) else {}
+        c = {k: _one(row.get(k)) for k in ("criterion", "result", "how")}
+        if c["result"] not in RESULTS:
+            c["result"] = "확인 못 함"
+        if not c["criterion"]:
+            c.update(criterion="기준이 적히지 않음", result="확인 못 함")
+        if c["how"].casefold() in ("", "-", "—", "없음", "none", "null", "n/a"):
+            c["how"] = "확인 근거가 비어 있어요."
+            if c["result"] == "통과":
+                c["result"] = "확인 못 함"
+        checks.append(c)
+    for criterion in required:
+        found = [c for c in checks if c["criterion"] == criterion]
+        if not found:
+            checks.append({"criterion": criterion, "result": "확인 못 함", "how": "필수 기준의 확인 결과가 빠졌어요."})
+        elif len(found) > 1:
+            for c in found:
+                if c["result"] == "통과":
+                    c.update(result="확인 못 함", how="같은 필수 기준이 중복되어 판정을 확정하지 못했어요.")
+    v.update(checks=checks, required_checks=required)
+    if any(c["result"] == "안 됨" for c in checks):
+        v["ok"] = False
+    elif (not checks or any(c["result"] != "통과" for c in checks)) and v.get("ok") is True:
+        v["ok"] = None
+    return v
+
+
+def parse(text, expected=None):
     """검토 글 → {"ok": True/False/None, "notes", "checks": [{result, criterion, how}], "summary", "shot"}."""
     text = text or ""
     checks = []
@@ -381,7 +418,8 @@ def parse(text):
     vs = re.findall(r"^\s*판정\s*[:：]\s*(.+)$", text, re.M)
     ok = None
     if vs:
-        ok = "통과" in vs[-1] and not re.search(r"고칠|불통과|아님|못", vs[-1])
+        verdict = vs[-1].strip()
+        ok = True if verdict == "통과" else (False if re.search(r"고칠|불통과|아님|통과하지 못", verdict) else None)
     if any(c["result"] == "안 됨" for c in checks):
         ok = False
     notes = ""
@@ -394,7 +432,17 @@ def parse(text):
     sm = re.findall(r"^\s*요약\s*[:：]\s*(.+)$", text, re.M)
     sh = re.findall(r"^\s*파일\s*[:：]\s*(.+)$", text, re.M)
     shot = sh[-1].strip() if sh and not re.match(r"^(없음|none|-)$", sh[-1].strip(), re.I) else ""
-    return {"ok": ok, "notes": notes, "checks": checks, "summary": sm[-1].strip() if sm else "", "shot": shot}
+    return assess({"ok": ok, "notes": notes, "checks": checks, "summary": sm[-1].strip() if sm else "", "shot": shot}, expected)
+
+
+def finalize(text, expected=None):
+    """검토 일 자체의 저장 글도 필수 조건을 대조한 판정으로 맞춘다."""
+    v = parse(text, expected)
+    verdict = "통과" if v["ok"] else ("고칠 것 있음" if v["ok"] is False else "확인 못 함")
+    summary = v["summary"] if v["ok"] is True else (
+        "확인하지 못한 기준이 남아 있어요." if v["ok"] is None else "검토에서 고칠 것을 찾았어요.")
+    return rebuild(text, dict(checks=v["checks"], verdict=verdict, summary=summary, shot=v["shot"],
+                              fixes=[v["notes"]] if v["notes"] else [])), summary
 
 
 def count(v):
@@ -406,8 +454,9 @@ def tail(v, who, fixed=0):
     """일의 결과 글 끝에 붙일 줄 (요약:/파일: 같은 끝맺는 줄은 쓰지 않는다)."""
     if not v:
         return ""
+    v = assess(v)
     p, b, u = count(v)
-    head = "검토: %s 직접 돌려 봄 · %s" % (who, "통과" if v.get("ok") else ("고칠 것 남음" if v.get("ok") is False else "판정 모름"))
+    head = "검토: %s 직접 돌려 봄 · %s" % (who, "통과" if v.get("ok") else ("고칠 것 남음" if v.get("ok") is False else "확인 못 함"))
     if v.get("checks"):
         head += " (기준 %d개 중 통과 %d%s%s)" % (len(v["checks"]), p, (", 안 됨 %d" % b) if b else "", (", 확인 못 함 %d" % u) if u else "")
     if fixed:
@@ -426,6 +475,7 @@ def tail(v, who, fixed=0):
 def settle(v):
     # polish-1210 기준이 있고 모두 통과했으면 통과로 본다. 기준 밖에서 짚은 것은 고치러 돌려보내지 않고 '더 알아둘 것'으로 남긴다.
     # (예전: 기준 3개 모두 통과인데 분석 글 숫자 하나로 '고칠 것 남음' -> 고치기 되풀이, '못 한 것', 합치지 않음)
+    v = assess(v)
     if v and v.get("ok") is False and v.get("checks") and all(c.get("result") == "통과" for c in v["checks"]):
         return dict(v, ok=True, extra=v.get("notes") or "", notes="")
     return v
@@ -433,6 +483,7 @@ def settle(v):
 
 def stamp(v, fixed=0):
     """요약 끝에 붙일 말."""
+    v = assess(v)
     if not v or v.get("ok") is None:
         return ""
     if v.get("ok"):

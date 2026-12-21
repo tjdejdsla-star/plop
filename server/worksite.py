@@ -1301,7 +1301,8 @@ def install(srv):
         _tl.job = j
         _starts[int(jid)] = time.time()
         try:
-            if j and not is_fix(j) and j.get("kind") not in ("review", "quick") and j.get("need") == "code" and _site_mode(jid) != "direct":
+            import permmode
+            if j and permmode.of_job(jid, j)[0] != "read" and not is_fix(j) and j.get("kind") not in ("review", "quick") and j.get("need") == "code" and _site_mode(jid) != "direct":
                 for origin in _thread_origins(store, j):
                     try:
                         open_site(origin, jid, j.get("title") or "")
@@ -1510,6 +1511,12 @@ def buttons(jid):
 
 def _thread_origins(store, j):
     """같은 줄의 앞 일들이 쓰던 저장소(자리 기록 기준)."""
+    import workfolders
+    explicit = workfolders.for_job(store, j)
+    if explicit:
+        # Do not prepare a different, earlier repository or run a newly
+        # discovered project's setup. Open the target when editing begins.
+        return []
     try:
         import flow
         tid = flow._thread_of_job(store, j["id"])

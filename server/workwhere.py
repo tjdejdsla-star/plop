@@ -185,6 +185,11 @@ def _site_dir(jid):
 
 
 def project_dir(name):
+    if STORE["s"] is not None:
+        import workfolders
+        preferred = workfolders.remembered(STORE["s"], name)
+        if preferred:
+            return preferred
     try:
         import siteopts
         d = (siteopts.all_rules().get(name) or {}).get("dir")
@@ -213,7 +218,13 @@ def thread_dir(tid):
         jobs = flow._jobs(st, int(tid))
     except Exception:
         jobs = []
+    import workfolders
     for j in reversed(jobs):
+        selection = workfolders.for_job(st, j)
+        if selection and not selection.get("none"):
+            if not workfolders.still_here(selection):
+                raise Err(409, "작업 폴더가 바뀌었어요. 대화의 ‘폴더 찾기’에서 다시 선택해 주세요.")
+            return workfolders.start_folder(selection, None, j["id"])
         d = _site_dir(j["id"])
         if d:
             return d
@@ -244,7 +255,7 @@ def resolve(where):
     elif kind == "project" and val.strip():
         d = project_dir(val.strip())
         if not d:
-            raise Err(404, "그 프로젝트의 폴더를 아직 몰라요. 프로젝트 규칙에 dir 를 적어 주세요.")
+            raise Err(404, "그 프로젝트의 폴더를 아직 몰라요. 대화에서 ‘폴더 찾기’를 열고 이 프로젝트의 위치를 기억해 주세요.")
     elif kind == "path" and val.strip():
         d = os.path.expanduser(val.strip())
     else:

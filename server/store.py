@@ -2,6 +2,7 @@
 """플롭 상태 저장소 (SQLite). 서버를 껐다 켜도 남는다."""
 from __future__ import annotations
 import app_receipts
+import request_scope
 import oops  # c1-1210
 import codex_display
 import json, os, re, sqlite3, threading, time
@@ -560,7 +561,7 @@ class Store:
                 extra.setdefault("_att_raw", m_att.group(1))
             text, auto_att = split_talk_att(text)
             att = att or auto_att or None
-        tid = self.x("INSERT INTO talk(role,text,at,done,att,pics,extra) VALUES(?,?,?,?,?,?,?)",
+        tid = request_scope.insert(self, "talk", "INSERT INTO talk(role,text,at,done,att,pics,extra) VALUES(?,?,?,?,?,?,?)",
                      (role, text, time.time(), 1 if done else 0, att, pics, json.dumps(extra, ensure_ascii=False) if extra else None))
         return tid
 
@@ -739,7 +740,7 @@ class Store:
 
     # ---- 글 받기
     def add_entry(self, text, src):
-        return self.x("INSERT INTO entries(text,src,created) VALUES(?,?,?)", (text, src, time.time()))
+        return request_scope.insert(self, "entry", "INSERT INTO entries(text,src,created) VALUES(?,?,?)", (text, src, time.time()))
 
     def entry(self, eid):
         r = self.q("SELECT * FROM entries WHERE id=?", (eid,))
@@ -1255,7 +1256,7 @@ class Store:
         # 플롭-246: 잠금화면·아이폰 푸시에는 명령 원문(what) 대신 쉬운 말(say)만 쓴다
         say = (more or {}).get("say") if isinstance(more, dict) else None
         # Keep recipients, mail bodies and draft text inside the plop review card.
-        text = title if kind in ("플롭 직접 전송", "플롭 본문 변경") else ((line + "\n" + what) if line else what)
+        text = title if kind in ("플롭 직접 전송", "플롭 본문 변경", "중요한 작업") else ((line + "\n" + what) if line else what)
         self.notify("ask", title, text, {"id": aid, "kind": kind, "from": frm, "level": 1, "mac": bool(mac),
                                                                           "open": "ask:%d" % aid, "nid": "ask-%d" % aid, "say": say or ""})
         return aid

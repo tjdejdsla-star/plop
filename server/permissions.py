@@ -1618,7 +1618,7 @@ EVERY_READ_TOOLS = ("Read", "Glob", "Grep", "LS", "NotebookRead")
 
 def every_stop(cat, tool_name, tool_input, level=None):
     """모두 맡기기로 묻지 않고 지나갈 요청이 안전선에 걸리면 AI 에게 줄 말(거절), 아니면 None.
-    비밀 파일이 얽힌 것은 늘, 운영 서버 폴더는 읽기만 하는 것이 아니면 거절한다. Super 는 안전선이 없다(perm-1210)."""
+    비밀 파일이 얽힌 것은 늘, 운영 서버 폴더는 읽기만 하는 것이 아니면 거절한다. Super 는 super_check 에서 확인한다."""
     if (level or _pm().effective()) == "super":
         return None
     if cat == "secret":
@@ -1762,15 +1762,16 @@ def policy(stored=False, level=None):
         out["tools"] = "block"
         out["servers"] = "block" if out["servers"] == "block" else "allow"
         out["read_out"] = "block" if out["read_out"] == "block" else "allow"   # 보기만은 일하는 자리 밖도 읽기는 묻지 않음
-    if lv == "super":   # Super: 무엇이든 (금지로 둔 것까지)
+    if lv == "super":
+        import super_check
         for k in list(out):
-            out[k] = "allow"
+            out[k] = "ask" if k in super_check.CONFIRM else "allow"
     return out
 
 
 def mode(cat):
     if cat in ("lifeline", "keybox"):
-        return "allow" if _pm().effective() == "super" else "block"  # 설정과 상관없이 막는다 (Super 만 연다, perm-1210)
+        return "block"
     return policy().get(cat, "ask")
 
 

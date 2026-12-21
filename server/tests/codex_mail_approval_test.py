@@ -118,9 +118,12 @@ class Mail(unittest.TestCase):
         self.plugins.side_effect = OSError()
         self.assertIn("plugins", self.run_cli(lean=False))
 
-    def test_outside_cap_and_existing_permission(self):
+    def test_super_confirms_external_delivery_and_honors_outside_cap(self):
         self.settings.update(perm_level="super")
-        self.assertFalse(any("approval_mode" in a for a in self.run_cli()))
+        self.assertIn('apps._default.default_tools_approval_mode="prompt"', self.run_cli())
+        self.assertEqual(codex._transfer_mode(7, "outbox"), "ask")
+        self.assertEqual(codex._transfer_mode(7, "send"), "ask")
+        self.assertEqual(codex._transfer_mode(7, "tools"), "allow")
         with patch("permmode.LOOKUP", return_value={"src": "webhook"}):
             self.assertIn('apps._default.default_tools_approval_mode="prompt"', self.run_cli())
 

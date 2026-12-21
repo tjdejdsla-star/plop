@@ -1,0 +1,224 @@
+.strip,#tabs,.thread-tab,.headline,.chathead,.work-row,.receipt,.job-steps,
+.question-title,.question,.answers,.inputActions,.mini-tabs,#inspect-bar,#inspect-footer{display:flex;align-items:center;min-width:0}
+.strip{height:var(--strip);flex:none;padding:0 11px;gap:4px;border-bottom:1px solid var(--line)}
+#tabs{overflow-x:auto;scrollbar-width:none;gap:1px;overscroll-behavior:contain}
+.thread-tab{border-radius:8px;padding-right:3px;flex:0 1 auto;min-width:68px;position:relative}
+.tab{min-height:31px;gap:8px;color:var(--mute);padding:0 11px;font-size:13px;font-weight:505;flex:none}
+.tab svg{width:15px;height:15px}
+.tab.chosen,.thread-tab.chosen .tab{color:var(--ink);font-weight:620}
+.thread-tab .tab{flex:0 1 auto;max-width:155px;padding-right:5px;justify-content:flex-start}
+.thread-tab .tab .aiName i{height:6.5px;width:6.5px}
+.thread-tab .icon{position:absolute;right:3px;width:20px;min-height:20px;height:20px;visibility:hidden;background:var(--bubble)}
+.thread-tab .icon svg{width:13px;height:13px}
+.thread-tab:is(:hover,:focus-within) .icon{visibility:visible}
+.thread-tab:is(:hover,:focus-within) .tab{mask-image:linear-gradient(to right,#000 calc(100% - 30px),transparent calc(100% - 15px))}
+#reading{flex:1;position:relative;min-height:0}
+#log{height:100%;overflow:auto;overscroll-behavior:contain;overflow-anchor:none}
+#messages,#dock{width:100%;max-width:910px;margin-inline:auto;padding-inline:var(--gutter)}
+#messages{padding-top:clamp(20px,3.2vh,32px);padding-bottom:22px}
+#messages.enter,.library-list{animation:arrive .25s var(--curve)}
+.chathead{align-items:flex-start;gap:15px;margin-bottom:25px}
+.chathead .text{margin-right:-6px}
+.headline{gap:13px}
+.headline h1{user-select:text;-webkit-user-select:text}
+.headline small{font-size:13px;white-space:nowrap}
+.headsub{margin-top:9px;color:var(--mute);font-size:12.5px}
+.headsub:empty{display:none}
+.chathead .text{font-size:12px}
+#messages>h2{font-size:16px;margin-block:30px 14px}
+.message{font-size:15px;line-height:1.73;letter-spacing:-.016em;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.message+.message,.worklist+.message,.event-result+.message,.job-steps+.message{margin-top:25px}
+.user{display:flex;justify-content:flex-end}
+.user>div{max-width:85%;white-space:pre-wrap;line-height:1.64;background:var(--bubble);padding:12px 18px;border-radius:19px 19px 5px 19px}
+.message.response{text-align:left}
+.response>.state{display:flex;width:fit-content;min-height:14px}
+.response>.answer+.state{margin-top:7px}
+.answer,.report,.editor,.block,.source,.diff,.terminal pre,[data-plain]{user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
+.md{font-size:inherit;line-height:inherit;color:inherit;overflow-wrap:anywhere}
+.md :is(p,ul,ol,blockquote,h1,h2,h3,h4){margin:0 0 .9em}
+.md :last-child{margin-bottom:0}
+.md :is(h1,h2,h3,h4){font-size:1.08em;margin-top:1.1em;font-weight:650}
+.md :first-child{margin-top:0}
+.md pre,.md-tw,.md-code,.md-flow{max-width:100%;overflow:auto;background:var(--inset);border-radius:10px}
+.md pre{font:13px/1.7 var(--mono);padding:13px}
+.md a{display:inline;padding:0;text-decoration:underline;white-space:normal}
+.md :is(ul,ol){padding-left:22px}
+.md code{font-size:.92em;font-family:var(--mono);background:var(--inset);border-radius:5px;padding:2px 4px}
+.md pre code{padding:0}
+.md table{border-collapse:collapse;font-size:13px;min-width:100%}
+.md :is(th,td){padding:6px 10px;border-bottom:1px solid var(--line)}
+.md blockquote{margin-left:0;border-left:3px solid var(--edge);padding-left:14px;color:var(--mute)}
+.md img{max-width:100%}
+.md button{font-size:12px;max-width:100%;overflow:hidden}
+.worklist{margin-top:17px;border-top:1px solid var(--line)}
+.work-row{gap:6px;border-bottom:1px solid var(--line);padding:3px 0}
+.work{flex:1;justify-content:flex-start;min-height:53px;padding:5px 4px;gap:12px;line-height:1.5}
+.work .aiName{min-width:78px;font-size:13px;font-weight:560;gap:9px}
+.work b{font-size:14px;font-weight:575}
+.work .muted{font-size:12.5px;font-weight:430}
+.work-row .icon{border-radius:8px}
+.work-row .icon svg{width:16px}
+.receipt{margin-top:6px}
+.receipt button{padding:0 3px;font-size:12px}
+.receipt button span{color:var(--faint)}
+.event-result{padding:12px 5px;white-space:normal;width:100%;line-height:1.55;margin-top:12px;border-top:1px solid var(--line);border-radius:0;align-items:flex-start}
+.event-result .grow>span{display:block;color:var(--mute);font-size:13px;margin-top:5px}
+.event-result time{margin-left:6px}
+.event-result .state[data-state=done]{display:none}
+.relay,.earlier{margin:8px auto 15px;display:flex}
+.job-steps{gap:8px;margin-top:10px;font-size:13px;color:var(--mute);flex-wrap:wrap}
+.job-steps details{margin-right:auto}
+.job-steps details[open]{width:100%}
+.job-steps summary{cursor:pointer;padding:5px 0}
+.job-steps details p{margin:4px;display:flex;align-items:center;gap:7px}
+.jump{position:absolute;bottom:10px;left:50%;translate:-50% 0;border:1px solid var(--line);border-radius:50%;background:var(--field);box-shadow:var(--shade)}
+#dock{flex:none;padding-bottom:19px;max-height:62%;overflow:auto}
+#decision:not(:empty){border-top:1px solid var(--edge);padding:13px 0 17px}
+.question-title{font-size:12.5px;font-weight:600;gap:5px;margin-bottom:6px}
+.question-title .state{width:12px;justify-content:start}
+.question-title button{height:25px;min-height:25px;font-size:12.5px;padding:0 6px;max-width:65%}
+.question{gap:12px;justify-content:space-between;flex-wrap:wrap}
+.question b{font-size:15px;font-weight:560;flex:1 1 175px;overflow-wrap:anywhere;line-height:1.55}
+.answers{flex-wrap:wrap;gap:6px;max-width:100%}
+.answers button{font-size:13px;padding-inline:14px;min-height:35px;white-space:normal}
+#composer{border-radius:20px;border:1px solid var(--edge);background:var(--field);padding:13px 11px 10px;transition:border-color .16s,box-shadow .18s}
+#composer:focus-within{border-color:var(--quiet);box-shadow:0 0 0 2.5px var(--hover)}
+#entry{display:block;line-height:1.63;font-size:15px;padding:0 6px;max-height:24vh;min-height:32px;letter-spacing:-.013em}
+.inputActions{margin-top:8px;gap:4px}
+#scope{display:flex;min-width:0;max-width:45%}
+#scope button{max-width:100%}
+#engine .select,#scope .select{color:var(--ink);font-size:12.5px}
+#engine .aiName{max-width:100px;overflow:hidden}
+.inputActions .send{width:35px;height:35px;border-radius:50%;background:var(--ink);color:var(--desk)}
+.send:hover:not(:disabled){background:var(--ink);color:var(--desk)}
+.send svg{width:21px;height:21px}
+.send .state{color:inherit}
+#attached{display:flex;gap:6px;flex-wrap:wrap;overflow:auto;max-height:100px}
+#attached>span{display:flex;align-items:center;border-radius:8px;gap:6px;padding:1px 2px 1px 9px;background:var(--chosen);max-width:180px;margin-bottom:8px;font-size:12px}
+#attached .icon{min-height:23px;height:23px;width:23px}
+#attached svg{width:14px;height:14px}
+#chat.hovering:after{content:"여기에 놓아 첨부";display:grid;place-items:center;background:var(--blur);position:absolute;inset:8px;border:2px dashed var(--edge);border-radius:12px;pointer-events:none;z-index:4}
+#activity{flex:none;background:var(--side);border-top:1px solid var(--line);padding:4px 22px 11px}
+.mini-tabs{margin-bottom:2px;gap:6px}
+.mini-tabs .text{padding:0 3px;font-size:12px}
+.mini-tabs .text:first-child{color:var(--ink);font-weight:590}
+.mini-tabs .icon{margin-right:-9px}
+.mini-tabs svg{width:15px}
+.activity-row{display:grid;width:100%;grid-template-columns:38px 8px minmax(75px,26%) minmax(0,1fr);gap:8px;min-height:clamp(26px,3.2vh,33px);padding:0 3px;font-size:12.5px}
+.activity-row time{font-size:12px}
+.activity-row .aiName>i{width:6px;height:6px}
+.small #dock{padding-bottom:13px}
+.small #composer{padding-block:10px 8px}
+.small #activity{padding-block:2px 7px}
+.small .chathead{margin-bottom:17px}
+.small #messages{padding-top:20px}
+.small #decision:not(:empty){padding-block:9px 12px}
+@container pane (width < 535px){
+ #messages,#dock{padding-inline:20px}
+ .strip{padding:0 8px}
+ .work .aiName{min-width:62px;font-size:12px;gap:6px}
+ .work{gap:6px}
+ .inputActions{gap:0}
+ .inputActions .select{padding-inline:6px}
+ .user>div{max-width:92%}
+ .thread-tab .tab{padding:0 7px}
+ .answers .text{padding-inline:10px}
+ .question{gap:8px}
+ .chathead .text span{display:none}
+ #activity{padding-inline:16px}
+}
+@container pane (width < 460px){.inputActions [data-do=expand-entry]{display:none}.inputActions .select{gap:4px}.tab{font-size:12.5px;padding:0 8px}}
+@media (max-height:950px){
+ #messages{padding-block:19px 15px}
+ .chathead{margin-bottom:16px}
+ .headsub{margin-top:5px}
+ .headline h1{font-size:22px}
+ .message+.message,.worklist+.message,.event-result+.message,.job-steps+.message{margin-top:18px}
+ .worklist{margin-top:13px}
+ .work-row{padding-block:2px}
+ .work{min-height:49px;padding:3px 4px}
+ #decision:not(:empty){padding:10px 0 13px}
+ .question-title{margin-bottom:3px}
+ #composer{padding:11px 10px 8px}
+ .inputActions{margin-top:8px}
+ #dock{padding-bottom:15px}
+ #activity{padding:1px 18px 7px}
+ .activity-row{min-height:25px}
+}
+@container pane (width < 625px){
+ #tabs .tab{padding:0 7px;font-size:12.5px;gap:6px}
+ #tabs .thread-tab{flex:none}
+ #tabs .thread-tab .tab{max-width:132px}
+ #tabs .thread-tab .tab .aiName{margin-right:0}
+ #tabs .thread-tab .icon{right:0}
+ .strip{gap:2px}
+}
+@media (max-height:780px){
+ .chathead{margin-bottom:12px}
+ .chathead .headsub{margin-top:2px}
+ .message{font-size:14.5px;line-height:1.62}
+ .question b{font-size:14px}
+ .user>div{padding:10px 16px}
+ .work-row{padding-block:0}
+ .small #messages{padding-block:15px 12px}
+ .work{min-height:48px}
+ .message+.message{margin-top:14px}
+}
+@media(max-height:650px){
+ #dock{max-height:54%}
+ .inputActions{margin-top:3px}
+ #activity{max-height:76px;overflow-y:auto}
+ .question-title{margin:0}
+ .small #decision:not(:empty){padding-block:5px}
+}
+#working-folder{display:flex;flex:none;min-width:0;max-width:21%}
+#working-folder .select{max-width:100%;font-size:12.5px}
+#working-folder:empty{display:none}
+@container pane (width < 620px){
+ .inputActions{gap:2px}
+ .inputActions .select{padding-inline:5px;gap:4px}
+ .inputActions #scope .select>svg:first-child{display:none}
+}
+@container pane (width < 552px){.inputActions [data-do=expand-entry]{display:none}}
+@container pane (width < 425px){.inputActions .select>svg:last-child{display:none}}
+
+#request-mode{display:flex;flex:none}
+#request-mode:empty{display:none}
+#request-mode .select{font-size:12.5px;gap:5px;padding-inline:7px}
+#request-mode .strong{color:var(--ink);background:color-mix(in srgb,#edaa23 17%,transparent)}
+#request-mode .strong svg{stroke:#d69112}
+#request-mode svg,#working-folder svg{width:15.5px;height:15.5px}
+@container pane (width < 700px){
+ #scope{max-width:30%}
+ #engine .aiName{max-width:71px}
+ #working-folder .select:not(.chosen)>span{display:none}
+ #working-folder .chosen>span{display:block;max-width:61px}
+ #working-folder .select,#request-mode .select{padding-inline:5px}
+}
+@container pane (width < 540px){
+ .inputActions{gap:1px}
+ #engine .aiName{max-width:58px}
+ #request-mode .select:not(.strong) span{display:none}
+}
+@container pane (width < 455px){
+ #request-mode .select span,#working-folder .chosen>span{display:none}
+ .inputActions [data-do=engine] .aiName{max-width:14px;font-size:0}
+ #scope{max-width:34%}
+}
+@container pane (width < 360px){
+ #scope .select>span{display:none}
+ .inputActions #scope .select>svg:first-child{display:block}
+ .inputActions [data-do=review-request]{display:none}
+}
+
+#composer:not(.editing,.has-draft) :is(#working-folder,#request-mode){display:none}
+#composer:not(.editing,.has-draft) #entry{min-height:27px}
+#composer:not(.editing,.has-draft) .inputActions{margin-top:3px}
+#composer:is(.editing,.has-draft) #entry{min-height:43px}
+@media(prefers-reduced-motion:no-preference){
+ #entry{transition:min-height .22s var(--curve)}
+ .inputActions{transition:margin-top .22s var(--curve)}
+ #composer:is(.editing,.has-draft) :is(#working-folder,#request-mode){animation:options-in .16s var(--curve)}
+ @keyframes options-in{from{opacity:0;transform:translateY(3px)}}
+}
+@media(max-height:670px){#composer:is(.editing,.has-draft) #entry{min-height:34px}}

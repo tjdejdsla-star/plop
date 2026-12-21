@@ -46,7 +46,7 @@ for c, want in [
     check("%s → %s" % (c[:50], cat), cat == want)
 
 print("3. 검토")
-v = {"ok": False, "notes": "1. 분석 글 숫자 하나가 다름", "checks": [{"result": "통과", "criterion": "a", "how": ""}, {"result": "통과", "criterion": "b", "how": ""}]}
+v = {"ok": False, "notes": "1. 분석 글 숫자 하나가 다름", "checks": [{"result": "통과", "criterion": "a", "how": "실행 결과 일치"}, {"result": "통과", "criterion": "b", "how": "다시 열어 내용 일치"}]}
 s = verify.settle(v)
 check("기준을 모두 넘으면 통과", s["ok"] is True and not s["notes"] and "숫자" in s["extra"])
 check("기준 밖 지적은 '더 알아둘 것'으로", "더 알아둘 것: 검토가 기준 밖에서" in verify.tail(s, "Claude Sonnet") and "못 한 것" not in verify.tail(s, "Claude Sonnet"))

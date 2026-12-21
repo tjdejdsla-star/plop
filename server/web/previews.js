@@ -131,7 +131,7 @@ function showListEl(d,show){ if(!show||!show.length) return null; var box=h('div
   function flushPairs(){ if(!pairs.length) return; box.appendChild(shotsEl({title:d.title||'결과',shots:pairs})); pairs=[] }
   show.forEach(function(s){
     if(s.kind==='pair'){ pairs.push({name:s.name||'',before:s.before||'',after:s.after||''}); return }
-    flushPairs(); var el=mediaItemEl(s,{title:s.caption||d.title||s.name}); if(el) box.appendChild(el);
+    flushPairs(); var el=mediaItemEl(s,{title:s.caption||d.title||s.name,row:true}); if(el) box.appendChild(el);   // 12-18: 파일은 미리 보기·받기 한 줄
   });
   flushPairs(); groupPhotos(box); return box.children.length?box:null }
 

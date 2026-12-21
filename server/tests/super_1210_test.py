@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """슈퍼권한 모드 시험 (플롭-540, 2026-12-10): 기본은 꺼짐, 켜면 막혔을 파일 고치기·실행이 통과하고 쓴 곳이 일마다 남고,
-지우기·비밀 파일·Claude 끄기·시스템은 그대로 막힌다.  python3 tests/super_1210_test.py"""
+원본 삭제·외부 전송·배포·인증 정보와 시스템은 개별 확인하고 자체 보호 영역은 차단한다.  python3 tests/super_1210_test.py"""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
 os.environ.setdefault("HUB_RAM_GATE", "0")
 
@@ -87,21 +87,71 @@ try:
     su = (j.get("job") or j).get("super") or {}
     check("일 화면에 쓴 횟수와 곳이 보인다", su.get("count") == 2 and any("elsewhere" in x.get("where", "") for x in su.get("places", [])))
 
-    print("3. 울트라는 무엇이든 통과하고, 고치기·지우기 전 사본을 남긴다 (perm-1210)")
+    print("3. Super는 일상 작업을 통과시키고 중요한 작업은 이번만 확인한다")
+    # Git hook inspection needs a real, empty repository for the -C case.
+    subprocess.run(["git", "init", "-q", "--template=", WORK + "/app"], check=True)
+    # The approval API classifies these strings. It never runs the commands.
+    for cmd in ("git status", "git diff --stat", "git add file.txt", "git commit -m changes",
+                "python3 -m pytest", "swift build", "npm install", "npm run build", "npm test",
+                "mkdir -p output", "rm -rf .build", "rm -rf node_modules", "xcrun simctl boot device",
+                "xcodebuild -scheme Demo build", "xcrun simctl io booted screenshot /tmp/out.png",
+                "curl -X POST http://localhost:3000/api/test -d '{}'", "npx tsc --noEmit", "uv run pytest",
+                "git fetch origin", "git switch feature", "docker compose up -d", "open preview.html",
+                "clasp status", "npx clasp deployments", "clasp -P ./site status", "npm run build:prod", "pnpm run dev", "make build",
+                "npx wrangler dev", "xcrun altool --help", "gh release list", "npm run deploy:local",
+                "git commit -m 'document clasp push and npm run deploy steps'",
+                "git commit -m 'fix firebase deploy documentation'", "git -C app commit -m 'document git push examples'",
+                "rg 'example of npm publish here' docs", "npx vercel dev", "vercel build --prod", "netlify build",
+                "pnpm dlx vercel@latest inspect preview", "npm install -D vercel", "vercel --help", "npx vercel --help", "vercel env ls",
+                "docker build -t app .", "docker buildx build --load .", "xcodebuild -scheme Demo archive"):
+        check("일반 작업 허용 " + cmd, ask(jid, "Bash", {"command": cmd}, cwd=WORK).get("status") == "allowed")
+    for cmd in ("git push origin main", "sudo pmset -a sleep 0", "rm -rf src", "rm -rf .build ../src",
+                "rm -rf .build; rm -rf src", "rm -rf *", "rm -f .env", "git reset --hard HEAD", "git restore .",
+                "xcrun simctl erase all", "gh repo delete owner/example --yes", "vercel --prod", "firebase deploy",
+                "aws s3 rm s3://example --recursive", "docker system prune -a", "docker compose down -v",
+                "terraform apply", "kubectl apply -f project.yml", "npx prisma migrate reset", "pnpm publish",
+                "clasp push", "npx clasp deploy", "npx --yes @google/clasp push --force", "clasp update-deployment abc", "clasp -P ./site push",
+                "npm run deploy:prod", "pnpm run deploy", "make deploy", "npx wrangler pages deploy dist",
+                "fastlane pilot upload", "xcrun altool --upload-app", "bundle exec fastlane deliver",
+                "vercel", "npx --yes vercel@latest", "pnpm dlx vercel deploy", "vercel --prebuilt", "vercel env rm API_URL production",
+                "netlify deploy --dir build", "npx netlify-cli deploy --alias example", "firebase hosting:channel:deploy demo",
+                "docker build --push -t demo .", "docker buildx build --push .", "docker compose push",
+                "xcrun xcodebuild -exportArchive -exportOptionsPlist settings.plist",
+                "git commit -m 'document deploy' && npx vercel deploy", "echo 'see docs' && firebase deploy"):
+        check("중요한 작업은 자동 승인 안 함 " + cmd, ask(jid, "Bash", {"command": cmd}, cwd=WORK).get("status") in ("pending","denied"))
+    for tool in ("mcp__files__delete_file","mcp__drive__grant_access","mcp__release__deploy_production"):
+        check("중요한 도구는 확인 " + tool, ask(jid,tool,{}).get("status") == "pending")
+    check("연결 도구의 일반 빌드는 허용", ask(jid, "mcp__desktop__start_process", {"command": "vercel build"}, cwd=WORK).get("status") == "allowed")
+    check("연결 도구의 외부 미리보기는 확인", ask(jid, "mcp__desktop__start_process", {"command": "npx vercel deploy"}, cwd=WORK).get("status") == "pending")
+    check("결제 도구는 확인", ask(jid, "mcp__store__confirm_payment", {}).get("status") == "pending")
+    check("글로 물은 결제도 확인", call("/internal/asks",{"kind":"명령","job_id":jid,"title":"주문","what":"결제해도 될까요"})[1].get("status") != "allowed")
     os.makedirs(WORK + "/_AI작업실/tmp", exist_ok=True)
     open(WORK + "/_AI작업실/tmp/keep.txt", "w").write("keep")
     r = ask(jid, "Read", {"file_path": WORK + "/.env"})
-    check("비밀 파일도 통과", r.get("status") == "allowed")
+    check("비밀 파일은 확인", r.get("status") == "pending")
+    secret = r["id"]
+    check("중요한 일은 일괄 허용하지 않음", secret not in call("/asks/allow", {})[1]["allowed"])
+    call("/ask/%d" % secret, {"allow": True, "scope": "job"})
+    check("허용은 이번만", ask(jid, "Read", {"file_path": WORK + "/.env"}).get("status") == "pending")
+    check("원본 삭제는 확인", ask(jid, "Bash", {"command": "rm -rf " + WORK + "/src"}).get("status") == "pending")
     r = ask(jid, "Bash", {"command": "rm -rf " + WORK + "/_AI작업실/tmp"})
-    check("지우기도 통과", r.get("status") == "allowed")
+    check("여러 작업이 섞인 폴더 전체는 확인", r.get("status") == "pending")
+    os.makedirs(WORK + "/.build")
+    with open(WORK + "/.build/keep.txt", "w") as f:
+        f.write("build")
+    r = ask(jid, "Bash", {"command": "rm -rf .build"}, cwd=WORK)
+    check("현재 작업의 빌드 캐시 청소는 통과", r.get("status") == "allowed")
+    os.mkdir(WORK + "/.build/.git")
+    check("이름이 빌드 캐시와 같아도 저장소는 확인",
+          ask(jid, "Bash", {"command": "rm -rf .build"}, cwd=WORK).get("status") == "pending")
     bk = os.path.join(tmp, "data", "super", "backup")
-    check("지우기 전 사본이 남는다", any("keep.txt" in fs for _, _, fs in os.walk(bk)))
+    check("지우기 전 사본이 남는다", any("keep.txt" in fs and os.path.basename(d) == ".build" for d, _, fs in os.walk(bk)))
     r = ask(jid, "Bash", {"command": "sudo pmset -a sleep 0"})
-    check("시스템 바꾸기도 통과", r.get("status") == "allowed")
+    check("관리자 권한은 확인", r.get("status") == "pending")
     r = ask(None, "Write", {"file_path": tmp + "/elsewhere/c.txt", "content": "x"})
     check("plop 일이 아닌 요청에는 쓰지 않는다", not r.get("super"))
     j = call("/jobs/%d" % jid)[1]
-    check("울트라로 지나간 것이 쓴 곳에 남는다", ((j.get("job") or j).get("super") or {}).get("count", 0) >= 4)
+    check("슈퍼로 지나간 것이 쓴 곳에 남는다", ((j.get("job") or j).get("super") or {}).get("count", 0) >= 3)
 
     call("/permissions", {"super_mode": False})
     check("끄면 다시 꺼짐", call("/internal/super")[1].get("on") is False)
