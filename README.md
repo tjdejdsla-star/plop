@@ -104,7 +104,7 @@ phone and the other apps are windows into it. More in
 
 ## Install
 
-> [Mac Preview 8](https://github.com/tjdejdsla-star/plop/releases/tag/v1.17.0-preview.8) requires an Apple silicon Mac running macOS 13 or later.
+> [Mac Preview 9](https://github.com/tjdejdsla-star/plop/releases/tag/v1.17.0-preview.9) requires an Apple silicon Mac running macOS 13 or later.
 
 1. Download `plop-<version>.dmg` from [Releases](../../releases). It is signed and
    notarized by Apple.
