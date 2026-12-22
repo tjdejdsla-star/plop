@@ -116,25 +116,25 @@ function step(){
 /* 돌아오는 방울의 길은 처음부터 끝까지 한 흐름이다. 천천히 떠나 빨라졌다가 가까울수록 느긋해지고(homing), 큰 몸 가까이에서는 그 빠르기를 그대로 이어받아 들어간다(sip).
    도중에 멈추거나 뚝 느려지는 곳이 없다.
    떨어져 있을 때는 이어지지 않는다. 서로 끌려 조금 빨라지고 살짝 길어질 뿐이고, 거의 닿을 만큼 와서야 두 겉면이 마중 나가 가는 목이 생긴다.
-   이어진 다음에는 깊이 들수록 느긋해지며 목이 넓어지고 물이 스며든다. 잇는 폭 kk 가 틈 g 보다 크면 마중 나가고, 2g 를 넘으면 이어진다 */
+   이어지는 때만 늦을 뿐 물은 묽다: 이어지면 목이 금세 벌어지고 느려지지 않은 채 한 덩어리로 빨려 든다. 잇는 폭 kk 가 틈 g 보다 크면 마중 나가고, 2g 를 넘으면 이어진다 */
 const reachTo=(s,c,n)=>ext(M,c,n)+ext(s,-c,-n);
 const zone=s=>R0()*.62*cl(s.r/17,.66,1);   // 서로 당기기 시작하는 틈
 /* 틈이 g 일 때 다가오는 빠르기(초당 px). 여럿이면 가까운 것부터 차례로 닿게 뒤엣것을 조금씩 늦춘다 */
 function pacing(s,g){let k=0;for(const o of sats)if(o!==s&&o.ret&&(o.cap||Math.hypot(o.x-M.x,o.y-M.y)-o.r<Math.hypot(s.x-M.x,s.y-M.y)-s.r))k++;
-  return Math.min(470,R0()*(2.6+3.2*Math.max(0,g-zone(s))/R0()))*s.go1*(s.hy?1.35:1)/(1+.34*Math.min(k,3))}
+  return Math.min(470,R0()*(2.9+3.1*Math.max(0,g-zone(s))/R0()))*s.go1*(s.hy?1.35:1)/(1+.34*Math.min(k,3))}
 function homing(s,g,c,n){s.rt=(s.rt||0)+DT;const vx=s.vx-M.vx,vy=s.vy-M.vy,v=-(vx*c+vy*n),want=pacing(s,g),e=(want-v)*(v<want?9*ss(s.rt/.30):13)*DT,f=1-Math.min(1,(3+5*ss(1-g/(R0()*1.6)))*DT);
   const lx=(vx+v*c)*f,ly=(vy+v*n)*f;s.vx=M.vx-c*(v+e)+lx;s.vy=M.vy-n*(v+e)+ly;s.x+=s.vx*DT;s.y+=s.vy*DT;s.vz+=(90*(M.z-s.z)-17*s.vz)*DT;s.z+=s.vz*DT}
 function catching(s,g,c,n){if(s.att||s.kk==null||s.nk===1||s.r<2.5||M.hide||M.r<s.r*1.15||g>zone(s)||g<-s.r*.8)return false;
   const vx=s.vx-M.vx,vy=s.vy-M.vy,l=Math.hypot(s.x-M.x,s.y-M.y),v=Math.max(0,-(vx*c+vy*n)),b=R0()*s.go1*(s.hy?1.35:1),gL=Math.min(g*.62,.04*s.r+.8);
-  s.cap={t:0,D:l,v,b:cl(v,b*2.1,b*2.7),w:cl((-vx*n+vy*c)/l,-6,6),th:Math.atan2(n,c),k:0,r0:s.r,a0:s.a,g0:g,k0:s.kk,gL,gB:Math.min(g,gL+.36*s.r+2)};return true}   // gL: 이어지는 틈, gB: 겉면이 마중 나가기 시작하는 틈
+  s.cap={t:0,D:l,v,b:cl(v,b*2.4,b*3.0),w:cl((-vx*n+vy*c)/l,-6,6),th:Math.atan2(n,c),k:0,r0:s.r,a0:s.a,g0:g,k0:s.kk,gL,gB:Math.min(g,gL+.26*s.r+1.5)};return true}   // gL: 이어지는 틈, gB: 겉면이 마중 나가기 시작하는 틈
 function sip(s){const p=s.cap,r0=p.r0,ar=cl(Math.sqrt(p.a0)*2.4),dt=DT*pace;p.t+=dt;p.th+=p.w*dt;p.w*=1-7*dt;
   const c=cos(p.th),n=sin(p.th),R=reachTo(s,c,n),near=ss((p.g0-(p.D-R))/Math.max(1,p.g0-p.gL));
-  const want=p.b*(p.k>0?mix(1.10,.32*cl(r0/17,.75,1),ss(p.k*1.3)):1+.10*near);p.v+=(want-p.v)*(want>p.v?9:12*cl(p.v/want,1,2.5))*dt;p.D-=p.v*dt;   // 끌려오며 조금 빨라지고, 이어진 뒤로는 깊이 들수록 느긋해진다
+  const want=p.b*mix(1+.10*near+.02*ss(p.k*4),.55,ss((p.k-.55)/.45));p.v+=(want-p.v)*(want>p.v?9:12*cl(p.v/want,1,2.5))*dt;p.D-=p.v*dt;   // 끌려오며 조금 빨라지고, 이어지면 그대로 쑥 빨려 든다. 느긋해지는 것은 겉에서 보이지 않게 다 들어간 뒤
   const D=p.D,g=D-R;p.k=Math.max(p.k,cl((p.gL-g)/(p.gL+1.9*r0)));   // 이어진 뒤 들어간 만큼
   const k=ss((p.k-.30)/.70);s.at=s.a=p.a0*(1-.80*k);s.r=V.R*Math.sqrt(s.a);
-  s.kk=g>p.gL&&!p.k?mix(Math.max(.7,Math.min(p.k0,g)),2*g+r0*.06,ss((p.gB-g)/Math.max(.5,p.gB-p.gL))):mix(2*Math.max(g,0)+r0*(.06+.40*(1-Math.exp(-p.k*9))+.35*ss(p.k*1.3)),1.5,ss((p.k-.45)/.55));
+  s.kk=g>p.gL&&!p.k?mix(Math.max(.7,Math.min(p.k0,g)),2*g+r0*.06,ss((p.gB-g)/Math.max(.5,p.gB-p.gL))):mix(2*Math.max(g,0)+r0*(.06+.40*(1-Math.exp(-p.k*14))+.35*ss(p.k*1.3)),1.5,ss((p.k-.45)/.55));
   const pull=near*(1-ss((p.k-.05)/.80));I.rs+=.050*ar*bell(p.k*.92);
-  if(!s.hit&&p.k>.16){s.hit=1;jolt(-c,-n,cl(Math.sqrt(p.a0)*2.1,.12,1)*s.jolt*.36)}
+  if(!s.hit&&p.k>.16){s.hit=1;jolt(-c,-n,cl(Math.sqrt(p.a0)*2.1,.12,1)*s.jolt*.42)}
   if(p.k>=1||D<M.r*.5||p.t>2.5){if(!s.own)M.vr+=30*s.a;else{M.r=Math.max(M.r,Math.min(V.R*I.rs,Math.hypot(M.r,s.r)));M.vr=Math.max(M.vr,0);CR=Math.max(CR,Math.min(1,M.r/V.R))}drop(s);return}
   TG.x+=c*pull*ar;TG.y+=n*pull*ar;I.x+=c*5*pull*ar;I.y+=n*5*pull*ar;
   const o=15.5*Math.pow(62/Math.max(r0,8),.9)*.8,z=[0,0,0];axis3(z,.13*pull-.24*ss((p.k-.18)/.5),c,n,0);for(let i=0;i<3;i++){s.v[i]+=(o*o*(z[i]-s.q[i])-2*.75*o*s.v[i])*DT;s.q[i]+=s.v[i]*DT}lim(s.q,0,3,.24,.33);
