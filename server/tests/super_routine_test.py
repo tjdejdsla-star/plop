@@ -127,6 +127,44 @@ class SuperRoutine(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertFalse(allowed(cmd))
 
+    def test_workbench_capture(self):
+        args = ["node", str(original), str(work / "플롭-3"), "전", "작업실", "web", str(HERE / "web/index.html")]
+        capture = shlex.join(args + ["--fixture", "workbench", "--w", "1440", "--h", "900"])
+        self.assertTrue(allowed(capture))
+        self.assertFalse(allowed("APPSHOT_CHROME=/tmp/other " + capture))
+        self.assertFalse(allowed(capture.replace("workbench", "other")))
+        self.assertFalse(allowed(capture.replace(args[-1], local)))
+        self.assertFalse(allowed(capture + " && git push"))
+        self.assertFalse(allowed(capture + ' --js "fetch(\'/worker\')"'))
+
+    def test_patch_inspection(self):
+        saved = work / "data/fixws/42.diff"
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        saved.write_text("example")
+        diff = "data/fixws/42.diff"
+        checks = ("cd " + shlex.quote(str(work)) + " && shasum -a 256 " + diff +
+                  " && git apply --reverse --check " + diff + ' && echo "REVERSE_CHECK_OK"' +
+                  ' && stat -f "%Sm %N" -t "%Y-%m-%d %H:%M:%S" workfolders.py tests/workfolders_test.py ' + diff)
+        self.assertTrue(allowed(checks))
+        self.assertTrue(allowed("git apply --check 'sample patch.patch'"))
+        self.assertTrue(allowed("git apply --check --stat -R a.diff"))
+        for cmd in ("git apply a.diff", "git apply --check --apply a.diff",
+                    "git apply -- --check a.diff", "git apply --check --index a.diff",
+                    "git apply --check --build-fake-ancestor=out a.diff",
+                    "git apply --check data/other.diff", "git apply --check data/fixws/42.db",
+                    "git apply --check data/fixws/../../42.diff", "git apply --check .env",
+                    "git apply --check a.diff >saved.log", "git apply --check a.diff && git push",
+                    "git apply --check a.diff && cat data/config.json",
+                    "git apply --check a.diff && shasum -c data/fixws/42.diff",
+                    "git apply --check a.diff && stat data/hub.db", "git apply --check a.diff && sudo ls",
+                    "git apply --check a.diff && rm original", "git apply --check a.diff && git apply a.diff",
+                    checks.replace("--check", "--unsafe-paths")):
+            with self.subTest(cmd=cmd):
+                self.assertFalse(allowed(cmd))
+        saved.unlink()
+        saved.symlink_to(work / "data/hub.db")
+        self.assertFalse(allowed(checks))
+
     def test_high_priority_guards(self):
         for category in ("lifeline", "keybox", "send", "outbox", "delete"):
             self.assertFalse(allowed(shot(), category))

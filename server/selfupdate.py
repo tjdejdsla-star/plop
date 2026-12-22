@@ -82,6 +82,29 @@ def _v(s):
     return (base + (0, 0, 0))[:3] + ((0, int(m.group(2) or 0)) if m else (1, 0))
 
 
+def _installer(row):
+    assets = row.get("assets")
+    if not isinstance(assets, list):
+        return None
+    want = "plop-%s.dmg" % str(row.get("tag_name") or "").removeprefix("v")
+    return next((a for a in assets if isinstance(a, dict) and a.get("name") == want
+                 and a.get("browser_download_url") and a.get("state", "uploaded") == "uploaded"), None)
+
+
+def _mac_release(rows):
+    """Pick the highest published build with a Mac installer, independent of feed order."""
+    choices = []
+    for row in rows:
+        if not isinstance(row, dict) or row.get("draft"):
+            continue
+        tag = str(row.get("tag_name") or "").removeprefix("v")
+        if not re.fullmatch(r"\d{1,9}\.\d{1,9}\.\d{1,9}(?:-(?:preview|alpha|beta|rc)(?:\.\d{1,9})?)?", tag):
+            continue
+        if _installer(row):
+            choices.append(row)
+    return max(choices, key=lambda row: _v(row["tag_name"]), default={})
+
+
 def _get_json(url):
     req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "plop"})
     with urllib.request.urlopen(req, timeout=20) as r:
@@ -107,12 +130,11 @@ def check(store=None, force=False, fetch=None):
         # 새 판을 영영 모르던 것(firstuse-1222). 목록은 만든 차례가 아닐 때가 있어 판 번호가 가장 높은 것을 고른다.
         if prefs(store)["channel"] == "beta" or "-preview." in current():
             lst = (fetch or _get_json)("https://api.github.com/repos/%s/releases?per_page=30" % repo) or []
-            d = max((x for x in lst if isinstance(x, dict) and not x.get("draft")), key=lambda x: _v(x.get("tag_name")), default={})
+            d = _mac_release(lst)
         else:
             d = (fetch or _get_json)("https://api.github.com/repos/%s/releases/latest" % repo)
         tag = str(d.get("tag_name") or "").lstrip("v")
-        want = "plop-%s.dmg" % tag
-        a = next((x for x in d.get("assets") or [] if x.get("name") == want), None)
+        a = _installer(d)
         rec = {"at": time.time(), "latest": tag, "notes": str(d.get("body") or "")[:1200],
                "url": (a or {}).get("browser_download_url"), "digest": str((a or {}).get("digest") or ""),
                "published": str(d.get("published_at") or ""), "pre": bool(d.get("prerelease"))}

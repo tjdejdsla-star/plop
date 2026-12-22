@@ -7,6 +7,7 @@ import http.server
 import json
 import re
 import secrets
+import sys
 import threading
 import time
 import urllib.error
@@ -33,12 +34,17 @@ UNSAFE = re.compile(r'[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069
 _lock = threading.RLock()
 _pending = None
 _notice = ''
+_last = None                       # newest sign-in attempt: {'id', 'state', 'message'}; id is unrelated to OAuth state
+_stale = set()                     # grants Google refused to refresh (memory only)
 _access = {}                       # grant -> (expires, token)
 _services = frozenset()
 
 
 class Problem(ValueError):
-    """Display-safe message. Do not include responses, request parameters or tokens."""
+    """Display-safe message. Do not include responses, request parameters or tokens. kind is for the log."""
+    def __init__(self, message, kind='problem'):
+        super().__init__(message)
+        self.kind = kind
 
 
 class Ambiguous(Problem):
@@ -78,9 +84,10 @@ def _request(endpoint, data=None, bearer=None, content_type='application/x-www-f
                 pass
             finally:
                 exc.close()
+        kind = _error_kind(exc) if endpoint == TOKEN else ''
         exc.close()
         if code in (400, 401) and endpoint == TOKEN:
-            raise Problem('Google 인증이 만료됐거나 앱 정보가 달라요. Mac에서 다시 연결하세요.') from None
+            raise Problem('Google 인증이 만료됐거나 앱 정보가 달라요. Mac에서 다시 연결하세요.', kind) from None
         if code == 403:
             raise Problem('Google이 요청을 거절했어요. API 사용 설정과 계정의 권한을 확인하세요.') from None
         if code == 401:
@@ -95,6 +102,23 @@ def _request(endpoint, data=None, bearer=None, content_type='application/x-www-f
         if not writing:
             raise Problem('Google 연결을 확인해 주세요. 인증을 완료하지 못했어요.') from None
     raise Ambiguous('전송 결과가 불확실해요. 같은 요청을 반복하지 말고 Google에서 확인해 주세요.')
+
+
+def _error_kind(exc):
+    """Only the OAuth error code (invalid_grant, invalid_client...), never the description."""
+    try:
+        kind = json.loads(exc.read(4096)).get('error')
+    except (OSError, ValueError, AttributeError, http.client.HTTPException):
+        kind = None
+    return _code(kind) or 'http_%d' % exc.code
+
+
+def _code(value):
+    return value if isinstance(value, str) and re.fullmatch(r'[a-z_]{1,40}', value) else ''
+
+
+def _log(what, kind='', email=''):
+    sys.stderr.write('[hub] google %s%s%s\n' % (what, ' ' + kind if kind else '', ' %s***' % email[:2] if email else ''))
 
 
 def _form(d):
@@ -232,8 +256,8 @@ def status():
         return {'connected': bool(first), 'registered': bool(_registered()), 'email': first['email'] if first else '',
                 'services': sorted(_services),
                 'accounts': [{'uid': a['uid'], 'email': a['email'], 'label': a['label'], 'services': a['services'],
-                              'default': a['uid'] == book['default']} for a in book['accounts']],
-                'pending': bool(_pending), 'message': _notice}
+                              'default': a['uid'] == book['default'], 'stale': a['grant'] in _stale} for a in book['accounts']],
+                'pending': bool(_pending), 'message': _notice, 'last': dict(_last) if _last else None}
 
 
 def accounts_line(kind):
@@ -283,15 +307,22 @@ def _valid_token(result):
     return token
 
 
+PARTIAL = {'mail': 'Drive는 허용하지 않아 메일만 연결했어요.', 'drive': '메일은 허용하지 않아 Drive만 연결했어요.'}
+
+
 def _finish(flow, code):
+    """Save the account. Returns (state, message, email)."""
     global _access, _services
     reply = _request(TOKEN, _form({'client_id': flow['id'], 'client_secret': flow['secret'],
                     'code_verifier': flow['verifier'], 'code': code, 'redirect_uri': flow['redirect'],
                     'grant_type': 'authorization_code'}))
     access = _valid_token(reply)
     scopes = set(str(reply.get('scope', '')).split())
-    if not all(SCOPE[k] in scopes for k in flow['services']):
-        raise Problem('선택한 서비스 일부가 허용되지 않았어요. 필요한 서비스만 골라 다시 연결하세요.')
+    # Google's consent screen has one checkbox per service. Keep what was really allowed.
+    allowed = [k for k in flow['services'] if SCOPE[k] in scopes]
+    if not allowed:
+        asked = '·'.join(n for k, n in (('mail', 'Gmail'), ('drive', 'Drive')) if k in flow['services'])
+        raise Problem('Google 화면에서 %s 항목에 체크해 주세요.' % asked, 'no_scope')
     refresh = reply.get('refresh_token')
     if not isinstance(refresh, str) or not refresh:
         raise Problem('지속 연결에 필요한 동의를 받지 못했어요. 다시 연결하세요.')
@@ -300,10 +331,10 @@ def _finish(flow, code):
             and re.fullmatch(r'[^@\s]+@[^@\s]+', who['email'])):
         raise Problem('Google 계정의 확인된 이메일을 받지 못했어요.')
     record = dict(id=flow['id'], secret=flow['secret'], email=who['email'], uid=str(who['id']),
-                  refresh=refresh, services=flow['services'], grant=secrets.token_hex(16), label=flow['label'])
+                  refresh=refresh, services=allowed, grant=secrets.token_hex(16), label=flow['label'])
     with _lock:
         if _pending is not flow or time.monotonic() >= flow['deadline']:
-            raise Problem('이 연결 요청은 끝났어요.')
+            raise Problem('연결 시간이 지났어요. 다시 시도해 주세요.', 'expired')
         book = _book()
         old = next((a for a in book['accounts'] if a['uid'] == record['uid']), None)
         if old:  # Same Google account again: new grant and services, keep its place and label.
@@ -319,6 +350,16 @@ def _finish(flow, code):
             _save(book)
         except keybox.KeyboxError:
             raise Problem('Mac 키체인에 연결 정보를 저장하지 못했어요.') from None
+        relinked = bool(old and old['grant'] in _stale)
+        if old:
+            _stale.discard(old['grant'])
+    if len(allowed) < len(flow['services']):
+        return 'partial', PARTIAL[allowed[0]], record['email']
+    if relinked:
+        return 'done', 'Google 계정을 다시 연결했어요.', record['email']
+    if old:
+        return 'again', "이미 연결된 계정이라 새로 고쳤어요. 다른 계정을 더하려면 Google 화면에서 '다른 계정 사용'을 고르세요.", record['email']
+    return 'done', 'Google 계정을 연결했어요.', record['email']
 
 
 def _same_state(flow, value):
@@ -352,16 +393,20 @@ class Callback(http.server.BaseHTTPRequestHandler):
             if _pending is not flow or flow['used'] or time.monotonic() >= flow['deadline']:
                 return self._reply(410, '이 연결 요청은 끝났어요.')
             flow['used'] = True
+        kind = email = ''
         try:
+            if q.get('error') == ['access_denied']:
+                raise Problem('Google 연결을 취소했어요.', 'cancelled')
             if 'error' in q or len(q.get('code', [])) != 1 or not q['code'][0]:
-                raise Problem('Google 연결을 취소했어요.')
-            _finish(flow, q['code'][0])
-            msg, code = 'Google 계정을 연결했어요. 다른 계정도 같은 방법으로 더할 수 있어요.', 200
+                raise Problem('Google에서 연결을 마치지 못했어요. 다시 시도해 주세요.', _code(q.get('error', [''])[0]) or 'no_code')
+            state, msg, email = _finish(flow, q['code'][0])
+            code = 200
         except Problem as exc:
-            msg, code = str(exc), 400
-        except Exception:
-            msg, code = 'Google 연결을 완료하지 못했어요.', 500
-        _close(flow, msg)
+            kind, msg, code = exc.kind, str(exc), 400
+            state = kind if kind in ('cancelled', 'expired') else 'failed'
+        except Exception as exc:
+            kind, msg, code, state = type(exc).__name__, 'Google 연결을 완료하지 못했어요.', 500, 'failed'
+        _close(flow, state, msg, kind, email)
         self._reply(code, msg)
 
 
@@ -375,11 +420,13 @@ class Loopback(http.server.HTTPServer):
         pass
 
 
-def _close(flow, msg):
-    global _pending, _notice
+def _close(flow, state, msg, kind='', email=''):
+    global _pending, _notice, _last
     with _lock:
         if _pending is flow:
             _pending, _notice = None, msg
+            _last = {'id': flow['n'], 'state': state, 'message': msg}
+            _log(state, kind if kind != state else '', email)
         flow['closed'].set()
 
 
@@ -390,11 +437,12 @@ def _listen(server):
             while not f['closed'].is_set() and time.monotonic() < f['deadline']:
                 server.handle_request()
     finally:
-        _close(f, '연결 시간이 지났어요. 다시 시작하세요.')
+        _close(f, 'expired', '연결 시간이 지났어요. 다시 시도해 주세요.')
 
 
 def begin(doc, services, label=None):
-    global _pending, _notice
+    """Start a browser sign-in. An unfinished one is replaced, so closing the browser never blocks a retry."""
+    global _pending, _notice, _last
     if not isinstance(services, list) or not services or not all(isinstance(k, str) and k in SCOPE for k in services):
         raise Problem('연결할 서비스를 골라 주세요.')
     try:
@@ -402,8 +450,6 @@ def begin(doc, services, label=None):
     except ValueError:
         raise Problem('별칭은 20자 안으로 적어 주세요.') from None
     with _lock:
-        if _pending:
-            raise Problem('이미 연결 중이에요. 이전 요청을 취소하거나 완료하세요.')
         accounts = _book()['accounts']
         old = accounts[0] if accounts else None
         registered = _registered()
@@ -418,23 +464,25 @@ def begin(doc, services, label=None):
         chosen = sorted(set(services))
         server = Loopback(('127.0.0.1', 0), Callback)
         server.timeout = .5
-        flow = {'state': secrets.token_urlsafe(32), 'verifier': secrets.token_urlsafe(64),
+        cancel()
+        flow = {'n': secrets.token_hex(8), 'state': secrets.token_urlsafe(32), 'verifier': secrets.token_urlsafe(64),
                 'deadline': time.monotonic() + TIMEOUT, 'id': client, 'secret': secret,
                 'redirect': 'http://127.0.0.1:%d/' % server.server_port,
                 'services': chosen, 'label': label, 'used': False, 'closed': threading.Event()}
         _pending = server.flow = flow
-        _notice = '브라우저에서 Google 동의를 마쳐 주세요.'
+        _notice = '브라우저에서 Google 로그인을 마쳐 주세요.'
+        _last = {'id': flow['n'], 'state': 'waiting', 'message': _notice}
         threading.Thread(target=_listen, args=(server,), daemon=True, name='plop-google-consent').start()
-        return AUTH + '?' + url.urlencode(dict(client_id=client, redirect_uri=flow['redirect'],
+        return {'id': flow['n'], 'url': AUTH + '?' + url.urlencode(dict(client_id=client, redirect_uri=flow['redirect'],
             response_type='code', access_type='offline', prompt='consent select_account',
             scope=' '.join([EMAIL] + [SCOPE[k] for k in chosen]), state=flow['state'],
-            code_challenge=_b64(hashlib.sha256(flow['verifier'].encode()).digest()), code_challenge_method='S256'))
+            code_challenge=_b64(hashlib.sha256(flow['verifier'].encode()).digest()), code_challenge_method='S256'))}
 
 
 def cancel():
     with _lock:
         if _pending:
-            _close(_pending, 'Google 연결을 취소했어요.')
+            _close(_pending, 'cancelled', 'Google 연결을 취소했어요.')
 
 
 def _one(book, uid):
@@ -502,8 +550,15 @@ def _access_for(service, grant):
     hit = _access.get(grant)
     if hit and hit[0] > time.monotonic():
         return hit[1]
-    result = _request(TOKEN, _form(dict(client_id=g['id'], client_secret=g['secret'],
-                                      refresh_token=g['refresh'], grant_type='refresh_token')))
+    try:
+        result = _request(TOKEN, _form(dict(client_id=g['id'], client_secret=g['secret'],
+                                          refresh_token=g['refresh'], grant_type='refresh_token')))
+    except Problem as exc:
+        if exc.kind == 'invalid_grant' and grant not in _stale:
+            _stale.add(grant)
+            _log('stale', exc.kind, g['email'])
+        raise
+    _stale.discard(grant)
     token = _valid_token(result)
     if 'scope' in result and SCOPE[service] not in result['scope'].split():
         raise Problem('필요한 Google 접근 권한이 없어요.')

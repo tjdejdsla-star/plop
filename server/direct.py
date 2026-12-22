@@ -356,17 +356,23 @@ def install(srv):
         except (ValueError, OSError, AttributeError):
             raise srv.Bad(503, 'Mac에서 권한 상태를 확인하지 못했어요.')
 
+    def google_status():
+        try:
+            return google.status()
+        except google.Problem as exc:
+            return {'error': str(exc)}
+
+    def google_only(h, qs):   # polled while a sign-in is open, without checking Mac permissions or AI accounts
+        _local(h, srv.Bad)
+        return google_status()
+
     def state(h, qs):
         _local(h, srv.Bad)
-        result = {'mac': {}, 'google': {}, 'paused': [k for k in google.SCOPE if google.paused(k)]}
+        result = {'mac': {}, 'google': google_status(), 'paused': [k for k in google.SCOPE if google.paused(k)]}
         try:
             result['mac'] = mac.status()
         except (ValueError, OSError, AttributeError):
             result['mac'] = {'error': 'Mac의 권한 상태를 확인하지 못했어요.'}
-        try:
-            result['google'] = google.status()
-        except google.Problem as exc:
-            result['google'] = {'error': str(exc)}
         return result
 
     def update(h, qs):
@@ -375,7 +381,7 @@ def install(srv):
         action = d.get('action')
         try:
             if action == 'connect':
-                return {'url': google.begin(d.get('desktop'), d.get('services'), d.get('label'))}
+                return google.begin(d.get('desktop'), d.get('services'), d.get('label'))
             if action == 'register':
                 google.register(d.get('desktop'))
             elif action == 'forget':
@@ -400,5 +406,6 @@ def install(srv):
 
     srv.ROUTES[:0] = [(r'/internal/direct', 'GET', page), (r'/internal/direct/panel\.js', 'GET', page),
                       (r'/internal/direct/state', 'GET', state),
+                      (r'/internal/direct/google', 'GET', google_only),
                       (r'/internal/direct/access', 'GET', access),
                       (r'/internal/direct', 'POST', update)]

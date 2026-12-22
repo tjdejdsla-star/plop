@@ -9,9 +9,18 @@ import shlex
 import subprocess
 
 _NAMES = r"(?:Mail|Messages|Microsoft Outlook|Outlook|Spark|KakaoTalk|Telegram|Slack|Discord|WhatsApp|LINE|Signal|메일|메시지|카카오톡|텔레그램)"
-# 앱을 가리키는 꼴만(글 속의 '메시지' 는 아님): app "Mail" · Application('Mail') · --app Mail · open -a Mail · 따옴표로 꼭 싸인 이름 · 이름표
-APPS = re.compile(r"(?:\bapp(?:lication)?s?\b|\bprocess\b|\bopen\s+-\w*a|\bactivate\b)[\s\\\"'(=:]{1,12}(?:/System)?(?:/Applications/)?" + _NAMES + r"(?:\.app)?(?![A-Za-z가-힣])"
-                  r"|\\?[\"']" + _NAMES + r"(?:\.app)?\\?[\"']|com\.apple\.(?:mail|MobileSMS|iChat)\b|com\.kakao", re.I)
+_ASSIGN_NAMES = r"(?:Mail|Messages|Microsoft Outlook|Outlook|Spark|KakaoTalk|Telegram|Slack|Discord|WhatsApp|LINE|Signal|카카오톡|텔레그램)"
+# 앱을 가리키는 꼴만(글 속 'signal'·'메일' 비교나 조회는 제외): app "Mail" · Application('Mail') · --app Mail · open -a Mail · set n to "Mail" · 대입 · .app · 이름표
+APPS = re.compile(
+    r"(?i:(?:\bapp(?:lication)?s?\b|\bprocess\b|\bopen\b[\s\\\"',]+-\w*a|\bactivate\b)[\s\\\"'(=:,]{1,12}(?:/System)?(?:/Applications/)?" + _NAMES + r"(?:\.app)?(?![A-Za-z가-힣])"
+    r"|\\?[\"']" + _NAMES + r"\.app\\?[\"']"
+    r"|(?:\bset\s+\w+\s+to\s+|\bcopy\s+)\\?[\"']" + _NAMES + r"(?:\.app)?\\?[\"']"
+    r"|com\.apple\.(?:mail|MobileSMS|iChat)\b|com\.kakao)"
+    r"|(?<![=!<>])=(?!=)\s*\\?[\"']" + _ASSIGN_NAMES + r"(?:\.app)?\\?[\"']"
+)
+# 앱 자리에 변수가 온 꼴(--app "$A" · process n · Application(m) · process "%s"). 이때는 어디든 따옴표로 싸인 이름을 그 값일 수 있다고 본다
+VAR_APP = re.compile(r"--app(?:[\\\"']*\s*[=,]\s*|\s+)(?:[\\\"']*[$%{]|[A-Za-z_]\w*\s*[\[\]).+])|\b(?:application|process)\b(?:\s*\(\s*|\s+)(?:id\s+)?(?:[\\\"']+[$%{]|(?!id\b)[A-Za-z_]\w*)|\bopen\b[\s\\\"',]+-\w*a[\s\\\"',]+[$%{]", re.I)
+QUOTED = re.compile(r"[\"']" + _NAMES + r"(?:\.app)?\\?[\"']", re.I)
 BUNDLES = re.compile(r"com\.apple\.(?:mail|MobileSMS)|outlook|readdle\.smartemail|kakao|telegram|slack|discord|whatsapp|line\b|signal", re.I)
 DRIVE = re.compile(r"\bosascript\b|\bosacompile\b|\bagent-desktop\b|\bcliclick\b|NSAppleScript|NSUserAppleScriptTask|ScriptingBridge|SBApplication|OSAScript|"
                    r"\bappscript\b|AXUIElement|CGEvent|pyautogui", re.I)
@@ -21,9 +30,22 @@ ACT = re.compile(r"\bsend|\breply|\bforward|\bredirect|outgoing|\bclick|keystrok
 PRESS = re.compile(r"keystroke|key\s*code|key-down|\bclick\b|\bpress\b|AXPress|mouse-click|\bcliclick\b|CGEvent", re.I)
 BIG, FILES, LONG = 1_000_000, 100, 200_000   # 한 명령이 돌리는 파일 글을 모두 더한 한도 · 파일 수 · 명령 길이. 넘으면 다 보지 못한 것이라 묻는다
 MACHO = {b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf", b"\xfe\xed\xfa\xcf"}
+APPSHOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "appshot.mjs"))
+_GLOBAL_DRIVE = re.compile(r"System Events|\bcliclick\b|CGEvent|\bpyautogui\b|keystroke|key\s*code|key-down", re.I)
+_OTHER_APP = re.compile(r"(?:--app[\s=]+|(?:\btell\s+app(?:lication)?s?\b|\bApplication)\s*[\(\"']\s*)[\"']?[A-Za-z가-힣0-9._ -]{2,40}", re.I)
 TOLD = re.compile(r"\bapp(?:lication)?\b[\s\S]{0,12}" + _NAMES + r"(?![A-Za-z가-힣])", re.I)   # 돌리는 프로그램 이름이 안 보여도
 _cwd = {}       # 일 번호 → cd 로 옮겨 간 폴더(다음 명령에도 이어진다)
-_touched = {}   # 일 번호 → 그 일이 메일·메신저 앱을 만진 적 있음. 다음 명령의 앱 이름 없는 누르기도 묻는다
+_touched = {}   # 일 번호 → 그 일이 메일·메신저 앱을 만졌음. 다른 앱을 보기(snapshot) 전까지 앱 이름 없는 누르기도 묻는다
+
+
+def _other_app(text):
+    """메일·메신저가 아닌 다른 앱을 콕 집어 다루는 명령인가(화면 전체·System Events 누르기는 제외)."""
+    return bool(_OTHER_APP.search(text)) and not _GLOBAL_DRIVE.search(text)
+
+
+def _loose(text):
+    """어느 앱인지 안 적힌 누르기가 하나라도 있나. 조각마다 본다: 옆 명령이나 # 뒤에 적힌 다른 앱 이름은 이 누르기의 것이 아니다."""
+    return any(PRESS.search(p) and not _other_app(re.sub(r"(?:^|\s)#.*", "", p)) for p in re.split(r"[;&|\n]+", text))
 
 
 RUNNERS = {"export", "local", "readonly", "declare", "then", "do", "else", "if", "while", "!", "{", "eval", "command", "bash", "sh", "zsh", "python", "python3", "node", "ruby", "perl", "swift", "source", ".", "osascript", "osacompile", "env", "nohup", "sudo", "time", "exec"}
@@ -129,6 +151,8 @@ def _files(cmd, wd, was=None, st=None):
         if p in seen:
             return False
         seen.add(p)
+        if os.path.realpath(p) == APPSHOT:   # plop 자체 화면 찍기·웹 보기 도구 본문(창 조회용 osascript·웹 click 포함)은 외부 전송 스크립트가 아니다
+            return False
         if len(seen) > FILES:
             return True
         try:
@@ -136,7 +160,7 @@ def _files(cmd, wd, was=None, st=None):
                 b = f.read(st["left"] + 1)
         except OSError:
             return at
-        if b[:4] in MACHO:   # 묶인 프로그램은 스크립트가 아니다
+        if b[:4] in MACHO:   # 묶인 프로그램은 스크립트가 아니다. 그림·PDF 앞머리는 믿지 않는다(GIF89a=1 로 시작하는 셸 스크립트도 돈다)
             return False
         miss = (b[:4] == b"Fasd" or len(b) > st["left"]) and (at or osa)   # 묶인 스크립트(.scpt)이거나 끝까지 못 읽음
         st["left"] = max(0, st["left"] - len(b))
@@ -160,6 +184,7 @@ def _files(cmd, wd, was=None, st=None):
             names[a] = v if names.get(a, v) == v else "$" + a   # 두 값으로 갈리면 모르는 것
         fresh.clear()
 
+    calls = []   # 열린 괄호마다 돌릴 자리가 아니었나
     lost_cd = False   # 옮겨 간 폴더를 모르나
     for k, w in enumerate(words):
         w = fill(w)
@@ -167,7 +192,20 @@ def _files(cmd, wd, was=None, st=None):
         w = w.replace("\x01", "$")
         if w and not w.strip(";|&<>()\n"):
             keep()
-            run, prev = w not in (">", ">>", ">&", "&>", ">|"), w   # 적어 넣을 파일은 돌리는 것이 아니다
+            arg = not run and prev != "in"   # 돌릴 자리가 아닌 데서 열린 괄호. 닫은 뒤에도 돌릴 자리가 아니다(case 갈래의 a) 와 f ( ) 는 뒤가 명령이다)
+            shut = False
+            for ch in w:
+                if ch == "(":
+                    calls.append(arg)
+                elif ch == ")":
+                    shut = calls.pop() if calls else False
+            if not w.strip("("):
+                run = not arg or prev.endswith("$")   # 함수 호출 괄호 foo("hub.db") 는 서브셸이 아니다(명령 자리나 $(...) 만)
+            elif not w.strip(")"):
+                run = not shut or not prev.strip("(")
+            else:
+                run = w not in (">", ">>", ">&", "&>", ">|")   # 적어 넣을 파일은 돌리는 것이 아니다
+            prev = w
             continue
         if prev == "cd":
             here = os.path.normpath(os.path.join(here, os.path.expanduser(w)))
@@ -330,9 +368,12 @@ def sends(cmd, wd=None, job=None, front=_front):
         return "send"
     if not DRIVE.search(text):
         return "send" if re.search(r"\bsmtplib\b|\bnodemailer\b|\bsendmail\b|\bshortcuts\s+run\b", inside) else dark
-    hit = bool(APPS.search(text))
+    hit = bool(APPS.search(text) or VAR_APP.search(text) and QUOTED.search(text))
     if hit and job:
         _touched[job] = True
     if hit:
         return "send" if ACT.search(text) else dark
-    return "send" if PRESS.search(text) and (_touched.get(job) or front() == "?" or BUNDLES.search(front())) else dark
+    touched = bool(job and job in _touched and _loose(text))
+    if job and not touched and _other_app(text) and re.search(r"(?:^|[;&|\n])\s*\S*agent-desktop\s+snapshot\b", cmd, re.I):   # 판정한 뒤에 뗀다
+        _touched.pop(job, None)
+    return "send" if PRESS.search(text) and (touched or front() == "?" or BUNDLES.search(front())) else dark

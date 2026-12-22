@@ -111,6 +111,19 @@ def decide(tool_name, tool_input):
         return "deny", "plop 에 물어볼 수 없어 거절로 처리했습니다 (%s)." % type(e).__name__
 
 
+def hook():
+    """Codex 의 PreToolUse 훅. 허락되면 아무 말 없이 끝내고, 아니면 거절을 적는다. Codex 는 훅이 실패하면 그냥 지나가므로 모르는 것은 거절한다."""
+    try:
+        m = json.loads(sys.stdin.read())
+        os.chdir(m.get("cwd") or ".")
+        behavior, message = decide(m["tool_name"], m["tool_input"])
+    except Exception as e:
+        behavior, message = "deny", "plop 이 명령을 확인하지 못해 거절로 처리했습니다 (%s)." % type(e).__name__
+    if behavior != "allow":
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                                 "permissionDecisionReason": message or "plop 에서 거절했습니다."}}, ensure_ascii=False))
+
+
 def reply(mid, result=None, error=None):
     msg = {"jsonrpc": "2.0", "id": mid}
     if error is not None:
@@ -207,4 +220,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    hook() if sys.argv[1:] == ["--hook"] else main()

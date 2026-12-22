@@ -281,7 +281,8 @@ def plopfix_guide():
 PLOPFIX_WS = """
 - (12-03 사본에서 고치기) 이 일은 plop 원본({live})이 아니라 이 일만의 사본 {here} 에서 고친다. 위의 'plop 코드 자리'도 이 사본이다. 원본은 직접 고치지 않는다(다른 plop 고치기 일도 각자 사본에서 동시에 고치는 중이다).
 - 반영할 때 plop 이 사본에서 바뀐 줄만 원본에 합치고(다른 일이 바꾼 줄은 그대로), 원본에 .bak 사본도 plop 이 만든다. 사본 안에 .bak 파일은 만들지 않는다. 파일을 통째로 새로 써도 되지만 고칠 곳만 고치면 합치기가 겹칠 일이 줄어든다.
-- 시험은 사본에서 돌린다(cd {here} && HUB_RAM_GATE=0 python3 tests/…). 시험 서버를 켤 때는 HUB_DATA 를 임시 폴더로 준다. 실제 설정·기록은 {live}/data 에 있고 읽기만 한다. 돌고 있는 plop 은 127.0.0.1:8787 이다(원본 코드로 돈다).
+- 시험은 사본에서 돌린다(cd {here} && HUB_RAM_GATE=0 python3 tests/…). 시험 서버를 켤 때는 HUB_DATA 를 임시 폴더로 준다. 실제 상태·작업·폴더 확인은 127.0.0.1:8787의 /state, /jobs/번호, /workfolders로 한다. 실제 DB에 Store를 만들면 작업 상태가 바뀔 수 있다.
+- Mac·웹 작업실 화면은 별도 서버 없이 같은 예시 데이터로 비교한다. `node "{here}/tools/appshot.mjs" "{shots}" 전 "작업실" web "{live}/web/index.html" --fixture workbench --w 1440 --h 900`를 쓰고, 후는 '전'을 '후'로, 화면 경로를 "{here}/web/index.html"로 바꾼다. 예시 데이터로 확인한 화면이라고 표시한다.
 - 화면(web)을 고쳤으면 전후 실제 화면을 찍는다(지시문 '앱 화면 전후'). 전은 원본 {live}/web/index.html, 후는 사본 {here}/web/index.html 을 같은 방법으로 찍는다. 예: `node {here}/tools/appshot.mjs {shots} 전 "홈" web "{live}/web/index.html#demo"` (html 을 #demo 로 열면 개인 자료 없는 예시 화면이다. 바뀐 곳이 보이게 --js 로 그 화면을 연다. 서버 자료가 있어야 보이는 것은 HUB_DATA 임시 폴더로 켠 시험 서버 주소를 web 에 준다).
 - 서버 코드를 고쳤으면 다시 켜기는 plop 이 합친 뒤 스스로 한다. 다시 켜도 돌던 다른 일은 끊기지 않는다."""
 # plopfix-341: 앱·웹 화면을 고쳤는데 전후 사진이 없으면 같은 대화에서 한 번만 더 찍게 한다

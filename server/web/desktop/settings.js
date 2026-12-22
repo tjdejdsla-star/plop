@@ -34,11 +34,11 @@ s3Eng=function(){
   return s3r(`<i class="s3dot" style="background:var(--ai-${x.provider},var(--s-mute))"></i>${esc(name)}${x.label&&x.label!==name?`<span class="acct-sep">${esc(x.label)}</span>`:''}`,
    ask?act('cancel','취소')+act('remove','빼기',x.name,'dk'):x.state!=='ready'?act('login','로그인',x.name,'dk'):(x.preferred?'<span class="s3q">쓰는 중</span>':act('select','이걸로 쓰기',x.name))+(x.main?'':act('ask','빼기',x.name,'q')),
    ask?'Mac 의 로그인은 그대로 남아요':'','account-row')});
- const ga=(g.accounts||[]).map((a,i)=>s3r(`${esc(a.label||a.email||'Google 계정 '+(i+1))}`,a.uid?(a.default||(g.accounts||[]).length<2?'':act('gdefault','기본으로',a.uid,'q'))+act('grename','별칭',a.uid,'q')+act('gremove','해제',a.uid,'q'):'',a.label&&a.email?a.email:'','account-row'));
+ const ga=(g.accounts||[]).map((a,i)=>s3r(`${esc(a.label||a.email||'Google 계정 '+(i+1))}`,a.uid?(a.stale?act('glink','다시 연결',a.uid,'dk'):'')+(a.default||(g.accounts||[]).length<2?'':act('gdefault','기본으로',a.uid,'q'))+act('grename','별칭',a.uid,'q')+act('gremove','해제',a.uid,'q'):'',[a.stale&&'다시 연결 필요',a.label&&a.email].filter(Boolean).join(' · '),'account-row'));
  if(!ga.length)ga.push(s3r('Google','<button type="button" class="s3b" data-s3="google"'+off+'>연결</button>',g.error?'연결 상태를 확인하지 못했어요':''));
  if(tools){for(const r of tools.querySelectorAll('.s3r'))if(/다시 찾기/.test(r.textContent))r.querySelector('small')?.remove(),r.classList.remove('two')}
  const single=s3More?all.filter(x=>!x.main&&!many(x.provider)&&x.state==='ready'&&u.confirm!==x.name).map(x=>s3r(esc((accountTitles[x.provider]||x.provider)+' 계정'),act('ask','빼기',x.name,'q'))):[];
- const more=s3More?s3box('',[...(tools?[...tools.children].map(e=>e.outerHTML):[]),...single])+boxes.filter(b=>b!==use&&b!==tools).map(b=>(b.previousElementSibling?.matches('.s3t')?b.previousElementSibling.outerHTML:'')+b.outerHTML).join(''):'';
+ const more=s3More?s3box('',[s3r('계정 상태',act('refresh','다시 확인')),...(tools?[...tools.children].map(e=>e.outerHTML):[]),...single])+boxes.filter(b=>b!==use&&b!==tools).map(b=>(b.previousElementSibling?.matches('.s3t')?b.previousElementSibling.outerHTML:'')+b.outerHTML).join(''):'';
  return (use?s3box('쓸 AI',[use.innerHTML]):'<p class="s3e">불러오는 중이에요</p>')+
   `<section class="account-panel" aria-label="계정">${s3box('계정',[...rows,...ga,plusRow(`data-account="add"${off}`,'계정 더하기')])}${u.saving||u.message?`<p role="status">${esc(u.saving?'바꾸는 중이에요':u.message)}</p>`:''}${u.adding?accountSheet():''}</section>`+
   s3moreB()+more
@@ -65,10 +65,10 @@ async function macpOpen(k){
 const oldMac=s3Mac;
 s3Mac=function(){
  const parts=pieces(oldMac()),own=[...parts.querySelectorAll('.s3x')].find(b=>b.querySelector('[data-s3=directopen]'));
- if(own){own.querySelector('small')?.remove();own.querySelector('.s3n b').textContent='Google 보내기와 올리기';own.remove()}
+ if(own){own.querySelector('small')?.remove();own.remove()}
  const box=doc.createElement('div');box.append(parts);
  const key=box.querySelector('[data-s3=ka]');if(key){key.classList.add('s3new');key.querySelector('b').innerHTML=ic('plus')+'키 더하기'}const dot=box.querySelector('[data-s3=hpdev] .s3dot');if(dot)dot.outerHTML='<span class="s3q">연결하기</span>';const more=box.querySelector('.s3mo');
- return (macHere()?macpRows():'')+(more&&own&&s3More?(more.insertAdjacentElement('afterend',own),box.innerHTML):box.innerHTML)
+ return (macHere()?macpRows():'')+(more&&own&&(s3More||accountUI.google?.registered===false)?(more.insertAdjacentElement('afterend',own),box.innerHTML):box.innerHTML)
 };
 
 ntBoxHTML=function(){

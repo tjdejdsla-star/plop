@@ -1148,6 +1148,8 @@ class H(BaseHTTPRequestHandler):
             real = shortcut_key()
             if not key or not real or not hmac.compare_digest(key.encode("utf-8"), real.encode("utf-8")):
                 raise Bad(401, "단축어 키가 맞지 않아요.")
+        if getattr(self, "scoped_key", False) and (d.get("mac") or d.get("site")):   # 넘겨받은 Mac 은 주인이 보낸 것으로 보므로 넘기기 전에 막는다
+            raise Bad(403, "다른 Mac 과 작업 자리는 plop 화면에서 직접 선택해 주세요.")
         if d.get("mac") and "peers" in plugins.LOADED:   # 709-1211 다른 Mac 에서 돌리기(이 Mac 이면 그대로)
             import peers
             try:
@@ -1161,7 +1163,7 @@ class H(BaseHTTPRequestHandler):
         def capture_once():
             choice = None
             requested = request_scope.permission(d, Bad)
-            agent = _from_job(self) if src == "hub" or requested or "folder" in d else False
+            agent = getattr(self, "scoped_key", False) or (_from_job(self) if src == "hub" or requested or "folder" in d else False)
             if agent and "folder" in d:
                 raise Bad(403, "폴더는 plop 화면에서 직접 선택해 주세요.")
             if agent:

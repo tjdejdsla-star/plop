@@ -40,3 +40,4 @@ html[data-pc=k] .spot-tip{background:#2a2a2d;color:#f2f2f2}html[data-pc=k] .spot
 #noaip .of-hint{display:none!important}
 #noaip{gap:6px}#noaip .of-label{font-weight:500;color:var(--oc-muted);margin-right:6px}#noaip button{min-height:28px;border-radius:14px;padding:0 12px;font-size:13px;text-decoration:none!important}#noaip [data-na=open]{background:#8883}#noaip .of-retry{font-weight:500;color:var(--oc-muted)}
 #wdS .account-row{flex-wrap:nowrap}#wdS .account-row .s3n{flex:1 1 auto;min-width:0}
+#wdS .acct-acts .s3b{justify-content:center;text-align:center}
