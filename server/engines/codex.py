@@ -34,7 +34,7 @@ def _gate_args(req):
     run = "HUB_URL=%s HUB_JOB_ID=%s %s %s --hook || { echo plop hook failed >&2; exit 2; }" % (
         shlex.quote(str(req.hub_url or "")), shlex.quote(str(req.job_id or "")),
         shlex.quote(sys.executable or "python3"), shlex.quote(os.path.join(here, "approve.py")))
-    return ["--dangerously-bypass-hook-trust", "--disable", "unified_exec_tty", "-c",
+    return ["--dangerously-bypass-hook-trust", "--enable", "hooks", "--disable", "unified_exec_tty", "-c",   # 설정이나 폴더가 훅을 꺼 두었어도 켠다
             'hooks.PreToolUse=[{matcher="^Bash$",hooks=[{type="command",command=%s,timeout=86400}]}]' % json.dumps(run, ensure_ascii=False)]
 
 

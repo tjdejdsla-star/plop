@@ -24,6 +24,7 @@ for resume in (None, "00000000-0000-0000-0000-000000000001"):
     gate = [a for a in cmd if a.startswith("hooks.PreToolUse=")]
     assert len(gate) == 1 and "HUB_JOB_ID=7" in gate[0] and "--hook" in gate[0], cmd
     assert "--dangerously-bypass-hook-trust" in cmd and "unified_exec_tty" in cmd, cmd
+    assert cmd[cmd.index("hooks") - 1] == "--enable", cmd   # .codex/config.toml 이 훅을 꺼 두었어도 켠다
 for cmd in (start(False, tools="full"), start(True, tools="none")):
     assert not [a for a in cmd if "hook" in a], cmd
 
