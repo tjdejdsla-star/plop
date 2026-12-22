@@ -18,7 +18,6 @@
   <img src="https://img.shields.io/badge/license-MIT-111?style=flat" alt="License: MIT">
   <img src="https://img.shields.io/badge/server-macOS-111?style=flat" alt="Server: macOS">
   <img src="https://img.shields.io/badge/apps-iPhone%20%7C%20Mac%20%7C%20Windows%20%7C%20Web-111?style=flat" alt="Apps: iPhone, Mac, Windows, Web">
-  <img src="https://img.shields.io/badge/status-preview-777?style=flat" alt="Status: preview">
 </p>
 
 ---
@@ -40,7 +39,6 @@ the right AI and effort for each step, runs them, and comes back with a short
 answer in plain language. You only step in when something needs you.
 
 > [Download plop for Mac](https://plop.sungdong.app/) · [iPhone and iPad on the App Store](https://apps.apple.com/app/id6840802721)
-> See [Public release](#public-release) for the current Mac preview.
 
 ## What it does
 
@@ -97,6 +95,7 @@ phone and the other apps are windows into it. More in
 ## Requirements
 
 - A Mac with Apple silicon (M1 or later) running macOS 13 or later that stays on (the optional Mac app requires macOS 26 or later)
+- Apple's Command Line Tools (the installer prompts you if they're missing)
 - At least one AI tool installed and signed in on that Mac, for example
   [Claude Code](https://docs.anthropic.com/en/docs/claude-code),
   [Codex](https://github.com/openai/codex), or Antigravity (`agy`)
@@ -104,16 +103,16 @@ phone and the other apps are windows into it. More in
 
 ## Install
 
-> [Mac Preview 10](https://github.com/tjdejdsla-star/plop/releases/tag/v1.17.0-preview.10) requires an Apple silicon Mac running macOS 13 or later.
+> [plop 1.17.1 for Mac](https://github.com/tjdejdsla-star/plop/releases/tag/v1.17.1) requires an Apple silicon Mac running macOS 13 or later.
 
 1. Download `plop-<version>.dmg` from [Releases](../../releases). It is signed and
    notarized by Apple.
-2. Open it and run **plop 설치** (the installer). plop starts now and every time you log in, and opens in your browser at `http://127.0.0.1:8787`.
+2. Open it and run **Install plop**. plop starts now and every time you log in, and opens in your browser at `http://127.0.0.1:8787`.
 3. plop looks for the AI tools on your Mac and shows which ones are ready.
 4. On macOS 26 or later, you can also drag **plop.app** to Applications.
 5. To pair an iPhone or iPad, [get the app](https://apps.apple.com/app/id6840802721) and scan the QR code on your Mac.
 
-To update, run **plop 설치** and select **Update**. If you also use the Mac app, quit it and replace **plop.app** in Applications.
+To update, run **Install plop** from the new disk image and select **Update**. If plop.app is in your Applications folder, it is updated too.
 
 To remove plop, open the same disk image and choose **Remove**.
 
@@ -134,16 +133,16 @@ HUB_DATA=/tmp/plop-data HUB_PORT=8790 python3 server.py   # a throwaway copy
   (`python3 -m pip install cryptography`). Everything else works without it.
 - Run a test: `python3 tests/<name>_test.py`.
 
-The server's inline docs and most of its interface are in Korean today. The
-language picker is part of the public release work.
+The server's inline docs are in Korean today. The interface follows your
+device language (English and Korean).
 
 ## Privacy
 
 - plop runs on your Mac. There is no plop cloud that stores your work.
-- No account and no sign-in. Devices pair with a QR code. *(coming)*
+- No account and no sign-in. Devices pair with a QR code.
 - On the same Wi-Fi, devices talk to your Mac directly. Away from home, they
   go through a relay that only ever sees encrypted data and cannot read it.
-  You can run your own relay or use a VPN such as Tailscale. *(coming)*
+  You can run your own relay or use a VPN such as Tailscale.
 - No telemetry.
 
 The AI tools you connect follow their own terms. plop calls the tools you
@@ -156,8 +155,8 @@ The work to make plop usable by anyone, tracked in the open:
 - [x] Remove every setting that only fits the original author's Mac
 - [x] Pair with a QR code without a separate account
 - [x] End-to-end encrypted relay, plus direct connection on the same Wi-Fi (Mac side)
-- [ ] Language picker that follows the device (English and Korean first)
-- [x] Signed and notarized Mac installer on Releases (preview)
+- [x] Interface that follows the device language (English and Korean first)
+- [x] Signed and notarized Mac installer on Releases
 - [x] [iPhone and iPad app on the App Store](https://apps.apple.com/app/id6840802721)
 
 ## Repository layout
