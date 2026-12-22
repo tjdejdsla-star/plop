@@ -37,7 +37,7 @@
 .md :is(p,ul,ol,blockquote,h1,h2,h3,h4){margin:0 0 .9em}
 .md :last-child{margin-bottom:0}
 .md :is(h1,h2,h3,h4){font-size:1.08em;margin-top:1.1em;font-weight:650}
-.md :first-child{margin-top:0}
+.md>:first-child{margin-top:0}
 .md pre,.md-tw,.md-code,.md-flow{max-width:100%;overflow:auto;background:var(--inset);border-radius:10px}
 .md pre{font:13px/1.7 var(--mono);padding:13px}
 .md a{display:inline;padding:0;text-decoration:underline;white-space:normal}
@@ -66,15 +66,15 @@
 .md-co.co-warn{border-left-color:var(--mute)}
 .md-co.co-tip{border-left-color:var(--ink);border-left-width:1.5px}
 .md-co.co-note{border-left-color:var(--line);border-left-width:1.5px}
-.md-co-tag{display:block;font-size:11.5px;font-weight:700;letter-spacing:.06em;color:var(--ink);margin-bottom:5px;line-height:1.2}
+.md-co-tag{display:block;font-size:11.5px;font-weight:700;letter-spacing:.06em;color:var(--text);margin-bottom:5px;line-height:1.2}
 .md-co.co-warn .md-co-tag,.md-co.co-note .md-co-tag{color:var(--mute)}
-.md-co-bd{font-size:15px;line-height:1.66;color:var(--ink)}
+.md-co-bd{font-size:15px;line-height:1.66;color:var(--text)}
 .md-hr{height:1px;background:var(--line);margin:24px 0;opacity:.6}
 .md-tw{min-width:0;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;margin:20px 0}
 .md-tbl{border-collapse:collapse;table-layout:auto;width:100%;font-size:calc(1em - .5px);line-height:1.55;font-variant-numeric:tabular-nums}
 .md-tbl th,.md-tbl td{box-sizing:content-box;min-width:4.5em;padding:14px 16px 14px 0;text-align:left;vertical-align:top;white-space:pre-line;word-break:normal;overflow-wrap:anywhere}
 .md-tbl th{padding-top:2px;padding-bottom:12px;color:var(--mute);font-size:.9em;font-weight:500;border-bottom:1px solid var(--line)}
-.md-tbl td{color:var(--ink);border-bottom:1px solid var(--edge)}
+.md-tbl td{color:var(--text);border-bottom:1px solid var(--edge)}
 .md-tbl tr:last-child td{border-bottom:0}
 .md-tbl td:first-child{color:var(--ink);font-weight:600}
 .md-tbl.k td:first-child,.md-tbl.k th:first-child{min-width:3em}
@@ -83,7 +83,7 @@
 .md-cc-lang{font-size:12.5px;font-weight:500;color:var(--mute);letter-spacing:0}
 .md-cc-cp{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 8px;border-radius:7px;font-size:11.5px;font-weight:500;color:var(--mute);background:transparent}
 .md-cc-cp:active,.md-cc-cp.ok{color:var(--ink)}
-.md-cc-pre{margin:0;padding:8px 16px 15px;overflow-x:auto;-webkit-overflow-scrolling:touch;font:13px/1.62 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ink);white-space:pre;letter-spacing:0;user-select:text;-webkit-user-select:text}
+.md-cc-pre{margin:0;padding:8px 16px 15px;overflow-x:auto;-webkit-overflow-scrolling:touch;font:13px/1.62 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--text);white-space:pre;letter-spacing:0;user-select:text;-webkit-user-select:text}
 .md-cc.clamp .md-cc-pre{max-height:260px;overflow-y:auto}
 .md-cc-more{display:block;width:100%;height:34px;font-size:12px;font-weight:500;color:var(--mute);background:transparent}
 .md-flow{margin:18px 0;padding:4px 0}
@@ -95,7 +95,7 @@
 .md-fd{position:relative;z-index:1;width:8px;height:8px;border-radius:50%;border:1.5px solid var(--ink);background:var(--paper);margin:6px auto 0;box-sizing:border-box}
 .md-fs:last-child .md-fd{background:var(--ink)}
 .md-fb{min-width:0}
-.md-ft{font-size:15px;font-weight:650;color:var(--ink);line-height:1.42;letter-spacing:-0.015em}
+.md-ft{font-size:15px;font-weight:650;color:var(--text);line-height:1.42;letter-spacing:-0.015em}
 .md-fsub{font-size:13.5px;color:var(--mute);line-height:1.55;margin-top:3px}
 .md-fbr{margin-top:10px;padding-left:2px;display:flex;flex-direction:column;gap:8px}
 .md-fbi{position:relative;padding-left:16px}
@@ -172,7 +172,7 @@
 #activity{flex:none;background:var(--side);border-top:1px solid var(--line);padding:4px 22px 11px}
 .mini-tabs{margin-bottom:2px;gap:6px}
 .mini-tabs .text{padding:0 3px;font-size:12px}
-.mini-tabs .text:first-child{color:var(--ink);font-weight:590}
+.mini-tabs .text:first-child{color:var(--text);font-weight:590}
 .mini-tabs .icon{margin-right:-9px}
 .mini-tabs svg{width:15px}
 .activity-row{display:grid;width:100%;grid-template-columns:38px 8px minmax(75px,26%) minmax(0,1fr);gap:8px;min-height:clamp(26px,3.2vh,33px);padding:0 3px;font-size:12.5px}

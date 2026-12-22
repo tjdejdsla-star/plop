@@ -28,6 +28,10 @@ function mountStudio(){
  :host([data-aux=page]) #mn:has(>.pane.edge>.pg-none)>.pane.edge{display:none!important}:host([data-aux=page]) #mn:has(>.pane.edge>.pg-none)>.pane.back{width:100%!important;background:var(--paper)!important}:host([data-aux=page]) .ib-head{display:none}:host([data-aux=page]) .t-dark #mn:has(>.pane.edge>.pg-none)>.pane.back{background:#161616!important}
  :host([data-aux=page]) #mn:has(>.pane.edge>.pg-none) .rz{display:none}
  :host([data-studio][data-aux]) .settings-layer{position:fixed!important;inset:0!important}
+ :host([data-studio]) .settings-rail{--top:#1a1a1a;--side:#5f5f5f;--ink3:#707070}:host([data-studio]) .t-dark .settings-rail{--top:#ececec;--side:#a0a0a0;--ink3:#8a8a8a}
+ :host([data-studio]) .settings-rail h2,:host([data-studio]) .settings-rail :is(.s3li.on,.s3li:hover){color:var(--top)}:host([data-studio]) .settings-rail .s3li:not(.on,:hover){color:var(--side)}:host([data-studio]) .settings-rail .s3li.on{font-weight:600}
+ :host([data-studio][data-aux]) #mn{--top:#1a1a1a;--ink:#3c3c3c;--ink2:#5f5f5f;--ink3:#707070;color:var(--ink)}:host([data-studio][data-aux]) .t-dark #mn{--top:#ececec;--ink:#c4c4c4;--ink2:#a0a0a0;--ink3:#8a8a8a}
+ :host([data-studio][data-aux]) #mn :is(h1,h2,h3,.ib-toggle[aria-expanded=true] b,.ib-pick[aria-current=true] b){color:var(--top)}:host([data-studio][data-aux]) #mn :is(.primary,.btn.k,.snd){background:var(--top)}
  :host([data-aux-one]) #mn>.pane.back{display:none!important}:host([data-aux-one]) #mn>.pane.edge{left:0!important;width:100%!important}
  :host([data-aux=side]) :is(.desk-zoom-btn,.crumb2){display:none!important}:host([data-aux=side]) .ph .mid{visibility:hidden}:host([data-aux=side]) .ph{border-color:transparent!important}:host([data-aux=side]) .dw .dm{width:100%;max-width:640px;margin-inline:auto}:host([data-aux=side]) #mn .ft .comp{max-width:688px;margin-inline:auto!important}:host([data-aux=side]) #mn .ft{padding-inline:16px!important}
  :host([data-aux=page][data-aux-one]) .pane.edge .ph{display:none!important}
@@ -123,6 +127,7 @@ function activate(){
  liveFeedTimer=setInterval(()=>{
   if(doc.hidden)return;
   if(!X.on||X.offline||X.aux==='page')return schedule(500);
+  noteAnswers();
   const writing=!X.project&&!X.thread&&asList(D.talk).some(t=>t.done===false&&!t.failed)||roomEvents().some(t=>t.wait)||timeline().some(t=>t.kind==='talk'&&t.done===false);
   if(!X.syncing&&(writing||Date.now()-(X.lastPoll||0)>14000)){X.lastPoll=Date.now();refresh()}
   renderTool();if(X.tool&&!X.thread&&!X.pick&&!X.job&&paneOf()==='blank')wakeTool()

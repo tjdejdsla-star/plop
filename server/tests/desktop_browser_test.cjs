@@ -72,6 +72,13 @@ async function test(){
   const wait=ms=>page.waitForTimeout(ms),thread=n=>l('.leaf[data-id="'+n+'"]').click();
   await l('#shell').waitFor();
   await l('#home-drop').waitFor();   // 켜면 홈: 큰 물방울과 맡기는 칸
+  const seen=v=>page.evaluate(v=>v?localStorage.setItem('plop.desktop.1.answer',v):localStorage.getItem('plop.desktop.1.answer'),v);
+  await page.waitForFunction(()=>localStorage.getItem('plop.desktop.1.answer')==='302');   // 처음 여는 기기에서는 있던 답을 모두 본 것으로 친다
+  await l('#home-drop').click();await wait(200);assert(await l('#home-say').isHidden());
+  await seen('301');await l('#home-drop').click();await l('#home-say').waitFor();
+  assert.equal(await l('#home-say').innerText(),'작업실 답변');assert.equal(await seen(),'302');
+  await l('#home-drop').click();assert(await l('#home-say').isHidden());
+  console.log('PASS the drop speaks only an answer that has not been read');
   assert.equal(await l('#rail .nav[aria-current=page],#rail .nav.on').first().innerText(),'홈');
   await doIt('main','#rail');
   await l('#messages .work-row').first().waitFor();
