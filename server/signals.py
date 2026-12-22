@@ -93,8 +93,11 @@ def conf(store=None):
         base = {}
     over = (store.get(CONF_KEY, None) if store else None) or {}
     out = {}
+    born = store.get("born", None) if store else None
     for sid, d in DEFAULT.items():
         c = dict(d)
+        if sid == "github" and born:   # 새로 깐 plop 은 묻지 않고 저장소를 보지 않게 꺼 둔다. 예전부터 쓰던 plop 은 켜진 채
+            c["on"] = False
         c.update(base.get(sid) or {})
         c.update((over.get("sources") or {}).get(sid) or {})
         out[sid] = c

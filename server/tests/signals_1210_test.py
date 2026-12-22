@@ -122,6 +122,15 @@ def gh(args):
     return {"workflow_runs": runs[full]}
 
 
+check("새로 깐 plop 은 GitHub 지켜보기가 꺼진 채", st.get("born") and signals.conf(st)[0]["github"]["on"] is False)
+_born = st.get("born")
+st.x("DELETE FROM kv WHERE k='born'")   # 예전 판이 만든 자료
+check("설정을 저장한 적 없는 예전 plop 은 켜진 채", signals.conf(st)[0]["github"]["on"] is True)
+_again = store.Store(T + "/data/hub.db")
+check("예전 자료를 다시 열어도 새것으로 보지 않음", _again.get("born", None) is None and signals.conf(_again)[0]["github"]["on"] is True)
+st.set("born", _born)
+signals.set_source(st, "github", on=True)
+check("새로 깐 plop 도 켜면 켜짐", signals.conf(st)[0]["github"]["on"] is True)
 gc = signals.conf(st)[0]["github"]
 signals.tick_github(st, gc, gh=gh)
 check("처음 볼 때는 옛 실패로 울리지 않음(기준만)", not st.q("SELECT 1 FROM signals WHERE source='github'"))

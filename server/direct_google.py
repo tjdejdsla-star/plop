@@ -145,7 +145,7 @@ def _book():
         keybox._store_del(KEY)
         return book
     except keybox.KeyboxError:
-        raise Problem('플롭 서버에서 Mac 키체인에 접근할 수 없어요. 로그인 상태와 서명된 도우미를 확인하세요.') from None
+        raise Problem('plop 이 Mac 키체인에 접근할 수 없어요. 로그인 상태와 서명된 도우미를 확인하세요.') from None
     except (ValueError, AttributeError, TypeError, KeyError, IndexError):
         raise Problem('저장된 Google 연결 정보를 확인할 수 없어요. 다시 연결하세요.') from None
 

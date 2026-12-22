@@ -6750,6 +6750,8 @@
   "{1} 맡길 예정이에요. 일을 살펴본 뒤 바뀔 수 있어요.": "This will likely go to {1}. It may change once plop has looked at the task.",
   "새 판이 나오면 바로 알려 드려요": "plop tells you when a new version is out",
   "새 판으로 바꾸면 Mac 앱도 함께 바뀌어요": "Updating plop now updates the Mac app too",
-  "처음 쓸 때 막히던 곳과 영어 화면을 다듬었어요": "A smoother first run and a more complete English interface"
+  "처음 쓸 때 막히던 곳과 영어 화면을 다듬었어요": "A smoother first run and a more complete English interface",
+  "plop 이 Mac 키체인에 접근할 수 없어요. 로그인 상태와 서명된 도우미를 확인하세요.": "plop can’t access your Mac’s Keychain. Make sure you’re signed in to your Mac and the signed helper is installed.",
+  "새로 깐 plop 은 GitHub 지켜보기를 직접 켤 때만 시작해요": "New installs watch GitHub only after you turn it on"
  }
 }
