@@ -235,7 +235,7 @@ async function sendRequest(){
  if(d.retry?.sig!==sig)d.retry={sig,rid:rid()};
  payload.rid=d.retry.rid;
  const seenTalk=asList(D.talk).filter(t=>t.role!=='me').at(-1)?.id;
- X.pending.add(key);renderControls();
+ X.pending.add(key);renderControls();sayAtHome('');(isHome()?sea:pond).send();
  try{
   if(X.index.workfolders){
    const existing=d.retry.folder;

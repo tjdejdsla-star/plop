@@ -2,7 +2,7 @@
    프로젝트와 스레드를 고르지 않은 plop 대화가 곧 홈이라, 보내는 길과 초안은 작업실과 같은 것을 쓴다. */
 const isHome=()=>!X.project&&!X.thread&&!X.tool;
 const FRESH=new Set();
-let homeSide='todo',sayTimer=0;
+let homeSide='todo',sayTimer=0,sayTurn=0,saying=false;
 function goHome(focus=true){
  visit('');
  if(focus)q('#entry').focus({preventScroll:true})
@@ -45,10 +45,10 @@ function firstSteps(){
 }
 function renderHome(){
  if(!isHome()||!X.index)return;
- const rows=flowRows(),work=rows.some(t=>t.phase==='run');
+ const rows=flowRows(),work=rows.some(t=>t.phase==='run'),soon=sea.meet(rows)||new Set();
  setHtml('#home-flow',rows.map(t=>btn('thread',t.title+' 열기',
   `<i class="bead" data-drop="${t.id}" data-r="11" data-st="${t.phase}"></i><span class="what"><b class="truncate">${displayName(t)}</b><span class="truncate muted">${esc(t.sub||'')}</span></span>
-  <span class="where truncate">${esc(t.project||'')}</span>${agent(t.engine)}${mark(t.phase)}`,'flow',{id:t.id,focus:'flow'+t.id})).join(''));
+  <span class="where truncate">${esc(t.project||'')}</span>${agent(t.engine)}${mark(t.phase)}`,'flow'+(soon.has(t.id)?' soon':''),{id:t.id,focus:'flow'+t.id})).join(''));
  q('#home').classList.toggle('busy',work);
  const me=ids().filter(t=>t.phase==='me'),fresh=ids().filter(t=>t.phase==='new'),more=others();
  setHtml('#side-tabs',[['todo','확인할 것',me.length+more.reduce((n,o)=>n+(o.n||1),0)+fresh.length],['talk','지난 대화',0]].map(([k,l,n])=>btn('home-side',l,l+(n?' <small>'+n+'</small>':''),'tab '+(homeSide===k?'chosen':''),{k},'aria-pressed="'+(homeSide===k)+'"')).join(''));
@@ -62,96 +62,119 @@ function renderHome(){
  }
  sea.sync()
 }
-function sayAtHome(text,ms=5200){
- const el=q('#home-say');clearTimeout(sayTimer);
- el.textContent=text;el.hidden=!text;
- if(text&&ms)sayTimer=setTimeout(()=>{el.hidden=true},ms)
+function sayAtHome(text,ms=5200,how=''){   // later: 하던 몸짓(나누기)이 끝난 뒤에, tap: 물방울을 눌러 꺼낼 때
+ const el=q('#home-say'),shown=!el.hidden,n=++sayTurn;clearTimeout(sayTimer);saying=!!text;
+ if(!text){if(shown){sea.swallow();el.hidden=true}return}
+ const show=()=>{if(n!==sayTurn)return;el.textContent=text;el.hidden=false;if(ms)sayTimer=setTimeout(()=>sayAtHome(''),ms)};
+ if(shown)show();else sea.breathe(show,how)
 }
-/* 큰 물방울을 누르면 마지막 답을 내쉬고, 다시 누르면 삼킨다 */
+/* 큰 물방울을 누르면 갈라지며 마지막 답을 내쉬고, 다시 누르면 삼킨다 */
 function tapDrop(){
- sea.poke(1);
- if(!q('#home-say').hidden){sayAtHome('');return}
+ if(saying){sayAtHome('');return}
  const last=asList(D.talk).filter(t=>t.role!=='me'&&t.text).at(-1);
- if(last)sayAtHome(last.text,0)
+ if(last)sayAtHome(last.text,0,'tap');else sea.poke()
 }
 /* 보낸 뒤: 새로 생긴 스레드마다 제 줄에 방울이 맺힌다 */
 function splitAtHome(parts,seen){
  const fresh=asList(parts).map(p=>p.thread).filter(id=>id&&item(id));
  if(!isHome())return;
- if(fresh.length){const where=item(fresh[0]).project;sayAtHome(where+(fresh.length>1?'에서 '+fresh.length+'개로 나눠 시작했어요':'에서 시작했어요'))}
+ if(fresh.length){const where=item(fresh[0]).project;sayAtHome(where+(fresh.length>1?'에서 '+fresh.length+'개로 나눠 시작했어요':'에서 시작했어요'),5200,'later')}
  else setTimeout(()=>{const last=asList(D.talk).filter(t=>t.role!=='me'&&t.text&&t.done!==false).at(-1);if(last&&last.id!==seen)sayAtHome(last.text,9000)},700)
 }
-/* 물방울 엔진: 소개 사이트·아이폰과 같은 셰이더(#fs). 방울은 자리마다 하나, 옆으로 밀리지 않고 제자리에서 줄었다가 맺힌다.
-   가만히 있을 때는 그리지 않고, 끌거나 줄이 바뀔 때만 움직인다 */
-let sea={sync(){},poke(){}};
+/* 큰 물방울과 줄의 방울. 물은 liveWater 가 굴리고 waterGL 이 그린다. 여기서는 자리와 "무슨 일이 있었는지"만 알린다.
+   안 보이거나 다른 화면이면 멈추고, 동작 줄이기면 가만한 물방울만 둔다 */
+let sea={sync(){},poke(){},meet(){},hear(){},send(){},breathe(show){show()},swallow(){}};
+const MOVING=['run','wait','apply','later'];
+/* 지금 바탕: 답을 기다리면 일하는 중, 내 차례가 있으면 부르기, 하는 일이 있으면 꼬리물기 */
+const waterMood=()=>X.pending.has(currentKey())?'work':ids().some(t=>t.phase==='me')||looseAsks().length?'ask':ids().some(t=>t.phase==='run')?'work':'idle';
 function openSea(){
- const cv=q('#sea'),box=q('#chat'),gl=cv.getContext('webgl',{premultipliedAlpha:true,alpha:true,antialias:false});if(!gl)return;
- const prog=gl.createProgram();
- for(const [type,source] of [[gl.VERTEX_SHADER,'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'],[gl.FRAGMENT_SHADER,doc.getElementById('fs').textContent]]){
-  const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))return;gl.attachShader(prog,s)
+ const cv=q('#sea'),box=q('#chat'),drop=q('#home-drop'),say=q('#home-say'),water=liveWater(),rows=new Map(),phase=new Map(),hid=new Set();
+ let DPR=Math.min(2,devicePixelRatio||1),W=0,H=0,unit=0,raf=0,rest=0,last=0,avg=16,heavy=0,known=false,away=-1e6,mood='idle',talk=0,grab=null,at=[0,-.2],spare=0,old=false;
+ const paint=waterGL(cv,()=>{cancelAnimationFrame(raf);clearTimeout(rest);raf=-1;reveal();q('#home').classList.remove('wet')});if(!paint)return;
+ const live=()=>known&&raf>=0&&!reduce.matches&&!doc.hidden&&isHome();
+ const spot=el=>{const o=box.getBoundingClientRect(),z=o.width/box.offsetWidth||1,r=el.getBoundingClientRect();return{x:(r.left+r.width/2-o.left)/z/unit,y:(r.top+r.height/2-o.top)/z/unit,h:r.height/z/unit,w:r.width/z/unit}};
+ /* 방울이 앉을 때까지 숨겨 둔 새 줄의 글을 보인다 */
+ function reveal(id){
+  for(const k of id?[id]:[...hid]){hid.delete(k);q('#home-flow [data-id="'+k+'"]')?.classList.remove('soon')}
  }
- gl.bindAttribLocation(prog,0,'a');gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))return;gl.useProgram(prog);
- gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
- gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
- const at=new Map(),L=k=>{if(!at.has(k))at.set(k,gl.getUniformLocation(prog,k));return at.get(k)},f=(k,...v)=>gl['uniform'+v.length+'f'](L(k),...v);
- const DPR=Math.min(2,devicePixelRatio||1),B=new Map(),MAX=20,ab=new Float32Array(MAX*4),av=new Float32Array(MAX*3),as=new Float32Array(MAX),ac=new Float32Array(MAX);
- let W=0,H=0,t=0,last=0,py=0,pv=0,raf=0,dirty=2,dx=0,dy=0,ux=0,uy=0,grab=null,trail=0;
- const hash=s=>[...String(s)].reduce((a,c)=>(a*31+c.charCodeAt(0))%97,7);
- const spot=el=>{const o=box.getBoundingClientRect(),z=o.width/box.offsetWidth||1,r=el.getBoundingClientRect();return{x:(r.left+r.width/2-o.left)/z,y:(r.top+r.height/2-o.top)/z}};
- function size(){const w=box.offsetWidth,h=box.offsetHeight;if(!w||w===W&&h===H)return;W=w;H=h;cv.width=Math.round(w*DPR);cv.height=Math.round(h*DPR);gl.viewport(0,0,cv.width,cv.height);dirty=2}
+ function place(){
+  const w=box.offsetWidth,h=box.offsetHeight,u=drop.offsetWidth*.42/62;if(!w||!u)return false;
+  if(w!==W||h!==H||cv.width!==Math.round(w*DPR)){W=w;H=h;cv.width=Math.round(w*DPR);cv.height=Math.round(h*DPR)}
+  const fresh=u!==unit;unit=u;const p=spot(drop);
+  if(fresh){reveal();water.still(p.x,p.y,known?62:0);water.V.bead=11/u;water.V.top=-20;for(const r of rows.values())r.b=null}else water.carry(p.x,p.y);
+  const d=spot(q('#dock'));Object.assign(water.V.box,{l:0,r:w/u,t:0,b:d.y-d.h/2});
+  return true
+ }
+ water.seat(r=>{reveal(r.id);busy()});
+ const busy=()=>{for(const [id,r] of rows)if(r.b)r.b.busy=phase.get(+id)==='run'?1+id%6:0};
  function sync(){
-  if(!isHome()){B.clear();return}
-  size();const seen=new Set();
-  for(const el of qa('#home [data-drop]')){
-   const id=el.dataset.drop;seen.add(id);
-   const p=spot(el),R=id==='main'?el.offsetWidth*.42:+el.dataset.r;let b=B.get(id);
-   if(!b)B.set(id,b={x:p.x,y:p.y,r:0,R,s:hash(id)});
-   else if(Math.hypot(b.x-p.x,b.y-p.y)>(id==='main'?60:16))b.next={...p,R}
-   else{b.x=p.x;b.y=p.y;b.R=R}
-   b.gone=0;b.st=el.dataset.st
+  if(raf<0||!X.on||!isHome()||!place())return;
+  const back=!known||away>=0;
+  if(back){   // 처음 열었거나 다른 화면에서 돌아왔다: 그 사이 일은 이미 끝난 것으로 본다
+   phase.clear();rows.clear();const p=spot(drop);water.still(p.x,p.y,0);
+   if(reduce.matches)water.still(p.x,p.y,62);else water.play('born',known&&performance.now()-away<30000?{only:0,tempo:4}:{})
   }
-  for(const [id,b] of B)if(!seen.has(id)&&!b.bead)b.gone=1;
-  dirty=2;wake()
+  if(old)phase.clear();old=!!(X.waiting||X.offline);   // 지난 목록을 먼저 보이다가 진짜 목록이 왔다: 그 사이 바뀐 것은 방금 일어난 일이 아니다
+  const came=[],seen=new Set(),was=new Map(phase);
+  for(const t of ids())phase.set(t.id,t.phase);
+  const over=[...was].filter(([id,p])=>MOVING.includes(p)&&['new','done'].includes(phase.get(id))).map(([id])=>id);
+  for(const el of qa('#home-flow [data-drop]')){
+   const id=el.dataset.drop,p=spot(el);seen.add(id);let r=rows.get(id);
+   if(r){water.moveRow(r,p.x,p.y);if(!hid.has(+id))water.plant(r)}
+   else{rows.set(id,r={id:+id,x:p.x,y:p.y,b:null});if(hid.has(+id))came.push(r);else water.plant(r)}
+  }
+  let hug=false;
+  for(const id of over.slice(0,3)){const r=rows.get(String(id));if(!r||!r.b||reduce.matches||doc.hidden)continue;hug=true;if(!seen.has(r.id+''))rows.delete(r.id+'');water.play('done',{done:seen.has(r.id+'')?r:{...r,gone:1},then:busy})}
+  if(over.length&&!hug&&!doc.hidden)water.bow();
+  for(const [id,r] of rows)if(!seen.has(id)){water.dropRow(r);rows.delete(id)}
+  if([...phase].some(([id,p])=>p==='me'&&was.has(id)&&was.get(id)!=='me'))water.knock();
+  if(came.length){water.play('split',{rows:came,then(){reveal();busy()}});clearTimeout(spare);spare=setTimeout(()=>reveal(),8000)}
+  busy();if(back||reduce.matches)water.fix();
+  known=true;away=-1;mood=waterMood();wake()
  }
  function frame(now){
-  raf=0;if(!X.on||doc.hidden||!isHome())return;
-  const dt=last?Math.min(.05,(now-last)/1000||.016):.016;last=now;t+=reduce.matches?0:dt;size();
-  for(let n=0;n<2;n++){const h=dt/2;pv+=(-150*py-9*pv)*h;py+=pv*h;if(!grab){ux+=(-120*dx-15*ux)*h;uy+=(-120*dy-15*uy)*h;dx+=ux*h;dy+=uy*h}}
-  for(const [id,b] of B){
-   const k=1-Math.exp(-dt*(b.gone||b.next?22:14));
-   if(b.bead){b.r-=dt*4;if(b.r<.4)B.delete(id);continue}
-   if(b.gone){b.r-=b.r*k;if(b.r<.6)B.delete(id);continue}
-   if(b.next){b.r-=b.r*k;if(b.r<1){Object.assign(b,b.next);b.next=null}continue}
-   b.r+=(b.R-b.r)*k
-  }
-  let i=0,x0=1e9,y0=1e9,x1=0,y1=0;
-  for(const [id,b] of B){
-   if(i>=MAX||b.r<.4)continue;
-   const main=id==='main';let r=b.r,x=b.x,y=b.y,sx=0,sy=0,wob=.012;
-   if(main){x+=dx;y+=dy+py*r*.3;sx=clamp(-.4,ux*.0006,.4);sy=py*.7+clamp(-.4,uy*.0006,.4);wob+=Math.min(.05,Math.abs(py)*.06)}
-   ab.set([x,y,main?1:.55,r],i*4);av.set([sx,sy,wob],i*3);as[i]=main?0:b.s;ac[i]=!main&&b.st==='run'?.45:0;i++;
-   const far=r*2.3+22;x0=Math.min(x0,x-far);y0=Math.min(y0,y-far);x1=Math.max(x1,x+far);y1=Math.max(y1,y+far)
-  }
-  const night=node.dataset.theme==='dark',c=night?29/255:1,ink=night?.96:.04;
-  gl.disable(gl.SCISSOR_TEST);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
-  if(i){const X0=Math.max(0,x0*DPR|0),Y0=Math.max(0,(H-y1)*DPR|0);gl.enable(gl.SCISSOR_TEST);gl.scissor(X0,Y0,Math.max(0,Math.min(cv.width,x1*DPR|0)-X0),Math.max(0,Math.min(cv.height,(H-y0)*DPR|0)-Y0))}
-  f('uRes',W,H);f('uDpr',DPR);f('uT',t);f('uK',18);f('uDark',+night);f('uPaper',c,c,c);f('uInk',ink,ink,ink);f('uFast',0);f('uPress',0);f('uTouch',0,0,0,0);f('uRip',0,0,9,0);f('uSw',1,0,0);
-  gl.uniform1i(L('uN'),i);gl.uniform4fv(L('uB'),ab);gl.uniform3fv(L('uV'),av);gl.uniform1fv(L('uS'),as);gl.uniform1fv(L('uC'),ac);
-  gl.drawArrays(gl.TRIANGLES,0,3);
-  const moving=grab?.go||Math.hypot(dx,dy)>.2||Math.hypot(ux,uy)>2||Math.abs(py)>.002||Math.abs(pv)>.02||[...B.values()].some(b=>b.bead||b.gone||b.next||Math.abs(b.R-b.r)>.15);
-  if(moving||dirty-->0)raf=requestAnimationFrame(frame);else last=0
+  raf=0;if(!X.on||doc.hidden){last=0;reveal();return}
+  if(!isHome()){away=performance.now();last=0;reveal();return}
+  const still=reduce.matches,dt=last?Math.min(.05,(now-last)/1000||.016):.016,calm=water.quiet();
+  if(last&&!calm){avg+=(dt*1000-avg)*.04;if(avg>24&&DPR>1.1&&++heavy>70){DPR=DPR>1.6?1.5:1;heavy=0;avg=16;place()}}   // 버거운 컴퓨터에서는 조금 거칠게
+  last=now;
+  if(still)water.fix();
+  else{const wait=X.pending.has(currentKey()),shown=!say.hidden||talk>now;water.mood(wait?'work':shown?'idle':mood,!wait&&shown);water.advance(dt)}
+  const night=node.dataset.theme==='dark';paint(water,{unit,dpr:DPR,dark:night,paper:night?29:255});
+  if(still)last=0;else if(water.quiet())rest=setTimeout(wake,IDLE);else raf=requestAnimationFrame(frame)
  }
- const wake=()=>{if(!raf)raf=requestAnimationFrame(frame)};
- const drop=q('#home-drop');
- drop.addEventListener('pointerdown',e=>{if(e.button)return;grab={x:e.clientX,y:e.clientY,go:0};drop.setPointerCapture(e.pointerId)});
- drop.addEventListener('pointermove',e=>{if(!grab)return;const nx=e.clientX-grab.x,ny=e.clientY-grab.y,m=B.get('main');if(Math.hypot(nx,ny)>5)grab.go=1;if(!grab.go||!m)return;
-  const far=Math.hypot(nx,ny),pull=1/(1+far/420),ox=dx,oy=dy;dx=nx*pull;dy=ny*pull;ux=(dx-ox)*30;uy=(dy-oy)*30;trail+=Math.hypot(dx-ox,dy-oy);
-  if(trail>34&&B.size<MAX-1){trail=0;B.set('d'+now(),{x:m.x+ox-Math.sign(dx-ox)*m.r*.7,y:m.y+oy-Math.sign(dy-oy)*m.r*.7,r:6,R:0,s:3,bead:1})}wake()});
- const now=()=>performance.now().toFixed(2);
- const free=e=>{if(!grab)return;const g=grab;grab=null;if(g.go){drop.dataset.moved='1';setTimeout(()=>delete drop.dataset.moved,60)}};
+ const wake=()=>{if(raf<0)return;clearTimeout(rest);if(!raf)raf=requestAnimationFrame(frame)};
+ /* 손: 누른 자리가 눌리고, 끌면 물이 따라온다. 지나간 자리에는 많아야 둘이 남는다 */
+ const hand=e=>{const o=box.getBoundingClientRect(),z=o.width/box.offsetWidth||1;return[(e.clientX-o.left)/z/unit,(e.clientY-o.top)/z/unit]};
+ drop.addEventListener('pointerdown',e=>{
+  if(e.button)return;const [x,y]=hand(e),r=Math.max(water.M.r,20);grab={x,y,go:0};drop.setPointerCapture(e.pointerId);
+  at=[clamp(-.9,(x-water.M.x)/r,.9),clamp(-.9,(y-water.M.y)/r,.9)];if(!reduce.matches){water.press(...at);wake()}
+ });
+ drop.addEventListener('pointermove',e=>{
+  if(!grab)return;const [x,y]=hand(e);if(Math.hypot(x-grab.x,y-grab.y)*unit>5)grab.go=1;if(!grab.go||reduce.matches)return;
+  const h=water.V.home,edge=50;water.drag(clamp(edge,h.x+x-grab.x,W/unit-edge)-h.x,clamp(edge,h.y+y-grab.y,spot(q('#dock')).y-spot(q('#dock')).h/2-edge*.6)-h.y);wake()
+ });
+ const free=()=>{if(!grab)return;const g=grab;grab=null;water.release();if(g.go){drop.dataset.moved='1';setTimeout(()=>delete drop.dataset.moved,60)}};
  drop.addEventListener('pointerup',free);drop.addEventListener('pointercancel',free);
  q('#home-main').addEventListener('scroll',sync,{passive:true});
- new ResizeObserver(sync).observe(box);
- cv.addEventListener('webglcontextlost',()=>{cancelAnimationFrame(raf);q('#home').classList.remove('wet')});
- q('#home').classList.add('wet');sea={sync,poke(v){pv+=v*2;wake()}};sync()
+ q('#home-main').addEventListener('click',e=>{if(live()&&!e.target.closest('button,a,input,textarea,#home-say')&&!String(doc.getSelection?.()||'')){water.toward(...hand(e));wake()}});
+ new ResizeObserver(sync).observe(box);reduce.addEventListener('change',()=>{unit=0;sync()});
+ q('#home').classList.add('wet');
+ sea={sync,
+  poke(){if(live()){water.tap(...at);at=[0,-.2];wake()}},
+  /* 그리기 전에: 새로 생긴 줄은 큰 물방울이 나눠 줄 때까지 글을 숨긴다 */
+  meet(list){if(live()&&away<0&&!old)for(const t of list)if(!phase.has(t.id))hid.add(t.id);return hid},
+  hear(space){if(live()){water.hear(space);wake()}},
+  send(){if(!live())return;const c=spot(q('#composer'));water.unhear();water.V.from={x:c.x-c.w/2+Math.min(90/unit,c.w/4),y:c.y-c.h/2+14};water.play('send');wake()},
+  /* 말풍선: 몸에서 한 방울이 흘러나와 앉으면 글로 펴지고, 거둘 때는 도로 삼킨다 */
+  breathe(show,how){
+   const tap=how==='tap';
+   if(!live()||(water.busy()?how!=='later':water.own().length||water.M.r<43)){if(tap)sea.poke();show();return}
+   talk=performance.now()+4500;let done=0;const once=()=>{if(done)return;done=1;talk=0;show()};
+   const out=()=>{const p=spot(q('#home-spot'));talk=performance.now()+1300;setTimeout(once,1300);water.speak(water.V.home.x,p.y+p.h/2+20/unit,15/unit,once,tap)};
+   if(tap)out();else water.call(out);
+   setTimeout(once,4500);wake()
+  },
+  swallow(){if(!live())return;const p=spot(say);water.take(p.x,p.y,13/unit);wake()}};
+ sync()
 }

@@ -193,6 +193,7 @@ function setupEvents(){
   if(el.id==='auto-sheet')sheetDirty();
   if(el.id==='find'){X.find=el.value;renderTree()}
   if(el.id==='entry'||s?.type==='expand'&&el.matches('.editor')){
+   if(el.value)(isHome()?sea:pond).hear(e.data===' ');
    draft().text=el.value;if(el.id!=='entry')q('#entry').value=el.value;
    fitInput();renderControls()
   }

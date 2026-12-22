@@ -23,7 +23,7 @@ def bundle(html, directory):
         html = html[:left] + '\n' + (directory / name).read_text().rstrip() + '\n' + html[right:]
     desktop = directory / "desktop"
     for ext, names in (("css", ["layout", "conversation", "inspector", "tools", "studio"]),
-                       ("js", ["core", "navigation", "water", "home", "conversation", "inspector", "tools", "auto", "memo", "spot", "settings", "commands", "actions", "start"]),
+                       ("js", ["core", "navigation", "live", "water", "home", "conversation", "inspector", "tools", "auto", "memo", "spot", "settings", "commands", "actions", "start"]),
                        ("outside.css", ["outside"])):
         start, end = ("/* " + word + " desktop" + ("-" if "." in ext else ".") + ext + " */" for word in ("start", "end"))
         ext = ext.split(".")[-1]
