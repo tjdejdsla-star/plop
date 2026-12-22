@@ -44,13 +44,15 @@ def run():
             (root/"release.json").write_text(json.dumps({"repo": repo, "version": version}))
         def fetch(_):
             return [{"tag_name":tag, "prerelease":True, "assets":[{"name":url.rsplit("/",1)[1], "browser_download_url": url}]}]
-        mark(base)
+        mark(base + "-preview.6")
         s = Store(seed=True)
         updates.set_prefs(s, {"channel": "beta"})
         assert updates.check(s, force=True, fetch=fetch)["can"]
         assert s["selfupdate:last"]["url"] == url
         mark(full)
         assert updates.current() == full
+        assert not updates.check(s, force=True, fetch=fetch)["can"]
+        mark(base)   # a final release is newer than its own previews
         assert not updates.check(s, force=True, fetch=fetch)["can"]
         mark("1.16.0-preview.42")
         assert updates.current() == base

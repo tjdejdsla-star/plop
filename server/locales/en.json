@@ -6746,6 +6746,7 @@
   "자동화 ({1})": "Automations ({1})",
   "찾기 ({1})": "Search ({1})",
   "설정 닫기 ({1})": "Close settings ({1})",
-  "회의 준비하는 순서 알려 줘": "How should I prepare for a meeting?"
+  "회의 준비하는 순서 알려 줘": "How should I prepare for a meeting?",
+  "{1} 맡길 예정이에요. 일을 살펴본 뒤 바뀔 수 있어요.": "This will likely go to {1}. It may change once plop has looked at the task."
  }
 }

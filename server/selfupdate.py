@@ -385,7 +385,10 @@ def undo(store=None, popen=None):
     if not b:
         raise ValueError("되돌릴 앞 판이 없어요")
     q = lambda s: "'" + str(s).replace("'", "'\\''") + "'"
-    body = "/usr/bin/tar xzf %s -C %s\n%s" % (q(b[0]["path"]), q(os.path.dirname(HERE)), _restart_line())
+    # 새 판과 함께 바뀐 Mac 앱도 앞 판으로(firstuse-1222). 앞 판 코드에는 이 도구가 없을 수 있어 서버보다 먼저 한다
+    body = "/usr/bin/python3 %s --restore --keep %s --since %d || true\n" % (
+        q(os.path.join(HERE, "tools", "install", "mac_app.py")), q(_dir()), int(b[0]["at"]))
+    body += "/usr/bin/tar xzf %s -C %s\n%s" % (q(b[0]["path"]), q(os.path.dirname(HERE)), _restart_line())
     _detach(_script(body), popen)
     return {"ok": True, "started": "undo", "to": b[0]["ver"]}
 

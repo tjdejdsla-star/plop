@@ -866,6 +866,8 @@ class Worker:
                                     effort_override=j.get("effort") or "", req=req)
             except Exception as _oops_e:
                 oops.note(_oops_e)
+        if pick and j.get("status") == "planning" and not j.get("want"):   # firstuse-1222: 아직 일을 살펴보기 전이라 뒤에 바뀔 수 있는데 "맡겼어요"라고 하던 것
+            pick["why"] = "%s 맡길 예정이에요. 일을 살펴본 뒤 바뀔 수 있어요." % route._eul(pick.get("label") or "AI")
         if pick:
             raw_plan = list(j["plan"] or [])
             base = self._active_plan_base(raw_plan)
