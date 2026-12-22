@@ -38,6 +38,8 @@ def _super(req):
 
 
 LEAN_FEATURES = ("chronicle", "computer_use", "browser_use", "plugins")
+# 켜고 끄는 값만 넘기면 설정에 node_repl 이 없는 사람은 Codex 가 "invalid transport" 로 시작하지 못한다. 실행할 것도 함께 적는다(꺼 두므로 돌지 않는다).
+_NO_REPL = ["-c", 'mcp_servers.node_repl.command="false"', "-c", "mcp_servers.node_repl.enabled=false"]
 
 
 _CUA = "unified-computer-use@openai-bundled"
@@ -126,7 +128,7 @@ def _screen_args(binary, env, cwd):
     enabled = _enabled_plugins(binary, env, cwd)
     if not {_CUA, "computer-use@openai-bundled"} <= enabled:
         return []
-    return ["--disable", "chronicle", "-c", "notify=[]", "-c", "mcp_servers.node_repl.enabled=false",
+    return ["--disable", "chronicle", "-c", "notify=[]"] + _NO_REPL + [
             "-c", _disable_plugins(enabled - _SCREEN_PLUGINS)]
 
 
@@ -136,7 +138,7 @@ def lean_args(conf):
     out = []
     for f in LEAN_FEATURES:
         out += ["--disable", f]
-    return out + ["-c", "notify=[]", "-c", "mcp_servers.node_repl.enabled=false"]
+    return out + ["-c", "notify=[]"] + _NO_REPL
 
 
 _TRANSFER_PLUGINS = {"mail": "gmail@openai-curated-remote", "drive": "google-drive@openai-curated-remote"}
@@ -158,7 +160,7 @@ def _transfer_args(req, binary, env, hit):
     if plugin not in enabled:
         return []
     args = ["--disable", "chronicle", "--disable", "computer_use", "--disable", "browser_use",
-            "-c", "notify=[]", "-c", "mcp_servers.node_repl.enabled=false", "-c", _disable_plugins(enabled - {plugin})]
+            "-c", "notify=[]"] + _NO_REPL + ["-c", _disable_plugins(enabled - {plugin})]
     if mode == "ask":
         args += ["-c", 'apps._default.default_tools_approval_mode="prompt"']
     return args
@@ -327,7 +329,7 @@ class Codex(CliEngine):
         else:
             cmd += lean_args(self.conf)
             if self.conf.get("lean") is False:
-                cmd += ["--disable", "computer_use", "--disable", "browser_use", "-c", "mcp_servers.node_repl.enabled=false",
+                cmd += ["--disable", "computer_use", "--disable", "browser_use"] + _NO_REPL + [
                         "-c", _disable_plugins(_SCREEN_PLUGINS)]
         cmd += ["-"]  # 글은 표준 입력으로
         run = _MailRun if req.mail_watch else CliRun
