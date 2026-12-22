@@ -5,7 +5,7 @@
 
 - 파이썬: 글자열 상수 가운데 한글이 든 것. 입력 맞추기용(비교·정규식·startswith·set 낱말)·기록(print·log)·설명글은 뺀다.
   "%s"·"{}"·f"{x}" 자리는 {1} {2} … 로 바꿔 틀(template)로 적는다.
-- 웹: web/*.html, host/web/*.src.html 의 화면 글과 JS 글자열(`${x}` 자리 포함).
+- 웹: web/*.html, host/web/*.src.html 의 화면 글과 JS 글자열, web/**/*.js 의 글자열(`${x}` 자리 포함).
 - 결과: {"원문": {"where": ["파일:줄", …], "kind": "py|web"}} — 사전(locales/<언어>.json)을 채울 차례표.
 """
 import ast, json, os, re, sys
@@ -158,7 +158,10 @@ def web_file(path, rel, out):
         out.setdefault(t, {"where": [], "kind": "web"})
         if len(out[t]["where"]) < 4:
             out[t]["where"].append("%s:%d" % (rel, src.count("\n", 0, pos) + 1))
-    scripts = [(m.start(1), m.group(1)) for m in re.finditer(r"<script[^>]*>(.*?)</script>", src, re.S)]
+    if path.endswith(".js"):   # firstuse-1222: 넓은 화면(web/desktop)과 떼어 낸 조각들의 글이 사전에서 통째로 빠져 있었다
+        scripts, src_html = [(0, src)], ""
+    else:
+        scripts, src_html = [(m.start(1), m.group(1)) for m in re.finditer(r"<script[^>]*>(.*?)</script>", src, re.S)], src
     for base, js in scripts:
         js_nc = re.sub(r"//[^\n]*|/\*.*?\*/", lambda m: " " * len(m.group(0)), js, flags=re.S)
         for m in JS_STR.finditer(js_nc):
@@ -175,7 +178,7 @@ def web_file(path, rel, out):
             else:
                 for piece in re.split(r"<[^>]+>", s):
                     add(piece.replace("\\'", "'").replace('\\"', '"').replace("\\n", "\n"), base + m.start())
-    html = re.sub(r"<script[^>]*>.*?</script>|<style[^>]*>.*?</style>", lambda m: " " * len(m.group(0)), src, flags=re.S)
+    html = re.sub(r"<script[^>]*>.*?</script>|<style[^>]*>.*?</style>", lambda m: " " * len(m.group(0)), src_html, flags=re.S)
     for m in TAG_TXT.finditer(html):
         add(m.group(1), m.start())
     for m in ATTR.finditer(html):
@@ -195,7 +198,7 @@ def main():
             rel = os.path.relpath(p, root)
             if f.endswith(".py") and not f.startswith("._"):
                 py_file(p, rel, out)
-            elif f.endswith(".html") and rel.startswith("web" + os.sep) and ".bak" not in f:
+            elif f.endswith((".html", ".js")) and f != "i18n.js" and rel.startswith("web" + os.sep) and ".bak" not in f:
                 web_file(p, rel, out)
     for p in extra:
         web_file(p, os.path.basename(p), out)

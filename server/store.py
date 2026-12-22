@@ -471,6 +471,7 @@ class Store:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         self.data_dir = os.path.dirname(os.path.abspath(path))
         self._tool_pruned = 0.0
+        fresh = not os.path.exists(path) or not os.path.getsize(path)
         self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
@@ -500,6 +501,8 @@ class Store:
         self.notify_fns = []    # 바깥 알림 통로 (channels) 가 채움: fn(kind, title, text, extra)
         self.notice_fn = None   # notice.py 가 채움: 알림 설정과 아이폰 푸시 상태 (플롭-246)
         self.emitters = []    # (event, data) 를 화면으로 바로 보내는 통로
+        if fresh:   # 1.17.1 부터 새로 만든 자료에만 있는 표시. 예전부터 쓰던 plop 은 기본값이 바뀌어도 쓰던 대로 둔다(signals.conf)
+            self.db.execute("INSERT OR IGNORE INTO kv(k,v) VALUES('born',?)", (json.dumps(time.time()),))
         self.hooks = hooks.known("STORE", hooks.table(("state", "finish_job")))   # 조각이 끼어드는 자리 (hooks.py)
         self.result_guard = ResultGuard(self.data_dir, bool(self.get("storage_build_hold")))
         if owner or not server_alive(os.path.dirname(path)):

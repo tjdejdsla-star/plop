@@ -7,6 +7,7 @@ import tempfile
 import threading
 import urllib.request
 import urllib.error
+import urllib.parse
 from pathlib import Path
 from unittest.mock import patch, Mock
 
@@ -58,6 +59,10 @@ with tempfile.TemporaryDirectory() as tmp:
             check(panel+'/access', headers={'X-Forwarded-For':'plop-link'}, code=403)
             check(panel+'/access', headers={'Host':'somewhere.invalid:8787'}, code=403)
             check(panel+'/state', headers={'X-Forwarded-For':'plop-link'}, code=403)
+            with patch('direct_mac.status', side_effect=AssertionError('polling must not check Mac permissions')):
+                assert json.loads(check(panel+'/google'))['last'] is None
+            check(panel+'/google', headers={'X-Forwarded-For':'plop-link'}, code=403)
+            check(panel+'/google', headers={'Host':'somewhere.invalid:8787'}, code=403)
             check(panel, {'action':'settings'}, code=403)
             check(panel, {'action':'connect'}, {'Origin':srv_addr,'X-Plop-Settings':'direct'}, code=400)
             check('/internal/plop/plop_gmail_send', {}, code=401)
@@ -76,6 +81,23 @@ with tempfile.TemporaryDirectory() as tmp:
             assert call()['id']=='fake_receipt' and call()['already_completed'] is True
             assert google.call_count==2 and store.add_ask.call_count==1
             assert 'fake-refresh' not in check(panel+'/state')
+            if '--browser' in sys.argv:   # sign-in dialogs. The OAuth code names what the fake account allows.
+                import aiaccounts
+                keybox._store_del(direct_google.KEY2)
+                direct_google._last = None
+                aiaccounts.install(server)
+                def fake(endpoint, data=None, **_):
+                    if endpoint == direct_google.PROFILE:
+                        return dict(id=fake.uid, email=fake.uid + '@example.invalid', verified_email=True)
+                    fake.uid, allowed = dict(urllib.parse.parse_qsl(data.decode()))['code'].split('-')
+                    return dict(access_token='synthetic', refresh_token='fake-refresh',
+                                scope=' '.join(v for k, v in direct_google.SCOPE.items() if k in allowed))
+                google.side_effect = fake
+                stale = patch.object(direct_google, '_stale', type('S', (set,), {'__contains__': lambda self, g: Path(tmp, 'stale').exists()})())
+                with stale, patch.object(aiaccounts, 'listing', return_value={'items': []}) as listing:
+                    subprocess.run(['node', str(here/'tests'/'google_add_browser_test.cjs'), srv_addr, tmp+'/stale'], check=True, timeout=55)
+                    # The refresh button was pressed once. Waiting itself must not probe the AI accounts again.
+                    assert sum(bool(c.kwargs.get('fresh')) for c in listing.call_args_list) == 1
             print('HTTP, browser origin, relay restrictions, job key, stdin, fake send, and retry suppression passed')
         finally:
             direct_google.cancel()

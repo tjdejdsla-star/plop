@@ -170,5 +170,40 @@ config.save({"awake": {"on": False, "always": True}})
 awake.tick(w)
 check("큰 스위치를 끄면 늘 깨워 두기도 풂", calls[-1] == "stop", calls)
 
+# ---- 걸린 시간: 이어 시킨 결과는 그 말을 한 때부터 (firstuse-1222)
+import store as store_mod  # noqa: E402
+import talkreply  # noqa: E402
+tdb = store_mod.Store(T + "/took.db")
+jid = tdb.add_job(None, "메모 쓰기", "메모 쓰기", "작업실", [{"t": "하기"}], status="planning")
+b = time.time() - 1000
+tdb.x("UPDATE jobs SET created=?, started=?, status='running' WHERE id=?", (b, b + 2, jid))
+tdb.finish_job(jid, "썼어요.", "", "썼어요.")
+tdb.x("UPDATE done SET at=? WHERE job_id=?", (b + 16, jid))
+check("한 번 맡긴 일은 맡긴 때부터 16초", firstrun._took(tdb, [jid]) == {jid: [16]}, firstrun._took(tdb, [jid]))
+talkreply.add_round(tdb, jid, "쉽게 고쳐 줘", at=b + 500)
+tdb.x("UPDATE jobs SET status='running' WHERE id=?", (jid,))
+tdb.finish_job(jid, "고쳤어요.", "", "고쳤어요.")
+tdb.x("UPDATE done SET at=? WHERE id=(SELECT MAX(id) FROM done)", (b + 539,))
+check("이어 시킨 결과 39초, 앞 결과는 16초 그대로", firstrun._took(tdb, [jid]) == {jid: [39, 16]}, firstrun._took(tdb, [jid]))
+shown = {"done": [{"id": jid}, {"id": jid}]}
+firstrun.state_part(tdb, shown)
+check("화면에 실리는 값도 결과마다 따로", [d.get("took") for d in shown["done"]] == [39, 16], shown["done"])
+
+# ---- AI 를 하나도 잇지 않고 맡긴 일: 까닭이 대화에도 남는다 (firstuse-1222)
+import threading  # noqa: E402
+import types  # noqa: E402
+import worker  # noqa: E402
+jid = tdb.add_job(None, "소식 정리", "소식 정리", "작업실", [{"t": "하기"}], status="queued")
+fake = types.SimpleNamespace(store=tdb, lock=threading.Lock(), active={}, adopting={}, _choose_job=lambda j: ([], [], None))
+for name in ("_no_ai", "_missing_text"):
+    setattr(fake, name, types.MethodType(getattr(worker.Worker, name), fake))
+keep_get = worker.engines.get
+worker.engines.get = lambda name: types.SimpleNamespace(available=lambda: False)
+worker.Worker._run(fake, jid)
+worker.engines.get = keep_get
+last = tdb.q("SELECT text FROM talk ORDER BY id DESC LIMIT 1")
+check("일에 '연결된 AI 가 없어요'가 적힘", (tdb.job(jid)["status"], tdb.job(jid)["error"]) == ("failed", worker.NO_AI), tdb.job(jid).get("error"))
+check("대화에도 같은 까닭 한 줄", bool(last) and last[0]["text"] == worker.NO_AI, last)
+
 print("\n%d 실패" % len(bad) if bad else "\n모두 통과")
 sys.exit(1 if bad else 0)

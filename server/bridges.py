@@ -485,7 +485,8 @@ def wrap_key_routes(srv):
 
                 def fn(h, qs, *g, _raw=raw, _scope=scope):
                     k = h.headers.get("X-Hub-Key")
-                    if k and k.startswith("plp_"):
+                    h.scoped_key = bool(k and k.startswith("plp_"))   # 바깥 프로그램이 보낸 것: 권한 단계와 폴더는 못 고른다(r_capture). 연결이 이어지므로 요청마다 다시 적는다
+                    if h.scoped_key:
                         if not _scoped_ok(store, k, _scope):
                             raise srv.Bad(401, "키가 맞지 않거나 이 주소에 쓸 수 없는 키예요.")
                         sk = real() if real else None

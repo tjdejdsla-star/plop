@@ -126,7 +126,7 @@ function settingsKeys(e){
   const target=e.composedPath()[0];
   if(e.key==='Escape'||((e.metaKey||e.ctrlKey)&&e.key==='[')){
     e.preventDefault();e.stopImmediatePropagation();
-    if(accountUI.adding){accountAction('cancel');return true}
+    if(accountUI.adding){(accountUI.step===3&&accountUI.wait.cancel||(()=>accountAction('cancel')))();return true}
     const gs=doc.querySelector('#wdS .direct-form:not([hidden]) #direct-close:not([hidden])');if(gs){gs.click();return true}
     const back=doc.querySelector('#wdS .s3bk,#wdS .pw-back');
     if(back&&back.offsetWidth) back.click();else if(narOn()&&!$('.settings-layer').classList.contains('list')) settingsList(true,true);else settingsClose();
@@ -177,6 +177,8 @@ async function accountLoad(force=false){
   }
 }
 function accountSheet(){
+  if(accountUI.step===3) return `<div class="acct-scrim"></div><div class="acct-sheet in" data-step="3" role="dialog" aria-modal="true" aria-labelledby="acct-sheet-t">
+    <h3 id="acct-sheet-t">${accountUI.wait?.old?'Google 계정 다시 연결':'Google 계정 추가'}</h3><div class="acct-wait"></div></div>`;
   const u=accountUI, busy=u.saving, k=u.kind, g=u.google||{};
   const title=u.step===1?'어떤 계정을 넣을까요?':(accountKinds.find(x=>x[0]===k)||[])[1]+' 계정 추가';
   let body;
@@ -211,8 +213,8 @@ function accountPanel(){
   const ga=g.accounts||[];
   const svc=a=>a.services.map(k=>k==='mail'?'메일':'Drive').join(' · ');
   const gr=ga.map((a,i)=>{const nm=a.label||a.email||'Google 계정 '+(i+1);return s3r(`<span class="acct-mk rd">${esc(nm[0].toUpperCase())}</span>${esc(nm)}${a.default&&ga.length>1?'<span class="acct-tag">기본</span>':''}`,
-    a.uid?(a.default?'':button('gdefault','기본으로',a.uid,'q'))+button('grename','별칭',a.uid,'q')+button('gremove','해제',a.uid,'q'):'',
-    (a.label&&a.email?a.email+' · ':'')+svc(a),'account-row')});
+    a.uid?(a.stale?button('glink','다시 연결',a.uid):'')+(a.default?'':button('gdefault','기본으로',a.uid,'q'))+button('grename','별칭',a.uid,'q')+button('gremove','해제',a.uid,'q'):'',
+    (a.stale?'다시 연결 필요 · ':'')+(a.label&&a.email?a.email+' · ':'')+svc(a),'account-row')});
   if(!ga.length) gr.push(s3r('연결된 Google 계정이 없어요','',g.error?'Google 연결 상태를 확인하지 못했어요.':'계정 추가에서 Google 을 골라 이어요.','off'));
   return `<section class="account-panel" aria-label="계정">
     <div class="account-title"><b>계정</b><span class="account-tools">${button('refresh',u.loading?'확인 중…':'새로고침','','q')}${button('add','계정 추가','','dk')}</span></div>
@@ -220,6 +222,22 @@ function accountPanel(){
     <p role="status">${esc(u.saving?'변경 중이에요…':u.message||(ga.length&&g.local===false?'Google 계정은 플롭이 켜진 Mac 에서 더하고 바꿔요.':ga.length>1?'일을 맡길 때 "학교 메일로"처럼 말하면 그 Google 계정을 써요.':'AI 계정은 한도를 다 쓰면 다음 계정으로 넘겨요.'))}</p>
     ${u.adding?accountSheet():''}
   </section>`;
+}
+// Google 로그인은 브라우저에서 이어진다. 기다리는 창과 결과 판단은 direct_panel.js 한 벌을 같이 쓴다.
+async function accountGoogle(old){   // old: 다시 연결할 계정
+  const u=accountUI, tab=window.open('about:blank','_blank'), wait={old};
+  if(tab)tab.opener=null;
+  const services=old?old.services:['mail','drive'].filter(k=>u[k]), label=old?old.label:u.label.trim();
+  Object.assign(u,{adding:true,kind:'google',step:3,wait,confirm:'',message:''});
+  doc.activeElement?.blur();s3Draw(true);
+  const box=doc.querySelector('#wdS .acct-wait');
+  const ended=message=>{accountAction('cancel');u.message=message||'';s3Draw(true)};
+  try{
+    const {googleWait}=await import('/internal/direct/panel.js');
+    if(!box?.isConnected){tab?.close();return}
+    wait.cancel=googleWait(box,{tab,label,services,close:()=>ended(),
+      done(message,google){u.google={...google,local:true};ended(message)}}).cancel;
+  }catch(_){tab?.close();ended('연결 설정을 열 수 없어요. 플롭이 켜진 Mac 에서 다시 해 주세요.')}
 }
 async function accountDirect(body){
   const r=await fetch('/internal/direct',{method:'POST',headers:{'Content-Type':'application/json','X-Plop-Settings':'direct'},body:JSON.stringify(body)});
@@ -254,21 +272,11 @@ async function accountAction(action,id){
   const create=action==='create', viaGoogle=create&&u.kind==='google';
   if(!create&&!google&&!u.items?.some(x=>x.name===id))return;
   let tab;
-  if(viaGoogle){tab=window.open('about:blank','_blank');if(tab)tab.opener=null}
+  if(viaGoogle||action==='glink') return accountGoogle(who);
   u.saving=true;u.failed=false;
   u.message='';doc.activeElement?.blur();s3Draw();
   try{
-    if(viaGoogle){
-      if(!tab) throw Object.assign(Error('이 화면에서 팝업을 허용하고 다시 눌러 주세요.'),{plop:1});
-      const r=await accountDirect({action:'connect',label:u.label.trim(),services:['mail','drive'].filter(k=>u[k])});
-      const url=new URL(r.url);
-      if(url.origin!=='https://accounts.google.com') throw Object.assign(Error('인증 주소를 확인할 수 없어요.'),{plop:1});
-      tab.location.replace(url.href);tab=null;
-      u.message='브라우저에서 Google 로그인을 마치면 목록에 나와요.';u.adding=false;u.label='';
-      const before=(u.google?.accounts||[]).length, until=Date.now()+300000, w=++u.watch;
-      const tick=()=>{ if(w!==u.watch||Date.now()>until||(u.google?.accounts||[]).length>before) return; accountLoad(true); setTimeout(tick,4000) };
-      setTimeout(tick,4000);
-    }else if(google){
+    if(google){
       await accountDirect(action==='gremove'?{action:'disconnect',uid:id}:action==='gdefault'?{action:'default',uid:id}:{action:'rename',uid:id,label});
       u.message=action==='gremove'?'연결을 해제했어요.':'저장했어요.';
     }else{

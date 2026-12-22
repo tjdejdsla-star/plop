@@ -42,11 +42,11 @@ SEEN_KEY = "signals_seen:%s"      # kv: 소스마다 이미 본 것(기준) {"at
 LABEL = {"server": "서버가 멈추면", "github": "GitHub 에 일이 생기면", "calendar": "일정이 다가오면", "mail": "새 메일이 오면",
          "hook": "다른 앱이 알리면"}   # tidyauto-1217 화면 이름 "지켜보기": 줄 이름만 봐도 무엇을 지켜보는지 알게
 SHORT = {"server": "서버", "github": "GitHub", "calendar": "캘린더", "mail": "메일", "hook": "바깥 알림"}   # 카드·기록 속 짧은 이름
-ABOUT = {"server": "%s 응답이 없으면 줄을 열고 %s.",
-         "github": "내 저장소에서 빌드가 실패하거나 이슈·리뷰 요청이 오면 줄을 열고 %s.",
-         "calendar": "곧 시작하는 일정이 있으면 미리 줄을 열고 %s.",
-         "mail": "답이 필요한 메일이 오면 줄을 열고 %s. 메일을 보내지는 않아요.",
-         "hook": "단축어나 다른 앱이 plop 에 알리면 줄을 열고 %s."}
+ABOUT = {"server": "%s 응답이 없으면 스레드를 열고 %s.",
+         "github": "내 저장소에서 빌드가 실패하거나 이슈·리뷰 요청이 오면 스레드를 열고 %s.",
+         "calendar": "곧 시작하는 일정이 있으면 미리 스레드를 열고 %s.",
+         "mail": "답이 필요한 메일이 오면 스레드를 열고 %s. 메일을 보내지는 않아요.",
+         "hook": "단축어나 다른 앱이 plop 에 알리면 스레드를 열고 %s."}
 
 
 def about_of(sid, do, servers=None):
@@ -54,7 +54,7 @@ def about_of(sid, do, servers=None):
     then = "바로 맡겨요" if do == "run" else "먼저 물어봐요"
     if sid == "server":
         if servers == []:   # watchadd-1217 아직 없을 때
-            return "지켜볼 서버를 더하면 1분 넘게 응답이 없을 때 줄을 열고 %s." % then
+            return "지켜볼 서버를 더하면 1분 넘게 응답이 없을 때 스레드를 열고 %s." % then
         names = [str(x.get("label") or "") for x in (servers or []) if x.get("label")][:4]
         return ABOUT["server"] % (("%s 서버가 1분 넘게" % "·".join(names)) if names else "지켜보는 서버가 1분 넘게", then)
     return ABOUT[sid] % then if sid in ABOUT else ""
@@ -93,8 +93,11 @@ def conf(store=None):
         base = {}
     over = (store.get(CONF_KEY, None) if store else None) or {}
     out = {}
+    born = store.get("born", None) if store else None
     for sid, d in DEFAULT.items():
         c = dict(d)
+        if sid == "github" and born:   # 새로 깐 plop 은 묻지 않고 저장소를 보지 않게 꺼 둔다. 예전부터 쓰던 plop 은 켜진 채
+            c["on"] = False
         c.update(base.get(sid) or {})
         c.update((over.get("sources") or {}).get(sid) or {})
         out[sid] = c
@@ -1272,7 +1275,7 @@ def install(srv):
             nid = fire(store, "hook", "hook:test:%d" % int(_now() * 1000), "시험 알림", "시험으로 보낸 바깥 알림이 잘 왔어요.",
                        "시험 알림이에요. 할 일은 없어요.", text="시험", who="test", ask_only=True)
             if not nid:
-                return {"ok": False, "say": "거르기 말(이 말이 있을 때만)에 걸려 줄을 열지 않았어요."}
+                return {"ok": False, "say": "거르기 말(이 말이 있을 때만)에 걸려 스레드를 열지 않았어요."}
             r = row(store, nid)
             store.x("UPDATE signals SET state='skip', updated=? WHERE id=?", (_now(), int(nid)))
             if r and r["thread"]:

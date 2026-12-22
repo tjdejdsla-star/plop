@@ -18,7 +18,7 @@ GET/POST /update/settings {check, auto: night|ask, channel: stable|beta, delay_d
   - check false: 하루 한 번 확인을 쉼(설정에서 '확인'을 누르면 봄)
   - auto night(기본): 받은 판이면 새 판이 나온 지 delay_days(기본 2)일 지난 뒤 새벽 2~5시, 도는 일이 없을 때 저절로 올림.
     한 판에 한 번만 해 봄(실패하면 문제 줄로 남고 사람이 누를 때까지 기다림). ask: 묻기만.
-  - channel beta: 미리 보기 판(prerelease)도 받음
+  - channel beta: 미리 보기 판(prerelease)도 받음. 지금 판이 미리 보기면 stable 이어도 다음 미리 보기를 알림
 """
 from __future__ import annotations
 
@@ -75,7 +75,34 @@ def current():
 
 
 def _v(s):
-    return tuple(int(x) for x in re.findall(r"\d+", str(s or ""))[:4]) or (0,)
+    """견줄 판 번호. 미리 보기(1.17.0-preview.10)는 같은 번호의 정식 판(1.17.0)보다 앞이다."""
+    s = str(s or "").strip().lstrip("v")
+    m = re.fullmatch(r"([\d.]+)-(?:preview|beta|rc)(?:\.?(\d+))?", s)
+    base = tuple(int(x) for x in re.findall(r"\d+", m.group(1) if m else s)[:3])
+    return (base + (0, 0, 0))[:3] + ((0, int(m.group(2) or 0)) if m else (1, 0))
+
+
+def _installer(row):
+    assets = row.get("assets")
+    if not isinstance(assets, list):
+        return None
+    want = "plop-%s.dmg" % str(row.get("tag_name") or "").removeprefix("v")
+    return next((a for a in assets if isinstance(a, dict) and a.get("name") == want
+                 and a.get("browser_download_url") and a.get("state", "uploaded") == "uploaded"), None)
+
+
+def _mac_release(rows):
+    """Pick the highest published build with a Mac installer, independent of feed order."""
+    choices = []
+    for row in rows:
+        if not isinstance(row, dict) or row.get("draft"):
+            continue
+        tag = str(row.get("tag_name") or "").removeprefix("v")
+        if not re.fullmatch(r"\d{1,9}\.\d{1,9}\.\d{1,9}(?:-(?:preview|alpha|beta|rc)(?:\.\d{1,9})?)?", tag):
+            continue
+        if _installer(row):
+            choices.append(row)
+    return max(choices, key=lambda row: _v(row["tag_name"]), default={})
 
 
 def _get_json(url):
@@ -99,14 +126,15 @@ def check(store=None, force=False, fetch=None):
     if not force and not prefs(store)["check"]:   # upd2-1211(790) 확인 쉼
         return status(store)
     try:
-        if prefs(store)["channel"] == "beta":   # upd2-1211 미리 보기 판도
-            lst = (fetch or _get_json)("https://api.github.com/repos/%s/releases?per_page=10" % repo) or []
-            d = next((x for x in lst if isinstance(x, dict) and not x.get("draft")), None) or {}
+        # 미리 보기 판을 깐 사람에게는 채널과 상관없이 다음 미리 보기도 알린다: 정식 판이 아직 없으면 releases/latest 는 404 라
+        # 새 판을 영영 모르던 것(firstuse-1222). 목록은 만든 차례가 아닐 때가 있어 판 번호가 가장 높은 것을 고른다.
+        if prefs(store)["channel"] == "beta" or "-preview." in current():
+            lst = (fetch or _get_json)("https://api.github.com/repos/%s/releases?per_page=30" % repo) or []
+            d = _mac_release(lst)
         else:
             d = (fetch or _get_json)("https://api.github.com/repos/%s/releases/latest" % repo)
         tag = str(d.get("tag_name") or "").lstrip("v")
-        want = "plop-%s.dmg" % tag
-        a = next((x for x in d.get("assets") or [] if x.get("name") == want), None)
+        a = _installer(d)
         rec = {"at": time.time(), "latest": tag, "notes": str(d.get("body") or "")[:1200],
                "url": (a or {}).get("browser_download_url"), "digest": str((a or {}).get("digest") or ""),
                "published": str(d.get("published_at") or ""), "pre": bool(d.get("prerelease"))}
@@ -379,7 +407,10 @@ def undo(store=None, popen=None):
     if not b:
         raise ValueError("되돌릴 앞 판이 없어요")
     q = lambda s: "'" + str(s).replace("'", "'\\''") + "'"
-    body = "/usr/bin/tar xzf %s -C %s\n%s" % (q(b[0]["path"]), q(os.path.dirname(HERE)), _restart_line())
+    # 새 판과 함께 바뀐 Mac 앱도 앞 판으로(firstuse-1222). 앞 판 코드에는 이 도구가 없을 수 있어 서버보다 먼저 한다
+    body = "/usr/bin/python3 %s --restore --keep %s --since %d || true\n" % (
+        q(os.path.join(HERE, "tools", "install", "mac_app.py")), q(_dir()), int(b[0]["at"]))
+    body += "/usr/bin/tar xzf %s -C %s\n%s" % (q(b[0]["path"]), q(os.path.dirname(HERE)), _restart_line())
     _detach(_script(body), popen)
     return {"ok": True, "started": "undo", "to": b[0]["ver"]}
 

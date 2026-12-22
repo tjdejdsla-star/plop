@@ -66,7 +66,7 @@ def _ai():
         st = t.get("state")
         st = st if st in ("ready", "login") else "install"
         d = {"id": t.get("id"), "name": t.get("name"), "state": st, "say": t.get("say") or ""}
-        for k in ("ver", "via", "action", "busy"):
+        for k in ("ver", "via", "action", "busy", "note"):   # note: 설치·로그인이 안 됐을 때 까닭(firstuse-1222)
             if t.get(k):
                 d[k] = t[k]
         out.append(d)
@@ -336,6 +336,22 @@ def _todo(store, rec):
     return [] if all(t["done"] for t in todo) else todo
 
 
+def _took(store, ids):
+    """끝난 일에 걸린 시간(초) {일 번호: [새 결과부터]}. 맡긴 때부터 끝난 때까지이고, 이어 시킨 결과는 그 말을 한 때부터 센다
+    (firstuse-1222: 처음 맡긴 때부터 세면 결과를 보고 쉬던 시간까지 들어가고, 앞 결과의 시간도 함께 늘어났다)."""
+    import talkreply
+    marks = ",".join("?" * len(ids))
+    begun = {r["id"]: [float(r["created"])] for r in store.q("SELECT id, created FROM jobs WHERE id IN (%s)" % marks, tuple(ids)) if r["created"]}
+    recs = store.get(talkreply.ROUNDS) or {}
+    for jid, at in begun.items():
+        at += [float(r["at"]) for r in recs.get(str(jid)) or [] if isinstance(r, dict) and r.get("at")]
+    out = {}
+    for r in store.q("SELECT job_id, at FROM done WHERE job_id IN (%s) ORDER BY at DESC, id DESC" % marks, tuple(ids)):
+        first = [a for a in begun.get(r["job_id"], ()) if a <= float(r["at"] or 0)]
+        out.setdefault(r["job_id"], []).append(int(round(float(r["at"]) - max(first))) if first else None)
+    return out
+
+
 def state_part(store, out):
     try:
         rec = _rec(store)
@@ -348,12 +364,14 @@ def state_part(store, out):
             oops.note(_oops_e)
         out["firstrun"] = fr
         ids = [d["id"] for d in out.get("done") or [] if d.get("id")]
-        if ids:   # 끝난 일에 걸린 시간(초): 맡긴 때부터 끝난 때까지
-            rows = store.q("SELECT id, created, finished FROM jobs WHERE id IN (%s)" % ",".join("?" * len(ids)), tuple(ids))
-            took = {r["id"]: int(round(r["finished"] - r["created"])) for r in rows if r["created"] and r["finished"] and r["finished"] >= r["created"]}
+        if ids:
+            took = _took(store, ids)
             for d in out["done"]:
-                if d.get("id") in took:
-                    d["took"] = took[d["id"]]
+                left = took.get(d.get("id"))
+                if left:
+                    sec = left.pop(0)
+                    if sec is not None:
+                        d["took"] = sec
     except Exception as _oops_e:
         oops.note(_oops_e)
     return out

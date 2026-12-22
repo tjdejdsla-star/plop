@@ -139,6 +139,12 @@ if os.environ.get("QUICK") != "1":
     check("잘못된 칸은 2", c == 2, o)
     c, o = sh_(P, "영상", "x", "web", page, "--steps", "jump 1")
     check("모르는 걸음은 2", c == 2 and "모르는 걸음" in o, o)
+    c, o = sh_("보기", "https://example.invalid/web/index.html", "--fixture", "workbench")
+    check("작업실 예시는 로컬 파일만", c == 2, o)
+    c, o = sh_("보기", os.path.join(HERE, "web", "index.html"), "--fixture", "workbench",
+               "--js", "fetch('/desktop').then(r=>r.json()).then(d=>d.items.map(x=>x.phase))")
+    check("별도 서버 없이 작업실 예시 자료", c == 0 and "https://plop.test/" in o
+          and '["me","run","new","later","done"]' in o, o)
     c, o = sh_(P, "전", "첫 화면", "web", page)
     c2, o2 = sh_(P, "후", "첫 화면", "web", page, "--js", "d.classList.add('go')", "--mask", "0,0,1,0.1")
     check("전후 사진(가리기 포함)", c == 0 and c2 == 0 and os.path.exists(P + "-후-첫 화면.jpg"), o + o2)
