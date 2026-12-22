@@ -128,7 +128,7 @@ export function mount(host){
     if(busy)return;
     if(action==='forget'&&!confirm('이 Mac에서 데스크톱 앱 등록을 지울까요? Google Cloud에 만든 클라이언트는 유지돼요.'))return;
     const who=accounts.find(a=>a.uid===uid);
-    if(action==='disconnect'&&!confirm((who?who.email+' ':'')+'연결을 이 Mac에서 지우고 Google에서 플롭 권한을 해제할까요?'))return;
+    if(action==='disconnect'&&!confirm((who?who.email+' ':'')+'연결을 이 Mac에서 지우고 Google에서 plop 권한을 해제할까요?'))return;
     let label;
     if(action==='rename'){label=prompt('이 계정의 별칭 (20자까지, 비우면 주소로 보여요)',who?.label||'');if(label===null)return;}
     busy=true;controls();say('');++requestId;clearTimeout(poll);

@@ -126,13 +126,12 @@ svg.sup-i{stroke:none;fill:currentColor;width:15px;height:15px}
 #statusbar{min-width:0;display:flex;gap:10px;align-items:center;padding:0 12px;font-size:11px;color:var(--mute)}
 #statusbar button{padding:0 4px;min-height:22px;font-size:11px}
 #statusbar svg{height:13px;width:13px}
-#statusbar .path{max-width:28vw;overflow:hidden;justify-content:flex-start}
+#statusbar .path{max-width:none;overflow:hidden;justify-content:flex-start}
 .compact{--rail:46px!important;--gutter:20px!important}
 .compact #bar .controls{gap:1px}
 .compact #bar .divider{margin:0 4px}
 .compact #bar{padding:0 8px}
 .compact #connection{max-width:105px}
-.compact #crumb{max-width:120px}
 .small{--strip:42px!important;grid-template-rows:42px minmax(0,1fr) 24px!important}
 .small .leaf{min-height:48px;padding-block:5px}
 @container tree (width < 240px){

@@ -71,6 +71,9 @@ async function test(){
   const l=s=>page.locator('#studio '+s),doIt=(name,scope='')=>l(scope+' [data-do="'+name+'"]').first().click();
   const wait=ms=>page.waitForTimeout(ms),thread=n=>l('.leaf[data-id="'+n+'"]').click();
   await l('#shell').waitFor();
+  await l('#home-drop').waitFor();   // 켜면 홈: 큰 물방울과 맡기는 칸
+  assert.equal(await l('#rail .nav[aria-current=page],#rail .nav.on').first().innerText(),'홈');
+  await doIt('main','#rail');
   await l('#messages .work-row').first().waitFor();
   assert.equal(await l('#messages img').count(),0);
   assert.deepEqual(await l('.leaf .state').evaluateAll(nodes=>nodes.map(n=>n.dataset.state)),['me','run','new','wait','done']);
@@ -88,16 +91,14 @@ async function test(){
   assert(expanded.height>compact.height);
   const folderControl=l('#working-folder button');
   assert.equal(await folderControl.textContent(),'');
-  assert.match(await folderControl.getAttribute('aria-label'),/작업 폴더 · 자동/);
+  assert.match(await folderControl.getAttribute('aria-label'),/작업 폴더 · 알아서/);
   assert(await l('#working-folder button svg').isVisible());
-  const symbol=await controls.locator('svg.sup-i path').getAttribute('d');
-  assert(symbol.includes('Zm'));
-  assert.equal(await controls.locator('svg.sup-i').evaluate(e=>getComputedStyle(e).stroke),'none');
-  assert.match(await l('#pulse .mine').evaluate(e=>getComputedStyle(e).backgroundColor),/^rgb\(255, (218, 66|214, 10)\)$/);
+  assert.equal(await controls.innerText(),'Basic');assert.equal(await controls.locator('svg.sup-i').count(),0);   // 그림은 Super 에만
+  assert.match(await l('.leaf .state[data-state=me]').first().evaluate(e=>[e,...e.querySelectorAll('*')].map(n=>getComputedStyle(n).backgroundColor).join(' ')+getComputedStyle(e,'::before').backgroundColor),/rgb\((248, 198, 0|255, 214, 10)\)/);
   await page.keyboard.press('Escape');
   assert(!await folderControl.isVisible()&&!await controls.isVisible());
   await editor.click();
-  console.log('PASS gold My Turn, icon-only folder, bolt shield and empty field collapse');
+  console.log('PASS gold My Turn, icon-only folder, plain permission name and empty field collapse');
   await doIt('request-mode');
   const popup=await l('.sheet').boundingBox();
   assert(popup.y+popup.height<=expanded.y+1&&expanded.y-popup.y-popup.height<18);
@@ -116,10 +117,9 @@ async function test(){
   assert(!writes.some(([p])=>p==='/capture'||p.endsWith('/assign')));
   console.log('PASS draft isolation, out-of-order replies and Korean composition');
   await doIt('request-mode');await l('[data-level=super]').click();
-  assert.match(await l('.sheet').innerText(),/이번 요청에 Super/);
+  assert.match(await l('.sheet').innerText(),/이번만 Super/);
   await doIt('mode-back');await l('[data-level=read]').click();
   assert.equal(await l('#request-mode').textContent(),'읽기 전용');
-  assert.equal(await controls.locator('svg.sup-i path').getAttribute('d'),symbol);
   await thread(1);assert.equal(await l('#request-mode').textContent(),'Auto');
   await doIt('project','#tabs');await doIt('send');
   const picker=page.locator('.folder-picker');
@@ -161,7 +161,7 @@ async function test(){
   assert.deepEqual(parts[1].folder,parts[0].folder);
   assert.equal(await l('#request-mode').textContent(),'Basic');
   assert.equal(await l('#working-folder').textContent(),'');
-  assert.match(await folderControl.getAttribute('title'),/자동/);
+  assert.match(await folderControl.getAttribute("title"),/알아서/);
   assert.equal(parts.length,2);assert.equal(parts[0].rid,parts[1].rid);
   assert.deepEqual(parts[0].targets.map(t=>[t.id,t.instruction]),[[1,'첫 작업'],[2,'다른 작업']]);
   assert.equal(await l('#entry').inputValue(),'');
@@ -184,10 +184,11 @@ async function test(){
   await page.keyboard.press('Control+k');await l('#query').fill('다른 이름 2');await l('#query').press('Enter');await wait(350);
   assert.match(await l('#messages').innerText(),/스레드 3의 대화/);
   assert(writes.some(([p])=>p==='/threads/3/seen'));
-  await doIt('settings');await l('[data-do=preferences][data-page=look]').click();
+  await doIt('preferences','#rail');
+  await page.locator('#wd .settings-rail [data-v=look]').click();await page.locator('#wdS [data-s3=view]').first().waitFor();
   await page.locator('#wd .settings-layer [data-act=setback]:visible').click();await wait(250);
-  await doIt('memo','#rail');await doIt('manage-memo');
-  await page.locator('#return-desktop').click();await doIt('main','#rail');
+  await doIt('memo','#rail');await l('#library').waitFor();await doIt('auto','#rail');await l('#library .doc').waitFor();
+  await doIt('main','#rail');await l('#entry').waitFor();
   console.log('PASS search, seen on explicit navigation, preferences and return to workspace');
   for(const [width,height] of [[1920,1080],[1440,900],[1280,800],[1120,720],[1024,768],[901,620],[390,844],[1440,900]]){
    await page.setViewportSize({width,height});await wait(180);
@@ -201,6 +202,7 @@ async function test(){
    }
   }
   console.log('PASS resizing and phone switch');
+  if(!(await l('.leaf[data-id="1"]').isVisible())){await doIt('workspace','#rail')}
   await thread(1);await l('#entry').fill('현재 스레드에서 공통 요청');
   await l('#upload').setInputFiles({name:'확인.txt',mimeType:'text/plain',buffer:Buffer.from('내용')});
   await doIt('scope');await doIt('all-targets');await doIt('set-scope');
@@ -214,9 +216,10 @@ async function test(){
   const request=writes.find(([p])=>p==='/capture')?.[1];
   assert(request&&request.room===project&&!request.thread&&request.files[0].name==='확인.txt');
   assert.match(await l('#entry').inputValue(),/390×844/);
-  await doIt('project-menu');await doIt('general');
-  await l('.answer').first().waitFor();
-  const reply=l('.message.response').first();
+  await doIt('project-menu');await doIt('general');await l('#home-drop').waitFor();
+  await l('#side-tabs [data-k=talk]').click();
+  await l('#side-body .answer').first().waitFor();
+  const reply=l('#side-body .message.response').first();
   assert.equal((await reply.innerText()).trim(),'작업실 답변');
   assert.match(await reply.getAttribute('title'),/09:10/);
   assert.equal(await reply.locator('.logo,.byline,time,.aiName').count(),0);

@@ -22,9 +22,11 @@ def bundle(html, directory):
         right = html.index(end, left)
         html = html[:left] + '\n' + (directory / name).read_text().rstrip() + '\n' + html[right:]
     desktop = directory / "desktop"
-    for ext, names in (("css", ["layout", "conversation", "inspector", "tools"]),
-                       ("js", ["core", "water", "navigation", "conversation", "inspector", "tools", "actions", "start"])):
-        start, end = ("/* " + word + " desktop." + ext + " */" for word in ("start", "end"))
+    for ext, names in (("css", ["layout", "conversation", "inspector", "tools", "studio"]),
+                       ("js", ["core", "navigation", "water", "home", "conversation", "inspector", "tools", "auto", "memo", "spot", "settings", "commands", "actions", "start"]),
+                       ("outside.css", ["outside"])):
+        start, end = ("/* " + word + " desktop" + ("-" if "." in ext else ".") + ext + " */" for word in ("start", "end"))
+        ext = ext.split(".")[-1]
         if html.count(start) != 1 or html.count(end) != 1:
             raise ValueError("Missing or duplicate desktop marker")
         left, right = html.index(start) + len(start), html.index(end)

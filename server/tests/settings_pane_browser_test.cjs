@@ -67,12 +67,12 @@ const state={asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today
         await choose(key);
         await page.waitForTimeout(65);
         if(key==='perm'){
-          await area.locator('#pmBox .s3lv4').waitFor();
+          await area.locator('#pmBox .s3lvs').waitFor();
           if(width===1440||width===320){
             await area.getByText('권한 기록',{exact:true}).first().click();
             await area.locator('.s3bk').waitFor();
             await page.keyboard.press('Escape');
-            await area.locator('.s3lv4').waitFor();
+            await area.locator('.s3lvs').waitFor();
           }
         }
         if(key==='look') await area.getByText('구름섬',{exact:true}).waitFor();

@@ -65,8 +65,8 @@ function ntHookRows(n){
     if(typeof h?.on!=='boolean') continue;
     const name=esc(h.name||key), busy=ntConnecting.has(key);
     const hint=key==='agy'?'공유 설정에서 현재 위치와 폴더 목록 조회만 자동 처리해요.':
-      key==='codex'?'연결 후 Codex의 /hooks에서 확인해 주세요. 새 세션부터 권한 설정을 따라요.':
-      '새 세션부터 권한 설정을 따르고, 확인이 필요한 일은 내 차례에 표시해요.';
+      key==='codex'?'연결 후 Codex의 /hooks에서 확인해 주세요. 다음에 켤 때부터 권한 설정을 따라요.':
+      '다음에 켤 때부터 권한 설정을 따르고, 확인이 필요한 일은 내 차례에 표시해요.';
     const control=`<button type="button" class="s3sw" role="switch" data-s3="nthook" data-v="${key}" aria-disabled="${busy||!live}" aria-checked="${h.on}" aria-label="${name} 권한 요청"></button>`;
     rows.push(s3r(name,control,busy?'설정 확인 중…':hint,'s3sub'));
   }

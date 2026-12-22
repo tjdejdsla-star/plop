@@ -332,7 +332,8 @@ class Scheduler:
         now = self.now()
         rule = json.loads(r["rule"] or "{}")
         d = {"id": r["id"], "text": r["text"], "title": rules.tidy(r["text"]), "kind": r["kind"], "say": r["say"],
-             "repeat": rule.get("type") != "once", "status": r["status"], "runs": r["runs"] or 0}
+             "repeat": rule.get("type") != "once", "status": r["status"], "runs": r["runs"] or 0,
+             "rule": {k: rule[k] for k in ("type", "at", "days", "day", "min", "every", "nth", "wd", "win", "tz") if k in rule}}   # 화면이 때를 고칠 때 씀
         if rule.get("event"):   # 일정(keep.py): 알릴 때(next)와 따로, 달력에 보일 날·시각 {"title", "day", "time"}
             d["event"] = rule["event"]
             d["title"] = rule["event"]["title"]
@@ -1272,7 +1273,7 @@ def install(store, worker, routes, bad, tick=None):
     def r_act(h, qs, sid, act):
         h.body()
         r = sch.row(sid)
-        if not r or r["status"] not in ("on", "paused", "missed"):
+        if not r or r["status"] not in ("on", "paused", "missed") + (("cancelled",) if act == "resume" else ()):   # 지운 것 되돌리기
             raise bad(404, "그 예약은 없어요.")
         say = sch._do(int(sid), act)
         r = sch.row(sid)

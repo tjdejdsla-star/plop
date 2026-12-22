@@ -1,28 +1,40 @@
 function toggle(k,v=!X[k]){
- X[k]=v;write(k,v);if(k!=='subtle')X.subtle=false;
+ X[k]=v;write(k==='meta'?'meta2':k,v);if(k!=='subtle')X.subtle=false;
  if(k==='hidden'&&!v&&innerWidth<1120){X.inspect=false;write('inspect',false)}
- layout();if(!X.inspect||X.subtle)cancelTerm();else if(!X.panel||X.tab==='terminal')loadPanel()
+ layout();if(!seesPanel())cancelTerm();else if(!X.panel||X.tab==='terminal')loadPanel()
 }
 function toggleSidebar(){toggle('hidden',!q('#shell').classList.contains('no-tree'))}
 async function action(b,e){
+ /* 창 안의 것을 누르면 다음 창도 처음 누른 단추 옆에 뜬다 */
+ X.from=b.closest?.('#layer')&&X.anchor?.isConnected?X.anchor:b;
  const d=b.dataset,a=d.do,id=+d.id,job=+d.job;
- const keep=['dismiss','target','add-target','all-targets','thread-only','remove-target','set-scope','discard-edit','save-file','create','expand-done'];
+ const keep=X.popup?.type==='search'?[]:['view','theme','dismiss','target','add-target','all-targets','thread-only','remove-target','set-scope','au-w','au-when-save','discard-edit','save-file','create','expand-done'];
  if(['mode-choose','mode-back','mode-yes'].includes(a)&&X.popup?.key!==currentKey()){dismiss();return}
  if(X.popup&&!keep.includes(a))dismiss(false);
+ if(a.startsWith('au-'))return autoAct(a.slice(3),d);
+ if(a.startsWith('me-'))return memoDo(a.slice(3),d);
+ if(a==='undo'){const f=undoing;q('#toast').hidden=true;undoing=null;if(f)await f();return}
  switch(a){
-  case 'home':closeTool();visit(X.project);break;
+  case 'home':X.hint='';goHome();break;
+  case 'new-auto':showTool('auto',{key:'new',id:'new'});q('#auto-new')?.focus();break;
+  case 'drop':if(!b.dataset.moved)tapDrop();break;
+  case 'first-step':if(d.k==='send')firstTour();else if(d.k==='schedule')await action({dataset:{do:'new-auto'}});else if(window.plopLinkOpen)window.plopLinkOpen();else preferences('mac');break;
+  case 'steps-off':await post('/firstrun/todo',{close:true});if(D.firstrun)D.firstrun.todo=[];renderHome();break;
+  case 'home-side':homeSide=d.k;renderHome();break;
   case 'sidebar':toggleSidebar();break;
   case 'activity':toggle('activity');break;
   case 'inspector':toggle('inspect',q('#shell').classList.contains('no-inspector'));break;
   case 'focus':toggle('subtle');break;
   case 'spread':X.subtle=false;X.hidden=false;write('hidden',false);toggle('inspect',true);break;
   case 'reset':X.side=280;X.split=.5;write('width',280);write('split',.5);layout();break;
-  case 'theme':theme(d.value);syncTheme();break;
+  case 'theme':theme(d.value);syncTheme();for(const el of qa('.seg button'))el.classList.toggle('chosen',el===b),el.setAttribute('aria-pressed',el===b);break;
   case 'pop':window.open(location.href,'_blank','noopener');break;
   case 'back':move(-1);break;
   case 'forward':move(1);break;
   case 'layout':case 'filter':case 'keys':case 'options':case 'device':case 'device-size':case 'settings':case 'engine':case 'pick-job':menu(a);break;
   case 'preferences':preferences(d.page);break;
+  case 'setting-row':preferences(d.p);sfFlash(d.l);break;
+  case 'view':setView(d.v);for(const el of qa('#layer [data-do=view]'))el.classList.toggle('chosen',el===b),el.setAttribute('aria-pressed',el===b);break;
   case 'usage':preferences('use');break;
   case 'mac-settings':preferences('mac');break;
   case 'by-state':X.filter=d.k;sidebar();break;
@@ -35,30 +47,39 @@ async function action(b,e){
   case 'file-search':searchDialog(true);break;
   case 'fold':X.folded.has(d.p)?X.folded.delete(d.p):X.folded.add(d.p);
    write('folded',[...X.folded]);renderTree();break;
-  case 'main':closeTool();break;
+  case 'main':if(names().length||ids().length)goWork();else showTool('main');break;
+  case 'aux-close':stepAux();break;
+  case 'made-one':pickMade(job);break;
   case 'project-menu':projectMenu();break;
   case 'new-project':projectForm();break;
   case 'create':await createProject();break;
   case 'choose-project':visit(d.p);scopePicker(d.create==='1');break;
-  case 'project':visit(d.p);break;
-  case 'general':visit('');q('#entry').focus();break;
-  case 'thread':visit('',id);break;
+  case 'project':if(d.p)visit(d.p);else{X.folded.has('')?X.folded.delete(''):X.folded.add('');renderTree()}break;
+  case 'general':goHome();break;
+  case 'thread':visit('',id,'push',b.closest?.('#tool-list')?X.tool:'');break;
   case 'close-tab':X.tabs=X.tabs.filter(n=>n!==id);write('tabs',X.tabs);if(id===X.thread)visit(X.project);else renderTabs();break;
   case 'new':scopePicker(true);break;
   case 'scope':scopePicker();break;
   case 'target':case 'add-target':case 'remove-target':case 'all-targets':case 'thread-only':changeTarget(d,a);break;
   case 'set-scope':commitScope();break;
   case 'set-engine':draft().engine=d.name;renderControls();q('#entry').focus();break;
+  case 'flip':{
+   const it=(autos()[d.key]||[]).find(v=>String(v.id)===d.id);if(!it)break;
+   const on=!it.on,raw=it.raw,put=v=>{if(d.key==='sched')raw.status=v?'on':'paused';else raw.on=v;renderTool()};
+   put(on);
+   try{await post(d.key==='sched'?'/schedule/'+raw.id+'/'+(on?'resume':'pause'):d.key==='addon'?'/addons/'+encodeURIComponent(raw.id):'/signals/source/'+encodeURIComponent(raw.id),d.key==='sched'?{}:{on});message(on?'켰어요':'껐어요')}
+   catch(e){put(!on);message(failure(e,'바꾸지 못했어요'))}
+   break
+  }
   case 'inbox':case 'auto':case 'made':case 'history':case 'memo':showTool(a);break;
   case 'project-note':projectNote();break;
-  case 'manage':auxiliary('proj:'+X.project);break;
-  case 'workbench':auxiliary('workbench');break;
-  case 'manage-made':auxiliary('made');break;
-  case 'manage-auto':auxiliary('auto',()=>{if(d.key){S.autoSeg=d.key;S.sel.auto='auto:'+d.key+':'+d.id;render(true)}});break;
-  case 'manage-memo':auxiliary('memo');break;
-  case 'memo-one':auxiliary('memo',()=>{S.sel.memo='memo:'+d.id;push({t:'memo',id})});break;
-  case 'all-inbox':auxiliary('inbox');break;
-  case 'full-result':auxiliary('made',()=>openJobResult(job));break;
+  case 'kind':X.kind=d.k;renderTool();break;
+  case 'made-talk':if(q('#shell').clientWidth<1180&&X.thread)visit(X.project,X.thread);else{X.talk=!X.talk;layout();renderInspector();if(X.talk)q('#entry').focus()}break;
+  case 'manage-auto':showTool('auto',d.key?{key:d.key,id:d.id}:null);break;
+  case 'manage-memo':if(X.tool!=='memo')showTool('memo');q('#memo-new')?.focus();break;
+  case 'memo-one':showTool('memo',{key:d.key||'memo',id:d.id});break;
+  case 'all-inbox':auxiliary('inbox',null,{title:'알림 모두 보기'});break;
+  case 'full-result':auxiliary('made',()=>openJobResult(job),{title:madeOwner(job)?.title||'결과',one:true});break;
   case 'detail-thread':case 'decision-details':detailThread(id);break;
   case 'look':look(d);break;
   case 'decide':await decide(d);break;
@@ -94,10 +115,10 @@ async function action(b,e){
    if(X.tab!=='preview'||q('#shell').classList.contains('no-meta')&&X.meta)popup('meta','작업 정보',metadata());
    else{toggle('meta');if(q('#shell').classList.contains('no-meta')&&X.meta)popup('meta','작업 정보',metadata());renderInspector()}
    break;
-  case 'pin':X.pin=!X.pin;renderInspector();message(X.pin?'결과 고정됨':'고정 해제됨');break;
+  case 'pin':X.pin=!X.pin;renderInspector();message(X.pin?'이 결과를 계속 띄워 둬요':'고정을 풀었어요');break;
   case 'reload-panel':await loadPanel();break;
   case 'resize-preview':X.device=d.key;write('device',X.device);layout();renderFooter();break;
-  case 'locate':X.locate=!X.locate;renderInspector();if(X.locate)message('수정할 위치 선택');break;
+  case 'locate':X.locate=!X.locate;renderInspector();if(X.locate)message('고칠 곳을 눌러 주세요');break;
   case 'point':{
    const r=b.getBoundingClientRect(),[width,height,kind]=viewports[X.device];
    const x=e.detail?Math.round((e.clientX-r.left)*width/r.width):Math.round(width/2),y=e.detail?Math.round((e.clientY-r.top)*height/r.height):Math.round(height/2);
@@ -123,14 +144,14 @@ async function action(b,e){
   case 'terminal':showPanel('terminal');break;
   case 'term-select':X.term=d.tid||null;await loadTerms();break;
   case 'term-new':{
-   const where=outputPlace();if(!where){message('프로젝트 또는 스레드 선택');break}
+   const where=outputPlace();if(!where){message('프로젝트나 스레드를 골라 주세요');break}
    const result=await post('/term',{where,cols:80,rows:24});
    if(!result.id||outputPlace()!==where)break;
    X.term=result.id;await loadTerms();q('#command')?.focus();break
   }
   case 'term-write':await terminalWrite();break;
   case 'term-interrupt':await terminalWrite('\x03');break;
-  case 'term-stop':popup('end-term','터미널을 종료할까요?','<p>실행 중인 명령도 중단됩니다.</p>',dialogActions('stop-term','종료'));break;
+  case 'term-stop':popup('end-term','터미널을 종료할까요?','<p>돌고 있는 명령도 함께 멈춰요.</p>',dialogActions('stop-term','종료'));break;
   case 'stop-term':if(X.term)await post('/term/'+encodeURIComponent(X.term)+'/close',{});X.term=null;await loadTerms();break;
   case 'dismiss':dismiss();break
  }
@@ -145,15 +166,32 @@ function setupEvents(){
  ui.addEventListener('pointerdown',e=>{
   if(!X.popup&&!composer.contains(e.target)&&!e.target.closest('#layer'))showOptions(false)
  },true);
+ let press=null;const pressKey=b=>[b.dataset.do,b.dataset.focus,b.dataset.id,b.dataset.p,b.dataset.k,b.getAttribute('aria-label')||b.textContent].join('|');
+ addEventListener('pointerdown',e=>{const b=e.button===0&&e.composedPath()[0]?.closest?.('button[data-do]');press=b&&ui.contains(b)?{b,k:pressKey(b)}:null},true);
+ addEventListener('pointercancel',()=>{press=null},true);
+ addEventListener('pointerup',e=>{
+  const was=press;press=null;if(!was||was.b.isConnected)return;
+  const b=ui.elementFromPoint(e.clientX,e.clientY)?.closest('button[data-do]');
+  if(b&&!b.disabled&&pressKey(b)===was.k)b.click()
+ },true);
  ui.addEventListener('click',async e=>{
   const b=e.target.closest('button[data-do]');if(e.target===q('#layer')){dismiss();return}
   if(!b||b.disabled||b.dataset.doing)return;
   e.stopPropagation();b.dataset.doing='true';
-  try{await action(b,e)}catch(err){message(failure(err,'작업 실패'));if(!err.status)console.warn('plop',err)}
+  try{await action(b,e)}catch(err){message(failure(err,'하지 못했어요. 다시 눌러 주세요'));if(!err.status)console.warn('plop',err)}
   finally{delete b.dataset.doing}
+ });
+ ui.addEventListener('contextmenu',e=>{
+  const b=e.target.closest('[data-do=thread],[data-do=project],[data-do=memo-one],.work-row');if(!b||b.closest('#layer'))return;
+  const el=b.matches('.work-row')?q('[data-id]',b):b,d=el?.dataset;if(!d)return;
+  if(d.do==='memo-one'){if(d.key!=='sug'&&d.key!=='hid'){e.preventDefault();showTool('memo',{key:'memo',id:d.id});X.from=q('#tool-list .item.chosen');memoMore()}return}
+  const kind=d.do==='project'?'proj':'thread',id=kind==='proj'?d.p:+d.id;
+  if(id&&moreMenu(kind,id,e.clientX,e.clientY)){e.preventDefault();e.stopPropagation()}
  });
  ui.addEventListener('input',e=>{
   const el=e.target,s=X.popup;
+  if(s?.when)whenInput(e);
+  if(el.id==='auto-sheet')sheetDirty();
   if(el.id==='find'){X.find=el.value;renderTree()}
   if(el.id==='entry'||s?.type==='expand'&&el.matches('.editor')){
    draft().text=el.value;if(el.id!=='entry')q('#entry').value=el.value;
@@ -169,7 +207,7 @@ function setupEvents(){
   }
  });
  ui.addEventListener('compositionend',e=>{if(e.target.id==='query')search(e.target.value)});
- ui.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='run')terminalWrite()});
+ ui.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='run')terminalWrite();if(e.target.dataset.form==='ask'){if(X.tool==='memo')memoSay();else askAuto()}if(e.target.dataset.form==='new')makeAuto()});
  q('#upload').onchange=e=>{addFiles(e.target.files);e.target.value=''};
  q('#entry').onpaste=e=>{if(e.clipboardData?.files.length){e.preventDefault();addFiles(e.clipboardData.files)}};
  const box=q('#chat');
@@ -177,17 +215,28 @@ function setupEvents(){
  box.ondragleave=e=>{if(!box.contains(e.relatedTarget))box.classList.remove('hovering')};
  box.ondrop=e=>{box.classList.remove('hovering');if(e.dataTransfer.files.length){e.preventDefault();addFiles(e.dataTransfer.files)}};
  q('#log').addEventListener('scroll',followEnd,{passive:true});
+ q('#tabs').onscroll=tabEdges;new ResizeObserver(tabEdges).observe(q('#tabs'));
  q('#tabs').onwheel=e=>{if(!e.deltaX&&e.deltaY)q('#tabs').scrollLeft+=e.deltaY};
- setupGrips()
+ setupGrips();openSea()
+}
+/* 자판으로 목록 옮기기: 메뉴 목록은 옮기는 대로 오른쪽이 바뀐다 */
+function walk(zone,by){
+ const rows=qa(X.tool?'.item':'button:not(:disabled)',zone).filter(b=>b.getClientRects().length);if(!rows.length)return false;
+ const focus=ui.activeElement,at=rows.includes(focus)?rows.indexOf(focus):rows.findIndex(b=>b.matches('.chosen')),to=rows[clamp(0,at+by,rows.length-1)];
+ to.focus();to.scrollIntoView({block:'nearest'});if(X.tool&&!to.matches('.chosen'))to.click();
+ return true
 }
 studioKeys=function(e){
- if(!X.on||X.aux||S.settingsOpen||root.classList.contains('wd-lift')||root.classList.contains('wd-preview'))return false;
+ if(X.on&&S.settingsOpen&&(e.metaKey||e.ctrlKey)&&/^k$/i.test(e.key)){e.preventDefault();e.stopImmediatePropagation();light.stop(false);const f=q('.s3find',SR)||doc.querySelector('.s3find');f?.focus();f?.select();return true}
+ if(!X.on||S.settingsOpen||root.classList.contains('wd-lift')||root.classList.contains('wd-preview'))return false;
  if(e.isComposing||e.keyCode===229||e.defaultPrevented)return true;
  const el=ui.activeElement,key=e.key,mod=e.metaKey||e.ctrlKey;
+ if(X.aux&&!X.popup&&!(mod&&/^[knbj,1-9\[\]]$/i.test(key))&&q('.frame',SR).contains(SR.activeElement))return false;
  const hit=()=>{e.preventDefault();e.stopImmediatePropagation()};
  if(X.popup){
   if(key==='Escape'){hit();dismiss()}
   else if(mod&&key.toLowerCase()==='s'&&X.popup.type==='edit'){hit();q('[data-do=save-file]')?.click()}
+  else if(mod&&!e.altKey&&/^[knbj,\\\[\]1-9]$/i.test(key)){hit();if(key.toLowerCase()==='k'){const same=X.popup.type==='search';dismiss();if(!same)searchDialog()}}
   else if(key==='Tab'){
    const list=qa('#layer :is(button,input,textarea,select,a[href]):not(:disabled)').filter(b=>b.getClientRects().length);
    if(e.shiftKey&&el===list[0]){hit();list.at(-1)?.focus()}
@@ -196,27 +245,36 @@ studioKeys=function(e){
    const rows=qa('#dialog-body button:not(:disabled)'),i=rows.indexOf(el);hit();
    rows[key==='Home'?0:key==='End'?rows.length-1:(i+(key==='ArrowDown'?1:-1)+rows.length)%rows.length]?.focus()
   }else if(X.popup.type==='search'&&['ArrowDown','ArrowUp'].includes(key)){
-   const list=qa('#query,#matches button,#hits button'),i=list.indexOf(el);hit();
-   list[(i+(key==='ArrowDown'?1:-1)+list.length)%list.length]?.focus()
-  }else if(key==='Enter'&&el?.id==='query'){hit();q('#matches button,#hits button')?.click()}
+   const list=qa('#matches button,#hits button'),i=list.findIndex(b=>b.matches('.at'));hit();
+   list[i]?.classList.remove('at');const to=list[(i+(key==='ArrowDown'?1:-1)+list.length)%list.length];to?.classList.add('at');to?.scrollIntoView({block:'nearest'})
+  }else if(key==='Enter'&&el?.id==='query'){hit();(q('#matches .at,#hits .at')||q('#matches button,#hits button'))?.click()}
   else if(key==='Enter'&&el?.id==='project-name'){hit();q('[data-do=create]').click()}
   return true
  }
+ if(INTAB&&e.altKey&&!mod&&!e.shiftKey&&/^(KeyN|Digit[1-9])$/.test(e.code)){hit();if(e.code==='KeyN'){X.from=null;scopePicker(true)}else qa('#tabs .tab')[+e.code.slice(5)-1]?.click();return true}
+ if(key==='?'&&!el?.matches('input,textarea,select')){hit();X.from=q('[data-do=keys]');menu('keys');return true}
  if(mod&&!e.altKey){
   const k=key.toLowerCase();
   if(k==='k'){hit();searchDialog()}
-  else if(k==='n'){hit();scopePicker(true)}
+  else if(k==='n'){hit();X.from=null;scopePicker(true)}
   else if(k==='b'){hit();toggleSidebar()}
-  else if(k==='\\'){hit();q('[data-do=inspector]').click()}
+  else if(k==='\\'){hit();if(inWork()&&!X.tool)q('.panels [data-do=inspector]').click()}
+  else if(k==='j'){hit();if(inWork()&&!X.tool&&!easy())toggle('activity')}
+  else if(k===','){hit();preferences(SG3[0][0])}
   else if(/^[1-9]$/.test(k)){hit();qa('#tabs .tab')[+k-1]?.click()}
   else if(k==='['||k===']'){hit();move(k==='['?-1:1)}
+ }
+ if(el?.id==='memo-new'&&key==='Enter'){hit();addMemo(el);return true}
+ if(!mod&&!e.altKey&&/^(ArrowUp|ArrowDown|j|k)$/.test(key)&&!el?.matches('input,textarea,select')){
+  const zone=X.tool?q('#tool-list'):el?.closest('#tree,#home-flow,#side-body,.worklist');
+  if(zone&&walk(zone,/Down|j/.test(key)?1:-1)){hit();return true}
  }
  if(el?.id==='entry'&&key==='Enter'&&!e.shiftKey&&!e.altKey){hit();q('.send').click()}
  if(key==='Escape'){
   if(el?.id==='entry'){hit();el.blur();q('#composer').classList.remove('editing')}
   else if(X.locate){hit();X.locate=false;renderInspector()}
   else if(el?.id==='find'){hit();q('[data-do=tree-search]').click()}
-  else if(X.tool){hit();closeTool()}
+  else if(X.aux==='page'){hit();stepAux()}
   else if(X.subtle){hit();toggle('subtle',false)}
  }
  return true

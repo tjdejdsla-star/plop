@@ -47,7 +47,7 @@
 .report{padding:clamp(18px,3.5vw,54px);font-size:15px;line-height:1.78;min-height:100%;background:var(--paper)}
 .report h2{font-size:23px;margin-bottom:19px}
 .report>a{background:var(--chosen);padding:8px 12px;margin-top:24px}
-[data-plain]{font:14px/1.7 var(--mono);margin:24px;white-space:pre-wrap}
+pre[data-plain]{font:14px/1.7 var(--mono);margin:24px;white-space:pre-wrap}
 #output:is([data-tab=changes],[data-tab=files]){background:var(--paper)}
 .file-bar,.diff-label{display:flex;align-items:center;gap:8px;padding:8px 18px;position:sticky;top:0;z-index:1;background:var(--paper);border-bottom:1px solid var(--line)}
 .file-bar{margin-bottom:8px}

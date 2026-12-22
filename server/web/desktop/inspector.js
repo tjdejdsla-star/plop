@@ -7,9 +7,9 @@ function outputPlace(){
 function insertFeedback(text){
  const owner=scopedJob();
  if(owner&&(owner.project!==X.project||(X.thread&&owner.id!==X.thread)))visit(owner.project,owner.id);
- else if(X.pin&&X.job&&!owner){message('기존 스레드에서 수정 가능');return}
+ else if(X.pin&&X.job&&!owner){message('있던 스레드에서 고칠 수 있어요');return}
  if(draft().targets.length||draft().whole){
-  message('작성 중인 요청 있음 · 보낼 곳 확인');return
+  message('적던 글이 있어요. 보낼 곳을 봐 주세요');return
  }
  addText(text)
 }
@@ -19,7 +19,7 @@ function chooseJob(id,force=false,owner=0,load=true){
  if(!force&&X.job===+id)return;
  cancelTerm();inspectorRequest?.abort();X.job=+id||0;X.owner=+owner||0;X.panel=X.patch=null;X.file='';X.fileData=null;X.folder='';
  X.locate=false;X.compare=false;X.term=null;X.terms=null;X.shot=0;
- if(!load||!X.inspect||X.subtle)return;
+ if(!load||!seesPanel())return;
  loadPanel()
 }
 async function loadPanel(quiet=false){
@@ -48,29 +48,33 @@ function showPanel(tab,force=true){
 }
 function look(d){
  const t=item(d.id),job=Number(d.job)||t?.job;
- if(!job){if(t)visit(t.project,t.id);else message('결과 없음');return}
+ if(!job){if(t)visit(t.project,t.id);else message('아직 결과가 없어요');return}
+ if(!inWork()&&t){visit(t.project,t.id)}
  X.pin=false;chooseJob(job,false,t?.id,false);showPanel('preview',!X.panel||+X.panel?.id!==job);
- if(X.tool==='made')closeTool();
  renderConversation()
 }
 function renderInspector(){
- if(!ui||!X.inspect||X.subtle)return;
+ if(!ui||!seesPanel())return;
  const n=asList(X.patch?.files).length,job=X.panel,t=scopedJob(),bar=q('#inspect-bar'),output=q('#output');
  const label=t?.title||job?.title||(X.job?'작업 #'+X.job:currentTitle()),where=jobFile()?.name||'';
- setHtml('#inspect-tabs',inspectorItems.map(([k,l])=>btn('inspect-tab',l,l+(k==='changes'&&n?' <small>'+n+'</small>':''),'tab '+(X.tab===k?'chosen':''),{tab:k},'aria-pressed="'+(X.tab===k)+'"')).join('')+
-  '<span class="grow"></span>'+icon('meta','세부 정보','columns',{},X.meta?'chosen':'')+icon('inspector','검토 창 닫기','x'));
- setHtml(bar,btn('pick-job','검토할 결과 선택',agent(t?.engine||job?.engine,true)+`<span class="truncate">${esc(label)}</span>${ic('chev')}`,'select')+
-  '<div class="grow"></div>'+`<span class="truncate muted">${esc(where)}</span>`+
-  icon('reload-panel','다시 불러오기','refresh')+icon('pin',X.pin?'고정 해제':'이 결과 고정','link',{},X.pin?'chosen':'')+
-  (t?icon('thread','스레드 열기','ext',{id:t.id}):''));
+ const tabs=inspectorItems.filter(([k])=>!easy()||k==='preview'),one=tabs.length<2;q('#shell').classList.toggle('one-tab',one);
+ const shut=X.tool==='made'?'':icon('inspector','검토 창 닫기','x');
+ setHtml('#inspect-tabs',one?'':tabs.map(([k,l])=>btn('inspect-tab',l,l+(k==='changes'&&n?' <small>'+n+'</small>':''),'tab '+(X.tab===k?'chosen':''),{tab:k},'aria-pressed="'+(X.tab===k)+'"')).join('')+
+  '<span class="grow"></span>'+icon('meta','작업 정보','info',{},X.meta?'chosen':'')+shut);
+ /* 이름은 왼쪽 목록과 대화에 이미 있다. 다른 결과를 보고 있을 때만 이름을 적는다 */
+ const own=X.tool==='made'||t&&t.id===X.thread&&X.job===t.job,name=own?where||'결과':label;
+ setHtml(bar,btn('pick-job','검토할 결과 선택',(own?'':agent(t?.engine||job?.engine,true))+`<span class="truncate">${esc(name)}</span>${ic('chev')}`,'select')+
+  '<div class="grow"></div>'+(own?'':`<span class="truncate muted">${esc(where)}</span>`)+
+  icon('reload-panel','다시 불러오기','refresh')+icon('pin',X.pin?'고정 해제':'이 결과 고정','tack',{},X.pin?'chosen':'')+
+  (!t?'':X.tool==='made'?textBtn('made-talk',q('#shell').classList.contains('is-alone')?'이어서 부탁하기':'대화 닫기','soft'):icon('thread','스레드 열기','ext',{id:t.id}))+(one?shut:''));
  const tab=X.tab,files=tab==='files',terminal=tab==='terminal';
  output.dataset.tab=tab;
  if(!files&&!terminal){
   let html='';
-  if(!X.job)html=empty('결과 선택','',textBtn('made','만든 것 보기'),'side');
+  if(!X.job)html=ids().some(t=>t.job)?empty('볼 결과를 골라 주세요','',textBtn('made','만든 것 보기'),'side'):empty('아직 결과가 없어요','일을 맡기면 결과를 여기서 바로 볼 수 있어요.','','side');
   else if(tab==='changes')html=showChanges();
   else if(X.panelBusy&&!job)html=loadable();
-  else if(X.panelError&&!job)html=empty('결과 불러오기 실패','',textBtn('reload-panel','다시 불러오기'));
+  else if(X.panelError&&!job)html=empty('결과를 불러오지 못했어요','',textBtn('reload-panel','다시 불러오기'));
   else html=preview(job,jobFile());
   if(setHtml(output,html)){
    output.scrollTop=0;
@@ -95,7 +99,7 @@ function metadata(){
  const j=X.panel,files=asList(X.patch?.files),steps=asList(j?.plan?.steps||j?.plan),runs=asList(j?.runs);
  let html='';
  if(files.length)html=`<section><h3>변경 파일 <small>${files.length}</small>${icon('meta','세부 정보 닫기','x')}</h3>${fileChanges(files,true)}</section>`;
- if(steps.length)html+=`<section><h3>작업 단계</h3>${steps.map(s=>`<div class="stage">${['done','ok','d'].includes(s.s||s.status)?ic('checked'):mark(s.status||s.s)}<span>${esc(s.t||s.title||s.text||'')}</span></div>`).join('')}</section>`;
+ if(steps.length)html+=`<section><h3>작업 단계</h3>${steps.map(s=>`<div class="stage">${['done','ok','d'].includes(s.s||s.status)?ic('check'):mark(s.status||s.s)}<span>${esc(s.t||s.title||s.text||'')}</span></div>`).join('')}</section>`;
  const agents=[...new Set(runs.map(r=>r.engine).filter(Boolean))];
  if(agents.length)html+=`<section><h3>에이전트</h3>${agents.map(a=>{
   const r=runs.filter(r=>r.engine===a).at(-1);
@@ -111,19 +115,20 @@ function renderFooter(){
  let footer='';
  if(X.tab==='preview'&&X.job){
   if(['html','image'].includes(f?.kind)||s?.after)footer=btn('device-size','화면 크기 바꾸기',viewports[X.device][2]+ic('chev'),'text')+'<span id="metrics"></span>';
-  else footer=`<small>작업 #${X.job}</small>`;
+  else footer=easy()?'':`<small>작업 #${X.job}</small>`;
   footer+='<span class="grow"></span>';
   if(f&&['image','html'].includes(f.kind))footer+=btn('locate','미리보기에서 위치 표시',ic('locate')+'위치 표시','text '+(X.locate?'chosen':''));
   if(s?.before&&s?.after)footer+=textBtn('compare','전후 비교',X.compare?'chosen':'');
   if(shots.length>1)footer+=textBtn('shot','화면 '+(X.shot+1)+' / '+shots.length);
-  if(f)footer+=`<a class="icon" title="결과 파일 열기" target="_blank" rel="noopener noreferrer" href="${esc(jobURL())}">${ic('ext')}</a>`;
-  footer+=icon('details','세부 내용','more',{job:X.job})
+  if(f)footer+=`<a class="icon" title="결과 파일 열기" target="_blank" rel="noopener noreferrer" href="${esc(jobURL())}">${ic('window')}</a>`;
+  /* 간단히 보기에서 글 결과면 아래 줄에 남는 것이 없다 */
+  if(!easy()||f&&['image','html'].includes(f.kind)||s?.after)footer+=icon('details','세부 내용','more',{job:X.job});else footer=''
  }else if(X.tab==='changes'){
   const files=asList(X.patch?.files);
-  footer=`<span>확인한 파일 ${files.filter((f,i)=>isChecked(i)).length} / ${files.length}</span><div class="grow"></div>${files.length?textBtn('next-change','다음 파일'):''}`
+  footer=`<span>${files.length?'확인한 파일 '+files.filter((f,i)=>isChecked(i)).length+' / '+files.length:''}</span><div class="grow"></div>${files.length?textBtn('next-change','다음 파일'):''}`
  }else if(X.tab==='files'){
   footer=`<span class="truncate">${esc(X.fileData?.path||X.folder||'프로젝트 폴더')}</span><span class="grow"></span>${X.fileData?.text!=null?textBtn('file-edit','편집'):''}${textBtn('browse','목록으로','',{path:X.folder||''})}`
- }else if(X.tab==='terminal')footer=`<span id="term-status">${X.term?'쉘':'작업 출력 · 읽기 전용'}</span><span class="grow"></span>${X.term?textBtn('term-stop','세션 종료'):''}${textBtn('term-new','새 터미널')}`;
+ }else if(X.tab==='terminal')footer=`<span id="term-status">${X.term?'쉘':'작업 출력 · 읽기 전용'}</span><span class="grow"></span>${X.term?textBtn('term-stop','터미널 종료'):''}${textBtn('term-new','새 터미널')}`;
  q('#inspect-footer').hidden=!footer;setHtml('#inspect-footer',footer);fitDevices()
 }
 function preview(j,f){
@@ -137,6 +142,7 @@ function preview(j,f){
  }
  if(f?.kind==='pdf')return `<iframe class="pdf" title="PDF 문서" src="${src}"></iframe>`;
  if(f?.kind==='video'||f?.kind==='audio')return `<div class="media"><${f.kind} controls preload="metadata" src="${src}"></${f.kind}></div>`;
+ if(f?.kind==='text'&&/\.(md|markdown)$/i.test(f.name||''))return `<article class="report"><div data-plain="${X.job}" data-md>${loadable()}</div></article>`;
  if(f?.kind==='text')return `<pre data-plain="${X.job}">불러오는 중…</pre>`;
  const v=j?.result_text||j?.summary||j?.error||j?.wait_why||'';
  const noText=['running','planning'].includes(j?.status)?loadable('결과 대기 중'):
@@ -147,8 +153,10 @@ async function readTextFile(id){
  const el=q('[data-plain]');if(!el)return;
  try{const res=await fetch(jobURL(),{cache:'no-store',signal:inspectorRequest?.signal});
   if(!res.ok||Number(res.headers.get('content-length'))>2500000)throw Error();
-  const text=await res.text();if(id===X.job)el.textContent=text.slice(0,160000)
- }catch{el.textContent='원본 보기'}
+  const text=await res.text();if(id!==X.job)return;
+  if('md' in el.dataset)try{el.textContent='';mdInto(el,text.slice(0,160000));return}catch{}
+  el.textContent=text.slice(0,160000)
+ }catch{el.textContent='파일을 불러오지 못했어요'}
 }
 function fitDevices(){
  if(!ui||!q('#output'))return;
@@ -203,11 +211,11 @@ function fileChanges(files,mini=false){
   <small>+${+f.add||0}　−${+f.del||0}</small>`,'change '+(!mini&&X.file===String(i)?'chosen':''),{i,focus:'change'+i})).join('')
 }
 function showChanges(){
- if(!X.job)return empty('선택한 작업 없음');
- if(X.diffError)return empty('변경 기록 불러오기 실패','',textBtn('reload-panel','다시 불러오기'));
+ if(!X.job)return empty('고른 일이 없어요');
+ if(X.diffError)return empty('바뀐 것을 불러오지 못했어요','',textBtn('reload-panel','다시 불러오기'));
  if(!X.patch)return loadable();
  const files=asList(X.patch.files);
- if(!files.length)return empty('변경 파일 없음','',textBtn('inspect-tab','파일 보기','',{tab:'files'}),'doc');
+ if(!files.length)return empty('바뀐 파일이 없어요','',textBtn('inspect-tab','파일 보기','',{tab:'files'}),'doc');
  if(!files[X.file])X.file='0';
  const i=+X.file,f=files[i],{patch,cut}=patchInfo(i);
  let before=0,after=0;
@@ -223,9 +231,9 @@ function showChanges(){
  return `<div class="diff-header">${fileChanges(files)}</div>
  <div class="diff-label"><b class="truncate">${esc(f.path)}</b>
  ${patch&&!cut?btn('checked',isChecked(i)?'확인 취소':'파일 확인',ic(isChecked(i)?'checked':'check')+(isChecked(i)?'확인함':'파일 확인'),'text '+(isChecked(i)?'chosen':''),{i}):''}
- ${icon('file-note','파일에 수정 요청','room',{i})}</div>
+ ${icon('file-note','파일에 수정 요청','pencil',{i})}</div>
  ${cut?'<p class="error">큰 파일 · 일부만 표시</p>':''}
- ${alt|| (diff?`<div class="diff">${diff}</div>`:empty('줄별 비교 없음',f.say||''))}`
+ ${alt|| (diff?`<div class="diff">${diff}</div>`:empty('줄마다 견줄 것이 없어요',f.say||''))}`
 }
 function toggleCheck(i){
  const v=patchInfo(i);
@@ -245,7 +253,7 @@ let browseSeq=0;
 function fileQuery(path){return '?'+new URLSearchParams({where:outputPlace(),path:path||''})}
 async function browse(path='',file=false,line=0){
  const seq=++browseSeq,where=outputPlace(),alive=()=>seq===browseSeq&&where===outputPlace()&&X.tab==='files';
- if(!where){setHtml('#output',empty('프로젝트 또는 스레드 선택'));return}
+ if(!where){setHtml('#output',empty('프로젝트나 스레드를 골라 주세요'));return}
  X.fileData=null;setHtml('#output',loadable());
  try{
   const v=await jget((file?'/files/read':'/files')+fileQuery(path));
@@ -262,11 +270,11 @@ async function browse(path='',file=false,line=0){
   }else{
    X.fileData=v;
    const code=typeof v.text==='string'?`<div class="source">${v.text.split('\n').slice(0,5000).map((s,i)=>`<button class="code-line ${line===i+1?'chosen':''}" data-do="file-line" data-n="${i+1}" title="${i+1}행 수정 요청"><span>${i+1}</span><code>${esc(s)}</code></button>`).join('')}</div>`:
-    empty('텍스트 미리보기 불가',fileSize(v.size),textBtn('add-path','대화에 경로 넣기','',{path}));
+    empty('글로 볼 수 없는 파일이에요',fileSize(v.size),textBtn('add-path','대화에 경로 넣기','',{path}));
    setHtml('#output',header+code);if(line)q('.source .chosen')?.scrollIntoView({block:'center'})
   }
   if(!line)q('#output').scrollTop=0;renderFooter()
- }catch{if(alive())setHtml('#output',empty('파일 접근 불가','위치와 권한 확인',textBtn('browse','처음으로','',{path:''})))}
+ }catch{if(alive())setHtml('#output',empty('파일을 열지 못했어요','위치와 권한을 봐 주세요',textBtn('browse','처음으로','',{path:''})))}
 }
 function fileSize(size){return size==null?'':size<1024?size+' B':size<1048576?(size/1024).toFixed(1)+' KB':(size/1048576).toFixed(1)+' MB'}
 let termSeq=0,termTimeout;
@@ -280,10 +288,10 @@ async function loadTerms(){
  const current=X.terms.find(t=>t.id===X.term);
  const tabs=`<div class="term-tabs">${X.job?textBtn('term-select','작업 출력',X.term?'':'chosen'):''}${X.terms.map(t=>textBtn('term-select',t.title||'쉘',t.id===X.term?'chosen':'',{tid:t.id})).join('')}</div>`;
  setHtml('#output',tabs+`<div class="terminal"><pre tabindex="0" aria-label="터미널 출력"></pre>
-  ${current?.alive?`<form id="run"><input id="command" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="터미널 명령" placeholder="명령 입력">${icon('term-interrupt','실행 중단','stopc')}${icon('term-write','입력 보내기','up')}</form>`:''}</div>`);
+  ${current?.alive?`<form id="run"><input id="command" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="터미널 명령" placeholder="명령 입력">${icon('term-interrupt','실행 중단','stop')}${icon('term-write','입력 보내기','up')}</form>`:''}</div>`);
  renderFooter();
  const log=q('.terminal pre'),sinceStart=0;log.textContent='';
- if(!current&&!X.job){log.textContent='열린 터미널 없음';return}
+ if(!current&&!X.job){log.textContent=tl('열린 터미널이 없어요');return}
  const route=current?'/term/'+encodeURIComponent(current.id):'/term/job/'+X.job;
  let since=sinceStart;
  terminalRequest=new AbortController();
@@ -297,11 +305,11 @@ async function loadTerms(){
    since=r.next||0;if(bottom)log.scrollTop=log.scrollHeight;
    if(r.alive)termTimeout=setTimeout(poll,650);
    else{
-    if(!log.textContent)log.textContent='출력 없음';
+    if(!log.textContent)log.textContent=tl('나온 글이 없어요');
     if(q('#command'))q('#command').disabled=true;
     if(q('#term-status'))q('#term-status').textContent='종료됨'+(r.exit!=null?' · '+r.exit:'')
    }
-  }catch{if(seq===termSeq)log.textContent+='\n출력 수신 실패'}
+  }catch{if(seq===termSeq)log.textContent+='\n'+tl('나온 글을 받지 못했어요')}
  }
  poll()
 }
@@ -309,5 +317,5 @@ async function terminalWrite(data){
  const id=X.term,el=q('#command');
  if(!id||!el||el.disabled)return;
  try{await post('/term/'+encodeURIComponent(id)+'/input',{data:data??el.value+'\r'});if(data==null&&el.isConnected)el.value=''}
- catch(e){message(failure(e,'전송 여부 확인 필요'))}
+ catch(e){message(failure(e,'보냈는지 확인하지 못했어요. 다시 눌러 주세요'))}
 }

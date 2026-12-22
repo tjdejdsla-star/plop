@@ -18,7 +18,7 @@ async function readConversation(fresh=false){
   X.loadError=''
  }catch(e){
   if(e.name==='AbortError'||seq!==X.contentSeq)return;
-  X.loadError='대화 불러오기 실패'
+  X.loadError='대화를 불러오지 못했어요'
  }
  if(seq===X.contentSeq){X.loading=false; renderConversation(fresh)}
 }
@@ -42,9 +42,9 @@ function workRows(lines,entry=0,results=[]){
     ${icon('look',title+' 옆에서 보기','side',{id:l.id,job:r.job||t?.job||0},X.job&&(r.job||t?.job)===X.job?'chosen':'')}</div>`
  }).join('');
  const back=results.filter(r=>r.text).length;
- const actions=entry&&results.length>0?`<div class="receipt">${btn('receipt','요청 #'+entry+' 세부 내용',`요청 #${entry} <span>${back} / ${lines.length}</span>${ic('fwd')}`,'text',{entry})}
-  <div class="grow"></div>${back?textBtn('combine','결과 모아 묻기','',{entry}):''}</div>`:'';
- return mapped?`<div class="worklist">${mapped}${actions}</div>`:''
+ const head=entry&&results.length>0?`<div class="receipt">${btn('receipt','요청 #'+entry+' 세부 내용',`<b>${lines.length>1?lines.length+'개 스레드로 나눔':'스레드 1개'}</b>${lines.length>1?`<span class="meter" aria-hidden="true">${lines.map((l,i)=>`<i class="${i<back?'full':''}"></i>`).join('')}</span><span>${back} / ${lines.length}</span>`:''}${ic('fwd')}`,'text',{entry})}
+  <div class="grow"></div>${back>1?btn('combine','결과 모아 묻기',ic('gather')+'결과 모아 묻기','text',{entry}):''}</div>`:'';
+ return mapped?`<div class="worklist">${head}${mapped}</div>`:''
 }
 function roomBody(){
  const events=roomEvents(),inGroups=new Set(events.filter(v=>v.k==='sent').flatMap(v=>asList(v.results).map(r=>r.job)));
@@ -62,7 +62,7 @@ function roomBody(){
 function generalBody(){
  return asList(D.talk).map(m=>{
   if(m.role==='me')return myLine(m.text||m.att,m.at);
-  return plopLine(m.text,m.at,m.done===false&&!m.failed,m.ai,m.model)+(m.failed?'<p class="error">답변 중단</p>':'')
+  return plopLine(m.text,m.at,m.done===false&&!m.failed,m.ai,m.model)+(m.failed?'<p class="error">답을 마치지 못했어요</p>':'')
  }).join('')
 }
 function threadBody(){
@@ -75,14 +75,14 @@ function threadBody(){
   if(r.kind==='talk'){
    if(r.who==='me'){body+=myLine(r.text,r.at);prior=r.text}
    else{body+=plopLine(r.text,r.at,r.done===false&&!r.failed,r.ai,r.model);prior=''}
-   if(r.failed)body+='<p class="error">답변 중단</p>'
+   if(r.failed)body+='<p class="error">답을 마치지 못했어요</p>'
   }
   if(r.kind==='job'){
    if(r.ask&&r.ask!==prior)body+=myLine(r.ask,r.at);prior='';
    const busy=['planning','running'].includes(r.status);
    body+=plopLine(r.summary||r.now||r.title,r.at,busy?'run':r.status==='queued'?'wait':'',r.ai,r.model);
    const steps=asList(r.plan).length?asList(r.plan):asList(r.steps);
-   body+=`<div class="job-steps">${steps.length?`<details data-detail="job${r.id}"><summary>진행 기록 <small>${steps.length}</small></summary>
+   body+=`<div class="job-steps">${steps.length?`<details data-detail="job${r.id}"><summary>${ic('fwd')}진행 기록 <small>${steps.length}</small></summary>
     ${steps.map(v=>`<p>${mark(v.s==='doing'?'run':v.s)}${esc(v.t||v.text||v.title||(typeof v==='string'?v:''))}</p>`).join('')}</details>`:''}
     ${btn('look','검토 창에서 보기',ic('side')+(busy?'진행 보기':'결과 보기'),'text',{job:r.id,id:X.thread})}
     ${textBtn('details','세부 내용','',{job:r.id})}</div>`
@@ -94,9 +94,9 @@ function renderConversation(fresh=false){
  const container=q('#log'),inner=q('#messages'),k=currentKey(),r=rowsHere(),t=item(X.thread);
  const anchor=!fresh&&saveAnchor(),fold=qa('details[open]',inner).map(el=>el.dataset.detail);
  const head=`<div class="chathead"><div class="grow">
-   <div class="headline"><h1>${esc(currentTitle())}</h1>${t?mark(t.phase):`<small>${r.length}개 스레드</small>`}</div>
-   <div class="headsub">${t?agent(t.engine)+esc(t.model||'')+`<span class="truncate">${esc(t.sub||'')}</span>`:summary(r)}</div></div>
-   ${X.project?btn('project-note','프로젝트 메모',ic('note')+'<span>프로젝트 메모</span>','text'):''}</div>`;
+   <div class="headline">${t?agent(t.engine,true):''}<h1>${esc(currentTitle())}</h1></div>
+   ${t?'':`<div class="headsub">${summary(r)}</div>`}</div>
+   ${X.project&&!t?btn('project-note','프로젝트 메모',ic('note')+'<span>프로젝트 메모</span>','text'):''}</div>`;
  let body=X.thread?threadBody():X.project?roomBody():generalBody();
  if(X.loadError)body+=empty(X.loadError,'',textBtn('reload','다시 불러오기'));
  else if(X.loading)body=loadable();
@@ -134,65 +134,68 @@ function renderActivity(){
   roomEvents().filter(r=>['step','done','start','ask'].includes(r.k)).map(r=>({id:r.line,title:r.title,at:r.at,text:r.text||r.what||(r.k==='start'?'시작':''),job:r.job}));
  const data=(events.length?events:rowsHere().map(t=>({id:t.id,job:t.job,at:t.updated,title:t.title,text:t.sub||t.model})).sort((a,b)=>a.at-b.at)).slice(-3).reverse();
  setHtml('#activity',`<div class="mini-tabs">${textBtn('history','최근 활동')}${textBtn('terminal','터미널')}<div class="grow"></div>${icon('activity','최근 활동 닫기','x')}</div>${data.map(e=>btn('look',e.title||'자세히 보기',
-  `<time>${hm(e.at)}</time>${agent(item(e.id)?.engine,true)}<span class="truncate">${esc(e.title)}</span><span class="truncate muted">${esc(e.text)}</span>`,'activity-row',{id:e.id,job:e.job||0})).join('')||'<p class="muted">활동 없음</p>'}`)
+  `<time>${hm(e.at)}</time>`+(X.thread?`<span class="truncate grow">${esc(e.text)}</span>`:`${agent(item(e.id)?.engine,true)}<span class="truncate">${esc(e.title)}</span><span class="truncate muted">${esc(e.text)}</span>`),'activity-row'+(X.thread?' own':''),{id:e.id,job:e.job||0})).join('')||'<p class="muted">아직 활동이 없어요</p>'}`)
 }
 const decisionKey=(t,a)=>JSON.stringify([t.id,t.need?.ref,t.need?.text,a]);
 function renderDecision(){
  const active=rowsHere().filter(r=>r.phase==='me'),t=active.find(t=>t.job===X.job)||active[0];
- if(!t){setHtml('#decision','');return}
- const n=t.need||{},acts=asList(n.acts),compact=acts.length&&acts.length<=3&&!n.clash&&!asList(n.show).length&&!n.where&&!n.note&&!acts.some(a=>a.phone||a.place==='more'||a.sub||a.open&&a.open!=='compose');
- const choices=compact?acts.map((a,i)=>btn('decide',a.label,esc(a.label),'text '+(!i?'primary':'soft'),
-  {key:decisionKey(t,a),i,id:t.id},X.decisions.has(t.id)?'disabled':'')).join(''):textBtn('decision-details','확인하기','primary',{id:t.id});
- setHtml('#decision',`<div class="question-title">${mark('me')}내 차례 ${btn('thread',t.title,agent(t.engine,true)+`<span class="truncate">${displayName(t)}</span>`+ic('fwd'),'text',{id:t.id})}
+ renderHome();
+ if(!t||isHome()){setHtml('#decision','');return}
+ const n=t.need||{},choices=choicesFor(t);
+ setHtml('#decision',`<div class="question-title">${mark('me')}내 차례 ${t.id===X.thread?'':btn('thread',t.title,agent(t.engine,true)+`<span class="truncate">${displayName(t)}</span>`+ic('fwd'),'text',{id:t.id})}
  <div class="grow"></div>${active.length>1?textBtn('inbox','+'+(active.length-1)+'개'):''}</div>
  <div class="question"><b>${esc(n.text||t.sub||'확인 필요')}</b><div class="answers">${choices}</div></div>`)
 }
 async function decide(d){
  const t=item(d.id),a=t?.need?.acts?.[+d.i];
- if(!a||decisionKey(t,a)!==d.key){message('요청이 변경됨 · 다시 확인하세요');schedule();return}
+ if(!a||decisionKey(t,a)!==d.key){message('물어본 내용이 바뀌었어요. 다시 봐 주세요');schedule();return}
  if(a.open==='compose'){visit(t.project,t.id);q('#entry').focus();return}
  if(!a.call?.path?.startsWith('/')||a.call.path.startsWith('//')){detailThread(t.id);return}
  if(X.decisions.has(t.id))return;
  const key=t.need.ref||'',id=Number(/^ask:(\d+)$/.exec(key)?.[1]);
- if(id&&(askPending.has(id)||decisionReceipts.has(id))){message('처리 중');schedule();return}
+ if(id&&(askPending.has(id)||decisionReceipts.has(id))){message('하는 중이에요');schedule();return}
  X.decisions.add(t.id);if(id)askPending.add(id);
  renderDecision();
  try{
   await post(a.call.path,a.call.body||{},18000);
-  if(id)finishAsks([id]);message('답변 전송됨')
+  if(id)finishAsks([id]);message('답을 보냈어요')
  }catch(e){
   if(e.status===409&&id)finishAsks([id]);
-  message(e.status===409?'이미 처리된 요청':failure(e,'처리 여부 확인 필요'))
+  message(e.status===409?'이미 답한 일이에요':failure(e,'답이 갔는지 확인하지 못했어요. 다시 눌러 주세요'))
  }finally{
   X.decisions.delete(t.id);if(id)askPending.delete(id);
   ibLoad(true);cardsLoad(true);await refresh();renderDecision()
  }
 }
 function loadDraft(){
- const d=draft(),el=q('#entry');el.value=d.text;el.placeholder=X.thread?'답장':X.project?X.project+'에 메시지':'메시지 입력';
+ const d=draft(),el=q('#entry');el.value=d.text;
  fitInput();renderControls()
 }
 function fitInput(){
  const el=q('#entry');el.style.height='auto';el.style.height=Math.min(innerHeight*.24,el.scrollHeight+1)+'px'
 }
+function promptFor(){return noAI()?'AI 를 연결하면 쓸 수 있어요':X.thread?'답장':X.project?X.project+'에 맡기기':X.hint?'예: '+X.hint:'맡기거나 물어보세요'}
 function renderControls(){
+ const lock=noAI(),field=q('#entry');field.disabled=lock;field.placeholder=promptFor();q('#composer').classList.toggle('locked',lock);
+ for(const b of qa('#composer .inputActions button'))b.disabled=lock;
  const d=draft(),key=currentKey(),busy=X.pending.has(key),n=d.targets.length;
- let label=X.thread&&!d.whole?'이 스레드':X.project?'프로젝트 전체':'plop';
+ let label=X.thread&&!d.whole?'이 스레드':X.project?'프로젝트 전체':'알아서 나누기';
  if(n)label=n===1?item(d.targets[0].id)?.title||d.targets[0].title||'스레드 1개':n+'개 스레드';
- setHtml('#scope',btn('scope',label+' · 보낼 곳',ic('room')+`<span class="truncate">${esc(label)}</span>`+ic('chev'),'select'+(n||X.thread&&d.whole?' chosen':'')));
- setHtml('#engine',btn('engine','맡길 AI 선택',agent(d.engine)+ic('chev'),'select'));
+ setHtml('#scope',btn('scope',label+' · 보낼 곳',(n?ic('branch'):X.thread&&!d.whole?ic('room'):X.project?ic('deskFolder'):symbol())+`<span class="truncate">${esc(label)}</span>`+ic('chev'),'select'+(n||X.thread&&d.whole?' chosen':'')));
+ setHtml('#engine',btn('engine','맡길 AI · '+(d.engine?AIN[aiK(d.engine)]||d.engine:'알아서'),(d.engine?agent(d.engine):'<i class="hollow"></i><span>AI</span>')+ic('chev'),'select'));
  const loc=d.folder;
  q('#composer').classList.toggle('has-draft',!!(d.text||d.files.length||n||d.perm||loc));
  const mode=requestLevel(d),strong=mode==='super'||mode==='mixed-super';
  setHtml('#request-mode',X.index.permission?btn('request-mode','권한 방식 · '+modeName(mode)+(d.perm?' · 이번 요청만':' · 기본값'),
-  SUPI+'<span>'+esc(modeName(mode))+'</span>',
+  (/super/.test(mode)?SUPI:'')+'<span>'+esc(modeName(mode))+'</span>',
   'select'+(d.perm?' chosen':'')+(strong?' strong':''),{},busy?' disabled':''):'');
- setHtml('#working-folder',X.index.workfolders?btn('work-folders',loc?(loc.short||plopFolders.short(loc))+(loc.refs?.length?' · 참고 '+loc.refs.length+'개':''):'작업 폴더 · 자동',ic('deskFolder')+(loc?'<span class="truncate">'+esc(plopFolders.short(loc))+'</span>':''),'select'+(loc?' chosen':'')):'');
+ setHtml('#working-folder',X.index.workfolders?btn('work-folders',loc?(loc.short||plopFolders.short(loc))+(loc.refs?.length?' · 참고 '+loc.refs.length+'개':''):'작업 폴더 · 알아서',ic('deskFolder')+(loc?'<span class="truncate">'+esc(plopFolders.short(loc))+'</span>':''),'select'+(loc?' chosen':'')):'');
  setHtml('#attached',d.files.map((f,i)=>`<span>${ic('doc')}<span class="truncate">${esc(f.file.name)}</span>${icon('remove-file',f.file.name+' 첨부 해제','x',{i})}</span>`).join(''));
  const send=q('.send');
- send.disabled=busy||!(d.text.trim()||d.files.length||n&&d.targets.every(t=>t.instruction?.trim()));
+ send.disabled=lock||busy||!(d.text.trim()||d.files.length||n&&d.targets.every(t=>t.instruction?.trim()));
  send.title=send.ariaLabel=busy?'전송 중':n?n+'개 스레드에 보내기':'보내기';
- setHtml(send,busy?mark('run'):ic('up'))
+ setHtml(send,busy?mark('run'):ic('up'));
+ if(lock)for(const b of qa('#composer .inputActions button'))b.disabled=true
 }
 function addText(s,top=false){
  const d=draft(),el=q('#entry');d.text=(top?[s,d.text]:[d.text,s]).filter(Boolean).join('\n');
@@ -200,8 +203,8 @@ function addText(s,top=false){
 }
 function addFiles(list){
  const d=draft(),files=[...list],bytes=files.concat(d.files.map(x=>x.file)).reduce((n,f)=>n+f.size,0);
- if(files.length+d.files.length>10||bytes>72*1024*1024){message('한 번에 최대 10개 · 총 72MB');return}
- if(files.some(f=>!f.size||f.size>(/^video\//.test(f.type)?70:20)*1024*1024)){message('빈 파일 제외 · 파일당 20MB, 영상 70MB 이내');return}
+ if(files.length+d.files.length>10||bytes>72*1024*1024){message('한 번에 10개, 모두 72MB 까지 붙일 수 있어요');return}
+ if(files.some(f=>!f.size||f.size>(/^video\//.test(f.type)?70:20)*1024*1024)){message('파일은 20MB, 영상은 70MB 까지 붙일 수 있어요');return}
  d.files.push(...files.map(file=>({file,id:rid()})));renderControls()
 }
 async function serialized(f){
@@ -224,24 +227,25 @@ async function sendRequest(){
  if(X.pending.has(key))return;
  if(!d.text.trim()&&!d.files.length&&(!d.targets.length||!d.targets.every(t=>t.instruction.trim()))){q('#entry').focus();return}
  if(d.targets.some(t=>t.id&&item(t.id)?.project!==p)){
-  message('스레드 변경됨 · 보낼 곳 확인');return
+  message('보낼 스레드가 바뀌었어요. 보낼 곳을 봐 주세요');return
  }
  const {path,payload}=submissionData(d,p,id),files=d.files.slice(),text=d.text,targets=d.targets;
  const folder=d.folder,mode=d.perm;
  if((mode&&!X.index.permission)||(folder&&!X.index.workfolders)){
-  message('요청 설정 확인 실패 · Mac 재연결 필요');return
+  message('Mac 과 연결이 끊겼어요. 연결되면 다시 보내 주세요');return
  }
  const sig=JSON.stringify([path,payload,files.map(f=>f.id),plopFolders.encode(folder)]);
  if(d.retry?.sig!==sig)d.retry={sig,rid:rid()};
  payload.rid=d.retry.rid;
- X.pending.add(key);renderControls();
+ const seenTalk=asList(D.talk).filter(t=>t.role!=='me').at(-1)?.id;
+ X.hint='';X.pending.add(key);renderControls();
  try{
   if(X.index.workfolders){
    const existing=d.retry.folder;
    const selected=existing||await plopFolders.request(plopFolders.where(p,payload.thread,payload.text),folder,()=>key===currentKey()&&!X.popup,q('#composer'));
    if(selected===undefined)return;
    if(sig!==JSON.stringify([path,submissionData(d,p,id).payload,d.files.map(f=>f.id),plopFolders.encode(d.folder)])){
-    if(key===currentKey())message('초안 변경됨 · 다시 보내세요');
+    if(key===currentKey())message('적은 글이 바뀌었어요. 다시 보내 주세요');
     return
    }
    if(selected){
@@ -261,10 +265,13 @@ async function sendRequest(){
   if(d.perm===mode)delete d.perm;
   d.retry=null;
   const parts=asList(reply.parts);
-  if(reply.folder?.path||payload.targets)message((reply.folder?.path?reply.folder.path.split('/').pop()+' · ':'')+(payload.targets?parts.length+'개 스레드에 전송':'전송됨'));
+  if(reply.folder?.path||payload.targets)message((reply.folder?.path?reply.folder.path.split('/').pop()+' · ':'')+(payload.targets?parts.length+'개 스레드에 보냈어요':'보냈어요'));
   if(key===currentKey()){loadDraft();q('#entry').focus();X.positions.delete(key)}
+  const atHome=isHome()&&key===currentKey();
+  if(atHome)for(const part of parts)if(part.thread){FRESH.add(part.thread);HOLD.add(part.thread)}
   await refresh(true);
-  if(key===currentKey()){
+  if(atHome)splitAtHome(parts,seenTalk);
+  if(key===currentKey()&&!atHome){
    if(id&&(payload.targets||payload.room)&&!d.text&&!d.files.length&&!d.targets.length)visit(p);
    if(payload.targets&&parts.length){
     for(const part of parts)if(part.thread&&!X.tabs.includes(part.thread))X.tabs.push(part.thread);
@@ -274,14 +281,14 @@ async function sendRequest(){
    q('#log').scrollTop=q('#log').scrollHeight
   }
  }catch(e){
-  message(failure(e,'전송 확인 실패 · 같은 요청으로 재시도 가능'));
+  message(failure(e,'보냈는지 확인하지 못했어요. 다시 보내도 한 번만 가요'));
   schedule()
  }finally{X.pending.delete(key);if(key===currentKey())renderControls()}
 }
 function combine(entry){
  if(!X.project||X.thread)return;
  if(draft().targets.length){
-  message('작성 중인 스레드 요청 있음 · 보낼 곳 확인');return
+  message('적던 글이 있어요. 보낼 곳을 봐 주세요');return
  }
  addText('요청 #'+entry+' 결과를 모아 완료한 내용과 남은 쟁점을 정리해 줘.')
 }

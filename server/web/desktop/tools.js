@@ -1,6 +1,7 @@
 // Dialogs are local to the active workspace. Typing in a filter never redraws
 // its parent, and a late response cannot replace a newer dialog.
 function popup(type,title,content,footer='',wide=false){
+ if(light.on())light.stop(false);
  const layer=q('#layer'),quick=type==='mode'||type==='super';
  if(layer.hidden)X.focused=quick?q('#entry'):ui.activeElement;
  X.popup?.release?.();
@@ -10,23 +11,24 @@ function popup(type,title,content,footer='',wide=false){
  layer.innerHTML=`<section class="sheet ${wide?'wide':''}" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
   <header><h2 id="dialog-title">${esc(title)}</h2><div class="grow"></div>${icon('dismiss','닫기','x')}</header>
   <div id="dialog-body">${content}</div>${footer?'<div id="dialog-actions">'+footer+'</div>':''}</section>`;
- if(quick)X.popup.release=plopFolders.position(q('.sheet',layer),q('#composer'),q('#request-mode'),layer);
+ if(!quick)X.popup.release=anchorSheet(type,layer);
+ if(quick)X.popup.release=plopFolders.position(q('.sheet',layer),q('#composer'),null,layer);
  (q('[autofocus]',layer)||q('input,textarea',layer)||q('button',layer))?.focus({preventScroll:true});
  return X.popup
 }
 function dismiss(focus=true){
  if(!X.popup)return;
  X.popup.release?.();X.popup.controller?.abort();clearTimeout(X.popup.searchTimer);X.popup=null;
- const layer=q('#layer');layer.hidden=true;delete layer.dataset.quick;layer.replaceChildren();q('#shell').inert=false;
+ const layer=q('#layer');layer.hidden=true;delete layer.dataset.quick;delete layer.dataset.at;delete layer.dataset.find;layer.replaceChildren();q('#shell').inert=false;
  if(focus&&X.focused?.isConnected)X.focused.focus({preventScroll:true});
  X.focused=null
 }
 function option(a,label,n='',data={},extra='',right=''){
- return btn(a,label,`${n?ic(n):''}<span class="grow"><b class="truncate">${esc(label)}</b>${extra?'<small>'+esc(extra)+'</small>':''}</span>${right}`,'option',data)
+ return btn(a,label,`${!n?'':n.charAt(0)==='<'?n:ic(n)}<span class="grow"><b class="truncate">${esc(label)}</b>${extra?'<small>'+esc(extra)+'</small>':''}</span>${right}`,'option',data)
 }
 function dialogActions(a,title){return textBtn('dismiss','취소','soft')+textBtn(a,title,'primary')}
 function projectMenu(){
- popup('projects','프로젝트',option('general','plop과 대화','room',{},'',!X.project&&!X.thread?ic('check'):'')+names().filter(Boolean).map(p=>option('project',p||'그 밖의 일','deskFolder',{p},'',p===X.project?ic('check'):summary(group(p)))).join('')+
+ popup('projects','프로젝트',option('general','홈에서 맡기기',symbol(),{},'',!X.project&&!X.thread?ic('check'):'')+names().filter(Boolean).map(p=>option('project',p||'그 밖의 일','deskFolder',{p},'',p===X.project?ic('check'):summary(group(p)))).join('')+
   option('new-project','새 프로젝트','plus'))
 }
 function projectForm(){
@@ -36,29 +38,30 @@ function projectForm(){
 async function createProject(){
  const p=q('#project-name').value.trim(),about=q('#project-about').value.trim();
  if(!p){q('#project-name').focus();return}
- if(projectExists(p)){message('이미 사용 중인 프로젝트 이름');return}
+ if(projectExists(p)){message('같은 이름의 프로젝트가 있어요');return}
  const sheet=X.popup;
  const data=await post('/projects',{name:p,about});
  await refresh();
  if(sheet!==X.popup)return;
- if(!data.ok){message('생성 여부 확인 필요');return}
+ if(!data.ok){message('만들었는지 확인하지 못했어요. 목록을 봐 주세요');return}
  dismiss(false);visit(data.project?.name||p)
 }
 function scopePicker(newThread=false){
+ if(newThread&&!X.from?.isConnected)X.from=qa('[data-do=new]').find(b=>b.getClientRects().length)||null;
  if(!X.project){
   popup('choose','프로젝트 선택',names().filter(Boolean).map(p=>option('choose-project',p,'deskFolder',{p,create:+newThread})).join('')+
-   option('new-project','새 프로젝트','plus')+option('general','프로젝트 없이 시작','pencil'));
+   option('new-project','새 프로젝트','plus')+option('general','홈에서 맡기기',symbol()));
   return
  }
  const d=draft(),targets=newThread?[{title:'',instruction:'',engine:''}]:d.targets.map(t=>({...t}));
  const sheet=popup('scope',newThread?'새 스레드':'보낼 곳',
-  `${group(X.project).length>6?'<label class="searchbox">'+ic('search')+'<input id="scope-filter" placeholder="스레드 찾기" aria-label="스레드 찾기"></label>':''}<div id="choices"></div><div id="instructions"></div>`,
-  dialogActions('set-scope',newThread?'입력하기':'선택 완료'),true);
+  `${!newThread&&group(X.project).length>6?'<label class="searchbox">'+ic('search')+'<input id="scope-filter" placeholder="스레드 찾기" aria-label="스레드 찾기"></label>':''}<div id="choices"></div><div id="instructions"></div>`,
+  dialogActions('set-scope',newThread?'시작하기':'선택 완료'),true);
  sheet.targets=targets;sheet.create=newThread;sheet.whole=!X.thread||d.whole;
  drawScope();if(newThread)q('[data-title]')?.focus()
 }
 function engineOptions(selected){
- return '<option value="">기본 AI</option>'+asList(D.engines).filter(e=>e.ok!==false).map(e=>`<option value="${esc(e.name)}" ${e.name===selected?'selected':''}>${esc(e.label||e.name)}</option>`).join('')
+ return '<option value="">알아서</option>'+asList(D.engines).filter(e=>e.ok!==false).map(e=>`<option value="${esc(e.name)}" ${e.name===selected?'selected':''}>${esc(e.label||e.name)}</option>`).join('')
 }
 function filterChoices(){
  const query=q('#scope-filter')?.value.normalize().toLowerCase().trim();
@@ -67,17 +70,18 @@ function filterChoices(){
 function drawScope(){
  const oldScroll=q('.choice-list')?.scrollTop||0;
  const targets=X.popup.targets,rows=group(X.project),has=id=>targets.some(t=>t.id===id),whole=!targets.length&&X.popup.whole,here=!targets.length&&!X.popup.whole;
- setHtml('#choices',`<div class="choice-list">
+ if(X.popup.create)setHtml('#choices','');
+ else setHtml('#choices',`<div class="choice-list">
   ${X.thread?btn('thread-only','이 스레드만',ic('room')+'이 스레드만<span class="grow"></span>'+(here?ic('check'):''),'option '+(here?'chosen':''),{},'aria-pressed="'+here+'"'):''}
-  ${btn('all-targets','프로젝트 전체',ic('room')+'프로젝트 전체<span class="grow"></span>'+(whole?ic('check'):''),'option '+(whole?'chosen':''),{},'aria-pressed="'+whole+'"')}
+  ${btn('all-targets','프로젝트 전체',ic('deskFolder')+'프로젝트 전체<span class="grow"></span>'+(whole?ic('check'):''),'option '+(whole?'chosen':''),{},'aria-pressed="'+whole+'"')}
   ${rows.map(t=>btn('target',t.title,`<span class="check">${has(t.id)?ic('check'):''}</span><span class="truncate grow">${displayName(t)}</span>${agent(t.engine)}${mark(t.phase)}`,'option '+(has(t.id)?'chosen':''),{id:t.id,focus:'target'+t.id},'aria-pressed="'+has(t.id)+'"')).join('')}
   ${option('add-target','새 스레드','plus')}</div>`);
- filterChoices();q('.choice-list').scrollTop=oldScroll;
+ filterChoices();if(q('.choice-list'))q('.choice-list').scrollTop=oldScroll;
  setHtml('#instructions',targets.map((t,i)=>`<div class="per-thread"><div class="row">
-  ${t.id?`<b class="truncate grow">${item(t.id)?displayName(item(t.id)):'스레드 확인 필요'}</b>`:`<input data-title="${i}" class="grow" placeholder="새 스레드 이름" maxlength="40" aria-label="새 스레드 이름" value="${esc(t.title)}">`}
+  ${t.id?`<b class="truncate grow">${item(t.id)?displayName(item(t.id)):'스레드를 봐 주세요'}</b>`:`<input data-title="${i}" class="grow" placeholder="새 스레드 이름" maxlength="40" aria-label="새 스레드 이름" value="${esc(t.title)}">`}
   <select data-engine="${i}" aria-label="스레드에 맡길 AI">${engineOptions(t.engine)}</select>
   ${icon('remove-target','선택 해제','x',{i})}</div>
-  <textarea rows="2" data-instruction="${i}" maxlength="8000" aria-label="${esc(item(t.id)?.title||'새 스레드')} 개별 요청" placeholder="개별 요청">${esc(t.instruction)}</textarea></div>`).join(''))
+  <textarea rows="2" data-instruction="${i}" maxlength="8000" aria-label="${esc(item(t.id)?.title||'새 스레드')} 개별 요청" placeholder="${X.popup.create?'맡길 일':'개별 요청'}">${esc(t.instruction)}</textarea></div>`).join('')+(X.popup.create?option('add-target','하나 더','plus'):''))
 }
 function changeTarget(d,mode){
  const s=X.popup,idx=s.targets.findIndex(t=>t.id===+d.id);
@@ -85,7 +89,7 @@ function changeTarget(d,mode){
  else if(mode==='remove-target')s.targets.splice(+d.i,1);
  else if(idx>=0&&mode==='target')s.targets.splice(idx,1);
  else{
-  if(s.targets.length>=X.index.assignmentLimit){message('스레드는 최대 '+X.index.assignmentLimit+'개');return}
+  if(s.targets.length>=X.index.assignmentLimit){message('한 번에 '+X.index.assignmentLimit+'개까지 나눌 수 있어요');return}
   s.targets.push({...(mode==='add-target'?{title:''}:{id:+d.id}),instruction:'',engine:''})
  }
  drawScope();
@@ -94,97 +98,140 @@ function changeTarget(d,mode){
 function commitScope(){
  const targets=X.popup.targets;
  for(const [i,t] of targets.entries()){
-  if(!t.id&&!t.title.trim()){q('[data-title="'+i+'"]').focus();message('새 스레드 이름 필요');return}
-  if(t.id&&item(t.id)?.project!==X.project){message('스레드 위치 변경됨');return}
+  if(!t.id&&!t.title.trim()){q('[data-title="'+i+'"]').focus();message('새 스레드 이름을 적어 주세요');return}
+  if(t.id&&item(t.id)?.project!==X.project){message('스레드를 옮겼어요');return}
  }
- if(currentKey()!==X.popup.key){dismiss();message('대화가 변경됨 · 다시 선택하세요');return}
+ const go=X.popup.create;
+ if(go){const i=targets.findIndex(t=>!t.instruction.trim());if(!targets.length||i>=0){q('[data-instruction="'+i+'"]')?.focus();message('맡길 일을 적어 주세요');return}}
+ if(currentKey()!==X.popup.key){dismiss();message('대화가 바뀌었어요. 다시 골라 주세요');return}
  draft().whole=!!X.thread&&!targets.length&&X.popup.whole;dismiss(false);
- draft().targets=targets.map(t=>t.id?t:{...t,title:t.title.trim()});renderControls();q('#entry').focus()
+ draft().targets=targets.map(t=>t.id?t:{...t,title:t.title.trim()});renderControls();q('#entry').focus();if(go)return sendRequest()
 }
 function reviewDraft(){
  const d=draft(),f=d.files;
- const dest=d.targets.length?d.targets.map(t=>`<div class="block"><h3>${esc(item(t.id)?.title||t.title)} ${agent(t.engine||d.engine)}</h3>
-  <p>${esc(t.instruction||'공통 요청')}</p></div>`).join(''):`<p>${esc(d.whole?X.project:currentTitle())} · ${X.thread&&!d.whole?'이 스레드':'전체'} ${agent(d.engine)}</p>`;
- popup('review','보낼 내용',`<div class="block"><h3>${d.targets.length?'공통 요청':'요청'}</h3><p>${esc(d.text||'내용 없음')}</p>${f.map(x=>`<p>${ic('doc')} ${esc(x.file.name)}</p>`).join('')}</div>${reviewOptions(d)}${dest}`,
+ const dest=d.targets.map(t=>`<div class="block"><h3>${esc(item(t.id)?.title||t.title)} ${t.engine||d.engine?agent(t.engine||d.engine):''}</h3>
+  <p>${esc(t.instruction||'같은 요청')}</p></div>`).join('');
+ const where=d.whole||X.project&&!X.thread?X.project+' 전체':X.thread?currentTitle():'plop이 알아서 나눠요',ai=d.engine?agent(d.engine):'알아서';
+ popup('review','보낼 내용',`<p class="said">${esc(d.text||(d.targets.length?'':'내용이 없어요'))}</p>${f.map(x=>`<p class="filed">${ic('doc')}${esc(x.file.name)}</p>`).join('')}
+  <dl class="facts">${d.targets.length?'':`<dt>보낼 곳</dt><dd>${esc(where)}</dd><dt>맡길 AI</dt><dd>${ai}</dd>`}${reviewOptions(d)}</dl>${dest}`,
  dialogActions('confirm-send',d.targets.length?d.targets.length+'개 스레드에 보내기':'보내기'),true)
 }
+const SMALL=['layout','filter','keys','options','device','device-size','engine','pick-job','projects','choose','scope','note','meta','create','when','auto-more'];
+function anchorSheet(type,layer){
+ const from=X.from,sheet=q('.sheet',layer);X.from=null;X.anchor=from;delete layer.dataset.at;
+ if(!SMALL.includes(type)||!from?.isConnected||!from.getClientRects().length||layer.contains(from))return null;
+ layer.dataset.at=type;
+ const put=()=>{
+  if(!from.isConnected||!sheet.isConnected)return;
+  const o=layer.getBoundingClientRect(),z=o.width/layer.offsetWidth||1,b=from.getBoundingClientRect(),c=from.closest('#composer')?.getBoundingClientRect();
+  const W=layer.offsetWidth,H=layer.offsetHeight,x=(b.left-o.left)/z,w=b.width/z,top=((c||b).top-o.top)/z,end=((c||b).bottom-o.top)/z;
+  const up=c||top>H*.6,room=up?top-16:H-end-16;
+  sheet.style.maxHeight=Math.min(560,room)+'px';
+  sheet.style.left=clamp(8,x+w/2>W*.55?x+w-sheet.offsetWidth:x,W-sheet.offsetWidth-8)+'px';
+  sheet.style.top=(up?top-sheet.offsetHeight-6:end+6)+'px';
+  sheet.style.transformOrigin=(x+w/2>W*.55?'right ':'left ')+(up?'bottom':'top')
+ };
+ put();const seen=new ResizeObserver(put);seen.observe(sheet);seen.observe(layer);
+ return ()=>seen.disconnect()
+}
 async function receipt(entry){
- const p=X.project,sheet=popup('receipt','요청 #'+entry,loadable(),' ',true);
+ const p=X.project,sheet=popup('receipt','맡긴 말과 결과',loadable(),' ',true);
  try{
   const data=await jget(roomPath(p)+'/requests/'+entry);
   if(X.popup!==sheet)return;
   setHtml('#dialog-body',requestContext(data.requestContext)+data.results.map(r=>`<section class="block">
    <h3>${agent(r.engine)}${esc(r.title)}${mark(r.status)}</h3><p>${esc(r.request)}</p>
-   <b>${r.status==='failed'?'중단 사유':r.status==='canceled'?'취소됨':'결과'}</b><p>${esc(r.text||phases[statusOf(r.status)])}</p>
+   ${r.text||['failed','canceled'].includes(r.status)?`<b>${r.status==='failed'?'중단 사유':r.status==='canceled'?'취소됨':'결과'}</b><p>${esc(r.text||'')}</p>`:''}
    ${textBtn('look','옆에서 보기','soft',{id:r.line,job:r.job})} ${textBtn('thread','대화 열기','',{id:r.line})}</section>`).join(''));
-  setHtml('#dialog-actions',data.results.some(r=>r.text)?textBtn('combine','결과 모아 묻기','primary',{entry}):textBtn('dismiss','닫기','primary'))
- }catch{if(X.popup===sheet)setHtml('#dialog-body',empty('요청 없음'))}
+  setHtml('#dialog-actions',data.results.filter(r=>r.text).length>1?textBtn('combine','결과 모아 묻기','primary',{entry}):textBtn('dismiss','닫기','primary'))
+ }catch{if(X.popup===sheet)setHtml('#dialog-body',empty('보낸 말이 없어요'))}
 }
 function searchDialog(files=false){
  const s=popup('search',files?'파일 내용 검색':'찾기',
-  `<label class="searchbox">${ic('search')}<input id="query" placeholder="${files?'현재 폴더에서 찾기':'프로젝트, 스레드, 파일 찾기'}" autocomplete="off" autofocus></label>
+  `<label class="searchbox">${ic('search')}<input id="query" placeholder="${files?'현재 폴더에서 찾기':'이름이나 할 일로 찾기'}" autocomplete="off" autofocus></label>
   <div id="matches"></div><div id="hits"></div>`,'',true);
- s.onlyFiles=files;search('')
+ s.onlyFiles=files;q('#layer').dataset.find='1';search('')
 }
 function search(value){
- const word=value.trim().toLowerCase(),s=X.popup;
+ const only=/^\s*>/.test(value),word=value.replace(/^\s*>/,'').trim().toLowerCase(),s=X.popup;
  s.controller?.abort();s.controller=new AbortController();clearTimeout(s.searchTimer);
  const match=(...arr)=>arr.join(' ').toLowerCase().includes(word);
- const projects=names().filter(p=>p&&match(p)).slice(0,7),threads=ids().filter(t=>match(t.title,t.project,t.engine,t.sub)).slice(0,18),
- results=made().filter(f=>match(f.t,f.p)).slice(0,5);
- const common=projects.map(p=>option('project',p,'deskFolder',{p})).join('')+threads.map(t=>option('thread',t.title,'room',{id:t.id},[t.project,'#'+t.id].filter(Boolean).join(' · '),mark(t.phase))).join('')+
- results.map(r=>option('look',r.t,'doc',{job:r.id},r.p)).join('');
- setHtml('#matches',s.onlyFiles?'':common||'<p class="muted">대화 없음</p>');setHtml('#hits','');
- if(!outputPlace()||!word)return;
+ const projects=names().filter(p=>p&&word&&match(p)).slice(0,5),threads=ids().filter(t=>match(t.title,t.project,t.engine,t.sub)).slice(0,word?10:7),
+ results=!word?[]:made().filter(f=>match(f.t,f.p)&&!threads.some(t=>t.job===+f.id)).slice(0,5);
+ const memos=!word?[]:S.memos.filter(m=>m.state!=='deleted'&&match(m.title,m.src,m.say,m.p)).slice(0,5),autosHit=!word?[]:autoRows().map(r=>({...r,t:(autos()[r.key]||[]).find(v=>String(v.id)===r.id)})).filter(r=>r.t&&match(r.t.t)).slice(0,5);
+ const common=projects.map(p=>option('project',p,'deskFolder',{p})).join('')+threads.map(threadOption).join('');
+ const files=results.map(r=>option('look',r.t,'doc',{job:r.id},r.p)).join('');
+ const notes=memos.map(m=>option('memo-one',m.title||'메모','note',{key:'memo',id:m.id},m.line||m.gist)).join('')+autosHit.map(r=>option('manage-auto',r.t.t,'loop',{key:r.key,id:r.id},r.key==='sched'?r.t.raw?.say:'')).join('');
+ const cmds=CMDS().filter(c=>!word||[c[0],tl(c[0])].some(v=>flat(v).includes(flat(word)))),sets=only?[]:findSettings(word).slice(0,6),show=only?cmds:word?cmds.slice(0,5):common?[]:cmds.slice(0,10);
+ const part=(name,html)=>html?`<h3>${name}</h3>`+html:'';
+ setHtml('#matches',s.onlyFiles?'':(only?'':word?part('프로젝트와 스레드',common)+part('만든 것',files)+part('메모와 자동화',notes):part('최근',common))+part('명령',show.map(cmdRow).join(''))+part('설정',sets.map(setRowHit).join(''))||'<p class="muted">찾은 것이 없어요</p>');
+ q('#matches button,#hits button')?.classList.add('at');setHtml('#hits','');
+ if(!outputPlace()||!word||only||!s.onlyFiles&&(easy()||!inWork()))return;
  const query=new URLSearchParams({where:outputPlace(),path:s.onlyFiles?X.folder:'',q:value.trim(),max:'30'});
  s.searchTimer=setTimeout(async()=>{
   const c=s.controller;
   try{
    const v=await jget('/files/search?'+query,c.signal);if(X.popup!==s||c.signal.aborted)return;
    const rows=asList(v.hits).map(h=>option('hit',h.path+' · '+h.line,'doc',{path:h.path,line:h.line},String(h.text).slice(0,150))).join('');
-   setHtml('#hits',`<h3>현재 작업의 파일</h3>${rows||'<p class="muted">검색 결과 없음</p>'}`)
-  }catch{if(!c.signal.aborted&&X.popup===s)setHtml('#hits','<p class="muted">파일 검색 불가</p>')}
+   setHtml('#hits',`<h3>현재 작업의 파일</h3>${rows||'<p class="muted">찾은 것이 없어요</p>'}`)
+  }catch{if(!c.signal.aborted&&X.popup===s)setHtml('#hits','<p class="muted">파일에서 찾지 못했어요</p>')}
  },260)
 }
+/* 스레드·프로젝트·메모의 … 과 오른쪽 누르기: 아이폰과 같은 메뉴를 그림과 함께 */
+const MENUIC=[[/고정/,'tack'],[/안 읽음/,'ring'],[/조용히/,'bellOff'],[/다시 받기/,'bell'],[/프로젝트로/,'turn'],[/이름|고치기/,'pen'],[/메모/,'note'],[/권한/,'shield'],[/보관/,'arch'],[/지우기|삭제/,'trash'],[/멈추기/,'stop'],[/이어/,'arrow'],[/담기/,'note'],[/원본/,'window']];
+function dress(m,x,y){
+ if(!m||m.dataset.gi)return;m.dataset.gi='1';
+ for(const b of m.querySelectorAll('button')){const n=MENUIC.find(([k])=>k.test(b.textContent))?.[1];if(n&&!b.querySelector('svg'))b.insertAdjacentHTML('afterbegin',ic(n));else if(!b.querySelector('svg'))b.insertAdjacentHTML('afterbegin','<i class="nogi"></i>')}
+ if(y+m.offsetHeight>innerHeight-8)m.style.top=Math.max(8,innerHeight-m.offsetHeight-8)+'px'
+}
+const menuRow=(m,n,label,run)=>{const b=doc.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.innerHTML=ic(n)+label;b.onclick=()=>{m.remove();X.from=q('.strip [data-do=options]');run()};return b};
+function moreMenu(kind,id,x,y){
+ const old=doc.querySelectorAll('.sb-menu');ctxFor(kind,id,x,y);
+ const m=[...doc.querySelectorAll('.sb-menu')].filter(e=>![...old].includes(e)).pop();if(!m)return false;
+ if(kind==='thread'){const b=doc.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.innerHTML=ic('detail')+'자세히 보기';b.onclick=()=>{m.remove();detailThread(id)};m.prepend(b);
+  if(id===X.thread)b.after(menuRow(m,'note','프로젝트 메모',projectNote))}
+ if(kind==='proj'&&id===X.project)m.prepend(menuRow(m,'branch','스레드에 나눠 맡기기',()=>scopePicker()),menuRow(m,'note','프로젝트 메모',projectNote))
+ dress(m,x,y);return true
+}
 function menu(kind){
+ if(kind==='options'){const b=X.from?.getBoundingClientRect();if(b&&(X.thread||X.project)&&moreMenu(X.thread?'thread':'proj',X.thread||X.project,b.right-210,b.bottom+4))return}
  const sheet=(title,contents)=>popup(kind,title,contents);
- if(kind==='layout')sheet('화면 구성',option('focus','대화에 집중하기','room',{},'',X.subtle?ic('check'):'')+
+ if(kind==='layout')sheet('화면 구성',option('focus','대화만 크게 보기','widen',{},'',X.subtle?ic('check'):'')+
   option('spread','나란히 보기','columns')+option('reset','기본 너비로 되돌리기','split')+
-  ['a','w','k'].map((v,i)=>option('theme',['시스템 설정','밝게','어둡게'][i],'drop',{value:v},'',themeMode===v?ic('check'):'')).join(''));
+  `<div class="setting"><span>화면 스타일</span><div class="seg" role="group" aria-label="화면 스타일">${[['a','자동'],['w','라이트'],['k','다크']].map(([v,l])=>btn('theme',l,l,themeMode===v?'chosen':'',{value:v},'aria-pressed="'+(themeMode===v)+'"')).join('')}</div></div>`+viewSeg());
  if(kind==='filter')sheet('상태별 보기',['','me','run','new','wait','done'].map(k=>option('by-state',phases[k]||'모두','',{k},'',(k?mark(k):'')+(X.filter===k?ic('check'):''))).join(''));
- if(kind==='keys')sheet('단축키와 상태 안내',[[MOD+'K','찾기'],[MOD+'N','새 스레드'],[MOD+'B','프로젝트 목록'],[MOD+'\\','검토 창'],[MOD+'1 – 9','대화 탭'],['↵','보내기'],['⇧ ↵','줄 바꾸기'],['Esc','닫기']].map(([k,v])=>`<div class="key-row">${v}<kbd>${k}</kbd></div>`).join('')+
-  `<div class="legend">${['me','run','new','wait','done'].map(k=>`<span>${mark(k)} ${phases[k]}${k==='done'?' · 표시 없음':''}</span>`).join('')}</div>`);
- if(kind==='options')sheet(currentTitle(),option('scope','스레드에 나눠 맡기기','split')+
-  (X.project?option('project-note','프로젝트 메모','note')+option('manage','프로젝트 관리','deskFolder'):'')+
-  (X.thread?option('detail-thread','스레드 관리와 기록','room',{id:X.thread}):'')+
-  option('workbench','작업실에서 초안 관리','pencil')+option('history','활동 기록','hist')+option('keys','단축키와 상태 안내','grid'));
- if(kind==='device')sheet('연결',`<div class="block"><h3>${esc(location.hostname)}</h3><p>${X.offline?'응답 없음':'연결됨'}</p></div>`+option('mac-settings','Mac과 기기 설정','monitor')+option('reload','다시 연결','refresh'));
+ if(kind==='keys')sheet('단축키와 상태 안내',[[MOD+'K','찾기와 명령'],[NEWK+'N','새 스레드'],['↵','보내기'],['⇧ ↵','줄 바꾸기'],['↑ ↓','목록 옮기기'],[MOD+'[ ]','뒤로, 앞으로'],[NEWK+'1 – 9','대화 탭'],[MOD+'B','프로젝트 목록'],[MOD+'\\','검토 창'],...(easy()?[]:[[MOD+'J','활동과 터미널']]),[MOD+',','설정'],['Esc','닫기']].map(([k,v])=>`<div class="key-row">${v}<kbd>${k}</kbd></div>`).join('')+
+  `<div class="legend">${['me','run','new','wait'].map(k=>`<span>${mark(k)}${phases[k]}</span>`).join('')}</div>`);
+ if(kind==='options')sheet(currentTitle(),option('scope','스레드에 나눠 맡기기','branch')+
+  (X.project?option('project-note','프로젝트 메모','note'):'')+
+  (X.thread?option('detail-thread','자세히 보기','detail',{id:X.thread}):''));
+ if(kind==='device')sheet('연결',`<p class="said">${esc(/^(127\.|localhost$|\[?::1)/.test(location.hostname)||!location.hostname?'이 Mac':location.hostname)} · ${X.offline?'연결 끊김':'연결됨'}</p>`+option('mac-settings','Mac과 기기 설정','monitor')+option('reload','다시 연결','refresh'));
  if(kind==='device-size')sheet('미리보기 크기',Object.entries(viewports).map(([key,[w,h,n]])=>option('resize-preview',n,key==='desktop'?'monitor':'phone',{key},w+' × '+h,X.device===key?ic('check'):'')).join(''));
- if(kind==='settings')sheet('설정',SG3.map(([page,name])=>option('preferences',name,'settings',{page})).join('')+option('keys','단축키와 상태 안내','grid'));
- if(kind==='engine')sheet('맡길 AI',option('set-engine','자동','drop',{name:''},'',!draft().engine?ic('check'):'')+
-  asList(D.engines).map(e=>btn('set-engine',e.label||e.name,agent(e.name)+`<small>${esc(!e.ok?'연결 필요':e.cool||'')}</small><span class="grow"></span>${draft().engine===e.name?ic('check'):''}`,'option',{name:e.name},e.ok===false?'disabled':'')).join('')+option('preferences','AI 계정 관리','settings',{page:'eng'}));
+ if(kind==='settings')sheet('설정',SG3.map(([page,name])=>option('preferences',name,ic('set_'+page),{page})).join('')+option('keys','단축키와 상태 안내','keyb'));
+ if(kind==='engine')sheet('맡길 AI',option('set-engine','알아서','<i class="hollow"></i>',{name:''},'',!draft().engine?ic('check'):'')+
+  asList(D.engines).map(e=>btn('set-engine',e.label||e.name,agent(e.name)+`<small>${esc(!e.ok?'연결 필요':e.cool||'')}</small><span class="grow"></span>${draft().engine===e.name?ic('check'):''}`,'option',{name:e.name},e.ok===false?'disabled':'')).join('')+option('preferences','AI 계정 관리','spark',{page:'eng'}));
  if(kind==='pick-job'){
   const recent=rowsHere().filter(t=>t.job),past=timeline().filter(t=>t.kind==='job'&&!recent.some(r=>r.job===t.id));
-  sheet('검토할 결과',recent.map(t=>option('look',t.title,'room',{job:t.job,id:t.id},t.sub,mark(t.phase))).join('')+
+  sheet('검토할 결과',recent.map(t=>option('look',t.title,agent(t.engine,true),{job:t.job,id:t.id},t.sub,mark(t.phase))).join('')+
    past.map(j=>option('look',j.title,'doc',{job:j.id,id:X.thread},'#'+j.id)).join('')+option('made','만든 것','box'))
  }
 }
 function projectNote(){
  const p=projectList().find(t=>t.name===X.project);
- const memos=S.memos.filter(t=>t.p===X.project);
- popup('note',X.project+' 메모',`<div class="block"><p>${esc(p?.about||'설명 없음')}</p></div>`+
-  memos.map(t=>option('memo-one',t.title||t.src||'메모','note',{id:t.id},t.gist)).join('')+
-  option('manage','프로젝트 설정','deskFolder')+option('memo','메모장 열기','note'))
+ const memos=newest(S.memos.filter(t=>t.p===X.project&&!['folded','deleted'].includes(t.state)));
+ popup('note',X.project+' 메모',(p?.about?`<p class="said">${esc(p.about)}</p>`:'')+
+  (memos.map(t=>option('memo-one',t.title||t.src||'메모','',{key:'memo',id:t.id},t.line||t.gist)).join('')||(p?.about?'':'<p class="muted">아직 없어요</p>')))
 }
 async function details(job){
- const sheet=popup('details','작업 #'+job,loadable(),textBtn('look','검토 창에서 보기','primary',{job}),true);
+ const sheet=popup('details','세부 내용',loadable(),textBtn('look','검토 창에서 보기','primary',{job}),true);
  try{
   const info=(await jget('/jobs/'+job)).job;if(sheet!==X.popup)return;
   const sections=[['요청',info.body||info.raw],['결과',info.result_text||info.summary||info.error],['작업 기록',asList(info.notes).map(n=>n.text||n.t||n.note).filter(Boolean).join('\n')]];
   setHtml('#dialog-body',`<h2>${esc(info.title)} ${mark(info.status)}</h2>`+
-   sections.filter(([,s])=>s).map(([name,s])=>`<div class="block"><h3>${name}</h3><p>${esc(s)}</p></div>`).join('')+
-   option('full-result','결과와 다음 작업 보기','doc',{job}))
- }catch{if(sheet===X.popup)setHtml('#dialog-body',empty('작업 기록 불러오기 실패'))}
+   sections.filter(([,s])=>s).map(([name,s])=>`<div class="block"><h3>${name}</h3><p ${name==='결과'?'data-md':''}>${esc(s)}</p></div>`).join('')+
+   option('full-result','결과와 다음 작업 보기','doc',{job}));
+  for(const el of qa('#dialog-body [data-md]')){const v=el.textContent,box=doc.createElement('div');box.className='answer';try{mdInto(box,v);el.replaceWith(box)}catch{}}
+ }catch{if(sheet===X.popup)setHtml('#dialog-body',empty('기록을 불러오지 못했어요'))}
 }
 // Keep unfinished edits in memory only. The original etag travels with the
 // text, so reopening a stale copy cannot turn a conflict into an overwrite.
@@ -197,7 +244,7 @@ function editFile(){
  const file=X.fileData,where=outputPlace();if(file?.text==null)return;
  const key=JSON.stringify([where,file.path]),edit=edits.get(key);
  const stale=edit&&file.etag!==edit.etag;
- const sheet=popup('edit',file.path,(edit?'<div class="row"><span class="grow">'+(stale?'원본 변경됨 · 초안을 복사한 뒤 원본을 여세요.':'저장하지 않은 내용')+'</span>'+textBtn('discard-edit','초안 버리기')+'</div>':'')+
+ const sheet=popup('edit',file.path,(edit?'<div class="row"><span class="grow">'+(stale?'다른 곳에서 파일이 바뀌었어요. 적은 글을 복사하고 다시 열어 주세요':'저장하지 않은 내용')+'</span>'+textBtn('discard-edit','초안 버리기')+'</div>':'')+
   '<textarea class="editor code" aria-label="파일 내용" spellcheck="false" autofocus></textarea>',dialogActions('save-file','저장'),true);
  const editor=q('.editor');editor.value=edit?.text??file.text;
  sheet.file={where,path:file.path,etag:edit?.etag||file.etag};sheet.key=key;sheet.original=file.text;
@@ -205,74 +252,137 @@ function editFile(){
 }
 async function saveFile(){
  const s=X.popup;if(!s?.file?.etag||s.saving)return;
- if(s.file.where!==outputPlace()){message('폴더 변경됨 · 이전 작업에서 초안 열기');return}
+ if(s.file.where!==outputPlace()){message('폴더가 바뀌었어요. 적던 글은 앞 일에 있어요');return}
  const editor=q('.editor'),text=editor.value;
  s.saving=editor.readOnly=true;
  try{
   const ack=await post('/files/write',{...s.file,text});
-  if(!ack?.ok||!ack.etag){message('저장 여부 미확인 · 초안 유지');return}
+  if(!ack?.ok||!ack.etag){message('저장됐는지 확인하지 못했어요. 적은 글은 그대로 있어요');return}
   if(edits.get(s.key)?.text===text)edits.delete(s.key);
-  if(s!==X.popup)return;dismiss();if(s.file.where===outputPlace())await browse(s.file.path,true);message('저장됨')
- }catch(e){message(e.status===409?'외부 변경 감지 · 초안 유지':failure(e,'파일 저장 실패'))}
+  if(s!==X.popup)return;dismiss();if(s.file.where===outputPlace())await browse(s.file.path,true);message('저장했어요')
+ }catch(e){message(e.status===409?'다른 곳에서 파일이 바뀌었어요. 적은 글은 그대로 있어요':failure(e,'저장하지 못했어요'))}
  finally{s.saving=editor.readOnly=false}
 }
-function closeTool(){
- X.tool='';q('#library').hidden=true;q('#library').replaceChildren();q('#library')._html=null;sidebar()
-}
-function showTool(name){
- X.tool=name;q('#library').hidden=false;
- if(name==='memo')memoLoad(true);
+const TOOLS={inbox:['내 차례'],memo:['메모'],made:['만든 것'],auto:['자동화'],history:['기록'],main:['작업실']};
+const autoRows=()=>['sched','addon','signal'].flatMap(key=>autos()[key].filter(t=>!t.hide).map(t=>({key,id:String(t.id)})));
+const madeOwner=job=>ids().find(t=>t.job===+job);
+/* 메뉴를 열면 첫 줄이 골라져 있다. 오른쪽은 그 스레드이거나(내 차례·만든 것·기록) 그 메모·자동화의 내용 */
+function showTool(name,pick,mode='push'){
+ const again=X.tool===name;if(!again)X.keep=new Set(ids().filter(t=>t.phase==='new').map(t=>t.id));
+ if(name==='memo'){memoLoad(true);sugLoad(true)}
  if(name==='inbox')ibLoad(true);
  if(name==='auto')autoLoad(true);
- renderLibrary();sidebar()
+ if(name==='made'&&!(again&&X.job)){const first=made()[0];if(first){X.tool=name;pickMade(first.id,mode);return}}
+ if(name==='inbox'||name==='history'){
+  const list=name==='inbox'?inboxRows():historyRows(),id=again&&X.thread||list[0]?.id;
+  if(id){visit('',id,mode,name);return}
+ }
+ if(X.aux)leaveAux();
+ rememberPosition();X.tool=name;X.project='';X.thread=0;X.log=X.room=null;X.pick=null;
+ if(name==='memo'||name==='auto'){
+  const rows=name==='memo'?memoRows():autoRows();
+  X.pick=pick&&{key:'memo',...pick,id:String(pick.id)}||rows[0]||(name==='auto'?{key:'new',id:'new',idle:true}:null)
+ }
+ if(mode==='push')step({tool:name,p:'',id:0,pick:X.pick});
+ sidebar();renderTool();if(X.pick)showPick();else if(name!=='main')setTimeout(()=>{if(X.tool===name&&paneOf()==='blank')wakeTool()},500)
 }
-function renderLibrary(){
- if(!X.tool)return;
- const title=navActions.find(([a])=>a===X.tool)?.[1]||'';
- const list=(rows,head)=>rows.length?`<h3>${head}</h3>`+rows.map(t=>option('thread',t.title,'room',{id:t.id},[t.project,t.sub].filter(Boolean).join(' · '),mark(t.phase))).join(''):'';
- let body='',more='';
+/* 비어 있던 목록에 첫 줄이 생기면 바로 연다 */
+function wakeTool(){if(({inbox:inboxRows,history:historyRows,made,memo:memoRows,auto:autoRows}[X.tool]?.()||[]).length)showTool(X.tool,null,'pop')}
+function showPick(){
+ const {key,id}=X.pick;
+ AU.text=null;if(X.tool==='memo')seeMemo();
+ layout();renderTool();q('#library').scrollTop=0;if(key==='sched')loadRuns(id)
+}
+function pickMade(job,mode='push'){
+ const t=madeOwner(job);
+ if(t)visit('',t.id,mode,'made');
+ else{const f=made().find(m=>+m.id===+job);visit(projectExists(f?.p)?f.p:'',0,mode,'made')}
+ X.pin=false;chooseJob(+job,true,t?.id||0,false);X.tab='preview';layout();loadPanel();renderTool()
+}
+async function addMemo(el){
+ const text=el.value.trim();if(!text||el.disabled)return;
+ el.disabled=true;
+ try{await post('/memos',{text,analyze:true});el.value='';message('메모에 담았어요');memoAgain();setTimeout(renderTool,400)}
+ catch(e){message(failure(e,'저장하지 못했어요'))}
+ finally{el.disabled=false;el.focus()}
+}
+const threadOption=t=>btn('thread',t.title+' 열기',`${agent(t.engine,true)}<span class="grow"><b class="truncate">${displayName(t)}</b><span class="truncate muted">${esc(t.sub||'')}</span></span><span class="where truncate">${esc(t.project)}</span><small>${age(t.updated)}</small>${mark(t.phase)}`,'got',{id:t.id});
+const blank=k=>empty(...({
+ main:['아직 프로젝트가 없어요','일을 맡기면 plop 이 프로젝트와 스레드로 나눠 여기에 두어요.',textBtn('home','맡기러 가기')],
+ inbox:['다 확인했어요','답이 필요한 일과 새 결과가 여기로 와요.'],
+ memo:['아직 메모가 없어요','링크나 생각을 적어 두면 필요할 때 plop 이 꺼내 줘요.',textBtn('manage-memo','메모 쓰기')],
+ made:['아직 만든 것이 없어요','일을 맡기면 완성된 글과 그림, 파일이 여기에 모여요.',textBtn('home','맡기러 가기')],
+ auto:['아직 자동화가 없어요','아침 일정 정리처럼 되풀이되는 일을 정한 때에 알아서 해요.',textBtn('new-auto','새 자동화')],
+ history:['아직 기록이 없어요','맡긴 일이 시간 순서로 여기에 남아요.']}[k]));
+const historyRows=()=>[...ids()].sort((a,b)=>b.updated-a.updated);
+const inboxRows=()=>{const all=historyRows();return [...all.filter(t=>t.phase==='me'),...all.filter(t=>t.phase==='new'||X.keep?.has(t.id)&&t.phase==='done'),...all.filter(t=>['wait','apply','later'].includes(t.phase))]};
+/* 목록의 한 줄: 이름과 한 마디, 오른쪽 끝에 때와 상태 */
+const itemRow=(act,label,lead,title,sub,end,data,on)=>btn(act,label+' 열기',`${lead}<span class="grow"><b class="truncate">${title}</b>${sub?`<span class="sub">${esc(sub)}</span>`:''}</span>${end?`<span class="end">${end}</span>`:''}`,'item '+(on?'chosen':''),{...data,focus:'i'+(data.key||'')+(data.id||data.job)},on?'aria-current="true"':'');
+const threadItem=t=>itemRow('thread',t.title,agent(t.engine,true),displayName(t),t.phase==='me'&&t.need?.text||t.sub||t.project,`<small>${/월/.test(age(t.updated))&&X.tool==='history'?hm(t.updated):age(t.updated).replace(' 전','')}</small>${mark(t.phase)}`,{id:t.id},X.thread===t.id).replace('class="item ',X.tool==='inbox'&&t.phase==='me'?'class="item asks ':'class="item ');
+const dayName=v=>{const d=stamp(v),n=new Date();if(!d)return '';const gap=Math.round((new Date(n.toDateString())-new Date(d.toDateString()))/864e5);return gap<1?'오늘':gap===1?'어제':(d.getMonth()+1)+'월 '+d.getDate()+'일'};
+const grouped=(rows,of,draw)=>{let last='',out='';for(const r of rows){const g=of(r);if(g!==last){out+=`<h3>${esc(g)}</h3>`;last=g}out+=draw(r)}return out};
+function renderTool(){
+ const lib=q('#library');lib.hidden=paneOf()!=='blank';
+ if(!X.tool){delete q('#tool-head').dataset.of;setHtml('#tool-head','');setHtml('#tool-list','');return}
+ const [title]=TOOLS[X.tool];
+ let body='',extra='';
  if(X.tool==='inbox'){
-  const me=ids().filter(t=>t.phase==='me'),other=(X.index.turnCount||0)-me.length;
-  body=list(me,'내 차례')+(other>0?option('all-inbox','다른 요청 '+other+'개 확인하기','room',{},'',mark('me')):'')+list(ids().filter(t=>t.phase==='new'),'새 결과')+list(ids().filter(t=>['wait','apply','later'].includes(t.phase)),'기다림');
-  more=option('all-inbox','알림과 다른 요청 모두 보기','room')
+  const other=(X.index.turnCount||0)-ids().filter(t=>t.phase==='me').length;
+  body=grouped(inboxRows(),t=>t.phase==='me'?'내 차례':['new','done'].includes(t.phase)?'새 결과':'기다림',threadItem)+(other>0?option('all-inbox','다른 요청 '+other+'개','tray',{},'',mark('me')):'')
  }
- if(X.tool==='history'){
-  const sorted=[...ids()].sort((a,b)=>b.updated-a.updated);
-  body=sorted.map(t=>option('thread',t.title,'clock',{id:t.id},[t.project,age(t.updated),t.sub].filter(Boolean).join(' · '),mark(t.phase))).join('')
- }
+ if(X.tool==='history')body=grouped(historyRows(),t=>dayName(t.updated),threadItem);
  if(X.tool==='made'){
-  body=made().map(t=>option('look',t.t,'doc',{job:t.id},[t.p,t.x].filter(Boolean).join(' · '))).join('');
-  more=option('manage-made','파일과 미리보기 관리','box')
+  /* 여덟 개를 넘고 종류가 섞이면 종류로 거른다 */
+  const all=made(),kinds=new Set(all.map(mkind));X.kinds=all.length>8&&kinds.size>1;if(!X.kinds)X.kind='';
+  if(X.kinds)body=`<div class="picks wide kinds" role="group" aria-label="종류">${[['','모두'],['doc','문서'],['img','그림'],['app','화면']].filter(([k])=>!k||kinds.has(k)).map(([k,l])=>btn('kind',l,l,X.kind===k?'chosen':'',{k},`aria-pressed="${X.kind===k}"`)).join('')}</div>`;
+  body+=all.filter(t=>!X.kind||mkind(t)===X.kind).map(t=>itemRow('made-one',t.t,t.thumb?`<img class="tile" alt="" src="${esc(t.thumb)}">`:`<span class="tile">${ic({sian:'photo',app:'webwin',sound:'wave'}[t.k]||'doc')}</span>`,esc(t.t),[t.p,t.d].filter(Boolean).join(' · '),'',{job:t.id},+t.id===X.job)).join('')
  }
  if(X.tool==='memo'){
-  const notes=S.memos.filter(m=>!['archived','deleted'].includes(m.state));
-  body=notes.map(m=>option('memo-one',m.title||m.src||'메모','note',{id:m.id},m.gist||m.p)).join('');
-  more=option('manage-memo','메모 작성과 관리','pencil')
+  extra=`<label class="jot">${ic('plus')}<input id="memo-new" placeholder="링크나 생각 적기" aria-label="링크나 생각 적기" maxlength="4000" autocomplete="off"></label>`;
+  body=memoList()
  }
  if(X.tool==='auto'){
-  const a=autos();
-  for(const [key,label] of [['sched','예약'],['addon','기능'],['signal','알림']]){
-   const rows=a[key].filter(t=>!t.hide);
-   if(rows.length)body+=`<h3>${label}</h3>`+rows.map(t=>option('manage-auto',t.t,'loop',{key,id:t.id},[t.rp,t.tm,t.s,t.lt].filter(Boolean).join(' · '),mark(t.on?'done':'wait'))).join('')
-  }
-  more=option('manage-auto','예약과 자동화 관리','loop')
+  if(X.pick?.idle&&autoRows().length&&!q('#auto-new')?.value){showTool('auto',null,'pop');return}
+  const a=autos(),names={sched:'예약',addon:'내 기능',signal:'지켜보기'},on=(key,id)=>X.pick?.key===key&&X.pick.id===String(id);
+  const sub=(key,t)=>key==='sched'?t.raw?.say||t.rp:key==='addon'?t.lt||softTime(t.w):t.lt;
+  body=['sched','addon','signal'].map(key=>{const rows=a[key].filter(t=>!t.hide);
+   const mem=key==='addon'?itemRow('manage-auto','나를 기억하기','','나를 기억하기','','',{key,id:'__mem'},on(key,'__mem')):'';
+   return rows.length||mem?`<h3>${names[key]}</h3>`+mem+rows.map(t=>`<div class="item-row ${t.on?'':'off'}">${itemRow('manage-auto',t.t,'',esc(t.t),sub(key,t),'',{key,id:t.id},on(key,t.id))}<button type="button" class="flip" role="switch" data-do="flip" data-key="${key}" data-id="${esc(t.id)}" aria-checked="${!!t.on}" aria-label="${esc(t.t)} 켜기"><i></i></button></div>`).join(''):''}).join('')
  }
- setHtml('#library',`<div class="strip">${icon('main','대화로 돌아가기','back')}<b>${title}</b><div class="grow"></div>${icon('reload','새로고침','refresh')}${icon('main','닫기','x')}</div>
-  <div class="library-list"><h1>${title}</h1>${body||empty(X.tool==='inbox'?'확인할 일 없음':'항목 없음')}${more}</div>`)
+ if(q('#tool-head').dataset.of!==X.tool){q('#tool-head').dataset.of=X.tool;
+  setHtml('#tool-head',`<div class="row"><h1>${title}</h1><div class="grow"></div>${X.tool==='auto'?icon('new-auto','새 자동화','plus'):''}</div>${extra}`)}
+ setHtml('#tool-list',body);
+ const sheet=X.pick&&{auto:autoDoc,memo:memoDoc}[X.tool];
+ lib.classList.toggle('sheeted',!!sheet);
+ if(!lib.hidden)setHtml(lib,sheet?sheet():blank(X.tool))
 }
 // Specialist forms retain the existing permission, notification and attachment
 // workflows. Open them above the workspace, with a single return point.
-function auxiliary(page,prepare){
- X.aux=true;host.dataset.aux='';node.inert=true;q('.frame',SR).inert=false;
- try{go(page);prepare?.()}catch{endAux();message('열기 실패')}
+function auxiliary(page,prepare,{kind='page',title='',one=kind==='side'}={}){
+ X.aux=kind;host.dataset.aux=kind;host.toggleAttribute('data-aux-one',one);
+ setHtml('#aux-bar',kind==='page'?icon('aux-close','돌아가기','back')+`<b class="truncate">${esc(title)}</b>`:'');
+ layout();syncTheme();
+ try{go(page);prepare?.();X.auxDepth=S.stack.length}catch(e){console.warn('plop aux',e);endAux();message('열지 못했어요')}
 }
+function leaveAux(){
+ X.aux='';delete host.dataset.aux;host.removeAttribute('data-aux-one');syncTheme()
+}
+/* 안에서 더 들어갔으면 한 겹만 돌아온다 */
+function stepAux(){if(S.stack.length>(X.auxDepth||0))back();else endAux()}
 function endAux(){
- X.aux=false;delete host.dataset.aux;node.inert=false;
- q('.frame',SR).inert=X.on;refresh()
+ leaveAux();if(X.pick&&X.tool){showPick()}else{layout();renderTool()}
+ refresh()
+}
+/* 옛 관리 화면은 오른쪽 '하던 일' 자리에 그대로 얹는다. 메뉴와 목록은 늘 제자리에 남는다 */
+function placeAux(){
+ if(!X.aux)return;
+ const p=q('#panes'),c=q('#chat'),bar=X.aux==='page'?q('#aux-bar').offsetHeight:0,set=(k,v)=>host.style.setProperty(k,Math.round(v)+'px');
+ set('--ax',c.offsetLeft+(c.offsetParent===p?p.offsetLeft:0));set('--ay',p.offsetTop+c.offsetTop*(c.offsetParent===p)+bar);
+ set('--aw',c.offsetWidth);set('--ah',c.offsetHeight-bar)
 }
 function detailThread(id){
- if(!findT(id)?.[1]){auxiliary('inbox');return}
- auxiliary('workbench',()=>openThread(id,true))
+ if(!findT(id)?.[1]){auxiliary('inbox',null,{title:'알림 모두 보기'});return}
+ auxiliary('workbench',()=>openThread(id,true),{title:item(id)?.title||'자세히 보기',one:true})
 }
 function preferences(page){
  dismiss();settingsOpen(page);
@@ -298,12 +408,11 @@ function permissionPicker(){
  const local=['localhost','127.0.0.1','[::1]'].includes(location.hostname);
  const row=level=>{
   const name=level==='base'?'기본값 · '+modeName(inherited):modeName(level);
-  return btn('mode-choose',name,`<span class="grow">${esc(name)}</span>${level==='super'?SUPI:''}${choice===level?ic('check'):''}`,
+  return btn('mode-choose',name,`<span class="grow"><b>${esc(name)}${level==='super'?SUPI:''}</b>${LEVELS[level]?`<small>${LEVELS[level]}</small>`:''}</span>${choice===level?ic('check'):''}`,
    'option mode-option',{level},' aria-pressed="'+(choice===level)+'"')
  };
- const title='이번 요청'+(d.targets.length?' · '+d.targets.length+'개 스레드':'');
- popup('mode',title,`${d.perm?row('base'):''}${['basic','auto','super'].map(row).join('')}
-   <hr>${['read','manual'].map(row).join('')}
+ const title='이번 요청의 권한'+(d.targets.length?' · '+d.targets.length+'개 스레드':'');
+ popup('mode',title,`${d.perm?row('base'):''}${['read','basic','manual','auto','super'].map(row).join('')}
    ${local?'<hr>'+textBtn('mac-guide','Mac 접근 권한','mode-guide'):''}`);
  q('[data-level][aria-pressed=true]')?.focus({preventScroll:true})
 }
@@ -311,7 +420,7 @@ function choosePermission(level,confirmed=false){
  const d=draft();
  if(X.pending.has(currentKey())||!['base','basic','auto','super','manual','read'].includes(level))return;
  if(level==='super'&&d.perm!=='super'&&!confirmed){
-  popup('super','이번 요청에 Super 사용',`<p class="mode-warning"><b>${esc(d.targets.length?d.targets.length+'개 스레드':currentTitle())}</b><br>다른 폴더의 파일 수정·실행·설치를 허용합니다. 원본 삭제와 외부 전송 등은 별도로 확인합니다.</p>`,textBtn('mode-back','뒤로','soft')+textBtn('mode-yes','이번만 사용','primary'));return
+  popup('super','이번만 Super 를 켤까요?',`<p class="mode-warning">파일 편집과 일반 설치는 바로 해요. 원본 삭제, 인증 정보, 결제, 외부 전송, 운영 서버, Mac 권한은 물어봐요.</p>`,textBtn('mode-back','뒤로','soft')+textBtn('mode-yes','켜기','primary'));return
  }
  if(level==='base')delete d.perm;else d.perm=level;
  renderControls();q('#entry').focus({preventScroll:true})
@@ -319,8 +428,6 @@ function choosePermission(level,confirmed=false){
 function reviewOptions(d){
  if(!X.index.workfolders&&!X.index.permission)return '';
  const folder=d.folder||d.retry?.folder;
- return `<div class="mode-review">
-   <p>${ic('deskFolder')} ${esc(folder?.short||folder?.path||(folder?.none?'폴더 지정 안 함':'폴더 자동 찾기'))}</p>
-   ${(folder?.refs||[]).map(x=>'<p>참고 · '+esc(x.short||x.path)+'</p>').join('')}
-   <p>${SUPI} ${esc(modeName(requestLevel(d)))} · ${d.perm?'이번 요청만':'기본값'}</p></div>`
+ return `<dt>작업 폴더</dt><dd>${esc(folder?.short||folder?.path||(folder?.none?'정하지 않음':'알아서'))}${(folder?.refs||[]).map(x=>'<br>참고 · '+esc(x.short||x.path)).join('')}</dd>
+   <dt>권한</dt><dd>${requestLevel(d)==='super'?SUPI:''}${esc(modeName(requestLevel(d)))}${d.perm?' · 이번 요청만':''}</dd>`
 }

@@ -101,6 +101,7 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
      }).map(x=>[x.outerHTML.slice(0,65),x.scrollWidth,x.clientWidth])));
      assert(fits,'overflow');
      const link=k=>'[data-s3=nthook][data-v="'+k+'"]';
+     await page.locator('#wdS .s3mo').first().click();await check('[data-s3=nthook]');   // 터미널에서 묻는 것은 '더 보기' 안에
      assert.equal(await page.locator('#wdS [data-s3=nthook]').count(),3);
      await page.locator('#wdS '+link('codex')).evaluate(b=>{const root=b.getRootNode();b.click();root.querySelector('#wdS [data-s3=nthook][data-v=codex]').click()});
      await check(link('codex')+'[aria-disabled=true][aria-checked=false]');
