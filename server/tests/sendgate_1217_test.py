@@ -143,6 +143,77 @@ if said != "dark":
 said = sendgate.sends("""osascript -e 'tell application "Mail" to send m'""", tmp, None, quiet)
 if said != "send":
     bad.append(("카드 종류", "메일 보내기는 send: %r" % said))
+# plopfix-867: 따옴표 단어 오탐지, appshot.mjs 웹 조회 오인, 작업 꼬리표 유지, DB 파일 실행 파일 착각 방지
+for s in ("b.dataset.v === 'signal'", "txt.includes('메일')", "const tab = 'signal'"):
+    if sendgate.APPS.search(s):
+        bad.append(("앱 이름 오탐지", s))
+if not sendgate.sends("""osascript -l JavaScript -e 'const m = "Mail"; Application(m).outgoingMessages[0].send()'""", tmp, None, quiet):
+    bad.append(("안 물음", "JXA 변수 대입 Mail 전송"))
+appshot = HERE + "/tools/appshot.mjs"
+for c in (
+    'node %s 보기 "http://127.0.0.1:8787/" --steps "wait 500; js (() => b.dataset.v === \'signal\' && txt.includes(\'메일\'))()"' % appshot,
+    "node %s -h" % appshot,
+):
+    if sendgate.sends(c, tmp, 19, lambda: 'bundleID="com.apple.mail"'):
+        bad.append(("appshot 오탐지", c))
+if not sendgate.sends('node %s 보기 a.html; osascript -e \'tell application "Mail" to send m\'' % appshot, tmp, 19, quiet):
+    bad.append(("안 물음", "appshot 뒤에 붙인 실제 메일 전송"))
+sendgate.sends("agent-desktop snapshot --app Mail", tmp, 20, quiet)
+if sendgate.sends("agent-desktop click @e3 --app TextEdit", tmp, 20, quiet):
+    bad.append(("꼬리표 오탐지", "다른 앱 지정 클릭"))
+if not sendgate.sends("agent-desktop click @e9", tmp, 20, quiet):
+    bad.append(("안 물음", "다른 앱 클릭 뒤 이름 없는 클릭"))
+if not sendgate.sends("osascript -e 'tell application \"Finder\" to activate' && cliclick c:200,300", tmp, 20, quiet):
+    bad.append(("안 물음", "Finder 활성화와 전역 cliclick 조합"))
+sendgate.sends("agent-desktop snapshot --app Calendar", tmp, 20, quiet)
+if sendgate.sends("agent-desktop click @e46", tmp, 20, quiet):
+    bad.append(("꼬리표 오탐지", "다른 앱 snapshot 전환 뒤 클릭"))
+sendgate.sends("agent-desktop snapshot --app Mail", tmp, 21, quiet)
+real_time = time.time
+time.time = lambda: real_time() + 3600
+if not sendgate.sends("agent-desktop click @e9", tmp, 21, quiet):
+    bad.append(("안 물음", "메일을 본 지 한 시간 뒤 이름 없는 클릭"))
+time.time = real_time
+with open(tmp + "/fake.db", "wb") as f:
+    f.write(b"SQLite format 3\x00" + b"osascript click " * 80_000)
+sendgate.sends("agent-desktop snapshot --app Mail", tmp, 22, quiet)
+for c in (
+    "python3 - <<'PY'\nimport os\ndb = os.path.expanduser(\"%s/fake.db\")\nPY" % tmp,
+    "echo $(whoami) %s/fake.db" % tmp,
+):
+    if sendgate.sends(c, tmp, 22, quiet):
+        bad.append(("DB 오탐지", c))
+for c in ("a=$(bash run.sh)", "(bash run.sh)", "echo $(bash run.sh)"):
+    if not sendgate.sends(c, tmp, None, quiet):
+        bad.append(("안 물음", "서브셸/치환 실행: " + c))
+# 1222: 오탐지를 줄이면서 생긴 빈틈. 앞머리·앱 이름 넘기기·옆 명령의 다른 앱 이름·닫는 괄호 뒤
+SEND_M = "osascript -e 'tell application \"Mail\" to send m'\n"
+for n, h in (("gif", "GIF89a=1"), ("pdf", "%PDF-1.4"), ("db", "SQLite format 3\0")):
+    put(n + "-head.sh", h + "\n" + SEND_M)
+    for c in ("bash %s-head.sh" % n, "cat %s-head.sh | bash" % n):
+        if not sendgate.sends(c, tmp, None, quiet):
+            bad.append(("안 물음", "그림·문서처럼 시작하는 스크립트: " + c))
+put("list.py", 'import subprocess\nsubprocess.run(["agent-desktop", "click", "@e3", "--app", "Mail"])')
+put("item.js", 'const {execSync} = require("child_process"); const a = ["Mail"]\nexecSync(`osascript -l JavaScript -e \'Application(a[0]).outgoingMessages[0].send()\'`)')
+put("open.py", 'import subprocess\nsubprocess.run(["open", "-a", "KakaoTalk"]); subprocess.run(["cliclick", "c:1,2"])')
+put("arg.py", 'import subprocess\ndef go(a):\n    subprocess.run(["osascript", "-e", "tell application \\"System Events\\" to tell process \\"%s\\" to click button 1" % a])\ngo("Mail")')
+put("loop.js", 'for (const a of ["Mail"]) execSync(`agent-desktop click @e3 --app ${a}`)')
+put("prop.applescript", 'property n : "Mail"\ntell application "System Events" to tell process n to click button 1 of window 1')
+put("safari.py", 'import subprocess\nsubprocess.run(["agent-desktop", "click", "@e3", "--app", "Safari"])\nkind = {"signal": 1}\nok = tab == "signal"')
+for c in ("python3 list.py", "python3 open.py", "python3 arg.py", "node loop.js", "node item.js", """osascript -l JavaScript -e 'const a = ["Mail"]; Application(a[0]).outgoingMessages[0].send()'""", """osascript -e 'tell application (item 1 of {"Mail"}) to send m'""", "osascript prop.applescript", 'A="mail"; agent-desktop click @e3 --app "$A"',
+          'for a in "Mail"; do agent-desktop click @e3 --app "$a"; done', "case x in x) bash run.sh;; esac", "case x in (x) bash run.sh;; esac", "if (true) then bash run.sh; fi", "f ( ) { bash run.sh; }; f", "x=$(pwd) bash run.sh", "echo $(pwd); bash run.sh"):
+    if not sendgate.sends(c, tmp, None, quiet):
+        bad.append(("안 물음", c))
+if sendgate.sends("python3 safari.py", tmp, None, quiet):
+    bad.append(("괜히 물음", "다른 앱을 누르는 스크립트 속 'signal'"))
+for i, c in enumerate(("agent-desktop click @e9; agent-desktop snapshot --app Safari", "agent-desktop click @e9 # --app Safari", "echo ' # '; agent-desktop click @e9", "echo 'snapshot --app Safari' && agent-desktop click @e9")):
+    sendgate.sends("agent-desktop snapshot --app Mail", tmp, 30 + i, quiet)
+    if not sendgate.sends(c, tmp, 30 + i, quiet):
+        bad.append(("안 물음", "메일을 본 다음: " + c))
+sendgate.sends("agent-desktop snapshot --app Mail", tmp, 40, quiet)
+sendgate.sends("echo 'agent-desktop snapshot --app Safari'", tmp, 40, quiet)
+if not sendgate.sends("agent-desktop click @e9", tmp, 40, quiet):
+    bad.append(("안 물음", "글로만 적은 보기 뒤 이름 없는 클릭"))
 for b in bad:
     print("  실패 ", *b)
 print("모두 통과 (%d)" % (len(ASK) + len(FINE) + len(POST) + len(KEEP) + 50) if not bad else "실패 %d" % len(bad))

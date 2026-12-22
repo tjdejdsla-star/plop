@@ -120,24 +120,46 @@ README = """plop {ver}
 
 README_APP = """plop {ver}
 
-설치
-  1. 'plop 설치' 를 두 번 눌러 열고 '설치'를 누릅니다.
-     Apple '명령어 도구'가 없으면 설치 창이 뜨니, 다 받은 뒤 다시 엽니다.
-  2. 열리는 '키 보관소' 화면에서 쓰는 AI 키를 맡깁니다. 키는 Mac 키체인에만 들어가고,
-     plop 의 AI 들은 키 값을 보지 못한 채 plop 이 대신 붙여 주는 문으로만 씁니다.
-  3. 아이폰 plop 앱으로 이 Mac 을 연결합니다.
-
 먼저 있어야 하는 것
   - macOS 13 이상, Apple 칩(M1 이후) Mac
-{macline}  - 쓰고 싶은 AI 도구 하나 이상: Claude Code(claude), Gemini CLI(gemini), Codex(codex) 중 깔린 것을 저절로 찾아요.
+{macline}  - Apple '명령어 도구'. 없으면 설치하다가 받기 창이 떠요. '설치'를 누르고 기다리면 이어서 깔려요.
+  - Claude Code, Codex, Antigravity(Gemini) 중 하나. 아직 없으면 plop 첫 화면에서 설치하고 로그인할 수 있어요.
+
+설치
+  1. 'plop 설치'를 열고 '설치'를 눌러요.
+  2. 브라우저에 plop 이 열리면 쓸 AI 를 연결해요.
+  3. (선택) Mac 앱을 쓰려면 plop 을 응용 프로그램 폴더로 끌어다 놓아요.
+  4. (선택) 아이폰·아이패드는 App Store 에서 plop 을 받아 Mac 에 뜬 QR 코드를 찍어요.
 
 새 판으로 바꾸기·지우기
-  새 판의 'plop 설치' 를 열면 '새 판으로 바꾸기'와 '지우기'가 나와요. 맡긴 키와 기록은 새 판에서도 그대로예요.
-  지울 때 설정·기록·맡긴 키를 지울지는 따로 물어봐요. 지운 파일은 휴지통으로 가요.
+  'plop 설치'를 다시 열면 '새 판으로 바꾸기'와 '지우기'가 나와요. 새 판으로 바꿔도 설정·기록·맡긴 키는 그대로예요.
+  지울 때 설정·기록·맡긴 키도 지울지는 따로 물어봐요. 지운 파일은 휴지통으로 가요.
 
 자리
-  - plop: ~/Library/Application Support/plop (app·data·logs)
-  - 결과물: ~/plop/작업실
+  - plop: ~/Library/Application Support/plop
+  - 결과물: ~/plop/작업실 (plop 을 지워도 남아요)
+"""
+
+README_APP_EN = """plop {ver}
+
+What you need
+  - An Apple silicon Mac (M1 or later) with macOS 13 or later
+{macline}  - Apple's Command Line Tools. If they're missing, a prompt appears during setup. Click Install and setup continues once they're ready.
+  - Claude Code, Codex, or Antigravity (Gemini). If you don't have one yet, install it and sign in from plop's first screen.
+
+Install
+  1. Open "Install plop" and click Install.
+  2. When plop opens in your browser, connect an AI.
+  3. Optional: to use the Mac app, drag plop to the Applications folder.
+  4. Optional: on iPhone or iPad, get plop from the App Store and scan the QR code on your Mac.
+
+Update or remove
+  Open "Install plop" again and choose Update or Remove. Updating keeps your settings, history, and stored keys.
+  When you remove plop, you're asked whether to delete settings, history, and keys too. Removed files go to the Trash.
+
+Locations
+  - plop: ~/Library/Application Support/plop
+  - Your results: ~/plop/작업실 (kept even if you remove plop)
 """
 
 
@@ -163,6 +185,8 @@ INFO = """<?xml version="1.0" encoding="UTF-8"?>
 <key>CFBundleIdentifier</key><string>app.plop.installer</string>
 <key>CFBundleName</key><string>plop 설치</string>
 <key>CFBundleDisplayName</key><string>plop 설치</string>
+<key>LSHasLocalizedDisplayName</key><true/>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleExecutable</key><string>plop-installer</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>{ver}</string>
@@ -171,6 +195,9 @@ INFO = """<?xml version="1.0" encoding="UTF-8"?>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 """
+
+# Finder 에 보이는 설치 앱 이름. 파일 이름은 바꾸지 않는다: 이미 깔린 plop 의 업데이트가 dmg 에서 "plop 설치.app" 을 찾는다(firstuse-1222)
+INSTALLER_NAMES = {"en": "Install plop", "ko": "plop 설치"}
 
 
 def make_app(top, ver, sign):
@@ -184,6 +211,10 @@ def make_app(top, ver, sign):
     for f in ("install.command", "uninstall.command"):
         shutil.move(os.path.join(top, {"install.command": "설치하기.command", "uninstall.command": "지우기.command"}[f]), os.path.join(res, f))
     open(os.path.join(bundle, "Contents", "Info.plist"), "w", encoding="utf-8").write(INFO.format(ver=ver))
+    for lang, name in INSTALLER_NAMES.items():
+        os.makedirs(os.path.join(res, lang + ".lproj"))
+        with open(os.path.join(res, lang + ".lproj", "InfoPlist.strings"), "w", encoding="utf-8") as f:
+            f.write('"CFBundleDisplayName" = "%s";\n"CFBundleName" = "%s";\n' % (name, name))
     tmp = os.path.join(top, ".build")
     os.makedirs(tmp)
     for arch in ("arm64", "x86_64"):
@@ -211,7 +242,7 @@ def make_app(top, ver, sign):
     return bundle
 
 
-def mac_app_line(mac_app):
+def mac_app_line(mac_app, lang="ko"):
     """함께 넣는 Mac 앱이 요구하는 macOS 판을 앱의 Info.plist 에서 읽어 읽어보기 한 줄로. 앱이 없으면 빈 줄."""
     if not mac_app:
         return ""
@@ -223,6 +254,8 @@ def mac_app_line(mac_app):
     if not low:
         return ""
     low = low[:-2] if low.endswith(".0") else low
+    if lang == "en":
+        return "  - The included Mac app needs macOS %s or later. On earlier versions, use plop in your browser.\n" % low
     return "  - 함께 든 plop 앱(Mac)은 macOS %s 이상. 그보다 낮으면 아이폰 앱이나 브라우저로 써요.\n" % low
 
 
@@ -233,7 +266,9 @@ def make_dmg(top, ver, sign, mac_app=None):
         run(["/usr/bin/ditto", mac_app, os.path.join(stage, "plop.app")])
         os.symlink("/Applications", os.path.join(stage, "Applications"))
     shutil.move(os.path.join(top, "plop 설치.app"), os.path.join(stage, "plop 설치.app"))
-    open(os.path.join(stage, "읽어보기.txt"), "w", encoding="utf-8").write(README_APP.format(ver=ver, macline=mac_app_line(mac_app)))
+    for name, body, lang in (("읽어보기.txt", README_APP, "ko"), ("Read Me.txt", README_APP_EN, "en")):
+        with open(os.path.join(stage, name), "w", encoding="utf-8") as f:
+            f.write(body.format(ver=ver, macline=mac_app_line(mac_app, lang)))
     dmg = os.path.join(os.path.dirname(top), "plop-%s.dmg" % ver)
     if os.path.exists(dmg):
         shutil.move(dmg, dmg + ".old-%d" % os.getpid())

@@ -22,7 +22,7 @@ TPL = '''cask "plop" do
   desc "Hand off work in one line; the AIs on your Mac split it up and you just check"
   homepage "{home}"
 
-  depends_on macos: ">= :ventura"
+  depends_on macos: ">= :{macos}"
 {app}
   installer script: {{
     executable: "#{{staged_path}}/plop 설치.app/Contents/Resources/install.command",
@@ -76,7 +76,7 @@ def text(ver, sha, repo, home="https://plop.sungdong.app", app=False, tag=None):
         url = base + "v#{version.csv.first}-#{version.csv.second}/plop-#{version.csv.first}.dmg"
     else:
         url = base + "v#{version}/plop-#{version}.dmg"
-    return TPL.format(ver=ver, sha=sha, url=url, home=home, app='  app "plop.app"\n' if app else "")
+    return TPL.format(ver=ver, sha=sha, url=url, home=home, macos="tahoe" if app else "ventura", app='  app "plop.app"\n' if app else "")
 
 
 def write(dmg, ver, out, repo=None, app=None, tag=None):

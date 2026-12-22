@@ -236,6 +236,9 @@ def _shot(args, cwd):
         if flag in ("--steps", "--js"):
             if not (_steps(value) if flag == "--steps" else _inspect(value)):
                 return False
+        elif flag == "--fixture":
+            if value != "workbench" or not _path(url, cwd).endswith("/web/index.html") or urlsplit(url).scheme:
+                return False
         elif flag == "--png":
             if not value.endswith(".png") or not _ordinary(value, cwd):
                 return False
@@ -246,13 +249,54 @@ def _shot(args, cwd):
     return True
 
 
+def _patch_check(parsed, cmd, cwd):
+    """Validate a local patch and its metadata without applying it."""
+    if (parsed["writes"] or parsed["vars"] or parsed["kids"] or parsed["tainted"]
+            or re.search(r"[$\x60|;<>\\{}\n*?()]|(?<!&)&(?!&)|\b\w+=", cmd)):
+        return False
+    checked = False
+
+    def patch(arg):
+        if arg.startswith("-") or ".." in arg.split("/") or not arg.endswith((".diff", ".patch")):
+            return False
+        p = _path(arg, cwd)
+        if os.path.realpath(p) != p:
+            return False
+        # fixws saves the applied source diff alongside protected job state.
+        if os.path.basename(os.path.dirname(p)) == "fixws" and re.fullmatch(r"[0-9]+\.diff", os.path.basename(p)):
+            return os.path.dirname(os.path.dirname(p)) in perm._hub_data_dirs()
+        return _ordinary(arg, cwd)
+
+    for name, args in parsed["progs"]:
+        if name == "cd" and len(args) == 1 and not args[0].startswith("-") and _ordinary(args[0], cwd):
+            cwd = _path(args[0], cwd)
+        elif name == "git" and args[:1] == ["apply"] and len(args) >= 3:
+            flags = args[1:-1]
+            if ("--check" not in flags or not set(flags) <= {"--check", "--reverse", "-R", "--stat",
+                                                              "--summary", "--numstat", "--verbose", "-v"}
+                    or not patch(args[-1])):
+                return False
+            checked = True
+        elif name == "shasum" and args[:-1] == ["-a", "256"] and patch(args[-1]):
+            continue
+        elif name == "stat":
+            paths = list(args)
+            while len(paths) >= 2 and paths[0] in {"-f", "-t"} and paths[1].startswith("%"):
+                paths = paths[2:]
+            if not paths or any(p.startswith("-") or not (patch(p) or _ordinary(p, cwd)) for p in paths):
+                return False
+        elif name != "echo":
+            return False
+    return checked
+
+
 def _routine(cmd, cwd, cat):
     parsed = perm.scan(cmd)
     if not parsed or not parsed["progs"] or parsed["subs"] or parsed["heredoc"] or len(parsed["progs"]) > 64:
         return False
     if (perm.KEYBOX.search(cmd) or perm._hub_secret(cmd) or perm._blocked(cmd)
             or perm.DEL_CODE.search(cmd) or any(f in cmd for f in perm.GUARD_FILES)
-            or re.search(r"\$\(|\x60|(?<!\d)<(?![=<])|\b(?:DYLD_\w+|NODE_OPTIONS|BASH_ENV|PYTHONPATH|PATH)=", cmd)):
+            or re.search(r"\$\(|\x60|(?<!\d)<(?![=<])|\b(?:DYLD_\w+|NODE_OPTIONS|APPSHOT_\w+|BASH_ENV|PYTHONPATH|PATH)=", cmd)):
         return False
     # Never trust a program just because a custom path has the same basename.
     if any("/" in h and os.path.dirname(h) not in {"/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"}
@@ -266,6 +310,8 @@ def _routine(cmd, cwd, cat):
             artifact = True
     if cat == "secret" and not artifact:
         return False
+    if cat == "system" and any(n == "git" and a[:1] == ["apply"] for n, a in parsed["progs"]):
+        return _patch_check(parsed, cmd, cwd)
     matched = artifact
     for name, args in parsed["progs"]:
         if any(a.startswith(("--pre", "--files-from", "--rawfile", "--slurpfile")) or a in ("-f", "--file")

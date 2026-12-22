@@ -61,12 +61,12 @@ if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(root))throw Error('Use an isolated local 
   await page.fill('#direct-label','시험');
   await page.click('#direct-drive');
   await page.click('#direct-connect');
-  await page.waitForSelector('#direct-cancel:visible',{timeout:6000});
+  await page.waitForSelector('#direct-wait [data-gw=cancel]:visible',{timeout:6000});
   for(let i=0;!opened&&i<20;i++)await new Promise(r=>setTimeout(r,50));
   assert(opened);
-  await page.click('#direct-cancel');
-  await page.waitForSelector('#direct-cancel',{state:'hidden'});
-  assert((await page.textContent('#direct-status')).includes('취소'));
+  await page.click('#direct-wait [data-gw=cancel]');
+  await page.waitForSelector('#direct-form',{state:'hidden'});
+  await page.waitForFunction(()=>document.querySelector('#direct-status').textContent.includes('취소'));
   // Keep the actual plop settings panel and navigation mounted. Use only synthetic state.
   const app=await ctx.newPage();
   app.setDefaultTimeout(6500);

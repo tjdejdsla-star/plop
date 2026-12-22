@@ -14,6 +14,7 @@ const HELP = `plop 화면 찍기 — 사진(전·후)과 짧은 영상을 한 �
   보기  node appshot.mjs 보기 <주소 또는 html[#조각]> [옵션]   찍어 두지 않고 웹 화면을 열어 결과를 글로만
         (크롬 개발 도구 MCP 대신. 주소·제목·콘솔·네트워크 오류는 늘. --w 1280 --h 800 이 기본)
         --js "식"        열고 나서 돌린 값(JSON). --steps 의 js 걸음도 값을 하나씩 보여 줌
+        --fixture workbench  로컬 web/index.html을 예시 작업으로 열기. 임시 브라우저를 쓰며 실제 서버에는 연결하지 않음
         --text 1500      화면 글자(innerText) 앞부분
         --perf           속도: DOMContentLoaded·load·LCP·CLS(ms), DOM 수, JS 메모리, 레이아웃 횟수
         --png 파일.png   화면 사진 한 장(Read 로 연다. drafts 결과에는 안 붙음)
@@ -340,6 +341,56 @@ async function look() {
 }
 
 // =================================================================== 크롬(웹)
+// An isolated workbench for before/after captures. Serve only local assets
+// and synthetic responses in this tab. No listener or live plop API needed.
+async function sampleWorkbench(cdp, file) {
+  const origin = 'https://plop.test', project = '여름 음악회';
+  const items = ['me', 'run', 'new', 'later', 'done'].map((phase, i) => ({
+    id: i + 1, job: 101 + i, project, phase, updated: Date.now() / 1000 - i * 60,
+    title: ['신청 페이지', '초청 명단', '공연 포스터', '리허설 일정', '안내 문구'][i],
+    sub: ['게시 전 확인', '중복 확인 중', '시안 2개', '일정 확정 대기', '수정 완료'][i],
+    engine: ['codex', 'claude', 'gemini', 'codex', 'claude'][i]
+  }));
+  const responses = new Map([
+    ['/desktop', {version: 1, assignmentLimit: 12, workfolders: 1, permission: {level: 'super'}, projects: [{name: project}], items}],
+    ['/workbench', {version: 1, items}], ['/threads', {threads: items}],
+    ['/projects/cards', {projects: [{name: project, state: 'on', threads: items}]}],
+    ['/state', {jobs: [], asks: [], worker: 'idle', done: [], mine: [], today: [], talk: [], agents: [], msgs: [], engines: []}],
+    ['/inbox', {me: [items[0]], new: [items[2]], count: 1}],
+    ['/project/' + encodeURIComponent(project) + '/room', {name: project, items: [
+      {k: 'me', text: '신청 페이지와 초청 명단을 확인해 줘.', entry: 7},
+      {k: 'sent', entry: 7, lines: items.slice(0, 2)}
+    ]}]
+  ]);
+  for (const row of items) {
+    responses.set('/threads/' + row.id, {...row, items: [{kind: 'talk', who: 'plop', text: row.sub, done: true}]});
+    responses.set('/jobs/' + row.job, {job: {id: row.job, status: row.phase === 'run' ? 'running' : 'done',
+      title: row.title, result_text: row.id === 1 ? '여름 음악회\n\n7월 17일 저녁 7시\n한빛관 2층 공연장\n\n관람 신청은 7월 10일까지 받습니다.' : row.sub}});
+    responses.set('/jobs/' + row.job + '/diff', {files: [], sites: []});
+  }
+  const files = new Map([['/', ['text/html; charset=utf-8', readFileSync(file)]]]);
+  for (const [path, type] of [['/i18n.js', 'text/javascript'], ['/fonts/pretendard-variable.woff2', 'font/woff2']]) {
+    const asset = join(dirname(file), path);
+    if (existsSync(asset) && !lstatSync(asset).isSymbolicLink()) files.set(path, [type, readFileSync(asset)]);
+  }
+  function respond({requestId, request}) {
+    const url = new URL(request.url);
+    if (url.origin === 'https://fonts.googleapis.com' && url.pathname === '/css2')
+      return void cdp('Fetch.fulfillRequest', {requestId, responseCode: 204});
+    if (url.origin !== origin) return void cdp('Fetch.failRequest', {requestId, errorReason: 'BlockedByClient'});
+    const [type, body] = files.get(url.pathname) ||
+      ['application/json', Buffer.from(JSON.stringify(responses.get(url.pathname) || {ok: true}))];
+    void cdp('Fetch.fulfillRequest', {requestId, responseCode: 200, body: body.toString('base64'),
+      responseHeaders: [{name: 'Content-Type', value: type}, {name: 'Content-Security-Policy',
+        value: "connect-src 'self'; form-action 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'"}]});
+  }
+  const intercept = await cdp('Fetch.enable', {patterns: [{urlPattern: '*'}]});
+  if (intercept.error) say(3, '예시 화면을 준비하지 못했어요.');
+  await cdp('Page.addScriptToEvaluateOnNewDocument', {source:
+    'window.HUB_API=""; window.EventSource=class extends EventTarget { close(){} };'});
+  return {url: origin + '/', respond};
+}
+
 async function openWeb() {
   const chrome = process.env.APPSHOT_CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium',
     '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser'].find(existsSync);
@@ -350,10 +401,13 @@ async function openWeb() {
     if (!existsSync(resolve(f))) say(2, '파일이 없어요: ' + resolve(f));
     return pathToFileURL(resolve(f)).href + (hash.length ? '#' + hash.join('#') : '');
   };
+  const sample = opt.fixture === 'workbench';
+  if (opt.fixture !== undefined && (!sample || !/(^|\/)web\/index\.html$/.test(what) || /^\w+:/.test(what)))
+    say(2, '--fixture workbench는 로컬 web/index.html을 지정하세요.');
   toUrl(what);   // 파일이 없으면 여기서 멈춤
   const plopProf = join(plopData, 'browser', 'profile');   // shot-1211(548) 비어 있으면 plop 전용 브라우저 자리(로그인 그대로)
   let busy = false; try { lstatSync(join(plopProf, 'SingletonLock')); busy = true; } catch {}
-  const prof = (!process.env.APPSHOT_FRESH && existsSync(plopProf) && !busy) ? plopProf : join(tmp, 'prof');
+  const prof = (!sample && !process.env.APPSHOT_FRESH && existsSync(plopProf) && !busy) ? plopProf : join(tmp, 'prof');
   try { rmSync(join(prof, 'DevToolsActivePort'), { force: true }); } catch {}
   const ch = spawn(chrome, ['--headless=new', '--use-mock-keychain', '--remote-debugging-port=0', '--user-data-dir=' + prof, '--no-first-run', '--no-default-browser-check',
     '--disable-extensions', '--disable-background-networking', '--mute-audio', '--hide-scrollbars', '--force-device-scale-factor=' + num('dpr', 2, 1, 4), 'about:blank'], { stdio: 'ignore' });
@@ -369,8 +423,10 @@ async function openWeb() {
   const s = new WebSocket(t.webSocketDebuggerUrl), wait = new Map(); let id = 0, loaded = () => {}, frameFn = null;
   await new Promise((ok, no) => { s.onopen = ok; s.onerror = no; });
   const cdp = (method, params = {}) => new Promise(ok => { wait.set(++id, ok); s.send(JSON.stringify({ id, method, params })); });
+  let fixture;
   s.onmessage = e => {
     const m = JSON.parse(e.data);
+    if (m.method === 'Fetch.requestPaused' && fixture) return fixture.respond(m.params);
     if (m.method === 'Page.loadEventFired') loaded();
     if (m.method === 'Runtime.exceptionThrown') { const x = m.params.exceptionDetails || {}; consoleErr.push(String((x.exception || {}).description || x.text || '').split('\n')[0].slice(0, 300)); }   // shot-1211(552)
     if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') consoleErr.push((m.params.args || []).map(v => v.value ?? v.description ?? '').join(' ').slice(0, 300));
@@ -393,9 +449,10 @@ async function openWeb() {
     if (r.result && r.result.exceptionDetails) say(3, 'js 가 실패했어요: ' + String((r.result.exceptionDetails.exception || {}).description || r.result.exceptionDetails.text).slice(0, 300));
     return r.result && r.result.result ? r.result.result.value : undefined;
   };
+  if (sample) fixture = await sampleWorkbench(cdp, resolve(home(what)));
   const nav = async u => {
     const load = new Promise(ok => { loaded = ok; });
-    const r = await cdp('Page.navigate', { url: toUrl(u) });
+    const r = await cdp('Page.navigate', { url: fixture?.url || toUrl(u) });
     if (r.error || (r.result && r.result.errorText)) say(3, '화면을 열지 못했어요: ' + (r.error ? r.error.message : r.result.errorText));
     await Promise.race([load, sleep(20000)]);
   };

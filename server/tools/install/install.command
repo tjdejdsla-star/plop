@@ -1,6 +1,6 @@
 #!/bin/bash
 # plop 설치하기 — 두 번 눌러 열면 이 Mac 에 plop 을 깔고 늘 켜 둡니다. 다시 열면 새 판으로 바꿉니다(설정·기록은 그대로).
-# 바꿀 수 있는 값(보통은 그대로): PLOP_ROOT(설치 자리) PLOP_WORK(작업 폴더) PLOP_PORT PLOP_LABEL PLOP_AGENTS PLOP_NO_OPEN=1
+# 바꿀 수 있는 값(보통은 그대로): PLOP_ROOT(설치 자리) PLOP_WORK(작업 폴더) PLOP_PORT PLOP_LABEL PLOP_AGENTS PLOP_NO_OPEN=1 PLOP_APPS(Mac 앱을 찾을 폴더, 시험용)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="$HERE/app"
@@ -75,7 +75,10 @@ msg "2/5 plop 을 $APP 에 넣었어요." "2/5 Installed plop to $APP."
 CONF="$(/usr/bin/python3 "$APP/tools/install/first_config.py" --data "$DATA" --work "$WORK" --label "$LABEL")" || stop "처음 설정을 만들지 못했어요." "Failed to create initial configuration."
 TOOLPATH="$(printf '%s' "$CONF" | /usr/bin/python3 -c 'import json,sys;print(json.load(sys.stdin)["tool_path"])')"
 ENGINES="$(printf '%s' "$CONF" | /usr/bin/python3 -c 'import json,sys;print(", ".join(json.load(sys.stdin)["engines"]))')"
-if [ -n "$ENGINES" ]; then
+MADE="$(printf '%s' "$CONF" | /usr/bin/python3 -c 'import json,sys;print("1" if json.load(sys.stdin)["made"] else "")')"
+if [ -z "$MADE" ]; then   # 다시 설치: 쓰던 설정 그대로(firstuse-1222)
+  msg "3/5 쓰던 설정을 그대로 뒀어요. 찾은 AI 도구: ${ENGINES:-없음}" "3/5 Kept your existing settings. Detected AI tools: ${ENGINES:-none}"
+elif [ -n "$ENGINES" ]; then
   msg "3/5 설정을 만들었어요. 찾은 AI 도구: $ENGINES" "3/5 Configuration ready. Detected AI tools: $ENGINES"
 else
   msg "3/5 설정을 만들었어요. 아직 찾은 AI 도구가 없어요(plop 설정 > AI 연결에서 바로 설치·로그인할 수 있어요)." "3/5 Configuration ready. No AI tools found yet (you can install or sign in from Settings > AI connection in plop)."
@@ -125,6 +128,11 @@ done
 [ -s "$DATA/port" ] || stop "plop 이 켜지지 않았어요. $LOGS/server.log 를 보여 주세요." "plop failed to start. Please check $LOGS/server.log."
 P="$(cat "$DATA/port")"
 msg "5/5 plop 을 켰어요. 이 Mac 을 다시 켜도 저절로 켜져요." "5/5 plop is running and will start automatically on login."
+# 6. 이미 쓰던 Mac 앱(plop.app)도 새 판으로. 다른 자리(PLOP_ROOT)에 깐 plop 은 응용 프로그램의 앱을 건드리지 않는다(firstuse-1222)
+if [ "$ROOT" = "$HOME/Library/Application Support/plop" ] || [ -n "${PLOP_APPS:-}" ]; then
+  TEAM="$(/usr/bin/python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("team") or "")' "$APP/release.json" 2>/dev/null || true)"
+  PLOP_KO="$IS_KO" /usr/bin/python3 "$APP/tools/install/mac_app.py" --src "$HERE/../../../plop.app" --keep "$DATA/updates" --team "$TEAM" || true
+fi
 say ""
 msg "이제 할 일" "Next steps"
 msg "  - 메인 화면이 브라우저로 열려요: http://127.0.0.1:$P" "  - Main app opens in your browser: http://127.0.0.1:$P"

@@ -271,8 +271,11 @@ def install(srv):
             try:
                 st = direct_google.status()
                 rows = st["accounts"] if local else [  # Mac 밖에서는 주소·uid 없이 별칭과 기능만
-                    {"label": a["label"], "services": a["services"], "default": a["default"]} for a in st["accounts"]]
-                out["google"] = {"registered": st["registered"], "accounts": rows, "pending": st["pending"], "local": local}
+                    {k: a[k] for k in ("label", "services", "default", "stale")} for a in st["accounts"]]
+                out["google"] = {"registered": st["registered"], "accounts": rows, "pending": st["pending"], "local": local,
+                                 "last": st["last"] if local or not st["last"] else {"state": st["last"]["state"]}}
+                if local:   # 안내 글에는 주소가 들어갈 수 있어 Mac 밖으로 내보내지 않는다.
+                    out["google"]["message"] = st["message"]
             except direct_google.Problem as e:
                 out["google"] = {"registered": False, "accounts": [], "error": str(e), "local": local}
         return out

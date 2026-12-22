@@ -44,13 +44,41 @@ def run():
             (root/"release.json").write_text(json.dumps({"repo": repo, "version": version}))
         def fetch(_):
             return [{"tag_name":tag, "prerelease":True, "assets":[{"name":url.rsplit("/",1)[1], "browser_download_url": url}]}]
-        mark(base)
+        mark(base + "-preview.6")
         s = Store(seed=True)
         updates.set_prefs(s, {"channel": "beta"})
         assert updates.check(s, force=True, fetch=fetch)["can"]
         assert s["selfupdate:last"]["url"] == url
         mark(full)
         assert updates.current() == full
+        assert not updates.check(s, force=True, fetch=fetch)["can"]
+        def item(version):
+            name = "plop-" + version + ".dmg"
+            return {"tag_name": "v" + version, "prerelease": True, "assets": [{
+                "name": name, "state": "uploaded", "digest": "sha256:" + "a" * 64,
+                "browser_download_url": f"https://github.com/{repo}/releases/download/v{version}/{name}"}]}
+
+        def old(n):
+            return base + "-preview." + str(n)
+
+        rows = [item(old(n)) for n in (9, 8, 7, 10, 6)]
+        broken = item(old(11))
+        broken["assets"][0]["state"] = "open"
+        rows.extend([dict(item(old(13)), draft=True), broken, None, {"tag_name": "v3.0.0"},
+                     dict(item("9.0.0"), assets=[None]), dict(item(old(12)), assets=item(old(4))["assets"]),
+                     item("iphone-9.0.0"), item("1.17.0-preview.12/invalid"), item("2.0.0+unknown")])
+        for order in (rows, rows[::-1]):
+            mark(old(9))
+            result = updates.check(s, force=True, fetch=lambda _: order)
+            assert result["can"] and result["latest"] == old(10), result
+            assert s["selfupdate:last"]["url"] == item(old(10))["assets"][0]["browser_download_url"]
+            assert s["selfupdate:last"]["digest"] == "sha256:" + "a" * 64
+            mark(old(10))
+            assert not updates.check(s, force=True, fetch=lambda _: order)["can"]
+            assert updates.check(s, force=True, fetch=lambda _: order+[item("1.17.1-preview.1")])["can"]
+        assert updates._mac_release([]) == {} and updates._mac_release([broken]) == {}
+        print("PASS Preview 10 outranks 9 in shuffled lists, drafts and unfinished releases ignored")
+        mark(base)   # a final release is newer than its own previews
         assert not updates.check(s, force=True, fetch=fetch)["can"]
         mark("1.16.0-preview.42")
         assert updates.current() == base

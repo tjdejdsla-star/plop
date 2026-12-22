@@ -10,7 +10,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
+import sys
 import config
 
 from .cli import CliEngine, CliRun
@@ -23,6 +25,17 @@ def _auto_model(b):
         return detect.codex_model(b)
     except Exception:
         return None
+
+
+def _gate_args(req):
+    """샌드박스 없이 도는 일의 명령을 돌리기 전에 plop 에 묻는다(approve.py --hook). 훅이 못 뜨면 Codex 가 그냥 돌리므로 끝난 값 2 로 막는다.
+    켜 둔 셸에 글자를 넣는 것(write_stdin)에는 훅이 걸리지 않아, 글자를 받는 터미널(unified_exec_tty)은 끈다."""
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    run = "HUB_URL=%s HUB_JOB_ID=%s %s %s --hook || { echo plop hook failed >&2; exit 2; }" % (
+        shlex.quote(str(req.hub_url or "")), shlex.quote(str(req.job_id or "")),
+        shlex.quote(sys.executable or "python3"), shlex.quote(os.path.join(here, "approve.py")))
+    return ["--dangerously-bypass-hook-trust", "--enable", "hooks", "--disable", "unified_exec_tty", "-c",   # 설정이나 폴더가 훅을 꺼 두었어도 켠다
+            'hooks.PreToolUse=[{matcher="^Bash$",hooks=[{type="command",command=%s,timeout=86400}]}]' % json.dumps(run, ensure_ascii=False)]
 
 
 # macallow-1211: 사용자 Codex 설정의 컴퓨터 사용·화면 기록(chronicle)·브라우저·플러그인·끝날 때 알림(notify)이 plop 일마다 함께 떠서
@@ -38,6 +51,8 @@ def _super(req):
 
 
 LEAN_FEATURES = ("chronicle", "computer_use", "browser_use", "plugins")
+# 켜고 끄는 값만 넘기면 설정에 node_repl 이 없는 사람은 Codex 가 "invalid transport" 로 시작하지 못한다. 실행할 것도 함께 적는다(꺼 두므로 돌지 않는다).
+_NO_REPL = ["-c", 'mcp_servers.node_repl.command="false"', "-c", "mcp_servers.node_repl.enabled=false"]
 
 
 _CUA = "unified-computer-use@openai-bundled"
@@ -126,7 +141,7 @@ def _screen_args(binary, env, cwd):
     enabled = _enabled_plugins(binary, env, cwd)
     if not {_CUA, "computer-use@openai-bundled"} <= enabled:
         return []
-    return ["--disable", "chronicle", "-c", "notify=[]", "-c", "mcp_servers.node_repl.enabled=false",
+    return ["--disable", "chronicle", "-c", "notify=[]"] + _NO_REPL + [
             "-c", _disable_plugins(enabled - _SCREEN_PLUGINS)]
 
 
@@ -136,7 +151,7 @@ def lean_args(conf):
     out = []
     for f in LEAN_FEATURES:
         out += ["--disable", f]
-    return out + ["-c", "notify=[]", "-c", "mcp_servers.node_repl.enabled=false"]
+    return out + ["-c", "notify=[]"] + _NO_REPL
 
 
 _TRANSFER_PLUGINS = {"mail": "gmail@openai-curated-remote", "drive": "google-drive@openai-curated-remote"}
@@ -158,7 +173,7 @@ def _transfer_args(req, binary, env, hit):
     if plugin not in enabled:
         return []
     args = ["--disable", "chronicle", "--disable", "computer_use", "--disable", "browser_use",
-            "-c", "notify=[]", "-c", "mcp_servers.node_repl.enabled=false", "-c", _disable_plugins(enabled - {plugin})]
+            "-c", "notify=[]"] + _NO_REPL + ["-c", _disable_plugins(enabled - {plugin})]
     if mode == "ask":
         args += ["-c", 'apps._default.default_tools_approval_mode="prompt"']
     return args
@@ -266,10 +281,12 @@ class Codex(CliEngine):
         cmd = [self.bin(), "exec"]
         if req.resume:
             cmd += ["resume", req.resume]
+        gate = []
         box = "workspace-write" if req.tools == "full" else "read-only"
         if req.tools == "full" and _super(req):   # macallow-1211-super 샌드박스 없이: 폴더 밖 쓰기·인터넷(git push)
             box = "danger-full-access"
-        cmd += ["--json", "--skip-git-repo-check"]
+            gate = _gate_args(req)
+        cmd += ["--json", "--skip-git-repo-check"] + gate
         # macallow-1211: `exec resume` 은 -s 를 받지 않아 이어 쓰기가 늘 실패했다(codex 0.166). 같은 뜻의 설정 값으로 넘긴다.
         cmd += ["-c", 'sandbox_mode="%s"' % box] if req.resume else ["-s", box]
         model = req.model or self.conf.get("model") or (None if self.conf.get("profile") else _auto_model(self.bin()))
@@ -327,7 +344,7 @@ class Codex(CliEngine):
         else:
             cmd += lean_args(self.conf)
             if self.conf.get("lean") is False:
-                cmd += ["--disable", "computer_use", "--disable", "browser_use", "-c", "mcp_servers.node_repl.enabled=false",
+                cmd += ["--disable", "computer_use", "--disable", "browser_use"] + _NO_REPL + [
                         "-c", _disable_plugins(_SCREEN_PLUGINS)]
         cmd += ["-"]  # 글은 표준 입력으로
         run = _MailRun if req.mail_watch else CliRun

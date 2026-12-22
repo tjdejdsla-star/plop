@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import http.client
+import io
 import json
 import os
 import sys
@@ -9,6 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 import urllib.parse as url
 from contextlib import ExitStack, contextmanager, nullcontext
 from email import policy
@@ -71,7 +73,7 @@ class Base(unittest.TestCase):
 
 class OAuth(Base):
     def start(self):
-        u = g.begin(DOC, ['drive', 'mail'])
+        u = g.begin(DOC, ['drive', 'mail'])['url']
         self.assertNotIn('fixture-secret', u)
         self.assertEqual(url.urlsplit(u).hostname, 'accounts.google.com')
         q = url.parse_qs(url.urlsplit(u).query)
@@ -83,8 +85,6 @@ class OAuth(Base):
 
     def test_loopback_state_host_exchange_refresh_and_revoke(self):
         q = self.start()
-        with self.assertRaises(g.Problem):
-            g.begin(DOC, ['mail'])
         self.assertEqual(callback(dict(q, state=['bogus']))[0], 400)
         self.assertEqual(callback(dict(q, state=q['state'] * 2))[0], 400)
         self.assertEqual(callback(q, 'example.invalid')[0], 400)
@@ -132,7 +132,7 @@ class OAuth(Base):
         for scopes in ([], ['openid'], ['drive', {}], 'mail'):
             with self.assertRaises(g.Problem):
                 g.begin(DOC, scopes)
-        for scope in ([g.SCOPE['mail']], list(g.SCOPE.values())):
+        for scope in ([], list(g.SCOPE.values())):   # nothing allowed / no refresh token
             self.request.side_effect = [{'access_token': 'synthetic-access', 'scope': ' '.join(scope)}]
             self.assertEqual(callback(self.start())[0], 400)
             self.assertFalse(g.status()['connected'])
@@ -147,7 +147,7 @@ class OAuth(Base):
         self.assertFalse(g.ready('mail','out'))
         with self.assertRaises(g.Problem):
             g.register(DOC)
-        self.assertTrue(g.begin(None,['mail']).startswith(g.AUTH))
+        self.assertTrue(g.begin(None,['mail'])['url'].startswith(g.AUTH))
         with self.assertRaises(g.Problem):
             g.forget()
         g.cancel()
@@ -411,7 +411,7 @@ SECOND = 'second@example.invalid'
 class MultiAccount(Base):
     """Several Google accounts: migrate, add, pick per job, default, rename, disconnect one."""
     def connect(self, uid, email, services, label='', want=200):
-        u = g.begin(None if g.status()['registered'] or g.status()['accounts'] else DOC, services, label)
+        u = g.begin(None if g.status()['registered'] or g.status()['accounts'] else DOC, services, label)['url']
         q = url.parse_qs(url.urlsplit(u).query)
         self.request.side_effect = [
             {'access_token': 'synthetic-access', 'scope': ' '.join(g.SCOPE[k] for k in services), 'refresh_token': 'refresh-' + uid},
@@ -500,10 +500,150 @@ class MultiAccount(Base):
             self.assertTrue(d._told(store, 7, job, 'drive', SECOND, {}, '학교'))
 
 
+class SignIn(Base):
+    """Retry, partial consent, repeated account, expiry and revoked access. Logs and replies carry no secrets."""
+    def setUp(self):
+        super().setUp()
+        g._last = None
+        g._stale.clear()
+        self.err = self.stack.enter_context(patch('sys.stderr', new_callable=io.StringIO))
+        self.seen = []
+
+    def begin(self, services=('mail', 'drive')):
+        out = g.begin(None if g.status()['accounts'] else DOC, list(services))
+        q = url.parse_qs(url.urlsplit(out['url']).query)
+        self.assertNotIn(out['id'], out['url'])
+        self.assertEqual(g.status()['last'], {'id': out['id'], 'state': 'waiting', 'message': g.status()['message']})
+        self.seen += [q['state'][0], g._pending['verifier']]
+        return out['id'], dict(state=q['state'], redirect_uri=q['redirect_uri'], code=['fixture-code'])
+
+    def google(self, *allowed, uid='1', email=ACCOUNT):
+        self.request.side_effect = [
+            {'access_token': 'fixture-access', 'scope': ' '.join(g.SCOPE[k] for k in allowed), 'refresh_token': 'fixture-refresh'},
+            {'id': uid, 'email': email, 'verified_email': True}]
+
+    def ends(self, mine, state, text):
+        last = g.status()['last']
+        self.assertEqual((last['id'], last['state']), (mine, state))
+        self.assertIn(text, last['message'])
+        self.assertFalse(g.status()['pending'])
+        self.quiet(json.dumps(g.status()))
+
+    def quiet(self, text):
+        for secret in ['fixture-', ACCOUNT.split('@')[0]] + self.seen:
+            self.assertNotIn(secret, self.err.getvalue())
+        for secret in ['fixture-'] + self.seen:
+            self.assertNotIn(secret, text)
+
+    def test_new_attempt_replaces_waiting_one(self):
+        old, q1 = self.begin()
+        flow = g._pending
+        mine, q2 = self.begin()
+        self.assertNotEqual(old, mine)
+        self.assertTrue(flow['closed'].is_set())
+        try:
+            self.assertEqual(callback(q1)[0], 410)
+        except OSError:
+            pass   # the old listener has already gone
+        self.request.assert_not_called()
+        self.assertEqual(g.status()['last'], {'id': mine, 'state': 'waiting', 'message': g.status()['message']})
+        self.google('mail', 'drive')
+        self.assertEqual(callback(q2)[0], 200)
+        self.ends(mine, 'done', '연결했어요')
+
+    def test_replaced_attempt_in_exchange_is_not_saved(self):
+        entered, release, out = threading.Event(), threading.Event(), []
+        old, q1 = self.begin()
+        def slow(endpoint, *args, **kwargs):
+            if endpoint == g.TOKEN:
+                entered.set()
+                release.wait(4)
+                return {'access_token': 'fixture-access', 'scope': g.SCOPE['mail'], 'refresh_token': 'fixture-refresh'}
+            return {'id': '1', 'email': ACCOUNT, 'verified_email': True}
+        self.request.side_effect = slow
+        t = threading.Thread(target=lambda: out.append(callback(q1)))
+        t.start()
+        self.assertTrue(entered.wait(2))
+        mine, _ = self.begin()
+        release.set()
+        t.join(4)
+        self.assertEqual(out[0][0], 400)
+        self.assertEqual(g.status()['accounts'], [])
+        self.assertEqual((g.status()['last']['id'], g.status()['last']['state']), (mine, 'waiting'))
+        self.assertTrue(g.status()['pending'])
+
+    def test_partial_consent_keeps_what_was_allowed(self):
+        for allowed, text in (('mail', '메일만'), ('drive', 'Drive만')):
+            mine, q = self.begin()
+            self.google(allowed)
+            self.assertEqual(callback(q)[0], 200)
+            self.ends(mine, 'partial', text)
+            self.assertEqual([a['services'] for a in g.status()['accounts']], [[allowed]])   # also when linked again
+
+    def test_no_service_allowed_fails(self):
+        for services, text in ((('mail', 'drive'), 'Gmail·Drive 항목'), (('drive',), '에서 Drive 항목')):
+            mine, q = self.begin(services)
+            self.google()
+            self.assertEqual(callback(q)[0], 400)
+            self.ends(mine, 'failed', text)
+        self.assertEqual(g.status()['accounts'], [])
+
+    def test_same_account_again(self):
+        for state, text in (('done', '연결했어요'), ('again', '이미 연결된 계정')):
+            mine, q = self.begin()
+            self.google('mail', 'drive')
+            self.assertEqual(callback(q)[0], 200)
+            self.ends(mine, state, text)
+        self.assertEqual(len(g.status()['accounts']), 1)
+        self.assertIn('[hub] google again %s***\n' % ACCOUNT[:2], self.err.getvalue())
+
+    def test_cancel_error_and_expiry(self):
+        mine, q = self.begin()
+        callback(dict(q, error='access_denied'))
+        self.ends(mine, 'cancelled', '취소')
+        mine, q = self.begin()
+        callback(dict(q, error='server_error'))
+        self.ends(mine, 'failed', '마치지 못했어요')
+        self.assertIn('google failed server_error\n', self.err.getvalue())
+        mine, q = self.begin()
+        callback(dict(q, error='fixture-<b>\nx'))   # arbitrary text never reaches the log
+        self.ends(mine, 'failed', '마치지 못했어요')
+        mine, _ = self.begin()
+        g.cancel()
+        self.ends(mine, 'cancelled', '취소')
+        with patch.object(g, 'TIMEOUT', .1):
+            mine, _ = self.begin()
+            end = time.monotonic() + 2
+            while g._pending and time.monotonic() < end:
+                time.sleep(.03)
+        self.ends(mine, 'expired', '시간이 지났어요')
+        self.assertIn('google expired\n', self.err.getvalue())
+
+    def test_revoked_access_is_stale_until_linked_again(self):
+        keybox._store_put(g.KEY, json.dumps(fake))
+        grant = g.identity('mail')[0]
+        for body, stale in ((b'{"error":"invalid_client","error_description":"fixture-x"}', False), (b'not json', False),
+                            (b'{"error":"invalid_grant","error_description":"fixture-x"}', True)):
+            refused = urllib.error.HTTPError(g.TOKEN, 400, 'x', {}, io.BytesIO(body))
+            with patch.object(g, '_request', ORIGINAL_REQUEST), patch('urllib.request.build_opener') as opener:
+                opener.return_value.open.side_effect = refused
+                with self.assertRaisesRegex(g.Problem, '다시 연결'):
+                    g._access_for('mail', grant)
+            self.assertEqual([a['stale'] for a in g.status()['accounts']], [stale])
+        self.quiet(json.dumps(g.status()))
+        mine, q = self.begin()
+        self.google('mail', 'drive')
+        callback(q)
+        self.ends(mine, 'done', '다시 연결했어요')
+        self.assertEqual([a['stale'] for a in g.status()['accounts']], [False])
+
+
 class Listing(Base):
     def test_accounts_listing_hides_addresses_off_mac(self):
         import aiaccounts
         keybox._store_put(g.KEY, json.dumps(fake))
+        last = {'id': 'attempt', 'state': 'done', 'message': ACCOUNT}
+        self.stack.enter_context(patch.multiple(g, _last=last, _notice=ACCOUNT))
         srv = SimpleNamespace(Bad=type('Bad', (Exception,), {'__init__': lambda self, c, m: Exception.__init__(self, m)}), ROUTES=[])
         aiaccounts.install(srv)
         route = next(fn for pat, method, fn in srv.ROUTES if pat == r"/engines/accounts" and method == 'GET')
@@ -518,10 +658,14 @@ class Listing(Base):
             proxied = route(h('plop.example.invalid'), {'provider': ['all']})['google']
         self.assertEqual(near['accounts'][0]['email'], ACCOUNT)
         self.assertTrue(near['local'])
+        self.assertEqual((near['last'], near['message'], near['accounts'][0]['stale']), (last, ACCOUNT, False))
         for out in (far, proxied):
             self.assertFalse(out['local'])
             self.assertNotIn(ACCOUNT, json.dumps(out))
             self.assertNotIn('uid', out['accounts'][0])
+            self.assertIs(out['accounts'][0]['stale'], False)
+            self.assertEqual(out['last'], {'state': 'done'})
+            self.assertNotIn('message', out)
 
 
 ORIGINAL_ACCESS = g._access_for
