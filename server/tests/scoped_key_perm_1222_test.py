@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""좁은 키로 온 부탁은 권한 단계와 폴더를 고르지 못하고, 앱과 주인 키로 온 부탁은 그대로인지. AI 는 부르지 않는다."""
+import http.client, json, os, socket, subprocess, sys, tempfile, time
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA = tempfile.mkdtemp()
+with socket.socket() as s:
+    s.bind(("127.0.0.1", 0))
+    PORT = s.getsockname()[1]
+with open(os.path.join(DATA, "shortcut.key"), "w") as f:
+    f.write("owner-test-key")
+env = dict(os.environ, HUB_DATA=DATA, HUB_PORT=str(PORT), HUB_PARALLEL="0", HUB_MACASK="0")
+env.pop("PLOP_INSIDE", None)
+srv = subprocess.Popen([sys.executable, os.path.join(HERE, "server.py")], cwd=HERE, env=env,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=30)   # 앱처럼 한 연결로 이어 보낸다
+
+
+def call(path, body, key=None):
+    conn.request("POST", path, json.dumps(body), {"Content-Type": "application/json", **({"X-Hub-Key": key} if key else {})})
+    r = conn.getresponse()
+    return r.status, json.loads(r.read() or b"{}")
+
+
+def send(n, key=None, **more):
+    return call("/capture", {"text": "보고서 파일 정리해 줘 %s" % n, "mode": "task", **more}, key)
+
+
+try:
+    for _ in range(100):
+        try:
+            assert call("/worker", {"action": "pause"})[0] == 200
+            break
+        except OSError:
+            conn.close()
+            time.sleep(0.2)
+    assert call("/permissions", {"level": "basic"})[0] == 200
+    key = call("/keys/scoped", {"name": "outer", "scope": ["capture"]})[1]["key"]
+
+    code, out = send("하나", perm="super")
+    assert code == 200 and out["perm"]["level"] == "super", out          # 앱에서 고른 단계
+    code, out = send("둘", key, perm="super")
+    assert code == 200 and out["parts"] and "perm" not in out, out       # 좁은 키: 일은 받고 단계는 버림
+    assert send("셋", key, folder="x")[0] == 403
+    code, out = send("넷", perm="auto")
+    assert code == 200 and out["perm"]["level"] == "auto", out           # 같은 연결의 다음 요청은 앱 그대로
+    code, out = send("다섯", "owner-test-key", perm="read", **{"from": "shortcut"})
+    assert code == 200 and out["perm"]["level"] == "read", out
+    assert send("여섯", "plp_wrong")[0] == 401
+finally:
+    srv.terminate()
+print("통과  좁은 키는 권한 단계와 폴더를 못 고르고, 앱과 주인 키는 그대로")

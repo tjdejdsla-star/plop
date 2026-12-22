@@ -1161,7 +1161,7 @@ class H(BaseHTTPRequestHandler):
         def capture_once():
             choice = None
             requested = request_scope.permission(d, Bad)
-            agent = _from_job(self) if src == "hub" or requested or "folder" in d else False
+            agent = getattr(self, "scoped_key", False) or (_from_job(self) if src == "hub" or requested or "folder" in d else False)
             if agent and "folder" in d:
                 raise Bad(403, "폴더는 plop 화면에서 직접 선택해 주세요.")
             if agent:
