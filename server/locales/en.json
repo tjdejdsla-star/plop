@@ -7176,6 +7176,22 @@
   "파일 편집과 일반 설치는 바로 해요. 원본 삭제, 인증 정보, 결제, 외부 전송, 운영 서버, Mac 권한은 물어봐요.": "Edits files and installs everyday tools right away. Asks before deleting originals, using credentials, paying, sending anything out, changing live servers, or changing Mac permissions.",
   "계정 상태": "Account status",
   "다시 확인": "Check again",
-  "볼 요청을 골라 주세요": "Choose a request to view"
+  "볼 요청을 골라 주세요": "Choose a request to view",
+  "폴더 찾기": "Find a folder",
+  "plop 저장 위치": "Where plop saves",
+  "폴더 없이": "Without a folder",
+  "기억한 폴더 지우기": "Forget this folder",
+  "선택한 폴더 기억": "Remember this folder",
+  "Mac 폴더 접근 권한 필요": "Mac folder access needed",
+  "기억했어요": "Remembered",
+  "{1}에 요청": "Ask {1}",
+  "권한 · {1}": "Permission · {1}",
+  "AI · {1}": "AI · {1}",
+  "같은 프로젝트의 스레드": "Threads in this project",
+  "보낼 프로젝트": "Send to project",
+  "공통 요청": "Request for all",
+  "Mac 폴더 검색": "Search Mac folders",
+  "프로젝트 모두 접기": "Collapse all projects",
+  "프로젝트 모두 펼치기": "Expand all projects"
  }
 }

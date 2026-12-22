@@ -7,7 +7,7 @@
 """
 from __future__ import annotations
 import oops  # c1-1210
-import base64, binascii, copy, hmac, html, json, os, queue, re, socket, subprocess, sys, threading, time, unicodedata
+import base64, binascii, copy, gzip, hashlib, hmac, html, json, os, queue, re, socket, subprocess, sys, threading, time, unicodedata
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
@@ -639,8 +639,14 @@ class H(BaseHTTPRequestHandler):
     # ---- 공통
     def send_json(self, obj, code=200):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        packed = len(body) > 4000 and self.via_tunnel() and "gzip" in (self.headers.get("Accept-Encoding") or "")
+        if packed:   # 집 인터넷의 올리는 길이 좁다. 같은 Mac 안에서는 줄이지 않는다
+            body = gzip.compress(body, 5)
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        if packed:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Hub-Api", "1")
@@ -807,22 +813,47 @@ class H(BaseHTTPRequestHandler):
         self._with_body("DELETE")
 
     # ---- 화면
+    _INDEX = {}
+
     def r_index(self, qs):
+        """화면 파일. 받아 둔 것과 같으면 304, 다르면 줄여서 한 번만 보낸다."""
         p = os.path.join(HERE, "web", "index.html")
         try:
-            with open(p, "rb") as f:
-                html = f.read()
+            st = os.stat(p)
+            key = (st.st_mtime_ns, st.st_size)
         except OSError:
-            html = "<meta charset=utf-8><title>plop</title><p>화면 파일이 아직 없어요. hub/web/index.html 에 넣어 주세요.</p>".encode("utf-8")
-        tag = b'<script>window.HUB_API=""</script>'
-        m = re.search(br"<head[^>]*>", html[:4096], re.I)  # 온전한 문서면 <head> 바로 뒤에, 아니면 맨 앞에
-        body = (html[:m.end()] + tag + html[m.end():]) if m else (tag + b"\n" + html)
-        self.send_response(200)
+            key = None
+        kept = self._INDEX.get(p)
+        if key is None or not kept or kept[0] != key:
+            try:
+                with open(p, "rb") as f:
+                    html = f.read()
+            except OSError:
+                key, html = None, "<meta charset=utf-8><title>plop</title><p>화면 파일이 아직 없어요. hub/web/index.html 에 넣어 주세요.</p>".encode("utf-8")
+            tag = b'<script>window.HUB_API=""</script>'
+            m = re.search(br"<head[^>]*>", html[:4096], re.I)  # 온전한 문서면 <head> 바로 뒤에, 아니면 맨 앞에
+            body = (html[:m.end()] + tag + html[m.end():]) if m else (tag + b"\n" + html)
+            kept = (key, '"%s"' % hashlib.sha256(body).hexdigest()[:16], body, gzip.compress(body, 6))
+            if key:
+                self._INDEX[p] = kept
+        _, etag, body, small = kept
+        same = etag in [x.strip().removeprefix("W/") for x in (self.headers.get("If-None-Match") or "").split(",")]
+        packed = "gzip" in (self.headers.get("Accept-Encoding") or "")
+        self.send_response(304 if same else 200)
+        self.send_header("ETag", etag)
+        self.send_header("Cache-Control", "no-cache")   # 둬도 되지만 쓰기 전에 늘 물어본다
+        self.send_header("Vary", "Accept-Encoding")
+        if same:
+            self.end_headers()
+            return
+        body = small if packed else body
         self.send_header("Content-Type", "text/html; charset=utf-8")
+        if packed:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(body)
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
     FONT_TYPES = {
         ".woff2": "font/woff2",

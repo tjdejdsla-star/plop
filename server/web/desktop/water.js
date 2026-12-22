@@ -1,5 +1,5 @@
-// A small independent surface for the original plop glass shader. Follow the
-// pointer with a damped spring, and stop the render loop out of view.
+// A small still surface for the original plop glass shader. It is drawn once,
+// and again only when the theme changes.
 let wakeGlass=()=>{};
 function glass(){
  const cv=q('#glass'), base=q('.water'), g=cv.getContext('webgl',{alpha:true,antialias:false,premultipliedAlpha:true});
@@ -22,37 +22,17 @@ function glass(){
  const side=132,res=Math.min(2,Math.max(1,devicePixelRatio));
  cv.width=cv.height=Math.round(side*res);g.viewport(0,0,cv.width,cv.height);
  f('uRes',side,side);f('uDpr',cv.width/side);f('uK',15);g.uniform1i(loc('uN'),1);
- let x=0,y=0,tx=0,ty=0,vx=0,vy=0,press=0,down=0,last=-1,frameID=0,ripple=-10;
- function draw(now){
-  frameID=0;if(!X.on||doc.hidden||!base.offsetWidth)return;
-  const motion=!reduce.matches, dt=clamp(.001,(now-last)/1000,.04);
-  if(motion&&dt<(Math.hypot(tx-x,ty-y)>.02||now-ripple<1100?.012:.032)){
-    frameID=requestAnimationFrame(draw);return
-  }
-  last=now;
-  const t=motion?now/1000:0, tau=(now-ripple)/1000;
-  vx+=(170*(tx-x)-18*vx)*dt;vy+=(170*(ty-y)-18*vy)*dt;
-  x+=vx*dt;y+=vy*dt;press+=(down-press)*dt*13;
-  const night=node.dataset.theme==='dark',p=night?16/255:247/255,i=night?.96:.04;
+ let drawn='';
+ wakeGlass=()=>{
+  const key=node.dataset.theme||'light';if(!X.on||doc.hidden||!base.offsetWidth||drawn===key)return;
+  drawn=key;
+  const night=key==='dark',p=night?16/255:247/255,i=night?.96:.04,c=side*.5;
   f('uInk',i,i,i);f('uPaper',p,p,p);f('uDark',+night);
-  f('uT',t);f('uSw',Math.cos(t*.64),Math.sin(t*.64),motion?.015*Math.sin(t*2):0);
-  const cx=side*.5+(motion?x*5:0),cy=side*.48+(motion?y*5+1.8*Math.sin(t*2.1):0);
-  f('uB[0]',cx,cy,1,46);
-  f('uV[0]',motion?vx*.006:0,motion?vy*.006:0,motion?.022:0);
-  f('uPress',motion?press*.22:0);f('uTouch',cx+tx*27,cy+ty*27,-66+press*13,23);
-  f('uRip',cx+tx*22,cy+ty*22,tau,motion&&tau>=0&&tau<1.3?.22*Math.exp(-tau*3):0);
+  f('uT',0);f('uSw',1,0,0);f('uB[0]',c,side*.48,1,46);f('uV[0]',0,0,0);
+  f('uPress',0);f('uTouch',c,c,-66,23);f('uRip',c,c,9,0);
   g.clear(g.COLOR_BUFFER_BIT);g.drawArrays(g.TRIANGLES,0,3);
-  base.classList.add('painted');if(motion)frameID=requestAnimationFrame(draw)
- }
- wakeGlass=()=>{if(!frameID)frameID=requestAnimationFrame(draw)};
- base.addEventListener('pointermove',e=>{
-  const b=base.getBoundingClientRect();
-  tx=clamp(-1,2*(e.clientX-b.left)/b.width-1,1);ty=clamp(-1,2*(e.clientY-b.top)/b.height-1,1)
- });
- base.addEventListener('pointerleave',()=>{tx=ty=down=0});
- base.addEventListener('pointerdown',()=>{down=1});
- base.addEventListener('pointerup',()=>{down=0;ripple=performance.now()});
- cv.addEventListener('webglcontextlost',()=>{cancelAnimationFrame(frameID);base.classList.remove('painted');wakeGlass=()=>{}});
- reduce.addEventListener('change',wakeGlass);
+  base.classList.add('painted')
+ };
+ cv.addEventListener('webglcontextlost',()=>{base.classList.remove('painted');wakeGlass=()=>{}});
  wakeGlass()
 }

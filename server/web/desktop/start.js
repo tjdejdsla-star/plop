@@ -49,27 +49,40 @@ function schedule(ms=320){
  if(paintTimer)return;
  paintTimer=setTimeout(()=>{paintTimer=0;refresh()},ms)
 }
+/* 지난번 목록을 이 기기에 두었다가, 다음에 열 때 Mac 의 답을 기다리지 않고 먼저 그린다 */
+const usable=d=>d?.version===1&&Array.isArray(d.items)&&Array.isArray(d.projects)&&!!d.assignmentLimit;
+let keptAt=0;
+function keep(data){
+ if(Date.now()-keptAt<20000)return;
+ keptAt=Date.now();const text=JSON.stringify(data);
+ if(text.length<600000)write('index',{at:keptAt,data})
+}
+function begin(){
+ if(!node)mountStudio();
+ X.on=true;root.removeAttribute('data-studio-wait');root.setAttribute('data-studio','');host.dataset.studio='';node.hidden=false;syncTheme();layout();
+ const prev=read('route',{}),t=prev?.id&&item(prev.id);
+ const first=projectExists(prev?.p)?prev.p:(prev?.p===''?'':names()[0]||'');
+ X.tabs=asList(read('tabs',[])).filter(item);
+ X.last={p:t?.project||first,id:t?.id||0};
+ const back=X.back;X.back=null;   // 창을 줄였다 넓히면 보던 자리로
+ if(back?.id&&item(back.id))visit(item(back.id).project,back.id);else if(back?.p&&projectExists(back.p))visit(back.p);else visit('')
+}
+function beginKept(){
+ const kept=X.index?null:read('index',null);
+ if(!kept||!usable(kept.data)||Date.now()-kept.at>7*864e5)return;
+ X.index=kept.data;X.waiting=true;begin()
+}
 async function refresh(force=false){
  if(!eligible())return;
  if(X.syncing){X.again=true;await X.syncing;return X.syncing||undefined}
  async function load(){
-  const ctrl=new AbortController(),tid=setTimeout(()=>ctrl.abort(),13000);
+  const ctrl=new AbortController(),tid=setTimeout(()=>ctrl.abort(),30000);
   try{
    const data=await jget('/desktop',ctrl.signal);
-   if(data?.version!==1||!Array.isArray(data.items)||!Array.isArray(data.projects)||!data.assignmentLimit)throw Error('desktop');
+   if(!usable(data))throw Error('desktop');
    if(!eligible())return;
-   const prior=X.index,back=X.offline;X.offline=false;X.index=data;
-   if(!node)mountStudio();
-   if(!X.on){
-    X.on=true;root.setAttribute('data-studio','');host.dataset.studio='';node.hidden=false;syncTheme();layout();
-    const prev=read('route',{}),t=prev?.id&&item(prev.id);
-    const first=projectExists(prev?.p)?prev.p:(prev?.p===''?'':names()[0]||'');
-    X.tabs=asList(read('tabs',[])).filter(item);
-    X.last={p:t?.project||first,id:t?.id||0};
-    const back=X.back;X.back=null;   // 창을 줄였다 넓히면 보던 자리로
-    if(back?.id&&item(back.id))visit(item(back.id).project,back.id);else if(back?.p&&projectExists(back.p))visit(back.p);else visit('');
-    return
-   }
+   const prior=X.index,back=X.offline||X.waiting;X.offline=X.waiting=false;X.index=data;keep(data);
+   if(!X.on){begin();return}
    const changed=force||JSON.stringify(data)!==JSON.stringify(prior);
    if(X.thread&&!item(X.thread)||X.project&&!projectExists(X.project)||X.thread&&item(X.thread)?.project!==X.project){
     if(X.tool){if(!X.pending.size&&!X.popup){X.thread=0;X.job=0;showTool(X.tool,null,'pop',X.of)}return}
@@ -82,7 +95,9 @@ async function refresh(force=false){
    if((changed||back||!X.loading)&&!X.aux)await readConversation();
    if(seesPanel()&&X.job&&(changed||back)&&!X.aux&&X.tab!=='terminal'&&X.tab!=='files')await loadPanel(true)
   }catch(e){
-   if(X.on){X.offline=true;sidebar()}
+   root.removeAttribute('data-studio-wait');
+   if(X.on){X.offline=true;X.waiting=false;sidebar()}
+   if(/^40[13]$/.test(e.message))write('index',null);
    if(e.name!=='AbortError'&&!/^\d+$|desktop|fetch|load failed/i.test(e.message))console.warn('plop desktop',e)
   }finally{clearTimeout(tid)}
  }
@@ -94,6 +109,7 @@ async function refresh(force=false){
 function activate(){
  clearInterval(liveFeedTimer);
  if(!eligible()){
+  root.removeAttribute('data-studio-wait');
   if(X.on){
    rememberPosition();X.back={p:X.project,id:X.thread};X.on=false;dismiss(false);node.hidden=true;cancelTerm();contentRequest?.abort();inspectorRequest?.abort();
    leaveAux();delete host.dataset.studio;root.removeAttribute('data-studio');syncTheme();
@@ -101,6 +117,8 @@ function activate(){
   }
   return
  }
+ if(!X.on)beginKept();
+ root.toggleAttribute('data-studio-wait',!X.on&&!X.index);   // 처음 여는 기기에서 좁은 화면용 그림이 잠깐 비치지 않게
  refresh();
  liveFeedTimer=setInterval(()=>{
   if(doc.hidden)return;

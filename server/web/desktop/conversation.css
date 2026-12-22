@@ -16,7 +16,6 @@
 #log{height:100%;overflow:auto;overscroll-behavior:contain;overflow-anchor:none}
 #messages,#dock{width:100%;max-width:910px;margin-inline:auto;padding-inline:var(--gutter)}
 #messages{padding-top:clamp(20px,3.2vh,32px);padding-bottom:22px}
-#messages.enter,.library-list{animation:arrive .25s var(--curve)}
 .chathead{align-items:flex-start;gap:15px;margin-bottom:25px}
 .chathead .text{margin-right:-6px}
 .headline{gap:13px}
@@ -143,15 +142,25 @@
 .question b{font-size:15px;font-weight:560;flex:1 1 175px;overflow-wrap:anywhere;line-height:1.55}
 .answers{flex-wrap:wrap;gap:6px;max-width:100%}
 .answers button{font-size:13px;padding-inline:14px;min-height:35px;white-space:normal}
-#composer{border-radius:20px;border:1px solid var(--edge);background:var(--field);padding:13px 11px 10px;transition:border-color .16s,box-shadow .18s}
+#composer{border-radius:18px;border:1px solid var(--edge);background:var(--field);padding:12px 10px 10px}
 #composer:focus-within{border-color:var(--quiet);box-shadow:0 0 0 2.5px var(--hover)}
-#entry{display:block;line-height:1.63;font-size:15px;padding:0 6px;max-height:24vh;min-height:32px;letter-spacing:-.013em}
-.inputActions{margin-top:8px;gap:4px}
-#scope{display:flex;min-width:0;max-width:45%}
-#scope button{max-width:100%}
-#engine .select,#scope .select{color:var(--ink);font-size:12.5px}
-#engine .aiName{max-width:100px;overflow:hidden}
-.inputActions .send{width:35px;height:35px;border-radius:50%;background:var(--ink);color:var(--desk)}
+#entry{display:block;line-height:1.63;font-size:15px;padding:0 6px;max-height:24vh;min-height:43px;letter-spacing:-.013em}
+/* 단추 높이 28, 그림 단추 너비 28, 사이 4. 누르거나 고를 때 자리가 움직이지 않는다 */
+.inputActions{margin-top:8px;gap:4px;color:var(--mute)}
+.inputActions>div:not(.grow){display:flex;flex:none;min-width:0}.inputActions>div:empty:not(.grow){display:none}
+.inputActions .icon:not(.send),.tool{flex:none;width:28px;height:28px;min-height:28px;padding:0;border-radius:8px;color:var(--mute)}
+.inputActions .icon:not(.send) svg,.tool>svg.gi{width:18px;height:18px;stroke-width:1.6px}
+.tool:hover{color:var(--ink)}
+.tool.named{width:auto;gap:4px;padding:0 8px;font-size:12.5px;font-weight:500;max-width:100%}
+.tool.named>svg.gi:last-child{width:13px;height:13px;stroke-width:1.5px}
+.tool.named.chosen{color:var(--ink)}
+#request-mode .tool.named{padding:0 8px 0 5px}
+.inputActions #scope{flex:0 1 auto;max-width:240px}
+.ring{display:block;flex:none;box-sizing:border-box;width:15px;height:15px;border-radius:50%;border:1.35px solid currentColor}
+#engine .aiName{margin:0;gap:0}#engine .aiName i{width:11px;height:11px}
+#working-folder .chosen svg{fill:currentColor}.tool.chosen{background:none}.tool.chosen:hover{background:var(--hover)}
+.tool.strong{color:var(--super)}
+.inputActions .send{width:34px;height:34px;margin-left:4px;border-radius:50%;background:var(--ink);color:var(--desk)}
 .send:hover:not(:disabled){background:var(--ink);color:var(--desk)}
 .send svg{width:21px;height:21px}
 .send .state{color:inherit}
@@ -180,8 +189,6 @@
  .strip{padding:0 8px}
  .work .aiName{min-width:62px;font-size:12px;gap:6px}
  .work{gap:6px}
- .inputActions{gap:0}
- .inputActions .select{padding-inline:6px}
  .user>div{max-width:92%}
  .thread-tab .tab{padding:0 7px}
  .answers .text{padding-inline:10px}
@@ -189,7 +196,7 @@
  .chathead .text span{display:none}
  #activity{padding-inline:16px}
 }
-@container pane (width < 460px){.inputActions [data-do=expand-entry]{display:none}.inputActions .select{gap:4px}.tab{font-size:12.5px;padding:0 8px}}
+@container pane (width < 460px){.tab{font-size:12.5px;padding:0 8px}}
 @media (max-height:950px){
  #messages{padding-block:19px 15px}
  .chathead{margin-bottom:16px}
@@ -201,8 +208,6 @@
  .work{min-height:49px;padding:3px 4px}
  #decision:not(:empty){padding:10px 0 13px}
  .question-title{margin-bottom:3px}
- #composer{padding:11px 10px 8px}
- .inputActions{margin-top:8px}
  #dock{padding-bottom:15px}
  #activity{padding:1px 18px 7px}
  .activity-row{min-height:25px}
@@ -228,60 +233,9 @@
 }
 @media(max-height:650px){
  #dock{max-height:54%}
- .inputActions{margin-top:3px}
  #activity{max-height:76px;overflow-y:auto}
  .question-title{margin:0}
  .small #decision:not(:empty){padding-block:5px}
 }
-#working-folder{display:flex;flex:none;min-width:0;max-width:21%}
-#working-folder .select{max-width:100%;font-size:12.5px}
-#working-folder:empty{display:none}
-@container pane (width < 620px){
- .inputActions{gap:2px}
- .inputActions .select{padding-inline:5px;gap:4px}
- .inputActions #scope .select>svg:first-child{display:none}
-}
-@container pane (width < 552px){.inputActions [data-do=expand-entry]{display:none}}
-@container pane (width < 425px){.inputActions .select>svg:last-child:not(:only-child){display:none}}
-
-#request-mode{display:flex;flex:none}
-#request-mode:empty{display:none}
-#request-mode .select{font-size:12.5px;gap:5px;padding-inline:7px}
-#request-mode .strong{color:var(--ink);background:color-mix(in srgb,#edaa23 17%,transparent)}
-#request-mode .strong .sup-i{color:#d69112}
-#request-mode svg{width:15.5px;height:15.5px}
-#working-folder svg{width:14px;height:14px;stroke-width:2}
-#working-folder .select:not(.chosen){min-width:30px;justify-content:center}
-@container pane (width < 700px){
- #scope{max-width:30%}
- #engine .aiName{max-width:71px}
- #working-folder .chosen>span{display:block;max-width:61px}
- #working-folder .select,#request-mode .select{padding-inline:5px}
-}
-@container pane (width < 540px){
- .inputActions{gap:1px}
- #engine .aiName{max-width:58px}
- #request-mode .select:not(.strong) span{display:none}
-}
-@container pane (width < 455px){
- #request-mode .select span,#working-folder .chosen>span{display:none}
- .inputActions [data-do=engine] .aiName{max-width:14px;font-size:0}
- #scope{max-width:34%}
-}
-@container pane (width < 360px){
- #scope .select>span{display:none}
- .inputActions #scope .select>svg:first-child{display:block}
- .inputActions [data-do=review-request]{display:none}
-}
-
-#composer:not(.editing,.has-draft) :is(#working-folder,#request-mode){display:none}
-#composer:not(.editing,.has-draft) #entry{min-height:27px}
-#composer:not(.editing,.has-draft) .inputActions{margin-top:3px}
-#composer:is(.editing,.has-draft) #entry{min-height:43px}
-@media(prefers-reduced-motion:no-preference){
- #entry{transition:min-height .22s var(--curve)}
- .inputActions{transition:margin-top .22s var(--curve)}
- #composer:is(.editing,.has-draft) :is(#working-folder,#request-mode){animation:options-in .16s var(--curve)}
- @keyframes options-in{from{opacity:0;transform:translateY(3px)}}
-}
-@media(max-height:670px){#composer:is(.editing,.has-draft) #entry{min-height:34px}}
+@media(max-height:670px){#entry{min-height:30px}.inputActions{margin-top:4px}}
+@container pane (width < 420px){.inputActions :is([data-do=expand-entry],[data-do=review-request]){display:none}#scope{max-width:120px}}

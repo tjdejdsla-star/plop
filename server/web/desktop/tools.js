@@ -2,24 +2,22 @@
 // its parent, and a late response cannot replace a newer dialog.
 function popup(type,title,content,footer='',wide=false){
  if(light.on())light.stop(false);
- const layer=q('#layer'),quick=type==='mode'||type==='super';
+ const layer=q('#layer'),quick=['mode','super','engine','folder','room'].includes(type);
  if(layer.hidden)X.focused=quick?q('#entry'):ui.activeElement;
  X.popup?.release?.();
- if(quick)layer.dataset.quick=type;else delete layer.dataset.quick;
  X.popup={type,key:currentKey()};
  layer.hidden=false;q('#shell').inert=true;
  layer.innerHTML=`<section class="sheet ${wide?'wide':''}" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
-  <header><h2 id="dialog-title">${esc(title)}</h2><div class="grow"></div>${icon('dismiss','닫기','x')}</header>
+  <header ${title?'':'hidden'}><h2 id="dialog-title">${esc(title||'고르기')}</h2><div class="grow"></div>${icon('dismiss','닫기','x')}</header>
   <div id="dialog-body">${content}</div>${footer?'<div id="dialog-actions">'+footer+'</div>':''}</section>`;
- if(!quick)X.popup.release=anchorSheet(type,layer);
- if(quick)X.popup.release=plopFolders.position(q('.sheet',layer),q('#composer'),null,layer);
+ X.popup.release=anchorSheet(type,layer);
  (q('[autofocus]',layer)||q('input,textarea',layer)||q('button',layer))?.focus({preventScroll:true});
  return X.popup
 }
 function dismiss(focus=true){
  if(!X.popup)return;
  X.popup.release?.();X.popup.controller?.abort();clearTimeout(X.popup.searchTimer);X.popup=null;
- const layer=q('#layer');layer.hidden=true;delete layer.dataset.quick;delete layer.dataset.at;delete layer.dataset.find;layer.replaceChildren();q('#shell').inert=false;
+ const layer=q('#layer');layer.hidden=true;delete layer.dataset.at;delete layer.dataset.find;layer.replaceChildren();q('#shell').inert=false;
  if(focus&&X.focused?.isConnected)X.focused.focus({preventScroll:true});
  X.focused=null
 }
@@ -48,6 +46,11 @@ async function createProject(){
 }
 function scopePicker(newThread=false){
  if(newThread&&!X.from?.isConnected)X.from=qa('[data-do=new]').find(b=>b.getClientRects().length)||null;
+ if(!X.project&&!newThread){
+  const d=draft();
+  popup('room','보낼 프로젝트',option('set-room','자동','',{p:''},'',!d.room?ic('check'):'')+names().filter(Boolean).map(p=>option('set-room',p,'',{p},'',p===d.room?ic('check'):'')).join(''));
+  return
+ }
  if(!X.project){
   popup('choose','프로젝트 선택',names().filter(Boolean).map(p=>option('choose-project',p,'deskFolder',{p,create:+newThread})).join('')+
    option('new-project','새 프로젝트','plus')+option('general','홈에서 맡기기',symbol()));
@@ -111,12 +114,12 @@ function reviewDraft(){
  const d=draft(),f=d.files;
  const dest=d.targets.map(t=>`<div class="block"><h3>${esc(item(t.id)?.title||t.title)} ${t.engine||d.engine?agent(t.engine||d.engine):''}</h3>
   <p>${esc(t.instruction||'같은 요청')}</p></div>`).join('');
- const where=d.whole||X.project&&!X.thread?X.project+' 전체':X.thread?currentTitle():'plop이 알아서 나눠요',ai=d.engine?agent(d.engine):'알아서';
+ const where=d.whole||X.project&&!X.thread?X.project+' 전체':X.thread?currentTitle():d.room||'자동',ai=d.engine?agent(d.engine):'알아서';
  popup('review','보낼 내용',`<p class="said">${esc(d.text||(d.targets.length?'':'내용이 없어요'))}</p>${f.map(x=>`<p class="filed">${ic('doc')}${esc(x.file.name)}</p>`).join('')}
   <dl class="facts">${d.targets.length?'':`<dt>보낼 곳</dt><dd>${esc(where)}</dd><dt>맡길 AI</dt><dd>${ai}</dd>`}${reviewOptions(d)}</dl>${dest}`,
  dialogActions('confirm-send',d.targets.length?d.targets.length+'개 스레드에 보내기':'보내기'),true)
 }
-const SMALL=['layout','filter','keys','options','device','device-size','engine','pick-job','projects','choose','scope','note','meta','create','when','auto-more'];
+const SMALL=['mode','super','folder','room','layout','filter','keys','options','device','device-size','engine','pick-job','projects','choose','scope','note','meta','create','when','auto-more'];
 function anchorSheet(type,layer){
  const from=X.from,sheet=q('.sheet',layer);X.from=null;X.anchor=from;delete layer.dataset.at;
  if(!SMALL.includes(type)||!from?.isConnected||!from.getClientRects().length||layer.contains(from))return null;
@@ -127,9 +130,10 @@ function anchorSheet(type,layer){
   const W=layer.offsetWidth,H=layer.offsetHeight,x=(b.left-o.left)/z,w=b.width/z,top=((c||b).top-o.top)/z,end=((c||b).bottom-o.top)/z;
   const up=c||top>H*.6,room=up?top-16:H-end-16;
   sheet.style.maxHeight=Math.min(560,room)+'px';
-  sheet.style.left=clamp(8,x+w/2>W*.55?x+w-sheet.offsetWidth:x,W-sheet.offsetWidth-8)+'px';
-  sheet.style.top=(up?top-sheet.offsetHeight-6:end+6)+'px';
-  sheet.style.transformOrigin=(x+w/2>W*.55?'right ':'left ')+(up?'bottom':'top')
+  /* 입력창의 메뉴는 입력창 너비 안에서, 나머지는 누른 단추 쪽 끝에 맞춘다 */
+  const S=sheet.offsetWidth,far=c?(c.right-o.left)/z-S:W-S-8;
+  sheet.style.left=clamp(8,c?Math.min(x,Math.max(far,(c.left-o.left)/z)):x+w/2>W*.55?x+w-S:x,W-S-8)+'px';
+  sheet.style.top=(up?top-sheet.offsetHeight-8:end+6)+'px'
  };
  put();const seen=new ResizeObserver(put);seen.observe(sheet);seen.observe(layer);
  return ()=>seen.disconnect()
@@ -200,7 +204,7 @@ function menu(kind){
  if(kind==='layout')sheet('화면 구성',option('focus','대화만 크게 보기','widen',{},'',X.subtle?ic('check'):'')+
   option('spread','나란히 보기','columns')+option('reset','기본 너비로 되돌리기','split')+
   `<div class="setting"><span>화면 스타일</span><div class="seg" role="group" aria-label="화면 스타일">${[['a','자동'],['w','라이트'],['k','다크']].map(([v,l])=>btn('theme',l,l,themeMode===v?'chosen':'',{value:v},'aria-pressed="'+(themeMode===v)+'"')).join('')}</div></div>`+viewSeg());
- if(kind==='filter')sheet('상태별 보기',['','me','run','new','wait','done'].map(k=>option('by-state',phases[k]||'모두','',{k},'',(k?mark(k):'')+(X.filter===k?ic('check'):''))).join(''));
+ if(kind==='filter')sheet('상태별 보기',['','me','run','new','wait','done'].map(k=>option('by-state',phases[k]||'모두','',{k},'',(k?mark(k):'')+(X.filter===k?ic('check'):''))).join('')+(names().length>1?'<hr>'+(X.folded.size<names().length?option('fold-all','프로젝트 모두 접기'):option('fold-all','프로젝트 모두 펼치기')):''));
  if(kind==='keys')sheet('단축키와 상태 안내',[[MOD+'K','찾기와 명령'],[NEWK+'N','새 스레드'],['↵','보내기'],['⇧ ↵','줄 바꾸기'],['↑ ↓','목록 옮기기'],[MOD+'[ ]','뒤로, 앞으로'],[NEWK+'1 – 9','대화 탭'],[MOD+'B','프로젝트 목록'],[MOD+'\\','검토 창'],...(easy()?[]:[[MOD+'J','활동과 터미널']]),[MOD+',','설정'],['Esc','닫기']].map(([k,v])=>`<div class="key-row">${v}<kbd>${k}</kbd></div>`).join('')+
   `<div class="legend">${['me','run','new','wait'].map(k=>`<span>${mark(k)}${phases[k]}</span>`).join('')}</div>`);
  if(kind==='options')sheet(currentTitle(),option('scope','스레드에 나눠 맡기기','branch')+
@@ -209,8 +213,8 @@ function menu(kind){
  if(kind==='device')sheet('연결',`<p class="said">${esc(/^(127\.|localhost$|\[?::1)/.test(location.hostname)||!location.hostname?'이 Mac':location.hostname)} · ${X.offline?'연결 끊김':'연결됨'}</p>`+option('mac-settings','Mac과 기기 설정','monitor')+option('reload','다시 연결','refresh'));
  if(kind==='device-size')sheet('미리보기 크기',Object.entries(viewports).map(([key,[w,h,n]])=>option('resize-preview',n,key==='desktop'?'monitor':'phone',{key},w+' × '+h,X.device===key?ic('check'):'')).join(''));
  if(kind==='settings')sheet('설정',SG3.map(([page,name])=>option('preferences',name,ic('set_'+page),{page})).join('')+option('keys','단축키와 상태 안내','keyb'));
- if(kind==='engine')sheet('맡길 AI',option('set-engine','알아서','<i class="hollow"></i>',{name:''},'',!draft().engine?ic('check'):'')+
-  asList(D.engines).map(e=>btn('set-engine',e.label||e.name,agent(e.name)+`<small>${esc(!e.ok?'연결 필요':e.cool||'')}</small><span class="grow"></span>${draft().engine===e.name?ic('check'):''}`,'option',{name:e.name},e.ok===false?'disabled':'')).join('')+option('preferences','AI 계정 관리','spark',{page:'eng'}));
+ if(kind==='engine')sheet('',option('set-engine','알아서','<i class="ring"></i>',{name:''},'',!draft().engine?ic('check'):'')+
+  asList(D.engines).filter(e=>e.ok!==false||e.name===draft().engine).map(e=>option('set-engine',e.label||AIN[aiK(e.name)]||e.name,agent(e.name,true),{name:e.name},'',(e.cool?'<small>'+esc(e.cool)+'</small>':'')+(draft().engine===e.name?ic('check'):''))).join(''));
  if(kind==='pick-job'){
   const recent=rowsHere().filter(t=>t.job),past=timeline().filter(t=>t.kind==='job'&&!recent.some(r=>r.job===t.id));
   sheet('검토할 결과',recent.map(t=>option('look',t.title,agent(t.engine,true),{job:t.job,id:t.id},t.sub,mark(t.phase))).join('')+
@@ -412,15 +416,13 @@ function permissionPicker(){
  const d=draft();
  if(X.pending.has(currentKey()))return;
  const inherited=requestLevel(d,true),choice=d.perm||inherited;
- const local=['localhost','127.0.0.1','[::1]'].includes(location.hostname);
  const row=level=>{
-  const name=level==='base'?'기본값 · '+modeName(inherited):modeName(level);
-  return btn('mode-choose',name,`<span class="grow"><b>${esc(name)}${level==='super'?SUPI:''}</b>${LEVELS[level]?`<small>${LEVELS[level]}</small>`:''}</span>${choice===level?ic('check'):''}`,
+  const name=modeName(level),note=level==='base'?modeName(inherited):level==='read'?'':LEVELS[level];
+  return btn('mode-choose',name,`<span class="grow"><b>${esc(name)}${level==='super'?SUPI:''}</b>${note?`<small>${note}</small>`:''}</span>${choice===level?ic('check'):''}`,
    'option mode-option',{level},' aria-pressed="'+(choice===level)+'"')
  };
- const title='이번 요청의 권한'+(d.targets.length?' · '+d.targets.length+'개 스레드':'');
- popup('mode',title,`${d.perm?row('base'):''}${['read','basic','manual','auto','super'].map(row).join('')}
-   ${local?'<hr>'+textBtn('mac-guide','Mac 접근 권한','mode-guide'):''}`);
+ const title='이번 요청'+(d.targets.length?' · '+d.targets.length+'개 스레드':'');
+ popup('mode',title,(d.perm?row('base'):'')+['basic','manual','auto','super'].map(row).join('')+'<hr>'+row('read'));
  q('[data-level][aria-pressed=true]')?.focus({preventScroll:true})
 }
 function choosePermission(level,confirmed=false){
@@ -432,9 +434,28 @@ function choosePermission(level,confirmed=false){
  if(level==='base')delete d.perm;else d.perm=level;
  renderControls();q('#entry').focus({preventScroll:true})
 }
+/* 작업 폴더: 자동 찾기, 가까운 폴더 여섯, 폴더 찾기. 입력창에 들어오면 미리 읽어 두어 열 때 줄이 밀리지 않는다 */
+const folderPlace=()=>{const d=draft();return plopFolders.where(X.project||d.room,d.whole||d.targets.length?0:X.thread,'')};
+function nearFolders(){
+ const key=JSON.stringify(folderPlace());if(X.near?.key===key&&Date.now()-X.near.at<60000)return X.near.wait;
+ const near=X.near={key,at:Date.now(),rows:[]};
+ return near.wait=plopFolders.near(folderPlace()).then(r=>{near.rows=r.slice(0,6);near.done=1},()=>{near.done=1;near.at=0})
+}
+function folderMenu(){
+ const d=draft();if(X.pending.has(currentKey()))return;
+ nearFolders();const near=X.near,s=popup('folder','작업 폴더','');
+ const fill=()=>{if(X.popup!==s)return;
+  const rows=near.rows,mine=d.folder?.path&&!rows.some(f=>f.path===d.folder.path)?[d.folder]:[];
+  setHtml('#dialog-body',option('set-folder','자동 찾기','',{i:-1},'',!d.folder?ic('check'):'')+
+   mine.map(f=>option('find-folder',plopFolders.short(f),'',{},f.short||f.path,ic('check'))).join('')+
+   (near.done?rows.map((f,i)=>option('set-folder',f.name||f.path.split('/').pop(),'',{i},f.short||f.path,f.path===d.folder?.path?ic('check'):'')).join(''):loadable())+
+   '<hr>'+option('find-folder','폴더 찾기','search'))
+ };
+ fill();if(!near.done)near.wait.then(()=>{fill();if(X.popup===s)q('#layer button')?.focus({preventScroll:true})})
+}
 function reviewOptions(d){
  if(!X.index.workfolders&&!X.index.permission)return '';
  const folder=d.folder||d.retry?.folder;
- return `<dt>작업 폴더</dt><dd>${esc(folder?.short||folder?.path||(folder?.none?'정하지 않음':'알아서'))}${(folder?.refs||[]).map(x=>'<br>참고 · '+esc(x.short||x.path)).join('')}</dd>
+ return `<dt>작업 폴더</dt><dd>${esc(folder?.short||folder?.path||(folder?.none?'지정 안 함':'자동 찾기'))}${(folder?.refs||[]).map(x=>'<br>참고 · '+esc(x.short||x.path)).join('')}</dd>
    <dt>권한</dt><dd>${requestLevel(d)==='super'?SUPI:''}${esc(modeName(requestLevel(d)))}${d.perm?' · 이번 요청만':''}</dd>`
 }

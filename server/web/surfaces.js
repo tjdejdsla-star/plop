@@ -119,8 +119,8 @@ function updateCompactFolder(button,folder){
  const text=folder?plopFolders.short(folder):'폴더';
  const label=button.querySelector('span');
  if(label&&label.textContent!==text)label.textContent=text;
- button.title=folder?.path||'작업 폴더 · 자동';
- button.setAttribute('aria-label',folder?'작업 폴더, '+text:'작업 폴더, 자동');
+ button.title=folder?.path||'작업 폴더 · 자동 찾기';
+ button.setAttribute('aria-label',folder?'작업 폴더, '+text:'작업 폴더, 자동 찾기');
  button.classList.toggle('on',!!folder);
 }
 async function pickCompactFolder(trigger,key){

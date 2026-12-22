@@ -15,7 +15,7 @@ async function action(b,e){
  if(a.startsWith('me-'))return memoDo(a.slice(3),d);
  if(a==='undo'){const f=undoing;q('#toast').hidden=true;undoing=null;if(f)await f();return}
  switch(a){
-  case 'home':X.hint='';goHome();break;
+  case 'home':goHome();break;
   case 'new-auto':showTool('auto',{key:'new',id:'new'});q('#auto-new')?.focus();break;
   case 'drop':if(!b.dataset.moved)tapDrop();break;
   case 'first-step':if(d.k==='send')firstTour();else if(d.k==='schedule')await action({dataset:{do:'new-auto'}});else if(window.plopLinkOpen)window.plopLinkOpen();else preferences('mac');break;
@@ -47,6 +47,7 @@ async function action(b,e){
   case 'file-search':searchDialog(true);break;
   case 'fold':X.folded.has(d.p)?X.folded.delete(d.p):X.folded.add(d.p);
    write('folded',[...X.folded]);renderTree();break;
+  case 'fold-all':X.folded.size<names().length?names().forEach(p=>X.folded.add(p)):X.folded.clear();write('folded',[...X.folded]);renderTree();break;
   case 'main':if(names().length||ids().length)goWork();else showTool('main');break;
   case 'aux-close':stepAux();break;
   case 'made-one':pickMade(job);break;
@@ -54,6 +55,8 @@ async function action(b,e){
   case 'new-project':projectForm();break;
   case 'create':await createProject();break;
   case 'choose-project':visit(d.p);scopePicker(d.create==='1');break;
+  case 'set-room':draft().room=d.p;renderControls();q('#entry').focus();break;
+  case 'set-folder':draft().folder=d.i==='-1'?null:X.near?.rows[+d.i]||null;renderControls();q('#entry').focus();break;
   case 'project':if(d.p)visit(d.p);else{X.folded.has('')?X.folded.delete(''):X.folded.add('');renderTree()}break;
   case 'general':goHome();break;
   case 'thread':visit('',id,'push',b.closest?.('#tool-list')?X.tool:'');break;
@@ -90,10 +93,11 @@ async function action(b,e){
   case 'mode-yes':choosePermission('super',true);break;
   case 'mode-back':permissionPicker();break;
   case 'mac-guide':window.open('/internal/direct','_blank','noopener,noreferrer');break;
-  case 'work-folders':{
+  case 'work-folders':folderMenu();break;
+  case 'find-folder':{
    const entry=draft(),key=currentKey();
    if(X.pending.has(key))break;
-   const f=await plopFolders.pick(plopFolders.where(X.project,entry.whole||entry.targets.length?0:X.thread,entry.text),entry.folder,q('#composer'));
+   const f=await plopFolders.pick(plopFolders.where(X.project||entry.room,entry.whole||entry.targets.length?0:X.thread,entry.text),entry.folder,q('#composer'));
    if(f===undefined){if(key===currentKey())q('#entry').focus({preventScroll:true});break}
    if(key!==currentKey()||entry!==draft()||X.pending.has(key))break;
    entry.folder=f;
@@ -108,7 +112,7 @@ async function action(b,e){
   case 'receipt':await receipt(d.entry);break;
   case 'reload':await refresh(true);break;
   case 'earlier':X.limit=Math.min(200,X.limit+60);await readConversation();break;
-  case 'bottom':q('#log').scrollTo({top:q('#log').scrollHeight,behavior:reduce.matches?'instant':'smooth'});break;
+  case 'bottom':q('#log').scrollTo({top:q('#log').scrollHeight,behavior:'instant'});break;
   case 'details':await details(job);break;
   case 'inspect-tab':showPanel(d.tab);break;
   case 'meta':
@@ -158,14 +162,9 @@ async function action(b,e){
 }
 function setupEvents(){
  const composer=q('#composer');
- function showOptions(on){composer.classList.toggle('editing',on)}
  ui.addEventListener('focusin',e=>{
-  if(e.target.id==='entry')showOptions(true);
-  else if(!X.popup&&!composer.contains(e.target)&&!e.target.closest('#layer'))showOptions(false)
+  if(composer.contains(e.target)&&X.index?.workfolders)nearFolders()
  });
- ui.addEventListener('pointerdown',e=>{
-  if(!X.popup&&!composer.contains(e.target)&&!e.target.closest('#layer'))showOptions(false)
- },true);
  let press=null;const pressKey=b=>[b.dataset.do,b.dataset.focus,b.dataset.id,b.dataset.p,b.dataset.k,b.getAttribute('aria-label')||b.textContent].join('|');
  addEventListener('pointerdown',e=>{const b=e.button===0&&e.composedPath()[0]?.closest?.('button[data-do]');press=b&&ui.contains(b)?{b,k:pressKey(b)}:null},true);
  addEventListener('pointercancel',()=>{press=null},true);
@@ -271,7 +270,7 @@ studioKeys=function(e){
  }
  if(el?.id==='entry'&&key==='Enter'&&!e.shiftKey&&!e.altKey){hit();q('.send').click()}
  if(key==='Escape'){
-  if(el?.id==='entry'){hit();el.blur();q('#composer').classList.remove('editing')}
+  if(el?.id==='entry'){hit();el.blur()}
   else if(X.locate){hit();X.locate=false;renderInspector()}
   else if(el?.id==='find'){hit();q('[data-do=tree-search]').click()}
   else if(X.aux==='page'){hit();stepAux()}

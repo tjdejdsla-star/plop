@@ -22,7 +22,6 @@ function buildFrame(){
    <aside id="projects" aria-label="프로젝트와 스레드">
     <div class="heart">
      <button class="water" title="홈으로" aria-label="홈으로" data-do="home"><canvas id="glass" aria-hidden="true"></canvas></button>
-     <div id="pulse"></div>
     </div>
     <div id="pj-head"><b>프로젝트</b><div class="grow"></div><span id="filter"></span>
      ${icon('tree-search','목록에서 찾기','search')}${icon('new-project','새 프로젝트','plus')}</div>
@@ -46,8 +45,8 @@ function buildFrame(){
      <div id="composer">
       <div id="attached"></div><textarea id="entry" rows="1" spellcheck="true" aria-label="요청 입력"></textarea>
       <div class="inputActions">
-       ${icon('attach','파일 첨부','plus')}<div id="scope"></div><div id="engine"></div><div id="working-folder"></div><div id="request-mode"></div><div class="grow"></div>
-       ${icon('review-request','보낼 내용 확인','eye')}${icon('expand-entry','크게 쓰기','widen')}
+       ${icon('attach','파일 첨부','plus')}<div id="engine"></div><div id="working-folder"></div><div id="scope"></div><div class="grow"></div>
+       <div id="request-mode"></div>${icon('review-request','보낼 내용 확인','eye')}${icon('expand-entry','크게 쓰기','widen')}
        ${icon('send','보내기','up',{},'send','disabled')}
       </div><input type="file" id="upload" multiple hidden>
      </div>
@@ -116,14 +115,18 @@ function sidebar(){
  const sign=(k,on)=>k==='home'?symbol():ic(on&&ICON[k+'F']?k+'F':k);
  setHtml('#rail',navActions.map(([a,l,i])=>btn(a,l+(a==='inbox'&&me?' '+me+'개':''),sign(i,active===a)+`<span>${l}</span>`+(a==='inbox'&&me?`<em>${me}</em>`:''),'nav '+(active===a?'chosen':''),{},active===a?'aria-current="page"':'')).join('')+
   '<div class="grow"></div>'+btn('keys','단축키와 상태 안내',ic('keyb'),'nav bare')+btn('preferences','설정',ic('settings')+'<span>설정</span>','nav',{page:SG3[0][0]}));
- setHtml('#pulse',btn('home','plop에 맡기기','plop에 맡기기','give'));
  setHtml('#filter',btn('filter','표시할 스레드',X.filter?mark(X.filter):'모두','filter'));
  setHtml('#crumb',isHome()||X.tool&&!X.thread||X.tool==='made'?'':btn('project-menu','프로젝트 선택',`<span class="truncate">${esc(X.project||'그 밖의 일')}</span>`+ic('chev'),'crumb'));
  q('[data-do=back]').disabled=X.at<=0;q('[data-do=forward]').disabled=X.at>=X.trail.length-1;
- const conn=X.offline?'연결 끊김':/^(?:127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname)?'이 Mac':location.hostname||'연결됨';
+ const conn=X.waiting?'불러오는 중':X.offline?'연결 끊김':/^(?:127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname)?'이 Mac':location.hostname||'연결됨';
  setHtml('#statusbar',(rows.length&&!isHome()&&!X.tool?btn('inbox','내 차례와 새 결과',['me','run','new'].map(k=>[k,rows.filter(t=>t.phase===k).length]).filter(v=>v[1]).map(([k,v])=>`<span class="tally">${mark(k)}${phases[k]} ${v}</span>`).join(''),'path'):'')+
-  `<span class="grow"></span>${btn('device','연결 상태 보기',`<span class="pin ${X.offline?'off':''}"></span><span class="truncate">${esc(conn)}</span>`,'path')}${textBtn('usage','사용량')}`);
+  `<span class="grow"></span>${btn('device','연결 상태 보기',`<span class="pin ${X.offline?'off':''}"></span><span class="truncate">${esc(conn)}</span>`,'path')}${btn('usage','AI 사용량',useLine(),'text')}`);
  renderTree();renderTabs();layout();renderHome()
+}
+/* 가장 많이 찬 한도 하나만. 자세한 것은 누르면 */
+function useLine(){
+ const full=asList(D.usage?.plans).filter(p=>p.state!=='off').flatMap(p=>asList(p.windows).filter(w=>!w.group).map(w=>({ai:p.ai,pct:Math.round(+w.pct||0)}))).sort((a,b)=>b.pct-a.pct)[0];
+ return '사용량'+(full?` ${agent(full.ai,true)}<b>${full.pct}%</b>`:'')
 }
 const symbol=()=>`<svg class="sym" viewBox="0 4 82 78" aria-hidden="true"><path d="${LOGO_D}"/></svg>`;
 function names(){
@@ -142,11 +145,11 @@ function renderTree(){
    (!match||[t.title,t.project,t.engine].join(' ').toLowerCase().includes(match)));
   if(!children.length&&(X.filter||match&&!p.toLowerCase().includes(match)))return '';
   const open=!X.folded.has(p)||!!match,selected=!X.tool&&X.project===p;
-  return `<div class="branch"><div class="folder ${selected?'selected':''}">
+  return `<div class="branch"><div class="folder ${selected?X.thread?'here':'selected':''}">
    ${icon('fold',(p||'그 밖의 일')+(open?' 접기':' 펼치기'),'chev',{p,focus:'fold'+p},open?'':'shut','aria-expanded="'+open+'"')}
    ${btn('project',p||'그 밖의 일',ic('deskFolder')+`<b class="truncate">${esc(p||'그 밖의 일')}</b>${open?'':summary(children)}`,'pj',{p,focus:'p'+p})}
    </div>${open?`<div class="leaves">${children.map(t=>btn('thread',[t.title,AIN[aiK(t.engine)]||t.engine,phases[t.phase]||'완료',age(t.updated)].filter(Boolean).join(' · '),
-     `${agent(t.engine,true)}<span class="truncate grow">${displayName(t)}</span><small>${age(t.updated).replace(' 전','')}</small>${mark(t.phase)}`,
+     `${agent(t.engine,true)}<span class="truncate grow">${displayName(t)}</span>${mark(t.phase)}`,
      'leaf '+(selected&&t.id===X.thread?'chosen':''),{id:t.id,focus:'t'+t.id},selected&&t.id===X.thread?'aria-current="page"':'')).join('')}</div>`:''}</div>`
  }).join('');
  setHtml('#tree',tree||empty(X.filter||match?'찾은 것이 없어요':'프로젝트가 없어요','',X.filter||match?textBtn('clear-filter','모두 보기'):textBtn('new-project','새 프로젝트')))

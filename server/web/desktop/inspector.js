@@ -106,8 +106,8 @@ function metadata(){
   return `<div class="stage">${agent(a)}<span class="grow"></span>${!r.finished?mark('run'):r.ok?'완료':'확인 필요'}</div>`
  }).join('')}</section>`;
  html+=requestContext(j?.requestContext);
- const rel=(scopedJob()?.project?group(scopedJob().project):rowsHere()).filter(t=>t.job&&t.job!==X.job);
- if(rel.length)html+=`<section><h3>함께 보는 스레드</h3>${rel.slice(0,6).map(t=>btn('look',t.title,agent(t.engine,true)+`<span class="truncate">${displayName(t)}</span>${mark(t.phase)}`,'related',{id:t.id})).join('')}</section>`;
+ const home=scopedJob()?.project,rel=home?group(home).filter(t=>t.job&&t.job!==X.job):[];
+ if(rel.length)html+=`<section><h3>같은 프로젝트의 스레드</h3>${rel.slice(0,6).map(t=>btn('look',t.title,agent(t.engine,true)+`<span class="truncate">${displayName(t)}</span>${mark(t.phase)}`,'related',{id:t.id})).join('')}</section>`;
  return html||`<section><h3>작업 정보</h3><p>${esc(j?.title||'작업 선택')}</p>${X.job?textBtn('details','자세히 보기','',{job:X.job}):''}</section>`
 }
 function renderFooter(){

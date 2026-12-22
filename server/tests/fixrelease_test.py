@@ -100,7 +100,7 @@ def drain(expected):
 
 def read_web(agent):
     h = server.H.__new__(server.H)
-    h.headers = {"User-Agent": agent}
+    h.command, h.headers = "GET", {"User-Agent": agent}
     h.wfile = io.BytesIO()
     h.send_response = h.send_header = h.end_headers = lambda *a: None
     h.r_index({})

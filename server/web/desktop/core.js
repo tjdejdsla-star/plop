@@ -59,9 +59,9 @@ function summary(rows,exclude=''){
 }
 function agent(a,brief=false){
  const k=aiK(a),name=AIN[k]||a||'자동';
- return `<span class="aiName" title="${esc(a||name)}"><i style="--ai:${AIC[k]||'var(--faint)'}"></i>${brief?'':esc(name)}</span>`
+ return `<span class="aiName${brief?' brief':''}" title="${esc(a||name)}"><i style="--ai:${AIC[k]||'var(--faint)'}"></i>${brief?'':esc(name)}</span>`
 }
-const LIVE=new Set(['rail','pulse','filter','crumb','statusbar','tree','tabs','home-flow','side-tabs','side-body','activity','library']);
+const LIVE=new Set(['rail','filter','crumb','statusbar','tree','tabs','home-flow','side-tabs','side-body','activity','library']);
 const partKey=n=>n.nodeType===1?n.nodeName+'|'+(n.dataset.focus||[n.dataset.do,n.dataset.id,n.dataset.p,n.dataset.k].join('|')):n.nodeType;
 function morph(live,next){
  const pool=new Map();
@@ -103,7 +103,7 @@ function empty(label,body='',action='',name=''){
  return `<div class="empty">${name?ic(name):''}<strong>${esc(label)}</strong>${body?'<p>'+esc(body)+'</p>':''}${action}</div>`
 }
 const noAI=()=>!!D.firstrun?.no_ai;
-const draft=()=>{const key=currentKey();if(!X.drafts.has(key))X.drafts.set(key,{text:'',files:[],engine:'',targets:[],whole:false,retry:null});return X.drafts.get(key)};
+const draft=()=>{const key=currentKey();if(!X.drafts.has(key))X.drafts.set(key,{text:'',files:[],engine:'',targets:[],room:'',whole:false,retry:null});return X.drafts.get(key)};
 const rowsHere=()=>X.thread?ids().filter(t=>t.id===X.thread):X.project?group(X.project):ids();
 const scopedJob=()=>X.job?(ids().find(t=>t.job===X.job)||item(X.owner)):item(X.thread);
 const asList=v=>Array.isArray(v)?v:[];

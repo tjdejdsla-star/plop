@@ -7,7 +7,7 @@
 .empty.busy{font-size:13px}
 #library{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--paper);z-index:3}
 #layer{position:absolute;inset:0;display:flex;align-items:flex-start;justify-content:center;padding:clamp(28px,14vh,150px) 32px 34px;background:#0004;z-index:8}
-.sheet{display:flex;flex-direction:column;width:min(460px,100%);max-height:100%;background:var(--paper);border-radius:21px;border:1px solid var(--edge);box-shadow:0 28px 100px #0002,0 12px 32px #0001;overflow:hidden;animation:arrive .2s var(--curve)}
+.sheet{display:flex;flex-direction:column;width:min(460px,100%);max-height:100%;background:var(--paper);border-radius:21px;border:1px solid var(--edge);box-shadow:0 28px 100px #0002,0 12px 32px #0001;overflow:hidden;animation:fade .08s linear}
 .sheet.wide{width:min(690px,100%)}
 .sheet>header,#dialog-actions{display:flex;align-items:center;gap:8px;flex:none;padding:15px 19px 13px}
 .sheet>header h2{font-size:17px;margin-left:4px;overflow-wrap:anywhere}
@@ -43,11 +43,10 @@
 .searchbox{display:flex;gap:10px;align-items:center;position:sticky;top:0;z-index:1;margin-bottom:12px;padding:12px;color:var(--mute)}
 .searchbox input{color:var(--ink)}
 #hits h3{margin:14px 7px 6px;font-size:12px;color:var(--faint)}
-#toast{position:absolute;top:56px;left:50%;translate:-50% 0;padding:11px 18px;background:var(--ink);color:var(--paper);font-weight:540;font-size:13px;max-width:min(560px,92%);border-radius:18px;box-shadow:var(--shade);z-index:12;pointer-events:none;animation:arrive .15s var(--curve)}
+#toast{position:absolute;top:56px;left:50%;translate:-50% 0;padding:11px 18px;background:var(--ink);color:var(--paper);font-weight:540;font-size:13px;max-width:min(560px,92%);border-radius:18px;box-shadow:var(--shade);z-index:12;pointer-events:none;animation:fade .08s linear}
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
  .state>svg{transform:rotate(-.6rad)}
- button:active:not(:disabled){scale:1}
 }
 @media(forced-colors:active){
  .state i,.aiName i{forced-color-adjust:none}
@@ -61,21 +60,3 @@
 .mode-review{color:var(--mute)}
 .mode-review p{display:flex;gap:8px;align-items:center;overflow-wrap:anywhere}
 .mode-review svg{width:15px;height:15px}
-
-#layer[data-quick]{background:none;padding:0}
-#layer[data-quick] .sheet{position:absolute;width:344px;max-width:calc(100vw - 20px);border-radius:16px;box-shadow:0 10px 40px #0002,0 3px 9px #0001;transform-origin:bottom left}
-#layer[data-quick=super] .sheet{width:344px}
-#layer[data-quick] .sheet>header{padding:6px 7px 0 12px}
-#layer[data-quick] .sheet h2{font-size:12px;color:var(--mute);font-weight:530}
-#layer[data-quick] #dialog-body{padding:3px 7px 8px}
-#layer[data-quick] hr{height:1px;margin:5px 8px;border:0;background:var(--edge)}
-#layer[data-quick=super] #dialog-body{padding:9px 10px 1px}
-#layer[data-quick=super] h2{font-size:14px;color:var(--ink);font-weight:600}
-#layer[data-quick=super] #dialog-actions{padding:7px 13px 13px}
-#layer[data-quick] .mode-option,#layer[data-quick] .mode-guide{min-height:34px;width:100%;border-radius:9px;gap:8px;padding:5px 10px;font-size:13.5px;text-align:left;justify-content:flex-start}
-#layer[data-quick] .mode-option[aria-pressed=true]{background:var(--chosen);font-weight:600}
-#layer[data-quick] .mode-guide{font-size:12.5px;color:var(--mute)}
-@media(prefers-reduced-motion:no-preference){
- #layer[data-quick] .sheet{animation:input-menu .16s var(--curve)}
- @keyframes input-menu{from{opacity:0;transform:translateY(3px) scale(.975)}}
-}

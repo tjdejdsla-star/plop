@@ -77,6 +77,6 @@ function firstTour(){
   {at:()=>q('#composer'),say:'시킬 일을 적어요',pad:4,round:22,start:()=>entry.focus({preventScroll:true}),done:()=>entry.value.trim().length>3||!!fresh(),
    give:['예시로 해 보기',()=>{entry.value=example;entry.dispatchEvent(new Event('input',{bubbles:true,composed:true}));entry.focus()}]},
   {at:()=>q('#composer .send'),say:'보내요',round:99,done:()=>!!fresh()},
-  {at:()=>{const t=fresh();return t&&!HOLD.has(t.id)?q(`#home-flow [data-focus="flow${t.id}"]`):q('#home-drop')},say:'맡긴 일은 여기서 진행돼요. 누르면 열려요',ok:'알겠어요',done:()=>!isHome()}
+  {at:()=>{const t=fresh();return t?q(`#home-flow [data-focus="flow${t.id}"]`):q('#home-drop')},say:'맡긴 일은 여기서 진행돼요. 누르면 열려요',ok:'알겠어요',done:()=>!isHome()}
  ])
 }

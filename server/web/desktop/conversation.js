@@ -110,8 +110,6 @@ function renderConversation(fresh=false){
   for(const a of qa('.answer',inner)){const v=a.textContent;try{mdInto(a,v)}catch{a.textContent=v}}
   for(const el of qa('details',inner))if(fold.includes(el.dataset.detail))el.open=true;
   restoreAnchor(anchor||X.positions.get(k));
-  if(fresh)inner.classList.remove('enter');
-  if(fresh&&!X.loading){void inner.offsetWidth;inner.classList.add('enter')}
  }
  renderDecision();renderActivity();followEnd()
 }
@@ -174,22 +172,21 @@ function loadDraft(){
 function fitInput(){
  const el=q('#entry');el.style.height='auto';el.style.height=Math.min(innerHeight*.24,el.scrollHeight+1)+'px'
 }
-function promptFor(){return noAI()?'AI 를 연결하면 쓸 수 있어요':X.thread?'답장':X.project?X.project+'에 맡기기':X.hint?'예: '+X.hint:'맡기거나 물어보세요'}
+function promptFor(){return noAI()?'AI 를 연결하면 쓸 수 있어요':X.thread&&!draft().whole&&!draft().targets.length?'답장':draft().targets.length?'공통 요청':X.project||X.thread?(X.project||'프로젝트')+'에 메시지':draft().room?draft().room+'에 요청':'메시지 입력'}
 function renderControls(){
  const lock=noAI(),field=q('#entry');field.disabled=lock;field.placeholder=promptFor();q('#composer').classList.toggle('locked',lock);
  for(const b of qa('#composer .inputActions button'))b.disabled=lock;
- const d=draft(),key=currentKey(),busy=X.pending.has(key),n=d.targets.length;
- let label=X.thread&&!d.whole?'이 스레드':X.project?'프로젝트 전체':'알아서 나누기';
+ const d=draft(),key=currentKey(),busy=X.pending.has(key),n=d.targets.length;if(d.room&&!projectExists(d.room))d.room='';
+ let label=X.thread&&!d.whole?'이 스레드':X.project?'프로젝트 전체':d.room||'프로젝트';
  if(n)label=n===1?item(d.targets[0].id)?.title||d.targets[0].title||'스레드 1개':n+'개 스레드';
- setHtml('#scope',btn('scope',label+' · 보낼 곳',(n?ic('branch'):X.thread&&!d.whole?ic('room'):X.project?ic('deskFolder'):symbol())+`<span class="truncate">${esc(label)}</span>`+ic('chev'),'select'+(n||X.thread&&d.whole?' chosen':'')));
- setHtml('#engine',btn('engine','맡길 AI · '+(d.engine?AIN[aiK(d.engine)]||d.engine:'알아서'),(d.engine?agent(d.engine):'<i class="hollow"></i><span>AI</span>')+ic('chev'),'select'));
+ setHtml('#scope',btn('scope',label+' · 보낼 곳',`<span class="truncate">${esc(label)}</span>`+ic('chev'),'tool named'+(n||d.room||X.thread&&d.whole?' chosen':'')));
+ setHtml('#engine',btn('engine','AI · '+(d.engine?AIN[aiK(d.engine)]||d.engine:'알아서'),d.engine?agent(d.engine,true):'<i class="ring"></i>','tool'));
  const loc=d.folder;
- q('#composer').classList.toggle('has-draft',!!(d.text||d.files.length||n||d.perm||loc));
  const mode=requestLevel(d),strong=mode==='super'||mode==='mixed-super';
- setHtml('#request-mode',X.index.permission?btn('request-mode','권한 방식 · '+modeName(mode)+(d.perm?' · 이번 요청만':' · 기본값'),
-  (/super/.test(mode)?SUPI:'')+'<span>'+esc(modeName(mode))+'</span>',
-  'select'+(d.perm?' chosen':'')+(strong?' strong':''),{},busy?' disabled':''):'');
- setHtml('#working-folder',X.index.workfolders?btn('work-folders',loc?(loc.short||plopFolders.short(loc))+(loc.refs?.length?' · 참고 '+loc.refs.length+'개':''):'작업 폴더 · 알아서',ic('deskFolder')+(loc?'<span class="truncate">'+esc(plopFolders.short(loc))+'</span>':''),'select'+(loc?' chosen':'')):'');
+ setHtml('#request-mode',X.index.permission?btn('request-mode','권한 · '+modeName(mode)+(d.perm?' · 이번 요청만':' · 기본값'),
+  ic('shield')+(d.perm?'<span>'+esc(modeName(mode))+'</span>':''),
+  'tool'+(d.perm?' named chosen':'')+(strong?' strong':''),{},busy?' disabled':''):'');
+ setHtml('#working-folder',X.index.workfolders?btn('work-folders',loc?plopFolders.short(loc)+(loc.refs?.length?' · 참고 '+loc.refs.length+'개':''):'작업 폴더 · 자동 찾기',ic('deskFolder'),'tool'+(loc?' chosen':'')):'');
  setHtml('#attached',d.files.map((f,i)=>`<span>${ic('doc')}<span class="truncate">${esc(f.file.name)}</span>${icon('remove-file',f.file.name+' 첨부 해제','x',{i})}</span>`).join(''));
  const send=q('.send');
  send.disabled=lock||busy||!(d.text.trim()||d.files.length||n&&d.targets.every(t=>t.instruction?.trim()));
@@ -219,7 +216,7 @@ function submissionData(d,p,id){
  if(d.perm)payload.perm=d.perm;
  if(active)payload.targets=d.targets.map(t=>({...t,engine:t.engine||d.engine||''}));
  else if(id&&!d.whole)payload.thread=id;
- else if(p)payload.room=p;
+ else if(p||d.room)payload.room=p||d.room;
  return {path:active?roomPath(p)+'/assign':'/capture',payload}
 }
 async function sendRequest(){
@@ -238,11 +235,11 @@ async function sendRequest(){
  if(d.retry?.sig!==sig)d.retry={sig,rid:rid()};
  payload.rid=d.retry.rid;
  const seenTalk=asList(D.talk).filter(t=>t.role!=='me').at(-1)?.id;
- X.hint='';X.pending.add(key);renderControls();
+ X.pending.add(key);renderControls();
  try{
   if(X.index.workfolders){
    const existing=d.retry.folder;
-   const selected=existing||await plopFolders.request(plopFolders.where(p,payload.thread,payload.text),folder,()=>key===currentKey()&&!X.popup,q('#composer'));
+   const selected=existing||await plopFolders.request(plopFolders.where(p||d.room,payload.thread,payload.text),folder,()=>key===currentKey()&&!X.popup,q('#composer'));
    if(selected===undefined)return;
    if(sig!==JSON.stringify([path,submissionData(d,p,id).payload,d.files.map(f=>f.id),plopFolders.encode(d.folder)])){
     if(key===currentKey())message('적은 글이 바뀌었어요. 다시 보내 주세요');
@@ -262,13 +259,14 @@ async function sendRequest(){
   d.files=d.files.filter(f=>!files.includes(f));
   if(d.targets===targets){d.targets=[];d.whole=false}
   if(d.folder===folder)d.folder=null;
+  if(!p&&!id)d.room='';
   if(d.perm===mode)delete d.perm;
   d.retry=null;
   const parts=asList(reply.parts);
   if(reply.folder?.path||payload.targets)message((reply.folder?.path?reply.folder.path.split('/').pop()+' · ':'')+(payload.targets?parts.length+'개 스레드에 보냈어요':'보냈어요'));
   if(key===currentKey()){loadDraft();q('#entry').focus();X.positions.delete(key)}
   const atHome=isHome()&&key===currentKey();
-  if(atHome)for(const part of parts)if(part.thread){FRESH.add(part.thread);HOLD.add(part.thread)}
+  if(atHome)for(const part of parts)if(part.thread)FRESH.add(part.thread)
   await refresh(true);
   if(atHome)splitAtHome(parts,seenTalk);
   if(key===currentKey()&&!atHome){

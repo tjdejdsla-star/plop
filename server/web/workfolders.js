@@ -3,7 +3,7 @@
 const plopFolders=(()=>{
  const wire=row=>({path:row.path,stamp:row.stamp});
  const encode=f=>f?.none?{none:true}:f?.path?{...wire(f),refs:(f.refs||[]).map(wire)}:undefined;
- const short=f=>f?.none?'지정 안 함':f?.path?(f.name||f.path.split('/').pop())+((f.refs||[]).length?' +'+f.refs.length:''):'자동';
+ const short=f=>f?.none?'지정 안 함':f?.path?(f.name||f.path.split('/').pop())+((f.refs||[]).length?' +'+f.refs.length:''):'자동 찾기';
  const where=(project,thread,text='')=>({project:project||'',...(thread?{thread:+thread}:{}),text:text.slice(0,2400)});
  const lookup=params=>post('/workfolders',params,12000);
  const active=()=>document.querySelector('dialog.folder-picker[open]');
@@ -39,125 +39,94 @@ const plopFolders=(()=>{
    viewport?.removeEventListener('resize',schedule);viewport?.removeEventListener('scroll',schedule);
    window.removeEventListener('resize',schedule);window.removeEventListener('scroll',schedule,true)}
  }
+ // One tap picks the folder. A reference folder is added at the right of its row,
+ // and only then does the panel wait for "완료".
  function dialog(params,previous,initial,retrying=false,anchor){
   if(active())return Promise.resolve(undefined);
   return new Promise(resolve=>{
-   let release,main=previous?.path?previous:null,refs=previous?.refs?.slice()||[],mode='work',serial=0,delay;
+   let release,main=previous?.path?previous:null,refs=previous?.refs?.slice()||[],edited=false,serial=0,delay;
    const host=document.createElement('dialog');
-   host.className='folder-picker';host.setAttribute('aria-label',retrying?'작업 폴더 선택':'작업 폴더');
+   host.className='folder-picker';host.setAttribute('aria-label','폴더 찾기');
    host.innerHTML=`<header>
-     <label class="fp-search">${ic('search')}<input type="search" aria-label="Mac 폴더 찾기" placeholder="Mac 폴더 검색" autocomplete="off" spellcheck="false">
-      <button type="button" data-act="lookup">찾기</button></label>
-     <button data-act="close" aria-label="닫기">${ic('clearMedia')}</button></header>
-    <section>
-     <div class="fp-mode"><button data-act="work">작업 폴더</button><button data-act="refs">참고</button><button data-act="home" aria-expanded="false">저장 위치</button></div>
-     <div class="fp-home" hidden><b>plop</b><span id="fp-root"></span><b>결과물</b><span id="fp-output"></span></div>
-     <div id="fp-picked"></div>
-     <div id="fp-reason" role="status"></div>
-     <div id="fp-list"></div>
-     <div id="fp-save"></div>
-     <details id="fp-access" hidden><summary>Mac 폴더 접근 권한</summary>
-      <p>시스템 설정 → 개인정보 보호 및 보안 → 파일 및 폴더</p>
-      <button data-act="lookup">다시 찾기</button>
-     </details>
-    </section>
-    <footer><button data-act="reset"></button><button data-act="ok" class="fp-primary"></button></footer>`;
-   const get=s=>host.querySelector(s),query=get('input'),ok=get('[data-act=ok]'),status=get('#fp-reason');
-   const selected=path=>refs.some(f=>f.path===path);
-   let linked=initial?.alias||params.project||'',alias=linked,saved=initial?.remembered||false,remember=false,items=[],isBusy=false;
+     <label class="fp-search">${ic('search')}<input type="search" aria-label="Mac 폴더 검색" placeholder="Mac 폴더 검색" autocomplete="off" spellcheck="false"></label>
+     <button data-act="more" aria-label="더 보기" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></svg></button>
+     <button data-act="close" aria-label="닫기">${ic('clearMedia')}</button><button data-act="ok" class="fp-done" hidden>완료</button></header>
+    <div class="fp-more" hidden><button data-act="lookup">다시 찾기</button><button data-act="memory"></button>
+     <p><b>plop 저장 위치</b><span></span></p></div>
+    <section><div id="fp-list"></div><div id="fp-reason" role="status"></div></section>`;
+   const get=s=>host.querySelector(s),query=get('input'),status=get('#fp-reason'),more=get('.fp-more');
+   let linked=initial?.alias||params.project||'',alias=linked,saved=initial?.remembered||false,items=[],isBusy=false;
    function finish(value){if(!host.isConnected)return;clearTimeout(delay);++serial;release?.();host.close();host.remove();if(retrying)anchor?.classList.remove('tools-open');resolve(value)}
+   function openMore(on){more.hidden=!on;get('[data-act=more]').setAttribute('aria-expanded',String(on))}
+   function rows(){
+    // What was chosen stays in sight even when the search does not return it.
+    const kept=query.value?[]:[main,...refs].filter(f=>f&&!items.some(r=>r.path===f.path));
+    return [...kept,...items]
+   }
    function draw(){
-    get('[data-act=work]').setAttribute('aria-pressed',mode==='work');
-    get('[data-act=refs]').setAttribute('aria-pressed',mode==='refs');
-    get('[data-act=refs]').textContent='참고'+(refs.length?' '+refs.length+'/4':'');
-    const picked=mode==='work'?(main?[main]:[]):refs;
-    get('#fp-picked').innerHTML=picked.map((p,i)=>`<div><span>${esc(p.short||p.path)}</span><button data-act="remove" data-i="${i}" aria-label="${esc(p.name||'폴더')} 선택 취소">${ic('clearMedia')}</button></div>`).join('')+
-     (mode==='refs'&&!main?'<small>작업 폴더를 먼저 선택하세요.</small>':'');
-    const list=get('#fp-list');
-    list.innerHTML=items.map((row,i)=>{
-     const pressed=mode==='work'?row.path===main?.path:selected(row.path);
-     const blocked=mode==='refs'?!main||row.path===main?.path||!pressed&&refs.length>=4:selected(row.path);
-     return `<button data-act="pick" data-i="${i}" aria-pressed="${pressed}" ${blocked?'disabled':''}>
-      ${ic('deskFolder')}<span><b>${esc(row.name)}</b><small>${esc(row.short||row.path)}</small></span>
-      <em>${esc(row.kind||'폴더')}</em>${pressed?ic('check'):'<i></i>'}</button>`
-    }).join('');
-    const name=alias||main?.name||'';
-    get('#fp-save').innerHTML=name&&main?`<label><input type="checkbox" ${remember?'checked':''}>‘${esc(name)}’ 위치 기억</label>`:'';
-    if(saved&&alias)get('#fp-save').innerHTML+='<button data-act="forget">‘'+esc(alias)+'’ 연결 해제</button>';
-    ok.disabled=!main||isBusy;ok.textContent=retrying?'선택 후 보내기':'선택';
-    get('[data-act=reset]').textContent=retrying?'폴더 없이 보내기':'자동 찾기';
+    const list=rows();
+    get('#fp-list').innerHTML=(query.value?'':`<div><button data-act="reset" aria-pressed="${!main}"><span><b>${retrying?'폴더 없이':'자동 찾기'}</b></span>${!main&&!retrying?ic('check'):''}</button></div>`)+
+     list.map((row,i)=>{
+      const mine=row.path===main?.path,also=refs.some(f=>f.path===row.path);
+      return `<div><button data-act="pick" data-i="${i}" aria-pressed="${mine}"><span><b>${esc(row.name||row.path.split('/').pop())}</b><small>${esc(row.short||row.path)}</small></span>${mine?ic('check'):''}</button>`+
+       (main&&!mine?`<button data-act="ref" data-i="${i}" aria-pressed="${also}" ${!also&&refs.length>=4?'disabled':''}>참고</button>`:'')+'</div>'
+     }).join('');
+    get('[data-act=close]').hidden=edited;get('[data-act=ok]').hidden=!edited;
+    const memory=get('[data-act=memory]');
+    memory.textContent=saved?'기억한 폴더 지우기':'선택한 폴더 기억';memory.disabled=isBusy||!saved&&!main
    }
    function receive(data){
     if(!host.isConnected)return;
     if(!data?.state||!Array.isArray(data.items)){status.textContent='Mac의 plop 업데이트 필요';return}
-    const name=linked||data.alias||'';
-    if(name!==alias){alias=name;saved=false;remember=false}
-    if(data.remembered&&data.alias===alias)saved=true;
-    if(!main&&data.state==='found'&&data.items[0])main=data.items[0];
-    get('#fp-root').textContent=data.home?.short||'';
-    get('#fp-output').textContent=data.home?.outputs||'';
+    alias=linked||data.alias||'';saved=!!data.remembered&&!!alias;
+    get('.fp-more span').textContent=data.home?.short||'';
     items=data.items;
-    status.textContent=items.length?(data.more?'일부 결과만 표시':''):(data.denied?'Mac 접근 권한 필요':'폴더 없음');
-    get('#fp-access').hidden=!data.denied;get('#fp-access').open=!!data.denied&&!items.length;
+    status.textContent=items.length?'':data.denied?'Mac 폴더 접근 권한 필요':'폴더 없음';
     draw()
-   }
-   async function suggest(){
-    // Show the panel before searching. Typing, closing, or a second search invalidates this response.
-    if(!(params.text||params.project||params.thread)){find();return}
-    const n=++serial;status.textContent='검색 중…';
-    let result;
-    try{result=await lookup(params)}catch{}
-    if(n!==serial||!host.isConnected)return;
-    if(!result?.state||result.state==='none'){find();return}
-    linked=result.alias||params.project||'';
-    receive(result)
    }
    async function find(force=false){
     clearTimeout(delay);
-    const n=++serial;status.textContent='검색 중…';items=[];draw();
+    const n=++serial;status.textContent='찾는 중';items=[];draw();
     get('section').scrollTop=0;
     try{const data=await lookup({...params,browse:true,query:query.value,refresh:force});
       if(serial===n)receive(data)}
     catch(e){if(serial===n)status.textContent=e.plop?e.message:'Mac 연결 실패'}
    }
-   async function changeMemory(forget){
+   async function changeMemory(){
     if(isBusy)return;
-    isBusy=true;ok.disabled=true;query.readOnly=true;clearTimeout(delay);++serial;
+    const forget=saved;isBusy=true;query.readOnly=true;clearTimeout(delay);++serial;draw();
     try{
      const reply=await post('/workfolders/remember',{alias:alias||main?.name,forget,...(forget?{}:{folder:wire(main)})});
-     if(!reply?.ok)throw Error();saved=!forget;remember=false;
-     if(forget)status.textContent='연결 해제됨';
-     return true
-    }catch(e){status.textContent=e.plop?e.message:'저장 상태 확인 실패';return false}
+     if(!reply?.ok)throw Error();
+     alias=alias||main?.name||'';saved=!forget;status.textContent=forget?'지웠어요':'기억했어요'
+    }catch(e){status.textContent=e.plop?e.message:'저장 상태 확인 실패'}
     finally{isBusy=false;query.readOnly=false;draw()}
    }
    host.onclick=async e=>{
     const b=e.target.closest('button[data-act]');
-    if(!b||b.disabled||isBusy)return;
+    if(!b){if(!e.target.closest('.fp-more'))openMore(false);return}
+    if(b.disabled||isBusy)return;
     const a=b.dataset.act,i=+b.dataset.i;
+    if(a==='more'){openMore(more.hidden);return}
+    openMore(false);
     if(a==='close'){finish(undefined);return}
-    if(a==='home'){const home=get('.fp-home');home.hidden=!home.hidden;b.setAttribute('aria-expanded',String(!home.hidden));return}
     if(a==='lookup'){find(true);return}
+    if(a==='memory'){changeMemory();return}
     if(a==='reset'){finish(retrying?{none:true}:null);return}
-    if(a==='work'||a==='refs'){mode=a;draw();return}
-    if(a==='forget'){await changeMemory(true);return}
-    if(a==='ok'&&main){
-     if(remember&&!await changeMemory(false))return;
-     finish({...main,refs});return
+    if(a==='ok'){finish({...main,refs});return}
+    const row=rows()[i];if(!row)return;
+    if(a==='pick'){finish({...row,refs:refs.filter(f=>f.path!==row.path)});return}
+    if(a==='ref'){
+     refs=refs.some(f=>f.path===row.path)?refs.filter(f=>f.path!==row.path):[...refs,row].slice(0,4);
+     // Keep the row in place while its folder is added or removed.
+     if(!items.includes(row))items=[row,...items];
+     edited=true;draw();
+     [...host.querySelectorAll('[data-act=ref]')].find(x=>rows()[+x.dataset.i]?.path===row.path)?.focus({preventScroll:true})
     }
-    if(a==='remove'){if(mode==='work'){main=null;refs=[];remember=false}else refs.splice(i,1)}
-    if(a==='pick'){
-     const row=items[i];if(!row)return;
-     if(mode==='work'){if(main?.path!==row.path)remember=false;main=row}
-     else if(selected(row.path))refs=refs.filter(f=>f.path!==row.path);
-     else if(refs.length<4)refs.push(row)
-    }
-    draw();if(a==='pick')get('[data-act=pick][data-i="'+i+'"]')?.focus({preventScroll:true})
    };
-   host.onchange=e=>{if(e.target.type==='checkbox')remember=e.target.checked};
-   host.oncancel=e=>{e.preventDefault();if(!isBusy)finish(undefined)};
+   host.oncancel=e=>{e.preventDefault();if(isBusy)return;if(!more.hidden)openMore(false);else finish(undefined)};
    query.oninput=e=>{
-    ++serial;clearTimeout(delay);items=[];status.textContent='검색 중…';draw();
+    ++serial;clearTimeout(delay);items=[];status.textContent='찾는 중';draw();
     if(!e.isComposing)delay=setTimeout(()=>find(),230)
    };
    query.oncompositionend=()=>{clearTimeout(delay);delay=setTimeout(()=>find(),260)};
@@ -170,7 +139,7 @@ const plopFolders=(()=>{
    if(retrying)anchor?.classList.add('tools-open');
    document.body.appendChild(host);draw();host.showModal();
    if(anchor)release=position(host,anchor);
-   if(initial)receive(initial);else suggest();
+   if(initial)receive(initial);else find();
    if(matchMedia('(pointer:fine)').matches)query.focus()
   })
  }
@@ -187,5 +156,7 @@ const plopFolders=(()=>{
  function pick(params,current,anchor){
   return dialog(params,current,null,false,anchor)
  }
- return {where,short,encode,request,pick,active,position}
+ // The few folders this conversation is likely to need, for a menu beside the button.
+ async function near(params){const r=await lookup({...params,browse:true,query:''});return Array.isArray(r?.items)?r.items:[]}
+ return {where,short,encode,request,pick,near,active}
 })();

@@ -77,7 +77,6 @@ const html=fs.readFileSync(process.env.PLOP_HTML||__dirname+'/../web/index.html'
     await wd.locator('[data-media=deskFolder]').click();
     const folders=page.locator('dialog.folder-picker[open]');
     await folders.locator('[data-act=pick]').first().click();
-    await folders.locator('[data-act=ok]').click();
     await wd.locator('.rm-pg [data-act=lvpick]').click();
     await wd.locator('.ctx button').filter({hasText:/^auto$/i}).last().click();
   }

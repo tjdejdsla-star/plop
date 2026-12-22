@@ -84,21 +84,21 @@ async function test(){
   console.log('PASS phase priority and reduced motion, project toggle, duplicate names');
   const editor=l('#entry'),controls=l('#request-mode button');
   const compact=await l('#composer').boundingBox();
-  assert(!await controls.isVisible()&&!await l('#working-folder button').isVisible());
+  assert(await controls.isVisible()&&await l('#working-folder button').isVisible());   // 12-22: 폴더와 권한은 늘 보인다
   await editor.click();
-  await controls.waitFor();
   const expanded=await l('#composer').boundingBox();
-  assert(expanded.height>compact.height);
+  assert.equal(expanded.height,compact.height);   // 눌러도 자리가 움직이지 않는다
   const folderControl=l('#working-folder button');
   assert.equal(await folderControl.textContent(),'');
-  assert.match(await folderControl.getAttribute('aria-label'),/작업 폴더 · 알아서/);
+  assert.match(await folderControl.getAttribute('aria-label'),/작업 폴더 · 자동 찾기/);
   assert(await l('#working-folder button svg').isVisible());
-  assert.equal(await controls.innerText(),'Basic');assert.equal(await controls.locator('svg.sup-i').count(),0);   // 그림은 Super 에만
+  assert.equal(await controls.innerText(),'');assert.match(await controls.getAttribute('aria-label'),/^권한 · Basic · 기본값$/);   // 기본값이면 방패만
+  assert.deepEqual(await l('.inputActions :is(.icon,.tool)').evaluateAll(b=>b.filter(e=>e.offsetWidth&&!e.matches('.send,.named')).map(e=>e.offsetWidth+'x'+e.offsetHeight).filter((v,i,a)=>a.indexOf(v)===i)),['28x28']);
   assert.match(await l('.leaf .state[data-state=me]').first().evaluate(e=>[e,...e.querySelectorAll('*')].map(n=>getComputedStyle(n).backgroundColor).join(' ')+getComputedStyle(e,'::before').backgroundColor),/rgb\((248, 198, 0|255, 214, 10)\)/);
   await page.keyboard.press('Escape');
-  assert(!await folderControl.isVisible()&&!await controls.isVisible());
+  assert(await folderControl.isVisible()&&await controls.isVisible());
   await editor.click();
-  console.log('PASS gold My Turn, icon-only folder, plain permission name and empty field collapse');
+  console.log('PASS gold My Turn, icon-only folder and permission that stay in place');
   await doIt('request-mode');
   const popup=await l('.sheet').boundingBox();
   assert(popup.y+popup.height<=expanded.y+1&&expanded.y-popup.y-popup.height<18);
@@ -120,7 +120,7 @@ async function test(){
   assert.match(await l('.sheet').innerText(),/이번만 Super/);
   await doIt('mode-back');await l('[data-level=read]').click();
   assert.equal(await l('#request-mode').textContent(),'읽기 전용');
-  await thread(1);assert.equal(await l('#request-mode').textContent(),'Auto');
+  await thread(1);assert.equal(await l('#request-mode').textContent(),'');assert.match(await controls.getAttribute('aria-label'),/Auto/);
   await doIt('project','#tabs');await doIt('send');
   const picker=page.locator('.folder-picker');
   await picker.locator('#fp-list button').first().waitFor();
@@ -129,23 +129,26 @@ async function test(){
   assert.equal(await l('#request-mode').textContent(),'읽기 전용');
   assert(!writes.some(([p])=>p==='/capture'||p.endsWith('/assign')));
   await doIt('work-folders');
+  await l('[data-do=set-folder][data-i="0"]').waitFor();
+  assert.match(await l('.sheet').innerText(),/^작업 폴더\s+자동 찾기/);
+  await l('[data-do=find-folder]').click();
   const lookup=picker.locator('input[type=search]');
   const pendingSearch=page.waitForRequest(r=>r.url().endsWith('/workfolders')&&r.postDataJSON()?.query==='느린 검색');
   await lookup.fill('느린 검색');await pendingSearch;
   await lookup.fill('공연');
-  await picker.locator('#fp-list button').filter({hasText:'공연'}).waitFor();
+  await picker.locator('[data-act=pick]').filter({hasText:'공연'}).waitFor();
   await wait(1010);
-  assert.equal(await picker.locator('#fp-list button').count(),1);
+  assert.equal(await picker.locator('[data-act=pick]').count(),1);
   assert.match(await picker.locator('#fp-list').innerText(),/공연/);
-  await lookup.clear();await picker.locator('#fp-list button').nth(2).waitFor();
+  await lookup.clear();await picker.locator('[data-act=pick]').nth(2).waitFor();
+  assert.equal(await picker.locator('[data-act=ref]').count(),0);   // 작업 폴더를 고른 뒤에만 참고를 더한다
   await picker.locator('[data-act=pick]').first().click();
-  await picker.locator('#fp-save input').check();
-  await picker.locator('[data-i="1"][data-act=pick]').click();
-  assert(!(await picker.locator('#fp-save input').isChecked()));
-  await picker.locator('[data-act=pick]').first().click();
-  await picker.locator('[data-act=refs]').click();await picker.locator('[data-i="2"][data-act=pick]').click();
+  assert.equal(await picker.count(),0);   // 한 번 누르면 고르고 닫힌다
+  await doIt('work-folders');await l('[data-do=find-folder]').click();
+  await picker.locator('[data-act=ref][data-i="2"]').click();
+  assert(await picker.locator('[data-act=close]').isHidden());
   await picker.locator('[data-act=ok]').click();
-  assert.match(await l('#working-folder').textContent(),/별빛 \+1/);
+  assert.match(await folderControl.getAttribute('aria-label'),/별빛 \+1/);
   console.log('PASS Super confirmation, permission isolation, cancel preserves draft and folder selection');
   await doIt('scope');
   await l('[data-do=target][data-id="1"]').click();await l('[data-instruction="0"]').fill('첫 작업');
@@ -159,9 +162,9 @@ async function test(){
   assert.equal(parts[0].perm,'read');assert.equal(parts[1].perm,'read');
   assert.deepEqual(parts[0].folder,{path:'/Users/test/개발/별빛',stamp:'0-0',refs:[{path:'/Users/test/자료/공연',stamp:'0-2'}]});
   assert.deepEqual(parts[1].folder,parts[0].folder);
-  assert.equal(await l('#request-mode').textContent(),'Basic');
+  assert.equal(await l('#request-mode').textContent(),'');
   assert.equal(await l('#working-folder').textContent(),'');
-  assert.match(await folderControl.getAttribute("title"),/알아서/);
+  assert.match(await folderControl.getAttribute("title"),/자동 찾기/);
   assert.equal(parts.length,2);assert.equal(parts[0].rid,parts[1].rid);
   assert.deepEqual(parts[0].targets.map(t=>[t.id,t.instruction]),[[1,'첫 작업'],[2,'다른 작업']]);
   assert.equal(await l('#entry').inputValue(),'');
