@@ -13247,7 +13247,7 @@ try{ if(typeof pmFill==='function'&&typeof pmNorm==='function'){
   const AIV=k=>({claude:'var(--ai-claude)',gemini:'var(--ai-gemini)',codex:'var(--ai-codex)',gpt:'var(--ai-codex)'}[k]||'var(--ai-local)');
   function jobTitle(id){ try{ const d=(D.done||[]).find(x=>String(x.id)===String(id)); if(d&&d.title) return [d.title,'done']; const j=(D.jobs||[]).find(x=>String(x.id)===String(id)); if(j) return [j.full||j.title||'','job']; }catch(_){} return ['','']; }
   /* Super·Auto 를 켤 때 묻는 글(모든 화면 덜어 내기 1-3): 꼭 필요한 말만 */
-  const PWW={super:['Super 를 켤까요?','지우기와 비밀 파일까지 묻지 않고 해요. 끌 때까지 켜져 있어요.'],auto:['Auto 를 켤까요?','묻지 않고 끝까지 해요. 조심할 일은 검토 AI 가 먼저 봐요.']};
+  const PWW={super:['Super 를 켤까요?','파일 편집과 일반 설치는 바로 해요. 원본 삭제, 인증 정보, 결제, 외부 전송, 운영 서버, Mac 권한은 물어봐요.'],auto:['Auto 를 켤까요?','설치와 외부 전송은 AI가 먼저 검토해요.']};
   function pwWarn(lv,ok,no){ const t=PWW[lv.id]||[lvRo(lv.id)+' 로 바꿀까요?',String(lv.warn||'').split(/(?<=[.?])\s+/)[0]||'']; const wr=h('div','s3x s3w'), o=h('button','s3b dk','켜기'), n=h('button','s3b','취소'); o.type=n.type='button'; o.onclick=ok; n.onclick=no;
     const tx=h('div','s3wt'); tx.append(h('b',null,t[0]),h('p',null,t[1])); const bt=h('div','s3wb'); bt.append(n,o); wr.append(tx,bt); return wr; }
   let logAll=false, pwAdv=false; document.addEventListener('click',e=>{ if(e.target.closest&&e.target.closest('[data-act="gs"]')) logAll=false },true);
