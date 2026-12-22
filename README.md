@@ -18,7 +18,6 @@
   <img src="https://img.shields.io/badge/license-MIT-111?style=flat" alt="License: MIT">
   <img src="https://img.shields.io/badge/server-macOS-111?style=flat" alt="Server: macOS">
   <img src="https://img.shields.io/badge/apps-iPhone%20%7C%20Mac%20%7C%20Windows%20%7C%20Web-111?style=flat" alt="Apps: iPhone, Mac, Windows, Web">
-  <img src="https://img.shields.io/badge/status-preview-777?style=flat" alt="Status: preview">
 </p>
 
 ---
@@ -40,7 +39,6 @@ the right AI and effort for each step, runs them, and comes back with a short
 answer in plain language. You only step in when something needs you.
 
 > [Download plop for Mac](https://plop.sungdong.app/) · [iPhone and iPad on the App Store](https://apps.apple.com/app/id6840802721)
-> See [Public release](#public-release) for the current Mac preview.
 
 ## What it does
 
@@ -105,7 +103,7 @@ phone and the other apps are windows into it. More in
 
 ## Install
 
-> [Mac Preview 10](https://github.com/tjdejdsla-star/plop/releases/tag/v1.17.0-preview.10) requires an Apple silicon Mac running macOS 13 or later.
+> [plop 1.17.1 for Mac](https://github.com/tjdejdsla-star/plop/releases/tag/v1.17.1) requires an Apple silicon Mac running macOS 13 or later.
 
 1. Download `plop-<version>.dmg` from [Releases](../../releases). It is signed and
    notarized by Apple.
@@ -158,7 +156,7 @@ The work to make plop usable by anyone, tracked in the open:
 - [x] Pair with a QR code without a separate account
 - [x] End-to-end encrypted relay, plus direct connection on the same Wi-Fi (Mac side)
 - [x] Interface that follows the device language (English and Korean first)
-- [x] Signed and notarized Mac installer on Releases (preview)
+- [x] Signed and notarized Mac installer on Releases
 - [x] [iPhone and iPad app on the App Store](https://apps.apple.com/app/id6840802721)
 
 ## Repository layout

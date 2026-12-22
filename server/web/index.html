@@ -18267,7 +18267,8 @@ var HP_CAN=[['일정',['금요일 3시에 도서관 책 반납 알려 줘','이�
   ['파일 · 사진',['이 사진 속 표를 엑셀로 만들어 줘','다운로드 폴더를 종류별로 정리해 줘','이 PDF 를 세 줄로 줄여 줘']],
   ['글 · 조사',['모임 안내문 초안 써 줘','노트북 세 가지를 견줘 줘','이 링크 읽고 중요한 것만 알려 줘']],
   ['만들기 · 고치기',['간단한 출석 체크 웹페이지 만들어 줘','내 앱에서 로그인 단추가 안 눌리는 것 고쳐 줘','이 엑셀에 합계 칸 넣어 줘']]];
-var HP_CHG={'1.17.0':{d:'12월 11일',l:['넓은 화면에서 목록과 내용을 나란히 봐요','권한을 Basic · Manual · Auto · Super 네 단계로 골라요','결과를 기한 있는 링크로 보낼 수 있어요']}};
+var HP_CHG={'1.17.1':{d:'12월 22일',l:['새 판이 나오면 바로 알려 드려요','새 판으로 바꾸면 Mac 앱도 함께 바뀌어요','처음 쓸 때 막히던 곳과 영어 화면을 다듬었어요']},
+  '1.17.0':{d:'12월 11일',l:['넓은 화면에서 목록과 내용을 나란히 봐요','권한을 Basic · Manual · Auto · Super 네 단계로 골라요','결과를 기한 있는 링크로 보낼 수 있어요']}};
 function hp4Re(){ const w=doc.getElementById('wdS'); if(w) w._h=''; s3Draw(); }
 function hpOkN(){ try{ return (D.done||[]).filter(d=>d&&d.ok!==false&&!d.fail).length; }catch(_){ return 0; } }
 function hpStarLine(){ if(hpLS('plopStarAsked')||hpOkN()<10) return ''; return `<p class="s3star"><a href="${esc(HP_GH)}" target="_blank" rel="noopener" data-s3="hpstar">도움이 됐다면 GitHub 에 별을 주세요<i class="s3c"></i></a><button type="button" class="s3sx" data-s3="hpstar" aria-label="다시 보지 않기">${ic('x')}</button></p>`; }

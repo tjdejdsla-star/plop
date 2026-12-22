@@ -78,7 +78,7 @@ API 키는 서명된 도우미만 여는 macOS 키체인에 두고, 일마다 �
 
 ## 설치
 
-> 미리 보기 판이 [Releases](../../../../releases) 에 있어요. Apple 칩 Mac, macOS 13 이상에서 돼요.
+> [Mac용 plop 1.17.1](https://github.com/tjdejdsla-star/plop/releases/tag/v1.17.1) 은 Apple 칩 Mac, macOS 13 이상에서 돼요.
 
 1. [Releases](../../../../releases) 에서 `plop-<판>.dmg` 를 받아요. Apple 의 서명과 공증을 받은 파일이에요.
 2. 열어서 **plop 설치** 를 눌러요. 바로 켜지고, 로그인할 때마다 저절로 켜지며 브라우저(`http://127.0.0.1:8787`)에서 바로 시작할 수 있어요.
@@ -120,7 +120,7 @@ python3 server.py                       # http://127.0.0.1:8787
 - [x] 계정 없이 QR 로 짝짓기(Mac 쪽, 아이폰 앱은 이어서)
 - [x] 끝에서 끝까지 잠긴 중계, 같은 Wi-Fi 면 바로 연결(Mac 쪽)
 - [x] 기기 언어를 따르는 화면(영어·한국어 먼저)
-- [x] 서명·공증된 Mac 설치 파일을 Releases 에(미리 보기)
+- [x] 서명·공증된 Mac 설치 파일을 Releases 에
 - [x] [App Store 의 iPhone·iPad 앱](https://apps.apple.com/app/id6840802721)
 
 ## 함께 만들기

@@ -72,7 +72,7 @@ try:
 except ImportError:
     find = sessions = None
 
-VERSION = "1.17.0"  # 무엇이 바뀌었는지는 CHANGELOG.md
+VERSION = "1.17.1"  # 무엇이 바뀌었는지는 CHANGELOG.md
 AGENT_ID = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 DATA = os.environ.get("HUB_DATA") or os.path.join(HERE, "data")
 FIX_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
