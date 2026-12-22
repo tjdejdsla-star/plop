@@ -7175,6 +7175,7 @@
   "연결 설정을 열 수 없어요. plop 이 켜진 Mac 에서 다시 해 주세요.": "Couldn't open connection settings. Try again on the Mac running plop.",
   "파일 편집과 일반 설치는 바로 해요. 원본 삭제, 인증 정보, 결제, 외부 전송, 운영 서버, Mac 권한은 물어봐요.": "Edits files and installs everyday tools right away. Asks before deleting originals, using credentials, paying, sending anything out, changing live servers, or changing Mac permissions.",
   "계정 상태": "Account status",
-  "다시 확인": "Check again"
+  "다시 확인": "Check again",
+  "볼 요청을 골라 주세요": "Choose a request to view"
  }
 }

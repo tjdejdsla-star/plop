@@ -8,8 +8,24 @@ function goHome(focus=true){
  if(focus)q('#entry').focus({preventScroll:true})
 }
 function goWork(){
- const last=X.last||read('route',{})||{},t=item(last.id);
- visit(t?.project||(projectExists(last.p)?last.p:names()[0]||''),t?.id||0)
+ const last=X.last||read('route',{})||{};let t=item(last.id);
+ const p=t?.project||(projectExists(last.p)?last.p:names()[0]||'');
+ if(!t&&!p)t=historyRows()[0];   // 프로젝트가 없으면 가장 최근 스레드
+ visit(p,t?.id||0)
+}
+/* 스레드 밖에서 온 내 차례: 확인 카드와 답을 기다리는 글. 왼쪽 메뉴의 수(turnCount)에 드는 것은 여기에 모두 보인다 */
+function others(){
+ const rows=[...looseAsks().map(a=>({k:'ask',id:a.id,t:a.title||'확인',s:a.say&&a.say!==a.title?a.say:a.job?.title||''})),...inboxMessages().map(({m})=>({k:'msg',id:m.id,t:inboxCopy(m).title,s:inboxFrom(m)}))];
+ const left=(X.index.turnCount||0)-ids().filter(t=>t.phase==='me').length-rows.length;
+ return left>0?[...rows,{k:'all',id:0,t:'다른 요청 '+left+'개',s:'',n:left}]:rows
+}
+function openOther(k,id){
+ auxiliary('inbox',()=>{
+  if(k==='ask'){push({t:'ask',id:String(id)});return}
+  if(k==='msg')S.inboxUI.open.add(+id);else return;
+  render(true);
+  setTimeout(()=>SR.querySelector('.ib-toggle[data-id="'+(+id)+'"]')?.scrollIntoView({block:'nearest'}),60)
+ },{title:'내 차례'})
 }
 /* 물어볼 것에 답하는 단추. 작업실의 작성칸 위와 홈의 오른쪽이 같은 것을 쓴다 */
 function choicesFor(t){
@@ -34,11 +50,11 @@ function renderHome(){
   `<i class="bead" data-drop="${t.id}" data-r="11" data-st="${t.phase}"></i><span class="what"><b class="truncate">${displayName(t)}</b><span class="truncate muted">${esc(t.sub||'')}</span></span>
   <span class="where truncate">${esc(t.project||'')}</span>${agent(t.engine)}${mark(t.phase)}`,'flow'+(HOLD.has(t.id)?' held':''),{id:t.id,focus:'flow'+t.id})).join(''));
  q('#home').classList.toggle('busy',work);
- const me=ids().filter(t=>t.phase==='me'),fresh=ids().filter(t=>t.phase==='new');
- setHtml('#side-tabs',[['todo','확인할 것',me.length+fresh.length],['talk','지난 대화',0]].map(([k,l,n])=>btn('home-side',l,l+(n?' <small>'+n+'</small>':''),'tab '+(homeSide===k?'chosen':''),{k},'aria-pressed="'+(homeSide===k)+'"')).join(''));
+ const me=ids().filter(t=>t.phase==='me'),fresh=ids().filter(t=>t.phase==='new'),more=others();
+ setHtml('#side-tabs',[['todo','확인할 것',me.length+more.reduce((n,o)=>n+(o.n||1),0)+fresh.length],['talk','지난 대화',0]].map(([k,l,n])=>btn('home-side',l,l+(n?' <small>'+n+'</small>':''),'tab '+(homeSide===k?'chosen':''),{k},'aria-pressed="'+(homeSide===k)+'"')).join(''));
  const talk=homeSide==='talk';
  if(setHtml('#side-body',talk?`<div class="past">${generalBody()||empty('지난 대화가 없어요')}</div>`:
-  (me.length?`<h3>내 차례</h3>`+me.map(askCard).join(''):'')+
+  (me.length||more.length?`<h3>내 차례</h3>`+me.map(askCard).join('')+more.map(o=>btn('other',o.t+' 열기',`<i class="hollow"></i><span class="grow"><b class="truncate">${esc(o.t)}</b>${o.s?`<span class="truncate muted">${esc(o.s)}</span>`:''}</span>${mark('me')}`,'got',{k:o.k,id:o.id})).join(''):'')+
   (fresh.length?`<h3>새 결과</h3>`+fresh.map(t=>btn('thread',t.title+' 결과 보기',`${agent(t.engine,true)}<span class="grow"><b class="truncate">${displayName(t)}</b><span class="truncate muted">${esc(t.sub||'')}</span></span><small>${age(t.updated)}</small>`,'got',{id:t.id})).join(''):'')||
   (firstSteps()||empty('다 확인했어요')))&&talk){
   for(const a of qa('#side-body .answer')){const v=a.textContent;try{mdInto(a,v)}catch{a.textContent=v}}

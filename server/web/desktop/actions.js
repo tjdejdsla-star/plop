@@ -78,7 +78,7 @@ async function action(b,e){
   case 'manage-auto':showTool('auto',d.key?{key:d.key,id:d.id}:null);break;
   case 'manage-memo':if(X.tool!=='memo')showTool('memo');q('#memo-new')?.focus();break;
   case 'memo-one':showTool('memo',{key:d.key||'memo',id:d.id});break;
-  case 'all-inbox':auxiliary('inbox',null,{title:'알림 모두 보기'});break;
+  case 'other':openOther(d.k,d.id);break;
   case 'full-result':auxiliary('made',()=>openJobResult(job),{title:madeOwner(job)?.title||'결과',one:true});break;
   case 'detail-thread':case 'decision-details':detailThread(id);break;
   case 'look':look(d);break;

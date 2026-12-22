@@ -312,7 +312,7 @@ async function addMemo(el){
  finally{el.disabled=false;el.focus()}
 }
 const threadOption=t=>btn('thread',t.title+' 열기',`${agent(t.engine,true)}<span class="grow"><b class="truncate">${displayName(t)}</b><span class="truncate muted">${esc(t.sub||'')}</span></span><span class="where truncate">${esc(t.project)}</span><small>${age(t.updated)}</small>${mark(t.phase)}`,'got',{id:t.id});
-const blank=k=>empty(...({
+const blank=k=>k==='inbox'&&others().length?empty('볼 요청을 골라 주세요'):empty(...({
  main:['아직 프로젝트가 없어요','일을 맡기면 plop 이 프로젝트와 스레드로 나눠 여기에 두어요.',textBtn('home','맡기러 가기')],
  inbox:['다 확인했어요','답이 필요한 일과 새 결과가 여기로 와요.'],
  memo:['아직 메모가 없어요','링크나 생각을 적어 두면 필요할 때 plop 이 꺼내 줘요.',textBtn('manage-memo','메모 쓰기')],
@@ -332,8 +332,9 @@ function renderTool(){
  const [title]=TOOLS[X.tool];
  let body='',extra='';
  if(X.tool==='inbox'){
-  const other=(X.index.turnCount||0)-ids().filter(t=>t.phase==='me').length;
-  body=grouped(inboxRows(),t=>t.phase==='me'?'내 차례':['new','done'].includes(t.phase)?'새 결과':'기다림',threadItem)+(other>0?option('all-inbox','다른 요청 '+other+'개','tray',{},'',mark('me')):'')
+  const extras=others().map(o=>itemRow('other',o.t,'<i class="hollow"></i>',esc(o.t),o.s,mark('me'),{k:o.k,id:o.id,key:o.k}).replace('class="item ','class="item asks ')).join('');
+  const rows=inboxRows(),mine=rows.filter(t=>t.phase==='me');
+  body=(mine.length||extras?'<h3>내 차례</h3>':'')+mine.map(threadItem).join('')+extras+grouped(rows.filter(t=>t.phase!=='me'),t=>['new','done'].includes(t.phase)?'새 결과':'기다림',threadItem)
  }
  if(X.tool==='history')body=grouped(historyRows(),t=>dayName(t.updated),threadItem);
  if(X.tool==='made'){

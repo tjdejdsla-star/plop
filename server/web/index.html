@@ -19426,8 +19426,24 @@ function goHome(focus=true){
  if(focus)q('#entry').focus({preventScroll:true})
 }
 function goWork(){
- const last=X.last||read('route',{})||{},t=item(last.id);
- visit(t?.project||(projectExists(last.p)?last.p:names()[0]||''),t?.id||0)
+ const last=X.last||read('route',{})||{};let t=item(last.id);
+ const p=t?.project||(projectExists(last.p)?last.p:names()[0]||'');
+ if(!t&&!p)t=historyRows()[0];   // 프로젝트가 없으면 가장 최근 스레드
+ visit(p,t?.id||0)
+}
+/* 스레드 밖에서 온 내 차례: 확인 카드와 답을 기다리는 글. 왼쪽 메뉴의 수(turnCount)에 드는 것은 여기에 모두 보인다 */
+function others(){
+ const rows=[...looseAsks().map(a=>({k:'ask',id:a.id,t:a.title||'확인',s:a.say&&a.say!==a.title?a.say:a.job?.title||''})),...inboxMessages().map(({m})=>({k:'msg',id:m.id,t:inboxCopy(m).title,s:inboxFrom(m)}))];
+ const left=(X.index.turnCount||0)-ids().filter(t=>t.phase==='me').length-rows.length;
+ return left>0?[...rows,{k:'all',id:0,t:'다른 요청 '+left+'개',s:'',n:left}]:rows
+}
+function openOther(k,id){
+ auxiliary('inbox',()=>{
+  if(k==='ask'){push({t:'ask',id:String(id)});return}
+  if(k==='msg')S.inboxUI.open.add(+id);else return;
+  render(true);
+  setTimeout(()=>SR.querySelector('.ib-toggle[data-id="'+(+id)+'"]')?.scrollIntoView({block:'nearest'}),60)
+ },{title:'내 차례'})
 }
 /* 물어볼 것에 답하는 단추. 작업실의 작성칸 위와 홈의 오른쪽이 같은 것을 쓴다 */
 function choicesFor(t){
@@ -19452,11 +19468,11 @@ function renderHome(){
   `<i class="bead" data-drop="${t.id}" data-r="11" data-st="${t.phase}"></i><span class="what"><b class="truncate">${displayName(t)}</b><span class="truncate muted">${esc(t.sub||'')}</span></span>
   <span class="where truncate">${esc(t.project||'')}</span>${agent(t.engine)}${mark(t.phase)}`,'flow'+(HOLD.has(t.id)?' held':''),{id:t.id,focus:'flow'+t.id})).join(''));
  q('#home').classList.toggle('busy',work);
- const me=ids().filter(t=>t.phase==='me'),fresh=ids().filter(t=>t.phase==='new');
- setHtml('#side-tabs',[['todo','확인할 것',me.length+fresh.length],['talk','지난 대화',0]].map(([k,l,n])=>btn('home-side',l,l+(n?' <small>'+n+'</small>':''),'tab '+(homeSide===k?'chosen':''),{k},'aria-pressed="'+(homeSide===k)+'"')).join(''));
+ const me=ids().filter(t=>t.phase==='me'),fresh=ids().filter(t=>t.phase==='new'),more=others();
+ setHtml('#side-tabs',[['todo','확인할 것',me.length+more.reduce((n,o)=>n+(o.n||1),0)+fresh.length],['talk','지난 대화',0]].map(([k,l,n])=>btn('home-side',l,l+(n?' <small>'+n+'</small>':''),'tab '+(homeSide===k?'chosen':''),{k},'aria-pressed="'+(homeSide===k)+'"')).join(''));
  const talk=homeSide==='talk';
  if(setHtml('#side-body',talk?`<div class="past">${generalBody()||empty('지난 대화가 없어요')}</div>`:
-  (me.length?`<h3>내 차례</h3>`+me.map(askCard).join(''):'')+
+  (me.length||more.length?`<h3>내 차례</h3>`+me.map(askCard).join('')+more.map(o=>btn('other',o.t+' 열기',`<i class="hollow"></i><span class="grow"><b class="truncate">${esc(o.t)}</b>${o.s?`<span class="truncate muted">${esc(o.s)}</span>`:''}</span>${mark('me')}`,'got',{k:o.k,id:o.id})).join(''):'')+
   (fresh.length?`<h3>새 결과</h3>`+fresh.map(t=>btn('thread',t.title+' 결과 보기',`${agent(t.engine,true)}<span class="grow"><b class="truncate">${displayName(t)}</b><span class="truncate muted">${esc(t.sub||'')}</span></span><small>${age(t.updated)}</small>`,'got',{id:t.id})).join(''):'')||
   (firstSteps()||empty('다 확인했어요')))&&talk){
   for(const a of qa('#side-body .answer')){const v=a.textContent;try{mdInto(a,v)}catch{a.textContent=v}}
@@ -20505,7 +20521,7 @@ async function addMemo(el){
  finally{el.disabled=false;el.focus()}
 }
 const threadOption=t=>btn('thread',t.title+' 열기',`${agent(t.engine,true)}<span class="grow"><b class="truncate">${displayName(t)}</b><span class="truncate muted">${esc(t.sub||'')}</span></span><span class="where truncate">${esc(t.project)}</span><small>${age(t.updated)}</small>${mark(t.phase)}`,'got',{id:t.id});
-const blank=k=>empty(...({
+const blank=k=>k==='inbox'&&others().length?empty('볼 요청을 골라 주세요'):empty(...({
  main:['아직 프로젝트가 없어요','일을 맡기면 plop 이 프로젝트와 스레드로 나눠 여기에 두어요.',textBtn('home','맡기러 가기')],
  inbox:['다 확인했어요','답이 필요한 일과 새 결과가 여기로 와요.'],
  memo:['아직 메모가 없어요','링크나 생각을 적어 두면 필요할 때 plop 이 꺼내 줘요.',textBtn('manage-memo','메모 쓰기')],
@@ -20525,8 +20541,9 @@ function renderTool(){
  const [title]=TOOLS[X.tool];
  let body='',extra='';
  if(X.tool==='inbox'){
-  const other=(X.index.turnCount||0)-ids().filter(t=>t.phase==='me').length;
-  body=grouped(inboxRows(),t=>t.phase==='me'?'내 차례':['new','done'].includes(t.phase)?'새 결과':'기다림',threadItem)+(other>0?option('all-inbox','다른 요청 '+other+'개','tray',{},'',mark('me')):'')
+  const extras=others().map(o=>itemRow('other',o.t,'<i class="hollow"></i>',esc(o.t),o.s,mark('me'),{k:o.k,id:o.id,key:o.k}).replace('class="item ','class="item asks ')).join('');
+  const rows=inboxRows(),mine=rows.filter(t=>t.phase==='me');
+  body=(mine.length||extras?'<h3>내 차례</h3>':'')+mine.map(threadItem).join('')+extras+grouped(rows.filter(t=>t.phase!=='me'),t=>['new','done'].includes(t.phase)?'새 결과':'기다림',threadItem)
  }
  if(X.tool==='history')body=grouped(historyRows(),t=>dayName(t.updated),threadItem);
  if(X.tool==='made'){
@@ -21354,7 +21371,7 @@ async function action(b,e){
   case 'manage-auto':showTool('auto',d.key?{key:d.key,id:d.id}:null);break;
   case 'manage-memo':if(X.tool!=='memo')showTool('memo');q('#memo-new')?.focus();break;
   case 'memo-one':showTool('memo',{key:d.key||'memo',id:d.id});break;
-  case 'all-inbox':auxiliary('inbox',null,{title:'알림 모두 보기'});break;
+  case 'other':openOther(d.k,d.id);break;
   case 'full-result':auxiliary('made',()=>openJobResult(job),{title:madeOwner(job)?.title||'결과',one:true});break;
   case 'detail-thread':case 'decision-details':detailThread(id);break;
   case 'look':look(d);break;
