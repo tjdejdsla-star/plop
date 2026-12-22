@@ -167,7 +167,8 @@ function visit(p='',id=0,mode='push',tool=''){
  if(t)p=t.project;
  if(p&&!projectExists(p)){message('프로젝트를 다시 골라 주세요');return}
  if(X.aux)leaveAux();
- if(mode==='push')step({p,id,tool});
+ if(tool!=='made')X.of='';
+ if(mode==='push')step({p,id,tool,of:X.of});
  rememberPosition();
  X.tool=tool;X.pick=null;if(p||id)FRESH.clear();sayAtHome('');
  X.project=p;X.thread=id;X.limit=80;X.room=X.log=null;X.loading=true;X.loadError='';
@@ -184,9 +185,9 @@ function move(delta){
  if(X.aux==='page'){stepAux();return}
  let i=X.at+delta;
  while(X.trail[i]){
-  const {p,id,tool,pick}=X.trail[i];
-  if(pick||tool&&!id){X.at=i;showTool(tool,pick,'pop');return}
-  if((id&&item(id))||(!id&&(!p||projectExists(p)))){X.at=i;visit(p,id,'pop',tool);return}
+  const {p,id,tool,pick,of=''}=X.trail[i];
+  if(pick||tool&&!id){X.at=i;showTool(tool,pick,'pop',of);return}
+  if((id&&item(id))||(!id&&(!p||projectExists(p)))){X.at=i;X.of=of;visit(p,id,'pop',tool);return}
   i+=delta
  }
 }

@@ -14,7 +14,7 @@ const X={
   index:null, on:false, aux:'', pick:null, keep:null, offline:false, syncing:false, again:false, project:'', thread:0,
   at:-1, trail:[], tabs:[], room:null, log:null, limit:80, loading:true, loadError:'', activity:read('activity',false),
   hidden:read('hidden',false), side:read('width',clamp(256,Math.round(innerWidth*.156),300)), split:read('split',.5), inspect:read('inspect',true),
-  subtle:read('subtle',false), folded:new Set(read('folded',[])), filter:'', find:'', tool:'', job:0,
+  subtle:read('subtle',false), folded:new Set(read('folded',[])), filter:'', find:'', tool:'', of:'', job:0,
   tab:read('inspector','preview'), file:'', panel:null, patch:null, trailFiles:[], folder:'', fileData:null,
   device:read('device','phone'), meta:read('meta2',false), compare:false, pin:false, locate:false,
   activePanel:'main', term:null, terms:null, owner:0, popup:null, focused:null, fetchSeq:0, contentSeq:0, panelSeq:0,

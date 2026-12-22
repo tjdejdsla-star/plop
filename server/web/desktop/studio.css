@@ -52,7 +52,7 @@ svg{stroke-width:1.5}
 .is-aux #chat{background:none;box-shadow:none}#aux-bar{background:var(--paper);border-radius:14px 14px 0 0;box-shadow:inset 0 0 0 .5px var(--line)}#aux-bar b{font-size:14px}
 .is-tool #projects{padding:0 2px 8px 6px}
 #tool-pane{display:flex;flex-direction:column;min-height:0;flex:1}
-#tool-head{flex:none;padding:6px 4px 6px 10px}#tool-head .row{min-height:36px;gap:0}#tool-head h1{font-size:18px;letter-spacing:-.03em}#tool-head .icon{color:var(--mute)}
+#tool-head{flex:none;padding:6px 4px 6px 10px}#tool-head .row{min-height:36px;gap:0}#tool-head h1{font-size:18px;letter-spacing:-.03em}#tool-head .icon{color:var(--mute)}#tool-head h1.of{display:flex;gap:5px;min-width:0}#tool-head h1.of :not(.truncate){flex:none;font-style:normal}
 #tool-list{flex:1;overflow:auto;overscroll-behavior:contain;padding:0 4px 12px 0}
 #tool-list h3{margin:12px 10px 4px;font-size:12px;font-weight:560;color:var(--mute)}#tool-list h3:first-child{margin-top:4px}
 .item{width:100%;min-height:54px;padding:8px 10px;gap:10px;align-items:flex-start;justify-content:flex-start;border-radius:12px;font-weight:400}

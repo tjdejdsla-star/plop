@@ -72,7 +72,7 @@ async function refresh(force=false){
    }
    const changed=force||JSON.stringify(data)!==JSON.stringify(prior);
    if(X.thread&&!item(X.thread)||X.project&&!projectExists(X.project)||X.thread&&item(X.thread)?.project!==X.project){
-    if(X.tool){if(!X.pending.size&&!X.popup){X.thread=0;X.job=0;showTool(X.tool,null,'pop')}return}
+    if(X.tool){if(!X.pending.size&&!X.popup){X.thread=0;X.job=0;showTool(X.tool,null,'pop',X.of)}return}
     if(!X.pending.size&&!X.popup){visit(item(X.thread)?.project||(projectExists(X.project)?X.project:names()[0]||''),item(X.thread)?.id||0);message('목록이 바뀌었어요')}
     return
    }

@@ -190,7 +190,8 @@ function moreMenu(kind,id,x,y){
  const m=[...doc.querySelectorAll('.sb-menu')].filter(e=>![...old].includes(e)).pop();if(!m)return false;
  if(kind==='thread'){const b=doc.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.innerHTML=ic('detail')+'자세히 보기';b.onclick=()=>{m.remove();detailThread(id)};m.prepend(b);
   if(id===X.thread)b.after(menuRow(m,'note','프로젝트 메모',projectNote))}
- if(kind==='proj'&&id===X.project)m.prepend(menuRow(m,'branch','스레드에 나눠 맡기기',()=>scopePicker()),menuRow(m,'note','프로젝트 메모',projectNote))
+ if(kind==='proj'&&id===X.project)m.prepend(menuRow(m,'branch','스레드에 나눠 맡기기',()=>scopePicker()),menuRow(m,'note','프로젝트 메모',projectNote));
+ if(kind==='proj'){const n=madeIn(id).length;if(id&&n)(m.children[id===X.project?1:0]||m.firstChild).after(menuRow(m,'box','만든 것 '+n,()=>showTool('made',null,'push',id)))}
  dress(m,x,y);return true
 }
 function menu(kind){
@@ -266,13 +267,16 @@ async function saveFile(){
 const TOOLS={inbox:['내 차례'],memo:['메모'],made:['만든 것'],auto:['자동화'],history:['기록'],main:['작업실']};
 const autoRows=()=>['sched','addon','signal'].flatMap(key=>autos()[key].filter(t=>!t.hide).map(t=>({key,id:String(t.id)})));
 const madeOwner=job=>ids().find(t=>t.job===+job);
+/* 프로젝트에서 열면 그 프로젝트 것만, 메뉴에서 열면 늘 전체 */
+const madeIn=p=>made().filter(f=>!p||f.p===p||madeOwner(f.id)?.project===p);
 /* 메뉴를 열면 첫 줄이 골라져 있다. 오른쪽은 그 스레드이거나(내 차례·만든 것·기록) 그 메모·자동화의 내용 */
-function showTool(name,pick,mode='push'){
- const again=X.tool===name;if(!again)X.keep=new Set(ids().filter(t=>t.phase==='new').map(t=>t.id));
+function showTool(name,pick,mode='push',of=''){
+ if(name!=='made'||!madeIn(of).length)of='';
+ const again=X.tool===name&&X.of===of;if(X.of!==of)X.kind='';X.of=of;if(!again)X.keep=new Set(ids().filter(t=>t.phase==='new').map(t=>t.id));
  if(name==='memo'){memoLoad(true);sugLoad(true)}
  if(name==='inbox')ibLoad(true);
  if(name==='auto')autoLoad(true);
- if(name==='made'&&!(again&&X.job)){const first=made()[0];if(first){X.tool=name;pickMade(first.id,mode);return}}
+ if(name==='made'&&!(again&&X.job)){const first=madeIn(of)[0];if(first){X.tool=name;pickMade(first.id,mode);return}}
  if(name==='inbox'||name==='history'){
   const list=name==='inbox'?inboxRows():historyRows(),id=again&&X.thread||list[0]?.id;
   if(id){visit('',id,mode,name);return}
@@ -283,17 +287,18 @@ function showTool(name,pick,mode='push'){
   const rows=name==='memo'?memoRows():autoRows();
   X.pick=pick&&{key:'memo',...pick,id:String(pick.id)}||rows[0]||(name==='auto'?{key:'new',id:'new',idle:true}:null)
  }
- if(mode==='push')step({tool:name,p:'',id:0,pick:X.pick});
+ if(mode==='push')step({tool:name,p:'',id:0,pick:X.pick,of});
  sidebar();renderTool();if(X.pick)showPick();else if(name!=='main')setTimeout(()=>{if(X.tool===name&&paneOf()==='blank')wakeTool()},500)
 }
 /* 비어 있던 목록에 첫 줄이 생기면 바로 연다 */
-function wakeTool(){if(({inbox:inboxRows,history:historyRows,made,memo:memoRows,auto:autoRows}[X.tool]?.()||[]).length)showTool(X.tool,null,'pop')}
+function wakeTool(){if(({inbox:inboxRows,history:historyRows,made,memo:memoRows,auto:autoRows}[X.tool]?.()||[]).length)showTool(X.tool,null,'pop',X.of)}
 function showPick(){
  const {key,id}=X.pick;
  AU.text=null;if(X.tool==='memo')seeMemo();
  layout();renderTool();q('#library').scrollTop=0;if(key==='sched')loadRuns(id)
 }
 function pickMade(job,mode='push'){
+ if(!madeIn(X.of).some(f=>+f.id===+job))X.of='';
  const t=madeOwner(job);
  if(t)visit('',t.id,mode,'made');
  else{const f=made().find(m=>+m.id===+job);visit(projectExists(f?.p)?f.p:'',0,mode,'made')}
@@ -333,9 +338,10 @@ function renderTool(){
  if(X.tool==='history')body=grouped(historyRows(),t=>dayName(t.updated),threadItem);
  if(X.tool==='made'){
   /* 여덟 개를 넘고 종류가 섞이면 종류로 거른다 */
-  const all=made(),kinds=new Set(all.map(mkind));X.kinds=all.length>8&&kinds.size>1;if(!X.kinds)X.kind='';
+  if(!madeIn(X.of).length)X.of='';
+  const all=madeIn(X.of),kinds=new Set(all.map(mkind));X.kinds=all.length>8&&kinds.size>1;if(!X.kinds)X.kind='';
   if(X.kinds)body=`<div class="picks wide kinds" role="group" aria-label="종류">${[['','모두'],['doc','문서'],['img','그림'],['app','화면']].filter(([k])=>!k||kinds.has(k)).map(([k,l])=>btn('kind',l,l,X.kind===k?'chosen':'',{k},`aria-pressed="${X.kind===k}"`)).join('')}</div>`;
-  body+=all.filter(t=>!X.kind||mkind(t)===X.kind).map(t=>itemRow('made-one',t.t,t.thumb?`<img class="tile" alt="" src="${esc(t.thumb)}">`:`<span class="tile">${ic({sian:'photo',app:'webwin',sound:'wave'}[t.k]||'doc')}</span>`,esc(t.t),[t.p,t.d].filter(Boolean).join(' · '),'',{job:t.id},+t.id===X.job)).join('')
+  body+=all.filter(t=>!X.kind||mkind(t)===X.kind).map(t=>itemRow('made-one',t.t,t.thumb?`<img class="tile" alt="" src="${esc(t.thumb)}">`:`<span class="tile">${ic({sian:'photo',app:'webwin',sound:'wave'}[t.k]||'doc')}</span>`,esc(t.t),[X.of?'':t.p,t.d].filter(Boolean).join(' · '),'',{job:t.id},+t.id===X.job)).join('')
  }
  if(X.tool==='memo'){
   extra=`<label class="jot">${ic('plus')}<input id="memo-new" placeholder="링크나 생각 적기" aria-label="링크나 생각 적기" maxlength="4000" autocomplete="off"></label>`;
@@ -349,8 +355,8 @@ function renderTool(){
    const mem=key==='addon'?itemRow('manage-auto','나를 기억하기','','나를 기억하기','','',{key,id:'__mem'},on(key,'__mem')):'';
    return rows.length||mem?`<h3>${names[key]}</h3>`+mem+rows.map(t=>`<div class="item-row ${t.on?'':'off'}">${itemRow('manage-auto',t.t,'',esc(t.t),sub(key,t),'',{key,id:t.id},on(key,t.id))}<button type="button" class="flip" role="switch" data-do="flip" data-key="${key}" data-id="${esc(t.id)}" aria-checked="${!!t.on}" aria-label="${esc(t.t)} 켜기"><i></i></button></div>`).join(''):''}).join('')
  }
- if(q('#tool-head').dataset.of!==X.tool){q('#tool-head').dataset.of=X.tool;
-  setHtml('#tool-head',`<div class="row"><h1>${title}</h1><div class="grow"></div>${X.tool==='auto'?icon('new-auto','새 자동화','plus'):''}</div>${extra}`)}
+ if(q('#tool-head').dataset.of!==X.tool+X.of){q('#tool-head').dataset.of=X.tool+X.of;
+  setHtml('#tool-head',`<div class="row"><h1${X.of?' class="of"':''}>${X.of?`<span class="truncate">${esc(X.of)}</span><i>·</i><span>${title}</span>`:title}</h1><div class="grow"></div>${X.tool==='auto'?icon('new-auto','새 자동화','plus'):''}</div>${extra}`)}
  setHtml('#tool-list',body);
  const sheet=X.pick&&{auto:autoDoc,memo:memoDoc}[X.tool];
  lib.classList.toggle('sheeted',!!sheet);
