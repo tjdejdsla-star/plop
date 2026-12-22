@@ -462,6 +462,10 @@ def result_path_find(cand):
             hits.append(p)
     return hits[0] if len(hits) == 1 else None
 
+
+NO_AI = "아직 연결된 AI 가 없어요. 설정 > AI 에서 하나를 설치하고 로그인한 뒤 다시 보내 주세요."   # 처음 쓰는 사람이 AI 없이 보냈을 때
+
+
 class Worker:
     def __init__(self, store, hub_url):
         self.store = store
@@ -1027,7 +1031,17 @@ class Worker:
         self.wake.set()
         return True, 200, st.job_public(st.job(j["id"]))
 
+    def _no_ai(self):
+        """이 Mac 에 쓸 수 있는 AI 가 하나도 없는가(설치 전이거나 로그인 전)."""
+        try:
+            return not any(e.available() for e in map(engines.get, engines.confs()) if e)
+        except Exception as _oops_e:
+            oops.note(_oops_e)
+            return False
+
     def _missing_text(self, ch):
+        if self._no_ai():   # firstuse-1222: AI 를 하나도 잇지 않은 사람에게 "Claude 에서 모델을 찾지 못했어요"라고 하던 것
+            return NO_AI
         if not ch:
             return "이 일을 맡길 AI 가 설정에 없어요."
         if len(ch) == 1:
@@ -4389,7 +4403,10 @@ class Worker:
         # 부탁의 내용을 보고 가장 잘할 엔진을 맨 앞에 세운다 (하던 대화가 있으면 그 대화를 가진 엔진, 사람이 골랐으면 그 엔진)
         cands, ch, pick = self._choose_job(j)
         if not cands:
-            st.update_job(jid, status="failed", error=self._missing_text(ch), finished=time.time())
+            why = self._missing_text(ch)
+            st.update_job(jid, status="failed", error=why, finished=time.time())
+            if why == NO_AI:   # firstuse-1222: 대화에는 "일로 맡겼어요"만 남아, 처음 쓰는 사람은 일이 안 되는 까닭을 볼 곳이 없었다
+                st.set_talk(st.add_talk("hub", why), why, done=True, failed=True)
             return
         cands, pick = self._limit_plan(jid, j, cands, pick)
         before = None

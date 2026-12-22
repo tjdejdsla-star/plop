@@ -40,8 +40,10 @@ fi
 to_trash "$PLIST"
 to_trash "$ROOT/app"
 to_trash "$ROOT/logs"
-# 응용 프로그램 폴더에 복사해 둔 Mac 앱도 함께 정리
-for app_path in "/Applications/plop.app" "$HOME/Applications/plop.app"; do
+# 응용 프로그램 폴더에 복사해 둔 Mac 앱도 함께 정리. 다른 자리(PLOP_ROOT)에 깐 plop 을 지울 때는 두고 간다: 그 앱은 기본 자리 plop 의 것(firstuse-1222)
+APPS=("/Applications/plop.app" "$HOME/Applications/plop.app")
+[ "$ROOT" = "$HOME/Library/Application Support/plop" ] || APPS=()
+for app_path in ${APPS[@]+"${APPS[@]}"}; do
   if [ -d "$app_path" ]; then
     /usr/bin/osascript -e 'tell application "plop" to quit' >/dev/null 2>&1 || true
     to_trash "$app_path"
@@ -49,6 +51,9 @@ for app_path in "/Applications/plop.app" "$HOME/Applications/plop.app"; do
 done
 if want PLOP_DEL_DATA "설정과 기록(대화·일 기록)도 지울까요?" "Also remove settings and history?"; then
   to_trash "$ROOT/data"
+  # 일마다 쓰던 자리가 비었으면(자물쇠 파일만 남음) 함께 치운다. 하던 것이 남아 있으면 rmdir 가 그대로 둔다(firstuse-1222)
+  rm -f "$ROOT/plop-일자리/.site.lock"
+  rmdir "$ROOT/plop-일자리" 2>/dev/null
   rmdir "$ROOT" 2>/dev/null
 else
   msg "  설정과 기록은 남겼어요: $ROOT/data (다시 설치하면 이어서 써요)" "  Kept settings and history at $ROOT/data (reinstalling resumes from here)."

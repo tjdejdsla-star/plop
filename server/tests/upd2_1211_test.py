@@ -42,7 +42,7 @@ def rel(tag, pub, pre=False):
 
 def fetch(url):
     calls.append(url)
-    if url.endswith("/releases?per_page=10"):
+    if url.endswith("/releases?per_page=30"):
         return [rel("1.19.0-beta", "2026-12-19T00:00:00Z", True), rel("1.18.0", "2026-12-10T00:00:00Z")]
     return rel("1.18.0", "2026-12-10T00:00:00Z")
 
@@ -67,7 +67,7 @@ check("'확인'을 누르면 봄", len(calls) == 1 and s["latest"] == "1.18.0" a
 su.set_prefs(st, {"check": True, "channel": "beta"})
 check("채널을 바꾸면 다시 보게 지움", not st.get("selfupdate:last"))
 s = su.check(st, fetch=fetch)
-check("미리 보기 판도 받음", s["latest"] == "1.19.0-beta" and calls[-1].endswith("per_page=10"), s)
+check("미리 보기 판도 받음", s["latest"] == "1.19.0-beta" and calls[-1].endswith("per_page=30"), s)
 su.set_prefs(st, {"channel": "stable"})
 s = su.check(st, fetch=fetch)
 check("안정판으로 돌아옴", s["latest"] == "1.18.0" and s["prefs"]["channel"] == "stable")
@@ -87,5 +87,25 @@ check("새벽·일 없음·2일 지남이면 올림", su.auto_tick(st, now=NOW, 
 n = calls.count("apply")
 check("한 판에 한 번만 해 봄", su.auto_tick(st, now=NOW + 3600, apply_fn=lambda s: calls.append("apply")) is None and calls.count("apply") == n)
 check("해 본 뒤엔 계획 줄 없음", "auto" not in su.status(st))
+
+print("4. 미리 보기를 깐 사람 (firstuse-1222)")
+check("판 차례: 미리 보기 9 < 10 < 정식", su._v("1.17.0-preview.9") < su._v("v1.17.0-preview.10") < su._v("1.17.0") < su._v("1.17.1-preview.1"))
+su.current = lambda: "1.17.0-preview.8"
+su.set_prefs(st, {"channel": "stable"})
+PRE = [rel("1.17.0-preview.%d" % n, "2026-12-21T00:00:00Z", True) for n in (9, 8, 7, 10, 6)]   # GitHub 목록은 판 차례가 아닐 수 있음
+
+
+def only_pre(url):
+    if url.endswith("/releases/latest"):
+        raise OSError("404")   # 정식 판이 아직 없음
+    return PRE
+
+
+r = su.check(st, force=True, fetch=only_pre)
+check("정식 판이 없어도 가장 높은 미리 보기를 알림", r["can"] and r["latest"] == "1.17.0-preview.10", r)
+PRE.append(rel("1.17.0", "2026-12-25T00:00:00Z"))
+check("정식 판이 나오면 정식 판으로", su.check(st, force=True, fetch=only_pre)["latest"] == "1.17.0")
+su.current = lambda: "1.17.0"
+check("정식 판에게 앞선 미리 보기를 권하지 않음", not su.status(st)["can"])
 
 print("\n통과 %d개" % ok_n)

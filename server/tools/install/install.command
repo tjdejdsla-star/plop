@@ -75,7 +75,10 @@ msg "2/5 plop 을 $APP 에 넣었어요." "2/5 Installed plop to $APP."
 CONF="$(/usr/bin/python3 "$APP/tools/install/first_config.py" --data "$DATA" --work "$WORK" --label "$LABEL")" || stop "처음 설정을 만들지 못했어요." "Failed to create initial configuration."
 TOOLPATH="$(printf '%s' "$CONF" | /usr/bin/python3 -c 'import json,sys;print(json.load(sys.stdin)["tool_path"])')"
 ENGINES="$(printf '%s' "$CONF" | /usr/bin/python3 -c 'import json,sys;print(", ".join(json.load(sys.stdin)["engines"]))')"
-if [ -n "$ENGINES" ]; then
+MADE="$(printf '%s' "$CONF" | /usr/bin/python3 -c 'import json,sys;print("1" if json.load(sys.stdin)["made"] else "")')"
+if [ -z "$MADE" ]; then   # 다시 설치: 쓰던 설정 그대로(firstuse-1222)
+  msg "3/5 쓰던 설정을 그대로 뒀어요. 찾은 AI 도구: ${ENGINES:-없음}" "3/5 Kept your existing settings. Detected AI tools: ${ENGINES:-none}"
+elif [ -n "$ENGINES" ]; then
   msg "3/5 설정을 만들었어요. 찾은 AI 도구: $ENGINES" "3/5 Configuration ready. Detected AI tools: $ENGINES"
 else
   msg "3/5 설정을 만들었어요. 아직 찾은 AI 도구가 없어요(plop 설정 > AI 연결에서 바로 설치·로그인할 수 있어요)." "3/5 Configuration ready. No AI tools found yet (you can install or sign in from Settings > AI connection in plop)."

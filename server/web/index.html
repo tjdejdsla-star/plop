@@ -2839,6 +2839,7 @@ html.wd-on .toast button{text-decoration:none}
 @keyframes frIn{from{opacity:0}}
 #fr1 .frsh{width:880px;max-width:100%;margin:auto;background:var(--f-bg);border-radius:16px;box-shadow:0 0 0 1px rgba(0,0,0,.06),0 24px 60px rgba(0,0,0,.28);padding:30px 36px 22px;position:relative;animation:frUp .32s cubic-bezier(.2,.9,.3,1)}
 @keyframes frUp{from{transform:translateY(10px) scale(.985);opacity:0}}
+#fr1.still .frov,#fr1.still .frsh{animation:none}
 #fr1 .frsh.nar{width:640px}
 #fr1 .frt{display:flex;justify-content:space-between;align-items:center;position:relative}
 #fr1 .frt .logo{height:20px;width:auto;display:block;fill:var(--f-ink);color:var(--f-ink)}
@@ -17558,10 +17559,11 @@ function frCheck(){ if(frApp()||FR.open||FR.busy) return; const F=(typeof D!=='u
 function frRoot(){ let o=document.getElementById('fr1'); if(!o){ o=document.createElement('div'); o.id='fr1'; o.addEventListener('click',frClick); o.addEventListener('submit',frSubmit); document.body.appendChild(o); } const ph=document.querySelector('.phone'); o.classList.toggle('k',!!(ph&&ph.dataset.c==='k')); return o; }
 document.addEventListener('keydown',e=>{ if(FR.open&&document.getElementById('fr1')) frKey(e); },true);
 function frClose(){ FR.open=false; FR.connOnly=false; clearTimeout(FR.poll); const o=document.getElementById('fr1'); if(o) o.remove(); }
-const frTop=()=>`<div class="frt">${logo()}<button type="button" class="frl" data-fr="lang" aria-haspopup="menu">${fic('lang')}${esc(FR.lang&&FR.lang.name||'한국어')}${fic('down','dn')}</button>${FR.langOpen&&FR.lang&&FR.lang.list?`<div class="frm frlm" role="menu">${FR.lang.list.map(l=>`<button type="button" role="menuitemradio" aria-checked="${l.code===FR.lang.code}" data-fr="setlang" data-v="${esc(l.code)}">${l.code===FR.lang.code?fic('check'):'<span></span>'}<span><b>${esc(l.name)}</b></span></button>`).join('')}</div>`:''}</div>`;
+function frLangName(){ try{ const c=plopI18n.lang(); return new Intl.DisplayNames([c],{type:'language'}).of(c); }catch(_){ return '한국어'; } }   // 지금 보이는 말의 이름을 그 말로(firstuse-1222)
+const frTop=()=>`<div class="frt">${logo()}<button type="button" class="frl" data-fr="lang" aria-haspopup="menu">${fic('lang')}<span class="i18n-keep">${esc(FR.lang&&FR.lang.name||frLangName())}</span>${fic('down','dn')}</button>${FR.langOpen&&FR.lang&&FR.lang.list?`<div class="frm frlm" role="menu">${FR.lang.list.map(l=>`<button type="button" role="menuitemradio" aria-checked="${l.code===FR.lang.code}" data-fr="setlang" data-v="${esc(l.code)}">${l.code===FR.lang.code?fic('check'):'<span></span>'}<span><b>${esc(l.name)}</b></span></button>`).join('')}</div>`:''}</div>`;
 function frAIrow(a){ const busy=a.busy||FR.conn&&FR.conn[a.id]; const act=a.action||{};
   const r=a.state==='ready'?`<span class="frok">${fic('check')}쓸 수 있어요</span>`:busy?`<span class="frwait"><i class="frsp"></i>${act.do==='install'?'설치 중':a.id==='codex'?'ChatGPT 앱에서 로그인해 주세요':'기다리는 중'}</span>`:`<button type="button" class="frb" data-fr="conn" data-v="${esc(a.id)}" data-do="${esc(act.do||(a.state==='install'?'install':'login'))}">${esc(act.label||(a.state==='install'?'설치':'로그인'))}</button>`;
-  return `<div class="frr"><i class="frad" style="background:${frAC(a.id)}"></i><div class="frtx"><b>${esc(a.name||a.id)}</b><span>${esc(a.state==='login'?'로그인 필요':a.state==='install'?(a.say||'깔려 있지 않아요'):(a.say||''))}</span></div>${r}</div>`; }
+  return `<div class="frr"><i class="frad" style="background:${frAC(a.id)}"></i><div class="frtx"><b>${esc(a.name||a.id)}</b><span>${esc(!busy&&a.note?a.note:a.state==='login'?'로그인 필요':a.state==='install'?(a.say||'깔려 있지 않아요'):(a.say||''))}</span></div>${r}</div>`; }
 const FRK=/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent)?'⌘↵':'Ctrl↵';
 const frN=n=>n==null?'':n+'번';
 function frFold(f){ const on=!!FR.set.pick[f.path]; return `<button type="button" class="frr s${on?' on':''}" role="checkbox" aria-checked="${on}" data-fr="fold" data-v="${esc(f.path)}"><span class="frcb">${on?fic('check'):''}</span>${fic('folder','fd')}<span class="frnm">${esc(f.name||f.path.split('/').pop())}</span><span class="frpa" title="${esc(f.path)}">${esc(String(f.path).replace(/^\/Users\/[^/]+/,'~'))}</span><span class="frnn">${frN(f.count30)}</span></button>`; }
@@ -17585,7 +17587,7 @@ const FRNA=[['claude','Claude','Claude 구독'],['codex','Codex','ChatGPT 구독
 function frNoAI(){ const A={}; (FR.st.ai||[]).forEach(a=>{ A[a.id]=a });
   const row=x=>{ const a=A[x[0]]||{id:x[0],state:'install'}, busy=a.busy||FR.conn&&FR.conn[x[0]], act=a.action||{};
     const b=x[0]==='local'?`<a class="frb" href="https://lmstudio.ai" target="_blank" rel="noopener">알아보기</a>`:busy?`<span class="frwait"><i class="frsp"></i>${act.do==='login'?'기다리는 중':'설치 중'}</span>`:`<button type="button" class="frb" data-fr="conn" data-v="${x[0]}" data-do="${esc(act.do||'install')}">${esc(act.label||'설치')}</button>`;
-    return `<div class="frr t"><i class="frad" style="background:${frAC(x[0])}"></i><div class="frtx"><b>${esc(x[1])}</b><span>${esc(a.state==='login'?'로그인 필요':x[2])}</span></div>${b}</div>`; };
+    return `<div class="frr t"><i class="frad" style="background:${frAC(x[0])}"></i><div class="frtx"><b>${esc(x[1])}</b><span>${esc(!busy&&a.note||(a.state==='login'?'로그인 필요':x[2]))}</span></div>${b}</div>`; };
   return `<div class="frsh nar" role="dialog" aria-modal="true" aria-labelledby="frh" tabindex="-1">${frTop()}
   <h2 id="frh">먼저 AI 하나를 연결하세요</h2><p class="frsub">서비스를 고르고 Mac에서 로그인하세요.</p>
   <div class="frbd one"><section class="frsec"><div class="frg">${FRNA.map(row).join('')}</div><p class="frtrust"><i class="frsp"></i><span>설치 후 자동으로 연결을 확인해요.</span></p></section></div>
@@ -17593,6 +17595,7 @@ function frNoAI(){ const A={}; (FR.st.ai||[]).forEach(a=>{ A[a.id]=a });
 function frDraw(){ if(!FR.open||!FR.st) return; const o=frRoot(); const na=FR.connOnly||FR.st.no_ai&&!FR.skipNoAI;
   const f=document.activeElement, keep=f&&o.contains(f)&&f.dataset&&f.dataset.fr?f.dataset.fr+'|'+(f.dataset.v||''):null, inp=o.querySelector('.frad2 input'), iv=inp&&inp.value;
   const top=o.querySelector('.frbd')?.scrollTop||0, lesson=o.querySelector('.fr-lesson')?.open;
+  o.classList.toggle('still',!!o.firstChild);   // 다시 그릴 때(5초마다 확인 등)는 뜨는 움직임 없이: 첫 화면이 계속 깜빡이던 것(firstuse-1222)
   o.innerHTML=`<div class="frov">${na?frNoAI():frSheet()}</div>`;
   const details=o.querySelector('.fr-lesson'); if(details) details.open=!!lesson;
   const scroll=o.querySelector('.frbd'); if(scroll) scroll.scrollTop=top;
@@ -17601,7 +17604,7 @@ function frDraw(){ if(!FR.open||!FR.st) return; const o=frRoot(); const na=FR.co
   else if(!o._f){ o._f=1; const g=o.querySelector('.frsh'); if(g) g.focus({preventScroll:true}); }   /* 열릴 때는 창에만 초점(테 없음), 단축키는 창이 들음. 테는 Tab 으로 옮겼을 때만 */
   clearTimeout(FR.poll); const wait=(FR.st.ai||[]).some(a=>a.busy)||Object.keys(FR.conn||{}).length||na; if(wait) FR.poll=setTimeout(frRefresh,na?5000:3000);
   try{ if(window.plopI18n) plopI18n.watch(o) }catch(_){} }
-function frRefresh(){ frGet().then(r=>{ if(!FR.open) return; if(!r){FR.poll=setTimeout(frRefresh,5000);return;} if(FR.connOnly&&!r.no_ai){ frClose(); wToast('AI 를 이었어요. 이제 일을 맡길 수 있어요'); try{ if(typeof refetch==='function') refetch() }catch(_){} return; } if(r.done_at&&!FR.connOnly){ frClose(); return; } const was=FR.st; FR.st=r; (r.ai||[]).forEach(a=>{ if(FR.conn&&FR.conn[a.id]&&(!a.busy&&a.state!==((was.ai||[]).find(x=>x.id===a.id)||{}).state||Date.now()-FR.conn[a.id]>60000)) delete FR.conn[a.id]; }); frDraw(); }); }
+function frRefresh(){ frGet().then(r=>{ if(!FR.open) return; if(!r){FR.poll=setTimeout(frRefresh,5000);return;} if(FR.connOnly&&!r.no_ai){ frClose(); wToast('AI 를 이었어요. 이제 일을 맡길 수 있어요'); try{ if(typeof refetch==='function') refetch() }catch(_){} return; } if(r.done_at&&!FR.connOnly){ frClose(); return; } const was=FR.st; FR.st=r; (r.ai||[]).forEach(a=>{ if(FR.conn&&FR.conn[a.id]&&(!a.busy&&(a.note||a.state!==((was.ai||[]).find(x=>x.id===a.id)||{}).state)||Date.now()-FR.conn[a.id]>60000)) delete FR.conn[a.id]; }); frDraw(); }); }
 function frStart(){ if(FR.saving) return; const s=FR.set, F=(FR.st.folders||[]).concat(FR.extra).filter(f=>s.pick[f.path]).map(f=>f.path);
   FR.saving=true; frDraw();
   fetch(API+'/firstrun',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({folders:F,perm:s.perm,awake:s.awake,view:s.view})}).then(r=>r.json().catch(()=>({})).then(j=>[r.status,j])).then(([st,j])=>{ FR.saving=false;
