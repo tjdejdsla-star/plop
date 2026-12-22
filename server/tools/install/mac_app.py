@@ -6,7 +6,7 @@
 python3 mac_app.py --src <설치 파일 속 plop.app> --keep <data/updates> --team <서명 팀>
 python3 mac_app.py --restore --keep <data/updates> --since <앞 판 묶음을 만든 때>     # 앞 판으로 되돌리기(selfupdate.undo)
 
-- 앱이 이미 있을 때만 바꾼다. 없는 사람에게 새로 깔지 않는다.
+- 앱이 이미 있을 때만 바꾼다. 없는 사람에게 새로 깔지 않고, 직접 지은 앱(판 번호 1 등)은 덮지 않는다.
 - 새 앱은 같은 앱·같은 서명 팀·온전한 서명·더 높은 판일 때만 받는다.
 - 앱이 켜져 있으면 정상 종료를 부탁하고 기다린다. 안 꺼지면 억지로 끄지 않고 건너뛴다. 암호도 묻지 않는다.
 - 옛 앱은 <keep>/mac-app/plop.app 에 하나 남기고, 바꾸다 실패하면 제자리로 돌린다.
@@ -25,6 +25,7 @@ import sys
 import time
 
 BUNDLE = "app.sungdong.hub.mac"
+RELEASED = 10 ** 11   # 공개한 앱의 판 번호는 지은 때(202612211436)다. 이보다 작으면(예: 1) 소스에서 직접 지은 앱
 WAIT = 20   # 앱이 스스로 꺼지기를 기다리는 시간(초)
 KO = os.environ.get("PLOP_KO", "1") == "1"
 
@@ -162,6 +163,8 @@ def update(src, keep, team):
     a, b = info(target), info(src)
     if b.get("CFBundleIdentifier") != BUNDLE:
         raise Skip("설치 파일 속 앱이 plop 이 아니어서 앱은 그대로 뒀어요.", "The app in the disk image isn't plop, so the app was left as is.")
+    if nums(a.get("CFBundleVersion"))[0] < RELEASED:
+        raise Skip("직접 지은 plop 앱이라 그대로 뒀어요.", "Your plop app was built from source, so it was left as is.")
     if nums(b.get("CFBundleVersion")) <= nums(a.get("CFBundleVersion")):
         return None   # 이미 같거나 더 새 앱
     low = b.get("LSMinimumSystemVersion")

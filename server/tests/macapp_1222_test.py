@@ -77,6 +77,11 @@ app(APPS, "202612211436", ident="com.other.plop")
 go()
 check("이름만 같은 다른 앱은 그대로", ver() == "202612211436" and not rec(), rec())
 
+app(APPS, "1")
+go()
+check("직접 지은 앱은 공개 판으로 덮지 않음", ver() == "1" and rec()["state"] == "skipped", (ver(), rec()))
+os.remove(KEEP + "/mac-app.json")
+
 app(APPS, "202612221000")
 go()
 check("같은 판이면 그대로", not rec() and not any(c[0].endswith("ditto") for c in calls), rec())
