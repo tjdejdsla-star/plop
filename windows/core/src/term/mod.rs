@@ -1,8 +1,9 @@
 //! 터미널: 이 PC 의 껍데기(셸)를 plop 화면에서 쓴다(server/term.py).
 //!   shell  어떤 껍데기를 띄울까      tty     열린 터미널 하나
 //!   tape   나온 글의 기록            ws      화면과 바로 주고받기
-//!   routes 주소
+//!   output 맡긴 일이 낸 글           routes  주소
 //! 화면을 닫아도 터미널은 살아 있고, plop 을 껐다 켜면 껍데기는 끝나고 글만 하루 남는다.
+pub mod output;
 mod routes;
 mod shell;
 mod tape;
@@ -107,7 +108,12 @@ fn open(app: &A, place: &str, title: &str, size: (u16, u16), shell: Shell, run: 
 fn start(app: &A) {
     let terms = app.of::<Terms>();
     terms.load();
-    terms.sweep();
+    sweep(app);
 }
 
-pub const PIECE: Piece = Piece { name: "term", routes: routes::routes, start, every: 3600, tick: |app| app.of::<Terms>().sweep(), ..Piece::NONE };
+fn sweep(app: &A) {
+    app.of::<Terms>().sweep();
+    output::sweep();
+}
+
+pub const PIECE: Piece = Piece { name: "term", routes: routes::routes, start, every: 3600, tick: sweep, ..Piece::NONE };

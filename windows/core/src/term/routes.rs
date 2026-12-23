@@ -1,5 +1,5 @@
 //! 터미널의 주소. 답의 칸은 server/term.py 와 같고, 껍데기 고르기(shells, shell)만 더 있다.
-use super::{shell, tty::Term, ws, Terms};
+use super::{output, shell, tty::Term, ws, Terms};
 use crate::prelude::*;
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,6 +10,7 @@ const PATIENCE: f64 = 25.0;
 pub fn routes(r: &mut Router) {
     r.get("/term", list);
     r.post("/term", open);
+    r.get("/term/job/{n}", job);
     r.get("/term/{s}", read);
     r.post("/term/{s}", rename);
     r.get("/term/{s}/ws", connect);
@@ -47,16 +48,31 @@ fn open(app: &A, rq: &Rq) -> Res {
     Ok(json!({"id": t.id, "cwd": t.cwd.to_string_lossy(), "title": t.title(), "where": t.place}).into())
 }
 
-fn read(app: &A, rq: &Rq) -> Res {
+/// 어디서부터(since), 새 글을 얼마나 기다릴까(wait).
+fn from(rq: &Rq) -> Result<(i64, Duration), Bad> {
     let number = |k: &str, usual: f64| match rq.q(k).map(str::parse::<f64>) {
         None => Ok(usual),
         Some(Ok(n)) if n.is_finite() => Ok(n),
         _ => bad(400, "since·wait 는 숫자예요."),
     };
+    Ok((number("since", 0.0)? as i64, Duration::from_secs_f64(number("wait", PATIENCE)?.clamp(0.0, PATIENCE))))
+}
+
+fn read(app: &A, rq: &Rq) -> Res {
     let t = term(app, rq)?;
-    let (since, wait) = (number("since", 0.0)? as i64, number("wait", PATIENCE)?);
-    t.wait(since, Duration::from_secs_f64(wait.clamp(0.0, PATIENCE)));
+    let (since, wait) = from(rq)?;
+    t.wait(since, wait);
     Ok(t.read(since).into())
+}
+
+/// 맡긴 일이 낸 글.
+fn job(app: &A, rq: &Rq) -> Res {
+    let (since, wait) = from(rq)?;
+    Ok(match output::read(app, rq.n(0), since.max(0) as u64, wait) {
+        Some(s) => json!({"data": s.text, "next": s.next, "alive": s.alive, "exit": s.exit}),
+        None => json!({"data": "", "next": 0, "alive": false, "exit": null, "gone": true}),
+    }
+    .into())
 }
 
 fn rename(app: &A, rq: &Rq) -> Res {

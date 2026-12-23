@@ -6,6 +6,7 @@ pub mod backup;
 pub mod basic;
 pub mod choice;
 pub mod cli;
+pub mod command;
 pub mod conf;
 pub mod diag;
 pub mod engines;
