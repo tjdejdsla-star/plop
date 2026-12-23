@@ -35,6 +35,7 @@ struct NoteEditor: View {
             }
         }
         .noteBox()
+        .inSight()
         .onAppear { typing = true }
     }
 
@@ -85,6 +86,7 @@ struct NoteRow: View {
             }
         }
         .noteBox()
+        .inSight(text != nil)
     }
 
     private var state: String? {
