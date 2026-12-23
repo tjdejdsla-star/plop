@@ -103,7 +103,7 @@ private struct TurnFace: View {
         if need.opensDrafts, let job = need.job {
             ActRow(items: [.init(id: "drafts", label: say("시안 보기"), role: .main) { go(.result(job)) }], size: size)
         } else if !need.isChoice, !shown.isEmpty {
-            ActRow(items: rowItems(shown), size: size)
+            ActRow(items: rowItems(shown) + need.acts.filter(\.isTucked).map { act in .init(id: act.id, label: act.label, role: .tuck) { press(act) } }, size: size)
         } else if shown.isEmpty, need.write == nil, let thread = turn.thread, look != .head {
             // 물음 없이 내 차례인 스레드. 가서 보는 것이 답이다
             ActRow(items: [.init(id: "open", label: say("보기"), role: .main) { go(.thread(thread)) }], size: size)
@@ -111,7 +111,8 @@ private struct TurnFace: View {
     }
 
     @ViewBuilder private var feet: some View {
-        let tucked = need.acts.filter(\.isTucked)
+        // 단추 줄이 있으면 거기에 함께 놓였다
+        let tucked = need.isChoice || need.opensDrafts || need.acts.allSatisfy(\.isTucked) ? need.acts.filter(\.isTucked) : []
         if !tucked.isEmpty || cannot != nil || need.effect != nil || explains {
             VStack(alignment: .leading, spacing: Space.tight) {
                 if !tucked.isEmpty {
@@ -194,23 +195,18 @@ private struct TurnHead: View {
             Text(turn.title).type(.sub).foregroundStyle(Tone.muted).lineLimit(1)
         }
         if let thread = turn.thread {
-            Button { go(.thread(thread)) } label: { face.contentShape(Rectangle().inset(by: -8)) }
+            // 모양만 넓히면 Mac 에서는 보이는 크기만 눌린다
+            Button { go(.thread(thread)) } label: { face.padding(8).contentShape(Rectangle()) }
                 .buttonStyle(DimStyle())
                 .accessibilityHint(say("스레드를 열어요"))
+                .padding(-8)
         } else {
             face
         }
     }
 
     private var close: some View {
-        Button { if Press.take() { plop.close(turn) } } label: {
-            Glyph(.close, 11, .semibold).foregroundStyle(Tone.faint)
-                .frame(width: 20, height: 20)
-                .contentShape(Rectangle().inset(by: -12))
-        }
-        .buttonStyle(DimStyle())
-        .accessibilityLabel(say("내 차례에서 빼기"))
-        .tip(say("내 차례에서 빼기"))
+        CloseButton(say("내 차례에서 빼기")) { if Press.take() { plop.close(turn) } }
     }
 }
 
