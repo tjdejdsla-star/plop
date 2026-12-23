@@ -21,12 +21,52 @@ const CMD_MORE: [&str; 7] = ["comma", "period", "shift+f", "shift+k", "shift+n",
 const CTRL: &str = "acfknqsvwxz";
 
 /// 띄어쓰기와 문장부호를 뺀 견줄 꼴.
-fn norm(t: &str) -> String {
+pub(super) fn norm(t: &str) -> String {
     t.chars().filter(|c| !c.is_whitespace() && !".,!?~·…\"'“”‘’()[]".contains(*c)).collect::<String>().to_lowercase()
 }
 
-fn snippets(s: &Store) -> Vec<Value> {
+pub(super) fn snippets(s: &Store) -> Vec<Value> {
     s.get(SNIPPETS).as_array().into_iter().flatten().filter(|x| truthy(&x["text"])).cloned().collect()
+}
+
+pub(super) fn keep(s: &Store, all: Vec<Value>) {
+    s.set(SNIPPETS, json!(all));
+    s.changed();
+}
+
+/// 부탁 하나를 맨 앞에 저장한다. 같은 프로젝트에 같은 글이 있으면 바꾼다.
+pub(super) fn add(s: &Store, text: &str, name: &str, project: &str) -> Result<Value, Bad> {
+    let text = head(text.trim(), 2000);
+    if text.is_empty() {
+        return bad(400, "저장할 글이 없어요.");
+    }
+    let (name, project) = (head(&one_line(name), 30), head(&one_line(project), 80));
+    let name = if name.is_empty() { head(text.lines().next().unwrap_or(""), 30) } else { name };
+    let _one = s.lock();
+    let mut all = snippets(s);
+    // 같은 밀리초에 둘을 저장해도 번호가 겹치지 않게
+    let last = all.iter().filter_map(|x| st(&x["id"]).get(1..)?.parse::<i64>().ok()).max().unwrap_or(0);
+    let mut item = json!({"id": format!("s{}", ((now() * 1000.0) as i64).max(last + 1)), "text": text, "name": name, "at": now()});
+    if !project.is_empty() {
+        item["project"] = json!(project);
+    }
+    all.retain(|x| norm(st(&x["text"])) != norm(&text) || st(&x["project"]) != project);
+    all.insert(0, item.clone());
+    all.truncate(SNIPPETS_MAX);
+    keep(s, all);
+    Ok(item)
+}
+
+pub(super) fn remove(s: &Store, id: &str) -> bool {
+    let _one = s.lock();
+    let mut all = snippets(s);
+    let n = all.len();
+    all.retain(|x| x["id"] != id);
+    let hit = all.len() < n;
+    if hit {
+        keep(s, all);
+    }
+    hit
 }
 
 fn matching(items: Vec<Value>, q: &str, keys: [&str; 2]) -> Value {
@@ -107,37 +147,15 @@ fn ref_line(s: &Store, kind: &str, id: &Value) -> Option<String> {
 }
 
 fn r_add(app: &A, rq: &Rq) -> Res {
-    let (s, d) = (&app.store, rq.json()?);
-    let text = head(st(&d["text"]).trim(), 2000);
-    if text.is_empty() {
-        return bad(400, "저장할 글이 없어요.");
-    }
-    let project = head(&one_line(st(&d["project"])), 80);
-    let name = head(&one_line(st(&d["name"])), 30);
-    let name = if name.is_empty() { head(text.lines().next().unwrap_or(""), 30) } else { name };
-    let mut item = json!({"id": format!("s{}", (now() * 1000.0) as i64), "text": text, "name": name, "at": now()});
-    if !project.is_empty() {
-        item["project"] = json!(project);
-    }
-    let mut all = snippets(s);
-    all.retain(|x| norm(st(&x["text"])) != norm(&text) || st(&x["project"]) != project);
-    all.insert(0, item.clone());
-    all.truncate(SNIPPETS_MAX);
-    s.set(SNIPPETS, json!(all));
-    s.changed();
+    let d = rq.json()?;
+    let item = add(&app.store, st(&d["text"]), st(&d["name"]), st(&d["project"]))?;
     Ok(json!({"ok": true, "item": item}).into())
 }
 
 fn r_delete(app: &A, rq: &Rq) -> Res {
-    let (s, id) = (&app.store, rq.s(0));
-    let mut all = snippets(s);
-    let n = all.len();
-    all.retain(|x| x["id"] != id);
-    if all.len() == n {
+    if !remove(&app.store, rq.s(0)) {
         return bad(404, "그런 부탁이 없어요.");
     }
-    s.set(SNIPPETS, json!(all));
-    s.changed();
     ok()
 }
 

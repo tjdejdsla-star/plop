@@ -3,6 +3,7 @@
 //! 여기에는 표와, 다른 갈래가 부르는 약속만 둔다. 화면에 보일 것은 card(한 줄)·view(펼친 화면)·inbox(내 차례)가 만든다.
 use crate::prelude::*;
 
+pub mod ahead;
 pub mod assign;
 pub mod card;
 pub mod edit;
@@ -17,6 +18,7 @@ pub mod page;
 pub mod place;
 pub mod process;
 pub mod projects;
+mod quick;
 mod results;
 pub mod room;
 pub mod rounds;
@@ -140,8 +142,10 @@ fn routes(r: &mut Router) {
     room::routes(r);
     assign::routes(r);
     edit::routes(r);
+    ahead::routes(r);
     trash::routes(r);
     menu::routes(r);
+    quick::routes(r);
     find::routes(r);
 }
 
@@ -152,7 +156,9 @@ fn state(app: &A, out: &mut Map<String, Value>) {
 
 fn start(app: &A) {
     tables(&app.store);
-    projects::merge_similar(&app.store);
+    for (from, to) in projects::merge_similar(&app.store) {
+        crate::project::rules::renamed(app, &from, &to);
+    }
     projects::sync_topics(&app.store, None);
     tidy(app);
 }
@@ -203,7 +209,7 @@ fn tidy(app: &A) {
 
 pub const PIECE: Piece = Piece {
     name: "dispatch",
-    also: &[("flow", 3), ("lineopt", 1), ("compose", 1), ("room", 1), ("trash", 1), ("projectname", 1)],
+    also: &[("flow", 3), ("lineopt", 1), ("compose", 1), ("room", 1), ("trash", 1), ("projectname", 1), ("quick", 1)],
     routes,
     state,
     start,

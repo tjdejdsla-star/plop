@@ -30,12 +30,20 @@ fn line(a: &Addon) -> String {
     parts.join(" · ")
 }
 
+/// 켜 둔 도구의 (이름, 언제 쓰는지).
+pub fn list(s: &Store) -> Vec<(String, String)> {
+    let say = |a: &Addon| [&a.conf["use"]["when"], &a.conf["about"]].into_iter().map(st).find(|t| !t.is_empty()).map(|t| a.fill(t)).unwrap_or_default();
+    book::load(s).iter().filter(|a| a.tool() && a.on(s)).map(|a| (a.name.clone(), say(a))).collect()
+}
+
 /// 일 지시문에 더할 덩이. 켜 둔 도구가 없으면 빈 글. text 는 맡은 일의 글.
-pub fn note(s: &Store, text: &str) -> String {
+/// rules 는 그 프로젝트에 정해 둔 것: tools 는 늘 앞에, tools_off 는 뺀다.
+pub fn note(s: &Store, text: &str, rules: &Value) -> String {
     let want = words(text);
-    let mut tools: Vec<Addon> = book::load(s).into_iter().filter(|a| a.tool() && a.on(s)).collect();
+    let picked = |k: &str, a: &Addon| rules[k].as_array().is_some_and(|l| l.iter().any(|n| *n == a.name));
+    let mut tools: Vec<Addon> = book::load(s).into_iter().filter(|a| a.tool() && a.on(s) && !picked("tools_off", a)).collect();
     let near = |a: &Addon| words(&[&a.name, st(&a.conf["about"]), st(&a.conf["use"]["when"])].join(" ")).intersection(&want).count();
-    tools.sort_by_cached_key(|a| std::cmp::Reverse(near(a)));
+    tools.sort_by_cached_key(|a| std::cmp::Reverse((picked("tools", a), near(a))));
     if tools.is_empty() {
         return String::new();
     }

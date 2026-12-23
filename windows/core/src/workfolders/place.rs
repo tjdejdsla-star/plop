@@ -171,6 +171,13 @@ impl Ground {
         (holds || !shelf) && !self.blocked(p, &names)
     }
 
+    /// 어느 단계에서도 프로젝트로 삼지 않는 곳: 홈과 디스크의 맨 위, plop 의 자료, 막아 둔 폴더.
+    pub fn barred(&self, p: &Path) -> bool {
+        let part = |c: Component| if let Component::Normal(n) = c { Some(norm(&n.to_string_lossy())) } else { None };
+        let names = self.steps(p).map_or_else(|| p.components().filter_map(part).collect(), |(names, _)| names);
+        names.is_empty() || self.blocked(p, &names)
+    }
+
     /// plop 의 자료, 그리고 설정에서 막아 둔 폴더(운영 서버).
     fn blocked(&self, p: &Path, names: &[String]) -> bool {
         if real(&conf::data()).is_some_and(|d| p.starts_with(d)) {

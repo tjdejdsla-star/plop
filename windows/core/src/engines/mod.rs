@@ -24,6 +24,7 @@ mod fault;
 mod find;
 mod link;
 mod local;
+mod resume;
 mod roles;
 mod rpc;
 mod set;
@@ -35,10 +36,11 @@ mod warm;
 mod web;
 
 pub use choices::when_ko;
-pub use claude::GATE;
+pub use claude::{user_servers as servers, GATE};
 pub use codex::windows as codex_windows;
 pub use cool::{answered, limited, rest, rest_model, resting, resting_models, waits, wake};
 pub use link::{connections, down_text, login_text, missing_text, none_ready, poke, signed_out};
+pub use resume::resume;
 pub use set::{all, chain, get, listed, overview};
 #[cfg(test)]
 pub use tests::{app as test_app, own_app, room as test_room};
@@ -225,6 +227,7 @@ impl Outcome {
     pub fn spent(&self, started: f64) -> Value {
         let mut u = if self.usage.is_object() { self.usage.clone() } else { empty_usage() };
         u["ok"] = json!(self.ok());
+        u["fail"] = json!(self.fail.map(Fail::name));
         if int(&u["duration_ms"]) == 0 {
             u["duration_ms"] = json!(((now() - started) * 1000.0) as i64);
         }

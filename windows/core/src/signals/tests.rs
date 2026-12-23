@@ -160,6 +160,8 @@ fn only_words_that_were_chosen_get_through() {
     assert!(card::fire(&p.app, plain("hook:a", "hook")).is_none());
     assert_eq!((p.rows("")[0].s("state"), p.rows("")[0].v("thread")), ("filtered", &Value::Null));
     assert!(card::fire(&p.app, News { text: "배포 끝".into(), ..plain("hook:b", "hook") }).is_some());
+    let log = p.call("GET", "/signals/log", Value::Null).unwrap();
+    assert_eq!((&log["items"][0]["why"], &log["items"][1]["why"]), (&json!("답을 기다려요"), &json!("거르는 말에 걸려 알리지 않았어요")));
 }
 
 /// GitHub 이 가진 것. 주소의 앞부분 → 답

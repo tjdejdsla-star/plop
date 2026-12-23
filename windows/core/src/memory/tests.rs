@@ -204,3 +204,56 @@ fn every_sentence_has_its_english() {
     ];
     assert_eq!(without_english(said), [""; 0]);
 }
+
+#[test]
+fn the_screen_reads_and_changes_one_memory_at_a_time() {
+    let b = plop();
+    let ask = |method: &str, path: &str, body: Value| b.call_with(method, path, body, &[]);
+    let made = ask("POST", "/me", json!({"text": "답은 짧게 해 줘", "kind": "me"})).unwrap();
+    assert_eq!((&made["item"]["kind_label"], &made["item"]["src_label"]), (&json!("나에 대해"), &json!("설정에서 적음")));
+    assert_eq!(ask("POST", "/me", json!({"text": "답은 짧게 해 줘"})).unwrap()["same"], true);
+    let changed = ask("POST", "/me", json!({"text": "답은 길게 해 줘"})).unwrap();
+    assert_eq!(changed["replaced"]["text"], "답은 짧게 해 줘");
+    ask("POST", "/me", json!({"text": "날씨는 서울 기준"})).unwrap();
+    let id = changed["item"]["id"].as_i64().unwrap();
+    let pinned = ask("POST", &format!("/me/{id}"), json!({"text": "답은 보통으로 해 줘", "pin": true})).unwrap();
+    assert_eq!((&pinned["item"]["pin"], &pinned["item"]["kind"]), (&json!(true), &json!("tone")));
+    let list = ask("GET", "/me", Value::Null).unwrap();
+    assert_eq!((&list["items"][0]["id"], &list["items"][1]["text"], &list["undo"]), (&json!(id), &json!("날씨는 서울 기준"), &json!(0)));
+    assert!(b.file().contains("- 답은 보통으로 해 줘 (고정)"));
+
+    assert_eq!(ask("POST", &format!("/me/{id}/forget"), Value::Null).unwrap()["gone"][0]["id"], id);
+    assert_eq!(ask("POST", &format!("/me/{id}/forget"), Value::Null).unwrap_err().0, 404);
+    assert_eq!(ask("POST", "/me/undo", Value::Null).unwrap()["back"][0]["pin"], true);
+    assert_eq!(ask("POST", "/me/forget", json!({})).unwrap_err().0, 400);
+    assert_eq!(ask("POST", "/me/forget", json!({"all": true})).unwrap()["gone"].as_array().unwrap().len(), 2);
+    assert_eq!(ask("GET", "/me", Value::Null).unwrap()["undo"], 2);
+}
+
+#[test]
+fn what_must_not_be_kept_is_refused_with_the_reason() {
+    let b = plop();
+    let ask = |path: &str, body: Value| b.call_with("POST", path, body, &[]).unwrap_err();
+    let (code, why) = ask("/me", json!({"text": "비밀번호는 abc123"}));
+    assert!(code == 400 && why.contains("비밀번호나 개인정보처럼 보이는 것은 기억하지 않아요."));
+    assert_eq!(ask("/me", json!({})).0, 400);
+    b.add("답은 짧게 해 줘");
+    let id = book::read(&b.app).items[0].id;
+    assert_eq!(ask(&format!("/me/{id}"), json!({"text": "카드 번호 1234"})).0, 400);
+    assert_eq!(ask("/me/999", json!({"pin": true})).0, 404);
+    assert_eq!(ask("/me/settings", json!({"learn": "늘"})).0, 400);
+    assert_eq!(ask("/me/settings", json!({"on": 1})).0, 400);
+}
+
+#[test]
+fn a_noticed_thing_waits_for_an_answer() {
+    let b = plop();
+    book::change(&b.app, |k| ((k.wonder("아침 회의는 9시"), k.wonder("차로 다녀요")), true));
+    let ids: Vec<i64> = book::read(&b.app).maybe.iter().map(|m| m.id).collect();
+    let ask = |id: i64, keep: Value| b.call("POST", &format!("/me/maybe/{id}"), json!({"keep": keep}));
+    assert_eq!(ask(ids[0], json!("응")), Err(400));
+    assert_eq!(ask(ids[0], json!(true)).unwrap()["item"]["src_label"], "대화에서 알아챔");
+    assert_eq!(ask(ids[1], json!(false)).unwrap()["dropped"], true);
+    assert_eq!(ask(ids[1], json!(true)), Err(404));
+    assert_eq!(b.texts(), ["아침 회의는 9시"]);
+}

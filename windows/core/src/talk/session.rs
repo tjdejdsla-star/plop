@@ -45,6 +45,7 @@ pub(super) fn mark(text: &str) -> String {
 /// 자리마다 대화를 따로 잇는다. 다른 일 이야기가 섞이면 엉뚱하게 알아듣고 문맥도 커진다.
 pub(super) fn key(here: &Value) -> String {
     match () {
+        _ if here["many"].is_string() => format!("talk_session:many:{}", st(&here["many"])),
         _ if here["thread"].is_i64() => format!("talk_session:thread:{}", here["thread"]),
         _ if here["job"].is_i64() => format!("talk_session:job:{}", here["job"]),
         _ if here["room"].is_string() => format!("talk_session:room:{}", st(&here["room"]).split_whitespace().collect::<String>().to_lowercase()),

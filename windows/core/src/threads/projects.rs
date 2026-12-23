@@ -151,8 +151,9 @@ fn rename(s: &Store, from: &str, to: &str) -> Result<Value, Bad> {
     Ok(json!({"ok": true, "from": from, "to": to, "jobs": jobs, "done": done}))
 }
 
-/// 켤 때 한 번: 같은 대상인데 이름이 달라 갈라진 프로젝트를 하나로 모은다.
-pub fn merge_similar(s: &Store) {
+/// 켤 때 한 번: 같은 대상인데 이름이 달라 갈라진 프로젝트를 하나로 모은다. 모은 것의 (앞 이름, 새 이름).
+pub fn merge_similar(s: &Store) -> Vec<(String, String)> {
+    let mut out = vec![];
     let _g = s.lock();
     let mut rows = s.q("SELECT p.*, (SELECT COUNT(*) FROM jobs j WHERE j.topic=p.name) AS n FROM projects p", []);
     rows.sort_by_key(|r| {
@@ -175,8 +176,10 @@ pub fn merge_similar(s: &Store) {
             s.x("DELETE FROM projects WHERE name=?", [from]);
             workfolders::renamed(s, from, to);
             note!("같은 프로젝트를 하나로 모았어요: {from} → {to}");
+            out.push((from.to_string(), to.to_string()));
         }
     }
+    out
 }
 
 /// 서랍의 프로젝트 카드: 프로젝트마다 최근 스레드 다섯.
@@ -222,7 +225,9 @@ fn r_add(app: &A, rq: &Rq) -> Res {
 
 fn r_rename(app: &A, rq: &Rq) -> Res {
     let d = rq.json()?;
-    Ok(rename(&app.store, st(&d["from"]), st(&d["to"]))?.into())
+    let out = rename(&app.store, st(&d["from"]), st(&d["to"]))?;
+    crate::project::rules::renamed(app, st(&out["from"]), st(&out["to"]));
+    Ok(out.into())
 }
 
 fn r_pin(app: &A, rq: &Rq) -> Res {

@@ -5,7 +5,7 @@ use super::{folders, followup, handoff, lean, missions, review, steps, windows};
 use crate::app::A;
 use crate::store::{att_block, Row};
 use crate::util::*;
-use crate::{addons, conf, memory, prompts, ship, site, talk, threads};
+use crate::{addons, conf, drafts, gitpr, memory, project, prompts, ship, site, talk, threads};
 use regex::Regex;
 use serde_json::Value;
 use std::sync::LazyLock;
@@ -57,8 +57,13 @@ pub fn build(app: &A, j: &Row, s: &Setup<'_>) -> Texts {
             prompt += &threads::assign::prior(&app.store, j);
         }
         prompt += &memory::for_work(app, j.s("raw"), threads::job_topic(&app.store, j).as_deref());
-        prompt += &addons::tools_note(&app.store, j.s("raw"));
+        let rules = project::note::project(app, j).map(|n| project::rules::own(&n)).unwrap_or_default();
+        prompt += &addons::tools_note(&app.store, j.s("raw"), &rules);
+        prompt += &gitpr::links::note(app, j, s.resume);
         prompt += &threads::edit::job_note(&app.store, j.i("id"));
+        prompt += &threads::ahead::job_note(&app.store, j);
+        prompt += &project::note::job_note(app, j);
+        prompt += &drafts::guide(&app.store, j, followup::renames(j));
     }
     if followup::renames(j) {
         prompt += &format!("\n\n[일 이름]\n- 지금 일 이름은 '{}'이다. 이번에 이어 시킨 말로 하는 일이 달라졌으면(예: 시안 만들기 → 고른 시안을 실제로 넣기), 끝맺는 줄에 '제목: (새 일 이름, 15자 안팎, \"~하기\" 꼴)' 한 줄을 넣는다. 하는 일이 같으면 쓰지 않는다.", j.s("title"));

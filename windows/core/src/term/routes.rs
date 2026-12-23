@@ -51,8 +51,12 @@ fn scripts(app: &A, rq: &Rq) -> Res {
 fn open(app: &A, rq: &Rq) -> Res {
     let v = rq.json()?;
     let size = size(&v)?;
-    let shell = shell::pick(st(&v["shell"])).ok_or_else(|| Bad::new(500, "이 PC 에서 터미널 프로그램을 찾지 못했어요."))?;
-    let t = super::open(app, st(&v["where"]), st(&v["title"]), size, shell, st(&v["run"]))?;
+    let shell = super::shell(st(&v["shell"]))?;
+    let place = st(&v["where"]);
+    // 프로젝트에 정해 둔 첫 명령(가상 환경 켜기 등)은 사람이 적은 것만 돌린다. 받아 온 저장소의 것은 아니다
+    let first = place.strip_prefix("project:").map(|p| crate::project::rules::own(p)["term"].clone()).unwrap_or_default();
+    let run = [st(&v["run"]), st(&first)].into_iter().find(|c| !c.is_empty()).unwrap_or("");
+    let t = super::open(app, place, st(&v["title"]), size, shell, run)?;
     Ok(json!({"id": t.id, "cwd": t.cwd.to_string_lossy(), "title": t.title(), "where": t.place}).into())
 }
 

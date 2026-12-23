@@ -219,3 +219,43 @@ fn words_that_become_a_job_answer_the_waiting_choice() {
     let now = crate::choice::state(s, card, false);
     assert_eq!((&now["status"], &now["words"]), (&json!("answered"), &json!("표지를 파란색으로 마무리하기")));
 }
+
+#[test]
+fn several_ais_answer_side_by_side_and_the_talk_goes_on_with_the_chosen_one() {
+    let s = &app().store;
+    let thread = threads::open(s, None, "나란히");
+    let line =
+        Line { text: "둘 다한테 물어봐. 고래는 물고기야?".into(), src: "hub".into(), here: json!({"thread": thread}), ..Default::default() };
+    let tired = seat(ai("down", |_, _, _| Outcome::failed(Fail::Other, "x")));
+    let out = many::ask(
+        app(),
+        &line,
+        "고래는 물고기야?",
+        vec![says("left", "아니에요."), says("right", "젖먹이 동물이에요."), tired],
+        &["Codex 는 지금 쓸 수 없어서 뺐어요.".into()],
+    );
+    let ids: Vec<i64> = out["replies"].as_array().unwrap().iter().map(int).collect();
+    s.wait_for(5.0, || ids.iter().all(|i| line_done(*i)).then_some(())).unwrap();
+    let (left, right) = (self::line(ids[0]), self::line(ids[1]));
+    assert_eq!((left.s("text"), right.s("text"), left.s("engine")), ("아니에요.", "젖먹이 동물이에요.", "left"));
+    assert_eq!(right.json("many"), json!({"id": ids[0], "n": 2, "of": 3}));
+    assert!(self::line(ids[2]).b("failed"), "못 한 AI 는 다른 AI 로 넘기지 않는다");
+    let pick = |id: i64| {
+        let rq = Rq::new("POST", &format!("/talk/{id}/pick"), Default::default(), Default::default(), crate::http::Peer::Phone("t".into()));
+        match crate::http::handle(app(), rq) {
+            crate::http::Reply::Json(v) => (200, v),
+            crate::http::Reply::Code(c, v) => (c, v),
+            _ => (0, Value::Null),
+        }
+    };
+    assert_eq!(pick(ids[2]).0, 404);
+    assert_eq!(pick(ids[0]).0, 200);
+    assert_eq!(pick(ids[1]).1["engine"], "right");
+    assert_eq!((self::line(ids[0]).json("many")["picked"].clone(), self::line(ids[1]).json("many")["picked"].clone()), (Value::Null, json!(true)));
+    assert_eq!(s.q("SELECT engine FROM marks WHERE job_id=?", [-ids[0]]).iter().map(|r| r.s("engine").to_string()).collect::<Vec<_>>(), ["right"]);
+    assert_eq!(s.get(&session::key(&line.here))["sid"], "right-1", "고른 AI 와 이어 말한다");
+}
+
+fn line_done(id: i64) -> bool {
+    line(id).b("done")
+}

@@ -20,11 +20,13 @@ mod drop;
 pub mod hand;
 pub mod held;
 mod lane;
+mod many;
 mod marks;
 pub mod once;
 mod plain;
 mod plan;
 mod plan_ask;
+mod preset;
 mod reply;
 mod route_line;
 mod session;
@@ -41,6 +43,7 @@ use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
 
 pub use attach::{save as save_files, MARK as ATT_MARK};
+pub use capture::send;
 pub use marks::is_ack;
 
 /// 받은 한 줄.
@@ -68,6 +71,18 @@ pub fn take(app: &A, line: Line) -> Result<Value, Bad> {
 pub fn say(app: &A, text: &str, extra: Value) -> i64 {
     let extra = if extra.is_null() { json!({}) } else { extra };
     app.store.add_talk("hub", text, true, extra)
+}
+
+/// 일 하나의 스레드에 알린다 → 적은 줄의 번호.
+pub fn tell(app: &A, job: i64, text: &str, extra: Value) -> i64 {
+    let mut extra = if extra.is_null() { json!({}) } else { extra };
+    extra["job"] = json!(job);
+    let line = say(app, text, extra);
+    if let Some(t) = crate::threads::of(&app.store, "job", job) {
+        crate::threads::attach(&app.store, "talk", line, t);
+    }
+    app.store.changed();
+    line
 }
 
 /// 다른 조각이 정한 일 하나를 맡긴다 → 만든 일의 번호. 여러 줄이어도 쪼개지 않는다.
@@ -115,6 +130,8 @@ fn routes(r: &mut Router) {
     r.get("/att/{s}/{s}", attach::show);
     r.post("/reroute", route_line::reroute);
     r.post("/talk/new", about::fresh);
+    r.post("/talk/{n}/pick", many::pick);
+    preset::routes(r);
 }
 
 fn state(app: &A, out: &mut Map<String, Value>) {
@@ -124,6 +141,7 @@ fn state(app: &A, out: &mut Map<String, Value>) {
 
 fn start(app: &A) {
     once::start(&app.store);
+    shown::carry_over(&app.store);
     plan::recover(app);
 }
 
@@ -138,7 +156,7 @@ fn finished(app: &A, _: &Row, _: &crate::store::Finish) {
 
 pub const PIECE: Piece = Piece {
     name: "talkroute",
-    also: &[("talkabout", 1), ("talkreply", 1)],
+    also: &[("talkabout", 1), ("talkreply", 1), ("presets", 1), ("askmany", 1)],
     routes,
     state,
     start,

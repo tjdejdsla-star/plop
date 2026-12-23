@@ -8,22 +8,30 @@
 //!   guide   AI 에게 자리를 알리는 말           diff    변경 창이 볼 자리와 커밋
 //!   file    파일 하나만 되돌리기               routes  화면이 부르는 주소
 //!   rec     기록                               git     git 부르기
+//!   mode    맡길 때 고른 자리와 이어 쓸 가지   share   원본과 함께 쓰는 폴더
+//!   clash   겹친 곳 풀기                       story   저장소의 기록
 mod card;
+mod clash;
 mod copy;
 mod diff;
 mod file;
 pub mod git;
 mod guide;
 mod merge;
+pub mod mode;
 mod open;
 pub mod rec;
 mod repo;
 mod routes;
 mod safe;
 mod settle;
+mod share;
+mod story;
 mod tidy;
 mod undo;
 
+#[cfg(test)]
+pub use clash::buttons as clash_buttons;
 pub use diff::{views, View};
 pub use guide::{guide, review_note};
 pub use open::enter;
@@ -52,6 +60,8 @@ pub fn root() -> PathBuf {
 #[derive(Clone, Default)]
 pub struct Mark {
     pub held: bool,
+    /// 원본과 겹쳐서 못 합쳤다
+    clash: bool,
     can_undo: bool,
     /// 가지를 올려 합쳐 달라고 할 수 있는 저장소인가
     pub hosted: bool,
@@ -88,7 +98,7 @@ impl Sites {
     }
 
     fn mark(&self, rec: &Rec) {
-        let mark = Mark { held: rec.held(), can_undo: rec.can_undo(), hosted: rec.hosted(), pr: rec.pr() };
+        let mark = Mark { held: rec.held(), clash: settle::clashed(rec), can_undo: rec.can_undo(), hosted: rec.hosted(), pr: rec.pr() };
         self.marks.lock().insert(rec.job, mark);
     }
 }
@@ -168,10 +178,10 @@ pub fn buttons(app: &A, job: i64) -> Vec<Value> {
     let m = mark(app, job);
     let post = |id: &str, label: &str, act: &str, ask: &str| json!({"id": id, "label": label, "do": "post", "url": format!("/site/{job}/{act}"), "place": "row", "ask": ask});
     if m.held {
-        return vec![
-            post("site_merge", "그래도 합치기", "merge", "원본에 합칠까요? 나중에 되돌리기로 돌릴 수 있어요."),
-            post("site_drop", "버리기", "drop", "자리에 둔 고친 것을 합치지 않고 버릴까요?"),
-        ];
+        let merge = || vec![post("site_merge", "그래도 합치기", "merge", "원본에 합칠까요? 나중에 되돌리기로 돌릴 수 있어요.")];
+        let mut out = if m.clash { clash::buttons(job) } else { merge() };
+        out.push(post("site_drop", "버리기", "drop", "자리에 둔 고친 것을 합치지 않고 버릴까요?"));
+        return out;
     }
     if m.can_undo {
         return vec![post(
@@ -200,7 +210,7 @@ fn start(app: &A) {
 
 pub const PIECE: Piece = Piece {
     name: "site",
-    also: &[("worksite", 1)],
+    also: &[("worksite", 1), ("diffx", 1)],
     routes: routes::routes,
     state,
     start,

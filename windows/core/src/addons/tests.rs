@@ -335,10 +335,10 @@ fn tools_and_commands_are_told_where_they_are_used() {
     h.put("calc", tool, "");
     h.put("meet", json!({"name": "회의 정리", "palette": {"say": "회의 정리하기", "key": "Cmd+Shift+F7"}}), "정리해요.");
     h.put("meet2", json!({"name": "둘째", "palette": {"key": "cmd+shift+f7"}}), "정리해요.");
-    let note = super::tools_note(h.s(), "환율 알려 줘");
+    let note = super::tools_note(h.s(), "환율 알려 줘", &Value::Null);
     assert!(note.contains("환율 계산: 환율을 물을 때") && note.contains("calc.py") && !note.contains("{dir}"));
     h.post("/addons/calc", json!({"on": false})).unwrap();
-    assert_eq!(super::tools_note(h.s(), "환율 알려 줘"), "");
+    assert_eq!(super::tools_note(h.s(), "환율 알려 줘", &Value::Null), "");
     let d = h.get("/palette");
     let cells = |i: usize| ["say", "key", "key_taken"].map(|k| d["items"][i][k].clone());
     assert_eq!(json!([cells(0), cells(1)]), json!([["회의 정리하기", "cmd+shift+f7", null], ["둘째", "", "addon:meet"]]));

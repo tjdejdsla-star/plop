@@ -1,7 +1,7 @@
 //! 화면이 부르는 주소(server/worksite.py 의 r_list·r_get·r_act·r_space·r_clean).
 use super::rec::{self, State};
 use super::settle::gather;
-use super::{card, tidy, undo, Sites};
+use super::{card, clash, story, tidy, undo, Sites};
 use crate::prelude::*;
 
 const RECENT: usize = 30;
@@ -10,7 +10,16 @@ pub fn routes(r: &mut Router) {
     r.get("/site", |_, _| Ok(json!({"items": rec::jobs().into_iter().take(RECENT).map(|id| rec::load(id).status()).collect::<Vec<_>>()}).into()));
     r.get("/site/space", |app, rq| Ok(tidy::space(app, rq.q_on("fresh")).into()));
     r.post("/site/clean", clean);
-    r.get("/site/{n}", |_, rq| Ok(rec::load(rq.n(0)).status().into()));
+    r.get("/site/options", super::mode::options);
+    r.post("/site/{n}/branch", super::mode::rename);
+    r.get("/site/log", story::log);
+    r.get("/site/blame", story::blame);
+    r.get("/site/{n}", |_, rq| {
+        let mut out = rec::load(rq.n(0)).status();
+        out["conflicts"] = json!(clash::files(rq.n(0)));
+        Ok(out.into())
+    });
+    r.post("/site/{n}/resolve", clash::resolve);
     r.post("/site/{n}/undo", undo_all);
     r.post("/site/{n}/merge", |app, rq| Ok(merge(app, still(app, rq)?).into()));
     r.post("/site/{n}/drop", drop);

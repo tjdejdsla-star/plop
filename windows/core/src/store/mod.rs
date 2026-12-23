@@ -18,6 +18,7 @@ mod tools;
 pub use asks::*;
 pub use follow::*;
 pub use jobs::*;
+pub use mend::set_aside;
 pub use msgs::*;
 pub use public::*;
 pub use talk::*;
@@ -149,6 +150,7 @@ const ADDED: &[(&str, &str, &str)] = &[
     ("jobs", "want", "TEXT"),
     ("runs", "engine", "TEXT"),
     ("runs", "model", "TEXT"),
+    ("runs", "fail", "TEXT"),
     ("talk", "engine", "TEXT"),
     ("jobs", "need", "TEXT"),
     ("jobs", "pick", "TEXT"),

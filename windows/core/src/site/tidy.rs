@@ -3,7 +3,7 @@
 use super::git::git;
 use super::merge::{commit, Kept};
 use super::rec::{self, Site, State};
-use super::{root, safe, Sites};
+use super::{root, safe, share, Sites};
 use crate::app::A;
 use crate::util::*;
 use serde_json::{json, Value};
@@ -21,6 +21,7 @@ const SPACE_SEC: f64 = 600.0;
 pub fn clear(s: &Site) -> bool {
     let g = git(&s.origin);
     if s.standing() {
+        share::unlink(s);
         g.long(&["worktree", "remove", "--force", &s.dir.to_string_lossy()]);
         if s.dir.is_dir() {
             let _ = fs::remove_dir_all(&s.dir);

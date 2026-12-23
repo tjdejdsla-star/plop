@@ -5,12 +5,21 @@
 //!   turn      AI 를 한 번 부르기. 오는 것을 저장소에 적는다
 //!   ending    끝맺기와 멈춘 까닭
 //!   followup  이어서 시키기, 다시 하기, 설정 바꾸기, 잠시 멈추기
+//!   control   시작 전 글 고치기, 앞으로 옮기기, 하던 일 바꾸기, 모두 그만두기, 터미널로 열기
+//!   remarks   결과에 남긴 메모를 모아 다시 맡기기
 //!   missions  미션으로 나눈 일과 다른 AI 의 검토
 //!   handoff   끊긴 일의 넘김 파일과 바통
 //!   offline   연결이 끊겨 시작도 못 한 일을 저절로 다시 하기(rest: 한도가 풀릴 때까지 쉬기)
 //!   prompt    AI 에게 줄 글(lean: 일에 맞는 안내만, windows: Mac 에만 있는 도구 바꾸기)
 mod choose;
+#[cfg(test)]
+mod clash_tests;
+mod control;
+#[cfg(test)]
+mod control_tests;
 mod desk;
+#[cfg(test)]
+mod draft_tests;
 mod ending;
 #[cfg(test)]
 mod fake;
@@ -18,6 +27,8 @@ mod folders;
 mod followup;
 mod handoff;
 mod lean;
+#[cfg(all(test, unix))]
+mod link_tests;
 pub mod missions;
 mod offline;
 #[cfg(all(test, unix))]
@@ -26,9 +37,12 @@ mod prompt;
 mod queue;
 mod quick;
 mod ram;
+mod remarks;
 pub mod rest;
 mod review;
 mod routes;
+#[cfg(test)]
+mod rule_tests;
 mod run;
 #[cfg(test)]
 mod ship_tests;
@@ -41,7 +55,7 @@ mod turn;
 mod windows;
 
 pub use desk::owner;
-pub use folders::folder_of;
+pub use folders::{folder_of, home_of};
 pub use followup::{amend, configure, Config};
 
 use crate::app::A;
@@ -67,6 +81,7 @@ pub fn cancel(app: &A, jid: i64) -> bool {
             let at = s.one("SELECT at FROM done WHERE job_id=? ORDER BY at DESC LIMIT 1", [jid]).map_or_else(now, |r| r.f("at"));
             let plan = s.drop_pending_followup_plan(&j);
             s.update_job(jid, json!({"status": "done", "step": 4, "followup": null, "error": null, "finished": at, "plan": plan}));
+            crate::drafts::undone(s, jid);
             return true;
         }
         s.update_job(jid, json!({"status": "canceled", "finished": now(), "followup": null}));
@@ -120,4 +135,13 @@ fn stop(app: &A) {
     }
 }
 
-pub const PIECE: Piece = Piece { name: "work", also: &[("jobctl", 1)], routes: routes::routes, state: queue::state, start: queue::start, stop, ..Piece::NONE };
+pub const PIECE: Piece = Piece {
+    name: "work",
+    also: &[("jobctl", 1)],
+    routes: routes::routes,
+    state: queue::state,
+    finished: remarks::finished,
+    start: queue::start,
+    stop,
+    ..Piece::NONE
+};

@@ -5,18 +5,19 @@ use super::files;
 use crate::app::A;
 use crate::conf;
 use crate::http::*;
+use crate::project::rules;
 use crate::store::Store;
 use crate::util::*;
-use crate::{os, paths, permissions, work, workfolders};
+use crate::{os, paths, permissions, work};
 use serde_json::{json, Value};
 use std::hash::Hasher;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 use std::{fs, io};
 
-const HIDE: [&str; 4] = [".git", ".DS_Store", "Thumbs.db", "desktop.ini"];
+pub(super) const HIDE: [&str; 4] = [".git", ".DS_Store", "Thumbs.db", "desktop.ini"];
 /// 열어도 볼 것이 없는 큰 폴더. 이름만 보인다
-const FOLD: [&str; 12] =
+pub(super) const FOLD: [&str; 12] =
     ["node_modules", "build", "dist", "target", ".next", ".venv", "venv", "__pycache__", ".gradle", ".pytest_cache", ".mypy_cache", ".tox"];
 const LIST_MAX: usize = 2000;
 const TEXT_MAX: u64 = 512 * 1024;
@@ -32,24 +33,25 @@ pub fn routes(r: &mut Router) {
     r.post("/files/write", write);
 }
 
-fn asked(app: &A, rq: &Rq) -> Result<Spot, Bad> {
+pub(super) fn asked(app: &A, rq: &Rq) -> Result<Spot, Bad> {
     spot(app, rq.q("where").unwrap_or(""), rq.q("path").unwrap_or(""))
 }
 
-struct Spot {
-    root: PathBuf,
+pub(super) struct Spot {
+    pub root: PathBuf,
     /// 뿌리에서 센 자리(/ 로 나눈다)
-    rel: String,
-    path: PathBuf,
+    pub rel: String,
+    pub path: PathBuf,
     /// 비밀로 보이는 파일인가. 바로 가기와 윈도우의 짧은 이름(ENV~1)도 가리키는 파일의 이름으로 본다
-    secret: bool,
+    pub secret: bool,
 }
 
-fn spot(app: &A, place: &str, path: &str) -> Result<Spot, Bad> {
+pub(super) fn spot(app: &A, place: &str, path: &str) -> Result<Spot, Bad> {
     let root = resolve(app, place)?;
     let root = fs::canonicalize(&root).ok().filter(|p| p.is_dir()).ok_or_else(|| Bad::new(404, "그 폴더가 없어요."))?;
     let rel = path.replace('\\', "/").trim_matches('/').to_string();
-    if !paths::plain(path) || Path::new(&rel).components().any(|c| !matches!(c, Component::Normal(_))) {
+    // .git 안의 글을 고치면 다음 git 명령이 그것을 돌린다
+    if !paths::plain(path) || Path::new(&rel).components().any(|c| !matches!(c, Component::Normal(n) if !n.eq_ignore_ascii_case(".git"))) {
         return Err(Bad::new(403, "그 경로는 볼 수 없어요."));
     }
     let path = fs::canonicalize(root.join(&rel)).map_err(|_| Bad::new(404, "그 파일이 없어요."))?;
@@ -63,7 +65,7 @@ fn spot(app: &A, place: &str, path: &str) -> Result<Spot, Bad> {
 pub fn resolve(app: &A, place: &str) -> Result<PathBuf, Bad> {
     let s = &app.store;
     let (kind, val) = place.split_once(':').unwrap_or((place, ""));
-    let of_project = |name: &str| workfolders::kept(s, name).map(PathBuf::from).filter(|p| p.is_dir());
+    let of_project = |name: &str| rules::dir(s, name);
     match (kind, val.parse::<i64>()) {
         ("", _) => Ok(conf::work_dir()),
         ("site", Ok(id)) => s.job(id).map(|j| work::folder_of(app, &j)).ok_or_else(|| Bad::new(404, "그 일의 작업 자리가 없어요.")),
@@ -71,10 +73,7 @@ pub fn resolve(app: &A, place: &str) -> Result<PathBuf, Bad> {
             let project = s.one("SELECT project FROM threads WHERE id=?", [id]).and_then(|t| t.os("project").map(String::from));
             Ok(last_job(s, id).map(|j| work::folder_of(app, &j)).or_else(|| of_project(&project?)).unwrap_or_else(conf::work_dir))
         }
-        ("project", _) if !val.trim().is_empty() => {
-            let why = "그 프로젝트의 폴더를 아직 몰라요. 대화에서 ‘폴더 찾기’를 열고 이 프로젝트의 위치를 기억해 주세요.";
-            of_project(val.trim()).ok_or_else(|| Bad::new(404, why))
-        }
+        ("project", _) if !val.trim().is_empty() => rules::must(s, val.trim()),
         _ => Err(Bad::new(400, "where 는 site:번호, thread:번호, project:이름 중 하나예요.")),
     }
 }
@@ -184,9 +183,9 @@ fn inside(dir: &Path, rel: &str) -> Vec<(PathBuf, String)> {
 }
 
 // ---------------------------------------------------------------- 고치기
-/// 한 번에 하나씩 적는다.
+/// 한 번에 하나씩 고친다.
 #[derive(Default)]
-struct Pen(parking_lot::Mutex<()>);
+pub(super) struct Pen(pub parking_lot::Mutex<()>);
 
 /// 읽은 뒤로 바뀌지 않았을 때만 적는다. 앞의 판은 자료 폴더에 남긴다.
 fn write(app: &A, rq: &Rq) -> Res {
@@ -247,7 +246,7 @@ fn hash(b: &[u8]) -> u64 {
 }
 
 /// 파일의 지문(크기, 때, 속). 읽은 뒤로 바뀌었는지 본다.
-fn etag(p: &Path) -> Option<String> {
+pub(super) fn etag(p: &Path) -> Option<String> {
     let m = fs::metadata(p).ok()?;
     let at = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos();
     let inner = if m.len() <= SEARCH_BYTES { hash(&fs::read(p).ok()?) } else { 0 };
@@ -255,7 +254,7 @@ fn etag(p: &Path) -> Option<String> {
 }
 
 /// 고른 폴더 이름에 든 낱말까지 보면 그 안의 것이 모두 잠기므로, 폴더 안의 자리만 본다.
-fn is_secret(rel: &str) -> bool {
+pub(super) fn is_secret(rel: &str) -> bool {
     permissions::words::secret(rel)
 }
 

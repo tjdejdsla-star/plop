@@ -134,10 +134,12 @@ pub(super) fn run(app: &A, entry: i64, list: Vec<(E, String)>) {
         s.note_quiet(*id, "계획을 세우는 중");
     }
     s.changed();
+    let words = |ids: &[i64]| ids.iter().filter_map(|id| s.job(*id)).map(|j| j.s("raw").to_string()).collect::<Vec<_>>();
+    let said = words(&cards);
     for (eng, model) in list {
         let got = ask(app, &e, &eng, &model);
-        if planning(s, entry) != cards {
-            return; // 나누는 사이에 사람이 거뒀다
+        if planning(s, entry) != cards || words(&cards) != said {
+            return; // 나누는 사이에 사람이 거두거나 글을 고쳤다
         }
         if let Some((items, earlier)) = got {
             return Plan { app, entry: &e, cards, earlier, who: eng.label() }.apply(items);
@@ -278,7 +280,10 @@ impl Plan<'_> {
                 want: first.os("want").map(String::from), // 보낼 때 고른 AI 는 더 나눈 일에도
                 ..Default::default()
             });
-            for kept in ["reqperm:job", "folder:job"] {
+            if let Some(effort) = first.os("effort") {
+                s.update_job_quiet(id, json!({"effort": effort}));
+            }
+            for kept in ["reqperm:job", "folder:job", "site:job"] {
                 let v = s.get(&format!("{kept}:{}", first.i("id")));
                 if !v.is_null() {
                     s.set(&format!("{kept}:{id}"), v);
@@ -286,6 +291,7 @@ impl Plan<'_> {
             }
             id
         });
+        crate::drafts::plan(s, id, &format!("{}\n{}", st(&f["raw"]), st(&f["title"])), &it["drafts"]);
         s.update_job_quiet(id, f);
         let place: Map<String, Value> =
             ["line", "line_title", "topic_about"].iter().filter(|k| truthy(&it[**k]) && it[**k] != "null").map(|k| (k.to_string(), it[*k].clone())).collect();

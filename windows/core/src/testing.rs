@@ -46,3 +46,10 @@ pub fn without_english<S: AsRef<str>>(texts: impl IntoIterator<Item = S>) -> Vec
     let korean = |s: &str| s.chars().any(|c| ('가'..='힣').contains(&c));
     texts.into_iter().map(|s| english(s.as_ref())).filter(|s| korean(s)).collect()
 }
+
+/// 상태를 만들며 띄운 스레드까지 plop 을 놓을 때까지 기다린다.
+pub fn close(app: A) {
+    let left = std::sync::Arc::downgrade(&app);
+    drop(app);
+    (0..300).find(|_| left.strong_count() == 0 || (std::thread::sleep(std::time::Duration::from_millis(50)), false).1);
+}

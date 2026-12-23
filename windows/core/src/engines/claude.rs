@@ -127,7 +127,7 @@ fn denied() -> Value {
 }
 
 /// 사용자가 Claude Code 에 달아 둔 MCP 서버(모두에 단 것과 그 폴더에 단 것).
-fn user_servers(cwd: &std::path::Path) -> Map<String, Value> {
+pub fn user_servers(cwd: &std::path::Path) -> Map<String, Value> {
     let all = std::fs::read_to_string(conf::home().join(".claude.json")).map(|t| parse(&t)).unwrap_or_default();
     let here = &all["projects"][cwd.to_string_lossy().trim_end_matches(['/', '\\'])]["mcpServers"];
     [&all["mcpServers"], here]
@@ -243,7 +243,7 @@ impl Claude {
 /// 허용 묻는 통로와 사용자의 MCP 서버를 담은 설정. 가벼운 일에는 통로만.
 fn gate(app: &A, req: &Req, jid: i64) -> Result<Value, String> {
     let me = std::env::current_exe().map_err(|e| format!("plop 의 자리를 알 수 없어요: {e}"))?;
-    let mut servers = if req.light { Map::new() } else { user_servers(&req.cwd) };
+    let mut servers = if req.light { Map::new() } else { crate::project::servers(app, jid, user_servers(&req.cwd)) };
     servers.insert(GATE.into(), json!({"command": me, "args": ["gate"], "env": {"PLOP_URL": app.url(), "PLOP_JOB_ID": jid.to_string()}}));
     Ok(json!({"mcpServers": servers}))
 }

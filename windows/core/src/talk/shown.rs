@@ -45,6 +45,21 @@ pub(super) fn dress(s: &Store, whole: &str, ans: String) -> (String, Map<String,
     out.finish(ans)
 }
 
+/// Mac 판은 그림의 자리만 적어 두고(extra.media_files) 볼 때마다 주소를 지었다. 옮겨 온 옛 대화의 그림도 보이게 지금의 꼴로 바꿔 적는다.
+pub(super) fn carry_over(s: &Store) {
+    for r in s.q("SELECT id, extra FROM talk WHERE extra LIKE '%\"media_files\"%'", []) {
+        let (mut extra, mut out) = (r.json("extra"), Shown::default());
+        for f in extra["media_files"].as_array().into_iter().flatten() {
+            out.file(&format!("{} | {}", st(&f["path"]), st(&f["caption"])));
+        }
+        if let Some(m) = extra.as_object_mut().filter(|_| !out.media.is_empty()) {
+            m.shift_remove("media_files");
+            m.insert("media".into(), json!(out.media));
+            s.x("UPDATE talk SET extra=? WHERE id=?", (extra.to_string(), r.i("id")));
+        }
+    }
+}
+
 impl Shown {
     /// "자리 | 설명" 한 줄을 붙인다. 그 자리에 없거나 보여 주면 안 되는 파일이면 그 이름을 준다.
     fn file(&mut self, line: &str) -> Option<String> {
@@ -202,6 +217,22 @@ mod tests {
         assert_eq!(dress(&s, "네.", "네.".into()), ("네.".into(), Map::new()));
         assert_eq!(dress(&s, "네.\n[보여주기] 없음", "네.".into()).0, "네.");
         assert_eq!(dress(&s, "찾아볼게요.\n[보여주기] 웹 사진: 판다 | 2", "찾아볼게요.".into()).0, NO_WEB);
+    }
+
+    #[test]
+    fn pictures_of_an_older_plop_are_still_there() {
+        let room = crate::result::files::tests::room();
+        std::fs::write(room.join("표.png"), b"png").unwrap();
+        let s = &room.app().store;
+        let old = |path: String| {
+            s.add_talk("hub", "그렸어요.", true, json!({"job": 3, "media_files": [{"path": path, "kind": "image", "name": "표.png", "caption": "이번 달"}]}))
+        };
+        let (kept, gone) = (old(room.join("표.png").to_string_lossy().into_owned()), old("/없는/그림.png".into()));
+        carry_over(s);
+        let extra = s.talk_extra(kept);
+        assert_eq!((&extra["media"][0]["kind"], &extra["media"][0]["caption"], &extra["job"]), (&json!("image"), &json!("이번 달"), &json!(3)));
+        assert!(st(&extra["media"][0]["url"]).starts_with('/') && extra["media_files"].is_null());
+        assert!(s.talk_extra(gone)["media_files"].is_array(), "지금 안 보이는 것은 다음에 켤 때 다시 찾는다");
     }
 
     #[test]

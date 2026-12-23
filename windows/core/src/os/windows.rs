@@ -202,6 +202,28 @@ fn has_bin(path: &Path) -> bool {
     unsafe { GetVolumePathNameW(wide(path).as_ptr(), root.as_mut_ptr(), root.len() as u32) != 0 && GetDriveTypeW(root.as_ptr()) == FIXED }
 }
 
+/// 폴더는 관리자 권한이 없어도 되는 정션으로, 파일은 심볼릭 링크가 안 되면 하드 링크로 잇는다.
+pub fn link(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::os::windows::fs::{symlink_dir, symlink_file};
+    use std::os::windows::process::CommandExt;
+    if !from.is_dir() {
+        return symlink_file(from, to).or_else(|_| std::fs::hard_link(from, to));
+    }
+    symlink_dir(from, to).or_else(|e| {
+        let (a, b) = (from.to_string_lossy(), to.to_string_lossy());
+        // 따옴표 안에서도 cmd 가 풀어 읽는 글자
+        if [&a, &b].iter().any(|p| p.contains(['%', '"', '!', '^'])) {
+            return Err(e);
+        }
+        let mut c = std::process::Command::new("cmd");
+        c.raw_arg(format!("/d /c mklink /J \"{b}\" \"{a}\""));
+        match super::proc::output(&mut c, None, std::time::Duration::from_secs(20)) {
+            Ok(o) if o.ok() => Ok(()),
+            _ => Err(e),
+        }
+    })
+}
+
 pub fn trash(path: &Path) -> Result<(), String> {
     let path = full(path)?;
     if !has_bin(&path) {

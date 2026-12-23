@@ -10,7 +10,7 @@ use crate::threads;
 use crate::util::*;
 use serde_json::{json, Value};
 
-const AMEND_HEAD: &str = "\n\n[뒤에 들어온 요청으로 바뀐 점 - 앞의 지시와 다르면 이것을 따른다]\n";
+pub const AMEND_HEAD: &str = "\n\n[뒤에 들어온 요청으로 바뀐 점 - 앞의 지시와 다르면 이것을 따른다]\n";
 const AMEND_FOLLOW: &str = "뒤에 들어온 요청이 이 일을 바꿨다. 이미 한 것은 살리되, 아래에 맞게 결과를 고쳐서 끝까지 해 줘. 끝맺는 형식(요약: / 파일:)은 그대로 지키고, 요약에 무엇이 바뀌었는지 한마디 적는다.\n\n[바뀐 요청]\n";
 pub const AGAIN: &str = "멈췄던 일이다. 하던 데서 이어서 끝까지 해 줘.";
 const REDO: &str = "바뀐 모델과 노력으로 앞서 나온 결과를 다시 확인하고 더 완성도 있게 마무리해 줘.";
@@ -52,6 +52,8 @@ pub fn say(app: &A, jid: i64, text: &str) -> Result<(), String> {
             app.store.set(&later_key(jid), json!(words));
             app.store.note(jid, "지금 하는 것을 끝낸 뒤 이어서 할게요.");
         }
+        // "B안으로 해 줘" 는 새로 시키는 말이 아니라 시안을 고른 말이다
+        _ if crate::drafts::heard(app, jid, text).is_some() => {}
         _ => {
             if !app.store.requeue_followup(&j, text, None, json!({"error": null, "finished": null})) {
                 return Err("그사이 이 일의 상태가 바뀌었어요. 다시 해 주세요.".into());
@@ -79,7 +81,10 @@ fn add_words(app: &A, j: &Row, text: &str) {
 /// 뒤에 온 말이 이 일을 바꿨다: 도는 중이면 멈추고 바뀐 요청으로 이어서 한다. 나머지는 say 와 같다.
 pub fn amend(app: &A, jid: i64, text: &str) -> Result<(), String> {
     if app.store.job(jid).is_some_and(|j| j.s("status") == "running") && desk(app).at(jid, |_| ()).is_some() {
-        app.store.set(&format!("amend:{jid}"), text.trim());
+        let key = format!("amend:{jid}");
+        // 멈추는 사이에 또 바꾸면 두 말을 모두 전한다
+        let before = Some(st(&app.store.get(&key)).to_string()).filter(|t| !t.is_empty()).map(|t| t + "\n\n").unwrap_or_default();
+        app.store.set(&key, format!("{before}{}", text.trim()));
         desk(app).halt(jid, Halt::Amend);
         return Ok(());
     }

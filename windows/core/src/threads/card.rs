@@ -121,11 +121,14 @@ pub fn routes(r: &mut Router) {
     r.get("/threads/archived", r_archived);
 }
 
+/// 아래 글의 머리말. 이 글을 다른 자리에 쓸 때는 바꿔 단다.
+pub const HERE: &str = "[지금 대화 중인 줄(결과 화면)]";
+
 /// 대화 AI 에게 줄 이 스레드의 앞선 흐름. exclude 는 지금 답하고 있는 말들의 번호.
 pub fn context(s: &Store, thread: i64, exclude: &[i64]) -> String {
     let Some(t) = row(s, thread).filter(|t| t.s("state") != "hidden") else { return String::new() };
     let title = t.os("title").map(String::from).unwrap_or_else(|| format!("줄 #{thread}"));
-    let mut lines = vec!["".into(), "".into(), "[지금 대화 중인 줄(결과 화면)]".to_string(), format!("- 제목: {title}")];
+    let mut lines = vec!["".into(), "".into(), HERE.to_string(), format!("- 제목: {title}")];
     if t.b("project") {
         lines.push(format!("- 프로젝트: {}", t.s("project")));
     }
