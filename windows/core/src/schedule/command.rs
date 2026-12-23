@@ -104,6 +104,9 @@ fn done(app: &A, id: i64, what: Act) -> String {
 pub fn command(app: &A, line: &str) -> Option<String> {
     let (s, t) = (&app.store, one_line(line));
     let number = |re: &Regex| find(re, &t).and_then(|c| c.get(1).or(c.get(2)).and_then(|m| m.as_str().parse::<i64>().ok()));
+    if let Some(say) = crate::daily::command(app, &t) {
+        return Some(say);
+    }
     if let Some(id) = number(&WHY) {
         return Some(history::why(s, id).0.join(" "));
     }

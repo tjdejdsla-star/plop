@@ -83,6 +83,8 @@ pub const PIECES: &[Piece] = &[
     crate::schedule::PIECE,
     crate::term::PIECE,
     crate::command::PIECE,
+    crate::daily::PIECE,
+    crate::mine::PIECE,
 ];
 
 /// 붙은 조각의 이름(GET /health 의 features).

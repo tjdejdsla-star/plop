@@ -231,4 +231,5 @@ pub fn routes(r: &mut Router) {
     r.post("/schedule/{n}/{cancel|pause|resume|run}", button);
     r.get("/schedule/{n}/runs", |app, rq| Ok(history::list(&app.store, &found(&app.store, rq.n(0))?).into()));
     r.get("/schedule/{n}/why", why);
+    r.get("/days", super::calendar::days);
 }
