@@ -3,6 +3,13 @@ Area 'tray' '트레이'
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 Start-Resting
 
+# 숨은 그림들의 창이 눈에 보이는지. 화면에 없는데도 보이는 창이라고 답할 때가 있어, 그 자리에 정말 있는지를 본다
+function Hidden-Open {
+    $bar = Named 'TopLevelWindowForOverflowXamlIsland'
+    if (-not (Shown $bar)) { return $false }
+    $r = [Win]::Rect($bar)
+    [Win]::At([int](($r.L + $r.Rt) / 2), [int](($r.T + $r.B) / 2)) -eq $bar
+}
 # 작업 표시줄 오른쪽의 plop 그림. 숨은 그림들 속에 있으면 펼친다. 그 창은 미끄러져 올라와서, 누를 그림(-Bare)은 제자리에 앉아 드러날 때까지 기다린다
 function Tray-Icon([switch]$Bare) {
     $why = '작업 표시줄에 plop 그림이 없어요'
@@ -21,10 +28,10 @@ function Tray-Icon([switch]$Bare) {
             if ($r -eq $was -and [Win]::At([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) -eq $bar) { return $found }
             $why = 'plop 그림이 다른 것에 덮여 있어요'
         }
-        if ($try % 7 -eq 1) { $null = Press-In (Named 'Shell_TrayWnd') @('Show Hidden Icons', '숨겨진 아이콘 표시') 5 }
+        if ($try % 4 -eq 1 -and -not (Hidden-Open)) { $null = Press-In (Named 'Shell_TrayWnd') @('Show Hidden Icons', '숨겨진 아이콘 표시') 5 }
         Start-Sleep -Milliseconds 300
     }
-    throw $why
+    throw "$why (숨은 그림들의 창이 보임: $(Hidden-Open))"
 }
 # 그림에 붙은 말. 허용을 묻는 알림이 25초 동안 그림을 덮기도 해서, 덮여 있어도 읽는다. 윈도우가 앞에 앱의 이름을 한 번 더 붙인다
 function Tray-Says { (Tray-Icon).name -replace '^plop plop', 'plop' }
