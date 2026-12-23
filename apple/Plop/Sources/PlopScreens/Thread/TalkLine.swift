@@ -28,7 +28,7 @@ struct TalkLine: View {
         case .said(let said): PlopBubble(said: said, id: item.id, chat: chat, plop: plop, reading: reading)
         case .work(let work): GoingCard(work, plop: plop)
         case .step(let run): GoingCard(run, need: chat.chat?.need.flatMap { $0.job == run.job ? $0 : nil }, plop: plop)
-        case .result(let finish): ResultCard(finish, in: chat.id).padding(.trailing, inset)
+        case .result(let finish): ResultCard(finish, in: chat.id)
         case .answered(let given): AnsweredLine(given: given)
         case .moved(let to, let title, _): MovedLine(to: to, title: title)
         }
@@ -41,25 +41,27 @@ struct TalkLine: View {
         case .work, .step, .result: Space.small
         }
     }
-
-    /// 카드는 말풍선보다 조금 작게.
-    private var inset: CGFloat { TalkSize.card }
 }
 
 enum TalkSize {
     #if os(macOS)
-    static let card: CGFloat = 96
     static let mine: CGFloat = 140
     static let plop: CGFloat = 56
     static let words: CGFloat = 10
     static let side: CGFloat = 14
     #else
-    static let card: CGFloat = 24
     static let mine: CGFloat = 56
     static let plop: CGFloat = 16
     static let words: CGFloat = 11
     static let side: CGFloat = 15
     #endif
+}
+
+extension View {
+    /// 대화에 놓이는 것의 폭. 내 차례, 카드, 쓰는 칸의 양 끝이 한 줄에 선다.
+    func talkWidth() -> some View {
+        frame(maxWidth: Extent.home).padding(.horizontal, Space.side).frame(maxWidth: .infinity)
+    }
 }
 
 private struct Glow: View {

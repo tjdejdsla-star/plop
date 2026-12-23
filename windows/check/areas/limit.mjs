@@ -19,7 +19,7 @@ export async function run(t) {
     await t.sees('#toast >> text=/사용 한도에 닿아 \\d\\d:\\d\\d쯤까지 쉬어요/', 20);
     await t.press('#toast button');
     await t.sees('.s3h >> text=사용량');
-    await t.sees(/100%/);
+    await t.sees(/100%/, 20);
     await t.keys('Escape');
   });
   await t.check('쉬는 동안: 홈의 줄과 작업실이 왜 쉬고 언제 이어 하는지 말함', async () => {

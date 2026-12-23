@@ -93,20 +93,23 @@ async function adding(t, blog) {
 }
 
 async function falling(t, blog) {
+  // 진짜 인터넷에서는 없는 주소(shop.example.com)도 꺼진 서버로 묻는다. 여기서는 끄고 켜는 것만 본다
+  const { label } = (await watch(t)).servers.find(s => s.url.includes(blog.port));
+  const ask = t.page.locator('#tool-list button', { hasText: label + ' 서버 꺼짐' });
   const asks = async () => (await t.threads()).filter(l => /서버 꺼짐|꺼진 서버/.test(l.title));
   await t.check('서버가 꺼지면: 1분 안팎에 내 차례로 묻고, 그 줄에 꺼짐이 보임', async () => {
     await blog.down();
     await t.until(async () => (await watch(t)).servers.find(s => s.url.includes(blog.port))?.down, '꺼진 것을 모르고 있어요', 75);
     await t.until(async () => (await asks()).length > 0, '묻지 않았어요', 10);
     await open(t, /서버가 .*(멈추|꺼지|응답)/);
-    await t.sees(line(t, '꺼짐'));
+    await t.sees(line(t, label).filter({ hasText: '꺼짐' }));
     await t.press('#rail ' + does('inbox'));
-    await t.sees(t.page.locator('#tool-list button', { hasText: '서버 꺼짐' }));
+    await t.sees(ask);
   }, { seconds: 100 });
   await t.check('서버가 다시 켜지면: 물음을 스스로 거둠', async () => {
     await blog.up();
     await t.until(async () => !(await watch(t)).servers.find(s => s.url.includes(blog.port))?.down, '다시 켜진 것을 모르고 있어요', 45);
-    await t.gone(t.page.locator('#tool-list button', { hasText: '서버 꺼짐' }), 10);
+    await t.gone(ask, 10);
   }, { seconds: 60 });
 }
 
@@ -114,12 +117,12 @@ async function removing(t, blog) {
   await t.check('빼기: 목록에서 빠지고, 되돌리기를 누르면 다시 지켜봄', async () => {
     await open(t, /서버가 .*(멈추|꺼지|응답)/);
     const shop = async () => (await watch(t)).servers.some(s => s.url.includes('shop.example.com'));
-    await t.press(line(t, 'shop.example.com').locator(does('au-unwatch')));
+    await t.press(line(t, '가게').locator(does('au-unwatch')));
     await t.sees(/뺐어요/);
-    await t.gone(line(t, 'shop.example.com'));
+    await t.gone(line(t, '가게'));
     if (await shop()) throw Error('아직 지켜보고 있어요');
     await t.press('#toast ' + does('undo'));
-    await t.sees(line(t, 'shop.example.com'));
+    await t.sees(line(t, '가게'));
     if (!(await shop())) throw Error('다시 지켜보지 않아요');
   });
 }

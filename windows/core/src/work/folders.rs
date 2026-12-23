@@ -2,6 +2,7 @@
 //! 적힌 자리: kv `folder:job:<일>`, 없으면 그 일을 맡긴 글의 `folder:entry:<글>` = {path, auto, maybe, none, lost, refs}.
 use crate::app::A;
 use crate::conf;
+use crate::permissions::round;
 use crate::store::Row;
 use crate::util::*;
 use serde_json::{json, Value};
@@ -39,8 +40,12 @@ pub fn receipt(app: &A, j: &Row) -> Option<Value> {
     let v = saved(app, j);
     let mut out = json!({});
     let given = [format!("reqperm:job:{}", j.i("id")), format!("reqperm:entry:{}", j.i("entry_id"))];
-    if let Some(p) = given.iter().map(|k| app.store.get(k)).find(|p| p.is_string()) {
-        out["permission"] = p;
+    let level = match round::of(&app.store, j.i("id")) {
+        Some(round) => round.0.map(|l| json!(l.id())),
+        None => given.iter().map(|k| app.store.get(k)).find(|p| p.is_string()),
+    };
+    if let Some(level) = level {
+        out["permission"] = level;
     }
     if truthy(&v["path"]) {
         let refs = v["refs"].as_array().into_iter().flatten().map(|r| short(st(&r["path"])));

@@ -62,10 +62,13 @@ pub fn code(s: &Site) -> &str {
 /// 까닭 한 줄. 걸린 파일을 알면 이름까지 말한다.
 pub fn line(s: &Site) -> String {
     let name = |f: &String| Path::new(f).file_name().map_or_else(|| f.clone(), |n| n.to_string_lossy().into_owned());
-    let files = s.stuck.first().map(|f| if s.stuck.len() > 1 { format!("{} 밖에 {}개", name(f), s.stuck.len() - 1) } else { name(f) });
-    match (code(s), files) {
+    let (n, first) = (s.stuck.len(), s.stuck.first().map(name));
+    match (code(s), first) {
+        ("clash", Some(f)) if n > 1 => format!("다른 작업도 {f} 등 {n}개 파일의 같은 곳을 바꿨어요."),
         ("clash", Some(f)) => format!("다른 작업도 {f}의 같은 곳을 바꿨어요."),
+        ("dirty", Some(f)) if n > 1 => format!("원본의 {f} 등 {n}개 파일에 저장하지 않은 바뀜이 있어요."),
         ("dirty", Some(f)) => format!("원본의 {f}에 저장하지 않은 바뀜이 있어요."),
+        ("torn", Some(f)) if n > 1 => format!("{f} 등 {n}개 파일에 겹침 표시가 남아 있어요."),
         ("torn", Some(f)) => format!("{f}에 겹침 표시가 남아 있어요."),
         ("inner", Some(f)) => format!("{f} 안에 따로 만든 저장소가 있어요."),
         (code, _) => why(code).1.into(),
@@ -165,3 +168,22 @@ pub fn need(job: i64, seen: &Value, closed: &Closed) -> Option<Value> {
 /// 사람을 기다리는 일이 든 스레드를 찾는 조각 SQL.
 pub const THREADS: &str = "SELECT i.thread FROM kv k JOIN thread_items i ON i.kind='job' AND i.ref=CAST(substr(k.k,8) AS INTEGER) \
      WHERE k.k>='landed:' AND k.k<'landed;' AND (k.v LIKE '%\"state\":\"held\"%' OR k.v LIKE '%\"state\":\"run\"%')";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::without_english;
+
+    #[test]
+    fn a_reason_names_the_files_in_both_languages() {
+        let said = |code: &str, files: &[&str]| {
+            let mut s = Site::default();
+            s.hold(code, "", files.iter().map(|f| f.to_string()).collect());
+            line(&s)
+        };
+        assert_eq!(said("clash", &["src/index.html", "style.css"]), "다른 작업도 index.html 등 2개 파일의 같은 곳을 바꿨어요.");
+        assert_eq!(said("dirty", &["a/app.js"]), "원본의 app.js에 저장하지 않은 바뀜이 있어요.");
+        let all = ["clash", "dirty", "torn", "inner", "gone"].iter().flat_map(|c| [said(c, &[]), said(c, &["a.md"]), said(c, &["a.md", "b.md", "c.md"])]);
+        assert_eq!(without_english(all), [""; 0]);
+    }
+}

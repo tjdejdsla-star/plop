@@ -211,6 +211,10 @@ jobs:
       - name: Press everything
         shell: pwsh
         run: .\check\run.ps1 -Setup (Get-Item installer\plop-*-setup.exe) -Round ${{ matrix.round }} -Part '${{ matrix.part }}' -Out "$env:RUNNER_TEMP\press"
+      - name: Show what went wrong in the log too
+        if: failure() && matrix.round == 1
+        shell: pwsh
+        run: .\installer\print.ps1 "$env:RUNNER_TEMP\press\shots"
       - name: Keep what was found
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

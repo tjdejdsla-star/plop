@@ -34,7 +34,7 @@ async function send(t, text) {
   await t.until(() => t.told('work').length > times, 'AI 가 일을 받지 않았어요');
   const { job } = await t.get('/jobs/' + line.steps[0].job);
   const last = t.told('work').at(-1);
-  return { line, job, heard: last.args.join('\n') + last.text };   // 폴더는 지시문에, 부탁은 받은 말에 온다
+  return { line, job, heard: last.told + last.text };   // 폴더는 지시문에, 부탁은 받은 말에 온다
 }
 
 async function engine(t) {

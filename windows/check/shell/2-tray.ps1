@@ -28,6 +28,12 @@ function Tray-Says { (Tray-Icon).name -replace '^plop plop', 'plop' }
 function Tray-Menu {
     $icon = Tray-Icon
     Click-Part $icon.bar $icon.part -Right
+    # 숨은 그림들의 창은 저절로 닫히기도 한다. 누르는 사이에 닫혔으면 누른 것이 아니다
+    if ((Wait-For { Shown (Named '#32768') } 2) -lt 0 -and -not (Shown $icon.bar)) {
+        Write-Host '     숨은 그림들의 창이 먼저 닫혀 다시 누름'
+        $icon = Tray-Icon
+        Click-Part $icon.bar $icon.part -Right
+    }
     Until { $menu = Named '#32768'; if ((Shown $menu) -and [Win]::Menu($menu)) { $menu } } '메뉴가 열리지 않아요' 5
 }
 function Close-Menu { Press-Keys 0x1B; $null = Until { -not (Shown (Named '#32768')) } 'Esc 를 눌러도 메뉴가 남아요' }

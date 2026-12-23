@@ -148,9 +148,8 @@ private struct JobActs: View {
                     .confirm($isStopping, say("멈출까요? 지금까지 한 것은 그대로 둬요"), yes: say("멈추기")) { plop.cancel(job: job.id) }
             }
         }
-        .frame(maxWidth: Extent.home)
-        .padding(.horizontal, Space.side)
         .padding(.vertical, Space.small)
+        .talkWidth()
     }
 
     private var seatName: String? {

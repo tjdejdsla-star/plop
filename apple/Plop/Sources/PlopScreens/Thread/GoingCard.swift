@@ -57,7 +57,6 @@ struct GoingCard: View {
         }
         .plate()
         .heldMenu { groups }
-        .padding(.trailing, TalkSize.card)
         .accessibilityHint(say("과정을 펼쳐 봐요"))
     }
 

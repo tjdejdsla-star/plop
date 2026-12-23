@@ -205,6 +205,43 @@ fn words_from_outside_stay_one_job_as_written() {
     assert_eq!(jobs.iter().map(|j| j.s("raw")).collect::<Vec<_>>(), [t.text.as_str()]);
 }
 
+/// 이 스레드에서 끝낸 일.
+fn finished(thread: i64) -> i64 {
+    let s = &app().store;
+    let id = s.add_job(crate::store::NewJob { title: "표지".into(), raw: "표지 만들어 줘".into(), status: "done".into(), ..Default::default() });
+    s.update_job_quiet(id, json!({"summary": "만들었어요"}));
+    threads::attach(s, "job", id, thread);
+    id
+}
+
+#[test]
+fn a_reply_keeps_what_was_picked_for_it() {
+    let s = &app().store;
+    let mut t = asked("더 크게 해 줘");
+    let id = finished(t.here["thread"].as_i64().unwrap());
+    t.here["perm"] = json!("read");
+    t.want = Some("codex".into());
+    reply::answer(app(), &t, vec![says("one", "[일로 넘김] 표지를 더 크게 하기")]);
+    let j = s.job(id).unwrap();
+    assert_eq!((j.s("status"), j.s("want")), ("queued", "codex"));
+    assert_eq!(crate::permissions::round::of(s, id).and_then(|r| r.0), Some(crate::permissions::levels::Level::Read));
+}
+
+#[test]
+fn a_reply_for_another_folder_is_new_work_in_the_same_thread() {
+    let s = &app().store;
+    let mut t = asked("이 폴더에서도 만들어 줘");
+    let thread = t.here["thread"].as_i64().unwrap();
+    let id = finished(thread);
+    let dir = std::env::temp_dir().join("plop-another-folder");
+    t.here["folder"] = json!({"path": dir.to_string_lossy()});
+    reply::answer(app(), &t, vec![says("one", "[일로 넘김] 표지 하나 더 만들기")]);
+    let new = jobs_of(&t)[0].i("id");
+    assert_eq!(s.job(id).unwrap().s("status"), "done", "끝난 일은 그대로 둔다");
+    assert_eq!(threads::of(s, "job", new), Some(thread));
+    assert_eq!(crate::work::home_of(app(), &s.job(new).unwrap()), dir);
+}
+
 #[test]
 fn words_that_become_a_job_answer_the_waiting_choice() {
     let s = &app().store;

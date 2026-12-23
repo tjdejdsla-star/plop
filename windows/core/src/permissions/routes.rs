@@ -1,7 +1,7 @@
 //! 화면과 gate 가 부르는 주소: 카드에 답하기, 허용 설정, 기억한 허락, 허용 기록.
 use super::kinds::Kind;
 use super::strong::IMPORTANT;
-use super::{judge, levels, memory, overview, plain, Call, Verdict};
+use super::{judge, levels, memory, overview, plain, round, Call, Verdict};
 use crate::choice;
 use crate::prelude::*;
 use crate::turn::{self, hold};
@@ -153,8 +153,12 @@ fn change(app: &A, rq: &Rq) -> Res {
     if !patch.is_empty() {
         conf::save(Value::Object(patch)).map_err(|m| Bad::new(500, m))?;
     }
+    // 나중에 고른 것이 이긴다
     if let Some(e) = d.get("entry_level").filter(|e| e.is_object()) {
-        app.store.del(&format!("reqperm:entry:{}", int(&e["entry"]))); // 나중에 고른 것이 이긴다
+        app.store.del(&format!("reqperm:entry:{}", int(&e["entry"])));
+    }
+    if let Some(job) = d.get("job_level").map(|j| int(&j["job"])).filter(|j| round::of(&app.store, *j).is_some()) {
+        round::open(&app.store, job, None);
     }
     if d.get("forget") == Some(&Value::Bool(true)) {
         memory::forget(&app.store, None);

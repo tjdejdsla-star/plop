@@ -52,7 +52,7 @@ pub fn carry_on(app: &A, id: i64) -> bool {
         s.note_quiet(job, "추천대로 해 두었던 그대로라 더 할 것은 없어요.");
         return false;
     }
-    if s.job(job).is_none_or(|j| j.s("status") != "done") || crate::work::say(app, job, &followup_text(&m), "").is_err() {
+    if s.job(job).is_none_or(|j| j.s("status") != "done") || crate::work::say(app, job, &followup_text(&m)).is_err() {
         return false;
     }
     set_more(s, id, json!({"carried": now()}));

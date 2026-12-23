@@ -28,6 +28,7 @@ pub struct Opened {
 }
 
 pub fn open(cmd: CommandBuilder, cols: u16, rows: u16) -> io::Result<Opened> {
+    super::hear_ctrl_c();
     let pair = native_pty_system().openpty(size(cols, rows)).map_err(io::Error::other)?;
     let child = pair.slave.spawn_command(cmd).map_err(io::Error::other)?;
     let from = pair.master.try_clone_reader().map_err(io::Error::other)?;
@@ -112,5 +113,37 @@ mod tests {
         // 10 껍데기 ← 20 npm ← 21 node(서버), 10 ← 30 Code(창) ← 31 Code(창 없는 자식)
         let all = [one(10, 1), one(20, 10), one(21, 20), one(30, 10), one(31, 30)];
         assert_eq!(unseen(&all, &[10, 20, 21, 30, 31], &HashSet::from([30])), [10, 20, 21]);
+    }
+
+    /// 점검 도구나 다른 프로그램이 plop 을 떼어 켠 때처럼 Ctrl+C 를 흘려듣게 되어 있어도.
+    #[cfg(windows)]
+    #[test]
+    fn ctrl_c_stops_what_runs_even_when_we_were_told_to_ignore_it() {
+        use std::time::Instant;
+        // SAFETY: 이 시험 프로그램의 표시 하나만 바꾼다. pty::open 이 되돌린다
+        unsafe { windows_sys::Win32::System::Console::SetConsoleCtrlHandler(None, 1) };
+        let mut ping = CommandBuilder::new("ping");
+        ping.args(["-t", "127.0.0.1"]);
+        let Opened { pty, mut from, mut child } = open(ping, 80, 25).unwrap();
+        let (said, news) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 4096];
+            while let Ok(n @ 1..) = from.read(&mut buf) {
+                let _ = said.send(String::from_utf8_lossy(&buf[..n]).into_owned());
+            }
+        });
+        let (mut all, end) = (String::new(), Instant::now() + Duration::from_secs(30));
+        while !all.contains("TTL=") {
+            assert!(Instant::now() < end, "ping 이 돌지 않는다: {all}");
+            all.extend(news.recv_timeout(Duration::from_millis(200)));
+            pty.greet(&all, false);
+        }
+        pty.write(b"\x03").unwrap();
+        let end = Instant::now() + Duration::from_secs(10);
+        while child.try_wait().unwrap().is_none() {
+            assert!(Instant::now() < end, "Ctrl+C 를 듣지 않는다");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        pty.close();
     }
 }
