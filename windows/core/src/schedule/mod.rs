@@ -20,7 +20,7 @@ pub mod when;
 mod words;
 
 pub use event::{remind, unremind, waits};
-pub use inbox::hush;
+pub use inbox::{hush, replied};
 pub use line::asks_time;
 pub use talked::{first, Heard};
 pub use words::brief;

@@ -34,6 +34,7 @@ function autoDoc(){
  const run=key==='signal'||!it.on||r.kind==='tool'||r.event?'':btn('au-run','지금 하기',r.busy?'하는 중':'지금 하기','text soft',{},r.busy||AU.busy===key+id?'disabled':'');
  const facts=[],says=String(it.s||''),cut=says.replace(/\s*(미리 )?(?:줄을|스레드를) 열고.*$/,''),what=key==='signal'?cut===says?says:cut+' 스레드를 열어요':r.prompt||(key==='sched'?r.text||'':it.s);
  if(key==='sched'){
+  loadRuns(r);
   facts.push(line('언제',esc(r.say||it.rp),'au-when'));
   facts.push(line('다음',it.on?esc(r.next_say||whenDay(r.next)):'꺼 둠'));
   if(r.project)facts.push(line('프로젝트',esc(r.project)));
@@ -98,11 +99,12 @@ async function saveSheet(){
  renderTool()
 }
 function sheetDirty(){const b=q('[data-do=au-sheet-save]'),t=q('#auto-sheet');if(b&&t)b.disabled=t.value===AU.sheet?.text}
-async function loadRuns(id,force){
- if(!force&&AU.runs.has(id))return;
- try{const r=await jget('/schedule/'+id+'/runs');AU.runs.set(id,asList(r.runs||r.items));renderTool()}catch{}
+/* 지난 기록은 한 번 더 돌거나 그 일이 끝났을 때만 다시 받는다 */
+async function loadRuns(r){
+ const mark=[r.id,r.runs,r.health,r.last?.at,r.last?.note].join();if(AU.ran===mark)return;AU.ran=mark;
+ try{const got=await jget('/schedule/'+r.id+'/runs');AU.runs.set(String(r.id),asList(got.runs||got.items));renderTool()}catch{if(AU.ran===mark)AU.ran=''}
 }
-/* 언제: 되풀이를 고르고 시각을 적는다. 서버에는 읽는 말 그대로 보낸다 */
+/* 언제: 되풀이를 고르고 시각을 적는다. 서버에는 읽는 말 그대로 보낸다. 날짜는 해까지 보내야 지난 날을 내년으로 읽지 않는다 */
 const REPEAT=()=>[['day','매일'],['week','평일'],['days',ko()?'요일':'Days'],['month','매달'],['every','간격'],['once','한 번']];
 const unit=(n,u)=>ko()?n+u:n;   // 다른 언어에서는 고르는 칸에 숫자만
 /* 고르기로 다 나타낼 수 없는 되풀이(격주, 30분마다, 다른 나라 시간)는 k 를 비워 둔다. 짐작해서 채우면 저장할 때 바뀌어 버린다 */
@@ -180,7 +182,7 @@ async function autoAct(a,d){
  }
  if(a==='run'){
   AU.busy=key+id;renderTool();
-  try{await post(key==='sched'?'/schedule/'+it.id+'/run':'/addons/'+encodeURIComponent(it.id)+'/run',{});message('지금 할게요');refresh();if(key==='sched')loadRuns(id,true);else autoAgain()}
+  try{await post(key==='sched'?'/schedule/'+it.id+'/run':'/addons/'+encodeURIComponent(it.id)+'/run',{});message('지금 할게요');refresh();if(key!=='sched')autoAgain()}
   catch(e){message(failure(e,'시작하지 못했어요'))}
   setTimeout(()=>{AU.busy='';renderTool()},900)
  }

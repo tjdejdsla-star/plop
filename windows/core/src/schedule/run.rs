@@ -80,7 +80,7 @@ fn turn(app: &A, b: &Booked, at: f64) {
 
 fn skip(s: &Store, b: &Booked, note: &str) {
     row::set_note(s, b.id, note);
-    history::log(s, b.id, note, &[], false, true);
+    history::log(s, b.id, note, &Value::Null, false, true);
     s.changed();
 }
 
@@ -113,8 +113,10 @@ pub fn fire(app: &A, b: &Booked, late: f64, manual: bool) {
         }
     };
     row::set_ran(s, b.id, &note, &made);
-    let jobs: Vec<i64> = made["jobs"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect();
-    history::log(s, b.id, &note, &jobs, manual, false);
+    history::log(s, b.id, &note, &made, manual, false);
+    if let Some(reply) = made["talk"].as_i64() {
+        inbox::wait_reply(s, reply, b.id); // 이 차례를 적은 뒤라야 답에서 생긴 일을 여기에 이을 수 있다
+    }
     if let Some(n) = b.more.max_runs.filter(|n| b.runs + 1 >= *n) {
         row::finish(s, b.id, Some(&format!("정한 횟수({n}번)를 다 돌아 멈춤")));
     }
@@ -163,13 +165,21 @@ fn work(app: &A, b: &Booked) -> Result<Value, Bad> {
     let mut made = json!({"jobs": jobs});
     if let Some(reply) = out["talk"]["reply_id"].as_i64() {
         made["talk"] = json!(reply);
-        inbox::wait_reply(s, reply, b.id);
         if let Some(me) = out["talk"]["id"].as_i64() {
             // 대화에는 내가 쓴 말처럼 남으니, 예약에서 온 것임을 적는다
             s.x("UPDATE talk SET text=? WHERE id=?", (format!("(예약) {}", b.text), me));
         }
     }
     Ok(made)
+}
+
+/// 대화가 맡기기로 한 일을 그 답을 기다리던 차례의 것으로 적는다. 그래야 지난 기록에서 열리고, 앞 차례가 안 끝났는지도 안다.
+pub fn tie(app: &A, b: &Booked, reply: i64, jobs: &[i64]) {
+    let s = &app.store;
+    row::tie(s, b, reply, jobs);
+    history::tie(s, b.id, reply, jobs);
+    marks::put(app, jobs, b.id);
+    follow(s, b, jobs);
 }
 
 /// 첫 차례의 스레드를 기억한다. 조용한 예약도 앞 차례와 견주어야 하니 한 스레드에 잇는다.
