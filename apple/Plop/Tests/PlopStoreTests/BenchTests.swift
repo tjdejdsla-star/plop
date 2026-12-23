@@ -193,6 +193,27 @@ private let rows: JSON = [
         #expect(sent.last?.path.hasSuffix("/folders") == true && body(sent.last)["add"].text == "/tmp/a")
     }
 
+    @Test func deleting_a_project_says_what_goes_with_it() async throws {
+        let rows: JSON = [
+            "items": [
+                ["id": 1, "title": "숙소 찾기", "project": "여행", "phase": "run", "updated": 2],
+                ["id": 2, "title": "표지", "project": "소식지", "phase": "done", "updated": 1],
+            ]
+        ]
+        let (plop, fake) = try await joined([:], answers: ["/workbench": rows])
+        plop.threads.bench.refresh()
+        try await until("줄이 온다") { plop.threads.bench.value?.count == 2 }
+        plop.delete(project: "여행")
+        #expect(plop.threads.bench.value?.map(\.id) == [2])
+        #expect(plop.word?.kind == .undo && plop.word?.text.contains("1") == true)
+        plop.undo()
+        #expect(plop.threads.bench.value?.count == 2 && fake.calls(.post).isEmpty)
+        plop.delete(project: "여행")
+        await plop.commit()
+        let sent = fake.calls(.post).last
+        #expect(sent?.path == "/projects/delete" && body(sent)["force"].on)
+    }
+
     @Test func a_name_that_is_taken_makes_nothing_more() async throws {
         let (plop, fake) = try await joined([:])
         fake.refuse("/projects", 409, "같은 이름이 있어요.")
