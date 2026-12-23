@@ -2,7 +2,6 @@
 //!
 //! 예약이나 메모를 맡는 조각은 아래 KEEPERS 에 한 줄을 더해 표시 하나를 받는다. 받을 조각이 없으면 사용자에게 사실대로 말한다.
 use crate::prelude::*;
-use crate::rules;
 
 pub use super::marks::{FEEDBACK as MARK_FEEDBACK, KEEP as MARK_KEEP, TASK as MARK_TASK, WHEN as MARK_WHEN};
 
@@ -24,7 +23,7 @@ pub struct Slip<'a> {
 pub type Keeper = fn(&A, &Slip) -> Option<String>;
 
 /// 표시 → 맡는 함수. 위에서부터 묻고, 아무도 안 맡으면 `book_nobody` 처럼 사실대로 말한다.
-const KEEPERS: &[(&str, Keeper)] = &[(MARK_KEEP, |a, s| Some(keep(a, s.line, None)))];
+const KEEPERS: &[(&str, Keeper)] = &[(MARK_KEEP, |a, s| Some(keep(a, s.line)))];
 
 pub const FEEDBACK: &str = "plop 피드백으로 적어 뒀어요. plop 을 만드는 쪽에서 읽고 고칩니다.";
 const NO_SCHEDULE: &str = "아직 윈도우에서는 예약을 못 해요. 때가 되면 다시 말해 주세요.";
@@ -38,13 +37,9 @@ pub(super) fn give(app: &A, mark: &str, slip: &Slip) -> Option<String> {
     keepers.find_map(|(_, f)| f(app, slip))
 }
 
-/// 사람이 몸으로 할 일을 '확인할 것'에 적고, 어디에 적었는지 말한다.
-pub fn keep(app: &A, line: &str, job: Option<i64>) -> String {
-    let title = rules::mine_title(line);
-    let mid = app.store.add_mine(&title, Some("대화"), job, None);
-    app.store.x("UPDATE mine SET kind='check' WHERE id=?", [mid]);
-    app.store.changed();
-    format!("확인할 것에 적어 뒀어요. {title}")
+/// 간직해 달라는 말과 사람이 몸으로 할 일을 메모에 담고, 어디에 적었는지 말한다.
+pub fn keep(app: &A, line: &str) -> String {
+    crate::memo::put(app, line)
 }
 
 #[cfg(test)]

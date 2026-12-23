@@ -17,6 +17,7 @@ pub mod http;
 pub mod i18n;
 pub mod link;
 pub mod logs;
+pub mod memo;
 pub mod models;
 pub mod notice;
 pub mod os;

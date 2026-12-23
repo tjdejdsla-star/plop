@@ -70,6 +70,20 @@ pub fn say(app: &A, text: &str, extra: Value) -> i64 {
     app.store.add_talk("hub", text, true, extra)
 }
 
+/// 다른 조각이 정한 일 하나를 맡긴다 → 만든 일의 번호. 여러 줄이어도 쪼개지 않는다.
+pub fn hand_in(app: &A, text: &str, src: &str, here: Value) -> Vec<i64> {
+    let from = tasks::From { text: text.into(), src, want: None, here: &here, handed: false };
+    let new = tasks::add(app, &from, &[text.to_string()]);
+    let ids = new.parts.iter().map(|p| int(&p["id"])).collect();
+    plan::queue(app, new.entry, here);
+    ids
+}
+
+/// 지금 맡을 AI 가 하나도 없나.
+pub fn nobody(app: &A) -> bool {
+    reply::nobody(app)
+}
+
 /// 대화 한 차례: 내 말 하나와 답할 자리 하나.
 #[derive(Clone, Debug, Default)]
 struct Turn {

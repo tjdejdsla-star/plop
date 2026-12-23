@@ -211,7 +211,10 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
     if route_line::moved(app, t.reply) {
         return Ok(()); // 기다리지 않고 이미 다른 쪽으로 옮긴 말
     }
-    let (ans, extra) = shown::dress(s, whole, ans);
+    let (ans, mut extra) = shown::dress(s, whole, ans);
+    if let Some(card) = crate::memo::learn(app, t.text.split(ATT_MARK).next().unwrap_or(""), &ans, whole, Some(t.reply)) {
+        extra.insert("link_memo".into(), card);
+    }
     if !cuts.is_empty() && (!t.forced || ans.is_empty()) {
         split::run(app, t, &ans, cuts, watch.opened, extra);
     } else {
