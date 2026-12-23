@@ -31,16 +31,20 @@ function Install-By-Hand($open, $boot) {
     End-Setup '마침을 눌러도 창이 닫히지 않아요'
     $first
 }
-# 윈도우는 로그인한 뒤 한가해졌을 때 "함께 켜기" 에 적힌 것을 한 번 켠다. 막 켜진 가상 기계에서는 그때가 점검 가운데일 수 있다: 설치 창이 켠 것이 아니니 끝내고 다시 본다
-function By-Login {
-    $it = Get-CimInstance Win32_Process -Filter "Name='plop.exe'" | Where-Object CommandLine -match '--tray' | Select-Object -First 1
-    $it -and (Get-Process -Id $it.ParentProcessId -ErrorAction SilentlyContinue).ProcessName -eq 'explorer'
+# 윈도우는 로그인한 뒤 한가해졌을 때 "함께 켜기" 에 적힌 것을 한 번 켠다. 막 켜진 가상 기계에서는 그때가 점검 가운데일 수 있어서,
+# 표시를 남기는 것을 하나 적어 두고 그것이 켜질 때까지 먼저 기다린다
+$pass = "$Out\로그인-때-켜짐.txt"
+function Passed { if (Test-Path $pass) { "윈도우가 함께 켠 때: $((Get-Item $pass).CreationTime.ToString('mm:ss'))" } else { '윈도우가 함께 켜는 때가 아직 안 왔어요' } }
+function Wait-Login {
+    Set-ItemProperty $run 'plop-check' "cmd.exe /c echo 1 > `"$pass`""
+    $null = Wait-For { Test-Path $pass } 100
+    Write-Host "     $(Passed), 지금 $(Get-Date -Format 'mm:ss')"
 }
+Wait-Login
 function Must-Stay-Off {
-    if ((Wait-For { Running } 4) -ge 0 -and (By-Login)) { Write-Host '     윈도우가 로그인 뒤의 "함께 켜기" 로 plop 을 켰어요. 끝내고 다시 봐요'; Quit-Plop }
     Never { Running } {
         $who = (Get-CimInstance Win32_Process -Filter "Name='plop.exe'" | ForEach-Object { "$($_.CreationDate.ToString('mm:ss')) $($_.CommandLine) ← $((Get-Process -Id $_.ParentProcessId -ErrorAction SilentlyContinue).ProcessName)" }) -join ' / '
-        "끄고 마쳤는데 plop 이 켜졌어요. 지금 $(Get-Date -Format 'mm:ss'), 켜진 것: $who, 기록: $((Log | Select-Object -Last 6) -join ' / ')"
+        "끄고 마쳤는데 plop 이 켜졌어요. 지금 $(Get-Date -Format 'mm:ss'), 켜진 것: $who, $(Passed), 기록: $((Log | Select-Object -Last 6) -join ' / ')"
     }
 }
 function Must-Open { $null = Until { (Window) -ne [IntPtr]::Zero } '켜고 마쳤는데 창이 열리지 않아요' 40 }

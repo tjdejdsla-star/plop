@@ -46,6 +46,17 @@ PLOP_DATA=/tmp/plop/data PLOP_WORK_DIR=/tmp/plop/work PLOP_SERVER_PORT=8790 carg
 The server listens on 127.0.0.1 only. A phone reaches it through the encrypted link described in
 [`../link`](../link).
 
+## More than one computer
+
+A phone connects to each computer on its own. `GET /health` tells it which one it reached: `computer` has the name, `os`
+(`mac`, `windows`, `linux`) and `can`, so an app hides what that computer cannot do.
+
+Two computers can also be joined. `POST /peers {"qr"}` takes the text of the QR code on the other one's connection screen
+and goes through the same encrypted link a phone uses: the local network first, then the relay. After that `GET /peers/all`
+shows what waits on every computer in one list, and `POST /capture` with `"mac": "<name>"` hands a new task to that one.
+The other computer lists this one among its devices and can cut it off there. A task cannot join computers or send work
+to one; only a person can. Without a joined computer nothing is sent anywhere.
+
 ## Move from the older plop
 
 The older plop is the Python server in [`../server`](../server). Its data folder holds `plop.db`.

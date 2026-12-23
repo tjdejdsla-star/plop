@@ -24,15 +24,20 @@ function Tray-Icon {
 }
 # 그림에 붙은 말. 윈도우가 앞에 앱의 이름을 한 번 더 붙인다
 function Tray-Says { (Tray-Icon).name -replace '^plop plop', 'plop' }
+# plop 그림을 누르고, 누른 그림이 있던 창을 준다. 숨은 그림들의 창은 저절로 닫히기도 해서, 누르기 앞서 닫혔으면 다시 펼쳐 누른다
+function Press-Tray([switch]$Right) {
+    foreach ($try in 1..3) {
+        $icon = Tray-Icon
+        try { Click-Part $icon.bar $icon.part -Right:$Right; return $icon.bar } catch { if ($try -eq 3 -or (Shown $icon.bar)) { throw } }
+        Write-Host '     숨은 그림들의 창이 먼저 닫혀 다시 누름'
+    }
+}
 # 트레이의 메뉴를 연다. 메뉴 창을 준다
 function Tray-Menu {
-    $icon = Tray-Icon
-    Click-Part $icon.bar $icon.part -Right
-    # 숨은 그림들의 창은 저절로 닫히기도 한다. 누르는 사이에 닫혔으면 누른 것이 아니다
-    if ((Wait-For { Shown (Named '#32768') } 2) -lt 0 -and -not (Shown $icon.bar)) {
+    $bar = Press-Tray -Right
+    if ((Wait-For { Shown (Named '#32768') } 2) -lt 0 -and -not (Shown $bar)) {   # 누르는 사이에 닫혔다
         Write-Host '     숨은 그림들의 창이 먼저 닫혀 다시 누름'
-        $icon = Tray-Icon
-        Click-Part $icon.bar $icon.part -Right
+        $null = Press-Tray -Right
     }
     Until { $menu = Named '#32768'; if ((Shown $menu) -and [Win]::Menu($menu)) { $menu } } '메뉴가 열리지 않아요' 5
 }
@@ -41,8 +46,7 @@ function Line-Of($menu, $name) { $line = [Win]::Menu($menu) | Where-Object { $_.
 function Pick($name, $menu = (Tray-Menu)) { $at = (Line-Of $menu $name).At; Click $menu (($at.L + $at.Rt) / 2) (($at.T + $at.B) / 2) }
 
 Check '왼쪽 누르기: 창이 열림' {
-    $icon = Tray-Icon
-    Click-Part $icon.bar $icon.part
+    $null = Press-Tray
     $null = Until { (Window) -ne [IntPtr]::Zero } '창이 열리지 않아요' 20
     Close-Window
 }
@@ -90,8 +94,7 @@ Check '작업 표시줄이 꺼졌다 켜져도: 그림이 돌아오고 눌러짐
     if ((Wait-For { $now = Named 'Shell_TrayWnd'; $now -ne 0 -and $now -ne $before } 15) -lt 0) { Start-Process explorer }
     $null = Until { $now = Named 'Shell_TrayWnd'; $now -ne 0 -and $now -ne $before } '작업 표시줄이 돌아오지 않아요' 30
     Start-Sleep 5
-    $icon = Tray-Icon
-    Click-Part $icon.bar $icon.part
+    $null = Press-Tray
     $null = Until { (Window) -ne [IntPtr]::Zero } '돌아온 그림을 눌러도 창이 열리지 않아요' 20
     Close-Window
 }

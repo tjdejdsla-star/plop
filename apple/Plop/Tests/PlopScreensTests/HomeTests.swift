@@ -21,6 +21,15 @@ import Testing
         }
     }
 
+    @Test func many_rows_do_not_shrink_the_drop() {
+        // 아이폰 하나(402x874)의 가운데
+        let most = HomeFit.most(height: 610, largest: 67, row: 62, others: 114)
+        #expect(most == 4)
+        #expect(HomeFit(height: 610, largest: 67, rows: CGFloat(most) * 62 + 114, answer: 0).radius > 60)
+        #expect(HomeFit.most(height: 300, largest: 67, row: 62, others: 114) == 3)
+        #expect(HomeFit.most(height: 2000, largest: 80, row: 54, others: 56) == 6)
+    }
+
     @Test func an_answer_lifts_the_drop_before_it_moves_the_rows() {
         let calm = HomeFit(height: 726, largest: 80, rows: 200, answer: 0)
         let told = HomeFit(height: 726, largest: 80, rows: 200, answer: 60)
@@ -72,20 +81,26 @@ import Testing
     }
 
     @Test func what_waits_for_me_does_not_push_out_what_is_going() throws {
-        let rows = HomeRows(running: try running(1...9), turns: try turns(20...29))
+        let rows = HomeRows(running: try running(1...9), turns: try turns(20...29), most: 6)
         #expect(rows.shown.map(\.id) == [20, 21, 1, 2, 3, 4])
         #expect(rows.going == [1, 2, 3, 4])
         #expect(rows.more == 13)
     }
 
     @Test func empty_seats_are_filled_with_my_turns() throws {
-        #expect(HomeRows(running: try running(1...1), turns: try turns(20...29)).shown.map(\.id) == [20, 21, 22, 23, 24, 1])
-        #expect(HomeRows(running: [], turns: try turns(20...29)).shown.count == 6)
-        #expect(HomeRows(running: [], turns: []).shown.isEmpty)
+        #expect(HomeRows(running: try running(1...1), turns: try turns(20...29), most: 6).shown.map(\.id) == [20, 21, 22, 23, 24, 1])
+        #expect(HomeRows(running: [], turns: try turns(20...29), most: 6).shown.count == 6)
+        #expect(HomeRows(running: [], turns: [], most: 6).shown.isEmpty)
+    }
+
+    @Test func a_single_one_left_is_shown_instead_of_counted() throws {
+        let rows = HomeRows(running: try running(1...3), turns: try turns(20...23), most: 6)
+        #expect(rows.shown.count == 7)
+        #expect(rows.more == 0)
     }
 
     @Test func a_thread_that_asks_is_one_row() throws {
-        #expect(HomeRows(running: try running(20...21), turns: try turns(20...20)).shown.map(\.id) == [20, 21])
+        #expect(HomeRows(running: try running(20...21), turns: try turns(20...20), most: 6).shown.map(\.id) == [20, 21])
     }
 }
 

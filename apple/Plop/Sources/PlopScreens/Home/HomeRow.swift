@@ -43,19 +43,22 @@ struct HomeRow: Identifiable, Equatable {
 /// 첫 화면에 놓을 줄들.
 struct HomeRows: Equatable {
     private(set) var shown: [HomeRow] = []
-    /// 여섯을 넘어 여기에 놓지 못한 것.
+    /// 자리가 없어 여기에 놓지 못한 것.
     private(set) var more = 0
     /// 작은 방울이 앉을 줄.
     private(set) var going: [Int] = []
 
     /// 내 답을 기다리느라 멈춘 것이 먼저, 그다음 하는 중인 것. 한 스레드가 여럿을 물어도 한 줄이다.
     /// 내 차례가 많아도 하는 중인 것이 밀려나지 않는다: 내 차례 화면이 따로 있다.
-    init(running: [Chat], turns: [Turn]) {
+    /// most 는 놓을 수 있는 줄 수(HomeFit.most).
+    init(running: [Chat], turns: [Turn], most: Int) {
         let asking = Set(turns.compactMap(\.thread))
         var seen: Set<Int> = []
         let mine = turns.map(HomeRow.init).filter { seen.insert($0.id).inserted }
         let run = running.filter { !asking.contains($0.id) }.map(HomeRow.init)
-        let few = Array(mine.prefix(max(2, 6 - run.count))), rest = Array(run.prefix(6 - min(6, few.count)))
+        // 하나만 남으면 "1개 더" 대신 그 줄을 놓는다
+        let most = mine.count + run.count == most + 1 ? most + 1 : most
+        let few = Array(mine.prefix(max(most / 3, most - run.count))), rest = Array(run.prefix(most - min(most, few.count)))
         shown = few + rest
         more = mine.count + run.count - shown.count
         going = rest.map(\.id)
@@ -72,6 +75,7 @@ struct HomeLine: View {
     var body: some View {
         Row(row.title, sub: row.sub, action: press) {
             ZStack { if row.turn == nil { WaterSeat(row.id) } else { PlopDesign.Mark.turn } }.frame(width: PlopDesign.Mark.slot, height: PlopDesign.Mark.slot)
+                .padding(.trailing, Space.tight)
         } tail: {
             HStack(spacing: Space.small) {
                 if let part = row.part { HomePart(part: part) }

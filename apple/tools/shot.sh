@@ -7,6 +7,7 @@
 #   tools/shot.sh clean          이 도구가 만든 시뮬레이터를 모두 지운다
 # 바꿀 수 있는 것: LOOK="light dark"  TEXT=large(또는 xxxLarge, accessibility1…)  SIZE=1180x800  WAIT=2  WORDS=ko(또는 en)
 #   EXTRA="-focus YES -typed 글" 은 대화 쪽의 입력칸에 초점과 글을 준다. 아이폰은 글자판이 올라온다.
+#   LIVELY=9 는 물이 돌게 두었다가 그 초 뒤에 찍는다(Mac). home 은 저절로, 옆에 결과를 연 홈(result/N)은 이것을 준다.
 #   NOBUILD=1 은 새로 짓지 않는다. APP=…/plop.app 은 갤러리 대신 그 앱을 찍는다.
 #   그때 쪽은 화면의 주소다(home, turns, thread/3, settings/ai — PlopScreens 의 Place). EXTRA="-port 8901" 이면 연습용
 #   plop(tools/demo.sh)의 자료로, 아니면 지어낸 자료(Plop.sample)로 찍는다.
@@ -67,15 +68,15 @@ args() { echo "-shot $1 -look $2 -text ${TEXT:-large} -size ${SIZE:-1180x800} -A
 snap_mac() {
     log="build/shots/run.txt"
     # 첫 화면의 물방울은 돌아야 맺힌다. 그동안은 눈에 보이지 않게 비운 창으로 앞에 둔다(Shot.swift 의 live)
-    lively=""
-    [ "$1" = home ] && case " $EXTRA " in *" -lively "*) ;; *) lively="-lively 5" ;; esac
+    lively=$LIVELY
+    [ -z "$lively" ] && [ "$1" = home ] && lively=9
     # shellcheck disable=SC2046,SC2086
-    "$bin" $(args "$1" "$2") $lively > "$log" 2>&1 &
+    "$bin" $(args "$1" "$2") ${lively:+-lively $lively} > "$log" 2>&1 &
     pid=$!
     tries=0
     until grep -q "^window" "$log" || [ $tries -gt 50 ]; do sleep 0.1; tries=$((tries + 1)); done
     sleep "${WAIT:-1.5}"
-    [ -n "$lively" ] && sleep 5
+    [ -n "$lively" ] && sleep "$lively"
     screencapture -o -x -l "$(sed -n 's/^window //p' "$log")" "$3"
     code=$?
     kill $pid 2>/dev/null

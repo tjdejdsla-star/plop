@@ -69,6 +69,18 @@ fn every_shell_answers_in_hangul_and_ends_when_closed() {
 }
 
 #[test]
+fn the_first_command_runs_in_every_shell() {
+    let app = own_app();
+    for s in shell::all() {
+        // 친 글이 비치는 것과 갈리게, 껍데기가 셈하거나 채운 답을 기다린다
+        let t = super::open(&app, "", "시험", (100, 30), s.clone(), greeting(s.id).trim_end()).unwrap();
+        until(&t, &format!("안녕-{}", t.id));
+        t.close();
+        t.forget();
+    }
+}
+
+#[test]
 fn closing_ends_what_was_running_inside() {
     let app = own_app();
     let t = launch(&app, shell::pick("").unwrap());

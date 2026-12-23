@@ -36,6 +36,35 @@ fn a_projects_rules_reach_its_jobs() {
 }
 
 #[test]
+fn a_projects_own_ai_goes_first_unless_one_was_named() {
+    let bin = concat!(env!("CARGO_MANIFEST_DIR"), "/../../server/tests/fake_claude.py");
+    let d = open(json!({"engines": {"claude": {"bin": bin}}}));
+    for name in ["gemini", "codex", "claude"] {
+        d.fakes.add(name, |_, _, _| done("요약: 했어요"));
+    }
+    let who = |patch: Value| {
+        let id = d.add("표지 고치기");
+        d.app.store.update_job_quiet(id, json!({"topic": "앱"}));
+        d.app.store.update_job_quiet(id, patch);
+        let j = d.app.store.job(id).unwrap();
+        choose::choose(&d.app, &j, &[]).unwrap().pick.engine
+    };
+    assert_eq!(who(json!({})), "gemini", "정해 둔 것이 없으면 첫 AI");
+    rules(&d, json!({"engine": "codex"}));
+    assert_eq!(who(json!({})), "codex");
+    assert_eq!(who(json!({"want": "claude"})), "claude", "이 일에 고른 AI 가 먼저다");
+    assert_eq!(who(json!({"kind": "review"})), "gemini", "검토는 묶지 않는다");
+    assert_eq!(who(json!({"topic": "다른 것"})), "gemini");
+    let parent = d.add("큰일");
+    d.app.store.update_job_quiet(parent, json!({"topic": "앱"}));
+    assert_eq!(who(json!({"topic": null, "parent": parent})), "codex", "나눈 미션도 큰일의 프로젝트를 따른다");
+    let (code, out) = d.ask("POST", "/project/앱/rules", json!({"engine": "없는것"}));
+    assert_eq!((code, out["error"].as_str().unwrap().contains("연결해 둔 AI")), (400, true), "{out}");
+    rules(&d, json!({"engine": null}));
+    assert_eq!(who(json!({})), "gemini");
+}
+
+#[test]
 fn a_job_told_to_work_directly_stays_in_the_folder() {
     let d = open(json!({}));
     let home = Home::new(&[("README.md", README)]);

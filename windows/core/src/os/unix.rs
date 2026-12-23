@@ -176,6 +176,10 @@ pub fn proxy() -> Option<super::Proxy> {
     None
 }
 
+pub fn script_policy() -> bool {
+    false
+}
+
 pub fn version() -> String {
     std::env::consts::OS.into()
 }

@@ -247,7 +247,8 @@ def main():
         end("```json\n" + json.dumps(planned(said) if plan else act.get("json", {}), ensure_ascii=False) + "\n```")
     tell(type="system", subtype="init", session_id="acted")
     if chat:
-        act = act_for(prompt.split("[받은 말]")[-1], "talk")
+        # 사람이 한 말이 아니라 plop 이 스스로 묻는 것(파일이 붙은 메모)은 물을 것이 안내에 있다
+        act = act_for(prompt.split("[받은 말]")[-1], "talk") or ({} if "[받은 말]" in prompt else act_for(told(), "talk"))
         answer = act.get("talk", "[일로 넘김]")
         time.sleep(act.get("wait", 0))
         tell(type="stream_event", event={"type": "content_block_delta", "delta": {"type": "text_delta", "text": answer}})

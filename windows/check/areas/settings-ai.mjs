@@ -14,6 +14,7 @@ export async function run(t) {
   await t.start({ env: { PLOP_CODEX: actor, PLOP_AGY: actor } });
   await engines(t);
   await deeper(t);
+  await parts(t);
   await usage(t);
 }
 
@@ -36,7 +37,7 @@ async function missing(t) {
     await t.press(act('login', 'gemini'));
     await t.sees(/Gemini 설치를 먼저 마쳐 주세요/);
   }, { fine: /engines\/accounts\/gemini\/login/ });
-  t.leave('설치', '누르면 그 회사의 설치 글을 받아 이 PC 에 정말로 깝니다. 설치 순서는 windows/core 의 시험이 봅니다.');
+  t.leave(/› (install|ai) (claude|codex|gemini)$/, '누르면 그 회사의 설치 글을 받아 이 PC 에 정말로 깝니다. 설치 순서는 windows/core 의 시험이 봅니다.');
 }
 
 async function engines(t) {
@@ -113,6 +114,26 @@ async function account(t) {
     await t.give('장보기 목록 만들어 줘');
     await t.same(() => t.told('work').at(-1).account, 'claude-2', '더한 계정이 아니라 다른 계정으로 일했어요');
   });
+  await t.check('쓸 AI 의 더한 계정: 끄면 모든 역할에서 빠지고 켜면 다시 들어감', async () => {
+    await show(t);
+    await t.press(act('select', 'claude'));   // 하나뿐인 AI 는 끌 수 없어, 본래 계정도 쓰게 한 뒤에 본다
+    await t.until(async () => Object.values(await roles(t)).every(l => l.includes('claude')), '본래 계정이 들어가지 않아요');
+    await show(t);
+    const was = await t.attr(use('claude-2'), 'aria-checked');
+    for (const want of [String(was !== 'true'), was]) {
+      await t.press(use('claude-2'));
+      await t.same(() => t.attr(use('claude-2'), 'aria-checked'), want, '스위치가 바뀌지 않아요');
+      await t.same(async () => String(Object.values(await roles(t)).some(l => l.includes('claude-2'))), want, '역할에 닿지 않아요');
+    }
+    await more(t);
+    const part = '#wdS [role=switch][data-px][aria-label^="업무용"]', lit = () => t.attr(part, 'aria-checked'), had = await lit();
+    for (const want of [String(had !== 'true'), had]) {
+      await t.press(part);
+      await t.same(lit, want, '역할 하나의 스위치가 바뀌지 않아요');
+    }
+    await t.press(act('select', 'claude-2'));
+    await t.sees(`${mine} >> text=쓰는 중`, 20);
+  });
   await t.check('쓰는 중인 계정 빼기: 맡을 계정이 없어진다고 알리고 그대로 둠', async () => {
     await show(t);
     await t.press(`${mine} [data-account=ask]`);
@@ -168,6 +189,27 @@ async function deeper(t) {
     await t.press(pick('고르는 법', '가장 잘할 AI'));
     await t.same(route('mode'), 'best', '되돌아오지 않아요');
   });
+}
+
+/// 더 보기의 역할마다의 스위치. 켠 것이 위로 올라와 차례가 바뀌고, 끄면 이름에서 모델이 빠지므로 칸의 이름과 AI 이름의 첫 낱말로 찾는다.
+async function parts(t) {
+  await t.check('역할마다의 AI 스위치: 하나씩 끄고 켜면 그 역할에만 닿고, 다시 읽어도 그대로', async () => {
+    await show(t);
+    await more(t);
+    const list = await t.page.locator('#wdS [role=switch][data-px]').evaluateAll(all => all.map(e => [e.closest('.s3x').previousElementSibling.textContent, e.getAttribute('aria-label')]));
+    if (list.length < 6) throw Error('역할마다의 스위치가 모자라요: ' + list);
+    for (const [part, name] of list) {
+      const one = `#wdS .s3t:text-is("${part}") + .s3x [role=switch][aria-label^="${name.split(' ')[0]}"]`, lit = () => t.attr(one, 'aria-checked');
+      const was = await lit(), before = await roles(t);
+      await t.press(one);
+      await t.until(async () => await lit() !== was, `${part} 의 ${name} 스위치가 그대로예요`);
+      const changed = async () => { const now = await roles(t); return Object.keys(now).filter(k => now[k].join() !== before[k].join()).length; };
+      await t.same(changed, 1, `${part} 의 ${name} 을 눌렀는데 바뀐 역할의 수가 달라요`);
+      await t.press(one);
+      await t.until(async () => await lit() === was, `${part} 의 ${name} 스위치가 되돌아오지 않아요`);
+      await t.sees(`#wdS .s3t:text-is("${part}") + .s3x [role=switch][aria-label="${name}"]`);   // 쓰던 모델 그대로
+    }
+  }, { seconds: 90 });
 }
 
 async function usage(t) {

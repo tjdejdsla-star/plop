@@ -105,6 +105,13 @@ async function late(t) {
     if (await threadOf(t, '자전거')) throw Error('묻지도 않고 시작했어요');
     await t.press('#rail ' + does('inbox'));
     await t.press(t.page.locator('#tool-list button', { hasText: '자전거' }));
+    const fold = '#mn [data-act="ib:open"]', open = () => t.attr(fold, 'aria-expanded');
+    for (const want of [await open() === 'true' ? 'false' : 'true', 'true']) if (await open() !== want) {
+      await t.press(fold);
+      await t.same(open, want, '받은 글이 접히거나 펼쳐지지 않아요');
+    }
+    await t.write('#mn [data-in^="inbox:"]', '조금 있다가');
+    await t.write('#mn [data-in^="inbox:"]', '');
     await t.button('지금 하기', { nth: -1 });   // 왼쪽 목록에도 접힌 채로 같은 단추가 있다
     await t.until(() => threadOf(t, '자전거'), '눌렀는데 시작되지 않아요', 30);
   }, { seconds: 80, fine: /404 GET \/screen\/asks\.json/ });   // Mac 의 허용 창이 떠 있는지 묻는 것. 없는 것이 맞다

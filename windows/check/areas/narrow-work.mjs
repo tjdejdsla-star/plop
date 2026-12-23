@@ -79,12 +79,21 @@ async function searching(t) {
 }
 
 async function menus(t) {
+  await t.check('작업실 줄의 … : 오른쪽 클릭과 같은 메뉴가 나오고 Esc 로 닫힘', async () => {
+    await goTab(t, 'workbench');
+    await t.press(row('메뉴판 만들기') + ' ' + act('wbActions'));
+    await t.sees('#ctx button >> text=고정');
+    await t.keys('Escape');
+    await t.gone('#ctx');
+  });
   await t.check('작업실의 … 새 결과: 새로 나온 결과의 줄만 남고, 새로고침을 누르면 다시 읽음', async () => {
     await goTab(t, 'workbench');
     await t.press(DESK + ' ' + act('wbMore'));
     await t.press('#ctx button >> text=새 결과');
     await t.sees(row('메뉴판 만들기'));
     await t.gone(row('오래 걸리는 일'));
+    await t.press(DESK + ' ' + act('wbFilter', 'new'));
+    await t.same(() => t.attr(DESK + ' ' + act('wbFilter', 'new'), 'aria-pressed'), 'true', '새 결과 칸이 꺼졌어요');
     await t.press(DESK + ' ' + act('wbFilter', 'all'));
     await t.press(DESK + ' ' + act('wbMore'));
     await Promise.all([t.page.waitForResponse(r => r.url().endsWith('/workbench')), t.press('#ctx button >> text=새로고침')]);
@@ -162,6 +171,16 @@ async function talking(t) {
     await t.same(() => t.find(`${TALK} textarea`).first().inputValue(), '첫 줄\n둘째 줄', '쓰던 글이 없어졌어요');
     await t.write(`${TALK} textarea`, '');
   });
+  await t.check('대화를 위로 올리면 나오는 최신 메시지로 이동: 누르면 맨 아래로 내려가고 단추가 걷힘', async () => {
+    await openTalk(t, '메뉴판 만들기');
+    const down = `${TALK} .thread-latest`;
+    await t.size(480, 420);
+    await t.page.mouse.move(240, 220);
+    await t.page.mouse.wheel(0, -4000);
+    await t.press(down);
+    await t.gone(down);
+    await t.size(480, 800);
+  });
   await t.check('대화의 + : 사진·파일·폴더 고르기가 나오고 Esc 로 닫힘', async () => {
     await openTalk(t, '메뉴판 만들기');
     await t.press(`${TALK} .add-media`);
@@ -231,13 +250,19 @@ async function threadMenu(t) {
     await t.until(async () => !(await paused()), '다시 이어지지 않아요');
     await t.phase(id, 'run');
   });
-  await t.check('대화의 … › 보관: 목록에서 빠지고 몸통에도 보관됨', async () => {
-    await goTab(t, 'workbench');
-    await t.press(row('가게 메뉴판') + ' .wb-open');
-    await t.press(`${PANE} ${act('more')}`);
-    await t.press('.sb-menu button >> text=/^보관/');
-    await t.sees(TOAST);
-    await t.until(async () => (await t.get('/threads/archived')).threads.some(l => l.title === '가게 메뉴판'), '보관되지 않았어요');
+  await t.check('대화의 … › 보관: 목록에서 빠지고, 실행 취소로 돌아오고, 다시 보관하면 몸통에도 보관됨', async () => {
+    const kept = want => t.until(async () => (await t.get('/threads/archived')).threads.some(l => l.title === '가게 메뉴판') === want, want ? '보관되지 않았어요' : '되돌아오지 않았어요');
+    const put = async () => {
+      await goTab(t, 'workbench');
+      await t.press(row('가게 메뉴판') + ' .wb-open');
+      await t.press(`${PANE} ${act('more')}`);
+      await t.press('.sb-menu button >> text=/^보관/');
+      await kept(true);
+    };
+    await put();
+    await t.press(`${TOAST} button:text-is("실행 취소")`);
+    await kept(false);
+    await put();
     await goTab(t, 'workbench');
     await t.gone(row('가게 메뉴판'));
   });

@@ -77,5 +77,22 @@ Mac 판에는 없던 주소도 여기서 눌러 볼 수 있다.
 | `POST /talk/N/stop` | 답하는 중에 멈춘다(N 은 답의 번호, 내 말의 번호면 나란히 답하던 것 모두) |
 | `POST /talk/N/move {thread} 또는 {new: true}` | 그 말과 답, 거기서 나온 일을 다른 스레드로 |
 | `POST /capture/undo {id}` | 방금 보낸 말을 거둔다. 일이 시작됐으면 409 |
+| `POST /project/이름/rules {engine}` | 그 프로젝트의 일을 먼저 맡을 AI(`"claude"`, `"claude:opus"`, 지우기는 `null`). 일마다 고른 AI 가 더 먼저다 |
+| `POST /site/N/pr/fix {}` | 실패한 PR 검사를 고치게 한다. 보기 자료에는 실패한 PR 이 없어 시험에서만 돈다 |
+| `GET /health` 의 `computer` | 이 컴퓨터의 이름, 종류(`mac`·`windows`·`linux`), 할 수 있는 것(`can`) |
+| `POST /peers {qr}` · `GET /peers` · `GET /peers/all` | 다른 컴퓨터의 plop 을 붙이고 함께 본다. 떼기는 `POST /peers/이름/forget` |
+| `POST /capture {…, mac}` | 그 컴퓨터에 맡긴다(`"auto"` 는 여기가 바쁘고 저쪽이 놀 때만). 스레드·결과·폴더에 딸린 말은 409 |
+
+### 컴퓨터 둘을 붙여 보기
+
+한 컴퓨터에서 보기 plop 둘을 켜면 된다. 채운 자료의 연결 열쇠는 늘 같으니, 받는 쪽은 `--empty` 로 켜서 제 열쇠를 갖게 한다.
+
+```sh
+cargo run --example demo --features practice -- /tmp/a 8931
+cargo run --example demo --features practice -- /tmp/b 8932 --phone --empty --ai ready
+curl -X POST -d '{}' http://127.0.0.1:8932/internal/link/pair     # pairing.qr 의 글을 받는다. 10분, 한 번
+```
+
+그 글의 끝에 `&l=127.0.0.1:47821`(b 가 연 문)을 붙여 a 의 `POST /peers {"qr": "…"}` 에 보낸다. 보기 plop 은 중계를 쓰지 않는다.
 
 `demo/ai` 가 가짜 AI 다. 같은 실행 파일을 `claude`, `codex`, `agy`, `gh` 라는 이름으로 불러 진짜 도구의 말로 답한다. `demo/seed` 가 채우는 자료다.

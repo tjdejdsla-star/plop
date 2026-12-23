@@ -47,7 +47,7 @@ struct ThreadMenu {
         [
             MenuItem(say("이름 바꾸기"), .rename) { hand.take(row.id, .rename) },
             MenuItem(say("프로젝트로 옮기기"), .move) { hand.take(row.id, .move) },
-            MenuItem(say("메모"), .memo) { hand.take(row.id, .note) },
+            MenuItem(sayOne("메모"), .memo) { hand.take(row.id, .note) },
             MenuItem(say("권한"), .shield) { hand.take(row.id, .level) },
         ]
     }

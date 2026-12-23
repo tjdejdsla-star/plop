@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 
 const UTF8: &str = "[Console]::InputEncoding=[Console]::OutputEncoding=$OutputEncoding=[Text.UTF8Encoding]::new($false)";
 /// Windows PowerShell 의 처음 설정은 npm 같은 스크립트를 모두 막는다. 사용자가 따로 정하지 않았을 때만 PowerShell 7 의 처음 설정과 같게 한다.
-const POLICY: &str = "if((Get-ExecutionPolicy) -eq 'Restricted'){Set-ExecutionPolicy RemoteSigned -Scope Process -Force}";
+/// 명령(Get-ExecutionPolicy)으로 물으면 깔린 모듈을 모두 뒤지느라 처음 한 번은 1분까지 걸려서, 환경 변수로 건넨다.
+const POLICY: (&str, &str) = ("PSExecutionPolicyPreference", "RemoteSigned");
 
 /// 이 PC 에 있는 껍데기 하나.
 #[derive(Clone, Debug)]
@@ -25,11 +26,10 @@ pub fn all() -> Vec<Shell> {
         out.extend(exe.map(|exe| Shell { id, name: name.into(), exe, args: args.iter().map(|a| a.to_string()).collect() }));
     };
     let system = under("SystemRoot", "System32");
-    let power = |more: &str| [UTF8, more].join(";").trim_end_matches(';').to_string();
-    add("pwsh", "PowerShell", pwsh(), &["-NoLogo", "-NoExit", "-Command", &power("")]);
+    add("pwsh", "PowerShell", pwsh(), &["-NoLogo", "-NoExit", "-Command", UTF8]);
     if let Some(dir) = system {
         let old = Some(dir.join(r"WindowsPowerShell\v1.0\powershell.exe")).filter(|p| there(p));
-        add("powershell", "Windows PowerShell", old, &["-NoLogo", "-NoExit", "-Command", &power(POLICY)]);
+        add("powershell", "Windows PowerShell", old, &["-NoLogo", "-NoExit", "-Command", UTF8]);
         add("cmd", "명령 프롬프트", Some(dir.join("cmd.exe")).filter(|p| there(p)), &["/k", "chcp 65001>nul"]);
         add("bash", "Git Bash", git_bash(), &["--login", "-i"]);
     } else {
@@ -55,6 +55,9 @@ impl Shell {
         c.env("TERM", "xterm-256color");
         c.env("COLORTERM", "truecolor");
         c.env("CHERE_INVOKING", "1"); // Git Bash 가 홈으로 옮겨 가지 않고 연 폴더에 머물게
+        if self.id == "powershell" && !crate::os::script_policy() {
+            c.env(POLICY.0, POLICY.1);
+        }
         if c.get_env("LANG").is_none() {
             c.env("LANG", "ko_KR.UTF-8");
         }

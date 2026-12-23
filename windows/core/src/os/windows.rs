@@ -387,6 +387,12 @@ pub fn proxy() -> Option<super::Proxy> {
     Some(super::Proxy { at: text("ProxyServer")?, except: text("ProxyOverride").unwrap_or_default() })
 }
 
+/// 회사가 정한 것(그룹 정책)은 무엇보다 앞서므로 따로 보지 않는다.
+pub fn script_policy() -> bool {
+    let key = r"SOFTWARE\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell";
+    [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE].iter().any(|root| registry(*root, key, "ExecutionPolicy").is_some())
+}
+
 /// 판 번호는 레지스트리에서 읽는다: GetVersionEx 는 설명서(manifest)가 없는 프로그램에 옛 번호를 준다.
 pub fn version() -> String {
     let build = registry(HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber");

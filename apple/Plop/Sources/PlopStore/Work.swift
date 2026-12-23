@@ -112,10 +112,10 @@ extension Plop {
     }
     /// 멈춘 일은 대화에서 빠진다. 잘못 눌렀으면 알림에서 바로 이어 하게 한다.
     public func cancel(job: Int) {
-        // 이어 하기를 아직 시작하지 않았으면 본체가 앞 결과로 되돌려 놓는다. 다시 할 일이 없어 되돌리기도 두지 않는다
+        // 앞의 결과가 있는 이어 하기면 본체가 그 결과로 되돌려 놓는다. 다시 할 일이 없어 되돌리기도 두지 않는다
         let was = work.jobs.first { $0.id == job }
         let guess = guess { $0.set(job, .canceled) { !$0.isOver } }
-        if case .waiting = was?.phase, was?.summary != nil {
+        if let was, was.summary != nil, !was.phase.isOver {
             act(API.cancel(job: job), saying: say("멈췄어요. 앞의 결과로 돌아왔어요")) { guess($0 != nil) }
             return
         }

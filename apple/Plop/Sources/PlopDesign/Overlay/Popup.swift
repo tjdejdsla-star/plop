@@ -71,6 +71,8 @@ private struct PopupLayer: View {
                         .id(popup.id)
                 }
             }
+            // 닫힌 판이 사라지는 사이에 남아 다음 누르기를 삼키지 않게
+            .allowsHitTesting(popup != nil)
             .animation(pick(.easeOut(duration: 0.1), Move.small), value: popup?.id)
             .lively(popup?.id)
         }

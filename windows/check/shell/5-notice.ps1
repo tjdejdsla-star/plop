@@ -21,8 +21,19 @@ function Notice-With($pattern) {
     $part = Parts | Where-Object { $_.Current.Name -match $pattern -and -not $_.Current.IsOffscreen } | Select-Object -First 1
     if ($part) { $part } else { Let-Go }
 }
-# 누른 자리에 이어서 뜬 알림은 글쇠를 들고 있어 저절로 들어가지 않고, 다음 알림은 그 뒤에서 기다린다. 사람처럼 바탕 화면의 빈 곳을 눌러 놓아준다
-function Let-Go { if ([Win]::Title([Win]::GetForegroundWindow()) -match '^(New notification|새 알림)') { Click-Desktop } }
+# 앞의 알림이 들어가지 않으면 다음 알림은 그 뒤에서 기다린다. 글쇠를 들고 있는 것은 바탕 화면을 눌러 놓아주고,
+# 그래도 12초 넘게 그대로면(가상 기계에서는 마우스가 얹힌 줄 안다) 사람처럼 x 로 닫는다
+function Let-Go {
+    if ([Win]::Title([Win]::GetForegroundWindow()) -match '^(New notification|새 알림)') { Click-Desktop }
+    $front = Parts | Where-Object { $_.Current.Name -match '^(Move this notification|Dismiss|Close|Clear this|닫기|이 알림)' -and -not $_.Current.IsOffscreen } | Select-Object -First 1
+    if (-not $front) { $script:stood = $null; return }
+    if (-not $stood) { $script:stood = [Diagnostics.Stopwatch]::StartNew(); return }
+    if ($stood.Elapsed.TotalSeconds -lt 12) { return }
+    Write-Host "     들어가지 않는 알림을 닫았어요: $((Parts | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique) -join ' | ')"
+    Click-Part ([IntPtr]::Zero) $front
+    $script:stood = $null
+    Step-Aside
+}
 # 알림이 뜨면 그 부분을 누른다. 밀려 들어오는 움직임이 끝난 뒤에
 function Press-Notice($pattern, $limit = 30) {
     $null = Until { Notice-With $pattern } "알림이 뜨지 않아요: $pattern" $limit
@@ -70,7 +81,7 @@ Check '다른 데서 답하면: 떠 있던 허용 알림이 걷힘' {
 }
 Check '허용을 둘이 함께 기다릴 때 한 알림에서 허용을 누르면: 그 알림에 적힌 것만 허용되고 다른 것은 그대로 물음' {
     $add, $drop = (Give '사진 정리하는 도구 하나 설치해 줘' 'me'), (Give '안 쓰는 도구를 지워 줘' 'me')
-    $null = Until { Notice-With '^허용$' } '알림이 뜨지 않아요' 30
+    $null = Until { Notice-With '^허용$' } '알림이 뜨지 않아요' 60   # 앞의 알림을 x 로 닫은 뒤에는 윈도우가 다음 것을 30초쯤 늦게 띄우기도 한다
     Start-Sleep -Milliseconds 900
     $said, $yes = (Notice-With '사진 크기를 한 번에|안 쓰는 도구를 걷어').Current.Name, (Notice-With '^허용$')
     $mine, $other = if ($said -match '사진') { $add, $drop } else { $drop, $add }
@@ -95,10 +106,11 @@ Check '창을 닫은 뒤에도: 맡긴 일이 이어지고 끝나면 알림이 �
     $null = Phase $t.id 'new'
     $null = Until { Notice-With '제주 여행 짜기' } '알림이 뜨지 않아요' 20
 }
-Check '고를 것이 생기면: 알림이 뜸' {
+Check '고를 것이 생기면: 알림이 뜨고, 고르면 일이 끝남' {
     $t = Give '표지 색을 골라 줘' 'me'
     $null = Until { Notice-With '표지는 어느 색이 좋아요' } '알림이 뜨지 않아요' 30
-    $null = Phase $t.id 'new' 90
+    $null = Tell-Plop "/ask/$((Ask-Plop '/choices').items[0].id)" @{ pick = 1 }   # 고르지 않은 물음은 일이 끝나도 사흘 동안 남아 내 차례로 보인다
+    $null = Phase $t.id 'new'
 }
 Check '일이 잘못되면: 알림이 뜸' {
     $null = Tell-Plop '/capture' @{ text = '망가지는 일 해 줘'; from = 'windows' }

@@ -33,6 +33,15 @@ async function several(t) {
     await t.sees(/허용하면 다음부터 묻지 않는 것: git push origin/);
     for (const a of ['0', 'once', 'job', 'always']) await t.sees(one(a));
   });
+  await t.check('내 차례에서 하나를 열어 둔 화면의 크게 보기: 그것만 크게 보이고, 다시 누르면 나란히 돌아옴', async () => {
+    const zoom = '#mn [data-act=zoomPane]', panes = () => t.count('#mn .pane:not([data-gone])'), had = await panes();
+    await t.press(zoom);
+    await t.same(() => t.attr(zoom, 'aria-pressed'), 'true', '크게 보이지 않아요');
+    await t.same(panes, 1, '다른 칸이 남아 있어요');
+    await t.press(zoom);
+    await t.same(panes, had, '나란히 돌아오지 않아요');
+    await t.sees(one('once'));
+  });
   await t.check('이번만: 허용하되 기억하지 않음', async () => {
     await t.press(one('once'));
     await left(2);

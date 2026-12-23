@@ -4056,7 +4056,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You’re just looking around"
+            "value": "Just looking around"
           }
         }
       }
@@ -7835,6 +7835,16 @@
         }
       }
     },
+    "언제 할지 찾지 못했어요. “내일 아침 8시에”처럼 때를 함께 적거나 아래에서 직접 골라 주세요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No time found. Add one, like “tomorrow at 8am”, or pick it below"
+          }
+        }
+      }
+    },
     "얼마마다": {
       "localizations": {
         "en": {
@@ -8001,6 +8011,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "pair device qr phone"
+          }
+        }
+      }
+    },
+    "연결되면 보여 드려요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows up once connected"
           }
         }
       }
@@ -8571,6 +8591,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This message and everything after it move to the archive"
+          }
+        }
+      }
+    },
+    "이 메모는 이제 없어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This memo is gone"
           }
         }
       }

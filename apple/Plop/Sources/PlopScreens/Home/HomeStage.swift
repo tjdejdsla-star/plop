@@ -11,11 +11,15 @@ struct HomeStage: View {
     /// 내 차례를 옆 칸이 보여 준다. 그러면 여기에는 하는 중인 것만 놓는다.
     let hasSide: Bool
     @State private var rows: HomeRows
+    /// 이 창에 놓을 줄 수.
+    @State private var most = Taste.isMac ? 6 : 4
     @State private var telling: HomeTelling
     /// 어디까지 봤나. 지난 대화에서 읽은 것도 여기에 적힌다.
     @AppStorage private var seen: Int?
     /// 여기서 보낸 말들. 이 말의 답만 물방울이 바로 내쉰다.
     @State private var asked: [String] = []
+    /// 다른 데서 온 답을 아직 듣지 않았다.
+    @State private var isFresh = false
     @State private var rowsHeight: CGFloat?
     @State private var answerHeight: CGFloat = 0
     /// 그 자리에서 답할 카드를 펼친 줄.
@@ -30,7 +34,7 @@ struct HomeStage: View {
         self.plop = plop
         self.water = water
         self.hasSide = hasSide
-        _rows = State(initialValue: Self.rows(plop, hasSide))
+        _rows = State(initialValue: Self.rows(plop, hasSide, Taste.isMac ? 6 : 4))
         _telling = State(initialValue: HomeTelling(seen: UserDefaults.standard.object(forKey: HomeTelling.key(plop)) as? Int))
         _seen = AppStorage(HomeTelling.key(plop))
     }
@@ -39,11 +43,12 @@ struct HomeStage: View {
         WaterStage(water, paper: Tone.page) {
             GeometryReader { space in
                 stage(HomeFit(height: space.size.height, largest: largest(space.size), rows: wanted, answer: answerHeight), space.size)
+                    .onChange(of: room(space.size), initial: true) { if !isTucked { most = $1 } }
             }
             .bottomBar { bar }
         }
         .background(Tone.page)
-        .homeTop(plop, isHolding: water.isHolding)
+        .homeTop(plop, isFresh: isFresh)
         .environment(\.go, Go(leaving))
         .onAppear(perform: appear)
         .onDisappear {
@@ -51,7 +56,7 @@ struct HomeStage: View {
             water.leave()
         }
         .onChange(of: isAside) { if isAside { water.leave() } else if isShown { water.appear() } }
-        .onChange(of: Self.rows(plop, hasSide)) { rows = $1 }
+        .onChange(of: Self.rows(plop, hasSide, most)) { rows = $1 }
         .onChange(of: rows.going) { water.working(rows.going) }
         .onChange(of: isAnswering) { water.isThinking = isAnswering }
         .onChange(of: plop.work.count > 0) { water.isAsking = plop.work.count > 0 }
@@ -124,17 +129,24 @@ struct HomeStage: View {
     // MARK: 무엇을
 
     private var pen: Pen { plop.pens[.home] }
-    private static func rows(_ plop: Plop, _ hasSide: Bool) -> HomeRows { HomeRows(running: plop.threads.running, turns: hasSide ? [] : plop.work.turns) }
+    private static func rows(_ plop: Plop, _ hasSide: Bool, _ most: Int) -> HomeRows {
+        HomeRows(running: plop.threads.running, turns: hasSide ? [] : plop.work.turns, most: most)
+    }
     private var hasPill: Bool { !hasSide && plop.work.count > 0 }
     /// 아이폰에서 글자판이 올라와 있는 동안 줄은 비켜 있다.
     private var isTucked: Bool { !Taste.isMac && pen.isTyping }
     private var isAnswering: Bool { plop.home.isThinking || plop.home.answer?.isDone == false }
-    private var isFirstDay: Bool { plop.reach == .live && plop.home.rows.isEmpty && rows.shown.isEmpty && pen.isEmpty }
+    private var isFirstDay: Bool { plop.reach == .live && plop.isTold && plop.home.rows.isEmpty && rows.shown.isEmpty && pen.isEmpty }
 
     /// 줄이 다 보이려면 드는 높이. 처음 한 장은 어림한다.
     private var wanted: CGFloat {
         guard !isTucked, hasPill || !rows.shown.isEmpty else { return 0 }
         return rowsHeight ?? CGFloat(rows.shown.count) * Extent.rowTall + (hasPill ? 58 : 0) + Space.medium
+    }
+
+    private func room(_ size: CGSize) -> Int {
+        // 알약, "N개 더", 아래의 숨
+        HomeFit.most(height: size.height, largest: largest(size), row: Extent.rowTall, others: (hasPill ? 58 : 0) + 44 + Space.medium)
     }
 
     private func largest(_ size: CGSize) -> CGFloat {
@@ -174,25 +186,36 @@ struct HomeStage: View {
         let mine = asked.first { plop.reply(to: $0)?.id == talk.id }
         // 다른 데서 물은 말의 답을 받지 못한 것까지 품고 기다릴 까닭은 없다
         if mine == nil, talk.hasFailed { return }
-        guard let way = telling.hear(talk.id, isMine: mine != nil) else { return keep() }
+        guard let way = telling.hear(talk.id, isMine: mine != nil) else { hold(); return keep() }
         asked.removeAll { $0 == mine }
-        water.answer(talk.text, id: talk.id, waits: way == .keep)
+        isFresh = way == .keep
+        water.answer(talk.text, id: talk.id, waits: isFresh)
         keep()
     }
 
+    /// 이미 들은 답도 도로 품는다. 물방울을 누르면 언제나 최근 대화가 나오고, 다시 누르면 삼킨다.
+    private func hold() {
+        guard water.answer == nil, let talk = plop.home.answer, talk.isDone, !talk.hasFailed, !talk.text.isEmpty else { return }
+        water.answer(talk.text, id: talk.id, waits: true)
+    }
+
     private func seat(_ id: Int?) {
-        guard let id else { return answerHeight = 0 }
+        guard let id else {
+            answerHeight = 0
+            return hold()
+        }
+        isFresh = false
         telling.see(id)
         keep()
     }
 
     private func keep() { if seen != telling.seen { seen = telling.seen } }
 
-    /// 지난 대화에서 이미 읽은 답은 품고 있지 않는다.
+    /// 지난 대화에서 이미 읽은 답은 새 답이 아니다.
     private func read() {
         guard let seen, seen > telling.seen ?? 0 else { return }
         telling.see(seen)
-        if water.isHolding { water.forget() }
+        isFresh = false
     }
 
     // MARK: 누르기
