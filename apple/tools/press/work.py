@@ -222,7 +222,7 @@ class Worker:
         for z, area in enumerate(areas(look)):
             if area["g"][1] <= area["g"][2] + 4:
                 continue
-            at, last = 0.0, None
+            at, last = -1000.0, None  # 위 막대에 가려지는 만큼은 0 보다 위에 있다
             for _ in range(MOST_PAGES):
                 now = self.body.ask("scroll", z=z, y=at)
                 if now.get("error") or (last is not None and now["y"] <= last + 1):

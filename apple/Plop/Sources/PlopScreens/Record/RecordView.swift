@@ -130,11 +130,19 @@ struct RecordList: View {
     private func turnBack() async {
         isTurning = true
         defer { isTurning = false }
-        let now = book.lines.count
-        for _ in 0..<20 where plop.home.hasOlder && book.lines.count <= now && !Task.isCancelled {
-            guard await plop.turnBackTalk() else { return }
+        let before = book.lines.map(\.id)
+        for _ in 0..<20 where plop.home.hasOlder && book.lines.count <= before.count && !Task.isCancelled {
+            guard await plop.turnBackTalk() else { break }
             take()
         }
+        stay(at: before)
+    }
+
+    /// 위에 줄이 늘어도 보던 자리에 머문다. 그냥 두면 목록이 맨 아래로 내려간다. 날짜 줄은 그날의 앞 묶음이 더 오면 위로 밀려나서 세지 않는다.
+    private func stay(at before: [String]) {
+        let now = Set(book.lines.map(\.id))
+        guard book.lines.count > before.count, let top = before.first(where: { !$0.hasPrefix("day:") && now.contains($0) }) else { return }
+        Task { place.scrollTo(id: top, anchor: .top) }
     }
 
     private func take() {
