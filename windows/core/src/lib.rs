@@ -21,6 +21,7 @@ pub mod prompts;
 pub mod result;
 pub mod route;
 pub mod settings;
+pub mod rules;
 pub mod state;
 pub mod store;
 pub mod talk;
