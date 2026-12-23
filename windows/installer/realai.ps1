@@ -70,6 +70,7 @@ $with = @('--plop', $Plop, '--home', $house, '--work', "$house\내 작업")
 
 Run '빈 PC 에서 연결 단추로 깔고 로그인 창까지' $plain (@("$here\connect.py") + $with + '--out', "$Out\connect", '--ai', 'claude,codex,gemini')
 Run '공식 설치가 놓은 것으로 끝까지' $plain (@("$here\drive.py") + $with + '--out', "$Out\exe")
+Run '두 AI 를 함께 이은 PC 의 인터넷이 끊기면' $plain (@("$here\drive.py") + $with + '--out', "$Out\both", '--ai', 'claude', '--only', 'gone', '--others')
 # 이 PC(영어)의 글자표에 있는 글자의 이름: 한국어 윈도우의 한글 이름과 같은 처지다
 $known = "$env:SystemDrive\Users\Jérôme Né"
 Run 'PC 의 글자표에 있는 이름의 집에 Codex 를' $plain @("$here\connect.py", '--plop', $Plop, '--home', $known, '--work', "$known\work", '--out', "$Out\known", '--ai', 'codex')
