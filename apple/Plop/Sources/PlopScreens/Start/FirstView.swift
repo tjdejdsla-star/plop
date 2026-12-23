@@ -37,11 +37,17 @@ public struct FirstView: View {
                 }
             }
         } acts: {
-            WriteBar(.home, say("맡길 일을 한 줄로")) { _ in isSent = true }
+            WriteBar(.home, say("맡길 일을 한 줄로")) { _ in next() }
                 // 쓰는 칸이 스스로 띄우는 만큼 당겨 위의 줄과 맞춘다
                 .padding(.horizontal, -Space.medium)
-            GlassButton(say("나중에 할게요"), size: .small) { isSent = true }
+            GlassButton(say("나중에 할게요"), size: .small, action: next)
         }
+    }
+
+    private func next() {
+        // 첫 화면이 같은 쓰는 칸을 쓴다. 두면 그 화면이 글자판을 올린 채로 열린다
+        plop.pens[.home].isTyping = false
+        isSent = true
     }
 
     private static var ideas: [String] {
