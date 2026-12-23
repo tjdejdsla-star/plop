@@ -198,8 +198,8 @@ impl Talk {
                 }
             }
             Some("ping") => self.reply(json!({"t": "pong", "at": now() as i64})),
-            Some("push") => self.listen(Push::read(&m), false),
-            Some("push_off") => self.listen(None, true),
+            Some("push") => self.listen(Push::read(&m), false).await,
+            Some("push_off") => self.listen(None, true).await,
             Some("bye") => {
                 *self.line.why.lock() = "bye";
                 return false;
@@ -215,16 +215,13 @@ impl Talk {
         tokio::spawn(async move { line.say(v).await });
     }
 
-    /// 알림 받을 자리. 꼴이 틀린 것은 버리고 앞의 것을 그대로 둔다.
-    fn listen(&self, push: Option<Push>, off: bool) {
-        let (link, line) = (self.link.clone(), self.line.clone());
-        tokio::spawn(async move {
-            if off || push.is_some() {
-                let (link, id) = (link, line.device.clone());
-                let _ = tokio::task::spawn_blocking(move || link.set_push(&id, push)).await;
-            }
-            line.say(json!({"t": "push_ok"})).await
-        });
+    /// 알림 받을 자리. 꼴이 틀린 것은 버리고 앞의 것을 그대로 둔다. 켰다 껐다 하면 마지막 말이 남게 차례로 적는다.
+    async fn listen(&self, push: Option<Push>, off: bool) {
+        if off || push.is_some() {
+            let (link, id) = (self.link.clone(), self.line.device.clone());
+            let _ = tokio::task::spawn_blocking(move || link.set_push(&id, push)).await;
+        }
+        self.reply(json!({"t": "push_ok"}));
     }
 
     fn asked(&mut self, m: Map<String, Value>) {
