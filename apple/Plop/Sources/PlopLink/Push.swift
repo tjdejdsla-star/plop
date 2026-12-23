@@ -45,8 +45,18 @@ extension Keeper {
             if mail == nil { mail = try await keeper.register(token, sandbox, backup) }
             guard let mail else { return }
             try await keeper.keep(mail)
-            try await line.post(.push(mail))
+            try await keeper.tell(.push(mail))
         }
+    }
+
+    /// 컴퓨터에 한마디 한다. 두 번 들어도 같은 말이라, 그 사이 줄이 끊겼으면 새 줄로 다시 한다.
+    private func tell(_ say: Say) async throws {
+        var dead: Line?
+        for _ in 0..<3 {
+            let line = try await line(after: dead)
+            do { return try await line.post(say) } catch is Cut { dead = line }
+        }
+        throw Fault.away
     }
 
     /// 컴퓨터가 알림 자리를 모른다고 했다(지웠거나 중계가 없어졌다고 알려 주었다).
@@ -59,7 +69,7 @@ extension Keeper {
         try await inTurn { keeper in
             guard let mail = await keeper.computer.mail else { return }
             // 둘 가운데 하나만 되어도 알림은 멎지만, 기기 번호는 중계에서 꼭 지운다
-            try? await limit(.seconds(5), or: Fault.slow) { try await keeper.line().post(.pushOff) }
+            try? await limit(.seconds(5), or: Fault.slow) { try await keeper.tell(.pushOff) }
             try await Desk(relay: mail.relay).forget(mail)
             try await keeper.keep(nil)
         }

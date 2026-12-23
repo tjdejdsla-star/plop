@@ -21,6 +21,8 @@ final class FakeComputer: Sendable {
         /// 살아 있는 짝 표
         var word: String?
         var pushed: [[String: String]] = []
+        /// 알림 자리를 적었다고 답하기까지
+        var late = Duration.zero
         var asked: [Asked] = []
         var cancelled: [UInt32] = []
         var greetings: [[String: String]] = []
@@ -144,6 +146,7 @@ final class FakeComputer: Sendable {
                 await session.say(["t": "pong", "at": 0])
             case "push", "push_off":
                 my.withLock { $0.pushed.append(say.compactMapValues { $0 as? String }) }
+                try await Task.sleep(for: my.withLock { $0.late })
                 await session.say(["t": "push_ok"])
             case "bye": return
             default: break

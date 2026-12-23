@@ -164,12 +164,19 @@ actor Line {
 
     private func close(_ id: UInt32, _ ask: Ask, _ error: (any Error)?) {
         asks[id] = nil
-        used = .now
         ask.finish(error)
         wake()
-        guard asks.isEmpty else { return }
+        rested()
+    }
+
+    /// 하던 것이 하나 끝났다. 남은 것이 없으면 떠나거나, 쉬어도 된다고 알린다.
+    private func rested() {
+        used = .now
+        guard !busy else { return }
         if leaving { close() } else { tell.yield(.idle) }
     }
+
+    private var busy: Bool { !asks.isEmpty || !pushed.isEmpty }
 
     /// 자리가 나거나 나갈 길이 트이기를 기다리던 것들을 깨운다. 저마다 다시 살펴보고 아니면 또 기다린다.
     private func wake() {
@@ -179,7 +186,7 @@ actor Line {
     }
 
     /// 마지막 요청이 끝나고 이만큼 쉬었나.
-    func isIdle(for time: Duration) -> Bool { asks.isEmpty && .now - used >= time }
+    func isIdle(for time: Duration) -> Bool { !busy && .now - used >= time }
 
     // MARK: 말하기
 
@@ -205,6 +212,10 @@ actor Line {
         plan()
         let once = Once<Void>()
         pushed.append(once)
+        defer {
+            pushed.removeAll { $0 === once }
+            rested()
+        }
         try await limit(pace.relay, or: Fault.slow) { try await once.value() }
     }
 
@@ -343,7 +354,7 @@ actor Line {
     func leave() {
         leaving = true
         for (id, ask) in asks where ask.endless { drop(id, Moved()) }
-        if asks.isEmpty { close() }
+        if !busy { close() }
         wake()
     }
 
@@ -352,7 +363,7 @@ actor Line {
         leaving = true
         for (id, ask) in asks where !ask.whole { drop(id, Fault.away) }
         wake()
-        if asks.isEmpty { return close() }
+        if !busy { return close() }
         wire.queue.asyncAfter(deadline: .now() + grace / .seconds(1)) { [weak self] in
             self?.now { my in
                 for id in my.asks.keys { my.drop(id, Fault.slow) }

@@ -11,7 +11,7 @@ private func seal(_ json: String, key: String) throws -> [AnyHashable: Any] {
     return ["e": box.combined.base64URL, "aps": ["alert": ["loc-key": "PLOP_PUSH_BODY"]], "nav": "/중계가 끼워 넣은 것"]
 }
 
-@Suite(.timeLimit(.minutes(1))) struct PushTests {
+@Suite(.serialized, .timeLimit(.minutes(1))) struct PushTests {
     private let token = Data((0..<32).map { UInt8($0) })
 
     @Test func turning_it_on_registers_and_tells_the_computer() async throws {
@@ -68,6 +68,38 @@ private func seal(_ json: String, key: String) throws -> [AnyHashable: Any] {
         #expect(second != first)
         #expect(world.computer.my.withLock { $0.pushed.last?["push_id"] } == second)
         #expect(world.vault.all().first?.mail?.id == second)
+    }
+
+    @Test func a_line_that_closed_while_the_relay_was_slow_is_opened_again() async throws {
+        var world = try await World()
+        world.pace.linger = .milliseconds(100)
+        let link = try await world.pair()
+        world.relay.my.withLock { $0.late = .milliseconds(600) }  // 쉬는 앱의 줄은 그 사이 닫힌다
+        try await link.pushOn(token, sandbox: false)
+        #expect(world.computer.my.withLock { ($0.lines, $0.pushed.count) } == (2, 1))
+    }
+
+    @Test func the_computer_is_told_again_when_the_line_breaks_midway() async throws {
+        let world = try await World()
+        let link = try await world.pair()
+        world.relay.tap { [relay = world.relay] side, count, box in
+            guard side == .up, count == 1 else { return [box] }
+            relay.cut()
+            return []
+        }
+        try await link.pushOn(token, sandbox: false)
+        #expect(world.computer.my.withLock { ($0.lines, $0.pushed.count) } == (2, 1))
+    }
+
+    @Test func a_resting_app_closes_its_line_only_after_the_computer_has_answered() async throws {
+        var world = try await World()
+        world.pace.linger = .milliseconds(100)
+        let link = try await world.pair()
+        world.computer.my.withLock { $0.late = .milliseconds(600) }
+        try await link.pushOn(token, sandbox: false)
+        #expect(world.computer.my.withLock { $0.pushed.count } == 1)
+        try await link.becomes(.resting)
+        try await wait { world.computer.sessions.isEmpty }
     }
 
     @Test func a_computer_that_lost_the_place_is_told_again() async throws {

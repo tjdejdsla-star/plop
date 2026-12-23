@@ -3,7 +3,7 @@ import PlopData
 import Testing
 @testable import PlopLink
 
-@Suite(.timeLimit(.minutes(1))) struct PairTests {
+@Suite(.serialized, .timeLimit(.minutes(1))) struct PairTests {
     @Test func pairing_connects_and_remembers_the_computer() async throws {
         let world = try await World()
         let link = try await world.pair()

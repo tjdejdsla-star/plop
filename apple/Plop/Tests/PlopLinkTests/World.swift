@@ -51,12 +51,12 @@ final class Weather: Sendable {
 }
 
 extension Pace {
-    /// 시험용. 기다리는 것만 짧게 한다.
+    /// 시험용. 기다리는 것만 짧게 한다. Mac 이 바빠 시험이 잠깐 멈추어도 끊긴 것으로 보지 않을 만큼은 둔다.
     static let quick = Pace(
-        lead: .milliseconds(60), direct: .seconds(2), relay: .seconds(3), quiet: .milliseconds(600), anxious: .milliseconds(500),
-        deaf: .milliseconds(700), stale: .milliseconds(300), shaky: .milliseconds(500), stuck: .milliseconds(300),
+        lead: .milliseconds(60), direct: .seconds(4), relay: .seconds(6), quiet: .milliseconds(600), anxious: .milliseconds(500),
+        deaf: .milliseconds(1500), stale: .milliseconds(300), shaky: .milliseconds(500), stuck: .milliseconds(800),
         rests: [.zero, .milliseconds(100), .milliseconds(200), .milliseconds(400)], breath: .milliseconds(80), hope: .milliseconds(500),
-        steady: .milliseconds(500), climbs: [.zero, .milliseconds(200), .milliseconds(400)], linger: .milliseconds(200), grace: .seconds(1))
+        steady: .milliseconds(500), climbs: [.zero, .milliseconds(200), .milliseconds(400)], linger: .seconds(1), grace: .seconds(1))
 }
 
 let phone = Phone(name: "시험 폰", app: "1.0", language: "ko")

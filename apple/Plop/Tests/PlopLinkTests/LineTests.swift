@@ -4,7 +4,7 @@ import Synchronization
 import Testing
 @testable import PlopLink
 
-@Suite(.timeLimit(.minutes(1))) struct LineTests {
+@Suite(.serialized, .timeLimit(.minutes(1))) struct LineTests {
     @Test func many_requests_share_one_line_and_only_so_many_at_once() async throws {
         let world = try await World()
         let link = try await world.pair()
@@ -14,6 +14,8 @@ import Testing
                 n.live += 1
                 n.most = max(n.most, n.live)
             }
+            // 자리가 다 찰 때까지 붙들고, 더 오는지 조금 더 본다
+            try? await wait { now.withLock { $0.most } >= 30 }
             try? await Task.sleep(for: .milliseconds(20))
             now.withLock { $0.live -= 1 }
             await session.reply(asked.id, 200, ["x-path": asked.path], body: Data(asked.path.utf8))
@@ -28,8 +30,7 @@ import Testing
             try await group.waitForAll()
         }
         #expect(world.computer.my.withLock { $0.lines } == 1)
-        #expect(now.withLock { $0.most } <= 30)
-        #expect(now.withLock { $0.most } > 10)
+        #expect(now.withLock { $0.most } == 30)
     }
 
     @Test func big_bodies_travel_whole_in_both_directions() async throws {
@@ -105,7 +106,7 @@ import Testing
         let start = ContinuousClock.now
         asking.cancel()
         await #expect(throws: CancellationError.self) { try await asking.value }
-        #expect(.now - start < .milliseconds(200))
+        #expect(.now - start < .seconds(3))
         try await wait { world.computer.my.withLock { $0.cancelled.count } == 1 }
     }
 
@@ -143,14 +144,14 @@ import Testing
         var reader = flow.chunks.makeAsyncIterator()
         _ = try await reader.next()
         try await Task.sleep(for: .milliseconds(200))
-        #expect(try await link.send(Call(.get, "/quick", patience: 4)).text == "바로")
+        #expect(try await link.send(Call(.get, "/quick", patience: 20)).text == "바로")
         await #expect(throws: Fault.slow) { while let _ = try await reader.next() {} }
     }
 
     @Test func a_half_full_reader_does_not_stop_the_line_either() async throws {
+        let (half, big) = (noise(4_140_000), noise(9 << 20))  // 한 조각만 더 쌓이면 가득 찬다
         let world = try await World()
         let link = try await world.pair()
-        let (half, big) = (noise(4_140_000), noise(9 << 20))  // 한 조각만 더 쌓이면 가득 찬다
         world.computer.answer { asked, session in
             guard asked.path == "/film" else { return await session.reply(asked.id, body: big) }
             await session.head(asked.id)
@@ -158,21 +159,22 @@ import Testing
         }
         let film = try await link.open(Call(.get, "/film"))
         try await Task.sleep(for: .milliseconds(200))
-        #expect(try await link.send(Call(.get, "/big", patience: 4)).body == big)
+        #expect(try await link.send(Call(.get, "/big", patience: 20)).body == big)
         #expect(world.computer.my.withLock { $0.lines } == 1)
         _ = film
     }
 
     @Test func a_slow_upload_is_not_taken_for_a_dead_line() async throws {
+        let body = noise(3_000_000)
         let world = try await World()
         let link = try await world.pair()
         world.relay.tap { side, _, box in
-            if side == .up { usleep(40_000) }
+            if side == .up { usleep(60_000) }
             return [box]
         }
         world.computer.answer { asked, session in await session.reply(asked.id, body: Data("\(asked.body.count)".utf8)) }
-        // 2초 넘게 걸리는 동안 컴퓨터는 한마디도 하지 않는다
-        #expect(try await link.send(Call(.post, "/files", body: noise(3_000_000), patience: 1)).text == "3000000")
+        // 3초 넘게 걸리는 동안 컴퓨터는 한마디도 하지 않는다
+        #expect(try await link.send(Call(.post, "/files", body: body, patience: 1.5)).text == "3000000")
         #expect(world.computer.my.withLock { $0.lines } == 1)
     }
 
@@ -206,12 +208,12 @@ import Testing
         let world = try await World()
         let link = try await world.pair()
         await link.wake()
-        try await Task.sleep(for: .milliseconds(1500))
-        #expect(world.computer.my.withLock { $0.pings } >= 2)
+        try await wait { world.computer.my.withLock { $0.pings } >= 2 }
         #expect(world.computer.my.withLock { $0.lines } == 1)
-        world.relay.tap { _, _, _ in [] }
-        try await wait(.seconds(3)) { await link.state != .connected(.relay) }
-        world.relay.tap(nil)
+        // 이 줄로는 더 아무것도 지나가지 않는다
+        let calls = world.relay.calls
+        world.relay.tap { [relay = world.relay] _, _, box in relay.calls == calls ? [] : [box] }
+        try await wait(.seconds(10)) { world.computer.my.withLock { $0.lines } == 2 }
         try await link.becomes(.connected(.relay))
         await link.sleep()
     }

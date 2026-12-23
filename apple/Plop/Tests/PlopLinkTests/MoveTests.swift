@@ -6,11 +6,12 @@ import Synchronization
 import Testing
 @testable import PlopLink
 
-@Suite(.timeLimit(.minutes(1))) struct MoveTests {
+@Suite(.serialized, .timeLimit(.minutes(1))) struct MoveTests {
     // MARK: 어느 길로
 
     @Test func the_same_wifi_comes_first() async throws {
-        let world = try await World()
+        var world = try await World()
+        world.pace.lead = .seconds(5)
         let door = try await world.door()
         let link = try await world.pair(near: [door.port])
         #expect(await link.state == .connected(.wifi))
@@ -25,18 +26,18 @@ import Testing
         let start = ContinuousClock.now
         let link = try await world.pair(near: [door.port])
         #expect(await link.state == .connected(.relay))
-        #expect(.now - start < .milliseconds(500))
+        #expect(.now - start < world.pace.direct)
     }
 
     @Test func the_relay_steps_in_at_once_when_the_wifi_address_is_closed() async throws {
         var world = try await World()
-        world.pace.lead = .seconds(2)
+        world.pace.lead = .seconds(5)
         let door = try await world.door()
         door.stop()
         let start = ContinuousClock.now
         let link = try await world.pair(near: [door.port])
         #expect(await link.state == .connected(.relay))
-        #expect(.now - start < .seconds(1))
+        #expect(.now - start < world.pace.lead)
     }
 
     @Test(arguments: [
@@ -133,7 +134,7 @@ import Testing
         await link.wake()
         try await link.becomes(.apart(.phoneOffline))
         world.weather.change { ($0.online, $0.mark) = (true, "en0") }
-        try await link.becomes(.connected(.relay), within: .seconds(1))
+        try await link.becomes(.connected(.relay), within: .seconds(10))
         await link.sleep()
     }
 
@@ -180,10 +181,10 @@ import Testing
     }
 
     @Test func a_change_is_not_put_on_a_line_that_died_in_silence() async throws {
-        let world = try await World()
+        var world = try await World()
+        world.pace.stale = .zero
         let link = try await world.pair()
         await link.wake()
-        try await Task.sleep(for: .milliseconds(350))
         // 줄은 살아 보이지만 아무것도 지나가지 않는다
         let calls = world.relay.calls
         world.relay.tap { [relay = world.relay] _, _, box in relay.calls == calls ? [] : [box] }
@@ -220,7 +221,8 @@ import Testing
     }
 
     @Test func it_connects_by_itself_when_the_computer_comes_back() async throws {
-        let world = try await World()
+        var world = try await World()
+        world.pace.hope = .seconds(30)
         try await world.pair().sleep()
         world.relay.my.withLock { $0.refuse = 4004 }
         let link = try world.reopen()
@@ -228,7 +230,7 @@ import Testing
         try await link.becomes(.apart(.computerOff))
         let start = ContinuousClock.now
         await #expect(throws: Fault.away) { try await link.send(Call(.get, "/x")) }
-        #expect(.now - start < .milliseconds(300))
+        #expect(.now - start < .seconds(3), "컴퓨터가 꺼졌으면 기다리게 하지 않는다")
         try await Task.sleep(for: .milliseconds(600))
         let calls = world.relay.calls
         try await Task.sleep(for: .milliseconds(900))

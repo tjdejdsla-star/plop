@@ -27,6 +27,8 @@ final class FakeRelay: Sendable {
         var mute = false
         /// 알림을 다루지 않는 중계
         var noPush = false
+        /// 알림 창구가 답하기까지
+        var late = Duration.zero
         var boxes: [String: [String: String]] = [:]
         var notes: [[String: String]] = []
     }
@@ -63,6 +65,7 @@ final class FakeRelay: Sendable {
         if head.method == "POST", parts.count == 3, parts[1] == "push" {
             let body = try await socket.take(Int(head.headers["content-length"] ?? "") ?? 0)
             let asked = (try JSONSerialization.jsonObject(with: body) as? [String: Any] ?? [:]).compactMapValues { $0 as? String }
+            try await Task.sleep(for: my.withLock { $0.late })
             let (status, answer) = push(parts[2], asked)
             return await socket.reply(status, answer)
         }
