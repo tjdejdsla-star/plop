@@ -96,7 +96,7 @@ function layout(){
 function resizeGrip(grip,x){
  const box=id=>q(id).getBoundingClientRect(),end=box('#inspect').right;
  if(grip==='west')X.side=clamp(224,x-q('#rail').offsetWidth-box('#panes').left,410);
- else X.split=clamp(.27,(end-x)/(end-box('#chat').left),.72);
+ else X.split=clamp(.27,(end-x)/X.avail,.72);   // layout 이 곱하는 것과 같은 너비로 나눈다
  layout()
 }
 /* 손잡이가 옮기는 칸의 끝. 손잡이는 잡기 쉽게 그보다 넓어, 손잡이 자리로 재면 칸이 튄다 */
