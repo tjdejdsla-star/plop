@@ -100,7 +100,7 @@ private struct PaperView: View {
 
     @ViewBuilder private func shown(_ page: PlopData.Page) -> some View {
         if paper.isText {
-            Reading(text: page.text, name: paper.name, finder: $finder)
+            PaperPage(text: page.text, name: paper.name, finder: $finder)
         } else if page.kind == "image", let media = paper.media {
             GeometryReader { space in
                 Photo(media.path, width: space.size.width - Space.side * 2, height: space.size.height - Space.side * 2, fit: .fit, words: paper.name)
@@ -133,7 +133,7 @@ private struct PaperView: View {
 }
 
 /// 글과 코드. 마크다운은 글로 앉히고, 나머지는 줄 번호가 있는 코드로.
-private struct Reading: View {
+private struct PaperPage: View {
     let text: String
     let name: String
     @Binding var finder: Finder?

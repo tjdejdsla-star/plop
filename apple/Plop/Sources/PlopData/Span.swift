@@ -14,6 +14,7 @@ public extension Moment {
         let seconds = Int(end.timeIntervalSince(now))
         if seconds <= 0 { return nil }
         // 오래 남았으면 분까지 세지 않는다
+        if seconds >= 172_800 { return say("\(seconds / 86400)일 남음") }
         if seconds >= 7200 { return say("\(seconds / 3600)시간 남음") }
         return seconds < 60 ? say("곧 지나가요") : say("\(span(seconds)) 남음")
     }

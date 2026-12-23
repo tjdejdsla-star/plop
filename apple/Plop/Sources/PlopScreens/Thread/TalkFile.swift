@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// 파일로 내보낼 글 하나.
-nonisolated struct Script: FileDocument {
+nonisolated struct TalkFile: FileDocument {
     static let readableContentTypes: [UTType] = [.plainText]
     private let text: String
 
