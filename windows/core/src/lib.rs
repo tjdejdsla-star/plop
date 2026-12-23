@@ -7,6 +7,7 @@ pub mod engines;
 pub mod feed;
 pub mod guard;
 pub mod http;
+pub mod link;
 pub mod logs;
 pub mod models;
 pub mod os;

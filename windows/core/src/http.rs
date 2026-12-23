@@ -360,7 +360,8 @@ fn json_response(code: u16, v: &Value) -> Response {
     build(code, "application/json; charset=utf-8", &keep, Body::from(v.to_string()))
 }
 
-fn respond(reply: Reply, range: Option<String>) -> Response {
+/// 답을 HTTP 로. 아이폰 연결(link)도 이것을 틀로 나눠 보낸다.
+pub fn respond(reply: Reply, range: Option<String>) -> Response {
     match reply {
         Reply::Json(v) => json_response(200, &v),
         Reply::Code(c, v) => json_response(c, &v),
