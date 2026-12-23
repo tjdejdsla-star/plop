@@ -9,7 +9,7 @@ nonisolated struct InlineReader {
     }
 
     struct Node {
-        enum Kind: UInt8 { case text, star, under, wave }
+        enum Kind: UInt8 { case text, star, under, wave, equal }
         var kind = Kind.text
         /// out 안의 자리
         var range: Range<Int>
@@ -73,7 +73,7 @@ nonisolated struct InlineReader {
     /// 들여다봐야 하는 글자인가. 한글은 여기서 모두 지나간다.
     private static func isSign(_ c: UInt8) -> Bool {
         switch c {
-        case 0x0A, 0x21, 0x24, 0x26, 0x2A, 0x3C, 0x40, 0x5B, 0x5C, 0x5D, 0x5F, 0x60, 0x68, 0x77, 0x7E, 0xE2, 0xEF: true
+        case 0x0A, 0x21, 0x24, 0x26, 0x2A, 0x3C, 0x3D, 0x40, 0x5B, 0x5C, 0x5D, 0x5F, 0x60, 0x68, 0x77, 0x7E, 0xE2, 0xEF: true
         default: false
         }
     }
@@ -102,7 +102,7 @@ nonisolated struct InlineReader {
         case Sign.newline: return breakLine(i)
         case Sign.back: return escape(i)
         case Sign.tick: return code(i)
-        case Sign.star, Sign.under, Sign.wave: return mark(i)
+        case Sign.star, Sign.under, Sign.wave, Sign.equal: return mark(i)
         case Sign.openSquare: return open(i, picture: false)
         case Sign.bang: return i + 1 < b.count && b[i + 1] == Sign.openSquare ? open(i, picture: true) : nil
         case Sign.closeSquare: return close(i)
@@ -175,6 +175,13 @@ nonisolated struct InlineReader {
             node.kind = .wave
             node.opens = !gapAfter
             node.closes = !gapBefore
+        case Sign.equal:
+            // "a == b" 나 "x==y" 는 형광펜이 아니다
+            guard n == 2 else { push(i..<end); return end }
+            node.kind = .equal
+            node.opens = !gapAfter && before?.isLatinWord != true
+            node.closes = !gapBefore && after?.isLatinWord != true
+            node.keep = true
         default:
             node.kind = c == Sign.star ? .star : .under
             node.opens = !gapAfter && before?.isWordPart != true
@@ -202,19 +209,19 @@ nonisolated struct InlineReader {
     }
 
     private mutating func pair() {
-        var open: [[Int]] = [[], [], []]
+        var open: [[Int]] = [[], [], [], []]
         for i in nodes.indices where nodes[i].kind != .text {
             let lane = Int(nodes[i].kind.rawValue) - 1
             if let o = open[lane].last, nodes[o].loose, nodes[i].left == 2 { nodes[i].closes = true }
             while nodes[i].closes, nodes[i].left > 0, let o = open[lane].last {
                 let use = min(2, nodes[i].left, nodes[o].left)
-                let style: Piece.Style = lane == 2 ? .strike : use == 2 ? .bold : .italic
+                let style: Piece.Style = lane == 3 ? .marked : lane == 2 ? .strike : use == 2 ? .bold : .italic
                 nodes[o].on.insert(style)
                 nodes[i].off.insert(style)
                 nodes[o].left -= use
                 nodes[i].left -= use
                 // 사이에 낀 다른 표시는 짝을 이룰 수 없다
-                for other in 0..<3 where other != lane {
+                for other in open.indices where other != lane {
                     while let t = open[other].last, t > o { open[other].removeLast() }
                 }
                 if nodes[o].left == 0 { open[lane].removeLast() }
@@ -224,7 +231,7 @@ nonisolated struct InlineReader {
         guard growing else { return }
         // 아직 닫히지 않은 꾸밈은 끝까지 걸린 것으로 그린다
         for (lane, list) in open.enumerated() {
-            for i in list where lane != 1 || nodes[i].left >= 2 {
+            for i in list where lane == 0 || lane == 2 || (lane == 1 && nodes[i].left >= 2) {
                 nodes[i].on.insert(lane == 2 ? .strike : nodes[i].left >= 2 ? .bold : .italic)
                 nodes[i].left = 0
             }

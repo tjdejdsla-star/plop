@@ -1,5 +1,7 @@
+import ImageIO
 import SwiftUI
 import Testing
+import UniformTypeIdentifiers
 
 @testable import PlopText
 
@@ -34,6 +36,17 @@ import Testing
             for width in Camera.widths { try await Camera.shoot("changes-\(Int(width))-\(tone)", changes, width: width, height: 900, dark: dark) }
             try await Camera.shoot("log-\(tone)", Log(output), width: 390, height: 420, dark: dark)
         }
+    }
+
+    /// 물방울 안은 시스템 뷰가 보이지 않는 그림이다. 같은 조건인 `ImageRenderer` 로 그려도 표와 코드가 다 보여야 한다.
+    @Test(.enabled(if: Camera.folder != nil)) func a_snippet_needs_no_platform_views() throws {
+        let words = Writing("표와 코드\n\n| 이름 | 값 |\n|---|---:|\n| 방문 | 1,204 |\n| [가입](https://example.com) | ==91== |\n\n```sh\nmake check\n```\n\n- [x] 끝")
+        let photo = ImageRenderer(content: Snippet(words).textRoom(268).padding(16).frame(width: 300).background(Look().paper).drawingGroup())
+        photo.scale = 2
+        let image = try #require(photo.cgImage), folder = try #require(Camera.folder)
+        let file = try #require(CGImageDestinationCreateWithURL(folder.appending(path: "snippet-flat.png") as CFURL, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(file, image, nil)
+        #expect(CGImageDestinationFinalize(file))
     }
 
     @Test(.enabled(if: Camera.folder != nil)) func big_text_and_found_words() async throws {

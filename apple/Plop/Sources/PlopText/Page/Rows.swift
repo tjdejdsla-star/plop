@@ -5,6 +5,13 @@ extension EnvironmentValues {
     @Entry var room: CGFloat?
 }
 
+extension View {
+    /// 글이 놓일 폭을 미리 안다면 알려 준다. 말풍선 안의 표가 첫 장부터 제 높이로 놓인다.
+    ///
+    ///     Snippet(writing, lines: 12).textRoom(268)
+    public func textRoom(_ width: CGFloat?) -> some View { environment(\.room, width) }
+}
+
 /// 펼친 머리들.
 @Observable final class Folding {
     var open: Set<Int> = []

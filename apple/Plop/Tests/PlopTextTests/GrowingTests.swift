@@ -138,7 +138,7 @@ struct Growing {
     @Test(arguments: [
         "*", "**a ", "_a", "`", "`a ", "``a` ", "[", "[a](", "[a](b", "![", "<", "<a ", "<!--", "$a", "$$", "\\(", "\\[\n", "~~a", "&#", "> ", ">", "- ", "  - a\n", "1. ", "|", "|a", "| a |\n", "a|b\n",
         "```\n", "~~~a\n", "#", "# a\n", "[a]: b\n", "[a][b]", "[^a]", "https://", "a@b.", "**[a](b)**", "[[a](b)](c)", "<details>\n", "***a** b*", "*a_b*c_", "\\", "&amp;", "    a\n", "\n>", "--\n", "a\n---\n",
-        "가**나**", "(((", "<b>", "</b>", "x\u{0301}", "\u{0}", "\r", "\r\n", "\t", "👨‍👩‍👧",
+        "가**나**", "==", "==a ", "가==", "(((", "<b>", "</b>", "x\u{0301}", "\u{0}", "\r", "\r\n", "\t", "👨‍👩‍👧",
     ]) func any_flood_of_marks_takes_linear_time(unit: String) {
         let small = String(repeating: unit, count: 12_000 / unit.utf8.count), large = String(repeating: small, count: 4)
         _ = Writing(small)
@@ -174,7 +174,7 @@ struct Growing {
         #expect(Writing(bytes: bytes).blocks.count >= 2)
         for n in 0..<2_000 {
             var seed = UInt64(n) &* 0x9E37_79B9_7F4A_7C15
-            let signs = Array("*_`[]()<>!#-|$\\~&\n> 1.:가a\"' ".unicodeScalars)
+            let signs = Array("*_`[]()<>!#-|$\\~&\n> 1.:가a\"' =".unicodeScalars)
             var text = ""
             for _ in 0..<60 {
                 seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407

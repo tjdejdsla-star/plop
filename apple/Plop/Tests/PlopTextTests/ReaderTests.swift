@@ -134,6 +134,11 @@ struct InlineReading {
         #expect(line("** 띄어 쓴 굵게 **는") == "<b> 띄어 쓴 굵게 </b>는" || line("** 띄어 쓴 굵게 **는") == "<b>띄어 쓴 굵게</b>는")
     }
 
+    @Test func highlighter_marks_are_not_comparisons() {
+        #expect(InlineReader.read("값은 ==91==이에요").pieces == [Piece("값은 "), Piece("91", .marked), Piece("이에요")])
+        for plain in ["a == b", "x==y==z", "값==3", "a === b", "if (a ==", "=="] { #expect(line(plain) == plain) }
+    }
+
     @Test func symbols_that_are_not_marks_stay() {
         #expect(line("2 * 3 * 4, 2**3, snake_case_name, __init__.py") == "2 * 3 * 4, 2**3, snake_case_name, __init__.py")
         #expect(line("3~5개, 10~20원") == "3~5개, 10~20원")
