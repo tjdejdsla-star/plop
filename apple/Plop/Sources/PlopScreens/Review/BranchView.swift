@@ -18,6 +18,7 @@ struct BranchView: View {
                 }
             }
         }
+        .watching(plop.work.page(job: job))
     }
 }
 
