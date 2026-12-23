@@ -30,15 +30,15 @@ struct FlowTests {
         #expect(look.longest < 0.6, "\(look.longest)초 동안 찌그러져 있다")
     }
 
-    /// 물이 지나간 자리처럼 몇 방울 남았다가, 지나온 길을 밟아 잇달아 달려 들어온다. 제자리에서 사라지는 것은 없다.
+    /// 물이 지나간 자리처럼 몇 방울 남았다가, 저마다 큰 물방울 쪽으로 미끄러져 들어온다. 제자리에서 사라지는 것은 없다.
     @Test(arguments: [1234, 77, 5, 2026])
-    @concurrent nonisolated func a_quick_drag_leaves_a_few_drops_that_run_back(seed: Int) async {
+    @concurrent nonisolated func a_quick_drag_leaves_a_few_drops_that_slide_back(seed: Int) async {
         let journeys = Journey.all("trailQuick", seed: seed)
-        #expect((3...8).contains(journeys.count), "\(journeys.count)방울")
+        #expect((3...14).contains(journeys.count), "\(journeys.count)방울")
         for drop in journeys {
-            #expect(drop.isIn && drop.way.count < 132, "돌아오는 데 \(Double(drop.way.count) / 240)초")
-            // 몸이 마주 오면 맞춰 느려지지만 멈추지는 않는다.
-            #expect(Journey.dip(of: drop.chase) < 0.35, "멈칫 \(Journey.dip(of: drop.chase))")
+            #expect(drop.isIn && drop.way.count < 180, "돌아오는 데 \(Double(drop.way.count) / 240)초")
+            // 길을 밟지 않고 곧장 온다. 몸이 움직이면 그만큼만 휜다.
+            #expect(drop.stray < 0.5, "비켜난 만큼 \(drop.stray)")
         }
     }
 
@@ -58,15 +58,14 @@ struct FlowTests {
 private nonisolated struct Journey {
     /// 돌아오기 시작한 뒤로 큰 물방울에 다가온 빠르기.
     var way: [Double] = []
-    /// 지나온 길을 밟아 달리는 동안 화면에서의 빠르기.
-    var chase: [Double] = []
+    /// 미끄러져 오는 동안 큰 물방울 쪽에서 가장 크게 비켜난 만큼(라디안).
+    var stray = 0.0
     /// 이어지는 순간의 틈과, 4픽셀까지 다가온 때부터 튀어나온 언덕이 2픽셀 아래로 사라질 때까지의 시간.
     var linkGap = Double.nan, sinkTime = Double.nan, isIn = false
     private var near: Int?
 
     /// 앞뒤보다 뚝 느려진 골의 깊이(0~1).
-    var dip: Double { Self.dip(of: way) }
-    static func dip(of way: [Double]) -> Double {
+    var dip: Double {
         var rising: [Double] = [], worst = 0.0, top = 0.0
         for v in way { top = max(top, v); rising.append(top) }
         top = 0
@@ -93,7 +92,7 @@ private nonisolated struct Journey {
         let body = engine.body, off = drop.at - body.at, far = off.length, to = off / max(far, 1e-9), edge = body.reach(to.x, to.y)
         let gap = far - edge - drop.reach(-to.x, -to.y), width = drop.neck.width ?? 0
         way.append((drop.speed - body.speed).length)
-        if drop.track != nil, drop.sip == nil { chase.append(drop.speed.length) }
+        if drop.reel != nil, drop.sip == nil, gap > 40, drop.speed.length > 200 { stray = max(stray, acos((-(drop.speed / drop.speed.length * to).sum()).held(-1, 1))) }
         if linkGap.isNaN, !drop.neck.isJoined, width > 2 * gap { linkGap = gap }
         if near == nil, gap < 4 { near = i }
         guard let near, sinkTime.isNaN else { return }

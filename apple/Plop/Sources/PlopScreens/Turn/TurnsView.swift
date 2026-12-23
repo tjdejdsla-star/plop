@@ -15,7 +15,7 @@ public struct TurnsView: View {
     public var body: some View {
         let inbox = plop.work.inbox.value
         let now = part ?? first(inbox)
-        Leaf(say("내 차례")) {
+        Leaf(say("내 차례"), width: Extent.reading) {
             VStack(spacing: 0) {
                 Chooser(Binding { now } set: { part = $0 }, choices(inbox))
                     .padding(.horizontal, Space.side)
@@ -28,8 +28,8 @@ public struct TurnsView: View {
                 }
             }
         } tail: {
-            if now == .fresh, let results = inbox?.results, results.count > 1 { WordButton(say("모두 읽음")) { results.forEach(plop.seen) } }
-            if now == .turns, batch.count > 1 { WordButton(say("모두 이번만")) { if Press.take() { plop.onceAll(batch) } } }
+            if now == .fresh, let results = inbox?.results, results.count > 1 { BarWord(say("모두 읽음")) { results.forEach(plop.seen) } }
+            if now == .turns, batch.count > 1 { BarWord(say("모두 이번만")) { if Press.take() { plop.onceAll(batch) } } }
         }
         .task { await plop.work.inbox.watch() }
     }

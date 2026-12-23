@@ -88,13 +88,27 @@ class FakeRelay:
         m = re.match(r"^/v1/(host|client)/([a-z2-7]{26})$", path)
         if m and hdrs.get("upgrade", "").lower() == "websocket":
             return (self.host if m[1] == "host" else self.client)(sock, hdrs, rest, m[2])
-        take = {"/v1/push/send": self.push, "/v1/share/put": self.put, "/v1/share/stop": self.unshare}.get(path)
+        take = {"/v1/push/send": self.push, "/v1/share/put": self.put, "/v1/share/stop": self.unshare,
+                "/v1/push/register": self.sign_up, "/v1/push/update": self.sign_again, "/v1/push/forget": self.sign_off}.get(path)
         if method == "POST" and take:
             want = int(hdrs.get("content-length") or 0)
             while len(rest) < want:
                 rest += sock.recv(65536)
             return answer(sock, *take(json.loads(rest)))
         answer(sock, 404, {"ok": False, "error": "not-found"})
+
+    def sign_up(self, d):
+        """폰이 기기 번호를 맡기고 대신 쓸 번호를 받는다."""
+        if not re.match(r"^[0-9a-f]{64,200}$", str(d.get("token"))):
+            return 400, {"ok": False, "error": "bad-token"}
+        return 200, {"ok": True, "push_id": self.register(), "secret": lc.b64u(os.urandom(32))}
+
+    def sign_again(self, d):
+        return (200, {"ok": True}) if d.get("push_id") in self.boxes else (404, {"ok": False, "error": "gone"})
+
+    def sign_off(self, d):
+        self.boxes.pop(d.get("push_id"), None)
+        return 200, {"ok": True}
 
     def push(self, d):
         if not re.match(r"^[A-Za-z0-9_-]{22}$", str(d.get("push_id"))):

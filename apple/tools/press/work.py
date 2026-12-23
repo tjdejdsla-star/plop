@@ -56,7 +56,9 @@ class Once:
         # 봤다는 부탁은 화면이 열리면 저절로 간다. 누른 것과 겹치기도 하고 안 겹치기도 한다
         calls = sorted({f"{c.method} {plain(road(c.path))}" for c in self.calls if c.method != "GET" and not c.path.endswith("/seen")})
         # 본체에 간 부탁이 같으면 같은 일이다. 그 뒤에 무엇이 먼저 그려졌는지는 때마다 다르다
-        change = bool(self.change.opened) if calls else self.change.print()
+        # 화면이 열렸으면 어느 화면인지만 본다. 그 안의 것은 오는 대로 그려져 때마다 다르다
+        opened = self.change.place or sorted({plain(h) for h in self.change.opened})
+        change = bool(opened) if calls else opened or self.change.print()
         return json.dumps([change, calls, sorted(plain(n) for n in self.notes)], ensure_ascii=False)
 
     def say(self):
@@ -82,15 +84,17 @@ def body(call):
 class Board:
     """일꾼들이 함께 보는 할 일과 한 일."""
 
-    def __init__(self):
+    def __init__(self, skip=()):
+        self.skip = skip
         self.todo, self.rows, self.known, self.busy = [], [], set(), 0
         self.aside = set()  # 어느 단추의 탓도 아닌 것
+        self.quiet = []  # 끌어다 놓아도 아무 일이 없던 자리. 받는 자리가 아닐 수도 있다
         self.gate = threading.Condition()
 
     def add(self, targets):
         with self.gate:
             for target in targets:
-                if target.mark not in self.known:
+                if target.mark not in self.known and not any(s in target.title for s in self.skip):
                     self.known.add(target.mark)
                     self.todo.append(target)
             self.gate.notify_all()
@@ -170,6 +174,8 @@ class Worker:
         return self.fresh()
 
     def is_start(self, look):
+        if any("닿지 않아요" in name(n) for n in look["nodes"]):
+            return False  # 본체를 바꾼 뒤 아직 다시 잇는 중
         return any(alike(start, look) > 0.96 for start in self.starts)
 
     def wrote(self):
@@ -233,12 +239,28 @@ class Worker:
                 continue
             if (is_target(node) and is_wide) or (node["r"] == "AXStaticText" and (len(name(node)) >= 12 or self.place == "trap")):
                 add(node, "hold")
+            if node["r"] == "AXImage" and is_wide or self.place == "trap" and "두 번" in name(node):
+                add(node, "double")
             if is_target(node) and is_wide and node["u"] in rows:
                 add(node, "swipe left")
                 add(node, "swipe right")
+        if self.body.kind == "phone":
+            out += self._carries(look, rows, width)
         bar = next((n for n in look["nodes"] if n["r"] == "AXButton" and n["s"] == "bar" and n["f"][0] < 40), None)
         if bar:
             out.append(Target({**bar, "l": "왼쪽 끝에서 오른쪽으로 밀어 돌아가기", "r": "AXGroup"}, "edge"))
+        return out
+
+    @staticmethod
+    def _carries(look, rows, width):
+        """줄을 끌어 다른 묶음의 머리에 놓기. 보이는 머리 둘에 하나씩."""
+        lines = [n for n in look["nodes"] if n["y"] and is_target(n) and n["u"] in rows and n["f"][2] >= width * 0.45]
+        heads = [n for n in look["nodes"] if n["y"] and n["r"] == "AXHeading" and not n["s"] and name(n)]
+        out = []
+        for head in heads[:2]:
+            far = max(lines, key=lambda n: abs(middle(n)[1] - middle(head)[1]), default=None)
+            if far:
+                out.append(Target(far, "carry", more={"probe": True, "to": name(head)}))
         return out
 
     @staticmethod
@@ -270,7 +292,7 @@ class Worker:
         if target.how == "edge" or (target.how == "key" and target.path):
             return as_node(target)
         if target.how == "pick":
-            return next((m for m in look.get("menu", []) if m["l"] == target.name), None)
+            return next((m for m in menu_lines(look.get("menu", [])) if m["l"] == target.name), None)
         if target.scroll:
             seat = target.scroll
             now = self.body.ask("scroll", z=seat["z"], y=seat["y"] - seat["tall"] / 2, x=max(0, seat["x"] - seat["wide"] / 2))
@@ -297,6 +319,8 @@ class Worker:
             self.body.ask("key", w=w, code=36, text="\r", mods=[])
         elif target.how == "hover":
             self.body.ask("hover", w=w, x=x, y=y)
+        elif target.how == "double":
+            self.body.ask("double", w=w, x=x, y=y)
         elif target.how == "hold":
             self.body.ask("right", w=w, x=x, y=y)
         elif target.how.startswith("swipe"):
@@ -305,6 +329,11 @@ class Worker:
             if target.how == "swipe right":
                 here, there = there, here
             self.body.ask("drag", w=w, x=here, y=y, x2=there, y2=y)
+        elif target.how == "carry":
+            head = next((n for n in look["nodes"] if n["y"] and name(n) == target.more["to"]), None)
+            if head:
+                there = middle(head)
+                self.body.ask("carry", w=w, x=x, y=y, x2=there[0], y2=there[1])
         elif target.how == "edge":
             self.body.ask("drag", w=w, x=2, y=420, x2=340, y2=420)
         elif target.how == "drag":
@@ -318,7 +347,7 @@ class Worker:
 
     def once(self, target, part=0.5, push=False):
         """처음 모습에서 한 번."""
-        out = Once(part)
+        out, base = Once(part), None
         self.note(f"{target.kind} {target.title} {part}{' 화면 읽기로' if push else ''}")
         look = self.back()
         mark = self.door.mark()
@@ -329,8 +358,16 @@ class Worker:
                     out.trouble = f"{step.name} 을 다시 찾지 못함"
                     return out
                 self.act(step, node, look)
-                look = self.calm(120, 3000)
+                before, look = look, self.calm(120, 3000)
+                if look.get("is_menu") and not before.get("is_menu"):
+                    base = before
+                elif base and alike(base, look) > alike(before, look):
+                    base = None
             node = self.bring(target, look)
+            if not node:
+                # 글자판이 올라오며 바뀌는 것처럼 늦게 자리 잡는 것이 있다
+                look = self.calm(600, 2500)
+                node = self.bring(target, look)
             if not node:
                 out.trouble = "다시 찾지 못함"
                 return out
@@ -342,15 +379,18 @@ class Worker:
                 self.body.ask("push", i=node["i"])
             else:
                 self.act(target, node, look, part)
+            # 메뉴의 줄을 고르면 메뉴는 늘 닫힌다. 닫힌 것 말고 달라진 것을 봐야 하니 메뉴가 뜨기 전과 견준다
+            compare = lambda after: Change(base if base and alike(base, after) > alike(look, after) else look, after)
             after = self.calm(120, 4000)
-            out.change = Change(look, after)
+            out.change = compare(after)
             if out.change.is_nothing and not after["notes"] and not self.answers(mark):
                 after = self.calm(700, 2500)
-                out.change = Change(look, after)
+                out.change = compare(after)
             out.look, out.notes, out.stall = after, after["notes"], after.get("stall", 0)
             if any(k in ("되돌리기", "Undo") for k in out.change.came):
                 # 되돌릴 수 있는 동안은 보내지 않고 기다린다. 앱이 물러나면 그때 보낸다
                 self.body.ask("rest")
+                time.sleep(0.3)
                 self.hush()
         except Died:
             out.trouble = f"앱이 죽음: {self.body.last_words()}"
@@ -367,6 +407,8 @@ class Worker:
     def trial(self, target, rounds):
         spots = SPOTS if target.how == "tap" else (0.5,) * 3
         if target.more.get("probe") and not self.answers_to(target):
+            if target.how == "carry":
+                self.board.quiet.append(target.title)
             return None
         tries = [self.once(target, spots[i % 3]) for i in range(rounds)]
         first = tries[0]
@@ -379,6 +421,10 @@ class Worker:
     def answers_to(self, target):
         """이 손짓에 따로 나오는 것이 있나. 길게 눌러도 그냥 누른 것과 같으면 없는 것이다."""
         once = self.once(target)
+        if target.how == "carry":
+            return any(c.method != "GET" for c in once.calls)
+        if target.how == "double" and not once.trouble:
+            return once.works and once.print() != self.once(Target({**as_node(target), "p": ""}, "tap", target.scroll)).print()
         if once.trouble or not once.change.kids:
             return bool(once.trouble and "찾지" not in once.trouble)
         if target.how == "hover":
@@ -416,7 +462,7 @@ class Worker:
         bad += [f"같은 부탁을 여러 번 보냄: `{name}`" for name in sorted({n for t in whole for n in t.twice})]
         # 한 번만 느린 것은 이 컴퓨터가 바빠서일 때가 많다
         slow = sorted(t.stall for t in whole)[len(whole) // 2] if whole else 0
-        if slow > long_stall():
+        if slow > long_stall(self.body.kind):
             bad.append(f"누른 뒤 {slow / 1000:.1f}초 멈춤")
         if target.how == "type" and target.is_mute and any(works):
             bad.append("칠 수 있는데 화면 읽기에는 꺼진 칸으로 읽힘")
@@ -460,12 +506,13 @@ class Worker:
         if once.trouble or not once.look or len(target.path) >= DEEPEST - 1:
             return []
         path = (*target.path, target)
-        out = [Target(menu_node(m), "pick", path=path) for m in once.look.get("menu", []) if m["e"]]
+        out = [Target(menu_node(m), "pick", path=path) for m in menu_lines(once.look.get("menu", [])) if m["e"]]
         # 길게 눌러 뜬 메뉴는 나머지를 가려서 다른 화면처럼 보인다
-        if target.how not in ("hold", "right") and (once.change.opened or alike(self.start, once.look) < 0.5):
+        is_menu = target.how in ("hold", "right") or once.look.get("is_menu")
+        if not is_menu and (once.change.opened or alike(self.start, once.look) < 0.5):
             return out
         # 옆 칸에 스레드가 통째로 열린 것도 다른 화면이다
-        if target.how in ("tap", "key", "enter"):
+        if not is_menu and target.how in ("tap", "key", "enter"):
             many = sum(is_target(n) for n in once.change.kids)
             if many > A_SCREEN or (many > 3 and self.is_elsewhere(once)):
                 return out
@@ -493,9 +540,9 @@ class Worker:
         return out
 
 
-def long_stall():
-    """컴퓨터가 바쁘면 앱 탓이 아니어도 멈춘다. 바쁜 만큼 너그럽게 본다."""
-    return LONG_STALL * max(1, os.getloadavg()[0] / (os.cpu_count() or 1) / 2)
+def long_stall(kind):
+    """컴퓨터가 바쁘면 앱 탓이 아니어도 멈춘다. 바쁜 만큼 너그럽게 본다. 아이폰의 귀는 앱이 쓴 시간만 재므로 그럴 것이 없다."""
+    return LONG_STALL if "phone" in kind else LONG_STALL * max(1, os.getloadavg()[0] / (os.cpu_count() or 1) / 2)
 
 
 # MARK: 자리
@@ -538,6 +585,15 @@ def how_of(node):
 
 def as_node(target):
     return {"r": target.role, "l": target.name, "t": "", "p": "", "v": "", "h": "", "f": target.box, "w": target.window, "e": True, "i": -1}
+
+
+def menu_lines(menu, way=(), above=""):
+    """메뉴의 줄 모두. 하위 메뉴는 그 안의 줄로 편다("나중에 하기 › 내일"). k 는 몇 번째 줄인지의 길이다."""
+    out = []
+    for m in menu:
+        here = {**m, "k": [*way, m["k"]], "l": f"{above}{m['l']}"}
+        out += menu_lines(m["more"], here["k"], f"{here['l']} › ") if m.get("more") else [here]
+    return out
 
 
 def menu_node(line):

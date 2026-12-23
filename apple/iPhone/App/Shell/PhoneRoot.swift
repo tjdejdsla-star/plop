@@ -3,43 +3,88 @@ import PlopScreens
 import PlopStore
 import SwiftUI
 
-/// 아이폰의 틀: 아래 탭 넷과 오른쪽에서 밀려 들어오는 화면.
+/// 아이폰 앱의 맨 바깥: 이어 둔 컴퓨터가 없으면 첫 실행, 있으면 탭.
 struct PhoneRoot: View {
-    let computers: Computers
-    @State private var paths = Paths(Paired.place)
+    private let hooks: Hooks
+    @State private var pairer: Pairer
+    /// 컴퓨터 없이 둘러보는 중이면 지어낸 자료의 가게.
+    @State private var tour: Computers?
+    @State private var knock: Knock?
+    @AppStorage("started") private var hasStarted = false
     @Environment(\.scenePhase) private var phase
 
+    init(_ hooks: Hooks) {
+        self.hooks = hooks
+        _pairer = State(initialValue: Pairer(hooks.links))
+    }
+
+    private var links: Links { hooks.links }
+    private var shown: Computers { tour ?? links.computers }
+
     var body: some View {
-        if let plop = computers.plop {
-            tabs
-                .furnished(by: plop)
-                .shotLook()
-                .environment(computers)
-                .environment(\.go, Go { paths.go($0) })
-                .onChange(of: phase, initial: true) { _, phase in
-                    if phase == .active { computers.appear() } else if phase == .background { Task { await computers.vanish() } }
-                }
-        } else {
-            NavigationStack { PairView() }.groundwork().environment(computers)
-        }
-    }
-
-    private var tabs: some View {
-        TabView(selection: $paths.tab) {
-            Tab("plop", systemImage: "drop", value: .home) { stack(.home, HomeView()) }
-            Tab(say("메모"), systemImage: "note.text", value: .memos) { stack(.memos, MemosView()) }
-            Tab(say("작업실"), systemImage: "square.split.2x1", value: .bench) { stack(.bench, BenchView()) }
-            Tab(say("프로젝트"), systemImage: "folder", value: .projects) { stack(.projects, ProjectsView()) }
-        }
-    }
-
-    private func stack(_ tab: Paths.Tab, _ root: some View) -> some View {
-        NavigationStack(path: $paths[tab]) {
-            root.navigationDestination(for: Place.self) { place in
-                PlaceView(place)
-                    .toolbarVisibility(.hidden, for: .tabBar)
-                    .environment(\.leave, Leave { paths.back() })
+        inside
+            .shotLook()
+            .environment(shown)
+            .environment(links)
+            .environment(pairer)
+            .onChange(of: phase, initial: true) { _, phase in
+                if phase == .active { hooks.appear() } else if phase == .background { hooks.vanish() }
             }
+            .onOpenURL { hooks.knock = Knock($0) }
+            .onChange(of: hooks.knock, initial: true) { _, new in answer(new) }
+            .onChange(of: pairer.joined) { if pairer.joined != nil { tour = nil } }
+            #if DEBUG
+            .task { await practise() }
+            #endif
+    }
+
+    @ViewBuilder private var inside: some View {
+        if let plop = shown.plop, !isFirst {
+            PhoneTabs(plop: plop, links: links, isTour: tour != nil, knock: $knock).id(ObjectIdentifier(plop))
+        } else if let plop = shown.plop {
+            FirstView { hasStarted = true }.furnished(by: plop)
+        } else if links.isLocked {
+            Tone.page.ignoresSafeArea()
+        } else {
+            StartView { tour = Computers.tour() }.groundwork()
         }
     }
+
+    /// 막 이은 뒤 첫 한 줄을 맡겨 보는 장면. 한 번뿐이다.
+    private var isFirst: Bool {
+        #if DEBUG
+        if !Paired.isReal { return ["first", "notice"].contains(Trial.start) }
+        #endif
+        return !hasStarted && tour == nil
+    }
+
+    private func answer(_ new: Knock?) {
+        guard let new else { return }
+        hooks.knock = nil
+        switch new {
+        case .pair(let ticket): pairer.take(ticket)
+        case .torn(let why): pairer.fail(why)
+        case .place, .write: break
+        }
+        // 탭이 아직 없으면(첫 실행) 잇는 것만 듣는다
+        if shown.plop != nil { knock = new }
+    }
+
+    #if DEBUG
+    /// 찍고 시험할 때 실행 인자로 잇기의 장면을 연다.
+    private func practise() async {
+        if Trial.cuts { for computer in links.computers.all { try? await links.unpair(computer.id) } }
+        guard let ticket = Trial.ticket else {
+            switch Trial.start {
+            case "scan": pairer.scan()
+            case "fail": pairer.fail(say("컴퓨터에 닿지 않아요. 잠시 뒤에 다시 해 주세요."))
+            case "tour": tour = Computers.tour()
+            default: break
+            }
+            return
+        }
+        pairer.read(ticket)
+        if Trial.joins { pairer.join() }
+    }
+    #endif
 }

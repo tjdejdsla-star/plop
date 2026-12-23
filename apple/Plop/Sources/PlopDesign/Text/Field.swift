@@ -53,7 +53,13 @@ public struct Field: View {
         .type(pick(.row, .body))
         .foregroundStyle(Tone.strong)
         .focused($typing)
-        .onChange(of: focus, initial: true) { if focus != typing { typing = focus } }
+        .onChange(of: focus) { if focus != typing { typing = focus } }
+        // 아직 창에 놓이지 않은 칸이 커서를 달라고 하면 Mac 은 창의 첫 입력칸에 준다. 놓인 다음에 달라고 한다
+        .task {
+            guard focus else { return }
+            try? await Task.sleep(for: .milliseconds(16))
+            typing = true
+        }
         .onChange(of: typing) { if focus != typing { focus = typing } }
         .onSubmit(done)
     }

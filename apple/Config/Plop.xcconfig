@@ -2,6 +2,8 @@
 PLOP_ID = app.plop.next
 PLOP_NAME = plop
 PLOP_GROUP = group.$(PLOP_ID)
+// 앱을 받는 곳(https 뒤의 이름만). 비워 두면 첫 실행이 주소 없이 말로만 안내한다.
+PLOP_SITE =
 MARKETING_VERSION = 3.0.0
 CURRENT_PROJECT_VERSION = 1
 DEVELOPMENT_TEAM =

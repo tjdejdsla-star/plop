@@ -32,6 +32,7 @@ struct ThreadMenu {
     let row: Bench
     let plop: Plop
     let hand: Hand
+    let apart: Go?
 
     var groups: [[MenuItem]] {
         [look, change, [MenuItem(say("여러 개 고르기"), .check) { hand.picked = [row.id] }], away]
@@ -39,7 +40,7 @@ struct ThreadMenu {
 
     private var look: [MenuItem] {
         [MenuItem(row.isPinned ? say("고정 풀기") : say("고정"), row.isPinned ? .unpin : .pin) { plop.pin(thread: row.id, !row.isPinned) }]
-            + unread + later + [quiet]
+            + unread + later + [quiet] + (apart.map { apart in [MenuItem(say("새 창에서 열기"), .open) { apart(.thread(row.id)) }] } ?? [])
     }
 
     private var change: [MenuItem] {

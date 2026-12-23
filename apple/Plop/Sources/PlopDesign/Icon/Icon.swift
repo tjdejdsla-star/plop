@@ -25,7 +25,7 @@ public nonisolated enum Icon: String, CaseIterable, Sendable {
     case web = "macwindow", text = "doc.text", rich = "doc.richtext", file = "doc", tray
     // 설정
     case spark = "sparkle", gauge = "gauge.with.dots.needle.33percent", sun = "sun.max", mac = "display"
-    case help = "questionmark.circle", wave = "waveform", disk = "externaldrive"
+    case help = "questionmark.circle", wave = "waveform", disk = "externaldrive", calendar
     case person, key, phone = "iphone", puzzle = "puzzlepiece.extension", info = "info.circle", update = "arrow.down.circle"
     case report = "exclamationmark.bubble"
 

@@ -92,7 +92,7 @@ import PlopData
     /// 달력의 며칠.
     public func days(from: String, to: String) -> Shelf<[Day]> { nudges.shared(wire, API.days(from: from, to: to), on: ["schedule", "today"]) }
     /// 적은 말을 어떻게 알아들었는지.
-    public func preview(_ form: API.BookingForm) async -> BookingDraft? { try? await wire.ask(API.preview(booking: form)) }
+    public func preview(_ form: API.BookingForm) async throws(Fault) -> BookingDraft { try await wire.ask(API.preview(booking: form)) }
     /// 지난 차례들.
     public func runs(_ booking: Int) -> Shelf<[Booking.Run]> { nudges.shared(wire, API.runs(booking: booking), on: ["schedule", "jobs"]) }
     public func why(_ booking: Int) async -> String? { try? await wire.ask(API.why(booking: booking)) }

@@ -1,0 +1,79 @@
+import Foundation
+import PlopData
+
+extension Plop {
+    // MARK: 메모 여러 개
+
+    /// 보관한다. 7초 동안 되돌릴 수 있다.
+    public func fold(memos ids: [Int]) {
+        put(ids, .fold, ids.count == 1 ? say("메모를 보관했어요") : say("메모 \(ids.count)개를 보관했어요")) { page in
+            for i in page.items.indices where ids.contains(page.items[i].id) { page.items[i].state = .folded }
+        }
+    }
+
+    public func delete(memos ids: [Int]) {
+        put(ids, .delete, ids.count == 1 ? say("메모를 지웠어요") : say("메모 \(ids.count)개를 지웠어요")) { page in
+            page.items.removeAll { ids.contains($0.id) }
+        }
+    }
+
+    public func clearFoldedMemos() {
+        later(say("보관한 메모를 모두 지웠어요"), API.clearFolded, memos.page.cover { page in page.items.removeAll { $0.state == .folded } })
+    }
+
+    private func put(_ ids: [Int], _ act: API.MemoAct, _ text: String, _ edit: @escaping (inout MemoPage) -> Void) {
+        guard let first = ids.first else { return }
+        let open = ids.map { memos.cover($0) { if act == .fold { $0.state = .folded } } }
+        let page = memos.page.cover(edit)
+        later(text, API.memo(first, act), and: ids.dropFirst().map { API.memo($0, act) }) { keeps in
+            page(keeps)
+            open.forEach { $0(keeps) }
+        }
+    }
+
+    // MARK: 메모 하나
+
+    public func set(project: String?, memo: Int) { change(memo, API.set(project: project, memo: memo)) { $0.project = project } }
+
+    /// 그때 다시 알려 준다. 본체는 내일 아침으로만 걸 수 있어, 다른 때면 걸린 알림의 때를 바로 고친다.
+    public func remind(memo: Int, at date: Date) {
+        Task {
+            guard let new = await get(API.remind(memo: memo, "")) else { return }
+            memos.arrive(new)
+            guard let reminder = new.reminder, let booking = reminder.booking else { return }
+            _ = await get(API.edit(booking: booking, API.BookingForm(reminder.text, when: API.words(for: date))))
+        }
+    }
+
+    /// 메모에 말을 덧붙인다. plop 이 읽고 답한다.
+    public func add(words: String, to memo: Int) { tell(memo: API.say(memo: memo, words)) }
+
+    // MARK: 찾아 온 것
+
+    /// 지금 더 찾아본다.
+    public func findTips() { act(API.moreTips, memos.tips.cover { $0.isBusy = true }) }
+
+    public func keep(tip: Tip) {
+        act(API.tip(tip.id, .keep), memos.tips.cover { page in
+            page.fresh.removeAll { $0.id == tip.id }
+            page.hidden.removeAll { $0.id == tip.id }
+            page.kept.insert(tip, at: 0)
+        })
+    }
+
+    /// 관심 없다고 넘긴다. 되돌리는 자리가 화면 아래에 늘 있어 따로 묻지 않는다.
+    public func hide(tip: Tip) {
+        later(say("관심 없는 것으로 넘겼어요"), API.tip(tip.id, .hide), memos.tips.cover { page in
+            page.fresh.removeAll { $0.id == tip.id }
+            page.kept.removeAll { $0.id == tip.id }
+            page.hidden.insert(tip, at: 0)
+        })
+    }
+
+    public func unhide(tip: Tip) {
+        act(API.tip(tip.id, .unhide), memos.tips.cover { page in
+            page.hidden.removeAll { $0.id == tip.id }
+            page.fresh.insert(tip, at: 0)
+        })
+    }
+}

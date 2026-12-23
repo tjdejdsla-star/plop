@@ -9,8 +9,17 @@ import PlopStore
 ///     -empty YES          아무것도 없는 첫날
 ///     -go thread/3        이 화면으로 연다(`Place` 의 주소)
 ///     -go show/image/done/18/show/0   결과물 하나를 크게(갈래/본체의 자리). 바깥에서는 열 수 없고 찍을 때만 쓴다
+///     -link YES           배포판처럼 짝지은 컴퓨터에 잇는다. 열쇠고리를 쓰므로 서명해서 지은 것이어야 한다(tools/pair.sh)
+///     -ticket plop://pair#…   이 표를 QR 로 읽은 것처럼 연다. -join YES 면 묻지 않고 잇는다
+///     -cut YES            켜자마자 이어 둔 컴퓨터를 모두 끊는다(시뮬레이터의 열쇠고리를 비울 때)
+///     -start hello|get|scan|fail|first|notice|tour   첫 실행의 그 장면(찍을 때)
 public nonisolated struct Trial: Sendable {
     public static var place: Place? { UserDefaults.standard.string(forKey: "go").flatMap { Place($0) } }
+    public static var links: Bool { UserDefaults.standard.bool(forKey: "link") }
+    public static var ticket: String? { UserDefaults.standard.string(forKey: "ticket") }
+    public static var joins: Bool { UserDefaults.standard.bool(forKey: "join") }
+    public static var cuts: Bool { UserDefaults.standard.bool(forKey: "cut") }
+    public static var start: String? { UserDefaults.standard.string(forKey: "start") }
 
     static func show(_ path: String) -> Show? {
         let parts = path.split(separator: "/", maxSplits: 1).map(String.init)

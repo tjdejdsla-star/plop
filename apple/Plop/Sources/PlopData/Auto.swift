@@ -73,11 +73,17 @@ public struct Booking: Readable, Identifiable {
     public var next: String?
     public var nextAt: Date?
     public var rule: Repeat
+    /// 하는 시각("08:00").
+    public var time: String?
+    /// 매주면 1, 격주면 2.
+    public var weeks: Int
     public var isOn: Bool
     public var isQuiet: Bool
     public var runs: Int
     public var left: Int?
     public var until: String?
+    /// 이때까지만 한다.
+    public var ends: Date?
     public var last: Last?
     public var health: Health?
     /// 한 번에 얼마나 쓰는지 말로.
@@ -96,6 +102,8 @@ public struct Booking: Readable, Identifiable {
         asked = json["text"].text
         title = json["title"].line ?? json["text"].line ?? say("자동으로 할 일")
         rule = Self.rule(json["rule"])
+        time = json["rule"]["at"].text
+        weeks = json["rule"]["every"].int ?? 1
         when = json["say"].line ?? json["repeat"].line ?? Self.words(rule, at: json["rule"]["at"].text)
         next = json["next_say"].line
         nextAt = json["next"].date
@@ -104,6 +112,7 @@ public struct Booking: Readable, Identifiable {
         runs = json["runs"].int ?? 0
         left = json["left"].int
         until = json["until_say"].line
+        ends = json["until"].date
         let l = json["last"]
         health = json["health"].text.flatMap(Health.init)
         last = l.on ? Last(at: l["at"].date, isGood: l["ok"].bool ?? (health != .failed), text: l["error"].line ?? l["note"].line) : nil
@@ -215,7 +224,7 @@ public struct Addon: Readable, Identifiable {
         about = json["about"].line
         isOn = json["on"].on
         isBusy = json["busy"].on
-        when = json["when_label"].line ?? json["when"].line
+        when = Self.spoken(json["when_label"].line ?? json["when"].line)
         error = json["error"].line
         let l = json["last"]
         last = l.on ? Booking.Last(at: l["at"].date, isGood: l["ok"].bool ?? true, text: l["note"].line ?? l["did"].line) : nil
@@ -242,6 +251,19 @@ public struct AddonPlan: Readable, Identifiable {
     public var line: String?
     public var acts: [Need.Act]
     public var isThinking: Bool
+    /// 붙였거나 맡겼거나 그만두었다. 더 고를 것이 없다.
+    public var isOver: Bool
+    /// 왜 이렇게 짰는지와, 한 번 봐 주면 좋을 한 가지.
+    public var why: String?
+    public var check: String?
+    public var input: String?
+    public var output: String?
+    /// 붙이기 전에 이어야 할 것("캘린더 연결").
+    public var needs: [String]
+    /// AI 가 매번 따를 지시.
+    public var prompt: String?
+    /// 하는 일이 같은, 이미 있는 기능의 이름.
+    public var same: String?
     public var error: String?
     public var addon: String?
     public var job: Int?
@@ -253,11 +275,19 @@ public struct AddonPlan: Readable, Identifiable {
         let view = json["view"]
         name = view["name"].line
         about = view["about"].line
-        when = view["when_label"].line
+        when = Addon.spoken(view["when_label"].line)
         rights = view["perms"].list.compactMap { $0["label"].line ?? $0.line }
         line = json["say"].line
         acts = json["acts"].all()
         error = json["error"].line
+        isOver = ["attached", "sent", "dropped"].contains(json["state"].text)
+        why = json["why"].line
+        check = json["check"].line
+        input = view["input"].line
+        output = view["output"].line
+        needs = view["needs"].texts
+        prompt = view["prompt"].text
+        same = view["same"]["name"].line
         isThinking = json["state"].text == "thinking" || json["state"].text == "wait"
         addon = json["addon"].text
         job = json["job"].ref

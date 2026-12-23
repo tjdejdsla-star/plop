@@ -58,7 +58,9 @@ private struct BenchList: View {
         .bottomBar { if let picked = hand.picked { PickBar(picked: picked, hand: hand) } }
         .refreshable { await plop.threads.bench.reload() }
         #if os(macOS)
-        .background { BenchKeys(board: board) { typing = true } }
+        .background {
+            Button(say("스레드 찾기")) { typing = true }.keyboardShortcut("f", modifiers: [.option, .command]).opacity(0).accessibilityHidden(true)
+        }
         #endif
     }
 
@@ -85,30 +87,6 @@ private struct BenchHead: View {
         .padding(.bottom, Space.small)
     }
 }
-
-#if os(macOS)
-/// 글쇠로 목록 다루기: ⌥↑ ⌥↓ 로 앞뒤 스레드, ⌥⌘F 로 찾는 칸.
-private struct BenchKeys: View {
-    let board: Board
-    let find: () -> Void
-    @Environment(\.go) private var go
-    @Environment(\.here) private var here
-
-    var body: some View {
-        Group {
-            Button(say("앞 스레드")) { step(-1) }.keyboardShortcut(.upArrow, modifiers: .option)
-            Button(say("다음 스레드")) { step(1) }.keyboardShortcut(.downArrow, modifiers: .option)
-            Button(say("스레드 찾기"), action: find).keyboardShortcut("f", modifiers: [.option, .command])
-        }
-        .opacity(0)
-        .accessibilityHidden(true)
-    }
-
-    private func step(_ by: Int) {
-        if let id = board.step(from: here?.thread, by: by) { go(.thread(id)) }
-    }
-}
-#endif
 
 /// 무엇끼리 묶고 어느 차례로 볼지, 그리고 목록 전체에 하는 것.
 private struct BenchLook {

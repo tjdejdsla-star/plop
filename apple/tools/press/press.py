@@ -33,6 +33,7 @@ def options():
     given.add_argument("--all", action="store_true", help="닮은 줄도 모두")
     given.add_argument("--frame", action="store_true", help="창의 틀(왼쪽 메뉴, 위 막대, 아래 탭)도")
     given.add_argument("--only", default="", help="이름에 이 글이 든 것만")
+    given.add_argument("--skip", default="", help="이름에 이 글이 든 것은 빼고. 여럿이면 쉼표로")
     given.add_argument("--look", default="light")
     given.add_argument("--words", default="ko")
     given.add_argument("--size", default="1240x820")
@@ -83,11 +84,12 @@ def main():
 
 def press(place, bodies, doors, out, given, with_frame):
     """화면 하나."""
+    began = time.time()
     folder = out / name_of(place)
     folder.mkdir(parents=True, exist_ok=True)
     for old in folder.glob("*.jpg"):
         old.unlink()
-    board = Board()
+    board = Board([s for s in given.skip.split(",") if s])
     first = Worker(bodies[0], doors[0], place, board)
     start = first.fresh()
     # 켤 때마다 다른 모습이면 견줄 수가 없다
@@ -100,8 +102,7 @@ def press(place, bodies, doors, out, given, with_frame):
     chosen, skipped = (found, []) if given.all else sample(found)
     skipped += [f"{t.kind} `{t.title}`: 꺼져 있어 누르지 않음" for t in chosen if not t.enabled]
     board.add([t for t in chosen if t.enabled])
-    if not given.only:
-        board.add(first.probes(first.back(), keep))
+    board.add([t for t in first.probes(first.back(), keep) if given.only in t.title])
     workers = [first] + [Worker(bodies[i], doors[i], place, board, start) for i in range(1, len(bodies))]
     numbers = iter(range(1, 10000))
     lock, broken = threading.Lock(), []
@@ -124,6 +125,9 @@ def press(place, bodies, doors, out, given, with_frame):
                     worker.fresh()
                 finally:
                     board.done(row)
+                    # 오래 걸리는 화면이다. 끝나기 전에도, 끊겨도 볼 수 있게 그때까지의 표를 남겨 둔다
+                    with lock:
+                        write(place, list(board.rows), [f"아직 누르는 중: 남은 것 {len(board.todo)}개", *skipped], out, time.time() - began, set(board.aside))
         except BaseException as why:
             broken.append(why)
             raise
@@ -133,6 +137,7 @@ def press(place, bodies, doors, out, given, with_frame):
         one.start()
     for one in threads:
         one.join()
+    skipped += [f"끌어다 놓기 `{title}`: 한 번 해 보았고 아무 일도 없음" for title in board.quiet]
     if len(broken) == len(threads):
         # 앱이 더는 켜지지 않아도 그때까지 눌러 본 것은 표로 남긴다
         if not board.rows:

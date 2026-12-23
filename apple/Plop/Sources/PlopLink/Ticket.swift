@@ -28,6 +28,9 @@ public struct Ticket: Sendable, Hashable {
     /// "book-pro", "mini" 처럼 어떤 Mac 인지. 모르면 nil
     public let family: String?
 
+    /// 짝지은 뒤 그 컴퓨터의 `Computer.id`.
+    public var computer: Computer.ID { Computer.id(of: key) }
+
     let key: Data
     let room: String
     let word: String

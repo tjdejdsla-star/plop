@@ -1,0 +1,228 @@
+import PlopData
+import PlopDesign
+import PlopStore
+import PlopWater
+import SwiftUI
+
+/// 물방울과 그 아래의 줄, 쓰는 칸.
+struct HomeStage: View {
+    let plop: Plop
+    let water: WaterDirector
+    /// 내 차례를 옆 칸이 보여 준다. 그러면 여기에는 하는 중인 것만 놓는다.
+    let hasSide: Bool
+    @State private var telling: HomeTelling
+    /// 어디까지 봤나. 지난 대화에서 읽은 것도 여기에 적힌다.
+    @AppStorage private var seen: Int?
+    /// 여기서 보낸 말들. 이 말의 답만 물방울이 바로 내쉰다.
+    @State private var asked: [String] = []
+    @State private var rowsHeight: CGFloat?
+    @State private var answerHeight: CGFloat = 0
+    /// 그 자리에서 답할 카드를 펼친 줄.
+    @State private var opened: Int?
+    @State private var isShown = false
+    /// 한 번 나갔다 돌아왔다.
+    @State private var hasLeft = false
+    @Environment(\.go) private var go
+    @Environment(\.isAside) private var isAside
+
+    init(plop: Plop, water: WaterDirector, hasSide: Bool) {
+        self.plop = plop
+        self.water = water
+        self.hasSide = hasSide
+        _telling = State(initialValue: HomeTelling(seen: UserDefaults.standard.object(forKey: HomeTelling.key(plop)) as? Int))
+        _seen = AppStorage(HomeTelling.key(plop))
+    }
+
+    var body: some View {
+        WaterStage(water, paper: Tone.page) {
+            GeometryReader { space in
+                stage(HomeFit(height: space.size.height, largest: largest(space.size), rows: wanted, answer: answerHeight), space.size)
+            }
+            .bottomBar { bar }
+        }
+        .background(Tone.page)
+        .homeTop(plop, isHolding: water.isHolding)
+        .environment(\.go, Go(leaving))
+        .onAppear(perform: appear)
+        .onDisappear {
+            (isShown, hasLeft) = (false, true)
+            water.leave()
+        }
+        .onChange(of: isAside) { if isAside { water.leave() } else if isShown { water.appear() } }
+        .onChange(of: shown.map(\.id)) { water.working(shown.map(\.id)) }
+        .onChange(of: isAnswering) { water.isThinking = isAnswering }
+        .onChange(of: plop.work.count > 0) { water.isAsking = plop.work.count > 0 }
+        .onChange(of: Said(plop.home.answer)) { tell() }
+        .onChange(of: water.answer) { _, id in seat(id) }
+        .onChange(of: seen) { read() }
+    }
+
+    // MARK: 놓기
+
+    private func stage(_ fit: HomeFit, _ size: CGSize) -> some View {
+        VStack(spacing: 0) {
+            HomeDrop(radius: fit.radius).padding(.top, fit.top)
+            Color.clear
+                .frame(height: fit.gap)
+                .overlay(alignment: .top) { answer(fit.answerMost).padding(.top, HomeFit.over) }
+                .zIndex(1)
+            rows.frame(height: fit.rows, alignment: .top)
+        }
+        .frame(width: size.width, height: size.height, alignment: .top)
+        // 창을 끌 때는 바로 따라가고, 답과 줄이 드나들 때만 미끄러진다
+        .animation(Self.slide, value: Cause(answer: answerHeight, rows: shown.map(\.id), opened: opened, isTucked: isTucked))
+    }
+
+    private struct Cause: Equatable { let answer: CGFloat, rows: [Int], opened: Int?, isTucked: Bool }
+    private static let slide = Animation.spring(response: 0.52, dampingFraction: 0.88)
+
+    private func answer(_ most: CGFloat) -> some View {
+        WaterAnswer { id in HomeSay(plop.home.talk(id), most: most) }
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { answerHeight = water.answer == nil ? 0 : $0 }
+            .frame(maxWidth: 600)
+            .padding(.horizontal, Space.side)
+    }
+
+    private var rows: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                if hasPill { TurnPill(count: plop.work.count) { go(.turns) }.padding(.bottom, Space.medium) }
+                ForEach(shown) { row in
+                    HomeLine(row: row, isOpen: opened == row.id) { press(row) }
+                        .transition(.opacity)
+                    if opened == row.id, let turn = row.turn { TurnCard(turn, .head).padding(.vertical, Space.small) }
+                }
+                if all.count > shown.count {
+                    WordButton(say("\(all.count - shown.count)개 더"), .next, step: .sub) { go(.bench) }.padding(.top, Space.tight)
+                }
+            }
+            .padding(.bottom, Space.medium)
+            .frame(maxWidth: Extent.home)
+            .padding(.horizontal, Space.small)
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { rowsHeight = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollIndicators(.never)
+        .opacity(isTucked ? 0 : 1)
+        .allowsHitTesting(!isTucked)
+        .accessibilityHidden(isTucked)
+    }
+
+    private var bar: some View {
+        VStack(spacing: Space.small) {
+            if isFirstDay { HomeStarters(pen: pen) }
+            HomeNotes(plop: plop)
+            WriteBar(.home) { sent($0) }
+        }
+        .animation(Move.small, value: isFirstDay)
+    }
+
+    // MARK: 무엇을
+
+    private var pen: Pen { plop.pens[.home] }
+    private var all: [HomeRow] { HomeRow.all(running: plop.threads.running, turns: hasSide ? [] : plop.work.turns) }
+    private var shown: [HomeRow] { Array(all.prefix(HomeRow.most)) }
+    private var hasPill: Bool { !hasSide && plop.work.count > 0 }
+    /// 아이폰에서 글자판이 올라와 있는 동안 줄은 비켜 있다.
+    private var isTucked: Bool { !Taste.isMac && pen.isTyping }
+    private var isAnswering: Bool { plop.home.isThinking || plop.home.answer?.isDone == false }
+    private var isFirstDay: Bool { plop.reach == .live && plop.home.rows.isEmpty && all.isEmpty && pen.isEmpty }
+
+    /// 줄이 다 보이려면 드는 높이. 처음 한 장은 어림한다.
+    private var wanted: CGFloat {
+        guard !isTucked, hasPill || !shown.isEmpty else { return 0 }
+        return rowsHeight ?? CGFloat(shown.count) * Extent.rowTall + (hasPill ? 58 : 0) + Space.medium
+    }
+
+    private func largest(_ size: CGSize) -> CGFloat {
+        Taste.isMac ? min(100, max(62, size.height * 0.15)) : 62 * min(1.25, max(1, size.width / 370))
+    }
+
+    private struct Said: Equatable {
+        let id: Int?, isDone: Bool
+        init(_ talk: Talk?) { (id, isDone) = (talk?.id, talk?.isDone ?? false) }
+    }
+
+    // MARK: 물방울에게
+
+    private func appear() {
+        isShown = true
+        water.sound = Taste.sound()
+        water.touches = Taste.touches
+        water.isAsking = plop.work.count > 0
+        water.isThinking = isAnswering
+        water.working(shown.map(\.id))
+        tell()
+        Task {
+            // 돌아올 때는 화면이 옆에서 미끄러져 들어온다. 물방울은 다 들어온 뒤에 제자리에서 맺힌다
+            if hasLeft, !Taste.isMac { try? await Task.sleep(for: .milliseconds(350)) }
+            if isShown, !isAside { water.appear() }
+        }
+    }
+
+    private func sent(_ line: Line) {
+        asked.append(line.id)
+        water.sent(line.text)
+    }
+
+    /// 다 온 답을 물방울에 넘긴다.
+    private func tell() {
+        guard let talk = plop.home.answer, talk.isDone, !talk.text.isEmpty else { return }
+        let mine = asked.first { plop.reply(to: $0)?.id == talk.id }
+        guard let way = telling.hear(talk.id, isMine: mine != nil) else { return keep() }
+        asked.removeAll { $0 == mine }
+        water.answer(talk.text, id: talk.id, waits: way == .keep)
+        keep()
+    }
+
+    private func seat(_ id: Int?) {
+        guard let id else { return answerHeight = 0 }
+        telling.see(id)
+        keep()
+    }
+
+    private func keep() { if seen != telling.seen { seen = telling.seen } }
+
+    /// 지난 대화에서 이미 읽은 답은 품고 있지 않는다.
+    private func read() {
+        guard let seen, seen > telling.seen ?? 0 else { return }
+        telling.see(seen)
+        if water.isHolding { water.forget() }
+    }
+
+    // MARK: 누르기
+
+    private func press(_ row: HomeRow) {
+        guard let turn = row.turn, Taste.isMac || turn.thread == nil else { return go(.thread(row.id)) }
+        if Taste.isMac { opened = opened == row.id ? nil : row.id } else { go(.turns) }
+    }
+
+    /// 화면이 옆으로 넘어가기 전에 물방울이 제자리에서 스러진다. 넘어가지 않고 옆 칸에 펼쳐졌으면 다시 나타난다.
+    private func leaving(_ place: Place) {
+        water.leave()
+        go(place)
+        Task {
+            try? await Task.sleep(for: .milliseconds(700))
+            if isShown, !isAside { water.appear() }
+        }
+    }
+}
+
+/// 큰 물방울의 자리. 크기가 바뀌는 동안에도 장마다 이어서 자라고 준다.
+private struct HomeDrop: View, Animatable {
+    var radius: CGFloat
+    var animatableData: CGFloat {
+        get { radius }
+        set { radius = newValue }
+    }
+
+    var body: some View { WaterHome(radius: radius) }
+}
+
+public extension EnvironmentValues {
+    /// 이 화면이 옆으로 밀려나는 중이거나 밀려나 있다. 서랍을 열거나 탭을 밀 때 앱의 틀이 알린다. 물방울은 끌려가지 않고 제자리에서 스러진다.
+    @Entry var isAside = false
+    /// 첫 화면을 갈 때마다 새로 만드는 틀이 물방울을 대신 쥐고 있을 때. 그러면 잠깐 다녀와도 처음처럼 오래 맺히지 않는다.
+    @Entry var homeWater: WaterDirector?
+}

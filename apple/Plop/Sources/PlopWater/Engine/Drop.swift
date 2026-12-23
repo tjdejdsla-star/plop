@@ -32,10 +32,10 @@ nonisolated struct Drop: Sendable, Identifiable {
     var jolt = 1.0
     /// 함께 갈라진 갈래의 번호(0 은 없음). 갈래끼리는 붙지 않는다.
     var kin = 0
-    /// 지나간 자리에 막 남아 바닥에 붙어 있다: 끌려오지 않고, 끊길 때까지 뒤끝이 길게 끌린다.
+    /// 지나간 자리에 막 남아 바닥에 붙어 있다: 몸을 따라가지 않는다.
     var isPinned = false
-    /// 지나온 길을 밟아 돌아오는 중이면 그 길의 몇 번째인지.
-    var track: Int?
+    /// 바닥에 남았다가 당겨져 오는 중이면 저마다 조금씩 다른 빠르기의 배.
+    var reel: Double?
     /// 가서 앉을 줄과, 거기 앉았는지.
     var row: Int?, isSeated = false
 
