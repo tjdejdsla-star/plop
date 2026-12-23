@@ -122,6 +122,7 @@ import PlopData
         await live?.stop()
         // 다시 깰 때 새 소식이 왔는지 헤아리게
         if reach == .live { reach = .joining }
+        isTold = false
         cache.flush()
         await wire.transport.sleep()
         if isShown { wake() }

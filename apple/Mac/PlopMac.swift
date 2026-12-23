@@ -10,7 +10,12 @@ import SwiftUI
         // 사진 찍기로 켜졌으면 그 화면만 보이지 않는 자리에 띄운다(tools/shot.sh)
         if let shot = Shot.current {
             let computers = Trial.computers()
-            return shot.run { Again(computers) { MacRoot(computers: computers, studio: Studio(Place(shot.name) ?? .home)) } }
+            return shot.run {
+                Again(computers) {
+                    let studio = Studio(Place(shot.name) ?? .home)
+                    MacRoot(computers: computers, studio: studio).onAppear { Menus.stand(for: studio, computers) }
+                }
+            }
         }
         #endif
         PlopMac.main()
