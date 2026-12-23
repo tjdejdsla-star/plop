@@ -42,7 +42,7 @@ impl Drop for Own {
 
 impl Own {
     pub fn new(raw: Raw) -> Option<Own> {
-        (!raw.is_null()).then_some(Own(raw))
+        (!raw.is_null()).then(|| Own(raw)) // then_some 이면 빈 것까지 만들어 놓다가 멎는다
     }
 
     pub fn raw(&self) -> Raw {
@@ -119,6 +119,12 @@ pub fn first_text(list: &Own) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nothing_is_not_released() {
+        assert!(Own::new(std::ptr::null()).is_none());
+        assert!(Own::coded(&[0xff, 0xfe], UTF8).is_none());
+    }
 
     #[test]
     fn words_and_bytes_come_back_as_they_went() {
