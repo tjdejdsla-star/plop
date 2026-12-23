@@ -31,8 +31,8 @@ struct PosterTests {
         #expect(Poster.address(page, wide: false) == "/done/9/thumb web:600x448:/jobs/9/file")
     }
 
-    @Test func 그림은_제_것을() throws {
-        #expect(Poster.address(try show(["kind": "image", "url": "/done/9/show/0", "thumb": "/done/9/thumb"]), wide: true) == "/done/9/show/0")
+    @Test func 그림은_제_것부터() throws {
+        #expect(Poster.address(try show(["kind": "image", "url": "/done/9/show/0", "thumb": "/done/9/thumb"]), wide: true) == "/done/9/show/0 /done/9/thumb")
     }
 
     @Test func 글과_파일은_그림이_없음() throws {

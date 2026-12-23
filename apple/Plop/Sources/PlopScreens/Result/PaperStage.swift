@@ -141,7 +141,7 @@ struct DocInline: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let writing {
-                Snippet(writing, lines: 40) { go(.show(show)) }
+                Snippet(writing, lines: 40)
                 WordButton(say("크게 보기"), .next, step: .sub) { go(.show(show)) }
             } else {
                 Skeleton(height: 120, radius: Round.medium)

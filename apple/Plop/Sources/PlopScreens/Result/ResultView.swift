@@ -95,7 +95,7 @@ private struct ResultBody: View {
         } else {
             VStack(alignment: .leading, spacing: Space.medium) {
                 Text(outcome?.line ?? page.job.title).type(.body).foregroundStyle(Tone.strong)
-                if !page.shows.isEmpty { ShowStrip(shows: page.shows) }
+                if !page.shows.isEmpty { ShowStrip(shows: page.shows, bleed: Space.side) }
                 if let drafts = outcome?.drafts { DraftPicker(drafts: drafts, job: page.job.id) }
                 if let doc = page.shows.first(where: { $0.kind == .doc }) { DocInline(show: doc) }
             }

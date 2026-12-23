@@ -4953,6 +4953,16 @@
         }
       }
     },
+    "안 읽음으로 두었어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marked as unread"
+          }
+        }
+      }
+    },
     "알릴 때": {
       "localizations": {
         "en": {

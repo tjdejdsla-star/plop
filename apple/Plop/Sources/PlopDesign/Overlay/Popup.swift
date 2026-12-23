@@ -32,8 +32,9 @@ private struct PopupSource<Panel: View>: ViewModifier {
     @State private var id = UUID()
 
     func body(content view: Content) -> some View {
-        view.anchorPreference(key: PopupKey.self, value: .bounds) { anchor in
-            open ? Popup(id: id, anchor: anchor, content: AnyView(content()), close: { open = false }) : nil
+        // 한 단추에 판이 둘 붙어도 닫힌 쪽이 열린 쪽을 지우지 않게, 열렸을 때만 올린다
+        view.transformAnchorPreference(key: PopupKey.self, value: .bounds) { shown, anchor in
+            if open { shown = Popup(id: id, anchor: anchor, content: AnyView(content()), close: { open = false }) }
         }
     }
 }
