@@ -27,6 +27,7 @@ pub mod push;
 pub mod result;
 pub mod route;
 pub mod rules;
+pub mod schedule;
 pub mod settings;
 pub mod state;
 pub mod store;

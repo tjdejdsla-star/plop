@@ -349,6 +349,11 @@ fn tell_with_work(t: &str) -> bool {
     hit
 }
 
+/// 알려 달라는 말인가.
+pub fn tells(text: &str) -> bool {
+    has(&TELL, text)
+}
+
 /// 시키는 말과 한 글에 온 "…도 같이 알려 줘"가 그 일의 결과를 알려 달라는 말인가.
 pub fn report_ask(text: &str) -> bool {
     let t = strip_tag(text).0.trim();

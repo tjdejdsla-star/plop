@@ -3,6 +3,7 @@ use super::{about, hand, held, plain, plan, reply, route_line, tasks, Line, Turn
 use crate::engines::{self, Auth, Role};
 use crate::prelude::*;
 use crate::rules::{self, Kind};
+use crate::schedule;
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -48,6 +49,9 @@ pub(super) fn take(app: &A, line: Line) -> Result<Value, Bad> {
     let said = Said { app, line: &line, text, bare, tag, want };
     let asked = Mode::read(&line.mode);
     let auto = asked == Mode::Auto;
+    if let Some(out) = said.booked(asked) {
+        return out;
+    }
     if let Some(mut out) = said.at_once(asked) {
         route_line::label(app, &line, &mut out, auto, "rule", false);
         return Ok(out);
@@ -111,6 +115,36 @@ impl Said<'_> {
     /// 첫 화면에서 첨부 없이 한 말인가.
     fn plain(&self) -> bool {
         self.line.att.is_empty() && ["thread", "job", "room"].iter().all(|k| self.line.here[*k].is_null())
+    }
+
+    /// 예약을 다루는 말이나 때가 붙은 부탁은 예약이 먼저 처리한다. 예약이 아닌 나머지 말은 이어서 가른다.
+    fn booked(&self, asked: Mode) -> Option<Result<Value, Bad>> {
+        let (s, line) = (&self.app.store, self.line);
+        let thread = line.here["thread"].as_i64();
+        let from = schedule::From { src: &line.src, want: line.want.as_deref(), att: &line.att, thread };
+        let got = schedule::first(self.app, self.text, asked != Mode::Task && self.front(asked), from)?;
+        let mut out = json!({"parts": []});
+        if !got.rest.is_empty() {
+            let rest = Line { text: got.rest.clone(), ..line.clone() };
+            out = match take(self.app, rest) {
+                Ok(out) => out,
+                Err(e) => return Some(Err(e)),
+            };
+        }
+        let told = told(s, self.text, &got.say);
+        if let Some(t) = thread {
+            for id in [&told["id"], &told["reply_id"]] {
+                crate::threads::attach(s, "talk", int(id), t);
+            }
+        }
+        if out["talk"].is_null() {
+            out["talk"] = told;
+        }
+        if !got.made.is_empty() {
+            out["schedule"] = json!(got.cards(s));
+        }
+        s.changed();
+        Some(Ok(out))
     }
 
     /// AI 를 부르지 않고 바로 맺는 말: 받아 둔 말에 잇는 말과, 지금 무엇을 하는지 묻는 말.
