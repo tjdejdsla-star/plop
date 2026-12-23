@@ -236,8 +236,15 @@ impl World {
         }
         self.spent(id, by, j.f("started"));
         s.finish_job(id, Finish { summary: d.fin.summary, path: d.fin.path, text: d.fin.text });
-        // 끝난 뒤에 적어야 가짜 AI 가 보고를 고쳐 쓰지 않는다
-        s.update_job_quiet(id, json!({"report": d.report, "followup": null}));
+        // 끝난 뒤에 적어야 가짜 AI 가 보고를 고쳐 쓰지 않는다. 확인할 것에 딸린 파일은 끝날 때 앞자리에 적혀 있으니 그 차례를 지킨다
+        let mut report = d.report;
+        let mut show = s.job(id).map(|j| j.json("report")["show_files"].as_array().cloned().unwrap_or_default()).unwrap_or_default();
+        let more: Vec<_> = report["show_files"].as_array().into_iter().flatten().filter(|f| show.iter().all(|s| s["path"] != f["path"])).cloned().collect();
+        show.extend(more);
+        if !show.is_empty() {
+            report["show_files"] = json!(show);
+        }
+        s.update_job_quiet(id, json!({"report": report, "followup": null}));
     }
 
     /// 쓴 만큼을 적는다(사용량 화면이 이것을 센다).
