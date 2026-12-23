@@ -94,9 +94,6 @@ pub(super) fn answer(app: &A, t: &Turn, list: Vec<Seat>) {
     let mut last: Option<(E, Miss)> = None;
     while let Some(seat) = left.pop_front() {
         let Err(miss) = one(app, t, &seat, !left.is_empty(), true) else { return };
-        if app.closing() {
-            return; // 끄느라 끊긴 것이다. 그대로 두어 다시 켤 때 잇는다
-        }
         let Seat { ai: e, model, .. } = seat;
         let mut same = false;
         if miss.fail == Fail::Limit {
@@ -190,7 +187,6 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
     }
     let late = watch.wait.late();
     let fail = if late { Some(Fail::Down) } else { out.fail };
-    let again = again && !app.closing();
     if resume.is_some() && again && !watch.seen && !late && !out.offline() && matches!(fail, Some(Fail::Other | Fail::Down)) {
         s.del(&key);
         return one(app, t, seat, more, false);
