@@ -394,7 +394,8 @@ class Worker:
                 self.act(step, node, look)
                 before, look = look, self.calm(120, 3000)
                 if look.get("is_menu") and not before.get("is_menu") or is_sheet(before, look):
-                    base = before
+                    # 판 안에서 다음 장으로 간 것이면 견줄 곳은 여전히 판이 뜨기 전이다. 앞 장으로 돌아온 것도 달라진 것이다
+                    base = base or before
                 elif base and alike(base, look) > alike(before, look):
                     base = None
             node = self.bring(target, look)

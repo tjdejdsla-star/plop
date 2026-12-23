@@ -106,6 +106,16 @@ async function making(t) {
 }
 
 async function switching(t) {
+  await t.check('끄고 켜기: 아이폰 안내가 뜰 차례여도 방금 누른 것의 대답을 덮지 않음', async () => {
+    await openAuto(t, '부산 날씨');
+    for (const [now, said] of [['false', '껐어요'], ['true', '켰어요']]) {
+      await t.page.evaluate(() => localStorage.removeItem('plopFrPhoneSaid'));   // 안내는 처음 한 번만 뜬다. 다시 뜰 차례로 되돌린다
+      await t.press(flipOf(t, '부산 날씨'));
+      await t.same(() => t.attr(flipOf(t, '부산 날씨'), 'aria-checked'), now, '스위치가 바뀌지 않아요');
+      await t.sees(`#toast >> text=${said}`, 2);
+      await t.never(async () => !(await t.count(`#toast >> text=${said}`)), '대답이 곧바로 덮였어요', 1.5);
+    }
+  });
   await t.check('끄고 켜기: 스위치대로 멈추고 다시 읽어도 그대로, 다시 켜짐', async () => {
     await openAuto(t, '부산 날씨');
     const look = () => t.attr(flipOf(t, '부산 날씨'), 'aria-checked');

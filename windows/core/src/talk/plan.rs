@@ -1,7 +1,7 @@
 //! 받은 글을 AI 가 일 단위로 나누면 그대로 고쳐 줄에 세운다(server/worker.py _plan, _plan_one).
 //! 카드는 규칙으로 나눠 이미 올렸다. AI 가 없거나 답이 이상하면 그 카드 그대로 줄에 선다.
 use super::amend::{self, Amend, Order};
-use super::{hand, plan_ask, route_line, tasks, Talks, ATT_MARK};
+use super::{hand, named, plan_ask, route_line, tasks, Talks, ATT_MARK};
 use crate::engines::{self, Req, Role, E};
 use crate::prelude::*;
 use crate::store::NewJob;
@@ -188,8 +188,10 @@ struct Plan<'a> {
 }
 
 impl Plan<'_> {
-    fn apply(self, items: Vec<Value>) {
+    fn apply(self, mut items: Vec<Value>) {
         let s = &self.app.store;
+        let said = self.entry.s("text").split(ATT_MARK).next().unwrap_or("");
+        named::mark(&mut items, said);
         let (notes, items): (Vec<Value>, Vec<Value>) = items.into_iter().partition(|i| i["feedback"] == true);
         // 첨부가 붙은 글이면 사람이 할 일도 첨부를 읽어야 하므로 일로 둔다
         let files = self.entry.s("text").contains(ATT_MARK);
@@ -200,7 +202,9 @@ impl Plan<'_> {
             s.add_talk("hub", &says.join("\n"), true, json!({}));
         }
         let first = self.cards.first().and_then(|id| s.job(*id)).unwrap_or_default();
-        let ids: Vec<i64> = items.iter().enumerate().map(|(n, it)| self.card(self.cards.get(n).copied(), it, &first)).collect();
+        let own = named::owners(&items, first.os("want"), named::named(rules::strip_tag(said).0).as_deref());
+        let ids: Vec<i64> =
+            items.iter().zip(&own).enumerate().map(|(n, (it, who))| self.card(self.cards.get(n).copied(), it, who.as_deref(), &first)).collect();
         let why = match (notes.is_empty(), mine.is_empty()) {
             (false, _) => "plop 피드백으로 옮겼어요.",
             (_, false) => "확인할 것으로 옮겼어요.",
@@ -210,12 +214,12 @@ impl Plan<'_> {
             s.update_job_quiet(*id, json!({"status": "canceled", "error": why}));
         }
         for (id, it) in ids.iter().zip(&items) {
-            self.relate(*id, it, &first);
+            self.relate(*id, it);
         }
     }
 
     /// 앞 일을 바꾸는 말이면 앞 일을 고치고, 급하면 줄을 옮기고, 큰 일이면 미션으로 나눈다.
-    fn relate(&self, id: i64, it: &Value, first: &Row) {
+    fn relate(&self, id: i64, it: &Value) {
         let s = &self.app.store;
         let old = it["amends"].as_i64().filter(|n| self.earlier.contains(n));
         if let Some(old) = old {
@@ -233,7 +237,7 @@ impl Plan<'_> {
             }
         }
         if alone && old.is_none() {
-            let (list, review) = if first.b("want") { (vec![], false) } else { self.missions(it) };
+            let (list, review) = if s.job(id).is_some_and(|j| j.b("want")) { (vec![], false) } else { self.missions(it) };
             before::ask(self.app, id, it, &list, review);
             if !list.is_empty() || review {
                 missions::split(self.app, id, &list, review);
@@ -253,7 +257,8 @@ impl Plan<'_> {
             let how = st(&c["route"][key]);
             how != "off" && (it["size"] == "heavy" || how == "always" || asked.is_match(said))
         };
-        let list = if wanted("missions", &SPLIT) { missions::read(&it["missions"]) } else { vec![] };
+        let steps = wanted("missions", &SPLIT) || c["route"]["missions"] != "off" && named::by_step(it);
+        let list = if steps { missions::read(&it["missions"]) } else { vec![] };
         let mut names: Vec<String> = engines::chain(self.app, Role::Work, None).iter().map(|(e, _)| e.name().to_string()).collect();
         names.dedup();
         (list, wanted("council", &REVIEW) && names.len() >= 2)
@@ -277,9 +282,10 @@ impl Plan<'_> {
     }
 
     /// 일 하나를 카드에 적는다. 카드가 모자라면 새로 만든다.
-    fn card(&self, id: Option<i64>, it: &Value, first: &Row) -> i64 {
+    fn card(&self, id: Option<i64>, it: &Value, who: Option<&str>, first: &Row) -> i64 {
         let s = &self.app.store;
-        let f = self.fields(it);
+        let mut f = self.fields(it);
+        f["want"] = json!(who);
         let id = id.unwrap_or_else(|| {
             let id = s.add_job(NewJob {
                 entry: Some(self.entry.i("id")),
@@ -287,7 +293,6 @@ impl Plan<'_> {
                 title: st(&f["title"]).into(),
                 cat: st(&f["cat"]).into(),
                 plan: f["plan"].clone(),
-                want: first.os("want").map(String::from), // 보낼 때 고른 AI 는 더 나눈 일에도
                 ..Default::default()
             });
             if let Some(effort) = first.os("effort") {

@@ -45,6 +45,20 @@ import WebKit
 
     private func one(_ part: String) async -> Data? {
         if let known = kept.object(forKey: part as NSString) { return known as Data }
+        if let old = await loader.drawn.find(part) {
+            keep(old.data, part)
+            if old.isOld { Task { await draw(part) } }
+            return old.data
+        }
+        return await draw(part)
+    }
+
+    private func keep(_ data: Data, _ part: String) {
+        kept.setObject(data as NSData, forKey: part as NSString, cost: data.count)
+    }
+
+    /// 새로 떠서 메모리와 기기에 남긴다. 이미 그림인 것은 그대로 준다.
+    @discardableResult private func draw(_ part: String) async -> Data? {
         let made: Data?
         if part.hasPrefix("film:") {
             made = await film(Media(String(part.dropFirst(5))))
@@ -64,7 +78,10 @@ import WebKit
             guard Self.isDrawing(data) else { return data }
             made = await inTurn { await Snapshot.drawing(media, self.loader.gate()) }
         }
-        if let made { kept.setObject(made as NSData, forKey: part as NSString, cost: made.count) }
+        if let made {
+            keep(made, part)
+            await loader.drawn.keep(made, for: part)
+        }
         return made
     }
 

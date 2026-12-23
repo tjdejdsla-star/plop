@@ -19,10 +19,6 @@ pub use zone::Zone;
 
 use chrono::{DateTime, NaiveDateTime};
 
-pub fn is_day(c: char) -> bool {
-    scan::day_index(c).is_some()
-}
-
 /// 언제 하는지: 규칙과 다음 차례.
 #[derive(Clone, Debug, PartialEq)]
 pub struct When {

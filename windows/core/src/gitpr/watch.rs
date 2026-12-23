@@ -1,6 +1,6 @@
 //! 만들어 둔 PR 이 바뀌었는지 때마다 보고 그 일의 스레드에 한 줄 남긴다(server/gitpr.py 의 watch_once).
 //! 보기만 한다. 고친 커밋을 저절로 올리지 않는다.
-use super::{gh, look};
+use super::{auto, gh, look};
 use crate::prelude::*;
 use crate::site::rec;
 use crate::{talk, threads};
@@ -24,12 +24,13 @@ pub fn tick(app: &A) {
         if v["state"] == "merged" {
             crate::site::merged_outside(app, job, &s.origin);
         }
+        auto::run(app, job, &s, &v);
         app.store.changed();
     }
 }
 
 /// 그 일의 스레드에 한 줄 말한다.
-fn tell(app: &A, job: i64, line: &str) {
+pub fn tell(app: &A, job: i64, line: &str) {
     if let Some(thread) = threads::of(&app.store, "job", job) {
         let id = talk::say(app, line, json!({"pr": job}));
         threads::attach(&app.store, "talk", id, thread);

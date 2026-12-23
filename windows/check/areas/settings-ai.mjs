@@ -37,7 +37,7 @@ async function missing(t) {
     await t.press(act('login', 'gemini'));
     await t.sees(/Gemini 설치를 먼저 마쳐 주세요/);
   }, { fine: /engines\/accounts\/gemini\/login/ });
-  t.leave(/› (install|ai) (claude|codex|gemini)$/, '누르면 그 회사의 설치 글을 받아 이 PC 에 정말로 깝니다. 설치 순서는 windows/core 의 시험이 봅니다.');
+  t.leave('AI 의 설치·로그인 단추', '누르면 그 회사의 설치 파일을 받아 이 PC 에 정말로 깔아요. 설치 순서는 windows/core 의 시험이 봐요', /› (install|ai) (claude|codex|gemini)$/);
 }
 
 async function engines(t) {

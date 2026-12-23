@@ -193,6 +193,13 @@ fn plain(raw: &str) -> String {
 }
 
 // ---------------------------------------------------------------- 잇기
+/// 이어 두었는지. 키와 사람의 아이디는 말하지 않는다.
+pub fn status() -> Value {
+    let c = Channel::of("slack").filter(|c| !st(&c.conf["key"]).is_empty());
+    let on = c.as_ref().is_some_and(|c| !truthy(&c.conf["off"]));
+    json!({"linked": c.is_some(), "on": on})
+}
+
 pub fn link(app: &A, rq: &Rq) -> Res {
     let d = rq.json()?;
     let (key, user, room) = (st(&d["token"]).trim(), st(&d["user"]).trim(), st(&d["channel"]).trim());

@@ -60,24 +60,31 @@ private struct ProjectCard: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @State private var renaming = false
+    @State private var hand = Hand()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if renaming {
                 RenameField(project.name) { renaming = false } save: { plop.rename(project: project.name, to: $0) }.padding(Space.small)
             } else {
-                head
+                // 카드 전체에 걸면 안의 스레드 줄에서도 프로젝트의 메뉴가 떠서, 스레드를 지우려다 프로젝트를 지운다
+                head.heldMenu {
+                    ProjectActs(name: project.name, isPinned: project.isPinned, plop: plop, go: go, rename: { renaming = true }).groups
+                }
             }
             if !project.threads.isEmpty {
                 Hairline(from: Space.large).padding(.trailing, Space.large)
-                VStack(spacing: 0) { ForEach(project.threads.prefix(3)) { line($0) } }.padding(Space.tight).denseRows()
+                VStack(spacing: 0) {
+                    ForEach(project.threads.prefix(3)) { ProjectLine(chat: $0, project: project.name, hand: hand) }
+                }
+                .padding(Space.tight)
+                .denseRows()
             }
         }
         // 같은 줄의 카드는 가장 높은 것에 맞춘다
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .clipShape(.bubble)
         .plate()
-        .heldMenu { ProjectActs(name: project.name, isPinned: project.isPinned, plop: plop, go: go, rename: { renaming = true }).groups }
     }
 
     private var head: some View {
@@ -98,10 +105,28 @@ private struct ProjectCard: View {
         .buttonStyle(.plain)
         .accessibilityHint(say("프로젝트 방을 열어요"))
     }
+}
 
-    private func line(_ chat: Chat) -> some View {
-        Row(chat.title, action: { go(.thread(chat.id)) }) { chat.mark.sign } tail: { EmptyView() }
+/// 카드 안의 스레드 한 줄. 메뉴는 작업실의 줄과 같다.
+private struct ProjectLine: View {
+    let chat: Chat
+    let project: String
+    let hand: Hand
+    @Environment(Plop.self) private var plop
+    @Environment(\.go) private var go
+    @Environment(\.apart) private var apart
+
+    var body: some View {
+        if hand.deed(on: chat.id) == .rename {
+            RenameField(chat.title, done: hand.drop) { plop.rename(thread: chat.id, $0) }
+        } else {
+            Row(chat.title, action: { go(.thread(chat.id)) }) { chat.mark.sign } tail: { EmptyView() }
+                .heldMenu { ThreadMenu(row: row, plop: plop, hand: hand, apart: apart, picks: false).groups }
+                .popup(hand.isOpen(on: chat.id)) { ThreadPanel(row: row, deed: hand.deed(on: chat.id)) }
+        }
     }
+
+    private var row: Bench { plop.threads.bench.value?.first { $0.id == chat.id } ?? Bench(chat, in: project) }
 }
 
 /// 프로젝트에 하는 것. 카드의 메뉴와 방의 메뉴가 같다.

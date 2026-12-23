@@ -71,13 +71,23 @@ def check():
                             "c":{"at":500,"windows":[{"pct":99,"group":"secondary"}]}}, 500) == {"a":92}
     db=sqlite3.connect(":memory:")
     db.row_factory=sqlite3.Row
-    db.execute("CREATE TABLE runs(id INTEGER PRIMARY KEY, engine, model, kind, ok, cost, duration_ms, input_tokens, output_tokens)")
-    db.executemany("INSERT INTO runs VALUES(?, 'e', 'm', 'work', 1, 1, 3, 4, 5)", ((i,) for i in range(600)))
-    w=State()
-    w.store=SimpleNamespace(q=db.execute)
-    row=h.recent(w)["e","m","work"]
-    assert (row["n"],row["wins"],row["tokens"]) == (512,512,9)
+    db.execute("CREATE TABLE runs(id INTEGER PRIMARY KEY, job_id, engine, model, kind, ok, output_tokens)")
+    db.execute("CREATE TABLE jobs(id INTEGER PRIMARY KEY, status)")
+    db.executemany("INSERT INTO jobs VALUES(?, ?)", ((1, "failed"), (2, "canceled")))
+    db.executemany("INSERT INTO runs(job_id, engine, model, kind, ok, output_tokens) VALUES(NULL, 'e', 'm', 'work', 1, 5)", (() for _ in range(600)))
+    def seen(*runs):   # (일, 해냈나, 쓴 글자) 를 더 적은 뒤의 (모두, 해낸 것)
+        db.executemany("INSERT INTO runs(job_id, engine, model, kind, ok, output_tokens) VALUES(?, 'e', 'm', 'work', ?, ?)", runs)
+        w=State()
+        w.store=SimpleNamespace(q=db.execute)
+        row=h.recent(w)["e","m","work"]
+        return row["n"], row["wins"]
+    assert seen() == (512, 512)
+    assert seen((2, 0, 9), (1, 0, 0), (None, 0, 0)) == (512, 512)   # 사람이 그만둔 일, 한도에 막혀 한 글자도 못 낸 실행은 모델 탓이 아니다
+    assert seen((1, 0, 9), (None, 0, 9)) == (512, 510)
     db.close()
+    many, few, none = {"n": 200, "wins": 198}, {"n": 4, "wins": 4}, {}
+    assert h.adjustment({}, many, "save") == h.adjustment({}, few, "save") == h.adjustment({}, none, "save") == 0   # 많이 해 봤다고 덤을 주지 않는다
+    assert h.adjustment({}, {"n": 12, "wins": 0}, "save") < -1 < h.adjustment({}, {"n": 12, "wins": 9}, "save") < 0
 
 
 def measure():

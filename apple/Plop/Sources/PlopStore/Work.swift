@@ -25,17 +25,22 @@ import PlopData
     public private(set) var limit: Limit?
     /// 새 일을 시작하지 않게 멈춰 두었다.
     public private(set) var isPaused = false
+    /// 일을 나눠 맡을 수 있는 다른 컴퓨터들. 붙여 둔 것이 없으면 비어 있다.
+    public private(set) var peers: [Peer] = []
+    /// 그 컴퓨터들에서 하는 중이거나 나를 기다리는 것.
+    public let afar: Shelf<[Peer.Row]>
 
     /// 내 차례 화면에서 `turns` 아래에 놓이는 것: 안 본 결과, 나중에 볼 것, 소식.
     public let inbox: Shelf<Inbox>
 
-    @ObservationIgnored private let wire: Wire
-    @ObservationIgnored private let nudges: Nudges
+    @ObservationIgnored let wire: Wire
+    @ObservationIgnored let nudges: Nudges
 
     init(_ wire: Wire, _ nudges: Nudges) {
         self.wire = wire
         self.nudges = nudges
         inbox = nudges.shelf(wire, API.inbox, on: ["inbox", "msgs", "done"])
+        afar = nudges.shelf(wire, API.peerRows, on: ["macs"])
     }
 
     func take(_ world: World) {
@@ -57,6 +62,7 @@ import PlopData
         if news != world.news { news = world.news }
         if limit != world.limit { limit = world.limit }
         if isPaused != world.isPaused { isPaused = world.isPaused }
+        if peers != world.peers { peers = world.peers }
     }
 
     /// 그 일의 마지막 결과. 시안, 바뀐 파일 수, 견줘 본 말이 여기에 있다.
@@ -70,15 +76,17 @@ import PlopData
     /// 일 하나를 펼친 것.
     public func page(job: Int) -> Shelf<JobPage> { nudges.shared(wire, API.job(job), on: ["jobs", "done"]) }
     /// 그 일이 바꾼 것.
-    public func changes(job: Int) -> Shelf<Changes> { nudges.shared(wire, API.changes(job: job), on: []) }
+    public func changes(job: Int) -> Shelf<Changes> { nudges.shared(wire, API.changes(job: job), on: ["done"]) }
     public func branches(job: Int) -> Shelf<[Branch]> { nudges.shared(wire, API.branches(job: job), on: ["done"]) }
     /// 그 일의 화면이 열려 있으면 다시 가져온다.
     func refresh(job: Int) {
         nudges.known(API.job(job).call).map { (shelf: Shelf<JobPage>) in shelf.touch() }
         nudges.known(API.branches(job: job).call).map { (shelf: Shelf<[Branch]>) in shelf.touch() }
         nudges.known(API.pulls(job: job).call).map { (shelf: Shelf<[Pull]>) in shelf.touch() }
+        nudges.known(API.changes(job: job).call).map { (shelf: Shelf<Changes>) in shelf.touch() }
+        nudges.known(API.overlap(job: job).call).map { (shelf: Shelf<Overlap>) in shelf.touch() }
+        nudges.known(API.commits(job: job).call).map { (shelf: Shelf<[Commits]>) in shelf.touch() }
     }
-    public func pulls(job: Int) -> Shelf<[Pull]> { nudges.shared(wire, API.pulls(job: job), on: ["done"]) }
 }
 
 extension Plop {
@@ -137,6 +145,13 @@ extension Plop {
         }
         act(API.cancel(job: job), saying: say("멈췄어요. 지금까지 한 것은 그대로 있어요"), undo: API.retry(job: job)) { guess($0 != nil) }
     }
+    /// 견주는 일을 모두 멈춘다.
+    public func cancel(race jobs: [Int]) {
+        for job in jobs {
+            let guess = guess { $0.set(job, .canceled) { !$0.isOver } }
+            act(API.cancel(job: job), saying: job == jobs.last ? say("견주기를 멈췄어요") : nil) { guess($0 != nil) }
+        }
+    }
     public func pause(job: Int) { act(API.pause(job: job)) }
     public func resume(job: Int) { act(API.resume(job: job)) }
 
@@ -191,14 +206,13 @@ extension Plop {
     }
 
     /// 그 일의 가지를 보고 있는 화면은 본체가 받은 뒤에 다시 묻는다.
-    private func branch(_ job: Int, _ call: Call) { act(call, work.branches(job: job).cover { _ in }, work.pulls(job: job).cover { _ in }) }
+    private func branch(_ job: Int, _ call: Call) {
+        act(call, refresh: { [weak self] in self?.work.refresh(job: job) }) { [weak self] in if $0 != nil { self?.work.refresh(job: job) } }
+    }
 
     public func merge(job: Int) { branch(job, API.merge(job: job)) }
     public func drop(job: Int, deletesBranch: Bool = false) { branch(job, API.drop(job: job, deletesBranch: deletesBranch)) }
     public func undoMerge(job: Int) { branch(job, API.undoMerge(job: job)) }
-    public func openPull(job: Int, title: String?, body: String?, isDraft: Bool) {
-        branch(job, API.openPull(job: job, title: title, body: body, isDraft: isDraft))
-    }
 }
 
 /// 답한 뒤 본체가 할 일을 화면에서 먼저 해 두는 것. 본체의 소식이 먼저 와 있으면 아무것도 바꾸지 않는다.

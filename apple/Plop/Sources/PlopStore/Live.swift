@@ -206,34 +206,3 @@ nonisolated struct SSE {
         return nil
     }
 }
-
-/// 본체가 지금 알리라고 한 것.
-public nonisolated struct Ring: Readable {
-    public enum Kind: Sendable, Hashable { case ask, done, failed, news, clear, other(String) }
-    public var kind: Kind
-    public var title: String
-    public var text: String
-    /// 이것으로 거두거나 덮어쓴다.
-    public var names: [String]
-    public var thread: Int?
-    public var job: Int?
-
-    public init?(_ json: JSON) {
-        guard let said = json["kind"].text else { return nil }
-        kind =
-            switch said {
-            case "ask": .ask
-            case "done": .done
-            case "failed": .failed
-            case "msg", "news": .news
-            case "clear": .clear
-            default: .other(said)
-            }
-        title = json["title"].line ?? "plop"
-        text = json["text"].text.flatMap(Plain.text) ?? ""
-        let extra = json["extra"].on ? json["extra"] : json
-        names = extra["nids"].texts + [extra["nid"].text].compactMap(\.self)
-        thread = extra["thread"].ref
-        job = extra["job"].ref ?? (["done", "failed"].contains(said) ? extra["id"].int : nil)
-    }
-}

@@ -43,7 +43,6 @@ rx! {
         r"아침|점심|저녁|새벽|밤|오전|오후|정오|자정|전날|당일|날(?!씨)|(?<!어)때|(?:되|지나|끝나|시작하|열리|오)면|예약|일정|알림|깨워|챙겨|",
         r"every|daily|weekly|monthly|tomorrow|tonight|later|remind|when|schedule|\bat\s+\d|\bin\s+\d"
     );
-    MANY_DAYS = r"(?<![가-힣])([월화수목금토일])(?:요일)?((?:\s*[·,/]\s*[월화수목금토일](?:요일)?(?![가-힣]))+)";
     MONTH_DAY = r"(?<![\d/])(\d{1,2})/(\d{1,2})(?![\d/])";
 }
 
@@ -90,11 +89,9 @@ pub fn actionable(rest: &str) -> bool {
     rules::kind(rest) == Kind::Task || rules::tells(rest)
 }
 
-/// 사람이 적은 때를 읽는 꼴로: "매주 월·수·금 8시" → "매주 월수금요일 8시", "12/24 9:00" → "12월 24일 9:00".
+/// 사람이 적은 때를 읽는 꼴로: "12/24 9:00" → "12월 24일 9:00".
 pub fn phrase(at: &str) -> String {
-    let days = |c: &Captures| format!("{}{}요일", &c[1], c[2].replace("요일", "").chars().filter(|d| when::is_day(*d)).collect::<String>());
-    let t = MANY_DAYS.replace_all(&one_line(at), days).into_owned();
-    MONTH_DAY.replace_all(&t, "${1}월 ${2}일").into_owned()
+    MONTH_DAY.replace_all(&one_line(at), "${1}월 ${2}일").into_owned()
 }
 
 fn cut_out(t: &str, c: &Captures) -> String {
@@ -162,10 +159,16 @@ pub fn read(s: &Store, line: &str, lenient: bool, now: f64) -> Option<New> {
     Some(New { more: got.more, quiet: got.quiet, checks: got.checks, project: got.project, ..New::of(&remind.unwrap_or(found.rest), found.when, kind) })
 }
 
-/// 때를 따로 적은 것(화면의 when)과 할 일로 만든다.
-pub fn with_when(text: &str, when: When) -> New {
-    match remind_text(text) {
-        Some(told) => New::of(&told, when, REMIND),
-        None => New::of(text.trim(), when, RUN),
-    }
+/// 때만 적은 칸("매일 아침 8시, 10번만") → 때와 끝. 한 번짜리에는 '언제까지·몇 번'이 뜻이 없다.
+pub fn read_when(s: &Store, at: &str, now: f64) -> Option<(When, More)> {
+    let (bare, got) = extras(s, &phrase(at), now);
+    let when = when::read(&bare, now)?;
+    let more = if when.rule.repeats() { got.more } else { More::default() };
+    Some((when, more))
+}
+
+/// 때를 따로 적은 것(화면의 when, 대화 AI 의 앞 칸)과 할 일로 만든다. 할 일 글의 '바뀌었으면·조용히·프로젝트에서'도 읽는다.
+pub fn with_when(s: &Store, at: &str, what: &str, kind: &'static str, now: f64) -> Option<New> {
+    let ((when, more), (_, inner)) = (read_when(s, at, now)?, extras(s, what, now));
+    Some(New { more, quiet: inner.quiet, checks: inner.checks, project: inner.project, ..New::of(what.trim(), when, kind) })
 }

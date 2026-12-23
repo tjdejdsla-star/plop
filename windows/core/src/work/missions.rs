@@ -29,6 +29,8 @@ pub struct Mission {
     pub need: Option<String>,
     pub lvl: Option<String>,
     pub uses: Option<String>,
+    /// 사람이 이 미션을 맡으라고 정한 AI
+    pub want: Option<String>,
     /// 먼저 끝나야 하는 미션의 차례(0부터)
     pub after: Vec<usize>,
 }
@@ -63,6 +65,7 @@ pub fn read(v: &Value) -> Vec<Mission> {
                 need: word(&m["need"]),
                 lvl: word(&m["level"]),
                 uses: (!uses.is_empty()).then(|| uses.join(",")),
+                want: word(&m["who"]),
                 after,
             }
         })
@@ -97,6 +100,7 @@ pub fn split(app: &A, jid: i64, list: &[Mission], with_review: bool) {
             need: m.need.clone(),
             lvl: m.lvl.clone(),
             uses: m.uses.clone(),
+            want: m.want.clone(),
             after,
             ..base.clone()
         }));

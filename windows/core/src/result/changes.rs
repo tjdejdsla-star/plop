@@ -37,6 +37,12 @@ rx!(
     r"(?i)\.(py|[mc]?js|tsx?|jsx|swift|go|rs|java|kt|c|h|cc|cpp|hpp|mm?|rb|php|sh|ps1|bat|cmd|css|scss|html?|vue|svelte|json|ya?ml|toml|sql|lua|dart|cs|csproj|xaml|xml|gradle)$"
 );
 
+rx!(TEST, r"(?i)(^|/)(tests?|__tests__|specs?)/|(^|/)test_[^/]+$|_test\.[a-z]+$|\.(test|spec)\.[a-z]+$|Tests?\.swift$");
+rx!(
+    MADE,
+    r"(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|Cargo\.lock|poetry\.lock|Podfile\.lock|Package\.resolved|composer\.lock|Gemfile\.lock|go\.sum)$|(^|/)(dist|build|generated|__generated__|\.next|out)/|\.min\.(js|css)$|_pb2\.py$|\.pb\.go$|\.g\.dart$"
+);
+
 /// 바뀐 것 한 벌: {files: [{site, path, add, del, binary, kind, hard?, say?}], sites: [{name, branch, base, range, patch, cut}]}
 pub fn of(app: &A, j: &Row) -> Value {
     let kept = || fs::read_to_string(place(j)).ok().map(|s| parse(&s)).filter(Value::is_object);
@@ -53,6 +59,10 @@ pub fn of(app: &A, j: &Row) -> Value {
     for site in v["sites"].as_array_mut().into_iter().flatten().filter_map(Value::as_object_mut) {
         site.shift_remove("root");
         site.shift_remove("tip");
+    }
+    let out = site::taken(site::rec::owner(j));
+    if !out.is_empty() {
+        v["taken"] = json!(out);
     }
     v
 }
@@ -247,6 +257,9 @@ fn patch(v: &View, list: &[Changed]) -> (String, bool) {
 fn row(c: &Changed, site: &str) -> Value {
     let kind = kind_of(&c.path, c.binary);
     let mut v = json!({"site": site, "path": c.path, "add": c.add, "del": c.del, "binary": c.binary, "kind": kind});
+    for (mark, _) in [("test", &*TEST), ("gen", &*MADE)].iter().filter(|(_, rule)| has(rule, &c.path)) {
+        v[*mark] = json!(true);
+    }
     let why = match () {
         _ if c.binary && kind != "image" || kind == "binary" => "보기 어려운 파일이에요(글이 아닌 파일)",
         _ if c.add + c.del > BIG_LINES => "보기 어려운 파일이에요(바뀐 줄이 너무 많아요)",

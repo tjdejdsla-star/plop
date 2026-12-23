@@ -32,7 +32,7 @@ export async function run(t) {
     await make(t, line, far);
     await sent(t, far);
   } finally { far.server.close(); }
-  t.cannot('링크로 보낸 결과를 다른 사람의 기기에서 열기', '진짜 중계에는 올리지 않아서, 받은 사람의 화면은 여기서 볼 수 없다');
+  t.cannot('링크로 보낸 결과를 다른 사람의 기기에서 열기', '점검은 진짜 중계 서버에 올리지 않아서, 받은 사람의 화면은 볼 수 없어요');
 }
 
 const copied = t => t.page.evaluate(() => navigator.clipboard.readText());

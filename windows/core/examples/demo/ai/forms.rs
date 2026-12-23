@@ -14,7 +14,31 @@ pub fn answer(t: &Tool, system: &str, prompt: &str, schema: Option<&Value>) -> V
     if let Some((report, _)) = prompt.split_once("<<<REPORT").and_then(|(_, r)| r.split_once("REPORT>>>")) {
         return tidied(t, report);
     }
+    if let Some((_, files)) = prompt.split_once("----- 바뀐 파일 -----\n") {
+        return told(t, files);
+    }
+    if prompt.contains("[검사 기록]") {
+        return json!(t.t("편지가 14통이어야 하는데 13통만 나와서 멈췄어요", "It expected 14 letters but found 13"));
+    }
     schema.map_or_else(|| json!({}), empty)
+}
+
+/// 바뀐 것을 쉬운 말로: 전체 두 줄과 파일마다 한 줄.
+fn told(t: &Tool, prompt: &str) -> Value {
+    let files = prompt.split("\n----- 바뀐 내용").next().unwrap_or("").lines().filter_map(|l| l.strip_prefix("- ")?.rsplit_once(" (").map(|f| f.0));
+    let say = |f: &str| match f.rsplit('.').next().unwrap_or("") {
+        "css" => t.t("보이는 모양과 크기를 고쳤어요", "Changed how it looks and its size"),
+        "html" => t.t("화면에 보이는 글을 바꿨어요", "Changed the words on the page"),
+        "js" => t.t("누르고 담을 때의 움직임을 고쳤어요", "Changed what happens when you tap"),
+        "png" | "jpg" => t.t("흐린 사진을 또렷한 것으로 바꿨어요", "Replaced a blurry photo with a sharp one"),
+        _ => t.t("내용을 조금 고쳤어요", "Made a small change"),
+    };
+    let each: Vec<String> = files.map(|f| format!("{f} | {}", say(f))).collect();
+    let whole = t.t(
+        "화면에서 바로 보이는 것을 고쳤어요. 저장된 자료와 주문은 그대로예요.",
+        "Changed what you see on the screen. Saved data and orders stay as they were.",
+    );
+    json!(format!("{whole}\n[파일마다]\n{}", each.join("\n")))
 }
 
 /// 다듬어 달라는 보고. 쓴 대로 돌려주고, 바뀐 것이 비었으면 한 줄을 채운다.

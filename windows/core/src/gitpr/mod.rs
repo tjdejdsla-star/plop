@@ -5,14 +5,20 @@
 //!   make   가지를 올리고 PR 만들기                    look     PR 의 지금 모습
 //!   act    합치기, 닫기, 댓글 …                       watch    바뀐 것을 스레드에 알리기
 //!   links  맡긴 글에 든 이슈·PR 주소                 fix      실패한 검사를 내 차례로
+//!   own    올릴 글 미리 보기, 댓글 반영하기          auto     통과하면 합치기, 실패하면 고치기
+//!   back   합친 PR 되돌리기                          why      실패한 검사의 까닭 한 줄
 mod act;
+mod auto;
+mod back;
 pub mod fix;
 mod gh;
 pub mod links;
 mod look;
 mod make;
+mod own;
 pub mod remote;
 mod watch;
+mod why;
 
 #[cfg(test)]
 pub use gh::Gh;
@@ -102,6 +108,7 @@ pub fn line(app: &A, job: i64) -> Option<Value> {
     let pr = crate::site::mark(app, job).pr;
     let n = pr["number"].as_i64()?;
     let (state, text) = match (st(&pr["state"]), st(&pr["checks"])) {
+        ("merged", _) if pr["back"]["merged"] == true => ("off", "GitHub에서 되돌렸어요"),
         ("merged", _) => ("in", "GitHub에서 PR을 합쳤어요"),
         ("closed", _) => ("off", "PR을 닫았어요"),
         (_, "fail") => ("held", "PR의 검사가 실패했어요"),
@@ -110,7 +117,12 @@ pub fn line(app: &A, job: i64) -> Option<Value> {
     };
     let send = json!({"id": "push", "label": "고친 것 올리기", "call": {"path": format!("/site/{job}/pr"), "body": {"confirm": true}}});
     let behind = pr["behind"] == true && !["merged", "closed"].contains(&st(&pr["state"]));
-    let line = if behind { format!("#{n}. 그 뒤에 더 고친 것은 아직 안 올렸어요.") } else { format!("#{n}") };
+    let told = Some(look::told(&pr)).filter(|t| !t.is_empty() && pr["state"] != "merged" && pr["state"] != "closed");
+    let line = match told {
+        _ if behind => format!("PR #{n} · 그 뒤에 더 고친 것은 아직 안 올렸어요."),
+        Some(t) => format!("PR #{n} · {t}"),
+        None => format!("PR #{n}"),
+    };
     Some(json!({"id": "pr", "state": state, "text": text, "line": line, "acts": if behind { vec![send] } else { vec![] }}))
 }
 
@@ -143,6 +155,8 @@ fn routes(r: &mut Router) {
     r.post("/site/{n}/pr", make::make);
     r.get("/site/{n}/pr", look::show);
     r.get("/site/{n}/pr/comments", look::comments);
+    r.get("/site/{n}/pr/draft", own::draft);
+    r.get("/site/{n}/pr/why", why::show);
     r.post("/site/{n}/pr/{s}", act::act);
     links::routes(r);
 }

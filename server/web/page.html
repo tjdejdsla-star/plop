@@ -10440,20 +10440,23 @@ function ibLoad(reconnect=false){
   });
 }
 let lastME=null, lastNew=null;
-let mmBusy=false; function memoLoad(force){ if(mmBusy||(!force&&Date.now()-S.memoAt<15000)) return; mmBusy=true;
-  jget('/memos?state=all').then(r=>{ mmBusy=false; S.memoAt=Date.now(); if(!r||!Array.isArray(r.items)) return; const G={}; (r.groups||[]).forEach(g=>{ G[g.id]={t:g.title,line:g.line} }); S.groups=G;
+// piece fresh-read.js
+function memoLoad(force){ if(force||Date.now()-S.memoAt>=15000) memoRead.load(); }
+const memoRead=freshRead(()=>jget('/memos?state=all'),r=>{ S.memoAt=Date.now(); if(!r||!Array.isArray(r.items)) return; const G={}; (r.groups||[]).forEach(g=>{ G[g.id]={t:g.title,line:g.line} }); S.groups=G;
     const outId=r.out&&(r.out.id||r.out.memo||r.out.n), waited=new Set(S.memos.filter(x=>x.talkWait).map(x=>x.id)); S.memos=r.items.map(x=>mMap(x,G,outId,r.out)); kick();
     if(S.memos.some(x=>waited.has(x.id)&&!x.talkWait)) setTimeout(()=>{ for(const b of $$('.pg.mm .bd')) if(b.querySelector('.mtalk')) b.scrollTo({top:b.scrollHeight,behavior:'smooth'}); },500);   // 플롭-820: 답이 오면 그 자리까지(다시 그리면 맨 위로 가서 답이 안 보였다)
-  },()=>{ mmBusy=false }) }
+  });
 function mMap(x,G,outId,out){ const ap=x.applied; return {id:+x.id,kind:x.kind||'web',kl:x.kind_label||'',src:x.source||'',title:x.title||'',url:x.url||'',state:(outId&&+outId===+x.id)?'out':(x.state||'kept'),origin:x.origin||'',line:x.line||'',
   gist:x.gist||x.summary||'',where:x.where||'',cost:x.cost||'',block:x.block||'',step:x.step||x.apply_plan||'',say:x.say||'',p:(ap&&ap.program)||x.program||'',ask:x.ask||(out&&outId&&+outId===+x.id&&(out.say||out.text||out.ask))||x.say||x.line||'',
   other:(x.proposals||[]).map(o=>({p:o.program||'',idea:o.idea||'',why:o.why||''})),log:(x.log||[]).filter(l=>!l.who).map(l=>({d:l.day||'',t:l.text||''})),talk:(x.talk||[]).map(t=>({me:t.me||'',re:t.re||'',d:t.day||''})),talkWait:!!x.talk_wait,act:x.act||'',talkStuck:!!x.talk_stuck,group:x.group&&G[x.group]?x.group:null,fresh:!!x.fresh,
   files:(x.files||[]).filter(f=>f.url).map(f=>({url:API+f.url,name:f.name||'',view:f.view||'',cover:!!f.cover})),who:x.who||'ask',remind:x.remind&&x.remind.sched?{line:x.remind.line||'',day:x.remind.day||'',sched:+x.remind.sched}:null,applied:ap?{st:/^(done|end|canceled)$/.test(ap.state||'')?'end':'run',thread:ap.line||'',tid:x.thread_id||null,to:ap.to||''}:null}; }
-let sgBusy=false; function sugLoad(force){ if(sgBusy||(!force&&Date.now()-S.sugAt<20000)) return; sgBusy=true;
-  jget('/suggest').then(r=>{ sgBusy=false; S.sugAt=Date.now(); if(!r) return; S.sugBusy=!!r.busy; S.sugWhy=r.last&&r.last.fail||''; const sm=x=>({id:x.id,kind:x.kind||'',source:x.source||'',title:x.title||'',why:x.why||'',apply:x.apply||'',p:x.topic||'',url:x.url||''}); S.sugs=(r.new||[]).map(sm); S.sugHid=(r.hidden||[]).map(sm); kick() },()=>{ sgBusy=false }) }
-let auBusy=false; function autoLoad(force){ const gap=(S.addons||[]).some(a=>a.busy)?2000:20000;   // 도는 것이 있으면 끝난 것을 곧 알게
-  if(auBusy||(!force&&Date.now()-S.autoAt<gap)) return; auBusy=true;
-  Promise.all([jget('/addons').catch(()=>null),jget('/signals').catch(()=>null)]).then(r=>{ auBusy=false; S.autoAt=Date.now(); if(r[0]&&Array.isArray(r[0].addons)) S.addons=r[0].addons; if(r[1]&&Array.isArray(r[1].sources)){ S.signals=r[1].sources; S.sigX=r[1]; } kick() },()=>{ auBusy=false }) }
+function sugLoad(force){ if(force||Date.now()-S.sugAt>=20000) sugRead.load(); }
+const sugRead=freshRead(()=>jget('/suggest'),r=>{ S.sugAt=Date.now(); if(!r) return; S.sugBusy=!!r.busy; S.sugWhy=r.last&&r.last.fail||''; const sm=x=>({id:x.id,kind:x.kind||'',source:x.source||'',title:x.title||'',why:x.why||'',apply:x.apply||'',p:x.topic||'',url:x.url||''}); S.sugs=(r.new||[]).map(sm); S.sugHid=(r.hidden||[]).map(sm); kick() });
+function autoLoad(force){ const gap=(S.addons||[]).some(a=>a.busy)?2000:20000;   // 도는 것이 있으면 끝난 것을 곧 알게
+  if(force||Date.now()-S.autoAt>=gap) autoRead.load(); }
+const autoRead=freshRead(()=>Promise.all([jget('/addons').catch(()=>null),jget('/signals').catch(()=>null)]),r=>{ S.autoAt=Date.now(); if(r[0]&&Array.isArray(r[0].addons)) S.addons=r[0].addons; if(r[1]&&Array.isArray(r[1].sources)){ S.signals=r[1].sources; S.sigX=r[1]; } kick() });
+const READS=[[/^\/(memos|suggest)\b/,memoRead],[/^\/suggest\b/,sugRead],[/^\/(addons|signals)\b/,autoRead]];
+{ const send=post; post=function(path){ const sent=send.apply(this,arguments); for(const [mine,read] of READS) if(mine.test(path)) read.during(sent); return sent; }; }
 function schedList(){ let L=[]; try{ L=(window.__plopState&&window.__plopState.schedule)||D.schedule||[] }catch(e){} return Array.isArray(L)?L:[]; }
 const evDay=day=>{ const d=/^\d{4}-(\d\d)-(\d\d)$/.exec(day||''); return d?`${+d[1]}월 ${+d[2]}일`:'' };
 function autos(){ return {
@@ -10676,7 +10679,7 @@ function memoHTML(m){ if(S.memoSeg==='past') S.memoSeg='applied'; const {items,o
     else if(msg==='folded'&&!q) bar=(S.clrAsk?`<div class="mfbar ask"><span>보관한 메모 ${items.length}개를 지울까요? 최근 삭제된 항목에 30일 동안 있어요.</span><button class="btn w sm" data-act="mclr" data-v="no">취소</button><button class="btn k sm" data-act="mclr" data-v="ok">지우기</button></div>`:`<div class="mfbar"><span>보관한 메모는 plop 이 다시 꺼내지 않아요.</span><button class="lnk" data-act="mclr" data-v="ask">모두 지우기</button></div>`); }
   const oc=out&&msg==='kept'?`<button class="out${sel&&sel.id===out.id?' cur':''}" data-act="pick" data-v="memo:${out.id}"><span class="oh"><i class="m-full"></i>plop 의 제안</span><b class="ot">${esc(out.title)}</b><span class="oa">${esc(out.ask)}</span></button>`:'';
   return `<div class="pg memo"><div class="bd">${head}<div class="lpad">${oc}${bar}<div class="rows">${list}</div></div></div></div>`; }
-function memoOneHTML(id,m){ const x=memoBy(id); if(!x) return `<div class="pg">${DH('메모','',null,true)}<div class="bd">${empty('고른 메모가 없어요')}</div></div>`;
+function memoOneHTML(id,m){ const x=memoBy(id); if(!x) return `<div class="pg">${DH('메모','',null,!m.deep)}<div class="bd">${empty('고른 메모가 없어요')}</div></div>`;
   if(S.memoEdit===x.id) return memoEditHTML(x,m);
   const rm=x.state!=='applied'&&x.remind?x.remind:null;
   const pick=memoPick(x).filter(p=>!(rm&&p[0]==='remind'));   // 822 적용하기 = 누가 할지 고르기 (몸으로 하는 걸음이면 알려 주기 하나). 알림을 걸어 둔 메모엔 알려 주기를 또 그리지 않는다
@@ -10710,10 +10713,10 @@ function memoEditSave(id){ const x=memoBy(id); if(!x) return; const t=String(ED[
   const done=()=>{ S.memoEdit=null; delete ED['met:'+id]; delete ED['meb:'+id]; };
   if(!Object.keys(body).length){ done(); render(false); return; }
   post('/memos/'+id+'/edit',body,15000).then(r=>{ if(r&&r.ok===false){ wToast(r.why||'고치지 못했어요'); return; } done(); if(body.title) x.title=body.title; if('text' in body) x.say=body.text; render(false); wToast('고쳤어요'); memoLoad(true); },()=>wToast('고치지 못했어요. 잠시 뒤에 다시 해 주세요')); }
-function sugOneHTML(id,m){ const x=S.sugs.find(s=>s.id===id); if(!x) return `<div class="pg">${DH('','',null,true)}<div class="bd"></div></div>`;
+function sugOneHTML(id,m){ const x=S.sugs.find(s=>s.id===id); if(!x) return `<div class="pg">${DH('','',null,!m.deep)}<div class="bd"></div></div>`;
   const main=`<div class="meta"><span>${esc(x.kind)}${x.source?' · '+esc(x.source):''}</span><span class="sp"></span>${x.url?`<button data-act="url" data-v="${esc(x.url)}">원본</button>`:''}</div><h2 class="dt">${esc(x.title)}</h2><p class="lab">plop 이 찾은 까닭</p><p class="gist">${esc(x.why)}</p>${kv([['쓸 곳',esc(x.p)],['해 본다면',esc(x.apply)]])}`;
   const choices=`<div class="memo-choices"><button class="btn w" data-act="sug" data-a="hide" data-id="${x.id}">관심 없음</button><button class="btn k" data-act="sug" data-a="keep" data-id="${x.id}">담기</button></div>`;
-  return `<div class="pg mm">${DH('plop 이 찾아 온 것','',null,true)}<div class="bd">${body2(m,main+choices,`<p class="lab">고르면</p><ul class="plain"><li><b>담기</b><span>메모로 들어와요. plop 이 곱씹다 때가 되면 꺼내 물어요.</span></li><li><b>관심 없음</b><span>비슷한 건 덜 찾아와요. 바로 되돌릴 수 있어요.</span></li></ul>`)}</div></div>`; }
+  return `<div class="pg mm">${DH('plop 이 찾아 온 것','',null,!m.deep)}<div class="bd">${body2(m,main+choices,`<p class="lab">고르면</p><ul class="plain"><li><b>담기</b><span>메모로 들어와요. plop 이 곱씹다 때가 되면 꺼내 물어요.</span></li><li><b>관심 없음</b><span>비슷한 건 덜 찾아와요. 바로 되돌릴 수 있어요.</span></li></ul>`)}</div></div>`; }
 
 /* ---------- 줄 · 결과 ---------- */
 const STW={d:'done',r:'run',w:'wait'};
@@ -10727,11 +10730,15 @@ function threadHTML(id,m){ const [p,t]=findT(id); if(!t) return `<div class="pg"
   return `<div class="pg th-pg">${DH(PN(p.n),t.t,'<button type="button" hidden class="thread-latest" title="최신 메시지로 이동" aria-label="최신 메시지로 이동"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="8.5"/><path d="M10 5.8v8.4m-3.7-3.7 3.7 3.7 3.7-3.7"/></svg><span>최신</span></button>'+inspB(m)+moreB(t.id,'thread')+(m.controls||''),!m.deep).replace('</small>',lvTag(t.id)+'</small>')}<div class="bd th-bd">${body2(m,msgs,side,true)}</div>${foot(comp(`${p.n===LOOSE?'':PN(p.n)+' · '}답장`,'th:'+id))}</div>`; }
 /* room-1217 프로젝트 대화방: 여기에 말하면 plop 이 그 프로젝트 안에서 줄을 열거나 이어 맡기고, 끝남과 내 차례가 여기로 돌아온다.
    자료는 서버 GET /project/P/room 한 장(있는 기록을 모은 것). 시작·단계 소식은 작은 회색 줄로 보인다. 줄은 오른쪽에서 밀려오는 장으로 연다. */
-const RMD={data:{},at:{},busy:{}};
+const RMD={data:{},at:{},busy:{},later:{}};
 const RM_SLIDE=430;
 function rmBottom(all){ requestAnimationFrame(()=>{ for(const b of $$('#mn .pane:not([data-gone]) .rm-pg .bd')) if(all||b.scrollHeight-b.scrollTop-b.clientHeight<180) b.scrollTop=b.scrollHeight; }); }
 function roomLoad(n,force){
-  if(RMD.busy[n]||(!force&&Date.now()-(RMD.at[n]||0)<6000)) return;
+  const soon=6000-(Date.now()-(RMD.at[n]||0));
+  if(RMD.busy[n]||(!force&&soon>0)){   // 건너뛴 사이에 끝난 일이 "시작했어요" 로 남지 않게 때가 되면 한 번 더 읽는다
+    RMD.later[n]??=setTimeout(()=>{ delete RMD.later[n]; if(S.on&&S.page==='projects'&&S.sel.projects==='room:'+n) roomLoad(n); },Math.max(soon,1000));
+    return;
+  }
   RMD.busy[n]=1;
   jget('/project/'+encodeURIComponent(n)+'/room?limit=80').then(r=>{
     const was=RMD.data[n]; RMD.at[n]=Date.now();
@@ -10846,7 +10853,7 @@ function thumb(x){ const k=x.k; if(x.thumb) return `<span class="thm img"><img s
 function pvBig(x){ const k=x.k; if(x.thumb) return `<img src="${esc(x.thumb)}" alt="">`; return k==='sound'?`<span class="wave">${Array.from({length:40},(_,i)=>`<i style="height:${16+Math.round(Math.abs(Math.sin(i*1.7))*56)}%"></i>`).join('')}</span>`:k==='font'?'<span class="glyph">가나다</span>':k==='app'?'<span class="phone"><i></i></span>':k==='sian'?'<span class="sgrid"><i></i><i></i><i></i><i></i></span>':'<span class="lines"><i></i><i></i><i></i><i></i></span>'; }
 function madeHTML(m){ if(!MSEG[S.madeSeg]) S.madeSeg='all'; const A=made().filter(inMPj); if(!(new Set(A.map(mkind)).size>1&&A.length>8)) S.madeSeg='all'; const L=A.filter(inMSeg), sel=selOf('made');
   return `<div class="pg made"><div class="bd">${LH((S.madePj?esc(PN(S.madePj))+' · ':'')+'만든 것','',srchB())}${new Set(A.map(mkind)).size>1&&A.length>8?tabs('mdseg',S.madeSeg,Object.entries(MSEG).map(([k,v])=>[k,v,A.filter(x=>k==='all'||mkind(x)===k).length||'']),'만든 것 칸'):''}<div class="lpad"><div class="rows">${L.map(o=>`<button class="row th${sel&&String(sel.id)===String(o.id)?' cur':''}" data-act="pick" data-v="made:${o.id}">${thumb(o)}<span class="tx"><span class="tt">${esc(o.t)}</span><span class="lt">${esc([o.kl,o.p,o.d].filter(Boolean).join(' · '))}</span></span></button>`).join('')||empty('파일로 남은 결과가 아직 없어요<br>그림·글·화면을 만든 일이 끝나면 여기에 모여요')}</div></div></div>${dockFoot()}</div>`; }
-function madeOneHTML(id,m){ const x=made().find(o=>String(o.id)===String(id)); if(!x&&String(id)==='') return '<div class="pg"></div>'; if(!x) return `<div class="pg">${DH('만든 것','',null,true)}<div class="bd">${empty('고른 것이 없어요')}</div></div>`;
+function madeOneHTML(id,m){ const x=made().find(o=>String(o.id)===String(id)); if(!x&&String(id)==='') return '<div class="pg"></div>'; if(!x) return `<div class="pg">${DH('만든 것','',null,!m.deep)}<div class="bd">${empty('고른 것이 없어요')}</div></div>`;
   const main=`<div class="pvb k-${x.k}${x.thumb?' img':''}" data-act="dopen" data-id="${x.id}" role="button" tabindex="0" aria-label="결과 열기">${pvBig(x)}</div><p class="crumb2">${esc([x.kl,PN(x.p)].filter(Boolean).join(' · '))}</p><h2 class="dt">${esc(x.t)}</h2>${x.x?`<p class="gist">${esc(x.x)}</p>`:''}`;
   const [mT,mB]=place(m,`<button class="btn k" data-act="dopen" data-id="${x.id}">결과 보기</button>`);
   return `<div class="pg md1">${DH('만든 것','',mT,!m.deep)}<div class="bd">${body2(m,main,`<p class="lab">이 결과</p>${kv([['프로젝트',esc(PN(x.p))],['만든 날',esc(x.d)],['종류',esc(x.kl)]])}`)}</div>${foot('',mB)}</div>`; }
@@ -10882,7 +10889,7 @@ function memAutoHTML(m){ const M=s3M&&s3M.id?s3M:null;
   const L=s3ML||[], P=L.filter(x=>x.kind==='project'), ME=L.find(x=>x.kind==='me')||{};
   const r=(id,t,n)=>`<button class="row ar" data-act="memopen" data-v="${esc(id)}"><span class="tx"><span class="tt">${esc(t)}</span></span><span class="src">${+n?`<span class="memn">${esc(n+'줄')}</span>`:''}${ic('chev')}</span></button>`;
   const main=`<p class="crumb2">내 기능</p><h2 class="dt">나를 기억하기</h2><div class="rows memrows">${r('me','나',ME.n)}</div>${P.length?sl('프로젝트 기억')+`<div class="rows memrows">${P.map(x=>r(x.id,s3Name(x.title||''),x.n)).join('')}</div>`:s3ML===undefined?'<p class="quiet">불러오는 중이에요</p>':''}`;
-  return `<div class="pg au1 memp">${DH('','','',true)}<div class="bd"><div class="dw one"><div class="dm">${main}</div></div></div></div>`; }
+  return `<div class="pg au1 memp">${DH('','','',!m.deep)}<div class="bd"><div class="dw one"><div class="dm">${main}</div></div></div></div>`; }
 function goMem(){ S.autoSeg='addon'; S.sel.auto='auto:addon:__mem'; s3M=null; s3ML=null; go('auto'); }
 
 /* ---------- 프로젝트 ---------- */
@@ -10890,7 +10897,7 @@ function goMem(){ S.autoSeg='addon'; S.sel.auto='auto:addon:__mem'; s3M=null; s3
 
 /* ---------- 내 차례 ---------- */
 // piece inbox-view.js
-function askOneHTML(id,m){ const a=looseAsks().find(x=>String(x.id)===String(id)); if(!a) return `<div class="pg">${DH('확인','',null,true)}<div class="bd">${empty('이미 답한 확인이에요')}</div></div>`;
+function askOneHTML(id,m){ const a=looseAsks().find(x=>String(x.id)===String(id)); if(!a) return `<div class="pg">${DH('확인','',null,!m.deep)}<div class="bd">${empty('이미 답한 확인이에요')}</div></div>`;
   const origin=a.from||a.agent, source=origin&&(a.title===origin||a.title?.includes("'"+origin+"'"))?'':origin;
   const main=`${source&&source!=='확인'?`<p class="crumb2">${esc(source)}</p>`:''}<h2 class="dt">${esc(a.title||'확인')}</h2>${a.say&&a.say!==a.title?`<p class="gist">${esc(a.say)}</p>`:''}${kv([['하려는 일',esc(a.what||'')],['까닭',esc(a.why||'')]])}`;
   const [tA,bA]=place(m,a.mac?'':knum(askBtns(a)));
@@ -11024,12 +11031,24 @@ function sync(list){
   }
 }
 /* 다시 그려도 쓰던 칸의 글과 커서를 잃지 않는다(답이 흘러드는 사이에 쓰고 있을 수 있다) */
-function keepFocus(n){ const a=SR.activeElement; if(!a||!n.contains(a)||!a.dataset||!(a.dataset.in||a.dataset.ed)) return null; return {k:a.dataset.in||a.dataset.ed,at:a.dataset.in?'in':'ed',v:a.value,s:a.selectionStart,e:a.selectionEnd}; }
-function giveFocus(n,o){ $$('[data-in]',n).forEach(i=>{ const v=DRAFT[i.dataset.in]; if(v&&!i.value) i.value=v; }); if(!o) return; const i=n.querySelector(`[data-${o.at||'in'}="${CSS.escape(o.k)}"]`); if(!i) return; i.value=o.v; i.focus({preventScroll:true}); try{ i.setSelectionRange(o.s,o.e) }catch(e){} }
+/* 쓰는 칸의 단추(권한, 폴더, 첨부)에 있던 초점도 새로 그린 같은 단추에 돌려준다. 잃으면 그 단추들이 접혀 사라진다 */
+const compTools=box=>[...box.querySelectorAll(':scope > button:not(.snd)')];
+/* 폴더와 권한 단추는 칸이 펼쳐지기 전에는 초점을 받지 못한다. 늘 보이는 첫 단추로 먼저 펼친다 */
+let toolBack=null;   // 아직 돌려주지 못한 단추. 그 사이 또 그려도 잊지 않는다
+function toolFocus(tools,at){
+  const back=toolBack=at?{at}:null, waiting=()=>toolBack===back&&SR.activeElement===tools[0];
+  const give=left=>{ if(waiting()) tools[at]?.focus({preventScroll:true}); if(waiting()&&left) setTimeout(give,40,left-1); else if(toolBack===back) toolBack=null; };
+  tools[0].focus({preventScroll:true});
+  if(at) setTimeout(give,40,10);
+}
+function keepFocus(n){ const a=SR.activeElement; if(!a||!n.contains(a)) return null; const box=a.closest('.comp'), own=a.dataset.in||a.dataset.ed, at=own||!box?-1:compTools(box).indexOf(a), tool=!at&&toolBack?toolBack.at:at; if(!own&&tool<0) return null; const i=own?a:box.querySelector('[data-in]'); return {k:i.dataset.in||i.dataset.ed,at:i.dataset.in?'in':'ed',v:i.value,s:i.selectionStart,e:i.selectionEnd,tool}; }
+function giveFocus(n,o){ $$('[data-in]',n).forEach(i=>{ const v=DRAFT[i.dataset.in]; if(v&&!i.value) i.value=v; }); if(!o) return; const i=n.querySelector(`[data-${o.at||'in'}="${CSS.escape(o.k)}"]`); if(!i) return; i.value=o.v; if(o.tool>=0) return toolFocus(compTools(i.closest('.comp')),o.tool); i.focus({preventScroll:true}); try{ i.setSelectionRange(o.s,o.e) }catch(e){} }
 let inboxComposition=null;
 const DRAFT={};
 let booted=false;
-function renderMain(){ const mn=$('#mn'); if(!mn||!S.on) return; memKeep(); const W=$('.app').classList.contains('desk-zoom')?$('.app').clientWidth-(narOn()||S.drHide?0:$('.dr').offsetWidth):mn.clientWidth, H=mn.clientHeight; if(!W) return; sync(specs(W,H)); wbView.paint(); inboxDecorate(); booted=true; afterSync(W); restoreFocus(); try{ tabsRoom() }catch(_){} }
+/* 펼쳐 둔 목록(popover)은 화면을 다시 그려도 펼친 채로 둔다 */
+const openList=()=>'popover' in HTMLElement.prototype&&$('#mn .pane:not([data-gone]) [popover]:popover-open')?.id;
+function renderMain(){ const mn=$('#mn'); if(!mn||!S.on) return; memKeep(); const list=openList(); const W=$('.app').classList.contains('desk-zoom')?$('.app').clientWidth-(narOn()||S.drHide?0:$('.dr').offsetWidth):mn.clientWidth, H=mn.clientHeight; if(!W) return; sync(specs(W,H)); wbView.paint(); inboxDecorate(); booted=true; afterSync(W); if(list&&!openList()) $('#mn .pane:not([data-gone]) #'+list)?.showPopover(); restoreFocus(); try{ tabsRoom() }catch(_){} }
 function render(anim){ if(!S.on) return; renderDrawer(anim); renderMain(); geom(); }
 
 /* ---------- 옛 화면 잇기 ---------- */
@@ -11432,6 +11451,7 @@ const superBar=()=>PR.d&&(PR.d.level==='super')?`<div class="supbar"><span>${SUP
 /* ---------- 알림 글 ---------- */
 try{ const _toast=toast; toast=function(t){ if(S&&S.on&&typeof t==='string'){ try{ const L=D.limit; if(L&&L.short&&L.text&&t===String(L.text).slice(0,90)) t=String(L.short); }catch(_){} if(t==='적어도 하나는 있어야 해요') t='역할마다 AI 가 하나는 있어야 해요'; arguments[0]=s3Tx(t); } try{ if(S&&S.on){ const st=SR.getElementById('toast'); if(st) st.classList.remove('on'); } }catch(_){} return _toast.apply(this,arguments); }; }catch(e){}
 /* 알림 줄은 하나씩(앱 914 와 같게): 떠 있는 것이 빠진 뒤 다음 것. 손이 필요한 것(단추 있는 것)이 떠 있으면 단추 없는 새 알림은 그 뒤로, 기다리는 것 중엔 단추 있는 것 먼저 */
+let noteUp=()=>!!$('#toast.on');
 let tT=0, tQ=[], tCur=null, tSw=0; function wToast(t,act,fn,ms){ const el=$('#toast'); if(!el) return; const it={t,act,fn,ms};
   const on=el.classList.contains('on')&&tCur;
   if(on&&tCur.act&&!act&&!tCur.hint){ tQ.push(it); return; }   // 넌지시 알려 주는 것은 방금 누른 것의 대답에 자리를 내준다
@@ -12201,7 +12221,7 @@ function awRows(){ awLoad(); const r=[]; if(AW.st&&AW.st.available!==false) r.pu
   return r; }
 /* 첫 일이 끝나면 물방울 말풍선 한 번(명세 4절): "아이폰에서도 이어 볼 수 있어요" + 잇기. 아이폰 잇기를 이미 했으면 없음 */
 function frPhoneSay(){ try{ if(frApp()||!S.on||localStorage.getItem('plopFrPhoneSaid')) return; const T=D.firstrun&&Array.isArray(D.firstrun.todo)?D.firstrun.todo:[]; const ph=T.find(x=>x.id==='phone'); if(!ph||ph.done||!firstDoneId()) return;
-  if(S.page!=='plop'||S.stack.length||OFF.on) return; let bz=false; try{ bz=!!busy }catch(_){} if(bz||document.querySelector('#toast.on')) return;   // 방금 뜬 알림을 덮지 않고, 걷힌 뒤에
+  if(S.page!=='plop'||S.stack.length||OFF.on) return; let bz=false; try{ bz=!!busy }catch(_){} if(bz||noteUp()) return;   // 방금 뜬 알림을 덮지 않고, 걷힌 뒤에
   localStorage.setItem('plopFrPhoneSaid','1'); toast('아이폰에서도 이어 볼 수 있어요','잇기',()=>frTodoGo('phone'),9000); if(tCur) tCur.hint=true; }catch(_){} }
 // piece offline.js
 setInterval(()=>{ try{ offTick(); frPhoneSay(); }catch(_){} },1000);

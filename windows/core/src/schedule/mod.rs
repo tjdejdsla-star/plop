@@ -66,7 +66,9 @@ pub fn plan(app: &A, what: &str, when: &str) -> Option<String> {
 /// 다른 곳에서 돌던 되풀이를 옮겨 적는다. 원래 것과 겹쳐 돌지 않게 멈춘 채로(row.rs from_outside). 못 적으면 거짓.
 pub fn bring(s: &Store, text: &str, at: &str) -> bool {
     let from = row::From { src: "import", ..Default::default() };
-    when::read(&line::phrase(at), now()).is_some_and(|w| row::add(s, &line::with_when(text, w), from).is_ok())
+    let told = line::remind_text(text);
+    let kind = if told.is_some() { row::REMIND } else { row::RUN };
+    line::with_when(s, at, told.as_deref().unwrap_or(text), kind, now()).is_some_and(|new| row::add(s, &new, from).is_ok())
 }
 
 /// 때로 읽히는 말인가.

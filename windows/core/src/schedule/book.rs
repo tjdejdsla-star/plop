@@ -62,21 +62,16 @@ pub fn book(app: &A, text: &str, said: &str, from: From) -> Option<String> {
 
 /// "매일 오전 8시 | 날씨 알려 줘"의 두 칸.
 fn split(s: &Store, at: &str, what: &str, now: f64) -> Option<New> {
-    let (bare, mut more) = extras(s, &phrase(at), now);
-    let when = when::read(&bare, now)?;
-    if !when.rule.repeats() {
-        more = line::Extras::default(); // 한 번짜리에 '언제까지·몇 번'은 뜻이 없다
+    match find(&TELL, what) {
+        Some(c) => line::with_when(s, at, &c[1], REMIND, now),
+        None => line::with_when(s, at, what, RUN, now),
     }
-    let (_, inner) = extras(s, what, now);
-    let tell = find(&TELL, what).map(|c| c[1].to_string());
-    let kind = if tell.is_some() { REMIND } else { RUN };
-    Some(New { more: more.more, quiet: inner.quiet, checks: inner.checks, project: inner.project, ..New::of(tell.as_deref().unwrap_or(what), when, kind) })
 }
 
 /// "3번 | …"의 뒤쪽: 두 칸이면 때와 할 일, 한 칸이면 어느 쪽인지 읽어 가른다.
 fn change_line(s: &Store, b: &Booked, cells: &str, now: f64) -> Result<Booked, String> {
     let (at, what) = match cells.split_once('|') {
-        None => one_cell(b, cells.trim(), now),
+        None => one_cell(s, b, cells.trim(), now),
         Some((at, what)) if has(&SAME, at.trim()) => (String::new(), what.trim().to_string()),
         Some((at, what)) => (at.trim().to_string(), what.trim().to_string()),
     };
@@ -89,7 +84,7 @@ fn change_line(s: &Store, b: &Booked, cells: &str, now: f64) -> Result<Booked, S
 }
 
 /// "매일 오전 7시"면 때, "부산 날씨 알려 줘"면 할 일, "매일 오전 7시 부산 날씨 알려 줘"면 둘 다 → (때, 할 일).
-fn one_cell(b: &Booked, cell: &str, now: f64) -> (String, String) {
+fn one_cell(s: &Store, b: &Booked, cell: &str, now: f64) -> (String, String) {
     let at = phrase(cell);
     let (time, text) = (|| (at.clone(), String::new()), || (String::new(), cell.to_string()));
     if has(&TELL, cell) {
@@ -98,7 +93,7 @@ fn one_cell(b: &Booked, cell: &str, now: f64) -> (String, String) {
     if b.event().is_some() {
         return if event::read(&at, now).is_some() || asks_time(cell) { time() } else { text() };
     }
-    if when::read(&at, now).is_some() {
+    if line::read_when(s, cell, now).is_some() {
         return time();
     }
     if let Some(rest) = when::find(&at, now).map(|f| f.rest).filter(|r| *r != at && actionable(r)) {
@@ -119,16 +114,36 @@ pub fn change(s: &Store, b: &Booked, c: Change, now: f64) -> Result<Booked, Stri
         return change_event(s, b, e, c, now);
     }
     if !c.at.is_empty() {
-        let mut when = when::read(&phrase(c.at), now).ok_or("언제인지(when) 알아듣지 못했어요.")?;
+        let (mut when, end) = line::read_when(s, c.at, now).ok_or("언제인지(when) 알아듣지 못했어요.")?;
         keep_place(&b.rule, &mut when, now);
         row::set_when(s, b.id, &when, &say::when(&when.rule, when.next, now));
+        let max_runs = end.max_runs.map(|n| n + b.runs); // 지금까지 한 것 말고 앞으로 몇 번
+        let more = row::More { max_runs: max_runs.or(b.more.max_runs), until: end.until.or(b.more.until), ..b.more.clone() };
+        if more != b.more {
+            row::set_more(s, b.id, &more);
+        }
     }
     let kind = c.kind.filter(|_| b.kind != DAILY).unwrap_or(&b.kind);
     let text = if c.text.chars().count() >= 2 && b.kind != DAILY { c.text } else { &b.text };
     if text != b.text || kind != b.kind {
         row::set_text(s, b.id, text, kind);
+        follow_words(s, b, text, now);
     }
     row::one(s, b.id).ok_or_else(|| "그 예약은 없어요.".into())
+}
+
+/// 할 일 글에 적은 '바뀌었으면·조용히·프로젝트에서'가 달라졌으면 그 칸도 바꾼다. 글과 상관없이 화면에서 정한 것은 둔다.
+fn follow_words(s: &Store, b: &Booked, text: &str, now: f64) {
+    let ((_, was), (_, will)) = (extras(s, &b.text, now), extras(s, text, now));
+    if was.quiet != will.quiet {
+        row::set_quiet(s, b.id, will.quiet);
+    }
+    if was.checks != will.checks {
+        row::set_checks(s, b.id, &will.checks);
+    }
+    if was.project != will.project {
+        row::set_project(s, b.id, will.project.as_deref());
+    }
 }
 
 /// 다른 나라 시각으로 하던 예약의 시각만 바꾸면 그 나라 시각으로 바꾼 것이다.

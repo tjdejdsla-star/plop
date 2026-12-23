@@ -41,6 +41,8 @@ use tokio::sync::watch;
 const HELLO_SECONDS: u64 = 10;
 
 pub const PIECE: Piece = Piece { name: "link", routes: routes::routes, start, stop, every: 60, tick: worry::look, ..Piece::NONE };
+/// 폰이 어느 길로 왔는지 요청에 붙이는 머리말. 폰이 스스로 붙인 것은 받지 않고(request 의 TAKE) 여기서만 단다.
+pub const WAY: &str = "x-plop-via";
 /// 폰의 설정 화면이 기기 목록이 있는지 이 이름으로 안다.
 pub const DEVICES: Piece = Piece { name: "link_devices", ..Piece::NONE };
 
@@ -262,6 +264,7 @@ impl Link {
             added: at,
             seen: at,
             via: via.into(),
+            screen: None,
             push: None,
             id,
         };
@@ -326,6 +329,37 @@ impl Link {
         self.kept().devices.lock().set_push(id, push);
     }
 
+    /// 짝지은 폰 하나. 끊은 폰이면 None.
+    pub fn device(&self, id: &str) -> Option<Device> {
+        self.kept().devices.lock().get(id).cloned()
+    }
+
+    /// 지금 이어져 있나.
+    pub fn is_here(&self, id: &str) -> bool {
+        self.lines.lock().iter().any(|l| l.device == id)
+    }
+
+    /// 그 폰이 이 컴퓨터의 화면을 볼 수 있게 할지. 모르는 번호면 false.
+    pub fn set_watch(&self, id: &str, on: bool) -> bool {
+        let mut all = self.kept().devices.lock();
+        let Some(d) = all.get(id) else { return false };
+        d.screen = Some(on);
+        all.save();
+        true
+    }
+
+    /// 짝지은 폰 하나를 지어낸다.
+    #[cfg(test)]
+    pub fn welcome(&self, id: &str, name: &str) {
+        let d = Device { id: id.into(), key: noise::b64(&noise::random::<32>()), name: name.into(), added: now() as i64, seen: now() as i64, ..Device::default() };
+        self.kept().devices.lock().list.push(d);
+    }
+
+    /// 연결 기록에 한 줄 남긴다.
+    pub fn wrote(&self, text: &str, name: &str) {
+        self.log.note(text, name);
+    }
+
     /// 알림을 받겠다고 한 폰의 번호.
     pub fn listening(&self) -> Vec<(String, Push)> {
         self.kept.get().map(|k| k.devices.lock().listening()).unwrap_or_default()
@@ -345,7 +379,7 @@ impl Link {
         let all = self.kept().devices.lock();
         let row = |d: &Device| {
             let via: Vec<&str> = live.iter().filter(|(id, _)| *id == d.id).map(|(_, v)| *v).collect();
-            json!({"id": d.id, "name": d.name, "kind": d.kind, "added": d.added, "seen": d.seen, "via": via, "push": d.push.is_some(), "screen": false})
+            json!({"id": d.id, "name": d.name, "kind": d.kind, "added": d.added, "seen": d.seen, "via": via, "push": d.push.is_some(), "screen": cfg!(target_os = "macos") && d.may_watch()})
         };
         all.list.iter().map(row).collect()
     }

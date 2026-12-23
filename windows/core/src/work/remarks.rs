@@ -38,6 +38,13 @@ pub fn add(app: &A, rq: &Rq) -> Res {
         ["kind", "path", "line", "quote", "x", "y"].iter().filter(|k| plain(&d["at"][**k])).map(|k| (k.to_string(), d["at"][*k].clone())).collect();
     let _one = s.lock(); // 번호를 정하고 붙이기를 한 번에
     let mut all = list(s, id);
+    if let Some(old) = d["id"].as_i64() {
+        let Some(n) = all.iter_mut().find(|n| n["id"] == old && n["state"] == "open") else { return bad(409, "이미 보낸 메모예요.") };
+        n["say"] = json!(say);
+        let note = n.clone();
+        save(s, id, &all);
+        return Ok(json!({"ok": true, "note": note, "notes": all}).into());
+    }
     let next = all.iter().map(|n| int(&n["id"])).max().unwrap_or(0) + 1;
     let note = json!({"id": next, "at": at, "say": say, "state": "open", "made": now()});
     all.push(note.clone());
@@ -45,9 +52,17 @@ pub fn add(app: &A, rq: &Rq) -> Res {
     Ok(json!({"ok": true, "note": note, "notes": all}).into())
 }
 
+/// DELETE /jobs/N/notes: 모두, ?id=n 이면 그 메모 하나.
 pub fn clear(app: &A, rq: &Rq) -> Res {
-    save(&app.store, find(app, rq)?.i("id"), &[]);
-    Ok(json!({"ok": true, "notes": []}).into())
+    let (s, id) = (&app.store, find(app, rq)?.i("id"));
+    let _one = s.lock();
+    let mut left = vec![];
+    if let Some(one) = rq.q("id").and_then(|n| n.parse::<i64>().ok()) {
+        left = list(s, id);
+        left.retain(|n| n["id"] != one);
+    }
+    save(s, id, &left);
+    Ok(json!({"ok": true, "notes": left}).into())
 }
 
 /// 아직 보내지 않은 메모를 모아 같은 일에 이어 시킨다.

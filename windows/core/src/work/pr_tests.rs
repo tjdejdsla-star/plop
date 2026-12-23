@@ -24,18 +24,19 @@ case "$1 $2" in
   "run list") echo '[{"databaseId": 5, "conclusion": "failure"}]' ;;
   "run view") printf 'test\tstep\texpected 14 prices, got 13\n' ;;
   "run rerun") exit 0 ;;
+  "api graphql") echo '{"data": {"revertPullRequest": {"revertPullRequest": {"number": 13, "url": "https://github.com/kim/app/pull/13"}}}}' ;;
   *) exit 1 ;;
 esac
 "#;
-const VIEW: &str = r#"{"number": 12, "url": "https://github.com/kim/app/pull/12", "state": "OPEN", "mergeable": "MERGEABLE", "latestReviews": [], "statusCheckRollup": [{"conclusion": "SUCCESS"}]}"#;
+pub const VIEW: &str = r#"{"number": 12, "url": "https://github.com/kim/app/pull/12", "state": "OPEN", "mergeable": "MERGEABLE", "latestReviews": [], "statusCheckRollup": [{"conclusion": "SUCCESS"}]}"#;
 
 /// GitHub 에 있는 척하는 저장소. 받는 주소만 이 컴퓨터 안의 빈 저장소다.
-struct Hub {
-    at: PathBuf,
+pub struct Hub {
+    pub at: PathBuf,
 }
 
 impl Hub {
-    fn new(d: &Desk, home: &Home) -> Hub {
+    pub fn new(d: &Desk, home: &Home) -> Hub {
         let at = conf::data().join("hub");
         fs::create_dir_all(&at).unwrap();
         let hub = Hub { at };
@@ -51,7 +52,7 @@ impl Hub {
         hub
     }
 
-    fn said(&self) -> String {
+    pub fn said(&self) -> String {
         fs::read_to_string(self.at.join("gh.log")).unwrap_or_default()
     }
 
@@ -61,7 +62,7 @@ impl Hub {
 }
 
 /// 한 줄을 고쳐 끝난 일 하나.
-fn finished(d: &Desk, home: &Home) -> i64 {
+pub fn finished(d: &Desk, home: &Home) -> i64 {
     d.fakes.add("claude", |req, _, _| {
         if req.cwd.join("README.md").is_file() {
             edit(&req.cwd, "README.md", "끝\n", "한 줄 더\n끝\n");

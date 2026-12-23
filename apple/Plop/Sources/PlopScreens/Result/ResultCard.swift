@@ -160,7 +160,7 @@ nonisolated extension Show.Kind {
 }
 
 /// 결과 아래의 한 줄: 원본에 들어갔는지, 건너뛴 일, PR. 단추가 하나면 같은 줄에, 둘이면 아래에.
-private struct LineRow: View {
+struct LineRow: View {
     let line: Finish.Line
     let job: Int
     let thread: Int?

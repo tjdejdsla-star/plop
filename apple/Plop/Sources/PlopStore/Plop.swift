@@ -22,6 +22,8 @@ import PlopData
     var replies: [String: Int] = [:]
     /// 스레드를 정하지 않고 보냈다가 안 된 말과 그 까닭(`Line.id` 로).
     public internal(set) var refused: [String: String] = [:]
+    /// 다른 컴퓨터가 받은 말과 그 컴퓨터의 이름(`Line.id` 로). 답도 스레드도 그쪽에 생긴다.
+    public internal(set) var handed: [String: String] = [:]
     /// 어느 스레드가 될지 아직 모르는 말들. 본체의 말 번호로 그 줄의 `Line.id`.
     @ObservationIgnored var landing: [Int: String] = [:]
 
@@ -83,7 +85,7 @@ import PlopData
         outbox = Outbox(Box(file: folder?.appending(path: "unsent.json")))
         home = Home()
         work = Work(wire, nudges)
-        threads = Threads(wire, nudges)
+        threads = Threads(wire, nudges, Keep(folder?.appending(path: "threads")))
         memos = Memos(wire, nudges)
         projects = Projects(wire, nudges)
         auto = Auto(wire, nudges)
@@ -92,7 +94,7 @@ import PlopData
         search = Search(wire, Search.Lists(
             threads: { lists.0.value ?? [] }, projects: { lists.1.value ?? [] }, memos: { lists.2.value?.items ?? [] }))
         files = Files(wire, nudges)
-        media = Loader(transport)
+        media = Loader(transport, keeping: folder?.appending(path: "drawn"))
         live = Live(transport, from: raw, save: { cache.save(state: $0) }) { [weak self] in self?.hear($0) }
         draw()
     }
@@ -130,6 +132,7 @@ import PlopData
         if reach == .live { reach = .joining }
         isTold = false
         cache.flush()
+        threads.keep.flush()
         await wire.transport.sleep()
         if isShown { wake() }
     }
@@ -141,7 +144,9 @@ import PlopData
         await wire.transport.sleep()
         live = nil
         cache.erase()
+        threads.keep.erase()
         outbox.erase()
+        media.drawn.erase()
     }
 
     // MARK: 소식

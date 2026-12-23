@@ -3,6 +3,9 @@ import PlopStore
 import UserNotifications
 import WidgetKit
 
+/// 위젯과 실시간 현황이 보는 한눈. Mac 의 메뉴 막대가 보는 것(PlopStore)과 이름이 같아 여기서 정해 둔다.
+typealias Glance = PlopGlance.Glance
+
 /// 앱이 아는 지금을 앱 밖에 전한다: 위젯의 쪽지, 아이콘의 수, 실시간 현황.
 final class Telling {
     private let computers: Computers

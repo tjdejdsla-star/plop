@@ -2,14 +2,14 @@ import PlopDesign
 import SwiftUI
 
 /// 첫 실행과 잇기의 한 장면: 가운데에 그림과 말, 아래 손 닿는 곳에 단추. 글이 커지면 가운데가 구른다.
-struct StartScene<Mark: View, Middle: View, Acts: View>: View {
+public struct StartScene<Mark: View, Middle: View, Acts: View>: View {
     private let title: String
     private let sub: String?
     private let mark: Mark
     private let middle: Middle
     private let acts: Acts
 
-    init(
+    public init(
         _ title: String, sub: String? = nil, @ViewBuilder mark: () -> Mark,
         @ViewBuilder middle: () -> Middle = { EmptyView() }, @ViewBuilder acts: () -> Acts
     ) {
@@ -20,7 +20,7 @@ struct StartScene<Mark: View, Middle: View, Acts: View>: View {
         self.acts = acts()
     }
 
-    var body: some View {
+    public var body: some View {
         GeometryReader { room in
             ScrollView {
                 VStack(spacing: Space.wide) {
@@ -64,16 +64,16 @@ struct Halves<Content: View>: View {
 }
 
 /// 장면 가운데의 그림.
-struct StartMark: View {
-    let icon: Icon
-    var turn = false
+public struct StartMark: View {
+    private let icon: Icon
+    private let turn: Bool
 
-    init(_ icon: Icon, turn: Bool = false) {
+    public init(_ icon: Icon, turn: Bool = false) {
         self.icon = icon
         self.turn = turn
     }
 
-    var body: some View {
+    public var body: some View {
         Glyph(icon, 34, .light)
             .foregroundStyle(turn ? Tone.turnInk : Tone.strong)
             .frame(width: 92, height: 92)

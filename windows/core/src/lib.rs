@@ -37,6 +37,8 @@ pub mod keybox;
 pub mod limitwatch;
 pub mod link;
 pub mod logs;
+#[cfg(target_os = "macos")]
+pub mod macview;
 pub mod memo;
 pub mod memory;
 pub mod messages;
@@ -67,6 +69,7 @@ pub mod ship;
 pub mod signals;
 pub mod site;
 pub mod state;
+pub mod storage;
 pub mod store;
 pub mod suggest;
 pub mod talk;

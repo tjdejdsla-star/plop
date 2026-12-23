@@ -68,8 +68,9 @@ struct PanelRow: View {
         Row(title, sub: sub, note: note, opens: opens, action: action) {
             if let icon { RowIcon(icon) }
         } tail: {
-            if chosen { Glyph(.check, 12, .semibold).foregroundStyle(Tone.strong).accessibilityLabel(say("고름")) }
+            if chosen { Glyph(.check, 12, .semibold).foregroundStyle(Tone.strong) }
         }
+        .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }
 

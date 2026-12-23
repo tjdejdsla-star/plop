@@ -178,7 +178,7 @@ jobs:
           $setup = Get-Item installer\plop-*-setup.exe
           .\installer\check.ps1 -Setup $setup -Version ($setup.Name -replace '^plop-|-setup\.exe$') -Out "$env:RUNNER_TEMP\check"
       - name: Show the pictures in the log too
-        if: always() && matrix.round == 1
+        if: always() && (matrix.round == 1 || failure())
         shell: pwsh
         run: .\installer\print.ps1 "$env:RUNNER_TEMP\check"
       - name: Keep the pictures and numbers
@@ -212,7 +212,7 @@ jobs:
         shell: pwsh
         run: .\check\run.ps1 -Setup (Get-Item installer\plop-*-setup.exe) -Round ${{ matrix.round }} -Part '${{ matrix.part }}' -Out "$env:RUNNER_TEMP\press"
       - name: Show what went wrong in the log too
-        if: failure() && matrix.round == 1
+        if: failure()
         shell: pwsh
         run: .\installer\print.ps1 "$env:RUNNER_TEMP\press\shots"
       - name: Keep what was found
@@ -256,7 +256,7 @@ jobs:
         shell: pwsh
         run: .\check\shell.ps1 -Setup (Get-Item installer\plop-*-setup.exe) -Next (Get-Item next\plop-*-setup.exe) -Round ${{ matrix.round }} -Area '${{ matrix.part.area }}' -Out "$env:RUNNER_TEMP\press"
       - name: Show the pictures in the log too
-        if: always() && matrix.round == 1
+        if: always() && (matrix.round == 1 || failure())
         shell: pwsh
         run: .\installer\print.ps1 "$env:RUNNER_TEMP\press"
       - name: Keep what was found

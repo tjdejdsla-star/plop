@@ -38,9 +38,9 @@ fn name(e: &E, model: &str) -> String {
 /// 오늘이면 시각만, 아니면 날짜까지.
 fn clock(at: f64) -> String {
     if day(at) == today() {
-        hm(at)
+        clock12(at)
     } else {
-        fmt("%-m월 %-d일 %H:%M", at)
+        format!("{} {}", fmt("%-m월 %-d일", at), clock12(at))
     }
 }
 

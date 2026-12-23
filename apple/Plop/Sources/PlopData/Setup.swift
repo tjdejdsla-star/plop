@@ -9,6 +9,8 @@ public struct Phones: Readable {
         public var seen: Date?
         public var ways: [Way]
         public var hasNotice: Bool
+        /// 지금 이것을 보고 있는 기기.
+        public var isMe: Bool
     }
 
     public enum Relay: Sendable, Hashable {
@@ -32,7 +34,7 @@ public struct Phones: Readable {
             guard let id = d["id"].text else { return nil }
             return Phone(
                 id: id, name: d["name"].line ?? say("아이폰"), seen: d["seen"].date, ways: d["via"].texts.compactMap(Phone.Way.init),
-                hasNotice: d["push"].on)
+                hasNotice: d["push"].on, isMe: d["me"].on)
         }
         if json["relay_on"].on {
             relay = json["relay_online"].on ? .on : .broken(json["relay_error"].line)

@@ -57,6 +57,7 @@ pub const PIECES: &[Piece] = &[
     crate::settings::PIECE,
     crate::proxy::PIECE,
     crate::backup::PIECE,
+    crate::storage::PIECE,
     crate::moving::PIECE,
     crate::diag::PIECE,
     crate::threads::PIECE,
@@ -92,6 +93,8 @@ pub const PIECES: &[Piece] = &[
     crate::turn::PIECE,
     crate::phone::PIECE,
     crate::term::PIECE,
+    #[cfg(target_os = "macos")]
+    crate::macview::PIECE,
     crate::command::PIECE,
     crate::ports::PIECE,
     crate::keybox::PIECE,

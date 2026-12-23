@@ -1,6 +1,8 @@
 //! 과정 보기(server/expert.py): 일 하나가 어떤 차례로 돌았고 무엇을 보고 돌리고 고쳤나. 전문가 보기와 하는 중 한 장이 쓴다.
 mod explain;
 
+pub use explain::told;
+
 use crate::prelude::*;
 use crate::store::scrub;
 use crate::work::handoff_note;
