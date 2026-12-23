@@ -76,7 +76,6 @@ mod tests {
     use plop_core::app::App;
     use plop_core::store::NewAsk;
     use std::time::{Duration, Instant};
-    use windows::Win32::Foundation::HWND;
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, COINIT_APARTMENTTHREADED, COINIT_MULTITHREADED};
     use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_APP};
 
@@ -91,7 +90,7 @@ mod tests {
             CoInitializeEx(None, COINIT_APARTMENTTHREADED).unwrap();
             windows::Win32::System::Threading::GetCurrentThreadId()
         };
-        let door = Arc::new(Door::new(HWND::default()));
+        let door = Arc::<Door>::default();
         toast::register();
         listen(&core, door.clone());
         let id = core.store.add_ask(NewAsk {

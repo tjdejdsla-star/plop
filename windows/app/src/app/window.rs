@@ -1,4 +1,5 @@
 //! 큰 창. 웹 화면 하나를 가장자리까지 채운다. 닫으면 화면은 메모리에서 내려가고 몸통만 남는다.
+use super::door::{Door, Word};
 use super::look::Look;
 use super::view::{Said, View};
 use super::win::{self, Face, Icon, Place};
@@ -8,6 +9,7 @@ use plop_core::util::{int, truthy};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
+use std::sync::Arc;
 use std::time::Instant;
 use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -23,6 +25,7 @@ const LEAST: (i32, i32) = (400, 480);
 
 pub struct Window {
     core: A,
+    door: Arc<Door>,
     me: Weak<Window>,
     hwnd: Cell<HWND>,
     view: RefCell<Option<Rc<View>>>,
@@ -34,10 +37,11 @@ pub struct Window {
 
 impl Window {
     /// 창을 열고 그 자리(key)로 간다.
-    pub fn open(core: &A, key: &str) -> windows::core::Result<Rc<Window>> {
+    pub fn open(core: &A, door: Arc<Door>, key: &str) -> windows::core::Result<Rc<Window>> {
         let look = Look::read(&core.store.get(LOOK)).unwrap_or_else(Look::system);
         let window = Rc::new_cyclic(|me| Window {
             core: core.clone(),
+            door,
             me: me.clone(),
             hwnd: Cell::default(),
             view: RefCell::default(),
@@ -266,6 +270,7 @@ impl Face for Window {
                 if let Some(v) = self.view.take() {
                     v.close();
                 }
+                self.door.send(Word::Rest);
                 done
             }
             _ => None,

@@ -18,7 +18,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub struct Shell {
     core: A,
     hwnd: Cell<HWND>,
-    door: RefCell<Option<Arc<Door>>>,
+    pub door: Arc<Door>,
     window: RefCell<Option<Rc<Window>>>,
     line: RefCell<Option<Rc<Line>>>,
     tray: Tray,
@@ -35,7 +35,7 @@ impl Shell {
         let s = Rc::new(Shell {
             core: core.clone(),
             hwnd: Cell::default(),
-            door: RefCell::default(),
+            door: Arc::default(),
             window: RefCell::default(),
             line: RefCell::default(),
             tray: Tray::default(),
@@ -44,7 +44,7 @@ impl Shell {
         let nowhere = Place { x: 0, y: 0, w: 0, h: 0 };
         let hwnd = win::make(once::CLASS, &once::name(), (WS_POPUP, WS_EX_TOOLWINDOW), nowhere, s.clone())?;
         s.hwnd.set(hwnd);
-        s.door.replace(Some(Arc::new(Door::new(hwnd))));
+        s.door.open(hwnd);
         s.tray.put(hwnd);
         // 다른 프로그램이 이미 쓰는 단축키면 없이 지낸다. 트레이 메뉴에서도 할 수 있다
         // SAFETY: 우리 창에 단축키 하나를 건다
@@ -52,10 +52,6 @@ impl Shell {
             plop_core::note!("Ctrl+Shift+Space 는 다른 프로그램이 쓰고 있어요");
         }
         Ok(s)
-    }
-
-    pub fn door(&self) -> Arc<Door> {
-        self.door.borrow().clone().expect("start 가 채운다")
     }
 
     /// 창 안의 글자판 말을 먼저 본다(한 줄 창의 Enter 와 Esc).
@@ -93,23 +89,23 @@ impl Shell {
         if let Some(w) = self.window() {
             return w.go(key);
         }
-        match Window::open(&self.core, key) {
+        match Window::open(&self.core, self.door.clone(), key) {
             Ok(w) => *self.window.borrow_mut() = Some(w),
             Err(e) => plop_core::note!("창을 열지 못했어요: {e}"),
         }
-        self.rest_later();
     }
 
     fn line(&self) {
         if let Some(l) = self.line.borrow().clone().filter(|l| l.alive()) {
             return l.front();
         }
-        match Line::open(&self.core, self.door()) {
+        match Line::open(&self.core, self.door.clone()) {
             Ok(l) => *self.line.borrow_mut() = Some(l),
             Err(e) => plop_core::note!("한 줄 창을 열지 못했어요: {e}"),
         }
     }
 
+    /// 브라우저 프로그램이 다 내려간 뒤에 쉬러 간다.
     fn rest_later(&self) {
         // SAFETY: 우리 창의 시계
         unsafe { SetTimer(Some(self.hwnd.get()), REST, 4000, None) };
@@ -117,13 +113,12 @@ impl Shell {
 
     /// 창이 닫혀 있으면 화면을 띄우느라 쓴 메모리를 윈도우에 돌려준다.
     fn rest(&self) {
-        if self.window().is_some() {
-            return;
-        }
-        *self.window.borrow_mut() = None;
         // SAFETY: 우리 창의 시계를 멈추고, 이 프로그램이 안 쓰는 자리를 비운다
         unsafe {
             let _ = KillTimer(Some(self.hwnd.get()), REST);
+            if self.window().is_some() {
+                return;
+            }
             let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
         }
     }
@@ -145,8 +140,7 @@ impl Face for Shell {
     fn on(&self, _hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> Option<LRESULT> {
         match msg {
             WM_DOOR => {
-                let door = self.door();
-                while let Some(word) = door.take() {
+                while let Some(word) = self.door.take() {
                     self.hear(word);
                 }
             }
@@ -155,10 +149,13 @@ impl Face for Shell {
                     self.hear(word);
                 }
             }
-            WM_HOTKEY => self.line(),
+            WM_HOTKEY => match self.line.borrow().clone().filter(|l| l.shown()) {
+                Some(l) => l.hide(),
+                None => self.line(),
+            },
             WM_COPYDATA => {
                 let word = super::asked(&once::heard(l)?);
-                self.door().send(word); // 보낸 쪽을 기다리게 하지 않는다
+                self.door.send(word); // 보낸 쪽을 기다리게 하지 않는다
                 return Some(LRESULT(1));
             }
             WM_TIMER if w.0 == REST => self.rest(),

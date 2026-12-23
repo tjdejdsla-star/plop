@@ -86,8 +86,8 @@ pub fn run(args: &[String]) -> i32 {
         Ok(s) => s,
         Err(e) => return trouble(&e.to_string()),
     };
-    answer::listen(&core, shell.door());
-    toast::hook(&core, shell.door());
+    answer::listen(&core, shell.door.clone());
+    toast::hook(&core, shell.door.clone());
     shell.hear(asked(word));
     plop_core::note!("창과 트레이를 켰어요: {}ms", began.elapsed().as_millis());
     win::run(|m| shell.first(m));
