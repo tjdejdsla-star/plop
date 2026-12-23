@@ -33,7 +33,7 @@ public struct PageView: View {
     }
 
     public var body: some View {
-        Leaf(name, kicker: Root(root).name) {
+        Leaf(name, kicker: Root(root).name, width: .infinity) {
             if let paper { PaperView(paper: paper, finder: $finder) } else { waiting }
         } tail: {
             if let paper { PaperTail(paper: paper, finder: $finder) { plop.give(path, in: root, go) } }

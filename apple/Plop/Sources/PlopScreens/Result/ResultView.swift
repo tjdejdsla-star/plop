@@ -18,7 +18,7 @@ public struct ResultView: View {
 
     public var body: some View {
         let outcome = plop.work.outcome(of: job)
-        Leaf(say("결과"), kicker: outcome?.project) {
+        Leaf(say("결과"), kicker: outcome?.project, width: Extent.reading) {
             Loaded(plop.work.page(job: job)) { page in
                 Column(width: Extent.reading, gap: Space.wide) {
                     ResultTop(page: page, at: outcome?.at)

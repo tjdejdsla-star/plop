@@ -18,7 +18,7 @@ public struct MemoView: View {
 
     public var body: some View {
         let shelf = plop.memos.open(id)
-        Leaf(say("메모"), kicker: shelf.value?.project) {
+        Leaf(say("메모"), kicker: shelf.value?.project, width: Extent.reading) {
             Loaded(shelf) { memo in
                 Column(width: Extent.reading, gap: Space.wide) { MemoBody(memo: memo, hand: hand) }
                     .bottomBar { WriteBar(.memo(id), say("이 메모로 할 일을 적어 주세요")) { sent = $0 } }

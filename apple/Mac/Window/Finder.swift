@@ -1,4 +1,3 @@
-import AppKit
 import PlopDesign
 import PlopScreens
 import SwiftUI
@@ -26,10 +25,7 @@ struct Finder: View {
             }
         }
         .background { Button("", action: close).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
-        // 옅게 나타나는 동안에는 커서를 받지 못한다
-        .transition(.asymmetric(insertion: .identity, removal: .opacity))
-        // 다른 칸에 커서가 있으면 놓아야 찾는 칸이 커서를 받는다
-        .onAppear { NSApp.keyWindow?.makeFirstResponder(nil) }
+        .transition(.opacity)
     }
 
     private func close() { studio.isFinding = false }
