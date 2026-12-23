@@ -6,11 +6,13 @@ import SwiftUI
 struct Menus: Commands {
     let main: Studio
     let computers: Computers
+    let doors: Doors
     @FocusedValue(Studio.self) private var front
     @Environment(\.openWindow) private var open
 
     var body: some Commands {
         let studio = front ?? main
+        let _ = doors.meet(front: front) { open(id: MacRoot.name) }
         let hands = Hands(studio, computers.plop) { open(id: ThreadWindow.name, value: $0) }
         CommandGroup(replacing: .appSettings) { DeedButton(deed: .settings, hands: hands, show: show) }
         CommandGroup(replacing: .newItem) { DeedButtons(group: .file, hands: hands, show: show) }
