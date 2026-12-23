@@ -72,6 +72,7 @@ class Plop:
         if model:
             # 회사의 중계 서버를 쓰는 사람처럼, 설정에 적은 주소로 모델을 부르게 한다
             conf["engines"] = {"claude": {"env": {"ANTHROPIC_BASE_URL": model.url}}}
+            conf["detect"] = {"roles": a.others}
             conf["roles"] = {r: [{"claude": "claude:sonnet"}.get(ai, ai)] for r in ("plan", "talk", "work")}
             # 지어낸 로그인을 진짜 회사에 보내지 않게 바깥 길은 모두 막는다
             shut = {"HTTPS_PROXY": "http://127.0.0.1:9", "NO_PROXY": "127.0.0.1,localhost", "CODEX_REFRESH_TOKEN_URL_OVERRIDE": model.url + "/oauth/token"}
@@ -416,6 +417,7 @@ def main():
     q.add_argument("--ai", default="claude,codex", type=lambda s: s.split(","))
     q.add_argument("--port", default=8881, type=int)
     q.add_argument("--only", default="")
+    q.add_argument("--others", action="store_true", help="그 집에 로그인된 다른 AI 도 plop 이 찾아 함께 쓰게 둔다")
     a = q.parse_args()
     Path(a.work).mkdir(parents=True, exist_ok=True)
     a.work = str(Path(a.work).resolve())
