@@ -33,6 +33,8 @@ pub fn fill(w: &World) {
     font(w, &shop);
     // 아직 올리지 않은 일로 PR 만들기를 눌러 볼 수 있게, 가게 저장소도 GitHub 의 것으로 둔다
     hosted(w, &shop, "https://github.com/demo-bakery/bakery-order.git");
+    // 합칠 가지를 고를 수 있게 하나 더
+    at(w, &shop, 60.0, &["branch", "-q", "autumn-menu"]);
 }
 
 /// 그 폴더에서 git 을 그때의 시각으로 부른다.
