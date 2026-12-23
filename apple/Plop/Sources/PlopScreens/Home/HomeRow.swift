@@ -56,6 +56,8 @@ struct HomeRows: Equatable {
         var seen: Set<Int> = []
         let mine = turns.map(HomeRow.init).filter { seen.insert($0.id).inserted }
         let run = running.filter { !asking.contains($0.id) }.map(HomeRow.init)
+        // 하나만 남으면 "1개 더" 대신 그 줄을 놓는다
+        let most = mine.count + run.count == most + 1 ? most + 1 : most
         let few = Array(mine.prefix(max(most / 3, most - run.count))), rest = Array(run.prefix(most - min(most, few.count)))
         shown = few + rest
         more = mine.count + run.count - shown.count
@@ -73,6 +75,7 @@ struct HomeLine: View {
     var body: some View {
         Row(row.title, sub: row.sub, action: press) {
             ZStack { if row.turn == nil { WaterSeat(row.id) } else { PlopDesign.Mark.turn } }.frame(width: PlopDesign.Mark.slot, height: PlopDesign.Mark.slot)
+                .padding(.trailing, Space.tight)
         } tail: {
             HStack(spacing: Space.small) {
                 if let part = row.part { HomePart(part: part) }

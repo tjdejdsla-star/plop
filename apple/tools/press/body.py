@@ -292,7 +292,7 @@ class Phone(Body):
         # 글자판 둘레의 단추(다음 키보드, 받아쓰기, 예상 단어)와 굴림 막대는 시스템 것이다
         board = next((n["f"][1] for n in look["nodes"] if n["r"] == "AXKeyboard"), None)
         if board is not None:
-            look["nodes"] = [n for n in look["nodes"] if n["r"] == "AXKeyboard" or n["f"][1] < board - 1]
+            look["nodes"] = [n for n in look["nodes"] if n["r"] == "AXKeyboard" or n["f"][1] < board - 1 and (n["l"] or n["r"] != "AXButton" or n["f"][1] + n["f"][3] < board - 1)]
         look["nodes"] = [n for n in look["nodes"] if not SYSTEM.match(n["l"])]
         # 위 막대의 단추는 이름 있는 것과 그 안의 이름 없는 것, 둘로 나온다
         at = {n["i"]: n for n in look["nodes"]}

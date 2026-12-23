@@ -4056,7 +4056,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You’re just looking around"
+            "value": "Just looking around"
           }
         }
       }
@@ -8011,6 +8011,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "pair device qr phone"
+          }
+        }
+      }
+    },
+    "연결되면 보여 드려요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows up once connected"
           }
         }
       }

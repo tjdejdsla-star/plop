@@ -74,3 +74,21 @@ private struct TabButtons: View {
         if i < 8 { KeyEquivalent(Character("\(i + 1)")) } else if i == faces.count - 1 { "9" } else { nil }
     }
 }
+
+#if DEBUG
+extension Menus {
+    /// 보이지 않는 자리에 켠 앱에는 메뉴 막대가 없다. 글쇠를 눌러 볼 수 있게 같은 줄로 세운다.
+    static func stand(for studio: Studio, _ computers: Computers) {
+        let hands = Hands(studio, computers.plop)
+        let bar = NSMenu()
+        for group in DeedGroup.allCases {
+            bar.addItem(withTitle: group.title, action: nil, keyEquivalent: "").submenu = NSHostingMenu(rootView: DeedButtons(group: group, hands: hands) {})
+        }
+        bar.addItem(withTitle: "plop", action: nil, keyEquivalent: "").submenu = NSHostingMenu(rootView: Group {
+            DeedButton(deed: .settings, hands: hands) {}
+            DeedButton(deed: .help, hands: hands) {}
+        })
+        NSApp.mainMenu = bar
+    }
+}
+#endif

@@ -76,8 +76,8 @@ import WidgetKit
     @discardableResult private func glance() async -> Bool {
         guard !isFront, let plop = links.computers.plop else { return false }
         links.appear()
-        for _ in 0..<40 where plop.reach != .live && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(500)) }
-        let isNew = plop.reach == .live
+        for _ in 0..<40 where !plop.isTold && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(500)) }
+        let isNew = plop.isTold
         if !isFront { await links.vanish() }
         WidgetCenter.shared.reloadAllTimelines()
         return isNew
