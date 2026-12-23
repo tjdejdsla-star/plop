@@ -121,15 +121,16 @@ private struct RowPlate<Label: View>: View {
     var body: some View {
         label
             .background {
-                RoundedRectangle(cornerRadius: room.radius, style: .continuous).fill(tone)
+                // 판이 없는 줄이 거의 모두라, 없을 때는 그림도 두지 않는다
+                if let tone { RoundedRectangle(cornerRadius: room.radius, style: .continuous).fill(tone) }
             }
             .onHover { over = $0 }
             .animation(pressed ? nil : Move.small, value: pressed)
     }
 
-    private var tone: Color {
+    private var tone: Color? {
         if chosen && !hasDrop { return Tone.chosen }
-        return !chosen && (pressed || over) ? Tone.hover : .clear
+        return !chosen && (pressed || over) ? Tone.hover : nil
     }
 }
 
