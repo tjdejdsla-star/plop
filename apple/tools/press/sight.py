@@ -159,11 +159,12 @@ class Change:
     def is_only_focus(self):
         return not (self.gone or self.came or self.flips or self.moved or self.windows or self.copied is not None or self.menu)
 
-    def print(self):
+    def print(self, under=()):
         """견주기 위한 지문."""
+        words = lambda rows: self._words(w for w in rows if plain(w) not in under)
         return {
             "opened": sorted(plain(h) for h in self.opened),
-            "came": self._words(self.came), "gone": self._words(self.gone),
+            "came": words(self.came), "gone": words(self.gone),
             "flips": sorted({plain(f[0]) for f in self.flips}), "menu": self.menu, "copied": self.copied is not None,
         }
 
