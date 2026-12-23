@@ -17,7 +17,11 @@ public struct Again<Content: View>: View {
     public var body: some View {
         content()
             .id(turn)
-            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("press.rest"))) { _ in Task { await computers.vanish() } }
+            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("press.rest"))) { _ in
+                // 쓰던 글을 남기려던 부탁이 늦게 가서, 새로 갈아 끼운 본체에 남지 않게 먼저 잊는다
+                computers.plop?.threads.forget()
+                Task { await computers.vanish() }
+            }
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name("press.again"))) { _ in
                 turn += 1
                 computers.plop?.forgetLook()

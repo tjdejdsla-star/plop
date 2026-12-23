@@ -35,7 +35,8 @@ def tell(row):
 def read(place, out):
     """앞에 누른 것들."""
     file = out / f"{name_of(place)}.json"
-    return json.loads(file.read_text())["rows"] if file.exists() else []
+    blank = {"cells": [], "did": "", "picture": None, "at": ""}  # 옛 표에는 없던 것
+    return [blank | row for row in json.loads(file.read_text())["rows"]] if file.exists() else []
 
 
 def twin(row, rows):
