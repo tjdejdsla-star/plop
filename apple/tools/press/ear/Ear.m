@@ -3,6 +3,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIKit.h>
 #import <arpa/inet.h>
+#import <mach/mach.h>
 #import <objc/runtime.h>
 #import <sys/socket.h>
 
@@ -101,8 +102,37 @@ static NSDictionary *scroll(NSDictionary *order) {
     return @{@"y": @(view.contentOffset.y + in.top), @"x": @(view.contentOffset.x + in.left)};
 }
 
+/// 떠 있는 메뉴(길게 눌러 뜬 것도). 열린 채 화면을 새로 열면 앱이 그대로 굳는다.
+static BOOL isMenuOpen(UIView *view) {
+    if ([NSStringFromClass(view.class) hasPrefix:@"_UIContextMenuContainer"]) return YES;
+    for (UIView *child in view.subviews) if (isMenuOpen(child)) return YES;
+    return NO;
+}
+
+static void shutMenus(UIView *view) {
+    for (id<UIInteraction> one in view.interactions) if ([one isKindOfClass:UIContextMenuInteraction.class]) [(UIContextMenuInteraction *)one dismissMenu];
+    for (UIView *child in view.subviews) shutMenus(child);
+}
+
+/// 메뉴와 글자판처럼 시스템이 따로 띄운 창까지.
+@interface UIWindow (Press)
++ (NSArray<UIWindow *> *)allWindowsIncludingInternalWindows:(BOOL)inner onlyVisibleWindows:(BOOL)visible;
+@end
+
+static NSArray<UIWindow *> *windows(void) { return [UIWindow allWindowsIncludingInternalWindows:YES onlyVisibleWindows:YES]; }
+
+static BOOL hasMenu(void) {
+    for (UIWindow *window in windows()) if (isMenuOpen(window)) return YES;
+    return NO;
+}
+
 static NSDictionary *run(NSDictionary *order) {
     NSString *name = order[@"do"];
+    if ([name isEqual:@"menu"] || [name isEqual:@"shut"]) {
+        BOOL was = hasMenu();
+        if (was && [name isEqual:@"shut"]) for (UIWindow *window in windows()) shutMenus(window);
+        return @{@"menu": @(was)};
+    }
     if ([name isEqual:@"rest"] || [name isEqual:@"again"]) {
         [front() endEditing:YES];
         // 화면이 기억해 둔 것(고른 거르개, 펼친 묶음)도 처음으로
@@ -120,22 +150,41 @@ static NSDictionary *run(NSDictionary *order) {
     for (UIScrollView *view in scrolls()) [areas addObject:area(view)];
     NSInteger now = UIPasteboard.generalPasteboard.changeCount;
     NSDictionary *answer = @{
-        @"notes": [notes copy], @"stall": @(worst), @"areas": areas, @"copies": @(now), @"copied": now != copies ? UIPasteboard.generalPasteboard.string ?: @"" : @"",
+        @"notes": [notes copy], @"stall": @(worst), @"areas": areas, @"menu": @(hasMenu()), @"copies": @(now), @"copied": now == copies ? @"" : UIPasteboard.generalPasteboard.string ?: UIPasteboard.generalPasteboard.hasImages ? @"그림" : @"",
     };
     [notes removeAllObjects];
     return answer;
 }
 
-/// 메인 스레드가 가장 오래 답하지 않은 시간.
-static void watch(void) {
+/// 스레드가 쓴 시간(초). 돌고 있거나 차례를 기다리면 isReady.
+static double spent(thread_t it, BOOL *isReady) {
+    thread_basic_info_data_t info;
+    mach_msg_type_number_t size = THREAD_BASIC_INFO_COUNT;
+    if (thread_info(it, THREAD_BASIC_INFO, (thread_info_t)&info, &size)) return 0;
+    if (isReady) *isReady = info.run_state == TH_STATE_RUNNING;
+    return info.user_time.seconds + info.system_time.seconds + (info.user_time.microseconds + info.system_time.microseconds) / 1e6;
+}
+
+/// 메인 스레드가 가장 오래 답하지 않은 시간. 스스로 일한 시간과 무언가를 기다린 시간만 센다.
+/// 컴퓨터가 바빠 차례가 오지 않은 시간은 앱의 탓이 아니다.
+static void watch(thread_t face) {
     while (true) {
-        double start = CACurrentMediaTime();
+        double start = CACurrentMediaTime(), work = spent(face, NULL), still = 0, last = start;
         dispatch_semaphore_t back = dispatch_semaphore_create(0);
+        __block double end = 0;
         dispatch_async(dispatch_get_main_queue(), ^{
-            worst = MAX(worst, (CACurrentMediaTime() - start) * 1000);
+            end = CACurrentMediaTime();
             dispatch_semaphore_signal(back);
         });
-        dispatch_semaphore_wait(back, DISPATCH_TIME_FOREVER);
+        while (dispatch_semaphore_wait(back, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_MSEC))) {
+            BOOL isReady = NO;
+            spent(face, &isReady);
+            double now = CACurrentMediaTime();
+            if (!isReady) still += MIN(now - last, 0.05);
+            last = now;
+        }
+        double own = MIN(end - start, spent(face, NULL) - work + still);
+        dispatch_async(dispatch_get_main_queue(), ^{ worst = MAX(worst, own * 1000); });
         usleep(8000);
     }
 }
@@ -176,9 +225,11 @@ __attribute__((constructor)) static void begin(void) {
     // 인사는 앱이 돌기 시작한 뒤에. 그 전에는 물어도 답할 것이 없다
     dispatch_async(dispatch_get_main_queue(), ^{
         copies = UIPasteboard.generalPasteboard.changeCount;
-        const char *hello = "{\"hello\":\"ear\"}\n";
+        char hello[64];
+        snprintf(hello, sizeof hello, "{\"hello\":\"ear\",\"pid\":%d}\n", getpid());
         send(line, hello, strlen(hello), 0);
         [NSThread detachNewThreadWithBlock:^{ hear(); }];
-        [NSThread detachNewThreadWithBlock:^{ watch(); }];
+        thread_t face = mach_thread_self();
+        [NSThread detachNewThreadWithBlock:^{ watch(face); }];
     });
 }

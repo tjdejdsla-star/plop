@@ -91,18 +91,23 @@ fn key_of(name: &str) -> String {
     format!("mcp-{name}")
 }
 
+/// 서버의 설정에서 열쇠가 든 칸을 떼어 낸다 → 떼어 낸 것.
+pub fn take_keys(server: &mut Value) -> Map<String, Value> {
+    let mut take = |k: &str| server.as_object_mut()?.shift_remove(k).filter(truthy).map(|v| (k.to_string(), v));
+    KEYED.iter().filter_map(|k| take(k)).collect()
+}
+
+pub fn keep_keys(name: &str, keys: Map<String, Value>) -> Result<(), String> {
+    if keys.is_empty() {
+        return Ok(());
+    }
+    os::secret_set(&key_of(name), Value::Object(keys).to_string().as_bytes())
+}
+
 /// 받은 서버를 적는다. 같은 이름이면 바꾼다.
 pub fn keep_server(name: &str, server: &Value, mut note: Value) -> Result<(), String> {
     let mut conf = server.clone();
-    let mut keys = Map::new();
-    for k in KEYED {
-        if let Some(v) = conf.as_object_mut().and_then(|c| c.shift_remove(k)).filter(truthy) {
-            keys.insert(k.into(), v);
-        }
-    }
-    if !keys.is_empty() {
-        os::secret_set(&key_of(name), Value::Object(keys).to_string().as_bytes())?;
-    }
+    keep_keys(name, take_keys(&mut conf))?;
     (note["server"], note["name"]) = (conf, json!(name));
     let text = serde_json::to_vec_pretty(&note).map_err(|e| e.to_string())?;
     write_file(&servers_dir().join(format!("{name}.json")), &text).map_err(|e| format!("받은 것을 적지 못했어요: {e}"))

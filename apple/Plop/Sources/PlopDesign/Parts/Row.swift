@@ -58,7 +58,7 @@ public struct Row<Lead: View, Tail: View>: View {
             if opens { Glyph(.next, pick(10, 12), .semibold).foregroundStyle(Tone.trace) }
         }
         .padding(.horizontal, room.side)
-        .padding(.vertical, 6)
+        .padding(.vertical, room.lines > 1 ? 10 : 6)
         .frame(minHeight: sub == nil ? room.height : room.tall)
         .contentShape(Rectangle())
     }

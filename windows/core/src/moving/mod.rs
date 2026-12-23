@@ -3,6 +3,7 @@
 //!   old       옛 폴더를 찾고, 파일째 베낀 기록을 깨진 자리까지 견디며 읽는다
 //!   tables    표마다 한 줄씩. 하던 일은 멈춘 채로, 예약은 꺼 둔 채로     kept  kv 표에서 남길 것
 //!   quiet     스스로 도는 것 끄기        settings  config.json 과 작업 폴더   files  기억·내 기능 같은 파일
+//!   packs     받아 붙인 꾸러미와 MCP 서버, 내 스킬
 //!   pour      다 채운 것을 진짜 기록에 한 번에 붓는다. 그 앞에서 멈추면 새 자료는 그대로다
 //!   report    보고의 꼴      tell  가져온 것, 두고 온 것과 까닭
 //!
@@ -10,6 +11,7 @@
 mod files;
 mod kept;
 mod old;
+mod packs;
 mod pour;
 mod quiet;
 mod report;
@@ -66,9 +68,10 @@ pub fn records(s: &Store, ask: &Ask) -> Result<Report, Bad> {
     let new = Store::open(&fresh, Arc::default()).map_err(|e| no(format!("새 자료 폴더에 적지 못했어요: {e}")))?;
     tables::ready(&new);
     let seen = tables::fill(&old, &new).map_err(no)?;
+    kept::places(&old, &new).map_err(no)?;
     let mut set = settings::read(&old.dir);
     let work = set.work(&old, ask.work.as_deref()).map_err(no)?;
-    let off = quiet::all(&old, &new, &set.patch, &seen);
+    let off = quiet::all(&old, &new, &set, &seen);
     let shelf = (ask.over && !ask.dry).then(|| conf::data().join("backups").join(format!("plop-옮기기앞-{}-{}", fmt("%Y%m%d-%H%M%S", now()), token(4))));
     let aside = Aside::take(shelf.as_deref().filter(|_| was.is_null())).map_err(|e| Bad::new(507, e))?;
     let mut book = Ledger::new(&was["files"], ask.dry);
