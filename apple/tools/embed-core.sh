@@ -7,12 +7,11 @@ if [ "$PLOP_CORE" = none ] || { [ -z "$PLOP_CORE" ] && [ "$CONFIGURATION" = Debu
     exit 0
 fi
 if [ -z "$PLOP_CORE" ]; then
-    root="$SRCROOT/.."
-    PATH="$HOME/.cargo/bin:$PATH"
-    export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$SRCROOT/build/core}"
-    unset SDKROOT MACOSX_DEPLOYMENT_TARGET
-    cargo build --release --manifest-path "$root/windows/Cargo.toml" -p plop-core --bin plop-core --bin plop-cli
-    PLOP_CORE="$CARGO_TARGET_DIR/release/plop-core"
+    built="${CARGO_TARGET_DIR:-$SRCROOT/build/core}"
+    # Xcode 가 물려주는 환경(SDK 자리, 도구 자리)은 앱의 것이라, 본체는 깨끗한 환경에서 짓는다
+    env -i HOME="$HOME" PATH="$HOME/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin" CARGO_TARGET_DIR="$built" \
+        cargo build --release --manifest-path "$SRCROOT/../windows/Cargo.toml" -p plop-core --bin plop-core --bin plop-cli
+    PLOP_CORE="$built/release/plop-core"
 fi
 mkdir -p "$inside/Helpers" "$inside/Library/LaunchAgents"
 cp -f "$PLOP_CORE" "$inside/Helpers/plop-core"
