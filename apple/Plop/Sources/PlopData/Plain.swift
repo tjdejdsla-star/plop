@@ -4,14 +4,19 @@ import Foundation
 public enum Plain {
     /// 한 줄로. 보일 것이 없으면 nil.
     public static func line(_ text: String) -> String? {
-        for raw in text.split(whereSeparator: \.isNewline) {
-            if let line = clean(raw) { return line }
+        if isClean(text[...]) { return text }
+        var rest = text[...]
+        while !rest.isEmpty {
+            let end = rest.utf8.firstIndex { $0 == 0x0A || $0 == 0x0D } ?? rest.endIndex
+            if let line = clean(rest[..<end]) { return line }
+            rest = end < rest.endIndex ? rest[rest.utf8.index(after: end)...] : ""
         }
         return nil
     }
 
     /// 여러 줄 그대로. 명령어만 든 줄과 기록 머리는 빠진다.
     public static func text(_ text: String) -> String? {
+        if isClean(text[...]) { return text }
         var out: [String] = []
         for raw in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
             if let line = clean(raw) {
@@ -25,11 +30,56 @@ public enum Plain {
     }
 
     private static func clean(_ raw: Substring) -> String? {
+        if isClean(raw) { return String(raw) }
         let bare = unmark(raw)
         guard !bare.isEmpty, !isRecord(bare), !isCommand(bare) else { return nil }
-        let words = bare.split(separator: " ").map(word)
-        let line = numbers(words.joined(separator: " "))
-        return line.contains { $0.isLetter || $0.isNumber } ? line : nil
+        let words = bare.split(separator: " ")
+        let line = has(bare, "/\\") ? words.map(word).joined(separator: " ") : words.joined(separator: " ")
+        let said = numbers(line)
+        return said.contains { $0.isLetter || $0.isNumber } ? said : nil
+    }
+
+    /// 걷을 것이 없는 한 줄인가. 화면에 오는 글은 거의 다 이렇다. 바이트만 한 번 훑으니, 글자마다 뜯어보는
+    /// 아래 길보다 수십 배 빠르다. 조금이라도 의심스러우면 false.
+    private static func isClean(_ text: Substring) -> Bool {
+        var text = text
+        return text.withUTF8 { bytes in
+            guard let first = bytes.first, let last = bytes.last, first > 0x20, last > 0x20, !odd.contains(first) else { return false }
+            var (hasWord, hasHangul, before) = (false, false, UInt8(0))
+            for b in bytes {
+                if b >= 0x80 {
+                    if b >= 0xEA, b <= 0xED { hasHangul = true }
+                } else {
+                    if b < 0x20 || (b == 0x20 && before == 0x20) || marks.contains(b) { return false }
+                    if b >= 0x30, b <= 0x39 || (b | 0x20 >= 0x61 && b | 0x20 <= 0x7A) { hasWord = true }
+                }
+                before = b
+            }
+            // 우리말이 없고 작은 글자로 시작하면 명령어일 수 있다
+            guard hasHangul || (hasWord && !(first >= 0x61 && first <= 0x7A)) else { return false }
+            return bytes.count < 3 || !headStarts.contains([bytes[0], bytes[1], bytes[2]])
+        }
+    }
+
+    /// 바이트 몇 가지를 비트로 적어 둔 것.
+    private struct Bytes {
+        var low: UInt64 = 0
+        var high: UInt64 = 0
+        init(_ text: String) {
+            for b in text.utf8 where b < 0x80 { if b < 64 { low |= 1 << UInt64(b) } else { high |= 1 << UInt64(b - 64) } }
+        }
+        @inline(__always) func contains(_ b: UInt8) -> Bool {
+            b < 64 ? low >> UInt64(b) & 1 == 1 : b < 128 && high >> UInt64(b - 64) & 1 == 1
+        }
+    }
+    private static let marks = Bytes("#*/[\\_`")
+    /// 줄 맨 앞에 있을 때만 뜻이 있는 것.
+    private static let odd = Bytes("->$%")
+    private static let headStarts = heads.map { Array($0.utf8.prefix(3)) }
+
+    private static func has(_ text: some StringProtocol, _ any: String) -> Bool {
+        let any = Bytes(any)
+        return text.utf8.contains { any.contains($0) }
     }
 
     // MARK: 기호
@@ -42,6 +92,7 @@ public enum Plain {
         if title.first?.isWhitespace != false { s = title.drop(while: \.isWhitespace) }
         while let first = s.first, "-*•".contains(first), s.dropFirst().first == " " { s = s.dropFirst(2) }
         for box in ["[ ] ", "[x] ", "[X] "] where s.hasPrefix(box) { s = s.dropFirst(4) }
+        guard has(s, "`*_[") else { return s.trimmingCharacters(in: .whitespaces) }
         var out = ""
         out.reserveCapacity(s.utf8.count)
         while let c = s.first {

@@ -102,6 +102,16 @@ import Testing
         #expect(Plain.line("$ ls -al\n다 됐어요") == "다 됐어요")
     }
 
+    /// 바이트만 훑는 빠른 길이 하나씩 뜯어보는 길과 같은 답을 내야 한다.
+    @Test func odd_looking_lines_are_not_let_through() {
+        #expect(Plain.line("- 하나") == "하나" && Plain.line("> 인용") == "인용" && Plain.line("  앞이 빈 줄  ") == "앞이 빈 줄")
+        #expect(Plain.line("하나  둘") == "하나 둘" && Plain.line("하나\r\n둘") == "하나")
+        #expect(Plain.line("자동 허용: 파일") == nil && Plain.line("자동으로 할 일") == "자동으로 할 일")
+        #expect(Plain.line("npm run build") == nil && Plain.line("hello there") == "hello there" && Plain.line("Hello") == "Hello")
+        #expect(Plain.line("…") == nil && Plain.line("— · —") == nil && Plain.line("") == nil && Plain.line("7") == "7")
+        #expect(Plain.line("“낮”이 좋아요…") == "“낮”이 좋아요…" && Plain.line("% ls") == nil && Plain.line("50% 됐어요") == "50% 됐어요")
+    }
+
     @Test func ordinary_words_are_left_alone() {
         for text in ["낮/밤 색을 골라 주세요", "3 - 2 = 1", "git 기록을 정리했어요", "https://example.com 을 봤어요", "2026/12/23 회의", "a_b_c"] {
             #expect(Plain.line(text) == text)

@@ -47,6 +47,8 @@ public struct Show: Readable, Hashable, Identifiable {
 struct Web {
     var url: URL
     init?(_ text: String) {
+        // 거의 다 본체 안의 자리다. 주소로 뜯어보기 전에 거른다
+        guard text.utf8.prefix(4).map({ $0 | 0x20 }) == Array("http".utf8) else { return nil }
         guard let url = URL(string: text), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), url.host != nil else {
             return nil
         }
