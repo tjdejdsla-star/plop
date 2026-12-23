@@ -83,6 +83,8 @@ pub struct Page {
     pub closed: Closed,
     /// 줄에 선 일이 기다리는 까닭 {일: 까닭}
     waits: Value,
+    /// 폰에서 해 주기를 기다리는 부탁(일마다)
+    pub phone: HashMap<i64, Vec<Value>>,
     /// 일이 아니라 스레드에 붙은 물음(바깥 신호, 내 기능의 제안)의 내 차례 카드
     pub asked: HashMap<i64, Value>,
 }
@@ -142,6 +144,7 @@ impl Page {
         self.asks = grouped(select(s, "SELECT * FROM asks WHERE status='pending' AND job_id IN ({ids}) ORDER BY id", &family), "job_id");
         self.missed = missed::read(s, &family);
         self.closed = Closed::read(s);
+        self.phone = crate::phone::waiting(s);
         self.mine = grouped(select(s, "SELECT * FROM mine WHERE status='open' AND job_id IN ({ids}) ORDER BY id DESC", &own), "job_id");
         let keys: Vec<String> = own.iter().map(|i| format!("drafts:{i}")).collect();
         self.drafts = kv_many(s, &keys).into_iter().map(|(k, v)| (int(&Value::from(&k["drafts:".len()..])), v)).collect();

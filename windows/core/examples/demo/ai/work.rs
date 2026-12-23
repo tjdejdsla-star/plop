@@ -128,6 +128,20 @@ fn choice(t: &Tool) -> Value {
     })
 }
 
+/// 폰에 부탁하고, 폰이 읽어 온 것이 오면 마저 끝낸다.
+fn phone(t: &Tool, got: bool) -> String {
+    if got {
+        return t.t(
+            "폰에서 읽은 일정과 하나씩 견줬어요.\n\n요약: 겹치는 약속이 없어요.\n바뀐 것: 모르던 것 → 폰의 일정까지 확인했어요\n파일: 없음",
+            "Compared with what the phone sent.\n\n요약: Nothing clashes.\n바뀐 것: Not sure → Checked against the phone calendar\n파일: 없음",
+        );
+    }
+    t.t(
+        "폰의 일정을 봐야 알 수 있어요.\n\n요약: 폰의 일정을 읽으면 바로 견줄게요.\n파일: 없음\n아이폰: calendar.read | {\"from\": \"2026-10-15\", \"to\": \"2026-10-22\"} | 다음 한 주의 폰 일정을 볼게요",
+        "I need the calendar on your phone.\n\n요약: I will compare as soon as I can read it.\n파일: 없음\n아이폰: calendar.read | {\"from\": \"2026-10-15\", \"to\": \"2026-10-22\"} | I will look at the phone calendar for the next week",
+    )
+}
+
 impl Play {
     fn step(&mut self, n: usize, say: String) {
         self.beats.extend([Beat::Say(format!("[단계 {n}]\n{say}")), Beat::Rest(2.0)]);
@@ -138,6 +152,10 @@ impl Play {
         let here = std::env::current_dir().unwrap_or_default();
         let repo = here.join(".git").exists();
         self.beats.push(Beat::Say("[검토]".into()));
+        if o.text.contains("[아이폰 결과") || any(&o.text, &["폰에서", "폰 일정", "phone"]) {
+            self.end = phone(t, o.text.contains("[아이폰 결과"));
+            return;
+        }
         let lines = match () {
             _ if repo => self.code(t, o, here),
             _ if any(&o.text, &["그림", "사진", "포스터", "표지", "이미지", "picture", "photo", "poster", "cover"]) => self.picture(t, o),

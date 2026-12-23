@@ -1,4 +1,4 @@
-//! 내 차례: 이 스레드에서 지금 사람이 할 것 하나. 허락, 고르기, 시안, 올리기, 확인 부탁, 멈춘 일, 원본에 못 합친 것, 건너뛴 일 차례로 본다.
+//! 내 차례: 이 스레드에서 지금 사람이 할 것 하나. 허락, 고르기, 시안, 올리기, 폰에서 할 것, 확인 부탁, 멈춘 일, 원본에 못 합친 것, 건너뛴 일 차례로 본다.
 //! 허락과 고르기와 올리기의 카드 모양은 turn/card 가 만든다.
 use super::page::{Page, ACTIVE};
 use super::text::{plain, report, rx};
@@ -29,6 +29,7 @@ pub fn need(s: &Store, page: &Page, jobs: &[&Row]) -> Value {
         .map(|a| card(s, a))
         .or_else(|| draft(page, jobs))
         .or_else(|| ship(&asks, jobs).map(|a| card(s, a)))
+        .or_else(|| page.family(jobs).iter().find_map(|j| page.phone.get(j)?.first()).map(crate::phone::need))
         .or_else(|| (!live).then(|| check(s, page, jobs)).flatten())
         .or_else(|| last().and_then(|j| stuck(s, page, j)))
         .or_else(|| jobs.iter().rev().filter(|_| !live).find_map(|j| landed::need(j.i("id"), page.landed.get(&j.i("id"))?, &page.closed)))
