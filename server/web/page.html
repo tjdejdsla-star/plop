@@ -11875,7 +11875,7 @@ function onClick(e){
     case 'sw': { e.stopPropagation(); const sg=t.dataset.sg||S.autoSeg, it=(autos()[sg]||[]).find(x=>String(x.id)===String(v)); if(!it) break; const on=!it.on;
       const r=it.raw; if(sg==='sched'){ r.status=on?'on':'paused'; act('/schedule/'+r.id+'/'+(on?'resume':'pause'),{},on?'켰어요':'껐어요').catch(()=>{ r.status=on?'paused':'on'; kick() }); }
       else if(sg==='addon'){ r.on=on; act('/addons/'+encodeURIComponent(r.id),{on},on?'켰어요':'껐어요').then(res=>{ if(on&&res&&res.warn){ NT.aw[r.id]=String(res.warn); } autoLoad(true); },()=>{ r.on=!on; kick() }); }
-      else { r.on=on; act('/signals/source/'+encodeURIComponent(r.id),{on},on?'켰어요':'껐어요').then(()=>autoLoad(true),()=>{ r.on=!on; kick() }); }
+      else { r.on=on; act('/signals/source/'+encodeURIComponent(r.id),{on},on?'켰어요':'껐어요').then(()=>autoLoad(true),e=>{ r.on=!on; kick(); if(e?.status===409&&e.message) wToast(e.message) }); }
       render(false); break; }
     case 'addonrun': act('/addons/'+encodeURIComponent(v)+'/run',{},'지금 할게요').catch(()=>{}); break;
     case 'addondel': addonDel(v); break;
