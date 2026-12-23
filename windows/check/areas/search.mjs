@@ -62,7 +62,7 @@ async function window(t) {
     await t.sees('#matches >> text=찾은 것이 없어요');
     await t.keys('Enter');
     await t.sees(QUERY);
-    await t.page.mouse.click(8, 770);
+    await t.page.mouse.click(8, await t.page.evaluate(() => innerHeight) - 10);
     await t.gone(SHEET);
   });
 }

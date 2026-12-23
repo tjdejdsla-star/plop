@@ -18,6 +18,7 @@ function Fresh-Window([string[]]$how = @()) {
     Must ($got.drawn -ge 0) '화면이 뜨지 않아요'
     $null = [Win]::SetWindowPos((Window), [IntPtr]::Zero, 300, 100, 1180, 780, 0x14)
     Start-Sleep -Milliseconds 500
+    Front-Window
 }
 function Sees($pattern, $limit = 20) { $null = Until { (Words (Window)) -match $pattern } "창에 보이지 않아요: $pattern" $limit }
 
@@ -165,7 +166,8 @@ Check 'Ctrl 을 누르고 휠: 화면이 커지고, Ctrl 과 0 으로 돌아옴'
     $r = [Win]::Rect((Window))
     [Win]::Move(($r.L + $r.Rt) / 2, ($r.T + $r.B) / 2)
     [Win]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
-    try { [Win]::Wheel(120) } finally { [Win]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero) }
+    Start-Sleep -Milliseconds 100
+    try { [Win]::Wheel(120); Start-Sleep -Milliseconds 100 } finally { [Win]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero) }
     Grown 1.1 '휠로 커지지 않아요'
     Press-Keys 0x11, 0x30
     Grown 1 '처음 크기로 돌아오지 않아요'
@@ -186,7 +188,7 @@ Add-Type -AssemblyName System.Windows.Forms
 `$f.Add_MouseDown({ `$null = `$f.DoDragDrop([System.Windows.Forms.DataObject]::new('FileDrop', [string[]]@('$file')), 'Copy') })
 `$null = `$f.ShowDialog()
 "@
-    Start-Process pwsh -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-EncodedCommand', ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($form))) -PassThru
+    Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-EncodedCommand', ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($form))) -PassThru
 }
 Check '파일을 창에 끌어다 놓으면: 첨부로 붙음' {
     Fresh-Window

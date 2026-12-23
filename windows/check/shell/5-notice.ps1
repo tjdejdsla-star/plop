@@ -26,7 +26,10 @@ function Press-Notice($pattern, $limit = 30) {
     Must $part "누르기 앞에 알림이 사라졌어요: $pattern"
     $r = $part.Current.BoundingRectangle
     Click ([IntPtr]::Zero) ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2)
+    Step-Aside
 }
+# 마우스가 얹혀 있으면 알림은 들어가지 않고, 다음 알림은 그 뒤에서 기다린다
+function Step-Aside { [Win]::Move(960, 300) }
 function Center-Open { [bool](Notice-With '^(Notification Center|알림 센터)') }
 function Result-Of($t) { (Ask-Plop "/jobs/$((Ask-Plop '/state').done[0].id)").job.result_text }
 function Pending { @((Ask-Plop '/state').asks) }
@@ -67,6 +70,7 @@ Check '허용을 둘이 함께 기다릴 때 한 알림에서 허용을 누르�
     $said, $yes = (Notice-With '사진 크기를 한 번에|안 쓰는 도구를 걷어').Current.Name, (Notice-With '^허용$')
     $mine, $other = if ($said -match '사진') { $add, $drop } else { $drop, $add }
     Click-Part ([IntPtr]::Zero) $yes
+    Step-Aside
     $null = Phase $mine.id 'new'
     Must (@(Pending).Count -eq 1 -and (Threads | Where-Object id -eq $other.id).phase -eq 'me') "누르지 않은 것까지 답이 갔어요(누른 알림: $said)"
     $null = Tell-Plop "/ask/$((Pending)[0].id)" @{ allow = $false }
@@ -98,7 +102,7 @@ Check '일이 잘못되면: 알림이 뜸' {
 Check '창을 보고 있을 때 끝나면: 알림이 뜨지 않음' {
     Start-Sleep 7   # 앞의 알림이 들어갈 때까지
     $null = Open-Plop
-    $null = Until { [Win]::GetForegroundWindow() -eq (Window) } '창이 앞에 있지 않아요'
+    Front-Window
     $null = Give '제주 여행 일정 또 짜 줘'
     Never { Notice-With '제주 여행 짜기' } '보고 있는데 알림이 떴어요' 5
     Close-Window

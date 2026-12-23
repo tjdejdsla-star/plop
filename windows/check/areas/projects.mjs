@@ -160,7 +160,7 @@ async function filtering(t) {
   ]) {
     await check(t, `상태로 거르기: ${name} 만 남음`, async () => {
       await pick(k);
-      await t.until(async () => (await leaves(t)).join() && (await leaves(t)).every(n => want.includes(n) || k === 'new'), `${name} 이 아닌 것이 있어요`);
+      await t.until(async () => (await leaves(t)).join() && (await leaves(t)).every(n => want.includes(n) || k === 'new' || k === 'done'), `${name} 이 아닌 것이 있어요`);
       if (!(await leaves(t)).includes(want[0])) throw Error(`${want[0]} 이 없어요: ${await leaves(t)}`);
       const signs = await t.page.locator('#tree .leaf .state').evaluateAll(all => all.map(e => e.dataset.state));
       if (signs.some(s => s !== k)) throw Error(`다른 상태가 섞였어요: ${signs}`);

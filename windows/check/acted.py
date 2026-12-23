@@ -9,7 +9,7 @@
   words 짧은 물음에 JSON 이 아니라 글로 할 답(Auto 의 검토처럼)
   wait  talk, json, words 를 이 초만큼 뒤에 답한다
   do    맡은 일을 하는 차례. 걸음의 이름은 STEPS 에 있다
-받은 말은 대본 옆의 .told 에 한 줄씩 남아, 무엇을 받았는지와 어느 계정(account)으로 일했는지 볼 수 있다."""
+받은 말은 대본 옆의 .told 폴더에 하나씩 남아, 무엇을 받았는지와 어느 계정(account)으로 일했는지 볼 수 있다."""
 import base64
 import json
 import os
@@ -220,15 +220,23 @@ def signing():
     print(json.dumps({"loggedIn": not mark or mark.exists()}))
 
 
+def keep(said):
+    """받은 것을 적어 둔다. 여럿이 함께 적어도 섞이지 않게 저마다 한 파일에, 다 적은 뒤에 보이게."""
+    folder = pathlib.Path(os.environ["PLOP_ACTS"] + ".told")
+    folder.mkdir(exist_ok=True)
+    part = folder / f"{time.time_ns()}-{os.getpid()}.part"
+    part.write_text(json.dumps(said, ensure_ascii=False), encoding="utf-8")
+    part.rename(part.with_suffix(".json"))
+
+
 def main():
     if args and not args[0].startswith("-"):   # 일이 아닌 부름. Codex 와 Gemini 의 도구 노릇도 할 때는 로그인되어 있다고만 답한다
         return signing() if args[0] == "auth" else print("Logged in" if args[0] == "login" else "")
     prompt = heard()
     short, chat = after("--output-format") == "json", "--include-partial-messages" in args
     if os.environ.get("PLOP_ACTS"):
-        with open(os.environ["PLOP_ACTS"] + ".told", "a", encoding="utf-8") as f:
-            how, account = "short" if short else "chat" if chat else "work", os.path.basename(os.environ.get("CLAUDE_CONFIG_DIR", ""))
-            f.write(json.dumps({"how": how, "args": args, "told": told(), "text": prompt, "account": account}, ensure_ascii=False) + "\n")
+        how, account = "short" if short else "chat" if chat else "work", os.path.basename(os.environ.get("CLAUDE_CONFIG_DIR", ""))
+        keep({"how": how, "args": args, "told": told(), "text": prompt, "account": account})
     if short:
         plan = "일 단위로 나누는" in prompt
         said = prompt.split("<<<")[-1].split(">>>")[0].strip() if plan else prompt

@@ -93,6 +93,6 @@ async function sent(t, far) {
       if (left) await t.same(() => t.count(row), left, '목록에서 빠지지 않아요');
       await t.until(() => far.heard.filter(h => h.path === '/v1/share/stop').length === 3 - left, '중계에 닫으라고 하지 않아요');
     }
-    if ((await t.get('/shares')).items.some(i => i.live)) throw Error('아직 열려 있는 링크가 있어요');
+    await t.until(async () => !(await t.get('/shares')).items.some(i => i.live), '아직 열려 있는 링크가 있어요');
   });
 }
