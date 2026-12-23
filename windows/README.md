@@ -80,7 +80,8 @@ Each file in `check/areas/` is one screen. It starts a plop with an empty store 
 presses things with a real mouse and looks at both the screen and the server for what should have happened. An error on the
 page or a failed request during a check makes it a failure, whatever the screen shows. `check/seen.js` writes down every
 button that was visible, so that one nobody pressed is found too. On Windows the same files drive the window of the installed
-plop: `check/run.ps1` installs it first, so run that only on a machine made for testing.
+plop: `check/run.ps1` installs it first, so run that only on a machine made for testing. `--part 2/3` gives one of three
+machines its share of the screens.
 
 What is around the window is pressed by `check/shell.ps1`, which only runs on Windows: the pages of the installer, the tray, the
 notices, the one-line window, the terminal command, updating and removing. Its files are in `check/shell/`, numbered in the
