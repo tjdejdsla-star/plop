@@ -5,6 +5,8 @@ import Testing
 
 @testable import PlopText
 
+typealias NativeWindow = NSWindow
+
 /// 화면에 띄우지 않은 창에 그려 사진으로 남긴다. 사진은 `PLOP_PICTURES=폴더` 를 줄 때만 찍는다.
 @MainActor enum Camera {
     nonisolated static var folder: URL? { ProcessInfo.processInfo.environment["PLOP_PICTURES"].map { URL(filePath: $0) } }
@@ -45,6 +47,33 @@ import Testing
         rep.size = size
         host.cacheDisplay(in: host.bounds, to: rep)
         return try #require(rep.cgImage)
+    }
+
+    // MARK: 굴린 자리
+
+    private static func page(_ window: NSWindow) -> NSScrollView? { window.contentView.flatMap { all(NSScrollView.self, in: $0).first } }
+
+    static func top(_ window: NSWindow) -> CGFloat { page(window)?.contentView.bounds.minY ?? -1 }
+
+    static func scroll(_ window: NSWindow, to y: CGFloat) {
+        guard let page = page(window) else { return }
+        page.contentView.scroll(to: CGPoint(x: 0, y: y))
+        page.reflectScrolledClipView(page.contentView)
+    }
+
+    static func settle(_ window: NSWindow) { window.contentView?.layoutSubtreeIfNeeded() }
+
+    /// `spot` 이 온전히 보이면, 그것을 담은 가장 안쪽 굴리는 칸의 왼쪽 위에서 잰 자리.
+    static func seen(_ spot: CGRect, of view: NSView) -> CGPoint? {
+        guard view.visibleRect.contains(spot), let clip = view.enclosingScrollView?.contentView else { return nil }
+        let place = view.convert(spot, to: clip)
+        return CGPoint(x: place.minX - clip.bounds.minX, y: place.minY - clip.bounds.minY)
+    }
+
+    static func all<V: NSView>(_ kind: V.Type, in window: NSWindow) -> [V] { window.contentView.map { all(kind, in: $0) } ?? [] }
+
+    private static func all<V: NSView>(_ kind: V.Type, in view: NSView) -> [V] {
+        ((view as? V).map { [$0] } ?? []) + view.subviews.flatMap { all(kind, in: $0) }
     }
 }
 #endif

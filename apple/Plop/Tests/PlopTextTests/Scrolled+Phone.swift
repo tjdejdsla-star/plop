@@ -12,7 +12,7 @@ import UIKit
         let window = try Camera.window(Self.view(kind), CGSize(width: 390, height: 500))
         defer { Camera.close(window) }
         try await Task.sleep(for: .milliseconds(500))
-        let scroll = try #require(Self.scrolls(in: window).max { $0.contentSize.height < $1.contentSize.height })
+        let scroll = try #require(Camera.scrolls(window).max { $0.contentSize.height < $1.contentSize.height })
         #expect(scroll.contentSize.height > 1_400)
         for y in [0.0, 420, 900] {
             scroll.setContentOffset(CGPoint(x: 0, y: y), animated: false)
@@ -35,10 +35,6 @@ import UIKit
         let output = Output()
         output.add((0..<200).map { "\($0) 번째 줄을 살폈어요\n" }.joined())
         return output
-    }
-
-    private static func scrolls(in view: UIView) -> [UIScrollView] {
-        view is UITextView ? [] : ((view as? UIScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrolls)
     }
 
     /// 화면을 가로 띠 여덟으로 나누어, 글자가 하나도 없는 띠의 번호.

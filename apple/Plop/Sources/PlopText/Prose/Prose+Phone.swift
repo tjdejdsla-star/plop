@@ -111,9 +111,10 @@ extension UIView {
     /// 이 자리가 보이게 바깥의 굴리는 칸들을 안쪽부터 굴린다. 코드는 옆으로 굴리는 칸 안에 있고, 그 바깥에 긴 글이 또 있다.
     fileprivate func unroll(to spot: CGRect) {
         let scrolls = sequence(first: self, next: \.superview).compactMap { $0 as? UIScrollView }.filter { $0 !== self }
+        let isCalm = UIAccessibility.isReduceMotionEnabled || !UIView.areAnimationsEnabled
         for scroll in scrolls {
             // 안쪽이 천천히 굴러가는 동안에는 바깥에서 본 자리를 알 수 없어, 맨 바깥만 천천히 굴린다
-            scroll.scrollRectToVisible(convert(spot, to: scroll).insetBy(dx: -24, dy: -100), animated: scroll === scrolls.last)
+            scroll.scrollRectToVisible(convert(spot, to: scroll).insetBy(dx: -24, dy: -100), animated: !isCalm && scroll === scrolls.last)
         }
     }
 }

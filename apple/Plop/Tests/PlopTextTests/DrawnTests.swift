@@ -11,29 +11,31 @@ import Testing
         var writing = Writing("")
         var width: CGFloat = 390
         var isDark = false
+        var isBrief = false
     }
 
     private struct Bench: View {
         let screen: Screen
         var body: some View {
-            Page(screen.writing).frame(width: screen.width).frame(maxWidth: .infinity, maxHeight: .infinity).background(Look().paper).environment(\.colorScheme, screen.isDark ? .dark : .light)
+            Group { if screen.isBrief { Snippet(screen.writing) } else { Page(screen.writing) } }
+                .frame(width: screen.width).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).background(Look().paper).environment(\.colorScheme, screen.isDark ? .dark : .light)
         }
     }
 
     private static let size = CGSize(width: 390, height: 1_600)
 
     /// 자라난 글, 폭이 바뀐 글, 밝기가 바뀐 글은 처음부터 그렇게 연 글과 똑같이 보인다.
-    @Test(arguments: ["자라기", "폭", "밝기"]) func a_changed_page_looks_like_a_fresh_one(kind: String) async throws {
+    @Test(arguments: ["자라기", "말풍선에서 자라기", "폭", "밝기"]) func a_changed_page_looks_like_a_fresh_one(kind: String) async throws {
         let whole = Writing(Sample.report), changed = Screen(), fresh = Screen()
         fresh.writing = whole
-        if kind != "자라기" { changed.writing = whole }
+        if kind == "말풍선에서 자라기" { (changed.isBrief, fresh.isBrief) = (true, true) } else if kind != "자라기" { changed.writing = whole }
         if kind == "폭" { fresh.width = 330 }
         if kind == "밝기" { fresh.isDark = true }
         let a = try Camera.window(Bench(screen: changed), Self.size), b = try Camera.window(Bench(screen: fresh), Self.size)
         defer { [a, b].forEach(Camera.close) }
         try await Task.sleep(for: .milliseconds(300))
         switch kind {
-        case "자라기":
+        case "자라기", "말풍선에서 자라기":
             let live = Live(), text = Array(Sample.report)
             for start in stride(from: 0, to: text.count, by: 40) {
                 live.add(String(text[start..<min(start + 40, text.count)]))
