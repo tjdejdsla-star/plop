@@ -103,7 +103,13 @@ impl Link {
     fn kept(&self) -> &Kept {
         self.kept.get_or_init(|| {
             let home = Home::open(self.dir.parent().unwrap_or(&self.dir), &home::Kept);
-            let devices = Devices::load(self.dir.join("devices.json"), &home.secret);
+            let mut devices = Devices::load(self.dir.join("devices.json"), &home.secret);
+            if home.fresh && !devices.list.is_empty() {
+                // 자료만 다른 PC 로 옮겨 온 때다. 폰은 앞의 열쇠로만 이 PC 를 알아봐서 남겨 두어도 붙지 못한다
+                devices.list.clear();
+                devices.save();
+                self.log.note("이 PC 의 열쇠가 바뀌어 폰을 다시 연결해야 해요", "");
+            }
             if self.is_copy(&home) {
                 self.log.note("다른 plop 의 키를 복사해 온 사본이라 폰 연결을 켜지 않음", "");
             }
@@ -251,6 +257,10 @@ impl Link {
     // ---------------------------------------------------------------- 이어진 폰
     fn joined(&self, line: &Arc<Line>) {
         self.lines.lock().push(line.clone());
+        // 인사를 나누는 사이에 끊은 폰은 forget 이 이 줄을 보지 못했다
+        if !self.kept().devices.lock().list.iter().any(|d| d.id == line.device) {
+            line.end("forgotten");
+        }
     }
 
     fn left(self: &Arc<Self>, app: &A, line: &Arc<Line>) {

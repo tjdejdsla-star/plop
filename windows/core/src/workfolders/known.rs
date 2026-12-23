@@ -135,6 +135,21 @@ pub fn spot(s: &Store, thread: Option<i64>, room: &str) -> Spot {
     Spot { project: thread.and_then(of).filter(|p| !p.is_empty()).unwrap_or_else(|| room.to_string()), thread }
 }
 
+/// 그 이름으로 기억해 둔 폴더의 자리.
+pub fn kept(s: &Store, name: &str) -> Option<String> {
+    choices(s).get(&alias(name)).map(|f| st(&f["path"]).to_string()).filter(|p| !p.is_empty())
+}
+
+/// 프로젝트 이름이 바뀌면 그 이름으로 기억한 폴더도 따라간다. 새 이름에 이미 있으면 그것을 둔다.
+pub fn renamed(s: &Store, from: &str, to: &str) {
+    let _one = s.lock();
+    let mut all = choices(s);
+    let Some(mut folder) = all.shift_remove(&alias(from)) else { return };
+    folder["alias"] = json!(to.trim());
+    all.entry(alias(to)).or_insert(folder);
+    s.set(PICKS, Value::Object(all));
+}
+
 /// 이름으로 기억해 둔다. 폴더가 없으면 기억을 지운다.
 pub fn keep(s: &Store, name: &str, folder: Option<&Value>) {
     let _one = s.lock(); // 두 기기가 한꺼번에 고쳐도 하나가 사라지지 않게

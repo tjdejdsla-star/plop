@@ -2,6 +2,9 @@
 use plop_core::app;
 
 fn main() {
+    if let Some(code) = plop_core::cli::run(std::env::args().skip(1)) {
+        std::process::exit(code);
+    }
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().thread_stack_size(1 << 20).build().expect("tokio");
     let port = std::env::var("PLOP_SERVER_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8787);
     let app = match rt.block_on(app::start(port)) {

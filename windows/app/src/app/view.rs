@@ -46,17 +46,32 @@ pub struct View {
 /// 우리 화면만 띄우므로 바깥 주소를 살피는 것은 끈다(주소가 바깥으로 나가지 않고, 메모리도 덜 쓴다).
 const ARGS: &str = "--disable-features=msSmartScreenProtection,msWebOOUI,msPdfOOUI --disable-background-networking --disable-component-update";
 
-/// 바탕 빛깔이 바뀔 때마다 창에 알린다. 화면은 창이 있는지 몰라도 된다.
+/// 제목 막대와 맞닿는 빛깔이 바뀔 때마다 창에 알린다. 화면은 창이 있는지 몰라도 된다.
+/// 맨 위 가운데에서 바깥으로 나가며 처음 만나는, 비치지 않는 바탕이 그 빛깔이다. 서서히 바뀌는 화면이 있어 조금 뒤에 한 번 더 본다.
 const WATCH: &str = r"(() => {
   if (top !== self) return;
+  let told, now, later;
+  const back = () => {
+    for (let e = document.elementFromPoint(innerWidth / 2, 1) || document.body; e; e = e.parentElement) {
+      const c = getComputedStyle(e).backgroundColor;
+      if (c.startsWith('rgb(')) return c;
+    }
+  };
   const tell = () => {
-    const c = getComputedStyle(document.documentElement);
-    chrome.webview.postMessage({type: 'look', back: c.backgroundColor, dark: c.colorScheme.includes('dark')});
+    const c = back();
+    if (c && c !== told) chrome.webview.postMessage({type: 'look', back: told = c});
+  };
+  const soon = () => {
+    clearTimeout(now); clearTimeout(later);
+    now = setTimeout(tell, 30); later = setTimeout(tell, 500);
   };
   addEventListener('DOMContentLoaded', () => {
-    tell();
-    new MutationObserver(tell).observe(document.documentElement, {attributes: true, attributeFilter: ['data-pc', 'class']});
+    soon();
+    const watch = new MutationObserver(soon);
+    for (const e of [document.documentElement, document.body]) watch.observe(e, {attributes: true, attributeFilter: ['class', 'data-pc']});
   });
+  addEventListener('load', soon);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', soon);
 })()";
 
 impl View {

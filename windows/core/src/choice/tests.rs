@@ -1,0 +1,86 @@
+use super::*;
+use crate::store::memory_store;
+use crate::store::NewJob;
+
+fn store_with_job() -> (Store, i64) {
+    let s = memory_store();
+    let j = s.add_job(NewJob { raw: "설정 정리".into(), title: "설정 정리".into(), ..NewJob::default() });
+    (s, j)
+}
+
+fn asked(s: &Store, job: i64, more: Value) -> i64 {
+    let mut d = json!({"q": "어디로 옮길까요", "options": [{"label": "계정", "does": "계정 화면에 둬요"}, {"label": "일반"}], "rec": 1});
+    for (k, v) in more.as_object().into_iter().flatten() {
+        d[k] = v.clone();
+    }
+    create(s, job, &Question::of(&d, "mcp")).unwrap()
+}
+
+#[test]
+fn a_question_needs_two_different_choices() {
+    let (s, j) = store_with_job();
+    let one = json!({"q": "어디로?", "options": ["가", "가"]});
+    assert!(create(&s, j, &Question::of(&one, "mcp")).is_err());
+    let none = json!({"options": ["가", "나"]});
+    assert!(create(&s, j, &Question::of(&none, "mcp")).is_err());
+}
+
+#[test]
+fn the_same_question_is_one_card() {
+    let (s, j) = store_with_job();
+    assert_eq!(asked(&s, j, json!({})), asked(&s, j, json!({})));
+    let a = s.ask(asked(&s, j, json!({}))).unwrap();
+    assert_eq!(a.s("title"), "어디로 옮길까요?");
+    assert_eq!(a.s("what"), "1. 계정 · 계정 화면에 둬요\n2. 일반");
+    assert!(!a.b("blocking"));
+}
+
+#[test]
+fn an_answer_is_kept_and_seen_once() {
+    let (s, j) = store_with_job();
+    let id = asked(&s, j, json!({}));
+    assert_eq!(state(&s, id, false)["status"], "pending");
+    assert!(answer(&s, id, &Reply::Pick(0), "card"));
+    assert!(!answer(&s, id, &Reply::Pick(1), "card"), "두 번 답할 수 없다");
+    let v = state(&s, id, true);
+    assert_eq!((v["status"].as_str(), v["pick"].as_i64(), v["label"].as_str()), (Some("answered"), Some(0), Some("계정")));
+    assert!(s.ask(id).unwrap().json("more")["acked"].is_number());
+}
+
+#[test]
+fn the_card_of_a_thread_shows_every_choice() {
+    let (s, j) = store_with_job();
+    let need = need_of(&s.ask(asked(&s, j, json!({"why": "덜 놀라요"}))).unwrap());
+    assert_eq!(need["form"], "choose");
+    assert_eq!(need["acts"][0]["sub"], "계정 화면에 둬요");
+    assert_eq!(need["acts"][1]["rec"], true);
+    assert_eq!(need["acts"][1]["call"]["body"], json!({"pick": 1}));
+    assert_eq!(need["note"], "덜 놀라요");
+}
+
+#[test]
+fn the_followup_says_what_was_chosen() {
+    let m =
+        json!({"say": "어디로 옮길까요?", "options": [{"label": "계정", "does": "계정 화면에 둬요"}, {"label": "일반", "does": ""}], "rec": 1, "picked": 0});
+    let t = carry::followup_text(&m);
+    assert!(t.contains("'계정'을 골랐어요 (계정 화면에 둬요).") && t.contains("추천안 '일반'"), "{t}");
+    let m = json!({"say": "어디로?", "options": [{"label": "가"}, {"label": "나"}], "rec": 0, "words": "다른 데"});
+    assert!(carry::followup_text(&m).contains("보기 대신 이렇게 답했어요: 다른 데"));
+}
+
+#[test]
+fn a_line_in_the_result_becomes_a_card() {
+    let (s, j) = store_with_job();
+    let text = "다 했어요.\n고르기: {\"q\": \"색을 고를까요\", \"options\": [\"파랑\", \"초록\"], \"rec\": 0}\n";
+    assert_eq!(carry::from_result(&s, j, text), 1);
+    assert_eq!(carry::from_result(&s, j, "고르기: 없음"), 0);
+}
+
+#[test]
+fn card_extra_is_short() {
+    let m = json!({"yes_label": "아주아주 긴 단추 이름이에요", "no_label": " ", "brief": [{"k": "할 일", "v": "가"}, {"k": "빈 줄", "v": ""}]});
+    let got: Map<String, Value> = card_extra(&m).into_iter().collect();
+    assert_eq!(got["yes_label"].as_str().unwrap().chars().count(), 12);
+    assert!(!got.contains_key("no_label"));
+    assert_eq!(got["brief"], json!([{"k": "할 일", "v": "가"}]));
+}

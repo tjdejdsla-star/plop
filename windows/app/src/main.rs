@@ -7,7 +7,9 @@ mod app;
 #[cfg(windows)]
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    std::process::exit(app::run(&args));
+    // AI 가 부르는 부속 명령(`plop.exe gate`)이면 창 없이 그것만 하고 끝난다
+    let code = plop_core::cli::run(args.clone()).unwrap_or_else(|| app::run(&args));
+    std::process::exit(code);
 }
 
 #[cfg(not(windows))]

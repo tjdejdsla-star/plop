@@ -19,14 +19,16 @@ const BIG: usize = 200_000;
 struct Desk {
     app: A,
     link: Arc<Link>,
+    _one: parking_lot::MutexGuard<'static, ()>,
 }
 
-/// 큰 파일의 자리. 자료 폴더는 다른 시험이 바꿀 수 있어 따로 적어 둔다.
+/// 큰 파일의 자리.
 #[derive(Default)]
 struct Big(OnceLock<PathBuf>);
 
 /// 주소 몇 개를 더한 plop. 연결은 켜지 않아 바깥에 닿지 않는다.
 fn desk() -> Desk {
+    let one = conf::ONE_BY_ONE.lock();
     let dir = std::env::temp_dir().join(format!("plop-link-{}", token(8)));
     std::fs::create_dir_all(&dir).unwrap();
     let big = dir.join("big.bin");
@@ -40,7 +42,7 @@ fn desk() -> Desk {
     });
     r.post("/test/echo", |_, rq| Ok(json!({"n": rq.raw.len(), "sum": sha256_hex(&rq.raw)}).into()));
     app.of::<Big>().0.set(big).unwrap();
-    Desk { app, link: Arc::new(Link::new(dir)) }
+    Desk { app, link: Arc::new(Link::new(dir)), _one: one }
 }
 
 struct Phone {
@@ -171,6 +173,19 @@ async fn a_forgotten_phone_hears_why_before_the_line_closes() {
     assert_eq!(phone.hear().await, Some(Said::Json(json!({"t": "bye", "why": "forgotten"}).as_object().unwrap().clone())));
     assert_eq!(phone.hear().await, None);
     assert!(!d.link.forget(&d.app, &id));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn phones_must_pair_again_when_the_key_did_not_move_along() {
+    let d = desk();
+    d.paired(ME).await;
+    let again = || Link::new(d.link.dir.parent().unwrap().into());
+    assert_eq!(again().device_list().len(), 1);
+    crate::os::secret_del(&d.link.home().secret);
+    let moved = again();
+    assert!(moved.device_list().is_empty() && !moved.needed());
+    assert_eq!(st(&moved.log.last(1)[0]["text"]), "이 PC 의 열쇠가 바뀌어 폰을 다시 연결해야 해요");
+    assert!(again().home().public == moved.home().public);
 }
 
 /// 알림을 한 번 받아 정해 둔 답을 주는 중계 흉내.

@@ -166,7 +166,8 @@ mod tests {
         let s = memory_store();
         let t = open(&s, None, "여행 표");
         let id = job(&s, t, "done");
-        crate::threads::checks::add(&s, &s.job(id).unwrap(), "확인할 것: 표가 맞는지 봐 주세요 | 없음 | 엑셀 | 첫 장을 봐 주세요");
+        let detail = json!({"text": "표가 맞는지 봐 주세요.", "show": [], "where": {"how": "첫 장을 봐 주세요"}}).to_string();
+        s.x("INSERT INTO mine(title,status,kind,detail,created,job_id) VALUES('표','open','check',?,?,?)", (detail, now() + 1.0, id));
         let n = settle(&s, t, note("done", id)).unwrap();
         assert_eq!((n.kind.as_str(), &n.extra["open"], &n.extra["nid"]), ("turn", &json!(format!("thread:{t}")), &json!(format!("turn-{t}"))));
     }

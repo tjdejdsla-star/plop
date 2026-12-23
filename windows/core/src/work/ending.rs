@@ -1,7 +1,7 @@
 //! 일을 끝맺는다: 마지막 글을 결과로 다듬어 끝내거나, 왜 멈췄는지 쉬운 말로 적는다(server/worker.py 의 _run_one 끝부분).
 use super::choose::Choice;
 use super::turn::Took;
-use super::{handoff, quick, review};
+use super::{followup, handoff, quick, review};
 use crate::app::A;
 use crate::conf;
 use crate::engines::{self, Fail};
@@ -13,6 +13,7 @@ use serde_json::json;
 /// 요약과 결과 글을 저장하는 길이
 const SUMMARY_MAX: usize = 300;
 const TEXT_MAX: usize = 20000;
+const NAME_MAX: usize = 40;
 
 pub fn finish(app: &A, j: &Row, took: &Took) {
     let (s, jid, text) = (&app.store, j.i("id"), took.out.text.as_str());
@@ -39,6 +40,7 @@ pub fn finish(app: &A, j: &Row, took: &Took) {
     if truthy(&d.report) {
         s.update_job_quiet(jid, json!({"report": d.report}));
     }
+    rename(app, j, text);
     for t in &d.mine {
         let id = s.add_mine(t, Some(j.s("title")), Some(jid), None);
         s.x("UPDATE mine SET kind='check' WHERE id=?", [id]);
@@ -50,6 +52,20 @@ pub fn finish(app: &A, j: &Row, took: &Took) {
     }
     d.fin.summary = Some(summary);
     s.finish_job(jid, d.fin);
+}
+
+/// 이어 시킨 말로 하는 일이 달라졌으면 AI 가 끝에 적은 이름으로 바꾼다.
+fn rename(app: &A, j: &Row, text: &str) {
+    if !followup::renames(j) {
+        return;
+    }
+    let said = handoff::lines_of(text, "제목", usize::MAX).pop().unwrap_or_default();
+    let name = head(said.trim_matches(['`', '"', '\'', '「', '」', ' ']), NAME_MAX);
+    if name.is_empty() || name == j.s("title") || ["없음", "그대로", "같음"].iter().any(|w| name.starts_with(w)) {
+        return;
+    }
+    app.store.update_job_quiet(j.i("id"), json!({"title": name}));
+    app.store.note_quiet(j.i("id"), &format!("이어 시킨 일에 맞춰 이름을 바꿨어요: {} → {name}", j.s("title")));
 }
 
 fn tail(s: &str, n: usize) -> String {

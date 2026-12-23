@@ -41,6 +41,10 @@ pub fn data() -> PathBuf {
     DATA.read().clone()
 }
 
+/// 자료 폴더는 프로그램에 하나뿐이다. 바꿔 쓰는 시험은 이것을 쥐고 차례로 돈다.
+#[cfg(test)]
+pub static ONE_BY_ONE: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
 /// 시험에서만: 자료 폴더를 바꾼다.
 pub fn use_data(p: &Path) {
     *DATA.write() = p.to_path_buf();

@@ -61,6 +61,9 @@ fn index(app: &App) -> Index {
     out
 }
 
+/// (찍은 일, 화면 이름)마다 앞과 뒤
+type Sets<'a> = BTreeMap<(i64, &'a str), (Option<Found>, Option<Found>)>;
+
 /// 일마다의 전후 화면. 나눠 한 일에는 딸린 미션이 찍은 것도 든다.
 pub fn of(app: &App, ids: &[i64]) -> HashMap<i64, Vec<Pair>> {
     let index = index(app);
@@ -68,7 +71,7 @@ pub fn of(app: &App, ids: &[i64]) -> HashMap<i64, Vec<Pair>> {
         return HashMap::new();
     }
     let owner = owners(&app.store, ids);
-    let mut found: HashMap<i64, BTreeMap<(i64, &str), (Option<Found>, Option<Found>)>> = HashMap::new();
+    let mut found: HashMap<i64, Sets> = HashMap::new();
     for (source, target) in &owner {
         for shot in index.get(source).into_iter().flatten() {
             let Some(f) = look(&relative(&shot.path)) else { continue };
@@ -76,7 +79,7 @@ pub fn of(app: &App, ids: &[i64]) -> HashMap<i64, Vec<Pair>> {
             *(if shot.after { &mut pair.1 } else { &mut pair.0 }) = Some(f);
         }
     }
-    let pairs = |sets: BTreeMap<(i64, &str), (Option<Found>, Option<Found>)>| {
+    let pairs = |sets: Sets| {
         let mut out: Vec<Pair> = sets.into_iter().filter_map(|((_, name), (before, after))| Some(Pair { name: name.into(), before, after: after? })).collect();
         out.sort_by_key(|p| stamp(&p.before.as_ref().unwrap_or(&p.after).path)); // 찍은 차례
         out.truncate(MAX);

@@ -29,16 +29,18 @@ impl Look {
         }
     }
 
-    /// 화면이 알려 준 것: {"dark": true, "back": "rgb(14, 14, 14)"}
+    /// 화면이 알려 준 것: {"back": "rgb(14, 14, 14)"}. 어두운지는 그 빛깔의 밝기로 안다. 그래야 창 단추가 언제나 또렷하다.
     pub fn read(v: &Value) -> Option<Look> {
         let inner = v["back"].as_str()?.strip_prefix("rgb(")?.strip_suffix(')')?;
         let mut n = inner.split(',').map(|x| x.trim().parse::<u8>().ok());
-        Some(Look { dark: v["dark"].as_bool()?, back: (n.next()??, n.next()??, n.next()??) })
+        let (r, g, b) = (n.next()??, n.next()??, n.next()??);
+        let light = (r as u32 * 299 + g as u32 * 587 + b as u32 * 114) / 1000;
+        Some(Look { dark: light < 128, back: (r, g, b) })
     }
 
     pub fn keep(&self) -> Value {
         let (r, g, b) = self.back;
-        json!({"dark": self.dark, "back": format!("rgb({r}, {g}, {b})")})
+        json!({"back": format!("rgb({r}, {g}, {b})")})
     }
 
     pub fn color(&self) -> COLORREF {
@@ -80,9 +82,10 @@ mod tests {
 
     #[test]
     fn a_page_tells_its_color() {
-        let l = Look::read(&json!({"dark": true, "back": "rgb(14, 14, 14)"})).unwrap();
-        assert_eq!(l, DARK);
-        assert_eq!(Look::read(&l.keep()), Some(l));
-        assert_eq!(Look::read(&json!({"dark": true, "back": "rgba(0, 0, 0, 0)"})), None);
+        for look in [LIGHT, DARK] {
+            assert_eq!(Look::read(&look.keep()), Some(look));
+        }
+        assert_eq!(Look::read(&json!({"back": "rgb(14, 14, 14)"})), Some(DARK));
+        assert_eq!(Look::read(&json!({"back": "rgba(0, 0, 0, 0)"})), None);
     }
 }
