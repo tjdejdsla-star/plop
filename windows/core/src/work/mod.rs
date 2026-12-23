@@ -99,11 +99,6 @@ pub fn handoff_note(jid: i64) -> Option<std::path::PathBuf> {
     Some(handoff::file(jid)).filter(|p| p.is_file())
 }
 
-/// 줄에 선 일이 아직 시작하지 않는 까닭.
-pub fn wait_of(app: &A, jid: i64) -> Option<String> {
-    desk(app).wait_of(jid)
-}
-
 /// 지금 도는 일 번호.
 pub fn running(app: &A) -> Vec<i64> {
     desk(app).ids()
