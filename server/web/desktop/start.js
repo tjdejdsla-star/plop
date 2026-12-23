@@ -138,6 +138,7 @@ function activate(){
   renderTool();wakeTool()
  },2400)
 }
+window.addEventListener('plop-connection',()=>{if(X.on&&composerOffline()){X.offline=true;sidebar()}});   // 끊긴 것은 다음 물음을 기다리지 않고 바로 안다
 window.addEventListener('plop-reconnected',()=>schedule(1));
 window.addEventListener('plop-work-changed',()=>schedule());
 window.addEventListener('plop-project-renamed',e=>{projectRenamed(e.detail);schedule(1)});
