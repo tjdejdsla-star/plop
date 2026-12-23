@@ -6546,6 +6546,7 @@ function pmNorm(r){ r=r||{}; function ok(x){ return typeof x==='string'&&PM_ID.t
 function pmItem(id){ return PM.items.filter(function(i){ return i.id===id })[0]||null }
 function pmLabel(id){ var m=PM.modes.filter(function(x){ return x.id===id })[0]; return m?m.label:(PM_SHORT[id]||id) }
 function pmShort(id){ return PM_SHORT[id]||pmLabel(id) }
+function pmLogWord(r){ return {auto:'자동',denied:'거절',super:'Super'}[r.kind]||(r.status==='allowed'?'허용':'물음') }   // 권한 기록 한 줄: kind 는 묻지 않고 지났는지, status 는 물은 것의 끝
 function pmMin(n){ return n<60?n+'분':n%60?Math.floor(n/60)+'시간 '+(n%60)+'분':(n/60)+'시간' }
 if(!live) (function(){ var A='allow',R='remember',Q='ask',B='block', all=[A,R,Q,B];                 // the sample: the server's own fifteen kinds and three levels (plop-v2 permissions.py CATS, PRESETS), word for word
   var IT=[['read_out','작업 폴더 밖 읽기','작업 폴더 밖의 파일을 읽거나 목록을 봐요. 아무것도 바꾸지 않아요.',all,[R,R,A]],
@@ -10287,7 +10288,7 @@ try{ if(typeof pmFill==='function'&&typeof pmNorm==='function'){
       const rows=((LOG&&LOG.rows)||[]).filter(r=>logSeg==='all'||r.status===logSeg||(logSeg==='super'&&r.from==='super'));
       const ST={auto:'자동',asked:'물음',allowed:'허용',denied:'거절',super:'Super'}; let day='';
       rows.slice(0,80).forEach(r=>{ const t=r.at?new Date(typeof r.at==='number'?(r.at<1e12?r.at*1000:r.at):r.at):null, dk=t&&!isNaN(t)?(t.getMonth()+1)+'월 '+t.getDate()+'일':''; if(dk&&dk!==day){ day=dk; pn.appendChild(h('p','lv-day',dk)); }
-        const li=h('div','lv-log'); li.append(h('b',null,String(r.label||r.what||r.kind||'')),h('span',null,[ST[r.status]||r.status||'',r.job?'일 '+r.job:'',t&&!isNaN(t)?String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0'):''].filter(Boolean).join(' · '))); if(r.note) li.appendChild(h('small',null,String(r.note))); pn.appendChild(li) });
+        const li=h('div','lv-log'); li.append(h('b',null,String(r.label||r.what||r.kind||'')),h('span',null,[pmLogWord(r),r.job?'일 '+r.job:'',t&&!isNaN(t)?String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0'):''].filter(Boolean).join(' · '))); if(r.note) li.appendChild(h('small',null,String(r.note))); pn.appendChild(li) });
       if(LOG&&!rows.length) pn.appendChild(h('p','mc-d','기록이 없어요')); if(!LOG) pn.appendChild(h('p','mc-d','불러오는 중이에요')); c.appendChild(pn); }
     const go2=box.querySelector('#pmGo'); box.insertBefore(c,go2?go2.nextSibling:null); }
   /* 넓은 창 설정 > 권한(12-10 22:11 사용자 "ui 가 구리다, 오른쪽은 낭비, Manual 은 사용자가 정하는 모드, 왼쪽 세로줄 어색"): 두 칸.
@@ -10300,9 +10301,8 @@ try{ if(typeof pmFill==='function'&&typeof pmNorm==='function'){
   const PWW={super:['Super 를 켤까요?','파일 편집과 일반 설치는 바로 해요. 원본 삭제, 인증 정보, 결제, 외부 전송, 운영 서버, Mac 권한은 물어봐요.'],auto:['Auto 를 켤까요?','설치와 외부 전송은 AI가 먼저 검토해요.']};
   function pwWarn(lv,ok,no){ const t=PWW[lv.id]||[lvRo(lv.id)+' 로 바꿀까요?',(String(lv.warn||'').match(/^.*?[.?](?=\s)|^.*/s)||[''])[0]]; const wr=h('div','s3x s3w'), o=h('button','s3b dk','켜기'), n=h('button','s3b','취소'); o.type=n.type='button'; o.onclick=ok; n.onclick=no;
     const tx=h('div','s3wt'); tx.append(h('b',null,t[0]),h('p',null,t[1])); const bt=h('div','s3wb'); bt.append(n,o); wr.append(tx,bt); return wr; }
-  let logAll=false, pwAdv=false; document.addEventListener('click',e=>{ if(e.target.closest&&e.target.closest('[data-act="gs"]')) logAll=false },true);
-  function pwLogRows(lim){ const rows=((LOG&&LOG.rows)||[]).filter(r=>logSeg==='all'||r.status===logSeg||(logSeg==='super'&&r.from==='super')||(logSeg==='asked'&&r.status==='allowed')); return lim?rows.slice(0,lim):rows; }
-  const PST={auto:'자동',asked:'물음',allowed:'허용',denied:'거절',super:'Super'};
+  let logAll=false, remAll=false, remAsk=false, pwAdv=false; document.addEventListener('click',e=>{ if(e.target.closest&&e.target.closest('[data-act="gs"]')) logAll=remAll=remAsk=false },true);
+  function pwLogRows(lim){ const rows=((LOG&&LOG.rows)||[]).filter(r=>logSeg==='all'||r.kind===logSeg); return lim?rows.slice(0,lim):rows; }
   const pwTime=r=>{ const t=r.at?new Date(typeof r.at==='number'?(r.at<1e12?r.at*1000:r.at):r.at):null; if(!t||isNaN(t)) return ''; const hm=String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0'); const td=new Date(), yd=new Date(Date.now()-864e5); return t.toDateString()===td.toDateString()?'오늘 '+hm:t.toDateString()===yd.toDateString()?'어제 '+hm:(t.getMonth()+1)+'월 '+t.getDate()+'일 '+hm; };
   const pwJob=r=>{ const [jt,jk]=r.job?jobTitle(r.job):['','']; if(!jt) return null; const b=h('span','s3j',jt); b._go=()=>{ try{ if(jk==='done') plopWide.push({t:'done',id:'job:'+(+r.job)}); else plopWide.go('plop') }catch(_){} }; return b; };
   const s3row=(name,val,sub,cls)=>{ const r=h('div','s3r'+(cls?' '+cls:'')), n=h('div','s3n'), v=h('div','s3v'); if(typeof name==='string') n.appendChild(h('b',null,name)); else n.appendChild(name); if(sub) n.appendChild(sub); if(val) v.appendChild(val); r.append(n,v); return r; };
@@ -10311,11 +10311,11 @@ try{ if(typeof pmFill==='function'&&typeof pmNorm==='function'){
   function pwPass(r,b){ b.disabled=true; post('/permissions/pass',{id:r.id}).then(()=>{ r.pass=false; r.note=(r.note?r.note+' · ':'')+'이번만 허용함'; wToast('다음 한 번은 묻지 않고 지나가요'); logAt=0; logLoad(); pmFill(); },()=>{ b.disabled=false; wToast('보내지 못했어요. 다시 시도하세요'); }); }
   function pwLogPage(box){ const g=h('div','s3'); box.appendChild(g); const bk=h('button','s3bk','권한'); bk.type='button'; bk.onclick=()=>{ logAll=false; pmFill() };
     g.append(bk,h('h1','s3h','권한 기록'));
-    const K=(LOG&&LOG.counts)||{}, R=(LOG&&LOG.rows)||[]; const C=k=>R.filter(r=>k==='super'?(r.from==='super'||r.status==='super'):k==='asked'?(r.status==='asked'||r.status==='allowed'):r.status===k).length||(+K[k]||0); const segs=[['all','모두',R.length],['auto','자동',C('auto')],['asked','물음',C('asked')],['denied','거절',C('denied')],['super','Super',C('super')]].filter(s=>s[0]==='all'||s[2]);
+    const R=(LOG&&LOG.rows)||[], segs=[['all','모두'],['auto','자동'],['asked','물음'],['denied','거절'],['super','Super']].filter(([k])=>k==='all'||R.some(r=>r.kind===k));
     if(segs.length>2){ const lt=h('div','s3g'); lt.setAttribute('role','group'); lt.setAttribute('aria-label','권한 기록 거르기'); segs.forEach(([id,lb])=>{ const b=id==='super'?lvLab(h('button'),id,lb):h('button',null,lb); b.type='button'; b.setAttribute('aria-pressed',String(logSeg===id)); b.onclick=()=>{ logSeg=id; pmFill() }; lt.appendChild(b) }); g.appendChild(lt); }
     const rows=pwLogRows(200); if(!LOG||!rows.length){ g.appendChild(h('p','s3e',LOG?'기록이 없어요':'불러오는 중이에요')); return; }
     const bx=h('div','s3x'); rows.forEach(r=>{ const sub=h('small'); const jb=pwJob(r); if(r.note) sub.appendChild(document.createTextNode(String(r.note))); if(jb){ if(r.note) sub.appendChild(document.createTextNode(' · ')); sub.appendChild(jb); }
-      const st=h('span','s3q'+(r.status==='denied'?' no':'')); if(r.status==='super'||r.from==='super') lvLab(st,'super','Super'); else st.textContent=PST[r.status]||r.status||''; const v=h('span','s3lv');
+      const st=h('span','s3q'+(r.kind==='denied'?' no':'')); if(r.kind==='super') lvLab(st,'super','Super'); else st.textContent=pmLogWord(r); const v=h('span','s3lv');
       if(r.pass&&r.id!=null){ const pb=h('button','s3b s3pass','이번만 해도 돼요'); pb.type='button'; pb.onclick=e=>{ e.stopPropagation(); pwPass(r,pb); }; v.append(pb,h('span','s3tm',pwTime(r))); } else v.append(st,h('span','s3tm',pwTime(r)));   /* 304: 검토 AI 가 막은 줄은 상태 자리에 작은 테 단추 */
             const rw=s3row(String(r.label||r.what||r.kind||''),v,sub.childNodes.length?sub:null,sub.childNodes.length?'two':''); if(jb){ rw.classList.add('s3a'); rw.setAttribute('role','button'); rw.tabIndex=0; rw.onclick=jb._go; rw.onkeydown=e=>{ if(e.key==='Enter') jb._go() }; } bx.appendChild(rw) }); g.appendChild(bx); }
   function permWide(box){ const L=PM.lv, cur=PM.level, rem=[...box.querySelectorAll('.go')].find(x=>/허용한 항목/.test(x.textContent));
@@ -11151,7 +11151,7 @@ function xFill(w,d,c){ const jid=+d.id, job=c.job||{};
     fold('과정',[ncmd?'명령 '+ncmd+'개':'차례 '+runs.length+'번',tot?fmtT(tot):'',tok?'토큰 '+fmtN(tok):''].filter(Boolean).join(' · '),ls); }
   /* 4. 권한: 이 일이 쓴 권한 기록(GET /permissions/log?job=N) */
   const pl=c.plog; if(pl&&pl.counts){ const k=pl.counts, tot=(+k.auto||0)+(+k.asked||0)+(+k.denied||0)+(+k.super||0); if(tot){ const ls=h('div','wx-runs');
-    (pl.rows||[]).slice(0,40).forEach(r=>{ const li=h('div','wx-run'); li.append(h('b',null,String(r.label||r.what||r.kind||'')),h('span','wx-m',[{auto:'자동',asked:'물음',allowed:'허용',denied:'거절',super:'Super'}[r.status]||r.status||'',r.note||''].filter(Boolean).join(' · ')));
+    (pl.rows||[]).slice(0,40).forEach(r=>{ const li=h('div','wx-run'); li.append(h('b',null,String(r.label||r.what||r.kind||'')),h('span','wx-m',[pmLogWord(r),r.note||''].filter(Boolean).join(' · ')));
       if(r.pass&&r.id!=null){ const pb=h('button','wx-pass','이번만 해도 돼요'); pb.type='button'; pb.onclick=()=>{ pb.disabled=true; post('/permissions/pass',{id:r.id}).then(()=>{ r.pass=false; r.note=(r.note?r.note+' · ':'')+'이번만 허용함'; pb.replaceWith(h('span','wx-m','이번만 허용함')); wToast('다음 한 번은 묻지 않고 지나가요'); },()=>{ pb.disabled=false; wToast('보내지 못했어요. 다시 시도하세요'); }); }; li.appendChild(pb); }
       ls.appendChild(li) });
     fold('권한',[k.auto?'자동 '+k.auto:'',k.asked?'물음 '+k.asked:'',k.denied?'거절 '+k.denied:'',k.super?'Super '+k.super:''].filter(Boolean).join(' · '),ls); } } }
