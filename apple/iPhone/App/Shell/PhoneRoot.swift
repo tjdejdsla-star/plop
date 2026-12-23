@@ -12,17 +12,15 @@ struct PhoneRoot: View {
     var body: some View {
         if let plop = computers.plop {
             tabs
-                .words(of: plop)
-                .groundwork()
+                .furnished(by: plop)
                 .shotLook()
-                .environment(plop)
                 .environment(computers)
                 .environment(\.go, Go { paths.go($0) })
                 .onChange(of: phase, initial: true) { _, phase in
                     if phase == .active { computers.appear() } else if phase == .background { Task { await computers.vanish() } }
                 }
         } else {
-            NavigationStack { PairView() }.groundwork()
+            NavigationStack { PairView() }.groundwork().environment(computers)
         }
     }
 

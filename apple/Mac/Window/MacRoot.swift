@@ -33,14 +33,12 @@ struct MacRoot: View {
                 StatusLine(plop: plop)
             }
             .background(Tone.desk)
-            .words(of: plop)
-            .groundwork()
-            .environment(plop)
+            .furnished(by: plop)
             .environment(computers)
             .environment(\.go, Go { studio.go($0) })
             .onAppear { computers.appear() }
         } else {
-            PairView().groundwork()
+            PairView().groundwork().environment(computers)
         }
     }
 
