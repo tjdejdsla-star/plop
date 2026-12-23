@@ -8665,7 +8665,7 @@ var remOff=false;
 function remLoad(){ if(!live||remOff) return; var tok=++remTok;                                        // API: GET /remembered -> {items:[{sig,title,what,count,day}]}  (a server without it answers 404: the row stays away)
   fetch(API+'/remembered').then(function(r){ if(r.status===404) remOff=true; return r.ok?r.json():null }).then(function(r){ if(tok!==remTok||!r||!r.items) return; D.rem=r.items.map(remNorm); renderRem() }).catch(function(){}) }
 function remForget(body,done){ remTok++; if(!live){ done(); return }                          // API: POST /remembered/forget {sig} | {all:true}
-  post('/remembered/forget',body).then(done,function(){ toast('전하지 못했어요. 다시 시도하세요'); renderRem() }) }
+  post('/remembered/forget',body).then(function(){ done(); PM.rem=D.rem.length; renderRem() },function(){ toast('전하지 못했어요. 다시 시도하세요'); renderRem() }) }
 function remFill(){ var b=$('#shB'), f=$('#shF'); b.textContent=''; f.textContent='';
   b.appendChild(h('p','sh-tx mute sm',D.rem.length?'지우면 다음에 다시 물어요.':'허용한 항목이 없어요'));
   D.rem.forEach(function(r){ var row=h('div','rm'), bd=h('div','bd'), x=h('button',null,'지우기'), ps=askParts(r.what), ti=remTitle(r), kd=remKind(r); x.type='button'; x.setAttribute('aria-label',ti+' 지우기');   // 15판: told by what it lets plop do; the line as it was written is folded under 자세히
@@ -8673,7 +8673,7 @@ function remFill(){ var b=$('#shB'), f=$('#shF'); b.textContent=''; f.textConten
     var more=ps.plain.filter(function(z){ return z!==ti }).concat(ps.raw?[ps.raw]:[]).join(' · '); if(more) bd.appendChild(foldEl('자세히','접기',more,'rm-raw'));
     x.onclick=function(){ x.disabled=true; remForget({sig:r.sig},function(){ var i=D.rem.indexOf(r); if(i>-1) D.rem.splice(i,1); haptic('light'); renderRem() }) };
     row.append(bd,x); b.appendChild(row) });
-  if(D.rem.length>1){ var all=h('button','sh-btn','모두 지우기'), armed=0; all.type='button'; f.appendChild(all);
+  if(D.rem.length>1){ var all=h('button','sh-btn','모두 지우기'), armed=-Infinity; all.type='button'; f.appendChild(all);
     all.onclick=function(){ var now=performance.now(); if(now-armed>3200){ armed=now; all.textContent='한 번 더 누르면 모두 지워요'; all.classList.add('arm'); haptic('warning'); setTimeout(function(){ if(all.isConnected&&performance.now()-armed>3100){ all.textContent='모두 지우기'; all.classList.remove('arm') } },3300); return }
       all.disabled=true; remForget({all:true},function(){ D.rem=[]; haptic('light'); renderRem() }) } }
   f.hidden=!f.children.length }
@@ -10285,8 +10285,7 @@ try{ if(typeof pmFill==='function'&&typeof pmNorm==='function'){
     const c=h('div','lv-x'), k=LOG&&LOG.counts||{}; c.appendChild(vrow('권한 기록',LOG?['자동 '+(+k.auto||0),'물음 '+(+k.asked||0),'거절 '+(+k.denied||0),'Super '+(+k.super||0)].join(' · '):'최근 7일',logOpen,()=>{ logOpen=!logOpen; if(logOpen) logLoad(); pmFill() }));
     if(logOpen){ const pn=h('div','lv-pan'), tg=h('div','tog'); tg.setAttribute('role','group'); tg.setAttribute('aria-label','권한 기록 거르기');
       [['all','모두'],['denied','거절'],['super','Super']].forEach(([id,lb])=>{ const b=lvLab(h('button'),id,lb); b.type='button'; b.setAttribute('aria-pressed',String(logSeg===id)); b.onclick=()=>{ logSeg=id; pmFill() }; tg.appendChild(b) }); pn.appendChild(tg);
-      const rows=((LOG&&LOG.rows)||[]).filter(r=>logSeg==='all'||r.status===logSeg||(logSeg==='super'&&r.from==='super'));
-      const ST={auto:'자동',asked:'물음',allowed:'허용',denied:'거절',super:'Super'}; let day='';
+      const rows=pwLogRows(0); let day='';
       rows.slice(0,80).forEach(r=>{ const t=r.at?new Date(typeof r.at==='number'?(r.at<1e12?r.at*1000:r.at):r.at):null, dk=t&&!isNaN(t)?(t.getMonth()+1)+'월 '+t.getDate()+'일':''; if(dk&&dk!==day){ day=dk; pn.appendChild(h('p','lv-day',dk)); }
         const li=h('div','lv-log'); li.append(h('b',null,String(r.label||r.what||r.kind||'')),h('span',null,[pmLogWord(r),r.job?'일 '+r.job:'',t&&!isNaN(t)?String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0'):''].filter(Boolean).join(' · '))); if(r.note) li.appendChild(h('small',null,String(r.note))); pn.appendChild(li) });
       if(LOG&&!rows.length) pn.appendChild(h('p','mc-d','기록이 없어요')); if(!LOG) pn.appendChild(h('p','mc-d','불러오는 중이에요')); c.appendChild(pn); }
@@ -10318,9 +10317,19 @@ try{ if(typeof pmFill==='function'&&typeof pmNorm==='function'){
       const st=h('span','s3q'+(r.kind==='denied'?' no':'')); if(r.kind==='super') lvLab(st,'super','Super'); else st.textContent=pmLogWord(r); const v=h('span','s3lv');
       if(r.pass&&r.id!=null){ const pb=h('button','s3b s3pass','이번만 해도 돼요'); pb.type='button'; pb.onclick=e=>{ e.stopPropagation(); pwPass(r,pb); }; v.append(pb,h('span','s3tm',pwTime(r))); } else v.append(st,h('span','s3tm',pwTime(r)));   /* 304: 검토 AI 가 막은 줄은 상태 자리에 작은 테 단추 */
             const rw=s3row(String(r.label||r.what||r.kind||''),v,sub.childNodes.length?sub:null,sub.childNodes.length?'two':''); if(jb){ rw.classList.add('s3a'); rw.setAttribute('role','button'); rw.tabIndex=0; rw.onclick=jb._go; rw.onkeydown=e=>{ if(e.key==='Enter') jb._go() }; } bx.appendChild(rw) }); g.appendChild(bx); }
+  /* 허용한 항목: 줄마다 지우고, 모두 지우기는 그 자리에서 한 번 더 묻는다 */
+  function pwRemPage(box){ const g=h('div','s3'), hd=h('div','s3hh'), x=h('span','s3hx'), L=D.rem, btn=(cls,t,fn)=>{ const b=h('button',cls,t); b.type='button'; b.onclick=fn; return b; };
+    if(remAsk) x.append(h('span','s3q','지우면 다음에 다시 물어요.'),btn('s3b','취소',()=>{ remAsk=false; pmFill() }),btn('s3b dk','모두 지우기',()=>{ remAsk=false; remForget({all:true},()=>{ D.rem=[] }) }));
+    else if(L.length>1) x.append(btn('s3k2','모두 지우기',()=>{ remAsk=true; pmFill() }));
+    hd.append(h('h1','s3h','허용한 항목'),x); g.append(btn('s3bk','권한',()=>{ remAll=remAsk=false; pmFill() }),hd); box.appendChild(g);
+    if(!L.length){ g.appendChild(h('p','s3e','허용한 항목이 없어요')); return; }
+    const bx=h('div','s3x'); L.forEach(r=>{ const name=remTitle(r), what=askParts(r.what).plain.filter(t=>t!==name).join(' · '), b=btn('s3b','지우기',()=>{ b.disabled=true; remForget({sig:r.sig},()=>{ D.rem=D.rem.filter(y=>y.sig!==r.sig) }) }); b.setAttribute('aria-label',name+' 지우기');
+      bx.appendChild(s3row(name,b,h('small',null,[remKind(r),what,r.count?'묻지 않고 '+r.count+'번 했어요':''].filter(Boolean).join(' · ')),'two')) });
+    g.append(bx,h('p','s3nt','지우면 다음에 다시 물어요.')); }
   function permWide(box){ const L=PM.lv, cur=PM.level, rem=[...box.querySelectorAll('.go')].find(x=>/허용한 항목/.test(x.textContent));
     box.textContent=''; box.classList.add('pw-on'); logLoad();
     if(logAll){ pwLogPage(box); return; }
+    if(remAll){ pwRemPage(box); return; }
     const g=h('div','s3'); box.appendChild(g); g.appendChild(h('h1','s3h','권한'));
     if(cur==='read') g.appendChild(h('p','s3ro','지금은 읽기만 해요'));   /* 9절: 기본 단계가 read 면 세그먼트에 고른 칸 없이 위에 한 줄 */
     const PLV={basic:'처음 한 번만 묻고 기억해요. 설치는 매번 물어봐요',manual:'종류마다 내가 정한 대로 해요',auto:'묻지 않고 해요. 설치와 외부 전송은 AI가 먼저 검토해요',super:'편집과 일반 설치는 바로 해요. 원본 삭제, 결제 같은 일은 물어봐요'};
@@ -10334,7 +10343,7 @@ try{ if(typeof pmFill==='function'&&typeof pmNorm==='function'){
       its.forEach(it=>{ const s=h('select','s3sel'+(it.def&&it.mode!==it.def?' chg':'')); s.setAttribute('aria-label',it.label); (it.modes||[]).forEach(m=>{ const o=h('option',null,ML[m]||pmShort(m)||m); o.value=m; if(m===it.mode) o.selected=true; s.appendChild(o) }); s.onchange=()=>{ if(it.mode!==s.value) pmMode(it.id,s.value) };
         const r=s3row(it.label,s); if(it.desc) r.title=it.desc; bx.appendChild(r) }); g.appendChild(bx); });
     const bx=h('div','s3x s3end'); bx.appendChild(s3go('권한 기록','',()=>{ logAll=true; logSeg='all'; pmFill(); try{ box.scrollIntoView({block:'start'}) }catch(_){} }));
-    if(rem){ const n=(rem.textContent.match(/\d+\s*개/)||[''])[0]; bx.appendChild(s3go('허용한 항목',n,()=>rem.click())); rem.hidden=true; box.appendChild(rem); }
+    if(rem){ const n=(rem.textContent.match(/\d+\s*개/)||[''])[0]; bx.appendChild(s3go('허용한 항목',n,()=>{ remAll=true; remLoad(); pmFill() })); }
     if(cur==='manual'&&PM.items.some(i=>i.def&&i.mode!==i.def)) bx.appendChild(s3go('모두 plop 기본값으로','',()=>{ const m={}; PM.items.forEach(i=>{ if(i.def) m[i.id]=i.def }); pmSet({modes:m},P=>{ P.items.forEach(i=>{ if(m[i.id]) i.mode=m[i.id] }) }) }));
     g.appendChild(bx); const mr=h('button','s3mo','AI 마다'); mr.type='button'; mr.appendChild(h('i','s3cv')); mr.setAttribute('aria-expanded',String(pwAdv)); mr.onclick=()=>{ pwAdv=!pwAdv; pmFill() }; g.appendChild(mr);
     if(!pwAdv) return;
