@@ -205,7 +205,13 @@ impl Codex {
                 Some(In::Answer(id, Err(why))) if id == mine => return Err(lost(why)),
                 Some(In::Ask { id, method, params }) => {
                     let asked = Instant::now();
-                    match permit(app, req, &method, &params, read) {
+                    let mut why = String::new();
+                    let answer = permit(app, req, &method, &params, read, &mut why);
+                    if !why.is_empty() {
+                        // 답에는 까닭을 실을 칸이 없다. 거절보다 먼저 보내야 AI 가 거절과 함께 읽는다
+                        rpc.ask("turn/steer", steer(&params, &why));
+                    }
+                    match answer {
                         Some(a) => rpc.answer(&id, a),
                         None => rpc.refuse(&id),
                     }
@@ -223,9 +229,18 @@ impl Codex {
     }
 }
 
-/// Codex 가 하려는 것을 plop 의 허용 규칙에 묻는다. 모르는 부탁이면 None.
-fn permit(app: &A, req: &Req, method: &str, p: &Value, read: &Reader) -> Option<Value> {
-    let ask = |tool: &str, input: Value| req.tools == Tools::All && permissions::ask(app, &Call { job: req.job, tool, input: &input }).is_ok();
+/// 왜 안 되는지 도는 차례에 덧붙이는 말.
+fn steer(asked: &Value, why: &str) -> Value {
+    let text = format!("방금 하려던 동작은 plop 이 허락하지 않았다. 까닭: {}", head(why, 1500));
+    json!({"threadId": asked["threadId"], "expectedTurnId": asked["turnId"], "input": [{"type": "text", "text": text, "text_elements": []}]})
+}
+
+/// Codex 가 하려는 것을 plop 의 허용 규칙에 묻는다. 모르는 부탁이면 None. 거절이면 까닭을 why 에 담는다.
+fn permit(app: &A, req: &Req, method: &str, p: &Value, read: &Reader, why: &mut String) -> Option<Value> {
+    let mut ask = |tool: &str, input: Value| {
+        let said = if req.tools == Tools::All { permissions::ask(app, &Call { job: req.job, tool, input: &input }) } else { Err(String::new()) };
+        said.map_err(|e| *why = e).is_ok()
+    };
     let decision = |yes: bool| Some(json!({"decision": if yes { "accept" } else { "decline" }}));
     match method {
         "item/commandExecution/requestApproval" => {

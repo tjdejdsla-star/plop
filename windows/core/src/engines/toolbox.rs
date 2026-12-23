@@ -206,7 +206,7 @@ impl<'a> Toolbox<'a> {
         let mut lines = vec![];
         let ended = cli::run(cmd.current_dir(&self.root), "", COMMAND, self.stop, &mut |l| {
             lines.push(l.to_string());
-            false
+            cli::Next::More
         })
         .map_err(|e| format!("명령을 실행하지 못했습니다: {e}"))?;
         if ended.late {
