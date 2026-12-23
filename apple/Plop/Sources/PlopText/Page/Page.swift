@@ -59,7 +59,7 @@ private struct Going: ViewModifier {
         content
             .scrollPosition($place)
             .onScrollTargetVisibilityChange(idType: Int.self, threshold: 0.01) { [seen] in seen.parts = $0 }
-            .onChange(of: turn, initial: true) { if let id, !seen.parts.contains(id) { place.scrollTo(id: id, anchor: .top) } }
+            .onChange(of: turn, initial: true) { if let id, !seen.parts.contains(id) { place.scrollTo(id: id, anchor: .topLeading) } }
     }
 }
 

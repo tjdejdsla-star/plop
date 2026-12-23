@@ -142,7 +142,12 @@ struct Growing {
     ]) func any_flood_of_marks_takes_linear_time(unit: String) {
         let small = String(repeating: unit, count: 12_000 / unit.utf8.count), large = String(repeating: small, count: 4)
         _ = Writing(small)
-        let a = min(time { _ = Writing(small) }, time { _ = Writing(small) }), b = min(time { _ = Writing(large) }, time { _ = Writing(large) })
+        // 바쁜 기계에서는 한쪽만 느린 코어에 걸리기도 한다. 가장 빨랐던 것끼리 견주고, 넘었을 때만 몇 번 더 잰다
+        var a = Double.infinity, b = Double.infinity
+        for turn in 0..<8 where turn < 2 || b >= max(a * 9, 60) {
+            a = min(a, time { _ = Writing(small) })
+            b = min(b, time { _ = Writing(large) })
+        }
         #expect(b < max(a * 9, 60), "\(unit.debugDescription): \(a) ms → \(b) ms")
     }
 

@@ -87,11 +87,11 @@ private struct CodeWindow: View {
     var body: some View {
         ScrollView([.vertical, .horizontal]) {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(sheet?.chunks ?? []) { MonoBox(text: $0.text, wide: sheet?.width) }
+                ForEach(sheet?.chunks ?? []) { MonoBox(text: $0.text, wide: sheet?.width).padding(.horizontal, pad) }
             }
             .scrollTargetLayout()
-            .frame(minWidth: sheet?.width, alignment: .leading)
-            .padding(pad)
+            .frame(minWidth: sheet.map { $0.width + pad * 2 }, alignment: .leading)
+            .padding(.vertical, pad)
         }
         .goes(to: goal, turn: sheet == nil ? nil : finder?.turn)
         .frame(height: 520)

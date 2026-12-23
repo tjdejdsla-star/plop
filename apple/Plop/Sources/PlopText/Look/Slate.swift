@@ -82,23 +82,32 @@ final class Slate {
             guard back != nil || strike != nil else { continue }
             let x = row.x + CTLineGetOffsetForStringIndex(row.line, CTRunGetStringRange(run).location, nil)
             let wide = min(CTRunGetTypographicBounds(run, CFRange(), nil, nil, nil), row.x + row.width - x), box = CGRect(x: x, y: row.top, width: wide, height: row.height)
-            if let back { under.append(Fill(rect: box, color: back.cgColor)) }
+            if let back { wash(box, back.cgColor) }
             if look[.here] != nil { spot = spot?.union(box) ?? box }
             if let strike { over.append(Fill(rect: CGRect(x: x, y: row.base - em * 0.33, width: wide, height: 1), color: strike.cgColor)) }
         }
     }
 
+    /// 낱말 가운데서 글씨가 바뀌어도 바탕은 갈라져 보이지 않게 앞의 것에 잇는다.
+    private func wash(_ box: CGRect, _ color: CGColor) {
+        if let last = under.last, last.color == color, last.rect.minY == box.minY, abs(last.rect.maxX - box.minX) < 1 {
+            under[under.count - 1] = Fill(rect: last.rect.union(box), color: color)
+        } else {
+            under.append(Fill(rect: box, color: color))
+        }
+    }
+
     // MARK: 그리기와 누르기
 
+    /// 보이는 곳만 골라 그리면 안 된다. 아이폰은 한 번 그린 것을 적어 두었다가, 굴러서 새로 드러난 곳에도 그것을 쓴다.
     func draw(in g: CGContext) {
-        let seen = g.boundingBoxOfClipPath
-        for f in under where f.rect.intersects(seen) { paint(f, g) }
+        for f in under { paint(f, g) }
         g.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
-        for r in rows where r.top < seen.maxY && r.top + r.height > seen.minY {
+        for r in rows {
             g.textPosition = CGPoint(x: r.x, y: r.base)
             CTLineDraw(r.line, g)
         }
-        for f in over where f.rect.intersects(seen) { paint(f, g) }
+        for f in over { paint(f, g) }
     }
 
     private func paint(_ f: Fill, _ g: CGContext) {
