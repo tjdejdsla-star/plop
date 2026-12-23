@@ -28,6 +28,7 @@ pub mod words;
 mod tests;
 
 pub use judge::{EXPIRED, REFUSED};
+pub use routes::look_first;
 
 use crate::app::A;
 use crate::prelude::Piece;
