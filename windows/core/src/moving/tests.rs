@@ -363,7 +363,10 @@ fn what_was_added_comes_over_whole_and_keys_go_to_the_key_store() {
     let (s, old) = (new_plop(), OldPlop::full());
     let r = moved(&old, &s);
     let names = |what: &str| line(&r.brought, what).names.clone();
-    assert_eq!((names("받아 붙인 꾸러미"), names("일에 붙이는 내 스킬"), names("받은 MCP 서버")), (vec!["maps".into()], vec!["반죽 재기".into()], vec!["notes".into()]));
+    assert_eq!(
+        (names("받아 붙인 꾸러미"), names("일에 붙이는 내 스킬"), names("받은 MCP 서버")),
+        (vec!["maps".into()], vec!["반죽 재기".into()], vec!["notes".into()])
+    );
     assert_eq!(line(&r.left, "옛 plop 의 목록에서 받은 확장").names, ["browser"]);
     let has = |f: &str| conf::data().join(f).is_file();
     assert!(["bundle/maps/.claude-plugin/plugin.json", "bundle/maps/.plop-source.json", "bundle/maps/skills/road/SKILL.md"].iter().all(|f| has(f)));

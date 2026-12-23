@@ -89,7 +89,8 @@ impl Settings {
     fn channels(&mut self, all: Value) {
         let mut kept = Map::new();
         for (name, v) in all.as_object().into_iter().flatten() {
-            let Some(mut one) = Some(v).filter(|v| BOTS.contains(&st(&v["type"]))).and_then(|v| self.clean(&format!("channels.{name}"), name, v.clone())) else {
+            let Some(mut one) = Some(v).filter(|v| BOTS.contains(&st(&v["type"]))).and_then(|v| self.clean(&format!("channels.{name}"), name, v.clone()))
+            else {
                 self.left.push(format!("channels.{name}"));
                 continue;
             };
