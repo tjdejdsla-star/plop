@@ -128,6 +128,7 @@ impl View {
         // SAFETY: 우리만 쥐고 있는 새 구조체다. 글들은 부르는 동안 살아 있다
         unsafe {
             options.set_additional_browser_arguments(ARGS.into());
+            options.set_scroll_bar_style(COREWEBVIEW2_SCROLLBAR_STYLE_FLUENT_OVERLAY); // 굴릴 때만 얇게 보인다. 늘 자리를 차지하면 화면이 한쪽으로 밀린다
             let options: ICoreWebView2EnvironmentOptions = options.into();
             CreateCoreWebView2EnvironmentWithOptions(PCWSTR::null(), &folder, &options, &done)
         }
