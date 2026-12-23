@@ -6,6 +6,7 @@ pub mod backup;
 pub mod basic;
 pub mod choice;
 pub mod cli;
+pub mod command;
 pub mod conf;
 pub mod diag;
 pub mod direct;
@@ -41,6 +42,7 @@ pub mod store;
 pub mod talk;
 #[cfg(test)]
 mod testing;
+pub mod term;
 pub mod threads;
 pub mod update;
 pub mod usage;

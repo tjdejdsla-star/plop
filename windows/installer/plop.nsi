@@ -1,7 +1,7 @@
 ﻿; plop 설치 파일. 관리자 없이 사용자 폴더에 깐다.
 ; 이 파일은 BOM 이 붙은 UTF-8 로 둔다. BOM 이 없으면 윈도우의 makensis 가 한글을 깨뜨린다.
 ;
-;   makensis /DVERSION=1.18.0 /DEXE=..\target\release\plop.exe /DOUT=plop-setup.exe plop.nsi
+;   makensis /DVERSION=1.18.0 /DEXE=..\target\release\plop.exe /DCLI=..\target\release\plop-cli.exe /DOUT=plop-setup.exe plop.nsi
 ;
 ;   plop-setup.exe /S          묻지 않고 깐다(켜지는 않는다)
 ;   plop-setup.exe /S /BOOT    PC 를 켤 때 함께 켜기까지
@@ -174,6 +174,12 @@ Section
   Call EndPlop
   SetOutPath "$INSTDIR"
   File "/oname=plop.exe" "${EXE}"
+  ; 터미널에서 쓰는 plop. 지금 쓰고 있으면(plop wait) 그대로 두고 다음 판에서 바꾼다
+  SetOutPath "$INSTDIR\bin"
+  SetOverwrite try
+  File "/oname=plop.exe" "${CLI}"
+  SetOverwrite on
+  SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortcut "$SMPROGRAMS\plop.lnk" "$INSTDIR\plop.exe"
 
@@ -212,6 +218,10 @@ Section "Uninstall"
   keep:
 
   Delete "$SMPROGRAMS\plop.lnk"
+  nsExec::Exec '"$INSTDIR\bin\plop.exe" --unlink'
+  Pop $0
+  Delete "$INSTDIR\bin\plop.exe"
+  RMDir "$INSTDIR\bin"
   Delete "$INSTDIR\plop.exe"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"

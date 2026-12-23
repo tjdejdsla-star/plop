@@ -41,7 +41,7 @@ pub use cool::{answered, limited, rest, rest_model, resting, resting_models, wai
 pub use link::{connections, login_text, missing_text, none_ready, poke, signed_out};
 pub use set::{all, chain, get, overview};
 #[cfg(test)]
-pub use tests::app as test_app;
+pub use tests::{app as test_app, own_app, room as test_room};
 pub use web::PIECE;
 
 use crate::app::A;

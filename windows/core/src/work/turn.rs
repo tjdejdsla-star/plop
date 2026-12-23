@@ -6,6 +6,7 @@ use super::{folder_of, handoff, quick, steps};
 use crate::app::A;
 use crate::engines::{Event, Fail, Outcome, Req, Role, Tools};
 use crate::store::{Row, ToolStart};
+use crate::term::output;
 use crate::util::*;
 use crate::{conf, usage};
 use regex::Regex;
@@ -128,7 +129,9 @@ impl Call<'_> {
         };
         let started = now();
         let mut ear = Ear { app, j, c, acted: false, gemini: 0, said: String::new() };
+        output::begin(app, jid, &c.pick.label);
         let mut out = c.engine.run(app, &req, &mut |ev| ear.hear(ev), &stop);
+        output::end(app, jid, &out);
         app.store.tool_close_all(jid, "실행이 끝나 결과를 받지 못했어요.");
         let silent = desk(app).at(jid, |s| s.silent).flatten();
         if silent.is_some() {
@@ -192,6 +195,7 @@ impl Ear<'_> {
         let (s, jid) = (&self.app.store, self.j.i("id"));
         let d = desk(self.app);
         d.at(jid, |seat| seat.heard = now());
+        output::hear(self.app, jid, &ev);
         self.acted |= matches!(ev, Event::Delta(_) | Event::Text(_) | Event::Tool { .. } | Event::ToolEnd { .. });
         match ev {
             Event::Session(id) => s.update_job_quiet(jid, json!({"session_id": id})),

@@ -1,5 +1,4 @@
 //! 윈도우 함수. 여기와 windows_secret.rs, proc.rs 말고는 unsafe 를 쓰지 않는다.
-use super::Holder;
 use parking_lot::Mutex;
 use std::ffi::{OsStr, OsString};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
@@ -8,7 +7,6 @@ use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 use windows_sys::core::PCWSTR;
 use windows_sys::Win32::Foundation::*;
-use windows_sys::Win32::NetworkManagement::IpHelper::*;
 use windows_sys::Win32::Storage::FileSystem::{
     GetDiskFreeSpaceExW, GetDriveTypeW, GetFileInformationByHandle, GetLogicalDrives, GetVolumePathNameW, BY_HANDLE_FILE_INFORMATION,
     FILE_FLAG_BACKUP_SEMANTICS,
@@ -38,28 +36,37 @@ pub fn memory() -> Option<(u64, u64)> {
     (unsafe { GlobalMemoryStatusEx(&mut m) } != 0).then_some((m.ullAvailPhys, m.ullTotalPhys))
 }
 
-pub fn peer(port: u16, server: u16) -> Holder {
-    const AF_INET: u32 = 2;
-    let mut size = 0u32;
-    let mut buf: Vec<u32> = vec![];
-    // 크기를 묻고 받는 사이에 연결이 늘 수 있어 몇 번 다시 한다
-    let got = (0..4).any(|_| {
-        buf.resize(size as usize / 4 + 64, 0);
-        size = (buf.len() * 4) as u32;
-        // SAFETY: 마련한 자리와 그 크기를 준다
-        unsafe { GetExtendedTcpTable(buf.as_mut_ptr().cast(), &mut size, 0, AF_INET, TCP_TABLE_OWNER_PID_CONNECTIONS, 0) == NO_ERROR }
-    });
-    if !got {
-        return Holder::Unknown;
+pub fn windowed() -> std::collections::HashSet<u32> {
+    use windows_sys::core::BOOL;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, IsWindowVisible};
+    unsafe extern "system" fn see(h: HWND, to: LPARAM) -> BOOL {
+        // SAFETY: to 는 아래에서 넘긴 집합이고, EnumWindows 가 돌아오기 전에만 불린다
+        unsafe {
+            let mut pid = 0;
+            if IsWindowVisible(h) != 0 && GetWindowThreadProcessId(h, &mut pid) != 0 {
+                (*(to as *mut std::collections::HashSet<u32>)).insert(pid);
+            }
+        }
+        1
     }
-    // SAFETY: 윈도우가 채운 표. 줄 수는 표의 머리에 적혀 있다
-    let rows = unsafe {
-        let table = buf.as_ptr().cast::<MIB_TCPTABLE_OWNER_PID>();
-        std::slice::from_raw_parts((*table).table.as_ptr(), (*table).dwNumEntries as usize)
+    let mut out = std::collections::HashSet::new();
+    // SAFETY: 이 함수가 끝나기 전에 모두 불리고, 그동안 out 은 여기 있다
+    unsafe { EnumWindows(Some(see), std::ptr::from_mut(&mut out) as LPARAM) };
+    out
+}
+
+pub fn end(pid: u32) -> Result<(), String> {
+    // SAFETY: 끝내기만 하는 손잡이를 열어 쓰고 닫는다
+    let done = unsafe {
+        let h = OpenProcess(PROCESS_TERMINATE, 0, pid);
+        if h.is_null() {
+            return Err(std::io::Error::last_os_error().to_string());
+        }
+        let done = TerminateProcess(h, 1);
+        CloseHandle(h);
+        done
     };
-    let p = |v: u32| u16::from_be(v as u16);
-    // 끊고 있는 연결의 주인은 0 으로 적힌다
-    rows.iter().find(|r| p(r.dwLocalPort) == port && p(r.dwRemotePort) == server && r.dwOwningPid != 0).map_or(Holder::Gone, |r| Holder::Program(r.dwOwningPid))
+    (done != 0).then_some(()).ok_or_else(|| std::io::Error::last_os_error().to_string())
 }
 
 /// 부모가 먼저 끝나면 그 번호를 상관없는 프로그램이 다시 쓴다. 자식보다 늦게 태어난 것은 부모가 아니다.
