@@ -46,6 +46,14 @@ pub fn level_patch(level: &Value) -> Result<Map<String, Value>, String> {
     overview::patch(&Map::from_iter([("level".to_string(), level.clone())]), &crate::conf::get())
 }
 
+/// 이름이 바뀐 프로젝트에 정해 둔 단계를 새 이름으로 옮긴다. 합쳐진 것이면 새 이름의 단계를 둔다.
+pub fn project_renamed(from: &str, to: &str) -> Result<(), String> {
+    let mut levels = crate::conf::get()["perm_projects"].as_object().cloned().unwrap_or_default();
+    let Some(level) = levels.shift_remove(from) else { return Ok(()) };
+    levels.entry(to).or_insert(level);
+    crate::conf::save(serde_json::json!({"perm_projects": levels}))
+}
+
 /// 도구를 쓰겠다는 것 하나.
 pub struct Call<'a> {
     pub job: Option<i64>,

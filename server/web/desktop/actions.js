@@ -26,7 +26,7 @@ async function action(b,e){
   case 'inspector':toggle('inspect',q('#shell').classList.contains('no-inspector'));break;
   case 'focus':toggle('subtle');break;
   case 'spread':X.subtle=false;X.hidden=false;write('hidden',false);toggle('inspect',true);break;
-  case 'reset':X.side=baseSide();X.split=.5;write('width',X.side);write('split',.5);layout();break;
+  case 'reset':X.side=baseWidth();X.split=.5;saveWidths();layout();break;
   case 'theme':theme(d.value);syncTheme();for(const el of qa('.seg button'))el.classList.toggle('chosen',el===b),el.setAttribute('aria-pressed',el===b);break;
   case 'pop':window.open(location.href,'_blank','noopener');break;
   case 'back':move(-1);break;
@@ -48,7 +48,6 @@ async function action(b,e){
   case 'fold':X.folded.has(d.p)?X.folded.delete(d.p):X.folded.add(d.p);
    write('folded',[...X.folded]);renderTree();break;
   case 'fold-all':X.folded.size<names().length?names().forEach(p=>X.folded.add(p)):X.folded.clear();write('folded',[...X.folded]);renderTree();break;
-  case 'main':if(names().length||ids().length)goWork();else showTool('main');break;
   case 'aux-close':stepAux();break;
   case 'made-one':pickMade(job);break;
   case 'project-menu':projectMenu();break;
@@ -74,7 +73,7 @@ async function action(b,e){
    catch(e){put(!on);message(failure(e,'바꾸지 못했어요'))}
    break
   }
-  case 'inbox':case 'auto':case 'made':case 'history':case 'memo':showTool(a);break;
+  case 'main':case 'inbox':case 'auto':case 'made':case 'history':case 'memo':showTool(a);break;
   case 'project-note':projectNote();break;
   case 'kind':X.kind=d.k;renderTool();break;
   case 'made-talk':if(q('#shell').clientWidth<1180&&X.thread)visit(X.project,X.thread);else{X.talk=!X.talk;layout();renderInspector();if(X.talk)q('#entry').focus()}break;
@@ -234,6 +233,8 @@ studioKeys=function(e){
  if(X.on&&S.settingsOpen&&(e.metaKey||e.ctrlKey)&&/^k$/i.test(e.key)){e.preventDefault();e.stopImmediatePropagation();light.stop(false);const f=q('.s3find',SR)||doc.querySelector('.s3find');f?.focus();f?.select();return true}
  if(!X.on||S.settingsOpen||root.classList.contains('wd-lift')||root.classList.contains('wd-preview'))return false;
  if(e.isComposing||e.keyCode===229||e.defaultPrevented)return true;
+ const inMenu=e.composedPath()[0].closest?.('.sb-menu,#ctx');
+ if(inMenu)return e.key!=='Escape'||inMenu.id!=='ctx';   // 메뉴 안의 글쇠는 메뉴 것이다. 뒤의 목록이 받으면 이름 칸의 j, k, ? 가 먹힌다
  const el=ui.activeElement,key=e.key,mod=e.metaKey||e.ctrlKey;
  if(shell&&!X.popup&&shell.pre.contains(el)&&shell.key(e))return true;
  if(X.aux&&!X.popup&&!(mod&&/^[knbj,1-9\[\]]$/i.test(key))&&q('.frame',SR).contains(SR.activeElement))return false;

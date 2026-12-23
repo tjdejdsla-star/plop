@@ -92,22 +92,25 @@ function layout(){
  placeAux();wakeGlass();fitDevices()
 }
 function resizeGrip(grip,x){
- const area=q('#panes').getBoundingClientRect();
- if(grip==='west')X.side=clamp(224,x-q('#rail').offsetWidth-area.left,410);
- else X.split=clamp(.27,(area.right-x)/(area.right-q('#chat').getBoundingClientRect().left),.72);
+ const box=id=>q(id).getBoundingClientRect(),end=box('#inspect').right;
+ if(grip==='west')X.side=clamp(224,x-q('#rail').offsetWidth-box('#panes').left,410);
+ else X.split=clamp(.27,(end-x)/(end-box('#chat').left),.72);
  layout()
 }
+/* 손잡이가 옮기는 칸의 끝. 손잡이는 잡기 쉽게 그보다 넓어, 손잡이 자리로 재면 칸이 튄다 */
+const gripEdge=g=>g.id==='west'?q('#projects').getBoundingClientRect().right:q('#inspect').getBoundingClientRect().left;
+function saveWidths(){write('width',X.side);write('split',X.split)}
 function setupGrips(){
+ let off=0;
  for(const g of qa('.grip')){
-  g.onpointerdown=e=>{if(e.button===0){g.setPointerCapture(e.pointerId);g.classList.add('held')}};
-  g.onpointermove=e=>{if(g.hasPointerCapture(e.pointerId))resizeGrip(g.id,e.clientX)};
+  g.onpointerdown=e=>{if(e.button===0){g.setPointerCapture(e.pointerId);g.classList.add('held');off=e.clientX-gripEdge(g)}};
+  g.onpointermove=e=>{if(g.hasPointerCapture(e.pointerId))resizeGrip(g.id,e.clientX-off)};
   g.onlostpointercapture=()=>{g.classList.remove('held');saveWidths()};
   g.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
-   e.preventDefault();resizeGrip(g.id,g.getBoundingClientRect().x+(e.key==='ArrowRight'?15:-15));saveWidths()
+   e.preventDefault();resizeGrip(g.id,gripEdge(g)+(e.key==='ArrowRight'?15:-15));saveWidths()
   }};
-  g.ondblclick=()=>{if(g.id==='west')X.side=baseSide();else X.split=.5;layout();saveWidths()}
+  g.ondblclick=()=>{if(g.id==='west')X.side=baseWidth();else X.split=.5;layout();saveWidths()}
  }
- function saveWidths(){write('width',X.side);write('split',X.split)}
 }
 function sidebar(){
  const rows=ids(),active=X.tool||(isHome()?'home':'main'),me=X.index.turnCount??rows.filter(r=>r.phase==='me').length;
@@ -183,6 +186,15 @@ function visit(p='',id=0,mode='push',tool=''){
  if(!X.pin)chooseJob(t?.job||rowsHere().find(r=>r.job)?.job||0,true);
  readConversation(true);
  q('#announce').textContent=currentTitle()+' 대화'
+}
+/* 이름이 바뀐 프로젝트: 열어 둔 화면, 쓰던 글, 지나온 자리가 모두 새 이름을 따라간다 */
+function projectRenamed({from,to}){
+ for(const at of [...X.trail,X.last])if(at?.p===from)at.p=to;
+ for(const kept of [X.drafts,X.positions])if(kept.has('p'+from)){kept.set('p'+to,kept.get('p'+from));kept.delete('p'+from)}
+ if(X.folded.delete(from)){X.folded.add(to);write('folded',[...X.folded])}
+ if(X.of===from)X.of=to;
+ if(X.project!==from)return;
+ X.project=to;if(!X.tool)write('route',{p:to,id:X.thread})
 }
 function move(delta){
  if(X.aux==='page'){stepAux();return}

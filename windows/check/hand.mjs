@@ -1,7 +1,7 @@
 // 사람 노릇: 누르고, 쓰고, 보고, 기다리고, 됐는지 장부에 적는다. 화면마다의 점검(areas/)은 이것만 쓴다.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { nap, until, WIN } from './plop.mjs';
+import { nap, SLOW, until, WIN } from './plop.mjs';
 
 /// 단추를 하는 일의 이름으로 찾는 글: does('send'), does('set-scope', { value: 'all' })
 export const does = (name, more = {}) => `[data-do="${name}"]` + Object.entries(more).map(([k, v]) => `[data-${k}="${v}"]`).join('');
@@ -18,6 +18,20 @@ export class Hand {
   /// 켠다. 켤 때마다 자료가 비어 있다.
   async start(how) {
     await this.plop.start(how);
+    this.listen();
+  }
+
+  /// 껐다가 같은 자료로 다시 켠다. between 은 꺼져 있는 동안 할 것.
+  async restart(between) {
+    await this.stop();
+    await between?.();
+    await this.plop.wake();
+    await this.plop.open(false);
+    this.listen();
+  }
+
+  /// 화면이 틀리거나 요청이 안 되면 적어 둔다.
+  listen() {
     const p = this.page, wrong = text => this.errors.push(text);
     p.on('pageerror', e => wrong('화면이 틀림: ' + (e.stack || e)));
     p.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource') || m.text().startsWith('plop')) wrong('화면의 기록: ' + m.text()); });
@@ -39,7 +53,7 @@ export class Hand {
     this.errors.length = 0;
     try {
       let late;
-      await Promise.race([how(), new Promise((_, no) => { late = setTimeout(() => no(Error(`${seconds}초 안에 끝나지 않았어요`)), seconds * 1000); })]).finally(() => clearTimeout(late));
+      await Promise.race([how(), new Promise((_, no) => { late = setTimeout(() => no(Error(`${seconds}초 안에 끝나지 않았어요`)), seconds * 1000 * SLOW); })]).finally(() => clearTimeout(late));
       await nap(60);
     } catch (e) {
       why = String(e.message || e).replace(/\x1b\[\d+m/g, '').split('\n').slice(0, 8).join('\n');
@@ -96,7 +110,7 @@ export class Hand {
   }
 
   // ---- 보기
-  async sees(what, seconds = 8) { await this.find(what).first().waitFor({ timeout: seconds * 1000 }).catch(() => { throw Error(`보이지 않아요: ${what}`); }); }
+  async sees(what, seconds = 8) { await this.find(what).first().waitFor({ timeout: seconds * 1000 * SLOW }).catch(() => { throw Error(`보이지 않아요: ${what}`); }); }
   async gone(what, seconds = 8) { await this.until(async () => !(await this.count(what)), `사라지지 않아요: ${what}`, seconds); }
   async count(what) { return this.find(what).count(); }
   async text(what, nth = 0) { return (await this.find(what).nth(nth).innerText()).trim(); }
