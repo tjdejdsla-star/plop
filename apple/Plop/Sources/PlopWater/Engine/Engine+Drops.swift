@@ -55,7 +55,7 @@ nonisolated extension Engine {
                 drops[i] = drop
                 return sip(i)
             }
-            if let step = drop.track { chase(&drop, from: step, gap, way) } else { fly(&drop, i, gap, way) }
+            if let pace = drop.reel { reel(&drop, pace, gap, way) } else { fly(&drop, i, gap, way) }
         } else {
             drop.speed += (drop.pull * (drop.target - drop.at) - drop.drag * drop.speed) * Tuning.dt
             drop.sinking += (drop.pull * (drop.targetDepth - drop.depth) - drop.drag * drop.sinking) * Tuning.dt
@@ -88,7 +88,7 @@ nonisolated extension Engine {
             let from = Point(drop.speed.x == 0 ? way.x : drop.speed.x, drop.speed.y == 0 ? way.y : drop.speed.y)
             jolt(from, by: drop, drop.amount, 1)
         }
-        guard far + drop.radius * 0.9 < body.radius * 0.9 || far < 3 else { return false }
+        guard far + drop.radius * 0.9 < body.radius * 0.9 || far < 3, drop.reel == nil || drop.amount <= Tuning.Reel.melted else { return false }
         absorb(drop)
         return true
     }
@@ -147,20 +147,20 @@ nonisolated extension Engine {
         drop.depth += drop.sinking * dt
     }
 
-    /// 끌고 간 자리에 남았던 방울이 지나온 길을 밟아 달려온다. 멀수록 빠르고, 몸 가까이에서는 곧장 다가가며 몸의 빠르기에 맞춘다.
-    private mutating func chase(_ drop: inout Drop, from step: Int, _ gap: Double, _ way: Point) {
-        typealias C = Tuning.Chase
-        let rest = stage.rest, near = 1 - ((gap / rest - C.nearFrom) / C.nearOver).eased
+    /// 바닥에 남았던 방울이 당겨져 온다. 붙어 있던 자리에서 먼저 몸 쪽으로 기울고, 떨어지면 미끄러지며 빨라져 몸이 지금 있는 쪽으로 곧장 온다.
+    /// 바닥에 있던 물이라 몸이 달린다고 함께 달리지 않는다. 거의 다 와서야 몸의 빠르기에 맞춘다.
+    private mutating func reel(_ drop: inout Drop, _ pace: Double, _ gap: Double, _ way: Point) {
+        typealias R = Tuning.Reel
+        let rest = stage.rest, near = 1 - (gap / (rest * R.join)).eased
         drop.returned += Tuning.dt
-        var step = step
-        while step < trail.path.count - 1, (trail.path[step] - drop.at).length < C.stride { step += 1 }
-        drop.track = step
-        let ahead = (step < trail.path.count ? trail.path[step] : body.at) - drop.at, along = ahead / max(ahead.length, 1e-9)
-        let to = along - (way + along) * near, speed = min(rest * C.most, rest * C.near + C.far * max(0, gap - zone(drop)))
-        let follow = min(1, C.gain * (drop.returned / C.start).eased * Tuning.dt)
-        drop.speed += (to / max(to.length, 1e-9) * speed + body.speed * near - drop.speed) * follow
+        if gap < -drop.radius * R.deep { drop.goal = 0; drop.flow = R.melt }
+        drop.neck.tug = R.lean * (drop.returned / R.leanIn).eased * (1 - ((drop.returned - R.leanAt) / R.leanOut).eased)
+        drop.neck.way = way
+        let speed = min(rest * R.most, rest * R.near + R.far * max(0, gap - zone(drop))) * pace
+        let follow = min(1, R.gain * ((drop.returned - R.wait) / R.start).eased * Tuning.dt)
+        drop.speed += (body.speed * near - way * speed - drop.speed) * follow
         drop.at += drop.speed * Tuning.dt
-        drop.depth += (body.depth - drop.depth) * Tuning.dt * C.depthFollow
+        drop.depth += (body.depth - drop.depth) * Tuning.dt * R.depthFollow
         drop.sinking = 0
     }
 

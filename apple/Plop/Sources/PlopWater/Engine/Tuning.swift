@@ -108,8 +108,8 @@ nonisolated enum Tuning {
         static let thin = 0.9, thread = 0.6                 // 끊기기 직전의 실
         static let widest = 44.0
         static let settle = 12.0, thinning = 45.0, apart = 26.0      // 폭이 따라가는 빠르기
-        static let pinned = 1.5, pinnedRun = 0.13, pinnedRunMost = 14.0, pinnedPull = 300.0  // 바닥에 붙은 방울의 목은 달릴수록 길게 끌린다
-        static let pinnedSize = 1.9, pinnedFollow = 170.0, tailTip = 0.032, tailStretch = 0.034
+        static let pinned = 1.1, pinnedPull = 300.0         // 바닥에 붙은 방울의 목은 길게 끌리지 않고 바로 떨어진다
+        static let pinnedSize = 1.9, pinnedFollow = 170.0
         static let skin = 0.7, skinFollow = 60.0, skinTouch = 2.5, skinLeave = 8.0  // 살갗만 닿고 섞이지 않을 때
     }
 
@@ -137,29 +137,30 @@ nonisolated enum Tuning {
         static let letGo = 1.4
     }
 
-    /// 끌고 간 자리에 남는 물. 뒤끝이 끌리다 물이 모이면 끊겨 남고, 곧 쪼로로 따라 들어온다. 한 번에 많아야 넷.
+    /// 끌고 간 자리에 남는 물. 지나간 너비 안에 크고 작은 방울이 흩어져 남는다. 한 번에 많아야 넷.
     enum Trail {
         static let most = 4
-        static let size = 4.4, sizeMore = 7.2, sizeEven = 0.35       // 남는 방울의 반지름. 작은 것이 더 잦다
-        static let need = 0.60, needSize = 0.15, uneven = (-0.14, 0.26), first = 0.8  // 물이 모이는 길(반지름 기준). 큰 방울일수록 길다
-        static let from = 0.7, over = 2.2                   // 이보다 천천히 끌면 물이 뒤처지지 않는다
-        static let tailFrom = 0.35, tailOver = 0.65, tailTip = 0.05, tailSize = 8.0, tailStretch = 0.02  // 끊기기 전에 끌리는 뒤끝
-        static let aside = 0.30, inset = 0.55, filled = 0.4 // 떨어지는 자리와, 그때 이미 찬 물
-        static let keep = 0.22, flow = 26.0, drag = 24.0, jolt = 1.3, recoil = 0.5
-        static let room = 1.5                               // 남은 방울 위에는 겹쳐 남지 않는다
-        static let bead = (2.6, 3.6), beadFrom = 7.0, beadOdds = 0.5, beadGap = (4.0, 7.0), beadFilled = 0.6  // 굵은 목이 끊긴 자리의 아주 작은 방울
-        static let settled = 0.10, stay = (0.50, 0.72)      // 끊긴 뒤 머무는 시간
-        static let slow = 1.1, slowFor = 0.13, slowStay = 0.34, freeStay = 0.26  // 몸이 느려지거나 손을 놓으면 일찍 돌아온다
-        static let apart = (0.045, 0.075), brisk = 1.7      // 가까운 것부터 하나씩 잇달아
-        static let metGap = (0.4, 3.0), metSpeed = 15.0, stuck = 0.32, metBrisk = 1.5  // 몸이 되돌아와 닿거나 끝내 안 끊기면 그대로 먹힌다
+        static let bigOdds = 0.38, big = (8.4, 12.4), small = (2.8, 4.2)  // 남는 방울의 반지름. 큰 것은 가끔, 나머지는 작다
+        static let aside = 0.36                             // 가운데에서 비켜나는 만큼(반지름 기준)
+        static let need = 0.22, needMore = 0.92, needOdds = 0.95, needMost = 2.6, first = 0.8  // 다음 자리까지의 길. 짧은 것이 잦고 가끔 아주 길다
+        static let from = 0.7, over = 2.2, least = 1.4      // 이보다 천천히 끌면 물이 뒤처지지 않는다
+        static let skim = 16.0, taken = 0.2                 // 빨리 지날수록 사이가 멀어진다. 자리가 차 있으면 이만큼 더 간다
+        static let inset = 1.5, filled = 0.5                // 몸 밑에서 드러난다. 그때 이미 찬 물
+        static let keep = 0.10, flow = 30.0, drag = 24.0, jolt = 1.1
+        static let room = 3.0                               // 남은 방울 위에는 겹쳐 남지 않는다
+        static let settled = 0.10, rest = 0.14, stay = (0.9, 1.7)  // 떨어진 뒤 머무는 시간. 계속 끌고 다니면 stay 만큼
+        static let slow = 1.3, slowFor = 0.05               // 몸이 느려졌다고 보는 빠르기와 시간
+        static let call = 0.07, reach = 26.0, uneven = (0.75, 1.25), apart = 0.16  // 당기는 힘은 가까운 데부터 먼 데로 퍼진다
+        static let brisk = 2.25, pace = (0.90, 1.14)
+        static let metGap = (0.4, 3.0), metSpeed = 15.0, stuck = 0.30, metBrisk = 1.9  // 몸이 되돌아와 닿거나 끝내 안 떨어지면 그대로 먹힌다
     }
 
-    /// 남았던 방울이 지나온 길을 밟아 달려오는 빠르기.
-    enum Chase {
-        static let stride = 22.0
-        static let near = 5.2, far = 6.2, most = 24.0
-        static let nearFrom = 0.35, nearOver = 1.6          // 이만큼 가까워지면 길을 버리고 곧장 다가간다
-        static let gain = 24.0, start = 0.08, depthFollow = 6.0
+    /// 바닥에 남았던 방울이 당겨져 미끄러지는 빠르기.
+    enum Reel {
+        static let near = 6.8, far = 2.7, most = 12.5, join = 1.1  // join: 이만큼 가까워지면 몸의 빠르기에 맞춘다
+        static let gain = 16.0, wait = 0.02, start = 0.17, depthFollow = 6.0
+        static let lean = 0.85, leanIn = 0.05, leanAt = 0.07, leanOut = 0.12  // 떠나기 전에 몸 쪽으로 기운다
+        static let deep = 0.8, melt = 22.0, melted = 0.0015  // 이미 몸 밑에 깔린 것은 그 자리에서 섞인다
     }
 
     /// 답이 담기는 말풍선.

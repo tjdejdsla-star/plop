@@ -105,9 +105,6 @@ nonisolated extension Engine {
         kickTip(N.snapTip * force * ratio, g)
         push(way.x * N.snapPush * force * ratio, way.y * N.snapPush * force * ratio)
         press(-way.x * N.snapRipple.at, -way.y * N.snapRipple.at, N.snapRipple.depth * force, N.snapRipple.width)
-        guard drop.isPinned else { return }
-        body.shape.tip(N.tailTip, g + .pi)   // 끌리던 뒤끝은 한 번에 사라지지 않고 오므라든다
-        body.shape.stretch(N.tailStretch, way)
     }
 
     /// 잇는 폭이 지금 틈에 맞는 폭을 따라간다.
@@ -128,7 +125,7 @@ nonisolated extension Engine {
     private func longest(_ drop: Drop, _ near: Neighbor) -> Double {
         typealias N = Tuning.Neck
         let most = N.longest * min(drop.radius, near.radius) + N.longestPlus
-        return drop.isPinned ? most * (N.pinned + N.pinnedRun * min(N.pinnedRunMost, body.speed.length / stage.rest)) : most
+        return drop.isPinned ? most * N.pinned : most
     }
     private func patience(_ drop: Drop, _ near: Neighbor) -> Double { Tuning.Neck.last + Tuning.Neck.lastSize * min(drop.radius, near.radius) }
     /// 큰 것에 견준 방울의 무게.
