@@ -5,8 +5,10 @@
 //!   files   결과 파일 찾기와 내주기              page    글을 한 장짜리 페이지로
 //!   thumbs  작은 미리 보기                       shots   고친 앱의 전후 화면
 //!   show    결과에서 보일 것 고르기              done    끝난 일을 화면에 보일 모양으로
-//!   serve   결과를 보여 주는 주소
+//!   checks  내가 확인할 것
+//!   serve   결과를 보여 주는 주소                  rewrite 가벼운 AI 로 보고를 고쳐 쓰고 다음 걸음 채우기
 pub mod blocks;
+pub mod checks;
 pub mod done;
 pub mod files;
 pub mod gate;
@@ -14,12 +16,14 @@ pub mod lines;
 pub mod next;
 pub mod page;
 pub mod plain;
+mod rewrite;
 mod serve;
 pub mod shots;
 pub mod show;
 pub mod thumbs;
 pub mod words;
 
+use crate::app::A;
 use crate::pieces::Piece;
 use crate::store::{Finish, Row};
 use crate::util::*;
@@ -32,7 +36,7 @@ pub struct Digest {
     pub fin: Finish,
     /// jobs.report 에 적을 보고(head, changes, evidence, missed …)
     pub report: Value,
-    /// 사람만 할 수 있는 일("제목 | 어떻게 | 언제"). 보고의 '더 알아둘 것'에도 이미 들어 있다
+    /// 내가 확인할 것의 이름. 볼 것과 갈 곳은 일이 끝난 뒤 checks 가 채운다
     pub mine: Vec<String>,
     /// 다음에 누를 단추
     pub next: Vec<Value>,
@@ -59,13 +63,18 @@ pub fn digest(job: &Row, text: &str) -> Digest {
     // 이어 하면서 파일 줄을 빠뜨려도 앞서 만든 결과 파일을 잃지 않는다
     let kept = || job.os("path").filter(|p| (job.b("parent") || job.b("session_id")) && files::find(p).is_some()).map(String::from);
     let path = found.or_else(kept);
-    let report = r.value(level);
+    let mut report = r.value(level);
+    let (checks, told) = checks::read(text);
+    if !told.is_empty() {
+        let more = report["more"].as_array().cloned().unwrap_or_default().into_iter().chain(told.into_iter().map(Value::from));
+        report["more"] = more.collect();
+    }
     let kind = path.as_deref().and_then(files::look).map(|f| f.kind);
     let next = next::Done { id: job.i("id"), title: job.s("title"), summary: &r.head, file: kind, report: &report, text, ..Default::default() }.buttons();
     Digest {
         fin: Finish { summary: Some(head(&r.head, 300)), path, text: Some(tail(text, 20000)) },
         report,
-        mine: r.mine.iter().map(|m| m.join(" | ").trim_end_matches([' ', '|']).to_string()).collect(),
+        mine: checks.into_iter().map(|c| c.name).collect(),
         next,
         lost,
         plans,
@@ -120,7 +129,12 @@ pub fn report_rule() -> String {
     format!("끝맺는 요약·바뀐 것·근거·못 한 것은 이렇게 쓴다(결과 파일은 예전처럼 자세히 써도 된다):\n{}\n{}", Level::now().rule(), gate::JUDGE_RULE)
 }
 
-pub const PIECE: Piece = Piece { name: "result", routes: serve::routes, state: done::state, ..Piece::NONE };
+pub const PIECE: Piece = Piece { name: "result", routes: serve::routes, state: done::state, finishing: rewrite::finishing, finished, ..Piece::NONE };
+
+fn finished(app: &A, j: &Row, f: &Finish) {
+    checks::finished(app, j, f);
+    rewrite::finished(app, j, f);
+}
 
 #[cfg(test)]
 mod tests;

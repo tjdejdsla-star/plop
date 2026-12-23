@@ -2,7 +2,7 @@
 //! 결과의 모양(열 파일, 링크, 기획, 실패)에서 바로 아는 것과, 일한 AI 가 적은 '다음:' 줄을 합쳐 점수로 고른다.
 //!   [{"id", "label", "do", "primary"?, "place": "dock"|"row", …}]  앞에서부터 중요한 차례. 화면은 모르는 do 를 건너뛴다.
 use super::gate;
-use super::plain::{has, rx, sub};
+use super::plain::{has, rx};
 use crate::util::*;
 use serde_json::{json, Value};
 
@@ -202,15 +202,6 @@ pub fn ask_text(title: &str, report: &Value) -> String {
     fills.iter().fold(include_str!("next.txt").to_string(), |t, (k, v)| t.replace(k, v))
 }
 
-rx!(FENCES, r"^```(?:json)?\s*|\s*```$");
-
-/// 그 답에서 다음 걸음. 모양이 틀리면 None.
-pub fn answer(text: &str) -> Option<Vec<Value>> {
-    let s = sub(&FENCES, text.trim(), |_| String::new());
-    let v = parse(s.get(s.find('{')?..=s.rfind('}')?)?);
-    v["next"].as_array().map(|a| clean(a.clone()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -258,7 +249,5 @@ mod tests {
     fn next_steps_are_cleaned() {
         let got = clean([json!("이대로 만들기 | 만들어 줘"), json!("없음"), json!("이대로 만들기"), json!({"label": "캘린더에 넣기"}), json!("셋째")]);
         assert_eq!(got, vec![json!({"label": "이대로 만들기", "text": "만들어 줘"}), json!({"label": "캘린더에 넣기", "text": "캘린더에 넣기"})]);
-        assert_eq!(answer("```json\n{\"next\": []}\n```"), Some(vec![]));
-        assert_eq!(answer("모르겠어요"), None);
     }
 }

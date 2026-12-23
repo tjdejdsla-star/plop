@@ -49,10 +49,10 @@ fn a_messy_answer_becomes_a_clean_result() {
     assert_eq!(d.fin.path.as_deref(), Some("작업실/drafts/보고 서.md"));
     assert_eq!(d.report["changes"], json!([{"before": "흩어진 표 세 개", "after": "한 장 보고서"}]));
     assert_eq!(d.report["missed"], "10월 자료는 비밀번호가 걸려 있어 넣지 못했어요");
-    assert_eq!(d.report["more"], json!(["직접 하실 것: 은행 사이트 로그인 · 통장 내역을 내려받아 주세요"]));
+    assert_eq!(d.report["more"], json!(["직접 하실 것: 은행 사이트 로그인 · 통장 내역을 내려받아 주세요 · 오늘"]));
     assert_eq!(d.report["judge"]["kind"], "risk");
     assert_eq!(d.report["dropped"], json!([{"title": "결과 확인하기"}]));
-    assert_eq!(d.mine, ["은행 사이트 로그인 | 통장 내역을 내려받아 주세요 | 오늘"]);
+    assert!(d.mine.is_empty());
     assert_eq!(d.next[0]["label"], "짧게 다듬기");
     assert_eq!(d.choices[0]["options"].as_array().unwrap().len(), 2);
     assert_eq!(d.choices[0]["rec"], 0);
@@ -91,4 +91,24 @@ fn a_quick_answer_keeps_only_the_answer() {
     let d = digest(&job(json!({"id": 1, "kind": "quick"})), "서울은 맑아요.\n요약: 맑아요\n파일: 없음");
     assert_eq!(d.fin.text.as_deref(), Some("서울은 맑아요."));
     assert!(d.report.is_null());
+}
+
+/// 파이썬 판의 문지기와 견준다: PLOP_DIGEST=표.json 을 주었을 때만.
+#[test]
+fn reports_match_the_mac_app() {
+    let Ok(path) = std::env::var("PLOP_DIGEST") else { return };
+    let _room = room();
+    let rows = parse(&std::fs::read_to_string(path).unwrap());
+    let mut wrong = 0;
+    for r in rows.as_array().unwrap() {
+        let (text, level) = (st(&r["text"]), Level::of(st(&r["level"])).unwrap());
+        let got = gate::gate(text, &lines::last(text, "요약").unwrap_or_default(), level).value(level);
+        for k in ["head", "changes", "evidence", "missed", "more", "show_files", "next", "judge", "broken", "said", "said_blocks"] {
+            if truthy(&got[k]) != truthy(&r["gold"][k]) || (truthy(&got[k]) && got[k] != r["gold"][k]) {
+                wrong += 1;
+                println!("[{}] {k}\n  글     {}\n  파이썬 {}\n  여기   {}", st(&r["level"]), json!(head(text, 150)), r["gold"][k], got[k]);
+            }
+        }
+    }
+    println!("다른 칸 {wrong}");
 }
