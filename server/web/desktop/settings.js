@@ -104,4 +104,5 @@ doc.addEventListener('click',e=>{
  if(a==='macopen'){e.stopPropagation();macpOpen(k.dataset.v)}
  if(a==='google'){e.stopPropagation();accountAction('add');accountAction('kind','google')}
  if(a==='view'&&X.on){e.stopPropagation();setView(k.dataset.v);redrawSettings()}
+ if(a==='hpkeys'&&X.on){e.stopPropagation();settingsClose(false);X.from=q('[data-do=keys]');menu('keys')}   // 설정 창이 위에 있어 닫고 연다. ? 를 누른 것과 같은 자리
 },true);
