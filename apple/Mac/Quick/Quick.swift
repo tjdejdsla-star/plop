@@ -7,6 +7,8 @@ import SwiftUI
 final class Quick {
     @Observable final class State {
         fileprivate(set) var isShown = false
+        /// 여기서 보낸 말들. 이 말의 답만 여기서 내쉰다.
+        var asked: [String] = []
         init(isShown: Bool = false) { self.isShown = isShown }
     }
 

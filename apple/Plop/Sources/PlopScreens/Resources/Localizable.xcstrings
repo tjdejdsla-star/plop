@@ -8307,16 +8307,6 @@
         }
       }
     },
-    "무엇이든 맡겨 보세요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hand over anything"
-          }
-        }
-      }
-    },
     "무엇이든 찾기": {
       "localizations": {
         "en": {

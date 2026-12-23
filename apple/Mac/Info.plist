@@ -37,6 +37,10 @@
 			<string>handOver</string>
 			<key>NSPortName</key>
 			<string>$(PRODUCT_NAME)</string>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>$(PLOP_SENDS_FILES)</string>
+			</array>
 			<key>NSSendTypes</key>
 			<array>
 				<string>$(PLOP_SENDS)</string>
