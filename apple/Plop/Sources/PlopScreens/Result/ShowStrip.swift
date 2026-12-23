@@ -6,24 +6,33 @@ import SwiftUI
 struct ShowStrip: View {
     let shows: [Show]
     @Environment(\.go) private var go
+    @State private var room: CGFloat = 0
 
     var body: some View {
         if shows.count == 1 {
-            tile(shows[0], width: nil, height: shows[0].isPicture ? 210 : 64)
+            tile(shows[0], width: nil, height: height(shows[0])).onGeometryChange(for: CGFloat.self, of: \.size.width) { room = $0 }
         } else {
             ScrollView(.horizontal) {
-                HStack(spacing: Space.small) { ForEach(shows) { tile($0, width: 150, height: 112) } }
+                HStack(alignment: .top, spacing: Space.small) { ForEach(shows) { tile($0, width: 150, height: 112) } }
             }
             .scrollIndicators(.never)
             .scrollClipDisabled()
         }
     }
 
+    /// 화면과 문서는 좁은 자리에서 양옆이 잘리면 읽을 수 없다. 높이를 너비에 맞춘다.
+    private func height(_ show: Show) -> CGFloat {
+        guard show.isPicture else { return 64 }
+        return show.isSheet && room > 0 ? min(210, room * (isNarrow ? 0.746 : 0.35)) : 210
+    }
+
+    private var isNarrow: Bool { room > 0 && room < 440 }
+
     private func tile(_ show: Show, width: CGFloat?, height: CGFloat) -> some View {
         Button { go(.show(show)) } label: {
             VStack(alignment: .leading, spacing: Space.tight) {
-                ShowFace(show: show, width: width, height: height)
-                if let caption = show.caption { Text(caption).type(.sub).foregroundStyle(Tone.faint).lineLimit(2).multilineTextAlignment(.leading) }
+                ShowFace(show: show, width: width, height: height, isWide: width == nil && !isNarrow)
+                if let caption = show.caption ?? (show.isPicture ? show.name : nil) { Text(caption).type(.sub).foregroundStyle(Tone.faint).lineLimit(2).multilineTextAlignment(.leading) }
             }
             .frame(width: width, alignment: .leading)
             .contentShape(Rectangle())
@@ -36,8 +45,10 @@ struct ShowStrip: View {
 
 nonisolated extension Show {
     /// 눈으로 볼 그림이 있는가.
-    var isPicture: Bool { thumb != nil || kind == .image || kind == .pair }
+    var isPicture: Bool { kind == .pair || Poster.address(self, wide: true) != nil }
     var title: String { name ?? kind.name }
+    /// 웹 화면과 문서. 그림과 달리 위에서부터 읽는다.
+    var isSheet: Bool { kind == .page || kind == .pdf }
 }
 
 /// 결과물 하나의 작은 그림. 그림이 없으면 갈래와 이름.
@@ -45,6 +56,9 @@ struct ShowFace: View {
     let show: Show
     let width: CGFloat?
     let height: CGFloat
+    var isWide = false
+    /// 본체에 그림이 없었다. 빈 네모를 두지 않고 이름만 적는다.
+    @State private var isLost = false
 
     var body: some View {
         switch show.kind {
@@ -57,8 +71,8 @@ struct ShowFace: View {
             .clipShape(shape)
             .overlay { rim }
         default:
-            if let picture = show.kind == .image ? show.media ?? show.thumb : show.thumb {
-                Photo(picture.path, width: width, height: height, words: show.title)
+            if !isLost, let picture = Poster.address(show, wide: isWide) {
+                Photo(picture, width: width, height: height, words: show.title, anchor: show.isSheet ? .top : .center) { isLost = true }
                     .overlay { rim }
                     .overlay { if show.kind == .video { play } }
             } else {

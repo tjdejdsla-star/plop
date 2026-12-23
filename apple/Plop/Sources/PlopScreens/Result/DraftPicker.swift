@@ -30,7 +30,7 @@ struct DraftPicker: View {
         ScrollView(.horizontal) {
             LazyHStack(spacing: 0) {
                 ForEach(drafts.items) { item in
-                    Button { if let media = item.media ?? item.thumb { go(.show(Show(kind(item), media, name: item.name))) } } label: { picture(item) }
+                    Button { if let show = show(item) { go(.show(show)) } } label: { picture(item) }
                         .buttonStyle(DimStyle())
                         .containerRelativeFrame(.horizontal)
                 }
@@ -47,9 +47,16 @@ struct DraftPicker: View {
         .onKeyPress(.leftArrow) { step(-1) }
     }
 
+    private func show(_ item: Outcome.Drafts.Item) -> Show? {
+        guard let media = item.media ?? item.thumb else { return nil }
+        var show = Show(kind(item), media, name: item.name)
+        show.thumb = item.thumb
+        return show
+    }
+
     @ViewBuilder private func picture(_ item: Outcome.Drafts.Item) -> some View {
-        if let thumb = item.thumb ?? (kind(item) == .image ? item.media : nil) {
-            Photo(thumb.path, height: 300, fit: .fit, radius: 0, words: item.name)
+        if let address = show(item).flatMap({ Poster.address($0, wide: false) }) {
+            Photo(address, height: 300, fit: .fit, radius: 0, words: item.name)
         } else {
             VStack(spacing: Space.small) {
                 Glyph(kind(item).icon, 26, .light).foregroundStyle(Tone.trace)
