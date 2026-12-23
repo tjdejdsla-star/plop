@@ -8,6 +8,7 @@
 //!   store.get("열쇠"), store.set("열쇠", 값)                        kv 표
 //! 자물쇠는 같은 스레드가 겹쳐 잡아도 된다. 여러 물음을 한 덩어리로 할 때는 `let _g = store.lock();`
 mod asks;
+mod follow;
 mod jobs;
 mod mend;
 mod msgs;
@@ -15,6 +16,7 @@ mod public;
 mod talk;
 mod tools;
 pub use asks::*;
+pub use follow::*;
 pub use jobs::*;
 pub use msgs::*;
 pub use public::*;
