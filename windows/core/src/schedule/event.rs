@@ -130,6 +130,11 @@ pub fn remind(s: &Store, title: &str, day: &str) -> Result<i64, String> {
     save(s, plan(title, day, now).ok_or("언제인지 알아듣지 못했어요.")?, "memo", now)
 }
 
+/// 걸어 둔 알림이 아직 울리지 않았나.
+pub fn waits(s: &Store, id: i64) -> bool {
+    row::one(s, id).is_some_and(|b| b.live())
+}
+
 /// 걸어 둔 알림을 지운다. 벌써 울렸거나 없으면 false.
 pub fn unremind(s: &Store, id: i64) -> bool {
     let waiting = row::one(s, id).filter(|b| b.live());
