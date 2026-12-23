@@ -37,8 +37,8 @@ async function jot(t, words) {
   if (!(await t.count(FIELD))) await t.press(`${PANE} ${act('quick')}`);
   await t.write(FIELD, words);
   await t.keys('Enter');
-  await t.until(async () => (await memoOf(t, words))?.line, `plop 이 생각을 적지 않아요: ${words}`, 25);
-  await t.sees(row(words));
+  const { line } = await t.until(async () => { const m = await memoOf(t, words); return m?.line && m; }, `plop 이 생각을 적지 않아요: ${words}`, 25);
+  await t.sees(`${row(words)} >> text=${line}`, 15);   // 화면은 읽는 중인 메모를 9초마다 다시 묻는다
 }
 async function open(t, words) {
   await goTab(t, 'memo');
@@ -60,7 +60,6 @@ async function writing(t) {
   });
   await t.check('메모 적기: 목록에 생기고, plop 이 읽은 한 줄이 그 아래에 적힘', async () => {
     await jot(t, '우유 사기');
-    await t.sees(row('우유 사기') + ' >> text=우유 한 줄 생각', 15);
     await jot(t, '벽지 고르기');
   });
   await t.check('메모의 네 칸: 누른 칸이 켜지고, 빈 칸에는 무엇이 모이는지 적혀 있음', async () => {
