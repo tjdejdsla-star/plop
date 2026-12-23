@@ -16,8 +16,8 @@ nonisolated extension Term {
 
         static let joined: UInt32 = 0x8000_0000
 
-        /// 글도 바탕도 없는 칸인가. 줄 끝의 이런 칸은 복사할 때 버린다.
-        var isBlank: Bool { code == 32 && paper == .usual && !style.contains(.inverse) && !style.contains(.underline) }
+        /// 글도 바탕도 없는 칸인가. 줄 끝의 이런 칸은 버린다. 두 칸 글자의 뒤칸은 비어 보여도 글자의 반이다.
+        var isBlank: Bool { code == 32 && paper == .usual && style.isDisjoint(with: [.inverse, .underline, .tail]) }
     }
 
     struct Style: OptionSet, Sendable {

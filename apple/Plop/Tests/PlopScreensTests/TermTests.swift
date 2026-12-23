@@ -114,6 +114,15 @@ struct TermTests {
         #expect(shell.text == before + " ls")
     }
 
+    @Test func a_wide_letter_at_the_end_of_a_line_stays_when_the_width_changes() {
+        var shell = Shell(20, 4)
+        shell.say("금 토  \r\n안녕하세요\r\n$ ")
+        for width in [30, 10, 21, 20] {
+            shell.machine.resize(width, 4)
+            #expect(shell.lines == ["금 토", "안녕하세요", "$", ""])
+        }
+    }
+
     @Test func a_cleared_screen_stays_clear_when_the_window_grows() {
         var shell = Shell(20, 3)
         for n in 1...9 { shell.say("line \(n)\r\n") }
