@@ -21,12 +21,32 @@
         }
       }
     },
+    "%lld개를 이번만 허용했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allowed %lld just this once"
+          }
+        }
+      }
+    },
     "기능을 지웠어요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Deleted the feature"
+          }
+        }
+      }
+    },
+    "내 차례에서 뺐어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed from Your turn"
           }
         }
       }
@@ -121,6 +141,16 @@
         }
       }
     },
+    "이미 답한 것이에요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already answered"
+          }
+        }
+      }
+    },
     "자동화를 지웠어요": {
       "localizations": {
         "en": {
@@ -147,6 +177,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Can't reach plop on the computer. Please check that it is on."
+          }
+        }
+      }
+    },
+    "했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
           }
         }
       }

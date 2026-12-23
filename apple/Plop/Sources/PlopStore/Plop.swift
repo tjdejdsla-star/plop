@@ -6,7 +6,7 @@ import PlopData
 ///
 ///     @Environment(Plop.self) private var plop
 ///     ForEach(plop.work.turns) { … }                 // 보는 것: 이미 거르고 늘어놓은 값
-///     plop.answer(ask, .allow(.once))                // 누르는 것: 화면이 먼저 바뀌고, 안 되면 되돌아온다
+///     plop.press(turn.need.acts[0], on: turn)        // 누르는 것: 화면이 먼저 바뀌고, 안 되면 되돌아온다
 @Observable public final class Plop: Identifiable {
     /// 본체와 이어져 있나.
     public enum Reach: Sendable, Hashable { case joining, live, away, unpaired }
@@ -36,6 +36,8 @@ import PlopData
     @ObservationIgnored let outbox: Outbox
     @ObservationIgnored let order = Order()
     @ObservationIgnored var deed: Deed?
+    @ObservationIgnored var back: Back?
+    @ObservationIgnored var sweep: Task<Void, Never>?
     @ObservationIgnored var hush: Task<Void, Never>?
     @ObservationIgnored var words = 0
 
@@ -191,6 +193,7 @@ import PlopData
         }
         home.take(seen, sending: outbox.lines)
         work.take(seen)
+        watchHolds()
         threads.take(seen, sending: outbox.lines)
         projects.take(sending: outbox.lines)
         memos.take(seen)
