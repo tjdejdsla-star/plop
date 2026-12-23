@@ -273,16 +273,6 @@
         }
       }
     },
-    "%@을 쓸 수 있게 허용해 주세요. 설정 › 앱 › plop 에서 켤 수 있어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Please allow access to %@. You can turn it on in Settings › Apps › plop"
-          }
-        }
-      }
-    },
     "%@의 %@ 부분을 ": {
       "localizations": {
         "en": {
@@ -1037,6 +1027,16 @@
         }
       }
     },
+    "plop 의 %@ 허용이 꺼져 있어요. 설정 › 앱 › plop 에서 켤 수 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "plop doesn’t have access to %@. You can turn it on in Settings › Apps › plop"
+          }
+        }
+      }
+    },
     "plop 의 생각": {
       "localizations": {
         "en": {
@@ -1163,16 +1163,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stopped at “%@”"
-          }
-        }
-      }
-    },
-    "‘%@’을 이었어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@” is connected"
           }
         }
       }
@@ -6290,7 +6280,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "From a photo"
+            "value": "Photo"
           }
         }
       }
@@ -9095,12 +9085,12 @@
         }
       }
     },
-    "이제 폰에서도 맡기고 답할 수 있어요": {
+    "이제 ‘%@’에서도 맡기고 답할 수 있어요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You can now ask and answer from your phone"
+            "value": "You can now ask and answer from “%@”"
           }
         }
       }
@@ -9980,7 +9970,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copy the address"
+            "value": "Copy link"
           }
         }
       }
@@ -10700,7 +10690,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Can't reach your computer"
+            "value": "Can’t reach your computer"
           }
         }
       }
@@ -10770,7 +10760,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Settings › Devices in plop on your computer to see it"
+            "value": "In plop on your computer, open Settings › Devices"
           }
         }
       }
@@ -11203,6 +11193,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "QR code to scan with your phone"
+          }
+        }
+      }
+    },
+    "폰을 이었어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your phone is connected"
           }
         }
       }

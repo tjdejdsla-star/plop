@@ -58,7 +58,7 @@ private struct PairFind: View {
             StartMark(.phone)
         } acts: {
             GlassButton(say("QR 찍기"), .camera, .main, size: .big, wide: true) { pairer.scan() }
-            HStack(spacing: Space.small) {
+            Halves {
                 PairPhoto(pairer: pairer)
                 PairPaste(pairer: pairer)
             }
@@ -87,7 +87,7 @@ struct PairPhoto: View {
 }
 
 /// 복사해 둔 QR 의 주소. 누를 때만 읽는다.
-private struct PairPaste: View {
+struct PairPaste: View {
     let pairer: Pairer
 
     var body: some View {

@@ -53,7 +53,7 @@ struct PhoneRoot: View {
     /// 막 이은 뒤 첫 한 줄을 맡겨 보는 장면. 한 번뿐이다.
     private var isFirst: Bool {
         #if DEBUG
-        if !Paired.isReal { return Trial.start == "first" }
+        if !Paired.isReal { return ["first", "notice"].contains(Trial.start) }
         #endif
         return !hasStarted && tour == nil
     }
@@ -75,7 +75,12 @@ struct PhoneRoot: View {
     private func practise() async {
         if Trial.cuts { for computer in links.computers.all { try? await links.unpair(computer.id) } }
         guard let ticket = Trial.ticket else {
-            if Trial.start == "scan" { pairer.scan() } else if Trial.start == "fail" { pairer.fail(say("컴퓨터에 닿지 않아요. 잠시 뒤에 다시 해 주세요.")) }
+            switch Trial.start {
+            case "scan": pairer.scan()
+            case "fail": pairer.fail(say("컴퓨터에 닿지 않아요. 잠시 뒤에 다시 해 주세요."))
+            case "tour": tour = Computers.tour()
+            default: break
+            }
             return
         }
         pairer.read(ticket)

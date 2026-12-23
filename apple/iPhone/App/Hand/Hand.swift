@@ -19,7 +19,7 @@ struct Hand {
 
         init(_ say: String) { self.say = say }
 
-        static func denied(_ what: String) -> Cannot { Cannot(PlopScreens.say("\(what)을 쓸 수 있게 허용해 주세요. 설정 › 앱 › plop 에서 켤 수 있어요")) }
+        static func denied(_ what: String) -> Cannot { Cannot(PlopScreens.say("plop 의 \(what) 허용이 꺼져 있어요. 설정 › 앱 › plop 에서 켤 수 있어요")) }
     }
 
     let plop: Plop
