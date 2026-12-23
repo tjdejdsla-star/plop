@@ -1,5 +1,6 @@
 // 설정 › PC › 기기(폰 연결)와 보낸 링크. 중계와 폰은 흉내다(phone.py). 진짜 아이폰의 카메라와 앱은 볼 수 없다.
 import { fakes } from '../fakes.mjs';
+import { WIN } from '../hand.mjs';
 import { copied, open, s3, said } from '../settings.mjs';
 
 export const title = '폰 연결과 보낸 링크';
@@ -12,6 +13,7 @@ export async function run(t) {
     await t.start({ config: { link: { relay: `http://127.0.0.1:${port}`, lan_port: port + 1, bonjour: false, name: PC } } });
     await qr(t);
     await pair(t, far);
+    if (WIN) await wall(t);
     await relay(t, far);
     await forget(t, far);
     await shares(t, far);
@@ -68,6 +70,14 @@ async function pair(t, far) {
     await t.press(s3('hpback'));
     await t.until(async () => /1대/.test(await t.text(s3('hpdev'))), 'PC 의 줄이 한 대라고 말하지 않아요');
   }, { seconds: 60 });
+}
+
+/// 이 창은 화면 전체를 어둡게 덮어, 남겨 두면 뒤의 점검이 바탕 화면을 제대로 보지 못한다.
+async function wall(t) {
+  await t.check('폰을 처음 이으면: 윈도우 방화벽이 plop 을 허용할지 묻고, 허용을 누르면 걷힘', async () => {
+    const now = t.plop.allowed();
+    if (now !== 'Allow') throw Error(`묻지 않았거나 허용되지 않았어요: ${now}`);
+  });
 }
 
 async function relay(t, far) {
