@@ -76,12 +76,23 @@ struct NowFace: View {
     }
 
     @ViewBuilder private func place(_ inside: some View, _ url: URL?) -> some View {
-        if let url { Link(destination: url) { inside.contentShape(.rect) } } else { inside }
+        if let url { Link(destination: url) { inside.multilineTextAlignment(.leading).contentShape(.rect) } } else { inside }
     }
 
     // MARK: 큰 크기
 
+    /// 글씨가 크면 잘리지 않게 줄부터 덜어 낸다.
     private var large: some View {
+        let most = glance.works.isEmpty ? 5 : 3
+        return ViewThatFits(in: .vertical) {
+            large(most, hasSteps: true)
+            large(most - 1, hasSteps: true)
+            large(most - 1, hasSteps: false)
+            large(1, hasSteps: false)
+        }
+    }
+
+    private func large(_ most: Int, hasSteps: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             if let work = glance.works.first {
                 place(
@@ -90,13 +101,13 @@ struct NowFace: View {
                         Text(work.title.bound).type(.head).foregroundStyle(ink.strong).lineLimit(2)
                         if work.steps.count > 1 { Walk(steps: work.steps) }
                         now(work, lines: 2)
-                        if work.steps.count > 1 { steps(work.steps) }
+                        if hasSteps, work.steps.count > 1 { steps(work.steps) }
                     }, work.place)
             } else {
                 Quiet(words: say("쉬는 중"), sub: glance.asks.isEmpty ? say("누르면 바로 써요") : nil).frame(maxHeight: 84)
             }
             Spacer(minLength: 0)
-            rows(glance.works.isEmpty ? 5 : 3)
+            rows(most)
             HStack {
                 Spacer(minLength: 0)
                 WritePill()
