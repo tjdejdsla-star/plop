@@ -151,9 +151,14 @@ fn r_all(app: &A, _: &Rq) -> Res {
 }
 
 /// 데스크톱 화면이 켜질 때 한 번에 받는 색인: 스레드, 프로젝트, 허락 수준.
-fn r_desktop(app: &A, _: &Rq) -> Res {
+pub fn desktop(app: &A) -> Value {
     let s = &app.store;
     let mut out = snapshot(s, true);
+    for d in out["items"].as_array_mut().into_iter().flatten().filter(|d| d["phase"] == "wait") {
+        if let Some(why) = crate::work::wait_of(app, int(&d["job"])) {
+            d["sub"] = json!(why); // 멈춰 두고 잊으면 왜 시작하지 않는지 알 길이 없다
+        }
+    }
     let projects = s.q("SELECT name,about,pinned FROM projects WHERE state='on' ORDER BY IFNULL(pinned,0) DESC, updated DESC", []);
     out["projects"] = projects.iter().map(|p| json!({"name": p.s("name"), "about": p.v("about"), "pinned": p.v("pinned")})).collect();
     if crate::pieces::features().contains_key("workfolders") {
@@ -161,7 +166,11 @@ fn r_desktop(app: &A, _: &Rq) -> Res {
     }
     out["permission"] = permission();
     out["assignmentLimit"] = json!(crate::threads::assign::MAX_TARGETS);
-    Ok(out.into())
+    out
+}
+
+fn r_desktop(app: &A, _: &Rq) -> Res {
+    Ok(desktop(app).into())
 }
 
 /// 초안 저장. 다른 기기가 먼저 고쳤으면(rev 가 다르면) 덮지 않고 알린다.

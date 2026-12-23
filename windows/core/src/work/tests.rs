@@ -118,10 +118,15 @@ fn a_waiting_job_says_why() {
     let d = open(json!({"parallel": 1}));
     d.fakes.add("claude", |_, _, stop| hold(stop, 5.0, "요약: 했어요"));
     let (a, b) = (d.add("하나"), d.add("둘"));
+    let thread = crate::threads::open(&d.app.store, None, "둘");
+    crate::threads::attach(&d.app.store, "job", b, thread);
     d.start();
     d.until(a, "running");
     let why = d.app.store.wait_for(5.0, || desk(&d.app).wait_of(b));
     assert_eq!(why.as_deref(), Some("앞의 일이 끝나면 시작"));
+    let rows = crate::workbench::desktop(&d.app)["items"].clone();
+    let row = rows.as_array().unwrap().iter().find(|r| r["job"] == b).unwrap().clone();
+    assert_eq!(row["sub"], "앞의 일이 끝나면 시작", "화면의 줄도 까닭을 말한다");
     assert!(cancel(&d.app, b));
     assert_eq!(d.status(b), "canceled");
 }
