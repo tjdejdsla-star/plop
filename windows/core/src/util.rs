@@ -175,6 +175,11 @@ pub fn jong(word: &str) -> bool {
     }
 }
 
+/// 받침에 맞는 조사를 붙인다: `tie("달력", "을", "를")` 은 "달력을".
+pub fn tie(word: &str, with: &str, without: &str) -> String {
+    format!("{word}{}", if jong(word) { with } else { without })
+}
+
 /// 파일을 통째로 바꿔 쓴다(쓰다 꺼져도 앞의 것이 남는다).
 pub fn write_file(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
@@ -241,6 +246,19 @@ mod tests {
         for s in ["100%", "100%ab.txt", "%+1", "%zz", "%2"] {
             assert_eq!(from_url(s), s);
         }
+    }
+
+    #[test]
+    fn a_word_gets_the_ending_that_fits() {
+        assert_eq!([tie("달력", "을", "를"), tie("시트", "은", "는"), tie("Gmail", "이", "가")], ["달력을", "시트는", "Gmail이"]);
+        let texts = [
+            "Gmail을 이어 주세요.",
+            "시트를 이어 주세요.",
+            "Claude가 끝맺는 말 없이 멈춰서 한 번 더 물었어요.",
+            "Gmail은 이미 이어져 있어요 (claude.ai). 일에서 그대로 써요.",
+        ];
+        let left: Vec<String> = crate::testing::without_english(texts).into_iter().filter(|t| !t.starts_with("Connect 시트")).collect();
+        assert!(left.is_empty(), "{left:#?}");
     }
 
     #[test]

@@ -83,13 +83,13 @@ pub fn connect(app: &A, s: &'static Service) -> Value {
     let (state, via) = state_of(app, s);
     if state == "ready" {
         card::close(&app.store, &about(s), &format!("{} 이어졌어요.", s.name), "done");
-        return json!({"state": "ready", "text": format!("{} 은(는) 이미 이어져 있어요 ({via}). 일에서 그대로 써요.", s.name), "card": null});
+        return json!({"state": "ready", "text": format!("{} 이미 이어져 있어요 ({via}). 일에서 그대로 써요.", tie(s.name, "은", "는")), "card": null});
     }
-    let how = format!("claude.ai 설정 > 커넥터에서 {} 을(를) 찾아 연결을 누르면 돼요. 연결한 뒤 이 카드의 '다시 확인'을 누르면 바로 써요.", s.name);
+    let how = format!("claude.ai 설정 > 커넥터에서 {} 찾아 연결을 누르면 돼요. 연결한 뒤 이 카드의 '다시 확인'을 누르면 바로 써요.", tie(s.name, "을", "를"));
     let text = if state == "login" {
         format!("{} 로그인이 풀렸어요. 다시 이어 주세요.", s.name)
     } else {
-        format!("{} 을(를) 이어 주세요.", s.name)
+        format!("{} 이어 주세요.", tie(s.name, "을", "를"))
     };
     let direct =
         if s.url.is_empty() { String::new() } else { format!("\nClaude Code 에 바로 달려면: claude mcp add --transport http {} {}", s.key, s.url) };

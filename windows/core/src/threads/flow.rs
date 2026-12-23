@@ -128,6 +128,15 @@ pub fn now_line(page: &Page, thread: i64) -> (String, Option<&'static str>) {
     }
 }
 
+/// 이 일이 지금 하는 것이나 기다리는 까닭. 모르면 빈 글.
+pub fn now_of(page: &Page, j: &Row) -> String {
+    match j.s("status") {
+        "queued" => page.why(j.i("id")).unwrap_or("").into(),
+        "planning" => Some(job_now(page, j)).filter(|now| !now.is_empty()).unwrap_or_else(|| "준비하는 중".into()),
+        _ => job_now(page, j),
+    }
+}
+
 /// 일의 지금 과정. 미션으로 나눈 일이면 하는 중인 미션의 것.
 fn job_now(page: &Page, j: &Row) -> String {
     match super::finish::early(j) {

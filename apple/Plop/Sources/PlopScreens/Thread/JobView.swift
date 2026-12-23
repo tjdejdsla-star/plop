@@ -101,20 +101,24 @@ private struct Asked: View {
     @State private var isWhole = false
 
     var body: some View {
-        Button { isWhole.toggle() } label: {
-            Text(words)
-                .type(.row)
-                .foregroundStyle(Tone.text)
-                .lineLimit(isWhole ? nil : 4)
-                .multilineTextAlignment(.leading)
-                .padding(.horizontal, TalkSize.side)
-                .padding(.vertical, TalkSize.words)
-                .background(Tone.fill, in: .bubble)
-                .contentShape(.bubble)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(say("맡긴 말"))
-        .accessibilityValue(words)
+        if isLong { Button { isWhole.toggle() } label: { bubble }.buttonStyle(.plain) } else { bubble }
+    }
+
+    /// 네 줄에 다 들어가는 말은 누를 것이 없다.
+    private var isLong: Bool { words.count > 90 || words.count { $0 == "\n" } > 3 }
+
+    private var bubble: some View {
+        Text(words)
+            .type(.row)
+            .foregroundStyle(Tone.text)
+            .lineLimit(isWhole || !isLong ? nil : 4)
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, TalkSize.side)
+            .padding(.vertical, TalkSize.words)
+            .background(Tone.fill, in: .bubble)
+            .contentShape(.bubble)
+            .accessibilityLabel(say("맡긴 말"))
+            .accessibilityValue(words)
     }
 }
 

@@ -159,3 +159,22 @@ fn a_closed_card_stays_closed() {
     assert_eq!(press(&d, &close["undo"]).0, 200);
     assert_eq!(need(&d, t)["kind"], "merge");
 }
+
+#[test]
+fn a_change_sent_to_github_waits_there() {
+    let d = open(json!({}));
+    let home = Home::new(&[("README.md", README)]);
+    let (id, t) = beside_my_edit(&d, &home);
+    let pull = |state: &str, checks: &str| {
+        place::amend(&d.app, id, &home.0, |s| {
+            (s.pr_number, s.pr_repo, s.pr_last) = (Some(7), Some("demo/page".into()), json!({"state": state, "checks": checks}))
+        });
+    };
+    pull("open", "fail");
+    assert_eq!(need(&d, t), Value::Null, "합치는 것은 GitHub 에서 정한다");
+    let v = d.ask("GET", &format!("/threads/{t}?steps=3&cards=3"), Value::Null).1;
+    let lines = v["items"].as_array().unwrap().last().unwrap()["lines"].clone();
+    assert_eq!((lines.as_array().map(Vec::len), &lines[0]["id"], &lines[0]["text"]), (Some(1), &json!("pr"), &json!("PR의 검사가 실패했어요")), "{v}");
+    pull("closed", "fail");
+    assert_eq!(need(&d, t)["kind"], "merge", "PR 을 닫았으면 다시 여기서 정한다");
+}

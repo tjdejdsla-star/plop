@@ -69,7 +69,7 @@ struct PlopBubble: View {
         } else if isPicking {
             BubbleWords(text: said.text, isPicking: true)
         } else if let live = reading.live(said, id: id) {
-            GrowingWords(live: live, said: said)
+            GrowingWords(live: live, text: said.text, isDone: said.isDone)
         } else {
             Snippet(reading.writing(said, id: id), lines: 40)
         }
@@ -88,14 +88,15 @@ extension Look {
 }
 
 /// 지금 쓰이는 글. 조각이 오면 늘어난 만큼만 읽는다.
-private struct GrowingWords: View {
+struct GrowingWords: View {
     let live: Live
-    let said: Item.Said
+    let text: String
+    let isDone: Bool
 
     var body: some View {
         Snippet(live.writing)
-            .onChange(of: said.text, initial: true) { live.show(said.text) }
-            .onChange(of: said.isDone, initial: true) { if said.isDone { live.finish() } }
+            .onChange(of: text, initial: true) { live.show(text) }
+            .onChange(of: isDone, initial: true) { if isDone { live.finish() } }
     }
 }
 
@@ -124,14 +125,16 @@ struct SendingBubble: View {
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
+    /// 하던 일을 바꾸려던 말. 막 끝나는 참이면 본체가 받지 않는다.
+    private var isChange: Bool { sending.line.change != nil }
     private var isSettled: Bool { if case .sent = sending.state { true } else { false } }
 
     @ViewBuilder private var under: some View {
         switch sending.state {
         case .failed(let why):
-            Button { plop.resend(sending.id) } label: {
+            Button { plop.resend(sending.id, later: isChange) } label: {
                 VStack(alignment: .trailing, spacing: 2) {
-                    TailNote(say("보내지 못했어요 · 다시"), .retry, tone: Tone.strong)
+                    TailNote(isChange ? say("지금은 못 바꿔요 · 끝나면 이어서") : say("보내지 못했어요 · 다시"), .retry, tone: Tone.strong)
                     Text(why).type(.sub).foregroundStyle(Tone.faint).multilineTextAlignment(.trailing)
                 }
             }

@@ -18,6 +18,12 @@ import PlopData
     public internal(set) var word: Word?
     /// 스레드를 정하지 않고 보낸 말이 어느 스레드가 됐는지(`Line.id` 로). 새 스레드 화면이 보고 그리로 옮겨 간다.
     public internal(set) var landed: [String: Int] = [:]
+    /// 스레드를 정하지 않고 보낸 말에 답하는 말의 번호(`Line.id` 로). 물음은 스레드가 되지 않고 여기에 답만 온다.
+    var replies: [String: Int] = [:]
+    /// 스레드를 정하지 않고 보냈다가 안 된 말과 그 까닭(`Line.id` 로).
+    public internal(set) var refused: [String: String] = [:]
+    /// 어느 스레드가 될지 아직 모르는 말들. 본체의 말 번호로 그 줄의 `Line.id`.
+    @ObservationIgnored var landing: [Int: String] = [:]
 
     public let home: Home
     public let work: Work
@@ -142,7 +148,18 @@ import PlopData
         truth = world
         streams = streams.filter { id, _ in world.talk.contains { $0.id == id && !$0.isDone } }
         outbox.drop(seen: Set(world.talk.map(\.id)))
+        land()
         draw()
+    }
+
+    /// 말이 어느 스레드로 갔는지는 AI 가 정한 다음 소식으로 온다.
+    func land() {
+        guard !landing.isEmpty else { return }
+        for talk in truth.talk {
+            guard let line = landing[talk.id], let thread = talk.place?.id else { continue }
+            landing[talk.id] = nil
+            landed[line] = thread
+        }
     }
 
     /// 홈에 이미 본체의 말로 보인다. 소식이 답보다 먼저 오기도 한다.

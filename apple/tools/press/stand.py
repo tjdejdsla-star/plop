@@ -57,7 +57,7 @@ class Core:
         shutil.rmtree(self.home, ignore_errors=True)
         self.live.mkdir(parents=True)
         self._start([])
-        time.sleep(1.5)  # 채운 뒤에 뒤따르는 일이 가라앉게
+        time.sleep(6)  # 채운 뒤에 뒤따르는 일이 가라앉게. 놓친 예약을 묻는 카드는 몇 초 뒤에 온다
         self._copy_db(self.live / "data" / "plop.db", self.home / "kept.db")
         self._copy_db(self.home / "kept.db", self.home / "calm.db")
         with sqlite3.connect(self.home / "calm.db") as db:

@@ -42,7 +42,12 @@ struct ThreadRow: View {
     }
 
     @ViewBuilder private var lead: some View {
-        if let picked = hand.picked { PickMark(on: picked.contains(row.id)) } else { row.phase.mark.sign }
+        if let picked = hand.picked {
+            PickMark(on: picked.contains(row.id))
+        } else {
+            // 끝난 스레드도 회색 점이라 표시의 이름("기다림")으로 읽으면 틀린다
+            row.phase.mark.sign.accessibilityLabel(row.phase.name)
+        }
     }
 
     private var tail: some View {

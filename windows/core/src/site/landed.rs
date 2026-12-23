@@ -85,7 +85,7 @@ fn detail(s: &Site) -> String {
 
 /// 기록 하나 → 지금 모습. held 는 사람을 기다린다, run 은 AI 가 이어서 푼다, in 은 들어갔다, off 는 되돌렸거나 버렸다.
 fn look(rec: &Rec) -> Option<Value> {
-    if let Some(s) = rec.sites.iter().find(|s| s.state == State::Held || s.state.waits() && s.joining.is_some()) {
+    if let Some(s) = rec.sites.iter().find(|s| s.state == State::Held && !s.on_hub() || s.state.waits() && s.joining.is_some()) {
         let (state, at) = s.joining.map_or(("held", s.held_at), |at| ("run", Some(at)));
         return Some(json!({"state": state, "code": code(s), "at": at.unwrap_or(0.0), "line": line(s), "detail": detail(s)}));
     }

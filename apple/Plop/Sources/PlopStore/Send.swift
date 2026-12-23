@@ -56,6 +56,12 @@ final class Outbox {
         keep()
     }
 
+    /// 하던 일을 바꾸려던 말을 끝난 뒤에 이어 할 말로.
+    func ease(_ id: String) {
+        guard let i = lines.firstIndex(where: { $0.id == id }) else { return }
+        lines[i].line.change = nil
+    }
+
     func drop(_ id: String) {
         lines.removeAll { $0.id == id }
         keep()
@@ -86,10 +92,28 @@ extension Plop {
         sendNext()
     }
 
-    /// 안 된 말을 다시 보낸다.
-    public func resend(_ id: String) {
+    /// 안 된 말을 다시 보낸다. `later` 면 하던 일을 바꾸는 대신 끝난 뒤에 이어 하게 한다.
+    public func resend(_ id: String, later: Bool = false) {
+        if later { outbox.ease(id) }
+        if refused[id] != nil { refused[id] = nil }
         outbox.mark(id, .waiting)
         sendNext()
+    }
+
+    /// 스레드를 정하지 않고 보낸 말의 답. 아직 오지 않았으면 nil.
+    public func reply(to line: String) -> Talk? {
+        guard let id = replies[line] else { return nil }
+        return home.rows.lazy.compactMap { if case .talk(let talk) = $0, talk.id == id { talk } else { nil } }.first
+    }
+
+    private func follow(_ line: Line, _ sent: Sent) {
+        if let thread = sent.thread ?? sent.parts.first?.thread {
+            landed[line.id] = thread
+        } else if let talk = sent.talk {
+            replies[line.id] = sent.reply
+            landing[talk] = line.id
+            land()
+        }
     }
 
     public func discard(_ id: String) {
@@ -109,7 +133,7 @@ extension Plop {
     private func deliver(_ line: Line) async {
         do throws(Fault) {
             let sent = try await wire.ask(API.send(line))
-            if line.thread == nil, let thread = sent.thread ?? sent.parts.first?.thread { landed[line.id] = thread }
+            if line.thread == nil { follow(line, sent) }
             outbox.mark(line.id, .sent(talk: sent.talk))
             sendNext()
             // 본체에 적힌 말이 보이기 시작할 때까지는 보낸 줄을 그대로 둔다
@@ -125,6 +149,7 @@ extension Plop {
         } catch {
             guard !error.isPassing else { return hold(line) }
             outbox.mark(line.id, .failed(error.line))
+            if line.thread == nil { refused[line.id] = error.line }
             sendNext()
         }
     }
