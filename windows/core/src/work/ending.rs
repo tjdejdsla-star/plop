@@ -1,7 +1,7 @@
 //! 일을 끝맺는다: 마지막 글을 결과로 다듬어 끝내거나, 왜 멈췄는지 쉬운 말로 적는다(server/worker.py 의 _run_one 끝부분).
 use super::choose::Choice;
 use super::turn::Took;
-use super::{followup, handoff, quick, review};
+use super::{followup, handoff, offline, quick, review};
 use crate::app::A;
 use crate::conf;
 use crate::engines::{self, Fail};
@@ -17,6 +17,7 @@ const NAME_MAX: usize = 40;
 
 pub fn finish(app: &A, j: &Row, took: &Took) {
     let (s, jid, text) = (&app.store, j.i("id"), took.out.text.as_str());
+    offline::forget(s, jid);
     if j.s("kind") == "quick" {
         return quick::finish(app, j, text);
     }

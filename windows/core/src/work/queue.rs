@@ -2,7 +2,7 @@
 //! 스레드 하나가 5초마다, 또는 종이 울릴 때 한 바퀴 돈다. 시작하지 못한 일에는 까닭을 남긴다(화면의 wait_why).
 use super::choose::{choose, Choice, NoAi};
 use super::desk::{desk, Halt, Seat};
-use super::{folder_of, followup, missions, ram, rest, run};
+use super::{folder_of, followup, missions, offline, ram, rest, run};
 use crate::app::{App, A};
 use crate::store::Row;
 use crate::util::*;
@@ -47,6 +47,7 @@ pub fn start(app: &A) {
 fn turn(app: &A) {
     app.store.expire_asks();
     watch(app);
+    offline::tick(app);
     let waits = if paused(app) { app.store.queued_ids().into_iter().map(|id| (id, "멈춤이 풀리면 시작".to_string())).collect() } else { dispatch(app) };
     if desk(app).set_waits(waits) {
         app.store.changed();
