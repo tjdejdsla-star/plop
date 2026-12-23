@@ -44,11 +44,12 @@ nonisolated extension Mind {
 
     // MARK: 맡기기
 
-    mutating func sent(letters count: Int, words: Int) {
+    /// letters 는 글자들이 글 칸에 놓여 있던 자리.
+    mutating func sent(_ letters: [Letters.Letter]) {
         stopHearing()
         takeBack(isQuiet: true)
         guard isHere, !isBusy else { return }
-        letters = Letters(count: max(1, count), words: max(1, words), above: Point(water.stage.field.x, water.stage.fieldTop))
+        self.letters = Letters(letters, top: water.stage.fieldTop, home: water.stage.home.x)
         felt.append(.sent)
     }
 
@@ -180,33 +181,5 @@ nonisolated extension Mind {
         guard water.ear.kind != nil else { return }
         water.stopHearing()
         nextAt = time + 4
-    }
-}
-
-/// 맡긴 글이 글 칸 위에서 한 방울로 모인다. 낱말이 차례로 녹아들수록 커진다.
-nonisolated struct Letters: Sendable {
-    private static let first = 0.33, pace = 0.0147   // 첫 낱말이 녹는 때와 낱말 사이
-
-    let count: Int, words: Int
-    private let place: Point
-    private(set) var at: Point, radius = 0.0
-    private var speed = Point.zero, growth = 0.0, time = 0.0
-
-    init(count: Int, words: Int, above field: Point) {
-        (self.count, self.words) = (count, words)
-        place = field - Point(0, 34)
-        at = place + Point(0, 4)
-    }
-
-    /// 한 걸음 모인다. 다 모였으면 참.
-    mutating func step() -> Bool {
-        time += Tuning.dt
-        let melted = time < Self.first ? 0 : min(1, (1 + ((time - Self.first) / Self.pace).rounded(.down)) / Double(words))
-        let goal = melted > 0 ? 5 + 2.5 * (melted * Double(count)).squareRoot() : 3
-        speed += (120 * (place - at) - 14 * speed) * Tuning.dt
-        at += speed * Tuning.dt
-        growth += (190 * (goal - radius) - 18 * growth) * Tuning.dt
-        radius = max(0, radius + growth * Tuning.dt)
-        return melted == 1
     }
 }

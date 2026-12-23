@@ -22,7 +22,7 @@ nonisolated struct MindTests {
     }
 
     @Test(arguments: [false, true])
-    func it_appears_in_its_place_and_falls_only_where_it_may(canFall: Bool) {
+    @concurrent func it_appears_in_its_place_and_falls_only_where_it_may(canFall: Bool) async {
         var seen: Set<Gesture> = []
         for seed in 1...8 {
             var mind = Mind(seed: seed * 104_729)
@@ -36,7 +36,7 @@ nonisolated struct MindTests {
         #expect(seen == (canFall ? [.arriveSwell, .arriveDrop, .arriveEaves] : [.arriveSwell]))
     }
 
-    @Test func it_is_back_at_once_after_a_short_absence() {
+    @Test @concurrent func it_is_back_at_once_after_a_short_absence() async {
         var mind = Mind(seed: 1)
         mind.isBrief = true
         mind.isWanted = true
@@ -44,7 +44,7 @@ nonisolated struct MindTests {
         #expect(mind.water.body.radius > mind.water.stage.rest * 0.85)
     }
 
-    @Test func it_shrinks_away_in_place_without_growing_again() {
+    @Test @concurrent func it_shrinks_away_in_place_without_growing_again() async {
         var mind = talking(), last = 1.0
         mind.isWanted = false
         mind.run(0.17) {
@@ -54,7 +54,7 @@ nonisolated struct MindTests {
         #expect(mind.presence == .gone && mind.bubble == nil && mind.water.drops.isEmpty && last == 0)
     }
 
-    @Test func an_answer_comes_out_as_one_drop_and_opens_under_the_text() {
+    @Test @concurrent func an_answer_comes_out_as_one_drop_and_opens_under_the_text() async {
         var mind = awake(), most = 0
         mind.breatheOut(.init(id: 3, letters: 40))
         mind.run(4, page: Self.page) { most = max(most, $0.water.drops.count) }
@@ -62,14 +62,14 @@ nonisolated struct MindTests {
         #expect(mind.bubble?.size == Self.page.size + 2 * Tuning.Bubble.margin)
     }
 
-    @Test func tapping_again_takes_the_answer_back_and_leaves_nothing() {
+    @Test @concurrent func tapping_again_takes_the_answer_back_and_leaves_nothing() async {
         var mind = talking(), most = 0
         mind.tap(mind.water.body.at)
         mind.run(3) { most = max(most, $0.water.drops.count) }
         #expect(mind.saying == .nothing && mind.bubble == nil && mind.water.drops.isEmpty && most == 1 && mind.isWhole)
     }
 
-    @Test func an_unseen_answer_waits_for_a_tap_and_stays_until_the_next() {
+    @Test @concurrent func an_unseen_answer_waits_for_a_tap_and_stays_until_the_next() async {
         var mind = awake()
         mind.kept = .init(id: 9, letters: 4)
         mind.run(3)
@@ -79,14 +79,14 @@ nonisolated struct MindTests {
         #expect(mind.answer?.id == 9 && mind.kept == nil && mind.bubble?.isOpen == true)
     }
 
-    @Test func an_answer_that_came_by_itself_goes_back_after_it_was_read() {
+    @Test @concurrent func an_answer_that_came_by_itself_goes_back_after_it_was_read() async {
         var mind = talking()
         #expect(mind.answer != nil)
         mind.run(9)
         #expect(mind.answer == nil && mind.saying == .nothing && mind.isWhole)
     }
 
-    @Test func a_new_answer_waits_until_the_old_one_is_inside() {
+    @Test @concurrent func a_new_answer_waits_until_the_old_one_is_inside() async {
         var mind = talking(), ids: [Int] = []
         mind.breatheOut(.init(id: 4, letters: 10))
         mind.run(6, page: Self.page) { now in
@@ -97,7 +97,7 @@ nonisolated struct MindTests {
     }
 
     @Test(arguments: 1...8)
-    func a_tap_splits_off_at_most_two_small_drops_that_stay_close(seed: Int) {
+    @concurrent func a_tap_splits_off_at_most_two_small_drops_that_stay_close(seed: Int) async {
         var mind = awake(seed * 104_729), most = 0, far = 0.0, large = 0.0
         mind.tap(mind.water.body.at + Point(12, -9))
         #expect(mind.doing?.rawValue.hasPrefix("burst") == true)
@@ -111,7 +111,7 @@ nonisolated struct MindTests {
         #expect((1...2).contains(most) && far < 2.4 && large < 0.45 && mind.water.drops.isEmpty && mind.isWhole, "\(most)개, \(far)배 떨어짐, \(large)배 크기")
     }
 
-    @Test func thinking_turns_into_a_ring_that_gathers_again() {
+    @Test @concurrent func thinking_turns_into_a_ring_that_gathers_again() async {
         var mind = awake()
         mind.isThinking = true
         mind.run(1.2)
@@ -121,7 +121,7 @@ nonisolated struct MindTests {
         #expect(mind.doing != .chase && mind.water.drops.isEmpty && mind.isWhole)
     }
 
-    @Test func every_new_job_gets_a_drop_that_comes_back_when_it_is_done() {
+    @Test @concurrent func every_new_job_gets_a_drop_that_comes_back_when_it_is_done() async {
         var mind = awake(), most = 0, isWelcomed = false
         for id in 1...3 { mind.rows.places[id] = Point(40, 280 + 44 * Double(id)) }
         mind.working([1, 2, 3])
@@ -132,7 +132,7 @@ nonisolated struct MindTests {
         #expect(mind.rows.seated == [1, 3] && isWelcomed && mind.isWhole)
     }
 
-    @Test func a_row_that_moves_takes_its_drop_along() {
+    @Test @concurrent func a_row_that_moves_takes_its_drop_along() async {
         var mind = awake(), off = Double.infinity
         mind.rows.places[5] = Point(80, 300)
         mind.working([5])
@@ -143,7 +143,7 @@ nonisolated struct MindTests {
         #expect(mind.rows.seated == [5] && off < 1.5, "\(off)만큼 어긋났다")
     }
 
-    @Test func more_than_six_new_jobs_do_not_crowd_the_screen() {
+    @Test @concurrent func more_than_six_new_jobs_do_not_crowd_the_screen() async {
         var mind = awake(), most = 0
         for id in 1...9 { mind.rows.places[id] = Point(40, 250 + 14 * Double(id)) }
         mind.working(Array(1...9))
@@ -151,7 +151,7 @@ nonisolated struct MindTests {
         #expect(mind.rows.seated == Set(1...9) && most <= 7 && mind.isWhole)
     }
 
-    @Test func typing_makes_it_listen_until_four_seconds_after_the_last_key() {
+    @Test @concurrent func typing_makes_it_listen_until_four_seconds_after_the_last_key() async {
         var mind = awake()
         for _ in 0..<8 { mind.heard(); mind.run(0.12) }
         #expect(mind.water.ear.kind != nil)
@@ -159,16 +159,16 @@ nonisolated struct MindTests {
         #expect(mind.water.ear.kind == nil)
     }
 
-    @Test func a_sent_line_gathers_above_the_field_and_goes_in() {
+    @Test @concurrent func a_sent_line_gathers_above_the_field_and_goes_in() async {
         var mind = awake(), last = 0.0, isIn = false
-        mind.sent(letters: 24, words: 5)
+        mind.sent((0..<24).map { .init(at: Point(40 + 9 * Double($0), 385), word: $0 / 5) })
         mind.run(0.4) { last = max(last, $0.letters?.radius ?? 0) }
         #expect(last > 3)
         mind.run(5) { if $0.doing?.situation == .sending { isIn = true } }
         #expect(isIn && mind.letters == nil && mind.water.drops.isEmpty && mind.isWhole)
     }
 
-    @Test func a_drag_stays_inside_the_walls_and_goes_home() {
+    @Test @concurrent func a_drag_stays_inside_the_walls_and_goes_home() async {
         var mind = awake()
         mind.press(mind.water.body.at)
         mind.pull(to: Point(-900, 4000))
@@ -180,7 +180,7 @@ nonisolated struct MindTests {
         #expect((mind.water.body.at - mind.water.stage.home).length < 6 && mind.isWhole)
     }
 
-    @Test func with_reduced_motion_an_answer_is_simply_there_and_gone() {
+    @Test @concurrent func with_reduced_motion_an_answer_is_simply_there_and_gone() async {
         var mind = Mind(seed: 2)
         mind.isWanted = true
         mind.stand()
@@ -197,7 +197,7 @@ nonisolated struct MindTests {
 
     /// 무슨 일이 어떤 차례로 겹쳐도 물이 튀거나 멈춰 서지 않고, 조용해지면 온전히 돌아온다.
     @Test(arguments: 1...3)
-    func whatever_happens_it_stays_calm_and_finds_its_way_back(seed: Int) {
+    @concurrent func whatever_happens_it_stays_calm_and_finds_its_way_back(seed: Int) async {
         var mind = awake(seed), dice = Dice(seed: seed * 991), jobs: [Int] = [], last = mind.water.body.at
         for turn in 0..<40 {
             mind.disturb(turn, &jobs, &dice)
@@ -249,7 +249,7 @@ private nonisolated extension Mind {
         case 2: tap(Point(300, 300))
         case 3: press(water.body.at); pull(to: water.body.at + Point(dice.between(-160, 160), dice.between(-90, 160)))
         case 4: release()
-        case 5: sent(letters: 1 + dice.pick(60), words: 1 + dice.pick(9))
+        case 5: sent((0..<dice.pick(60)).map { .init(at: Point(40 + 4 * Double($0), 385), word: $0 / 4) })
         case 6: breatheOut(.init(id: turn, letters: 10))
         case 7: kept = .init(id: turn, letters: 10)
         case 8: takeBack(isQuiet: false)

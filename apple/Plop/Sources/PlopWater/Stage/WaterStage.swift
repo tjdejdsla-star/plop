@@ -25,6 +25,7 @@ public struct WaterStage<Content: View>: View {
             .environment(water)
             .background { Color.clear.contentShape(Rectangle()).onTapGesture(coordinateSpace: .named(Space.name)) { water.tap(at: $0) } }
             .overlay {
+                FlyingLetters(water: water).allowsHitTesting(false).accessibilityHidden(true)
                 WaterCanvas(water: water, paper: paper)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Space.name)) } action: { water.place(stage: $0) }
                     .ignoresSafeArea()
@@ -147,8 +148,10 @@ public struct WaterSeat: View {
 }
 
 public extension View {
-    /// 맡길 글을 적는 칸. 보낸 글이 이 위에서 방울로 모인다.
-    func waterField() -> some View { modifier(FieldPlace()) }
+    /// 맡길 글을 적는 칸. 보낸 글의 글자들이 제자리에서 떠올라 이 위에서 방울로 모인다. edges 와 size 는 칸 안에서 글이 놓인 자리와 글자 크기.
+    func waterField(edges: EdgeInsets = EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16), size: Double = 17) -> some View {
+        modifier(FieldPlace(writing: Writing(edges: edges, size: size)))
+    }
 
     /// 물방울이 위로 지나갈 때 물속에 휘어 비친다. id 는 보이는 것이 달라지면 함께 달라져야 한다.
     func seenThroughWater(_ id: some Hashable) -> some View { seenThroughWater(id, as: self) }
@@ -158,9 +161,10 @@ public extension View {
 
 private struct FieldPlace: ViewModifier {
     @Environment(WaterDirector.self) private var water: WaterDirector?
+    let writing: Writing
 
     func body(content: Content) -> some View {
-        content.onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Space.name)) } action: { water?.place(field: $0) }
+        content.onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Space.name)) } action: { water?.place(field: $0, writing) }
     }
 }
 

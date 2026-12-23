@@ -6,7 +6,7 @@ struct TraceTests {
     @Test func the_reference_is_complete() { #expect(Reference.all.count == 44) }
 
     @Test(arguments: Reference.all)
-    nonisolated func every_gesture_moves_as_approved(_ wanted: Reference) {
+    @concurrent nonisolated func every_gesture_moves_as_approved(_ wanted: Reference) async {
         var play = Rehearsal(wanted.name), felt: [Reference.Felt] = [], next = wanted.moments[...]
         var body = 0.0, shape = 0.0, drops = 0.0, first: Int?
         for i in 0..<Int(wanted.seconds * 240) {

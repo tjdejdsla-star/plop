@@ -8,7 +8,7 @@ struct FlowTests {
         + Gesture.allCases.filter { [.sending, .finishing].contains($0.situation) || "\($0)".hasPrefix("burst") }.map(\.rawValue)
 
     @Test(arguments: homecomings, [1234, 77])
-    nonisolated func a_returning_drop_flows_in_without_a_pause(_ name: String, seed: Int) {
+    @concurrent nonisolated func a_returning_drop_flows_in_without_a_pause(_ name: String, seed: Int) async {
         let journeys = Journey.all(name, seed: seed).filter { $0.way.count > 20 }
         #expect(!journeys.isEmpty)
         for drop in journeys {
@@ -21,7 +21,7 @@ struct FlowTests {
     }
 
     @Test(arguments: Gesture.allCases.map(\.rawValue) + Ear.Kind.allCases.map { "\($0)" })
-    nonisolated func the_body_never_stays_out_of_shape(_ name: String) {
+    @concurrent nonisolated func the_body_never_stays_out_of_shape(_ name: String) async {
         var play = Rehearsal(name), look = Lingering()
         for i in 0..<1680 {
             play.step(i)

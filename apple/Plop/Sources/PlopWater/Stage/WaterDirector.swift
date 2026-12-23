@@ -1,6 +1,7 @@
 import Foundation
 import Metal
 import Observation
+import SwiftUI
 
 /// 화면과 물 사이의 말. 화면은 무슨 일이 있었는지 알리고, 물이 하고 있는 일을 여기서 읽는다.
 @Observable
@@ -15,6 +16,8 @@ public final class WaterDirector {
     public private(set) var doing: Gesture?
     /// 누르면 나올 답을 품고 있다.
     public private(set) var isHolding = false
+    /// 맡긴 글의 글자가 날고 있다.
+    private(set) var isSending = false
 
     @ObservationIgnored var mind: Mind
     /// 다시 그려야 할 때 부른다.
@@ -34,6 +37,8 @@ public final class WaterDirector {
     @ObservationIgnored private var length = 0
     @ObservationIgnored private var words: [Int: String] = [:]
     @ObservationIgnored private var field = CGRect.zero
+    @ObservationIgnored private var writing = Writing()
+    @ObservationIgnored private var flying = Flying()
     @ObservationIgnored private var sheet = CGRect.zero
     @ObservationIgnored var sights = Sights()
 
@@ -64,10 +69,12 @@ public final class WaterDirector {
 
     /// 한 줄을 맡겼다. 글이 방울로 모여 물방울에 들어간다.
     public func sent(_ text: String) {
-        let count = text.count { !$0.isWhitespace }, half = min(field.width / 2, 24 + 4.2 * Double(count))
-        mind.water.stage.field.x = (field.minX + half) / unit
-        mind.sent(letters: count, words: text.split(whereSeparator: \.isWhitespace).count)
         length = 0
+        guard !isCalm else { return }
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        flying = Flying(text, size: writing.size, in: field.inset(by: writing.edges), unit: unit)
+        mind.sent(flying.letters)
+        isSending = mind.letters != nil   // 글 칸이 비는 바로 그 장면부터 글자가 보여야 한다.
         changed()
     }
     /// 글 칸의 글이 바뀔 때마다. 물방울이 귀 기울인다.
@@ -146,7 +153,7 @@ public final class WaterDirector {
         if unit != radius / Self.rest {
             unit = radius / Self.rest
             place(stage: sheet)
-            if field != .zero { place(field: field) }
+            if field != .zero { place(field: field, writing) }
         }
         mind.water.stage.rest = Self.rest
         mind.water.stage.home = point(home)
@@ -160,8 +167,9 @@ public final class WaterDirector {
         mind.plot = Bubble.Plot(at: point(frame.origin), size: Point(frame.width, frame.height) / unit)
         changed()
     }
-    func place(field frame: CGRect) {
-        field = frame
+    func place(field frame: CGRect, _ writing: Writing) {
+        if field != .zero { mind.letters?.move(by: Point(frame.minX - field.minX, frame.minY - field.minY) / unit) }
+        (field, self.writing) = (frame, writing)
         mind.water.stage.fieldTop = frame.minY / unit
         mind.water.stage.walls.bottom = frame.minY / unit
         mind.water.stage.field = Point(frame.midX, frame.midY) / unit
@@ -199,6 +207,7 @@ public final class WaterDirector {
         if seated != mind.rows.seated { seated = mind.rows.seated }
         if doing != mind.doing { doing = mind.doing }
         if isHolding != (mind.kept != nil) { isHolding = mind.kept != nil }
+        if isSending != (mind.letters != nil) { isSending = mind.letters != nil }
         for item in mind.felt {
             haptics.play(item)
             sounds.play(item, pan: pan(of: item))
@@ -211,6 +220,10 @@ public final class WaterDirector {
     private func changed() {
         if isCalm { advance(0) }
         onChange()
+    }
+
+    func drawLetters(ink: CGColor, on page: CGContext) {
+        if let letters = mind.letters { flying.draw(letters, unit: unit, ink: ink, on: page) }
     }
 
     /// 더 그려도 달라질 것이 없다.
@@ -234,6 +247,15 @@ public final class WaterDirector {
         }
         let reach = CGRect(x: low.x * unit, y: low.y * unit, width: (high.x - low.x) * unit, height: (high.y - low.y) * unit)
         return sights.near(reach.insetBy(dx: -40, dy: -40), from: sheet.origin, unit: unit, on: device)
+    }
+}
+
+/// 글 칸에서 글이 놓인 자리와 글자 크기.
+struct Writing { var edges = EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16), size = 17.0 }
+
+private extension CGRect {
+    func inset(by edges: EdgeInsets) -> CGRect {
+        CGRect(x: minX + edges.leading, y: minY + edges.top, width: max(0, width - edges.leading - edges.trailing), height: max(0, height - edges.top - edges.bottom))
     }
 }
 
