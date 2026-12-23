@@ -101,6 +101,9 @@ nonisolated extension Place {
         case "booking": self = .booking(number)
         case "plan": guard !rest.isEmpty else { return nil }; self = .plan(rest)
         case "settings": self = .settings(Setting(rawValue: rest), at: asked)
+        #if DEBUG
+        case "show": guard let made = Trial.show(rest) else { return nil }; self = .show(made)
+        #endif
         default: return nil
         }
     }
