@@ -1,5 +1,6 @@
 """누른 것을 사람이 읽는 표로 남긴다."""
 import json
+import os
 from pathlib import Path
 
 
@@ -18,14 +19,16 @@ def result(once, first, is_fine):
     return once.say()
 
 
-def write(place, rows, skipped, out, took):
+def write(place, rows, skipped, out, took, aside=()):
     """화면 하나의 표. 이상한 것이 있으면 참."""
     rows = sorted(rows, key=lambda r: (r["target"].title, r["target"].kind))
     bad = [r for r in rows if r["bad"]]
     name = place.replace("/", "-").replace("?", "-")
-    lines = [f"# {place}", "", f"{len(rows)}개를 눌러 봄. 이상한 것 {len(bad)}개. {took:.0f}초.", "", f"![처음 모습]({name}/00.jpg)", ""]
+    lines = [f"# {place}", "", f"{len(rows)}개를 눌러 봄. 이상한 것 {len(bad)}개. {took:.0f}초(컴퓨터의 부하 {os.getloadavg()[0]:.0f}).", "", f"![처음 모습]({name}/00.jpg)", ""]
     if bad:
         lines += ["## 이상한 것", "", *(line(r, name) for r in bad), ""]
+    if aside:
+        lines += ["## 화면이 스스로 읽다가 거절당한 것", "", *(f"- {a}" for a in sorted(aside)), ""]
     lines += ["## 모두", "", "| 단추 | 누르면 | 1회 | 2회 | 3회 |", "|---|---|---|---|---|"]
     for r in rows:
         tries = r["tries"]
@@ -35,7 +38,7 @@ def write(place, rows, skipped, out, took):
     if skipped:
         lines += ["", "## 눌러 보지 않은 것", "", *(f"- {s}" for s in skipped)]
     (out / f"{name}.md").write_text("\n".join(lines) + "\n")
-    told = [{"title": r["target"].title, "kind": r["target"].kind, "bad": r["bad"], "say": [t.say() for t in r["tries"]]} for r in rows]
+    told = [{"title": r["target"].title, "kind": r["target"].kind, "box": r["target"].box, "bad": r["bad"], "say": [t.say() for t in r["tries"]]} for r in rows]
     (out / f"{name}.json").write_text(json.dumps({"place": place, "count": len(rows), "rows": told}, ensure_ascii=False, indent=1))
     return bool(bad)
 

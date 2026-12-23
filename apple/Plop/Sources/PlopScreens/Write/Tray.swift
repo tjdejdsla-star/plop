@@ -98,11 +98,12 @@ private struct AttachedView: View {
                         .foregroundStyle(Tone.inverse)
                         .frame(width: 18, height: 18)
                         .background(Tone.strong, in: Circle())
-                        .contentShape(Circle().inset(by: -10))
+                        .frame(width: 30, height: 30)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(say("\(file.file.name) 빼기"))
-                .offset(x: 5, y: -5)
+                .offset(x: 11, y: -11)
             }
     }
 
@@ -131,14 +132,17 @@ private struct AttachedView: View {
 
 /// 작은 빼기 단추.
 struct DropButton: View {
+    private static let side: CGFloat = 34
     let words: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Glyph(.close, 9, .bold).foregroundStyle(Tone.faint).frame(width: 22, height: 22).contentShape(Rectangle().inset(by: -8))
+            Glyph(.close, 9, .bold).foregroundStyle(Tone.faint).frame(width: Self.side, height: Self.side).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // 누르는 자리는 넉넉하되 줄의 높이는 늘리지 않는다
+        .padding((22 - Self.side) / 2)
         .accessibilityLabel(words)
     }
 }

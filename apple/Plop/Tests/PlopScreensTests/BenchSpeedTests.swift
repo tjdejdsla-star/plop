@@ -67,6 +67,15 @@ import Testing
         }
     }
 
+    /// 이 프로그램이 쓴 박자 수. 시간으로 나누면 코어가 얼마나 빠르게 돌았는지(바쁠 때는 느린 코어로 밀린다).
+    private func cycles() -> UInt64 {
+        var info = rusage_info_v4()
+        let done = withUnsafeMutablePointer(to: &info) { box in
+            box.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) }
+        }
+        return done == 0 ? info.ri_cycles : 0
+    }
+
     /// 잰 것을 사진 곁에 적어 둔다.
     func note(_ line: String) {
         guard let folder = Self.folder else { return }
@@ -85,9 +94,11 @@ import Testing
         }
         try await Task.sleep(for: .milliseconds(400))
         let scroll = try #require(scroller(in: window.contentView))
+        let start = cycles(), clock = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
         var times = roll(window, scroll, 500)
+        let pace = Double(cycles() - start) / Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - clock)
         times.sort()
-        note("작업실 \(Int(width))폭, 천 줄, 500장 (ms) 가운데 \(times[250]) · 95% \(times[475]) · 99% \(times[495]) · 가장 긴 것 \(times[499])")
+        note("작업실 \(Int(width))폭, 천 줄, 500장 (ms) 가운데 \(times[250]) · 95% \(times[475]) · 99% \(times[495]) · 가장 긴 것 \(times[499]) · 그때 코어의 빠르기 \(pace)GHz")
         #expect(times[475] < 8)
     }
 

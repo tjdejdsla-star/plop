@@ -66,7 +66,7 @@ fn look(app: &A, id: i64) {
 /// 풀렸으면 남길 말.
 fn one(s: &mut Site, id: i64, title: &str) -> Option<&'static str> {
     let code = landed::code(s).to_string();
-    let got = if DECIDE.contains(&code.as_str()) {
+    let got = if s.on_hub() || DECIDE.contains(&code.as_str()) {
         let inside = |s: &Site| super::git::git(&s.origin).ok(&["merge-base", "--is-ancestor", &s.branch, s.base_branch.as_deref().unwrap_or("HEAD")]);
         if s.standing() || !inside(s) {
             return None;

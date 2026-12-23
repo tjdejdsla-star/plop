@@ -66,7 +66,7 @@ def main():
             began = time.time()
             with_frame = is_trap or given.frame or place == "home"
             board, skipped = press(place, bodies, stand.doors, out, given, with_frame)
-            is_bad |= write(place, board.rows, skipped, out, time.time() - began)
+            is_bad |= write(place, board.rows, skipped, out, time.time() - began, board.aside)
             print(f"{place}: {len(board.rows)}개를 {given.rounds}번씩, {time.time() - began:.0f}초. 이상한 것 {sum(bool(r['bad']) for r in board.rows)}개", flush=True)
     finally:
         for body in bodies:

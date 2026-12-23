@@ -71,6 +71,11 @@ import PlopData
         loading = Task { await load() }
     }
 
+    /// 보는 화면이 없어도 낡았으면 한 번 가져온다.
+    public func know() {
+        if isStale { refresh() }
+    }
+
     /// 다 가져올 때까지 기다린다(끌어내려 새로 고치기).
     public func reload() async {
         refresh()
