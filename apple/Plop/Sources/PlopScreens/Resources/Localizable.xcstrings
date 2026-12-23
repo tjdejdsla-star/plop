@@ -1387,6 +1387,16 @@
         }
       }
     },
+    "가져오는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading"
+          }
+        }
+      }
+    },
     "가지를 만들지 않아요": {
       "localizations": {
         "en": {
@@ -3931,12 +3941,12 @@
         }
       }
     },
-    "더 오래된 것은 그것을 만든 스레드에 있어요": {
+    "더 오래된 것": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Older ones are in the threads that made them"
+            "value": "Older"
           }
         }
       }

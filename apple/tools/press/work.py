@@ -246,7 +246,7 @@ class Worker:
         spots = [n["f"] for n in look["nodes"] if is_target(n) and n["f"][3] < 200]
         is_inside = lambda node: any(x <= middle(node)[0] <= x + w and y <= middle(node)[1] <= y + h for x, y, w, h in spots)
         for node in look["nodes"]:
-            if not node["y"] or not keep(node) or not name(node) or node["r"] in TYPED or node["f"][3] > 600:
+            if not (node["y"] or self.place == "trap" and place_in(node, views)) or not keep(node) or not name(node) or node["r"] in TYPED or node["f"][3] > 600:
                 continue
             is_wide = node["f"][2] >= width * 0.45
             if self.body.kind == "mac":
@@ -480,7 +480,9 @@ class Worker:
             if not target.is_chosen and not (target.how == "enter" and target.more.get("live")):
                 bad.append(self.why_nothing(target))
         elif not all(works):
-            bad.append(self.why_sometimes(target, whole))
+            # 골라져 있던 것을 눌렀을 때 바뀐 것은 그사이 저절로 온 소식이다
+            if not target.is_chosen:
+                bad.append(self.why_sometimes(target, whole))
         elif len({t.print() for t in whole}) > 1 and not self.is_one_place(whole):
             bad.append("누를 때마다 다른 일이 일어남")
         for call in {f"{c.method} {road(c.path)} {c.status}": c for t in whole for c in t.refused}.values():

@@ -11,6 +11,8 @@ public struct MadeView: View {
     @State private var word = ""
     @State private var all: [MadeItem] = []
     @State private var shown: [MadeItem] = []
+    /// 앞의 것을 가져오는 중.
+    @State private var isTurning = false
     @Environment(Plop.self) private var plop
 
     /// project 가 있으면 그 프로젝트의 것만.
@@ -18,7 +20,7 @@ public struct MadeView: View {
 
     public var body: some View {
         Leaf(say("만든 것"), kicker: project) {
-            if plop.reach == .joining, plop.work.outcomes.isEmpty {
+            if plop.reach == .joining && plop.work.outcomes.isEmpty || isTurning && all.isEmpty {
                 LinesWait()
             } else if all.isEmpty {
                 none
@@ -30,10 +32,10 @@ public struct MadeView: View {
                 BarButton(look == .grid ? .steps : .grid, look == .grid ? say("줄로 보기") : say("격자로 보기")) { look = look == .grid ? .lines : .grid }
             }
         }
-        .onChange(of: plop.work.outcomes, initial: true) { _, new in
-            all = MadeItem.all(new, in: project)
-            sift()
-        }
+        .onChange(of: plop.work.outcomes, initial: true) { fill() }
+        .onChange(of: plop.work.older) { fill() }
+        // 요즘 결과에 만든 것이 적으면 앞의 것으로 첫 화면을 채운다
+        .task(id: plop.work.outcomes.isEmpty) { await turn(until: { all.count >= 12 }) }
         .onChange(of: part) { sift() }
         .onChange(of: word) { sift() }
     }
@@ -58,20 +60,45 @@ public struct MadeView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: pick(210, 160)), spacing: Space.medium, alignment: .top)], alignment: .leading, spacing: Space.large) {
                     ForEach(shown) { MadeCell(item: $0, names: project == nil) }
                 }
-                if shown.isEmpty { nothing } else { older }
+                if shown.isEmpty { nothing }
+                older
             }
         } else {
             Lines {
                 field.padding(.horizontal, Space.tight).padding(.bottom, Space.small)
                 ForEach(shown) { MadeRow(item: $0, names: project == nil) }
-                if shown.isEmpty { nothing } else { older.padding(.horizontal, Space.medium).padding(.top, Space.small) }
+                if shown.isEmpty { nothing }
+                older.padding(.top, Space.small)
             }
         }
     }
 
-    /// 본체는 요즘 결과 서른 개만 보내 준다. 그보다 앞의 것이 사라진 줄 알지 않게 어디 있는지 적는다.
+    /// 본체는 요즘 결과 서른 개만 보내 준다. 그보다 앞의 것은 누를 때 가져온다.
     @ViewBuilder private var older: some View {
-        if plop.work.outcomes.count >= 30 { Hint(say("더 오래된 것은 그것을 만든 스레드에 있어요")) }
+        if plop.work.hasOlder {
+            GlassButton(isTurning ? say("가져오는 중") : say("더 오래된 것")) {
+                let now = shown.count
+                Task { await turn(until: { shown.count > now }) }
+            }
+            .disabled(isTurning)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    /// 바라는 만큼 보일 때까지 앞으로 넘긴다. 만든 것이 드물어도 한 번에 스무 묶음까지만 본다.
+    private func turn(until isEnough: () -> Bool) async {
+        guard !isTurning, plop.work.hasOlder, !isEnough() else { return }
+        isTurning = true
+        defer { isTurning = false }
+        for _ in 0..<20 where plop.work.hasOlder && !isEnough() && !Task.isCancelled {
+            guard await plop.turnBack() else { return }
+            fill()
+        }
+    }
+
+    private func fill() {
+        all = MadeItem.all(plop.work.outcomes + plop.work.older, in: project)
+        sift()
     }
 
     private func sift() {

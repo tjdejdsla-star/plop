@@ -39,6 +39,16 @@ import Testing
         #expect(fake.calls(.post).map(\.path) == ["/memos/clear"] && body(fake.calls(.post).first) == ["state": "folded"])
     }
 
+    @Test func results_can_be_turned_back_and_stay_joined_when_a_new_one_comes() async throws {
+        func done(_ ids: some Sequence<Int>) -> JSON { .array(ids.map { ["done_id": .int($0), "id": .int($0), "title": "글"] }) }
+        let (plop, fake) = try await joined(["done": done((11...40).reversed())], answers: ["/done": ["done": done((1...10).reversed()), "more": false]])
+        #expect(plop.work.hasOlder)
+        #expect(await plop.turnBack())
+        #expect(plop.work.older.map(\.id) == Array((1...10).reversed()) && !plop.work.hasOlder)
+        #expect(fake.calls(.get).last?.path == "/done?before=11" && plop.work.outcome(of: 3)?.id == 3)
+        #expect(await plop.turnBack() == false)
+    }
+
     @Test func a_reminder_for_another_day_moves_the_one_the_core_made() async throws {
         let memo: JSON = ["id": 1, "title": "하나", "remind": ["line": "하나", "sched": 9]]
         let (plop, fake) = try await joined([:], answers: ["/memos/1/apply": ["item": memo], "/schedule/9": ["item": ["id": 9, "title": "하나"]]])

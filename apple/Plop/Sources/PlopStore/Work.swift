@@ -7,7 +7,13 @@ import PlopData
     public private(set) var jobs: [Job] = []
     /// 지금 도는 것과 차례를 기다리는 것.
     public private(set) var going: [Job] = []
+    /// 요즘 결과 서른 개. 새것부터다.
     public private(set) var outcomes: [Outcome] = []
+    /// `outcomes` 보다 앞의 것. "만든 것"을 끝까지 넘겨 볼 때만 채운다.
+    public private(set) var older: [Outcome] = []
+    /// 앞에 더 있다. 아직 물어보지 않았으면 서른 개가 찼을 때 있는 것으로 친다.
+    public var hasOlder: Bool { isOlderLeft ?? (outcomes.count >= 30) }
+    private var isOlderLeft: Bool?
     /// 내가 답할 것들.
     public private(set) var turns: [Turn] = []
     /// 내 차례의 수. 배지, 메뉴, 위젯이 모두 이 수를 쓴다.
@@ -38,7 +44,11 @@ import PlopData
             let new = jobs.filter { !$0.phase.isOver }
             if going != new { going = new }
         }
-        if outcomes != world.outcomes { outcomes = world.outcomes }
+        if outcomes != world.outcomes {
+            // 새 결과가 와서 서른 개 밖으로 밀려난 것은 넘겨 둔 것의 앞에 잇는다
+            if !older.isEmpty, let edge = world.outcomes.last?.id { older = outcomes.filter { $0.id < edge } + older }
+            outcomes = world.outcomes
+        }
         let mine = world.turns
         if turns != mine { turns = mine }
         if count != mine.count { count = mine.count }
@@ -50,7 +60,13 @@ import PlopData
     }
 
     /// 그 일의 마지막 결과. 시안, 바뀐 파일 수, 견줘 본 말이 여기에 있다.
-    public func outcome(of job: Int) -> Outcome? { outcomes.first { $0.job == job } }
+    public func outcome(of job: Int) -> Outcome? { outcomes.first { $0.job == job } ?? older.first { $0.job == job } }
+
+    func add(older page: OlderOutcomes) {
+        let known = Set((outcomes + older).map(\.id))
+        older += page.list.filter { !known.contains($0.id) }
+        isOlderLeft = page.hasMore && !page.list.isEmpty
+    }
     /// 일 하나를 펼친 것.
     public func page(job: Int) -> Shelf<JobPage> { nudges.shared(wire, API.job(job), on: ["jobs", "done"]) }
     /// 그 일이 바꾼 것.

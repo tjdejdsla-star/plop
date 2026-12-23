@@ -185,6 +185,11 @@ fn flat(v: &Value) -> bool {
     v.is_string() || v.as_array().is_some_and(|a| a.iter().all(Value::is_string))
 }
 
+/// 한도의 이름("이번 주")은 사용자가 지은 이름이 아니라 plop 의 말이다.
+fn is_limit(m: &Map<String, Value>) -> bool {
+    m.contains_key("pct") && matches!(m.get("name").and_then(Value::as_str), Some("5시간" | "이번 주"))
+}
+
 fn walk(v: Value, b: &Book, depth: u8) -> Value {
     if depth > 40 {
         return v;
@@ -192,9 +197,11 @@ fn walk(v: Value, b: &Book, depth: u8) -> Value {
     match v {
         Value::String(s) => Value::String(if shape::has_hangul(&s) { b.say(&s) } else { s }),
         Value::Array(a) => Value::Array(a.into_iter().map(|x| walk(x, b, depth + 1)).collect()),
-        Value::Object(m) => Value::Object(
-            m.into_iter().map(|(k, x)| if k == EXACT || KEEP.contains(&k.as_str()) && flat(&x) { (k, x) } else { (k, walk(x, b, depth + 1)) }).collect(),
-        ),
+        Value::Object(m) => {
+            let limit = is_limit(&m);
+            let stays = |k: &str, x: &Value| k == EXACT || KEEP.contains(&k) && flat(x) && !(limit && k == "name");
+            Value::Object(m.into_iter().map(|(k, x)| if stays(&k, &x) { (k, x) } else { (k, walk(x, b, depth + 1)) }).collect())
+        }
         v => v,
     }
 }
@@ -304,6 +311,18 @@ mod tests {
         let v = walk(json!({"project": "여행 메모", "label": "설정", "engines": [{"label": "설정"}]}), &b, 0);
         assert_eq!(v["project"], "여행 메모");
         assert_eq!((&v["label"], &v["engines"][0]["label"]), (&json!("Settings"), &json!("Settings")));
+    }
+
+    #[test]
+    fn limits_are_named_in_the_language() {
+        let b = Book::open("en").unwrap();
+        let v = walk(json!([{"name": "이번 주", "pct": 64, "group": "Fable"}, {"name": "이번 주"}]), &b, 0);
+        assert_eq!((&v[0]["name"], &v[1]["name"]), (&json!("This week"), &json!("이번 주")));
+        assert_eq!(
+            english("받는 사람: room@venue.example.com. 제목: 모임 문의. 보낸 것은 되돌릴 수 없어요."),
+            "To: room@venue.example.com. Subject: 모임 문의. It can't be taken back once sent."
+        );
+        assert_eq!(english("SHEET_KEY 키를 빌려줄까요?"), "Lend your SHEET_KEY key?");
     }
 
     #[test]

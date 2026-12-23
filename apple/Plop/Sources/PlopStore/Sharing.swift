@@ -14,9 +14,16 @@ extension Plop {
 
     public func stop(_ share: Share) { act(API.stop(share: share.id), saying: say("링크를 닫았어요")) { _ in } }
 
+    /// 앞의 결과를 한 묶음 더 가져온다. 못 가져오면 까닭을 말하고 거짓.
+    public func turnBack() async -> Bool {
+        guard work.hasOlder, let last = work.older.last ?? work.outcomes.last, let page = await get(API.outcomes(before: last.id)) else { return false }
+        work.add(older: page)
+        return true
+    }
+
     /// 이 결과물이 나온 일. 그림을 넘겨 보거나 고칠 곳을 말할 때 쓴다.
     public func origin(of show: Show) -> Outcome? {
-        if let same = work.outcomes.first(where: { $0.shows.contains { $0.id == show.id } }) { return same }
+        if let same = (work.outcomes + work.older).first(where: { $0.shows.contains { $0.id == show.id } }) { return same }
         // 카드마다 같은 것을 다른 주소로 부르기도 한다. 주소에 든 일 번호로 찾는다
         return show.job.flatMap(work.outcome)
     }
