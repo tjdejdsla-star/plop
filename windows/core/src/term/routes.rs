@@ -1,5 +1,5 @@
-//! 터미널의 주소. 답의 칸은 server/term.py 와 같고, 껍데기 고르기(shells, shell)만 더 있다.
-use super::{output, shell, tty::Term, ws, Terms};
+//! 터미널의 주소. 답의 칸은 server/term.py 와 같고, 껍데기 고르기(shells, shell)와 폴더의 명령(scripts)이 더 있다.
+use super::{output, scripts, shell, tty::Term, ws, Terms};
 use crate::prelude::*;
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,6 +10,7 @@ const PATIENCE: f64 = 25.0;
 pub fn routes(r: &mut Router) {
     r.get("/term", list);
     r.post("/term", open);
+    r.get("/term/scripts", scripts);
     r.get("/term/job/{n}", job);
     r.get("/term/{s}", read);
     r.post("/term/{s}", rename);
@@ -38,6 +39,13 @@ pub fn size(v: &Value) -> Result<(u16, u16), Bad> {
 fn list(app: &A, _: &Rq) -> Res {
     let shells: Vec<Value> = shell::all().iter().map(|s| json!({"id": s.id, "name": s.name})).collect();
     Ok(json!({"terms": app.of::<Terms>().list(), "shells": shells}).into())
+}
+
+/// 새 터미널을 열며 바로 돌릴 수 있는 명령.
+fn scripts(app: &A, rq: &Rq) -> Res {
+    let dir = crate::result::folder_at(app, rq.q("where").unwrap_or(""))?;
+    let found: Vec<Value> = scripts::list(&dir).iter().map(|s| json!({"name": s.name, "cmd": s.cmd, "from": s.from})).collect();
+    Ok(json!({"dir": dir.to_string_lossy(), "scripts": found}).into())
 }
 
 fn open(app: &A, rq: &Rq) -> Res {

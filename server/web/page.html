@@ -11877,7 +11877,7 @@ function onClick(e){
 /* ---------- 넓은 화면에만: 움직임 · 자판 · 마우스 · 칸 폭 ---------- */
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SPR='cubic-bezier(.22,1,.36,1)';
-const typing=()=>{ const a=SR&&SR.activeElement||doc.activeElement; return a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.isContentEditable); };
+const typing=()=>{ let a=doc.activeElement; while(a?.shadowRoot?.activeElement)a=a.shadowRoot.activeElement; return a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.isContentEditable); };
 function capFlip(n){ const o={}; const c=n.querySelector('.row.cur,.wr.cur'); if(c) o.row=c.getBoundingClientRect();
   const t=n.querySelector('.ut [aria-selected="true"]'); if(t) o.tab=t.getBoundingClientRect();
   return o; }
@@ -11920,8 +11920,8 @@ function palRun(i){ const el=$('#pal'); const it=el&&el._L&&el._L[i]; palClose()
 /* 오른쪽 누르기 · … 메뉴 */
 function ctxClose(){ const c=$('#ctx'); if(c){ c._stop?.(); c.remove(); } }
 function inspTop(){ if(!S.insp) return; requestAnimationFrame(()=>{ try{ const pn=[...SR.querySelectorAll('#mn>.pane:not([data-gone])')].pop(); const di=pn&&pn.querySelector('.dw>.di'), dm=pn&&pn.querySelector('.dw>.dm'); if(!di||!dm) return; if(di.getBoundingClientRect().top<dm.getBoundingClientRect().top){ let s=di.parentNode; while(s&&s!==pn&&!(s.scrollHeight>s.clientHeight+2&&/(auto|scroll)/.test(getComputedStyle(s).overflowY))) s=s.parentNode; if(s&&s!==pn) s.scrollTo({top:0,behavior:'smooth'}); } }catch(_){} }); }
-/* 작업실 화면이 덮고 있으면 .app 은 가려지고 눌리지 않는다. 그때는 작은 창을 그 위에 띄운다 */
-function ctxHome(){ const app=$('.app'); if(!$('.frame')?.inert) return app; let h=$('#ctx-home'); if(!h){ h=doc.createElement('div'); h.id='ctx-home'; SR.appendChild(h); } h.className=app.classList.contains('t-dark')?'t-dark':''; return h; }
+/* 작업실 화면이나 설정 창이 덮고 있으면 .app 은 가려지고 눌리지 않는다. 그때는 작은 창을 그 위에 띄운다 */
+function ctxHome(){ const app=$('.app'); if(!$('.frame')?.inert&&getComputedStyle(app).visibility!=='hidden') return app; let h=$('#ctx-home'); if(!h){ h=doc.createElement('div'); h.id='ctx-home'; SR.appendChild(h); } h.className=app.classList.contains('t-dark')?'t-dark':''; return h; }
 function ctxAt(items,x,y){ ctxClose(); const app=ctxHome(); const c=doc.createElement('div'); c.id='ctx'; c.className='ctx'; c.setAttribute('role','menu'); c.innerHTML=items.map((x,i)=>x[2]==='cap'?`<p class="cap">${esc(x[0])}</p>`:`<button role="menuitem${x[2]==='on'?'checkbox" aria-checked="true':''}" class="${x[2]==='on'?'on':x[2]==='off'?'off':''}"${x[2]==='off'?' disabled aria-disabled="true"':''} data-ci="${i}">${/^Super\b/.test(x[0])?SUPI:''}${esc(x[0])}</button>`).join(''); c._I=items; app.appendChild(c);
   watchContextMenu(c,x,y); const f=c.querySelector('button.on')||c.querySelector('button:not([disabled])'); if(f) f.focus({preventScroll:true}); }
 var PINI='<i class="pinm" role="img" aria-label="고정함"></i>';

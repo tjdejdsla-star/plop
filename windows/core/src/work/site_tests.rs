@@ -12,14 +12,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-const README: &str = "# 내 앱\n\n첫 줄\n둘째 줄\n셋째 줄\n넷째 줄\n다섯째 줄\n\n끝\n";
+pub(super) const README: &str = "# 내 앱\n\n첫 줄\n둘째 줄\n셋째 줄\n넷째 줄\n다섯째 줄\n\n끝\n";
 
 /// 사용자의 저장소 하나.
-struct Home(PathBuf);
+pub(super) struct Home(pub PathBuf);
 
 impl Home {
     /// 작업 폴더 밖에 커밋 하나가 든 저장소를 만든다.
-    fn new(files: &[(&str, &str)]) -> Home {
+    pub fn new(files: &[(&str, &str)]) -> Home {
         let home = Home(conf::data().join("projects").join("app"));
         fs::create_dir_all(&home.0).unwrap();
         home.git(&["init", "-q", "-b", "main"]);
@@ -33,25 +33,25 @@ impl Home {
         home
     }
 
-    fn git(&self, args: &[&str]) -> String {
+    pub fn git(&self, args: &[&str]) -> String {
         let o = proc::output(Command::new("git").arg("-C").arg(&self.0).args(args), None, Duration::from_secs(20)).unwrap();
         assert!(o.ok(), "git {args:?}: {}", o.err);
         o.out.trim_end().to_string()
     }
 
-    fn write(&self, name: &str, text: &str) {
+    pub fn write(&self, name: &str, text: &str) {
         let p = self.0.join(name);
         fs::create_dir_all(p.parent().unwrap()).unwrap();
         fs::write(p, text).unwrap();
     }
 
-    fn read(&self, name: &str) -> String {
+    pub fn read(&self, name: &str) -> String {
         fs::read_to_string(self.0.join(name)).unwrap()
     }
 }
 
 /// 이 폴더에서 하는 일 하나.
-fn job_in(d: &Desk, title: &str, folder: &Path) -> i64 {
+pub(super) fn job_in(d: &Desk, title: &str, folder: &Path) -> i64 {
     let id = d.add(title);
     d.app.store.update_job_quiet(id, json!({"need": "code"}));
     d.app.store.set(&format!("folder:job:{id}"), json!({"path": folder}));
@@ -59,13 +59,13 @@ fn job_in(d: &Desk, title: &str, folder: &Path) -> i64 {
 }
 
 /// 파일의 글 한 군데를 바꾼다.
-fn edit(dir: &Path, name: &str, from: &str, to: &str) {
+pub(super) fn edit(dir: &Path, name: &str, from: &str, to: &str) {
     let text = fs::read_to_string(dir.join(name)).unwrap();
     assert!(text.contains(from), "{name} 에 {from} 이 없다: {text}");
     fs::write(dir.join(name), text.replace(from, to)).unwrap();
 }
 
-fn site(d: &Desk, id: i64) -> Value {
+pub(super) fn site(d: &Desk, id: i64) -> Value {
     d.ask("GET", &format!("/site/{id}"), Value::Null).1
 }
 
@@ -375,4 +375,30 @@ fn undoing_stops_when_a_later_change_is_on_the_same_line() {
     let out = undo();
     assert!(st(&out["failed"][0]).contains("같은 곳을 또 바꿔서"), "{out}");
     assert_eq!((home.read("README.md"), home.git(&["status", "--porcelain"])), (later, String::new()));
+}
+
+#[test]
+fn one_file_goes_back_alone_unless_it_changed_again() {
+    let d = open(json!({}));
+    let home = Home::new(&[("README.md", README), ("b.txt", "하나\n")]);
+    d.fakes.add("claude", |req, _, _| {
+        edit(&req.cwd, "README.md", "끝\n", "한 줄 더\n끝\n");
+        fs::write(req.cwd.join("new.txt"), "새 파일\n").unwrap();
+        edit(&req.cwd, "b.txt", "하나", "둘");
+        done("요약: 했어요")
+    });
+    let id = job_in(&d, "여러 파일 고치기", &home.0);
+    d.start();
+    d.until(id, "done");
+    let back = |path: &str| d.app.store.wait_for(5.0, || Some(d.ask("POST", &format!("/site/{id}/revert-file"), json!({"path": path, "confirm": true}))).filter(|r| st(&r.1["error"]) != "아직 하는 중이에요. 끝난 뒤에 다시 눌러 주세요.")).unwrap();
+    assert_eq!(back("README.md").0, 200);
+    assert_eq!((home.read("README.md").as_str(), home.read("b.txt").as_str()), (README, "둘\n"));
+    assert_eq!(back("new.txt").0, 200);
+    assert!(!home.0.join("new.txt").exists());
+    home.write("b.txt", "셋\n");
+    assert_eq!(back("b.txt").0, 409, "고치던 것은 건드리지 않는다");
+    home.git(&["commit", "-q", "-am", "더 고침"]);
+    assert_eq!(back("b.txt").0, 409, "뒤에 또 바뀐 것은 그대로 둔다");
+    assert_eq!((back("../밖.txt").0, back("없는.txt").0), (404, 404));
+    assert_eq!(home.read("b.txt"), "셋\n");
 }

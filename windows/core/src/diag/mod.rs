@@ -70,7 +70,7 @@ pub fn data(id: &str, name: &str, say: String) -> Problem {
 }
 
 /// 가볍게 살피기. deep 이면 기록 파일까지.
-fn look(app: &A, deep: bool) {
+pub fn look(app: &A, deep: bool) {
     let settings = conf::error().map(|_| {
         data("data:config", "설정", "설정 파일(config.json)을 읽지 못해 앞의 설정으로 돌고 있어요. 백업에서 되살리거나 plop 에 고쳐 달라고 해 주세요.".into())
     });

@@ -120,9 +120,10 @@ fn make(repo: &Repo, job: i64, old: Option<&Site>, taken: &[String]) -> Result<S
         opened: now(),
         noise: site.names(&["diff", "--name-only", "-z"]),
         dirty,
-        rounds: old.map(|s| s.rounds.clone()).unwrap_or_default(),
+        hosted: crate::gitpr::remote::of(&repo.top).is_some(),
         dir,
-        ..Default::default()
+        // 이어서 하는 일이면 앞에서 합친 것과 만들어 둔 PR 을 잇는다
+        ..old.map(Site::carried).unwrap_or_default()
     })
 }
 

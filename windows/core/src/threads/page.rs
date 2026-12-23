@@ -67,8 +67,8 @@ pub struct Page {
     pub runs: HashMap<i64, Row>,
     pub last: HashMap<i64, Row>,
     pub sofar: HashMap<i64, Value>,
-    /// 스레드마다 답을 기다리는 바깥 신호
-    pub signals: HashMap<i64, Row>,
+    /// 일이 아니라 스레드에 붙은 물음(바깥 신호, 내 기능의 제안)의 내 차례 카드
+    pub asked: HashMap<i64, Value>,
 }
 
 impl Page {
@@ -90,7 +90,8 @@ impl Page {
         let _g = s.lock(); // 읽는 동안 일이 바뀌어 앞뒤가 어긋나지 않게
         p.read_jobs(s, ids, detail);
         p.read_status(s);
-        p.signals = crate::signals::waiting(s, ids);
+        p.asked = crate::signals::needs(s, ids);
+        p.asked.extend(crate::addons::needs(s, ids));
         p.last = select(s, LAST, ids).into_iter().map(|r| (r.i("thread"), r)).collect();
         let many: Vec<String> = p.jobs.iter().filter(|(_, v)| v.len() > 1).map(|(t, _)| format!("{SOFAR}{t}")).collect();
         p.sofar = kv_many(s, &many).into_iter().map(|(k, v)| (int(&Value::from(&k[SOFAR.len()..])), v)).collect();

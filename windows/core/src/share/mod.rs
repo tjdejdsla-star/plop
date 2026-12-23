@@ -19,7 +19,7 @@ const KEY: &str = "shares";
 const KEEP: usize = 50;
 /// 중계가 받는 가장 긴 글.
 const BIG: usize = 1_400_000;
-const OFF: &str = "폰 연결(중계)이 꺼져 있어 링크를 만들 수 없어요.";
+const OFF: &str = "폰 연결(중계)이 꺼져 있어 링크를 만들 수 없어요";
 
 /// 읽고 고쳐 쓰는 사이에 다른 요청의 것이 끼지 않게.
 #[derive(Default)]
@@ -47,7 +47,7 @@ fn tell(room: &link::Room, what: &str, mut body: Value) -> Result<Value, Bad> {
     match st(&got["error"]) {
         _ if got["ok"] == true => Ok(got),
         "gone" => Ok(got), // 기한이 지나 중계가 벌써 지웠다. 거둔 것과 같다
-        why => bad(503, format!("중계가 받지 않았어요({}).", head(why, 40))),
+        why => bad(503, format!("중계가 받지 않았어요({})", head(why, 40))),
     }
 }
 
@@ -80,7 +80,7 @@ fn make(app: &A, rq: &Rq) -> Res {
     let days = d["days"].as_i64().unwrap_or(7).clamp(1, 30);
     let Some((sealed, key)) = seal(&what) else { return bad(500, "글을 잠그지 못했어요.") };
     if sealed.len() > BIG {
-        return bad(400, "결과가 너무 커서 링크로 보낼 수 없어요.");
+        return bad(400, "결과가 너무 커서 링크로 보낼 수 없어요");
     }
     let room = room(app)?;
     let got = tell(&room, "put", json!({"c": sealed, "days": days}))?;

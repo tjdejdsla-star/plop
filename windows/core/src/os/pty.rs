@@ -69,6 +69,11 @@ impl Pty {
         !self.asks.lock().is_empty()
     }
 
+    /// 여기서 띄운 프로그램인가.
+    pub fn holds(&self, pid: u32) -> bool {
+        self.tree.holds(pid)
+    }
+
     /// 화면을 닫는다. 여기 붙은 프로그램은 윈도우가 끝내고, 읽는 쪽은 남은 글을 마저 받고 끝을 본다.
     pub fn close(&self) {
         let to = self.to.lock().take();

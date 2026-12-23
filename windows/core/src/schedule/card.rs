@@ -33,7 +33,7 @@ pub fn card(s: &Store, b: &Booked) -> Value {
         d["engine"] = json!(ai);
     }
     if let Some(t) = b.more.until {
-        d["until_say"] = json!(format!("{}까지", say::time(t, at)));
+        d["until_say"] = json!(say::until(t, at));
     }
     if b.checks.any() {
         d["checks"] = json!(b.checks);

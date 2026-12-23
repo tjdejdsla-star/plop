@@ -145,6 +145,9 @@ mod tests {
     #[test]
     fn a_page_that_is_not_there_yet_is_not_offered() {
         assert!(find("언어").iter().any(|h| h.1.id == "lang"));
-        assert!(!features().contains_key("addons") && !find("내 기능").iter().any(|h| h.1.id == "addons"));
+        let on = features();
+        for p in PAGES.iter().filter(|p| !p.needs.is_empty()) {
+            assert_eq!(find(p.label).iter().any(|h| h.1.id == p.id), on.contains_key(p.needs), "{}", p.label);
+        }
     }
 }
