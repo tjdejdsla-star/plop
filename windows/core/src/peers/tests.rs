@@ -30,9 +30,10 @@ fn a_pasted_code_is_read_whole_or_refused() {
 fn two_computers_of_one_name_are_told_apart_and_one_joined_twice_is_one() {
     let s = crate::store::memory_store();
     let at = |n: u8| Place { key: [n; 32], room: "r".into(), relay: String::new(), lan: vec![] };
-    let add = |n: u8, name: &str| book::add(&s, name, &at(n), &json!("d")).ok().unwrap();
+    let add = |n: u8, name: &str| book::add(&s, "내 방", name, &at(n), &json!("d")).ok().unwrap();
     assert_eq!([add(1, "서재"), add(2, "서재"), add(1, "거실/큰 것")], ["서재", "서재 2", "거실 큰 것"]);
     assert_eq!(book::all(&s).len(), 2);
+    assert_eq!(add(3, "내 방"), "내 방 2", "이 컴퓨터와도 헷갈리지 않게");
     assert!(book::drop(&s, "서재 2") && !book::drop(&s, "서재 2"));
 }
 

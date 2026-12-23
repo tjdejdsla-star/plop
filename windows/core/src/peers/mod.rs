@@ -183,7 +183,7 @@ fn r_pair(app: &A, rq: &Rq) -> Res {
         Miss::Refused(_) => Bad::new(403, "그 컴퓨터가 받지 않았어요. QR 은 10분 안에 한 번만 쓸 수 있어요. 새로 띄워 주세요."),
     })?;
     let name = Some(st(&far.hello["mac"])).filter(|n| !n.is_empty()).unwrap_or(&called).to_string();
-    let name = book::add(&app.store, &name, &moved(&far, &to).unwrap_or(to), &far.hello["device"])?;
+    let name = book::add(&app.store, &pc_name(), &name, &moved(&far, &to).unwrap_or(to), &far.hello["device"])?;
     app.rt.block_on(async {
         far.bye().await;
         visit(app, &name).await;
@@ -208,7 +208,7 @@ fn r_forget(app: &A, rq: &Rq) -> Res {
 /// 어디에 맡길까: 이름이면 그 컴퓨터, "auto" 면 여기가 바쁘고 저쪽이 놀 때만. 여기면 None.
 fn pick(app: &A, to: &str) -> Result<Option<String>, Bad> {
     let all = book::all(&app.store);
-    if to.is_empty() || to == "here" || to == pc_name() && !all.contains_key(to) {
+    if to.is_empty() || to == "here" || to == pc_name() {
         return Ok(None);
     }
     if to != "auto" {

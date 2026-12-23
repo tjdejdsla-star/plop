@@ -32,8 +32,8 @@ pub fn mine(s: &Store) -> Result<Raw, String> {
     Ok(key)
 }
 
-/// 새로 붙인 컴퓨터를 적는다 → 부를 이름. 같은 컴퓨터면 새 것으로 바꾸고, 다른 컴퓨터가 같은 이름이면 번호를 붙인다.
-pub fn add(s: &Store, name: &str, to: &Place, device: &Value) -> Result<String, Bad> {
+/// 새로 붙인 컴퓨터를 적는다 → 부를 이름. 같은 컴퓨터면 새 것으로 바꾸고, 다른 컴퓨터나 이 컴퓨터(mine)와 이름이 같으면 번호를 붙인다.
+pub fn add(s: &Store, mine: &str, name: &str, to: &Place, device: &Value) -> Result<String, Bad> {
     let _g = s.lock();
     let mut all = all(s);
     let key = noise::b64(&to.key);
@@ -46,7 +46,7 @@ pub fn add(s: &Store, name: &str, to: &Place, device: &Value) -> Result<String, 
         n => n,
     };
     let mut names = std::iter::once(name.clone()).chain((2..).map(|i| format!("{name} {i}")));
-    let name = names.find(|n| !all.contains_key(n)).unwrap_or(name);
+    let name = names.find(|n| n != mine && !all.contains_key(n)).unwrap_or(name);
     all.insert(name.clone(), json!({"k": key, "room": to.room, "relay": to.relay, "lan": to.lan, "device": device, "added": now() as i64}));
     s.set(KEY, Value::Object(all));
     Ok(name)
