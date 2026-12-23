@@ -172,7 +172,7 @@ struct EarsProblem: View {
         HStack(spacing: Space.small) {
             Text(words).type(.sub).foregroundStyle(Tone.muted).frame(maxWidth: .infinity, alignment: .leading)
             if problem != .broken, let url { GlassButton(say("설정 열기"), size: .small) { open(url) } }
-            DropButton(words: say("닫기"), action: close)
+            DropButton(words: say("닫기"), action: close).keyboardShortcut(.cancelAction)
         }
         .padding(.bottom, Space.small)
     }

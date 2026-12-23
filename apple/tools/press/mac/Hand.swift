@@ -175,7 +175,7 @@ private extension Hand {
 
     static func lines(_ menu: NSMenu) -> [[String: Any]] {
         menu.items.enumerated().compactMap { index, item in
-            item.isSeparatorItem || item.title.isEmpty ? nil
+            item.isSeparatorItem || item.isSectionHeader || item.title.isEmpty ? nil
                 : ["k": index, "l": item.title, "e": item.isEnabled, "c": item.state == .on, "more": item.submenu.map(lines) ?? []]
         }
     }
