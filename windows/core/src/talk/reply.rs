@@ -197,7 +197,6 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
     }
     engines::answered(app, e.name());
     let whole = if out.text.trim().is_empty() { watch.text.trim() } else { out.text.trim() };
-    let marked = marks::remembers(whole);
     let (ans, mut cuts) = marks::cut(whole);
     if watch.handing && cuts.is_empty() {
         cuts = marks::cut(&watch.text).1; // 도구를 쓴 답은 마지막 말만 결과로 오기도 한다
@@ -211,19 +210,7 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
         return Ok(()); // 기다리지 않고 이미 다른 쪽으로 옮긴 말
     }
     let (ans, cuts) = split::only_asked(t, watch.used > 0, ans, cuts);
-    let (mut ans, mut extra) = shown::dress(s, whole, ans);
-    let said = t.text.split(ATT_MARK).next().unwrap_or("");
-    // 일로 넘기기만 한 말의 링크는 그 일이 읽는다
-    if let Some(card) = (cuts.is_empty() || !ans.is_empty()).then(|| memo::learn(app, said, &ans, whole, Some(t.reply))).flatten() {
-        if ans.is_empty() {
-            ans = memo::noted(st(&card["title"])); // 담아 두기만 한 답
-        }
-        extra.insert("link_memo".into(), card);
-    }
-    let learned = memory::learn(app, &marked, said, about::project(s, &t.here, &t.text).as_deref());
-    if !learned.is_empty() {
-        ans = format!("{ans}\n\n{}", learned.join("\n")).trim().to_string();
-    }
+    let (ans, extra) = learn(app, t, whole, ans, !cuts.is_empty());
     if !cuts.is_empty() && (!t.forced || ans.is_empty()) {
         split::run(app, t, &ans, cuts, watch.opened, extra);
     } else {
@@ -231,6 +218,26 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
         route_line::put(app, t.reply, if ans.is_empty() { split::EMPTY } else { &ans }, true, false, extra);
     }
     Ok(())
+}
+
+/// 답에 적힌 표시를 읽어 링크는 메모에, 알게 된 것은 기억에 담는다 → 화면에 보일 글과 곁칸.
+/// handing: 일로 넘기는 말이 있다.
+fn learn(app: &A, t: &Turn, whole: &str, ans: String, handing: bool) -> (String, Map<String, Value>) {
+    let s = &app.store;
+    let (mut ans, mut extra) = shown::dress(s, whole, ans);
+    let said = t.text.split(ATT_MARK).next().unwrap_or("");
+    // 일로 넘기기만 한 말의 링크는 그 일이 읽는다
+    if let Some(card) = (!handing || !ans.is_empty()).then(|| memo::learn(app, said, &ans, whole, Some(t.reply))).flatten() {
+        if ans.is_empty() {
+            ans = memo::noted(st(&card["title"])); // 담아 두기만 한 답
+        }
+        extra.insert("link_memo".into(), card);
+    }
+    let learned = memory::learn(app, &marks::remembers(whole), said, about::project(s, &t.here, &t.text).as_deref());
+    if !learned.is_empty() {
+        ans = format!("{ans}\n\n{}", learned.join("\n")).trim().to_string();
+    }
+    (ans, extra)
 }
 
 /// 대화 한 차례의 주문서. 지시문은 늘 같은 글이고, 현황과 앞 대화는 받은 말 앞에 붙인다.

@@ -181,6 +181,22 @@ fn a_secret_is_not_kept() {
     assert_eq!(s.n("SELECT COUNT(*) FROM memos", []), 0);
 }
 
+#[test]
+fn what_is_shared_with_a_reason_is_a_memo_and_not_work() {
+    let (app, s) = (app(), &app().store);
+    let share = |text: &str, why: &str| shared(app, text, &json!({"memo": {"why": why}})).unwrap();
+    let out = share("https://share.example/a", "표지  글꼴로 써 보고 싶어");
+    let id = int(&out["memo_id"]);
+    let m = memo(s, id);
+    assert_eq!((out["memo"].clone(), out["parts"].clone(), out["say"].clone()), (json!("keep"), json!([]), json!("담아 뒀어요.")));
+    assert_eq!((m.s("body"), m.s("reason")), ("표지 글꼴로 써 보고 싶어", "표지 글꼴로 써 보고 싶어"));
+    assert_eq!(s.one("SELECT text FROM talk WHERE id=?", [int(&out["talk"]["id"])]).unwrap().s("text"), "https://share.example/a\n표지 글꼴로 써 보고 싶어");
+    let out = share("https://share.example/a", "색도 볼 것");
+    let m = memo(s, id);
+    assert_eq!((out["memo_ids"].clone(), out["say"].clone()), (json!([id]), json!("전에 담아 둔 거예요. 다시 볼게요.")));
+    assert_eq!((m.s("body"), m.s("reason")), ("표지 글꼴로 써 보고 싶어 색도 볼 것", "색도 볼 것"));
+}
+
 // ---------------------------------------------------------------- 메모에 하는 일
 fn app() -> &'static A {
     let app = crate::engines::test_app();
