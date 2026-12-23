@@ -112,7 +112,7 @@ pub fn sha256_hex(data: &[u8]) -> String {
 /// 받침이 있나(한글이 아니면 숫자·영문 읽는 소리로 어림).
 pub fn jong(word: &str) -> bool {
     match word.trim_end().chars().last() {
-        Some(c) if ('가'..='힣').contains(&c) => (c as u32 - 0xAC00) % 28 != 0,
+        Some(c) if ('가'..='힣').contains(&c) => !(c as u32 - 0xAC00).is_multiple_of(28),
         Some(c) => matches!(c.to_ascii_lowercase(), '0' | '1' | '3' | '6' | '7' | '8' | 'l' | 'm' | 'n'),
         None => false,
     }
