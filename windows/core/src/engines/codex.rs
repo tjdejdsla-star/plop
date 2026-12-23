@@ -13,12 +13,18 @@ use std::time::Instant;
 
 const LOOK: Look = Look { name: "codex", env: "PLOP_CODEX", dirs: installed, inside: Vec::new };
 
+/// 같은 설치를 Codex 폴더의 짧은 이름(C:\Users\1A2B~1)으로 한 번 더. 설치 스크립트가 부르는 tar 는 그 PC 의 글자표에 없는 글자가 든 자리를 열지 못한다.
+const SHORT_HOME: &str = r#"$d = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$env:USERPROFILE\.codex" }
+$null = New-Item -ItemType Directory -Force $d
+$env:CODEX_HOME = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($d).ShortPath
+irm https://chatgpt.com/codex/install.ps1 | iex"#;
+
 pub const MAKER: Maker = Maker {
     id: "codex",
     kind: "codex",
     name: "Codex",
     look: LOOK,
-    install: [&["irm https://chatgpt.com/codex/install.ps1 | iex"], &["curl -fsSL https://chatgpt.com/codex/install.sh | sh"]],
+    install: [&["irm https://chatgpt.com/codex/install.ps1 | iex", SHORT_HOME], &["curl -fsSL https://chatgpt.com/codex/install.sh | sh"]],
     status: &["login", "status"],
     signed: |o| {
         let said = format!("{}{}", o.out, o.err).to_lowercase();

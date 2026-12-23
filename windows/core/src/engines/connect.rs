@@ -6,7 +6,7 @@ use super::warm;
 use crate::app::{App, A};
 use crate::http::{bad, Bad};
 use crate::os::proc::{self, Proc};
-use crate::util::{tail, token};
+use crate::util::{one_line, tail, token};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -69,7 +69,7 @@ fn install(m: &Maker) -> Result<(), String> {
             Err(e) => e.to_string(),
         };
         find::forget();
-        crate::note!("{} 설치({line}): {said}", m.id);
+        crate::note!("{} 설치({}): {said}", m.id, one_line(line));
         if m.program().is_some() {
             return Ok(());
         }

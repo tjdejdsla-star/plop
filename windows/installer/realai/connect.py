@@ -47,6 +47,12 @@ def browsers(ai):
     return subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True).stdout.splitlines()
 
 
+def shut(ai):
+    """우리가 연 브라우저를 닫는다. 켜져 있으면 다음 로그인은 그 창의 새 탭으로 열려, 열렸는지 볼 수 없다."""
+    for b in browsers(ai):
+        subprocess.run(["taskkill", "/f", "/t", "/pid", b.split()[-1]], capture_output=True)
+
+
 def t_empty(p, ai, _):
     """아무 AI 도 없으면 보내기 앞에서 연결하라고 하고 설치 단추를 준다"""
     t = wait(lambda: tool(p, ai), 60, "AI 찾기가 끝나지 않음")
@@ -117,6 +123,7 @@ def main():
             steps = [t_empty, t_install, t_window, t_knows if ai == "gemini" else t_notice]
             for step in steps if ai == a.ai[0] else steps[1:]:
                 checks.run(ai, step, p, ai, home)
+            shut(ai)
     finally:
         p.stop()
     return checks.bad
