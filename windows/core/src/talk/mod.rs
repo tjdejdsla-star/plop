@@ -7,13 +7,13 @@
 //!   tasks       일을 올린다
 //!   plan        받은 글을 AI 가 일 단위로 나누면 줄에 세운다
 //!   route_line  말이 어디로 갔는지 알리고, 사람이 옮긴 것을 기억한다
-mod attach;
+pub mod attach;
 mod capture;
 mod docs;
 pub mod hand;
 mod lane;
 mod marks;
-mod once;
+pub mod once;
 mod plan;
 mod plan_ask;
 mod reply;

@@ -19,7 +19,7 @@ fn trim(s: &Store) {
     );
 }
 
-fn valid(rid: &str) -> bool {
+pub fn valid(rid: &str) -> bool {
     (8..=64).contains(&rid.len()) && rid.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
@@ -36,7 +36,7 @@ impl Drop for Open<'_> {
 }
 
 /// 번호가 있으면 한 번만 부르고 같은 답을 준다. 없거나 꼴이 다르면 그냥 부른다.
-pub(super) fn run(s: &Store, body: &Map<String, Value>, receive: impl FnOnce() -> Result<Value, Bad>) -> Result<Value, Bad> {
+pub fn run(s: &Store, body: &Map<String, Value>, receive: impl FnOnce() -> Result<Value, Bad>) -> Result<Value, Bad> {
     let Some(rid) = body.get("rid").and_then(Value::as_str).filter(|r| valid(r)) else { return receive() };
     let digest = digest(body);
     if s.x("INSERT OR IGNORE INTO capture_receipts(rid,digest) VALUES(?,?)", (rid, &digest)) == 0 {
