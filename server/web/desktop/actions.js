@@ -211,7 +211,12 @@ function setupEvents(){
  ui.addEventListener('compositionend',e=>{if(e.target.id==='query')search(e.target.value)});
  ui.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='run')terminalWrite();if(e.target.dataset.form==='ask')sendAsk();if(e.target.dataset.form==='new')makeAuto()});
  q('#upload').onchange=e=>{addFiles(e.target.files);e.target.value=''};
- q('#entry').onpaste=e=>{if(e.clipboardData?.files.length){e.preventDefault();addFiles(e.clipboardData.files)}};
+ /* 붙여 넣은 그림과 파일은 작성칸이 받는다. 빈 곳을 눌러 초점이 없어도. 엑셀처럼 글과 그림을 함께 담아 두는 것은 글로 붙는다 */
+ doc.addEventListener('paste',e=>{
+  const kept=e.clipboardData,el=ui.activeElement,elsewhere=el&&el.id!=='entry'&&(el.matches('input,textarea')||shell?.pre.contains(el));
+  if(!X.on||X.tool||X.popup||X.aux||S.settingsOpen||elsewhere||!kept?.files.length||kept.getData('text/plain'))return;
+  e.preventDefault();addFiles(kept.files)
+ });
  const box=q('#chat');
  box.ondragover=e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();box.classList.add('hovering')}};
  box.ondragleave=e=>{if(!box.contains(e.relatedTarget))box.classList.remove('hovering')};
