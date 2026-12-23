@@ -234,5 +234,18 @@
   "AI 의 답에서 JSON 을 찾지 못했어요": "No JSON was found in the AI’s answer",
   "설정을 읽지 못했어요: addon.json 이 객체가 아니에요": "Couldn’t read the settings: addon.json isn’t an object",
   "내 기능 {1}": "add-on {1}",
-  "플러그인 {1}": "plugin {1}"
+  "플러그인 {1}": "plugin {1}",
+  "이 PC 에서 {1} 를 찾지 못했어요.": "{1} wasn’t found on this PC.",
+  "이 AI 만 맡는 일이 있어요. 다른 AI 를 먼저 더해 주세요.": "Some tasks are handled only by this AI. Add another AI first.",
+  "그 주소에서 모델 목록을 받지 못했어요. 주소와 키를 확인해 주세요.": "Couldn’t get a model list from that address. Check the address and the key.",
+  "그 모델로 답을 받지 못했어요: {1}": "That model didn’t answer: {1}",
+  "일 #{1} · {2}": "Task #{1} · {2}",
+  "Google AI Studio API 키를 붙여 넣어 주세요.": "Paste a Google AI Studio API key.",
+  "Gemini API 키를 보관하고 계정을 등록했어요.": "The Gemini API key is stored and the account is added.",
+  "{1} 를 켜지 못했어요: {2}": "Couldn’t start {1}: {2}",
+  "지난 대화를 열지 못했어요.": "Couldn’t open the earlier conversation.",
+  "대화를 열지 못했어요.": "Couldn’t open a conversation.",
+  "{1}초 안에 끝나지 않았어요.": "It didn’t finish within {1} seconds.",
+  "{1} 가 도중에 끝났어요.": "{1} ended midway.",
+  "어느 파일인지 알 수 없어 하지 않았어요.": "It wasn’t done because the file is unclear."
 }

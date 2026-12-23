@@ -216,10 +216,12 @@ fn join(app: &A, rq: &Rq) -> Res {
 
 pub const PIECE: Piece = Piece {
     name: "engines",
+    also: &[("aimore", 1), ("aiops", 1), ("aiaccounts", 1)],
     every: 60,
     tick: |app| {
         super::warm::tidy(app);
         link::hourly(app);
+        super::menu::tick(app);
     },
     stop: super::warm::close,
     routes: |r| {
@@ -228,6 +230,9 @@ pub const PIECE: Piece = Piece {
         r.post("/engines/scan", scan);
         r.post("/engines/connect", join);
         super::accounts::routes(r);
+        super::more::routes(r);
+        super::menu::routes(r);
+        super::doctor::routes(r);
     },
     state: |app, out| {
         out.insert("engines".into(), json!(rows(app)));

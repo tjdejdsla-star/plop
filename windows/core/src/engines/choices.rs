@@ -1,5 +1,5 @@
 //! 모델 고르는 창에 보일 쉬운 말(server/modelchoice.py): GET /engines?models=1 의 choices, rest, off_why.
-use super::{codex, resting, resting_models, Auth, E};
+use super::{codex, menu, resting, resting_models, Auth, E};
 use crate::app::A;
 use chrono::{Datelike, Local, TimeZone, Timelike};
 use serde_json::{json, Value};
@@ -127,7 +127,9 @@ pub fn decorate(app: &A, e: &E, row: &mut Value) {
         return;
     }
     let tired = resting_models(app, e.name());
-    let models: Vec<String> = e.models().into_iter().filter(|m| !tired.iter().any(|(t, _)| m.contains(t.as_str()))).collect();
+    let mut models = e.models();
+    models.extend(menu::own(app, e.name()).into_iter().filter(|m| !models.contains(m)).collect::<Vec<_>>());
+    models.retain(|m| !tired.iter().any(|(t, _)| m.contains(t.as_str())));
     row["choices"] = json!(match e.kind() {
         "claude_code" => claude(&models),
         "agy" => gemini(&models),

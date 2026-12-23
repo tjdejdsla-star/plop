@@ -1,22 +1,34 @@
-//! `agy acp`(Agent Client Protocol)로 돌린다(server/engines/acp.py). 명령과 파일 고치기의 허용을 plop 에 묻는다.
+//! Agent Client Protocol 을 아는 프로그램으로 돌린다(server/engines/acp.py): Gemini 의 `agy acp` 와 더 붙인 AI(more.rs).
+//! 명령과 파일 고치기의 허용을 plop 에 묻는다.
 //! 규약: initialize → session/new(또는 load) → session/prompt. 그사이 session/update 로 말과 도구가 온다.
-use super::agy::{shaped, Agy};
-use super::find::Program;
+use super::agy::shaped;
 use super::rpc::{In, Rpc};
 use super::*;
 use crate::permissions::{self, Call};
+use std::process::Command;
 use std::time::Instant;
 
 const START: Duration = Duration::from_secs(60);
-/// agy 는 허락을 거절당하면 말없이 차례를 끝낸다. 까닭을 알려 주고 이만큼까지 이어 시킨다.
+/// 어떤 AI(agy)는 허락을 거절당하면 말없이 차례를 끝낸다. 까닭을 알려 주고 이만큼까지 이어 시킨다.
 const PUSHES: usize = 5;
 const PATHS: [&str; 9] = ["Path", "file_path", "path", "filePath", "AbsolutePath", "TargetFile", "target_file", "absolute_path", "DirectoryPath"];
 const COMMANDS: [&str; 4] = ["CommandLine", "command", "cmd", "commandLine"];
+
+/// 이 규약으로 말할 프로그램 하나.
+pub struct Way {
+    /// 화면에 보일 이름
+    pub who: String,
+    /// 규약을 켜는 명령
+    pub cmd: Command,
+    pub model: Option<String>,
+}
 
 /// 일 하나를 도는 동안 함께 들고 다니는 것.
 struct Line<'a> {
     app: &'a A,
     req: &'a Req,
+    who: &'a str,
+    model: Option<&'a str>,
     stop: &'a Stop,
     rpc: &'a mut Rpc,
     on: &'a mut dyn FnMut(Event),
@@ -35,25 +47,55 @@ struct Turn {
     denied: Vec<String>,
 }
 
-pub fn run(agy: &Agy, p: &Program, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {
+/// 앞에 지시문을 붙인 글. 대화에 남으므로 이어 말할 때는 지시문을 다시 붙이지 않는다.
+pub fn text(req: &Req) -> String {
+    let mut text = req.prompt.clone();
+    if !req.system.is_empty() && req.resume.is_none() {
+        text = format!("[지시문]\n{}\n\n[받은 글]\n{text}", req.system);
+    }
+    let lead = match req.tools {
+        Tools::None => "도구를 쓰지 말고 글로만 답한다.\n\n",
+        Tools::Read => "파일을 만들거나 고치지 말고, 읽기와 찾기만 해서 답한다.\n\n",
+        Tools::All => "",
+    };
+    if let Some(s) = &req.schema {
+        text.push_str(&shape::ask_for(s));
+    }
+    format!("{lead}{text}")
+}
+
+pub fn run(mut way: Way, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {
     let started = Instant::now();
-    let mut cmd = agy.command(p);
-    cmd.arg("acp").current_dir(&req.cwd).envs(req.env.iter().map(|(k, v)| (k, v)));
+    way.cmd.current_dir(&req.cwd).envs(req.env.iter().map(|(k, v)| (k, v)));
     let mut turn = Turn { usage: empty_usage(), ..Default::default() };
-    let end = match Rpc::open(&mut cmd, stop) {
+    let end = match Rpc::open(&mut way.cmd, stop) {
         Ok(mut rpc) => {
-            let end = turn.play(agy, &mut Line { app, req, stop, rpc: &mut rpc, on, end: started + req.limit });
+            let end = turn.play(&mut Line { app, req, who: &way.who, model: way.model.as_deref(), stop, rpc: &mut rpc, on, end: started + req.limit });
             rpc.close();
             end
         }
-        Err(e) => Err((Fail::Down, format!("Gemini 를 켜지 못했어요: {e}"))),
+        Err(e) => Err((Fail::Down, format!("{} 를 켜지 못했어요: {e}", way.who))),
     };
     stop.unwatch();
     let end = if stop.is() { Err((Fail::Stopped, String::new())) } else { end };
     turn.usage["duration_ms"] = json!(started.elapsed().as_millis() as i64);
     let (fail, why) = end.err().map(|(f, w)| (Some(f), w)).unwrap_or_default();
     let session = Some(turn.session).filter(|s| !s.is_empty());
-    shaped(req, Outcome { text: turn.last, fail, why, session, model: agy.chosen(req), usage: turn.usage, data: None })
+    shaped(req, Outcome { text: turn.last, fail, why, session, model: way.model, usage: turn.usage, data: None })
+}
+
+/// 켜서 인사만 해 본다. 되면 그쪽이 말한 이름, 안 되면 까닭. AI 에게 일을 시키지 않아 쓴 양이 없다.
+pub fn greet(mut cmd: Command, limit: Duration) -> Result<String, String> {
+    let mut rpc = Rpc::open(&mut cmd, &Stop::default()).map_err(|e| format!("띄우지 못했어요({e})"))?;
+    let said = rpc.call("initialize", hello(), limit);
+    rpc.close();
+    let info = said?["agentInfo"].take();
+    Ok(["title", "name"].iter().map(|k| st(&info[*k])).find(|n| !n.is_empty()).unwrap_or("").into())
+}
+
+fn hello() -> Value {
+    json!({"protocolVersion": 1, "clientCapabilities": {"fs": {"readTextFile": false, "writeTextFile": false}, "terminal": false},
+        "clientInfo": {"name": "plop", "version": crate::app::VERSION}})
 }
 
 /// 말없이 끝난 AI 에게 이어서 하라고 하는 말.
@@ -66,24 +108,16 @@ fn push_on(why: &[String]) -> String {
 }
 
 impl Turn {
-    fn play(&mut self, agy: &Agy, l: &mut Line) -> Result<(), (Fail, String)> {
+    fn play(&mut self, l: &mut Line) -> Result<(), (Fail, String)> {
         let lost = |why: String| (fault::classify(&why), why);
-        let can = l
-            .rpc
-            .call(
-                "initialize",
-                json!({"protocolVersion": 1, "clientCapabilities": {"fs": {"readTextFile": false, "writeTextFile": false}, "terminal": false},
-            "clientInfo": {"name": "plop", "version": crate::app::VERSION}}),
-                START,
-            )
-            .map_err(lost)?;
+        let can = l.rpc.call("initialize", hello(), START).map_err(lost)?;
         self.open(l.req, &can, l.rpc).map_err(lost)?;
         (l.on)(Event::Session(self.session.clone()));
-        if let Some(m) = agy.chosen(l.req) {
+        if let Some(m) = l.model {
             // 모델 고르기는 아직 규약이 굳지 않았다. 안 되면 기본 모델로 간다
             let _ = l.rpc.call("session/set_model", json!({"sessionId": self.session, "modelId": m}), Duration::from_secs(10));
         }
-        let mut text = Agy::text(l.req);
+        let mut text = text(l.req);
         for _ in 0..=PUSHES {
             self.denied.clear();
             self.turn(&text, l)?;
@@ -145,7 +179,7 @@ impl Turn {
                 }
                 Some(In::Ask { id, .. }) => l.rpc.refuse(&id),
                 Some(In::Tell { params, .. }) => self.update(&params["update"], l.on),
-                Some(In::End) => return Err((Fail::Down, l.rpc.last_words().unwrap_or_else(|| "Gemini 가 도중에 끝났어요.".into()))),
+                Some(In::End) => return Err((Fail::Down, l.rpc.last_words().unwrap_or_else(|| format!("{} 가 도중에 끝났어요.", l.who)))),
                 _ => {}
             }
         }

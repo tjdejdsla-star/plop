@@ -9,8 +9,8 @@
 //!
 //! 한도에 걸렸을 때(Fail::Limit): `limited(app, e, model, &out)` 를 부르면 풀릴 때까지 쉬게 해 두고, chain 을 다시 부르면 다음 AI 가 온다.
 mod accounts;
+mod acp;
 mod agy;
-mod agy_work;
 mod choices;
 mod claude;
 mod claude_read;
@@ -20,10 +20,13 @@ mod codex;
 mod codex_read;
 mod connect;
 mod cool;
+mod doctor;
 mod fault;
 mod find;
 mod link;
 mod local;
+mod menu;
+mod more;
 mod roles;
 mod rpc;
 mod set;

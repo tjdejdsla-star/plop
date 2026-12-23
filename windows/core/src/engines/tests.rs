@@ -306,7 +306,7 @@ fn gemini_takes_a_text_too_long_for_the_command_line_and_still_writes_nothing() 
 }
 
 /// 물을 때마다 다음 답을 주는 가짜 모델 서버. (주소, 받은 부탁들)
-fn model_server(answers: Vec<Value>) -> (String, Arc<Mutex<Vec<Value>>>) {
+pub fn model_server(answers: Vec<Value>) -> (String, Arc<Mutex<Vec<Value>>>) {
     let door = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}/v1", door.local_addr().unwrap());
     let got = Arc::new(Mutex::new(vec![]));

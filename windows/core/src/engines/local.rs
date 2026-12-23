@@ -34,7 +34,7 @@ pub fn app() -> Option<&'static str> {
 
 /// 지금 켜져 있나(연결 화면).
 pub fn up() -> bool {
-    Local::new("local", set::conf_of("local")).ask_models().is_some()
+    Local::new("local", set::conf_of("local")).answers()
 }
 
 /// 모델 프로그램을 켠다. 켜 둔 채로 두고, plop 이 꺼질 때 함께 꺼진다.
@@ -94,6 +94,11 @@ impl Local {
             crate::app::App::thread("로컬 AI 보기", move || drop(again.ask_models()));
         }
         last
+    }
+
+    /// 지금 이 주소가 모델 목록을 주나.
+    pub fn answers(&self) -> bool {
+        self.ask_models().is_some()
     }
 
     /// 지금 닿는지 묻고 기다린다.

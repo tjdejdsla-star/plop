@@ -3,6 +3,7 @@ use super::agy::Agy;
 use super::claude::Claude;
 use super::codex::Codex;
 use super::local::Local;
+use super::more::Acp;
 use super::{cool, link, Role, E};
 use crate::app::A;
 use crate::conf;
@@ -48,6 +49,22 @@ pub fn extra_env(c: &Value) -> Vec<(String, String)> {
     c["env"].as_object().into_iter().flatten().filter(|(k, _)| !k.is_empty()).filter_map(|(k, v)| Some((k.clone(), word(v)?))).collect()
 }
 
+/// 사용자가 더해 둔 실행 인자. 프로그램 이름 바로 뒤에 붙인다.
+pub fn extra_args(c: &Value) -> Vec<String> {
+    c["args_extra"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect()
+}
+
+/// 구독 대신 쓸 열쇠와 주소. 값은 프로그램을 켤 때 환경 변수로만 건넨다.
+pub struct Via {
+    pub key: String,
+    pub base: Option<String>,
+}
+
+pub fn via(c: &Value) -> Option<Via> {
+    let key = crate::keybox::value(st(&c["via"]["key"]))?;
+    Some(Via { key, base: c["via"]["base_url"].as_str().filter(|b| !b.is_empty()).map(String::from) })
+}
+
 fn make(name: &str, c: Value) -> Option<E> {
     if truthy(&c["off"]) {
         return None;
@@ -57,6 +74,7 @@ fn make(name: &str, c: Value) -> Option<E> {
         "codex" => Some(Arc::new(Codex::new(name, c))),
         "agy" => Some(Arc::new(Agy::new(name, c))),
         "openai" => Some(Arc::new(Local::new(name, c))),
+        "acp" => Some(Arc::new(Acp::new(name, c))),
         _ => None,
     }
 }

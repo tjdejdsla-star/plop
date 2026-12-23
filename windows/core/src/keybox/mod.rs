@@ -13,7 +13,7 @@ use crate::http::Peer;
 use crate::prelude::*;
 
 pub use lend::{env, note as prompt};
-pub use shelf::value;
+pub use shelf::{put, value};
 
 /// 넣고 빼고 바꾸는 것은 이 PC 에서만. 시험은 값이 나가지 않아 폰에서도 한다.
 fn can_write(rq: &Rq) -> bool {
