@@ -17,7 +17,12 @@ $drops = @{ when = '지워'; plan = @{ title = '안 쓰는 도구 지우기' }; 
 Acts $asks, $drops, $ends, $picks, $fails
 
 # 보이는 알림에서 그 글이 든 것
-function Notice-With($pattern) { Parts | Where-Object { $_.Current.Name -match $pattern -and -not $_.Current.IsOffscreen } | Select-Object -First 1 }
+function Notice-With($pattern) {
+    $part = Parts | Where-Object { $_.Current.Name -match $pattern -and -not $_.Current.IsOffscreen } | Select-Object -First 1
+    if ($part) { $part } else { Let-Go }
+}
+# 누른 자리에 이어서 뜬 알림은 글쇠를 들고 있어 저절로 들어가지 않고, 다음 알림은 그 뒤에서 기다린다. 사람처럼 바탕 화면의 빈 곳을 눌러 놓아준다
+function Let-Go { if ([Win]::Title([Win]::GetForegroundWindow()) -match '^(New notification|새 알림)') { Click-Desktop } }
 # 알림이 뜨면 그 부분을 누른다. 밀려 들어오는 움직임이 끝난 뒤에
 function Press-Notice($pattern, $limit = 30) {
     $null = Until { Notice-With $pattern } "알림이 뜨지 않아요: $pattern" $limit
@@ -28,7 +33,7 @@ function Press-Notice($pattern, $limit = 30) {
     Click ([IntPtr]::Zero) ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2)
     Step-Aside
 }
-# 마우스가 얹혀 있으면 알림은 들어가지 않고, 다음 알림은 그 뒤에서 기다린다
+# 마우스가 얹혀 있어도 알림은 들어가지 않는다
 function Step-Aside { [Win]::Move(960, 300) }
 function Center-Open { [bool](Notice-With '^(Notification Center|알림 센터)') }
 function Result-Of($t) { (Ask-Plop "/jobs/$((Ask-Plop '/state').done[0].id)").job.result_text }

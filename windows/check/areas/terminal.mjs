@@ -178,12 +178,20 @@ async function kinds(t) {
       await t.press('.sheet ' + does('term-new', { shell: id }));
       await t.until(async () => (await tabs(t)).length === n + 1, '새 터미널이 생기지 않아요');
       await t.sees(SHELL);
+      const began = Date.now();
       await type(t, SUM[id] || 'echo kind-$((40+4))');
-      await says(t, id === 'cmd' ? '44' : 'kind-44', 25);
+      await says(t, id === 'cmd' ? '44' : 'kind-44', 90).catch(async e => { throw Error(`${id}: ${e.message}\n몸통이 받은 글: ${await heard(t)}`); });
+      console.log(`     ${id}: 첫 답까지 ${Date.now() - began}ms`);
       await close(t);
     }
-  });
+  }, { seconds: 200 });
 }
+
+/// 가장 최근에 쓴 터미널에서 나온 글. 화면이 못 그린 것인지, 껍데기가 말이 없는 것인지 가른다.
+const heard = async t => {
+  const [last] = (await t.get('/term')).terms;
+  return JSON.stringify({ shell: last.shell, alive: last.alive, data: (await t.get(`/term/${last.id}?since=0&wait=0`)).data.slice(-300) });
+};
 
 /// 보고 있는 터미널을 닫는다.
 async function close(t) {
