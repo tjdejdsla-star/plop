@@ -231,6 +231,11 @@ impl Outcome {
         u
     }
 
+    /// AI 에게 닿지도 못했나(인터넷이 끊겼다).
+    pub fn offline(&self) -> bool {
+        self.fail == Some(Fail::Down) && fault::offline(&self.why)
+    }
+
     /// 한도가 아니라 종량제 충전 잔액이 없어서 멈췄나(화면에 다르게 말해 준다).
     pub fn unpaid(&self) -> bool {
         self.fail == Some(Fail::Limit) && fault::billing(&self.why)

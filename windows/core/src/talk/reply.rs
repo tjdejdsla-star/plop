@@ -187,7 +187,7 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
     }
     let late = watch.wait.late();
     let fail = if late { Some(Fail::Down) } else { out.fail };
-    if resume.is_some() && again && !watch.seen && !late && matches!(fail, Some(Fail::Other | Fail::Down)) {
+    if resume.is_some() && again && !watch.seen && !late && !out.offline() && matches!(fail, Some(Fail::Other | Fail::Down)) {
         s.del(&key);
         return one(app, t, seat, more, false);
     }

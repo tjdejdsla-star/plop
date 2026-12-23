@@ -1,19 +1,16 @@
 //! Claude Code 가 한 줄씩 내는 JSON(stream-json)을 읽어 사건과 끝 결과로 바꾼다.
 use super::cli::{Ended, Next};
-use super::{fault, shape, Event, Fail, Outcome, Req, Role};
+use super::{fault, shape, Event, Fail, Outcome, Req};
 use crate::util::*;
 use serde_json::{json, Value};
 use std::time::Duration;
 
-/// Claude Code 는 서버에 닿지 못하거나 로그인이 풀려도 열 번까지, 몇 분을 말없이 되풀이한다. 이만큼 해도 안 되면 그만 기다린다.
+/// 로그인이 풀려도 Claude Code 는 열 번까지, 몇 분을 되풀이한다. 이만큼 해도 안 되면 그만 기다린다.
 const LOGIN_TRIES: i64 = 2;
-const NET_TRIES: i64 = 5;
 
 pub struct Reader {
     /// 답을 정해 준 모양으로 받는가
     shaped: bool,
-    /// 사람이 화면 앞에서 기다리는가. 맡긴 일은 하던 것을 잃지 않게 끝까지 되풀이하도록 둔다
-    waited: bool,
     /// 화면에 흘려보낸 글
     said: String,
     /// 마지막 말 한 덩어리. 모양을 정하면 끝 줄에는 JSON 만 와서 따로 쥔다
@@ -26,8 +23,8 @@ pub struct Reader {
     ctx: i64,
     /// 답 대신 온 오류의 이름(rate_limit, authentication_failed …)
     error: String,
-    /// 기다리기를 그만둔 까닭
-    gave_up: Option<(Fail, String)>,
+    /// 되풀이해도 로그인이 안 되어 그만 기다렸다
+    signed_out: bool,
     end: Option<Value>,
 }
 
@@ -35,7 +32,6 @@ impl Reader {
     pub fn new(req: &Req) -> Reader {
         Reader {
             shaped: req.schema.is_some(),
-            waited: req.role != Role::Work,
             said: String::new(),
             last: String::new(),
             plain: String::new(),
@@ -44,7 +40,7 @@ impl Reader {
             model: Some(req.model.clone()).filter(|m| !m.is_empty()),
             ctx: 0,
             error: String::new(),
-            gave_up: None,
+            signed_out: false,
             end: None,
         }
     }
@@ -66,7 +62,13 @@ impl Reader {
     fn take(&mut self, m: &Value, on: &mut dyn FnMut(Event)) -> Next {
         match st(&m["type"]) {
             "system" if m["subtype"] == "init" => self.began(m, on),
-            "system" if m["subtype"] == "api_retry" => return self.again(m, on),
+            "system" if m["subtype"] == "api_retry" => {
+                on(Event::Beat);
+                self.signed_out = int(&m["attempt"]) >= LOGIN_TRIES && fault::named(st(&m["error"]), int(&m["error_status"])) == Some(Fail::Login);
+                if self.signed_out {
+                    return Next::Quit;
+                }
+            }
             "rate_limit_event" => on(Event::Limit(m.clone())),
             "stream_event" => self.piece(&m["event"], on),
             "assistant" => self.spoke(m, on),
@@ -78,19 +80,6 @@ impl Reader {
             _ => on(Event::Beat),
         }
         Next::More
-    }
-
-    /// 묻기가 안 되어 다시 해 보겠다는 줄. 번호(error_status)가 없으면 서버에 닿지도 못한 것이다.
-    fn again(&mut self, m: &Value, on: &mut dyn FnMut(Event)) -> Next {
-        on(Event::Beat);
-        let (error, status, tries) = (st(&m["error"]), &m["error_status"], int(&m["attempt"]));
-        let fail = match fault::named(error, int(status)) {
-            Some(Fail::Login) if tries >= LOGIN_TRIES => Fail::Login,
-            None if status.is_null() && self.waited && tries >= NET_TRIES => Fail::Down,
-            _ => return Next::More,
-        };
-        self.gave_up = Some((fail, format!("{tries}번 물어도 안 됨: {error} {status}")));
-        Next::Quit
     }
 
     fn began(&mut self, m: &Value, on: &mut dyn FnMut(Event)) {
@@ -148,13 +137,13 @@ impl Reader {
         self.said.trim().is_empty() && self.last.is_empty()
     }
 
-    pub fn finish(mut self, ended: &Ended, stopped: bool, took: Duration) -> Outcome {
-        let gave_up = self.gave_up.take();
+    pub fn finish(self, ended: &Ended, stopped: bool, took: Duration) -> Outcome {
+        let signed_out = self.signed_out;
         let mut out = self.answer(ended);
         if stopped {
             out.fail = Some(Fail::Stopped);
-        } else if let Some((fail, why)) = gave_up {
-            (out.fail, out.why) = (Some(fail), why);
+        } else if signed_out {
+            out.fail = Some(Fail::Login);
         } else if ended.late && !out.ok() {
             out.fail = Some(Fail::Timeout);
         }
@@ -192,7 +181,8 @@ impl Reader {
             ok = ok || (!out.text.is_empty() && st(&end["subtype"]).contains("structured"));
         }
         if !ok {
-            out.why = [result, ended.err.as_str(), st(&end["subtype"])].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" | ");
+            out.why =
+                [result, ended.err.as_str(), st(&end["subtype"]), st(&end["api_error"])].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" | ");
             out.fail = Some(fault::named(&self.error, int(&end["api_error_status"])).unwrap_or_else(|| fault::classify(&out.why)));
         }
         out
@@ -228,46 +218,37 @@ fn usage(end: &Value, ctx: i64) -> Value {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Role;
     use super::*;
 
-    /// 진짜 Claude Code 가 낸 줄(2.1.357).
+    /// 진짜 Claude Code 가 낸 줄(2.1.357)의 꼴.
     fn retry(attempt: u32, error: &str, status: Value) -> String {
         json!({"type": "system", "subtype": "api_retry", "attempt": attempt, "max_retries": 10, "retry_delay_ms": 591, "error_status": status, "error": error})
             .to_string()
     }
 
-    /// 줄들을 차례로 읽힌다. (그만둔 줄의 차례, 끝)
-    fn read(role: Role, lines: &[String]) -> (Option<usize>, Outcome) {
-        let mut r = Reader::new(&Req::new(role, ""));
+    /// 줄들을 차례로 읽힌다. (그만 읽은 줄의 차례, 끝)
+    fn read(lines: &[String]) -> (Option<usize>, Outcome) {
+        let mut r = Reader::new(&Req::new(Role::Work, ""));
         let end = lines.iter().position(|l| r.line(l, &mut |_| {}) != Next::More);
         (end, r.finish(&Ended::default(), false, Duration::ZERO))
     }
 
     #[test]
-    fn hopeless_retries_are_not_waited_for() {
-        let cut: Vec<String> = (1..=10).map(|n| retry(n, "unknown", Value::Null)).collect();
-        let (end, out) = read(Role::Talk, &cut);
-        assert_eq!((end, out.fail), (Some(4), Some(Fail::Down)));
-        let signed_out: Vec<String> = (1..=10).map(|n| retry(n, "authentication_failed", json!(401))).collect();
-        for role in [Role::Talk, Role::Work] {
-            let (end, out) = read(role, &signed_out);
-            assert_eq!((end, out.fail), (Some(1), Some(Fail::Login)));
-        }
-    }
-
-    #[test]
-    fn work_waits_out_a_short_cut_and_anyone_waits_for_a_busy_server() {
-        let cut: Vec<String> = (1..=10).map(|n| retry(n, "unknown", Value::Null)).collect();
-        assert_eq!(read(Role::Work, &cut).0, None);
-        let busy: Vec<String> = (1..=10).map(|n| retry(n, "overloaded", json!(529))).collect();
-        assert_eq!(read(Role::Talk, &busy).0, None);
+    fn a_lost_login_is_not_waited_for() {
+        let tries = |error: &str, status: Value| (1..=10).map(|n| retry(n, error, status.clone())).collect::<Vec<_>>();
+        let (end, out) = read(&tries("authentication_failed", json!(401)));
+        assert_eq!((end, out.fail), (Some(1), Some(Fail::Login)));
+        // 붐비거나 잠깐 끊긴 것은 프로그램이 되풀이하게 둔다
+        assert_eq!(read(&tries("overloaded", json!(529))).0, None);
+        assert_eq!(read(&tries("unknown", Value::Null)).0, None);
     }
 
     #[test]
     fn the_reason_is_taken_from_its_name_not_its_words() {
         let spoke = json!({"type": "assistant", "error": "rate_limit", "message": {"content": [{"type": "text", "text": "Come back later"}]}});
         let end = json!({"type": "result", "subtype": "success", "is_error": true, "api_error_status": 429, "result": "Come back later"});
-        let (at, out) = read(Role::Talk, &[spoke.to_string(), end.to_string()]);
+        let (at, out) = read(&[spoke.to_string(), end.to_string()]);
         assert_eq!((at, out.fail, out.text.as_str()), (Some(1), Some(Fail::Limit), "Come back later"));
     }
 }
