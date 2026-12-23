@@ -5,7 +5,7 @@ use super::command::Desk;
 use super::kinds::{Found, Kind, Mode};
 use super::levels::{self, Level, Policy};
 use super::place::{Ground, Style};
-use super::{memory, overview, review, strong, Call, Verdict};
+use super::{again, memory, overview, plain, review, strong, Call, Verdict};
 use crate::app::A;
 use crate::conf;
 use crate::store::{NewAsk, Row};
@@ -95,6 +95,8 @@ struct Case<'a> {
     sigs: Vec<String>,
     face: Face,
     raw: String,
+    /// 일이 도는 폴더
+    cwd: String,
     /// 중요한 작업이라 Super 에서도 직접 확인하는 까닭
     grave: Option<String>,
 }
@@ -139,7 +141,7 @@ pub fn decide_on(app: &A, call: &Call<'_>, cwd: Option<&str>, c: std::sync::Arc<
     }
     let face = card::face(&g, kind, call.tool, call.input);
     let raw = call.input.to_string();
-    Case { app, call, c, g, job, policy, kind, how, sigs, face, raw, grave }.settle()
+    Case { app, call, c, g, job, policy, kind, how, sigs, face, raw, cwd: cwd.show, grave }.settle()
 }
 
 impl Case<'_> {
@@ -166,6 +168,10 @@ impl Case<'_> {
         }
         if let Some(d) = self.remembered() {
             return d;
+        }
+        // 답이 없어 건너뛴 바로 그 동작을 사람이 '다시 하기'로 허락했다
+        if self.call.job.is_some_and(|j| again::take(&self.app.store, j, self.call.tool, self.call.input)) {
+            return self.record("allowed", "사람이 '다시 하기'로 이번만 허용", None);
         }
         self.put_card()
     }
@@ -210,6 +216,13 @@ impl Case<'_> {
     fn put_card(self) -> Decision {
         let mut more = card::explain(&self.g, self.kind, self.call.tool, self.call.input);
         let mut kind = self.face.kind.clone();
+        let mut title = self.face.title.clone();
+        let say = more.get("say").and_then(Value::as_str).unwrap_or("").to_string();
+        let at = plain::Scene { app: Some(self.app), g: &self.g, kind: self.kind, cwd: &self.cwd, say: &say };
+        if let Some(p) = plain::make(&at, self.call.tool, self.call.input) {
+            title = p.text.clone();
+            more.insert("plain".into(), p.json());
+        }
         if self.grave.is_some() {
             kind = strong::IMPORTANT.into();
             more.insert("yes_label".into(), json!("이번만 허용"));
@@ -219,7 +232,7 @@ impl Case<'_> {
         let why = self.grave.clone().unwrap_or_else(|| card::why(self.kind, self.how, &self.sigs));
         let id = self.app.store.add_ask(NewAsk {
             kind,
-            title: self.face.title.clone(),
+            title,
             what: self.face.what.clone(),
             from: self.from(),
             job: self.call.job,

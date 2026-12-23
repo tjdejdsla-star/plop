@@ -90,3 +90,13 @@ pub fn web(answer: impl Fn(&str, &str) -> (u16, Value) + Send + 'static) -> (Str
     });
     (base, said)
 }
+
+/// 글 속에 적힌 한국어 가운데 화면에 나가는 문장들(해요체로 끝나거나 띄어 쓴 것). 자리(`{}`, `{name}`)에는 3 을 넣는다.
+pub fn korean_in(source: &str) -> Vec<String> {
+    let text = regex::Regex::new(r#""((?:[^"\\]|\\.)*)""#).unwrap();
+    let place = regex::Regex::new(r"\{[a-z_.]*\}").unwrap();
+    let korean = |s: &str| s.chars().any(|c| ('가'..='힣').contains(&c));
+    let said = |l: &str| text.captures_iter(l).map(|c| place.replace_all(&c[1], "3").into_owned()).collect::<Vec<_>>();
+    let code = source.lines().map(|l| l.split("//").next().unwrap_or(l)).filter(|l| !l.contains("rx!(") && !l.contains("note("));
+    code.flat_map(said).filter(|s| korean(s) && s.contains(' ') && !s.starts_with(' ')).collect()
+}
