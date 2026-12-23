@@ -13,6 +13,8 @@ import PlopData
     /// 처음 가져오는 데 실패한 까닭. 이미 보이는 것이 있으면 조용히 둔다.
     public private(set) var fault: Fault?
     public private(set) var isLoading = false
+    /// 지금 보이는 것은 기기에 남겨 둔 옛 모습이다. 본체의 답이 오면 꺼진다.
+    public private(set) var isRecalled = false
 
     @ObservationIgnored private let wire: Wire
     @ObservationIgnored private(set) var query: Query<Value>
@@ -30,7 +32,9 @@ import PlopData
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private let arrive: (Value) -> Void
     /// 처음 물은 것의 답만 디스크에 남긴다. 거르개를 바꾼 것은 다시 켰을 때 볼 것이 아니다.
-    @ObservationIgnored private let kept: (call: Call, cache: Cache)?
+    @ObservationIgnored private let kept: (call: Call, save: Save)?
+    /// 본체에 더는 없는 것이면 nil 을 받는다.
+    typealias Save = @Sendable (JSON?) -> Void
 
     /// 먼저 바꿔 보인 것 하나. 본체가 받았으면, 받은 뒤에 물은 답(`until` 번째)이 올 때 걷는다.
     /// 그 전에 물어서 뒤늦게 온 답은 아직 옛것이라, 걷으면 지운 것이 되살아났다 사라진다.
@@ -41,13 +45,24 @@ import PlopData
     }
 
     /// `cache` 를 주면 마지막으로 본 것을 먼저 보이고, 새것이 올 때마다 남긴다.
-    init(_ wire: Wire, _ query: Query<Value>, cache: Cache? = nil, arrive: @escaping (Value) -> Void = { _ in }) {
+    /// 첫 장면에 볼 것이 아니면 `save` 로 따로 남기고 `recall` 로 꺼내 온다.
+    init(_ wire: Wire, _ query: Query<Value>, cache: Cache? = nil, arrive: @escaping (Value) -> Void = { _ in }, save: Save? = nil) {
         self.wire = wire
         self.query = query
         self.arrive = arrive
-        kept = cache.map { (query.call, $0) }
-        truth = cache?.shelf(query.call.path).flatMap(query.read)
+        let path = query.call.path
+        let first = cache.map { cache in { @Sendable json in cache.save(shelf: path, json) } as Save }
+        kept = (save ?? first).map { (query.call, $0) }
+        truth = cache?.shelf(path).flatMap(query.read)
         value = truth
+    }
+
+    /// 본체를 기다리는 동안 볼 옛 모습. 답이 먼저 왔으면 버린다.
+    func recall(_ old: Value) {
+        guard truth == nil else { return }
+        isRecalled = true
+        truth = old
+        draw()
     }
 
     /// 보이는 동안 붙어 있는다. 화면이 사라지면 저절로 끝난다.
@@ -106,20 +121,22 @@ import PlopData
             (isWanted, isStale) = (false, false)
             asks += 1
             let (asked, turn) = (query.call, asks)
+            let save = kept.flatMap { $0.call == asked ? $0.save : nil }
             var keep: (@Sendable (JSON) -> Void)?
-            if let kept, kept.call == asked { keep = { [cache = kept.cache] in cache.save(shelf: asked.path, $0) } }
+            if let save { keep = { save($0) } }
             do throws(Fault) {
                 let new = try await wire.ask(query, keep: keep)
                 // 묻는 사이 또 달라졌으면 이 답은 옛것이다. 아직 보이는 것이 없을 때만 먼저 보인다
-                if asked == query.call, !isWanted || truth == nil {
+                if asked == query.call, !isWanted || truth == nil || isRecalled {
                     covers.removeAll { $0.until.map { $0 <= turn } ?? false }
                     put(new)
                 }
             } catch {
                 isStale = true
+                if case .refused(status: 404, say: _) = error { save?(nil) }
                 // 그 사이 다른 것을 물었으면 그것은 해 본다
                 guard asked == query.call else { continue }
-                if truth == nil { fault = error }
+                if truth == nil || isRecalled { fault = error }
                 isWanted = false
             }
         }
@@ -129,9 +146,11 @@ import PlopData
 
     /// 본체가 준 새것.
     func put(_ new: Value) {
+        let wasOld = isRecalled
+        if wasOld { isRecalled = false }
         truth = new
         if fault != nil { fault = nil }
-        draw()
+        draw(anew: wasOld)
     }
 
     // MARK: 먼저 보이기
@@ -156,10 +175,11 @@ import PlopData
         }
     }
 
-    private func draw() {
+    /// `anew` 면 옛 모습과 똑같아도 다시 알린다. 옛 모습에서는 도는 일로 치지 않던 것이 이제 정말 도는 일이다.
+    private func draw(anew: Bool = false) {
         guard var new = truth else { return }
         for cover in covers { cover.edit(&new) }
-        guard new != value else { return }
+        guard anew || new != value else { return }
         value = new
         arrive(new)
     }
@@ -183,9 +203,10 @@ final class Nudges {
     /// 선반을 만들어 이어 둔다. `keys` 는 이 선반이 귀를 기울이는 본체의 칸.
     /// `keeps` 면 디스크에도 남겨 다음에 켤 때 첫 장면에 보인다.
     func shelf<T>(
-        _ wire: Wire, _ query: Query<T>, on keys: Set<String>, keeps: Bool = false, arrive: @escaping (T) -> Void = { _ in }
+        _ wire: Wire, _ query: Query<T>, on keys: Set<String>, keeps: Bool = false, arrive: @escaping (T) -> Void = { _ in },
+        save: Shelf<T>.Save? = nil
     ) -> Shelf<T> {
-        let shelf = Shelf(wire, query, cache: keeps ? cache : nil, arrive: arrive)
+        let shelf = Shelf(wire, query, cache: keeps ? cache : nil, arrive: arrive, save: save)
         entries.removeAll { $0.shelf == nil }
         entries.append(Entry(shelf: shelf, call: query.call, keys: keys, touch: { [weak shelf] in shelf?.touch() }))
         return shelf

@@ -55,8 +55,8 @@ private struct Talk: View {
         }
         .overlay(alignment: .topTrailing) { ThreadPages(page: $page, chat: chat, plop: plop) }
         .task { await chat.watch() }
-        // 아직 못 가져왔을 때도 세면 한 번 열 때 두 번 알린다
-        .onChange(of: chat.items.last?.id, initial: true) { _, last in if last != nil { plop.seen(thread: chat.id) } }
+        // 아직 못 가져왔을 때도 세면 한 번 열 때 두 번 알린다. 남겨 둔 옛 모습은 새 결과를 본 것이 아니다
+        .onChange(of: chat.isRecalled ? nil : chat.items.last?.id, initial: true) { _, last in if last != nil { plop.seen(thread: chat.id) } }
         .onChange(of: chat.items.isEmpty, initial: true) { find() }
         .onChange(of: at) {
             isThere = false

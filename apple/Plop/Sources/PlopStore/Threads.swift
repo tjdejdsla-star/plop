@@ -17,6 +17,7 @@ import PlopData
 
     @ObservationIgnored private let wire: Wire
     @ObservationIgnored private let nudges: Nudges
+    @ObservationIgnored let keep: Keep
     @ObservationIgnored private var open: [Int: Weak] = [:]
     @ObservationIgnored private var world = World()
     @ObservationIgnored private var sending: [Sending] = []
@@ -26,9 +27,10 @@ import PlopData
     /// 선반이 만들어질 때는 아직 `self` 가 없어서 사이에 둔다.
     private final class Desk { weak var threads: Threads? }
 
-    init(_ wire: Wire, _ nudges: Nudges) {
+    init(_ wire: Wire, _ nudges: Nudges, _ keep: Keep) {
         self.wire = wire
         self.nudges = nudges
+        self.keep = keep
         let desk = desk
         bench = nudges.shelf(wire, API.bench, on: ["bench", "inbox"], keeps: true) { desk.threads?.arrive($0) }
         archived = nudges.shelf(wire, API.threads(archived: true, limit: 200), on: [])
@@ -68,7 +70,7 @@ import PlopData
         if let chat = open[id]?.chat { return chat }
         let known = (world.pending + world.running).first { $0.id == id }
         let row = bench.value?.first { $0.id == id }
-        let chat = OpenChat(id, known: known, row: row, wire: wire, nudges: nudges)
+        let chat = OpenChat(id, known: known, row: row, wire: wire, nudges: nudges, keep: keep)
         chat.take(world, before: world, sending: sending)
         open[id] = Weak(chat: chat)
         return chat
@@ -118,7 +120,7 @@ import PlopData
 
     private final class Hook { weak var chat: OpenChat? }
 
-    init(_ id: Int, known: Chat?, row: Bench?, wire: Wire, nudges: Nudges) {
+    init(_ id: Int, known: Chat?, row: Bench?, wire: Wire, nudges: Nudges, keep: Keep) {
         self.id = id
         self.wire = wire
         chat = known
@@ -126,15 +128,21 @@ import PlopData
         kept = row?.draft ?? ""
         rev = row?.rev ?? 0
         let hook = Hook()
-        detail = nudges.shelf(wire, API.thread(id), on: []) { hook.chat?.arrive($0) }
+        let query = API.thread(id)
+        detail = nudges.shelf(wire, query, on: [], arrive: { hook.chat?.arrive($0) }, save: { keep.save(id, $0) })
         hook.chat = self
+        Task { [detail] in
+            if let old = await keep.recall(id, query.read) { detail.recall(old) }
+        }
     }
 
     public var isLoading: Bool { detail.isLoading }
     public var fault: Fault? { detail.fault }
+    /// 지금 보이는 것은 기기에 남겨 둔 마지막 모습이다.
+    public var isRecalled: Bool { detail.isRecalled }
     /// 지웠거나 없는 스레드. 다시 물어도 같은 답이 온다.
     public var isGone: Bool {
-        if case .refused(status: 404, _) = fault { items.isEmpty } else { false }
+        if case .refused(status: 404, _) = fault { items.isEmpty || isRecalled } else { false }
     }
 
     /// 보이는 동안 붙어 있는다.
@@ -172,9 +180,10 @@ import PlopData
             new.append(streams.isEmpty ? item : flow(item))
         }
         if items != new { items = new }
-        let job = Self.going(new)
+        // 옛 모습에서 돌던 일은 지금도 도는지 모른다. 멈추기를 보이지 않는다
+        let job = isRecalled ? nil : Self.going(new)
         if going != job { going = job }
-        let writes = new.last?.said.map { !$0.isMine && !$0.isDone } ?? false
+        let writes = !isRecalled && new.last?.said.map { !$0.isMine && !$0.isDone } ?? false
         if isAnswering != writes { isAnswering = writes }
     }
 

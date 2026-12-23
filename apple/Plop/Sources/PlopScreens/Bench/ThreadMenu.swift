@@ -33,9 +33,11 @@ struct ThreadMenu {
     let plop: Plop
     let hand: Hand
     let apart: Go?
+    /// 여러 개를 함께 고를 수 있는 목록이면 참. 프로젝트 카드에는 셋뿐이라 없다.
+    var picks = true
 
     var groups: [[MenuItem]] {
-        [look, change, [MenuItem(say("여러 개 고르기"), .check) { hand.picked = [row.id] }], away]
+        [look, change] + (picks ? [[MenuItem(say("여러 개 고르기"), .check) { hand.picked = [row.id] }]] : []) + [away]
     }
 
     private var look: [MenuItem] {
