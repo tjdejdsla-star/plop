@@ -7,7 +7,7 @@
   const DOES = ['data-do', 'data-s3', 'data-act', 'data-account', 'data-a', 'data-s'], WHICH = ['data-v', 'data-k', 'data-value', 'data-tab', 'data-page', 'data-level', 'data-view', 'data-key'];
   // 하는 일을 적어 두지 않은 줄. 글이 줄마다 달라서 종류의 이름으로 적는다
   const ROWS = {
-    '.th-proc-hd': '과정 펼치기', '.th-allow-hd': '허용한 것 펼치기', '.th-sl-btn': '단계 펼치기', '.th-sl-row': '단계의 일 열기', '.th-flow': '하는 중인 일 열기', '.th-more': '결과 화면 열기', 'button.md-frow': '결과 파일 열기', '.th-ph>button': '과정의 걸음 펼치기', '.sh-st.tog, .sh-st.tog *': '일의 단계 펼치기', 
+    '.th-proc-hd': '과정 펼치기', '.th-proc-tg:not(.up)': '과정 보기', '.th-allow-hd': '허용한 것 펼치기', '.th-sl-btn': '단계 펼치기', '.th-sl-row': '단계의 일 열기', '.th-flow': '하는 중인 일 열기', '.th-more': '결과 화면 열기', 'button.md-frow': '결과 파일 열기', '.th-ph>button': '과정의 걸음 펼치기', '.sh-st.tog, .sh-st.tog *': '일의 단계 펼치기', 
     '.picked .inspect': '첨부 확인', '.attachment-review [aria-label*="번째 첨부, "]': '첨부 고르기', '.picked .remove-picked, .attachment-review [aria-label$=" 빼기"], .at [aria-label$=" 빼기"]': '첨부 빼기', '[aria-label^="작업 폴더, "]': '작업 폴더 고르기', '[aria-label$=" · 답장"], [data-in^="inbox:"]': '답장 칸',
     '#pmBox .s3x .s3r': '권한 기록의 줄', '#pmBox [aria-label$=" 지우기"]': '허용한 것 지우기', '[data-instruction]': '스레드마다 적는 요청',
   };

@@ -142,6 +142,16 @@ async function words(t, lines) {
   });
 }
 
+/// 빨간 문서가 그려졌나. 드물게 안 그려지는 까닭을 가리게, 다시 불러오면 되는지도 적는다.
+async function painted(t) {
+  const drawn = async () => (await red(t, '#output')) > 0.05;
+  await t.until(drawn, '문서가 그려지지 않아요', 20).catch(async e => {
+    await t.press(BAR + does('reload-panel'));
+    const again = await t.until(drawn, '다시 불러와도 같음', 10).then(() => '다시 불러오면 그려짐', x => x.message);
+    throw Error(`${e.message} (${again})`);
+  });
+}
+
 /// 그 자리의 찍은 그림에서 새빨간 점이 차지하는 몫.
 async function red(t, where) {
   const picture = (await t.page.screenshot({ clip: await t.find(where).boundingBox() })).toString('base64');
@@ -172,7 +182,7 @@ async function media(t, lines) {
     await open(t, lines['계약 문서 만들기']);
     await t.sees('#output iframe.pdf');
     // 리눅스의 창 없는 Chromium 에는 PDF 보기가 없어 진짜 창에서만 본다. 그 문서는 온통 빨갛다
-    if (WIN) await t.until(async () => (await red(t, '#output')) > 0.05, '문서가 그려지지 않아요', 20);
+    if (WIN) await painted(t);
   });
   for (const [name, tag] of [['안내 방송 녹음하기', 'audio'], ['짧은 영상 만들기', 'video']]) {
     await t.check(`${tag === 'audio' ? '소리' : '영상'}: 재생하는 칸이 나오고 파일을 읽음`, async () => {
