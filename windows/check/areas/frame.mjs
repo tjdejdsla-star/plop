@@ -48,6 +48,11 @@ async function rail(t) {
     await t.same(() => t.page.inputValue('#entry'), '바로 씀', '칸에 들어가 있지 않아요');
     await t.write('#entry', '');
   });
+  await t.check('위 줄의 plop: 어디서든 누르면 홈으로 옴', async () => {
+    await t.press(rail1('memo'));
+    await t.press('#bar ' + does('home'));
+    await t.same(has(t, 'is-home'), true, '홈이 열리지 않아요');
+  });
   await t.check('왼쪽 메뉴 › 설정: 설정이 열리고, 닫으면 있던 곳에 돌아옴', async () => {
     await t.press(rail1('preferences'));
     await t.sees('#wdS');
@@ -175,6 +180,14 @@ async function panels(t) {
     await t.press('.panels ' + does(name));
     await t.same(has(t, cls), was, '다시 눌러도 돌아오지 않아요');
   };
+  await t.check('프로젝트 목록의 새 스레드: 보던 프로젝트에 새로 맡기는 창이 열림', async () => {
+    await t.press(rail1('main'));
+    await t.press('#projects .new-thread');
+    await t.same(() => t.text('#dialog-title'), '새 스레드', '새로 맡기는 창이 열리지 않아요');
+    await t.keys('Escape');
+    await t.gone('.sheet');
+    await t.press(rail1('home'));
+  });
   await t.check('위 줄 › 프로젝트 목록 접기: 접히고 다시 펴짐', async () => {
     await t.press(rail1('main'));
     await t.press('#crumb ' + does('project-menu'));

@@ -295,6 +295,10 @@ pub fn release() -> (u32, u32) {
     (n.next().unwrap_or(0), n.next().unwrap_or(0))
 }
 
+pub fn script_policy() -> bool {
+    false
+}
+
 pub fn version() -> String {
     let (v, build) = (words(c"kern.osproductversion"), words(c"kern.osversion"));
     format!("macOS {} ({})", v.unwrap_or_default(), build.unwrap_or_default())

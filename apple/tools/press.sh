@@ -5,7 +5,7 @@
 #   tools/press.sh trap                     도구가 믿을 만한지: 일부러 망가뜨린 단추들을 모두 잡아내는지
 #   tools/press.sh trap-phone
 # 결과: apple/build/press/<mac|phone>/<화면>.md, 이상한 것만 모은 나쁨.md
-# 바꿀 수 있는 것: NOBUILD=1(짓지 않기)  ONLY=글,글(이름에 그 글이 든 것만. 앞의 표에서 그 줄만 바뀐다)  SKIP=글,글(그 글이 든 것은 빼고)  MORE=1(앞의 표에 이어서. 끊긴 화면을 마저 누른다)  ALL=1(똑같이 생긴 줄도 모두)  FRAME=1(왼쪽 메뉴와 아래 탭도)
+# 바꿀 수 있는 것: NOBUILD=1(짓지 않기)  ONLY=글,글(이름에 그 글이 든 것만. 앞의 표에서 그 줄만 바뀐다. "더 보기 › 고정"처럼 길로 적으면 거기까지 열고 그것만)  SKIP=글,글(그 글이 든 것은 빼고)  MORE=1(앞의 표에 이어서. 끊긴 화면을 마저 누른다)  ALL=1(똑같이 생긴 줄도 모두)  FRAME=1(왼쪽 메뉴와 아래 탭도)
 #   ROUNDS=3  WORKERS=3(Mac 에서 함께 누르는 앱의 수)  LOOK=dark  SIMS=2(시뮬레이터 두 자리)  WORDS=en  SIZE=900x700  TEXT=accessibility1  WORLD="--many"(연습용 plop 의 인자)
 # PLOP_DEMO 에 연습용 plop 의 자리를 준다. 화면의 주소는 PlopScreens 의 Place 다.
 #

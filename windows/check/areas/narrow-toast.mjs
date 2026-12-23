@@ -42,10 +42,34 @@ export async function run(t) {
     await t.sees(/iPhone|아이폰/);
     await t.keys('Escape');
   });
+  await t.check('연결이 끊긴 사이 여럿이 끝나면: 몇 개인지 알리고, 보기를 누르면 끝난 일이 보임', async () => {
+    t.acts([{ when: /화분/, plan: { title: '화분 이름 짓기' }, do: [{ end: '요약: 초록이가 좋아요.\n파일: 없음' }] }, { when: /책상/, plan: { title: '책상 정리 순서' }, do: [{ end: '요약: 서랍부터 비워요.\n파일: 없음' }] }]);
+    await goTab(t, 'plop');
+    await t.page.context().setOffline(true);
+    try {
+      await t.give('화분 이름 지어 줘');
+      await t.give('책상 정리 순서 써 줘');
+      await t.press('#offp [data-off=retry]');
+      await t.press('#offp [data-off=why]');
+      await t.sees('#off-info[open]');
+      await t.keys('Escape');
+      await t.gone('#off-info[open]');
+    } finally {
+      await t.page.context().setOffline(false);
+    }
+    await press(t, '보기');
+    await t.sees(/화분 이름 짓기/);
+  }, { seconds: 60, fine: /ERR_INTERNET_DISCONNECTED|Failed to fetch/ });
   await t.check('결과 보기: 끝났다는 알림에서 누르면 그 결과가 열림', async () => {
     t.acts([BREAD]);
     await ask(t, '빵집 찾아 줘');
     await press(t, '결과 보기', 40);
     await t.sees(/가까운 빵집은 둘이에요/);
+    const said = t.find('#shB .sh-said').first();
+    if (await said.count()) await t.press('#shB >> text=AI 가 남긴 말 보기').catch(() => {});
+    await t.press('#shB >> text=접기');
+    await t.press('#shB >> text=AI 바꿔 다시 하기');
+    await t.sees('#shF >> text=이 설정으로 다시 하기');
+    await t.press('#shF >> text=닫기');
   }, { seconds: 90 });
 }

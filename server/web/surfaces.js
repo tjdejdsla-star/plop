@@ -134,7 +134,7 @@ async function pickCompactFolder(trigger,key){
  composer.classList.add('tools-open');
  try{
   const folder=await plopFolders.pick(context,slot.folder,composer);
-  if(!composer.isConnected||folder===undefined||slot.sending||slot.resolving)return;
+  if(folder===undefined||slot.sending||slot.resolving)return;   // 고르는 사이 화면이 다시 그려졌어도 고른 것은 남긴다
   if(!home&&mediaDrafts.has(key)&&mediaDrafts.get(key)!==slot)return;
   slot.folder=folder;
   if(!home){
@@ -233,7 +233,12 @@ function showMedia(trigger,key) {
     if(e.target===dlg){const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismiss();}
   };
   function position(){
-    if(!trigger.isConnected) return close();
+    if(!trigger.isConnected){   // The pane was drawn again. Stay open beside the button that replaced this one.
+      const next=$('#mn .pane:not([data-gone]) .add-media[data-v="'+CSS.escape(key)+'"]');
+      if(!next) return close();
+      trigger=next; trigger.setAttribute('aria-expanded','true');
+      observer?.disconnect(); observer?.observe(trigger.closest('.comp'));
+    }
     const r=trigger.getBoundingClientRect(),v=window.visualViewport;
     const x=v?.offsetLeft||0,y=v?.offsetTop||0,w=v?.width||innerWidth,h=v?.height||innerHeight;
     dlg.style.maxWidth=Math.max(1,w-24)+'px';

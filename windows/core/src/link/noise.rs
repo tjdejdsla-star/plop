@@ -215,6 +215,49 @@ impl Hello {
     }
 }
 
+/// 거는 쪽의 악수. 다른 컴퓨터의 plop 에 붙을 때는 이 컴퓨터가 폰의 자리에 선다.
+pub struct Caller {
+    me: StaticSecret,
+    once: StaticSecret,
+    home: PublicKey,
+    mix: Mix,
+}
+
+impl Caller {
+    pub fn new(me: Raw, home: Raw) -> Caller {
+        Caller::with(me, random(), home)
+    }
+
+    fn with(me: Raw, once: Raw, home: Raw) -> Caller {
+        let home = PublicKey::from(home);
+        Caller { me: StaticSecret::from(me), once: StaticSecret::from(once), home, mix: Mix::new(&home) }
+    }
+
+    pub fn hello(&mut self, say: &[u8]) -> Result<Vec<u8>, Broken> {
+        let mut out = PublicKey::from(&self.once).as_bytes().to_vec();
+        self.mix.hash(&out); // e
+        self.mix.key(&self.once, &self.home)?; // es
+        out.extend(self.mix.seal(PublicKey::from(&self.me).as_bytes())?); // s
+        self.mix.key(&self.me, &self.home)?; // ss
+        out.extend(self.mix.seal(say)?);
+        Ok(out)
+    }
+
+    /// (받는 쪽이 한 말, 보내는 잠금, 받는 잠금)
+    pub fn join(mut self, msg: &[u8]) -> Result<(Vec<u8>, Lock, Lock), Broken> {
+        if !(32 + TAG..=MAX).contains(&msg.len()) {
+            return Err(Broken("bad handshake length"));
+        }
+        let theirs = public(&msg[..32])?;
+        self.mix.hash(&msg[..32]); // e
+        self.mix.key(&self.once, &theirs)?; // ee
+        self.mix.key(&self.me, &theirs)?; // se
+        let said = self.mix.open(&msg[32..])?;
+        let (tx, rx) = self.mix.split();
+        Ok((said, tx, rx))
+    }
+}
+
 // ---------------------------------------------------------------- 알림 봉투
 /// 알림 하나를 그 폰만 열 수 있게 잠근다. 중계와 Apple 은 안을 못 본다.
 pub fn seal_note(key: &Raw, plain: &[u8]) -> Result<String, Broken> {
@@ -228,37 +271,20 @@ pub mod phone {
     //! 시험용 폰 쪽 악수.
     use super::*;
 
-    pub struct Phone {
-        me: StaticSecret,
-        once: StaticSecret,
-        mix: Mix,
-    }
+    pub struct Phone(Caller);
 
     impl Phone {
         pub fn new(me: Raw, once: Raw, home: Raw) -> Phone {
-            Phone { me: StaticSecret::from(me), once: StaticSecret::from(once), mix: Mix::new(&PublicKey::from(home)) }
+            Phone(Caller::with(me, once, home))
         }
 
-        pub fn hello(&mut self, home: Raw, say: &[u8]) -> Vec<u8> {
-            let home = PublicKey::from(home);
-            let mut out = PublicKey::from(&self.once).as_bytes().to_vec();
-            self.mix.hash(&out);
-            self.mix.key(&self.once, &home).unwrap();
-            out.extend(self.mix.seal(PublicKey::from(&self.me).as_bytes()).unwrap());
-            self.mix.key(&self.me, &home).unwrap();
-            out.extend(self.mix.seal(say).unwrap());
-            out
+        pub fn hello(&mut self, _: Raw, say: &[u8]) -> Vec<u8> {
+            self.0.hello(say).unwrap()
         }
 
         /// (PC 가 한 말, 보내는 잠금, 받는 잠금)
-        pub fn join(mut self, msg: &[u8]) -> (Vec<u8>, Lock, Lock) {
-            let theirs = public(&msg[..32]).unwrap();
-            self.mix.hash(&msg[..32]);
-            self.mix.key(&self.once, &theirs).unwrap();
-            self.mix.key(&self.me, &theirs).unwrap();
-            let said = self.mix.open(&msg[32..]).unwrap();
-            let (tx, rx) = self.mix.split();
-            (said, tx, rx)
+        pub fn join(self, msg: &[u8]) -> (Vec<u8>, Lock, Lock) {
+            self.0.join(msg).unwrap()
         }
     }
 

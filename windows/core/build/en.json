@@ -960,5 +960,21 @@
   "실패한 검사 고치기": "Fix the failed check",
   "실패한 검사가 없어요.": "No check has failed.",
   "이 프로젝트의 일은 {1} 먼저 맡기로 해 두셨어요.": "You set {1} to go first on this project’s work.",
-  "engine 은 연결해 둔 AI 의 이름이에요. 비우면 plop 이 골라요.": "engine is the name of a connected AI. Leave it empty and plop chooses."
+  "engine 은 연결해 둔 AI 의 이름이에요. 비우면 plop 이 골라요.": "engine is the name of a connected AI. Leave it empty and plop chooses.",
+  "그 컴퓨터의 연결 목록에서 지워졌어요": "This computer was removed from that computer’s device list",
+  "그 컴퓨터가 받지 않았어요": "That computer didn’t accept",
+  "{1}: {2}. 맡기지 않았어요.": "{1}: {2}. Nothing was handed over.",
+  "{1}에서 답이 오지 않았어요. 맡겨졌는지 그 컴퓨터에서 확인해 주세요.": "{1} didn’t answer. Check on that computer whether it got the task.",
+  "컴퓨터는 {1}대까지 붙일 수 있어요.": "You can join up to {1} computers.",
+  "연결 화면의 QR 글(plop://pair#…)이 아니에요.": "This isn’t the QR text from a connection screen (plop://pair#…).",
+  "QR 글이 모자라요. 처음부터 끝까지 복사해 주세요.": "The QR text is incomplete. Copy all of it.",
+  "컴퓨터를 붙이고 떼는 것은 plop 화면에서 직접 해 주세요.": "Join or remove computers yourself in plop.",
+  "이 컴퓨터의 QR 이에요. 붙일 컴퓨터의 연결 화면에서 복사해 주세요.": "This is this computer’s own QR. Copy the one from the computer you want to join.",
+  "연결 열쇠를 적어 두지 못했어요: {1}": "Couldn’t save the connection key: {1}",
+  "그 컴퓨터에 닿지 않아요. 켜져 있는지, 두 컴퓨터가 인터넷에 이어져 있는지 봐 주세요.": "Can’t reach that computer. Check that it’s on and that both computers are online.",
+  "그 컴퓨터에 이어 둔 기기가 너무 많아요. 안 쓰는 것을 먼저 끊어 주세요.": "That computer has too many devices. Remove one you don’t use first.",
+  "그 컴퓨터가 받지 않았어요. QR 은 10분 안에 한 번만 쓸 수 있어요. 새로 띄워 주세요.": "That computer didn’t accept. A QR works once, within 10 minutes. Show a new one.",
+  "그런 컴퓨터는 붙여 두지 않았어요.": "No such computer is joined.",
+  "그 컴퓨터의 열쇠를 읽지 못했어요. 떼었다가 다시 붙여 주세요.": "Couldn’t read that computer’s key. Remove it and join it again.",
+  "이 컴퓨터의 스레드·결과·폴더에 딸린 말은 다른 컴퓨터에 맡길 수 없어요. 새로 맡겨 주세요.": "This belongs to a thread, result or folder on this computer, so another computer can’t take it. Start a new one."
 }

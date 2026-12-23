@@ -85,8 +85,8 @@ def body(call):
 class Board:
     """일꾼들이 함께 보는 할 일과 한 일."""
 
-    def __init__(self, skip=(), past=()):
-        self.skip, self.past = skip, past  # past: 앞에서 눌러 세 번 다 된 것
+    def __init__(self, skip=(), past=(), only=()):
+        self.skip, self.past, self.only = skip, past, only  # past: 앞에서 눌러 세 번 다 된 것
         self.todo, self.rows, self.known, self.busy = [], [], set(), 0
         self.aside = set()  # 어느 단추의 탓도 아닌 것
         self.quiet = []  # 끌어다 놓아도 아무 일이 없던 자리. 받는 자리가 아닐 수도 있다
@@ -95,10 +95,23 @@ class Board:
     def add(self, targets):
         with self.gate:
             for target in targets:
-                if target.mark not in self.known and not any(s in target.title for s in self.skip):
+                if target.mark not in self.known and self.wants(target) and not any(s in target.title for s in self.skip):
                     self.known.add(target.mark)
                     self.todo.append(target)
             self.gate.notify_all()
+
+    def wants(self, target):
+        """누를 것이면 "누르기", 누를 것으로 가는 길이면 "지나가기", 아니면 빈 글. 고른 것이 "더 보기 › 고정" 이면 더 보기는 길이다."""
+        names, best = [t.name for t in (*target.path, target)], ""
+        for asked in self.only:
+            steps = [s.strip() for s in asked.split("›")]
+            if len(steps) == 1 and asked in target.title:
+                return "누르기"
+            if len(steps) > 1 and all(s in n for s, n in zip(steps, names)):
+                if len(names) >= len(steps):
+                    return "누르기"
+                best = "지나가기"
+        return best if self.only else "누르기"
 
     def take(self):
         with self.gate:
@@ -230,6 +243,8 @@ class Worker:
             if seen[group] <= 2:
                 out.append(Target(node, how, place_in(node, views), more={"probe": True}))
 
+        spots = [n["f"] for n in look["nodes"] if is_target(n) and n["f"][3] < 200]
+        is_inside = lambda node: any(x <= middle(node)[0] <= x + w and y <= middle(node)[1] <= y + h for x, y, w, h in spots)
         for node in look["nodes"]:
             if not node["y"] or not keep(node) or not name(node) or node["r"] in TYPED or node["f"][3] > 600:
                 continue
@@ -238,7 +253,7 @@ class Worker:
                 if is_target(node) and node["f"][2] >= 180:
                     add(node, "hover")
                 continue
-            if (is_target(node) and is_wide) or (node["r"] == "AXStaticText" and (len(name(node)) >= 12 or self.place == "trap")):
+            if (is_target(node) and is_wide) or (node["r"] == "AXStaticText" and (len(name(node)) >= 12 or self.place == "trap") and not is_inside(node)):
                 add(node, "hold")
             if node["r"] == "AXImage" and is_wide or self.place == "trap" and "두 번" in name(node):
                 add(node, "double")
@@ -294,14 +309,24 @@ class Worker:
             return as_node(target)
         if target.how == "pick":
             return next((m for m in menu_lines(look.get("menu", [])) if m["l"] == target.name), None)
+        here = target.find(look)
+        if here and max(abs(p - q) for p, q in zip(middle(here), middle({"f": target.box}))) < 3:
+            return here  # 처음부터 보이는 것. 굴릴 것이 없다
         if target.scroll:
             seat = target.scroll
-            now = self.body.ask("scroll", z=seat["z"], y=seat["y"] - seat["tall"] / 2, x=max(0, seat["x"] - seat["wide"] / 2))
-            look = self.calm(80, 1200)
-            area = next(iter(areas(look)[seat["z"]:]), None)
-            if area and "y" in now:
-                near = area["f"][0] + seat["x"] - now["x"], area["f"][1] + seat["y"] - now["y"]
-                return target.find(look, near)
+            down = seat["y"]
+            for _ in range(3):
+                now = self.body.ask("scroll", z=seat["z"], y=down - seat["tall"] / 2, x=max(0, seat["x"] - seat["wide"] / 2))
+                look = self.calm(80, 1200)
+                area = next(iter(areas(look)[seat["z"]:]), None)
+                if not area or "y" not in now:
+                    break
+                near = area["f"][0] + seat["x"] - now["x"], area["f"][1] + down - now["y"]
+                node = target.find(look, near, hidden=True)
+                if not node or node["y"]:
+                    return node
+                # 긴 목록은 굴리고 나서야 줄의 높이를 안다. 그만큼 어긋난 것을 다시 맞춘다
+                down = now["y"] + middle(node)[1] - area["f"][1]
         return target.find(look)
 
     def act(self, target, node, look, part=0.5):
@@ -413,7 +438,7 @@ class Worker:
             if target.how == "carry":
                 self.board.quiet.append(target.title)
             return None
-        if any((r["kind"], r["title"]) == (target.kind, target.title) for r in self.board.past):
+        if self.board.wants(target) == "지나가기" or any((r["kind"], r["title"]) == (target.kind, target.title) for r in self.board.past):
             self.board.add(self.children(target, self.once(target)))
             return None
         tries = [self.once(target, spots[i % 3]) for i in range(rounds)]
@@ -456,7 +481,7 @@ class Worker:
                 bad.append(self.why_nothing(target))
         elif not all(works):
             bad.append(self.why_sometimes(target, whole))
-        elif len({t.print() for t in whole}) > 1:
+        elif len({t.print() for t in whole}) > 1 and not self.is_one_place(whole):
             bad.append("누를 때마다 다른 일이 일어남")
         for call in {f"{c.method} {road(c.path)} {c.status}": c for t in whole for c in t.refused}.values():
             said = f"`{call.method} {short(road(call.path), 60)}` {call.status}"
@@ -475,6 +500,12 @@ class Worker:
         if not target.name:
             bad.append("이름이 없음(화면 읽기가 읽지 못함)")
         return bad
+
+    @staticmethod
+    def is_one_place(tries):
+        """부탁한 것이 같고 다다른 모습도 거의 같은가. 긴 목록은 때마다 몇 줄씩 더 그리거나 덜 그린다."""
+        sent = [sorted(f"{c.method} {plain(road(c.path))}" for c in t.calls if c.method != "GET" and not c.path.endswith("/seen")) for t in tries]
+        return all(s == sent[0] for s in sent) and all(alike(tries[0].look, t.look) > 0.85 for t in tries[1:])
 
     def why_nothing(self, target):
         if self.body.kind == "mac" and target.how == "tap" and self.once(target, push=True).works:

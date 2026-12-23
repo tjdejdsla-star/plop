@@ -168,6 +168,8 @@ async function ofThread(t, id, other) {
     await choose(t, leaf('거실 커튼'), '다른 프로젝트로');
     await t.press(row(t, '그 밖의 일'));
     await t.until(async () => !await where(), '프로젝트에서 빠지지 않아요');
+    await t.press('.sb-undo button');
+    await t.until(async () => await where() === TRIP, '되돌리기를 눌렀는데 옮긴 채로 있어요');
     await choose(t, leaf('거실 커튼'), '다른 프로젝트로');
     await t.press(row(t, HOME));
     await t.until(async () => await where() === HOME, '되돌아오지 않아요');

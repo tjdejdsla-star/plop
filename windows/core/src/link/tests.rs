@@ -225,3 +225,50 @@ async fn a_note_is_sealed_for_the_phone_and_a_dead_number_is_dropped() {
         assert_eq!((n, d.link.listening().len()), (sent, left));
     }
 }
+
+/// 진짜 웹소켓으로 이 컴퓨터 안의 다른 plop 에 붙는다: 붙이기, 함께 보기, 그쪽에 맡기기, 그쪽에서 끊기.
+#[tokio::test(flavor = "multi_thread")]
+async fn another_computer_is_joined_seen_and_given_work() {
+    let mut far = desk();
+    far.link = Arc::new(Link::new(crate::temp::folder("link-far"))); // 자료 폴더가 하나뿐인 시험에서도 열쇠는 서로 다르게
+    let door = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = door.local_addr().unwrap();
+    far.link.kept();
+    tokio::spawn(lan::stand(far.app.clone(), far.link.clone(), door));
+    crate::threads::open(&far.app.store, None, "그쪽의 일");
+    let word = far.ticket();
+    let home = far.link.home();
+    let qr = format!("plop://pair#v=1&k={}&r={}&t={word}&u=http://127.0.0.1:9&n=x&l={at}", noise::b64(&home.public), home.room);
+
+    let app = App::with(tokio::runtime::Handle::current(), crate::store::memory_store()); // 두 컴퓨터가 한 자료를 쓰지 않게
+    let ask = |m: &'static str, p: String, body: Value| {
+        let app = app.clone();
+        async move { tokio::task::spawn_blocking(move || crate::http::test_call(&app, m, &p, body)).await.unwrap() }
+    };
+    let (code, v) = ask("POST", "/peers".into(), json!({"qr": qr})).await;
+    let peer = v["peer"].clone();
+    assert_eq!((code, &peer["online"], &peer["via"], &peer["computer"]["os"]), (200, &json!(true), &json!("lan"), &json!(crate::peers::os())), "{v}");
+    let name = st(&peer["name"]).to_string();
+    assert_eq!(ask("GET", "/state".into(), json!({})).await.1["macs"][0]["name"], name.as_str());
+    let (code, _) = ask("POST", "/peers".into(), json!({"qr": qr})).await;
+    assert_eq!(code, 200, "이미 아는 기기는 표 없이도 받는다");
+    assert_eq!(ask("GET", "/peers".into(), json!({})).await.1["peers"].as_array().unwrap().len(), 1);
+
+    let count = |a: &A| a.store.q("SELECT id FROM entries", []).len() + a.store.q("SELECT id FROM mine", []).len() + a.store.q("SELECT id FROM talk", []).len();
+    let before = count(&far.app);
+    let (code, v) = ask("POST", "/capture".into(), json!({"text": "할 일: 화분에 물 주기", "mode": "task", "mac": name})).await;
+    assert_eq!((code, &v["mac"]), (200, &json!(name)), "{v}");
+    assert_eq!((count(&far.app) > before, count(&app)), (true, 0), "그쪽에만 적힌다");
+    assert_eq!(ask("POST", "/capture".into(), json!({"text": "아무 말", "mac": "없는 컴퓨터"})).await.0, 404);
+    let (code, _) = ask("POST", "/capture".into(), json!({"text": "이어서", "mac": name, "thread": 1})).await;
+    assert_eq!(code, 409, "스레드 번호는 컴퓨터마다 다르다");
+
+    // 그쪽의 기기 목록에서 끊으면 더 받지 않는다
+    let id = far.link.kept().devices.lock().list[0].id.clone();
+    far.link.kept().devices.lock().remove(&id);
+    let (code, v) = ask("POST", "/capture".into(), json!({"text": "아무 말", "mac": name})).await;
+    assert!(code == 502 && st(&v["error"]).contains("지워졌어요"), "{v}");
+    let path = format!("/peers/{}/forget", url_part(&name));
+    assert_eq!(ask("POST", path.clone(), json!({})).await.1["peers"], json!([]));
+    assert_eq!(ask("POST", path, json!({})).await.0, 404);
+}

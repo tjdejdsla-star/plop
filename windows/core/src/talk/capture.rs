@@ -2,7 +2,7 @@
 use super::{attach, once, preset, Line};
 use crate::http::Peer;
 use crate::prelude::*;
-use crate::{agents, engines, guard, memo, rules, site, threads, workfolders};
+use crate::{agents, engines, guard, memo, peers, rules, site, threads, workfolders};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -36,6 +36,9 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
     }
     let d = &d;
     let mut text = words(d)?;
+    if let Some(out) = peers::hand(app, d)? {
+        return Ok(out);
+    }
     if d["memo"].is_object() {
         return memo::shared(app, &text, d);
     }
@@ -103,7 +106,7 @@ fn narrow(d: &mut Value) -> Result<(), Bad> {
     if d["race"].is_array() {
         return bad(403, "여러 AI 로 견주기는 plop 화면에서 골라 주세요.");
     }
-    for k in ["perm", "about", "site"] {
+    for k in ["perm", "about", "site", "mac"] {
         d[k] = Value::Null;
     }
     Ok(())

@@ -1,4 +1,7 @@
 // 좁은 창의 프로젝트: 펼치고 접기, 줄 열기, 더 보기, 결과 그림, 대화방, 맡기기, 만든 것, … 메뉴.
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { WIN } from '../hand.mjs';
 import { act, goTab, PANE, SMALL, TOAST } from '../narrow.mjs';
 
 export const title = '좁은 창: 프로젝트';
@@ -60,6 +63,10 @@ async function opening(t) {
     await t.press(row('경주 숙소 찾기'));
     await t.sees(`${PANE} .dn`);
     await t.sees(/경주 숙소를 찾았어요/);
+    await t.press(`${PANE} ${act('share')}`);
+    await t.sees('#ctx button');   // 만드는 것은 넓은 창의 "링크로 보내기" 에서 본다
+    await t.keys('Escape');
+    await t.gone('#ctx.on');
     await t.press(`${PANE} ${act('back')}`);
     await t.sees(row('경주 숙소 찾기'));
   });
@@ -71,6 +78,8 @@ async function opening(t) {
     await t.sees(part(NAME));
   });
 }
+
+const enter = async t => { if (!(await t.count(ROOM))) { await spread(t); await t.press(`${part(NAME)} .pl${act('pjroom')}`); await t.sees(ROOM); } };
 
 async function room(t) {
   await t.check('프로젝트의 대화하기: 대화방이 열리고, 물으면 그 방에 답이 적힘', async () => {
@@ -88,10 +97,64 @@ async function room(t) {
     await t.keys('Escape');
     await t.gone('#rm-ls');
     await t.sees(ROOM);
+    await t.press(`${ROOM} .rm-lsb`);
+    await t.press('#rm-ls ' + act('thread') + ' >> text=부산 숙소 찾기');
+    await t.sees(`${PANE} .ph b >> text=부산 숙소 찾기`);
+  });
+  await t.check('대화방에 나온 스레드의 줄: 누르면 그 대화가 열림', async () => {
+    await enter(t);
+    await t.press(`${ROOM} ${act('thread')}`);
+    await t.sees(`${PANE} .th-pg, ${PANE} .dn`);
+  });
+  await t.check('대화방의 쓰는 칸: 권한과 작업 폴더를 고르면 단추에 적히고 되돌릴 수 있고, + 로 붙인 파일은 뺄 수 있음', async () => {
+    const name = '여행 자료', shield = `${ROOM} ${act('lvpick')}`, folder = `${ROOM} .quick-folder`;
+    mkdirSync(join(WIN ? t.plop.work : join(t.plop.box, 'home', 'Documents'), name), { recursive: true });
+    await enter(t);
+    await t.press(`${ROOM} [data-in^="room:"]`);
+    for (const [pick, says] of [['Manual', 'Manual'], ['/^기본값/', 'Basic']]) {
+      await t.press(shield);
+      await t.press(`#ctx button >> text=${pick}`);
+      await t.until(async () => (await t.attr(shield, 'aria-label')).includes(says), `${says} 이 골라지지 않아요`);
+    }
+    await t.press(folder);
+    await t.write('.folder-picker input', '여행 자료');
+    await t.press(`.folder-picker [data-act=pick]:has-text("${name}")`);
+    await t.until(async () => (await t.attr(folder, 'aria-label')).includes(name), '고른 폴더가 적히지 않아요');
+    await t.press(folder);
+    await t.press('.folder-picker [data-act=reset]');
+    await t.gone('.folder-picker');
+    await t.press(`${ROOM} ${act('attachment')}`);
+    const [chooser] = await Promise.all([t.page.waitForEvent('filechooser'), t.press('.media-menu button >> text=파일 선택')]);
+    await chooser.setFiles({ name: '표.txt', mimeType: 'text/plain', buffer: Buffer.from('표') });
+    await t.press(`${ROOM} .picked .remove-picked`);
+    await t.gone(`${ROOM} .picked`);
+  });
+  await t.check('대화방에서 고르는 사이 화면이 다시 그려져도: 첨부 메뉴가 닫히지 않고, 고른 폴더가 남음', async () => {
+    const redraw = () => t.page.locator(PANE).first().evaluate(pane => { pane.innerHTML = pane.innerHTML; });   // 새 답이 와서 다시 그리는 것과 같다
+    const plus = `${ROOM} ${act('attachment')}`;
+    await enter(t);
+    await t.press(`${ROOM} [data-in^="room:"]`);
+    await t.press(plus);
+    await t.sees('.media-menu');
+    await redraw();
+    await t.press('.media-menu button >> text=PC 폴더 찾기');
+    await t.write('.folder-picker input', '여행 자료');
+    await t.sees('.folder-picker [data-act=pick]:has-text("여행 자료")');
+    await redraw();
+    await t.press('.folder-picker [data-act=pick]:has-text("여행 자료")');
+    await t.until(async () => (await t.attr(plus, 'title')).includes('여행 자료'), '고른 폴더가 남지 않아요');
   });
 }
 
 async function asking(t) {
+  await t.check('그 밖의 일의 맡기기: 쓰는 칸 위에 어디에 맡기는지 적히고, x 로 거둠', async () => {
+    await t.give('우유 가게 어디인지 알아봐 줘');
+    await spread(t, LOOSE);
+    await t.press(`${part(LOOSE)} ${act('pjask')}`);
+    await t.sees(`${PANE} .pjto >> text=plop 에 맡기기`);
+    await t.press(`${PANE} .pjto ${act('pjask')}`);
+    await t.gone(`${PANE} .pjto`);
+  });
   await t.check('프로젝트의 아래 쓰는 칸: 보내면 일이 생기고 그 밖의 일에 나옴', async () => {
     await goTab(t, 'projects');
     await t.write(`${PANE} .projs [data-in^="pj:"]`, '우유 값 알아봐 줘');

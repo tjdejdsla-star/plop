@@ -18,7 +18,7 @@
 .app.nar .wb-cap button svg{display:block;width:11px;height:11px;stroke-width:2.4;rotate:90deg;transition:rotate .2s}
 .app.nar .wb-cap button[aria-expanded=false] svg{rotate:0deg}
 .app.nar .wb-open{position:relative;padding-left:30px}
-.app.nar .wb-status{position:absolute;left:auto;right:6px;top:50%;translate:0 -50%;width:20px;height:20px}
+.app.nar .wb-open .wb-status{position:absolute;left:auto;right:6px;top:50%;translate:0 -50%;width:20px;height:20px}
 .app.nar .wb-open small .ai{position:absolute;left:11px;top:16px;width:6px;height:6px;margin:0}
 .app.nar .wb-open:has(.wb-status:is([data-phase=me],[data-phase=new],[data-phase=apply],[data-phase=later],[data-phase=wait],[data-phase=run])){padding-right:34px}
 .app.nar .wb-go{display:none}
