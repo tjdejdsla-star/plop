@@ -206,9 +206,14 @@ pub struct Skill {
 
 impl Skill {
     pub fn about(&self) -> String {
-        let text = fs::read_to_string(self.dir.join("SKILL.md")).unwrap_or_default();
-        ABOUT.captures(&head(&text, 4000)).map(|c| c[1].trim().trim_matches(['"', '\'']).to_string()).unwrap_or_default()
+        about(&self.dir.join("SKILL.md"))
     }
+}
+
+/// 스킬 파일이 스스로 적은 하는 일.
+pub fn about(file: &Path) -> String {
+    let text = fs::read_to_string(file).unwrap_or_default();
+    ABOUT.captures(&head(&text, 4000)).map(|c| c[1].trim().trim_matches(['"', '\'']).to_string()).unwrap_or_default()
 }
 
 pub fn mine_dir() -> PathBuf {
