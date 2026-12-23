@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { does, WIN } from '../hand.mjs';
-import { BLUE, drafts, heard, open, reads, RED, settled, view } from '../panel.mjs';
+import { BLUE, drafts, open, reads, RED, settled, view } from '../panel.mjs';
 
 export const title = '미리 보기';
 const BAR = '#inspect-bar ', FOOT = '#inspect-footer ';
@@ -107,7 +107,7 @@ async function page(t, line) {
     await t.page.keyboard.type('제목을 더 크게 해 줘');
     await t.keys('Enter');
     const spot = /위치 \(\d+, \d+\)/.exec(said)[0];
-    await heard(t, spot, '제목을 더 크게 해 줘');
+    await t.heard(spot, '제목을 더 크게 해 줘');
     await settled(t, line);
   });
   await t.check('위치 표시: Esc 로 그만둠', async () => {

@@ -1,5 +1,4 @@
 // 나를 기억하기: 나와 프로젝트마다의 한 장을 보고 고치고, 다음 일의 AI 에게 전해지는지.
-import { readFileSync } from 'node:fs';
 import { does } from '../hand.mjs';
 
 export const title = '기억';
@@ -7,8 +6,8 @@ export const title = '기억';
 const box = '#auto-sheet', save = does('au-sheet-save');
 const written = t => t.page.inputValue(box);
 const sheet = (t, id) => t.get('/memory/' + encodeURIComponent(id));
-/// AI 노릇이 받은 안내와 글을 이은 것(acted.py 의 told)
-const told = t => { try { return readFileSync(t.plop.acts + '.told', 'utf8'); } catch { return ''; } };
+/// AI 가 받은 안내와 글을 모두 이은 것
+const told = t => t.told().map(l => l.told + l.text).join('\n');
 
 const tab = (t, name) => t.page.locator(does('au-sheet'), { hasText: new RegExp(`^${name}$`) });
 

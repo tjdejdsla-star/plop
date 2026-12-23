@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { does } from '../hand.mjs';
-import { BLUE, chosen, ground, heard, open, RED, repo, settled, view } from '../panel.mjs';
+import { BLUE, chosen, ground, open, RED, repo, settled, view } from '../panel.mjs';
 
 export const title = '바뀐 것 보기';
 const OUT = '#output ', FOOT = '#inspect-footer ';
@@ -115,7 +115,7 @@ async function ask(t, line) {
     await t.same(async () => /안내\.md · 3행\n> 여는 때: 아침 8시\n$/.test(await t.page.inputValue('#entry')), true, '짚은 줄이 적히지 않아요');
     await t.page.keyboard.type('아침 8시가 아니라 7시로 해 줘');
     await t.keys('Enter');
-    await heard(t, '안내.md · 3행', '아침 8시가 아니라 7시로 해 줘');
+    await t.heard('안내.md · 3행', '아침 8시가 아니라 7시로 해 줘');
     await settled(t, line);
   });
   await t.check('파일에 수정 요청: 파일 이름이 답장 칸에 적히고, 보내면 AI 가 받음', async () => {
@@ -125,7 +125,7 @@ async function ask(t, line) {
     await t.same(async () => /새 소식\.md\n$/.test(await t.page.inputValue('#entry')), true, '파일 이름이 적히지 않아요');
     await t.page.keyboard.type('소식을 더 짧게 해 줘');
     await t.keys('Enter');
-    await heard(t, '새 소식.md', '소식을 더 짧게 해 줘');
+    await t.heard('새 소식.md', '소식을 더 짧게 해 줘');
     await settled(t, line);
   });
 }

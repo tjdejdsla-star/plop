@@ -17,7 +17,8 @@ export async function open(t, page, deep = false) {
   if (await t.count('#layer .sheet')) await t.keys('Escape');
   if (!await t.count(PANE)) await t.press('#rail ' + does('preferences'));
   await t.press(`[data-act=gs][data-v=${page}]`);
-  await t.sees(`#wdS h1:text-is("${PAGES[page]}")`);
+  await t.sees(`[data-act=gs][data-v=${page}][aria-current]`);   // 제목의 글은 언어마다 다르다
+  await t.sees('#wdS h1');
   await t.gone('#wdS .s3bk');
   if (deep) await more(t);
 }

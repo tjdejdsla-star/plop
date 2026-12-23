@@ -140,12 +140,15 @@ export class Hand {
     writeFileSync(this.plop.acts, JSON.stringify(list, (k, v) => (v instanceof RegExp ? v.source : v)));
   }
 
-  /// AI 가 지금까지 받은 말을 차례대로. how 는 'work' 맡은 일, 'chat' 대화, 'short' 짧은 물음.
+  /// AI 가 지금까지 받은 것을 차례대로: { how, text 받은 말, told 함께 온 안내, account }. how 는 'work' 맡은 일, 'chat' 대화, 'short' 짧은 물음이고 안 적으면 모두.
   told(how) {
     const file = this.plop.acts + '.told';
     const all = existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map(l => JSON.parse(l)) : [];
-    return all.filter(l => l.how === how);
+    return how ? all.filter(l => l.how === how) : all;
   }
+
+  /// 그 글들이 모두 든 일을 AI 가 받을 때까지.
+  heard(...words) { return this.until(() => this.told('work').some(l => words.every(w => l.text.includes(w))), 'AI 가 받지 못했어요: ' + words.join(' / '), 30); }
 
   /// 지금 있는 스레드(GET /threads 의 줄).
   async threads() { return (await this.get('/threads')).threads; }

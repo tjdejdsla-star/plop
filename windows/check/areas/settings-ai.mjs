@@ -1,5 +1,4 @@
 // 설정 › AI 와 사용량: 쓸 AI, 계정 더하기·로그인·고르기·빼기, 더 보기의 고르는 법과 역할, 사용량 새로 고침.
-import { readFileSync } from 'node:fs';
 import { chosen, more, open, pick, row } from '../settings.mjs';
 
 export const title = '설정 › AI 와 사용량';
@@ -24,8 +23,6 @@ const act = (name, id = '') => `#wdS [data-account=${name}]` + (id && `[data-id=
 const SHEET = '#wdS .acct-sheet';
 /// 역할마다 맡는 AI 의 이름: { work: ['claude', …], … }
 const roles = async t => Object.fromEntries(Object.entries((await t.get('/engines')).roles).map(([k, l]) => [k, l.map(r => r.engine ?? String(r).split(':')[0])]));
-const lastWork = t => JSON.parse(readFileSync(t.plop.acts + '.told', 'utf8').trim().split('\n').filter(l => JSON.parse(l).how === 'work').at(-1));
-
 async function missing(t) {
   await t.check('이 PC 에 없는 AI: Gemini 와 Codex 는 설치 단추가 있고, 하나뿐인 Claude 는 끌 수 없음', async () => {
     await show(t);
@@ -114,7 +111,7 @@ async function account(t) {
     await t.sees(`${mine} >> text=쓰는 중`, 20);
     await t.keys('Escape');
     await t.give('장보기 목록 만들어 줘');
-    await t.same(() => lastWork(t).account, 'claude-2', '더한 계정이 아니라 다른 계정으로 일했어요');
+    await t.same(() => t.told('work').at(-1).account, 'claude-2', '더한 계정이 아니라 다른 계정으로 일했어요');
   });
   await t.check('쓰는 중인 계정 빼기: 맡을 계정이 없어진다고 알리고 그대로 둠', async () => {
     await show(t);

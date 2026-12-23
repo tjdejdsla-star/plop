@@ -2,7 +2,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { does } from '../hand.mjs';
-import { chosen, ground, heard, open, place, RED, settled, view } from '../panel.mjs';
+import { chosen, ground, open, place, RED, settled, view } from '../panel.mjs';
 
 export const title = '파일 보기와 고치기';
 const OUT = '#output ', FOOT = '#inspect-footer ', NAME = OUT + '.file-bar b';
@@ -88,7 +88,7 @@ async function words(t, line, show) {
     await t.same(() => t.page.inputValue('#entry'), '안내.md · 3행\n> 여는 때: 아침 9시\n', '누른 줄이 적히지 않아요');
     await t.page.keyboard.type('9시를 8시로 고쳐 줘');
     await t.keys('Enter');
-    await heard(t, '안내.md · 3행', '9시를 8시로 고쳐 줘');
+    await t.heard('안내.md · 3행', '9시를 8시로 고쳐 줘');
     await settled(t, line);
   });
   await t.check('파일 내용 검색: 찾은 줄을 누르면 그 파일의 그 줄이 보임', async () => {

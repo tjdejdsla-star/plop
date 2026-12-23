@@ -1,6 +1,6 @@
 // 검토 창과 터미널의 점검이 함께 쓰는 것: 결과를 띄우고, 갈래를 고르고, git 저장소를 만든다.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { does, WIN } from './hand.mjs';
@@ -8,12 +8,6 @@ import { does, WIN } from './hand.mjs';
 /// 빨간 그림과 파란 그림(png, 39×84)
 export const RED = 'iVBORw0KGgoAAAANSUhEUgAAACcAAABUCAIAAACOd7kNAAAAQUlEQVR4nO3NMQ0AAAgDsAlDCf6DDlzw0KR/M133YrVarVar1Wq1Wq1Wq9VqtVqtVqvVarVarVar1Wq1Wq3Wp+sCNsX/369xccEAAAAASUVORK5CYII=';
 export const BLUE = 'iVBORw0KGgoAAAANSUhEUgAAACcAAABUCAIAAACOd7kNAAAAQElEQVR4nO3NMQ0AAAgDsAlDGIrRgQsemvRvquderFar1Wq1Wq1Wq9VqtVqtVqvVarVarVar1Wq1Wq1Wq9X6dF0ZzH/lMK0MbgAAAABJRU5ErkJggg==';
-
-/// AI 가 받은 말들: { how: 'work' 일 | 'chat' 말 | 'short' 짧은 물음, text }
-export const told = t => readFileSync(t.plop.acts + '.told', 'utf8').trim().split('\n').map(l => JSON.parse(l));
-
-/// 그 글들이 든 부탁을 AI 가 받을 때까지.
-export const heard = (t, ...words) => t.until(() => told(t).some(l => l.how === 'work' && words.every(w => l.text.includes(w))), 'AI 가 받지 못했어요: ' + words.join(' / '), 30);
 
 /// 이어서 부탁한 것이 끝날 때까지. 보고 있던 스레드면 바로 본 것이 되기도 한다.
 export const settled = (t, line) => t.until(async () => ['new', 'done'].includes((await t.threads()).find(l => l.id === line.id)?.phase), '이어서 부탁한 일이 끝나지 않아요', 40);
