@@ -22,12 +22,12 @@ struct TurnFace: View {
             case .small: small(first)
             case .medium: card(first, lines: 2)
             case .large:
-                VStack(alignment: .leading, spacing: 12) {
-                    card(first, lines: 3)
-                    if asks.count > 1 { ink.line.frame(height: 1) }
-                    ForEach(asks.dropFirst().prefix(4)) { row($0) }
-                    if asks.count > 5 { Text(say("\(asks.count - 5)개가 더 있어요")).type(.sub).foregroundStyle(ink.faint) }
-                    Spacer(minLength: 0)
+                // 글씨가 크면 잘리지 않게 줄부터 덜어 낸다
+                ViewThatFits(in: .vertical) {
+                    large(first, most: 4)
+                    large(first, most: 3)
+                    large(first, most: 2)
+                    large(first, most: 1)
                 }
             }
         } else {
@@ -43,6 +43,16 @@ struct TurnFace: View {
             whose(ask)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private func large(_ first: Glance.Ask, most: Int) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            card(first, lines: 3)
+            if asks.count > 1 { ink.line.frame(height: 1) }
+            ForEach(asks.dropFirst().prefix(most)) { row($0) }
+            if asks.count > most + 1 { Text(say("\(asks.count - most - 1)개가 더 있어요")).type(.sub).foregroundStyle(ink.faint) }
+            Spacer(minLength: 0)
+        }
     }
 
     /// 물음 한 장. 단추까지.
