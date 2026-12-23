@@ -1,18 +1,21 @@
 //! 스스로 도는 것을 모두 꺼 둔다. 옛 plop 이 아직 켜져 있으면 같은 알림과 일이 두 번 온다.
 use super::old::Old;
 use super::report::{add, Line};
+use super::settings::Settings;
 use super::tables::Seen;
 use crate::prelude::*;
 use crate::signals;
 
 /// new 는 다 채운 새 기록, set 은 옮길 설정. 켜져 있던 것의 이름을 준다.
-pub fn all(old: &Old, new: &Store, set: &Map<String, Value>, seen: &Seen) -> Vec<Line> {
-    let mut out = vec![];
+pub fn all(old: &Old, new: &Store, set: &Settings, seen: &Seen) -> Vec<Line> {
+    let (bots, set, mut out) = (set.bots.clone(), &set.patch, vec![]);
     add(&mut out, Line::named("예약", seen.booked(new), "예약 목록에서 하나씩 켜 주세요."));
     add(&mut out, Line::named("내 기능", addons(old, new), "내 기능 화면에서 켜 주세요."));
     add(&mut out, Line::named("지켜보기", watching(old, new, &set.get("signals").cloned().unwrap_or_default()), "지켜보기 화면에서 켜 주세요."));
     add(&mut out, Line::named("꺼지면 알림 받기", guarded(new, set), "설정의 켜고 끄기에서 켜 주세요."));
     let search = set.get("suggest").cloned().unwrap_or_default();
+    let bots_say = "두 plop 이 함께 켜져 있으면 봇에게 온 말을 나눠 갖게 돼요. 옛 plop 을 끈 뒤 봇 키를 다시 넣어 이어 주세요.";
+    add(&mut out, Line::named("메신저", bots, bots_say));
     add(&mut out, Line::new("새 자료 찾아 오기", usize::from(searching(new, &search)), "하루 한 번 인터넷에서 찾던 것이에요. 메모 화면에서 켜 주세요."));
     out
 }
