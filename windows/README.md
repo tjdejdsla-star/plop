@@ -113,5 +113,7 @@ A new AI program is one file in `core/src/engines/` and one line in `core/src/en
   connect one.
 - Showing pictures found on the web in a conversation
 - Joining several computers into one list
-- The installer is not signed, so Windows SmartScreen asks before it opens
+- The installer is not signed. SmartScreen asks before it opens. A PC with
+  [Smart App Control](https://support.microsoft.com/en-us/topic/what-is-smart-app-control-285ea03d-fa88-4d56-882e-6698afdb7003)
+  turned on is likely to refuse it, and that has no way around for one program
 - What a Mac does and Windows does not need: permission pop-ups answered from the phone
