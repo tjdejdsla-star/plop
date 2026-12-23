@@ -2,6 +2,7 @@
 //! 한도 비율은 그 AI 가 알려 준 것만 적고, 모르면 지어내지 않고 비워 둔다.
 mod ask;
 mod limits;
+pub mod meter;
 mod pace;
 mod plans;
 mod runs;
@@ -67,11 +68,13 @@ fn set_settings(app: &A, rq: &Rq) -> Res {
 
 pub const PIECE: Piece = Piece {
     name: "usage",
+    also: &[("otel", 1)],
     routes: |r| {
         r.get("/usage/detail", detail);
         r.post("/usage/refresh", refresh);
         r.get("/usage/settings", settings);
         r.post("/usage/settings", set_settings);
+        meter::routes(r);
     },
     state: |app, out| {
         out.insert("usage".into(), plans::build(app));

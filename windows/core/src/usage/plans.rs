@@ -4,7 +4,7 @@
 //!   local  내 PC: 한도가 없으니 이번 주 쓴 토큰만
 //! 값은 그 AI 가 스스로 알려 준 것만 쓴다. 모르는 값은 지어내지 않고 뺀다.
 use super::pace::{self, iso};
-use super::{ask, limits, runs};
+use super::{ask, limits, meter, runs};
 use crate::app::A;
 use crate::engines::{self, Auth, E};
 use crate::util::*;
@@ -45,6 +45,9 @@ pub fn build(app: &A) -> Value {
     out["engines"] = Value::Object(active(by_day));
     out["enginesWeek"] = Value::Object(active(by_week));
     out["mine"] = runs::mine(app, week);
+    if let Some(m) = meter::today(&app.store) {
+        out["meter"] = m;
+    }
     if est {
         out["est"] = json!(true);
     }
