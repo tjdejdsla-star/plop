@@ -1,8 +1,8 @@
 #!/bin/sh
-# Mac 앱 안에 본체(plop-core)를 넣는다. 앱은 이것을 늘 켜 두는 부속으로 등록한다.
+# Mac 앱 안에 본체(plop-core)와 그것을 늘 켜 두는 부속의 이름표(LaunchAgents)를 넣는다. 켜는 것은 앱이 한다(Mac/core.plist).
 # 본체를 짓는 데는 시간이 걸리므로, 화면만 고칠 때는 PLOP_CORE=파일 로 이미 지은 것을 주거나 PLOP_CORE=none 으로 건너뛴다.
 set -e
-to="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers"
+inside="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH"
 if [ "$PLOP_CORE" = none ] || { [ -z "$PLOP_CORE" ] && [ "$CONFIGURATION" = Debug ]; }; then
     exit 0
 fi
@@ -14,9 +14,25 @@ if [ -z "$PLOP_CORE" ]; then
     cargo build --release --manifest-path "$root/windows/Cargo.toml" -p plop-core --bin plop-core --bin plop-cli
     PLOP_CORE="$CARGO_TARGET_DIR/release/plop-core"
 fi
-mkdir -p "$to"
-cp -f "$PLOP_CORE" "$to/plop-core"
-cp -f "$(dirname "$PLOP_CORE")/plop-cli" "$to/plop"
-if [ "$CODE_SIGNING_ALLOWED" != NO ] && [ -n "$EXPANDED_CODE_SIGN_IDENTITY" ]; then
-    codesign --force --options runtime --timestamp=none --sign "$EXPANDED_CODE_SIGN_IDENTITY" "$to/plop-core" "$to/plop"
+mkdir -p "$inside/Helpers" "$inside/Library/LaunchAgents"
+cp -f "$PLOP_CORE" "$inside/Helpers/plop-core"
+cp -f "$(dirname "$PLOP_CORE")/plop-cli" "$inside/Helpers/plop"
+sed "s/APP_ID/$PRODUCT_BUNDLE_IDENTIFIER/g" "$SRCROOT/Mac/core.plist" >"$inside/Library/LaunchAgents/$PRODUCT_BUNDLE_IDENTIFIER.core.plist"
+
+if [ "$CODE_SIGNING_ALLOWED" = NO ] || [ -z "$EXPANDED_CODE_SIGN_IDENTITY" ]; then
+    exit 0
 fi
+# 맡긴 일이 다루는 앱과 자료를 macOS 는 본체가 다루는 것으로 본다. 여기 없는 것은 사람에게 묻지도 않고 막는다
+may="$TARGET_TEMP_DIR/core.entitlements"
+{
+    echo '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>'
+    for name in automation.apple-events personal-information.calendars personal-information.addressbook personal-information.photos-library; do
+        echo "<key>com.apple.security.$name</key><true/>"
+    done
+    echo '</dict></plist>'
+} >"$may"
+sign() {
+    codesign --force --options runtime --timestamp=none --sign "$EXPANDED_CODE_SIGN_IDENTITY" "$@"
+}
+sign --entitlements "$may" "$inside/Helpers/plop-core"
+sign "$inside/Helpers/plop"

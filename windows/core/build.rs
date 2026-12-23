@@ -6,6 +6,9 @@
 //! - 그 컴퓨터나 본체에 없는 것은 화면에서 뺀다(build/fit.rs).
 //! - 글은 gzip 으로 줄여 담는다. 브라우저에는 줄인 그대로 보내므로 서버가 다시 줄이지 않는다.
 //! - 첫 화면의 큰 스크립트는 떼어 app.js 로 담는다(split).
+//! - Mac 의 실행 파일에는 이름표를 붙인다(build/about.rs).
+#[path = "build/about.rs"]
+mod about;
 #[path = "build/fit.rs"]
 mod fit;
 #[path = "build/mac.rs"]
@@ -176,6 +179,11 @@ fn main() {
         println!("cargo:rerun-if-changed={}", server.join(d).display());
     }
     let mut out = Out { dir: PathBuf::from(env::var_os("OUT_DIR").unwrap()), table: String::new(), n: 0 };
+    if for_mac() {
+        let info = out.dir.join("Info.plist");
+        fs::write(&info, about::info(&env::var("CARGO_PKG_VERSION").unwrap())).unwrap();
+        println!("cargo:rustc-link-arg-bin=plop-core=-Wl,-sectcreate,__TEXT,__info_plist,{}", info.display());
+    }
 
     let whole = words::screen(&fit::page(page(&web)));
     let (index, app) = split(&whole);
