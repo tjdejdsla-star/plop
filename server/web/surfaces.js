@@ -161,7 +161,7 @@ function mediaControl(inp){
   return '<div class="draft-media" aria-live="polite"></div><button type="button" class="add-media" data-act="attachment" data-v="'+esc(inp)+'" aria-label="사진 또는 파일 첨부" aria-haspopup="dialog">'+ic('plus')+'</button>';
 }
 function showMedia(trigger,key) {
-  if($('.media-menu') || (key==='home' && busy)) return;
+  if($('.media-menu')) return;
   const dlg=doc.createElement('dialog');
   dlg.className='media-menu';
   dlg.classList.toggle('pointer-open',!narKb);
@@ -427,9 +427,10 @@ function wireSurfaces(){
   });
 }
 
+// 좁은 창에서 목록으로 돌아왔으면(narBase 꺼짐) 고른 대화는 남아 있어도 열려 있지 않다. 열린 것으로 치면 아래 줄이 나오지 않는다.
 function drawerSelectedThread(){
-  const active=S.stack.length?S.stack.at(-1):null;
-  return active?.t==='thread'?active.id:!active&&S.page==='projects'&&S.sel.projects?.startsWith('chat:')?
+  const active=S.stack.length?S.stack.at(-1):null, listed=narOn()&&!S.narBase;
+  return active?.t==='thread'?active.id:!active&&!listed&&S.page==='projects'&&S.sel.projects?.startsWith('chat:')?
     +S.sel.projects.slice(5):null;
 }
 
