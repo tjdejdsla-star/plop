@@ -83,6 +83,9 @@ async function sent(t, far) {
     await t.press(SETTINGS + '[data-s3=shares]');
     await t.same(() => t.count(row), 3, '보낸 링크의 수가 달라요');
     await t.page.evaluate(() => navigator.clipboard.writeText('비움'));
+    await t.press(SETTINGS + '[data-s3=shback]');
+    await t.gone(row);
+    await t.press(SETTINGS + '[data-s3=shares]');
     await t.press(row + ' [data-s3=shcopy]');
     await t.until(async () => (await copied(t)).startsWith(far.url + '/s/'), '주소가 복사되지 않아요');
   });

@@ -110,6 +110,13 @@ async function telling(t) {
     await t.press('#mn [data-act="attachment"]');
     const [chooser] = await Promise.all([t.page.waitForEvent('filechooser'), t.press('.media-menu button >> text=파일')]);
     await chooser.setFiles(NOTE);
+    await t.press('.picked .remove-picked');
+    await t.gone('.picked');
+    await t.press('#mn [data-act="attachment"]');
+    const [more] = await Promise.all([t.page.waitForEvent('filechooser'), t.press('.media-menu button >> text=파일')]);
+    await more.setFiles(NOTE);
+    await t.press('.picked .inspect');
+    await t.press('.attachment-review .review-close');
     await t.sees('.picked >> text=준비물');
     await say('준비물도 넣어 줘');
     await t.heard('준비물도 넣어 줘', '[첨부]');
@@ -118,6 +125,20 @@ async function telling(t) {
 }
 
 async function again(t, job) {
+  await t.check('AI 바꿔 다시 하기의 고르는 칸: AI, 모델, 노력을 하나씩 누르면 그것 하나만 켜짐', async () => {
+    await result(t);
+    await t.press(named(t, /AI 바꿔 다시 하기/));
+    const line = head => t.page.locator('#shB .sh-cfg-hd').filter({ hasText: head }).locator('xpath=following-sibling::*[1]');
+    const lit = async (head, name) => {
+      await t.press(line(head).getByRole('button', { name, exact: true }));
+      await t.same(async () => (await line(head).locator('.on').allInnerTexts()).join(), name, `${head} 에서 고른 것만 켜지지 않아요`);
+    };
+    for (const name of ['자동', 'Claude']) await lit('AI', name);
+    for (const name of ['가장 깊게', '꼼꼼하게', '기본']) await lit('모델', name);
+    for (const name of ['보통', '높음', '아주 높음', '최대', '자동']) await lit('노력 정도', name);
+    await t.press('#shF >> text=닫기');
+    await t.gone('#shB');
+  });
   await t.check('AI 바꿔 다시 하기: 닫기로 나오면 그대로, 모델과 노력을 골라 다시 하면 그것으로 처음부터 다시 함', async () => {
     const row = named(t, /AI 바꿔 다시 하기/), runs = () => t.told('work').length, had = runs();
     await result(t);

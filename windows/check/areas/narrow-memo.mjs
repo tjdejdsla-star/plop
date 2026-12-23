@@ -1,4 +1,5 @@
 // 좁은 창의 메모: 적기, 네 칸, 읽어 보기, 덧붙이기, 고치기, 맡기기, 보관과 삭제, plop 이 찾아 온 것.
+import { readFileSync } from 'node:fs';
 import { act, goTab, PANE, SMALL, TOAST } from '../narrow.mjs';
 
 export const title = '좁은 창: 메모';
@@ -8,15 +9,19 @@ const row = words => `${PANE} .memo .row:has-text("${words}")`;
 const seg = v => `${PANE} ${act('mseg', v)}`;
 const one = (a, id) => `${PANE} [data-act="mact"][data-a="${a}"]` + (id ? `[data-id="${id}"]` : '');
 /// AI 가 메모 하나를 읽고 적는 생각.
-const thinks = (words, more = {}) => ({ when: `(직접 적은 메모:\\n|주소: )${words}`, json: { gist: `${words}: 읽고 적은 생각이에요.`, line: `${words} 한 줄 생각`, where: '아직 없어요', cost: '10분쯤', block: '없어요', step: `${words} 자료 모으기`, act: '자료 모으기', read: 'all', ...more } });
+const thinks = (words, more = {}) => {
+  const json = { gist: `${words}: 읽고 적은 생각이에요.`, line: `${words} 한 줄 생각`, where: '아직 없어요', cost: '10분쯤', block: '없어요', step: `${words} 자료 모으기`, act: '자료 모으기', read: 'all', ...more };
+  return { when: `(직접 적은 메모:\\n|주소: )${words}`, json, talk: JSON.stringify(json) };   // 파일이 붙은 메모는 짧은 물음이 아니라 대화로 묻는다
+};
+const PAPER = { name: '치수.txt', mimeType: 'text/plain', buffer: Buffer.from('가로 120') };
 const FOUND = [
   { kind: '글', topic: '캠핑', title: '비 오는 날 텐트 치기', url: 'https://example.com/tent', why: '주말 캠핑에 바로 쓸 수 있어요', apply: '비 올 때 챙길 것 적기' },
   { kind: '도구', topic: '캠핑', title: '짐 목록 만드는 표', url: 'https://example.org/list', why: '빠뜨린 짐이 없는지 볼 수 있어요', apply: '짐 목록 표로 만들기' },
 ];
 const SCRIPT = [
-  thinks('벽지', { reply: '흰색이면 작은 방도 넓어 보여요', line: '흰 벽지가 어울려요' }), thinks('우유'), thinks('화분'), thinks('책장'),
+  thinks('벽지', { reply: '흰색이면 작은 방도 넓어 보여요', line: '흰 벽지가 어울려요' }), thinks('우유'), thinks('화분'), thinks('책장'), thinks('커튼'), thinks('치수'),
   { when: '제안 찾기', talk: JSON.stringify({ items: FOUND }) },
-  { when: /책장|캠핑/, plan: { title: '자료 모으기' }, do: [{ end: '요약: 모아 뒀어요.\n파일: 없음' }] },
+  { when: /책장|캠핑|커튼/, plan: { title: '자료 모으기' }, do: [{ end: '요약: 모아 뒀어요.\n파일: 없음' }] },
 ];
 const memoOf = async (t, words) => (await t.get('/memos?state=all')).items.find(m => m.title.includes(words));
 
@@ -40,6 +45,12 @@ async function jot(t, words) {
   const { line } = await t.until(async () => { const m = await memoOf(t, words); return m?.line && m; }, `plop 이 생각을 적지 않아요: ${words}`, 25);
   await t.sees(`${row(words)} >> text=${line}`, 15);   // 화면은 읽는 중인 메모를 9초마다 다시 묻는다
 }
+async function attach(t, to) {
+  await t.press(`${PANE} [data-act=attachment][data-v^="${to}"]`);
+  const [chooser] = await Promise.all([t.page.waitForEvent('filechooser'), t.press('.media-menu button >> text=파일 선택')]);
+  await chooser.setFiles(PAPER);
+  await t.sees(`${PANE} .picked`);
+}
 async function open(t, words) {
   await goTab(t, 'memo');
   await t.press(row(words));
@@ -61,6 +72,14 @@ async function writing(t) {
   await t.check('메모 적기: 목록에 생기고, plop 이 읽은 한 줄이 그 아래에 적힘', async () => {
     await jot(t, '우유 사기');
     await jot(t, '벽지 고르기');
+  });
+  await t.check('메모에 붙이기: + 로 파일을 붙이고 ↑ 단추로 적으면 그 파일이 메모에 남음', async () => {
+    await goTab(t, 'memo');
+    await t.press(`${PANE} ${act('quick')}`);
+    await attach(t, 'memo');
+    await t.write(FIELD, '치수 적은 종이');
+    await t.press(`${PANE} ${act('send', 'memo')}`);
+    await t.until(async () => JSON.stringify(await memoOf(t, '치수 적은 종이') ?? '').includes(PAPER.name), '붙인 파일이 메모에 없어요', 20);
   });
   await t.check('메모의 네 칸: 누른 칸이 켜지고, 빈 칸에는 무엇이 모이는지 적혀 있음', async () => {
     await goTab(t, 'memo');
@@ -84,10 +103,13 @@ async function reading(t) {
   });
   await t.check('생각 덧붙이기: 덧붙인 말 아래에 plop 의 답이 이어짐', async () => {
     await open(t, '벽지 고르기');
+    await attach(t, 'note');
     await t.write(`${PANE} [data-in^="note:"]`, '작은 방이라 흰색이 좋겠어');
     await t.press(`${PANE} .mm .snd`);
     await t.sees(`${PANE} .mt-me >> text=작은 방이라 흰색이 좋겠어`);
     await t.sees(`${PANE} .mt-re >> text=흰색이면 작은 방도 넓어 보여요`, 20);
+    const at = t.told('chat').at(-1).told.match(/- 문서: (.+)/)?.[1];
+    if (!at || readFileSync(at, 'utf8') !== String(PAPER.buffer)) throw Error('AI 가 받은 파일이 붙인 것과 달라요: ' + at);
   });
 }
 
@@ -149,6 +171,33 @@ async function putting(t) {
 }
 
 async function handing(t) {
+  await t.check('메모 줄 오른쪽 클릭: 내일 알려 주기, 자료 모으기, 삭제가 그 메모에 되고, 삭제는 되돌릴 수 있음', async () => {
+    const choose = async name => {
+      await goTab(t, 'memo');
+      await t.press(row('커튼 재기'), { button: 'right' });
+      await t.press(`#ctx button >> text=${name}`);
+    };
+    const now = () => memoOf(t, '커튼 재기');
+    await jot(t, '커튼 재기');
+    await choose('내일 알려 주기');
+    await t.until(async () => (await now()).remind, '알림이 붙지 않아요');
+    await choose('자료 모으기');
+    await t.until(async () => (await now()).state === 'applied', '맡겨지지 않아요');
+    await goTab(t, 'memo');
+    await t.press(seg('applied'));
+    const again = async name => { await t.press(row('커튼 재기'), { button: 'right' }); await t.press(`#ctx button >> text=${name}`); };
+    await again('스레드 보기');
+    await t.sees(`${PANE} .th-pg`);
+    await goTab(t, 'memo');
+    await again('적용 되돌리기');
+    await t.until(async () => (await now()).state === 'kept', '적용이 되돌려지지 않아요');
+    await t.press(seg('kept'));
+    await t.press(row('커튼 재기'), { button: 'right' });
+    await t.press('#ctx button >> text=삭제');
+    await t.gone(row('커튼 재기'));
+    await t.press(`${TOAST} >> text=되돌리기`);
+    await t.until(now, '되살아나지 않아요');
+  });
   await t.check('내일 알려 주기: 알림이 붙고, 알림 취소를 누르면 떨어짐', async () => {
     await jot(t, '책장 정리');
     await open(t, '책장 정리');
@@ -183,6 +232,7 @@ async function finding(t) {
     await t.press(seg('sug'));
     await t.press(row(FOUND[0].title));
     await t.sees(`${PANE} >> text=${FOUND[0].why}`);
+    await t.outside(() => t.press(`${PANE} ${act('url')}`), /example\.com\/tent/);
     await t.press(`${PANE} [data-act="sug"][data-a="keep"]`);
     await t.until(async () => (await memoOf(t, FOUND[0].title))?.url === FOUND[0].url, '메모가 되지 않았어요');
     await goTab(t, 'memo');

@@ -199,6 +199,8 @@ Check '파일을 창에 끌어다 놓으면: 첨부로 붙음' {
     try {
         $from = Until { [Win]::FindWindow([NullString]::Value, 'plop-끌기') | Where-Object { $_ -ne 0 } } '끌 것이 뜨지 않아요' 20
         $a, $b = [Win]::Rect($from), [Win]::Rect((Window))
+        $null = Until { [Win]::At($a.L + 120, $a.T + 80) -eq $from } '끌 것이 아직 화면에 나오지 않았어요' 20
+        Start-Sleep -Milliseconds 500   # 창이 보인 뒤 누름을 들을 때까지
         [Win]::Move($a.L + 120, $a.T + 80)
         [Win]::Hold($true, $false)
         foreach ($i in 1..12) { [Win]::Move($a.L + 120 + ($b.L + 700 - $a.L - 120) * $i / 12, $a.T + 80 + ($b.T + 400 - $a.T - 80) * $i / 12) }
