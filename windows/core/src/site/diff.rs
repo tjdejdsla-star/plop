@@ -21,7 +21,7 @@ pub fn views(j: &Row) -> Vec<View> {
     rec::load(owner(j)).sites.iter().filter_map(view).collect()
 }
 
-fn view(s: &Site) -> Option<View> {
+pub(super) fn view(s: &Site) -> Option<View> {
     let of = |root: PathBuf, base: String, tip: Option<String>| View { name: s.name.clone(), branch: s.branch.clone(), root, base, tip };
     if s.state.waits() {
         // 최신 원본을 받아 겹침을 푼 뒤에도 이 일이 고친 것만 보이게, 갈라진 자리를 그때그때 찾는다

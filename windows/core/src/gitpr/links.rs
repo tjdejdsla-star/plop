@@ -226,21 +226,26 @@ fn r_tied(app: &A, rq: &Rq) -> Res {
     Ok(json!({"url": l.url, "threads": tied(&app.store.get(BY_THREAD), &l.url)}).into())
 }
 
-/// GET /issues: 내게 맡겨졌거나 내가 연 이슈와, 그 이슈를 이은 스레드.
-fn r_issues(app: &A, _: &Rq) -> Res {
+/// GET /issues: 내게 맡겨졌거나 내가 연 이슈와, 그 이슈를 이은 스레드. ?pr=1 이면 내가 열었거나 검토를 부탁받은 PR.
+fn r_issues(app: &A, rq: &Rq) -> Res {
+    let pr = rq.q_on("pr");
+    let (kind, asks) =
+        if pr { ("pr", [("review", "review-requested"), ("opened", "author")]) } else { ("issue", [("assigned", "assignee"), ("opened", "author")]) };
     let all = app.store.get(BY_THREAD);
     let mut items: Vec<Value> = vec![];
-    for (tag, who) in [("assigned", "assignee"), ("opened", "author")] {
-        let path = format!("search/issues?q=is:open+is:issue+{who}:@me&per_page=30");
+    for (tag, who) in asks {
+        let path = format!("search/issues?q=is:open+is:{kind}+{who}:@me&per_page=30");
         let got = gh::ask(app, &["api", &path]).map_err(|e| Bad::new(409, format!("GitHub 이슈를 읽지 못했어요: {}", head(&e, 160))))?;
         for it in got["items"].as_array().into_iter().flatten() {
-            let Some(l) = found(st(&it["html_url"])).pop().filter(|l| !l.pr) else { continue };
+            let Some(l) = found(st(&it["html_url"])).pop().filter(|l| l.pr == pr) else { continue };
             if let Some(same) = items.iter_mut().find(|x| x["url"] == l.url.as_str()) {
-                same["tags"] = json!(["assigned", "opened"]);
+                same["tags"] = json!([asks[0].0, asks[1].0]);
                 continue;
             }
             let number: i64 = l.number.parse().unwrap_or(0);
-            items.push(json!({"url": l.url, "repo": l.repo, "number": number, "title": st(&it["title"]), "tags": [tag], "threads": tied(&all, &l.url)}));
+            items.push(
+                json!({"url": l.url, "repo": l.repo, "number": number, "title": st(&it["title"]), "pr": pr, "tags": [tag], "threads": tied(&all, &l.url)}),
+            );
         }
     }
     Ok(json!({"items": items}).into())

@@ -53,6 +53,8 @@ mod ram;
 mod remarks;
 pub mod rest;
 mod review;
+#[cfg(all(test, unix))]
+mod review_tests;
 mod routes;
 #[cfg(test)]
 mod rule_tests;

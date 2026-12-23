@@ -22,8 +22,12 @@ const LONGEST: usize = 20_000;
 
 pub fn act(app: &A, rq: &Rq) -> Res {
     let (job, d) = (rq.n(0), rq.json()?);
-    if rq.s(1) == "fix" {
-        return super::fix::start(app, job);
+    match rq.s(1) {
+        "fix" => return super::fix::start(app, job),
+        "take" => return super::own::take(app, job, &d),
+        "auto" => return super::auto::set(app, job, &d),
+        "revert" => return super::back::start(app, job, &d),
+        _ => {}
     }
     let Some((act, asks, did)) = ACTS.iter().find(|a| a.0 == rq.s(1)) else { return bad(404, "그런 동작은 없어요.") };
     if !asks.is_empty() {
@@ -48,6 +52,7 @@ pub fn act(app: &A, rq: &Rq) -> Res {
     app.store.changed();
     match out.iter().find(|r| r["ok"] != true) {
         // 메일을 보이고도 합칠지는 사람이 정한다. mail: true 를 붙여 다시 부르면 그대로 합친다
+        Some(r) if r["error"] == MAIL_ASK && d["asks"] == true => Ok(json!({"ok": true, "ask": MAIL_ASK, "mail": true}).into()),
         Some(r) if r["error"] == MAIL_ASK => refuse(json!({"error": MAIL_ASK, "ask": MAIL_ASK, "mail": true, "results": out})),
         Some(r) => refuse(json!({"error": r["error"], "results": out})),
         None => Ok(json!({"ok": true, "say": format!("PR #{} {did}.", out[0]["number"]), "results": out}).into()),
@@ -83,6 +88,9 @@ fn args(app: &A, s: &Site, act: &str, d: &Value) -> Result<Vec<String>, Bad> {
         }
         "comment" => {
             let Some(text) = given("body").map(|t| head(t, LONGEST)) else { return Err(Bad::new(400, "댓글(body)이 비어 있어요.")) };
+            if let Some(to) = d["reply"].as_i64() {
+                return Ok(["api".into(), format!("repos/{repo}/pulls/{number}/comments/{to}/replies"), "-f".into(), format!("body={text}")].to_vec());
+            }
             match (given("path"), d["line"].as_i64()) {
                 (Some(path), Some(line)) => {
                     let tip = look::view(app, s).map_err(|e| Bad::new(502, format!("PR 을 보지 못했어요: {}", head(&e, 160))))?;
@@ -99,11 +107,20 @@ fn args(app: &A, s: &Site, act: &str, d: &Value) -> Result<Vec<String>, Bad> {
 }
 
 /// 합친 커밋에 계정의 메일이 적히지 않게 GitHub 이 주는 가린 메일로 합친다. 그것으로 안 되면 그대로 하지 않고 다시 묻는다.
-fn merge(app: &A, job: i64, s: &Site, d: &Value) -> Result<Result<(), String>, Bad> {
+pub fn merge(app: &A, job: i64, s: &Site, d: &Value) -> Result<Result<(), String>, Bad> {
+    let done = send(app, s.pr_number.unwrap_or(0), s.pr_repo.as_deref().unwrap_or(""), d)?;
+    if done.is_ok() {
+        write(app, job, s, |s| s.pr_last["state"] = json!("merged"));
+        crate::site::merged_outside(app, job, &s.origin);
+    }
+    Ok(done)
+}
+
+/// 그 번호의 PR 을 합친다.
+pub fn send(app: &A, number: i64, repo: &str, d: &Value) -> Result<Result<(), String>, Bad> {
     let kept = conf::get();
     let way = [st(&d["method"]), st(&kept["gitpr"]["merge_method"])].into_iter().find(|m| ["squash", "merge", "rebase"].contains(m)).unwrap_or("squash");
-    let (number, repo) = (s.pr_number.unwrap_or(0).to_string(), s.pr_repo.clone().unwrap_or_default());
-    let mut a: Vec<String> = ["pr", "merge", &number, "--repo", &repo, &format!("--{way}")].map(String::from).to_vec();
+    let mut a: Vec<String> = ["pr", "merge", &number.to_string(), "--repo", repo, &format!("--{way}")].map(String::from).to_vec();
     // rebase 는 가지의 커밋을 그대로 옮겨 새로 적을 메일이 없다
     let hide = way != "rebase" && d["mail"] != true;
     if hide {
@@ -113,10 +130,6 @@ fn merge(app: &A, job: i64, s: &Site, d: &Value) -> Result<Result<(), String>, B
     let done = call(app, &a);
     if hide && done.as_ref().is_err_and(|e| e.to_lowercase().contains("email")) {
         return Ok(Err(MAIL_ASK.into()));
-    }
-    if done.is_ok() {
-        write(app, job, s, |s| s.pr_last["state"] = json!("merged"));
-        crate::site::merged_outside(app, job, &s.origin);
     }
     Ok(done)
 }

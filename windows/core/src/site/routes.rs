@@ -1,7 +1,7 @@
 //! 화면이 부르는 주소(server/worksite.py 의 r_list·r_get·r_act·r_space·r_clean).
 use super::rec::{self, State};
 use super::settle::gather;
-use super::{both, card, clash, landed, story, tidy, undo, Sites};
+use super::{both, branch, card, clash, landed, spots, story, tidy, undo, Sites};
 use crate::prelude::*;
 use crate::talk::race;
 
@@ -20,6 +20,9 @@ pub fn routes(r: &mut Router) {
         out["conflicts"] = json!(clash::files(rq.n(0)));
         Ok(out.into())
     });
+    r.get("/site/{n}/clash", spots::show);
+    r.get("/site/{n}/commits", branch::commits);
+    r.post("/site/{n}/base", branch::rebase);
     r.post("/site/{n}/resolve", clash::resolve);
     r.post("/site/{n}/undo", |app, rq| flip(app, rq, false));
     r.post("/site/{n}/redo", |app, rq| flip(app, rq, true));

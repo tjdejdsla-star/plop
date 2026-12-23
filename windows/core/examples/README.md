@@ -35,6 +35,7 @@ cargo run --example demo --features practice -- /tmp/plop-demo 8900
 | 놓친 물음: 내 차례 · 결과 아래 한 줄로만 | 책 목록 고친 것 알리기 · 메뉴 값 두 번 확인 |
 | 합치기 카드: 다른 작업과 겹침 · 저장하지 않은 바뀜 | 휴무일 안내 띠 · 장바구니 합계 보이기 |
 | 결과 아래 한 줄: 원본에 들어감 · 되돌림 · PR | 모바일 메뉴 사진 크기 · 메뉴 이름 굵게 · 큰 글씨에서도 안 잘리게 |
+| PR: 검사 통과와 댓글 · 검사 실패 | 큰 글씨에서도 안 잘리게(12번) · 지난 편지 모아 보기(15번) |
 | 마지막 확인 중(결과가 먼저) · 내 차례에서 닫아 둔 실패 · 옮긴 말 | 알레르기 표 만들기 · 재료 값 오른 것 찾기 · 여행 준비물 챙기기 |
 | 폰에 부탁: 읽어 오면 일이 이어짐 · 문자 쓰기 | 여행 날짜와 겹치는 약속 · 모임 날짜 문자로 알리기 |
 | 확인 부탁 · 나중에 볼 확인 | 기차표 예매 확인 · 회원 설문 만들기 |
@@ -78,7 +79,14 @@ Mac 판에는 없던 주소도 여기서 눌러 볼 수 있다.
 | `POST /talk/N/move {thread} 또는 {new: true}` | 그 말과 답, 거기서 나온 일을 다른 스레드로 |
 | `POST /capture/undo {id}` | 방금 보낸 말을 거둔다. 일이 시작됐으면 409 |
 | `POST /project/이름/rules {engine}` | 그 프로젝트의 일을 먼저 맡을 AI(`"claude"`, `"claude:opus"`, 지우기는 `null`). 일마다 고른 AI 가 더 먼저다 |
-| `POST /site/N/pr/fix {}` | 실패한 PR 검사를 고치게 한다. 보기 자료에는 실패한 PR 이 없어 시험에서만 돈다 |
+| `POST /site/N/revert-file {path, hunk?: {old, new}}` | 파일 하나, 또는 그 안의 덩이 하나만 되돌린다. 답의 `undo` 를 다시 보내면 도로 들어간다 |
+| `GET /site/N/clash` | 원본과 부딪히는 자리. 줄마다 원본의 것과 이 일의 것 |
+| `GET /site/N/commits` · `POST /site/N/base {branch}` | 가지와 커밋. 어디에 합칠지 바꾸기 |
+| `GET /site/N/pr/draft` | 올리기 앞의 제목·설명과 갈 곳 |
+| `POST /site/N/pr/fix {}` | 실패한 PR 검사를 고치게 한다(15번) |
+| `POST /site/N/pr/take {ids}` · `comment {text, reply?}` | 댓글대로 고치게 하기 · 답하기 |
+| `POST /site/N/pr/auto {merge?, fix?}` | 통과하면 합치기 · 실패하면 고치기. 처음엔 꺼져 있다 |
+| `POST /site/N/pr/revert {}` · `GET /site/N/pr/why` | 합친 것을 되돌리는 PR · 실패한 검사의 까닭 한 줄 |
 | `GET /health` 의 `computer` | 이 컴퓨터의 이름, 종류(`mac`·`windows`·`linux`), 할 수 있는 것(`can`) |
 | `POST /peers {qr}` · `GET /peers` · `GET /peers/all` | 다른 컴퓨터의 plop 을 붙이고 함께 본다. 떼기는 `POST /peers/이름/forget` |
 | `POST /capture {…, mac}` | 그 컴퓨터에 맡긴다(`"auto"` 는 여기가 바쁘고 저쪽이 놀 때만). 스레드·결과·폴더에 딸린 말은 409 |
@@ -94,5 +102,7 @@ curl -X POST -d '{}' http://127.0.0.1:8932/internal/link/pair     # pairing.qr �
 ```
 
 그 글의 끝에 `&l=127.0.0.1:47821`(b 가 연 문)을 붙여 a 의 `POST /peers {"qr": "…"}` 에 보낸다. 보기 plop 은 중계를 쓰지 않는다.
+
+가짜 `gh` 는 GitHub 에 닿지 않는다. PR 12·15번과 이슈, 검사, 댓글, 로그인 코드가 모두 지어낸 것이고, 새로 만든 PR 은 이 폴더 안에만 남는다.
 
 `demo/ai` 가 가짜 AI 다. 같은 실행 파일을 `claude`, `codex`, `agy`, `gh` 라는 이름으로 불러 진짜 도구의 말로 답한다. `demo/seed` 가 채우는 자료다.
