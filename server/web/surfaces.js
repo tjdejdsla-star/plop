@@ -161,7 +161,7 @@ function mediaControl(inp){
   return '<div class="draft-media" aria-live="polite"></div><button type="button" class="add-media" data-act="attachment" data-v="'+esc(inp)+'" aria-label="사진 또는 파일 첨부" aria-haspopup="dialog">'+ic('plus')+'</button>';
 }
 function showMedia(trigger,key) {
-  if($('.media-menu') || (key==='home' && busy)) return;
+  if($('.media-menu')) return;
   const dlg=doc.createElement('dialog');
   dlg.className='media-menu';
   dlg.classList.toggle('pointer-open',!narKb);
