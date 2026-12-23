@@ -413,6 +413,16 @@
         }
       }
     },
+    "%@부터": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Since %@"
+          }
+        }
+      }
+    },
     "%@안": {
       "localizations": {
         "en": {
@@ -1519,6 +1529,16 @@
         }
       }
     },
+    "Mac 암호를 묻고 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asking for your Mac password"
+          }
+        }
+      }
+    },
     "Mac 에 닿지 못했어요": {
       "localizations": {
         "en": {
@@ -1569,6 +1589,26 @@
         }
       }
     },
+    "Mac 에 허용 창이 %lld개 떴어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Mac has %lld permission windows open"
+          }
+        }
+      }
+    },
+    "Mac 에 허용 창이 떴어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Mac is asking for permission"
+          }
+        }
+      }
+    },
     "Mac 에서 가져오지 못했어요": {
       "localizations": {
         "en": {
@@ -1609,12 +1649,12 @@
         }
       }
     },
-    "Mac 의 plop 설정 > 폰과 다른 기기에서 켤 수 있어요.": {
+    "Mac 의 plop 설정 > Mac > 화면 보기에서 켤 수 있어요.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Turn it on in plop on your Mac: Settings > Phones & Devices."
+            "value": "Turn it on in plop on your Mac: Settings > Mac > Screen Viewing."
           }
         }
       }
@@ -1695,6 +1735,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connecting to your Mac’s screen"
+          }
+        }
+      }
+    },
+    "Mac 화면을 열면 그 창이 크게 보여요. 읽어 보고 눌러 주세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open your Mac’s screen to see the window up close, then decide."
           }
         }
       }
@@ -1925,6 +1975,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connected over Tailscale"
+          }
+        }
+      }
+    },
+    "Tailscale 없이도 이어 둔 폰에서 열려요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens on your paired phone even without Tailscale"
+          }
+        }
+      }
+    },
+    "Touch ID 나 암호를 묻고 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asking for Touch ID or a password"
           }
         }
       }
@@ -8807,16 +8877,6 @@
         }
       }
     },
-    "바로 끊기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Disconnect Now"
-          }
-        }
-      }
-    },
     "바로 나가요": {
       "localizations": {
         "en": {
@@ -8883,6 +8943,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hand over jobs and answer questions on the go"
+          }
+        }
+      }
+    },
+    "밖에서도 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View from anywhere"
           }
         }
       }
@@ -9453,6 +9523,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Core %@"
+          }
+        }
+      }
+    },
+    "볼 때마다 Mac 에 로그인하는 암호를 물어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each time, the Mac login password is required"
+          }
+        }
+      }
+    },
+    "볼 수 있는 기기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devices that can view"
           }
         }
       }
@@ -11313,12 +11403,12 @@
         }
       }
     },
-    "아이폰의 plop 에서 Mac 화면을 열면 여기와 창 아래에 표시가 떠요": {
+    "아이폰에서 이 화면을 열면 여기와 창 아래에 표시가 떠요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When you open Mac Screen in plop on iPhone, it shows here and at the bottom of the window"
+            "value": "When an iPhone opens this screen, it shows here and at the bottom of the window"
           }
         }
       }
@@ -11863,6 +11953,16 @@
         }
       }
     },
+    "암호나 지문이 필요한 창은 폰에서 답할 수 없어요. Mac 앞에서 답해 주세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows that need a password or fingerprint can’t be answered from your phone. Please answer at your Mac."
+          }
+        }
+      }
+    },
     "암호는 이 아이폰에서 잠겨 Mac 으로만 가요": {
       "localizations": {
         "en": {
@@ -12049,6 +12149,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "The app will reopen as version %@"
+          }
+        }
+      }
+    },
+    "앱이 권한을 묻고 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An app is asking for permission"
+          }
+        }
+      }
+    },
+    "앱이 이 Mac 을 다루게 할지 묻고 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asking whether an app may control this Mac"
           }
         }
       }
@@ -13743,16 +13863,6 @@
         }
       }
     },
-    "이 화면을 보고 있어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Viewing this screen"
-          }
-        }
-      }
-    },
     "이걸로": {
       "localizations": {
         "en": {
@@ -14773,6 +14883,16 @@
         }
       }
     },
+    "자리를 비운 사이 이 Mac 이 물어보면 알려 줘요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifies you when this Mac asks while you’re away"
+          }
+        }
+      }
+    },
     "자세히": {
       "localizations": {
         "en": {
@@ -15603,12 +15723,12 @@
         }
       }
     },
-    "지금 보고 있는 기기가 없어요": {
+    "지금 보고 있는 기기": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No device is viewing"
+            "value": "Viewing now"
           }
         }
       }
@@ -16229,6 +16349,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show the Welcome Guide Again"
+          }
+        }
+      }
+    },
+    "처음 여는 앱을 열어도 되는지 묻고 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asking whether to open an app for the first time"
           }
         }
       }
@@ -18493,6 +18623,26 @@
         }
       }
     },
+    "허용 창 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Permission Window"
+          }
+        }
+      }
+    },
+    "허용 창이 뜨면 폰에 알리기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tell my phone about permission windows"
+          }
+        }
+      }
+    },
     "허용은 기억하고, 이번만은 다음에 또 물어요": {
       "localizations": {
         "en": {
@@ -18679,6 +18829,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fit to screen"
+          }
+        }
+      }
+    },
+    "화면에서 답하기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answer on Screen"
           }
         }
       }

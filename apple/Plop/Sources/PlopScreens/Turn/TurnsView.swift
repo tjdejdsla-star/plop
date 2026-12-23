@@ -62,10 +62,15 @@ private struct TurnList: View {
 
     var body: some View {
         if turns.isEmpty {
-            Blank(say("다 답했어요"), .check, sub: say("plop 이 물어보면 여기에 떠요")).frame(maxHeight: .infinity, alignment: .top)
+            if plop.work.macAsks.isEmpty || pick(true, false) {
+                Blank(say("다 답했어요"), .check, sub: say("plop 이 물어보면 여기에 떠요")).frame(maxHeight: .infinity, alignment: .top)
+            } else {
+                Column(width: Extent.reading, gap: Space.medium) { MacAskCard() }
+            }
         } else {
             ScrollViewReader { place in
                 Column(width: Extent.reading, gap: Space.medium) {
+                    MacAskCard()
                     ForEach(turns) { turn in
                         TurnCard(turn)
                             .environment(\.isFirstTurn, turn.id == current?.id)

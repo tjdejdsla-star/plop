@@ -40,6 +40,12 @@ nonisolated extension Far {
             center(on: CGPoint(x: part.midX, y: part.midY), least)
         }
 
+        /// 그 자리가 유리에 꽉 차게. 다시 줄이면 전체가 보인다.
+        mutating func look(at place: CGRect) {
+            guard !place.isEmpty, !glass.isEmpty else { return }
+            center(on: CGPoint(x: place.midX, y: place.midY), min(max(min(glass.width / place.width, glass.height / place.height), least), max(Self.most, least)))
+        }
+
         private mutating func center(on spot: CGPoint, _ scale: CGFloat) {
             self.scale = scale
             origin = CGPoint(x: glass.midX - spot.x * scale, y: glass.midY - spot.y * scale)
