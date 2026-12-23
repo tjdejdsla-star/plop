@@ -120,6 +120,10 @@ import PlopData
 
     public var isLoading: Bool { detail.isLoading }
     public var fault: Fault? { detail.fault }
+    /// 지웠거나 없는 스레드. 다시 물어도 같은 답이 온다.
+    public var isGone: Bool {
+        if case .refused(status: 404, _) = fault { items.isEmpty } else { false }
+    }
 
     /// 보이는 동안 붙어 있는다.
     public func watch() async { await detail.watch() }
