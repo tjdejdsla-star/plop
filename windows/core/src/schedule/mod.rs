@@ -27,6 +27,8 @@ pub use words::brief;
 
 use crate::prelude::*;
 use crate::talk::hand::Slip;
+use run::{AGENT, LABEL};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// 예약이나 바깥 글에서 온 말은 스스로 새 예약을 만들지 못한다. 사람 없이 도는 일이 저절로 늘지 않게.
 fn by_itself(src: &str) -> bool {
@@ -73,16 +75,27 @@ fn start(app: &A) {
     let s = &app.store;
     row::table(s);
     let words = json!([{"cmd": "예약 목록", "desc": "예약해 둔 것 보기"}, {"cmd": "하루 정리", "desc": "오늘 정리를 지금 보기"}]);
-    s.agent_touch(run::AGENT, Some(run::LABEL));
-    s.x("UPDATE agents SET commands=? WHERE id=?", (words.to_string(), run::AGENT));
-    row::sweep(s, now());
+    s.agent_touch(AGENT, Some(LABEL));
+    s.x("UPDATE agents SET commands=? WHERE id=?", (words.to_string(), AGENT));
 }
+
+const EVERY: u64 = 10;
+/// 몇 번째로 살피는가.
+#[derive(Default)]
+struct Turns(AtomicU64);
 
 fn tick(app: &A) {
     run::due(app);
     inbox::read(app);
     inbox::forward(app);
     inbox::give_up(app);
+    let n = app.of::<Turns>().0.fetch_add(1, Ordering::Relaxed);
+    if n.is_multiple_of(60 / EVERY) {
+        app.store.agent_touch(AGENT, Some(LABEL)); // 메신저에 플롭이 자리에 있는 것으로 보이게
+    }
+    if n.is_multiple_of(86400 / EVERY) {
+        row::sweep(&app.store, now());
+    }
 }
 
-pub const PIECE: Piece = Piece { name: "schedule", routes: routes::routes, state, start, every: 10, tick, ..Piece::NONE };
+pub const PIECE: Piece = Piece { name: "schedule", routes: routes::routes, state, start, every: EVERY, tick, ..Piece::NONE };
