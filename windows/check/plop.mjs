@@ -26,7 +26,16 @@ export async function until(ask, why, seconds = 10) {
   }
 }
 
-const shell = (file, ...args) => execFileSync('pwsh', ['-NoProfile', '-File', join(HERE, file), ...args.map(String)], { encoding: 'utf8' });
+/// PowerShell 이 켜지다 제풀에 죽으면(번역해 돌리는 Arm 기계에서 드물게) 한 번만 다시 부른다.
+function shell(file, ...args) {
+  const call = () => execFileSync('pwsh', ['-NoProfile', '-File', join(HERE, file), ...args.map(String)], { encoding: 'utf8' });
+  try {
+    return call();
+  } catch (e) {
+    if (!/Internal CLR error/.test(e.stderr)) throw e;
+    return call();
+  }
+}
 
 export class Plop {
   constructor({ exe, port, box, width = 1180, height = 780 }) {
@@ -107,6 +116,9 @@ export class Plop {
       await this.attach(false);
     }
   }
+
+  /// 윈도우 방화벽이 묻는 창에 허용을 누르고, 방화벽이 plop 을 어떻게 하는지 준다(Allow, Block). 창이 남아 있으면 빈 글.
+  allowed() { return shell('window.ps1', '-Allow').trim(); }
 
   async eyes(tour) {
     await this.context.addInitScript({ path: join(HERE, 'seen.js') });
