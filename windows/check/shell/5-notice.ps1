@@ -106,10 +106,11 @@ Check '창을 닫은 뒤에도: 맡긴 일이 이어지고 끝나면 알림이 �
     $null = Phase $t.id 'new'
     $null = Until { Notice-With '제주 여행 짜기' } '알림이 뜨지 않아요' 20
 }
-Check '고를 것이 생기면: 알림이 뜸' {
+Check '고를 것이 생기면: 알림이 뜨고, 고르면 일이 끝남' {
     $t = Give '표지 색을 골라 줘' 'me'
     $null = Until { Notice-With '표지는 어느 색이 좋아요' } '알림이 뜨지 않아요' 30
-    $null = Phase $t.id 'new' 90
+    $null = Tell-Plop "/ask/$((Ask-Plop '/choices').items[0].id)" @{ pick = 1 }   # 고르지 않은 물음은 일이 끝나도 사흘 동안 남아 내 차례로 보인다
+    $null = Phase $t.id 'new'
 }
 Check '일이 잘못되면: 알림이 뜸' {
     $null = Tell-Plop '/capture' @{ text = '망가지는 일 해 줘'; from = 'windows' }
