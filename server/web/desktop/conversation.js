@@ -180,6 +180,13 @@ async function decide(d){
   ibLoad(true);cardsLoad(true);await refresh();renderDecision()
  }
 }
+/* 쓰던 글은 이 컴퓨터에서 연 창에만 남긴다. 윈도우에서는 창을 닫으면 화면이 통째로 사라져, 남기지 않으면 글을 잃는다. 첨부와 보낼 곳은 남기지 않는다 */
+const keptTexts=()=>macHere()?read('drafts',{}):{};
+function keepText(key=currentKey()){
+ if(!macHere())return;
+ const {[key]:was='',...rest}=keptTexts(),text=X.drafts.get(key)?.text||'';
+ if(text!==was)write('drafts',Object.fromEntries(Object.entries(text.trim()?{...rest,[key]:text}:rest).slice(-20)))
+}
 function loadDraft(){
  const d=draft(),el=q('#entry');el.value=d.text;
  fitInput();renderControls()
@@ -210,7 +217,7 @@ function renderControls(){
  if(lock)for(const b of qa('#composer .inputActions button'))b.disabled=true
 }
 function addText(s,top=false){
- const d=draft(),el=q('#entry');d.text=(top?[s,d.text]:[d.text,s]).filter(Boolean).join('\n');
+ const d=draft(),el=q('#entry');d.text=(top?[s,d.text]:[d.text,s]).filter(Boolean).join('\n');keepText();
  el.value=d.text;fitInput();renderControls();el.focus();el.setSelectionRange(el.value.length,el.value.length)
 }
 function addFiles(list){
@@ -270,7 +277,7 @@ async function sendRequest(){
   const ok=payload.targets?reply?.ok===true&&reply.entry&&reply.parts?.length===payload.targets.length:
    Array.isArray(reply?.parts)||reply?.talk?.id||reply?.ok===true;
   if(!ok)throw Error('receipt');
-  if(d.text===text)d.text='';
+  if(d.text===text){d.text='';keepText(key)}
   d.files=d.files.filter(f=>!files.includes(f));
   if(d.targets===targets){d.targets=[];d.whole=false}
   if(d.folder===folder)d.folder=null;
