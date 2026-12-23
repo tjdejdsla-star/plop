@@ -61,6 +61,7 @@ pub const PIECES: &[Piece] = &[
     crate::talk::held::PIECE,
     crate::memory::PIECE,
     crate::signals::PIECE,
+    crate::memo::PIECE,
     crate::workbench::PIECE,
     crate::workfolders::PIECE,
     crate::link::DEVICES,
@@ -73,6 +74,10 @@ pub const PIECES: &[Piece] = &[
     crate::usage::PIECE,
     crate::permissions::PIECE,
     crate::choice::PIECE,
+    crate::keybox::PIECE,
+    crate::update::PIECE,
+    crate::direct::PIECE,
+    crate::schedule::PIECE,
 ];
 
 /// 붙은 조각의 이름(GET /health 의 features).
@@ -135,8 +140,9 @@ pub fn start(app: &A) {
     }));
     let weak = std::sync::Arc::downgrade(app);
     // 스레드에 든 일의 알림은 그 스레드의 상태를 보고 하나로 다듬어 다시 알린다
-    let hold =
-        move |kind: &str, title: &str, text: &str, extra: &Value| weak.upgrade().is_some_and(|a| crate::threads::news::hold(&a, kind, title, text, extra));
+    let hold = move |kind: &str, title: &str, text: &str, extra: &Value| {
+        weak.upgrade().is_some_and(|a| crate::schedule::hush(&a, kind, text, extra) || crate::threads::news::hold(&a, kind, title, text, extra))
+    };
     *app.store.notify_hold.write() = Some(std::sync::Arc::new(hold));
     for p in PIECES {
         safely(p.name, "켜기", || (p.start)(app));

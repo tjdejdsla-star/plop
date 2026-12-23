@@ -34,6 +34,7 @@ mod tests;
 mod turn;
 mod windows;
 
+pub use desk::owner;
 pub use folders::folder_of;
 pub use followup::amend;
 

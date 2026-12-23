@@ -24,8 +24,18 @@ pub fn memory() -> Option<(u64, u64)> {
     imp::memory()
 }
 
-/// 127.0.0.1:port → 127.0.0.1:server 연결을 연 프로그램 번호.
-pub fn peer(port: u16, server: u16) -> Option<u32> {
+/// 이 PC 안의 연결 하나를 쥐고 있는 것.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Holder {
+    Program(u32),
+    /// 연결이 이미 끊겼거나 쥔 것이 없다
+    Gone,
+    /// 연결 목록을 볼 수 없다
+    Unknown,
+}
+
+/// 127.0.0.1:port → 127.0.0.1:server 연결을 연 쪽.
+pub fn peer(port: u16, server: u16) -> Holder {
     imp::peer(port, server)
 }
 
@@ -131,6 +141,11 @@ pub fn language() -> Option<String> {
 /// 윈도우의 판: "Windows 11 (26100)"
 pub fn version() -> String {
     imp::version()
+}
+
+/// 윈도우의 앱 목록에 보일 plop 의 판. 설치 파일을 거치지 않고 바꿨을 때 적는다.
+pub fn note_version(version: &str) {
+    imp::note_version(version)
 }
 
 /// 그 폴더가 있는 디스크의 남은 곳과 전체(바이트).

@@ -664,15 +664,22 @@ void main(){
 /* canvas 하나에 물을 그린다. unit: 한 단위의 화면 길이, paper: 물이 놓인 바탕(0~255), say: 말풍선의 물(px), warm: 말풍선 준비 */
 function waterGL(cv,lost){
  const gl=cv.getContext('webgl2',{alpha:true,antialias:false,premultipliedAlpha:true});if(!gl)return null;
+ /* 그림 카드가 없는 컴퓨터는 그리는 법을 준비하는 데 몇 초가 걸리고, 그 사이 됐는지 묻거나 canvas 를 내보이면 화면이 통째로 멈춘다.
+    그래서 화면이 한 번 나온 뒤에 준비하고, 다 될 때까지 canvas 를 숨긴 채 멈추지 않는 물음으로만 기다린다 */
+ const calm=gl.getExtension('KHR_parallel_shader_compile');cv.hidden=true;
  const make=frag=>{
-  const prog=gl.createProgram(),at=new Map();
-  for(const[type,src]of[[gl.VERTEX_SHADER,'#version 300 es\nvoid main(){gl_Position=vec4(vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.,0.,1.);}'],[gl.FRAGMENT_SHADER,frag]]){
-   const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){if(!gl.isContextLost())console.warn('water',gl.getShaderInfoLog(s));return null}
-   gl.attachShader(prog,s);gl.deleteShader(s)
-  }
-  gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))return null;
-  return{prog,L:k=>{if(!at.has(k))at.set(k,gl.getUniformLocation(prog,k));return at.get(k)}}
- },main=make(WATER);let bubble;if(!main)return null;const{prog,L}=main;
+  const prog=gl.createProgram(),at=new Map(),both=[[gl.VERTEX_SHADER,'#version 300 es\nvoid main(){gl_Position=vec4(vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.,0.,1.);}'],[gl.FRAGMENT_SHADER,frag]].map(([type,src])=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);gl.attachShader(prog,s);return s});
+  gl.linkProgram(prog);
+  const me={prog,ok:null,L:k=>{if(!at.has(k))at.set(k,gl.getUniformLocation(prog,k));return at.get(k)},
+   /* 쓸 수 있으면 true, 아직이면 null, 이 기기에서 안 되면 false */
+   up(){
+    if(me.ok!==null||calm&&!gl.isContextLost()&&!gl.getProgramParameter(prog,calm.COMPLETION_STATUS_KHR))return me.ok;
+    me.ok=!!gl.getProgramParameter(prog,gl.LINK_STATUS);if(!me.ok&&!gl.isContextLost())console.warn('water',...both.map(s=>gl.getShaderInfoLog(s)),gl.getProgramInfoLog(prog));
+    both.forEach(s=>gl.deleteShader(s));return me.ok
+   }};
+  return me
+ };
+ let body,bubble,hot=false;   // 물, 말풍선, 말풍선까지 준비됐는지
  const tex=gl.createTexture(),G=72;gl.bindTexture(gl.TEXTURE_2D,tex);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RG16F,G,G);
  for(const[k,v]of[[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]])gl.texParameteri(gl.TEXTURE_2D,k,v);
  let seen;
@@ -688,14 +695,15 @@ function waterGL(cv,lost){
  /* 말풍선은 물 위에 겹쳐 그린다. 그리지 못하는 기기면 false */
  /* floor: 말풍선의 물이 넘지 않는 아래 끝(작성칸) */
  function pill(p,H,dpr,dark,ink){
-  if(bubble===undefined)bubble=make(PILL);if(!bubble)return false;const L=bubble.L,s=v=>Math.round(v*dpr),x0=Math.max(0,s(p.x-p.w/2-16)),x1=Math.min(cv.width,s(p.x+p.w/2+16)),y0=Math.max(0,s(p.y-p.h/2-16)),y1=Math.min(H,s(p.y+p.h/2+26),s(p.floor??1e5));if(x1<=x0||y1<=y0)return;
+  bubble??=make(PILL);const up=bubble.up();if(up===null)return;hot=true;if(!up)return false;const L=bubble.L,s=v=>Math.round(v*dpr),x0=Math.max(0,s(p.x-p.w/2-16)),x1=Math.min(cv.width,s(p.x+p.w/2+16)),y0=Math.max(0,s(p.y-p.h/2-16)),y1=Math.min(H,s(p.y+p.h/2+26),s(p.floor??1e5));if(x1<=x0||y1<=y0)return;
   gl.useProgram(bubble.prog);gl.enable(gl.SCISSOR_TEST);gl.scissor(x0,H-y1,x1-x0,y1-y0);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   gl.uniform1f(L('uH'),H);gl.uniform1f(L('uPx'),dpr);gl.uniform1f(L('uDark'),+dark);gl.uniform1f(L('uT'),p.t);gl.uniform3f(L('uPaper'),ink,ink,ink);
   gl.uniform4f(L('uP'),p.x,p.y,p.w/2,p.h/2);gl.uniform4f(L('uQ'),p.fr,p.age,p.amp,0);gl.drawArrays(gl.TRIANGLES,0,3);gl.disable(gl.BLEND)
  }
- return function(water,{unit,dpr,dark,paper,say,warm,see}){
+ const paint=(water,{unit,dpr,dark,paper,say,warm,see})=>{
+  if(!body?.ok)return;const{prog,L}=body;
   const px=dpr*unit,W=cv.width,H=cv.height,M=water.M,all=water.drops().filter(d=>d.r>=1.2),ink=paper/255,discs=see?all.map(d=>({x:d.x*unit,y:d.y*unit,r:d.r*unit*1.15+3})):[],back=see&&discs.length?see.look(discs,dpr,!!dark):null;
-  gl.viewport(0,0,W,H);if(warm&&bubble===undefined)pill({x:40,y:40,w:40,h:30,t:0,fr:.5,age:0,amp:0},H,dpr,dark,ink);   // 한가할 때 미리 준비해 두어 처음 나올 때 멈칫하지 않는다. 바로 지운다
+  gl.viewport(0,0,W,H);if(warm&&!hot)pill({x:40,y:40,w:40,h:30,t:0,fr:.5,age:0,amp:0},H,dpr,dark,ink);   // 한가할 때 미리 준비해 두어 처음 나올 때 멈칫하지 않는다. 바로 지운다
   gl.disable(gl.SCISSOR_TEST);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);if(!all.length)return say?pill(say,H,dpr,dark,ink):undefined;
   gl.useProgram(prog);gl.uniform1f(L('uH'),H);gl.uniform1f(L('uPx'),px);gl.uniform1f(L('uDark'),+dark);gl.uniform1f(L('uAA'),1.15/unit);gl.uniform3f(L('uPaper'),ink,ink,ink);gl.uniform1i(L('uSeen'),1);
   if(back){all.forEach((d,i)=>{d.see=discs[i].see});carry(back);gl.uniform4f(L('uAt'),back.x/unit,back.y/unit,back.w/unit,back.h/unit)}
@@ -720,7 +728,13 @@ function waterGL(cv,lost){
    gl.drawArrays(gl.TRIANGLES,0,3)
   }
   return say?pill(say,H,dpr,dark,ink):undefined
- }
+ };
+ /* 이제 그릴 수 있다. 끝내 안 되면 lost 를 부른다 */
+ paint.ready=new Promise(ok=>{
+  const look=()=>{const up=body.up();if(up===null)return setTimeout(look,30);cv.hidden=!up;up?ok():lost()};
+  requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(()=>{body=make(WATER);look()})))
+ });
+ return paint
 }
 /* 물 너머의 화면. 물이 지나가는 자리의 글, 둥근 바탕과 테두리, 선 그림을 같은 자리에 본떠 그려 두면 waterGL 이 물의 굽은 만큼 휘어 보인다.
    화면을 통째로 뜨는 길은 브라우저마다 막히거나 무거워서, 홈에 쓰는 것만 그린다. 바뀌었을 때와 물이 실제로 덮을 때만 일한다. */

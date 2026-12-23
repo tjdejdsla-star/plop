@@ -15,7 +15,7 @@ pub mod news;
 pub mod notice;
 pub mod page;
 pub mod place;
-mod process;
+pub mod process;
 pub mod projects;
 mod results;
 pub mod room;

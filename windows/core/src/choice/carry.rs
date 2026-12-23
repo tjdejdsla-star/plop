@@ -59,6 +59,42 @@ pub fn carry_on(app: &A, id: i64) -> bool {
     true
 }
 
+/// 이 스레드에서 답을 기다리는 가장 새 물음. 물음이 여럿이어도 한 말은 이것 하나에만 답한다.
+fn waiting(s: &Store, thread: i64, except: &[i64]) -> Option<Row> {
+    let jobs = s.q("SELECT ref FROM thread_items WHERE kind='job' AND thread=?", [thread]);
+    let jobs: Vec<i64> = jobs.iter().map(|r| r.i("ref")).filter(|j| !except.contains(j)).collect();
+    pending_for(s, &jobs).pop()
+}
+
+/// 고르는 카드가 떠 있는 스레드에 쓴 말로 일(parts)이 생겼으면, 그 말이 보기 밖의 답이다.
+/// 답은 새로 생긴 일이 이어받는다. 물었던 일이 그대로 이어 하면 무엇에 대한 답인지 그 앞에 붙인다.
+pub fn said_in_thread(s: &Store, thread: i64, parts: &[Value]) {
+    let new: Vec<i64> = parts.iter().filter(|p| p["followup"] != true).map(|p| int(&p["id"])).collect();
+    let Some(words) = parts.iter().map(|p| st(&p["raw"])).find(|w| !w.is_empty()) else { return };
+    let Some(a) = waiting(s, thread, &new).filter(|a| answer(s, a.i("id"), &Reply::Words(words), "thread")) else { return };
+    let job = a.i("job_id");
+    if parts.iter().any(|p| p["followup"] == true && p["id"] == job) {
+        let about = format!("(앞서 물었던 '{}'에 대한 답이에요) ", st(&a.json("more")["say"]));
+        s.x("UPDATE jobs SET followup=? || IFNULL(followup,'') WHERE id=? AND status IN ('queued','planning')", (about, job));
+    }
+}
+
+/// 대화 AI 에게 보일 그 물음. "2번"이 무엇을 고른 말인지 안다. 없으면 빈 글.
+pub fn question(s: &Store, thread: i64) -> String {
+    let Some(a) = waiting(s, thread, &[]) else { return String::new() };
+    let m = a.json("more");
+    let line = |(i, o): (usize, &Value)| {
+        let does = if truthy(&o["does"]) { format!(" - {}", st(&o["does"])) } else { String::new() };
+        format!("{}. {}{does}{}", i + 1, st(&o["label"]), if int(&m["rec"]) == i as i64 { " (추천)" } else { "" })
+    };
+    let options: Vec<String> = m["options"].as_array().into_iter().flatten().enumerate().map(line).collect();
+    format!(
+        "\n\n[이 스레드에서 사용자의 답을 기다리는 물음]\n{}\n{}\n사용자의 말이 이 물음의 답이면 고른 것을 풀어 써서 일로 넘긴다.",
+        st(&m["say"]),
+        options.join("\n")
+    )
+}
+
 /// 결과 글의 "고르기: {JSON}" 줄 → 카드.
 pub fn from_result(s: &Store, job: i64, text: &str) -> usize {
     static LINE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\s*고르기\s*[:：]\s*(\{.*\})\s*$").unwrap());

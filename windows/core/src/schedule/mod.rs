@@ -1,0 +1,77 @@
+//! 예약과 되풀이(server/schedule.py, workmore.py 의 예약 덧칸, keep.py 의 일정).
+//! 읽기(when, line) → 적기(row, book, talked) → 때가 되면(run, check) → 보이기(card, history, routes).
+mod book;
+mod card;
+mod check;
+mod command;
+mod event;
+mod history;
+mod inbox;
+mod line;
+mod marks;
+mod routes;
+mod row;
+mod run;
+mod talked;
+pub mod when;
+mod words;
+
+pub use inbox::hush;
+pub use line::asks_time;
+pub use row::From;
+pub use talked::{first, Heard};
+pub use words::brief;
+
+use crate::prelude::*;
+use crate::talk::hand::Slip;
+
+/// 예약이나 바깥 글에서 온 말은 스스로 새 예약을 만들지 못한다. 사람 없이 도는 일이 저절로 늘지 않게.
+fn by_itself(src: &str) -> bool {
+    matches!(src, "schedule" | "signal")
+}
+
+/// 대화 AI 가 `[예약]` 으로 맡긴 줄(talk/hand.rs) → 답할 글. 못 알아들었으면 None.
+pub fn book(app: &A, slip: &Slip) -> Option<String> {
+    let from = From { src: slip.src, want: slip.want, att: slip.att, thread: slip.here["thread"].as_i64() };
+    if by_itself(slip.src) {
+        return None;
+    }
+    book::book(app, slip.line, slip.said, from)
+}
+
+/// 사람이 할 일을 적은 말에 때가 있으면 일정에 적고 어떻게 적었는지 말한다. 때가 없으면 None(메모 몫).
+pub fn appoint(app: &A, line: &str, src: &str) -> Option<String> {
+    event::appoint(&app.store, line, "", src)
+}
+
+/// 예약으로 읽히는 줄인가. AI 가 쉴 때 낱말 규칙이 가르는 데 쓴다.
+pub fn reads(s: &Store, line: &str, src: &str) -> bool {
+    !by_itself(src) && line::read(s, line, false, now()).is_some()
+}
+
+fn state(app: &A, m: &mut Map<String, Value>) {
+    m.insert("schedule".into(), json!(routes::cards(&app.store)));
+    for key in ["jobs", "done"] {
+        if let Some(cards) = m.get_mut(key) {
+            marks::dress(app, cards);
+        }
+    }
+}
+
+fn start(app: &A) {
+    let s = &app.store;
+    row::table(s);
+    let words = json!([{"cmd": "예약 목록", "desc": "예약해 둔 것 보기"}, {"cmd": "하루 정리", "desc": "오늘 정리를 지금 보기"}]);
+    s.agent_touch(run::AGENT, Some(run::LABEL));
+    s.x("UPDATE agents SET commands=? WHERE id=?", (words.to_string(), run::AGENT));
+    row::sweep(s, now());
+}
+
+fn tick(app: &A) {
+    run::due(app);
+    inbox::read(app);
+    inbox::forward(app);
+    inbox::give_up(app);
+}
+
+pub const PIECE: Piece = Piece { name: "schedule", routes: routes::routes, state, start, every: 10, tick, ..Piece::NONE };

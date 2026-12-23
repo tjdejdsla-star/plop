@@ -1,5 +1,5 @@
 //! 결과 카드의 머리글·파일·과정(server/cardrole.py): 무엇을 하기로 했고, 단계마다 무엇을 했고, 얼마나 썼는지.
-use super::rounds::family_runs;
+use super::rounds::{family_runs, spent_sec};
 use super::show::{self, base_name, file_word};
 use super::text::{duration, overlap, rx};
 use crate::models;
@@ -141,6 +141,21 @@ pub fn preview(path: &str) -> Vec<String> {
     head(&text, 4000).lines().map(|l| l.trim().trim_start_matches('#').trim().to_string()).filter(|l| !l.is_empty()).take(3).collect()
 }
 
+/// 작업 정보의 결과 칸: 머리글, 못 한 것, 파일, 다음에 누를 단추 하나.
+pub fn card(j: &Row, rep: &Value, shown: &[Value], next: &[Value]) -> Value {
+    let (summary, path) = (j.s("summary"), j.s("path"));
+    // 앞세운 것, 없으면 이어 맡기기, 없으면 맨 앞
+    let one = next.iter().find(|b| truthy(&b["primary"])).or(next.iter().find(|b| b["do"] == "follow")).or(next.first());
+    let mut out = json!({
+        "head": fit(&head_of(rep, summary), HEAD_MAX), "missed": missed_of(rep, summary),
+        "files": files(j.i("id"), path, shown), "preview": preview(path), "next": one.into_iter().collect::<Vec<_>>(),
+    });
+    if let Some(o) = out.as_object_mut() {
+        o.retain(|_, v| truthy(v));
+    }
+    out
+}
+
 /// 단계마다 한 것. 결과 요약을 되풀이하는 말은 뺀다(결과는 결과 칸에만).
 fn phases(plan: &[Value], details: &[Value], head: &str, said: &str) -> (Vec<Value>, Option<usize>) {
     let said = one_line(said);
@@ -212,7 +227,7 @@ fn plan_phase(j: &Row, plan: &[Value], details: &[Value]) -> Option<Value> {
 /// 이 차례에 쓴 시간과 양, 누가 했는지.
 pub fn used(s: &Store, j: &Row, since: f64, until: f64) -> Value {
     let runs = family_runs(s, j.i("id"), since, until);
-    let sec: f64 = runs.iter().map(|r| if r.f("duration_ms") > 0.0 { r.f("duration_ms") / 1000.0 } else { (r.f("finished") - r.f("started")).max(0.0) }).sum();
+    let sec = spent_sec(&runs);
     let mut out = Map::new();
     if sec > 0.0 {
         out.insert("time".into(), json!(duration(sec)));

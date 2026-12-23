@@ -1,4 +1,5 @@
 //! 리눅스에서 시험할 때 쓰는 것. 모양만 같으면 되는 것은 간단히 둔다.
+use super::Holder;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -8,31 +9,34 @@ pub fn memory() -> Option<(u64, u64)> {
     Some((kb("MemAvailable:")? * 1024, kb("MemTotal:")? * 1024))
 }
 
-/// /proc/net/tcp 의 연결들: (내 포트, 상대 포트, 상태, 자리 번호)
-fn sockets() -> Vec<(u16, u16, String, String)> {
-    let table = std::fs::read_to_string("/proc/net/tcp").unwrap_or_default();
+/// /proc/net/tcp 의 연결들: (내 포트, 상대 포트, 상태, 자리 번호). 볼 수 없으면 None.
+fn sockets() -> Option<Vec<(u16, u16, String, String)>> {
+    let table = std::fs::read_to_string("/proc/net/tcp").ok()?;
     let port = |s: &str| u16::from_str_radix(s.rsplit(':').next()?, 16).ok();
     let row = |l: &str| {
         let c: Vec<&str> = l.split_whitespace().collect();
         Some((port(c.get(1)?)?, port(c.get(2)?)?, c.get(3)?.to_string(), c.get(9)?.to_string()))
     };
-    table.lines().skip(1).filter_map(row).collect()
+    Some(table.lines().skip(1).filter_map(row).collect())
 }
 
-/// 그 연결의 자리(inode)를 찾고, 그것을 쥔 프로그램을 찾는다.
-pub fn peer(port: u16, server: u16) -> Option<u32> {
-    holder(&sockets().into_iter().find(|s| s.0 == port && s.1 == server)?.3)
+/// 그 연결의 자리(inode)를 찾고, 그것을 쥔 프로그램을 찾는다. 닫은 연결의 자리는 0 이다.
+pub fn peer(port: u16, server: u16) -> Holder {
+    let Some(all) = sockets() else { return Holder::Unknown };
+    let seat = all.into_iter().find(|s| s.0 == port && s.1 == server).filter(|s| s.3 != "0");
+    seat.and_then(|s| holder(&s.3)).map_or(Holder::Gone, Holder::Program)
 }
 
 fn holder(inode: &str) -> Option<u32> {
     let want = format!("socket:[{inode}]");
-    std::fs::read_dir("/proc").ok()?.flatten().filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok()).find(|pid| {
-        std::fs::read_dir(format!("/proc/{pid}/fd"))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .any(|f| std::fs::read_link(f.path()).is_ok_and(|p| p.as_os_str() == want.as_str()))
+    pids().find(|pid| {
+        let files = std::fs::read_dir(format!("/proc/{pid}/fd")).into_iter().flatten().flatten();
+        files.into_iter().any(|f| std::fs::read_link(f.path()).is_ok_and(|p| p.as_os_str() == want.as_str()))
     })
+}
+
+fn pids() -> impl Iterator<Item = u32> {
+    std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| e.file_name().to_str()?.parse().ok())
 }
 
 pub mod ports {
@@ -40,7 +44,7 @@ pub mod ports {
 
     pub fn listeners() -> Vec<(u16, u32)> {
         const LISTEN: &str = "0A";
-        super::sockets().into_iter().filter(|s| s.2 == LISTEN).filter_map(|s| Some((s.0, super::holder(&s.3)?))).collect()
+        super::sockets().unwrap_or_default().into_iter().filter(|s| s.2 == LISTEN).filter_map(|s| Some((s.0, super::holder(&s.3)?))).collect()
     }
 
     pub fn folder(pid: u32) -> Option<PathBuf> {
@@ -59,15 +63,17 @@ pub fn started(pid: u32) -> Option<u64> {
 }
 
 pub fn processes() -> Vec<super::Process> {
-    let pids = std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok());
-    pids.filter_map(|pid| {
-        let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?.trim().to_string();
-        Some(super::Process { pid, parent: parent(pid)?, name })
-    })
-    .collect()
+    pids()
+        .filter_map(|pid| {
+            let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?.trim().to_string();
+            Some(super::Process { pid, parent: parent(pid)?, name })
+        })
+        .collect()
 }
 
 pub fn keep_awake(_on: bool) {}
+
+pub fn note_version(_version: &str) {}
 
 pub mod secret {
     use std::path::PathBuf;

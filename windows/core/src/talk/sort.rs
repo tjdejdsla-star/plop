@@ -3,7 +3,7 @@ use super::{about, hand, held, plain, plan, reply, route_line, tasks, Line, Turn
 use crate::engines::{self, Auth, Role};
 use crate::prelude::*;
 use crate::rules::{self, Kind};
-use crate::{memory, signals, threads};
+use crate::{choice, memory, schedule, settings, signals, threads};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -49,6 +49,9 @@ pub(super) fn take(app: &A, line: Line) -> Result<Value, Bad> {
     let said = Said { app, line: &line, text, bare, tag, want };
     let asked = Mode::read(&line.mode);
     let auto = asked == Mode::Auto;
+    if let Some(out) = said.booked(asked) {
+        return out;
+    }
     if let Some(mut out) = said.at_once(asked) {
         route_line::label(app, &line, &mut out, auto, "rule", false);
         return Ok(out);
@@ -70,6 +73,9 @@ pub(super) fn take(app: &A, line: Line) -> Result<Value, Bad> {
         }
     }
     route_line::label(app, &line, &mut got.out, auto, by, got.open);
+    if let Some(t) = line.here["thread"].as_i64() {
+        choice::said_in_thread(&app.store, t, got.out["parts"].as_array().map(Vec::as_slice).unwrap_or_default());
+    }
     if let Some(e) = got.entry {
         plan::queue(app, e, line.here.clone());
     }
@@ -114,10 +120,48 @@ impl Said<'_> {
         self.line.att.is_empty() && ["thread", "job", "room"].iter().all(|k| self.line.here[*k].is_null())
     }
 
-    /// AI 를 부르지 않고 바로 맺는 말: 받아 둔 말에 잇는 말, 기억하거나 잊으라는 말, 서버를 지켜봐 달라는 말, 지금 무엇을 하는지 묻는 말.
+    /// 설정을 열어 달라는 말이면 화면이 그 장을 연다. 폰에서 한 말은 PC 화면을 열 수 없어 AI 가 답한다.
+    fn setting(&self, asked: Mode) -> Option<Value> {
+        if asked != Mode::Auto || self.line.src != "hub" || !self.plain() {
+            return None;
+        }
+        let page = settings::asked(self.bare, front(self.app, &self.line.src, self.want.as_deref()))?;
+        let talk = told(&self.app.store, self.text, &settings::opening(&page));
+        Some(json!({"parts": [], "talk": talk, "open": format!("settings:{}", st(&page["page"])), "setting": page}))
+    }
+
+    /// 예약을 다루는 말이나 때가 붙은 부탁은 예약이 먼저 처리한다. 예약이 아닌 나머지 말은 이어서 가른다.
+    fn booked(&self, asked: Mode) -> Option<Result<Value, Bad>> {
+        let line = self.line;
+        let thread = line.here["thread"].as_i64();
+        let from = schedule::From { src: &line.src, want: line.want.as_deref(), att: &line.att, thread };
+        let got = schedule::first(self.app, self.text, asked != Mode::Task && self.front(asked), from)?;
+        let mut out = json!({"parts": []});
+        if !got.rest.is_empty() {
+            let rest = Line { text: got.rest.clone(), ..line.clone() };
+            out = match take(self.app, rest) {
+                Ok(out) => out,
+                Err(e) => return Some(Err(e)),
+            };
+        }
+        let told = self.tell(&got.say);
+        if out["talk"].is_null() {
+            out["talk"] = told;
+        }
+        if !got.made.is_empty() {
+            out["schedule"] = json!(got.cards(&self.app.store));
+        }
+        Some(Ok(out))
+    }
+
+    /// AI 를 부르지 않고 바로 맺는 말: 설정 열기, 받아 둔 말에 잇는 말, 기억하거나 잊으라는 말, 서버를 지켜봐 달라는 말,
+    /// 메모로 담을 말, 지금 무엇을 하는지 묻는 말.
     fn at_once(&self, asked: Mode) -> Option<Value> {
         if asked == Mode::Task || SETTLED.contains(&self.line.src.as_str()) {
             return None;
+        }
+        if let Some(out) = self.setting(asked) {
+            return Some(out);
         }
         if let Some(out) = held::join(self.app, self.line, self.want.clone()) {
             return Some(out);
@@ -127,6 +171,9 @@ impl Said<'_> {
         }
         if let Some(w) = self.line.att.is_empty().then(|| signals::at_once(self.app, self.bare, self.front(asked))).flatten() {
             return Some(json!({"parts": [], "talk": self.tell(&w.say), "watch": w.did, "item": w.item}));
+        }
+        if let Some(out) = self.to_memo(asked) {
+            return Some(out);
         }
         let say = if self.plain() { plain::answer(self.app, self.bare)? } else { return None };
         Some(json!({"parts": [], "talk": self.tell(&say)}))
@@ -141,6 +188,16 @@ impl Said<'_> {
         }
         s.changed();
         out
+    }
+
+    /// 링크만 던진 말과 적어 달라는 말은 메모로 조용히 담는다. 프로젝트 대화방에서 한 말은 그 방의 대화다.
+    fn to_memo(&self, asked: Mode) -> Option<Value> {
+        let here = &self.line.here;
+        if asked != Mode::Auto || !self.line.att.is_empty() || !here["room"].is_null() {
+            return None;
+        }
+        let read = front(self.app, &self.line.src, self.want.as_deref());
+        crate::memo::take(self.app, self.text, self.bare, read, here["thread"].as_i64())
     }
 
     /// 대화 AI 가 읽고 가를 말인가. 할 일로 적어 달라는 말뿐이면 AI 를 기다리지 않는다.
@@ -226,7 +283,7 @@ impl Said<'_> {
         }
         let mut told = vec![];
         for p in &mine {
-            told.push(hand::keep(self.app, p, None));
+            told.push(hand::keep(self.app, p));
         }
         if !notes.is_empty() {
             let items: Vec<Value> = notes

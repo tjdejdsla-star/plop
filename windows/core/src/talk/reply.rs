@@ -4,7 +4,7 @@ use super::session::{self, Session};
 use super::{about, drop, held, route_line, shown, split, status, Talks, Turn, ATT_MARK};
 use crate::engines::{self, Event, Fail, Outcome, Req, Role, Stop, Tools, E};
 use crate::prelude::*;
-use crate::{memory, prompts, route, rules, usage, workfolders};
+use crate::{memo, memory, prompts, route, rules, usage, workfolders};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
@@ -186,14 +186,12 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
         talks.busy.lock().remove(sid);
     }
     let late = watch.wait.late();
-    let mut used = out.usage.clone();
-    used["ok"] = json!(out.ok());
     let fail = if late { Some(Fail::Down) } else { out.fail };
     if resume.is_some() && again && !watch.seen && !late && matches!(fail, Some(Fail::Other | Fail::Down)) {
         s.del(&key);
         return one(app, t, seat, more, false);
     }
-    s.add_run(None, "talk", started, &used, Some(e.name()), out.model.as_deref().or(Some(&seat.model)).filter(|m| !m.is_empty()));
+    s.add_run(None, "talk", started, &out.spent(started), Some(e.name()), out.model.as_deref().or(Some(&seat.model)).filter(|m| !m.is_empty()));
     if let Some(fail) = fail {
         return Err(Miss { fail, out: Box::new(out), shown: marks::hide(&watch.text) });
     }
@@ -212,8 +210,12 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
     if route_line::moved(app, t.reply) {
         return Ok(()); // 기다리지 않고 이미 다른 쪽으로 옮긴 말
     }
-    let (mut ans, extra) = shown::dress(s, whole, ans);
+    let (ans, cuts) = split::only_asked(t, watch.used > 0, ans, cuts);
+    let (mut ans, mut extra) = shown::dress(s, whole, ans);
     let said = t.text.split(ATT_MARK).next().unwrap_or("");
+    if let Some(card) = memo::learn(app, said, &ans, whole, Some(t.reply)) {
+        extra.insert("link_memo".into(), card);
+    }
     let learned = memory::learn(app, &marked, said, about::project(s, &t.here, &t.text).as_deref());
     if !learned.is_empty() {
         ans = format!("{ans}\n\n{}", learned.join("\n")).trim().to_string();
