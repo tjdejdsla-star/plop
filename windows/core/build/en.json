@@ -822,5 +822,22 @@
   "이 스레드에 이어 붙여요": "Continues in this thread",
   "함께 쓸 파일은 파일이나 폴더 이름의 목록이에요.": "Shared files must be a list of file or folder names.",
   "함께 쓸 파일에는 저장소 안의 자리만 적어요: {1}": "Shared files can only be places inside the repository: {1}",
-  "브랜치 이름 앞에 붙일 말은 영문, 숫자, - _ . / 로 31자까지예요.": "The branch name prefix may use letters, numbers, and - _ . /, up to 31 characters."
+  "브랜치 이름 앞에 붙일 말은 영문, 숫자, - _ . / 로 31자까지예요.": "The branch name prefix may use letters, numbers, and - _ . /, up to 31 characters.",
+  "읽은 것은 이 일을 마저 하는 데만 써요.": "What’s read is used only to finish this task.",
+  "쓰는 창이 열려요. 보내기는 직접 눌러 주세요.": "A compose window opens. You press Send yourself.",
+  "지운 사진은 사진 앱의 최근 삭제된 항목에 30일 동안 있어요.": "Deleted photos stay in Recently Deleted in Photos for 30 days.",
+  "받는 사람": "To",
+  "참조": "Cc",
+  "언제까지": "Due",
+  "장소": "Place",
+  "찾을 말": "Search for",
+  "넣을 말": "Input",
+  "아이폰에서 쓰는 창을 열었어요": "Opened a compose window on iPhone",
+  "아이폰 앨범에 사진 {1}장을 모았어요": {"one": "Added {1} photo to the iPhone album", "other": "Added {1} photos to the iPhone album"},
+  "아이폰에서 했어요: {1}": "Done on iPhone: {1}",
+  "아이폰에서 읽은 것을 받았어요: {1}": "Received from iPhone: {1}",
+  "아이폰에서 하지 못했어요: {1}": "Couldn’t do it on iPhone: {1}",
+  "아이폰에서 하지 않기로 했어요: {1}": "Decided not to do it on iPhone: {1}",
+  "아이폰에서 받은 것으로 이어서 하기": "Continue with what iPhone sent",
+  "기간": "Dates"
 }

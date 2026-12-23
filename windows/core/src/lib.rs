@@ -49,6 +49,7 @@ pub mod outside;
 pub mod paths;
 pub mod peers;
 pub mod permissions;
+pub mod phone;
 pub mod pieces;
 pub mod ports;
 pub mod project;
