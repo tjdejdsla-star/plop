@@ -41,8 +41,11 @@ fn fake(answer: fn(&str) -> Value) -> (String, Heard) {
     (at, heard)
 }
 
+/// 설정은 하나라, 돌려준 것을 쥐고 있는 동안 여기의 다른 시험은 기다린다.
 fn with_relay(at: &str) -> parking_lot::MutexGuard<'static, ()> {
-    let held = conf::ONE_BY_ONE.lock();
+    static ONE_BY_ONE: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+    let held = ONE_BY_ONE.lock();
+    test_app(); // 자료 폴더의 차례를 먼저 얻는다
     conf::patch("link", json!({"relay": at})).unwrap();
     held
 }

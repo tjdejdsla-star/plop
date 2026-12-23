@@ -2,29 +2,25 @@
 use super::*;
 use crate::http::test_call;
 use crate::store::{Finish, NewJob};
-use parking_lot::MutexGuard;
+use crate::temp;
 
 struct Desk {
     app: A,
     _rt: tokio::runtime::Runtime,
-    _one: MutexGuard<'static, ()>,
 }
 
 fn open() -> Desk {
-    let one = conf::ONE_BY_ONE.lock();
-    let dir = std::env::temp_dir().join(format!("plop-limits-{}", token(8)));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = temp::data("limits");
     let bin = std::env::current_exe().unwrap();
     let c = json!({"lang": "ko", "work_dir": dir.join("work"), "roles": {"work": [{"engine": "claude"}, {"engine": "codex"}]}, "engines": {
         "claude": {"bin": bin, "models": ["opus", "sonnet", "haiku"]},
         "codex": {"type": "codex", "bin": bin, "models": ["gpt-6-astra"], "label": "Codex"},
     }});
     std::fs::write(dir.join("config.json"), c.to_string()).unwrap();
-    conf::use_data(&dir);
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
     let app = App::new(rt.handle().clone()).unwrap();
     engines::wake(&app, None);
-    Desk { app, _rt: rt, _one: one }
+    Desk { app, _rt: rt }
 }
 
 /// 큰 코드 일 하나를 engine 이 끝낸 것으로 적는다.
