@@ -149,9 +149,9 @@ fn try_show(n: &Notice) -> Result<()> {
         toast.SetGroup(&HSTRING::from(GROUP))?;
     }
     let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(AUMID))?;
-    let setting = notifier.Setting()?;
-    if setting != NotificationSetting::Enabled {
-        plop_core::note!("윈도우 설정에서 알림이 꺼져 있어요({})", setting.0);
+    // 꺼 두었으면 Show 는 오류 없이 아무것도 띄우지 않는다. 까닭을 알 수 있게 적는다
+    if let Some(off) = notifier.Setting().ok().filter(|s| *s != NotificationSetting::Enabled) {
+        plop_core::note!("윈도우 설정에서 알림이 꺼져 있어요({})", off.0);
     }
     notifier.Show(&toast)
 }

@@ -48,7 +48,7 @@ jobs:
         shell: pwsh
         run: |
           $dir = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\notice"
-          $press = Start-Process pwsh -ArgumentList '-File', "$PWD\installer\press.ps1", '-Name', '허용', '-Shot', "$dir\notice.png", '-Seconds', '45' -PassThru -RedirectStandardOutput "$dir\press.log" -RedirectStandardError "$dir\press.err"
+          $press = Start-Process pwsh -ArgumentList '-File', "$PWD\installer\press.ps1", '-Name', '허용', '-Out', "$dir", '-Seconds', '40' -PassThru -RedirectStandardOutput "$dir\press.log" -RedirectStandardError "$dir\press.err"
           cargo test -p plop-app -- --ignored --nocapture someone_presses_allow
           $code = $LASTEXITCODE
           $press.WaitForExit()

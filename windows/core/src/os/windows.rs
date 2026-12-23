@@ -261,8 +261,12 @@ mod tests {
         let (admin, seen) = requests();
         assert!(!admin || seen);
         std::thread::spawn(|| keep_awake(false)).join().unwrap();
-        let (_, seen) = requests();
-        assert!(!seen);
+        // 목록에서 빠지기까지는 조금 걸린다
+        let gone = (0..30).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            !requests().1
+        });
+        assert!(gone);
     }
 
     #[test]

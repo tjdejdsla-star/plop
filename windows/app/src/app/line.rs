@@ -54,7 +54,9 @@ impl Line {
             say: RefCell::default(),
         });
         let nowhere = Place { x: 0, y: 0, w: 0, h: 0 };
-        let hwnd = win::make(w!("plop.line"), "plop 한 줄 보내기", (WS_POPUP | WS_CLIPCHILDREN, WS_EX_TOOLWINDOW | WS_EX_TOPMOST), nowhere, line.clone())?;
+        // 테두리(THICKFRAME)가 있어야 윈도우가 그림자를 드리운다. 테두리 자리는 WM_NCCALCSIZE 에서 없앤다
+        let kind = (WS_POPUP | WS_THICKFRAME | WS_CLIPCHILDREN, WS_EX_TOOLWINDOW | WS_EX_TOPMOST);
+        let hwnd = win::make(w!("plop.line"), "plop 한 줄 보내기", kind, nowhere, line.clone())?;
         line.hwnd.set(hwnd);
         // SAFETY: 우리 창 안에 글 칸 하나를 만든다. 글은 프로그램에 담겨 있다
         unsafe {
@@ -259,6 +261,8 @@ impl Face for Line {
         match msg {
             WM_PAINT => self.paint(hwnd),
             WM_ERASEBKGND => return Some(LRESULT(1)),
+            WM_NCCALCSIZE if w.0 != 0 => {}                          // 창 모두를 안쪽으로 쓴다
+            WM_NCHITTEST => return Some(LRESULT(HTCLIENT as isize)), // 끌어서 크기를 바꾸지 않는다
             WM_CTLCOLOREDIT | WM_CTLCOLORSTATIC => {
                 let look = self.look.get();
                 // SAFETY: 글 칸이 그릴 자리에 빛깔을 정한다
