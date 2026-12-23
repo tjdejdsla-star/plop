@@ -42,12 +42,24 @@ impl Plop {
     }
 }
 
+/// 사전은 Mac 에서 지을 때 Mac 의 말로 바뀐다. 소스에 적힌 글도 같은 말로 바꿔야 거기서 찾는다.
+fn spoken_here(text: &str) -> String {
+    #[cfg(target_os = "macos")]
+    {
+        let mut out = vec![0; crate::spoken::mac::fill(text, &mut [])];
+        crate::spoken::mac::fill(text, &mut out);
+        return String::from_utf8(out).unwrap();
+    }
+    #[cfg(not(target_os = "macos"))]
+    text.to_string()
+}
+
 /// 화면의 말이 영어일 때도 한글이 남는 글들. 새로 적은 글에 영어를 빠뜨렸는지 본다.
 pub fn without_english<S: AsRef<str>>(texts: impl IntoIterator<Item = S>) -> Vec<String> {
     let headers = HeaderMap::from_iter([("x-plop-lang".parse().unwrap(), HeaderValue::from_static("en"))]);
     let english = |s: &str| crate::i18n::during(&headers, || crate::i18n::t(s));
     let korean = |s: &str| s.chars().any(|c| ('가'..='힣').contains(&c));
-    texts.into_iter().map(|s| english(s.as_ref())).filter(|s| korean(s)).collect()
+    texts.into_iter().map(|s| english(&spoken_here(s.as_ref()))).filter(|s| korean(s)).collect()
 }
 
 /// 상태를 만들며 띄운 스레드까지 plop 을 놓을 때까지 기다린다.
