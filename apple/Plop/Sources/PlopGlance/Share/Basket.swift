@@ -53,14 +53,18 @@ final class Basket {
         let name = provider.suggestedName ?? say("파일")
         guard files.count < Self.most else { return leave(say("한 번에 \(Self.most)개까지 보낼 수 있어요")) }
         let type = provider.registeredContentTypes.first { $0.conforms(to: want) } ?? want
-        guard var url = await Self.copy(provider, type, into: folder.appending(path: "\(files.count)")) else { return leave(say("\(name) 파일을 읽지 못했어요")) }
+        guard var url = await Self.copy(provider, type, into: folder.appending(path: UUID().uuidString)) else { return leave(say("\(name) 파일을 읽지 못했어요")) }
         var kind = UTType(filenameExtension: url.pathExtension) ?? type
-        if want == .image, let small = await Self.shrink(url) { (url, kind) = (small, .jpeg) }
+        var called = url.lastPathComponent
+        if want == .image, let small = await Self.shrink(url) {
+            called = url.deletingPathExtension().lastPathComponent + ".jpg"
+            (url, kind) = (small, .jpeg)
+        }
         let size = Self.size(url)
         let sum = files.reduce(size) { $0 + Self.size($1.url) }
         guard size <= most else { return leave(want == .movie ? say("영상은 하나에 70MB 까지예요") : say("\(name) 파일은 너무 커요. 하나에 20MB 까지예요")) }
         guard sum <= Self.all else { return leave(say("모두 더해 75MB 까지 보낼 수 있어요")) }
-        files.append(FileOnDisk(name: url.lastPathComponent, type: kind.preferredMIMEType ?? "application/octet-stream", url: url))
+        files.append(FileOnDisk(name: called, type: kind.preferredMIMEType ?? "application/octet-stream", url: url))
     }
 
     private func leave(_ why: String) { if !left.contains(why) { left.append(why) } }
@@ -99,9 +103,8 @@ final class Basket {
         let isPlain = type == .jpeg || type == .png || type == .webP
         if isPlain, ((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) <= 1 << 20 { return nil }
         guard let data = Pictures.shrink(source, to: 2048) else { return nil }
-        let to = url.deletingPathExtension().appendingPathExtension("jpg")
-        let safe = to == url ? url.deletingLastPathComponent().appending(path: "small-" + to.lastPathComponent) : to
-        return (try? data.write(to: safe)).map { safe }
+        let to = url.deletingLastPathComponent().appending(path: "small.jpg")
+        return (try? data.write(to: to)).map { to }
     }
 
     /// 미리 보기에 놓을 작은 그림.
