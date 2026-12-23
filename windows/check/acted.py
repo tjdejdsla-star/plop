@@ -154,8 +154,8 @@ class Work:
         while time.time() < until:
             got = self.tool("choice_answer", {"id": card["id"]})
             if got.get("status") != "pending":
-                self.say({"say": "고르신 대로 할게요: " + str(got.get("label") or got.get("words"))})
-                return
+                self.told = "고르신 대로 할게요: " + str(got.get("label") or got.get("words"))
+                return self.say({"say": self.told})
             time.sleep(0.4)
 
     def write(self, step):
@@ -184,7 +184,7 @@ class Work:
         end(step["fail"], wrong=True)
 
     def end(self, step):
-        """끝 글. {told} 는 거절되며 들은 말이다."""
+        """끝 글. {told} 는 거절되며 들은 말이나, 고른 것이다."""
         said = step["end"] if self.allowed else step.get("refused", step["end"])
         end(said.replace("{file}", self.file).replace("{told}", " ".join(self.told.split())))
 

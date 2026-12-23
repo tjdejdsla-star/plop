@@ -3,11 +3,12 @@ import { does } from '../hand.mjs';
 
 export const title = '나눠 맡기기';
 const SHEET = '#layer .sheet', TOAST = '#toast', ENTRY = '#entry';
-const PLACE = '가게';
+const PLACE = '가게', GATHERED = '셋 다 끝났고 남은 것은 없어요.';
 
 export async function run(t) {
   await t.start();
   t.acts([
+    { when: /결과를 모아/, talk: GATHERED },
     { when: /간판/, plan: { title: '간판 글' }, do: [{ end: '요약: 간판 글을 썼어요.\n파일: 없음' }] },
     { when: /장부/, plan: { title: '장부' }, do: [{ end: '요약: 장부를 정리했어요.\n파일: 없음' }] },
     { when: /사진/, plan: { title: '사진' }, do: [{ end: '요약: 사진을 골랐어요.\n파일: 없음' }] },
@@ -89,13 +90,17 @@ async function share(t) {
     await t.until(() => line(t, '간판 고치기'), '새 스레드가 생기지 않아요', 10);
     for (const name of ['장부', '사진', '간판 고치기']) await t.until(async () => (await line(t, name)).phase !== 'run', name + ' 이 끝나지 않아요', 40);
   });
-  await t.check('여러 곳에 보낸 뒤: 보낼 곳이 비고, 요청의 세부 내용에 셋의 결과가 보이고, 결과 모아 묻기가 셋을 다시 고름', async () => {
+  await t.check('여러 곳에 보낸 뒤: 요청의 세부 내용에 셋의 결과가 보이고, 결과 모아 묻기를 보내면 AI 가 셋의 결과를 받음', async () => {
     await room(t);
-    await t.press(`#messages ${does('receipt')}`);
+    await t.press(t.page.locator('#messages ' + does('receipt')).last());   // 방금 보낸 것
     await t.same(() => t.count(`${SHEET} section.block`), 3, '셋의 결과가 아니에요');
     await t.press(layer('combine'));
     await t.gone(SHEET);
-    await t.until(async () => /3|셋|스레드/.test(await t.text(does('scope'))), '보낼 곳에 셋이 골라지지 않아요');
+    await t.until(async () => /결과를 모아/.test(await t.page.inputValue(ENTRY)), '모아 달라는 글이 채워지지 않아요');
+    await t.keys('Enter');
+    await t.sees('#messages >> text=' + GATHERED, 30);
+    const got = JSON.stringify(t.told('chat').at(-1));
+    for (const said of ['장부를 정리했어요', '사진을 골랐어요', '간판 글을 썼어요']) if (!got.includes(said)) throw Error('AI 가 받은 글에 이 결과가 없어요: ' + said);
   });
 }
 
@@ -103,9 +108,11 @@ async function share(t) {
 async function pick(t) {
   const label = () => t.text(does('scope'));
   await t.check('보낼 곳: 고른 것을 다시 누르거나 X 를 누르면 빠지고, 프로젝트 전체로 되돌릴 수 있음', async () => {
+    await room(t);
     await t.press(does('scope'));
     const chosen = () => t.count(`${SHEET} .per-thread`);
-    await t.same(chosen, 3, '앞에서 고른 셋이 보이지 않아요');
+    for (const name of ['장부', '사진', '간판 고치기']) await t.press(layer('target', { id: (await line(t, name)).id }));
+    await t.same(chosen, 3, '고른 셋이 보이지 않아요');
     await t.press(layer('remove-target', { i: 0 }));
     await t.same(chosen, 2, 'X 를 눌러도 빠지지 않아요');
     await t.press(`${SHEET} ${does('target')}[aria-pressed=true]`);

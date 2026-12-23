@@ -5,7 +5,7 @@ import { HOME, ended, home, need, nothingLeft } from './asks.mjs';
 export const title = '내 차례와 고르는 카드';
 
 const CHOICE = {
-  q: '로그인 버튼을 어디에 둘까요', rec: 1, why: '자주 쓰는 사람은 오른쪽 위가 빨라요',
+  q: '로그인 버튼을 어디에 둘까요', rec: 0, why: '자주 쓰는 사람은 오른쪽 위가 빨라요',
   options: [{ label: '오른쪽 위', does: '늘 보여요' }, { label: '계정 화면', does: '한 번 더 눌러요' }],
 };
 
@@ -20,7 +20,10 @@ export async function run(t) {
 }
 
 async function choosing(t) {
-  t.acts([{ when: '로그인 화면', plan: { title: '로그인 화면 만들기' }, do: [{ choose: CHOICE, wait: 50 }, { end: '요약: 만들었어요.\n파일: 없음' }] }]);
+  t.acts([
+    { when: '왼쪽 아래', do: [{ end: '요약: 왼쪽 아래에 작게 두었어요.\n파일: 없음' }] },
+    { when: '로그인 화면', plan: { title: '로그인 화면 만들기' }, do: [{ choose: CHOICE, wait: 50 }, { end: '요약: {told}.\n파일: 없음' }] },
+  ]);
   await t.check('고르는 카드: 보기마다 하는 일과 추천이 보이고, 고르면 그것이 AI 에게 감', async () => {
     const { id } = await t.give('로그인 화면 만들어 줘', { want: 'me' });
     await home(t);
@@ -32,12 +35,12 @@ async function choosing(t) {
     await t.press(does('aux-close'));
     await nothingLeft(t);
   });
-  await t.check('보기 대신 직접 적은 답도 AI 에게 감', async () => {
+  await t.check('보기 대신 직접 적은 답: 묻던 카드가 닫히고, 적은 대로 이어서 함', async () => {
     const { id } = await t.give('로그인 화면 다시 만들어 줘', { want: 'me' });
     await t.press(HOME + ' ' + does('decision-details'));
     await t.write(`[data-in="th:${id}"]`, '왼쪽 아래에 작게');
     await t.keys('Enter');
-    await ended(t, id, '고르신 대로 할게요: 왼쪽 아래에 작게');
+    await ended(t, id, '왼쪽 아래에 작게 두었어요');
     await t.press(does('aux-close'));
     await nothingLeft(t);
   });
