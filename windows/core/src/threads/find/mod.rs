@@ -145,12 +145,12 @@ fn found(rq: &Rq) -> Result<(PathBuf, String), Bad> {
 fn r_found(_: &A, rq: &Rq) -> Res {
     let (path, ext) = found(rq)?;
     let mut reply = FileReply { ctype: inline(&ext).unwrap_or("application/octet-stream").into(), ..Default::default() };
-    reply.headers.push(("X-Content-Type-Options", "nosniff".into()));
+    reply.headers.push(("x-content-type-options", "nosniff".into()));
     if inline(&ext).is_none() {
         let name: String = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let name: String =
             name.bytes().map(|b| if b.is_ascii_alphanumeric() || b"._-".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
-        reply.headers.push(("Content-Disposition", format!("attachment; filename*=UTF-8''{name}")));
+        reply.headers.push(("content-disposition", format!("attachment; filename*=UTF-8''{name}")));
     }
     reply.path = path;
     Ok(Reply::File(reply))
