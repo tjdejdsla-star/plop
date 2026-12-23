@@ -166,7 +166,7 @@ class Shell{
  key(e){
   const k=e.key.toLowerCase();
   if(e.metaKey)return false;
-  if(k==='f6'&&e.ctrlKey){e.preventDefault();q('.term-tabs button,#inspect-tabs button')?.focus();return true}   // Tab 도 껍데기가 쓰므로 나가는 글쇠를 따로 둔다
+  if(k==='f6'&&e.ctrlKey){e.preventDefault();(q('.term-tabs .chosen')||q('#inspect-tabs button'))?.focus();return true}   // Tab 도 껍데기가 쓰므로 나가는 글쇠를 따로 둔다
   if(e.ctrlKey&&(k==='c'&&picked()||k==='v'&&!APPLE)||e.shiftKey&&k==='insert')return true;   // 복사와 붙이기는 브라우저가 한다
   const data=this.alive?keyText(e,this.screen.arrows):'';
   if(data){e.preventDefault();e.stopImmediatePropagation();this.flush();this.type(data)}
