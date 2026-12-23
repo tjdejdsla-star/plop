@@ -19,7 +19,7 @@ struct NextHand {
         switch left {
         case .open(let media): go(show(media).map(Place.show) ?? .result(finish.job))
         case .web(let url): open(url)
-        case .share: if let show = finish.shows.first ?? finish.files.first.flatMap({ Show($0) }) { Task { await Sender.send(show, plop) } }
+        case .share: if let show = show(nil) { Task { await Sender.send(show, plop) } }
         case .write: write()
         case .other: other = true
         case .check: if let thread { go(.thread(thread)) } else { go(.turns) }
@@ -29,7 +29,7 @@ struct NextHand {
     }
 
     private func show(_ media: Media?) -> Show? {
-        let all = finish.shows + finish.files.compactMap { Show($0) }
+        let all = finish.shown(plop.work.outcome(of: finish.job)) + finish.files.compactMap { Show($0) }
         return media.map { media in all.first { $0.media == media } ?? Show(.file, media) } ?? all.first
     }
 
