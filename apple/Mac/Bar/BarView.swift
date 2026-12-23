@@ -49,6 +49,8 @@ private struct BarFace: View {
         }
         .animation(Move.small, value: said?.id)
         .denseRows()
+        // 새 결과의 수는 스레드 목록이 센다
+        .task(id: plop.id) { plop.threads.bench.know() }
     }
 }
 
