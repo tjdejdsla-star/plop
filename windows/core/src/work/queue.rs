@@ -276,7 +276,7 @@ impl Round<'_> {
             d.leave(jid);
             return false;
         }
-        d.ram.lock().started(now());
+        d.ram.lock().started(jid, now());
         true
     }
 }

@@ -62,12 +62,11 @@ pub fn prefs() -> Prefs {
     let c = conf::get();
     let n = &c["notify"];
     let one_of = |k: &str, all: &[&str], or: &str| all.iter().find(|x| n[k] == **x).unwrap_or(&or).to_string();
-    let done = one_of("done", &PUSH_CHOICES, "away");
     let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
     Prefs {
-        news: one_of("news", &PUSH_CHOICES, &done),
+        done: one_of("done", &PUSH_CHOICES, "away"),
         problem: one_of("problem", &PUSH_CHOICES, "away"),
-        done,
+        news: one_of("news", &PUSH_CHOICES, "away"),
         hide: truthy(&n["hide"]),
         sound: one_of("sound", &SOUND_CHOICES, "all"),
         outside: n["outside"] != false,
@@ -99,6 +98,16 @@ pub fn place(s: &Store, kind: &str, extra: &Value) -> (Option<String>, Option<i6
 }
 
 impl Prefs {
+    /// 그 등급을 언제 알릴지 고른 값(away·always·off). 내 차례와 조용한 보고는 고르는 칸이 없다.
+    pub fn when(&self, level: i64) -> Option<&str> {
+        match level {
+            3 => Some(&self.problem),
+            4 => Some(&self.done),
+            6 => Some(&self.news),
+            _ => None,
+        }
+    }
+
     /// 조용히 둔 곳의 알림인가. 내 차례(등급 1과 2)는 조용히 두지 않는다.
     pub fn muted(&self, level: i64, (project, thread): &(Option<String>, Option<i64>)) -> bool {
         level > 2 && (thread.is_some_and(|t| self.threads.contains(&t)) || project.as_ref().is_some_and(|p| self.projects.contains(p)))
@@ -246,6 +255,13 @@ mod tests {
         assert_eq!(check("done", &json!("loud")).unwrap_err().msg, "done 는 away·always·off 가운데 하나여야 해요.");
         assert!(check("hide", &json!(1)).is_err() && check("quiet", &json!("01:00-02:00")).is_err());
         assert!(check("quiet", &json!("")).is_ok());
+    }
+
+    #[test]
+    fn each_level_has_its_own_choice_and_my_turn_has_none() {
+        let mut p = prefs();
+        (p.problem, p.done, p.news) = ("away".into(), "off".into(), "always".into());
+        assert_eq!([1, 2, 3, 4, 5, 6].map(|level| p.when(level)), [None, None, Some("away"), Some("off"), None, Some("always")]);
     }
 
     #[test]

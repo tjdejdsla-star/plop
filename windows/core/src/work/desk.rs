@@ -76,6 +76,7 @@ impl Desk {
     }
 
     pub fn leave(&self, jid: i64) -> Option<Seat> {
+        self.ram.lock().ended(jid);
         self.seats.lock().remove(&jid)
     }
 

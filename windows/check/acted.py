@@ -6,9 +6,10 @@
   plan  일로 나눌 때 더할 칸(title, need …). 목록이면 일이 여러 개
   talk  대화에 할 답
   json  짧은 물음에 할 답. 물음에 맞는 것이 없으면 함께 온 안내(메모의 글은 여기에 있다)에서 찾는다
-  wait  talk 와 json 을 이 초만큼 뒤에 답한다
+  words 짧은 물음에 JSON 이 아니라 글로 할 답(Auto 의 검토처럼)
+  wait  talk, json, words 를 이 초만큼 뒤에 답한다
   do    맡은 일을 하는 차례. 걸음의 이름은 STEPS 에 있다
-받은 말은 대본 옆의 .told 에 한 줄씩 남아, 무엇을 받았는지 볼 수 있다."""
+받은 말은 대본 옆의 .told 에 한 줄씩 남아, 무엇을 받았는지와 어느 계정(account)으로 일했는지 볼 수 있다."""
 import base64
 import json
 import os
@@ -209,17 +210,32 @@ def planned(text):
     return {"items": [{**base, **more} for more in (act if isinstance(act, list) else [act])]}
 
 
+def signing():
+    """로그인을 묻거나 하는 부름. 더한 계정은 제 자료 폴더(CLAUDE_CONFIG_DIR)가 있고, 로그인하기 앞에는 로그인되지 않은 것으로 답한다."""
+    own = os.environ.get("CLAUDE_CONFIG_DIR")
+    mark = pathlib.Path(own, "signed") if own else None
+    if mark and args[1] == "login":
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        mark.touch()
+    print(json.dumps({"loggedIn": not mark or mark.exists()}))
+
+
 def main():
+    if args and not args[0].startswith("-"):   # 일이 아닌 부름. Codex 와 Gemini 의 도구 노릇도 할 때는 로그인되어 있다고만 답한다
+        return signing() if args[0] == "auth" else print("Logged in" if args[0] == "login" else "")
     prompt = heard()
     short, chat = after("--output-format") == "json", "--include-partial-messages" in args
     if os.environ.get("PLOP_ACTS"):
         with open(os.environ["PLOP_ACTS"] + ".told", "a", encoding="utf-8") as f:
-            f.write(json.dumps({"how": "short" if short else "chat" if chat else "work", "args": args, "told": told(), "text": prompt}, ensure_ascii=False) + "\n")
+            how, account = "short" if short else "chat" if chat else "work", os.path.basename(os.environ.get("CLAUDE_CONFIG_DIR", ""))
+            f.write(json.dumps({"how": how, "args": args, "told": told(), "text": prompt, "account": account}, ensure_ascii=False) + "\n")
     if short:
         plan = "일 단위로 나누는" in prompt
         said = prompt.split("<<<")[-1].split(">>>")[0].strip() if plan else prompt
-        act = {} if plan else act_for(prompt, "json") or act_for(told(), "json")
+        act = {} if plan else act_for(prompt, "json", "words") or act_for(told(), "json", "words")
         time.sleep(act.get("wait", 0))
+        if "words" in act:
+            end(act["words"])
         end("```json\n" + json.dumps(planned(said) if plan else act.get("json", {}), ensure_ascii=False) + "\n```")
     tell(type="system", subtype="init", session_id="acted")
     if chat:

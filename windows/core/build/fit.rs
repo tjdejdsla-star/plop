@@ -18,6 +18,14 @@ const PAGE: &[(&str, &str)] = &[
     ),
     (",['google','Google','메일 보내기·Drive']]", "]"),
     ("if(!ga.length)ga.push(s3r('Google',", "if(0)ga.push(s3r('Google',"),
+    // 키로 쓰는 계정은 몸통이 아직 받지 않는다(engines/accounts.rs). 붙여 넣고 나서야 안 된다고 하지 않게 고르는 칸을 뺀다
+    ("const accountByKey=true;", "const accountByKey=false;"),
+    // 위에서 뺀 줄이 설정 찾기에 나오지 않게. 눌러도 갈 줄이 없다
+    ("['eng','Google','gmail drive 메일 구글'],", ""),
+    (
+        "['mac','손쉬운 사용','권한 접근성 기기 제어 오버라이드 mac'],['mac','화면 기록','권한 화면 보기 mac'],['mac','자동화','권한 mac'],['mac','파일 및 폴더','권한 디스크 데스크탑 문서 다운로드 mac'],",
+        "",
+    ),
     // 이 PC 의 화면을 보는 기능이 없어, 켜질 때마다도 내 차례를 열 때마다도 있는지 묻지 않는다
     ("function macViewAsk(){ if(!live||vwApp()) return; ", "function macViewAsk(){ return; "),
     ("function mwWant(){ return live&&", "function mwWant(){ return false&&"),
