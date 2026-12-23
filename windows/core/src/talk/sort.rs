@@ -1,11 +1,9 @@
 //! 받은 말을 가른다(server/worker.py capture, _capture_rules). 쓸 AI 가 있으면 대화 AI 가 앞 대화까지 읽고 정하고, 없으면 낱말 규칙이 가른다.
-use super::{about, hand, held, plain, plan, reply, route_line, tasks, Line, Turn};
+use super::{about, hand, held, named, plain, plan, reply, route_line, tasks, Line, Turn};
 use crate::engines::{self, Auth, Role};
 use crate::prelude::*;
 use crate::rules::{self, Kind};
 use crate::{addons, choice, memory, schedule, settings, signals, threads};
-use regex::Regex;
-use std::sync::LazyLock;
 
 /// 밖에서 온 자료와 때가 되어 온 말은 이미 맡기기로 정해진 글이다. AI 에게 다시 묻지 않는다.
 const SETTLED: [&str; 2] = ["signal", "schedule"];
@@ -45,7 +43,7 @@ pub(super) fn take(app: &A, line: Line) -> Result<Value, Bad> {
         return bad(400, "보낼 글(text)이 비어 있어요.");
     }
     let (bare, tag) = rules::strip_tag(text);
-    let want = line.want.clone().or_else(|| named(bare));
+    let want = line.want.clone().or_else(|| named::named(bare));
     let said = Said { app, line: &line, text, bare, tag, want };
     let asked = Mode::read(&line.mode);
     let auto = asked == Mode::Auto;
@@ -92,19 +90,6 @@ struct Got {
 /// 말을 AI 가 읽고 가를 수 있나. 몇 분씩 걸리는 내 컴퓨터의 AI 뿐이면 규칙이 가른다.
 pub(super) fn front(app: &A, src: &str, want: Option<&str>) -> bool {
     !SETTLED.contains(&src) && conf::get()["talk_front"] != json!(false) && engines::chain(app, Role::Talk, want).iter().any(|(e, _)| e.auth() != Auth::Local)
-}
-
-/// "제미나이로 조사해 줘"처럼 글에서 AI 를 짚었으면 그 이름. 지금 쓸 수 있을 때만.
-fn named(text: &str) -> Option<String> {
-    static HOW: &str = r"\s*(?:로|으로|한테|에게|보고)\S*?(?:\s+\S+?){0,4}?\s*(?:해|시켜|맡겨|물어|부탁|처리|답|돌려|써|만들|찾|조사|정리)";
-    static WHO: LazyLock<Vec<(&str, Regex)>> = LazyLock::new(|| {
-        [("claude", "클로드|claude"), ("gemini", "제미나이|재미나이|gemini"), ("codex", "코덱스|codex"), ("local", "로컬|local|내 컴퓨터")]
-            .iter()
-            .map(|(name, words)| (*name, Regex::new(&format!("(?i)(?:{words}){HOW}")).unwrap()))
-            .collect()
-    });
-    let hit = WHO.iter().find(|(_, re)| re.is_match(text))?.0;
-    engines::get(hit).filter(|e| e.available()).map(|_| hit.into())
 }
 
 impl Said<'_> {

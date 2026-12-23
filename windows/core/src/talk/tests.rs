@@ -84,7 +84,7 @@ fn jobs_of(t: &Turn) -> Vec<Row> {
     let s = &app().store;
     let find = || {
         let rows = s.q("SELECT j.* FROM jobs j JOIN entries e ON e.id=j.entry_id WHERE e.text=? ORDER BY j.id", [&t.text]);
-        (!rows.is_empty() && rows.iter().all(|j| j.s("status") == "queued")).then_some(rows)
+        (!rows.is_empty() && rows.iter().all(|j| j.s("status") == "queued" || j.s("kind") == "project")).then_some(rows)
     };
     s.wait_for(5.0, find).expect("일이 줄에 서지 않았다")
 }
@@ -178,14 +178,20 @@ fn words_are_kept_when_there_is_no_ai() {
 
 /// 받은 글 하나를 AI 가 둘로 나눈 뒤의 일들.
 fn planned(t: &Turn, src: &str) -> Vec<Row> {
-    let from = tasks::From { text: t.text.clone(), src, want: None, here: &t.here, handed: false };
-    let new = tasks::add(app(), &from, std::slice::from_ref(&t.text));
-    let planner = ai("planner", |_, _, _| Outcome {
-        data: Some(json!({"items": [
+    planned_as(
+        t,
+        src,
+        json!([
             {"raw": "표지 만들고", "title": "표지 만들기", "size": "light", "plan": ["그리기", "살피기"]},
-            {"raw": "목차도 정리해 줘", "title": "목차 정리하기", "size": "light", "uses": ["web"]}]})),
-        ..Default::default()
-    });
+            {"raw": "목차도 정리해 줘", "title": "목차 정리하기", "size": "light", "uses": ["web"]}]),
+    )
+}
+
+/// 받은 글 하나를 AI 가 items 로 나눈 뒤의 일들.
+fn planned_as(t: &Turn, src: &str, items: Value) -> Vec<Row> {
+    let from = tasks::From { text: t.text.clone(), src, want: t.want.as_deref(), here: &t.here, handed: false };
+    let new = tasks::add(app(), &from, std::slice::from_ref(&t.text));
+    let planner = ai("planner", move |_, _, _| Outcome { data: Some(json!({"items": items})), ..Default::default() });
     plan::run(app(), new.entry, vec![(planner, String::new())]);
     plan::line_up(app(), new.entry, &t.here);
     jobs_of(t)
@@ -196,6 +202,21 @@ fn the_plan_splits_a_line_into_jobs() {
     let jobs = planned(&asked("표지 만들고 목차도 정리해 줘"), "hub");
     assert_eq!(jobs.iter().map(|j| j.s("title")).collect::<Vec<_>>(), ["표지 만들기", "목차 정리하기"]);
     assert_eq!((jobs[0].json("plan")[1]["t"].clone(), jobs[1].s("uses")), (json!("살피기"), "web"));
+}
+
+#[test]
+fn each_step_goes_to_the_ai_the_person_named_for_it() {
+    let steps = json!([{"title": "홍보 영상", "size": "light", "missions": [{"title": "분석", "who": "Gemini"}, {"title": "만들기", "who": "Claude"}]}]);
+    let mut t = asked("이 영상 제미나이로 분석하고 클로드로 홍보 영상 만들어 줘");
+    let split = planned_as(&t, "hub", steps.clone());
+    let kids = app().store.children(split[0].i("id"));
+    assert_eq!(kids.iter().map(|k| k.s("want")).collect::<Vec<_>>()[..2], ["gemini", "claude"], "작은 일이어도 걸음대로 나눈다");
+    t = asked("이 영상 제미나이로 분석하고 클로드로 비슷한 영상 만들어 줘");
+    t.want = Some("codex".into());
+    let whole = planned_as(&t, "hub", steps.clone());
+    assert_eq!((whole[0].s("want"), whole[0].s("kind")), ("codex", ""), "화면에서 고른 AI 가 통째로 맡는다");
+    let plain = planned_as(&asked("홍보 영상 하나 만들어 줘"), "hub", steps);
+    assert_eq!((plain[0].s("want"), plain[0].s("kind")), ("", ""), "사람이 말하지 않은 이름은 믿지 않는다");
 }
 
 #[test]
