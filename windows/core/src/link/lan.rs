@@ -41,7 +41,9 @@ impl Door {
         let Some(port) = self.port else { return vec![] };
         if now() - self.looked > 60.0 {
             self.looked = now();
-            self.hints = addresses().iter().map(|ip| format!("{ip}:{port}")).collect();
+            // 문을 한 주소에만 열기로 했으면 다른 주소로는 닿지 않는다
+            let only = bound().filter(|ip| !ip.is_unspecified());
+            self.hints = only.map_or_else(addresses, |ip| vec![ip]).iter().map(|ip| format!("{ip}:{port}")).collect();
         }
         self.hints.clone()
     }
@@ -74,11 +76,16 @@ impl Door {
     }
 }
 
+/// 문을 열 주소를 정해 두었으면 그것.
+fn bound() -> Option<Ipv4Addr> {
+    conf::get()["link"]["lan_bind"].as_str().and_then(|s| s.parse().ok())
+}
+
 /// 늘 쓰는 포트가 차 있으면 빈 자리로. 폰은 QR 과 이름표로 포트를 안다.
 fn bind() -> std::io::Result<std::net::TcpListener> {
     let link = &conf::get()["link"];
     let port = link["lan_port"].as_u64().and_then(|p| u16::try_from(p).ok()).filter(|p| *p > 0).unwrap_or(PORT);
-    let ip = link["lan_bind"].as_str().and_then(|s| s.parse().ok()).unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
+    let ip = bound().unwrap_or(Ipv4Addr::UNSPECIFIED);
     let l = std::net::TcpListener::bind((ip, port)).or_else(|_| std::net::TcpListener::bind((ip, 0)))?;
     l.set_nonblocking(true)?;
     Ok(l)

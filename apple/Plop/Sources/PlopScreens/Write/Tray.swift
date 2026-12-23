@@ -57,6 +57,7 @@ struct Tray: View {
         }
         if let project = pen.project { out.append(Chip(id: "project", words: project, icon: .project) { pen.project = nil }) }
         if let folder = pen.folder { out.append(Chip(id: "folder", words: folder.name, icon: .folder) { pen.folder = nil }) }
+        if let mac = pen.macName { out.append(Chip(id: "mac", words: mac, icon: .mac) { pen.mac = nil }) }
         if let level = pen.level { out.append(Chip(id: "level", words: level.name, icon: .shield) { pen.level = nil }) }
         if let start = pen.start { out.append(Chip(id: "start", words: start.name, icon: .move) { pen.start = nil }) }
         return out

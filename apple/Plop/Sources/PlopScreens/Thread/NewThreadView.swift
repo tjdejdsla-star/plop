@@ -41,6 +41,8 @@ public struct NewThreadView: View {
         .onChange(of: landing) { _, thread in
             guard let thread else { return }
             sent = nil
+            // 이어서 쓸 수 있게 손은 쓰는 칸에 둔다. 아이폰에서는 글자판이 답을 가린다
+            if Taste.isMac { plop.pens[.thread(thread)].isTyping = true }
             go(.thread(thread))
         }
     }
