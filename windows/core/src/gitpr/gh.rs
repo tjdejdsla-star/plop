@@ -11,6 +11,8 @@ use std::sync::{mpsc, LazyLock};
 use std::time::{Duration, Instant};
 
 const LIMIT: Duration = Duration::from_secs(90);
+/// 읽기만 하는 물음은 이만큼만 기다린다. 일을 시작하는 길에서도 묻는다
+const READ: Duration = Duration::from_secs(30);
 const FRESH: Duration = Duration::from_secs(600);
 /// 로그인 코드가 나오기를 기다리는 동안과, 사람이 그 코드를 넣기를 gh 가 기다리는 동안
 const CODE: Duration = Duration::from_secs(20);
@@ -45,16 +47,20 @@ fn command(gh: PathBuf) -> Command {
 
 /// 한 번 부른다. 긴 글(input)은 표준 입력으로 준다.
 pub fn run(app: &A, args: &[&str], input: Option<&str>) -> Output {
+    call(app, args, input, LIMIT)
+}
+
+fn call(app: &A, args: &[&str], input: Option<&str>, limit: Duration) -> Output {
     let failed = |err: String| Output { code: -1, out: String::new(), err };
     match program(app) {
-        Some(gh) => proc::output(command(gh).args(args), input.map(str::as_bytes), LIMIT).unwrap_or_else(|e| failed(e.to_string())),
+        Some(gh) => proc::output(command(gh).args(args), input.map(str::as_bytes), limit).unwrap_or_else(|e| failed(e.to_string())),
         None => failed(HOW[0].1.into()),
     }
 }
 
 /// JSON 으로 답하는 것을 묻는다.
 pub fn ask(app: &A, args: &[&str]) -> Result<Value, String> {
-    let o = run(app, args, None);
+    let o = call(app, args, None, READ);
     if o.ok() {
         serde_json::from_str(o.out.trim()).map_err(|_| "gh 의 답을 읽지 못했어요".into())
     } else {

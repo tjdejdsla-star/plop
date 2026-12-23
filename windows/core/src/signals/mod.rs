@@ -27,7 +27,7 @@ use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-pub use card::{needs, THREADS};
+pub use card::{ask_in, claim, give_back, needs, News, OUTSIDE, THREADS};
 pub use found::name_of;
 pub use words::at_once;
 

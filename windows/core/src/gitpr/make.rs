@@ -108,10 +108,9 @@ impl Asked {
     }
 }
 
-/// 일의 요약과 바뀐 파일. 이 PC 의 폴더 이름(사용자 이름이 들었다)은 걷어 낸다.
-fn body(app: &A, j: &Row) -> String {
-    let job = j.i("id");
-    let mut text = [j.s("summary"), j.s("result_text")].into_iter().find(|s| !s.trim().is_empty()).unwrap_or("plop 이 만든 바뀜이에요.").to_string();
+/// GitHub 에 적을 일의 요약. 이 PC 의 폴더 이름(사용자 이름이 들었다)과 열쇠처럼 보이는 글은 걷어 낸다.
+pub(super) fn story(j: &Row) -> String {
+    let mut text = [j.s("summary"), j.s("result_text")].into_iter().find(|s| !s.trim().is_empty()).unwrap_or("").to_string();
     for s in crate::site::rec::load(crate::site::rec::owner(j)).sites {
         for at in [s.dir, s.origin].iter().filter(|p| !p.as_os_str().is_empty()) {
             let at = at.to_string_lossy();
@@ -121,13 +120,19 @@ fn body(app: &A, j: &Row) -> String {
     if let Some(home) = std::env::home_dir() {
         text = text.replace(&*home.to_string_lossy(), "~");
     }
-    let mut lines = vec![scrub(text.trim(), SUMMARY)];
+    scrub(text.trim(), SUMMARY)
+}
+
+/// 일의 요약과 바뀐 파일.
+fn body(app: &A, j: &Row) -> String {
+    let told = Some(story(j)).filter(|t| !t.is_empty()).unwrap_or_else(|| "plop 이 만든 바뀜이에요.".into());
+    let mut lines = vec![told];
     let files = crate::result::diff(app, j)["files"].as_array().cloned().unwrap_or_default();
     if !files.is_empty() {
         lines.push(format!("\n바뀐 파일 {}개", files.len()));
         lines.extend(files.iter().take(FILES).map(|f| format!("- {} (+{} -{})", st(&f["path"]), int(&f["add"]), int(&f["del"]))));
     }
-    lines.push(format!("\nplop 일 #{job}"));
+    lines.push(format!("\nplop 일 #{}", j.i("id")));
     lines.join("\n")
 }
 

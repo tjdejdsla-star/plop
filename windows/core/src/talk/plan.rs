@@ -280,7 +280,10 @@ impl Plan<'_> {
                 want: first.os("want").map(String::from), // 보낼 때 고른 AI 는 더 나눈 일에도
                 ..Default::default()
             });
-            for kept in ["reqperm:job", "folder:job"] {
+            if let Some(effort) = first.os("effort") {
+                s.update_job_quiet(id, json!({"effort": effort}));
+            }
+            for kept in ["reqperm:job", "folder:job", "site:job"] {
                 let v = s.get(&format!("{kept}:{}", first.i("id")));
                 if !v.is_null() {
                     s.set(&format!("{kept}:{id}"), v);

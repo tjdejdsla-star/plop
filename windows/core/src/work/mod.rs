@@ -25,6 +25,8 @@ mod folders;
 mod followup;
 mod handoff;
 mod lean;
+#[cfg(all(test, unix))]
+mod link_tests;
 pub mod missions;
 mod offline;
 #[cfg(all(test, unix))]

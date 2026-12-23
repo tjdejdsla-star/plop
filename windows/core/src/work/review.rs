@@ -2,7 +2,7 @@
 use super::{handoff, missions, prompt};
 use crate::app::A;
 use crate::store::{att_block, Row};
-use crate::{engines, site};
+use crate::{engines, site, threads};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -34,6 +34,7 @@ pub fn prompt(app: &A, j: &Row, before: Option<&str>) -> String {
         out += &format!("\n\n[첨부]\n{att}");
     }
     out += &site::review_note(j);
+    out += &threads::ahead::review_note(&app.store, j);
     if let Some(b) = before {
         out += &format!("\n\n(앞서 {b} 이(가) 검토하다가 멈췄다. 처음부터 다시 본다.)");
     }

@@ -32,7 +32,7 @@ fn r_one(app: &A, rq: &Rq) -> Res {
     }
     d["items"] = json!(items);
     d["origin"] = json!(origin(s, &t));
-    d["links"] = json!([]);
+    d["links"] = crate::gitpr::links::of(s, id);
     Ok(d.into())
 }
 

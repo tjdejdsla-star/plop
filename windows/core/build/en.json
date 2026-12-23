@@ -214,5 +214,8 @@
   "되살리려면 휴지통에서 꺼내요.": "Take it out of there to restore it.",
   "정리대기 폴더에서 그 파일을 찾지 못했어요.": "That file was not found in the put-away folder.",
   "치운 파일은 원래 있던 자리로만 되살려요.": "A put-away file is only restored to where it was.",
-  "{1} 한도에 닿아 답하지 못했어요.": "{1} reached its limit and couldn't answer."
+  "{1} 한도에 닿아 답하지 못했어요.": "{1} reached its limit and couldn't answer.",
+  "이슈에 결과를 남겼어요.": "Posted the result on the issue.",
+  "이슈를 닫았어요.": "Closed the issue.",
+  "알겠어요. 그대로 둘게요.": "Got it. I'll leave it as it is."
 }
