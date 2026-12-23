@@ -188,6 +188,9 @@ impl Codex {
         for (name, server) in crate::extend::for_codex(&req.gear) {
             p["config"][name] = server;
         }
+        if req.tools != Tools::None && permissions::web_open() {
+            p["config"]["web_search"] = json!("live"); // 정하지 않으면 모아 둔 옛 글에서만 찾는다
+        }
         if !req.system.is_empty() {
             p["developerInstructions"] = json!(req.system);
         }
@@ -413,6 +416,13 @@ mod tests {
         assert_eq!(shell("pwsh -NoProfile -Command ls"), ("PowerShell", "ls".into()));
         assert_eq!(shell("cmd.exe /c del a.txt"), ("Cmd", "del a.txt".into()));
         assert_eq!(shell("git status").1, "git status");
+    }
+
+    #[test]
+    fn looking_things_up_means_the_web_of_today() {
+        let codex = Codex::new("codex", json!({"model": "one"}));
+        let web = |tools| codex.thread(&Req { tools, ..Req::new(Role::Talk, "") }).1["config"]["web_search"].clone();
+        assert_eq!((web(Tools::All), web(Tools::Read), web(Tools::None)), (json!("live"), json!("live"), Value::Null));
     }
 
     #[test]

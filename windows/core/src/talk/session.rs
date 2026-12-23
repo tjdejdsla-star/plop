@@ -16,10 +16,11 @@ const RECENT: f64 = 3.0 * 86400.0;
 const WHOLE: &str = "[지금 plop 현황 - 앞 대화 내용과 다르면 이것이 맞다]";
 const CHANGED: &str = "[plop 현황에서 달라진 것 - 나머지는 앞에서 받은 현황 그대로다]";
 const SAID: &str = "[앞서 나눈 대화 - 오래된 것부터. 이번 말이 여기에 이어질 때만 쓴다]";
+const MISSED: &str = "[그 사이 다른 자리에서 나눈 대화 - 오래된 것부터]";
 /// 지시문의 {status} 자리에 들어갈 말. 지시문을 늘 같은 글로 두면 이어 하는 대화에 다시 보내지 않아도 된다.
 pub(super) const STATUS_AT: &str = "받은 말 바로 앞의 [지금 plop 현황]";
 
-/// 대화 하나에 대해 기억하는 것(kv talk_session…).
+/// AI 하나와 하는 대화(한 판).
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct Session {
@@ -35,6 +36,21 @@ pub(super) struct Session {
     jobs: Vec<String>,
     /// 이 대화에 건넨 기억의 번호. 그 가운데 잊은 것이 생기면 새 대화로 연다
     pub me: Vec<i64>,
+    /// 이 판이 마지막으로 본 답의 번호. 그 뒤에 다른 AI 와 나눈 말만 건넨다
+    pub last: Option<i64>,
+}
+
+/// 한 자리의 대화에 대해 기억하는 것(kv talk_session…). 찾아볼 말처럼 다른 AI 가 한 번 답하고 돌아와도 AI 마다 하던 판을 잇는다.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub(super) struct Desk {
+    /// 마지막에 답한 AI 의 판
+    #[serde(flatten)]
+    now: Session,
+    /// 그 앞에 답하던 AI 들의 판
+    rest: Vec<Session>,
+    /// 이 대화에서 사람이 고른 AI
+    chosen: Option<String>,
 }
 
 pub(super) fn mark(text: &str) -> String {
@@ -53,33 +69,60 @@ pub(super) fn key(here: &Value) -> String {
     }
 }
 
-impl Session {
-    pub fn load(s: &Store, key: &str) -> Session {
+impl Desk {
+    pub fn load(s: &Store, key: &str) -> Desk {
         serde_json::from_value(s.get(key)).unwrap_or_default()
     }
 
-    pub fn save(&self, s: &Store, key: &str) {
+    fn save(self, s: &Store, key: &str) {
         s.set(key, serde_json::to_value(self).unwrap_or_default());
     }
 
+    /// 사람이 고른 AI. 고르지 않았거나 그 뒤로 오래 쉬었으면 None.
+    pub fn chosen(&self) -> Option<&str> {
+        self.chosen.as_deref().filter(|_| now() - self.now.at < KEEP)
+    }
+
+    /// 이 AI 와 이어 갈 판. 오래됐거나 다 찼으면 None(새 판).
+    pub fn resume(&self, engine: &str) -> Option<(Session, String)> {
+        let mine = std::iter::once(&self.now).chain(&self.rest).find(|x| x.engine == engine)?;
+        Some((mine.clone(), mine.resume()?))
+    }
+
+    /// 다른 AI 와 하던, 아직 이을 수 있는 판들.
+    fn others(self, engine: &str) -> Vec<Session> {
+        std::iter::once(self.now).chain(self.rest).filter(|x| x.engine != engine && x.sid.is_some() && now() - x.at < KEEP).collect()
+    }
+
+    /// 답한 판을 맨 앞에 둔다. 답하는 동안 다른 AI 가 답했을 수 있어 다시 읽고 적는다.
+    pub fn put(s: &Store, key: &str, mine: Session, chosen: Option<String>) {
+        let rest = Desk::load(s, key).others(&mine.engine);
+        Desk { now: mine, rest, chosen }.save(s, key);
+    }
+
+    /// 이 AI 와 하던 판만 놓는다(이어 갈 대화가 사라졌다).
+    pub fn drop(s: &Store, key: &str, engine: &str, chosen: Option<String>) {
+        let mut rest = Desk::load(s, key).others(engine);
+        let first = if rest.is_empty() { Session { at: now(), ..Default::default() } } else { rest.remove(0) };
+        Desk { now: first, rest, chosen }.save(s, key);
+    }
+}
+
+impl Session {
     pub fn new(engine: &str) -> Session {
         Session { engine: engine.into(), ..Default::default() }
     }
 
-    /// 이 AI 와 이어 갈 대화 번호. 오래됐거나 다 찼으면 None(새 대화).
-    pub fn resume(&self, engine: &str) -> Option<String> {
+    /// 이어 갈 대화 번호. 오래됐거나 다 찼으면 None(새 대화).
+    fn resume(&self) -> Option<String> {
         let full = self.turns >= TURNS || (self.ctx0 > 0 && self.ctx - self.ctx0 >= GROW);
-        self.sid.clone().filter(|_| self.engine == engine && now() - self.at < KEEP && !full)
+        self.sid.clone().filter(|_| now() - self.at < KEEP && !full)
     }
 
-    /// 하던 대화가 있는 AI. 그 AI 에게 먼저 묻는다.
-    pub fn holder(&self) -> Option<&str> {
-        self.resume(&self.engine).map(|_| self.engine.as_str())
-    }
-
-    /// 답이 온 뒤의 기록.
-    pub fn end(&mut self, sid: String, usage: &Value, calls: i64) {
+    /// 답이 온 뒤의 기록. reply 는 방금 한 답의 번호.
+    pub fn end(&mut self, sid: String, usage: &Value, calls: i64, reply: i64) {
         self.sid = Some(sid);
+        self.last = Some(reply);
         self.at = now();
         self.turns += 1;
         let from = self.seen.len().saturating_sub(SEEN);
@@ -157,14 +200,15 @@ fn blocks(text: &str) -> Vec<(Option<&str>, Vec<&str>)> {
 }
 
 /// 새 대화로 열 때 함께 건네는, 이번 말 바로 앞까지 나눈 말. 가까운 말일수록 길게("그거", "1번"은 대개 바로 앞을 가리킨다).
-pub(super) fn recent(s: &Store, me: i64) -> String {
+/// after 는 이어 하는 판이 마지막으로 본 답의 번호: 그 뒤에 오간 말만 건넨다(대개 없다).
+pub(super) fn recent(s: &Store, me: i64, after: Option<i64>) -> String {
     const LINES: usize = 10;
     const TOTAL: usize = 3600;
     let t = now();
     let since = (t - RECENT).max(num(&s.get("talk_new_at")));
     let rows = s.q(
-        "SELECT id,role,text,at,att FROM talk WHERE id<? AND at>=? AND text!='' AND done=1 AND failed=0 ORDER BY id DESC LIMIT ?",
-        (me, since, LINES as i64 * 3),
+        "SELECT id,role,text,at,att FROM talk WHERE id<? AND id>? AND at>=? AND text!='' AND done=1 AND failed=0 ORDER BY id DESC LIMIT ?",
+        (me, after.unwrap_or(0), since, LINES as i64 * 3),
     );
     let (mut lines, mut left, mut first) = (vec![], TOTAL, true);
     for r in rows {
@@ -194,7 +238,7 @@ pub(super) fn recent(s: &Store, me: i64) -> String {
         return String::new();
     }
     lines.reverse();
-    format!("{SAID}\n{}\n\n", lines.join("\n"))
+    format!("{}\n{}\n\n", if after.is_some() { MISSED } else { SAID }, lines.join("\n"))
 }
 
 fn ago(at: f64, t: f64) -> String {
@@ -236,11 +280,31 @@ mod tests {
     #[test]
     fn a_long_or_old_talk_starts_over() {
         let mut a = Session::new("claude");
-        a.end("s1".into(), &json!({"ctx": 5000}), 1);
-        assert_eq!(a.resume("claude").as_deref(), Some("s1"));
-        assert_eq!(a.resume("codex"), None);
-        a.end("s1".into(), &json!({"ctx": 5000 + GROW}), 1);
-        assert_eq!(a.resume("claude"), None);
+        a.end("s1".into(), &json!({"ctx": 5000}), 1, 2);
+        assert_eq!(a.resume().as_deref(), Some("s1"));
+        a.end("s1".into(), &json!({"ctx": 5000 + GROW}), 1, 4);
+        assert_eq!(a.resume(), None);
+    }
+
+    #[test]
+    fn each_ai_keeps_its_own_talk() {
+        let room = crate::result::files::tests::room();
+        let (s, key) = (&room.app().store, "talk_session");
+        let said = |who: &str, sid: &str, reply| {
+            let mut a = Desk::load(s, key).resume(who).map_or_else(|| Session::new(who), |x| x.0);
+            a.end(sid.into(), &json!({"ctx": 5000}), 1, reply);
+            Desk::put(s, key, a, None);
+        };
+        said("claude", "c", 2);
+        said("gemini", "g", 4);
+        said("claude", "c", 6);
+        let desk = Desk::load(s, key);
+        let (gemini, sid) = desk.resume("gemini").unwrap();
+        assert!((sid.as_str(), gemini.last, gemini.turns) == ("g", Some(4), 1));
+        assert_eq!(desk.resume("claude").unwrap().0.turns, 2);
+        Desk::drop(s, key, "claude", None);
+        let desk = Desk::load(s, key);
+        assert!(desk.resume("claude").is_none() && desk.resume("gemini").is_some());
     }
 
     #[test]

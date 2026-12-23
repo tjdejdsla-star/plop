@@ -88,6 +88,14 @@ async function outside(t) {
       await t.gone(`${INBOX} ${act('pick', 'ask:' + ask.id)}`);
     });
   }
+  await t.check('열어 둔 확인에 다른 데서 먼저 답하면: 이미 답했다고 나오고, 뒤로 누르면 내 차례로 돌아옴', async () => {
+    const ask = await knock(t, 'Git');
+    await open(ask);
+    await t.post('/ask/' + ask.id, { allow: false });
+    await t.sees(`${PANE} >> text=이미 답한 확인이에요`);
+    await t.press(`${PANE} ${act('back')}`);
+    await t.sees(INBOX);
+  });
   await t.check('거절을 길게 누르면: 까닭 적는 칸이 나오고, 그만두기로 닫고, 적어 보내면 까닭이 전해짐', async () => {
     const ask = await knock(t, 'Git');
     const hold = async () => {

@@ -68,6 +68,25 @@ export async function run(t) {
     await shown(t, FOUND[2].title);
     await t.until(async () => (await found(t, 'new')).includes(FOUND[2].title), '되돌려지지 않았어요');
   });
+  await t.check('관심 없음을 누르는 사이 앞서 묻던 답이 늦게 와도: 치운 것이 되살아나지 않음', async () => {
+    const LIST = '**/suggest';
+    await t.page.route(LIST, async r => {
+      const old = await r.fetch();
+      await t.page.waitForTimeout(900);
+      await r.fulfill({ response: old }).catch(() => {});   // 점검이 끝난 뒤에 온 것은 보낼 곳이 없다
+    });
+    try {
+      await toMemos(t);
+      await pick(t, FOUND[2].title);
+      await t.press(does('me-sug', { k: 'hide' }));
+      await t.gone(rowOf(t, FOUND[2].title));
+      await t.never(() => t.count(rowOf(t, FOUND[2].title)), '치운 것이 되살아났어요', 3);
+    } finally {
+      await t.page.unroute(LIST);
+    }
+    await t.press('#toast ' + does('undo'));
+    await shown(t, FOUND[2].title);
+  });
   await t.check('보관에서 되돌리기: 관심 없던 것이 찾아 온 것으로 돌아옴', async () => {
     await toMemos(t);
     await pick(t, FOUND[2].title);

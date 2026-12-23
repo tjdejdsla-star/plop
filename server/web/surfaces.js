@@ -149,7 +149,9 @@ async function pickCompactFolder(trigger,key){
   updateCompactFolder(composer.querySelector('.quick-folder'),folder);
   drawMedia();
  }finally{
-  if(composer.isConnected&&S.on)field?.focus({preventScroll:true});
+  // 고르는 사이 다시 그려졌으면 새로 그린 칸에 돌려준다. 초점이 없으면 폴더와 권한 단추가 접힌다
+  const now=composer.isConnected?composer:$$('.comp .add-media').find(b=>b.dataset.v===key)?.closest('.comp');
+  if(S.on)now?.querySelector('textarea,input[data-in]')?.focus({preventScroll:true});
   composer.classList.remove('tools-open')
  }
 }

@@ -1,6 +1,6 @@
 //! 바탕 읽기가 모르는 말(격주, 셋째 주, 시간 구간, 다른 나라 시각)을 아는 말로 바꿔 두고, 읽은 규칙에 나중에 더한다.
 use super::rule::{hm_text, Kind, Rule};
-use super::scan::{count, day_list, NUMBERS};
+use super::scan::{count, day_list, DAY_ROW, NUMBERS};
 use super::zone::{Zone, NAMES};
 use crate::util::one_line;
 use chrono::NaiveDateTime;
@@ -27,7 +27,7 @@ rx! {
     WEEKS = r"격주(?:로)?|(\d|두|세|네)\s*주\s*(?:마다|에\s*한\s*번(?:씩)?)";
     EVERY = format!(r"(?:(\d{{1,3}})\s*(분|시간)\s*마다|({NUMBERS})\s*시간\s*마다|매\s*시간(?:마다)?)");
     RANGE = format!(r"{TIME}\s*(?:부터|~|-|에서)\s*{TIME}\s*(?:까지|사이)?(?:에는|에|엔)?\s*");
-    WORKDAYS = r"(평일|주중|주말)(?:에는|에|엔|마다)?\s*";
+    ON_DAYS = format!(r"(?:(평일|주중|주말)|매주\s*({DAY_ROW}))(?:에는|에|엔|마다)?\s*");
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -85,20 +85,34 @@ pub fn take(text: &str) -> (String, Extra) {
             t = swap(&t, &c, "매주");
         }
     }
-    if EVERY.is_match(&t) {
-        if let Some((c, w)) = RANGE.captures(&t).and_then(|c| range(&c).map(|w| (c, w))) {
-            ex.window = Some(w);
-            t = swap(&t, &c, "");
+    if let Some((a, b)) = EVERY.find(&t).map(|m| (m.start(), m.end())) {
+        // "9시부터 6시 30분마다"의 30분은 간격이라, 간격을 뺀 앞뒤에서만 구간을 찾는다
+        let (mut before, mut after) = (t[..a].to_string(), t[b..].to_string());
+        for part in [&mut before, &mut after] {
+            ex.hours(part);
         }
-        if let Some(c) = WORKDAYS.captures(&t) {
-            ex.days = Some(if &c[1] == "주말" { vec![5, 6] } else { vec![0, 1, 2, 3, 4] });
-            t = swap(&t, &c, "");
-        }
+        t = format!("{before}{}{after}", &t[a..b]);
     }
     (one_line(&t), ex)
 }
 
 impl Extra {
+    /// "N분마다"를 하는 시간 구간과 요일을 읽고 뗀다.
+    fn hours(&mut self, t: &mut String) {
+        if let Some((c, w)) = RANGE.captures(t).and_then(|c| range(&c).map(|w| (c, w))).filter(|_| self.window.is_none()) {
+            self.window = Some(w);
+            *t = swap(t, &c, "");
+        }
+        if let Some(c) = ON_DAYS.captures(t).filter(|_| self.days.is_none()) {
+            self.days = Some(match (c.get(1).map(|m| m.as_str()), c.get(2)) {
+                (_, Some(row)) => day_list(row.as_str()),
+                (Some("주말"), _) => vec![5, 6],
+                _ => vec![0, 1, 2, 3, 4],
+            });
+            *t = swap(t, &c, "");
+        }
+    }
+
     /// 읽은 규칙에 더해 다음 차례까지 정한다. 서로 맞지 않는 말이면 None.
     pub fn apply(&self, mut rule: Rule, once: Option<NaiveDateTime>, now: f64) -> Option<(Rule, f64)> {
         if let Some((nth, wd)) = self.nth {

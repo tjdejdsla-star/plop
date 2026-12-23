@@ -289,6 +289,24 @@ fn the_screen_makes_changes_and_removes_a_booking() {
 }
 
 #[test]
+fn a_time_cell_may_say_how_often_and_until_when() {
+    let p = plop();
+    let post = |path: &str, body: Value| p.call("POST", path, body).unwrap()["item"].clone();
+    let it = post("/schedule", json!({"text": "날씨 정리해 줘. 달라진 게 없으면 조용히", "when": "매일 아침 8시, 10번만"}));
+    let b = || row::one(p.store(), int(&it["id"])).unwrap();
+    assert_eq!((b().more.max_runs, b().quiet), (Some(10), true));
+    p.store().x("UPDATE sched SET runs=4 WHERE id=?", [b().id]);
+    let at = format!("/schedule/{}", b().id);
+    post(&at, json!({"when": "매주 월, 수, 금 9시, 3번만"}));
+    assert_eq!((b().rule.days.clone(), b().more.max_runs), (Some(vec![0, 2, 4]), Some(7)), "앞으로 세 번 더");
+    post(&at, json!({"when": "매일 9시, 이번 달까지만", "text": "날씨 정리해 줘"}));
+    assert!(b().more.until.is_some_and(|t| t > now()) && !b().quiet);
+    let end = b().more.until;
+    post(&at, json!({"until": "이번 달까지"}));
+    assert_eq!(b().more.until, end);
+}
+
+#[test]
 fn everything_said_about_a_booking_has_english() {
     let p = plop();
     let english = axum::http::HeaderMap::from_iter([("x-plop-lang".parse().unwrap(), "en".parse().unwrap())]);
