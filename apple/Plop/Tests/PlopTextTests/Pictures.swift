@@ -1,3 +1,4 @@
+#if DEBUG
 import ImageIO
 import SwiftUI
 import Testing
@@ -38,6 +39,21 @@ import UniformTypeIdentifiers
         }
     }
 
+    /// 접힌 긴 표와 긴 코드에서 찾은 자리는 저절로 펼쳐지고, 그 줄까지 굴러가 있어야 한다.
+    @Test(.enabled(if: Camera.folder != nil)) func long_tables_and_code_open_at_the_hit() async throws {
+        let table = "| 책 | 지은이 | 들어온 날 | 팔린 권수 | 남은 권수 | 자리 | 덧붙임 |\n|---|---|---|---:|---:|---|---|\n"
+            + (0..<120).map { "| 책 \($0) | 지은이 \($0 % 9) | 9월 \($0 % 30 + 1)일 | \($0 * 7) | \($0 % 5) | \($0 % 12)번 책장 | 손님이 다시 찾은 책이에요 |" }.joined(separator: "\n")
+        let code = "```swift\n" + (0..<900).map { "let line\($0) = shelf.book(at: \($0)) // 책 \($0)권째" }.joined(separator: "\n") + "\n```"
+        for (name, text, word) in [("found-table", table, "책 97"), ("found-code", code, "line777")] {
+            let writing = Writing("# 긴 것\n\n" + text + "\n\n끝이에요."), finder = Finder()
+            try await Camera.shoot(name, Page(writing, finder: finder), width: Camera.widths.count > 1 ? 700 : 390, height: 640, dark: false) {
+                finder.look(for: word, in: writing)
+                await finder.settled()
+                try? await Task.sleep(for: .milliseconds(700))
+            }
+        }
+    }
+
     /// 물방울 안은 시스템 뷰가 보이지 않는 그림이다. 같은 조건인 `ImageRenderer` 로 그려도 표와 코드가 다 보여야 한다.
     @Test(.enabled(if: Camera.folder != nil)) func a_snippet_needs_no_platform_views() throws {
         let words = Writing("표와 코드\n\n| 이름 | 값 |\n|---|---:|\n| 방문 | 1,204 |\n| [가입](https://example.com) | ==91== |\n\n```sh\nmake check\n```\n\n- [x] 끝")
@@ -57,3 +73,4 @@ import UniformTypeIdentifiers
         try await Camera.shoot("found", Page(writing, finder: finder).textActs(acts), width: Camera.widths.count > 1 ? 760 : 390, height: 1_800, dark: false)
     }
 }
+#endif
