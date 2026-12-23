@@ -113,7 +113,7 @@ fn taskkill(g: &Ground, p: &Prog) -> bool {
         k += 2;
     }
     if p.name == "tskill" {
-        return plain(&p.args).first().map_or(true, |a| if a.parse::<u32>().is_ok() { number_or_life(g, a) } else { name_hits(g, a) });
+        return plain(&p.args).first().is_none_or(|a| if a.parse::<u32>().is_ok() { number_or_life(g, a) } else { name_hits(g, a) });
     }
     hit || !any
 }

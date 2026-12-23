@@ -52,7 +52,6 @@ const CALM_TYPES: &[&str] = &[
     "pscustomobject",
     "ordered",
     "xml",
-    "net.dns",
     "timezoneinfo",
     "system.io.fileattributes",
     "io.fileattributes",

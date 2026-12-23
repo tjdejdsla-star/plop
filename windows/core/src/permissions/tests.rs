@@ -9,6 +9,7 @@ use std::collections::HashMap;
 
 mod asking;
 mod powershell;
+mod slips;
 mod unix;
 mod windows;
 

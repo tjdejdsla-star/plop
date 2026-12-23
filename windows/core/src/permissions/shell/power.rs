@@ -2,6 +2,7 @@
 //! .NET 부르기는 해가 없다고 아는 것만 지나가게 한다. 나머지는 "모르는 명령" 이다.
 use super::alias::ALIAS;
 use super::dotnet::dotnet;
+use super::names::Names;
 use super::{add, read as scan_in, No, Read, Scan, Shell, JOIN};
 use regex::Regex;
 use std::sync::LazyLock;
@@ -14,38 +15,17 @@ enum Tok {
     Op(&'static str),
 }
 
-const CONTROL: &[&str] = &[
-    "if", "elseif", "else", "while", "until", "do", "for", "foreach", "switch", "try", "catch", "finally", "begin", "process", "end", "param", "in", "default",
-    "parallel", "sequence",
-];
-const JUMPS: &[&str] = &["return", "throw", "exit", "break", "continue"];
+const CONTROL: Names = Names(&["if elseif else while until do for foreach switch try catch finally begin process end param in default parallel sequence"]);
+const JUMPS: Names = Names(&["return throw exit break continue"]);
 /// 이름을 새로 만들거나 바깥 것을 끌어와 뒤의 이름을 믿을 수 없게 하는 말
-const SHIFTY: &[&str] =
-    &["function", "filter", "class", "enum", "using", "workflow", "configuration", "data", "trap", "dynamicparam", "inlinescript", "hidden", "static"];
+const SHIFTY: Names = Names(&["function filter class enum using workflow configuration data trap dynamicparam inlinescript hidden static"]);
 
 /// 이름을 바꾸거나 글을 코드로 돌리는 명령. 무엇을 하는지 미리 알 수 없다.
-const DARK: &[&str] = &[
-    "invoke-expression",
-    "set-alias",
-    "new-alias",
-    "import-alias",
-    "invoke-history",
-    "import-module",
-    "new-module",
-    "add-type",
-    "invoke-wmimethod",
-    "invoke-cimmethod",
-    "register-wmievent",
-    "register-cimindicationevent",
-    "register-objectevent",
-    "register-engineevent",
-    "set-psbreakpoint",
-    "trace-command",
-    "import-pssession",
-    "update-typedata",
-    "update-formatdata",
-    "invoke-item",
-];
+const DARK: Names = Names(&[
+    "invoke-expression set-alias new-alias import-alias invoke-history import-module new-module add-type invoke-wmimethod",
+    "invoke-cimmethod register-wmievent register-cimindicationevent register-objectevent register-engineevent set-psbreakpoint",
+    "trace-command import-pssession update-typedata update-formatdata invoke-item",
+]);
 
 struct Lex<'a> {
     s: &'a [char],
@@ -307,6 +287,11 @@ fn hash(inner: &str) -> String {
 }
 
 pub fn read(text: &str, depth: u8, out: &mut Scan) -> Read<()> {
+    // 목록.ForEach('Delete') 는 이름만 주어 부르는 길이라 무엇을 하는지 여기서 알 수 없다
+    static BY_NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\.\s*(?:foreach|where)\s*\(\s*[^{\s]").unwrap());
+    if BY_NAME.is_match(text) {
+        return Err(No);
+    }
     let chars: Vec<char> = text.replace("\r\n", "\n").chars().collect();
     let mut lex = Lex { s: &chars, i: 0, out: vec![], subs: vec![], bare: String::new() };
     lex.run()?;
@@ -374,7 +359,7 @@ fn statement(toks: &[Tok], called: bool, depth: u8, out: &mut Scan) -> Read<()> 
         redirects(toks, depth, out)?;
         return Ok(()); // 따옴표 글로 시작하면 값이다
     }
-    if SHIFTY.contains(&low.as_str()) {
+    if SHIFTY.has(low.as_str()) {
         return Err(No);
     }
     if low == "$()" || low == "{}" {
@@ -384,10 +369,10 @@ fn statement(toks: &[Tok], called: bool, depth: u8, out: &mut Scan) -> Read<()> 
     // if$() , else{} 처럼 붙은 것과 띄어 쓴 것을 함께 본다
     let word = low.trim_end_matches("{}").trim_end_matches("$()");
     let block = toks.iter().skip(1).any(|t| matches!(t, Tok::Word { s, .. } if s.ends_with("$()") || s.ends_with("{}"))) || word != low;
-    if CONTROL.contains(&word) && (word != "foreach" || !low.ends_with("{}")) && (block || word == "in" || word == "else") {
+    if CONTROL.has(word) && (word != "foreach" || !low.ends_with("{}")) && (block || word == "in" || word == "else") {
         return Ok(());
     }
-    if JUMPS.contains(&low.as_str()) {
+    if JUMPS.has(low.as_str()) {
         return if toks.len() > 1 { statement(&toks[1..], false, depth, out) } else { Ok(()) };
     }
     if low.starts_with(['$', '[', '@', '-', '!', '+', '(', ':'])
@@ -452,7 +437,7 @@ fn command(toks: &[Tok], head: &str, depth: u8, out: &mut Scan) -> Read<()> {
     }
     let name = super::base(head);
     let full = ALIAS.iter().find(|(a, _)| *a == name && !head.contains(['.', '/', '\\'])).map_or(name.as_str(), |(_, f)| f);
-    if DARK.contains(&full) {
+    if DARK.has(full) {
         return Err(No);
     }
     let full = service_or_content(full, &args);

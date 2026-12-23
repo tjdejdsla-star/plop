@@ -1,5 +1,5 @@
 //! 명령이 어느 주소를 읽고 어디로 보내는지.
-use super::shell::progs::{self, has, params};
+use super::shell::progs::{self, has, params, sub};
 use super::shell::{Prog, Scan};
 use regex::Regex;
 use std::sync::LazyLock;
@@ -54,4 +54,39 @@ pub fn web_only(res: &Scan) -> bool {
 pub fn carries(arg: &str, res: &Scan) -> bool {
     static VAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\$\{?(?:env:)?([A-Za-z_]\w*|.)|%([A-Za-z_]\w*)%|!([A-Za-z_]\w*)!").unwrap());
     arg.contains("$()") || arg.contains("/dev/fd/") || VAR.captures_iter(arg).any(|c| !(1..=3).filter_map(|k| c.get(k)).any(|m| res.known.contains(m.as_str())))
+}
+
+/// 다른 컴퓨터의 자리(사용자@컴퓨터:길). 한 글자는 드라이브(C:)라 사용자가 붙었을 때만 친다.
+pub static REMOTE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:[\w.-]+@(?P<a>[\w.-]+)|(?P<b>[\w.-]{2,})):").unwrap());
+
+pub fn remote_host(arg: &str) -> Option<String> {
+    let c = REMOTE.captures(arg)?;
+    c.name("a").or_else(|| c.name("b")).map(|m| m.as_str().to_string())
+}
+
+/// 화면에 띄우는 프로그램에 웹 주소를 주었으면 그 자리.
+pub fn opens_page(p: &Prog) -> Option<String> {
+    has(progs::APPS, &p.name).then(|| p.args.iter().find_map(|a| HOST.captures(a)))?.map(|c| c[1].to_lowercase())
+}
+
+/// 앱을 여는 것은 여는 앱과 여는 자리마다 따로 기억한다.
+pub fn app_sig(p: &Prog) -> String {
+    if let Some(host) = opens_page(p) {
+        return format!("화면:열기 {host}");
+    }
+    if p.name == "start-process" {
+        let a = params(&p.args);
+        let what = a.get(&["filepath"]).or_else(|| a.pos.iter().find(|x| !x.is_empty() && !x.starts_with('/')).cloned()).unwrap_or_default();
+        return format!("화면:열기 {}", super::shell::base(&what));
+    }
+    format!("화면:{}", sub(p))
+}
+
+/// 인자에 적힌 다른 컴퓨터의 나눔 폴더(\\\\컴퓨터\\…).
+pub fn shares(res: &Scan) -> Vec<String> {
+    static SHARE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:.*filesystem::)?[\\/]{2}([\w.-]*\w[\w.@-]*)[\\/]").unwrap());
+    let mut all: Vec<String> =
+        res.progs.iter().flat_map(|p| &p.args).filter_map(|a| SHARE.captures(a)).map(|c| format!("읽기:\\\\{}", c[1].to_lowercase())).collect();
+    all.dedup();
+    all
 }
