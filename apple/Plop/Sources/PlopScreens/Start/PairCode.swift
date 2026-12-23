@@ -21,7 +21,7 @@ public struct PairCode: View {
         VStack(spacing: Space.large) {
             if let joined {
                 StartMark(.check)
-                words(say("‘\(joined)’을 이었어요"), say("이제 폰에서도 맡기고 답할 수 있어요"))
+                words(say("폰을 이었어요"), say("이제 ‘\(joined)’에서도 맡기고 답할 수 있어요"))
                 GlassButton(say("한 대 더 잇기"), .plus) { again() }
             } else {
                 square

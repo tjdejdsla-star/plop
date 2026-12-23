@@ -45,7 +45,7 @@ public struct StartView: View {
                 WaterHome().padding(.bottom, Space.huge)
             } acts: {
                 GlassButton(say("컴퓨터 잇기"), .mac, .main, size: .big, wide: true) { scene = .pair }
-                HStack(spacing: Space.small) {
+                Halves {
                     GlassButton(say("먼저 둘러보기"), size: .big, wide: true, action: tour)
                     GlassButton(say("plop 받기"), size: .big, wide: true) { scene = .get }
                 }
