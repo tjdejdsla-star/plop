@@ -81,7 +81,7 @@ const plopFolders=(()=>{
     alias=linked||data.alias||'';saved=!!data.remembered&&!!alias;
     get('.fp-more span').textContent=data.home?.short||'';
     items=data.items;
-    status.textContent=items.length?'':data.denied?'Mac 폴더 접근 권한 필요':'폴더 없음';
+    status.textContent=items.length?'':data.denied?'Mac 폴더 접근 권한 필요':!query.value&&data.reason||'폴더 없음';   // 찾아보기도 전에 없다고 하지 않는다
     draw()
    }
    async function find(force=false){

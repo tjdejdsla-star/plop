@@ -22,6 +22,11 @@ pub fn until(s: &Store, j: &Row) -> Option<f64> {
     (num(&r["until"]) > now() && r["want"] == *j.v("want") && r["followup"] == *j.v("followup")).then(|| num(&r["until"]))
 }
 
+/// 왜 기다리는지 화면에 보일 말.
+pub fn say(until: f64) -> String {
+    format!("한도가 풀리면 시작 · {}쯤", hm(until))
+}
+
 /// 이제 줄에 없는 일의 쉼을 지운다.
 pub fn sweep(s: &Store, queued: &[i64]) {
     let Value::Object(all) = s.get(KEY) else { return };

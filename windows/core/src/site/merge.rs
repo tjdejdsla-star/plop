@@ -2,7 +2,7 @@
 //! 원본에 겹침 표시가 남는 일이 없게, 자리에서 먼저 합쳐 보고 되는 것만 원본에 넣는다.
 use super::git::{git, last_line, name_tag};
 use super::rec::{Round, Site, State};
-use super::safe;
+use super::{safe, took};
 use crate::project::note::commit_line;
 use crate::util::*;
 
@@ -20,12 +20,15 @@ pub enum Put {
     Empty,
     /// 다른 작업이 같은 곳을 먼저 바꿨다(겹친 파일)
     Clash(Vec<String>),
-    /// 원본을 그대로 두고 자리에 남겼다(까닭, 걸린 파일)
-    Held(String, Vec<String>),
+    /// 원본을 그대로 두고 자리에 남겼다(까닭의 이름, 까닭, 걸린 파일)
+    Held(&'static str, String, Vec<String>),
 }
 
-fn held(why: impl Into<String>) -> Put {
-    Put::Held(why.into(), vec![])
+/// 합치지 못한 까닭: 이름과 말
+type Why = (&'static str, String);
+
+fn held((code, why): Why) -> Put {
+    Put::Held(code, why, vec![])
 }
 
 /// 자리에 남은 것을 가지에 담은 끝.
@@ -83,16 +86,25 @@ pub fn put(s: &mut Site, job: i64, title: &str, mine: bool) -> Put {
     match commit(s, job, title) {
         Kept::Done => {}
         Kept::Torn(files) => return Put::Clash(files),
-        Kept::Failed(why) => return held(format!("고친 것을 가지에 담지 못했어요({why})")),
+        Kept::Failed(why) => return held(("unkept", format!("고친 것을 가지에 담지 못했어요({why})"))),
     }
-    if let Err(why) = ready(s) {
+    if let Err(why) = ready(s, mine) {
         return held(why);
     }
+    let aside = took::step_aside(s);
+    let got = join(s, job, title, mine);
+    if !aside.is_empty() && !matches!(got, Put::Merged(_)) {
+        took::step_back(s, &aside);
+    }
+    got
+}
+
+fn join(s: &mut Site, job: i64, title: &str, mine: bool) -> Put {
     let g = git(&s.origin);
-    let Some(before) = g.word(&["rev-parse", "HEAD"]) else { return held("원본 폴더를 읽지 못했어요") };
+    let Some(before) = g.word(&["rev-parse", "HEAD"]) else { return held(("other", "원본 폴더를 읽지 못했어요".into())) };
     match g.word(&["rev-list", "--count", &format!("{before}..{}", s.branch)]).as_deref() {
         Some("0") => return Put::Empty,
-        None => return held(format!("가지 {} 를 찾지 못해서 합치지 않았어요", s.branch)),
+        None => return held(("lost", format!("가지 {} 를 찾지 못해서 합치지 않았어요", s.branch))),
         _ => {}
     }
     let since = format!("{before}...{}", s.branch);
@@ -104,7 +116,7 @@ pub fn put(s: &mut Site, job: i64, title: &str, mine: bool) -> Put {
     match rehearse(s, &before, kept.as_deref()) {
         Trial::Clean => {}
         Trial::Clash(files) => return Put::Clash(files),
-        Trial::Mine => return Put::Held(MINE.into(), files),
+        Trial::Mine(at) => return Put::Held("dirty", MINE.into(), if at.is_empty() { files } else { at }),
     }
     let words = format!("plop #{job} 합치기: {}", subject(title, "고친 것"));
     let mut args = name_tag(&s.origin);
@@ -120,31 +132,35 @@ pub fn put(s: &mut Site, job: i64, title: &str, mine: bool) -> Put {
         }
         let all = format!("{}\n{}", said.err, said.out);
         if all.contains("local changes") || all.contains("untracked working tree files") {
-            return Put::Held(DIRTY.into(), listed(&all));
+            return Put::Held("dirty", DIRTY.into(), listed(&all));
         }
-        return held(format!("합치지 못했어요({})", last_line(&said)));
+        return held(("other", format!("합치지 못했어요({})", last_line(&said))));
     }
     let n = files.len();
     files.truncate(FILES_KEPT);
     let merge = g.word(&["rev-parse", "HEAD"]).unwrap_or_default();
     s.rounds.push(Round { at: now(), before, merge, files, branch: s.base_branch.clone().unwrap_or_default(), ..Default::default() });
-    (s.state, s.why, s.merged_at) = (State::Merged, None, Some(now()));
+    s.settled(State::Merged);
+    s.merged_at = Some(now());
     Put::Merged(n)
 }
 
-/// 원본 폴더가 합쳐도 되는 모습인가.
-fn ready(s: &Site) -> Result<(), String> {
+/// 원본 폴더가 합쳐도 되는 모습인가. 어느 가지에도 있지 않던 원본이 가지로 돌아왔으면 사람이 누른 때에만 그 가지에 합친다.
+fn ready(s: &mut Site, by_hand: bool) -> Result<(), Why> {
     if !s.origin.is_dir() {
-        return Err(format!("원본 폴더가 없어졌어요({})", s.origin.display()));
+        return Err(("gone", format!("원본 폴더가 없어졌어요({})", s.origin.display())));
     }
-    let Some(base) = &s.base_branch else { return Err("원본 폴더가 가지 없이 떠 있어서(detached) 합치지 않았어요".into()) };
     let cur = git(&s.origin).word(&["symbolic-ref", "--quiet", "--short", "HEAD"]);
+    if s.base_branch.is_none() && by_hand {
+        s.base_branch = cur.clone();
+    }
+    let Some(base) = &s.base_branch else { return Err(("loose", "원본 폴더가 가지 없이 떠 있어서(detached) 합치지 않았어요".into())) };
     if cur.as_ref() != Some(base) {
         let cur = cur.unwrap_or_else(|| "가지 없음".into());
-        return Err(format!("원본 폴더가 그사이 다른 가지({cur})로 바뀌어서 합치지 않았어요"));
+        return Err(("moved", format!("원본 폴더가 그사이 다른 가지({cur})로 바뀌어서 합치지 않았어요")));
     }
     if safe::busy(&s.origin) {
-        return Err(BUSY.into());
+        return Err(("busy", BUSY.into()));
     }
     Ok(())
 }
@@ -157,8 +173,8 @@ fn listed(said: &str) -> Vec<String> {
 enum Trial {
     Clean,
     Clash(Vec<String>),
-    /// 사람이 고치던 것과 같은 줄이다
-    Mine,
+    /// 사람이 고치던 것과 같은 줄이다(걸린 파일)
+    Mine(Vec<String>),
 }
 
 /// 자리에서 미리 합쳐 본다. mine 은 사람이 고치던 것(떠 둔 커밋). 해 보고 나면 자리는 그대로다.
@@ -185,7 +201,7 @@ fn rehearse(s: &Site, before: &str, mine: Option<&str>) -> Trial {
         }
     }
     if matches!(out, Trial::Clean) && mine.is_some_and(|m| !g.ok(&["stash", "apply", "-q", m])) {
-        out = Trial::Mine;
+        out = Trial::Mine(g.names(&["diff", "--name-only", "--diff-filter=U", "-z"]));
     }
     g.run(&["reset", "-q", "--hard"]);
     g.run(&["checkout", "-q", &s.branch]);

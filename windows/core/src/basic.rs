@@ -23,12 +23,29 @@ fn events(app: &A, rq: &Rq) -> Res {
     Ok(Reply::Events(seat, rq.q_on("pulse")))
 }
 
+/// 내 차례 화면이 묻는 것: 이 컴퓨터에 뜬 허용 창을 여기서 누를 수 있는가. Mac 에만 있는 기능이라 없다고 답한다. 화면은 열 분 뒤에나 다시 묻는다.
+fn no_screen(_: &A, _: &Rq) -> Res {
+    Ok(json!({"can": false, "rest": 600_000}).into())
+}
+
 pub const PIECE: Piece = Piece {
     name: "basic",
     routes: |r| {
         r.get("/health", health);
         r.get("/state", state);
         r.get("/events", events);
+        r.get("/screen/asks.json", no_screen);
     },
     ..Piece::NONE
 };
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    #[test]
+    fn the_page_is_told_that_prompts_on_this_pc_cannot_be_pressed_from_here() {
+        let (code, said) = crate::http::test_call(crate::engines::test_app(), "GET", "/screen/asks.json", json!({}));
+        assert_eq!((code, &said["can"]), (200, &json!(false)));
+    }
+}

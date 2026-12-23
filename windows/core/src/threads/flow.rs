@@ -120,7 +120,7 @@ pub fn now_line(page: &Page, thread: i64) -> (String, Option<&'static str>) {
         }
         "기다림" => match newest(&["planning", "queued"]) {
             Some(j) if j.s("status") == "planning" => (process(j, 1).pop().unwrap_or_else(|| "준비하는 중".into()), None),
-            Some(_) => ("차례를 기다려요".into(), None),
+            Some(j) => (page.why(j.i("id")).unwrap_or("차례를 기다려요").into(), None),
             None => (String::new(), None),
         },
         _ => (String::new(), None),

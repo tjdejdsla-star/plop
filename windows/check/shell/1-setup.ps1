@@ -13,10 +13,10 @@ function Setup-Page($how) {
     Until { Dialogs $installer.Id | Where-Object { [Win]::GetDlgItem($_, 1) -ne 0 } | Select-Object -First 1 } '설치 창이 뜨지 않아요' 30
 }
 function End-Setup($reason) { Must ($installer.WaitForExit(30000)) $reason }
-function Box($h, $name) { $part = Find-In $h $name 5; Must $part "고르는 칸이 없어요: $name"; $part }
-function Checked($h, $name) { (Box $h $name).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On' }
+function Box($h, $name) { $box = [Win]::Inner($h, $name); Must (Shown $box) "고르는 칸이 없어요: $name"; $box }
+function Checked($h, $name) { [Win]::Ticked((Box $h $name)) }
 function Choose($h, $name, $on) {
-    if ((Checked $h $name) -ne $on) { Click-Part $h (Box $h $name) }
+    if ((Checked $h $name) -ne $on) { Click-Piece $h (Box $h $name) }
     $null = Until { (Checked $h $name) -eq $on } "눌러도 '$name' 이 바뀌지 않아요"
 }
 # 사람처럼 끝까지 눌러 깐다. 고르지 않은 칸은 나온 그대로 둔다. 두 칸이 처음에 어떻게 나왔는지를 준다
@@ -101,7 +101,7 @@ function Older-Question {
 }
 Check '예전 plop 이 있으면 바꿀지 묻고, 아니요를 누르면: 그대로 둠' {
     $h = Older-Question
-    Must ((Words $h) -match '예전 plop 이 있어요') "묻는 글이 달라요: $(Words $h)"
+    Must ((Words $h) -match '예전 plop 이 있어요|has the older plop') "묻는 글이 달라요: $(Words $h)"   # 이 물음은 /LANG 보다 먼저라 윈도우의 언어를 따른다
     Click-Item $h 7
     End-Setup '아니요를 눌러도 끝나지 않아요'
     Must (-not $older.HasExited -and (Get-Item $exe).VersionInfo.FileVersion -like '0.2*') '아니요를 눌렀는데 바뀌었어요'

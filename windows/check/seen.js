@@ -5,7 +5,9 @@
   const PRESS = 'button,a[href],input:not([type=hidden]),select,textarea,summary,[contenteditable=""],[contenteditable=true],[onclick],[tabindex="0"],'
     + ['button', 'switch', 'tab', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'option', 'link', 'separator', 'slider', 'checkbox', 'radio'].map(r => `[role=${r}]`).join();
   const DOES = ['data-do', 'data-s3', 'data-act', 'data-account', 'data-a', 'data-s'], WHICH = ['data-v', 'data-k', 'data-value', 'data-tab', 'data-page', 'data-level', 'data-view', 'data-key'];
-  const roots = new Set([document]), seen = {}, used = {};
+  const roots = new Set([document]), KEPT = 'plopSeen';
+  // 처음 안내처럼 다른 화면으로 넘어가도 앞에서 적은 것이 남게
+  const { seen, used } = JSON.parse(sessionStorage.getItem(KEPT)) || { seen: {}, used: {} };
   const attach = Element.prototype.attachShadow;
   Element.prototype.attachShadow = function (how) {
     const root = attach.call(this, how);
@@ -53,5 +55,6 @@
     if (kind !== 'keydown' || e.composedPath()[0].matches?.('input,textarea,select,[contenteditable],[role=separator],[role=slider]')) note(e);
   }, true);
   setInterval(look, 200);
+  addEventListener('pagehide', () => sessionStorage.setItem(KEPT, JSON.stringify({ seen, used })));
   window.plopSeen = { take: () => { look(); return { seen, used }; } };
 })();

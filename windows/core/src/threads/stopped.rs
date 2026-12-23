@@ -21,11 +21,17 @@ pub struct Stopped {
     pub can_retry: bool,
     /// 승인을 받아 실행하던 것인가. 다시 하면 같은 것이 두 번 갈 수 있다
     approved: bool,
+    /// 사람이 취소하거나 거절해서 멈췄다. 같은 것을 다시 권하지 않는다.
+    refused: bool,
 }
 
 impl Stopped {
     fn new(state: &str, reason: &str) -> Stopped {
-        Stopped { state: state.into(), reason: reason.into(), can_retry: false, approved: false }
+        Stopped { state: state.into(), reason: reason.into(), can_retry: false, approved: false, refused: false }
+    }
+
+    fn refused() -> Stopped {
+        Stopped { refused: true, ..Stopped::new("action", "실행이 취소됐어요. 같은 요청을 다시 보내지 않아요.") }
     }
 
     pub fn label(&self) -> &'static str {
@@ -39,7 +45,7 @@ impl Stopped {
 
     /// 그냥 멈춘 일인가: 사람이 하던 데서 이어 하게 할 수 있다.
     fn plain(&self, j: &Row) -> bool {
-        j.s("status") == "failed" && !self.approved && !self.can_retry && !["waiting", "retrying"].contains(&self.state.as_str())
+        j.s("status") == "failed" && !self.approved && !self.refused && !self.can_retry && !["waiting", "retrying"].contains(&self.state.as_str())
     }
 
     /// 카드와 결과에 쓸 까닭 한 줄. 그냥 멈춘 일은 일에 적힌 말 그대로.
@@ -69,13 +75,13 @@ impl Stopped {
 /// 오류 글에서 까닭을 가른다.
 fn classify(text: &str) -> Stopped {
     if REFUSED.is_match(text) {
-        Stopped::new("action", "실행이 취소됐어요. 같은 요청을 다시 보내지 않아요.")
+        Stopped::refused()
     } else if CONSENT.is_match(text) {
         Stopped::new("action", "연결 서비스에서 직접 승인을 확인해야 해요.")
     } else if LOGIN.is_match(text) {
         Stopped::new("action", "연결된 계정의 로그인과 접근 권한을 확인해야 해요.")
     } else if CANCELED.is_match(text) {
-        Stopped::new("action", "실행이 취소됐어요. 같은 요청을 다시 보내지 않아요.")
+        Stopped::refused()
     } else if OFFLINE.is_match(text) {
         Stopped::new("waiting", "연결되지 않아 실행을 마치지 못했어요.")
     } else {
@@ -103,7 +109,13 @@ pub fn of(s: &Store, j: &Row) -> Option<Stopped> {
     }
     // 적어 둔 것은 멈춘 미션에 있다. 프로젝트의 글만 보면 끊긴 것을 저절로 다시 하는 줄 알고 카드도 단추도 없이 멈춰 있다
     let kids = if j.s("kind") == "project" { s.children(id) } else { vec![] };
-    kids.iter().find(|k| k.s("status") == "failed").and_then(|k| of(s, k)).or_else(|| Some(classify(j.s("error"))))
+    kids.iter().find(|k| k.s("status") == "failed").and_then(|k| of(s, k)).or_else(|| {
+        let (found, why) = (classify(j.s("error")), cut(&one_line(j.s("error")), 120));
+        Some(match found.state == "failed" && !why.is_empty() {
+            true => Stopped::new("failed", &format!("실행을 마치지 못했어요: {why}")),
+            false => found,
+        })
+    })
 }
 
 #[cfg(test)]
@@ -149,6 +161,13 @@ mod tests {
         };
         assert_eq!(card("waiting").unwrap()["acts"][0]["call"]["path"], "/jobs/7/retry");
         assert!(card("retrying").is_none(), "저절로 다시 하는 동안에는 내 차례가 아니다");
+    }
+
+    #[test]
+    fn a_plain_failure_tells_why_and_can_be_done_again() {
+        let s = memory_store();
+        let card = of(&s, &failed("창고 문이\n잠겨 있어요")).unwrap().card(&failed("")).unwrap();
+        assert_eq!((st(&card["note"]), st(&card["acts"][0]["label"])), ("실행을 마치지 못했어요: 창고 문이 잠겨 있어요", "다시 하기"));
     }
 
     #[test]

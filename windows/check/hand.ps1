@@ -62,13 +62,20 @@ function Shown($h) { $h -and $h -ne [IntPtr]::Zero -and [Win]::IsWindowVisible($
 # ---- 누르기. 모두 진짜 마우스다: 덮여 있으면 눌리지 않는다
 function Click($h, $x, $y, [switch]$Right, [int]$Times = 1) {
     $covered = [Win]::Click($h, [int]$x, [int]$y, $Right, $Times)
+    if ($covered -match 'wsl') {
+        Drop-Stray
+        Start-Sleep 2
+        $covered = [Win]::Click($h, [int]$x, [int]$y, $Right, $Times)
+    }
     Must (-not $covered) $covered
 }
-# 창 안의 단추 하나(번호로). 설치 창과 물음 창은 언어마다 단추의 글이 달라 번호로 찾는다
-function Click-Item($h, $id) {
-    $r = [Win]::Rect([Win]::GetDlgItem($h, $id))
+# 창 안의 것 하나의 한가운데
+function Click-Piece($h, $piece) {
+    $r = [Win]::Rect($piece)
     Click $h (($r.L + $r.Rt) / 2) (($r.T + $r.B) / 2)
 }
+# 창 안의 단추 하나(번호로). 설치 창과 물음 창은 언어마다 단추의 글이 달라 번호로 찾는다
+function Click-Item($h, $id) { Click-Piece $h ([Win]::GetDlgItem($h, $id)) }
 function Click-Part($h, $part, [switch]$Right) {
     $r = $part.Current.BoundingRectangle
     Click $h ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2) -Right:$Right
@@ -109,7 +116,6 @@ function Give($text, $want = 'new') {
 function Start-Resting {
     if (-not (Test-Path $exe)) { Start-Process $Setup '/S' -Wait }
     Quit-Plop
-    $null = New-Item -ItemType Directory -Force $data
     $kept = if (Test-Path "$data\config.json") { Get-Content "$data\config.json" -Raw | ConvertFrom-Json -AsHashtable } else { @{} }
     $kept.lang = 'ko'
     Config $kept
