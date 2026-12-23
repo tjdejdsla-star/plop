@@ -64,6 +64,9 @@ public nonisolated struct Look: Sendable, Equatable {
     }
 
     static let plain = Look()
+
+    /// 찾은 글의 바탕. 지금 보는 것은 더 짙게.
+    func found(_ isCurrent: Bool) -> Color { isCurrent ? ink.opacity(0.34) : mark }
 }
 
 /// 글이 앱에 부탁하는 일. 모두 앱이 정한다: 어디서 열지, 그림을 어디서 가져올지.

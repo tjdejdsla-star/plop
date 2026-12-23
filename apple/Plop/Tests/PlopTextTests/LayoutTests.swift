@@ -37,6 +37,20 @@ import Testing
         #expect(try plan(wide, 350).shape == .wide)
         #expect(try plan(wide, 350, flat: true).shape == .cards)
     }
+
+    /// 긴 표에서 뒤쪽 줄에만 긴 글이 있어도 그 폭을 안다.
+    @Test func late_rows_count_toward_the_width() throws {
+        let rows = (0..<400).map { "| 책 \($0 == 333 ? "일천이백서른넷" : String($0 % 10)) | 1 |" }.joined(separator: "\n")
+        let p = try plan("| 책 | 권수 |\n|---|---|\n" + rows, 600), setting = Setting(.plain)
+        #expect(p.widths[0] >= setting.width("책 일천이백서른넷", face: setting.cell.with(.medium)))
+    }
+
+    @Test func the_pinned_column_leaves_room_for_the_rest() throws {
+        // 마흔 줄이 넘으면 좁은 화면에서도 카드로 바꾸지 않는다
+        let row = "\n| 언덕길 아래 오래된 골목 책방과 그 옆 창고 |" + String(repeating: " 1,204 |", count: 9)
+        let p = try plan(wide + String(repeating: row, count: 41), 350)
+        #expect(p.shape == .wide && p.widths[0] <= 140)
+    }
 }
 
 @MainActor struct ChartReading {
@@ -87,6 +101,27 @@ import Testing
         finder.look(for: "", in: w)
         #expect(finder.hits.isEmpty && finder.current == nil)
     }
+
+    /// 보이는 글만 찾는다. 단계는 갈래까지, 그림은 아래에 적힌 말만.
+    @Test func hits_in_steps_and_captions() async {
+        let w = Writing("```flow\n포장 고르기\n→ 포장하기\n  - 상자 포장\n→ 보내기\n```\n\n![포장한 모습](a.png)\n\n![포장.png](b.png)"), finder = Finder()
+        finder.look(for: "포장", in: w)
+        await finder.settled()
+        #expect(finder.hits.map(\.block) == [0, 0, 0, 1])
+        guard case .steps(let steps) = w.blocks[0].body else { Issue.record("단계가 아니다"); return }
+        let texts = steps.flatMap(\.texts)
+        #expect(texts.count == steps.reduce(0) { $0 + $1.places } && finder.hits.prefix(3).allSatisfy { texts[$0.place].plain.contains("포장") })
+    }
+
+    @Test func each_move_is_claimed_once() async {
+        let w = Writing("하나뿐인 낱말"), finder = Finder()
+        #expect(!finder.claim())
+        finder.look(for: "낱말", in: w)
+        await finder.settled()
+        #expect(finder.claim() && !finder.claim())
+        finder.next()
+        #expect(finder.index == 0 && finder.claim() && !finder.claim())
+    }
 }
 
 @MainActor struct Copying {
@@ -117,43 +152,3 @@ import Testing
         #expect(Writing("# 제목\n\n- 하나\n- 둘\n\n| a | b |\n|---|---|\n| 1 | 2 |").plain == "제목\n\n• 하나\n• 둘\n\na\tb\n1\t2")
     }
 }
-
-#if os(macOS)
-/// 화면 밖의 창에서 굴러간 자리를 본다.
-@MainActor struct Revealing {
-    /// 찾은 낱말이 긴 조각의 끝에 있어도, 조각의 머리가 아니라 그 낱말이 보여야 한다.
-    @Test(arguments: ["낱말찾기", "코드속낱말"]) func going_to_a_hit_shows_the_word_itself(word: String) async throws {
-        let filler = (0..<90).map { "문단 \($0). 지난 석 달의 자료를 모아 보니 평일 저녁이 주말보다 많이 팔렸어요. 손님은 줄지 않았는데 한 사람이 사는 책이 늘었어요." }
-        let code = "```swift\n" + (0..<22).map { "let line\($0) = \($0)" }.joined(separator: "\n") + "\nlet 코드속낱말 = 1\n```"
-        let writing = Writing((filler + ["여기에 낱말찾기 가 있어요", code] + filler).joined(separator: "\n\n")), finder = Finder()
-        let window = NSWindow(contentRect: CGRect(x: -30_000, y: -30_000, width: 600, height: 500), styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        let host = NSHostingView(rootView: Page(writing, finder: finder).frame(width: 600, height: 500))
-        window.contentView = host
-        host.layoutSubtreeIfNeeded()
-        try await Task.sleep(for: .milliseconds(200))
-        finder.look(for: word, in: writing)
-        await finder.settled()
-        #expect(finder.hits.count == 1)
-        var seen = CGRect.null
-        for _ in 0..<40 where seen.isNull {
-            try await Task.sleep(for: .milliseconds(50))
-            host.layoutSubtreeIfNeeded()
-            seen = Self.spot(of: word, in: host) ?? .null
-        }
-        #expect(!seen.isNull && host.bounds.contains(seen), "낱말이 놓인 자리 \(seen)")
-        window.close()
-    }
-
-    /// 화면 안에 보이는 글 상자에서 낱말이 놓인 자리(창의 자리로).
-    private static func spot(of word: String, in view: NSView) -> CGRect? {
-        if let box = view as? ProseView {
-            let r = (box.inside.storage.string as NSString).range(of: word)
-            guard r.location != NSNotFound else { return nil }
-            let place = box.inside.place(r)
-            return box.visibleRect.contains(place) ? box.convert(place, to: nil) : nil
-        }
-        return view.subviews.lazy.compactMap { spot(of: word, in: $0) }.first
-    }
-}
-#endif

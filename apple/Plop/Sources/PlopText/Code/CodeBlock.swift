@@ -36,7 +36,7 @@ struct CodeBlock: View {
         .overlay(alignment: .topTrailing) { if !setting.flat, !code.open { CopyButton(text: code.text).padding(5) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Words.code(Self.name(code.language) ?? "", count))
-        .onChange(of: current) { if let current, hits.contains(current), current.place >= Self.first { whole = true } }
+        .onChange(of: current, initial: true) { if let current, hits.contains(current), current.place >= Self.first { whole = true } }
     }
 
     /// 읽는 사람이 아는 이름. 모르는 말은 적힌 그대로.
@@ -81,8 +81,8 @@ private struct CodeWindow: View {
     let pad: CGFloat
     let hits: [Finder.Hit]
     let current: Finder.Hit?
+    @Environment(\.finder) private var finder
     @State private var sheet: CodeSheet?
-    @State private var place = ScrollPosition()
 
     var body: some View {
         ScrollView([.vertical, .horizontal]) {
@@ -93,12 +93,17 @@ private struct CodeWindow: View {
             .frame(minWidth: sheet?.width, alignment: .leading)
             .padding(pad)
         }
-        .scrollPosition($place)
+        .goes(to: goal, turn: sheet == nil ? nil : finder?.turn)
         .frame(height: 520)
         .task(id: Key(code: code, setting: setting, hits: hits, current: current)) {
             sheet = await Self.make(.init(text: code.text, language: code.language, setting: setting, hits: hits, current: current, most: nil))
-            if let current, hits.contains(current) { place.scrollTo(id: current.place / CodeSheet.step * CodeSheet.step, anchor: .top) }
         }
+    }
+
+    /// 지금 보는 찾은 글이 든 토막.
+    private var goal: Int? {
+        guard let current, hits.contains(current) else { return nil }
+        return current.place / CodeSheet.step * CodeSheet.step
     }
 
     private struct Key: Equatable {

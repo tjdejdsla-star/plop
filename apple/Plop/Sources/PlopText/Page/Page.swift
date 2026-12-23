@@ -10,11 +10,6 @@ public struct Page: View {
     private let finder: Finder?
     @Environment(\.textLook) private var look
     @State private var folding = Folding()
-    @State private var place = ScrollPosition(idType: Int.self)
-    /// 지금 보이는 조각들. 화면을 다시 그릴 일이 아니라서 살펴보는 값으로 두지 않는다.
-    @State private var seen = Seen()
-
-    private final class Seen { var parts: [Int] = [] }
 
     public init(_ writing: Writing, finder: Finder? = nil) {
         self.writing = writing
@@ -32,16 +27,39 @@ public struct Page: View {
                     .padding(.top, side * 0.8)
                     .padding(.bottom, 64)
             }
-            .scrollPosition($place)
-            .onScrollTargetVisibilityChange(idType: Int.self, threshold: 0.01) { [seen] in seen.parts = $0 }
+            .goes(to: goal?.id, turn: finder?.turn)
             .environment(\.room, room)
         }
         .typeset()
-        .onChange(of: finder?.current) { _, hit in
-            guard let hit, let part = writing.parts.last(where: { $0.id <= hit.block }) else { return }
-            if let under = part.under { folding.open.insert(under) }
-            if !seen.parts.contains(part.id) { place.scrollTo(id: part.id, anchor: .top) }
-        }
+        .onChange(of: finder?.turn, initial: true) { if let under = goal?.under { folding.open.insert(under) } }
+    }
+
+    /// 지금 보는 찾은 글이 든 조각.
+    private var goal: Part? {
+        guard let hit = finder?.current else { return nil }
+        return writing.parts.last { $0.id <= hit.block }
+    }
+}
+
+extension View {
+    /// 찾기가 옮겨 가면 찾은 글이 든 조각을 화면에 올린다. 그 안의 정확한 자리까지는 조각이 스스로 굴린다.
+    func goes(to id: Int?, turn: Int?) -> some View { modifier(Going(id: id, turn: turn)) }
+}
+
+private struct Going: ViewModifier {
+    let id: Int?
+    let turn: Int?
+    @State private var place = ScrollPosition(idType: Int.self)
+    /// 지금 보이는 조각들. 화면을 다시 그릴 일이 아니라서 살펴보는 값으로 두지 않는다.
+    @State private var seen = Seen()
+
+    private final class Seen { var parts: [Int] = [] }
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($place)
+            .onScrollTargetVisibilityChange(idType: Int.self, threshold: 0.01) { [seen] in seen.parts = $0 }
+            .onChange(of: turn, initial: true) { if let id, !seen.parts.contains(id) { place.scrollTo(id: id, anchor: .top) } }
     }
 }
 

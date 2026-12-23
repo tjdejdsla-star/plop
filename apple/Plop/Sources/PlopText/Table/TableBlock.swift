@@ -31,7 +31,7 @@ struct TableBlock: View {
                 acts.copied()
             }
         }
-        .onChange(of: current) { if let current, hits.contains(current), current.place / max(1, table.columns) > Self.first { whole = true } }
+        .onChange(of: current, initial: true) { if let current, hits.contains(current), current.place / max(1, table.columns) > Self.first { whole = true } }
     }
 
     @ViewBuilder private func filled(_ room: CGFloat) -> some View {
@@ -75,7 +75,7 @@ private struct TableWindow: View {
     let sheet: TableSheet
     let key: TableSheet.Key
     @Environment(\.setting) private var setting
-    @State private var place = ScrollPosition(idType: Int.self)
+    @Environment(\.finder) private var finder
 
     private static let step = 12
 
@@ -94,11 +94,14 @@ private struct TableWindow: View {
             .scrollTargetLayout()
             .frame(width: sheet.plan.total)
         }
-        .scrollPosition($place)
+        .goes(to: goal, turn: finder?.turn)
         .frame(height: 520)
-        .onChange(of: key.current, initial: true) { _, hit in
-            if let hit, key.hits.contains(hit) { place.scrollTo(id: (hit.place / max(1, key.table.columns) - 1) / Self.step * Self.step, anchor: .top) }
-        }
+    }
+
+    /// 지금 보는 찾은 글이 든 토막.
+    private var goal: Int? {
+        guard let hit = key.current, key.hits.contains(hit) else { return nil }
+        return max(0, hit.place / max(1, key.table.columns) - 1) / Self.step * Self.step
     }
 }
 

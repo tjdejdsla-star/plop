@@ -19,6 +19,10 @@ final class Slate {
     private var under: [Fill] = [], over: [Fill] = []
     private(set) var size = CGSize.zero
     private(set) var hasLinks = false
+    /// 지금 보는 찾은 글의 자리
+    private(set) var spot: CGRect?
+    /// 붙박은 첫 칸이 왼쪽에서 가리는 폭
+    var covered: CGFloat = 0
 
     // MARK: 놓기
 
@@ -77,8 +81,9 @@ final class Slate {
             if look[.link] != nil { hasLinks = true }
             guard back != nil || strike != nil else { continue }
             let x = row.x + CTLineGetOffsetForStringIndex(row.line, CTRunGetStringRange(run).location, nil)
-            let wide = min(CTRunGetTypographicBounds(run, CFRange(), nil, nil, nil), row.x + row.width - x)
-            if let back { under.append(Fill(rect: CGRect(x: x, y: row.top, width: wide, height: row.height), color: back.cgColor)) }
+            let wide = min(CTRunGetTypographicBounds(run, CFRange(), nil, nil, nil), row.x + row.width - x), box = CGRect(x: x, y: row.top, width: wide, height: row.height)
+            if let back { under.append(Fill(rect: box, color: back.cgColor)) }
+            if look[.here] != nil { spot = spot?.union(box) ?? box }
             if let strike { over.append(Fill(rect: CGRect(x: x, y: row.base - em * 0.33, width: wide, height: 1), color: strike.cgColor)) }
         }
     }
@@ -133,6 +138,12 @@ struct SlateView: View {
     }
 
     private var canvas: some View {
-        Canvas { context, _ in context.withCGContext { slate.draw(in: $0) } }.frame(width: slate.size.width, height: slate.size.height)
+        Canvas { context, _ in context.withCGContext { slate.draw(in: $0) } }
+            .frame(width: slate.size.width, height: slate.size.height)
+            .background(alignment: .topLeading) {
+                if let spot = slate.spot {
+                    Beacon().frame(width: spot.width + slate.covered, height: spot.height).offset(x: spot.minX - slate.covered, y: spot.minY).allowsHitTesting(false)
+                }
+            }
     }
 }

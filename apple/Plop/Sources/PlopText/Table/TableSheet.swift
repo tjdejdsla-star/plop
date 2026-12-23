@@ -70,7 +70,10 @@ struct TableSheet {
             rows.append(Row(id: i, height: y - top, spoken: spoken(i)))
         }
         main.reach(CGPoint(x: plan.total, y: y))
-        pinned?.reach(CGPoint(x: plan.widths[0] + plan.gap / 2, y: y))
+        if let pinned {
+            pinned.reach(CGPoint(x: plan.widths[0] + plan.gap / 2, y: y))
+            main.covered = pinned.size.width
+        }
         return Slab(main: main, pinned: pinned, rows: rows)
     }
 

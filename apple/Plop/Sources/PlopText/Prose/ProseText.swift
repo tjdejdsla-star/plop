@@ -3,7 +3,7 @@ import SwiftUI
 
 /// 글 상자에 넣을 색. 지금 화면의 밝기로 이미 정해져 있다.
 struct Palette: Equatable {
-    let ink, text, soft, faint, line, mark, paper: NativeColor
+    let ink, text, soft, faint, line, mark, here, paper: NativeColor
     let added, addedWord, removed, removedWord: NativeColor
 
     init(_ look: Look, in environment: EnvironmentValues) {
@@ -12,7 +12,8 @@ struct Palette: Equatable {
         soft = look.soft.native(in: environment)
         faint = look.faint.native(in: environment)
         line = look.line.native(in: environment)
-        mark = look.mark.native(in: environment)
+        mark = look.found(false).native(in: environment)
+        here = look.found(true).native(in: environment)
         paper = look.paper.native(in: environment)
         added = look.added.native(in: environment)
         addedWord = look.addedWord.native(in: environment)
@@ -20,8 +21,7 @@ struct Palette: Equatable {
         removedWord = look.removedWord.native(in: environment)
     }
 
-    /// 찾은 글의 바탕. 지금 보는 것은 더 짙게.
-    func found(_ isCurrent: Bool) -> NativeColor { isCurrent ? ink.withAlphaComponent(0.34) : mark }
+    func found(_ isCurrent: Bool) -> NativeColor { isCurrent ? here : mark }
 
     func color(_ tone: Tone) -> NativeColor {
         switch tone {
@@ -40,6 +40,8 @@ nonisolated extension NSAttributedString.Key {
     static let base = NSAttributedString.Key("plop.base")
     /// 판에 놓을 글의 바탕. 흔히 쓰는 이름으로 두면 CoreText 가 줄 높이와 어긋나게 한 번 더 칠한다.
     static let wash = NSAttributedString.Key("plop.wash")
+    /// 지금 보는 찾은 글
+    static let here = NSAttributedString.Key("plop.here")
 }
 
 /// 이어지는 제목·문단·목록을 글 상자 하나에 담을 글로 만든다.
@@ -136,7 +138,10 @@ struct ProseText {
             out.removeAttribute(.backgroundColor, range: r)
             out.addAttribute(.wash, value: color, range: r)
         }
-        for hit in hits where hit.range.upperBound <= out.length { out.addAttribute(.wash, value: palette.found(hit == current), range: NSRange(hit.range)) }
+        for hit in hits where hit.range.upperBound <= out.length {
+            out.addAttribute(.wash, value: palette.found(hit == current), range: NSRange(hit.range))
+            if hit == current { out.addAttribute(.here, value: true, range: NSRange(hit.range)) }
+        }
         return out
     }
 
@@ -183,9 +188,8 @@ final class ProseBody: NSObject, NSLayoutManagerDelegate {
     private var spots: [(start: Int, lead: Int)] = []
     private var heights: [CGFloat: CGFloat] = [:]
     private var hits: [NSRange] = []
-    private var shown: Finder.Hit?
-    /// 굴려서 보여 줄 자리. 보여 준 쪽이 비운다.
-    var spot: NSRange?
+    /// 지금 보는 찾은 글이 이 상자 안에 있다면 그 자리.
+    private(set) var spot: NSRange?
 
     override init() {
         super.init()
@@ -230,11 +234,10 @@ final class ProseBody: NSObject, NSLayoutManagerDelegate {
     @discardableResult
     func show(_ next: Weave, _ setting: Setting, _ palette: Palette) -> Bool {
         if let weave, weave.text == next, weave.setting == setting, weave.palette == palette { return false }
-        let was = weave?.text.marks.first(where: \.isCurrent), now = next.marks.first(where: \.isCurrent)
         weave = (next, setting, palette)
         storage.setAttributedString(next.native(setting, palette))
         heights = [:]
-        if now != was { spot = now.map { NSRange($0.range) } }
+        spot = next.marks.first(where: \.isCurrent).map { NSRange($0.range) }
         return true
     }
 
@@ -287,6 +290,7 @@ final class ProseBody: NSObject, NSLayoutManagerDelegate {
 
     /// 찾은 글의 바탕을 칠한다.
     func mark(_ found: [Finder.Hit], current: Finder.Hit?) {
+        spot = nil
         guard let palette = maker?.palette, !found.isEmpty || !hits.isEmpty else { return }
         storage.beginEditing()
         for r in hits where NSMaxRange(r) <= storage.length { storage.removeAttribute(.backgroundColor, range: r) }
@@ -297,10 +301,9 @@ final class ProseBody: NSObject, NSLayoutManagerDelegate {
             guard NSMaxRange(r) <= storage.length else { continue }
             storage.addAttribute(.backgroundColor, value: palette.found(hit == current), range: r)
             hits.append(r)
-            if hit == current, shown != current { spot = r }
+            if hit == current { spot = r }
         }
         storage.endEditing()
-        shown = current
     }
 
     // MARK: 복사

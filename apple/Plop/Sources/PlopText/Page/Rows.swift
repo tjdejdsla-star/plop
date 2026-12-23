@@ -3,6 +3,8 @@ import SwiftUI
 extension EnvironmentValues {
     /// 글이 놓일 폭. 표가 어떤 꼴로 들어갈지 미리 알아야 한다. 모르면 표가 스스로 잰다.
     @Entry var room: CGFloat?
+    /// 찾기. 지금 보는 찾은 글을 가진 줄이 스스로 그리로 굴린다.
+    @Entry var finder: Finder?
 }
 
 extension View {
@@ -10,6 +12,9 @@ extension View {
     ///
     ///     Snippet(writing, lines: 12).textRoom(268)
     public func textRoom(_ width: CGFloat?) -> some View { environment(\.room, width) }
+
+    /// 지금 보는 찾은 글이 이 안에 있다면, 찾기가 옮겨 올 때 여기까지 굴린다.
+    func beacon(_ isHere: Bool) -> some View { background { if isHere { Beacon().allowsHitTesting(false) } } }
 }
 
 /// 펼친 머리들.
@@ -40,6 +45,7 @@ struct PartRow: View {
             }
         }
         .environment(\.room, room.map { $0 - indent })
+        .environment(\.finder, finder)
         .padding(.leading, indent)
         .background(alignment: .leading) { if block.quote > 0 { QuoteBars(count: block.quote) } }
         .padding(.top, setting.em(part.above))
@@ -69,18 +75,20 @@ struct Solid: View {
     let current: Finder.Hit?
     @Environment(\.setting) private var setting
 
+    private var isHere: Bool { current.map(hits.contains) ?? false }
+
     var body: some View {
         switch block.body {
-        case .heading(let h): FoldHead(text: h.text, isOpen: folding.open.contains(block.id)) { folding.toggle(block.id) }
+        case .heading(let h): FoldHead(text: h.text, isOpen: folding.open.contains(block.id), hits: hits, current: current) { folding.toggle(block.id) }.beacon(isHere)
         case .callout(let c): CalloutBlock(callout: c, block: block, hits: hits, current: current)
         case .code(let c) where c.open && c.language?.lowercased() == "mermaid": Drawing()
         case .code(let c): CodeBlock(code: c, hits: hits, current: current)
         case .table(let t): TableBlock(table: t, hits: hits, current: current)
-        case .picture(let p): PictureBlock(picture: p)
+        case .picture(let p): PictureBlock(picture: p, hits: hits, current: current).beacon(isHere)
         case .rule: Hairline(color: setting.look.line).padding(.horizontal, setting.em(0.2)).accessibilityHidden(true)
-        case .steps(let list): StepsBlock(steps: list)
+        case .steps(let list): StepsBlock(steps: list, hits: hits, current: current)
         case .chart(let c): ChartBlock(chart: c)
-        case .math(let s): MathBlock(text: s)
+        case .math(let s): MathBlock(text: s, hits: hits, current: current).beacon(isHere)
         case .paragraph, .item: EmptyView()
         }
     }
@@ -90,6 +98,8 @@ struct Solid: View {
 struct FoldHead: View {
     let text: Inline
     let isOpen: Bool
+    let hits: [Finder.Hit]
+    let current: Finder.Hit?
     let toggle: () -> Void
     @Environment(\.setting) private var setting
     @Environment(\.errands) private var acts
@@ -102,7 +112,7 @@ struct FoldHead: View {
                     .foregroundStyle(setting.look.faint)
                     .rotationEffect(.degrees(isOpen ? 90 : 0))
                     .animation(.snappy(duration: 0.2), value: isOpen)
-                Text(setting.attributed(text, face: setting.face(setting.body, .semibold), tone: .soft, acts: acts))
+                Text(setting.attributed(text, face: setting.face(setting.body, .semibold), tone: .soft, acts: acts, hits: hits, current: current))
             }
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -157,10 +167,12 @@ private struct Drawing: View {
 /// 풀어 쓴 수식.
 struct MathBlock: View {
     let text: String
+    let hits: [Finder.Hit]
+    let current: Finder.Hit?
     @Environment(\.setting) private var setting
 
     var body: some View {
-        Text(text)
+        Text(setting.marked(AttributedString(text), hits, current))
             .font(text.hasHangul ? setting.text.font : .system(size: setting.body * 1.06, design: .serif))
             .foregroundStyle(setting.look.ink)
             .line(setting.line, setting.text)
@@ -173,6 +185,8 @@ struct MathBlock: View {
 /// 그림. 앱이 보일 크기로 줄여 준 것을 놓는다.
 struct PictureBlock: View {
     let picture: Block.Picture
+    let hits: [Finder.Hit]
+    let current: Finder.Hit?
     @Environment(\.setting) private var setting
     @Environment(\.errands) private var acts
     @Environment(\.room) private var room
@@ -192,7 +206,7 @@ struct PictureBlock: View {
                     .overlay { if lost { Text(Words.lostPicture).font(setting.face(setting.table).font).foregroundStyle(setting.look.soft) } }
                     .clipShape(.rect(cornerRadius: setting.look.radius))
             }
-            if let caption { Text(caption).font(setting.face(setting.small + 1).font).foregroundStyle(setting.look.soft) }
+            if let caption = picture.caption { Text(setting.marked(AttributedString(caption), hits, current)).font(setting.face(setting.small + 1).font).foregroundStyle(setting.look.soft) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
@@ -215,14 +229,16 @@ struct PictureBlock: View {
             .overlay { RoundedRectangle(cornerRadius: setting.look.radius).strokeBorder(setting.look.line, lineWidth: 0.5) }
     }
 
-    /// 파일 이름이나 "image" 같은 말은 설명이 아니다.
-    private var caption: String? {
-        let alt = picture.alt.trimmed
-        guard alt.count > 1, !["image", "그림", "사진", "screenshot", "img"].contains(alt.lowercased()), !alt.contains("."), !alt.contains("/") else { return nil }
-        return String(alt)
-    }
-
     private func press() {
         if let link = picture.link.flatMap(acts.url) { acts.open(link) } else { acts.enlarge?(picture) }
+    }
+}
+
+nonisolated extension Block.Picture {
+    /// 그림 아래에 적을 말. 파일 이름이나 "image" 같은 말은 설명이 아니다.
+    var caption: String? {
+        let words = alt.trimmed
+        guard words.count > 1, !["image", "그림", "사진", "screenshot", "img"].contains(words.lowercased()), !words.contains("."), !words.contains("/") else { return nil }
+        return String(words)
     }
 }

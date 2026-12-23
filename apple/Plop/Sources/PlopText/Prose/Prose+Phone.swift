@@ -16,7 +16,7 @@ struct ProseBox: UIViewRepresentable {
         view.open = { acts.open($0) }
         view.inside.show(part.blocks, with: ProseText(setting: setting, palette: context.environment.palette, acts: acts))
         view.inside.mark(hits, current: current)
-        view.reveal()
+        view.reveal(context.environment.finder)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: ProseView, context: Context) -> CGSize? {
@@ -34,7 +34,7 @@ struct MonoBox: UIViewRepresentable {
 
     func updateUIView(_ view: ProseView, context: Context) {
         view.inside.show(text, context.environment.setting, context.environment.palette)
-        view.reveal()
+        view.reveal(context.environment.finder)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: ProseView, context: Context) -> CGSize? {
@@ -46,6 +46,7 @@ struct MonoBox: UIViewRepresentable {
 final class ProseView: UITextView, UITextViewDelegate {
     let inside: ProseBody
     var open: (URL) -> Void = { _ in }
+    private var calling: Finder?
 
     init(_ inside: ProseBody) {
         self.inside = inside
@@ -63,24 +64,17 @@ final class ProseView: UITextView, UITextViewDelegate {
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("스토리보드에서 쓰지 않는다") }
 
-    /// 새로 찾은 자리가 화면 밖이면 거기까지 굴린다. 자리가 다 놓인 다음 차례에 한다.
-    func reveal() {
-        guard let range = inside.spot else { return }
-        inside.spot = nil
-        Task {
-            let spot = inside.place(range)
-            // 코드는 옆으로 굴리는 칸 안에 있어, 바깥의 긴 글까지 차례로 굴린다
-            var up = superview
-            while let view = up {
-                (view as? UIScrollView)?.scrollRectToVisible(convert(spot, to: view).insetBy(dx: -24, dy: -100), animated: true)
-                up = view.superview
-            }
-        }
+    /// 찾기가 이 상자로 옮겨 왔으면 그 글까지 굴린다. 재 보려고 만들었다 버리는 상자도 있어, 창에 놓인 뒤에 한다.
+    func reveal(_ finder: Finder?) {
+        calling = finder?.calls(inside.spot != nil)
+        if calling != nil { setNeedsLayout() }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        if bounds.width > 1 { inside.lay(bounds.width) }
+        guard bounds.width > 1 else { return }
+        inside.lay(bounds.width)
+        if let spot = inside.spot, window != nil, calling?.claim() == true { Task { unroll(to: inside.place(spot)) } }
     }
 
     func textView(_ textView: UITextView, primaryActionFor item: UITextItem, defaultAction: UIAction) -> UIAction? {
@@ -90,6 +84,35 @@ final class ProseView: UITextView, UITextViewDelegate {
 
     override func copy(_ sender: Any?) {
         UIPasteboard.general.string = inside.plain(selectedRange)
+    }
+}
+
+/// 글 상자가 아닌 곳(표, 단계)에서 지금 보는 찾은 글. 보이지 않는 표지를 그 자리에 깔고, 찾기가 옮겨 오면 거기까지 굴린다.
+struct Beacon: UIViewRepresentable {
+    func makeUIView(context: Context) -> BeaconView { BeaconView() }
+
+    func updateUIView(_ view: BeaconView, context: Context) {
+        view.calling = context.environment.finder?.calls(true)
+    }
+}
+
+final class BeaconView: UIView {
+    var calling: Finder? { didSet { setNeedsLayout() } }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if window != nil, !bounds.isEmpty, calling?.claim() == true { Task { unroll(to: bounds) } }
+    }
+}
+
+extension UIView {
+    /// 이 자리가 보이게 바깥의 굴리는 칸들을 안쪽부터 굴린다. 코드는 옆으로 굴리는 칸 안에 있고, 그 바깥에 긴 글이 또 있다.
+    fileprivate func unroll(to spot: CGRect) {
+        let scrolls = sequence(first: self, next: \.superview).compactMap { $0 as? UIScrollView }.filter { $0 !== self }
+        for scroll in scrolls {
+            // 안쪽이 천천히 굴러가는 동안에는 바깥에서 본 자리를 알 수 없어, 맨 바깥만 천천히 굴린다
+            scroll.scrollRectToVisible(convert(spot, to: scroll).insetBy(dx: -24, dy: -100), animated: scroll === scrolls.last)
+        }
     }
 }
 #endif

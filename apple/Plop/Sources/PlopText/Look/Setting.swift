@@ -154,7 +154,7 @@ nonisolated struct Dress: Hashable, Sendable {
 
 extension Setting {
     /// SwiftUI 의 `Text` 에 넣을 글.
-    func attributed(_ inline: Inline, face: Face, tone: Tone = .text, acts: Errands) -> AttributedString {
+    func attributed(_ inline: Inline, face: Face, tone: Tone = .text, acts: Errands, hits: [Finder.Hit] = [], current: Finder.Hit? = nil) -> AttributedString {
         var out = AttributedString()
         for piece in inline.pieces {
             let url = piece.link.flatMap(acts.url)
@@ -170,6 +170,13 @@ extension Setting {
             if let url { part.link = url }
             out += part
         }
-        return out
+        return marked(out, hits, current)
+    }
+
+    /// 찾은 글의 바탕을 칠한다.
+    func marked(_ text: AttributedString, _ hits: [Finder.Hit], _ current: Finder.Hit?) -> AttributedString {
+        hits.reduce(into: text) { out, hit in
+            if let r = Range(NSRange(hit.range), in: out) { out[r].backgroundColor = look.found(hit == current) }
+        }
     }
 }

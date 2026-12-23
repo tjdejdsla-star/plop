@@ -25,14 +25,13 @@ nonisolated struct TablePlan: Equatable, Sendable {
         align = (0..<n).map { (c: Int) -> Block.Table.Align in (c < table.align.count ? table.align[c] : nil) ?? (numbers[c] ? .trailing : .leading) }
         gap = (setting.table * (room < 480 ? 1.1 : 1.6)).rounded()
 
-        // 넓은 표는 앞의 줄들만 재어도 폭이 나온다
-        let head = setting.smallHead, seen = table.rows.prefix(80)
+        let head = setting.smallHead
         var wants = [CGFloat](repeating: 0, count: n), needs = wants
         for c in 0..<n {
             let f = c == 0 ? face.with(.medium) : face
-            for row in seen where c < row.count {
-                wants[c] = max(wants[c], setting.width(row[c], face: f))
-                needs[c] = max(needs[c], setting.longestWord(row[c], face: f))
+            for cell in Self.telling(table.rows, c) {
+                wants[c] = max(wants[c], setting.width(cell, face: f))
+                needs[c] = max(needs[c], setting.longestWord(cell, face: f))
             }
             if let h = table.head, c < h.count {
                 wants[c] = max(wants[c], setting.width(h[c], face: head))
@@ -44,6 +43,16 @@ nonisolated struct TablePlan: Equatable, Sendable {
         }
         let free = room - gap * CGFloat(max(0, n - 1))
         (shape, widths) = Self.choose(wants: wants, needs: needs, free: free, table: table, em: setting.table, flat: setting.flat)
+        // 붙박은 첫 칸이 화면을 다 가리지 않게
+        if shape == .wide { widths[0] = min(widths[0], max(setting.table * 6, room * 0.4).rounded()) }
+    }
+
+    /// 이 칸의 폭을 재 볼 글들. 긴 표를 다 재면 열릴 때 멈칫하므로, 여든 줄 뒤로는 토막마다 가장 길어 보이는 것만 고른다.
+    private static func telling(_ rows: [[Inline]], _ c: Int) -> [Inline] {
+        let cells = rows.prefix(80).compactMap { c < $0.count ? $0[c] : nil }, step = max(40, (rows.count - 80) / 6 + 1)
+        return cells + stride(from: 80, to: rows.count, by: step).compactMap { from in
+            rows[from..<min(from + step, rows.count)].lazy.compactMap { c < $0.count ? $0[c] : nil }.max { $0.breadth < $1.breadth }
+        }
     }
 
     private static func choose(wants: [CGFloat], needs: [CGFloat], free: CGFloat, table: Block.Table, em: CGFloat, flat: Bool) -> (Shape, [CGFloat]) {
@@ -94,4 +103,9 @@ nonisolated struct TablePlan: Equatable, Sendable {
         rest = rest.dropFirst(digits.count).trimmed
         return rest.count <= 4 && !rest.contains { $0.isNumber || $0 == "-" || $0 == "." }
     }
+}
+
+nonisolated extension Inline {
+    /// 재지 않고 어림한 폭. 한글 한 자는 40, 영어 한 자는 22.
+    fileprivate var breadth: Int { pieces.reduce(0) { $0 + $1.text.utf8.count * 9 + $1.text.utf16.count * 13 } }
 }

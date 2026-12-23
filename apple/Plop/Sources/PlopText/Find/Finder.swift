@@ -4,7 +4,7 @@ import Observation
 /// 글 안에서 찾기. 찾을 말을 넣으면 화면 밖에서 훑어, 맞는 자리와 지금 보는 자리를 알려 준다.
 ///
 ///     @State private var finder = Finder()
-///     Page(writing).finder(finder)
+///     Page(writing, finder: finder)
 ///     finder.look(for: "합계", in: writing)
 ///     finder.next()                    // 화면이 그 자리로 간다
 @Observable
@@ -25,6 +25,9 @@ public final class Finder {
 
     public var current: Hit? { hits.indices.contains(index) ? hits[index] : nil }
 
+    /// 몇 번째로 옮겨 갔는가. 찾은 곳이 하나뿐이어도 "다음"을 누르면 다시 그리로 가야 한다.
+    private(set) var turn = 0
+    @ObservationIgnored private var reached = 0
     @ObservationIgnored private var work: Task<Void, Never>?
     private var groups: [Int: [Hit]] = [:]
 
@@ -43,11 +46,28 @@ public final class Finder {
             groups = Dictionary(grouping: found, by: \.block)
             hits = found
             index = 0
+            turn += 1
         }
     }
 
-    public func next() { if !hits.isEmpty { index = (index + 1) % hits.count } }
-    public func previous() { if !hits.isEmpty { index = (index + hits.count - 1) % hits.count } }
+    public func next() { move(1) }
+    public func previous() { move(-1) }
+
+    private func move(_ step: Int) {
+        guard !hits.isEmpty else { return }
+        index = (index + step + hits.count) % hits.count
+        turn += 1
+    }
+
+    /// 지금 보는 찾은 글을 가진 줄이 굴려야 하면 자신을 건넨다. 여기서 `turn` 을 읽어 두어야 "다음"을 눌렀을 때 줄이 다시 묻는다.
+    func calls(_ isHere: Bool) -> Finder? { turn != reached && isHere ? self : nil }
+
+    /// 옮겨 갈 때마다 한 번만 참이다. 찾은 줄이 화면 밖에 나갔다 다시 만들어져도 읽는 사람을 끌고 가지 않는다.
+    func claim() -> Bool {
+        guard reached != turn else { return false }
+        reached = turn
+        return true
+    }
 
     /// 찾기가 끝날 때까지 기다린다.
     public func settled() async { await work?.value }
@@ -89,8 +109,8 @@ nonisolated extension Block {
         case .code(let c): c.text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         case .table(let t):
             ((t.head.map { [$0] } ?? [Array(repeating: Inline(), count: t.columns)]) + t.rows).flatMap { row in (0..<t.columns).map { $0 < row.count ? row[$0].plain : "" } }
-        case .picture(let p): [p.alt]
-        case .steps(let s): s.flatMap { [$0.title.plain, $0.more?.plain ?? ""] }
+        case .picture(let p): [p.caption ?? ""]
+        case .steps(let s): s.flatMap(\.texts).map(\.plain)
         case .math(let s): [s]
         case .chart, .rule: []
         }
