@@ -31,4 +31,4 @@ lines.push('', '| 여기서 볼 수 없는 것 | 까닭 |', '|---|---|', ...[...
 lines.push('', `해 본 것 ${whole} 가지, 안 된 것 ${wrong}. 화면에 보인 단추 ${Object.keys(seen).length} 가지, 까닭 없이 누르지 않은 것 ${missed.length}.`, ...missed.map(n => `- ${n} "${seen[n]}"`));
 console.log(lines.join('\n'));
 if (file) appendFileSync(file, lines.join('\n') + '\n');
-process.exit(wrong || missed.length ? 1 : 0);
+process.exitCode = wrong || missed.length ? 1 : 0;   // exit 로 끊으면 긴 표의 뒤가 기록에 적히지 않는다

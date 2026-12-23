@@ -227,11 +227,14 @@ fn write(s: &Store, m: &Row, mut t: Thought, from: f64) {
     }
     {
         let _one = s.lock();
+        let seen = table::row(s, id);
         // 읽는 사이 덧붙인 말이 왔으면 한 번 더 본다
-        let late = table::row(s, id).is_some_and(|n| n.b("redo") && n.f("updated") > from);
+        let late = seen.as_ref().is_some_and(|n| n.b("redo") && n.f("updated") > from);
         cols["redo"] = json!(late as i64);
+        if seen.is_some_and(|n| n.s("state") == "reading") {
+            cols["state"] = json!("kept"); // 생각과 한 번에 적는다. 따로 적으면 그 틈에 물은 화면이 "읽는 중"으로 남는다
+        }
         table::set(s, id, cols);
-        s.x("UPDATE memos SET state='kept' WHERE id=? AND state='reading'", [id]);
     }
     let asked = !table::unanswered(m).is_empty();
     if first {
