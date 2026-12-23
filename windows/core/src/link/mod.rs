@@ -251,6 +251,10 @@ impl Link {
     // ---------------------------------------------------------------- 이어진 폰
     fn joined(&self, line: &Arc<Line>) {
         self.lines.lock().push(line.clone());
+        // 인사를 나누는 사이에 끊은 폰은 forget 이 이 줄을 보지 못했다
+        if !self.kept().devices.lock().list.iter().any(|d| d.id == line.device) {
+            line.end("forgotten");
+        }
     }
 
     fn left(self: &Arc<Self>, app: &A, line: &Arc<Line>) {

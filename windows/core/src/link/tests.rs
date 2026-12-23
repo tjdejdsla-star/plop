@@ -19,14 +19,16 @@ const BIG: usize = 200_000;
 struct Desk {
     app: A,
     link: Arc<Link>,
+    _one: parking_lot::MutexGuard<'static, ()>,
 }
 
-/// 큰 파일의 자리. 자료 폴더는 다른 시험이 바꿀 수 있어 따로 적어 둔다.
+/// 큰 파일의 자리.
 #[derive(Default)]
 struct Big(OnceLock<PathBuf>);
 
 /// 주소 몇 개를 더한 plop. 연결은 켜지 않아 바깥에 닿지 않는다.
 fn desk() -> Desk {
+    let one = conf::ONE_BY_ONE.lock();
     let dir = std::env::temp_dir().join(format!("plop-link-{}", token(8)));
     std::fs::create_dir_all(&dir).unwrap();
     let big = dir.join("big.bin");
@@ -40,7 +42,7 @@ fn desk() -> Desk {
     });
     r.post("/test/echo", |_, rq| Ok(json!({"n": rq.raw.len(), "sum": sha256_hex(&rq.raw)}).into()));
     app.of::<Big>().0.set(big).unwrap();
-    Desk { app, link: Arc::new(Link::new(dir)) }
+    Desk { app, link: Arc::new(Link::new(dir)), _one: one }
 }
 
 struct Phone {

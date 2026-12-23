@@ -130,14 +130,13 @@ pub async fn run(app: A, link: Arc<Link>, out: Out, via: &'static str, mut inbox
         Err(_) => return out.close("error").await,
     };
     drop(seat);
-    if !out.send(joined.msg).await {
-        return;
-    }
     let line =
         Arc::new(Line { device: device.id, via, out: out.clone(), lock: tokio::sync::Mutex::new(joined.tx), leave: Notify::new(), why: Mutex::new("gone") });
-    link.joined(&line);
+    link.joined(&line); // 폰이 답을 받자마자 끊는 단추를 눌러도 이 줄을 찾을 수 있게 답보다 먼저
     let mut talk = Talk { app: app.clone(), link: link.clone(), line: line.clone(), waiting: HashMap::new(), running: Arc::default() };
-    talk.run(joined.rx, inbox).await;
+    if out.send(joined.msg).await {
+        talk.run(joined.rx, inbox).await;
+    }
     talk.running.lock().values().for_each(|stop| stop.notify_one());
     let why = *line.why.lock();
     if why == "forgotten" {

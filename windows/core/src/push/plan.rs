@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashSet};
 /// 끝난 일이 이 시간 안에 이만큼 모이면 한 장으로 합친다.
 const BATCH: (f64, usize) = (120.0, 3);
 
-/// 저장소가 알린 것. kind: ask, done, failed, msg, clear, test, night(밤사이 모은 것)
+/// 저장소가 알린 것. kind: ask, turn(스레드가 내 차례), done, failed, msg, clear, test, night(밤사이 모은 것)
 #[derive(Debug, PartialEq)]
 pub struct Event {
     pub kind: String,
@@ -340,6 +340,15 @@ mod tests {
         assert_eq!((l.note.collapse.as_deref(), &l.note.data["askID"], &l.note.data["category"]), (Some("ask-5"), &json!(5), &json!("HUB_ASK")));
         let hide = Around { prefs: Prefs { hide: true, ..out(0.0, None).prefs }, ..out(0.0, None) };
         assert_eq!(plan(&mut Memory::default(), &e, &hide).unwrap().note.body, "plop 에서 확인해 주세요");
+    }
+
+    #[test]
+    fn a_thread_waiting_for_me_opens_that_thread() {
+        let e = ev("turn", "제주 숙소", "어느 곳이 좋은지 골라 주세요", json!({"id": 7, "level": 1, "thread": 3, "open": "thread:3", "nid": "turn-3"}));
+        let l = plan(&mut Memory::default(), &e, &Around { away: false, ..out(0.0, Some(3)) }).unwrap();
+        assert_eq!((l.note.title.as_str(), l.note.body.as_str()), ("제주 숙소", "어느 곳이 좋은지 골라 주세요"));
+        assert_eq!((l.note.collapse.as_deref(), l.note.thread.as_deref()), (Some("t:3"), Some("ask")));
+        assert_eq!(Value::Object(l.note.data), json!({"level": 1, "nid": "turn-3", "open": "thread:3", "threadID": 3, "sound": "plop-n1.caf"}));
     }
 
     #[test]
