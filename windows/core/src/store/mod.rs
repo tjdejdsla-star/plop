@@ -27,8 +27,10 @@ use parking_lot::{Condvar, Mutex, ReentrantMutex, ReentrantMutexGuard, RwLock};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, Params};
 use serde_json::{json, Map, Value};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::thread::ThreadId;
 use std::time::Duration;
 
 pub const JOB_STATUSES: [&str; 6] = ["planning", "queued", "running", "done", "failed", "canceled"];
@@ -94,6 +96,8 @@ impl Row {
 
 pub struct Store {
     conn: ReentrantMutex<Connection>,
+    /// 적으려다 못 적고 지나간 스레드(디스크가 가득 찼거나 파일이 잠겼다)
+    unsaved: Mutex<HashSet<ThreadId>>,
     pub dir: PathBuf,
     pub bus: Arc<Bus>,
     turn: Mutex<u64>,
@@ -208,6 +212,7 @@ impl Store {
         }
         Ok(Store {
             conn: ReentrantMutex::new(c),
+            unsaved: Mutex::default(),
             dir,
             bus,
             turn: Mutex::new(0),
@@ -270,8 +275,17 @@ impl Store {
     pub fn x<P: Params>(&self, sql: &str, p: P) -> usize {
         self.try_x(sql, p).unwrap_or_else(|e| {
             crate::note!("DB 에 쓰지 못했어요: {e}: {}", head(&one_line(sql), 160));
+            use rusqlite::ErrorCode::*;
+            if matches!(e.sqlite_error_code(), Some(DiskFull | SystemIoFailure | ReadOnly | CannotOpen | DatabaseBusy)) {
+                self.unsaved.lock().insert(std::thread::current().id());
+            }
             0
         })
+    }
+
+    /// 이 스레드에서 적지 못한 것이 있었나. 묻고 나면 잊는다. 요청에 답하는 쪽이 물어, 사라진 말을 받았다고 답하지 않게 한다.
+    pub fn lost(&self) -> bool {
+        self.unsaved.lock().remove(&std::thread::current().id())
     }
 
     /// 넣기. 새 번호를 준다(못 넣었으면 0).
