@@ -427,9 +427,10 @@ function wireSurfaces(){
   });
 }
 
+// 좁은 창에서 목록으로 돌아왔으면(narBase 꺼짐) 고른 대화는 남아 있어도 열려 있지 않다. 열린 것으로 치면 아래 줄이 나오지 않는다.
 function drawerSelectedThread(){
-  const active=S.stack.length?S.stack.at(-1):null;
-  return active?.t==='thread'?active.id:!active&&S.page==='projects'&&S.sel.projects?.startsWith('chat:')?
+  const active=S.stack.length?S.stack.at(-1):null, listed=narOn()&&!S.narBase;
+  return active?.t==='thread'?active.id:!active&&!listed&&S.page==='projects'&&S.sel.projects?.startsWith('chat:')?
     +S.sel.projects.slice(5):null;
 }
 
