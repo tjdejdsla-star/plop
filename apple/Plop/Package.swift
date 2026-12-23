@@ -32,7 +32,7 @@ let package = Package(
         .target(name: "PlopText", dependencies: ["PlopData", "PlopDesign"], swiftSettings: screen),
         .target(
             name: "PlopScreens",
-            dependencies: ["PlopStore", "PlopWater", "PlopDesign", "PlopText"],
+            dependencies: ["PlopStore", "PlopLink", "PlopWater", "PlopDesign", "PlopText"],
             resources: [.process("Resources")],
             swiftSettings: screen
         ),

@@ -31,6 +31,8 @@ public nonisolated struct Computer: Sendable, Hashable, Identifiable, Codable {
     @ObservationIgnored private let watch = NWPathMonitor()
     @ObservationIgnored private var dawn: Task<Void, Never>?
     @ObservationIgnored private var isShown = false
+    /// 마지막으로 고른 컴퓨터. 열쇠를 아직 못 읽어 열지 못했어도 잊지 않는다.
+    @ObservationIgnored private var wanted: String?
     /// 지금 나가는 길(Wi-Fi, 셀룰러). 바깥 nil 은 아직 모름, 안쪽 nil 은 길이 없음.
     @ObservationIgnored private var path: String??
 
@@ -46,6 +48,7 @@ public nonisolated struct Computer: Sendable, Hashable, Identifiable, Codable {
         let kept = folder.flatMap { try? Data(contentsOf: $0.appending(path: "computers.json")) }
             .flatMap { try? JSONDecoder().decode(Kept.self, from: $0) }
         all = kept?.all ?? []
+        wanted = kept?.chosen
         if let first = all.first(where: { $0.id == kept?.chosen }) ?? all.first { plop = make(first) }
         dawn = Task { [weak self] in
             for await _ in NotificationCenter.default.notifications(named: .NSCalendarDayChanged).map({ _ in }) { self?.plop?.turnDay() }
@@ -73,6 +76,7 @@ public nonisolated struct Computer: Sendable, Hashable, Identifiable, Codable {
         guard id != plop?.id, let computer = all.first(where: { $0.id == id }) else { return }
         leave()
         plop = make(computer)
+        wanted = id
         keep()
         if isShown { plop?.wake() }
     }
@@ -106,6 +110,17 @@ public nonisolated struct Computer: Sendable, Hashable, Identifiable, Codable {
         keep()
     }
 
+    /// 열쇠가 있는 컴퓨터만 남긴다. 목록에 없던 것은 더한다(앱을 지웠다 다시 깔아도 열쇠는 남아 있다).
+    public func match(_ known: [Computer]) {
+        let all = all.filter { kept in known.contains { $0.id == kept.id } } + known.filter { new in !self.all.contains { $0.id == new.id } }
+        if all != self.all { self.all = all }
+        if let plop, all.contains(where: { $0.id == plop.id }) { return keep() }
+        leave()
+        plop = nil
+        guard let next = all.first(where: { $0.id == wanted }) ?? all.first else { return keep() }
+        choose(next.id)
+    }
+
     // MARK: 보이고 가려지고
 
     /// 앱이 앞에 나왔다. 기다리지 않고 바로 잇는다.
@@ -135,7 +150,7 @@ public nonisolated struct Computer: Sendable, Hashable, Identifiable, Codable {
     }
 
     private func keep() {
-        guard let folder, let data = try? JSONEncoder().encode(Kept(all: all, chosen: plop?.id)) else { return }
+        guard let folder, let data = try? JSONEncoder().encode(Kept(all: all, chosen: plop?.id ?? wanted)) else { return }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try? data.write(to: folder.appending(path: "computers.json"), options: Cache.options)
     }

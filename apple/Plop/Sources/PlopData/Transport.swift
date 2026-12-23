@@ -54,6 +54,15 @@ public protocol Transport: Sendable {
     func send(_ call: Call) async throws -> Reply
     /// 머리말을 받는 대로 돌려주고 몸은 흘려보낸다(바뀐 것 소식, 큰 파일).
     func open(_ call: Call) async throws -> Flow
+    /// 화면이 보이기 시작했다. 줄을 늘 이어 두는 길(폰)만 귀담아듣는다.
+    func wake() async
+    /// 화면이 가려졌다. 하던 것을 마치고 줄을 놓는다.
+    func sleep() async
+}
+
+public extension Transport {
+    func wake() async {}
+    func sleep() async {}
 }
 
 /// 왜 안 됐는지. 화면은 이것으로 할 말을 고른다.

@@ -36,13 +36,45 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>
+		<string>fetch</string>
 	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>$(PLOP_ID).refresh</string>
+	</array>
+	<key>PlopGroup</key>
+	<string>$(PLOP_GROUP)</string>
+	<key>PlopSite</key>
+	<string>$(PLOP_SITE)</string>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>같은 Wi-Fi 에 있는 내 컴퓨터의 plop 과 바로 주고받을 때 써요. 더 빠르고, 집 안의 것은 밖으로 나가지 않아요.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>카드의 단추를 누르면 그 기간의 일정을 읽거나 새 일정을 넣어요.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>카드의 단추를 누르면 미리 알림을 읽거나 새로 넣어요.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>카드의 단추를 누르면 그 이름의 연락처만 찾아 컴퓨터에 알려요.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>카드의 단추를 누르면 말한 사진을 찾고, 앨범에 모으거나 지울 사진을 골라요. 지우기 전에 iOS 가 한 번 더 물어요.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>쓰는 칸에 말로 적을 때만 마이크를 써요. 소리는 이 기기 밖으로 나가지 않아요.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>말한 것을 이 기기 안에서 글로 바꿔요.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>사진을 찍어 쓰는 칸에 붙일 때만 써요.</string>
+	<string>컴퓨터의 QR 을 읽거나, 사진을 찍어 쓰는 칸에 붙일 때만 써요.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Super 처럼 중요한 권한을 바꿀 때 본인인지 확인해요.</string>
 </dict>
