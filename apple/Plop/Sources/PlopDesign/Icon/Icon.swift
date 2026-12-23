@@ -1,88 +1,31 @@
 import SwiftUI
 
 /// 앱에서 쓰는 그림의 전부. 뜻으로 부르고, 모양은 여기에서만 정한다.
+/// 값은 SF Symbol 의 이름이고, own 으로 시작하는 것은 직접 그린다.
 public nonisolated enum Icon: String, CaseIterable, Sendable {
     // 큰 자리
-    case plop, project, work, memo, made, auto, usage, grid
+    case plop = "own.plop", project = "folder", work = "own.work", memo = "note.text"
+    case made = "shippingbox", auto = "repeat", usage = "chart.bar", grid = "circle.grid.2x2"
     // 여닫고 옮기기
-    case menu, back, next, down, choose, close, dots, plus, send, bottom, open, widen, listSide, noteSide
+    case menu = "own.menu", back = "chevron.left", next = "chevron.right", down = "chevron.down"
+    case choose = "chevron.up.chevron.down", close = "xmark", dots = "ellipsis", plus
+    case send = "arrow.up", bottom = "arrow.down", open = "arrow.up.right.square"
+    case widen = "arrow.up.left.and.arrow.down.right", listSide = "sidebar.left", noteSide = "sidebar.right"
     // 찾고 고르기
-    case search, settings, talk, history, write, filter, steps, check, undo, retry
+    case search = "magnifyingglass", settings = "gearshape", talk = "bubble.left", history = "clock.arrow.circlepath"
+    case write = "square.and.pencil", filter = "slider.horizontal.3", steps = "list.bullet", check = "checkmark"
+    case undo = "arrow.uturn.backward", retry = "arrow.clockwise"
     // 담기
-    case mic, stop, camera, photo, clip, keyboard, folder
+    case mic, stop = "stop.fill", camera, photo, clip = "paperclip", keyboard, folder = "own.folder"
     // 스레드와 결과
-    case pin, unpin, unread, bell, mute, move, rename, archive, trash, shield, share, copy, reply, link
+    case pin, unpin = "pin.slash", unread = "circlebadge", bell, mute = "bell.slash", move = "arrow.turn.down.right"
+    case rename = "pencil", archive = "archivebox", trash, shield = "own.shield", share = "square.and.arrow.up"
+    case copy = "doc.on.doc", reply = "text.bubble", link
     // 결과의 종류
-    case web, text, rich, file, tray
+    case web = "macwindow", text = "doc.text", rich = "doc.richtext", file = "doc", tray
     // 설정
-    case spark, gauge, sun, mac, help, wave, disk
-
-    /// SF Symbol 이름. 없으면 직접 그린다.
-    var symbol: String? {
-        switch self {
-        case .plop, .work, .menu, .shield, .folder: nil
-        case .project: "folder"
-        case .memo: "note.text"
-        case .made: "shippingbox"
-        case .auto: "repeat"
-        case .usage: "chart.bar"
-        case .grid: "circle.grid.2x2"
-        case .back: "chevron.left"
-        case .next: "chevron.right"
-        case .down: "chevron.down"
-        case .choose: "chevron.up.chevron.down"
-        case .close: "xmark"
-        case .dots: "ellipsis"
-        case .plus: "plus"
-        case .send: "arrow.up"
-        case .bottom: "arrow.down"
-        case .open: "arrow.up.right.square"
-        case .widen: "arrow.up.left.and.arrow.down.right"
-        case .listSide: "sidebar.left"
-        case .noteSide: "sidebar.right"
-        case .search: "magnifyingglass"
-        case .settings: "gearshape"
-        case .talk: "bubble.left"
-        case .history: "clock.arrow.circlepath"
-        case .write: "square.and.pencil"
-        case .filter: "slider.horizontal.3"
-        case .steps: "list.bullet"
-        case .check: "checkmark"
-        case .undo: "arrow.uturn.backward"
-        case .retry: "arrow.clockwise"
-        case .mic: "mic"
-        case .stop: "stop.fill"
-        case .camera: "camera"
-        case .photo: "photo"
-        case .clip: "paperclip"
-        case .keyboard: "keyboard"
-        case .pin: "pin"
-        case .unpin: "pin.slash"
-        case .unread: "circlebadge"
-        case .bell: "bell"
-        case .mute: "bell.slash"
-        case .move: "arrow.turn.down.right"
-        case .rename: "pencil"
-        case .archive: "archivebox"
-        case .trash: "trash"
-        case .share: "square.and.arrow.up"
-        case .copy: "doc.on.doc"
-        case .reply: "text.bubble"
-        case .link: "link"
-        case .web: "macwindow"
-        case .text: "doc.text"
-        case .rich: "doc.richtext"
-        case .file: "doc"
-        case .tray: "tray"
-        case .spark: "sparkle"
-        case .gauge: "gauge.with.dots.needle.33percent"
-        case .sun: "sun.max"
-        case .mac: "display"
-        case .help: "questionmark.circle"
-        case .wave: "waveform"
-        case .disk: "externaldrive"
-        }
-    }
+    case spark = "sparkle", gauge = "gauge.with.dots.needle.33percent", sun = "sun.max", mac = "display"
+    case help = "questionmark.circle", wave = "waveform", disk = "externaldrive"
 
     /// 눈에 가운데로 보이게 옮길 만큼. 글씨 크기에 대한 비율이다.
     var nudge: CGSize {
@@ -136,8 +79,8 @@ public struct Glyph: View {
     @ViewBuilder private func mark(_ side: CGFloat) -> some View {
         if let vector = icon.vector(filled: filled) {
             VectorMark(vector: vector, side: side, weight: weight)
-        } else if let symbol = icon.symbol {
-            Image(systemName: symbol)
+        } else {
+            Image(systemName: icon.rawValue)
                 .symbolRenderingMode(.monochrome)
                 .symbolVariant(filled ? .fill : .none)
                 .font(.system(size: side, weight: weight))

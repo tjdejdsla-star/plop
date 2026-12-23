@@ -39,7 +39,7 @@ public struct Editor: View {
         ))
         .overlay(alignment: .topLeading) {
             if text.isEmpty {
-                Text(hint).type(step).foregroundStyle(Tone.faint).lineLimit(1).allowsHitTesting(false).accessibilityHidden(true)
+                Text(hint).type(step).foregroundStyle(Tone.trace).lineLimit(1).allowsHitTesting(false).accessibilityHidden(true)
             }
         }
     }
@@ -71,6 +71,8 @@ struct EditorSetup {
     var look: [NSAttributedString.Key: Any] {
         let style = NSMutableParagraphStyle()
         style.lineSpacing = step.gap * factor
+        // 보낸 뒤의 말풍선과 똑같이 낱말 사이에서 줄을 바꾼다
+        style.lineBreakStrategy = .hangulWordPriority
         return [.font: font, .foregroundColor: Shade.strong, .kern: step.tracking * factor, .paragraphStyle: style]
     }
 

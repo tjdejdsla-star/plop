@@ -11,9 +11,9 @@ public nonisolated enum Tone {
     public static let text = Color(Shade.text)
     /// 고르지 않은 메뉴와 그림 단추.
     public static let muted = Color(Shade.muted)
-    /// 둘째 줄, 시각, 자리 글.
+    /// 둘째 줄, 시각.
     public static let faint = Color(Shade.faint)
-    /// 글이 아닌 옅은 표시. 꺾쇠와 기다림 점.
+    /// 빈 칸의 자리 글과 글이 아닌 옅은 표시(꺾쇠, 기다림 점).
     public static let trace = Color(Shade.trace)
     /// 짙은 판 위의 글.
     public static let inverse = Color(Shade.gray(0xFF, 0x0B))

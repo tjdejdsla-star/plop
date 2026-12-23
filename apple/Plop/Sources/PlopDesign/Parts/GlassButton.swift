@@ -16,6 +16,7 @@ public struct GlassButton: View {
     private let keys: String?
     private let action: () -> Void
     @State private var taps = 0
+    @Environment(\.glassRoom) private var room
 
     /// 글 단추. wide 면 자리를 가득 채운다.
     public init(
@@ -74,7 +75,7 @@ public struct GlassButton: View {
             .padding(.vertical, 4)
             .frame(maxWidth: wide ? .infinity : nil, minHeight: metric.height)
         } else if let icon {
-            Glyph(icon, metric.lone, look == .main ? .bold : .medium, filled: filled)
+            Glyph(icon, room == .panel ? metric.lone - 1.5 : metric.lone, look == .main ? .semibold : .medium, filled: filled)
                 .frame(width: metric.height, height: metric.height)
         }
     }
@@ -104,6 +105,7 @@ private struct GlassFace<Label: View>: View {
     let label: Label
     @Environment(\.glassRoom) private var room
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.appearsActive) private var front
     @State private var over = false
 
     var body: some View {
@@ -118,10 +120,11 @@ private struct GlassFace<Label: View>: View {
         let ink = label.foregroundStyle(tone)
         if style.look == .main, !enabled {
             ink.background(Tone.chosen, in: Capsule().inset(by: room == .open ? 0 : inner))
-        } else if style.look == .main, room == .open {
+        } else if style.look == .main, room == .open, front {
             ink.glass(Capsule(), tint: Tone.strong, interactive: true)
         } else if style.look == .main {
-            ink.background(Tone.strong, in: Capsule().inset(by: inner)).opacity(pressed ? 0.7 : 1)
+            // Mac 의 뒤에 물러난 창에서는 유리가 색을 잃어 흰 글이 보이지 않는다. 그동안은 판으로 그린다
+            ink.background(Tone.strong, in: Capsule().inset(by: room == .open ? 0 : inner)).opacity(pressed ? 0.7 : 1)
         } else if room == .open {
             ink.glass(Capsule(), interactive: enabled)
         } else {

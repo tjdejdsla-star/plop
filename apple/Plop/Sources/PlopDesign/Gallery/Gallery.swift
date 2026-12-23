@@ -166,7 +166,7 @@ private struct IconsPage: View {
                     ForEach(Icon.allCases, id: \.self) { icon in
                         VStack(spacing: 5) {
                             Glyph(icon, 18).foregroundStyle(Tone.text).frame(width: 30, height: 26)
-                            Text(icon.rawValue).type(.tag, .regular).foregroundStyle(Tone.faint).lineLimit(1)
+                            Text(String(describing: icon)).type(.tag, .regular).foregroundStyle(Tone.faint).lineLimit(1)
                         }
                     }
                 }

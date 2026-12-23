@@ -45,7 +45,7 @@ private struct Veil: View {
     }
 }
 
-/// 화면 위의 이름과 단추. 아이폰은 이름이 가운데, Mac 은 왼쪽.
+/// 화면 위의 이름과 단추. 아이폰의 이름은 가운데, 작은 글이 함께 있거나 Mac 이면 왼쪽. 두 줄은 자리를 많이 쓴다.
 /// `.topBar { HeadBar("설정", back: { close() }) { GlassButton(.dots, "더 보기") { … } } }`
 public struct HeadBar<Tail: View>: View {
     private let title: String
@@ -67,10 +67,10 @@ public struct HeadBar<Tail: View>: View {
     }
 
     public var body: some View {
-        BarLayout(centered: !isMac) {
+        BarLayout(centered: centered) {
             ZStack { if let back { GlassButton(.back, String(localized: "뒤로", bundle: .module), action: back) } }
-            VStack(alignment: isMac ? .leading : .center, spacing: 0) {
-                if let kicker { Text(kicker).type(.sub).foregroundStyle(Tone.faint) }
+            VStack(alignment: centered ? .center : .leading, spacing: 0) {
+                if let kicker { Text(kicker).type(.tag, .regular).foregroundStyle(Tone.faint) }
                 Text(title).type(.head).foregroundStyle(Tone.strong).accessibilityAddTraits(.isHeader)
             }
             .lineLimit(1)
@@ -82,6 +82,8 @@ public struct HeadBar<Tail: View>: View {
         .frame(minHeight: Extent.bar)
         .padding(.vertical, pick(0, 4))
     }
+
+    private var centered: Bool { !isMac && kicker == nil }
 }
 
 /// 왼쪽, 가운데, 오른쪽. 가운데 글은 화면 한가운데에 두되 양옆과 겹치면 줄인다.

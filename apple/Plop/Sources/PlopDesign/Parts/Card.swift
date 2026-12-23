@@ -19,10 +19,10 @@ public struct Card<Content: View>: View {
 }
 
 public extension View {
-    /// 카드 바탕만. Mac 은 흰 바탕 위에 놓여 가는 테두리를 두른다.
+    /// 카드 바탕과 가는 테두리만.
     func plate(_ fill: Color = Tone.card) -> some View {
         background(fill, in: .bubble)
-            .overlay { if isMac { Bubble().strokeBorder(Tone.line, lineWidth: 1).allowsHitTesting(false) } }
+            .overlay { Bubble().strokeBorder(Tone.line, lineWidth: pick(1, 0.67)).allowsHitTesting(false) }
     }
 }
 

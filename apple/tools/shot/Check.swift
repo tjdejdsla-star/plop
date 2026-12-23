@@ -37,6 +37,8 @@ typealias Tree = UIView
     }
 
     func run(in root: Tree) async {
+        let missing = Icon.allCases.filter { !$0.rawValue.hasPrefix("own.") && !hasSymbol($0.rawValue) }
+        expect(missing.isEmpty, "모든 그림이 이 기기에 있음 \(missing)")
         await settle()
         guard let box = find(in: root) else { return expect(false, "글 상자를 찾음") }
         await growing(box)
@@ -128,19 +130,19 @@ typealias Tree = UIView
         }
     }
 
+    /// 다른 일로 Mac 이 바쁜 순간에 흔들리지 않게 가운데 값을 본다.
     private func typing(_ box: TextBox, _ name: String) async {
-        var worst = 0.0, total = 0.0
-        for _ in 0..<60 {
+        var spent: [Double] = []
+        for _ in 0..<61 {
             let start = CACurrentMediaTime()
             put("가", in: box)
             box.window?.layoutNow()
-            let spent = (CACurrentMediaTime() - start) * 1000
-            worst = max(worst, spent)
-            total += spent
+            spent.append((CACurrentMediaTime() - start) * 1000)
             try? await Task.sleep(for: .milliseconds(4))
         }
-        print(String(format: "    %@ %d자에서 한 글자에 평균 %.1fms, 가장 길 때 %.1fms", name, text.count, total / 60, worst))
-        expect(total / 60 < 8, "\(name)에서 한 장(8ms) 안에 끝남")
+        spent.sort()
+        print(String(format: "    %@ %d자에서 한 글자에 보통 %.1fms, 가장 길 때 %.1fms", name, text.count, spent[30], spent[60]))
+        expect(spent[30] < 8, "\(name)에서 한 장(8ms) 안에 끝남")
     }
 
     private func frames(_ box: TextBox) async {
@@ -223,6 +225,7 @@ private extension CheckBench {
     func isMarked(_ box: TextBox) -> Bool { box.hasMarkedText() }
     func seen(_ box: TextBox) -> CGFloat { box.enclosingScrollView?.frame.height ?? 0 }
     func words(_ box: TextBox) -> String { box.string }
+    func hasSymbol(_ name: String) -> Bool { NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil }
 
     /// 이름을 새로 지은 복사판으로만 살핀다. 쓰고 있는 복사판은 건드리지 않는다.
     func paste(_ image: Data, in box: TextBox) {
@@ -258,6 +261,7 @@ private extension CheckBench {
     func isMarked(_ box: TextBox) -> Bool { box.markedTextRange != nil }
     func seen(_ box: TextBox) -> CGFloat { box.frame.height }
     func words(_ box: TextBox) -> String { box.text }
+    func hasSymbol(_ name: String) -> Bool { UIImage(systemName: name) != nil }
 
     /// 시뮬레이터의 복사판이라 Mac 의 것과 이어지지 않는다.
     func paste(_ image: Data, in box: TextBox) {

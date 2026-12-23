@@ -52,7 +52,7 @@ public struct Field: View {
         .onSubmit(done)
     }
 
-    private var prompt: Text { Text(hint).foregroundStyle(Tone.faint) }
+    private var prompt: Text { Text(hint).foregroundStyle(Tone.trace) }
 
     private var clear: some View {
         Button { text = "" } label: {

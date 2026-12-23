@@ -45,7 +45,7 @@ public extension Shot {
     /// `if let shot = Shot.current { shot.run { Root(sample) } } else { PlopMac.main() }`
     func run<Content: View>(@ViewBuilder _ content: () -> Content) {
         let app = NSApplication.shared
-        app.setActivationPolicy(.accessory)
+        app.setActivationPolicy(.prohibited)
         let window = ShotWindow(
             contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false
         )
@@ -53,7 +53,9 @@ public extension Shot {
         window.backgroundColor = .clear
         window.isOpaque = false
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: content().shotLook(self).frame(width: size.width, height: size.height))
+        window.contentView = NSHostingView(
+            rootView: content().shotLook(self).environment(\.appearsActive, window.front).frame(width: size.width, height: size.height)
+        )
         // 배경 그림보다도 뒤에 깐다. 사람 눈에는 보이지 않지만 화면 서버는 그대로 그린다
         window.level = NSWindow.Level(Int(CGWindowLevelForKey(.minimumWindow)) + 1)
         window.collectionBehavior = [.stationary, .ignoresCycle, .canJoinAllSpaces]
@@ -66,11 +68,14 @@ public extension Shot {
     }
 }
 
-/// 앞에 나서지 않고 배경 그림에 가려져 있어도, 보이는 창처럼 움직이고 그린다.
+/// 앞에 나서지 않고 배경 그림에 가려져 있어도, 쓰고 있는 창처럼 움직이고 그린다. `-front NO` 면 뒤에 물러난 창처럼 그린다.
 private final class ShotWindow: NSWindow {
+    let front = UserDefaults.standard.string(forKey: "front") != "NO"
     override var canBecomeKey: Bool { true }
-    override var isKeyWindow: Bool { true }
-    override var isMainWindow: Bool { true }
+    override var isKeyWindow: Bool { front }
+    override var isMainWindow: Bool { front }
+    /// 유리는 이것을 물어 앞에 있는 창인지 안다. 알리는 공개된 길이 없다. 배포하는 앱에는 들어가지 않는다.
+    @objc(_hasActiveAppearance) func looksActive() -> Bool { front }
     override var occlusionState: NSWindow.OcclusionState { isVisible ? .visible : [] }
     override func constrainFrameRect(_ frame: NSRect, to screen: NSScreen?) -> NSRect { frame }
 }

@@ -15,6 +15,8 @@
 #   화면 밖(x=-9000)에 둔 창은 이 macOS 에서 찍히지 않는다("could not create image from window").
 #   그래서 배경 그림보다도 아래 층에 깐다. 눈에는 보이지 않고, 눌리지도 않고, 창 번호로는 온전히 찍힌다.
 #   screencapture 는 부른 쪽에 화면 기록 허용이 있어야 한다. 없으면 허용을 묻는 창이 뜨므로 먼저 확인하고 멈춘다.
+#   유리는 앱이 앞에 있을 때와 물러나 있을 때(납작한 회색) 다르게 그려진다. 찍는 앱은 언제나 앞에 있는 모습으로
+#   맞춰 두었고, 물러난 모습은 EXTRA="-front NO" 로 찍는다. 앱은 앞에 나설 수 없게 켜서 초점을 가져갈 길이 없다.
 #   시뮬레이터는 Simulator 앱을 열지 않고 뒤에서만 켠다. 화면이 뜨지 않고 다른 시뮬레이터도 건드리지 않는다.
 cd "$(dirname "$0")/.." || exit 1
 kind=$1
@@ -75,7 +77,7 @@ ready_phone() {
     id=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$app/Info.plist")
     phone=$(device)
     if [ -z "$phone" ]; then
-        model=$(xcrun simctl list devicetypes | grep -E "iPhone [0-9]+ Pro \(" | tail -1 | sed 's/.*(\(.*\))/\1/')
+        model=$(xcrun simctl list devicetypes | grep -E "iPhone [0-9]+ Pro \(" | sort -k2,2nr | head -1 | sed 's/.*(\(.*\))/\1/')
         phone=$(xcrun simctl create "$name" "$model" 2>/dev/null) || return 1
     fi
     xcrun simctl bootstatus "$phone" -b > /dev/null 2>&1
