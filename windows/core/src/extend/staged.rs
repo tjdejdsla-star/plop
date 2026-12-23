@@ -156,7 +156,8 @@ fn judge(app: &A, mut r: Staged, seen: &Seen) -> Staged {
 fn offer(app: &A, r: &Staged) {
     let (kind, name, v) = (r.kind().label(), r.name(), &r.data["review"]);
     let new = r.data["update_of"].is_string();
-    let text = if new { format!("{kind} {name} 을(를) 새 판으로 붙일까요?") } else { format!("{kind} {name} 을(를) 붙일까요?") };
+    let what = tie(&format!("{kind} {name}"), "을", "를");
+    let text = if new { format!("{what} 새 판으로 붙일까요?") } else { format!("{what} 붙일까요?") };
     let sub = format!("하는 일: {} · 위험: {} · 필요한 권한: {}", st(&v["does"]), st(&v["risk"]), gear::need_word(st(&v["needs"])));
     card::open(
         app,
