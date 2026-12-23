@@ -203,6 +203,32 @@ mod tests {
     }
 
     #[test]
+    fn results_can_be_turned_back_to_the_first() {
+        let work = room();
+        let app = work.app();
+        std::fs::write(work.join("작업실/drafts/글.md"), "# 글").unwrap();
+        for n in 0..65 {
+            let id = app.store.add_job(NewJob { title: format!("글 {n}"), status: "running".into(), ..Default::default() });
+            app.store.finish_job(id, Finish { path: Some("작업실/drafts/글.md".into()), ..Default::default() });
+        }
+        let mut seen = crate::state::full(&app)["done"].as_array().unwrap().clone();
+        let mut pages = vec![];
+        loop {
+            let page = crate::state::older(&app, int(&seen.last().unwrap()["done_id"]));
+            seen.extend(page["done"].as_array().unwrap().iter().cloned());
+            pages.push((page["done"].as_array().unwrap().len(), page["more"] == true));
+            if page["more"] != true {
+                break;
+            }
+        }
+        assert_eq!(pages, [(30, true), (5, false)]);
+        let titles: Vec<String> = seen.iter().map(|d| st(&d["title"]).to_string()).collect();
+        assert_eq!(titles, (0..65).rev().map(|n| format!("글 {n}")).collect::<Vec<_>>());
+        assert_eq!(seen[64]["file"]["name"], "글.md", "앞의 것에도 결과 파일이 붙는다");
+        assert_eq!(crate::state::older(&app, 0)["done"], json!([]));
+    }
+
+    #[test]
     fn an_older_card_of_the_same_job_only_opens() {
         let app = room().app();
         let id = app.store.add_job(NewJob { title: "안내문 쓰기".into(), status: "running".into(), ..Default::default() });

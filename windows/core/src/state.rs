@@ -12,6 +12,10 @@ const ACTIVE: &str = "SELECT * FROM jobs WHERE parent IS NULL AND IFNULL(kind,''
 const RECENT: &str = "SELECT d.*, j.created jcreated, j.pick jpick, j.engine, j.model, j.session_id, j.started, j.finished, j.status,
            j.rate jrate, j.report jreport, j.handoff jhandoff
     FROM done d LEFT JOIN jobs j ON j.id=d.job_id ORDER BY d.at DESC,d.id DESC LIMIT 30";
+/// 요즘 것보다 앞의 결과. 하나 더 읽어 뒤가 있는지 본다
+const OLDER: &str = "SELECT d.*, j.created jcreated, j.pick jpick, j.engine, j.model, j.session_id, j.started, j.finished, j.status,
+           j.rate jrate, j.report jreport, j.handoff jhandoff
+    FROM done d LEFT JOIN jobs j ON j.id=d.job_id WHERE (d.at,d.id) < (SELECT at,id FROM done WHERE id=?1) ORDER BY d.at DESC,d.id DESC LIMIT 31";
 
 /// 일마다 이어 시킨 말의 때를 적어 두는 자리(이어 말하기가 적는다)
 pub const ROUNDS: &str = "talkreply_rounds";
@@ -34,20 +38,8 @@ fn core(s: &Store) -> Map<String, Value> {
     let topics = topics(s, active.iter().map(|j| j.i("id")).chain(recent.iter().filter_map(|r| r.oi("job_id"))));
     let jobs: Vec<Value> = active.into_iter().map(|r| job_card(s, crate::store::decode_job(r), &waiting)).collect();
     let asks: Vec<Value> = pending.iter().filter(|a| a.of("expires").is_none_or(|e| now() < e)).map(|a| s.ask_card(a)).collect();
-    let mut seen = HashSet::new();
-    let rounds = s.get(ROUNDS);
-    let done: Vec<Value> = recent
-        .iter()
-        .map(|r| {
-            let mut d = done_card(r, seen.insert(r.i("job_id")), &topics);
-            if let Some(sec) = took(r, &rounds) {
-                d["took"] = json!(sec);
-            }
-            d
-        })
-        .collect();
     let v = json!({
-        "jobs": jobs, "asks": asks, "done": done,
+        "jobs": jobs, "asks": asks, "done": done_cards(s, &recent, &topics),
         "usage": {"week": null, "five": null, "gemini": 0, "days": s.done_days(7)},
         "talk": s.talk_list(60), "mine": s.mine_list(), "worker": "idle", "msgs": s.msg_list(40, None),
         "agents": s.agent_list(), "today": s.today_get(None), "feedback": s.feedback_list(None, 14.0, 20),
@@ -56,6 +48,32 @@ fn core(s: &Store) -> Map<String, Value> {
         Value::Object(m) => m,
         _ => Map::new(),
     }
+}
+
+fn done_cards(s: &Store, rows: &[Row], topics: &HashMap<i64, String>) -> Vec<Value> {
+    let (mut seen, rounds) = (HashSet::new(), s.get(ROUNDS));
+    let one = |r: &Row| {
+        let mut d = done_card(r, seen.insert(r.i("job_id")), topics);
+        if let Some(sec) = took(r, &rounds) {
+            d["took"] = json!(sec);
+        }
+        d
+    };
+    rows.iter().map(one).collect()
+}
+
+/// 이 결과(done_id)보다 앞의 결과 서른 개. 상태의 done[] 과 같은 꼴이다. 만든 것을 끝까지 넘겨 볼 때 쓴다.
+pub fn older(app: &A, before: i64) -> Value {
+    let s = &app.store;
+    let mut rows = s.q(OLDER, [before]);
+    let more = rows.len() > 30;
+    rows.truncate(30);
+    let topics = topics(s, rows.iter().filter_map(|r| r.oi("job_id")));
+    let mut out = Map::from_iter([("done".to_string(), json!(done_cards(s, &rows, &topics)))]);
+    crate::result::done::state(app, &mut out);
+    out.retain(|k, _| k == "done");
+    out.insert("more".into(), json!(more));
+    Value::Object(out)
 }
 
 /// 일 번호 → 그 스레드의 프로젝트 이름(없으면 "").
