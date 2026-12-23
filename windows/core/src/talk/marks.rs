@@ -6,9 +6,11 @@ pub const TASK: &str = "[일로 넘김]";
 pub const FEEDBACK: &str = "[플롭 피드백]";
 pub const KEEP: &str = "[적어 두기]";
 pub const WHEN: &str = "[예약]";
+/// 답 아래에 띄울 파일과 사진(shown.rs)
+const SHOW: &str = "[보여주기]";
 const MARKS: [&str; 4] = [TASK, FEEDBACK, KEEP, WHEN];
-/// 답 끝에 붙어 오지만 화면에는 보이지 않는 줄(기억, 링크 메모, 제안, 보여 주기).
-const QUIET: [&str; 4] = ["[기억]", "[링크메모]", "[적용제안]", "[보여주기]"];
+/// 답 끝에 붙어 오지만 화면에는 글로 보이지 않는 줄(기억, 링크 메모, 제안, 보여 주기).
+const QUIET: [&str; 4] = ["[기억]", "[링크메모]", "[적용제안]", SHOW];
 
 static LEAD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\s*)(?:[-*+•>]\s+)?(`+|\*\*|__)?\s*").unwrap());
 static EMPTY_FENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^[ \t]*(```|~~~)[\w-]*[ \t]*\n[ \t]*\1[ \t]*$\n?").unwrap());
@@ -37,7 +39,7 @@ fn unwrap_line(line: &str, last: bool) -> Option<String> {
     if all == c.get(1)?.end() || !rest.starts_with('[') {
         return None;
     }
-    let bold = matches!(wrap, "**" | "__").then(|| MARKS.iter().find(|k| rest.strip_prefix(**k).is_some_and(|r| r.starts_with(wrap)))).flatten();
+    let bold = matches!(wrap, "**" | "__").then(|| MARKS.iter().chain(&QUIET).find(|k| rest.strip_prefix(**k).is_some_and(|r| r.starts_with(wrap)))).flatten();
     let out = if !wrap.is_empty() && rest.ends_with(wrap) && !rest[..rest.len() - wrap.len()].contains(wrap) {
         rest[..rest.len() - wrap.len()].trim_end().to_string()
     } else if let Some(k) = bold {
@@ -47,7 +49,8 @@ fn unwrap_line(line: &str, last: bool) -> Option<String> {
     } else {
         rest.to_string()
     };
-    let hit = MARKS.iter().any(|k| out.starts_with(k)) || (last && MARKS.iter().any(|k| k.starts_with(&out)));
+    let mut all = MARKS.iter().chain(&QUIET);
+    let hit = all.any(|k| out.starts_with(k) || (last && k.starts_with(&out)));
     hit.then_some(out)
 }
 
@@ -69,6 +72,11 @@ pub fn cut(text: &str) -> (String, Vec<Cut>) {
         ans = EMPTY_FENCE.try_replacen(&ans, 0, "").map(|a| a.into_owned()).unwrap_or(ans);
     }
     (ans.trim().to_string(), cuts)
+}
+
+/// 답 아래에 띄워 달라고 적은 줄들의 속.
+pub fn shows(text: &str) -> Vec<String> {
+    unwrap(text, false).split('\n').filter_map(|l| l.trim().strip_prefix(SHOW)).map(|r| r.trim().to_string()).collect()
 }
 
 /// 늘어나는 답이 표시 줄로 시작했나.
