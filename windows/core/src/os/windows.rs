@@ -61,33 +61,31 @@ pub fn peer(port: u16, server: u16) -> Option<u32> {
 
 /// 부모가 먼저 끝나면 그 번호를 상관없는 프로그램이 다시 쓴다. 자식보다 늦게 태어난 것은 부모가 아니다.
 pub fn parent(pid: u32) -> Option<u32> {
-    let up = parent_number(pid)?;
+    let up = processes().into_iter().find(|p| p.pid == pid)?.parent;
     match (born(up), born(pid)) {
         (Some(up), Some(me)) if up > me => None,
         _ => Some(up),
     }
 }
 
-fn parent_number(pid: u32) -> Option<u32> {
-    // SAFETY: 받은 손잡이를 끝에서 닫는다
+pub fn processes() -> Vec<super::Process> {
+    let mut out = vec![];
+    // SAFETY: 받은 손잡이를 끝에서 닫는다. 이름은 0 앞까지만 읽는다
     unsafe {
         let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if snap == INVALID_HANDLE_VALUE {
-            return None;
+            return out;
         }
         let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..std::mem::zeroed() };
         let mut more = Process32FirstW(snap, &mut e) != 0;
-        let mut got = None;
         while more {
-            if e.th32ProcessID == pid {
-                got = Some(e.th32ParentProcessID);
-                break;
-            }
+            let len = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(e.szExeFile.len());
+            out.push(super::Process { pid: e.th32ProcessID, parent: e.th32ParentProcessID, name: String::from_utf16_lossy(&e.szExeFile[..len]) });
             more = Process32NextW(snap, &mut e) != 0;
         }
         CloseHandle(snap);
-        got
     }
+    out
 }
 
 /// 그 프로그램이 켜진 때. 볼 수 없는 것(윈도우의 것)이면 None.

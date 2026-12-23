@@ -14,7 +14,7 @@ $Out = (Resolve-Path $Out).Path
 $rows = [System.Collections.Generic.List[object]]::new()
 $failed = 0
 
-Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
 Add-Type -TypeDefinition @'
 using System; using System.Runtime.InteropServices;
 public static class Win {
@@ -23,6 +23,7 @@ public static class Win {
   [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
   [DllImport("user32", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, string l, uint f, uint t, out IntPtr r);
   [DllImport("dwmapi")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out R r, int n);
   [DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, out R r);
@@ -52,6 +53,13 @@ function Wait-For([scriptblock]$check, [double]$seconds = 20) {
     return -1
 }
 function Window { $h = [Win]::FindWindow('plop.window', [NullString]::Value); if ($h -ne 0 -and [Win]::IsWindowVisible($h)) { $h } else { [IntPtr]::Zero } }
+function Named($class, $title = [NullString]::Value) { [Win]::FindWindow($class, $title) }
+function Line-Shown { $h = Named 'plop.line'; $h -ne 0 -and [Win]::IsWindowVisible($h) }
+function Press-Keys([byte[]]$keys) {
+    foreach ($k in $keys) { [Win]::keybd_event($k, 0, 0, [UIntPtr]::Zero) }
+    [array]::Reverse($keys)
+    foreach ($k in $keys) { [Win]::keybd_event($k, 0, 2, [UIntPtr]::Zero) }
+}
 function Healthy { try { (Invoke-WebRequest "$url/health" -TimeoutSec 1 -UseBasicParsing).StatusCode -eq 200 } catch { $false } }
 function Log { Get-Content "$env:LOCALAPPDATA\plop\data\plop.log" -Encoding utf8 -ErrorAction SilentlyContinue }
 function Drawn { @(Log | Select-String '화면이 떴어요: (\d+)ms') }
@@ -145,21 +153,41 @@ Shot '3-어두움' (Window)
 Shot '3-어두움-전체'
 Start-Process $exe -ArgumentList '--line' -Wait
 Start-Sleep 1
-Shot '4-한줄-어두움' ([Win]::FindWindow('plop.line', [NullString]::Value))
+Shot '4-한줄-어두움' (Named 'plop.line')
 Set-Dark $false
 Start-Sleep 2
 Start-Process $exe -ArgumentList '--line' -Wait
 Start-Sleep 1
-Shot '4-한줄-밝음' ([Win]::FindWindow('plop.line', [NullString]::Value))
+Shot '4-한줄-밝음' (Named 'plop.line')
 Shot '4-한줄-전체'
 
+# ---- 단축키: 한 번 누르면 뜨고 다시 누르면 숨는다
+Start-Process $exe -Wait
+$null = Wait-For { -not (Line-Shown) } 3
+Press-Keys 0x11, 0x10, 0x20
+$on = Wait-For { Line-Shown } 3
+Press-Keys 0x11, 0x10, 0x20
+$off = Wait-For { -not (Line-Shown) } 3
+Row 'Ctrl+Shift+Space' "뜸 $on ms, 숨음 $off ms" '' ($on -ge 0 -and $off -ge 0)
+
+# ---- 트레이: 숨은 그림들을 펼쳐 본다
+$bar = [System.Windows.Automation.AutomationElement]::FromHandle((Named 'Shell_TrayWnd'))
+$named = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, 'Show Hidden Icons')
+$more = $bar.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $named)
+if ($more) {
+    $more.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Start-Sleep 2
+    Shot '8-트레이-전체'
+    $more.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
+
 # ---- 트레이 메뉴(트레이를 오른쪽으로 누른 것과 같은 말을 보낸다)
-$shell = [Win]::FindWindow('plop.shell', [NullString]::Value)
+$shell = Named 'plop.shell'
 foreach ($dark in $false, $true) {
     Set-Dark $dark
     $null = [Win]::PostMessage($shell, 0x8002, [IntPtr](900 * 65536 + 1500), [IntPtr]0x7B)
     Start-Sleep 1
-    Shot "7-메뉴-$(if ($dark) { '어두움' } else { '밝음' })" ([Win]::FindWindow('#32768', [NullString]::Value))
+    Shot "7-메뉴-$(if ($dark) { '어두움' } else { '밝음' })" (Named '#32768')
     $null = [Win]::PostMessage($shell, 0x1F, [IntPtr]::Zero, [IntPtr]::Zero)
     Start-Sleep 1
 }
@@ -195,6 +223,30 @@ try { [Win]::Press('open=set'); $w = Wait-For { (Window) -ne [IntPtr]::Zero } 20
 Row '꺼져 있을 때 알림을 누름' $(if ($w -ge 0) { '켜지고 창이 열림' } else { '안 열림' }) '' ($w -ge 0)
 Start-Sleep 5
 Shot '6-알림으로-열림' (Window)
+
+# ---- 화면 부품(WebView2)이 없으면 알려 주고 브라우저로 연다
+Start-Process $exe -ArgumentList '--quit' -Wait
+$env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER = 'C:\nowhere'
+Start-Process $exe
+$told = Wait-For { (Named '#32770' 'plop') -ne 0 } 20
+Start-Sleep 1
+Shot '9-화면-부품-없음' (Named '#32770' 'plop')
+$null = [Win]::PostMessage((Named '#32770' 'plop'), 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+Row '화면 부품이 없을 때' $(if ($told -ge 0) { "알려 줌, 몸통이 답함 $(Healthy)" } else { '알리지 않음' }) '' ($told -ge 0 -and (Healthy))
+Remove-Item Env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER
+
+# ---- 설치 화면(켜진 채로 다시 깐다)
+$setup_ = Start-Process $Setup -PassThru
+$asked = Wait-For { $setup_.Refresh(); $setup_.MainWindowHandle -ne 0 } 20
+Start-Sleep 1
+Shot '10-설치-처음' $setup_.MainWindowHandle
+$null = [Win]::PostMessage($setup_.MainWindowHandle, 0x111, [IntPtr]1, [IntPtr]::Zero)
+Start-Sleep 8
+Shot '11-설치-끝' $setup_.MainWindowHandle
+$null = [Win]::PostMessage($setup_.MainWindowHandle, 0x111, [IntPtr]1, [IntPtr]::Zero)
+$ended = $setup_.WaitForExit(20000)
+$w = Wait-For { (Window) -ne [IntPtr]::Zero } 20
+Row '설치 화면으로 다시 깔기' "창이 뜸 $($asked -ge 0), 끝남 $ended, plop 이 켜짐 $($w -ge 0)" '' ($asked -ge 0 -and $ended -and $w -ge 0)
 
 # ---- 켜진 채로 지우기
 $p = Start-Process "$home_\uninstall.exe" "/S _?=$home_" -Wait -PassThru
