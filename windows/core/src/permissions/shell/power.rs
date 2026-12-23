@@ -307,6 +307,11 @@ fn hash(inner: &str) -> String {
 }
 
 pub fn read(text: &str, depth: u8, out: &mut Scan) -> Read<()> {
+    // 목록.ForEach('Delete') 는 이름만 주어 부르는 길이라 무엇을 하는지 여기서 알 수 없다
+    static BY_NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\.\s*(?:foreach|where)\s*\(\s*[^{\s]").unwrap());
+    if BY_NAME.is_match(text) {
+        return Err(No);
+    }
     let chars: Vec<char> = text.replace("\r\n", "\n").chars().collect();
     let mut lex = Lex { s: &chars, i: 0, out: vec![], subs: vec![], bare: String::new() };
     lex.run()?;

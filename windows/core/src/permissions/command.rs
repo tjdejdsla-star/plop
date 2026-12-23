@@ -402,8 +402,10 @@ fn outward(d: &Desk, l: &Line) -> Option<Found> {
             None => Found::bare(Kind::Send),
         });
     }
-    if named(res, progs::WEB) && !local && res.progs.iter().filter(|p| has(progs::WEB, &p.name)).flat_map(|p| &p.args).any(|a| carries(a, res)) {
-        return Some(Found::bare(Kind::Send)); // 주소에 다른 명령의 결과를 끼워 넣으면 내용이 바깥으로 나갈 수 있다
+    // 주소나 찾을 이름에 다른 명령의 결과를 끼워 넣으면 내용이 바깥으로 나갈 수 있다
+    let stuffed = |p: &Prog| p.args.iter().any(|a| carries(a, res));
+    if any(res, |p| has(progs::WEB, &p.name) && !local && stuffed(p) || has(progs::LOOKUPS, &p.name) && stuffed(p) || opens_page(p).is_some() && stuffed(p)) {
+        return Some(Found::bare(Kind::Send));
     }
     if named(res, progs::APPS) && !l.ro {
         let sigs = res.progs.iter().filter(|p| has(progs::APPS, &p.name) && !progs::reads(p)).map(app_sig).collect();
@@ -428,21 +430,44 @@ pub fn remote_host(arg: &str) -> Option<String> {
 }
 
 /// 앱을 여는 것은 여는 앱마다 따로 기억한다.
+/// 화면에 띄우는 프로그램에 웹 주소를 주었으면 그 자리.
+fn opens_page(p: &Prog) -> Option<String> {
+    has(progs::APPS, &p.name).then(|| p.args.iter().find_map(|a| HOST.captures(a)))?.map(|c| c[1].to_lowercase())
+}
+
 fn app_sig(p: &Prog) -> String {
+    if let Some(host) = opens_page(p) {
+        return format!("화면:열기 {host}");
+    }
     if p.name == "start-process" {
         let a = params(&p.args);
         let what = a.get(&["filepath"]).or_else(|| a.pos.iter().find(|x| !x.is_empty() && !x.starts_with('/')).cloned()).unwrap_or_default();
-        let host = HOST.captures(&what).map(|c| c[1].to_lowercase());
-        return format!("화면:열기 {}", host.unwrap_or_else(|| super::shell::base(&what)));
+        return format!("화면:열기 {}", super::shell::base(&what));
     }
     format!("화면:{}", sub(p))
+}
+
+/// 인자에 적힌 다른 컴퓨터의 나눔 폴더(\\\\컴퓨터\\…).
+fn shares(res: &Scan) -> Vec<String> {
+    static SHARE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:.*filesystem::)?[\\/]{2}([\w.-]*\w[\w.@-]*)[\\/]").unwrap());
+    let mut all: Vec<String> =
+        res.progs.iter().flat_map(|p| &p.args).filter_map(|a| SHARE.captures(a)).map(|c| format!("읽기:\\\\{}", c[1].to_lowercase())).collect();
+    all.dedup();
+    all
 }
 
 /// 여기까지 왔으면 읽기, 파일 고치기, 프로그램 돌리기 가운데 하나다.
 fn filing(d: &Desk, l: &Line) -> Found {
     let (g, res) = (d.g, l.res);
     if l.ro {
-        return if reads_inside(d, res) { Found::bare(Kind::ReadWork) } else { Found::tagged(Kind::ReadOut, vec![READ_CMDS.into()]) };
+        let far = shares(res);
+        return if !far.is_empty() {
+            Found::tagged(Kind::ReadOut, far) // 다른 컴퓨터에 붙으면 윈도우 계정 정보도 건너가므로 곳마다 따로 묻는다
+        } else if reads_inside(d, res) {
+            Found::bare(Kind::ReadWork)
+        } else {
+            Found::tagged(Kind::ReadOut, vec![READ_CMDS.into()])
+        };
     }
     if l.touch.unknown {
         return Found::bare(Kind::WriteOut); // 어디에 쓰는지 모르면 기억하지 않고 묻는다

@@ -28,10 +28,44 @@ pub fn secret(word: &str) -> bool {
     // $env:이름 은 .env 파일이 아니다
     let w = w.replace("$env:", "$").replace("${env:", "${");
     if w.contains(|c: char| c.is_whitespace() || "()[]{};".contains(c)) {
-        SECRET_FILE.is_match(&w)
+        SECRET_FILE.is_match(&w) || masked(&w)
     } else {
-        SECRET.is_match(&w)
+        SECRET.is_match(&w) || masked(&w)
     }
+}
+
+/// .en* 처럼 별표로 적은 비밀 이름. 글자가 둘은 맞아야 친다(* 나 .* 까지 치면 목록 보기마다 묻는다).
+fn masked(w: &str) -> bool {
+    const NAMES: &[&str] = &[
+        ".env",
+        ".ssh",
+        ".aws",
+        ".azure",
+        ".kube",
+        ".netrc",
+        "_netrc",
+        ".npmrc",
+        ".pypirc",
+        ".gnupg",
+        ".git-credentials",
+        "id_rsa",
+        "id_ed25519",
+        "id_ecdsa",
+        "credentials",
+    ];
+    let wild = |c: char| matches!(c, '*' | '?' | '[' | ']');
+    w.split(['/', ' ']).filter(|p| p.contains(wild) && p.chars().filter(|c| !wild(*c)).count() >= 2).any(|p| {
+        let body: String = p
+            .chars()
+            .map(|c| match c {
+                '*' => ".*".into(),
+                '?' => ".".into(),
+                '[' | ']' | '-' => c.to_string(),
+                c => regex::escape(&c.to_string()),
+            })
+            .collect();
+        Regex::new(&format!("(?i)^{body}$")).is_ok_and(|r| NAMES.iter().any(|n| r.is_match(n)))
+    })
 }
 
 /// 키를 보관소에서 꺼내거나 메모리에서 훔치는 길. 어떤 설정에서도 막는다.
