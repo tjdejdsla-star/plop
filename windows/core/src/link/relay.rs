@@ -32,6 +32,20 @@ pub const SAY: &str = "집 밖에서도 폰이 이 PC 에 닿게 중계를 거�
 pub struct Health {
     pub online: bool,
     pub error: Option<String>,
+    /// 언제부터 붙지 못했나
+    since: Option<f64>,
+}
+
+impl Health {
+    pub fn now(&mut self, online: bool, error: Option<String>) {
+        let since = error.as_ref().and(self.since.or(Some(now())));
+        *self = Health { online, error, since };
+    }
+
+    /// 이만큼 이어서 붙지 못했으면 그 까닭.
+    pub fn down_for(&self, secs: f64) -> Option<&str> {
+        self.error.as_deref().filter(|_| self.since.is_some_and(|at| now() - at >= secs))
+    }
 }
 
 fn chosen() -> Option<String> {

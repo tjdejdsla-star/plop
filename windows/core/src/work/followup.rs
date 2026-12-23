@@ -6,7 +6,7 @@ use crate::app::A;
 use crate::engines;
 use crate::models;
 use crate::store::{Row, RECOVER_AGAIN};
-use crate::threads::rounds;
+use crate::threads;
 use crate::util::*;
 use serde_json::{json, Value};
 
@@ -33,14 +33,6 @@ pub fn renames(j: &Row) -> bool {
     !said.is_empty() && !["review", "quick"].contains(&j.s("kind")) && !only_resumes.iter().any(|r| said.starts_with(r))
 }
 
-/// 끝냈던 일을 다시 시키면 차례가 하나 는다. 걸린 시간과 스레드의 진행 줄이 이때부터 센다.
-fn round(app: &A, j: &Row, text: &str) {
-    let over = ["done", "failed", "canceled"].contains(&j.s("status"));
-    if over && has_result(j) {
-        rounds::add_round(&app.store, j.i("id"), text);
-    }
-}
-
 /// 이어서 시킨다. 도는 중이면 적어 두었다가 끝난 뒤에 잇는다.
 pub fn say(app: &A, jid: i64, text: &str) -> Result<(), String> {
     let text = text.trim();
@@ -64,7 +56,6 @@ pub fn say(app: &A, jid: i64, text: &str) -> Result<(), String> {
             if !app.store.requeue_followup(&j, text, None, json!({"error": null, "finished": null})) {
                 return Err("그사이 이 일의 상태가 바뀌었어요. 다시 해 주세요.".into());
             }
-            round(app, &j, text);
             desk(app).ring();
         }
     }
@@ -119,7 +110,7 @@ fn back(app: &A, j: &Row, follow: Option<String>, plan: Option<Value>) {
     }
     app.store.update_job(j.i("id"), f);
     if let Some(text) = &follow {
-        round(app, j, text);
+        threads::again(&app.store, j, text);
     }
     if let Some(p) = j.oi("parent").filter(|p| *p > 0) {
         app.store.update_job(p, json!({"status": "running", "step": 2, "error": null, "finished": null}));
@@ -134,10 +125,7 @@ pub fn hand_down(app: &A, jid: i64) {
     match j.s("status") {
         "done" if !words.is_empty() => {
             app.store.del(&later_key(jid));
-            let text = words.join("\n\n");
-            if app.store.requeue_followup(&j, &text, None, Value::Null) {
-                round(app, &j, &text);
-            }
+            app.store.requeue_followup(&j, &words.join("\n\n"), None, Value::Null);
             return;
         }
         "canceled" => app.store.del(&later_key(jid)),

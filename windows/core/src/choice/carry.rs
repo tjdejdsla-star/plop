@@ -93,7 +93,7 @@ pub fn tick(app: &A) {
     let s = &app.store;
     for a in s.q("SELECT * FROM asks WHERE kind=? AND status='pending'", [KIND]) {
         if a.oi("job_id").and_then(|j| s.job(j)).is_some_and(|j| j.s("status") == "canceled") {
-            drop_card(s, a.i("id"), "일을 멈춰서 내렸어요");
+            drop_card(s, a.i("id"), STOPPED);
         } else if a.of("expires").is_some_and(|e| now() >= e) {
             drop_card(s, a.i("id"), "답이 없어 추천대로 두었어요");
         }

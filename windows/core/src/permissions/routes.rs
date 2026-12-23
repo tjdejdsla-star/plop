@@ -276,5 +276,9 @@ fn ask_state(app: &A, rq: &Rq) -> Res {
     let wait = rq.q("wait").and_then(|w| w.parse::<f64>().ok()).unwrap_or(0.0).clamp(0.0, 60.0);
     let id = rq.n(0);
     let Some(a) = judge::poll(app, id, wait) else { return bad(404, "그 확인을 찾지 못했어요.") };
-    Ok(json!({"id": id, "status": a.s("status"), "note": a.v("note")}).into())
+    let mut d = json!({"id": id, "status": a.s("status"), "note": a.v("note")});
+    if let Some(m) = judge::blocked_note(app, &a) {
+        d["message"] = json!(m);
+    }
+    Ok(d.into())
 }
