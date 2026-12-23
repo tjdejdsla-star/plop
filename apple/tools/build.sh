@@ -21,8 +21,10 @@ share() { # 지은 것을 둘 곳
 }
 
 run() {
-    tools/gate.sh "$@" > "$log" 2>&1
+    tools/gate.sh tools/watch.sh "$@" > "$log" 2>&1
     code=$?
+    # 멎어서 끝냈으면 한 번 더. 지어 둔 것이 남아 있어 금방이다
+    [ $code -eq 75 ] && { tools/gate.sh tools/watch.sh "$@" > "$log" 2>&1; code=$?; }
     if [ $code -ne 0 ]; then
         grep -E "(error|fatal error):|✘|\*\* .* FAILED|xcodebuild: error|recorded an issue" "$log" | sort -u | head -60
         echo "실패($code). 전체 기록: apple/$log"
@@ -46,7 +48,7 @@ pkg)
     cd Plop || exit 1
     log="../$out/pkg.log"
     for to in "platform=macOS,arch=arm64" "$sim"; do
-        ../tools/gate.sh xcodebuild -quiet -scheme PlopScreens -destination "$to" -derivedDataPath "../$out/dd-pkg" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build > "$log" 2>&1 || {
+        ../tools/gate.sh ../tools/watch.sh xcodebuild -quiet -scheme PlopScreens -destination "$to" -derivedDataPath "../$out/dd-pkg" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build > "$log" 2>&1 || {
             grep -E "error:" "$log" | sort -u | head -60
             echo "실패: $to"
             exit 1

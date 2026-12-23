@@ -49,6 +49,16 @@ import Testing
         #expect(await plop.turnBack() == false)
     }
 
+    @Test func talk_can_be_turned_back_and_stays_joined() async throws {
+        func said(_ ids: ClosedRange<Int>) -> JSON { .array(ids.map { ["id": .int($0), "role": "me", "text": "말", "day": "2026-12-01", "at": "10:00"] }) }
+        let (plop, fake) = try await joined(["talk": said(61...120)], answers: ["/talk": ["talk": said(1...60), "more": false]])
+        #expect(plop.home.hasOlder)
+        #expect(await plop.turnBackTalk())
+        let ids = plop.home.rows.compactMap { if case .talk(let talk) = $0 { talk.id } else { nil } }
+        #expect(ids == Array(1...120) && !plop.home.hasOlder && plop.home.last == 120)
+        #expect(fake.calls(.get).last?.path == "/talk?before=61")
+    }
+
     @Test func a_reminder_for_another_day_moves_the_one_the_core_made() async throws {
         let memo: JSON = ["id": 1, "title": "하나", "remind": ["line": "하나", "sched": 9]]
         let (plop, fake) = try await joined([:], answers: ["/memos/1/apply": ["item": memo], "/schedule/9": ["item": ["id": 9, "title": "하나"]]])

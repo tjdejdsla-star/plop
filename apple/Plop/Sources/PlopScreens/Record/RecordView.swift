@@ -78,6 +78,8 @@ struct RecordList: View {
     /// 어디까지 읽었나. 여기서 읽은 답은 물방울이 또 품지 않는다.
     @AppStorage private var seen: Int?
     @State private var marked: Int?
+    /// 앞의 말을 가져오는 중.
+    @State private var isTurning = false
 
     init(plop: Plop, book: RecordBook, place: Binding<ScrollPosition>) {
         self.plop = plop
@@ -98,7 +100,7 @@ struct RecordList: View {
         if book.isEmpty, plop.home.unsent.isEmpty {
             Blank(say("아직 나눈 말이 없어요"), .talk).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if book.lines.isEmpty {
-            Blank(say("찾은 말이 없어요"), .search).frame(maxWidth: .infinity, maxHeight: .infinity)
+            Blank(say("찾은 말이 없어요"), .search) { older }.frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView { lines }
         }
@@ -106,6 +108,7 @@ struct RecordList: View {
 
     private var lines: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
+            older.frame(maxWidth: .infinity).padding(.bottom, Space.small)
             ForEach(book.lines) { line in
                 RecordLine(line: line, book: book, plop: plop, isMarked: marked.map(RecordBook.id) == line.id, find: find)
             }
@@ -114,6 +117,24 @@ struct RecordList: View {
         .scrollTargetLayout()
         .padding(.vertical, Space.medium)
         .talkWidth()
+    }
+
+    /// 본체는 최근 말 예순 개만 보내 준다. 그보다 앞의 것은 누를 때 가져온다.
+    @ViewBuilder private var older: some View {
+        if plop.home.hasOlder {
+            GlassButton(isTurning ? say("가져오는 중") : say("더 오래된 말"), size: .small) { Task { await turnBack() } }.disabled(isTurning)
+        }
+    }
+
+    /// 줄이 하나라도 늘 때까지 앞으로 넘긴다. 찾는 중이면 한 번에 스무 묶음까지 본다.
+    private func turnBack() async {
+        isTurning = true
+        defer { isTurning = false }
+        let now = book.lines.count
+        for _ in 0..<20 where plop.home.hasOlder && book.lines.count <= now && !Task.isCancelled {
+            guard await plop.turnBackTalk() else { return }
+            take()
+        }
     }
 
     private func take() {

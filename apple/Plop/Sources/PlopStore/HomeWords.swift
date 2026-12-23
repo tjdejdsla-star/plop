@@ -8,6 +8,15 @@ extension Talk {
     }
 }
 
+extension Plop {
+    /// 앞의 말을 한 묶음 더 가져온다. 못 가져오면 까닭을 말하고 거짓.
+    public func turnBackTalk() async -> Bool {
+        guard home.hasOlder, let first = home.first, let page = await get(API.talk(before: first)) else { return false }
+        home.add(older: page)
+        return true
+    }
+}
+
 extension Home {
     /// 가장 최근에 말로 한 답. 쓰는 중일 수도 있다.
     public var answer: Talk? { talk { $0.isAnswer } }

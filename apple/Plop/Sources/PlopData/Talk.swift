@@ -162,3 +162,21 @@ public struct Stream: Readable {
         thread = json["thread"].ref
     }
 }
+
+/// 최근 말보다 앞의 것 한 묶음. 오래된 것부터 온다.
+public struct OlderTalk: Readable {
+    public var list: [Talk]
+    /// 앞에 더 있다.
+    public var hasMore: Bool
+
+    public init?(_ json: JSON) {
+        guard case .array = json["talk"] else { return nil }
+        list = json["talk"].all()
+        hasMore = json["more"].bool ?? false
+    }
+}
+
+extension API {
+    /// 이 말보다 앞의 말 예순 개.
+    public static func talk(before id: Int) -> Query<OlderTalk> { Query(get("/talk", ["before": "\(id)"])) }
+}

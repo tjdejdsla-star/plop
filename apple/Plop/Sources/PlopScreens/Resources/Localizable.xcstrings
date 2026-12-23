@@ -3951,6 +3951,16 @@
         }
       }
     },
+    "더 오래된 말": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Older"
+          }
+        }
+      }
+    },
     "더 정하기": {
       "localizations": {
         "en": {

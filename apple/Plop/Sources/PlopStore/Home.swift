@@ -30,7 +30,13 @@ import PlopData
     public private(set) var firstRun: FirstRun?
     public private(set) var problems: [Problem] = []
 
+    /// 본체에 앞의 말이 더 있다. 아직 물어보지 않았으면 최근 말이 예순 개 찼을 때 있는 것으로 친다.
+    public private(set) var hasOlder = false
+
     @ObservationIgnored private var talk: [Talk] = []
+    /// `talk` 보다 앞의 말. "지난 대화"를 끝까지 넘겨 볼 때만 채운다.
+    @ObservationIgnored private var older: [Talk] = []
+    @ObservationIgnored private var isOlderLeft: Bool?
     @ObservationIgnored private var sending: [Sending] = []
 
     init() {}
@@ -38,9 +44,13 @@ import PlopData
     func take(_ world: World, sending: [Sending]) {
         let lines = sending.filter { $0.line.thread == nil && $0.line.project == nil }
         if talk != world.talk || self.sending != lines {
+            // 새 말이 와서 최근 목록 밖으로 밀려난 것은 넘겨 둔 것의 뒤에 잇는다
+            if !older.isEmpty, let edge = world.talk.first?.id { older += talk.filter { $0.id < edge } }
             talk = world.talk
             self.sending = lines
-            let new = Self.rows(talk, lines)
+            let left = isOlderLeft ?? (talk.count >= 60)
+            if hasOlder != left { hasOlder = left }
+            let new = Self.rows(older + talk, lines)
             if rows != new { rows = new }
             let last = talk.last { $0.kind == .plop }
             if reply != last { reply = last }
@@ -70,5 +80,16 @@ import PlopData
         return out + sending.map(Row.sending)
     }
 
-    func turnDay() { rows = Self.rows(talk, sending) }
+    func turnDay() { rows = Self.rows(older + talk, sending) }
+
+    /// 가장 앞에 있는 말의 번호.
+    var first: Int? { (older.first ?? talk.first)?.id }
+
+    func add(older page: OlderTalk) {
+        let known = Set((older + talk).map(\.id))
+        older = page.list.filter { !known.contains($0.id) } + older
+        isOlderLeft = page.hasMore && !page.list.isEmpty
+        hasOlder = isOlderLeft ?? false
+        turnDay()
+    }
 }
