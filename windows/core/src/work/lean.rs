@@ -1,0 +1,67 @@
+//! 일 지시문(work.md)을 일에 맞게 덜어 낸다(server/leanprompt.py).
+//! `<!-- part:이름 when=정규식 about=설명 -->` 덩이 가운데 이 일에 맞는 것만 붙이고, 나머지는 파일로 두고 한 줄만 남긴다.
+//! 앞부분(몸통)이 모든 일에 같아야 새 일이 앞 일의 캐시를 그대로 읽는다.
+use crate::conf;
+use crate::store::Row;
+use crate::util::*;
+use regex::{Regex, RegexBuilder};
+use serde_json::Value;
+use std::path::Path;
+use std::sync::LazyLock;
+
+static PART: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<!-- part:(\w+) when=(.*?) about=(.*?) -->\n(.*?)<!-- /part -->\n?").unwrap());
+static MARK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<!-- /?part[^>]*-->\n?").unwrap());
+
+/// 이 일의 지시문.
+pub fn split(text: &str, j: &Row) -> String {
+    let cfg = conf::get()["lean_prompt"].clone();
+    if truthy(&cfg["off"]) {
+        return MARK.replace_all(text, "").into_owned();
+    }
+    let about = head(&["title", "raw", "body", "cat", "need", "followup", "uses"].map(|k| j.s(k)).join(" "), 6000);
+    fit(text, &about, &cfg["always"], &conf::data().join("run").join("work-parts"))
+}
+
+fn fit(text: &str, about: &str, always: &Value, dir: &Path) -> String {
+    let (mut on, mut later) = (vec![], vec![]);
+    for c in PART.captures_iter(text) {
+        let (name, when, what, body) = (&c[1], &c[2], c[3].trim(), &c[4]);
+        let listed = always.as_array().into_iter().flatten().any(|a| a == name);
+        // 틀린 정규식은 맞는 것으로 친다: 안내가 빠지는 것보다 하나 더 붙는 편이 낫다
+        let hit = listed || RegexBuilder::new(when).case_insensitive(true).build().map(|r| r.is_match(about)).unwrap_or(true);
+        let path = dir.join(format!("{name}.md"));
+        if hit || !keep(&path, body) {
+            on.push(body.trim().to_string());
+        } else {
+            later.push(format!("- {what}: `{}` 를 먼저 읽고 따른다.", path.display()));
+        }
+    }
+    let mut out = PART.replace_all(text, "").trim_end().to_string();
+    if !on.is_empty() {
+        out += &format!("\n\n[이 일에 맞는 안내]\n{}", on.join("\n\n"));
+    }
+    if !later.is_empty() {
+        out += &format!("\n\n[필요할 때만 읽을 안내] 이 일이 아래에 해당할 때만 그 파일을 읽는다.\n{}", later.join("\n"));
+    }
+    out + "\n"
+}
+
+/// 덩이를 파일로 둔다. 이미 같으면 그대로. 두지 못하면 false.
+fn keep(path: &Path, body: &str) -> bool {
+    std::fs::read_to_string(path).is_ok_and(|old| old == body) || write_file(path, body.as_bytes()).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_parts_that_fit_are_kept() {
+        let dir = std::env::temp_dir().join(format!("plop-parts-{}", token(8)));
+        let text = "몸통\n<!-- part:screen when=화면|ui about=화면을 고칠 때 -->\n화면 안내\n<!-- /part -->\n<!-- part:phone when=아이폰 about=폰 일 -->\n폰 안내\n<!-- /part -->\n끝";
+        let out = fit(text, "UI 를 고쳐 줘", &Value::Null, &dir);
+        assert!(out.starts_with("몸통\n끝\n\n[이 일에 맞는 안내]\n화면 안내\n\n[필요할 때만 읽을 안내]"), "{out}");
+        assert!(out.contains("- 폰 일: `") && !out.contains("폰 안내"));
+        assert_eq!(std::fs::read_to_string(dir.join("phone.md")).unwrap(), "폰 안내\n");
+    }
+}

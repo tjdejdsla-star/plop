@@ -1,0 +1,134 @@
+//! POST /capture: 화면과 단축어가 보낸 한 줄을 읽어 가르는 곳(sort)에 넘기고, 고른 것(자리, 권한)을 단다(server/server.py _capture).
+use super::{attach, once, Line};
+use crate::http::Peer;
+use crate::prelude::*;
+use crate::{engines, rules, threads};
+use regex::Regex;
+use std::sync::LazyLock;
+
+const MOST: usize = 100_000;
+const ONLY_FILES: &str = "첨부한 것을 보고 알아서 처리해 줘.";
+/// 보낼 때 고르는 권한 단계와 화면에 보일 이름.
+const PERMS: [(&str, &str); 5] = [("read", "Read only"), ("basic", "Basic"), ("manual", "Manual"), ("auto", "Auto"), ("super", "Super")];
+
+pub(super) fn capture(app: &A, rq: &Rq) -> Res {
+    let body = rq.body()?;
+    let src = match (&rq.from, body.get("from").map(st).unwrap_or("")) {
+        (Peer::Phone(_), _) => "phone",
+        (_, "shortcut") => "shortcut",
+        _ => "hub",
+    };
+    Ok(Reply::Json(once::run(&app.store, &body, || receive(app, &body, src))?))
+}
+
+fn receive(app: &A, d: &Map<String, Value>, src: &str) -> Result<Value, Bad> {
+    let d = &Value::Object(d.clone());
+    let has_files = d["files"].as_array().is_some_and(|f| !f.is_empty());
+    let mut text = st(&d["text"]).trim().to_string();
+    if text.is_empty() && has_files {
+        text = ONLY_FILES.into();
+    }
+    if text.is_empty() {
+        return bad(400, "보낼 글(text)이 비어 있어요.");
+    }
+    if text.chars().count() > MOST {
+        return bad(413, "글이 너무 길어요. 파일로 붙여 주세요.");
+    }
+    let perm = perm(&d["perm"])?;
+    let to = agent(&app.store, d, &mut text);
+    let (att, files) = attach::save(&d["files"])?;
+    if let Some(to) = to {
+        return match app.store.msg_reply(&to, &format!("{text}{att}"), None, Value::Null) {
+            Some(id) => Ok(json!({"parts": [], "msg": {"id": id, "agent": to}})),
+            None => bad(404, "그런 에이전트는 없어요."),
+        };
+    }
+    let here = here(&app.store, d, &mut text, perm);
+    let mode = if ["ask", "task"].contains(&st(&d["mode"])) { st(&d["mode"]) } else { "auto" };
+    let want = Some(st(&d["engine"])).filter(|e| !e.is_empty() && engines::get(e.split(':').next().unwrap_or("")).is_some()).map(String::from);
+    let line = Line { text, src: src.into(), mode: mode.into(), want, att, here: here.clone() };
+    let mut out = super::take(app, line)?;
+    if files > 0 {
+        out["files"] = json!(files);
+    }
+    if let Some((level, label)) = perm {
+        out["perm"] = json!({"level": level, "label": label});
+    }
+    sent_from(&app.store, &here, &out);
+    app.store.changed();
+    Ok(out)
+}
+
+/// 이 말에만 쓸 권한. 고르지 않았으면 None.
+fn perm(v: &Value) -> Result<Option<(&'static str, &'static str)>, Bad> {
+    match st(v) {
+        "" | "base" if v.is_null() || v.is_string() => Ok(None),
+        p => PERMS.iter().find(|(k, _)| p.eq_ignore_ascii_case(k)).copied().map(Some).ok_or(Bad::new(400, "권한 방식을 다시 골라 주세요.")),
+    }
+}
+
+/// 에이전트에게 하는 말: {"to": "이름"} 또는 글 맨 앞의 "@이름 ".
+fn agent(s: &Store, d: &Value, text: &mut String) -> Option<String> {
+    static AT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)^@(\S{1,40})\s+(.+)$").unwrap());
+    if let Some(to) = d["to"].as_str().filter(|t| !t.is_empty()) {
+        return Some(to.into());
+    }
+    let c = AT.captures(text)?;
+    let hit = s.agent_list().into_iter().find(|a| a["id"] == c[1] || a["label"] == c[1])?;
+    let rest = c[2].trim().to_string();
+    *text = rest;
+    Some(st(&hit["id"]).into())
+}
+
+/// 어디서 보냈나: 스레드, 놓고 이야기하는 결과, 프로젝트.
+fn here(s: &Store, d: &Value, text: &mut String, perm: Option<(&str, &str)>) -> Value {
+    let num = |v: &Value| v.as_i64().or_else(|| v.as_str()?.trim().parse().ok());
+    let mut here = json!({});
+    let about = num(&d["about"]);
+    if let Some(j) = about {
+        here["job"] = json!(j);
+    }
+    let inline = about.filter(|_| truthy(&d["inline"])).and_then(|j| threads::of(s, "job", j));
+    let given = num(&d["thread"]).filter(|t| s.one("SELECT id FROM threads WHERE id=?", [t]).is_some());
+    if let Some(t) = given.or(inline) {
+        here["thread"] = json!(t);
+    }
+    let room = one_line(st(&d["room"]));
+    if !room.is_empty() {
+        here["room"] = json!(head(&room, 40));
+        if here["thread"].is_null() && rules::strip_tag(text).1.is_empty() {
+            text.push_str(&format!("\n(프로젝트: {})", head(&room, 40)));
+        }
+    }
+    let tag = rules::tag_name(rules::strip_tag(text).1);
+    if !tag.is_empty() {
+        here["project"] = json!(tag);
+    }
+    if let Some((level, _)) = perm {
+        here["perm"] = json!(level);
+    }
+    here
+}
+
+/// 스레드나 프로젝트 안에서 보낸 말을 적어 둔다(첫 화면의 대화 목록과 가른다).
+fn sent_from(s: &Store, here: &Value, out: &Value) {
+    let via = match (here["thread"].is_null(), here["room"].is_null()) {
+        (false, _) => "line",
+        (true, false) => "room",
+        _ => return,
+    };
+    let jobs: Vec<&Value> = out["parts"].as_array().into_iter().flatten().map(|p| &p["id"]).collect();
+    let talk: Vec<&Value> = Some(&out["talk"]["id"]).filter(|v| !v.is_null()).into_iter().collect();
+    if jobs.is_empty() && talk.is_empty() {
+        return;
+    }
+    let mut row = json!({"via": via, "jobs": jobs, "talk": talk, "at": now() as i64});
+    if via == "room" {
+        row["p"] = here["room"].clone();
+    }
+    let _one = s.lock();
+    let mut all = s.get("room_sent").as_array().cloned().unwrap_or_default();
+    all.push(row);
+    let from = all.len().saturating_sub(600);
+    s.set("room_sent", json!(all[from..]));
+}

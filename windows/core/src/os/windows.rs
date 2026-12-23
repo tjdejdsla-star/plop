@@ -6,12 +6,14 @@ use std::path::Path;
 use windows_sys::core::PCWSTR;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::NetworkManagement::IpHelper::*;
-use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetVolumePathNameW};
+use windows_sys::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetVolumePathNameW};
 use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
 use windows_sys::Win32::System::Power::*;
+use windows_sys::Win32::System::Registry::*;
 use windows_sys::Win32::System::SystemInformation::*;
 use windows_sys::Win32::System::Threading::*;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows_sys::Win32::UI::Shell::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
@@ -210,6 +212,27 @@ pub fn trash(path: &Path) -> Result<(), String> {
 }
 
 /// 윈도우 화면의 말. 날짜와 돈의 나라(GetUserDefaultLocaleName)는 화면의 말과 다를 수 있어 쓰지 않는다.
+pub fn idle() -> Option<f64> {
+    let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    // SAFETY: 크기를 적어 둔 구조체 하나를 채우게 한다
+    let known = unsafe { GetLastInputInfo(&mut last) } != 0;
+    // SAFETY: 넘기는 것이 없다. 두 값 모두 켜진 뒤 49일마다 0 으로 돌아가서 감아 뺀다
+    let ticks = unsafe { GetTickCount() };
+    known.then(|| f64::from(ticks.wrapping_sub(last.dwTime)) / 1000.0)
+}
+
+pub fn cp949(raw: &[u8]) -> Option<String> {
+    use windows_sys::Win32::Globalization::{MultiByteToWideChar, MB_ERR_INVALID_CHARS};
+    let len = i32::try_from(raw.len()).ok().filter(|n| *n > 0)?;
+    let turn = |to: &mut [u16]| {
+        let room = if to.is_empty() { std::ptr::null_mut() } else { to.as_mut_ptr() };
+        // SAFETY: 읽을 글과 마련한 자리의 길이를 그대로 준다. 자리가 비면 필요한 길이만 알려 준다
+        unsafe { MultiByteToWideChar(949, MB_ERR_INVALID_CHARS, raw.as_ptr(), len, room, to.len() as i32) }
+    };
+    let mut buf = vec![0u16; turn(&mut []).max(0) as usize];
+    (!buf.is_empty() && turn(&mut buf) > 0).then(|| String::from_utf16_lossy(&buf))
+}
+
 pub fn language() -> Option<String> {
     use windows_sys::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
     let mut buf = [0u16; 256];
@@ -217,6 +240,36 @@ pub fn language() -> Option<String> {
     // SAFETY: 마련한 자리와 크기를 준다. "ko-KR\0en-US\0\0" 모양으로 온다
     let ok = unsafe { GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut many, buf.as_mut_ptr(), &mut size) } != 0;
     (ok && many > 0).then(|| String::from_utf16_lossy(&buf[..2]).to_lowercase())
+}
+
+/// 판 번호는 레지스트리에서 읽는다: GetVersionEx 는 설명서(manifest)가 없는 프로그램에 옛 번호를 준다.
+pub fn version() -> String {
+    let (key, name) = (wide(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"), wide("CurrentBuildNumber"));
+    let mut buf = [0u16; 16];
+    let mut len = size_of_val(&buf) as u32;
+    // SAFETY: 이름은 0 으로 끝나고, 마련한 자리와 그 크기를 준다
+    let got = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr().cast(), &mut len) };
+    let build = String::from_utf16_lossy(&buf[..(len as usize / 2).saturating_sub(1).min(buf.len())]);
+    match (got, build.parse::<u32>()) {
+        (0, Ok(n)) => format!("Windows {} ({n})", if n >= 22000 { 11 } else { 10 }),
+        _ => "Windows".into(),
+    }
+}
+
+pub fn disk(path: &Path) -> Option<(u64, u64)> {
+    let path = wide(path);
+    let (mut free, mut all) = (0u64, 0u64);
+    // SAFETY: 이름은 0 으로 끝나고, 두 수에만 적는다
+    (unsafe { GetDiskFreeSpaceExW(path.as_ptr(), &mut free, &mut all, std::ptr::null_mut()) } != 0).then_some((free, all))
+}
+
+pub fn idle() -> Option<f64> {
+    let mut last = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    // SAFETY: 크기를 적어 둔 구조체 하나를 채우게 한다.
+    let known = unsafe { GetLastInputInfo(&mut last) } != 0;
+    // SAFETY: 넘기는 것이 없다. 두 값 모두 켜진 뒤 49일마다 0 으로 돌아가서 감아 뺀다.
+    let ticks = unsafe { GetTickCount() };
+    known.then(|| f64::from(ticks.wrapping_sub(last.dwTime)) / 1000.0)
 }
 
 #[cfg(test)]

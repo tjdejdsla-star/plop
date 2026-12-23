@@ -1,7 +1,30 @@
 //! 일이 낸 글을 사람이 읽을 결과로: 요약, 결과 파일, 보고 한 장, 다음에 누를 단추(server/readable.py, outgate.py, nextact.py).
+//!   lines   끝맺는 줄(요약:, 파일: …) 읽기        plain   마크다운 기호와 파일 위치 걷기
+//!   words   보고에 쓰면 안 되는 말 가려내기        gate    보고 거르기와 다듬기
+//!   blocks  글을 덩이로                          next    다음에 누를 단추
+//!   files   결과 파일 찾기와 내주기              page    글을 한 장짜리 페이지로
+//!   thumbs  작은 미리 보기                       shots   고친 앱의 전후 화면
+//!   show    결과에서 보일 것 고르기              done    끝난 일을 화면에 보일 모양으로
+//!   serve   결과를 보여 주는 주소
+pub mod blocks;
+pub mod done;
+pub mod files;
+pub mod gate;
+pub mod lines;
+pub mod next;
+pub mod page;
+pub mod plain;
+mod serve;
+pub mod shots;
+pub mod show;
+pub mod thumbs;
+pub mod words;
+
+use crate::pieces::Piece;
 use crate::store::{Finish, Row};
 use crate::util::*;
-use serde_json::Value;
+use serde_json::{json, Value};
+use words::Level;
 
 /// AI 가 낸 마지막 글에서 뽑은 것.
 #[derive(Clone, Debug, Default)]
@@ -9,20 +32,95 @@ pub struct Digest {
     pub fin: Finish,
     /// jobs.report 에 적을 보고(head, changes, evidence, missed …)
     pub report: Value,
-    /// 내가 확인할 것
+    /// 사람만 할 수 있는 일("제목 | 어떻게 | 언제"). 보고의 '더 알아둘 것'에도 이미 들어 있다
     pub mine: Vec<String>,
     /// 다음에 누를 단추
     pub next: Vec<Value>,
+    /// 결과 파일이라고 적었지만 찾지 못한 자리(과정 기록에 남길 말)
+    pub lost: Option<String>,
+    /// 사용자가 적어 달라고 한 일정(무엇, 덧붙임, 때)
+    pub plans: Vec<[String; 3]>,
+    /// 고르기 물음 {q, options[{label, does}], rec, why, hold}
+    pub choices: Vec<Value>,
 }
 
 /// 마지막 글을 읽는다. AI 를 부르지 않는다.
 pub fn digest(job: &Row, text: &str) -> Digest {
-    let _ = job;
-    let summary = text.lines().rev().find_map(|l| l.trim().strip_prefix("요약:").map(|s| s.trim().to_string())).unwrap_or_else(|| cut(&one_line(text), 300));
-    Digest { fin: Finish { summary: Some(summary), path: None, text: Some(text.into()) }, ..Default::default() }
+    let plans = lines::all(text, r"일정\s*적기").iter().take(10).map(|s| lines::columns::<3>(s)).filter(|c| !c[0].is_empty()).collect();
+    let choices = lines::all(text, "고르기").iter().take(2).filter_map(|s| choice(&parse(s))).collect();
+    if job.s("kind") == "quick" {
+        return Digest { fin: quick(text), plans, choices, ..Default::default() };
+    }
+    let level = Level::now();
+    let r = gate::gate(text, &summary_of(text), level);
+    let wrote = lines::raw(text, "파일").pop().map(|s| files::unwrap(&s)).filter(|s| !s.is_empty() && s != "없음");
+    let found = wrote.as_deref().and_then(files::find).map(|p| files::relative(&p));
+    let lost = wrote.filter(|_| found.is_none());
+    // 이어 하면서 파일 줄을 빠뜨려도 앞서 만든 결과 파일을 잃지 않는다
+    let kept = || job.os("path").filter(|p| (job.b("parent") || job.b("session_id")) && files::find(p).is_some()).map(String::from);
+    let path = found.or_else(kept);
+    let report = r.value(level);
+    let kind = path.as_deref().and_then(files::look).map(|f| f.kind);
+    let next = next::Done { id: job.i("id"), title: job.s("title"), summary: &r.head, file: kind, report: &report, text, ..Default::default() }.buttons();
+    Digest {
+        fin: Finish { summary: Some(head(&r.head, 300)), path, text: Some(tail(text, 20000)) },
+        report,
+        mine: r.mine.iter().map(|m| m.join(" | ").trim_end_matches([' ', '|']).to_string()).collect(),
+        next,
+        lost,
+        plans,
+        choices,
+    }
+}
+
+/// 요약 줄. 없으면 사람에게 한 말의 마지막 줄.
+fn summary_of(text: &str) -> String {
+    if let Some(s) = lines::last(text, "요약") {
+        return s;
+    }
+    let said = lines::last_words(text);
+    let line = |s: &str| s.lines().map(str::trim).rfind(|l| l.chars().any(char::is_alphanumeric) && !l.starts_with(['[', '|', '`'])).map(String::from);
+    line(&said).or_else(|| line(text)).unwrap_or_else(|| "끝났어요.".into())
+}
+
+/// 가벼운 부탁은 파일도 보고도 없이 답만 남긴다.
+fn quick(text: &str) -> Finish {
+    let said = lines::last_words(text);
+    let answer = if said.is_empty() { lines::last(text, "요약").unwrap_or_else(|| "했어요.".into()) } else { said };
+    Finish { summary: Some(head(&one_line(&answer), 300)), path: None, text: Some(tail(&answer, 20000)) }
+}
+
+fn tail(s: &str, n: usize) -> String {
+    s.chars().skip(s.chars().count().saturating_sub(n)).collect()
+}
+
+/// 고르기 줄을 다듬는다. 서로 다른 보기가 둘이 안 되면 물음이 아니다.
+pub fn choice(v: &Value) -> Option<Value> {
+    let plain = |v: &Value, n: usize| head(&one_line(&plain::inline(st(v), true)), n).trim_end().to_string();
+    let q = plain(&v["q"], 80);
+    let mut options: Vec<Value> = vec![];
+    for o in v["options"].as_array()? {
+        let label = plain(if o.is_string() { o } else { &o["label"] }, 40);
+        let does = plain(if o["does"].is_string() { &o["does"] } else { &o["description"] }, 120);
+        if !label.is_empty() && options.len() < 4 && !options.iter().any(|x| x["label"] == label) {
+            options.push(json!({"label": label, "does": does}));
+        }
+    }
+    if q.is_empty() || options.len() < 2 {
+        return None;
+    }
+    let q = if q.ends_with(['?', '？']) { q } else { format!("{}?", q.trim_end_matches('.')) };
+    let rec = Some(int(&v["rec"])).filter(|r| (0..options.len() as i64).contains(r)).unwrap_or(0);
+    let why = plain(&v["why"], 120);
+    Some(json!({"q": q, "options": options, "rec": rec, "why": if why.is_empty() { Value::Null } else { json!(why) }, "hold": truthy(&v["hold"])}))
 }
 
 /// 지시문에 넣을 보고 수준 안내(설정 > 보고: easy, mid, pro).
 pub fn report_rule() -> String {
-    String::new()
+    format!("끝맺는 요약·바뀐 것·근거·못 한 것은 이렇게 쓴다(결과 파일은 예전처럼 자세히 써도 된다):\n{}\n{}", Level::now().rule(), gate::JUDGE_RULE)
 }
+
+pub const PIECE: Piece = Piece { name: "result", routes: serve::routes, state: done::state, ..Piece::NONE };
+
+#[cfg(test)]
+mod tests;

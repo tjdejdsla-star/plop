@@ -1,0 +1,228 @@
+//! 받은 말을 가른다(server/worker.py capture, _capture_rules). 쓸 AI 가 있으면 대화 AI 가 앞 대화까지 읽고 정하고, 없으면 낱말 규칙이 가른다.
+use super::{about, hand, plan, reply, route_line, tasks, Line, Turn};
+use crate::engines::{self, Auth, Role};
+use crate::prelude::*;
+use crate::rules::{self, Kind};
+use regex::Regex;
+use std::sync::LazyLock;
+
+/// 밖에서 온 자료와 때가 되어 온 말은 이미 맡기기로 정해진 글이다. AI 에게 다시 묻지 않는다.
+const SETTLED: [&str; 2] = ["signal", "schedule"];
+const MOST: usize = 8;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Mode {
+    Auto,
+    Ask,
+    Task,
+}
+
+/// 가르는 데 쓰는 것.
+struct Said<'a> {
+    app: &'a A,
+    line: &'a Line,
+    text: &'a str,
+    /// "(프로젝트: …)" 를 뗀 글과 그 표시
+    bare: &'a str,
+    tag: &'a str,
+    want: Option<String>,
+}
+
+pub(super) fn take(app: &A, line: Line) -> Result<Value, Bad> {
+    let text = line.text.trim();
+    if text.is_empty() {
+        return bad(400, "보낼 글(text)이 비어 있어요.");
+    }
+    let (bare, tag) = rules::strip_tag(text);
+    let want = line.want.clone().or_else(|| named(bare));
+    let front = front(app, &line.src, want.as_deref());
+    let said = Said { app, line: &line, text, bare, tag, want };
+    let mut mode = match line.mode.as_str() {
+        "ask" => Mode::Ask,
+        "task" => Mode::Task,
+        _ => Mode::Auto,
+    };
+    let asked = mode;
+    let mut by = "rule";
+    if mode == Mode::Auto {
+        // 예전에 사람이 옮긴 말이면 처음부터 그쪽으로
+        if let Some(to) = route_line::fixed(&app.store, bare, front) {
+            (mode, by) = (to, "you");
+        }
+    }
+    let room = !line.here["room"].is_null() && line.here["thread"].is_null();
+    if let Some(job) = (mode == Mode::Task).then(|| about::target(&app.store, &line.here)).flatten() {
+        if let Some(part) = about::follow(app, &job, bare, &format!("{text}{}", line.att), &line.src) {
+            let mut out = json!({"parts": [part], "about": {"job": job.i("id"), "title": job.s("title")}});
+            route_line::label(app, &line, &mut out, asked == Mode::Auto, by, false);
+            return Ok(out);
+        }
+    }
+    let mut got = if (front && mode != Mode::Task) || (room && asked == Mode::Auto) {
+        let open = mode == Mode::Auto;
+        Got { out: json!({"parts": [], "talk": said.to_talk(text, mode == Mode::Ask, open)}), open, entry: None }
+    } else {
+        said.by_rules(mode, front)
+    };
+    route_line::label(app, &line, &mut got.out, asked == Mode::Auto, by, got.open);
+    if let Some(e) = got.entry {
+        plan::queue(app, e, line.here.clone());
+    }
+    Ok(got.out)
+}
+
+/// 가른 결과.
+struct Got {
+    out: Value,
+    /// 어디로 갈지 대화 AI 가 아직 정하고 있다
+    open: bool,
+    /// 나눌 글
+    entry: Option<i64>,
+}
+
+/// 말을 AI 가 읽고 가를 수 있나. 몇 분씩 걸리는 내 컴퓨터의 AI 뿐이면 규칙이 가른다.
+pub(super) fn front(app: &A, src: &str, want: Option<&str>) -> bool {
+    !SETTLED.contains(&src) && conf::get()["talk_front"] != json!(false) && engines::chain(app, Role::Talk, want).iter().any(|(e, _)| e.auth() != Auth::Local)
+}
+
+/// "제미나이로 조사해 줘"처럼 글에서 AI 를 짚었으면 그 이름. 지금 쓸 수 있을 때만.
+fn named(text: &str) -> Option<String> {
+    static HOW: &str = r"\s*(?:로|으로|한테|에게|보고)\S*?(?:\s+\S+?){0,4}?\s*(?:해|시켜|맡겨|물어|부탁|처리|답|돌려|써|만들|찾|조사|정리)";
+    static WHO: LazyLock<Vec<(&str, Regex)>> = LazyLock::new(|| {
+        [("claude", "클로드|claude"), ("gemini", "제미나이|재미나이|gemini"), ("codex", "코덱스|codex"), ("local", "로컬|local|내 컴퓨터")]
+            .iter()
+            .map(|(name, words)| (*name, Regex::new(&format!("(?i)(?:{words}){HOW}")).unwrap()))
+            .collect()
+    });
+    let hit = WHO.iter().find(|(_, re)| re.is_match(text))?.0;
+    engines::get(hit).filter(|e| e.available()).map(|_| hit.into())
+}
+
+impl Said<'_> {
+    /// 말을 대화 기록에 적고, 답할 자리를 만들어 대화 AI 의 차례에 세운다.
+    fn to_talk(&self, text: &str, forced: bool, open: bool) -> Value {
+        let s = &self.app.store;
+        let whole = format!("{text}{}", self.line.att);
+        let me = s.add_talk("me", &whole, true, json!({}));
+        let reply = s.add_talk("hub", "", false, json!({"reply_to": me}));
+        if let Some(t) = self.line.here["thread"].as_i64() {
+            crate::threads::attach(s, "talk", me, t);
+            crate::threads::attach(s, "talk", reply, t);
+        }
+        s.changed();
+        if open {
+            route_line::open(self.app, reply); // 답이 먼저 와도 알릴 수 있게 차례에 세우기 전에
+        }
+        let turn = Turn { me, reply, text: whole, src: self.line.src.clone(), forced, want: self.want.clone(), here: self.line.here.clone() };
+        reply::ask(self.app, turn);
+        json!({"id": me, "reply_id": reply})
+    }
+
+    /// 낱말 규칙으로 가른다. 곧 나누는 AI 가 읽을 글(front)은 미리 쪼개지 않는다.
+    fn by_rules(&self, mode: Mode, front: bool) -> Got {
+        let whole = self.line.src == "signal" || (front && mode == Mode::Task);
+        let mut pieces = if whole { vec![self.bare.to_string()] } else { rules::split(self.bare) };
+        pieces.truncate(MOST);
+        let mut mode = mode;
+        let mut mine: Vec<String> = vec![];
+        if mode == Mode::Auto {
+            mine = pieces.iter().filter(|p| rules::is_mine(p)).cloned().collect();
+        }
+        if !mine.is_empty() && !self.line.att.is_empty() {
+            // 첨부에 적힌 것을 적어 달라는 말은 첨부를 읽을 AI 의 일이다
+            (pieces, mine, mode) = (vec![self.bare.to_string()], vec![], Mode::Task);
+        }
+        let ends = [pieces.first(), pieces.last()];
+        if mine.len() < pieces.len() && ends.iter().flatten().any(|p| mine.contains(p) && matches!(rules::todo(p), rules::Todo::Mine(_))) {
+            mine = pieces.clone(); // "할 일: 우유 사기, 서류 제출"은 늘어놓은 것 모두 사람 몫
+        }
+        pieces.retain(|p| !mine.contains(p));
+        let notes: Vec<String> = if mode == Mode::Auto { pieces.iter().filter(|p| rules::is_feedback(p)).cloned().collect() } else { vec![] };
+        pieces.retain(|p| !notes.contains(p));
+        let (tasks, asks) = sorted(self.bare, pieces, mode);
+        self.deliver(mode, mine, notes, tasks, asks)
+    }
+
+    fn deliver(&self, mode: Mode, mine: Vec<String>, notes: Vec<String>, tasks: Vec<String>, asks: Vec<String>) -> Got {
+        let (s, att) = (&self.app.store, &self.line.att);
+        let tag = if self.tag.is_empty() { String::new() } else { format!("\n{}", self.tag) };
+        let (mut out, mut entry) = (json!({"parts": []}), None);
+        if !tasks.is_empty() {
+            let alone = mine.is_empty() && notes.is_empty() && asks.is_empty();
+            let text = if alone { self.text.to_string() } else { format!("{}{tag}", tasks.join("\n")) };
+            let from = tasks::From { text: format!("{text}{att}"), src: &self.line.src, want: self.want.as_deref(), here: &self.line.here, handed: false };
+            let new = tasks::add(self.app, &from, &tasks);
+            (out["parts"], entry) = (json!(new.parts), Some(new.entry));
+        }
+        let mut told = vec![];
+        for p in &mine {
+            told.push(hand::keep(self.app, p, None));
+        }
+        if !notes.is_empty() {
+            let items: Vec<Value> = notes
+                .iter()
+                .enumerate()
+                .map(|(i, p)| {
+                    let mut text = rules::feedback_text(p).to_string();
+                    if tasks.is_empty() && asks.is_empty() && i + 1 == notes.len() {
+                        text.push_str(att); // 의견에만 붙은 첨부(화면 사진 등)는 의견에 함께 적는다
+                    }
+                    json!({"id": s.add_feedback(&text, &self.line.src), "text": text})
+                })
+                .collect();
+            out["feedback"] = json!(items);
+            told.push(hand::FEEDBACK.into());
+        }
+        if !told.is_empty() {
+            let me = s.add_talk("me", &[mine, notes].concat().join("\n"), true, json!({}));
+            out["talk"] = json!({"id": me, "reply_id": s.add_talk("hub", &told.join("\n"), true, json!({"reply_to": me}))});
+        }
+        if asks.is_empty() {
+            return Got { out, open: false, entry };
+        }
+        let open = mode == Mode::Auto && asks.iter().all(|p| rules::kind(p) == Kind::Unsure);
+        out["talk"] = self.to_talk(&format!("{}{tag}", asks.join("\n")), mode == Mode::Ask, open);
+        Got { out, open, entry }
+    }
+}
+
+/// (일, 물음). 일이 하나라도 있으면 애매한 조각도 일로 보고, 하나도 없으면 한 덩어리 물음으로 본다.
+fn sorted(whole: &str, pieces: Vec<String>, mode: Mode) -> (Vec<String>, Vec<String>) {
+    let mut kinds: Vec<Kind> = match mode {
+        Mode::Ask => vec![Kind::Ask; pieces.len()],
+        Mode::Task => vec![Kind::Task; pieces.len()],
+        Mode::Auto => pieces.iter().map(|p| rules::kind(p)).collect(),
+    };
+    let any = |kinds: &[Kind], k: Kind| kinds.contains(&k);
+    if any(&kinds, Kind::Task) || (pieces.len() > 1 && !any(&kinds, Kind::Ask)) {
+        for (k, p) in kinds.iter_mut().zip(&pieces) {
+            // 시키는 말과 한 글에 온 "…도 같이 알려 줘"는 그 일의 보고 부탁이다
+            if *k == Kind::Unsure || (mode == Mode::Auto && rules::report_ask(p)) {
+                *k = Kind::Task;
+            }
+        }
+    }
+    if pieces.len() > 1 && !any(&kinds, Kind::Task) {
+        return (vec![], vec![whole.to_string()]);
+    }
+    let of = |task: bool| pieces.iter().zip(&kinds).filter(|(_, k)| (**k == Kind::Task) == task).map(|(p, _)| p.clone()).collect();
+    (of(true), of(false))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn list(l: &[&str]) -> Vec<String> {
+        l.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn unsure_pieces_follow_the_rest() {
+        let t = |p: &[&str], m| sorted("온 글", list(p), m);
+        assert_eq!(t(&["표지 만들어 줘", "오늘 날씨 어때?"], Mode::Auto), (list(&["표지 만들어 줘"]), list(&["오늘 날씨 어때?"])));
+        assert_eq!(t(&["오늘 날씨 어때?", "내일은 어때?"], Mode::Auto), (vec![], list(&["온 글"])));
+        assert_eq!(t(&["오늘 날씨 어때?"], Mode::Task), (list(&["오늘 날씨 어때?"]), vec![]));
+        assert_eq!(t(&["표지 만들어 줘"], Mode::Ask), (vec![], list(&["표지 만들어 줘"])));
+    }
+}

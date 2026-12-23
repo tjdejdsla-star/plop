@@ -1,8 +1,11 @@
 //! 화면·지시문·사전·분배표를 실행 파일에 담는다. 원본은 server/ 한 벌뿐이고 여기서는 고치지 않고 옮겨 담기만 한다.
 //!
 //! - web/page.html 의 `/* piece 이름 */` 자리에 조각을 넣어 화면 한 장을 만든다(server/page.py 와 같은 일).
-//! - 보이는 글의 Mac 을 PC 로 바꾼다(build/words.rs).
+//! - 보이는 글의 Mac 을 PC 로 바꾼다(build/words.rs). 윈도우에만 있는 글의 영어는 build/en.json 에 적는다.
+//! - 윈도우에 없는 것(Mac 권한)은 화면에서 뺀다(build/fit.rs).
 //! - 글은 gzip 으로 줄여 담는다. 브라우저에는 줄인 그대로 보내므로 서버가 다시 줄이지 않는다.
+#[path = "build/fit.rs"]
+mod fit;
 #[path = "build/words.rs"]
 mod words;
 
@@ -66,6 +69,21 @@ fn read(p: &Path) -> String {
     fs::read_to_string(p).unwrap_or_else(|e| panic!("{}: {e}", p.display())).replace("\r\n", "\n")
 }
 
+fn parse(p: &Path) -> serde_json::Value {
+    serde_json::from_str(&read(p)).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+}
+
+/// Mac 판 사전에 윈도우에만 있는 글(more)을 더한다.
+fn dictionary(shared: &Path, more: &Path) -> serde_json::Value {
+    let mut all = words::json(parse(shared));
+    if more.is_file() {
+        let more = parse(more);
+        let into = all["strings"].as_object_mut().expect("사전에 strings 가 없어요");
+        into.extend(more.as_object().cloned().unwrap_or_default());
+    }
+    all
+}
+
 /// 조각 하나의 글. 이은 조각이면 차례로 붙인다.
 fn piece(web: &Path, name: &str) -> String {
     match JOINED.iter().find(|(n, _)| *n == name) {
@@ -122,27 +140,28 @@ fn main() {
     }
     let mut out = Out { dir: PathBuf::from(env::var_os("OUT_DIR").unwrap()), table: String::new(), n: 0 };
 
-    out.put("index.html", words::screen(&page(&web)).as_bytes(), true);
-    for name in ["direct.html", "direct_panel.js", "keys.html", "link.html", "pair.html"] {
-        out.put(name, words::screen(&read(&web.join(name))).as_bytes(), true);
+    out.put("index.html", words::screen(&fit::page(page(&web))).as_bytes(), true);
+    for name in ["direct.html", "direct_panel.js", "keys.html", "link.html", "pair.html", "i18n.js"] {
+        out.put(name, words::screen(&fit::other(name, read(&web.join(name)))).as_bytes(), true);
     }
     for p in files(&web.join("welcome")) {
-        out.put(&format!("welcome/{}", name_of(&p)), words::screen(&read(&p)).as_bytes(), true);
+        out.put(&format!("welcome/{}", name_of(&p)), words::screen(&fit::welcome(&name_of(&p), read(&p))).as_bytes(), true);
     }
-    // 이미 줄어 있는 것은 그대로 담는다
+    out.put("welcome/live.js", read(&web.join("desktop/live.js")).as_bytes(), true); // 물방울은 첫 화면과 한 벌
+                                                                                     // 이미 줄어 있는 것은 그대로 담는다
     for d in ["fonts", "sounds"] {
         for p in files(&web.join(d)) {
             out.put(&format!("{d}/{}", name_of(&p)), &fs::read(&p).unwrap(), d == "sounds");
         }
     }
     for p in files(&server.join("prompts")) {
-        out.put(&format!("prompts/{}", name_of(&p)), words::text(&read(&p)).as_bytes(), true);
+        out.put(&format!("prompts/{}", name_of(&p)), words::prompt(&read(&p)).as_bytes(), true);
     }
-    out.put("cards.json", read(&server.join("cards.json")).as_bytes(), true);
+    out.put("cards.json", words::json(parse(&server.join("cards.json"))).to_string().as_bytes(), true);
     for p in files(&server.join("locales")) {
         let name = name_of(&p);
         if !name.starts_with('_') {
-            out.put(&format!("locales/{name}"), words::dictionary(&read(&p)).as_bytes(), true);
+            out.put(&format!("locales/{name}"), dictionary(&p, &here.join("build").join(&name)).to_string().as_bytes(), true);
         }
     }
     fs::write(out.dir.join("assets.rs"), format!("pub static ASSETS: &[Asset] = &[\n{}];\n", out.table)).unwrap();
