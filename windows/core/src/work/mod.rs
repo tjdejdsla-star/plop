@@ -47,6 +47,8 @@ mod pr_tests;
 mod prompt;
 mod queue;
 mod quick;
+#[cfg(test)]
+mod race_tests;
 mod ram;
 mod remarks;
 pub mod rest;

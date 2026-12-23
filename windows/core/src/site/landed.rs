@@ -25,6 +25,8 @@ fn why(code: &str) -> Row {
         "review" => ("원본에 아직 안 합쳤어요", "검토에서 안 된 것이 있어요.", &["more", "drop", "force"]),
         "start" => ("원본에 넣을까요?", "예전 판에서 시작한 일이라 저절로 넣지 않았어요.", &["put", "drop"]),
         "kept" => ("원본에 넣을까요?", "버렸다가 되살린 것이에요.", &["put", "drop"]),
+        "race" => ("원본에 아직 안 넣었어요", "여러 AI 로 견주는 안이라 고른 것만 넣어요.", &["put", "drop"]),
+        "alone" => ("원본에 넣을까요?", "견줄 다른 AI 는 끝내지 못했어요.", &["put", "drop"]),
         "loose" => (NOT_YET, "원본 폴더가 어느 가지에도 있지 않아요.", &["put", "drop"]),
         "nobase" => (NOT_YET, "합칠 가지가 없어졌어요.", &["put", "drop"]),
         "moved" => (NOT_YET, "원본 폴더가 다른 가지로 바뀌어 있어요.", &["again", "drop"]),
@@ -153,7 +155,7 @@ pub fn row(job: i64, seen: &Value, running: bool) -> Option<Value> {
 pub fn need(job: i64, seen: &Value, closed: &Closed) -> Option<Value> {
     let (at, code, own) = (num(&seen["at"]), st(&seen["code"]), format!("site:{job}"));
     let old = now() - at;
-    if !["held", "run"].contains(&st(&seen["state"])) || old > KEEP || code == "busy" && old < BUSY_WAIT || closed.has(&own, at) {
+    if !["held", "run"].contains(&st(&seen["state"])) || old > KEEP || code == "race" || code == "busy" && old < BUSY_WAIT || closed.has(&own, at) {
         return None;
     }
     let (title, _, acts) = why(code);
