@@ -113,7 +113,7 @@ struct MemoMenu {
     let rename: () -> Void
     /// 옆에 판을 하나 더 띄워야 하는 것(알릴 때, 프로젝트).
     let ask: (Hand.Deed) -> Void
-    /// 보관하거나 지운 뒤에 갈 데(메모 화면에서 했을 때).
+    /// 보관한 뒤에 갈 데(메모 화면에서 했을 때). 지운 것은 그 화면이 스스로 알아챈다.
     var gone: () -> Void = {}
 
     var groups: [[MenuItem]] {
@@ -149,10 +149,7 @@ struct MemoMenu {
                     plop.fold(memos: [memo.id])
                     gone()
                 },
-            MenuItem(say("지우기"), .trash) {
-                plop.delete(memos: [memo.id])
-                gone()
-            },
+            MenuItem(say("지우기"), .trash) { plop.delete(memos: [memo.id]) },
         ]
     }
 }
