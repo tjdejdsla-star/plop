@@ -1,0 +1,84 @@
+//! 다른 AI 의 검토: 무엇을 보고 어떻게 판정하는지(server/worker.py 의 _review_prompt·_verdict).
+use super::{handoff, missions, prompt};
+use crate::app::A;
+use crate::engines;
+use crate::store::{att_block, Row};
+use regex::Regex;
+use std::sync::LazyLock;
+
+/// 검토를 맡은 AI 에게 줄 글.
+pub fn prompt(app: &A, j: &Row, before: Option<&str>) -> String {
+    let p = app.store.job(j.i("parent")).unwrap_or_else(|| j.clone());
+    let kids: Vec<Row> = app.store.children(p.i("id")).into_iter().filter(|k| k.s("kind") != "review" && k.s("status") == "done").collect();
+    let last = kids.last().cloned().unwrap_or_default();
+    let who = engines::get(last.s("engine")).map(|e| e.label()).unwrap_or_else(|| "다른 AI".into());
+    let entry = p.oi("entry_id").and_then(|e| app.store.entry(e));
+    let source = prompt::source(p.s("raw"), entry.as_ref());
+    let details = p.os("body").unwrap_or(&source);
+    let mut out = format!(
+        "[검토 맡은 일] {}\n다른 AI({who})가 아래 부탁을 처리했다. 그 결과를 검토한다.\n\n[사용자가 쓴 원문]\n{source}\n\n[자세한 지시]\n{details}",
+        p.s("title")
+    );
+    if kids.len() > 1 {
+        out += "\n\n[이 일은 미션으로 나눠 처리했다]\n";
+        out += &kids.iter().map(missions::result_line).collect::<Vec<_>>().join("\n");
+    }
+    out += &format!("\n\n[검토할 결과]\n요약: {}\n파일: {}", last.s("summary"), last.os("path").unwrap_or("없음"));
+    if last.b("path") {
+        out += "\n(결과 파일을 직접 읽고 본다.)";
+    } else if let Some(t) = last.os("result_text") {
+        let skip = t.chars().count().saturating_sub(4000);
+        out += &format!("\n\n[결과 글의 끝부분]\n{}", t.chars().skip(skip).collect::<String>());
+    }
+    if let Some(att) = entry.as_ref().and_then(|e| att_block(e.s("text"))) {
+        out += &format!("\n\n[첨부]\n{att}");
+    }
+    if let Some(b) = before {
+        out += &format!("\n\n(앞서 {b} 이(가) 검토하다가 멈췄다. 처음부터 다시 본다.)");
+    }
+    out
+}
+
+/// 판정: (통과인가, 고칠 것). 판정 줄이 없으면 None.
+pub fn verdict(text: &str) -> (Option<bool>, String) {
+    static BAD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"고칠|불통과|아님|못").unwrap());
+    static END: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(?:요약|파일|판정|확인)\s*[:：]").unwrap());
+    let Some(said) = handoff::lines_of(text, "판정", 1).pop() else { return (None, String::new()) };
+    let ok = said.contains("통과") && !BAD.is_match(&said);
+    let mut notes: Vec<String> = vec![];
+    let mut inside = false;
+    for l in text.lines() {
+        if let Some(rest) = l.trim_start().strip_prefix("고칠 것").map(str::trim_start).and_then(|r| r.strip_prefix([':', '：'])) {
+            notes = vec![rest.trim().into()];
+            inside = true;
+        } else if END.is_match(l) {
+            inside = false;
+        } else if inside {
+            notes.push(l.into());
+        }
+    }
+    let notes = notes.join("\n").trim().to_string();
+    (Some(ok), if handoff::nothing(&notes) { String::new() } else { notes })
+}
+
+/// 검토 일의 요약 한 줄. 판정을 못 읽으면 None.
+pub fn verdict_line(text: &str) -> Option<String> {
+    match verdict(text) {
+        (Some(true), _) => handoff::lines_of(text, "요약", 1).pop(),
+        (Some(false), _) => Some("검토에서 고칠 것을 찾았어요.".into()),
+        (None, _) => Some("판정을 읽지 못했어요.".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_verdict_is_read_with_its_notes() {
+        assert_eq!(verdict("요약: 좋아요\n판정: 통과\n고칠 것: 없음"), (Some(true), String::new()));
+        let (ok, notes) = verdict("판정: 고칠 것 있음\n고칠 것:\n1. 날짜가 틀림\n2. 표가 비어 있음\n요약: 두 곳");
+        assert_eq!((ok, notes.as_str()), (Some(false), "1. 날짜가 틀림\n2. 표가 비어 있음"));
+        assert_eq!(verdict("그냥 글"), (None, String::new()));
+    }
+}

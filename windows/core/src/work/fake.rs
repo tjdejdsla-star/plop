@@ -1,0 +1,111 @@
+//! 시험에서 끼우는 가짜 AI. 정해 둔 대로 말하고, 멈추라고 하면 멈춘다.
+use super::choose::Choice;
+use crate::app::A;
+use crate::engines::{Auth, Engine, Event, Fail, Outcome, Req, Stop};
+use crate::route::{Pick, Want};
+use crate::util::*;
+use parking_lot::Mutex;
+use serde_json::json;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// 부른 것 하나.
+#[derive(Clone, Debug)]
+pub struct Call {
+    pub engine: String,
+    pub job: i64,
+    pub prompt: String,
+    pub resume: Option<String>,
+}
+
+type Act = Arc<dyn Fn(&Req, &mut dyn FnMut(Event), &Stop) -> Outcome + Send + Sync>;
+
+pub struct Fake {
+    name: &'static str,
+    act: Act,
+    calls: Arc<Mutex<Vec<Call>>>,
+}
+
+/// 이 App 에 끼운 가짜 AI 들. 앞에서부터 고른다.
+#[derive(Default)]
+pub struct Fakes {
+    list: Mutex<Vec<Arc<Fake>>>,
+    pub calls: Arc<Mutex<Vec<Call>>>,
+}
+
+impl Fakes {
+    pub fn add(&self, name: &'static str, act: impl Fn(&Req, &mut dyn FnMut(Event), &Stop) -> Outcome + Send + Sync + 'static) {
+        self.list.lock().push(Arc::new(Fake { name, act: Arc::new(act), calls: self.calls.clone() }));
+    }
+
+    pub fn calls(&self) -> Vec<Call> {
+        self.calls.lock().clone()
+    }
+}
+
+impl Engine for Fake {
+    fn name(&self) -> &str {
+        self.name
+    }
+    fn kind(&self) -> &str {
+        if self.name == "claude" {
+            "claude_code"
+        } else {
+            "codex"
+        }
+    }
+    fn label(&self) -> String {
+        if self.name == "claude" {
+            "Claude".into()
+        } else {
+            "Codex".into()
+        }
+    }
+    fn auth(&self) -> Auth {
+        Auth::Subscription
+    }
+    fn available(&self) -> bool {
+        true
+    }
+    fn place(&self) -> Option<String> {
+        None
+    }
+    fn run(&self, _: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {
+        self.calls.lock().push(Call { engine: self.name.into(), job: req.job.unwrap_or(0), prompt: req.prompt.clone(), resume: req.resume.clone() });
+        on(Event::Session(req.resume.clone().unwrap_or_else(|| format!("{}-{}", self.name, token(6)))));
+        (self.act)(req, on, stop)
+    }
+}
+
+/// 끼운 가짜가 없으면 None(진짜로 고른다).
+pub fn choose(app: &A, want: &Want) -> Option<Result<Choice, String>> {
+    let fakes = app.of::<Fakes>();
+    let list = fakes.list.lock();
+    if list.is_empty() {
+        return None;
+    }
+    let name = want.engine.as_deref().map(|e| e.split(':').next().unwrap_or(e).to_string());
+    let free = |f: &&Arc<Fake>| !want.skip.iter().any(|s| s == f.name);
+    let hit = list.iter().filter(free).find(|f| Some(f.name.to_string()) == name).or_else(|| list.iter().find(free));
+    Some(match hit {
+        Some(f) => Ok(Choice { pick: Pick { engine: f.name.into(), label: f.label(), by: "card".into(), ..Default::default() }, engine: f.clone() }),
+        None => Err("쓸 수 있는 AI 가 없어요.".into()),
+    })
+}
+
+/// 끝맺는 글로 끝낸다.
+pub fn done(text: &str) -> Outcome {
+    Outcome { text: text.into(), usage: json!({"input_tokens": 1, "output_tokens": 1}), ..Default::default() }
+}
+
+/// 멈추라고 할 때까지, 또는 sec 초 동안 기다린다. 멈췄으면 Stopped.
+pub fn hold(stop: &Stop, sec: f64, text: &str) -> Outcome {
+    let end = Instant::now() + Duration::from_secs_f64(sec);
+    while Instant::now() < end {
+        if stop.is() {
+            return Outcome::failed(Fail::Stopped, "");
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    done(text)
+}
