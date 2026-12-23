@@ -1,7 +1,7 @@
 /* 홈: 어디서 할지 고르지 않고 맡기는 곳. 큰 물방울이 일을 나눠 보내고, 오른쪽에는 내가 볼 것만 모인다.
    프로젝트와 스레드를 고르지 않은 plop 대화가 곧 홈이라, 보내는 길과 초안은 작업실과 같은 것을 쓴다. */
 const isHome=()=>!X.project&&!X.thread&&!X.tool;
-const FRESH=new Set();
+const FRESH=new Map();   // 이번에 홈에서 맡긴 스레드와 보낸 때. 한 번에 나눈 것끼리는 때가 같다
 let homeSide='todo',sayTimer=0,sayTurn=0,saying=false,sayId=0,sayText='';
 let seenAnswer=null,answerAfter=-1,answerUntil=0,answerTimer=0;
 function goHome(focus=true){
@@ -35,9 +35,10 @@ function choicesFor(t){
   {key:decisionKey(t,a),i,id:t.id},X.decisions.has(t.id)?'disabled':'')).join(''):textBtn('decision-details','확인하기','primary',{id:t.id})
 }
 const askCard=t=>`<section class="ask"><div class="ask-from">${btn('thread',t.title+' 열기',agent(t.engine,true)+`<span class="truncate">${displayName(t)}</span>`,'text',{id:t.id})}<small>${esc(t.project)}</small></div><p>${esc(t.need?.text||t.sub||'확인 필요')}</p><div class="answers">${choicesFor(t)}</div></section>`;
+/* 방금 맡긴 것, 그다음은 새로 맡긴 것부터. 색인의 차례는 다른 화면도 쓰니 건드리지 않는다 */
 function flowRows(){
- const rows=ids(),live=rows.filter(t=>FRESH.has(t.id)||t.phase==='run'||['wait','apply','later'].includes(t.phase));
- return (live.length?live:rows).sort((a,b)=>(FRESH.has(b.id)-FRESH.has(a.id))||(b.entry||0)-(a.entry||0)||a.id-b.id).slice(0,6)
+ const rows=ids(),live=rows.filter(t=>FRESH.has(t.id)||t.phase==='run'||['wait','apply','later'].includes(t.phase)),sent=t=>FRESH.get(t.id)||0;
+ return [...(live.length?live:rows)].sort((a,b)=>sent(b)-sent(a)||(sent(a)?a.id-b.id:(b.job||0)-(a.job||0)||b.id-a.id)).slice(0,6)
 }
 const STEPS={send:['한 줄 맡겨 보기','pencil'],phone:['아이폰 연결하기','phone'],schedule:['예약 하나 만들기','loop']};
 function firstSteps(){

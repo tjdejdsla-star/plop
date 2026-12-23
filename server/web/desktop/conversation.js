@@ -289,8 +289,8 @@ async function sendRequest(){
   const parts=asList(reply.parts);
   if(reply.folder?.path||payload.targets)message((reply.folder?.path?reply.folder.path.split('/').pop()+' · ':'')+(payload.targets?parts.length+'개 스레드에 보냈어요':'보냈어요'));
   if(key===currentKey()){loadDraft();q('#entry').focus();X.positions.delete(key)}
-  const atHome=isHome()&&key===currentKey();
-  if(atHome)for(const part of parts)if(part.thread)FRESH.add(part.thread)
+  const atHome=isHome()&&key===currentKey(),at=Date.now();
+  if(atHome)for(const part of parts)if(part.thread)FRESH.set(part.thread,at);
   await refresh(true);
   if(atHome)splitAtHome(parts,seenTalk);
   if(key===currentKey()&&!atHome){
