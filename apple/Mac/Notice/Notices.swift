@@ -30,8 +30,13 @@ final class Notices: NSObject {
         content.threadIdentifier = chime.pile
         content.userInfo = chime.info
         content.interruptionLevel = chime.pops ? .active : .passive
-        if let sound = chime.sound { content.sound = Bundle.main.url(forResource: sound, withExtension: nil) == nil ? .default : UNNotificationSound(named: .init(sound)) }
+        if let sound = chime.sound { content.sound = Self.has(sound) ? UNNotificationSound(named: .init(sound)) : .default }
         center.add(UNNotificationRequest(identifier: chime.name, content: content, trigger: nil))
+    }
+
+    /// 물소리는 켤 때 떼어 둔다(`Bells`). 아직 없으면 macOS 의 소리로.
+    private static func has(_ sound: String) -> Bool {
+        FileManager.default.fileExists(atPath: URL.libraryDirectory.appending(path: "Sounds/\(sound)").path(percentEncoded: false))
     }
 
     func clear(_ names: [String]) {
