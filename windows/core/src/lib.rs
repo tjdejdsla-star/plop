@@ -20,6 +20,7 @@ pub mod logs;
 pub mod models;
 pub mod notice;
 pub mod os;
+pub mod paths;
 pub mod permissions;
 pub mod pieces;
 pub mod prompts;

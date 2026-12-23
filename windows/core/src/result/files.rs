@@ -1,8 +1,8 @@
 //! 결과 파일 찾기와 내주기(server/worker.py 의 result_path_*, server/server.py 의 _result_file·_media_file).
 //! 내주는 것은 AI 가 결과로 적은 것 가운데 작업 폴더 안에 정말 있는 파일뿐이다. plop 의 자료와 비밀로 보이는 이름은 내주지 않는다.
 use super::plain::{grp, has, rx};
-use crate::conf;
 use crate::http::{bad, Blob, FileReply, Reply, Res};
+use crate::{conf, paths};
 use percent::decode;
 use std::path::{Component, Path, PathBuf};
 
@@ -115,10 +115,10 @@ pub fn unwrap(raw: &str) -> String {
     s.trim_end_matches(['.', ',', ';', ':', ')']).to_string()
 }
 
-/// 작업 폴더 기준의 온전한 자리. 윈도우 밖에서도 \ 를 폴더 나눔으로 읽는다.
-fn full(place: &str) -> PathBuf {
+/// 작업 폴더 기준의 온전한 자리. 이 PC 디스크의 여느 자리가 아니면 None. 윈도우 밖에서도 \ 를 폴더 나눔으로 읽는다.
+pub fn full(place: &str) -> Option<PathBuf> {
     let p = if cfg!(windows) { place.to_string() } else { place.replace('\\', "/") };
-    conf::work_dir().join(p)
+    paths::plain(place).then(|| conf::work_dir().join(p))
 }
 
 /// 링크를 풀고 군더더기(`\\?\`)를 뗀 진짜 자리. 없는 파일이면 None.
@@ -136,7 +136,7 @@ pub fn relative(p: &Path) -> String {
     let text = p.to_string_lossy().into_owned();
     let inside = |root: &Path, p: &Path| p.strip_prefix(root).ok().map(|r| r.components().filter_map(part).collect::<Vec<_>>().join("/"));
     let work = conf::work_dir();
-    let at = full(&text);
+    let Some(at) = full(&text) else { return text };
     let real_in = || inside(&real(&work)?, &real(&at)?);
     inside(&work, &at).or_else(real_in).unwrap_or(text)
 }
@@ -154,7 +154,7 @@ pub fn find(place: &str) -> Option<PathBuf> {
     if place.is_empty() || place == "없음" {
         return None;
     }
-    let p = full(place);
+    let p = full(place)?;
     if p.exists() {
         return Some(p);
     }
@@ -170,7 +170,7 @@ pub fn look(place: &str) -> Option<Found> {
     if place.is_empty() || has(&SECRET, place) {
         return None;
     }
-    let p = real(&full(place))?;
+    let p = real(&full(place)?)?;
     let root = real(&conf::work_dir())?;
     let inner = p.strip_prefix(&root).ok()?;
     let hidden = inner.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.'));

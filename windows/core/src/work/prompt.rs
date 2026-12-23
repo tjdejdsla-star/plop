@@ -8,7 +8,6 @@ use crate::util::*;
 use crate::{conf, prompts, talk, threads};
 use regex::Regex;
 use serde_json::Value;
-use std::path::Path;
 use std::sync::LazyLock;
 
 /// 이번 실행의 사정.
@@ -271,8 +270,8 @@ fn earlier(app: &A, j: &Row) -> String {
 fn result_lines(j: &Row) -> String {
     let mut out = vec![format!("- 일: #{} {}", j.i("id"), j.s("title"))];
     if let Some(p) = j.os("path") {
-        let full = conf::work_dir().join(Path::new(p));
-        out.push(format!("- 결과 파일: {}{}", full.display(), if full.exists() { "" } else { " (지금은 그 자리에 없음. 비슷한 이름을 찾아본다)" }));
+        let there = crate::result::files::full(p).is_some_and(|f| f.exists());
+        out.push(format!("- 결과 파일: {}{}", conf::work_dir().join(p).display(), if there { "" } else { " (지금은 그 자리에 없음. 비슷한 이름을 찾아본다)" }));
     }
     if let Some(s) = j.os("summary") {
         out.push(format!("- 요약: {}", head(&one_line(s), 400)));
