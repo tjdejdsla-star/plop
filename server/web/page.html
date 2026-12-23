@@ -9098,7 +9098,12 @@ var send=$('#send');
 function fitTa(){ if(thr) return; var st=ta.scrollTop, cap=Math.min(108,Math.max(60,Math.round((screenEl.clientHeight||600)-(kbCover||0)-160))); ta.style.height='36px'; var sh=ta.scrollHeight; ta.style.height=Math.min(cap,sh)+'px'; if(sh>cap) ta.scrollTop=st }
 ta.addEventListener('input',function(){ sendFit(); fitTa() });
 ta.addEventListener('keydown',function(e){ if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){ e.preventDefault(); go() } });
-function go(opt){ if(composerOffline() || (!ta.value.trim()&&!(shell.composer&&AT.length))||busy||attBusy) return; // API: POST /capture
+// 물방울이 앞의 글을 나누는 동안에는 새로 보낼 수 없다. 그사이 누른 것을 버리지 않고 끝나는 대로 보낸다(그새 글을 고치면 그만둔다).
+var goWait=0;
+function goNext(opt){ var v=ta.value; clearInterval(goWait);
+  goWait=setInterval(function(){ if(ta.value!==v||composerOffline()){ clearInterval(goWait); return } if(!busy){ clearInterval(goWait); go(opt) } },100) }
+function go(opt){ if(composerOffline() || (!ta.value.trim()&&!(shell.composer&&AT.length))||attBusy) return; // API: POST /capture
+  if(busy){ goNext(opt); return }
   async function fire(){ if(homeSubmission.resolving||busy||attBusy)return;
     var nf=shell.composer?AT.length:0, raw=ta.value.trim()||!nf?ta.value:'붙인 것 '+nf+'개', o=opt&&(opt.mode||opt.sent)?opt:null; if(nf) o={mode:o&&o.mode,files:AT.slice(),bare:!ta.value.trim()};   // what is attached goes with the words; with no words, the drop takes in "붙인 것 N개"
     if(live&&homeSubmission.before&&!(o&&o.sent)){
