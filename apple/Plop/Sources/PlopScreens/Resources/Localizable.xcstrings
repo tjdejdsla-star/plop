@@ -761,7 +761,17 @@
         }
       }
     },
-    "“%@” 을 찾지 못했어요": {
+    "“%@” 프로젝트가 없어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There’s no project called “%@”"
+          }
+        }
+      }
+    },
+    "“%@”에 맞는 것이 없어요": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -771,7 +781,7 @@
         }
       }
     },
-    "“%@” 이 들어간 스레드가 없어요": {
+    "“%@”에 맞는 스레드가 없어요": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -781,7 +791,7 @@
         }
       }
     },
-    "“%@” 이 들어간 파일이 없어요": {
+    "“%@”에 맞는 파일이 없어요": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -791,7 +801,7 @@
         }
       }
     },
-    "“%@” 이 들어간 프로젝트가 없어요": {
+    "“%@”에 맞는 프로젝트가 없어요": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6753,6 +6763,16 @@
         }
       }
     },
+    "지웠거나 이름이 바뀌었을 수 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It may have been deleted or renamed"
+          }
+        }
+      }
+    },
     "직접 고르기": {
       "localizations": {
         "en": {
@@ -7411,6 +7431,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add Project"
+          }
+        }
+      }
+    },
+    "프로젝트 모두 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all projects"
           }
         }
       }
