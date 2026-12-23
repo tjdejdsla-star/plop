@@ -54,9 +54,9 @@ pub mod state;
 pub mod store;
 pub mod suggest;
 pub mod talk;
-pub mod term;
 #[cfg(test)]
 pub mod temp;
+pub mod term;
 #[cfg(test)]
 mod testing;
 pub mod threads;

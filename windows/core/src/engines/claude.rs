@@ -15,12 +15,16 @@ pub const GATE: &str = "plopgate";
 
 const LOOK: Look = Look { name: "claude", env: "PLOP_CLAUDE", dirs: Vec::new, inside: in_desktop_app };
 
+/// 설치 스크립트를 받지 못하는 PC(회사 안의 망, 잠깐의 거절)에서 쓰는 둘째 방법.
+const WINGET: &str =
+    "winget install --id Anthropic.ClaudeCode --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity";
+
 pub const MAKER: Maker = Maker {
     id: "claude",
     kind: "claude_code",
     name: "Claude",
     look: LOOK,
-    install: ["irm https://claude.ai/install.ps1 | iex", "curl -fsSL https://claude.ai/install.sh | bash"],
+    install: [&["irm https://claude.ai/install.ps1 | iex", WINGET], &["curl -fsSL https://claude.ai/install.sh | bash"]],
     status: &["auth", "status"],
     signed: |o| parse(o.out.get(o.out.find('{')?..)?.trim())["loggedIn"].as_bool(),
     login: &["auth", "login", "--claudeai"],

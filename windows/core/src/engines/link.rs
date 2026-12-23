@@ -21,8 +21,8 @@ pub struct Maker {
     pub kind: &'static str,
     pub name: &'static str,
     pub look: Look,
-    /// 회사가 문서에 적은 설치 한 줄: PowerShell, 그 밖의 셸
-    pub install: [&'static str; 2],
+    /// 회사가 문서에 적은 설치 한 줄: PowerShell, 그 밖의 셸. 여럿이면 앞의 것이 안 될 때 다음 것을 해 본다
+    pub install: [&'static [&'static str]; 2],
     /// 로그인했는지 묻는 명령과 그 답 읽기. 알 수 없으면 None(막지 않는다)
     pub status: &'static [&'static str],
     pub signed: fn(&Output) -> Option<bool>,

@@ -6,8 +6,9 @@ use super::warm;
 use crate::app::{App, A};
 use crate::http::{bad, Bad};
 use crate::os::proc::{self, Proc};
-use crate::util::tail;
+use crate::util::{tail, token};
 use serde_json::Value;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -56,27 +57,53 @@ fn run(app: &A, m: &'static Maker, what: &str) -> Result<(), String> {
     }
 }
 
-/// 회사 문서에 적힌 설치 한 줄을 그대로 돌린다.
+/// 회사 문서에 적힌 설치 한 줄을 그대로 돌린다. 끝난 값이 아니라 프로그램이 정말 생겼는지로 안다.
 fn install(m: &Maker) -> Result<(), String> {
-    let mut cmd = if cfg!(windows) {
-        let mut c = Command::new("powershell.exe");
-        c.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", m.install[0]]);
-        c
-    } else {
-        let mut c = Command::new("bash");
-        c.args(["-c", m.install[1]]);
-        c
+    let temp = PlainTemp::new();
+    for line in m.install[usize::from(!cfg!(windows))] {
+        let mut cmd = shell(line);
+        cmd.envs(temp.0.iter().flat_map(|t| [("TEMP", t), ("TMP", t)]));
+        let said = match proc::output(&mut cmd, None, INSTALL) {
+            // 왜 안 됐는지는 설치 스크립트만 안다. 기록에 끝부분을 남긴다
+            Ok(o) => format!("끝난 값 {} · {}", o.code, tail(&format!("{}\n{}", o.out.trim(), o.err.trim()), 1500)),
+            Err(e) => e.to_string(),
+        };
+        find::forget();
+        crate::note!("{} 설치({line}): {said}", m.id);
+        if m.program().is_some() {
+            return Ok(());
+        }
+    }
+    Err("설치를 끝내지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.".into())
+}
+
+fn shell(line: &str) -> Command {
+    let (program, options): (_, &[_]) = match cfg!(windows) {
+        true => ("powershell.exe", &["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command"]),
+        false => ("bash", &["-c"]),
     };
-    let said = match proc::output(&mut cmd, None, INSTALL) {
-        // 왜 안 됐는지는 설치 스크립트만 안다. 기록에 끝부분을 남긴다
-        Ok(o) => format!("끝난 값 {} · {}", o.code, tail(&format!("{}\n{}", o.out.trim(), o.err.trim()), 1500)),
-        Err(e) => e.to_string(),
-    };
-    find::forget();
-    crate::note!("{} 설치: {said}", m.id);
-    match m.program() {
-        Some(_) => Ok(()),
-        None => Err("설치를 끝내지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.".into()),
+    let mut c = Command::new(program);
+    c.args(options).arg(line);
+    // PowerShell 7 에서 켠 plop 은 그쪽 모듈 자리를 물려받는다. 그대로 두면 윈도우에 든 PowerShell 5 가 제 명령(Get-FileHash)을 못 찾는다
+    c.env_remove("PSModulePath");
+    c
+}
+
+/// 설치하는 동안만 쓰는 임시 폴더. 윈도우의 tar 는 그 PC 의 글자표에 없는 글자(영어 윈도우의 한글 사용자 이름)가 든 자리를 열지 못한다.
+struct PlainTemp(Option<PathBuf>);
+
+impl PlainTemp {
+    fn new() -> PlainTemp {
+        let shared = std::env::var_os("ProgramData").filter(|_| !std::env::temp_dir().as_os_str().is_ascii());
+        PlainTemp(shared.map(|d| Path::new(&d).join(format!("plop-{}", token(16)))).filter(|d| std::fs::create_dir(d).is_ok()))
+    }
+}
+
+impl Drop for PlainTemp {
+    fn drop(&mut self) {
+        if let Some(d) = &self.0 {
+            let _ = std::fs::remove_dir_all(d);
+        }
     }
 }
 
@@ -112,4 +139,32 @@ fn wait_a_bit(p: &mut Proc) -> bool {
         std::thread::sleep(Duration::from_millis(300));
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::claude;
+    use super::find::Look;
+    use super::*;
+    use std::sync::OnceLock;
+
+    static PLACE: OnceLock<PathBuf> = OnceLock::new();
+    const NAME: &str = "plop-no-such-ai";
+
+    #[test]
+    fn the_next_way_is_tried_when_the_first_installs_nothing() {
+        let place = PLACE.get_or_init(|| crate::temp::folder("install"));
+        let look = Look { name: NAME, env: "PLOP_NO_SUCH_AI", dirs: || PLACE.get().cloned().into_iter().collect(), inside: Vec::new };
+        let ways = |lines: &[&'static str]| -> [&'static [&'static str]; 2] { [Vec::leak(lines.to_vec()); 2] };
+
+        let blocked = Maker { look, install: ways(&["exit 3"]), ..claude::MAKER };
+        assert!(install(&blocked).unwrap_err().starts_with("설치를 끝내지 못했어요."));
+
+        let put = match cfg!(windows) {
+            true => format!("Set-Content '{}' x", place.join(NAME).with_extension("exe").display()),
+            false => format!("install -m 755 /dev/null '{}'", place.join(NAME).display()),
+        };
+        let second = Maker { look, install: ways(&["exit 3", put.leak()]), ..claude::MAKER };
+        assert_eq!(install(&second), Ok(()));
+    }
 }
