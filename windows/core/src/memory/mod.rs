@@ -4,11 +4,13 @@
 //!   book   나에 대한 기억의 목록: 번호와 때, 지운 것(7일 동안 되돌린다), 적을지 물어 둔 것
 //!   say    "기억해 줘: …", "방금 거 잊어 줘" 처럼 말로 하는 것. AI 를 거치지 않는다
 //!   give   대화와 일에 건넬 줄을 고르고, 대화 AI 가 답 끝에 적은 `[기억] …` 을 받는다
-//!   pages  화면이 읽고 고치는 주소, 겹친 기억 정리
+//!   me     기억을 하나씩 읽고 고치는 주소(설정의 '나를 기억하기')
+//!   pages  한 장씩 읽고 고치는 주소, 겹친 기억 정리
 //!
 //! 비밀번호, 열쇠, 개인정보처럼 보이는 것은 어느 길로 와도 적지도 건네지도 않는다(words::secret).
 mod book;
 mod give;
+mod me;
 mod pages;
 mod say;
 mod sheet;
@@ -32,4 +34,9 @@ struct Memory {
     hint: Mutex<Option<(f64, Value)>>,
 }
 
-pub const PIECE: Piece = Piece { name: "memory", also: &[("memsheet", 1)], routes: pages::routes, state: pages::state, ..Piece::NONE };
+fn routes(r: &mut Router) {
+    me::routes(r);
+    pages::routes(r);
+}
+
+pub const PIECE: Piece = Piece { name: "memory", also: &[("memsheet", 1), ("aboutme", 1)], routes, state: pages::state, ..Piece::NONE };
