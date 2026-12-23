@@ -23,6 +23,9 @@ function mountStudio(){
  :host([data-studio-settings]) .settings-layer{inset:0!important}
  :host([data-studio-settings]) .frame.web .settings-layer:not([hidden]),:host([data-studio-settings]) .frame.web .settings-layer:not([hidden]) *{visibility:visible;pointer-events:auto!important}
  :host([data-studio-settings]) .frame.web .settings-layer:not([hidden]) [hidden]{display:none!important}
+ /* 설정에서 누른 것의 알림(찾았어요, 저장하지 못했어요 …). 덮인 화면과 함께 가려지지 않게 설정 위에 띄운다 */
+ :host([data-studio-settings]) .frame.web .toast.on,:host([data-studio-settings]) .frame.web .toast.on *{visibility:visible;pointer-events:auto!important}
+ :host([data-studio-settings]) .frame.web .toast{z-index:200}
  :host([data-aux=page]) .dw.one .dm{width:100%;max-width:760px;margin-inline:auto}:host([data-aux=page]) .dw:not(.one),:host([data-aux=page]) .bd:has(.dw:not(.one))~.ft{width:100%;max-width:1180px;margin-inline:auto;box-sizing:border-box}
  :host([data-aux=page]) .bd:has(.dw.one)~.ft .comp{max-width:792px;margin-inline:auto!important}:host([data-aux=page]) .bd:has(.dw.one)~.ft{padding-inline:16px!important}
  :host([data-aux=page]) #mn:has(>.pane.edge>.pg-none)>.pane.edge{display:none!important}:host([data-aux=page]) #mn:has(>.pane.edge>.pg-none)>.pane.back{width:100%!important;background:var(--paper)!important}:host([data-aux=page]) .ib-head{display:none}:host([data-aux=page]) .t-dark #mn:has(>.pane.edge>.pg-none)>.pane.back{background:#161616!important}
