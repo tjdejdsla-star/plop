@@ -316,7 +316,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Working on %@"
+            "value": "%@ in progress"
           }
         }
       }
