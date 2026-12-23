@@ -307,9 +307,8 @@ impl Store {
         for (k, v) in extra.as_object().into_iter().flatten() {
             f[k] = v.clone();
         }
-        let ended = cur.s("status") == "done";
         let hit = self.update_job_if(j.i("id"), j.s("status"), f);
-        if hit && ended {
+        if hit {
             crate::threads::again(self, &cur, text);
         }
         hit

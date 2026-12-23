@@ -90,6 +90,11 @@ struct Case<'a> {
 pub fn decide(app: &A, call: &Call<'_>, cwd: Option<&str>) -> Decision {
     let c = conf::get();
     let g = ground(app, &c);
+    decide_on(app, call, cwd, c, g)
+}
+
+/// 이 설정과 이 PC 에서라면 어떻게 할지.
+pub fn decide_on(app: &A, call: &Call<'_>, cwd: Option<&str>, c: std::sync::Arc<Value>, g: Ground) -> Decision {
     let job = call.job.and_then(|j| app.store.job(j));
     let (level, _) = levels::effective(&c, &app.store, &levels::facts(&app.store, job.as_ref()));
     let policy = Policy::new(&c, level);
@@ -132,7 +137,7 @@ impl Case<'_> {
             return self.record("denied", BLOCKED, Some(m));
         }
         if self.how == Mode::Allow {
-            if level != Level::Auto || !review::wants(self.kind) {
+            if level != Level::Auto || !review::wants(&self.c, self.kind) {
                 return self.record("allowed", "자동 허용", None);
             }
             if let Some(d) = self.reviewed() {
@@ -151,7 +156,7 @@ impl Case<'_> {
         if memory::pass_take(&self.app.store, self.call.tool, &self.raw) {
             return Some(self.record("allowed", "사람이 이번만 허용(검토 AI 가 막았던 동작)", None));
         }
-        let said = review::judge(self.app, self.job.as_ref(), self.kind, self.call.tool, self.call.input)?;
+        let said = review::judge(self.app, &self.c, self.job.as_ref(), self.kind, self.call.tool, self.call.input)?;
         Some(match said {
             Ok(why) => self.record("allowed", &format!("검토 AI: {}", cut(&why, 80)), None),
             Err(why) => {

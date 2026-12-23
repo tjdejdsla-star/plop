@@ -175,6 +175,19 @@ async fn a_forgotten_phone_hears_why_before_the_line_closes() {
     assert!(!d.link.forget(&d.app, &id));
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn phones_must_pair_again_when_the_key_did_not_move_along() {
+    let d = desk();
+    d.paired(ME).await;
+    let again = || Link::new(d.link.dir.parent().unwrap().into());
+    assert_eq!(again().device_list().len(), 1);
+    crate::os::secret_del(&d.link.home().secret);
+    let moved = again();
+    assert!(moved.device_list().is_empty() && !moved.needed());
+    assert_eq!(st(&moved.log.last(1)[0]["text"]), "이 PC 의 열쇠가 바뀌어 폰을 다시 연결해야 해요");
+    assert!(again().home().public == moved.home().public);
+}
+
 /// 알림을 한 번 받아 정해 둔 답을 주는 중계 흉내.
 fn post_box(answer: &'static str) -> (String, std::sync::mpsc::Receiver<Value>) {
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

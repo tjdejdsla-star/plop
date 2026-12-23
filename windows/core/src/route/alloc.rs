@@ -312,8 +312,9 @@ impl<'a> Walk<'a> {
     /// 난이도와 일의 모습으로 첫 단계를 정한다.
     fn start(&mut self) {
         let (r, tab) = (self.r, self.tab);
-        let base = |lv: i64| at(&tab["base"][lv.to_string()], if tab["base"].is_object() { 1 } else { lv as usize - 2 });
-        self.step = base(self.level);
+        // 표에 없으면 난이도 순서대로
+        let usual = if tab["base"].is_object() { 1 } else { self.level as usize - 2 };
+        self.step = at(&tab["base"][self.level.to_string()], usual);
         self.note("level", ["쉬운 일이라", "보통 난이도라", "어려운 일이라"][self.level as usize - 2], 0);
         if r.heavy && self.level >= 3 && listed(&tab["heavy_up"], &r.kind) && self.step < self.work_top {
             self.step += 1;

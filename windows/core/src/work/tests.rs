@@ -25,7 +25,7 @@ fn open(cfg: Value) -> Desk {
     let one = ONE.lock();
     let dir = std::env::temp_dir().join(format!("plop-work-{}", token(8)));
     std::fs::create_dir_all(dir.join("work")).unwrap();
-    let mut c = json!({"work_dir": dir.join("work").to_string_lossy(), "ram_gate": false});
+    let mut c = json!({"work_dir": dir.join("work").to_string_lossy(), "ram_gate": false, "lang": "ko"});
     for (k, v) in cfg.as_object().into_iter().flatten() {
         c[k] = v.clone();
     }
@@ -239,6 +239,25 @@ fn words_for_a_running_job_wait_for_its_end() {
     let again = &d.fakes.calls()[1];
     assert!(again.prompt.starts_with("[이어서 시키는 말]\n표도 넣어 줘") && again.prompt.contains("[앞서 끝낸 결과"));
     assert_eq!(d.app.store.job(id).unwrap().v("plan")[2]["followup"], 1);
+}
+
+#[test]
+fn words_that_change_the_work_change_its_name() {
+    let d = open(json!({}));
+    d.fakes.add("claude", |c, _, _| {
+        done(if c.resume.is_some() { "요약: 넣었어요\n제목: 고른 시안 넣기" } else { "요약: 만들었어요\n제목: 딴 이름" })
+    });
+    let id = d.add("시안 만들기");
+    d.start();
+    assert_eq!(d.until(id, "done").s("title"), "시안 만들기", "처음 맡긴 일은 이름을 바꾸지 않는다");
+    say(&d.app, id, "둘째 시안을 실제로 넣어 줘", "web").unwrap();
+    let named = d.app.store.wait_for(10.0, || d.app.store.job(id).filter(|j| j.s("title") == "고른 시안 넣기" && j.s("status") == "done"));
+    assert!(named.is_some(), "{}", d.app.store.job(id).unwrap().s("title"));
+    assert!(d.notes(id).contains("이름을 바꿨어요: 시안 만들기 → 고른 시안 넣기"));
+    let calls = d.fakes.calls();
+    assert!(!calls[0].prompt.contains("[일 이름]") && calls[1].prompt.contains("지금 일 이름은 '시안 만들기'이다"));
+    let rounds = d.app.store.get(crate::state::ROUNDS);
+    assert_eq!(rounds[id.to_string()].as_array().map(Vec::len), Some(1), "이어 시킨 때부터 걸린 시간을 센다: {rounds}");
 }
 
 #[test]

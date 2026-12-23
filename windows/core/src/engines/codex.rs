@@ -57,8 +57,9 @@ struct Model {
     efforts: Vec<String>,
 }
 
-/// 물어본 모델 목록(프로그램 자리와 계정마다). 목록을 묻는 데 몇 초 걸려 잠깐 기억한다.
-static SEEN: LazyLock<Mutex<Vec<(String, Instant, Vec<Model>)>>> = LazyLock::new(Mutex::default);
+/// 프로그램 자리와 계정마다: 물어본 때와 모델 목록. 목록을 묻는 데 몇 초 걸려 잠깐 기억한다.
+type Listed = Vec<(String, Instant, Vec<Model>)>;
+static SEEN: LazyLock<Mutex<Listed>> = LazyLock::new(Mutex::default);
 
 /// 화면에 보일 이름과 고를 수 있는 노력. 목록을 한 번 물어본 뒤에 안다.
 pub fn label(id: &str) -> (String, Vec<String>) {

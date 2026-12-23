@@ -1,11 +1,11 @@
 //! 일을 맡은 AI 에게 줄 글을 짠다(server/worker.py 의 _run_one 앞부분·_asked·_talk_context·_others_text, carryon.py).
 //! 일마다 다른 것(번호, 단계)은 지시문이 아니라 일 글에 둔다. 지시문이 같아야 새 일이 앞 일의 캐시를 읽는다.
 use super::desk::desk;
-use super::{folders, handoff, lean, missions, review, steps};
+use super::{folders, followup, handoff, lean, missions, review, steps, windows};
 use crate::app::A;
 use crate::store::{att_block, Row};
 use crate::util::*;
-use crate::{conf, prompts};
+use crate::{conf, prompts, talk};
 use regex::Regex;
 use serde_json::Value;
 use std::path::Path;
@@ -31,6 +31,8 @@ pub struct Texts {
 }
 
 const NEW_PLAN: &str = "\n\n[이어하기 단계 짜기] 이번에 이어서 할 일을 시작하기 전에, 할 순서를 2~5단계로 나눠 그 줄만 따로 `[이어 계획] 첫 단계 | 둘째 단계 | 셋째 단계` 처럼 한 번 출력한다(단계마다 15자 안팎의 쉬운 우리말, 파일 이름·명령은 쓰지 않는다). 그 뒤 각 단계를 시작할 때 그 줄만 따로 `[단계 N]` 이라고 출력한다(N 은 이 이어하기 단계의 번호).";
+/// 다른 작업과 사람이 고친 것을 지우지 않게(server/guard.py 의 GENERIC). 시작 전 백업은 아직 없어 적지 않는다.
+const KEEP_OTHERS: &str = "\n[덮어쓰기 지킴]\n- git 저장소에서는 강제 올리기(push --force), reset --hard, 남이 고친 것을 지우는 checkout·restore·clean 을 쓰지 않아요. 올리거나 합칠 때는 최신을 받아 그 위에 맞춰요.\n";
 /// 앞 대화를 몇 줄, 얼마 전 것까지 함께 보이나
 const TALK_LINES: usize = 6;
 const TALK_SEC: f64 = 90.0 * 60.0;
@@ -53,14 +55,17 @@ pub fn build(app: &A, j: &Row, s: &Setup<'_>) -> Texts {
         prompt += &others(app, j.i("id"));
         prompt += &earlier(app, j);
     }
+    if followup::renames(j) {
+        prompt += &format!("\n\n[일 이름]\n- 지금 일 이름은 '{}'이다. 이번에 이어 시킨 말로 하는 일이 달라졌으면(예: 시안 만들기 → 고른 시안을 실제로 넣기), 끝맺는 줄에 '제목: (새 일 이름, 15자 안팎, \"~하기\" 꼴)' 한 줄을 넣는다. 하는 일이 같으면 쓰지 않는다.", j.s("title"));
+    }
     Texts { prompt, system }
 }
 
 fn system(app: &A, j: &Row, s: &Setup<'_>) -> String {
     let raw = match j.s("kind") {
         "review" => prompts::read("review.md"),
-        "quick" => prompts::read("quick.md"),
-        _ => lean::split(&prompts::read("work.md"), j),
+        "quick" => windows::text(&prompts::read("quick.md")),
+        _ => lean::split(&windows::text(&prompts::read("work.md")), j) + KEEP_OTHERS,
     };
     let cat = j.os("cat").map(String::from).unwrap_or_else(|| st(&conf::get()["default_cat"]).to_string());
     let mut text = raw.replace("{cat}", &cat).replace("{id}", &j.i("id").to_string()).replace("{plan}", &list(s.active));
@@ -184,7 +189,8 @@ fn talk_before(app: &A, j: &Row, entry: Option<&Row>) -> String {
             continue; // 이 일을 맡긴 바로 그 글
         }
         let answer = !me && r.json("extra")["reply_to"].as_i64().is_some_and(|i| mine.contains(&i));
-        if t.is_empty() || (!me && t.starts_with("일로 맡겼어요")) {
+        // 맡았다는 말은 알려 주는 것이 없다
+        if t.is_empty() || (!me && t.starts_with("일로 맡겼어요")) || (answer && talk::is_ack(&t)) {
             continue;
         }
         let who = match (me, answer) {

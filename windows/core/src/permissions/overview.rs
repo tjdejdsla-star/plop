@@ -181,7 +181,11 @@ pub fn patch(d: &Map<String, Value>, c: &Value) -> Result<Map<String, Value>, St
     }
     for (key, field, name, cap) in SCOPES {
         let Some(v) = d.get(*key).filter(|v| !v.is_null()) else { continue };
-        let id = crate::util::st(&v[*name]);
+        let id = match &v[*name] {
+            Value::String(s) => s.trim().to_string(),
+            Value::Number(n) => n.to_string(),
+            _ => String::new(),
+        };
         if id.is_empty() {
             return Err(format!("{key} 는 {{\"{name}\": …, \"level\": …}} 꼴이어야 해요."));
         }
