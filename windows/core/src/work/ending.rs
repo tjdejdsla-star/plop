@@ -97,9 +97,9 @@ pub fn reason(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail) -> String {
     }
 }
 
-/// AI 가 남긴 짧은 오류 글이 있으면 그 첫 줄만 덧붙인다.
+/// AI 가 남긴 짧은 오류 글이 있으면 그 첫 줄만 덧붙인다. 진행 표시([단계 1])는 까닭이 아니다.
 fn why_line(text: &str) -> String {
-    let line = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
+    let line = text.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with("[단계")).unwrap_or("");
     if line.is_empty() || line.chars().count() > 160 {
         String::new()
     } else {
