@@ -20,6 +20,12 @@ static BILLING: LazyLock<Regex> = LazyLock::new(|| {
 });
 static LOGIN: LazyLock<Regex> =
     LazyLock::new(|| words(r"/login|not logged in|invalid api key|authentication|OAuth token|unauthorized|sign in|UNAUTHENTICATED|\b401\b"));
+/// 인터넷이 끊겼거나 회사 서버가 받지 않는다.
+static NETWORK: LazyLock<Regex> = LazyLock::new(|| {
+    words(
+        r"error sending request|stream disconnected|unable to connect|fetch failed|connection (?:error|refused|reset|closed|failed)|network (?:error|is unreachable)|could not resolve|getaddrinfo|dns error|\b(?:ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH)\b",
+    )
+});
 /// 정상 답 속의 "quota", "429" 같은 낱말에 걸리지 않게 안내문 꼴만 본다.
 static NOTICE: LazyLock<Regex> = LazyLock::new(|| {
     words(
@@ -40,8 +46,20 @@ pub fn classify(why: &str) -> Fail {
         Fail::Limit
     } else if LOGIN.is_match(why) {
         Fail::Login
+    } else if NETWORK.is_match(why) {
+        Fail::Down
     } else {
         Fail::Other
+    }
+}
+
+/// AI 가 정해진 낱말이나 HTTP 번호로 알려 준 까닭. 글보다 이것이 정확하다. 모르는 것이면 None.
+pub fn named(error: &str, status: i64) -> Option<Fail> {
+    match (error, status) {
+        ("authentication_failed" | "oauth_org_not_allowed", _) | (_, 401) => Some(Fail::Login),
+        ("rate_limit" | "overloaded" | "billing_error", _) | (_, 402 | 429 | 529) => Some(Fail::Limit),
+        ("server_error", _) | (_, 500..=599) => Some(Fail::Down),
+        _ => None,
     }
 }
 
@@ -116,6 +134,26 @@ mod tests {
         assert_eq!(classify("Not logged in · Please run /login"), Fail::Login);
         assert_eq!(classify("402 payment required"), Fail::Limit);
         assert_eq!(classify("something else"), Fail::Other);
+    }
+
+    #[test]
+    fn an_unreachable_server_is_not_a_refusal() {
+        for why in [
+            "error sending request for url (https://auth.openai.com/oauth/token)",
+            "stream disconnected before completion: error sending request",
+            "API Error: Unable to connect to API (ECONNREFUSED)",
+            "getaddrinfo ENOTFOUND api.anthropic.com",
+        ] {
+            assert_eq!(classify(why), Fail::Down, "{why}");
+        }
+    }
+
+    #[test]
+    fn a_named_reason_is_taken_as_it_is() {
+        assert_eq!(named("authentication_failed", 0), Some(Fail::Login));
+        assert_eq!(named("", 429), Some(Fail::Limit));
+        assert_eq!(named("server_error", 503), Some(Fail::Down));
+        assert_eq!(named("unknown", 0), None);
     }
 
     #[test]

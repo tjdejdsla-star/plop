@@ -12,6 +12,16 @@ const AFTER_END: Duration = Duration::from_secs(90);
 /// 본체는 끝났는데 그 자식이 출력 통로를 쥐고 있을 때 봐주는 시간.
 const ORPHAN: Duration = Duration::from_secs(15);
 
+/// 줄 하나를 읽고 나서 어떻게 할지.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Next {
+    More,
+    /// 끝 줄이다. 프로그램이 스스로 끝나기를 기다린다
+    Last,
+    /// 더 들어도 소용없다. 바로 끝낸다
+    Quit,
+}
+
 /// 어떻게 끝났나.
 #[derive(Debug, Default)]
 pub struct Ended {
@@ -21,8 +31,8 @@ pub struct Ended {
     pub late: bool,
 }
 
-/// 띄우고 끝날 때까지 줄마다 on_line 을 부른다. on_line 은 그 줄이 끝 줄이면 true 를 준다.
-pub fn run(cmd: &mut Command, input: &str, limit: Duration, stop: &Stop, on_line: &mut dyn FnMut(&str) -> bool) -> io::Result<Ended> {
+/// 띄우고 끝날 때까지 줄마다 on_line 을 부른다.
+pub fn run(cmd: &mut Command, input: &str, limit: Duration, stop: &Stop, on_line: &mut dyn FnMut(&str) -> Next) -> io::Result<Ended> {
     let mut p = proc::spawn(cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()))?;
     let killer = p.killer();
     stop.watch(killer.clone());
@@ -31,10 +41,13 @@ pub fn run(cmd: &mut Command, input: &str, limit: Duration, stop: &Stop, on_line
     let lines = pump(p.child.stdout.take());
     let end = Instant::now() + limit;
     let (mut ended, mut done, mut gone) = (Ended::default(), None::<Instant>, None::<Instant>);
+    let mut enough = false;
     loop {
         match lines.recv_timeout(Duration::from_millis(500)) {
             Ok(l) => {
-                if on_line(&l) || done.is_some() {
+                let next = on_line(&l);
+                enough = next == Next::Quit;
+                if next == Next::Last || done.is_some() {
                     done = Some(Instant::now());
                 }
             }
@@ -47,7 +60,7 @@ pub fn run(cmd: &mut Command, input: &str, limit: Duration, stop: &Stop, on_line
         }
         ended.late = Instant::now() > end;
         let stuck = done.is_some_and(|t| t.elapsed() > AFTER_END) || gone.is_some_and(|t| t.elapsed() > ORPHAN);
-        if ended.late || stuck {
+        if enough || ended.late || stuck {
             killer.kill();
             break;
         }

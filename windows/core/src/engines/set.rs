@@ -42,6 +42,12 @@ pub fn profile_dir(c: &Value) -> Option<PathBuf> {
     Some(dir)
 }
 
+/// 설정에 적은 환경 변수(회사의 중계 서버 주소 등). 글과 숫자만.
+pub fn extra_env(c: &Value) -> Vec<(String, String)> {
+    let word = |v: &Value| v.as_str().map(String::from).or_else(|| v.is_number().then(|| v.to_string()));
+    c["env"].as_object().into_iter().flatten().filter(|(k, _)| !k.is_empty()).filter_map(|(k, v)| Some((k.clone(), word(v)?))).collect()
+}
+
 fn make(name: &str, c: Value) -> Option<E> {
     if truthy(&c["off"]) {
         return None;

@@ -79,7 +79,7 @@ fn install(m: &Maker) -> Result<(), String> {
 fn login(app: &A, m: &Maker, p: &Program) -> Result<(), String> {
     let mut cmd = m.command(p, m.login, &Value::Null);
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    let mut window = proc::spawn(&mut cmd).map_err(|e| {
+    let mut window = proc::spawn_opener(&mut cmd).map_err(|e| {
         crate::note!("{} 로그인을 시작하지 못했어요: {e}", m.id);
         "로그인을 시작하지 못했어요. 잠시 뒤 다시 눌러 주세요.".to_string()
     })?;
@@ -87,6 +87,7 @@ fn login(app: &A, m: &Maker, p: &Program) -> Result<(), String> {
     while Instant::now() < end && !app.closing() {
         let closed = wait_a_bit(&mut window);
         if link::check(m)["state"] == "ready" {
+            window.wait(Duration::from_secs(10)); // 브라우저에 "로그인됐어요"를 보여 주고 스스로 끝나게
             return Ok(());
         }
         if closed {

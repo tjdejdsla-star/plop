@@ -3,7 +3,7 @@
 //! 상태 넷: ready(바로 씀) | login(로그인만 하면 됨) | install(회사 앱은 있고 도구를 깔면 씀) | none(없음).
 //! 로그인은 그 회사 도구의 상태 명령으로만 확인한다. 로그인 정보 파일이나 열쇠 보관소는 열지 않는다.
 use super::find::{self, Look, Program};
-use super::{agy, claude, codex, local, set, Engine};
+use super::{agy, claude, codex, local, set, Auth, Engine};
 use crate::app::{App, A};
 use crate::conf;
 use crate::os::proc::{self, Output};
@@ -242,6 +242,15 @@ pub fn login_text(app: &A, e: &dyn Engine) -> String {
         _ => "",
     };
     format!("PC 의 {} 로그인이 풀렸어요. {hint}", e.label()).trim_end().into()
+}
+
+/// 닿지 못했을 때 사용자에게 보일 말. 구독 AI 는 인터넷 너머에, 로컬 AI 는 이 PC 에 있다.
+pub fn down_text(e: &dyn Engine) -> String {
+    if e.auth() == Auth::Local {
+        format!("{} 에 닿지 못했어요. 켜져 있는지 확인해 주세요.", e.label())
+    } else {
+        format!("{} 에 닿지 못했어요. 인터넷 연결을 확인해 주세요.", e.label())
+    }
 }
 
 /// 맡길 AI 를 찾지 못했을 때 사용자에게 보일 말.
