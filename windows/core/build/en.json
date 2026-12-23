@@ -1073,5 +1073,9 @@
   "비워도 볼 때 다시 만들어요": "Made again when you look",
   "비울 수 있는 것이 아니에요.": "That can’t be cleared.",
   "미리 보기를 다 비우지 못했어요: {1}": "Couldn’t clear all the previews: {1}",
-  "직접 만든 것": "Made by you"
+  "직접 만든 것": "Made by you",
+  "알아볼 수 없는 글이에요. 주소나, 만든 곳에서 알려 준 설정 글을 붙여 넣어 주세요.": "This text isn’t something plop can add. Paste an address, or the setup text from its maker.",
+  "묶음 파일을 열지 못했어요.": "Couldn’t open the archive.",
+  "'{1}' 키가 이번 달 한도({2}번)에 닿았어요.": "The key “{1}” has reached this month’s limit ({2} uses).",
+  "허락하지 않았어요": "Not allowed"
 }

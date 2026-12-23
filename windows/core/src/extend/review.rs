@@ -196,7 +196,11 @@ fn by_kind(src: &Path, seen: &Seen, add: &mut impl FnMut(String)) -> (String, us
         }
         Kind::Skills => {
             let names: Vec<&str> = c["skills"].as_array().into_iter().flatten().filter_map(Value::as_str).take(5).collect();
-            (format!("스킬 {}", names.join(", ")), 0)
+            let own = match pack::skill_files(src).as_slice() {
+                [one] => head(&one_line(&pack::about(one)), 160),
+                _ => String::new(),
+            };
+            (if own.is_empty() { format!("스킬 {}", names.join(", ")) } else { own }, 0)
         }
     }
 }
@@ -271,6 +275,17 @@ mod tests {
         }
         assert_eq!(detect(&folder(&[("a.txt", "x")])).err().map(|b| b.code), Some(400));
         assert_eq!(detect(&folder(&[("mcp.json", "{}")])).err().map(|b| b.code), Some(400));
+    }
+
+    #[test]
+    fn one_skill_says_what_it_does_in_its_own_words() {
+        let does = |files: &[(&str, &str)]| {
+            let at = folder(files);
+            st(&by_rule(&at, &detect(&at).unwrap())["does"]).to_string()
+        };
+        assert_eq!(does(&[("SKILL.md", "---\nname: a\ndescription: 값을 더해요\n---")]), "값을 더해요");
+        assert_eq!(does(&[("SKILL.md", "---\nname: a\n---")]), "스킬 a");
+        assert_eq!(does(&[("skills/a/SKILL.md", "---\ndescription: 가\n---"), ("skills/b/SKILL.md", "---\ndescription: 나\n---")]), "스킬 a, b");
     }
 
     #[test]

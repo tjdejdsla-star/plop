@@ -249,7 +249,7 @@ fn from_text(text: &str, to: &Path) -> Result<Got, Bad> {
             } else if d.contains_key("name") {
                 "addon.json"
             } else {
-                return bad(400, "MCP 설정이나 addon.json 꼴이 아니에요.");
+                return bad(400, "알아볼 수 없는 글이에요. 주소나, 만든 곳에서 알려 준 설정 글을 붙여 넣어 주세요.");
             };
             put(name, text.as_bytes())?;
         }
@@ -257,7 +257,7 @@ fn from_text(text: &str, to: &Path) -> Result<Got, Bad> {
             let name = SKILL_NAME.captures(text).map_or("skill".into(), |c| pack::safe_name(&c[1], |_| false));
             put(&format!("skills/{name}/SKILL.md"), format!("{text}\n").as_bytes())?;
         }
-        _ => return bad(400, "MCP 설정 JSON·addon.json·SKILL.md 글만 받아요."),
+        _ => return bad(400, "알아볼 수 없는 글이에요. 주소나, 만든 곳에서 알려 준 설정 글을 붙여 넣어 주세요."),
     }
     Ok(Got { from: "붙여 넣은 글".into(), ver: short(&sha256_hex(text.as_bytes())), ..Got::default() })
 }
