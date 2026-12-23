@@ -15,15 +15,14 @@ extension LinkTransport {
     @concurrent
     public func pushOff() async throws { try await keeper.pushOff() }
 
-    /// 이 컴퓨터와의 짝을 푼다. 컴퓨터가 꺼져 있어도 폰에서는 지워진다.
+    /// 이 컴퓨터와의 짝을 푼다. 컴퓨터가 꺼져 있어도 폰의 열쇠는 지워진다.
+    ///
+    /// 컴퓨터의 기기 목록에는 이름이 남는다(본체는 폰이 저 자신을 지우는 것을 받지 않는다). 열쇠가 없어져 다시 쓸 수는 없다.
     @concurrent
     public func unpair() async throws {
-        let computer = await keeper.computer
-        try? await limit(.seconds(5), or: Fault.slow) { [self] in try await pushOff() }
-        // 컴퓨터의 기기 목록에도 남지 않게 한다. 답이 오기 전에 줄이 닫힐 수 있다
-        _ = try? await send(Call(.post, "/link/devices/\(computer.device)/forget", body: Data("{}".utf8), patience: 3))
+        try? await limit(.seconds(8), or: Fault.slow) { [self] in try await pushOff() }
         await keeper.sleep()
-        try keeper.vault.remove(computer.id)
+        try await keeper.vault.remove(keeper.computer.id)
     }
 }
 

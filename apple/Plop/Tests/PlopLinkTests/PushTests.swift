@@ -116,11 +116,11 @@ private func seal(_ json: String, key: String) throws -> [AnyHashable: Any] {
         let link = try await world.pair()
         await link.wake()
         try await link.pushOn(token, sandbox: false)
-        let device = await link.computer.device
         try await link.unpair()
         #expect(world.vault.all().isEmpty)
         #expect(world.relay.my.withLock { $0.boxes.isEmpty })
-        #expect(world.computer.asked.last?.path == "/link/devices/\(device)/forget")
+        #expect(world.computer.my.withLock { $0.pushed.last?["t"] } == "push_off")
+        try await wait { world.computer.sessions.isEmpty }
         #expect(await link.state == .resting)
     }
 
