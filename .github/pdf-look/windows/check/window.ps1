@@ -20,12 +20,20 @@ if ($Red) {
 }
 if ($Allow) {
     . "$PSScriptRoot\..\installer\lib.ps1"
+    function Note($x) { [Console]::Error.WriteLine("진단: $x") }
     $ask = { Named 'Shell_SystemDialog' }
-    if ((Wait-For { [Win]::IsWindowVisible((& $ask)) } 20) -ge 0) {
-        $said = $UI::FromHandle((& $ask)).FindAll($Tree::Descendants, [System.Windows.Automation.Condition]::TrueCondition).Current.Name -join ' | '
-        $null = Press-In (& $ask) @('Allow', 'Allow access', '허용', '액세스 허용')
-        if ((Wait-For { -not [Win]::IsWindowVisible((& $ask)) } 10) -ge 0) { $said }
-    }
+    Note "기다림 $(Wait-For { [Win]::IsWindowVisible((& $ask)) } 20)"
+    Start-Sleep 3
+    $h = & $ask
+    $r = [Win]::Rect($h)
+    Note "창 $h $($r.L),$($r.T),$($r.Rt),$($r.B) 앞 $([Win]::Kind([Win]::GetForegroundWindow())) pid $([Win]::Owner($h))"
+    foreach ($e in $UI::FromHandle($h).FindAll($Tree::Subtree, [System.Windows.Automation.Condition]::TrueCondition)) { Note "안: $($e.Current.ControlType.ProgrammaticName) '$($e.Current.Name)' $($e.Current.BoundingRectangle) $($e.Current.AutomationId)" }
+    foreach ($e in $UI::RootElement.FindAll($Tree::Children, [System.Windows.Automation.Condition]::TrueCondition)) { Note "위: $($e.Current.ClassName) '$($e.Current.Name)' $($e.Current.ProcessId) $($e.Current.BoundingRectangle)" }
+    try { $at = $UI::FromPoint([System.Windows.Point]::new(855, 683)); Note "점: $($at.Current.ControlType.ProgrammaticName) '$($at.Current.Name)' $($at.Current.ClassName) $($at.Current.ProcessId)" } catch { Note "점 $_" }
+    Note "마우스: $([Win]::Click([IntPtr]::Zero, 855, 683, $false, 1))"
+    Start-Sleep 2
+    Note "누른 뒤 보임 $([Win]::IsWindowVisible((& $ask)))"
+    if (-not [Win]::IsWindowVisible((& $ask))) { 'plop 마우스' }
 }
 if ($Opened) {
     $until = [DateTime]::Now.AddSeconds(15)
