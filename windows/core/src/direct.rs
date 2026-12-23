@@ -33,15 +33,17 @@ pub const PIECE: Piece = Piece {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::body::Bytes;
     use axum::http::{header::HOST, HeaderMap, HeaderValue};
 
     #[test]
     fn the_first_guide_learns_whether_it_is_on_this_pc() {
-        const ASK: &str = "/internal/direct/access";
-        let from = |who: Peer| here(&Rq::new("GET", ASK, HeaderMap::from_iter([(HOST, HeaderValue::from_static("127.0.0.1:8080"))]), Bytes::new(), who), false);
-        assert!(from(Peer::Local("127.0.0.1:5000".parse().unwrap())).is_ok());
-        assert_eq!(from(Peer::Phone("폰".into())).unwrap_err().code, 403);
-        assert!(crate::pieces::router().list().iter().any(|(m, p)| *m == "GET" && p == ASK));
+        let app = crate::engines::test_app();
+        let (answer, _) = app.router.find("GET", "/internal/direct/access").unwrap();
+        let ask = |from: Peer| {
+            let head = HeaderMap::from_iter([(HOST, HeaderValue::from_static("127.0.0.1:8080"))]);
+            answer(app, &Rq::new("GET", "/internal/direct/access", head, Default::default(), from)).map(|_| ()).map_err(|b| b.code)
+        };
+        assert_eq!(ask(Peer::Local("127.0.0.1:5000".parse().unwrap())), Ok(()));
+        assert_eq!(ask(Peer::Phone("폰".into())), Err(403));
     }
 }
