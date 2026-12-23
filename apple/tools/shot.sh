@@ -8,7 +8,8 @@
 # 바꿀 수 있는 것: LOOK="light dark"  TEXT=large(또는 xxxLarge, accessibility1…)  SIZE=1180x800  WAIT=2  WORDS=ko(또는 en)
 #   EXTRA="-focus YES -typed 글" 은 대화 쪽의 입력칸에 초점과 글을 준다. 아이폰은 글자판이 올라온다.
 #   NOBUILD=1 은 새로 짓지 않는다. APP=…/plop.app 은 갤러리 대신 그 앱을 찍는다.
-#   그 앱은 켜질 때 PlopDesign 의 Shot.current 를 보고 이름에 맞는 화면을 보기 자료로 띄워야 한다.
+#   그때 쪽은 화면의 주소다(home, turns, thread/3, settings/ai — PlopScreens 의 Place). EXTRA="-port 8901" 이면 연습용
+#   plop(tools/demo.sh)의 자료로, 아니면 지어낸 자료(Plop.sample)로 찍는다.
 # 사진은 apple/build/shots/<mac|phone>/<쪽>-<모습>.png
 #
 # 이 Mac 에서 확인한 것
@@ -43,7 +44,7 @@ each() { # 찍는함수 쪽…
     shift
     for page in ${*:-$every}; do
         for look in ${LOOK:-light dark}; do
-            file="$out/$page-$look${TEXT:+-$TEXT}${WORDS:+-$WORDS}.png"
+            file="$out/$(echo "$page" | tr '/?' '--')-$look${TEXT:+-$TEXT}${WORDS:+-$WORDS}.png"
             $snap "$page" "$look" "$file" && echo "apple/$file"
         done
     done

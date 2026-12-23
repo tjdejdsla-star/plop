@@ -27,6 +27,7 @@ app() { # 이름표 받을곳
 }
 
 sim="generic/platform=iOS Simulator"
+tools/words.py
 case "$1" in
 mac) app mac "platform=macOS,arch=arm64" && echo "됨: apple/$out/dd/Build/Products/$conf/plop.app" ;;
 phone) app phone "$sim" && echo "됨: apple/$out/dd/Build/Products/$conf-iphonesimulator/plop phone.app" ;;
