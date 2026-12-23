@@ -48,8 +48,8 @@ struct PhoneTabs: View {
             WideTab(tab: tab, paths: paths) { noted($0) }
         } else {
             NavigationStack(path: $paths[tab]) {
-                noted(PlaceView(tab.place)).navigationDestination(for: Place.self) { place in
-                    noted(PlaceView(place))
+                noted(tab.place).navigationDestination(for: Place.self) { place in
+                    noted(place)
                         .toolbarVisibility(.hidden, for: .tabBar)
                         .environment(\.leave, Leave { paths.back() })
                 }
@@ -58,8 +58,11 @@ struct PhoneTabs: View {
     }
 
     /// 가리지 않고 내용을 그만큼 내린다.
-    private func noted(_ screen: PlaceView) -> AnyView {
-        AnyView(screen.safeAreaInset(edge: .top, spacing: 0) { TopNote(links: links, isTour: isTour) })
+    private func noted(_ place: Place) -> AnyView {
+        // 잇는 화면은 이어진 모습을 스스로 말한다
+        place == .pair
+            ? AnyView(PlaceView(place))
+            : AnyView(PlaceView(place).safeAreaInset(edge: .top, spacing: 0) { TopNote(links: links, isTour: isTour) })
     }
 
     private func answer() {
