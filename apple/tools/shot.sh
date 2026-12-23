@@ -27,6 +27,7 @@ kind=$1
 if [ -z "$SLOT" ] && { [ "$kind" = phone ] || [ "$1 $2" = "check phone" ]; }; then
     GATE=sim PLOP_GATE=${SIMS:-2} exec tools/gate.sh tools/shot.sh "$@"
 fi
+unset GATE PLOP_GATE
 [ $# -gt 0 ] && shift
 name="plop-new-sim-${SLOT:-1}"
 out="build/shots/$kind"
