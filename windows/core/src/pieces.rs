@@ -11,6 +11,8 @@ use serde_json::{Map, Value};
 #[derive(Clone, Copy)]
 pub struct Piece {
     pub name: &'static str,
+    /// 이 조각이 함께 맡은 Mac 판 기능의 이름과 판. 화면과 아이폰 앱은 그 이름이 있을 때만 단추를 보인다
+    pub also: &'static [(&'static str, u8)],
     /// 주소를 붙인다
     pub routes: fn(&mut Router),
     /// 화면에 보낼 상태에 제 칸을 더한다
@@ -33,6 +35,7 @@ pub struct Piece {
 impl Piece {
     pub const NONE: Piece = Piece {
         name: "",
+        also: &[],
         routes: |_| {},
         state: |_, _| {},
         start: |_| {},
@@ -80,9 +83,9 @@ pub const PIECES: &[Piece] = &[
     crate::schedule::PIECE,
 ];
 
-/// 붙은 조각의 이름(GET /health 의 features).
+/// 할 수 있는 것의 이름과 판(GET /health 의 features).
 pub fn features() -> Map<String, Value> {
-    PIECES.iter().map(|p| (p.name.to_string(), Value::from(1))).collect()
+    PIECES.iter().flat_map(|p| [(p.name, 1)].into_iter().chain(p.also.iter().copied())).map(|(name, v)| (name.to_string(), Value::from(v))).collect()
 }
 
 pub fn router() -> Router {

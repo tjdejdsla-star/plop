@@ -31,4 +31,4 @@ struct Memory {
     hint: Mutex<Option<(f64, Value)>>,
 }
 
-pub const PIECE: Piece = Piece { name: "memory", routes: pages::routes, state: pages::state, ..Piece::NONE };
+pub const PIECE: Piece = Piece { name: "memory", also: &[("memsheet", 1)], routes: pages::routes, state: pages::state, ..Piece::NONE };

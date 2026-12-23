@@ -127,4 +127,5 @@ fn finishing(app: &A, job: &Row, fin: &mut Finish) {
     }
 }
 
-pub const PIECE: Piece = Piece { name: "memos", routes, state, start: |app| table::tables(&app.store), every: 120, tick, finishing, ..Piece::NONE };
+pub const PIECE: Piece =
+    Piece { name: "memos", also: &[("memo", 1)], routes, state, start: |app| table::tables(&app.store), every: 120, tick, finishing, ..Piece::NONE };

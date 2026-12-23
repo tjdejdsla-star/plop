@@ -43,6 +43,7 @@ async function test(){
    if(p==='/projects/cards')json={projects:[{name:project,state:'on',threads}]};
    if(p==='/threads')json={threads};
    if(p==='/inbox')json={me:[threads[0]],new:[threads[2]],count:1};
+   if(p==='/health')json={ok:true,features:{lineopt:1}};
    if(p==='/workbench')json={version:1,items:threads};
    if(p==='/state')json={jobs:[],asks:[],worker:'idle',done:[],mine:[],today:[],talk:[{id:301,role:'me',at:'9:09',text:'테스트 질문',done:true},{id:302,role:'hub',at:'9:10',text:'작업실 답변',done:true}],agents:[],msgs:[],engines:[{name:'codex',ok:true}],inbox:{pending:[],count:0,new:0}};
    if(p==='/project/사진/room')json=room;
@@ -201,6 +202,13 @@ async function test(){
   await page.keyboard.press('Control+k');await l('#query').fill('다른 이름 2');await l('#query').press('Enter');await wait(350);
   assert.match(await l('#messages').innerText(),/스레드 3의 대화/);
   assert(writes.some(([p])=>p==='/threads/3/seen'));
+  const menu=async name=>{await l('.leaf[data-id="5"]').click({button:'right'});await page.locator('.sb-menu button').filter({hasText:name}).click()};
+  await menu('메모 남기기');await page.locator('#ctx-home input').fill('늘 짧게');await page.keyboard.press('Enter');
+  await l('#toast').getByText('메모를 남겼어요').waitFor();
+  await menu('보관');await l('#toast').getByText('보관했어요').waitFor();await l('#toast button').click();
+  await l('#toast').getByText('되돌렸어요').waitFor();
+  assert.deepEqual(writes.filter(([p])=>/^\/threads\/5\/(memo|archive)$/.test(p)).map(([,b])=>b),[{text:'늘 짧게'},{on:true},{on:false}]);
+  console.log('PASS a thread menu shows its box and its undo above the new screen');
   await doIt('preferences','#rail');
   await page.locator('#wd .settings-rail [data-v=look]').click();await page.locator('#wdS [data-s3=view]').first().waitFor();
   await page.locator('#wd .settings-layer [data-act=setback]:visible').click();await wait(250);
