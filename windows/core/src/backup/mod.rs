@@ -192,6 +192,17 @@ fn remember(app: &A, name: &str, why: &str) {
     }
 }
 
+/// 하루에 하나는 저절로. 아직 맡긴 일이 없으면 담을 것도 없다.
+fn daily(app: &A) {
+    let last = num(&listing(app)["items"][0]["at"]);
+    if conf::get()["backup"]["daily"] == json!(false) || now() - last < 23.5 * 3600.0 || app.store.n("SELECT EXISTS(SELECT 1 FROM jobs)", []) == 0 {
+        return;
+    }
+    if let Err(e) = make(app, "매일 저절로") {
+        crate::note!("{}", e.msg);
+    }
+}
+
 fn download(_: &A, rq: &Rq) -> Res {
     let (name, path) = (rq.s(0), shelf().join(rq.s(0)));
     if !ours(name) || !path.is_file() {
@@ -206,6 +217,11 @@ pub const PIECE: Piece = Piece {
         r.get("/backup", |app, _| Ok(listing(app).into()));
         r.post("/backup", |app, rq| Ok(make(app, rq.body()?.get("why").map(st).unwrap_or(""))?.into()));
         r.get("/backup/{s}", download);
+    },
+    every: 3600,
+    tick: |app| {
+        let app = app.clone();
+        App::thread("백업", move || daily(&app));
     },
     ..Piece::NONE
 };

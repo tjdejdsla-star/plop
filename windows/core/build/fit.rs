@@ -5,9 +5,21 @@ fn swap(s: String, from: &str, to: &str) -> String {
     s.replace(from, to)
 }
 
-/// 첫 화면: 설정의 "Mac 권한" 묶음을 뺀다. 윈도우에는 앱마다 켜 줘야 하는 화면·파일 권한이 없다.
+/// 첫 화면에서 뺄 것: (화면에 있는 글, 대신 넣을 글)
+const PAGE: [(&str, &str); 4] = [
+    // Mac 권한 묶음. 윈도우에는 앱마다 켜 줘야 하는 화면·파일 권한이 없다
+    ("(macHere()?macpRows():'')", "''"),
+    // Mac 의 앱을 누르는 권한과 Google 계정은 한 장에 있다. 둘 다 윈도우에는 아직 없다
+    (
+        "if(['localhost','127.0.0.1','[::1]'].includes(location.hostname)) out.push(s3box('',[s3r('Mac 제어와 Google',",
+        "if(0) out.push(s3box('',[s3r('Mac 제어와 Google',",
+    ),
+    (",['google','Google','메일 보내기·Drive']]", "]"),
+    ("if(!ga.length)ga.push(s3r('Google',", "if(0)ga.push(s3r('Google',"),
+];
+
 pub fn page(s: String) -> String {
-    swap(s, "(macHere()?macpRows():'')", "''")
+    PAGE.iter().fold(s, |s, (from, to)| swap(s, from, to))
 }
 
 /// 처음 안내: 같은 까닭으로 권한 장을 뺀다.
