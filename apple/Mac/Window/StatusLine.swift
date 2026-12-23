@@ -16,6 +16,7 @@ struct StatusLine: View {
         HStack(spacing: 2) {
             if working > 0 { item(say("하는 중 \(working)")) { filter(.working) } }
             if fresh > 0 { item(say("새 결과 \(fresh)")) { filter(.fresh) } }
+            ScreenMark()
             Spacer(minLength: Space.medium)
             if let most = plop.settings.usage?.most { usage(most) }
             reach

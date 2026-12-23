@@ -25,6 +25,8 @@ import PlopData
     public private(set) var limit: Limit?
     /// 새 일을 시작하지 않게 멈춰 두었다.
     public private(set) var isPaused = false
+    /// 지금 이 Mac 의 화면을 보고 있는 폰.
+    public private(set) var watching: [ScreenState.Watcher] = []
 
     /// 내 차례 화면에서 `turns` 아래에 놓이는 것: 안 본 결과, 나중에 볼 것, 소식.
     public let inbox: Shelf<Inbox>
@@ -57,6 +59,7 @@ import PlopData
         if news != world.news { news = world.news }
         if limit != world.limit { limit = world.limit }
         if isPaused != world.isPaused { isPaused = world.isPaused }
+        if watching != world.watching { watching = world.watching }
     }
 
     /// 그 일의 마지막 결과. 시안, 바뀐 파일 수, 견줘 본 말이 여기에 있다.
