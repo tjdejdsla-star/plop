@@ -111,7 +111,8 @@ async fn dial(link: &Link) -> Result<Ws, String> {
     let url = format!("{}/v1/host/{}", address().replacen("http", "ws", 1), home.room);
     let unreachable = |e: String| format!("relay-unreachable: {}", head(&e, 120));
     let mut rq = url.into_client_request().map_err(|e| unreachable(e.to_string()))?;
-    let marks = [("authorization", format!("Bearer {}", noise::b64(&home.token))), ("x-plop-version", crate::app::VERSION.into()), ("user-agent", "plop-link".into())];
+    let marks =
+        [("authorization", format!("Bearer {}", noise::b64(&home.token))), ("x-plop-version", crate::app::VERSION.into()), ("user-agent", "plop-link".into())];
     for (k, v) in marks {
         rq.headers_mut().insert(k, v.parse().map_err(|_| unreachable("머리글".into()))?);
     }

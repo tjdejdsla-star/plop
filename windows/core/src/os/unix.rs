@@ -62,6 +62,10 @@ pub fn trash(path: &Path) -> Result<(), String> {
     std::fs::create_dir_all(to.parent().unwrap()).and_then(|_| std::fs::rename(path, to)).map_err(|e| e.to_string())
 }
 
+pub fn idle() -> Option<f64> {
+    None
+}
+
 pub fn language() -> Option<String> {
     std::env::var("LANG").ok().map(|l| l.chars().take(2).collect())
 }

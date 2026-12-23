@@ -47,7 +47,11 @@ impl Note {
     fn letter(&self, push_id: &str, sealed: String) -> Value {
         let kind = if self.silent { "silent" } else { "alert" };
         let mut m = json!({"push_id": push_id, "c": sealed, "kind": kind, "level": self.level.unwrap_or("active")});
-        let extra = [("thread", self.thread.as_ref().map(|s| json!(s))), ("collapse", self.collapse.as_ref().map(|s| json!(s))), ("badge", self.badge.map(|n| json!(n)))];
+        let extra = [
+            ("thread", self.thread.as_ref().map(|s| json!(s))),
+            ("collapse", self.collapse.as_ref().map(|s| json!(s))),
+            ("badge", self.badge.map(|n| json!(n))),
+        ];
         for (k, v) in extra {
             if let Some(v) = v {
                 m[k] = v;

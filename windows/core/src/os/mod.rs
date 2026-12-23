@@ -57,6 +57,11 @@ pub fn trash(path: &Path) -> Result<(), String> {
     imp::trash(path)
 }
 
+/// 사람이 키보드나 마우스를 마지막으로 만진 뒤 지난 초. 알 수 없으면 None.
+pub fn idle() -> Option<f64> {
+    imp::idle()
+}
+
 /// 화면 말의 나라("ko", "en"). 모르면 None.
 pub fn language() -> Option<String> {
     imp::language()

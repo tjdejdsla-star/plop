@@ -133,14 +133,8 @@ pub async fn run(app: A, link: Arc<Link>, out: Out, via: &'static str, mut inbox
     if !out.send(joined.msg).await {
         return;
     }
-    let line = Arc::new(Line {
-        device: device.id,
-        via,
-        out: out.clone(),
-        lock: tokio::sync::Mutex::new(joined.tx),
-        leave: Notify::new(),
-        why: Mutex::new("gone"),
-    });
+    let line =
+        Arc::new(Line { device: device.id, via, out: out.clone(), lock: tokio::sync::Mutex::new(joined.tx), leave: Notify::new(), why: Mutex::new("gone") });
     link.joined(&line);
     let mut talk = Talk { app: app.clone(), link: link.clone(), line: line.clone(), waiting: HashMap::new(), running: Arc::default() };
     talk.run(joined.rx, inbox).await;
