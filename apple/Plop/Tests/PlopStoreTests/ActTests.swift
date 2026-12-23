@@ -316,6 +316,19 @@ import Testing
         try await until("한 번만 남긴다") { fake.calls(.post).count == 1 }
         #expect(body(fake.calls(.post).first) == ["text": "앞에서", "rev": 3])
     }
+
+    /// 쓰다가 곧바로 보내면 적어 두는 부탁이 가는 중에 칸이 빈다. 그 글이 칸에 돌아오면 안 된다.
+    @Test func a_draft_cleared_while_it_is_being_saved_stays_cleared() async throws {
+        let (plop, fake) = try await joined([:], answers: ["/workbench": ["items": [["id": 12, "title": "여행", "phase": "done", "rev": 3]]], "/workbench/12/draft": ["rev": 4]])
+        await plop.threads.bench.reload()
+        let chat = plop.threads.open(12)
+        fake.slow(.milliseconds(300))
+        chat.write("보낼 말")
+        try await until("적어 둔다") { fake.calls(.post).count == 1 }
+        chat.write("")
+        try await until("비운 것도 적어 둔다") { fake.calls(.post).count == 2 }
+        #expect(body(fake.calls(.post).last) == ["text": "", "rev": 4] && chat.draft.isEmpty)
+    }
 }
 
 @Suite struct ComputerTests {

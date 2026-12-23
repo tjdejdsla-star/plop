@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from body import Died, Mac, Phone, Stuck, counts, spent
-from page import summary, write
+from page import name_of, read, summary, write
 from stand import Stand
 from work import Board, Worker, alike, areas
 
@@ -32,7 +32,8 @@ def options():
     given.add_argument("--workers", type=int, default=3)
     given.add_argument("--all", action="store_true", help="닮은 줄도 모두")
     given.add_argument("--frame", action="store_true", help="창의 틀(왼쪽 메뉴, 위 막대, 아래 탭)도")
-    given.add_argument("--only", default="", help="이름에 이 글이 든 것만")
+    given.add_argument("--only", default="", help="이름에 이 글이 든 것만. 여럿이면 쉼표로")
+    given.add_argument("--more", action="store_true", help="앞에 누른 표에 이어서. 세 번 다 된 것은 한 번만 눌러 딸린 것을 찾는다")
     given.add_argument("--skip", default="", help="이름에 이 글이 든 것은 빼고. 여럿이면 쉼표로")
     given.add_argument("--look", default="light")
     given.add_argument("--words", default="ko")
@@ -56,18 +57,19 @@ def main():
     if given.words != "ko":
         world += ["--lang", given.words]
     look = ["-look", given.look, "-size", given.size, "-text", given.text, "-AppleLanguages", f"({given.words})"]
-    stand = Stand(out.parent / "stand", given.demo, world, count)
+    stand = Stand(out.parent / f"stand-{kind}", given.demo, world, count)
     if kind == "mac":
-        bodies = [Mac(out.parent / "run", i, stand.doors[i], given.app, given.hand, look) for i in range(count)]
+        bodies = [Mac(out.parent / f"run-{'phone' if 'phone' in given.kind else 'mac'}", i, stand.doors[i], given.app, given.hand, look) for i in range(count)]
     else:
-        bodies = [Phone(out.parent / "run", 0, stand.doors[0], given.app_id, given.runner, given.hand, given.device, look)]
+        bodies = [Phone(out.parent / f"run-{'phone' if 'phone' in given.kind else 'mac'}", 0, stand.doors[0], given.app_id, given.runner, given.hand, given.device, look)]
     is_bad = False
     try:
         for index, place in enumerate(given.places):
             began = time.time()
             with_frame = is_trap or given.frame or place == "home"
-            board, skipped = press(place, bodies, stand.doors, out, given, with_frame)
-            is_bad |= write(place, board.rows, skipped, out, time.time() - began, board.aside)
+            old = read(place, out) if given.only or given.more else []
+            board, skipped = press(place, bodies, stand.doors, out, given, with_frame, old)
+            is_bad |= write(place, board.rows, skipped, out, time.time() - began, board.aside, old)
             print(f"{place}: {len(board.rows)}개를 {given.rounds}번씩, {time.time() - began:.0f}초. 이상한 것 {sum(bool(r['bad']) for r in board.rows)}개", flush=True)
     finally:
         for body in bodies:
@@ -82,14 +84,16 @@ def main():
         sys.exit(check(board.rows, kind))
 
 
-def press(place, bodies, doors, out, given, with_frame):
+def press(place, bodies, doors, out, given, with_frame, old=()):
     """화면 하나."""
     began = time.time()
     folder = out / name_of(place)
     folder.mkdir(parents=True, exist_ok=True)
-    for old in folder.glob("*.jpg"):
-        old.unlink()
-    board = Board([s for s in given.skip.split(",") if s])
+    if not old:
+        for photo_file in folder.glob("*.jpg"):
+            photo_file.unlink()
+    board = Board([s for s in given.skip.split(",") if s], [r for r in old if not r["bad"]] if given.more else ())
+    is_asked = lambda t: not given.only or any(o in t.title for o in given.only.split(","))
     first = Worker(bodies[0], doors[0], place, board)
     start = first.fresh()
     # 켤 때마다 다른 모습이면 견줄 수가 없다
@@ -97,14 +101,13 @@ def press(place, bodies, doors, out, given, with_frame):
     (folder / "00.json").write_text(json.dumps(start["nodes"], ensure_ascii=False))
     keep = (lambda node: True) if with_frame else (lambda node: not in_frame(node, bodies[0].kind, start))
     found = first.survey(start, keep)
-    if given.only:
-        found = [t for t in found if given.only in t.title]
+    found = [t for t in found if is_asked(t)]
     chosen, skipped = (found, []) if given.all else sample(found)
     skipped += [f"{t.kind} `{t.title}`: 꺼져 있어 누르지 않음" for t in chosen if not t.enabled]
     board.add([t for t in chosen if t.enabled])
-    board.add([t for t in first.probes(first.back(), keep) if given.only in t.title])
+    board.add([t for t in first.probes(first.back(), keep) if is_asked(t)])
     workers = [first] + [Worker(bodies[i], doors[i], place, board, start) for i in range(1, len(bodies))]
-    numbers = iter(range(1, 10000))
+    numbers = iter(range(1 + max((int(p.stem) for p in folder.glob("*.jpg") if p.stem.isdigit()), default=0), 10000))
     lock, broken = threading.Lock(), []
 
     def work(worker):
@@ -127,7 +130,7 @@ def press(place, bodies, doors, out, given, with_frame):
                     board.done(row)
                     # 오래 걸리는 화면이다. 끝나기 전에도, 끊겨도 볼 수 있게 그때까지의 표를 남겨 둔다
                     with lock:
-                        write(place, list(board.rows), [f"아직 누르는 중: 남은 것 {len(board.todo)}개", *skipped], out, time.time() - began, set(board.aside))
+                        write(place, list(board.rows), [f"아직 누르는 중: 남은 것 {len(board.todo)}개", *skipped], out, time.time() - began, set(board.aside), old)
         except BaseException as why:
             broken.append(why)
             raise
@@ -190,10 +193,6 @@ def sample(targets):
         skipped.append(f"{group[0].kind} {len(group)}개가 똑같이 생겨 {few}개만 눌러 봄(첫 것 `{group[0].title}`)")
     chosen.sort(key=targets.index)
     return chosen, skipped
-
-
-def name_of(place):
-    return place.replace("/", "-").replace("?", "-")
 
 
 if __name__ == "__main__":

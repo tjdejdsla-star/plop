@@ -18,7 +18,7 @@ func joined(_ state: JSON, answers: [String: JSON] = [:], keeping folder: URL? =
     let fake = FakeTransport(state: state, answers: answers)
     let plop = Plop(id: "test", name: "시험", over: fake, keeping: folder)
     plop.wake()
-    try await until("이어진다") { plop.reach == .live }
+    try await until("이어진다") { plop.reach == .live && plop.isTold }
     return (plop, fake)
 }
 
@@ -196,7 +196,7 @@ func body(_ call: Call?) -> JSON { call?.body.flatMap { JSON(reading: $0) } ?? .
 @Suite struct SampleTests {
     @Test func the_preview_shows_every_kind_of_thing() async throws {
         let plop = Plop.sample
-        try await until("이어진다") { plop.reach == .live }
+        try await until("이어진다") { plop.isTold }
         #expect(plop.work.jobs.map(\.phase.isOver) == [false, false, false, true])
         #expect(plop.work.count == 1 && plop.home.rows.count == 7 && plop.auto.bookings.count == 1)
         await plop.threads.bench.reload()

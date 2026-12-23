@@ -269,11 +269,22 @@ def shut(line):
 class Stand:
     """일꾼마다 문 하나와 본체 둘."""
 
+    @staticmethod
+    def _seed(core):
+        """컴퓨터가 아주 바쁘면 채우다가 넘어진다. 처음부터 다시 채운다."""
+        for turn in range(4):
+            try:
+                return core.seed()
+            except BaseException as why:
+                print(f"연습용 plop 을 채우다 넘어짐({type(why).__name__}). 다시 채움", flush=True)
+                core.stop()
+                time.sleep(5 * turn)
+
     def __init__(self, folder, demo, args, count):
         self.args = args
         name = "".join(c if c.isalnum() else "-" for c in " ".join(args)).strip("-")
         self.cores = [Core(demo, Path(folder) / name / str(i), args) for i in range(count * 2)]
-        made = [threading.Thread(target=c.seed) for c in self.cores]
+        made = [threading.Thread(target=self._seed, args=(c,)) for c in self.cores]
         for one in made:
             one.start()
         for one in made:
