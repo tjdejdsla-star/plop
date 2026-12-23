@@ -5,8 +5,9 @@ programs already installed on this PC (Claude Code, Codex, Antigravity, local mo
 result. Written in Rust, one program, no Python and no Node.
 
 It is a second engine under the same screens. The pages, the instructions for the AI and the translations are
-the ones in [`../server`](../server), packed into the program when it is built, and the addresses and database
-tables are the same as on the Mac. That is why the iPhone app and the browser work with either.
+the ones in [`../server`](../server), packed into the program when it is built. What it can do so far answers at the
+same addresses and keeps the same database tables as on the Mac, so that the browser and the iPhone app can meet
+either one.
 
 | Folder | What it is |
 | --- | --- |
@@ -98,6 +99,13 @@ Nothing else changes. The tests notice when two features take the same name or t
 changes something is closed to the AI programs plop has started, unless `core/src/guard.rs` opens it to them.
 
 A new AI program is one file in `core/src/engines/` and one line in `core/src/engines/set.rs`.
+
+## Not tried yet
+
+- A real Claude or ChatGPT account. The real programs have been installed and used on Windows, but a stand-in
+  answered for the model and the sign-ins were made up.
+- A real iPhone and the real relay. A stand-in for both is used by [`../link/tests/e2e_pc.py`](../link/tests/e2e_pc.py).
+  The iPhone app keeps one computer at a time: linking it to a PC ends its link with a Mac, and the guide says so.
 
 ## Not there yet
 

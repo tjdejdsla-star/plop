@@ -87,10 +87,13 @@ LangString GET_WEBVIEW ${LANG_KOREAN} "화면을 띄우는 부품(Microsoft Edge
 LangString GET_WEBVIEW ${LANG_ENGLISH} "Getting the part that draws the window (Microsoft Edge WebView2)"
 LangString NO_WEBVIEW ${LANG_KOREAN} "화면을 띄우는 부품(Microsoft Edge WebView2)을 받지 못했어요.$\r$\nplop 은 깔렸고, 그 부품이 생길 때까지는 브라우저로 열려요."
 LangString NO_WEBVIEW ${LANG_ENGLISH} "Microsoft Edge WebView2 could not be installed.$\r$\nplop is installed and opens in your browser until it is there."
+LangString REPLACE ${LANG_KOREAN} "이 PC 에는 Mac 의 plop 을 보여 주던 예전 plop 이 있어요. 새 plop 으로 바꿀까요?$\r$\n$\r$\n새 plop 은 Mac 없이 이 PC 에서 혼자 일해요. Mac 에 맡긴 일은 보이지 않아요."
+LangString REPLACE ${LANG_ENGLISH} "This PC has the older plop, the one that shows the plop on your Mac. Replace it with the new one?$\r$\n$\r$\nThe new plop works on this PC by itself. It does not show the work on your Mac."
 LangString PURGE ${LANG_KOREAN} "맡긴 일, 메모, 설정도 지울까요?$\r$\n아니요를 누르면 남겨 두고, 다시 깔았을 때 이어서 써요."
 LangString PURGE ${LANG_ENGLISH} "Also remove your tasks, notes and settings?$\r$\nChoose No to keep them for the next time you install plop."
 
 Var Again   ; 이미 깔려 있던 것을 새로 까는가
+Var Older   ; 그 자리에 있는 것이 예전 앱(0.x)인가. Mac 의 plop 을 보여 주기만 하던 창이고, --quit 을 모른다
 
 Function .onInit
   ; 설치 파일은 32비트라 그대로 두면 레지스트리의 32비트 칸을 본다
@@ -107,6 +110,18 @@ Function .onInit
     MessageBox MB_OK|MB_ICONSTOP "$(OLD_WINDOWS)" /SD IDOK
     SetErrorLevel 2
     Quit
+  ${EndIf}
+  ${If} ${FileExists} "$INSTDIR\plop.exe"
+    ${GetFileVersion} "$INSTDIR\plop.exe" $0
+    StrCpy $0 $0 2
+    ${If} $0 == "0."
+      StrCpy $Older "yes"
+      StrCpy $Again ""
+      MessageBox MB_YESNO|MB_ICONQUESTION "$(REPLACE)" /SD IDYES IDYES replace
+      SetErrorLevel 1
+      Quit
+      replace:
+    ${EndIf}
   ${EndIf}
 FunctionEnd
 
@@ -134,7 +149,12 @@ FunctionEnd
 Function ${un}EndPlop
   IfFileExists "$INSTDIR\plop.exe" 0 done
   again:
-  ExecWait '"$INSTDIR\plop.exe" --quit'
+  ${If} $Older == ""
+    ExecWait '"$INSTDIR\plop.exe" --quit'
+  ${Else}
+    nsExec::Exec '"$SYSDIR\taskkill.exe" /IM plop.exe /T /F'
+    Pop $0
+  ${EndIf}
   ${For} $1 1 40
     ClearErrors
     FileOpen $0 "$INSTDIR\plop.exe" a
@@ -191,6 +211,10 @@ Section
   File "/oname=plop.exe" "${CLI}"
   SetOverwrite on
   SetOutPath "$INSTDIR"
+  ${If} $Older != ""
+    DeleteRegValue HKCU "${RUN}" "Hub" ; 예전 앱이 함께 켜지려고 적어 둔 이름
+    DeleteRegValue HKCU "${APPROVED}" "Hub"
+  ${EndIf}
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortcut "$SMPROGRAMS\plop.lnk" "$INSTDIR\plop.exe"
 

@@ -155,6 +155,20 @@ $left = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\plop', 'HKC
 if ((Get-ItemProperty $run).plop) { $left = @($left) + '시작 프로그램' }
 Row '지운 뒤 남은 것' "$(@($left).Count) $left" '0' (-not $left)
 
+# ---- 예전 앱(0.x)이 같은 자리에 켜져 있어도 바꿔 깐다. 그 앱은 --quit 을 몰라, 부르면 켜져서 남는다
+$null = New-Item -ItemType Directory -Force $home_
+$env:OLDER = '[assembly: System.Reflection.AssemblyFileVersion("0.2.0.0")] static class Older { static void Main() { System.Threading.Thread.Sleep(600000); } }'
+powershell.exe -NoProfile -Command "Add-Type -TypeDefinition `$env:OLDER -OutputType WindowsApplication -OutputAssembly '$exe'"
+Set-ItemProperty $run 'Hub' "`"$exe`" --tray"
+$older = Start-Process $exe -PassThru
+$p = Start-Process $Setup '/S' -PassThru
+$ended = $p.WaitForExit(60000)
+if (-not $ended) { $p.Kill() }
+$now = (Get-Item $exe).VersionInfo.ProductVersion
+$boot = (Get-ItemProperty $run).Hub
+Row '예전 앱을 바꿔 깔기' "끝남 $ended, 예전 앱이 꺼짐 $($older.HasExited), 판 $now, 함께 켜기에 남은 것 $(if ($boot) { $boot } else { '없음' })" $Version ($ended -and $older.HasExited -and $now -eq $Version -and -not $boot)
+Start-Process "$home_\uninstall.exe" "/S _?=$home_" -Wait
+
 $rows | ConvertTo-Json | Set-Content "$Out\numbers.json" -Encoding utf8
 $table = @('| 무엇 | 값 | 목표 | |', '|---|---|---|---|') + ($rows | ForEach-Object { "| $($_.what) | $($_.value) | $($_.goal) | $(if ($_.ok) { '됨' } else { '**안 됨**' }) |" })
 if ($env:GITHUB_STEP_SUMMARY) { $table | Add-Content $env:GITHUB_STEP_SUMMARY -Encoding utf8 }
