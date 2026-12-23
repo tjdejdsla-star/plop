@@ -12,6 +12,8 @@ SPOTS = (0.5, 0.1, 0.9)
 WHERE = {0.5: "가운데", 0.1: "왼쪽 끝", 0.9: "오른쪽 끝"}
 TYPING = "시험 글"
 MOST_PAGES = 8
+# 이보다 많이 새로 나오면 딸린 것이 아니라 화면 하나다. 그 화면을 따로 누른다
+A_SCREEN = 12
 DEEPEST = 3
 LONG_STALL = 350  # ms. 시험판은 배포판보다 느리다
 CODES = {"esc": (53, "\x1b"), "⏎": (36, "\r"), "⌫": (51, "\x7f")}
@@ -101,6 +103,7 @@ class Worker:
     def __init__(self, body, door, place, board, start=None):
         self.body, self.door, self.place, self.board = body, door, place, board
         self.start, self.since, self.opened = start, 0, 0
+        self.starts = [start] if start else []
         self.trace = open(body.folder / f"trace-{body.who}.log", "a", buffering=1)
 
     def note(self, words):
@@ -122,6 +125,9 @@ class Worker:
                 look = self.calm(300, 3000)
                 if self.start is None:
                     self.start = look
+                # 새로 켠 모습은 모두 처음이다. 본체마다 도는 일의 말이 조금씩 다르다
+                if not self.is_start(look):
+                    self.starts.append(look)
                 return look
             except (Died, Stuck) as why:
                 if again == 2:
@@ -147,7 +153,7 @@ class Worker:
         return self.fresh()
 
     def is_start(self, look):
-        return alike(self.start, look) > 0.96
+        return any(alike(start, look) > 0.96 for start in self.starts)
 
     def wrote(self):
         return any(c.method != "GET" for c in self.door.since(self.since))
@@ -425,12 +431,15 @@ class Worker:
         # 길게 눌러 뜬 메뉴는 나머지를 가려서 다른 화면처럼 보인다
         if target.how not in ("hold", "right") and (once.change.opened or alike(self.start, once.look) < 0.5):
             return out
+        # 옆 칸에 스레드가 통째로 열린 것도 다른 화면이다
+        if target.how in ("tap", "key", "enter") and sum(is_target(n) for n in once.change.kids) > A_SCREEN:
+            return out
         views = areas(once.look)
         cx, cy = target.box[0] + target.box[2] / 2, target.box[1] + target.box[3] / 2
-        first = {(n["r"], name(n)) for n in self.start["nodes"] if is_target(n)}
+        first = {(n["r"], plain(name(n))) for n in self.start["nodes"] if is_target(n)}
         for node in once.change.kids:
             # 처음부터 있던 것이 다시 나온 것은 이미 눌러 본다
-            if target.how != "hover" and (node["r"], name(node)) in first:
+            if target.how != "hover" and (node["r"], plain(name(node))) in first:
                 continue
             here = abs(middle(node)[0] - cx) < 4 and abs(middle(node)[1] - cy) < 4
             # 이름만 바뀐 제 자리의 단추(켜기, 끄기)는 한 번만 더 따라간다
