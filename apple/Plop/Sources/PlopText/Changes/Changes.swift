@@ -9,8 +9,8 @@ import SwiftUI
 ///         await load(file, side)
 ///     }
 public struct Changes: View {
-    /// 이보다 넓으면 앞뒤를 나란히 놓는다.
-    public static let roomy: CGFloat = 920
+    /// 이보다 넓으면 앞뒤를 나란히 놓는다. Mac 의 오른쪽 칸은 900 까지 넓어진다.
+    public static let roomy: CGFloat = 800
 
     public enum Side: Sendable { case before, after }
     public enum Style: Sendable, Hashable {
