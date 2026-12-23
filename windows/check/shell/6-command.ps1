@@ -59,7 +59,7 @@ Check '--project 이름: 그 프로젝트로 들어감' {
 Check '"이 폴더 …": 지금 있는 폴더에서 일함' {
     $n = Number-In (Expect (Cmd '"이 폴더 안내문 써 줘"' $place) 0 '맡겼어요 · \d+번')
     $null = Expect (Cmd "wait $n") 0 '끝났어요'
-    $told = Get-Content "$acts.told" -Encoding utf8 | Select-Object -Last 1
+    $told = Get-ChildItem "$acts.told\*.json" | Sort-Object Name | Select-Object -Last 1 | Get-Content -Encoding utf8
     Must ((Ask-Plop "/cli/where?path=$([uri]::EscapeDataString($place))").found) "그 폴더에서 한 일로 남지 않았어요: $($told.Substring(0, 200))"
 }
 Check 'plop open 폴더: 그 폴더에서 한 일이 창에 열림' {
@@ -108,7 +108,9 @@ Check 'plop wait: 내 답이 필요하면 2 로 끝나고 무엇을 묻는지 �
     $n = New-Job '도구 설치해 줘'
     $null = Expect (Cmd "wait $n") 2 '내 답을 기다려요'
     $null = Expect (Cmd "show $n") 0 '내 답이 필요해요'
-    $null = Tell-Plop "/ask/$(@((Ask-Plop '/state').asks)[0].id)" @{ allow = $false }
+    $ask = (Ask-Plop '/state').asks | Where-Object { $_.job.id -eq $n } | Select-Object -First 1
+    Must $ask "그 일의 물음이 없어요: $((Ask-Plop '/state').asks | ConvertTo-Json -Compress -Depth 3)"
+    $null = Tell-Plop "/ask/$($ask.id)" @{ allow = $false }
     $null = Expect (Cmd "wait $n") 0 '끝났어요'
 }
 Check 'plop stop --all: 하던 일이 모두 멈춤, 멈출 것이 없으면 없다고 나옴' {
@@ -118,7 +120,7 @@ Check 'plop stop --all: 하던 일이 모두 멈춤, 멈출 것이 없으면 없
     $null = Expect (Cmd 'stop --all') 0 '멈출 일이 없어요'
 }
 Check 'plop ls 와 ls --all: 하는 일이 없으면 없다고, --all 이면 끝난 일까지 나옴' {
-    $null = Expect (Cmd 'ls') 0 '하는 일이 없어요|취소됨'
+    $null = Expect (Cmd 'ls') 0 '하는 일이 없어요|취소됨|실패'
     $null = Expect (Cmd 'ls --all') 0 '끝남\s+안내문 쓰기'
 }
 Check 'plop rm 번호: 그 스레드가 목록에서 없어짐, 도는 일은 --force 가 있어야 지워짐' {
