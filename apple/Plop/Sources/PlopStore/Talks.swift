@@ -80,6 +80,26 @@ extension OpenChat {
         return out.joined(separator: "\n\n") + "\n"
     }
 
+    /// 이 답 앞에 내가 한 말. 다시 답하게 할 때 쓴다.
+    public func asked(before id: Item.ID) -> Item.Said? {
+        guard let i = items.firstIndex(where: { $0.id == id }) else { return nil }
+        return items[..<i].last { $0.said?.isMine == true }?.said
+    }
+
+    /// 이 답 뒤에 처음으로 내가 한 말. 거기서부터 거두면 이 답까지가 남는다.
+    public func asked(after id: Item.ID) -> Item.Said? {
+        guard let i = items.firstIndex(where: { $0.id == id }) else { return nil }
+        return items[(i + 1)...].first { $0.said?.isMine == true }?.said
+    }
+
+    /// 그 줄보다 앞에서 한 마지막 일.
+    public func job(before id: Item.ID) -> Int? {
+        guard let i = items.firstIndex(where: { $0.id == id }) else { return nil }
+        return items[..<i].last { $0.job != nil }?.job
+    }
+
+    public func job(at id: Item.ID) -> Int? { items.first { $0.id == id }?.job ?? job(before: id) }
+
     /// 이 스레드의 마지막 결과를 낸 일.
     public var lastJob: Int? { items.last { if case .result = $0 { true } else { false } }?.job }
 }
