@@ -49,7 +49,7 @@ private struct PullDraftForm: View {
                     if place.repo == nil { Hint(say("GitHub 저장소가 아니에요"), .info) }
                 }
             }
-            if let parent { Chooser($toParent, [Choice(true, say("원본에 내기"), sub: parent), Choice(false, say("내 저장소에 내기"))]) }
+            if parent != nil { Chooser($toParent, [Choice(true, say("원본에 내기")), Choice(false, say("내 저장소에 내기"))]) }
             WordsBox(title: $title, text: $text)
             Rows { SwitchRow(say("초안으로 올리기"), $isDraft, sub: say("아직 봐 달라고 하지 않아요")) }
             if let notice = draft.notice { Hint(notice, .info) }
@@ -75,7 +75,8 @@ private struct PullDraftForm: View {
 
     private func way(_ place: PullDraft.Place) -> String {
         let road = [place.branch, place.base].compactMap(\.self).joined(separator: " → ")
-        return [place.repo ?? place.name, road, say("커밋 \(place.commits)개")].filter { !$0.isEmpty }.joined(separator: " · ")
+        // 옮겨 온 저장소면 어디에 내는지가 고른 것을 따라 바뀐다
+        return [(toParent ? place.parent : nil) ?? place.repo ?? place.name, road, say("커밋 \(place.commits)개")].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     private func open() {
