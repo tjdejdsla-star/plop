@@ -74,11 +74,10 @@ pub fn finished(app: &A, j: &Row) {
     if ["quick", "review"].contains(&j.s("kind")) {
         return;
     }
-    let (app, id) = (app.clone(), j.i("id"));
+    let (app, id, to) = (app.clone(), j.i("id"), place(j));
     crate::app::App::thread("바뀐 것 세기", move || {
         let Some(j) = app.store.job(id) else { return };
         let Some(v) = count(&app, &j).filter(|v| truthy(&v["files"])) else { return };
-        let to = place(&j);
         let made = to.parent().map(fs::create_dir_all).transpose().and_then(|_| fs::write(&to, v.to_string()));
         if let Err(e) = made {
             crate::note!("바뀐 것을 적지 못했어요: {e}");

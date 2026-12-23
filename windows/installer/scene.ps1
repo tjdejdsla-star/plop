@@ -1,6 +1,5 @@
 # 사람이 보게 될 모습을 찍는다: 내용이 든 홈과 결과, 어두움, 화면 배율, 트레이와 메뉴, 한 줄 창, 허용 알림. check.ps1 이 부른다.
 # Claude 노릇은 acted.py 가 한다. 화면의 말은 한국어로 맞춘다(받을 사람이 보는 그대로).
-function Config($lang) { "{`"lang`":`"$lang`"}" | Set-Content "$data\config.json" -Encoding utf8NoBOM }
 function Both($name, [scriptblock]$what) {
     foreach ($dark in $false, $true) {
         Set-Dark $dark
@@ -25,12 +24,6 @@ function Tray-Icons($name) {
     Start-Sleep 2
     Shot $name
     $null = Press-In $bar @('Show Hidden Icons', 'Hide', '숨겨진 아이콘 표시', '숨기기') 3
-}
-# 그 창과 그 안에 적힌 글 모두. 창이 바뀌는 사이에 물으면 오류가 나서 몇 번 다시 묻는다
-function Words($h) {
-    foreach ($try in 1..5) {
-        try { return $UI::FromHandle($h).FindAll($Tree::Subtree, [System.Windows.Automation.Condition]::TrueCondition).Current.Name -join ' | ' } catch { Start-Sleep -Milliseconds 300 }
-    }
 }
 # 설치 화면을 처음부터 끝까지. 켜진 채로 다시 까는 것이기도 하다
 function Setup-Again {
@@ -57,9 +50,9 @@ function Setup-Again {
 }
 
 Quit-Plop
-Config 'ko'
+Config @{ lang = 'ko' }
 $env:PYTHONUTF8 = '1'
-"@python `"$PSScriptRoot\acted.py`" %*" | Set-Content "$Out\claude.cmd" -Encoding ascii
+"@python `"$PSScriptRoot\..\check\acted.py`" %*" | Set-Content "$Out\claude.cmd" -Encoding ascii
 $env:PLOP_CLAUDE = "$Out\claude.cmd"
 $null = Open-Plop
 if (-not (Invoke-RestMethod "$url/firstrun").done_at) { $null = Tell-Plop '/firstrun' @{ folders = @(); perm = 'basic'; awake = $true } }

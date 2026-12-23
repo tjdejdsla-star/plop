@@ -1,8 +1,10 @@
 // 확인 스크립트(lib.ps1)가 부르는 윈도우 함수들.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 
 public static class Win {
   [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rt, B; }
@@ -29,6 +31,49 @@ public static class Win {
   public static int Owner(IntPtr h) { int pid; GetWindowThreadProcessId(h, out pid); return pid; }
   public static string Kind(IntPtr h) { var s = new StringBuilder(200); GetClassName(h, s, 200); return s.ToString(); }
   public static string Title(IntPtr h) { var s = new StringBuilder(200); GetWindowText(h, s, 200); return s.ToString(); }
+
+  // ---- 창의 속과 꼴
+  [DllImport("user32", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr after, string c, string t);
+  [DllImport("user32")] public static extern IntPtr GetDlgItem(IntPtr h, int id);
+  [DllImport("user32")] public static extern bool IsZoomed(IntPtr h);
+  [DllImport("user32")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, StringBuilder s);
+  // 그 종류의 맨 바깥 창 모두
+  public static IntPtr[] Tops(string kind) {
+    var all = new List<IntPtr>();
+    for (var h = IntPtr.Zero; (h = FindWindowEx(IntPtr.Zero, h, kind, null)) != IntPtr.Zero;) all.Add(h);
+    return all.ToArray();
+  }
+  // 글 칸에 적힌 것. 남의 프로그램의 칸은 이렇게 물어야 준다
+  public static string Text(IntPtr h) { var s = new StringBuilder(40000); SendMessage(h, 0xD, (IntPtr)s.Capacity, s); return s.ToString(); }
+  public static R Rect(IntPtr h) { R r; GetWindowRect(h, out r); return r; }
+
+  // ---- 마우스와 글자판
+  [StructLayout(LayoutKind.Explicit, Size = 40)] struct Stroke {
+    [FieldOffset(0)] public int Kind; [FieldOffset(10)] public ushort Letter; [FieldOffset(12)] public uint Flags;
+  }
+  [DllImport("user32")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32")] static extern void mouse_event(uint f, int x, int y, int d, UIntPtr e);
+  [DllImport("user32")] static extern uint SendInput(uint n, Stroke[] all, int size);
+  // 사람처럼 누른다: 그 자리로 가서 누르고 뗀다. 다른 창에 덮여 있으면 누르지 않고 까닭을 준다. 됐으면 ""
+  public static string Click(IntPtr on, int x, int y, bool right, int times) {
+    Move(x, y);
+    var top = At(x, y);
+    if (on != IntPtr.Zero && top != on) return "다른 창에 덮여 있어요: [" + Kind(top) + "] " + Title(top);
+    for (int i = 0; i < times; i++) {
+      Hold(true, right); Thread.Sleep(40); Hold(false, right); Thread.Sleep(60);
+    }
+    return "";
+  }
+  public static void Move(int x, int y) { SetCursorPos(x, y); mouse_event(1, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(80); }
+  public static void Hold(bool down, bool right) { mouse_event(down ? (right ? 8u : 2u) : (right ? 16u : 4u), 0, 0, 0, UIntPtr.Zero); }
+  // 글자를 하나씩 친다(한글도 다 된 글자로 들어간다)
+  public static void Type(string text) {
+    foreach (var c in text) {
+      SendInput(2, new[] { new Stroke { Kind = 1, Letter = c, Flags = 4 }, new Stroke { Kind = 1, Letter = c, Flags = 6 } }, 40);
+      Thread.Sleep(8);
+    }
+  }
 
   // ---- 스레드
   [DllImport("kernel32")] static extern IntPtr OpenThread(uint a, bool b, int id);

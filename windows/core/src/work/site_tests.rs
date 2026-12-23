@@ -107,7 +107,7 @@ fn a_job_works_in_its_own_place_and_comes_back_when_undone() {
     let s = site(&d, id);
     assert_eq!((&s["can_undo"], &s["sites"][0]["state"], &s["sites"][0]["dir"]), (&json!(true), &json!("merged"), &Value::Null));
     let v = d.app.store.wait_for(5.0, || Some(d.ask("GET", &format!("/jobs/{id}/diff"), Value::Null).1).filter(|v| truthy(&v["files"]))).unwrap();
-    assert_eq!((&v["files"][0]["path"], &v["files"][0]["add"], &v["files"][0]["del"]), (&json!("README.md"), &json!(1), &json!(0)));
+    assert_eq!((&v["files"][0]["path"], &v["files"][0]["add"], &v["files"][0]["del"]), (&json!("README.md"), &json!(1), &json!(0)), "{v}");
     assert!(st(&v["sites"][0]["patch"]).contains("+한 줄 더"));
 
     let (code, out) = d.ask("POST", &format!("/site/{id}/undo"), json!({}));

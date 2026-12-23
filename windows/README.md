@@ -5,8 +5,9 @@ programs already installed on this PC (Claude Code, Codex, Antigravity, local mo
 result. Written in Rust, one program, no Python and no Node.
 
 It is a second engine under the same screens. The pages, the instructions for the AI and the translations are
-the ones in [`../server`](../server), packed into the program when it is built, and the addresses and database
-tables are the same as on the Mac. That is why the iPhone app and the browser work with either.
+the ones in [`../server`](../server), packed into the program when it is built. What it can do so far answers at the
+same addresses and keeps the same database tables as on the Mac, so that the browser and the iPhone app can meet
+either one.
 
 | Folder | What it is |
 | --- | --- |
@@ -16,6 +17,7 @@ tables are the same as on the Mac. That is why the iPhone app and the browser wo
 | `core/build/` | What is different on Windows when the shared pages are packed: "Mac" becomes "PC", and what only a Mac has is left out |
 | `app/` | The window (WebView2), the tray icon, notices with buttons, and the shortcut that opens the one-line box |
 | `installer/` | The installer (`plop.nsi`) and the scripts that install it on a clean Windows, use it and measure it |
+| `check/` | Presses every button and uses every function the way a person would, and keeps a record of what worked |
 | `규칙.md` | The rules every change here follows. Read it before you change anything. |
 
 ## Run it
@@ -61,9 +63,32 @@ GitHub Actions (`.github/workflows/windows.yml`) does the rest on real Windows m
 | Job | What it does |
 | --- | --- |
 | `test` | All tests, and a permission notice whose button is pressed |
-| `build` | Makes the installer, installs it, opens it, measures it, takes pictures and removes it |
+| `build` | Makes the installer and asks Microsoft Defender about it |
 | `realai` | Installs the real Claude Code and Codex and works through them, with a stand-in for the model |
-| `desktop` | The same installer on Windows 11 |
+| `install` | Installs it, opens it, measures it, takes pictures and removes it, on Windows 11 and on Windows Server |
+| `press` | Presses every button of the installed plop (`check/`), three rounds, each on a fresh Windows 11 |
+
+### Pressing every button
+
+```sh
+npm install --prefix /tmp/tool playwright && export PW=/tmp/tool/node_modules/playwright
+node check/run.mjs --plop target/debug/plop-core --area home --rounds 3    # from Linux; without --area, every screen
+node check/table.mjs /tmp/plop-check                                       # the rounds as one table
+```
+
+Each file in `check/areas/` is one screen. It starts a plop with an empty store and a stand-in for the AI (`check/acted.py`),
+presses things with a real mouse and looks at both the screen and the server for what should have happened. An error on the
+page or a failed request during a check makes it a failure, whatever the screen shows. `check/seen.js` writes down every
+button that was visible, so that one nobody pressed is found too. On Windows the same files drive the window of the installed
+plop: `check/run.ps1` installs it first, so run that only on a machine made for testing.
+
+What is around the window is pressed by `check/shell.ps1`, which only runs on Windows: the pages of the installer, the tray, the
+notices, the one-line window, the terminal command, updating and removing. Its files are in `check/shell/`, numbered in the
+order they run. They leave the same kind of ledger, so `table.mjs` puts everything into one table.
+
+```powershell
+check\shell.ps1 -Setup installer\plop-1.18.0-setup.exe -Area line -Out C:\temp\press    # without -Area, everything
+```
 
 ## Make the installer
 
@@ -99,11 +124,20 @@ changes something is closed to the AI programs plop has started, unless `core/sr
 
 A new AI program is one file in `core/src/engines/` and one line in `core/src/engines/set.rs`.
 
+## Not tried yet
+
+- A real Claude or ChatGPT account. The real programs have been installed and used on Windows, but a stand-in
+  answered for the model and the sign-ins were made up.
+- A real iPhone and the real relay. A stand-in for both is used by [`../link/tests/e2e_pc.py`](../link/tests/e2e_pc.py).
+  The iPhone app keeps one computer at a time: linking it to a PC ends its link with a Mac, and the guide says so.
+
 ## Not there yet
 
 - Google accounts: watching a calendar or a mailbox, and add-ons that read Drive. plop says so where you would
   connect one.
 - Showing pictures found on the web in a conversation
 - Joining several computers into one list
-- The installer is not signed, so Windows SmartScreen asks before it opens
+- The installer is not signed. SmartScreen asks before it opens. A PC with
+  [Smart App Control](https://support.microsoft.com/en-us/topic/what-is-smart-app-control-285ea03d-fa88-4d56-882e-6698afdb7003)
+  turned on is likely to refuse it, and that has no way around for one program
 - What a Mac does and Windows does not need: permission pop-ups answered from the phone

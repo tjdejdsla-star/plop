@@ -230,6 +230,7 @@ function walk(zone,by){
  return true
 }
 studioKeys=function(e){
+ if(e.key==='Escape'&&light.on()){e.preventDefault();e.stopImmediatePropagation();light.stop(false);return true}   // 적는 칸이 먼저 받으면 안내가 남는다
  if(X.on&&S.settingsOpen&&(e.metaKey||e.ctrlKey)&&/^k$/i.test(e.key)){e.preventDefault();e.stopImmediatePropagation();light.stop(false);const f=q('.s3find',SR)||doc.querySelector('.s3find');f?.focus();f?.select();return true}
  if(!X.on||S.settingsOpen||root.classList.contains('wd-lift')||root.classList.contains('wd-preview'))return false;
  if(e.isComposing||e.keyCode===229||e.defaultPrevented)return true;

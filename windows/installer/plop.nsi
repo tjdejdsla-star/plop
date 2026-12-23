@@ -56,6 +56,7 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "MIT License"
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "$(BOOT)"
 !define MUI_FINISHPAGE_SHOWREADME_FUNCTION BootOn
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW KeepBoot
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE BootOff
 !insertmacro MUI_PAGE_FINISH
 
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -87,10 +88,13 @@ LangString GET_WEBVIEW ${LANG_KOREAN} "화면을 띄우는 부품(Microsoft Edge
 LangString GET_WEBVIEW ${LANG_ENGLISH} "Getting the part that draws the window (Microsoft Edge WebView2)"
 LangString NO_WEBVIEW ${LANG_KOREAN} "화면을 띄우는 부품(Microsoft Edge WebView2)을 받지 못했어요.$\r$\nplop 은 깔렸고, 그 부품이 생길 때까지는 브라우저로 열려요."
 LangString NO_WEBVIEW ${LANG_ENGLISH} "Microsoft Edge WebView2 could not be installed.$\r$\nplop is installed and opens in your browser until it is there."
+LangString REPLACE ${LANG_KOREAN} "이 PC 에는 Mac 의 plop 을 보여 주던 예전 plop 이 있어요. 새 plop 으로 바꿀까요?$\r$\n$\r$\n새 plop 은 Mac 없이 이 PC 에서 혼자 일해요. Mac 에 맡긴 일은 보이지 않아요."
+LangString REPLACE ${LANG_ENGLISH} "This PC has the older plop, the one that shows the plop on your Mac. Replace it with the new one?$\r$\n$\r$\nThe new plop works on this PC by itself. It does not show the work on your Mac."
 LangString PURGE ${LANG_KOREAN} "맡긴 일, 메모, 설정도 지울까요?$\r$\n아니요를 누르면 남겨 두고, 다시 깔았을 때 이어서 써요."
 LangString PURGE ${LANG_ENGLISH} "Also remove your tasks, notes and settings?$\r$\nChoose No to keep them for the next time you install plop."
 
 Var Again   ; 이미 깔려 있던 것을 새로 까는가
+Var Older   ; 그 자리에 있는 것이 예전 앱(0.x)인가. Mac 의 plop 을 보여 주기만 하던 창이고, --quit 을 모른다
 
 Function .onInit
   ; 설치 파일은 32비트라 그대로 두면 레지스트리의 32비트 칸을 본다
@@ -108,6 +112,18 @@ Function .onInit
     SetErrorLevel 2
     Quit
   ${EndIf}
+  ${If} ${FileExists} "$INSTDIR\plop.exe"
+    ${GetFileVersion} "$INSTDIR\plop.exe" $0
+    StrCpy $0 $0 2
+    ${If} $0 == "0."
+      StrCpy $Older "yes"
+      StrCpy $Again ""
+      MessageBox MB_YESNO|MB_ICONQUESTION "$(REPLACE)" /SD IDYES IDYES replace
+      SetErrorLevel 1
+      Quit
+      replace:
+    ${EndIf}
+  ${EndIf}
 FunctionEnd
 
 Function un.onInit
@@ -119,12 +135,41 @@ Function BootOn
   WriteRegStr HKCU "${RUN}" "plop" '"$INSTDIR\plop.exe" --tray'
 FunctionEnd
 
-; 새로 까는 사람이 함께 켜기를 꺼 두었으면 그대로 둔다
+; 새로 까는 사람이 함께 켜기를 꺼 두었으면(작업 관리자에서 끈 것도) 그대로 둔다
 Function KeepBoot
   ReadRegStr $0 HKCU "${RUN}" "plop"
+  ${If} $0 != ""
+    Call BootBlocked
+    Pop $1
+  ${EndIf}
   ${If} $Again != ""
-  ${AndIf} $0 == ""
-    SendMessage $mui.FinishPage.ShowReadme ${BM_SETCHECK} ${BST_UNCHECKED} 0
+    ${If} $0 == ""
+    ${OrIf} $1 == "yes"
+      SendMessage $mui.FinishPage.ShowReadme ${BM_SETCHECK} ${BST_UNCHECKED} 0
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+; 작업 관리자에서 끈 것은 여기에 적힌다. 첫 바이트가 홀수면 꺼 둔 것(app/src/app/boot.rs 와 같게)
+Function BootBlocked
+  System::Call 'advapi32::RegGetValueW(p 0x80000001, w "${APPROVED}", w "plop", i 8, p 0, @r1, *i 1024) i.r2'
+  StrCpy $R0 "no"
+  ${If} $2 == 0
+    System::Call '*$1(&i1.r2)'
+    IntOp $2 $2 & 1
+    ${If} $2 == 1
+      StrCpy $R0 "yes"
+    ${EndIf}
+  ${EndIf}
+  Push $R0
+FunctionEnd
+
+; 켜져 있던 것을 끄고 마치면 정말 끈다. 켜고 마친 것은 BootOn 이 한다
+Function BootOff
+  SendMessage $mui.FinishPage.ShowReadme ${BM_GETCHECK} 0 0 $0
+  ${If} $0 != ${BST_CHECKED}
+    DeleteRegValue HKCU "${RUN}" "plop"
+    DeleteRegValue HKCU "${APPROVED}" "plop"
   ${EndIf}
 FunctionEnd
 
@@ -134,7 +179,12 @@ FunctionEnd
 Function ${un}EndPlop
   IfFileExists "$INSTDIR\plop.exe" 0 done
   again:
-  ExecWait '"$INSTDIR\plop.exe" --quit'
+  ${If} $Older == ""
+    ExecWait '"$INSTDIR\plop.exe" --quit'
+  ${Else}
+    nsExec::Exec '"$SYSDIR\taskkill.exe" /IM plop.exe /T /F'
+    Pop $0
+  ${EndIf}
   ${For} $1 1 40
     ClearErrors
     FileOpen $0 "$INSTDIR\plop.exe" a
@@ -191,6 +241,10 @@ Section
   File "/oname=plop.exe" "${CLI}"
   SetOverwrite on
   SetOutPath "$INSTDIR"
+  ${If} $Older != ""
+    DeleteRegValue HKCU "${RUN}" "Hub" ; 예전 앱이 함께 켜지려고 적어 둔 이름
+    DeleteRegValue HKCU "${APPROVED}" "Hub"
+  ${EndIf}
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortcut "$SMPROGRAMS\plop.lnk" "$INSTDIR\plop.exe"
 

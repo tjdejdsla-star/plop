@@ -43,13 +43,12 @@ const light=(()=>{
   if(!box)return;const old=box,cb=after;cancelAnimationFrame(raf);box=null;after=null;list=[];
   delete old.dataset.on;old.dataset.off='1';setTimeout(()=>old.remove(),220);cb?.(finished)
  }
- /* 밝은 곳 밖을 누르면 안내만 걷힌다. 누른 것은 그대로 눌린다 */
+ /* 밝은 곳 밖을 누르면 안내만 걷힌다. 누른 것은 그대로 눌린다. Esc 는 studioKeys 가 받는다 */
  addEventListener('pointerdown',e=>{
   if(!box||box.contains(e.target))return;const r=hole.getBoundingClientRect();
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)stop(false)
  },true);
  for(const k of ['wheel','touchmove'])addEventListener(k,()=>{held=true},{passive:true,capture:true});
- addEventListener('keydown',e=>{if(box&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();stop(false)}},true);
  return {show,stop,on:()=>!!box}
 })();
 const scroller=e=>{for(e=e.parentElement;e&&e!==doc.body;e=e.parentElement)if(e.scrollHeight>e.clientHeight+4&&/auto|scroll/.test(getComputedStyle(e).overflowY))return e;return null};
@@ -82,5 +81,6 @@ function greet(){
  const F=D.firstrun;if(greeted||!F||F.show||!X.on||X.waiting)return;
  greeted=true;if(ids().length||!asList(F.todo).some(t=>t.id==='send'&&!t.done))return;
  try{if(!localStorage.getItem('plopView'))setView('simple')}catch{}
- if(!F.no_ai&&!read('tour',0)){write('tour',1);setTimeout(()=>{if(!lastSaid())firstTour()},900)}
+ /* 그새 다른 것을 열었으면 끌고 오거나 덮지 않고, 다음에 켤 때 보여 준다 */
+ if(!F.no_ai&&!read('tour',0))setTimeout(()=>{if(lastSaid()||!isHome()||X.popup||S.settingsOpen)return;write('tour',1);firstTour()},900)
 }

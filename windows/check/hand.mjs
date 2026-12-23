@@ -1,0 +1,147 @@
+// 사람 노릇: 누르고, 쓰고, 보고, 기다리고, 됐는지 장부에 적는다. 화면마다의 점검(areas/)은 이것만 쓴다.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { nap, until, WIN } from './plop.mjs';
+
+/// 단추를 하는 일의 이름으로 찾는 글: does('send'), does('set-scope', { value: 'all' })
+export const does = (name, more = {}) => `[data-do="${name}"]` + Object.entries(more).map(([k, v]) => `[data-${k}="${v}"]`).join('');
+/// 요청을 도중에 그만둔 것. 화면을 옮기면 늘 생긴다
+const LEFT = 'net::ERR_ABORTED';
+
+export class Hand {
+  constructor(plop, ledger) {
+    Object.assign(this, { plop, ledger, errors: [], shots: 0 });
+  }
+
+  get page() { return this.plop.page; }
+
+  /// 켠다. 켤 때마다 자료가 비어 있다.
+  async start(how) {
+    await this.plop.start(how);
+    const p = this.page, wrong = text => this.errors.push(text);
+    p.on('pageerror', e => wrong('화면이 틀림: ' + (e.stack || e)));
+    p.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource') || m.text().startsWith('plop')) wrong('화면의 기록: ' + m.text()); });
+    p.on('response', r => { if (r.status() >= 400) wrong(`안 된 요청: ${r.status()} ${r.request().method()} ${r.url().replace(this.plop.url, '')}`); });
+    p.on('requestfailed', r => { if (r.failure()?.errorText !== LEFT) wrong(`닿지 않은 요청: ${r.failure()?.errorText} ${r.url()}`); });
+  }
+
+  async stop() {
+    this.ledger.add(await this.page.evaluate(() => plopSeen.take()));
+    await this.plop.stop();
+  }
+
+  // ---- 적기
+  /// 한 가지를 해 보고 됐는지 적는다. 하는 동안 화면이 틀리거나 요청이 안 되면, 눈에는 멀쩡해도 안 된 것이다.
+  /// fine 은 일부러 틀려 보는 점검에서 나와도 되는 오류.
+  async check(what, how, { seconds = 60, fine } = {}) {
+    const from = performance.now();
+    let why = '';
+    this.errors.length = 0;
+    try {
+      let late;
+      await Promise.race([how(), new Promise((_, no) => { late = setTimeout(() => no(Error(`${seconds}초 안에 끝나지 않았어요`)), seconds * 1000); })]).finally(() => clearTimeout(late));
+      await nap(60);
+    } catch (e) {
+      why = String(e.message || e).replace(/\x1b\[\d+m/g, '').split('\n').slice(0, 8).join('\n');
+    }
+    why = [why, ...new Set(this.errors.filter(e => !fine?.test(e)))].filter(Boolean).join('\n');
+    if (why) await this.shot(what).catch(() => {});
+    this.ledger.row(what, performance.now() - from, why);
+  }
+
+  /// 여기서는 해 볼 수 없는 기능과 까닭.
+  cannot(what, why) { this.ledger.cannot(what, why); }
+  /// 보이지만 일부러 누르지 않는 단추와 까닭.
+  leave(button, why) { this.ledger.leave(button, why); }
+
+  /// 지금 화면을 찍어 둔다.
+  async shot(name) {
+    const folder = join(this.ledger.out, 'shots');
+    mkdirSync(folder, { recursive: true });
+    const file = join(folder, `${this.ledger.area}-${this.ledger.round}-${++this.shots}-${name.replace(/[^\w가-힣]+/g, '-').slice(0, 40)}.png`);
+    await this.page.screenshot({ path: file });
+    return file;
+  }
+
+  // ---- 찾기와 누르기. 글(정규식)이나 CSS 로 찾고, 보이는 것만 친다
+  find(what) {
+    const all = what instanceof RegExp ? this.page.getByText(what) : typeof what === 'string' ? this.page.locator(what) : what;
+    return all.filter({ visible: true });
+  }
+
+  /// 사람처럼 누른다: 보이고, 움직이지 않고, 다른 것에 덮이지 않아야 눌린다.
+  async press(what, { nth = 0, ...how } = {}) { await this.find(what).nth(nth).click(how); }
+
+  /// 이름이 그 글인 단추를 누른다.
+  async button(name, how) { await this.press(this.page.getByRole('button', { name, exact: typeof name === 'string' }), how); }
+
+  /// 칸을 비우고 쓴다.
+  async write(what, text) {
+    await this.press(what);
+    await this.page.keyboard.press('Control+a');
+    await this.page.keyboard.press('Delete');
+    await this.page.keyboard.type(text);
+  }
+
+  async keys(...list) { for (const k of list) await this.page.keyboard.press(k); }
+
+  /// 잡아서 옮긴다. by 는 [가로, 세로] 만큼, 또는 그 위로.
+  async drag(what, by) {
+    const at = async w => { const b = await this.find(w).first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    const [x, y] = await at(what), to = Array.isArray(by) ? [x + by[0], y + by[1]] : await at(by);
+    await this.page.mouse.move(x, y);
+    await this.page.mouse.down();
+    await this.page.mouse.move(...to, { steps: 12 });
+    await this.page.mouse.up();
+  }
+
+  // ---- 보기
+  async sees(what, seconds = 8) { await this.find(what).first().waitFor({ timeout: seconds * 1000 }).catch(() => { throw Error(`보이지 않아요: ${what}`); }); }
+  async gone(what, seconds = 8) { await this.until(async () => !(await this.count(what)), `사라지지 않아요: ${what}`, seconds); }
+  async count(what) { return this.find(what).count(); }
+  async text(what, nth = 0) { return (await this.find(what).nth(nth).innerText()).trim(); }
+  async attr(what, name, nth = 0) { return this.find(what).nth(nth).getAttribute(name); }
+  until(ask, why, seconds) { return until(ask, why, seconds); }
+
+  /// 그 꼴이 될 때까지: same(() => t.attr(…), 'true', '스위치가 켜지지 않아요')
+  async same(ask, want, why) {
+    let got;
+    await until(async () => (got = await ask()) === want, () => `${why} (${JSON.stringify(got)}, 바라는 것 ${JSON.stringify(want)})`, 8);
+  }
+
+  // ---- 창과 자리
+  size(width, height) { return this.plop.size(width, height); }
+  async reload() { this.ledger.add(await this.page.evaluate(() => plopSeen.take())); await this.page.reload(); }
+  outside(how, want) { return this.plop.outside(how, want); }
+  download(how) { return this.plop.download(how); }
+
+  // ---- 몸통에게 묻기
+  get(path) { return this.plop.get(path); }
+  post(path, body) { return this.plop.post(path, body); }
+  state() { return this.get('/state'); }
+
+  // ---- AI 노릇과 맡기기
+  /// AI 가 할 일을 적어 둔다(acted.py). 다음에 적으면 앞의 것은 지워진다.
+  acts(list) {
+    writeFileSync(this.plop.acts, JSON.stringify(list, (k, v) => (v instanceof RegExp ? v.source : v)));
+  }
+
+  /// 지금 있는 스레드(GET /threads 의 줄).
+  async threads() { return (await this.get('/threads')).threads; }
+
+  /// 한 줄을 맡기고, 새로 생긴 스레드가 그 꼴이 될 때까지 기다린다. want: 'new' 끝났고 아직 안 봄, 'run' 하는 중, 'me' 내 차례.
+  async give(text, { want = 'new', seconds = 40, ...more } = {}) {
+    const had = new Set((await this.threads()).map(l => l.id));
+    await this.post('/capture', { text, from: 'windows', ...more });
+    const fresh = await until(async () => (await this.threads()).find(l => !had.has(l.id)), `스레드가 생기지 않아요: ${text}`, seconds);
+    return this.phase(fresh.id, want, seconds);
+  }
+
+  /// 그 스레드가 그 꼴이 될 때까지.
+  phase(id, want, seconds = 40) {
+    let now;
+    return until(async () => (now = (await this.threads()).find(l => l.id === id))?.phase === want && now, () => `스레드 ${id} 이 ${want} 가 되지 않아요(지금 ${now?.phase})`, seconds);
+  }
+}
+
+export { nap, until, WIN };

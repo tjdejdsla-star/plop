@@ -48,6 +48,22 @@ function Open-Plop([string[]]$how = @(), [scriptblock]$Meanwhile = {}) {
     [pscustomobject]@{ window = $w; drawn = $(if ($d -ge 0) { [int](Drawn)[-1].Matches[0].Groups[1].Value } else { -1 }) }
 }
 function Quit-Plop { Start-Process $exe -ArgumentList '--quit' -Wait }
+function Config($settings) { $settings | ConvertTo-Json -Depth 5 | Set-Content "$data\config.json" -Encoding utf8NoBOM }
+# 예전 앱(0.x) 노릇: 같은 자리에 켜져 있고, 함께 켜지려고 적어 둔 이름이 다르다. --quit 을 몰라, 부르면 켜져서 남는다
+function Start-Older {
+    $null = New-Item -ItemType Directory -Force $home_
+    $env:OLDER = '[assembly: System.Reflection.AssemblyFileVersion("0.2.0.0")] static class Older { static void Main() { System.Threading.Thread.Sleep(600000); } }'
+    powershell.exe -NoProfile -Command "Add-Type -TypeDefinition `$env:OLDER -OutputType WindowsApplication -OutputAssembly '$exe'"
+    Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' 'Hub' "`"$exe`" --tray"
+    Start-Process $exe -PassThru
+}
+
+# 그 창과 그 안에 적힌 글 모두. 창이 바뀌는 사이에 물으면 오류가 나서 몇 번 다시 묻는다
+function Words($h) {
+    foreach ($try in 1..5) {
+        try { return $UI::FromHandle($h).FindAll($Tree::Subtree, [System.Windows.Automation.Condition]::TrueCondition).Current.Name -join ' | ' } catch { Start-Sleep -Milliseconds 300 }
+    }
+}
 
 # ---- 누르기
 function Press-Keys([byte[]]$keys) {
