@@ -41,7 +41,7 @@ impl Aim {
         let index = d["proposal_index"].as_i64();
         let offer = match index {
             None => Value::Null,
-            Some(i) => usize::try_from(i).ok().and_then(|i| offers::of(m).into_iter().nth(i)).ok_or(Bad::new(400, "그런 번호의 적용 제안은 없어요."))?,
+            Some(i) => usize::try_from(i).ok().and_then(|i| offers::shown(m).into_iter().nth(i)).ok_or(Bad::new(400, "그런 번호의 적용 제안은 없어요."))?,
         };
         let first = |all: [&str; 3]| all.into_iter().find(|t| !t.is_empty()).unwrap_or("").to_string();
         let (program, line) = if index.is_some() { (st(&offer["program"]), st(&offer["idea"])) } else { (st(&think["project"]), st(&think["step"])) };

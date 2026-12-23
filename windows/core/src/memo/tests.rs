@@ -221,6 +221,19 @@ fn a_memo_is_handed_over_only_once_and_can_be_taken_back() {
 }
 
 #[test]
+fn the_chosen_number_is_the_one_on_the_screen() {
+    let (app, s) = (app(), &app().store);
+    let id = kept(s, "https://order.example/a");
+    let offers = json!([{"program": "소식지", "idea": "표지 색 바꾸기"}, {"program": "여행", "idea": "지도에 넣기"}]);
+    table::set(s, id, json!({"think": json!({"step": "표지 색 바꾸기."}).to_string(), "proposals": offers.to_string()}));
+    let shown = card::public(s, &memo(s, id), true)["proposals"].clone();
+    assert_eq!((shown.as_array().unwrap().len(), &shown[0]["idea"]), (1, &json!("지도에 넣기")), "'해 본다면'과 같은 말은 또 보이지 않는다");
+    let done = acts::hand(app, &memo(s, id), &json!({"proposal_index": 0})).unwrap();
+    let job = s.job(int(&done["jobs"][0])).unwrap();
+    assert!(job.s("raw").starts_with("여행에 적용: 지도에 넣기"), "{}", job.s("raw"));
+}
+
+#[test]
 fn a_step_can_be_told_tomorrow_morning_and_called_off() {
     let (app, s) = (app(), &app().store);
     let id = kept(s, "꽃집에 들러 보기");

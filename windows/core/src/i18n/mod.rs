@@ -318,7 +318,10 @@ mod tests {
         let b = Book::open("en").unwrap();
         let v = walk(json!([{"name": "이번 주", "pct": 64, "group": "Fable"}, {"name": "이번 주"}]), &b, 0);
         assert_eq!((&v[0]["name"], &v[1]["name"]), (&json!("This week"), &json!("이번 주")));
-        assert_eq!(english("받는 사람: room@venue.example.com. 제목: 모임 문의. 보낸 것은 되돌릴 수 없어요."), "To: room@venue.example.com. Subject: 모임 문의. It can't be taken back once sent.");
+        assert_eq!(
+            english("받는 사람: room@venue.example.com. 제목: 모임 문의. 보낸 것은 되돌릴 수 없어요."),
+            "To: room@venue.example.com. Subject: 모임 문의. It can't be taken back once sent."
+        );
         assert_eq!(english("SHEET_KEY 키를 빌려줄까요?"), "Lend your SHEET_KEY key?");
     }
 
