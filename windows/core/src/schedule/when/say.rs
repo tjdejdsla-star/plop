@@ -22,19 +22,15 @@ pub fn clock((h, m): (u32, u32)) -> String {
     }
 }
 
-/// "12월 3일 목요일". 올해가 아니면 해도 적는다.
-pub fn date(d: NaiveDate, this_year: i32) -> String {
-    let day = format!("{}월 {}일 {}요일", d.month(), d.day(), weekday_name(d.weekday().num_days_from_monday()));
-    if d.year() == this_year {
-        day
-    } else {
-        format!("{}년 {day}", d.year())
-    }
+/// "12월 3일 목요일".
+pub fn day(d: NaiveDate) -> String {
+    format!("{}월 {}일 {}요일", d.month(), d.day(), weekday_name(d.weekday().num_days_from_monday()))
 }
 
 /// 한 번짜리 때: "오늘 오후 3시", "내일(11월 29일 일요일) 오전 8시", "12월 3일 목요일 오전 10시 30분".
 fn time_ko(at: NaiveDateTime, now: NaiveDateTime) -> String {
-    let full = date(at.date(), now.year());
+    let year = if at.year() == now.year() { String::new() } else { format!("{}년 ", at.year()) };
+    let full = year + &day(at.date());
     let head = match (at.date() - now.date()).num_days() {
         0 => "오늘".into(),
         1 => format!("내일({full})"),
