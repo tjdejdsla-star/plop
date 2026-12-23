@@ -14,6 +14,8 @@ pub const ROLES: [&str; 3] = ["plan", "talk", "work"];
 
 struct Kept {
     value: Arc<Value>,
+    /// 사용자가 적은 것 가운데 마지막으로 읽힌 것
+    user: Map<String, Value>,
     stamp: Option<SystemTime>,
     looked: Instant,
     error: Option<String>,
@@ -188,13 +190,13 @@ pub fn get() -> Arc<Value> {
         }
     }
     let was = g.take();
-    let next = match read_user().and_then(|u| build(&u)) {
-        Ok(v) => Kept { value: Arc::new(v), stamp, looked: Instant::now(), error: None, broken: false },
+    let next = match read_user().and_then(|u| build(&u).map(|v| (u, v))) {
+        Ok((user, v)) => Kept { value: Arc::new(v), user, stamp, looked: Instant::now(), error: None, broken: false },
         Err(e) => {
             let error = Some(format!("설정 파일을 읽지 못했어요: {}", head(&e, 200)));
             let broken = was.as_ref().is_none_or(|k| k.broken);
-            let value = was.map(|k| k.value).unwrap_or_else(|| Arc::new(build(&Map::new()).unwrap()));
-            Kept { value, stamp, looked: Instant::now(), error, broken }
+            let (value, user) = was.map(|k| (k.value, k.user)).unwrap_or_else(|| (Arc::new(build(&Map::new()).unwrap()), Map::new()));
+            Kept { value, user, stamp, looked: Instant::now(), error, broken }
         }
     };
     let v = next.value.clone();
@@ -215,19 +217,35 @@ pub fn broken() -> bool {
 
 /// 설정 파일의 일부 항목만 바꿔 쓴다. 값이 틀리면 까닭을 돌려주고 쓰지 않는다.
 pub fn save(patch: Value) -> Result<(), String> {
-    let mut user = read_user().unwrap_or_default();
-    for (k, v) in patch.as_object().into_iter().flatten() {
-        if v.is_null() {
-            user.shift_remove(k);
-        } else {
-            user.insert(k.clone(), v.clone());
+    change(|user| {
+        for (k, v) in patch.as_object().into_iter().flatten() {
+            if v.is_null() {
+                user.shift_remove(k);
+            } else {
+                user.insert(k.clone(), v.clone());
+            }
         }
-    }
+    })
+}
+
+/// 읽고 고쳐 적는 동안 다른 고침이 끼어들지 못하게 한 번에 하나씩 한다.
+fn change(edit: impl FnOnce(&mut Map<String, Value>)) -> Result<(), String> {
+    static PEN: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+    let _one = PEN.lock();
+    let mut user = read_user().or_else(|_| set_aside())?;
+    edit(&mut user);
     build(&user)?;
     let text = serde_json::to_string_pretty(&user).map_err(|e| e.to_string())?;
     write_file(&path(), text.as_bytes()).map_err(|e| format!("설정을 적지 못했어요: {e}"))?;
     *KEPT.write() = None;
     Ok(())
+}
+
+/// 깨진 파일은 옆에 남겨 두고, 마지막으로 읽힌 설정에서 잇는다. 그대로 덮으면 적어 둔 것을 모두 잃는다.
+fn set_aside() -> Result<Map<String, Value>, String> {
+    get();
+    std::fs::copy(path(), path().with_extension("broken.json")).map_err(|e| format!("설정을 적지 못했어요: {e}"))?;
+    Ok(KEPT.read().as_ref().map(|k| k.user.clone()).unwrap_or_default())
 }
 
 /// 사용자가 이 칸을 적어 두었나(기본값이 아니라).
@@ -237,14 +255,15 @@ pub fn written(key: &str) -> bool {
 
 /// 한 칸 안쪽만 고친다: patch("notify", json!({"push": true}))
 pub fn patch(key: &str, part: Value) -> Result<(), String> {
-    let mut whole = read_user().unwrap_or_default().get(key).cloned().unwrap_or(json!({}));
-    if !whole.is_object() {
-        whole = json!({});
-    }
-    for (k, v) in part.as_object().into_iter().flatten() {
-        whole[k] = v.clone();
-    }
-    save(json!({ key: whole }))
+    change(|user| {
+        let whole = user.entry(key).or_insert_with(|| json!({}));
+        if !whole.is_object() {
+            *whole = json!({});
+        }
+        for (k, v) in part.as_object().into_iter().flatten() {
+            whole[k] = v.clone();
+        }
+    })
 }
 
 // ---- 자주 쓰는 값
@@ -317,5 +336,29 @@ mod tests {
         assert_eq!(c["roles"]["talk"], json!([{"engine": "gemini", "model": "flash"}]));
         assert_eq!(c["roles"]["plan"][0]["engine"], "claude");
         assert!(build(json!({"cats": 3}).as_object().unwrap()).is_err());
+    }
+
+    #[test]
+    fn a_broken_file_is_kept_aside_and_nothing_is_lost() {
+        let at = crate::temp::data("conf");
+        save(json!({"lang": "ko", "parallel": 3})).unwrap();
+        assert_eq!(get()["parallel"], 3);
+        std::fs::write(at.join("config.json"), "{\"lang\": \"ko\", \"parallel\": ").unwrap();
+        KEPT.write().as_mut().unwrap().looked -= std::time::Duration::from_secs(5);
+        assert!(error().is_some() && !broken() && get()["parallel"] == 3);
+        patch("notify", json!({"push": true})).unwrap();
+        assert_eq!((error(), &get()["parallel"], &get()["notify"]["push"]), (None, &json!(3), &json!(true)));
+        assert!(std::fs::read_to_string(at.join("config.broken.json")).unwrap().ends_with("\"parallel\": "));
+    }
+
+    #[test]
+    fn two_changes_at_once_both_stay() {
+        crate::temp::data("conf");
+        std::thread::scope(|s| {
+            for i in 0..8 {
+                s.spawn(move || patch("notify", json!({ format!("k{i}"): i })).unwrap());
+            }
+        });
+        assert_eq!(get()["notify"].as_object().unwrap().len(), 8);
     }
 }

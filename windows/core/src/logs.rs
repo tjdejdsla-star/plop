@@ -24,7 +24,7 @@ pub fn open(path: PathBuf) {
 fn crash(p: &PanicHookInfo) -> String {
     let at = p.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
     let what = p.payload().downcast_ref::<&str>().copied().unwrap_or_default();
-    format!("멈춘 자리 {at} [{}] {what}", std::thread::current().name().unwrap_or("?"))
+    format!("멈췄어요: {at} [{}] {what}", std::thread::current().name().unwrap_or("?"))
 }
 
 /// 한 줄 적는다. 어느 조각이 무엇을 적든 열쇠와 토큰은 여기서 가린다.
