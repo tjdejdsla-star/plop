@@ -125,9 +125,10 @@ import PlopData
 
     private func hear(_ event: Live.Event) {
         switch event {
+        // 본체가 바쁘면 첫 소식이 늦게 온다. 다른 것은 다 보이는데 "연결하는 중"으로 남지 않게 열린 때부터 이어진 것으로 친다
+        case .opened: if reach != .live { reach = .live }
         case .joined(let world, let keys):
             if !keys.isEmpty { take(world) }
-            if reach != .live { reach = .live }
             nudges.touchAll()
             sendNext()
         case .world(let world, let keys):
