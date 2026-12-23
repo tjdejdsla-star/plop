@@ -21,6 +21,9 @@ pub fn finish(app: &A, j: &Row, took: &Took) {
     }
     s.update_job(jid, json!({"step": 3}));
     let mut d = result::digest(j, text);
+    if let Some(lost) = &d.lost {
+        s.note_quiet(jid, &format!("결과 파일이라고 한 경로를 찾지 못했어요: {lost}"));
+    }
     if let Some(m) = handoff::lines_of(text, "못 한 것", 1).first() {
         s.note_quiet(jid, &format!("못 한 것: {}", head(m, 200)));
     }
@@ -35,10 +38,6 @@ pub fn finish(app: &A, j: &Row, took: &Took) {
     }
     if truthy(&d.report) {
         s.update_job_quiet(jid, json!({"report": d.report}));
-    }
-    if d.fin.path.is_none() && took.resumed && j.b("parent") {
-        // 검토를 반영하면서 파일 줄을 빠뜨려도 앞서 만든 결과 파일을 잃지 않는다
-        d.fin.path = j.os("path").filter(|p| conf::work_dir().join(p).exists()).map(String::from);
     }
     for t in &d.mine {
         let id = s.add_mine(t, Some(j.s("title")), Some(jid), None);
