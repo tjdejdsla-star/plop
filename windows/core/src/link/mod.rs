@@ -1,11 +1,12 @@
 //! 아이폰과 잇기(server/link.py). QR 한 번으로 짝짓고, 같은 Wi-Fi 나 중계로 온 폰을 잠긴 길로 받는다.
 //!
 //! noise 잠금 · frames 틀 · session 폰 하나와의 대화 · request 폰이 부른 주소 · relay 중계 줄 · lan 같은 Wi-Fi 문 ·
-//! home 이 PC 의 열쇠 · devices 짝지은 폰 · pair 짝 표 · mail 잠근 알림 · worry 이어지지 않을 때 알리기 · routes 화면이 부르는 주소.
+//! far 다른 컴퓨터에 붙기 · home 이 PC 의 열쇠 · devices 짝지은 폰 · pair 짝 표 · mail 잠근 알림 · worry 이어지지 않을 때 알리기 · routes 화면이 부르는 주소.
 //! 바이트까지 지킬 약속은 link/docs/PROTOCOL.md 에 있다. 이미 나간 앱이 그대로 붙어야 해서 바꾸지 않는다.
 pub mod adopt;
 mod bonjour;
 mod devices;
+pub mod far;
 mod frames;
 mod home;
 mod journal;
@@ -137,6 +138,11 @@ impl Link {
 
     fn home(&self) -> &Home {
         &self.kept().home
+    }
+
+    /// 이 컴퓨터의 공개 열쇠. 저 자신에게 붙으려는 것을 안다.
+    pub fn face(&self) -> noise::Raw {
+        self.home().public
     }
 
     /// 이 PC 가 주인인 중계의 방. 중계를 꺼 두었으면 None.
