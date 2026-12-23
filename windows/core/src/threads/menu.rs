@@ -6,6 +6,7 @@ const SNIPPETS: &str = "snippets";
 /// 세 번 되풀이한 부탁을 저장하자고 권한 기록
 const SEEN: &str = "snippets:seen";
 const SNIPPETS_MAX: usize = 40;
+const SEEN_MAX: usize = 200;
 const LIST_MAX: usize = 30;
 /// / 를 눌렀을 때의 시작말: (이름, 보이는 글, 넣을 글)
 const STARTS: [(&str, &str, &str); 4] = [
@@ -138,6 +139,23 @@ fn r_delete(app: &A, rq: &Rq) -> Res {
     s.set(SNIPPETS, json!(all));
     s.changed();
     ok()
+}
+
+/// 같은 부탁(띄어쓰기와 문장부호는 보지 않는다)을 세 번째 하면 저장하자고 한 번 권한다. 받은 말마다 부른다.
+pub fn often(s: &Store, text: &str) -> Option<Value> {
+    let (text, k) = (text.trim(), norm(text));
+    if !(8..=300).contains(&k.chars().count()) || text.contains("\n- ") || snippets(s).iter().any(|x| norm(st(&x["text"])) == k) {
+        return None;
+    }
+    let mut seen = s.get(SEEN).as_object().cloned().unwrap_or_default();
+    let n = seen.get(&k).map(|x| int(&x[0])).unwrap_or(0) + 1;
+    seen.insert(k, json!([n, now(), text]));
+    if seen.len() > SEEN_MAX {
+        let oldest = seen.iter().min_by(|a, b| num(&a.1[1]).total_cmp(&num(&b.1[1]))).map(|(k, _)| k.clone());
+        oldest.map(|k| seen.remove(&k));
+    }
+    s.set(SEEN, json!(seen));
+    (n == 3).then(|| json!({"text": text, "say": "자주 하는 부탁이에요. 저장해 두면 / 에서 바로 골라요."}))
 }
 
 /// 저장하자는 권유를 사양하면 다시 권하지 않는다.

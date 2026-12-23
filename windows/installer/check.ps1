@@ -33,7 +33,7 @@ public static class Win {
   [DllImport("kernel32")] static extern IntPtr LocalFree(IntPtr p);
   [DllImport("kernel32")] static extern bool CloseHandle(IntPtr h);
   public static string ThreadName(int id) {
-    var h = OpenThread(0x1000, false, id);
+    var h = OpenThread(0x800, false, id);
     if (h == IntPtr.Zero) return "";
     IntPtr p; GetThreadDescription(h, out p); CloseHandle(h);
     var s = Marshal.PtrToStringUni(p); LocalFree(p);
@@ -155,6 +155,19 @@ Start-Sleep 6
 Shot '2-창' (Window)
 $null = Measure-Plop '창이 열림' 0 0
 
+# ---- 창 안의 단추가 듣는가. 첫 안내의 '나중에'를 누르면 화면이 몸통에 적고 큰 화면으로 넘어간다
+$names = '나중에', 'Later' | ForEach-Object { [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $_) }
+$either = [System.Windows.Automation.OrCondition]::new($names)
+$page = [System.Windows.Automation.AutomationElement]::FromHandle((Window))
+$null = Wait-For { $null -ne ($script:later = $page.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $either)) } 15
+if ($later) {
+    $later.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    $kept = Wait-For { (Invoke-RestMethod "$url/firstrun").done_at } 10
+    Row '창 안의 단추' $(if ($kept -ge 0) { '몸통이 받음' } else { '몸통이 받지 않음' }) '' ($kept -ge 0)
+    Start-Sleep 4
+    Shot '2-창-첫-안내-뒤' (Window)
+} else { Row '창 안의 단추' "첫 안내의 '나중에'를 찾지 못함" '' $false }
+
 # ---- 하나만 켜지기
 Start-Process $exe -Wait
 Row '두 번째로 켜도 하나' (@(Get-Process plop).Count) '1' (@(Get-Process plop).Count -eq 1)
@@ -252,17 +265,6 @@ $ended = $gate.WaitForExit(5000)
 if (-not $ended) { $gate.Kill() }
 Row 'plop.exe gate' "답함 $answered, 입력이 닫히면 끝남 $ended" '' ($answered -and $ended)
 
-# ---- 화면 부품(WebView2)이 없으면 알려 주고 브라우저로 연다
-Start-Process $exe -ArgumentList '--quit' -Wait
-$env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER = 'C:\nowhere'
-Start-Process $exe
-$told = Wait-For { (Named '#32770' 'plop') -ne 0 } 20
-Start-Sleep 1
-Shot '9-화면-부품-없음' (Named '#32770' 'plop')
-$null = [Win]::PostMessage((Named '#32770' 'plop'), 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
-Row '화면 부품이 없을 때' $(if ($told -ge 0) { "알려 줌, 몸통이 답함 $(Healthy)" } else { '알리지 않음' }) '' ($told -ge 0 -and (Healthy))
-Remove-Item Env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER
-
 # ---- 설치 화면(켜진 채로 다시 깐다)
 $setup_ = Start-Process $Setup -PassThru
 $asked = Wait-For { $setup_.Refresh(); $setup_.MainWindowHandle -ne 0 } 20
@@ -275,6 +277,17 @@ $null = [Win]::PostMessage($setup_.MainWindowHandle, 0x111, [IntPtr]1, [IntPtr]:
 $ended = $setup_.WaitForExit(20000)
 $w = Wait-For { (Window) -ne [IntPtr]::Zero } 20
 Row '설치 화면으로 다시 깔기' "창이 뜸 $($asked -ge 0), 끝남 $ended, plop 이 켜짐 $($w -ge 0)" '' ($asked -ge 0 -and $ended -and $w -ge 0)
+
+# ---- 화면 부품(WebView2)이 없으면 알려 주고 브라우저로 연다
+Start-Process $exe -ArgumentList '--quit' -Wait
+$env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER = 'C:\nowhere'
+Start-Process $exe
+$told = Wait-For { (Named '#32770' 'plop') -ne 0 } 20
+Start-Sleep 1
+Shot '9-화면-부품-없음' (Named '#32770' 'plop')
+$null = [Win]::PostMessage((Named '#32770' 'plop'), 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+Row '화면 부품이 없을 때' $(if ($told -ge 0) { "알려 줌, 몸통이 답함 $(Healthy)" } else { '알리지 않음' }) '' ($told -ge 0 -and (Healthy))
+Remove-Item Env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER
 
 # ---- 켜진 채로 지우기
 $p = Start-Process "$home_\uninstall.exe" "/S _?=$home_" -Wait -PassThru

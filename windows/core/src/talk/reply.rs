@@ -1,7 +1,7 @@
 //! 바로 답하기(server/worker.py _talk, _talk_one). 대화 AI 하나가 읽고 답하거나 일로 넘긴다. 못 하면 다음 AI 로 넘어간다.
 use super::marks;
 use super::session::{self, Session};
-use super::{about, held, route_line, split, status, Talks, Turn, ATT_MARK};
+use super::{about, drop, held, route_line, split, status, Talks, Turn, ATT_MARK};
 use crate::engines::{self, Event, Fail, Outcome, Req, Role, Stop, Tools, E};
 use crate::prelude::*;
 use crate::{prompts, route, rules, usage, workfolders};
@@ -64,6 +64,7 @@ pub(super) fn candidates(app: &A, t: &Turn) -> Vec<Seat> {
         engine: t.want.clone(),
         effort: Some(st(&conf::get()["talk_effort"]).to_string()).filter(|e| !e.is_empty()),
         stick: ses.holder().map(String::from),
+        uses: drop::look(&t.text).map(|d| d.uses()).unwrap_or_default(),
         ..Default::default()
     };
     let seat = |p: route::Pick| Some(Seat { ai: engines::get(&p.engine)?, model: p.model, effort: p.effort, why: p.why });
@@ -73,7 +74,7 @@ pub(super) fn candidates(app: &A, t: &Turn) -> Vec<Seat> {
 /// 답하지 못한 까닭.
 struct Miss {
     fail: Fail,
-    out: Outcome,
+    out: Box<Outcome>,
     /// 화면에 보이던 글
     shown: String,
 }
@@ -186,7 +187,7 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
     }
     s.add_run(None, "talk", started, &used, Some(e.name()), out.model.as_deref().or(Some(&seat.model)).filter(|m| !m.is_empty()));
     if let Some(fail) = fail {
-        return Err(Miss { fail, out, shown: marks::hide(&watch.text) });
+        return Err(Miss { fail, out: Box::new(out), shown: marks::hide(&watch.text) });
     }
     let whole = if out.text.trim().is_empty() { watch.text.trim() } else { out.text.trim() };
     let (ans, mut cuts) = marks::cut(whole);
@@ -219,13 +220,12 @@ fn order(app: &A, t: &Turn, seat: &Seat, ses: &mut Session, resume: Option<Strin
     if resume.is_none() && t.here["thread"].is_null() {
         note.push_str(&session::recent(s, t.me));
     }
-    let now: Vec<&str> = [(t.forced, FORCED), (t.text.contains(ATT_MARK), FILES)].iter().filter(|(on, _)| *on).map(|(_, l)| *l).collect();
+    let thrown = drop::look(&t.text);
+    let guide = thrown.as_ref().map(|d| d.guide());
+    let now = [t.forced.then_some(FORCED), t.text.contains(ATT_MARK).then_some(FILES), guide.as_deref()];
+    let now: Vec<&str> = now.into_iter().flatten().collect();
     if !now.is_empty() {
-        note.push_str(&format!("[이번 말에 덧붙는 지시]\n{}\n\n", now.join("\n")));
-    }
-    let place = workfolders::note(&t.here["folder"]);
-    if !place.is_empty() {
-        note.push_str(&format!("{}\n\n", place.trim_start()));
+        note.push_str(&format!("[이번 말에 덧붙는 지시]\n{}\n\n", now.join("\n\n")));
     }
     let c = conf::get();
     Req {
@@ -235,7 +235,7 @@ fn order(app: &A, t: &Turn, seat: &Seat, ses: &mut Session, resume: Option<Strin
         resume,
         tools: Tools::Read,
         cwd: workfolders::chosen(&t.here["folder"]).unwrap_or_else(conf::work_dir),
-        limit: Duration::from_secs(int(&c["timeouts"]["talk"]).max(20) as u64),
+        limit: Duration::from_secs((int(&c["timeouts"]["talk"]).max(20) as u64).max(thrown.map_or(0, |d| d.limit()))),
         stream: true,
         ..Req::new(Role::Talk, format!("{note}[받은 말]\n{}", t.text))
     }

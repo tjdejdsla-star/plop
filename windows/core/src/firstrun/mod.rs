@@ -79,16 +79,16 @@ fn close(app: &A, rq: &Rq) -> Res {
     rec["closed"] = json!(rq.body()?.get("close").is_none_or(truthy));
     app.store.set(KEY, rec.clone());
     app.store.changed();
-    Ok(json!({"ok": true, "todo": todo(&app.store, &rec)}).into())
+    Ok(json!({"ok": true, "todo": todo(&app.store, &rec, crate::link::paired(app))}).into())
 }
 
-fn todo(s: &Store, rec: &Value) -> Vec<Value> {
+fn todo(s: &Store, rec: &Value, phone: bool) -> Vec<Value> {
     let since = num(&rec["done_at"]);
     if since == 0.0 || truthy(&rec["closed"]) {
         return vec![];
     }
     let sent = s.n("SELECT EXISTS(SELECT 1 FROM jobs WHERE created>=?1) OR EXISTS(SELECT 1 FROM talk WHERE role='me' AND at>=?1)", [since]) > 0;
-    let list = [("send", sent)];
+    let list = [("send", sent), ("phone", phone)];
     if list.iter().all(|t| t.1) {
         return vec![];
     }
@@ -105,7 +105,7 @@ fn here(_: &A, rq: &Rq) -> Res {
 
 fn state(app: &A, out: &mut Map<String, Value>) {
     let rec = app.store.get(KEY);
-    let mut first = json!({"show": !truthy(&rec["done_at"]), "todo": todo(&app.store, &rec)});
+    let mut first = json!({"show": !truthy(&rec["done_at"]), "todo": todo(&app.store, &rec, crate::link::paired(app))});
     if no_ai() {
         first["no_ai"] = json!(true); // 안내가 끝난 뒤에도 알린다: 화면이 "AI 를 하나 이어 주세요" 띠를 띄운다
     }
@@ -143,11 +143,12 @@ mod tests {
     #[test]
     fn first_things_to_try_close_by_what_was_really_done() {
         let s = memory_store();
-        assert!(todo(&s, &json!({})).is_empty());
+        assert!(todo(&s, &json!({}), false).is_empty());
         let rec = json!({"done_at": now() - 5.0});
-        assert_eq!(todo(&s, &rec), [json!({"id": "send", "done": false})]);
+        assert_eq!(todo(&s, &rec, true), [json!({"id": "send", "done": false}), json!({"id": "phone", "done": true})]);
         s.add_job(NewJob { title: "표 만들기".into(), ..Default::default() });
-        assert!(todo(&s, &rec).is_empty());
-        assert!(todo(&s, &json!({"done_at": 1, "closed": true})).is_empty());
+        assert_eq!(todo(&s, &rec, false), [json!({"id": "send", "done": true}), json!({"id": "phone", "done": false})]);
+        assert!(todo(&s, &rec, true).is_empty());
+        assert!(todo(&s, &json!({"done_at": 1, "closed": true}), false).is_empty());
     }
 }
