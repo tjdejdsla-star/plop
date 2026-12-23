@@ -143,6 +143,17 @@ fn save(app: &A, part: Value) -> Result<(), Bad> {
     Ok(())
 }
 
+/// 이름이 바뀐 프로젝트를 조용히 둔 것도 새 이름으로 옮긴다.
+pub fn project_renamed(from: &str, to: &str) -> Result<(), String> {
+    let p = prefs();
+    if !p.projects.iter().any(|x| x == from) {
+        return Ok(());
+    }
+    let mut projects: Vec<String> = p.projects.into_iter().filter(|x| x != from && x != to).collect();
+    projects.push(to.into());
+    conf::patch("notify", json!({"mute": {"projects": projects, "threads": p.threads}}))
+}
+
 fn r_settings(app: &A, rq: &Rq) -> Res {
     const KEYS: [&str; 9] = ["quiet", "done", "problem", "news", "hide", "sound", "outside", "news_view", "fold"];
     let mut b = rq.body()?;
