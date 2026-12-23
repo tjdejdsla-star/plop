@@ -36,8 +36,8 @@ fn todos(w: &World) {
 fn memory(w: &World) {
     let s = w.s();
     let sheet = w.t(
-        "# 나\n\n## 답하는 말\n- 표보다 짧은 문장으로 먼저 알려 주기\n- 값은 원 단위까지 적기\n\n## 일하는 법\n- 고정: 손님에게 나가는 글은 먼저 보여 주기\n- 사진은 자연광으로 찍은 것만 쓰기\n\n## 나에 대해\n- 새벽 5시에 일어나고 오후 3시에 가게를 닫아요\n- 견과류를 쓰는 빵은 따로 굽기\n",
-        "# Me\n\n## 답하는 말\n- Short sentences first, tables after\n- Write amounts to the last won\n\n## 일하는 법\n- 고정: Show me anything that goes to customers first\n- Only photos taken in daylight\n\n## 나에 대해\n- Up at 5 am, the shop closes at 3 pm\n- Breads with nuts are baked separately\n",
+        "# 나\n\n## 답하는 말\n- 표보다 짧은 문장으로 먼저 알려 주기\n- 값은 원 단위까지 적기\n\n## 일하는 법\n- 손님에게 나가는 글은 먼저 보여 주기 (고정)\n- 사진은 자연광으로 찍은 것만 쓰기\n\n## 나에 대해\n- 새벽 5시에 일어나고 오후 3시에 가게를 닫아요\n- 견과류를 쓰는 빵은 따로 굽기\n",
+        "# Me\n\n## 답하는 말\n- Short sentences first, tables after\n- Write amounts to the last won\n\n## 일하는 법\n- Show me anything that goes to customers first (고정)\n- Only photos taken in daylight\n\n## 나에 대해\n- Up at 5 am, the shop closes at 3 pm\n- Breads with nuts are baked separately\n",
     );
     let root = s.dir.join("memory");
     // 고친 때는 파일의 때를 읽는다. 맞춰 둔 시계의 때로 적어야 사진마다 같다

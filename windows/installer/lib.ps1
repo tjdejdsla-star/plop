@@ -102,6 +102,9 @@ function Press-In($h, [string[]]$names, [double]$seconds = 15) {
 # 가상 기계가 몇 분마다 저 혼자 띄워 화면을 덮는 창(리눅스 새 판)을 걷는다
 function Drop-Stray { Get-Process wsl -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
 
+# 여러 가지를 잇달아 눌러 보는 동안에는 뜨는 대로 걷는다. 끄는 도중에 뜨면 앞의 창이 바뀐다
+function Watch-Stray { $null = Start-ThreadJob { while ($true) { Get-Process wsl -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 300 } } }
+
 # ---- 찍기. 창 하나(그림자를 뺀 진짜 테두리) 또는 화면 전체
 function Shot($name, $h = [IntPtr]::Zero) {
     Drop-Stray

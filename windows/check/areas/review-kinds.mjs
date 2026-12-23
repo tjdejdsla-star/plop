@@ -86,7 +86,10 @@ async function page(t, line) {
   await t.check('웹 화면 결과: 그 자리에서 열리고, 안의 단추도 눌림', async () => {
     await open(t, line);
     await inside().locator('h1 >> text=가게 첫 화면').waitFor();
-    await inside().getByRole('button').click();
+    // 줄여 그린 다른 자리의 화면이라 Playwright 는 윈도우에서 누를 곳을 잘못 셈한다. 보이는 자리를 마우스로 누른다
+    const frame = await t.page.locator('#output iframe').boundingBox();
+    const spot = await inside().getByRole('button').evaluate(b => { const r = b.getBoundingClientRect(); return [(r.x + r.width / 2) / innerWidth, (r.y + r.height / 2) / innerHeight]; });
+    await t.page.mouse.click(frame.x + frame.width * spot[0], frame.y + frame.height * spot[1]);
     await inside().locator('button >> text=담았어요').waitFor();
   });
   for (const [key, name, w, h] of [['tablet', '태블릿', 820, 1180], ['desktop', '데스크톱', 1440, 900], ['phone', '휴대폰', 390, 844]]) {

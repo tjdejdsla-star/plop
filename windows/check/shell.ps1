@@ -18,6 +18,7 @@ $Setup = (Resolve-Path $Setup).Path
 $wrong, $tried = 0, 0
 Set-Size 1920 1080
 Clear-Desktop
+Watch-Stray
 
 # 이름 앞의 번호가 차례다: 깔고, 쓰고, 지우고, 끝으로 PC 를 잠근다
 foreach ($file in Get-ChildItem "$PSScriptRoot\shell\*.ps1" | Where-Object { -not $Area -or $_.BaseName -match $Area } | Sort-Object { [int]($_.BaseName -replace '-.*') }) {

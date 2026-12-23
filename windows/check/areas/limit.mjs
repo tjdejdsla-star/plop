@@ -3,15 +3,15 @@ import { does } from '../hand.mjs';
 
 export const title = '사용 한도';
 
-/// 몸통은 풀린다는 때보다 1분 더 쉰다
-const REST = 62;
+/// 풀리기까지. 느린 컴퓨터에서도 사용량을 열어 볼 때까지는 차 있어야 한다. 몸통은 풀린다는 때보다 1분 더 쉰다
+const FULL = 12, REST = FULL + 61;
 const WAITS = /한도가 풀리면 시작 · \d\d:\d\d쯤/;
 
 export async function run(t) {
   await t.start();
   t.acts([
     { when: '사용 한도 때문에 멈췄던', do: [{ end: '요약: 이어서 끝냈어요.\n파일: 없음' }] },
-    { when: '긴 보고서', plan: { title: '긴 보고서 쓰기' }, do: [{ say: '자료를 모으고 있어요' }, { limit: 1 }] },
+    { when: '긴 보고서', plan: { title: '긴 보고서 쓰기' }, do: [{ say: '자료를 모으고 있어요' }, { limit: FULL }] },
   ]);
   let row;
   await t.check('한도에 닿으면: 언제까지 쉬는지 알림이 뜨고, 보기를 누르면 사용량이 열림', async () => {
