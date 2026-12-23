@@ -23,10 +23,13 @@ static void turn(Class type, NSString *name, BOOL ofClass, id block) {
 
 /// 앱 밖으로 나가거나 허용을 묻는 길을 막고 무엇을 하려 했는지만 적는다.
 static void shutOutside(void) {
-    turn(UIApplication.class, @"openURL:options:completionHandler:", NO, ^(id me, NSURL *url, id how, void (^done)(BOOL)) {
-        note([@"열기 " stringByAppendingString:url.absoluteString ?: @""]);
-        if (done) done(YES);
-    });
+    // SwiftUI 는 웹 주소를 창(scene)에게 열어 달라고 한다. 앱에게 하는 것만 보면 아무 일도 없는 것처럼 보인다
+    for (Class one in @[UIApplication.class, UIScene.class]) {
+        turn(one, @"openURL:options:completionHandler:", NO, ^(id me, NSURL *url, id how, void (^done)(BOOL)) {
+            note([@"열기 " stringByAppendingString:url.absoluteString ?: @""]);
+            if (done) done(YES);
+        });
+    }
     Class bell = NSClassFromString(@"UNUserNotificationCenter");
     turn(bell, @"requestAuthorizationWithOptions:completionHandler:", NO, ^(id me, NSUInteger what, void (^done)(BOOL, NSError *)) {
         note(@"알림 허용 묻기");
