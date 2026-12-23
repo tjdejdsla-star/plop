@@ -48,9 +48,7 @@ impl Listener {
 /// plop 이 띄운 것 먼저, 그다음은 사람이 제 폴더에서 띄운 것. 윈도우와 깔린 앱의 것은 넣지 않는다.
 fn listeners(app: &A) -> Vec<Listener> {
     let all = os::processes();
-    let mut open = os::listeners();
-    open.sort_unstable();
-    open.dedup_by_key(|(port, _)| *port);
+    let open = os::listening();
     let look = |(port, pid): (u16, u32)| {
         let name = all.iter().find(|p| p.pid == pid)?.name.trim_end_matches(".exe").to_string();
         if pid == std::process::id() || name == "plop" {
@@ -91,7 +89,7 @@ fn kill(app: &A, rq: &Rq) -> Res {
     }
     os::end(l.pid).map_err(|e| Bad::new(403, format!("프로그램을 끄지 못했어요: {e}")))?;
     let began = Instant::now();
-    while began.elapsed() < LET_GO && os::listeners().contains(&(l.port, l.pid)) {
+    while began.elapsed() < LET_GO && os::listening().contains(&(l.port, l.pid)) {
         std::thread::sleep(Duration::from_millis(50));
     }
     Ok(json!({"ok": true, "port": l.port, "pid": l.pid}).into())
@@ -103,7 +101,7 @@ pub fn env(jid: i64) -> Vec<(String, String)> {
     const ROOM: i64 = 10000;
     /// 스스로 옆 번호로 옮겨 가는 서버(vite 등)가 다음 일의 포트를 잡지 않게 띄운다
     const APART: i64 = 10;
-    let used = os::listeners();
+    let used = os::listening();
     // 윈도우가 따로 잡아 둔 번호(Hyper-V, WSL)는 듣는 것이 없어도 열리지 않아 직접 열어 본다
     let free = |p: &u16| !used.iter().any(|(port, _)| port == p) && TcpListener::bind(("127.0.0.1", *p)).is_ok();
     let port = (0..ROOM / APART).map(|n| (FIRST + (jid + n) * APART % ROOM) as u16).find(free);
