@@ -8,23 +8,32 @@ struct SpentPart: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @State private var days = 7
+    /// 마지막으로 보인 것. 날 수를 바꾸면 새것이 올 때까지 흐리게 두어 화면이 비었다 차지 않는다.
+    @State private var seen: Spent?
 
     var body: some View {
+        let shelf = plop.settings.spent(days: days)
         HStack {
             Chooser($days, [7, 30, 90].map { Choice($0, say("\($0)일")) })
             Spacer(minLength: 0)
         }
-        SettingLoaded(plop.settings.spent(days: days)) { spent in
+        Loaded(shelf) { page($0) } wait: {
+            if let seen { page(seen).opacity(0.5).allowsHitTesting(false) } else { Rows { SkeletonRows(4) } }
+        }
+        .onChange(of: shelf.value, initial: true) { if let new = shelf.value { seen = new } }
+    }
+
+    private func page(_ spent: Spent) -> some View {
+        VStack(alignment: .leading, spacing: Space.group) {
             if spent.runs == 0 {
                 Blank(say("이 동안에는 쓴 양이 없어요"), .gauge)
             } else {
-                DayBars(spent: spent, week: days == 7 ? plop.settings.usage?.week : nil)
+                // 날 수가 바뀌면 골라 둔 날도 놓는다
+                DayBars(spent: spent, week: days == 7 ? plop.settings.usage?.week : nil).id(days)
                 parts(say("모델마다"), spent.models) { _ in nil }
                 parts(say("프로젝트마다"), spent.projects) { part in part.name.map { name in { go(.room(name)) } } }
             }
         }
-        // 날 수를 바꾸면 다른 선반이다. 앞의 것을 붙들고 있지 않게 통째로 바꾼다
-        .id(days)
     }
 
     private func parts(_ title: String, _ parts: [Spent.Part], open: @escaping (Spent.Part) -> (() -> Void)?) -> some View {
