@@ -99,6 +99,8 @@ pub struct Req {
     pub cwd: PathBuf,
     /// 이어 할 대화 번호
     pub resume: Option<String>,
+    /// 그 대화는 두고 갈래를 내어 잇는다(밖에서 하던 대화)
+    pub fork: bool,
     pub tools: Tools,
     /// 답을 이 모양(JSON Schema)으로. 받지 못하는 AI 는 지시문에 적어 준다
     pub schema: Option<Value>,
@@ -132,6 +134,7 @@ impl Req {
             effort: String::new(),
             cwd: crate::conf::work_dir(),
             resume: None,
+            fork: false,
             tools: Tools::None,
             schema: None,
             allow: vec![],

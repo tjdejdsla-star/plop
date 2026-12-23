@@ -8,6 +8,21 @@ pub fn memory() -> Option<(u64, u64)> {
     Some((kb("MemAvailable:")? * 1024, kb("MemTotal:")? * 1024))
 }
 
+/// 리눅스와 맥의 crontab, 맥의 LaunchAgents.
+pub fn timetables() -> Vec<super::Timetable> {
+    use super::Timetable::{Cron, Launchd};
+    let read = |cmd: &mut Command| super::proc::output(cmd, None, std::time::Duration::from_secs(10)).ok().filter(|o| o.ok()).map(|o| o.out);
+    let mut out: Vec<super::Timetable> = read(Command::new("crontab").arg("-l")).map(Cron).into_iter().collect();
+    let dir = crate::conf::home().join("Library/LaunchAgents");
+    let files = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "plist"));
+    for p in files.take(80) {
+        // 이진 plist 는 plutil 이 글로 바꿔 준다
+        let text = std::fs::read_to_string(&p).ok().or_else(|| read(Command::new("plutil").args(["-convert", "xml1", "-o", "-"]).arg(&p)));
+        out.extend(text.map(|t| Launchd(p.file_stem().unwrap_or_default().to_string_lossy().into_owned(), t)));
+    }
+    out
+}
+
 fn pids() -> impl Iterator<Item = u32> {
     std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| e.file_name().to_str()?.parse().ok())
 }

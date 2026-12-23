@@ -5,6 +5,7 @@ pub mod app;
 pub mod awake;
 pub mod backup;
 pub mod basic;
+pub mod bring;
 pub mod choice;
 pub mod cli;
 pub mod command;

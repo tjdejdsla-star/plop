@@ -30,6 +30,14 @@ pub fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
     s.as_ref().encode_wide().chain(Some(0)).collect()
 }
 
+/// 작업 스케줄러에 걸린 것 모두.
+pub fn timetables() -> Vec<super::Timetable> {
+    let mut ask = std::process::Command::new("schtasks.exe");
+    ask.args(["/query", "/xml", "ONE"]);
+    let said = super::proc::output(&mut ask, None, std::time::Duration::from_secs(20)).ok().filter(|o| o.ok());
+    said.map(|o| super::Timetable::Tasks(o.out.replace('\0', ""))).into_iter().collect()
+}
+
 pub fn memory() -> Option<(u64, u64)> {
     let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
     // SAFETY: 크기를 적은 구조체 하나를 채워 준다

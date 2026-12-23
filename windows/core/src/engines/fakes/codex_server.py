@@ -70,9 +70,10 @@ for line in sys.stdin:
     method, params = m.get("method"), m.get("params") or {}
     if method in ANSWERS:
         send({"id": m["id"], "result": ANSWERS[method]})
-    elif method in ("thread/start", "thread/resume"):
-        send({"id": m["id"], "result": {"thread": {"id": params.get("threadId", "thread-1")}, "model": params.get("model") or "gpt-fake"}})
-        if method == "thread/resume":
+    elif method in ("thread/start", "thread/resume", "thread/fork"):
+        thread = params.get("threadId", "thread-1") + ("-fork" if method == "thread/fork" else "")
+        send({"id": m["id"], "result": {"thread": {"id": thread}, "model": params.get("model") or "gpt-fake"}})
+        if method != "thread/start":
             before = 3
             used("old", before)
     elif method == "turn/start":

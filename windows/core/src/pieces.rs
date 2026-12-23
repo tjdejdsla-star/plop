@@ -96,6 +96,7 @@ pub const PIECES: &[Piece] = &[
     crate::limitwatch::PIECE,
     crate::messages::PIECE,
     crate::sessions::PIECE,
+    crate::bring::PIECE,
     crate::controls::PIECE,
     crate::share::PIECE,
     crate::peers::PIECE,

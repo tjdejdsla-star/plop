@@ -318,6 +318,7 @@ impl Engine for Claude {
         }
         if let Some(id) = &req.resume {
             args.extend(["--resume".into(), id.clone()]);
+            args.extend(req.fork.then(|| "--fork-session".into()));
         }
         let mut read = Reader::new(req);
         match cli::run(&mut self.command(&p, &args, req), &req.prompt, req.limit, stop, &mut |l| read.line(l, on)) {

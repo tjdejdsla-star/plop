@@ -78,6 +78,14 @@ pub fn take(app: &A, j: &Row, c: &Choice, before: Option<&Before>, more: bool) -
     let session = j.os("session_id").filter(|_| resume).map(String::from);
     let mut took = call.go(texts.prompt, session, if resume { "followup" } else { "work" });
     took.resumed = resume;
+    if resume && !took.acted && took.out.fail == Some(Fail::Other) {
+        // 하던 대화가 이 PC 에 남아 있지 않다(오래되면 AI 앱이 지운다)
+        app.store.update_job_quiet(j.i("id"), json!({"session_id": null}));
+        app.store.note_quiet(j.i("id"), "하던 대화를 다시 열지 못해, 앞 결과를 들고 새 대화로 이어서 해요.");
+        if let Some(j) = app.store.job(j.i("id")).filter(|j| j.s("status") == "running") {
+            return take(app, &j, c, before, more);
+        }
+    }
     call.ask_to_finish(&mut took);
     took
 }
@@ -126,6 +134,8 @@ impl Call<'_> {
             model: c.pick.model.clone(),
             effort: c.pick.effort.clone(),
             cwd: self.cwd.clone(),
+            // 이 일이 AI 를 부른 적이 없는데 이을 대화가 있으면 밖에서 가져온 것이다. 그 대화에는 아무것도 더하지 않는다
+            fork: session.is_some() && app.store.n("SELECT COUNT(*) FROM runs WHERE job_id=?", [jid]) == 0,
             resume: session,
             tools: if review { Tools::Read } else { Tools::All },
             limit: self.limit,

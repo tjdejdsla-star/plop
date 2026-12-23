@@ -21,6 +21,22 @@ use imp::{ports, secret};
 
 use std::path::{Path, PathBuf};
 
+/// 이 PC 가 정해진 때에 돌리는 것들을 적은 글. 모양은 운영체제마다 다르다.
+#[derive(Clone, Debug)]
+pub enum Timetable {
+    /// crontab
+    Cron(String),
+    /// launchd 의 파일 하나: 이름과 그 글(plist)
+    Launchd(String, String),
+    /// 작업 스케줄러가 내준 XML
+    Tasks(String),
+}
+
+/// 이 PC 에 걸어 둔, 정해진 때에 도는 것들. 읽기만 한다.
+pub fn timetables() -> Vec<Timetable> {
+    imp::timetables()
+}
+
 /// 남은 램과 전체 램(바이트).
 pub fn memory() -> Option<(u64, u64)> {
     imp::memory()

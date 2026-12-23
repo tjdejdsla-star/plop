@@ -185,7 +185,7 @@ impl Codex {
             Some(id) => {
                 p["threadId"] = json!(id);
                 p["excludeTurns"] = json!(true);
-                ("thread/resume", p)
+                (if req.fork { "thread/fork" } else { "thread/resume" }, p)
             }
             None => ("thread/start", p),
         }

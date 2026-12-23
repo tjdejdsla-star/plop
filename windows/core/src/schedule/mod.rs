@@ -54,6 +54,18 @@ pub fn plan(app: &A, what: &str, when: &str) -> Option<String> {
     event::appoint(&app.store, what, when, "job")
 }
 
+/// 다른 곳에서 돌던 되풀이를 옮겨 적는다. 원래 것과 겹쳐 돌지 않게 멈춘 채로(row.rs from_outside). 못 적으면 거짓.
+pub fn bring(s: &Store, text: &str, at: &str) -> bool {
+    let from = row::From { src: "import", ..Default::default() };
+    when::read(&line::phrase(at), now()).is_some_and(|w| row::add(s, &line::with_when(text, w), from).is_ok())
+}
+
+/// 때로 읽히는 말인가.
+#[cfg(test)]
+pub fn reads_when(at: &str) -> bool {
+    when::read(&line::phrase(at), now()).is_some()
+}
+
 /// 예약으로 읽히는 줄인가. AI 가 쉴 때 낱말 규칙이 가르는 데 쓴다.
 pub fn reads(s: &Store, line: &str, src: &str) -> bool {
     !by_itself(src) && line::read(s, line, false, now()).is_some()

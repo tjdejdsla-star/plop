@@ -16,7 +16,7 @@
 //!   pages    화면이 부르는 주소
 //!
 //! 받은 것은 붙이기를 누르기 전에는 임시 자리에만 있고, 받는 동안 아무것도 실행하지 않는다.
-mod card;
+pub mod card;
 mod connect;
 mod gear;
 mod heard;
