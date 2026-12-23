@@ -1063,6 +1063,16 @@
         }
       }
     },
+    "다시 시작했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resumed"
+          }
+        }
+      }
+    },
     "다시 해 보기": {
       "localizations": {
         "en": {
@@ -1119,6 +1129,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The AI reads this from the next task on"
+          }
+        }
+      }
+    },
+    "다크 모드 밤": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dark night"
           }
         }
       }
@@ -1283,6 +1303,16 @@
         }
       }
     },
+    "라이트 모드 낮": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "light day"
+          }
+        }
+      }
+    },
     "링크 만들기": {
       "localizations": {
         "en": {
@@ -1439,6 +1469,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stop"
+          }
+        }
+      }
+    },
+    "멈춘 일 다시 시작하기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume all tasks"
           }
         }
       }
@@ -1689,6 +1729,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Finish dictation"
+          }
+        }
+      }
+    },
+    "밝기를 시스템과 같게": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Match system appearance"
           }
         }
       }
@@ -2903,6 +2953,16 @@
         }
       }
     },
+    "일시정지 그만": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pause stop hold"
+          }
+        }
+      }
+    },
     "일에 맞는 AI 를 plop 이 골라요": {
       "localizations": {
         "en": {
@@ -2983,6 +3043,16 @@
         }
       }
     },
+    "자동 모드": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "auto system mode"
+          }
+        }
+      }
+    },
     "자동화": {
       "localizations": {
         "en": {
@@ -3059,6 +3129,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Move back to threads"
+          }
+        }
+      }
+    },
+    "재개 이어서": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "resume continue"
           }
         }
       }
@@ -3695,6 +3775,36 @@
         }
       }
     },
+    "하나로 묶어 보내기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share as one zip"
+          }
+        }
+      }
+    },
+    "하던 일 모두 멈추기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause all tasks"
+          }
+        }
+      }
+    },
+    "하던 일을 모두 멈췄어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All tasks are paused"
+          }
+        }
+      }
+    },
     "하루": {
       "localizations": {
         "en": {
@@ -3781,6 +3891,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fit to screen"
+          }
+        }
+      }
+    },
+    "화면을 밝게": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light mode"
+          }
+        }
+      }
+    },
+    "화면을 어둡게": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dark mode"
           }
         }
       }

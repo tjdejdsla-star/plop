@@ -104,7 +104,7 @@ private struct SheetPaper: View {
         saving = true
         Task {
             do throws(Fault) {
-                try await plop.write(sheet: sheet, text, over: over)
+                try await plop.revise(sheet: sheet, text, over: over)
                 isBehind = false
             } catch .refused(status: 409, say: _) {
                 isBehind = true

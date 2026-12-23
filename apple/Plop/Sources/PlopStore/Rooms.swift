@@ -117,7 +117,7 @@ extension Plop {
     // MARK: 기억
 
     /// 기억 한 장을 고친다. 다른 데서 먼저 고쳤으면 `Fault.refused(409)`.
-    public func write(sheet: Sheet, _ text: String, over: Bool = false) async throws(Fault) {
+    public func revise(sheet: Sheet, _ text: String, over: Bool = false) async throws(Fault) {
         let new = try await wire.ask(API.write(sheet: sheet.id, text, version: over ? nil : sheet.version))
         settings.sheet(sheet.id).put(new)
         settings.sheets.touch()
@@ -133,25 +133,6 @@ extension Plop {
                 if let i = rows.firstIndex(where: { $0.id == thread }), rows[i].phase == .done { rows[i].phase = .fresh }
             },
             work.inbox.cover { _ in })
-    }
-
-    /// 끝난 소식을 조용히 받거나 다시 알린다. 내 차례는 언제나 알린다.
-    public func hush(thread: Int, _ on: Bool) {
-        act(
-            API.mute(thread: thread, on),
-            guess { world in
-                world.notice?.mutedThreads.removeAll { $0 == thread }
-                if on { world.notice?.mutedThreads.append(thread) }
-            })
-    }
-
-    public func hush(project: String, _ on: Bool) {
-        act(
-            API.mute(project: project, on),
-            guess { world in
-                world.notice?.mutedProjects.removeAll { $0 == project }
-                if on { world.notice?.mutedProjects.append(project) }
-            })
     }
 
     /// 다른 앱에서 하던 대화를 스레드로 가져온다. 답은 그 스레드의 번호.

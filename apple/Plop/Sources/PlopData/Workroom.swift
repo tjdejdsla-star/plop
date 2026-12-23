@@ -208,7 +208,7 @@ public struct Outside: Readable, Identifiable {
 }
 
 /// 파일 안에서 찾은 줄.
-public struct Spot: Readable, Identifiable {
+public struct Sighting: Readable, Identifiable {
     public var path: String
     public var line: Int
     public var text: String
@@ -224,9 +224,9 @@ public struct Spot: Readable, Identifiable {
 }
 
 /// 폴더에서 찾은 것: 이름이 맞는 파일과, 글이 맞는 줄.
-public struct Spots: Readable {
+public struct Sightings: Readable {
     public var names: [String]
-    public var lines: [Spot]
+    public var lines: [Sighting]
 
     public init?(_ json: JSON) {
         guard case .array = json["hits"] else { return nil }

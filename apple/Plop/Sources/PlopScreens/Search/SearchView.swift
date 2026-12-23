@@ -25,6 +25,7 @@ public struct SearchPanel: View {
     @State private var bringing: String?
     @State private var commands: [Command] = []
     @State private var settings: [SettingItem] = []
+    @AppStorage(Taste.Key.light) private var light = Taste.Light.system
 
     public init(close: (() -> Void)? = nil) { self.close = close }
 
@@ -168,6 +169,10 @@ public struct SearchPanel: View {
         case .ask(let text):
             plop.send(Line(text))
             finish(.home)
+        case .light(let new): light = new
+        case .hold(let on):
+            plop.hold(on)
+            plop.mention(on ? say("하던 일을 모두 멈췄어요") : say("다시 시작했어요"))
         case .bring(let one):
             guard bringing == nil else { return }
             bringing = hit.id

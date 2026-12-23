@@ -65,7 +65,7 @@ private struct PaperTail: View {
                 BarButton(.search, say("이 파일에서 찾기"), keys: "⌘F") { finder = finder == nil ? Finder() : nil }.keyboardShortcut("f")
                 BarButton(.rename, say("고치기"), keys: "⌘E") { paper.edit() }.keyboardShortcut("e")
             }
-            if let media = paper.media { SendButton(parcel: Parcel(media: media, name: paper.name, loader: plop.media)) }
+            BarButton(.share, say("다른 앱으로 보내기")) { Task { if let show = paper.show { await Sender.send(show, plop) } } }
             BarButton(.write, say("이 파일로 맡기기"), action: give)
         }
     }
@@ -84,6 +84,7 @@ private struct PaperView: View {
     @Bindable var paper: Paper
     @Binding var finder: Finder?
     @Environment(Plop.self) private var plop
+    @Environment(\.go) private var go
 
     var body: some View {
         if let fault = paper.fault {
@@ -101,19 +102,23 @@ private struct PaperView: View {
     @ViewBuilder private func shown(_ page: PlopData.Page) -> some View {
         if paper.isText {
             Reading(text: page.text, name: paper.name, finder: $finder)
-        } else if page.kind == "image", let media = paper.media {
+        } else if page.kind == "image", let media = paper.show?.media {
             GeometryReader { space in
                 Photo(media.path, width: space.size.width - Space.side * 2, height: space.size.height - Space.side * 2, fit: .fit, words: paper.name)
                     .padding(Space.side)
             }
         } else {
             Blank(paper.name, FileKind(paper.name).icon, sub: page.kind == "large" ? say("너무 커서 여기서는 열지 않아요") : say("여기서는 볼 수 없는 파일이에요")) {
-                if let media = paper.media {
-                    ShareLink(item: Parcel(media: media, name: paper.name, loader: plop.media), preview: SharePreview(paper.name)) {
-                        Text(say("다른 앱으로 보내기")).type(.row, .semibold)
-                    }
-                }
+                if let show = paper.show { opener(show) }
             }
+        }
+    }
+
+    @ViewBuilder private func opener(_ show: Show) -> some View {
+        if show.kind == .file {
+            GlassButton(say("다른 앱으로 보내기"), .share) { Task { await Sender.send(show, plop) } }
+        } else {
+            GlassButton(say("크게 보기"), .widen) { go(.show(show)) }
         }
     }
 

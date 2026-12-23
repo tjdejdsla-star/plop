@@ -132,10 +132,18 @@ private struct FileRow: View {
         if row.isFolder { withAnimation(Move.small) { tree.toggle(row) } } else { go(.page(row.path, in: tree.root)) }
     }
 
+    private func send() {
+        guard let show = API.show(of: row.path, in: tree.root, isFolder: row.isFolder) else { return }
+        Task { await Sender.send(show, plop) }
+    }
+
     private var menu: [[MenuItem]] {
         guard !row.isLocked else { return [] }
         return [
-            [MenuItem(row.isFolder ? say("이 폴더로 맡기기") : say("이 파일로 맡기기"), .write) { plop.give(row.path, in: tree.root, go) }],
+            [
+                MenuItem(row.isFolder ? say("이 폴더로 맡기기") : say("이 파일로 맡기기"), .write) { plop.give(row.path, in: tree.root, go) },
+                MenuItem(row.isFolder ? say("하나로 묶어 보내기") : say("다른 앱으로 보내기"), .share, action: send),
+            ],
             [
                 MenuItem(say("이름 바꾸기"), .rename) { renaming = row.path },
                 MenuItem(say("지우기"), .trash) { plop.trash(row, in: tree) },

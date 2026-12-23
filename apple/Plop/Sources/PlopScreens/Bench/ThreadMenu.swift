@@ -78,7 +78,7 @@ struct ThreadMenu {
     /// 조용히 해도 내 차례는 알린다.
     private var quiet: MenuItem {
         let isMuted = plop.settings.notice?.mutedThreads.contains(row.id) ?? false
-        return MenuItem(isMuted ? say("알림 다시 받기") : say("알림 끄기"), isMuted ? .bell : .mute) { plop.hush(thread: row.id, !isMuted) }
+        return MenuItem(isMuted ? say("알림 다시 받기") : say("알림 끄기"), isMuted ? .bell : .mute) { plop.mute(thread: row.id, !isMuted) }
     }
 }
 
