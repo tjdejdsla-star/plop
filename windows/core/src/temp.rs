@@ -12,9 +12,11 @@ struct Turn {
     group: String,
     at: PathBuf,
     inside: usize,
+    /// 앞 묶음들의 자리. 끝난 시험이 남긴 스레드가 뒤늦게 적어 되살아나기도 해서, 묶음이 끝날 때마다 다시 지운다
+    gone: Vec<PathBuf>,
 }
 
-static TURN: Mutex<Turn> = Mutex::new(Turn { group: String::new(), at: PathBuf::new(), inside: 0 });
+static TURN: Mutex<Turn> = Mutex::new(Turn { group: String::new(), at: PathBuf::new(), inside: 0, gone: Vec::new() });
 static EMPTY: Condvar = Condvar::new();
 
 /// 스레드 하나가 쥐고 있는 것.
@@ -32,7 +34,7 @@ impl Held {
         let mut t = TURN.lock();
         EMPTY.wait_while(&mut t, |t| t.inside > 0 && t.group != group);
         if t.inside == 0 {
-            *t = Turn { group: group.into(), at: make(group), inside: 0 };
+            (t.group, t.at) = (group.into(), make(group));
             conf::use_data(&t.at);
         }
         t.inside += 1;
@@ -48,7 +50,9 @@ impl Held {
         t.inside -= 1;
         if t.inside == 0 {
             conf::use_data(&late());
-            for d in [&t.at, &late()] {
+            let at = std::mem::take(&mut t.at);
+            t.gone.push(at);
+            for d in t.gone.iter().chain([&late()]) {
                 let _ = std::fs::remove_dir_all(d);
             }
             EMPTY.notify_all();
