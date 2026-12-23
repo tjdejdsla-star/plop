@@ -2,6 +2,7 @@
 Area 'remove' '지우기'
 $listed = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\plop'
 Start-Resting
+Have-Work
 
 # 앱 목록에서 지우기를 누른 것과 같다. 지우는 프로그램은 제 사본(Un_….exe)으로 옮겨 가 창을 띄운다
 function Remover { Get-Process 'Un_*' -ErrorAction SilentlyContinue | Select-Object -First 1 }
@@ -36,7 +37,6 @@ Check '지우기 창에서 취소: 아무것도 지워지지 않고 plop 은 켜
 }
 Check '지우고, 자료도 지울까요에 아니요: 앱만 없어지고 맡긴 일은 남음. 다시 깔면 이어서 쓸 수 있음' {
     $had = @(Threads).Count
-    Must ($had -gt 0) '이어 볼 맡긴 일이 없어요'
     Click-Item (Remove-Page) 1
     $ask = Data-Question
     Click-Item $ask 7

@@ -105,8 +105,9 @@ function Give($text, $want = 'new') {
     $t = Fresh-Thread { Tell-Plop '/capture' @{ text = $text; from = 'windows' } }
     Phase $t.id $want
 }
-# 처음 안내를 끝낸 사람의 plop 을 켠다. AI 노릇은 대본(acts.json)대로 한다. 창은 열지 않는다
+# 처음 안내를 끝낸 사람의 plop 을 켠다(없으면 깔고서). AI 노릇은 대본(acts.json)대로 한다. 창은 열지 않는다
 function Start-Resting {
+    if (-not (Test-Path $exe)) { Start-Process $Setup '/S' -Wait }
     Quit-Plop
     $null = New-Item -ItemType Directory -Force $data
     $kept = if (Test-Path "$data\config.json") { Get-Content "$data\config.json" -Raw | ConvertFrom-Json -AsHashtable } else { @{} }
@@ -119,6 +120,8 @@ function Start-Resting {
     $null = Until { Healthy } 'plop 이 켜지지 않아요' 40
     if (-not (Ask-Plop '/firstrun').done_at) { $null = Tell-Plop '/firstrun' @{ folders = @(); perm = 'basic'; awake = $true } }
 }
+# 맡긴 일이 하나도 없으면 하나 만든다
+function Have-Work { if (-not @(Threads).Count) { $null = Give '가족 여행 일정 짜 줘' } }
 function Close-Window {
     if ((Window) -ne [IntPtr]::Zero) { $null = [Win]::PostMessage((Window), 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
     $null = Until { (Window) -eq [IntPtr]::Zero } '창이 닫히지 않아요'

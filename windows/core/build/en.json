@@ -43,6 +43,7 @@
   "JSON 으로 답하기": "Answer in JSON",
   "맡길 말을 주세요. 예: plop \"안내문 초안 써 줘\"": "Say what to do, for example: plop \"draft the notice\"",
   "이 폴더에서는 맡길 수 없어요: {1}": "Tasks can’t run in this folder: {1}",
+  "모르는 옵션이에요: {1} · 할 일이면 따옴표로 묶어 주세요.": "Unknown option: {1} · If it’s part of a task, put the task in quotes.",
   "맡겼어요 · {1}번": "Handed off · #{1}",
   "맡겼지만 일 번호가 없어요(대화로 받았어요).": "Received as a message, so there is no task number.",
   "프로젝트 '{1}' 에 넣었어요.": "Added to the project '{1}'.",

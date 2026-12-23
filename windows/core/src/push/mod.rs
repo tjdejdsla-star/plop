@@ -9,6 +9,7 @@ use crate::link::{self, mail};
 use crate::prelude::*;
 use crate::{i18n, notice, os};
 use parking_lot::Mutex;
+pub use plan::hidden;
 use plan::{Around, Event, Memory};
 use std::sync::OnceLock;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};

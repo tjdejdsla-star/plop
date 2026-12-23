@@ -11,7 +11,10 @@ $picks = @{ when = '골라'; plan = @{ title = '표지 고르기' }; do = @(
         @{ choose = @{ question = '표지는 어느 색이 좋아요?'; options = @(@{ label = '파랑' }, @{ label = '초록' }); recommended = 0 }; wait = 40 },
         @{ end = "다 했어요.`n`n요약: 표지를 골랐어요.`n파일: 없음" }) }
 $fails = @{ when = '망가'; plan = @{ title = '망가지는 일' }; do = @(@{ fail = '프로그램이 갑자기 멈췄어요' }) }
-Acts $asks, $ends, $picks, $fails
+$drops = @{ when = '지워'; plan = @{ title = '안 쓰는 도구 지우기' }; do = @(
+        @{ ask = 'winget uninstall --id Old.Tool'; why = '안 쓰는 도구를 걷어 내려고' },
+        @{ end = "다 했어요.`n`n요약: 도구를 지웠어요.`n파일: 없음"; refused = "다 했어요.`n`n요약: 허락이 없어 지우지 않았어요.`n파일: 없음" }) }
+Acts $asks, $drops, $ends, $picks, $fails
 
 # 보이는 알림에서 그 글이 든 것
 function Notice-With($pattern) { Parts | Where-Object { $_.Current.Name -match $pattern -and -not $_.Current.IsOffscreen } | Select-Object -First 1 }
@@ -56,6 +59,18 @@ Check '다른 데서 답하면: 떠 있던 허용 알림이 걷힘' {
     $null = Tell-Plop "/ask/$((Pending)[0].id)" @{ allow = $false }
     $null = Until { -not (Notice-With '^허용$') } '답했는데 알림이 남아 있어요' 6
     $null = Phase $t.id 'new'
+}
+Check '허용을 둘이 함께 기다릴 때 한 알림에서 허용을 누르면: 그 알림에 적힌 것만 허용되고 다른 것은 그대로 물음' {
+    $add, $drop = (Give '사진 정리하는 도구 하나 설치해 줘' 'me'), (Give '안 쓰는 도구를 지워 줘' 'me')
+    $null = Until { Notice-With '^허용$' } '알림이 뜨지 않아요' 30
+    Start-Sleep -Milliseconds 900
+    $said, $yes = (Notice-With '사진 크기를 한 번에|안 쓰는 도구를 걷어').Current.Name, (Notice-With '^허용$')
+    $mine, $other = if ($said -match '사진') { $add, $drop } else { $drop, $add }
+    Click-Part ([IntPtr]::Zero) $yes
+    $null = Phase $mine.id 'new'
+    Must (@(Pending).Count -eq 1 -and (Threads | Where-Object id -eq $other.id).phase -eq 'me') "누르지 않은 것까지 답이 갔어요(누른 알림: $said)"
+    $null = Tell-Plop "/ask/$((Pending)[0].id)" @{ allow = $false }
+    $null = Phase $other.id 'new'
 }
 Check '맡긴 일이 끝나면 알림이 뜨고, 누르면: 그 결과가 열림' {
     $null = Give '제주 여행 일정 짜 줘'
@@ -106,6 +121,12 @@ Check '조용히 둔 스레드: 끝나도 뜨지 않음' {
     $null = Phase $t.id 'new'
     Never { Notice-With '제주 여행 짜기' } '조용히 두었는데 알림이 떴어요' 5
 }
+Check '설정에서 끝난 일 알림을 끄면: 끝나도 뜨지 않음' {
+    $null = Tell-Plop '/notify/settings' @{ done = 'off' }
+    $null = Give '제주 여행 일정 알림 없이 짜 줘'
+    Never { Notice-With '제주 여행 짜기' } '껐는데 알림이 떴어요' 5
+    $null = Tell-Plop '/notify/settings' @{ done = 'away' }
+}
 Check 'plop 이 꺼진 뒤 알림 센터에 남은 알림을 누르면: plop 이 켜지고 창이 열림' {
     $null = Give '제주 여행 일정 마지막으로 짜 줘'
     $null = Until { Notice-With '제주 여행 짜기' } '알림이 뜨지 않아요' 20
@@ -117,4 +138,3 @@ Check 'plop 이 꺼진 뒤 알림 센터에 남은 알림을 누르면: plop 이
         $null = Until { (Window) -ne [IntPtr]::Zero } 'plop 이 켜지지 않아요' 40
     } finally { if (Center-Open) { Switch-Center } }
 }
-Cannot '잠금 화면의 알림' '점검하는 윈도우는 잠글 수 없어요. 잠금 화면에는 명령 원문 대신 쉬운 말만 나가는 것까지는 시험(toast.rs)이 봐요.'
