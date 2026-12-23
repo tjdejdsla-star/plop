@@ -23,7 +23,8 @@ struct Rail: View {
         return Button { studio.pick(menu) } label: {
             VStack(spacing: 5) {
                 Glyph(menu.icon, 17, isChosen ? .semibold : .regular, filled: isChosen).frame(width: 24, height: 20)
-                Text(menu.title).type(.tag, isChosen ? .bold : .medium).lineLimit(1).minimumScaleFactor(0.88)
+                // 굵기는 바꾸지 않는다. 영어의 긴 이름이 골라질 때마다 줄거나 잘린다
+                Text(menu.title).type(.tag, .medium).lineLimit(1).minimumScaleFactor(0.88)
             }
             .foregroundStyle(isChosen ? Tone.strong : Tone.muted)
             .frame(width: 56, height: 52)

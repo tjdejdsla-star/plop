@@ -31,9 +31,7 @@ struct Hand {
             plop.finish(turn, op: op, data: done.data, did: done.say)
             return nil
         } catch {
-            let why = (error as? Cannot)?.say ?? say("하지 못했어요. 다시 눌러 주세요")
-            plop.fail(turn, op: op, why: why)
-            return why
+            return (error as? Cannot)?.say ?? say("하지 못했어요. 다시 눌러 주세요")
         }
     }
 
