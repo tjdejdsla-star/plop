@@ -113,6 +113,14 @@ private struct RoomThreads: View {
     @State private var giving = false
 
     var body: some View {
+        Loaded(plop.threads.bench) { _ in
+            threads
+        } wait: {
+            LinesWait()
+        }
+    }
+
+    @ViewBuilder private var threads: some View {
         let board = plop.threads.board
         let rows = board.rooms[name] ?? []
         if giving {

@@ -29,6 +29,7 @@ pub fn fill(w: &World) {
     photos(w, &shop);
     total(w, &shop);
     contrast(w, &letter);
+    font(w, &shop);
 }
 
 /// 그 폴더에서 git 을 그때의 시각으로 부른다.
@@ -291,5 +292,39 @@ fn contrast(w: &World, origin: &Path) {
         "크기를 점이 아니라 글자에 맞춰 잡았어요. 글씨를 두 배로 키워도 단추가 함께 커져요.\n\n요약: 큰 글씨에서도 단추 글이 다 보여요. PR 12번이에요.\n바뀐 것: 큰 글씨에서 끝이 잘렸어요 → 단추가 글에 맞춰 커져요\n근거: 글씨 100, 150, 200%에서 눌러 봤어요\n파일: 없음\n더 알아둘 것: ",
         "Sizes now follow the text instead of pixels, so buttons grow with it.\n\n요약: Button text stays whole at large sizes. It is PR 12.\n바뀐 것: Text was cut off at large sizes → Buttons grow with the text\n근거: Pressed every button at 100, 150 and 200%\n파일: 없음\n더 알아둘 것: ",
     )));
+    w.seen(t, id);
+}
+
+/// 원본에 들어갔다가 되돌린 것. 다시 넣을 수 있다.
+fn font(w: &World, origin: &Path) {
+    let title = w.t("메뉴 이름 굵게", "Bold item names");
+    let ago = w.on(2, "17:05");
+    let t = w.thread(ago, Some(SHOP), title);
+    let id = w.order(
+        t,
+        Task {
+            ago,
+            text: w.t("메뉴 이름이 더 잘 보이게 굵은 글씨로 바꿔 줘", "Make the item names bold so they stand out"),
+            title,
+            steps: &[w.t("글씨 굵게", "Make them bold")],
+            need: "code",
+            by: SONNET,
+            ..Task::default()
+        },
+    );
+    let css = std::fs::read_to_string(origin.join("style.css")).unwrap_or_default() + "\n.item strong {\n  font-weight: 800;\n}\n";
+    let mut s = site(w, origin, id, title, ago - 4.0, &[("style.css", css.as_bytes())]);
+    merge(w, &mut s, id, ago - 6.0);
+    at(w, origin, ago - 40.0, &["revert", "-m", "1", "--no-edit", "HEAD"]);
+    w.at(ago - 40.0);
+    if let Some(r) = s.rounds.last_mut() {
+        (r.reverted, r.reverted_at) = (git(origin).word(&["rev-parse", "HEAD"]), Some(now()));
+    }
+    s.state = State::Undone;
+    keep(w, id, s);
+    w.done(id, ago - 6.0, SONNET, w.t(
+        "굵기만 바꾸고 크기는 그대로 두었어요.\n\n요약: 메뉴 이름이 굵게 보여요.\n바뀐 것: 보통 굵기 → 굵은 글씨\n근거: 폰 화면에서 긴 이름도 두 줄을 넘지 않아요\n파일: 없음",
+        "Only the weight changed, not the size.\n\n요약: Item names are bold now.\n바뀐 것: Normal weight → Bold\n근거: Long names still fit on two lines on a phone\n파일: 없음",
+    ));
     w.seen(t, id);
 }

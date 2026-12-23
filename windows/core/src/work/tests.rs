@@ -4,6 +4,7 @@ use super::*;
 use crate::app::App;
 use crate::engines::{self, Event, Fail, Outcome};
 use crate::http::{self, Peer, Reply, Rq};
+use crate::permissions::levels::Level;
 use crate::store::NewJob;
 use crate::temp;
 use axum::http::HeaderMap;
@@ -265,7 +266,7 @@ fn a_talk_brought_from_outside_goes_on_as_a_branch_and_a_lost_one_starts_anew() 
     let brought = |sid: &str| {
         let id = d.add("가져온 대화");
         d.app.store.update_job(id, json!({"status": "done", "engine": "claude", "session_id": sid, "result_text": "사람: 표를 그려 줘"}));
-        say(&d.app, id, "이어서 해 줘", "hub").unwrap();
+        say(&d.app, id, "이어서 해 줘").unwrap();
         id
     };
     let (one, lost) = (brought("outside"), brought("gone"));
@@ -275,7 +276,7 @@ fn a_talk_brought_from_outside_goes_on_as_a_branch_and_a_lost_one_starts_anew() 
     let calls = d.fakes.calls();
     let last = calls.iter().rfind(|c| c.job == lost).unwrap();
     assert!(last.resume.is_none() && last.prompt.contains("사람: 표를 그려 줘") && d.notes(lost).contains("다시 열지 못해"));
-    say(&d.app, one, "하나 더", "hub").unwrap();
+    say(&d.app, one, "하나 더").unwrap();
     d.app.store.wait_for(10.0, || seen.lock().contains(&(Some("branch".into()), false)).then_some(())).expect("두 번째부터는 제 대화를 그대로 잇는다");
     assert!(seen.lock().contains(&(Some("outside".into()), true)));
 }
@@ -287,11 +288,53 @@ fn words_for_a_running_job_wait_for_its_end() {
     let id = d.add("보고서");
     d.start();
     d.app.store.wait_for(5.0, || (!d.fakes.calls().is_empty()).then_some(())).unwrap();
-    say(&d.app, id, "표도 넣어 줘", "app").unwrap();
+    say(&d.app, id, "표도 넣어 줘").unwrap();
     d.app.store.wait_for(10.0, || d.app.store.job(id).filter(|j| j.s("summary") == "표를 넣었어요")).expect("이어서 하지 않았다");
     let again = &d.fakes.calls()[1];
     assert!(again.prompt.starts_with("[이어서 시키는 말]\n표도 넣어 줘") && again.prompt.contains("[앞서 끝낸 결과"));
     assert_eq!(d.app.store.job(id).unwrap().v("plan")[2]["followup"], 1);
+}
+
+#[test]
+fn a_new_line_on_finished_work_brings_its_own_ai_and_level() {
+    let d = open(json!({}));
+    for name in ["claude", "codex"] {
+        d.fakes.add(name, |_, _, _| done("요약: 했어요"));
+    }
+    let (id, s) = (d.add("보고서"), &d.app.store);
+    s.set(&format!("reqperm:job:{id}"), "auto");
+    d.start();
+    d.until(id, "done");
+    let level = || d.ask("GET", &format!("/permissions/of?job={id}"), Value::Null).1["level"].clone();
+    let shown = || d.ask("GET", &format!("/jobs/{id}"), Value::Null).1["job"]["requestContext"]["permission"].clone();
+    let go = |once: &Once<'_>| {
+        assert!(follow(&d.app, &s.job(id).unwrap(), "표도 넣어 줘", once));
+        d.until(id, "done");
+    };
+    assert_eq!(shown(), "auto");
+    go(&Once { want: Some("codex"), level: Some(Level::Read), by_job: false });
+    let last = d.fakes.calls().pop().unwrap();
+    assert_eq!((last.engine.as_str(), level(), shown()), ("codex", json!("read"), json!("read")));
+    assert!(last.resume.is_none() && last.prompt.contains("[이어서 시키는 말]\n표도 넣어 줘"), "다른 AI 는 새 대화로 받는다");
+    go(&Once::default());
+    assert_eq!((level(), shown()), (json!("basic"), Value::Null), "고르지 않은 말은 앞 말의 단계를 물려받지 않는다");
+}
+
+#[test]
+fn a_job_cannot_widen_itself_through_another() {
+    let d = open(json!({}));
+    d.fakes.add("claude", |_, _, _| done("요약: 했어요"));
+    let (id, s) = (d.add("넓은 일"), &d.app.store);
+    d.start();
+    d.until(id, "done");
+    let level = || crate::permissions::round::of(s, id).and_then(|r| r.0);
+    crate::permissions::round::open(s, id, Some(Level::Super));
+    assert!(follow(&d.app, &s.job(id).unwrap(), "다 지워 줘", &Once { by_job: true, ..Default::default() }));
+    assert_eq!(level(), Some(Level::Basic), "기본 단계를 넘지 못한다");
+    d.until(id, "done");
+    crate::permissions::round::open(s, id, Some(Level::Read));
+    assert!(follow(&d.app, &s.job(id).unwrap(), "고쳐 줘", &Once { by_job: true, ..Default::default() }));
+    assert_eq!(level(), Some(Level::Read), "사람이 좁혀 둔 것은 그대로");
 }
 
 #[test]
@@ -303,7 +346,7 @@ fn words_that_change_the_work_change_its_name() {
     let id = d.add("시안 만들기");
     d.start();
     assert_eq!(d.until(id, "done").s("title"), "시안 만들기", "처음 맡긴 일은 이름을 바꾸지 않는다");
-    say(&d.app, id, "둘째 시안을 실제로 넣어 줘", "web").unwrap();
+    say(&d.app, id, "둘째 시안을 실제로 넣어 줘").unwrap();
     let named = d.app.store.wait_for(10.0, || d.app.store.job(id).filter(|j| j.s("title") == "고른 시안 넣기" && j.s("status") == "done"));
     assert!(named.is_some(), "{}", d.app.store.job(id).unwrap().s("title"));
     assert!(d.notes(id).contains("이름을 바꿨어요: 시안 만들기 → 고른 시안 넣기"));

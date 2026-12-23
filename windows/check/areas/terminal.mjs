@@ -13,7 +13,13 @@ const SLEEP = WIN ? 'ping -t 127.0.0.1' : 'sleep 300';
 const plus = (a, b) => (WIN ? `$(${a}+${b})` : `$((${a}+${b}))`);
 const echo = words => (WIN ? `echo "${words}"` : `echo ${words}`);
 
-const says = (t, words, seconds = 15) => t.until(async () => (await t.text(SHELL)).includes(words), `터미널에 나오지 않아요: ${words}`, seconds);
+/// 셈을 시켜 봐야 친 글이 아니라 명령의 답인 줄 안다. 글은 창이 좁으면 두 줄로 갈라지기도 한다
+const SUM = { pwsh: 'echo "kind-$(40+4)"', powershell: 'echo "kind-$(40+4)"', cmd: 'set /a 40+4' };
+
+const says = (t, words, seconds = 15) => {
+  let now = '';
+  return t.until(async () => (now = await t.text(SHELL)).includes(words), () => `터미널에 나오지 않아요: ${words}\n지금 보이는 끝: ${JSON.stringify(now.slice(-400))}`, seconds);
+};
 const type = async (t, line) => { await t.press(SHELL); await t.page.keyboard.type(line); await t.keys('Enter'); };
 const up = port => fetch(`http://127.0.0.1:${port}/`).then(r => r.ok, () => false);
 const tabs = async t => (await t.page.locator(TABS + 'button').allInnerTexts()).map(s => s.trim());
@@ -172,8 +178,8 @@ async function kinds(t) {
       await t.press('.sheet ' + does('term-new', { shell: id }));
       await t.until(async () => (await tabs(t)).length === n + 1, '새 터미널이 생기지 않아요');
       await t.sees(SHELL);
-      await type(t, `echo kind-${id}-ok`);
-      await t.until(async () => (await t.text(SHELL)).split(`kind-${id}-ok`).length > 2, `${id} 에서 명령이 돌지 않아요`, 25);
+      await type(t, SUM[id] || 'echo kind-$((40+4))');
+      await says(t, id === 'cmd' ? '44' : 'kind-44', 25);
       await close(t);
     }
   });

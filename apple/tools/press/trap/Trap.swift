@@ -98,6 +98,16 @@ struct TrapView: View {
             HStack { Text("빈 곳이 안 눌리는 줄"); Spacer(minLength: 200); Text("끝") }.frame(width: 420)
         }
         .buttonStyle(.plain)
+        // 작은 그림의 둘레를 넓히는 두 가지. 모양만 넓힌 것이 실제로 눌리는지 본다
+        HStack(spacing: 60) {
+            Button { count += 3 } label: { Text("✕").frame(width: 20, height: 20).contentShape(Rectangle().inset(by: -12)) }
+                .accessibilityLabel("둘레를 모양으로 넓힌 단추")
+            Button { count += 4 } label: { Text("✕").frame(width: 20, height: 20).padding(12).contentShape(Rectangle()) }
+                .padding(-12)
+                .accessibilityLabel("둘레를 여백으로 넓힌 단추")
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, 12)
     }
 
     @ViewBuilder private var more: some View {

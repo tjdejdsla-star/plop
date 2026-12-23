@@ -1,6 +1,7 @@
 //! 권한 단계(Read only, Basic, Manual, Auto, Super)와, 단계를 반영한 종류마다의 방식.
-//! 좁은 범위가 이긴다: 일 > 부탁 > 줄 > 프로젝트 > AI > 기본.
+//! 좁은 범위가 이긴다: 이어서 시킨 말 > 일 > 부탁 > 줄 > 프로젝트 > AI > 기본.
 use super::kinds::{Cat, Kind, Mode, CATS};
+use super::round::{self, Round};
 use crate::store::{Row, Store};
 use serde_json::{json, Map, Value};
 
@@ -107,6 +108,8 @@ pub struct Facts {
     pub outside: bool,
     /// 부탁에 붙은 상한(더 넓은 단계를 주지 않는다)
     pub capped: bool,
+    /// 이어서 시킨 차례. 이때는 처음 맡긴 부탁의 단계와 상한을 보지 않는다
+    pub round: Option<Round>,
 }
 
 const OUTSIDE: &[&str] = &["signal", "bot", "telegram", "slack", "mail", "webhook"];
@@ -117,6 +120,7 @@ pub fn facts(store: &Store, job: Option<&Row>) -> Facts {
     let src = entry.and_then(|e| store.one("SELECT src FROM entries WHERE id=?", [e])).map(|r| r.s("src").to_string()).unwrap_or_default();
     let thread = crate::threads::of(store, "job", j.i("id"));
     let first = |a: String, b: String| if a.is_empty() { b } else { a };
+    let round = round::of(store, j.i("id"));
     Facts {
         job: Some(j.i("id")),
         entry,
@@ -124,7 +128,8 @@ pub fn facts(store: &Store, job: Option<&Row>) -> Facts {
         project: first(j.s("project").into(), j.s("topic").into()),
         engine: first(j.s("engine").into(), j.v("pick")["engine"].as_str().unwrap_or("").into()),
         outside: OUTSIDE.contains(&src.as_str()),
-        capped: entry.is_some_and(|e| crate::util::truthy(&store.get(&format!("reqcap:entry:{e}")))),
+        capped: round.is_none() && entry.is_some_and(|e| crate::util::truthy(&store.get(&format!("reqcap:entry:{e}")))),
+        round,
     }
 }
 
@@ -134,16 +139,21 @@ pub fn thread_facts(store: &Store, thread: i64) -> Facts {
     Facts { thread: Some(thread), project, ..Facts::default() }
 }
 
-/// 정해진 단계와, 어디에서 정했는지(job, entry, thread, project, engine, base, outside).
+/// 정해진 단계와, 어디에서 정했는지(entry, job, thread, project, engine, base, outside).
 pub fn effective(c: &Value, store: &Store, f: &Facts) -> (Level, &'static str) {
     let base = stored(c);
     let num = |n: Option<i64>| n.map(|n| n.to_string()).unwrap_or_default();
     let get = |key: &str, id: String| if id.is_empty() { None } else { picked(&c[key][id.as_str()]) };
-    // 뒤의 것은 말을 보낼 때 고른 단계다(talk/tasks.rs)
-    if let Some(l) = get("perm_jobs", num(f.job)).or_else(|| f.job.and_then(|j| picked(&store.get(&format!("reqperm:job:{j}"))))) {
+    if let Some(l) = f.round.and_then(|r| r.0) {
+        return (l, "entry");
+    }
+    // 뒤의 것은 처음 맡길 때 고른 단계다(talk/tasks.rs)
+    let first = |j: i64| picked(&store.get(&format!("reqperm:job:{j}")));
+    if let Some(l) = get("perm_jobs", num(f.job)).or_else(|| f.job.filter(|_| f.round.is_none()).and_then(first)) {
         return (l, "job");
     }
-    if let Some(l) = get("perm_entries", num(f.entry)).or_else(|| f.entry.and_then(|e| picked(&store.get(&format!("reqperm:entry:{e}"))))) {
+    let asked = f.entry.filter(|_| f.round.is_none());
+    if let Some(l) = get("perm_entries", num(asked)).or_else(|| asked.and_then(|e| picked(&store.get(&format!("reqperm:entry:{e}"))))) {
         return (l, "entry");
     }
     let wide = [("perm_threads", num(f.thread), "thread"), ("perm_projects", f.project.clone(), "project"), ("perm_engines", f.engine.clone(), "engine")];

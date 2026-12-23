@@ -17,6 +17,8 @@ public struct BenchView: View {
         Leaf(hand.picked.map { say("\($0.count)개 고름") } ?? say("작업실")) {
             Loaded(plop.threads.bench) { rows in
                 if rows.isEmpty { first } else { BenchList(board: board, hand: hand) }
+            } wait: {
+                LinesWait()
             }
         } tail: {
             if hand.picked == nil {
@@ -61,7 +63,7 @@ private struct BenchList: View {
     }
 
     private var none: some View {
-        Blank(board.word.isEmpty ? say("여기에는 지금 없어요") : say("“\(board.word)” 이 들어간 스레드가 없어요"), .search) {
+        Blank(board.word.isEmpty ? say("여기에는 지금 없어요") : say("“\(board.word)”에 맞는 스레드가 없어요"), .search) {
             GlassButton(say("모두 보기")) { board.showAll() }
         }
     }

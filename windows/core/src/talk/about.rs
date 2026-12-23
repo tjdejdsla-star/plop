@@ -1,9 +1,11 @@
 //! 스레드 안에서 이어 말하기와, 끝난 일을 놓고 이야기하기(server/talkabout.py, dispatch.py thread_context).
 //! 여기서 시키는 말은 새 일이 아니라 그 일에 이어서 시킨다. 대상이 다른 부탁이면 대화 AI 가 `[따로]` 를 붙여 새 일로 보낸다.
 use super::session::KEEP;
+use super::tasks::From;
 use super::ATT_MARK;
 use crate::prelude::*;
-use crate::{choice, rules, threads, work};
+use crate::site::git;
+use crate::{choice, rules, threads, work, workfolders};
 
 /// 지금 놓고 이야기하는 결과 {job, title, at}
 const NOW: &str = "talk_about";
@@ -79,16 +81,26 @@ pub(super) fn apart(line: &str) -> (bool, &str) {
     }
 }
 
-/// 끝난 일에 이어서 시킨다 → 화면에 줄 조각. 그사이 상태가 바뀌어 못 이으면 None.
+/// 다른 폴더에서 하라고 골랐나. 하던 대화는 제 폴더를 떠날 수 없어, 그때는 같은 스레드의 새 일이 앞 결과를 이어받는다.
+pub(super) fn leaves(app: &A, job: &Row, folder: &Value) -> bool {
+    workfolders::chosen(folder).is_some_and(|to| !git::same(&to, &work::home_of(app, job)))
+}
+
+/// 끝난 일에 이어서 시킨다 → 화면에 줄 조각. 다른 폴더를 골랐거나 그사이 상태가 바뀌어 못 이으면 None.
 /// 글에는 대화 AI 가 풀어 쓴 줄과 사용자가 쓴 그대로의 말, 붙인 것이 함께 간다.
-pub(super) fn follow(app: &A, job: &Row, line: &str, text: &str, src: &str) -> Option<Value> {
-    let s = &app.store;
+pub(super) fn follow(app: &A, job: &Row, line: &str, from: &From) -> Option<Value> {
+    if leaves(app, job, &from.here["folder"]) {
+        return None;
+    }
+    let (s, text) = (&app.store, from.text.as_str());
     let (body, files) = text.split_once(ATT_MARK).map(|(b, f)| (b, format!("{ATT_MARK}{f}"))).unwrap_or((text, String::new()));
     let said = rules::strip_tag(body.trim_end()).0.trim();
     let same = said.is_empty() || line.split_whitespace().eq(said.split_whitespace());
     let words = if same { line.to_string() } else { format!("{line}\n(원문: {said})") };
     let id = job.i("id");
-    work::say(app, id, &format!("{words}{files}"), src).ok()?;
+    if !work::follow(app, job, &format!("{words}{files}"), &from.once()) {
+        return None;
+    }
     s.note_quiet(id, &format!("결과를 놓고 한 대화에서 이어서 시켰어요: {}", head(&one_line(line), 200)));
     s.changed();
     Some(json!({"id": id, "raw": words, "title": job.s("title"), "cat": job.s("cat"), "followup": true}))

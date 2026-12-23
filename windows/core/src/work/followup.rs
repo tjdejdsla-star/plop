@@ -5,7 +5,8 @@ use super::{ga, has_result, missions, run};
 use crate::app::A;
 use crate::engines;
 use crate::models;
-use crate::store::{Row, RECOVER_AGAIN};
+use crate::permissions::{levels::Level, round};
+use crate::store::{Row, Store, RECOVER_AGAIN};
 use crate::threads;
 use crate::util::*;
 use serde_json::{json, Value};
@@ -33,7 +34,57 @@ pub fn renames(j: &Row) -> bool {
     !said.is_empty() && !["review", "quick"].contains(&j.s("kind")) && !only_resumes.iter().any(|r| said.starts_with(r))
 }
 
-/// 이어서 시킨다. 도는 중이면 적어 두었다가 끝난 뒤에 잇는다.
+/// 말 하나에 딸려 온 것. 그 말로 하는 차례에만 쓴다.
+#[derive(Default)]
+pub struct Once<'a> {
+    /// 고른 AI
+    pub want: Option<&'a str>,
+    /// 고른 권한 단계
+    pub level: Option<Level>,
+    /// 사람이 아니라 맡긴 일이 시켰다
+    pub by_job: bool,
+}
+
+impl Once<'_> {
+    fn level(&self, s: &Store, j: &Row) -> Option<Level> {
+        if self.by_job {
+            return Some(round::narrow(s, j));
+        }
+        self.level
+    }
+
+    /// 아직 끝나지 않은 일을 이 말이 바꿨다. 고른 것이 없으면 그 일이 하던 대로 둔다.
+    pub fn change(&self, s: &Store, j: &Row) {
+        if let Some(level) = self.level(s, j) {
+            round::open(s, j.i("id"), Some(level));
+        }
+        if let Some(who) = self.want {
+            s.update_job_quiet(j.i("id"), json!({"want": who}));
+        }
+    }
+}
+
+/// 끝난 일에 새로 한 말을 잇는다. 그사이 상태가 바뀌었으면 잇지 않고 false.
+pub fn follow(app: &A, j: &Row, text: &str, once: &Once<'_>) -> bool {
+    let s = &app.store;
+    let mut f = json!({"error": null, "finished": null});
+    if let Some(who) = once.want {
+        f["want"] = json!(who);
+    }
+    let hit = {
+        let _g = s.lock(); // 고른 단계가 적히기 전에 일이 시작되지 않게
+        let level = once.level(s, j);
+        let hit = s.requeue_followup(j, text, None, f);
+        if hit {
+            round::open(s, j.i("id"), level);
+        }
+        hit
+    };
+    desk(app).ring();
+    hit
+}
+
+/// 하던 일을 잇기만 하는 말을 보탠다(고른 답, 올리기 허락). 도는 중이면 적어 두었다가 끝난 뒤에 잇는다.
 pub fn say(app: &A, jid: i64, text: &str) -> Result<(), String> {
     let text = text.trim();
     if text.is_empty() {
@@ -64,8 +115,8 @@ pub fn say(app: &A, jid: i64, text: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// 끝났거나 멈춘 일을 이어서 시킨다. label 은 새 단계의 이름. 그사이 상태가 바뀌었으면 false.
-pub fn follow(app: &A, j: &Row, text: &str, label: &str) -> bool {
+/// 끝났거나 멈춘 일이 하던 것을 단추 하나로 마저 한다. label 은 새 단계의 이름. 그사이 상태가 바뀌었으면 false.
+pub fn carry_on(app: &A, j: &Row, text: &str, label: &str) -> bool {
     let hit = app.store.requeue_followup(j, text, Some(label), json!({"error": null, "finished": null}));
     if hit {
         desk(app).ring();
@@ -87,9 +138,14 @@ fn add_words(app: &A, j: &Row, text: &str) {
     }
 }
 
-/// 뒤에 온 말이 이 일을 바꿨다: 도는 중이면 멈추고 바뀐 요청으로 이어서 한다. 나머지는 say 와 같다.
-pub fn amend(app: &A, jid: i64, text: &str) -> Result<(), String> {
-    if app.store.job(jid).is_some_and(|j| j.s("status") == "running") && desk(app).at(jid, |_| ()).is_some() {
+/// 뒤에 온 말이 이 일을 바꿨다: 끝난 일이면 이어서 하고, 도는 중이면 멈추고 바뀐 요청으로 이어서 한다.
+pub fn amend(app: &A, jid: i64, text: &str, once: &Once<'_>) -> Result<(), String> {
+    let j = app.store.job(jid).ok_or("그 일을 찾지 못했어요.")?;
+    if !["planning", "queued", "running"].contains(&j.s("status")) {
+        return if follow(app, &j, text, once) { Ok(()) } else { Err("그사이 이 일의 상태가 바뀌었어요. 다시 해 주세요.".into()) };
+    }
+    once.change(&app.store, &j);
+    if j.s("status") == "running" && desk(app).at(jid, |_| ()).is_some() {
         let key = format!("amend:{jid}");
         // 멈추는 사이에 또 바꾸면 두 말을 모두 전한다
         let before = Some(st(&app.store.get(&key)).to_string()).filter(|t| !t.is_empty()).map(|t| t + "\n\n").unwrap_or_default();

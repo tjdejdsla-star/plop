@@ -1,8 +1,9 @@
 //! 화면이 일을 다루는 주소(server/server.py 의 /jobs·/order·/worker, server/jobctl.py 의 잠시 멈추기).
 use super::desk::desk;
-use super::followup::{self, Config};
+use super::followup::{self, Config, Once};
 use super::{control, folders, queue, remarks, waits};
 use crate::app::A;
+use crate::guard;
 use crate::http::*;
 use crate::store::Row;
 use crate::util::*;
@@ -112,7 +113,10 @@ fn followup(app: &A, rq: &Rq) -> Res {
     if let Some(key) = crate::drafts::heard(app, j.i("id"), text) {
         return Ok(json!({"ok": true, "picked": key}).into());
     }
-    followup::say(app, j.i("id"), text).map_err(|why| Bad::new(409, why))?;
+    let once = Once { by_job: guard::sent_by_job(app, rq), ..Default::default() };
+    if !followup::follow(app, &j, text, &once) {
+        return bad(409, "그사이 이 일의 상태가 바뀌었어요. 다시 해 주세요.");
+    }
     ok()
 }
 

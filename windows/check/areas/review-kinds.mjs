@@ -12,7 +12,10 @@ const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><r
 const PDF = `%PDF-1.4
 1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
-3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R>>endobj
+4 0 obj<</Length 30>>stream
+1 0 0 rg 0 0 300 200 re f     
+endstream endobj
 trailer<</Root 1 0 R>>
 %%EOF`;
 
@@ -136,6 +139,22 @@ async function words(t, lines) {
   });
 }
 
+/// 그 자리의 찍은 그림에서 새빨간 점이 차지하는 몫.
+async function red(t, where) {
+  const picture = (await t.page.screenshot({ clip: await t.find(where).boundingBox() })).toString('base64');
+  return t.page.evaluate(async data => {
+    const i = new Image();
+    i.src = 'data:image/png;base64,' + data;
+    await i.decode();
+    const c = Object.assign(document.createElement('canvas'), { width: i.width, height: i.height }), g = c.getContext('2d');
+    g.drawImage(i, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let k = 0; k < d.length; k += 4) n += d[k] > 200 && d[k + 1] < 60 && d[k + 2] < 60;
+    return n / (d.length / 4);
+  }, picture);
+}
+
 async function media(t, lines) {
   const drawn = () => t.page.locator('#output img').evaluate(i => i.complete && i.naturalWidth);
   await t.check('그림(png): 그림이 보임', async () => {
@@ -149,8 +168,8 @@ async function media(t, lines) {
   await t.check('PDF 문서: 문서 보는 칸이 열림', async () => {
     await open(t, lines['계약 문서 만들기']);
     await t.sees('#output iframe.pdf');
-    // 리눅스의 창 없는 Chromium 에는 PDF 보기가 없어 진짜 창에서만 본다
-    if (WIN) await t.until(() => t.page.frames().some(f => /edge_pdf|pdf|mhjfbmd/.test(f.url())), 'PDF 보기가 열리지 않아요');
+    // 리눅스의 창 없는 Chromium 에는 PDF 보기가 없어 진짜 창에서만 본다. 그 문서는 온통 빨갛다
+    if (WIN) await t.until(async () => (await red(t, '#output')) > 0.05, '문서가 그려지지 않아요', 20);
   });
   for (const [name, tag] of [['안내 방송 녹음하기', 'audio'], ['짧은 영상 만들기', 'video']]) {
     await t.check(`${tag === 'audio' ? '소리' : '영상'}: 재생하는 칸이 나오고 파일을 읽음`, async () => {

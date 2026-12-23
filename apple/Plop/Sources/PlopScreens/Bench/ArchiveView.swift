@@ -19,6 +19,8 @@ public struct ArchiveView: View {
                 } else {
                     list.onChange(of: all, initial: true) { sift(all) }.onChange(of: word) { sift(all) }
                 }
+            } wait: {
+                LinesWait()
             }
         }
     }
@@ -27,7 +29,7 @@ public struct ArchiveView: View {
         Lines {
             Field($word, say("보관한 스레드 찾기"), .search).padding(.horizontal, Space.tight).padding(.bottom, Space.small)
             ForEach(shown) { ArchiveRow(chat: $0) }
-            if shown.isEmpty { Blank(say("“\(word)” 이 들어간 스레드가 없어요"), .search) }
+            if shown.isEmpty { Blank(say("“\(word)”에 맞는 스레드가 없어요"), .search) }
         }
     }
 
@@ -46,8 +48,10 @@ private struct ArchiveRow: View {
         Row(chat.title, sub: chat.project, action: { go(.thread(chat.id)) }) {
             RowIcon(.archive)
         } tail: {
-            GlassButton(say("꺼내기"), size: .small) { plop.unarchive(threads: [chat.id]) }
+            back.hidden().accessibilityHidden(true)
         }
+        // 줄도 단추라, 그 안에 넣은 단추는 화면 읽기에 나오지 않는다. 자리만 비우고 위에 얹는다
+        .overlay(alignment: .trailing) { back.padding(.trailing, Space.medium) }
         .heldMenu {
             [[
                 MenuItem(say("작업실로 꺼내기"), .undo) { plop.unarchive(threads: [chat.id]) },
@@ -57,5 +61,9 @@ private struct ArchiveRow: View {
         .slides(.trailing) {
             Button { plop.delete(threads: [chat.id]) } label: { Label(say("지우기"), systemImage: "trash") }.tint(Color(white: 0.24))
         }
+    }
+
+    private var back: some View {
+        GlassButton(say("꺼내기"), size: .small) { plop.unarchive(threads: [chat.id]) }
     }
 }

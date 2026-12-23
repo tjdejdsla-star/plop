@@ -8,10 +8,12 @@
 //!   control   시작 전 글 고치기, 앞으로 옮기기, 하던 일 바꾸기, 모두 그만두기, 터미널로 열기
 //!   remarks   결과에 남긴 메모를 모아 다시 맡기기
 //!   missions  미션으로 나눈 일과 다른 AI 의 검토
+//!   before    시작 전 카드의 답을 기다리기
 //!   early     확인이 남은 일의 결과를 먼저 보이기
 //!   handoff   끊긴 일의 넘김 파일과 바통
 //!   offline   연결이 끊겨 시작도 못 한 일을 저절로 다시 하기(rest: 한도가 풀릴 때까지 쉬기)
 //!   prompt    AI 에게 줄 글(lean: 일에 맞는 안내만, fit: 본체에 없는 도구 바꾸기)
+pub mod before;
 mod choose;
 #[cfg(test)]
 mod clash_tests;
@@ -63,7 +65,7 @@ pub mod waits;
 
 pub use desk::owner;
 pub use folders::{folder_of, home_of};
-pub use followup::{amend, configure, follow, Config};
+pub use followup::{amend, carry_on, configure, follow, say, Config, Once};
 
 use crate::app::A;
 use crate::pieces::Piece;
@@ -107,12 +109,6 @@ pub fn cancel(app: &A, jid: i64) -> bool {
 /// 줄에 선 일이 시작하지 않고 기다리는 까닭.
 pub fn waits_for(app: &A, jid: i64) -> Option<String> {
     waits::of(&app.store, jid)
-}
-
-/// 이미 있는 일에 이어서 시킨다(도는 중이면 끝난 뒤에 잇는다). 안 되면 까닭.
-pub fn say(app: &A, jid: i64, text: &str, src: &str) -> Result<(), String> {
-    let _ = src;
-    followup::say(app, jid, text)
 }
 
 /// 멈춘 일을 다시 한다.

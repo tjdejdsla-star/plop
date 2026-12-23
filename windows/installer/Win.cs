@@ -28,6 +28,8 @@ public static class Win {
   [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   public static IntPtr At(int x, int y) { return GetAncestor(WindowFromPoint(new P { X = x, Y = y }), 2); }
+  // 그 자리를 덮은 콘솔 창을 작업 표시줄로 내린다
+  public static void Lower(int x, int y) { var h = At(x, y); if (Kind(h).StartsWith("CASCADIA")) ShowWindow(h, 6); }
   public static int Owner(IntPtr h) { int pid; GetWindowThreadProcessId(h, out pid); return pid; }
   public static string Kind(IntPtr h) { var s = new StringBuilder(200); GetClassName(h, s, 200); return s.ToString(); }
   public static string Title(IntPtr h) { var s = new StringBuilder(200); GetWindowText(h, s, 200); return s.ToString(); }

@@ -76,7 +76,7 @@ fn hand_over(app: &A, j: &Row, left: &Site, took: Option<String>, text: &str, la
     };
     mark(Some(now()));
     app.store.del(&settle::tries(id));
-    if !work::follow(app, j, text, label) {
+    if !work::carry_on(app, j, text, label) {
         mark(None);
         return Err(Bad::new(409, BUSY));
     }
