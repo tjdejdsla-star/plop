@@ -151,7 +151,7 @@ fn hand_over(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail) -> Before {
         }
         leave(app, j, c, took, fail);
     }
-    keep_text(app, jid, &took.out.text);
+    keep_text(app, jid, took.words());
     Before { label: c.pick.label.clone(), fail, why: short }
 }
 
@@ -167,7 +167,7 @@ fn leave(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail) {
         model: &c.pick.model,
         fail: word,
         err: &took.out.why,
-        text: &took.out.text,
+        text: took.words(),
         began: took.began,
         // 한도는 풀린 뒤 같은 대화를 이어도 된다
         dead: j.os("session_id").filter(|_| fail != Fail::Limit),
@@ -187,7 +187,7 @@ fn give_up(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail, before: Option
     let limited = before.is_some_and(|b| b.fail == Fail::Limit);
     if let Some((name, until)) = soonest(app).filter(|_| fail == Fail::Limit || limited) {
         app.store.note_quiet(jid, &rest_line(c, took, fail, &name, until, before));
-        keep_text(app, jid, &took.out.text);
+        keep_text(app, jid, took.words());
         if j.s("kind") != "review" {
             leave(app, j, c, took, Fail::Limit);
         }
@@ -200,7 +200,7 @@ fn give_up(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail, before: Option
         leave(app, j, c, took, fail);
     }
     steps::failed(app, jid, fail, false);
-    ending::fail(app, j, &ending::reason(app, j, c, took, fail), &took.out.text);
+    ending::fail(app, j, &ending::reason(app, j, c, took, fail), took.words());
 }
 
 /// 풀리는 때까지 줄에서 기다리게 한다.
