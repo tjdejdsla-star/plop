@@ -1,6 +1,5 @@
 # 잠금 화면의 알림. 잠근 것은 여기서 풀 수 없어 맨 끝에 본다. 알림에 적힌 것은 윈도우의 알림 기록에서 읽는다
 Area 'lock' '잠금 화면'
-if (-not (Test-Path $exe)) { Start-Process $Setup '/S' -Wait }
 Config @{ lang = 'ko'; notify = @{ quiet = '' } }
 Start-Resting
 Acts @{ when = '설치'; plan = @{ title = '사진 정리 도구 설치하기' }; do = @(@{ ask = 'winget install --id ImageMagick.ImageMagick'; why = '사진 크기를 줄이는 도구를 깔려고' }, @{ end = "다 했어요.`n`n요약: 끝.`n파일: 없음" }) },
