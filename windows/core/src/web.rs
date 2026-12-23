@@ -84,18 +84,21 @@ fn ready(a: &Asset) -> (String, Bytes) {
     (format!("\"{}\"", &sha256_hex(&body)[..16]), body)
 }
 
-/// 이름에 내용이 묶여 있어 바뀌지 않는 것(글꼴, 소리): 오래 둬도 된다.
-fn fixed(rq: &Rq, dir: &str) -> Res {
-    let name = format!("{dir}/{}", rq.s(0));
-    let Some(a) = find(&name) else { return bad(404, "그 파일을 찾지 못했어요.") };
+/// 부르는 주소에 내용이 묶여 있어 바뀌지 않는 것(글꼴, 소리, 첫 화면의 스크립트): 오래 둬도 된다.
+fn fixed(name: &str) -> Res {
+    let Some(a) = find(name) else { return bad(404, "그 파일을 찾지 못했어요.") };
     let mut headers = vec![("cache-control", "public, max-age=31536000, immutable".to_string())];
     if a.gz {
         headers.push(("content-encoding", "gzip".into()));
     }
-    Ok(Reply::Bytes(Blob { ctype: ctype(&name).into(), body: Bytes::from_static(a.data), headers }))
+    Ok(Reply::Bytes(Blob { ctype: ctype(name).into(), body: Bytes::from_static(a.data), headers }))
 }
 
-fn index(_: &A, rq: &Rq) -> Res {
+/// 처음 켠 PC 는 빈 홈을 잠깐 보였다 옮기지 않고 곧바로 처음 안내로 보낸다.
+fn index(app: &A, rq: &Rq) -> Res {
+    if matches!(rq.from, Peer::Local(_)) && crate::firstrun::waiting(app) {
+        return Ok(Reply::Go("/welcome/"));
+    }
     page(rq, "index.html")
 }
 
@@ -110,8 +113,9 @@ fn welcome(_: &A, rq: &Rq) -> Res {
 pub fn routes(r: &mut Router) {
     r.get("/", index);
     r.get("/index.html", index);
-    r.get("/fonts/{s}", |_, rq| fixed(rq, "fonts"));
-    r.get("/sounds/{s}", |_, rq| fixed(rq, "sounds"));
+    r.get("/app.js", |_, _| fixed("app.js"));
+    r.get("/fonts/{s}", |_, rq| fixed(&format!("fonts/{}", rq.s(0))));
+    r.get("/sounds/{s}", |_, rq| fixed(&format!("sounds/{}", rq.s(0))));
     r.get("/welcome/{*}", welcome);
 }
 
@@ -121,13 +125,26 @@ mod tests {
 
     #[test]
     fn the_screen_is_whole_and_says_pc() {
-        let html = text("index.html").unwrap();
-        assert!(html.len() > 500_000 && !html.contains("/* piece "));
-        assert!(!html.contains("이 Mac") && html.contains("/Mac/.test"));
-        assert!(html.contains("키는 Windows 자격 증명 관리자에 잠가 두고") && !html.contains("키체인"));
+        let (html, app) = (text("index.html").unwrap(), text("app.js").unwrap());
+        assert!(html.contains("<script src=\"/app.js?v=") && app.len() > 900_000);
+        for part in [&html, &app] {
+            assert!(!part.contains("/* piece ") && !part.contains("이 Mac") && !part.contains("키체인"));
+        }
+        assert!(app.contains("/Mac/.test") && app.contains("키는 Windows 자격 증명 관리자에 잠가 두고"));
         // 지시문의 when= 은 받은 말에서 찾을 낱말이라 그대로여야 한다
         assert!(text("prompts/work.md").unwrap().contains("맥\\s*앱"));
         assert!(text("prompts/talk.md").unwrap().len() > 1000);
         assert!(crate::util::parse(&text("cards.json").unwrap()).is_object());
+    }
+
+    #[test]
+    fn a_new_pc_opens_the_guide_until_it_is_finished() {
+        let app = crate::engines::test_app();
+        let open = |from| index(&app, &Rq::new("GET", "/", Default::default(), Bytes::new(), from)).unwrap();
+        let here = || Peer::Local("127.0.0.1:1".parse().unwrap());
+        assert!(matches!(open(here()), Reply::Go("/welcome/")));
+        assert!(matches!(open(Peer::Phone("p".into())), Reply::Bytes(_)));
+        app.store.set("firstrun", serde_json::json!({"done_at": 1}));
+        assert!(matches!(open(here()), Reply::Bytes(_)));
     }
 }

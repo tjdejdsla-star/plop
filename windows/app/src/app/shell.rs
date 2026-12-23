@@ -58,7 +58,7 @@ impl Shell {
 
     /// 창 안의 글자판 말을 먼저 본다(한 줄 창의 Enter 와 Esc).
     pub fn first(&self, m: &MSG) -> bool {
-        self.line.borrow().clone().is_some_and(|l| l.key(m))
+        self.quick().is_some_and(|l| l.key(m))
     }
 
     pub fn hear(&self, word: Word) {
@@ -74,7 +74,7 @@ impl Shell {
             Word::Clear(ids) => toast::clear(&ids),
             Word::Turns(n) => self.tray.turns(n),
             Word::Sent(r) => {
-                if let Some(l) = self.line.borrow().clone() {
+                if let Some(l) = self.quick() {
                     l.sent(r);
                 }
             }
@@ -83,8 +83,14 @@ impl Shell {
         }
     }
 
+    // 빌린 채로 창을 부르면 그 창이 되부를 때 이 칸을 못 바꾼다. 그래서 꺼내는 일은 이 둘만 한다
     fn window(&self) -> Option<Rc<Window>> {
         self.window.borrow().clone().filter(|w| w.alive())
+    }
+
+    /// 한 줄 창.
+    fn quick(&self) -> Option<Rc<Line>> {
+        self.line.borrow().clone().filter(|l| l.alive())
     }
 
     fn open(&self, key: &str) {
@@ -98,7 +104,7 @@ impl Shell {
     }
 
     fn line(&self) {
-        if let Some(l) = self.line.borrow().clone().filter(|l| l.alive()) {
+        if let Some(l) = self.quick() {
             return l.front();
         }
         match Line::open(&self.core, self.door.clone()) {
@@ -129,7 +135,7 @@ impl Shell {
         if let Some(w) = self.window() {
             w.close();
         }
-        if let Some(l) = self.line.borrow().clone() {
+        if let Some(l) = self.quick() {
             l.close();
         }
         self.tray.remove();
@@ -151,7 +157,7 @@ impl Face for Shell {
                     self.hear(word);
                 }
             }
-            WM_HOTKEY => match self.line.borrow().clone().filter(|l| l.shown()) {
+            WM_HOTKEY => match self.quick().filter(|l| l.shown()) {
                 Some(l) => l.hide(),
                 None => self.line(),
             },

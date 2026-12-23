@@ -16,6 +16,7 @@ pub(super) fn text(app: &A) -> String {
     out.extend(list("done").iter().take(8).map(done));
     let owner = conf::owner_name();
     out.extend(list("mine").iter().filter(|m| !truthy(&m["done"])).take(8).map(|m| format!("- {owner}이(가) 확인할 것: {}", st(&m["title"]))));
+    out.extend(crate::schedule::brief(&app.store));
     let names: Vec<String> =
         app.store.q("SELECT name FROM projects WHERE state!='hidden' ORDER BY updated DESC LIMIT 40", []).iter().map(|r| r.s("name").into()).collect();
     if !names.is_empty() {

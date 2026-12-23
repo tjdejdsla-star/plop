@@ -15,7 +15,7 @@ use axum::response::Response;
 use futures_util::stream;
 use serde_json::{json, Map, Value};
 use std::io::{Read, Seek, SeekFrom};
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -49,6 +49,17 @@ pub enum Reply {
     Events(crate::feed::Seat, bool),
     /// 받아 둔 것과 같음(304)
     Same(String),
+    /// 다른 주소로 보냄(302)
+    Go(&'static str),
+    /// 다른 곳의 답을 오는 대로 흘려 보냄
+    Flow(Flow),
+}
+
+/// 오는 대로 흘려 보내는 답(다른 곳의 답을 옮길 때).
+pub struct Flow {
+    pub code: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Box<dyn Read + Send>,
 }
 
 /// 메모리에 있는 내용 한 덩어리.
@@ -94,24 +105,28 @@ pub struct Rq {
     pub from: Peer,
     pub headers: HeaderMap,
     pub raw: Bytes,
+    uri: String,
     query: Vec<(String, String)>,
     args: Vec<String>,
 }
 
 impl Rq {
     pub fn new(method: &str, uri: &str, headers: HeaderMap, raw: Bytes, from: Peer) -> Rq {
+        let whole = uri.to_string();
         let (path, query) = uri.split_once('?').unwrap_or((uri, ""));
-        let path = match unquote(path, false).trim_end_matches('/') {
-            "" => "/".to_string(),
-            p => p.to_string(),
-        };
+        let path = tidy(&unquote(path, false));
         let query = query
             .split('&')
             .filter(|s| !s.is_empty())
             .map(|kv| kv.split_once('=').unwrap_or((kv, "")))
             .map(|(k, v)| (unquote(k, true), unquote(v, true)))
             .collect();
-        Rq { method: method.into(), path, from, headers, raw, query, args: vec![] }
+        Rq { method: method.into(), path, from, headers, raw, uri: whole, query, args: vec![] }
+    }
+
+    /// 온 그대로의 주소(풀지 않은 %XX 와 물음표 뒤까지). 다른 곳으로 옮길 때 쓴다.
+    pub fn uri(&self) -> &str {
+        &self.uri
     }
 
     /// 주소에서 잡힌 i 번째 숫자.
@@ -159,6 +174,12 @@ impl Rq {
     }
 }
 
+/// 겹친 빗금과 끝의 빗금을 뗀다. 주소를 견주는 모든 곳(guard, link, Router)이 같은 글을 보게 한다.
+fn tidy(path: &str) -> String {
+    let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+    format!("/{}", parts.join("/"))
+}
+
 /// %XX 를 푼다. plus 면 + 는 빈칸.
 fn unquote(s: &str, plus: bool) -> String {
     let b = s.as_bytes();
@@ -193,6 +214,8 @@ enum Part {
 
 struct Route {
     method: &'static str,
+    /// 적은 그대로의 주소 꼴
+    pattern: &'static str,
     parts: Vec<Part>,
     run: Handler,
 }
@@ -226,7 +249,7 @@ impl Router {
                 None => Part::Lit(p),
             })
             .collect();
-        self.routes.push(Route { method, parts, run });
+        self.routes.push(Route { method, pattern, parts, run });
     }
 
     /// 먼저 적은 것이 이긴다.
@@ -235,10 +258,9 @@ impl Router {
         self.routes.iter().filter(|r| r.method == method).find_map(|r| fits(&r.parts, &segs).map(|a| (r.run, a)))
     }
 
-    /// 다른 방법(GET·POST)으로는 있는 주소인가.
-    pub fn known(&self, path: &str) -> bool {
-        let segs: Vec<&str> = path.trim_matches('/').split('/').filter(|s| !s.is_empty()).collect();
-        self.routes.iter().any(|r| fits(&r.parts, &segs).is_some())
+    /// 붙은 주소 모두(방법, 꼴). 빠진 문이 없는지 시험이 살핀다.
+    pub fn list(&self) -> Vec<(&'static str, String)> {
+        self.routes.iter().map(|r| (r.method, r.pattern.to_string())).collect()
     }
 }
 
@@ -263,34 +285,9 @@ fn fits(parts: &[Part], segs: &[&str]) -> Option<Vec<String>> {
     (i == segs.len()).then_some(args)
 }
 
-// ---------------------------------------------------------------- 지키는 것
+// ---------------------------------------------------------------- 받아서 답하기
 /// 사진 한 묶음까지 받는다.
 const MAX_BODY: usize = 110 * 1024 * 1024;
-
-fn guard(app: &A, rq: &Rq) -> Result<(), Bad> {
-    let Peer::Local(peer) = &rq.from else { return Ok(()) }; // 아이폰은 연결할 때 이미 확인했다
-    let host = rq.header("host").unwrap_or("").to_lowercase();
-    let name = host.rsplit_once(':').filter(|(_, p)| p.bytes().all(|b| b.is_ascii_digit())).map(|(h, _)| h).unwrap_or(&host);
-    if !["127.0.0.1", "localhost", "[::1]"].contains(&name) {
-        return bad(403, "허용되지 않은 주소로 들어왔어요.");
-    }
-    if !matches!(rq.method.as_str(), "GET" | "HEAD") {
-        if let Some(origin) = rq.header("origin") {
-            let from = origin.split_once("://").map(|(_, h)| h.to_lowercase()).unwrap_or_default();
-            if from != host {
-                return bad(403, "다른 사이트에서 보낸 요청은 받지 않아요.");
-            }
-        }
-        let ctype = rq.header("content-type").unwrap_or("").split(';').next().unwrap_or("").trim().to_lowercase();
-        if ctype != "application/json" {
-            return bad(415, "Content-Type 은 application/json 이어야 해요.");
-        }
-    }
-    if rq.path.starts_with("/internal/") && !peer.ip().is_loopback() {
-        return bad(403, "안쪽 통로는 PC 안에서만 쓸 수 있어요.");
-    }
-    crate::guard::from_job(app, rq, *peer)
-}
 
 /// 요청 하나를 끝까지. 아이폰 연결(link)도 이것을 부른다.
 pub fn handle(app: &A, rq: Rq) -> Reply {
@@ -300,7 +297,7 @@ pub fn handle(app: &A, rq: Rq) -> Reply {
 
 fn answer(app: &A, mut rq: Rq) -> Reply {
     let run = || -> Res {
-        guard(app, &rq)?;
+        crate::guard::enter(app, &rq)?;
         i18n::seen(&rq.headers);
         let method = if rq.method == "HEAD" { "GET" } else { &rq.method };
         let Some((run, args)) = app.router.find(method, &rq.path) else {
@@ -354,6 +351,8 @@ fn build(code: u16, ctype: &str, headers: &[(&'static str, String)], body: Body)
         }
     }
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    // 다른 사이트가 plop 을 제 틀 안에 띄워 놓고 허용을 누르게 하지 못한다
+    h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("SAMEORIGIN"));
     for (k, v) in headers {
         if let Ok(v) = HeaderValue::from_str(v) {
             h.insert(HeaderName::from_static(k), v);
@@ -375,7 +374,9 @@ pub fn respond(reply: Reply, range: Option<String>) -> Response {
         Reply::Text(t) => build(200, "text/plain; charset=utf-8", &[("cache-control", "no-store".into())], Body::from(t)),
         Reply::Bytes(b) => build(200, &b.ctype, &b.headers, Body::from(b.body)),
         Reply::Same(tag) => build(304, "", &[("etag", tag), ("cache-control", "no-cache".into())], Body::empty()),
+        Reply::Go(to) => build(302, "", &[("location", to.into()), ("cache-control", "no-store".into())], Body::empty()),
         Reply::Events(seat, pulse) => events(seat, pulse),
+        Reply::Flow(f) => flow(f),
         Reply::File(f) => file(f, range).unwrap_or_else(|| json_response(404, &json!({"ok": false, "error": "그 파일을 찾지 못했어요."}))),
     }
 }
@@ -398,6 +399,31 @@ fn events(seat: crate::feed::Seat, pulse: bool) -> Response {
         Some((Ok::<_, std::convert::Infallible>(Bytes::from(text)), (seat, false)))
     });
     build(200, "text/event-stream; charset=utf-8", &[("cache-control", "no-store".into())], Body::from_stream(body))
+}
+
+fn flow(f: Flow) -> Response {
+    let body = stream::unfold(Some(f.body), |from| async move {
+        let mut from = from?;
+        let read = tokio::task::spawn_blocking(move || {
+            let mut buf = vec![0u8; 64 * 1024];
+            from.read(&mut buf).map(|n| {
+                buf.truncate(n);
+                (buf, from)
+            })
+        });
+        match read.await.ok()? {
+            Ok((buf, _)) if buf.is_empty() => None,
+            Ok((buf, from)) => Some((Ok(Bytes::from(buf)), Some(from))),
+            Err(e) => Some((Err(e), None)),
+        }
+    });
+    let mut r = build(f.code, "", &[], Body::from_stream(body));
+    for (k, v) in &f.headers {
+        if let (Ok(k), Ok(v)) = (HeaderName::try_from(k), HeaderValue::from_str(v)) {
+            r.headers_mut().append(k, v);
+        }
+    }
+    r
 }
 
 /// "bytes=0-99" → (처음, 끝). 알아듣지 못하면 None.
@@ -446,11 +472,6 @@ fn file(f: FileReply, range: Option<String>) -> Option<Response> {
     Some(build(code, &f.ctype, &headers, Body::from_stream(body)))
 }
 
-/// 이 컴퓨터 안의 주소인가.
-pub fn is_local(ip: IpAddr) -> bool {
-    ip.is_loopback()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -473,7 +494,6 @@ mod tests {
         assert_eq!(args("GET", "/jobs/x"), None);
         assert_eq!(args("GET", "/welcome"), Some(vec!["".into()]));
         assert_eq!(args("GET", "/welcome/a/b.js"), Some(vec!["a/b.js".into()]));
-        assert!(r.known("/jobs/3") && !r.known("/nope"));
     }
 
     #[test]
@@ -483,6 +503,8 @@ mod tests {
         assert_eq!(rq.q("q"), Some("a b&c"));
         assert_eq!(rq.q_int("limit", 60, 1, 200), 200);
         assert_eq!(unquote("100%", false), "100%");
+        let path = |uri: &str| Rq::new("GET", uri, HeaderMap::new(), Bytes::new(), Peer::Phone("x".into())).path;
+        assert_eq!((path("//internal//link/").as_str(), path("/%2Fterm/1/ws").as_str(), path("").as_str()), ("/internal/link", "/term/1/ws", "/"));
     }
 
     #[test]

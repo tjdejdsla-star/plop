@@ -149,8 +149,8 @@ function preview(j,f){
  return `<article class="report"><h2>${esc(j?.title||'작업 내용')}</h2>${v?`<div id="report">${esc(v)}</div>`:noText}${f?`<a href="${src}" download>${ic('doc')}${esc(f.name)} 내려받기</a>`:''}</article>`
 }
 async function readTextFile(id){
- const el=q('[data-plain]');if(!el)return;
- try{const res=await fetch(jobURL(),{cache:'no-store',signal:inspectorRequest?.signal});
+ const el=q('[data-plain]'),sig=inspectorRequest?.signal;if(!el)return;
+ try{const res=await fetch(jobURL(),{cache:'no-store',signal:sig});
   if(!res.ok||Number(res.headers.get('content-length'))>2500000)throw Error();
   const text=await res.text();if(id!==X.job||!el.isConnected)return;
   const f=jobFile(),name=String(f?.name||''),ext=(/\.([a-z0-9]+)$/i.exec(name)?.[1]||'').toLowerCase();
@@ -174,7 +174,11 @@ async function readTextFile(id){
    const pre=doc.createElement('pre');pre.className='plain-pre';pre.textContent=body;el.replaceChildren(pre);return
   }
   try{mdInto(el,body)}catch{el.textContent=body}
- }catch{if(id===X.job&&el.isConnected)el.textContent='파일을 불러오지 못했어요'}
+ }catch{
+  if(id!==X.job||!el.isConnected)return;
+  if(inspectorRequest?.signal!==sig)return readTextFile(id);   // 새로 고치느라 끊겼는데 그릴 것이 그대로면 이 자리가 남는다
+  el.textContent='파일을 불러오지 못했어요'
+ }
 }
 function fitDevices(){
  if(!ui||!q('#output'))return;

@@ -2,8 +2,12 @@
 const IDLE=24;
 let wakeGlass=()=>{},pond={hear(){},send(){}};
 function glass(){
+ wakeGlass=()=>{if(X.on&&q('.water').offsetWidth)pourGlass()}   // 처음 보일 때 붓는다
+}
+function pourGlass(){
+ wakeGlass=()=>{};
  const cv=q('#glass'),base=q('.water'),water=liveWater(),side=156,unit=.54,mid=side/unit/2,res=Math.min(2,Math.max(1,devicePixelRatio||1));
- let raf=0,rest=0,last=0,mood='idle',moodAt=0,runs=new Set(),asks=0,open=false;
+ let raf=-1,rest=0,last=0,mood='idle',moodAt=0,runs=new Set(),asks=0,open=false;
  const paint=waterGL(cv,()=>{cancelAnimationFrame(raf);clearTimeout(rest);base.classList.remove('painted');wakeGlass=()=>{};pond={hear(){},send(){}}});if(!paint)return;
  cv.width=cv.height=Math.round(side*res);
  function look(now){   // 하던 일이 끝나면 끄덕이고, 새로 물을 것이 생기면 바로 부른다
@@ -25,5 +29,5 @@ function glass(){
  pond={hear(space){if(on()){water.hear(space);wakeGlass()}},send(){if(on()){water.unhear();water.bow();wakeGlass()}}};
  base.addEventListener('pointerdown',e=>{if(!on())return;const r=base.getBoundingClientRect();water.press(clamp(-.8,(e.clientX-r.left-r.width/2)/34,.8),clamp(-.8,(e.clientY-r.top-r.height/2)/34,.8));wakeGlass()});
  for(const k of ['pointerup','pointerleave','pointercancel'])base.addEventListener(k,()=>water.release());
- reduce.addEventListener('change',()=>{open=false;wakeGlass()});wakeGlass()
+ reduce.addEventListener('change',()=>{open=false;wakeGlass()});paint.ready.then(()=>{raf=0;wakeGlass()})
 }
