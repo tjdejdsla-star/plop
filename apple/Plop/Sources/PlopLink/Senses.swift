@@ -8,15 +8,13 @@ struct Senses: Sendable {
     var grounds: @Sendable () -> AsyncStream<Ground> = Ground.watch
     /// 그 방의 컴퓨터를 찾을 때마다 주소를 준다
     var spots: @Sendable (_ room: String) -> AsyncStream<Spot> = Finder.watch
+    /// 지금 두드려 볼 만한 주소인가. 남의 망에 있는 같은 번호를 부르지 않는다
+    var reaches: @Sendable (Spot) -> Bool = { spot in Door.all().contains { $0.leads(to: spot) } }
 }
 
 /// 폰이 지금 어떤 망에 있나.
 struct Ground: Sendable, Hashable {
     var online = true
-    /// Wi-Fi 나 선에 이어져 있다
-    var home = true
-    /// VPN 이 켜져 있다. Tailscale 주소는 이때만 닿는다
-    var tunnel = true
     /// 망이 바뀐 것을 알아보는 표(어느 문으로, 어느 공유기로)
     var mark = ""
 
@@ -33,13 +31,31 @@ struct Ground: Sendable, Hashable {
 
     init(_ path: NWPath) {
         online = path.status != .unsatisfied
-        home = path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet)
-        tunnel = path.availableInterfaces.contains { $0.type == .other }
-        mark = (path.availableInterfaces.map(\.name) + path.gateways.map { "\($0)" }).joined(separator: " ")
+        mark = "\(path.availableInterfaces.map(\.name)) \(path.gateways) \(Door.all())"
+    }
+}
+
+/// 이 기기가 망으로 나가는 문 하나와 거기서 쓰는 주소. NWPath 는 Tailscale 과 핫스팟을 보여 주지 않아 시스템에 바로 묻는다.
+struct Door: Sendable, Hashable {
+    let name: String
+    let ip: [UInt8]
+
+    /// en 은 Wi-Fi 와 선, bridge 는 핫스팟, utun 은 VPN 이다. 통신사도 Tailscale 과 같은 번호를 나눠 주어 이름까지 본다.
+    func leads(to spot: Spot) -> Bool {
+        if spot.tailscale { return name.hasPrefix("utun") && Spot(ip: ip, port: spot.port)?.tailscale == true }
+        return name.hasPrefix("en") || name.hasPrefix("bridge") || ip == spot.ip
     }
 
-    /// 이 망에서 두드려 볼 만한 주소인가. 남의 망에 있는 같은 번호를 부르지 않는다.
-    func reaches(_ spot: Spot) -> Bool { spot.tailscale ? tunnel : home || spot.ip[0] == 127 }
+    static func all() -> [Door] {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let list else { return [] }
+        defer { freeifaddrs(list) }
+        return sequence(first: list) { $0.pointee.ifa_next }.compactMap {
+            guard let ip = $0.pointee.ifa_addr, ip.pointee.sa_family == AF_INET else { return nil }
+            let number = ip.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }
+            return Door(name: String(cString: $0.pointee.ifa_name), ip: withUnsafeBytes(of: number) { [UInt8]($0) })
+        }
+    }
 }
 
 /// 같은 Wi-Fi 에서 컴퓨터를 찾는다(_plop._tcp). 이름표의 r 은 방 이름의 앞 10글자다.

@@ -39,12 +39,20 @@ import Testing
         #expect(.now - start < .seconds(1))
     }
 
-    @Test func home_addresses_are_not_tried_away_from_home() async throws {
-        var away = Ground()
-        (away.home, away.tunnel) = (false, false)
-        #expect(!away.reaches(Spot("192.168.0.7:47821")!) && !away.reaches(Spot("100.80.1.2:47821")!))
-        away.tunnel = true
-        #expect(!away.reaches(Spot("192.168.0.7:47821")!) && away.reaches(Spot("100.80.1.2:47821")!))
+    @Test(arguments: [
+        ("en0", [192, 168, 0, 20], true, false), ("bridge100", [172, 20, 10, 1], true, false), ("pdp_ip0", [100, 80, 7, 7], false, false),
+        ("utun4", [100, 90, 3, 4], false, true), ("utun4", [10, 8, 0, 2], false, false), ("lo0", [127, 0, 0, 1], false, false),
+    ] as [(String, [UInt8], Bool, Bool)])
+    func only_addresses_this_network_leads_to_are_tried(_ name: String, _ ip: [UInt8], _ home: Bool, _ tailscale: Bool) throws {
+        let door = Door(name: name, ip: ip)
+        #expect(try door.leads(to: #require(Spot("192.168.0.7:47821"))) == home)
+        #expect(try door.leads(to: #require(Spot("100.80.1.2:47821"))) == tailscale)
+        #expect(Spot("192.168.0.7:47821")?.way == .wifi && Spot("100.80.1.2:47821")?.way == .tailscale)
+    }
+
+    @Test func this_device_knows_its_own_doors() throws {
+        #expect(Door.all().contains(Door(name: "lo0", ip: [127, 0, 0, 1])))
+        #expect(try Senses().reaches(#require(Spot("127.0.0.1:47821"))))
     }
 
     // MARK: 갈아타기
@@ -117,7 +125,7 @@ import Testing
     }
 
     @Test func a_network_change_reconnects_at_once() async throws {
-        var world = try await World(Ground())
+        var world = try await World()
         world.pace.rests = [.seconds(30)]
         let link = try await world.pair()
         await link.sleep()

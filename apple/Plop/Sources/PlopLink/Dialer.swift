@@ -4,6 +4,7 @@ import Foundation
 struct Dialer: Sendable {
     let phone: Phone
     let pace: Pace
+    let reaches: @Sendable (Spot) -> Bool
 
     private enum Got: Sendable {
         case line(Line)
@@ -14,11 +15,11 @@ struct Dialer: Sendable {
 
     /// 같은 Wi-Fi 의 주소를 먼저 모두 두드리고, 조금 뒤에도 답이 없으면 중계도 두드린다. 먼저 열린 줄 하나만 남긴다.
     /// word 는 처음 짝지을 때 한 번 내는 표다. 여러 길에 함께 내도 폰의 열쇠가 같아서 컴퓨터는 한 기기로 안다.
-    func race(_ computer: Computer, word: String?, on ground: Ground, relay: Bool = true) async -> Result<Line, Trouble> {
-        let spots = computer.spots.filter(ground.reaches)
+    func race(_ computer: Computer, word: String? = nil, relay: Bool = true) async -> Result<Line, Trouble> {
+        let spots = computer.spots.filter(reaches)
         return await withTaskGroup(of: Got.self) { group in
             for spot in spots {
-                group.addTask { await knock(spot.url, .wifi, computer, word) }
+                group.addTask { await knock(spot.url, spot.way, computer, word) }
             }
             var direct = spots.count
             var calls = relay
@@ -59,7 +60,7 @@ struct Dialer: Sendable {
     /// again: 인사하다 줄이 끊기면 한 번 더 건다. 컴퓨터가 표를 벌써 썼더라도 같은 열쇠로 다시 걸면 아는 기기로 받아 준다.
     private func knock(_ url: URL?, _ way: Way, _ computer: Computer, _ word: String?, again: Bool = true) async -> Got {
         guard let url else { return .missed(way, .relayDown) }
-        let wire = Wire(url, direct: way.direct)
+        let wire = Wire(url, way)
         let time = way.direct ? pace.direct : pace.relay
         do {
             try await limit(time, or: End.late) { try await wire.open() }

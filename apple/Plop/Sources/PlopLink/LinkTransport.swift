@@ -20,7 +20,8 @@ public final class LinkTransport: Transport {
     }
 
     init(_ computer: Computer, as phone: Phone, vault: any Vault, pace: Pace, senses: Senses) {
-        keeper = Keeper(computer, dialer: Dialer(phone: phone, pace: pace), vault: vault, senses: senses)
+        let dialer = Dialer(phone: phone, pace: pace, reaches: senses.reaches)
+        keeper = Keeper(computer, dialer: dialer, vault: vault, senses: senses)
     }
 
     /// 표로 짝짓고 열쇠고리에 적는다. 이미 짝지은 컴퓨터면 새로 고친다. `Trouble` 이나 `VaultTrouble` 을 던진다.
@@ -34,7 +35,7 @@ public final class LinkTransport: Transport {
     ) async throws -> LinkTransport {
         let known = try vault.computer(Computer.id(of: ticket.key))
         var computer = Computer(ticket, known: known)
-        let got = await Dialer(phone: phone, pace: pace).race(computer, word: ticket.word, on: Ground())
+        let got = await Dialer(phone: phone, pace: pace, reaches: senses.reaches).race(computer, word: ticket.word)
         if case .failure = got { try Task.checkCancellation() }
         let line = try got.get()
         _ = computer.learn(line.hello)

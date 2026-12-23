@@ -59,9 +59,7 @@ actor Line {
     private var over: [CheckedContinuation<Void, Never>] = []
 
     init(_ wire: Wire, way: Way, hello: Hello, tx: SymmetricKey, rx: SymmetricKey, pace: Pace) {
-        (self.wire, self.hello, self.pace) = (wire, hello, pace)
-        // 바로 붙은 길이 Wi-Fi 인지 Tailscale 인지는 문을 열어 준 컴퓨터가 안다
-        self.way = way.direct && hello.via == "tailscale" ? .tailscale : way
+        (self.wire, self.way, self.hello, self.pace) = (wire, way, hello, pace)
         self.tx = Lock(tx)
         self.rx = Lock(rx)
         (news, tell) = AsyncStream.makeStream()

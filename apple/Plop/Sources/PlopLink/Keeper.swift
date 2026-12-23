@@ -156,8 +156,8 @@ actor Keeper {
         nap = nil
         turn += 1
         if line == nil, failed == nil { show(.connecting) }
-        dialing = Task { [turn, dialer, computer, ground = ground ?? Ground()] in
-            let got = ground.online ? await dialer.race(computer, word: nil, on: ground) : .failure(.phoneOffline)
+        dialing = Task { [turn, dialer, computer, online = ground?.online != false] in
+            let got = online ? await dialer.race(computer) : .failure(.phoneOffline)
             dialed(got, turn)
         }
     }
@@ -313,7 +313,7 @@ actor Keeper {
     private func step(_ spots: [Spot]? = nil) async -> Bool {
         var target = computer
         target.spots = spots ?? target.spots
-        guard case .success(let new) = await dialer.race(target, word: nil, on: ground ?? Ground(), relay: false) else { return false }
+        guard case .success(let new) = await dialer.race(target, relay: false) else { return false }
         if awake { arrive(new) } else { discard(new) }
         return true
     }

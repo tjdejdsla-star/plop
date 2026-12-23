@@ -24,6 +24,7 @@ struct Spot: Sendable, Hashable, Codable, CustomStringConvertible {
     }
 
     var tailscale: Bool { ip[0] == 100 && 64...127 ~= ip[1] }
+    var way: Way { tailscale ? .tailscale : .wifi }
     var description: String { ip.map(String.init).joined(separator: ".") + ":\(port)" }
     var url: URL? { URL(string: "ws://\(self)/v1/direct") }
 

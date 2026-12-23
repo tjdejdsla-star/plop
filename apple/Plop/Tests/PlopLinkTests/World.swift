@@ -21,9 +21,7 @@ final class Pocket: Vault {
 /// 흉내 낸 망. 시험이 바꾸는 대로 폰이 느낀다.
 final class Weather: Sendable {
     private let outs = Mutex<(ground: AsyncStream<Ground>.Continuation?, spots: AsyncStream<Spot>.Continuation?)>((nil, nil))
-    private let now: Mutex<Ground>
-
-    init(_ ground: Ground = Ground()) { now = Mutex(ground) }
+    private let now = Mutex(Ground())
 
     var senses: Senses {
         Senses { [self] in
@@ -35,6 +33,8 @@ final class Weather: Sendable {
             let (stream, out) = AsyncStream<Spot>.makeStream()
             outs.withLock { $0.spots = out }
             return stream
+        } reaches: {
+            $0.ip[0] == 127  // 시험은 이 기기 안에서만 두드린다
         }
     }
 
@@ -66,13 +66,10 @@ struct World {
     let computer = FakeComputer()
     let relay: FakeRelay
     let vault = Pocket()
-    let weather: Weather
+    let weather = Weather()
     var pace = Pace.quick
 
-    init(_ ground: Ground = Ground()) async throws {
-        relay = try await FakeRelay(computer)
-        weather = Weather(ground)
-    }
+    init() async throws { relay = try await FakeRelay(computer) }
 
     /// 같은 Wi-Fi 에서 여는 문.
     func door(port: UInt16 = 0) async throws -> FakeRelay { try await FakeRelay(port: port, computer) }

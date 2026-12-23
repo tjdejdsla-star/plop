@@ -107,7 +107,7 @@ private let binary = ProcessInfo.processInfo.environment["PLOP_CORE"]
             var times: [Duration] = []
             for _ in 0..<20 {
                 let start = ContinuousClock.now
-                let line = try await Dialer(phone: phone, pace: Pace()).race(computer, word: nil, on: Ground()).get()
+                let line = try await Dialer(phone: phone, pace: Pace(), reaches: core.weather.senses.reaches).race(computer).get()
                 times.append(.now - start)
                 #expect(line.way == (spots.isEmpty ? .relay : .wifi))
                 await line.close()
@@ -141,7 +141,7 @@ private let binary = ProcessInfo.processInfo.environment["PLOP_CORE"]
 private final class Core: @unchecked Sendable {
     let relay: FakeRelay
     let vault = Pocket()
-    let weather: Weather
+    let weather = Weather()
     let lan: UInt16
     private(set) var last = Data()
     private let port: UInt16
@@ -150,9 +150,6 @@ private final class Core: @unchecked Sendable {
 
     init() async throws {
         relay = try await FakeRelay()
-        var ground = Ground()
-        (ground.home, ground.tunnel) = (false, false)  // 본체가 알려 주는 이 Mac 의 진짜 주소는 두드리지 않는다
-        weather = Weather(ground)
         (port, lan) = (try await Self.free(), try await Self.free())
         home = URL.temporaryDirectory.appending(path: "plop-link-\(UUID().uuidString)")
         let data = home.appending(path: "data")

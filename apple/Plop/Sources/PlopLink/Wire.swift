@@ -8,8 +8,7 @@ final class Wire: Sendable {
     let queue = DispatchSerialQueue(label: "plop.link.wire", qos: .userInitiated)
     private let link: NWConnection
 
-    /// direct 는 같은 Wi-Fi 나 Tailscale 로 바로 가는 주소다. 휴대전화 망으로는 보내지 않는다.
-    init(_ url: URL, direct: Bool) {
+    init(_ url: URL, _ way: Way) {
         let socket = NWProtocolWebSocket.Options()
         socket.autoReplyPing = true
         socket.maximumMessageSize = 70_000
@@ -17,10 +16,9 @@ final class Wire: Sendable {
         tcp.noDelay = true
         let how = NWParameters(tls: url.scheme == "wss" ? NWProtocolTLS.Options() : nil, tcp: tcp)
         how.defaultProtocolStack.applicationProtocols.insert(socket, at: 0)
-        if direct {
-            how.prohibitedInterfaceTypes = [.cellular]
-            how.preferNoProxies = true
-        }
+        // 집 안 주소를 휴대전화 망으로 부르지 않는다. Tailscale 은 그 망 위에서도 제 컴퓨터로 간다
+        if way == .wifi { how.prohibitedInterfaceTypes = [.cellular] }
+        how.preferNoProxies = way.direct
         link = NWConnection(to: .url(url), using: how)
     }
 

@@ -102,12 +102,11 @@ struct Hello: Decodable, Sendable, Hashable {
     var why: String?
     var mac: String
     var family: String?
-    var via: String
     var lan: [String]
     var push: Bool
     var relay: String?
 
-    private enum Key: String, CodingKey { case v, ok, why, mac, mac_family, via, lan, push, relay }
+    private enum Key: String, CodingKey { case v, ok, why, mac, mac_family, lan, push, relay }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
@@ -116,7 +115,6 @@ struct Hello: Decodable, Sendable, Hashable {
         why = try? c.decode(String.self, forKey: .why)
         mac = (try? c.decode(String.self, forKey: .mac)) ?? ""
         family = try? c.decode(String.self, forKey: .mac_family)
-        via = (try? c.decode(String.self, forKey: .via)) ?? ""
         lan = (try? c.decode([String].self, forKey: .lan)) ?? []
         push = (try? c.decode(Bool.self, forKey: .push)) ?? false
         relay = try? c.decode(String.self, forKey: .relay)
