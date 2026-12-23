@@ -44,4 +44,9 @@ assert.equal(see(play(10, 2, 'abcdef\x1b[3D\x1b[2P\x1b[@')), 'abc f');
 const small = play(10, 3, 'one\r\ntwo\r\nthree');
 small.resize(8, 2);
 assert.deepEqual([see(small), small.y, Array.from(small.gone, text)], ['two\nthree', 1, ['one']]);
+// 줄 속의 웹 주소: 마침표와 한글은 빼고, 모든 곳에서 듣는다는 주소는 열 수 있게, 다음 줄로 잘린 것은 잇지 않는다
+const links = vm.runInNewContext(fs.readFileSync(__dirname + '/../web/desktop/terminal.js', 'utf8') + '\nlinks', {});
+const urls = s => Array.from(links(s.lines[0]), m => m.url);
+assert.deepEqual(urls(play(70, 2, '보기 http://0.0.0.0:5173/a?b=1. (https://plop.kr/문서)')), ['http://localhost:5173/a?b=1', 'https://plop.kr/']);
+assert.deepEqual(urls(play(20, 2, 'http://localhost:5173/index')), []);
 console.log('terminal screen: ok');

@@ -104,5 +104,9 @@
   "다른 PC 를 붙이는 기능은 윈도우용 plop 에 아직 없어요.": "Adding other PCs isn’t available in plop for Windows yet.",
   "시간 넘김": "timed out",
   "주소를 찾지 못함": "address not found",
-  "연결 오류": "connection error"
+  "연결 오류": "connection error",
+  "port 와 pid 는 숫자예요.": "port and pid must be numbers.",
+  "그 포트를 쓰는 프로그램이 없어요.": "No program is using that port.",
+  "그 포트를 쓰는 프로그램이 바뀌었어요. 다시 확인해 주세요.": "A different program is using that port now. Please check again.",
+  "프로그램을 끄지 못했어요: {1}": "Couldn't end the program: {1}"
 }
