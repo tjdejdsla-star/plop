@@ -116,6 +116,7 @@ class Worker:
         self.body, self.door, self.place, self.board = body, door, place, board
         self.start, self.since, self.opened = start, 0, 0
         self.starts = [start] if start else []
+        self.is_spoiled = False
         self.trace = open(body.folder / f"trace-{body.who}.log", "a", buffering=1)
 
     def note(self, words):
@@ -147,6 +148,9 @@ class Worker:
 
     def back(self):
         """처음 모습으로. 되도록 앱을 끄지 않는다. 그래야 두 번째부터 안 되는 것이 보인다."""
+        if self.is_spoiled:
+            self.is_spoiled = False
+            return self.fresh()
         try:
             self.body.ask("rest")
             self.hush()
@@ -262,13 +266,13 @@ class Worker:
 
     def bring(self, target, look):
         """그것이 보이게 굴리고 다시 찾는다."""
-        if target.how == "edge":
+        if target.how == "edge" or (target.how == "key" and target.path):
             return as_node(target)
         if target.how == "pick":
             return next((m for m in look.get("menu", []) if m["l"] == target.name), None)
         if target.scroll:
             seat = target.scroll
-            now = self.body.ask("scroll", z=seat["z"], y=max(0, seat["y"] - seat["tall"] / 2), x=max(0, seat["x"] - seat["wide"] / 2))
+            now = self.body.ask("scroll", z=seat["z"], y=seat["y"] - seat["tall"] / 2, x=max(0, seat["x"] - seat["wide"] / 2))
             look = self.calm(80, 1200)
             area = next(iter(areas(look)[seat["z"]:]), None)
             if area and "y" in now:
@@ -282,6 +286,8 @@ class Worker:
             return self.body.ask("pick", k=node["k"])
         x, y = aim(node, look, part)
         if target.how == "right":
+            # 띄우지 않고 가로챈 메뉴는 그 뒤로도 손짓을 붙들고 있다. 한 번 본 다음에는 앱을 새로 켠다
+            self.is_spoiled = True
             self.body.ask("right", w=w, x=x, y=y)
         elif target.how == "key":
             code, text, mods = stroke(target.more["keys"])
@@ -411,6 +417,8 @@ class Worker:
         slow = sorted(t.stall for t in whole)[len(whole) // 2] if whole else 0
         if slow > long_stall():
             bad.append(f"누른 뒤 {slow / 1000:.1f}초 멈춤")
+        if target.how == "type" and target.is_mute and any(works):
+            bad.append("칠 수 있는데 화면 읽기에는 꺼진 칸으로 읽힘")
         if not target.name:
             bad.append("이름이 없음(화면 읽기가 읽지 못함)")
         return bad
@@ -464,6 +472,8 @@ class Worker:
         cx, cy = target.box[0] + target.box[2] / 2, target.box[1] + target.box[3] / 2
         first = {(n["r"], plain(name(n))) for n in self.start["nodes"] if is_target(n)}
         for node in once.change.kids:
+            if not node["e"] and node["r"] not in TYPED:
+                continue
             # 처음부터 있던 것이 다시 나온 것은 이미 눌러 본다
             if target.how != "hover" and (node["r"], plain(name(node))) in first:
                 continue

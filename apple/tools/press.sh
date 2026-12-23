@@ -44,6 +44,8 @@ ready_phone() { # 앱… : 시뮬레이터를 켜고 넣는다. phone, runner �
 
 build_runner() { # 누르는 쪽(XCUITest)과 함정 앱
     runner=$(ls build/dd-press/Build/Products/*.xctestrun 2>/dev/null | head -1)
+    # 시뮬레이터 줄에 선 채로 지으면 짓는 줄과 서로 기다린다
+    [ -z "$SLOT" ] || return 0
     newer "${runner:-없음}" $here/phone $here/trap $here/Press.xcodeproj || return 0
     rm -f build/dd-press/Build/Products/*.xctestrun
     tools/gate.sh xcodebuild -quiet -project $here/Press.xcodeproj -scheme press -configuration Debug -destination "generic/platform=iOS Simulator" \
