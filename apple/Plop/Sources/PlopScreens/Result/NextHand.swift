@@ -60,7 +60,7 @@ extension Next.Act {
 }
 
 /// 어느 AI 로 다시 할지.
-struct SeatMenu: View {
+struct RetryMenu: View {
     let job: Int
     @Environment(Plop.self) private var plop
 
