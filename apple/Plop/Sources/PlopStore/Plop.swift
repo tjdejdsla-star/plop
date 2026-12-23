@@ -118,6 +118,8 @@ import PlopData
         // 기다리던 것을 보내는 사이 다시 보이기 시작했으면 줄을 놓지 않는다
         guard !isShown else { return }
         await live?.stop()
+        // 다시 깰 때 새 소식이 왔는지 헤아리게
+        if reach == .live { reach = .joining }
         cache.flush()
         await wire.transport.sleep()
         if isShown { wake() }
