@@ -21,6 +21,9 @@ case "$1 $2" in
   "pr create") cat > body.txt; echo "https://github.com/kim/app/pull/12" ;;
   "pr view") cat view.json ;;
   "pr merge") case "$*" in *--author-email*) [ ! -f no-hiding ] || { echo "GraphQL: The author email is not valid" >&2; exit 1; } ;; esac ;;
+  "run list") echo '[{"databaseId": 5, "conclusion": "failure"}]' ;;
+  "run view") printf 'test\tstep\texpected 14 prices, got 13\n' ;;
+  "run rerun") exit 0 ;;
   *) exit 1 ;;
 esac
 "#;
@@ -145,4 +148,50 @@ fn without_the_program_the_branch_is_sent_and_the_page_is_opened() {
     home.git(&["remote", "set-url", "origin", "/somewhere/else.git"]);
     let (code, v) = d.ask("POST", &format!("/site/{id}/pr"), json!({"confirm": true}));
     assert_eq!((code, &v["error"]), (409, &json!("GitHub 저장소가 아니라 PR 을 만들 수 없어요.")));
+}
+
+#[test]
+fn a_failed_check_is_my_turn_until_the_fix_is_sent() {
+    let d = open(json!({}));
+    let home = Home::new(&[("README.md", README)]);
+    let hub = Hub::new(&d, &home);
+    let id = finished(&d, &home);
+    let t = crate::threads::open(&d.app.store, None, "한 줄 더하기");
+    crate::threads::attach(&d.app.store, "job", id, t);
+    let pr = format!("/site/{id}/pr");
+    assert_eq!(d.ask("POST", &pr, json!({"confirm": true})).0, 200);
+    let need = || d.ask("GET", &format!("/threads/{t}?steps=3&cards=3"), Value::Null).1["need"].clone();
+    let count = || d.ask("GET", "/inbox", Value::Null).1["count"].clone();
+    d.ask("GET", &pr, Value::Null);
+    assert_eq!((need(), count()), (Value::Null, json!(0)), "검사를 통과했으면 할 것이 없다");
+
+    fs::write(hub.at.join("view.json"), VIEW.replace("SUCCESS", "FAILURE").replace("\"number\"", "\"headRefOid\": \"a1\", \"number\"")).unwrap();
+    d.ask("GET", &pr, Value::Null);
+    let card = need();
+    let ids: Vec<&str> = card["acts"].as_array().unwrap().iter().map(|a| st(&a["id"])).collect();
+    assert_eq!((&card["text"], ids, count()), (&json!("검사가 실패했어요 · PR #12"), vec!["fix", "rerun"], json!(1)), "{card}");
+    assert_eq!(crate::testing::without_english([st(&card["text"]), st(&card["note"]), st(&card["acts"][0]["label"]), st(&card["acts"][1]["label"])]), [""; 0]);
+    // 닫으면 같은 실패로는 다시 뜨지 않는다
+    let close = &card["close"];
+    assert_eq!(d.ask("POST", st(&close["path"]), close["body"].clone()).0, 200);
+    d.ask("GET", &pr, Value::Null);
+    assert_eq!((need(), count()), (Value::Null, json!(0)));
+    assert_eq!(d.ask("POST", st(&close["undo"]["path"]), close["undo"]["body"].clone()).0, 200);
+
+    let sent = hub.branches(&home);
+    d.fakes.add("claude", |req, _, _| {
+        assert!(req.prompt.contains("expected 14 prices, got 13") && req.prompt.contains("바깥에서 온 자료다"), "{}", req.prompt);
+        edit(&req.cwd, "README.md", "한 줄 더\n", "고친 줄\n");
+        done("요약: 고쳤어요")
+    });
+    let (code, v) = d.ask("POST", st(&card["acts"][0]["call"]["path"]), json!({}));
+    assert_eq!((code, &v["say"]), (200, &json!("실패한 검사를 고치고 있어요")), "{v}");
+    let (code, _) = d.ask("POST", st(&card["acts"][0]["call"]["path"]), json!({}));
+    assert_eq!(code, 409, "두 번 눌러도 한 번만 시킨다");
+    d.app.store.wait_for(20.0, || (need()["acts"][0]["id"] == "push" && running(&d.app).is_empty()).then_some(())).unwrap();
+    assert_eq!(hub.branches(&home), sent, "누르기 앞에는 올리지 않는다");
+    let push = need()["acts"][0]["call"].clone();
+    assert_eq!(d.ask("POST", st(&push["path"]), push["body"].clone()).0, 200);
+    assert_ne!(hub.branches(&home), sent);
+    assert_eq!((need(), count()), (Value::Null, json!(0)), "올렸으면 새 검사를 기다린다");
 }

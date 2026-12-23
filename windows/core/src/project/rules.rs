@@ -146,6 +146,15 @@ pub fn at(name: Option<&str>, top: &Path) -> Value {
     whole(&mine, &repo(top).0)
 }
 
+/// 이 일의 프로젝트가 먼저 맡기기로 한 AI.
+pub fn engine(app: &A, j: &Row) -> Option<String> {
+    let s = &app.store;
+    // 막 연 스레드는 아직 프로젝트가 비어 있을 수 있다
+    let of = |j: &Row| [crate::threads::job_topic(s, j), j.os("topic").map(String::from)].into_iter().flatten().find(|n| !n.is_empty());
+    let name = of(j).or_else(|| of(&s.job(j.oi("parent")?)?))?; // 나눈 미션은 큰일의 프로젝트를 따른다
+    Some(st(&own(&name)["engine"]).to_string()).filter(|e| !e.is_empty())
+}
+
 /// 이 폴더를 묶어 둔 프로젝트.
 pub fn bound_to(dir: &Path) -> Option<String> {
     let has = |r: &Value| {

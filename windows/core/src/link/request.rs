@@ -15,7 +15,7 @@ const MAX_BODY: usize = 100 * 1024 * 1024;
 /// 먼저 나간 앱이 답에서 찾는 이름. 이름을 한꺼번에 바꾸는 도구가 건드리지 않게 나눠 적는다.
 const OLD_API: &str = concat!("x-h", "ub-api");
 const OLD_KEY: &str = concat!("x-h", "ub-key");
-const TAKE: [&str; 8] = ["content-type", "accept", "last-event-id", "x-plop-key", OLD_KEY, "accept-language", "range", "if-none-match"];
+const TAKE: [&str; 9] = ["content-type", "accept", "last-event-id", "x-plop-key", OLD_KEY, "accept-language", "x-plop-lang", "range", "if-none-match"];
 const GIVE: [&str; 11] = [
     "content-type",
     "cache-control",
@@ -221,5 +221,14 @@ mod tests {
         a.add(b"de");
         assert!(a.whole());
         assert_eq!(a.body, b"abcde");
+    }
+
+    #[test]
+    fn the_screen_language_comes_along_and_unknown_headers_do_not() {
+        let said =
+            json!({"id": 3, "m": "get", "p": "/desktop", "h": {"X-Plop-Lang": "en", "Range": "bytes=0-1", "Host": "evil", "x-forwarded-for": "1.1.1.1"}});
+        let ask = Ask::read(said.as_object().unwrap());
+        assert_eq!(ask.headers.get("x-plop-lang").unwrap(), "en");
+        assert_eq!(ask.headers.len(), 2);
     }
 }

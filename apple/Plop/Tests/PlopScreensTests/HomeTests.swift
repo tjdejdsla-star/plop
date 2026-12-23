@@ -9,14 +9,25 @@ import Testing
 @Suite struct HomeFitTests {
     private func bottom(_ fit: HomeFit) -> CGFloat { fit.top + fit.radius * 2 + fit.gap + fit.rows }
 
-    @Test(arguments: [480, 640, 726, 900], [0, 58, 320, 900], [0, 60, 240, 700]) func nothing_leaves_the_screen(height: CGFloat, rows: CGFloat, answer: CGFloat) {
+    @Test(arguments: [480, 640, 726, 900], [0, 58, 320, 900]) func nothing_leaves_the_screen(height: CGFloat, rows: CGFloat) {
         // 답은 answerMost 보다 길면 그 안에서 구른다
         let most = HomeFit(height: height, largest: 80, rows: rows, answer: 0).answerMost
-        let fit = HomeFit(height: height, largest: 80, rows: rows, answer: min(answer, most))
-        #expect(fit.top >= 0)
-        #expect(fit.radius >= HomeFit.least && fit.radius <= 80)
-        #expect(fit.rows >= 0)
-        #expect(bottom(fit) <= height + 0.5)
+        for answer in [0, 60, 240, most] {
+            let fit = HomeFit(height: height, largest: 80, rows: rows, answer: min(answer, most))
+            #expect(fit.top >= 0)
+            #expect(fit.radius >= HomeFit.least && fit.radius <= 80)
+            #expect(fit.rows >= 0)
+            #expect(bottom(fit) <= height + 0.5)
+        }
+    }
+
+    @Test func many_rows_do_not_shrink_the_drop() {
+        // 아이폰 하나(402x874)의 가운데
+        let most = HomeFit.most(height: 610, largest: 67, row: 62, others: 114)
+        #expect(most == 4)
+        #expect(HomeFit(height: 610, largest: 67, rows: CGFloat(most) * 62 + 114, answer: 0).radius > 60)
+        #expect(HomeFit.most(height: 300, largest: 67, row: 62, others: 114) == 3)
+        #expect(HomeFit.most(height: 2000, largest: 80, row: 54, others: 56) == 6)
     }
 
     @Test func an_answer_lifts_the_drop_before_it_moves_the_rows() {
@@ -54,6 +65,36 @@ import Testing
     @Test func an_answer_already_read_is_not_told() {
         var telling = HomeTelling(seen: 20)
         #expect(telling.hear(18, isMine: false) == nil)
+    }
+}
+
+/// 물방울 아래에 놓을 줄.
+@Suite struct HomeRowTests {
+    private func running(_ ids: ClosedRange<Int>) throws -> [Chat] {
+        try ids.map { try #require(Chat(["id": .int($0), "title": .string("일 \($0)"), "phase": "run"])) }
+    }
+    private func turns(_ ids: ClosedRange<Int>) throws -> [Turn] {
+        try ids.map {
+            let need: JSON = ["ref": .string("job:\($0)"), "text": "해도 될까요?", "acts": [["key": "ok", "label": "허용"]]]
+            return try #require(Chat(["id": .int($0), "title": .string("일 \($0)"), "phase": "me", "need": need]).flatMap(Turn.init))
+        }
+    }
+
+    @Test func what_waits_for_me_does_not_push_out_what_is_going() throws {
+        let rows = HomeRows(running: try running(1...9), turns: try turns(20...29), most: 6)
+        #expect(rows.shown.map(\.id) == [20, 21, 1, 2, 3, 4])
+        #expect(rows.going == [1, 2, 3, 4])
+        #expect(rows.more == 13)
+    }
+
+    @Test func empty_seats_are_filled_with_my_turns() throws {
+        #expect(HomeRows(running: try running(1...1), turns: try turns(20...29), most: 6).shown.map(\.id) == [20, 21, 22, 23, 24, 1])
+        #expect(HomeRows(running: [], turns: try turns(20...29), most: 6).shown.count == 6)
+        #expect(HomeRows(running: [], turns: [], most: 6).shown.isEmpty)
+    }
+
+    @Test func a_thread_that_asks_is_one_row() throws {
+        #expect(HomeRows(running: try running(20...21), turns: try turns(20...20), most: 6).shown.map(\.id) == [20, 21])
     }
 }
 

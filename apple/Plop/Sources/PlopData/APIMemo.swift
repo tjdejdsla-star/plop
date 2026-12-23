@@ -20,6 +20,28 @@ extension API {
     }
 }
 
+/// 지켜봐 달라고 말로 적은 것에 온 답.
+public struct WatchAnswer: Readable {
+    public var line: String?
+    /// 무엇을 지켜볼지 알아들었다. 거짓이면 `line` 이 되묻는 말이다.
+    public var isClear: Bool
+
+    public init?(_ json: JSON) {
+        line = json["say"].line
+        isClear = json["did"].text != "ask"
+    }
+}
+
+extension Addon {
+    /// 내 기능의 때는 "매일 23:00" 으로 온다. 예약과 같은 말("매일 오후 11시")로 맞춘다.
+    static func spoken(_ when: String?) -> String? {
+        when?.replacing(/(\d{1,2}):(\d{2})/) { hit in
+            guard let hour = Int(hit.1), let minute = Int(hit.2), hour < 24 else { return String(hit.0) }
+            return API.clock(hour, minute)
+        }
+    }
+}
+
 // MARK: - 자동화를 손으로 고를 때
 
 /// 언제 할지 손으로 고른 것. 본체는 때를 말로 받으므로 말로 바꿔 보낸다.
@@ -41,6 +63,13 @@ public struct Rhythm: Sendable, Hashable {
         self.weekdays = weekdays
         self.day = day
         self.minutes = minutes
+    }
+
+    /// 처음 고를 때 보이는 것: 매일, 또는 내일, 아침 9시. 지금 시각을 그대로 두면 "오전 4시 39분"처럼 뜻 없는 때가 된다.
+    public static var first: Rhythm {
+        let calendar = Calendar.current
+        let day = calendar.date(byAdding: .day, value: 1, to: .now) ?? .now
+        return Rhythm(at: calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day) ?? day)
     }
 
     /// 있는 자동화의 때. 손으로 고르는 칸에 담지 못하는 것(매달 몇째 주, 격주)이면 nil.
@@ -88,8 +117,8 @@ extension API {
     }
 
     /// "블로그 멈추면 알려 줘" 를 읽어 지켜볼 것을 더하고 뺀다. 답은 한 일 한 줄.
-    public static func watch(words: String) -> Query<String> {
-        Query(post("/signals/server/say", ["text": .string(words)], patience: 40)) { $0["say"].line ?? "" }
+    public static func watch(words: String) -> Query<WatchAnswer> {
+        Query(post("/signals/server/say", ["text": .string(words)], patience: 40))
     }
 
     /// 다른 앱이 알릴 때 쓸 새 열쇠. 이때 한 번만 준다.

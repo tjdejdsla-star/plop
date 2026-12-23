@@ -103,7 +103,7 @@ struct WindowHandle: View {
     }
 
     private func grow() {
-        let window = NSApp.keyWindow
+        let window = NSApp.currentEvent?.window ?? NSApp.keyWindow
         switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
         case "None": break
         case "Minimize": window?.performMiniaturize(nil)

@@ -10,6 +10,9 @@ struct HomeStage: View {
     let water: WaterDirector
     /// 내 차례를 옆 칸이 보여 준다. 그러면 여기에는 하는 중인 것만 놓는다.
     let hasSide: Bool
+    @State private var rows: HomeRows
+    /// 이 창에 놓을 줄 수.
+    @State private var most = Taste.isMac ? 6 : 4
     @State private var telling: HomeTelling
     /// 어디까지 봤나. 지난 대화에서 읽은 것도 여기에 적힌다.
     @AppStorage private var seen: Int?
@@ -29,6 +32,7 @@ struct HomeStage: View {
         self.plop = plop
         self.water = water
         self.hasSide = hasSide
+        _rows = State(initialValue: Self.rows(plop, hasSide, Taste.isMac ? 6 : 4))
         _telling = State(initialValue: HomeTelling(seen: UserDefaults.standard.object(forKey: HomeTelling.key(plop)) as? Int))
         _seen = AppStorage(HomeTelling.key(plop))
     }
@@ -37,6 +41,7 @@ struct HomeStage: View {
         WaterStage(water, paper: Tone.page) {
             GeometryReader { space in
                 stage(HomeFit(height: space.size.height, largest: largest(space.size), rows: wanted, answer: answerHeight), space.size)
+                    .onChange(of: room(space.size), initial: true) { if !isTucked { most = $1 } }
             }
             .bottomBar { bar }
         }
@@ -49,7 +54,8 @@ struct HomeStage: View {
             water.leave()
         }
         .onChange(of: isAside) { if isAside { water.leave() } else if isShown { water.appear() } }
-        .onChange(of: shown.map(\.id)) { water.working(shown.map(\.id)) }
+        .onChange(of: Self.rows(plop, hasSide, most)) { rows = $1 }
+        .onChange(of: rows.going) { water.working(rows.going) }
         .onChange(of: isAnswering) { water.isThinking = isAnswering }
         .onChange(of: plop.work.count > 0) { water.isAsking = plop.work.count > 0 }
         .onChange(of: Said(plop.home.answer)) { tell() }
@@ -66,11 +72,11 @@ struct HomeStage: View {
                 .frame(height: fit.gap)
                 .overlay(alignment: .top) { answer(fit.answerMost).padding(.top, HomeFit.over) }
                 .zIndex(1)
-            rows.frame(height: fit.rows, alignment: .top)
+            lines.frame(height: fit.rows, alignment: .top)
         }
         .frame(width: size.width, height: size.height, alignment: .top)
         // 창을 끌 때는 바로 따라가고, 답과 줄이 드나들 때만 미끄러진다
-        .animation(Self.slide, value: Cause(answer: answerHeight, rows: shown.map(\.id), opened: opened, isTucked: isTucked))
+        .animation(Self.slide, value: Cause(answer: answerHeight, rows: rows.shown.map(\.id), opened: opened, isTucked: isTucked))
     }
 
     private struct Cause: Equatable { let answer: CGFloat, rows: [Int], opened: Int?, isTucked: Bool }
@@ -83,17 +89,17 @@ struct HomeStage: View {
             .padding(.horizontal, Space.side)
     }
 
-    private var rows: some View {
+    private var lines: some View {
         ScrollView {
             VStack(spacing: 0) {
-                if hasPill { TurnPill(count: plop.work.count) { go(.turns) }.padding(.bottom, Space.medium) }
-                ForEach(shown) { row in
+                if hasPill { HomePill(count: plop.work.count) { go(.turns) }.padding(.bottom, Space.medium) }
+                ForEach(rows.shown) { row in
                     HomeLine(row: row, isOpen: opened == row.id) { press(row) }
                         .transition(.opacity)
                     if opened == row.id, let turn = row.turn { TurnCard(turn, .head).padding(.vertical, Space.small) }
                 }
-                if all.count > shown.count {
-                    WordButton(say("\(all.count - shown.count)개 더"), .next, step: .sub) { go(.bench) }.padding(.top, Space.tight)
+                if rows.more > 0 {
+                    WordButton(say("\(rows.more)개 더"), .next, step: .sub) { go(.bench) }.padding(.top, Space.tight)
                 }
             }
             .padding(.bottom, Space.medium)
@@ -121,22 +127,28 @@ struct HomeStage: View {
     // MARK: 무엇을
 
     private var pen: Pen { plop.pens[.home] }
-    private var all: [HomeRow] { HomeRow.all(running: plop.threads.running, turns: hasSide ? [] : plop.work.turns) }
-    private var shown: [HomeRow] { Array(all.prefix(HomeRow.most)) }
+    private static func rows(_ plop: Plop, _ hasSide: Bool, _ most: Int) -> HomeRows {
+        HomeRows(running: plop.threads.running, turns: hasSide ? [] : plop.work.turns, most: most)
+    }
     private var hasPill: Bool { !hasSide && plop.work.count > 0 }
     /// 아이폰에서 글자판이 올라와 있는 동안 줄은 비켜 있다.
     private var isTucked: Bool { !Taste.isMac && pen.isTyping }
     private var isAnswering: Bool { plop.home.isThinking || plop.home.answer?.isDone == false }
-    private var isFirstDay: Bool { plop.reach == .live && plop.home.rows.isEmpty && all.isEmpty && pen.isEmpty }
+    private var isFirstDay: Bool { plop.reach == .live && plop.home.rows.isEmpty && rows.shown.isEmpty && pen.isEmpty }
 
     /// 줄이 다 보이려면 드는 높이. 처음 한 장은 어림한다.
     private var wanted: CGFloat {
-        guard !isTucked, hasPill || !shown.isEmpty else { return 0 }
-        return rowsHeight ?? CGFloat(shown.count) * Extent.rowTall + (hasPill ? 58 : 0) + Space.medium
+        guard !isTucked, hasPill || !rows.shown.isEmpty else { return 0 }
+        return rowsHeight ?? CGFloat(rows.shown.count) * Extent.rowTall + (hasPill ? 58 : 0) + Space.medium
+    }
+
+    private func room(_ size: CGSize) -> Int {
+        // 알약, "N개 더", 아래의 숨
+        HomeFit.most(height: size.height, largest: largest(size), row: Extent.rowTall, others: (hasPill ? 58 : 0) + 44 + Space.medium)
     }
 
     private func largest(_ size: CGSize) -> CGFloat {
-        Taste.isMac ? min(100, max(62, size.height * 0.15)) : 62 * min(1.25, max(1, size.width / 370))
+        Taste.isMac ? min(80, max(56, size.height * 0.12)) : 62 * min(1.25, max(1, size.width / 370))
     }
 
     private struct Said: Equatable {
@@ -152,7 +164,7 @@ struct HomeStage: View {
         water.touches = Taste.touches
         water.isAsking = plop.work.count > 0
         water.isThinking = isAnswering
-        water.working(shown.map(\.id))
+        water.working(rows.going)
         tell()
         Task {
             // 돌아올 때는 화면이 옆에서 미끄러져 들어온다. 물방울은 다 들어온 뒤에 제자리에서 맺힌다
@@ -170,6 +182,8 @@ struct HomeStage: View {
     private func tell() {
         guard let talk = plop.home.answer, talk.isDone, !talk.text.isEmpty else { return }
         let mine = asked.first { plop.reply(to: $0)?.id == talk.id }
+        // 다른 데서 물은 말의 답을 받지 못한 것까지 품고 기다릴 까닭은 없다
+        if mine == nil, talk.hasFailed { return }
         guard let way = telling.hear(talk.id, isMine: mine != nil) else { return keep() }
         asked.removeAll { $0 == mine }
         water.answer(talk.text, id: talk.id, waits: way == .keep)

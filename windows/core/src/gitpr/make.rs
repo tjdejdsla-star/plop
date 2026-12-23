@@ -67,6 +67,9 @@ fn keep(app: &A, job: i64, s: &Site, o: &Out) {
             super::write(app, job, s, |s| {
                 (s.pr, s.pr_number, s.pr_repo) = (Some(url.clone()), Some(*number), Some(repo.clone()));
                 s.pr_tip = tip(s);
+                if s.pr_last["checks"] == "fail" {
+                    s.pr_last["checks"] = json!("running"); // 새로 올린 것은 검사도 새로 돈다
+                }
             });
             app.store.note_quiet(job, &format!("PR 을 만들었어요: {url}"));
         }

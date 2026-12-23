@@ -16,17 +16,7 @@ struct HomeRow: Identifiable, Equatable {
     let part: Double?
     let turn: Turn?
 
-    static let most = 6
-
-    /// 하는 중인 것이 먼저, 그다음 내 차례. 한 스레드가 여럿을 물어도 한 줄이다.
-    static func all(running: [Chat], turns: [Turn]) -> [HomeRow] {
-        var seen = Set(turns.compactMap(\.thread))
-        let going = running.filter { !seen.contains($0.id) }.map(HomeRow.init)
-        seen = []
-        return going + turns.map(HomeRow.init).filter { seen.insert($0.id).inserted }
-    }
-
-    private init(_ chat: Chat) {
+    fileprivate init(_ chat: Chat) {
         id = chat.id
         title = chat.title
         sub = chat.now ?? chat.line
@@ -38,7 +28,7 @@ struct HomeRow: Identifiable, Equatable {
         part = steps.count > 1 ? (Double(done) + (now == nil ? 0 : 0.5)) / Double(steps.count) : nil
     }
 
-    private init(_ turn: Turn) {
+    fileprivate init(_ turn: Turn) {
         // 스레드 없이 온 물음은 겹치지 않는 번호를 따로 만든다
         id = turn.thread ?? -1 - abs(turn.id.hashValue % 1_000_000)
         title = turn.title
@@ -47,6 +37,29 @@ struct HomeRow: Identifiable, Equatable {
         mark = .mine
         part = nil
         self.turn = turn
+    }
+}
+
+/// 첫 화면에 놓을 줄들.
+struct HomeRows: Equatable {
+    private(set) var shown: [HomeRow] = []
+    /// 자리가 없어 여기에 놓지 못한 것.
+    private(set) var more = 0
+    /// 작은 방울이 앉을 줄.
+    private(set) var going: [Int] = []
+
+    /// 내 답을 기다리느라 멈춘 것이 먼저, 그다음 하는 중인 것. 한 스레드가 여럿을 물어도 한 줄이다.
+    /// 내 차례가 많아도 하는 중인 것이 밀려나지 않는다: 내 차례 화면이 따로 있다.
+    /// most 는 놓을 수 있는 줄 수(HomeFit.most).
+    init(running: [Chat], turns: [Turn], most: Int) {
+        let asking = Set(turns.compactMap(\.thread))
+        var seen: Set<Int> = []
+        let mine = turns.map(HomeRow.init).filter { seen.insert($0.id).inserted }
+        let run = running.filter { !asking.contains($0.id) }.map(HomeRow.init)
+        let few = Array(mine.prefix(max(most / 3, most - run.count))), rest = Array(run.prefix(most - min(most, few.count)))
+        shown = few + rest
+        more = mine.count + run.count - shown.count
+        going = rest.map(\.id)
     }
 }
 
@@ -59,12 +72,12 @@ struct HomeLine: View {
 
     var body: some View {
         Row(row.title, sub: row.sub, action: press) {
-            WaterSeat(row.id).frame(width: PlopDesign.Mark.slot, height: PlopDesign.Mark.slot)
+            ZStack { if row.turn == nil { WaterSeat(row.id) } else { PlopDesign.Mark.turn } }.frame(width: PlopDesign.Mark.slot, height: PlopDesign.Mark.slot)
         } tail: {
             HStack(spacing: Space.small) {
-                if let part = row.part { HomeBar(part: part) }
+                if let part = row.part { HomePart(part: part) }
                 if let ai = row.ai { EngineDot(ai.dot, side: 7) }
-                row.mark.sign
+                if row.turn == nil { row.mark.sign }
             }
         }
         .seenThroughWater("\(row.id)\(row.title)\(row.sub ?? "")", as: HomeGhost(row: row))
@@ -83,7 +96,7 @@ private struct HomeGhost: View {
 }
 
 /// 얼마나 했는지. 짧은 한 줄.
-struct HomeBar: View {
+struct HomePart: View {
     let part: Double
 
     var body: some View {
@@ -98,7 +111,7 @@ struct HomeBar: View {
 }
 
 /// 내 차례가 있을 때의 개나리색 알약.
-struct TurnPill: View {
+struct HomePill: View {
     let count: Int
     let press: () -> Void
 

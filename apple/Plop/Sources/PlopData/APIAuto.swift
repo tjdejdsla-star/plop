@@ -31,11 +31,10 @@ extension API {
                 ], patience: files.isEmpty ? 30 : 300), at: "item")
     }
 
-    /// 메모로 일을 시작한다.
-    public static func apply(memo: Int, idea: Int? = nil, words: String? = nil, place: String? = nil) -> Query<Memo> {
-        Query(
-            post("/memos/\(memo)/apply", ["to": "task", "proposal_index": JSON(idea), "line": JSON(words), "program": JSON(place)], patience: 40),
-            at: "item")
+    /// 메모로 일을 시작한다. 다른 곳에 쓰는 생각이면 몇 번째인지 말고 그 말을 보낸다.
+    /// 본체는 첫 걸음과 같은 생각을 빼고 보여 주어, 보이는 차례와 적어 둔 차례가 다르다.
+    public static func apply(memo: Int, words: String? = nil, place: String? = nil) -> Query<Memo> {
+        Query(post("/memos/\(memo)/apply", ["to": "task", "line": JSON(words), "program": JSON(place)], patience: 40), at: "item")
     }
 
     /// 때가 되면 다시 보여 주기("내일 아침에").

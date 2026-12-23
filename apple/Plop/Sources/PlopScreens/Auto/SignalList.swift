@@ -80,17 +80,18 @@ private struct WatchGroup: View {
     let watched: [Watched]
     let found: [Program]
     @Environment(Plop.self) private var plop
-    @State private var isAdding = false
+    /// 알아듣지 못했을 때 본체가 해 준 말.
+    @State private var problem: String?
 
     var body: some View {
-        SettingGroup(say("서버와 사이트"), hint: say("1분 넘게 응답이 없으면 알려 줘요")) {
+        SettingGroup(say("서버와 사이트"), hint: problem ?? say("1분 넘게 응답이 없으면 알려 줘요")) {
             ForEach(watched) { row($0) }
             ForEach(found) { program in
                 LongRow(program.name, say("이 컴퓨터에서 돌고 있어요")) {
                     GlassButton(say("지켜보기"), size: .small) { plop.watch(program) }
                 }
             }
-            AddLine(say("주소나 “블로그 멈추면 알려 줘”"), add: add).disabled(isAdding)
+            AddLine(say("주소나 “블로그 멈추면 알려 줘”"), trying: add)
         }
     }
 
@@ -109,13 +110,15 @@ private struct WatchGroup: View {
     }
 
     /// 주소만 적었으면 그대로 더하고, 말이면 본체가 읽는다.
-    private func add(_ words: String) {
-        if !words.contains(" "), words.hasPrefix("http") { return plop.watch(url: words) }
-        isAdding = true
-        Task {
-            _ = await plop.watch(words: words)
-            isAdding = false
+    private func add(_ words: String) async -> Bool {
+        problem = nil
+        guard words.contains(" ") || !words.hasPrefix("http") else {
+            plop.watch(url: words)
+            return true
         }
+        guard let answer = await plop.watch(words: words) else { return false }
+        if !answer.isClear { problem = answer.line }
+        return answer.isClear
     }
 }
 

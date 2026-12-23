@@ -88,6 +88,16 @@ fn detail(s: &Site) -> String {
     rows.join("\n")
 }
 
+/// 지금 모습에 실패한 PR 검사를 얹는다. 합치기 줄과 따로 보이게 칸을 나눈다.
+fn whole(rec: &Rec) -> Value {
+    let (mut out, checks) = (look(rec).unwrap_or(Value::Null), crate::gitpr::fix::mark(rec));
+    if !checks.is_null() {
+        out = if out.is_object() { out } else { json!({"state": ""}) };
+        out["checks"] = checks;
+    }
+    out
+}
+
 /// 기록 하나 → 지금 모습. held 는 사람을 기다린다, run 은 AI 가 이어서 푼다, in 은 들어갔다, off 는 되돌렸거나 버렸다.
 fn look(rec: &Rec) -> Option<Value> {
     if let Some(s) = rec.sites.iter().find(|s| s.state == State::Held && !s.on_hub() || s.state.waits() && s.joining.is_some()) {
@@ -108,7 +118,7 @@ fn look(rec: &Rec) -> Option<Value> {
 /// 기록을 적을 때마다 카드가 볼 모습을 함께 적는다.
 pub fn keep(s: &Store, rec: &Rec) {
     let key = format!("{KEY}{}", rec.job);
-    let new = look(rec).unwrap_or(Value::Null);
+    let new = whole(rec);
     if s.get(&key) == new {
         return;
     }
@@ -155,6 +165,9 @@ pub fn row(job: i64, seen: &Value, running: bool) -> Option<Value> {
 pub fn need(job: i64, seen: &Value, closed: &Closed) -> Option<Value> {
     let (at, code, own) = (num(&seen["at"]), st(&seen["code"]), format!("site:{job}"));
     let old = now() - at;
+    if let Some(card) = crate::gitpr::fix::need(job, &seen["checks"], closed) {
+        return Some(card);
+    }
     if !["held", "run"].contains(&st(&seen["state"])) || old > KEEP || code == "race" || code == "busy" && old < BUSY_WAIT || closed.has(&own, at) {
         return None;
     }
@@ -169,7 +182,7 @@ pub fn need(job: i64, seen: &Value, closed: &Closed) -> Option<Value> {
 
 /// 사람을 기다리는 일이 든 스레드를 찾는 조각 SQL.
 pub const THREADS: &str = "SELECT i.thread FROM kv k JOIN thread_items i ON i.kind='job' AND i.ref=CAST(substr(k.k,8) AS INTEGER) \
-     WHERE k.k>='landed:' AND k.k<'landed;' AND (k.v LIKE '%\"state\":\"held\"%' OR k.v LIKE '%\"state\":\"run\"%')";
+     WHERE k.k>='landed:' AND k.k<'landed;' AND (k.v LIKE '%\"state\":\"held\"%' OR k.v LIKE '%\"state\":\"run\"%' OR k.v LIKE '%\"checks\":%')";
 
 #[cfg(test)]
 mod tests {

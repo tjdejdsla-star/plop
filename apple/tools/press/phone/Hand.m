@@ -132,11 +132,16 @@ static double real(double x) { return isfinite(x) ? x : 0; }
 
 /// 앱 위에 뜬 시스템의 물음(허용 창)을 거절하고 무엇이었는지 돌려준다. 그대로 두면 그 뒤의 누르기가 모두 막힌다.
 - (NSDictionary *)refuse {
-    XCUIElement *ask = [[XCUIApplication alloc] initWithBundleIdentifier:@"com.apple.springboard"].alerts.firstMatch;
-    if (!ask.exists) return @{};
-    NSString *words = ask.label;
-    [ask.buttons.firstMatch tap];
-    return @{@"ask": words};
+    XCUIApplication *board = [[XCUIApplication alloc] initWithBundleIdentifier:@"com.apple.springboard"];
+    XCUIElement *ask = board.alerts.firstMatch;
+    BOOL isAlert = ask.exists;
+    // 달력처럼 그림이 든 물음은 alert 로 읽히지 않는다. 허용은 하지 않는다
+    NSPredicate *no = [NSPredicate predicateWithFormat:@"label IN %@", @[@"허용 안 함", @"허용 안함", @"Don’t Allow", @"Don't Allow", @"취소", @"Cancel", @"나중에", @"Not Now"]];
+    XCUIElement *away = [(isAlert ? ask : board).buttons matchingPredicate:no].firstMatch;
+    if (!isAlert && !away.exists) return @{@"seen": [board.debugDescription substringToIndex:MIN(board.debugDescription.length, 6000)]};
+    NSString *words = isAlert ? ask.label : [board.staticTexts.firstMatch label];
+    [away.exists ? away : ask.buttons.firstMatch tap];
+    return @{@"ask": words ?: @"무언가를 물음"};
 }
 
 // MARK: 누르기

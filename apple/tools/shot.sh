@@ -66,12 +66,16 @@ args() { echo "-shot $1 -look $2 -text ${TEXT:-large} -size ${SIZE:-1180x800} -A
 
 snap_mac() {
     log="build/shots/run.txt"
-    # shellcheck disable=SC2046
-    "$bin" $(args "$1" "$2") > "$log" 2>&1 &
+    # 첫 화면의 물방울은 돌아야 맺힌다. 그동안은 눈에 보이지 않게 비운 창으로 앞에 둔다(Shot.swift 의 live)
+    lively=""
+    [ "$1" = home ] && case " $EXTRA " in *" -lively "*) ;; *) lively="-lively 9" ;; esac
+    # shellcheck disable=SC2046,SC2086
+    "$bin" $(args "$1" "$2") $lively > "$log" 2>&1 &
     pid=$!
     tries=0
     until grep -q "^window" "$log" || [ $tries -gt 50 ]; do sleep 0.1; tries=$((tries + 1)); done
     sleep "${WAIT:-1.5}"
+    [ -n "$lively" ] && sleep 9
     screencapture -o -x -l "$(sed -n 's/^window //p' "$log")" "$3"
     code=$?
     kill $pid 2>/dev/null

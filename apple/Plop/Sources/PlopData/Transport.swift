@@ -19,6 +19,16 @@ public struct Call: Sendable, Hashable {
         self.headers = headers
         self.patience = patience
     }
+
+    /// 화면의 언어. 본체는 답 속의 말을 여기에 맞춘다.
+    public static let language = Bundle.module.preferredLocalizations.first ?? "ko"
+
+    /// 길에 실어 보낼 머리말. 이름은 모두 소문자이고, 화면의 언어를 함께 알린다.
+    public var sent: [String: String] {
+        var all = Dictionary(headers.map { ($0.lowercased(), $1) }) { $1 }
+        all["x-plop-lang"] = Self.language
+        return all
+    }
 }
 
 /// 본체의 답.

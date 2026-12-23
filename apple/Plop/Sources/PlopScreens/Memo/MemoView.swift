@@ -9,6 +9,8 @@ public struct MemoView: View {
     @State private var hand = Hand()
     /// 이 메모로 맡긴 말. 어느 스레드가 됐는지 알게 되면 그리로 간다.
     @State private var sent: Line?
+    /// 보는 동안 지워졌다. 되돌리면 다시 보인다.
+    @State private var isGone = false
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @Environment(\.leave) private var leave
@@ -18,16 +20,20 @@ public struct MemoView: View {
 
     public var body: some View {
         let shelf = plop.memos.open(id)
-        Leaf(say("메모"), kicker: shelf.value?.project, width: Extent.reading) {
-            Loaded(shelf) { memo in
-                Column(width: Extent.reading, gap: Space.wide) { MemoBody(memo: memo, hand: hand) }
-                    .bottomBar { WriteBar(.memo(id), say("이 메모로 할 일을 적어 주세요")) { sent = $0 } }
-            } wait: {
-                MemoWait()
+        Leaf(sayOne("메모"), kicker: shelf.value?.project, width: Extent.reading) {
+            if isGone {
+                Blank(say("이 메모는 이제 없어요"), .memo).frame(maxHeight: .infinity, alignment: .top)
+            } else {
+                Loaded(shelf) { memo in
+                    Column(width: Extent.reading, gap: Space.wide) { MemoBody(memo: memo, hand: hand) }
+                        .bottomBar { WriteBar(.memo(id), say("이 메모로 할 일을 적어 주세요")) { sent = $0 } }
+                } wait: {
+                    MemoWait()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } tail: {
-            if let memo = shelf.value {
+            if let memo = shelf.value, !isGone {
                 BarMenu(.dots, say("더 보기")) {
                     MemoMenu(memo: memo, plop: plop, open: open, rename: { hand.take(id, .rename) }, ask: { hand.take(id, $0) }, gone: { leave?() }).groups
                 }
@@ -35,12 +41,19 @@ public struct MemoView: View {
             }
         }
         .task(id: shelf.value?.isFresh) { if shelf.value?.isFresh == true { plop.press(memo: id, .seen) } }
+        .onChange(of: isListed) {
+            isGone = !isListed
+            if isGone { leave?() }
+        }
         .onChange(of: sent.flatMap { plop.landed[$0.id] }) { _, thread in
             guard let thread else { return }
             sent = nil
             go(.thread(thread))
         }
     }
+
+    /// 옆의 목록에서 지운 것도 알아챈다.
+    private var isListed: Bool { plop.memos.page.value?.items.contains { $0.id == id } == true }
 }
 
 private struct MemoWait: View {

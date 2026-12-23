@@ -41,7 +41,7 @@ import Testing
         let reply = try await link.send(Call(.post, "/files", body: up, headers: ["Content-Type": "application/octet-stream"]))
         #expect(reply.status == 201 && reply.body == down)
         let asked = try #require(world.computer.asked.last)
-        #expect(asked.method == "POST" && asked.headers == ["content-type": "application/octet-stream"])
+        #expect(asked.method == "POST" && asked.headers == ["content-type": "application/octet-stream", "x-plop-lang": Call.language])
     }
 
     @Test func a_failed_status_is_an_answer_not_an_error() async throws {

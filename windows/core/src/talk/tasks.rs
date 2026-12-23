@@ -4,7 +4,7 @@ use crate::engines::Role;
 use crate::permissions::levels;
 use crate::prelude::*;
 use crate::store::NewJob;
-use crate::{agents, connectors, engines, route, rules, threads, work};
+use crate::{agents, engines, route, rules, threads, work};
 
 /// 일이 나온 말.
 pub(super) struct From<'a> {
@@ -104,7 +104,7 @@ pub(super) fn prepick(app: &A, id: i64) -> Option<Value> {
         need: j.json("need"),
         ..Default::default()
     };
-    let pick = connectors::first(app, &j, route::order(app, Role::Work, &want), want.engine.is_some())?;
+    let pick = work::front(app, &j, &work::based(app, &j, want))?;
     let pick = serde_json::to_value(pick).ok()?;
     app.store.update_job_quiet(id, json!({"pick": pick}));
     let keys = ["engine", "label", "why", "by", "need", "model"];

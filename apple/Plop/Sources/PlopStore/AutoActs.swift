@@ -12,12 +12,12 @@ extension Plop {
         })
     }
 
-    /// 말로 적은 것을 지켜보게 한다. 알아들었으면 참.
-    public func watch(words: String) async -> Bool {
-        guard let line = await get(API.watch(words: words)) else { return false }
-        if !line.isEmpty { tell(line) }
+    /// 말로 적은 것을 지켜보게 한다. 알아듣지 못했으면 되묻는 말이 답에 있다.
+    public func watch(words: String) async -> WatchAnswer? {
+        guard let answer = await get(API.watch(words: words)) else { return nil }
+        if answer.isClear, let line = answer.line { tell(line) }
         auto.signals.touch()
-        return true
+        return answer
     }
 
     /// 다른 앱이 알릴 때 쓸 새 열쇠. 다시 볼 수 없으니 받은 자리에서 바로 보인다.
