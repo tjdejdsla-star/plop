@@ -27,11 +27,12 @@ export async function run(t) {
 
 /// 아직 볼 것이 없을 때.
 async function nothing(t) {
-  await t.check('맡긴 일이 없을 때: 아직 결과가 없다고 알려 줌', async () => {
+  await t.check('맡긴 일이 없을 때: 아직 결과가 없다고 알려 주고, 처음 쓰는 사람에게는 간단히 보기로 시작함', async () => {
     await t.post('/projects', { name: PLACE });
     await t.reload();
     await t.press('#rail ' + does('main'));
     await reads(t, '/아직 결과가 없어요/');
+    await t.same(() => t.page.evaluate(() => localStorage.getItem('plopView')), 'simple', '간단히 보기로 시작하지 않아요');
   });
 }
 

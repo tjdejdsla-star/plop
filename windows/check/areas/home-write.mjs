@@ -233,12 +233,13 @@ async function keeping(t) {
   await t.check('스레드마다 쓰던 글은 따로: 홈의 글이 스레드에 섞이지 않음', async () => {
     await t.write(ENTRY, '홈에서 쓰던 글');
     const line = (await t.threads())[0];
-    await t.press(`#home-flow ${does('thread', { id: line.id })}`);
+    const go = async () => { await t.press('#rail ' + does('main')); await t.press('#tree ' + does('thread', { id: line.id })); };
+    await go();
     await t.same(() => entry(t), '', '홈의 글이 스레드에 보여요');
     await t.write(ENTRY, '답장으로 쓰던 글');
     await t.press('#rail ' + does('home'));
     await t.same(() => entry(t), '홈에서 쓰던 글', '홈의 글이 바뀌었어요');
-    await t.press(`#home-flow ${does('thread', { id: line.id })}`);
+    await go();
     await t.same(() => entry(t), '답장으로 쓰던 글', '답장이 사라졌어요');
   });
 }

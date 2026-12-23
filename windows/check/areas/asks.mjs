@@ -56,7 +56,7 @@ async function thread(t) {
   });
   await t.check('작업실에서 허용: 쓰는 칸 위의 물음에서 허용하면 이어서 끝나고 물음이 걷힘', async () => {
     row = await t.give('사진 줄이기 다시 해 줘', { want: 'me' });
-    await t.press(`#home-flow [data-do=thread][data-id="${row.id}"]`);
+    await t.press(HOME + ' ' + does('thread', { id: row.id }));
     await t.sees('#decision >> text=설치: ImageMagick.ImageMagick (winget)');
     await t.press('#decision ' + does('decision-details'));
     await t.press(need('허용'));

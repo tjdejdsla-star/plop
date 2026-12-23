@@ -180,21 +180,30 @@ async function side(t) {
   });
 }
 
-/// 줄은 여섯까지 보인다. 그보다 많아도 방금 맡긴 것이 밀려나면 안 된다.
+/// 홈의 줄은 하는 중이거나 기다리는 것만 여섯까지. 그보다 많아도 방금 맡긴 것이 밀려나면 안 된다.
 async function many(t) {
   const shown = where => t.page.locator(`${where} ${does('thread')}`).evaluateAll(rows => rows.map(r => +r.dataset.id));
-  const newest = async most => (await t.threads()).map(l => l.id).sort((a, b) => b - a).slice(0, most);
-  await t.check('맡긴 일이 여섯을 넘으면: 홈의 줄도 오른쪽 새 결과도 새것부터 보이고, 다시 읽어도 그대로임', async () => {
-    while ((await t.threads()).length < 7) await t.give('다음 여행지 한 곳 알려 줘');
-    await t.write('#entry', '마지막으로 울릉도 일정 짜 줘');
-    await t.keys('Enter');
-    await t.until(async () => (await t.threads()).length === 8, '스레드가 생기지 않아요', 20);
+  const newest = async most => (await t.get('/desktop')).items.sort((a, b) => b.job - a.job).map(l => l.id).slice(0, most);   // 일의 번호가 맡긴 차례다
+  await t.check('끝난 일은 홈의 줄에 남지 않고, 오른쪽 새 결과에 새것부터 보임', async () => {
+    for (const place of ['경주', '속초']) await t.give(place + ' 일정 짜 줘');
     const [last] = await newest(1);
-    await t.same(async () => (await shown('#home-flow'))[0], last, '방금 맡긴 것이 맨 위에 없어요');
-    await t.phase(last, 'new');
     await t.same(async () => (await shown('#side-body'))[0], last, '오른쪽 새 결과가 새것부터가 아니에요');
     await t.reload();
+    await t.same(async () => (await shown('#side-body'))[0], last, '다시 읽으니 새것부터가 아니에요');
+    await t.same(() => shown('#home-flow').then(l => l.length), 0, '끝난 일이 홈에 남아 있어요');
+  }, { seconds: 90 });
+  await t.check('하는 일이 여섯을 넘으면: 새로 맡긴 것부터 여섯이 보이고, 다시 읽어도 그대로임', async () => {
+    t.acts([{ when: '오래', plan: { title: '오래 걸리는 일' }, do: [{ wait: 60 }, { end: '요약: 끝.\n파일: 없음' }] }]);
+    const had = (await t.threads()).length;
+    for (let n = 1; n <= 6; n++) await t.post('/capture', { text: `오래 걸리는 일 ${n} 해 줘`, from: 'windows' });
+    await t.until(async () => (await t.threads()).length === had + 6, '스레드 여섯이 생기지 않아요', 30);
+    await t.write('#entry', '오래 걸리는 일 마지막으로 해 줘');
+    await t.keys('Enter');
+    await t.until(async () => (await t.threads()).length === had + 7, '스레드가 생기지 않아요', 20);
     const want = JSON.stringify(await newest(6));
-    await t.same(async () => JSON.stringify(await shown('#home-flow')), want, '다시 읽으니 새것부터가 아니에요');
-  }, { seconds: 200 });
+    for (const when of ['맡긴 뒤', '다시 읽은 뒤']) {
+      await t.same(async () => JSON.stringify(await shown('#home-flow')), want, when + ': 새것부터 여섯이 아니에요');
+      if (when === '맡긴 뒤') await t.reload();
+    }
+  }, { seconds: 90 });
 }
