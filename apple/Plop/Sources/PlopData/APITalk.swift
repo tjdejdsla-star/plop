@@ -1,0 +1,266 @@
+import Foundation
+
+/// 쓰는 칸에서 보내는 것 하나.
+public struct Line: Sendable, Equatable, Identifiable, Codable {
+    public enum Mode: String, Sendable, Codable {
+        /// 대화인지 일인지 plop 이 정한다.
+        case auto
+        /// 말로만 답하게.
+        case ask
+        /// 꼭 일로.
+        case task
+    }
+
+    public struct Attachment: Sendable, Equatable, Codable {
+        public var name: String
+        /// "image/jpeg" 같은 것.
+        public var type: String
+        public var data: Data
+
+        public init(name: String, type: String, data: Data) {
+            self.name = name
+            self.type = type
+            self.data = data
+        }
+    }
+
+    /// 두 번 닿아도 한 번만 받게 하는 표.
+    public var id: String
+    public var text: String
+    public var mode: Mode
+    public var files: [Attachment]
+    /// 이 스레드에 이어서.
+    public var thread: Int?
+    /// 이 일에 대해서.
+    public var job: Int?
+    /// 이 프로젝트에서.
+    public var project: String?
+    /// 맡을 AI(엔진 이름)와 모델.
+    public var engine: String?
+    public var model: String?
+    public var folder: String?
+    public var level: String?
+    /// 소식을 보내온 쪽에 하는 말.
+    public var agent: String?
+    /// 메모나 결과를 가리켜 말할 때.
+    public var refs: [String]
+    public var at: Date
+
+    public init(
+        _ text: String, mode: Mode = .auto, files: [Attachment] = [], thread: Int? = nil, job: Int? = nil, project: String? = nil,
+        engine: String? = nil, model: String? = nil, folder: String? = nil, level: Level? = nil, agent: String? = nil, refs: [String] = []
+    ) {
+        id = "app-" + UUID().uuidString.lowercased()
+        self.text = text
+        self.mode = mode
+        self.files = files
+        self.thread = thread
+        self.job = job
+        self.project = project
+        self.engine = engine
+        self.model = model
+        self.folder = folder
+        self.level = level?.rawValue
+        self.agent = agent
+        self.refs = refs
+        at = Date()
+    }
+
+    var body: JSON {
+        var out: [String: JSON] = ["text": .string(text), "mode": .string(mode.rawValue), "rid": .string(id)]
+        if !files.isEmpty {
+            out["files"] = .array(files.map { ["name": .string($0.name), "type": .string($0.type), "data": .string($0.data.base64EncodedString())] })
+        }
+        if let thread { out["thread"] = .int(thread) }
+        if let job { out["about"] = .int(job) }
+        if let project { out["room"] = .string(project) }
+        if let engine { out["engine"] = .string(model.map { "\(engine):\($0)" } ?? engine) }
+        if let folder { out["folder"] = .string(folder) }
+        if let level { out["perm"] = .string(level) }
+        if let agent { out["to"] = .string(agent) }
+        if !refs.isEmpty { out["refs"] = JSON(refs) }
+        return .object(out)
+    }
+}
+
+/// 보낸 말을 본체가 받은 표.
+public struct Sent: Readable {
+    public struct Part: Sendable, Equatable {
+        public var job: Int
+        public var thread: Int?
+        public var title: String?
+    }
+    public var talk: Int?
+    public var reply: Int?
+    public var thread: Int?
+    public var parts: [Part]
+    /// 지금 하는 답이 끝나면 보낸다.
+    public var isHeld: Bool
+
+    public init?(_ json: JSON) {
+        guard case .object = json else { return nil }
+        talk = json["talk"]["id"].int
+        reply = json["talk"]["reply_id"].int ?? json["route"]["reply_id"].int
+        thread = json["thread"].ref
+        parts = json["parts"].list.compactMap { p in p.ref.map { Part(job: $0, thread: p["thread"].ref, title: p["title"].line) } }
+        isHeld = json["held"].on
+    }
+}
+
+/// 답이 끝나길 기다리는 말.
+public struct Held: Readable, Identifiable {
+    public let id: Int
+    public var text: String
+    public var at: Date?
+
+    public init?(_ json: JSON) {
+        guard let id = json["id"].int, let text = json["title"].line ?? json["text"].line else { return nil }
+        self.id = id
+        self.text = text
+        at = json["at"].date
+    }
+}
+
+// MARK: - 홈의 말
+
+extension API {
+    public static func send(_ line: Line) -> Query<Sent> {
+        // 사진과 영상이 붙으면 폰에서 올리는 데 오래 걸린다
+        Query(post("/capture", line.body, patience: line.files.isEmpty ? 30 : 300))
+    }
+
+    /// 말이 하나로 이어지는 것을 끊고 새로 시작한다.
+    public static let newTalk = post("/talk/new")
+    public static func undo(talk: Int) -> Call { post("/capture/undo", ["id": .int(talk)]) }
+
+    public enum HeldAct: String, Sendable { case drop, first, go }
+    public static func held(_ id: Int, _ act: HeldAct) -> Call { post("/held/\(id)", ["act": .string(act.rawValue)]) }
+}
+
+// MARK: - 스레드
+
+extension API {
+    public enum ThreadAct: String, Sendable { case delete, restore, archive, unarchive, pin, unpin, seen, unseen }
+
+    public static func thread(_ id: Int) -> Query<Detail> { Query(get("/threads/\(id)", ["steps": "3", "cards": "2"])) }
+
+    public static func threads(project: String? = nil, archived: Bool = false, limit: Int = 60) -> Query<[Chat]> {
+        .list(get("/threads", ["project": project, "archived": archived ? "1" : nil, "limit": String(limit)]), at: "threads")
+    }
+
+    public static func pin(thread: Int, _ on: Bool) -> Call { post("/threads/\(thread)/pin", ["on": .bool(on)]) }
+    public static func archive(thread: Int, _ on: Bool) -> Call { post("/threads/\(thread)/archive", ["on": .bool(on)]) }
+    public static func note(thread: Int, _ text: String) -> Call { post("/threads/\(thread)/memo", ["text": .string(text)]) }
+    public static func rename(thread: Int, _ title: String) -> Call { post("/threads/\(thread)/rename", ["title": .string(title)]) }
+    /// 프로젝트에서 빼려면 nil.
+    public static func move(thread: Int, to project: String?) -> Call { post("/threads/\(thread)/move", ["project": .string(project ?? "")]) }
+    public static func seen(thread: Int) -> Call { post("/threads/\(thread)/seen") }
+    public static func later(thread: Int, until: Date?) -> Call {
+        post("/threads/\(thread)/later", ["until": JSON(until.map { $0.timeIntervalSince1970.rounded() })])
+    }
+    public static func delete(thread: Int, force: Bool = false) -> Call { post("/threads/\(thread)/delete", ["force": .bool(force)]) }
+    public static func restore(thread: Int) -> Call { post("/threads/\(thread)/restore") }
+    public static func all(_ act: ThreadAct, threads: [Int]) -> Call {
+        post("/threads/bulk", ["do": .string(act.rawValue), "ids": .array(threads.map(JSON.int))])
+    }
+
+    /// 여기서부터 다시 말하기. 그 뒤의 말은 새 스레드로 옮겨 둔다.
+    public static func rewind(thread: Int, talk: Int) -> Query<Rewound> {
+        Query(post("/threads/\(thread)/rewind", ["talk": .int(talk)]))
+    }
+
+    public static func block(thread: Int) -> Query<Busy> { Query(get("/threads/\(thread)/delete-info")) }
+    public static func block(project: String) -> Query<Busy> { Query(get("/projects/delete-info", ["name": project])) }
+}
+
+/// 말을 되돌린 뒤.
+public struct Rewound: Readable {
+    /// 쓰는 칸에 다시 넣을 말.
+    public var text: String?
+    public var old: Int?
+    public var line: String?
+
+    public init?(_ json: JSON) {
+        guard case .object = json else { return nil }
+        text = json["text"].text
+        old = json["old_thread"].ref
+        line = json["say"].line
+    }
+}
+
+/// 지워도 되는지.
+public struct Busy: Readable {
+    public var isRunning: Bool
+    public var canClose: Bool
+    public var why: String?
+
+    public init?(_ json: JSON) {
+        guard case .object = json else { return nil }
+        isRunning = json["running"].on || json["busy"].on
+        canClose = json["can_close"].bool ?? true
+        why = json["why"].line
+    }
+}
+
+// MARK: - 작업실
+
+extension API {
+    public static let bench = Query<[Bench]>.list(get("/workbench"), at: "items")
+    /// 쓰다 만 말을 남긴다. 다른 기기가 먼저 고쳤으면 거절된다(409).
+    public static func draft(thread: Int, _ text: String, rev: Int) -> Query<Int> {
+        Query(post("/workbench/\(thread)/draft", ["text": .string(text), "rev": .int(rev)])) { $0["rev"].int }
+    }
+}
+
+// MARK: - 프로젝트
+
+extension API {
+    public static let projects = Query<[Project]>.list(get("/projects/cards"), at: "projects")
+    public static func add(project: String, about: String?) -> Call {
+        post("/projects", ["name": .string(project), "about": JSON(about), "state": "on"])
+    }
+    public static func rename(project: String, to name: String) -> Call { post("/projects/rename", ["from": .string(project), "to": .string(name)]) }
+    public static func pin(project: String, _ on: Bool) -> Call { post("/projects/pin", ["name": .string(project), "on": .bool(on)]) }
+    public static func delete(project: String, force: Bool = false) -> Call {
+        post("/projects/delete", ["name": .string(project), "force": .bool(force)])
+    }
+    public static func restore(project: String) -> Call { post("/projects/restore", ["name": .string(project)]) }
+
+    public static func room(_ project: String, before: Date? = nil) -> Query<RoomPage> {
+        Query(get("/project/\(escape(project))/room", ["desktop": "1", "before": before.map { String($0.timeIntervalSince1970) }]))
+    }
+
+    /// 여러 스레드에 한꺼번에 나눠 맡긴다.
+    public static func assign(project: String, _ text: String, to targets: [Target], engine: String? = nil, level: Level? = nil) -> Call {
+        post(
+            "/project/\(escape(project))/assign",
+            ["text": .string(text), "targets": .array(targets.map(\.body)), "engine": JSON(engine), "perm": JSON(level?.rawValue)], patience: 60)
+    }
+
+    public struct Target: Sendable, Hashable {
+        /// 있는 스레드. 없으면 `title` 로 새로 연다.
+        public var thread: Int?
+        public var title: String?
+        /// 이 스레드에만 하는 말.
+        public var words: String?
+        public var engine: String?
+
+        public init(thread: Int? = nil, title: String? = nil, words: String? = nil, engine: String? = nil) {
+            self.thread = thread
+            self.title = title
+            self.words = words
+            self.engine = engine
+        }
+
+        var body: JSON {
+            var out: [String: JSON] = [:]
+            if let thread { out["id"] = .int(thread) } else { out["title"] = JSON(title) }
+            if let words { out["instruction"] = .string(words) }
+            if let engine { out["engine"] = .string(engine) }
+            return .object(out)
+        }
+    }
+
+    public static let trash = Query<Trash>(get("/trash"))
+    public static let emptyTrash = post("/trash/purge")
+}

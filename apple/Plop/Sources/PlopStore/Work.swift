@@ -1,0 +1,213 @@
+import Foundation
+import Observation
+import PlopData
+
+/// 일과 결과, 그리고 내 차례.
+@Observable public final class Work {
+    public private(set) var jobs: [Job] = []
+    /// 지금 도는 것과 차례를 기다리는 것.
+    public private(set) var going: [Job] = []
+    public private(set) var outcomes: [Outcome] = []
+    /// 내가 답할 것들.
+    public private(set) var turns: [Turn] = []
+    /// 내 차례의 수. 배지, 메뉴, 위젯이 모두 이 수를 쓴다.
+    public private(set) var count = 0
+    /// 안 본 결과의 수.
+    public private(set) var fresh = 0
+    public private(set) var todos: [Todo] = []
+    public private(set) var news: [News] = []
+    public private(set) var limit: Limit?
+    /// 새 일을 시작하지 않게 멈춰 두었다.
+    public private(set) var isPaused = false
+
+    /// 내 차례 화면에서 `turns` 아래에 놓이는 것: 안 본 결과, 나중에 볼 것, 소식.
+    public let inbox: Shelf<Inbox>
+
+    @ObservationIgnored private let wire: Wire
+    @ObservationIgnored private let nudges: Nudges
+
+    init(_ wire: Wire, _ nudges: Nudges) {
+        self.wire = wire
+        self.nudges = nudges
+        inbox = nudges.shelf(wire, API.inbox, on: ["inbox", "msgs", "done"])
+    }
+
+    func take(_ world: World) {
+        if jobs != world.jobs {
+            jobs = world.jobs
+            let new = jobs.filter { !$0.phase.isOver }
+            if going != new { going = new }
+        }
+        if outcomes != world.outcomes { outcomes = world.outcomes }
+        let mine = world.turns
+        if turns != mine { turns = mine }
+        if count != mine.count { count = mine.count }
+        if fresh != world.fresh { fresh = world.fresh }
+        if todos != world.todos { todos = world.todos }
+        if news != world.news { news = world.news }
+        if limit != world.limit { limit = world.limit }
+        if isPaused != world.isPaused { isPaused = world.isPaused }
+    }
+
+    /// 일 하나를 펼친 것.
+    public func page(job: Int) -> Shelf<JobPage> { nudges.shared(wire, API.job(job), on: ["jobs", "done"]) }
+    /// 그 일이 바꾼 것.
+    public func changes(job: Int) -> Shelf<Changes> { nudges.shared(wire, API.changes(job: job), on: []) }
+    public func branches(job: Int) -> Shelf<[Branch]> { nudges.shared(wire, API.branches(job: job), on: ["done"]) }
+    public func pulls(job: Int) -> Shelf<[Pull]> { nudges.shared(wire, API.pulls(job: job), on: ["done"]) }
+}
+
+extension Plop {
+    // MARK: 내 차례에 답하기
+
+    public func answer(_ ask: Ask, _ answer: Ask.Answer, note: String? = nil, fix: String? = nil) {
+        act(API.answer(ask: ask.id, answer, note: note, fix: fix), guess { $0.close(ask: ask.id) })
+    }
+
+    /// 스레드가 바라는 것에 답한다. 물음은 바로 거두고 하는 중으로 보인다.
+    public func answer(_ need: Need, in thread: Int, with act: Need.Act) {
+        guard case .call(let call) = act.move else { return }
+        self.act(
+            call,
+            guess { world in
+                if let ask = need.ask { world.close(ask: ask) }
+                if let check = need.check { world.finish(todo: check) }
+                world.pending.removeAll { $0.id == thread && $0.need == need }
+            },
+            threads.cover(thread) { chat in
+                // 그 사이 다른 것을 물어 왔으면 그 물음은 둔다
+                guard chat.need == need else { return }
+                chat.need = nil
+                chat.mark = .working
+            },
+            threads.bench.cover { rows in
+                guard let i = rows.firstIndex(where: { $0.id == thread }), rows[i].phase == .mine else { return }
+                rows[i].need = nil
+                rows[i].phase = .working
+            })
+    }
+
+    public func answer(all asks: [Ask], allow: Bool) {
+        let ids = asks.filter(\.canGroup).map(\.id)
+        act(API.answer(asks: ids, allow: allow), guess { world in ids.forEach { world.close(ask: $0) } })
+    }
+
+    public func check(_ todo: Todo, done: Bool = true) {
+        act(
+            API.check(todo: todo.id, done: done),
+            guess { world in
+                if let i = world.todos.firstIndex(where: { $0.id == todo.id }) { world.todos[i].isDone = done }
+            })
+    }
+
+    public func reply(to news: News, option: Int) { act(API.reply(message: news.id, option: option), guess { $0.answered(news.id) }) }
+    public func reply(to news: News, _ text: String) { act(API.reply(message: news.id, text), guess { $0.answered(news.id) }) }
+
+    public func read(_ news: News) {
+        guard news.isUnread else { return }
+        act(
+            API.read(message: news.id),
+            guess { world in
+                if let i = world.news.firstIndex(where: { $0.id == news.id }) { world.news[i].isUnread = false }
+            },
+            work.inbox.cover { inbox in
+                if let i = inbox.news.firstIndex(where: { $0.id == news.id }) { inbox.news[i].isUnread = false }
+            })
+    }
+
+    public func readAllNews() {
+        act(
+            API.readAllMessages, guess { world in for i in world.news.indices { world.news[i].isUnread = false } },
+            work.inbox.cover { inbox in for i in inbox.news.indices { inbox.news[i].isUnread = false } })
+    }
+
+    // MARK: 일
+
+    public func retry(job: Int) { act(API.retry(job: job), guess { $0.set(job, .waiting(why: nil)) { $0.isOver } }) }
+    public func cancel(job: Int) { act(API.cancel(job: job), guess { $0.set(job, .canceled) { !$0.isOver } }) }
+    public func pause(job: Int) { act(API.pause(job: job)) }
+    public func resume(job: Int) { act(API.resume(job: job)) }
+
+    /// 이 일의 결과 카드를 먼저 바꿔 보인다.
+    private func result(of job: Int, _ edit: @escaping (inout Outcome) -> Void) -> Cover {
+        guess { world in
+            for i in world.outcomes.indices where world.outcomes[i].job == job { edit(&world.outcomes[i]) }
+        }
+    }
+
+    public func rate(job: Int, _ rate: Int) { act(API.rate(job: job, rate), result(of: job) { $0.rate = rate }) }
+    public func seen(job: Int) {
+        act(API.seen(job: job), result(of: job) { $0.isFresh = false }, work.inbox.cover { $0.results.removeAll { $0.job == job } })
+    }
+
+    /// 다른 AI 에게 맡긴다. `again` 이면 처음부터.
+    public func assign(job: Int, to seat: Engines.Seat, again: Bool = false) {
+        act(
+            API.assign(job: job, engine: seat.engine, model: seat.model, effort: seat.effort, again: again),
+            guess { world in
+                guard let i = world.jobs.firstIndex(where: { $0.id == job }), let ai = AI(engine: seat.engine, model: seat.model) else { return }
+                world.jobs[i].worker = Worker(ai: ai, model: seat.model, effort: seat.effort)
+            })
+    }
+
+    public func pick(draft: String, of job: Int, note: String? = nil) {
+        act(
+            API.pick(job: job, draft: draft, note: note),
+            result(of: job) {
+                $0.drafts?.picked = draft
+                $0.drafts?.isOpen = false
+            })
+    }
+
+    public func moreDrafts(of job: Int, note: String? = nil) { act(API.moreDrafts(job: job, note: note)) }
+    public func hold(_ on: Bool) { act(API.hold(on), guess { $0.isPaused = on }) }
+    public func order(jobs: [Int]) { act(API.order(jobs: jobs)) }
+
+    /// 결과 카드의 단추. 화면이 해야 할 일(열기, 쓰는 칸)은 돌려준다.
+    @discardableResult
+    public func press(_ next: Next, job: Int, thread: Int?) -> Next.Act? {
+        switch next.act {
+        case .again: retry(job: job)
+        case .cancel: cancel(job: job)
+        case .follow(let text): send(Line(text, thread: thread, job: job))
+        case .call(let call): act(call)
+        case .reply(let message, let option): act(API.reply(message: message, option: option), guess { $0.answered(message) })
+        case .check, .open, .web, .share, .write, .other: return next.act
+        }
+        return nil
+    }
+
+    /// 그 일의 가지를 보고 있는 화면은 본체가 받은 뒤에 다시 묻는다.
+    private func branch(_ job: Int, _ call: Call) { act(call, work.branches(job: job).cover { _ in }, work.pulls(job: job).cover { _ in }) }
+
+    public func merge(job: Int) { branch(job, API.merge(job: job)) }
+    public func drop(job: Int, deletesBranch: Bool = false) { branch(job, API.drop(job: job, deletesBranch: deletesBranch)) }
+    public func undoMerge(job: Int) { branch(job, API.undoMerge(job: job)) }
+    public func openPull(job: Int, title: String?, body: String?, isDraft: Bool) {
+        branch(job, API.openPull(job: job, title: title, body: body, isDraft: isDraft))
+    }
+}
+
+/// 답한 뒤 본체가 할 일을 화면에서 먼저 해 두는 것. 본체의 소식이 먼저 와 있으면 아무것도 바꾸지 않는다.
+nonisolated extension World {
+    mutating func close(ask: Int) {
+        let job = asks.first { $0.id == ask }?.job
+        asks.removeAll { $0.id == ask }
+        pending.removeAll { $0.need?.ask == ask }
+        if let job, !asks.contains(where: { $0.job == job }) { set(job, .working(now: nil)) { $0 == .asking } }
+    }
+
+    mutating func finish(todo: Int) {
+        if let i = todos.firstIndex(where: { $0.id == todo }) { todos[i].isDone = true }
+    }
+
+    mutating func answered(_ message: Int) {
+        guard let i = news.firstIndex(where: { $0.id == message }) else { return }
+        news[i].isWaiting = false
+        news[i].isUnread = false
+    }
+
+    mutating func set(_ job: Int, _ phase: Job.Phase, if fits: (Job.Phase) -> Bool) {
+        if let i = jobs.firstIndex(where: { $0.id == job }), fits(jobs[i].phase) { jobs[i].phase = phase }
+    }
+}

@@ -1,0 +1,113 @@
+import Foundation
+
+/// 이 컴퓨터에 이어 둔 AI 하나.
+public struct Engine: Readable, Identifiable {
+    public enum Link: Sendable, Hashable {
+        case ready
+        case signIn
+        case install
+        case missing
+    }
+
+    /// 고를 수 있는 모델.
+    public struct Model: Sendable, Hashable, Identifiable {
+        public var id: String
+        public var name: String
+        /// 무엇에 좋은지 짧게("가장 똑똑하게").
+        public var title: String?
+        public var note: String?
+        public var efforts: [Effort]
+    }
+
+    public let id: String
+    public var ai: AI
+    public var name: String
+    public var link: Link
+    /// 지금 어떤지 말로.
+    public var line: String?
+    public var isBusy: Bool
+    public var isHidden: Bool
+    /// 사용량이 다 되어 쉬는 때까지.
+    public var restsUntil: Date?
+    public var restLine: String?
+    public var whyOff: String?
+    /// 다른 AI 보다 잘하는 일들.
+    public var good: [String]
+    public var models: [Model]
+
+    public init?(_ json: JSON) {
+        guard let id = json["name"].text ?? json["id"].text, let ai = AI(engine: id) else { return nil }
+        self.id = id
+        self.ai = ai
+        name = json["label"].line ?? json["title"].line ?? (ai == .local ? id : ai.name)
+        let way = json["link"]
+        link = Self.link(way["state"].text ?? json["state"].text, isReady: json["ok"].on)
+        line = way["say"].line ?? json["say"].line ?? way["note"].line
+        isBusy = way["busy"].on || json["busy"].on
+        isHidden = way["hide"].on
+        restsUntil = json["rest_until"].date ?? json["cool"].date
+        restLine = json["rest"].line
+        whyOff = json["off_why"].line
+        good = json["good"].list.compactMap(\.line)
+        models = json["choices"].list.compactMap { c in
+            guard let id = c["id"].text, let name = c["name"].line ?? c["title"].line else { return nil }
+            return Model(id: id, name: name, title: c["title"].line, note: c["note"].line, efforts: c["efforts"].list.compactMap { Effort(said: $0.text ?? $0["id"].text) })
+        }
+    }
+
+    private static func link(_ state: String?, isReady: Bool) -> Link {
+        switch state {
+        case "ready": .ready
+        case "login": .signIn
+        case "install": .install
+        case "none": .missing
+        default: isReady ? .ready : .signIn
+        }
+    }
+
+    public var canWork: Bool { link == .ready && restsUntil == nil && whyOff == nil }
+}
+
+/// 이어 둔 AI 들과, 누구에게 무엇을 맡기는지.
+public struct Engines: Readable {
+    public enum Role: String, Sendable, CaseIterable { case talk, plan, work }
+    /// 가장 잘할 것을 고르나, 정한 차례대로 하나.
+    public enum Choosing: String, Sendable, CaseIterable { case best, order }
+    public enum Saving: String, Sendable, CaseIterable { case quality, balance, save }
+
+    /// 차례 하나에 앉은 AI.
+    public struct Seat: Sendable, Hashable, Identifiable {
+        public var engine: String
+        public var model: String?
+        public var effort: Effort?
+        public var id: String { "\(engine):\(model ?? "")" }
+
+        public init(engine: String, model: String? = nil, effort: Effort? = nil) {
+            self.engine = engine
+            self.model = model
+            self.effort = effort
+        }
+
+        var body: JSON {
+            model == nil && effort == nil ? .string(engine) : ["engine": .string(engine), "model": JSON(model), "effort": JSON(effort?.rawValue)]
+        }
+    }
+
+    public var all: [Engine]
+    public var roles: [Role: [Seat]]
+    public var choosing: Choosing
+    public var saving: Saving
+
+    public init?(_ json: JSON) {
+        all = json["engines"].all()
+        guard !all.isEmpty else { return nil }
+        roles = [:]
+        for role in Role.allCases {
+            roles[role] = json["roles"][role.rawValue].list.compactMap { s in
+                (s["engine"].text ?? s.text).map { Seat(engine: $0, model: s["model"].text, effort: Effort(said: s["effort"].text)) }
+            }
+        }
+        choosing = json["route"]["mode"].text.flatMap(Choosing.init) ?? .best
+        saving = json["route"]["save"].text.flatMap(Saving.init) ?? .balance
+    }
+}

@@ -1,0 +1,141 @@
+import Foundation
+import PlopData
+
+/// 보낸 말 하나가 지금 어디쯤인지.
+public struct Sending: Identifiable, Equatable {
+    public enum State: Equatable {
+        case going
+        /// 차례가 오거나 이어지면 보낸다.
+        case waiting
+        /// 본체가 받아 이 번호로 적었다. 소식에 보이면 사라진다.
+        case sent(talk: Int?)
+        case failed(String)
+    }
+    public var line: Line
+    public var state: State
+    public var id: String { line.id }
+}
+
+/// 못 보낸 말과 보내는 중인 말. 앱을 껐다 켜도 남는다.
+final class Outbox {
+    private(set) var lines: [Sending]
+    private let box: Box
+
+    init(_ box: Box) {
+        self.box = box
+        lines = box.load().map { Sending(line: $0, state: .waiting) }
+    }
+
+    private struct Place: Hashable {
+        var thread: Int?
+        var project: String?
+    }
+
+    /// 지금 보낼 것들. 같은 곳에 쓴 말은 앞의 것이 닿은 뒤에 나가서 차례가 뒤바뀌지 않는다.
+    func next() -> [Line] {
+        var busy = Set<Place>()
+        return lines.compactMap { sending in
+            let place = Place(thread: sending.line.thread, project: sending.line.project)
+            switch sending.state {
+            case .going: busy.insert(place)
+            case .waiting: if busy.insert(place).inserted { return sending.line }
+            case .sent, .failed: break
+            }
+            return nil
+        }
+    }
+
+    func add(_ line: Line) {
+        lines.append(Sending(line: line, state: .waiting))
+        keep()
+    }
+
+    func mark(_ id: String, _ state: Sending.State) {
+        guard let i = lines.firstIndex(where: { $0.id == id }) else { return }
+        lines[i].state = state
+        keep()
+    }
+
+    func drop(_ id: String) {
+        lines.removeAll { $0.id == id }
+        keep()
+    }
+
+    /// 소식에 나타난 말은 이제 본체의 것이다.
+    func drop(seen talks: Set<Int>) {
+        let before = lines.count
+        lines.removeAll { if case .sent(let talk?) = $0.state { talks.contains(talk) } else { false } }
+        if lines.count != before { keep() }
+    }
+
+    func erase() {
+        lines = []
+        keep()
+    }
+
+    /// 본체가 받은 것은 다시 켜도 보내지 않는다.
+    private func keep() {
+        box.save(lines.filter { if case .sent = $0.state { false } else { true } }.map(\.line))
+    }
+}
+
+extension Plop {
+    /// 말을 보낸다. 바로 보이고, 이어져 있지 않으면 적어 두었다가 이어지면 한 번 보낸다.
+    public func send(_ line: Line) {
+        outbox.add(line)
+        sendNext()
+    }
+
+    /// 안 된 말을 다시 보낸다.
+    public func resend(_ id: String) {
+        outbox.mark(id, .waiting)
+        sendNext()
+    }
+
+    public func discard(_ id: String) {
+        outbox.drop(id)
+        draw()
+    }
+
+    /// 보낼 수 있는 것을 다 보낸다.
+    func sendNext() {
+        for line in outbox.next() {
+            outbox.mark(line.id, .going)
+            Task { await deliver(line) }
+        }
+        draw()
+    }
+
+    private func deliver(_ line: Line) async {
+        do throws(Fault) {
+            let sent = try await wire.ask(API.send(line))
+            outbox.mark(line.id, .sent(talk: sent.talk))
+            sendNext()
+            // 본체에 적힌 말이 보이기 시작할 때까지는 보낸 줄을 그대로 둔다
+            if let thread = line.thread {
+                await threads.reload(thread)
+            } else if let project = line.project {
+                await projects.reload(project)
+            } else if let talk = sent.talk, !isTold(talk) {
+                return
+            }
+            outbox.drop(line.id)
+            draw()
+        } catch {
+            guard !error.isPassing else { return hold(line) }
+            outbox.mark(line.id, .failed(error.line))
+            sendNext()
+        }
+    }
+
+    /// 지금은 닿지 않는다. 다시 이어지면 바로 보내고, 이어져 있는데도 안 됐으면 조금 뒤에 다시 해 본다.
+    /// 표(rid)가 있어서 두 번 닿아도 본체는 한 번만 받는다.
+    private func hold(_ line: Line) {
+        outbox.mark(line.id, .waiting)
+        draw()
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            if self?.reach == .live { self?.sendNext() }
+        }
+    }
+}
