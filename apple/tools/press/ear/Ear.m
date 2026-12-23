@@ -10,7 +10,6 @@
 static int line = -1;
 static NSMutableArray<NSString *> *notes;
 static double worst;  // ms
-static NSInteger copies;
 
 static void note(NSString *what) {
     dispatch_async(dispatch_get_main_queue(), ^{ [notes addObject:what]; });
@@ -140,6 +139,7 @@ static NSDictionary *run(NSDictionary *order) {
     if ([name isEqual:@"rest"] || [name isEqual:@"again"]) {
         [front() endEditing:YES];
         // 화면이 기억해 둔 것(고른 거르개, 펼친 묶음)도 처음으로
+        if ([name isEqual:@"again"]) UIPasteboard.generalPasteboard.items = @[];
         if ([name isEqual:@"again"]) [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSBundle.mainBundle.bundleIdentifier];
         [NSNotificationCenter.defaultCenter postNotificationName:[@"press." stringByAppendingString:name] object:nil];
         return @{@"ok": @YES};
@@ -152,9 +152,8 @@ static NSDictionary *run(NSDictionary *order) {
     // notes: 그사이 적은 것과 두루마리들
     NSMutableArray *areas = [NSMutableArray array];
     for (UIScrollView *view in scrolls()) [areas addObject:area(view)];
-    NSInteger now = UIPasteboard.generalPasteboard.changeCount;
     NSDictionary *answer = @{
-        @"notes": [notes copy], @"stall": @(worst), @"areas": areas, @"menu": @(hasMenu()), @"covered": @(UIApplication.sharedApplication.applicationState == UIApplicationStateInactive), @"copies": @(now), @"copied": now == copies ? @"" : UIPasteboard.generalPasteboard.string ?: UIPasteboard.generalPasteboard.hasImages ? @"그림" : @"",
+        @"notes": [notes copy], @"stall": @(worst), @"areas": areas, @"menu": @(hasMenu()), @"covered": @(UIApplication.sharedApplication.applicationState == UIApplicationStateInactive), @"copied": UIPasteboard.generalPasteboard.string ?: UIPasteboard.generalPasteboard.hasImages ? @"그림" : @"",
     };
     [notes removeAllObjects];
     return answer;
@@ -228,7 +227,8 @@ __attribute__((constructor)) static void begin(void) {
     if (connect(line, (struct sockaddr *)&there, sizeof there)) return;
     // 인사는 앱이 돌기 시작한 뒤에. 그 전에는 물어도 답할 것이 없다
     dispatch_async(dispatch_get_main_queue(), ^{
-        copies = UIPasteboard.generalPasteboard.changeCount;
+        // 앞에 복사한 것이 남아 있으면 이번에 복사했는지 알 수 없다. 시뮬레이터 안의 것만 비운다
+        UIPasteboard.generalPasteboard.items = @[];
         char hello[64];
         snprintf(hello, sizeof hello, "{\"hello\":\"ear\",\"pid\":%d}\n", getpid());
         send(line, hello, strlen(hello), 0);

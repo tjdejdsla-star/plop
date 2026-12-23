@@ -57,7 +57,7 @@ class Once:
         calls = sorted({f"{c.method} {plain(road(c.path))}" for c in self.calls if c.method != "GET" and not c.path.endswith("/seen")})
         # 본체에 간 부탁이 같으면 같은 일이다. 그 뒤에 무엇이 먼저 그려졌는지는 때마다 다르다
         # 화면이 열렸으면 어느 화면인지만 본다. 그 안의 것은 오는 대로 그려져 때마다 다르다
-        opened = sorted({plain(h) for h in self.change.opened})
+        opened = self.change.place or sorted({plain(h) for h in self.change.opened})
         change = bool(opened) if calls else opened or self.change.print()
         return json.dumps([change, calls, sorted(plain(n) for n in self.notes)], ensure_ascii=False)
 
@@ -174,6 +174,8 @@ class Worker:
         return self.fresh()
 
     def is_start(self, look):
+        if any("닿지 않아요" in name(n) for n in look["nodes"]):
+            return False  # 본체를 바꾼 뒤 아직 다시 잇는 중
         return any(alike(start, look) > 0.96 for start in self.starts)
 
     def wrote(self):
@@ -237,6 +239,8 @@ class Worker:
                 continue
             if (is_target(node) and is_wide) or (node["r"] == "AXStaticText" and (len(name(node)) >= 12 or self.place == "trap")):
                 add(node, "hold")
+            if node["r"] == "AXImage" and is_wide or self.place == "trap" and "두 번" in name(node):
+                add(node, "double")
             if is_target(node) and is_wide and node["u"] in rows:
                 add(node, "swipe left")
                 add(node, "swipe right")
@@ -315,6 +319,8 @@ class Worker:
             self.body.ask("key", w=w, code=36, text="\r", mods=[])
         elif target.how == "hover":
             self.body.ask("hover", w=w, x=x, y=y)
+        elif target.how == "double":
+            self.body.ask("double", w=w, x=x, y=y)
         elif target.how == "hold":
             self.body.ask("right", w=w, x=x, y=y)
         elif target.how.startswith("swipe"):
@@ -355,7 +361,13 @@ class Worker:
                 before, look = look, self.calm(120, 3000)
                 if look.get("is_menu") and not before.get("is_menu"):
                     base = before
+                elif base and alike(base, look) > alike(before, look):
+                    base = None
             node = self.bring(target, look)
+            if not node:
+                # 글자판이 올라오며 바뀌는 것처럼 늦게 자리 잡는 것이 있다
+                look = self.calm(600, 2500)
+                node = self.bring(target, look)
             if not node:
                 out.trouble = "다시 찾지 못함"
                 return out
@@ -368,7 +380,7 @@ class Worker:
             else:
                 self.act(target, node, look, part)
             # 메뉴의 줄을 고르면 메뉴는 늘 닫힌다. 닫힌 것 말고 달라진 것을 봐야 하니 메뉴가 뜨기 전과 견준다
-            compare = lambda after: Change(base if base and not after.get("is_menu") else look, after)
+            compare = lambda after: Change(base if base and alike(base, after) > alike(look, after) else look, after)
             after = self.calm(120, 4000)
             out.change = compare(after)
             if out.change.is_nothing and not after["notes"] and not self.answers(mark):
@@ -378,6 +390,7 @@ class Worker:
             if any(k in ("되돌리기", "Undo") for k in out.change.came):
                 # 되돌릴 수 있는 동안은 보내지 않고 기다린다. 앱이 물러나면 그때 보낸다
                 self.body.ask("rest")
+                time.sleep(0.3)
                 self.hush()
         except Died:
             out.trouble = f"앱이 죽음: {self.body.last_words()}"
@@ -410,6 +423,8 @@ class Worker:
         once = self.once(target)
         if target.how == "carry":
             return any(c.method != "GET" for c in once.calls)
+        if target.how == "double" and not once.trouble:
+            return once.works and once.print() != self.once(Target({**as_node(target), "p": ""}, "tap", target.scroll)).print()
         if once.trouble or not once.change.kids:
             return bool(once.trouble and "찾지" not in once.trouble)
         if target.how == "hover":

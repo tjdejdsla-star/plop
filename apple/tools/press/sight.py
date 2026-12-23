@@ -49,7 +49,7 @@ class Target:
     @property
     def kind(self):
         return {"right": "오른쪽 단추", "pick": "메뉴 줄", "key": "글쇠", "hold": "길게 누르기", "swipe left": "왼쪽으로 밀기", "swipe right": "오른쪽으로 밀기",
-                "edge": "화면 끝에서 밀기", "hover": "마우스 올리기", "drag": "끌기", "carry": "끌어다 놓기", "enter": "돌아옴 글쇠"}.get(
+                "edge": "화면 끝에서 밀기", "hover": "마우스 올리기", "drag": "끌기", "carry": "끌어다 놓기", "double": "두 번 누르기", "enter": "돌아옴 글쇠"}.get(
             self.how, KINDS.get(self.role, "누를 것")
         )
 
@@ -114,7 +114,10 @@ class Change:
         self.closed = [h for h in headings(before) if h not in headings(after)]
         self.flips = self._flips(a, b)
         fresh = now - was
-        self.kids = [n for n in after["nodes"] if is_target(n) and n["y"] and self._take(fresh, (n["r"], name(n)))]
+        # 펼친 하위 메뉴는 머리와 이름이 같은 줄을 아래에 둔다. 메뉴에서는 아래의 것이 새것이다
+        order = after["nodes"][::-1] if after.get("is_menu") else after["nodes"]
+        self.kids = [n for n in order if is_target(n) and n["y"] and self._take(fresh, (n["r"], name(n)))]
+        self.place = sorted(set(map(plain, headings(after)))) if alike(before, after) < 0.5 else []
         focus = lambda look: next((name(n) or n["r"] for n in look["nodes"] if n["o"] and n["r"] in TYPED), None)
         self.focus = focus(after) if focus(after) != focus(before) else None
         moved = [
@@ -160,9 +163,14 @@ class Change:
         """견주기 위한 지문."""
         return {
             "opened": sorted(plain(h) for h in self.opened),
-            "came": sorted(plain(w) for w in self.came), "gone": sorted(plain(w) for w in self.gone),
+            "came": self._words(self.came), "gone": self._words(self.gone),
             "flips": sorted({plain(f[0]) for f in self.flips}), "menu": self.menu, "copied": self.copied is not None,
         }
+
+    @staticmethod
+    def _words(rows):
+        """글자판은 늦게 올라오기도 하고 이미 올라와 있기도 하다."""
+        return sorted(plain(w) for w in rows if w != "글자판")
 
     def say(self):
         """사람이 읽는 한 줄."""
