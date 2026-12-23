@@ -79,8 +79,12 @@ pub fn prefs() -> Prefs {
     }
 }
 
-/// 알림이 어느 프로젝트와 스레드의 것인가. 끝남과 멈춤은 일 번호, 물음은 물음 번호로 찾는다.
+/// 알림이 어느 프로젝트와 스레드의 것인가. 스레드가 적혀 있지 않으면 끝남과 멈춤은 일 번호, 물음은 물음 번호로 찾는다.
 pub fn place(s: &Store, kind: &str, extra: &Value) -> (Option<String>, Option<i64>) {
+    let name = |r: &Row| ["project", "cand", "topic"].iter().find_map(|k| r.os(k)).map(String::from);
+    if let Some(r) = s.one("SELECT id, project, cand FROM threads WHERE id=?", [int(&extra["thread"])]) {
+        return (name(&r), r.oi("id"));
+    }
     let id = || extra["id"].as_i64();
     let job = match kind {
         "ask" => id().and_then(|a| s.one("SELECT job_id FROM asks WHERE id=?", [a])).and_then(|r| r.oi("job_id")),
@@ -88,7 +92,6 @@ pub fn place(s: &Store, kind: &str, extra: &Value) -> (Option<String>, Option<i6
         _ => extra["job"].as_i64(),
     };
     let Some(job) = job else { return (None, None) };
-    let name = |r: &Row| ["project", "cand", "topic"].iter().find_map(|k| r.os(k)).map(String::from);
     if let Some(r) = s.one("SELECT t.id, t.project, t.cand FROM thread_items i JOIN threads t ON t.id=i.thread WHERE i.kind='job' AND i.ref=?", [job]) {
         return (name(&r), r.oi("id"));
     }
@@ -250,6 +253,7 @@ mod tests {
         let thread = crate::threads::open(&s, Some("여행"), "표 찾기");
         crate::threads::attach(&s, "job", job, thread);
         assert_eq!(place(&s, "done", &json!({"id": job})), (Some("여행".into()), Some(thread)));
+        assert_eq!(place(&s, "turn", &json!({"id": 99, "thread": thread})), (Some("여행".into()), Some(thread)));
         assert_eq!(place(&s, "msg", &json!({"id": 1})), (None, None));
     }
 }

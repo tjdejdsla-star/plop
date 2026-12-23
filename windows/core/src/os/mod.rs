@@ -31,6 +31,20 @@ pub fn parent(pid: u32) -> Option<u32> {
     imp::parent(pid)
 }
 
+/// 지금 도는 프로그램 하나.
+#[derive(Clone, Debug)]
+pub struct Process {
+    pub pid: u32,
+    pub parent: u32,
+    /// 실행 파일 이름("claude.exe")
+    pub name: String,
+}
+
+/// 지금 도는 프로그램 모두.
+pub fn processes() -> Vec<Process> {
+    imp::processes()
+}
+
 /// 일하는 동안 PC 가 잠들지 않게(true), 다시 잠들어도 되게(false). 어느 스레드에서 불러도 된다.
 pub fn keep_awake(on: bool) {
     imp::keep_awake(on)

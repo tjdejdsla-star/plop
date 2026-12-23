@@ -1,0 +1,288 @@
+//! 한 번의 요청을 통과시키거나, 거절하거나, 카드로 묻는다. 어느 쪽이든 asks 에 한 줄 남는다.
+use super::card::{self, Face};
+use super::classify::{classify, shell_of};
+use super::command::Desk;
+use super::kinds::{Found, Kind, Mode};
+use super::levels::{self, Level, Policy};
+use super::place::{Ground, Style};
+use super::{memory, overview, review, strong, Call, Verdict};
+use crate::app::A;
+use crate::conf;
+use crate::store::{NewAsk, Row};
+use crate::util::{cut, now};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+
+pub const BLOCKED: &str = "설정에서 금지";
+/// 답을 기다리는 동안 이만큼마다 일이 멈췄는지 본다.
+const STEP: f64 = 25.0;
+
+pub const EXPIRED: &str = "기다리는 시간 안에 답이 없어 이번에는 하지 않기로 했습니다. 이 동작 없이 할 수 있는 데까지 끝내고, 이 동작이 꼭 있어야 하는 부분만 요약에 \"확인이 필요해 하지 못한 것\"으로 한 줄 적으세요. 사용자가 할 일로 넘기지는 마세요.";
+pub const REFUSED: &str = "사용자가 plop 에서 거절했습니다. 이 동작은 하지 말고, 할 수 있는 다른 방법으로 이어가거나 못 한 부분을 요약에 적으세요.";
+
+pub struct Decision {
+    pub id: i64,
+    pub verdict: Verdict,
+    /// Super 라서 지나간 것인가
+    pub strong: bool,
+}
+
+/// 이 PC 의 자리들. 설정이 바뀌면 달라지므로 물을 때마다 새로 짓는다.
+pub fn ground(app: &A, c: &Value) -> Ground {
+    let style = if cfg!(windows) { Style::Windows } else { Style::Unix };
+    let env: HashMap<String, String> = std::env::vars().map(|(k, v)| (k.to_ascii_uppercase(), v)).collect();
+    let blank = super::place::Spot { show: String::new(), key: String::new() };
+    let mut g = Ground {
+        style,
+        home: blank.clone(),
+        work: blank.clone(),
+        shop: blank,
+        data: vec![],
+        code: vec![],
+        blocked: c["blocked_dirs"].as_array().into_iter().flatten().filter_map(Value::as_str).filter(|s| !s.trim().is_empty()).map(str::to_string).collect(),
+        hosts: ["127.0.0.1", "localhost", "0.0.0.0"].iter().map(|h| format!("{h}:{}", app.port())).collect(),
+        env,
+        guard: c["lifeline_guard"] != false,
+        disk: true,
+        procs: crate::os::processes,
+    };
+    let at = |g: &Ground, p: &std::path::Path| {
+        let s = p.to_string_lossy();
+        g.spot(None, &s).unwrap_or_else(|| g.make(s.replace('\\', "/")))
+    };
+    g.home = at(&g, &conf::home());
+    g.work = at(&g, &conf::work_dir());
+    g.shop = at(&g, &conf::workshop_dir());
+    g.data = vec![at(&g, &conf::data())];
+    // 프로그램 파일을 바꾸면 허용을 정하는 것 자체가 바뀐다
+    if let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())) {
+        let dir = at(&g, &dir);
+        if !g.inside(&g.work, &dir) {
+            g.data.push(dir);
+        }
+    }
+    g.code = c["plop_src"].as_str().filter(|s| !s.trim().is_empty()).and_then(|s| g.spot(None, s)).into_iter().collect();
+    g
+}
+
+/// 옛 스위치(자료 폴더의 auto-allow.txt)가 off 이거나 설정 파일이 깨졌으면 모두 묻는다.
+fn all_asked() -> bool {
+    conf::broken() || std::fs::read_to_string(conf::data().join("auto-allow.txt")).is_ok_and(|s| s.trim().eq_ignore_ascii_case("off"))
+}
+
+/// 한 번의 요청을 정하는 동안 쥐고 있는 것들.
+struct Case<'a> {
+    app: &'a A,
+    call: &'a Call<'a>,
+    c: std::sync::Arc<Value>,
+    g: Ground,
+    job: Option<Row>,
+    policy: Policy,
+    kind: Kind,
+    how: Mode,
+    sigs: Vec<String>,
+    face: Face,
+    raw: String,
+    /// 중요한 작업이라 Super 에서도 직접 확인하는 까닭
+    grave: Option<String>,
+}
+
+pub fn decide(app: &A, call: &Call<'_>, cwd: Option<&str>) -> Decision {
+    let c = conf::get();
+    let g = ground(app, &c);
+    let job = call.job.and_then(|j| app.store.job(j));
+    let (level, _) = levels::effective(&c, &app.store, &levels::facts(&app.store, job.as_ref()));
+    let policy = Policy::new(&c, level);
+    let cwd = cwd.and_then(|d| g.spot(Some(&g.work), d)).unwrap_or_else(|| g.work.clone());
+    let mode = |k: Kind| policy.mode(k);
+    let Found { mut kind, mut sigs } = classify(&Desk { g: &g, cwd: &cwd, mode: &mode }, call.tool, call.input);
+    if kind != Kind::Outbox
+        && !matches!(kind, Kind::Lifeline | Kind::Keybox | Kind::Delete | Kind::Secret)
+        && shell_of(call.tool, call.input).is_some()
+        && card::mails(call.input)
+    {
+        (kind, sigs) = (Kind::Outbox, vec![]);
+    }
+    let mut how = policy.mode(kind);
+    if all_asked() && matches!(how, Mode::Allow | Mode::Remember) {
+        (how, sigs) = (Mode::Ask, vec![]);
+    }
+    let grave = (level == Level::Super && how != Mode::Block).then(|| strong::confirm(kind, call.tool, call.input)).flatten();
+    if grave.is_some() {
+        (how, sigs) = (Mode::Ask, vec![]);
+    }
+    let face = card::face(&g, kind, call.tool, call.input);
+    let raw = call.input.to_string();
+    Case { app, call, c, g, job, policy, kind, how, sigs, face, raw, grave }.settle()
+}
+
+impl Case<'_> {
+    fn settle(mut self) -> Decision {
+        let level = self.policy.level;
+        if self.how == Mode::Allow {
+            let reads = self.call.tool != "Bash" && super::classify::READS.contains(&self.call.tool);
+            if let Some(m) = levels::stop_line(&self.c, level, self.kind, reads) {
+                return self.record("denied", "모두 맡기기: 안전선", Some(m));
+            }
+        }
+        if self.how == Mode::Block {
+            let trash = self.g.work.show.clone() + "/" + self.c["trash"].as_str().unwrap_or("_정리대기") + "/";
+            let trash = if self.g.style == Style::Windows { trash.replace('/', "\\") } else { trash };
+            let m = card::blocked(self.kind, &trash);
+            return self.record("denied", BLOCKED, Some(m));
+        }
+        if self.how == Mode::Allow {
+            if level != Level::Auto || !review::wants(self.kind) {
+                return self.record("allowed", "자동 허용", None);
+            }
+            if let Some(d) = self.reviewed() {
+                return d;
+            }
+            self.how = Mode::Ask; // 검토 AI 의 판단이 안 서면 사람에게
+        }
+        if let Some(d) = self.remembered() {
+            return d;
+        }
+        self.put_card()
+    }
+
+    /// Auto: 조심할 일은 검토 AI 가 먼저 본다.
+    fn reviewed(&self) -> Option<Decision> {
+        if memory::pass_take(&self.app.store, self.call.tool, &self.raw) {
+            return Some(self.record("allowed", "사람이 이번만 허용(검토 AI 가 막았던 동작)", None));
+        }
+        let said = review::judge(self.app, self.job.as_ref(), self.kind, self.call.tool, self.call.input)?;
+        Some(match said {
+            Ok(why) => self.record("allowed", &format!("검토 AI: {}", cut(&why, 80)), None),
+            Err(why) => {
+                let m = format!("검토 AI 가 위험하다고 봐서 하지 않았어요: {}. 다른 길로 이어 가고, 꼭 필요하면 결과 글에 한 줄 적어 두세요.", cut(&why, 200));
+                self.record("denied", &format!("검토 AI: {}", cut(&why, 80)), Some(m))
+            }
+        })
+    }
+
+    /// 전에 허용해 둔 것이면 지나간다.
+    fn remembered(&mut self) -> Option<Decision> {
+        let store = &self.app.store;
+        if self.how == Mode::Remember && !self.sigs.is_empty() {
+            if self.call.job.is_some_and(|j| memory::granted(store, j, &self.sigs)) {
+                return Some(self.record("allowed", "이 일 동안 허용", None));
+            }
+            if memory::known_all(store, &self.sigs) {
+                memory::touch(store, &self.sigs);
+                return Some(self.record("allowed", "기억한 허락", None));
+            }
+            let new = memory::missing(store, &self.sigs);
+            self.face.what = self.face.what.chars().take(330).collect::<String>() + &card::hint(&new);
+        } else {
+            self.sigs.clear();
+        }
+        // 늘 묻는 종류를 "이 일 동안" 허용해 둔 일
+        let whole = [format!("cat:{}", self.kind.public().id())];
+        let free = self.grave.is_none() && self.sigs.is_empty() && self.kind != Kind::Unclear;
+        (free && self.call.job.is_some_and(|j| memory::granted(store, j, &whole))).then(|| self.record("allowed", "이 일 동안 허용", None))
+    }
+
+    fn put_card(self) -> Decision {
+        let mut more = card::explain(&self.g, self.kind, self.call.tool, self.call.input);
+        let mut kind = self.face.kind.clone();
+        if self.grave.is_some() {
+            kind = strong::IMPORTANT.into();
+            more.insert("yes_label".into(), json!("이번만 허용"));
+            more.insert("no_label".into(), json!("거절"));
+            more.insert("once".into(), json!(true));
+        }
+        let why = self.grave.clone().unwrap_or_else(|| card::why(self.kind, self.how, &self.sigs));
+        let id = self.app.store.add_ask(NewAsk {
+            kind,
+            title: self.face.title.clone(),
+            what: self.face.what.clone(),
+            from: self.from(),
+            job: self.call.job,
+            tool: Some(self.call.tool.into()),
+            input: self.call.input.clone(),
+            timeout: Some(overview::wait_min(&self.c) as f64 * 60.0),
+            sig: self.sig(),
+            cat: Some(self.kind.public().id().into()),
+            why: Some(why),
+            more: Value::Object(more),
+            ..NewAsk::default()
+        });
+        Decision { id, verdict: Verdict::Ask(id), strong: false }
+    }
+
+    fn from(&self) -> String {
+        self.job.as_ref().map_or("plop", |j| j.s("title")).to_string()
+    }
+
+    fn sig(&self) -> Option<String> {
+        (!self.sigs.is_empty()).then(|| self.sigs.join("\n"))
+    }
+
+    /// 묻지 않고 정한 것도 기록에 한 줄 남긴다.
+    fn record(&self, status: &str, note: &str, deny: Option<String>) -> Decision {
+        let t = now();
+        let id = self.app.store.ins(
+            "INSERT INTO asks(job_id,kind,title,what,frm,mac,status,tool_name,tool_input,note,blocking,created,decided,sig,cat) VALUES(?,?,?,?,?,0,?,?,?,?,1,?,?,?,?)",
+            rusqlite::params![self.call.job, self.face.kind, self.face.title, self.face.what, self.from(), status, self.call.tool, self.raw, note, t, t, self.sig(), self.kind.public().id()],
+        );
+        if let Some(j) = self.call.job {
+            self.app.store.note_quiet(j, &format!("{note}: {}", cut(&self.face.what, 120)));
+        }
+        let strong = self.policy.level == Level::Super && status == "allowed";
+        Decision { id, verdict: deny.map_or(Verdict::Allow, Verdict::Deny), strong }
+    }
+}
+
+/// 답이 난 카드 → AI 에게 줄 말.
+fn answer(a: &Row) -> Result<(), String> {
+    match a.s("status") {
+        "allowed" => Ok(()),
+        "expired" => Err(EXPIRED.into()),
+        _ => Err(match a.s("note") {
+            "" => REFUSED.into(),
+            note => format!("{REFUSED} 사용자의 말: {note}"),
+        }),
+    }
+}
+
+/// 카드를 낸 뒤에 그 일이 끝났거나 멈췄는가(기다리는 쪽이 사라졌다).
+fn over(job: &Row, ask: &Row) -> bool {
+    match job.s("status") {
+        "canceled" => true,
+        "done" | "failed" => job.f("finished") > ask.f("created"),
+        _ => false,
+    }
+}
+
+/// 답이 날 때까지(또는 seconds 초) 기다린다. 물은 일이 이미 멈췄으면 카드를 거둔다.
+pub fn poll(app: &A, ask: i64, seconds: f64) -> Option<Row> {
+    let s = &app.store;
+    let a = if seconds > 0.0 { s.wait_ask(ask, seconds) } else { s.ask(ask) }?;
+    if a.s("status") == "pending" && a.b("blocking") && a.oi("job_id").and_then(|j| s.job(j)).is_some_and(|j| over(&j, &a)) {
+        s.expire_ask(ask);
+        return s.ask(ask);
+    }
+    Some(a)
+}
+
+/// 카드의 답을 기다린다. 일이 멈추면 카드를 거두고 끝낸다.
+pub fn wait(app: &A, ask: i64) -> Result<(), String> {
+    loop {
+        match poll(app, ask, STEP) {
+            Some(a) if a.s("status") == "pending" => {}
+            Some(a) => return answer(&a),
+            None => return Err(EXPIRED.into()),
+        }
+    }
+}
+
+/// 기한이 지난 카드를 닫고, 물은 일이 이미 멈춘 카드를 거둔다.
+pub fn tick(app: &A) {
+    app.store.expire_asks();
+    for a in app.store.q("SELECT * FROM asks WHERE status='pending' AND blocking=1 AND job_id IS NOT NULL", []) {
+        if app.store.job(a.i("job_id")).is_some_and(|j| over(&j, &a)) {
+            app.store.expire_ask(a.i("id"));
+        }
+    }
+}
