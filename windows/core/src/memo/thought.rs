@@ -124,11 +124,21 @@ impl Thought {
 /// "L12" 를 스레드 이름으로. 사람은 번호를 모른다.
 fn without_numbers(s: &Store, text: &str) -> String {
     static WRAPPED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s*\((?:줄\s*)?L\d+(?:\s*줄)?\)").expect("고정 정규식"));
-    static BARE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(^|[^A-Za-z0-9])L(\d+)(?:\s*줄|\b)").expect("고정 정규식"));
+    static BARE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(^|[^A-Za-z0-9])L(\d+)(?:\s*줄(?:(이|은|을|과|으로)(\s|[.,]|$))?|\b)").expect("고정 정규식"));
     let text = WRAPPED.replace_all(text, "");
     let name = |c: &Captures| {
         let title = c[2].parse().ok().and_then(|n| thread_title(s, n));
-        format!("{}{}", &c[1], title.map_or("그 줄".into(), |t| format!("'{}' 줄", head(&one_line(&t), 24))))
+        let named = title.map_or("그 스레드".into(), |t| format!("'{}' 스레드", head(&one_line(&t), 24)));
+        // "줄" 에 붙어 있던 조사를 받침 없는 "스레드" 에 맞춘다
+        let tail = match c.get(3).map_or("", |m| m.as_str()) {
+            "이" => "가",
+            "은" => "는",
+            "을" => "를",
+            "과" => "와",
+            "으로" => "로",
+            _ => "",
+        };
+        format!("{}{named}{tail}{}", &c[1], c.get(4).map_or("", |m| m.as_str()))
     };
     BARE.replace_all(&text, name).into_owned()
 }
@@ -159,7 +169,8 @@ mod tests {
         let mut th =
             said(&format!(r#"{{"line":"L{t} 줄에 쓸 수 있어요 (L{t})","project":"없는 것","thread":{t},"step":"표 사서 보내기","safe":true}}"#)).unwrap();
         th.settle_place(&s);
-        assert_eq!((th.project.as_str(), th.place.as_str(), th.line.as_str()), ("여행", "여행", "'제주 길' 줄에 쓸 수 있어요"));
+        assert_eq!((th.project.as_str(), th.place.as_str(), th.line.as_str()), ("여행", "여행", "'제주 길' 스레드에 쓸 수 있어요"));
         assert!(!th.safe, "바깥으로 보내는 걸음은 되돌릴 수 없다");
+        assert_eq!(without_numbers(&s, &format!("L{t} 줄이 닿고 L{t} 줄을 봤어요")), "'제주 길' 스레드가 닿고 '제주 길' 스레드를 봤어요");
     }
 }

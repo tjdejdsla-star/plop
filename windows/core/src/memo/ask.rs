@@ -66,7 +66,7 @@ impl Case {
         match () {
             _ if self.near => Some("날짜가 가까워요".into()),
             _ if self.group >= 3 => Some(format!("같은 얘기가 {}번째예요", self.group)),
-            _ if now() - self.moved <= recent => Some("닿는 줄이 요즘 움직였어요".into()),
+            _ if now() - self.moved <= recent => Some("닿는 스레드가 요즘 움직였어요".into()),
             _ => None,
         }
     }
