@@ -1,0 +1,117 @@
+//! AI 가 알려 준 한도를 적어 두고, 지금 꽉 찼는지 본다.
+//! 저장소의 `limit_five`, `limit_week`, `limit_week_<모델>`(다른 계정은 뒤에 `:이름`)에 {"pct", "reset", "status", "seen"}.
+use crate::app::A;
+use crate::engines::Engine;
+use crate::util::*;
+use regex::Regex;
+use serde_json::{json, Value};
+use std::sync::LazyLock;
+
+/// 다시 읽은 옛 안내와 새 안내의 풀리는 때가 이만큼 안에 있으면 같은 창이다.
+const SAME: f64 = 300.0;
+
+/// 안내에 적힌 창 이름 → 적어 두는 종류.
+fn kind(name: &str) -> Option<String> {
+    Some(match name {
+        "five_hour" | "5h" | "session" => "five".into(),
+        "seven_day" | "weekly" | "7d" => "week".into(),
+        _ => format!("week_{}", name.strip_prefix("seven_day_").filter(|m| ["opus", "sonnet", "fable"].contains(m))?),
+    })
+}
+
+fn key(kind: &str, engine: &str) -> String {
+    match engine {
+        "" | "claude" => format!("limit_{kind}"),
+        e => format!("limit_{kind}:{e}"),
+    }
+}
+
+/// 적어 둔 한도 한 줄(없으면 Null). kind: five, week, week_<모델>
+pub fn limit(app: &A, kind: &str, engine: &str) -> Value {
+    app.store.get(&key(kind, engine))
+}
+
+fn pick<'a>(v: &'a Value, names: &[&str]) -> &'a Value {
+    names.iter().map(|n| &v[*n]).find(|x| !x.is_null()).unwrap_or(&Value::Null)
+}
+
+/// AI 가 일하는 동안 준 한도 안내(Event::Limit)를 적는다.
+pub fn heard(app: &A, engine: &str, raw: &Value) {
+    app.store.set("limit_raw", json!({"at": now(), "event": raw, "engine": engine}));
+    let info = match pick(raw, &["rate_limit_info", "rateLimitInfo"]) {
+        Value::Null => raw,
+        i => i,
+    };
+    match pick(info, &["unifiedWindows", "unified_windows"]).as_object() {
+        Some(windows) if !windows.is_empty() => {
+            for (k, w) in windows.iter().filter_map(|(n, w)| Some((kind(n)?, w))) {
+                note(app, &k, engine, w, false);
+            }
+        }
+        _ => {
+            if let Some(k) = kind(st(pick(info, &["rateLimitType", "rate_limit_type", "type"]))) {
+                note(app, &k, engine, info, false);
+            }
+        }
+    }
+}
+
+/// 창 하나를 적는다. sure 는 그 AI 의 공식 사용량 화면에서 읽은 값이라 낮아져도 믿는다.
+pub fn note(app: &A, kind: &str, engine: &str, w: &Value, sure: bool) {
+    let t = now();
+    let key = key(kind, engine);
+    let mut rec = app.store.get(&key);
+    if !rec.is_object() {
+        rec = json!({});
+    }
+    let reset = pick(w, &["resetsAt", "resets_at"]).as_f64().map(|r| if r > 1e11 { r / 1000.0 } else { r });
+    let was = num(&rec["reset"]);
+    let rejected = w["status"] == "rejected";
+    if let Some(r) = reset.filter(|_| !sure) {
+        // 이미 끝난 창의 안내(다시 읽은 옛 출력)가 지금 값을 덮지 않게
+        if r <= t || (!rejected && was > 0.0 && r < was - SAME) {
+            return;
+        }
+    }
+    if let Some(u) = pick(w, &["utilization", "used_percentage", "usedPercentage"]).as_f64() {
+        let pct = (if u <= 1.0 { u * 100.0 } else { u }).round().clamp(0.0, 100.0);
+        // 한 창 안에서 쓴 양은 줄지 않는다: 낮은 값은 늦게 온 옛 안내다
+        let same = reset.is_some_and(|r| was > t && (r - was).abs() < SAME);
+        if !sure && same && rec["pct"].as_f64().is_some_and(|p| pct < p) {
+            return;
+        }
+        rec["pct"] = json!(pct as i64);
+        rec["seen"] = json!(t);
+    }
+    if let Some(r) = reset {
+        rec["reset"] = json!(r);
+    }
+    rec["status"] = w["status"].clone();
+    app.store.set(&key, rec);
+}
+
+/// 이 창이 지금 꽉 차 있나(거절됐거나 100%, 아직 새로 시작하지 않음).
+pub fn is_full(rec: &Value) -> bool {
+    num(&rec["reset"]) > now() && (rec["status"] == "rejected" || num(&rec["pct"]) >= 100.0)
+}
+
+/// 이 AI 전체의 한도가 꽉 찼으면 풀리는 때. 둘 다 찼으면 먼저 풀리는 때에 한 번 해 본다(틀린 기록으로 며칠씩 쉬지 않게).
+pub fn full_until(app: &A, engine: &str) -> Option<f64> {
+    ["five", "week"].iter().map(|k| limit(app, k, engine)).filter(is_full).map(|r| num(&r["reset"])).reduce(f64::min)
+}
+
+/// 방금 멈춘 까닭이 "이 모델만의 한도"(Fable 주간 한도 등)였으면 (모델, 풀리는 때. 모르면 0).
+pub fn model_limit(app: &A, e: &dyn Engine, model: &str, why: &str) -> Option<(String, f64)> {
+    static HIT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)hit your (\w+) limit").unwrap());
+    if e.kind() != "claude_code" {
+        return None;
+    }
+    let raw = app.store.get("limit_raw");
+    let fresh = now() - num(&raw["at"]) < 120.0 && raw["engine"] == e.name();
+    let info = if fresh { pick(&raw["event"], &["rate_limit_info", "rateLimitInfo"]).clone() } else { Value::Null };
+    let named = HIT.captures(why).map(|c| c[1].to_lowercase()).filter(|n| e.models().contains(n));
+    let other = info["status"] == "rejected" && !["", "five_hour", "seven_day"].contains(&st(&info["rateLimitType"]));
+    let name = named.or_else(|| Some(model.to_lowercase()).filter(|m| other && !m.is_empty()))?;
+    let reset = num(&info["resetsAt"]);
+    Some((name, if reset > 1e11 { reset / 1000.0 } else { reset }))
+}
