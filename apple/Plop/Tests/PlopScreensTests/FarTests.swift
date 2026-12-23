@@ -206,6 +206,20 @@ struct FarTests {
             #expect(!camera.isWide)
         }
 
+        @Test func an_ask_on_the_mac_fills_the_glass() throws {
+            let ask = try #require(MacAsk(["id": 7, "kind": "permission", "x": 0.4, "y": 0.3, "w": 0.2, "h": 0.2]))
+            #expect(ask.canAnswerAfar && ask.place == CGRect(x: 0.4, y: 0.3, width: 0.2, height: 0.2))
+            #expect(MacAsk(["id": 8, "kind": "password", "x": 0, "y": 0, "w": 1, "h": 1])?.canAnswerAfar == false)
+            #expect(MacAsk(["id": 9]) == nil, "자리를 모르면 데려갈 수 없다")
+            var camera = Far.Camera()
+            camera.fit(CGRect(x: 0, y: 0, width: 400, height: 700))
+            camera.use(CGSize(width: 1600, height: 1000))
+            camera.look(at: CGRect(x: 640, y: 300, width: 320, height: 200))
+            #expect(camera.scale == 1.25 && camera.point(of: CGPoint(x: 800, y: 400)) == CGPoint(x: 200, y: 350))
+            camera.look(at: .zero)
+            #expect(camera.scale == 1.25)
+        }
+
         @Test func monitors_are_found_in_the_picture() {
             let two = [ScreenState.Display(x: 0, y: 0, width: 1000, height: 500), .init(x: -1000, y: 0, width: 1000, height: 500)]
             #expect(Far.Camera.parts(two, in: CGSize(width: 4000, height: 1000)) == [CGRect(x: 0, y: 0, width: 2000, height: 1000), CGRect(x: 2000, y: 0, width: 2000, height: 1000)])

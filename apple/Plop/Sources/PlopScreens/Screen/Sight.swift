@@ -47,7 +47,12 @@ extension Far {
             }
         }
         /// 그리는 유리. 화면에 붙을 때 스스로 적는다.
-        @ObservationIgnored weak var glass: (any Pane)? { didSet { glass?.use(size, tiles.values.map { $0 }) } }
+        @ObservationIgnored weak var glass: (any Pane)? {
+            didSet {
+                glass?.use(size, tiles.values.map { $0 })
+                aim()
+            }
+        }
 
         @ObservationIgnored private let plop: Plop
         @ObservationIgnored private var login: Login?
@@ -199,7 +204,11 @@ extension Far {
             parts = Camera.parts(state?.displays ?? [], in: size)
             (tiles, part) = ([:], nil)
             glass?.use(size, [])
-            if let ask = plop.work.macAsks.first { show(ask) }
+            aim()
+        }
+
+        private func aim() {
+            if size.width > 0, let ask = plop.work.macAsks.first { show(ask) }
         }
 
         /// Mac 에 뜬 허용 창이 크게 보이게. 누르는 것은 사람이 한다.

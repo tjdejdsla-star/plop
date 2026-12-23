@@ -33,5 +33,7 @@
   "기록은 일이 끝나고 이레 동안 남아요": "Logs are kept for seven days after a task ends",
   "간추려 보기": "Show summary",
   "오간 말까지 모두 보기": "Show everything",
-  "터미널에서 이어 하기": "Continue in Terminal"
+  "터미널에서 이어 하기": "Continue in Terminal",
+  "%@에 맡김": "Given to %@",
+  "아직 돌린 명령이 없어요": "No commands have run yet"
 }

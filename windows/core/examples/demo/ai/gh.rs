@@ -66,7 +66,12 @@ pub fn main(t: &Tool) -> i32 {
             );
         }
         ["api", path] if path.ends_with("/comments") => line(&lines(t, path.split('/').nth(4).unwrap_or(""))),
-        ["repo", "view", ..] => line(&json!({"isFork": false, "parent": null})),
+        // DEMO_FORK 를 주면 옮겨 온 저장소인 척한다. 원본에 낼지 내 것에 낼지 고르는 화면을 볼 때 쓴다
+        ["repo", "view", path, ..] => {
+            let fork = std::env::var_os("DEMO_FORK").is_some();
+            let parent = fork.then(|| json!({"name": path.rsplit('/').next(), "owner": {"login": "demo-original"}}));
+            line(&json!({"isFork": fork, "parent": parent}));
+        }
         ["pr", "view", n, ..] => line(&view(t, n)),
         ["pr", "create", rest @ ..] => {
             let after = |key: &str| rest.iter().position(|a| *a == key).and_then(|i| rest.get(i + 1)).copied().unwrap_or("");

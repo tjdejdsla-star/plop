@@ -251,26 +251,6 @@
         }
       }
     },
-    "%@ 이 이 Mac 화면을 보는 중. 누르면 끊어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ is viewing this Mac’s screen. Click to disconnect"
-          }
-        }
-      }
-    },
-    "%@ 이 화면 보는 중": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ is viewing the screen"
-          }
-        }
-      }
-    },
     "%@ 이어짐": {
       "localizations": {
         "en": {
@@ -463,6 +443,16 @@
         }
       }
     },
+    "%@에 맡김": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Given to %@"
+          }
+        }
+      }
+    },
     "%@에 알려 드릴게요": {
       "localizations": {
         "en": {
@@ -499,6 +489,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reply to %@"
+          }
+        }
+      }
+    },
+    "%@에서 이 Mac 화면을 보는 중. 누르면 끊어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is viewing this Mac’s screen. Click to disconnect"
+          }
+        }
+      }
+    },
+    "%@에서 화면 보는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is viewing the screen"
           }
         }
       }
@@ -11529,6 +11539,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No comments yet"
+          }
+        }
+      }
+    },
+    "아직 돌린 명령이 없어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No commands have run yet"
           }
         }
       }

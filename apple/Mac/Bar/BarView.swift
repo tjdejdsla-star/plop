@@ -156,7 +156,7 @@ private struct BarSaid: View {
                 GlassButton(say("보기"), size: .small) { go(.thread(thread)) }
             }
             .padding(.horizontal, Space.large)
-        } else if let talk = plop.reply(to: line.id), talk.isDone, !talk.text.isEmpty {
+        } else if let talk = plop.reply(to: line.id), !talk.text.isEmpty {
             HomeSay(talk, most: 180).id(talk.id)
         } else if plop.refused[line.id] == nil {
             ThinkingDots().padding(.vertical, Space.small).accessibilityLabel(say("답을 기다리는 중"))

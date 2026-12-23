@@ -40,6 +40,8 @@ nonisolated extension Far {
             center(on: CGPoint(x: part.midX, y: part.midY), least)
         }
 
+        var isReady: Bool { !glass.isEmpty && world != .zero }
+
         /// 그 자리가 유리에 꽉 차게. 다시 줄이면 전체가 보인다.
         mutating func look(at place: CGRect) {
             guard !place.isEmpty, !glass.isEmpty else { return }
