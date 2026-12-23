@@ -29,6 +29,7 @@ pub mod words;
 
 pub use browse::resolve as folder_at;
 pub use changes::finished as recount;
+pub use changes::{finished as recount, of as diff};
 
 use crate::app::A;
 use crate::http::Router;

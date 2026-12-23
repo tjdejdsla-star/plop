@@ -8,7 +8,7 @@ use crate::engines::{Event, Fail, Outcome, Req, Role, Tools};
 use crate::store::{Row, ToolStart};
 use crate::term::output;
 use crate::util::*;
-use crate::{conf, site, usage};
+use crate::{conf, ship, site, usage};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -63,6 +63,7 @@ pub fn take(app: &A, j: &Row, c: &Choice, before: Option<&Before>, more: bool) -
     let plan = steps::open(app, j, resume, &c.pick);
     let active = &plan[steps::base(&plan)..];
     let began = now();
+    ship::began(app, j);
     app.store.update_job(
         j.i("id"),
         json!({"status": "running", "step": 2, "plan": plan, "started": began, "error": null, "engine": c.pick.engine, "model": or_null(&c.pick.model)}),
