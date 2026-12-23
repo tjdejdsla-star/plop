@@ -23,7 +23,7 @@ mod tests;
 
 use crate::http::Peer;
 use crate::prelude::*;
-use crate::{app, link, work};
+use crate::{app, link, memo};
 use files::{Aside, Ledger};
 use old::Old;
 use parking_lot::Mutex;
@@ -55,6 +55,9 @@ pub fn records(s: &Store, ask: &Ask) -> Result<Report, Bad> {
     let no = |e: String| Bad::new(400, e);
     let old = Old::open(old::find(&ask.from).map_err(no)?).map_err(no)?;
     let was = s.get(pour::MARK);
+    if ask.port > 0 && !ask.dry {
+        pour::quiet(s)?;
+    }
     let blocked = pour::used(s, &was).filter(|_| !ask.over);
     if let Some(why) = blocked.as_ref().filter(|_| !ask.dry) {
         return bad(409, why.clone());
@@ -88,7 +91,7 @@ pub fn records(s: &Store, ask: &Ask) -> Result<Report, Bad> {
         r.next.push(why);
     } else if !ask.dry {
         let mark = json!({"at": now(), "from": r.from, "files": book.now, "conf": set.patch, "off": r.off});
-        pour::into(&fresh, s, mark, shelf.as_deref()).map_err(|e| Bad::new(507, e))?;
+        pour::into(&fresh, s, mark, shelf.as_deref(), ask.port > 0)?;
         aside.settle();
         r.changed_here(settings::save(set.patch, &was["conf"]));
         r.restart = ask.port > 0;
@@ -140,9 +143,6 @@ fn call(app: &A, rq: &Rq, run: impl FnOnce(&Ask) -> Result<Report, Bad>) -> Res 
     }
     let busy = app.of::<Busy>();
     let Some(_one) = busy.0.try_lock() else { return bad(409, "지금 옮기는 중이에요. 끝난 뒤에 다시 해 주세요.") };
-    if !work::running(app).is_empty() {
-        return bad(409, "지금 하는 일이 있어요. 끝나거나 멈춘 뒤에 다시 해 주세요.");
-    }
     let d = rq.json()?;
     let on = |k: &str| d[k] == true;
     let ask = Ask { from: st(&d["from"]).into(), dry: on("dry"), work: d["work"].as_str().map(String::from), over: on("over"), port: app.port() };
@@ -153,10 +153,18 @@ fn call(app: &A, rq: &Rq, run: impl FnOnce(&Ask) -> Result<Report, Bad>) -> Res 
     Ok(out.into())
 }
 
+/// 켜져 있는 이 plop 에 가져온다. 읽고 있는 메모는 기록에 표시가 없어 따로 본다.
+fn here(app: &A, ask: &Ask) -> Result<Report, Bad> {
+    if !ask.dry && memo::busy(app).is_some() {
+        return bad(409, "지금 메모를 읽고 있어요. 다 읽은 뒤에 다시 해 주세요.");
+    }
+    records(&app.store, ask)
+}
+
 pub const PIECE: Piece = Piece {
     name: "moving",
     routes: |r| {
-        r.post("/internal/moving", |app, rq| call(app, rq, |ask| records(&app.store, ask)));
+        r.post("/internal/moving", |app, rq| call(app, rq, |ask| here(app, ask)));
         r.post("/internal/moving/phones", |app, rq| call(app, rq, phones));
     },
     ..Piece::NONE

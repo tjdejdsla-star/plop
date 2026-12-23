@@ -59,7 +59,8 @@ and schedules, add-ons and watching come over switched off, so nothing happens t
 are not moved: the report names each one to enter again. If something changed in the new plop since the last time, it
 stops and says so; `--over` goes on and keeps the current records in `backups`. Phones are a separate step because two
 plops with the same key push each other off the relay. An app calls the same thing at `POST /internal/moving`
-(`{"from", "dry", "work", "over"}`) and `POST /internal/moving/phones`, only from this computer.
+(`{"from", "dry", "work", "over"}`) and `POST /internal/moving/phones`, only from this computer. While the new plop is
+answering or working it refuses (409), because an answer that arrives later would land on an old record.
 
 ## Test
 

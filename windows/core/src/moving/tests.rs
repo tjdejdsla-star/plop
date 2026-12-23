@@ -215,6 +215,19 @@ fn what_was_done_here_does_not_stick_to_old_work_of_the_same_number() {
 }
 
 #[test]
+fn a_plop_that_is_answering_is_left_alone() {
+    let (s, old) = (new_plop(), OldPlop::full());
+    let live = |dry| records(&s, &Ask { port: 1, over: true, dry, ..ask(&old) }).map(|_| ()).map_err(|e| e.code);
+    let said = s.ins("INSERT INTO talk(role,text,at,done) VALUES('hub','답하는 중',1,0)", []);
+    assert_eq!((live(false), live(true)), (Err(409), Ok(())), "보는 것은 언제든 된다");
+    s.x("UPDATE talk SET done=1 WHERE id=?", [said]);
+    let id = s.ins("INSERT INTO jobs(title,status,created) VALUES('하는 일','running',1)", []);
+    assert_eq!(live(false), Err(409));
+    s.x("UPDATE jobs SET status='done' WHERE id=?", [id]);
+    assert_eq!(live(false), Ok(()));
+}
+
+#[test]
 fn a_move_that_stops_halfway_puts_the_files_back() {
     let (_s, shelf) = (new_plop(), conf::data().join("backups/x"));
     let (one, new) = (conf::data().join("site/1.json"), conf::data().join("site/2.json"));

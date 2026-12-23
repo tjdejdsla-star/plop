@@ -48,11 +48,23 @@ fn columns(db: &Connection, schema: &str, table: &str) -> rusqlite::Result<Vec<S
     db.prepare(&format!("PRAGMA {schema}.table_info({table})"))?.query_map([], |r| r.get(1))?.collect()
 }
 
-/// from 에 다 채운 기록을 s 에 붓는다. mark 는 kv 에 남길 것, shelf 는 있던 기록을 따로 남길 폴더.
-pub fn into(from: &Path, s: &Store, mut mark: Value, shelf: Option<&Path>) -> Result<(), String> {
-    let why = |e: rusqlite::Error| format!("새 기록에 적지 못했어요: {e}. 디스크에 남은 곳이 있는지 확인한 뒤 다시 해 주세요.");
+/// 켜져 있는 plop 이 지금 답하거나 하는 것이 있으면 붓지 않는다. 그 답은 번호로 적혀서, 붓고 나면 번호가 같은 옛 기록을 덮는다.
+pub fn quiet(s: &Store) -> Result<(), Bad> {
+    const BUSY: &str = "SELECT 1 AS n FROM talk WHERE done=0 UNION ALL SELECT 1 FROM jobs WHERE status IN ('planning','running') LIMIT 1";
+    if s.one(BUSY, []).is_some() {
+        return bad(409, "지금 답하거나 하는 일이 있어요. 끝나거나 멈춘 뒤에 다시 해 주세요.");
+    }
+    Ok(())
+}
+
+/// from 에 다 채운 기록을 s 에 붓는다. mark 는 kv 에 남길 것, shelf 는 있던 기록을 따로 남길 폴더, live 는 s 를 쓰는 plop 이 켜져 있는가.
+pub fn into(from: &Path, s: &Store, mut mark: Value, shelf: Option<&Path>, live: bool) -> Result<(), Bad> {
+    let why = |e: rusqlite::Error| Bad::new(507, format!("새 기록에 적지 못했어요: {e}. 디스크에 남은 곳이 있는지 확인한 뒤 다시 해 주세요."));
     tables::ready(s);
     let db = s.lock();
+    if live {
+        quiet(s)?; // 자물쇠를 쥔 채로 한 번 더. 이 뒤에 온 말은 새 번호를 받는다
+    }
     if let Some(shelf) = shelf {
         put_aside(&db, shelf).map_err(why)?;
     }
