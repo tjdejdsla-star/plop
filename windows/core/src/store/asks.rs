@@ -1,5 +1,6 @@
 //! 확인 카드(asks 표): AI 가 허용을 물으면 하나 생기고, 답하거나 시간이 지나면 닫힌다.
 use super::*;
+use crate::choice;
 
 /// 새 확인 카드.
 #[derive(Clone, Debug)]
@@ -85,7 +86,8 @@ impl Store {
     pub fn decide(&self, aid: i64, allow: bool, note: Option<&str>) -> bool {
         let late = {
             let _g = self.lock();
-            let Some(a) = self.ask(aid).filter(|a| a.s("status") == "pending") else { return false };
+            // 고르는 카드는 보기를 골라야만 닫힌다(choice)
+            let Some(a) = self.ask(aid).filter(|a| a.s("status") == "pending" && !choice::is_choice(a)) else { return false };
             let late = a.of("expires").is_some_and(|e| now() >= e);
             if !late {
                 self.close_ask(aid, if allow { "allowed" } else { "denied" }, note);
@@ -146,16 +148,25 @@ impl Store {
         self.q("SELECT DISTINCT job_id FROM asks WHERE status='pending' AND blocking=1 AND job_id IS NOT NULL", []).iter().map(|r| r.i("job_id")).collect()
     }
 
-    /// 기한이 지난 카드를 닫는다(1분마다).
+    /// 기한이 지난 카드를 닫는다(1분마다). 고르는 카드는 choice 가 제 말로 내린다.
     pub fn expire_asks(&self) {
-        for r in self.q("SELECT id FROM asks WHERE status='pending' AND expires IS NOT NULL AND expires<?", [now()]) {
-            self.expire_ask(r.i("id"));
+        for a in self.q("SELECT * FROM asks WHERE status='pending' AND expires IS NOT NULL AND expires<?", [now()]) {
+            if !choice::is_choice(&a) {
+                self.expire_ask(a.i("id"));
+            }
         }
     }
 
+    /// 일이 자리를 비웠다: 허용을 기다리던 카드를 닫는다.
+    /// 고르는 카드는 일이 끝난 뒤에도 답할 수 있어서, 멈춘 일의 것만 내린다.
     pub fn cancel_asks_of(&self, jid: i64) {
-        for r in self.q("SELECT id FROM asks WHERE status='pending' AND job_id=?", [jid]) {
-            self.expire_ask(r.i("id"));
+        let ended = self.job(jid).is_some_and(|j| ["done", "failed"].contains(&j.s("status")));
+        for a in self.q("SELECT * FROM asks WHERE status='pending' AND job_id=?", [jid]) {
+            if !choice::is_choice(&a) {
+                self.expire_ask(a.i("id"));
+            } else if !ended {
+                choice::drop_card(self, a.i("id"), choice::STOPPED);
+            }
         }
     }
 
