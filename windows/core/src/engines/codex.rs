@@ -157,6 +157,8 @@ impl Codex {
         let (sandbox, ask) = match req.tools {
             // 안전한 읽기 말고는 하나씩 plop 에 묻는다: 작업 폴더 안의 지우기도 plop 의 규칙을 거치게
             Tools::All => ("workspace-write", "untrusted"),
+            // 윈도우의 Codex 는 따로 세운 울타리가 없으면 읽는 명령까지 묻지도 않고 막는다. 묻게 하고 읽는 것만 들인다(permit)
+            Tools::Read if cfg!(windows) => ("read-only", "untrusted"),
             _ => ("read-only", "never"),
         };
         let mut p = json!({
@@ -235,6 +237,8 @@ impl Codex {
     }
 }
 
+const LOOK_ONLY: &str = "묻고 답하는 중에는 읽고 찾기만 할 수 있다. 읽은 것만으로 답하고, 고치거나 돌려 봐야 하는 것은 그렇다고 말한다.";
+
 /// 왜 안 되는지 도는 차례에 덧붙이는 말.
 fn steer(asked: &Value, why: &str) -> Value {
     let text = format!("방금 하려던 동작은 plop 이 허락하지 않았다. 까닭: {}", head(why, 1500));
@@ -244,7 +248,13 @@ fn steer(asked: &Value, why: &str) -> Value {
 /// Codex 가 하려는 것을 plop 의 허용 규칙에 묻는다. 모르는 부탁이면 None. 거절이면 까닭을 why 에 담는다.
 fn permit(app: &A, req: &Req, method: &str, p: &Value, read: &Reader, why: &mut String) -> Option<Value> {
     let mut ask = |tool: &str, input: Value| {
-        let said = if req.tools == Tools::All { permissions::ask(app, &Call { job: req.job, tool, input: &input }) } else { Err(String::new()) };
+        let call = Call { job: req.job, tool, input: &input };
+        let said = match req.tools {
+            Tools::All => permissions::ask(app, &call),
+            Tools::Read if permissions::only_reads(app, &call) => Ok(()),
+            Tools::Read => Err(LOOK_ONLY.into()),
+            Tools::None => Err(String::new()),
+        };
         said.map_err(|e| *why = e).is_ok()
     };
     let decision = |yes: bool| Some(json!({"decision": if yes { "accept" } else { "decline" }}));
@@ -377,6 +387,20 @@ mod tests {
         assert_eq!(shell("pwsh -NoProfile -Command ls"), ("PowerShell", "ls".into()));
         assert_eq!(shell("cmd.exe /c del a.txt"), ("Cmd", "del a.txt".into()));
         assert_eq!(shell("git status").1, "git status");
+    }
+
+    #[test]
+    fn a_talk_may_read_but_not_change() {
+        let app = crate::engines::test_app();
+        let req = Req { tools: Tools::Read, ..Req::new(Role::Talk, "") };
+        let ask = |command: &str| {
+            let mut why = String::new();
+            let p = json!({"command": format!("powershell.exe -Command \"{command}\""), "cwd": conf::work_dir()});
+            let said = permit(app, &req, "item/commandExecution/requestApproval", &p, &Reader::default(), &mut why).unwrap();
+            (st(&said["decision"]).to_string(), why)
+        };
+        assert_eq!(ask("Get-Content '메모.txt'"), ("accept".into(), String::new()));
+        assert_eq!(ask("Get-Content a.txt; Remove-Item b.txt"), ("decline".into(), LOOK_ONLY.into()));
     }
 
     #[test]

@@ -73,6 +73,11 @@ pub fn judge_in(app: &A, call: &Call<'_>, cwd: Option<&str>) -> Verdict {
     judge::decide(app, call, cwd.or(call.input["cwd"].as_str())).verdict
 }
 
+/// 읽고 찾기만 하는 것인가(비밀 파일은 아니다). 카드를 낼 수 없는 자리, 곧 묻고 답하는 중에 쓴다.
+pub fn only_reads(app: &A, call: &Call<'_>) -> bool {
+    matches!(judge::kind_of(app, call), kinds::Kind::ReadWork | kinds::Kind::ReadOut)
+}
+
 /// 카드의 답을 기다린다. 허용이면 Ok, 아니면 AI 에게 줄 말.
 pub fn wait(app: &A, ask: i64) -> Result<(), String> {
     judge::wait(app, ask)
