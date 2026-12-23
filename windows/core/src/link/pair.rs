@@ -34,8 +34,8 @@ impl Ticket {
             noise::b64(&home.public),
             home.room,
             self.word,
-            quote(relay, ":/"),
-            quote(&home::pc_name(), "")
+            url_part(relay).replace("%3A", ":").replace("%2F", "/"),
+            url_part(&home::pc_name())
         );
         if !hints.is_empty() {
             q.push_str("&l=");
@@ -45,21 +45,9 @@ impl Ticket {
     }
 }
 
-/// 주소에 넣을 수 있게 바꾼다(파이썬 urllib.parse.quote).
-fn quote(s: &str, safe: &str) -> String {
-    let plain = |b: u8| b.is_ascii_alphanumeric() || b"_.-~".contains(&b) || safe.as_bytes().contains(&b);
-    s.bytes().map(|b| if plain(b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn names_are_quoted_like_python() {
-        assert_eq!(quote("거실 PC/1", ""), "%EA%B1%B0%EC%8B%A4%20PC%2F1");
-        assert_eq!(quote("https://a.b:8/c?d", ":/"), "https://a.b:8/c%3Fd");
-    }
 
     #[test]
     fn a_ticket_fits_only_its_own_word_until_it_expires() {

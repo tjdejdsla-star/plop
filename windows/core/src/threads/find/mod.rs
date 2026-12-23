@@ -128,13 +128,9 @@ fn inline(ext: &str) -> Option<&'static str> {
     })
 }
 
-fn ext_of(p: &Path) -> String {
-    p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
-}
-
 fn found(rq: &Rq) -> Result<(PathBuf, String), Bad> {
     let Some(p) = resolve(rq.s(0)) else { return bad(404, "그 파일은 이제 열 수 없어요.") };
-    let ext = ext_of(&p);
+    let ext = ext(&p);
     let most = if ["mp4", "mov", "m4v", "webm"].contains(&ext.as_str()) { 100 * MB } else { 50 * MB };
     if p.metadata().map_or(0, |m| m.len()) > most {
         return bad(413, "파일이 커서 여기서는 열 수 없어요. PC 에서 열어 주세요.");
@@ -147,10 +143,8 @@ fn r_found(_: &A, rq: &Rq) -> Res {
     let mut reply = FileReply { ctype: inline(&ext).unwrap_or("application/octet-stream").into(), ..Default::default() };
     reply.headers.push(("x-content-type-options", "nosniff".into()));
     if inline(&ext).is_none() {
-        let name: String = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let name: String =
-            name.bytes().map(|b| if b.is_ascii_alphanumeric() || b"._-".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
-        reply.headers.push(("content-disposition", format!("attachment; filename*=UTF-8''{name}")));
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        reply.headers.push(("content-disposition", format!("attachment; filename*=UTF-8''{}", url_part(&name))));
     }
     reply.path = path;
     Ok(Reply::File(reply))

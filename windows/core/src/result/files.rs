@@ -2,8 +2,8 @@
 //! 내주는 것은 AI 가 결과로 적은 것 가운데 작업 폴더 안에 정말 있는 파일뿐이다. plop 의 자료와 비밀로 보이는 이름은 내주지 않는다.
 use super::plain::{grp, has, rx};
 use crate::http::{bad, Blob, FileReply, Reply, Res};
+use crate::util::{ext, from_url, url_part};
 use crate::{conf, paths};
-use percent::decode;
 use std::path::{Component, Path, PathBuf};
 
 const MB: u64 = 1024 * 1024;
@@ -55,44 +55,12 @@ rx!(SECRET, r"(?i)(^|[/\\])(\.env|secrets?|credentials?)([/\\]|$)|\.key$|token|o
 rx!(LINKED, r"\]\(\s*<?([^)>]+?)>?\s*\)");
 rx!(WINDOWS_PLACE, r"^/?[A-Za-z]:[\\/]");
 
-pub fn ext(p: &Path) -> String {
-    p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
-}
-
 pub fn kind_of(p: &Path) -> Option<(&'static str, &'static str)> {
     let e = ext(p);
     KINDS.iter().find(|k| k.0.split(' ').any(|x| x == e)).map(|k| (k.1, k.2))
 }
 
 // ---------------------------------------------------------------- 적힌 글 → 진짜 자리
-mod percent {
-    /// %XX 를 푼다. 틀린 꼴이면 그대로 둔다.
-    pub fn decode(s: &str) -> String {
-        let b = s.as_bytes();
-        let (mut out, mut i) = (Vec::with_capacity(b.len()), 0);
-        while i < b.len() {
-            let hex =
-                (b[i] == b'%').then(|| b.get(i + 1..i + 3)).flatten().and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok());
-            match hex {
-                Some(c) => {
-                    out.push(c);
-                    i += 3;
-                }
-                None => {
-                    out.push(b[i]);
-                    i += 1;
-                }
-            }
-        }
-        String::from_utf8(out).unwrap_or_else(|_| s.to_string())
-    }
-
-    pub fn encode(s: &str) -> String {
-        s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~/".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
-    }
-}
-pub use percent::encode;
-
 /// '파일:' 줄의 값에서 자리만 꺼낸다: 링크 [이름](주소), <주소>, `주소`, file://, %XX, ~ 를 푼다.
 pub fn unwrap(raw: &str) -> String {
     const QUOTES: [char; 6] = ['`', '"', '\'', ' ', '<', '>'];
@@ -105,7 +73,7 @@ pub fn unwrap(raw: &str) -> String {
     let s = s.trim().trim_matches(QUOTES);
     let low = s.to_lowercase();
     let s = if low.starts_with("file://") { s[7..].strip_prefix("localhost").unwrap_or(&s[7..]) } else { s };
-    let s = if s.contains('%') { decode(s) } else { s.to_string() };
+    let s = if s.contains('%') { from_url(s) } else { s.to_string() };
     // file:///C:/… 는 빗금 하나가 앞에 남는다
     let s = if has(&WINDOWS_PLACE, &s) { s.trim_start_matches('/').to_string() } else { s };
     let s = match s.strip_prefix('~') {
@@ -234,7 +202,7 @@ pub fn send(f: &Found, save: bool) -> Res {
     };
     let mut headers = guarded(rule);
     if save || f.kind == "file" {
-        headers.push(("content-disposition", format!("attachment; filename*=UTF-8''{}", encode(&name(&f.path)))));
+        headers.push(("content-disposition", format!("attachment; filename*=UTF-8''{}", url_part(&name(&f.path)))));
     } else if f.kind == "text" {
         if let Some(t) = wide(&f.path) {
             return Ok(Reply::Bytes(Blob { ctype: ctype.into(), body: t.into(), headers }));

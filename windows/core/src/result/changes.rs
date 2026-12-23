@@ -130,7 +130,7 @@ pub fn picture(j: &Row, path: &str, before: bool) -> Result<Found, &'static str>
 
 /// 그 커밋의 그림을 꺼내 자료 폴더에 둔다.
 fn old_picture(j: &Row, at: usize, root: &Path, base: &str, path: &str) -> Option<PathBuf> {
-    let to = place(j).with_file_name(format!("{}-{at}-{}.{}", j.i("id"), head(base, 8), files::ext(Path::new(path))));
+    let to = place(j).with_file_name(format!("{}-{at}-{}.{}", j.i("id"), head(base, 8), ext(path)));
     if to.is_file() {
         return Some(to);
     }

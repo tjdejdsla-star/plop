@@ -40,22 +40,18 @@ fn answer(app: &A, rq: &Rq) -> Res {
         return choice::answer_card(app, &a, &d);
     }
     let Some(allow) = d["allow"].as_bool() else { return bad(400, "allow 는 true 또는 false 여야 해요.") };
-    let note = d["note"].as_str().filter(|n| !n.is_empty()).map(|n| cut_plain(n, 500));
+    let note = d["note"].as_str().filter(|n| !n.is_empty()).map(|n| head(n, 500));
     if !app.store.decide(id, allow, note.as_deref()) {
         return bad(409, "이미 답했거나 없는 확인이에요.");
     }
     if let Some(a) = app.store.ask(id).filter(|_| allow) {
         keep(app, &a, &d);
         if let (Some(job), Some(fix)) = (a.oi("job_id"), d["fix"].as_str().map(str::trim).filter(|f| !f.is_empty())) {
-            fix_plan(app, job, &cut_plain(fix, 500));
+            fix_plan(app, job, &head(fix, 500));
         }
     }
     crate::work::kick(app);
     ok()
-}
-
-fn cut_plain(s: &str, n: usize) -> String {
-    s.chars().take(n).collect()
 }
 
 /// 허용한 것을 어디까지 이어 쓸지: 이번만, 이 일 동안, 늘.
@@ -78,7 +74,7 @@ fn fix_plan(app: &A, top: i64, fix: &str) {
         let body = if j.b("body") { j.s("body") } else { j.s("raw") };
         app.store.update_job_quiet(j.i("id"), json!({"body": format!("{body}{HEAD}시작 전 계획을 사용자가 이렇게 고쳐 달라고 했어요: {fix}")}));
     }
-    app.store.note_quiet(top, &format!("시작 전에 고친 점: {}", cut_plain(fix, 120)));
+    app.store.note_quiet(top, &format!("시작 전에 고친 점: {}", head(fix, 120)));
 }
 
 /// 화면에 보인 카드만 한꺼번에. 늦게 도착한 물음은 남겨 둔다.
@@ -100,7 +96,7 @@ fn allow_waiting(app: &A, rq: &Rq) -> Res {
 fn deny_waiting(app: &A, rq: &Rq) -> Res {
     let d = rq.json()?;
     let job = d["job"].as_i64();
-    let note = d["note"].as_str().filter(|n| !n.trim().is_empty()).map_or("모두 거절".into(), |n| cut_plain(n, 500));
+    let note = d["note"].as_str().filter(|n| !n.trim().is_empty()).map_or("모두 거절".into(), |n| head(n, 500));
     let done = settle(app, false, &note, |a| job.is_none_or(|j| a.oi("job_id") == Some(j)) && a.s("kind") != choice::KIND);
     Ok(json!({"denied": done}).into())
 }
@@ -187,10 +183,10 @@ fn history(app: &A, rq: &Rq) -> Res {
         if out.len() < 200 {
             let note = r.s("note");
             out.push(json!({
-                "id": r.i("id"), "job": r.v("job_id"), "kind": k, "status": r.s("status"), "note": cut_plain(note, 80),
+                "id": r.i("id"), "job": r.v("job_id"), "kind": k, "status": r.s("status"), "note": head(note, 80),
                 "pass": r.s("status") == "denied" && note.starts_with("검토 AI") && !note.contains("이번만 허용함"),
                 "cat": r.v("cat"), "label": r.os("cat").and_then(Kind::from).map_or("", Kind::label),
-                "what": cut_plain(r.s("what"), 160), "from": r.s("frm"), "at": r.f("created"),
+                "what": head(r.s("what"), 160), "from": r.s("frm"), "at": r.f("created"),
             }));
         }
     }
@@ -221,7 +217,7 @@ fn pass(app: &A, rq: &Rq) -> Res {
         return bad(409, "검토 AI 가 막은 줄만 이번만 허용할 수 있어요.");
     };
     let until = memory::pass_give(&app.store, r.s("tool_name"), r.s("tool_input"), id, r.oi("job_id"));
-    app.store.x("UPDATE asks SET note=? WHERE id=?", (cut_plain(&format!("{} · 이번만 허용함", r.s("note")), 300), id));
+    app.store.x("UPDATE asks SET note=? WHERE id=?", (head(&format!("{} · 이번만 허용함", r.s("note")), 300), id));
     if let Some(j) = r.oi("job_id") {
         app.store.note_quiet(j, "검토 AI 가 막은 동작을 사람이 이번만 허용했어요. 같은 동작은 다음에 한 번 지나가요.");
     }

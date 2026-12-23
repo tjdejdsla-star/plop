@@ -9,6 +9,7 @@ mod send;
 
 use crate::app::A;
 use crate::i18n;
+use crate::util::from_url;
 use axum::body::{Body, Bytes};
 use axum::extract::{ConnectInfo, Request, State as Ax};
 use axum::http::{header, HeaderMap, HeaderValue, Method};
@@ -125,12 +126,12 @@ impl Rq {
     pub fn new(method: &str, uri: &str, headers: HeaderMap, raw: Bytes, from: Peer) -> Rq {
         let whole = uri.to_string();
         let (path, query) = uri.split_once('?').unwrap_or((uri, ""));
-        let path = tidy(&unquote(path, false));
+        let path = tidy(&from_url(path));
         let query = query
             .split('&')
             .filter(|s| !s.is_empty())
             .map(|kv| kv.split_once('=').unwrap_or((kv, "")))
-            .map(|(k, v)| (unquote(k, true), unquote(v, true)))
+            .map(|(k, v)| (from_url(&k.replace('+', " ")), from_url(&v.replace('+', " "))))
             .collect();
         Rq { method: method.into(), path, from, headers, raw, uri: whole, query, args: vec![] }
     }
@@ -195,28 +196,6 @@ impl Rq {
 fn tidy(path: &str) -> String {
     let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
     format!("/{}", parts.join("/"))
-}
-
-/// %XX 를 푼다. plus 면 + 는 빈칸.
-fn unquote(s: &str, plus: bool) -> String {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        match b[i] {
-            b'%' if i + 2 < b.len() => match std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok()) {
-                Some(x) => {
-                    out.push(x);
-                    i += 2;
-                }
-                None => out.push(b'%'),
-            },
-            b'+' if plus => out.push(b' '),
-            c => out.push(c),
-        }
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 pub type Handler = fn(&A, &Rq) -> Res;
@@ -443,7 +422,6 @@ mod tests {
         assert_eq!(rq.path, "/project/여행/room");
         assert_eq!(rq.q("q"), Some("a b&c"));
         assert_eq!(rq.q_int("limit", 60, 1, 200), 200);
-        assert_eq!(unquote("100%", false), "100%");
         let path = |uri: &str| Rq::new("GET", uri, HeaderMap::new(), Bytes::new(), Peer::Phone("x".into())).path;
         assert_eq!((path("//internal//link/").as_str(), path("/%2Fterm/1/ws").as_str(), path("").as_str()), ("/internal/link", "/term/1/ws", "/"));
     }

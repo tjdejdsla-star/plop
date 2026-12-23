@@ -27,7 +27,7 @@ fn exts(kind: &str) -> &'static [&'static str] {
 
 /// 화면이 고를 그림: image, video, audio, pdf, html, text, file
 fn kind_of(p: &Path) -> &'static str {
-    let e = super::ext_of(p);
+    let e = ext(p);
     let is = |k: &str| exts(k).contains(&e.as_str());
     match e.as_str() {
         "svg" => "image",
@@ -85,7 +85,7 @@ fn walk(roots: &[PathBuf], ask: &Ask, loose: bool, end: Instant) -> Vec<Hit> {
 
 fn hit(path: PathBuf, rel: &str, ask: &Ask, words: &[String], loose: bool) -> Option<Hit> {
     let name = path.file_name()?.to_string_lossy().into_owned();
-    if ask.kind.is_some_and(|k| !exts(k).contains(&super::ext_of(&path).as_str())) {
+    if ask.kind.is_some_and(|k| !exts(k).contains(&ext(&path).as_str())) {
         return None;
     }
     if ask.kind == Some("shot") && !["스크린샷", "screenshot", "캡처", "capture"].iter().any(|w| rel.to_lowercase().contains(w)) {

@@ -32,7 +32,7 @@ rx! {
 
 /// 글만 뽑는다. 못 뽑으면 빈 글.
 pub(super) fn extract(path: &Path) -> String {
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    let ext = ext(path);
     let Ok(raw) = std::fs::read(path) else { return String::new() };
     let text = match ext.as_str() {
         "txt" | "md" | "csv" => plain(&raw),

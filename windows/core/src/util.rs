@@ -114,9 +114,27 @@ pub fn sha256_hex(data: &[u8]) -> String {
     Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// 파일 이름의 끝(점 없이, 작은 글자로).
+pub fn ext(p: impl AsRef<std::path::Path>) -> String {
+    p.as_ref().extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
+}
+
 /// 주소에 넣을 수 있게(%EA%B0%80 …).
 pub fn url_part(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+/// 주소에 적힌 %XX 를 푼다. 글이 되지 않으면(이름에 정말 % 가 든 파일) 그대로 둔다.
+pub fn from_url(s: &str) -> String {
+    let b = s.as_bytes();
+    let (mut out, mut i) = (Vec::with_capacity(b.len()), 0);
+    while i < b.len() {
+        let hex = (b[i] == b'%').then(|| b.get(i + 1..i + 3)).flatten().and_then(|h| std::str::from_utf8(h).ok());
+        let byte = hex.filter(|h| !h.starts_with('+')).and_then(|h| u8::from_str_radix(h, 16).ok());
+        out.push(byte.unwrap_or(b[i]));
+        i += if byte.is_some() { 3 } else { 1 };
+    }
+    String::from_utf8(out).unwrap_or_else(|_| s.to_string())
 }
 
 /// 받침이 있나(한글이 아니면 숫자·영문 읽는 소리로 어림).
@@ -175,6 +193,17 @@ macro_rules! note {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_name_survives_the_trip_through_an_address() {
+        assert_eq!(url_part("거실 PC/1"), "%EA%B1%B0%EC%8B%A4%20PC%2F1");
+        for s in ["거실 PC/1", "100%", "100%ab.txt", "a+b", "%", "%+1", "~/x?y=1&z#w"] {
+            assert_eq!(from_url(&url_part(s)), s);
+        }
+        for s in ["100%", "100%ab.txt", "%+1", "%zz", "%2"] {
+            assert_eq!(from_url(s), s);
+        }
+    }
+
     #[test]
     fn cuts_by_letters() {
         assert_eq!(cut("가나다라마", 5), "가나다라마");

@@ -5,6 +5,7 @@ use super::shell::progs::{self, plain};
 use super::shell::{scan, Prog, Scan, Shell};
 use super::touch::Walk;
 use super::words::*;
+use crate::util::ext;
 use regex::Regex;
 use std::path::PathBuf;
 use std::sync::LazyLock;
@@ -70,7 +71,7 @@ pub fn inside(g: &Ground, res: &Scan, cwd: &Spot) -> Vec<Inside> {
 }
 
 fn shell_of(path: &std::path::Path, body: &str) -> Option<Shell> {
-    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let ext = ext(path);
     match ext.as_str() {
         "sh" | "bash" | "zsh" | "command" => Some(Shell::Bash),
         "ps1" | "psm1" => Some(Shell::Power),

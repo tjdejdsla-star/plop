@@ -72,7 +72,7 @@ pub fn end(pid: u32) -> Result<(), String> {
 /// 부모가 먼저 끝나면 그 번호를 상관없는 프로그램이 다시 쓴다. 자식보다 늦게 태어난 것은 부모가 아니다.
 pub fn parent(pid: u32) -> Option<u32> {
     let up = processes().into_iter().find(|p| p.pid == pid)?.parent;
-    match (born(up), born(pid)) {
+    match (started(up), started(pid)) {
         (Some(up), Some(me)) if up > me => None,
         _ => Some(up),
     }
@@ -112,22 +112,6 @@ pub fn processes() -> Vec<super::Process> {
         CloseHandle(snap);
     }
     out
-}
-
-/// 그 프로그램이 켜진 때. 볼 수 없는 것(윈도우의 것)이면 None.
-fn born(pid: u32) -> Option<u64> {
-    // SAFETY: 받은 손잡이를 끝에서 닫고, 때 넷을 받을 자리를 준다
-    unsafe {
-        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        if p.is_null() {
-            return None;
-        }
-        let mut t = [FILETIME::default(); 4];
-        let [at, end, kernel, user] = &mut t;
-        let ok = GetProcessTimes(p, at, end, kernel, user) != 0;
-        CloseHandle(p);
-        ok.then_some((t[0].dwHighDateTime as u64) << 32 | t[0].dwLowDateTime as u64)
-    }
 }
 
 /// 스레드마다 따로 세는 SetThreadExecutionState 대신 프로그램 하나의 부탁으로 한다. 그래야 켠 스레드와 끄는 스레드가 달라도 되고,

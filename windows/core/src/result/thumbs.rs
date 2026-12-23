@@ -1,8 +1,8 @@
 //! 결과 그림의 작은 미리 보기(server/server.py 의 _thumb). 긴 변 600, JPEG, 100KB 아래로 자료 폴더의 thumbs/ 에 둔다.
 //! 그림 파일만 만든다. 글, 페이지, 문서, 영상은 첫 장을 그려 줄 도구가 아직 없어서 화면이 그림 없이 보여 준다.
-use super::files::{ext, stamp, Found};
+use super::files::{stamp, Found};
 use crate::conf;
-use crate::util::write_file;
+use crate::util::{ext, write_file};
 use image::codecs::jpeg::JpegEncoder;
 use image::{DynamicImage, ImageDecoder, ImageReader, Rgb, RgbImage};
 use std::path::PathBuf;
