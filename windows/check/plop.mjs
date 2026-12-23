@@ -101,6 +101,12 @@ export class Plop {
     await until(() => fetch(this.url + '/health').then(() => false, () => true), 'plop 이 꺼지지 않아요', 20);
   }
 
+  /// 창은 두고 몸통만 끈다. 다시 켤 때는 wake(). 윈도우는 몸통을 끄면 창도 닫혀서 쓸 수 없다.
+  async rest() {
+    this.body.kill();
+    await until(() => fetch(this.url + '/health').then(() => false, () => true), 'plop 이 꺼지지 않아요', 20);
+  }
+
   /// 창 크기. 윈도우에서는 진짜 창을 바꾼다(테두리까지 센 크기).
   async size(width, height) {
     if (WIN) shell('window.ps1', '-Width', width, '-Height', height);

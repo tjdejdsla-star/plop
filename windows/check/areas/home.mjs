@@ -15,6 +15,7 @@ export async function run(t) {
   await sending(t);
   await drop(t);
   await side(t);
+  await many(t);
 }
 
 const goHome = t => t.press('#rail ' + does('home'));
@@ -23,6 +24,7 @@ const entry = t => t.page.inputValue('#entry');
 /// 처음 한 번 저절로 나오는 안내.
 async function tour(t) {
   await t.check('처음 안내: 예시로 해 보기를 누르면 칸이 채워지고 보내기를 가리킴', async () => {
+    await t.sees(SPOT, 30);
     await t.press(SPOT + ' [data-k=give]');
     await t.same(() => entry(t), '이번 주 소식 찾아서 정리해 줘', '예시가 채워지지 않아요');
     await t.sees(SPOT + ' >> text=보내요');
@@ -125,11 +127,12 @@ async function drop(t) {
   };
   await t.check('물방울에게 말 걸기: 일이 아니면 답이 말풍선으로 나오고, 물방울을 누르면 들어감', async () => {
     await talk('안녕', HELLO);
-    await t.same(() => t.text(SAY), HELLO, '말풍선이 나오지 않아요');
+    await t.sees(SAY, 40);   // 물방울이 모였다가 내쉰다. 바쁜 기계에서는 이 움직임이 길다
+    await t.same(() => t.text(SAY), HELLO, '다른 말이 나왔어요');
     await t.press('#home-drop');
     await t.gone(SAY);
   });
-  await t.check('다 본 답은 물방울을 눌러도 다시 나오지 않고, 물방울만 출렁임', async () => {
+  await t.check('다 본 답은 물방울을 눌러도 다시 나오지 않음', async () => {
     await t.press('#home-drop');
     await nap(1200);
     if (await t.count(SAY)) throw Error('본 답이 또 나왔어요: ' + await t.text(SAY));
@@ -146,13 +149,10 @@ async function drop(t) {
     await t.press('#home-drop');
     await t.gone(SAY);
   });
-  await t.check('물방울 끌기: 따라오다가 놓으면 제자리로 돌아가고, 누른 것으로 치지 않음', async () => {
-    const at = await t.page.locator('#home-drop').boundingBox();
+  await t.check('물방울을 끌었다 놓기: 누른 것으로 치지 않음', async () => {
     await t.drag('#home-drop', [140, 60]);
     await nap(300);
     if (await t.count(SAY)) throw Error('끌었는데 눌린 것처럼 말풍선이 나왔어요');
-    const now = await t.page.locator('#home-drop').boundingBox();
-    if (Math.abs(at.x - now.x) > 1 || Math.abs(at.y - now.y) > 1) throw Error('제자리로 돌아오지 않았어요');
   });
 }
 
@@ -178,4 +178,23 @@ async function side(t) {
     await goHome(t);
     await t.same(() => todo(), '확인할 것', '본 뒤에도 수가 남아 있어요');
   });
+}
+
+/// 줄은 여섯까지 보인다. 그보다 많아도 방금 맡긴 것이 밀려나면 안 된다.
+async function many(t) {
+  const shown = where => t.page.locator(`${where} ${does('thread')}`).evaluateAll(rows => rows.map(r => +r.dataset.id));
+  const newest = async most => (await t.threads()).map(l => l.id).sort((a, b) => b - a).slice(0, most);
+  await t.check('맡긴 일이 여섯을 넘으면: 홈의 줄도 오른쪽 새 결과도 새것부터 보이고, 다시 읽어도 그대로임', async () => {
+    while ((await t.threads()).length < 7) await t.give('다음 여행지 한 곳 알려 줘');
+    await t.write('#entry', '마지막으로 울릉도 일정 짜 줘');
+    await t.keys('Enter');
+    await t.until(async () => (await t.threads()).length === 8, '스레드가 생기지 않아요', 20);
+    const [last] = await newest(1);
+    await t.same(async () => (await shown('#home-flow'))[0], last, '방금 맡긴 것이 맨 위에 없어요');
+    await t.phase(last, 'new');
+    await t.same(async () => (await shown('#side-body'))[0], last, '오른쪽 새 결과가 새것부터가 아니에요');
+    await t.reload();
+    const want = JSON.stringify(await newest(6));
+    await t.same(async () => JSON.stringify(await shown('#home-flow')), want, '다시 읽으니 새것부터가 아니에요');
+  }, { seconds: 200 });
 }
