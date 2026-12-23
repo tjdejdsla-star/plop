@@ -1,0 +1,106 @@
+import SwiftUI
+
+/// 켜고 끄는 줄. 줄 어디를 눌러도 바뀐다. `SwitchRow("알림 받기", $on, .bell)`
+public struct SwitchRow: View {
+    private let title: String
+    private let sub: String?
+    private let icon: Icon?
+    @Binding private var on: Bool
+
+    public init(_ title: String, _ on: Binding<Bool>, _ icon: Icon? = nil, sub: String? = nil) {
+        self.title = title
+        self.sub = sub
+        self.icon = icon
+        _on = on
+    }
+
+    public var body: some View {
+        Row(title, sub: sub, action: { on.toggle() }) {
+            if let icon { RowIcon(icon) }
+        } tail: {
+            KnobFace(on: on)
+        }
+        .feel(on)
+        .accessibilityRepresentation { Toggle(title, isOn: $on) }
+    }
+}
+
+/// 스위치만. words 는 화면 읽기에 쓰인다.
+public struct Knob: View {
+    private let words: String
+    @Binding private var on: Bool
+
+    public init(_ words: String, _ on: Binding<Bool>) {
+        self.words = words
+        _on = on
+    }
+
+    public var body: some View {
+        Button { on.toggle() } label: { KnobFace(on: on) }
+            .buttonStyle(.plain)
+            .feel(on)
+            .accessibilityRepresentation { Toggle(words, isOn: $on) }
+    }
+}
+
+struct KnobFace: View {
+    let on: Bool
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
+        let height: CGFloat = pick(20, 28)
+        let width: CGFloat = pick(34, 48)
+        Capsule()
+            .fill(on ? Tone.text : Tone.deep)
+            .frame(width: width, height: height)
+            .overlay(alignment: .leading) {
+                Capsule()
+                    .fill(on ? Tone.page : Color.white)
+                    .shadow(color: .black.opacity(0.16), radius: 1.5, y: 0.5)
+                    .frame(width: height * 1.12 - 4, height: height - 4)
+                    .offset(x: on ? width - (height * 1.12 - 4) - 2 : 2)
+            }
+            .opacity(enabled ? 1 : 0.4)
+            .animation(Move.small, value: on)
+            .lively(on)
+    }
+}
+
+/// 값을 고르는 줄. 누르면 바로 옆에 작은 메뉴가 뜬다. 바깥 어딘가에 `popups()` 가 있어야 한다.
+/// `ValueRow("언어", $language, [Choice(.ko, "한국어"), Choice(.en, "English")])`
+public struct ValueRow<Value: Hashable>: View {
+    private let title: String
+    private let sub: String?
+    private let icon: Icon?
+    private let choices: [Choice<Value>]
+    @Binding private var chosen: Value
+    @State private var open = false
+
+    public init(_ title: String, _ chosen: Binding<Value>, _ choices: [Choice<Value>], _ icon: Icon? = nil, sub: String? = nil) {
+        self.title = title
+        self.sub = sub
+        self.icon = icon
+        self.choices = choices
+        _chosen = chosen
+    }
+
+    public var body: some View {
+        Row(title, sub: sub, action: { open.toggle() }) {
+            if let icon { RowIcon(icon) }
+        } tail: {
+            HStack(spacing: 5) {
+                Text(current).type(pick(.sub, .row)).foregroundStyle(open ? Tone.strong : Tone.muted).lineLimit(1)
+                Glyph(.choose, pick(9, 11), .semibold).foregroundStyle(Tone.trace)
+            }
+            .popup($open) {
+                MenuList(choices.map { choice in
+                    MenuItem(choice.title, choice.icon, sub: choice.sub, chosen: choice.value == chosen) { chosen = choice.value }
+                })
+            }
+        }
+        .feel(chosen)
+        .accessibilityValue(current)
+    }
+
+    private var current: String { choices.first { $0.value == chosen }?.title ?? "" }
+}

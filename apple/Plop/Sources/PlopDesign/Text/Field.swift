@@ -1,0 +1,82 @@
+import SwiftUI
+
+/// 한 줄 입력칸. `Field($name, "이름")`, 찾기는 `Field($word, "찾기", .search)`
+public struct Field: View {
+    private let hint: String
+    private let icon: Icon?
+    private let secret: Bool
+    private let problem: String?
+    private let done: () -> Void
+    @Binding private var text: String
+    @FocusState private var typing: Bool
+
+    /// problem 이 있으면 칸 아래에 무엇이 잘못됐는지 적는다. secret 은 열쇠와 비밀번호.
+    public init(
+        _ text: Binding<String>, _ hint: String, _ icon: Icon? = nil, secret: Bool = false,
+        problem: String? = nil, done: @escaping () -> Void = {}
+    ) {
+        _text = text
+        self.hint = hint
+        self.icon = icon
+        self.secret = secret
+        self.problem = problem
+        self.done = done
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: Space.small) {
+                if let icon { Glyph(icon, pick(13, 16)).foregroundStyle(Tone.faint) }
+                input
+                if !text.isEmpty, icon == .search { clear }
+            }
+            .padding(.horizontal, pick(10, 14))
+            .frame(minHeight: pick(32, 46))
+            .background(Tone.card, in: shape)
+            .overlay { shape.strokeBorder(problem == nil ? Tone.edge : Tone.muted, lineWidth: pick(1, 0.67)) }
+            .focusRing(typing, shape)
+            .contentShape(shape)
+            .onTapGesture { typing = true }
+            if let problem { Hint(problem) }
+        }
+    }
+
+    private var input: some View {
+        Group {
+            if secret { SecureField(text: $text, prompt: prompt) { Text(hint) } } else { TextField(text: $text, prompt: prompt) { Text(hint) } }
+        }
+        .textFieldStyle(.plain)
+        .type(pick(.row, .body))
+        .foregroundStyle(Tone.strong)
+        .focused($typing)
+        .onSubmit(done)
+    }
+
+    private var prompt: Text { Text(hint).foregroundStyle(Tone.faint) }
+
+    private var clear: some View {
+        Button { text = "" } label: {
+            Glyph(.close, pick(8, 9), .bold)
+                .foregroundStyle(Tone.muted)
+                .frame(width: pick(16, 20), height: pick(16, 20))
+                .background(Tone.chosen, in: Circle())
+                .contentShape(Circle().inset(by: -10))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(String(localized: "지우기", bundle: .module))
+    }
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: pick(10, 14), style: .continuous) }
+}
+
+public extension View {
+    /// 글을 쓰거나 글쇠로 고르는 자리의 테두리. 무채색이고 크기를 바꾸지 않는다.
+    func focusRing<S: InsettableShape>(_ on: Bool, _ shape: S) -> some View {
+        overlay {
+            shape.inset(by: -1.5).stroke(Tone.strong.opacity(0.5), lineWidth: 1.5)
+                .opacity(on ? 1 : 0)
+                .animation(Move.small, value: on)
+                .allowsHitTesting(false)
+        }
+    }
+}

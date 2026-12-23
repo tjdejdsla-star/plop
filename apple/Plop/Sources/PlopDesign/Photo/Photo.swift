@@ -1,0 +1,72 @@
+import SwiftUI
+
+/// 그림 하나. 자리의 크기를 먼저 정해 두어 그림이 와도 화면이 밀리지 않는다.
+/// `Photo(id, width: 120, height: 90)`
+public struct Photo: View {
+    private let id: String
+    private let width: CGFloat?
+    private let height: CGFloat
+    private let fit: ContentMode
+    private let radius: CGFloat
+    private let words: String
+    @State private var picture: CGImage?
+    @State private var missing = false
+    @State private var space: CGFloat = 0
+    @Environment(\.photos) private var photos
+    @Environment(\.displayScale) private var density
+
+    /// width 를 주지 않으면 자리를 채운다. words 는 화면 읽기가 읽어 줄 설명.
+    public init(
+        _ id: String, width: CGFloat? = nil, height: CGFloat, fit: ContentMode = .fill,
+        radius: CGFloat = Round.medium, words: String = ""
+    ) {
+        self.id = id
+        self.width = width
+        self.height = height
+        self.fit = fit
+        self.radius = radius
+        self.words = words
+    }
+
+    public var body: some View {
+        ZStack {
+            if let picture {
+                Image(decorative: picture, scale: density).resizable().aspectRatio(contentMode: fit).transition(.opacity)
+            } else if missing {
+                Tone.fill.overlay { Glyph(.photo, 18, .light).foregroundStyle(Tone.trace) }
+            } else {
+                Skeleton(height: height, radius: 0)
+            }
+        }
+        .frame(width: width, height: height)
+        .frame(maxWidth: width == nil ? .infinity : nil)
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { space = $0 }
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .task(id: Need(id: id, pixels: pixels)) { await fetch() }
+        .accessibilityElement()
+        .accessibilityLabel(words)
+        .accessibilityAddTraits(.isImage)
+        .accessibilityHidden(words.isEmpty)
+    }
+
+    private struct Need: Equatable {
+        let id: String
+        let pixels: Int
+    }
+
+    /// 자리를 덮을 만큼만. 창을 끌 때마다 다시 풀지 않게 큰 걸음으로 올린다.
+    private var pixels: Int {
+        let side = max(width ?? space, height) * density * (fit == .fill ? 1.5 : 1)
+        return side <= 0 ? 0 : Int((side / 256).rounded(.up)) * 256
+    }
+
+    private func fetch() async {
+        guard pixels > 0 else { return }
+        let found = await photos.image(id, pixels: pixels)
+        guard !Task.isCancelled else { return }
+        withAnimation(.easeOut(duration: 0.15)) {
+            picture = found ?? picture
+            missing = picture == nil
+        }
+    }
+}

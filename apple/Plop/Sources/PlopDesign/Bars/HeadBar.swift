@@ -1,0 +1,89 @@
+import SwiftUI
+
+public extension View {
+    /// 앱의 맨 바깥에 한 번. 바탕 글씨와 색, 작은 메뉴가 뜰 자리를 깐다.
+    func groundwork() -> some View {
+        type(.body)
+            .foregroundStyle(Tone.text)
+            .tint(Tone.strong)
+            .popups()
+    }
+
+    /// 위 막대. 내용은 그 아래로 지나가며 흐려지고, 높이는 막대가 스스로 정한다.
+    func topBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
+        safeAreaBar(edge: .top, spacing: 0, content: bar)
+    }
+
+    /// 아래 막대. 높이를 스스로 재서 내용이 가리지 않는다. 글자가 커지거나 작성칸이 자라도 따라간다.
+    func bottomBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
+        safeAreaBar(edge: .bottom, spacing: 0, content: bar)
+    }
+}
+
+/// 화면 위의 이름과 단추. 아이폰은 이름이 가운데, Mac 은 왼쪽.
+/// `.topBar { HeadBar("설정", back: { close() }) { GlassButton(.dots, "더 보기") { … } } }`
+public struct HeadBar<Tail: View>: View {
+    private let title: String
+    private let kicker: String?
+    private let shown: Bool
+    private let back: (() -> Void)?
+    private let tail: Tail
+
+    /// kicker 는 이름 위의 작은 글(프로젝트 이름). shown 이 거짓이면 이름을 감춘다. 큰 제목이 아직 보일 때 쓴다.
+    public init(
+        _ title: String, kicker: String? = nil, shown: Bool = true, back: (() -> Void)? = nil,
+        @ViewBuilder tail: () -> Tail = { EmptyView() }
+    ) {
+        self.title = title
+        self.kicker = kicker
+        self.shown = shown
+        self.back = back
+        self.tail = tail()
+    }
+
+    public var body: some View {
+        BarLayout(centered: !isMac) {
+            ZStack { if let back { GlassButton(.back, String(localized: "뒤로", bundle: .module), action: back) } }
+            VStack(alignment: isMac ? .leading : .center, spacing: 0) {
+                if let kicker { Text(kicker).type(.sub).foregroundStyle(Tone.faint) }
+                Text(title).type(.head).foregroundStyle(Tone.strong).accessibilityAddTraits(.isHeader)
+            }
+            .lineLimit(1)
+            .opacity(shown ? 1 : 0)
+            .animation(Move.small, value: shown)
+            GlassRow(gap: 6) { tail }
+        }
+        .padding(.horizontal, pick(12, 16))
+        .frame(minHeight: Extent.bar)
+        .padding(.vertical, pick(0, 4))
+    }
+}
+
+/// 왼쪽, 가운데, 오른쪽. 가운데 글은 화면 한가운데에 두되 양옆과 겹치면 줄인다.
+private struct BarLayout: Layout {
+    let centered: Bool
+    private let gap: CGFloat = 10
+
+    init(centered: Bool) { self.centered = centered }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+        return CGSize(width: proposal.replacingUnspecifiedDimensions().width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 3 else { return }
+        let left = subviews[0].sizeThatFits(.unspecified)
+        let right = subviews[2].sizeThatFits(.unspecified)
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .unspecified)
+        subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
+        let from = bounds.minX + (left.width > 0 ? left.width + gap : 0)
+        let to = bounds.maxX - (right.width > 0 ? right.width + gap : 0)
+        let wanted = min(subviews[1].sizeThatFits(.unspecified).width, max(0, to - from))
+        let middle = min(max(bounds.midX - wanted / 2, from), to - wanted)
+        subviews[1].place(
+            at: CGPoint(x: centered ? middle : from, y: bounds.midY), anchor: .leading,
+            proposal: ProposedViewSize(width: wanted, height: bounds.height)
+        )
+    }
+}

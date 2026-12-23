@@ -1,0 +1,100 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// 여러 줄 입력칸. 한글 조합을 건드리지 않고, 정한 줄 수까지 자란 뒤에는 안에서 구른다.
+/// Mac 은 돌아옴 글쇠로 보내고 shift 와 함께 누르면 줄을 바꾼다. 아이폰은 줄을 바꾸고 보내기는 단추로 한다.
+/// `Editor($text, "메시지 입력", focus: $typing) { send() } paste: { items in attach(items) }`
+public struct Editor: View {
+    @Binding private var text: String
+    private let hint: String
+    private let lines: ClosedRange<Int>
+    private let step: TypeStep
+    private let focus: Binding<Bool>?
+    private let keys: ((EditorKey) -> Bool)?
+    private let send: (() -> Void)?
+    private let paste: (([Pasted]) -> Void)?
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.isEnabled) private var enabled
+
+    /// lines 는 가장 낮을 때와 높을 때의 줄 수. keys 는 고르는 목록이 떠 있을 때 화살표와 esc 를 먼저 받아 처리하면 참을 돌려준다.
+    public init(
+        _ text: Binding<String>, _ hint: String, lines: ClosedRange<Int> = 1...8, step: TypeStep = .body,
+        focus: Binding<Bool>? = nil, keys: ((EditorKey) -> Bool)? = nil, send: (() -> Void)? = nil,
+        paste: (([Pasted]) -> Void)? = nil
+    ) {
+        _text = text
+        self.hint = hint
+        self.lines = lines
+        self.step = step
+        self.focus = focus
+        self.keys = keys
+        self.send = send
+        self.paste = paste
+    }
+
+    public var body: some View {
+        EditorBox(text: $text, setup: EditorSetup(
+            hint: hint, lines: lines, step: step, factor: step.factor(textSize), enabled: enabled,
+            focus: focus, keys: keys, send: send, paste: paste
+        ))
+        .overlay(alignment: .topLeading) {
+            if text.isEmpty {
+                Text(hint).type(step).foregroundStyle(Tone.faint).lineLimit(1).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+/// 입력칸이 먼저 물어보는 글쇠.
+public nonisolated enum EditorKey: Sendable { case up, down, tab, escape, enter }
+
+/// 붙여 넣은 그림이나 파일.
+public nonisolated enum Pasted: Sendable {
+    case image(Data, UTType)
+    case file(URL)
+}
+
+struct EditorSetup {
+    let hint: String
+    let lines: ClosedRange<Int>
+    let step: TypeStep
+    let factor: CGFloat
+    let enabled: Bool
+    let focus: Binding<Bool>?
+    let keys: ((EditorKey) -> Bool)?
+    let send: (() -> Void)?
+    let paste: (([Pasted]) -> Void)?
+
+    var font: PlatformFont { .systemFont(ofSize: step.size * factor) }
+
+    /// 글자 모양. 새로 친 글에도 그대로 이어진다.
+    var look: [NSAttributedString.Key: Any] {
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = step.gap * factor
+        return [.font: font, .foregroundColor: Shade.strong, .kern: step.tracking * factor, .paragraphStyle: style]
+    }
+
+    /// 줄 수만큼의 높이.
+    func height(_ count: Int) -> CGFloat {
+        let line = ceil(font.ascender - font.descender + font.leading)
+        return line * CGFloat(count) + step.gap * factor * CGFloat(count - 1)
+    }
+
+    func clamp(_ height: CGFloat) -> CGFloat {
+        min(max(height, self.height(lines.lowerBound)), self.height(lines.upperBound))
+    }
+}
+
+/// 글 상자와 바깥 값을 잇는다. 상자가 알린 글이 되돌아온 것이면 상자에 다시 쓰지 않아 조합이 끊기지 않는다.
+struct EditorEcho {
+    private var last = ""
+
+    mutating func told(_ text: String) { last = text }
+
+    /// 바깥에서 정말로 바꿨을 때만 참.
+    mutating func isNew(_ text: String) -> Bool {
+        guard text != last else { return false }
+        last = text
+        return true
+    }
+}
