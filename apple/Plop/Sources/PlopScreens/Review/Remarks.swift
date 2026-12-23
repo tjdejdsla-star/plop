@@ -139,6 +139,7 @@ private struct ReplyBox: View {
                 .disabled(text.allSatisfy(\.isWhitespace))
             }
         }
+        .inSight()
         .onAppear { typing = true }
     }
 }
