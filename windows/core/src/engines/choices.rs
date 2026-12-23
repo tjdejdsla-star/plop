@@ -1,6 +1,7 @@
 //! 모델 고르는 창에 보일 쉬운 말(server/modelchoice.py): GET /engines?models=1 의 choices, rest, off_why.
 use super::{codex, menu, resting, resting_models, Auth, E};
 use crate::app::A;
+use crate::util::local_now;
 use chrono::{Datelike, Local, TimeZone, Timelike};
 use serde_json::{json, Value};
 
@@ -27,7 +28,7 @@ pub fn when_ko(at: f64) -> String {
     let half = if t.hour() < 12 { "오전" } else { "오후" };
     let hour = if t.hour() % 12 == 0 { 12 } else { t.hour() % 12 };
     let clock = if t.minute() == 0 { format!("{half} {hour}시") } else { format!("{half} {hour}시 {}분", t.minute()) };
-    match (t.date_naive() - Local::now().date_naive()).num_days() {
+    match (t.date_naive() - local_now().date_naive()).num_days() {
         0 => format!("오늘 {clock}"),
         1 => format!("내일 {clock}"),
         _ => {

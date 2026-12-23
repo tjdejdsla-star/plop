@@ -1,5 +1,5 @@
 //! 여기저기서 쓰는 작은 도구. 글자는 바이트가 아니라 글자 수로 센다(한글).
-use chrono::{Local, TimeZone};
+use chrono::{DateTime, Local, TimeZone};
 use serde_json::Value;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -43,6 +43,11 @@ pub fn fmt(pattern: &str, at: f64) -> String {
         Some(t) => t.format(pattern).to_string(),
         None => String::new(),
     }
+}
+
+/// 이 컴퓨터의 시각으로 본 지금. chrono 에 바로 물으면 옮긴 시계(clock)를 모른다.
+pub fn local_now() -> DateTime<Local> {
+    Local.timestamp_opt(now() as i64, 0).earliest().unwrap_or_else(Local::now)
 }
 
 pub fn hm(at: f64) -> String {
