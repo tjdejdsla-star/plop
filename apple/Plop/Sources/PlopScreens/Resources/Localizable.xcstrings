@@ -1847,16 +1847,6 @@
         }
       }
     },
-    "고름": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chosen"
-          }
-        }
-      }
-    },
     "고정": {
       "localizations": {
         "en": {
