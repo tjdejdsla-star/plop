@@ -11973,7 +11973,8 @@ function onKey(e){ if(plopFolders.active()||studioKeys?.(e)) return; if(!S.on||e
   if(inboxKey(e,inSR)||wbKeys(e,inSR)){e.preventDefault();e.stopImmediatePropagation();return;}
   if(inSR&&inSR.matches&&inSR.matches('input[data-ed]')&&k==='Enter'&&!e.isComposing){ e.preventDefault(); e.stopImmediatePropagation(); const kk=inSR.dataset.ed, nn=+kk.slice(4); if(kk.startsWith('ev')) evAct('save',nn); else memoEditSave(nn); return; }
   if(inSR&&inSR.matches&&inSR.matches('[data-in]')&&k==='Enter'&&!e.isComposing&&!e.shiftKey){ e.preventDefault(); e.stopImmediatePropagation(); sendFrom(inSR.dataset.in); return; }
-  if(k==='Escape'){ if($('#ctx')){ ctxClose(); e.stopImmediatePropagation(); return; } if(inSR&&typing()){ inSR.blur(); if(S.quick||S.pjTo){ S.quick=null; S.pjTo=''; renderMain(); } e.stopImmediatePropagation(); return; }
+  if(k==='Escape'){ if(doc.querySelector('.sb-menu.on')) return;   /* 줄 메뉴는 제 글쇠로 닫힌다. 여기서 받으면 메뉴를 둔 채 뒤로 나간다 */
+    if($('#ctx')){ ctxClose(); e.stopImmediatePropagation(); return; } if(inSR&&typing()){ inSR.blur(); if(S.quick||S.pjTo){ S.quick=null; S.pjTo=''; renderMain(); } e.stopImmediatePropagation(); return; }
     if(typing()) return; if(back()){ e.preventDefault(); e.stopImmediatePropagation(); } return; }
   if(typing()||mod||e.altKey||e.isComposing) return;
   if(/^[1-9]$/.test(k)&&!LEGACY.includes(S.page)){ const pn=$$('#mn .pane:not([data-gone])').pop(), kb=pn?[...pn.querySelectorAll('[data-kn]')]:[]; if(kb.length){ const b=kb.find(x=>x.dataset.kn===k); e.preventDefault(); e.stopImmediatePropagation(); if(b&&!b.disabled) b.click(); return; } }
