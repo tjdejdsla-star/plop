@@ -57,6 +57,8 @@ struct ShowFace: View {
     let width: CGFloat?
     let height: CGFloat
     var isWide = false
+    /// 본체에 그림이 없었다. 빈 네모를 두지 않고 이름만 적는다.
+    @State private var isLost = false
 
     var body: some View {
         switch show.kind {
@@ -69,8 +71,8 @@ struct ShowFace: View {
             .clipShape(shape)
             .overlay { rim }
         default:
-            if let picture = Poster.address(show, wide: isWide) {
-                Photo(picture, width: width, height: height, words: show.title, anchor: show.isSheet ? .top : .center)
+            if !isLost, let picture = Poster.address(show, wide: isWide) {
+                Photo(picture, width: width, height: height, words: show.title, anchor: show.isSheet ? .top : .center) { isLost = true }
                     .overlay { rim }
                     .overlay { if show.kind == .video { play } }
             } else {

@@ -69,6 +69,9 @@ private struct TurnFace: View {
             }
         }
         .transition(.opacity)
+        // 같은 이름의 단추가 카드마다 있다. 화면 읽기가 어느 카드인지 말할 수 있게 묶는다
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(need.text)
     }
 
     // MARK: 글
