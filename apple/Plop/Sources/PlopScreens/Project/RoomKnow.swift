@@ -26,6 +26,9 @@ struct RoomKnow: View {
             }
         }
         .task {
+            let bounds = plop.projects.bounds(name)
+            await bounds.settle()
+            guard bounds.value?.items.isEmpty == false else { return }
             let tree = plop.files.tree(Root.project(name).text)
             await tree.load()
             guides = Self.known.filter(tree.has)
@@ -154,7 +157,7 @@ private struct RuleRow: View {
     let hint: String
     let value: String
     let isLong: Bool
-    let save: (String) -> Void
+    let save: (String) -> Task<Bool, Never>
     @State private var text = ""
     @State private var isOpen = false
 
@@ -186,7 +189,11 @@ private struct RuleRow: View {
     }
 
     private func keep() {
-        if text != value { save(text.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        withAnimation(Move.small) { isOpen = false }
+        let new = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 받아 주지 않은 글은 고칠 수 있게 그대로 열어 둔다
+        Task {
+            if new != value { guard await save(new).value else { return } }
+            withAnimation(Move.small) { isOpen = false }
+        }
     }
 }

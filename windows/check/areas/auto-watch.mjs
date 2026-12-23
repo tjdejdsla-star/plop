@@ -116,13 +116,14 @@ async function falling(t, blog) {
 async function removing(t, blog) {
   await t.check('빼기: 목록에서 빠지고, 되돌리기를 누르면 다시 지켜봄', async () => {
     await open(t, /서버가 .*(멈추|꺼지|응답)/);
+    const row = line(t, '가게').filter({ has: t.page.locator(does('au-unwatch')) });   // 그사이 꺼진 것이 지난 기록에도 이름을 남긴다
     const shop = async () => (await watch(t)).servers.some(s => s.url.includes('shop.example.com'));
-    await t.press(line(t, '가게').locator(does('au-unwatch')));
+    await t.press(row.locator(does('au-unwatch')));
     await t.sees(/뺐어요/);
-    await t.gone(line(t, '가게'));
+    await t.gone(row);
     if (await shop()) throw Error('아직 지켜보고 있어요');
     await t.press('#toast ' + does('undo'));
-    await t.sees(line(t, '가게'));
+    await t.sees(row);
     if (!(await shop())) throw Error('다시 지켜보지 않아요');
   });
 }

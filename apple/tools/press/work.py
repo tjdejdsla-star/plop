@@ -53,7 +53,8 @@ class Once:
     def print(self):
         if self.trouble:
             return self.trouble
-        calls = sorted({f"{c.method} {plain(road(c.path))}" for c in self.calls if c.method != "GET"})
+        # 봤다는 부탁은 화면이 열리면 저절로 간다. 누른 것과 겹치기도 하고 안 겹치기도 한다
+        calls = sorted({f"{c.method} {plain(road(c.path))}" for c in self.calls if c.method != "GET" and not c.path.endswith("/seen")})
         # 본체에 간 부탁이 같으면 같은 일이다. 그 뒤에 무엇이 먼저 그려졌는지는 때마다 다르다
         change = bool(self.change.opened) if calls else self.change.print()
         return json.dumps([change, calls, sorted(plain(n) for n in self.notes)], ensure_ascii=False)

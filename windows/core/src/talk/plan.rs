@@ -58,19 +58,26 @@ pub(super) fn line_up(app: &A, entry: i64, here: &Value) {
         let Some(j) = s.job(*id) else { continue };
         let thread = seat(s, &j, here);
         attach_talk(s, *id, thread);
-        let body = j.os("body").unwrap_or(j.s("raw"));
-        if j.s("kind") == "project" {
-            // 미션을 거느린 일은 스스로 돌지 않는다. 미션이 도는 동안 "하는 중"이다
-            s.update_job_quiet(*id, json!({"status": "running", "step": 2, "body": body, "started": now()}));
-        } else {
-            tasks::prepick(app, *id);
-            s.update_job_quiet(*id, json!({"status": "queued", "step": 1, "body": body}));
-        }
+        stand(app, &j);
     }
     s.changed();
     if !ids.is_empty() {
         work::kick(app);
     }
+}
+
+/// 나누기를 마친 일을 줄에 세운다. 자리를 잡는 사이에 그만둔 일은 그만둔 채로 둔다.
+fn stand(app: &A, j: &Row) {
+    let id = j.i("id");
+    let body = j.os("body").unwrap_or(j.s("raw"));
+    let next = if j.s("kind") == "project" {
+        // 미션을 거느린 일은 스스로 돌지 않는다. 미션이 도는 동안 "하는 중"이다
+        json!({"status": "running", "step": 2, "body": body, "started": now()})
+    } else {
+        tasks::prepick(app, id);
+        json!({"status": "queued", "step": 1, "body": body})
+    };
+    app.store.update_job_if(id, "planning", next);
 }
 
 /// 앞 일을 바로잡은 말이라 그 일의 스레드로 이미 들어갔다. 줄에 세울 때 다시 옮기지 않는다.
@@ -356,5 +363,19 @@ mod tests {
         assert_eq!(uses(&json!({"uses": ["web", "x", "see"], "risk": "high"})).as_deref(), Some("web,see,risk"));
         assert_eq!(uses(&json!({"uses": null})), None);
         assert_eq!(words(&json!({"raw": " ", "title": "표지"})), "표지");
+    }
+
+    #[test]
+    fn a_job_stopped_while_it_is_being_lined_up_stays_stopped() {
+        let app = engines::test_app();
+        let read = |id| app.store.job(id).unwrap();
+        for (kind, lined) in [("job", "queued"), ("project", "running")] {
+            let new = || read(app.store.add_job(NewJob { title: "표지".into(), kind: Some(kind.into()), status: "planning".into(), ..Default::default() }));
+            let (kept, dropped) = (new(), new());
+            assert!(work::cancel(app, dropped.i("id")));
+            stand(app, &kept);
+            stand(app, &dropped);
+            assert_eq!((read(kept.i("id")).s("status"), read(dropped.i("id")).s("status")), (lined, "canceled"));
+        }
     }
 }

@@ -12,6 +12,7 @@ $Out = (Resolve-Path $Out).Path
 . "$PSScriptRoot\..\installer\lib.ps1"
 Set-Size 1920 1080
 Clear-Desktop
+Watch-Stray
 $p = Start-Process $Setup '/S' -Wait -PassThru
 if ($p.ExitCode -or -not (Test-Path $exe)) { throw "깔지 못했어요: $($p.ExitCode)" }
 
