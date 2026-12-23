@@ -100,11 +100,18 @@ public final class WaterDirector {
         changed()
     }
 
-    /// 답이 왔다. waits 가 참이면 품고 있다가 누를 때 내쉰다.
-    public func answer(_ text: String, id: Int, waits: Bool = false) {
+    /// 답이 왔다. waits 가 참이면 품고 있다가 누를 때 내쉰다. 아직 쓰이는 중이면 isGrowing 으로 내쉬고 늘 때마다 `grow` 로 알린다.
+    public func answer(_ text: String, id: Int, waits: Bool = false, isGrowing: Bool = false) {
         words[id] = text
-        let answer = Mind.Answer(id: id, letters: text.count)
+        let answer = Mind.Answer(id: id, letters: text.count, isGrowing: isGrowing)
         if waits { mind.kept = answer } else { mind.breatheOut(answer) }
+        changed()
+    }
+    /// 쓰이는 중인 답의 글이 늘었거나 다 쓰였다. 다 쓰일 때까지는 저절로 거두지 않는다.
+    public func grow(_ text: String, id: Int, isDone: Bool) {
+        guard words[id] != nil else { return }
+        words[id] = text
+        mind.grow(id, letters: text.count, isDone: isDone)
         changed()
     }
     /// 보이는 답을 거둔다.
@@ -203,7 +210,7 @@ public final class WaterDirector {
         publish()
     }
     private func publish() {
-        let now = mind.bubble.map { WaterBubble(size: CGSize(width: $0.size.x * unit, height: $0.size.y * unit), ink: $0.ink) } ?? WaterBubble()
+        let now = mind.bubble.map { WaterBubble(size: CGSize(width: $0.room.x * unit, height: $0.room.y * unit), ink: $0.ink) } ?? WaterBubble()
         if bubble != now { bubble = now }
         if answer != mind.answer?.id { answer = mind.answer?.id }
         if seated != mind.rows.seated { seated = mind.rows.seated }
@@ -263,7 +270,7 @@ private extension CGRect {
 
 /// 말풍선에서 글이 보이는 만큼.
 public struct WaterBubble: Equatable, Sendable {
-    /// 물이 깔린 넓이.
+    /// 글이 보일 수 있는 넓이.
     public var size = CGSize.zero
     /// 글의 진하기(0~1).
     public var ink = 0.0

@@ -81,5 +81,5 @@ private struct WindowKeys: View {
         .accessibilityHidden(true)
     }
 
-    private var isWriting: Bool { studio.thread.map { plop.pens[.thread($0)].isTyping } ?? false }
+    private var isWriting: Bool { plop.pens[studio.thread.map { .thread($0) } ?? .home].isTyping }
 }

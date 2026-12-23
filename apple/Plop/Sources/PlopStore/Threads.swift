@@ -107,6 +107,7 @@ import PlopData
     public private(set) var racing: [Int] = []
     /// plop 이 쓰는 중인 답의 번호.
     public private(set) var answering: Int?
+    public var canStop: Bool { going != nil || answering != nil }
     /// 쓰다 만 말. 다른 기기에서도 이어 쓴다.
     public private(set) var draft: String
 

@@ -60,6 +60,10 @@ extension Detail {
                 out.append(.race(Item.Race(group: tag.group, title: lane.title, at: item.at, lanes: [new])))
             }
         }
+        // "따로 맡겼어요" 라는 답이 먼저, 그 아래에 도는 카드
+        for place in places.values where place + 1 < out.count {
+            if case .said(let said) = out[place + 1], !said.isMine { out.swapAt(place, place + 1) }
+        }
         return out
     }
 }
