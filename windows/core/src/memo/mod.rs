@@ -32,6 +32,7 @@ use crate::store::Finish;
 use crate::talk;
 
 pub use ask::{need, threads_out};
+pub use desk::busy;
 pub use link::look as link_of;
 pub use save::{adopt, put_back};
 pub use say::{learn, noted, put, take};

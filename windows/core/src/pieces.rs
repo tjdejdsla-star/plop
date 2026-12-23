@@ -57,6 +57,7 @@ pub const PIECES: &[Piece] = &[
     crate::settings::PIECE,
     crate::proxy::PIECE,
     crate::backup::PIECE,
+    crate::moving::PIECE,
     crate::diag::PIECE,
     crate::threads::PIECE,
     crate::work::PIECE,

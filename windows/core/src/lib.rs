@@ -39,6 +39,7 @@ pub mod memory;
 pub mod messages;
 pub mod mine;
 pub mod models;
+pub mod moving;
 pub mod notice;
 pub mod os;
 pub mod outside;

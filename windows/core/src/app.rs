@@ -179,7 +179,7 @@ async fn listen(want: u16) -> std::io::Result<tokio::net::TcpListener> {
 }
 
 /// 같은 자료 폴더로 켜진 plop 이 있으면 그 포트. 자료 폴더의 lock 파일을 잡아 둘이 함께 켜지지 않게 한다.
-fn already_on(data: &std::path::Path) -> Option<u16> {
+pub(crate) fn already_on(data: &std::path::Path) -> Option<u16> {
     static HELD: Mutex<Option<std::fs::File>> = Mutex::new(None);
     let mut held = HELD.lock();
     if held.is_some() {

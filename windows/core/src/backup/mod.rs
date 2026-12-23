@@ -39,8 +39,8 @@ fn ours(name: &str) -> bool {
 }
 
 /// 만들어 둔 백업(만든 때, 이름, 크기). 새것부터.
-fn shelved() -> Vec<(f64, String, u64)> {
-    let mut items: Vec<(f64, String, u64)> = fs::read_dir(shelf())
+fn shelved(shelf: &Path) -> Vec<(f64, String, u64)> {
+    let mut items: Vec<(f64, String, u64)> = fs::read_dir(shelf)
         .into_iter()
         .flatten()
         .flatten()
@@ -56,30 +56,46 @@ fn shelved() -> Vec<(f64, String, u64)> {
 
 /// 가장 새 백업에 든 대화·일 기록을 to 로 꺼내고, 그 백업을 만든 때를 준다. 쓸 만한 백업이 없으면 None.
 pub fn rescue(to: &Path) -> Option<f64> {
-    shelved().into_iter().find_map(|(at, name, _)| {
-        let mut zip = zip::ZipArchive::new(File::open(shelf().join(name)).ok()?).ok()?;
-        let mut from = zip.by_name(DATA).ok()?;
-        io::copy(&mut from, &mut File::create(to).ok()?).ok().map(|_| at)
+    rescue_from(&shelf(), &[DATA], to, |_| true)
+}
+
+/// 다른 자료 폴더의 백업에서 꺼낸다. names 는 압축 안에서 찾을 기록의 이름, fits 는 꺼낸 것이 쓸 만한지.
+pub fn rescue_from(shelf: &Path, names: &[&str], to: &Path, fits: impl Fn(&Path) -> bool) -> Option<f64> {
+    shelved(shelf).into_iter().find_map(|(at, name, _)| {
+        let mut zip = zip::ZipArchive::new(File::open(shelf.join(name)).ok()?).ok()?;
+        let inside = names.iter().find(|n| zip.index_for_name(n).is_some())?;
+        io::copy(&mut zip.by_name(inside).ok()?, &mut File::create(to).ok()?).ok()?;
+        fits(to).then_some(at)
     })
 }
 
 fn listing(app: &A) -> Value {
     let whys = fs::read_to_string(shelf().join("index.json")).map(|t| parse(&t)).unwrap_or_default();
     let items: Vec<Value> =
-        shelved().into_iter().map(|(at, name, size)| json!({"size": size, "at": at as i64, "why": st(&whys[&name]["why"]), "name": name})).collect();
+        shelved(&shelf()).into_iter().map(|(at, name, size)| json!({"size": size, "at": at as i64, "why": st(&whys[&name]["why"]), "name": name})).collect();
     json!({"items": items, "keep": KEEP, "busy": app.of::<Making>().0.is_locked()})
+}
+
+/// 비밀을 적어 두는 칸의 이름인가.
+pub fn secret_name(key: &str) -> bool {
+    static NAME: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)token|secret|passw|api[_-]?key|apikey|cookie|auth|bearer|private|credential|(^|_)key$|^key").unwrap());
+    NAME.is_match(key)
+}
+
+/// 생김새가 비밀 같은 글인가.
+pub fn secret_text(s: &str) -> bool {
+    static LOOKS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(sk-|sk_|xox[abp]-|ghp_|gho_|github_pat_|AIza|ya29\.|eyJ|[A-Za-z0-9+_=-]{40,}$)").unwrap());
+    LOOKS.is_match(s.trim()) && !s.contains("__")
 }
 
 /// 이름이나 생김새가 비밀 같은 값을 뺀다. 구조는 그대로 둔다.
 fn without_secrets(v: Value, key: &str) -> Value {
-    static NAME: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?i)token|secret|passw|api[_-]?key|apikey|cookie|auth|bearer|private|credential|(^|_)key$|^key").unwrap());
-    static LOOKS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(sk-|sk_|xox[abp]-|ghp_|gho_|github_pat_|AIza|ya29\.|eyJ|[A-Za-z0-9+_=-]{40,}$)").unwrap());
     match v {
         Value::Object(m) => Value::Object(m.into_iter().map(|(k, v)| (k.clone(), without_secrets(v, &k))).collect()),
         Value::Array(a) => Value::Array(a.into_iter().map(|x| without_secrets(x, key)).collect()),
-        Value::String(s) if !s.is_empty() && (NAME.is_match(key) || LOOKS.is_match(s.trim()) && !s.contains("__")) => json!(LEFT_OUT),
-        Value::Number(_) if NAME.is_match(key) => json!(LEFT_OUT),
+        Value::String(s) if !s.is_empty() && (secret_name(key) || secret_text(&s)) => json!(LEFT_OUT),
+        Value::Number(_) if secret_name(key) => json!(LEFT_OUT),
         v => v,
     }
 }

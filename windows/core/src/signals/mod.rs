@@ -32,6 +32,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 pub use card::{ask_in, claim, give_back, needs, News, OUTSIDE, THREADS};
 pub use found::name_of;
+pub use sources::{short, IDS};
 pub use words::at_once;
 
 /// 켜져 있는 동안만 기억하는 것.

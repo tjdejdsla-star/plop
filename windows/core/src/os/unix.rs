@@ -102,6 +102,8 @@ pub fn keep_awake(_on: bool) {}
 pub fn note_version(_version: &str) {}
 
 pub mod secret {
+    use std::fs::{create_dir_all, set_permissions, Permissions};
+    use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
 
     fn dir() -> PathBuf {
@@ -113,7 +115,9 @@ pub mod secret {
     }
 
     pub fn set(name: &str, value: &[u8]) -> Result<(), String> {
-        crate::util::write_file(&file(name), value).map_err(|e| e.to_string())
+        // 같은 컴퓨터를 쓰는 다른 계정이 읽지 못하게 폴더부터 닫는다
+        let closed = create_dir_all(dir()).and_then(|()| set_permissions(dir(), Permissions::from_mode(0o700)));
+        closed.and_then(|()| crate::util::write_file(&file(name), value)).map_err(|e| e.to_string())
     }
 
     pub fn get(name: &str) -> Option<Vec<u8>> {
@@ -215,5 +219,15 @@ mod tests {
         assert_eq!((got.at.as_str(), got.except.as_str()), ("http=a.example:8080", "*.local;169.254/16"));
         assert_eq!(scutil(&said.replace("HTTPSEnable : 0", "HTTPSEnable : 1")).unwrap().at, "https=b.example:80;http=a.example:8080");
         assert_eq!(scutil(&said.replace("HTTPEnable : 1", "HTTPEnable : 0")), None);
+    }
+
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn a_secret_is_shut_to_other_accounts() {
+        let data = crate::temp::data("secret");
+        secret::set("a", b"b").unwrap();
+        assert_eq!(secret::get("a").unwrap(), b"b");
+        assert_eq!(std::fs::metadata(data.join("secrets")).unwrap().permissions().mode() & 0o777, 0o700);
     }
 }

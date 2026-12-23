@@ -5,7 +5,7 @@ use crate::prelude::*;
 const KEEP: i64 = 300;
 const WAIT: f64 = 60.0;
 
-pub(super) fn start(s: &Store) {
+pub(crate) fn start(s: &Store) {
     s.script("CREATE TABLE IF NOT EXISTS capture_receipts(rid TEXT PRIMARY KEY, digest TEXT NOT NULL, reply TEXT)");
     // 받다가 꺼진 것은 다시 실행하지 않는다
     s.x("UPDATE capture_receipts SET reply='null' WHERE reply IS NULL", []);

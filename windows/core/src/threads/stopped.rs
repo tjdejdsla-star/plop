@@ -80,7 +80,12 @@ pub fn of(s: &Store, j: &Row) -> Option<Stopped> {
         let rep = super::text::report(j);
         return Some(classify(&format!("{}\n{}\n{}\n{}", st(&rep["head"]), st(&rep["missed"]), st(&rep["said"]), j.s("error"))));
     }
-    (j.s("status") == "failed").then(|| classify(j.s("error")))
+    if j.s("status") != "failed" {
+        return None;
+    }
+    // 적어 둔 것은 멈춘 미션에 있다. 프로젝트의 글만 보면 끊긴 것을 저절로 다시 하는 줄 알고 카드도 단추도 없이 멈춰 있다
+    let kids = if j.s("kind") == "project" { s.children(id) } else { vec![] };
+    kids.iter().find(|k| k.s("status") == "failed").and_then(|k| of(s, k)).or_else(|| Some(classify(j.s("error"))))
 }
 
 #[cfg(test)]
@@ -101,6 +106,21 @@ mod tests {
         let s = memory_store();
         let card = of(&s, &failed("승인을 거절했어요")).unwrap().card(&failed("")).unwrap();
         assert_eq!((st(&card["text"]), card["acts"].as_array().unwrap().len()), ("사용자 조치 필요", 0));
+    }
+
+    #[test]
+    fn a_project_says_what_stopped_its_mission() {
+        let s = memory_store();
+        s.x("INSERT INTO jobs(id,parent,kind,title,status,error,finished,created) VALUES(8,7,'mission','값 표','failed','연결 끊김',20,1)", []);
+        let mut j = failed("미션 「값 표」: 연결 끊김");
+        j.set("kind", "project");
+        j.set("finished", Value::Null);
+        let card = |state: &str| {
+            s.set("execution:8", json!({"state": state, "reason": "연결이 끊겼어요.", "can_retry": true, "finished": 20.0}));
+            of(&s, &j).unwrap().card(&j)
+        };
+        assert_eq!(card("waiting").unwrap()["acts"][0]["call"]["path"], "/jobs/7/retry");
+        assert!(card("retrying").is_none(), "저절로 다시 하는 동안에는 내 차례가 아니다");
     }
 
     #[test]

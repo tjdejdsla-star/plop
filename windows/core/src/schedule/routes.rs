@@ -199,7 +199,7 @@ fn import(app: &A, rq: &Rq) -> Res {
         if d["apply"] == true {
             match row::add(s, &new, From { src: "import", ..From::default() }) {
                 Ok(b) => {
-                    row::set_status(s, &b, "paused", Some("가져온 예약이라 꺼 둔 채로 시작해요. 예약 목록에서 켜 주세요."));
+                    row::set_status(s, &b, "paused", Some(row::BROUGHT_IS_OFF));
                     it["id"] = json!(b.id);
                     made.push(b.id);
                 }

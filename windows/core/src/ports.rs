@@ -69,6 +69,10 @@ fn label(dir: &Path, home: &Path) -> Option<String> {
     if dir.starts_with(home) {
         return signals::name_of(dir, home);
     }
+    // 보기 plop(examples/demo)이 켠다. 이 컴퓨터에서 정말 도는 것이 거기에 보이거나 거기서 꺼지지 않게 한다
+    if std::env::var_os("PLOP_ONLY_HOME").is_some() {
+        return None;
+    }
     let drive = dir.ancestors().last()?;
     let first = dir.strip_prefix(drive).ok()?.components().next()?.as_os_str().to_string_lossy().to_lowercase();
     if INSTALLED.contains(&first.as_str()) {
