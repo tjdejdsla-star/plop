@@ -56,9 +56,7 @@ struct BubbleHold<Content: View>: View {
 
     private var groups: [[MenuItem]] {
         var words = [MenuItem(say("복사"), .copy) { BubbleHand.copy(said.text, plop) }]
-        #if os(iOS)
         words.append(MenuItem(say("골라서 복사"), .text) { isPicking = true })
-        #endif
         words.append(MenuItem(say("인용해 답하기"), .reply) { hand.cite(said.text) })
         words.append(MenuItem(say("메모로 담기"), .memo) { hand.memo(said.text) })
         return [words, said.isMine ? mine : theirs]

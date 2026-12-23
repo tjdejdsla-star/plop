@@ -179,7 +179,7 @@ impl Call<'_> {
         if !asks || session.is_none() || desk(app).halted(jid).is_some() {
             return;
         }
-        app.store.note_quiet(jid, &format!("{} 이(가) 끝맺는 말 없이 멈춰서 한 번 더 물었어요.", self.c.pick.label));
+        app.store.note_quiet(jid, &format!("{} 끝맺는 말 없이 멈춰서 한 번 더 물었어요.", tie(&self.c.pick.label, "이", "가")));
         let again = self.go(FINISH_ASK.into(), session, "followup");
         if again.out.ok() && !again.out.text.trim().is_empty() {
             let text = format!("{}\n\n{}", took.out.text, again.out.text).trim().to_string();

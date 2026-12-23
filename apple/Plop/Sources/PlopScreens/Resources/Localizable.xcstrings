@@ -751,6 +751,16 @@
         }
       }
     },
+    "‘%@’에서 멈췄어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped at “%@”"
+          }
+        }
+      }
+    },
     "“%@” 맡기기": {
       "localizations": {
         "en": {
@@ -1276,7 +1286,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Permission level"
+            "value": "Level"
           }
         }
       }
@@ -3157,16 +3167,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stopped"
-          }
-        }
-      }
-    },
-    "멈췄어요. 지금까지 한 것은 그대로 있어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stopped. What's been done so far is kept"
           }
         }
       }
@@ -6703,6 +6703,16 @@
         }
       }
     },
+    "지금은 못 바꿔요 · 끝나면 이어서": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t change it now · Send when it’s done"
+          }
+        }
+      }
+    },
     "지금은 쓸 수 없어요": {
       "localizations": {
         "en": {
@@ -7791,6 +7801,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Write one line on Home"
+          }
+        }
+      }
+    },
+    "홈에서 이어 하기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue at home"
           }
         }
       }

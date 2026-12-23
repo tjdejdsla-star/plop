@@ -1,5 +1,5 @@
 // 사람 노릇: 누르고, 쓰고, 보고, 기다리고, 됐는지 장부에 적는다. 화면마다의 점검(areas/)은 이것만 쓴다.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SECOND, nap, until, WIN } from './plop.mjs';
 
@@ -144,8 +144,8 @@ export class Hand {
 
   /// AI 가 지금까지 받은 것을 차례대로: { how, text 받은 말, told 함께 온 안내, account }. how 는 'work' 맡은 일, 'chat' 대화, 'short' 짧은 물음이고 안 적으면 모두.
   told(how) {
-    const file = this.plop.acts + '.told';
-    const all = existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map(l => JSON.parse(l)) : [];
+    const folder = this.plop.acts + '.told';
+    const all = existsSync(folder) ? readdirSync(folder).filter(n => n.endsWith('.json')).sort().map(n => JSON.parse(readFileSync(join(folder, n), 'utf8'))) : [];
     return how ? all.filter(l => l.how === how) : all;
   }
 

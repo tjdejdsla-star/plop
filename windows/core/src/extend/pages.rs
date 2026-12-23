@@ -24,7 +24,7 @@ fn r_get(app: &A, rq: &Rq) -> Res {
         App::thread("extend-get", move || {
             crate::pieces::safely("extend", "꾸러미 받기", || {
                 if let Err(e) = staged::add_book(&app, b) {
-                    crate::talk::say(&app, &format!("{} 을(를) 받지 못했어요. {}", b.name, e.msg), Value::Null);
+                    crate::talk::say(&app, &format!("{} 받지 못했어요. {}", tie(b.name, "을", "를"), e.msg), Value::Null);
                 }
             });
         });

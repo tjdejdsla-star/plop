@@ -1,6 +1,7 @@
 // 좁은 창의 첫 화면: 쓰고 보내기, + 와 첨부, 폴더, 권한, 지난 대화, 내 차례로 가기.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { WIN } from '../hand.mjs';
 import { act, goTab, PANE, SMALL } from '../narrow.mjs';
 
 export const title = '좁은 창: 첫 화면';
@@ -106,7 +107,7 @@ async function attaching(t) {
 async function choosing(t) {
   await t.check('첫 화면의 폴더: 고른 폴더가 단추에 적히고, 자동 찾기로 되돌아옴', async () => {
     const name = '여름 사진';
-    mkdirSync(join(t.plop.box, 'home', 'Documents', name), { recursive: true });
+    mkdirSync(join(WIN ? t.plop.work : join(t.plop.box, 'home', 'Documents'), name), { recursive: true });
     await home(t);
     await t.press(BOX);   // 폴더와 방패는 쓰는 칸을 눌러야 나온다
     const folder = '.quick-folder';

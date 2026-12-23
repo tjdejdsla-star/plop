@@ -71,7 +71,7 @@ pub fn resolve(app: &A, rq: &Rq) -> Res {
 pub fn redo(app: &A, id: i64) -> Result<(), String> {
     let rec = rec::load(id);
     let site = rec.sites.iter().find(|s| s.state.waits()).ok_or(NOWHERE)?;
-    work::say(app, id, &settle::again(id, &site.name, &files(id), None), "")
+    work::say(app, id, &settle::again(id, &site.name, &files(id), None))
 }
 
 const NOWHERE: &str = "겹침을 풀 자리가 없어요.";

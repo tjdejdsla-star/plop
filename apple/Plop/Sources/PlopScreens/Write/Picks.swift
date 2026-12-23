@@ -87,8 +87,8 @@ struct PickList: View {
                 .transition(.opacity)
             }
         }
-        .frame(maxWidth: Extent.home + 48, alignment: .leading)
-        .padding(.horizontal, 12)
+        .frame(maxWidth: Extent.home, alignment: .leading)
+        .padding(.horizontal, Extent.barSide)
         .animation(Move.small, value: picks.hits.isEmpty)
     }
 }

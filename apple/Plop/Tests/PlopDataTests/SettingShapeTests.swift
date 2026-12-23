@@ -56,7 +56,7 @@ import Testing
                 "on": true, "learn": "ask", "undo": 2, "kinds": [["id": "tone", "label": "말투"], ["id": "x"]],
                 "items": [
                     ["id": 1, "text": "짧게", "kind": "tone", "src": "sheet", "src_label": "한 장에서 고침", "pin": true],
-                    ["id": 2, "text": "아침형", "src": "talk", "src_label": "대화에서 알아챔"], ["id": 3],
+                    ["id": 2, "text": "아침형", "src": "noticed", "src_label": "대화에서 알아챔"], ["id": 3],
                 ],
             ]))
         #expect(me.facts.map(\.id) == [1, 2] && me.facts.map(\.source) == [nil, "대화에서 알아챔"])
@@ -70,5 +70,12 @@ import Testing
         let access = try #require(Access(["accessibility": false, "screen": true, "files": nil, "control": ["name": "손쉬운 사용"]]))
         #expect(!access.canPress && access.canSee && access.canRead == nil && access.pressName == "손쉬운 사용")
         #expect(Access(["accessibility": true, "files": false])?.canRead == false)
+    }
+
+    @Test func a_question_to_choose_from_is_not_a_permission() {
+        let ask: JSON = ["id": 1, "kind": "asked", "label": "", "what": "1. 넓은 승용차", "from": "렌터카 고르기"]
+        #expect(Passed(ask) == nil)
+        #expect(Passed(["id": 2, "kind": "asked", "label": "프로그램 설치", "from": "시간 고르기"])?.title == "프로그램 설치")
+        #expect(Passed(["id": 3, "kind": "auto", "label": "", "from": "표 만들기"])?.title == "표 만들기")
     }
 }
