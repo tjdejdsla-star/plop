@@ -25,6 +25,7 @@ final class TermScroll: UIScrollView, UIScrollViewDelegate, UIGestureRecognizerD
     private var pane: Term.Pane { session.pane }
     private var follows = true
     private var isMoving = false
+    private var seen: CGFloat = 0
     private var anchor: Term.Span?
     private var turned: CGFloat = 0
     private var wheeling: UIPanGestureRecognizer?
@@ -120,8 +121,11 @@ final class TermScroll: UIScrollView, UIScrollViewDelegate, UIGestureRecognizerD
     }
 
     func scrollViewDidScroll(_ scroll: UIScrollView) {
+        // 위로 갈 때는 조금만 움직여도 놓아준다. 반 줄을 넘어야 놓으면 천천히 미는 손가락이 끝에 붙들린다
+        let isUp = contentOffset.y < seen
+        seen = contentOffset.y
         guard !isMoving else { return }
-        follows = contentOffset.y >= last - pane.measure.height * 0.5
+        follows = contentOffset.y >= last - (isUp ? 0.5 : pane.measure.height * 0.5)
         pane.refresh()
     }
 

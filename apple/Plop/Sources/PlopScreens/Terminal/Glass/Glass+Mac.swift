@@ -24,6 +24,7 @@ final class TermScroll: NSScrollView {
     /// 늘 맨 끝을 따라가나. 위로 굴리면 멈추고 끝까지 내리면 다시 따라간다.
     private var follows = true
     private var isMoving = false
+    private var seen: CGFloat = 0
     private var turned: CGFloat = 0
 
     init(_ session: Term.Session) {
@@ -90,8 +91,11 @@ final class TermScroll: NSScrollView {
     }
 
     @objc private func moved() {
+        // 위로 갈 때는 조금만 움직여도 놓아준다. 반 줄을 넘어야 놓으면 천천히 굴리는 손이 끝에 붙들린다
+        let isUp = contentView.bounds.minY < seen
+        seen = contentView.bounds.minY
         guard !isMoving else { return }
-        follows = contentView.bounds.maxY >= pad.frame.height - pane.measure.height * 0.5
+        follows = contentView.bounds.maxY >= pad.frame.height - (isUp ? 0.5 : pane.measure.height * 0.5)
         pane.refresh()
     }
 
@@ -161,8 +165,8 @@ final class TermPad: NSView {
     }
 
     override func viewDidMoveToWindow() {
-        // 열자마자 칠 수 있게. 다른 칸에 쓰고 있었으면 빼앗지 않는다
-        if let window, window.firstResponder === window || window.firstResponder == nil { window.makeFirstResponder(self) }
+        // 열자마자 칠 수 있게. 있던 터미널을 다시 볼 때는 다른 칸에 쓰던 것을 빼앗지 않는다
+        if let window, session.isNew || window.firstResponder === window || window.firstResponder == nil { window.makeFirstResponder(self) }
     }
 
     // MARK: 글쇠

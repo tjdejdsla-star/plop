@@ -140,6 +140,13 @@ struct TermTests {
         #expect(await console.text(console.everything()).trimmingCharacters(in: .whitespacesAndNewlines) == "work %")
     }
 
+    @Test func choosing_all_stops_at_the_last_word() {
+        var shell = Shell(20, 5)
+        shell.say("가\r\n나")
+        #expect(shell.machine.everything.to == Term.Spot(line: 1, x: 20))
+        #expect(Shell(20, 5).machine.everything.to.line == 0)
+    }
+
     @Test func searching_reads_across_a_fold() {
         var shell = Shell(20, 4)
         shell.say("0123456789012345 Hello 세상\r\nhello")

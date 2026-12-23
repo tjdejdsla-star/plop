@@ -56,7 +56,7 @@ private struct TerminalPage: View {
             }
         } tail: {
             BarButton(.search, say("찾기"), keys: "⌘F") { session?.finding = session?.finding == nil ? "" : nil }
-            BarMenu(.plus, say("새 터미널"), fresh)
+            if recipes.isEmpty { BarButton(.plus, say("새 터미널")) { start(nil) } } else { BarMenu(.plus, say("새 터미널"), fresh) }
             BarMenu(.dots, say("더 보기"), more)
         }
         .task { await plop.files.terminals.watch() }

@@ -61,7 +61,8 @@ extension Term {
             isReady = true
         }
 
-        private var isNew: Bool {
+        /// 방금 연 터미널인가.
+        var isNew: Bool {
             files.terminals.value?.first { $0.id == id }?.started.map { abs($0.timeIntervalSinceNow) < 4 } ?? false
         }
 
