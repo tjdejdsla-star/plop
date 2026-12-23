@@ -18,8 +18,7 @@ struct LinkCard: View {
                 HStack {
                     Text(say("링크로 보내기")).type(.row, .semibold).foregroundStyle(Tone.strong)
                     Spacer(minLength: 0)
-                    Button(action: close) { Glyph(.close, 11, .semibold).foregroundStyle(Tone.faint).contentShape(Rectangle().inset(by: -14)) }
-                        .buttonStyle(DimStyle()).accessibilityLabel(say("닫기"))
+                    CloseButton(say("닫기"), action: close)
                 }
                 Hint(say("링크를 받은 사람은 누구나 이 결과를 볼 수 있어요. 고칠 수는 없고, 정한 날이 지나면 저절로 닫혀요"))
                 Chooser($days, [Choice(1, say("하루")), Choice(7, say("일주일")), Choice(30, say("30일"))])

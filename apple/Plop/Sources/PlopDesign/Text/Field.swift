@@ -66,9 +66,12 @@ public struct Field: View {
                 .foregroundStyle(Tone.muted)
                 .frame(width: pick(16, 20), height: pick(16, 20))
                 .background(Tone.chosen, in: Circle())
-                .contentShape(Circle().inset(by: -10))
+                // Mac 에서는 모양만 넓혀서는 눌리지 않는다. 자리를 넓혀 두고 바깥에서 되돌린다
+                .padding(10)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .padding(-10)
         .accessibilityLabel(String(localized: "지우기", bundle: .module))
     }
 

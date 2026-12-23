@@ -22,8 +22,8 @@ public struct Composer<Lead: View, Middle: View, Tail: View>: View {
             }
             .padding(pick(5, 3))
         }
-        .frame(maxWidth: Extent.home + 48)
-        .padding(.horizontal, 12)
+        .frame(maxWidth: Extent.home)
+        .padding(.horizontal, Extent.barSide)
         .padding(.bottom, pick(12, 6))
     }
 }

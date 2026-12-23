@@ -1,16 +1,6 @@
 {
   "sourceLanguage": "ko",
   "strings": {
-    "%@ 을 지웠어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deleted %@"
-          }
-        }
-      }
-    },
     "%@ 파일은 너무 커서 붙일 수 없어요": {
       "localizations": {
         "en": {
@@ -31,12 +21,32 @@
         }
       }
     },
+    "%@ 파일을 지웠어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted %@"
+          }
+        }
+      }
+    },
     "%@ 폴더를 뗐어요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Unlinked the %@ folder"
+          }
+        }
+      }
+    },
+    "%@ 폴더를 지웠어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted the folder %@"
           }
         }
       }

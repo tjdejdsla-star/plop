@@ -1,5 +1,6 @@
 {
-  "%@ 을 지웠어요": "Deleted %@",
+  "%@ 폴더를 지웠어요": "Deleted the folder %@",
+  "%@ 파일을 지웠어요": "Deleted %@",
   "%@ 파일은 너무 커서 붙일 수 없어요": "%@ is too large to attach",
   "%@ 파일을 읽지 못했어요": "Couldn't read %@",
   "%@ 폴더를 뗐어요": "Unlinked the %@ folder",

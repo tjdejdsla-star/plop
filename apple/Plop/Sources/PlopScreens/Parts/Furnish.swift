@@ -20,11 +20,8 @@ private struct Furnished: ViewModifier {
 
     init(plop: Plop) {
         self.plop = plop
-        let loader = plop.media
-        _photos = State(initialValue: Photos { address in
-            guard let media = Media(address) else { return nil }
-            return try? await loader.data(media)
-        })
+        let poster = Poster(plop.media)
+        _photos = State(initialValue: Photos { await poster.bytes($0) })
     }
 
     func body(content: Content) -> some View {

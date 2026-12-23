@@ -33,6 +33,16 @@ struct Lines<Content: View>: View {
     }
 }
 
+/// 목록이 오기 전의 뼈대. 목록과 같은 자리에서 시작해, 다 왔을 때 줄이 옮겨 앉지 않는다.
+struct LinesWait: View {
+    var body: some View {
+        SkeletonRows()
+            .frame(maxWidth: Extent.home)
+            .padding(.horizontal, Space.small)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
 extension View {
     /// 줄을 옆으로 밀면 나오는 것(아이폰). Mac 의 목록에는 미는 손짓이 없는데 붙여 두기만 해도 줄마다 시간이 들어서,
     /// 줄이 많은 목록을 굴릴 때 한 장이 2ms 늦어졌다.

@@ -82,10 +82,8 @@ private struct FirstWords: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 answer
             }
-            .padding(.horizontal, Space.side)
             .padding(.vertical, Space.medium)
-            .frame(maxWidth: Extent.home)
-            .frame(maxWidth: .infinity)
+            .talkWidth()
         }
         .bottomBar {
             HStack(spacing: Space.small) {
