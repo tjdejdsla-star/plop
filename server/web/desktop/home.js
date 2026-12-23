@@ -39,10 +39,10 @@ function choicesFor(t){
 }
 const doesFor=t=>askDoes(t.need).slice(0,3).map(s=>`<small class="does">${esc(s)}</small>`).join('');
 const askCard=t=>`<section class="ask"><div class="ask-from">${btn('thread',t.title+' 열기',agent(t.engine,true)+`<span class="truncate">${displayName(t)}</span>`,'text',{id:t.id})}<small>${esc(t.project)}</small></div><p>${esc(t.need?.text||t.sub||'확인 필요')}</p>${doesFor(t)}<div class="answers">${choicesFor(t)}</div></section>`;
-/* 방금 맡긴 것, 그다음은 새로 맡긴 것부터. 색인의 차례는 다른 화면도 쓰니 건드리지 않는다 */
+/* 하는 중이거나 기다리는 것만. 끝난 것으로 채우지 않는다. 방금 맡긴 것, 그다음은 새로 맡긴 것부터 */
 function flowRows(){
- const rows=ids(),live=rows.filter(t=>FRESH.has(t.id)||t.phase==='run'||['wait','apply','later'].includes(t.phase)),sent=t=>FRESH.get(t.id)||0;
- return [...(live.length?live:rows)].sort((a,b)=>sent(b)-sent(a)||(sent(a)?a.id-b.id:(b.job||0)-(a.job||0)||b.id-a.id)).slice(0,6)
+ const sent=t=>FRESH.get(t.id)||0;
+ return ids().filter(t=>FRESH.has(t.id)||MOVING.includes(t.phase)).sort((a,b)=>sent(b)-sent(a)||(sent(a)?a.id-b.id:(b.job||0)-(a.job||0)||b.id-a.id)).slice(0,6)
 }
 const STEPS={send:['한 줄 맡겨 보기','pencil'],phone:['아이폰 연결하기','phone'],schedule:['예약 하나 만들기','loop']};
 function firstSteps(){
