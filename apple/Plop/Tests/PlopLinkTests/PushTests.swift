@@ -101,6 +101,19 @@ private func seal(_ json: String, key: String) throws -> [AnyHashable: Any] {
         #expect(backup.my.withLock { $0.boxes.count } == 1)
     }
 
+    @Test func notes_follow_the_computer_to_another_relay() async throws {
+        let world = try await World()
+        let link = try await world.pair()
+        try await link.pushOn(token, sandbox: false)
+        await link.sleep()
+        let next = try await FakeRelay(world.computer)
+        world.computer.my.withLock { $0.extra = ["relay": "http://127.0.0.1:\(next.port)", "push": true] }
+        try await link.pushOn(token, sandbox: false)
+        #expect(world.vault.all().first?.relay.url.port == Int(next.port))
+        #expect(world.relay.my.withLock { $0.boxes.isEmpty } && next.my.withLock { $0.boxes.count } == 1)
+        #expect(world.computer.my.withLock { $0.pushed.last?["url"] } == "http://127.0.0.1:\(next.port)")
+    }
+
     @Test func turning_it_off_clears_the_relay_the_computer_and_the_phone() async throws {
         let world = try await World()
         let link = try await world.pair()

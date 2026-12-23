@@ -52,7 +52,7 @@ final class Ask {
     }
 
     /// 오가는 것이 있으면 기다리는 시간을 새로 센다.
-    func touch() { if limit != nil { limit = .now + patience } }
+    func touch(_ slack: Duration = .zero) { if limit != nil { limit = .now + patience + slack } }
 
     func got(_ status: Int, _ headers: [String: String]) {
         settle(.success((status, headers)))

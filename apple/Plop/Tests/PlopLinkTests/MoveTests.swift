@@ -1,5 +1,7 @@
 import Foundation
+import Network
 import PlopData
+import Security
 import Synchronization
 import Testing
 @testable import PlopLink
@@ -193,7 +195,8 @@ import Testing
         await #expect(throws: Fault.unpaired) { try await link.send(Call(.get, "/x")) }
         let calls = world.relay.calls
         try await Task.sleep(for: .milliseconds(600))
-        #expect(world.relay.calls <= calls + 1)
+        await #expect(throws: Fault.unpaired) { try await link.send(Call(.get, "/x")) }
+        #expect(world.relay.calls == calls)
         #expect(!world.vault.all().isEmpty)
         await link.sleep()
     }
@@ -235,6 +238,11 @@ import Testing
         try await wait { world.computer.my.withLock { $0.lines } == 2 }
         try await link.becomes(.connected(.relay))
         await link.sleep()
+    }
+
+    @Test func a_wrong_clock_is_told_from_a_dead_relay() {
+        #expect(End(.tls(errSSLCertExpired)) == .clock && End(.tls(errSSLCertNotYetValid)) == .clock)
+        #expect(End(.tls(errSSLHostNameMismatch)) == .gone && End(.posix(.ECONNREFUSED)) == .gone)
     }
 
     // MARK: 켜고 끄기

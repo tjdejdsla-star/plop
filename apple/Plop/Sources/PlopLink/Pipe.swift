@@ -4,7 +4,7 @@ import Synchronization
 /// 읽는 쪽이 아직 가져가지 않은 몸의 크기. 한 줄의 모든 답이 함께 센다.
 final class Backlog: Sendable {
     /// 이만큼 쌓이면 줄이 더 받지 않고, 이만큼으로 줄면 다시 받는다.
-    static let full = 4 << 20, calm = 1 << 20
+    static let full = 4 << 20, calm = 3 << 20
 
     private let bytes = Mutex(0)
     /// 넘칠 만큼 쌓였다가 줄었을 때 부른다

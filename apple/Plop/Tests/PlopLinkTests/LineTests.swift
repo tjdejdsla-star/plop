@@ -147,6 +147,35 @@ import Testing
         await #expect(throws: Fault.slow) { while let _ = try await reader.next() {} }
     }
 
+    @Test func a_half_full_reader_does_not_stop_the_line_either() async throws {
+        let world = try await World()
+        let link = try await world.pair()
+        let (half, big) = (noise(4_140_000), noise(9 << 20))  // 한 조각만 더 쌓이면 가득 찬다
+        world.computer.answer { asked, session in
+            guard asked.path == "/film" else { return await session.reply(asked.id, body: big) }
+            await session.head(asked.id)
+            for at in stride(from: 0, to: half.count, by: Frame.most) { await session.piece(asked.id, half[at..<min(at + Frame.most, half.count)]) }
+        }
+        let film = try await link.open(Call(.get, "/film"))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(try await link.send(Call(.get, "/big", patience: 4)).body == big)
+        #expect(world.computer.my.withLock { $0.lines } == 1)
+        _ = film
+    }
+
+    @Test func a_slow_upload_is_not_taken_for_a_dead_line() async throws {
+        let world = try await World()
+        let link = try await world.pair()
+        world.relay.tap { side, _, box in
+            if side == .up { usleep(40_000) }
+            return [box]
+        }
+        world.computer.answer { asked, session in await session.reply(asked.id, body: Data("\(asked.body.count)".utf8)) }
+        // 2초 넘게 걸리는 동안 컴퓨터는 한마디도 하지 않는다
+        #expect(try await link.send(Call(.post, "/files", body: noise(3_000_000), patience: 1)).text == "3000000")
+        #expect(world.computer.my.withLock { $0.lines } == 1)
+    }
+
     enum Harm: String, CaseIterable, Sendable { case changed, repeated, swapped, lost }
 
     @Test(arguments: Harm.allCases)

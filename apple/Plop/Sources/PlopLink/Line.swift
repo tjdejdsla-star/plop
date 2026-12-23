@@ -47,6 +47,8 @@ actor Line {
     private var heard = ContinuousClock.now
     private var spoke = ContinuousClock.now
     private var used = ContinuousClock.now
+    /// 지금까지 보낸 크기, 물었을 때까지의 크기, 저쪽에 닿은 것이 확실한 크기
+    private var total = 0, marked = 0, landed = 0
     /// 살아 있는지 물은 때. 무엇이든 들리면 비운다
     private var asked: ContinuousClock.Instant?
     private var lame: ContinuousClock.Instant?
@@ -143,7 +145,7 @@ actor Line {
             let to = body.index(at, offsetBy: Frame.most, limitedBy: body.endIndex) ?? body.endIndex
             ask.reached = to == body.endIndex
             try speak(Frame.piece(id, body[at..<to]))
-            ask.touch()
+            ask.touch(slack)
             at = to
         }
     }
@@ -187,6 +189,7 @@ actor Line {
         guard end == nil else { throw Cut(reached: false) }
         let box = try tx.seal(plain)
         flying += box.count
+        total += box.count
         spoke = .now
         wire.send(box) { [weak self] _ in self?.now { $0.sent(box.count) } }
     }
@@ -224,9 +227,12 @@ actor Line {
 
     private func ping() {
         guard asked == nil else { return }
-        asked = .now
+        (asked, marked) = (.now, total)
         try? say(.ping)
     }
+
+    /// 느린 망으로 큰 것을 올리고 있으면 물음도 답도 그만큼 늦다. 초당 32KB 로 어림해 더 기다린다.
+    private var slack: Duration { min(.seconds(30), .seconds(Double(total - landed) / 32_000)) }
 
     // MARK: 듣기
 
@@ -264,6 +270,7 @@ actor Line {
 
     private func told(_ told: Told) {
         if told.t == "bye" { return finish(told.why == "forgotten" ? .forgotten : .gone) }
+        if told.t == "pong" { landed = marked }
         if told.t == "push_ok" {
             pushed.forEach { $0.settle(.success(())) }
             pushed = []
@@ -297,9 +304,9 @@ actor Line {
         guard end == nil else { return }
         let now = ContinuousClock.now
         var due = spoke + pace.quiet
-        if let asked { due = min(due, asked + pace.deaf) }
+        if let asked { due = min(due, asked + pace.deaf + slack) }
         if let lame { due = min(due, lame + pace.shaky) }
-        if backlog?.isFull == true { due = min(due, now + pace.stuck) }
+        if !taking { due = min(due, now + pace.stuck) }
         if !room.isEmpty { due = min(due, now + .seconds(1)) }
         for ask in asks.values {
             if let limit = ask.limit { due = min(due, limit) }
@@ -314,16 +321,18 @@ actor Line {
         let now = ContinuousClock.now
         if let lame, now - lame >= pace.shaky { return finish(.gone) }
         for (id, ask) in asks where ask.limit.map({ $0 <= now }) == true { drop(id, Fault.slow) }
-        if backlog?.isFull == true { unclog(now) }
-        if let asked, now - asked >= pace.deaf { return finish(.gone) }
+        if !taking { unclog(now) }
+        if let asked, now - asked >= pace.deaf + slack { return finish(.gone) }
         let anxious = asks.values.contains { $0.waiting && now - max(heard, $0.began) >= pace.anxious }
         if anxious || now - spoke >= pace.quiet { ping() }
         wake()
         plan()
     }
 
-    /// 받아 가지 않는 답 때문에 줄이 막혔다. 다른 요청이 있으면 한참 손대지 않은 답을 끊어서 나머지를 살린다.
+    /// 받아 가지 않는 답이 쌓여 듣기를 멈추었다. 다른 요청이 있으면 한참 손대지 않은 답을 끊어서 나머지를 살린다.
     private func unclog(_ now: ContinuousClock.Instant) {
+        listen()
+        if taking { return }
         if asks.count > 1 {
             for (id, ask) in asks where ask.pipe?.idle(now).map({ $0 >= pace.stuck }) == true { drop(id, Fault.slow) }
         }
@@ -346,7 +355,12 @@ actor Line {
         for (id, ask) in asks where !ask.whole { drop(id, Fault.away) }
         wake()
         if asks.isEmpty { return close() }
-        wire.queue.asyncAfter(deadline: .now() + grace / .seconds(1)) { [weak self] in self?.now { $0.close() } }
+        wire.queue.asyncAfter(deadline: .now() + grace / .seconds(1)) { [weak self] in
+            self?.now { my in
+                for id in my.asks.keys { my.drop(id, Fault.slow) }
+                my.close()
+            }
+        }
         if end == nil { await withCheckedContinuation { over.append($0) } }
     }
 

@@ -30,7 +30,13 @@ extension Keeper {
     func pushOn(_ token: Data, sandbox: Bool, backup: Relay?) async throws {
         try await inTurn { keeper in
             let line = try await keeper.line()
-            var mail = await keeper.computer.mail
+            let computer = await keeper.computer
+            var mail = computer.mail
+            // 컴퓨터가 중계를 옮겼으면 알림도 새 중계로 옮긴다
+            if let old = mail, old.relay != computer.relay, old.relay != backup {
+                try? await Desk(relay: old.relay).forget(old)
+                mail = nil
+            }
             // 컴퓨터가 알림 자리를 잃었으면 중계에서도 사라졌을 수 있어 다시 확인한다
             if var old = mail, old.token != token || old.sandbox != sandbox || !line.hello.push {
                 (old.token, old.sandbox) = (token, sandbox)

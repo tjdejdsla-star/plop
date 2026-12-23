@@ -34,7 +34,9 @@ public final class LinkTransport: Transport {
     ) async throws -> LinkTransport {
         let known = try vault.computer(Computer.id(of: ticket.key))
         var computer = Computer(ticket, known: known)
-        let line = try await Dialer(phone: phone, pace: pace).race(computer, word: ticket.word, on: Ground()).get()
+        let got = await Dialer(phone: phone, pace: pace).race(computer, word: ticket.word, on: Ground())
+        if case .failure = got { try Task.checkCancellation() }
+        let line = try got.get()
         _ = computer.learn(line.hello)
         do {
             try Task.checkCancellation()
@@ -81,6 +83,8 @@ public final class LinkTransport: Transport {
     /// 한 번에 다 받는 답의 가장 큰 크기. 더 큰 것은 open 으로 흘려 받는다.
     private static let biggest = 64 << 20
 
+    /// 소식(text/event-stream)은 줄이 바뀌거나 잠깐 끊겨도 이어진다. 새 줄에서는 처음부터 다시 오므로 첫 소식이 전체 모습이어야 한다.
+    /// 다시 잇지 못하면 던진다. 그때는 `states()` 가 connected 가 된 뒤 새로 연다.
     @concurrent
     public func open(_ call: Call) async throws -> Flow {
         let answer = try await carry(call, whole: false) { $0 }

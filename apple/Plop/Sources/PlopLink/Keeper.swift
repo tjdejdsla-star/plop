@@ -55,21 +55,19 @@ actor Keeper {
     private func show(_ new: LinkState) {
         guard new != state else { return }
         state = new
-        watchers.values.forEach { $0.yield(new) }
+        for (id, out) in watchers { if case .terminated = out.yield(new) { watchers[id] = nil } }
     }
 
     /// 지금 모습을 먼저 주고, 바뀔 때마다 준다.
     nonisolated func states() -> AsyncStream<LinkState> {
         let (stream, out) = AsyncStream<LinkState>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        let id = UUID()
-        out.onTermination = { [weak self] _ in Task { await self?.watch(id, nil) } }
-        Task { await watch(id, out) }
+        Task { await watch(out) }
         return stream
     }
 
-    private func watch(_ id: UUID, _ out: AsyncStream<LinkState>.Continuation?) {
-        watchers[id] = out
-        out?.yield(state)
+    private func watch(_ out: AsyncStream<LinkState>.Continuation) {
+        watchers[UUID()] = out
+        out.yield(state)
     }
 
     // MARK: 켜고 끄기
@@ -80,6 +78,7 @@ actor Keeper {
         if let line { Task { await line.check() } } else { show(.connecting) }
         guard !awake else { return dial() }
         awake = true
+        if let line { mind(line) }
         sensing = Task { [weak self, senses] in
             for await ground in senses.grounds() { await self?.moved(ground) }
         }
@@ -115,11 +114,12 @@ actor Keeper {
     func line(after dead: Line? = nil) async throws -> Line {
         if let dead { lost(dead, .gone) }
         if let line { return line }
+        if let failed, failed.why.final { throw failed.why.fault }
         if dialing == nil {
-            if let failed, nap == nil || hopeless(failed.why), .now - failed.at < pace.breath { throw failed.why.fault }
             // 방금 안 됐거나 잇는 족족 끊기면, 요청이 몰려와도 쉬는 때를 지킨다
             let rushed = failed.map { .now - $0.at < pace.breath } ?? (tries > 1)
-            if nap == nil || !rushed { dial() }
+            if rushed, let failed, nap == nil || hopeless(failed.why) { throw failed.why.fault }
+            if !rushed || nap == nil { dial() }
         }
         let id = UUID()
         return try await withTaskCancellationHandler {
@@ -188,8 +188,12 @@ actor Keeper {
         show(.connected(new.way))
         release { _ in .success(new) }
         climb()
-        if !awake { rest(new) }
-        if computer.mail != nil, !new.hello.push { Task { try? await pushAgain() } }
+        if awake { mind(new) } else { rest(new) }
+    }
+
+    /// 컴퓨터가 알림 자리를 잃었으면 다시 알려 준다.
+    private func mind(_ line: Line) {
+        if computer.mail != nil, !line.hello.push { Task { try? await pushAgain() } }
     }
 
     private func discard(_ line: Line) { Task { await line.close() } }
@@ -207,9 +211,11 @@ actor Keeper {
         tries += 1
         nap = Task { [weak self] in
             try? await Task.sleep(for: rest)
-            if !Task.isCancelled { await self?.dial() }
+            if !Task.isCancelled { await self?.rested() }
         }
     }
+
+    private func rested() { if awake, nap != nil { dial() } }
 
     // MARK: 줄이 하는 말
 
@@ -265,6 +271,7 @@ actor Keeper {
     // MARK: 같은 Wi-Fi 로 옮기기
 
     private func moved(_ new: Ground) {
+        guard awake else { return }
         let was = ground
         ground = new
         guard let was else { return dial() }
@@ -295,6 +302,7 @@ actor Keeper {
     }
 
     private func found(_ spot: Spot) {
+        guard awake else { return }
         computer.spots.removeAll { $0 == spot }
         computer.spots.insert(spot, at: 0)
         Task { await step([spot]) }

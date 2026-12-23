@@ -46,6 +46,7 @@ struct Lock: ~Copyable, Sendable {
 
     /// 잠근 글과 확인표. 번호는 양쪽이 세고 있어 보내지 않는다.
     mutating func seal(_ plain: Data, with mark: Data = Data()) throws -> Data {
+        guard plain.count <= Noise.limit - Noise.tag else { throw Noise.Broken() }
         let box = try ChaChaPoly.seal(plain, using: key, nonce: nonce(), authenticating: mark)
         count += 1
         return box.combined.dropFirst(12)
