@@ -18,5 +18,9 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>쓰는 칸에 말로 적을 때만 마이크를 써요. 소리는 이 기기 밖으로 나가지 않아요.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>말한 것을 이 기기 안에서 글로 바꿔요.</string>
 </dict>
 </plist>

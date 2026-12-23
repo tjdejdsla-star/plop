@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "ko",
   "strings": {
+    "%@ 파일은 너무 커서 붙일 수 없어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is too large to attach"
+          }
+        }
+      }
+    },
+    "%@ 파일을 읽지 못했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read %@"
+          }
+        }
+      }
+    },
     "%@ 프로젝트를 지웠어요": {
       "localizations": {
         "en": {
@@ -37,6 +57,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deleted the feature"
+          }
+        }
+      }
+    },
+    "나": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Me"
           }
         }
       }
@@ -177,6 +207,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Can't reach plop on the computer. Please check that it is on."
+          }
+        }
+      }
+    },
+    "한 번에 %lld개까지 붙일 수 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can attach up to %lld at a time"
           }
         }
       }
