@@ -16,13 +16,22 @@ public struct LinkNote: View {
 
     public var body: some View {
         ZStack {
-            if isLate, plop.reach != .live { note }
+            if isLate, isCut { note }
         }
         .animation(Move.small, value: isLate)
-        .task(id: plop.reach) {
-            guard plop.reach != .live else { return isLate = false }
+        .task(id: isCut) {
+            guard isCut else { return isLate = false }
             if plop.reach != .unpaired { try? await Task.sleep(for: .seconds(3)) }
             if !Task.isCancelled { isLate = true }
+        }
+    }
+
+    /// 줄이 끊긴 것은 가게보다 줄이 먼저 안다.
+    private var isCut: Bool {
+        guard plop.reach == .live else { return true }
+        return switch links.state {
+        case .connected, .resting: false
+        case .connecting, .apart: true
         }
     }
 
@@ -47,7 +56,7 @@ public struct LinkNote: View {
         .contentShape(Rectangle())
         .onTapGesture { withAnimation(Move.small) { isOpen.toggle() } }
         .padding(.horizontal, Space.large)
-        .padding(.top, Space.small)
+        .padding(.vertical, Space.small)
         .transition(.opacity.combined(with: .offset(y: -8)))
         .accessibilityElement(children: .combine)
         .accessibilityHint(trouble == nil ? "" : say("누르면 까닭을 보여요"))

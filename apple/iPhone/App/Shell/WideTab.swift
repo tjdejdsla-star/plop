@@ -16,7 +16,7 @@ struct WideTab: View {
                 NavigationStack { noted(PlaceView(tab.place)).environment(\.here, stack.first) }
                     .frame(width: isSplit ? min(400, max(300, room.size.width * 0.4)) : nil)
                 if isSplit {
-                    Rectangle().fill(Tone.line).frame(width: 0.5).ignoresSafeArea()
+                    Rectangle().fill(Tone.edge).frame(width: 1).ignoresSafeArea()
                     main
                 }
             }
@@ -29,14 +29,14 @@ struct WideTab: View {
     @ViewBuilder private var main: some View {
         if let first = stack.first {
             NavigationStack(path: Binding { Array(stack.dropFirst()) } set: { paths[tab] = [first] + $0 }) {
-                noted(PlaceView(first))
+                PlaceView(first)
                     .toolbar {
                         if tab == .home {
                             ToolbarItem(placement: .topBarLeading) { BarButton(.close, say("닫기")) { paths[tab] = [] } }
                         }
                     }
                     .navigationDestination(for: Place.self) { place in
-                        noted(PlaceView(place)).environment(\.leave, Leave { paths.back() })
+                        PlaceView(place).environment(\.leave, Leave { paths.back() })
                     }
             }
             .id(first)
