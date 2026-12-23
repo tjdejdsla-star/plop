@@ -250,8 +250,8 @@ private extension Hand {
                 with: kind, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                 context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code
             ) else { continue }
-            // 앞에 나와 있지 않은 앱에는 메뉴 막대의 단축키가 돌아가지 않아 메뉴에 바로 묻는다
-            if kind == .keyDown, flags.contains(.command) || flags.contains(.control), !window.performKeyEquivalent(with: event), NSApp.mainMenu?.performKeyEquivalent(with: event) == true { return }
+            // 앞에 나와 있지 않은 앱에는 메뉴 막대의 단축키가 돌아가지 않아 메뉴에 바로 묻는다. 창이 받은 것을 또 보내면 두 번 눌린다(여닫는 단추가 제자리로 돌아온다)
+            if kind == .keyDown, flags.contains(.command) || flags.contains(.control), window.performKeyEquivalent(with: event) || NSApp.mainMenu?.performKeyEquivalent(with: event) == true { return }
             NSApp.postEvent(event, atStart: false)
         }
     }
