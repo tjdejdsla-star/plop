@@ -2,7 +2,7 @@
 //! 스레드 하나가 5초마다, 또는 종이 울릴 때 한 바퀴 돈다. 시작하지 못한 일에는 까닭을 남긴다(화면의 wait_why).
 use super::choose::{choose, Choice, NoAi};
 use super::desk::{desk, Halt, Seat};
-use super::{folders, followup, missions, offline, ram, rest, run};
+use super::{folders, followup, missions, offline, ram, rest, run, waits};
 use crate::app::{App, A};
 use crate::store::Row;
 use crate::util::*;
@@ -50,7 +50,7 @@ fn turn(app: &A) {
     watch(app);
     offline::tick(app);
     let waits = if paused(app) { app.store.queued_ids().into_iter().map(|id| (id, "멈춤이 풀리면 시작".to_string())).collect() } else { dispatch(app) };
-    if desk(app).set_waits(waits) {
+    if waits::put(&app.store, waits) {
         app.store.changed();
     }
 }
@@ -161,7 +161,7 @@ impl Round<'_> {
         let thread = thread_of(self.app, j);
         if let Some(at) = rest::until(&self.app.store, j) {
             self.booked.extend(thread);
-            return Err(limited(at));
+            return Err(rest::say(at));
         }
         self.clash(&seats, j, thread).inspect_err(|_| self.booked.extend(thread))?;
         if j.s("kind") == "project" && !j.b("followup") {
@@ -181,7 +181,7 @@ impl Round<'_> {
         match &first {
             Err(NoAi::Resting(at)) => {
                 self.booked.extend(thread);
-                Err(limited(*at))
+                Err(rest::say(*at))
             }
             Ok(c) => {
                 self.engine_room(&seats, c, quick).inspect_err(|_| self.booked.extend(thread))?;
@@ -286,10 +286,6 @@ fn lane(app: &A, j: &Row) -> Option<PathBuf> {
     (j.s("need") == "code").then(|| site::lane(app, j, &folders::home_of(app, j)))
 }
 
-fn limited(at: f64) -> String {
-    format!("한도가 풀리면 시작 · {}쯤", hm(at))
-}
-
 /// 자리를 나눌 스레드. 미션과 검토, 가벼운 부탁은 앞 일을 기다리지 않는다.
 fn thread_of(app: &A, j: &Row) -> Option<i64> {
     if j.b("parent") || ["mission", "review", "quick"].contains(&j.s("kind")) {
@@ -340,8 +336,9 @@ pub fn state(app: &A, out: &mut serde_json::Map<String, Value>) {
     if let Some(r) = d.ram.lock().public() {
         out.insert("ram".into(), r);
     }
-    for j in out.get_mut("jobs").and_then(Value::as_array_mut).into_iter().flatten() {
-        if let Some(why) = d.wait_of(int(&j["id"])).filter(|_| j["status"] == "queued") {
+    let whys = waits::all(&app.store);
+    for j in out.get_mut("jobs").and_then(Value::as_array_mut).into_iter().flatten().filter(|j| j["status"] == "queued") {
+        if let Some(why) = whys[j["id"].to_string()].as_str() {
             j["wait_why"] = json!(why);
         }
     }

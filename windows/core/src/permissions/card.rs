@@ -28,7 +28,7 @@ pub fn why(k: Kind, how: Mode, sigs: &[String]) -> String {
     match k {
         Kind::Press => "AI 가 화면을 누르거나 글자를 넣는 것은 늘 물어요. 허용 창을 스스로 누르지 못하게 하려는 거예요.".into(),
         Kind::System | Kind::Hub | Kind::Servers | Kind::Secret | Kind::Delete | Kind::Install if how == Mode::Ask => {
-            format!("'{label}' 은(는) 매번 묻게 되어 있어요. 설정의 권한에서 바꿀 수 있어요.")
+            format!("'{label}' 종류는 매번 묻게 되어 있어요. 설정의 권한에서 바꿀 수 있어요.")
         }
         Kind::Unclear => "명령이 복잡해서 무엇을 하는지 미리 알 수 없어 물어봐요.".into(),
         Kind::Outbox => "메일 보내기, 초대, 공유처럼 다른 사람에게 가는 일은 늘 물어요. 한 번 가면 되돌릴 수 없어서예요.".into(),
@@ -385,6 +385,7 @@ pub fn face(g: &Ground, k: Kind, tool: &str, input: &Value) -> Face {
     let path = short(g, path_of(input));
     let mut f = match tool {
         "Edit" | "MultiEdit" | "NotebookEdit" => make("파일", "파일을 고쳐도 될까요", format!("{path} · 고치기 전 내용은 AI 가 알고 있어 되돌릴 수 있어요.")),
+        "Read" if k == Kind::Secret => make("파일", k.title(), path),
         "Read" => make("파일", "작업 폴더 밖의 파일을 읽어도 될까요", path),
         "Write" => make("파일", "파일을 새로 쓰거나 덮어써도 될까요", format!("{path} · 이미 있는 파일이면 내용이 바뀝니다.")),
         "WebFetch" | "WebSearch" => make("명령", "인터넷에서 찾아봐도 될까요", cut(if s("url").is_empty() { s("query") } else { s("url") }, 160)),

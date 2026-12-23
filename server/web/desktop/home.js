@@ -21,6 +21,8 @@ function others(){
  const left=(X.index.turnCount||0)-ids().filter(t=>t.phase==='me').length-rows.length;
  return left>0?[...rows,{k:'all',id:0,t:'다른 요청 '+left+'개',s:'',n:left}]:rows
 }
+/* 내가 답할 것의 수. 한 스레드가 여럿을 물으면 그 수만큼. 왼쪽 메뉴와 홈이 같은 수를 보인다 */
+const turns=()=>ids().filter(t=>t.phase==='me').length+others().reduce((n,o)=>n+(o.n||1),0);
 function openOther(k,id){
  auxiliary('inbox',()=>{
   if(k==='ask'){push({t:'ask',id:String(id)});return}
@@ -35,7 +37,8 @@ function choicesFor(t){
  return compact?acts.map((a,i)=>btn('decide',a.label,esc(a.label),'text '+(!i?'primary':'soft'),
   {key:decisionKey(t,a),i,id:t.id},X.decisions.has(t.id)?'disabled':'')).join(''):textBtn('decision-details','확인하기','primary',{id:t.id})
 }
-const askCard=t=>`<section class="ask"><div class="ask-from">${btn('thread',t.title+' 열기',agent(t.engine,true)+`<span class="truncate">${displayName(t)}</span>`,'text',{id:t.id})}<small>${esc(t.project)}</small></div><p>${esc(t.need?.text||t.sub||'확인 필요')}</p><div class="answers">${choicesFor(t)}</div></section>`;
+const doesFor=t=>askDoes(t.need).slice(0,3).map(s=>`<small class="does">${esc(s)}</small>`).join('');
+const askCard=t=>`<section class="ask"><div class="ask-from">${btn('thread',t.title+' 열기',agent(t.engine,true)+`<span class="truncate">${displayName(t)}</span>`,'text',{id:t.id})}<small>${esc(t.project)}</small></div><p>${esc(t.need?.text||t.sub||'확인 필요')}</p>${doesFor(t)}<div class="answers">${choicesFor(t)}</div></section>`;
 /* 방금 맡긴 것, 그다음은 새로 맡긴 것부터. 색인의 차례는 다른 화면도 쓰니 건드리지 않는다 */
 function flowRows(){
  const rows=ids(),live=rows.filter(t=>FRESH.has(t.id)||t.phase==='run'||['wait','apply','later'].includes(t.phase)),sent=t=>FRESH.get(t.id)||0;
@@ -54,7 +57,7 @@ function renderHome(){
   <span class="where truncate">${esc(t.project||'')}</span>${agent(t.engine)}${mark(t.phase)}`,'flow'+(soon.has(t.id)?' soon':''),{id:t.id,focus:'flow'+t.id})).join(''));
  q('#home').classList.toggle('busy',work);
  const me=ids().filter(t=>t.phase==='me'),fresh=ids().filter(t=>t.phase==='new'),more=others();
- setHtml('#side-tabs',[['todo','확인할 것',me.length+more.reduce((n,o)=>n+(o.n||1),0)+fresh.length],['talk','지난 대화',0]].map(([k,l,n])=>btn('home-side',l,l+(n?' <small>'+n+'</small>':''),'tab '+(homeSide===k?'chosen':''),{k},'aria-pressed="'+(homeSide===k)+'"')).join(''));
+ setHtml('#side-tabs',[['todo','확인할 것',turns()+fresh.length],['talk','지난 대화',0]].map(([k,l,n])=>btn('home-side',l,l+(n?' <small>'+n+'</small>':''),'tab '+(homeSide===k?'chosen':''),{k},'aria-pressed="'+(homeSide===k)+'"')).join(''));
  const talk=homeSide==='talk';
  if(setHtml('#side-body',talk?`<div class="past">${generalBody()||empty('지난 대화가 없어요')}</div>`:
   (me.length||more.length?`<h3>내 차례</h3>`+me.map(askCard).join('')+more.map(o=>btn('other',o.t+' 열기',`<i class="hollow"></i><span class="grow"><b class="truncate">${esc(o.t)}</b>${o.s?`<span class="truncate muted">${esc(o.s)}</span>`:''}</span>${mark('me')}`,'got',{k:o.k,id:o.id})).join(''):'')+

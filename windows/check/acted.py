@@ -17,6 +17,7 @@ import re
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 for stream in (sys.stdin, sys.stdout):
     stream.reconfigure(encoding="utf-8")
@@ -111,7 +112,7 @@ class Work:
 
     def __init__(self, prompt):
         number = re.search(r"이 일의 번호는 (\d+) 이다", " ".join(args) + prompt)
-        self.number, self.file, self.allowed, self.gate = number[1] if number else 1, "없음", True, None
+        self.number, self.file, self.allowed, self.told, self.gate = number[1] if number else 1, "없음", True, "", None
 
     def tool(self, name, given):
         self.gate = self.gate or Gate()
@@ -128,9 +129,23 @@ class Work:
     def wait(self, step):
         time.sleep(step["wait"])
 
+    @staticmethod
+    def wish(step):
+        return {"tool_name": step.get("tool", "Bash"), "input": step.get("with") or {"command": step["ask"], "description": step.get("why", "")}}
+
     def ask(self, step):
-        said = self.tool("approve", {"tool_name": step.get("tool", "Bash"), "input": step.get("with") or {"command": step["ask"], "description": step.get("why", "")}})
-        self.allowed = said["behavior"] == "allow"
+        said = self.tool("approve", self.wish(step))
+        self.allowed, self.told = said["behavior"] == "allow", said.get("message", "")
+
+    def asks(self, step):
+        """도구 여럿을 한꺼번에 쓰려 할 때처럼 적은 차례로 잇달아 묻고 함께 기다린다. 하나라도 거절되면 끝 글은 refused 다."""
+        def one(turn):
+            time.sleep(turn[0] * 0.4)
+            return Gate().tool("approve", self.wish(turn[1]))
+
+        with ThreadPoolExecutor() as pool:
+            said = list(pool.map(one, enumerate(step["asks"])))
+        self.allowed, self.told = all(s["behavior"] == "allow" for s in said), " ".join(s.get("message", "") for s in said)
 
     def choose(self, step):
         """고르는 카드를 내고, 답이 올 때까지(길어야 wait 초) 추천대로 하며 기다린다."""
@@ -168,13 +183,16 @@ class Work:
         end(step["fail"], wrong=True)
 
     def end(self, step):
-        end((step["end"] if self.allowed else step.get("refused", step["end"])).replace("{file}", self.file))
+        """끝 글. {told} 는 거절되며 들은 말이다."""
+        said = step["end"] if self.allowed else step.get("refused", step["end"])
+        end(said.replace("{file}", self.file).replace("{told}", " ".join(self.told.split())))
 
-    STEPS = ("say", "use", "wait", "ask", "choose", "write", "remove", "run", "limit", "fail", "end")
+    STEPS = ("say", "use", "ask", "asks", "choose", "wait", "write", "remove", "run", "limit", "fail", "end")   # choose 는 wait 를 함께 쓰므로 앞에 둔다
 
     def play(self, steps):
         for step in steps:
-            getattr(self, next(k for k in self.STEPS if k in step))(step)
+            if step.get("model", "") in after("--model"):   # model 을 적은 걸음은 그 모델이 맡았을 때만 한다
+                getattr(self, next(k for k in self.STEPS if k in step))(step)
         end("다 했어요.\n\n요약: 다 했어요.\n파일: " + self.file)
 
 

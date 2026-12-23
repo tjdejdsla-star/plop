@@ -238,6 +238,8 @@ studioKeys=function(e){
  const el=ui.activeElement,key=e.key,mod=e.metaKey||e.ctrlKey;
  if(shell&&!X.popup&&shell.pre.contains(el)&&shell.key(e))return true;
  if(X.aux&&!X.popup&&!(mod&&/^[knbj,1-9\[\]]$/i.test(key))&&q('.frame',SR).contains(SR.activeElement))return false;
+ /* 얹어 둔 옛 화면의 카드에 적힌 번호 키. 그 안을 누르지 않았어도 적는 중만 아니면 듣는다 */
+ if(X.aux&&!X.popup&&!mod&&!e.altKey&&/^[1-9]$/.test(key)&&!el?.matches('input,textarea,[contenteditable=true]'))return false;
  const hit=()=>{e.preventDefault();e.stopImmediatePropagation()};
  if(key==='Escape'&&q('#ctx',SR)){hit();ctxClose();return true}   // 링크로 보내기의 기간 고르기처럼 작은 메뉴가 떠 있으면 그것만 닫는다
  if(X.popup){

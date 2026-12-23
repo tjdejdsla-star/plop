@@ -115,7 +115,7 @@ function setupGrips(){
  }
 }
 function sidebar(){
- const rows=ids(),active=X.tool||(isHome()?'home':'main'),me=X.index.turnCount??rows.filter(r=>r.phase==='me').length;
+ const rows=ids(),active=X.tool||(isHome()?'home':'main'),me=turns();
  if(!X.tool&&(X.project||X.thread))X.last={p:X.project,id:X.thread};
  const sign=(k,on)=>k==='home'?symbol():ic(on&&ICON[k+'F']?k+'F':k);
  setHtml('#rail',navActions.map(([a,l,i])=>btn(a,l+(a==='inbox'&&me?' '+me+'개':''),sign(i,active===a)+`<span>${l}</span>`+(a==='inbox'&&me?`<em>${me}</em>`:''),'nav '+(active===a?'chosen':''),{},active===a?'aria-current="page"':'')).join('')+

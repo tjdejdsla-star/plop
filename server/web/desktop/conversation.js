@@ -157,7 +157,7 @@ function renderDecision(){
  const n=t.need||{},choices=choicesFor(t);
  setHtml('#decision',`<div class="question-title">${mark('me')}내 차례 ${t.id===X.thread?'':btn('thread',t.title,agent(t.engine,true)+`<span class="truncate">${displayName(t)}</span>`+ic('fwd'),'text',{id:t.id})}
  <div class="grow"></div>${active.length>1?textBtn('inbox','+'+(active.length-1)+'개'):''}</div>
- <div class="question"><b>${esc(n.text||t.sub||'확인 필요')}</b><div class="answers">${choices}</div></div>`)
+ <div class="question"><b>${esc(n.text||t.sub||'확인 필요')}${doesFor(t)}</b><div class="answers">${choices}</div></div>`)
 }
 async function decide(d){
  const t=item(d.id),a=t?.need?.acts?.[+d.i];
