@@ -45,6 +45,11 @@ impl Default for NewAsk {
     }
 }
 
+/// 일이 끝난 뒤에도 답할 수 있는 카드인가(원본에 합칠지, 올릴지).
+pub fn outlives(a: &Row) -> bool {
+    !a.b("blocking") && truthy(&a.json("more")["stay"])
+}
+
 impl Store {
     pub fn add_ask(&self, a: NewAsk) -> i64 {
         let title = crate::voice::polish(&a.title, false);
@@ -158,11 +163,11 @@ impl Store {
     }
 
     /// 일이 자리를 비웠다: 허용을 기다리던 카드를 닫는다.
-    /// 고르는 카드는 일이 끝난 뒤에도 답할 수 있어서, 멈춘 일의 것만 내린다.
+    /// 고르는 카드는 일이 끝난 뒤에도 답할 수 있어서, 멈춘 일의 것만 내린다. 끝난 뒤에 묻는 카드는 그대로 둔다.
     pub fn cancel_asks_of(&self, jid: i64) {
         let ended = self.job(jid).is_some_and(|j| ["done", "failed"].contains(&j.s("status")));
-        for a in self.q("SELECT * FROM asks WHERE status='pending' AND job_id=?", [jid]) {
-            if !choice::is_choice(&a) {
+        for a in self.q("SELECT * FROM asks WHERE status='pending' AND job_id=?", [jid]).iter().filter(|a| !outlives(a)) {
+            if !choice::is_choice(a) {
                 self.expire_ask(a.i("id"));
             } else if !ended {
                 choice::drop_card(self, a.i("id"), choice::STOPPED);

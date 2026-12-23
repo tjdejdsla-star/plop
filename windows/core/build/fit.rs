@@ -6,7 +6,7 @@ fn swap(s: String, from: &str, to: &str) -> String {
 }
 
 /// 첫 화면에서 뺄 것: (화면에 있는 글, 대신 넣을 글)
-const PAGE: [(&str, &str); 5] = [
+const PAGE: &[(&str, &str)] = &[
     // Codex 로그인은 Mac 에서는 ChatGPT 앱으로, 윈도우에서는 브라우저로 한다
     ("id==='codex'?'ChatGPT 앱에서 로그인해 주세요':'로그인 창을 열었어요'", "'로그인 창을 열었어요'"),
     // Mac 권한 묶음. 윈도우에는 앱마다 켜 줘야 하는 화면·파일 권한이 없다
@@ -18,6 +18,8 @@ const PAGE: [(&str, &str); 5] = [
     ),
     (",['google','Google','메일 보내기·Drive']]", "]"),
     ("if(!ga.length)ga.push(s3r('Google',", "if(0)ga.push(s3r('Google',"),
+    // 여러 PC 잇기는 윈도우에 아직 없다. 붙이는 칸을 보이지 않는다
+    ("try{ const m=mcBox(); if(m) out.push(m); }catch(_){}", ""),
 ];
 
 pub fn page(s: String) -> String {

@@ -7,17 +7,21 @@
 //! 잡힌 것은 차례대로 rq.n(0), rq.s(1) 로 꺼낸다.
 use crate::app::A;
 use crate::i18n;
-use crate::util::*;
 use axum::body::{Body, Bytes};
 use axum::extract::{ConnectInfo, Request, State as Ax};
 use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use axum::response::Response;
 use futures_util::stream;
+use hyper::upgrade::{OnUpgrade, Upgraded};
+use hyper_util::rt::TokioIo;
 use serde_json::{json, Map, Value};
+use std::future::Future;
 use std::io::{Read, Seek, SeekFrom};
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::time::Duration;
+use tokio_tungstenite::tungstenite::{handshake::derive_accept_key, protocol::Role};
 
 /// 안 되는 까닭. 화면에 그대로 보이는 말이라 해요체로 쓴다.
 #[derive(Debug, Clone)]
@@ -53,6 +57,8 @@ pub enum Reply {
     Go(&'static str),
     /// 다른 곳의 답을 오는 대로 흘려 보냄
     Flow(Flow),
+    /// 웹소켓으로 바꾸고 나서 할 일. 이 PC 에서 온 연결만 바꿀 수 있다
+    Socket(Talk),
 }
 
 /// 오는 대로 흘려 보내는 답(다른 곳의 답을 옮길 때).
@@ -61,6 +67,9 @@ pub struct Flow {
     pub headers: Vec<(String, String)>,
     pub body: Box<dyn Read + Send>,
 }
+
+pub type Socket = tokio_tungstenite::WebSocketStream<TokioIo<Upgraded>>;
+pub type Talk = Box<dyn FnOnce(Socket) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send>;
 
 /// 메모리에 있는 내용 한 덩어리.
 #[derive(Default)]
@@ -154,6 +163,12 @@ impl Rq {
 
     pub fn header(&self, k: &str) -> Option<&str> {
         self.headers.get(k).and_then(|v| v.to_str().ok())
+    }
+
+    /// 이 PC 의 plop 화면이 보냈나. 브라우저는 웹소켓에 늘 Origin 을 붙이므로 없는 것도 받지 않는다.
+    pub fn from_own_screen(&self) -> bool {
+        let from = self.header("origin").and_then(|o| o.split_once("://")).map(|(_, h)| h);
+        matches!(self.from, Peer::Local(_)) && from.is_some_and(|h| self.header("host").is_some_and(|own| own.eq_ignore_ascii_case(h)))
     }
 
     /// 보낸 JSON 객체.
@@ -252,10 +267,14 @@ impl Router {
         self.routes.push(Route { method, pattern, parts, run });
     }
 
-    /// 먼저 적은 것이 이긴다.
     pub fn find(&self, method: &str, path: &str) -> Option<(Handler, Vec<String>)> {
+        self.place(method, path).map(|(i, args)| (self.routes[i].run, args))
+    }
+
+    /// 몇 번째로 적은 주소인가와 그 주소에 든 값들. 먼저 적은 것이 이긴다.
+    fn place(&self, method: &str, path: &str) -> Option<(usize, Vec<String>)> {
         let segs: Vec<&str> = path.trim_matches('/').split('/').filter(|s| !s.is_empty()).collect();
-        self.routes.iter().filter(|r| r.method == method).find_map(|r| fits(&r.parts, &segs).map(|a| (r.run, a)))
+        self.routes.iter().enumerate().filter(|(_, r)| r.method == method).find_map(|(i, r)| fits(&r.parts, &segs).map(|a| (i, a)))
     }
 
     /// 붙은 주소 모두(방법, 꼴). 빠진 문이 없는지 시험이 살핀다.
@@ -307,11 +326,7 @@ fn answer(app: &A, mut rq: Rq) -> Reply {
         run(app, &rq)
     };
     // 조각 하나가 잘못돼도 나머지는 돈다
-    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|e| {
-        let why = e.downcast_ref::<String>().map(String::as_str).or(e.downcast_ref::<&str>().copied()).unwrap_or("?");
-        crate::note!("요청이 잘못됐어요: {}", head(why, 300));
-        bad(500, "서버 안에서 문제가 생겼어요.")
-    });
+    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|_| bad(500, "서버 안에서 문제가 생겼어요."));
     out.unwrap_or_else(|b| Reply::Code(b.code, json!({"ok": false, "error": b.msg})))
 }
 
@@ -322,7 +337,8 @@ pub async fn serve(app: A, listener: tokio::net::TcpListener) -> std::io::Result
 }
 
 async fn take(Ax(app): Ax<A>, ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request) -> Response {
-    let (head, body) = req.into_parts();
+    let (mut head, body) = req.into_parts();
+    let upgrade = head.extensions.remove::<OnUpgrade>().zip(head.headers.get(header::SEC_WEBSOCKET_KEY).cloned());
     let raw = match axum::body::to_bytes(body, MAX_BODY).await {
         Ok(b) => b,
         Err(_) => return json_response(413, &json!({"ok": false, "error": "글이 너무 길어요."})),
@@ -334,11 +350,25 @@ async fn take(Ax(app): Ax<A>, ConnectInfo(peer): ConnectInfo<SocketAddr>, req: R
     let reply = tokio::task::spawn_blocking(move || handle(&app, rq))
         .await
         .unwrap_or_else(|_| Reply::Code(500, json!({"ok": false, "error": "서버 안에서 문제가 생겼어요."})));
-    let mut out = respond(reply, range);
+    let mut out = match (reply, upgrade) {
+        (Reply::Socket(talk), Some((upgrade, key))) => return switch(upgrade, &key, talk),
+        (reply, _) => respond(reply, range),
+    };
     if only_head {
         *out.body_mut() = Body::empty();
     }
     out
+}
+
+/// 웹소켓으로 바꾼다는 답을 주고, 바뀐 연결을 talk 에 넘긴다.
+fn switch(upgrade: OnUpgrade, key: &HeaderValue, talk: Talk) -> Response {
+    tokio::spawn(async move {
+        if let Ok(io) = upgrade.await {
+            talk(Socket::from_raw_socket(TokioIo::new(io), Role::Server, None).await).await;
+        }
+    });
+    let accept = derive_accept_key(key.as_bytes());
+    build(101, "", &[("connection", "Upgrade".into()), ("upgrade", "websocket".into()), ("sec-websocket-accept", accept)], Body::empty())
 }
 
 fn build(code: u16, ctype: &str, headers: &[(&'static str, String)], body: Body) -> Response {
@@ -377,6 +407,7 @@ pub fn respond(reply: Reply, range: Option<String>) -> Response {
         Reply::Go(to) => build(302, "", &[("location", to.into()), ("cache-control", "no-store".into())], Body::empty()),
         Reply::Events(seat, pulse) => events(seat, pulse),
         Reply::Flow(f) => flow(f),
+        Reply::Socket(_) => json_response(400, &json!({"ok": false, "error": "이 길로는 웹소켓을 쓸 수 없어요."})),
         Reply::File(f) => file(f, range).unwrap_or_else(|| json_response(404, &json!({"ok": false, "error": "그 파일을 찾지 못했어요."}))),
     }
 }
@@ -472,6 +503,17 @@ fn file(f: FileReply, range: Option<String>) -> Option<Response> {
     Some(build(code, &f.ctype, &headers, Body::from_stream(body)))
 }
 
+/// 시험: 화면이 부르듯 주소표를 거쳐 부르고 (번호, 답)을 받는다.
+#[cfg(test)]
+pub fn test_call(app: &A, method: &str, path: &str, body: Value) -> (u16, Value) {
+    let raw = if body.is_null() { Bytes::new() } else { Bytes::from(body.to_string()) };
+    match handle(app, Rq::new(method, path, HeaderMap::new(), raw, Peer::Phone("test".into()))) {
+        Reply::Json(v) => (200, v),
+        Reply::Code(code, v) => (code, v),
+        _ => (0, Value::Null),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -494,6 +536,30 @@ mod tests {
         assert_eq!(args("GET", "/jobs/x"), None);
         assert_eq!(args("GET", "/welcome"), Some(vec!["".into()]));
         assert_eq!(args("GET", "/welcome/a/b.js"), Some(vec!["a/b.js".into()]));
+    }
+
+    /// 이 꼴에 맞는 주소의 보기. 고르는 자리가 있으면 고를 수 있는 것마다 하나씩.
+    fn examples(parts: &[Part]) -> Vec<String> {
+        parts.iter().fold(vec![String::new()], |out, p| {
+            let words = match p {
+                Part::Lit(l) => vec![*l],
+                Part::Num => vec!["7"],
+                Part::Seg | Part::Rest => vec!["아무것"],
+                Part::OneOf(l) => l.clone(),
+            };
+            out.iter().flat_map(|o| words.iter().map(move |w| format!("{o}/{w}"))).collect()
+        })
+    }
+
+    #[test]
+    fn no_piece_takes_an_address_of_another() {
+        let r = crate::pieces::router();
+        for (i, route) in r.routes.iter().enumerate() {
+            for path in examples(&route.parts) {
+                let won = r.place(route.method, &path).map(|(k, _)| k);
+                assert_eq!(won, Some(i), "{} {path}: 앞에 적은 {:?} 가 먼저 받는다", route.method, won.map(|k| r.routes[k].pattern));
+            }
+        }
     }
 
     #[test]

@@ -34,7 +34,7 @@ use crate::app::A;
 use crate::prelude::Piece;
 use serde_json::{Map, Value};
 
-pub const PIECE: Piece = Piece { name: "permissions", routes: routes::add, every: 60, tick: judge::tick, ..Piece::NONE };
+pub const PIECE: Piece = Piece { name: "permissions", also: &[("cardrole", 1)], routes: routes::add, every: 60, tick: judge::tick, ..Piece::NONE };
 
 /// 지금 기본 단계: read, basic, manual, auto, super.
 pub fn level() -> &'static str {

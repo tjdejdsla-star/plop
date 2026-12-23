@@ -60,7 +60,7 @@ mod tests {
 
     #[test]
     fn only_parts_that_fit_are_kept() {
-        let dir = std::env::temp_dir().join(format!("plop-parts-{}", token(8)));
+        let dir = crate::temp::folder("parts");
         let text = "몸통\n<!-- part:screen when=화면|ui about=화면을 고칠 때 -->\n[화면]\n화면 안내\n<!-- /part -->\n<!-- part:phone when=아이폰 about=폰 일 -->\n[폰]\n폰 안내\n<!-- /part -->\n<!-- part:tools when=도구 about=도구 만들기 -->\n[도구]\n<!-- /part -->\n끝";
         let out = fit(text, "UI 를 고쳐 줘", &Value::Null, &dir);
         assert!(out.starts_with("몸통\n끝\n\n[이 일에 맞는 안내]\n[화면]\n화면 안내\n\n[필요할 때만 읽을 안내]"), "{out}");

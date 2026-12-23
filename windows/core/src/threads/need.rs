@@ -2,7 +2,7 @@
 use super::page::{Page, ACTIVE};
 use super::text::{plain, report, rx};
 use super::{show, stopped};
-use crate::store::{Row, Store};
+use crate::store::{outlives, Row, Store};
 use crate::util::*;
 use serde_json::{json, Value};
 
@@ -59,7 +59,7 @@ fn note(a: &Row) -> Value {
 /// 허락 카드.
 fn ask(asks: &[&Row], jobs: &[&Row]) -> Option<Value> {
     let a = asks.iter().find(|a| {
-        let over = ["done", "canceled"].contains(&status_of(jobs, a.i("job_id"))) && !a.b("blocking");
+        let over = ["done", "canceled"].contains(&status_of(jobs, a.i("job_id"))) && !a.b("blocking") && !outlives(a);
         a.s("kind") != CHOICE && !is_ship(a) && !over
     })?;
     let more = a.json("more");

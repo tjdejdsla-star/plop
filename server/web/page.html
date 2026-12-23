@@ -3300,6 +3300,7 @@ button:focus-visible{ outline:2px solid var(--ink); outline-offset:2px; border-r
 .app.thru .mn .rail,.app.thru .mn .rail *{ pointer-events:auto; }
 .app.lgpg .mn{ visibility:hidden; }
 .dr,.drshow,.pal,.ctx,#pal,#ctx{ pointer-events:auto; }
+#ctx-home{ position:absolute; inset:0; z-index:80; pointer-events:none; }
 .toast{ pointer-events:none; display:flex; align-items:center; gap:16px; height:40px; padding:0 18px; box-sizing:border-box; max-width:min(560px,calc(100% - 32px)); }
 .toast.on:has(button){ pointer-events:auto; }
 .toast span{ overflow:hidden; text-overflow:ellipsis; }
@@ -10420,9 +10421,9 @@ let mmBusy=false; function memoLoad(force){ if(mmBusy||(!force&&Date.now()-S.mem
 function mMap(x,G,outId,out){ const ap=x.applied; return {id:+x.id,kind:x.kind||'web',kl:x.kind_label||'',src:x.source||'',title:x.title||'',url:x.url||'',state:(outId&&+outId===+x.id)?'out':(x.state||'kept'),origin:x.origin||'',line:x.line||'',
   gist:x.gist||x.summary||'',where:x.where||'',cost:x.cost||'',block:x.block||'',step:x.step||x.apply_plan||'',say:x.say||'',p:(ap&&ap.program)||x.program||'',ask:x.ask||(out&&outId&&+outId===+x.id&&(out.say||out.text||out.ask))||x.say||x.line||'',
   other:(x.proposals||[]).map(o=>({p:o.program||'',idea:o.idea||'',why:o.why||''})),log:(x.log||[]).filter(l=>!l.who).map(l=>({d:l.day||'',t:l.text||''})),talk:(x.talk||[]).map(t=>({me:t.me||'',re:t.re||'',d:t.day||''})),talkWait:!!x.talk_wait,act:x.act||'',talkStuck:!!x.talk_stuck,group:x.group&&G[x.group]?x.group:null,fresh:!!x.fresh,
-  who:x.who||'ask',remind:x.remind&&x.remind.sched?{line:x.remind.line||'',day:x.remind.day||'',sched:+x.remind.sched}:null,applied:ap?{st:/^(done|end|canceled)$/.test(ap.state||'')?'end':'run',thread:ap.line||'',tid:x.thread_id||null,to:ap.to||''}:null}; }
+  files:(x.files||[]).filter(f=>f.url).map(f=>({url:API+f.url,name:f.name||'',view:f.view||'',cover:!!f.cover})),who:x.who||'ask',remind:x.remind&&x.remind.sched?{line:x.remind.line||'',day:x.remind.day||'',sched:+x.remind.sched}:null,applied:ap?{st:/^(done|end|canceled)$/.test(ap.state||'')?'end':'run',thread:ap.line||'',tid:x.thread_id||null,to:ap.to||''}:null}; }
 let sgBusy=false; function sugLoad(force){ if(sgBusy||(!force&&Date.now()-S.sugAt<20000)) return; sgBusy=true;
-  jget('/suggest').then(r=>{ sgBusy=false; S.sugAt=Date.now(); if(!r) return; S.sugBusy=!!r.busy; const sm=x=>({id:x.id,kind:x.kind||'',source:x.source||'',title:x.title||'',why:x.why||'',apply:x.apply||'',p:x.topic||'',url:x.url||''}); S.sugs=(r.new||[]).map(sm); S.sugHid=(r.hidden||[]).map(sm); kick() },()=>{ sgBusy=false }) }
+  jget('/suggest').then(r=>{ sgBusy=false; S.sugAt=Date.now(); if(!r) return; S.sugBusy=!!r.busy; S.sugWhy=r.last&&r.last.fail||''; const sm=x=>({id:x.id,kind:x.kind||'',source:x.source||'',title:x.title||'',why:x.why||'',apply:x.apply||'',p:x.topic||'',url:x.url||''}); S.sugs=(r.new||[]).map(sm); S.sugHid=(r.hidden||[]).map(sm); kick() },()=>{ sgBusy=false }) }
 let auBusy=false; function autoLoad(force){ if(auBusy||(!force&&Date.now()-S.autoAt<20000)) return; auBusy=true;
   Promise.all([jget('/addons').catch(()=>null),jget('/signals').catch(()=>null)]).then(r=>{ auBusy=false; S.autoAt=Date.now(); if(r[0]&&Array.isArray(r[0].addons)) S.addons=r[0].addons; if(r[1]&&Array.isArray(r[1].sources)){ S.signals=r[1].sources; S.sigX=r[1]; } kick() },()=>{ auBusy=false }) }
 function schedList(){ let L=[]; try{ L=(window.__plopState&&window.__plopState.schedule)||D.schedule||[] }catch(e){} return Array.isArray(L)?L:[]; }
@@ -11919,7 +11920,9 @@ function palRun(i){ const el=$('#pal'); const it=el&&el._L&&el._L[i]; palClose()
 /* 오른쪽 누르기 · … 메뉴 */
 function ctxClose(){ const c=$('#ctx'); if(c){ c._stop?.(); c.remove(); } }
 function inspTop(){ if(!S.insp) return; requestAnimationFrame(()=>{ try{ const pn=[...SR.querySelectorAll('#mn>.pane:not([data-gone])')].pop(); const di=pn&&pn.querySelector('.dw>.di'), dm=pn&&pn.querySelector('.dw>.dm'); if(!di||!dm) return; if(di.getBoundingClientRect().top<dm.getBoundingClientRect().top){ let s=di.parentNode; while(s&&s!==pn&&!(s.scrollHeight>s.clientHeight+2&&/(auto|scroll)/.test(getComputedStyle(s).overflowY))) s=s.parentNode; if(s&&s!==pn) s.scrollTo({top:0,behavior:'smooth'}); } }catch(_){} }); }
-function ctxAt(items,x,y){ ctxClose(); const app=$('.app'); const c=doc.createElement('div'); c.id='ctx'; c.className='ctx'; c.setAttribute('role','menu'); c.innerHTML=items.map((x,i)=>x[2]==='cap'?`<p class="cap">${esc(x[0])}</p>`:`<button role="menuitem${x[2]==='on'?'checkbox" aria-checked="true':''}" class="${x[2]==='on'?'on':x[2]==='off'?'off':''}"${x[2]==='off'?' disabled aria-disabled="true"':''} data-ci="${i}">${/^Super\b/.test(x[0])?SUPI:''}${esc(x[0])}</button>`).join(''); c._I=items; app.appendChild(c);
+/* 작업실 화면이 덮고 있으면 .app 은 가려지고 눌리지 않는다. 그때는 작은 창을 그 위에 띄운다 */
+function ctxHome(){ const app=$('.app'); if(!$('.frame')?.inert) return app; let h=$('#ctx-home'); if(!h){ h=doc.createElement('div'); h.id='ctx-home'; SR.appendChild(h); } h.className=app.classList.contains('t-dark')?'t-dark':''; return h; }
+function ctxAt(items,x,y){ ctxClose(); const app=ctxHome(); const c=doc.createElement('div'); c.id='ctx'; c.className='ctx'; c.setAttribute('role','menu'); c.innerHTML=items.map((x,i)=>x[2]==='cap'?`<p class="cap">${esc(x[0])}</p>`:`<button role="menuitem${x[2]==='on'?'checkbox" aria-checked="true':''}" class="${x[2]==='on'?'on':x[2]==='off'?'off':''}"${x[2]==='off'?' disabled aria-disabled="true"':''} data-ci="${i}">${/^Super\b/.test(x[0])?SUPI:''}${esc(x[0])}</button>`).join(''); c._I=items; app.appendChild(c);
   watchContextMenu(c,x,y); const f=c.querySelector('button.on')||c.querySelector('button:not([disabled])'); if(f) f.focus({preventScroll:true}); }
 var PINI='<i class="pinm" role="img" aria-label="고정함"></i>';
 /* 앱 1차 명세 G 차례: 고정 / 안 읽음으로 / 알림 조용히 / 나머지 */
@@ -12610,7 +12613,7 @@ function loArchive(id,on,quiet){ loGone(id,on); return post('/threads/'+(+id)+'/
     if(on){ try{ if(S.stack.some(z=>z.t==='thread'&&+z.id===+id)) S.stack=[]; }catch(_){} if(!quiet) wToast('보관했어요','실행 취소',()=>loArchive(id,false,true).then(()=>wToast('되돌렸어요')),6000); }
     HP6.arcAt=0; loKick(); try{ render(true); }catch(_){} },()=>{ loGone(id,!on); wToast('바꾸지 못했어요. 잠시 뒤 다시 해 주세요'); return Promise.reject(); }); }
 /* 메모 한 줄: … 메뉴 자리에 작은 칸. Enter 저장, Esc 닫기, 빈 글이면 지움. 일 AI 도 이 스레드 일을 할 때 이 메모를 봐요 */
-function loMemoAsk(id,x,y){ ctxClose(); const app=$('.app'); if(!app) return; const ar=app.getBoundingClientRect(); const r=loRaw(id); const old=String(r&&r.memo||'');
+function loMemoAsk(id,x,y){ ctxClose(); const app=ctxHome(); if(!app) return; const ar=app.getBoundingClientRect(); const r=loRaw(id); const old=String(r&&r.memo||'');
   const c=doc.createElement('div'); c.id='ctx'; c.className='ctx wdmemo'; c.setAttribute('role','dialog'); c.setAttribute('aria-label','이 스레드 메모');
   c.innerHTML=`<p class="cap">이 스레드 메모</p><input type="text" maxlength="500" data-memo="${+id}" value="${esc(old)}" placeholder="AI 가 이 스레드 일을 할 때 늘 봐요" aria-label="이 스레드 메모" autocomplete="off"><p class="wdmh">Enter 로 저장${old?' · 비우면 지워요':''}</p>`;
   app.appendChild(c); const w=Math.max(280,c.offsetWidth); c.style.left=Math.max(8,Math.min(x-ar.left,app.offsetWidth-w-8))+'px'; c.style.top=Math.max(8,Math.min(y-ar.top,app.offsetHeight-c.offsetHeight-20))+'px';

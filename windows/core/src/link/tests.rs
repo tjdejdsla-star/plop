@@ -19,7 +19,6 @@ const BIG: usize = 200_000;
 struct Desk {
     app: A,
     link: Arc<Link>,
-    _one: parking_lot::MutexGuard<'static, ()>,
 }
 
 /// 큰 파일의 자리.
@@ -28,12 +27,9 @@ struct Big(OnceLock<PathBuf>);
 
 /// 주소 몇 개를 더한 plop. 연결은 켜지 않아 바깥에 닿지 않는다.
 fn desk() -> Desk {
-    let one = conf::ONE_BY_ONE.lock();
-    let dir = std::env::temp_dir().join(format!("plop-link-{}", token(8)));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = crate::temp::data("link");
     let big = dir.join("big.bin");
     std::fs::write(&big, (0..BIG).map(|i| (i % 251) as u8).collect::<Vec<u8>>()).unwrap();
-    conf::use_data(&dir);
     let mut app = App::new(tokio::runtime::Handle::current()).unwrap();
     let r = &mut Arc::get_mut(&mut app).unwrap().router;
     r.get("/test/big", |app, _| {
@@ -42,7 +38,7 @@ fn desk() -> Desk {
     });
     r.post("/test/echo", |_, rq| Ok(json!({"n": rq.raw.len(), "sum": sha256_hex(&rq.raw)}).into()));
     app.of::<Big>().0.set(big).unwrap();
-    Desk { app, link: Arc::new(Link::new(dir)), _one: one }
+    Desk { app, link: Arc::new(Link::new(dir)) }
 }
 
 struct Phone {

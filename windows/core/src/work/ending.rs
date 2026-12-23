@@ -6,6 +6,7 @@ use crate::app::A;
 use crate::conf;
 use crate::engines::{self, Fail};
 use crate::result;
+use crate::site::Done;
 use crate::store::{NewAsk, Row};
 use crate::util::*;
 use serde_json::json;
@@ -15,8 +16,9 @@ const SUMMARY_MAX: usize = 300;
 const TEXT_MAX: usize = 20000;
 const NAME_MAX: usize = 40;
 
-pub fn finish(app: &A, j: &Row, took: &Took) {
-    let (s, jid, text) = (&app.store, j.i("id"), took.out.text.as_str());
+pub fn finish(app: &A, j: &Row, took: &Took, site: &Done) {
+    let words = site.words(&took.out.text);
+    let (s, jid, text) = (&app.store, j.i("id"), words.as_str());
     offline::forget(s, jid);
     if j.s("kind") == "quick" {
         return quick::finish(app, j, text);
@@ -51,7 +53,7 @@ pub fn finish(app: &A, j: &Row, took: &Took) {
     if conf::get()["baton"] != false {
         handoff::write_baton(app, j, &summary, d.fin.path.as_deref(), text);
     }
-    d.fin.summary = Some(summary);
+    d.fin.summary = Some(site.summary(summary));
     s.finish_job(jid, d.fin);
 }
 

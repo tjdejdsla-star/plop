@@ -213,7 +213,7 @@ mod tests {
 
     #[test]
     fn a_file_is_found_by_its_name_then_by_its_folder() {
-        let dir = std::env::temp_dir().join(format!("plop-find-{}", token(6)));
+        let dir = crate::temp::folder("find");
         for p in ["여행/제주_일정.xlsx", "여행/숙소.txt", "node_modules/제주 일정.js", "기타/메모.txt"] {
             write_file(&dir.join(p), b"x").unwrap();
         }
@@ -225,7 +225,6 @@ mod tests {
         assert!(look("여행 숙소", false).is_empty());
         assert_eq!(look("여행 숙소", true), ["숙소.txt"]);
         assert!(look("제주 pdf", false).is_empty());
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

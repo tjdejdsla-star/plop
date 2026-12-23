@@ -28,9 +28,13 @@ fn find(app: &A, rq: &Rq) -> Result<Row, Bad> {
 /// 일 하나를 펼친 화면: 카드의 모양에 받은 지시, 결과 글, 단계마다의 기록, 쓴 양을 더한다.
 fn job(app: &A, rq: &Rq) -> Res {
     let s = &app.store;
+    let need = crate::command::hold(app, rq, find(app, rq)?.i("id"));
     let j = find(app, rq)?;
     let jid = j.i("id");
     let mut d = s.job_public(&j);
+    if let Some(n) = need {
+        d["need"] = n;
+    }
     if let Some(r) = folders::receipt(app, &j) {
         d["requestContext"] = r;
     }

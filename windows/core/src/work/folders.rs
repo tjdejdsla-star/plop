@@ -14,12 +14,18 @@ fn saved(app: &A, j: &Row) -> Value {
     keys.iter().map(|k| app.store.get(k)).find(|v| v.is_object()).unwrap_or(Value::Null)
 }
 
-/// 이 일이 도는 폴더. 정하지 않았으면 작업 폴더.
-pub fn folder_of(app: &A, j: &Row) -> PathBuf {
+/// 이 일을 맡길 때 정한 폴더. 정하지 않았으면 작업 폴더.
+pub fn home_of(app: &A, j: &Row) -> PathBuf {
     match st(&saved(app, j)["path"]) {
         "" => conf::work_dir(),
         p => PathBuf::from(p),
     }
+}
+
+/// 이 일이 지금 도는 폴더: 따로 난 자리가 있으면 그 자리, 없으면 정한 폴더.
+pub fn folder_of(app: &A, j: &Row) -> PathBuf {
+    let home = home_of(app, j);
+    crate::site::standing(j, &home).unwrap_or(home)
 }
 
 /// 정해 둔 폴더가 그 자리에 없나(옮겼거나 이름을 바꿨다).

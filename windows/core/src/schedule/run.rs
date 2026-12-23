@@ -1,7 +1,7 @@
 //! 때가 되면(server/schedule.py once, _due, fire): 일을 시작하고, 놓친 차례를 다룬다.
 //!
 //! 약속: 같은 차례를 두 번 하지 않는다. PC 가 꺼져 있던 동안 지난 것은 켜진 뒤 한 번만 하고, 많이 늦었으면 되풀이는 건너뛰고 한 번짜리는 묻는다.
-use super::row::{self, Booked, Follow, REMIND, RUN};
+use super::row::{self, Booked, Follow, DAILY, REMIND, RUN};
 use super::when::rule::Kind;
 use super::when::say;
 use super::{check, event, history, inbox, marks};
@@ -95,6 +95,11 @@ pub fn fire(app: &A, b: &Booked, late: f64, manual: bool) {
     };
     let made = match b.kind.as_str() {
         REMIND => remind(s, b, late, mins),
+        DAILY => {
+            let (said, made) = crate::daily::send(app);
+            note = if said.is_empty() { note } else { said };
+            made
+        }
         RUN => match work(app, b) {
             Ok(made) => made,
             Err(e) => {

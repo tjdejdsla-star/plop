@@ -2,39 +2,33 @@
 use super::fake::{done, hold, Fakes};
 use super::*;
 use crate::app::App;
-use crate::conf;
 use crate::engines::{self, Event, Fail, Outcome};
 use crate::http::{self, Peer, Reply, Rq};
 use crate::store::NewJob;
+use crate::temp;
 use axum::http::HeaderMap;
-use parking_lot::{Mutex, MutexGuard};
+use parking_lot::Mutex;
 use serde_json::Value;
 use std::sync::Arc;
 
-/// 자료 폴더는 온 프로그램에 하나라 시험을 한 줄로 세운다.
-static ONE: Mutex<()> = Mutex::new(());
-
-struct Desk {
-    app: A,
-    fakes: Arc<Fakes>,
+pub(super) struct Desk {
+    pub app: A,
+    pub fakes: Arc<Fakes>,
     _rt: tokio::runtime::Runtime,
-    _one: MutexGuard<'static, ()>,
 }
 
-fn open(cfg: Value) -> Desk {
-    let one = ONE.lock();
-    let dir = std::env::temp_dir().join(format!("plop-work-{}", token(8)));
+pub(super) fn open(cfg: Value) -> Desk {
+    let dir = temp::data("work");
     std::fs::create_dir_all(dir.join("work")).unwrap();
     let mut c = json!({"work_dir": dir.join("work").to_string_lossy(), "ram_gate": false, "lang": "ko"});
     for (k, v) in cfg.as_object().into_iter().flatten() {
         c[k] = v.clone();
     }
     std::fs::write(dir.join("config.json"), c.to_string()).unwrap();
-    conf::use_data(&dir);
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
     let app = App::new(rt.handle().clone()).unwrap();
     let fakes = app.of::<Fakes>();
-    Desk { app, fakes, _rt: rt, _one: one }
+    Desk { app, fakes, _rt: rt }
 }
 
 impl Drop for Desk {
@@ -45,7 +39,7 @@ impl Drop for Desk {
 }
 
 impl Desk {
-    fn add(&self, title: &str) -> i64 {
+    pub fn add(&self, title: &str) -> i64 {
         self.app.store.add_job(NewJob {
             raw: title.into(),
             title: title.into(),
@@ -56,17 +50,18 @@ impl Desk {
         })
     }
 
-    fn start(&self) {
+    pub fn start(&self) {
         queue::start(&self.app);
     }
 
-    fn status(&self, id: i64) -> String {
+    pub fn status(&self, id: i64) -> String {
         self.app.store.job(id).unwrap().s("status").to_string()
     }
 
-    /// 그 상태가 될 때까지 기다린다.
-    fn until(&self, id: i64, status: &str) -> Row {
-        let got = self.app.store.wait_for(10.0, || self.app.store.job(id).filter(|j| j.s("status") == status));
+    /// 그 상태가 될 때까지 기다린다. 끝난 일이면 자리를 비울 때까지.
+    pub fn until(&self, id: i64, status: &str) -> Row {
+        let left = || !["done", "failed", "canceled"].contains(&status) || !running(&self.app).contains(&id);
+        let got = self.app.store.wait_for(10.0, || self.app.store.job(id).filter(|j| j.s("status") == status && left()));
         got.unwrap_or_else(|| {
             let j = self.app.store.job(id).unwrap();
             panic!("일 {id} 이 {status} 가 되지 않았다: {} {} {}", j.s("status"), j.s("error"), j.v("notes"))
@@ -74,7 +69,7 @@ impl Desk {
     }
 
     /// 화면이 보내는 것처럼 부른다. (상태 번호, 답)
-    fn ask(&self, method: &str, path: &str, body: Value) -> (u16, Value) {
+    pub fn ask(&self, method: &str, path: &str, body: Value) -> (u16, Value) {
         let from = Peer::Phone("시험".into());
         let raw = if body.is_null() { String::new() } else { body.to_string() };
         let mut heads = HeaderMap::new();
@@ -87,7 +82,7 @@ impl Desk {
         }
     }
 
-    fn notes(&self, id: i64) -> String {
+    pub fn notes(&self, id: i64) -> String {
         self.app.store.job(id).unwrap().v("notes").to_string()
     }
 }

@@ -5,7 +5,7 @@ use super::{folders, followup, handoff, lean, missions, review, steps, windows};
 use crate::app::A;
 use crate::store::{att_block, Row};
 use crate::util::*;
-use crate::{conf, memory, prompts, talk, threads};
+use crate::{conf, memory, prompts, site, talk, threads};
 use regex::Regex;
 use serde_json::Value;
 use std::sync::LazyLock;
@@ -75,6 +75,7 @@ fn system(app: &A, j: &Row, s: &Setup<'_>) -> String {
     let mut text = raw.replace("{cat}", &cat).replace("{id}", &j.i("id").to_string()).replace("{plan}", &list(s.active));
     if j.s("kind") != "review" {
         text += &folders::note(app, j);
+        text += &site::guide(j);
         text += &crate::keybox::prompt(app);
     }
     text

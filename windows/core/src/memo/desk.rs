@@ -68,6 +68,9 @@ pub fn busy(app: &A) -> Option<i64> {
 
 /// 볼 것이 있으면 본다. 이미 보는 중이면 끝나고 한 번 더 본다.
 pub fn poke(app: &A) {
+    if cfg!(test) {
+        return; // 시험은 바깥에 나가거나 진짜 AI 를 부르지 않는다. 걸음마다 바로 부른다
+    }
     let desk = app.of::<Desk>();
     {
         let mut run = desk.run.lock();
