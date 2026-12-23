@@ -26,7 +26,8 @@ if ($Allow) {
     $r = [Win]::Rect($ask)
     $null = [Win]::Click([IntPtr]::Zero, [int]($r.L + ($r.Rt - $r.L) * 0.27), $r.B - 41, $false, 1)
     Start-Sleep 2
-    if (-not [Win]::IsWindowVisible($ask)) { "$((Get-NetFirewallRule -DisplayName plop -ErrorAction SilentlyContinue).Action | Select-Object -Unique)" }
+    $rules = (New-Object -ComObject HNetCfg.FwPolicy2).Rules | Where-Object ApplicationName -like '*\plop.exe'
+    if (-not [Win]::IsWindowVisible($ask)) { ($rules | ForEach-Object { ('Block', 'Allow')[$_.Action] } | Select-Object -Unique) -join ',' }
 }
 if ($Opened) {
     $until = [DateTime]::Now.AddSeconds(15)
