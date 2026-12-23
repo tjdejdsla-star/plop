@@ -35,7 +35,7 @@ extension Plop {
     /// 결과를 봤다. 열 때마다 불러도 볼 것이 없었으면 보내지 않는다.
     public func seen(thread: Int) {
         let isFresh = threads.bench.value?.contains { $0.id == thread && $0.phase == .fresh } ?? true
-        guard isFresh || threads.open(thread).chat?.mark == .fresh else { return }
+        guard isFresh || threads.isFresh(thread) else { return }
         change(
             thread, API.seen(thread: thread), row: { if $0.phase == .fresh { $0.phase = .done } }, card: { if $0.mark == .fresh { $0.mark = .rest } })
         work.inbox.cover { $0.results.removeAll { $0.chat?.id == thread } }(true)

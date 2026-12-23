@@ -71,6 +71,7 @@ import PlopData
         return chat
     }
 
+    func isFresh(_ id: Int) -> Bool { open[id]?.chat?.chat?.mark == .fresh }
     func refresh(_ id: Int) { open[id]?.chat?.detail.refresh() }
     func reload(_ id: Int) async { await open[id]?.chat?.detail.reload() }
     /// 열어 둔 스레드의 머리도 함께 바꿔 보인다. 열려 있지 않으면 할 일이 없다.

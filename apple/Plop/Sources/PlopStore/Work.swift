@@ -72,7 +72,7 @@ extension Plop {
             guess { world in
                 if let ask = need.ask { world.close(ask: ask) }
                 if let check = need.check { world.finish(todo: check) }
-                world.pending.removeAll { $0.id == thread }
+                world.pending.removeAll { $0.id == thread && $0.need == need }
             },
             threads.cover(thread) { chat in
                 // 그 사이 다른 것을 물어 왔으면 그 물음은 둔다

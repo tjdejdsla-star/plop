@@ -54,6 +54,21 @@ import Testing
         #expect(plop.work.jobs.first?.phase == .working(now: nil))
     }
 
+    @Test func news_that_left_just_before_does_not_bring_the_question_back() async throws {
+        let ask: JSON = [["id": 7, "kind": "명령", "job": ["id": 1]]]
+        let (plop, fake) = try await joined(["asks": ask, "jobs": [["id": 1, "title": "표", "status": "running", "waiting": true]]])
+        guard case .ask(let card) = plop.work.turns.first else { return #expect(Bool(false)) }
+        plop.answer(card, .deny)
+        try await until("보낸다") { fake.calls(.post).count == 1 }
+        try await Task.sleep(for: .milliseconds(20))
+        // 받기 전의 모습을 담은 소식이 받았다는 답보다 늦게 온다
+        fake.push(["asks": [["id": 7, "kind": "명령", "why": "표를 만들려고", "job": ["id": 1]]]])
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(plop.work.count == 0)
+        // 그래도 정말 다시 묻는 것이면 곧 보인다
+        try await until("덧씌운 것을 걷는다") { plop.work.count == 1 }
+    }
+
     /// 온전한 것이 오기 전에 답해도 마찬가지다.
     @Test(arguments: [true, false]) func an_answered_question_does_not_flash_back_in_an_open_thread(isLoaded: Bool) async throws {
         let need: JSON = [

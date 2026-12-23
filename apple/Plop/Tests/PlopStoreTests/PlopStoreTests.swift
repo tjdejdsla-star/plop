@@ -157,6 +157,16 @@ func body(_ call: Call?) -> JSON { call?.body.flatMap { JSON(reading: $0) } ?? .
         #expect(second.work.jobs.map(\.title) == ["표"])
         #expect(second.threads.piles.first?.rows.map(\.title) == ["여행"])
         #expect(second.reach == .joining)
+        #expect(Plop.last(in: folder).jobs.map(\.title) == ["표"])
+    }
+
+    @Test func a_dropped_store_leaves_no_line_open() async throws {
+        weak var gone: Plop?
+        do {
+            let (plop, _) = try await joined(["worker": "idle"])
+            gone = plop
+        }
+        try await until("가게가 사라진다") { gone == nil }
     }
 
     @Test func a_file_from_another_version_is_not_read() throws {

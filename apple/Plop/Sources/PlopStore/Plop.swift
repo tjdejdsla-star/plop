@@ -52,7 +52,7 @@ import PlopData
         self.id = id
         self.name = name
         let wire = Wire(transport)
-        let cache = Cache(folder?.appending(path: "last.json"))
+        let cache = Cache(folder?.appending(path: Self.file))
         let raw = Raw(cache.state)
         let nudges = Nudges(cache)
         self.wire = wire
@@ -78,6 +78,11 @@ import PlopData
         // 가게가 사라졌는데 줄만 남아 있지 않게
         Task { [live] in await live?.stop() }
     }
+
+    /// 마지막으로 본 것. 앱이 떠 있지 않을 때도 위젯과 알림이 읽는다.
+    public nonisolated static func last(in folder: URL) -> World { Raw(Cache(folder.appending(path: file)).state).world }
+
+    private nonisolated static let file = "last.json"
 
     // MARK: 켜고 끄기
 
@@ -146,14 +151,22 @@ import PlopData
         let id = last
         guesses.append((id, edit))
         draw()
-        return { [weak self] keeps in self?.unguess(id, keeps: keeps) }
+        return { [weak self] keeps in self?.settle(id, keeps: keeps) }
     }
 
-    /// 본체가 받은 것이면 소식이 올 때까지 바뀐 채로 둔다.
-    private func unguess(_ id: Int, keeps: Bool) {
-        guard let i = guesses.firstIndex(where: { $0.id == id }) else { return }
-        let edit = guesses.remove(at: i).edit
-        if keeps { edit(&truth) }
+    private func settle(_ id: Int, keeps: Bool) {
+        guard let guess = guesses.first(where: { $0.id == id }) else { return }
+        guard keeps else { return unguess(id) }
+        guess.edit(&truth)
+        // 본체가 받기 바로 앞에 떠난 소식이 뒤늦게 올 수 있다. 잠깐은 덧씌운 채로 둬서 옛 모습이 비치지 않게 한다
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            self?.unguess(id)
+        }
+    }
+
+    private func unguess(_ id: Int) {
+        guesses.removeAll { $0.id == id }
         draw()
     }
 
