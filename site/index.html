@@ -7,27 +7,32 @@
 <meta name="description" content="Drop an idea. plop splits the work between AI tools on your Mac. Follow progress and approve changes from your iPhone.">
 <meta property="og:title" content="plop">
 <meta property="og:description" content="Drop an idea. plop does the rest.">
-<meta property="og:image" content="https://plop.sungdong.app/assets/icon-512.png">
+<meta property="og:image" content="https://plop.sungdong.app/assets/og.jpg">
+<meta property="og:image:width" content="2400">
+<meta property="og:image:height" content="1260">
+<meta property="og:image:alt" content="plop on a Mac and an iPhone">
 <meta property="og:url" content="https://plop.sungdong.app/">
 <meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://plop.sungdong.app/">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="assets/favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="preload" href="hero/hero.js?v=705" as="script">
+<link rel="preload" href="hero/water.js?v=1180" as="script">
+<link rel="preload" href="hero/hero.js?v=801" as="script">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 :root{
-  color-scheme:light;--bg:#fff;--paper:#f3f3f1;--pc:#fff;--pf:#dcdcd8;--pl:rgba(0,0,0,.09);--bz:#1b1b1b;--ink:#161717;--body:#535655;--line:#dedfdd;
+  color-scheme:light;--bg:#fff;--paper:#fff;--ink:#161717;--body:#535655;--line:#dedfdd;
   --title:clamp(26px,3.2vw,40px);--space:clamp(52px,7vw,92px);
 }
 @media(prefers-color-scheme:dark){
-  :root:not([data-theme=light]){color-scheme:dark;--bg:#111212;--paper:#0c0c0c;--pc:#1a1a1a;--pf:#333;--pl:rgba(255,255,255,.1);--bz:#2c2c2c;--ink:#f6f6f5;--body:#b3b6b4;--line:#343635}
+  :root:not([data-theme=light]){color-scheme:dark;--bg:#111212;--paper:#111212;--ink:#f6f6f5;--body:#b3b6b4;--line:#343635}
 }
-:root[data-theme=dark]{color-scheme:dark;--bg:#111212;--paper:#0c0c0c;--pc:#1a1a1a;--pf:#333;--pl:rgba(255,255,255,.1);--bz:#2c2c2c;--ink:#f6f6f5;--body:#b3b6b4;--line:#343635}
+:root[data-theme=dark]{color-scheme:dark;--bg:#111212;--paper:#111212;--ink:#f6f6f5;--body:#b3b6b4;--line:#343635}
 *{box-sizing:border-box}
 html{scroll-padding-top:66px;-webkit-text-size-adjust:100%}
 body{margin:0;color:var(--ink);background:var(--bg);font:16px/1.65 Outfit,"Pretendard Variable",system-ui,sans-serif;letter-spacing:-.01em}
@@ -133,7 +138,7 @@ footer strong{color:var(--ink);margin-right:auto}
   </div>
 </nav>
 <main>
-  <section class="plh" id="plopHero" data-logo="assets/logo-white.svg">
+  <section class="plh" id="plopHero">
     <div class="plh-head">
       <h1 data-ko="아이디어만 똑,&#10;나머지는 알아서">Drop an idea.&#10;plop does the rest.</h1>
       <p data-ko="여러 AI가 Mac에서 나눠 해요">Your AIs share the work on your Mac</p>
@@ -194,7 +199,7 @@ footer strong{color:var(--ink);margin-right:auto}
       </details>
       <details>
         <summary data-ko="집 밖에서도 쓸 수 있나요?">Can I use plop away from home?</summary>
-        <p data-ko="iPhone 또는 iPad 앱으로 Mac의 QR 코드를 스캔하세요. 외부에서 연결하려면 Mac이 잠자기 상태가 아니어야 하고 두 기기 모두 인터넷에 연결돼 있어야 합니다.">Scan the QR code on your Mac with the iPhone or iPad app. Keep the Mac awake and both devices online for remote access.</p>
+        <p data-ko="iPhone 또는 iPad 앱으로 Mac의 QR 코드를 스캔하세요. 외부에서 연결하려면 Mac이 잠자기 상태가 아니어야 하고 두 기기 모두 인터넷에 연결돼 있어야 합니다.">Scan the QR code on your Mac with the iPhone or iPad app. Keep the Mac awake and both devices online for remote access. The iPhone and iPad app is in Korean for now.</p>
       </details>
       <details id="privacy">
         <summary data-ko="파일과 작업 기록은 어디에 저장되나요?">Where are my files and task history stored?</summary>
@@ -248,6 +253,7 @@ footer strong{color:var(--ink);margin-right:auto}
   };
 }
 </script>
-<script src="hero/hero.js?v=705"></script>
+<script src="hero/water.js?v=1180"></script>
+<script src="hero/hero.js?v=801"></script>
 </body>
 </html>

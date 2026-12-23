@@ -1,0 +1,3 @@
+# Findings that were looked at and are not secrets. One fingerprint a line; everything else is still scanned.
+# A made-up token (the alphabet in order) in a test that checks tokens are masked:
+4148b8484c59e1597d474ff7db966188207b432b:windows/core/src/store/tools.rs:curl-auth-header:240
