@@ -98,6 +98,8 @@ async function room(t) {
     await t.gone('#rm-ls');
     await t.sees(ROOM);
     await t.press(`${ROOM} .rm-lsb`);
+    await t.size(SMALL.width, SMALL.height - 40);   // 새 답이 와서 화면을 다시 그려도 펼친 목록은 그대로여야 한다
+    await t.size(SMALL.width, SMALL.height);
     await t.press('#rm-ls ' + act('thread') + ' >> text=부산 숙소 찾기');
     await t.sees(`${PANE} .ph b >> text=부산 숙소 찾기`);
   });

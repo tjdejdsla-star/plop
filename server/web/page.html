@@ -11032,7 +11032,9 @@ function giveFocus(n,o){ $$('[data-in]',n).forEach(i=>{ const v=DRAFT[i.dataset.
 let inboxComposition=null;
 const DRAFT={};
 let booted=false;
-function renderMain(){ const mn=$('#mn'); if(!mn||!S.on) return; memKeep(); const W=$('.app').classList.contains('desk-zoom')?$('.app').clientWidth-(narOn()||S.drHide?0:$('.dr').offsetWidth):mn.clientWidth, H=mn.clientHeight; if(!W) return; sync(specs(W,H)); wbView.paint(); inboxDecorate(); booted=true; afterSync(W); restoreFocus(); try{ tabsRoom() }catch(_){} }
+/* 펼쳐 둔 목록(popover)은 화면을 다시 그려도 펼친 채로 둔다 */
+const openList=()=>'popover' in HTMLElement.prototype&&$('#mn .pane:not([data-gone]) [popover]:popover-open')?.id;
+function renderMain(){ const mn=$('#mn'); if(!mn||!S.on) return; memKeep(); const list=openList(); const W=$('.app').classList.contains('desk-zoom')?$('.app').clientWidth-(narOn()||S.drHide?0:$('.dr').offsetWidth):mn.clientWidth, H=mn.clientHeight; if(!W) return; sync(specs(W,H)); wbView.paint(); inboxDecorate(); booted=true; afterSync(W); if(list&&!openList()) $('#mn .pane:not([data-gone]) #'+list)?.showPopover(); restoreFocus(); try{ tabsRoom() }catch(_){} }
 function render(anim){ if(!S.on) return; renderDrawer(anim); renderMain(); geom(); }
 
 /* ---------- 옛 화면 잇기 ---------- */
