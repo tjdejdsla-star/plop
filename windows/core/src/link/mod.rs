@@ -193,6 +193,7 @@ impl Link {
                 let gone = all.remove(&id).map(|d| d.name).unwrap_or_default();
                 drop(all);
                 self.log.note("오래 안 쓴 기기를 끊었어요", &gone);
+                self.turned(app);
                 return Err("unknown-device");
             }
             (d.seen, d.via) = (at, via.into());
