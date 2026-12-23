@@ -1,49 +1,51 @@
 {
   "sourceLanguage": "ko",
   "strings": {
-    "%lld개 고름": {
     "%@에 닿지 않아요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld selected"
             "value": "Can't reach %@"
           }
         }
       }
     },
-    "“%@” 이 들어간 스레드가 없어요": {
     "%@에 연결됨": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No threads with “%@”"
             "value": "Connected to %@"
           }
         }
       }
     },
-    "고정": {
     "%@에 연결하는 중": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pin"
             "value": "Connecting to %@"
           }
         }
       }
     },
-    "고정 풀기": {
+    "%lld개 고름": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld selected"
+          }
+        }
+      }
+    },
     "AI": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unpin"
             "value": "AI"
           }
         }
@@ -55,6 +57,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "About plop"
+          }
+        }
+      }
+    },
+    "“%@” 이 들어간 스레드가 없어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No threads with “%@”"
+          }
+        }
+      }
+    },
+    "고정": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin"
+          }
+        }
+      }
+    },
+    "고정 풀기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpin"
           }
         }
       }
@@ -89,14 +121,22 @@
         }
       }
     },
-    "나중에 보기": {
     "나": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Look later"
             "value": "Me"
+          }
+        }
+      }
+    },
+    "나중에 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look later"
           }
         }
       }
@@ -142,12 +182,20 @@
       }
     },
     "다음 월요일": {
-    "도구와 연결": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Next Monday"
+          }
+        }
+      }
+    },
+    "도구와 연결": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
             "value": "Tools & Connections"
           }
         }
@@ -204,12 +252,21 @@
       }
     },
     "모두 보기": {
-    "문제 알리기": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Show all"
+          }
+        }
+      }
+    },
+    "문제 알리기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Report a Problem"
           }
         }
       }
@@ -240,7 +297,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "View"
-            "value": "Report a Problem"
           }
         }
       }
@@ -255,14 +311,22 @@
         }
       }
     },
-    "새 스레드": {
     "사용량": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New thread"
             "value": "Usage"
+          }
+        }
+      }
+    },
+    "새 스레드": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New thread"
           }
         }
       }
@@ -277,20 +341,27 @@
         }
       }
     },
-    "스레드 찾기": {
     "설정 찾기": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Find a thread"
             "value": "Search settings"
           }
         }
       }
     },
+    "스레드 찾기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find a thread"
+          }
+        }
+      }
+    },
     "쓰다 만 말이 있어요": {
-    "알림": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -306,6 +377,15 @@
           "stringUnit": {
             "state": "translated",
             "value": "No threads yet"
+          }
+        }
+      }
+    },
+    "알림": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
             "value": "Notifications"
           }
         }
@@ -321,8 +401,17 @@
         }
       }
     },
-    "여기에는 지금 없어요": {
     "업데이트": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updates"
+          }
+        }
+      }
+    },
+    "여기에는 지금 없어요": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -338,7 +427,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Select several"
-            "value": "Updates"
           }
         }
       }
@@ -364,19 +452,26 @@
       }
     },
     "오늘 저녁": {
-    "이 컴퓨터": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "This evening"
+          }
+        }
+      }
+    },
+    "이 컴퓨터": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
             "value": "This Computer"
           }
         }
       }
     },
     "이름": {
-    "이은 컴퓨터가 없어요": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -396,13 +491,22 @@
         }
       }
     },
+    "이은 컴퓨터가 없어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No paired computer"
+          }
+        }
+      }
+    },
     "일을 맡기면 스레드가 하나씩 생겨요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Each task you hand over becomes a thread"
-            "value": "No paired computer"
           }
         }
       }
@@ -427,8 +531,17 @@
         }
       }
     },
-    "접기": {
     "저장 공간": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storage"
+          }
+        }
+      }
+    },
+    "접기": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -454,7 +567,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete"
-            "value": "Storage"
           }
         }
       }
@@ -469,13 +581,11 @@
         }
       }
     },
-    "펼치기": {
     "찾은 설정이 없어요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Expand"
             "value": "No settings found"
           }
         }
@@ -497,6 +607,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Key Vault"
+          }
+        }
+      }
+    },
+    "펼치기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expand"
           }
         }
       }
