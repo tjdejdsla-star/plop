@@ -158,8 +158,11 @@ function openSea(){
   const came=[],seen=new Set(),was=new Map(phase);
   for(const t of ids())phase.set(t.id,t.phase);
   const over=[...was].filter(([id,p])=>MOVING.includes(p)&&['new','done'].includes(phase.get(id))).map(([id])=>id);
+  const shelf=spot(q('#home-main')),low=shelf.y+shelf.h/2;
   for(const el of qa('#home-flow [data-drop]')){
-   const id=el.dataset.drop,p=spot(el);seen.add(id);let r=rows.get(id);
+   const id=el.dataset.drop,p=spot(el);
+   if(p.y+p.h/2>low){reveal(+id);continue}   // 작성칸 뒤로 굴러 들어간 줄. 물은 맨 위에 그려져, 맺어 두면 작성칸을 덮는다
+   seen.add(id);let r=rows.get(id);
    if(r){water.moveRow(r,p.x,p.y);if(!hid.has(+id))water.plant(r)}
    else{rows.set(id,r={id:+id,x:p.x,y:p.y,b:null});if(hid.has(+id))came.push(r);else water.plant(r)}
   }
