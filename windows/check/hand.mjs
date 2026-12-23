@@ -42,8 +42,11 @@ export class Hand {
   }
 
   async stop() {
-    this.ledger.add(await this.page.evaluate(() => plopSeen.take()));
-    await this.plop.stop();
+    try {
+      this.ledger.add(await this.page.evaluate(() => plopSeen.take()));
+    } finally {
+      await this.plop.stop();   // 남아 있으면 다음 묶음이 이 plop 에 붙는다
+    }
   }
 
   // ---- 적기
@@ -104,6 +107,7 @@ export class Hand {
   /// 잡아서 옮긴다. by 는 [가로, 세로] 만큼, 또는 그 위로.
   async drag(what, by) {
     const at = async w => { const b = await this.find(w).first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    await this.find(what).first().hover();   // 화면이 아직 움직이는 중이면 자리를 잡을 때까지 기다린다
     const [x, y] = await at(what), to = Array.isArray(by) ? [x + by[0], y + by[1]] : await at(by);
     await this.page.mouse.move(x, y);
     await this.page.mouse.down();

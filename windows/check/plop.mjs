@@ -26,7 +26,16 @@ export async function until(ask, why, seconds = 10) {
   }
 }
 
-const shell = (file, ...args) => execFileSync('pwsh', ['-NoProfile', '-File', join(HERE, file), ...args.map(String)], { encoding: 'utf8' });
+/// PowerShell 이 켜지다 제풀에 죽으면(번역해 돌리는 Arm 기계에서 드물게) 한 번만 다시 부른다.
+function shell(file, ...args) {
+  const call = () => execFileSync('pwsh', ['-NoProfile', '-File', join(HERE, file), ...args.map(String)], { encoding: 'utf8' });
+  try {
+    return call();
+  } catch (e) {
+    if (!/Internal CLR error/.test(e.stderr)) throw e;
+    return call();
+  }
+}
 
 export class Plop {
   constructor({ exe, port, box, width = 1180, height = 780 }) {
