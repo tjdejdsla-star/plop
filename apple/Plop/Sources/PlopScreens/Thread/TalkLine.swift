@@ -27,7 +27,7 @@ struct TalkLine: View {
         case .said(let said) where said.isNote: SideNote(said.text)
         case .said(let said): PlopBubble(said: said, id: item.id, chat: chat, plop: plop, reading: reading)
         case .work(let work): GoingCard(work, plop: plop)
-        case .step(let run): GoingCard(run, asks: chat.chat?.need?.job == run.job, plop: plop)
+        case .step(let run): GoingCard(run, need: chat.chat?.need.flatMap { $0.job == run.job ? $0 : nil }, plop: plop)
         case .result(let finish): ResultCard(finish, in: chat.id).padding(.trailing, inset)
         case .answered(let given): AnsweredLine(given: given)
         case .moved(let to, let title, _): MovedLine(to: to, title: title)

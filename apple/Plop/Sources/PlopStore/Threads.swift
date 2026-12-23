@@ -141,8 +141,17 @@ import PlopData
         var line = DayLine()
         // 옛 본체는 같은 일을 맡긴 것으로 한 번, 도는 차례나 결과로 또 한 번 준다
         let told = Set(whole.items.compactMap(\.turn))
-        for item in whole.items {
-            if case .work(let work) = item, told.contains(work.job) { continue }
+        var steps: [Int: [Step]] = [:]
+        for var item in whole.items {
+            if case .work(let work) = item, told.contains(work.job) {
+                steps[work.job] = work.steps
+                continue
+            }
+            // 멈춘 차례에는 단계가 안 온다. 맡길 때의 것에 어디까지 했는지가 적혀 있다
+            if case .step(var run) = item, run.steps.isEmpty, let known = steps[run.job] {
+                run.steps = known
+                item = .step(run)
+            }
             if let day = line.turn(to: item.at) { new.append(.day(day)) }
             new.append(streams.isEmpty ? item : flow(item))
         }
@@ -156,7 +165,7 @@ import PlopData
     private static func going(_ items: [Item]) -> Int? {
         for item in items.reversed() {
             switch item {
-            case .step(let run): return run.job
+            case .step(let run): return run.hasFailed || run.state == .failed || run.state == .done ? nil : run.job
             case .work(let work) where work.phase == .working: return work.job
             case .result: return nil
             default: continue

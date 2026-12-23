@@ -100,7 +100,11 @@ extension Plop {
     // MARK: 일
 
     public func retry(job: Int) { act(API.retry(job: job), guess { $0.set(job, .waiting(why: nil)) { $0.isOver } }) }
-    public func cancel(job: Int) { act(API.cancel(job: job), guess { $0.set(job, .canceled) { !$0.isOver } }) }
+    /// 멈춘 일은 대화에서 빠진다. 잘못 눌렀으면 알림에서 바로 이어 하게 한다.
+    public func cancel(job: Int) {
+        let guess = guess { $0.set(job, .canceled) { !$0.isOver } }
+        act(API.cancel(job: job), saying: say("멈췄어요. 지금까지 한 것은 그대로 있어요"), undo: API.retry(job: job)) { guess($0 != nil) }
+    }
     public func pause(job: Int) { act(API.pause(job: job)) }
     public func resume(job: Int) { act(API.resume(job: job)) }
 
