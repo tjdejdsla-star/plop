@@ -1519,16 +1519,6 @@
         }
       }
     },
-    "PR 열기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open a PR"
-          }
-        }
-      }
-    },
     "PR과 검사를 보려면 다시 로그인해야 해요": {
       "localizations": {
         "en": {
@@ -2707,16 +2697,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Conflicts"
-          }
-        }
-      }
-    },
-    "겹친 자리 보기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "See conflicts"
           }
         }
       }
