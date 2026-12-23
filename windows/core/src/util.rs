@@ -50,6 +50,11 @@ pub fn head(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 
+/// 끝에서 n 글자.
+pub fn tail(s: &str, n: usize) -> String {
+    s.chars().skip(s.chars().count().saturating_sub(n)).collect()
+}
+
 /// 빈칸과 줄바꿈을 한 칸으로.
 pub fn one_line(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")

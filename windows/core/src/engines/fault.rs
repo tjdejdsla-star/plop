@@ -23,7 +23,7 @@ static LOGIN: LazyLock<Regex> =
 /// 인터넷이 끊겼거나 회사 서버가 받지 않는다.
 static NETWORK: LazyLock<Regex> = LazyLock::new(|| {
     words(
-        r"error sending request|stream disconnected|unable to connect|fetch failed|connection (?:error|refused|reset|closed|failed)|network (?:error|is unreachable)|could not resolve|getaddrinfo|dns error|\b(?:ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH)\b",
+        r"error sending request|stream disconnected|unable to connect|fetch failed|connection[ _](?:error|refused|reset|closed|failed)|network (?:error|is unreachable)|could not resolve|getaddrinfo|dns error|\b(?:ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH)\b",
     )
 });
 /// 정상 답 속의 "quota", "429" 같은 낱말에 걸리지 않게 안내문 꼴만 본다.
@@ -46,11 +46,16 @@ pub fn classify(why: &str) -> Fail {
         Fail::Limit
     } else if LOGIN.is_match(why) {
         Fail::Login
-    } else if NETWORK.is_match(why) {
+    } else if offline(why) {
         Fail::Down
     } else {
         Fail::Other
     }
+}
+
+/// 인터넷이 끊긴 탓인가. 다시 물어도 같고, 하던 대화는 그대로 살아 있다.
+pub fn offline(why: &str) -> bool {
+    NETWORK.is_match(why)
 }
 
 /// AI 가 정해진 낱말이나 HTTP 번호로 알려 준 까닭. 글보다 이것이 정확하다. 모르는 것이면 None.
@@ -143,6 +148,7 @@ mod tests {
             "stream disconnected before completion: error sending request",
             "API Error: Unable to connect to API (ECONNREFUSED)",
             "getaddrinfo ENOTFOUND api.anthropic.com",
+            "API Error: Something new | success | connection_failed",
         ] {
             assert_eq!(classify(why), Fail::Down, "{why}");
         }

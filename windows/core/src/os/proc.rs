@@ -146,8 +146,12 @@ pub fn output(cmd: &mut Command, input: Option<&[u8]>, limit: Duration) -> io::R
         std::thread::spawn(move || to.write_all(&data)); // 상대가 읽지 않아도 여기서 멈추지 않게
     }
     let code = p.wait(limit).ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "시간 안에 끝나지 않았어요"))?;
-    Ok(Output { code, out: out.text(), err: err.text() })
+    let end = Instant::now() + LEFT;
+    Ok(Output { code, out: out.text(end), err: err.text(end) })
 }
+
+/// 본체가 끝난 뒤 남은 글을 마저 기다리는 시간.
+const LEFT: Duration = Duration::from_secs(3);
 
 /// 나오는 글을 모은다.
 struct Gather {
@@ -169,9 +173,9 @@ fn gather(from: Option<impl Read + Send + 'static>) -> Gather {
 }
 
 impl Gather {
-    /// 본체가 끝난 뒤의 글. 그것이 남긴 자식이 통로를 쥐고 있으면 오래 기다리지 않는다.
-    fn text(self) -> String {
-        let _ = self.end.recv_timeout(Duration::from_secs(3));
+    /// 본체가 끝난 뒤의 글. 그것이 남긴 자식이 통로를 쥐고 있으면 end 까지만 기다린다.
+    fn text(self, end: Instant) -> String {
+        let _ = self.end.recv_timeout(end.saturating_duration_since(Instant::now()));
         let all = self.all.lock();
         decode(&all)
     }
@@ -201,6 +205,9 @@ fn quiet(cmd: &mut Command) {
 }
 
 use sys::Tree;
+
+#[cfg(test)]
+mod tests;
 
 #[cfg(windows)]
 mod sys {

@@ -1,7 +1,9 @@
 # 진짜 Claude Code 와 Codex 를 깔아 plop 과 끝까지 맞물려 본다. 계정은 쓰지 않는다: 모델은 이 PC 안의 가짜(realai/model.py), 로그인은 지어낸 것이다.
 # GitHub Actions(windows.yml)가 부른다. 프로그램을 깔고 콘솔 글자표와 Git 폴더를 건드리므로 시험용 PC 에서만 돌린다.
+# Plop 은 몸통(plop-core), App 은 창까지 있는 진짜 plop.exe 다. 허용을 묻는 고리는 띄운 그 파일이 맡으므로 둘 다 본다.
 param(
     [Parameter(Mandatory)][string]$Plop,
+    [Parameter(Mandatory)][string]$App,
     [Parameter(Mandatory)][string]$Out
 )
 $ErrorActionPreference = 'Stop'
@@ -73,13 +75,21 @@ $second = "$env:SystemDrive\Users\둘째 사람"
 $prefix = "$second\AppData\Roaming\npm"
 $null = New-Item -ItemType Directory -Force $prefix
 & $npm install -g --prefix $prefix --no-fund --no-audit --loglevel=error '@anthropic-ai/claude-code' '@openai/codex'
-Run 'npm 이 놓은 .cmd 로 끝까지' "$plain;$node" @("$here\drive.py", '--plop', $Plop, '--home', $second, '--work', "$second\내 작업", '--out', "$Out\npm")
+$npmed = '--home', $second, '--work', "$second\내 작업"
+Run 'npm 이 놓은 .cmd 로 끝까지' "$plain;$node" (@("$here\drive.py", '--plop', $Plop) + $npmed + '--out', "$Out\npm")
+Run '창까지 있는 진짜 plop.exe 로' $plain (@("$here\drive.py", '--plop', $App) + $npmed + '--out', "$Out\app", '--ai', 'claude', '--only', 'talk,write,allow,deny')
 
 Rename-Item "$env:ProgramFiles\Git" 'Git.away'
 try {
-    Run 'Git Bash 가 없는 PC 에서' ($plain -replace ';[^;]*\\Git\\cmd') (@("$here\drive.py") + $with + '--out', "$Out\nogit", '--ai', 'claude', '--only', 'write,shell,allow,deny,forbidden,stop_job')
+    $bare = $plain -replace ';[^;]*\\Git\\cmd'
+    Run 'Git Bash 가 없는 PC 에서' $bare (@("$here\drive.py", '--plop', $Plop) + $npmed + '--out', "$Out\nogit", '--ai', 'claude', '--only', 'write,shell,allow,deny,forbidden,stop_job')
 } finally {
     Rename-Item "$env:ProgramFiles\Git.away" 'Git'
+}
+
+if (Get-Command winget -ErrorAction SilentlyContinue) {
+    winget install --id Anthropic.ClaudeCode --exact --silent --accept-package-agreements --accept-source-agreements --disable-interactivity | Select-Object -Last 3
+    Run 'winget 이 놓은 것을 찾기' $plain @("$here\drive.py", '--plop', $Plop, '--home', $env:USERPROFILE, '--work', "$env:USERPROFILE\work", '--out', "$Out\winget", '--ai', 'claude', '--only', 'talk,again')
 }
 
 Write-Host "`n==== 검은 창"

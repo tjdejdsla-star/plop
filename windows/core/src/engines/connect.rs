@@ -6,6 +6,7 @@ use super::warm;
 use crate::app::{App, A};
 use crate::http::{bad, Bad};
 use crate::os::proc::{self, Proc};
+use crate::util::tail;
 use serde_json::Value;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -66,9 +67,13 @@ fn install(m: &Maker) -> Result<(), String> {
         c.args(["-c", m.install[1]]);
         c
     };
-    let done = proc::output(&mut cmd, None, INSTALL);
+    let said = match proc::output(&mut cmd, None, INSTALL) {
+        // 왜 안 됐는지는 설치 스크립트만 안다. 기록에 끝부분을 남긴다
+        Ok(o) => format!("끝난 값 {} · {}", o.code, tail(&format!("{}\n{}", o.out.trim(), o.err.trim()), 1500)),
+        Err(e) => e.to_string(),
+    };
     find::forget();
-    crate::note!("{} 설치: {}", m.id, done.as_ref().map(|o| format!("끝난 값 {}", o.code)).unwrap_or_else(|e| e.to_string()));
+    crate::note!("{} 설치: {said}", m.id);
     match m.program() {
         Some(_) => Ok(()),
         None => Err("설치를 끝내지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.".into()),
