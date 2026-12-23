@@ -29,6 +29,12 @@ pub fn ours(pid: u32) -> bool {
     LIVE.lock().iter().any(|t| t.holds(pid))
 }
 
+/// 돌고 있는 것을 모두 끝낸다. plop 이 꺼질 때 부른다.
+pub fn end_all() {
+    let all = LIVE.lock().clone(); // 끝내는 동안 자물쇠를 쥐지 않는다
+    all.iter().for_each(Tree::kill);
+}
+
 /// 밖에서 끝낼 때 쓰는 손잡이. 복사해 다른 스레드에 줄 수 있다.
 #[derive(Clone)]
 pub struct Killer(Tree);

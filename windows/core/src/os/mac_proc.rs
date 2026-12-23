@@ -30,6 +30,10 @@ pub fn quiet(cmd: &mut Command) {
     if !cmd.get_envs().any(|(k, _)| k == "PATH") {
         cmd.env("PATH", super::path());
     }
+    // launchd 는 글자표도 정해 주지 않는다. 그대로 두면 python 같은 것이 한글을 못 읽는다
+    if std::env::var_os("LANG").is_none() && std::env::var_os("LC_ALL").is_none() {
+        cmd.env("LANG", "en_US.UTF-8");
+    }
 }
 
 /// plop 이 꺼져도 남을 것에는 표시를 두지 않는다.

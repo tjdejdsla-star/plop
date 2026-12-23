@@ -10,6 +10,7 @@ const MOST: u64 = 2_000_000;
 
 pub fn open(path: PathBuf) {
     static HOOK: Once = Once::new();
+    let _ = path.parent().map(std::fs::create_dir_all);
     *FILE.lock() = Some(path);
     HOOK.call_once(|| {
         let before = std::panic::take_hook();

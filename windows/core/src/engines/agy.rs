@@ -26,6 +26,7 @@ pub const MAKER: Maker = Maker {
     login: &["login"],
     whose: "브라우저에서 Google 계정으로",
     app: ("Gemini", &["Google.Antigravity", "Google.Gemini"]),
+    bundles: &["Antigravity", "Gemini"],
     profile: if cfg!(windows) { "USERPROFILE" } else { "HOME" },
 };
 

@@ -37,6 +37,19 @@ fn words(name: &CStr) -> Option<String> {
     (code == 0).then(|| CStr::from_bytes_until_nul(&buf).ok()?.to_str().ok().map(String::from))?
 }
 
+/// launchd 는 한 프로그램이 함께 여는 파일을 256개로 묶어 둔다. 자식(개발 서버, 짓는 도구)도 물려받아 늘려 둔다.
+pub fn more_files() {
+    const WANT: u64 = 10_240;
+    let mut now = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+    // SAFETY: 받을 자리를 주고, 받은 것을 허락된 끝까지만 올려 되돌려 준다
+    unsafe {
+        if libc::getrlimit(libc::RLIMIT_NOFILE, &mut now) == 0 && now.rlim_cur < WANT {
+            now.rlim_cur = WANT.min(now.rlim_max);
+            libc::setrlimit(libc::RLIMIT_NOFILE, &now);
+        }
+    }
+}
+
 /// 바로 쓸 수 있는 것: 빈 쪽, 한동안 안 쓴 쪽, 버려도 되는 쪽.
 pub fn memory() -> Option<(u64, u64)> {
     static HOST: std::sync::OnceLock<u32> = std::sync::OnceLock::new();

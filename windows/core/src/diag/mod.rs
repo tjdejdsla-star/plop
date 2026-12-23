@@ -120,7 +120,7 @@ fn report(app: &A) -> String {
 /// 기록 끝에서 안 된 일만. 같은 말은 한 번만 적고 몇 번인지 센다. 따옴표 속에는 사용자의 글이 섞일 수 있어 뺀다.
 fn recent_errors() -> Vec<String> {
     static QUOTED: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r#"'[^']*'|"[^"]*""#).unwrap());
-    let text = std::fs::read(conf::data().join("plop.log")).unwrap_or_default();
+    let text = std::fs::read(conf::log()).unwrap_or_default();
     let tail = String::from_utf8_lossy(&text[text.len().saturating_sub(60_000)..]).into_owned();
     let mut seen: Vec<(String, usize, String)> = vec![];
     for line in tail.lines().filter(|l| ["못했어요", "멈췄어요", "틀렸어요"].iter().any(|w| l.contains(w))) {

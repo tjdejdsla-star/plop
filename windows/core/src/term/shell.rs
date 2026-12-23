@@ -33,7 +33,7 @@ pub fn all() -> Vec<Shell> {
         add("cmd", "명령 프롬프트", Some(dir.join("cmd.exe")).filter(|p| there(p)), &["/k", "chcp 65001>nul"]);
         add("bash", "Git Bash", git_bash(), &["--login", "-i"]);
     } else {
-        let own = std::env::var_os("SHELL").map(PathBuf::from).filter(|p| there(p)).or_else(|| proc::find("bash", &[])).or_else(|| proc::find("sh", &[]));
+        let own = crate::os::shell().filter(|p| there(p)).or_else(|| proc::find("bash", &[])).or_else(|| proc::find("sh", &[]));
         let name = own.as_ref().and_then(|p| p.file_name()).unwrap_or_default().to_string_lossy().into_owned();
         add("sh", &name, own, &["-l"]);
     }

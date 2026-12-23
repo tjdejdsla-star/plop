@@ -47,6 +47,18 @@ use {keychain as secret, mac_hands as hands};
 
 use std::path::{Path, PathBuf};
 
+/// 켤 때 한 번, 자료 폴더의 자물쇠를 쥔 뒤에. 윈도우에는 할 것이 없다(Job Object 가 치우고, PATH 도 온전하다).
+pub fn settle(data: &Path) {
+    #[cfg(target_os = "macos")]
+    {
+        imp::more_files();
+        proc::sweep();
+        mac_shell::learn(data.join("path"));
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = data;
+}
+
 /// 남은 램과 전체 램(바이트).
 pub fn memory() -> Option<(u64, u64)> {
     imp::memory()
@@ -172,6 +184,14 @@ pub fn stamp(path: &Path) -> Option<String> {
 /// 이 컴퓨터에 늘 붙어 있는 드라이브들. macOS 에서는 홈이 있는 디스크 말고 따로 꽂은 것.
 pub fn drives() -> Vec<PathBuf> {
     imp::drives()
+}
+
+/// 이 사용자가 쓰는 껍데기(셸). 윈도우에는 정해진 것이 없다.
+pub fn shell() -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    return Some(mac_shell::shell());
+    #[cfg(not(target_os = "macos"))]
+    std::env::var_os("SHELL").map(PathBuf::from)
 }
 
 /// 화면 말의 나라("ko", "en"). 모르면 None.

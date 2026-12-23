@@ -69,6 +69,11 @@ fn label(dir: &Path, home: &Path) -> Option<String> {
     if dir.starts_with(home) {
         return signals::name_of(dir, home);
     }
+    if cfg!(target_os = "macos") {
+        // 사람의 것은 홈과 따로 꽂은 디스크에만 있다: /Volumes/외장/가게
+        let disk = dir.ancestors().find(|a| a.parent() == Some(Path::new("/Volumes")))?;
+        return signals::name_of(dir, disk);
+    }
     let drive = dir.ancestors().last()?;
     let first = dir.strip_prefix(drive).ok()?.components().next()?.as_os_str().to_string_lossy().to_lowercase();
     if INSTALLED.contains(&first.as_str()) {

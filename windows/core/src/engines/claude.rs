@@ -30,6 +30,7 @@ pub const MAKER: Maker = Maker {
     login: &["auth", "login", "--claudeai"],
     whose: "브라우저에서 Claude 계정으로",
     app: ("Claude", &["Claude_"]),
+    bundles: &["Claude"],
     profile: "CLAUDE_CONFIG_DIR",
 };
 
@@ -70,6 +71,11 @@ pub struct Claude {
 
 /// Claude 데스크톱 앱이 받아 둔 Claude Code. 스토어 판(MSIX)은 자료 폴더가 따로 있다.
 fn in_desktop_app() -> Vec<PathBuf> {
+    if cfg!(target_os = "macos") {
+        // …/claude-code/<판>/<받은 것>/claude.app
+        let kept = find::newest(&conf::home().join("Library/Application Support/Claude/claude-code"));
+        return kept.iter().flat_map(|v| find::versions(v, "claude.app/Contents/MacOS/claude")).collect();
+    }
     let mut bases: Vec<PathBuf> = std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("Claude")).into_iter().collect();
     if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
         let packages = std::fs::read_dir(local.join("Packages")).into_iter().flatten().flatten();

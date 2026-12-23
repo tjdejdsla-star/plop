@@ -31,6 +31,8 @@ pub struct Maker {
     pub whose: &'static str,
     /// 회사 앱 이름과, 윈도우에서 그 앱의 꾸러미 이름 앞부분
     pub app: (&'static str, &'static [&'static str]),
+    /// macOS 에서 그 회사 앱의 이름(Applications 폴더의 것)
+    pub bundles: &'static [&'static str],
     /// 로그인 자료 폴더를 바꾸는 환경 변수(계정을 여럿 둘 때)
     pub profile: &'static str,
 }
@@ -93,6 +95,9 @@ impl Maker {
     }
 
     fn has_app(&self) -> bool {
+        if !find::bundles(self.bundles).is_empty() {
+            return true;
+        }
         let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) else { return false };
         let packages = std::fs::read_dir(local.join("Packages")).into_iter().flatten().flatten();
         packages.map(|e| e.file_name().to_string_lossy().into_owned()).any(|n| self.app.1.iter().any(|a| n.starts_with(a)))

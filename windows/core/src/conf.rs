@@ -51,6 +51,13 @@ pub fn data() -> PathBuf {
     DATA.read().clone()
 }
 
+/// 기록 파일. macOS 에서는 콘솔 앱이 찾는 자리에 둔다. 따로 켠 사본(PLOP_DATA)은 제 자료 폴더에 둬 섞이지 않는다.
+pub fn log() -> PathBuf {
+    let data = data();
+    let dir = if cfg!(target_os = "macos") && data == usual_data() { home().join("Library/Logs/plop") } else { data };
+    dir.join("plop.log")
+}
+
 /// 시험에서만: 자료 폴더를 바꾼다. 이 조각의 시험은 temp::data 로 차례를 지켜 부른다.
 pub fn use_data(p: &Path) {
     *DATA.write() = p.to_path_buf();
