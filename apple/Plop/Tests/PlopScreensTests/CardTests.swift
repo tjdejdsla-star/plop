@@ -1,10 +1,18 @@
 #if os(macOS)
 import AppKit
 import PlopData
+import PlopDesign
 import PlopStore
 import SwiftUI
 import Testing
 @testable import PlopScreens
+
+@objc private protocol Spoken {
+    @objc optional func accessibilityLabel() -> String?
+    @objc optional func accessibilityTitle() -> String?
+    @objc optional func accessibilityValue() -> Any?
+    @objc optional func accessibilityChildren() -> [Any]?
+}
 
 /// 본체가 주는 카드의 보기를 모두 그려 본다. 사진은 `TEST_RUNNER_PLOP_PICTURES=폴더` 를 줄 때만 남긴다.
 @Suite(.serialized) struct CardTests {
@@ -46,6 +54,10 @@ import Testing
     @Test func every_button_on_a_card_is_there() throws {
         for (name, turn) in Self.turns {
             let words = spoken(TurnCard(turn).frame(width: 640))
+            guard turn.need.hold == nil else {
+                #expect(words.contains(say("취소")), "\(name): 몇 초를 기다리는 동안은 거두는 단추만 있다")
+                continue
+            }
             #expect(words.contains { $0.contains(turn.need.text) }, "\(name): 물음이 없다")
             for act in turn.need.acts where act.move != .none {
                 #expect(words.contains { $0.contains(act.label) }, "\(name): '\(act.label)' 이 없다")
@@ -82,6 +94,8 @@ import Testing
     }
 
     private func spoken(_ view: some View) -> [String] {
+        // SwiftUI 는 화면 읽기가 켜져 있을 때만 접근성 나무를 짓는다. 이 시험에게만 켜진 것으로 알린다
+        NSApplication.shared.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: true, with: "AXEnhancedUserInterface")
         let window = NSWindow(contentRect: CGRect(x: -30_000, y: -30_000, width: 700, height: 2_000), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let host = NSHostingView(rootView: dressed(view))
@@ -90,9 +104,11 @@ import Testing
         defer { window.contentView = nil }
         var words: [String] = []
         func walk(_ thing: Any, _ depth: Int) {
-            guard depth < 40, let part = thing as? NSAccessibilityProtocol else { return }
-            words += [part.accessibilityLabel(), part.accessibilityValue() as? String, part.accessibilityTitle()].compactMap(\.self)
-            for child in part.accessibilityChildren() ?? [] { walk(child, depth + 1) }
+            guard depth < 40 else { return }
+            // 나무의 마디는 규약을 다 따르지 않아 있는 것만 부른다
+            let part = unsafeBitCast(thing as AnyObject, to: Spoken.self)
+            words += [part.accessibilityLabel?(), part.accessibilityValue?() as? String, part.accessibilityTitle?()].compactMap { $0 ?? nil }
+            for child in (part.accessibilityChildren?() ?? nil) ?? [] { walk(child, depth + 1) }
         }
         walk(host, 0)
         return words

@@ -18,6 +18,7 @@ out="$PWD/build/press"
 demo="${PLOP_DEMO:-../windows/target/debug/examples/demo}"
 [ -x "$demo" ] || { echo "연습용 plop 이 없어요. PLOP_DEMO 에 그 자리를 적어 주세요."; exit 1; }
 mkdir -p "$out"
+[ $# -gt 0 ] && shift
 
 newer() { # 지은 것 소스… : 소스가 더 새것이면 참
     made=$1

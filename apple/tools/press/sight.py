@@ -58,7 +58,16 @@ class Target:
         return " › ".join([*(t.name or "(이름 없음)" for t in self.path), own])
 
     @property
+    def is_like(self):
+        """똑같이 생긴 여럿 가운데 하나인가. 손짓으로 나오는 메뉴는 줄마다 같다."""
+        return bool(self.more.get("like")) or self.how in ("right", "hold", "hover", "swipe left", "swipe right")
+
+    @property
     def mark(self):
+        parent = self.path[-1] if self.path else None
+        if parent and parent.is_like:
+            # 닮은 줄마다 같은 메뉴가 나온다. 메뉴의 줄은 이름마다 한 번이면 된다
+            return self.how, self.role, plain(self.name), parent.how, parent.role, round(parent.box[0] / 8), len(self.path)
         down = self.scroll["y"] if self.scroll else self.box[1]
         return self.how, self.role, self.name, round(self.box[0] / 8), round(down / 12), self.more.get("keys"), tuple(t.mark for t in self.path)
 

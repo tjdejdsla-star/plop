@@ -22,6 +22,8 @@ public struct RoomView: View {
     @State private var name: String
     @State private var part = Part.threads
     @State private var renaming = false
+    /// 프로젝트 목록이 새것이라, 거기 없으면 정말 없다.
+    @State private var isSure = false
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
 
@@ -33,21 +35,40 @@ public struct RoomView: View {
     }
 
     public var body: some View {
-        Leaf(name) {
-            content
-                .id(part)
-                .topBar { head }
-                .bottomBar { if part == .threads || part == .talk { bar } }
+        Leaf(isGone ? say("프로젝트") : name) {
+            if isGone {
+                gone
+            } else {
+                content
+                    .id(part)
+                    .topBar { head }
+                    .bottomBar { if part == .threads || part == .talk { bar } }
+            }
         } tail: {
-            BarMenu(.dots, say("더 보기")) {
-                ProjectActs(name: name, isPinned: isPinned, plop: plop, go: go, rename: { renaming = true }, gone: { go(.projects) }).groups
+            if !isGone {
+                BarMenu(.dots, say("더 보기")) {
+                    ProjectActs(name: name, isPinned: isPinned, plop: plop, go: go, rename: { renaming = true }, gone: { go(.projects) }).groups
+                }
             }
         }
         .task { await plop.projects.cards.watch() }
         .task { await plop.threads.bench.watch() }
+        .task {
+            await plop.projects.cards.settle()
+            isSure = true
+        }
     }
 
     private var isPinned: Bool { plop.projects.cards.value?.first { $0.name == name }?.isPinned ?? false }
+
+    /// 지웠거나 이름이 바뀐 프로젝트. 아직 불러오는 중이면 없는 것으로 보지 않는다.
+    private var isGone: Bool { isSure && plop.projects.cards.value?.contains { $0.name == name } == false }
+
+    private var gone: some View {
+        Blank(say("“\(name)” 프로젝트가 없어요"), .folder, sub: say("지웠거나 이름이 바뀌었을 수 있어요")) {
+            GlassButton(say("프로젝트 모두 보기")) { go(.projects) }
+        }
+    }
 
     private var head: some View {
         VStack(spacing: Space.small) {

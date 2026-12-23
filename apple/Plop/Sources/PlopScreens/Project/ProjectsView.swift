@@ -71,7 +71,8 @@ private struct ProjectCard: View {
                 VStack(spacing: 0) { ForEach(project.threads.prefix(3)) { line($0) } }.padding(Space.tight).denseRows()
             }
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        // 같은 줄의 카드는 가장 높은 것에 맞춘다
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .clipShape(.bubble)
         .plate()
         .heldMenu { ProjectActs(name: project.name, isPinned: project.isPinned, plop: plop, go: go, rename: { renaming = true }).groups }

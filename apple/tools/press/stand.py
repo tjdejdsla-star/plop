@@ -87,7 +87,8 @@ class Core:
 
     def stop(self):
         if self.process and self.process.poll() is None:
-            self.process.kill()
+            # 가짜 AI 들도 함께 끝낸다
+            os.killpg(self.process.pid, signal.SIGKILL)
             self.process.wait()
 
     def get(self, path):

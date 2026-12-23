@@ -41,7 +41,9 @@ struct ResultFace: View {
             if !finish.preview.isEmpty, !isPage { preview }
             if !finish.files.isEmpty, !isPicking { files }
             ForEach(finish.lines) { LineRow(line: $0, job: finish.job, thread: thread) }
-            if !finish.next.isEmpty { NextRow(finish: finish, thread: thread) }
+            // 시안이 바로 아래 펼쳐져 있으면 그것을 보러 가는 단추는 군더더기다
+            let next = isPicking ? finish.next.filter { if case .check = $0.act { false } else { true } } : finish.next
+            if !next.isEmpty { NextRow(finish: finish, next: next, thread: thread) }
             ResultFoot(finish: finish, thread: thread, isPage: isPage)
         }
     }
@@ -168,6 +170,7 @@ private struct LineRow: View {
 /// 결과에서 이어서 할 것. 누른 것은 잠기고 "보냈어요"로 바뀐다.
 private struct NextRow: View {
     let finish: Finish
+    let next: [Next]
     let thread: Int?
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
@@ -177,11 +180,13 @@ private struct NextRow: View {
 
     var body: some View {
         ActRow(
-            items: finish.next.prefix(3).map { next in
+            items: next.prefix(3).map { next in
                 .init(id: next.id, label: sent == next.id ? say("보냈어요") : next.label, role: next.isMain ? .main : .near) { press(next) }
             }, size: .small
         )
         .disabled(sent != nil)
+        // 본체가 받지 않았으면 다시 누를 수 있어야 한다
+        .onChange(of: plop.word) { _, word in if word?.kind == .fault { sent = nil } }
         .popup($other) { RetryMenu(job: finish.job) }
     }
 
