@@ -116,7 +116,7 @@ function renderFooter(){
  if(X.tab==='preview'&&X.job){
   if(['html','image'].includes(f?.kind)||s?.after)footer=btn('device-size','화면 크기 바꾸기',viewports[X.device][2]+ic('chev'),'text')+'<span id="metrics"></span>';
   else footer=easy()?'':`<small>작업 #${X.job}</small>`;
-  footer+='<span class="grow"></span>'+stepButtons();
+  footer+='<span class="grow"></span>'+shareButton()+stepButtons();
   if(f&&['image','html'].includes(f.kind))footer+=btn('locate','미리보기에서 위치 표시',ic('locate')+'위치 표시','text '+(X.locate?'chosen':''));
   if(s?.before&&s?.after)footer+=textBtn('compare','전후 비교',X.compare?'chosen':'');
   if(shots.length>1)footer+=textBtn('shot','화면 '+(X.shot+1)+' / '+shots.length);

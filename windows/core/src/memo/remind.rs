@@ -1,22 +1,59 @@
 //! 메모의 한 걸음을 내일 아침 알림으로 걸기(server/memo.py _to_remind·unremind). 때를 재고 울리는 일은 예약 조각이 한다.
+use super::table::{self, State};
+use super::{acts, ask};
 use crate::prelude::*;
+use crate::schedule;
 
-const NOT_YET: &str = "아직 윈도우에서는 알림을 걸지 못해요. 메모는 담아 둔 채로 있어요.";
+const LINE: usize = 80;
+const DAY: f64 = 86400.0;
 
 /// 걸어 둔, 아직 울리지 않은 알림 {"line", "day", "sched"}.
-pub fn of(_: &Store, m: &Row) -> Option<Value> {
-    Some(m.json("remind")).filter(|r| truthy(&r["sched"]))
+pub fn of(s: &Store, m: &Row) -> Option<Value> {
+    Some(m.json("remind")).filter(|r| r["sched"].as_i64().is_some_and(|id| schedule::waits(s, id)))
 }
 
-pub fn tomorrow(_: &A, _: &Row, _: &str) -> Result<Value, Bad> {
-    bad(409, NOT_YET)
+/// 내일 아침에 알린다. 메모는 담아 둔 채로 두고, 사정이 바뀔 때까지 다시 묻지 않는다. line 이 비면 '해 본다면' 한 걸음을 적는다.
+pub fn tomorrow(app: &A, m: &Row, line: &str) -> Result<Value, Bad> {
+    let (s, id) = (&app.store, m.i("id"));
+    let step = m.json("think")["step"].as_str().unwrap_or("").to_string();
+    let line = [line, &step, m.s("apply_plan"), m.s("title")].into_iter().find(|t| !t.trim().is_empty()).unwrap_or("메모 해 보기");
+    let line = head(&one_line(line), LINE);
+    {
+        let _one = s.lock(); // 두 번 눌러도 알림은 하나
+        if table::row(s, id).is_some_and(|m| of(s, &m).is_some()) {
+            return bad(400, "이미 알림을 걸어 뒀어요.");
+        }
+        let day = day(now() + DAY);
+        let sched = schedule::remind(s, &line, &day).map_err(|why| Bad::new(409, why))?;
+        let remind = json!({"line": line, "sched": sched, "day": day, "at": now()});
+        let state = if State::of(m) == State::Out { State::Kept } else { State::of(m) };
+        let mut cols = json!({"state": state.name(), "archived": 0, "remind": remind.to_string(), "fresh": 0, "out_thread": null, "updated": now()});
+        acts::put_off(s, m, &mut cols);
+        table::set(s, id, cols);
+    }
+    table::log(s, id, "내일 알려 드리기로 했어요.");
+    if State::of(m) == State::Out {
+        ask::hide_thread(s, m.oi("out_thread"));
+    }
+    let mut out = acts::done(app, id, "내일 아침에 알려 드릴게요. 메모는 담아 둔 채로 있어요.")?;
+    out["to"] = json!("remind");
+    Ok(out)
 }
 
-pub fn drop(_: &A, _: &Row) -> bool {
-    false
+/// 걸어 둔 알림을 거둔다 → 거둔 것이 있나.
+pub fn drop(s: &Store, m: &Row) -> bool {
+    let waiting = of(s, m).is_some_and(|r| schedule::unremind(s, int(&r["sched"])));
+    if m.b("remind") {
+        table::set(s, m.i("id"), json!({"remind": null}));
+    }
+    waiting
 }
 
 pub fn clear(app: &A, id: i64) -> Result<Value, Bad> {
-    super::acts::need(&app.store, id)?;
-    bad(400, "걸어 둔 알림이 없어요.")
+    let (s, m) = (&app.store, acts::need(&app.store, id)?);
+    if !drop(s, &m) {
+        return bad(400, "걸어 둔 알림이 없어요.");
+    }
+    table::log(s, id, "알림을 지우셨어요.");
+    acts::done(app, id, "알림을 지웠어요.")
 }

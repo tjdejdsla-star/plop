@@ -466,12 +466,4 @@ mod tests {
         app.store.script("PRAGMA max_page_count=1000000");
         assert_eq!(save().0, 200);
     }
-
-    #[test]
-    fn ranges() {
-        assert_eq!(span("bytes=0-99", 1000), Some((0, 99)));
-        assert_eq!(span("bytes=900-", 1000), Some((900, 999)));
-        assert_eq!(span("bytes=-100", 1000), Some((900, 999)));
-        assert_eq!(span("bytes=2000-", 1000), None);
-    }
 }

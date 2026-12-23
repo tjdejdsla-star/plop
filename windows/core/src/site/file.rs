@@ -9,7 +9,7 @@ pub fn revert(app: &A, rq: &Rq) -> Res {
     let (job, d) = (rq.n(0), rq.json()?);
     super::still(app, job)?;
     if d["confirm"] != true {
-        return bad(400, "파일 되돌리기 은 한 번 묻고 해요(confirm 이 없어요).");
+        return bad(400, "파일 되돌리기는 한 번 묻고 해요(confirm 이 없어요).");
     }
     let owner = app.store.job(job).map_or(job, |j| rec::owner(&j));
     let sites = app.of::<Sites>();
