@@ -4,7 +4,7 @@ use super::door::{Door, Word};
 use super::look::Look;
 use super::view::{Said, View};
 use super::win::{self, Face, Icon, Place};
-use super::{say, ICON, TITLE};
+use super::{say, zoom, ICON, TITLE};
 use plop_core::app::A;
 use plop_core::util::{int, truthy};
 use serde_json::{json, Value};
@@ -19,6 +19,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 const PLACE: &str = "window_place";
 const LOOK: &str = "window_look";
+const ZOOM: &str = "window_zoom";
 /// 처음 여는 크기와 가장 작은 크기(배율 100% 일 때)
 const FIRST: (i32, i32) = (1180, 780);
 const LEAST: (i32, i32) = (400, 480);
@@ -103,7 +104,8 @@ impl Window {
 
     fn load(&self, key: &str) {
         let me = self.me.clone();
-        let view = View::open(self.hwnd.get(), self.core.url(), key, self.look.get(), move |s| {
+        let zoom = zoom::read(&self.core.store.get(ZOOM));
+        let view = View::open(self.hwnd.get(), self.core.url(), key, (self.look.get(), zoom), move |s| {
             if let Some(w) = me.upgrade() {
                 w.heard(s)
             }
@@ -147,6 +149,7 @@ impl Window {
                 self.keep(LOOK, look.keep());
             }
             Said::Look(_) => {}
+            Said::Zoom(z) => self.keep(ZOOM, json!(z)),
             // 부른 화면이 아직 말하는 중이라, 없애는 것은 다음 차례에 한다
             Said::Close => post(hwnd, WM_CLOSE),
             Said::Gone => post(hwnd, WM_AGAIN),

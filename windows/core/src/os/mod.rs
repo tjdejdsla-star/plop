@@ -208,6 +208,11 @@ pub fn idle() -> Option<f64> {
     imp::idle()
 }
 
+/// 이 PC 의 화면이 잠겨 있나. 알 수 없으면 아니라고 본다.
+pub fn locked() -> bool {
+    imp::locked()
+}
+
 /// 메모장이 예전에 쓰던 한국어 글자표(CP949)로 적힌 글을 푼다. 그 글자표가 없는 곳에서는 None.
 pub fn cp949(raw: &[u8]) -> Option<String> {
     imp::cp949(raw)

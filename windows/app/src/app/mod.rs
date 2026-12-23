@@ -26,6 +26,7 @@ mod view;
 mod warm;
 mod win;
 mod window;
+mod zoom;
 
 use door::Word;
 use plop_core::app::{self, Trouble};

@@ -276,6 +276,24 @@ pub fn idle() -> Option<f64> {
     known.then(|| f64::from(ticks.wrapping_sub(last.dwTime)) / 1000.0)
 }
 
+pub fn locked() -> bool {
+    use windows_sys::Win32::System::RemoteDesktop::*;
+    let (mut at, mut size) = (std::ptr::null_mut(), 0);
+    // SAFETY: 이 로그인의 상태를 받아 읽고 바로 돌려준다. 받은 자리는 크기를 보고서야 읽는다
+    unsafe {
+        if WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTSSessionInfoEx, &mut at, &mut size) == 0 {
+            return false;
+        }
+        let whole = size as usize >= size_of::<WTSINFOEXW>();
+        let shut = whole && {
+            let info = at.cast::<WTSINFOEXW>().read_unaligned();
+            info.Level == 1 && info.Data.WTSInfoExLevel1.SessionFlags as u32 == WTS_SESSIONSTATE_LOCK
+        };
+        WTSFreeMemory(at.cast());
+        shut
+    }
+}
+
 pub fn cp949(raw: &[u8]) -> Option<String> {
     use windows_sys::Win32::Globalization::{MultiByteToWideChar, MB_ERR_INVALID_CHARS};
     let len = i32::try_from(raw.len()).ok().filter(|n| *n > 0)?;

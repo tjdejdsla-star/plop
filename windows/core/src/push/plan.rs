@@ -190,7 +190,7 @@ fn words(ev: &Event) -> (String, String) {
 }
 
 /// 잠금 화면엔 내용 가리기. 무엇이 왔는지만 보인다.
-fn hidden(kind: &str, title: String) -> (String, String) {
+pub fn hidden(kind: &str, title: String) -> (String, String) {
     let (a, b) = match kind {
         "ask" => ("내 차례예요", "plop 에서 확인해 주세요"),
         "done" if title.starts_with("끝난 일 ") => return (title, String::new()),

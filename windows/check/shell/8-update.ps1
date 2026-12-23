@@ -17,6 +17,7 @@ if (-not $higher) { Cannot '새 판을 받아 바꾸기' '판 번호를 높인 �
 $server = Start-Process node -ArgumentList "`"$PSScriptRoot\..\release.mjs`"", 8899, "`"$Next`"", $higher -PassThru -WindowStyle Hidden
 $env:PLOP_UPDATE_API = $fake
 Start-Resting
+Have-Work
 $null = Until { try { Invoke-RestMethod "$fake/how/good" } catch { $false } } '가짜 배포 서버가 켜지지 않아요' 20
 
 Check '새 판이 나오면: 새 판이 있다고 알려 줌' {

@@ -220,12 +220,18 @@ jobs:
           retention-days: 14
 
   # What is around that window: the installer's own pages, the tray, the notices, the one-line window, the terminal command, updating and removing.
+  # Everything in one row takes over fifteen minutes, so three machines share it.
   shell:
+    name: shell ${{ matrix.part.name }} (${{ matrix.round }})
     needs: build
     strategy:
       fail-fast: false
       matrix:
         round: [1, 2, 3]
+        part:
+          - { name: setup, area: '^(1|8|9|10)-' }
+          - { name: window, area: '^[234]-' }
+          - { name: notice, area: '^[567]-' }
     runs-on: windows-11-arm
     timeout-minutes: 45
     steps:
@@ -242,7 +248,7 @@ jobs:
           path: windows/next
       - name: Press everything around the window
         shell: pwsh
-        run: .\check\shell.ps1 -Setup (Get-Item installer\plop-*-setup.exe) -Next (Get-Item next\plop-*-setup.exe) -Round ${{ matrix.round }} -Out "$env:RUNNER_TEMP\press"
+        run: .\check\shell.ps1 -Setup (Get-Item installer\plop-*-setup.exe) -Next (Get-Item next\plop-*-setup.exe) -Round ${{ matrix.round }} -Area '${{ matrix.part.area }}' -Out "$env:RUNNER_TEMP\press"
       - name: Show the pictures in the log too
         if: always() && matrix.round == 1
         shell: pwsh
@@ -251,7 +257,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: press-shell-${{ matrix.round }}
+          name: press-shell-${{ matrix.part.name }}-${{ matrix.round }}
           path: |
             ${{ runner.temp }}/press/*.json
             ${{ runner.temp }}/press/*.png
