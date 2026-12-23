@@ -86,7 +86,7 @@ import PlopData
         search = Search(wire, Search.Lists(
             threads: { lists.0.value ?? [] }, projects: { lists.1.value ?? [] }, memos: { lists.2.value?.items ?? [] }))
         files = Files(wire, nudges)
-        media = Loader(transport)
+        media = Loader(transport, keeping: folder?.appending(path: "drawn"))
         live = Live(transport, from: raw, save: { cache.save(state: $0) }) { [weak self] in self?.hear($0) }
         draw()
     }
@@ -136,6 +136,7 @@ import PlopData
         live = nil
         cache.erase()
         outbox.erase()
+        media.drawn.erase()
     }
 
     // MARK: 소식
