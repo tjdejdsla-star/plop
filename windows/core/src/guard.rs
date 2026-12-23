@@ -49,13 +49,17 @@ pub fn from_job(app: &A, rq: &Rq, peer: SocketAddr) -> Result<(), Bad> {
         return Ok(());
     }
     // 상대를 찾지 못하면 막지 않는다(화면이 멈추지 않게)
-    let Some(sender) = crate::os::peer(peer.port(), app.port()) else { return Ok(()) };
-    let (plop, all, humans) = (std::process::id(), crate::os::processes(), app.of::<Humans>());
-    let up = |pid| parent(&all, pid, crate::os::started);
-    if inside(sender, plop, |p| humans.has(p) || is_window(&all, p, plop), up) {
+    if crate::os::peer(peer.port(), app.port()).is_some_and(|pid| is_job(app, pid)) {
         return bad(403, "plop 이 맡긴 일 안에서는 plop 설정·권한·키·터미널을 바꿀 수 없어요(쓸 수 있는 것: plop 도구, 새 부탁). plop 화면에서 해 주세요.");
     }
     Ok(())
+}
+
+/// 이 프로그램이 plop 이 맡긴 일인가. HTTP 가 아닌 길(윈도우 알림의 단추)로 온 답도 이것으로 가린다.
+pub fn is_job(app: &A, pid: u32) -> bool {
+    let (plop, all, humans) = (std::process::id(), crate::os::processes(), app.of::<Humans>());
+    let up = |pid| parent(&all, pid, crate::os::started);
+    inside(pid, plop, |p| humans.has(p) || is_window(&all, p, plop), up)
 }
 
 /// 부모 프로그램. 윈도우는 부모가 꺼지면 그 번호를 다른 프로그램이 물려받으므로, 나중에 켜진 것은 부모가 아니다.
