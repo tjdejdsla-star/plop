@@ -19,7 +19,7 @@ mod shape;
 mod tests;
 
 pub use claude::GATE;
-pub use cool::{limited, rest, rest_model, resting, resting_models, wake};
+pub use cool::{limited, rest, rest_model, resting, resting_models, waits, wake};
 pub use set::{all, chain, get, overview};
 
 use crate::app::A;

@@ -48,6 +48,12 @@ pub fn resting_models(app: &A, name: &str) -> Vec<(String, f64)> {
     models(app).iter().filter_map(|(k, v)| Some((mine(k)?, num(v)))).collect()
 }
 
+/// 쉬는 것(모델만 쉬는 것까지) 모두의 AI 이름과 풀리는 때. 이제 쓰지 않는 AI 의 것도 남아 있을 수 있다.
+pub fn waits(app: &A) -> Vec<(String, f64)> {
+    let all = alive(&app.store.get("engine_cool")).into_iter().chain(models(app));
+    all.map(|(k, v)| (k.split(':').next().unwrap_or(&k).to_string(), num(&v))).collect()
+}
+
 /// 쉬게 둔 것을 푼다. name 이 없으면 모두.
 pub fn wake(app: &A, name: Option<&str>) {
     let keep = |v: Map<String, Value>| -> Map<String, Value> {
