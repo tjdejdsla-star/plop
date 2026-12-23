@@ -44,9 +44,40 @@ public static class Win {
     for (var h = IntPtr.Zero; (h = FindWindowEx(IntPtr.Zero, h, kind, null)) != IntPtr.Zero;) all.Add(h);
     return all.ToArray();
   }
+  // 그 창 안(안쪽 창의 속까지)에서 그 글이 적힌, 보이는 것
+  delegate bool Each(IntPtr h, IntPtr l);
+  [DllImport("user32")] static extern bool EnumChildWindows(IntPtr p, Each f, IntPtr l);
+  public static IntPtr Inner(IntPtr h, string text) {
+    var found = IntPtr.Zero;
+    EnumChildWindows(h, (c, l) => { if (Title(c) == text && IsWindowVisible(c)) found = c; return found == IntPtr.Zero; }, IntPtr.Zero);
+    return found;
+  }
+  // 고르는 칸(체크 상자)이 켜져 있나
+  public static bool Ticked(IntPtr h) { return SendMessage(h, 0xF0, IntPtr.Zero, null) == (IntPtr)1; }
   // 글 칸에 적힌 것. 남의 프로그램의 칸은 이렇게 물어야 준다
   public static string Text(IntPtr h) { var s = new StringBuilder(40000); SendMessage(h, 0xD, (IntPtr)s.Capacity, s); return s.ToString(); }
   public static R Rect(IntPtr h) { R r; GetWindowRect(h, out r); return r; }
+
+  // ---- 오른쪽 단추 메뉴. 펼쳐진 메뉴 창에게 제 메뉴가 무엇인지 물어 줄을 읽는다
+  public class Line { public string Text; public bool Ticked; public R At; }
+  [DllImport("user32")] static extern int GetMenuItemCount(IntPtr m);
+  [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetMenuString(IntPtr m, uint i, StringBuilder s, int n, uint f);
+  [DllImport("user32")] static extern uint GetMenuState(IntPtr m, uint i, uint f);
+  [DllImport("user32")] static extern bool GetMenuItemRect(IntPtr h, IntPtr m, uint i, out R r);
+  // 가르는 줄은 뺀다. 글은 "열기" 나 "한 줄 보내기\tCtrl+Shift+Space" 꼴이다
+  public static Line[] Menu(IntPtr h) {
+    var m = SendMessage(h, 0x1E1, IntPtr.Zero, null);
+    var all = new List<Line>();
+    for (uint i = 0; i < GetMenuItemCount(m); i++) {
+      var s = new StringBuilder(200);
+      GetMenuString(m, i, s, 200, 0x400);
+      if (s.Length == 0) continue;
+      var line = new Line { Text = s.ToString(), Ticked = (GetMenuState(m, i, 0x400) & 8) != 0 };
+      GetMenuItemRect(IntPtr.Zero, m, i, out line.At);
+      all.Add(line);
+    }
+    return all.ToArray();
+  }
 
   // ---- 마우스와 글자판
   [StructLayout(LayoutKind.Explicit, Size = 40)] struct Stroke {
