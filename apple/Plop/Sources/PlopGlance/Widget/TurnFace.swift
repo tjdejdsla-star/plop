@@ -38,7 +38,7 @@ struct TurnFace: View {
     private func small(_ ask: Glance.Ask) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Heading(title: say("내 차례"), count: asks.count, isStale: kept.isStale)
-            Text(ask.text).type(.row, .semibold).foregroundStyle(ink.strong).lineLimit(4)
+            Text(ask.text.bound).type(.row, .semibold).foregroundStyle(ink.strong).lineLimit(4)
             Spacer(minLength: 0)
             whose(ask)
         }
@@ -50,7 +50,7 @@ struct TurnFace: View {
         VStack(alignment: .leading, spacing: 6) {
             Heading(title: say("내 차례"), count: asks.count, isStale: kept.isStale)
             VStack(alignment: .leading, spacing: 3) {
-                Text(ask.text).type(.row, .semibold).foregroundStyle(ink.strong).lineLimit(lines)
+                Text(ask.text.bound).type(.row, .semibold).foregroundStyle(ink.strong).lineLimit(lines)
                 if let slip = slip(ask) {
                     Text(slip).type(.sub).foregroundStyle(ink.strong).lineLimit(2)
                 } else {
@@ -120,7 +120,7 @@ struct TurnFace: View {
             if let url = ask.place {
                 Link(destination: url) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(ask.text).type(.sub, .medium).foregroundStyle(ink.text).lineLimit(1)
+                        Text(ask.text.bound).type(.sub, .medium).foregroundStyle(ink.text).lineLimit(1)
                         Text(slip(ask) ?? ask.title).type(.sub).foregroundStyle(ink.faint).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

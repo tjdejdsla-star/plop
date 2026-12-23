@@ -10,7 +10,8 @@ public nonisolated struct Moment: TimelineEntry {
 
 /// 앱이 적어 둔 쪽지를 보이고, 15분마다 스스로 한 번 들여다본다. 앱에서 달라지면 앱이 바로 깨운다.
 public nonisolated struct Clock: TimelineProvider {
-    public init() {}
+    /// 결과의 그림까지 챙긴다.
+    var hasPictures = false
 
     public func placeholder(in context: Context) -> Moment { Moment(date: .now, kept: .sample) }
 
@@ -21,8 +22,9 @@ public nonisolated struct Clock: TimelineProvider {
     public func getTimeline(in context: Context, completion: @escaping (Timeline<Moment>) -> Void) {
         // iOS 가 준 신호는 어느 줄에서 불러도 된다
         nonisolated(unsafe) let done = completion
-        Task {
+        Task { [hasPictures] in
             let kept = await Kept.fresh()
+            if hasPictures, kept.trouble == nil { await Pictures().fill(kept.glance.makes) }
             done(Timeline(entries: [Moment(date: .now, kept: kept)], policy: .after(.now + (kept.isStale ? 5 : 15) * 60)))
         }
     }
@@ -82,7 +84,7 @@ public struct MadeWidget: Widget {
     public init() {}
 
     public var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "plop.made", provider: Clock()) { MadePlate(kept: $0.kept) }
+        StaticConfiguration(kind: "plop.made", provider: Clock(hasPictures: true)) { MadePlate(kept: $0.kept) }
             .configurationDisplayName(say("결과"))
             .description(say("가장 새로 끝난 일의 결과를 보여 줘요."))
             .supportedFamilies([.systemMedium, .systemLarge])

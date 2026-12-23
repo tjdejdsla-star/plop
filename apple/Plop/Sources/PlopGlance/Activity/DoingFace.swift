@@ -17,7 +17,7 @@ struct DoingFace: View {
                 Spacer(minLength: 0)
                 if state.steps > 1, state.phase == .working { Text("\(min(state.done + 1, state.steps))/\(state.steps)").font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(.secondary) }
             }
-            Text(state.title).font(.system(size: 17, weight: .semibold)).lineLimit(2)
+            Text(state.title.bound).font(.system(size: 17, weight: .semibold)).lineLimit(2)
             DoingDetail(state: state, isStale: isStale)
         }
         .padding(16)
@@ -121,7 +121,7 @@ public struct DoingWidget: Widget {
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) { DoingMark(state: context.state, side: 20).padding(.leading, 4) }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(context.state.title).font(.system(size: 16, weight: .semibold)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(context.state.title.bound).font(.system(size: 16, weight: .semibold)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     Text(context.state.short).font(.system(size: 14, weight: .medium)).monospacedDigit().foregroundStyle(.secondary).padding(.trailing, 4)
