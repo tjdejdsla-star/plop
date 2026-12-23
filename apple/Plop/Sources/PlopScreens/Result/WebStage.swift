@@ -55,7 +55,7 @@ private struct WebFrame: FrameBase {
         // 소리와 영상은 누를 때만
         setup.mediaTypesRequiringUserActionForPlayback = .all
         setup.preferences.javaScriptCanOpenWindowsAutomatically = false
-        let web = WKWebView(frame: .zero, configuration: setup)
+        let web = Paper(frame: .zero, configuration: setup)
         web.navigationDelegate = context.coordinator
         web.uiDelegate = context.coordinator
         web.allowsLinkPreview = false
@@ -85,20 +85,44 @@ private struct WebFrame: FrameBase {
         func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
             guard let url = action.request.url else { return .cancel }
             if url.scheme == Loader.scheme || url.scheme == "about" { return .allow }
-            leave(url, action)
+            leave(url, action, view)
             return .cancel
         }
 
         func webView(
             _ view: WKWebView, createWebViewWith setup: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures
         ) -> WKWebView? {
-            if let url = action.request.url { leave(url, action) }
+            if let url = action.request.url { leave(url, action, view) }
             return nil
         }
 
-        private func leave(_ url: URL, _ action: WKNavigationAction) {
-            guard action.navigationType == .linkActivated, ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") else { return }
+        private func leave(_ url: URL, _ action: WKNavigationAction, _ view: WKWebView) {
+            // 스크립트가 링크를 대신 누를 수도 있다. 사람이 방금 누른 것만 따라간다
+            guard action.navigationType == .linkActivated, (view as? Paper)?.isPressed == true, ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") else { return }
             open(url)
         }
     }
+}
+
+/// 사람이 언제 눌렀는지 아는 웹보기.
+private final class Paper: WKWebView {
+    private var pressed: ContinuousClock.Instant?
+    var isPressed: Bool { pressed.map { ContinuousClock.now - $0 < .seconds(1) } ?? false }
+
+    #if os(macOS)
+    override func mouseUp(with event: NSEvent) {
+        pressed = .now
+        super.mouseUp(with: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        pressed = .now
+        super.keyDown(with: event)
+    }
+    #else
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if event?.type == .touches { pressed = .now }
+        return super.hitTest(point, with: event)
+    }
+    #endif
 }
