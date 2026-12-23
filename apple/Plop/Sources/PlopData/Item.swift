@@ -4,7 +4,6 @@ import Foundation
 public enum Item: Sendable, Equatable, Identifiable {
     /// 날이 바뀐 자리.
     case day(String)
-    case opened(Date?)
     case said(Said)
     case work(Work)
     case step(Run)
@@ -31,8 +30,8 @@ public enum Item: Sendable, Equatable, Identifiable {
         /// 다른 스레드로 옮겨 간 말이면 그 스레드.
         public var movedTo: Int?
         public var movedTitle: String?
-        /// 프로젝트 방에서 전해 온 말.
-        public var isRelayed: Bool
+        /// 답이 아니라 알리는 말(되돌린 자리). 흐린 한 줄로 그린다.
+        public var isNote: Bool
     }
 
     /// 새로 맡긴 일.
@@ -76,7 +75,6 @@ public enum Item: Sendable, Equatable, Identifiable {
     public var id: String {
         switch self {
         case .day(let name): "day:\(name)"
-        case .opened: "opened"
         case .said(let s): s.name
         case .work(let w): "work:\(w.job)"
         case .step(let t): "job:\(t.job):\(t.round)"
@@ -89,7 +87,7 @@ public enum Item: Sendable, Equatable, Identifiable {
     public var at: Date? {
         switch self {
         case .day: nil
-        case .opened(let at), .moved(_, _, let at): at
+        case .moved(_, _, let at): at
         case .said(let s): s.at
         case .work(let w): w.at
         case .step(let r): r.at
@@ -103,10 +101,14 @@ extension Item {
     init?(_ json: JSON) {
         let at = json["at"].date
         switch json["kind"].text ?? json["k"].text {
-        case "opened": self = .opened(at)
         case "talk", "relay":
-            guard let said = Said(json) else { return nil }
-            self = .said(said)
+            // 다른 스레드로 이어진 부탁은 말풍선이 아니라 간 곳을 여는 줄이다
+            if json["relay"].on || json["kind"].text == "relay", let to = json["relocated"]["thread"].ref {
+                self = .moved(to: to, title: json["relocated"]["title"].line, at: at)
+            } else {
+                guard let said = Said(json) else { return nil }
+                self = .said(said)
+            }
         case "job":
             guard let work = Work(json) else { return nil }
             self = .work(work)
@@ -142,7 +144,7 @@ extension Item.Said {
             id: id, job: json["from_job"].ref, isMine: isMine, text: text, quote: quote, at: json["at"].date, isDone: json["done"].bool ?? true,
             hasFailed: json["failed"].on, worker: Worker(json), media: json["media"].all(), memo: json["link_memo"].ref,
             movedTo: gone["thread"].ref ?? json["to_thread"].ref, movedTitle: gone["title"].line ?? json["to_thread"]["title"].line,
-            isRelayed: json["relay"].on
+            isNote: json["note"].on
         )
     }
 
@@ -194,6 +196,16 @@ public struct Detail: Readable {
         self.chat = chat
         var seen = Set<String>()
         // 같은 이름이 둘이면 목록이 자리를 잃는다. 뒤의 것이 새것이다
-        items = json["items"].list.reversed().compactMap { Item($0) }.filter { seen.insert($0.id).inserted }.reversed()
+        let all = json["items"].list.reversed().compactMap { Item($0) }.filter { seen.insert($0.id).inserted }
+        // 되돌리기로 그날의 말이 모두 빠지면 날짜만 남는다. 뒤에서부터 보아 아래가 빈 날짜는 뺀다
+        var isBare = true
+        items = all.filter { item in
+            if case .day = item {
+                defer { isBare = true }
+                return !isBare
+            }
+            isBare = false
+            return true
+        }.reversed()
     }
 }
