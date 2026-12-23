@@ -54,7 +54,7 @@ private struct ArchiveRow: View {
                 MenuItem(say("지우기"), .trash) { plop.delete(threads: [chat.id]) },
             ]]
         }
-        .swipeActions(edge: .trailing) {
+        .slides(.trailing) {
             Button { plop.delete(threads: [chat.id]) } label: { Label(say("지우기"), systemImage: "trash") }.tint(Color(white: 0.24))
         }
     }
