@@ -32,12 +32,7 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
     let mut d = Value::Object(d.clone());
     let preset = preset::fill(&app.store, &mut d)?;
     if job {
-        if !d["folder"].is_null() {
-            return bad(403, "폴더는 plop 화면에서 직접 선택해 주세요.");
-        }
-        d["perm"] = Value::Null;
-        d["about"] = Value::Null;
-        d["site"] = Value::Null;
+        narrow(&mut d)?;
     }
     let d = &d;
     let mut text = words(d)?;
@@ -60,44 +55,39 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
     }
     let said = text.clone();
     let mut here = here(&app.store, d, &mut text, perm);
-    if job {
-        here["capped"] = json!(true);
-    }
-    if folder.is_object() {
-        here["folder"] = folder;
-    }
-    if let Some(site) = &site {
-        here["site"] = json!(site);
-    }
-    if d["effort"].is_string() {
-        here["effort"] = d["effort"].clone();
-    }
-    let refs = threads::menu::refs_text(&app.store, &d["refs"]);
-    if !refs.is_empty() {
-        here["refs"] = json!(refs);
-    }
+    let refs = Some(threads::menu::refs_text(&app.store, &d["refs"])).filter(|r| !r.is_empty());
+    let effort = d["effort"].as_str();
+    put(&mut here, [("capped", json!(job.then_some(true))), ("folder", folder), ("site", json!(site)), ("effort", json!(effort)), ("refs", json!(refs))]);
     let mode = if ["ask", "task"].contains(&st(&d["mode"])) { st(&d["mode"]) } else { "auto" };
     let want = Some(st(&d["engine"])).filter(|e| !e.is_empty() && engines::get(e.split(':').next().unwrap_or("")).is_some()).map(String::from);
     let line = Line { text, src: src.into(), mode: mode.into(), want, att, here: here.clone() };
     let mut out = super::take(app, line)?;
-    if files > 0 {
-        out["files"] = json!(files);
-    }
-    if let Some(site) = site {
-        out["site"] = json!(site);
-    }
-    if let Some(name) = preset {
-        out["preset"] = json!(name);
-    }
-    if let Some((level, label)) = perm {
-        out["perm"] = json!({"level": level, "label": label});
-    }
+    let perm = perm.map(|(level, label)| json!({"level": level, "label": label}));
+    put(&mut out, [("files", json!((files > 0).then_some(files))), ("site", json!(site)), ("preset", json!(preset)), ("perm", json!(perm))]);
     if let Some(ask) = threads::menu::often(&app.store, &said) {
         out["suggest_snippet"] = ask;
     }
     sent_from(&app.store, &here, &out);
     app.store.changed();
     Ok(out)
+}
+
+/// 맡긴 일이 보낸 말에서 스스로 권한을 넓히는 것을 뺀다.
+fn narrow(d: &mut Value) -> Result<(), Bad> {
+    if !d["folder"].is_null() {
+        return bad(403, "폴더는 plop 화면에서 직접 선택해 주세요.");
+    }
+    for k in ["perm", "about", "site"] {
+        d[k] = Value::Null;
+    }
+    Ok(())
+}
+
+/// 정해진 것만 단다.
+fn put<const N: usize>(to: &mut Value, parts: [(&str, Value); N]) {
+    for (k, v) in parts.into_iter().filter(|(_, v)| !v.is_null()) {
+        to[k] = v;
+    }
 }
 
 /// 보낸 글. 파일만 보냈으면 비어 있다.
