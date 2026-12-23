@@ -74,6 +74,12 @@ pub fn spawn(cmd: &mut Command) -> io::Result<Proc> {
     Ok(Proc { child, tree })
 }
 
+/// plop 이 꺼져도 남아야 하는 것(새 판으로 바꾸기, 지우기)만 이렇게 띄운다. 입출력은 잇지 않는다.
+pub fn leave(cmd: &mut Command) -> io::Result<Child> {
+    quiet(cmd);
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()
+}
+
 pub struct Output {
     pub code: i32,
     pub out: String,
