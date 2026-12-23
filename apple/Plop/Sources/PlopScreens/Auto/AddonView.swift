@@ -96,9 +96,9 @@ private struct AddonPage: View {
         if last != nil || addon.use != nil || !addon.rights.isEmpty {
             Card {
                 VStack(alignment: .leading, spacing: Space.medium) {
-                    AutoFact(say("지난번"), last)
-                    AutoFact(say("부르는 말"), addon.use)
-                    AutoFact(say("쓰는 권한"), addon.rights.isEmpty ? nil : addon.rights.joined(separator: ", "))
+                    FactLine(say("지난번"), last)
+                    FactLine(say("부르는 말"), addon.use)
+                    FactLine(say("쓰는 권한"), addon.rights.isEmpty ? nil : addon.rights.joined(separator: ", "))
                 }
             }
         }
