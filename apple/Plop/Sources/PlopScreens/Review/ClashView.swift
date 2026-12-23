@@ -9,8 +9,9 @@ struct ClashView: View {
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        Leaf(say("겹친 자리"), kicker: plop.work.page(job: job).value?.job.title, width: Extent.reading) {
-            Loaded(plop.work.overlap(job: job)) { overlap in
+        let page = plop.work.page(job: job), overlap = plop.work.overlap(job: job)
+        Leaf(say("겹친 자리"), kicker: page.value?.job.title, width: Extent.reading) {
+            Loaded(overlap) { overlap in
                 if overlap.files.isEmpty {
                     Blank(say("겹친 자리가 없어요"), .check, sub: say("이대로 원본에 합칠 수 있어요"))
                 } else {
@@ -21,9 +22,9 @@ struct ClashView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .bottomBar { if let now = plop.work.overlap(job: job).value, !now.files.isEmpty { acts(now) } }
+            .bottomBar { if let now = overlap.value, !now.files.isEmpty { acts(now) } }
         }
-        .watching(plop.work.page(job: job))
+        .watching(page)
     }
 
     private func acts(_ overlap: Overlap) -> some View {

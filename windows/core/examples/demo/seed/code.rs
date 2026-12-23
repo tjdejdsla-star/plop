@@ -31,6 +31,8 @@ pub fn fill(w: &World) {
     contrast(w, &letter);
     letters(w, &letter);
     font(w, &shop);
+    // 아직 올리지 않은 일로 PR 만들기를 눌러 볼 수 있게, 가게 저장소도 GitHub 의 것으로 둔다
+    hosted(w, &shop, "https://github.com/demo-bakery/bakery-order.git");
 }
 
 /// 그 폴더에서 git 을 그때의 시각으로 부른다.
@@ -78,13 +80,18 @@ fn repo(w: &World, name: &str, remote: Option<&str>) -> PathBuf {
     let scripts = json!({"name": name, "private": true, "scripts": {"dev": "python3 -m http.server 4173", "test": "node --test", "list": "node list.js"}});
     save(w, &dir, w.on(9, "15:00"), "명령 적어 두기", &[("package.json", format!("{scripts:#}\n").as_bytes())]);
     if let Some(url) = remote {
-        at(w, &dir, 0.0, &["remote", "add", "origin", url]);
-        let bare = conf::home().join("remotes").join(url.trim_start_matches("https://github.com/"));
-        std::fs::create_dir_all(&bare).expect("받는 저장소");
-        at(w, &bare, 0.0, &["init", "-q", "--bare", "-b", "main"]);
-        at(w, &dir, 0.0, &["push", "-q", "origin", "main"]);
+        hosted(w, &dir, url);
     }
     dir
+}
+
+/// GitHub 의 저장소인 것처럼 잇는다. 올린 것은 이 폴더 안의 빈 저장소로 간다.
+fn hosted(w: &World, dir: &Path, url: &str) {
+    at(w, dir, 0.0, &["remote", "add", "origin", url]);
+    let bare = conf::home().join("remotes").join(url.trim_start_matches("https://github.com/"));
+    std::fs::create_dir_all(&bare).expect("받는 저장소");
+    at(w, &bare, 0.0, &["init", "-q", "--bare", "-b", "main"]);
+    at(w, dir, 0.0, &["push", "-q", "origin", "main"]);
 }
 
 /// 프로젝트의 폴더로 기억해 둔다. 이 프로젝트에 새로 맡기는 일도 여기서 한다.
