@@ -9,8 +9,6 @@ use crate::store::Row;
 use crate::util::*;
 use serde_json::{json, Value};
 
-/// 쓸 AI 가 하나도 없을 때(처음 켜서 아직 연결하지 않았을 때)
-const NO_AI: &str = "아직 연결된 AI 가 없어요. 설정 > AI 에서 하나를 설치하고 로그인한 뒤 다시 보내 주세요.";
 const AFTER_LIMIT: &str = "사용 한도 때문에 멈췄던 일이다. 하던 데서 이어서 끝까지 해 줘.";
 const LOST_FOLDER: &str = "작업 폴더가 이동했거나 바뀌었어요. ‘폴더 찾기’에서 다시 골라 주세요.";
 
@@ -102,12 +100,12 @@ fn nobody(app: &A, j: &Row, why: NoAi) {
         NoAi::Resting(until) => back_in_line(app, j, until),
         NoAi::None(why) => {
             let any = engines::all().iter().any(|e| e.available());
-            let error = if any { why } else { NO_AI.to_string() };
+            let error = if any { why } else { engines::missing_text() };
             ending::fail(app, j, &error, "");
             if !any {
                 // 대화에는 "일로 맡겼어요"만 남아 있어, 처음 쓰는 사람은 까닭을 볼 곳이 없다
-                let t = app.store.add_talk("hub", NO_AI, true, json!({"job": jid}));
-                app.store.set_talk(t, NO_AI, true, true, None);
+                let t = app.store.add_talk("hub", &error, true, json!({"job": jid}));
+                app.store.set_talk(t, &error, true, true, None);
             }
         }
     }

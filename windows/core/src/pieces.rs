@@ -53,6 +53,7 @@ pub const PIECES: &[Piece] = &[
     crate::usage::PIECE,
     crate::talk::PIECE,
     crate::work::PIECE,
+    crate::result::PIECE,
     crate::workbench::PIECE,
 ];
 

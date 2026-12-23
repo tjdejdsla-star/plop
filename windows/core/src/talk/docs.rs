@@ -1,5 +1,6 @@
 //! 받은 문서에서 글만 뽑는다(server/dropin.py): docx, pptx, xlsx, hwpx(모두 zip 안의 XML)와 txt, md, csv.
 //! pdf 는 AI 가 직접 열어 읽는다. 옛 한글(hwp)·doc·rtf 는 뽑지 못한다.
+use crate::os;
 use crate::util::*;
 use flate2::read::DeflateDecoder;
 use regex::Regex;
