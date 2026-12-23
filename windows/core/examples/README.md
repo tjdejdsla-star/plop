@@ -68,4 +68,14 @@ cargo run --example demo --features practice -- /tmp/plop-demo 8900
 | 폰에서, 폰 일정 | 폰의 일정을 보자고 부탁한다. 폰이 읽어 오면 이어서 끝낸다 |
 | 사진·그림, 표·엑셀, 웹·페이지 | 그런 결과를 만든다 |
 
+Mac 판에는 없던 주소도 여기서 눌러 볼 수 있다.
+
+| 주소 | 하는 일 |
+|---|---|
+| `POST /race {text, engines?}` | 같은 일을 여러 AI 에게 따로 맡긴다. 다 끝나면 고르는 카드가 서고, 고른 안만 원본에 들어간다. `GET /race/<묶음>` 은 지금 모습 |
+| `POST /capture {…, new: true}` | 새 스레드에서 한 말로 친다. 물음도 그 스레드의 첫 말이 되고 답에 `thread` 가 온다 |
+| `POST /talk/N/stop` | 답하는 중에 멈춘다(N 은 답의 번호, 내 말의 번호면 나란히 답하던 것 모두) |
+| `POST /talk/N/move {thread} 또는 {new: true}` | 그 말과 답, 거기서 나온 일을 다른 스레드로 |
+| `POST /capture/undo {id}` | 방금 보낸 말을 거둔다. 일이 시작됐으면 409 |
+
 `demo/ai` 가 가짜 AI 다. 같은 실행 파일을 `claude`, `codex`, `agy`, `gh` 라는 이름으로 불러 진짜 도구의 말로 답한다. `demo/seed` 가 채우는 자료다.

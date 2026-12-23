@@ -1,5 +1,5 @@
 //! 받은 말을 가른다(server/worker.py capture, _capture_rules). 쓸 AI 가 있으면 대화 AI 가 앞 대화까지 읽고 정하고, 없으면 낱말 규칙이 가른다.
-use super::{about, hand, held, many, moves, plain, plan, reply, route_line, tasks, Line, Turn};
+use super::{about, hand, held, many, moves, plain, plan, race, reply, route_line, tasks, Line, Turn};
 use crate::engines::{self, Auth, Role};
 use crate::prelude::*;
 use crate::rules::{self, Kind};
@@ -43,6 +43,9 @@ pub(super) fn take(app: &A, line: Line) -> Result<Value, Bad> {
     let text = line.text.trim();
     if text.is_empty() {
         return bad(400, "보낼 글(text)이 비어 있어요.");
+    }
+    if line.here["race"].is_array() {
+        return race::take(app, line);
     }
     let (bare, tag) = rules::strip_tag(text);
     let want = line.want.clone().or_else(|| named(bare));

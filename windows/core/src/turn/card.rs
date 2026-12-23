@@ -143,7 +143,9 @@ fn later(acts: Vec<Value>, out: bool) -> Vec<Value> {
 fn choose(a: &Row) -> Value {
     let id = a.i("id");
     let mut c = choice::need_of(a);
-    c["write"] = json!({"path": format!("/ask/{id}"), "body": {}, "key": "text", "hint": "다르게 쓰기"});
+    if a.json("more")["race"].is_null() {
+        c["write"] = json!({"path": format!("/ask/{id}"), "body": {}, "key": "text", "hint": "다르게 쓰기"});
+    }
     if truthy(&c["note"]) {
         c["line"] = c["note"].clone();
     }

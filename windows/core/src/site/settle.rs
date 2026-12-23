@@ -1,11 +1,12 @@
 //! 일이 끝났을 때(server/worksite.py 의 finish·after_job): 고친 것을 원본에 합치고, 겹쳤으면 이어서 풀게 한다.
-use super::merge::{put, Put};
+use super::merge::{keep, put, Put};
 use super::rec::{self, owner, Site, State};
 use super::{card, tidy, Sites};
 use crate::app::A;
 use crate::conf;
 use crate::result::{files, lines};
 use crate::store::Row;
+use crate::talk::race;
 use crate::util::*;
 use std::path::{Path, PathBuf};
 
@@ -105,7 +106,9 @@ pub fn settle(app: &A, j: &Row, text: &str) -> End {
     app.store.del(&tries);
     let mut sum = sum;
     sum.held.extend(give_up(app, job, &sum.clash));
-    tell(app, job, &sum);
+    if !race::waits(&app.store, job) {
+        tell(app, job, &sum);
+    }
     End::Done(Done { tail: tail(&sum), moved })
 }
 
@@ -151,13 +154,14 @@ pub fn again(job: i64, name: &str, files: &[String], from: Option<&str>) -> Stri
 /// 열린 자리를 모두 합쳐 본다. by_hand 면 사람이 누른 것이라 자리에 둔 것까지, 고치던 것 위에 얹어서라도 합친다.
 pub fn gather(app: &A, job: i64, title: &str, text: &str, by_hand: bool) -> (Sum, Vec<(PathBuf, PathBuf)>) {
     let sites = app.of::<Sites>();
+    let apart = !by_hand && race::waits(&app.store, job);
     let (sum, moved, held) = sites.on_job(job, || {
         let mut rec = rec::load(job);
         let (mut sum, mut moved, mut held) = (Sum::default(), vec![], None);
         for s in rec.sites.iter_mut().filter(|s| if by_hand { s.state.waits() } else { s.state == State::Open }) {
             let title = if title.is_empty() { s.title.clone() } else { title.into() };
-            let got = sites.on_repo(s.origin.clone(), || put(s, job, &title, by_hand));
-            if let Put::Held(_, why, files) = &got {
+            let got = sites.on_repo(s.origin.clone(), || if apart { keep(s, job, &title) } else { put(s, job, &title, by_hand) });
+            if let (Put::Held(_, why, files), false) = (&got, apart) {
                 held = Some((why.clone(), files.clone()));
             }
             if matches!(got, Put::Merged(_) | Put::Empty) {
