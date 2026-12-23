@@ -1,0 +1,278 @@
+//! 한 줄 보내기. 어디서든 Ctrl+Shift+Space 로 뜨는 작은 창이다. 웹 화면을 띄우지 않으므로 누르자마자 뜬다.
+//! Enter 로 보내고 Esc 로 닫는다. 다른 곳을 누르면 숨지만 쓰던 글은 남는다.
+use super::door::{Door, Word};
+use super::look::{rgb, set, Look};
+use super::win::{self, Face, Place};
+use super::window::scale;
+use plop_core::app::A;
+use plop_core::talk;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::Arc;
+use windows::core::{w, PCWSTR};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Dwm::{DWMWA_BORDER_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
+use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::UI::Controls::EM_SETCUEBANNER;
+use windows::Win32::UI::HiDpi::{GetDpiForWindow, SystemParametersInfoForDpi};
+use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus, VK_ESCAPE, VK_RETURN};
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+/// 배율 100% 일 때의 크기
+const WIDE: i32 = 600;
+const TALL: i32 = 60;
+const EDGE: i32 = 22;
+const LETTER: i32 = 18;
+/// 아래에 한 줄 더 알릴 때 늘어나는 높이
+const MORE: i32 = 30;
+const HIDE: usize = 1;
+
+pub struct Line {
+    core: A,
+    door: Arc<Door>,
+    hwnd: Cell<HWND>,
+    edit: Cell<HWND>,
+    font: Cell<HFONT>,
+    small: Cell<HFONT>,
+    brush: Cell<HBRUSH>,
+    look: Cell<Look>,
+    /// 글 아래에 알리는 말(보내지 못한 까닭)
+    say: RefCell<String>,
+}
+
+impl Line {
+    pub fn open(core: &A, door: Arc<Door>) -> windows::core::Result<Rc<Line>> {
+        let line = Rc::new(Line {
+            core: core.clone(),
+            door,
+            hwnd: Cell::default(),
+            edit: Cell::default(),
+            font: Cell::default(),
+            small: Cell::default(),
+            brush: Cell::default(),
+            look: Cell::new(Look::system()),
+            say: RefCell::default(),
+        });
+        let nowhere = Place { x: 0, y: 0, w: 0, h: 0 };
+        let hwnd = win::make(w!("plop.line"), "plop 한 줄 보내기", (WS_POPUP | WS_CLIPCHILDREN, WS_EX_TOOLWINDOW | WS_EX_TOPMOST), nowhere, line.clone())?;
+        line.hwnd.set(hwnd);
+        // SAFETY: 우리 창 안에 글 칸 하나를 만든다. 글은 프로그램에 담겨 있다
+        unsafe {
+            let style = WS_CHILD | WS_VISIBLE | WINDOW_STYLE(ES_AUTOHSCROLL as u32);
+            let edit = CreateWindowExW(WINDOW_EX_STYLE(0), w!("EDIT"), PCWSTR::null(), style, 0, 0, 0, 0, Some(hwnd), None, Some(win::instance()), None)?;
+            let hint = w!("plop 에게 한 줄 보내기");
+            SendMessageW(edit, EM_SETCUEBANNER, Some(WPARAM(1)), Some(LPARAM(hint.as_ptr() as isize)));
+            line.edit.set(edit);
+        }
+        line.front();
+        Ok(line)
+    }
+
+    pub fn alive(&self) -> bool {
+        !self.hwnd.get().is_invalid()
+    }
+
+    pub fn close(&self) {
+        // SAFETY: 우리 창
+        let _ = unsafe { DestroyWindow(self.hwnd.get()) };
+    }
+
+    /// 마우스가 있는 화면의 위쪽 가운데에 띄운다.
+    pub fn front(&self) {
+        let hwnd = self.hwnd.get();
+        self.tell("");
+        self.look.set(Look::system());
+        self.place();
+        self.dress();
+        win::front(hwnd);
+        // SAFETY: 우리 창과 글 칸
+        unsafe {
+            let _ = KillTimer(Some(hwnd), HIDE);
+            let _ = EnableWindow(self.edit.get(), true);
+            let _ = SetFocus(Some(self.edit.get()));
+        }
+    }
+
+    fn place(&self) {
+        let hwnd = self.hwnd.get();
+        let mut at = POINT::default();
+        // SAFETY: 우리 창의 자리를 정한다. 먼저 그 화면으로 옮겨야 그 화면의 배율을 안다
+        unsafe {
+            let _ = GetCursorPos(&mut at);
+            let area = win::work_area(at);
+            let _ = SetWindowPos(hwnd, None, area.left, area.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            let dpi = GetDpiForWindow(hwnd);
+            let (w, h) = (scale(WIDE, dpi).min(area.right - area.left), scale(TALL, dpi));
+            let (x, y) = (area.left + (area.right - area.left - w) / 2, area.top + (area.bottom - area.top) / 4);
+            let _ = SetWindowPos(hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+    }
+
+    /// 글꼴과 빛깔. 배율과 밝음·어두움이 그사이 바뀌었을 수 있어 뜰 때마다 새로 입힌다.
+    fn dress(&self) {
+        let (hwnd, look) = (self.hwnd.get(), self.look.get());
+        set(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &(look.dark as i32));
+        set(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &DWMWCP_ROUND);
+        set(hwnd, DWMWA_BORDER_COLOR, &rgb(if look.dark { (0x3A, 0x3A, 0x3A) } else { (0xD8, 0xD8, 0xD8) }));
+        // SAFETY: 새로 만든 것을 쓰고 앞의 것은 버린다
+        unsafe {
+            let dpi = GetDpiForWindow(hwnd);
+            drop_old(self.font.replace(font(LETTER, dpi)).into());
+            drop_old(self.small.replace(font(13, dpi)).into());
+            drop_old(self.brush.replace(CreateSolidBrush(rgb(paper(look)))).into());
+            SendMessageW(self.edit.get(), WM_SETFONT, Some(WPARAM(self.font.get().0 as usize)), Some(LPARAM(1)));
+            let (edge, tall, letter) = (scale(EDGE, dpi), scale(TALL, dpi), scale(LETTER + 8, dpi));
+            let wide = win::inside(hwnd).right - edge * 2;
+            let _ = SetWindowPos(self.edit.get(), None, edge, (tall - letter) / 2, wide, letter, SWP_NOZORDER | SWP_NOACTIVATE);
+            let _ = InvalidateRect(Some(hwnd), None, true);
+        }
+    }
+
+    /// 글자판 말을 먼저 본다. 여기서 끝난 것이면 true.
+    pub fn key(&self, m: &MSG) -> bool {
+        if m.message != WM_KEYDOWN || m.hwnd != self.edit.get() || !self.alive() {
+            return false;
+        }
+        match m.wParam.0 as u16 {
+            k if k == VK_RETURN.0 => self.send(),
+            k if k == VK_ESCAPE.0 => self.hide(),
+            _ => return false,
+        }
+        true
+    }
+
+    fn hide(&self) {
+        // SAFETY: 우리 창
+        let _ = unsafe { ShowWindow(self.hwnd.get(), SW_HIDE) };
+    }
+
+    fn text(&self) -> String {
+        // SAFETY: 길이를 묻고 그만큼 마련한 자리에 받는다
+        unsafe {
+            let mut buf = vec![0u16; GetWindowTextLengthW(self.edit.get()) as usize + 1];
+            let n = GetWindowTextW(self.edit.get(), &mut buf);
+            String::from_utf16_lossy(&buf[..n as usize])
+        }
+    }
+
+    fn send(&self) {
+        let text = self.text().trim().to_string();
+        if text.is_empty() {
+            return;
+        }
+        // SAFETY: 우리 글 칸. 보내는 동안은 고치지 못하게
+        let _ = unsafe { EnableWindow(self.edit.get(), false) };
+        let (core, door) = (self.core.clone(), self.door.clone());
+        self.core.rt.spawn_blocking(move || {
+            let line = talk::Line { text, src: "windows".into(), mode: "auto".into(), ..Default::default() };
+            door.send(Word::Sent(talk::take(&core, line).map(|_| ()).map_err(|e| e.msg)));
+        });
+    }
+
+    /// 보낸 결과. 잘 갔으면 비우고 닫고, 아니면 글을 둔 채 까닭을 보인다.
+    pub fn sent(&self, r: Result<(), String>) {
+        let edit = self.edit.get();
+        // SAFETY: 우리 글 칸과 창의 시계
+        unsafe {
+            let _ = EnableWindow(edit, true);
+            match r {
+                Ok(()) => {
+                    let _ = SetWindowTextW(edit, PCWSTR::null());
+                    self.tell("보냈어요");
+                    SetTimer(Some(self.hwnd.get()), HIDE, 700, None);
+                }
+                Err(why) => {
+                    self.tell(&why);
+                    let _ = SetFocus(Some(edit));
+                }
+            }
+        }
+    }
+
+    /// 글 아래에 한 줄 알린다. "" 이면 그 줄을 없앤다.
+    fn tell(&self, text: &str) {
+        *self.say.borrow_mut() = text.into();
+        let hwnd = self.hwnd.get();
+        // SAFETY: 우리 창의 높이만 바꾼다
+        unsafe {
+            let tall = TALL + if text.is_empty() { 0 } else { MORE };
+            let _ = SetWindowPos(hwnd, None, 0, 0, win::inside(hwnd).right, scale(tall, GetDpiForWindow(hwnd)), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+            let _ = InvalidateRect(Some(hwnd), None, true);
+        }
+    }
+
+    fn paint(&self, hwnd: HWND) {
+        let look = self.look.get();
+        let mut p = PAINTSTRUCT::default();
+        // SAFETY: BeginPaint 로 받은 자리에 그리고 EndPaint 로 돌려준다
+        unsafe {
+            let dpi = GetDpiForWindow(hwnd);
+            let dc = BeginPaint(hwnd, &mut p);
+            let all = win::inside(hwnd);
+            FillRect(dc, &all, self.brush.get());
+            let mut say: Vec<u16> = self.say.borrow().encode_utf16().collect();
+            if !say.is_empty() {
+                SelectObject(dc, self.small.get().into());
+                SetBkMode(dc, TRANSPARENT);
+                SetTextColor(dc, rgb(if look.dark { (0xA0, 0xA0, 0xA0) } else { (0x5F, 0x5F, 0x5F) }));
+                let edge = scale(EDGE, dpi);
+                let mut r = RECT { left: edge, top: scale(TALL - 6, dpi), right: all.right - edge, bottom: all.bottom };
+                DrawTextW(dc, &mut say, &mut r, DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+            }
+            let _ = EndPaint(hwnd, &p);
+        }
+    }
+}
+
+/// 글 칸의 바탕(화면의 입력창과 같은 빛깔).
+fn paper(look: Look) -> (u8, u8, u8) {
+    if look.dark {
+        (0x1D, 0x1D, 0x1D)
+    } else {
+        (0xFF, 0xFF, 0xFF)
+    }
+}
+
+/// 윈도우가 쓰는 글꼴(한국어 윈도우면 맑은 고딕)을 이 크기로.
+unsafe fn font(size: i32, dpi: u32) -> HFONT {
+    let mut m = NONCLIENTMETRICSW { cbSize: size_of::<NONCLIENTMETRICSW>() as u32, ..Default::default() };
+    let _ = SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS.0, m.cbSize, Some(std::ptr::from_mut(&mut m).cast()), 0, dpi);
+    m.lfMessageFont.lfHeight = -scale(size, dpi);
+    m.lfMessageFont.lfWeight = 400;
+    CreateFontIndirectW(&m.lfMessageFont)
+}
+
+unsafe fn drop_old(o: HGDIOBJ) {
+    if !o.is_invalid() {
+        let _ = DeleteObject(o);
+    }
+}
+
+impl Face for Line {
+    fn on(&self, hwnd: HWND, msg: u32, w: WPARAM, _l: LPARAM) -> Option<LRESULT> {
+        match msg {
+            WM_PAINT => self.paint(hwnd),
+            WM_ERASEBKGND => return Some(LRESULT(1)),
+            WM_CTLCOLOREDIT | WM_CTLCOLORSTATIC => {
+                let look = self.look.get();
+                // SAFETY: 글 칸이 그릴 자리에 빛깔을 정한다
+                unsafe {
+                    let dc = HDC(w.0 as *mut _);
+                    SetTextColor(dc, rgb(if look.dark { (0xEC, 0xEC, 0xEC) } else { (0x1A, 0x1A, 0x1A) }));
+                    SetBkColor(dc, rgb(paper(look)));
+                }
+                return Some(LRESULT(self.brush.get().0 as isize));
+            }
+            WM_ACTIVATE if win::low(w.0 as isize) == WA_INACTIVE as i32 => self.hide(),
+            WM_TIMER if w.0 == HIDE => {
+                // SAFETY: 우리 창의 시계
+                let _ = unsafe { KillTimer(Some(hwnd), HIDE) };
+                self.hide();
+            }
+            WM_CLOSE => self.hide(),
+            WM_DESTROY => self.hwnd.set(HWND::default()),
+            _ => return None,
+        }
+        Some(LRESULT(0))
+    }
+}

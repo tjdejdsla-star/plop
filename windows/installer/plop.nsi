@@ -1,0 +1,198 @@
+; plop 설치 파일. 관리자 없이 사용자 폴더에 깐다.
+;
+;   makensis /DVERSION=1.18.0 /DEXE=..\target\release\plop.exe /DOUT=plop-setup.exe plop.nsi
+;
+;   plop-setup.exe /S          묻지 않고 깐다(켜지는 않는다)
+;   plop-setup.exe /S /BOOT    PC 를 켤 때 함께 켜기까지
+;   uninstall.exe /S           묻지 않고 지운다. 자료는 남긴다
+;   uninstall.exe /S /PURGE    자료까지 지운다
+Unicode true
+SetCompressor /SOLID lzma
+ManifestDPIAware true
+RequestExecutionLevel user
+
+!include MUI2.nsh
+!include FileFunc.nsh
+!include LogicLib.nsh
+
+!define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\plop"
+!define RUN "Software\Microsoft\Windows\CurrentVersion\Run"
+!define APPROVED "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+!define WEBVIEW "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+!define WEBVIEW_URL "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+
+Name "plop"
+OutFile "${OUT}"
+InstallDir "$LOCALAPPDATA\Programs\plop"
+InstallDirRegKey HKCU "${UNINST}" "InstallLocation"
+BrandingText " "
+ShowInstDetails nevershow
+ShowUninstDetails nevershow
+
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey /LANG=0 "ProductName" "plop"
+VIAddVersionKey /LANG=0 "FileDescription" "plop"
+VIAddVersionKey /LANG=0 "FileVersion" "${VERSION}"
+VIAddVersionKey /LANG=0 "ProductVersion" "${VERSION}"
+VIAddVersionKey /LANG=0 "LegalCopyright" "MIT License"
+
+!define MUI_ICON "..\app\resources\plop.ico"
+!define MUI_UNICON "..\app\resources\plop.ico"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "side.bmp"
+!define MUI_UNWELCOMEFINISHPAGE_BITMAP "side.bmp"
+
+!define MUI_WELCOMEPAGE_TITLE "$(HELLO)"
+!define MUI_WELCOMEPAGE_TEXT "$(HELLO_TEXT)"
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_TITLE "$(DONE)"
+!define MUI_FINISHPAGE_TEXT "$(DONE_TEXT)"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\plop.exe"
+!define MUI_FINISHPAGE_RUN_TEXT "$(OPEN)"
+; 두 번째 고르기 칸은 본디 '읽어 보기' 자리다. NSIS 에 칸이 둘뿐이라 이것을 쓴다
+!define MUI_FINISHPAGE_SHOWREADME ""
+!define MUI_FINISHPAGE_SHOWREADME_TEXT "$(BOOT)"
+!define MUI_FINISHPAGE_SHOWREADME_FUNCTION BootOn
+!insertmacro MUI_PAGE_FINISH
+
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+
+!insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "Korean"
+
+LangString HELLO ${LANG_KOREAN} "plop"
+LangString HELLO ${LANG_ENGLISH} "plop"
+LangString HELLO_TEXT ${LANG_KOREAN} "한 줄로 맡기면 이 PC 의 AI 들이 나눠 처리해요.$\r$\n$\r$\n관리자 권한 없이 내 폴더에 깔아요."
+LangString HELLO_TEXT ${LANG_ENGLISH} "Say it in one line and the AIs on this PC share the work.$\r$\n$\r$\nIt installs in your own folder. No administrator needed."
+LangString DONE ${LANG_KOREAN} "다 깔았어요"
+LangString DONE ${LANG_ENGLISH} "All set"
+LangString DONE_TEXT ${LANG_KOREAN} "창을 닫아도 plop 은 작업 막대 오른쪽에 남아 일해요.$\r$\n어디서든 Ctrl+Shift+Space 를 누르면 한 줄을 보낼 수 있어요."
+LangString DONE_TEXT ${LANG_ENGLISH} "When you close its window, plop keeps working from the notification area.$\r$\nPress Ctrl+Shift+Space anywhere to send it a line."
+LangString OPEN ${LANG_KOREAN} "plop 켜기"
+LangString OPEN ${LANG_ENGLISH} "Open plop"
+LangString BOOT ${LANG_KOREAN} "PC 를 켤 때 함께 켜기"
+LangString BOOT ${LANG_ENGLISH} "Start with Windows"
+LangString OLD_WINDOWS ${LANG_KOREAN} "plop 은 Windows 11 이상에서 켜져요."
+LangString OLD_WINDOWS ${LANG_ENGLISH} "plop needs Windows 11 or later."
+LangString BUSY ${LANG_KOREAN} "plop 이 아직 켜져 있어 바꾸지 못했어요.$\r$\n작업 막대의 plop 을 끝낸 뒤 다시 시도하세요."
+LangString BUSY ${LANG_ENGLISH} "plop is still running and could not be replaced.$\r$\nQuit it from the notification area, then retry."
+LangString GET_WEBVIEW ${LANG_KOREAN} "화면을 띄우는 부품(Microsoft Edge WebView2)을 받는 중"
+LangString GET_WEBVIEW ${LANG_ENGLISH} "Getting the part that draws the window (Microsoft Edge WebView2)"
+LangString NO_WEBVIEW ${LANG_KOREAN} "화면을 띄우는 부품(Microsoft Edge WebView2)을 받지 못했어요.$\r$\nplop 은 깔렸고, 그 부품이 생길 때까지는 브라우저로 열려요."
+LangString NO_WEBVIEW ${LANG_ENGLISH} "Microsoft Edge WebView2 could not be installed.$\r$\nplop is installed and opens in your browser until it is there."
+LangString PURGE ${LANG_KOREAN} "맡긴 일, 메모, 설정도 지울까요?$\r$\n아니요를 누르면 남겨 두고, 다시 깔았을 때 이어서 써요."
+LangString PURGE ${LANG_ENGLISH} "Also remove your tasks, notes and settings?$\r$\nChoose No to keep them for the next time you install plop."
+
+Function .onInit
+  ${GetParameters} $0
+  ReadRegStr $1 HKLM "Software\Microsoft\Windows NT\CurrentVersion" "CurrentBuildNumber"
+  ${If} $1 < 22000
+    MessageBox MB_OK|MB_ICONSTOP "$(OLD_WINDOWS)" /SD IDOK
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
+FunctionEnd
+
+Function BootOn
+  DeleteRegValue HKCU "${APPROVED}" "plop"
+  WriteRegStr HKCU "${RUN}" "plop" '"$INSTDIR\plop.exe" --tray'
+FunctionEnd
+
+; 켜져 있으면 끝낸 뒤 파일을 바꾼다
+!macro END_PLOP un
+Function ${un}EndPlop
+  IfFileExists "$INSTDIR\plop.exe" 0 done
+  again:
+  ExecWait '"$INSTDIR\plop.exe" --quit'
+  ClearErrors
+  FileOpen $0 "$INSTDIR\plop.exe" a
+  ${If} ${Errors}
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(BUSY)" /SD IDCANCEL IDRETRY again
+    SetErrorLevel 3
+    Quit
+  ${EndIf}
+  FileClose $0
+  done:
+FunctionEnd
+!macroend
+!insertmacro END_PLOP ""
+!insertmacro END_PLOP "un."
+
+Function WebView
+  ReadRegStr $0 HKLM "Software\WOW6432Node\${WEBVIEW}" "pv"
+  ${If} $0 == ""
+    ReadRegStr $0 HKCU "Software\${WEBVIEW}" "pv"
+  ${EndIf}
+  ${If} $0 != ""
+  ${AndIf} $0 != "0.0.0.0"
+    Return
+  ${EndIf}
+  DetailPrint "$(GET_WEBVIEW)"
+  nsExec::Exec '"$SYSDIR\curl.exe" --fail --location --silent --retry 3 --output "$PLUGINSDIR\webview2.exe" "${WEBVIEW_URL}"'
+  Pop $0
+  ${If} $0 == 0
+    ExecWait '"$PLUGINSDIR\webview2.exe" /silent /install' $0
+  ${EndIf}
+  ${If} $0 != 0
+    MessageBox MB_OK|MB_ICONINFORMATION "$(NO_WEBVIEW)" /SD IDOK
+  ${EndIf}
+FunctionEnd
+
+Section
+  SetShellVarContext current
+  InitPluginsDir
+  Call EndPlop
+  SetOutPath "$INSTDIR"
+  File "/oname=plop.exe" "${EXE}"
+  WriteUninstaller "$INSTDIR\uninstall.exe"
+  CreateShortcut "$SMPROGRAMS\plop.lnk" "$INSTDIR\plop.exe"
+
+  WriteRegStr HKCU "${UNINST}" "DisplayName" "plop"
+  WriteRegStr HKCU "${UNINST}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKCU "${UNINST}" "DisplayIcon" "$INSTDIR\plop.exe"
+  WriteRegStr HKCU "${UNINST}" "Publisher" "plop"
+  WriteRegStr HKCU "${UNINST}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "${UNINST}" "UninstallString" '"$INSTDIR\uninstall.exe"'
+  WriteRegStr HKCU "${UNINST}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
+  WriteRegDWORD HKCU "${UNINST}" "NoModify" 1
+  WriteRegDWORD HKCU "${UNINST}" "NoRepair" 1
+  ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
+  WriteRegDWORD HKCU "${UNINST}" "EstimatedSize" $0
+
+  Call WebView
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/BOOT" $1
+  ${IfNot} ${Errors}
+    Call BootOn
+  ${EndIf}
+SectionEnd
+
+Section "Uninstall"
+  SetShellVarContext current
+  Call un.EndPlop
+  Delete "$SMPROGRAMS\plop.lnk"
+  Delete "$INSTDIR\plop.exe"
+  Delete "$INSTDIR\uninstall.exe"
+  RMDir "$INSTDIR"
+  DeleteRegValue HKCU "${RUN}" "plop"
+  DeleteRegValue HKCU "${APPROVED}" "plop"
+  DeleteRegKey HKCU "${UNINST}"
+  ; plop 이 켜질 때 알림을 위해 적는 것(app/src/app/toast.rs)
+  DeleteRegKey HKCU "Software\Classes\AppUserModelId\plop.app"
+  DeleteRegKey HKCU "Software\Classes\CLSID\{5D0F6C3A-7E0B-4A58-9B63-2F1C8A47E911}"
+  ; 화면이 받아 둔 것은 자료가 아니라 늘 지운다
+  RMDir /r "$LOCALAPPDATA\plop\webview"
+  Delete "$LOCALAPPDATA\plop\plop.png"
+
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/PURGE" $1
+  ${If} ${Errors}
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "$(PURGE)" /SD IDNO IDNO keep
+  ${EndIf}
+  RMDir /r "$LOCALAPPDATA\plop\data"
+  keep:
+  RMDir "$LOCALAPPDATA\plop"
+SectionEnd

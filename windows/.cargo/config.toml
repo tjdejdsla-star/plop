@@ -1,0 +1,3 @@
+# 깔린 PC 에 Visual C++ 재배포 파일이 없어도 켜지게 그 부분을 실행 파일에 담는다.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
