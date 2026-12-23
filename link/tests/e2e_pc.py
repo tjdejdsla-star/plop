@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """윈도우판(Rust) plop 을 폰 흉내로 끝에서 끝까지: 폰(linkclient) - 흉내 중계(fake_relay) - 진짜 plop-core.
 
-    python3 link/tests/e2e_pc.py <plop-core 실행 파일> [처음 포트=8870] [--keep]     (포트 셋을 쓴다: 서버, 중계, 같은 Wi-Fi)
+    python3 link/tests/e2e_pc.py <plop-core 실행 파일> [처음 포트=8870] [--tls] [--keep]     (포트 셋을 쓴다: 서버, 중계, 같은 Wi-Fi)
 
 끝난 일 알림까지 보려면 가짜 Claude 의 길을 PLOP_CLAUDE 로 준다(없으면 그 칸은 건너뛴다).
 """
@@ -18,7 +18,7 @@ import time
 import urllib.error
 import urllib.request
 
-from fake_relay import FakeRelay   # server/ 길도 여기서 잡는다
+from fake_relay import FakeRelay, certificate   # server/ 길도 여기서 잡는다
 import linkcrypto as lc
 import linkclient as LC
 from wsock import WS, WSClosed
@@ -27,7 +27,8 @@ os.environ["NO_PROXY"] = os.environ["no_proxy"] = "127.0.0.1,localhost"
 BIN = sys.argv[1]
 PORT = int(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2].isdigit() else 8870
 RELAY, LAN = PORT + 1, PORT + 2
-RELAY_URL = "http://127.0.0.1:%d" % RELAY
+TLS = "--tls" in sys.argv   # 진짜 중계처럼 https·wss 로
+RELAY_URL = ("https://localhost:%d" if TLS else "http://127.0.0.1:%d") % RELAY
 results = []
 
 
@@ -402,7 +403,8 @@ def restart(server, relay, qr, me, other, you):
 def main():
     global BOX
     BOX = tempfile.mkdtemp(prefix="plop-pc-e2e-")
-    relay, server = FakeRelay(RELAY), Server(BOX)
+    os.environ["SSL_CERT_FILE"] = os.path.join(BOX, "ca.pem") if TLS else ""
+    relay, server = FakeRelay(RELAY, tls=certificate(BOX) if TLS else None), Server(BOX)
     relay.start()
     server.start()
     try:

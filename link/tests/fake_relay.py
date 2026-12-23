@@ -2,27 +2,30 @@
 """시험용 중계 흉내(relay/src/index.js 와 같은 약속). 바깥에 닿지 않고, 시험이 줄을 끊거나 받은 알림을 볼 수 있다.
 
     relay = FakeRelay(8871); relay.start(); ...; relay.notes; relay.cut_host()
+    relay = FakeRelay(8871, tls=certificate("/tmp/x"))      진짜 중계처럼 https 로
 """
-import base64
+import datetime
 import json
 import os
 import re
 import socket
 import socketserver
+import ssl
 import struct
 import sys
 import threading
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "server"))
 import linkcrypto as lc
-from wsock import WS, WSClosed
+from wsock import TLS, WS, WSClosed
 
 T_OPEN, T_DATA, T_CLOSE = 1, 2, 3
 MAX_FRAME = 70000
 
 
 class FakeRelay:
-    def __init__(self, port):
+    def __init__(self, port, tls=None):
+        self.tls = tls
         self.lock = threading.RLock()
         self.port = port
         self.hosts, self.clients = {}, {}   # 방 -> 줄,  (방, 번호) -> 줄
@@ -38,7 +41,11 @@ class FakeRelay:
 
         class One(socketserver.BaseRequestHandler):
             def handle(self):
-                relay.talk(self.request)
+                sock = self.request
+                try:
+                    relay.talk(TLS(relay.tls.wrap_socket(sock, server_side=True)) if relay.tls else sock)
+                except OSError:   # 도중에 끊긴 줄
+                    pass
 
         class Server(socketserver.ThreadingTCPServer):
             daemon_threads = allow_reuse_address = True
@@ -190,6 +197,40 @@ class Line:
             self.sock.shutdown(socket.SHUT_RDWR)
         except OSError:
             pass
+
+
+def certificate(folder):
+    """localhost 의 시험용 인증서. 믿을 곳은 folder/ca.pem (SSL_CERT_FILE 로 알려 준다)."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    now = datetime.datetime.now(datetime.timezone.utc)
+
+    def make(name, issuer, sign, ca):
+        key = ec.generate_private_key(ec.SECP256R1())
+        who = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, name)])
+        uses = dict.fromkeys(("digital_signature", "content_commitment", "key_encipherment", "data_encipherment", "key_agreement",
+                              "key_cert_sign", "crl_sign", "encipher_only", "decipher_only"), False)
+        uses["key_cert_sign" if ca else "digital_signature"] = True
+        c = (x509.CertificateBuilder().subject_name(who).issuer_name(issuer or who).public_key(key.public_key())
+             .serial_number(x509.random_serial_number()).not_valid_before(now - datetime.timedelta(days=1))
+             .not_valid_after(now + datetime.timedelta(days=30))
+             .add_extension(x509.BasicConstraints(ca, None), True)
+             .add_extension(x509.KeyUsage(**uses), True)
+             .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), False)
+             .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key((sign or key).public_key()), False)
+             .add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost")]), False))
+        return key, c.sign(sign or key, hashes.SHA256())
+    ca_key, ca = make("plop test ca", None, None, True)
+    key, cert = make("localhost", ca.subject, ca_key, False)
+    pem = serialization.Encoding.PEM
+    with open(os.path.join(folder, "ca.pem"), "wb") as f:
+        f.write(ca.public_bytes(pem))
+    with open(os.path.join(folder, "relay.pem"), "wb") as f:
+        f.write(cert.public_bytes(pem) + key.private_bytes(pem, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    ctx.load_cert_chain(os.path.join(folder, "relay.pem"))
+    return ctx
 
 
 def answer(sock, code, obj):
