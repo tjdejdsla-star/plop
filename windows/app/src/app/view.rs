@@ -4,8 +4,9 @@ use super::look::Look;
 use super::menu;
 use plop_core::util::{parse, st};
 use serde_json::Value;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::Instant;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::*;
 use windows::core::{Interface, Result, BOOL, HSTRING, PCWSTR, PWSTR};
@@ -13,8 +14,8 @@ use windows::Win32::Foundation::{E_FAIL, HWND, RECT};
 
 /// 화면이 창에 알리는 것.
 pub enum Said {
-    /// 첫 화면이 다 떴다
-    Ready,
+    /// 첫 화면이 다 떴다. 걸린 시간을 나눠 적은 글
+    Ready(String),
     Look(Look),
     /// 화면이 스스로 닫으려 한다
     Close,
@@ -37,6 +38,9 @@ pub struct View {
     back: Look,
     kit: RefCell<Option<Kit>>,
     said: Box<dyn Fn(Said)>,
+    /// 어디서 오래 걸리는지 기록에 남긴다
+    born: Instant,
+    steps: Cell<[u128; 3]>,
 }
 
 /// 우리 화면만 띄우므로 바깥 주소를 살피는 것은 끈다(주소가 바깥으로 나가지 않고, 메모리도 덜 쓴다).
@@ -58,7 +62,16 @@ const WATCH: &str = r"(() => {
 impl View {
     /// 띄우기 시작한다. 다 뜨면 Said::Ready 가 온다.
     pub fn open(hwnd: HWND, home: String, key: &str, back: Look, said: impl Fn(Said) + 'static) -> Rc<View> {
-        let v = Rc::new(View { hwnd, home, key: RefCell::new(key.into()), back, kit: RefCell::default(), said: Box::new(said) });
+        let v = Rc::new(View {
+            hwnd,
+            home,
+            key: RefCell::new(key.into()),
+            back,
+            kit: RefCell::default(),
+            said: Box::new(said),
+            born: Instant::now(),
+            steps: Cell::default(),
+        });
         if let Err(e) = v.environment() {
             v.broken(e);
         }
@@ -69,11 +82,18 @@ impl View {
         (self.said)(Said::Broken(format!("{:#x}", e.code().0)));
     }
 
+    fn step(&self, n: usize) {
+        let mut s = self.steps.get();
+        s[n] = self.born.elapsed().as_millis();
+        self.steps.set(s);
+    }
+
     fn environment(self: &Rc<Self>) -> Result<()> {
         let folder = HSTRING::from(plop_core::conf::data().with_file_name("webview").as_path());
         let me = Rc::downgrade(self);
         let done = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |r, env| {
             let Some(v) = me.upgrade() else { return Ok(()) };
+            v.step(0);
             if let Err(e) = r.and_then(|_| v.controller(&env.ok_or(E_FAIL)?)) {
                 v.broken(e);
             }
@@ -94,6 +114,7 @@ impl View {
             let c = r.and_then(|_| c.ok_or(E_FAIL.into()));
             match (me.upgrade(), c) {
                 (Some(v), Ok(c)) => {
+                    v.step(1);
                     if let Err(e) = v.fit_out(c) {
                         v.broken(e);
                     }
@@ -138,8 +159,9 @@ impl View {
                 (v.said)(s)
             }
         };
-        let (say1, say2, say3) = (say.clone(), say.clone(), say.clone());
-        let first = std::cell::Cell::new(true);
+        let (say1, say2, say3) = (say.clone(), say.clone(), say);
+        let first = Cell::new(true);
+        let (me1, me2) = (Rc::downgrade(self), Rc::downgrade(self));
         // SAFETY: 받은 것에서 값을 꺼내 읽기만 한다. 글은 take_pwstr 이 옮겨 적고 돌려준다
         unsafe {
             web.add_NavigationStarting(
@@ -160,8 +182,18 @@ impl View {
                     if let Some(a) = a {
                         a.IsSuccess(&mut ok)?;
                     }
-                    if ok.as_bool() && first.take() {
-                        say(Said::Ready);
+                    if let Some(v) = me2.upgrade().filter(|_| ok.as_bool() && first.take()) {
+                        let [browser, screen, words] = v.steps.get();
+                        (v.said)(Said::Ready(format!("브라우저 {browser}, 자리 {screen}, 글 {words}")));
+                    }
+                    Ok(())
+                })),
+                &mut t,
+            )?;
+            web.cast::<ICoreWebView2_2>()?.add_DOMContentLoaded(
+                &DOMContentLoadedEventHandler::create(Box::new(move |_, _| {
+                    if let Some(v) = me1.upgrade() {
+                        v.step(2);
                     }
                     Ok(())
                 })),

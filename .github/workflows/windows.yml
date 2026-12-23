@@ -48,11 +48,12 @@ jobs:
         shell: pwsh
         run: |
           $dir = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\notice"
-          $press = Start-Process pwsh -ArgumentList '-File', "$PWD\installer\press.ps1", '-Name', '허용', '-Shot', "$dir\notice.png", '-Seconds', '90' -PassThru -RedirectStandardOutput "$dir\press.log" -RedirectStandardError "$dir\press.err"
-          cargo test -p plop-app -- --ignored someone_presses_allow
+          $press = Start-Process pwsh -ArgumentList '-File', "$PWD\installer\press.ps1", '-Name', '허용', '-Shot', "$dir\notice.png", '-Seconds', '45' -PassThru -RedirectStandardOutput "$dir\press.log" -RedirectStandardError "$dir\press.err"
+          cargo test -p plop-app -- --ignored --nocapture someone_presses_allow
           $code = $LASTEXITCODE
-          if (-not $press.HasExited) { Stop-Process $press }
+          $press.WaitForExit()
           Get-Content "$dir\press.log", "$dir\press.err"
+          .\installer\print.ps1 $dir
           exit $code
       - name: Keep the picture
         if: always()
@@ -94,6 +95,10 @@ jobs:
       - name: Install, open, measure, remove
         shell: pwsh
         run: .\installer\check.ps1 -Setup "installer\plop-$env:VERSION-setup.exe" -Version $env:VERSION -Out "$env:RUNNER_TEMP\check"
+      - name: Show the pictures in the log too
+        if: always()
+        shell: pwsh
+        run: .\installer\print.ps1 "$env:RUNNER_TEMP\check"
       - name: Keep the pictures and numbers
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
