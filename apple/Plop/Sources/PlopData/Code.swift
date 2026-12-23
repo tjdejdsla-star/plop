@@ -213,6 +213,8 @@ public struct Terminal: Readable, Identifiable {
     public let id: String
     public var title: String
     public var folder: String?
+    /// 어디의 터미널인가("project:이름", "site:12"). 같은 자리의 것끼리 탭으로 묶는다.
+    public var place: String
     public var isAlive: Bool
     public var exit: Int?
     public var ai: AI?
@@ -223,6 +225,7 @@ public struct Terminal: Readable, Identifiable {
         self.id = id
         title = json["title"].text ?? json["shell"].text ?? say("터미널")
         folder = json["cwd"].text ?? json["where"].text
+        place = json["where"].text ?? ""
         isAlive = json["alive"].bool ?? true
         exit = json["exit"].int
         ai = json["ai"].text.flatMap { AI(engine: $0) }
@@ -235,14 +238,14 @@ public struct Output: Readable {
     public var data: String
     public var next: Int
     public var isAlive: Bool
-    /// 오래된 앞부분은 이미 버려졌다. 화면을 비우고 다시 그린다.
-    public var isReset: Bool
+    /// 아직 남아 있는 첫 자리. 물은 자리보다 뒤면 그 사이의 글은 이미 버려졌다.
+    public var base: Int
 
     public init?(_ json: JSON) {
         guard let next = json["next"].int else { return nil }
         self.next = next
         if case .string(let s) = json["data"] { data = s } else { data = "" }
         isAlive = json["alive"].bool ?? true
-        isReset = json["gone"].on || json["base"].int != nil
+        base = json["base"].int ?? 0
     }
 }

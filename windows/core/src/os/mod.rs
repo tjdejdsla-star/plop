@@ -26,6 +26,8 @@ pub mod mac_cage;
 #[cfg(target_os = "macos")]
 mod mac_cf;
 #[cfg(target_os = "macos")]
+pub mod mac_displays;
+#[cfg(target_os = "macos")]
 mod mac_hands;
 #[cfg(target_os = "macos")]
 pub mod mac_shell;

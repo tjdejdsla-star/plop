@@ -164,11 +164,13 @@ import PlopData
     @ObservationIgnored let wire: Wire
     /// 고치다 만 파일들.
     @ObservationIgnored var papers: [String: Paper] = [:]
+    @ObservationIgnored let hands: Hands
     @ObservationIgnored private let nudges: Nudges
 
     init(_ wire: Wire, _ nudges: Nudges) {
         self.wire = wire
         self.nudges = nudges
+        hands = Hands(wire)
         terminals = nudges.shelf(wire, API.terminals, on: ["terms"])
     }
 
@@ -178,49 +180,5 @@ import PlopData
     /// 고친 글을 남기고 새 표를 돌려준다. 다른 데서 먼저 고쳤으면 `Fault.refused(409)`.
     public func save(_ page: Page, in root: String, _ text: String) async throws(Fault) -> String {
         try await wire.ask(API.write(page.path, in: root, text, tag: page.tag))
-    }
-
-    public func openTerminal(in folder: String?, run: String? = nil, columns: Int, rows: Int) async throws(Fault) -> Terminal {
-        let new = try await wire.ask(API.openTerminal(in: folder, run: run, columns: columns, rows: rows))
-        terminals.touch()
-        return new
-    }
-
-    /// 터미널이 뱉는 것을 이어서 받는다. 그만 읽으면 멈춘다.
-    public func output(of terminal: String) -> AsyncStream<Output> {
-        let wire = wire
-        return AsyncStream { feed in
-            let task = Task {
-                var next = 0
-                while !Task.isCancelled {
-                    do throws(Fault) {
-                        let new = try await wire.ask(API.output(terminal: terminal, since: next))
-                        next = new.next
-                        if !new.data.isEmpty || !new.isAlive || new.isReset { feed.yield(new) }
-                        if !new.isAlive { break }
-                    } catch {
-                        guard error.isPassing else { break }
-                        try? await Task.sleep(for: .seconds(1))
-                    }
-                }
-                feed.finish()
-            }
-            feed.onTermination = { _ in task.cancel() }
-        }
-    }
-
-    public func type(_ data: String, in terminal: String) { send(API.type(terminal: terminal, data)) }
-    public func resize(_ terminal: String, columns: Int, rows: Int) { send(API.resize(terminal: terminal, columns: columns, rows: rows)) }
-    public func rename(_ terminal: String, _ title: String) { send(API.rename(terminal: terminal, title)) }
-    public func close(_ terminal: String) { send(API.close(terminal: terminal)) }
-
-    /// 누른 글자가 뒤바뀌지 않게 하나씩 차례로 보낸다.
-    @ObservationIgnored private var line: Task<Void, Never>?
-    private func send(_ call: Call) {
-        let before = line
-        line = Task {
-            await before?.value
-            _ = try? await wire.tell(call)
-        }
     }
 }

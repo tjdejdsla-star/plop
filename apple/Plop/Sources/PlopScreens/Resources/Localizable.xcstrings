@@ -1407,6 +1407,16 @@
         }
       }
     },
+    "간추려 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show summary"
+          }
+        }
+      }
+    },
     "같은 Wi-Fi 로 이어졌어요": {
       "localizations": {
         "en": {
@@ -2286,7 +2296,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Smaller Text"
+            "value": "Smaller text"
           }
         }
       }
@@ -2296,7 +2306,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bigger Text"
+            "value": "Larger text"
           }
         }
       }
@@ -2307,6 +2317,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Text Size"
+          }
+        }
+      }
+    },
+    "글자판 내리기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide keyboard"
+          }
+        }
+      }
+    },
+    "글자판 올리기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show keyboard"
           }
         }
       }
@@ -2347,6 +2377,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "history chat continue"
+          }
+        }
+      }
+    },
+    "기록은 일이 끝나고 이레 동안 남아요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logs are kept for seven days after a task ends"
           }
         }
       }
@@ -2651,6 +2691,16 @@
         }
       }
     },
+    "끝난 터미널이에요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This terminal has ended"
+          }
+        }
+      }
+    },
     "끝남": {
       "localizations": {
         "en": {
@@ -2857,6 +2907,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Save"
+          }
+        }
+      }
+    },
+    "남은 기록이 없어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No log left"
           }
         }
       }
@@ -3616,7 +3676,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Next"
+            "value": "Next match"
           }
         }
       }
@@ -4067,6 +4127,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Acorn"
+          }
+        }
+      }
+    },
+    "돌던 것도 함께 끝나요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anything still running will stop"
           }
         }
       }
@@ -5117,6 +5187,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Take Back All"
+          }
+        }
+      }
+    },
+    "모두 고르기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select all"
           }
         }
       }
@@ -6575,6 +6655,16 @@
         }
       }
     },
+    "새 터미널": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New terminal"
+          }
+        }
+      }
+    },
     "새 프로젝트": {
       "localizations": {
         "en": {
@@ -6621,6 +6711,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Start fresh"
+          }
+        }
+      }
+    },
+    "새로 열기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a new one"
           }
         }
       }
@@ -7190,7 +7290,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "bottom"
+            "value": "Down"
           }
         }
       }
@@ -7730,7 +7830,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Previous"
+            "value": "Previous match"
           }
         }
       }
@@ -8045,6 +8145,16 @@
         }
       }
     },
+    "여러 줄을 붙여 넣을까요?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste several lines?"
+          }
+        }
+      }
+    },
     "역할": {
       "localizations": {
         "en": {
@@ -8245,6 +8355,16 @@
         }
       }
     },
+    "오간 말까지 모두 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show everything"
+          }
+        }
+      }
+    },
     "오늘 알아 두면 좋을 소식 세 줄로 알려 줘": {
       "localizations": {
         "en": {
@@ -8280,7 +8400,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "right"
+            "value": "Right"
           }
         }
       }
@@ -8350,7 +8470,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "left"
+            "value": "Left"
           }
         }
       }
@@ -8440,7 +8560,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "top"
+            "value": "Up"
           }
         }
       }
@@ -9441,16 +9561,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Files shared with every workspace"
-          }
-        }
-      }
-    },
-    "일하던 AI 와 그 자리에서 이어서 말해요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pick up right where the AI left off"
           }
         }
       }
@@ -10470,7 +10580,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Search"
+            "value": "Find"
           }
         }
       }
@@ -10541,6 +10651,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Anything from someone new asks you first"
+          }
+        }
+      }
+    },
+    "처음 크기로": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default size"
           }
         }
       }
@@ -11135,12 +11255,12 @@
         }
       }
     },
-    "터미널 열기": {
+    "터미널 닫기": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Terminal"
+            "value": "Close terminal"
           }
         }
       }

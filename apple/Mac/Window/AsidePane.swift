@@ -61,8 +61,6 @@ private struct AsidePart: View {
     let thread: Int
     let latest: Aside.Latest?
     let terminal: String?
-    @Environment(Plop.self) private var plop
-    @Environment(\.go) private var go
 
     var body: some View {
         switch part {
@@ -73,23 +71,17 @@ private struct AsidePart: View {
         case .files:
             FolderView("", in: "thread:\(thread)")
         case .terminal:
-            if let terminal { TerminalView(terminal).id(terminal) } else { start }
+            if let terminal {
+                TerminalView(terminal).id(terminal)
+            } else if let latest {
+                TerminalView(TerminalView.record(of: latest.job)).id(latest.job)
+            } else {
+                Blank(say("아직 결과가 없어요"), .web, sub: say("일이 끝나면 터미널에서 이어 할 수 있어요"))
+            }
         }
     }
 
     private func none(_ icon: Icon) -> some View {
         Blank(say("아직 결과가 없어요"), icon, sub: say("일이 끝나면 여기에서 볼 수 있어요"))
-    }
-
-    @ViewBuilder private var start: some View {
-        if let latest {
-            Blank(say("터미널에서 이어 하기"), .web, sub: say("일하던 AI 와 그 자리에서 이어서 말해요")) {
-                GlassButton(say("터미널 열기"), nil, .main) {
-                    Task { if let name = await plop.terminal(job: latest.job) { go(.terminal(name)) } }
-                }
-            }
-        } else {
-            Blank(say("아직 결과가 없어요"), .web, sub: say("일이 끝나면 터미널에서 이어 할 수 있어요"))
-        }
     }
 }
