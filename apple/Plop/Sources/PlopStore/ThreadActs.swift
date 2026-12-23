@@ -140,6 +140,15 @@ extension Plop {
 
     /// 프로젝트를 지우면 그 스레드도 함께 지워지고 하던 일은 멈춘다. 무엇이 함께 가는지 되돌릴 수 있을 때 말한다.
     public func delete(project: String) {
+        // 작업실을 거치지 않고 왔으면 하던 일이 있는지 아직 모른다. 모르고 지우면 "지웠어요" 뒤에 본체가 거절한다
+        guard threads.bench.value == nil || threads.bench.isStale else { return drop(project: project) }
+        Task {
+            await threads.bench.settle()
+            drop(project: project)
+        }
+    }
+
+    private func drop(project: String) {
         let inside = (threads.bench.value ?? []).filter { $0.project == project }
         let working = inside.count { $0.phase == .working }
         // 본체는 끝나지 않은 일이 있으면 되돌리기 시간이 다 지난 뒤에야 못 지운다고 한다. 여기서 이미 말했으니 멈추고 지운다
