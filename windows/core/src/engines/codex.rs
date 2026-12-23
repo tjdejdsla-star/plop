@@ -33,6 +33,8 @@ pub const MAKER: Maker = Maker {
 /// 켜지고 첫 답을 하기까지.
 const START: Duration = Duration::from_secs(60);
 const MODELS: Duration = Duration::from_secs(1800);
+/// 목록을 받지 못했을 때(로그인 전). 고를 때마다 몇 초씩 다시 묻지 않게.
+const NO_MODELS: Duration = Duration::from_secs(60);
 /// 맡긴 일이 이만큼 길어지면 앞을 간추린다. 그냥 두면 도구를 부를 때마다 쌓인 것을 모두 다시 읽는다.
 const COMPACT_AT: i64 = 160_000;
 /// plop 의 일에는 쓰지 않는 것. 켜 두면 허용을 거치지 않고 화면을 누르거나 창을 띄울 수 있다.
@@ -114,7 +116,7 @@ impl Codex {
 
     fn list(&self) -> Vec<Model> {
         let key = format!("{:?}{}", self.program().map(|p| p.place), self.conf["profile"]);
-        if let Some((_, _, l)) = SEEN.lock().iter().find(|(k, at, l)| *k == key && at.elapsed() < MODELS && !l.is_empty()) {
+        if let Some((_, _, l)) = SEEN.lock().iter().find(|(k, at, l)| *k == key && at.elapsed() < if l.is_empty() { NO_MODELS } else { MODELS }) {
             return l.clone();
         }
         let got = self.query(&[("model/list", json!({"limit": 50}))]).and_then(|l| l.into_iter().next()).unwrap_or_default();

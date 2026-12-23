@@ -1,9 +1,10 @@
 //! 트레이. 왼쪽을 누르면 창, 오른쪽을 누르면 메뉴. 내 차례가 있으면 그림에 점이 붙는다.
 use super::door::Word;
 use super::win::Icon;
-use super::{boot, win, ICON, ICON_TURN};
+use super::{boot, say, win, ICON, ICON_TURN};
+use plop_core::i18n;
 use std::cell::Cell;
-use windows::core::{w, HSTRING, PCWSTR};
+use windows::core::{HSTRING, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Shell::*;
@@ -18,6 +19,8 @@ const NIN_KEYSELECT: u32 = NIN_SELECT | 1;
 pub struct Tray {
     hwnd: Cell<HWND>,
     turns: Cell<i64>,
+    /// 한 줄 창을 부르는 단축키가 걸렸나
+    pub hotkey: Cell<bool>,
 }
 
 impl Tray {
@@ -64,7 +67,7 @@ impl Tray {
         };
         let tip = match self.turns.get() {
             0 => "plop".to_string(),
-            n => format!("plop · 내 차례 {n}"),
+            n => format!("plop · {}", i18n::note(&format!("내 차례 {n}"))),
         };
         for (to, c) in d.szTip.iter_mut().zip(tip.encode_utf16()) {
             *to = c;
@@ -91,15 +94,19 @@ impl Tray {
         // SAFETY: 만든 메뉴를 쓰고 끝에서 버린다
         let picked = unsafe {
             let m = CreatePopupMenu().ok()?;
-            let item = |flags, id, text: PCWSTR| {
-                let _ = AppendMenuW(m, flags, id, text);
+            let item = |flags, id, text: HSTRING| {
+                let _ = AppendMenuW(m, flags, id, &text);
             };
-            item(MF_STRING, OPEN, w!("열기"));
-            item(MF_STRING, LINE, w!("한 줄 보내기\tCtrl+Shift+Space"));
-            item(MF_SEPARATOR, 0, PCWSTR::null());
-            item(MF_STRING | if boot { MF_CHECKED } else { MF_UNCHECKED }, BOOT, w!("PC 를 켤 때 함께 켜기"));
-            item(MF_SEPARATOR, 0, PCWSTR::null());
-            item(MF_STRING, QUIT, w!("끝내기"));
+            let gap = || {
+                let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
+            };
+            let key = if self.hotkey.get() { "\tCtrl+Shift+Space" } else { "" };
+            item(MF_STRING, OPEN, say("열기"));
+            item(MF_STRING, LINE, HSTRING::from(i18n::note("한 줄 보내기") + key));
+            gap();
+            item(MF_STRING | if boot { MF_CHECKED } else { MF_UNCHECKED }, BOOT, say("PC 를 켤 때 함께 켜기"));
+            gap();
+            item(MF_STRING, QUIT, say("끝내기"));
             let _ = SetMenuDefaultItem(m, OPEN as u32, 0);
             let _ = SetForegroundWindow(hwnd); // 이래야 메뉴 밖을 누르면 닫힌다
             let picked = TrackPopupMenuEx(m, (TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY).0, x, y, hwnd, None);

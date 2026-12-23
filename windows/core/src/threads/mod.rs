@@ -5,13 +5,15 @@ use crate::prelude::*;
 
 pub mod assign;
 pub mod card;
+mod checks;
 pub mod edit;
 pub mod find;
 pub mod flow;
 pub mod folders;
 pub mod inbox;
-mod menu;
+pub mod menu;
 mod need;
+pub mod news;
 pub mod notice;
 pub mod page;
 pub mod place;
@@ -154,6 +156,35 @@ fn start(app: &A) {
     tidy(app);
 }
 
+/// 일이 끝났다: 확인할 것을 내 차례로 올리고 스레드를 새것으로.
+fn finished(app: &A, j: &Row, fin: &crate::store::Finish) {
+    let s = &app.store;
+    if !j.b("parent") && !["review", "quick"].contains(&j.s("kind")) {
+        checks::add(s, j, fin.text.as_deref().unwrap_or(""));
+    }
+    if let Some(t) = of(s, "job", j.i("id")) {
+        s.x("UPDATE threads SET updated=? WHERE id=?", (now(), t));
+    }
+}
+
+/// 끝난 일에 이어 시켰다: 앞 차례의 보고를 남기고 새 차례를 적는다. 같은 스레드가 맨 위로 온다.
+pub fn again(s: &Store, j: &Row, text: &str) {
+    results::snapshot(s, j);
+    rounds::add_round(s, j.i("id"), text);
+    if let Some(t) = of(s, "job", j.i("id")) {
+        s.x("UPDATE threads SET updated=?, state='open', archived_at=NULL WHERE id=?", (now(), t));
+    }
+}
+
+/// 결과를 열어 봤다. 그 스레드의 마지막 일이면 스레드도 본 것이다.
+pub fn result_seen(s: &Store, job: i64) {
+    s.x(
+        "UPDATE threads SET seen_at=? WHERE id=(SELECT thread FROM thread_items WHERE kind='job' AND ref=?) \
+         AND ?=(SELECT MAX(i.ref) FROM thread_items i WHERE i.kind='job' AND i.thread=threads.id)",
+        (now(), job, job),
+    );
+}
+
 /// 비어 있는 스레드를 숨기고, 지운 지 30일 넘은 것을 아주 지운다.
 fn tidy(app: &A) {
     // 방금 연 스레드는 곧 첫 차례가 붙는다
@@ -164,4 +195,4 @@ fn tidy(app: &A) {
     trash::sweep(&app.store);
 }
 
-pub const PIECE: Piece = Piece { name: "dispatch", routes, state, start, every: 600, tick: tidy, ..Piece::NONE };
+pub const PIECE: Piece = Piece { name: "dispatch", routes, state, start, finished, every: 600, tick: tidy, ..Piece::NONE };

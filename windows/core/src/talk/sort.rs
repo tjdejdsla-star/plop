@@ -1,5 +1,5 @@
 //! 받은 말을 가른다(server/worker.py capture, _capture_rules). 쓸 AI 가 있으면 대화 AI 가 앞 대화까지 읽고 정하고, 없으면 낱말 규칙이 가른다.
-use super::{about, hand, plan, reply, route_line, tasks, Line, Turn};
+use super::{about, hand, held, plan, reply, route_line, tasks, Line, Turn};
 use crate::engines::{self, Auth, Role};
 use crate::prelude::*;
 use crate::rules::{self, Kind};
@@ -35,6 +35,12 @@ pub(super) fn take(app: &A, line: Line) -> Result<Value, Bad> {
     }
     let (bare, tag) = rules::strip_tag(text);
     let want = line.want.clone().or_else(|| named(bare));
+    if line.mode != "task" && !SETTLED.contains(&line.src.as_str()) {
+        if let Some(mut out) = held::join(app, &line, want.clone()) {
+            route_line::label(app, &line, &mut out, line.mode != "ask", "rule", false);
+            return Ok(out);
+        }
+    }
     let front = front(app, &line.src, want.as_deref());
     let said = Said { app, line: &line, text, bare, tag, want };
     let mut mode = match line.mode.as_str() {
@@ -51,12 +57,15 @@ pub(super) fn take(app: &A, line: Line) -> Result<Value, Bad> {
         }
     }
     let room = !line.here["room"].is_null() && line.here["thread"].is_null();
-    if let Some(job) = (mode == Mode::Task).then(|| about::target(&app.store, &line.here)).flatten() {
-        if let Some(part) = about::follow(app, &job, bare, &format!("{text}{}", line.att), &line.src) {
-            let mut out = json!({"parts": [part], "about": {"job": job.i("id"), "title": job.s("title")}});
-            route_line::label(app, &line, &mut out, asked == Mode::Auto, by, false);
-            return Ok(out);
-        }
+    let job = about::target(&app.store, &line.here);
+    let on = job.as_ref().map(|j| json!({"job": j.i("id"), "title": j.s("title")}));
+    if let Some(part) = job.as_ref().filter(|_| mode == Mode::Task).and_then(|j| about::follow(app, j, bare, &format!("{text}{}", line.att), &line.src)) {
+        let mut out = json!({"parts": [part], "about": on});
+        route_line::label(app, &line, &mut out, asked == Mode::Auto, by, false);
+        return Ok(out);
+    }
+    if let Some(j) = job.filter(|_| line.here["thread"].is_null()) {
+        about::look(&app.store, &j);
     }
     let mut got = if (front && mode != Mode::Task) || (room && asked == Mode::Auto) {
         let open = mode == Mode::Auto;
@@ -67,6 +76,9 @@ pub(super) fn take(app: &A, line: Line) -> Result<Value, Bad> {
     route_line::label(app, &line, &mut got.out, asked == Mode::Auto, by, got.open);
     if let Some(e) = got.entry {
         plan::queue(app, e, line.here.clone());
+    }
+    if on.is_some() {
+        got.out["about"] = json!(on);
     }
     Ok(got.out)
 }
@@ -139,7 +151,11 @@ impl Said<'_> {
         pieces.retain(|p| !mine.contains(p));
         let notes: Vec<String> = if mode == Mode::Auto { pieces.iter().filter(|p| rules::is_feedback(p)).cloned().collect() } else { vec![] };
         pieces.retain(|p| !notes.contains(p));
-        let (tasks, asks) = sorted(self.bare, pieces, mode);
+        let (mut tasks, mut asks) = sorted(self.bare, pieces.clone(), mode);
+        if !tasks.is_empty() && reply::nobody(self.app) {
+            // 맡을 AI 가 없으면 일로 세워도 바로 멈춘다. 말째로 받아 두었다가 AI 가 붙으면 그때 가른다
+            (tasks, asks) = (vec![], vec![pieces.join("\n")]);
+        }
         self.deliver(mode, mine, notes, tasks, asks)
     }
 

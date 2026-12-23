@@ -6,6 +6,7 @@ use super::door::{Door, Word};
 use super::keys;
 use super::manner::{self, Manner};
 use plop_core::app::A;
+use plop_core::i18n;
 use plop_core::util::{cut, int, now, one_line, st};
 use serde_json::Value;
 use std::sync::Arc;
@@ -34,33 +35,29 @@ pub struct Notice {
 }
 
 impl Notice {
-    pub fn new(kind: &str, title: &str, text: &str, extra: &Value) -> Notice {
-        let level = match int(&extra["level"]) {
-            0 => 4,
-            n => n,
-        };
+    pub fn new(kind: &str, title: &str, text: &str, extra: &Value, manner: Manner) -> Notice {
         let ask = (kind == "ask" && !LOOK_FIRST.contains(&st(&extra["kind"]))).then(|| int(&extra["id"])).filter(|id| *id > 0);
         // 잠금 화면에도 보이므로 명령 원문 대신 쉬운 말이 있으면 그것만
         let text = if st(&extra["say"]).is_empty() { text } else { st(&extra["say"]) };
         Notice {
             id: st(&extra["nid"]).into(),
-            title: cut(&one_line(title), 80),
-            text: cut(&one_line(text), 200),
+            title: cut(&one_line(&i18n::note(title)), 80),
+            text: cut(&one_line(&i18n::note(text)), 200),
             open: st(&extra["open"]).into(),
             ask,
-            manner: manner::of(level, &plop_core::conf::get()["notify"], now()),
+            manner,
         }
     }
 
     pub fn plain(text: &str) -> Notice {
-        Notice { id: String::new(), title: "plop".into(), text: text.into(), open: String::new(), ask: None, manner: Manner { pop: true, sound: false } }
+        Notice { id: String::new(), title: "plop".into(), text: i18n::note(text), open: String::new(), ask: None, manner: Manner { pop: true, sound: false } }
     }
 
     fn xml(&self) -> String {
         let mut buttons = String::new();
         if let Some(id) = self.ask {
             for (word, what) in [("허용", "allow"), ("거절", "deny")] {
-                buttons += &format!("<action content=\"{word}\" arguments=\"{what}={id}\" activationType=\"background\"/>");
+                buttons += &format!("<action content=\"{}\" arguments=\"{what}={id}\" activationType=\"background\"/>", safe(&i18n::note(word)));
             }
         }
         format!(
@@ -116,13 +113,12 @@ pub fn hook(core: &A, door: Arc<Door>) {
     door.send(Word::Turns(turns(core)));
     let app = Arc::downgrade(core);
     core.store.notify_fns.write().push(Arc::new(move |kind, title, text, extra| {
+        let Some(core) = app.upgrade() else { return };
         match kind {
             "clear" => door.send(Word::Clear(extra["nids"].as_array().into_iter().flatten().map(|n| st(n).to_string()).collect())),
-            _ => door.send(Word::Notice(Notice::new(kind, title, text, extra))),
+            _ => door.send(Word::Notice(Notice::new(kind, title, text, extra, manner::of(&core, kind, extra)))),
         }
-        if let Some(a) = app.upgrade() {
-            door.send(Word::Turns(turns(&a)));
-        }
+        door.send(Word::Turns(turns(&core)));
     }));
 }
 
@@ -149,9 +145,9 @@ fn try_show(n: &Notice) -> Result<()> {
         toast.SetGroup(&HSTRING::from(GROUP))?;
     }
     let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(AUMID))?;
-    let setting = notifier.Setting()?;
-    if setting != NotificationSetting::Enabled {
-        plop_core::note!("윈도우 설정에서 알림이 꺼져 있어요({})", setting.0);
+    // 꺼 두었으면 Show 는 오류 없이 아무것도 띄우지 않는다. 까닭을 알 수 있게 적는다
+    if let Some(off) = notifier.Setting().ok().filter(|s| *s != NotificationSetting::Enabled) {
+        plop_core::note!("윈도우 설정에서 알림이 꺼져 있어요({})", off.0);
     }
     notifier.Show(&toast)
 }
@@ -170,8 +166,11 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    const LOUD: Manner = Manner { pop: true, sound: true };
+
     fn ask(kind: &str) -> Notice {
-        Notice::new("ask", "명령을 실행할까요?", "git push <main>", &json!({"id": 12, "kind": kind, "level": 1, "open": "ask:12", "nid": "ask-12"}))
+        let extra = json!({"id": 12, "kind": kind, "level": 1, "open": "ask:12", "nid": "ask-12"});
+        Notice::new("ask", "명령을 실행할까요?", "git push <main>", &extra, LOUD)
     }
 
     #[test]
@@ -189,7 +188,7 @@ mod tests {
 
     #[test]
     fn plain_words_replace_the_command() {
-        let n = Notice::new("ask", "t", "rm -rf /", &json!({"id": 1, "say": "폴더를 지워요"}));
+        let n = Notice::new("ask", "t", "rm -rf /", &json!({"id": 1, "say": "폴더를 지워요"}), LOUD);
         assert_eq!(n.text, "폴더를 지워요");
     }
 }

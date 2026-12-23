@@ -31,6 +31,15 @@ pub fn parent(pid: u32) -> Option<u32> {
     text.rsplit(')').next()?.split_whitespace().nth(1)?.parse().ok()
 }
 
+pub fn processes() -> Vec<super::Process> {
+    let pids = std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok());
+    pids.filter_map(|pid| {
+        let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?.trim().to_string();
+        Some(super::Process { pid, parent: parent(pid)?, name })
+    })
+    .collect()
+}
+
 pub fn keep_awake(_on: bool) {}
 
 pub mod secret {
@@ -74,11 +83,11 @@ pub fn trash(path: &Path) -> Result<(), String> {
     std::fs::create_dir_all(to.parent().unwrap()).and_then(|_| std::fs::rename(path, to)).map_err(|e| e.to_string())
 }
 
-pub fn idle() -> Option<f64> {
+pub fn cp949(_raw: &[u8]) -> Option<String> {
     None
 }
 
-pub fn cp949(_raw: &[u8]) -> Option<String> {
+pub fn idle() -> Option<f64> {
     None
 }
 

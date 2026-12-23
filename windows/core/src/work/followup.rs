@@ -1,7 +1,7 @@
 //! 이미 있는 일에 말을 보태거나 다시 시킨다: 이어서 시키기, 바뀐 요청, 다시 하기, AI·모델·노력 바꾸기, 잠시 멈추기
 //! (server/worker.py 의 _amend·configure_job·_requeue_*, server/jobctl.py).
 use super::desk::{desk, Halt};
-use super::{has_result, missions};
+use super::{ga, has_result, missions};
 use crate::app::A;
 use crate::engines;
 use crate::models;
@@ -158,14 +158,16 @@ pub fn retry(app: &A, jid: i64) -> Result<(), String> {
 }
 
 // ---------------------------------------------------------------- 잠시 멈추기
-/// 도는 일의 프로그램을 그 자리에 세운다. 도는 일이 아니면 false.
+/// 도는 일의 프로그램을 그 자리에 세운다. 도는 일이 아니면 false. 이미 세워 두었으면 시간만 늘린다.
 pub fn freeze(app: &A, jid: i64) -> bool {
-    let until = now() + FREEZE_SEC;
-    let hit = desk(app).at(jid, |s| s.halt.is_none() && s.paused.is_none() && s.stop.freeze(true) && s.paused.replace(until).is_none()) == Some(true);
-    if hit {
+    let fresh = desk(app).at(jid, |s| {
+        let still = s.paused.is_some() || (s.halt.is_none() && s.stop.freeze(true));
+        still.then(|| s.paused.replace(now() + FREEZE_SEC).is_none())
+    });
+    if fresh == Some(Some(true)) {
         app.store.note(jid, "잠시 멈췄어요.");
     }
-    hit
+    fresh.flatten().is_some()
 }
 
 /// 세워 둔 프로그램을 다시 돌린다. 세워 두지 않았으면 false.
@@ -206,7 +208,7 @@ pub fn configure(app: &A, jid: i64, c: &Config) -> Result<(), (u16, String)> {
     if t.s("status") == "done" && !c.rerun {
         return Err((409, "끝난 일은 다시 하기로만 바꿀 수 있어요.".into()));
     }
-    let want = wanted(c)?;
+    let want = wanted(app, c)?;
     let id = t.i("id");
     s.update_job_quiet(id, json!({"want": want, "effort": if c.effort.is_empty() { Value::Null } else { json!(c.effort) }}));
     let running = t.s("status") == "running";
@@ -233,7 +235,7 @@ pub fn configure(app: &A, jid: i64, c: &Config) -> Result<(), (u16, String)> {
 }
 
 /// 고른 것을 jobs.want 의 글로. 틀리면 까닭.
-fn wanted(c: &Config) -> Result<Option<String>, (u16, String)> {
+fn wanted(app: &A, c: &Config) -> Result<Option<String>, (u16, String)> {
     if !c.effort.is_empty() && models::effort_label(&c.effort).is_empty() {
         return Err((400, "공들이는 정도가 올바르지 않아요.".into()));
     }
@@ -248,7 +250,17 @@ fn wanted(c: &Config) -> Result<Option<String>, (u16, String)> {
     if !c.model.is_empty() && !known.is_empty() && !known.contains(&c.model) {
         return Err((400, "그 모델은 지금 고를 수 없어요.".into()));
     }
+    if let Some(until) = rests(app, c) {
+        return Err((409, format!("{} 사용량을 다 써서 {}까지 쉬어요. 그 전에는 다른 AI 가 맡아요.", ga(&e.label()), engines::when_ko(until))));
+    }
     Ok(Some(if c.model.is_empty() { c.engine.clone() } else { format!("{}:{}", c.engine, c.model) }))
+}
+
+/// 고른 AI 나 그 모델이 한도로 쉬는 중이면 풀리는 때.
+fn rests(app: &A, c: &Config) -> Option<f64> {
+    let model = c.model.to_lowercase();
+    let models = engines::resting_models(app, &c.engine).into_iter().filter(|(m, _)| model.contains(&m.to_lowercase()));
+    models.map(|(_, until)| until).chain(engines::resting(app, &c.engine)).reduce(f64::max)
 }
 
 /// 도는 일을 멈추고 다시 불러야 할 만큼 바뀌었나. 자동으로 돌리거나 지금과 같으면 그대로 둔다.

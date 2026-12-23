@@ -4,7 +4,7 @@ use super::turn::Took;
 use super::{handoff, quick, review};
 use crate::app::A;
 use crate::conf;
-use crate::engines::Fail;
+use crate::engines::{self, Fail};
 use crate::result;
 use crate::store::{NewAsk, Row};
 use crate::util::*;
@@ -73,7 +73,6 @@ pub fn reason(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail) -> String {
     let label = &c.pick.label;
     match fail {
         Fail::Login => {
-            let name = if c.engine.kind() == "claude_code" { "Claude Code" } else { label.as_str() };
             app.store.add_ask(NewAsk {
                 kind: "PC에서 직접".into(),
                 title: format!("PC 에서 {label} 로그인이 필요해요"),
@@ -84,7 +83,7 @@ pub fn reason(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail) -> String {
                 timeout: None,
                 ..Default::default()
             });
-            format!("PC 의 {name} 로그인이 풀렸어요. 설정 > AI 에서 다시 로그인해 주세요.")
+            engines::login_text(app, c.engine.as_ref())
         }
         Fail::Down if took.silent.is_some() => {
             format!("{label} 가 {}분 동안 아무 소식 없이 멈춰 있어서 끊었어요. '다시'를 누르면 이어서 해요.", took.silent.unwrap_or(0))

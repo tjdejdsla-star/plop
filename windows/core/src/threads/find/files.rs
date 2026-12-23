@@ -143,7 +143,13 @@ fn pointed(q: &str, all: &[PathBuf]) -> Option<(PathBuf, String)> {
             [] => conf::work_dir().canonicalize().ok(),
             _ => all.iter().find(|r| r.file_name().is_some_and(|n| dirs.contains(&n.to_string_lossy().as_ref()))).cloned(),
         }?;
-        let rest = after.trim_start_matches("폴더").trim_start_matches("안").trim_start_matches("쪽").trim_start_matches("에서").trim_start_matches("에").trim_start_matches("의");
+        let rest = after
+            .trim_start_matches("폴더")
+            .trim_start_matches("안")
+            .trim_start_matches("쪽")
+            .trim_start_matches("에서")
+            .trim_start_matches("에")
+            .trim_start_matches("의");
         let before = &low[..low.find(said)?];
         Some((dir, one_line(&format!("{before} {rest}"))))
     })

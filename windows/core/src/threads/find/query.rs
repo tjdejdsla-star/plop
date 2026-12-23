@@ -42,7 +42,8 @@ const STOP: &str = " 내 내가 나의 제 제가 그 저 이 좀 것 거 걸 �
  오늘 어제 그제 그저께 이번 지난 지난주 이번주 주 달 주에 달에 지난달 이번달 방금 아까 전 전에 한 했던 하던 시킨 맡긴 부탁한 저번 지난번 저번에 지난번에 예전 예전에 그때 결과 결과물 \
  장 개 다 모두 전부 중 중에 안 안에 에서 스크린샷 캡처 캡쳐 찾기 찾아 찾아줘 찾아서 보여 보여줘 보기 있어 있나 어디 ";
 const ENDS: [&str; 25] = [
-    "에서", "에게", "한테", "으로", "이랑", "하고", "했던", "하기", "하는", "한", "을", "를", "이", "가", "은", "는", "의", "에", "도", "로", "랑", "과", "와", "", "",
+    "에서", "에게", "한테", "으로", "이랑", "하고", "했던", "하기", "하는", "한", "을", "를", "이", "가", "은", "는", "의", "에", "도", "로", "랑", "과", "와",
+    "", "",
 ];
 
 fn stop(w: &str) -> bool {
@@ -68,7 +69,9 @@ fn when(t: &str) -> (Option<f64>, Option<f64>, String) {
         _ if has(&["이번주"]) => (Some(today - week * DAY), None, "이번 주".into()),
         _ if has(&["지난주", "저번주"]) => (Some(today - (week + 7.0) * DAY), Some(today - week * DAY), "지난주".into()),
         _ if has(&["이번달"]) => (Some(month), None, "이번 달".into()),
-        _ if has(&["지난달", "저번달"]) => (Some(midnight(month - 1.0) - (fmt("%-d", month - 1.0).parse::<f64>().unwrap_or(30.0) - 1.0) * DAY), Some(month), "지난달".into()),
+        _ if has(&["지난달", "저번달"]) => {
+            (Some(midnight(month - 1.0) - (fmt("%-d", month - 1.0).parse::<f64>().unwrap_or(30.0) - 1.0) * DAY), Some(month), "지난달".into())
+        }
         _ => match days {
             Some(n) => (Some(today - n * DAY), Some(today - (n - 1.0) * DAY), format!("{n}일 전")),
             None => (None, None, String::new()),
