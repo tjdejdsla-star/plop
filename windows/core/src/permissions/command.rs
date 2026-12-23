@@ -3,10 +3,10 @@ use super::kinds::{Found, Kind, Mode, READ_CMDS};
 use super::life;
 use super::place::{Ground, Spot};
 use super::script::{self, Inside};
-use super::shell::progs::{self, git_args, git_twisted, has, params, plain, sub};
+use super::shell::progs::{self, git_args, git_twisted, has, plain, sub};
 use super::shell::{scan, Prog, Scan, Shell, JOIN};
 use super::touch::{self, touches, Touch, Walk};
-use super::web::{carries, hosts, local, web_only, web_sends, HOST};
+use super::web::{app_sig, carries, hosts, local, opens_page, shares, web_only, web_sends, REMOTE};
 use super::words::*;
 use regex::Regex;
 use std::sync::LazyLock;
@@ -419,41 +419,6 @@ fn outward(d: &Desk, l: &Line) -> Option<Found> {
         return Some(Found::tagged(Kind::Web, hosts.iter().map(|h| format!("명령:웹 읽기 {h}")).collect()));
     }
     (sends && local && web_only(res)).then(|| Found::tagged(Kind::Command, vec![format!("명령:내 PC 안의 서버({})에 보내기", hosts.join(", "))]))
-}
-
-/// 다른 컴퓨터의 자리(사용자@컴퓨터:길). 한 글자는 드라이브(C:)라 사용자가 붙었을 때만 친다.
-pub static REMOTE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:[\w.-]+@(?P<a>[\w.-]+)|(?P<b>[\w.-]{2,})):").unwrap());
-
-pub fn remote_host(arg: &str) -> Option<String> {
-    let c = REMOTE.captures(arg)?;
-    c.name("a").or_else(|| c.name("b")).map(|m| m.as_str().to_string())
-}
-
-/// 앱을 여는 것은 여는 앱마다 따로 기억한다.
-/// 화면에 띄우는 프로그램에 웹 주소를 주었으면 그 자리.
-fn opens_page(p: &Prog) -> Option<String> {
-    has(progs::APPS, &p.name).then(|| p.args.iter().find_map(|a| HOST.captures(a)))?.map(|c| c[1].to_lowercase())
-}
-
-fn app_sig(p: &Prog) -> String {
-    if let Some(host) = opens_page(p) {
-        return format!("화면:열기 {host}");
-    }
-    if p.name == "start-process" {
-        let a = params(&p.args);
-        let what = a.get(&["filepath"]).or_else(|| a.pos.iter().find(|x| !x.is_empty() && !x.starts_with('/')).cloned()).unwrap_or_default();
-        return format!("화면:열기 {}", super::shell::base(&what));
-    }
-    format!("화면:{}", sub(p))
-}
-
-/// 인자에 적힌 다른 컴퓨터의 나눔 폴더(\\\\컴퓨터\\…).
-fn shares(res: &Scan) -> Vec<String> {
-    static SHARE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:.*filesystem::)?[\\/]{2}([\w.-]*\w[\w.@-]*)[\\/]").unwrap());
-    let mut all: Vec<String> =
-        res.progs.iter().flat_map(|p| &p.args).filter_map(|a| SHARE.captures(a)).map(|c| format!("읽기:\\\\{}", c[1].to_lowercase())).collect();
-    all.dedup();
-    all
 }
 
 /// 여기까지 왔으면 읽기, 파일 고치기, 프로그램 돌리기 가운데 하나다.

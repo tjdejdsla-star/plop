@@ -7,6 +7,7 @@ mod classify;
 mod command;
 mod judge;
 pub mod kinds;
+mod labels;
 pub mod levels;
 mod life;
 pub mod memory;

@@ -188,7 +188,7 @@ pub fn send_sigs(res: &Scan, hosts: &[String]) -> Option<Vec<String>> {
             }
             "gh" if !progs::reads(p) => return None,
             "scp" | "sftp" | "rsync" | "pscp" => {
-                let mut hs: Vec<String> = p.args.iter().filter_map(|a| super::command::remote_host(a)).collect();
+                let mut hs: Vec<String> = p.args.iter().filter_map(|a| super::web::remote_host(a)).collect();
                 hs.sort();
                 hs.dedup();
                 if hs.is_empty() {
