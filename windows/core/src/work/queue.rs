@@ -33,8 +33,6 @@ pub fn pause(app: &A, on: bool) {
 
 /// 켤 때 한 번: 남은 것을 추스르고 줄 돌리기 스레드를 띄운다.
 pub fn start(app: &A) {
-    // 나누던 글은 규칙으로 나눠 둔 그대로 줄에 세운다
-    app.store.x("UPDATE jobs SET status='queued', step=1 WHERE status='planning'", []);
     missions::pick_up(app);
     let app = app.clone();
     App::thread("일 줄", move || {

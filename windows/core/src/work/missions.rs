@@ -11,6 +11,11 @@ use crate::util::*;
 use crate::{conf, result};
 use serde_json::{json, Value};
 
+/// 검토에서 나온 지적을 반영하라는 이어 하기인가.
+pub fn is_fix(followup: &str) -> bool {
+    followup.starts_with("다른 AI(") && followup.contains(head(FIX_TEXT, 20).as_str())
+}
+
 const FIX_TEXT: &str = "가 네 결과를 검토하고 아래를 지적했다. 하나씩 확인해서 맞는 지적은 결과 파일에 반영하고, 틀린 지적은 반영하지 않는다. 끝맺는 형식(요약: / 파일:)은 그대로 지키고, 요약에는 최종 결과와 함께 무엇을 고쳤는지 한마디 적는다.\n\n[검토에서 나온 지적]\n";
 
 /// 나누어 맡길 미션 하나.
