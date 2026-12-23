@@ -60,7 +60,8 @@ mod tests {
         }));
         let text = String::from("병원 예약");
         assert!(std::panic::catch_unwind(|| text[..1].to_string()).is_err());
-        assert!(std::panic::catch_unwind(|| panic!()).is_err());
+        let nothing = text.find("없는 말");
+        assert!(std::panic::catch_unwind(|| nothing.unwrap()).is_err());
         std::panic::set_hook(before);
         let seen = SEEN.lock();
         assert!(seen.iter().all(|l| l.contains("logs.rs:") && !l.contains("병원")), "{seen:?}");
