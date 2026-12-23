@@ -12526,12 +12526,12 @@ function hp4Click(a,k){ const v=k&&k.dataset?k.dataset.v:'';
   if(a==='clion'){ const c=HP4.cli; if(!c) return true; const on=!c.installed; post('/cli',{on}).then(r=>{ HP4.cli=Object.assign({},c,r||{},{installed:r&&typeof r.installed==='boolean'?r.installed:on}); hp4Re(); wToast(on?'터미널에서 plop 을 쓸 수 있어요':'터미널 명령을 껐어요'); },()=>wToast('바꾸지 못했어요. 잠시 뒤 다시 해 주세요')); return true; }
   if(a==='aihand'){ shCopy(HP_AI,'복사했어요 · 그 AI 의 지시문 파일(CLAUDE.md · AGENTS.md)에 붙여 넣어 주세요'); return true; }
   return false; }
-setInterval(()=>{ try{ if(!S.on||document.hidden) return; hpNewVer(); lkLoad(); }catch(_){} },5000);
+setInterval(()=>{ try{ if(!S.on||document.hidden) return; hpNewVer(); lkLoad(); if(HP4.uBusy) updLoad(); }catch(_){} },5000);   // 받다가 막히면 까닭이 보이게
 /* 733 새 판: GET /update 에 latest 가 있고 받을 수 있을 때만 Mac 장 맨 위 한 줄 */
-function updLoad(){ if(!FEAT||!+FEAT.selfupdate) return; if(Date.now()-(HP4.uAt||0)<300000) return; HP4.uAt=Date.now(); fetch(API+'/update',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{ HP4.upd=d&&typeof d==='object'?d:null; hp4Re(); }).catch(()=>{}); }
+function updLoad(){ if(!FEAT||!+FEAT.selfupdate) return; if(Date.now()-(HP4.uAt||0)<(HP4.uBusy?3000:300000)) return; HP4.uAt=Date.now(); fetch(API+'/update',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{ HP4.upd=d&&typeof d==='object'?d:null; HP4.uBusy=!!(HP4.upd&&HP4.upd.busy); hp4Re(); }).catch(()=>{}); }
 function updOn(){ const u=HP4.upd; return !!(u&&u.latest&&u.can&&u.latest!==u.current); }
-function updRow(){ updLoad(); if(!updOn()) return ''; const u=HP4.upd; return s3r('plop 새 판 '+esc(u.latest),u.busy||HP4.uBusy?'<span class="s3q">받는 중이에요</span>':`<button type="button" class="s3b dk" data-s3="updgo">올리기</button>`,'하던 일이 끝난 뒤 다시 켜져요'); }
-function updApply(){ HP4.uBusy=true; hp4Re(); post('/update/apply',{},30000).then(()=>wToast('새 판을 받고 있어요 · 끝나면 다시 켜져요'),e=>{ HP4.uBusy=false; hp4Re(); wToast(e&&e.message&&/[가-힣]/.test(e.message)?e.message:'받지 못했어요. 잠시 뒤 다시 해 주세요'); }); }
+function updRow(){ updLoad(); if(!updOn()) return ''; const u=HP4.upd, busy=u.busy||HP4.uBusy, fail=!busy&&u.fail; return s3r('plop 새 판 '+esc(u.latest),busy?'<span class="s3q">받는 중이에요</span>':`<button type="button" class="s3b dk" data-s3="updgo">${fail?'다시 하기':'업데이트'}</button>`,fail?esc(fail):'하던 일이 끝난 뒤 다시 켜져요'); }
+function updApply(){ HP4.uBusy=true; HP4.uAt=Date.now(); hp4Re(); post('/update/apply',{},30000).then(()=>wToast('새 판을 받고 있어요 · 끝나면 다시 켜져요'),e=>{ HP4.uBusy=false; hp4Re(); wToast(e&&e.message&&/[가-힣]/.test(e.message)?e.message:'받지 못했어요. 잠시 뒤 다시 해 주세요'); }); }
 /* p29 넘김-웹 1차 751·2차 작성칸(앱-넘김 25절): / 를 치면 내 기능·자주 쓰는 부탁(GET /slash), @ 를 치면 프로젝트·줄·메모·파일(GET /mention).
    고른 @ 는 /capture refs 로 함께 보냄. 같은 말을 세 번 하면 capture 답의 suggest_snippet 으로 "저장해 둘까요" 한 줄 */
 var CMP={ta:null,tok:null,items:[],i:0,t:0,seq:0,refs:[]};

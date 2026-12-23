@@ -8634,6 +8634,7 @@
   "주소(url)는 http 로 시작해야 해요.": "The address (url) must start with http.",
   "그 프로젝트는 없어요.": "There is no such project.",
   "원본에서 바로 도는 plop 이라 새 판 받기는 꺼져 있어요": "This plop runs straight from its source, so updates are off",
+  "plop 새 판 {1}": "New plop version {1}",
   "plop 새 판이 있어요": "A new version of plop is available",
   "새 판을 확인하지 못했어요": "Could not check for a new version",
   "지금이 새 판이에요": "You have the latest version",
