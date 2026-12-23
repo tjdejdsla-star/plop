@@ -16,6 +16,8 @@ pub const PIECE: Piece = Piece { name: "choice", routes: routes::add, finished: 
 pub const KIND: &str = "고르기";
 /// 멈춘 일의 카드를 내리며 남기는 말
 pub const STOPPED: &str = "일을 멈춰서 내렸어요";
+const LEFT: &str = "답이 없어 추천대로 두었어요";
+const UNPICKED: &str = "고르지 않아 모두 그대로 두었어요";
 /// 이만큼 답이 없으면 내려간다(추천대로 둔 채).
 const TTL: f64 = 3.0 * 86400.0;
 const MAX_OPTIONS: usize = 4;
@@ -32,13 +34,15 @@ pub struct Question<'a> {
     pub why: &'a Value,
     /// 되돌릴 수 없어 답을 받은 뒤에만 할 단계가 있다
     pub hold: bool,
-    /// 어느 길로 왔는지: mcp(도구), line(결과 글의 한 줄)
+    /// 어느 길로 왔는지: mcp(도구), line(결과 글의 한 줄), race(여러 AI 로 견주기)
     pub via: &'static str,
+    /// 견주는 묶음. 추천이 없고, 고르면 일에 잇지 않고 그 안을 원본에 넣는다
+    pub race: Option<&'a str>,
 }
 
 impl<'a> Question<'a> {
     pub fn of(d: &'a Value, via: &'static str) -> Question<'a> {
-        Question { q: &d["q"], options: &d["options"], rec: &d["rec"], why: &d["why"], hold: truthy(&d["hold"]), via }
+        Question { q: &d["q"], options: &d["options"], rec: &d["rec"], why: &d["why"], hold: truthy(&d["hold"]), via, race: None }
     }
 }
 
@@ -69,7 +73,11 @@ fn clean(d: &Question<'_>) -> Result<Clean, String> {
             continue;
         }
         let does = plain(if truthy(&o["does"]) { &o["does"] } else { &o["description"] }, 120);
-        options.push(json!({"label": label, "does": does}));
+        let mut one = json!({"label": label, "does": does});
+        if d.race.is_some() {
+            one["job"] = o["job"].clone();
+        }
+        options.push(one);
     }
     if options.len() < 2 {
         return Err("보기(options)는 서로 다른 것으로 2개 이상이어야 해요.".into());
@@ -97,8 +105,11 @@ pub fn create(s: &Store, job: i64, d: &Question<'_>) -> Result<i64, String> {
         .map(|(i, o)| format!("{}. {}{}", i + 1, st(&o["label"]), if truthy(&o["does"]) { format!(" · {}", st(&o["does"])) } else { String::new() }))
         .collect();
     // 허용·거절 두 단추만 있는 화면에서도 뜻이 맞게 한다
-    let more = json!({"say": q, "options": options, "rec": rec, "hold": d.hold, "via": d.via,
+    let mut more = json!({"say": q, "options": options, "rec": rec, "hold": d.hold, "via": d.via,
         "yes_label": label(rec).chars().take(12).collect::<String>(), "no_label": "고르지 않기"});
+    if let Some(group) = d.race {
+        (more["rec"], more["race"]) = (Value::Null, json!(group));
+    }
     let id = s.add_ask(NewAsk {
         kind: KIND.into(),
         title: q.clone(),
@@ -111,7 +122,9 @@ pub fn create(s: &Store, job: i64, d: &Question<'_>) -> Result<i64, String> {
         more,
         ..NewAsk::default()
     });
-    s.note_quiet(job, &format!("고르기 '{q}' 를 내 차례로 냈어요(추천: {}).", label(rec)));
+    if d.race.is_none() {
+        s.note_quiet(job, &format!("고르기 '{q}' 를 내 차례로 냈어요(추천: {}).", label(rec)));
+    }
     Ok(id)
 }
 
@@ -206,7 +219,7 @@ fn cleared(s: &Store, id: i64) {
 /// 스레드의 내 차례 카드(need) 모양.
 pub fn need_of(a: &Row) -> Value {
     let m = a.json("more");
-    let rec = int(&m["rec"]);
+    let rec = m["rec"].as_i64();
     let acts: Vec<Value> = m["options"]
         .as_array()
         .into_iter()
@@ -217,8 +230,11 @@ pub fn need_of(a: &Row) -> Value {
             if truthy(&o["does"]) {
                 act["sub"] = o["does"].clone();
             }
-            if i as i64 == rec {
+            if Some(i as i64) == rec {
                 act["rec"] = json!(true);
+            }
+            if !o["job"].is_null() {
+                act["job"] = o["job"].clone(); // 고르기 앞에 그 결과를 열어 본다
             }
             act["call"] = json!({"path": format!("/ask/{}", a.i("id")), "body": {"pick": i}});
             act
@@ -249,7 +265,7 @@ pub fn lines(s: &Store, jobs: &[i64]) -> Vec<Value> {
         let (got, pick) = match label {
             Some(l) => (l.clone(), format!("{l} 선택")),
             None if a.s("status") == "answered" => (plain(&m["words"], 40), plain(&m["words"], 40)),
-            None => ("추천대로 둠".into(), String::new()),
+            None => (if m["race"].is_null() { "추천대로 둠" } else { "고르지 않음" }.into(), String::new()),
         };
         let q = plain(&m["say"], 28);
         let at = a.of("decided").unwrap_or_else(|| a.f("created"));

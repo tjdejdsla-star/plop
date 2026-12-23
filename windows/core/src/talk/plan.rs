@@ -107,6 +107,7 @@ fn seat(s: &Store, j: &Row, here: &Value) -> i64 {
     let new = at["thread"].is_null();
     let thread = threads::place(s, id, &at);
     let title = head(&one_line(st(&given["line_title"])), 40);
+    let new = new || here["new"] == "opened";
     if new && !title.is_empty() {
         s.x("UPDATE threads SET title=? WHERE id=?", (title, thread));
     }

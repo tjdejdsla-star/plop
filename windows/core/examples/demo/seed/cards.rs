@@ -170,7 +170,7 @@ fn chosen(w: &World) {
         {"label": w.t("칼국수 집", "Noodle house"), "does": w.t("한 사람 구천 원. 줄을 설 수 있어요", "9,000 won each, maybe a queue")},
     ]);
     let (q, why) = (json!(w.t("어느 집으로 할까요?", "Which one?")), json!(w.t("아이가 있어 방이 편해요", "A room is easier with a child")));
-    if let Ok(ask) = choice::create(w.s(), id, &Question { q: &q, options: &options, rec: &json!(0), why: &why, hold: true, via: "line" }) {
+    if let Ok(ask) = choice::create(w.s(), id, &Question { q: &q, options: &options, rec: &json!(0), why: &why, hold: true, via: "line", race: None }) {
         w.at(ago - 9.0);
         choice::answer(w.s(), ask, &Reply::Pick(0), "card");
         choice::state(w.s(), ask, true); // 하던 일이 답을 읽어 갔다

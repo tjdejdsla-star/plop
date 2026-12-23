@@ -10,7 +10,7 @@ use std::time::SystemTime;
 /// 원본이 그대로여도 이만큼 지나면 한 번 더 본다
 const AGAIN: f64 = 1800.0;
 /// 사람이 정하기로 한 것. 다른 길로 이미 들어갔는지만 본다
-const DECIDE: [&str; 6] = ["review", "start", "torn", "inner", "loose", "nobase"];
+const DECIDE: [&str; 8] = ["race", "alone", "review", "start", "torn", "inner", "loose", "nobase"];
 
 /// 원본의 모습(고친 때들)
 pub type Sign = Vec<Option<SystemTime>>;

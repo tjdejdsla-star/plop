@@ -46,7 +46,7 @@ struct MacRoot: View {
 struct WindowFrame<Content: View>: View {
     private let studio: Studio
     private let content: (Bool) -> Content
-    @State private var hasLights = false
+    @State private var hasLights = true
 
     init(studio: Studio, @ViewBuilder content: @escaping (_ hasLights: Bool) -> Content) {
         self.studio = studio

@@ -3,6 +3,7 @@ use super::rec::{self, State};
 use super::settle::gather;
 use super::{both, card, clash, landed, story, tidy, undo, Sites};
 use crate::prelude::*;
+use crate::talk::race;
 
 const RECENT: usize = 30;
 
@@ -26,6 +27,9 @@ pub fn routes(r: &mut Router) {
     r.post("/site/{n}/more", both::more);
     r.post("/site/{n}/merge", |app, rq| {
         let id = still(app, rq)?;
+        if let Some(out) = race::put(app, id) {
+            return Ok(out?.into());
+        }
         let out = merge(app, id);
         let (say, back) = (st(&out["say"]).to_string(), if out["ok"] == true { "undo" } else { "" });
         Ok(said(app, id, out, &say, back))
@@ -103,15 +107,9 @@ fn flip(app: &A, rq: &Rq, again: bool) -> Res {
     Ok(said(app, id, v, &say, if ok { back } else { "" }))
 }
 
-/// 자리에 둔 것을 버린다. 고친 것은 가지에 남아 있어 {undo: true} 로 되살린다.
-fn drop(app: &A, rq: &Rq) -> Res {
-    let id = still(app, rq)?;
-    let d = rq.json()?;
-    if d["undo"] == true {
-        return restore(app, id);
-    }
-    let branch = d["branch"] == true;
-    let (n, stuck, status) = app.of::<Sites>().on_job(id, || {
+/// 자리에 둔 것을 버린다 → (버린 수, 못 버린 까닭, 기록).
+pub fn put_away(app: &A, id: i64, branch: bool) -> (usize, Option<String>, Value) {
+    app.of::<Sites>().on_job(id, || {
         let mut rec = rec::load(id);
         let (mut n, mut stuck) = (0, None);
         for s in &mut rec.sites {
@@ -127,7 +125,18 @@ fn drop(app: &A, rq: &Rq) -> Res {
         }
         rec::save(app, &rec);
         (n, stuck, rec.status())
-    });
+    })
+}
+
+/// 자리에 둔 것을 버린다. 고친 것은 가지에 남아 있어 {undo: true} 로 되살린다.
+fn drop(app: &A, rq: &Rq) -> Res {
+    let id = still(app, rq)?;
+    let d = rq.json()?;
+    if d["undo"] == true {
+        return restore(app, id);
+    }
+    let branch = d["branch"] == true;
+    let (n, stuck, status) = put_away(app, id, branch);
     card::withdraw(app, id);
     let words = stuck.unwrap_or_else(|| if n > 0 { "자리에 둔 것을 합치지 않고 버렸어요." } else { "버릴 자리가 없어요." }.into());
     app.store.note_quiet(id, &words);

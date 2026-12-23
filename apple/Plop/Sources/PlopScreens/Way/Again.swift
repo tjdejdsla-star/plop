@@ -29,6 +29,7 @@ public struct Again<Content: View>: View {
 private extension Plop {
     /// 거르고 묶고 접어 둔 것, 찾던 말. 화면이 아니라 가게가 들고 있어 화면을 새로 열어도 남는다.
     func forgetLook() {
+        pens.forget()
         let board = threads.board
         board.showAll()
         board.group = .none

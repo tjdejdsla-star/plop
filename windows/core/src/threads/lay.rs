@@ -103,10 +103,9 @@ impl<'a> Lay<'a> {
         }
     }
 
-    /// 이 일을 맡긴 말이 바로 위에 이미 있나.
+    /// 이 일을 맡긴 말이 이미 있나. 한 말로 여러 AI 에게 맡겼으면 앞 일의 결과가 그 사이에 낀다.
     fn told(&self, it: &Value) -> bool {
-        let mine = self.out.iter().rev().find(|x| is_me(x) || is(x, &["result", "step", "answer"]));
-        mine.is_some_and(|m| m["text"] == it["ask"] && (num(&it["at"]) - num(&m["at"])).abs() < 5.0)
+        self.out.iter().any(|m| is_me(m) && m["text"] == it["ask"] && (num(&it["at"]) - num(&m["at"])).abs() < 5.0)
     }
 
     fn talk(&mut self, it: Value) {
@@ -165,7 +164,9 @@ impl<'a> Lay<'a> {
         self.handed(&it);
         let Some(j) = self.desk.page.job(int(&it["job"])) else { return };
         if it["s"] == "d" {
-            if it["failed"] == true && j.s("status") == "failed" {
+            if it["stopped"] == true {
+                self.out.push(it); // 결과 없이 멈춘 일: '다시 하기'가 붙은 한 줄
+            } else if it["failed"] == true && j.s("status") == "failed" {
                 // 까닭과 '다시 하기'를 내 차례 카드가 말하는 동안에는 그것 하나만
                 if self.desk.need != format!("job:{}", j.i("id")) {
                     self.out.push(self.desk.failed(j, &it));

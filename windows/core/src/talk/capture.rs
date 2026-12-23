@@ -55,12 +55,15 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
     }
     let said = text.clone();
     let mut here = here(&app.store, d, &mut text, perm);
+    let placed = !here["thread"].is_null();
     let refs = Some(threads::menu::refs_text(&app.store, &d["refs"])).filter(|r| !r.is_empty());
     let shape = Some(agents::shape::clean(&d["schema"])?).filter(Value::is_object);
     put(
         &mut here,
         [
             ("capped", json!(job.then_some(true))),
+            ("new", json!((d["new"] == true && !placed).then_some(true))),
+            ("race", json!(d["race"].as_array())),
             ("folder", folder),
             ("site", json!(site)),
             ("effort", json!(d["effort"].as_str())),
@@ -96,6 +99,9 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
 fn narrow(d: &mut Value) -> Result<(), Bad> {
     if !d["folder"].is_null() {
         return bad(403, "폴더는 plop 화면에서 직접 선택해 주세요.");
+    }
+    if d["race"].is_array() {
+        return bad(403, "여러 AI 로 견주기는 plop 화면에서 골라 주세요.");
     }
     for k in ["perm", "about", "site"] {
         d[k] = Value::Null;

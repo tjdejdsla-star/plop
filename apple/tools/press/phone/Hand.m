@@ -111,10 +111,14 @@ static double real(double x) { return isfinite(x) ? x : 0; }
     if ([name isEqual:@"look"]) return [self look];
     if ([name isEqual:@"settle"]) return [self settleLeast:[order[@"least"] doubleValue] / 1000 most:[order[@"most"] doubleValue] / 1000];
     if ([name isEqual:@"tap"]) return [self press:spot for:0.05 to:nil over:0];
+    if ([name isEqual:@"double"]) return [self pressTwice:spot];
     if ([name isEqual:@"right"]) return [self press:spot for:0.9 to:nil over:0];
     if ([name isEqual:@"drag"]) return [self press:spot for:0.05 to:@(to) over:0.35];
+    // 끌어 옮기기는 들릴 때까지 누르고 있다가 움직이고, 놓을 자리에서 잠깐 머문다
+    if ([name isEqual:@"carry"]) return [self press:spot for:0.8 to:@(to) over:0.8];
     if ([name isEqual:@"type"]) return [self type:order[@"text"]];
     if ([name isEqual:@"key"]) return [self type:@"\n"];
+    if ([name isEqual:@"refuse"]) return [self refuse];
     if ([name isEqual:@"picture"]) return @{@"ok": @([XCUIScreen.mainScreen.screenshot.PNGRepresentation writeToFile:order[@"file"] atomically:YES])};
     return @{@"error": [@"모르는 말 " stringByAppendingString:name]};
 }
@@ -124,6 +128,15 @@ static double real(double x) { return isfinite(x) ? x : 0; }
     self.app.launchEnvironment = order[@"env"];
     [self.app launch];
     return @{@"ok": @(self.app.state == XCUIApplicationStateRunningForeground)};
+}
+
+/// 앱 위에 뜬 시스템의 물음(허용 창)을 거절하고 무엇이었는지 돌려준다. 그대로 두면 그 뒤의 누르기가 모두 막힌다.
+- (NSDictionary *)refuse {
+    XCUIElement *ask = [[XCUIApplication alloc] initWithBundleIdentifier:@"com.apple.springboard"].alerts.firstMatch;
+    if (!ask.exists) return @{};
+    NSString *words = ask.label;
+    [ask.buttons.firstMatch tap];
+    return @{@"ask": words};
 }
 
 // MARK: 누르기
@@ -137,10 +150,22 @@ static double real(double x) { return isfinite(x) ? x : 0; }
             double part = step / 15.0;
             [path moveToPoint:CGPointMake(spot.x + (far.x - spot.x) * part, spot.y + (far.y - spot.y) * part) atOffset:hold + time * part];
         }
-        at = hold + time + 0.05;
+        at = hold + time + (hold > 0.5 ? 0.5 : 0.05);
     }
     [path liftUpAtOffset:at];
     return [self send:path named:@"press"];
+}
+
+- (NSDictionary *)pressTwice:(CGPoint)spot {
+    // 따로 보내면 사이가 벌어져 두 번 누른 것이 되지 않는다. 한 번에 보낸다
+    XCSynthesizedEventRecord *event = [[NSClassFromString(@"XCSynthesizedEventRecord") alloc] initWithName:@"twice" interfaceOrientation:UIInterfaceOrientationPortrait];
+    for (int turn = 0; turn < 2; turn++) {
+        XCPointerEventPath *path = [[NSClassFromString(@"XCPointerEventPath") alloc] initForTouchAtPoint:spot offset:turn * 0.16];
+        [path liftUpAtOffset:turn * 0.16 + 0.05];
+        [event addPointerEventPath:path];
+    }
+    NSError *why;
+    return [event synthesizeWithError:&why] ? @{@"ok": @YES} : @{@"error": why.localizedDescription ?: @"누르지 못함"};
 }
 
 - (NSDictionary *)type:(NSString *)text {

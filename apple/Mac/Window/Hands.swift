@@ -9,7 +9,7 @@ struct Hands {
     private let plop: Plop?
     private let apart: (Int) -> Void
 
-    init(_ studio: Studio, _ plop: Plop? = nil, apart: @escaping (Int) -> Void = { _ in }) {
+    init(_ studio: Studio, _ plop: Plop?, apart: @escaping (Int) -> Void = { _ in }) {
         self.studio = studio
         self.plop = plop
         self.apart = apart
@@ -125,7 +125,13 @@ struct Hands {
     func aside() {
         guard let id = studio.thread else { return studio.aside.close(nil) }
         let aside = studio.aside
-        if aside.isShown(id, isWide: studio.width >= Fit.wide) { aside.close(id) } else { aside.pick(aside.latest?.thread == id ? .preview : .files, id) }
+        if aside.isShown(id, isWide: studio.width >= Fit.wide) {
+            aside.close(id)
+        } else {
+            // 아직 결과가 없는 스레드에서 볼 것은 파일이다
+            let isEmpty = aside.latest?.thread != id && plop?.threads.open(id).isLoading == false
+            aside.pick(isEmpty ? .files : .preview, id)
+        }
         studio.keep()
     }
 

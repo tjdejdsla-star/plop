@@ -28,29 +28,19 @@ struct MemoThought: View {
         if let gist = memo.gist ?? memo.summary { Text(gist).type(.body).foregroundStyle(Tone.strong).textSelection(.enabled) }
         if let summary = memo.summary, summary != memo.gist, summary != memo.said, memo.gist != nil { FoldText(summary, lines: 3) }
         VStack(alignment: .leading, spacing: 6) {
-            fact(say("쓸 곳"), memo.place)
-            fact(say("해 본다면"), memo.step)
-            fact(say("드는 품"), memo.cost)
-            fact(say("걸리는 것"), memo.block)
+            FactLine(say("쓸 곳"), memo.place)
+            FactLine(say("해 본다면"), memo.step)
+            FactLine(say("드는 품"), memo.cost)
+            FactLine(say("걸리는 것"), memo.block)
         }
         if let reason = memo.reason { Hint(reason, .info) }
-    }
-
-    @ViewBuilder private func fact(_ name: String, _ text: String?) -> some View {
-        if let text {
-            HStack(alignment: .firstTextBaseline, spacing: Space.medium) {
-                Text(name).type(.sub).foregroundStyle(Tone.faint).frame(width: pick(64, 72), alignment: .leading)
-                Text(text).type(.sub).foregroundStyle(Tone.text).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .accessibilityElement(children: .combine)
-        }
     }
 
     /// 지금 어떻게 되어 있는지 한 줄.
     private var line: String? {
         if let reminder = memo.reminder {
             // 메모에 적힌 날은 처음 건 날이다. 때를 고쳤을 수 있어 걸린 알림을 본다
-            let when = reminder.booking.flatMap { id in plop.auto.bookings.first { $0.id == id }?.when }
+            let when = reminder.booking.flatMap { id in plop.auto.bookings.first { $0.id == id } }.map { $0.next ?? $0.when }
             return when.map { say("\($0)에 알려 드릴게요") } ?? say("알려 드리기로 했어요")
         }
         guard memo.state == .applied else { return nil }
@@ -101,10 +91,11 @@ struct MemoTalk: View {
             } else if memo.isAnswering {
                 ThinkingDots()
             }
-            HStack(spacing: Space.small) {
+            HStack(spacing: Space.medium) {
                 Field($text, memo.question == nil ? say("더 알려 줄 말이나 물어볼 말") : say("답하기"), done: send)
-                GlassButton(say("덧붙이기"), size: .small, action: send).disabled(said.isEmpty)
+                if !said.isEmpty { GlassButton(say("덧붙이기"), action: send).transition(.opacity) }
             }
+            .animation(Move.small, value: said.isEmpty)
         }
     }
 

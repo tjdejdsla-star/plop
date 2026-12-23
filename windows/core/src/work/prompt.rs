@@ -63,6 +63,7 @@ pub fn build(app: &A, j: &Row, s: &Setup<'_>) -> Texts {
         prompt += &gitpr::links::note(app, j, s.resume);
         prompt += &threads::edit::job_note(&app.store, j.i("id"));
         prompt += &threads::ahead::job_note(&app.store, j);
+        prompt += crate::talk::race::job_note(&app.store, j.i("id"));
         prompt += &project::note::job_note(app, j);
         prompt += &drafts::guide(&app.store, j, followup::renames(j));
         prompt += &agents::shape::note(&app.store, j);

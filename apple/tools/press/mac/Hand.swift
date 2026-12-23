@@ -105,7 +105,7 @@ import AppKit
             pulse.reset()
             await tap(spot, in: window, times: max(1, Int(number("n"))))
         case "right": menu = nil; pulse.reset(); await rightTap(spot, in: window)
-        case "pick": return pick(Int(number("k")))
+        case "pick": return pick(order["k"] as? [Int] ?? [])
         case "push":
             pulse.reset()
             let at = Int(number("i"))
@@ -268,12 +268,19 @@ private extension Hand {
         owner?.menuDidClose?(menu)
     }
 
-    func pick(_ index: Int) -> [String: Any] {
-        guard let menu, menu.items.indices.contains(index) else { return ["ok": false] }
+    /// way 는 몇 번째 줄인가. 하위 메뉴면 그 안의 차례가 이어진다.
+    func pick(_ way: [Int]) -> [String: Any] {
+        guard let last = way.last, let whole = menu else { return ["ok": false] }
+        var menu = whole
+        for index in way.dropLast() {
+            guard menu.items.indices.contains(index), let inner = menu.items[index].submenu else { return ["ok": false] }
+            menu = inner
+        }
+        guard menu.items.indices.contains(last) else { return ["ok": false] }
         pulse.reset()
         // 메뉴는 닫힌 다음에 고른 일을 한다. 닫혔다고 알리지 않으면 그다음 누름이 먹히지 않는다
         shut()
-        menu.performActionForItem(at: index)
+        menu.performActionForItem(at: last)
         return ["ok": true]
     }
 }

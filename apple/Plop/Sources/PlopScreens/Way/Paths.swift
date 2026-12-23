@@ -1,0 +1,93 @@
+import Foundation
+
+/// 아이폰의 아래 탭과, 탭마다 밀어 넣은 화면들. 껐다 켜도 보던 자리에서 다시 연다.
+@Observable public final class Paths {
+    public enum Tab: String, CaseIterable, Identifiable, Sendable {
+        case home, memos, bench, projects
+        public var id: Self { self }
+    }
+
+    public var tab: Tab { didSet { if tab != oldValue { keep() } } }
+    private var stacks: [Tab: [Place]] = [:] { didSet { if stacks != oldValue { keep() } } }
+    @ObservationIgnored private let kept: UserDefaults?
+    @ObservationIgnored private let name: String
+
+    /// `kept` 에 보던 자리를 남긴다. 컴퓨터마다 스레드의 번호가 달라 컴퓨터의 이름표(`of`)로 따로 남긴다.
+    public init(_ place: Place? = nil, keeping kept: UserDefaults? = nil, of computer: String = "") {
+        self.kept = kept
+        name = "seen.\(computer)"
+        let old = kept?.dictionary(forKey: name) as? [String: [String]] ?? [:]
+        tab = old["tab"]?.first.flatMap(Tab.init) ?? .home
+        for tab in Tab.allCases {
+            let places = (old[tab.rawValue] ?? []).compactMap { URL(string: $0).flatMap { Place($0) } }
+            if !places.isEmpty { stacks[tab] = places }
+        }
+        if let place { go(place) }
+    }
+
+    public subscript(tab: Tab) -> [Place] {
+        get { stacks[tab] ?? [] }
+        set { stacks[tab] = newValue }
+    }
+
+    public func go(_ place: Place) {
+        if let root = Self.root(place) {
+            tab = root
+            stacks[root] = []
+            return
+        }
+        var stack = self[tab]
+        if case .newThread = stack.last, place.thread != nil {
+            // 첫 말이 스레드가 됐다. 돌아가면 빈 새 스레드가 아니라 떠나온 목록이다
+            stack.removeLast()
+        }
+        if let seen = stack.lastIndex(where: { $0.isSame(as: place) }) {
+            stack.removeSubrange((seen + 1)...)
+            // 그 화면이 이미 있으면 되돌아간다. 다른 말까지 내려가야 할 때만 새로 연다
+            if place != stack[seen], place.points { stack[seen] = place }
+        } else {
+            stack.append(place)
+        }
+        stacks[tab] = stack
+    }
+
+    public func back() { _ = stacks[tab]?.popLast() }
+
+    private func keep() {
+        guard let kept else { return }
+        var now = ["tab": [tab.rawValue]]
+        for (tab, places) in stacks {
+            // 주소가 없는 자리(결과 파일)부터는 남기지 않는다
+            now[tab.rawValue] = places.prefix { $0.url != nil }.compactMap { $0.url?.absoluteString }
+        }
+        kept.set(now, forKey: name)
+    }
+
+    private static func root(_ place: Place) -> Tab? {
+        switch place {
+        case .home: .home
+        case .memos: .memos
+        case .bench: .bench
+        case .projects: .projects
+        default: nil
+        }
+    }
+}
+
+private nonisolated extension Place {
+    /// 어느 줄까지 내려가 있는지만 다르면 같은 화면이다.
+    func isSame(as other: Place) -> Bool {
+        switch (self, other) {
+        case (.thread(let a, _), .thread(let b, _)): a == b
+        case (.settings(let a, _), .settings(let b, _)): a == b
+        default: self == other
+        }
+    }
+
+    var points: Bool {
+        switch self {
+        case .thread(_, let at), .settings(_, let at): at != nil
+        default: false
+        }
+    }
+}
