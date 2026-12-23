@@ -92,8 +92,7 @@ def press(place, bodies, doors, out, given, with_frame, old=()):
     if not old:
         for photo_file in folder.glob("*.jpg"):
             photo_file.unlink()
-    board = Board([s for s in given.skip.split(",") if s], [r for r in old if not r["bad"]] if given.more else ())
-    is_asked = lambda t: not given.only or any(o in t.title for o in given.only.split(","))
+    board = Board([s for s in given.skip.split(",") if s], [r for r in old if not r["bad"]] if given.more else (), [o for o in given.only.split(",") if o])
     first = Worker(bodies[0], doors[0], place, board)
     start = first.fresh()
     # 켤 때마다 다른 모습이면 견줄 수가 없다
@@ -101,11 +100,11 @@ def press(place, bodies, doors, out, given, with_frame, old=()):
     (folder / "00.json").write_text(json.dumps(start["nodes"], ensure_ascii=False))
     keep = (lambda node: True) if with_frame else (lambda node: not in_frame(node, bodies[0].kind, start))
     found = first.survey(start, keep)
-    found = [t for t in found if is_asked(t)]
+    found = [t for t in found if board.wants(t)]
     chosen, skipped = (found, []) if given.all else sample(found)
     skipped += [f"{t.kind} `{t.title}`: 꺼져 있어 누르지 않음" for t in chosen if not t.enabled]
     board.add([t for t in chosen if t.enabled])
-    board.add([t for t in first.probes(first.back(), keep) if is_asked(t)])
+    board.add(first.probes(first.back(), keep))
     workers = [first] + [Worker(bodies[i], doors[i], place, board, start) for i in range(1, len(bodies))]
     numbers = iter(range(1 + max((int(p.stem) for p in folder.glob("*.jpg") if p.stem.isdigit()), default=0), 10000))
     lock, broken = threading.Lock(), []
