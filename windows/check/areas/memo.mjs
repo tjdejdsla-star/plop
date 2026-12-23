@@ -1,5 +1,5 @@
 // 메모: 적기, plop 의 생각, 덧붙이기, 고치기, 알림, 맡기기, 보관과 지우기, 되돌리기.
-import { does } from '../hand.mjs';
+import { does, WIN } from '../hand.mjs';
 
 export const title = '메모';
 
@@ -15,6 +15,9 @@ export async function toMemos(t) {
   if (await t.count('#layer .sheet')) await t.keys('Escape');   // 앞 점검이 열어 두고 멈춘 메뉴
   await t.press('#rail ' + does('memo'));
 }
+
+/// 바깥 사이트가 없는 자리에서 example.com 들을 대신한다. 윈도우에서는 쓰던 브라우저가 진짜를 연다.
+export const standIn = t => WIN || t.plop.context.route(/^https:\/\/example\./, r => r.fulfill({ contentType: 'text/html', body: '<title>Example Domain</title>' }));
 
 /// 메모 화면에서 적고, plop 이 생각을 적을 때까지 기다린다.
 export async function jot(t, words) {

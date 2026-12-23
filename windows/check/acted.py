@@ -6,6 +6,7 @@
   plan  일로 나눌 때 더할 칸(title, need …). 목록이면 일이 여러 개
   talk  대화에 할 답
   json  짧은 물음에 할 답. 물음에 맞는 것이 없으면 함께 온 안내(메모의 글은 여기에 있다)에서 찾는다
+  wait  talk 와 json 을 이 초만큼 뒤에 답한다
   do    맡은 일을 하는 차례. 걸음의 이름은 STEPS 에 있다
 받은 말은 대본 옆의 .told 에 한 줄씩 남아, 무엇을 받았는지 볼 수 있다."""
 import base64
@@ -191,10 +192,14 @@ def main():
     if short:
         plan = "일 단위로 나누는" in prompt
         said = prompt.split("<<<")[-1].split(">>>")[0].strip() if plan else prompt
-        end("```json\n" + json.dumps(planned(said) if plan else (act_for(prompt, "json") or act_for(told(), "json")).get("json", {}), ensure_ascii=False) + "\n```")
+        act = {} if plan else act_for(prompt, "json") or act_for(told(), "json")
+        time.sleep(act.get("wait", 0))
+        end("```json\n" + json.dumps(planned(said) if plan else act.get("json", {}), ensure_ascii=False) + "\n```")
     tell(type="system", subtype="init", session_id="acted")
     if chat:
-        answer = act_for(prompt.split("[받은 말]")[-1], "talk").get("talk", "[일로 넘김]")
+        act = act_for(prompt.split("[받은 말]")[-1], "talk")
+        answer = act.get("talk", "[일로 넘김]")
+        time.sleep(act.get("wait", 0))
         tell(type="stream_event", event={"type": "content_block_delta", "delta": {"type": "text_delta", "text": answer}})
         end(answer)
     Work(prompt).run(act_for(main_words(prompt), "do")["do"])

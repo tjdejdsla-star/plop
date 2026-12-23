@@ -78,7 +78,7 @@ function memoryDoc(){
  return `<div class="doc">${docHead('나를 기억하기')}
   ${list.length>1?`<div class="tabsrow">${list.map(v=>btn('au-sheet',name(v),esc(name(v)),'tab '+(AU.open===v.id?'chosen':''),{k:v.id},`aria-pressed="${AU.open===v.id}"`)).join('')}</div>`:''}
   ${s?.error?empty('불러오지 못했어요','',textBtn('au-sheet','다시 불러오기','',{k:AU.open})):!s?loadable():
-   `<div class="card write"><textarea id="auto-sheet" data-id="${esc(AU.open+(s.ver||0))}" rows="8" spellcheck="false" aria-label="기억" placeholder="${esc(s.hint||'부르는 이름, 좋아하는 말투처럼 늘 알아 두면 좋은 것')}">${esc(s.text)}</textarea>
+   `<div class="card write"><textarea id="auto-sheet" data-id="${esc(AU.open+s.turn)}" rows="8" spellcheck="false" aria-label="기억" placeholder="${esc(s.hint||'부르는 이름, 좋아하는 말투처럼 늘 알아 두면 좋은 것')}">${esc(s.text)}</textarea>
     <div class="acts"><span class="muted grow">${esc(note)}</span>${s.clash?textBtn('au-sheet','다시 불러오기','soft',{k:AU.open}):btn('au-sheet-save','저장','저장','text primary',{},'disabled')}</div></div>`}</div>`
 }
 async function loadSheets(){
@@ -86,15 +86,17 @@ async function loadSheets(){
  if(!AU.sheets.some(v=>v.id===AU.open))AU.open=AU.sheets[0].id;
  loadSheet(AU.open)
 }
+/* 새로 받은 글은 적던 칸을 덮는다. 뺀 줄만 있었으면 판이 그대로라, 판으로는 새로 받은 줄 모른다 */
+const page=s=>({...s,turn:AU.turn=(AU.turn||0)+1});
 async function loadSheet(id){
  AU.open=id;AU.sheet=null;renderTool();
- try{const r=await jget('/memory/'+encodeURIComponent(id));if(AU.open===id)AU.sheet={text:String(r.text||''),ver:r.ver,hint:r.hint}}catch{if(AU.open===id)AU.sheet={error:true}}
+ try{const r=await jget('/memory/'+encodeURIComponent(id));if(AU.open===id)AU.sheet=page({text:String(r.text||''),ver:r.ver,hint:r.hint})}catch{if(AU.open===id)AU.sheet={error:true}}
  renderTool()
 }
 async function saveSheet(){
  const s=AU.sheet,box=q('#auto-sheet');if(!s||!box||s.saving)return;
  const text=box.value;s.saving=true;q('[data-do=au-sheet-save]').disabled=true;
- try{const r=await post('/memory/'+encodeURIComponent(AU.open),{text,ver:s.ver});if(AU.sheet!==s)return;AU.sheet={text:r.text??text,ver:r.ver,hint:s.hint,skip:asList(r.skipped).length};message('저장했어요')}
+ try{const r=await post('/memory/'+encodeURIComponent(AU.open),{text,ver:s.ver});if(AU.sheet!==s)return;AU.sheet=page({text:r.text??text,ver:r.ver,hint:s.hint,skip:asList(r.skipped).length});message('저장했어요')}
  catch(e){s.saving=false;if(e.status===409)s.clash=true;else{message(failure(e,'저장하지 못했어요'));sheetDirty()}}
  renderTool()
 }
