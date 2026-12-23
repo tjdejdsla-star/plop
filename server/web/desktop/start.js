@@ -131,7 +131,8 @@ function activate(){
  liveFeedTimer=setInterval(()=>{
   if(doc.hidden)return;
   if(!X.on||X.offline||X.aux==='page')return schedule(500);
-  noteAnswers();
+  noteAnswers();greet();
+  if(X.tool==='auto')autoLoad();
   const writing=!X.project&&!X.thread&&asList(D.talk).some(t=>t.done===false&&!t.failed)||roomEvents().some(t=>t.wait)||timeline().some(t=>t.kind==='talk'&&t.done===false);
   if(!X.syncing&&(writing||Date.now()-(X.lastPoll||0)>14000)){X.lastPoll=Date.now();refresh()}
   renderTool();wakeTool()
