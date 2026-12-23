@@ -67,7 +67,8 @@ extension Plop {
 
     // MARK: 규칙과 도구
 
-    public func set(rule: API.RuleChange, for project: String) {
+    @discardableResult
+    public func set(rule: API.RuleChange, for project: String) -> Task<Bool, Never> {
         act(
             API.set(rule: rule, for: project),
             projects.rules(project).cover { rules in

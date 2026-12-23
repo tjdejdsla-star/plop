@@ -16,7 +16,14 @@ import PlopData
         public var isEmpty: Bool { threads.isEmpty && projects.isEmpty && memos.isEmpty && bookings.isEmpty }
     }
 
-    public var text = "" { didSet { if text != oldValue { look() } } }
+    public var text = "" {
+        didSet {
+            guard text != oldValue else { return }
+            // 말을 지우면 고르는 줄도 사라진다. 고른 채로 두면 다음에 찾을 때 까닭 없이 덜 나온다
+            if text.isEmpty { place = nil }
+            look()
+        }
+    }
     /// 한 군데에서만 찾을 때.
     public var place: Found.Kind? { didSet { if place != oldValue { look() } } }
     public private(set) var near = Near()
