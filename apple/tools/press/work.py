@@ -101,6 +101,11 @@ class Worker:
     def __init__(self, body, door, place, board, start=None):
         self.body, self.door, self.place, self.board = body, door, place, board
         self.start, self.since, self.opened = start, 0, 0
+        self.trace = open(body.folder / f"trace-{body.who}.log", "a", buffering=1)
+
+    def note(self, words):
+        """무엇을 하고 있는지. 도구가 느리거나 엉뚱할 때 여기부터 본다(build/press/run/trace-*.log)."""
+        self.trace.write(f"{time.strftime('%H:%M:%S')} {words}\n")
 
     # MARK: 처음 모습
 
@@ -136,8 +141,9 @@ class Worker:
             look = self.calm(700, 3000)
             if self.is_start(look):
                 return look
-        except (Died, Stuck):
-            pass
+            self.note(f"처음과 다름 {alike(self.start, look):.2f}: {Change(self.start, look).say()}")
+        except (Died, Stuck) as why:
+            self.note(f"되돌리다 {type(why).__name__}")
         return self.fresh()
 
     def is_start(self, look):
@@ -288,6 +294,7 @@ class Worker:
     def once(self, target, part=0.5, push=False):
         """처음 모습에서 한 번."""
         out = Once(part)
+        self.note(f"{target.kind} {target.title} {part}{' 화면 읽기로' if push else ''}")
         look = self.back()
         mark = self.door.mark()
         try:
