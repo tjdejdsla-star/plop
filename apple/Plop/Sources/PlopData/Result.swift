@@ -301,3 +301,21 @@ public struct Outcome: Readable, Identifiable {
         return Size(files: files, added: json["add"].int ?? 0, removed: json["del"].int ?? 0, warning: json["warn"].line)
     }
 }
+
+/// 요즘 결과보다 앞의 것 한 묶음. 새것부터 온다.
+public struct OlderOutcomes: Readable {
+    public var list: [Outcome]
+    /// 앞에 더 있다.
+    public var hasMore: Bool
+
+    public init?(_ json: JSON) {
+        guard case .array = json["done"] else { return nil }
+        list = json["done"].all()
+        hasMore = json["more"].bool ?? false
+    }
+}
+
+extension API {
+    /// 이 결과보다 앞의 결과 서른 개.
+    public static func outcomes(before id: Int) -> Query<OlderOutcomes> { Query(get("/done", ["before": "\(id)"])) }
+}
