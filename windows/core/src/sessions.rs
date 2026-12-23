@@ -114,8 +114,7 @@ mod tests {
 
     #[test]
     fn only_sessions_that_are_still_running_are_listed() {
-        let dir = std::env::temp_dir().join(format!("plop-sessions-{}", token(6)));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::temp::folder("sessions");
         let write = |name: &str, v: Value| std::fs::write(dir.join(name), v.to_string()).unwrap();
         let (me, at) = (std::process::id(), now());
         write(
@@ -127,7 +126,6 @@ mod tests {
         write("4.key", json!({"pid": me}));
         std::fs::write(dir.join("5.json"), "{").unwrap();
         let got = items(&dir, at);
-        std::fs::remove_dir_all(&dir).unwrap();
         let seen: Vec<_> = got.iter().map(|x| (st(&x["name"]), st(&x["where"]), st(&x["state"]), st(&x["app"]))).collect();
         assert_eq!(seen, [("묻는 세션", "shop", "wait", "터미널"), ("blog", "blog", "busy", "Claude Code")]);
         assert_eq!((st(&got[1]["id"]), int(&got[1]["moved"]) / 10), ("abcdefgh", 12));

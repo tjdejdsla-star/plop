@@ -54,7 +54,7 @@ mod unix {
 
     #[test]
     fn a_frozen_program_stands_still_until_let_go() {
-        let file = std::env::temp_dir().join(format!("plop-freeze-{}", std::process::id()));
+        let file = crate::temp::folder("freeze").join("grows.txt");
         let script = format!("while :; do echo x >> '{}'; sleep 0.02; done", file.display());
         let p = spawn(Command::new("sh").args(["-c", &script])).unwrap();
         let size = || std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0);
@@ -69,7 +69,6 @@ mod unix {
         assert!(!grows(300));
         assert!(p.killer().freeze(false) && grows(500));
         p.killer().kill();
-        let _ = std::fs::remove_file(&file);
     }
 
     #[test]
@@ -99,7 +98,7 @@ mod windows {
 
     /// 켜 놓고 끝난 프로그램의 자식. 이름을 달리해 다른 시험의 것과 섞이지 않게 한다.
     fn left_behind(open: fn(&mut Command) -> io::Result<Proc>, name: &str, kill: bool) -> bool {
-        let copy = std::env::temp_dir().join(format!("plop-{name}.exe"));
+        let copy = crate::temp::folder("left").join(format!("plop-{name}.exe"));
         std::fs::copy(find("ping", &[]).unwrap(), &copy).unwrap();
         let line = format!("start /b {} -n 20 127.0.0.1 >nul {}", copy.display(), if kill { "& ping -n 20 127.0.0.1 >nul" } else { "" });
         let mut p = open(Command::new("cmd").args(["/c", &line]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())).unwrap();
