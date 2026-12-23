@@ -5,35 +5,34 @@ use super::codex::Codex;
 use super::local::Local;
 use super::*;
 use crate::app::App;
+use crate::store::memory_store;
+use crate::temp;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::path::Path;
 use std::sync::LazyLock;
 use std::time::Instant;
 
-/// 시험이 함께 쓰는 plop 하나. 자료는 빈 임시 폴더에 둔다.
+/// 시험이 함께 쓰는 plop 하나.
 pub fn app() -> &'static A {
+    temp::shared_data("engines");
     &SHARED.1
 }
 
-/// 다른 시험과 나눠 쓰지 않는 plop. 저장소는 같고, 조각의 기억(켜 둔 자리 등)만 따로다.
+/// 다른 시험과 나눠 쓰지 않는 plop. 저장소와 조각의 기억(켜 둔 자리 등)이 따로다.
 pub fn own_app() -> A {
-    App::new(SHARED.0.handle().clone()).unwrap()
+    temp::shared_data("engines");
+    App::with(SHARED.0.handle().clone(), memory_store())
 }
 
 static SHARED: LazyLock<(tokio::runtime::Runtime, A)> = LazyLock::new(|| {
-    crate::conf::use_data(&room("data"));
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
-    let app = App::new(rt.handle().clone()).unwrap();
+    let app = App::with(rt.handle().clone(), memory_store());
     (rt, app)
 });
 
 /// 시험마다 쓰는 빈 폴더.
-pub fn room(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("plop-engines-{name}-{}", token(8)));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
+pub use temp::folder as room;
 
 /// 가짜 AI 의 자리: 여기의 fakes 폴더, 없으면 Mac 판의 시험 폴더.
 pub fn fake(name: &str) -> String {

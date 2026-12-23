@@ -225,8 +225,7 @@ impl Store {
 /// 시험에 쓰는 빈 저장소(메모리).
 #[cfg(test)]
 pub fn memory_store() -> Store {
-    let dir = std::env::temp_dir().join(format!("plop-test-{}", token(10)));
-    let s = Store::open(&dir.join("plop.db"), Arc::new(Bus::default())).unwrap();
+    let s = Store::open(Path::new(":memory:"), Arc::new(Bus::default())).unwrap();
     crate::threads::tables(&s);
     s
 }

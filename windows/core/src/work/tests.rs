@@ -2,39 +2,33 @@
 use super::fake::{done, hold, Fakes};
 use super::*;
 use crate::app::App;
-use crate::conf;
 use crate::engines::{self, Event, Fail, Outcome};
 use crate::http::{self, Peer, Reply, Rq};
 use crate::store::NewJob;
+use crate::temp;
 use axum::http::HeaderMap;
-use parking_lot::{Mutex, MutexGuard};
+use parking_lot::Mutex;
 use serde_json::Value;
 use std::sync::Arc;
-
-/// 자료 폴더는 온 프로그램에 하나라 시험을 한 줄로 세운다.
-static ONE: Mutex<()> = Mutex::new(());
 
 struct Desk {
     app: A,
     fakes: Arc<Fakes>,
     _rt: tokio::runtime::Runtime,
-    _one: MutexGuard<'static, ()>,
 }
 
 fn open(cfg: Value) -> Desk {
-    let one = ONE.lock();
-    let dir = std::env::temp_dir().join(format!("plop-work-{}", token(8)));
+    let dir = temp::data("work");
     std::fs::create_dir_all(dir.join("work")).unwrap();
     let mut c = json!({"work_dir": dir.join("work").to_string_lossy(), "ram_gate": false, "lang": "ko"});
     for (k, v) in cfg.as_object().into_iter().flatten() {
         c[k] = v.clone();
     }
     std::fs::write(dir.join("config.json"), c.to_string()).unwrap();
-    conf::use_data(&dir);
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
     let app = App::new(rt.handle().clone()).unwrap();
     let fakes = app.of::<Fakes>();
-    Desk { app, fakes, _rt: rt, _one: one }
+    Desk { app, fakes, _rt: rt }
 }
 
 impl Drop for Desk {

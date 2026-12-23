@@ -2,6 +2,8 @@
 use super::reply::Seat;
 use super::*;
 use crate::engines::{Auth, Engine, Event, Fail, Outcome, Req, E};
+use crate::store::memory_store;
+use crate::temp;
 use crate::threads;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
@@ -55,15 +57,13 @@ fn says(name: &'static str, text: &'static str) -> Seat {
 
 fn app() -> &'static A {
     static APP: LazyLock<(tokio::runtime::Runtime, A)> = LazyLock::new(|| {
-        let dir = std::env::temp_dir().join(format!("plop-talk-{}", token(8)));
-        std::fs::create_dir_all(&dir).unwrap();
-        conf::use_data(&dir);
         let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
-        let app = App::new(rt.handle().clone()).unwrap();
+        let app = App::with(rt.handle().clone(), memory_store());
         held::tables(&app.store);
         app.store.set("paused", true);
         (rt, app)
     });
+    temp::shared_data("talk");
     &APP.1
 }
 

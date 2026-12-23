@@ -54,7 +54,7 @@ mod tests {
 
     #[test]
     fn the_last_lines_are_there_after_a_restart() {
-        let file = std::env::temp_dir().join(format!("plop-journal-{}/log.jsonl", token(8)));
+        let file = crate::temp::folder("journal").join("log.jsonl");
         let j = Journal::open(file.clone());
         (0..30).for_each(|i| j.note(&format!("일 {i}"), if i == 29 { "내 폰" } else { "" }));
         let again = Journal::open(file).last(8);

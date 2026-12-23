@@ -32,6 +32,8 @@ pub mod settings;
 pub mod state;
 pub mod store;
 pub mod talk;
+#[cfg(test)]
+pub mod temp;
 pub mod threads;
 pub mod usage;
 #[macro_use]
