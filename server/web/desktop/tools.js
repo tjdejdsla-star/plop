@@ -278,6 +278,7 @@ function showTool(name,pick,mode='push',of=''){
  if(name!=='made'||!madeIn(of).length)of='';
  const again=X.tool===name&&X.of===of;if(X.of!==of)X.kind='';X.of=of;if(!again)X.keep=new Set(ids().filter(t=>t.phase==='new').map(t=>t.id));
  if(name==='memo'){memoLoad(true);sugLoad(true)}
+ if(name==='main'&&names().length){goWork(mode);return}
  if(name==='inbox')ibLoad(true);
  if(name==='auto')autoLoad(true);
  if(name==='made'&&!(again&&X.job)){const first=madeIn(of)[0];if(first){X.tool=name;pickMade(first.id,mode);return}}
@@ -292,10 +293,10 @@ function showTool(name,pick,mode='push',of=''){
   X.pick=pick&&{key:'memo',...pick,id:String(pick.id)}||rows[0]||(name==='auto'?{key:'new',id:'new',idle:true}:null)
  }
  if(mode==='push')step({tool:name,p:'',id:0,pick:X.pick,of});
- sidebar();renderTool();if(X.pick)showPick();else if(name!=='main')setTimeout(()=>{if(X.tool===name&&paneOf()==='blank')wakeTool()},500)
+ sidebar();renderTool();if(X.pick)showPick();else if(name!=='main')setTimeout(()=>{if(X.tool===name)wakeTool()},500)
 }
 /* 비어 있던 목록에 첫 줄이 생기면 바로 연다 */
-function wakeTool(){if(({inbox:inboxRows,history:historyRows,made,memo:memoRows,auto:autoRows}[X.tool]?.()||[]).length)showTool(X.tool,null,'pop',X.of)}
+function wakeTool(){if(!X.pick&&paneOf()==='blank'&&({main:names,inbox:inboxRows,history:historyRows,made,memo:memoRows,auto:autoRows}[X.tool]?.()||[]).length)showTool(X.tool,null,'pop',X.of)}
 function showPick(){
  const {key,id}=X.pick;
  AU.text=null;if(X.tool==='memo')seeMemo();

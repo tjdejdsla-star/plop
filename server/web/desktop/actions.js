@@ -48,7 +48,6 @@ async function action(b,e){
   case 'fold':X.folded.has(d.p)?X.folded.delete(d.p):X.folded.add(d.p);
    write('folded',[...X.folded]);renderTree();break;
   case 'fold-all':X.folded.size<names().length?names().forEach(p=>X.folded.add(p)):X.folded.clear();write('folded',[...X.folded]);renderTree();break;
-  case 'main':if(names().length||ids().length)goWork();else showTool('main');break;
   case 'aux-close':stepAux();break;
   case 'made-one':pickMade(job);break;
   case 'project-menu':projectMenu();break;
@@ -74,7 +73,7 @@ async function action(b,e){
    catch(e){put(!on);message(failure(e,'바꾸지 못했어요'))}
    break
   }
-  case 'inbox':case 'auto':case 'made':case 'history':case 'memo':showTool(a);break;
+  case 'main':case 'inbox':case 'auto':case 'made':case 'history':case 'memo':showTool(a);break;
   case 'project-note':projectNote();break;
   case 'kind':X.kind=d.k;renderTool();break;
   case 'made-talk':if(q('#shell').clientWidth<1180&&X.thread)visit(X.project,X.thread);else{X.talk=!X.talk;layout();renderInspector();if(X.talk)q('#entry').focus()}break;

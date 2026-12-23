@@ -93,7 +93,7 @@ async function refresh(force=false){
     if(!X.pending.size&&!X.popup){visit(item(X.thread)?.project||(projectExists(X.project)?X.project:names()[0]||''),item(X.thread)?.id||0);message('목록이 바뀌었어요')}
     return
    }
-   sidebar();renderTool();renderControls();
+   sidebar();renderTool();wakeTool();renderControls();
    const latest=item(X.thread)?.job;
    if(X.thread&&latest&&latest!==X.job&&!X.pin&&latest!==prior?.items.find(t=>t.id===X.thread)?.job)chooseJob(latest);
    if((changed||back||!X.loading)&&!X.aux)await readConversation();
@@ -130,7 +130,7 @@ function activate(){
   noteAnswers();
   const writing=!X.project&&!X.thread&&asList(D.talk).some(t=>t.done===false&&!t.failed)||roomEvents().some(t=>t.wait)||timeline().some(t=>t.kind==='talk'&&t.done===false);
   if(!X.syncing&&(writing||Date.now()-(X.lastPoll||0)>14000)){X.lastPoll=Date.now();refresh()}
-  renderTool();if(X.tool&&!X.thread&&!X.pick&&!X.job&&paneOf()==='blank')wakeTool()
+  renderTool();wakeTool()
  },2400)
 }
 window.addEventListener('plop-reconnected',()=>schedule(1));
