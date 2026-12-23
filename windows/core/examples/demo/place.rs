@@ -219,7 +219,7 @@ impl Place {
             "lang": if opt.ko { "ko" } else { "en" },
             "engines": engines,
             // 화면과 사진에 이 컴퓨터의 진짜 이름이 나오지 않게
-            "link": {"relay_on": false, "lan": opt.phone, "name": t("가게 맥북", "Shop MacBook")},
+            "link": {"relay_on": false, "lan": opt.phone, "lan_port": 47822, "name": t("가게 맥북", "Shop MacBook")},
             "detect": {"roles": opt.links == Links::New},
         });
         if !opt.empty {

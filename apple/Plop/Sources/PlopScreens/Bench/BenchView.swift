@@ -45,6 +45,7 @@ private struct BenchList: View {
     @State private var typing = false
 
     var body: some View {
+        let far = self.far
         Lines {
             BenchHead(board: board, typing: $typing)
             ForEach(board.piles) { pile in
@@ -53,9 +54,11 @@ private struct BenchList: View {
                     ForEach(pile.rows) { ThreadRow($0, hand, names: board.group != .project, dated: board.twins.contains($0.id)) }
                 }
             }
-            if board.piles.isEmpty { none }
-            if board.filter == .all, board.word.isEmpty, hand.picked == nil { FarRows() }
+            if board.piles.isEmpty, far.isEmpty { none }
+            if !far.isEmpty { FarRows(rows: far) }
         }
+        // 줄이 하나도 없을 때도 붙어 있어야 새로 생긴 줄이 온다
+        .task(id: plop.work.peers.isEmpty) { if !plop.work.peers.isEmpty { await plop.work.afar.watch() } }
         .bottomBar { if let picked = hand.picked { PickBar(picked: picked, hand: hand) } }
         .refreshable { await plop.threads.bench.reload() }
         #if os(macOS)
@@ -63,6 +66,12 @@ private struct BenchList: View {
             Button(say("스레드 찾기")) { typing = true }.keyboardShortcut("f", modifiers: [.option, .command]).opacity(0).accessibilityHidden(true)
         }
         #endif
+    }
+
+    /// 다른 컴퓨터의 것 가운데 지금 거르는 것에 드는 줄.
+    private var far: [Peer.Row] {
+        guard !plop.work.peers.isEmpty, board.word.isEmpty, hand.picked == nil else { return [] }
+        return (plop.work.afar.value ?? []).filter { board.filter.takes($0.phase) }
     }
 
     private var none: some View {
@@ -74,21 +83,13 @@ private struct BenchList: View {
 
 /// 붙여 둔 다른 컴퓨터에서 하는 중이거나 나를 기다리는 것. 답은 그 컴퓨터의 plop 에서 한다.
 private struct FarRows: View {
-    @Environment(Plop.self) private var plop
+    let rows: [Peer.Row]
 
     var body: some View {
-        if !plop.work.peers.isEmpty {
-            let rows = plop.work.afar.value ?? []
-            Group {
-                if !rows.isEmpty {
-                    SectionHead(say("다른 컴퓨터"), count: rows.count).padding(.horizontal, Space.medium).frame(minHeight: Extent.touch).padding(.top, Space.small)
-                }
-                ForEach(rows) { row in
-                    Row(row.title, sub: row.line, note: row.mac) { row.phase.mark.sign.accessibilityLabel(row.phase.name) } tail: { EmptyView() }
-                        .accessibilityElement(children: .combine)
-                }
-            }
-            .task { await plop.work.afar.watch() }
+        SectionHead(say("다른 컴퓨터"), count: rows.count).padding(.horizontal, Space.medium).frame(minHeight: Extent.touch).padding(.top, Space.small)
+        ForEach(rows) { row in
+            Row(row.title, sub: row.line, note: row.mac) { row.phase.mark.sign.accessibilityLabel(row.phase.name) } tail: { EmptyView() }
+                .accessibilityElement(children: .combine)
         }
     }
 }

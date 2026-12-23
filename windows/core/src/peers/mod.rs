@@ -12,9 +12,12 @@ use crate::link::{self, noise, pc_name};
 use crate::prelude::*;
 use parking_lot::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 /// 붙인 컴퓨터를 보러 가는 사이(초). 붙인 것이 없으면 아무 데도 가지 않는다
 const EVERY: u64 = 60;
+/// 맡긴 말은 그쪽에서 몇 초 뒤에 일이 된다. 다음 차례까지 없는 일처럼 보이지 않게, 맡긴 뒤에는 이만큼씩 쉬며 더 본다
+const SOON: [u64; 3] = [2, 6, 20];
 const ITEMS: usize = 40;
 
 /// 컴퓨터마다 다를 수 있는 것: 앱이 아는 이름, 그것을 하는 조각. 조각이 들어 있으면 할 수 있다.
@@ -112,6 +115,17 @@ fn tick(app: &A) {
             visit(&a, name).await;
         }
         a.of::<Seen>().going.store(false, Ordering::SeqCst);
+    });
+}
+
+/// 방금 일을 맡긴 컴퓨터를 몇 번 더 보고 온다.
+fn follow(app: &A, name: String) {
+    let a = app.clone();
+    app.rt.spawn(async move {
+        for wait in SOON {
+            tokio::time::sleep(Duration::from_secs(wait)).await;
+            visit(&a, &name).await;
+        }
     });
 }
 
@@ -261,7 +275,7 @@ pub fn hand(app: &A, d: &Value) -> Result<Option<Value>, Bad> {
         return Err(Bad::new(u16::try_from(code).unwrap_or(502), why.to_string()));
     }
     out["mac"] = json!(name);
-    tick(app);
+    follow(app, name);
     Ok(Some(out))
 }
 

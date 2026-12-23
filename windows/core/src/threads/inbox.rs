@@ -131,19 +131,21 @@ fn loose_turns(s: &Store, me: &[Value], msgs: &[Value]) -> Vec<Value> {
 fn r_inbox(app: &A, _: &Rq) -> Res {
     let s = &app.store;
     let rows = s.q("SELECT * FROM threads WHERE state!='hidden' AND updated>? ORDER BY updated DESC LIMIT 120", [now() - INBOX_DAYS * DAY]);
-    let (mut me, mut new, mut later) = (vec![], vec![], vec![]);
+    let (mut me, mut new, mut later, mut running) = (vec![], vec![], vec![], vec![]);
     for d in cards(s, &rows) {
         match st(&d["phase"]) {
             "me" if truthy(&d["later"]) => later.push(d),
             "me" => me.push(d),
             "new" => new.push(d),
+            // 붙여 둔 다른 컴퓨터가 여기서 하는 중인 일을 이것으로 안다
+            "run" if !truthy(&d["archived"]) => running.push(json!({"id": d["id"], "title": d["title"], "sub": d["sub"]})),
             _ => {}
         }
     }
     let msgs = s.msg_list(400, None);
     let loose = loose_turns(s, &me, &msgs);
     runs(s, &mut new);
-    let mut out = json!({"count": count(&me, &loose), "new_count": new.len(), "me": me, "new": new});
+    let mut out = json!({"count": count(&me, &loose), "new_count": new.len(), "me": me, "new": new, "running": running});
     if !later.is_empty() {
         out["later"] = json!(later);
     }
