@@ -1,6 +1,7 @@
 """앱을 켜고 말을 주고받는 줄. Mac 은 앱 안에 끼운 손과, 아이폰은 시뮬레이터의 XCUITest 와 이야기한다. 말은 둘이 같다."""
 import json
 import os
+import queue
 import re
 import shutil
 import signal
@@ -32,6 +33,7 @@ class Line:
 
     def __init__(self, end):
         self.end, self.left = end, b""
+        self.is_late = False  # 기다리다 만 답이 뒤늦게 올 수 있다. 그 뒤로는 이 줄을 믿지 않는다
 
     def ask(self, name, wait=20.0, **more):
         try:
@@ -46,7 +48,8 @@ class Line:
             try:
                 some = self.end.recv(1 << 20)
             except socket.timeout:
-                raise Stuck()
+                self.is_late = True
+                raise Stuck(f"{wait:.0f}초 넘게 대답 없음")
             except OSError as why:
                 raise Died(str(why))
             if not some:
@@ -156,10 +159,36 @@ class Phone(Body):
     def __init__(self, folder, who, door, app_id, runner, ear, device, look):
         super().__init__(folder, who, door)
         self.id, self.look, self.device, self.inside, self.runner = app_id, look, device, ear, runner
-        self.near, self.pid, self.areas = None, 0, []
+        self.near, self.pid, self.areas, self.had_menu = None, 0, [], False
         self.log, self.words = self.folder / "runner.log", self.folder / "phone.log"
         self.result = self.folder / "phone.xcresult"
+        self.comers = {"hand": queue.Queue(), "ear": queue.Queue()}
+        threading.Thread(target=self._listen, daemon=True).start()
         self._start()
+
+    def _listen(self):
+        """누르는 쪽과 앱의 귀가 같은 문으로 온다. 늦게 온 것이 섞이지 않게 인사를 듣고 가른다."""
+        while True:
+            try:
+                end, _ = self.ear.accept()
+            except OSError:
+                return
+            threading.Thread(target=self._greet, args=(end,), daemon=True).start()
+
+    def _greet(self, end):
+        end.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        line = Line(end)
+        try:
+            hello = line.hear(30)
+            self.comers[hello["hello"]].put((line, hello))
+        except (Stuck, Died, ValueError, KeyError):
+            line.close()
+
+    def meet(self, who, wait):
+        try:
+            return self.comers[who].get(timeout=wait)
+        except queue.Empty:
+            raise Stuck(f"{who} 가 오지 않음")
 
     def _start(self):
         """누르는 쪽을 켠다."""
@@ -170,13 +199,16 @@ class Phone(Body):
              "-resultBundlePath", str(self.result), "-collect-test-diagnostics", "never"],
             env=env, stdout=open(self.log, "wb"), stderr=subprocess.STDOUT, start_new_session=True,
         )
-        self.line, _ = self.welcome(180)
+        self.line, _ = self.meet("hand", 180)
 
     def open(self, place):
         self._shut_near()
         try:
+            if not self.line or self.line.is_late:
+                raise Stuck("누르는 쪽의 답이 늦음")
             self._open(place)
-        except (Died, Stuck):
+        except (Died, Stuck) as why:
+            print(f"누르는 쪽을 새로 켬({why})", flush=True)
             # 앱이 아니라 누르는 쪽이 굳었을 수도 있다. 둘 다 새로 켜고 한 번 더
             self.close(politely=False)
             self._start()
@@ -185,22 +217,14 @@ class Phone(Body):
     def _open(self, place):
         # 굳은 앱은 XCTest 가 끄려다 1분을 기다린다. 앱이 알려 준 번호로 먼저 끝낸다
         self._kill()
-        meeting = threading.Thread(target=self._meet, daemon=True)
-        meeting.start()
+        while not self.comers["ear"].empty():
+            self.comers["ear"].get()[0].close()
         self.line.ask(
             "open", wait=60, args=["-shot", place, "-port", str(self.door.port), *self.look],
             env={"DYLD_INSERT_LIBRARIES": str(self.inside), "PRESS_PORT": str(self.port), "PRESS_LOG": str(self.words)},
         )
-        meeting.join(20)
-        if not self.near:
-            raise Stuck()
-
-    def _meet(self):
-        try:
-            self.near, hello = self.welcome(18)
-            self.pid = hello.get("pid", 0)
-        except (Stuck, Died):
-            self.near = None
+        self.near, hello = self.meet("ear", 18)
+        self.pid = hello["pid"]
 
     def _kill(self):
         if self.pid:
@@ -219,7 +243,7 @@ class Phone(Body):
             if more["z"] >= len(areas):
                 return {"error": "그런 두루마리가 없어요"}
             return self.near.ask(name, wait, k=areas[more["z"]], x=more.get("x", 0), y=more.get("y", 0))
-        if name in ("tap", "right", "key", "drag"):
+        if name in ("tap", "right", "key", "drag", "carry"):
             self.near.ask("mark", 10)
         start = time.time()
         said = self.line.ask(name, wait, **more)
@@ -231,9 +255,15 @@ class Phone(Body):
             if "nodes" not in said:
                 raise Stuck(said.get("error", ""))
             self._join(said)
+            if name == "settle" and said["is_covered"]:
+                asked = self.line.ask("refuse", 20).get("ask")
+                if asked:
+                    said["notes"].append(f"시스템이 물음: {asked}")
             # 고른 메뉴는 화면의 나무에서 먼저 사라지고 조금 뒤에 정말 닫힌다
-            if name == "settle" and said["is_menu"] and self._is_menu_gone():
+            if name == "settle" and said["is_menu"] and self.had_menu and self._is_menu_gone():
                 return self.ask("settle", wait, **more)
+            if name == "settle":
+                self.had_menu = said["is_menu"]
         return said
 
     def _is_menu_gone(self):
@@ -256,7 +286,7 @@ class Phone(Body):
             inside = self.near.ask("notes", 8)
         except (Died, Stuck):
             raise Died("")
-        look.update(notes=inside["notes"], stall=inside["stall"], copied=inside["copied"], copies=inside["copies"], is_menu=inside["menu"])
+        look.update(notes=inside["notes"], stall=inside["stall"], copied=inside["copied"], copies=inside["copies"], is_menu=inside["menu"], is_covered=inside["covered"])
         if look.get("away"):
             look["notes"].append("앱 밖으로 나감")
         # 글자판 둘레의 단추(다음 키보드, 받아쓰기, 예상 단어)와 굴림 막대는 시스템 것이다
@@ -264,6 +294,12 @@ class Phone(Body):
         if board is not None:
             look["nodes"] = [n for n in look["nodes"] if n["r"] == "AXKeyboard" or n["f"][1] < board - 1]
         look["nodes"] = [n for n in look["nodes"] if not SYSTEM.match(n["l"])]
+        # 위 막대의 단추는 이름 있는 것과 그 안의 이름 없는 것, 둘로 나온다
+        at = {n["i"]: n for n in look["nodes"]}
+        twins = {n["i"]: n["u"] for n in look["nodes"] if n["r"] == "AXButton" == at.get(n["u"], n | {"r": ""})["r"] and not n["l"] and n["f"] == at[n["u"]]["f"]}
+        look["nodes"] = [n | {"u": twins.get(n["u"], n["u"])} for n in look["nodes"] if n["i"] not in twins]
+        # 단추에 든 그림은 시스템이 지은 이름("아래로 이동", "핀")으로 읽힌다. 단추의 이름이 따로 있으니 보지 않는다
+        look["nodes"] = [n for n in look["nodes"] if not (n["r"] == "AXImage" and at.get(n["u"], n)["r"] in ("AXButton", "AXRow"))]
         self.areas, seat = [], {}
         spare = list(enumerate(inside["areas"]))
         for at, node in enumerate(n for n in look["nodes"] if n["scroll"]):
