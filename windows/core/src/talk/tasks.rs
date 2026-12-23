@@ -3,7 +3,7 @@ use super::ATT_MARK;
 use crate::engines::Role;
 use crate::prelude::*;
 use crate::store::NewJob;
-use crate::{engines, route, rules, threads};
+use crate::{agents, connectors, engines, route, rules, threads};
 
 /// 일이 나온 말.
 pub(super) struct From<'a> {
@@ -30,6 +30,7 @@ pub(super) fn add(app: &A, from: &From, pieces: &[String]) -> Added {
     if truthy(&from.here["capped"]) {
         s.set(&format!("reqcap:entry:{entry}"), true);
     }
+    agents::shape::keep(s, entry, &from.here["shape"]);
     let who = engines::chain(app, Role::Work, from.want).first().map(|(e, _)| e.label()).unwrap_or("AI".into());
     let topic = place_name(s, from.here);
     let mut jobs = vec![];
@@ -95,7 +96,8 @@ pub(super) fn prepick(app: &A, id: i64) -> Option<Value> {
         need: j.json("need"),
         ..Default::default()
     };
-    let pick = serde_json::to_value(route::pick(app, Role::Work, &want).ok()?).ok()?;
+    let pick = connectors::first(app, &j, route::order(app, Role::Work, &want), want.engine.is_some())?;
+    let pick = serde_json::to_value(pick).ok()?;
     app.store.update_job_quiet(id, json!({"pick": pick}));
     let keys = ["engine", "label", "why", "by", "need", "model"];
     Some(Value::Object(keys.iter().filter(|k| truthy(&pick[**k])).map(|k| (k.to_string(), pick[*k].clone())).collect()))

@@ -15,7 +15,7 @@ const AWAY: Duration = Duration::from_secs(120);
 const PAUSE: Duration = Duration::from_secs(3);
 
 /// plop 과 말이 되지 않은 까닭.
-enum Fail {
+pub(crate) enum Fail {
     /// 닿지 못함(꺼져 있거나 다시 켜지는 중)
     Away(String),
     /// plop 이 받지 않음(번호, 까닭)
@@ -31,16 +31,23 @@ impl Fail {
     }
 }
 
-struct Plop {
+pub(crate) struct Plop {
     url: String,
     job: Option<i64>,
+    /// 부를 때마다 붙일 머리말
+    pub heads: Vec<(&'static str, String)>,
     agent: ureq::Agent,
     away: Duration,
     pause: Duration,
 }
 
+/// plop 자신의 도구인가. 한도와 권한은 plop 이 부를 때마다 스스로 보므로 카드로 묻지 않는다.
+pub(crate) fn ours(tool: &str) -> bool {
+    [NAME, "plop"].iter().any(|n| tool.strip_prefix("mcp__").and_then(|t| t.strip_prefix(n)).is_some_and(|t| t.starts_with("__")))
+}
+
 impl Plop {
-    fn from_env() -> Plop {
+    pub fn from_env() -> Plop {
         let url = std::env::var("PLOP_URL").unwrap_or_else(|_| "http://127.0.0.1:8787".into());
         let job = std::env::var("PLOP_JOB_ID").ok().and_then(|j| j.trim().parse().ok());
         Plop::new(&url, job)
@@ -49,14 +56,17 @@ impl Plop {
     fn new(url: &str, job: Option<i64>) -> Plop {
         // 이 PC 안의 plop 에만 말하므로 회사 프록시를 거치지 않는다
         let agent = ureq::Agent::config_builder().http_status_as_error(false).proxy(None).timeout_connect(Some(Duration::from_secs(5))).build().into();
-        Plop { url: url.trim_end_matches('/').into(), job, agent, away: AWAY, pause: PAUSE }
+        Plop { url: url.trim_end_matches('/').into(), job, heads: vec![], agent, away: AWAY, pause: PAUSE }
     }
 
-    fn call(&self, path: &str, body: Option<&Value>, seconds: u64) -> Result<Value, Fail> {
+    pub fn call(&self, path: &str, body: Option<&Value>, seconds: u64) -> Result<Value, Fail> {
         let url = format!("{}{path}", self.url);
         let limit = Some(Duration::from_secs(seconds));
         let sent = match body {
-            Some(b) => self.agent.post(&url).config().timeout_global(limit).build().header("Content-Type", "application/json").send(b.to_string().as_bytes()),
+            Some(b) => {
+                let r = self.agent.post(&url).config().timeout_global(limit).build().header("Content-Type", "application/json");
+                self.heads.iter().fold(r, |r, (k, v)| r.header(*k, v)).send(b.to_string().as_bytes())
+            }
             None => self.agent.get(&url).config().timeout_global(limit).build().call(),
         };
         let mut r = sent.map_err(|e| Fail::Away(short(&e)))?;
@@ -71,8 +81,8 @@ impl Plop {
 
     /// 허용이면 Ok, 아니면 AI 에게 줄 말. 물어볼 수 없으면 거절이다.
     fn approve(&self, tool: &str, input: &Value) -> Result<(), String> {
-        if [NAME, "plop"].iter().any(|n| tool.strip_prefix("mcp__").and_then(|t| t.strip_prefix(n)).is_some_and(|t| t.starts_with("__"))) {
-            return Ok(()); // plop 자신의 도구. 서버가 한도를 지킨다
+        if ours(tool) {
+            return Ok(());
         }
         self.wait_answer(tool, input).unwrap_or_else(|f| Err(format!("plop 에 물어볼 수 없어 거절로 처리했습니다 ({}).", f.name())))
     }
@@ -192,14 +202,18 @@ fn tools(with_job: bool) -> Vec<Value> {
     }
 }
 
-/// 표준 입력이 닫힐 때까지 한 줄에 하나씩 답한다.
 pub fn main() -> i32 {
     let plop = Plop::from_env();
+    serve(|m| plop.reply(m))
+}
+
+/// 표준 입력이 닫힐 때까지 한 줄에 하나씩 답한다.
+pub(crate) fn serve(reply: impl Fn(&Value) -> Option<Value>) -> i32 {
     let mut out = std::io::stdout().lock();
     for line in std::io::stdin().lock().split(b'\n') {
         let Ok(line) = line else { return 1 };
         let Ok(m) = serde_json::from_slice::<Value>(&line) else { continue };
-        if let Some(r) = plop.reply(&m) {
+        if let Some(r) = reply(&m) {
             if writeln!(out, "{r}").and_then(|_| out.flush()).is_err() {
                 return 0; // 부른 쪽이 먼저 끝났다
             }

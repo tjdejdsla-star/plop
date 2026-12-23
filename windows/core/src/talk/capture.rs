@@ -2,7 +2,7 @@
 use super::{attach, once, preset, Line};
 use crate::http::Peer;
 use crate::prelude::*;
-use crate::{engines, guard, memo, rules, site, threads, workfolders};
+use crate::{agents, engines, guard, memo, rules, site, threads, workfolders};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -22,11 +22,11 @@ pub fn send(app: &A, rq: &Rq, body: Map<String, Value>) -> Res {
         (_, "shortcut") => "shortcut",
         _ => "hub",
     };
-    let job = guard::sent_by_job(app, rq);
+    let job = agents::keys::narrow(app, rq, "capture")? || guard::sent_by_job(app, rq);
     Ok(Reply::Json(once::run(&app.store, &body, || receive(app, &body, src, job))?))
 }
 
-/// job: 맡긴 일이 보냈다. 스스로 권한을 넓히는 길이 되지 않게 단계와 폴더는 고르지 못하고, 줄과 프로젝트의 넓은 단계도
+/// job: 맡긴 일이나 좁은 키를 가진 바깥 프로그램이 보냈다. 스스로 권한을 넓히는 길이 되지 않게 단계와 폴더는 고르지 못하고, 줄과 프로젝트의 넓은 단계도
 /// 물려받지 않는다(capped). 넓은 단계로 도는 다른 일에 이어 시키지도 못한다.
 fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Value, Bad> {
     let mut d = Value::Object(d.clone());
@@ -56,14 +56,34 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
     let said = text.clone();
     let mut here = here(&app.store, d, &mut text, perm);
     let refs = Some(threads::menu::refs_text(&app.store, &d["refs"])).filter(|r| !r.is_empty());
-    let effort = d["effort"].as_str();
-    put(&mut here, [("capped", json!(job.then_some(true))), ("folder", folder), ("site", json!(site)), ("effort", json!(effort)), ("refs", json!(refs))]);
+    let shape = Some(agents::shape::clean(&d["schema"])?).filter(Value::is_object);
+    put(
+        &mut here,
+        [
+            ("capped", json!(job.then_some(true))),
+            ("folder", folder),
+            ("site", json!(site)),
+            ("effort", json!(d["effort"].as_str())),
+            ("shape", json!(shape)),
+            ("refs", json!(refs)),
+        ],
+    );
     let mode = if ["ask", "task"].contains(&st(&d["mode"])) { st(&d["mode"]) } else { "auto" };
     let want = Some(st(&d["engine"])).filter(|e| !e.is_empty() && engines::get(e.split(':').next().unwrap_or("")).is_some()).map(String::from);
     let line = Line { text, src: src.into(), mode: mode.into(), want, att, here: here.clone() };
     let mut out = super::take(app, line)?;
     let perm = perm.map(|(level, label)| json!({"level": level, "label": label}));
-    put(&mut out, [("files", json!((files > 0).then_some(files))), ("site", json!(site)), ("preset", json!(preset)), ("perm", json!(perm))]);
+    let shaped = here["shape"].is_object().then(|| out["parts"].as_array().into_iter().flatten().map(|p| p["id"].clone()).collect::<Vec<_>>());
+    put(
+        &mut out,
+        [
+            ("files", json!((files > 0).then_some(files))),
+            ("site", json!(site)),
+            ("preset", json!(preset)),
+            ("schema_jobs", json!(shaped)),
+            ("perm", json!(perm)),
+        ],
+    );
     if let Some(ask) = threads::menu::often(&app.store, &said) {
         out["suggest_snippet"] = ask;
     }

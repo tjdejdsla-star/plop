@@ -106,7 +106,7 @@ fn choose(app: &A, call: &Call) -> (Vec<Seat>, Vec<String>) {
             true
         }
     });
-    let seat = |(ai, model): (E, String)| Seat { ai, model, effort: String::new(), why: String::new() };
+    let seat = |(ai, model): (E, String)| Seat { ai, model, effort: String::new(), why: String::new(), link: None };
     if call.who.is_empty() {
         let most = if call.all { int(&conf::get()["many"]["max"]).clamp(0, 4) as usize } else { 2 };
         pool.retain(|(e, _)| e.auth() != Auth::Local);

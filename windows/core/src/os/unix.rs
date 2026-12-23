@@ -8,6 +8,21 @@ pub fn memory() -> Option<(u64, u64)> {
     Some((kb("MemAvailable:")? * 1024, kb("MemTotal:")? * 1024))
 }
 
+/// 리눅스와 맥의 crontab, 맥의 LaunchAgents.
+pub fn timetables() -> Vec<super::Timetable> {
+    use super::Timetable::{Cron, Launchd};
+    let read = |cmd: &mut Command| super::proc::output(cmd, None, std::time::Duration::from_secs(10)).ok().filter(|o| o.ok()).map(|o| o.out);
+    let mut out: Vec<super::Timetable> = read(Command::new("crontab").arg("-l")).map(Cron).into_iter().collect();
+    let dir = crate::conf::home().join("Library/LaunchAgents");
+    let files = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "plist"));
+    for p in files.take(80) {
+        // 이진 plist 는 plutil 이 글로 바꿔 준다
+        let text = std::fs::read_to_string(&p).ok().or_else(|| read(Command::new("plutil").args(["-convert", "xml1", "-o", "-"]).arg(&p)));
+        out.extend(text.map(|t| Launchd(p.file_stem().unwrap_or_default().to_string_lossy().into_owned(), t)));
+    }
+    out
+}
+
 fn pids() -> impl Iterator<Item = u32> {
     std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| e.file_name().to_str()?.parse().ok())
 }
@@ -157,10 +172,48 @@ pub fn language() -> Option<String> {
     std::env::var("LANG").ok().map(|l| l.chars().take(2).collect())
 }
 
+/// 맥의 네트워크 설정에 있는 것. 리눅스에는 모두가 따르는 자리가 없어 환경 변수만 본다.
+pub fn proxy() -> Option<super::Proxy> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let said = super::proc::output(Command::new("/usr/sbin/scutil").arg("--proxy"), None, std::time::Duration::from_secs(5));
+    scutil(&said.ok()?.out)
+}
+
+/// `scutil --proxy` 가 말한 것 가운데 켜진 것.
+fn scutil(text: &str) -> Option<super::Proxy> {
+    let lines = || text.lines().filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim(), v.trim()));
+    let value = |name: String| lines().find(|(k, _)| *k == name).map(|(_, v)| v);
+    let one = |kind: &str| {
+        let on = value(format!("{kind}Enable")) == Some("1");
+        let host = value(format!("{kind}Proxy")).filter(|_| on)?;
+        Some(format!("{}={host}:{}", kind.to_lowercase(), value(format!("{kind}Port")).unwrap_or("80")))
+    };
+    let at: Vec<String> = ["HTTPS", "HTTP"].into_iter().filter_map(one).collect();
+    // 목록의 줄은 이름 자리에 차례(0, 1, …)가 온다
+    let except: Vec<&str> = lines().filter(|(k, _)| k.parse::<u32>().is_ok()).map(|(_, v)| v).collect();
+    (!at.is_empty()).then(|| super::Proxy { at: at.join(";"), except: except.join(";") })
+}
+
 pub fn version() -> String {
     std::env::consts::OS.into()
 }
 
 pub fn disk(_: &Path) -> Option<(u64, u64)> {
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_proxy_that_is_on_is_read_from_the_mac() {
+        let said = "<dictionary> {\n  ExceptionsList : <array> {\n    0 : *.local\n    1 : 169.254/16\n  }\n  HTTPEnable : 1\n  HTTPPort : 8080\n  HTTPProxy : a.example\n  HTTPSEnable : 0\n  HTTPSProxy : b.example\n}\n";
+        let got = scutil(said).unwrap();
+        assert_eq!((got.at.as_str(), got.except.as_str()), ("http=a.example:8080", "*.local;169.254/16"));
+        assert_eq!(scutil(&said.replace("HTTPSEnable : 0", "HTTPSEnable : 1")).unwrap().at, "https=b.example:80;http=a.example:8080");
+        assert_eq!(scutil(&said.replace("HTTPEnable : 1", "HTTPEnable : 0")), None);
+    }
 }

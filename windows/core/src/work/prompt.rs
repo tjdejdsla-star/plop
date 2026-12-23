@@ -5,7 +5,7 @@ use super::{folders, followup, handoff, lean, missions, review, steps, windows};
 use crate::app::A;
 use crate::store::{att_block, Row};
 use crate::util::*;
-use crate::{addons, conf, drafts, gitpr, memory, project, prompts, ship, site, talk, threads};
+use crate::{addons, agents, conf, drafts, gitpr, memory, project, prompts, ship, site, talk, threads};
 use regex::Regex;
 use serde_json::Value;
 use std::sync::LazyLock;
@@ -20,7 +20,8 @@ pub struct Setup<'a> {
     pub active: &'a [Value],
     /// 앞서 하다 멈춘 AI 의 이름
     pub before: Option<&'a str>,
-    /// 맡은 AI 의 이름
+    /// 맡은 AI
+    pub engine: &'a str,
     pub label: &'a str,
 }
 
@@ -64,6 +65,7 @@ pub fn build(app: &A, j: &Row, s: &Setup<'_>) -> Texts {
         prompt += &threads::ahead::job_note(&app.store, j);
         prompt += &project::note::job_note(app, j);
         prompt += &drafts::guide(&app.store, j, followup::renames(j));
+        prompt += &agents::shape::note(&app.store, j);
     }
     if followup::renames(j) {
         prompt += &format!("\n\n[일 이름]\n- 지금 일 이름은 '{}'이다. 이번에 이어 시킨 말로 하는 일이 달라졌으면(예: 시안 만들기 → 고른 시안을 실제로 넣기), 끝맺는 줄에 '제목: (새 일 이름, 15자 안팎, \"~하기\" 꼴)' 한 줄을 넣는다. 하는 일이 같으면 쓰지 않는다.", j.s("title"));
@@ -84,6 +86,7 @@ fn system(app: &A, j: &Row, s: &Setup<'_>) -> String {
         text += &site::guide(j);
         text += &ship::guide(j);
         text += &crate::keybox::prompt(app);
+        text += &crate::connectors::job_note(app, j, s.engine);
     }
     text
 }
@@ -331,7 +334,7 @@ mod tests {
     fn a_resumed_talk_gets_only_the_new_words() {
         let j = row(json!({"id": 7, "kind": null, "followup": "표를 넣어 줘"}));
         let active = [json!({"t": "표를 넣어 줘", "s": "c", "followup": 1})];
-        let t = resumed(&j, &Setup { resume: true, fresh: false, active: &active, before: None, label: "Claude" });
+        let t = resumed(&j, &Setup { resume: true, fresh: false, active: &active, before: None, engine: "claude", label: "Claude" });
         assert!(t.starts_with("[이어서 시키는 말]\n표를 넣어 줘\n\n[이어하기 단계 짜기]"));
         assert!(t.ends_with("(이 일의 번호는 7 이다. 지시문의 `플롭-(일 번호)` 자리에는 `플롭-7` 를 쓴다.)"));
     }

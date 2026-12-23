@@ -64,6 +64,9 @@ fn paper(id: &str) -> PathBuf {
 pub fn open(app: &A, id: String, want: Want) -> std::io::Result<Arc<Term>> {
     let mut cmd = want.shell.command(&want.cwd);
     cmd.env_remove("PLOP_INSIDE"); // 사람이 쓰는 터미널이다. 그 안의 AI 를 plop 의 일로 보지 않는다
+    for (k, v) in crate::proxy::lent() {
+        cmd.env(k, v);
+    }
     for (k, v) in &want.env {
         cmd.env(k, v);
     }

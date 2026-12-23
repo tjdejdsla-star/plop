@@ -24,6 +24,7 @@ pub(super) fn text(app: &A) -> String {
     }
     let used = |v: &Value| v.as_f64().map(|p| format!("{p:.0}%")).unwrap_or("모름".into());
     out.push(format!("- 사용량: 5시간 {}, 이번 주 {}", used(&all["usage"]["five"]), used(&all["usage"]["week"])));
+    out.push(format!("- {}", crate::connectors::line(&app.store)));
     out.push(format!("- 지금 시각: {}", fmt("%Y-%m-%d %H:%M", now())));
     out.join("\n")
 }

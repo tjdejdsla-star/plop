@@ -1,6 +1,7 @@
 //! 이 일을 맡길 AI 를 고른다: 일 한 줄을 route 의 주문(Want)으로 바꾸고, 고른 이름으로 엔진을 찾는다.
 use super::missions;
 use crate::app::A;
+use crate::connectors;
 use crate::engines::{self, Role, E};
 use crate::route::{self, Pick, Want};
 use crate::store::Row;
@@ -23,7 +24,7 @@ pub enum NoAi {
 /// 이 일을 맡길 AI. tried 는 이번에 이미 안 된 AI.
 pub fn choose(app: &A, j: &Row, tried: &[String]) -> Result<Choice, NoAi> {
     let first = |or: Option<f64>| soonest(app).map(|(_, until)| until).or(or);
-    match ask(app, &Want { skip: tried.to_vec(), ..want(app, j) }) {
+    match ask(app, j, &Want { skip: tried.to_vec(), ..want(app, j) }) {
         // 모두 쉬면 route 는 쉬는 것 가운데서 골라 준다
         Ok(c) => match engines::resting(app, c.engine.name()) {
             Some(until) => Err(NoAi::Resting(first(Some(until)).unwrap_or(until))),
@@ -63,12 +64,12 @@ fn want(app: &A, j: &Row) -> Want {
     w
 }
 
-fn ask(app: &A, want: &Want) -> Result<Choice, String> {
+fn ask(app: &A, j: &Row, want: &Want) -> Result<Choice, String> {
     #[cfg(test)]
     if let Some(got) = super::fake::choose(app, want) {
         return got;
     }
-    let pick = route::pick(app, Role::Work, want)?;
+    let pick = connectors::first(app, j, route::order(app, Role::Work, want), want.engine.is_some()).ok_or(route::NO_AI)?;
     match engines::get(&pick.engine) {
         Some(engine) => Ok(Choice { pick, engine }),
         None => Err("고른 AI 를 찾지 못했어요. 설정 > AI 에서 확인해 주세요.".into()),

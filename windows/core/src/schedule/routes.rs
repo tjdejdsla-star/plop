@@ -107,9 +107,16 @@ fn found(s: &Store, id: i64) -> Result<Booked, Bad> {
 }
 
 fn make(app: &A, rq: &Rq) -> Res {
-    let (s, d) = (&app.store, rq.json()?);
-    let mut new = read(s, &d)?;
-    new.more = more(s, &d, new.more)?;
+    let d = rq.json()?;
+    static AI: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z0-9_-]{1,40}$").unwrap());
+    let from = From { src: "hub", want: d["engine"].as_str().filter(|e| AI.is_match(e)), ..From::default() };
+    write(&app.store, &d, from).map(Into::into)
+}
+
+/// 예약 하나를 적는다 → 화면에 줄 카드와 알리는 말.
+pub(super) fn write(s: &Store, d: &Value, from: From) -> Result<Value, Bad> {
+    let mut new = read(s, d)?;
+    new.more = more(s, d, new.more)?;
     if d.get("checks").is_some() {
         new.checks = checks(&d["checks"])?;
     }
@@ -117,10 +124,8 @@ fn make(app: &A, rq: &Rq) -> Res {
         new.project = project(s, &d["project"])?;
     }
     new.quiet = d.get("quiet").map_or(new.quiet, truthy);
-    static AI: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z0-9_-]{1,40}$").unwrap());
-    let from = From { src: "hub", want: d["engine"].as_str().filter(|e| AI.is_match(e)), ..From::default() };
     let b = row::add(s, &new, from).map_err(|e| Bad::new(409, e))?;
-    Ok(json!({"item": card::card(s, &b), "say": words::made(&b)}).into())
+    Ok(json!({"item": card::card(s, &b), "say": words::made(&b)}))
 }
 
 fn edit(app: &A, rq: &Rq) -> Res {

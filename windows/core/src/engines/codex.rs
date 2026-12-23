@@ -43,6 +43,9 @@ const MODELS: Duration = Duration::from_secs(1800);
 const NO_MODELS: Duration = Duration::from_secs(60);
 /// 맡긴 일이 이만큼 길어지면 앞을 간추린다. 그냥 두면 도구를 부를 때마다 쌓인 것을 모두 다시 읽는다.
 const COMPACT_AT: i64 = 160_000;
+/// 다른 열쇠로 돌릴 때 Codex 에 더해 주는 곳의 이름과, 그 열쇠를 건네는 환경 변수.
+const VIA: &str = "plop";
+const VIA_KEY: &str = "PLOP_VIA_KEY";
 /// plop 의 일에는 쓰지 않는 것. 켜 두면 허용을 거치지 않고 화면을 누르거나 창을 띄울 수 있다.
 const OFF: [&str; 6] = ["features.chronicle", "features.computer_use", "features.browser_use", "features.in_app_browser", "features.plugins", "features.apps"];
 
@@ -87,7 +90,7 @@ impl Codex {
 
     fn command(&self, p: &Program) -> std::process::Command {
         let mut c = p.command();
-        c.arg("app-server");
+        c.args(set::extra_args(&self.conf)).arg("app-server");
         if self.conf["lean"] != false {
             for key in OFF {
                 c.args(["-c", &format!("{key}=false")]);
@@ -100,6 +103,7 @@ impl Codex {
         if let Some(d) = set::profile_dir(&self.conf) {
             c.env(MAKER.profile, d).env_remove("CODEX_API_KEY");
         }
+        c.envs(set::via(&self.conf).map(|v| (VIA_KEY, v.key)));
         c
     }
 
@@ -165,6 +169,15 @@ impl Codex {
             "cwd": req.cwd, "sandbox": sandbox, "approvalPolicy": ask, "approvalsReviewer": "user", "model": self.model(req),
             "config": {"model_auto_compact_token_limit": self.conf["compact_at"].as_i64().unwrap_or(COMPACT_AT)},
         });
+        if let Some(via) = set::via(&self.conf) {
+            let base = via.base.unwrap_or_else(|| "https://api.openai.com/v1".into());
+            p["config"]["model_provider"] = json!(VIA);
+            p["config"][format!("model_providers.{VIA}")] = json!({"name": "plop", "base_url": base, "env_key": VIA_KEY, "wire_api": "responses"});
+        }
+        // 열쇠가 든 설정이라 명령줄이 아니라 이 글로 준다
+        for (name, server) in crate::extend::for_codex(&req.gear) {
+            p["config"][name] = server;
+        }
         if !req.system.is_empty() {
             p["developerInstructions"] = json!(req.system);
         }
@@ -172,7 +185,7 @@ impl Codex {
             Some(id) => {
                 p["threadId"] = json!(id);
                 p["excludeTurns"] = json!(true);
-                ("thread/resume", p)
+                (if req.fork { "thread/fork" } else { "thread/resume" }, p)
             }
             None => ("thread/start", p),
         }

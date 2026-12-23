@@ -8,7 +8,7 @@ use crate::engines::{Event, Fail, Outcome, Req, Role, Tools};
 use crate::store::{Row, ToolStart};
 use crate::term::output;
 use crate::util::*;
-use crate::{conf, ship, site, usage};
+use crate::{conf, extend, ship, site, usage};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -70,12 +70,22 @@ pub fn take(app: &A, j: &Row, c: &Choice, before: Option<&Before>, more: bool) -
     );
     // 자리부터 낸다: 지시문에 그 자리가 적힌다
     let cwd = if j.s("kind") == "review" { conf::work_dir() } else { site::enter(app, j, folders::home_of(app, j)) };
-    let setup = Setup { resume, fresh, active, before: before.map(|b| b.label.as_str()), label: &c.pick.label };
-    let texts = prompt::build(app, j, &setup);
-    let call = Call { app, j, c, system: texts.system, cwd, more, limit: time_limit(j), began };
+    let setup = Setup { resume, fresh, active, before: before.map(|b| b.label.as_str()), engine: &c.pick.engine, label: &c.pick.label };
+    let mut texts = prompt::build(app, j, &setup);
+    let (gear, told) = extend::for_job(app, j, c.engine.as_ref(), &cwd);
+    texts.prompt += &told;
+    let call = Call { app, j, c, system: texts.system, cwd, gear, more, limit: time_limit(j), began };
     let session = j.os("session_id").filter(|_| resume).map(String::from);
     let mut took = call.go(texts.prompt, session, if resume { "followup" } else { "work" });
     took.resumed = resume;
+    if resume && !took.acted && took.out.fail == Some(Fail::Other) {
+        // 하던 대화가 이 PC 에 남아 있지 않다(오래되면 AI 앱이 지운다)
+        app.store.update_job_quiet(j.i("id"), json!({"session_id": null}));
+        app.store.note_quiet(j.i("id"), "하던 대화를 다시 열지 못해, 앞 결과를 들고 새 대화로 이어서 해요.");
+        if let Some(j) = app.store.job(j.i("id")).filter(|j| j.s("status") == "running") {
+            return take(app, &j, c, before, more);
+        }
+    }
     call.ask_to_finish(&mut took);
     took
 }
@@ -106,6 +116,7 @@ struct Call<'a> {
     c: &'a Choice,
     system: String,
     cwd: PathBuf,
+    gear: extend::Gear,
     more: bool,
     limit: Duration,
     began: f64,
@@ -123,6 +134,8 @@ impl Call<'_> {
             model: c.pick.model.clone(),
             effort: c.pick.effort.clone(),
             cwd: self.cwd.clone(),
+            // 이 일이 AI 를 부른 적이 없는데 이을 대화가 있으면 밖에서 가져온 것이다. 그 대화에는 아무것도 더하지 않는다
+            fork: session.is_some() && app.store.n("SELECT COUNT(*) FROM runs WHERE job_id=?", [jid]) == 0,
             resume: session,
             tools: if review { Tools::Read } else { Tools::All },
             limit: self.limit,
@@ -130,6 +143,7 @@ impl Call<'_> {
             env: if review { vec![] } else { [crate::project::env(app, j), crate::keybox::env(app, jid), crate::ports::env(jid)].concat() },
             stream: review || quick,
             light: quick,
+            gear: self.gear.clone(),
             ..Req::new(Role::Work, prompt)
         };
         let started = now();

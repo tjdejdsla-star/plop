@@ -9,8 +9,8 @@
 //!
 //! 한도에 걸렸을 때(Fail::Limit): `limited(app, e, model, &out)` 를 부르면 풀릴 때까지 쉬게 해 두고, chain 을 다시 부르면 다음 AI 가 온다.
 mod accounts;
+mod acp;
 mod agy;
-mod agy_work;
 mod choices;
 mod claude;
 mod claude_read;
@@ -20,10 +20,13 @@ mod codex;
 mod codex_read;
 mod connect;
 mod cool;
+mod doctor;
 mod fault;
 mod find;
 mod link;
 mod local;
+mod menu;
+mod more;
 mod resume;
 mod roles;
 mod rpc;
@@ -36,14 +39,14 @@ mod warm;
 mod web;
 
 pub use choices::when_ko;
-pub use claude::{user_servers as servers, GATE};
+pub use claude::GATE;
 pub use codex::windows as codex_windows;
 pub use cool::{answered, limited, rest, rest_model, resting, resting_models, waits, wake};
-pub use link::{connections, down_text, login_text, missing_text, none_ready, poke, signed_out};
+pub use link::{claude_command, connections, down_text, login_text, missing_text, none_ready, poke, signed_out};
 pub use resume::resume;
-pub use set::{all, chain, get, listed, overview};
+pub use set::{all, built_in, chain, confs, get, listed, name_of, overview};
 #[cfg(test)]
-pub use tests::{app as test_app, own_app, room as test_room};
+pub use tests::{app as test_app, fake, model_server, own_app, room as test_room};
 pub use web::PIECE;
 
 use crate::app::A;
@@ -98,6 +101,8 @@ pub struct Req {
     pub cwd: PathBuf,
     /// 이어 할 대화 번호
     pub resume: Option<String>,
+    /// 그 대화는 두고 갈래를 내어 잇는다(밖에서 하던 대화)
+    pub fork: bool,
     pub tools: Tools,
     /// 답을 이 모양(JSON Schema)으로. 받지 못하는 AI 는 지시문에 적어 준다
     pub schema: Option<Value>,
@@ -112,6 +117,8 @@ pub struct Req {
     pub light: bool,
     /// 더 줄 환경 변수
     pub env: Vec<(String, String)>,
+    /// 일에 붙일 꾸러미와 MCP 서버
+    pub gear: crate::extend::Gear,
 }
 
 impl Req {
@@ -129,6 +136,7 @@ impl Req {
             effort: String::new(),
             cwd: crate::conf::work_dir(),
             resume: None,
+            fork: false,
             tools: Tools::None,
             schema: None,
             allow: vec![],
@@ -137,6 +145,7 @@ impl Req {
             stream: false,
             light: false,
             env: vec![],
+            gear: Default::default(),
         }
     }
 }

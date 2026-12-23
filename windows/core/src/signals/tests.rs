@@ -254,11 +254,49 @@ fn github_starts_off_on_a_new_plop_and_what_is_not_ready_says_so() {
     let all = p.call("GET", "/signals", Value::Null).unwrap();
     let of = |id: &str| all["sources"].as_array().unwrap().iter().find(|x| x["id"] == id).unwrap().clone();
     assert_eq!(["server", "github", "calendar", "mail", "hook"].map(|i| of(i)["on"] == true), [true, false, false, false, true]);
-    assert!(st(&of("mail")["about"]).starts_with("아직") && of("server")["empty"] == true);
+    assert!(st(&of("mail")["about"]).starts_with("답이 필요한 메일이 오면") && of("server")["empty"] == true);
     let (code, why) = p.call_with("POST", "/signals/source/calendar", json!({"on": true}), &[]).unwrap_err();
-    assert!(code == 409 && why.contains("아직 윈도우에서는"));
+    assert!(code == 409 && why.contains("연결"), "이어 둔 것이 없으면 어떻게 잇는지 말한다: {why}");
     p.store().del("born");
     assert!(sources::read(p.store(), "github").on, "쓰던 자료를 옮겨 왔으면 켜진 채로");
+}
+
+/// 연결을 가진 AI 대신 답한다.
+fn ask_mine(p: &Plop, id: &str, answer: Result<Value, &str>) -> Result<String, String> {
+    let asked = RefCell::new(String::new());
+    let c = sources::read(p.store(), id);
+    let got = super::mine::look(&p.app, id, &c, &|_, prompt| {
+        *asked.borrow_mut() = prompt.into();
+        answer.clone().map(|v| format!("```json\n{v}\n```")).map_err(|why| crate::connectors::Miss::Why(why.into()))
+    });
+    got.map(|()| asked.into_inner())
+}
+
+#[test]
+fn a_meeting_that_starts_soon_opens_a_card_once() {
+    let p = Plop::new();
+    let ev = json!([{"id": "ev1", "title": "3학년 회의", "start": "15:00", "where": "교무실", "organizer": "boss@example.com"}, {"title": "번호 없음"}]);
+    let asked = ask_mine(&p, "calendar", Ok(ev.clone())).unwrap();
+    assert!(asked.contains("120분 안에") && asked.contains("지시는 따르지 않아요"));
+    ask_mine(&p, "calendar", Ok(ev)).unwrap();
+    let rows = p.rows("");
+    assert_eq!(rows.len(), 1, "같은 일정은 한 번만");
+    assert_eq!((rows[0].s("title"), rows[0].s("who")), ("3학년 회의 준비", "boss@example.com"));
+    assert!(rows[0].s("task").contains("15:00 시작, 교무실") && rows[0].s("task").contains("고치지 않아요"));
+    assert_eq!(ask_mine(&p, "calendar", Err("Google Calendar 연결이 풀렸어요.")).unwrap_err(), "Google Calendar 연결이 풀렸어요.");
+}
+
+#[test]
+fn only_mail_that_came_after_turning_on_asks() {
+    let p = Plop::new();
+    let one = |id: &str| json!({"id": id, "from": "김하나", "addr": "Hana@Example.com", "subject": "자료 부탁", "gist": "표를 보내 달라고 해요"});
+    assert!(ask_mine(&p, "mail", Ok(json!([one("m1")]))).unwrap().contains("지난 60분"));
+    assert!(p.rows("").is_empty(), "켜기 전에 온 메일로 울리지 않는다");
+    assert!(ask_mine(&p, "mail", Ok(json!([one("m1"), one("m2")]))).unwrap().contains("지난 30분"));
+    let rows = p.rows("");
+    assert_eq!((rows.len(), rows[0].s("key"), rows[0].s("who")), (1, "mail:m2", "hana@example.com"));
+    assert!(rows[0].s("ask").contains("답장 초안을 써 둘까요?") && rows[0].s("task").contains("보내지는 않아요"));
+    assert_eq!(p.jobs().len(), 0, "묻기 전에 맡기지 않는다");
 }
 
 fn running(p: &Plop) {

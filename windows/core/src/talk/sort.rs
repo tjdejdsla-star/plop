@@ -3,7 +3,7 @@ use super::{about, hand, held, many, plain, plan, reply, route_line, tasks, Line
 use crate::engines::{self, Auth, Role};
 use crate::prelude::*;
 use crate::rules::{self, Kind};
-use crate::{addons, choice, memory, schedule, settings, signals, threads};
+use crate::{addons, choice, extend, memory, schedule, settings, signals, threads};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -189,6 +189,9 @@ impl Said<'_> {
         let front = self.front(asked);
         if let Some((say, id)) = addons::heard(self.app, self.text, self.line.here["thread"].as_i64(), front) {
             return Some(json!({"parts": [], "talk": self.tell(&say), "addon_plan": id}));
+        }
+        if let Some(say) = extend::heard(self.app, self.bare, front) {
+            return Some(json!({"parts": [], "talk": self.tell(&say)}));
         }
         let (say, id) = addons::at_once(self.app, self.bare, front)?;
         Some(json!({"parts": [], "talk": self.tell(&say), "addon": id}))

@@ -102,7 +102,8 @@ impl Seat {
 
 /// 켜 둔 자리에 물어도 되는 것: 흘려 받는 대화.
 pub fn fits(req: &Req) -> bool {
-    req.role == Role::Talk && req.stream && req.tools != Tools::All && req.schema.is_none()
+    // 연결을 여는 물음은 그 서버들까지 켜져, 켜 두면 메모리를 쥐고 있다
+    req.role == Role::Talk && req.stream && req.tools != Tools::All && req.schema.is_none() && req.allow.is_empty()
 }
 
 /// 이어 갈 대화면 그 대화의 자리, 새 대화면 빈 자리. 없으면 켠다. 꺼낸 자리는 돌려놓을 때까지 다른 차례가 쓰지 못한다.

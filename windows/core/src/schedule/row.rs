@@ -247,7 +247,7 @@ pub fn due(s: &Store, now: f64) -> Vec<Booked> {
 
 /// 사람이 아닌 곳(신호, 다른 AI, 일의 결과)에서 생긴 예약인가. 남의 글이 사람 없이 도는 일을 만들지 못하게 꺼 둔 채로 적는다.
 fn from_outside(src: &str) -> bool {
-    matches!(src, "signal" | "webhook" | "agent" | "mail" | "calendar" | "github" | "hook") || src.starts_with("job")
+    matches!(src, "signal" | "webhook" | "agent" | "mail" | "calendar" | "github" | "hook" | "import") || src.starts_with("job")
 }
 
 /// 예약 하나를 적는다. 못 적으면 사람에게 할 말.

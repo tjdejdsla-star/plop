@@ -212,9 +212,9 @@ fn tools_and_links_are_picked_for_a_project() {
     p.call("POST", "/project/앱/tools", json!({"tools": ["표"], "mcp": ["지도"]})).unwrap();
     let all = || Map::from_iter(["지도", "메일"].map(|k| (k.to_string(), json!({}))));
     let j = job(&p, "앱", Some(&mk(work.join("앱"))));
-    assert_eq!(servers(&p.app, j.i("id"), all()).keys().collect::<Vec<_>>(), ["지도"]);
+    assert_eq!(servers(&p.app, &j, all()).keys().collect::<Vec<_>>(), ["지도"]);
     p.call("POST", "/project/앱/tools", json!({"mcp": null})).unwrap();
-    assert_eq!(servers(&p.app, j.i("id"), all()).len(), 2);
+    assert_eq!(servers(&p.app, &j, all()).len(), 2);
     assert_eq!(rules::own("앱")["tools"], json!(["표"]));
 }
 

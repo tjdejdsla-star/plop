@@ -1,6 +1,6 @@
 //! 말 한 줄로 고치기: "평일 아침 8시로 바꿔 줘". 바로 고치고 무엇을 바꿨는지 알려 주며, 한 번 되돌릴 수 있다.
 //! 명령이 있는 기능은 앱에서 고칠 수 없어 보통 일로 맡긴다.
-use super::book::{self, Addon, LINKS};
+use super::book::{self, Addon};
 use super::{desk, plan, run};
 use crate::prelude::*;
 use std::time::Duration;
@@ -23,7 +23,7 @@ pub fn edit(app: &A, id: &str, text: &str, ask: &dyn Fn(&str) -> Result<String, 
     if a.commands() || a.error.is_some() {
         return Ok(hand(app, &a, &text, ""));
     }
-    let raw = ask(&prompt(&a, &text)).map_err(|why| Bad::new(409, why))?;
+    let raw = ask(&prompt(s, &a, &text)).map_err(|why| Bad::new(409, why))?;
     let Some(raw) = run::object(&raw) else { return bad(409, "고치지 못했어요. 조금 다르게 말해 주세요.") };
     if truthy(&raw["pc"]) {
         return Ok(hand(app, &a, &text, st(&raw["pc"])));
@@ -54,10 +54,10 @@ fn put(a: &Addon, conf: &Value, prompt: Option<&str>) -> Result<(), Bad> {
     book::write(&a.dir, conf, prompt).map_err(|e| Bad::new(500, format!("기능을 적지 못했어요: {e}")))
 }
 
-fn prompt(a: &Addon, text: &str) -> String {
+fn prompt(s: &Store, a: &Addon, text: &str) -> String {
     let c = &a.conf;
     let now = json!({"name": a.name, "about": c["about"], "prompt": a.task().0, "when": c["when"], "links": a.links(), "ask": a.asks()});
-    let links = LINKS.map(|(k, name)| format!("{k}({name}, 연결 안 됨)")).join(", ");
+    let links = book::links_now(s);
     include_str!("edit.md").replace("{links}", &links).replace("{now}", &head(&now.to_string(), 6000)).replace("{text}", text)
 }
 

@@ -4,7 +4,7 @@ use crate::prelude::*;
 
 fn listing(app: &A) -> Value {
     let s = &app.store;
-    json!({"addons": book::shown(app), "brains": [], "dir": book::root(s).to_string_lossy(), "trash": desk::trash(s)})
+    json!({"addons": book::shown(app), "brains": crate::brain::clients(s), "dir": book::root(s).to_string_lossy(), "trash": desk::trash(s)})
 }
 
 /// 목록에 한 것을 더해 답한다.

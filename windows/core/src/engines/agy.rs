@@ -1,5 +1,5 @@
 //! Gemini(Antigravity CLI `agy`, Google 계정 로그인). server/engines/agy.py 의 자리.
-//! 대화와 나누기는 `--print` 로 한 번에 묻고, 맡긴 일과 명령줄에 실을 수 없는 글은 `agy acp` 로 돌린다(agy_work.rs).
+//! 대화와 나누기는 `--print` 로 한 번에 묻고, 맡긴 일과 명령줄에 실을 수 없는 글은 `agy acp` 로 돌린다(acp.rs).
 //! 지시문을 따로 주는 옵션이 없어 글 앞에 붙인다. 대화에 남으므로 이어 말할 때는 다시 붙이지 않는다.
 use super::cli::Next;
 use super::find::{self, Look, Program};
@@ -60,8 +60,9 @@ impl Agy {
         find::program(&LOOK, st(&self.conf["bin"]))
     }
 
-    pub(super) fn command(&self, p: &Program) -> std::process::Command {
+    fn command(&self, p: &Program) -> std::process::Command {
         let mut c = p.command();
+        c.args(set::extra_args(&self.conf));
         for k in KEYS {
             c.env_remove(k);
         }
@@ -69,24 +70,7 @@ impl Agy {
         c
     }
 
-    /// 앞에 지시문을 붙인 글.
-    pub(super) fn text(req: &Req) -> String {
-        let mut text = req.prompt.clone();
-        if !req.system.is_empty() && req.resume.is_none() {
-            text = format!("[지시문]\n{}\n\n[받은 글]\n{text}", req.system);
-        }
-        let lead = match req.tools {
-            Tools::None => "도구를 쓰지 말고 글로만 답한다.\n\n",
-            Tools::Read => "파일을 만들거나 고치지 말고, 읽기와 찾기만 해서 답한다.\n\n",
-            Tools::All => "",
-        };
-        if let Some(s) = &req.schema {
-            text.push_str(&shape::ask_for(s));
-        }
-        format!("{lead}{text}")
-    }
-
-    pub(super) fn chosen(&self, req: &Req) -> Option<String> {
+    fn chosen(&self, req: &Req) -> Option<String> {
         [req.model.as_str(), st(&self.conf["model"])].into_iter().find(|m| !m.is_empty()).map(|m| {
             // 모델 이름 뒤에 노력이 붙는다: gemini-…-neon-high
             let plain = !["-low", "-medium", "-high"].iter().any(|e| m.ends_with(e));
@@ -100,12 +84,12 @@ impl Agy {
 
     /// 글을 명령줄에 실을 수 있나. .cmd 를 거치면 줄바꿈과 따옴표도 깨진다.
     fn fits(p: &Program, req: &Req) -> bool {
-        !p.batch() && Agy::text(req).encode_utf16().count() <= LINE
+        !p.batch() && acp::text(req).encode_utf16().count() <= LINE
     }
 
     /// 한 번 묻고 답을 받는다.
     fn print(&self, p: &Program, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {
-        let text = Agy::text(req);
+        let text = acp::text(req);
         let started = Instant::now();
         let mut cmd = self.command(p);
         // 글은 --print= 에 붙여야 한다. 띄어 쓰면 다음 옵션을 글로 읽는다
@@ -274,7 +258,9 @@ impl Engine for Agy {
         let Some(p) = self.program() else { return Outcome::failed(Fail::Down, "이 PC 에서 Gemini(agy)를 찾지 못했어요.") };
         let _ = std::fs::create_dir_all(&req.cwd);
         if req.tools == Tools::All || !Agy::fits(&p, req) {
-            super::agy_work::run(self, &p, app, req, on, stop)
+            let mut cmd = self.command(&p);
+            cmd.arg("acp");
+            acp::run(acp::Way { who: "Gemini".into(), cmd, model: self.chosen(req) }, app, req, on, stop)
         } else {
             self.print(&p, req, on, stop)
         }

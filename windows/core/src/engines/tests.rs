@@ -230,6 +230,8 @@ fn codex_talks_and_counts_only_this_turn() {
     assert_eq!(deltas(&seen), out.text);
     let again = play(&codex(), Req { resume: Some("thread-9".into()), ..ask(Role::Talk, Tools::Read, "그리고요") }, &Stop::default()).1;
     assert_eq!(again.session.as_deref(), Some("thread-9"));
+    let branch = play(&codex(), Req { resume: Some("thread-9".into()), fork: true, ..ask(Role::Talk, Tools::Read, "그리고요") }, &Stop::default()).1;
+    assert_eq!(branch.session.as_deref(), Some("thread-9-fork"), "밖에서 하던 대화는 갈래를 내어 잇는다");
     for o in [&out, &again] {
         assert_eq!((int(&o.usage["input_tokens"]), int(&o.usage["cache_read"]), int(&o.usage["output_tokens"])), (60, 40, 20));
     }
@@ -306,7 +308,7 @@ fn gemini_takes_a_text_too_long_for_the_command_line_and_still_writes_nothing() 
 }
 
 /// 물을 때마다 다음 답을 주는 가짜 모델 서버. (주소, 받은 부탁들)
-fn model_server(answers: Vec<Value>) -> (String, Arc<Mutex<Vec<Value>>>) {
+pub fn model_server(answers: Vec<Value>) -> (String, Arc<Mutex<Vec<Value>>>) {
     let door = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}/v1", door.local_addr().unwrap());
     let got = Arc::new(Mutex::new(vec![]));

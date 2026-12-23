@@ -214,6 +214,12 @@ pub fn ai_rule() -> String {
     )
 }
 
+/// 사전이 있는 언어 (코드, 이름, plop 에 든 것인가).
+pub fn languages() -> Vec<(String, String, bool)> {
+    let ours = |c: &str| c == KO || web::ASSETS.iter().any(|a| a.name == format!("locales/{c}.json"));
+    available().into_iter().map(|c| (c.clone(), name(&c), ours(&c))).collect()
+}
+
 fn name(code: &str) -> String {
     match code {
         KO => "한국어".into(),

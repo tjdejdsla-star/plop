@@ -25,6 +25,19 @@ pub use say::{at_once, keep_line};
 pub use sheet::text as project_text;
 pub use words::secret;
 
+/// 기억 한 줄로 적을 수 있는 글인가.
+pub fn fits(text: &str) -> bool {
+    words::refuse(text).is_none()
+}
+
+/// 다른 곳에 적어 두었던 한 줄을 옮겨 적는다. 프로젝트 이름이 있으면 그 프로젝트의 한 장에. 못 적으면 거짓.
+pub fn bring(app: &A, text: &str, project: Option<&str>) -> bool {
+    match project {
+        Some(name) => sheet::add(app, name, text),
+        None => !matches!(book::change(app, |b| (b.put(text, "import", None, book::rules().most), true)), book::Put::No(_)),
+    }
+}
+
 /// 켜져 있는 동안 들고 있는 것.
 #[derive(Default)]
 struct Memory {

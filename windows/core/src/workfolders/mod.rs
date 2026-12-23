@@ -1,4 +1,4 @@
-//! 맡긴 말이 어느 폴더의 일인지 찾고, 고르고, 기억한다(server/workfolders.py).
+//! 맡긴 말이 어느 폴더의 일인지 찾고, 고르고, 기억한다(server/workfolders.py). 기본 작업 폴더도 여기서 바꾼다(server/prefs.py).
 //!   words   말에서 폴더 이름 찾기          place   일할 수 있는 폴더인가, 그 모양
 //!   look    이름이 맞는 폴더 찾기          known   plop 이 이미 아는 폴더
 //!   auto    말만 보고 정하기, 고르는 창    note    AI 에게 하는 폴더 안내
@@ -225,6 +225,28 @@ pub fn give(app: &A, entry: i64, jobs: &[(i64, &str)], here: &Value, handed: boo
     }
 }
 
+/// 기본 작업 폴더: 폴더를 고르지 않은 일을 하고 결과를 모으는 곳. 바꾼 것은 다시 켜야 쓴다.
+fn r_base(_: &A, _: &Rq) -> Res {
+    let to = conf::expand(st(&conf::get()["work_dir"]));
+    Ok(json!({"work_dir": to.to_string_lossy(), "short": short(&to)}).into())
+}
+
+/// 사람이 적은 폴더를 기본 작업 폴더로 써도 되나. 문서 폴더처럼 담는 폴더도 된다.
+fn fit(g: &Ground, text: &str) -> Result<PathBuf, Bad> {
+    let Some(to) = g.real(text.trim()).filter(|p| p.is_dir()) else { return bad(404, "그 폴더가 없어요.") };
+    if !g.safe(&to, true) {
+        return bad(403, "이 폴더는 고를 수 없어요. 집 폴더나 다른 드라이브 안의 폴더를 골라 주세요.");
+    }
+    Ok(to)
+}
+
+fn r_set_base(_: &A, rq: &Rq) -> Res {
+    let to = fit(&Ground::now(), st(&rq.json()?["path"]))?;
+    conf::save(json!({"work_dir": to.to_string_lossy()})).map_err(|e| Bad::new(500, e))?;
+    let say = "기본 작업 폴더를 바꿨어요. plop 을 다시 켜면 반영돼요.";
+    Ok(json!({"work_dir": to.to_string_lossy(), "restart": true, "say": say}).into())
+}
+
 fn r_keep(app: &A, rq: &Rq) -> Res {
     let d = rq.json()?;
     let name = st(&d["alias"]).trim();
@@ -248,6 +270,8 @@ pub const PIECE: Piece = Piece {
     routes: |r| {
         r.post("/workfolders", r_find);
         r.post("/workfolders/remember", r_keep);
+        r.get("/settings/workdir", r_base);
+        r.post("/settings/workdir", r_set_base);
     },
     ..Piece::NONE
 };

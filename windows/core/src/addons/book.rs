@@ -5,9 +5,21 @@ use crate::prelude::*;
 use std::path::{Path, PathBuf};
 
 /// 명령 없는 기능이 읽을 수 있는 곳
-pub const LINKS: [(&str, &str); 3] = [("calendar", "캘린더"), ("mail", "메일"), ("drive", "드라이브")];
+pub const LINKS: [(&str, &str); 5] = [("calendar", "캘린더"), ("mail", "메일"), ("drive", "드라이브"), ("linear", "Linear"), ("jira", "Jira")];
+
+/// 지금 읽을 수 있게 이어져 있나.
+pub fn linked(s: &Store, kind: &str) -> bool {
+    !crate::connectors::holders(s, kind).is_empty()
+}
+
+/// 이을 수 있는 곳마다 지금 이어져 있는지 한 줄로. 기능을 짜는 AI 에게 준다.
+pub fn links_now(s: &Store) -> String {
+    let word = |k: &str| if linked(s, k) { "연결됨" } else { "연결 안 됨" };
+    LINKS.map(|(k, name)| format!("{k}({name}, {})", word(k))).join(", ")
+}
+
 /// 쓰는 권한: (이름, 화면의 말, 권한 단계의 몇째인가)
-const PERMS: [(&str, &str, usize); 11] = [
+const PERMS: [(&str, &str, usize); 13] = [
     ("files.read", "PC 파일 읽기", 0),
     ("files.write", "PC 파일 만들고 고치기", 1),
     ("run", "PC 에서 명령 돌리기", 2),
@@ -15,6 +27,8 @@ const PERMS: [(&str, &str, usize); 11] = [
     ("calendar.read", "캘린더 읽기", 0),
     ("mail.read", "메일 읽기", 0),
     ("drive.read", "드라이브 읽기", 0),
+    ("linear.read", "Linear 읽기", 0),
+    ("jira.read", "Jira 읽기", 0),
     ("calendar.write", "캘린더에 넣기", 1),
     ("send", "바깥으로 보내기(메신저·메일)", 2),
     ("github", "GitHub 저장소 만들기·올리기", 2),
@@ -143,8 +157,23 @@ impl Addon {
         LINKS.iter().map(|(k, _)| *k).filter(|k| has(k)).collect()
     }
 
+    /// 부르는 말. 작성칸에 더해 둔 단추의 말도 부르는 말이다.
     pub fn asks(&self) -> Vec<String> {
-        self.conf["ask"].as_array().into_iter().flatten().map(|v| st(v).to_string()).filter(|v| !v.is_empty()).take(6).collect()
+        let own = self.conf["ask"].as_array().into_iter().flatten().map(|v| st(v).to_string()).filter(|v| !v.is_empty()).take(6);
+        let mut out: Vec<String> = own.chain(self.says().iter().map(|c| st(&c["say"]).to_string())).collect();
+        let mut seen = std::collections::HashSet::new();
+        out.retain(|w| seen.insert(w.clone()));
+        out
+    }
+
+    /// 작성칸에 더하는 단추 [{say, button}].
+    pub fn says(&self) -> Vec<Value> {
+        let one = |c: &Value| {
+            let (say, button) = (head(&one_line(st(&c["say"])), 40), head(&one_line(st(&c["button"])), 20));
+            let button = if button.is_empty() { head(&say, 20) } else { button };
+            (!say.is_empty()).then(|| json!({"say": say, "button": button}))
+        };
+        self.conf["commands"].as_array().into_iter().flatten().filter_map(one).take(6).collect()
     }
 
     /// 알릴 때 쓰는 이름.
@@ -258,6 +287,13 @@ pub fn set_on(s: &Store, id: &str, on: Option<bool>) {
 /// 사람이 켜고 끈 적이 있으면 그 값.
 pub fn chosen(s: &Store, id: &str) -> Value {
     s.get(ON)[id].clone()
+}
+
+/// 켜 둔 기능들이 작성칸에 더하는 단추.
+pub fn commands(s: &Store) -> Vec<Value> {
+    let on = load(s).into_iter().filter(|a| a.on(s));
+    let of = |a: Addon| a.says().into_iter().take(4).map(move |c| json!({"addon": a.id, "say": c["say"], "button": c["button"]})).collect::<Vec<_>>();
+    on.flat_map(of).take(12).collect()
 }
 
 /// 화면에 줄 기능 모두.

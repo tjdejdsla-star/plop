@@ -41,7 +41,7 @@ fn ai(name: &'static str, act: impl Fn(&Req, &mut dyn FnMut(Event), &Stop) -> Ou
 }
 
 fn seat(e: E) -> Seat {
-    Seat { ai: e, model: String::new(), effort: String::new(), why: String::new() }
+    Seat { ai: e, model: String::new(), effort: String::new(), why: String::new(), link: None }
 }
 
 /// 글자를 나눠 보내며 이 글로 답하는 AI.

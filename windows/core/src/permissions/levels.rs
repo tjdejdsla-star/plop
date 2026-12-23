@@ -109,7 +109,7 @@ pub struct Facts {
     pub capped: bool,
 }
 
-const OUTSIDE: &[&str] = &["signal", "bot", "telegram", "mail", "webhook"];
+const OUTSIDE: &[&str] = &["signal", "bot", "telegram", "slack", "mail", "webhook"];
 
 pub fn facts(store: &Store, job: Option<&Row>) -> Facts {
     let Some(j) = job else { return Facts::default() };
@@ -139,7 +139,8 @@ pub fn effective(c: &Value, store: &Store, f: &Facts) -> (Level, &'static str) {
     let base = stored(c);
     let num = |n: Option<i64>| n.map(|n| n.to_string()).unwrap_or_default();
     let get = |key: &str, id: String| if id.is_empty() { None } else { picked(&c[key][id.as_str()]) };
-    if let Some(l) = get("perm_jobs", num(f.job)) {
+    // 뒤의 것은 말을 보낼 때 고른 단계다(talk/tasks.rs)
+    if let Some(l) = get("perm_jobs", num(f.job)).or_else(|| f.job.and_then(|j| picked(&store.get(&format!("reqperm:job:{j}"))))) {
         return (l, "job");
     }
     if let Some(l) = get("perm_entries", num(f.entry)).or_else(|| f.entry.and_then(|e| picked(&store.get(&format!("reqperm:entry:{e}"))))) {

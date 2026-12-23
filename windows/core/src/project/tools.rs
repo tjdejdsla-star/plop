@@ -1,7 +1,7 @@
 //! 이 프로젝트의 일에 늘 붙이거나 뺄 도구와 연결, 그리고 프로젝트를 한눈에 보는 한 장(server/projhome.py 의 tools_list·set_tools·bot).
 use super::{fit, folders, rules};
 use crate::prelude::*;
-use crate::{addons, engines, memory, schedule};
+use crate::{addons, extend, memory, schedule};
 
 const BY_ITSELF: &str = "일에 맞게 저절로 붙여요";
 
@@ -28,7 +28,7 @@ fn list(s: &Store, name: &str) -> Value {
         Some(p) if p.contains(&n.as_str()) => "on",
         _ => "off",
     };
-    let links: Vec<Value> = engines::servers(&conf::work_dir()).keys().map(|n| json!({"name": n, "state": link(n)})).collect();
+    let links: Vec<Value> = extend::servers_at(&conf::work_dir()).keys().map(|n| json!({"name": n, "state": link(n)})).collect();
     let kept = items.iter().chain(&links).filter(|x| x["state"] == "on").count();
     let say = if kept > 0 { format!("이 프로젝트 일에 늘 붙이는 것 {kept}개") } else { BY_ITSELF.into() };
     json!({"items": items, "mcp": links, "say": say})
@@ -56,8 +56,8 @@ pub fn set(app: &A, rq: &Rq) -> Res {
 }
 
 /// 이 프로젝트의 일에 붙일 연결. 고른 것이 없으면 그대로 둔다.
-pub fn servers(app: &A, job: i64, mut all: Map<String, Value>) -> Map<String, Value> {
-    let rule = app.store.job(job).and_then(|j| super::note::project(app, &j)).map(|n| rules::own(&n)["mcp"].clone());
+pub fn servers(app: &A, j: &Row, mut all: Map<String, Value>) -> Map<String, Value> {
+    let rule = super::note::project(app, j).map(|n| rules::own(&n)["mcp"].clone());
     if let Some(Value::Array(want)) = rule {
         all.retain(|k, _| want.iter().any(|w| w == k));
     }

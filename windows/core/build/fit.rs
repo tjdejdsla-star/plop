@@ -11,13 +11,10 @@ const PAGE: &[(&str, &str)] = &[
     ("id==='codex'?'ChatGPT 앱에서 로그인해 주세요':'로그인 창을 열었어요'", "'로그인 창을 열었어요'"),
     // Mac 권한 묶음. 윈도우에는 앱마다 켜 줘야 하는 화면·파일 권한이 없다
     ("(macHere()?macpRows():'')", "''"),
-    // Mac 의 앱을 누르는 권한과 Google 계정은 한 장에 있다. 둘 다 윈도우에는 아직 없다
-    (
-        "if(['localhost','127.0.0.1','[::1]'].includes(location.hostname)) out.push(s3box('',[s3r('Mac 제어와 Google',",
-        "if(0) out.push(s3box('',[s3r('Mac 제어와 Google',",
-    ),
-    (",['google','Google','메일 보내기·Drive']]", "]"),
-    ("if(!ga.length)ga.push(s3r('Google',", "if(0)ga.push(s3r('Google',"),
+    // Mac 의 앱을 누르는 권한과 Google 계정이 함께 있던 장. 여기서는 Google 계정만 다룬다
+    ("s3r('Mac 제어와 Google',", "s3r('Google 계정',"),
+    ("'앱 조작 권한 · Gmail 발송 · Drive 업로드'", "'Gmail 발송 · Drive 업로드'"),
+    ("설정 › Mac 제어와 Google 에 Google Cloud 앱을", "설정의 Google 계정에 Google Cloud 앱을"),
     // 이 PC 의 화면을 보는 기능이 없어, 켜질 때마다 있는지 묻지 않는다
     ("function macViewAsk(){ if(!live||vwApp()) return; ", "function macViewAsk(){ return; "),
     // iPhone 앱은 아직 컴퓨터 한 대만 기억한다. Mac 과 잇던 것이 말없이 끊기지 않게 찍기 전에 알린다
@@ -47,20 +44,21 @@ pub fn welcome(name: &str, s: String) -> String {
     }
 }
 
-/// Mac 권한과 Google 계정을 다루던 장. 둘 다 윈도우에는 없어, 누를 것 없이 그렇다고만 적는다.
-fn direct(s: String) -> String {
-    let row = |name: &str, say: &str| format!(r#"<div class="s3r two"><div class="s3n"><b>{name}</b><small>{say}</small></div></div>"#);
-    let rows = row("PC 접근 권한", "윈도우에는 plop 에 따로 켜 줄 권한이 없어요.") + &row("Google 계정", "Google 계정 연결은 윈도우용 plop 에 아직 없어요.");
-    let s = swap(s, "direct-panel\"></div>", &format!(r#"direct-panel"><h1 class="s3h">PC 제어와 Google</h1><div class="s3x">{rows}</div></div>"#));
-    let s = swap(s, "import {mount} from '/internal/direct/panel.js';\n", "");
-    swap(s, "mount(document.querySelector('.direct-panel'));\n", "")
+/// Mac 권한과 Google 계정을 다루던 장에서 권한 쪽을 가린다. 그 칸들을 고쳐 적는 코드가 있어 없애지는 않는다.
+fn google(s: String) -> String {
+    const FROM: &str = "<h2 class=\"s3t\">Mac 접근 권한</h2>";
+    const TO: &str = "<h2 class=\"s3th\"><span>Google 계정</span>";
+    let s = swap(s, "<h1 class=\"s3h\">Mac 제어와 Google</h1>", "<h1 class=\"s3h\">Google 계정</h1>");
+    let s = swap(s, FROM, &format!("<div hidden>\n{FROM}"));
+    swap(s, TO, "</div>\n<h2 class=\"s3th\"><span>연결한 계정</span>")
 }
 
 /// 그 밖의 화면. 폰에서 이 PC 의 화면을 보는 것은 윈도우에 아직 없어 그 단추를 뺀다.
 /// 키를 파일로 두던 옛 판은 윈도우에 없었다. 옮기는 장도 뺀다.
 pub fn other(name: &str, s: String) -> String {
     match name {
-        "direct.html" => direct(s),
+        "direct.html" => swap(s, "<title>Mac 제어와 Google · plop</title>", "<title>Google 계정 · plop</title>"),
+        "direct_panel.js" => google(s),
         "link.html" => swap(swap(s, "el.append(c, b);", "el.append(b);"), "\nmv();\n", "\n"),
         "keys.html" => swap(swap(s, "<button data-t=\"old\">옛 파일</button>", ""), "맡기기에서 넣거나, 옛 파일에서 옮겨 주세요.", "맡기기에서 넣어 주세요."),
         _ => s,

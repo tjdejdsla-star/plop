@@ -16,7 +16,7 @@ mod place;
 mod review;
 mod routes;
 mod script;
-mod services;
+pub mod services;
 mod shell;
 mod strong;
 mod touch;
@@ -89,6 +89,9 @@ pub fn ask(app: &A, call: &Call<'_>) -> Result<(), String> {
 }
 
 pub fn ask_in(app: &A, call: &Call<'_>, cwd: Option<&str>) -> Result<(), String> {
+    if crate::gate::ours(call.tool) {
+        return Ok(());
+    }
     match judge_in(app, call, cwd) {
         Verdict::Allow => Ok(()),
         Verdict::Deny(m) => Err(m),

@@ -2,6 +2,7 @@
 use super::marks;
 use super::session::{self, Session};
 use super::{about, drop, held, route_line, shown, split, status, Talks, Turn, ATT_MARK};
+use crate::connectors::{self, Link};
 use crate::engines::{self, Event, Fail, Outcome, Req, Role, Stop, Tools, E};
 use crate::prelude::*;
 use crate::route::words::neun_apart;
@@ -27,7 +28,9 @@ pub(super) fn ask(app: &A, t: Turn) {
         about::touch(&a.store);
         // 모두 쉬어도 한 번은 물어본다. 한도가 일찍 풀렸을 수 있고, 아니면 곧바로 받아 둔다
         let list = Some(candidates(&a, &t)).filter(|l| !l.is_empty()).unwrap_or_else(|| order_of(&a, &t));
-        answer(&a, &t, list);
+        let said = t.text.split(ATT_MARK).next().unwrap_or("");
+        let link = if drop::look(&t.text).is_none() { connectors::for_talk(&a, said, t.forced) } else { None };
+        answer(&a, &t, linked(list, link));
     });
 }
 
@@ -71,6 +74,16 @@ pub(super) struct Seat {
     pub effort: String,
     /// 왜 이 AI 인지 한 줄
     pub why: String,
+    /// 캘린더·메일·드라이브를 봐야 하는 말
+    pub link: Option<Arc<Link>>,
+}
+
+/// 연결을 봐야 하는 말이면 그 연결을 가진 AI 부터 묻는다.
+pub(super) fn linked(mut list: Vec<Seat>, link: Option<Link>) -> Vec<Seat> {
+    let Some(link) = link.map(Arc::new) else { return list };
+    list.iter_mut().for_each(|s| s.link = Some(link.clone()));
+    list.sort_by_key(|s| !link.opens(s.ai.name()));
+    list
 }
 
 /// 지금 답할 수 있는 AI. 한도로 쉬는 것은 뺀다.
@@ -93,7 +106,7 @@ fn order_of(app: &A, t: &Turn) -> Vec<Seat> {
         uses: drop::look(&t.text).map(|d| d.uses()).unwrap_or_default(),
         ..Default::default()
     };
-    let seat = |p: route::Pick| Some(Seat { ai: engines::get(&p.engine)?, model: p.model, effort: p.effort, why: p.why });
+    let seat = |p: route::Pick| Some(Seat { ai: engines::get(&p.engine)?, model: p.model, effort: p.effort, why: p.why, link: None });
     route::order(app, Role::Talk, &want).into_iter().filter_map(seat).collect()
 }
 
@@ -272,7 +285,8 @@ fn order(app: &A, t: &Turn, seat: &Seat, ses: &mut Session, resume: Option<Strin
     }
     let thrown = drop::look(&t.text);
     let guide = thrown.as_ref().map(|d| d.guide());
-    let now = [t.forced.then_some(FORCED), t.text.contains(ATT_MARK).then_some(FILES), guide.as_deref()];
+    let link = seat.link.as_deref();
+    let now = [t.forced.then_some(FORCED), t.text.contains(ATT_MARK).then_some(FILES), guide.as_deref(), link.map(|l| l.note(seat.ai.name()))];
     let now: Vec<&str> = now.into_iter().flatten().collect();
     if !now.is_empty() {
         note.push_str(&format!("[이번 말에 덧붙는 지시]\n{}\n\n", now.join("\n\n")));
@@ -284,6 +298,7 @@ fn order(app: &A, t: &Turn, seat: &Seat, ses: &mut Session, resume: Option<Strin
         effort: if seat.effort.is_empty() { "medium".into() } else { seat.effort.clone() },
         resume,
         tools: Tools::Read,
+        allow: link.filter(|l| l.opens(seat.ai.name())).map(|l| l.tools.clone()).unwrap_or_default(),
         cwd: workfolders::chosen(&t.here["folder"]).unwrap_or_else(conf::work_dir),
         limit: Duration::from_secs((int(&c["timeouts"]["talk"]).max(20) as u64).max(thrown.map_or(0, |d| d.limit()))),
         stream: true,

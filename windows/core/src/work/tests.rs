@@ -224,6 +224,38 @@ fn a_limit_of_one_model_moves_on_with_another_of_the_same_ai() {
 }
 
 #[test]
+fn a_talk_brought_from_outside_goes_on_as_a_branch_and_a_lost_one_starts_anew() {
+    let d = open(json!({}));
+    let seen = Arc::new(Mutex::new(Vec::<(Option<String>, bool)>::new()));
+    let log = seen.clone();
+    d.fakes.add("claude", move |req, on, _| {
+        log.lock().push((req.resume.clone(), req.fork));
+        match req.resume.as_deref() {
+            Some("gone") => return Outcome::failed(Fail::Other, "No conversation found with session ID: gone"),
+            Some("outside") => on(Event::Session("branch".into())),
+            _ => {}
+        }
+        done("요약: 이어서 했어요")
+    });
+    let brought = |sid: &str| {
+        let id = d.add("가져온 대화");
+        d.app.store.update_job(id, json!({"status": "done", "engine": "claude", "session_id": sid, "result_text": "사람: 표를 그려 줘"}));
+        say(&d.app, id, "이어서 해 줘", "hub").unwrap();
+        id
+    };
+    let (one, lost) = (brought("outside"), brought("gone"));
+    d.start();
+    assert_eq!(d.until(one, "done").s("session_id"), "branch");
+    d.until(lost, "done");
+    let calls = d.fakes.calls();
+    let last = calls.iter().rfind(|c| c.job == lost).unwrap();
+    assert!(last.resume.is_none() && last.prompt.contains("사람: 표를 그려 줘") && d.notes(lost).contains("다시 열지 못해"));
+    say(&d.app, one, "하나 더", "hub").unwrap();
+    d.app.store.wait_for(10.0, || seen.lock().contains(&(Some("branch".into()), false)).then_some(())).expect("두 번째부터는 제 대화를 그대로 잇는다");
+    assert!(seen.lock().contains(&(Some("outside".into()), true)));
+}
+
+#[test]
 fn words_for_a_running_job_wait_for_its_end() {
     let d = open(json!({}));
     d.fakes.add("claude", |req, _, stop| if req.resume.is_some() { done("요약: 표를 넣었어요") } else { hold(stop, 0.3, "요약: 처음 결과") });

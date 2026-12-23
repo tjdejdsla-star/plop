@@ -30,6 +30,14 @@ pub fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
     s.as_ref().encode_wide().chain(Some(0)).collect()
 }
 
+/// 작업 스케줄러에 걸린 것 모두.
+pub fn timetables() -> Vec<super::Timetable> {
+    let mut ask = std::process::Command::new("schtasks.exe");
+    ask.args(["/query", "/xml", "ONE"]);
+    let said = super::proc::output(&mut ask, None, std::time::Duration::from_secs(20)).ok().filter(|o| o.ok());
+    said.map(|o| super::Timetable::Tasks(o.out.replace('\0', ""))).into_iter().collect()
+}
+
 pub fn memory() -> Option<(u64, u64)> {
     let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
     // SAFETY: 크기를 적은 구조체 하나를 채워 준다
@@ -313,17 +321,38 @@ pub fn drives() -> Vec<PathBuf> {
     roots.filter(|d| unsafe { GetDriveTypeW(wide(d).as_ptr()) } == FIXED).map(PathBuf::from).collect()
 }
 
-/// 판 번호는 레지스트리에서 읽는다: GetVersionEx 는 설명서(manifest)가 없는 프로그램에 옛 번호를 준다.
-pub fn version() -> String {
-    let (key, name) = (wide(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"), wide("CurrentBuildNumber"));
-    let mut buf = [0u16; 16];
+/// 레지스트리의 글 하나.
+fn registry(root: HKEY, key: &str, name: &str) -> Option<String> {
+    let (key, name) = (wide(key), wide(name));
+    let mut buf = [0u16; 4096];
     let mut len = size_of_val(&buf) as u32;
     // SAFETY: 이름은 0 으로 끝나고, 마련한 자리와 그 크기를 준다
-    let got = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr().cast(), &mut len) };
-    let build = String::from_utf16_lossy(&buf[..(len as usize / 2).saturating_sub(1).min(buf.len())]);
-    match (got, build.parse::<u32>()) {
-        (0, Ok(n)) => format!("Windows {} ({n})", if n >= 22000 { 11 } else { 10 }),
-        _ => "Windows".into(),
+    let got = unsafe { RegGetValueW(root, key.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr().cast(), &mut len) };
+    let end = (len as usize / 2).saturating_sub(1).min(buf.len()); // 길이는 바이트이고 끝의 0 까지 센다
+    (got == 0).then(|| String::from_utf16_lossy(&buf[..end]))
+}
+
+/// 설정 > 네트워크 > 프록시에 켜 둔 것.
+pub fn proxy() -> Option<super::Proxy> {
+    const AT: &str = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
+    let (key, name) = (wide(AT), wide("ProxyEnable"));
+    let mut on = 0u32;
+    let mut len = size_of_val(&on) as u32;
+    // SAFETY: 이름은 0 으로 끝나고, 수 하나의 자리와 그 크기를 준다
+    let got = unsafe { RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), RRF_RT_REG_DWORD, std::ptr::null_mut(), (&raw mut on).cast(), &mut len) };
+    if got != 0 || on == 0 {
+        return None;
+    }
+    let text = |name: &str| registry(HKEY_CURRENT_USER, AT, name);
+    Some(super::Proxy { at: text("ProxyServer")?, except: text("ProxyOverride").unwrap_or_default() })
+}
+
+/// 판 번호는 레지스트리에서 읽는다: GetVersionEx 는 설명서(manifest)가 없는 프로그램에 옛 번호를 준다.
+pub fn version() -> String {
+    let build = registry(HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber");
+    match build.and_then(|b| b.parse::<u32>().ok()) {
+        Some(n) => format!("Windows {} ({n})", if n >= 22000 { 11 } else { 10 }),
+        None => "Windows".into(),
     }
 }
 

@@ -2,7 +2,8 @@
 //! 같은 자료(key)는 한 번만 다루고, 정해진 때 실패하면 간격을 늘려 다시 한다.
 use super::book::{self, Addon};
 use super::{card, when, Live};
-use crate::engines::{self, Req, Role};
+use crate::connectors;
+use crate::engines::{self, Req, Role, Tools, E};
 use crate::os::proc;
 use crate::prelude::*;
 use crate::store::NewMsg;
@@ -109,7 +110,7 @@ fn each(s: &Store, a: &Addon, by_hand: bool, ask: Ask, n: &mut usize) -> Result<
 }
 
 /// 이번에 다룰 자료와, 가져오기가 스스로 하는 말.
-fn items(s: &Store, a: &Addon, by_hand: bool) -> Result<(Vec<Value>, Option<String>), String> {
+pub(super) fn items(s: &Store, a: &Addon, by_hand: bool) -> Result<(Vec<Value>, Option<String>), String> {
     if a.fetches() {
         let got = command(a, &a.conf["fetch"], None, by_hand)?;
         let items: Vec<Value> = got["items"].as_array().into_iter().flatten().filter(|i| truthy(&i["key"])).cloned().collect();
@@ -164,27 +165,31 @@ pub fn object(text: &str) -> Option<Value> {
     serde_json::from_str::<Value>(text.get(from..=to)?).ok().filter(Value::is_object)
 }
 
-/// 나누는 일의 순서대로 AI 에게 묻는다. 도구는 주지 않는다.
-fn think(app: &A, a: &Addon, prompt: &str) -> Result<String, String> {
-    if !a.links().is_empty() {
-        let names: Vec<&str> = book::LINKS.iter().filter(|(k, _)| a.links().contains(k)).map(|(_, name)| *name).collect();
-        return Err(format!("아직 윈도우에서는 {} 연결이 되지 않아 읽지 못해요.", names.join("·")));
-    }
+/// 나누는 일의 순서대로 AI 에게 묻는다. 도구는 주지 않고, 캘린더·메일·드라이브를 읽는 기능에만 그 보기 도구를 연다.
+pub(super) fn think(app: &A, a: &Addon, prompt: &str) -> Result<String, String> {
+    let links = a.links();
+    // 시험에서는 진짜 AI 를 부르지 않는다
+    let list: Vec<(E, String, Vec<String>)> = match links.is_empty() {
+        true if cfg!(test) => vec![],
+        true => engines::chain(app, Role::Plan, None).into_iter().map(|(e, model)| (e, model, vec![])).collect(),
+        false => connectors::seats(app, &links)?.into_iter().map(|(e, allow)| (e, String::new(), allow)).collect(),
+    };
     let ai = &a.conf["ai"];
     let limit = Some(int(&ai["timeout"])).filter(|n| *n > 0).unwrap_or(900) as u64;
-    // 시험에서는 진짜 AI 를 부르지 않는다
-    let list = if cfg!(test) { vec![] } else { engines::chain(app, Role::Plan, None) };
     let mut why = "쓸 수 있는 AI 가 없어요".to_string();
-    for (e, model) in list {
+    for (e, model, allow) in list {
         // 적어 둔 모델과 노력은 Claude 의 것이다
         let own = |k: &str, or: &str| Some(st(&ai[k])).filter(|v| e.name() == "claude" && !v.is_empty()).unwrap_or(or).to_string();
+        let asked = if allow.is_empty() { prompt.to_string() } else { format!("{}\n\n{prompt}", connectors::clock()) };
         let req = Req {
             model: own("model", &model),
             effort: own("effort", if e.name() == "claude" { "high" } else { "" }),
             cwd: a.dir.clone(),
             limit: Duration::from_secs(limit),
+            tools: if allow.is_empty() { Tools::None } else { Tools::Read },
+            allow,
             light: true,
-            ..Req::new(Role::Plan, prompt)
+            ..Req::new(Role::Plan, asked)
         };
         let out = engines::quiet(app, e.as_ref(), &req);
         if out.ok() && !out.text.trim().is_empty() {

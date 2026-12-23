@@ -45,6 +45,14 @@ pub fn book(app: &A, slip: &Slip) -> Option<String> {
     book::book(app, slip.line, slip.said, from)
 }
 
+/// 맡은 일이 도구로 부탁한 예약(agents/tools.rs) → {"item", "say"}. src 는 그 일을 맡긴 말이 온 곳.
+pub fn later(app: &A, text: &str, when: &str, src: &str) -> Result<Value, Bad> {
+    if by_itself(src) {
+        return bad(403, "예약이나 바깥 알림으로 시작한 일은 새 예약을 만들지 못해요. 결과 글에 적어 두면 사용자가 정해요.");
+    }
+    routes::write(&app.store, &json!({"text": text, "when": when}), row::From { src: "hub", ..Default::default() })
+}
+
 /// 사람이 할 일을 적은 말에 때가 있으면 일정에 적고 어떻게 적었는지 말한다. 때가 없으면 None(메모 몫).
 pub fn appoint(app: &A, line: &str, src: &str) -> Option<String> {
     event::appoint(&app.store, line, "", src)
@@ -53,6 +61,18 @@ pub fn appoint(app: &A, line: &str, src: &str) -> Option<String> {
 /// 일이 결과에 적은 일정("일정 적기: 무엇 | 설명 | 때"). 때를 못 읽으면 None.
 pub fn plan(app: &A, what: &str, when: &str) -> Option<String> {
     event::appoint(&app.store, what, when, "job")
+}
+
+/// 다른 곳에서 돌던 되풀이를 옮겨 적는다. 원래 것과 겹쳐 돌지 않게 멈춘 채로(row.rs from_outside). 못 적으면 거짓.
+pub fn bring(s: &Store, text: &str, at: &str) -> bool {
+    let from = row::From { src: "import", ..Default::default() };
+    when::read(&line::phrase(at), now()).is_some_and(|w| row::add(s, &line::with_when(text, w), from).is_ok())
+}
+
+/// 때로 읽히는 말인가.
+#[cfg(test)]
+pub fn reads_when(at: &str) -> bool {
+    when::read(&line::phrase(at), now()).is_some()
 }
 
 /// 예약으로 읽히는 줄인가. AI 가 쉴 때 낱말 규칙이 가르는 데 쓴다.
