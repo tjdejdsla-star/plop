@@ -35,12 +35,16 @@ def item(kind, state, **more):
 
 
 def ask_to_run(command):
-    """명령을 해도 되는지 묻고 답을 준다."""
+    """명령을 해도 되는지 묻고 답과, 그 앞에 들은 까닭을 준다."""
     item("commandExecution", "started", command=command, status="inProgress")
-    send({"id": 900, "method": "item/commandExecution/requestApproval", "params": {"itemId": "i-commandExecution", "command": command}})
-    decision = json.loads(sys.stdin.readline())["result"]["decision"]
+    here = {"threadId": "thread-1", "turnId": "now", "itemId": "i-commandExecution"}
+    send({"id": 900, "method": "item/commandExecution/requestApproval", "params": dict(here, command=command)})
+    m, told = json.loads(sys.stdin.readline()), ""
+    if m.get("method") == "turn/steer" and m["params"]["expectedTurnId"] == "now":
+        m, told = json.loads(sys.stdin.readline()), " · " + m["params"]["input"][0]["text"]
+    decision = m["result"]["decision"]
     item("commandExecution", "completed", command=command, status="completed" if decision == "accept" else "declined", aggregatedOutput="")
-    return decision
+    return decision + told
 
 
 def turn(text, before):

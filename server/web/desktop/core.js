@@ -90,11 +90,14 @@ function setHtml(el,s){
 }
 /* 되돌릴 수 있는 일은 묻지 않고 하고, 알림에 되돌리기를 둔다 */
 let undoing=null;
-function message(s,undo=null){
+function message(s,undo=null,label='되돌리기',ms=undo?7000:3200){
  if(!ui)return;
- const n=q('#toast');undoing=undo;n.innerHTML=`<span>${esc(s)}</span>`+(undo?textBtn('undo','되돌리기'):'');n.hidden=false;
- clearTimeout(toastTimer);toastTimer=setTimeout(()=>{n.hidden=true;undoing=null},undo?7000:3200)
+ const n=q('#toast');undoing=undo;n.innerHTML=`<span>${esc(s)}</span>`+(undo?textBtn('undo',label):'');n.hidden=false;
+ clearTimeout(toastTimer);toastTimer=setTimeout(()=>{n.hidden=true;undoing=null},ms)
 }
+/* 창 공통의 알림(보관, 지우기, 권한 …)은 작업실이 덮고 있으면 보이지 않는다. 그때는 여기 알림으로 띄운다 */
+const underneath=wToast;
+wToast=(t,act,fn,ms)=>q('.frame',SR)?.inert?message(t,fn||null,act,ms):underneath(t,act,fn,ms);
 function failure(e,text='연결하지 못했어요. 다시 해 주세요'){
  return e?.plop&&e.message?e.message:text
 }

@@ -1,6 +1,7 @@
 //! 껍데기의 가운데. 보이지 않는 창 하나가 트레이, 단축키, 다른 스레드와 다른 plop 이 보낸 말을 듣고 나눠 준다.
 use super::door::{Door, Word, WM_DOOR};
 use super::line::Line;
+use super::toast::Notice;
 use super::tray::{Tray, WM_TRAY};
 use super::win::{self, Face, Place};
 use super::window::Window;
@@ -22,11 +23,17 @@ pub struct Shell {
     window: RefCell<Option<Rc<Window>>>,
     line: RefCell<Option<Rc<Line>>>,
     tray: Tray,
+    /// 못 낸 알림. 조금 뒤에 다시 낸다
+    late: RefCell<Vec<Notice>>,
     /// 작업 막대가 새로 떴다는 말의 번호
     taskbar: u32,
 }
 
 const REST: usize = 1;
+const LATE: usize = 2;
+/// 못 낸 알림을 다시 내 보는 사이(ms)와 한꺼번에 들고 있을 수. 넘치면 오래된 것을 버린다
+const PAUSE: u32 = 3000;
+const KEPT: usize = 8;
 
 impl Shell {
     pub fn start(core: &A) -> windows::core::Result<Rc<Shell>> {
@@ -39,6 +46,7 @@ impl Shell {
             window: RefCell::default(),
             line: RefCell::default(),
             tray: Tray::default(),
+            late: RefCell::default(),
             taskbar,
         });
         let nowhere = Place { x: 0, y: 0, w: 0, h: 0 };
@@ -68,10 +76,13 @@ impl Shell {
             Word::Notice(n) => {
                 // 보고 있는 창에 이미 보이는 것은 또 알리지 않는다
                 if !self.window().is_some_and(|w| w.watched()) {
-                    toast::show(&n);
+                    self.notify(n);
                 }
             }
-            Word::Clear(ids) => toast::clear(&ids),
+            Word::Clear(ids) => {
+                self.late.borrow_mut().retain(|n| !ids.contains(&n.id));
+                toast::clear(&ids);
+            }
             Word::Turns(n) => self.tray.turns(n),
             Word::Sent(r) => {
                 if let Some(l) = self.quick() {
@@ -110,6 +121,26 @@ impl Shell {
         match Line::open(&self.core, self.door.clone()) {
             Ok(l) => *self.line.borrow_mut() = Some(l),
             Err(e) => plop_core::note!("한 줄 창을 열지 못했어요: {e}"),
+        }
+    }
+
+    fn notify(&self, n: Notice) {
+        if toast::show(&n) {
+            return;
+        }
+        let mut late = self.late.borrow_mut();
+        late.push(n);
+        let over = late.len().saturating_sub(KEPT);
+        late.drain(..over);
+        // SAFETY: 우리 창의 시계
+        unsafe { SetTimer(Some(self.hwnd.get()), LATE, PAUSE, None) };
+    }
+
+    fn notify_again(&self) {
+        // SAFETY: 우리 창의 시계를 멈춘다. 또 못 내면 notify 가 다시 건다
+        let _ = unsafe { KillTimer(Some(self.hwnd.get()), LATE) };
+        for n in self.late.take() {
+            self.notify(n);
         }
     }
 
@@ -167,6 +198,7 @@ impl Face for Shell {
                 return Some(LRESULT(1));
             }
             WM_TIMER if w.0 == REST => self.rest(),
+            WM_TIMER if w.0 == LATE => self.notify_again(),
             // PC 를 끄거나 로그아웃한다. 돌려주면 곧 꺼지므로 여기서 마무리한다
             WM_ENDSESSION if w.0 != 0 => self.core.stop(),
             WM_DESTROY => {

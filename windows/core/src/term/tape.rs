@@ -87,22 +87,15 @@ fn whole(b: &[u8]) -> usize {
 mod tests {
     use super::*;
 
-    struct Room(std::path::PathBuf);
-    impl Drop for Room {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_file(&self.0);
-        }
-    }
-
-    fn room() -> (Room, Tape) {
-        let p = std::env::temp_dir().join(format!("plop-tape-{}", crate::util::token(8)));
+    fn room() -> (std::path::PathBuf, Tape) {
+        let p = crate::temp::folder("tape").join("1");
         let t = Tape::open(&p, 0).unwrap();
-        (Room(p), t)
+        (p, t)
     }
 
     #[test]
     fn half_a_letter_waits_for_its_other_half() {
-        let (_room, mut t) = room();
+        let (_, mut t) = room();
         let word = "가나".as_bytes();
         t.add(&word[..4]).unwrap();
         assert_eq!(t.read(0), ("가".into(), 3));
@@ -125,7 +118,7 @@ mod tests {
         let (text, next) = t.read(0);
         assert!(text.starts_with('ㄱ') && next > t.base);
         // 다시 열어도 같은 자리에서 잇는다
-        let again = Tape::open(&room.0, t.base).unwrap();
+        let again = Tape::open(&room, t.base).unwrap();
         assert_eq!((again.base, again.end), (t.base, t.end));
     }
 }

@@ -134,6 +134,6 @@ fn finishing(app: &A, job: &Row, fin: &mut Finish) {
     }
 }
 
-/// 아이폰 앱은 이 이름이 있을 때만 공유 창에서 까닭을 묻는다.
-pub const WHY: Piece = Piece { name: "memo_why", ..Piece::NONE };
-pub const PIECE: Piece = Piece { name: "memo", routes, state, start: |app| tables(&app.store), every: 120, tick, finishing, ..Piece::NONE };
+/// 아이폰 앱은 memo_why 가 있을 때만 공유 창에서 까닭을 묻는다.
+const NAMES: &[(&str, u8)] = &[("memo", 1), ("memo_why", 1)];
+pub const PIECE: Piece = Piece { name: "memos", also: NAMES, routes, state, start: |app| tables(&app.store), every: 120, tick, finishing, ..Piece::NONE };

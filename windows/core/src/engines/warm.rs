@@ -2,7 +2,7 @@
 //! 그래서 답을 마친 자리를 켜 둔 채 같은 대화의 다음 말을 기다리고, 새 대화가 쓸 빈 자리도 하나 켜 둔다.
 //! 자리 하나가 메모리를 몇백 MB 먹어 둘까지만 두고, 몇 분 말이 없으면 모두 끈다. 켜 둔 것에 탈이 나면 한 번 켜고 끝나는 길로 묻는다.
 use super::claude_read::Reader;
-use super::cli::{pump, tail, Ended};
+use super::cli::{pump, tail, Ended, Next};
 use super::*;
 use crate::app::App;
 use crate::os::proc::{self, Proc};
@@ -88,7 +88,7 @@ impl Seat {
             match self.lines.recv_timeout(Duration::from_millis(300)) {
                 Ok(l) => {
                     heard.any = true;
-                    heard.done = read.line(&l, on);
+                    heard.done = read.line(&l, on) != Next::More;
                 }
                 Err(RecvTimeoutError::Disconnected) => break,
                 Err(RecvTimeoutError::Timeout) if !heard.any && start.elapsed() > MUTE => break,

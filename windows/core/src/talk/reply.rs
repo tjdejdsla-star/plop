@@ -153,7 +153,7 @@ fn why(app: &A, e: &E, m: &Miss, shown: &str) -> String {
     let before = if shown.is_empty() { String::new() } else { format!("{shown}\n\n") };
     match m.fail {
         Fail::Login => engines::login_text(app, e.as_ref()),
-        Fail::Down => format!("{} 에 닿지 못했어요. 켜져 있는지 확인해 주세요.", e.label()),
+        Fail::Down => engines::down_text(e.as_ref()),
         Fail::Timeout => format!("{before}답이 너무 오래 걸려 멈췄어요."),
         Fail::Stopped => format!("{before}멈췄어요."),
         _ => "답하지 못했어요. 잠시 뒤 다시 물어봐 주세요.".into(),
@@ -187,7 +187,7 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
     }
     let late = watch.wait.late();
     let fail = if late { Some(Fail::Down) } else { out.fail };
-    if resume.is_some() && again && !watch.seen && !late && matches!(fail, Some(Fail::Other | Fail::Down)) {
+    if resume.is_some() && again && !watch.seen && !late && !out.offline() && matches!(fail, Some(Fail::Other | Fail::Down)) {
         s.del(&key);
         return one(app, t, seat, more, false);
     }

@@ -71,10 +71,6 @@ fn rename(app: &A, j: &Row, text: &str) {
     app.store.note_quiet(j.i("id"), &format!("이어 시킨 일에 맞춰 이름을 바꿨어요: {} → {name}", j.s("title")));
 }
 
-fn tail(s: &str, n: usize) -> String {
-    s.chars().skip(s.chars().count().saturating_sub(n)).collect()
-}
-
 /// 멈춘 것으로 적는다. 화면과 알림은 저장소가 보낸다.
 pub fn fail(app: &A, j: &Row, error: &str, text: &str) {
     let kept = tail(text, 4000);
@@ -108,7 +104,7 @@ pub fn reason(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail) -> String {
             format!("{label} 가 {}분 동안 아무 소식 없이 멈춰 있어서 끊었어요. '다시'를 누르면 이어서 해요.", took.silent.unwrap_or(0))
         }
         Fail::Down if took.mute || took.acted => format!("{} 답 없이 멈췄어요. '다시'를 누르면 이어서 해요.", super::ga(label)),
-        Fail::Down => format!("{label} 에 닿지 못했어요. 켜져 있는지 확인해 주세요."),
+        Fail::Down => engines::down_text(c.engine.as_ref()),
         Fail::Timeout => "너무 오래 걸려서 멈췄어요.".into(),
         _ if now() - took.began >= took.limit.as_secs_f64() - 5.0 => "너무 오래 걸려서 멈췄어요.".into(),
         _ => format!("작업이 끝까지 가지 못했어요.{}", why_line(&took.out.text)),

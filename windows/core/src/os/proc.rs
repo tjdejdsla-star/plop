@@ -1,12 +1,14 @@
 //! 다른 프로그램을 띄우는 한 길. AI, git, PowerShell 모두 여기를 거친다.
 //!
 //! - 윈도우에서 검은 창이 뜨지 않는다.
-//! - 끝낼 때는 그 프로그램이 띄운 것까지 함께 끝낸다(윈도우 Job Object, 리눅스 프로세스 묶음).
+//! - 끝낼 때는 그 프로그램이 띄운 것까지 함께 끝낸다(윈도우 Job Object, 리눅스 프로세스 묶음). 스스로 끝났으면 사람에게 열어 준 창은 남긴다.
 //! - plop 이 꺼지면 띄운 것도 함께 꺼진다.
 use parking_lot::Mutex;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{channel, Receiver};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// 띄운 프로그램 하나와 그 자식들.
@@ -91,6 +93,8 @@ impl Drop for Proc {
         if matches!(self.child.try_wait(), Ok(None)) {
             self.tree.kill();
             let _ = self.child.wait();
+        } else {
+            self.tree.release();
         }
         LIVE.lock().retain(|t| !t.same(&self.tree));
     }
@@ -98,9 +102,18 @@ impl Drop for Proc {
 
 /// 띄운다. 입출력(stdin, stdout, stderr)은 부르는 쪽이 정한다.
 pub fn spawn(cmd: &mut Command) -> io::Result<Proc> {
+    start(cmd, false)
+}
+
+/// 사람이 이어 쓸 창(로그인할 브라우저)을 여는 프로그램을 띄운다. 이 프로그램을 끝내도 그 창은 닫지 않는다.
+pub fn spawn_opener(cmd: &mut Command) -> io::Result<Proc> {
+    start(cmd, true)
+}
+
+fn start(cmd: &mut Command, opener: bool) -> io::Result<Proc> {
     quiet(cmd);
     let child = cmd.spawn()?;
-    let tree = Tree::of(&child);
+    let tree = Tree::of(&child, opener);
     LIVE.lock().push(tree.clone());
     Ok(Proc { child, tree })
 }
@@ -133,18 +146,39 @@ pub fn output(cmd: &mut Command, input: Option<&[u8]>, limit: Duration) -> io::R
         std::thread::spawn(move || to.write_all(&data)); // 상대가 읽지 않아도 여기서 멈추지 않게
     }
     let code = p.wait(limit).ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "시간 안에 끝나지 않았어요"))?;
-    let text = |t: std::thread::JoinHandle<Vec<u8>>| decode(&t.join().unwrap_or_default());
-    Ok(Output { code, out: text(out), err: text(err) })
+    let end = Instant::now() + LEFT;
+    Ok(Output { code, out: out.text(end), err: err.text(end) })
 }
 
-fn gather(from: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<Vec<u8>> {
+/// 본체가 끝난 뒤 남은 글을 마저 기다리는 시간.
+const LEFT: Duration = Duration::from_secs(3);
+
+/// 나오는 글을 모은다.
+struct Gather {
+    all: Arc<Mutex<Vec<u8>>>,
+    end: Receiver<()>,
+}
+
+fn gather(from: Option<impl Read + Send + 'static>) -> Gather {
+    let (all, (tx, end)) = (Arc::<Mutex<Vec<u8>>>::default(), channel::<()>());
+    let to = all.clone();
     std::thread::spawn(move || {
-        let mut v = vec![];
-        if let Some(mut r) = from {
-            let _ = r.read_to_end(&mut v);
+        let _tx = tx; // 놓이면 다 읽은 것이다
+        let (mut from, mut buf) = (from, [0u8; 8192]);
+        while let Some(Ok(n @ 1..)) = from.as_mut().map(|r| r.read(&mut buf)) {
+            to.lock().extend_from_slice(&buf[..n]);
         }
-        v
-    })
+    });
+    Gather { all, end }
+}
+
+impl Gather {
+    /// 본체가 끝난 뒤의 글. 그것이 남긴 자식이 통로를 쥐고 있으면 end 까지만 기다린다.
+    fn text(self, end: Instant) -> String {
+        let _ = self.end.recv_timeout(end.saturating_duration_since(Instant::now()));
+        let all = self.all.lock();
+        decode(&all)
+    }
 }
 
 /// 프로그램이 낸 글. 윈도우의 옛 프로그램은 그 나라 글자표(명령 창의 것)로 말하기도 한다.
@@ -172,6 +206,9 @@ fn quiet(cmd: &mut Command) {
 
 use sys::Tree;
 
+#[cfg(test)]
+mod tests;
+
 #[cfg(windows)]
 mod sys {
     use std::os::windows::io::AsRawHandle;
@@ -189,6 +226,9 @@ mod sys {
     };
 
     pub const ENDS: [&str; 4] = [".exe", ".cmd", ".bat", ""];
+    /// 띄운 것들을 잡에 묶을 때의 조건. 여는 프로그램의 자식(브라우저)은 잡에 들지 않는다.
+    const TOGETHER: u32 = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    const OPENER: u32 = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK;
 
     pub fn runnable(p: &Path) -> bool {
         p.is_file() && p.extension().is_some()
@@ -209,12 +249,23 @@ mod sys {
         }
     }
 
+    impl Job {
+        fn limit(&self, flags: u32) {
+            // SAFETY: 살아 있는 손잡이에 크기를 맞춘 값을 준다
+            unsafe {
+                let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+                info.BasicLimitInformation.LimitFlags = flags;
+                SetInformationJobObject(self.0, JobObjectExtendedLimitInformation, std::ptr::from_ref(&info).cast(), size_of_val(&info) as u32);
+            }
+        }
+    }
+
     #[derive(Clone)]
     pub struct Tree(Option<Arc<Job>>);
 
     impl Tree {
-        pub fn of(child: &Child) -> Tree {
-            Tree::holding(child.as_raw_handle() as HANDLE, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)
+        pub fn of(child: &Child, opener: bool) -> Tree {
+            Tree::holding(child.as_raw_handle() as HANDLE, if opener { OPENER } else { TOGETHER })
         }
 
         pub fn of_pid(pid: u32) -> Tree {
@@ -238,11 +289,16 @@ mod sys {
                     return Tree(None);
                 }
                 let job = Job(h);
-                let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
-                info.BasicLimitInformation.LimitFlags = limits;
-                SetInformationJobObject(h, JobObjectExtendedLimitInformation, std::ptr::from_ref(&info).cast(), size_of_val(&info) as u32);
+                job.limit(limits);
                 AssignProcessToJobObject(h, process);
                 Tree(Some(Arc::new(job)))
+            }
+        }
+
+        /// 남은 자식을 놓아준다. 손잡이가 닫혀도 끝나지 않는다.
+        pub fn release(&self) {
+            if let Some(j) = &self.0 {
+                j.limit(0);
             }
         }
 
@@ -251,6 +307,10 @@ mod sys {
                 // SAFETY: 살아 있는 손잡이
                 unsafe { TerminateJobObject(j.0, 1) };
             }
+        }
+
+        pub fn hang_up(&self) -> bool {
+            false
         }
 
         pub fn same(&self, other: &Tree) -> bool {
@@ -367,7 +427,7 @@ mod sys {
     pub struct Tree(u32);
 
     impl Tree {
-        pub fn of(child: &Child) -> Tree {
+        pub fn of(child: &Child, _opener: bool) -> Tree {
             Tree(child.id())
         }
 
@@ -375,8 +435,21 @@ mod sys {
             Tree(pid)
         }
 
+        pub fn release(&self) {}
+
+        /// 제 묶음을 따로 만들어 나간 자식(Claude 의 셸이 그렇다)까지 끝낸다. 본체가 끝나면 누구의 자식인지 알 수 없어 먼저 모은다.
         pub fn kill(&self) {
+            let all = crate::os::processes();
+            let mut family = vec![self.0];
+            let mut at = 0;
+            while let Some(&parent) = family.get(at) {
+                family.extend(all.iter().filter(|p| p.parent == parent).map(|p| p.pid));
+                at += 1;
+            }
             self.signal("-KILL");
+            if family.len() > 1 {
+                send("-KILL", &family[1..].iter().map(u32::to_string).collect::<Vec<_>>());
+            }
         }
 
         pub fn same(&self, other: &Tree) -> bool {
@@ -402,106 +475,15 @@ mod sys {
         }
 
         fn signal(&self, name: &str) -> bool {
-            Command::new("kill").args([name, "--", &format!("-{}", self.0)]).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
+            send(name, &[format!("-{}", self.0)])
         }
+    }
+
+    fn send(signal: &str, to: &[String]) -> bool {
+        Command::new("kill").args([signal, "--"]).args(to).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
     }
 
     pub fn decode(_: &[u8]) -> Option<String> {
         None
-    }
-}
-
-#[cfg(all(test, not(windows)))]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_command_gives_its_words() {
-        let o = output(Command::new("sh").args(["-c", "cat; echo err >&2; exit 3"]), Some("안녕".as_bytes()), Duration::from_secs(5)).unwrap();
-        assert_eq!((o.code, o.out.as_str(), o.err.trim()), (3, "안녕", "err"));
-    }
-
-    #[test]
-    fn children_go_with_it() {
-        let t = Instant::now();
-        let r = output(Command::new("sh").args(["-c", "sleep 30 & sleep 30"]), None, Duration::from_millis(200));
-        assert!(r.is_err() && t.elapsed() < Duration::from_secs(5));
-    }
-
-    #[test]
-    fn a_grandchild_is_known_even_when_its_parent_is_gone() {
-        let mut p = spawn(Command::new("sh").args(["-c", "(sleep 20 & echo $!) ; sleep 20"]).stdout(Stdio::piped())).unwrap();
-        let mut line = String::new();
-        io::BufRead::read_line(&mut io::BufReader::new(p.child.stdout.take().unwrap()), &mut line).unwrap();
-        let lost: u32 = line.trim().parse().unwrap();
-        assert_ne!(crate::os::parent(lost), Some(p.pid()));
-        assert!(ours(lost) && ours(p.pid()) && !ours(std::process::id()));
-        drop(p);
-        assert!(!ours(lost));
-    }
-
-    #[test]
-    fn a_frozen_program_stands_still_until_let_go() {
-        let file = std::env::temp_dir().join(format!("plop-freeze-{}", std::process::id()));
-        let script = format!("while :; do echo x >> '{}'; sleep 0.02; done", file.display());
-        let p = spawn(Command::new("sh").args(["-c", &script])).unwrap();
-        let size = || std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0);
-        let grows = |ms: u64| {
-            let was = size();
-            std::thread::sleep(Duration::from_millis(ms));
-            size() > was
-        };
-        assert!(grows(500));
-        assert!(p.killer().freeze(true));
-        std::thread::sleep(Duration::from_millis(100)); // 막 쓰던 것이 끝나게
-        assert!(!grows(300));
-        assert!(p.killer().freeze(false) && grows(500));
-        p.killer().kill();
-        let _ = std::fs::remove_file(&file);
-    }
-
-    #[test]
-    fn programs_are_found_on_the_path() {
-        assert!(find("sh", &[]).is_some());
-        assert!(find("no-such-program-here", &[]).is_none());
-    }
-}
-
-#[cfg(all(test, windows))]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_command_gives_its_words() {
-        let o = output(Command::new("cmd").args(["/c", "findstr . & echo err>&2 & exit 3"]), Some("안녕\r\n".as_bytes()), Duration::from_secs(20)).unwrap();
-        assert_eq!((o.code, o.out.trim(), o.err.trim()), (3, "안녕", "err"));
-    }
-
-    #[test]
-    fn children_go_with_it() {
-        let t = Instant::now();
-        // 자식이 출력 통로를 쥐고 있어, 함께 끝나지 않으면 30초를 기다리게 된다
-        let r = output(Command::new("cmd").args(["/c", "start /b ping -n 30 127.0.0.1 & ping -n 30 127.0.0.1"]), None, Duration::from_millis(700));
-        assert!(r.is_err() && t.elapsed() < Duration::from_secs(10));
-    }
-
-    /// cmd 가 ping 을 띄우고 먼저 끝난다. 그래도 ping 은 plop 이 띄운 것으로 안다.
-    #[test]
-    fn a_grandchild_is_known_even_when_its_parent_is_gone() {
-        let hold =
-            spawn(Command::new("cmd").args(["/c", "start /b cmd /c start /b ping -n 20 127.0.0.1 & ping -n 20 127.0.0.1"]).stdout(Stdio::null())).unwrap();
-        let pings = || crate::os::processes().into_iter().filter(|x| x.name.eq_ignore_ascii_case("ping.exe") && ours(x.pid)).count();
-        let seen = (0..50).any(|_| {
-            std::thread::sleep(Duration::from_millis(100));
-            pings() == 2
-        });
-        assert!(seen && !ours(std::process::id()));
-        drop(hold);
-    }
-
-    #[test]
-    fn programs_are_found_on_the_path() {
-        assert!(find("cmd", &[]).is_some_and(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"))));
-        assert!(find("no-such-program-here", &[]).is_none());
     }
 }

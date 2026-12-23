@@ -1,0 +1,31 @@
+:root{--paper:#f2f2f2;--white:#fff;--ink:#0b0b0b;--ink2:#3b3b3b;--mute:#8b8b8b;--fill:#e6e6e6;--line:#e4e4e4;
+--font:"Inter Tight","Pretendard Variable",Pretendard,"Segoe UI Variable","Malgun Gothic",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root{--paper:#060606;--white:#141414;--ink:#f4f4f4;--ink2:#cfcfcf;--mute:#8d8d8d;--fill:#222;--line:#242424;color-scheme:dark}}
+*{box-sizing:border-box;margin:0}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--paper);color:var(--ink);font:400 14px/1.55 var(--font);letter-spacing:-.005em;padding:28px 16px 48px;font-variant-numeric:tabular-nums}
+main{max-width:560px;margin:0 auto}
+.k{font-size:11px;font-weight:500;letter-spacing:.06em;color:var(--mute)}
+h1{font-size:30px;font-weight:400;letter-spacing:-.025em;line-height:1.15;margin:6px 0 24px;text-wrap:balance}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.num{background:var(--white);border:1px solid var(--line);border-radius:16px;padding:14px 16px 16px}
+.num b{display:block;font-size:44px;font-weight:300;letter-spacing:-.04em;line-height:1.05;margin-top:6px}
+.num b.zero{color:var(--mute)}
+section{background:var(--white);border:1px solid var(--line);border-radius:16px;padding:16px 16px 6px;margin-top:8px}
+section h2{font-size:11px;font-weight:500;letter-spacing:.06em;color:var(--mute);margin-bottom:6px}
+.row{display:grid;grid-template-columns:52px 1fr;gap:0 8px;padding:10px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.row.wide{grid-template-columns:76px 1fr}
+.row .t{color:var(--mute);font-size:13px;padding-top:1px}
+.row .s{grid-column:2;color:var(--mute);font-size:13px;line-height:1.5;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.none{color:var(--mute);padding:6px 0 12px}
+.bar{padding:10px 0 12px;border-top:1px solid var(--line)}
+.bar:first-of-type{border-top:0}
+.bar .top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.bar .top b{font-size:22px;font-weight:400;letter-spacing:-.03em}
+.bar .top span{color:var(--mute);font-size:13px}
+.bar i{display:block;height:4px;border-radius:2px;background:var(--fill);margin-top:8px;overflow:hidden}
+.bar i u{display:block;height:100%;background:var(--ink);border-radius:2px}
+.note{color:var(--mute);font-size:13px;padding:0 0 12px}
+footer{color:var(--mute);font-size:12px;margin-top:16px;text-align:center}
+@media (max-width:360px){.num b{font-size:36px}.num{padding:12px}}

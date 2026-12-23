@@ -128,21 +128,32 @@ Function KeepBoot
   ${EndIf}
 FunctionEnd
 
-; 켜져 있으면 끝낸 뒤 파일을 바꾼다
+; 켜져 있으면 끝낸 뒤 파일을 바꾼다. 끝난 뒤에도 백신이나 ARM PC 의 번역기(XtaCache)가 파일을 몇 초 잡고 있곤 해서
+; 10초까지 기다려 보고, 그래도 놓지 않으면 옆으로 비켜 둔다(쓰는 중인 파일도 이름은 바뀐다)
 !macro END_PLOP un
 Function ${un}EndPlop
   IfFileExists "$INSTDIR\plop.exe" 0 done
   again:
   ExecWait '"$INSTDIR\plop.exe" --quit'
+  ${For} $1 1 40
+    ClearErrors
+    FileOpen $0 "$INSTDIR\plop.exe" a
+    ${IfNot} ${Errors}
+      FileClose $0
+      Goto done
+    ${EndIf}
+    Sleep 250
+  ${Next}
+  Delete "$INSTDIR\plop-old.exe"
   ClearErrors
-  FileOpen $0 "$INSTDIR\plop.exe" a
+  Rename "$INSTDIR\plop.exe" "$INSTDIR\plop-old.exe"
   ${If} ${Errors}
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(BUSY)" /SD IDCANCEL IDRETRY again
     SetErrorLevel 3
     Quit
   ${EndIf}
-  FileClose $0
   done:
+  Delete "$INSTDIR\plop-old.exe"
 FunctionEnd
 !macroend
 !insertmacro END_PLOP ""

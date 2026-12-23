@@ -1,4 +1,5 @@
-//! 큰 창. 웹 화면 하나를 가장자리까지 채운다. 닫으면 화면은 메모리에서 내려가고 몸통만 남는다.
+//! 큰 창. 웹 화면 하나를 가장자리까지 채운다. 화면이 뜨기 앞에는 물방울이 맺혀 있다. 닫으면 화면은 메모리에서 내려가고 몸통만 남는다.
+use super::bead::Bead;
 use super::door::{Door, Word};
 use super::look::Look;
 use super::view::{Said, View};
@@ -10,10 +11,9 @@ use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
-use std::time::Instant;
 use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::HDC;
+use windows::Win32::Graphics::Gdi::{UpdateWindow, HDC};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -29,10 +29,11 @@ pub struct Window {
     me: Weak<Window>,
     hwnd: Cell<HWND>,
     view: RefCell<Option<Rc<View>>>,
+    /// 화면이 뜨기를 기다리는 동안에만 있다
+    bead: RefCell<Option<Bead>>,
     look: Cell<Look>,
     /// 제목 막대와 작업 막대의 그림. 창이 쓰는 동안 들고 있는다
     icons: RefCell<Vec<Icon>>,
-    born: Instant,
 }
 
 impl Window {
@@ -45,16 +46,19 @@ impl Window {
             me: me.clone(),
             hwnd: Cell::default(),
             view: RefCell::default(),
+            bead: RefCell::default(),
             look: Cell::new(look),
             icons: RefCell::default(),
-            born: Instant::now(),
         });
         let any = Place { x: CW_USEDEFAULT, y: CW_USEDEFAULT, w: FIRST.0, h: FIRST.1 };
         let hwnd = win::make(w!("plop.window"), TITLE, (WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, WINDOW_EX_STYLE(0)), any, window.clone())?;
         window.hwnd.set(hwnd);
+        window.wait();
         window.dress();
         window.place();
         win::front(hwnd);
+        // SAFETY: 우리 창. 브라우저를 부르는 동안 이 스레드가 잠깐 멈추므로 물방울을 먼저 그린다
+        let _ = unsafe { UpdateWindow(hwnd) };
         window.load(key);
         Ok(window)
     }
@@ -84,6 +88,19 @@ impl Window {
         }
     }
 
+    fn wait(&self) {
+        *self.bead.borrow_mut() = Some(Bead::hang(self.hwnd.get()));
+    }
+
+    /// 물방울을 걷고 화면을 드러낸다.
+    fn reveal(&self) {
+        let view = self.view.borrow().clone();
+        if let Some((view, bead)) = view.and_then(|v| Some((v, self.bead.take()?))) {
+            let steps = view.reveal();
+            plop_core::note!("화면이 떴어요: {}ms({steps})", bead.age().as_millis());
+        }
+    }
+
     fn load(&self, key: &str) {
         let me = self.me.clone();
         let view = View::open(self.hwnd.get(), self.core.url(), key, self.look.get(), move |s| {
@@ -104,6 +121,9 @@ impl Window {
 
     /// 크기, 자리, 글자판 초점이 바뀐 것을 화면에도 전한다.
     fn tell_view(&self, msg: u32, w: WPARAM) {
+        if msg == WM_SIZE {
+            self.with_bead(Bead::again);
+        }
         let Some(v) = self.view.borrow().clone() else { return };
         match msg {
             WM_SIZE => {
@@ -118,10 +138,12 @@ impl Window {
     fn heard(&self, s: Said) {
         let hwnd = self.hwnd.get();
         match s {
-            Said::Ready(steps) => plop_core::note!("화면이 떴어요: {}ms({steps})", self.born.elapsed().as_millis()),
+            Said::Loaded => self.with_bead(Bead::hurry),
+            Said::Drawn => self.reveal(),
             Said::Look(look) if look != self.look.get() => {
                 self.look.set(look);
                 look.wear(hwnd);
+                self.with_bead(Bead::again);
                 self.keep(LOOK, look.keep());
             }
             Said::Look(_) => {}
@@ -132,6 +154,12 @@ impl Window {
                 plop_core::note!("화면을 띄우지 못했어요: {why}");
                 post(hwnd, WM_BROKEN);
             }
+        }
+    }
+
+    fn with_bead(&self, f: impl FnOnce(&Bead)) {
+        if let Some(b) = self.bead.borrow().as_ref() {
+            f(b)
         }
     }
 
@@ -231,6 +259,13 @@ impl Face for Window {
                 self.look.get().fill(HDC(w.0 as *mut _), &win::inside(hwnd));
                 return Some(LRESULT(1));
             }
+            WM_PAINT if self.bead.borrow().is_some() => self.with_bead(|b| b.paint(self.look.get())),
+            WM_TIMER => {
+                let late = self.bead.borrow().as_ref().is_some_and(Bead::beat);
+                if late {
+                    self.reveal();
+                }
+            }
             WM_GETMINMAXINFO => {
                 // SAFETY: 이 말에는 채울 구조체가 딸려 온다
                 unsafe {
@@ -248,12 +283,14 @@ impl Face for Window {
             }
             WM_AGAIN => {
                 self.unload();
+                self.wait();
                 self.load("");
             }
             WM_BROKEN => self.without_view(),
             WM_CLOSE => self.close(),
             WM_DESTROY => {
                 self.remember();
+                self.bead.take();
                 self.hwnd.set(HWND::default());
                 self.unload();
                 self.door.send(Word::Rest);

@@ -41,7 +41,6 @@ fn a_folder_leads_to_the_thread_that_worked_there() {
     let found = of_folder(&app, &shop.join("src")).unwrap();
     assert_eq!((int(&found["thread"]), st(&found["project"])), (thread, "가게"));
     assert_eq!(of_folder(&app, &other), None);
-    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]

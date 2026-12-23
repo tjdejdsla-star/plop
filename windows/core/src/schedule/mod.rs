@@ -1,6 +1,7 @@
 //! 예약과 되풀이(server/schedule.py, workmore.py 의 예약 덧칸, keep.py 의 일정).
 //! 읽기(when, line) → 적기(row, book, talked) → 때가 되면(run, check) → 보이기(card, history, routes).
 mod book;
+mod calendar;
 mod card;
 mod check;
 mod command;
@@ -10,7 +11,7 @@ mod inbox;
 mod line;
 mod marks;
 mod routes;
-mod row;
+pub mod row;
 mod run;
 mod talked;
 pub mod when;
@@ -18,7 +19,6 @@ mod words;
 
 pub use inbox::hush;
 pub use line::asks_time;
-pub use row::From;
 pub use talked::{first, Heard};
 pub use words::brief;
 
@@ -32,7 +32,7 @@ fn by_itself(src: &str) -> bool {
 
 /// 대화 AI 가 `[예약]` 으로 맡긴 줄(talk/hand.rs) → 답할 글. 못 알아들었으면 None.
 pub fn book(app: &A, slip: &Slip) -> Option<String> {
-    let from = From { src: slip.src, want: slip.want, att: slip.att, thread: slip.here["thread"].as_i64() };
+    let from = row::From { src: slip.src, want: slip.want, att: slip.att, thread: slip.here["thread"].as_i64() };
     if by_itself(slip.src) {
         return None;
     }
@@ -51,6 +51,9 @@ pub fn reads(s: &Store, line: &str, src: &str) -> bool {
 
 fn state(app: &A, m: &mut Map<String, Value>) {
     m.insert("schedule".into(), json!(routes::cards(&app.store)));
+    if let Some(today) = m.get_mut("today") {
+        calendar::dress(&app.store, today);
+    }
     for key in ["jobs", "done"] {
         if let Some(cards) = m.get_mut(key) {
             marks::dress(app, cards);

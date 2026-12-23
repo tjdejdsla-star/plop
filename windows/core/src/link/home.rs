@@ -95,6 +95,7 @@ pub fn pc_name() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::temp::folder;
     use parking_lot::Mutex;
     use std::collections::HashMap;
 
@@ -111,15 +112,9 @@ mod tests {
         }
     }
 
-    fn folder() -> PathBuf {
-        let d = std::env::temp_dir().join(format!("plop-home-{}", token(8)));
-        std::fs::create_dir_all(&d).unwrap();
-        d
-    }
-
     #[test]
     fn the_same_folder_keeps_the_same_key() {
-        let (d, v) = (folder(), Drawer::default());
+        let (d, v) = (folder("home"), Drawer::default());
         let (a, b) = (Home::open(&d, &v), Home::open(&d, &v));
         assert_eq!((a.public, a.token, a.room.len()), (b.public, b.token, 26));
         assert!(!b.copy && a.fresh && !b.fresh);
@@ -130,7 +125,7 @@ mod tests {
 
     #[test]
     fn a_copied_folder_is_noticed_and_a_moved_one_is_not() {
-        let (d, other, v) = (folder(), folder(), Drawer::default());
+        let (d, other, v) = (folder("home"), folder("home"), Drawer::default());
         let a = Home::open(&d, &v);
         std::fs::create_dir_all(other.join("link")).unwrap();
         std::fs::copy(d.join("link/home.json"), other.join("link/home.json")).unwrap();
