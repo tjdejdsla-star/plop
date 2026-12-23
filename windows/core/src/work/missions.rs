@@ -6,6 +6,7 @@ use super::desk::desk;
 use super::{followup, ga, handoff, review, steps};
 use crate::app::A;
 use crate::engines;
+use crate::route::Pick;
 use crate::store::{Finish, NewJob, Row};
 use crate::util::*;
 use crate::{conf, result};
@@ -153,6 +154,10 @@ pub fn reviewer(app: &A, j: &Row) -> Option<Result<Choice, String>> {
     let author = makers(app, j.i("parent")).pop().map(|k| k.s("engine").to_string()).unwrap_or_default();
     Some(match super::choose::choose(app, j, &[author]) {
         Ok(mut c) => {
+            if !j.b("effort") {
+                // 읽고 판정하는 일이라 노력을 따로 올리지 않는다
+                c.pick = Pick { effort: String::new(), effort_label: String::new(), effort_step: 0, effort_of: 0, ..c.pick };
+            }
             c.pick.by = "review".into();
             c.pick.why = format!("만든 AI 와 다른 AI 가 보도록 {}에게 검토를 맡겼어요.", c.pick.label);
             Ok(c)

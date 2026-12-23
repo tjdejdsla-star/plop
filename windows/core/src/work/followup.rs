@@ -158,14 +158,16 @@ pub fn retry(app: &A, jid: i64) -> Result<(), String> {
 }
 
 // ---------------------------------------------------------------- 잠시 멈추기
-/// 도는 일의 프로그램을 그 자리에 세운다. 도는 일이 아니면 false.
+/// 도는 일의 프로그램을 그 자리에 세운다. 도는 일이 아니면 false. 이미 세워 두었으면 시간만 늘린다.
 pub fn freeze(app: &A, jid: i64) -> bool {
-    let until = now() + FREEZE_SEC;
-    let hit = desk(app).at(jid, |s| s.halt.is_none() && s.paused.is_none() && s.stop.freeze(true) && s.paused.replace(until).is_none()) == Some(true);
-    if hit {
+    let fresh = desk(app).at(jid, |s| {
+        let still = s.paused.is_some() || (s.halt.is_none() && s.stop.freeze(true));
+        still.then(|| s.paused.replace(now() + FREEZE_SEC).is_none())
+    });
+    if fresh == Some(Some(true)) {
         app.store.note(jid, "잠시 멈췄어요.");
     }
-    hit
+    fresh.flatten().is_some()
 }
 
 /// 세워 둔 프로그램을 다시 돌린다. 세워 두지 않았으면 false.

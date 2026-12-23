@@ -85,7 +85,11 @@ fn redirect(app: &A, old: &Row, new: &Row) {
     }
     s.note_quiet(new.i("id"), &format!("앞서 맡긴 「{}」을 바로잡은 말이라, 그 일 대신 이 일로 이어서 해요.", old.s("title")));
     let place = new.os("topic").map(|t| format!("{t} 쪽에서 ")).unwrap_or_default();
-    tell(s, new.i("id"), &format!("「{}」는 앞서 맡긴 「{}」를 바로잡는 말로 알아들었어요. 그 일은 멈추고 {place}이어서 해요.", new.s("title"), old.s("title")));
+    tell(
+        s,
+        new.i("id"),
+        &format!("「{}」는 앞서 맡긴 「{}」를 바로잡는 말로 알아들었어요. 그 일은 멈추고 {place}이어서 해요.", new.s("title"), old.s("title")),
+    );
 }
 
 /// 줄의 어디에 설까.
