@@ -41,6 +41,10 @@ static void shutOutside(void) {
         note([@"마이크·카메라 허용 묻기 " stringByAppendingString:kind]);
         if (done) done(NO);
     });
+    turn(NSClassFromString(@"AVAudioApplication"), @"requestRecordPermissionWithCompletionHandler:", YES, ^(id me, void (^done)(BOOL)) {
+        note(@"마이크 허용 묻기");
+        if (done) done(NO);
+    });
     turn(NSClassFromString(@"SFSpeechRecognizer"), @"requestAuthorization:", YES, ^(id me, void (^done)(NSInteger)) {
         note(@"말 받아쓰기 허용 묻기");
         if (done) done(1);
@@ -150,7 +154,7 @@ static NSDictionary *run(NSDictionary *order) {
     for (UIScrollView *view in scrolls()) [areas addObject:area(view)];
     NSInteger now = UIPasteboard.generalPasteboard.changeCount;
     NSDictionary *answer = @{
-        @"notes": [notes copy], @"stall": @(worst), @"areas": areas, @"menu": @(hasMenu()), @"copies": @(now), @"copied": now == copies ? @"" : UIPasteboard.generalPasteboard.string ?: UIPasteboard.generalPasteboard.hasImages ? @"그림" : @"",
+        @"notes": [notes copy], @"stall": @(worst), @"areas": areas, @"menu": @(hasMenu()), @"covered": @(UIApplication.sharedApplication.applicationState == UIApplicationStateInactive), @"copies": @(now), @"copied": now == copies ? @"" : UIPasteboard.generalPasteboard.string ?: UIPasteboard.generalPasteboard.hasImages ? @"그림" : @"",
     };
     [notes removeAllObjects];
     return answer;

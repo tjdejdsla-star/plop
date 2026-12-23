@@ -28,6 +28,7 @@ private struct Talk: View {
     @State private var isThere = false
     @State private var page: ThreadPage?
     @Environment(\.go) private var go
+    @Environment(\.leave) private var leave
 
     init(_ id: Int, at: String?, plop: Plop) {
         self.plop = plop
@@ -48,7 +49,7 @@ private struct Talk: View {
             }
         } tail: {
             if !chat.isGone {
-                BarMenu(.dots, say("더 보기")) { ThreadTools(chat: chat, plop: plop, go: go) { page = $0 }.groups }
+                BarMenu(.dots, say("더 보기")) { ThreadTools(chat: chat, plop: plop, go: go, leave: leave) { page = $0 }.groups }
             }
         }
         .overlay(alignment: .topTrailing) { ThreadPages(page: $page, chat: chat, plop: plop) }

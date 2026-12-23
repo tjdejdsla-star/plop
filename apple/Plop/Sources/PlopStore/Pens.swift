@@ -31,6 +31,11 @@ public final class Pens {
         pens[target] = pen
         return pen
     }
+
+    #if DEBUG
+    /// 눌러 보는 도구가 처음 모습으로 되돌릴 때.
+    public func forget() { pens = [:] }
+    #endif
 }
 
 /// 여기까지의 흐름을 들고 새 스레드로 갈라지기. `job` 이 nil 이면 처음부터 지금까지.

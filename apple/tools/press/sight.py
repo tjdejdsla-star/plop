@@ -49,7 +49,7 @@ class Target:
     @property
     def kind(self):
         return {"right": "오른쪽 단추", "pick": "메뉴 줄", "key": "글쇠", "hold": "길게 누르기", "swipe left": "왼쪽으로 밀기", "swipe right": "오른쪽으로 밀기",
-                "edge": "화면 끝에서 밀기", "hover": "마우스 올리기", "drag": "끌기", "enter": "돌아옴 글쇠"}.get(
+                "edge": "화면 끝에서 밀기", "hover": "마우스 올리기", "drag": "끌기", "carry": "끌어다 놓기", "enter": "돌아옴 글쇠"}.get(
             self.how, KINDS.get(self.role, "누를 것")
         )
 
@@ -58,6 +58,8 @@ class Target:
         own = self.name or "(이름 없음)"
         if self.how == "key":
             own = f"{own} {self.more.get('keys', '')}".strip()
+        if self.how == "carry":
+            own = f"{own} → {self.more['to']}"
         return " › ".join([*(t.name or "(이름 없음)" for t in self.path), own])
 
     @property
@@ -72,7 +74,7 @@ class Target:
             # 닮은 줄마다 같은 메뉴가 나온다. 메뉴의 줄은 이름마다 한 번이면 된다
             return self.how, self.role, plain(self.name), parent.how, parent.role, round(parent.box[0] / 8), len(self.path)
         down = self.scroll["y"] if self.scroll else self.box[1]
-        return self.how, self.role, self.name, round(self.box[0] / 8), round(down / 12), self.more.get("keys"), tuple(t.mark for t in self.path)
+        return self.how, self.role, self.name, round(self.box[0] / 8), round(down / 12), self.more.get("keys") or self.more.get("to"), tuple(t.mark for t in self.path)
 
     def find(self, look, near=None):
         """다시 본 화면에서 이것을 찾는다. 이름이 같은 것이 여럿이면 있어야 할 자리에 가장 가까운 것."""
