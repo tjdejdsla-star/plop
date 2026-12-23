@@ -144,7 +144,7 @@ fn changed(root: &Path, base: &str, since: f64, until: f64) -> Option<Vec<Change
         Err(_) => true,
     };
     let mut out = vec![];
-    for line in run(root, &["diff", "--no-ext-diff", "--no-renames", "--numstat", "-z", base])?.split('\0') {
+    for line in run(root, &["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--numstat", "-z", base])?.split('\0') {
         let mut c = line.splitn(3, '\t');
         let (Some(add), Some(del), Some(path)) = (c.next(), c.next(), c.next()) else { continue };
         if touched(path) {
@@ -176,7 +176,7 @@ fn fresh(root: &Path, path: &str) -> Changed {
 /// 바뀐 글. 길면 자르고 잘랐다고 알린다. 비밀번호와 열쇠로 보이는 것은 가린다.
 fn patch(root: &Path, base: &str, list: &[Changed]) -> (String, bool) {
     let old: Vec<&str> = list.iter().filter(|c| c.fresh.is_none() && !c.binary).map(|c| c.path.as_str()).take(PATCH_FILES).collect();
-    let mut args = vec!["diff", "--no-ext-diff", "--no-renames", base, "--"];
+    let mut args = vec!["diff", "--no-ext-diff", "--no-textconv", "--no-renames", base, "--"];
     args.extend(&old);
     let mut all = if old.is_empty() { String::new() } else { run(root, &args).unwrap_or_default() };
     all.extend(list.iter().filter_map(|c| c.fresh.as_deref()));

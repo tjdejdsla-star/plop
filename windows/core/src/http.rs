@@ -7,7 +7,6 @@
 //! 잡힌 것은 차례대로 rq.n(0), rq.s(1) 로 꺼낸다.
 use crate::app::A;
 use crate::i18n;
-use crate::util::*;
 use axum::body::{Body, Bytes};
 use axum::extract::{ConnectInfo, Request, State as Ax};
 use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
@@ -289,11 +288,7 @@ fn answer(app: &A, mut rq: Rq) -> Reply {
         run(app, &rq)
     };
     // 조각 하나가 잘못돼도 나머지는 돈다
-    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|e| {
-        let why = e.downcast_ref::<String>().map(String::as_str).or(e.downcast_ref::<&str>().copied()).unwrap_or("?");
-        crate::note!("요청이 잘못됐어요: {}", head(why, 300));
-        bad(500, "서버 안에서 문제가 생겼어요.")
-    });
+    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|_| bad(500, "서버 안에서 문제가 생겼어요."));
     out.unwrap_or_else(|b| Reply::Code(b.code, json!({"ok": false, "error": b.msg})))
 }
 
