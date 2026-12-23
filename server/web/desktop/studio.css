@@ -30,7 +30,7 @@ svg{stroke-width:1.5}
 
 #pj-head{margin:0 0 4px 12px;height:32px}#pj-head .icon{width:28px;height:28px;min-height:28px}#pj-head svg{width:16px;height:16px}
 .branch{margin-bottom:8px}.folder,.pj{height:34px}.pj b{font-weight:560}.pj .state{color:var(--mute);gap:5px;font-size:12px}.pj .state svg{width:12px;height:12px}.pj .truncate{margin-right:auto}
-.leaf{min-height:32px;height:32px;padding:0 7px 0 33px;gap:9px;font-size:13px;font-weight:480}.leaf .aiName>i{width:7px;height:7px}.leaf small{margin:0;font-size:12px}.small .leaf{min-height:30px;height:30px}
+.leaf{min-height:32px;height:32px;padding:0 7px 0 33px;gap:9px;font-size:13px;font-weight:480}.leaf .aiName>i{width:7px;height:7px}.leaf small{font-size:12px;font-weight:450}.small .leaf{min-height:30px;height:30px}
 .leaves{display:grid;gap:1px;padding-top:1px}.leaf{color:var(--mute)}.leaf.chosen{font-weight:600;color:var(--ink)}.leaf .state{width:16px;margin-left:-2px}.leaf .state[data-state=done]{display:none}
 .new-thread{height:38px;margin:8px 2px 0 4px;box-shadow:none;background:var(--hover)}.new-thread kbd{border:0}
 /* 대화 */

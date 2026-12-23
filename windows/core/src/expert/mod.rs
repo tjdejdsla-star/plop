@@ -174,7 +174,7 @@ fn routes(r: &mut Router) {
 }
 
 /// 화면은 이 이름이 있어야 전문가 칸(과정, PR 만들기)을 연다.
-pub const PIECE: Piece = Piece { name: "expert", routes, ..Piece::NONE };
+pub const PIECE: Piece = Piece { name: "expert", also: &[("diffx", 1)], routes, ..Piece::NONE };
 
 #[cfg(test)]
 mod tests {

@@ -13,7 +13,7 @@ pub fn need(s: &Store, id: i64) -> Result<Row, Bad> {
 }
 
 /// 바뀐 메모를 화면에 알리고 답으로 준다. say 가 비면 싣지 않는다.
-fn done(app: &A, id: i64, say: &str) -> Result<Value, Bad> {
+pub(super) fn done(app: &A, id: i64, say: &str) -> Result<Value, Bad> {
     threads::touched(app);
     let mut d = json!({"ok": true, "item": card::public(&app.store, &need(&app.store, id)?, false)});
     if !say.is_empty() {

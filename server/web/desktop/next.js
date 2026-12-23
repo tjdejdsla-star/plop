@@ -1,7 +1,12 @@
-/* 결과 아래의, 서버로 바로 가는 단추(되돌리기, 그래도 합치기, 버리기). 무엇을 할 수 있는지는 서버가 고르고(next 의 do: post), 여기서는 한 번 묻고 보낸다 */
-const serverSteps=()=>asList(X.panel?.next).filter(n=>n.do==='post'&&n.label&&/^\/[\w/-]+$/.test(n.url||'')&&(n.level!=='expert'||!easy()));
+/* 결과 아래의, 서버로 바로 가는 단추(되돌리기, 그래도 합치기, 버리기, PR 만들기). 무엇을 할 수 있는지는 서버가 고르고(next 의 do: post), 여기서는 한 번 묻고 보낸다 */
+const nextOf=kind=>asList(X.panel?.next).filter(n=>n.do===kind&&n.label&&(n.level!=='expert'||!easy()));
+const serverSteps=()=>nextOf('post').filter(n=>/^\/[\w/-]+$/.test(n.url||''));
 const serverStep=nid=>serverSteps().find(n=>n.id===nid);
-const stepButtons=()=>serverSteps().map(n=>textBtn('step',n.label,'',{nid:n.id})).join('');
+const stepLinks=()=>nextOf('link').filter(n=>n.level==='expert'&&/^https:\/\//.test(n.url||''))
+ .map(n=>`<a class="text" target="_blank" rel="noopener noreferrer" href="${esc(n.url)}">${esc(n.label)}</a>`).join('');
+const stepButtons=()=>serverSteps().map(n=>textBtn('step',n.label,'',{nid:n.id})).join('')+stepLinks();
+/* 옛 머리 줄에만 있던 '링크로 보내기'. 끝난 일의 결과에서만 */
+const shareButton=()=>X.job&&X.panel?.status==='done'?textBtn('share','링크로 보내기'):'';
 function askStep(nid){
  const step=serverStep(nid);
  if(step)popup('step',step.label,`<p>${esc(step.ask||'')}</p>`,textBtn('dismiss','취소','soft')+textBtn('step-go',step.label,'primary',{nid}))

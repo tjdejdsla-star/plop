@@ -11877,7 +11877,7 @@ function onClick(e){
 /* ---------- 넓은 화면에만: 움직임 · 자판 · 마우스 · 칸 폭 ---------- */
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SPR='cubic-bezier(.22,1,.36,1)';
-const typing=()=>{ const a=SR&&SR.activeElement||doc.activeElement; return a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.isContentEditable); };
+const typing=()=>{ let a=doc.activeElement; while(a?.shadowRoot?.activeElement)a=a.shadowRoot.activeElement; return a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.isContentEditable); };
 function capFlip(n){ const o={}; const c=n.querySelector('.row.cur,.wr.cur'); if(c) o.row=c.getBoundingClientRect();
   const t=n.querySelector('.ut [aria-selected="true"]'); if(t) o.tab=t.getBoundingClientRect();
   return o; }

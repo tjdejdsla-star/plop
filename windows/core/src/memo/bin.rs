@@ -10,8 +10,8 @@ const DAYS: i64 = 30;
 fn away(app: &A, id: i64) -> Option<Row> {
     let s = &app.store;
     let _one = s.lock();
+    remind::drop(s, &table::row(s, id)?);
     let m = table::row(s, id)?;
-    remind::drop(app, &m);
     if State::of(&m) == State::Out {
         ask::hide_thread(s, m.oi("out_thread"));
     }

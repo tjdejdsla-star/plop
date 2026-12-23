@@ -116,7 +116,7 @@ function renderFooter(){
  if(X.tab==='preview'&&X.job){
   if(['html','image'].includes(f?.kind)||s?.after)footer=btn('device-size','화면 크기 바꾸기',viewports[X.device][2]+ic('chev'),'text')+'<span id="metrics"></span>';
   else footer=easy()?'':`<small>작업 #${X.job}</small>`;
-  footer+='<span class="grow"></span>'+stepButtons();
+  footer+='<span class="grow"></span>'+shareButton()+stepButtons();
   if(f&&['image','html'].includes(f.kind))footer+=btn('locate','미리보기에서 위치 표시',ic('locate')+'위치 표시','text '+(X.locate?'chosen':''));
   if(s?.before&&s?.after)footer+=textBtn('compare','전후 비교',X.compare?'chosen':'');
   if(shots.length>1)footer+=textBtn('shot','화면 '+(X.shot+1)+' / '+shots.length);
@@ -128,7 +128,7 @@ function renderFooter(){
   footer=`<span>${files.length?'확인한 파일 '+files.filter((f,i)=>isChecked(i)).length+' / '+files.length:''}</span><div class="grow"></div>${stepButtons()}${files.length?textBtn('next-change','다음 파일'):''}`
  }else if(X.tab==='files'){
   footer=`<span class="truncate">${esc(X.fileData?.path||X.folder||'프로젝트 폴더')}</span><span class="grow"></span>${X.fileData?.text!=null?textBtn('file-edit','편집'):''}${textBtn('browse','목록으로','',{path:X.folder||''})}`
- }else if(X.tab==='terminal')footer=`<span id="term-status">${X.term?'쉘':'작업 출력 · 읽기 전용'}</span><span class="grow"></span>${X.term?textBtn('term-stop','터미널 종료'):''}${textBtn('term-new','새 터미널')}${X.shells?.length>1?icon('term-shells','터미널 종류 고르기','chev'):''}`;
+ }else if(X.tab==='terminal')footer=`<span id="term-status">${X.term?'쉘':'작업 출력 · 읽기 전용'}</span><span class="grow"></span>${X.term?textBtn('term-stop','터미널 종료'):''}${X.shells?.length?textBtn('term-ports','포트'):''}${textBtn('term-new','새 터미널')}${X.shells?.length?icon('term-shells','터미널 종류 고르기','chev'):''}`;
  q('#inspect-footer').hidden=!footer;setHtml('#inspect-footer',footer);fitDevices()
 }
 function preview(j,f){

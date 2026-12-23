@@ -327,8 +327,13 @@ fn answer(app: &A, mut rq: Rq) -> Reply {
         rq.args = args;
         run(app, &rq)
     };
+    app.store.lost();
     // 조각 하나가 잘못돼도 나머지는 돈다
-    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|_| bad(500, "서버 안에서 문제가 생겼어요."));
+    let mut out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|_| bad(500, "서버 안에서 문제가 생겼어요."));
+    if app.store.lost() {
+        crate::diag::look(app, false);
+        out = bad(507, "PC 에 적지 못했어요. 디스크에 남은 곳이 있는지 확인한 뒤 다시 해 주세요.");
+    }
     out.unwrap_or_else(|b| Reply::Code(b.code, json!({"ok": false, "error": b.msg})))
 }
 
@@ -441,5 +446,24 @@ mod tests {
         assert_eq!(unquote("100%", false), "100%");
         let path = |uri: &str| Rq::new("GET", uri, HeaderMap::new(), Bytes::new(), Peer::Phone("x".into())).path;
         assert_eq!((path("//internal//link/").as_str(), path("/%2Fterm/1/ws").as_str(), path("").as_str()), ("/internal/link", "/term/1/ws", "/"));
+    }
+
+    #[test]
+    fn a_full_disk_is_told_and_not_answered_as_done() {
+        let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let mut app = crate::app::App::with(rt.handle().clone(), crate::store::memory_store());
+        std::sync::Arc::get_mut(&mut app).unwrap().router.post("/test/save", |app, _| {
+            app.store.set("적을 것", "가".repeat(50_000));
+            ok()
+        });
+        let save = || match handle(&app, Rq::new("POST", "/test/save", HeaderMap::new(), Bytes::new(), Peer::Phone("x".into()))) {
+            Reply::Code(code, v) => (code, v["error"].to_string()),
+            _ => (200, String::new()),
+        };
+        app.store.script("PRAGMA max_page_count=1");
+        let (code, why) = save();
+        assert!(code == 507 && why.contains("디스크"), "{code} {why}");
+        app.store.script("PRAGMA max_page_count=1000000");
+        assert_eq!(save().0, 200);
     }
 }

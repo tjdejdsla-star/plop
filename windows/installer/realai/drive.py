@@ -333,7 +333,7 @@ def t_forbidden(p, m, ai):
 
 def t_stop_job(p, m, ai):
     """멈추면 AI 가 띄운 명령까지 끝난다"""
-    word = "ping -n 120" if WINDOWS else "sleep 120"
+    word = "-n 120 127" if WINDOWS else "sleep 120"  # PowerShell 은 ping 을 "C:\\…\\PING.EXE" 로 띄운다
     n = p.order(p.word("sleep", ai), ai)
     k = wait(lambda: running(word) or p.asked(n), 60, lambda: "명령이 돌지 않음: " + p.where(n))
     if isinstance(k, dict):
@@ -430,8 +430,10 @@ def house(home):
     if not WINDOWS:
         return {"HOME": str(home)}
     data = home / "AppData"
-    (data / "Local" / "Temp").mkdir(parents=True, exist_ok=True)
-    return {"USERPROFILE": str(home), "APPDATA": str(data / "Roaming"), "LOCALAPPDATA": str(data / "Local"), "TEMP": str(data / "Local" / "Temp"), "TMP": str(data / "Local" / "Temp")}
+    for d in (data / "Local" / "Temp", home / ".codex"):
+        d.mkdir(parents=True, exist_ok=True)
+    return {"USERPROFILE": str(home), "APPDATA": str(data / "Roaming"), "LOCALAPPDATA": str(data / "Local"), "TEMP": str(data / "Local" / "Temp"), "TMP": str(data / "Local" / "Temp"),
+            "CODEX_HOME": str(home / ".codex")}  # Codex 는 집을 환경 변수가 아니라 윈도우에 물어 안다
 
 
 def look(a, ai, out, steps):
