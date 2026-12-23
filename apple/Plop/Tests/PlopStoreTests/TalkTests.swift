@@ -34,19 +34,33 @@ import Testing
         #expect(chat.going == nil)
     }
 
-    @Test func a_day_with_nothing_left_is_not_told() async throws {
+    @Test func only_what_was_said_makes_a_day() async throws {
         let talk: JSON = [
             "id": 12, "title": "여행",
             "items": [
-                ["kind": "day", "day": "10월 14일"], ["kind": "opened", "at": 1_792_000_000], ["kind": "day", "day": "10월 15일"],
-                ["kind": "talk", "id": 7, "who": "me", "text": "어디가 좋아?", "at": 1_792_090_000],
-                ["kind": "relay", "relocated": ["thread": 31], "at": 1_792_090_001],
-                ["kind": "talk", "id": 8, "who": "me", "text": "표로", "relay": true, "relocated": ["thread": 32, "title": "표"], "at": 1_792_090_002],
+                ["kind": "opened", "at": 1_792_000_000], ["kind": "talk", "id": 7, "who": "me", "text": "어디가 좋아?", "at": 1_792_200_000],
+                ["kind": "relay", "relocated": ["thread": 31], "at": 1_792_200_001],
+                ["kind": "talk", "id": 8, "who": "me", "text": "표로", "relay": true, "relocated": ["thread": 32, "title": "표"], "at": 1_792_200_002],
             ],
         ]
         let (_, _, chat, watching) = try await opened(talk)
         defer { watching.cancel() }
-        #expect(chat.items.map(\.id) == ["day:10월 15일", "talk:7", "moved:31", "moved:32"])
+        #expect(chat.items.dropFirst().map(\.id) == ["talk:7", "moved:31", "moved:32"])
+    }
+
+    @Test func a_stopped_job_is_not_going() async throws {
+        let talk: JSON = [
+            "id": 12, "title": "가계부",
+            "items": [
+                ["kind": "job", "id": 5, "title": "내역 받기", "status": "failed", "at": 1_792_000_004, "plan": [["t": "열기", "s": "d"], ["t": "받기", "s": "c"]]],
+                ["kind": "step", "job": 5, "round": 1, "t": "내역 받기", "s": "d", "failed": true, "at": 1_792_000_005],
+            ],
+        ]
+        let (_, _, chat, watching) = try await opened(talk)
+        defer { watching.cancel() }
+        #expect(chat.going == nil)
+        guard case .step(let run) = chat.items.last else { return #expect(Bool(false)) }
+        #expect(run.steps.map(\.title) == ["열기", "받기"])
     }
 
     @Test func a_quote_is_told_apart_from_my_words() async throws {
@@ -67,6 +81,31 @@ import Testing
         #expect(body(fake.calls(.post).last)["talk"] == 1)
         _ = await plop.rewind(thread: 12, to: try #require(chat.asked(before: "job:5:0")))
         #expect(body(fake.calls(.post).last)["ask"] == 5)
+    }
+
+    @Test func a_line_lands_when_the_news_says_so() async throws {
+        let answers: [String: JSON] = ["/capture": ["parts": [], "talk": ["id": 9, "reply_id": 10], "route": ["to": "pending"]]]
+        let (plop, fake) = try await joined(["talk": []], answers: answers)
+        let line = Line("표 만들어 줘")
+        plop.send(line)
+        try await until("본체가 받는다") { plop.replies[line.id] == 10 }
+        #expect(plop.landed[line.id] == nil && plop.reply(to: line.id) == nil)
+        let told: [String: JSON] = ["talk": [["id": 9, "role": "me", "text": "표 만들어 줘", "thread": ["id": 31, "title": "표"]], ["id": 10, "role": "hub", "text": "바로 시작할게요."]]]
+        fake.push(told)
+        try await until("스레드가 정해진다") { plop.landed[line.id] == 31 }
+        #expect(plop.reply(to: line.id)?.text == "바로 시작할게요.")
+    }
+
+    @Test func a_change_that_came_too_late_is_sent_after() async throws {
+        let (plop, fake) = try await joined([:], answers: ["/capture": ["talk": ["id": 9]]])
+        fake.refuse("/jobs/5/change", 409, "막 끝나고 있어요")
+        var line = Line("더 밝게", thread: 12)
+        line.change = 5
+        plop.send(line)
+        try await until("안 됐다고 한다") { plop.outbox.lines.first?.state == .failed("막 끝나고 있어요") }
+        plop.resend(line.id, later: true)
+        try await until("이어 할 말로 간다") { fake.calls(.post).last?.path == "/capture" }
+        #expect(body(fake.calls(.post).last)["thread"] == 12)
     }
 
     @Test func a_line_with_no_thread_says_where_it_landed() async throws {

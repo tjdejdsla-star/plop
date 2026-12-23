@@ -86,7 +86,7 @@ private struct WriteBox: View {
         if !pen.isEmpty || ears.isOn {
             GlassButton(.send, say("보내기"), .main, action: send).disabled(pen.isEmpty)
         } else if let going {
-            GlassButton(.stop, say("멈추기"), .main, keys: "esc") { stop(going) }
+            GlassButton(.stop, say("멈추기"), .main, keys: "esc") { plop.cancel(job: going) }
         } else {
             GlassButton(.mic, say("말로 쓰기"), action: listen)
         }
@@ -106,6 +106,8 @@ private struct WriteBox: View {
         guard case .thread(let id) = pen.target, chat == nil else { return }
         let opened = plop.threads.open(id)
         chat = opened
+        // 쓰다 만 말은 작업실의 줄에 적혀 있다. 작업실을 거치지 않고 열었을 수 있다
+        plop.threads.bench.know()
         if pen.text.isEmpty { pen.text = opened.draft }
     }
 
@@ -139,11 +141,6 @@ private struct WriteBox: View {
         }
     }
 
-    private func stop(_ job: Int) {
-        plop.cancel(job: job)
-        plop.remark(say("멈췄어요. 지금까지 한 것은 그대로 있어요"))
-    }
-
     private func listen() {
         pen.isTyping = false
         ears.start(after: pen.text)
@@ -157,7 +154,7 @@ private struct WriteBox: View {
     private func key(_ key: EditorKey) -> Bool {
         if picks.key(key, choose: pick) { return true }
         guard key == .escape, pen.isEmpty, let going else { return false }
-        stop(going)
+        plop.cancel(job: going)
         return true
     }
 }

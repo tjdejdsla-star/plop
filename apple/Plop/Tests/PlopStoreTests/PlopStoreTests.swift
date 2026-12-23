@@ -203,7 +203,7 @@ func body(_ call: Call?) -> JSON { call?.body.flatMap { JSON(reading: $0) } ?? .
         #expect(plop.threads.piles.flatMap(\.rows).map(\.id) == [11, 12, 13, 14])
         let chat = plop.threads.open(11)
         await chat.detail.reload()
-        #expect(chat.items.map(\.id) == ["day:\(Moment.day(.now))", "opened", "talk:3", "job:41:0"])
+        #expect(chat.items.map(\.id) == ["day:\(Moment.day(.now))", "talk:3", "job:41:0"])
         await plop.memos.page.reload()
         await plop.projects.cards.reload()
         #expect(plop.memos.page.value?.items.count == 2 && plop.projects.cards.value?.count == 2)

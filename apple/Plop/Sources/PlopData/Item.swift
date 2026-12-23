@@ -196,16 +196,6 @@ public struct Detail: Readable {
         self.chat = chat
         var seen = Set<String>()
         // 같은 이름이 둘이면 목록이 자리를 잃는다. 뒤의 것이 새것이다
-        let all = json["items"].list.reversed().compactMap { Item($0) }.filter { seen.insert($0.id).inserted }
-        // 되돌리기로 그날의 말이 모두 빠지면 날짜만 남는다. 뒤에서부터 보아 아래가 빈 날짜는 뺀다
-        var isBare = true
-        items = all.filter { item in
-            if case .day = item {
-                defer { isBare = true }
-                return !isBare
-            }
-            isBare = false
-            return true
-        }.reversed()
+        items = json["items"].list.reversed().compactMap { Item($0) }.filter { seen.insert($0.id).inserted }.reversed()
     }
 }
