@@ -361,6 +361,8 @@ class Worker:
                 there = middle(head)
                 self.body.ask("carry", w=w, x=x, y=y, x2=there[0], y2=there[1])
         elif target.how == "edge":
+            # 글자판이 올라오는 사이에는 시스템이 밀기를 받지 않는다
+            time.sleep(0.6)
             self.body.ask("drag", w=w, x=2, y=420, x2=340, y2=420)
         elif target.how == "drag":
             left, _, wide, _ = node["f"]
