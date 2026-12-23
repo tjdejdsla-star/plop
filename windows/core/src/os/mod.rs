@@ -20,7 +20,7 @@ mod imp;
 #[path = "mac_secret.rs"]
 mod keychain;
 #[cfg(target_os = "macos")]
-mod mac_allow;
+pub mod mac_allow;
 #[cfg(target_os = "macos")]
 pub mod mac_cage;
 #[cfg(target_os = "macos")]
