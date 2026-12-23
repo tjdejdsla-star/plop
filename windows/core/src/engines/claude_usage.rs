@@ -1,5 +1,6 @@
 //! Claude 의 공식 사용량 글("/usage")에서 한도 창을 읽는다(server/usage.py). 글이라 모양이 바뀔 수 있어, 아는 줄만 읽는다.
 use super::Window;
+use crate::util::local_now;
 use chrono::{Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime};
 use regex::Regex;
 use std::sync::LazyLock;
@@ -16,7 +17,7 @@ pub fn windows(text: &str) -> Vec<Window> {
             (false, "") => ("week".to_string(), "이번 주"),
             (false, m) => (format!("week_{}", m.split_whitespace().next().unwrap_or(m)), "이번 주"),
         };
-        let reset = RESET.captures(&c[4]).and_then(|r| when(&r[1], Local::now().naive_local()));
+        let reset = RESET.captures(&c[4]).and_then(|r| when(&r[1], local_now().naive_local()));
         Some(Window {
             kind,
             name: name.into(),
