@@ -10,6 +10,7 @@ macro_rules! rx {
 }
 pub(super) use rx;
 
+rx!(REFS, r"\n\n\[사용자가 @ 로 가리킨 것\](\n(- |  ).*)+");
 rx!(PLOP_JOSA, r"플롭([가-힣])");
 rx!(MD_LINK, r"\[([^\]]+)\]\([^)]*\)");
 rx!(MD_MARK, r"(?m)(\*\*|__|`+|^#{1,6}\s+|^\s*[-*•]\s+|^\s*>\s?)");
@@ -66,6 +67,7 @@ pub fn tag_of(text: &str) -> Option<String> {
 
 /// 말풍선에 보일 글. 붙인 것만 보냈으면 그렇다고 적는다.
 pub fn bubble(text: &str) -> String {
+    let text = &*REFS.replace(text, ""); // @ 로 가리킨 것은 AI 만 읽는다
     let s = [OUTSIDE, "\n\n[첨부]"].iter().fold(text, |s, mark| s.split(mark).next().unwrap_or(""));
     let out = PLACE_TAG.replace(s.trim_end(), "").trim_end().to_string();
     if out.is_empty() && text.contains("\n\n[첨부]") {
@@ -210,6 +212,7 @@ mod tests {
     fn requests_lose_their_attachments() {
         assert_eq!(ask_text("고쳐 줘 (프로젝트: 여행)\n\n[첨부]\n- a.png"), "고쳐 줘");
         assert_eq!(bubble("\n\n[첨부]\n- a.png"), "붙인 것을 보냈어요");
+        assert_eq!(bubble("고쳐 줘\n(프로젝트: 여행)\n\n[사용자가 @ 로 가리킨 것]\n- 프로젝트 여행: 준비\n  폴더: C:\\여행\n\n[첨부]\n- a.png"), "고쳐 줘");
     }
 
     #[test]
