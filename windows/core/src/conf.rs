@@ -30,6 +30,14 @@ fn default_data() -> PathBuf {
     if let Some(p) = std::env::var_os("PLOP_DATA") {
         return p.into();
     }
+    usual_data()
+}
+
+/// 따로 정하지 않았을 때의 자료 폴더.
+pub fn usual_data() -> PathBuf {
+    if cfg!(target_os = "macos") {
+        return home().join("Library/Application Support/plop");
+    }
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| home().join(".local/share"));
     base.join("plop").join("data")
 }

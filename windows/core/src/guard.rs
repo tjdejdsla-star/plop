@@ -150,7 +150,8 @@ fn job_in(app: &A, all: &[Process], pid: u32) -> bool {
     match above(pid, plop, |p| humans.has(p) || is_window(all, p, plop), up) {
         Above::Plop => true,
         Above::Person => false,
-        Above::Nobody => pid != plop && os::proc::ours(pid),
+        // 사람의 터미널에서 띄워 두고 껍데기가 먼저 끝난 것은 일이 아니다
+        Above::Nobody => pid != plop && os::proc::ours(pid) && crate::term::owner(app, pid).is_none(),
     }
 }
 

@@ -64,6 +64,6 @@ mod tests {
         std::panic::set_hook(before);
         let seen = SEEN.lock();
         assert!(seen.iter().all(|l| l.contains("logs.rs:") && !l.contains("병원")), "{seen:?}");
-        assert!(seen[1].contains("unwrap"));
+        assert!(seen[1].contains("explicit panic"));
     }
 }

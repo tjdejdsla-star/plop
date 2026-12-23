@@ -1,5 +1,5 @@
-//! 윈도우와 맞닿는 곳. 다른 파일은 운영체제를 모른다: 윈도우 함수는 이 폴더 안에서만 부른다.
-//! 리눅스에서도 켜서 시험할 수 있게 같은 이름의 것을 둘 다 둔다.
+//! 운영체제와 맞닿는 곳. 다른 파일은 운영체제를 모른다: 윈도우와 macOS 의 함수는 이 폴더 안에서만 부른다.
+//! 윈도우(windows*)와 macOS(mac*)는 진짜이고, 리눅스(unix)는 켜서 시험할 만큼만 흉내 낸다.
 pub mod command;
 pub mod proc;
 pub mod pty;
@@ -7,7 +7,10 @@ pub mod pty;
 #[cfg(windows)]
 #[path = "windows.rs"]
 mod imp;
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+#[path = "mac.rs"]
+mod imp;
+#[cfg(not(any(windows, target_os = "macos")))]
 #[path = "unix.rs"]
 mod imp;
 #[cfg(windows)]
@@ -16,8 +19,31 @@ mod ports;
 #[cfg(windows)]
 #[path = "windows_secret.rs"]
 mod secret;
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+mod mac_cf;
+#[cfg(target_os = "macos")]
+mod mac_hands;
+#[cfg(all(target_os = "macos", test))]
+#[path = "mac_fake.rs"]
+mod fake;
+#[cfg(target_os = "macos")]
+#[path = "mac_ports.rs"]
+mod ports;
+#[cfg(target_os = "macos")]
+#[path = "mac_secret.rs"]
+mod keychain;
+#[cfg(target_os = "macos")]
+pub mod mac_shell;
+#[cfg(not(any(windows, target_os = "macos")))]
 use imp::{ports, secret};
+
+/// 이 프로그램 밖을 바꾸는 것(열쇠고리, 휴지통, 화면, 전원). Mac 의 시험에서만 흉내로 바뀐다.
+#[cfg(not(target_os = "macos"))]
+use imp as hands;
+#[cfg(all(target_os = "macos", test))]
+use fake::{self as hands, secret};
+#[cfg(all(target_os = "macos", not(test)))]
+use {keychain as secret, mac_hands as hands};
 
 use std::path::{Path, PathBuf};
 
@@ -26,7 +52,7 @@ pub fn memory() -> Option<(u64, u64)> {
     imp::memory()
 }
 
-/// 이 PC 안의 연결 하나를 쥐고 있는 것.
+/// 이 컴퓨터 안의 연결 하나를 쥐고 있는 것.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Holder {
     Program(u32),
@@ -56,7 +82,7 @@ pub fn parent(pid: u32) -> Option<u32> {
 pub struct Process {
     pub pid: u32,
     pub parent: u32,
-    /// 실행 파일 이름("claude.exe")
+    /// 실행 파일 이름("claude.exe", macOS 에서는 "claude")
     pub name: String,
 }
 
@@ -88,12 +114,12 @@ pub fn listening() -> Vec<(u16, u32)> {
     all
 }
 
-/// 일하는 동안 PC 가 잠들지 않게(true), 다시 잠들어도 되게(false). 어느 스레드에서 불러도 된다.
+/// 일하는 동안 컴퓨터가 잠들지 않게(true), 다시 잠들어도 되게(false). 어느 스레드에서 불러도 된다.
 pub fn keep_awake(on: bool) {
-    imp::keep_awake(on)
+    hands::keep_awake(on)
 }
 
-/// 열쇠 보관(윈도우 자격 증명 관리자). 이름은 "plop/…" 로 적힌다. 길이는 가리지 않는다.
+/// 열쇠 보관(윈도우 자격 증명 관리자, macOS 열쇠고리). 이름은 "plop/…" 로 적힌다. 길이는 가리지 않는다.
 pub fn secret_set(name: &str, value: &[u8]) -> Result<(), String> {
     secret::set(name, value)
 }
@@ -108,19 +134,19 @@ pub fn secret_clear() {
     secret::clear()
 }
 
-/// 주소나 파일을 그 PC 의 기본 프로그램으로 연다.
+/// 주소나 파일을 그 컴퓨터의 기본 프로그램으로 연다.
 pub fn open(target: &str) -> Result<(), String> {
-    imp::open(target)
+    hands::open(target)
 }
 
-/// 파일 탐색기에서 그 파일을 고른 채 연다.
+/// 파일 탐색기(Finder)에서 그 파일을 고른 채 연다.
 pub fn reveal(path: &Path) -> Result<(), String> {
-    imp::reveal(path)
+    hands::reveal(path)
 }
 
 /// 휴지통으로 보낸다(되살릴 수 있게). 휴지통이 없는 드라이브면 지우지 않고 까닭을 준다.
 pub fn trash(path: &Path) -> Result<(), String> {
-    imp::trash(path)
+    hands::trash(path)
 }
 
 /// 사람이 키보드나 마우스를 마지막으로 만진 뒤 지난 초. 알 수 없으면 None.
@@ -143,7 +169,7 @@ pub fn stamp(path: &Path) -> Option<String> {
     imp::stamp(path)
 }
 
-/// 이 PC 에 늘 붙어 있는 드라이브들.
+/// 이 컴퓨터에 늘 붙어 있는 드라이브들. macOS 에서는 홈이 있는 디스크 말고 따로 꽂은 것.
 pub fn drives() -> Vec<PathBuf> {
     imp::drives()
 }
@@ -153,7 +179,7 @@ pub fn language() -> Option<String> {
     imp::language()
 }
 
-/// 윈도우의 판: "Windows 11 (26100)"
+/// 운영체제의 판: "Windows 11 (26100)", "macOS 26.3 (25D125)"
 pub fn version() -> String {
     imp::version()
 }

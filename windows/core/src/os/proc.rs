@@ -1,7 +1,7 @@
 //! 다른 프로그램을 띄우는 한 길. AI, git, PowerShell 모두 여기를 거친다.
 //!
 //! - 윈도우에서 검은 창이 뜨지 않는다.
-//! - 끝낼 때는 그 프로그램이 띄운 것까지 함께 끝낸다(윈도우 Job Object, 리눅스 프로세스 묶음). 스스로 끝났으면 사람에게 열어 준 창은 남긴다.
+//! - 끝낼 때는 그 프로그램이 띄운 것까지 함께 끝낸다(윈도우 Job Object, 그 밖은 프로세스 묶음). 스스로 끝났으면 사람에게 열어 준 창은 남긴다.
 //! - plop 이 꺼지면 띄운 것도 함께 꺼진다.
 use parking_lot::Mutex;
 use std::io::{self, Read, Write};
@@ -22,6 +22,10 @@ static LIVE: Mutex<Vec<Tree>> = Mutex::new(vec![]);
 
 /// plop 이 띄운 것이거나 그것이 띄운 것인가. 중간의 부모가 먼저 끝난 손자도 안다.
 pub fn ours(pid: u32) -> bool {
+    #[cfg(target_os = "macos")]
+    if pid != std::process::id() && sys::answers_to_us(pid) {
+        return true;
+    }
     LIVE.lock().iter().any(|t| t.holds(pid))
 }
 
@@ -49,7 +53,7 @@ impl Killer {
         self.0.hang_up()
     }
 
-    /// 그 프로그램과 거기서 나온 것의 번호(윈도우에서만 안다).
+    /// 그 프로그램과 거기서 나온 것의 번호(리눅스에서는 모른다).
     pub fn pids(&self) -> Vec<u32> {
         self.0.pids()
     }
@@ -114,6 +118,8 @@ fn start(cmd: &mut Command, opener: bool) -> io::Result<Proc> {
     quiet(cmd);
     let child = cmd.spawn()?;
     let tree = Tree::of(&child, opener);
+    #[cfg(target_os = "macos")]
+    let tree = tree.marked_as(cmd);
     LIVE.lock().push(tree.clone());
     Ok(Proc { child, tree })
 }
@@ -121,6 +127,8 @@ fn start(cmd: &mut Command, opener: bool) -> io::Result<Proc> {
 /// plop 이 꺼져도 남아야 하는 것(새 판으로 바꾸기, 지우기)만 이렇게 띄운다. 입출력은 잇지 않는다.
 pub fn leave(cmd: &mut Command) -> io::Result<Child> {
     quiet(cmd);
+    #[cfg(target_os = "macos")]
+    sys::unmark(cmd);
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()
 }
 
@@ -195,16 +203,32 @@ pub fn find(name: &str, more: &[PathBuf]) -> Option<PathBuf> {
     if p.is_absolute() {
         return p.is_file().then(|| p.to_path_buf());
     }
-    let path = std::env::var_os("PATH").unwrap_or_default();
+    let path = path();
     let dirs: Vec<PathBuf> = std::env::split_paths(&path).filter(|d| d.is_absolute()).chain(more.iter().cloned()).collect();
     sys::ENDS.iter().flat_map(|e| dirs.iter().map(move |d| d.join(format!("{name}{e}")))).find(|f| sys::runnable(f))
+}
+
+/// 프로그램을 찾는 자리. macOS 에서는 사람이 터미널에서 보는 것이다(launchd 가 준 것은 짧다).
+pub fn path() -> std::ffi::OsString {
+    #[cfg(target_os = "macos")]
+    return super::mac_shell::path();
+    #[cfg(not(target_os = "macos"))]
+    std::env::var_os("PATH").unwrap_or_default()
 }
 
 fn quiet(cmd: &mut Command) {
     sys::quiet(cmd)
 }
 
+#[cfg(target_os = "macos")]
+pub use sys::sweep;
+#[cfg(target_os = "macos")]
+pub(super) use sys::signal;
 use sys::Tree;
+
+#[cfg(target_os = "macos")]
+#[path = "mac_proc.rs"]
+mod sys;
 
 #[cfg(test)]
 mod tests;
@@ -402,7 +426,7 @@ mod sys {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 mod sys {
     use std::os::unix::fs::PermissionsExt;
     use std::os::unix::process::CommandExt;
