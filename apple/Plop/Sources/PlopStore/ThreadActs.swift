@@ -43,7 +43,8 @@ extension Plop {
 
     /// 결과를 봤다. 열 때마다 불러도 볼 것이 없었으면 보내지 않는다.
     public func seen(thread: Int) {
-        let isFresh = threads.bench.value?.contains { $0.id == thread && $0.phase == .fresh } ?? true
+        // 작업실을 아직 못 가져왔으면 볼 것이 있었는지 모른다. 그때는 한 번만 알린다
+        let isFresh = threads.bench.value?.contains { $0.id == thread && $0.phase == .fresh } ?? threads.told.insert(thread).inserted
         guard isFresh || threads.isFresh(thread) else { return }
         change(
             thread, API.seen(thread: thread), row: { if $0.phase == .fresh { $0.phase = .done } }, card: { if $0.mark == .fresh { $0.mark = .rest } })

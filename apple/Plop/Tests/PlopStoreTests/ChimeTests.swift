@@ -23,7 +23,7 @@ import Testing
     @Test func an_ask_can_be_answered_in_place_and_never_shows_the_command() throws {
         var bell = Bell()
         let chime = try #require(bell.ring(try ask(), try notice(), .init())?.chime)
-        #expect(chime.name == "ask-12" && chime.buttons == .ask && chime.pops && chime.sound == "plop-n1.caf")
+        #expect(chime.name == "ask-12" && chime.buttons == .ask && chime.pops && chime.sound == "plop-bell-1.caf")
         #expect(chime.title == "내 차례예요" && chime.text == "사진 고르기\n폴더를 지워요")
         #expect(chime.info["askID"] == "12" && chime.info["open"] == "ask:12")
         #expect(bell.ring(try ask(13, ["two": true]), nil, .init())?.chime.buttons == .two)

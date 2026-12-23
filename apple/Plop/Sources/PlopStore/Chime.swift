@@ -159,7 +159,8 @@ public nonisolated struct Bell: Sendable {
         }
     }
 
-    private static func sound(_ level: Int) -> String? { (1...4).contains(level) ? "plop-n\(level).caf" : nil }
+    /// 이름은 PlopWater 의 `Bells` 가 떼어 두는 것과 같다.
+    private static func sound(_ level: Int) -> String? { (1...4).contains(level) ? "plop-bell-\(level).caf" : nil }
 
     private static func pile(_ ring: Ring) -> String {
         switch ring.level {

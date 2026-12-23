@@ -19,6 +19,8 @@ import PlopData
     @ObservationIgnored private let nudges: Nudges
     @ObservationIgnored let keep: Keep
     @ObservationIgnored private var open: [Int: Weak] = [:]
+    /// 작업실이 오기 전에 봤다고 알린 스레드.
+    @ObservationIgnored var told: Set<Int> = []
     @ObservationIgnored private var world = World()
     @ObservationIgnored private var sending: [Sending] = []
     @ObservationIgnored private let desk = Desk()
