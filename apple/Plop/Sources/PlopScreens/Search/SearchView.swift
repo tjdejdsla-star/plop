@@ -119,7 +119,7 @@ public struct SearchPanel: View {
             if search.isLooking, groups.isEmpty {
                 SkeletonRows(4)
             } else {
-                if groups.isEmpty { Blank(say("“\(search.text)” 을 찾지 못했어요"), .search, sub: search.line) }
+                if groups.isEmpty { Blank(say("“\(search.text)”에 맞는 것이 없어요"), .search, sub: search.line) }
                 MatchRow(hit: ask, chosen: current?.id == ask.id, isBusy: false) { press(ask) }.id(ask.id).padding(.top, Space.small)
             }
         }
