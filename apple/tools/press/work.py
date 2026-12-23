@@ -383,11 +383,15 @@ class Worker:
             for step in target.path:
                 node = self.bring(step, look)
                 if not node:
+                    # 앞의 누름이 본체에 다녀와야 나오는 것도 있다
+                    look = self.calm(600, 2500)
+                    node = self.bring(step, look)
+                if not node:
                     out.trouble = f"{step.name} 을 다시 찾지 못함"
                     return out
                 self.act(step, node, look)
                 before, look = look, self.calm(120, 3000)
-                if look.get("is_menu") and not before.get("is_menu"):
+                if look.get("is_menu") and not before.get("is_menu") or is_sheet(before, look):
                     base = before
                 elif base and alike(base, look) > alike(before, look):
                     base = None
@@ -547,7 +551,7 @@ class Worker:
         path = (*target.path, target)
         out = [Target(menu_node(m), "pick", path=path) for m in menu_lines(once.look.get("menu", [])) if m["e"]]
         # 길게 눌러 뜬 메뉴는 나머지를 가려서 다른 화면처럼 보인다
-        is_menu = target.how in ("hold", "right") or once.look.get("is_menu")
+        is_menu = target.how in ("hold", "right") or once.look.get("is_menu") or is_sheet(self.start, once.look)
         if not is_menu and (once.change.opened or alike(self.start, once.look) < 0.5):
             return out
         # 옆 칸에 스레드가 통째로 열린 것도 다른 화면이다
@@ -577,6 +581,13 @@ class Worker:
         elif any(k in ("닫기", "Close") for k in once.change.came) and target.how == "tap" and self.body.kind == "mac":
             out.append(Target({**as_node(target), "l": "esc 글쇠로 닫기"}, "key", None, path, more={"keys": "esc"}))
         return out
+
+
+def is_sheet(before, look):
+    """뒤를 모두 가리는 작은 판(고르기, 더하기)이 떴는가. 다른 화면으로 넘어간 것이면 위 막대나 왼쪽 메뉴가 남아 있다."""
+    nodes = [n for n in look["nodes"] if n["y"]]
+    now, first = ({(n["r"], plain(name(n))) for n in some if is_target(n)} for some in (nodes, before["nodes"]))
+    return 0 < len(now) <= A_SCREEN and not now & first and not any(n["s"] == "bar" for n in nodes) and not Change(before, look).opened
 
 
 def long_stall(kind):
