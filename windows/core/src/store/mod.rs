@@ -182,7 +182,8 @@ const ADDED: &[(&str, &str, &str)] = &[
     ("entries", "sense", "TEXT"),
 ];
 
-fn to_value(v: ValueRef<'_>) -> Value {
+/// SQL 값을 JSON 값으로.
+pub(crate) fn to_value(v: ValueRef<'_>) -> Value {
     match v {
         ValueRef::Null => Value::Null,
         ValueRef::Integer(i) => Value::from(i),

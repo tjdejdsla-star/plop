@@ -1,0 +1,119 @@
+//! 기록 곁의 파일: 기억, 내 기능, 하루 정리, 코드 일의 자리 기록. 다시 가져올 때 여기서 고친 것은 덮지 않는다.
+use super::old::Old;
+use super::report::Line;
+use super::tables::Seen;
+use crate::prelude::*;
+use std::fs;
+use std::path::Path;
+
+/// 통째로 옮기는 폴더와 화면의 말
+const FOLDERS: [(&str, &str); 5] =
+    [("memory", "기억 파일"), ("addons", "내 기능의 파일"), ("daily", "하루 정리"), ("prompts", "내가 고친 지시문"), ("locales", "내가 더한 말")];
+const ALONE: [&str; 3] = ["i18n.json", "project_rules.json", "auto-allow.txt"];
+/// 새 plop 이 아는 자리의 상태(site/rec.rs). 다른 낱말이 하나라도 있으면 기록이 통째로 읽히지 않는다
+const PLACES: [&str; 7] = ["open", "held", "merged", "empty", "dropped", "undone", "left"];
+const DEEP: usize = 8;
+
+/// 옮긴 파일과 그때의 지문. 새 자료 폴더의 것이 이것과 다르면 여기서 고친 것이다.
+pub struct Ledger {
+    was: Map<String, Value>,
+    pub now: Map<String, Value>,
+    pub kept: Vec<String>,
+    dry: bool,
+}
+
+impl Ledger {
+    pub fn new(was: &Value, dry: bool) -> Ledger {
+        Ledger { was: was.as_object().cloned().unwrap_or_default(), now: Map::new(), kept: vec![], dry }
+    }
+
+    /// 파일 하나를 새 자료 폴더의 rel 자리에 둔다. 두었으면(이미 같아도) 1.
+    fn put(&mut self, rel: &str, body: &[u8]) -> Result<usize, String> {
+        let mark = |b: &[u8]| json!(head(&sha256_hex(b), 16));
+        let (at, new) = (conf::data().join(rel), mark(body));
+        let here = fs::read(&at).ok().map(|b| mark(&b));
+        let same = here.as_ref() == Some(&new);
+        if !same && here.is_some() && self.was.get(rel) != here.as_ref() {
+            self.kept.push(rel.into());
+            return Ok(0);
+        }
+        self.now.insert(rel.into(), new);
+        if self.dry || same {
+            return Ok(1);
+        }
+        write_file(&at, body).map(|_| 1).map_err(|e| format!("{rel} 파일을 새 자료 폴더에 적지 못했어요: {e}"))
+    }
+
+    fn file(&mut self, from: &Path, rel: &str) -> Result<usize, String> {
+        match fs::read(from) {
+            Ok(b) => self.put(rel, &b),
+            Err(_) => Ok(0),
+        }
+    }
+
+    /// 폴더를 통째로. 숨긴 것과 바로 가기, 다시 만들어지는 것은 뺀다.
+    fn folder(&mut self, from: &Path, rel: &str, deep: usize) -> Result<usize, String> {
+        let mut n = 0;
+        for e in fs::read_dir(from).into_iter().flatten().flatten() {
+            let (Ok(name), Ok(kind)) = (e.file_name().into_string(), e.file_type()) else { continue };
+            let inside = format!("{rel}/{name}");
+            if name.starts_with('.') || name.contains(".bak") || name.contains(".tmp") || name == "__pycache__" {
+                continue;
+            } else if kind.is_dir() && deep < DEEP {
+                n += self.folder(&e.path(), &inside, deep + 1)?;
+            } else if kind.is_file() {
+                n += self.file(&e.path(), &inside)?;
+            }
+        }
+        Ok(n)
+    }
+}
+
+/// 기록 곁의 파일을 옮기고 센 것을 준다.
+pub fn bring(old: &Old, seen: &Seen, to: &mut Ledger) -> Result<Vec<Line>, String> {
+    let mut out = vec![];
+    for (dir, what) in FOLDERS {
+        out.push(Line::new(what, to.folder(&old.dir.join(dir), dir, 0)?, ""));
+    }
+    for name in ALONE {
+        to.file(&old.dir.join(name), name)?;
+    }
+    for ext in ["json", "md"] {
+        for id in ids(&old.dir.join("handoff"), ext).into_iter().filter(|id| seen.is_stopped(*id)) {
+            let rel = format!("handoff/{id}.{ext}");
+            to.file(&old.dir.join(&rel), &rel)?;
+        }
+    }
+    let mut places = 0;
+    for id in ids(&old.dir.join("site"), "json") {
+        let rel = format!("site/{id}.json");
+        if let Some(rec) = fs::read_to_string(old.dir.join(&rel)).ok().and_then(|s| place(&s, seen.is_stopped(id))) {
+            places += to.put(&rel, rec.to_string().as_bytes())?;
+        }
+    }
+    out.push(Line::new("코드 일의 작업 자리 기록", places, "가지와 원본은 있던 자리에 그대로 있어요."));
+    Ok(out)
+}
+
+/// `<번호>.<ext>` 꼴의 파일이 있는 일의 번호.
+fn ids(dir: &Path, ext: &str) -> Vec<i64> {
+    let id = |e: fs::DirEntry| e.file_name().to_str()?.strip_suffix(ext)?.strip_suffix('.')?.parse().ok();
+    let mut all: Vec<i64> = fs::read_dir(dir).into_iter().flatten().flatten().filter_map(id).collect();
+    all.sort_unstable();
+    all
+}
+
+/// 자리의 기록 한 장. 멈춘 채로 온 일의 자리는 옛 plop 이 아직 쓰고 있을 수 있어, 하루 뒤에 저절로 치우는 시계를 지금부터 다시 센다.
+fn place(text: &str, stopped: bool) -> Option<Value> {
+    let mut rec = parse(text);
+    for s in rec["sites"].as_array_mut()?.iter_mut().filter(|s| s.is_object()) {
+        if !PLACES.contains(&st(&s["state"])) {
+            s["state"] = json!("left");
+        }
+        if stopped && s["state"] == "open" {
+            s["opened"] = json!(now());
+        }
+    }
+    rec["hub"] = json!([]); // 옛 plop 이 제 코드를 고친 기록이다
+    Some(rec)
+}

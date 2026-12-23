@@ -250,7 +250,12 @@ fn set_aside() -> Result<Map<String, Value>, String> {
 
 /// 사용자가 이 칸을 적어 두었나(기본값이 아니라).
 pub fn written(key: &str) -> bool {
-    read_user().is_ok_and(|u| u.contains_key(key))
+    given(key).is_some()
+}
+
+/// 사용자가 이 칸에 적어 둔 값.
+pub fn given(key: &str) -> Option<Value> {
+    read_user().ok()?.shift_remove(key)
 }
 
 /// 한 칸 안쪽만 고친다: patch("notify", json!({"push": true}))

@@ -1,0 +1,160 @@
+//! 설정(config.json)에서 새 plop 이 읽는 칸만 옮긴다. 비밀로 보이는 값은 두고 오고, 결과와 첨부는 제자리에서 보게 작업 폴더를 그대로 잇는다.
+use super::old::Old;
+use crate::prelude::*;
+use crate::{backup, paths};
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+const KEEP: &str = "owner work_dir workshop drafts trash guide_file cats default_cat local_only_cats blocked_dirs deny_commands engines roles route \
+    parallel parallel_save_at ram_gate ram_need_gb ram_check_sec ram_max_wait_min context_slim ext_box baton baton_split baton_split_after lean_prompt \
+    quick permissions perm_level perm_threads perm_projects perm_engines perm_review perm_outside super_mode lifeline_guard ask_wait_min status_file \
+    feedback_file feedback_mode report_level next_actions talk_front talk_parallel talk_effort talk_first_wait talk_trace timeouts idle_min services \
+    live_services live_words controls notify presence prefs lang view awake daily backup gitpr sessions me memory suggest signals detect addonplan link";
+/// 문 번호와 사본 표시는 옛 plop 의 것이다
+const NOT_LINK: [&str; 2] = ["lan_port", "allow_copy"];
+/// 키의 값이 아니라 이름을 적는 칸
+const NAMES_A_KEY: [&str; 4] = ["key", "key_env", "key_file", "use_api_key"];
+const KINDS: [&str; 4] = ["claude_code", "agy", "codex", "openai"];
+/// server/config.py 의 기본값. 새 plop 의 기본값과 달라 적어 두지 않으면 결과를 엉뚱한 곳에서 찾는다
+const OLD_SHOP: &str = "_AI작업실";
+/// 결과가 제자리에 있는지 볼 만큼. 구름 드라이브에 둔 폴더면 하나하나가 느리다
+const LOOKED: usize = 400;
+
+#[derive(Default)]
+pub struct Settings {
+    pub patch: Map<String, Value>,
+    /// 두고 온 칸의 이름
+    pub left: Vec<String>,
+    /// 비밀로 보여 옮기지 않은 자리
+    pub secrets: Vec<String>,
+    /// 키를 다시 넣어야 쓰는 AI
+    pub keyed: Vec<String>,
+    pub bots: Vec<String>,
+    pub broken: bool,
+}
+
+/// 결과를 둔 작업 폴더.
+#[derive(Default)]
+pub struct Work {
+    pub dir: Option<PathBuf>,
+    pub there: usize,
+    pub gone: usize,
+}
+
+pub fn read(dir: &Path) -> Settings {
+    let mut out = Settings::default();
+    let text = std::fs::read_to_string(dir.join("config.json")).ok();
+    let user = text.map(|t| parse(t.trim_start_matches('\u{feff}')));
+    out.broken = user.as_ref().is_some_and(|u| !u.is_object());
+    let user = user.and_then(|u| u.as_object().cloned()).unwrap_or_default();
+    out.bots = user.get("channels").and_then(Value::as_object).into_iter().flatten().map(|(k, _)| k.clone()).collect();
+    for (k, v) in user.into_iter().filter(|(k, _)| k != "channels") {
+        if !KEEP.split_whitespace().any(|x| x == k) {
+            out.left.push(k);
+        } else if let Some(v) = out.clean(&k, &k, v) {
+            out.patch.insert(k, v);
+        }
+    }
+    if let Some(link) = out.patch.get_mut("link").and_then(Value::as_object_mut) {
+        NOT_LINK.iter().for_each(|k| drop(link.shift_remove(*k)));
+    }
+    out.engines(added(dir));
+    out.patch.entry("workshop").or_insert(json!(OLD_SHOP));
+    out
+}
+
+impl Settings {
+    /// 비밀로 보이는 값을 뺀다.
+    fn clean(&mut self, at: &str, key: &str, v: Value) -> Option<Value> {
+        let named = backup::secret_name(key) && !NAMES_A_KEY.contains(&key);
+        match v {
+            Value::Object(m) => Some(m.into_iter().filter_map(|(k, v)| Some((k.clone(), self.clean(&format!("{at}.{k}"), &k, v)?))).collect()),
+            Value::Array(a) => Some(a.into_iter().filter_map(|v| self.clean(at, key, v)).collect()),
+            Value::String(s) if !s.is_empty() && (named || backup::secret_text(&s)) => {
+                self.secrets.push(at.into());
+                None
+            }
+            Value::Number(_) if named => None,
+            v => Some(v),
+        }
+    }
+
+    /// 새 plop 이 아는 AI 만. 키로 쓰던 것은 키를 다시 넣어야 한다. added 는 설정 밖에 적혀 있던 것.
+    fn engines(&mut self, added: Map<String, Value>) {
+        if self.patch.get("engines").is_none_or(|e| !e.is_object()) {
+            self.patch.insert("engines".into(), json!({}));
+        }
+        let Some(all) = self.patch.get_mut("engines").and_then(Value::as_object_mut) else { return };
+        for (name, one) in added {
+            all.entry(name).or_insert(one);
+        }
+        let known = |c: &Value| c["type"].is_null() || KINDS.contains(&st(&c["type"]));
+        for name in all.iter().filter(|(_, c)| !known(c)).map(|(n, _)| n.clone()).collect::<Vec<_>>() {
+            all.shift_remove(&name);
+            self.left.push(format!("engines.{name}"));
+        }
+        if all.is_empty() {
+            self.patch.shift_remove("engines");
+            return;
+        }
+        self.keyed = all.iter().filter(|(_, c)| ["key", "key_file", "profile"].iter().any(|k| truthy(&c[*k]))).map(|(n, _)| n.clone()).collect();
+    }
+
+    /// 작업 폴더를 정한다. asked 는 사람이 알려 준 곳.
+    pub fn work(&mut self, old: &Old, asked: Option<&str>) -> Result<Work, String> {
+        let results = results(old);
+        let there = |d: &PathBuf| results.iter().filter(|p| d.join(p).exists()).count();
+        let dir = match (asked.map(str::trim).filter(|s| !s.is_empty()), self.patch.get("work_dir").map(st).filter(|s| !s.is_empty())) {
+            (Some(a), _) if paths::away(a) || !conf::expand(a).is_dir() => return Err("알려 준 작업 폴더가 없어요. 자리를 확인해 주세요.".into()),
+            (Some(a), _) => Some(conf::expand(a)),
+            (None, Some(w)) => Some(conf::expand(w)),
+            (None, None) => guess(&old.dir, st(&self.patch["workshop"]), &there),
+        };
+        let Some(dir) = dir else { return Ok(Work { gone: results.len(), ..Work::default() }) };
+        self.patch.insert("work_dir".into(), json!(dir.to_string_lossy()));
+        let there = there(&dir);
+        Ok(Work { there, gone: results.len() - there, dir: Some(dir) })
+    }
+}
+
+/// 확장 화면에서 더한 AI. 하나가 파일 하나다(server/extend.py 의 _engine_defs).
+fn added(dir: &Path) -> Map<String, Value> {
+    let one = |e: std::fs::DirEntry| {
+        let name = e.file_name().to_str()?.strip_suffix(".json")?.to_string();
+        let v = std::fs::read_to_string(e.path()).ok().map(|s| parse(&s)).filter(Value::is_object)?;
+        Some((name, v))
+    };
+    std::fs::read_dir(dir.join("engines")).into_iter().flatten().flatten().filter_map(one).collect()
+}
+
+/// 적어 두지 않은 작업 폴더: 옛 plop 의 폴더 세 칸 위(그 판의 기본값)나 ~/plop. 결과가 더 많이 있는 쪽이다.
+fn guess(data: &Path, shop: &str, there: &dyn Fn(&PathBuf) -> usize) -> Option<PathBuf> {
+    let up = data.ancestors().nth(4).map(PathBuf::from);
+    [Some(conf::home().join("plop")), up].into_iter().flatten().filter(|d| d.join(shop).is_dir()).max_by_key(|d| there(d))
+}
+
+/// 새것부터 LOOKED 개까지의 결과 파일(작업 폴더에서 본 자리).
+fn results(old: &Old) -> Vec<String> {
+    let mut all = vec![];
+    let _ = old.rows("jobs", |r| {
+        all.extend(r.os("path").map(|p| p.lines().next().unwrap_or("").trim().to_string()).filter(|p| !p.is_empty() && !paths::away(p)));
+        Ok(())
+    });
+    let mut seen = HashSet::new();
+    all.into_iter().rev().filter(|p| seen.insert(p.clone())).take(LOOKED).collect()
+}
+
+/// 옮긴 설정을 적는다. 앞서 가져온 뒤에 여기서 바꾼 칸은 두고 그 이름을 준다. was 는 앞서 적은 것.
+pub fn save(patch: Map<String, Value>, was: &Value) -> Vec<String> {
+    let (here, new): (Vec<_>, Vec<_>) = patch.into_iter().partition(|(k, v)| {
+        let changed = |cur: Value| cur != was[k] && cur != *v;
+        !was.is_null() && conf::given(k).is_some_and(changed)
+    });
+    let mut left: Vec<String> = here.into_iter().map(|(k, _)| k).collect();
+    let new: Map<String, Value> = new.into_iter().collect();
+    if conf::save(Value::Object(new.clone())).is_err() {
+        // 틀린 칸 하나 때문에 모두 잃지 않게 하나씩
+        left.extend(new.into_iter().filter(|(k, v)| conf::save(json!({k: v})).is_err()).map(|(k, _)| k));
+    }
+    left
+}

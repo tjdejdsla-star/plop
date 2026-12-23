@@ -61,6 +61,16 @@ impl Home {
         Home { fresh: true, ..h }
     }
 
+    /// 다른 plop 이 쓰던 열쇠(비밀 열쇠 32바이트와 방의 열쇠 32바이트)를 이 자료 폴더의 것으로 삼는다.
+    pub fn adopt(data: &Path, both: &[u8; 64], vault: &impl Vault) -> Result<Home, String> {
+        let id = noise::room(&both[32..]); // 같은 열쇠를 다시 넘겨받아도 한 자리에 적히게
+        vault.set(&format!("link/{id}"), both)?;
+        let h = Home::new(&id, both).ok_or("열쇠의 꼴이 달라요.")?;
+        let here = std::fs::canonicalize(data).unwrap_or(data.to_path_buf());
+        h.remember(&data.join("link").join("home.json"), &here);
+        Ok(h)
+    }
+
     fn from_secret(id: &str, vault: &impl Vault) -> Option<Home> {
         if id.is_empty() {
             return None;

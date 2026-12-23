@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 const MAX_ON: i64 = 50;
 pub const MAX_TEXT: usize = 2000;
 const NEW_IS_OFF: &str = "새로 받은 예약이라 꺼 둔 채로 시작해요. 예약 목록에서 켜 주세요.";
+/// 다른 곳에서 옮겨 온 예약에 적는 말
+pub const BROUGHT_IS_OFF: &str = "가져온 예약이라 꺼 둔 채로 시작해요. 예약 목록에서 켜 주세요.";
 /// 끝난·지운 예약을 표에 남겨 두는 날 수. 일정은 지난 뒤에도 달력에 남아야 해서 더 오래 둔다
 const KEEP: f64 = 14.0 * 86400.0;
 const KEEP_EVENT: f64 = 400.0 * 86400.0;
