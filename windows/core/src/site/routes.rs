@@ -32,21 +32,22 @@ fn still(app: &A, rq: &Rq) -> Result<i64, Bad> {
 pub fn merge(app: &A, id: i64) -> Value {
     let title = app.store.job(id).map(|j| j.s("title").to_string()).unwrap_or_default();
     let (sum, _) = gather(app, id, &title, "", true);
-    let note = |text: String| app.store.note_quiet(id, &format!("그래도 합치기: {text}"));
-    for (name, n) in &sum.merged {
-        note(format!("{name} 원본에 합쳤어요(파일 {n}개)."));
-    }
-    for (name, why) in &sum.held {
-        note(format!("{name} 는 {why}."));
-    }
-    for (name, files) in &sum.clash {
+    let put = sum.merged.iter().map(|(name, n)| format!("{name} 원본에 합쳤어요(파일 {n}개)."));
+    let held = sum.held.iter().map(|(name, why)| format!("{name} 는 {why}."));
+    let clash = sum.clash.iter().map(|(name, files)| {
         let shown = files.iter().take(4).cloned().collect::<Vec<_>>().join(", ");
-        note(format!("{name} 는 다른 작업과 겹쳐서 못 합쳤어요({shown}). '이어서 말하기'로 겹침을 풀게 할 수 있어요."));
+        format!("{name} 는 다른 작업과 겹쳐서 못 합쳤어요({shown}). '이어서 말하기'로 겹침을 풀게 할 수 있어요.")
+    });
+    // 안 된 것을 앞에 둔다. 화면은 첫 줄만 보인다
+    let lines: Vec<String> = held.chain(clash).chain(put).collect();
+    for line in &lines {
+        app.store.note_quiet(id, &format!("그래도 합치기: {line}"));
     }
     recount(app, id);
     app.store.changed();
     json!({
         "ok": !sum.merged.is_empty() && sum.clash.is_empty(),
+        "say": lines.first().map_or("합칠 것이 없어요.", String::as_str),
         "result": {"merged": sum.merged, "held": sum.held, "conflict": sum.clash, "empty": sum.empty},
         "status": rec::load(id).status(),
     })
@@ -73,7 +74,8 @@ fn undo_all(app: &A, rq: &Rq) -> Res {
         app.store.note_quiet(id, &format!("되돌리기: {m}"));
     }
     app.store.changed();
-    Ok(json!({"ok": out.failed.is_empty(), "done": out.done, "failed": out.failed, "py": false, "status": status}).into())
+    let say = out.failed.first().map_or("원본을 이 일 전으로 되돌렸어요.", String::as_str);
+    Ok(json!({"ok": out.failed.is_empty(), "say": say, "done": out.done, "failed": out.failed, "py": false, "status": status}).into())
 }
 
 fn drop(app: &A, rq: &Rq) -> Res {
@@ -100,7 +102,7 @@ fn drop(app: &A, rq: &Rq) -> Res {
     let said = stuck.unwrap_or_else(|| if n > 0 { "자리에 둔 것을 합치지 않고 버렸어요." } else { "버릴 자리가 없어요." }.into());
     app.store.note_quiet(id, &said);
     app.store.changed();
-    Ok(json!({"ok": n > 0, "status": status}).into())
+    Ok(json!({"ok": n > 0, "say": said, "status": status}).into())
 }
 
 fn clean(app: &A, rq: &Rq) -> Res {

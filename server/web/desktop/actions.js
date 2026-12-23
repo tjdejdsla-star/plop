@@ -82,6 +82,8 @@ async function action(b,e){
   case 'manage-memo':if(X.tool!=='memo')showTool('memo');q('#memo-new')?.focus();break;
   case 'memo-one':showTool('memo',{key:d.key||'memo',id:d.id});break;
   case 'other':openOther(d.k,d.id);break;
+  case 'step':askStep(d.nid);break;
+  case 'step-go':await sendStep(d.nid);break;
   case 'full-result':auxiliary('made',()=>openJobResult(job),{title:madeOwner(job)?.title||'결과',one:true});break;
   case 'detail-thread':case 'decision-details':detailThread(id);break;
   case 'look':look(d);break;
