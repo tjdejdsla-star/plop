@@ -502,9 +502,7 @@ fn started(out: &mut Scan, args: &[String], depth: u8) -> Read<()> {
     }
     let rest = p.get(&["argumentlist", "args"]).or_else(|| p.pos.get(1).cloned()).unwrap_or_default();
     let name = super::base(&file);
-    let shell = super::progs::SHELLS.contains(&name.as_str())
-        || matches!(name.as_str(), "powershell" | "pwsh" | "cmd" | "wsl")
-        || super::progs::CODERS.contains(&name.as_str());
+    let shell = super::progs::SHELLS.has(&name) || matches!(name.as_str(), "powershell" | "pwsh" | "cmd" | "wsl") || super::progs::CODERS.has(&name);
     if shell || super::progs::known(&name) {
         if rest.contains('$') {
             return Err(No);

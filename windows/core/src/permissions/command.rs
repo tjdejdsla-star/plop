@@ -73,7 +73,7 @@ static REGISTRY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bHK(LM|CU|
 fn any(res: &Scan, f: impl Fn(&Prog) -> bool) -> bool {
     res.progs.iter().any(f)
 }
-fn named(res: &Scan, list: &[&str]) -> bool {
+fn named(res: &Scan, list: progs::Names) -> bool {
     any(res, |p| has(list, &p.name))
 }
 fn git(p: &Prog) -> Vec<String> {
@@ -190,7 +190,6 @@ fn drops(res: &Scan) -> bool {
 /// 비밀 이름을 볼 낱말. 찾을 글(grep 의 첫 인자)과 그냥 찍는 글(echo)은 뺀다.
 fn path_words(res: &Scan) -> Vec<String> {
     let mut out: Vec<String> = res.writes.iter().map(|w| w.path.clone()).collect();
-    const FINDERS: &[&str] = &["grep", "egrep", "fgrep", "rg", "ag", "awk", "gawk", "sed", "jq", "findstr", "select-string"];
     for p in &res.progs {
         if matches!(p.name.as_str(), "echo" | "printf" | "write-output" | "write-host") {
             continue;
@@ -205,7 +204,7 @@ fn path_words(res: &Scan) -> Vec<String> {
                 rest.push(a.clone());
             }
         }
-        if has(FINDERS, &p.name) {
+        if has(progs::FINDERS, &p.name) {
             let pattern = rest.iter().position(|a| !a.starts_with('-') && !(a.starts_with('/') && a.len() < 4));
             if let Some(k) = pattern.filter(|_| !p.args.iter().any(|a| a.eq_ignore_ascii_case("-pattern"))) {
                 rest.remove(k);
@@ -334,7 +333,7 @@ fn admin(d: &Desk, l: &Line) -> Option<Found> {
 /// 속을 알 수 없는 것과 새로 까는 것.
 fn inward(l: &Line) -> Option<Found> {
     let res = l.res;
-    if named(res, &["[send]"]) {
+    if any(res, |p| p.name == "[send]") {
         return Some(Found::bare(Kind::Send));
     }
     if any(res, |p| {
@@ -482,33 +481,12 @@ pub fn parts(res: &Scan) -> Vec<String> {
 
 /// 읽는 자리가 모두 작업 폴더 안인가. 환경 변수나 다른 프로그램의 속을 보는 것은 바깥 읽기로 친다.
 fn reads_inside(d: &Desk, res: &Scan) -> bool {
-    const PEEK: &[&str] = &[
-        "env",
-        "printenv",
-        "ps",
-        "get-process",
-        "tasklist",
-        "lsof",
-        "get-variable",
-        "get-history",
-        "get-eventlog",
-        "get-winevent",
-        "get-ciminstance",
-        "get-wmiobject",
-        "wmic",
-        "reg",
-        "netstat",
-        "openfiles",
-        "gh",
-        "docker",
-        "ls-remote",
-        "cmdkey",
-        "vaultcmd",
-    ];
     let mut walk = Walk::new(d.g, res, d.cwd);
     res.progs.iter().all(|p| {
         walk.go(p);
-        if walk.here().is_none_or(|c| !d.g.in_work(c)) || has(PEEK, &p.name) && !(p.name == "env" && !p.args.is_empty()) || p.name == "set" && p.args.is_empty()
+        if walk.here().is_none_or(|c| !d.g.in_work(c))
+            || has(progs::PEEK, &p.name) && !(p.name == "env" && !p.args.is_empty())
+            || p.name == "set" && p.args.is_empty()
         {
             return false;
         }
