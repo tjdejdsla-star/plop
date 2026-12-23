@@ -6924,7 +6924,7 @@
   "정하지 않음": "Not set",
   "건너뛰었어요": "Skipped",
   "끝내지 못했어요": "Didn’t finish",
-  "지운 자동화예요": "This automation was deleted",
+  "끝났거나 지운 자동화예요": "This automation has finished or was deleted",
   "{1} 스레드를 열어요": "{1} Opens a thread",
   "맡는 AI": "AI",
   "생기면": "When it happens",

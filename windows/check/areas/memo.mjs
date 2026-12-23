@@ -195,10 +195,13 @@ async function handing(t) {
   await t.check('plop 이 지은 단추로 맡기기: 일이 되고 적용함으로 옮겨 감', async () => {
     await jot(t, '책장 정리');
     await openMemo(t, '책장 정리');
+    t.acts([{ when: '책장 자료', plan: { title: '책장 자료 모으기' }, do: [{ wait: 8 }, { end: '요약: 책장 자료를 모았어요.\n파일: 없음' }] }, ...SCRIPT]);
+    const applied = words => t.page.locator('#library .line', { hasText: '적용함' }).getByText(words);
     await t.press(does('me-act', { k: 'apply' }));
     await t.sees(/맡겼어요/);
-    await t.until(async () => (await memoOf(t, '책장')).applied?.state === 'done', '맡긴 일이 끝나지 않아요', 30);
-    await t.sees(t.page.locator('#library .line', { hasText: '적용함' }).getByText('끝남'), 15);
+    await t.sees(applied('하는 중'), 15);
+    await t.until(async () => (await memoOf(t, '책장')).applied?.state === 'done', '맡긴 일이 끝나지 않아요', 40);
+    await t.sees(applied('끝남'), 15);   // 보고만 있어도 바뀌어야 한다
   });
   await t.check('스레드 열기: 메모로 맡긴 일의 스레드가 열림', async () => {
     await openMemo(t, '책장 정리');

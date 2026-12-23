@@ -28,7 +28,7 @@ function autoDoc(){
  const {key,id}=X.pick||{key:'new'};
  if(key==='new')return newAuto();
  if(id==='__mem')return memoryDoc();
- const it=chosenAuto();if(!it)return empty('지운 자동화예요');
+ const it=chosenAuto();if(!it)return empty('끝났거나 지운 자동화예요');
  const r=it.raw||{},open=AU.text&&AU.text.of===key+id;
  const more=key==='signal'?'':icon('au-more','더 보기','more');
  const run=key==='signal'||!it.on||r.kind==='tool'||r.event?'':btn('au-run','지금 하기',r.busy?'하는 중':'지금 하기','text soft',{},r.busy||AU.busy===key+id?'disabled':'');

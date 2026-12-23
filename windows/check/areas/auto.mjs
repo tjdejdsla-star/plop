@@ -212,6 +212,15 @@ async function working(t) {
     await t.until(async () => (await t.threads()).length > before, '스레드가 생기지 않았어요', 20);
     await t.sees('#library ' + does('au-open'), 15);
   });
+  await t.check('한 번짜리를 지금 하기: 하고 나면 목록에서 빠지고, 지웠다고 하지 않음', async () => {
+    const s = await make(t, '내일 오전 9시에 화분에 물 주는 순서 써 줘');
+    await openAuto(t, '화분');
+    await t.press(does('au-run'));
+    await t.sees(/지금 할게요/);
+    await t.gone(rowOf(t, '화분'));
+    await t.sees(/끝났거나 지운 자동화예요/);
+    await t.until(async () => (await t.get(`/schedule/${s.id}/runs`)).runs[0]?.jobs.length, '맡긴 일이 없어요', 20);
+  });
   await t.check('지난 기록 열기: 그때 한 일의 스레드가 열림', async () => {
     await openAuto(t, '미세먼지');
     await t.press('#library ' + does('au-open'));
