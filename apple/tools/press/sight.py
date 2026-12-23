@@ -45,7 +45,8 @@ class Target:
 
     @property
     def kind(self):
-        return {"right": "오른쪽 단추", "pick": "메뉴 줄", "key": "글쇠", "hold": "길게 누르기", "swipe": "밀기", "drag": "끌기", "enter": "돌아옴 글쇠"}.get(
+        return {"right": "오른쪽 단추", "pick": "메뉴 줄", "key": "글쇠", "hold": "길게 누르기", "swipe left": "왼쪽으로 밀기", "swipe right": "오른쪽으로 밀기",
+                "edge": "화면 끝에서 밀기", "hover": "마우스 올리기", "drag": "끌기", "enter": "돌아옴 글쇠"}.get(
             self.how, KINDS.get(self.role, "누를 것")
         )
 

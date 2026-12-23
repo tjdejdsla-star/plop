@@ -182,6 +182,36 @@ class Worker:
                 self._take(found, self.calm(100, 1500), keep)
         return list(found.values())
 
+    def probes(self, look, keep=lambda node: True):
+        """해 봐야 아는 손짓. 길게 누르기와 밀기, 마우스 올리기는 화면에 드러나지 않아 몇 곳만 해 보고, 무언가 나오면 제대로 세 번 본다."""
+        views, out, seen = areas(look), [], {}
+        width = max((n["f"][2] for n in look["nodes"]), default=1)
+        rows = {n["i"] for n in look["nodes"] if n["r"] == "AXRow"}
+
+        def add(node, how):
+            group = how, node["r"], round(node["f"][0] / 24), round(node["f"][2] / 60)
+            seen[group] = seen.get(group, 0) + 1
+            if seen[group] <= 2:
+                out.append(Target(node, how, place_in(node, views), more={"probe": True}))
+
+        for node in look["nodes"]:
+            if not node["y"] or not keep(node) or not name(node) or node["r"] in TYPED or node["f"][3] > 600:
+                continue
+            is_wide = node["f"][2] >= width * 0.45
+            if self.body.kind == "mac":
+                if is_target(node) and node["f"][2] >= 180:
+                    add(node, "hover")
+                continue
+            if (is_target(node) and is_wide) or (node["r"] == "AXStaticText" and (len(name(node)) >= 12 or self.place == "trap")):
+                add(node, "hold")
+            if is_target(node) and is_wide and node["u"] in rows:
+                add(node, "swipe left")
+                add(node, "swipe right")
+        bar = next((n for n in look["nodes"] if n["r"] == "AXButton" and n["s"] == "bar" and n["f"][0] < 40), None)
+        if bar:
+            out.append(Target({**bar, "l": "왼쪽 끝에서 오른쪽으로 밀어 돌아가기", "r": "AXGroup"}, "edge"))
+        return out
+
     @staticmethod
     def _take(found, look, keep):
         views = areas(look)
@@ -208,6 +238,8 @@ class Worker:
 
     def bring(self, target, look):
         """그것이 보이게 굴리고 다시 찾는다."""
+        if target.how == "edge":
+            return as_node(target)
         if target.how == "pick":
             return next((m for m in look.get("menu", []) if m["l"] == target.name), None)
         if target.scroll:
@@ -234,6 +266,16 @@ class Worker:
             self.body.ask("key", w=w, code=36, text="\r", mods=[])
         elif target.how == "hover":
             self.body.ask("hover", w=w, x=x, y=y)
+        elif target.how == "hold":
+            self.body.ask("right", w=w, x=x, y=y)
+        elif target.how.startswith("swipe"):
+            left, _, wide, _ = node["f"]
+            here, there = left + wide * 0.8, left + wide * 0.3
+            if target.how == "swipe right":
+                here, there = there, here
+            self.body.ask("drag", w=w, x=here, y=y, x2=there, y2=y)
+        elif target.how == "edge":
+            self.body.ask("drag", w=w, x=2, y=420, x2=340, y2=420)
         elif target.how == "drag":
             left, _, wide, _ = node["f"]
             self.body.ask("drag", w=w, x=x, y=y, x2=left + wide * (0.9 if part < 0.9 else 0.1), y2=y)
@@ -292,6 +334,8 @@ class Worker:
 
     def trial(self, target, rounds):
         spots = SPOTS if target.how == "tap" else (0.5,) * 3
+        if target.more.get("probe") and not self.answers_to(target):
+            return None
         tries = [self.once(target, spots[i % 3]) for i in range(rounds)]
         first = tries[0]
         if first.trouble and "찾지 못함" in first.trouble:
@@ -299,6 +343,16 @@ class Worker:
         notes = self.judge(target, tries)
         self.board.add(self.children(target, first))
         return {"target": target, "tries": tries, "bad": notes}
+
+    def answers_to(self, target):
+        """이 손짓에 따로 나오는 것이 있나. 길게 눌러도 그냥 누른 것과 같으면 없는 것이다."""
+        once = self.once(target)
+        if once.trouble or not once.change.kids:
+            return bool(once.trouble and "찾지" not in once.trouble)
+        if target.how == "hover":
+            return True
+        plain_tap = Target({**as_node(target), "p": ""}, "tap", target.scroll)
+        return self.once(plain_tap).print() != once.print()
 
     def judge(self, target, tries):
         """이상한 것들. 없으면 빈 줄."""
@@ -361,14 +415,15 @@ class Worker:
             return []
         path = (*target.path, target)
         out = [Target(menu_node(m), "pick", path=path) for m in once.look.get("menu", []) if m["e"]]
-        if once.change.opened or alike(self.start, once.look) < 0.5:
+        # 길게 눌러 뜬 메뉴는 나머지를 가려서 다른 화면처럼 보인다
+        if target.how not in ("hold", "right") and (once.change.opened or alike(self.start, once.look) < 0.5):
             return out
         views = areas(once.look)
         cx, cy = target.box[0] + target.box[2] / 2, target.box[1] + target.box[3] / 2
         first = {(n["r"], name(n)) for n in self.start["nodes"] if is_target(n)}
         for node in once.change.kids:
             # 처음부터 있던 것이 다시 나온 것은 이미 눌러 본다
-            if (node["r"], name(node)) in first:
+            if target.how != "hover" and (node["r"], name(node)) in first:
                 continue
             here = abs(middle(node)[0] - cx) < 4 and abs(middle(node)[1] - cy) < 4
             # 이름만 바뀐 제 자리의 단추(켜기, 끄기)는 한 번만 더 따라간다

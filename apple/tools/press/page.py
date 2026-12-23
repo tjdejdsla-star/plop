@@ -7,12 +7,12 @@ def cell(words):
     return str(words).replace("|", "/").replace("\n", " ")
 
 
-def result(once, first):
+def result(once, first, is_fine):
     """한 번의 칸. 첫 번째와 같은 일이면 됨, 다르면 무슨 일이었는지."""
     if once.trouble:
         return once.trouble
     if not once.works:
-        return "그대로"
+        return "그대로" if is_fine else "아무 일도 없음"
     if once is first or once.print() == first.print():
         return "됨"
     return once.say()
@@ -30,7 +30,7 @@ def write(place, rows, skipped, out, took):
     for r in rows:
         tries = r["tries"]
         first = next((t for t in tries if t.works), tries[0]) if tries else None
-        cells = [result(t, first) for t in tries] + [""] * (3 - len(tries))
+        cells = [result(t, first, not r["bad"]) for t in tries] + [""] * (3 - len(tries))
         lines.append("| " + " | ".join(cell(c) for c in [f"{r['target'].kind} **{r['target'].title}**", said(r, first), *cells]) + " |")
     if skipped:
         lines += ["", "## 눌러 보지 않은 것", "", *(f"- {s}" for s in skipped)]
