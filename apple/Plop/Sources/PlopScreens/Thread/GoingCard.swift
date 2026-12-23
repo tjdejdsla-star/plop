@@ -16,13 +16,14 @@ struct GoingCard: View {
 
     private enum State { case going, mine, failed, rest }
 
-    init(_ run: Item.Run, plop: Plop) {
+    /// asks 는 이 일이 지금 내게 묻고 있는지. 걸음이 아직 돈다고 적혀 있어도 묻는 동안에는 서 있는 것이다.
+    init(_ run: Item.Run, asks: Bool = false, plop: Plop) {
         job = run.job
         title = run.title
         steps = run.steps
         now = run.now ?? run.sum
         worker = run.worker
-        state = run.hasFailed || run.state == .failed ? .failed : run.isWaiting || run.state == .mine ? .mine : run.state == .done ? .rest : .going
+        state = run.hasFailed || run.state == .failed ? .failed : asks || run.isWaiting || run.state == .mine ? .mine : run.state == .done ? .rest : .going
         self.plop = plop
     }
 

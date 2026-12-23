@@ -58,7 +58,7 @@ private struct StepFold: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { withAnimation(Move.small) { isOpen.toggle() } } label: { head }.buttonStyle(.plain).disabled(!hasMore)
+            Button { withAnimation(Move.small) { isOpen.toggle() } } label: { head }.buttonStyle(.plain).allowsHitTesting(hasMore)
             if isOpen, hasMore {
                 VStack(alignment: .leading, spacing: 6) {
                     if let about { Text(about).type(.sub).foregroundStyle(Tone.text) }

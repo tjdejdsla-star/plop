@@ -1483,16 +1483,6 @@
         }
       }
     },
-    "여기서 시작했어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Started here"
-          }
-        }
-      }
-    },
     "여기에는 지금 없어요": {
       "localizations": {
         "en": {
