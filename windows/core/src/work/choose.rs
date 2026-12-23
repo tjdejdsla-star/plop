@@ -48,16 +48,17 @@ fn usable(app: &A, name: &str) -> bool {
     super::fake::has(app, name)
 }
 
-/// 하던 대화가 있어 그 AI 가 이어 하는 것이 맞나. 한도 때문에 넘겨받았던 대화는 다시 고른다.
-pub fn keeps_talk(j: &Row) -> bool {
-    j.b("followup") && j.b("session_id") && j.s("kind") != "review" && !truthy(&j.v("pick")["fell"])
-}
+/// 정한 AI → 하던 대화를 가진 AI → 알아서 고르기. 한도 때문에 넘겨받았던 대화는 다시 고른다.
 
 fn want(app: &A, j: &Row) -> Want {
     let mut w = Want { stuck: missions::is_fix(j.s("followup")), ..Want::of_job(app, j) };
-    if w.engine.is_none() && keeps_talk(j) {
-        let model = j.os("model").map(|m| format!(":{m}")).unwrap_or_default();
-        w.engine = j.os("engine").map(|e| format!("{e}{model}"));
+    let mine = j.os("engine").filter(|_| j.b("followup") && j.b("session_id") && j.s("kind") != "review");
+    let Some(mine) = mine else { return w };
+    let same = |e: &String| e.split(':').next() == Some(mine);
+    if w.engine.is_none() && !truthy(&j.v("pick")["fell"]) {
+        w.engine = Some(j.os("model").map_or(mine.into(), |m| format!("{mine}:{m}")));
+    }
+    if w.engine.as_ref().is_some_and(same) {
         w.how = "resume".into();
     }
     w

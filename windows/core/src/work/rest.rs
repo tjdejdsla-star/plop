@@ -25,8 +25,7 @@ pub fn until(s: &Store, j: &Row) -> Option<f64> {
 /// 이제 줄에 없는 일의 쉼을 지운다.
 pub fn sweep(s: &Store, queued: &[i64]) {
     let Value::Object(all) = s.get(KEY) else { return };
-    let kept: Map<String, Value> =
-        all.iter().filter(|(k, _)| queued.iter().any(|q| q.to_string() == **k)).map(|(k, v)| (k.clone(), v.clone())).collect();
+    let kept: Map<String, Value> = all.iter().filter(|(k, _)| queued.iter().any(|q| q.to_string() == **k)).map(|(k, v)| (k.clone(), v.clone())).collect();
     if kept.len() != all.len() {
         s.set(KEY, kept);
     }

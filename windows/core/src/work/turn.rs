@@ -4,10 +4,10 @@ use super::desk::desk;
 use super::prompt::{self, Setup};
 use super::{folder_of, handoff, quick, steps};
 use crate::app::A;
-use crate::{conf, usage};
 use crate::engines::{empty_usage, Event, Fail, Outcome, Req, Role, Tools};
 use crate::store::{Row, ToolStart};
 use crate::util::*;
+use crate::{conf, usage};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::sync::LazyLock;
@@ -119,6 +119,9 @@ impl Call<'_> {
         let silent = desk(app).at(jid, |s| s.silent).flatten();
         if silent.is_some() {
             out.fail = Some(Fail::Down);
+        }
+        if !out.ok() && out.text.trim().is_empty() {
+            out.text = std::mem::take(&mut ear.said); // 끝 글 없이 멈췄으면 마지막에 한 말이라도 남긴다
         }
         self.record(kind, started, &out, ear.gemini);
         Took { out, began: self.began, resumed: false, acted: ear.acted, mute: false, silent, limit: self.limit }
