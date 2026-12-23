@@ -38,30 +38,16 @@ private struct DropBand: View {
     @State private var shown = false
     @State private var moves = false
 
-    /// 담은 곳의 길이가 바뀌어도 판이 흔들리지 않게, 끝을 언제나 같은 먼 곳에서 잰다.
-    private let far: CGFloat = 100_000
-
     var body: some View {
-        RoundedRectangle(cornerRadius: radius, style: .continuous)
+        BandShape(band: band, axis: axis, radius: radius)
             .fill(Tone.chosen)
-            .animation(moves ? (forward ? Move.trail : Move.lead) : nil) { $0.padding(leading, start) }
-            .animation(moves ? (forward ? Move.lead : Move.trail) : nil) { $0.padding(trailing, far - end) }
-            .frame(
-                width: axis == .vertical ? band.width : far,
-                height: axis == .vertical ? far : band.height
-            )
-            .offset(x: axis == .vertical ? band.minX : 0, y: axis == .vertical ? 0 : band.minY)
+            .animation(moves ? Move.drop(forward: forward) : nil, value: band)
             .opacity(shown ? 1 : 0)
             .animation(Move.small, value: shown)
             .allowsHitTesting(false)
             .onChange(of: spot, initial: true) { _, new in follow(new) }
             .lively(spot)
     }
-
-    private var leading: Edge.Set { axis == .vertical ? .top : .leading }
-    private var trailing: Edge.Set { axis == .vertical ? .bottom : .trailing }
-    private var start: CGFloat { axis == .vertical ? band.minY : band.minX }
-    private var end: CGFloat { axis == .vertical ? band.maxY : band.maxX }
 
     private func follow(_ new: CGRect?) {
         guard let new else {
@@ -72,5 +58,26 @@ private struct DropBand: View {
         forward = axis == .vertical ? new.minY > band.minY : new.minX > band.minX
         band = new
         shown = true
+    }
+}
+
+/// 옮겨 가는 방향의 두 끝만 움직이는 둥근 판.
+private nonisolated struct BandShape: Shape {
+    var band: CGRect
+    let axis: Axis
+    let radius: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { axis == .vertical ? AnimatablePair(band.minY, band.maxY) : AnimatablePair(band.minX, band.maxX) }
+        set {
+            let start = newValue.first, long = max(0, newValue.second - newValue.first)
+            band = axis == .vertical
+                ? CGRect(x: band.minX, y: start, width: band.width, height: long)
+                : CGRect(x: start, y: band.minY, width: long, height: band.height)
+        }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        Path(roundedRect: band, cornerRadius: min(radius, band.width / 2, band.height / 2), style: .continuous)
     }
 }

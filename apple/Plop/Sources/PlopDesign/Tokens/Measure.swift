@@ -53,9 +53,26 @@ public nonisolated enum Move {
     public static let small: Animation = pick(
         .easeOut(duration: 0.14), .spring(response: 0.34, dampingFraction: 0.84)
     )
-    /// 옮겨 가는 판의 앞선 끝과 따라가는 끝. 둘의 차이만큼 물방울처럼 늘어났다 모인다.
-    static let lead: Animation = .spring(response: pick(0.2, 0.26), dampingFraction: 0.86)
-    static let trail: Animation = .spring(response: pick(0.27, 0.36), dampingFraction: 0.9)
+    /// 고른 자리의 판. 앞선 끝이 먼저 닿고 따라가는 끝이 늦게 닿아, 물방울처럼 늘어났다 모인다.
+    static func drop(forward: Bool) -> Animation {
+        let lead = Spring(response: pick(0.2, 0.26), dampingRatio: 0.86)
+        let trail = Spring(response: pick(0.28, 0.38), dampingRatio: 0.9)
+        return Animation(forward ? Stretch(start: trail, end: lead) : Stretch(start: lead, end: trail))
+    }
+}
+
+/// 두 끝을 한 시계로 재되 서로 다른 빠르기로 옮긴다. 움직임을 둘로 나누면 떠나는 순간이 어긋나 판이 찌그러질 때가 있다.
+private nonisolated struct Stretch: CustomAnimation {
+    let start: Spring
+    let end: Spring
+
+    func animate<V: VectorArithmetic>(value: V, time: TimeInterval, context: inout AnimationContext<V>) -> V? {
+        guard time < max(start.settlingDuration, end.settlingDuration) else { return nil }
+        guard var ends = value as? AnimatablePair<CGFloat, CGFloat> else { return end.value(target: value, time: time) }
+        ends.first = start.value(target: ends.first, time: time)
+        ends.second = end.value(target: ends.second, time: time)
+        return ends as? V
+    }
 }
 
 /// 말풍선, 카드, 알림이 함께 쓰는 모양. 짧은 변의 36%만큼 둥글고 `Round.large` 를 넘지 않는다.
