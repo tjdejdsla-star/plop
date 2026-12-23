@@ -13,7 +13,8 @@ use std::path::{Path, PathBuf};
 const AGAIN_MAX: i64 = 2;
 const MERGED: &str = "원본에 합침(되돌리기 가능)";
 const HELD: &str = "원본에 합치지 않고 자리에 둠";
-const TWICE: &str = "겹침을 두 번 풀어도 또 겹쳤어요";
+pub const TWICE: &str = "겹침을 두 번 풀어도 또 겹쳤어요";
+const FIRST: &str = "다른 작업이 같은 곳을 먼저 바꿨어요";
 
 /// 끝맺을 때 쓸 것.
 #[derive(Debug, Default)]
@@ -123,7 +124,13 @@ fn give_up(app: &A, job: i64, clash: &[(String, Vec<String>)]) -> Vec<(String, S
     clash.iter().map(|c| (c.0.clone(), TWICE.to_string())).collect()
 }
 
-fn again(job: i64, name: &str, files: &[String]) -> String {
+/// 겹쳐서 자리에 둔 것이 있나.
+pub fn clashed(rec: &rec::Rec) -> bool {
+    rec.sites.iter().any(|s| s.state == State::Held && s.why.as_deref().is_some_and(|w| w == TWICE || w == FIRST))
+}
+
+/// 겹침을 풀라고 이어서 시키는 말.
+pub fn again(job: i64, name: &str, files: &[String]) -> String {
     let rec = rec::load(job);
     let site = rec.sites.iter().find(|s| s.name == name);
     let dir = site.map(|s| s.dir.display().to_string()).unwrap_or_default();
@@ -187,7 +194,7 @@ fn note_put(s: &mut Site, got: Put, sum: &mut Sum) {
             sum.empty.push(name);
         }
         Put::Clash(files) => {
-            s.why = Some("다른 작업이 같은 곳을 먼저 바꿨어요".into());
+            s.why = Some(FIRST.into());
             sum.clash.push((name, files));
         }
         Put::Held(why, _) => {

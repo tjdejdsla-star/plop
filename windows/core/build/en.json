@@ -217,5 +217,19 @@
   "{1} 한도에 닿아 답하지 못했어요.": "{1} reached its limit and couldn't answer.",
   "이슈에 결과를 남겼어요.": "Posted the result on the issue.",
   "이슈를 닫았어요.": "Closed the issue.",
-  "알겠어요. 그대로 둘게요.": "Got it. I'll leave it as it is."
+  "알겠어요. 그대로 둘게요.": "Got it. I'll leave it as it is.",
+  "다시 풀게 하기": "Have it sorted out again",
+  "이 일 것으로 합치기": "Merge, keeping this job's version",
+  "원본 것으로 합치기": "Merge, keeping the original's version",
+  "최신 원본을 받아 겹친 곳을 다시 풀게 할까요?": "Have the job take the latest original and sort out the overlap again?",
+  "겹친 곳은 이 일이 고친 것으로 하고 원본에 합칠까요?": "Merge into the original, using this job's version where they overlap?",
+  "겹친 곳은 원본 것을 그대로 두고 나머지만 합칠까요?": "Merge only the rest, leaving the original as it is where they overlap?",
+  "'{1}' 겹친 곳을 다시 풀까요?": "'{1}': sort out the overlap again?",
+  "최신 원본을 받아 겹친 곳을 다시 풀고 합쳐요.": "It takes the latest original, sorts out the overlap again and merges.",
+  "결과 화면에서는 어느 쪽 것으로 할지 고를 수도 있어요.": "On the result screen you can also choose which side to keep.",
+  "겹친 곳은 원본 것으로 두었어요.": "Kept the original's version where they overlapped.",
+  "겹친 곳은 이 일 것으로 두었어요.": "Kept this job's version where they overlapped.",
+  "작업 자리가 치워져서 고를 수 없어요.": "The workspace has been cleared away, so there's nothing to choose from.",
+  "'다시 풀게 하기'를 눌러 주세요.": "Press 'Have it sorted out again'.",
+  "나중에 되돌리기로 돌릴 수 있어요.": "You can undo it later."
 }

@@ -12,6 +12,8 @@
 //!   offline   연결이 끊겨 시작도 못 한 일을 저절로 다시 하기(rest: 한도가 풀릴 때까지 쉬기)
 //!   prompt    AI 에게 줄 글(lean: 일에 맞는 안내만, windows: Mac 에만 있는 도구 바꾸기)
 mod choose;
+#[cfg(test)]
+mod clash_tests;
 mod control;
 #[cfg(test)]
 mod control_tests;

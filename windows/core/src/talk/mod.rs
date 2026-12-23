@@ -155,7 +155,7 @@ fn finished(app: &A, _: &Row, _: &crate::store::Finish) {
 
 pub const PIECE: Piece = Piece {
     name: "talkroute",
-    also: &[("talkabout", 1), ("talkreply", 1), ("presets", 1)],
+    also: &[("talkabout", 1), ("talkreply", 1), ("presets", 1), ("askmany", 1)],
     routes,
     state,
     start,
