@@ -21,3 +21,8 @@ pub fn digest(job: &Row, text: &str) -> Digest {
     let summary = text.lines().rev().find_map(|l| l.trim().strip_prefix("요약:").map(|s| s.trim().to_string())).unwrap_or_else(|| cut(&one_line(text), 300));
     Digest { fin: Finish { summary: Some(summary), path: None, text: Some(text.into()) }, ..Default::default() }
 }
+
+/// 지시문에 넣을 보고 수준 안내(설정 > 보고: easy, mid, pro).
+pub fn report_rule() -> String {
+    String::new()
+}

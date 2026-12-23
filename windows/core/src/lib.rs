@@ -12,6 +12,7 @@ pub mod models;
 pub mod os;
 pub mod permissions;
 pub mod pieces;
+pub mod prompts;
 pub mod result;
 pub mod route;
 pub mod state;
