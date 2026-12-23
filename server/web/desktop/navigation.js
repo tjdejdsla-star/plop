@@ -78,6 +78,7 @@ function layout(){
  const pane=paneOf(),work=pane==='work',made=X.tool==='made',full=work&&(made||X.inspect&&!X.subtle&&(!X.tool||w>=1120));
  const side=pane!=='home'&&(!!X.tool||!X.hidden&&!X.subtle&&(!full||w>=1120));
  const west=clamp(224,X.side,Math.min(410,w-918)), avail=w-76-(side?west+6:0),simple=easy(),alone=made&&work&&(avail<960||!X.thread||!X.talk);
+ X.avail=avail;
  const east=!full?0:made?Math.round(clamp(420,avail*.62,avail-400)):Math.round(clamp(335,avail*X.split,avail-445));
  const box=q('#shell');
  box.style.setProperty('--west',(side?west:0)+'px');
@@ -91,19 +92,21 @@ function layout(){
  q('[data-do=inspector]').setAttribute('aria-pressed',String(full));q('[data-do=sidebar]').setAttribute('aria-pressed',String(side));
  placeAux();wakeGlass();fitDevices()
 }
-function resizeGrip(grip,x){
- const area=q('#panes').getBoundingClientRect();
- if(grip==='west')X.side=clamp(224,x-q('#rail').offsetWidth-area.left,410);
- else X.split=clamp(.27,(area.right-x)/(area.right-q('#chat').getBoundingClientRect().left),.72);
+/* 손잡이가 움직인 만큼만 바꾼다. 여백이나 누른 자리 때문에 잡는 순간 튀지 않게 지금 너비에서 센다 */
+function resizeGrip(g,x){
+ const r=g.getBoundingClientRect(),by=(x-r.x-r.width/2)*(g.offsetWidth/r.width||1);
+ if(g.id==='west')X.side=clamp(224,q('#projects').offsetWidth+by,410);
+ else X.split=clamp(.27,(q('#inspect').offsetWidth-by)/X.avail,.72);
  layout()
 }
 function setupGrips(){
  for(const g of qa('.grip')){
   g.onpointerdown=e=>{if(e.button===0){g.setPointerCapture(e.pointerId);g.classList.add('held')}};
-  g.onpointermove=e=>{if(g.hasPointerCapture(e.pointerId))resizeGrip(g.id,e.clientX)};
+  g.onpointermove=e=>{if(g.hasPointerCapture(e.pointerId))resizeGrip(g,e.clientX)};
   g.onlostpointercapture=()=>{g.classList.remove('held');saveWidths()};
   g.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
-   e.preventDefault();resizeGrip(g.id,g.getBoundingClientRect().x+(e.key==='ArrowRight'?15:-15));saveWidths()
+   const r=g.getBoundingClientRect();
+   e.preventDefault();resizeGrip(g,r.x+r.width/2+(e.key==='ArrowRight'?15:-15));saveWidths()
   }};
   g.ondblclick=()=>{if(g.id==='west')X.side=280;else X.split=.5;layout();saveWidths()}
  }
