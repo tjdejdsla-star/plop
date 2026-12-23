@@ -108,5 +108,85 @@
   "port 와 pid 는 숫자예요.": "port and pid must be numbers.",
   "그 포트를 쓰는 프로그램이 없어요.": "No program is using that port.",
   "그 포트를 쓰는 프로그램이 바뀌었어요. 다시 확인해 주세요.": "A different program is using that port now. Please check again.",
-  "프로그램을 끄지 못했어요: {1}": "Couldn't end the program: {1}"
+  "프로그램을 끄지 못했어요: {1}": "Couldn't end the program: {1}",
+  "그 명령은 없어요.": "That command isn’t here.",
+  "파일 {1}개 살펴봄": {
+    "one": "Looked at {1} file",
+    "other": "Looked at {1} files"
+  },
+  "명령 {1}번 돌림": {
+    "one": "Ran {1} command",
+    "other": "Ran {1} commands"
+  },
+  "파일 {1}개 고침": {
+    "one": "Changed {1} file",
+    "other": "Changed {1} files"
+  },
+  "웹 {1}번 찾아봄": {
+    "one": "Searched the web {1} time",
+    "other": "Searched the web {1} times"
+  },
+  "도우미 {1}번 부름": {
+    "one": "Called a helper {1} time",
+    "other": "Called helpers {1} times"
+  },
+  "합친 커밋에는 GitHub 이 주는 가린 메일(users.noreply.github.com)을 적어요. 그래도 가지의 커밋에는 이 PC 의 git 에 정해 둔 이름과 메일이 그대로 남아요.": "The merge commit uses the hidden address GitHub gives you (users.noreply.github.com). Commits already on the branch keep the name and email set in git on this PC.",
+  "가린 메일로는 합치지 못했어요. 그대로 합치면 합친 커밋에 GitHub 계정의 메일이 적혀 누구나 볼 수 있어요. 그래도 합칠까요?": "GitHub didn’t accept the hidden address. If you merge anyway, the merge commit will show your GitHub account’s email to anyone who can see the repository. Merge anyway?",
+  "GitHub 계정을 보지 못했어요: {1}": "Couldn’t read your GitHub account: {1}",
+  "PR #{1} 에 댓글을 달았어요": "Commented on PR #{1}",
+  "GitHub 프로그램(gh)이 이 PC 에 없어요. 깔고 로그인하면 PR 을 여기서 바로 만들 수 있어요.": "The GitHub program (gh) isn’t on this PC. Install it and sign in to open pull requests from here.",
+  "gh 로 GitHub 에 로그인하면 PR 을 여기서 바로 만들 수 있어요.": "Sign in to GitHub with gh to open pull requests from here.",
+  "gh 의 답을 읽지 못했어요": "Couldn’t read gh’s answer",
+  "gh 가 까닭을 말하지 않았어요": "gh didn’t say why",
+  "남은 한도 {1}/{2} · {3}에 다시 차요": "{1}/{2} requests left · resets at {3}",
+  "winget 이 없어서 깔 수 없어요. https://cli.github.com 에서 받아 주세요.": "winget isn’t available, so it can’t be installed from here. Get it from https://cli.github.com.",
+  "설치를 시작하지 못했어요: {1}": "Couldn’t start the installation: {1}",
+  "뒤에서 gh 를 깔고 있어요. Windows 가 설치를 허용할지 물으면 허용해 주세요.": "Installing gh in the background. If Windows asks for permission to install, allow it.",
+  "가지를 GitHub 에 올리지 못했어요. PC 의 git 로그인을 확인해 주세요.": "Couldn’t push the branch to GitHub. Check that git on this PC is signed in.",
+  "PR 을 만들었어요: {1}": "Opened a pull request: {1}",
+  "PR 을 만들 주소를 열었어요: {1}": "Opened the page to create the pull request: {1}",
+  "PR #{1} 을 만들었어요.": "Opened PR #{1}.",
+  "가지를 올렸어요. 열린 화면에서 마저 만들어 주세요.": "The branch is pushed. Finish creating the pull request on the page that opened.",
+  "plop 이 만든 바뀜이에요.": "Changes made by plop.",
+  "고치던 것을 남겨 둔 채 그 위에 합쳐 봐요. 같은 줄을 고쳤으면 합치지 않고 그대로 둬요.": "Tries to merge on top of your edits and keeps them. If the same lines were changed, nothing is merged and everything stays as it is.",
+  "원본에 다시 합쳐 봐요. 나중에 되돌리기로 돌릴 수 있어요.": "Tries to merge into the original again. You can undo it later.",
+  "'{1}' 원본에 합칠까요?": "Merge '{1}' into the original?",
+  "고친 것을 아직 원본에 합치지 않았어요.": "The changes aren’t merged into the original yet.",
+  "고친 것은 따로 난 자리에 그대로 두고, 결과 화면에서 언제든 합치거나 버릴 수 있어요.": "The changes stay in their separate folder. You can merge or discard them from the result at any time.",
+  "파일 되돌리기는 한 번 묻고 해요(confirm 이 없어요).": "Restoring a file needs a confirmation (confirm is missing).",
+  "이 일이 바꾼 파일 가운데 그것을 찾지 못했어요.": "That file isn’t among the ones this task changed.",
+  "파일 하나를 되돌렸어요: {1}": "Restored one file: {1}",
+  "원본 폴더에서 고치던 것과 같은 줄을 바꿔서 합치지 않았어요": "it changes the same lines you were editing in the original folder, so it wasn’t merged",
+  "원본 폴더에서 하던 합치기가 끝나지 않아서 합치지 않았어요": "a merge in the original folder isn’t finished, so it wasn’t merged",
+  "고친 것을 가지에 담지 못했어요({1})": "the changes couldn’t be saved to the branch ({1})",
+  "원본 폴더를 읽지 못했어요": "the original folder couldn’t be read",
+  "가지 {1} 를 찾지 못해서 합치지 않았어요": "branch {1} wasn’t found, so it wasn’t merged",
+  "아직 하는 중이에요. 끝난 뒤에 다시 눌러 주세요.": "It’s still running. Try again when it’s done.",
+  "원본에 합칠까요? 나중에 되돌리기로 돌릴 수 있어요.": "Merge into the original? You can undo it later.",
+  "작업 자리를 내지 못해 원래 폴더에서 바로 해요.": "Couldn’t make a separate folder, so this runs directly in the original one.",
+  "자리를 내지 못했어요: {1}": "Couldn’t make a separate folder: {1}",
+  "HEAD 를 읽지 못했어요": "couldn’t read HEAD",
+  "쓸 수 있는 가지 이름이 없어요": "no branch name is free",
+  "자리를 낼 폴더를 비우지 못했어요": "couldn’t clear the folder it needs",
+  "자리의 기록을 적지 못했어요: {1}": "Couldn’t save the record of the separate folder: {1}",
+  "이 저장소에는 커밋이 아직 없어 원래 폴더에서 바로 해요. 첫 커밋을 해 두면 다음부터는 따로 난 자리에서 하고, 한 번에 되돌릴 수 있어요.": "This repository has no commits yet, so this runs directly in the original folder. After a first commit, tasks run in a separate folder and can be undone in one step.",
+  "이 저장소에는 다른 저장소(서브모듈)가 들어 있어 원래 폴더에서 바로 해요.": "This repository contains other repositories (submodules), so this runs directly in the original folder.",
+  "저장소가 커서 원래 폴더에서 바로 해요.": "The repository is large, so this runs directly in the original folder.",
+  "디스크에 남은 곳이 적어 원래 폴더에서 바로 해요.": "There’s little disk space left, so this runs directly in the original folder.",
+  "{1} 원본에 합쳤어요(파일 {2}개).": {
+    "one": "Merged into {1} ({2} file).",
+    "other": "Merged into {1} ({2} files)."
+  },
+  "{1} 는 다른 작업과 겹쳐서 못 합쳤어요({2}). '이어서 말하기'로 겹침을 풀게 할 수 있어요.": "{1} overlaps with another task and wasn’t merged ({2}). Use 'Continue' to have it resolve the overlap.",
+  "그래도 합치기: {1}": "Merge anyway: {1}",
+  "합칠 것이 없어요.": "There’s nothing to merge.",
+  "원본을 이 일 전으로 되돌렸어요.": "The original is back to how it was before this task.",
+  "자리에서 고친 것을 {1} 원본에 합쳤어요(파일 {2}개). 문제가 생기면 '되돌리기'로 한 번에 돌릴 수 있어요.": {
+    "one": "Merged the changes into {1} ({2} file). If something goes wrong, 'Undo' takes it all back.",
+    "other": "Merged the changes into {1} ({2} files). If something goes wrong, 'Undo' takes it all back."
+  },
+  "겹침을 풀다 만 파일이 있어 자리를 치우지 않았어요": "some files still have unresolved overlaps, so the separate folder was kept",
+  "고친 것을 가지에 담지 못해 자리를 치우지 않았어요({1})": "the changes couldn’t be saved to the branch, so the separate folder was kept ({1})",
+  "{1}: 원본 폴더가 다른 가지({2})에 있어서 못 되돌렸어요": "{1}: couldn’t undo because the original folder is on another branch ({2})",
+  "{1}: 원본 폴더에서 하던 합치기가 끝나지 않아서 못 되돌렸어요": "{1}: couldn’t undo because a merge in the original folder isn’t finished"
 }
