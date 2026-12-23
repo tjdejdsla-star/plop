@@ -1,8 +1,9 @@
 //! AI 가 알려 준 한도를 적어 두고, 지금 꽉 찼는지 본다.
 //! 저장소의 `limit_five`, `limit_week`, `limit_week_<모델>`(다른 계정은 뒤에 `:이름`)에 {"pct", "reset", "status", "seen"}.
+use super::ask;
 use super::pace::iso;
 use crate::app::A;
-use crate::engines::{Engine, Window};
+use crate::engines::{codex_windows, Engine, Window};
 use crate::util::*;
 use regex::Regex;
 use serde_json::{json, Value};
@@ -38,6 +39,9 @@ fn pick<'a>(v: &'a Value, names: &[&str]) -> &'a Value {
 
 /// AI 가 일하는 동안 준 한도 안내(Event::Limit)를 적는다.
 pub fn heard(app: &A, engine: &str, raw: &Value) {
+    if raw["rateLimits"].is_object() {
+        return ask::heard(app, engine, &codex_windows(&raw["rateLimits"]));
+    }
     app.store.set("limit_raw", json!({"at": now(), "event": raw, "engine": engine}));
     let info = match pick(raw, &["rate_limit_info", "rateLimitInfo"]) {
         Value::Null => raw,

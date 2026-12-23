@@ -115,6 +115,11 @@ impl Reader {
         }
     }
 
+    /// 아직 아무 말도 하지 않았나.
+    pub fn silent(&self) -> bool {
+        self.said.trim().is_empty() && self.last.is_empty()
+    }
+
     pub fn finish(self, ended: &Ended, stopped: bool, took: Duration) -> Outcome {
         let mut out = self.answer(ended);
         if stopped {

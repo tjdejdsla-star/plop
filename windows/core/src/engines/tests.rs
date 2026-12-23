@@ -8,14 +8,20 @@ use std::time::Instant;
 
 /// 시험이 함께 쓰는 plop 하나. 자료는 빈 임시 폴더에 둔다.
 pub fn app() -> &'static A {
-    static APP: LazyLock<(tokio::runtime::Runtime, A)> = LazyLock::new(|| {
-        crate::conf::use_data(&room("data"));
-        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
-        let app = App::new(rt.handle().clone()).unwrap();
-        (rt, app)
-    });
-    &APP.1
+    &SHARED.1
 }
+
+/// 다른 시험과 나눠 쓰지 않는 plop. 저장소는 같고, 조각의 기억(켜 둔 자리 등)만 따로다.
+pub fn own_app() -> A {
+    App::new(SHARED.0.handle().clone()).unwrap()
+}
+
+static SHARED: LazyLock<(tokio::runtime::Runtime, A)> = LazyLock::new(|| {
+    crate::conf::use_data(&room("data"));
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+    let app = App::new(rt.handle().clone()).unwrap();
+    (rt, app)
+});
 
 /// 시험마다 쓰는 빈 폴더.
 pub fn room(name: &str) -> PathBuf {
@@ -24,8 +30,17 @@ pub fn room(name: &str) -> PathBuf {
     dir
 }
 
+/// 가짜 AI 의 자리: 여기의 fakes 폴더, 없으면 Mac 판의 시험 폴더.
 pub fn fake(name: &str) -> String {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../server/tests").join(name).to_string_lossy().into_owned()
+    let core = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let py = [core.join("src/engines/fakes").join(name), core.join("../../server/tests").join(name)].into_iter().find(|p| p.is_file()).unwrap();
+    if cfg!(not(windows)) {
+        return py.to_string_lossy().into_owned();
+    }
+    // 윈도우는 .py 를 바로 켜지 못해 .cmd 로 감싼다
+    let cmd = room("fake").join("fake.cmd");
+    std::fs::write(&cmd, format!("@set PYTHONUTF8=1\r\n@python \"{}\" %*\r\n", py.display())).unwrap();
+    cmd.to_string_lossy().into_owned()
 }
 
 /// 돌리고 (사건들, 끝)을 준다.
@@ -35,8 +50,9 @@ pub fn play(e: &dyn Engine, req: Req, stop: &Stop) -> (Vec<Event>, Outcome) {
     (seen, out)
 }
 
+/// 한 번 켜고 끝나는 길. 켜 두는 길은 warm.rs 에서 본다.
 fn claude() -> Claude {
-    Claude::new("claude", json!({"bin": fake("fake_claude.py")}))
+    Claude::new("claude", json!({"bin": fake("fake_claude.py"), "warm": false}))
 }
 
 fn ask(role: Role, tools: Tools, prompt: &str) -> Req {

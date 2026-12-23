@@ -4,7 +4,8 @@
 //!   Talk  물음에 바로 답하기              (읽기 도구만, 글자가 늘어나며 옴)
 //!   Work  맡은 일을 끝까지 하기           (모든 도구, 허용이 필요하면 카드로 물음)
 //!
-//! 새 AI 붙이기: Engine 을 구현한 파일 하나를 만들고 `set.rs` 의 `make()` 에 한 줄 더한다. 다른 곳은 고치지 않는다.
+//! 새 AI 붙이기: Engine 을 구현한 파일 하나를 만들고 `set.rs` 의 `make()` 에 한 줄 더한다.
+//! 깔고 로그인하는 화면에도 나오게 하려면 그 파일의 `MAKER` 를 `link.rs` 의 `MAKERS` 에 더한다. 다른 곳은 고치지 않는다.
 //!
 //! 한도에 걸렸을 때(Fail::Limit): `limited(app, e, model, &out)` 를 부르면 풀릴 때까지 쉬게 해 두고, chain 을 다시 부르면 다음 AI 가 온다.
 mod accounts;
@@ -13,6 +14,7 @@ mod agy_work;
 mod choices;
 mod claude;
 mod claude_read;
+mod claude_usage;
 mod cli;
 mod codex;
 mod codex_read;
@@ -29,10 +31,12 @@ mod shape;
 #[cfg(test)]
 mod tests;
 mod toolbox;
+mod warm;
 mod web;
 
 pub use choices::when_ko;
 pub use claude::GATE;
+pub use codex::windows as codex_windows;
 pub use cool::{limited, rest, rest_model, resting, resting_models, wake};
 pub use link::{login_text, missing_text, poke};
 pub use set::{all, chain, get, overview};
