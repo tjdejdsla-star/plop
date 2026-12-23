@@ -33,5 +33,7 @@
   "한 번에 %lld개까지 붙일 수 있어요": "You can attach up to %lld at a time",
   "했어요": "Done",
   "허용을 거뒀어요": "Took back the permission",
-  "멈췄어요. 지금까지 한 것은 그대로 있어요": "Stopped. What's been done so far is kept"
+  "멈췄어요. 지금까지 한 것은 그대로 있어요": "Stopped. What's been done so far is kept",
+  "멈췄어요. 앞의 결과로 돌아왔어요": "Stopped. Back to the previous result",
+  "처음부터 다시 해요": "Starting over"
 }

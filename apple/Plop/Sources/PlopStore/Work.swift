@@ -99,10 +99,25 @@ extension Plop {
 
     // MARK: 일
 
-    public func retry(job: Int) { act(API.retry(job: job), guess { $0.set(job, .waiting(why: nil)) { $0.isOver } }) }
+    /// 멈춘 일을 다시 한다. 본체의 retry 는 멈춘 일에만 되므로, 끝난 일이면 처음부터 다시 맡긴다.
+    public func retry(job: Int) {
+        let phase = work.jobs.first { $0.id == job }?.phase ?? work.page(job: job).value?.job.phase
+        if phase == .done || phase == nil && work.outcome(of: job) != nil { return afresh(job: job) }
+        act(API.retry(job: job), guess { $0.set(job, .waiting(why: nil)) { $0.isOver } })
+    }
+    /// 처음부터 다시 맡긴다. 누가 할지는 본체가 다시 고른다: 한도에 닿은 AI 는 빠진다.
+    public func afresh(job: Int) {
+        let guess = guess { $0.set(job, .waiting(why: nil)) { $0.isOver } }
+        act(API.assign(job: job, engine: "", model: nil, effort: nil, again: true), saying: say("처음부터 다시 해요")) { guess($0 != nil) }
+    }
     /// 멈춘 일은 대화에서 빠진다. 잘못 눌렀으면 알림에서 바로 이어 하게 한다.
     public func cancel(job: Int) {
         let guess = guess { $0.set(job, .canceled) { !$0.isOver } }
+        // 이어 하기를 아직 시작하지 않았으면 본체가 앞 결과로 되돌려 놓는다. 다시 할 일이 없어 되돌리기도 두지 않는다
+        if let now = work.jobs.first(where: { $0.id == job }), case .waiting = now.phase, now.summary != nil {
+            act(API.cancel(job: job), saying: say("멈췄어요. 앞의 결과로 돌아왔어요")) { guess($0 != nil) }
+            return
+        }
         act(API.cancel(job: job), saying: say("멈췄어요. 지금까지 한 것은 그대로 있어요"), undo: API.retry(job: job)) { guess($0 != nil) }
     }
     public func pause(job: Int) { act(API.pause(job: job)) }
@@ -148,6 +163,7 @@ extension Plop {
     public func press(_ next: Next, job: Int, thread: Int?) -> Next.Act? {
         switch next.act {
         case .again: retry(job: job)
+        case .afresh: afresh(job: job)
         case .cancel: cancel(job: job)
         case .follow(let text): send(Line(text, thread: thread, job: job))
         case .call(let call): act(call)
