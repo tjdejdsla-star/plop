@@ -1,0 +1,109 @@
+# plop for Windows
+
+plop that runs on a Windows PC by itself, with no Mac involved. It takes a line, hands the work to the AI
+programs already installed on this PC (Claude Code, Codex, Antigravity, local models) and brings back the
+result. Written in Rust, one program, no Python and no Node.
+
+It is a second engine under the same screens. The pages, the instructions for the AI and the translations are
+the ones in [`../server`](../server), packed into the program when it is built, and the addresses and database
+tables are the same as on the Mac. That is why the iPhone app and the browser work with either.
+
+| Folder | What it is |
+| --- | --- |
+| `core/` | The part that stays on: the local server, the store, the work. It also runs on Linux, which is where most of it is written and tested. |
+| `core/src/<name>/` | One feature, one folder (or one file). `core/src/pieces.rs` is the list of them. |
+| `core/src/os/` | Everything that touches Windows: processes, the recycle bin, stored keys, the terminal. Nothing else in `core/` knows which system it is on. |
+| `core/build/` | What is different on Windows when the shared pages are packed: "Mac" becomes "PC", and what only a Mac has is left out |
+| `app/` | The window (WebView2), the tray icon, notices with buttons, and the shortcut that opens the one-line box |
+| `installer/` | The installer (`plop.nsi`) and the scripts that install it on a clean Windows, use it and measure it |
+| `규칙.md` | The rules every change here follows. Read it before you change anything. |
+
+## Run it
+
+You need [Rust](https://rustup.rs). On Windows, take the MSVC build tools it offers.
+
+```sh
+cd windows
+cargo run -p plop-app                                  # Windows: the real thing, with its window
+cargo run -p plop-core                                 # anywhere: without a window, http://127.0.0.1:8787
+```
+
+Give a second one its own place, so that it never touches the plop you use:
+
+```sh
+PLOP_DATA=/tmp/plop/data PLOP_WORK_DIR=/tmp/plop/work PLOP_SERVER_PORT=8790 cargo run -p plop-core
+```
+
+| What | Where, once installed |
+| --- | --- |
+| The program | `%LOCALAPPDATA%\Programs\plop` |
+| Tasks, notes, settings (`config.json`), backups, `plop.log` | `%LOCALAPPDATA%\plop\data` |
+| The projects it works in | `%USERPROFILE%\plop` |
+| Keys you lend it | Windows Credential Manager, never a file |
+
+The server listens on 127.0.0.1 only. A phone reaches it through the encrypted link described in
+[`../link`](../link).
+
+## Test
+
+```sh
+cargo test --workspace                                 # everything; `-p plop-core threads` for one feature
+cargo clippy --workspace --all-targets
+cargo fmt --all
+cargo check -p plop-core --target x86_64-pc-windows-gnu    # from Linux: does it still build for Windows?
+```
+
+Python has to be on `PATH`: the tests talk to stand-ins for the AI programs, the ones in `../server/tests` and
+`core/src/engines/fakes`. No test uses a real account, your own data folder or the internet.
+
+GitHub Actions (`.github/workflows/windows.yml`) does the rest on real Windows machines:
+
+| Job | What it does |
+| --- | --- |
+| `test` | All tests, and a permission notice whose button is pressed |
+| `build` | Makes the installer, installs it, opens it, measures it, takes pictures and removes it |
+| `realai` | Installs the real Claude Code and Codex and works through them, with a stand-in for the model |
+| `desktop` | The same installer on Windows 11 |
+
+## Make the installer
+
+You need [NSIS](https://nsis.sourceforge.io) (`choco install nsis`).
+
+```powershell
+cargo build --release -p plop-app -p plop-core --bin plop --bin plop-cli
+makensis /V2 /DVERSION=1.18.0 /DEXE=..\target\release\plop.exe /DCLI=..\target\release\plop-cli.exe /DOUT=plop-1.18.0-setup.exe installer\plop.nsi
+```
+
+The version is the one in `Cargo.toml`. The result is `installer\plop-1.18.0-setup.exe`. It installs for the
+current user without an administrator, and `/S` installs without asking anything. `installer\check.ps1` tries
+all of it, but it removes the plop that is installed, so run it only on a machine or account made for testing.
+
+## Add a feature
+
+1. Make `core/src/<name>/mod.rs` and say in its first line what it does.
+2. At the top of its code, say what it brings: its addresses, what it adds to the screen, what it does now and then.
+
+   ```rust
+   pub const PIECE: Piece = Piece { name: "hello", routes: |r| r.get("/hello", hello), ..Piece::NONE };
+
+   fn hello(_: &A, _: &Rq) -> Res {
+       Ok(json!({"ok": true, "to": conf::owner_name()}).into())
+   }
+   ```
+
+3. Add `pub mod <name>;` to `core/src/lib.rs` and `crate::<name>::PIECE,` to `core/src/pieces.rs`.
+4. Write its tests next to it. `testing::Plop` is a plop with an empty store of its own.
+
+Nothing else changes. The tests notice when two features take the same name or the same address. An address that
+changes something is closed to the AI programs plop has started, unless `core/src/guard.rs` opens it to them.
+
+A new AI program is one file in `core/src/engines/` and one line in `core/src/engines/set.rs`.
+
+## Not there yet
+
+- Google accounts: watching a calendar or a mailbox, and add-ons that read Drive. plop says so where you would
+  connect one.
+- Showing pictures found on the web in a conversation
+- Joining several computers into one list
+- The installer is not signed, so Windows SmartScreen asks before it opens
+- What a Mac does and Windows does not need: permission pop-ups answered from the phone
