@@ -141,7 +141,7 @@ private struct TurnFace: View {
                 go(.result(job))
             }
         case .phone: withAnimation(Move.small) { cannot = say("아이폰 plop 에서 눌러 주세요") }
-        case .some, .none: break
+        default: break
         }
     }
 }

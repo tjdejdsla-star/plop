@@ -75,6 +75,7 @@ pub mod term;
 #[cfg(test)]
 mod testing;
 pub mod threads;
+pub mod turn;
 pub mod update;
 pub mod usage;
 #[macro_use]

@@ -56,7 +56,7 @@ mod turn;
 
 pub use desk::owner;
 pub use folders::{folder_of, home_of};
-pub use followup::{amend, configure, Config};
+pub use followup::{amend, configure, follow, Config};
 
 use crate::app::A;
 use crate::pieces::Piece;

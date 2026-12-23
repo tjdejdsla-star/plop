@@ -276,6 +276,9 @@ fn write(ev: &Event, a: &Around, key: &str, batch: Option<(String, String)>) -> 
         }
     }
     put("category", json!(buttons(ev)));
+    if ev.kind == "ask" && buttons(ev).is_some() && ev.extra["two"] == true {
+        put("category2", json!("HUB_ASK_TWO")); // 이번만이 따로 없는 카드. 이 이름을 모르는 앱은 위의 것을 쓴다
+    }
     put("sound", json!(sound(level, &a.prefs.sound)));
     Note {
         title,

@@ -2,6 +2,7 @@
 //!
 //! 목록, 프로젝트 카드, 알림함, 작업실이 모두 `Page::read` 하나로 읽는다. 스레드가 수백 개여도 물음 수는 같다.
 use crate::store::{decode_job, Row, Store};
+use crate::turn::{close::Closed, missed};
 use crate::util::*;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -67,6 +68,10 @@ pub struct Page {
     pub runs: HashMap<i64, Row>,
     pub last: HashMap<i64, Row>,
     pub sofar: HashMap<i64, Value>,
+    /// 답이 없어 건너뛴 물음(일마다, 나중 것부터)
+    pub missed: HashMap<i64, Vec<Row>>,
+    /// X 로 내 차례에서 뺀 카드
+    pub closed: Closed,
     /// 일이 아니라 스레드에 붙은 물음(바깥 신호, 내 기능의 제안)의 내 차례 카드
     pub asked: HashMap<i64, Value>,
 }
@@ -116,6 +121,8 @@ impl Page {
         let own = self.all();
         let family: Vec<i64> = own.iter().chain(self.kids.values().flatten()).copied().collect();
         self.asks = grouped(select(s, "SELECT * FROM asks WHERE status='pending' AND job_id IN ({ids}) ORDER BY id", &family), "job_id");
+        self.missed = missed::read(s, &family);
+        self.closed = Closed::read(s);
         self.mine = grouped(select(s, "SELECT * FROM mine WHERE status='open' AND job_id IN ({ids}) ORDER BY id DESC", &own), "job_id");
         let keys: Vec<String> = own.iter().map(|i| format!("drafts:{i}")).collect();
         self.drafts = kv_many(s, &keys).into_iter().map(|(k, v)| (int(&Value::from(&k["drafts:".len()..])), v)).collect();

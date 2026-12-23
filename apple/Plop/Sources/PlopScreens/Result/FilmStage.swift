@@ -12,7 +12,7 @@ struct FilmStage: View {
 
     var body: some View {
         ZStack {
-            if let player { VideoPlayer(player: player) } else { Skeleton(height: 220, radius: Round.large).frame(maxWidth: 420) }
+            if let player { Film(player: player) } else { Skeleton(height: 220, radius: Round.large).frame(maxWidth: 420) }
         }
         .clipShape(RoundedRectangle(cornerRadius: Round.medium, style: .continuous))
         .frame(maxWidth: 1100, maxHeight: .infinity)
@@ -21,6 +21,40 @@ struct FilmStage: View {
         .onDisappear { player?.pause() }
     }
 }
+
+/// 시스템의 영상 틀. SwiftUI 의 `VideoPlayer` 는 이 macOS 의 꾸러미 안에서 켜자마자 앱을 끝내서 바로 부른다.
+#if os(macOS)
+private struct Film: NSViewRepresentable {
+    let player: AVPlayer
+
+    func makeNSView(context: Context) -> AVPlayerView {
+        let view = AVPlayerView()
+        view.controlsStyle = .inline
+        view.showsFullScreenToggleButton = true
+        view.videoGravity = .resizeAspect
+        view.player = player
+        return view
+    }
+
+    func updateNSView(_ view: AVPlayerView, context: Context) {
+        if view.player !== player { view.player = player }
+    }
+}
+#else
+private struct Film: UIViewControllerRepresentable {
+    let player: AVPlayer
+
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let screen = AVPlayerViewController()
+        screen.player = player
+        return screen
+    }
+
+    func updateUIViewController(_ screen: AVPlayerViewController, context: Context) {
+        if screen.player !== player { screen.player = player }
+    }
+}
+#endif
 
 /// 소리. 틀고 멈추고 자리를 옮긴다.
 struct SoundStage: View {

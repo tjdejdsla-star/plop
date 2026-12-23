@@ -187,9 +187,14 @@ private struct AskCard: View {
     let text: String
     let isOpen: Bool
     let answer: String?
+    @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
 
     var body: some View {
+        if isOpen, let turn = plop.work.turns.first(where: { $0.thread == line.id }) { TurnCard(turn, .small) } else { card }
+    }
+
+    private var card: some View {
         Card {
             HStack(spacing: Space.medium) {
                 VStack(alignment: .leading, spacing: 2) {

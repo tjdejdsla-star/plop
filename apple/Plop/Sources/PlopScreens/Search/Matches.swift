@@ -14,6 +14,9 @@ struct Match: Identifiable, Equatable {
         case type(String)
         /// 찾은 것이 없으면 그 말로 바로 맡긴다.
         case ask(String)
+        case light(Taste.Light)
+        /// 하던 일을 모두 멈추거나 다시 시작한다.
+        case hold(Bool)
     }
 
     let id: String
@@ -43,15 +46,17 @@ struct MatchGroup: Identifiable, Equatable {
     func shown(_ open: Set<String>) -> ArraySlice<Match> { open.contains(id) ? hits[...] : hits.prefix(Self.short) }
 }
 
-/// 이름으로 바로 가는 자리. 메뉴에 있는 것을 말로 부른다.
+/// 이름으로 바로 부르는 것. 메뉴에 있는 자리와, 바로 하는 일.
 struct Command {
-    let place: Place
+    let deed: Match.Deed
     let title: String
     let icon: Icon
     let hay: Sift.Hay
 
-    init(_ place: Place, _ title: String, _ icon: Icon, _ words: String = "") {
-        self.place = place
+    init(_ place: Place, _ title: String, _ icon: Icon, _ words: String = "") { self.init(.go(place), title, icon, words) }
+
+    init(_ deed: Match.Deed, _ title: String, _ icon: Icon, _ words: String) {
+        self.deed = deed
         self.title = title
         self.icon = icon
         hay = Sift.Hay(title, words)
@@ -74,6 +79,11 @@ struct Command {
             Command(.auto(.bookings), say("자동화"), .auto, say("예약 반복")),
             Command(.archive, say("보관함"), .archive, say("보관한 스레드")),
             Command(.pair, say("아이폰 잇기"), .phone, say("연결 기기 큐알")),
+            Command(.light(.dark), say("화면을 어둡게"), .sun, say("다크 모드 밤")),
+            Command(.light(.light), say("화면을 밝게"), .sun, say("라이트 모드 낮")),
+            Command(.light(.system), say("밝기를 시스템과 같게"), .sun, say("자동 모드")),
+            Command(.hold(true), say("하던 일 모두 멈추기"), .stop, say("일시정지 그만")),
+            Command(.hold(false), say("멈춘 일 다시 시작하기"), .retry, say("재개 이어서")),
         ]
     }
 }
@@ -128,7 +138,7 @@ enum Matches {
     }
 
     private static func command(_ one: Command) -> Match {
-        Match(id: "command:\(one.title)", title: one.title, look: .icon(one.icon), deed: .go(one.place))
+        Match(id: "command:\(one.title)", title: one.title, look: .icon(one.icon), deed: one.deed)
     }
 
     private static func setting(_ item: SettingItem) -> Match {
