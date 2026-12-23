@@ -10,13 +10,17 @@ use plop_core::{i18n, talk};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
-use windows::core::{w, PCWSTR};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::core::{w, HSTRING, PCWSTR};
+use windows::Win32::Foundation::{HGLOBAL, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_BORDER_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
 use windows::Win32::Graphics::Gdi::*;
-use windows::Win32::UI::Controls::EM_SETCUEBANNER;
+use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
+use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
+use windows::Win32::System::Ole::CF_UNICODETEXT;
+use windows::Win32::UI::Controls::{EM_REPLACESEL, EM_SETCUEBANNER};
 use windows::Win32::UI::HiDpi::{GetDpiForWindow, SystemParametersInfoForDpi};
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus, VK_ESCAPE, VK_RETURN};
+use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// 배율 100% 일 때의 크기
@@ -65,6 +69,7 @@ impl Line {
             let edit = CreateWindowExW(WINDOW_EX_STYLE(0), w!("EDIT"), PCWSTR::null(), style, 0, 0, 0, 0, Some(hwnd), None, Some(win::instance()), None)?;
             let hint = say("plop 에게 한 줄 보내기");
             SendMessageW(edit, EM_SETCUEBANNER, Some(WPARAM(1)), Some(LPARAM(hint.as_ptr() as isize)));
+            let _ = SetWindowSubclass(edit, Some(pasted), 0, 0);
             line.edit.set(edit);
         }
         line.front();
@@ -235,6 +240,34 @@ impl Line {
             let _ = EndPaint(hwnd, &p);
         }
     }
+}
+
+/// 글 칸이 듣는 말. 여러 줄을 붙여 넣으면 한 줄로 이어 넣는다: 한 줄짜리 글 칸은 첫 줄만 받고 나머지를 말없이 버린다.
+///
+/// SAFETY: 윈도우만 부른다.
+unsafe extern "system" fn pasted(edit: HWND, msg: u32, w: WPARAM, l: LPARAM, _: usize, _: usize) -> LRESULT {
+    let many = if msg == WM_PASTE { copied(edit).filter(|t| t.trim().lines().count() > 1) } else { None };
+    match many {
+        Some(text) => {
+            let one = HSTRING::from(text.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" "));
+            SendMessageW(edit, EM_REPLACESEL, Some(WPARAM(1)), Some(LPARAM(one.as_ptr() as isize)))
+        }
+        None => DefSubclassProc(edit, msg, w, l),
+    }
+}
+
+/// 복사해 둔 글.
+unsafe fn copied(hwnd: HWND) -> Option<String> {
+    OpenClipboard(Some(hwnd)).ok()?;
+    let text = GetClipboardData(CF_UNICODETEXT.0 as u32).ok().and_then(|h| {
+        let at = HGLOBAL(h.0);
+        let p = GlobalLock(at) as *const u16;
+        let text = (!p.is_null()).then(|| PCWSTR(p).to_string().ok()).flatten();
+        let _ = GlobalUnlock(at);
+        text
+    });
+    let _ = CloseClipboard();
+    text
 }
 
 /// 글 칸의 바탕(화면의 입력창과 같은 빛깔).
