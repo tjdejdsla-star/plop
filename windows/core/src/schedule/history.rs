@@ -44,7 +44,7 @@ fn stopped(j: &Value) -> bool {
     matches!(st(&j["status"]), "failed" | "canceled")
 }
 
-/// 차례마다 한 일(최근 것 먼저).
+/// 차례마다 한 일(최근 것 먼저). 화면이 눌러서 열 수 있게 그 일의 스레드도 싣는다.
 pub fn list(s: &Store, b: &Booked) -> Value {
     let items: Vec<Value> = s.get(&key(b.id)).as_array().cloned().unwrap_or_default();
     let runs: Vec<Value> = items
@@ -53,14 +53,16 @@ pub fn list(s: &Store, b: &Booked) -> Value {
         .map(|it| {
             let js = jobs(s, &jobs_of(it));
             let mut d = it.clone();
-            d["at"] = json!(fmt("%Y-%m-%dT%H:%M", num(&it["at"])));
             d["ok"] = json!(!js.is_empty() && js.iter().all(|j| j["status"] == "done"));
             d["failed"] = json!(js.iter().any(stopped));
-            d["jobs"] = json!(js);
+            if let Some(first) = js.first() {
+                d["title"] = first["title"].clone();
+                d["thread"] = json!(crate::threads::of(s, "job", int(&first["id"])));
+            }
             d
         })
         .collect();
-    let mut out = json!({"id": b.id, "runs": runs, "items": runs, "count": runs.len(), "retry": format!("POST /schedule/{}/run", b.id)});
+    let mut out = json!({"id": b.id, "runs": runs, "count": runs.len()});
     more(b, &mut out);
     out
 }
