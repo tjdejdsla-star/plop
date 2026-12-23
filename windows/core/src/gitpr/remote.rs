@@ -5,8 +5,7 @@ use regex::Regex;
 use std::path::Path;
 use std::sync::LazyLock;
 
-static WEB: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(?:https?://|ssh://)?(?:[^@/]+@)?([^/:]+\.[^/:]+)(?::\d+)?[:/]+(.+?)(?:\.git)?/?$").unwrap());
+static WEB: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:https?://|ssh://)?(?:[^@/]+@)?([^/:]+\.[^/:]+)(?::\d+)?[:/]+(.+?)(?:\.git)?/?$").unwrap());
 
 #[derive(Debug, PartialEq)]
 pub struct Remote {
@@ -36,9 +35,7 @@ impl Remote {
     pub fn request(&self, base: &str, branch: &str) -> Option<String> {
         let (host, path, base, branch) = (&self.host, &self.path, url_part(base), url_part(branch));
         if host.contains("gitlab") {
-            Some(format!(
-                "https://{host}/{path}/-/merge_requests/new?merge_request%5Bsource_branch%5D={branch}&merge_request%5Btarget_branch%5D={base}"
-            ))
+            Some(format!("https://{host}/{path}/-/merge_requests/new?merge_request%5Bsource_branch%5D={branch}&merge_request%5Btarget_branch%5D={base}"))
         } else if host == "bitbucket.org" {
             Some(format!("https://bitbucket.org/{path}/pull-requests/new?source={branch}&dest={base}"))
         } else {

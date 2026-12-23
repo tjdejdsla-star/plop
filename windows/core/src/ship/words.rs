@@ -147,7 +147,10 @@ mod tests {
 
     #[test]
     fn the_last_line_says_what_is_left() {
-        assert_eq!(line("요약: 됐어요\n올리기: 새 판을 서버에 | git push 로 올리고 첫 화면을 봐요"), Some(("새 판을 서버에".into(), "git push 로 올리고 첫 화면을 봐요".into())));
+        assert_eq!(
+            line("요약: 됐어요\n올리기: 새 판을 서버에 | git push 로 올리고 첫 화면을 봐요"),
+            Some(("새 판을 서버에".into(), "git push 로 올리고 첫 화면을 봐요".into()))
+        );
         assert_eq!(line("올리기: 없음"), None);
         assert_eq!(line("요약: 올리기: 가 가운데 있어요"), None);
     }
@@ -157,7 +160,12 @@ mod tests {
         for t in ["고쳤어요. 아직 서버에 올리지 않았어요.", "고친 것은 작업 폴더에만 있어요.", "반영하지 못했어요"] {
             assert!(unshipped(t), "{t}");
         }
-        for t in ["올리지 않은 파일은 없어요.", "이미 올라가 있어 새로 올리지 않았어요.", "배포 전 상태는 백업했어요. 서버에 올렸어요.", "바뀐 것: 없음\n올리지 않았어요"] {
+        for t in [
+            "올리지 않은 파일은 없어요.",
+            "이미 올라가 있어 새로 올리지 않았어요.",
+            "배포 전 상태는 백업했어요. 서버에 올렸어요.",
+            "바뀐 것: 없음\n올리지 않았어요",
+        ] {
             assert!(!unshipped(t), "{t}");
         }
         assert!(failed("올렸는데 확인을 못 했어요\n못 한 것: 첫 화면 확인"));

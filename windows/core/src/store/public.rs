@@ -68,6 +68,54 @@ pub(crate) fn fill_step_meta(steps: &mut [Value], pick: &Value) {
     }
 }
 
+/// 일을 맡은 AI: 고른 까닭까지 든 것, 이름, 바란 모델, 노력
+struct Who {
+    pick: Value,
+    engine: Option<String>,
+    want: Option<String>,
+    effort: Option<String>,
+}
+impl Who {
+    fn of(j: &Row) -> Who {
+        let text = |k| j.os(k).map(String::from);
+        Who { pick: models::display_pick(j), engine: text("engine"), want: text("want"), effort: text("effort") }
+    }
+    /// 제 것이 비어 있으면 다른 일의 것을 빌려 온다
+    fn borrow(&mut self, k: Who) {
+        self.pick = k.pick;
+        self.engine = self.engine.take().or(k.engine);
+        self.want = self.want.take().or(k.want);
+        self.effort = self.effort.take().or(k.effort);
+    }
+}
+
+/// 일이 남긴 것: 보고, 결과, 넘겨받은 기록, 평가, 시작 전 어림, 멈춘 까닭
+fn outcome(j: &Row, d: &mut Value) {
+    let rep = report_full(j.v("report"));
+    if !rep.is_null() {
+        d["report"] = rep;
+    }
+    let handoff = j.json("handoff");
+    if handoff.is_object() {
+        d["handoff"] = handoff; // 끊겨서 다른 AI 가 넘김 파일로 이어받은 기록
+    }
+    if j.b("summary") || j.b("path") {
+        d["result"] = json!({"summary": j.s("summary"), "path": j.os("path")});
+    }
+    if j.b("rate") {
+        d["rate"] = j.v("rate").clone();
+    }
+    if let Value::Object(mut e) = j.json("est") {
+        // 시작 전 어림: 걸릴 시간과 사용 한도
+        e.retain(|k, v| k != "at" && !v.is_null());
+        d["estimate"] = Value::Object(e);
+    }
+    if j.s("status") == "failed" {
+        d["failed"] = json!(true);
+        d["error"] = json!(j.os("error").unwrap_or("문제가 생겨 멈췄어요."));
+    }
+}
+
 impl Store {
     /// 프로젝트에 딸린 미션과 검토(만든 순서대로).
     pub fn children(&self, pid: i64) -> Vec<Row> {
@@ -123,55 +171,13 @@ impl Store {
     pub fn job_public(&self, j: &Row) -> Value {
         let status = j.s("status");
         let live = ["planning", "queued", "running"].contains(&status);
-        let mut plan = plan_of(j);
-        let mut pick = models::display_pick(j);
+        let (mut plan, mut who) = (plan_of(j), Who::of(j));
         let mut d = json!({"id": j.i("id"), "raw": j.s("raw"), "title": j.s("title"), "cat": j.s("cat"), "step": j.i("step"), "status": status, "plan": []});
-        let (mut engine, mut want, mut effort) = (j.os("engine").map(String::from), j.os("want").map(String::from), j.os("effort").map(String::from));
         if j.s("kind") == "project" {
-            // 미션으로 나눈 일: 단계 목록이 곧 미션 목록이다
-            d["kind"] = json!("project");
-            let ms = self.missions_public(j.i("id"));
-            if !ms.is_empty() {
-                let missions: Vec<&Value> = ms.iter().filter(|m| m["kind"] == "mission").collect();
-                let kid = (missions.len() == 1).then(|| self.job(int(&missions[0]["id"]))).flatten();
-                if !j.b("followup") {
-                    // 끝난 뒤 이어서 시킨 말을 하는 중이면 그 일의 단계를 그대로 둔다
-                    plan = match &kid {
-                        Some(k) => {
-                            let mut p = plan_of(k);
-                            fill_step_meta(&mut p, &models::display_pick(k));
-                            p.extend(ms.iter().filter(|m| m["kind"] == "review").map(|m| mission_step(m, "w", "다른 AI")));
-                            p
-                        }
-                        None => ms.iter().map(|m| mission_step(m, "c", "AI")).collect(),
-                    };
-                }
-                if let Some(k) = kid.filter(|_| pick.as_object().is_none_or(|p| p.is_empty())) {
-                    pick = models::display_pick(&k);
-                    engine = engine.or(k.os("engine").map(String::from));
-                    want = want.or(k.os("want").map(String::from));
-                    effort = effort.or(k.os("effort").map(String::from));
-                }
-                if ms.iter().any(|m| m["waiting"] == true) {
-                    d["waiting"] = json!(true);
-                }
-                d["missions"] = json!(ms);
-            }
-            let council = j.json("council");
-            if truthy(&council) {
-                d["council"] = council; // 함께 논의한 기록: 계획을 함께 본 AI 와 고친 것, 결과를 검토한 AI
-            }
+            self.with_missions(j, &mut d, &mut plan, &mut who);
         }
         if live && j.b("followup") && !plan.is_empty() && plan.iter().all(|p| p["s"] == "d") {
-            // 이어 하는 중인 일이 모두 체크로만 보이지 않게 새 단계를 붙여 내려준다
-            let mut row = j.clone();
-            row.set("plan", json!(plan));
-            plan = self.append_followup_plan(&row, j.s("followup"), None, &[]).as_array().cloned().unwrap_or_default();
-            if status == "running" {
-                if let Some(p) = plan.last_mut().filter(|p| p["s"] == "w") {
-                    p["s"] = json!("c");
-                }
-            }
+            plan = self.plan_going_on(j, plan);
         }
         if let Some(t) = crate::threads::job_topic(self, j) {
             d["topic"] = json!(t);
@@ -181,43 +187,67 @@ impl Store {
                 d["now"] = json!(line);
             }
         }
-        let rep = report_full(j.v("report"));
-        if !rep.is_null() {
-            d["report"] = rep;
-        }
-        for (k, v) in [("engine", engine), ("want", want), ("effort", effort)] {
+        for (k, v) in [("engine", who.engine), ("want", who.want), ("effort", who.effort)] {
             if let Some(v) = v {
                 d[k] = json!(v);
             }
         }
-        let handoff = j.json("handoff");
-        if handoff.is_object() {
-            d["handoff"] = handoff; // 끊겨서 다른 AI 가 넘김 파일로 이어받은 기록
-        }
-        if truthy(&pick) {
+        if truthy(&who.pick) {
             d["pick"] = Value::Object(pick_keys(
-                &pick,
+                &who.pick,
                 &["engine", "label", "why", "by", "need", "model", "model_label", "effort", "effort_label", "effort_step", "effort_of"],
             ));
-            fill_step_meta(&mut plan, &pick);
+            fill_step_meta(&mut plan, &who.pick);
         }
         d["plan"] = json!(plan);
-        if j.b("summary") || j.b("path") {
-            d["result"] = json!({"summary": j.s("summary"), "path": j.os("path")});
-        }
-        if j.b("rate") {
-            d["rate"] = j.v("rate").clone();
-        }
-        if let Value::Object(mut e) = j.json("est") {
-            // 시작 전 어림: 걸릴 시간과 사용 한도
-            e.retain(|k, v| k != "at" && !v.is_null());
-            d["estimate"] = Value::Object(e);
-        }
-        if status == "failed" {
-            d["failed"] = json!(true);
-            d["error"] = json!(j.os("error").unwrap_or("문제가 생겨 멈췄어요."));
-        }
+        outcome(j, &mut d);
         d
+    }
+
+    /// 미션으로 나눈 일: 단계 목록이 곧 미션 목록이다. 미션이 하나뿐이면 그 단계와 맡은 AI 를 이 일의 것으로 보인다.
+    fn with_missions(&self, j: &Row, d: &mut Value, plan: &mut Vec<Value>, who: &mut Who) {
+        d["kind"] = json!("project");
+        let ms = self.missions_public(j.i("id"));
+        if !ms.is_empty() {
+            let missions: Vec<&Value> = ms.iter().filter(|m| m["kind"] == "mission").collect();
+            let kid = (missions.len() == 1).then(|| self.job(int(&missions[0]["id"]))).flatten();
+            if !j.b("followup") {
+                // 끝난 뒤 이어서 시킨 말을 하는 중이면 그 일의 단계를 그대로 둔다
+                *plan = match &kid {
+                    Some(k) => {
+                        let mut p = plan_of(k);
+                        fill_step_meta(&mut p, &models::display_pick(k));
+                        p.extend(ms.iter().filter(|m| m["kind"] == "review").map(|m| mission_step(m, "w", "다른 AI")));
+                        p
+                    }
+                    None => ms.iter().map(|m| mission_step(m, "c", "AI")).collect(),
+                };
+            }
+            if let Some(k) = kid.filter(|_| !truthy(&who.pick)) {
+                who.borrow(Who::of(&k));
+            }
+            if ms.iter().any(|m| m["waiting"] == true) {
+                d["waiting"] = json!(true);
+            }
+            d["missions"] = json!(ms);
+        }
+        let council = j.json("council");
+        if truthy(&council) {
+            d["council"] = council; // 함께 논의한 기록: 계획을 함께 본 AI 와 고친 것, 결과를 검토한 AI
+        }
+    }
+
+    /// 이어 하는 중인 일이 모두 체크로만 보이지 않게 새 단계를 붙인 목록
+    fn plan_going_on(&self, j: &Row, plan: Vec<Value>) -> Vec<Value> {
+        let mut row = j.clone();
+        row.set("plan", json!(plan));
+        let mut plan = self.append_followup_plan(&row, j.s("followup"), None, &[]).as_array().cloned().unwrap_or_default();
+        if j.s("status") == "running" {
+            if let Some(p) = plan.last_mut().filter(|p| p["s"] == "w") {
+                p["s"] = json!("c");
+            }
+        }
+        plan
     }
 
     /// 일 상세 화면에서 단계를 펼치면 보일 것과, 모두 모은 기록. pub_plan 은 job_public 이 준 plan.

@@ -24,7 +24,7 @@ pub struct Tray {
 }
 
 impl Tray {
-    /// 올린다. 작업 막대가 새로 떴을 때(탐색기가 다시 켜짐)도 부른다.
+    /// 올린다. 작업 표시줄이 새로 떴을 때(탐색기가 다시 켜짐)도 부른다.
     pub fn put(&self, hwnd: HWND) {
         self.hwnd.set(hwnd);
         let icon = self.icon();

@@ -27,6 +27,15 @@ pub fn wait_min(c: &Value) -> i64 {
     c["ask_wait_min"].as_i64().or_else(|| c["ask_wait_min"].as_f64().map(|f| f as i64)).unwrap_or(60).clamp(5, 170)
 }
 
+/// 고르는 것 하나. 조심할 말은 있을 때만 싣는다
+fn choice(id: &str, label: &str, desc: &str, warn: &str) -> Value {
+    let mut v = json!({"id": id, "label": label, "desc": desc});
+    if !warn.is_empty() {
+        v["warn"] = json!(warn);
+    }
+    v
+}
+
 /// 화면의 설정 칸이 그대로 그릴 수 있는 목록.
 pub fn overview(c: &Value) -> Value {
     let level = stored(c);
@@ -39,27 +48,9 @@ pub fn overview(c: &Value) -> Value {
     let same = |id: &str| PRESETS.iter().find(|p| p.id == id).is_some_and(|p| CATS.iter().zip(p.modes).all(|(x, m)| mode(x.kind) == *m));
     let wide = level >= Level::Auto;
     let preset = if wide { Some("none") } else { PRESETS.iter().map(|p| p.id).find(|id| same(id)) };
-    let presets: Vec<Value> = PRESETS
-        .iter()
-        .map(|p| {
-            let mut v = json!({"id": p.id, "label": p.label, "desc": p.desc});
-            if !p.warn.is_empty() {
-                v["warn"] = json!(p.warn);
-            }
-            v
-        })
-        .collect();
+    let presets: Vec<Value> = PRESETS.iter().map(|p| choice(p.id, p.label, p.desc, p.warn)).collect();
     let keeps: Vec<&str> = if wide { KEEPS.to_vec() } else { CATS.iter().filter(|x| !EASY.contains(&x.kind)).map(|x| x.label).collect() };
-    let allow: Vec<Value> = ALLOW_LEVELS
-        .iter()
-        .map(|(id, label, desc, warn)| {
-            let mut v = json!({"id": id, "label": label, "desc": desc});
-            if !warn.is_empty() {
-                v["warn"] = json!(warn);
-            }
-            v
-        })
-        .collect();
+    let allow: Vec<Value> = ALLOW_LEVELS.iter().map(|(id, label, desc, warn)| choice(id, label, desc, warn)).collect();
     let scope =
         |k: &str| -> Map<String, Value> { c[k].as_object().into_iter().flatten().filter_map(|(k, v)| Some((k.clone(), json!(picked(v)?.id())))).collect() };
     let supers = |k: &str| -> Vec<i64> {
@@ -145,6 +136,34 @@ fn new_level(d: &Map<String, Value>, was: Level) -> Result<Option<Level>, String
     Ok((picks && was != Level::Manual).then_some(Level::Manual)) // 항목을 직접 정하면 Manual
 }
 
+/// 한 스레드나 일에만 따로 준 단계를 적은 표에 넣는다. 'base' 면 위 범위를 따르게 지우고, cap 보다 많아지면 오래된 것부터 버린다
+fn narrow(v: &Value, key: &str, name: &str, cap: usize, mut t: Map<String, Value>) -> Result<Map<String, Value>, String> {
+    let id = match &v[name] {
+        Value::String(s) => s.trim().to_string(),
+        Value::Number(n) => n.to_string(),
+        _ => String::new(),
+    };
+    if id.is_empty() {
+        return Err(format!("{key} 는 {{\"{name}\": …, \"level\": …}} 꼴이어야 해요."));
+    }
+    let id = cut(&id, 120);
+    match v["level"].as_str().unwrap_or("") {
+        "" | "base" => {
+            t.remove(&id);
+        }
+        l => {
+            let l = Level::from(l).ok_or("level 이 틀렸어요. basic, manual, auto, super, read 가운데 하나예요.")?;
+            t.insert(id, json!(l.id()));
+        }
+    }
+    let mut old: Vec<i64> = t.keys().filter_map(|k| k.parse().ok()).collect();
+    old.sort_unstable();
+    for k in old.iter().take(t.len().saturating_sub(cap)) {
+        t.remove(&k.to_string());
+    }
+    Ok(t)
+}
+
 /// 화면에서 온 바꿀 값 → 설정에 넣을 조각.
 pub fn patch(d: &Map<String, Value>, c: &Value) -> Result<Map<String, Value>, String> {
     let mut out = Map::new();
@@ -180,32 +199,10 @@ pub fn patch(d: &Map<String, Value>, c: &Value) -> Result<Map<String, Value>, St
         out.extend(l.flags());
     }
     for (key, field, name, cap) in SCOPES {
-        let Some(v) = d.get(*key).filter(|v| !v.is_null()) else { continue };
-        let id = match &v[*name] {
-            Value::String(s) => s.trim().to_string(),
-            Value::Number(n) => n.to_string(),
-            _ => String::new(),
-        };
-        if id.is_empty() {
-            return Err(format!("{key} 는 {{\"{name}\": …, \"level\": …}} 꼴이어야 해요."));
+        if let Some(v) = d.get(*key).filter(|v| !v.is_null()) {
+            let old = c[*field].as_object().cloned().unwrap_or_default();
+            out.insert(field.to_string(), Value::Object(narrow(v, key, name, *cap, old)?));
         }
-        let mut t = c[*field].as_object().cloned().unwrap_or_default();
-        let id = cut(&id, 120);
-        match v["level"].as_str().unwrap_or("") {
-            "" | "base" => {
-                t.remove(&id); // 위 범위를 따르게
-            }
-            l => {
-                let l = Level::from(l).ok_or("level 이 틀렸어요. basic, manual, auto, super, read 가운데 하나예요.")?;
-                t.insert(id, json!(l.id()));
-            }
-        }
-        let mut old: Vec<i64> = t.keys().filter_map(|k| k.parse().ok()).collect();
-        old.sort_unstable();
-        for k in old.iter().take(t.len().saturating_sub(*cap)) {
-            t.remove(&k.to_string());
-        }
-        out.insert(field.to_string(), Value::Object(t));
     }
     Ok(out)
 }

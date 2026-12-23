@@ -64,7 +64,9 @@ pub fn guide(j: &Row) -> String {
     let owner = conf::owner_name();
     let wish = match words::wish(j.s("raw")) {
         Some(Wish::Said) => format!("- {owner}이(가) 이 부탁에서 올려 달라고 했다. 실제로 쓰는 곳에 들어가 확인까지 되는 것이 이 일의 끝이다.\n"),
-        Some(Wish::Live) => format!("- 지금 실제로 쓰고 있는 서비스를 고치는 부탁이다. '올려'라고 쓰지 않았어도 {owner}이(가) 바라는 것은 그 서비스에서 고쳐진 것을 보는 것이다.\n"),
+        Some(Wish::Live) => format!(
+            "- 지금 실제로 쓰고 있는 서비스를 고치는 부탁이다. '올려'라고 쓰지 않았어도 {owner}이(가) 바라는 것은 그 서비스에서 고쳐진 것을 보는 것이다.\n"
+        ),
         None => String::new(),
     };
     format!(
@@ -82,7 +84,13 @@ pub fn guide(j: &Row) -> String {
 fn grant(job: i64, what: &str) -> String {
     let places = site::rec::load(job).sites.into_iter().filter(|s| s.state == site::rec::State::Merged);
     let at: String = places
-        .map(|s| format!("- 고친 것은 원본 폴더 {} 의 {} 에 합쳐져 있다. 거기 있는 것을 올린다.\n", s.origin.display(), s.base_branch.as_deref().unwrap_or("지금 가지")))
+        .map(|s| {
+            format!(
+                "- 고친 것은 원본 폴더 {} 의 {} 에 합쳐져 있다. 거기 있는 것을 올린다.\n",
+                s.origin.display(),
+                s.base_branch.as_deref().unwrap_or("지금 가지")
+            )
+        })
         .collect();
     let owner = conf::owner_name();
     format!(

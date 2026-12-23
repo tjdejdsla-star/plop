@@ -25,7 +25,7 @@ pub struct Shell {
     tray: Tray,
     /// 못 낸 알림. 조금 뒤에 다시 낸다
     late: RefCell<Vec<Notice>>,
-    /// 작업 막대가 새로 떴다는 말의 번호
+    /// 작업 표시줄이 새로 떴다는 말의 번호
     taskbar: u32,
 }
 

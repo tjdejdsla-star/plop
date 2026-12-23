@@ -32,8 +32,7 @@ pub fn explain(app: &A, rq: &Rq) -> Res {
     if kept["of"] == of && d["fresh"] != true {
         return Ok(json!({"text": kept["text"], "at": kept["at"], "cached": true}).into());
     }
-    let files: Vec<String> =
-        list("files").iter().take(FILES).map(|f| format!("- {} (+{} -{})", st(&f["path"]), int(&f["add"]), int(&f["del"]))).collect();
+    let files: Vec<String> = list("files").iter().take(FILES).map(|f| format!("- {} (+{} -{})", st(&f["path"]), int(&f["add"]), int(&f["del"]))).collect();
     let got = engines::once(app, &prompt(&files.join("\n"), &head(&patch, PATCH)), "", None, LIMIT);
     let text = got.map(|o| head(o.text.trim(), TEXT)).unwrap_or_default();
     if text.is_empty() {

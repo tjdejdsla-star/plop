@@ -32,7 +32,7 @@ pub struct Window {
     /// 화면이 뜨기를 기다리는 동안에만 있다
     bead: RefCell<Option<Bead>>,
     look: Cell<Look>,
-    /// 제목 막대와 작업 막대의 그림. 창이 쓰는 동안 들고 있는다
+    /// 제목 막대와 작업 표시줄의 그림. 창이 쓰는 동안 들고 있는다
     icons: RefCell<Vec<Icon>>,
 }
 

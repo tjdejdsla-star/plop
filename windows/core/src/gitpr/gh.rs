@@ -169,9 +169,7 @@ fn login(app: &A) -> Res {
         app.store.changed();
     });
     match code.recv_timeout(CODE) {
-        Ok(code) => {
-            Ok(json!({"ok": true, "code": code, "url": "https://github.com/login/device", "say": "주소를 열고 코드를 넣어 주세요."}).into())
-        }
+        Ok(code) => Ok(json!({"ok": true, "code": code, "url": "https://github.com/login/device", "say": "주소를 열고 코드를 넣어 주세요."}).into()),
         Err(_) => bad(502, "로그인 코드를 받지 못했어요. 잠시 뒤 다시 해 주세요."),
     }
 }

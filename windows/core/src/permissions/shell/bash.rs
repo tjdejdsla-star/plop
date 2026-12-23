@@ -220,6 +220,18 @@ impl Lex<'_> {
         self.i += 1;
     }
 
+    /// ${이름…}. 속에 명령이 들면 모른다고 한다
+    fn brace(&mut self) -> Read<()> {
+        let j = self.close(self.i + 2, '{', '}')?;
+        let t = self.text(self.i, j + 1);
+        if t.contains("$(") || t.contains('`') {
+            return Err(No);
+        }
+        self.cur.push_str(&t);
+        self.has = true;
+        self.i = j + 1;
+        Ok(())
+    }
     fn run(&mut self) -> Read<()> {
         while self.i < self.s.len() {
             let c = self.at(0);
@@ -240,16 +252,7 @@ impl Lex<'_> {
                     self.i = j + 1;
                 }
                 '"' => self.quoted()?,
-                '$' if self.at(1) == '{' => {
-                    let j = self.close(self.i + 2, '{', '}')?;
-                    let t = self.text(self.i, j + 1);
-                    if t.contains("$(") || t.contains('`') {
-                        return Err(No);
-                    }
-                    self.cur.push_str(&t);
-                    self.has = true;
-                    self.i = j + 1;
-                }
+                '$' if self.at(1) == '{' => self.brace()?,
                 '$' | '`' if self.sub()? => {}
                 '<' | '>' if self.at(1) == '(' => {
                     let j = self.close(self.i + 2, '(', ')')?;
@@ -370,6 +373,33 @@ fn each(toks: &[Tok], mut i: usize, out: &mut Scan) -> Read<usize> {
     Ok(i)
 }
 
+/// 명령의 첫 낱말. case 와 for 는 속의 명령 앞까지 건너가고, 뒤의 이름을 믿을 수 없게 만드는 것은 모른다고 한다. 다음 자리를 돌려준다.
+fn head(toks: &[Tok], mut i: usize, w: &str, words: &mut Vec<String>, cases: &mut i32, out: &mut Scan) -> Read<usize> {
+    match w {
+        "select" | "function" | "eval" | "trap" | "alias" | "coproc" | "enable" | "hash" => return Err(No),
+        "case" => {
+            while toks.get(i) != Some(&Tok::Word("in".into())) {
+                let Some(Tok::Word(w)) = toks.get(i) else { return Err(No) };
+                out.words.push(w.clone());
+                i += 1;
+            }
+            *cases += 1;
+            i = pattern(toks, i + 1, cases, out)?;
+        }
+        "esac" if *cases > 0 => *cases -= 1,
+        "for" => i = each(toks, i, out)?,
+        k if KEYWORDS.contains(&k) => {}
+        k if k.ends_with("()") && !k.contains('=') && k != "$()" => return Err(No),
+        // 이름 () { … } 로 함수를 만들면 뒤의 이름을 믿을 수 없다
+        _ if toks.get(i) == Some(&Tok::Op("(")) && toks.get(i + 1) == Some(&Tok::Op(")")) => return Err(No),
+        _ => {
+            words.push(w.to_string());
+            out.words.push(w.to_string());
+        }
+    }
+    Ok(i)
+}
+
 pub fn read(text: &str, depth: u8, out: &mut Scan) -> Read<()> {
     let chars: Vec<char> = text.chars().collect();
     let mut lex = Lex { s: &chars, i: 0, out: vec![], cur: String::new(), has: false, subs: vec![], pending: vec![] };
@@ -403,35 +433,7 @@ pub fn read(text: &str, depth: u8, out: &mut Scan) -> Read<()> {
                     i = pattern(&toks, i, &mut cases, out)?;
                 }
             }
-            Tok::Word(w) if words.is_empty() => {
-                i += 1;
-                match w.as_str() {
-                    "select" | "function" | "eval" | "trap" | "alias" | "coproc" | "enable" | "hash" => return Err(No),
-                    "case" => {
-                        while toks.get(i) != Some(&Tok::Word("in".into())) {
-                            match toks.get(i) {
-                                Some(Tok::Word(w)) => out.words.push(w.clone()),
-                                _ => return Err(No),
-                            }
-                            i += 1;
-                        }
-                        cases += 1;
-                        i = pattern(&toks, i + 1, &mut cases, out)?;
-                    }
-                    "esac" if cases > 0 => cases -= 1,
-                    "for" => i = each(&toks, i, out)?,
-                    k if KEYWORDS.contains(&k) => {}
-                    k if k.ends_with("()") && !k.contains('=') && k != "$()" => return Err(No),
-                    _ => {
-                        // 이름 () { … } 로 함수를 만들면 뒤의 이름을 믿을 수 없다
-                        if toks.get(i) == Some(&Tok::Op("(")) && toks.get(i + 1) == Some(&Tok::Op(")")) {
-                            return Err(No);
-                        }
-                        words.push(w.clone());
-                        out.words.push(w.clone());
-                    }
-                }
-            }
+            Tok::Word(w) if words.is_empty() => i = head(&toks, i + 1, w, &mut words, &mut cases, out)?,
             Tok::Word(w) => {
                 words.push(w.clone());
                 out.words.push(w.clone());

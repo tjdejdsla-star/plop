@@ -68,9 +68,7 @@ fn write(app: &A, job: i64, s: &Site, f: impl FnOnce(&mut Site)) {
 
 /// 결과 화면의 단추. 개발하는 사람의 보기(전문가)에서만 보인다.
 fn buttons(job: i64, m: &crate::site::Mark) -> Vec<Value> {
-    let post = |id: &str, label: &str, url: String, ask: &str| {
-        json!({"id": id, "label": label, "do": "post", "url": url, "body": {"confirm": true}, "place": "row", "level": "expert", "ask": ask})
-    };
+    let post = |id: &str, label: &str, url: String, ask: &str| json!({"id": id, "label": label, "do": "post", "url": url, "body": {"confirm": true}, "place": "row", "level": "expert", "ask": ask});
     let send = |label: &str, ask: &str| post("x_pr", label, format!("/site/{job}/pr"), ask);
     let pr = &m.pr;
     if pr.is_null() {

@@ -14,83 +14,81 @@ enum Tok {
     Op(&'static str),
 }
 
+/// 읽는 중인 낱말과 이미 가른 것
+#[derive(Default)]
+struct Lex {
+    out: Vec<Tok>,
+    cur: String,
+    has: bool, // 빈 따옴표("")도 낱말이라 글자 수로는 알 수 없다
+}
+impl Lex {
+    fn put(&mut self, c: char) {
+        self.cur.push(c);
+        self.has = true;
+    }
+    fn flush(&mut self) {
+        if std::mem::take(&mut self.has) {
+            self.out.push(Tok::Word(std::mem::take(&mut self.cur)));
+        }
+    }
+    fn op(&mut self, t: &'static str) {
+        self.flush();
+        self.out.push(Tok::Op(t));
+    }
+    /// 파일로 돌리기(>, >>, <, 2>&1). 더 건너뛸 글자 수를 돌려준다
+    fn redirect(&mut self, c: char, next: char) -> usize {
+        if self.cur.len() == 1 && self.cur.as_bytes()[0].is_ascii_digit() {
+            self.cur.clear(); // 2> 의 2 는 낱말이 아니다
+            self.has = false;
+        }
+        self.flush();
+        if next == '&' {
+            return 2;
+        }
+        self.out.push(Tok::Op(if c == '>' { ">" } else { "<" }));
+        usize::from(next == '>')
+    }
+}
+
 fn tokens(text: &str) -> Read<Vec<Tok>> {
     let s: Vec<char> = text.chars().collect();
-    let (mut out, mut cur, mut has, mut i) = (vec![], String::new(), false, 0);
-    let mut quoted = false;
-    let flush = |cur: &mut String, has: &mut bool, out: &mut Vec<Tok>| {
-        if *has {
-            out.push(Tok::Word(std::mem::take(cur)));
-        }
-        *has = false;
-    };
+    let (mut lex, mut quoted, mut i) = (Lex::default(), false, 0);
     while i < s.len() {
         let c = s[i];
         let next = s.get(i + 1).copied().unwrap_or('\0');
         match c {
             '"' => {
                 quoted = !quoted;
-                has = true;
+                lex.has = true;
             }
-            _ if quoted => cur.push(c),
+            _ if quoted => lex.cur.push(c),
             '^' => {
                 if next != '\n' && next != '\0' {
-                    cur.push(next);
-                    has = true;
+                    lex.put(next);
                 }
                 i += 1;
             }
-            '\n' => {
-                flush(&mut cur, &mut has, &mut out);
-                out.push(Tok::Op("&"));
-            }
+            '\n' => lex.op("&"),
             '\r' => {}
             '&' | '|' => {
-                flush(&mut cur, &mut has, &mut out);
-                if next == c {
-                    i += 1;
-                }
-                out.push(Tok::Op(if c == '|' && next != '|' { "|" } else { "&" }));
+                lex.op(if c == '|' && next != '|' { "|" } else { "&" });
+                i += usize::from(next == c);
             }
-            '(' | ')' => {
-                flush(&mut cur, &mut has, &mut out);
-                out.push(Tok::Op(if c == '(' { "(" } else { ")" }));
-            }
-            '<' | '>' => {
-                if cur.len() == 1 && cur.as_bytes()[0].is_ascii_digit() {
-                    cur.clear();
-                    has = false;
-                }
-                flush(&mut cur, &mut has, &mut out);
-                if next == '&' {
-                    i += 2; // 2>&1
-                } else {
-                    if next == '>' {
-                        i += 1;
-                    }
-                    out.push(Tok::Op(if c == '>' { ">" } else { "<" }));
-                }
-            }
+            '(' => lex.op("("),
+            ')' => lex.op(")"),
+            '<' | '>' => i += lex.redirect(c, next),
+            '=' if lex.has => lex.cur.push(c), // set 이름=값 을 알아보게 남긴다
             // cmd 는 쉼표, 쌍반점, 등호도 빈칸으로 본다
-            ' ' | '\t' | ',' | ';' | '=' => {
-                if c == '=' && has {
-                    cur.push(c); // set 이름=값 을 알아보게 남긴다
-                } else {
-                    flush(&mut cur, &mut has, &mut out);
-                }
-            }
-            _ => {
-                cur.push(c);
-                has = true;
-            }
+            ' ' | '\t' | ',' | ';' | '=' => lex.flush(),
+            _ => lex.put(c),
         }
         i += 1;
     }
     if quoted {
         return Err(No);
     }
-    flush(&mut cur, &mut has, &mut out);
-    Ok(out)
+    lex.flush();
+    Ok(lex.out)
 }
 
 pub fn read(text: &str, depth: u8, out: &mut Scan) -> Read<()> {

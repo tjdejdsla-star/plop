@@ -119,7 +119,7 @@ impl Drop for Icon {
     }
 }
 
-/// 그 점이 있는 화면에서 작업 막대를 뺀 자리.
+/// 그 점이 있는 화면에서 작업 표시줄을 뺀 자리.
 pub fn work_area(at: POINT) -> RECT {
     let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
     // SAFETY: 크기를 적은 구조체 하나를 채워 준다

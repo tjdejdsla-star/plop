@@ -20,6 +20,8 @@ mod handoff;
 mod lean;
 pub mod missions;
 mod offline;
+#[cfg(all(test, unix))]
+mod pr_tests;
 mod prompt;
 mod queue;
 mod quick;
@@ -27,8 +29,6 @@ mod ram;
 pub mod rest;
 mod review;
 mod routes;
-#[cfg(all(test, unix))]
-mod pr_tests;
 mod run;
 #[cfg(test)]
 mod ship_tests;

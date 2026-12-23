@@ -201,6 +201,11 @@ impl Lex<'_> {
         self.bare.push(if t == "," { ',' } else { '\n' });
     }
 
+    /// 기호 하나를 적고 그만큼 건너간다
+    fn eat(&mut self, op: &'static str, n: usize) {
+        self.op(op);
+        self.i += n;
+    }
     fn run(&mut self) -> Read<()> {
         // 문장의 머리인가: 변수 넣기($x = …)는 머리에서만 = 를 가른다
         let mut head = true;
@@ -210,8 +215,7 @@ impl Lex<'_> {
                 '`' if self.at(1) == '\n' => self.i += 2,
                 '`' if self.at(1) == '\r' && self.at(2) == '\n' => self.i += 3,
                 '\n' | ';' => {
-                    self.op(";");
-                    self.i += 1;
+                    self.eat(";", 1);
                     head = true;
                 }
                 c if c.is_whitespace() => self.i += 1,
@@ -226,27 +230,16 @@ impl Lex<'_> {
                     self.i += rest[..at].chars().count() + 2;
                 }
                 '|' | '&' => {
-                    let twice = self.at(1) == c;
-                    self.op(match (c, twice) {
-                        ('|', false) => "|",
-                        ('&', false) => "&",
-                        _ => "&&",
-                    });
-                    self.i += if twice { 2 } else { 1 };
+                    match (c, self.at(1) == c) {
+                        ('|', false) => self.eat("|", 1),
+                        ('&', false) => self.eat("&", 1),
+                        _ => self.eat("&&", 2),
+                    }
                     head = true;
                 }
-                ',' => {
-                    self.op(",");
-                    self.i += 1;
-                }
-                '=' if head => {
-                    self.op("=");
-                    self.i += 1;
-                }
-                '+' | '-' | '*' | '/' | '%' if head && self.at(1) == '=' => {
-                    self.op("=");
-                    self.i += 2;
-                }
+                ',' => self.eat(",", 1),
+                '=' if head => self.eat("=", 1),
+                '+' | '-' | '*' | '/' | '%' if head && self.at(1) == '=' => self.eat("=", 2),
                 '>' | '<' => self.redirect()?,
                 c if (c.is_ascii_digit() || c == '*') && self.at(1) == '>' => {
                     self.i += 1;

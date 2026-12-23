@@ -391,7 +391,15 @@ fn one_file_goes_back_alone_unless_it_changed_again() {
     let id = job_in(&d, "여러 파일 고치기", &home.0);
     d.start();
     d.until(id, "done");
-    let back = |path: &str| d.app.store.wait_for(5.0, || Some(d.ask("POST", &format!("/site/{id}/revert-file"), json!({"path": path, "confirm": true}))).filter(|r| st(&r.1["error"]) != "아직 하는 중이에요. 끝난 뒤에 다시 눌러 주세요.")).unwrap();
+    let back = |path: &str| {
+        d.app
+            .store
+            .wait_for(5.0, || {
+                Some(d.ask("POST", &format!("/site/{id}/revert-file"), json!({"path": path, "confirm": true})))
+                    .filter(|r| st(&r.1["error"]) != "아직 하는 중이에요. 끝난 뒤에 다시 눌러 주세요.")
+            })
+            .unwrap()
+    };
     assert_eq!(back("README.md").0, 200);
     assert_eq!((home.read("README.md").as_str(), home.read("b.txt").as_str()), (README, "둘\n"));
     assert_eq!(back("new.txt").0, 200);

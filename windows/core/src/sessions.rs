@@ -128,7 +128,8 @@ mod tests {
         let got = items(&dir, at);
         let seen: Vec<_> = got.iter().map(|x| (st(&x["name"]), st(&x["where"]), st(&x["state"]), st(&x["app"]))).collect();
         assert_eq!(seen, [("묻는 세션", "shop", "wait", "터미널"), ("blog", "blog", "busy", "Claude Code")]);
-        assert_eq!((st(&got[1]["id"]), int(&got[1]["moved"]) / 10), ("abcdefgh", 12));
+        assert_eq!(st(&got[1]["id"]), "abcdefgh");
+        assert!((119..=120).contains(&int(&got[1]["moved"])), "소수 끝자리만큼은 덜 셀 수 있다");
         assert_eq!(
             text(&got, |s| got.iter().filter(|x| x["state"] == s).count()).lines().next(),
             Some("열려 있는 세션 2개 (일하는 중 1개, 내 차례 1개, 쉬는 중 0개)")

@@ -107,10 +107,14 @@ fn words_in_the_thread_answer_the_newest_card() {
     let old = asked(&s, j, json!({}));
     let id = asked(&s, j, json!({"q": "색은요"}));
     assert!(question(&s, t).contains("색은요?\n1. 계정 - 계정 화면에 둬요\n2. 일반 (추천)"));
-    said_in_thread(&s, t, &[]);
+    let here = json!({"thread": t});
+    said_in_thread(&s, &here, &[]);
     assert_eq!(s.ask(id).unwrap().s("status"), "pending", "일이 되지 않은 말은 답이 아니다");
     s.update_job(j, json!({"status": "queued", "followup": "초록으로 해 줘"}));
-    said_in_thread(&s, t, &[json!({"id": j, "raw": "초록으로 해 줘", "followup": true})]);
+    let part = [json!({"id": j, "raw": "초록으로 해 줘", "followup": true})];
+    said_in_thread(&s, &json!({"thread": t, "capped": true}), &part);
+    assert_eq!(s.ask(id).unwrap().s("status"), "pending", "일 AI 는 제가 띄운 카드에 스스로 답하지 못한다");
+    said_in_thread(&s, &here, &part);
     assert_eq!(state(&s, id, false)["words"], "초록으로 해 줘");
     assert_eq!(s.job(j).unwrap().s("followup"), "(앞서 물었던 '색은요?'에 대한 답이에요) 초록으로 해 줘");
     assert_eq!(s.ask(old).unwrap().s("status"), "pending");

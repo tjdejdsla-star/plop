@@ -135,25 +135,39 @@ fn killing(g: &Ground, p: &Prog) -> String {
 /// 프로그램 하나가 하는 일을 쉬운 말 한 줄로. 읽기만 하거나 말할 것이 없으면 None.
 fn line(g: &Ground, p: &Prog) -> Option<String> {
     let (n, args) = (p.name.as_str(), plain(&p.args));
-    if has(progs::QUIET, n) || has(progs::WRAPPERS, n) && n != "sudo" {
+    if has(progs::QUIET, n) || has(progs::WRAPPERS, n) && n != "sudo" || progs::reads(p) {
         return None;
     }
-    let first = args.first().copied().unwrap_or("");
-    let or = |s: String| if s.is_empty() { "?".to_string() } else { s };
-    let arrow = |v: &[&str]| if v.len() >= 2 { v[v.len() - 2..].iter().map(|x| short(g, x)).collect::<Vec<_>>().join(" → ") } else { names(g, v, 2) };
-    let paths: Vec<&str> = args.iter().copied().filter(|a| !(a.starts_with('/') && a.len() < 5)).collect();
-    if progs::reads(p) {
-        return None;
+    match n {
+        "sudo" | "gsudo" | "runas" => Some("관리자 권한으로 실행".into()),
+        "kill" | "pkill" | "killall" | "taskkill" | "tskill" | "stop-process" | "[kill]" => Some(killing(g, p)),
+        "shutdown" | "reboot" | "halt" | "stop-computer" | "restart-computer" | "logoff" => Some("PC 끄거나 다시 켜기".into()),
+        _ => on_files(g, p, &args).or_else(|| on_tools(g, p, &args)).or_else(|| on_code(g, p, &args)),
     }
-    let put = params(&p.args);
+}
+
+/// 무엇인지 모르면 물음표로 적는다
+fn known(s: String) -> String {
+    if s.is_empty() {
+        "?".into()
+    } else {
+        s
+    }
+}
+/// /q 같은 선택이 아니라 자리로 보이는 것
+fn places<'a>(args: &[&'a str]) -> Vec<&'a str> {
+    args.iter().copied().filter(|a| !(a.starts_with('/') && a.len() < 5)).collect()
+}
+
+/// 파일을 만들고, 옮기고, 지우는 명령. 다른 명령이면 None
+fn on_files(g: &Ground, p: &Prog, args: &[&str]) -> Option<String> {
+    let (n, paths, put) = (p.name.as_str(), places(args), params(&p.args));
     let named = |k: &[&str]| put.get(k).filter(|v| !v.is_empty());
     let at = || named(&["path", "literalpath", "filepath"]).or_else(|| put.pos.first().cloned()).unwrap_or_default();
+    let arrow = |v: &[&str]| if v.len() >= 2 { v[v.len() - 2..].iter().map(|x| short(g, x)).collect::<Vec<_>>().join(" → ") } else { names(g, v, 2) };
     Some(match n {
-        "sudo" | "gsudo" | "runas" => "관리자 권한으로 실행".into(),
-        "kill" | "pkill" | "killall" | "taskkill" | "tskill" | "stop-process" | "[kill]" => killing(g, p),
-        "shutdown" | "reboot" | "halt" | "stop-computer" | "restart-computer" | "logoff" => "PC 끄거나 다시 켜기".into(),
-        "remove-item" => format!("지우기: {}", or(names(g, &[&at()], 2))),
-        _ if has(progs::DELETE, n) => format!("지우기: {}", or(names(g, &paths, 2))),
+        "remove-item" => format!("지우기: {}", known(names(g, &[&at()], 2))),
+        _ if has(progs::DELETE, n) => format!("지우기: {}", known(names(g, &paths, 2))),
         "mv" | "move" => format!("옮기기: {}", arrow(&paths)),
         "move-item" | "copy-item" => {
             let to = named(&["destination"]).or_else(|| put.pos.get(1).cloned()).unwrap_or_default();
@@ -162,13 +176,21 @@ fn line(g: &Ground, p: &Prog) -> Option<String> {
         "rename-item" | "ren" | "rename" => format!("이름 바꾸기: {}", names(g, &paths, 2)),
         "cp" | "ditto" | "rsync" | "copy" | "xcopy" | "robocopy" => format!("복사하기: {}", arrow(&paths)),
         "mkdir" | "md" => format!("폴더 만들기: {}", names(g, &paths, 2)),
-        "new-item" => format!("새로 만들기: {}", or(names(g, &[&at()], 2))),
+        "new-item" => format!("새로 만들기: {}", known(names(g, &[&at()], 2))),
         "touch" | "tee" => format!("파일 쓰기: {}", names(g, &paths, 2)),
         "set-content" | "add-content" | "out-file" | "clear-content" | "tee-object" | "export-csv" | "export-clixml" => {
-            format!("파일 쓰기: {}", or(names(g, &[&at()], 2)))
+            format!("파일 쓰기: {}", known(names(g, &[&at()], 2)))
         }
         "[file]" => "파일 쓰기: 어디인지 미리 알 수 없음".into(),
         "ln" | "mklink" => format!("바로 가기 만들기: {}", names(g, &paths[paths.len().saturating_sub(1)..], 2)),
+        _ => return None,
+    })
+}
+
+/// 깃, 설치, 인터넷처럼 하는 일이 정해진 도구. 다른 명령이면 None
+fn on_tools(g: &Ground, p: &Prog, args: &[&str]) -> Option<String> {
+    let (n, first) = (p.name.as_str(), args.first().copied().unwrap_or(""));
+    Some(match n {
         "git" => {
             let a = git_args(&p.args);
             let sub = a.first().map_or("", String::as_str);
@@ -184,61 +206,50 @@ fn line(g: &Ground, p: &Prog) -> Option<String> {
             let extra = if n == "npx" { first } else { extra };
             format!("{}{} ({n})", say(RUN_WORDS, first).unwrap_or("프로그램 실행"), if extra.is_empty() { String::new() } else { format!(": {extra}") })
         }
-        _ if has(progs::WEB, n) => {
-            let url = p
-                .args
-                .iter()
-                .find(|a| a.contains("://") || a.contains('.') && !a.starts_with('-') && a.contains('/'))
-                .or_else(|| p.args.iter().find(|a| a.contains('.') && !a.starts_with('-')));
-            let sends = p.args.iter().any(|a| {
-                matches!(
-                    a.to_lowercase().as_str(),
-                    "-d" | "--data"
-                        | "--data-raw"
-                        | "-f"
-                        | "--form"
-                        | "-t"
-                        | "--upload-file"
-                        | "--json"
-                        | "post"
-                        | "put"
-                        | "patch"
-                        | "delete"
-                        | "-body"
-                        | "-infile"
-                )
-            });
-            format!("{}: {}", if sends { "인터넷 주소로 보내기" } else { "인터넷 주소 읽기" }, or(url.map(|u| host(u)).unwrap_or_default()))
-        }
+        _ if has(progs::WEB, n) => on_web(p),
         "ssh" | "scp" | "sftp" => {
             let to = args.iter().find(|a| a.contains(['@', ':'])).map(|a| host(a.split(':').next().unwrap_or(a))).unwrap_or(first.to_string());
-            format!("{}: {}", say(PROG_WORDS, n).unwrap_or(n), or(to))
+            format!("{}: {}", say(PROG_WORDS, n).unwrap_or(n), known(to))
         }
-        "open" | "start-process" | "explorer" => format!("열기: {}", or(names(g, &paths.iter().copied().filter(|a| !a.is_empty()).collect::<Vec<_>>(), 2))),
-        _ if has(progs::CODERS, n) || has(progs::SHELLS, n) || has(progs::HOSTS, n) => {
-            let inline = p.args.iter().any(|a| progs::inline_flag(a));
-            let file = args.iter().find(|a| {
-                [".py", ".js", ".mjs", ".ts", ".sh", ".ps1", ".bat", ".cmd", ".rb", ".pl", ".php", ".vbs"].iter().any(|e| a.to_lowercase().ends_with(e))
-            });
-            match file {
-                Some(f) => format!("스크립트 실행: {}", short(g, f)),
-                None if inline || args.is_empty() => format!("적어 넣은 코드 실행 ({n})"),
-                None if has(progs::SHELLS, n) || has(progs::HOSTS, n) => return None, // 속의 명령이 따로 나온다
-                None => format!("프로그램 실행: {n} {}", short(g, first)),
-            }
+        "open" | "start-process" | "explorer" => {
+            let what: Vec<&str> = places(args).into_iter().filter(|a| !a.is_empty()).collect();
+            format!("열기: {}", known(names(g, &what, 2)))
         }
-        _ => match say(PROG_WORDS, n) {
-            Some(w) => format!(
-                "{w}{}",
-                if matches!(n, "sed" | "tar" | "zip" | "unzip" | "chmod" | "icacls" | "takeown") && !paths.is_empty() {
-                    format!(": {}", names(g, &paths[paths.len() - 1..], 1))
-                } else {
-                    String::new()
-                }
-            ),
-            None if p.head.contains(['/', '\\']) => format!("스크립트 실행: {}", short(g, &p.head)),
-            None => format!("프로그램 실행: {}", progs::sub(p)),
-        },
+        _ => return None,
+    })
+}
+
+/// 인터넷 주소를 읽거나 그리로 보내는 명령. 보내는 선택이 하나라도 있으면 보내기로 적는다
+fn on_web(p: &Prog) -> String {
+    const SENDS: &[&str] =
+        &["-d", "--data", "--data-raw", "-f", "--form", "-t", "--upload-file", "--json", "post", "put", "patch", "delete", "-body", "-infile"];
+    let url = p
+        .args
+        .iter()
+        .find(|a| a.contains("://") || a.contains('.') && !a.starts_with('-') && a.contains('/'))
+        .or_else(|| p.args.iter().find(|a| a.contains('.') && !a.starts_with('-')));
+    let sends = p.args.iter().any(|a| SENDS.contains(&a.to_lowercase().as_str()));
+    format!("{}: {}", if sends { "인터넷 주소로 보내기" } else { "인터넷 주소 읽기" }, known(url.map(|u| host(u)).unwrap_or_default()))
+}
+
+/// 코드나 그 밖의 프로그램을 돌리는 명령. 속의 명령이 따로 나오는 것은 None
+fn on_code(g: &Ground, p: &Prog, args: &[&str]) -> Option<String> {
+    const SCRIPTS: &[&str] = &[".py", ".js", ".mjs", ".ts", ".sh", ".ps1", ".bat", ".cmd", ".rb", ".pl", ".php", ".vbs"];
+    let (n, shell) = (p.name.as_str(), has(progs::SHELLS, &p.name) || has(progs::HOSTS, &p.name));
+    if has(progs::CODERS, n) || shell {
+        let inline = p.args.iter().any(|a| progs::inline_flag(a));
+        return match args.iter().find(|a| SCRIPTS.iter().any(|e| a.to_lowercase().ends_with(e))) {
+            Some(f) => Some(format!("스크립트 실행: {}", short(g, f))),
+            None if inline || args.is_empty() => Some(format!("적어 넣은 코드 실행 ({n})")),
+            None if shell => None,
+            None => Some(format!("프로그램 실행: {n} {}", short(g, args[0]))),
+        };
+    }
+    Some(match (say(PROG_WORDS, n), places(args).last()) {
+        (Some(w), Some(last)) if matches!(n, "sed" | "tar" | "zip" | "unzip" | "chmod" | "icacls" | "takeown") => format!("{w}: {}", names(g, &[last], 1)),
+        (Some(w), _) => w.to_string(),
+        (None, _) if p.head.contains(['/', '\\']) => format!("스크립트 실행: {}", short(g, &p.head)),
+        (None, _) => format!("프로그램 실행: {}", progs::sub(p)),
     })
 }
 

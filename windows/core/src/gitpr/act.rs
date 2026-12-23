@@ -14,7 +14,8 @@ const ACTS: [(&str, &str, &str); 7] = [
     ("rerun", "", "실패한 검사를 다시 돌려요"),
 ];
 /// 합치기 앞에 사람이 알아야 하는 것. GitHub 에서 합치면 커밋에 그 계정의 메일이 남는다.
-pub const MAIL: &str = "합친 커밋에는 GitHub 이 주는 가린 메일(users.noreply.github.com)을 적어요. 그래도 가지의 커밋에는 이 PC 의 git 에 정해 둔 이름과 메일이 그대로 남아요.";
+pub const MAIL: &str =
+    "합친 커밋에는 GitHub 이 주는 가린 메일(users.noreply.github.com)을 적어요. 그래도 가지의 커밋에는 이 PC 의 git 에 정해 둔 이름과 메일이 그대로 남아요.";
 const MAIL_ASK: &str = "가린 메일로는 합치지 못했어요. 그대로 합치면 합친 커밋에 GitHub 계정의 메일이 적혀 누구나 볼 수 있어요. 그래도 합칠까요?";
 const LONGEST: usize = 20_000;
 

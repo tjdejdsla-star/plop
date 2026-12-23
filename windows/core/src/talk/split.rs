@@ -57,9 +57,7 @@ pub(super) fn run(app: &A, t: &Turn, ans: &str, cuts: Vec<Cut>, opened: bool, ex
         return close(app, t, ans, &[], opened, extra);
     }
     let (parts, plans) = hand_over(app, t, &pieces, said);
-    if let Some(th) = t.here["thread"].as_i64() {
-        choice::said_in_thread(&app.store, th, &parts);
-    }
+    choice::said_in_thread(&app.store, &t.here, &parts);
     close(app, t, ans, &parts, opened, extra);
     for (entry, here) in plans {
         plan::queue(app, entry, here);

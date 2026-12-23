@@ -73,9 +73,7 @@ pub(super) fn take(app: &A, line: Line) -> Result<Value, Bad> {
         }
     }
     route_line::label(app, &line, &mut got.out, auto, by, got.open);
-    if let Some(t) = line.here["thread"].as_i64() {
-        choice::said_in_thread(&app.store, t, got.out["parts"].as_array().map(Vec::as_slice).unwrap_or_default());
-    }
+    choice::said_in_thread(&app.store, &line.here, got.out["parts"].as_array().map(Vec::as_slice).unwrap_or_default());
     if let Some(e) = got.entry {
         plan::queue(app, e, line.here.clone());
     }

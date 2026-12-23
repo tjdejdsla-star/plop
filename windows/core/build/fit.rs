@@ -20,6 +20,8 @@ const PAGE: &[(&str, &str)] = &[
     ("if(!ga.length)ga.push(s3r('Google',", "if(0)ga.push(s3r('Google',"),
     // 이 PC 의 화면을 보는 기능이 없어, 켜질 때마다 있는지 묻지 않는다
     ("function macViewAsk(){ if(!live||vwApp()) return; ", "function macViewAsk(){ return; "),
+    // iPhone 앱은 아직 컴퓨터 한 대만 기억한다. Mac 과 잇던 것이 말없이 끊기지 않게 찍기 전에 알린다
+    ("남에게 보이지 마세요.</small>", "남에게 보이지 마세요.</small><small>다른 컴퓨터와 잇던 iPhone 이면 그 연결은 끊겨요.</small>"),
     // 여러 PC 잇기는 윈도우에 아직 없다. 붙이는 칸을 보이지 않는다
     ("try{ const m=mcBox(); if(m) out.push(m); }catch(_){}", ""),
 ];
@@ -28,14 +30,19 @@ pub fn page(s: String) -> String {
     PAGE.iter().fold(s, |s, (from, to)| swap(s, from, to))
 }
 
-/// 처음 안내: 같은 까닭으로 권한 장을 뺀다. Codex 로그인도 윈도우에서는 브라우저로 한다.
+/// 처음 안내에서 바꿀 것. 까닭은 첫 화면과 같다: 권한 장, Codex 로그인, 컴퓨터 한 대만 기억하는 iPhone 앱.
+const WELCOME: &[(&str, &str)] = &[
+    ("MARK=['ai','mac','level','phone']", "MARK=['ai','level','phone']"),
+    ("a.id==='codex'?t('ChatGPT 앱에서 로그인해 주세요','Sign in from the ChatGPT app'):", ""),
+    (
+        "t('카메라로 비추면 연결돼요','Point its camera here to connect')",
+        "t('카메라로 비추면 연결돼요.<br>다른 컴퓨터와 잇던 iPhone 이면 그 연결은 끊겨요','Point its camera here to connect.<br>If it was linked to another computer, that link ends')",
+    ),
+];
+
 pub fn welcome(name: &str, s: String) -> String {
     match name {
-        "welcome.js" => swap(
-            swap(s, "MARK=['ai','mac','level','phone']", "MARK=['ai','level','phone']"),
-            "a.id==='codex'?t('ChatGPT 앱에서 로그인해 주세요','Sign in from the ChatGPT app'):",
-            "",
-        ),
+        "welcome.js" => WELCOME.iter().fold(s, |s, (from, to)| swap(s, from, to)),
         _ => s,
     }
 }

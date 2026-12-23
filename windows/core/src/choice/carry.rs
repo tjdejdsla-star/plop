@@ -68,7 +68,9 @@ fn waiting(s: &Store, thread: i64, except: &[i64]) -> Option<Row> {
 
 /// 고르는 카드가 떠 있는 스레드에 쓴 말로 일(parts)이 생겼으면, 그 말이 보기 밖의 답이다.
 /// 답은 새로 생긴 일이 이어받는다. 물었던 일이 그대로 이어 하면 무엇에 대한 답인지 그 앞에 붙인다.
-pub fn said_in_thread(s: &Store, thread: i64, parts: &[Value]) {
+/// 일 AI 가 보낸 말(capped)은 답이 아니다. 제가 띄운 카드에 스스로 답하는 길이 된다.
+pub fn said_in_thread(s: &Store, here: &Value, parts: &[Value]) {
+    let Some(thread) = here["thread"].as_i64().filter(|_| !truthy(&here["capped"])) else { return };
     let new: Vec<i64> = parts.iter().filter(|p| p["followup"] != true).map(|p| int(&p["id"])).collect();
     let Some(words) = parts.iter().map(|p| st(&p["raw"])).find(|w| !w.is_empty()) else { return };
     let Some(a) = waiting(s, thread, &new).filter(|a| answer(s, a.i("id"), &Reply::Words(words), "thread")) else { return };
