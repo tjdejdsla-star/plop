@@ -29,9 +29,12 @@ pub mod result;
 pub mod route;
 pub mod rules;
 pub mod settings;
+pub mod signals;
 pub mod state;
 pub mod store;
 pub mod talk;
+#[cfg(test)]
+mod testing;
 pub mod threads;
 pub mod usage;
 #[macro_use]

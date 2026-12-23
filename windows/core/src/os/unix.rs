@@ -8,14 +8,23 @@ pub fn memory() -> Option<(u64, u64)> {
     Some((kb("MemAvailable:")? * 1024, kb("MemTotal:")? * 1024))
 }
 
-/// /proc/net/tcp 에서 그 연결의 자리(inode)를 찾고, 그것을 쥔 프로그램을 찾는다.
-pub fn peer(port: u16, server: u16) -> Option<u32> {
-    let table = std::fs::read_to_string("/proc/net/tcp").ok()?;
-    let inode = table.lines().skip(1).find_map(|l| {
+/// /proc/net/tcp 의 연결들: (내 포트, 상대 포트, 상태, 자리 번호)
+fn sockets() -> Vec<(u16, u16, String, String)> {
+    let table = std::fs::read_to_string("/proc/net/tcp").unwrap_or_default();
+    let port = |s: &str| u16::from_str_radix(s.rsplit(':').next()?, 16).ok();
+    let row = |l: &str| {
         let c: Vec<&str> = l.split_whitespace().collect();
-        let port_of = |s: &str| u16::from_str_radix(s.rsplit(':').next()?, 16).ok();
-        (port_of(c.get(1)?)? == port && port_of(c.get(2)?)? == server).then(|| c.get(9).map(|s| s.to_string()))?
-    })?;
+        Some((port(c.get(1)?)?, port(c.get(2)?)?, c.get(3)?.to_string(), c.get(9)?.to_string()))
+    };
+    table.lines().skip(1).filter_map(row).collect()
+}
+
+/// 그 연결의 자리(inode)를 찾고, 그것을 쥔 프로그램을 찾는다.
+pub fn peer(port: u16, server: u16) -> Option<u32> {
+    holder(&sockets().into_iter().find(|s| s.0 == port && s.1 == server)?.3)
+}
+
+fn holder(inode: &str) -> Option<u32> {
     let want = format!("socket:[{inode}]");
     std::fs::read_dir("/proc").ok()?.flatten().filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok()).find(|pid| {
         std::fs::read_dir(format!("/proc/{pid}/fd"))
@@ -24,6 +33,19 @@ pub fn peer(port: u16, server: u16) -> Option<u32> {
             .flatten()
             .any(|f| std::fs::read_link(f.path()).is_ok_and(|p| p.as_os_str() == want.as_str()))
     })
+}
+
+pub mod ports {
+    use std::path::PathBuf;
+
+    pub fn listeners() -> Vec<(u16, u32)> {
+        const LISTEN: &str = "0A";
+        super::sockets().into_iter().filter(|s| s.2 == LISTEN).filter_map(|s| Some((s.0, super::holder(&s.3)?))).collect()
+    }
+
+    pub fn folder(pid: u32) -> Option<PathBuf> {
+        std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
+    }
 }
 
 pub fn parent(pid: u32) -> Option<u32> {

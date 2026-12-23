@@ -66,6 +66,7 @@ pub fn tables(s: &Store) {
         }
     }
     trash::tables(s);
+    crate::signals::tables(s); // 내 차례를 고를 때 바깥 신호도 함께 읽는다
 }
 
 /// 목록이 바뀌었다고 화면에 알린다.

@@ -2,27 +2,17 @@
 use super::book::{self, Put};
 use super::say::{command, Cmd};
 use super::{give, say, sheet};
-use crate::app::App;
-use crate::http::{handle, Peer, Reply, Rq};
 use crate::prelude::*;
-use crate::store::memory_store;
-use axum::body::Bytes;
-use axum::http::HeaderMap;
+use crate::testing::{without_english, Plop};
 
-/// 저마다의 빈 저장소로 켠 plop. 끝나면 자료 폴더를 지운다.
-struct Plop {
-    app: A,
-    _rt: tokio::runtime::Runtime,
+/// 상점 프로젝트가 있는 plop.
+fn plop() -> Plop {
+    let p = Plop::new();
+    p.store().x("INSERT INTO projects(name,state,created,updated) VALUES('상점','on',1,1)", []);
+    p
 }
 
 impl Plop {
-    fn new() -> Plop {
-        let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
-        let app = App::with(rt.handle().clone(), memory_store());
-        app.store.x("INSERT INTO projects(name,state,created,updated) VALUES('상점','on',1,1)", []);
-        Plop { app, _rt: rt }
-    }
-
     fn add(&self, text: &str) -> Put {
         book::change(&self.app, |b| (b.put(text, "said", None, 60), true))
     }
@@ -36,33 +26,15 @@ impl Plop {
     }
 
     fn write(&self, text: &str) {
-        std::fs::write(sheet::me_path(&self.app.store), text).unwrap();
-    }
-
-    fn call(&self, method: &str, path: &str, body: Value) -> Result<Value, u16> {
-        let raw = Bytes::from(if body.is_null() { String::new() } else { body.to_string() });
-        match handle(&self.app, Rq::new(method, path, HeaderMap::new(), raw, Peer::Phone("시험".into()))) {
-            Reply::Json(v) => Ok(v),
-            Reply::Code(code, _) => Err(code),
-            _ => panic!("JSON 이어야 한다"),
-        }
-    }
-
-    fn write_first(&self, text: &str) {
-        std::fs::create_dir_all(sheet::me_path(&self.app.store).parent().unwrap()).unwrap();
-        self.write(text);
-    }
-}
-
-impl Drop for Plop {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.app.store.dir);
+        let path = sheet::me_path(&self.app.store);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
     }
 }
 
 #[test]
 fn the_file_is_the_original_and_people_may_edit_it() {
-    let b = Plop::new();
+    let b = plop();
     b.add("날씨는 서울 기준");
     b.add("답은 짧게 해 줘");
     let id = book::read(&b.app).items[0].id;
@@ -89,7 +61,7 @@ fn the_file_is_the_original_and_people_may_edit_it() {
 
 #[test]
 fn nothing_is_written_before_there_is_something_to_keep() {
-    let b = Plop::new();
+    let b = plop();
     assert_eq!(b.call("GET", "/memory", Value::Null).unwrap()["sheets"][0]["n"], 0);
     assert!(b.call("GET", "/memory/me", Value::Null).unwrap()["text"].as_str().unwrap().starts_with("# 나"));
     assert!(!sheet::me_path(&b.app.store).exists());
@@ -97,7 +69,7 @@ fn nothing_is_written_before_there_is_something_to_keep() {
 
 #[test]
 fn a_sheet_is_saved_whole_and_a_late_save_is_refused() {
-    let b = Plop::new();
+    let b = plop();
     b.add("날씨는 서울 기준");
     let one = b.call("GET", "/memory/me", Value::Null).unwrap();
     let key = format!("sk-{}", "abcdefgh".repeat(4));
@@ -112,7 +84,7 @@ fn a_sheet_is_saved_whole_and_a_late_save_is_refused() {
 
 #[test]
 fn a_project_sheet_goes_only_to_that_project() {
-    let b = Plop::new();
+    let b = plop();
     let list = b.call("GET", "/memory", Value::Null).unwrap();
     let id = st(&list["sheets"][1]["id"]).to_string();
     let one = b.call("GET", &format!("/memory/{id}"), Value::Null).unwrap();
@@ -133,14 +105,14 @@ fn a_project_sheet_goes_only_to_that_project() {
 
 #[test]
 fn a_project_name_becomes_a_safe_file_name() {
-    let b = Plop::new();
+    let b = plop();
     let name = |n: &str| sheet::project_path(&b.app.store, n).file_name().unwrap().to_string_lossy().into_owned();
     assert_eq!((name("a/b:c"), name("CON"), name(" .. ")), ("a-b-c.md".into(), "CON_.md".into(), "이름없음.md".into()));
 }
 
 #[test]
 fn what_the_ai_noticed_is_kept_and_told() {
-    let b = Plop::new();
+    let b = plop();
     b.add("날씨는 서울 기준");
     let id = book::read(&b.app).items[0].id;
     let learn = |lines: &[&str], said: &str| give::learn(&b.app, &lines.iter().map(|l| l.to_string()).collect::<Vec<_>>(), said, Some("상점"));
@@ -157,7 +129,7 @@ fn what_the_ai_noticed_is_kept_and_told() {
 
 #[test]
 fn a_forgotten_line_ends_the_talk_that_still_holds_it() {
-    let b = Plop::new();
+    let b = plop();
     b.add("날씨는 서울 기준");
     let g = give::for_talk(&b.app, "내일 날씨 어때", None);
     assert!(g.text.contains("- (1) 날씨는 서울 기준") && g.text.contains("[기억 남기기]") && !g.text.contains("[기억 프로젝트]"));
@@ -183,7 +155,7 @@ fn only_a_bare_order_is_done_without_the_ai() {
 
 #[test]
 fn spoken_orders_change_the_same_sheet() {
-    let b = Plop::new();
+    let b = plop();
     let say = |t: &str| say::at_once(&b.app, t, true);
     let done = say("기억해 줘: 날씨는 서울 기준").unwrap();
     assert_eq!(done, ("add", "기억해 둘게요: 날씨는 서울 기준".to_string()));
@@ -198,12 +170,37 @@ fn spoken_orders_change_the_same_sheet() {
 
 #[test]
 fn doubled_lines_are_merged_and_can_come_back() {
-    let b = Plop::new();
-    b.write_first("## 그 밖\n- 회의록은 표로 정리한다\n- 회의록은 표로 정리한다요\n- 우유는 저지방\n");
+    let b = plop();
+    b.write("## 그 밖\n- 회의록은 표로 정리한다\n- 회의록은 표로 정리한다요\n- 우유는 저지방\n");
     let plan = b.call("POST", "/memory/tidy", json!({})).unwrap();
     assert_eq!((&plan["n"], plan["groups"].as_array().map(Vec::len), &plan["suggest"]), (&json!(3), Some(1), &json!(false)));
     assert_eq!(b.call("POST", "/memory/tidy", json!({"apply": true})).unwrap()["dropped"], 1);
     assert_eq!(b.texts().len(), 2);
     assert_eq!(b.call("POST", "/memory/tidy/undo", json!({})).unwrap()["back"], 1);
     assert_eq!(b.texts().len(), 3);
+}
+
+#[test]
+fn every_sentence_has_its_english() {
+    let said = [
+        "기억하기가 꺼져 있어요. 설정에서 켜면 기억해 둘게요.",
+        "기억해 둘 말을 알려 주세요. 예: 기억해 줘: 날씨는 서울 기준",
+        "기억하지 않을게요.",
+        "되돌릴 기억이 없어요.",
+        "되돌렸어요: short answers",
+        "지울 기억이 없어요.",
+        "기억해 둔 3가지를 모두 지웠어요. 7일 안에는 \"기억 되돌려 줘\"로 되살릴 수 있어요.",
+        "잊었어요: short answers",
+        "\"tea\"에 맞는 기억을 하나로 짚지 못했어요. \"뭘 기억하고 있어?\"로 번호를 보고 \"3번 잊어 줘\"처럼 말해 주세요.",
+        "이미 기억하고 있어요: short answers",
+        "기억해 둘게요: short answers",
+        "기억을 바꿨어요: short answers\n(앞의 \"long answers\" 대신)",
+        "아직 기억해 둔 것이 없어요. \"기억해 줘: 날씨는 서울 기준\"처럼 말해 주면 적어 둘게요.",
+        "기억하고 있는 것 1가지예요.\n1. short answers\n지우려면 \"3번 잊어 줘\"처럼 말해 주세요.",
+        "기억을 적지 못했어요. 자료 폴더를 확인해 주세요.",
+        "겹치는 기억 2줄을 합쳤어요. 되돌리기로 한 번에 돌려요.",
+        "2줄을 되돌렸어요.",
+        "되돌릴 정리가 없어요.",
+    ];
+    assert_eq!(without_english(said), [""; 0]);
 }

@@ -3,7 +3,7 @@ use super::{about, hand, held, plain, plan, reply, route_line, tasks, Line, Turn
 use crate::engines::{self, Auth, Role};
 use crate::prelude::*;
 use crate::rules::{self, Kind};
-use crate::{memory, threads};
+use crate::{memory, signals, threads};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -114,7 +114,7 @@ impl Said<'_> {
         self.line.att.is_empty() && ["thread", "job", "room"].iter().all(|k| self.line.here[*k].is_null())
     }
 
-    /// AI 를 부르지 않고 바로 맺는 말: 받아 둔 말에 잇는 말, 기억하거나 잊으라는 말, 지금 무엇을 하는지 묻는 말.
+    /// AI 를 부르지 않고 바로 맺는 말: 받아 둔 말에 잇는 말, 기억하거나 잊으라는 말, 서버를 지켜봐 달라는 말, 지금 무엇을 하는지 묻는 말.
     fn at_once(&self, asked: Mode) -> Option<Value> {
         if asked == Mode::Task || SETTLED.contains(&self.line.src.as_str()) {
             return None;
@@ -124,6 +124,9 @@ impl Said<'_> {
         }
         if let Some((op, say)) = self.line.att.is_empty().then(|| memory::at_once(self.app, self.bare, self.front(asked))).flatten() {
             return Some(json!({"parts": [], "me": op, "talk": self.tell(&say)}));
+        }
+        if let Some(w) = self.line.att.is_empty().then(|| signals::at_once(self.app, self.bare, self.front(asked))).flatten() {
+            return Some(json!({"parts": [], "talk": self.tell(&w.say), "watch": w.did, "item": w.item}));
         }
         let say = if self.plain() { plain::answer(self.app, self.bare)? } else { return None };
         Some(json!({"parts": [], "talk": self.tell(&say)}))
