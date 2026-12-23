@@ -32,6 +32,9 @@ function Setup-Again {
     $asked = Wait-For { $s.Refresh(); $s.MainWindowHandle -ne 0 } 20
     Start-Sleep 1
     Shot '10-설치-처음' $s.MainWindowHandle
+    $words = $UI::FromHandle($s.MainWindowHandle).FindAll($Tree::Descendants, [System.Windows.Automation.Condition]::TrueCondition).Current.Name -join ' '
+    $korean = $words -match '한 줄로 맡기면'
+    Row '설치 화면이 한국어' $korean 'True' $korean
     $null = [Win]::PostMessage($s.MainWindowHandle, 0x111, [IntPtr]1, [IntPtr]::Zero)
     Start-Sleep 8
     Shot '11-설치-끝' $s.MainWindowHandle
@@ -39,7 +42,12 @@ function Setup-Again {
     $ended = $s.WaitForExit(20000)
     $w = Wait-For { (Window) -ne [IntPtr]::Zero } 20
     Row '설치 화면으로 다시 깔기' "창이 뜸 $($asked -ge 0), 끝남 $ended, plop 이 켜짐 $($w -ge 0)" '' ($asked -ge 0 -and $ended -and $w -ge 0)
-    if (-not $ended) { $s.Kill() }
+    if (-not $ended) {
+        Write-Host ($UI::FromHandle($s.MainWindowHandle).FindAll($Tree::Descendants, [System.Windows.Automation.Condition]::TrueCondition).Current.Name -join ' | ')
+        Get-CimInstance Win32_Process -Filter "Name='plop.exe'" | ForEach-Object { Write-Host "$($_.ProcessId) <- $($_.ParentProcessId) $($_.CommandLine)" }
+        $s.Kill()
+    }
+    Log | Select-Object -Last 6 | ForEach-Object { Write-Host "     $_" }
 }
 
 Quit-Plop

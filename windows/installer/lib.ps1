@@ -72,6 +72,8 @@ function Press-In($h, [string[]]$names, [double]$seconds = 15) {
 # ---- 찍기. 창 하나(그림자를 뺀 진짜 테두리) 또는 화면 전체
 function Shot($name, $h = [IntPtr]::Zero) {
     $all = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    [System.Windows.Forms.Cursor]::Position = [System.Drawing.Point]::new(2, $all.Height / 2)   # 마우스가 얹힌 것이 찍히지 않게
+    Start-Sleep -Milliseconds 300
     $r = [Win+R]::new()
     $r.Rt = $all.Width; $r.B = $all.Height
     if ($h -ne [IntPtr]::Zero) { $null = [Win]::DwmGetWindowAttribute($h, 9, [ref]$r, 16) }
@@ -113,9 +115,13 @@ function Clear-Desktop {
         $cover | ForEach-Object { Write-Host "걷어 냄: $($_.ProcessName)"; Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
         Start-Sleep 3
     }
+    # 가상 기계가 켜지며 띄우는 '임시 페이징 파일' 알림
+    $note = Named '#32770' 'System Properties'
+    if ($note -ne 0) { $null = [Win]::PostMessage($note, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
     (New-Object -ComObject Shell.Application).MinimizeAll()
     Start-Sleep 1
 }
+function Set-Size($w, $h) { Write-Host "화면 크기: $([Win]::Size($w, $h))"; Start-Sleep 2 }
 # 화면 배율을 바로 바꾼다(125, 150, 200 …). 로그아웃하지 않아도 되는 창에는 곧바로 닿는다
 function Set-Scale($percent) {
     $why = [Win]::Scale($percent)
@@ -138,10 +144,12 @@ function Measure-Plop($label, $goalMb, $goalThreads) {
     $private = [math]::Round($p.PrivateMemorySize64 / 1MB, 1)
     $webMb = [math]::Round((($web | Measure-Object WorkingSetPrivate -Sum).Sum ?? 0) / 1MB, 1)
     Row "$label · 몸통 메모리" "$mb MB (맡아 둔 것 $private MB)" $(if ($goalMb) { "< $goalMb MB" }) (-not $goalMb -or $mb -lt $goalMb)
-    Row "$label · 몸통 스레드" $p.Threads.Count $(if ($goalThreads) { "< $goalThreads" }) (-not $goalThreads -or $p.Threads.Count -lt $goalThreads)
     # 이름이 없는 것은 윈도우가 만든 것이다. 어느 부품의 것인지 시작한 자리로 안다
-    $names = $p.Threads | ForEach-Object { $n = [Win]::ThreadName($_.Id); if ($n) { $n } else { [Win]::ThreadFrom($p, $_.Id) } } | Group-Object | Sort-Object Name | ForEach-Object { "$($_.Name) $($_.Count)" }
-    Write-Host "     $label · 스레드: $($names -join ', ')"
+    $names = @($p.Threads | ForEach-Object { $n = [Win]::ThreadName($_.Id); if ($n) { $n } else { [Win]::ThreadFrom($p, $_.Id) } })
+    # 단추를 누르는 이 확인(UIAutomationCore)과 ARM 에서 x64 를 돌리는 윈도우(xtajit)가 얹은 것은 쓰는 사람에게는 없다
+    $mine = @($names | Where-Object { $_ -notmatch '^(UIAutomationCore|xtajit)' })
+    Row "$label · 몸통 스레드" "$($mine.Count)$(if ($mine.Count -lt $names.Count) { ' (확인하느라 얹힌 ' + ($names.Count - $mine.Count) + ' 은 뺌)' })" $(if ($goalThreads) { "< $goalThreads" }) (-not $goalThreads -or $mine.Count -lt $goalThreads)
+    Write-Host "     $label · 스레드: $(($names | Group-Object | Sort-Object Name | ForEach-Object { "$($_.Name) $($_.Count)" }) -join ', ')"
     Row "$label · 화면 프로그램" "$($web.Count) 개, $webMb MB"
 }
 function Measure-Cpu($label, $seconds, $goal) {

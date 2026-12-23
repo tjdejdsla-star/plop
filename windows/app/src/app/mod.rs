@@ -97,8 +97,10 @@ pub fn run(args: &[String]) -> i32 {
     shell.hear(asked(word));
     plop_core::note!("창과 트레이를 켰어요: {}ms", began.elapsed().as_millis());
     win::run(|m| shell.first(m));
+    let ending = Instant::now();
     core.stop();
     rt.shutdown_timeout(Duration::from_secs(2));
+    plop_core::note!("끝냈어요: {}ms", ending.elapsed().as_millis());
     0
 }
 

@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 $null = New-Item -ItemType Directory -Force $Out
 $Out = (Resolve-Path $Out).Path
 . "$PSScriptRoot\lib.ps1"
-try { Set-DisplayResolution -Width 1920 -Height 1080 -Force | Out-Null } catch { Write-Host "화면 크기를 바꾸지 못했어요: $_" }
+Set-Size 1920 1080
 Clear-Desktop
 Shot '0-바탕'
 
@@ -54,7 +54,8 @@ Shot '2-첫-안내-뒤' (Window)
 # ---- 하나만 켜지기
 Start-Process $exe -Wait
 Row '두 번째로 켜도 하나' (@(Get-Process plop).Count) '1' (@(Get-Process plop).Count -eq 1)
-Row '창이 앞에 있음' ([Win]::GetForegroundWindow() -eq (Window)) 'True'
+$front = Wait-For { [Win]::GetForegroundWindow() -eq (Window) } 3
+Row '창이 앞에 있음' ($front -ge 0) 'True' ($front -ge 0)
 
 # ---- 단축키: 한 번 누르면 뜨고 다시 누르면 숨는다
 Press-Keys 0x11, 0x10, 0x20
@@ -87,11 +88,15 @@ Row '다시 열기 · 화면이 다 뜨기까지(창부터)' "$($o.drawn) ms" ''
 Quit-Plop
 
 # ---- 화면이 어디서 시간을 쓰는지
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
+# 관리자로 켠 프로그램에는 환경 변수가 듣지 않아 정책 자리에 적는다
+$policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+$null = New-Item $policy -Force
+Set-ItemProperty $policy 'plop.exe' '--remote-debugging-port=9333'
 $null = Open-Plop
 Start-Sleep 4
-try { node "$PSScriptRoot\speed.mjs" 9333 2>&1 | Tee-Object "$Out\speed.txt" | Out-Host } catch { Write-Host "빠르기를 재지 못했어요: $_" }
-Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
+$NativeCommandUseErrorActionPreference = $false
+node "$PSScriptRoot\speed.mjs" 9333 2>&1 | Tee-Object "$Out\speed.txt" | Out-Host
+Remove-Item $policy
 Quit-Plop
 
 # ---- 꺼져 있을 때 알림을 눌러도 켜진다

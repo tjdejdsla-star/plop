@@ -1,4 +1,5 @@
-; plop 설치 파일. 관리자 없이 사용자 폴더에 깐다.
+﻿; plop 설치 파일. 관리자 없이 사용자 폴더에 깐다.
+; 이 파일은 BOM 이 붙은 UTF-8 로 둔다. BOM 이 없으면 윈도우의 makensis 가 한글을 깨뜨린다.
 ;
 ;   makensis /DVERSION=1.18.0 /DEXE=..\target\release\plop.exe /DOUT=plop-setup.exe plop.nsi
 ;
@@ -92,6 +93,8 @@ LangString PURGE ${LANG_ENGLISH} "Also remove your tasks, notes and settings?$\r
 Var Again   ; 이미 깔려 있던 것을 새로 까는가
 
 Function .onInit
+  ; 설치 파일은 32비트라 그대로 두면 레지스트리의 32비트 칸을 본다
+  SetRegView 64
   ${GetParameters} $0
   ClearErrors
   ${GetOptions} $0 "/LANG=" $1
@@ -105,6 +108,10 @@ Function .onInit
     SetErrorLevel 2
     Quit
   ${EndIf}
+FunctionEnd
+
+Function un.onInit
+  SetRegView 64
 FunctionEnd
 
 Function BootOn

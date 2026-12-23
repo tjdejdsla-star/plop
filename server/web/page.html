@@ -9073,7 +9073,7 @@ function show(v,quiet){
     b._va=b.animate([{opacity:0,transform:'translateX('+(dir*46)+'px)',easing:'cubic-bezier(.22,.9,.32,1)'},{opacity:1,transform:'translateX('+(-dir*3)+'px)',offset:.62,easing:'cubic-bezier(.45,0,.55,1)'},{opacity:1,transform:'none'}],{duration:580,delay:60,fill:'backwards'});   // plopfix-114: inertia: it glides in, runs a hair past its place and settles back
     var held=[b._va].concat(rise(blocksOf(v),70)||[]);   /* the first block starts with the tab itself (it waited 120ms and the screen stood empty for a moment between the two) */ setTimeout(function(){ held.forEach(function(x){ try{ if(x&&x.playState!=='finished'&&x.playState!=='idle') x.finish() }catch(e){} }) },1300);   // same safety net for what comes in: nothing stays half shown
     if(btn.animate) btn.animate([{transform:'scale(1)'},{transform:'scale(1.08)'},{transform:'scale(1)'}],{duration:380,easing:'cubic-bezier(.2,1.6,.4,1)'}) }
-  try{ if(location.hash.slice(1)!==v&&!/^#workbench(?:\/thread\/[1-9]\d*)?$/.test(location.hash)) history.replaceState(null,'','#'+v) }catch(e){}
+  try{ if(location.hash.slice(1)!==v&&!/^#(?:open=.|workbench(?:\/thread\/[1-9]\d*)?$)/.test(location.hash)) history.replaceState(null,'','#'+v) }catch(e){}   // open= 은 open-link.js 가 열고 나서 지운다
   if(moved){ haptic('select',0); sfx('tab',{pan:(ORDER.indexOf(v)-1.5)*.125}); native('tab',{tab:v}) }   // 21판: the tab's sound comes from where the tab sits, a little left or right
 }
 window.addEventListener('hashchange',function(){ var v=location.hash.slice(1); if(ORDER.indexOf(v)>-1&&v!==curV) show(v) });
@@ -11483,7 +11483,7 @@ function s3legacy(r){ const b=r.querySelector('.bd>b,b'), nm=s3Name(b&&b.textCon
   return {nm,sub:st&&(WDPROB.test(st)||/아직 없/.test(st))?s3Tx(st):'',val}; }
 let s3EL=null, s3ELat=0; const s3Conn={};
 function s3ELoad(force){ if(!force&&Date.now()-s3ELat<60000) return; s3ELat=Date.now(); jget('/engines').then(r=>{ const m={}; ((r&&r.engines)||[]).forEach(e=>{ if(e&&e.link) m[e.name]=e.link }); s3EL=m; const w=doc.getElementById('wdS'); if(w) w._h=''; s3Soon(); }).catch(()=>{}); }
-var s3Look,ntBoxHTML,sfInput,sfFlash;   // web/desktop/settings.js·commands.js·spot.js 가 채운다
+var s3Look,ntBoxHTML,sfInput,sfFlash,deskOpen;   // web/desktop/settings.js·commands.js·spot.js·navigation.js 가 채운다
 function s3Eng(){ s3ELoad(); const box=doc.getElementById('mcEng'); if(!box||box.hidden) return '<p class="s3e">불러오는 중이에요</p>';
   const a=[s3r('AI 다시 찾기',`<button type="button" class="s3b ol" data-s3="scan"${AISCAN?' disabled':''}>${AISCAN?'찾는 중':'지금 찾기'}</button>`,'새로 설치하거나 로그인한 AI 를 바로 찾아요')]; const tm=box.querySelector('.tog.rt'); if(tm) a.push(s3r('고르는 법',s3seg(tm)));
   const sv=[...box.querySelectorAll('.wd-nv')].find(x=>/한도/.test(x.textContent)); const st=sv&&sv.querySelector('.tog'); if(st) a.push(s3r('한도 아끼기',s3seg(st)));

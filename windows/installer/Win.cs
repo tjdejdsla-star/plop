@@ -55,6 +55,25 @@ public static class Win {
     return "?";
   }
 
+  // ---- 화면 크기
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Mode {
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device;
+    public short Spec, Driver, Size, Extra; public int Fields, X, Y, Turn, Fixed; public short Color, Duplex, Fine, Font, Collate;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Form;
+    public short Ink; public int Bits, Wide, Tall, Flags, Hz, A, B, C, D, E, F, G, H;
+  }
+  [DllImport("user32", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettings(string device, int n, ref Mode m);
+  [DllImport("user32", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettings(ref Mode m, int f);
+  // 이 기계가 낼 수 있는 것 가운데 w x h 를 넘지 않는 가장 큰 것으로. 바꾼 뒤의 크기를 돌려준다
+  public static string Size(int w, int h) {
+    var best = new Mode(); var m = new Mode { Size = (short)Marshal.SizeOf(typeof(Mode)) };
+    for (int i = 0; EnumDisplaySettings(null, i, ref m); i++)
+      if (m.Bits == 32 && m.Wide <= w && m.Tall <= h && (long)m.Wide * m.Tall > (long)best.Wide * best.Tall) best = m;
+    if (best.Wide == 0) return "고를 것이 없어요";
+    best.Fields = 0x180000;
+    return best.Wide + "x" + best.Tall + (ChangeDisplaySettings(ref best, 0) == 0 ? "" : " 로 바꾸지 못했어요");
+  }
+
   // ---- 화면 배율. 설정 앱이 쓰는 길(문서에 없는 -3, -4 번)
   [StructLayout(LayoutKind.Sequential)] struct Dpi { public int Kind, Size; public uint Low; public int High; public uint Id; public int A, B, C; }
   [DllImport("user32")] static extern int GetDisplayConfigBufferSizes(uint f, out uint paths, out uint modes);
