@@ -3,8 +3,9 @@ Area 'tray' '트레이'
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 Start-Resting
 
-# 작업 표시줄 오른쪽의 plop 그림. 숨은 그림들 속에 있으면 펼친다. 그 창은 미끄러져 올라와서, 그림이 제자리에 앉을 때까지 기다린다
-function Tray-Icon {
+# 작업 표시줄 오른쪽의 plop 그림. 숨은 그림들 속에 있으면 펼친다. 그 창은 미끄러져 올라와서, 누를 그림(-Bare)은 제자리에 앉아 드러날 때까지 기다린다
+function Tray-Icon([switch]$Bare) {
+    $why = '작업 표시줄에 plop 그림이 없어요'
     $mark = [System.Windows.Automation.PropertyCondition]::new($UI::AutomationIdProperty, 'NotifyItemIcon')
     foreach ($try in 1..20) {
         foreach ($kind in 'TopLevelWindowForOverflowXamlIsland', 'Shell_TrayWnd') {
@@ -12,22 +13,25 @@ function Tray-Icon {
             if (-not (Shown $bar)) { continue }
             $icon = $UI::FromHandle($bar).FindAll($Tree::Descendants, $mark) | Where-Object { $_.Current.Name -like 'plop*' } | Select-Object -First 1
             if (-not $icon) { continue }
+            $found = [pscustomobject]@{ bar = $bar; part = $icon; name = $icon.Current.Name }
+            if (-not $Bare) { return $found }
             $was = $icon.Current.BoundingRectangle
             Start-Sleep -Milliseconds 150
             $r = $icon.Current.BoundingRectangle
-            if ($r -eq $was -and [Win]::At([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) -eq $bar) { return [pscustomobject]@{ bar = $bar; part = $icon; name = $icon.Current.Name } }
+            if ($r -eq $was -and [Win]::At([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) -eq $bar) { return $found }
+            $why = 'plop 그림이 다른 것에 덮여 있어요'
         }
         if ($try % 7 -eq 1) { $null = Press-In (Named 'Shell_TrayWnd') @('Show Hidden Icons', '숨겨진 아이콘 표시') 5 }
         Start-Sleep -Milliseconds 300
     }
-    throw '작업 표시줄에 plop 그림이 없어요'
+    throw $why
 }
-# 그림에 붙은 말. 윈도우가 앞에 앱의 이름을 한 번 더 붙인다
+# 그림에 붙은 말. 허용을 묻는 알림이 25초 동안 그림을 덮기도 해서, 덮여 있어도 읽는다. 윈도우가 앞에 앱의 이름을 한 번 더 붙인다
 function Tray-Says { (Tray-Icon).name -replace '^plop plop', 'plop' }
 # plop 그림을 누르고, 누른 그림이 있던 창을 준다. 숨은 그림들의 창은 저절로 닫히기도 해서, 누르기 앞서 닫혔으면 다시 펼쳐 누른다
 function Press-Tray([switch]$Right) {
     foreach ($try in 1..3) {
-        $icon = Tray-Icon
+        $icon = Tray-Icon -Bare
         try { Click-Part $icon.bar $icon.part -Right:$Right; return $icon.bar } catch { if ($try -eq 3 -or (Shown $icon.bar)) { throw } }
         Write-Host '     숨은 그림들의 창이 먼저 닫혀 다시 누름'
     }

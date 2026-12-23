@@ -131,12 +131,32 @@
         }
       }
     },
+    "‘%@’에 맡겼어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent to “%@”"
+          }
+        }
+      }
+    },
     "가지 이름을 바꿨어요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Branch renamed"
+          }
+        }
+      }
+    },
+    "견주기를 멈췄어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped comparing"
           }
         }
       }

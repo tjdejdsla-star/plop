@@ -24,7 +24,7 @@ pub fn until(s: &Store, j: &Row) -> Option<f64> {
 
 /// 왜 기다리는지 화면에 보일 말.
 pub fn say(until: f64) -> String {
-    format!("한도가 풀리면 시작 · {}쯤", hm(until))
+    format!("한도가 풀리면 시작 · {}쯤", clock12(until))
 }
 
 /// 이제 줄에 없는 일의 쉼을 지운다.
@@ -43,6 +43,14 @@ pub fn clear(s: &Store) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_time_reads_like_the_app_writes_it() {
+        let noon = midnight(now()) + 12.0 * 3600.0;
+        assert_eq!(say(noon + 3.0 * 3600.0 + 50.0 * 60.0), "한도가 풀리면 시작 · 오후 3:50쯤");
+        assert_eq!(say(noon + 5.0 * 60.0), "한도가 풀리면 시작 · 오후 12:05쯤");
+        assert_eq!(say(noon - 150.0 * 60.0), "한도가 풀리면 시작 · 오전 9:30쯤");
+    }
 
     #[test]
     fn a_changed_job_does_not_wait_for_the_old_limit() {

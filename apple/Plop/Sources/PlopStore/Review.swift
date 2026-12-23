@@ -144,8 +144,10 @@ extension Plop {
     @ObservationIgnored private var order: [String]
 
     private init() {
-        all = UserDefaults.standard.dictionary(forKey: Self.key) as? [String: [String]] ?? [:]
-        order = Array(all.keys)
+        let kept = UserDefaults.standard.dictionary(forKey: Self.key) as? [String: [String]] ?? [:]
+        all = kept
+        // 일의 번호는 뒤의 것이 크다
+        order = kept.keys.sorted { (Int($0) ?? 0) < (Int($1) ?? 0) }
     }
 
     public func has(_ file: String, job: Int) -> Bool { all[String(job)]?.contains(file) ?? false }

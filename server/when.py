@@ -32,9 +32,11 @@ _KN = r"열한|열두|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열"
 _P_EVERY = re.compile(r"(?:(\d{1,3})\s*(분|시간)\s*마다|(%s)\s*시간\s*마다|매\s*시간(?:마다)?)" % _KN)
 _P_DAILY = re.compile(r"(?:매일매일|매일|날마다)")
 _P_WEEKDAYS = re.compile(r"(평일|주중|주말)(마다)?")
-_P_WEEKLY = re.compile(r"(?:매주|주마다)(?:\s*([월화수목금토일]{2,5})(?:요일)?(?=\s|마다|에|$))?")
+_DOT = r"\s*[,·ㆍ/]\s*"      # "월·수요일", "월, 수, 금"처럼 앞의 요일을 한 글자로 줄여 늘어놓는 말
+_P_WEEKLY = re.compile(r"(?:매주|주마다)(?:\s*([월화수목금토일](?:(?:%s|\s*)[월화수목금토일]){1,6})(?:요일)?(?=\s|마다|에|$))?" % _DOT)
 _P_MONTHLY = re.compile(r"(?:매달|매월|달마다)(?:\s*(?:(\d{1,2})\s*일|(말일|마지막\s*날)))?")
-_P_WDLIST = re.compile(r"([월화수목금토일])요일((?:\s*(?:,|·|이랑|랑|하고|와|과|및)?\s*[월화수목금토일]요일)*)")
+_WDS = r"(?:[월화수목금토일]%s)*[월화수목금토일]요일"
+_P_WDLIST = re.compile((_WDS + r"(?:\s*(?:[,·ㆍ/]|이랑|랑|하고|와|과|및)?\s*" + _WDS + ")*") % (_DOT, _DOT))
 _P_REL = re.compile(r"(?:(\d{1,3})\s*시간\s*(\d{1,2})\s*분|(\d{1,3}|%s)\s*(분|시간|일|주))\s*(뒤|후|있다가|이따가|있다)" % _KN)
 _P_DAYWORD = re.compile(r"(오늘|내일모레|내일|모레|글피)")
 _P_WEEKREF = re.compile(r"(이번\s*주|다음\s*주|담주)\s*([월화수목금토일])요일")
@@ -50,7 +52,7 @@ _P_HOUR = re.compile(r"(?:(\d{1,2})|(%s))\s*시(?!간)(?:\s*(?:(\d{1,2})\s*분(?
 _P_BETWEEN = re.compile(r"(에는|엔|에|은|는)\s+")
 _P_CLOSE = re.compile(r"\s*(쯤)?\s*(에는|에|엔|마다|부터|까지)?")
 _START = re.compile(r"매일|매주|매달|매월|매\s*시간|날마다|달마다|주마다|평일|주중|주말|오늘|내일|모레|글피|이번\s*주|다음\s*주|담주|다음\s*달|"
-                    r"오전|오후|아침|점심|낮|저녁|밤|새벽|정오|자정|\d|(?:%s)\s*시|[월화수목금토일]요일" % _KN)
+                    r"오전|오후|아침|점심|낮|저녁|밤|새벽|정오|자정|\d|(?:%s)\s*시|(?:[월화수목금토일]\s*[·ㆍ/]\s*)*[월화수목금토일]요일" % _KN)
 
 # 때 바로 뒤에 이런 말이 오면 때가 내용을 꾸미는 것 ("3시에 있는 회의", "내일 8시에 할 발표")
 _CLAUSE = re.compile(r"\s*\S*(있는|있을|있던|있었던|없는|하는|할|한|했던|되는|될|된|열리는|열릴|시작하는|끝나는|끝날|가는|갈|오는|올|보는|볼|본|쓰는|쓸|먹는|먹을|읽는|읽을|입을|마실|"
@@ -77,9 +79,9 @@ _ORD = {"첫째": 1, "첫": 1, "둘째": 2, "두째": 2, "셋째": 3, "세째": 
 _ORD_SAY = {1: "첫째", 2: "둘째", 3: "셋째", 4: "넷째", 5: "다섯째", -1: "마지막"}
 _P_NTH = re.compile(r"(?:(?:매달|매월|달마다)\s*)?(첫째|둘째|두째|셋째|세째|넷째|네째|다섯째|마지막|첫)\s*주\s*([월화수목금토일])요일")
 _P_BIWEEK = re.compile(r"격주(?:로)?|(\d|두|세|네)\s*주\s*(?:마다|에\s*한\s*번(?:씩)?)")
-_HM1 = r"(?:(오전|오후|아침|낮|저녁|밤)\s*)?(\d{1,2})\s*(?:시(?:\s*(\d{1,2})\s*분|\s*(반))?|:(\d{2}))"
+_HM1 = r"(?:(오전|오후|아침|낮|저녁|밤)\s*)?(\d{1,2})\s*(?:시(?:\s*(\d{1,2})\s*분(?!\s*마다)|\s*(반))?|:(\d{2}))"
 _P_RANGE = re.compile(_HM1 + r"\s*(?:부터|~|-|에서)\s*" + _HM1 + r"\s*(?:까지|사이)?(?:에는|에|엔)?\s*")
-_P_DAYSW = re.compile(r"(평일|주중|주말)(?:에는|에|엔|마다)?\s*")
+_P_DAYSW = re.compile(r"(?:(평일|주중|주말)|매주\s*(%s))(?:에는|에|엔|마다)?\s*" % _P_WDLIST.pattern)
 
 
 @oops.give(None)
@@ -127,7 +129,7 @@ def _special(t):
                 t = t[:m.start()] + t[m.end():]
         m = _P_DAYSW.search(t)
         if m:
-            ex["days"] = [5, 6] if m.group(1) == "주말" else [0, 1, 2, 3, 4]
+            ex["days"] = _days_of(m.group(2)) if m.group(2) else [5, 6] if m.group(1) == "주말" else [0, 1, 2, 3, 4]
             t = t[:m.start()] + t[m.end():]
     return " ".join(t.split()), ex
 
@@ -219,8 +221,8 @@ class _Slots:
         return bool(self.rep or self.rel or self.day or self.part or self.hm)
 
 
-def _days_of(m):
-    return sorted(set(WD.index(c) for c in re.findall(r"([월화수목금토일])요일", m.group(0))))
+def _days_of(w):
+    return sorted({WD.index(c) for c in w.replace("요일", "") if c in WD})
 
 
 def _scan(text, pos):
@@ -259,7 +261,7 @@ def _scan(text, pos):
             continue
         m = _P_WEEKLY.match(text, j)
         if m and not s.rep:
-            s.rep = {"type": "weekly", "days": sorted(set(WD.index(c) for c in m.group(1))) if m.group(1) else None}
+            s.rep = {"type": "weekly", "days": _days_of(m.group(1)) if m.group(1) else None}
             i = m.end()
             continue
         m = _P_MONTHLY.match(text, j)
@@ -273,7 +275,7 @@ def _scan(text, pos):
             continue
         m = _P_WDLIST.match(text, j)
         if m and not s.day:
-            days = _days_of(m)
+            days = _days_of(m.group(0))
             if s.rep and s.rep["type"] == "weekly" and s.rep.get("days") is None:
                 s.rep["days"], i = days, m.end()
                 continue

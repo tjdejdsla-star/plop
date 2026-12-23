@@ -54,6 +54,7 @@ private struct BenchList: View {
                 }
             }
             if board.piles.isEmpty { none }
+            if board.filter == .all, board.word.isEmpty, hand.picked == nil { FarRows() }
         }
         .bottomBar { if let picked = hand.picked { PickBar(picked: picked, hand: hand) } }
         .refreshable { await plop.threads.bench.reload() }
@@ -67,6 +68,27 @@ private struct BenchList: View {
     private var none: some View {
         Blank(board.word.isEmpty ? say("여기에는 지금 없어요") : say("“\(board.word)”에 맞는 스레드가 없어요"), .search) {
             GlassButton(say("모두 보기")) { board.showAll() }
+        }
+    }
+}
+
+/// 붙여 둔 다른 컴퓨터에서 하는 중이거나 나를 기다리는 것. 답은 그 컴퓨터의 plop 에서 한다.
+private struct FarRows: View {
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
+        if !plop.work.peers.isEmpty {
+            let rows = plop.work.afar.value ?? []
+            Group {
+                if !rows.isEmpty {
+                    SectionHead(say("다른 컴퓨터"), count: rows.count).padding(.horizontal, Space.medium).frame(minHeight: Extent.touch).padding(.top, Space.small)
+                }
+                ForEach(rows) { row in
+                    Row(row.title, sub: row.line, note: row.mac) { row.phase.mark.sign.accessibilityLabel(row.phase.name) } tail: { EmptyView() }
+                        .accessibilityElement(children: .combine)
+                }
+            }
+            .task { await plop.work.afar.watch() }
         }
     }
 }

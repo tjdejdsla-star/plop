@@ -41,7 +41,7 @@ enum Deed: String, CaseIterable {
         case .memos: say("메모")
         case .made: say("만든 것")
         case .auto: say("자동화")
-        case .record: say("기록")
+        case .record: say("지난 대화")
         case .settings: say("설정")
         case .above: say("앞 스레드")
         case .below: say("다음 스레드")

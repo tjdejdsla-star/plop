@@ -28,8 +28,8 @@ export async function run(t) {
   } finally {
     far.stop();
   }
-  t.leave('설치 · 로그인', '진짜 AI 를 이 PC 에 깔거나 진짜 계정으로 들어가게 됨');
-  t.cannot('설치 파일의 첫 창', '설치 점검(windows/setup)이 따로 본다');
+  t.cannot('AI 의 설치·로그인 단추', '누르면 진짜 AI 를 이 PC 에 깔거나 진짜 계정으로 들어가요');
+  t.cannot('설치 파일의 첫 창', '설치 점검(windows/installer)이 따로 봐요');
 }
 
 /// 안내를 다시 연다. 설정 › 도움말의 "처음 안내 다시 보기" 와 같은 자리.

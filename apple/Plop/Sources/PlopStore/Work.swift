@@ -25,6 +25,10 @@ import PlopData
     public private(set) var limit: Limit?
     /// 새 일을 시작하지 않게 멈춰 두었다.
     public private(set) var isPaused = false
+    /// 일을 나눠 맡을 수 있는 다른 컴퓨터들. 붙여 둔 것이 없으면 비어 있다.
+    public private(set) var peers: [Peer] = []
+    /// 그 컴퓨터들에서 하는 중이거나 나를 기다리는 것.
+    public let afar: Shelf<[Peer.Row]>
 
     /// 내 차례 화면에서 `turns` 아래에 놓이는 것: 안 본 결과, 나중에 볼 것, 소식.
     public let inbox: Shelf<Inbox>
@@ -36,6 +40,7 @@ import PlopData
         self.wire = wire
         self.nudges = nudges
         inbox = nudges.shelf(wire, API.inbox, on: ["inbox", "msgs", "done"])
+        afar = nudges.shelf(wire, API.peerRows, on: ["macs"])
     }
 
     func take(_ world: World) {
@@ -57,6 +62,7 @@ import PlopData
         if news != world.news { news = world.news }
         if limit != world.limit { limit = world.limit }
         if isPaused != world.isPaused { isPaused = world.isPaused }
+        if peers != world.peers { peers = world.peers }
     }
 
     /// 그 일의 마지막 결과. 시안, 바뀐 파일 수, 견줘 본 말이 여기에 있다.
@@ -138,6 +144,13 @@ extension Plop {
             return
         }
         act(API.cancel(job: job), saying: say("멈췄어요. 지금까지 한 것은 그대로 있어요"), undo: API.retry(job: job)) { guess($0 != nil) }
+    }
+    /// 견주는 일을 모두 멈춘다.
+    public func cancel(race jobs: [Int]) {
+        for job in jobs {
+            let guess = guess { $0.set(job, .canceled) { !$0.isOver } }
+            act(API.cancel(job: job), saying: job == jobs.last ? say("견주기를 멈췄어요") : nil) { guess($0 != nil) }
+        }
     }
     public func pause(job: Int) { act(API.pause(job: job)) }
     public func resume(job: Int) { act(API.resume(job: job)) }

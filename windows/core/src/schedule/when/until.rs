@@ -37,12 +37,15 @@ pub fn until(words: &str, now: f64) -> Option<f64> {
     tries.iter().filter_map(|(y, m)| end(NaiveDate::from_ymd_opt(*y, *m, day)?)).find(|t| *t > now)
 }
 
-/// 화면이나 API 가 보낸 끝("2026-12-31", "다음 주 금요일", "12월 31일까지") → 그날의 끝.
+/// 화면이나 API 가 보낸 끝("2026-12-31", "다음 주 금요일", "이번 달까지") → 그날의 끝.
 pub fn day_end(text: &str, now: f64) -> Option<f64> {
     let t = text.trim();
     let t = ["까지만", "전까지", "까지"].iter().find_map(|s| t.strip_suffix(s)).unwrap_or(t).trim();
     if let Ok(day) = t.parse::<NaiveDate>() {
         return end(day);
+    }
+    if let Some(at) = until(t, now) {
+        return Some(at);
     }
     let when = read(t, now).or_else(|| ko::read(&format!("{t} 23시 59분"), now))?;
     if when.rule != Rule::once() {

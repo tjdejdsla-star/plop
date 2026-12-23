@@ -112,6 +112,8 @@ private struct FirstWords: View {
             }
             .buttonStyle(.plain)
             .frame(maxWidth: .infinity, alignment: .trailing)
+        } else if let mac = plop.handed[line.id] {
+            SideNote(say("‘\(mac)’에 맡겼어요. 스레드와 결과는 그 컴퓨터의 plop 에 생겨요"), .mac)
         } else if plop.reach != .live {
             TailNote(say("이어지면 보내요"), .history).frame(maxWidth: .infinity, alignment: .trailing)
         } else {

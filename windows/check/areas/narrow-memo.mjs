@@ -42,7 +42,7 @@ async function jot(t, words) {
   if (!(await t.count(FIELD))) await t.press(`${PANE} ${act('quick')}`);
   await t.write(FIELD, words);
   await t.keys('Enter');
-  const { line } = await t.until(async () => { const m = await memoOf(t, words); return m?.line && m; }, `plop 이 생각을 적지 않아요: ${words}`, 25);
+  const { line } = await t.until(async () => { const m = await memoOf(t, words); return m?.line && m.state !== 'reading' && m; }, `plop 이 생각을 적지 않아요: ${words}`, 25);
   await t.sees(`${row(words)} >> text=${line}`, 15);   // 화면은 읽는 중인 메모를 9초마다 다시 묻는다
 }
 async function attach(t, to) {
@@ -171,7 +171,7 @@ async function putting(t) {
 }
 
 async function handing(t) {
-  await t.check('메모 줄 오른쪽 클릭: 내일 알려 주기, 자료 모으기, 삭제가 그 메모에 되고, 삭제는 되돌릴 수 있음', async () => {
+  await t.check('메모 줄 오른쪽 클릭: 내일 알려 주기와 알림 취소, 자료 모으기, 삭제가 그 메모에 되고, 삭제는 되돌릴 수 있음', async () => {
     const choose = async name => {
       await goTab(t, 'memo');
       await t.press(row('커튼 재기'), { button: 'right' });
@@ -181,11 +181,21 @@ async function handing(t) {
     await jot(t, '커튼 재기');
     await choose('내일 알려 주기');
     await t.until(async () => (await now()).remind, '알림이 붙지 않아요');
+    await choose('알림 취소');
+    await t.until(async () => !(await now()).remind, '알림이 떨어지지 않아요');
     await choose('자료 모으기');
     await t.until(async () => (await now()).state === 'applied', '맡겨지지 않아요');
     await goTab(t, 'memo');
     await t.press(seg('applied'));
-    const again = async name => { await t.press(row('커튼 재기'), { button: 'right' }); await t.press(`#ctx button >> text=${name}`); };
+    // 맡긴 스레드의 이름은 조금 뒤에 온다. 그 앞에 연 메뉴에는 "스레드 보기" 가 없어서 닫고 다시 연다
+    const again = async name => {
+      await t.until(async () => {
+        await t.press(row('커튼 재기'), { button: 'right' });
+        await t.sees('#ctx');
+        return await t.count(`#ctx button >> text=${name}`) || void await t.keys('Escape');
+      }, `메뉴에 없어요: ${name}`);
+      await t.press(`#ctx button >> text=${name}`);
+    };
     await again('스레드 보기');
     await t.sees(`${PANE} .th-pg`);
     await goTab(t, 'memo');
@@ -232,6 +242,8 @@ async function finding(t) {
     await t.press(seg('sug'));
     await t.press(row(FOUND[0].title));
     await t.sees(`${PANE} >> text=${FOUND[0].why}`);
+    await t.press(`${PANE} ${act('back')}`);
+    await t.press(row(FOUND[0].title));
     await t.outside(() => t.press(`${PANE} ${act('url')}`), /example\.com\/tent/);
     await t.press(`${PANE} [data-act="sug"][data-a="keep"]`);
     await t.until(async () => (await memoOf(t, FOUND[0].title))?.url === FOUND[0].url, '메모가 되지 않았어요');

@@ -41,6 +41,16 @@
         }
       }
     },
+    "%@ 견주기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare %@"
+          }
+        }
+      }
+    },
     "%@ 계정으로 이어져 있어요": {
       "localizations": {
         "en": {
@@ -213,6 +223,16 @@
         }
       }
     },
+    "%@까지의 기록이에요. 옛 plop 의 자료는 그대로 남아요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything up to %@. The old plop's data stays as it is."
+          }
+        }
+      }
+    },
     "%@로 두면 묻지 않고 해요": {
       "localizations": {
         "en": {
@@ -329,6 +349,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "In %@, the %@ part: "
+          }
+        }
+      }
+    },
+    "%@의 결과 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View the result from %@"
           }
         }
       }
@@ -465,6 +495,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld곳에서 따로 하고 있어요. 다 끝나면 견줘 보고 골라요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld AIs are each doing this. You’ll compare and pick one when they finish"
           }
         }
       }
@@ -1219,6 +1259,16 @@
         }
       }
     },
+    "plop 다시 켜기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restart plop"
+          }
+        }
+      }
+    },
     "plop 받기": {
       "localizations": {
         "en": {
@@ -1375,6 +1425,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Continues in “%@”"
+          }
+        }
+      }
+    },
+    "‘%@’도 넘겨받을까요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take over ‘%@’ too?"
+          }
+        }
+      }
+    },
+    "‘%@’에 맡겼어요. 스레드와 결과는 그 컴퓨터의 plop 에 생겨요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent to “%@”. The thread and its result will be in plop on that computer"
           }
         }
       }
@@ -1614,7 +1684,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Get"
+            "value": "Bring Over"
           }
         }
       }
@@ -1624,7 +1694,37 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loading"
+            "value": "Bringing it over"
+          }
+        }
+      }
+    },
+    "가져온 것": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brought over"
+          }
+        }
+      }
+    },
+    "가져올 것": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coming over"
+          }
+        }
+      }
+    },
+    "가져왔어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All here"
           }
         }
       }
@@ -1705,6 +1805,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keep the threads, files and memory of one effort together"
+          }
+        }
+      }
+    },
+    "같은 일을 저마다 끝까지 하고, 다 끝나면 하나를 골라요. 사용량도 그만큼 들어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each AI does the whole task, then you pick one. It uses that much more of your limits."
           }
         }
       }
@@ -1865,6 +1975,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show as grid"
+          }
+        }
+      }
+    },
+    "견주기 멈추기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop comparing"
           }
         }
       }
@@ -2075,16 +2195,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "There’s one thing to choose"
-          }
-        }
-      }
-    },
-    "고름": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chosen"
           }
         }
       }
@@ -2773,6 +2883,16 @@
         }
       }
     },
+    "기록이 많으면 몇 분 걸려요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This can take a few minutes if there is a lot"
+          }
+        }
+      }
+    },
     "기본값으로": {
       "localizations": {
         "en": {
@@ -2929,6 +3049,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Off"
+          }
+        }
+      }
+    },
+    "꺼 둔 채로 오는 것": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comes over switched off"
           }
         }
       }
@@ -3493,6 +3623,26 @@
         }
       }
     },
+    "넘겨받기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take Over"
+          }
+        }
+      }
+    },
+    "넘겨받았어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taken over"
+          }
+        }
+      }
+    },
     "넣고 나면 저절로 이어져요": {
       "localizations": {
         "en": {
@@ -3813,6 +3963,16 @@
         }
       }
     },
+    "다른 스레드로 옮기기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to another thread"
+          }
+        }
+      }
+    },
     "다른 스레드에서 이어 해요": {
       "localizations": {
         "en": {
@@ -3873,6 +4033,16 @@
         }
       }
     },
+    "다른 컴퓨터": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other computers"
+          }
+        }
+      }
+    },
     "다른 컴퓨터 잇기": {
       "localizations": {
         "en": {
@@ -3893,6 +4063,16 @@
         }
       }
     },
+    "다른 컴퓨터에 맡기면 스레드와 결과도 그 컴퓨터의 plop 에 생겨요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On another computer, the thread and its result will be in plop on that computer."
+          }
+        }
+      }
+    },
     "다른 탭 닫기": {
       "localizations": {
         "en": {
@@ -3903,12 +4083,32 @@
         }
       }
     },
+    "다른 폴더": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other Folder"
+          }
+        }
+      }
+    },
     "다시 넣기": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Put back"
+          }
+        }
+      }
+    },
+    "다시 넣어야 하는 것": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs to be added again"
           }
         }
       }
@@ -4049,6 +4249,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plan again"
+          }
+        }
+      }
+    },
+    "다시 켜야 가져온 설정이 들어와요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restart to apply the settings you brought"
+          }
+        }
+      }
+    },
+    "다시 켜지 못했어요. plop 을 끄고 다시 열어 주세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't restart. Quit plop and open it again."
           }
         }
       }
@@ -4513,6 +4733,16 @@
         }
       }
     },
+    "덜 바쁜 데서": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whichever is less busy"
+          }
+        }
+      }
+    },
     "덧붙이기": {
       "localizations": {
         "en": {
@@ -4669,6 +4899,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "PR #%lld is open to revert this"
+          }
+        }
+      }
+    },
+    "두고 오는 것": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stays behind"
           }
         }
       }
@@ -4988,7 +5228,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Done"
+            "value": "Finish"
           }
         }
       }
@@ -5323,6 +5563,16 @@
         }
       }
     },
+    "먼저 맡을 AI": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First choice of AI"
+          }
+        }
+      }
+    },
     "먼저 물어보기": {
       "localizations": {
         "en": {
@@ -5399,6 +5649,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stop? What's done so far is kept"
+          }
+        }
+      }
+    },
+    "멈춤": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped"
           }
         }
       }
@@ -5701,6 +5961,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Model name (optional)"
+          }
+        }
+      }
+    },
+    "모델까지 고르기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose models too"
           }
         }
       }
@@ -7269,6 +7539,16 @@
         }
       }
     },
+    "새 스레드로 옮기기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to a new thread"
+          }
+        }
+      }
+    },
     "새 예약": {
       "localizations": {
         "en": {
@@ -8609,6 +8889,16 @@
         }
       }
     },
+    "어느 컴퓨터에서": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Which computer"
+          }
+        }
+      }
+    },
     "어둡게": {
       "localizations": {
         "en": {
@@ -8835,6 +9125,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nothing here right now"
+          }
+        }
+      }
+    },
+    "여러 AI 로 견주기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare AIs"
           }
         }
       }
@@ -9085,6 +9385,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Schedule"
+          }
+        }
+      }
+    },
+    "옛 plop 에서 가져오기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring from the Old plop"
+          }
+        }
+      }
+    },
+    "옛 plop 을 끈 뒤에 누르면 다시 잇지 않아도 돼요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit the old plop first, and there's no need to pair again"
+          }
+        }
+      }
+    },
+    "옛 plop 을 찾는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking for the old plop"
+          }
+        }
+      }
+    },
+    "옛 plop 을 찾았어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found the old plop"
+          }
+        }
+      }
+    },
+    "옛 plop 을 찾지 못했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't find the old plop"
+          }
+        }
+      }
+    },
+    "옛 plop 이 자료를 두던 폴더를 알려 주세요. plop.db 가 들어 있어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the folder where the old plop kept its data. It contains plop.db."
+          }
+        }
+      }
+    },
+    "옛 plop 이 켜져 있어요. 지금까지 적힌 것만 와요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The old plop is still running. Only what it has saved so far comes over."
+          }
+        }
+      }
+    },
+    "옛 기록이 깨져 있어 %@의 백업에서 읽어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The old records are damaged, so this reads the backup from %@."
           }
         }
       }
@@ -9365,6 +9745,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This AI isn't in the list"
+          }
+        }
+      }
+    },
+    "이 AI 만 멈추기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop only this AI"
           }
         }
       }
@@ -9885,6 +10275,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "When This Happens"
+          }
+        }
+      }
+    },
+    "이렇게 견주기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare these"
           }
         }
       }
@@ -10519,6 +10919,16 @@
         }
       }
     },
+    "읽지 못한 것": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't be read"
+          }
+        }
+      }
+    },
     "잇기": {
       "localizations": {
         "en": {
@@ -10579,12 +10989,32 @@
         }
       }
     },
+    "자료 폴더 고르기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Data Folder"
+          }
+        }
+      }
+    },
     "자세히": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "More"
+          }
+        }
+      }
+    },
+    "자세히 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Details"
           }
         }
       }
@@ -10665,6 +11095,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Working folder"
+          }
+        }
+      }
+    },
+    "작업 폴더 고르기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Work Folder"
           }
         }
       }
@@ -10944,7 +11384,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Collapse"
+            "value": "Hide"
           }
         }
       }
@@ -11169,6 +11609,16 @@
         }
       }
     },
+    "지금 닿지 않아요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t reach it right now"
+          }
+        }
+      }
+    },
     "지금 반영": {
       "localizations": {
         "en": {
@@ -11275,6 +11725,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Last %lld Days"
+          }
+        }
+      }
+    },
+    "지난 결과를 둔 작업 폴더를 찾지 못했어요. 골라 주면 결과도 열려요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't find the work folder with past results. Choose it and those open too."
           }
         }
       }
@@ -12505,6 +12965,28 @@
         }
       }
     },
+    "폰 %lld대도 넘겨받을까요": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Take over %lld phone too?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Take over %lld phones too?"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "폰과 이어지지 않아요": {
       "localizations": {
         "en": {
@@ -12881,6 +13363,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "You already have a feature that does this: %@"
+          }
+        }
+      }
+    },
+    "하는 일이 적은 컴퓨터를 plop 이 골라요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "plop picks the computer with less to do"
           }
         }
       }

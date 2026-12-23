@@ -38,5 +38,5 @@ export async function run(t) {
     const { sub } = await t.until(over, '이어서 끝내지 않아요', REST + 30);
     if (!sub.includes('이어서 끝냈어요')) throw Error('이어서 한 결과가 아니에요: ' + sub);
   }, { seconds: REST + 40 });
-  t.cannot('한도에 닿았을 때 다른 AI 로 넘기기', '점검하는 컴퓨터에는 AI 노릇을 하는 Claude 하나뿐이다. 넘기는 것은 core 의 시험(work::tests)이 본다');
+  t.cannot('한도에 닿았을 때 다른 AI 로 넘기기', '점검하는 컴퓨터에는 AI 노릇을 하는 Claude 하나뿐이에요. 넘기는 것은 core 의 시험(work::tests)이 봐요');
 }

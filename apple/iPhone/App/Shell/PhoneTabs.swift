@@ -50,7 +50,7 @@ struct PhoneTabs: View {
             WideTab(tab: tab, paths: paths) { noted($0) }
         } else {
             NavigationStack(path: $paths[tab]) {
-                noted(tab.place).navigationDestination(for: Place.self) { place in
+                TabRoom { noted(tab.place) }.navigationDestination(for: Place.self) { place in
                     noted(place)
                         .toolbarVisibility(.hidden, for: .tabBar)
                         .environment(\.leave, Leave { paths.back() })
@@ -108,6 +108,28 @@ extension Paths.Tab {
         case .memos: .memo
         case .bench: .work
         case .projects: .project
+        }
+    }
+}
+
+/// 탭의 첫 화면. 밀려 들어온 화면이 탭을 감춘 사이에도 탭의 자리를 비워 둔다. 시스템은 다 돌아온 뒤에야 탭을 다시 내놓아서,
+/// 비워 두지 않으면 돌아올 때마다 쓰는 칸이 바닥에 내려앉아 있다가 튀어 오른다.
+private struct TabRoom<Content: View>: View {
+    /// 탭이 보일 때의 아래 자리. 폭이 달라지면(돌리거나 접으면) 다시 잰다.
+    @State private var full: CGFloat = 0
+    @ViewBuilder let content: Content
+
+    /// 이보다 크면 글자판이 올라온 것이다.
+    private static var most: CGFloat { 150 }
+
+    var body: some View {
+        GeometryReader { space in
+            let room = space.safeAreaInsets.bottom
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .safeAreaPadding(.bottom, max(0, full - room))
+                .onChange(of: room, initial: true) { if room < Self.most { full = max(full, room) } }
+                .onChange(of: space.size.width) { full = room < Self.most ? room : 0 }
         }
     }
 }

@@ -33,6 +33,8 @@ public nonisolated struct World: Sendable, Equatable {
     /// 쓰는 칸을 막은 까닭(맡을 AI 가 없을 때).
     public var block: Block?
     public var redo: [Redo] = []
+    /// 붙여 둔 다른 컴퓨터들.
+    public var peers: [Peer] = []
 
     public struct Memos: Sendable, Equatable {
         public var fresh = 0
@@ -69,6 +71,7 @@ public nonisolated struct World: Sendable, Equatable {
         case "usage": put(\.usage, json.one())
         case "limit": put(\.limit, json.one())
         case "redo": put(\.redo, json.all())
+        case "macs": put(\.peers, json.all())
         case "problems": put(\.problems, json.all())
         case "firstrun": put(\.firstRun, json.one())
         case "notice": put(\.notice, json.one())

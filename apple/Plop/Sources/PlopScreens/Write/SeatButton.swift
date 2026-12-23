@@ -14,7 +14,7 @@ struct SeatButton: View {
 
     var body: some View {
         Button { open.toggle() } label: {
-            EngineDot(dot, side: pen.seat == nil ? 13 : 11)
+            face
                 .frame(width: side, height: side)
                 .background(over || open ? Tone.chosen : Tone.hover, in: Circle().inset(by: 1))
                 .contentShape(Circle())
@@ -23,8 +23,10 @@ struct SeatButton: View {
         .onHover { over = $0 }
         .tip(say("누가 할지"))
         .accessibilityLabel(say("누가 할지"))
-        .accessibilityValue(pen.seat.map(words) ?? say("알아서"))
-        .popup($open) { SeatMenu(seat: Bindable(pen).seat, level: Bindable(pen).level, thread: thread, open: $open) }
+        .accessibilityValue(chosen)
+        .popup($open) {
+            SeatMenu(seat: Bindable(pen).seat, level: Bindable(pen).level, thread: thread, rivals: Bindable(pen).rivals, open: $open)
+        }
     }
 
     private var side: CGFloat {
@@ -33,6 +35,16 @@ struct SeatButton: View {
         #else
         44
         #endif
+    }
+
+    @ViewBuilder private var face: some View {
+        if pen.rivals.count > 1 { EngineDots(pen.rivals.compactMap { AI($0)?.dot }) } else { EngineDot(dot, side: pen.seat == nil ? 13 : 11) }
+    }
+
+    private var chosen: String {
+        guard pen.rivals.count > 1 else { return pen.seat.map(words) ?? say("알아서") }
+        let names = pen.rivals.map(words).joined(separator: ", ")
+        return say("\(names) 견주기")
     }
 
     private var dot: PlopDesign.Engine { pen.seat.flatMap { AI(engine: $0.engine, model: $0.model) }?.dot ?? .auto }
@@ -47,12 +59,14 @@ struct SeatMenu: View {
     @Binding var seat: Engines.Seat?
     @Binding var level: Level?
     var thread: Int?
+    /// 새로 맡기는 말이면 여러 AI 를 견줄 수 있다. 이미 한 일을 다시 맡길 때는 없다.
+    var rivals: Binding<[Engines.Seat]>?
     @Binding var open: Bool
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @State private var page: Page?
 
-    private enum Page: Hashable { case engine(String), level }
+    private enum Page: Hashable { case engine(String), level, rivals }
 
     var body: some View {
         Group {
@@ -62,21 +76,36 @@ struct SeatMenu: View {
                     ModelPage(engine: engine, seat: $seat) { page = nil }
                 }
             case .level: LevelPage(level: $level, thread: thread) { page = nil }
+            case .rivals: if let rivals { RivalPage(rivals: rivals) { page = nil } done: { open = false } }
             case nil: main
             }
         }
         .task { await plop.settings.engines.watch() }
     }
 
+    /// 하나만 고른 것은 견주기가 아니다.
+    private var racing: [Engines.Seat] { rivals.map(\.wrappedValue).flatMap { $0.count > 1 ? $0 : nil } ?? [] }
+
+    private func pick(_ new: Engines.Seat?) {
+        seat = new
+        rivals?.wrappedValue = []
+    }
+
     private var main: some View {
         Panel {
-            PanelRow(say("알아서"), sub: say("일에 맞는 AI 를 plop 이 골라요"), chosen: seat == nil) {
-                seat = nil
+            PanelRow(say("알아서"), sub: say("일에 맞는 AI 를 plop 이 골라요"), chosen: seat == nil && racing.isEmpty) {
+                pick(nil)
                 open = false
             }
             PanelLine()
             if let engines = plop.settings.engines.value {
                 ForEach(engines.all) { engine in if engine.link == .ready, !engine.isHidden { row(engine) } }
+                if rivals != nil, engines.canRace {
+                    PanelRow(
+                        say("여러 AI 로 견주기"), .steps, note: racing.isEmpty ? nil : racing.compactMap { AI($0)?.name }.joined(separator: ", "),
+                        chosen: !racing.isEmpty, opens: true
+                    ) { page = .rivals }
+                }
                 PanelRow(say("AI 더 잇기"), .plus) {
                     open = false
                     go(.settings(.ai))
@@ -90,15 +119,16 @@ struct SeatMenu: View {
     }
 
     private func row(_ engine: PlopData.Engine) -> some View {
-        let isMine = seat?.engine == engine.id
+        let isMine = seat?.engine == engine.id && racing.isEmpty
         return Row(engine.name, sub: engine.restLine ?? engine.whyOff, note: isMine ? seat?.name(in: engine) : nil, opens: engine.canWork) {
-            if !isMine { seat = Engines.Seat(engine: engine.id) }
+            if !isMine { pick(Engines.Seat(engine: engine.id)) }
             page = .engine(engine.id)
         } lead: {
             EngineDot(engine.ai.dot).frame(width: PlopDesign.Mark.slot)
         } tail: {
             if isMine { Glyph(.check, 12, .semibold).foregroundStyle(Tone.strong) }
         }
+        .accessibilityAddTraits(isMine ? .isSelected : [])
         .disabled(!engine.canWork)
         .opacity(engine.canWork ? 1 : 0.45)
     }

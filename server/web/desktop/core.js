@@ -99,7 +99,8 @@ function message(s,undo=null,label='되돌리기',ms=undo?7000:3200){
 }
 /* 창 공통의 알림(보관, 지우기, 권한 …)은 작업실이 덮고 있으면 보이지 않는다. 그때는 여기 알림으로 띄운다.
    "보기"가 달린 새 소식(끝났어요, 멈춘 일 …)은 덮인 화면의 자리를 여는 것이라 뺀다. 작업실은 그 소식을 제 목록에 보인다 */
-const windowNote=wToast,newsNote=toast,covered=()=>!!q('.frame',SR)?.inert;
+const windowNote=wToast,newsNote=toast,windowUp=noteUp,covered=()=>!!q('.frame',SR)?.inert;
+noteUp=()=>covered()?!q('#toast').hidden:windowUp();
 wToast=(t,act,fn,ms)=>covered()?message(t,fn||null,act,ms):windowNote(t,act,fn,ms);
 toast=(t,act,fn,ms,lv)=>!covered()?newsNote(t,act,fn,ms,lv):/보기$/.test(act||'')?undefined:message(t,fn||null,act,ms||undefined);
 /* 한도에 닿은 것은 목록에 없는 소식이라 여기서도 띄우고, 이 화면의 설정을 연다 */

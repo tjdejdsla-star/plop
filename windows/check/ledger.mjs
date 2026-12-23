@@ -20,8 +20,8 @@ export class Ledger {
     console.log(`못 봄 [${this.title}] ${what}: ${why}`);
   }
 
-  /// 보이지만 일부러 누르지 않는 단추(이름의 정규식)와 그 까닭. 까닭 없이 남은 단추는 표가 안 된 것으로 친다.
-  leave(button, why) { this.left.push({ button: button.source, why }); }
+  /// 보이지만 일부러 누르지 않는 단추: 표에 적을 말, 까닭, 단추 이름의 정규식. 까닭 없이 남은 단추는 표가 안 된 것으로 친다.
+  leave(what, why, button) { this.left.push({ what, why, button: button.source }); }
 
   /// 화면의 눈(seen.js)이 적은 것을 더한다.
   add({ seen, used }) {

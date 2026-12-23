@@ -16,12 +16,10 @@ const UNKNOWN: f64 = 0.3;
 const SHORT: f64 = 1.2;
 /// 등급이 남을 때: 쉬운 일은 가벼운 AI 쪽으로, 어려운 일은 센 AI 쪽으로
 const EXTRA: f64 = 0.25;
-/// 차이가 이보다 작으면 비슷한 것으로 보고 적힌 순서를 따른다
+/// 차이가 이보다 작으면 비슷한 것으로 보고, 그 일을 더 잘하는 쪽, 그것도 같으면 적힌 순서
 const TIE: f64 = 0.2;
 /// 비슷할 때 맡은 몫이 이만큼 덜한 구독 AI 가 있으면 그쪽으로
 const SPREAD_GAP: f64 = 0.15;
-/// 하던 대화를 가진 AI 에게 주는 덤. 비슷할 때만 이긴다
-const STICK: f64 = 0.25;
 
 /// 고를 때 함께 볼 사정.
 #[derive(Clone, Debug, Default)]
@@ -34,8 +32,6 @@ pub struct Facts {
     pub load: HashMap<String, f64>,
     /// (AI 이름, 모델) → 실행 기록의 보정값
     pub runs: HashMap<(String, String), f64>,
-    /// 하던 대화를 가진 AI
-    pub stick: Option<String>,
     /// 다른 AI 가 잠깐 쉬는 중이라 하나만 남았나
     pub others_resting: bool,
 }
@@ -49,13 +45,14 @@ enum Part {
     Cost,
     Good,
     Learn,
-    Stick,
     Run,
 }
-const PARTS: [Part; 8] = [Part::Can, Part::Level, Part::Long, Part::Cost, Part::Good, Part::Learn, Part::Stick, Part::Run];
+const PARTS: [Part; 7] = [Part::Can, Part::Level, Part::Long, Part::Cost, Part::Good, Part::Learn, Part::Run];
+/// 비슷한 AI 끼리 가릴 조각: 잘하는 정도와 한도 사정만. 지난 결과처럼 흔들리는 덤은 뺀다.
+const FIT: [Part; 5] = [Part::Can, Part::Level, Part::Long, Part::Cost, Part::Good];
 
 /// 꼭 필요한 것 → (일의 모습, 그 능력)
-fn needed(k: &str) -> (&'static str, &'static str) {
+pub(super) fn needed(k: &str) -> (&'static str, &'static str) {
     match k {
         "web" => ("인터넷에서 찾아봐야 하는 일이라", "인터넷을 볼 수 있는"),
         "see" => ("그림을 봐야 하는 일이라", "그림을 볼 수 있는"),
@@ -68,7 +65,7 @@ struct Row<'a> {
     i: usize,
     ai: &'a Ai,
     model: String,
-    p: [f64; 8],
+    p: [f64; 7],
     miss: Vec<&'static str>,
     sum: f64,
     /// 갖춘 등급 - 필요한 등급
@@ -78,6 +75,11 @@ struct Row<'a> {
 impl Row<'_> {
     fn get(&self, p: Part) -> f64 {
         self.p[p as usize]
+    }
+
+    /// 이 일에 얼마나 맞나(천분의 일까지).
+    fn fit(&self) -> i64 {
+        (FIT.iter().map(|p| self.get(*p)).sum::<f64>() * 1000.0).round() as i64
     }
 }
 
@@ -119,10 +121,12 @@ fn learned(f: &Facts, name: &str, kind: &str) -> f64 {
 }
 
 /// 지난 결과에서 점수 보정값(-1.5~1.5). 실패와 "별로"는 크게, 말없이 끝난 일은 조금만 친다.
+/// 열두 번 넘게 맡은 AI 는 횟수가 아니라 비율로 본다. 그러지 않으면 많이 맡은 AI 일수록 나빠 보인다.
 pub fn learn_adj(done: i64, failed: i64, up: i64, down: i64) -> f64 {
     let quiet = (done - up - down).max(0) as f64;
-    let good = (0.1 * quiet).min(1.0) + up as f64;
-    let bad = failed as f64 + 2.0 * down as f64;
+    let w = (12.0 / (done + failed).max(1) as f64).min(1.0);
+    let good = (0.1 * quiet).min(1.0) + w * up as f64;
+    let bad = w * (failed as f64 + 2.0 * down as f64);
     let v = 1.5 * (good - bad) / (good + bad + 6.0);
     (v * 1000.0).round() / 1000.0
 }
@@ -133,16 +137,20 @@ pub fn lacks(ai: &Ai, model: &str, r: &Need, seat: Seat) -> bool {
     [(r.web, c.web), (r.see, c.see), (r.hear, c.hear), (seat == Seat::Work, c.tools)].contains(&(true, Some(false)))
 }
 
-/// 그 AI 가 내놓는 모델 가운데 이 일에 맞는 것. like 는 분배표가 고른 모델(비슷하면 이것), 없으면 빈 글.
+/// 그 AI 가 내놓는 모델 가운데 이 일에 맞는 것. like(표가 고른 모델, 없으면 빈 글)가 늘 앞이고, 점수는 그 모델이 이 일을 못 할 때 나머지에서 고르는 데만 쓴다.
 pub fn best_model(ai: &Ai, like: &str, r: &Need, seat: Seat) -> String {
+    let models = || ai.models.iter().flatten().filter(|m| !lacks(ai, m, r, seat));
+    if models().any(|m| m == like) {
+        return like.into();
+    }
     let fit = |m: &String| {
         let c = ai.card(m);
         let gap = (c.level - r.level) as f64;
         let long = if r.long { context_score(c.context) } else { 0.0 };
-        gap.min(0.0) + if r.heavy { 0.15 * gap.max(0.0) } else { 0.0 } + long + if m == like { 0.55 } else { 0.0 }
+        gap.min(0.0) + if r.heavy { 0.15 * gap.max(0.0) } else { 0.0 } + long
     };
     let mut best: Option<(&String, f64)> = None;
-    for m in ai.models.iter().flatten().filter(|m| !lacks(ai, m, r, seat)) {
+    for m in models() {
         let v = fit(m);
         if best.is_none_or(|b| v > b.1 + 1e-9) {
             best = Some((m, v));
@@ -160,9 +168,9 @@ pub fn outdoes(a: (&Ai, &str), b: (&Ai, &str), r: &Need, seat: Seat, rules: &Rul
 }
 
 /// AI 하나가 이 부탁에 얼마나 맞나.
-fn score(ai: &Ai, model: &str, r: &Need, seat: Seat, f: &Facts, rules: &Rules) -> ([f64; 8], Vec<&'static str>, i64) {
+fn score(ai: &Ai, model: &str, r: &Need, seat: Seat, f: &Facts, rules: &Rules) -> ([f64; 7], Vec<&'static str>, i64) {
     let c: Card = ai.card(model);
-    let (mut p, mut miss) = ([0.0; 8], vec![]);
+    let (mut p, mut miss) = ([0.0; 7], vec![]);
     for (k, want, has) in [("web", r.web, c.web), ("see", r.see, c.see), ("hear", r.hear, c.hear), ("tools", seat == Seat::Work, c.tools)] {
         match has {
             _ if !want => {}
@@ -201,10 +209,14 @@ fn score(ai: &Ai, model: &str, r: &Need, seat: Seat, f: &Facts, rules: &Rules) -
     if rules.learn {
         p[Part::Learn as usize] = learned(f, &ai.name, &r.kind);
     }
-    if f.stick.as_deref() == Some(ai.name.as_str()) {
-        p[Part::Stick as usize] = STICK;
-    }
     (p, miss, gap)
+}
+
+/// 누가 이 일을 잘하는지는 한도 때문에 낮추기 전의 모델로 견준다. 낮춘 모델로 견주면 한도를 두 번 세어, 뚜렷이 더 잘하는 일까지 다른 AI 로 몰린다.
+fn unhurried(ai: &Ai, model: &str, r: &Need, seat: Seat) -> String {
+    let lowered = seat != Seat::Talk && !r.pace.is_empty() && ai.plan(r).is_some_and(|p| p.model == model);
+    let free = || ai.plan(&Need { pace: HashMap::new(), ..r.clone() }).map(|p| p.model);
+    lowered.then(free).flatten().filter(|m| !m.is_empty()).unwrap_or_else(|| model.to_string())
 }
 
 /// 차례를 세운다. ais 는 적힌 순서대로의 (AI, 모델).
@@ -220,8 +232,11 @@ pub fn rank(ais: &[(&Ai, String)], r: &Need, seat: Seat, f: &Facts, rules: &Rule
     if rules.order {
         return Ranked { order, why: format!("정해 둔 순서대로 {to} 맡겼어요."), by: "order".into() };
     }
-    let row = |(i, (ai, model)): (usize, &(&'_ Ai, String))| -> (usize, [f64; 8], Vec<&'static str>, i64) {
-        let (mut p, miss, gap) = score(ai, model, r, seat, f, rules);
+    if seat == Seat::Talk {
+        return super::talk::rank(ais, r, rules);
+    }
+    let row = |(i, (ai, model)): (usize, &(&'_ Ai, String))| -> (usize, [f64; 7], Vec<&'static str>, i64) {
+        let (mut p, miss, gap) = score(ai, &unhurried(ai, model, r, seat), r, seat, f, rules);
         p[Part::Run as usize] = f.runs.get(&(ai.name.clone(), model.clone())).copied().unwrap_or(0.0);
         (i, p, miss, gap)
     };
@@ -229,7 +244,7 @@ pub fn rank(ais: &[(&Ai, String)], r: &Need, seat: Seat, f: &Facts, rules: &Rule
         ais.iter().enumerate().map(row).map(|(i, p, miss, gap)| Row { i, ai: ais[i].0, model: ais[i].1.clone(), sum: p.iter().sum(), p, miss, gap }).collect();
     let top = rows.iter().map(|x| x.sum).fold(f64::MIN, f64::max);
     let tied: Vec<&Row> = rows.iter().filter(|x| top - x.sum < TIE).collect();
-    let mut win = tied.iter().map(|x| x.i).min().unwrap_or(0);
+    let mut win = tied.iter().min_by_key(|x| (-x.fit(), x.i)).map(|x| x.i).unwrap_or(0);
     let mut how = Won::Score;
     if let Some(i) = alike_first(win, &tied, r, seat, rules) {
         (win, how) = (i, Won::Alike);
@@ -309,6 +324,9 @@ fn reason(win: &Row, rest: &[Row], how: Won, r: &Need, f: &Facts, rules: &Rules)
         if kind.is_some() && diff(Part::Good) > 0.0 {
             return plain("rule");
         }
+        if win.fit() > run.fit() {
+            return (format!("{} 조금 더 알맞은 {to}", or("특별히 가릴 것이 없는 일이라")), "rule");
+        }
         return match kind {
             Some(k) => (format!("{k} 어느 AI 든 비슷해서, 정해 둔 순서대로 {to}"), "order"),
             None => (format!("특별히 가릴 것이 없는 일이라 정해 둔 순서대로 {to}"), "order"),
@@ -324,7 +342,6 @@ fn reason(win: &Row, rest: &[Row], how: Won, r: &Need, f: &Facts, rules: &Rules)
         Part::Long => (format!("긴 자료를 읽어야 하는 일이라, 한 번에 많이 읽는 {to}"), "can"),
         Part::Cost => (cost_reason(win, run, r, f, rules, &to), "save"),
         Part::Learn => (format!("{} 그동안 결과가 더 좋았던 {to}", if kind.is_some() { "이런 일은" } else { "이 plop 에서" }), "learn"),
-        Part::Stick => (format!("하던 대화를 이어서 {} 답해요.", ga(label)), "stick"),
         Part::Good | Part::Run => plain("rule"),
     }
 }

@@ -103,11 +103,12 @@ async function late(t) {
     const asked = async () => (await t.get('/msgs')).msgs.find(m => /자전거.*지금 할까요/.test(m.text));
     await t.until(asked, '묻지 않아요', 20);
     if (await threadOf(t, '자전거')) throw Error('묻지도 않고 시작했어요');
-    await t.press('#rail ' + does('inbox'));
-    await t.press(t.page.locator('#tool-list button', { hasText: '자전거' }));
+    await t.press('#rail ' + does('home'));
+    await t.press(t.page.locator('#side-body ' + does('other', { k: 'msg' }), { hasText: '자전거' }));
     const fold = '#mn [data-act="ib:open"]', open = () => t.attr(fold, 'aria-expanded');
-    for (const want of [await open() === 'true' ? 'false' : 'true', 'true']) if (await open() !== want) {
-      await t.press(fold);
+    await t.same(open, 'true', '홈에서 누른 글이 펼쳐진 채로 열리지 않아요');
+    for (const [how, want] of [[fold, 'false'], [fold, 'true'], [fold, 'false'], ['#mn [data-act="ib:preview"]', 'true']]) {
+      await t.press(how);
       await t.same(open, want, '받은 글이 접히거나 펼쳐지지 않아요');
     }
     await t.write('#mn [data-in^="inbox:"]', '조금 있다가');

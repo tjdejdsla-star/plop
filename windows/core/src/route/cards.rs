@@ -42,13 +42,15 @@ pub struct Card {
 struct Data {
     engines: Value,
     models: Vec<(Regex, Value)>,
+    /// 대화 차례표: 갈래마다 먼저 답할 AI 의 종류
+    talk: Value,
 }
 
 static DATA: LazyLock<Data> = LazyLock::new(|| {
     let raw = parse(&crate::web::text("cards.json").unwrap_or_default());
     let rx = |m: &Value| RegexBuilder::new(st(&m["match"])).case_insensitive(true).build().ok();
     let models = raw["models"].as_array().into_iter().flatten().filter_map(|m| Some((rx(m)?, m.clone()))).collect();
-    Data { engines: raw["engines"].clone(), models }
+    Data { engines: raw["engines"].clone(), models, talk: raw["talk"]["order"].clone() }
 });
 
 /// "26b", "7B" 처럼 이름에 적힌 모델 크기
@@ -65,6 +67,8 @@ pub struct Rules {
     pub learn: bool,
     /// 한도를 쓰는 빠르기로 아낄지
     pub pace: bool,
+    /// 설정 talk_order: 대화에서 표보다 먼저 답할 AI
+    pub talk_order: Value,
 }
 
 impl Rules {
@@ -73,12 +77,27 @@ impl Rules {
             s @ ("quality" | "save") => s,
             _ => "balance",
         };
-        Rules { order: route["mode"] == "order", save: save.into(), learn: route["learn"] != false, pace: route["pace"] != "off" }
+        let order = route["mode"] == "order";
+        Rules { order, save: save.into(), learn: route["learn"] != false, pace: route["pace"] != "off", talk_order: Value::Null }
     }
 
     pub fn now() -> Rules {
-        Rules::of(&crate::conf::get()["route"])
+        let c = crate::conf::get();
+        Rules { talk_order: c["talk_order"].clone(), ..Rules::of(&c["route"]) }
     }
+}
+
+/// 이 갈래를 먼저 받을 차례(AI 이름이나 종류). 표에 줄이 없는 갈래는 plain 줄을 쓴다. 설정 talk_order(mine)에 적은 AI 가 표보다 앞선다.
+pub fn talk_line(kind: &str, mine: &Value) -> Vec<String> {
+    let table = &DATA.talk;
+    let own = if mine[kind].is_null() && table[kind].is_null() { "plain" } else { kind };
+    let row = if table[own].is_null() { &table["plain"] } else { &table[own] };
+    names(&mine[own]).into_iter().chain(names(row)).collect()
+}
+
+/// 이 AI 의 분배표를 쓰기 시작한 날. 그 앞의 결과는 단계 번호와 모델이 지금과 달라 배우지 않는다.
+pub fn since(ai: &Ai) -> &str {
+    ai.table().map(|t| st(&t["since"])).unwrap_or("")
 }
 
 impl Ai {
@@ -199,8 +218,9 @@ impl Ai {
         }
         let mine = names(&self.part("by_role")[seat.role()]);
         let Some(models) = &self.models else {
-            // 켜자마자처럼 목록을 아직 모를 때. 기본 모델은 무거워서 첫 답이 오래 걸린다
-            return mine.into_iter().next().unwrap_or_default();
+            // 켜자마자처럼 목록을 아직 모를 때. 기본 모델은 무거워서 첫 답이 오래 걸린다.
+            // Codex 는 표에 가족 이름만 있어 목록 없이는 부를 수 없다
+            return mine.into_iter().next().filter(|_| self.kind != "codex").unwrap_or_default();
         };
         let mut want = mine;
         if seat != Seat::Plan {
@@ -216,7 +236,7 @@ impl Ai {
             let own = &self.conf["default"];
             want.extend(names(if own.is_null() { &self.row()["default"] } else { own }));
         }
-        want.into_iter().find(|m| models.contains(m)).unwrap_or_default()
+        want.iter().find_map(|m| alloc::named(m, models)).unwrap_or_default().to_string()
     }
 
     fn needs_top(&self, r: &Need) -> bool {

@@ -78,6 +78,30 @@ public struct Bench: Readable, Identifiable {
         pull = json["pr"].one()
     }
 
+    /// 작업실의 줄을 아직 모를 때(프로젝트 카드 안의 줄). 스레드의 메뉴를 띄울 만큼만 안다.
+    public init(_ chat: Chat, in project: String?) {
+        id = chat.id
+        title = chat.title
+        self.project = project
+        phase =
+            switch chat.mark {
+            case .mine: .mine
+            case .working: .working
+            case .fresh: .fresh
+            case .rest: chat.later == nil ? .done : .later
+            }
+        line = chat.line
+        updated = chat.updated
+        isPinned = chat.isPinned
+        worker = nil
+        draft = ""
+        rev = 0
+        isQueued = false
+        need = chat.need
+        job = nil
+        pull = nil
+    }
+
     /// 고정한 것, 급한 것, 새것 차례. 셋이 다 같으면 번호로 정해서 줄이 저 혼자 뒤바뀌지 않는다.
     public static func before(_ a: Self, _ b: Self) -> Bool {
         if a.isPinned != b.isPinned { return a.isPinned }
