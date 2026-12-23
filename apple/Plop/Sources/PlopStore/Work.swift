@@ -27,6 +27,8 @@ import PlopData
     public private(set) var isPaused = false
     /// 지금 이 Mac 의 화면을 보고 있는 폰.
     public private(set) var watching: [ScreenState.Watcher] = []
+    /// 그 Mac 에 떠 있는 시스템의 허용 창. 앞에 있는 것부터.
+    public private(set) var macAsks: [MacAsk] = []
     /// 일을 나눠 맡을 수 있는 다른 컴퓨터들. 붙여 둔 것이 없으면 비어 있다.
     public private(set) var peers: [Peer] = []
     /// 그 컴퓨터들에서 하는 중이거나 나를 기다리는 것.
@@ -65,6 +67,7 @@ import PlopData
         if limit != world.limit { limit = world.limit }
         if isPaused != world.isPaused { isPaused = world.isPaused }
         if watching != world.watching { watching = world.watching }
+        if macAsks != world.macAsks { macAsks = world.macAsks }
         if peers != world.peers { peers = world.peers }
     }
 

@@ -11,6 +11,7 @@ struct FarLive: View {
     @State private var shows = !UserDefaults.standard.bool(forKey: Self.seen)
     @State private var below: CGFloat = 0
     @State private var above: CGFloat = 0
+    @Environment(Plop.self) private var plop
     @Environment(\.leave) private var leave
     @Environment(\.accessibilityReduceMotion) private var calm
 
@@ -35,6 +36,7 @@ struct FarLive: View {
         .animation(calm ? nil : Move.small, value: shows)
         .animation(calm ? nil : Move.small, value: sight.hint)
         .statusBarHidden()
+        .onChange(of: plop.work.macAsks.first?.id) { if let ask = plop.work.macAsks.first { sight.show(ask) } }
     }
 
     // MARK: 위
@@ -54,7 +56,7 @@ struct FarLive: View {
                     .accessibilityAddTraits(.updatesFrequently)
             }
             Spacer(minLength: 0)
-            Menu { more } label: { Glyph(.dots, 18, .medium).foregroundStyle(Tone.strong).frame(width: Extent.touch, height: Extent.touch).glass(.bubble).contentShape(Circle()) }
+            Menu { more } label: { Glyph(.dots, 18, .medium).foregroundStyle(Tone.strong).frame(width: Extent.touch, height: Extent.touch).glass(Circle()).contentShape(Circle()) }
                 .accessibilityLabel(say("더 보기"))
         }
         .padding(.horizontal, Extent.barSide)
@@ -62,6 +64,7 @@ struct FarLive: View {
     }
 
     @ViewBuilder private var more: some View {
+        if let ask = plop.work.macAsks.first { Button(say("허용 창 보기")) { sight.show(ask) } }
         if sight.parts.count > 1 {
             Picker(say("모니터"), selection: $sight.part) {
                 Text(say("모두")).tag(Int?.none)
@@ -99,7 +102,7 @@ struct FarLive: View {
                 GlassGroup {
                     GlassButton(say("오른쪽"), size: .small) { pad?.rightClick() }.accessibilityLabel(say("오른쪽 누르기"))
                     GlassButton(say("두 번"), size: .small) { pad?.doubleClick() }.accessibilityLabel(say("두 번 누르기"))
-                    GlassButton(.key, say("특수 글쇠"), size: .small, filled: hasKeys) { hasKeys.toggle() }
+                    GlassButton("⌘", size: .small) { hasKeys.toggle() }.accessibilityLabel(say("특수 글쇠")).accessibilityAddTraits(hasKeys ? .isSelected : [])
                     GlassButton(.keyboard, sight.isTyping ? say("글자판 내리기") : say("글자판 올리기"), size: .small, filled: sight.isTyping) { pad?.setTyping(!sight.isTyping) }
                 }
             }

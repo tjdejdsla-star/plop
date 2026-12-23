@@ -38,6 +38,8 @@ pub mod limitwatch;
 pub mod link;
 pub mod logs;
 #[cfg(target_os = "macos")]
+pub mod macask;
+#[cfg(target_os = "macos")]
 pub mod macview;
 pub mod memo;
 pub mod memory;
