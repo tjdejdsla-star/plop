@@ -10,6 +10,7 @@ API
                               빠진 장이 많은 화면부터. 고칠 차례를 정할 때 본다.
 기록: data/perf/hitch.jsonl (한 줄 = 받은 묶음 하나, 2MB 넘으면 앞 절반을 버림)
 """
+from contextlib import suppress
 import json
 import os
 import re
@@ -58,15 +59,13 @@ def clean(d):
 def add(path, rec):
     with LOCK:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        try:
+        with suppress(OSError):
             if os.path.getsize(path) > LIMIT:
                 with open(path, "rb") as f:
                     keep = f.read()[LIMIT // 2:]
                 keep = keep[keep.find(b"\n") + 1:]
                 with open(path, "wb") as f:
                     f.write(keep)
-        except OSError:
-            pass
         with open(path, "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 

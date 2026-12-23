@@ -19,6 +19,7 @@
 import oops  # c1-1210
 import json
 import re
+import config
 
 V = 1
 HEAD_MAX = 120        # 요약 한 덩이 글자 수
@@ -46,7 +47,6 @@ _ABS = re.compile(r"(?:~|/Users|/home|/tmp|/mnt|/opt|/var)/\S+|_AI작업실/\S+|
 def level():
     """지금 설정의 보고 수준."""
     try:
-        import config
         v = str(config.get().get("report_level") or DEFAULT_LEVEL)
     except Exception:
         v = DEFAULT_LEVEL
@@ -64,12 +64,16 @@ def techy(s, lv):
         return False
     if _CODE.search(s) or _URL.search(s) or _ABS.search(s):
         return True
-    if lv == "mid":
-        return False
-    if _PATH.search(s) or _JARGON.search(s):
-        return True
-    t = _URL.sub(" ", s)
-    return any(w.lower().strip("'-") not in EASY_KEEP for w in _WORD.findall(t) if len(w) >= 2)
+    return lv != "mid" and bool(hard_words(s))
+
+
+def hard_words(s):
+    """처음 쓰는 사람에게 낯선 말들: 파일·코드 이름, 프로그래밍 낱말, 영어 낱말. iPhone 처럼 누구나 아는 이름은 뺀다."""
+    t = _URL.sub(" ", _CODE.sub(" ", str(s or "")))
+    t = _WORD.sub(lambda m: " " if m.group(0).lower().strip("'-") in EASY_KEEP else m.group(0), t)
+    out = [m.group(0) for m in _PATH.finditer(t)] + [m.group(0).strip() for m in _JARGON.finditer(t)]
+    out += [w for w in _WORD.findall(_PATH.sub(" ", t)) if len(w) >= 2]
+    return list(dict.fromkeys(w for w in out if w))
 
 
 def plain(s, lv):
@@ -126,11 +130,9 @@ def fix_brand(s):
     s = str(s or "")
     for rx, to in _BRAND:
         s = rx.sub(to, s)
-    try:   # voice-1203: 한글 '플롭'도 plop 으로(파일 이름·꼬리표는 그대로)
+    with oops.quiet():   # voice-1203: 한글 '플롭'도 plop 으로(파일 이름·꼬리표는 그대로)
         import voice
         s = voice.brand(s)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return s
 
 
@@ -276,7 +278,7 @@ def check(r, lv="pro"):
 REWRITE = """아래는 다른 AI 가 일을 마치고 쓴 보고다. 사람에게 보이기 전에 다듬는다. 설명 없이 JSON 하나만 답한다.
 
 지킬 것
-- 모두 쉬운 한국어로 쓴다. 영어 문장은 한국어로 옮긴다. 코드, 명령, 파일 이름, 고유한 이름(Claude, Gemini, Mac 등)은 그대로 둔다.
+- 모두 쉬운 한국어로 쓴다. 영어 문장은 한국어로 옮긴다. %(names)s은 그대로 둔다.
 - 이 앱의 이름은 'plop'(소문자 영문)이다. '플롭'·Flop 으로 쓰지 않는다.
 - 문장은 부드러운 해요체(…했어요, …예요)로 끝낸다. '~했다'·'~함'·합니다체로 끝내지 않는다.
 - 확인 창에 관한 말은 '허락' 대신 '권한'·'허용'으로 쓴다(예: '허락 설정' → '권한 설정').
@@ -284,6 +286,7 @@ REWRITE = """아래는 다른 AI 가 일을 마치고 쓴 보고다. 사람에�
 - changes: 무엇이 어떻게 달라졌는지. 한 가지에 {"before": 전, "after": 후}, 각 %(side)d자 안, 최대 %(lines)d개. 알아보기만 했거나 바뀐 게 없으면 [].
 - evidence: 그렇게 말할 수 있는 근거(돌려 본 시험, 읽은 자료, 확인한 화면) 최대 %(lines)d줄, 각 80자 안. 보고에 없으면 지어내지 말고 [].
 - missed: 하지 못한 것 한 줄(없으면 "").
+- 보고의 칸이 비어 있어도 뒤에 붙은 AI 의 말에 달라진 것·확인한 것·못 한 것이 적혀 있으면 찾아서 그 칸을 채운다. 개수·금액·날짜는 남긴다.
 %(said_rule)s
 %(level_rule)s
 - 보고에 없는 사실을 보태지 않는다.
@@ -300,14 +303,20 @@ def rewrite_prompt(r, title, issues, tail, lv="pro"):
     need_said = any(k == "lang" and w == "said" for k, w in issues)
     body = {"head": r["head"], "changes": r["changes"], "evidence": r["evidence"], "missed": r["missed"]}
     text = json.dumps(body, ensure_ascii=False, indent=1)
-    if need_said:
-        text += "\n\n[AI 가 마지막에 한 말]\n" + r["said"][:4000]
-    elif not r["changes"] and tail:
-        text += "\n\n[결과 글의 끝부분]\n" + tail[-3000:]
+    extra = r["said"][:4000] if need_said else tail[-3000:] if not r["changes"] and tail else ""
+    if extra:
+        text += "\n\n[%s]\n%s" % ("AI 가 마지막에 한 말" if need_said else "결과 글의 끝부분", extra)
+    hard = ""
+    if lv == "easy":
+        said = " ".join([r["head"], r["missed"], extra] + r["evidence"] + [c["before"] + " " + c["after"] for c in r["changes"]])
+        found = hard_words(said)
+        if 0 < len(found) <= 12:   # 더 많으면 통째로 영어인 글이다
+            hard = " 아래 보고에서 그대로 옮기지 말고 뜻으로 풀거나 뺄 말: %s." % ", ".join(found)
     return REWRITE % {"head": HEAD_MAX, "side": SIDE_MAX, "lines": LINES, "title": title or "",
+                      "names": "고유한 이름(Claude, Gemini, Mac 등)" if lv == "easy" else "코드, 명령, 파일 이름, 고유한 이름(Claude, Gemini, Mac 등)",
                       "said_rule": "- said: [AI 가 마지막에 한 말] 을 한국어로 옮겨 다듬은 글(%d자 안, 줄바꿈 유지). 문단 짜임은 그대로 둔다." % SAID_MAX if need_said else "",
                       "said_key": ', "said": ""' if need_said else "", "body": text,
-                      "level_rule": RULES.get(lv, RULES["pro"]) + " (said 는 이 규칙과 상관없이 한국어로만 옮긴다)"}
+                      "level_rule": RULES.get(lv, RULES["pro"]) + hard + " (said 는 이 규칙과 상관없이 한국어로만 옮긴다)"}
 
 
 def _json(s):
@@ -415,12 +424,10 @@ def gate(text, title="", summary=None, rewrite=None, lv=None):
         except Exception:
             out["next"] = []
         out["next_by"] = "ai"
-    try:   # readable-1203: 더 알아둘 것(more)·보여 줄 것(show_files, 화면에는 안 나감), 사람에게 보이는 칸의 마크다운 기호 걷기
+    with oops.quiet():   # readable-1203: 더 알아둘 것(more)·보여 줄 것(show_files, 화면에는 안 나감), 사람에게 보이는 칸의 마크다운 기호 걷기
         import readable
         out.update(readable.extra(text, lv))
         readable.tidy_report(out, lv)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     if keep:   # 사람만 할 수 있는 것은 목록으로 쌓지 않고 그 결과의 '더 알아둘 것'에 보인다
         out["more"] = ["직접 하실 것: %s" % " · ".join(x for x in (m["title"], m["note"]) if x) for m in keep] + out.get("more", [])
     return out
@@ -467,7 +474,6 @@ def install(store, routes, bad):
         v = d.get("report_level", d.get("level"))
         if v not in LEVEL_IDS:
             raise bad(400, "report_level 은 %s 가운데 하나예요." % ", ".join(LEVEL_IDS))
-        import config
         config.save({"report_level": v})
         store.changed()
         return dict(r_get(h, qs), ok=True)

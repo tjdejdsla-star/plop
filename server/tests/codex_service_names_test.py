@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 with tempfile.TemporaryDirectory() as tmp:
-    os.environ.update(HUB_DATA=tmp, HUB_CONFIG=tmp + '/config.json')
+    os.environ.update(PLOP_DATA=tmp, PLOP_CONFIG=tmp + '/config.json')
     import connectors
     for sep in ('.', '_', '__'):
         for service, act, kind, level in [

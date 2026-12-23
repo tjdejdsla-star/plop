@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import oops  # c1-1210
 import time
+import permmode
 
 KEY = "presets"
 MAX = 20
@@ -33,12 +34,9 @@ def get(store, name):
 
 def _perm_of_job(jid):
     """그 일에 정해 둔 단계(그 일·부탁·줄에 따로 고른 것만, 기본 단계는 묶음에 넣지 않음)."""
-    try:
-        import permmode
+    with oops.quiet():
         lv, why = permmode.of_job(int(jid))
         return lv if why in ("job", "entry", "thread") else None
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return None
 
 
@@ -63,7 +61,6 @@ def save(store, d):
     if not rec.get("engine") or not engines.get(rec["engine"]):
         raise ValueError("쓸 AI 를 알 수 없어요.")
     if rec.get("perm"):
-        import permmode
         rec["perm"] = permmode.norm(rec["perm"])
         if not rec["perm"]:
             rec.pop("perm")
@@ -105,10 +102,8 @@ def after(worker, out, pre, engine=None):
     if isinstance(q.get("job"), int):
         ids.append(q["job"])
     for jid in ids:
-        try:
+        with oops.quiet():
             worker.configure_job(jid, engine=pre.get("engine"), model=pre.get("model"), effort=pre.get("effort"), rerun=False)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     out["preset"] = pre["name"]
 
 

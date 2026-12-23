@@ -1,7 +1,7 @@
 // plop 을 Node(18+)·Deno·브라우저 밖 자바스크립트에서 부르는 작은 꾸러미 (b3c-1211, 대조 152·153). 의존성 없음.
 //
 //   import { Plop } from "./plop.mjs";
-//   const p = new Plop();                       // 주소: PLOP_URL > HUB_URL > http://127.0.0.1:8787 · 키: PLOP_KEY > HUB_KEY
+//   const p = new Plop();                       // 주소: PLOP_URL > http://127.0.0.1:8787 · 키: PLOP_KEY
 //   const jid = await p.submit("안내문 초안 써 줘");
 //   const job = await p.wait(jid, { timeout: 900 });
 //   console.log((await p.result(jid)).text);
@@ -20,8 +20,8 @@ export class PlopError extends Error {
 
 export class Plop {
   constructor({ url, key, timeout = 30 } = {}) {
-    this.url = (url || env.PLOP_URL || env.HUB_URL || "http://127.0.0.1:8787").replace(/\/+$/, "");
-    this.key = key || env.PLOP_KEY || env.HUB_KEY || "";
+    this.url = (url || env.PLOP_URL || "http://127.0.0.1:8787").replace(/\/+$/, "");
+    this.key = key || env.PLOP_KEY || "";
     this.timeout = timeout;
     this.last = null;
   }
@@ -29,7 +29,7 @@ export class Plop {
   async call(method, path, body, timeout) {
     const headers = { Accept: "application/json" };
     if (method !== "GET") headers["Content-Type"] = "application/json";
-    if (this.key) headers["X-Hub-Key"] = this.key;
+    if (this.key) headers["X-Plop-Key"] = this.key;
     let r;
     try {
       r = await fetch(this.url + path, {

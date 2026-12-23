@@ -2,26 +2,18 @@
 # -*- coding: utf-8 -*-
 """lines2-1211: 줄 고정·보관·메모·여러 줄 한꺼번에. 임시 폴더만:  python3 tests/lines2_1211_test.py"""
 from __future__ import annotations
+import _tools
+check = _tools.Check(stop=False)
 import json, os, sys, tempfile, time, types
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-ok_n = bad_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n, bad_n
-    if cond:
-        ok_n += 1
-    else:
-        bad_n += 1
-        print("실패:", name, str(info)[:500])
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="lines2-"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_WORK_DIR=T + "/Work", HUB_PROBE="0", HUB_SELF_RESTART="0")
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_WORK_DIR=T + "/Work", PLOP_PROBE="0", PLOP_SELF_RESTART="0")
 os.makedirs(T + "/data/secrets")
 os.makedirs(T + "/Work")
 json.dump({"ram_gate": False}, open(T + "/data/config.json", "w"))
@@ -29,7 +21,7 @@ import config  # noqa: E402
 config.reload()
 import store, dispatch, trash, flow, lineopt  # noqa: E402
 
-st = store.Store(T + "/data/hub.db")
+st = store.Store(T + "/data/plop.db")
 dispatch.ensure(st)
 trash.ensure(st)
 flow.ensure(st)
@@ -141,6 +133,6 @@ pn = pn.get("name") if isinstance(pn, dict) else "고정할것"
 dispatch.add_project(st, "다른것", "about")
 call("/projects/pin", "POST", {"name": pn})
 check("205 프로젝트 고정", call("/projects/cards")["projects"][0]["name"] == pn and call("/projects/cards")["projects"][0].get("pinned"))
-print("통과 %d, 실패 %d" % (ok_n, bad_n))
+print("통과 %d, 실패 %d" % (check.n, len(check.bad)))
 sys.stdout.flush()
-sys.exit(1 if bad_n else 0)
+sys.exit(1 if len(check.bad) else 0)

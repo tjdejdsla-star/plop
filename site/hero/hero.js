@@ -50,6 +50,9 @@ const CSS=`
 .plh-head{position:absolute;left:0;right:0;z-index:5;text-align:center;padding:0 20px;will-change:transform,opacity}
 .plh-head>*{transform-origin:50% 100%;will-change:transform,opacity}
 .plh.pre .plh-head>*{opacity:0}
+.plh[data-got] .plh-hero{opacity:0!important}
+.plh[data-got] .plh-gl,.plh[data-got] .plh-fb{transition:opacity .5s ease}
+.plh[data-got=open]:not(.moved) .plh-gl,.plh[data-got=open]:not(.moved) .plh-fb{opacity:0!important}
 .plh-hero{position:absolute;inset:0;z-index:3;pointer-events:none;will-change:opacity}
 .plh-idea{position:absolute;left:0;right:0;top:0;text-align:center;padding:0 22px;font-size:clamp(15px,1.5vw,20px);line-height:1.35;color:var(--pi);letter-spacing:-.012em;text-wrap:balance}
 .plh-idea b{display:inline-block;font-weight:inherit;transform:translateY(-50%)}
@@ -348,11 +351,11 @@ function gulp(v,ux,uy){const s=scale();main.vr+=v*s;main.vx+=ux*v*.6*s;main.vy+=
 
 /* thinking: the drop opens into a ring of seven and gathers again (the app's ponder) */
 const SS=[.33,.25,.3,.21,.31,.23,.27];
-function ponder(hold,cb){
+function ponder(hold,cb,quiet){
   const pool=["front","lean","top","wheel","gyro"].filter(v=>v!==rgLast);
   const p={t:0,e:0,min:.9,rg:pool[Math.floor(Math.random()*pool.length)],a0:Math.random()*6.283,sats:[],stop:false,done:false,decided:false,cb};rgLast=p.rg;
   for(let i=0;i<7;i++){const b=new Ball(main.x,main.y,0);b.w=.05;b.tw=.045;b.tr=0;b.ff=1;p.sats.push(add(b))}
-  pnd=p;main.vw+=.08;main.vr+=14*scale();at(hold,()=>{p.decided=true});at(260,()=>sfx("think",nIdea));
+  pnd=p;main.vw+=.08;main.vr+=14*scale();at(hold,()=>{p.decided=true});if(!quiet)at(260,()=>sfx("think",nIdea));
 }
 function stepPonder(dt,R,fx,fy){const p=pnd;if(!p)return;p.t+=dt;
   if(!p.stop&&p.t>=p.min&&p.decided)p.stop=true;
@@ -386,7 +389,24 @@ function typeIdea(t){
   for(let k=1;k<=n;k++)at(k*step,()=>cmpP.forEach(p=>{p.textContent=t.slice(0,k)}));
   return n*step;
 }
+const resting=()=>"got" in root.dataset&&(q1<=0||pnd); // the first screen is about the file now: no new line falls in until the page is scrolled
+/* the file is on its way: whatever was out comes home, and the drop thinks until the page says it is there (data-got, see index.html) */
+let got;
+function fetching(){
+  epoch++;timers=[];tasks=[];setPhase(0);
+  const out=balls.filter(b=>b!==main&&!(pnd&&pnd.sats.includes(b))),think=()=>got==="wait"&&ponder(1e6,null,true);
+  for(const b of out){b.path=b.anchor=null;b.tx=main.x;b.ty=main.y;b.tr=b.tz=0}
+  at(700,()=>out.forEach(drop));at(600,cycle);
+  if(!pnd)think();else if(pnd.stop)pnd.cb=think;else{pnd.decided=false;pnd.cb=null}
+}
+function follow(){
+  root.classList.toggle("moved",q1>0);
+  if(got===root.dataset.got)return;
+  got=root.dataset.got;
+  if(got==="wait")fetching();else if(pnd)pnd.decided=true;
+}
 function cycle(){
+  if(resting()){at(600,cycle);return}
   const idea=TX.ideas[nIdea++%TX.ideas.length];
   setPhase(1);
   const typed=typeIdea(idea.t);
@@ -634,7 +654,7 @@ function advance(real){
   if((fr++&63)===0){const r=root.getBoundingClientRect();rootTop=r.top+window.scrollY}
   if(real>.024)slow++;else if(slow>0)slow-=.25; // a display that cannot keep up gets a lighter canvas, never a stutter
   if(slow>24&&dprCap>1){dprCap=dprCap>1.5?1.5:1;slow=0;resizeGL()}
-  readScroll();if(started&&introA<1)introA=Math.min(1,introA+real/.9);
+  readScroll();follow();if(started&&introA<1)introA=Math.min(1,introA+real/.9);
   const sub=Math.max(1,Math.ceil(real/.006)),dt=real/sub;
   for(let k=0;k<sub;k++){
     clock+=dt;
@@ -681,13 +701,14 @@ function begin(){
         e.querySelector("b").textContent=title;
         e.querySelector("small span").textContent=TX.ai[ai];
         e.querySelector("small i").style.background=AIC[ai];
-        add(new Ball(q.x,q.y,q.r));
+        if(!resting())add(new Ball(q.x,q.y,q.r));
       });
       fb.style.cssText=`left:${seat.x-seat.r}px;top:${seat.y-seat.r}px;width:${seat.r*2}px;height:${seat.r*2}px`;
       draw();
     }
     renderStill();
     addEventListener("resize",renderStill);
+    new MutationObserver(renderStill).observe(root,{attributes:true,attributeFilter:["data-got"]});
     new MutationObserver(renderStill).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
     document.fonts.ready.then(renderStill);
     return;

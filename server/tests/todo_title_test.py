@@ -2,24 +2,15 @@
 # -*- coding: utf-8 -*-
 """12-03 할 일 제목에 부탁 말("할일 등록")이 새어 들어가던 것 시험. python3 tests/todo_title_test.py (서버 없이 1초)"""
 import os, sys
+import _tools
+check = _tools.Check(stop=False)
 from datetime import datetime
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.dont_write_bytecode = True
 import tempfile
-os.environ.setdefault("HUB_DATA", tempfile.mkdtemp(prefix="tt-"))
+os.environ.setdefault("PLOP_DATA", tempfile.mkdtemp(prefix="tt-"))
 import rules  # noqa: E402
-
-ok = bad = 0
-
-
-def check(name, cond):
-    global ok, bad
-    print(("  통과  " if cond else "  실패  ") + name)
-    if cond:
-        ok += 1
-    else:
-        bad += 1
 
 
 NOW = datetime(2026, 12, 3, 8, 56)
@@ -56,11 +47,11 @@ for s, want in [("유지안 장기결석회의 할일 등록", "유지안 장기
                 ("볕에서 방과 조명 고르기", "볕에서 방과 조명 고르기"), ("할 일", "할 일")]:
     check("%r → %r" % (s, want), rules.clean_title(s) == want)
 import store  # noqa: E402
-st = store.Store(os.environ["HUB_DATA"] + "/t.db")
+st = store.Store(os.environ["PLOP_DATA"] + "/t.db")
 m = st.mine(st.add_mine(rules.mine_title("할일\n작업실방 예산 털기\n(프로젝트: SHOP)"), quiet=True))
 check("프로젝트 표시는 제목에서 빠지고 어디서 왔는지로", m["title"] == "작업실방 예산 털기" and m["frm"] == "SHOP")
 m = st.mine(st.add_mine("유지안 장기결석회의 할일 등록", frm="회의 준비", quiet=True))
 check("AI 가 준 제목도 넣을 때 다듬고, 원래 어디서 왔는지는 그대로", m["title"] == "유지안 장기결석회의" and m["frm"] == "회의 준비")
 
-print("\n%d 통과, %d 실패" % (ok, bad))
-sys.exit(1 if bad else 0)
+print("\n%d 통과, %d 실패" % (check.n, len(check.bad)))
+sys.exit(1 if len(check.bad) else 0)

@@ -9,6 +9,7 @@
 대화 내용은 data/run/sessions/ 에 남겨 이어 하기(resume)에 쓴다.
 """
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
 import json, os, re, socket, threading, time, urllib.request, urllib.error, uuid
 
@@ -27,10 +28,8 @@ class OpenAIRun(Run):
         self.stop.set()
         r = self.resp
         if r is not None:
-            try:
+            with oops.quiet():
                 r.close()
-            except Exception as _oops_e:
-                oops.note(_oops_e)
 
     # ---- 대화 저장
     def _sess_path(self, sid):
@@ -38,19 +37,15 @@ class OpenAIRun(Run):
         os.makedirs(d, exist_ok=True)
         return os.path.join(d, re.sub(r"[^A-Za-z0-9_-]", "", sid) + ".json")
 
+    @oops.give(None, OSError, ValueError)
     def _load(self, sid):
-        try:
-            with open(self._sess_path(sid), encoding="utf-8") as f:
-                return json.load(f)
-        except (OSError, ValueError):
-            return None
+        with open(self._sess_path(sid), encoding="utf-8") as f:
+            return json.load(f)
 
     def _save(self, sid, messages):
-        try:
+        with suppress(OSError):
             with open(self._sess_path(sid), "w", encoding="utf-8") as f:
                 json.dump(messages[-200:], f, ensure_ascii=False)
-        except OSError:
-            pass
 
     # ---- 한 번 부르기 (글자가 오는 대로 조각을 낸다)
     def _post(self, body, deadline=None):
@@ -124,10 +119,8 @@ class OpenAIRun(Run):
                     f = tc.get("function") or {}
                     c["name"] = f.get("name") or c["name"]
                     c["args"] += f.get("arguments") or ""
-        try:
+        with oops.quiet():
             self.resp.close()
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         yield ("done", (text, [calls[i] for i in sorted(calls)]))
 
     def events(self):
@@ -145,7 +138,7 @@ class OpenAIRun(Run):
         yield {"t": "session", "id": sid}
         level = req.tools if req.tools in ("read", "full") else None
         tools = toolbox.specs(level) if level and not e.conf.get("no_tools") else None
-        box = toolbox.Toolbox(req.cwd or ".", level, req.hub_url, req.job_id) if tools else None
+        box = toolbox.Toolbox(req.cwd or ".", level, req.plop_url, req.job_id) if tools else None
         deadline = started + req.timeout
         final, fail, sub = "", None, ""
         max_turns = int(e.conf.get("max_turns", 40))
@@ -284,7 +277,7 @@ class OpenAICompat(Engine):
         except Exception:
             lm = False
         if not lm and name:
-            try:   # Ollama
+            with oops.quiet():   # Ollama
                 d = self._get_json(root + "/api/show", {"model": name})
                 caps = d.get("capabilities")
                 if isinstance(caps, list):
@@ -294,8 +287,6 @@ class OpenAICompat(Engine):
                         out["context"] = max(1, int(v // 1000))
                 if out:
                     out["model"] = name
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         # 모델의 사실은 잘 바뀌지 않는다: 알아냈으면 6시간, 못 알아냈으면 10분 동안 다시 묻지 않는다
         self._card[name] = (out, time.time() + (21600 if out else 600))
         return out

@@ -5,23 +5,14 @@
   2. 확인 부탁 카드의 볼 것은 자리 번호가 바뀌어도(같은 일을 다시 돌림) 담아 둔 파일로, 옛 부탁은 지금 파일 종류로.
 임시 DB·임시 폴더로만 돈다(서버를 켜지 않고 AI 도 부르지 않음). python3 tests/show_doc_486_test.py"""
 import json, os, re, sys, tempfile, types
+from _tools import check
 
-HUB = os.environ.get("HUB_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, HUB)
+PLOP = os.environ.get("PLOP_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PLOP)
 import store as S
 import dispatch as D
 import readable as R
 import flow as F
-
-ok = 0
-
-
-def check(name, cond, got=None):
-    global ok
-    print(("  통과  " if cond else "  실패  ") + name + ("" if cond or got is None else "  ← %r" % (got,)), flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok += 1
 
 
 MD = """# 효과음 소스 비교 안내
@@ -51,7 +42,7 @@ MD = """# 효과음 소스 비교 안내
 - 둘째 줄
 """
 
-tmp = tempfile.mkdtemp(prefix="hub486-")
+tmp = tempfile.mkdtemp(prefix="plop486-")
 work = os.path.join(tmp, "work")
 dr = os.path.join(work, "_AI작업실", "drafts")
 os.makedirs(dr)
@@ -114,7 +105,7 @@ class FakeReq:
         pass
 
 
-st = S.Store(os.path.join(tmp, "hub.db"))
+st = S.Store(os.path.join(tmp, "plop.db"))
 D.ensure(st)
 F.ensure(st)
 srv = types.ModuleType("fake_server")
@@ -201,4 +192,4 @@ check("없는 번호는 담긴 그대로(깨지지 않음)", F.check_need(gone)[
 odd = dict(row, detail=json.dumps({"text": "봐 주세요.", "show": [{"kind": "video", "url": "/done/%d/shot/0a" % v}], "where": {"how": "보기"}}, ensure_ascii=False))
 check("다른 길은 손대지 않음", F.check_need(odd)["show"] == [{"kind": "video", "url": "/done/%d/shot/0a" % v}])
 
-print("show-doc-486: %d개 모두 통과" % ok)
+print("show-doc-486: %d개 모두 통과" % check.n)

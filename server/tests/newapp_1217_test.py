@@ -2,6 +2,8 @@
 """새 앱 만들기 도구(newapp): 아이폰·맥·웹 틀과 아이콘. 빌드·시뮬레이터는 돌리지 않는다(BUILD=1 이면 맥 앱만 빌드해 화면까지 찍음).
   python3 tests/newapp_1217_test.py"""
 import functools
+import _tools
+check = _tools.Check(stop=False)
 import http.server
 import json
 import os
@@ -17,18 +19,11 @@ env = dict(os.environ, NEWAPP_DRY="1", NEWAPP_CONFIG=tmp + "/c.env")
 open(tmp + "/c.env", "w").write("APPS_DIR=%s\nBUNDLE_PREFIX=app.test\nTEAM=ABCDE12345\nWEB_DIR=\nWEB_URL=\n" % tmp)   # 이 Mac 에 정해 둔 진짜 자리를 덮는다
 SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><rect width="1024" height="1024" fill="#26f"/></svg>'
 open(tmp + "/i.svg", "w").write(SVG)
-bad = []
 
 
 def run(*a):
     r = subprocess.run(["bash", SH, *a], env=env, capture_output=True, text=True)
     return r.returncode, r.stdout + r.stderr
-
-
-def check(name, ok):
-    print("  %s  %s" % ("통과" if ok else "실패", name))
-    if not ok:
-        bad.append(name)
 
 
 for slug, flags in (("phone", []), ("desk", ["--mac"]), ("bar", ["--menubar"]), ("page", ["--web"])):
@@ -76,5 +71,5 @@ if os.environ.get("BUILD"):
     env["NEWAPP_CONFIG"] = ""
     rc, out = run("shot", tmp + "/bar")
     check("맥 앱 화면 찍기", rc == 0 and os.path.exists(tmp + "/bar/build/shots/모아보기.png"))
-print("모두 통과" if not bad else "실패: " + ", ".join(bad))
-sys.exit(1 if bad else 0)
+print("모두 통과" if not check.bad else "실패: " + ", ".join(check.bad))
+sys.exit(1 if check.bad else 0)

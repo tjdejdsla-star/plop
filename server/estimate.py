@@ -24,6 +24,7 @@ import bisect, json, threading, time
 
 import config
 import engines
+import permissions
 
 MIN_N = 3              # 이만큼은 있어야 그 묶음의 기록을 믿는다
 KEEP_DAYS = 60         # 이보다 오래된 기록은 보지 않는다
@@ -67,7 +68,7 @@ def ensure(store):
 
 def note_limit(store, kind, rec):
     """한도 안내 한 번을 적는다 (usage._record 가 부른다). 값이 그대로면 5분에 한 번만."""
-    try:
+    with oops.quiet():
         pct, reset = rec.get("pct"), rec.get("reset")
         if kind not in ("five", "week") or not isinstance(pct, (int, float)):
             return
@@ -80,8 +81,6 @@ def note_limit(store, kind, rec):
             store.x("DELETE FROM limit_log WHERE at<?", (now - KEEP_DAYS * 86400,))
         with _lock:
             _cache["calib"] = {}
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 # ---------------------------------------------------------------- 기록 읽기
@@ -129,11 +128,9 @@ def _band(vals):
     return (_q(v, 0.25), _q(v, 0.5), _q(v, 0.8))
 
 
+@oops.give(None)
 def _eng(name):
-    try:
-        return engines.get(name) if name else None
-    except Exception:
-        return None
+    return engines.get(name) if name else None
 
 
 def _same_kind(a, b):
@@ -342,54 +339,48 @@ def for_job(store, j):
     return out
 
 
+@oops.give(None)
 def attach(worker, jid):
     """줄에 선 일에 어림을 적어 둔다 (딸린 미션에는 적지 않는다). 실패해도 일은 그대로 간다."""
-    try:
-        store = worker.store
-        if not settings()["on"]:
-            return None
-        j = store.job(jid)
-        if not j or j.get("parent") or j["status"] not in ("planning", "queued"):
-            return None
-        est = for_job(store, j)
-        store.update_job(jid, quiet=True, est=json.dumps(est, ensure_ascii=False))
-        return est
-    except Exception:
+    store = worker.store
+    if not settings()["on"]:
         return None
+    j = store.job(jid)
+    if not j or j.get("parent") or j["status"] not in ("planning", "queued"):
+        return None
+    est = for_job(store, j)
+    store.update_job(jid, quiet=True, est=json.dumps(est, ensure_ascii=False))
+    return est
 
 
+@oops.give(None)
 def refresh(worker, jid):
     """cardinfo-1210: 일을 실제로 맡을 AI 가 정해진 뒤(시작할 때, 이어서 시킬 때) 어림을 그 AI 기준으로 다시 적는다.
     줄에 설 때 미리 적은 어림은 그때 짐작한 AI 기준이라, 한도로 다른 AI 가 맡거나 이어서 시키면 맞지 않았다. 물은 기록(asked)은 지킨다."""
-    try:
-        if not settings()["on"]:
-            return None
-        store = worker.store
-        j = store.job(jid)
-        if not j or j.get("parent"):
-            return None
-        est = for_job(store, j)
-        try:
-            old = json.loads(j["est"]) if j.get("est") else {}
-        except (ValueError, TypeError):
-            old = {}
-        if isinstance(old, dict) and old.get("asked"):
-            est["asked"] = old["asked"]
-        if j.get("followup"):
-            est["basis"] = "이어서 시킨 차례예요. " + est.get("basis", "")
-        store.update_job(jid, quiet=True, est=json.dumps(est, ensure_ascii=False))
-        return est
-    except Exception:
+    if not settings()["on"]:
         return None
+    store = worker.store
+    j = store.job(jid)
+    if not j or j.get("parent"):
+        return None
+    est = for_job(store, j)
+    try:
+        old = json.loads(j["est"]) if j.get("est") else {}
+    except (ValueError, TypeError):
+        old = {}
+    if isinstance(old, dict) and old.get("asked"):
+        est["asked"] = old["asked"]
+    if j.get("followup"):
+        est["basis"] = "이어서 시킨 차례예요. " + est.get("basis", "")
+    store.update_job(jid, quiet=True, est=json.dumps(est, ensure_ascii=False))
+    return est
 
 
 def attach_entry(worker, eid):
     """글 하나에서 나온 일들에 어림을 적는다 (나누기가 끝난 뒤, 줄에 서기 전에)."""
-    try:
+    with oops.quiet():
         for r in worker.store.q("SELECT id FROM jobs WHERE entry_id=? AND parent IS NULL AND status='planning'", (eid,)):
             attach(worker, r["id"])
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 def public(j):
@@ -404,51 +395,46 @@ def public(j):
 
 
 # ---------------------------------------------------------------- 시작 전에 묻기
+@oops.give(False)
 def hold(worker, j):
     """이 일을 시작 전에 물어야 하면 카드를 올리고 True(그동안 줄에 세워 둔다). 설정 estimate.ask 가 never 면 늘 False.
 
     over: 남은 5시간 한도를 넘길 것 같을 때만.  big: 큰 일(미션으로 나눈 일, 크다고 본 일)은 늘.
     답이 "허용"이거나 기다리는 시간 안에 답이 없으면 시작하고, "거절"이면 그 일을 그만둔다. 한 일에 한 번만 묻는다.
     미션과 검토는 속한 큰 일의 어림을 따른다."""
-    try:
-        ask = settings()["ask"]
-        try:
-            import permissions
-            if permissions.allow_every():   # 모두 맡기기: 시작 전에도 묻지 않는다 (2026-11-30)
-                return False
-        except Exception as _oops_e:
-            oops.note(_oops_e)
-        if ask == "never" or j.get("followup"):
+    ask = settings()["ask"]
+    with oops.quiet():
+        if permissions.allow_every():   # 모두 맡기기: 시작 전에도 묻지 않는다 (2026-11-30)
             return False
-        store = worker.store
-        top = store.job(j["parent"]) if j.get("parent") else j
-        if not top or not top.get("est") or top.get("followup"):
-            return False
-        est = json.loads(top["est"])
-        asked = est.get("asked")
-        if asked:   # 이미 물었다: 답을 본다
-            a = store.ask(asked)
-            if a and a["status"] == "pending":
-                return True
-            if a and a["status"] == "denied":
-                if top["status"] not in ("canceled", "done"):
-                    store.note(top["id"], "어림을 보고 시작하지 않기로 했어요.", quiet=True)
-                    worker.cancel(top["id"])
-                return True
-            return False
-        if not (est.get("over") if ask == "over" else est.get("big")):
-            return False
-        what = "걸릴 시간 %s" % est["time"]["text"] + (", %s쯤 쓸 것 같아요." % est["limit"]["text"] if est.get("limit") else "쯤으로 보여요.")
-        more = {"say": est.get("warn") or est.get("basis") or "", "if_yes": "지금 시작해요.",
-                "if_no": "이 일을 그만둬요. 나중에 다시 맡길 수 있어요.", "does": [what]}
-        wait = max(60, int(float(config.get().get("ask_wait_min") or 60) * 60))
-        aid = store.add_ask("estimate", "시작해도 될까요?", what, top["title"], job_id=top["id"], blocking=True, timeout=wait,
-                            why="어림이 %s 시작 전에 여쭤봐요." % ("남은 한도보다 커서" if est.get("over") else "큰 일이라"), more=more)
-        est["asked"] = aid
-        store.update_job(top["id"], quiet=True, est=json.dumps(est, ensure_ascii=False))
-        return True
-    except Exception:
+    if ask == "never" or j.get("followup"):
         return False
+    store = worker.store
+    top = store.job(j["parent"]) if j.get("parent") else j
+    if not top or not top.get("est") or top.get("followup"):
+        return False
+    est = json.loads(top["est"])
+    asked = est.get("asked")
+    if asked:   # 이미 물었다: 답을 본다
+        a = store.ask(asked)
+        if a and a["status"] == "pending":
+            return True
+        if a and a["status"] == "denied":
+            if top["status"] not in ("canceled", "done"):
+                store.note(top["id"], "어림을 보고 시작하지 않기로 했어요.", quiet=True)
+                worker.cancel(top["id"])
+            return True
+        return False
+    if not (est.get("over") if ask == "over" else est.get("big")):
+        return False
+    what = "걸릴 시간 %s" % est["time"]["text"] + (", %s쯤 쓸 것 같아요." % est["limit"]["text"] if est.get("limit") else "쯤으로 보여요.")
+    more = {"say": est.get("warn") or est.get("basis") or "", "if_yes": "지금 시작해요.",
+            "if_no": "이 일을 그만둬요. 나중에 다시 맡길 수 있어요.", "does": [what]}
+    wait = max(60, int(float(config.get().get("ask_wait_min") or 60) * 60))
+    aid = store.add_ask("estimate", "시작해도 될까요?", what, top["title"], job_id=top["id"], blocking=True, timeout=wait,
+                        why="어림이 %s 시작 전에 여쭤봐요." % ("남은 한도보다 커서" if est.get("over") else "큰 일이라"), more=more)
+    est["asked"] = aid
+    store.update_job(top["id"], quiet=True, est=json.dumps(est, ensure_ascii=False))
+    return True
 
 
 # ---------------------------------------------------------------- 바로 답하기(같이 묻기)의 어림

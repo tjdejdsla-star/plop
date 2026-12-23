@@ -12,7 +12,7 @@
   plop open 폴더|일번호 · plop 폴더경로        그 폴더로 일한 줄을 열거나, 없으면 그 폴더로 맡기기 창
   plop pair                            폰 연결 QR (qrencode 가 있으면 터미널에, 없으면 연결 화면을 연다)
   plop site ls · site rm N · site clean [--dry] [--days N]
-모든 명령에 --json. 환경 변수: HUB_URL(기본 http://127.0.0.1:<data/port 또는 8787>), HUB_KEY(밖에서 붙을 때, X-Hub-Key 로 보냄).
+모든 명령에 --json. 환경 변수: PLOP_URL(기본 http://127.0.0.1:<data/port 또는 8787>), PLOP_KEY(밖에서 붙을 때, X-Plop-Key 로 보냄).
 """
 import json
 import os
@@ -24,14 +24,14 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-HUB = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-DATA = os.environ.get("HUB_DATA") or os.path.join(HUB, "data")
+PLOP = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+DATA = os.environ.get("PLOP_DATA") or os.path.join(PLOP, "data")
 
 
 def _label():
     """늘 켜기(launchd) 이름: 환경 → 설정 launchd_label → 설치판 기본."""
     try:
-        with open(os.environ.get("HUB_CONFIG") or os.path.join(DATA, "config.json"), encoding="utf-8") as f:
+        with open(os.environ.get("PLOP_CONFIG") or os.path.join(DATA, "config.json"), encoding="utf-8") as f:
             own = json.load(f).get("launchd_label")
     except (OSError, ValueError, AttributeError):
         own = None
@@ -54,7 +54,7 @@ class Fail(Exception):
 
 
 def base():
-    u = os.environ.get("HUB_URL")
+    u = os.environ.get("PLOP_URL")
     if u:
         return u.rstrip("/")
     try:
@@ -70,10 +70,10 @@ def call(method, path, body=None, timeout=30, ok=(200,)):
     if method == "POST":
         headers["Content-Type"] = "application/json"
         data = json.dumps(body or {}, ensure_ascii=False).encode("utf-8")
-    if os.environ.get("HUB_KEY"):
-        if not os.environ["HUB_KEY"].isascii():
-            raise Fail("HUB_KEY 에 영문·숫자가 아닌 글자가 있어요.")
-        headers["X-Hub-Key"] = os.environ["HUB_KEY"]
+    if os.environ.get("PLOP_KEY"):
+        if not os.environ["PLOP_KEY"].isascii():
+            raise Fail("PLOP_KEY 에 영문·숫자가 아닌 글자가 있어요.")
+        headers["X-Plop-Key"] = os.environ["PLOP_KEY"]
     req = urllib.request.Request(base() + path, data=data, headers=headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -391,7 +391,7 @@ def cmd_server(args):
 
 # ---- 설정
 def config_path():
-    return os.environ.get("HUB_CONFIG") or os.path.join(DATA, "config.json")
+    return os.environ.get("PLOP_CONFIG") or os.path.join(DATA, "config.json")
 
 
 def _read_config():

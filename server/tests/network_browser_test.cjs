@@ -1,4 +1,4 @@
-// Real SSE on loopback only. No hub data, AI calls or user files.
+// Real SSE on loopback only. No plop data, AI calls or user files.
 const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),assert=require('node:assert/strict');
 const {chromium,webkit}=require(process.env.PW||'playwright-core');
 const web=process.env.PLOP_WEB||__dirname+'/../web';
@@ -17,7 +17,7 @@ keepalive.unref();
 const server=http.createServer(async(req,res)=>{
  const u=new URL(req.url,'http://localhost'),k=u.pathname;
  const json=(obj,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(obj))};
- if(k==='/'){roots++;res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html.replace('<head>','<head><script>window.HUB_API=""</script>'));return}
+ if(k==='/'){roots++;res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html.replace('<head>','<head><script>window.PLOP_API=""</script>'));return}
  if(k==='/i18n.js'||k==='/fonts/pretendard-variable.woff2'){
   res.writeHead(200,{'Content-Type':k.endsWith('.js')?'application/javascript':'font/woff2'});
   return res.end(fs.readFileSync(web+k));

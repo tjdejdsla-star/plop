@@ -6,11 +6,11 @@ import json, os, sys, tempfile, threading, time, unicodedata, urllib.error, urll
 import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub341-"))
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop341-"))
 WORK = tmp + "/Work"
 os.makedirs(WORK + "/_AI작업실/drafts")
 os.makedirs(tmp + "/data")
-os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_RAM_GATE="0", PYTHONDONTWRITEBYTECODE="1")
+os.environ.update(PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=WORK, PLOP_RAM_GATE="0", PYTHONDONTWRITEBYTECODE="1")
 open(tmp + "/data/config.json", "w").write("{}")
 sys.path.insert(0, os.path.dirname(HERE))
 import server, store as store_mod, worker as worker_mod  # noqa: E402
@@ -22,7 +22,7 @@ def check(name, ok):
     print(("통과 " if ok else "실패 ") + name)
     bad += 0 if ok else 1
 
-H, ST = server.H, store_mod.Store(tmp + "/data/hub.db")
+H, ST = server.H, store_mod.Store(tmp + "/data/plop.db")
 server.STORE, server.WORKER = ST, worker_mod.Worker(ST, "http://127.0.0.1:9")
 D = WORK + "/_AI작업실/drafts/"
 
@@ -57,6 +57,7 @@ check("글 결과 이름에서 .md 를 뗀다", done[a]["file"]["name"] == "플�
 check("화면을 고치지 않은 일에는 없다", "shots" not in done[b] and "explain" not in done[b])
 check("프로젝트에는 미션이 찍은 것이 붙는다(이름이 풀어 적혀 있어도)", [x["name"] for x in done[proj].get("shots") or []] == ["맥"])
 open(D + "플롭-%d-보고-설명.svg" % a, "w").write("<svg/>")
+server._LOOKED.clear()   # 없던 파일은 2초 뒤 다시 본다. 시험에서는 바로
 check("설명 그림이 따로 있으면 diagram 으로", {d["id"]: d for d in server.full_state()["done"]}[a].get("diagram") == "/done/%d/explain" % a)
 
 srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
@@ -98,7 +99,7 @@ check("지시문에 앱 화면 전후가 있고 빈칸이 남지 않는다", ("�
 fake = tmp + "/fake.py"
 open(fake, "w").write("""#!/usr/bin/env python3
 import json, os, sys
-p = sys.stdin.read(); ask = "[전후 화면]" in p; D = os.environ["HUB_WORK_DIR"]
+p = sys.stdin.read(); ask = "[전후 화면]" in p; D = os.environ["PLOP_WORK_DIR"]
 open(D + "/calls.log", "a").write("ask\\n" if ask else "work\\n")
 def out(o): print(json.dumps(o, ensure_ascii=False), flush=True)
 out({"type": "system", "subtype": "init", "session_id": "s1"})
@@ -108,7 +109,7 @@ t = "못 한 것: 전후 화면 (앱을 켜지 못함)" if ask else "요약: 화
 out({"type": "result", "subtype": "success", "is_error": False, "session_id": "s1", "result": t, "usage": {"input_tokens": 1, "output_tokens": 1}})
 """)
 os.chmod(fake, 0o755)
-os.environ.update(HUB_CLAUDE=fake, HUB_REPORT_GATE="0", HUB_VERIFY="0")   # tests-1210 검토 AI 도 같은 가짜를 불러 차례가 하나 늘던 것
+os.environ.update(PLOP_CLAUDE=fake, PLOP_REPORT_GATE="0", PLOP_VERIFY="0")   # tests-1210 검토 AI 도 같은 가짜를 불러 차례가 하나 늘던 것
 ST.set("paused", True)
 
 def run(raw):

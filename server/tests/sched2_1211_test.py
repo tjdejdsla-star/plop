@@ -4,29 +4,20 @@
 돌리기 전 살피기(483), 차례 기록(486), 일·줄 머리(487), 안 도는 까닭(488), Mac 정기 작업(491), 답 없는 물음 건너뛰기(499).
 진짜 AI·바깥·launchd 없음. python3 tests/sched2_1211_test.py"""
 import json, os, plistlib, sys, tempfile, threading, time, types
+from _tools import check
 from datetime import datetime, timedelta, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
+PLOP = os.path.dirname(HERE)
 T = os.path.realpath(tempfile.mkdtemp(prefix="sched2-1211-"))
 os.makedirs(T + "/data")
 os.makedirs(T + "/LA")
 json.dump({}, open(T + "/data/config.json", "w"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_LINK="0", HUB_SITE_FETCH="0",
-                  HUB_SCHED_TICK="3600", HUB_SCHED_ASK_SKIP="60", HUB_LAUNCH_DIR=T + "/LA")
-sys.path.insert(0, HUB)
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_LINK="0", PLOP_SITE_FETCH="0",
+                  PLOP_SCHED_TICK="3600", PLOP_SCHED_ASK_SKIP="60", PLOP_LAUNCH_DIR=T + "/LA")
+sys.path.insert(0, PLOP)
 sys.dont_write_bytecode = True
 import store, dispatch, schedule, when  # noqa: E402
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 print("1. 때 읽기 (475·476)")
@@ -70,7 +61,7 @@ check("read 도 격주", when.read("격주 화요일 10시", now)["rule"].get("e
 check("평일 30분마다 (구간 없이)", when.find("평일 30분마다 빌드 확인해 줘", now)["rule"].get("days") == [0, 1, 2, 3, 4])
 
 print("2. 예약: 횟수·언제까지·프로젝트·조용히 (477·479·480)")
-st = store.Store(T + "/data/hub.db")
+st = store.Store(T + "/data/plop.db")
 dispatch.ensure(st)
 dispatch.add_project(st, "플롭")
 
@@ -293,4 +284,4 @@ try:
 except Bad as e:
     check("다른 작업은 없음", e.args[0] == 404)
 
-print("통과 %d" % ok_n)
+print("통과 %d" % check.n)

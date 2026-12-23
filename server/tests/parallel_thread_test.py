@@ -3,11 +3,12 @@
 """plopfix-313 시험: Claude 한도가 차도 다른 AI 는 동시에 돌고, 같은 스레드·같은 코드 고치기만 순서를 지킨다.
 python3 tests/parallel_thread_test.py"""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
+from _tools import wait_for
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-sys.path.insert(0, HUB)
+PLOP = os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
 
 ok_n = 0
 
@@ -24,10 +25,10 @@ def check(name, cond, show=None):
 
 # ---------------------------------------------------------------- 1. 단위 시험 (한도 분리 · 재시작 쿨다운 · 충돌 구역)
 print("1. 단위 검증: Claude 한도 분리와 충돌 판정")
-tmp_u = os.path.realpath(tempfile.mkdtemp(prefix="hub313u-"))
+tmp_u = os.path.realpath(tempfile.mkdtemp(prefix="plop313u-"))
 os.makedirs(tmp_u + "/data")
-os.environ["HUB_DATA"] = tmp_u + "/data"
-os.environ["HUB_CONFIG"] = tmp_u + "/data/config.json"
+os.environ["PLOP_DATA"] = tmp_u + "/data"
+os.environ["PLOP_CONFIG"] = tmp_u + "/data/config.json"
 json.dump({
     "parallel": 10,
     "engines": {
@@ -39,7 +40,7 @@ json.dump({
 
 import config, dispatch, engines, store, worker  # noqa: E402
 config.reload()
-st = store.Store(tmp_u + "/data/hub.db")
+st = store.Store(tmp_u + "/data/plop.db")
 dispatch.ensure(st)
 now = time.time()
 st.set("limit_week", {"pct": 100, "status": "rejected", "reset": now + 3600, "seen": now})
@@ -67,7 +68,7 @@ check("하위 미션은 코드 잠금 대신 after 로 관리한다", w._code_sc
 
 # ---------------------------------------------------------------- 2. 통합 시험 (실제 서버 + 가짜 Claude/Gemini)
 print("2. 통합 검증: Claude 한도 100% 상태에서 Gemini 동시 실행 + 충돌 직렬화")
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub313s-"))
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop313s-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
@@ -104,21 +105,21 @@ cfg = {
     "parallel": 10,
     "ram_gate": False,
     "self_restart": False,
-    "app_src": tmp + "/hub-ios",   # tests1-1210 앱 원본 자리를 시험 안에(.install-hold 없음: 플롭 고치기 둘이 앱 자리에서 겹친다). 진짜 hub-ios 의 .install-hold 유무로 갈리던 것
+    "app_src": tmp + "/plop-ios",   # tests1-1210 앱 원본 자리를 시험 안에(.install-hold 없음: 플롭 고치기 둘이 앱 자리에서 겹친다). 진짜 plop-ios 의 .install-hold 유무로 갈리던 것
 }
 json.dump(cfg, open(tmp + "/data/config.json", "w"), ensure_ascii=False)
 
 # 서버 시작 전에 Claude 주간 한도 100%(rejected) 를 DB 에 심어 둔다
-pre_db = store.Store(tmp + "/data/hub.db")
+pre_db = store.Store(tmp + "/data/plop.db")
 pre_db.set("limit_week", {"pct": 100, "status": "rejected", "reset": time.time() + 7200, "seen": time.time()})
 pre_db.db.close()
 
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT),
-           HUB_CLAUDE=claude_bin, HUB_AGY=agy_bin, HUB_CODEX=tmp + "/none", HUB_CARDS=HERE + "/cards-test.json",
-           HUB_RAM_GATE="0", HUB_SELF_RESTART="0", HUB_PROBE="0",
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_SERVER_PORT=str(PORT),
+           PLOP_CLAUDE=claude_bin, PLOP_AGY=agy_bin, PLOP_CODEX=tmp + "/none", PLOP_CARDS=HERE + "/cards-test.json",
+           PLOP_RAM_GATE="0", PLOP_SELF_RESTART="0", PLOP_PROBE="0",
            FAKE_SLOW="4", FAKE_PLAN_DELAY="0.1", PYTHONDONTWRITEBYTECODE="1")
-env.pop("HUB_PARALLEL", None)
-env.pop("HUB_CONFIG", None)
+env.pop("PLOP_PARALLEL", None)
+env.pop("PLOP_CONFIG", None)
 
 
 def call(path, body=None, raw=False):
@@ -130,16 +131,6 @@ def call(path, body=None, raw=False):
             return r.status, (b.decode("utf-8") if raw else json.loads(b))
     except urllib.error.HTTPError as e:
         return e.code, json.loads(e.read() or b"{}")
-
-
-def wait_for(fn, sec=25):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.15)
-    return None
 
 
 def job(jid):
@@ -154,7 +145,7 @@ import sqlite3  # noqa: E402
 
 
 def db_exec(sql, args=()):
-    con = sqlite3.connect(tmp + "/data/hub.db", timeout=10)
+    con = sqlite3.connect(tmp + "/data/plop.db", timeout=10)
     try:
         cur = con.execute(sql, args)
         con.commit()
@@ -163,7 +154,7 @@ def db_exec(sql, args=()):
         con.close()
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=open(tmp + "/srv.err", "w"))
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=open(tmp + "/srv.err", "w"))
 srv.stdout.readline()
 try:
     # 2a. 서로 다른 스레드 3개: Claude 주간 100% 여도 Gemini 로 3개가 동시에 돈다!
@@ -184,7 +175,7 @@ try:
     t2_a = call("/capture", {"text": "천천히 학급 공지 초안 쓰기", "mode": "task"})[1]["parts"][0]["id"]
     check("스레드 시험 3개가 줄에 선다", wait_for(lambda: all(job(i)["status"] == "queued" for i in (t1_a, t1_b, t2_a))))
     # t1_a 와 t1_b 를 같은 스레드에 묶어 둔다
-    con = sqlite3.connect(tmp + "/data/hub.db", timeout=10)
+    con = sqlite3.connect(tmp + "/data/plop.db", timeout=10)
     tid1 = con.execute("SELECT thread FROM thread_items WHERE kind='job' AND ref=?", (t1_a,)).fetchone()[0]
     con.execute("UPDATE thread_items SET thread=? WHERE kind='job' AND ref=?", (tid1, t1_b))
     con.commit()

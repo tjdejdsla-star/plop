@@ -23,6 +23,8 @@ import threading
 import time
 
 import oops
+import plain
+import config, connectors, hooks, route
 
 SRV = None
 _S = {"proxy_set": False, "disk_at": 0.0, "disk_freed": 0}
@@ -58,12 +60,9 @@ _ASK = re.compile(r"(바꿔|바꾸|켜|꺼(?!내)|열어|보여|어디|설정|�
 _NOT = re.compile(r"(만들|코드|에이전트|추가해|짜 줘|구현|앱에|화면에)")   # 무엇을 만들어 달라는 부탁은 일로
 
 
+@oops.give(dict)
 def conf():
-    try:
-        import config
-        return config.part("prefs")
-    except Exception:
-        return {}
+    return config.part("prefs")
 
 
 def _norm(s):
@@ -84,6 +83,16 @@ def find(q, limit=5):
             out.append({"id": sid, "page": page, "label": label, "score": score})
     out.sort(key=lambda x: -x["score"])
     return out[:limit]
+
+
+_WAY = r"바꿔|바꾸|켜|꺼|끄|열어|열|보여|고쳐|어디서|어디|어떻게|설정|화면|창|페이지|있어|있지|들어가"
+
+
+def plainly(text, h):
+    """글이 그 설정을 열거나 바꾸자는 말뿐인가. "그 언어 어디서 배워?"는 아니다."""
+    said = next((label + " " + words for sid, _, label, words in SETTINGS if sid == h["id"]), h["label"])
+    words = sorted({w for w in said.split()} | {h["label"]}, key=len, reverse=True)
+    return plain.only(text, "|".join(re.escape(w).replace("\\ ", r"\s*") for w in words), _WAY)
 
 
 def intent(text):
@@ -143,7 +152,6 @@ def apply_proxy(store, sysp=None):
 
 # ------------------------------------------------------------ 815
 def workdir_set(path):
-    import config
     p = os.path.realpath(os.path.expanduser(str(path or "").strip()))
     home = os.path.realpath(os.path.expanduser("~"))
     if not os.path.isdir(p):
@@ -157,11 +165,9 @@ def workdir_set(path):
 
 
 # ------------------------------------------------------------ 822
+@oops.give(None, OSError)
 def disk_free_gb():
-    try:
-        return shutil.disk_usage(os.path.expanduser("~")).free / 1e9
-    except OSError:
-        return None
+    return shutil.disk_usage(os.path.expanduser("~")).free / 1e9
 
 
 def disk_problems():
@@ -175,12 +181,10 @@ def disk_problems():
     # 경고만 앞당긴다. 자동 정리 범위는 기존 설정(기본 10GB)을 유지한다.
     if free < cleanup and time.time() - _S["disk_at"] > 6 * 3600 and prefs.get("disk_clean", True) is not False:
         _S["disk_at"] = time.time()
-        try:
+        with oops.quiet():
             import worksite
             st = SRV.STORE if SRV else None
             _S["disk_freed"] = worksite.clean_old(3, busy=(lambda i: (st.job(i) or {}).get("status") in ("running", "planning", "queued")) if st else None)
-        except Exception as e:
-            oops.note(e)
     say = "Mac 디스크가 %.0fGB 남았어요." % free
     if free < cleanup and _S["disk_freed"]:
         say += " 오래된 일자리 %d개를 치웠어요(가지는 남김)." % _S["disk_freed"]
@@ -196,18 +200,13 @@ def install(srv):
     if conf().get("off"):
         return
     store, Bad = srv.STORE, srv.Bad
-    try:
+    with oops.quiet():
         apply_proxy(store)
-    except Exception as e:
-        oops.note(e)
-    try:
+    with oops.quiet():
         import diag
         if disk_problems not in diag.EXTRA:
             diag.EXTRA.append(disk_problems)
-    except Exception as e:
-        oops.note(e)
-    try:   # 838
-        import connectors, hooks
+    with oops.quiet():   # 838
 
         def _connect(out, *a, **k):
             for it in (out or {}).get("items") or []:
@@ -215,8 +214,6 @@ def install(srv):
                     it["connect_url"] = CONNECT_URL
             return out
         hooks.post(connectors, "status", _connect, by="prefs")
-    except Exception as e:
-        oops.note(e)
 
     w = getattr(srv, "WORKER", None)
     if w is not None:   # 766 작성칸에서 설정 열기
@@ -224,10 +221,11 @@ def install(srv):
 
         def capture(text, src, mode="auto", want=None, att="", **kw):
             h = intent(text) if mode in ("auto", None) and src == "hub" and not att and not kw.get("many") else None
+            if h and not plainly(text, h) and plain.read_by_ai(w, text, src, mode, want):
+                h = None
             if not h:
                 return inner(text, src, mode, want, att=att, **kw)
             me = store.add_talk("me", str(text).strip())
-            import route
             reply = store.add_talk("hub", "설정 > %s 열게요." % (h["label"] + ("을" if route._batchim(h["label"]) else "를")))
             store.changed()
             return {"parts": [], "talk": {"id": me, "reply_id": reply}, "open": "settings:%s" % h["page"], "setting": h}
@@ -252,7 +250,6 @@ def install(srv):
         return {"proxy": p, "via": via if p else "", "system": system_proxy(), "using": os.environ.get("HTTPS_PROXY") or ""}
 
     def r_workdir(h, qs):
-        import config
         if getattr(h, "command", "GET") == "POST":
             try:
                 return workdir_set(h.body().get("path"))

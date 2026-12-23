@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """plop 의 사람에게 보이는 한국어 글을 모아 사전 원문 목록을 만든다 (i18n-1210).
 
-    python3 -I tools/i18n/extract.py [plop 폴더] [--out locales/_source.json]
+translate.py 가 옮길 때 collect() 로 그 자리에서 뽑는다. 목록 파일은 따로 두지 않는다.
 
 - 파이썬: 글자열 상수 가운데 한글이 든 것. 입력 맞추기용(비교·정규식·startswith·set 낱말)·기록(print·log)·설명글은 뺀다.
   "%s"·"{}"·f"{x}" 자리는 {1} {2} … 로 바꿔 틀(template)로 적는다.
@@ -16,7 +16,8 @@ SKIP_CALL = {"compile", "search", "match", "fullmatch", "findall", "finditer", "
              "print", "debug", "info", "warning", "exception", "_log", "log", "_plan_log", "add_argument",
              "frozenset", "set", "getattr", "hasattr", "strftime", "strptime", "encode", "decode", "_josa"}
 SKIP_RECV = {"re", "log", "logger", "logging"}
-SKIP_DIRS = {".git", "__pycache__", "data", "tests", "vendor", "backup", "bundle", "node_modules", "fonts", "tools", "mine", "tunnel"}
+SKIP_DIRS = {".git", "__pycache__", "data", "tests", "vendor", "backup", "bundle", "node_modules", "fonts", "tools", "mine", "tunnel",
+             "welcome"}   # 처음 여는 창은 서버가 켜지기 전에 떠서 두 언어를 제 파일에 함께 가진다
 PH = re.compile(r"%(?:\([^)]*\))?[-+ #0]*\d*(?:\.\d+)?[sdifr%]|\{[^{}]*\}")
 
 
@@ -185,11 +186,8 @@ def web_file(path, rel, out):
         add(m.group(1), m.start())
 
 
-def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    root = os.path.abspath(args[0] if args else os.path.join(os.path.dirname(__file__), "..", ".."))
-    dst = sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else os.path.join(root, "locales", "_source.json")
-    extra = [sys.argv[i + 1] for i, a in enumerate(sys.argv) if a == "--web"]
+def collect(root, extra=()):
+    """원문 → {"where", "kind"}. 소스에서 바로 뽑으므로 목록 파일을 따로 두지 않는다."""
     out = {}
     for dp, dn, fn in os.walk(root):
         dn[:] = sorted(d for d in dn if d not in SKIP_DIRS and not d.startswith("."))
@@ -202,11 +200,4 @@ def main():
                 web_file(p, rel, out)
     for p in extra:
         web_file(p, os.path.basename(p), out)
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
-    json.dump(dict(sorted(out.items())), open(dst, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    py = sum(1 for v in out.values() if v["kind"] == "py")
-    print("원문 %d개 (서버 %d, 화면 %d) → %s" % (len(out), py, len(out) - py, dst))
-
-
-if __name__ == "__main__":
-    main()
+    return dict(sorted(out.items()))

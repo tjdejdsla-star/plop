@@ -9,14 +9,14 @@
 
 ## 설치
 
-남에게 줄 판은 `tools/release/build_release.py --app` 이 만드는 `plop-<판>.dmg` 의 'plop 설치.app' 으로 깝니다(자세히는 `tools/release/`).
+남에게 줄 판은 `tools/release/build_release.py --app` 이 만드는 `plop-<판>.dmg` 입니다. 그 안의 plop.app(`tools/setup/`)이 창 하나에서 설치와 처음 설정을 끝내고, 그 화면은 `web/welcome/` 입니다.
 설치 자리 `~/Library/Application Support/plop/{app,data,logs}`, 작업 구역 `~/plop/작업실`, 늘 켜 두기 launchd `app.plop.server`.
 
 개발할 때는 이 폴더에서 바로 켭니다.
 
 ```
 python3 server.py                 # http://127.0.0.1:8787
-HUB_DATA=/tmp/plop-data HUB_PORT=8790 python3 server.py   # 시험용: 다른 자료·포트로
+PLOP_DATA=/tmp/plop-data PLOP_SERVER_PORT=8790 python3 server.py   # 시험용: 다른 자료·포트로
 ```
 
 - 코드를 고친 뒤에는 서버를 다시 켜야 반영됩니다(지시문 `prompts/` 와 `data/config.json` 은 바로 반영).
@@ -27,7 +27,7 @@ HUB_DATA=/tmp/plop-data HUB_PORT=8790 python3 server.py   # 시험용: 다른 �
 | 자리 | 하는 일 |
 | --- | --- |
 | `server.py` | 주소를 받아 처리, 화면 내보내기, 실시간 알림, 잠금 규칙. 켜질 때 조각을 붙임 |
-| `store.py` | 상태 저장(`data/hub.db`). 껐다 켜도 남음 |
+| `store.py` | 상태 저장(`data/plop.db`). 껐다 켜도 남음 |
 | `worker.py` | 일 나누기·처리·결과 저장. 부탁마다 맡길 AI 를 고름(`route.py`, `alloc.py`) |
 | `plugins.py` | **붙는 조각 목록과 순서.** 새 기능은 파일 하나 + 이 목록 한 줄 |
 | `hooks.py` | **조각이 본체에 끼어드는 자리**(state·finish_job·화면 state·결과 단추·지시문). 지금 붙은 것은 `GET /internal/hooks` |
@@ -40,7 +40,7 @@ HUB_DATA=/tmp/plop-data HUB_PORT=8790 python3 server.py   # 시험용: 다른 �
 | `web/` | 웹 화면 |
 | `tools/` | 설치판 만들기(`release/`, `install/`), 키 도우미(`keyhelper/`), 화면 찍기(`appshot.mjs`, `capture/`), 새 앱 틀(`newapp/`) |
 | `docs/` | 구조·설정·승인·내 기능·에이전트 붙이기 |
-| `clients/` | 에이전트가 plop 에 말을 보내는 작은 파일(`hubmsg.py`) |
+| `clients/` | 에이전트가 plop 에 말을 보내는 작은 파일(`plopmsg.py`) |
 | `mine/` | (있을 때만) 내 plop 에만 붙는 조각. `mine/pieces.py` 에 목록 |
 | `data/` | 설정·기록·열쇠. 코드가 아님(꾸러미·저장소에 넣지 않음) |
 
@@ -65,8 +65,8 @@ HUB_DATA=/tmp/plop-data HUB_PORT=8790 python3 server.py   # 시험용: 다른 �
 시험은 파일마다 따로 도는 스크립트입니다. 가짜 AI(`tests/fake_*.py`)와 임시 자료 폴더로 돌아 진짜 plop 과 Mac 설정을 건드리지 않습니다.
 
 ```
-HUB_RAM_GATE=0 python3 tests/smoke.py          # 하나
-for t in tests/*_test.py; do HUB_RAM_GATE=0 python3 "$t" >/dev/null || echo "실패 $t"; done   # 전부(한 번에 하나씩, 20분쯤)
+PLOP_RAM_GATE=0 python3 tests/smoke.py          # 하나
+for t in tests/*_test.py; do PLOP_RAM_GATE=0 python3 "$t" >/dev/null || echo "실패 $t"; done   # 전부(한 번에 하나씩, 20분쯤)
 ```
 
 - `verify_*_real.py`, `route_eval.py` 는 진짜 AI 를 부르는 확인용이라 평소에는 돌리지 않습니다.
@@ -78,14 +78,16 @@ for t in tests/*_test.py; do HUB_RAM_GATE=0 python3 "$t" >/dev/null || echo "실
 
 | 이름 | 기본 | 뜻 |
 | --- | --- | --- |
-| `HUB_DATA` | `data/` | 자료 폴더(설정·기록·열쇠) |
-| `HUB_CONFIG` | `<HUB_DATA>/config.json` | 설정 파일 |
-| `HUB_PORT` | 8787 | 시작 포트(쓰고 있으면 다음 번호) |
-| `HUB_WORK_DIR` | plop 폴더 세 칸 위 | 작업 폴더(work_dir) |
-| `HUB_PLAN_MODEL` · `HUB_TALK_MODEL` · `HUB_WORK_MODEL` | sonnet · sonnet · 기본 | 역할별 모델 |
-| `HUB_WORK_TIMEOUT` | 10800 | 일 하나의 최대 시간(초) |
-| `HUB_CLAUDE` · `HUB_CODEX` · `HUB_AGY` | 자동으로 찾음 | AI 실행 파일 자리 |
-| `HUB_RAM_GATE` | 1 | 0 이면 램 문지기를 끔(시험용) |
+| `PLOP_DATA` | `data/` | 자료 폴더(설정·기록·열쇠) |
+| `PLOP_CONFIG` | `<PLOP_DATA>/config.json` | 설정 파일 |
+| `PLOP_SERVER_PORT` | 8787 | 시작 포트(쓰고 있으면 다음 번호) |
+| `PLOP_WORK_DIR` | plop 폴더 세 칸 위 | 작업 폴더(work_dir) |
+| `PLOP_PLAN_MODEL` · `PLOP_TALK_MODEL` · `PLOP_WORK_MODEL` | sonnet · sonnet · 기본 | 역할별 모델 |
+| `PLOP_WORK_TIMEOUT` | 10800 | 일 하나의 최대 시간(초) |
+| `PLOP_CLAUDE` · `PLOP_CODEX` · `PLOP_AGY` | 자동으로 찾음 | AI 실행 파일 자리 |
+| `PLOP_RAM_GATE` | 1 | 0 이면 램 문지기를 끔(시험용) |
+
+1.17.1 까지 쓰던 이름으로 넣어 둔 값도 그대로 읽습니다(`oldnames.py`).
 
 ## 알아 둘 점
 

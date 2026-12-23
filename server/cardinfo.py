@@ -30,6 +30,7 @@ import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json
 import threading
 import time
+import config
 
 ACTIVE = ("planning", "queued", "running")
 VIEW_ONLY = ("open", "share", "link")
@@ -69,21 +70,17 @@ def money_text(v):
     return "$%.2f" % v
 
 
+@oops.give(None)
 def _eng(name):
-    try:
-        import engines
-        return engines.get(name) if name else None
-    except Exception:
-        return None
+    import engines
+    return engines.get(name) if name else None
 
 
+@oops.give(None)
 def _calib(store, kind):
-    try:
-        import estimate
-        c = estimate.calib(store, kind)
-        return c["k"] if c else None
-    except Exception:
-        return None
+    import estimate
+    c = estimate.calib(store, kind)
+    return c["k"] if c else None
 
 
 def summarize(store, sec, by_engine):
@@ -122,16 +119,14 @@ def summarize(store, sec, by_engine):
 # ------------------------------------------------------------ 끝난 일의 쓴 양
 def _job_ids(store, jid):
     ids = [int(jid)]
-    try:
+    with oops.quiet():
         ids += [r["id"] for r in store.q("SELECT id FROM jobs WHERE parent=?", (int(jid),))]
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return ids
 
 
 def used_between(store, jid, since, until):
     ids = _job_ids(store, jid)
-    rows = store.q("SELECT engine, cost, started, finished, duration_ms FROM runs WHERE job_id IN (%s) AND finished>? AND finished<=?"
+    rows = store.q("SELECT engine, cost, started, finished, duration_ms FROM runs WHERE job_id IN (%s) AND finished>? AND finished<=? ORDER BY id"
                    % ",".join("?" * len(ids)), tuple(ids) + (float(since or 0), float(until) + 5))
     if not rows:
         return None
@@ -184,12 +179,10 @@ def decorate_done(store, done):
         rs = rows[jid]
         if i >= len(rs):
             continue
-        try:
+        with oops.quiet():
             u = _used_cached(store, jid, rs, i)
             if u:
                 d["used"] = u
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         why = "newer" if i > 0 else ("again" if status.get(jid) in ACTIVE else None)
         if why:
             d["closed"] = {"why": why, "text": CLOSED_TEXT[why]}
@@ -247,12 +240,10 @@ def thread_busy(store, tids):
     if ids:
         wait = sorted({r["job_id"] for r in store.q("SELECT job_id FROM asks WHERE status='pending' AND blocking=1 AND job_id IN (%s)"
                                                     % ",".join("?" * len(ids)), tuple(ids))})
-    try:   # flow 상태 넷의 '하는 중'에 드는 앱에 넣기를 기다리는 고침(appfix)도 기다림으로 본다
+    with oops.quiet():   # flow 상태 넷의 '하는 중'에 드는 앱에 넣기를 기다리는 고침(appfix)도 기다림으로 본다
         import flow
         af = flow.appfix_all(store)
         wait = sorted(set(wait) | {j for j in tops if (af.get(str(j)) or {}).get("state") == "wait"})
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return run, wait
 
 
@@ -273,28 +264,23 @@ def forced_why(run, wait, given=""):
 
 
 def ensure(store):
-    try:
+    with oops.quiet():
         with store.lock:
             cols = [r[1] for r in store.db.execute("PRAGMA table_info(threads)").fetchall()]
             if "deleted_why" not in cols:
                 store.db.execute("ALTER TABLE threads ADD COLUMN deleted_why TEXT")
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
+@oops.give(list)
 def _project_tids(store, name):
-    try:
-        import trash
-        p = trash._find_project(store, name)
-        nm = p["name"] if p else trash._clean(name)
-        return [t["id"] for t in trash._project_threads(store, nm) if t.get("state") != "hidden"]
-    except Exception:
-        return []
+    import trash
+    p = trash._find_project(store, name)
+    nm = p["name"] if p else trash._clean(name)
+    return [t["id"] for t in trash._project_threads(store, nm) if t.get("state") != "hidden"]
 
 
 def install(srv):
     """srv: server 모듈. full_state·줄 지우기·지운 목록에 붙는다."""
-    import config
     if (config.get().get("cardinfo") or {}).get("off"):
         return False
     store = srv.STORE
@@ -306,14 +292,12 @@ def install(srv):
             decorate_done(store, out.get("done") or [])
             decorate_jobs(store, out.get("jobs") or [])
         except Exception as e:
-            srv.sys.stderr.write("[hub] cardinfo: %s %s\n" % (type(e).__name__, str(e)[:120]))
+            srv.sys.stderr.write("[plop] cardinfo: %s %s\n" % (type(e).__name__, str(e)[:120]))
     hooks.post(srv, "full_state", full_state, by="cardinfo")
 
+    @oops.give(dict)
     def body(h):
-        try:
-            return h.body() or {}
-        except Exception:
-            return {}
+        return h.body() or {}
 
     def guard_del(raw):
         def r_del(h, qs, tid):
@@ -369,7 +353,7 @@ def install(srv):
     def trash_list(raw):
         def r_trash(h, qs, *g):
             out = raw(h, qs, *g)
-            try:
+            with oops.quiet():
                 ids = [t["id"] for t in (out or {}).get("threads") or []]
                 if ids:
                     why = {r["id"]: r["deleted_why"] for r in store.q(
@@ -377,15 +361,13 @@ def install(srv):
                     for t in out["threads"]:
                         if why.get(t["id"]):
                             t["why"] = why[t["id"]]
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             return out
         return r_trash
 
     def job_one(raw):
         def r_job(h, qs, jid):
             out = raw(h, qs, jid)
-            try:
+            with oops.quiet():
                 d = (out or {}).get("job") or {}
                 if d.get("status") == "done":
                     rs = done_rows(store, [int(jid)]).get(int(jid)) or []
@@ -394,8 +376,6 @@ def install(srv):
                         d["used"] = u
                 elif d.get("status") == "running":
                     decorate_jobs(store, [d])
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             return out
         return r_job
 
@@ -414,10 +394,8 @@ def install(srv):
 def restore_clear(raw):
     def r_res(h, qs, tid):
         out = raw(h, qs, tid)
-        try:
+        with oops.quiet():
             _STORE[0].x("UPDATE threads SET deleted_why=NULL WHERE id=?", (int(tid),))
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return out
     return r_res
 
@@ -427,12 +405,8 @@ _STORE = [None]
 
 def _leave_why(store, tids, run, wait, why):
     for t in tids:
-        try:
+        with oops.quiet():
             store.x("UPDATE threads SET deleted_why=? WHERE id=?", (why, int(t)))
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     for jid in sorted(set(run) | set(wait)):
-        try:
+        with oops.quiet():
             store.note(jid, "줄을 닫아서 멈췄어요. " + why, quiet=True)
-        except Exception as _oops_e:
-            oops.note(_oops_e)

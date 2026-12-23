@@ -10,7 +10,7 @@ plop 이 띄우는 Claude Code 에 OpenTelemetry 를 켜고(CLAUDE_CODE_ENABLE_T
   도구 허락(tool_decision: 허용/거절, 누가 정했나 config·hook·user_temporary(plop 카드·자동 허락)·user_reject…),
   도구 결과(tool_result: 성공·걸린 시간), 훅 시간(hook_execution_complete), 하위 에이전트(subagent_completed).
 - 남기지 않는 것: 사용자 말·AI 답·도구 내용(OTEL_LOG_* 를 0 으로 둠), 메일·계정 번호(user.*, organization.id).
-- 어느 일인지: 자원 속성 plop.job / plop.role / plop.mcp (plop 연결 도구=허락 중계 hub 를 단 실행이면 hub).
+- 어느 일인지: 자원 속성 plop.job / plop.role / plop.mcp (허락 중계를 단 실행이면 그 이름, oldnames.GATE).
   대화(role talk)는 켜 둔 Claude 를 여러 차례 쓰므로 일 번호를 싣지 않는다.
 
 주소 (install):
@@ -18,13 +18,17 @@ plop 이 띄우는 Claude Code 에 OpenTelemetry 를 켜고(CLAUDE_CODE_ENABLE_T
   GET /usage/meter?hours=24    → 최근 기간 묶음 (일별 순위, 역할별, 모델별, 허락, plop 연결 도구가 붙은 요청 비율)
   GET /jobs/:id 의 job.meter   → 위와 같은 것 (server.r_job 이 붙임)
   state.usage.meter            → 오늘(자정부터) 한 줄 {cost, calls, jobs, hub_share, asked, denied, errors, sub}
-끄기: data/config.json "meter": {"off": true} 또는 환경 HUB_METER=0. 남기는 날 수 meter.keep_days (기본 30).
+끄기: data/config.json "meter": {"off": true} 또는 환경 PLOP_METER=0. 남기는 날 수 meter.keep_days (기본 30).
 """
 from __future__ import annotations
+from contextlib import suppress
 
+import localweb
+import oldnames
 import oops  # c1-1210
 import gzip, hmac, json, os, secrets, sqlite3, sys, threading, time
-from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from http.server import BaseHTTPRequestHandler
+import config
 
 KEEP = {"api_request", "api_error", "api_refusal", "tool_decision", "tool_result", "hook_execution_complete", "subagent_completed"}
 MAX_BODY = 8 * 1024 * 1024
@@ -45,12 +49,11 @@ CREATE INDEX IF NOT EXISTS ev_at ON ev(at);
 
 # ---------- 설정 ----------
 def _conf():   # 설정 칸 읽기는 config.part 하나로
-    import config
     return config.part("meter")
 
 
 def on():
-    return _S["port"] is not None and os.environ.get("HUB_METER") != "0" and not _conf().get("off")
+    return _S["port"] is not None and os.environ.get("PLOP_METER") != "0" and not _conf().get("off")
 
 
 # ---------- Claude 에 붙일 환경 ----------
@@ -101,10 +104,8 @@ def _init(path):
         c.commit()
     finally:
         c.close()
-    try:
+    with suppress(OSError):
         os.chmod(path, 0o600)
-    except OSError:
-        pass
 
 
 def _prune():
@@ -142,18 +143,14 @@ def _attrs(lst):
     return {a.get("key"): _val(a.get("value")) for a in lst or [] if isinstance(a, dict)}
 
 
+@oops.give(0, TypeError, ValueError)
 def _int(x):
-    try:
-        return int(float(x))
-    except (TypeError, ValueError):
-        return 0
+    return int(float(x))
 
 
+@oops.give(0.0, TypeError, ValueError)
 def _num(x):
-    try:
-        return float(x)
-    except (TypeError, ValueError):
-        return 0.0
+    return float(x)
 
 
 INFO_KEYS = ("status_code", "attempt", "error_type", "speed", "ttft_ms", "hook_event", "num_hooks", "agent.name",
@@ -267,7 +264,7 @@ class _H(BaseHTTPRequestHandler):
 
 def start(data_dir, port=0):
     """수집기를 켠다. 실패하면 꺼진 채(예전 그대로)로 둔다."""
-    if os.environ.get("HUB_METER") == "0" or _conf().get("off"):
+    if os.environ.get("PLOP_METER") == "0" or _conf().get("off"):
         return None
     _init(os.path.join(data_dir, "meter.db"))
     _S["token"] = secrets.token_urlsafe(24)
@@ -275,13 +272,12 @@ def start(data_dir, port=0):
     srv = None
     for p in ([want] if want else []) + [0]:
         try:
-            srv = ThreadingHTTPServer(("127.0.0.1", p), _H)
+            srv = localweb.Threaded(("127.0.0.1", p), _H)
             break
         except OSError:
             continue
     if srv is None:
         return None
-    srv.daemon_threads = True
     _S["srv"], _S["port"] = srv, srv.server_address[1]
     threading.Thread(target=srv.serve_forever, name="meter", daemon=True).start()
     return _S["port"]
@@ -328,7 +324,7 @@ def _sum(rows):
             "plop": sum(1 for r in dec if r["decision"] == "accept" and r["source"] in PLOP),
             "kept": sum(1 for r in dec if r["decision"] == "accept" and r["source"] in KEPT),
             "denied": sum(1 for r in dec if r["decision"] == "reject"), "by": by}
-    hub = [r for r in req if r["mcp"] == "hub"]
+    plop = [r for r in req if r["mcp"] in (oldnames.GATE, oldnames.OLD_GATE)]
     cost = sum(r["cost"] or 0 for r in req)
     out = {
         "cost": round(cost, 4), "calls": len(req),
@@ -343,7 +339,7 @@ def _sum(rows):
         "errors": len(err), "retries": sum(1 for r in err if _attempt(r) > 1) + sum(1 for r in req if _attempt(r) > 1),
         "refusals": sum(1 for r in rows if r["name"] == "api_refusal"),
         "hooks_ms": sum(_hook_ms(r) for r in hook),
-        "hub_calls": len(hub), "hub_share": round(len(hub) / len(req), 3) if req else None,
+        "hub_calls": len(plop), "hub_share": round(len(plop) / len(req), 3) if req else None,
         "first": min((r["at"] for r in rows), default=None), "last": max((r["at"] for r in rows), default=None),
     }
     out["lines"] = lines(out)
@@ -351,11 +347,9 @@ def _sum(rows):
     return out
 
 
+@oops.give(dict, ValueError)
 def _info(r):
-    try:
-        return json.loads(r["info"] or "{}")
-    except ValueError:
-        return {}
+    return json.loads(r["info"] or "{}")
 
 
 def _attempt(r):
@@ -472,10 +466,8 @@ def window(hours=24, titles=None):
     for j in top:
         j["cost"] = round(j["cost"], 4)
         if titles:
-            try:
+            with oops.quiet():
                 j["title"] = titles(j["id"]) or ""
-            except Exception as _oops_e:
-                oops.note(_oops_e)
     s.update(hours=hours, since=since, jobs=len(jobs), top=top, collector=status())
     if s.get("hub_calls"):
         s["lines"].append("plop 허락 중계가 붙은 요청 %d%% · 그중 plop 이 실제로 물은 허락 %d번" % (
@@ -523,31 +515,25 @@ def install(store, routes, bad, data_dir):
     def usage_fn(st):   # state.usage.meter 를 더한다 (예전 값은 그대로)
         u = base(st) if base else None
         if isinstance(u, dict) and on():
-            try:
+            with oops.quiet():
                 m = brief()
                 if m:
                     u["meter"] = m
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         return u
 
     if base is not None:
         store.usage_fn = usage_fn
 
+    @oops.give('')
     def _title(jid):
-        try:
-            r = store.q("SELECT title FROM jobs WHERE id=?", (jid,))
-            return (r[0]["title"] if r else "") or ""
-        except Exception:
-            return ""
+        r = store.q("SELECT title FROM jobs WHERE id=?", (jid,))
+        return (r[0]["title"] if r else "") or ""
 
     def r_job(h, qs, jid):
         jid = int(jid)
         ids = [jid]
-        try:
+        with oops.quiet():
             ids += [k["id"] for k in store.children(jid)]
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return {"job": jid, "meter": job_meter(ids), "collector": status()}
 
     def r_window(h, qs):

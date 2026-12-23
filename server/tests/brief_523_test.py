@@ -1,36 +1,27 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """brief-523: 새로 만들기 일만 시작 전 다섯 줄 브리프·곁가지 거르기 카드.
-임시 폴더와 가짜 일꾼만 쓴다:  HUB_RAM_GATE=0 python3 tests/brief_523_test.py"""
+임시 폴더와 가짜 일꾼만 쓴다:  PLOP_RAM_GATE=0 python3 tests/brief_523_test.py"""
 from __future__ import annotations
+from _tools import check
 import json, os, sys, tempfile, time
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="brief523-"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_WORK_DIR=T + "/Work", HUB_PROBE="0", HUB_SELF_RESTART="0")
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_WORK_DIR=T + "/Work", PLOP_PROBE="0", PLOP_SELF_RESTART="0")
 os.makedirs(T + "/data/secrets")
 os.makedirs(T + "/Work/drafts")
-json.dump({"parallel": 4, "ram_gate": False, "allow_every": True, "ask_wait_min": 60}, open(T + "/data/config.json", "w"))
+json.dump({"parallel": 4, "ram_gate": False, "allow_every": True, "ask_wait_min": 60, "brief": {"short_min": 0}}, open(T + "/data/config.json", "w"))
 import config  # noqa: E402
 config.reload()
 import brief, flow, store  # noqa: E402
 
-st = store.Store(T + "/data/hub.db")
+st = store.Store(T + "/data/plop.db")
 st.x("CREATE TABLE IF NOT EXISTS projects(name TEXT PRIMARY KEY, about TEXT, state TEXT DEFAULT 'on', created REAL, updated REAL)")   # dispatch.py 와 같은 꼴
 st.x("INSERT OR IGNORE INTO projects(name,state) VALUES('손글씨 폰트','on')")
 
@@ -135,4 +126,4 @@ json.dump({"parallel": 4, "ram_gate": False, "brief": {"on": False}}, open(T + "
 config.reload()
 check("설정 brief.on=false 면 카드를 내지 않음", brief.hold(w, st.job(j5)) is False and not st.q("SELECT id FROM asks WHERE job_id=?", (j5,)))
 
-print("\n모두 통과 (%d개)" % ok_n)
+print("\n모두 통과 (%d개)" % check.n)

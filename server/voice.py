@@ -3,15 +3,16 @@
 - brand(s)  : 앱 이름은 'plop'. 한글로 쓴 '플롭'·'플랍'은 plop 으로 바꾸고, 뒤에 붙은 조사는 띄어 쓴다('plop 을' - Mac 에서 처럼
               이 앱의 라틴 글자 뒤 조사 관례). 파일 이름('플롭-12-후.png')·경로·주소·`코드` 안과 일 표시 꼬리표([플롭 피드백])는 그대로 둔다.
               「제목」과 '이름'처럼 따옴표 안도 그대로 둔다: 일 제목·프로젝트 이름은 사용자 말이고, 서버가 그 글자로 일을 찾는다.
-              '허브'는 바꾸지 않는다: '홈 허브'(Apple 홈)처럼 다른 뜻으로 대화에 나온다.
+              '홈 허브'(Apple 홈)처럼 다른 뜻으로 나오는 말은 바꾸지 않는다.
 - tidy(s)   : 사람에게 쓸모없는 오류 이름 '(KeyError)'를 떼고, 한글 낱말 뒤에 띄어 쓴 조사('맥 앱 에')를 붙인다.
 - polite(s) : 문장 끝의 반말·합니다체·'~했다'·'~함'을 해요체로 바꾼다. 틀릴 일이 거의 없는 흔한 꼴만 고르고, 애매하면 그대로 둔다.
-- say(s)    : 셋을 차례로. store 의 대화(hub 쪽)·알림·일 기록·확인 카드·끝낸 일 요약이 이것을 거친다. 사용자 말은 건드리지 않는다.
+- say(s)    : 셋을 차례로. store 의 대화(plop 쪽)·알림·일 기록·확인 카드·끝낸 일 요약이 이것을 거친다. 사용자 말은 건드리지 않는다.
 - short(s,n): 목록 한 줄에 넣을 제목을 낱말 경계에서 자르고 '…'을 붙인다.
 
 설정 data/config.json 의 voice: {"off": true} 면 아무것도 바꾸지 않는다. {"polite": false} 면 말끝만 그대로 둔다.
 표준 라이브러리만 쓴다. 어떤 글이 와도 예외를 내지 않는다(실패하면 받은 글 그대로).
 """
+import oops
 import re
 
 try:
@@ -20,12 +21,10 @@ except Exception:   # 시험·다른 자리에서 혼자 불러도 돈다
     _config = None
 
 
+@oops.give(dict)
 def _conf():
-    try:
-        v = (_config.get() or {}).get("voice") if _config else None
-        return v if isinstance(v, dict) else {}
-    except Exception:
-        return {}
+    v = (_config.get() or {}).get("voice") if _config else None
+    return v if isinstance(v, dict) else {}
 
 
 # ------------------------------------------------------------------ 지키는 조각 (바꾸지 않는 곳)

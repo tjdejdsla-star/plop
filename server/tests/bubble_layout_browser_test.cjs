@@ -35,7 +35,7 @@ const state = {worker:'idle', jobs:[], asks:[], done:[], msgs:[], talk, mine:[],
       await page.goto('http://plop.test/', {waitUntil:'domcontentloaded'});
       await page.waitForTimeout(700); // initial app transition
       await page.locator('#wd [data-act="talk"]:visible').first().click();
-      await page.locator('#talk.on #tkLog .tk-hub').last().waitFor();
+      await page.locator('#talk.on #tkLog .tk-plop').last().waitFor();
       await page.evaluate(() => document.fonts.ready);
       let previous = 390;
       for (const width of [390, 320, 1280, 390]) {

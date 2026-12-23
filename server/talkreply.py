@@ -13,10 +13,9 @@
      걸음 하나만, 그것도 지금 상태로만 그렸다. queued 는 아예 빼서 경과 줄이 사라지고, 앱은 맨 위 옛 일 카드(옛 요약 + 빈 고리)만 보였다.
 
 고친 것(낱말 규칙 아님, 모든 말·모든 일에 같은 원칙)
-  A. 답 한 줄: 대화 AI 는 일로 넘길 때도 먼저 무엇을 하겠다는지 받아 말하는 한 문장을 쓰고 끝 줄에 `[일로 넘김] 맡길 내용`
-     (prompts/talk.md, talkabout·dispatch 줄 맥락 안내). 그 문장이 말풍선 답이 된다.
-     - AI 가 답 한 줄 뒤에 내용 없는 `[일로 넘김]` 만 쓰면 받은 말 그대로를 맡길 내용으로 (cut_marks·_talk_split 감쌈).
-     - AI 를 거치지 않고 일로 간 말(규칙·mode task·옛 습관대로 넘김 표시만 낸 답)은 뒤에서 가벼운 모델이 한 문장을 지어
+  A. 답 한 줄: 대화 AI 는 일로 넘길 때도 무엇을 해 둘지 받아 말하는 한 문장을 쓴다(prompts/talk.md [가르기]). 줄 안에서는 그 문장이
+     말풍선 답이 되고, 첫 화면에서 일로만 간 말은 물방울이 나뉘어 가는 것으로 보이므로 그 문장을 extra.say 에 두었다가 그 일의 줄에서 보인다.
+     - AI 를 거치지 않고 일로 간 말(규칙·mode task·넘김 표시만 낸 답)은 뒤에서 가벼운 모델이 한 문장을 지어
        그 자리 말풍선 글로 바꾼다(extra.ack). 모델이 안 되면 짧은 기본 문장. 끝난 뒤 "끝났어요 · …" 로 덮이지 않게 지킨다.
      답 자리 채우기는 줄 화면에서 보낸(줄에 든) 말에만 한다. 첫 화면의 일로 간 말은 예전처럼(움직임이 꼬이지 않게).
   B. 진행 줄: GET /threads/:id 의 경과 줄(kind step)을 일의 "차례(round)" 마다 만든다. 차례 = 처음 맡김 + 끝난 뒤 이어 시킨 것.
@@ -24,7 +23,7 @@
      상태가 바뀌어도 그 자리에 머문다(Claude 앱의 갈래 줄처럼). s: d 끝남 · r 하는 중 · w 차례 기다림 · m 답을 기다림.
      w·m 은 그릴 줄 아는 앱만(GET /threads/:id?steps=2), 옛 앱은 예전처럼 뺀다(옛 앱은 w 를 체크로 그리기 때문).
      더 실린 것: round(차례 번호), sum(끝난 차례의 결과 한 줄), now(하는 중이면 지금 하는 것).
-     이어 시킨 차례의 이름은 가벼운 모델이 짓는 짧은 이름(없으면 맡길 내용 앞부분).
+     이어 시킨 차례의 이름은 대화 AI 가 풀어 쓴 맡길 내용(짧으면 그대로), 길거나 없으면 가벼운 모델이 짓는 짧은 이름(그것도 없으면 맡길 내용 앞부분).
 
 기록: kv talkreply_rounds {"<일>": [{"at", "text", "title"?}]} (store.update_job 이 끝난 일을 다시 queued 로 이어 시킬 때).
      옛 이어 시키기는 일 기록의 "결과를 놓고 한 대화에서 이어서 시켰어요" 쪽지로도 찾는다.
@@ -41,11 +40,11 @@ import re
 import sys
 import threading
 import time
+import config
 
 V = 1
 ROUNDS = "talkreply_rounds"
 ROUND_NOTE = "결과를 놓고 한 대화에서 이어서 시켰어요"
-BARE = "⁣talkreply-bare⁣"     # 내용 없는 넘김 표시 자리(받은 말로 바꿈)
 FILL_WINDOW = 15 * 60                   # 이만큼 안의 말만 뒤에서 답 한 줄을 짓는다
 FILL_MODEL = "haiku"
 FILL_TIMEOUT = 40
@@ -56,17 +55,15 @@ _BAD_ACK = re.compile(r"맡겼어요|일 목록|일로 넘|\[|\]|#|\*\*|`|https?
 
 
 def _conf():   # 설정 칸 읽기는 config.part 하나로
-    import config
     return config.part("talkreply")
 
 
 def on(part=None):
-    import config
     return config.switch(_conf(), part)
 
 
 def _err(where, e):
-    sys.stderr.write("[hub] talkreply %s: %s %s\n" % (where, type(e).__name__, str(e)[:160]))
+    sys.stderr.write("[plop] talkreply %s: %s %s\n" % (where, type(e).__name__, str(e)[:160]))
 
 
 def _plain(s, n=None):
@@ -120,6 +117,14 @@ def short_title(text, n=26):
     t = _LEAD_NO.sub("", t)
     t = re.split(r"(?<=[.!?])\s|\n", t.strip())[0].rstrip(" .")
     return _plain(t, n)
+
+
+def line_title(text, n=26):
+    """이어 시킬 글(talkabout.follow_text)에서 대화 AI 가 풀어 쓴 첫 줄이 그대로 이름이 될 만큼 짧으면 그것, 아니면 ""."""
+    from talkabout import SAID
+    line, said, _ = str(text or "").partition(SAID)
+    t = short_title(line, 200) if said else ""
+    return t if len(t) <= n else ""
 
 
 def clean_ack(s):
@@ -237,12 +242,10 @@ def round_steps(store, j, want_wait=False, history=None):
             continue
         elif s in ("running", "planning"):
             st["s"], st["at"] = "r", float(j.get("started") or r["start"]) if r["i"] == 1 else r["start"]
-            try:
+            with oops.quiet():
                 proc = dispatch.job_process(j)
                 if proc:
                     st["now"] = proc[-1]
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         elif s == "failed" or (s == "canceled" and (j.get("summary") or j.get("path"))):
             st["s"], st["at"] = "d", float(j.get("finished") or r["start"])
             if s == "failed":
@@ -253,7 +256,7 @@ def round_steps(store, j, want_wait=False, history=None):
             st["s"], st["at"] = "m", r["start"]
         else:
             continue
-        try:
+        with oops.quiet():
             f = dispatch.ai_family(j.get("engine"), j.get("model"))
             if f and f != "tool":
                 st["ai"] = f
@@ -277,8 +280,6 @@ def round_steps(store, j, want_wait=False, history=None):
                 plan = dispatch.job_plan_steps(store, j)
                 if plan:
                     st["plan"] = plan
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         out.append((r["start"], st))
     return out
 
@@ -294,11 +295,9 @@ def place_steps(items, steps):
     after = {}     # base 의 몇 번째 뒤 → [걸음]
     tail = []
 
+    @oops.give(None, TypeError, ValueError)
     def at_of(it):
-        try:
-            return float(it.get("at")) if it.get("at") is not None else None
-        except (TypeError, ValueError):
-            return None
+        return float(it.get("at")) if it.get("at") is not None else None
     for start, st in sorted(steps, key=lambda x: x[0]):
         idx = None
         if st.get("round") == 1:
@@ -447,10 +446,11 @@ class Filler:
         if not jobs or said is None:
             return
         j, follow, task = self._task_line(jobs[0], r["at"])
-        got = self._model(jobs[0], said, task)
-        ack = clean_ack(got.get("ack")) or default_ack(bool(follow))
+        say = clean_ack(ex.get("say"))   # 대화 AI 가 넘기며 한 말
+        got = {} if say else self._model(jobs[0], said, task)
+        ack = say or clean_ack(got.get("ack")) or default_ack(bool(follow))
         if follow and not follow.get("title"):
-            t = _plain(got.get("title"), 26)
+            t = line_title(follow.get("text")) or _plain(got.get("title"), 26)
             if t and not _BAD_ACK.search(t):
                 if follow.get("rec") is not None:
                     set_round_title(st, jobs[0], follow["rec"], t)
@@ -464,7 +464,7 @@ class Filler:
         ex2 = _extra(r2[0]["extra"])
         if ex2.get("ack") or not is_relay(r2[0]["text"]):
             return
-        ex2["ack"] = {"text": ack, "by": "model" if clean_ack(got.get("ack")) else "default", "v": V}
+        ex2["ack"] = {"text": ack, "by": "talk" if say else "model" if clean_ack(got.get("ack")) else "default", "v": V}
         st.set_talk(int(tid), ack, done=True, extra=ex2)
 
     def fill_title(self, jid, idx):
@@ -472,9 +472,11 @@ class Filler:
         rs = _recs(st, jid)
         if not (0 <= idx < len(rs)) or rs[idx].get("title"):
             return
-        j = st.job(int(jid)) or {}
-        got = self._model(jid, rs[idx].get("text") or "", "앞서 한 일 '%s'에 이어서: %s" % (_plain(j.get("title"), 40), _plain(rs[idx].get("text"), 300)))
-        t = _plain(got.get("title"), 26)
+        t = line_title(rs[idx].get("text"))
+        if not t:
+            j = st.job(int(jid)) or {}
+            got = self._model(jid, rs[idx].get("text") or "", "앞서 한 일 '%s'에 이어서: %s" % (_plain(j.get("title"), 40), _plain(rs[idx].get("text"), 300)))
+            t = _plain(got.get("title"), 26)
         if not t or _BAD_ACK.search(t):
             t = short_title(rs[idx].get("text"))
         if t:
@@ -507,7 +509,6 @@ class Filler:
 # ------------------------------------------------------------------ 붙이기
 def install(srv):
     store, worker = srv.STORE, srv.WORKER
-    import worker as worker_mod
     tl = threading.local()
 
     # A-1. 끝난 일에 이어 시킬 때 차례를 적는다 (서버 /jobs/:id followup, 결과로 대화, carryon 모두 store.update_job 을 지난다)
@@ -533,33 +534,7 @@ def install(srv):
         return out
     store.update_job = update_job
 
-    # A-2. 답 한 줄 뒤에 내용 없는 넘김 표시만 있으면 받은 말 그대로를 맡길 내용으로
-    raw_cut = worker_mod.cut_marks
-
-    def cut_marks(text):
-        t = str(text or "")
-        if on():
-            lines = t.split("\n")
-            marks = getattr(worker_mod, "MARKS", ("[일로 넘김]", "[플롭 피드백]"))
-            # `[일로 넘김] [따로]` 처럼 [따로] 만 붙은 줄도 내용 없는 표시다. 못 알아보면 일이 안 생기고 표시가 남는다(12-17 점검 높음 20)
-            bare = lambda ln: " ".join(ln.replace("[따로]", " ").split()) in marks
-            body = [ln for ln in lines if ln.strip() and not bare(ln)]
-            if body and any(bare(ln) for ln in lines):
-                t = "\n".join((ln.strip() + " " + BARE) if bare(ln) else ln for ln in lines)
-        return raw_cut(t)
-    worker_mod.cut_marks = cut_marks
-
-    raw_split = worker._talk_split
-
-    def _talk_split(reply, q, src, ans, cuts, routed):
-        if any(p == BARE or p.endswith(BARE) for _, p in cuts or []):
-            att_mark = getattr(worker_mod, "ATT_MARK", "\n\n[첨부]\n")
-            body = _PROJ_TAG.sub("", str(q).split(att_mark)[0].strip()).strip() or str(q).split(att_mark)[0].strip()
-            cuts = [(m, body if (p == BARE or p.endswith(BARE)) else p) for m, p in cuts]
-        return raw_split(reply, q, src, ans, cuts, routed)
-    worker._talk_split = _talk_split
-
-    # A-3. 뒤에서 답 한 줄 짓기
+    # A-2. 뒤에서 답 한 줄 짓기
     filler = None
     if on("fill"):
         rw = getattr(worker, "_gate_rewrite", None)
@@ -602,16 +577,14 @@ def install(srv):
                 later[0].start()
         store.listeners.append(poke)
 
-    # A-4. 답 한 줄이 끝난 뒤 "끝났어요 · …" 로 덮이지 않게 (talkroute._settle 은 일이 끝나면 그 줄 글을 바꾼다)
+    # A-3. 답 한 줄이 끝난 뒤 "끝났어요 · …" 로 덮이지 않게 (talkroute._settle 은 일이 끝나면 그 줄 글을 바꾼다)
     raw_set_talk = store.set_talk
 
     def set_talk(tid, text, done=False, failed=False, quiet=False, extra=None):
-        try:
+        with oops.quiet():
             if done and isinstance(extra, dict) and isinstance(extra.get("ack"), dict) and extra["ack"].get("text") \
                     and is_relay(text) and not failed:
                 text = extra["ack"]["text"]
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return raw_set_talk(tid, text, done=done, failed=failed, quiet=quiet, extra=extra)
     store.set_talk = set_talk
 

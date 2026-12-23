@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """플롭-363 답하지 않는 Gemini: 거절당한 뒤 말없이 끝내면 까닭을 알려 이어 하게 하고, 그래도 안 되면 Claude 가 이어받는다.
-임시 폴더에만 쓴다 (가짜 Claude·Gemini):  HUB_RAM_GATE=0 python3 tests/mute_test.py"""
+임시 폴더에만 쓴다 (가짜 Claude·Gemini):  PLOP_RAM_GATE=0 python3 tests/mute_test.py"""
 import os, sys, tempfile, threading, time
 
-os.environ["HUB_RAM_GATE"] = "0"
-os.environ["HUB_REPORT_GATE"] = "0"
+os.environ["PLOP_RAM_GATE"] = "0"
+os.environ["PLOP_REPORT_GATE"] = "0"
 T = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(T))
-tmp = tempfile.mkdtemp(prefix="hub363-")
+tmp = tempfile.mkdtemp(prefix="plop363-")
 os.makedirs(tmp + "/Work/_AI작업실/drafts")
 os.makedirs(tmp + "/data")
-os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_CARDS=T + "/cards-test.json",
-                  HUB_CLAUDE=T + "/fake_claude.py", HUB_AGY=T + "/fake_agy.py", HUB_CODEX="/nonexistent/codex")
+os.environ.update(PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_CARDS=T + "/cards-test.json",
+                  PLOP_CLAUDE=T + "/fake_claude.py", PLOP_AGY=T + "/fake_agy.py", PLOP_CODEX="/nonexistent/codex")
 for f in ("fake_claude.py", "fake_agy.py"):
     os.chmod(os.path.join(T, f), 0o755)
 
@@ -30,13 +30,13 @@ conf = config.get()
 BOTH, ALONE = [config._ref("claude"), config._ref("gemini")], [config._ref("gemini")]
 conf["roles"] = dict(conf["roles"], work=BOTH, talk=BOTH)
 config.get = lambda: conf
-st = store.Store(os.path.join(tmp, "data", "hub.db"))
+st = store.Store(os.path.join(tmp, "data", "plop.db"))
 st.set("paused", True)
 w = worker.Worker(st, "http://127.0.0.1:0")
 server.STORE, server.WORKER = st, w
 talkroute.install(st, w, server.ROUTES, server.Bad)
 srv = server.Server(("127.0.0.1", 0), server.H)
-w.hub_url = "http://127.0.0.1:%d" % srv.server_address[1]
+w.plop_url = "http://127.0.0.1:%d" % srv.server_address[1]
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 
 

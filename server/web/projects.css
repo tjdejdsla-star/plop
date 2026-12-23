@@ -11,9 +11,6 @@
 .pjh .pji{width:20px;height:20px;stroke-width:1.5;color:var(--ink2)}
 .pjn{min-width:0;padding-left:8px}
 .pjn b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15.5px;font-weight:600;line-height:1.35;letter-spacing:-.022em}
-.pjb{display:grid;grid-template-rows:1fr;font-size:13px;line-height:18px;color:var(--ink3);transition:grid-template-rows .26s var(--pjf),opacity .16s}
-.pjb>span{min-height:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pjs.on .pjb{grid-template-rows:0fr;opacity:0}
 .pjh .num{font-size:13px;font-weight:500;color:var(--ink3);font-variant-numeric:tabular-nums}
 .projs .mk{display:grid;place-items:center;width:20px;height:20px}
 .pjh .cv{width:14px;height:14px;stroke-width:2;color:var(--ink3);transition:rotate .26s var(--pjf)}
@@ -35,8 +32,6 @@
 .rm-q{align-self:flex-end;margin:0 4px -8px 0;font-size:11.5px;color:var(--s-mute,var(--ink3))}
 .rm-pl{align-self:flex-start;max-width:88%;display:flex;flex-direction:column;gap:10px;font-size:15px;line-height:1.65;color:var(--s-body,var(--s-ink,var(--ink)));overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 .rm-pl p{margin:0;white-space:pre-wrap}
-.rm-step{align-self:flex-start;max-width:100%;margin:-6px 0;padding:2px 0;font-size:12.5px;line-height:18px;color:var(--s-mute,var(--ink3));text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media(hover:hover){.rm-step:hover{color:var(--s-ink,var(--ink))}}
 .rm-ans{align-self:stretch;margin:0;font-size:11.5px;line-height:18px;color:var(--s-mute,var(--ink3))}
 @media(max-width:900px){
 .rm-pl{box-sizing:border-box;padding:12px 18px;border-radius:20px;box-shadow:inset 0 1.5px 2px rgb(0 0 0/.34),inset 1px 0 1.5px rgb(0 0 0/.12),inset 0 -2px 2px rgb(255 255 255/.95),inset -1.5px 0 1.5px rgb(255 255 255/.8),0 3px 7px rgb(0 0 0/.07)}
@@ -53,10 +48,7 @@
 .rm-tail{align-self:flex-start;display:flex;align-items:flex-end;gap:4px;max-width:84%;margin:6px 0 -8px 26px;font-size:13px;line-height:18px;color:var(--s-mute,var(--ink3));text-align:left}
 .rm-tail svg{flex:none;width:16px;height:14px;margin-bottom:-6px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;opacity:.7}
 .rm-tail span{flex:0 1 auto;min-width:3em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rm-pill{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:0 8px 0 6px;border-radius:8px;background:var(--rm-blue-bg);color:var(--rm-blue);font:inherit;font-weight:500;line-height:1.55;vertical-align:baseline}
-.rm-pill svg{flex:none;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8}
-.rm-pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media(hover:hover){.rm-tail:hover{color:var(--s-ink,var(--ink))}.rm-pill:hover{background:color-mix(in srgb,var(--rm-blue) 18%,transparent)}}
+@media(hover:hover){.rm-tail:hover{color:var(--s-ink,var(--ink))}}
 .rm-ask{display:flex;flex-direction:column;gap:8px}
 .rm-ask small{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--ink3)}
 .rm-ask small .mk{display:grid;place-items:center;width:14px;height:14px}
@@ -134,7 +126,6 @@
 .app.nar .pjai{left:-19px}
 .app.nar .pjai.under{display:none}
 /* 12-18 사용자 "펼치면 프로젝트 옆에는 없어지고 아래 작업 중인 곳으로 내려가야지, 오른쪽으로": 펼친 이름 줄의 표시는 숨기고, 하는 중인 줄은 도는 고리를 오른쪽에 */
-.app.nar .projs .row.pjl.pjrun>.mk{display:grid}
 .pjh .mk{transition:opacity .2s}
 .pjs.on>.pjh .mk{opacity:0}
 .app.nar .pjr{margin-left:calc(var(--pjx) - 16px);padding-left:16px}
@@ -155,10 +146,6 @@
 @keyframes rmSpin{to{transform:rotate(360deg)}}
 .rm-card .rt{display:grid;place-items:center;width:14px;height:14px;color:var(--s-ink,var(--ink2))}
 .rm-card .rt svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;animation:rmSpin 1s linear infinite}
-.rm-ai{display:block;width:8px;height:8px;border-radius:50%;background:#9A9A9A}
-.rm-ai[data-ai="claude"]{background:#D97757}
-.rm-ai[data-ai="gemini"]{background:linear-gradient(135deg,#4285F4,#9B72CB 55%,#D96570)}
-.rm-ai:is([data-ai="gpt"],[data-ai="codex"]){background:#10A37F}
 .rm-meta{font-size:12px;line-height:1.4;color:var(--s-mute,var(--ink3));font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:reduce){.rm-card .rt svg{animation:none}}
 @media(prefers-reduced-motion:reduce){.rm-card .mk .spin{animation:none}}

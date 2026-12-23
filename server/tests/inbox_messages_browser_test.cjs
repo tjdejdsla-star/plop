@@ -28,7 +28,7 @@ for(const width of (process.env.WIDTHS||'320,390,768,980,1440').split(',').map(N
   page.on('pageerror',e=>{errors.push(e.message.slice(0,140));console.log('page error',errors.at(-1))});
   page.on('console',x=>{if(x.type()==='warning'&&x.text().includes('plop 장'))console.log('render',x.text())});
   await page.addInitScript(()=>{
-    window.HUB_API='';
+    window.PLOP_API='';
     window.EventSource=class extends EventTarget {
       constructor(){super();window.events=this;queueMicrotask(()=>this.onopen?.())}
       close(){}

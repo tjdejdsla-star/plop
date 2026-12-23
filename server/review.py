@@ -9,10 +9,12 @@ Auto 에서 "조심할 일"(작업 폴더 밖 고치기, 알아보기 어려운 
 설정(data/config.json "perm_review"): off(true 면 끔 → 조심할 일도 그냥 지나감, 옛 "욜로"와 같음), model(기본 haiku), engine, timeout(초, 기본 25)
 """
 from __future__ import annotations
+import oops
 import json
 import re
 import threading
 import time
+import config
 
 WANTS = ("write_out", "unclear", "tweak", "press", "hub", "install", "send", "outbox")   # 21:22 Auto 가 옛 욜로를 흡수: 설치·보내기도 검토 AI 가 먼저 봄
 CACHE_SEC = 3600
@@ -37,13 +39,10 @@ PROMPT = """너는 plop 이라는 AI 작업 도구의 권한 검토자다. 사�
 맨 첫 줄에 ALLOW, DENY, ASK 가운데 하나만 쓰고, 둘째 줄에 까닭을 한국어 해요체로 40자 안쪽으로 써라."""
 
 
+@oops.give(dict)
 def conf():
-    try:
-        import config
-        c = config.get().get("perm_review")
-        return c if isinstance(c, dict) else {}
-    except Exception:
-        return {}
+    c = config.get().get("perm_review")
+    return c if isinstance(c, dict) else {}
 
 
 def gate_conf():

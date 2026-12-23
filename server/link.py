@@ -18,7 +18,9 @@
 약속: docs/PROTOCOL.md
 """
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
+import oldnames
 import safefile  # a1-1210
 
 import base64
@@ -47,6 +49,7 @@ if os.path.isdir(_VENDOR) and _VENDOR not in sys.path:
 
 import linkcrypto as lc
 from wsock import WS, WSClosed
+import config, i18n
 
 VERSION = "1.0"
 DEFAULT_RELAY = os.environ.get("PLOP_LINK_RELAY") or "https://relay.sungdong.app"   # plop 공개 중계(잠긴 상자만 옮김). 직접 돌리려면 config link.relay
@@ -60,9 +63,9 @@ EXPIRE_DAYS = 180                # 이만큼 안 쓴 기기는 저절로 끊는�
 CHUNK = 60000                    # Noise 한 통(65535) 안에 머리까지 들어가게
 PING_EVERY = 25
 DEAD_AFTER = 80
-PASS_RES = ("content-type", "cache-control", "content-disposition", "x-hub-api", "content-security-policy",
+PASS_RES = ("content-type", "cache-control", "content-disposition", *(x.lower() for x in oldnames.API), "content-security-policy",
             "x-content-type-options", "etag", "last-modified", "accept-ranges", "content-range", "location")
-PASS_REQ = ("content-type", "accept", "last-event-id", "x-hub-key", "accept-language", "range", "if-none-match")
+PASS_REQ = ("content-type", "accept", "last-event-id", "x-plop-key", oldnames.OLD_KEY.lower(), "accept-language", "range", "if-none-match")
 T_OPEN, T_DATA, T_CLOSE = 1, 2, 3
 K_JSON, K_DATA = 1, 2
 
@@ -90,7 +93,7 @@ def mac_family():
         return ""
     # Apple silicon's hw.model often only contains a number such as Mac18,5.
     # Read just the product node. Older Intel models use the family in hw.model.
-    try:
+    with suppress(OSError, ValueError, TypeError, AttributeError, plistlib.InvalidFileException, subprocess.SubprocessError):
         raw = subprocess.check_output(
             ["/usr/sbin/ioreg", "-a", "-p", "IODeviceTree", "-r", "-n", "product", "-d", "1"],
             timeout=2, stderr=subprocess.DEVNULL)
@@ -101,8 +104,6 @@ def mac_family():
             family = _mac_family(str(product))
             if family:
                 return family
-    except (OSError, ValueError, TypeError, AttributeError, plistlib.InvalidFileException, subprocess.SubprocessError):
-        pass
     try:
         product = subprocess.check_output(["/usr/sbin/sysctl", "-n", "hw.model"],
                                           timeout=1, text=True, stderr=subprocess.DEVNULL)
@@ -145,13 +146,11 @@ def local_addresses():
         found = re.findall(r"inet (\d+\.\d+\.\d+\.\d+)", text)
     except Exception:
         found = []
-    try:
+    with oops.quiet():
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect(("192.0.2.1", 9))          # 보내지는 않음. 기본 길의 내 주소만 알아냄
         found.insert(0, s.getsockname()[0])
         s.close()
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     for ip in found:
         a, b = (int(x) for x in ip.split(".")[:2])
         ok = a == 10 or (a == 172 and 16 <= b <= 31) or (a == 192 and b == 168) or (a == 100 and 64 <= b <= 127)
@@ -172,11 +171,9 @@ def _kill_orphan_bonjour(port):
         parts = line.split(None, 2)
         if len(parts) == 3 and parts[1] == "1" and parts[2].startswith("/usr/bin/dns-sd -R") \
                 and " _plop._tcp local " in parts[2]:
-            try:
+            with oops.quiet():
                 os.kill(int(parts[0]), 15)
                 n += 1
-            except Exception as _oops_e:
-                oops.note(_oops_e)
     return n
 
 
@@ -192,10 +189,8 @@ class RelayPipe:
         self.ws.send(struct.pack("!BI", T_DATA, self.cid) + data)
 
     def close(self, why=""):
-        try:
+        with oops.quiet():
             self.ws.send(struct.pack("!BI", T_CLOSE, self.cid))
-        except Exception as _oops_e:
-            oops.note(_oops_e)
 
 
 class LanPipe:
@@ -319,10 +314,8 @@ class Session:
         for r in list(self.reqs.values()):
             r.cancel()
         self.reqs.clear()
-        try:
+        with oops.quiet():
             self.pipe.close(why)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         if was_open:
             self.link.session_down(self)
 
@@ -337,8 +330,6 @@ _NO_REDIRECT = urllib.request.build_opener(_Stay)
 
 def _push_url_ok(url):
     """기기가 알려 준 알림 주소: https 이고 바깥(공인) 호스트만."""
-    import ipaddress
-    import socket
     import urllib.parse
     u = urllib.parse.urlparse(url)
     if u.scheme != "https" or not u.hostname:
@@ -393,11 +384,9 @@ class Req:
         self.cancelled = True
         c = self.conn
         if c is not None:
-            try:
+            with oops.quiet():
                 if c.sock:
                     c.sock.shutdown(socket.SHUT_RDWR)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
 
     def send(self, plain):
         if self.cancelled:
@@ -446,11 +435,9 @@ class Req:
                 log("req error %s %s" % (self.path.split("?")[0][:60], type(e).__name__))
         finally:
             self.sess.reqs.pop(self.id, None)
-            try:
+            with oops.quiet():
                 if self.conn:
                     self.conn.close()
-            except Exception as _oops_e:
-                oops.note(_oops_e)
 
 
 # ---------------------------------------------------------------- 같은 Wi-Fi 연결 자리
@@ -529,10 +516,8 @@ class _LanHandler(socketserver.BaseRequestHandler):
 
 
 def _cut_sock(sock):
-    try:
+    with suppress(OSError):   # 이미 닫힘
         sock.shutdown(socket.SHUT_RDWR)
-    except OSError:
-        pass      # 이미 닫힘
 
 
 class _LanServer(socketserver.ThreadingTCPServer):
@@ -575,12 +560,10 @@ class Link:
         self.events = self._load_log()[-20:]      # 최근 일(화면용). 전체는 log.jsonl
 
     # ---- 파일
+    @oops.give(dict)
     def _read_conf(self):
-        try:
-            with open(os.path.join(self.data_dir, "config.json"), encoding="utf-8") as f:
-                return (json.load(f).get("link") or {})
-        except Exception:
-            return {}
+        with open(os.path.join(self.data_dir, "config.json"), encoding="utf-8") as f:
+            return (json.load(f).get("link") or {})
 
     def _load_keys(self):
         path = os.path.join(self.data_dir, "link", "keys.json")
@@ -602,30 +585,24 @@ class Link:
                 self.copy_of = home
             else:
                 d["home"] = here
-                try:
+                with oops.quiet():
                     _write_secret(path, d)
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
         return kp, tok
 
+    @oops.give(dict)
     def _load_devices(self):
-        try:
-            with open(os.path.join(self.dir, "devices.json"), encoding="utf-8") as f:
-                d = json.load(f)
-            return {x["id"]: x for x in d.get("devices", []) if x.get("id") and x.get("pub")}
-        except Exception:
-            return {}
+        with open(os.path.join(self.dir, "devices.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        return {x["id"]: x for x in d.get("devices", []) if x.get("id") and x.get("pub")}
 
     def _save_devices(self):
         _write_secret(os.path.join(self.dir, "devices.json"),
                       {"v": 1, "devices": sorted(self.devices.values(), key=lambda x: x.get("added", 0))})
 
+    @oops.give(list, OSError, ValueError)
     def _load_log(self):
-        try:
-            with open(self.log_path, encoding="utf-8") as f:
-                return [json.loads(x) for x in f.read().splitlines()[-LOG_KEEP:] if x.strip()]
-        except (OSError, ValueError):
-            return []
+        with open(self.log_path, encoding="utf-8") as f:
+            return [json.loads(x) for x in f.read().splitlines()[-LOG_KEEP:] if x.strip()]
 
     def note(self, text, name=""):
         """기록 한 줄. 파일에도 남겨 다시 켜도 누가 언제 이었는지 볼 수 있게 한다."""
@@ -635,7 +612,7 @@ class Link:
         self.events.append(ev)
         del self.events[:-20]
         log(text + (": " + ev["name"] if name else ""))
-        try:
+        with oops.quiet(OSError):
             with self.log_lock:
                 old = self._load_log()[-(LOG_KEEP - 1):]
                 os.makedirs(self.dir, mode=0o700, exist_ok=True)
@@ -643,8 +620,6 @@ class Link:
                 with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
                     f.write("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in old + [ev]))
                 os.replace(tmp, self.log_path)
-        except OSError as _oops_e:
-            oops.note(_oops_e)
 
     # ---- 모르는 접속이 몰려도 plop 이 느려지지 않게
     def hs_enter(self, sock, ip):
@@ -691,12 +666,10 @@ class Link:
         n = self.conf.get("name")
         if n:
             return str(n)[:60]
-        try:
+        with oops.quiet():
             out = subprocess.run(["/usr/sbin/scutil" if os.path.exists("/usr/sbin/scutil") else "scutil", "--get", "ComputerName"], capture_output=True, text=True, timeout=3).stdout.strip()
             if out:
                 return out[:60]
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return (socket.gethostname().split(".")[0] or "Mac")[:60]
 
     def lan_hints(self):
@@ -775,7 +748,6 @@ class Link:
         return dev, None
 
     def _tell_new(self, name, others):
-        import i18n
         say = lambda s: i18n.out(s, i18n.home_lang())
         self.notify(say("새 기기가 연결됐어요"), name + "\n" + say("모르는 기기면 설정 > Mac > 기기에서 끊어 주세요."),
                     only=others, collapse="link-new")
@@ -787,10 +759,8 @@ class Link:
                 self._save_devices()
             victims = [s for s in self.sessions if s.device and s.device["id"] == did]
         for s in victims:
-            try:
+            with oops.quiet():
                 s.send_json({"t": "bye", "why": "forgotten"})
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             s.close("forgotten")
         if dev:
             self.note("기기를 끊었어요", dev.get("name"))
@@ -893,7 +863,6 @@ class Link:
 
     def set_relay(self, on):
         """691-1211 밖에서도 연결(중계) 켜기·끄기. 끄면 같은 Wi-Fi 에서만 이어진다. 바로 바뀌고 설정에 남는다."""
-        import config
         on = bool(on)
         cur = dict(config.get().get("link") or {})
         cur["relay_on"] = on
@@ -911,10 +880,8 @@ class Link:
             self.relay_stop.set()
             ws = self.relay_ws
             if ws:
-                try:
+                with oops.quiet():
                     ws.close()
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
             self.relay_online = False
             self.relay_error = "off"
         self.note("밖에서도 연결(중계)을 %s" % ("켰어요" if on else "껐어요"))
@@ -929,11 +896,9 @@ class Link:
             self.lan_server.shutdown()
             self.lan_server.server_close()
         if self.bonjour:
-            try:
+            with oops.quiet():
                 self.bonjour.stdin.close()      # 감싼 sh 가 읽기 끝을 보고 dns-sd 를 끈다
                 self.bonjour.wait(3)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         for s in list(self.sessions):
             s.close("shutdown")
 
@@ -1125,11 +1090,9 @@ def install(routes, bad, data_dir, port_fn, version=""):
         return None
 
     def _me(h):   # linkdev-1211 폰 연결을 거쳐 온 요청이면 그 기기 번호(연결 통로가 붙인 표가 맞을 때만 믿음)
-        try:
+        with oops.quiet():
             if h.headers.get("X-Plop-Link") == MARK:
                 return str(h.headers.get("X-Plop-Device") or "")
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return ""
 
     def r_devices(h, qs):   # linkdev-1211 아이폰 설정 > Mac > 기기

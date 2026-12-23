@@ -1,5 +1,5 @@
 """묶음 6 시험 (b6-1211): 사이트별 로그인 묶음·playwright 붙이기·네트워크 오류 한 줄·Mac 앱 조작 확인 카드·시뮬레이터 끄기.
-진짜 AI·브라우저·시뮬레이터를 띄우지 않는다(HUB_BROWSER_DRY, 가짜 xcrun). python3 tests/browser_b6_1211_test.py"""
+진짜 AI·브라우저·시뮬레이터를 띄우지 않는다(PLOP_BROWSER_DRY, 가짜 xcrun). python3 tests/browser_b6_1211_test.py"""
 import json, os, stat, subprocess, sys, tempfile, time, urllib.error, urllib.request
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(HERE, "tests"))
@@ -25,9 +25,9 @@ json.dump({"report_gate": {"off": True}, "next_actions": {"off": True},
            "engines": {"claude": {"type": "claude_code", "bin": "/usr/bin/false"}},
            "roles": {"plan": ["claude:sonnet"], "talk": ["claude:sonnet"], "work": ["claude"]}}, open(D + "/config.json", "w"))
 port = free_port()
-env = dict(os.environ, HUB_DATA=D, HUB_CONFIG=D + "/config.json", HUB_WORK_DIR=S + "/Work", HUB_PORT=str(port), HUB_ADDONS="0",
-           HUB_SIGNALS="0", HUB_PROBE="0", HUB_SELF_RESTART="0", HUB_AWAKE="0", HUB_CARDS=HERE + "/tests/cards-test.json",
-           PYTHONDONTWRITEBYTECODE="1", HUB_BROWSER_DRY="1", HUB_SUPER="0")
+env = dict(os.environ, PLOP_DATA=D, PLOP_CONFIG=D + "/config.json", PLOP_WORK_DIR=S + "/Work", PLOP_SERVER_PORT=str(port), PLOP_ADDONS="0",
+           PLOP_SIGNALS="0", PLOP_PROBE="0", PLOP_SELF_RESTART="0", PLOP_AWAKE="0", PLOP_CARDS=HERE + "/tests/cards-test.json",
+           PYTHONDONTWRITEBYTECODE="1", PLOP_BROWSER_DRY="1", PLOP_SUPER="0")
 B = "http://127.0.0.1:%d" % port
 
 
@@ -130,8 +130,8 @@ try:
     got = py("ANSWER = 'allowed'\n" + FAKE + "class R: job_id = 15; prompt = '웹 화면 고치기'\nclass R2: job_id = 16; prompt = '메모 앱을 눌러 보고 확인'\n"
              "print(json.dumps([preview.codex_keep_computer(R), preview.codex_keep_computer(R2), len(St.asks)]))")
     check("Codex: 바랄 때만 카드 뒤 켬", got == [False, True, 1], got)
-    got = py("ANSWER = 'allowed'\n" + FAKE + "a = preview.gate_mcp(%s, {'id': 17})\nprint(json.dumps(sorted(a)))" % srvs, {"HUB_MACASK": "0"})
-    check("HUB_MACASK=0 이면 묻지 않고 뺌", got == ["playwright"], got)
+    got = py("ANSWER = 'allowed'\n" + FAKE + "a = preview.gate_mcp(%s, {'id': 17})\nprint(json.dumps(sorted(a)))" % srvs, {"PLOP_MACASK": "0"})
+    check("PLOP_MACASK=0 이면 묻지 않고 뺌", got == ["playwright"], got)
 
     # 1010 시뮬레이터: 창 없이 켜고, 이 일이 켠 것만 끔
     fx = S + "/xcrun"
@@ -144,19 +144,19 @@ try:
     os.makedirs(D + "/sim", exist_ok=True)
     sl = D + "/sim/21.txt"
     sh = os.path.join(HERE, "tools", "simshot.sh")
-    r = subprocess.run(["bash", sh, "boot"], env=dict(env, HUB_XCRUN=fx, PLOP_SIM_LOG=sl), capture_output=True, text=True)
+    r = subprocess.run(["bash", sh, "boot"], env=dict(env, PLOP_XCRUN=fx, PLOP_SIM_LOG=sl), capture_output=True, text=True)
     check("boot: 꺼진 iPhone 켜고 기록", r.stdout.strip() == "11111111-2222-3333-4444-555555555555" and
           open(sl).read().strip() == "11111111-2222-3333-4444-555555555555" and "simctl boot 11111111" in open(xl).read()
           and "Simulator.app" not in open(xl).read() and "create" not in open(xl).read(), (r.stdout, r.stderr))
-    r = subprocess.run(["bash", sh, "boot", "iPad Air"], env=dict(env, HUB_XCRUN=fx, PLOP_SIM_LOG=sl), capture_output=True, text=True)
+    r = subprocess.run(["bash", sh, "boot", "iPad Air"], env=dict(env, PLOP_XCRUN=fx, PLOP_SIM_LOG=sl), capture_output=True, text=True)
     check("boot: 이미 켜진 건 기록 안 함", r.stdout.strip().startswith("66666666") and "66666666" not in open(sl).read(), r.stdout)
-    r = subprocess.run(["bash", sh, "off", "66666666-2222-3333-4444-555555555555"], env=dict(env, HUB_XCRUN=fx, PLOP_SIM_LOG=sl),
+    r = subprocess.run(["bash", sh, "off", "66666666-2222-3333-4444-555555555555"], env=dict(env, PLOP_XCRUN=fx, PLOP_SIM_LOG=sl),
                        capture_output=True, text=True)
     check("off: 남이 켠 기기는 그대로", "shutdown 66666666" not in open(xl).read() and "그대로" in r.stderr, r.stderr)
-    r = subprocess.run(["bash", sh, "shot", "11111111-2222-3333-4444-555555555555", S + "/a.png"], env=dict(env, HUB_XCRUN=fx),
+    r = subprocess.run(["bash", sh, "shot", "11111111-2222-3333-4444-555555555555", S + "/a.png"], env=dict(env, PLOP_XCRUN=fx),
                        capture_output=True, text=True)
     check("shot: simctl io screenshot", "io 11111111-2222-3333-4444-555555555555 screenshot" in open(xl).read(), r.stderr)
-    got = py("print(json.dumps(preview._sim_off(21)))", {"HUB_XCRUN": fx})
+    got = py("print(json.dumps(preview._sim_off(21)))", {"PLOP_XCRUN": fx})
     check("일이 끝나면 이 일이 켠 기기만 끔", got == ["11111111-2222-3333-4444-555555555555"] and
           "simctl shutdown 11111111" in open(xl).read() and os.path.exists(sl + ".done"), got)
     got = py("import ports\nports.LOADED['on'] = True\nclass R: job_id = 22\nprint(json.dumps(ports.env_for(R)))")

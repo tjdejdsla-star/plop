@@ -16,6 +16,7 @@ state.notif_seen 에도 같은 것을 실어 열린 화면이 바로 따라온�
 import re
 import threading
 import time
+import oops
 
 # 같은 시각의 다른 알림까지 읽히지 않게, 직접 연 것만 종류·번호와 그때의 시각으로 구분한다.
 _WRITE = threading.RLock()
@@ -87,7 +88,6 @@ def _thread_unseen(store, key):
         store.x("UPDATE threads SET seen_at=NULL WHERE id=?", (tid,))
         return True
     except Exception as _oops_e:
-        import oops
         oops.note(_oops_e)
         return False
 

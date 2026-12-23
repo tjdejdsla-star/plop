@@ -3,6 +3,8 @@
 """플롭-499 Skill++ 새 스킬·프로젝트 이름·설명 자동 차별화 규칙 시험.
 python3 tests/skillrefine_499_test.py"""
 import json
+import _tools
+from _tools import check
 import os
 import sqlite3
 import subprocess
@@ -13,31 +15,19 @@ import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hubskillpp-"))
-os.environ["HUB_DATA"] = tmp + "/unit_data"
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plopskillpp-"))
+os.environ["PLOP_DATA"] = tmp + "/unit_data"
 os.makedirs(tmp + "/unit_data", exist_ok=True)
-sys.path.insert(0, HUB)
+sys.path.insert(0, PLOP)
 
 import dispatch as D
 import skillrefine as SR
 import store
 
-ok_n = 0
-
-
-def check(name, cond, detail=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        if detail is not None:
-            print("    상세:", detail, flush=True)
-        raise SystemExit(1)
-    ok_n += 1
-
 
 print("1. 핵심 정제 파이프라인(스킬: 설명 차별화 · 맡지 않는 일 · 이름 명확화)")
-st = store.Store(os.path.join(tmp, "unit_data", "hub.db"))
+st = store.Store(os.path.join(tmp, "unit_data", "plop.db"))
 SR.ensure(st)
 
 # 첫 스킬: 기존 항목이 없으므로 이름·설명 그대로
@@ -165,7 +155,7 @@ open(p_old, "w", encoding="utf-8").write(old_md)
 open(p_new, "w", encoding="utf-8").write(new_md)
 
 proc = subprocess.run(
-    [sys.executable, os.path.join(HUB, "skillrefine.py"), "apply", p_new, "--dirs", skdir],
+    [sys.executable, os.path.join(PLOP, "skillrefine.py"), "apply", p_new, "--dirs", skdir],
     capture_output=True, text=True, check=True,
 )
 cli_res = json.loads(proc.stdout)
@@ -227,27 +217,16 @@ os.makedirs(tmp + "/srv_data", exist_ok=True)
 os.makedirs(tmp + "/sessions", exist_ok=True)
 with open(tmp + "/srv_data/config.json", "w") as f:
     json.dump({"route": {"missions": "off", "council": "off"}, "ram_max_wait_min": 0, "parallel": 1, "sian": {"auto": False}}, f)
-env = dict(os.environ, HUB_DATA=tmp + "/srv_data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT),
-           HUB_CLAUDE=tmp + "/none", HUB_AGY=tmp + "/none", HUB_CODEX=tmp + "/none",
-           HUB_CARDS=HUB + "/cards.json", PYTHONDONTWRITEBYTECODE="1",
-           HUB_SELF_RESTART="0", HUB_SESSIONS_DIR=tmp + "/sessions", HUB_RAM_GATE="0", HUB_PROBE="0")
+env = dict(os.environ, PLOP_DATA=tmp + "/srv_data", PLOP_WORK_DIR=WORK, PLOP_SERVER_PORT=str(PORT),
+           PLOP_CLAUDE=tmp + "/none", PLOP_AGY=tmp + "/none", PLOP_CODEX=tmp + "/none",
+           PLOP_CARDS=PLOP + "/cards.json", PYTHONDONTWRITEBYTECODE="1",
+           PLOP_SELF_RESTART="0", PLOP_SESSIONS_DIR=tmp + "/sessions", PLOP_RAM_GATE="0", PLOP_PROBE="0")
 
 
-def call(path, body=None):
-    req = urllib.request.Request(
-        BASE + path,
-        data=json.dumps(body).encode("utf-8") if body is not None else None,
-        headers={"Content-Type": "application/json"},
-        method="POST" if body is not None else "GET",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
+call = _tools.caller(BASE)
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=open(tmp + "/srv.err", "w"))
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=open(tmp + "/srv.err", "w"))
 srv.stdout.readline()
 time.sleep(0.4)
 try:
@@ -296,11 +275,11 @@ finally:
         srv.kill()
 
 print("6. 지시문 규칙 반영 확인")
-plan_md = open(os.path.join(HUB, "prompts", "plan.md"), encoding="utf-8").read()
-work_md = open(os.path.join(HUB, "prompts", "work.md"), encoding="utf-8").read()
+plan_md = open(os.path.join(PLOP, "prompts", "plan.md"), encoding="utf-8").read()
+work_md = open(os.path.join(PLOP, "prompts", "work.md"), encoding="utf-8").read()
 check("plan.md 에 Skill++ 세 규칙(차별화·맡지 않는 일·겹칠 때만 한정어) 포함",
       "맡지 않는 일" in plan_md and "한정어" in plan_md and "차별화" in plan_md)
 check("work.md 에 새 스킬 추가 시 Skill++ 규칙·도구 안내 포함",
       "맡지 않는 일" in work_md and "한정어" in work_md and "skillrefine.py" in work_md)
 
-print("\n모두 통과: %d개" % ok_n)
+print("\n모두 통과: %d개" % check.n)

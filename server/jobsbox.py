@@ -1,23 +1,23 @@
 # -*- coding: utf-8 -*-
 """sandbox-1203 plop 고치기 일의 Claude 를 macOS 샌드박스(Claude Code sandbox, Seatbelt) 안에서 돌린다.
 
-왜: 고치기 일은 각자 사본(projects/plop-고치기사본/<번호>/hub)에서 고치는데, 지금까지는 '원본은 고치지 마라'는 글로만 막았다.
+왜: 고치기 일은 각자 사본(projects/plop-고치기사본/<번호>/plop)에서 고치는데, 지금까지는 '원본은 고치지 마라'는 글로만 막았다.
      모두 맡기기에서는 python·sed·perl 같은 명령이 원본·운영 서버·다른 폴더를 써도 카드 없이 지나갔다.
      샌드박스를 켜면 Bash 와 그 자식 프로그램은 운영체제가 막아서, 아래 자리 말고는 쓰지 못한다.
 
 쓸 수 있는 자리 (그 밖은 운영체제가 막음. 읽기는 예전처럼 어디든, 비밀 파일 막기는 사용자 설정 그대로)
-  - 이 일의 사본 <box>/hub 와 상자 <box> (Claude 를 상자에서 띄운다: 작업 폴더 '.' 는 샌드박스가 늘 열어 두므로 ~/Work 에서 띄우면
+  - 이 일의 사본 <box>/plop 와 상자 <box> (Claude 를 상자에서 띄운다: 작업 폴더 '.' 는 샌드박스가 늘 열어 두므로 ~/Work 에서 띄우면
     ~/Work 전체가 열린다. 상자의 base·prev·meta.json 은 다시 막는다. 상대 경로 군것은 상자에 떨어져 원본에 합쳐지지 않는다)
   - 화면 사진 자리 drafts/플롭-<번호>, drafts/플롭-<번호>-*   · 정리대기(지우는 대신 옮기는 곳)
   - 임시 폴더($TMPDIR), 프로그램 캐시(~/.cache, ~/Library/Caches, ~/.npm)
-  - 앱(아이폰) 고치기 일만: hub-ios 원본과 ~/Library/Developer (빌드 중간 파일)
+  - 앱(아이폰) 고치기 일만: plop-ios 원본과 ~/Library/Developer (빌드 중간 파일)
 인터넷은 모두 열어 둔다(대신 프록시를 거친다). 127.0.0.1 의 plop·시험 서버와 포트 열기도 된다.
 
 샌드박스 안에서 못 도는 것(가상 아이폰 simctl, xcodebuild, Chrome 화면 찍기)은 excludedCommands 로 단독 명령일 때 밖에서 돌고,
 파이프·&& 로 묶여 막히면 AI 가 dangerouslyDisableSandbox 로 다시 묻는다. 그 물음은 approve.py 가 escape_ok() 로 먼저 보고
 정해 둔 프로그램(OUT_OK)과 읽기만 하는 도움 명령뿐일 때만 plop 의 보통 허락 길로 넘긴다. 나머지는 묻지 않고 거절한다.
 
-Edit·Write 도구는 샌드박스 밖이다: 이 일에서는 plop 원본(projects/hub) 고치기를 --settings 의 deny 로 막는다.
+Edit·Write 도구는 샌드박스 밖이다: 이 일에서는 plop 원본(projects/plop) 고치기를 --settings 의 deny 로 막는다.
 Claude 를 ~/Work 가 아닌 곳에서 띄우므로 ~/Work/.claude/settings.json 의 허락·막기 규칙은 --settings 에 그대로 옮겨 싣는다.
 (~/Work/CLAUDE.md 는 위 폴더를 거슬러 올라가며 읽혀 그대로 실린다.)
 
@@ -25,10 +25,12 @@ Claude 를 ~/Work 가 아닌 곳에서 띄우므로 ~/Work/.claude/settings.json
 끄기: "job_sandbox": {"off": true}  (다음 일부터 예전처럼 ~/Work 에서, 샌드박스 없이)
 """
 from __future__ import annotations
+import oops
 import json
 import os
 import re
 import shlex
+import config
 
 HOME = os.path.expanduser("~")
 
@@ -39,18 +41,17 @@ OUT_OK = {"xcrun", "simctl", "xcodebuild", "xcode-select", "swift", "swiftc", "d
 HELPERS = {"cd", "head", "tail", "grep", "egrep", "fgrep", "cat", "ls", "wc", "sort", "uniq", "cut", "tr", "echo", "printf",
            "sleep", "true", "false", "test", "[", "pwd", "date", "basename", "dirname", "which", "awk", "jq", "file",
            "stat", "du", "env", "export", "timeout", "time", "nice", "column", "fold", "nl"}
-APP = re.compile(r"swift|swiftui|xcode|ios|아이폰|맥\s*앱|앱\s*(화면|틀|원본|빌드|설치)|hub-ios|testflight|위젯|시뮬레이터|\.swift|"
+APP = re.compile(r"swift|swiftui|xcode|ios|아이폰|맥\s*앱|앱\s*(화면|틀|원본|빌드|설치)|plop-ios|testflight|위젯|시뮬레이터|\.swift|"
                  r"native|네이티브|물방울|서랍|아일랜드|라이브\s*액티비티", re.I)
 
 
 def conf():   # 설정 칸 읽기는 config.part 하나로
-    import config
     return config.part("job_sandbox")
 
 
 def on(kind="fix", c=None):
     c = conf() if c is None else c
-    if c.get("off") or os.environ.get("HUB_JOB_SANDBOX") == "0":
+    if c.get("off") or os.environ.get("PLOP_JOB_SANDBOX") == "0":
         return False
     return bool(c.get(kind, kind == "fix"))
 
@@ -76,7 +77,7 @@ def write_roots(ws, jid, work_dir, drafts, trash, live, app=False, c=None):
              _real(os.path.join(work_dir, trash)),
              os.path.join(HOME, ".cache"), os.path.join(HOME, "Library", "Caches"), os.path.join(HOME, ".npm")]
     if app:
-        ios = os.path.join(os.path.dirname(_real(live)), "hub-ios")
+        ios = os.path.join(os.path.dirname(_real(live)), "plop-ios")
         if os.path.isdir(ios):
             roots.append(_real(ios))
         roots.append(os.path.join(HOME, "Library", "Developer"))
@@ -88,14 +89,12 @@ def write_roots(ws, jid, work_dir, drafts, trash, live, app=False, c=None):
     return out
 
 
+@oops.give(dict)
 def _work_permissions(work_dir):
     """~/Work/.claude/settings.json 의 permissions (작업 폴더를 옮겨도 같은 규칙이 실리게)."""
-    try:
-        with open(os.path.join(work_dir, ".claude", "settings.json"), encoding="utf-8") as f:
-            p = json.load(f).get("permissions") or {}
-        return {k: list(v) for k, v in p.items() if k in ("allow", "ask", "deny") and isinstance(v, list)}
-    except Exception:
-        return {}
+    with open(os.path.join(work_dir, ".claude", "settings.json"), encoding="utf-8") as f:
+        p = json.load(f).get("permissions") or {}
+    return {k: list(v) for k, v in p.items() if k in ("allow", "ask", "deny") and isinstance(v, list)}
 
 
 def settings(roots, live, work_dir, c=None, box=None):

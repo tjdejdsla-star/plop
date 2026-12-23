@@ -21,6 +21,7 @@ plop 안쪽 글은 한국어 원문 그대로 두고, 밖으로 나가는 자리
 표준 라이브러리만 쓴다. 어떤 글이 와도 예외를 내지 않는다.
 """
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
 import safefile  # a1-1210
 
@@ -31,9 +32,10 @@ import re
 import subprocess
 import threading
 import time
+import config, outgate as _og, rules as _ru, when as _wh
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.environ.get("HUB_DATA") or os.path.join(HERE, "data")
+DATA = os.environ.get("PLOP_DATA") or os.path.join(HERE, "data")
 LOCALES = os.path.join(HERE, "locales")
 LANGS = ("ko", "en")                     # 사전이 있는 언어. 새 언어는 locales/<코드>.json 만 넣으면 여기에 저절로 더함
 NAMES = {"ko": "한국어", "en": "English"}
@@ -63,18 +65,14 @@ def norm(code):
 
 def available():
     out = set(LANGS)
-    try:
+    with suppress(OSError):
         for f in os.listdir(LOCALES):
             if f.endswith(".json") and not f.startswith("_"):
                 out.add(f[:-5])
-    except OSError:
-        pass
-    try:   # extend-1211(861) 사용자가 더한 사전 data/locales/<코드>.json
+    with suppress(OSError):   # extend-1211(861) 사용자가 더한 사전 data/locales/<코드>.json
         for f in os.listdir(os.path.join(DATA, "locales")):
             if f.endswith(".json") and not f.startswith("_") and re.fullmatch(r"[a-z]{2,3}\.json", f):
                 out.add(f[:-5])
-    except OSError:
-        pass
     return sorted(out)
 
 
@@ -85,24 +83,19 @@ def _fit(code):
     return c if c in available() else "en"
 
 
+@oops.give('auto')
 def _setting():
-    try:
-        import config
-        v = (config.get() or {}).get("lang") or "auto"
-        return str(v)
-    except Exception:
-        return "auto"
+    v = (config.get() or {}).get("lang") or "auto"
+    return str(v)
 
 
 def _load_state():
     if _state["loaded"]:
         return
     _state["loaded"] = True
-    try:
+    with oops.quiet():
         with open(os.path.join(DATA, "i18n.json"), encoding="utf-8") as f:
             _state["device"] = _fit(json.load(f).get("device"))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 def _system():
@@ -162,11 +155,9 @@ def seen(code):
         _load_state()
         if _state["device"] != c:
             _state["device"] = c
-            try:
+            with suppress(OSError):
                 os.makedirs(DATA, exist_ok=True)
                 safefile.write_json(os.path.join(DATA, "i18n.json"), {"device": c, "at": int(time.time())}, ensure_ascii=True)
-            except OSError:
-                pass
     return c
 
 
@@ -185,20 +176,26 @@ def reset(token):
 def from_headers(headers):
     """요청 머리에서 언어: X-Plop-Lang 이 있으면 그것, 없으면 Accept-Language. 여기서는 기억하지 않는다:
     기억(seen)은 guard 를 지난 요청만(install 의 guard 감싸기). 막힌 요청이 서버 언어를 바꾸던 것(12-17 점검 중간)."""
-    try:
+    with oops.quiet():
         x = headers.get("X-Plop-Lang")
         if x:
             return _fit(x)
         a = headers.get("Accept-Language")
         if a and _setting() == "auto" and not _state.get("device"):
             return _fit(a)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return None
 
 
 # ------------------------------------------------------------------ 사전
 _HOLE = re.compile(r"\{(\d+)\}")
+
+
+_TIED = re.compile(r"[가-힣]\s?\{\d+\}|\{\d+\}\s?[가-힣]")
+
+
+def _tied(key):
+    """자리와 말이 이어진 짧은 틀("{1} 메모", "오늘 {1}", "{1}으로 바꾸기"). 사용자가 적은 글도 이 꼴이라 다 옮겨질 때만 쓴다."""
+    return bool(_TIED.search(key)) and len(HAN.findall(_HOLE.sub("", key))) < (6 if key.endswith("기") else 5)
 
 
 def _compile(key):
@@ -251,11 +248,9 @@ def catalog(code):
                 continue
             if _HOLE.search(k):
                 exact[k] = v      # T("…{1}…") 처럼 틀 그대로 불러도 맞게
-                try:
+                with suppress(re.error):
                     rx, anchor, w = _compile(k)
-                    tpl.append((k, rx, v, w, anchor))
-                except re.error:
-                    pass
+                    tpl.append((k, rx, v, w, anchor, _tied(k)))
             else:
                 exact[k] = v
         tpl.sort(key=lambda t: -t[3])
@@ -268,16 +263,18 @@ def _pick(v, n=None):
     """수에 따라 고르는 값 {"one": .., "other": ..}."""
     if isinstance(v, dict):
         if n is not None:
-            try:
+            with suppress(ValueError):
                 if float(str(n).replace(",", "")) == 1:
                     return v.get("one") or v.get("other") or ""
-            except ValueError:
-                pass
         return v.get("other") or v.get("one") or ""
     return str(v)
 
 
 _PARTICLE_TAIL = re.compile(r"^(.*[A-Za-z0-9)\]」』\"'])\s?(?:이|가|은|는|을|를|에게|에게서|에|에서|로|으로|와|과|의|랑|이랑|도|만|께|한테|이에요|예요|이야|야|이고|고)$", re.S)
+
+
+_NAME = re.compile(r"(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Mac|Google|Claude|Gemini|Codex|Super|Settings|Studio)\b")   # 문장 가운데서도 크게 쓰는 이름
+_DAYS = re.compile(r"([월화수목금토일](?:·[월화수목금토일])+)(?:요일)?")   # "월·수·금"
 
 
 def _fill(value, groups, code, depth):
@@ -298,8 +295,9 @@ def _fill(value, groups, code, depth):
         if m.start() > 0 and text[m.start() - 1] in "'\"‘“「『" :
             return g        # '{1}'·「{1}」 처럼 따옴표 안 자리는 제목·이름이라 그대로
         t = _tr(g, code, depth + 1)
-        # 옮긴 조각이 문장 가운데 들어가면 첫 글자를 작게("Tomorrow night" → "tomorrow night"), "AI"·"Mac" 같은 이름은 그대로
-        if m.start() > 0 and re.search(r"[^\s.!?:]\s*$", text[:m.start()]) and re.match(r"[A-Z][a-z]", t):
+        # 옮긴 조각이 문장 가운데 들어가면 첫 글자를 작게("Tomorrow night" → "tomorrow night"), "Mac"·"Claude"·"Mon" 같은 이름은 그대로
+        if (m.start() > 0 and re.search(r"[^\s.!?:]\s*$", text[:m.start()]) and re.match(r"[A-Z][a-z]", t)
+                and not re.match(r"[A-Za-z]", g) and not _NAME.match(t)):
             t = t[0].lower() + t[1:]
         return t
     return _HOLE.sub(rep, text)
@@ -310,6 +308,9 @@ def _tr_one(s, code, c, depth):
     hit = c["exact"].get(s)
     if hit is not None:
         return _pick(hit)
+    m = _DAYS.fullmatch(s)
+    if m:
+        return ", ".join(_pick(c["exact"].get(x + "요일", x))[:3] for x in m.group(1).split("·"))
     m = re.match(r"^((?:[\s\-•·*>#\])]|\d+[.)](?=\s))*)(.*?)([\s.。:：…!?]*)$", s, re.S)
     head, core, tail = (m.group(1), m.group(2), m.group(3)) if m else ("", s, "")
     if core != s and core:
@@ -323,7 +324,7 @@ def _tr_one(s, code, c, depth):
     if depth > 3:
         return None
     size = len(HAN.findall(s))   # 한글 글자만 센다: 영어 시각·이름이 길게 들어간 "Saturday 10:31 PM에 풀려요" 도 틀에 걸리게
-    for key, rx, value, w, anchor in c["tpl"]:
+    for key, rx, value, w, anchor, tied in c["tpl"]:
         if anchor and anchor not in s:
             continue
         if w < 0.35 * size or (w < 2 and size > 4):     # '{1}일'·'매{1}' 같은 짧은 틀이 긴 글 한가운데에 걸리지 않게
@@ -333,7 +334,10 @@ def _tr_one(s, code, c, depth):
             groups = {k[1:]: v for k, v in mm.groupdict().items()}
             if any(_ACROSS.search(v or "") for v in groups.values()):
                 continue        # 자리 하나가 " · "·줄바꿈을 넘으면 틀이 아니라 이어 붙인 글 → 나눠 옮기기에 맡김
-            return _fill(value, groups, code, depth)
+            res = _fill(value, groups, code, depth)
+            if tied and _han_out(res):
+                continue        # 적어 둔 "지민이 상담 준비" 를 "Prepare 지민이 상담" 으로 바꾸지 않게
+            return res
     return None
 
 
@@ -344,6 +348,10 @@ _SPLITS = (re.compile(r"(\n)"), re.compile(r"(\s+·\s+|\s+—\s+|\s+-\s+)"), re.
 def _tr(s, code, depth=0):
     if not s or not HAN.search(s):
         return s
+    core = s.strip()
+    if core != s:       # 앞뒤 빈칸은 그대로 두고 가운데만(웹의 i18n.js 와 같게)
+        at = s.index(core)
+        return s[:at] + _tr(core, code, depth) + s[at + len(core):]
     c = catalog(code)
     if not c:
         return s
@@ -401,19 +409,15 @@ def _note_miss(s):
 
 
 def _save_miss():
-    try:
+    with suppress(OSError):
         p = os.path.join(DATA, "i18n-miss.json")
         old = {}
-        try:
+        with oops.quiet():
             with open(p, encoding="utf-8") as f:
                 old = json.load(f)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         for k, v in _miss.items():
             old[k] = max(int(old.get(k) or 0), v)
         safefile.write_json(p, dict(sorted(old.items(), key=lambda kv: -kv[1])[:3000]), indent=0)
-    except OSError:
-        pass
 
 
 def misses():
@@ -526,10 +530,8 @@ def install(srv):
             out = old(self, write)
             x = self.headers.get("X-Plop-Lang")
             if x:
-                try:
+                with oops.quiet():
                     seen(x)
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
             return out
         return guard
     _wrap(H, "guard", mk_guard)
@@ -537,16 +539,14 @@ def install(srv):
     def mk_send(old):
         def send_json(self, obj, code=200):
             if lang() != "ko":
-                try:
+                with oops.quiet():
                     obj = deep(obj)
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
             return old(self, obj, code)
         return send_json
     _wrap(H, "send_json", mk_send)
 
     # AI 에게: 모든 실행 주문서(Req)에 언어 지시를 덧붙인다. 한국어면 아무것도 안 붙음
-    try:
+    with oops.quiet():
         from engines import base as _eb
 
         def mk_req(old):
@@ -557,23 +557,18 @@ def install(srv):
                     self.prompt = self.prompt.rstrip() + "\n\n" + rule
             return __init__
         _wrap(_eb.Req, "__init__", mk_req)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
     # 보고 다듬기: 한국어가 아니면 '영어가 섞였다'로 다시 쓰게 하지 않는다
-    try:
-        import outgate as _og
+    with oops.quiet():
 
         def mk_nk(old):
             def not_korean(s, short=False):
                 return False if lang() != "ko" else old(s, short)
             return not_korean
         _wrap(_og, "not_korean", mk_nk)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
     # 바깥 알림(텔레그램·웹훅·명령·아이폰 푸시)
-    try:
+    with oops.quiet():
         import channels as _ch
 
         def mk_call(old):
@@ -588,7 +583,7 @@ def install(srv):
             def post(token, env, note, *a):
                 code = home_lang()
                 if code != "ko" and isinstance(note, dict):
-                    try:
+                    with oops.quiet():
                         note = dict(note)
                         pay = dict(note.get("payload") or {})
                         aps = dict(pay.get("aps") or {})
@@ -596,37 +591,29 @@ def install(srv):
                             aps["alert"] = deep(aps["alert"], code)
                         pay["aps"] = aps
                         note["payload"] = pay
-                    except Exception as _oops_e:
-                        oops.note(_oops_e)
                 return old(token, env, note, *a)
             return post
         _wrap(push, "post_fn", mk_post)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    try:
-        import livepush as _lp
+    with oops.quiet():
 
+        import livepush as _lp
         def mk_lpost(old):
             def post(token, env, payload, *a):
                 code = home_lang()
                 if code != "ko" and isinstance(payload, dict):
-                    try:
+                    with oops.quiet():
                         payload = dict(payload)
                         aps = dict(payload.get("aps") or {})
                         if "content-state" in aps:
                             aps["content-state"] = deep(aps["content-state"], code)
                         payload["aps"] = aps
-                    except Exception as _oops_e:
-                        oops.note(_oops_e)
                 return old(token, env, payload, *a)
             return post
         _wrap(_lp.LIVE, "post_fn", mk_lpost)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
     # 때 읽기: 한국어로 못 읽은 글은 영어로도 읽어 본다(예약·할 일 마감). 말은 사용자 언어로
-    try:
-        import when as _wh, when_en as _we
+    with oops.quiet():
+        import when_en as _we
         _latin = re.compile(r"[A-Za-z]{3}")
 
         def mk_find(old, en):
@@ -644,7 +631,6 @@ def install(srv):
                     return en(*a) if home_lang() != "ko" else old(*a)
                 return f
             _wrap(_wh, nm, mk_say)
-        import rules as _ru
 
         def mk_due(old):
             def due(text, now=None):
@@ -654,8 +640,6 @@ def install(srv):
                 return r
             return due
         _wrap(_ru, "due", mk_due)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
     Bad = srv.Bad
 
@@ -668,7 +652,6 @@ def install(srv):
         v = str(d.get("lang") or "").strip()
         if v != "auto" and not norm(v):
             raise Bad(400, "lang 은 auto 또는 언어 코드(ko, en …)여야 해요.")
-        import config
         config.save({"lang": "auto" if v == "auto" else _fit(v)})
         return r_get(h, qs)
 

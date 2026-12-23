@@ -18,6 +18,7 @@ API
   GET  /files/zip?where&path        zip 내려받기(비밀·.git·node_modules 류 빼기, 500MB 넘으면 413)
 """
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
 import base64, binascii, fnmatch, hashlib, os, re, shutil, subprocess, tempfile, threading, time, zipfile
 from urllib.parse import quote
@@ -97,7 +98,7 @@ def _git_marks(d):
     if hit and time.time() - hit[0] < 5:
         return hit[1]
     marks = {}
-    try:
+    with oops.quiet(OSError, subprocess.SubprocessError):
         out = subprocess.run(["git", "-C", top, "status", "--porcelain", "-z", "--untracked-files=normal"], capture_output=True,
                              timeout=10, stdin=subprocess.DEVNULL).stdout.decode("utf-8", "replace")
         parts = out.split("\0")
@@ -110,8 +111,6 @@ def _git_marks(d):
                 if e[0] in "RC":
                     i += 1
             i += 1
-    except (OSError, subprocess.SubprocessError) as _oops_e:
-        oops.note(_oops_e)
     _git[top] = (time.time(), marks)
     return marks
 
@@ -201,10 +200,8 @@ def _keep_prev(p):
     shutil.copy2(p, dst)
     mine = sorted(x for x in os.listdir(d) if x.startswith(key + "-"))
     for old in mine[:-PREV_KEEP]:
-        try:
+        with suppress(OSError):
             os.remove(os.path.join(d, old))   # plop 이 남긴 앞 판 사본(최근 3개만 둠)
-        except OSError:
-            pass
     return dst
 
 
@@ -239,10 +236,8 @@ def write(where, rel, text, etag):
                 os.chmod(tmp, mode)
             os.replace(tmp, p)
         except BaseException:
-            try:
+            with suppress(OSError):
                 os.remove(tmp)
-            except OSError:
-                pass
             raise
     return {"ok": True, "path": workwhere.rel_of(root, p), "etag": etag_of(p)}
 
@@ -292,7 +287,7 @@ def search(where, q, case=False, glob=None, mx=200, rel=""):
         if glob:
             cmd += ["-g", str(glob)]
         cmd += ["--", q, "."]
-        try:
+        with oops.quiet(OSError):
             pr = subprocess.Popen(cmd, cwd=d, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
             timer = threading.Timer(10, pr.kill)
             timer.start()
@@ -315,8 +310,6 @@ def search(where, q, case=False, glob=None, mx=200, rel=""):
                 partial = True
             timer.cancel()
             return {"hits": hits, "partial": partial, "how": "rg"}
-        except OSError as _oops_e:
-            oops.note(_oops_e)
     end = time.time() + 10
     qq = q if case else q.lower()
     for top, dirs, files in os.walk(d):
@@ -485,10 +478,8 @@ def zip_send(h, where, rel):
             with open(tmp.name, "rb") as f:
                 shutil.copyfileobj(f, h.wfile, 1 << 16)
     finally:
-        try:
+        with suppress(OSError):
             os.remove(tmp.name)
-        except OSError:
-            pass
 
 
 # ------------------------------------------------------------ 붙이기

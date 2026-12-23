@@ -1,5 +1,5 @@
 """플롭-430: 웹 입력칸에 열 줄 넘는 글을 쓰고 키보드를 띄워도 최대 높이에서 멈추고 안에서 스크롤되며, 보내기 단추가 키보드 위에 보여 실제로 보내지는지 확인.
-쓰는 법: HUB_RAM_GATE=0 python3 tests/composer_long_test.py"""
+쓰는 법: PLOP_RAM_GATE=0 python3 tests/composer_long_test.py"""
 import json, os, re, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -16,7 +16,7 @@ SCENE = r"""
     var ta=document.getElementById('ta'), send=document.getElementById('send'), scr=document.querySelector('.screen'), comp=document.getElementById('composer');
     comp.style.transition='none';
     var lines=[]; for(var i=1;i<=12;i++) lines.push(i+'줄: 긴 글을 입력해도 입력칸이 최대 높이에서 멈추고 보내기 단추가 보여야 해요');
-    if(window.__hub&&__hub.kb) __hub.kb(300);
+    if(window.__plop&&__plop.kb) __plop.kb(300);
     ta.value=lines.join('\n');
     ta.dispatchEvent(new Event('input',{bubbles:true}));
     ta.scrollTop=40;

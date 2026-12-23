@@ -3,17 +3,19 @@
 
 - 받은 판(dmg 로 깐 plop)만 한다: app/release.json {"repo": "주인/plop", "version", "team"} 이 있을 때.
   원본 폴더에서 바로 도는 plop(개발 판)은 확인만 하지 않고 '개발 판' 이라고만 알린다(덮어쓰면 안 되니).
-- 하루 한 번 GitHub 최신 릴리스(api.github.com/repos/<repo>/releases/latest)를 본다. HUB_UPDATE_NET=0 이면 안 봄.
+- 하루 한 번 GitHub 최신 릴리스(api.github.com/repos/<repo>/releases/latest)를 본다. PLOP_UPDATE_NET=0 이면 안 봄.
 - 새 판이 있으면 state.problems 에 update 한 줄(진단 diag 와 같은 자리, action do "plop_update").
 - 받기: plop-<판>.dmg 를 내려받아 sha256(릴리스 digest)·Apple 공증(spctl)·같은 팀 서명을 확인하고,
   지금 코드를 data/updates/app-<판>.tgz 로 남긴 뒤, 떨어진 스크립트가 dmg 의 설치하기를 돌린다(그 사이 plop 은 꺼졌다 켜짐).
-  설치하기가 자료 통째 백업도 하나 남긴다. 실패하면 남긴 코드로 되돌리고 다시 켠다.
+  설치하기가 자료 통째 백업도 하나 남긴다. 바꾸다 멈추면 설치하기가 스스로 앞 판으로 되돌리고, 그마저 안 켜졌을 때만 남긴 코드를 푼다.
+  멈춘 까닭은 say 와 문제 줄에 보인다(fail).
 - 되돌리기: POST /update/undo → 바로 앞 판 코드로.
 
-GET  /update            → {current, latest?, can, say, notes?, busy, undo?}
+GET  /update            → {current, latest?, can, say, notes?, busy, undo?, fail?, remove}   remove: 여기서 지울 수 있는 plop
 POST /update/check      → 같은 꼴(바로 다시 봄)
 POST /update/apply      → {ok, started}
 POST /update/undo       → {ok, started, to}
+POST /remove {keep}     → {ok, started}  받아서 깐 plop 지우기(welcome-1222). 이 Mac 의 화면에서만. keep false 면 맡긴 일·설정·키도
 GET/POST /update/settings {check, auto: night|ask, channel: stable|beta, delay_days} (upd2-1211, 790)
   - check false: 하루 한 번 확인을 쉼(설정에서 '확인'을 누르면 봄)
   - auto night(기본): 받은 판이면 새 판이 나온 지 delay_days(기본 2)일 지난 뒤 새벽 2~5시, 도는 일이 없을 때 저절로 올림.
@@ -21,26 +23,36 @@ GET/POST /update/settings {check, auto: night|ask, channel: stable|beta, delay_d
   - channel beta: 미리 보기 판(prerelease)도 받음. 지금 판이 미리 보기면 stable 이어도 다음 미리 보기를 알림
 """
 from __future__ import annotations
+from contextlib import suppress
 
 import hashlib
 import json
 import os
 import re
+import shlex
+import shutil
 import subprocess
+import sys
+import tempfile
 import threading
 import time
 import urllib.request
 
 import oops
+import calendar
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DAY = 86400
 LABEL = os.environ.get("PLOP_LABEL") or "app.plop.server"
+UNINSTALL = os.path.join(HERE, "tools", "install", "uninstall.command")
+# 설치하기(install.command)가 멈춘 까닭. 스크립트가 data/updates/failed 에 "<판> <이름>" 으로 남긴다(runtime-1222)
+FAILS = {"space": "저장 공간이 모자라요", "agents": "로그인할 때 켜지게 등록하려면 이 Mac 의 암호가 필요해요",
+         "register": "시스템 설정의 로그인 항목에서 plop 이 꺼져 있어요", "start": "새 판이 켜지지 않았어요"}
 _S = {"store": None, "busy": None}
 
 
 def _data():
-    return os.environ.get("HUB_DATA") or os.path.join(HERE, "data")
+    return os.environ.get("PLOP_DATA") or os.path.join(HERE, "data")
 
 
 def _dir():
@@ -49,17 +61,15 @@ def _dir():
     return d
 
 
+@oops.give(dict, OSError, ValueError)
 def release():
-    try:
-        with open(os.path.join(HERE, "release.json"), encoding="utf-8") as f:
-            v = json.load(f)
-        return v if isinstance(v, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    with open(os.path.join(HERE, "release.json"), encoding="utf-8") as f:
+        v = json.load(f)
+    return v if isinstance(v, dict) else {}
 
 
 def current():
-    try:
+    with suppress(OSError):
         with open(os.path.join(HERE, "server.py"), encoding="utf-8") as f:
             for ln in f:
                 m = re.match(r'^VERSION\s*=\s*"([^"]+)"', ln)
@@ -69,8 +79,6 @@ def current():
                     if isinstance(installed, str) and re.fullmatch(re.escape(base) + r"-preview\.\d+", installed):
                         return installed
                     return base
-    except OSError:
-        pass
     return "0"
 
 
@@ -121,7 +129,7 @@ def check(store=None, force=False, fetch=None):
     last = (store.get("selfupdate:last") if store else None) or {}
     if not force and time.time() - float(last.get("at") or 0) < DAY:
         return status(store)
-    if fetch is None and os.environ.get("HUB_UPDATE_NET") == "0":
+    if fetch is None and os.environ.get("PLOP_UPDATE_NET") == "0":
         return status(store)
     if not force and not prefs(store)["check"]:   # upd2-1211(790) 확인 쉼
         return status(store)
@@ -149,7 +157,7 @@ def status(store=None):
     store = store or _S["store"]
     cur = current()
     rel = release()
-    out = {"current": cur, "can": False, "busy": _S["busy"]}
+    out = {"current": cur, "can": False, "busy": _S["busy"], "remove": removable()}
     undo = _backups()
     if undo:
         out["undo"] = undo[0]["ver"]
@@ -163,6 +171,9 @@ def status(store=None):
         out["latest"] = lat
     if lat and _v(lat) > _v(cur) and last.get("url"):
         out.update(can=True, say="plop 새 판이 있어요", notes=last.get("notes") or "")
+        why = _failed(store, lat)
+        if why is not None:
+            out.update(fail=why, say="새 판으로 바꾸지 못했어요")
         plan = auto_plan(store, last)
         if plan:
             out["auto"] = plan
@@ -173,13 +184,27 @@ def status(store=None):
     return out
 
 
+def _failed(store, ver):
+    """이 판으로 바꾸다 멈췄으면 그 까닭, 아니면 None. 받은 파일을 확인하다 막힌 것은 자료에, 설치하기가 멈춘 것은 파일에 남아 있다."""
+    d = (store.get("selfupdate:fail") if store else None) or {}
+    if d.get("ver") == ver:
+        return d.get("why") or ""
+    try:
+        with open(os.path.join(_dir(), "failed"), encoding="utf-8") as f:
+            was, _, code = f.read().strip().partition(" ")
+    except OSError:
+        return None
+    return FAILS.get(code, "") if was == ver else None
+
+
 def problem(store=None):
     """진단(diag)의 문제 줄 하나: 새 판이 있을 때만."""
     st = status(store)
     if not st.get("can"):
         return None
-    p = {"id": "update:plop", "kind": "update", "name": "plop", "say": "plop 새 판이 있어요",
-         "detail": "%s → %s" % (st["current"], st["latest"]), "action": {"do": "plop_update", "label": "업데이트"}}
+    p = {"id": "update:plop", "kind": "update", "name": "plop", "say": st["say"],
+         "detail": st.get("fail") or "%s → %s" % (st["current"], st["latest"]),
+         "action": {"do": "plop_update", "label": "다시 하기" if "fail" in st else "업데이트"}}
     if _S["busy"]:
         p["busy"] = True
         p.pop("action")
@@ -188,14 +213,12 @@ def problem(store=None):
 
 def _backups():
     out = []
-    try:
+    with suppress(OSError):
         for f in os.listdir(_dir()):
             m = re.fullmatch(r"app-(.+)\.tgz", f)
             if m:
                 p = os.path.join(_dir(), f)
                 out.append({"ver": m.group(1), "path": p, "at": os.path.getmtime(p)})
-    except OSError:
-        pass
     return sorted(out, key=lambda x: -x["at"])
 
 
@@ -233,10 +256,9 @@ def verify(dmg, digest="", team="", run=None):
 
 def _keep(n=2):
     for b in _backups()[n:]:
-        try:
-            os.remove(b["path"])
-        except OSError:
-            pass
+        for p in (b["path"], os.path.join(_dir(), "server-%s.plist" % b["ver"])):
+            with suppress(OSError):
+                os.remove(p)
 
 
 def _script(body):
@@ -251,9 +273,21 @@ def _restart_line():
     return '/bin/launchctl kickstart -k "gui/$(id -u)/%s" >/dev/null 2>&1 || true\n' % LABEL
 
 
+def _back_line(ver):
+    """앞 판으로 돌아가 다시 켜기. 서버를 돌리는 프로그램이 판마다 다를 수 있어(runtime-1222) 설치하기가 남겨 둔 그 판의 등록 파일이 있으면 함께 되돌린다."""
+    was = os.path.join(_dir(), "server-%s.plist" % ver)
+    if not os.path.isfile(was):
+        return _restart_line()
+    q = shlex.quote
+    now = os.path.expanduser("~/Library/LaunchAgents/%s.plist" % LABEL)
+    return ('J="gui/$(id -u)/%s"\n/bin/launchctl bootout "$J" >/dev/null 2>&1\n'
+            'for _ in $(seq 1 100); do /bin/launchctl print "$J" >/dev/null 2>&1 || break; sleep 0.25; done\n'
+            '/bin/cp %s %s && /bin/launchctl bootstrap "gui/$(id -u)" %s\n') % (LABEL, q(was), q(now), q(now))
+
+
 def _detach(script, popen=None):
-    log = open(os.path.join(_dir(), "run.log"), "a")
-    (popen or subprocess.Popen)(["/bin/bash", script], stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+    with open(os.path.join(_dir(), "run.log"), "a") as log:
+        return (popen or subprocess.Popen)(["/bin/bash", script], stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
 
 
 # ------------------------------------------------------------ upd2-1211(790) 확인·저절로·채널·며칠 뒤
@@ -298,19 +332,16 @@ def set_prefs(store, d):
 
 
 def _published(last):
-    import calendar
     try:
         return calendar.timegm(time.strptime(str(last.get("published") or "")[:19], "%Y-%m-%dT%H:%M:%S"))
     except ValueError:
         return 0.0
 
 
+@oops.give(0)
 def _busy_jobs(store):
-    try:
-        r = store.q("SELECT COUNT(*) n FROM jobs WHERE status IN ('running','planning','queued')")
-        return int(r[0]["n"] if r else 0)
-    except Exception:
-        return 0
+    r = store.q("SELECT COUNT(*) n FROM jobs WHERE status IN ('running','planning','queued')")
+    return int(r[0]["n"] if r else 0)
 
 
 def auto_plan(store, last, now=None):
@@ -362,9 +393,14 @@ def apply(store=None, fetch_file=None, run=None, popen=None):
     last = store.get("selfupdate:last") or {}
     ver = st["latest"]
     _S["busy"] = "받는 중"
+    if store.get("selfupdate:fail"):
+        store.set("selfupdate:fail", None)
 
     def go():
         try:
+            failed = os.path.join(_dir(), "failed")
+            if os.path.exists(failed):
+                os.remove(failed)
             dmg = os.path.join(_dir(), "plop-%s.dmg" % ver)
             (fetch_file or urllib.request.urlretrieve)(last["url"], dmg)
             ok, why = verify(dmg, last.get("digest") or "", release().get("team") or "", run=run)
@@ -377,25 +413,33 @@ def apply(store=None, fetch_file=None, run=None, popen=None):
                             "-C", os.path.dirname(HERE), os.path.basename(HERE)], check=True)
             _keep()
             q = lambda s: "'" + str(s).replace("'", "'\\''") + "'"
-            body = ("M=$(/usr/bin/mktemp -d)\n"
+            body = ("SAY=$(/usr/bin/mktemp); M=$(/usr/bin/mktemp -d)\n"
                     "if /usr/bin/hdiutil attach -nobrowse -readonly -mountpoint \"$M\" %s; then\n"
-                    "  PLOP_NO_OPEN=1 /bin/bash \"$M/plop 설치.app/Contents/Resources/install.command\"; RC=$?\n"
+                    "  PLOP_NO_OPEN=1 PLOP_PROGRESS=1 /bin/bash \"$M/plop.app/Contents/Resources/install.command\" >\"$SAY\" 2>&1; RC=$?\n"
+                    "  /bin/cat \"$SAY\"\n"
                     "  /usr/bin/hdiutil detach \"$M\" >/dev/null 2>&1\n"
                     "else RC=1; fi\n"
                     "if [ $RC -ne 0 ]; then\n"
-                    "  echo '새 판 넣기 실패, 앞 판으로 되돌려요'\n"
+                    "  echo %s \"$(sed -n 's/^@plop fail //p' \"$SAY\")\" > %s\n"
+                    "  for _ in $(seq 1 60); do /usr/bin/curl -fsS -m 5 -o /dev/null \"http://127.0.0.1:$(cat %s)/health\" 2>/dev/null && exit 1; sleep 1; done\n"
+                    "  echo '앞 판이 켜지지 않아 남겨 둔 코드를 풀어요'\n"
                     "  /usr/bin/tar xzf %s -C %s\n"
                     "  %s"
-                    "fi\n") % (q(dmg), q(tgz), q(os.path.dirname(HERE)), _restart_line())
+                    "fi\n") % (q(dmg), q(ver), q(failed), q(os.path.join(_data(), "port")), q(tgz), q(os.path.dirname(HERE)), _restart_line())
             _S["busy"] = "바꾸는 중"
             if store:
                 store.changed()
-            _detach(_script(body), popen)
+            child = _detach(_script(body), popen)
+            if child:   # 잘 바뀌었으면 이 서버는 이미 꺼졌다. 끝날 때까지 살아 있으면 바꾸기 전에 멈춘 것
+                child.wait()
+                _S["busy"] = None
+                if store:
+                    store.changed()
         except Exception as e:
             oops.note(e)
             _S["busy"] = None
             if store:
-                store.set("selfupdate:fail", {"at": time.time(), "why": str(e)[:200]})
+                store.set("selfupdate:fail", {"at": time.time(), "ver": ver, "why": str(e)[:200]})
                 store.changed()
 
     threading.Thread(target=go, daemon=True).start()
@@ -403,16 +447,42 @@ def apply(store=None, fetch_file=None, run=None, popen=None):
 
 
 def undo(store=None, popen=None):
+    store = store or _S["store"]
     b = _backups()
     if not b:
         raise ValueError("되돌릴 앞 판이 없어요")
+    if store:
+        store.set("selfupdate:auto_tried", current())   # 되돌린 판이 밤에 저절로 다시 올라오지 않게. 사람이 누르면 그대로 올린다
     q = lambda s: "'" + str(s).replace("'", "'\\''") + "'"
     # 새 판과 함께 바뀐 Mac 앱도 앞 판으로(firstuse-1222). 앞 판 코드에는 이 도구가 없을 수 있어 서버보다 먼저 한다
-    body = "/usr/bin/python3 %s --restore --keep %s --since %d || true\n" % (
-        q(os.path.join(HERE, "tools", "install", "mac_app.py")), q(_dir()), int(b[0]["at"]))
-    body += "/usr/bin/tar xzf %s -C %s\n%s" % (q(b[0]["path"]), q(os.path.dirname(HERE)), _restart_line())
+    body = "%s %s --restore --keep %s --since %d || true\n" % (
+        q(sys.executable), q(os.path.join(HERE, "tools", "install", "mac_app.py")), q(_dir()), int(b[0]["at"]))
+    body += "/usr/bin/tar xzf %s -C %s\n%s" % (q(b[0]["path"]), q(os.path.dirname(HERE)), _back_line(b[0]["ver"]))
     _detach(_script(body), popen)
     return {"ok": True, "started": "undo", "to": b[0]["ver"]}
+
+
+def removable():
+    """받아서 깐 plop 인가. 원본 폴더에서 바로 도는 plop 은 여기서 지우지 않는다."""
+    return bool(release().get("repo")) and os.path.basename(HERE) == "app" and os.path.isfile(UNINSTALL)
+
+
+def remove(keep=True, popen=None):
+    """지우기 스크립트가 이 서버를 끄고 plop 을 휴지통으로 옮긴다. 스크립트가 든 폴더까지 옮겨지므로 밖에 복사해 돌리고,
+    누른 화면에 답이 먼저 가도록 잠깐 뒤에 시작한다."""
+    if not removable():
+        raise ValueError("원본에서 바로 도는 plop 이라 여기서 지울 수 없어요")
+    if _S["busy"]:
+        raise ValueError("새 판으로 바꾸는 중이에요. 끝나면 다시 눌러 주세요")
+    if _S.get("remove") and _S["remove"].poll() is None:   # 두 번 눌러도 한 번만 지운다
+        return {"ok": True, "started": "remove"}
+    out = tempfile.mkdtemp(prefix="plop-remove-")
+    script, drop = shutil.copy(UNINSTALL, out), "0" if keep else "1"
+    env = dict(os.environ, PLOP_ROOT=os.path.dirname(HERE), PLOP_LABEL=LABEL, PLOP_DEL_DATA=drop, PLOP_DEL_KEYS=drop)
+    _S["remove"] = (popen or subprocess.Popen)(
+        ["/bin/bash", "-c", 'sleep 1; /bin/bash "$1"; rm -rf "$2"', "plop", script, out], env=env, cwd="/",
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return {"ok": True, "started": "remove"}
 
 
 def install(srv):
@@ -441,6 +511,17 @@ def install(srv):
         except ValueError as e:
             raise Bad(409, str(e))
 
+    def r_remove(h, qs):
+        import direct
+        direct._local(h, Bad, True)
+        d = h.body()
+        if not isinstance(d.get("keep"), bool):
+            raise Bad(400, "keep 는 true 또는 false 여야 해요.")
+        try:
+            return remove(d["keep"])
+        except ValueError as e:
+            raise Bad(409, str(e))
+
     def r_prefs(h, qs):   # upd2-1211(790)
         if getattr(h, "command", "GET") == "POST":
             try:
@@ -451,15 +532,13 @@ def install(srv):
 
     srv.ROUTES += [(r"/update/settings", "GET", r_prefs), (r"/update/settings", "POST", r_prefs)]
     srv.ROUTES += [(r"/update", "GET", r_get), (r"/update/check", "POST", r_check),
-                   (r"/update/apply", "POST", r_apply), (r"/update/undo", "POST", r_undo)]
-    if os.environ.get("HUB_UPDATE_LOOP") != "0" and release().get("repo"):
+                   (r"/update/apply", "POST", r_apply), (r"/update/undo", "POST", r_undo), (r"/remove", "POST", r_remove)]
+    if os.environ.get("PLOP_UPDATE_LOOP") != "0" and release().get("repo"):
         def loop():
             while True:
-                try:
+                with oops.quiet():
                     check(store)
                     auto_tick(store)   # upd2-1211
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
                 time.sleep(3600)
         threading.Thread(target=loop, daemon=True, name="selfupdate").start()
     return True

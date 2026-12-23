@@ -9,6 +9,7 @@ import os
 import re
 from urllib.parse import urlsplit
 
+import oldnames
 import permissions as perm
 
 
@@ -37,7 +38,7 @@ def _artifact(name, cwd):
     parent, leaf = os.path.split(p)
     return bool(re.fullmatch(r"(?:[\w-]+[.-])?(?:design[-_]?)?tokens(?:\.[\w-]+)?\.(?:css|scss|less|sass|swift)", leaf, re.I)
                 and not perm.SECRET.search(re.sub("tokens", "", leaf, flags=re.I))
-                and not perm.SECRET.search(parent) and not perm._sys_path(p) and not perm._hub_guard(p)
+                and not perm.SECRET.search(parent) and not perm._sys_path(p) and not perm._plop_guard(p)
                 and not perm._blocked(p) and not os.path.islink(p) and os.path.realpath(parent) == parent)
 
 
@@ -50,7 +51,7 @@ def _ordinary(path, cwd):
         return True
     for candidate in (p, os.path.realpath(p)):
         if (perm.SECRET.search(candidate) or perm.SECRET_FILE.search(candidate)
-                or perm._sys_path(candidate) or perm._hub_guard(candidate)
+                or perm._sys_path(candidate) or perm._plop_guard(candidate)
                 or perm._blocked(candidate)):
             return False
     return not os.path.islink(p)
@@ -213,8 +214,8 @@ def _shot(args, cwd):
     path = _path(args[0], cwd)
     original = os.path.join(perm.SELF_DIR, "tools", "appshot.mjs")
     if not (os.path.realpath(path) == path and os.path.isfile(path) and
-            (path == original or (path.endswith("/hub/tools/appshot.mjs") and
-             re.search(r"/plop-고치기사본/\d+/hub/tools/appshot\.mjs$", path) and
+            (path == original or (path.endswith("/tools/appshot.mjs") and
+             re.search(r"/plop-고치기사본/\d+/%s/tools/appshot\.mjs$" % oldnames.BOX_RE, path) and
              os.path.getsize(path) == os.path.getsize(original) and perm._own_tool(path)))):
         return False
     if args[1] == "보기":
@@ -264,7 +265,7 @@ def _patch_check(parsed, cmd, cwd):
             return False
         # fixws saves the applied source diff alongside protected job state.
         if os.path.basename(os.path.dirname(p)) == "fixws" and re.fullmatch(r"[0-9]+\.diff", os.path.basename(p)):
-            return os.path.dirname(os.path.dirname(p)) in perm._hub_data_dirs()
+            return os.path.dirname(os.path.dirname(p)) in perm._plop_data_dirs()
         return _ordinary(arg, cwd)
 
     for name, args in parsed["progs"]:
@@ -294,7 +295,7 @@ def _routine(cmd, cwd, cat):
     parsed = perm.scan(cmd)
     if not parsed or not parsed["progs"] or parsed["subs"] or parsed["heredoc"] or len(parsed["progs"]) > 64:
         return False
-    if (perm.KEYBOX.search(cmd) or perm._hub_secret(cmd) or perm._blocked(cmd)
+    if (perm.KEYBOX.search(cmd) or perm._plop_secret(cmd) or perm._blocked(cmd)
             or perm.DEL_CODE.search(cmd) or any(f in cmd for f in perm.GUARD_FILES)
             or re.search(r"\$\(|\x60|(?<!\d)<(?![=<])|\b(?:DYLD_\w+|NODE_OPTIONS|APPSHOT_\w+|BASH_ENV|PYTHONPATH|PATH)=", cmd)):
         return False
@@ -328,7 +329,7 @@ def _routine(cmd, cwd, cat):
               and not os.path.islink(_path(args[0], cwd)) and "NEWAPP_CONFIG=" not in cmd):
             matched = True
         elif name in ("python3", "python") and len(args) == 2 and args[0] == "-c" and _formatter(args[1]):
-            matched |= perm._hub_text(args[1]) or perm._self_hit(args[1])
+            matched |= perm._plop_text(args[1]) or perm._self_hit(args[1])
         elif name == "kill" and _child(args, parsed, cmd):
             matched = True
         elif name in ("python3", "python") and args and parsed["kids"] and re.fullmatch(

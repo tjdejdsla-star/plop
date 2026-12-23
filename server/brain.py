@@ -20,10 +20,12 @@ GET /addons 의 brains 에 보인다(state.brains, addons.py 가 함께 내보�
 끄기: config brain {"off": true}.
 """
 from __future__ import annotations
+from contextlib import suppress
 
 import json, re, sys, threading, time
 
 import config
+import os
 
 MODELS = ("plop", "plop-light", "plop-deep")
 MAX_PROMPT = 400000
@@ -33,7 +35,6 @@ _S = {"store": None}
 
 
 def conf():   # 설정 칸 읽기는 config.part 하나로
-    import config
     return config.part("brain")
 
 
@@ -102,11 +103,9 @@ def _json_only(text):
     s = re.sub(r"^```(?:json)?\s*|\s*```$", "", s)
     i, j = s.find("{"), s.rfind("}")
     if i >= 0 and j > i:
-        try:
+        with suppress(ValueError):
             json.loads(s[i:j + 1])
             return s[i:j + 1]
-        except ValueError:
-            pass
     return s
 
 
@@ -114,7 +113,6 @@ def think(system, prompt, w, timeout=600):
     """(답, 엔진 이름). plan 순서에서 로컬을 빼고, Claude 는 무게에 맞는 모델·노력으로."""
     import engines
     from engines.base import Req
-    import os
     model, effort = PLAN[w]
     here = os.path.dirname(os.path.abspath(__file__))
     why = []

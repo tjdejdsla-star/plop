@@ -2,32 +2,22 @@
 # -*- coding: utf-8 -*-
 """plopfix-316 시험: 일 상세 단계 목록(plan)에 모델 이름·노력 정도가 채워지고,
 정보가 없는 단계는 비어 있어 점으로 폴백할 수 있는지 확인한다.
-HUB_RAM_GATE=0 python3 tests/step_meta_test.py"""
+PLOP_RAM_GATE=0 python3 tests/step_meta_test.py"""
 import json, os, sys, tempfile
+from _tools import check
 
-os.environ["HUB_RAM_GATE"] = "0"
-os.environ["HUB_REPORT_GATE"] = "0"
+os.environ["PLOP_RAM_GATE"] = "0"
+os.environ["PLOP_REPORT_GATE"] = "0"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-sys.path.insert(0, HUB)
+PLOP = os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
 
 import store as store_mod
 import worker as worker_mod
 
-tmp = tempfile.mkdtemp(prefix="hub316-")
-st = store_mod.Store(os.path.join(tmp, "hub.db"))
-ok_n = 0
-
-
-def check(name, cond, show=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        if show is not None:
-            print(json.dumps(show, ensure_ascii=False, indent=2)[:1500])
-        raise SystemExit(1)
-    ok_n += 1
+tmp = tempfile.mkdtemp(prefix="plop316-")
+st = store_mod.Store(os.path.join(tmp, "plop.db"))
 
 
 # 1. 보통 일: plan 에 model/effort 가 없어도 pick 에 있으면 job_public 이 같은 AI 단계에 채워 내려줌
@@ -119,4 +109,4 @@ check("노력 없는 모델로 바뀌면 이전 effort 필드를 제거",
       stamped.get("model_label") == "Haiku" and "effort" not in stamped and "effort_label" not in stamped,
       stamped)
 
-print("\n모두 통과: %d개" % ok_n)
+print("\n모두 통과: %d개" % check.n)

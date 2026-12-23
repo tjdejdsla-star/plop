@@ -25,6 +25,7 @@ PR 올리기가 실패하면 그 출력을 붙여 같은 일에 '고쳐 줘'를 
 끄기: config "gitpr": {"off": true}. 합치는 방식: "merge_method": squash|merge|rebase (기본 squash). 지켜보기 간격: "watch_min" (기본 5).
 """
 from __future__ import annotations
+from contextlib import suppress
 
 import json
 import os
@@ -53,7 +54,7 @@ def conf():
 
 
 def gh_bin():
-    p = os.environ.get("HUB_GH")
+    p = os.environ.get("PLOP_GH")
     if p:
         return p if os.path.exists(p) else None
     found = shutil.which("gh")
@@ -132,15 +133,13 @@ def _refresh():
         _gh_state["busy"] = False
 
 
+@oops.give('', RuntimeError, ValueError, TypeError, AttributeError)
 def rate_line():
-    try:
-        d = gh_json(["api", "rate_limit"], timeout=20)
-        c = (d.get("resources") or {}).get("core") or d.get("rate") or {}
-        when = time.strftime("%H:%M", time.localtime(int(c.get("reset") or 0))) if c.get("reset") else ""
-        return "남은 한도 %s/%s%s" % (format(int(c.get("remaining") or 0), ","), format(int(c.get("limit") or 0), ","),
-                                     " · %s에 다시 차요" % when if when else "")
-    except (RuntimeError, ValueError, TypeError, AttributeError):
-        return ""
+    d = gh_json(["api", "rate_limit"], timeout=20)
+    c = (d.get("resources") or {}).get("core") or d.get("rate") or {}
+    when = time.strftime("%H:%M", time.localtime(int(c.get("reset") or 0))) if c.get("reset") else ""
+    return "남은 한도 %s/%s%s" % (format(int(c.get("remaining") or 0), ","), format(int(c.get("limit") or 0), ","),
+                                 " · %s에 다시 차요" % when if when else "")
 
 
 def gh_install():
@@ -169,11 +168,9 @@ def gh_login(wait=20):
             m = re.search(r"\b([A-Z0-9]{4}-[A-Z0-9]{4})\b", line)
             if m and "code" not in found:
                 found["code"] = m.group(1)
-                try:
+                with suppress(OSError):
                     p.stdin.write("\n")
                     p.stdin.flush()
-                except OSError:
-                    pass
             u = re.search(r"https://github\.com/login/device\S*", line)
             if u:
                 found["url"] = u.group(0)
@@ -217,13 +214,11 @@ def thread_of(store, jid):
 def pr_rule(store, jid):
     """프로젝트 규칙의 pr 칸. expert 의 PR 단추와 같은 곳(siteopts.pr_mode, 작업 자리 원본 폴더 기준)을 먼저 본다.
     자리가 없으면 그 줄의 프로젝트 규칙 주소. 모르면 ask."""
-    try:
+    with oops.quiet():
         import siteopts
         for s in sites(jid):
             if s.get("origin"):
                 return "never" if siteopts.pr_mode(s["origin"]) == "never" else "ask"
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     _, proj = thread_of(store, jid)
     if not proj:
         return "ask"
@@ -256,22 +251,18 @@ def summary_of(store, jid, limit=3000):
 
 def pr_body(store, jid):
     lines = [summary_of(store, jid) or "plop 이 일 #%d 에서 만든 바뀜이에요." % int(jid)]
-    try:
+    with oops.quiet():
         import expert
         fs = expert.diff(jid)["files"]
         if fs:
             lines += ["", "바뀐 파일 %d개" % len(fs)] + ["- %s (+%d -%d)" % (f["path"], f["add"], f["del"]) for f in fs[:30]]
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     lines += ["", "plop 일 #%d" % int(jid)]
     return "\n".join(lines)
 
 
+@oops.give('')
 def commit_body(jid):
-    try:
-        return summary_of(SRV.STORE, jid, 1500)
-    except Exception:
-        return ""
+    return summary_of(SRV.STORE, jid, 1500)
 
 
 # ------------------------------------------------------------ 저장소 주소
@@ -305,11 +296,9 @@ def continue_job(jid, text):
     text = text.strip()[:7900]
     if not store.requeue_followup(j, text, error=None):
         return None
-    try:
+    with oops.quiet():
         import dispatch
         dispatch.touch_job_thread(store, j["id"])
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     store.changed()
     w.wake.set()
     return j["id"]
@@ -485,12 +474,10 @@ def comments(s):
     for c in v.get("reviews") or []:
         out.append({"kind": "review", "who": (c.get("author") or {}).get("login") or "", "body": c.get("body") or "",
                     "at": c.get("submittedAt") or "", "state": str(c.get("state") or "").lower()})
-    try:
+    with suppress(RuntimeError):
         for c in gh_json(["api", "repos/%s/pulls/%d/comments" % (s["pr_repo"], int(s["pr_number"]))], timeout=40) or []:
             out.append({"kind": "line", "who": (c.get("user") or {}).get("login") or "", "body": c.get("body") or "",
                         "at": c.get("created_at") or "", "path": c.get("path") or "", "line": c.get("line") or c.get("original_line")})
-    except RuntimeError:
-        pass
     out.sort(key=lambda c: c["at"])
     return out
 
@@ -498,12 +485,10 @@ def comments(s):
 # ------------------------------------------------------------ 줄·카드·기록
 def log(source, what, why):
     store = SRV.STORE
-    try:
+    with oops.quiet():
         items = store.get(LOG_KEY, None) or []
         items.append({"at": round(time.time(), 1), "source": source, "what": str(what)[:200], "why": str(why)[:200]})
         store.set(LOG_KEY, items[-200:])
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 def say(jid, text):
@@ -512,11 +497,9 @@ def say(jid, text):
     store.note(int(jid), text, quiet=True)
     if not tid:
         return None
-    try:
+    with oops.quiet():
         import dispatch
         dispatch.attach(store, "talk", store.add_talk("hub", text, extra={"pr": int(jid)}), tid, at=time.time())
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return tid
 
 
@@ -543,7 +526,7 @@ def card(jid, key, title, ask, task, text, detail):
         flow.add_news(store, tid, flow.phase(store, signals_thread(store, tid)))
         flow._send(store, "turn", title, ask, {"level": 1, "open": "thread:%d" % tid, "nid": "sig-%d" % nid, "thread": tid, "flow": True})
     except Exception as e:
-        sys.stderr.write("[hub] gitpr card: %s %s\n" % (type(e).__name__, str(e)[:120]))
+        sys.stderr.write("[plop] gitpr card: %s %s\n" % (type(e).__name__, str(e)[:120]))
     store.changed()
     return nid
 
@@ -553,12 +536,10 @@ def signals_thread(store, tid):
     return dispatch.thread(store, tid)
 
 
+@oops.give(None, ValueError, TypeError, KeyError, IndexError)
 def _detail(r):
-    try:
-        d = json.loads(r["detail"] or "{}")
-        return d if isinstance(d, dict) and d.get("gitpr") else None
-    except (ValueError, TypeError, KeyError, IndexError):
-        return None
+    d = json.loads(r["detail"] or "{}")
+    return d if isinstance(d, dict) and d.get("gitpr") else None
 
 
 def _need_of(nxt, r):
@@ -686,13 +667,13 @@ def _clean(jid, s):
 
 def _loop():
     while True:
-        tick = os.environ.get("HUB_GITPR_TICK")   # 시험에서만 짧게
+        tick = os.environ.get("PLOP_GITPR_TICK")   # 시험에서만 짧게
         time.sleep(float(tick) if tick else max(30, float(conf().get("watch_min") or 5) * 60))
         try:
             if not conf().get("off") and gh_bin():
                 watch_once()
         except Exception as e:
-            sys.stderr.write("[hub] gitpr watch: %s %s\n" % (type(e).__name__, str(e)[:160]))
+            sys.stderr.write("[plop] gitpr watch: %s %s\n" % (type(e).__name__, str(e)[:160]))
 
 
 # ------------------------------------------------------------ state·단추
@@ -705,14 +686,12 @@ def _state(out):
     for d in out.get("done") or []:
         if not isinstance(d, dict) or not isinstance(d.get("x"), dict) or d.get("id") is None:
             continue
-        try:
+        with oops.quiet():
             for s in pr_sites(d["id"]):
                 if s.get("pr_last"):
                     d["x"]["pr"] = {k: s["pr_last"].get(k) for k in ("number", "state", "checks")}
                 elif s.get("pr_number"):
                     d["x"]["pr"] = {"number": s["pr_number"], "state": "open", "checks": "none"}
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     return None
 
 
@@ -844,14 +823,12 @@ def install(srv):
                     save_site(jid, s["origin"], pr_last=dict(s.get("pr_last") or {}, state="merged"))
                     _clean(jid, s)
         if act == "rerun":
-            try:
+            with oops.quiet():
                 import signals
                 for r in store.q("SELECT id, detail FROM signals WHERE state='new' AND source='github'"):
                     if (_detail(r) or {}).get("gitpr") == jid:
                         store.x("UPDATE signals SET state='skip', updated=? WHERE id=?", (time.time(), r["id"]))
                 signals._bump(store)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         ok = all(r["ok"] for r in res) and bool(res)
         out = {"ok": ok, "results": res}
         if not ok:
@@ -867,14 +844,12 @@ def install(srv):
 
     def r_signals_log(h, qs):
         items = list(store.get(LOG_KEY, None) or [])
-        try:
+        with oops.quiet():
             import signals
             signals.ensure(store)
             why = {"new": "답을 기다려요", "go": "맡겼어요", "skip": "넘겼어요", "gone": "저절로 풀렸어요"}
             for r in store.q("SELECT source, title, state, at FROM signals ORDER BY id DESC LIMIT 200"):
                 items.append({"at": r["at"], "source": r["source"], "what": r["title"], "why": why.get(r["state"], r["state"])})
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         items.sort(key=lambda x: -float(x.get("at") or 0))
         return {"items": items[:200]}
 
@@ -893,20 +868,16 @@ def install(srv):
     srv.ROUTES += adds
 
     hooks.post(store, "state", _state, by="gitpr")
-    try:
+    with oops.quiet():
         import nextact
         hooks.post(nextact, "for_done", _buttons, by="gitpr")
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     import signals
     hooks.around(signals, "need_of", lambda nxt, r: _need_of(nxt, r), by="gitpr")
     hooks.around(signals, "go", lambda nxt, st, nid: _go(nxt, st, nid), by="gitpr")
-    try:
+    with oops.quiet():
         import worksite
         if hasattr(worksite, "COMMIT_BODY"):
             worksite.COMMIT_BODY = commit_body
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    if os.environ.get("HUB_GITPR_WATCH") != "0":
+    if os.environ.get("PLOP_GITPR_WATCH") != "0":
         threading.Thread(target=_loop, daemon=True, name="gitpr-watch").start()
     return True

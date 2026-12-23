@@ -25,6 +25,8 @@ from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 
 import config
 import when
+import sys
+import aboutme, card as C, route, usage
 
 DEFAULT_AT = "07:30"
 DEFAULT_N = 5
@@ -59,11 +61,9 @@ def conf():
     """config.json 의 suggest 에 화면에서 바꾼 것(kv suggest_conf)을 덮는다."""
     c = config.get().get("suggest")
     c = dict(c) if isinstance(c, dict) else {}
-    try:
+    with oops.quiet():
         if _STORE[0] is not None:
             c.update(_STORE[0].get(KEY + "_conf") or {})
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return c
 
 
@@ -185,15 +185,12 @@ def interests(store):
     """AI 에게 넘길 '이 사람에 대해 아는 것'. 원문 전체가 아니라 한 줄씩 짧게."""
     secret = None
     me = []
-    try:
-        import aboutme
+    with oops.quiet():
         secret = aboutme._SECRET
         for i in aboutme.listing(store).get("items") or []:
             if i.get("kind") in ("tone", "place", "base"):
                 continue    # 답하는 방식·자리·기준은 관심사가 아니다
             me.append(_one(i.get("text"), 100))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     since = time.time() - 14 * 86400
     recent, seen = [], set()
     try:
@@ -212,13 +209,11 @@ def interests(store):
         if len(recent) >= 30:
             break
     topics = []
-    try:
+    with oops.quiet():
         for r in store.q("SELECT cat FROM jobs WHERE created>=? ORDER BY id DESC LIMIT 200", (since,)):
             c = (r["cat"] or "").strip()
             if c and c not in topics:
                 topics.append(c)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     d = _load(store)
     liked = [_one(i["title"], 60) + (" (" + i["topic"] + ")" if i.get("topic") else "")
              for i in sorted(d["items"], key=lambda i: -(i.get("kept_at") or 0)) if i.get("status") in ("kept", "asked")][:10]
@@ -250,13 +245,12 @@ def build_prompt(store, n):
 
 
 # ------------------------------------------------------------ AI 에게 맡기기
-def _ask(worker, store, prompt, system=None, fake_env="HUB_SUGGEST_FAKE"):
+def _ask(worker, store, prompt, system=None, fake_env="PLOP_SUGGEST_FAKE"):
     """인터넷 조사를 잘하는 AI 에게 묻는다. → (답 글, 맡은 AI 이름) 또는 (None, 못 한 까닭)."""
     fake = os.environ.get(fake_env)
     if fake:    # 시험용: AI 대신 파일의 글을 답으로 쓴다
         with open(fake, encoding="utf-8") as f:
             return f.read(), "시험"
-    import route, usage
     import worker as W
     from engines.base import Req
     req = route.request("인터넷에서 새 자료를 찾아 추천", role="talk", need="research", uses=["web"])
@@ -270,7 +264,7 @@ def _ask(worker, store, prompt, system=None, fake_env="HUB_SUGGEST_FAKE"):
         started = time.time()
         try:
             run = eng.start(Req("talk", prompt, system=system, model=model, cwd=W.WORK_DIR, resume=None, tools="read",
-                                stream=True, timeout=limit, hub_url=worker.hub_url, data_dir=W.DATA, here=W.HERE))
+                                stream=True, timeout=limit, plop_url=worker.plop_url, data_dir=W.DATA, here=W.HERE))
             text, result = "", None
             for ev in run.events():
                 if ev["t"] == "delta":
@@ -285,14 +279,12 @@ def _ask(worker, store, prompt, system=None, fake_env="HUB_SUGGEST_FAKE"):
         result = result or {"ok": False, "fail": "other"}
         u = dict(result.get("usage") or {})
         u["ok"] = bool(result.get("ok"))
-        try:
+        with oops.quiet():
             store.add_run(None, "talk", started, u, engine=eng.name, model=model)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         if u["ok"]:
             return (result.get("text") or text), eng.label
         if result.get("fail") == "limit":
-            worker._cool(eng)
+            worker._cool(eng, result)
             why = "%s 사용 한도에 닿았어요" % eng.label
         elif result.get("fail") == "timeout":
             why = "%s 답이 너무 오래 걸렸어요" % eng.label
@@ -354,12 +346,10 @@ def find_now(store, worker, why="직접"):
     store.changed()
     try:
         n = settings()["n"]
-        try:
+        with oops.quiet():
             import ramgate
-            if os.environ.get("HUB_RAM_GATE", "1") != "0" and not ramgate.wait(timeout=600, quiet=True):
+            if os.environ.get("PLOP_RAM_GATE", "1") != "0" and not ramgate.wait(timeout=600, quiet=True):
                 return _note(store, 0, None, "Mac 메모리가 빠듯해 이번에는 건너뛰었어요"), {}
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         prompt, empty = build_prompt(store, n)
         if empty:
             return _note(store, 0, None, "아직 관심사를 몰라 찾지 않았어요. \"기억해 줘: …\"로 관심사를 알려 주세요"), {}
@@ -401,15 +391,10 @@ def _tell(store, got):
     card = {"v": 1, "title": "찾아 온 것 %d개" % len(got), "sub": "찾아 온 것",
             "rows": [{"title": g["title"], "sub": g["why"] or None, "tag": g["kind"]} for g in got[:5]],
             "open": {"label": "보기", "path": "/suggest/page"}}
-    try:
-        import card as C
+    with oops.quiet():
         card = C.clean_card(card) or card
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    try:
+    with oops.quiet():
         store.msg_send("plop", body, kind="report", label="플롭", card=card, quiet=True)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 def start(store, worker, why="직접"):
@@ -483,10 +468,8 @@ def act(store, worker, iid, what):
         _save(store, d)
         out = public(it)
     if close:
-        try:   # 확인 칸에 남은 적용 카드도 내린다
+        with oops.quiet():   # 확인 칸에 남은 적용 카드도 내린다
             store.msg_reply("plop", "나중에", reply_to=int(close), option=1)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     if what == "more":
         threading.Thread(target=more_now, args=(store, worker, iid), daemon=True).start()
     return out, say
@@ -545,7 +528,7 @@ def more_now(store, worker, iid):
                   "읽은 것만 바탕으로 쉬운 한국어로 정리한다. 파일을 만들거나 고치지 않는다.")
         text, by = None, None
         try:
-            text, by = _ask(worker, store, prompt, system=system, fake_env="HUB_SUGGEST_MORE_FAKE")
+            text, by = _ask(worker, store, prompt, system=system, fake_env="PLOP_SUGGEST_MORE_FAKE")
         except Exception as e:
             by = "문제가 생겼어요 (%s)" % type(e).__name__
         text, apply = split_apply(tidy_more(text)) if text else ("", [])
@@ -573,16 +556,11 @@ def more_now(store, worker, iid):
                 first = "%s\n적용 제안 %d가지: %s" % (first, len(apply), apply[0])
             card = {"v": 1, "title": "알아봤어요", "sub": _one(title, 60), "note": _one(first, 160),
                     "open": {"label": "보기", "path": "/suggest/page#s%d" % iid}}
-            try:
-                import card as C
+            with oops.quiet():
                 card = C.clean_card(card) or card
-            except Exception as _oops_e:
-                oops.note(_oops_e)
-            try:
+            with oops.quiet():
                 store.msg_send("plop", "\"%s\"을 더 알아봤어요. 메모의 담아 둠에서 볼 수 있어요.\n%s" % (_one(title, 60), _one(first, 160)),
                                kind="report", label="플롭", card=card)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
 
 
 # ------------------------------------------------------------ 적용 묻기
@@ -631,11 +609,8 @@ def offer(store, iid, line, asked=False, found=None):
         note = ("알아본 것: %s\n\n" % found if found else "") + "적용: " + line
         card = {"v": 1, "title": "이렇게 적용해 볼까요?", "sub": _one(title, 60), "note": _one(note, 300),
                 "open": {"label": "자료 보기", "path": "/suggest/page#s%d" % iid}}
-        try:
-            import card as C
+        with oops.quiet():
             card = C.clean_card(card) or card
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         body = "%s\"%s\"로 이렇게 해 볼까요?\n%s\n'적용하기'를 누르면 바로 일로 맡길게요." % ("더 알아봤어요. " if found else "", _one(title, 60), line)
         try:
             mid = store.msg_send("plop", body, kind="ask", options=["적용하기", "나중에"], wait=True, ttl=ASK_TTL, label="플롭",
@@ -702,10 +677,8 @@ def apply_now(store, worker, iid, line=None, via="screen", note=None):
             it["applied"]["note"] = note
         _save(store, d)
     if mid and via != "card":
-        try:   # 화면에서 바로 적용했으면 확인 칸의 같은 카드를 내린다 (on_reply 는 state 가 applied 라 넘긴다)
+        with oops.quiet():   # 화면에서 바로 적용했으면 확인 칸의 같은 카드를 내린다 (on_reply 는 state 가 applied 라 넘긴다)
             store.msg_reply("plop", "적용하기", reply_to=int(mid), option=0)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     text = "%s%s (참고 자료: %s %s · plop 제안에서 적용하기로 한 일)" % (line, " (%s 의견: %s)" % (config.owner_name() if hasattr(config, "owner_name") else "사용자", note) if note else "", _one(title, 60), url)
     jobs, sched = [], False
     try:
@@ -713,14 +686,11 @@ def apply_now(store, worker, iid, line=None, via="screen", note=None):
         if isinstance(out, dict):
             jobs = [p["id"] for p in out.get("parts") or [] if isinstance(p, dict) and isinstance(p.get("id"), int)]
             sched = bool(out.get("schedule"))
-            try:   # brief-514 제안에서 '적용하기'로 고른 일이라 시작 전 카드를 다시 내지 않는다
+            with oops.quiet():   # brief-514 제안에서 '적용하기'로 고른 일이라 시작 전 카드를 다시 내지 않는다
                 import brief as _brief
                 _brief.skip(store, jobs)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
     except Exception as e:
-        import sys
-        sys.stderr.write("[hub] 제안 적용: %s\n" % type(e).__name__)
+        sys.stderr.write("[plop] 제안 적용: %s\n" % type(e).__name__)
         with _lock:
             d = _load(store)
             it = next((i for i in d["items"] if i.get("id") == iid), None)
@@ -800,11 +770,9 @@ def settings():
             "n": max(1, min(8, int(c.get("n") or DEFAULT_N))), "ask_max": _ask_max(c)}
 
 
+@oops.give(1, TypeError, ValueError)
 def _ask_max(c):
-    try:
-        return max(0, min(5, int(c.get("ask_max", 1))))
-    except (TypeError, ValueError):
-        return 1
+    return max(0, min(5, int(c.get("ask_max", 1))))
 
 
 def _set(store, **kw):
@@ -849,8 +817,7 @@ def _clock(store, worker, tick):
             if s["on"] and now - nxt <= 3 * 3600:
                 threading.Thread(target=find_now, args=(store, worker, "매일"), daemon=True).start()
         except Exception as e:
-            import sys
-            sys.stderr.write("[hub] 제안 시계: %s\n" % type(e).__name__)
+            sys.stderr.write("[plop] 제안 시계: %s\n" % type(e).__name__)
 
 
 def install(store, worker, sch, routes, bad, tick=None):
@@ -860,8 +827,8 @@ def install(store, worker, sch, routes, bad, tick=None):
     _JOBS[0] = store
     if not store.get(KEY + "_next"):
         _plan(store)
-    if os.environ.get("HUB_SUGGEST_CLOCK", "1") != "0":
-        threading.Thread(target=_clock, args=(store, worker, float(tick or os.environ.get("HUB_SUGGEST_TICK") or 60)), daemon=True).start()
+    if os.environ.get("PLOP_SUGGEST_CLOCK", "1") != "0":
+        threading.Thread(target=_clock, args=(store, worker, float(tick or os.environ.get("PLOP_SUGGEST_TICK") or 60)), daemon=True).start()
 
     def say_list():
         fresh, kept, _ = lists(store)
@@ -906,10 +873,8 @@ def install(store, worker, sch, routes, bad, tick=None):
         store.state_fns.append(extra)
     else:
         def state_plus(out):
-            try:
+            with oops.quiet():
                 out.update(extra())
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         hooks.post(store, "state", state_plus, by="suggest")
 
     def r_list(h, qs):

@@ -18,6 +18,8 @@ import json, subprocess, threading, time
 from datetime import datetime
 
 import engines
+import tempfile
+import talkctx, usage, usage as _umod
 
 KV = "ai_usage"     # {ai 이름: {"at", "plan"?, "account"?, "windows"?: [{name, pct, reset?, group?}]}}
 EVERY = 60          # 화면이 상태를 물을 때, 이보다 오래됐으면 뒤에서 다시 알아본다 (계정 전환 빠른 반영)
@@ -25,6 +27,8 @@ STALE = 1800        # 이보다 오래된 값은 est
 ACCOUNT_PCT_JUMP = 15  # agy 사용량이 이만큼(%p) 이상 크게 바뀌면 계정을 다시 확인
 ON = False          # 서버가 켤 때만 True (시험이 진짜 프로그램을 부르지 않게)
 ON_SWITCH = None    # 계정 전환 감지 시 부르는 콜백: fn(name, old_acct, new_acct)
+ON_LIFT = None      # 꽉 찼던 한도가 예정보다 일찍 풀린 것을 알았을 때 부르는 콜백: fn(name, 아직 꽉 찬 모델들)
+LIFT_EVERY = 3600   # 풀렸다는데도 다시 거절되는 AI 를 되풀이해 깨우지 않게, 한 AI 는 이 시간에 한 번만 깨운다
 _busy = threading.Lock()
 _last = {"at": 0}
 _probed_accounts = set()         # 이 서버 프로세스에서 agy 계정을 가상 터미널로 1회 이상 확인한 엔진 이름
@@ -92,8 +96,8 @@ def _run(eng, *args):
     return json.loads(r.stdout.decode("utf-8", "replace"))
 
 
-def _ask_codex(eng):
-    p = subprocess.Popen([eng.bin(), "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=eng.env(None))
+def _ask_codex(eng, method="account/rateLimits/read", params=None, args=(), cwd=None):
+    p = subprocess.Popen([eng.bin(), *args, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=eng.env(None), cwd=cwd)
     stop = threading.Timer(20, p.kill)
     stop.start()
     try:
@@ -112,7 +116,7 @@ def _ask_codex(eng):
         send({"id": 0, "method": "initialize", "params": {"clientInfo": {"name": "plop", "title": "plop", "version": "1"}}})
         wait(0)
         send({"method": "initialized"})
-        send({"id": 1, "method": "account/rateLimits/read"})
+        send({"id": 1, "method": method, **({"params": params} if params else {})})
         return wait(1)
     finally:
         stop.cancel()
@@ -225,7 +229,6 @@ def _ask(eng, prev=None, force_account=False):
 def claude_usage_text(eng):
     """usagefix-1203: `claude -p` 에 "/usage" 를 넣으면 모델을 부르지 않고 공식 사용량 글을 준다(토큰 0, 1초쯤).
     MCP·플러그인을 켜지 않게 --strict-mcp-config, 프로젝트 설정이 끼지 않게 임시 폴더에서 돈다."""
-    import tempfile
     r = subprocess.run([eng.bin(), "-p", "--output-format", "json", "--strict-mcp-config"], input=b"/usage",
                        capture_output=True, timeout=40, env=eng.env(None), cwd=tempfile.gettempdir())
     d = json.loads(r.stdout.decode("utf-8", "replace"))
@@ -253,32 +256,29 @@ def refresh(store, force_account=False):
                 eng = engines.get(name)
                 if not eng or _kind(eng) != "sub" or not _reads(eng) or not eng.available():   # use2-1211(397)
                     continue
-                try:
+                full0 = _full(store, eng, name, old.get(name))
+                with oops.quiet():
                     got = _ask(eng, prev=old.get(name), force_account=want_force)
                     old_acct = str((old.get(name) or {}).get("account") or "").strip()
                     new_acct = str((got or {}).get("account") or "").strip()
                     new[name] = dict(got, at=time.time())
                     if old_acct and new_acct and old_acct != new_acct:
                         _handle_switch(store, eng, name, old_acct, new_acct)
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
                 if eng.type == "claude_code":   # usagefix-1203: plop 이 Claude 를 돌리지 않을 때도 한도를 새로 받는다
-                    try:
-                        import usage
+                    with oops.quiet():
                         k_kinds = usage.usage_cmd_key("usage_cmd_kinds", name)
-                        before = {k: store.get(usage.limit_key(k, name)) for k in ["five", "week"] + list(store.get(k_kinds) or [])}
-                        if usage.note_usage_text(store, claude_usage_text(eng), engine=name):
-                            after = {k: store.get(usage.limit_key(k, name)) for k in ["five", "week"] + list(store.get(k_kinds) or [])}
-                            if {k: (v or {}).get("pct") for k, v in before.items()} != {k: (v or {}).get("pct") for k, v in after.items()}:
-                                store.changed()
-                    except Exception as _oops_e:
-                        oops.note(_oops_e)
+                        def pcts():
+                            return {k: (store.get(usage.limit_key(k, name)) or {}).get("pct") for k in ["five", "week"] + list(store.get(k_kinds) or [])}
+                        before = pcts()
+                        usage.note_usage_text(store, claude_usage_text(eng), engine=name)
+                        if pcts() != before:
+                            store.changed()
+                with oops.quiet():
+                    _lift(store, name, full0, _full(store, eng, name, new.get(name)))
             store.set(KV, new)
-            try:   # use2-1211(398) 선불 키의 남은 돈(6시간에 한 번)
+            with oops.quiet():   # use2-1211(398) 선불 키의 남은 돈(6시간에 한 번)
                 import keylend
                 keylend.refresh_balances()
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             def shown(d):
                 return {k: {x: y for x, y in v.items() if x != "at"} for k, v in d.items()}
             if shown(new) != shown(old):
@@ -289,37 +289,46 @@ def refresh(store, force_account=False):
         _busy.release()
 
 
+def _full(store, eng, name, rec):
+    """지금 꽉 찬 한도 창 이름들."""
+    if eng.type == "claude_code":
+        return usage.full_windows(store, name)
+    now = time.time()
+    return {"%s %s" % (w.get("group") or "", w.get("name")) for w in (rec or {}).get("windows") or [] if (w.get("pct") or 0) >= 100 and (w.get("reset") or 0) > now}
+
+
+def _lift(store, name, before, after):
+    """꽉 찼던 창이 예정보다 일찍 풀렸으면(한도를 새로 받음 등) 그 때문에 쉬던 AI 를 바로 깨운다."""
+    seen = store.get("limit_lift") or {}
+    rec = seen.get(name) or {}
+    models = {k[5:] for k in after if k.startswith("week_")}
+    blocked = len(after) > len(models)   # AI 전체 한도가 아직 꽉 차 있음
+    due = not blocked and bool(rec.get("due") or before - after)
+    wake = due and time.time() - (rec.get("at") or 0) >= LIFT_EVERY
+    new = {"at": time.time() if wake else rec.get("at") or 0, "due": due and not wake}
+    if new != rec and (rec or due):
+        store.set("limit_lift", dict(seen, **{name: new}))
+    if wake and callable(ON_LIFT):
+        ON_LIFT(name, models)
+
+
 def _handle_switch(store, eng, name, old_acct, new_acct):
     """구글/클로드 계정 전환 감지 시 이전 계정의 쿨다운·대화 세션·상시 프로세스를 초기화한다."""
-    try:
+    with oops.quiet():
         cool = dict(store.get("engine_cool") or {})
         if name in cool:
             cool.pop(name, None)
             store.set("engine_cool", cool)
         if store.get("limit_wait"):
             store.set("limit_wait", None)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    try:
-        sess = store.get("talk_session") or {}
-        if sess.get("engine") == name:
-            store.set("talk_session", {})
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    try:
-        if eng.type == "agy":
-            from engines import agy as _agy
-            _agy.close_warm(name)
-        elif eng.type == "claude_code":
-            from engines import claudewarm as _cw
-            _cw.close_all()
-    except Exception as _oops_e:
-        oops.note(_oops_e)
+    with oops.quiet():
+        talkctx.forget(store, name)
+    with oops.quiet():
+        from engines import warm
+        warm.pool(name).close()
     if callable(ON_SWITCH):
-        try:
+        with oops.quiet():
             ON_SWITCH(name, old_acct, new_acct)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
 
 
 def _kind(eng):
@@ -366,7 +375,6 @@ def public(store, usage, month0, wk0):
             if kind == "key" and r["c"]:
                 d["cost"] = round(r["c"], 2)
         elif eng.type == "claude_code":
-            import usage as _umod
             for k, label in (("five", "5시간"), ("week", "이번 주")):
                 if name == "claude":
                     if usage.get(k) is not None:
@@ -408,5 +416,5 @@ def public(store, usage, month0, wk0):
         import pace
         pace.decorate(store, out, now)
     except Exception as e:
-        sys.stderr.write("[hub] pace %s\n" % type(e).__name__)
+        sys.stderr.write("[plop] pace %s\n" % type(e).__name__)
     return out

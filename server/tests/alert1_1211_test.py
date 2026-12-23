@@ -3,9 +3,10 @@
 """alert1-1211: 밖 AI 훅 상태·걸기(567), 알림 소리(571), 푸시에 줄 번호(577). 바깥으로 보내지 않음, 진짜 ~/.claude 는 안 건드림(HOME 바꿈).
 python3 tests/alert1_1211_test.py"""
 import json, os, subprocess, sys, tempfile, time
+from _tools import check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
+PLOP = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="alert1211-"))
 DATA = tmp + "/data"
 os.makedirs(DATA + "/secrets")
@@ -16,21 +17,11 @@ json.dump({"apns": {"team_id": "ABCDE12345"}, "notify": {"quiet": ""}}, open(DAT
 KEY = DATA + "/secrets/AuthKey_TESTKEY123.p8"
 subprocess.run(["/usr/bin/openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", tmp + "/ec.pem"], check=True)
 subprocess.run(["/usr/bin/openssl", "pkcs8", "-topk8", "-nocrypt", "-in", tmp + "/ec.pem", "-out", KEY], check=True)
-os.environ.update(HUB_DATA=DATA, HUB_CONFIG=DATA + "/config.json", HUB_LINK="0")
-sys.path.insert(0, HUB)
+os.environ.update(PLOP_DATA=DATA, PLOP_CONFIG=DATA + "/config.json", PLOP_LINK="0")
+sys.path.insert(0, PLOP)
 sys.dont_write_bytecode = True
 import config, notice, presence, store as storemod  # noqa: E402
 from channels import apns  # noqa: E402
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 class Bad(Exception):
@@ -46,7 +37,7 @@ class H:
         return self._b
 
 
-st = storemod.Store(tmp + "/hub.db")
+st = storemod.Store(tmp + "/plop.db")
 st.x("CREATE TABLE IF NOT EXISTS threads(id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT, cand TEXT, title TEXT, state TEXT DEFAULT 'open', created REAL, updated REAL)")
 st.x("CREATE TABLE IF NOT EXISTS thread_items(kind TEXT, ref INTEGER, thread INTEGER, at REAL, PRIMARY KEY(kind, ref))")
 if "topic" not in [r[1] for r in st.db.execute("PRAGMA table_info(jobs)")]:
@@ -106,8 +97,12 @@ sj = json.load(open(tmp + "/home/.claude/settings.json"))
 check("시험 HOME 의 settings.json 에만 적힘", "PermissionRequest" in sj.get("hooks", {}) and "Stop" in sj["hooks"], sj)
 c, out = call(r"/notify/ai_hook", "POST", {"app": "claude", "on": False})
 check("Claude 훅 빼기", c == 200 and out["ai_hook"]["claude"]["on"] is False, (c, out))
+notice.config.save({"ai_hook_fixed": True})
+check("늘 켜진 기능으로 두면 스위치를 보내지 않음", notice.state()["ai_hook"] == {})
+notice.config.save({"ai_hook_fixed": False})
+check("아니면 다시 보냄", notice.state()["ai_hook"].get("claude", {}).get("on") is False)
 c, out = call(r"/notify/ai_hook", "POST", {"app": "gemini", "on": True})
 check("모르는 app 400", c == 400, (c, out))
 c, out = call(r"/notify/ai_hook", "POST", {"app": "claude"})
 check("on 없음 400", c == 400, (c, out))
-print("통과 %d, 실패 0" % ok_n)
+print("통과 %d, 실패 0" % check.n)

@@ -6,14 +6,14 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 tmp = tempfile.mkdtemp(prefix="plop-workbench-")
 Path(tmp, "config.json").write_text("{}")
-os.environ.update(HUB_DATA=tmp, HUB_CONFIG=tmp+"/config.json", HUB_LINK="0", HUB_SITE_FETCH="0", HUB_PROBE="0")
+os.environ.update(PLOP_DATA=tmp, PLOP_CONFIG=tmp+"/config.json", PLOP_LINK="0", PLOP_SITE_FETCH="0", PLOP_PROBE="0")
 import dispatch, flow, jobctl, lineopt, workbench as wb
 from store import Store
 
 class Bad(Exception):
     pass
 
-s = Store(tmp+"/hub.db", owner=True)
+s = Store(tmp+"/plop.db", owner=True)
 dispatch.ensure(s)
 flow.ensure(s)
 s.listeners.append(flow.bump)

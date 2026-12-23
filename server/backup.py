@@ -3,7 +3,7 @@
 
 설정에 '내 자료 통째 내려받기(압축)'와, plop 을 새 판으로 바꾸기 전에 저절로 백업 하나.
 압축 하나(plop-백업-YYYYMMDD-HHMM.zip)에 담는 것:
-- hub.db(대화·일·줄·프로젝트·예약·메모 모두, sqlite 백업으로 쓰는 중에도 온전하게) · meter.db(쓴 양)
+- 대화·일·줄·프로젝트·예약·메모가 모두 든 자료 파일(oldnames.db, sqlite 백업으로 쓰는 중에도 온전하게) · meter.db(쓴 양)
 - memory/(기억 한 장) · addons/(내 기능) · drops/(보낸 파일) · daily/(하루 정리)
 - config.json·connectors.json 등 설정 글(이름에 key·token·secret·password 가 든 값과 키처럼 생긴 값은 '(뺌)')
 - 사람이 읽는 것: 예약.json(예약·자동화) · 내기능.json(붙인 기능) · 읽어보기.txt(되살리는 법)
@@ -14,17 +14,22 @@ API
   GET  /backup              → {"items": [{name, size, at, why}], "keep": 5, "busy": bool}
   POST /backup {"why"?}     → {"ok", "name", "size", "at", "why", "parts": {...}}   (몇 초)
   GET  /backup/<이름>        → 압축 파일 내려받기
-줄 명령(설치하기.command 가 새 판으로 바꾸기 전에 부름):  HUB_DATA=<data> python3 backup.py --why "새 판으로 바꾸기 전"
+줄 명령(설치하기.command 가 새 판으로 바꾸기 전에 부름):  PLOP_DATA=<data> python3 backup.py --why "새 판으로 바꾸기 전"
 """
 from __future__ import annotations
+import oops
+from contextlib import suppress
 
 import json, os, re, shutil, sqlite3, sys, tempfile, threading, time, zipfile
+import config
+
+import oldnames  # names-1222
 
 KEEP = 5
 NAME_RE = re.compile(r"^plop-백업-\d{8}-\d{6}(-\d+)?\.zip$")
 DIRS = ("memory", "addons", "drops", "daily")
 JSONS = ("config.json", "connectors.json", "detect.json", "i18n.json")
-DBS = ("hub.db", "meter.db")
+DBS = oldnames.DBS + ("meter.db",)   # 자료 파일은 쓰던 이름 하나만 있다
 _KEYNAME = re.compile(r"(token|secret|passw|api[_-]?key|apikey|cookie|auth|bearer|private|credential|(^|_)key$|^key)", re.I)
 _KEYVAL = re.compile(r"^(sk-|sk_|xox[abp]-|ghp_|gho_|github_pat_|AIza|ya29\.|eyJ)")
 _LONG = re.compile(r"^[A-Za-z0-9+/_=-]{40,}$")
@@ -41,10 +46,9 @@ _busy = {"on": False}
 
 
 def data_dir():
-    d = os.environ.get("HUB_DATA")
+    d = os.environ.get("PLOP_DATA")
     if d:
         return os.path.realpath(os.path.expanduser(d))
-    import config
     return config.DATA
 
 
@@ -78,15 +82,13 @@ def _db_copy(src, dst):
         s.close()
 
 
+@oops.give(list, sqlite3.Error)
 def _sched(dbfile):
-    try:
-        c = sqlite3.connect(dbfile)
-        c.row_factory = sqlite3.Row
-        rows = [dict(r) for r in c.execute("SELECT id, text, want, kind, rule, say, status, src, created, last, runs FROM sched ORDER BY id")]
-        c.close()
-        return rows
-    except sqlite3.Error:
-        return []
+    c = sqlite3.connect(dbfile)
+    c.row_factory = sqlite3.Row
+    rows = [dict(r) for r in c.execute("SELECT id, text, want, kind, rule, say, status, src, created, last, runs FROM sched ORDER BY id")]
+    c.close()
+    return rows
 
 
 def _addons(data):
@@ -112,7 +114,7 @@ README = """plop 통째 백업
 plop 판: {ver}
 
 안에 든 것
-- hub.db: 대화·일·줄·프로젝트·예약·메모 모두
+- {db}: 대화·일·줄·프로젝트·예약·메모 모두
 - meter.db: AI 가 쓴 양 기록
 - memory/: 기억 한 장, addons/: 내 기능, drops/: 보낸 파일, daily/: 하루 정리
 - config.json 등: 설정(키·비밀번호 같은 값은 빼고 '(뺌)'으로 적었어요)
@@ -130,14 +132,12 @@ plop 판: {ver}
 
 def _version(data):
     """server.py 의 VERSION 한 줄(서버를 불러오지 않고)."""
-    try:
+    with suppress(OSError):
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "server.py"), encoding="utf-8") as f:
             for ln in f:
                 m = re.match(r'^VERSION\s*=\s*"([^"]+)"', ln)
                 if m:
                     return m.group(1)
-    except OSError:
-        pass
     return "?"
 
 
@@ -156,10 +156,8 @@ def listing(data=None):
     box = box_dir(data)
     items = []
     meta = {}
-    try:
+    with suppress(OSError, ValueError):
         meta = json.load(open(os.path.join(box, "index.json"), encoding="utf-8"))
-    except (OSError, ValueError):
-        pass
     for n in sorted(os.listdir(box)) if os.path.isdir(box) else []:
         if NAME_RE.match(n):
             st = os.stat(os.path.join(box, n))
@@ -223,14 +221,14 @@ def make(why="손으로", data=None, now=None):
                                 cnt += 1
                         if cnt:
                             parts[d + "/"] = cnt
-                    hub = os.path.join(tmpd, "hub.db")
-                    sch = _sched(hub) if os.path.isfile(hub) else []
+                    main = os.path.join(tmpd, os.path.basename(oldnames.db(data)))
+                    sch = _sched(main) if os.path.isfile(main) else []
                     z.writestr("예약.json", json.dumps(sch, ensure_ascii=False, indent=1))
                     ads = _addons(data)
                     z.writestr("내기능.json", json.dumps(ads, ensure_ascii=False, indent=1))
                     parts["예약"] = len(sch)
                     parts["내 기능"] = len(ads)
-                    z.writestr("읽어보기.txt", README.format(at=time.strftime("%Y-%m-%d %H:%M", t), why=why, ver=_version(data)))
+                    z.writestr("읽어보기.txt", README.format(at=time.strftime("%Y-%m-%d %H:%M", t), why=why, ver=_version(data), db=os.path.basename(main)))
                 os.replace(part, final)
             finally:
                 shutil.rmtree(tmpd, ignore_errors=True)
@@ -244,10 +242,8 @@ def make(why="손으로", data=None, now=None):
             have = [x["name"] for x in listing(data)["items"]]   # 새것이 위
             olds = [x for x in have[KEEP:] if x != name]
             for o in olds:
-                try:
+                with suppress(OSError):
                     _trash(os.path.join(box, o))
-                except OSError:
-                    pass
                 meta.pop(o, None)
             tmp = idx + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
@@ -296,7 +292,7 @@ if __name__ == "__main__":
     if "--why" in sys.argv and sys.argv.index("--why") + 1 < len(sys.argv):
         why = sys.argv[sys.argv.index("--why") + 1]
     d = data_dir()
-    if not os.path.isfile(os.path.join(d, "hub.db")):
+    if not os.path.isfile(oldnames.db(d)):
         print("아직 자료가 없어 백업을 건너뛰었어요.")
         sys.exit(0)
     try:

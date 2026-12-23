@@ -2,28 +2,20 @@
 # -*- coding: utf-8 -*-
 """플롭-475 소리·영상·그림 출력 자동 시험.
 서버 파일 전달(Range·HEAD·.caf 변환·보안 차단), 대화·줄·결과 창 API, 실제 headless Chrome 표시·재생까지 검증한다.
-실행: HUB_RAM_GATE=0 python3 tests/media_output_475_test.py"""
+실행: PLOP_RAM_GATE=0 python3 tests/media_output_475_test.py"""
 import json, math, os, shutil, struct, subprocess, sys, tempfile, time, urllib.error, urllib.request, wave
+from _tools import check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-sys.path.insert(0, HUB)
+PLOP = os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
 
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub475-"))
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop475-"))
 WORK = os.path.join(tmp, "Work")
 DATA = os.path.join(tmp, "data")
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
-ok_n = 0
-
-
-def check(name, cond, detail=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name + ("" if cond or detail is None else "  ← %r" % (detail,)), flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
 
 
 def make_wav(path, sec=0.4, freq=440.0, rate=22050):
@@ -90,11 +82,11 @@ h1 = mediaout.hide("효과음을 준비했어요.\n[보여주기] _AI작업실/d
 check("스트리밍 중 [보여주기] 줄과 미완성 머리 가림", h1 == "효과음을 준비했어요.", h1)
 
 # DB 에 테스트용 대화·줄·완료 작업 미리 넣기
-os.environ["HUB_DATA"] = DATA
-os.environ["HUB_WORK_DIR"] = WORK
+os.environ["PLOP_DATA"] = DATA
+os.environ["PLOP_WORK_DIR"] = WORK
 import store as S, dispatch as D, flow as F, outgate as O
 
-st = S.Store(os.path.join(DATA, "hub.db"))
+st = S.Store(os.path.join(DATA, "plop.db"))
 D.ensure(st)
 F.ensure(st)
 
@@ -143,9 +135,9 @@ D.attach(st, "job", jid, tid)
 st.db.close()
 
 # 실제 서버 켜기
-env = dict(os.environ, HUB_DATA=DATA, HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_RAM_GATE="0", HUB_PROBE="0",
-           HUB_SELF_RESTART="0", PYTHONDONTWRITEBYTECODE="1")
-srv = subprocess.Popen([sys.executable, os.path.join(HUB, "server.py")], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+env = dict(os.environ, PLOP_DATA=DATA, PLOP_WORK_DIR=WORK, PLOP_SERVER_PORT=str(PORT), PLOP_RAM_GATE="0", PLOP_PROBE="0",
+           PLOP_SELF_RESTART="0", PYTHONDONTWRITEBYTECODE="1")
+srv = subprocess.Popen([sys.executable, os.path.join(PLOP, "server.py")], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 ready = srv.stdout.readline().decode("utf-8", "replace")
 check("서버 정상 기동: " + ready.strip(), "켜졌어요" in ready, ready)
 
@@ -362,7 +354,7 @@ try:
         check("줄 화면 영상 오류 없이 재생 준비 완료", len(thb.get("vids") or []) >= 1 and all(x["ok"] and x["vw"] > 0 for x in thb["vids"]), thb.get("vids"))
         check("줄 화면 영상 칸이 접히지 않고 보임", all(x.get("oh", 0) >= 200 and x.get("ow", 0) > 0 for x in thb["vids"]), thb.get("vids"))
 
-    print("\n플롭-475 미디어 출력 시험 모두 통과 (%d개)" % ok_n)
+    print("\n플롭-475 미디어 출력 시험 모두 통과 (%d개)" % check.n)
 finally:
     srv.terminate()
     try:

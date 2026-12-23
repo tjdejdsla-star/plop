@@ -13,14 +13,14 @@ HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 home = tempfile.TemporaryDirectory(prefix="plop-routine-")
 work = Path(home.name).resolve()
-os.environ.update(HOME=str(work), HUB_DATA=str(work / "data"), HUB_WORK_DIR=str(work))
+os.environ.update(HOME=str(work), PLOP_DATA=str(work / "data"), PLOP_WORK_DIR=str(work))
 import permissions as perm
 import super_check
 import superpower
 
 local = "http://127.0.0.1:18172"
 perm.SELF.update({"127.0.0.1:18172", "localhost:18172"})
-perm.HUB_DIRS.update({str(HERE), str(work / "data")})
+perm.PLOP_DIRS.update({str(HERE), str(work / "data")})
 original = HERE / "tools/appshot.mjs"
 scratch = work / ".gemini/antigravity-cli/brain/demo-123/scratch"
 
@@ -54,13 +54,13 @@ class SuperRoutine(unittest.TestCase):
                       scratch / "../file.png", work / "ui/tokens.css", work / "ui/link/tokens.css",
                       work / "ui/password.tokens.swift", work / "data/tokens.css", work / ".env",
                       work / ".gemini/credentials.json", work / "HubSecrets.plist", work / ".ssh/id_ed25519",
-                      work / "token.txt", work / "data/hub.db", work / "login.key", work / ".aws/config"):
+                      work / "token.txt", work / "data/plop.db", work / "login.key", work / ".aws/config"):
                 with self.subTest(tool=tool, target=p.name):
                     self.assertFalse(superpower.covers("secret", tool, {"file_path": str(p)}, str(work)))
         self.assertFalse(allowed("sips -g pixelWidth " + str(scratch / "cover.png"), "secret"))
 
     def test_real_and_copied_browser_tool(self):
-        copy = work / "plop-고치기사본/12/hub/tools/appshot.mjs"
+        copy = work / "plop-고치기사본/12/plop/tools/appshot.mjs"
         copy.parent.mkdir(parents=True)
         shutil.copyfile(original, copy)
         self.assertTrue(allowed(shot(source=copy, js="document.title")))
@@ -81,7 +81,7 @@ class SuperRoutine(unittest.TestCase):
                 self.assertFalse(allowed(shot(steps=steps)))
         for js in ("window.location='https://example.org'", "sessionStorage.clear()", "fetch('/worker')",
                    "document.cookie", "document.querySelector('button').click()", "navigator.sendBeacon('/')",
-                   "window.__hub.viewOpen({src:'/internal/link'})", "document.forms[0].submit()"):
+                   "window.__plop.viewOpen({src:'/internal/link'})", "document.forms[0].submit()"):
             with self.subTest(js=js):
                 self.assertFalse(allowed(shot(js=js)))
 
@@ -112,7 +112,7 @@ class SuperRoutine(unittest.TestCase):
                      "import urllib.request; urllib.request.urlopen('" + local + "/worker',data=b'{}')",
                      "import urllib.request; urllib.request.urlopen('https://example.org')",
                      "import subprocess; subprocess.run(['git','push'])", "import os;print(os.environ)",
-                     "import sqlite3;sqlite3.connect('hub.db')", "open('data/config.json').read()", "print("):
+                     "import sqlite3;sqlite3.connect('plop.db')", "open('data/config.json').read()", "print("):
             with self.subTest(code=code):
                 self.assertFalse(allowed(base + shlex.quote(code)))
 
@@ -156,13 +156,13 @@ class SuperRoutine(unittest.TestCase):
                     "git apply --check a.diff >saved.log", "git apply --check a.diff && git push",
                     "git apply --check a.diff && cat data/config.json",
                     "git apply --check a.diff && shasum -c data/fixws/42.diff",
-                    "git apply --check a.diff && stat data/hub.db", "git apply --check a.diff && sudo ls",
+                    "git apply --check a.diff && stat data/plop.db", "git apply --check a.diff && sudo ls",
                     "git apply --check a.diff && rm original", "git apply --check a.diff && git apply a.diff",
                     checks.replace("--check", "--unsafe-paths")):
             with self.subTest(cmd=cmd):
                 self.assertFalse(allowed(cmd))
         saved.unlink()
-        saved.symlink_to(work / "data/hub.db")
+        saved.symlink_to(work / "data/plop.db")
         self.assertFalse(allowed(checks))
 
     def test_high_priority_guards(self):

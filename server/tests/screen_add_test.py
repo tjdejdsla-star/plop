@@ -1,7 +1,7 @@
 """새 목록 화면 전후 점검. 사본의 ../base는 수정 전 상태로 보존된다.
 
-HUB_RAM_GATE=0 python3 tests/screen_add_test.py --before --expect memo2
-HUB_RAM_GATE=0 python3 tests/screen_add_test.py --expect memo2
+PLOP_RAM_GATE=0 python3 tests/screen_add_test.py --before --expect memo2
+PLOP_RAM_GATE=0 python3 tests/screen_add_test.py --expect memo2
 인자 없이 실행하면 현재 등록된 모든 화면을 검사한다.
 """
 import argparse
@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT.parent / "base"
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 MOCK = """
-window.HUB_API = '';
+window.PLOP_API = '';
 window.EventSource = class extends EventTarget { close() {} };
 window.fetch = async () => new Response(JSON.stringify({
   ok:true, worker:'idle', asks:[], jobs:[], done:[], msgs:[], talk:[], mine:[],
@@ -29,7 +29,7 @@ window.fetch = async () => new Response(JSON.stringify({
 
 def preview(src, width, tmp):
     """원본 파일과 운영 서버를 건드리지 않고 브라우저에서 목록 끝의 실제 위치를 잰다."""
-    hook = "window.__hub={"
+    hook = "window.__plop={"
     if hook not in src:
         raise ValueError("화면 전환 함수 연결 위치가 없어요")
     probe = "window.screenProbe={order:ORDER,show,dockRoom};\n"

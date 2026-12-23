@@ -25,7 +25,7 @@ def wait_idle(up):
 
 
 with tempfile.TemporaryDirectory() as d:
-    s = Store(os.path.join(d, "data", "hub.db"))
+    s = Store(os.path.join(d, "data", "plop.db"))
     app = os.path.join(d, "app"); os.makedirs(app)
     res = os.path.join(d, "result.txt")
     ok_sh = os.path.join(d, "ok.sh")

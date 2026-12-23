@@ -1,27 +1,18 @@
 # -*- coding: utf-8 -*-
 """site-1210 각자 자리 시험. 가짜 저장소·가짜 plop 폴더만 쓴다(진짜 plop·저장소는 건드리지 않음).
-cd <hub> && python3 tests/site_1210_test.py"""
+cd <plop> && python3 tests/site_1210_test.py"""
 import json, os, shutil, subprocess, sys, tempfile, time
+import _tools
+check = _tools.Check(stop=False)
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 T = tempfile.mkdtemp(prefix="site1210-")
-os.environ["HUB_SITE_ROOT"] = os.path.join(T, "plop-일자리")
-os.environ["HUB_DATA"] = os.path.join(T, "data")
-os.environ["HUB_FIXWS_ROOT"] = os.path.join(T, "plop-고치기사본")
-os.environ["HUB_SITE"] = "1"
+os.environ["PLOP_SITE_ROOT"] = os.path.join(T, "plop-일자리")
+os.environ["PLOP_DATA"] = os.path.join(T, "data")
+os.environ["PLOP_FIXWS_ROOT"] = os.path.join(T, "plop-고치기사본")
+os.environ["PLOP_SITE"] = "1"
 import worksite as W  # noqa: E402
-
-ok = fail = 0
-
-
-def check(name, cond, extra=""):
-    global ok, fail
-    if cond:
-        ok += 1
-    else:
-        fail += 1
-        print("실패:", name, extra)
 
 
 def sh(d, *a):
@@ -65,7 +56,7 @@ def verdict(jid, okv):
 R = mkrepo("App")
 r = W.open_site(os.path.join(R, "app.txt"), 101, "첫 일")
 check("자리 열림", not r.get("error") and os.path.isdir(r["dir"]), r)
-check("자리는 한곳(plop-일자리/번호/이름)", r["dir"] == os.path.join(os.environ["HUB_SITE_ROOT"], "101", "App"), r.get("dir"))
+check("자리는 한곳(plop-일자리/번호/이름)", r["dir"] == os.path.join(os.environ["PLOP_SITE_ROOT"], "101", "App"), r.get("dir"))
 check("가지 plop-101", r["branch"] == "plop-101" and r["base_branch"] == "main")
 check("무시 파일(열쇠 설정)은 복제", os.path.exists(os.path.join(r["dir"], "Secrets.cfg")))
 check("빌드 찌꺼기는 복제 안 함", not os.path.exists(os.path.join(r["dir"], "build")))
@@ -75,7 +66,7 @@ check("자리 경로를 주면 그 자리", W.open_site(r["dir"], 101)["dir"] ==
 check("다른 일의 자리를 주면 거절", "error" in W.open_site(r["dir"], 999))
 check("git 아닌 곳은 거절", "error" in W.open_site(T, 101))
 g = W.guide(101)
-check("안내에 명령과 열린 자리", "worksite.py open" in g and r["dir"] in g)
+check("안내에 명령과 열린 자리", "worksite.py open" in g.replace("'", "") and r["dir"] in g, g)   # 폴더 이름에 빈칸이나 한글이 있으면 경로에 따옴표가 붙는다
 
 # ---- 2. 검토 판정 없음 → 합침, 원본 그대로였던 곳만 바뀜
 write(os.path.join(r["dir"], "app.txt"), "a\nB\nc\nd\ne\nf\ng\n")
@@ -175,16 +166,16 @@ check("지난 차례 판정은 무시", out["merged"], out)
 
 # ---- 11. plop 자기 코드(fixws) 전·후 기록과 되돌리기
 import fixws  # noqa: E402
-H = os.path.join(T, "hub")
+H = os.path.join(T, "plop")
 write(os.path.join(H, "a.py"), "x = 1\ny = 2\nz = 3\n")
 write(os.path.join(H, "web", "i.html"), "<p>1</p>\n<p>2</p>\n<p>3</p>\n<p>4</p>\n<p>5</p>\n")
 w = fixws.prepare(H, 201)
 write(os.path.join(w, "a.py"), "x = 1\ny = 20\nz = 3\n")
 write(os.path.join(w, "web", "i.html"), "<p>ONE</p>\n<p>2</p>\n<p>3</p>\n<p>4</p>\n<p>5</p>\n")
 write(os.path.join(w, "new.py"), "n = 1\n")
-before = W.hub_before(H, 201)
+before = W.plop_before(H, 201)
 res = fixws.merge(H, 201, os.path.join(T, "data"))
-W.hub_after(H, 201, before, res)
+W.plop_after(H, 201, before, res)
 check("fixws 합침", res["ok"] and len(res["files"]) == 3, res)
 check("전·후 기록", W.status(201)["can_undo"])
 # 그 뒤 다른 일이 같은 파일 다른 줄을 바꿈
@@ -198,9 +189,9 @@ check("새로 만든 파일은 지우지 않고 정리대기로", not os.path.ex
 # 되돌릴 수 없을 때: 그 뒤 같은 줄을 또 바꿈
 w = fixws.prepare(H, 202)
 write(os.path.join(w, "a.py"), "x = 1\ny = 200\nz = 3\n")
-before = W.hub_before(H, 202)
+before = W.plop_before(H, 202)
 res = fixws.merge(H, 202, os.path.join(T, "data"))
-W.hub_after(H, 202, before, res)
+W.plop_after(H, 202, before, res)
 write(os.path.join(H, "a.py"), "x = 1\ny = 999\nz = 3\n")
 u = W.undo(202)
 check("같은 줄을 또 바꿨으면 손대지 않고 알림", not u["ok"] and "또 바꿔서" in u["failed"][0], u)
@@ -229,7 +220,7 @@ if "site_check" in read(hk):
                            capture_output=True, text=True, env=os.environ, timeout=60)
         return q.stdout
     o = hook("Edit", {"file_path": os.path.join(R, "app.txt")})
-    check("원본 Edit 막음", "deny" in o and "worksite.py open" in o, o)
+    check("원본 Edit 막음", "deny" in o and "worksite.py open" in o.replace("'", ""), o)
     o = hook("Edit", {"file_path": os.path.join(W.open_site(R, 111)["dir"], "app.txt")})
     check("자리 Edit 지나감", "deny" not in o, o)
     o = hook("Bash", {"command": "git -C %s push origin main" % R})
@@ -243,5 +234,5 @@ if "site_check" in read(hk):
     check("git 아닌 곳은 지나감", "deny" not in o, o)
 
 shutil.rmtree(T, ignore_errors=True)
-print("통과 %d, 실패 %d" % (ok, fail))
-sys.exit(1 if fail else 0)
+print("통과 %d, 실패 %d" % (check.n, len(check.bad)))
+sys.exit(1 if len(check.bad) else 0)

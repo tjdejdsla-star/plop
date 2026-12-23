@@ -1,4 +1,4 @@
-// Paired with inbox_sync_test.py. Use the isolated hub on the supplied random local port only.
+// Paired with inbox_sync_test.py. Use the isolated plop on the supplied random local port only.
 const {chromium}=require(process.env.PW||'playwright-core'), assert=require('node:assert/strict');
 const origin=process.argv[2];
 assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(origin));

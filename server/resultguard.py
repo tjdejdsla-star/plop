@@ -1,4 +1,5 @@
 """Recover local result writes without replaying model calls or delivery hooks."""
+from contextlib import suppress
 import errno
 import json
 import os
@@ -36,14 +37,12 @@ class ResultGuard:
     def prepare(self):
         # Allocate real blocks, not a sparse file. Only the server owner needs the reserve.
         with self.lock:
-            try:
+            with suppress(OSError):   # a missing reserve must not prevent startup
                 if self.reserve.exists() or shutil.disk_usage(self.root.parents[1]).free < 1_000_000_000:
                     return
                 self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
                 with open(self.reserve, 'xb') as f:
                     f.write(bytes(4 * 1024 * 1024))
-            except OSError:
-                pass  # a missing reserve must not prevent startup
 
     def build_hold(self, store):
         try:
@@ -91,11 +90,9 @@ class ResultGuard:
                     except OSError as exc:
                         # A failed checkpoint must not lose the result still held by this thread.
                         if temporary(exc) and self.reserve.exists():
-                            try:
+                            with suppress(OSError):
                                 self.reserve.unlink()
                                 continue
-                            except OSError:
-                                pass
                 time.sleep(15)
                 try:
                     out = write()
@@ -115,14 +112,12 @@ class ResultGuard:
 
     @staticmethod
     def discard(path):
-        try:
+        with suppress(OSError):   # an already committed attempt is ignored on restart
             path.unlink(missing_ok=True)
-        except OSError:
-            pass  # an already committed attempt is ignored on restart
 
     @staticmethod
     def _read(file, jid, current):
-        try:
+        with suppress(UnicodeError, ValueError):
             item = json.loads(file.read_text(encoding="utf-8"))
             if (not isinstance(item, dict) or item.get("id") != jid or "started" not in item
                     or item["started"] != current["started"] or not isinstance(item.get("status"), str)):
@@ -140,8 +135,6 @@ class ResultGuard:
                     return item
             elif kind == "failure":
                 return item
-        except (UnicodeError, ValueError):
-            pass
         return None
 
     def restore(self, store):

@@ -24,8 +24,8 @@ ID_RE = re.compile(r"^[A-Za-z0-9-]{8,80}$")
 
 
 def _roots():
-    return (os.environ.get("HUB_SESS_CLAUDE") or os.path.join(HOME, ".claude", "projects"),
-            os.environ.get("HUB_SESS_CODEX") or os.path.join(HOME, ".codex", "sessions"))
+    return (os.environ.get("PLOP_SESS_CLAUDE") or os.path.join(HOME, ".claude", "projects"),
+            os.environ.get("PLOP_SESS_CODEX") or os.path.join(HOME, ".codex", "sessions"))
 
 
 def _scrub(t):
@@ -131,7 +131,7 @@ def _mine(store):
 
 def _plop_dir(cwd):
     c = str(cwd or "")
-    return "/plop-일자리/" in c or "/plop-고치기사본/" in c or "/projects/hub/" in c.rstrip("/") + "/" or "/tmp/" in c or c.startswith("/private/var/")
+    return "/plop-일자리/" in c or "/plop-고치기사본/" in c or "/projects/plop/" in c.rstrip("/") + "/" or "/tmp/" in c or c.startswith("/private/var/")
 
 
 PLOP_HEAD = ("[지시문]", "[plop 작업 안내]", "[이번 말에 덧붙는 지시]")

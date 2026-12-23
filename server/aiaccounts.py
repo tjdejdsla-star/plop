@@ -1,5 +1,6 @@
 """Mac의 구독 계정. 로그인 · 확인 · 작업은 같은 격리 환경을 쓴다."""
 from __future__ import annotations
+import oops
 
 import copy
 import os
@@ -28,10 +29,14 @@ _probes = ThreadPoolExecutor(max_workers=4, thread_name_prefix="account-state")
 
 def _accounts():
     providers = {v[1]: k for k, v in PROVIDERS.items()}
-    return {name: providers[c["type"]] for name, c in engines.confs().items()
-            if c.get("type") in providers and not c.get("off") and not c.get("use_api_key")
-            and (name in PROVIDERS or c.get("profile"))
-            and re.fullmatch(r"[A-Za-z0-9_-]{1,40}", name)}
+    return {name: "gemini" if _gemini_api(c) else providers[c["type"]] for name, c in engines.confs().items()
+            if not c.get("off") and re.fullmatch(r"[A-Za-z0-9_-]{1,40}", name)
+            and (_gemini_api(c) or (c.get("type") in providers and not c.get("use_api_key")
+                 and (name in PROVIDERS or c.get("profile"))))}
+
+
+def _gemini_api(c):
+    return c.get("type") == "openai" and c.get("base_url", "").rstrip("/") == "https://generativelanguage.googleapis.com/v1beta/openai"
 
 
 def _names(provider):
@@ -41,6 +46,8 @@ def _names(provider):
 def _launch(name, status):
     provider = _accounts()[name]
     engine = engines.get(name)
+    if _gemini_api(engine.conf):
+        raise ValueError("API 키 계정은 로그인 창을 쓰지 않아요. 키 보관소에서 키를 확인해 주세요.")
     binary = engine.bin()
     if not binary:
         raise ValueError("설정에서 %s 설치를 먼저 마쳐 주세요." % PROVIDERS[provider][0])
@@ -51,23 +58,25 @@ def _launch(name, status):
     return [binary] + PROVIDERS[provider][3 if status else 2], env
 
 
+@oops.give('unknown', ValueError, OSError, KeyError, subprocess.SubprocessError)
 def _status(name, run=None):
-    try:
-        cmd, env = _launch(name, True)
-        r = (run or subprocess.run)(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                                   timeout=8, env=env, cwd=os.path.expanduser("~"))
-        out = (r.stdout or "") + (r.stderr or "")
-        provider = _accounts()[name]
-        if provider == "claude":
-            m = re.search(r'"loggedIn"\s*:\s*(true|false)', out)
-            return ("ready" if m.group(1) == "true" else "login") if m else "unknown"
-        if provider == "codex":
-            if "not logged in" in out.lower():
-                return "login"
-            return "ready" if r.returncode == 0 and "logged in" in out.lower() else "unknown"
-        return {0: "ready", 1: "login"}.get(r.returncode, "unknown")
-    except (ValueError, OSError, KeyError, subprocess.SubprocessError):
-        return "unknown"
+    c = engines.confs()[name]
+    if _gemini_api(c):
+        import keybox
+        return "ready" if keybox.has(c.get("key") or c.get("key_file")) else "unknown"
+    cmd, env = _launch(name, True)
+    r = (run or subprocess.run)(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                               timeout=8, env=env, cwd=os.path.expanduser("~"))
+    out = (r.stdout or "") + (r.stderr or "")
+    provider = _accounts()[name]
+    if provider == "claude":
+        m = re.search(r'"loggedIn"\s*:\s*(true|false)', out)
+        return ("ready" if m.group(1) == "true" else "login") if m else "unknown"
+    if provider == "codex":
+        if "not logged in" in out.lower():
+            return "login"
+        return "ready" if r.returncode == 0 and "logged in" in out.lower() else "unknown"
+    return {0: "ready", 1: "login"}.get(r.returncode, "unknown")
 
 
 def listing(fresh=False, run=None, provider="claude"):
@@ -89,7 +98,8 @@ def listing(fresh=False, run=None, provider="claude"):
     for n in names:
         p, c = accounts[n], confs[n]
         items.append({"name": n, "provider": p, "label": c.get("label") or (PROVIDERS[p][0] if n==p else n),
-                      "main": n == p or not c.get("profile"), "state": jobs[n].result(),
+                      "main": n == p or (not c.get("profile") and not _gemini_api(c)), "state": jobs[n].result(),
+                      "auth": "api_key" if _gemini_api(c) else "login",
                       "preferred": n == next((e for e in order if accounts.get(e)==p), None),
                       "enabled": n in order})
     return {"items": items, "say": SAY if provider=="claude" and len(items)>1 else ""}
@@ -181,6 +191,8 @@ def select(name):
                 r = config._ref(ref)
                 if r["engine"] in family:
                     changed = True
+                    if _gemini_api(engines.confs()[name]):
+                        r = dict(r, model="")
                     if r["model"] in models:
                         continue
                     models.add(r["model"])
@@ -202,7 +214,7 @@ def remove(name):
         if name in PROVIDERS or name not in _accounts():
             raise KeyError(name)
         engs = copy.deepcopy(config.get()["engines"])
-        if not engs[name].get("profile"):
+        if not engs[name].get("profile") and not _gemini_api(engs[name]):
             raise KeyError(name)
         roles = {}
         for role, refs in config.get()["roles"].items():
@@ -256,6 +268,20 @@ def install(srv):
         provider = body.get("provider")
         if provider is not None and not isinstance(provider, str):
             raise ValueError("지원하는 AI를 골라 주세요.")
+        if body.get("auth") == "api_key":
+            if provider != "gemini":
+                raise ValueError("Gemini 계정을 골라 주세요.")
+            if not h.keybox_can_write():
+                raise Bad(403, "키 등록은 Mac에서 하거나 바깥 로그인 확인을 켠 뒤 해 주세요.")
+            import keybox
+            from tools.account_mgr import register_gemini
+            try:
+                with _lock:
+                    return register_gemini(body.get("api_key"), _label(body.get("label")), in_server=True)
+            except keybox.KeyboxError as e:
+                raise Bad(400, str(e))
+        if body.get("api_key") or body.get("auth") not in (None, "login"):
+            raise ValueError("등록 방식을 다시 골라 주세요.")
         return add(body.get("label"), provider=provider)
 
     def listed(h, qs, *g):

@@ -3,31 +3,22 @@
 """auto3-1211: 여러 AI 경주(366)·따로 계획 → 합침(368)·같이 묻기 이어 말하기(389)·@프로젝트 맥락(384)·프로젝트 도구(390)·봇 한 장(379)·
 겹친 기억 정리(387). 진짜 AI·바깥 없음. python3 tests/auto3_1211_test.py"""
 import json, os, sys, tempfile, threading, time, types
+from _tools import check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
+PLOP = os.path.dirname(HERE)
 T = os.path.realpath(tempfile.mkdtemp(prefix="auto3-1211-"))
 os.makedirs(T + "/data")
 os.makedirs(T + "/home")
 json.dump({"route": {"council_style": "both"}, "memory": {"root": T + "/data/memory"}}, open(T + "/data/config.json", "w"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_LINK="0", HUB_SITE_FETCH="0", HUB_PROBE="0",
-                  HUB_RAM_GATE="0", HOME=T + "/home")
-sys.path.insert(0, HUB)
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_LINK="0", PLOP_SITE_FETCH="0", PLOP_PROBE="0",
+                  PLOP_RAM_GATE="0", HOME=T + "/home")
+sys.path.insert(0, PLOP)
 sys.dont_write_bytecode = True
 import store, dispatch, choice, aiflow, worksite, worker, askmany, compose, projhome, siteopts, kit, memsheet, aboutme, route  # noqa: E402
-ok_n = 0
 
 
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
-
-
-st = store.Store(T + "/data/hub.db", owner=True)
+st = store.Store(T + "/data/plop.db", owner=True)
 dispatch.ensure(st)
 aiflow.ST.update(store=st)
 
@@ -146,8 +137,8 @@ if nm:
         check("붙이기·빼기 겹치면 거절", False)
     except ValueError:
         check("붙이기·빼기 겹치면 거절", True)
-m = projhome._mcp_post({"hub": {"command": "h"}, "notion": {"command": "n"}}, {"topic": "플롭"}, "")
-check("MCP: 고른 것만(plop 자체는 그대로)", m is not None and set(m) == {"hub", "figma"}, m)
+m = projhome._mcp_post({"plopgate": {"command": "h"}, "notion": {"command": "n"}}, {"topic": "플롭"}, "")
+check("MCP: 고른 것만(plop 자체는 그대로)", m is not None and set(m) == {"plopgate", "figma"}, m)
 projhome.set_tools("플롭", {"mcp": None})
 check("null 이면 다시 저절로", projhome._mcp_post({"notion": {}}, {"topic": "플롭"}, "") is None and siteopts.all_rules()["플롭"].get("mcp") is None)
 check("다른 프로젝트는 그대로", projhome._pick_post([1], {"topic": "딴것"}, "") is None)
@@ -172,4 +163,4 @@ memsheet.TIDY_AT = 3
 memsheet._tidy_cache["v"] = None
 check("많고 겹치면 state 에 권함", (memsheet.tidy_hint(st) or {}).get("groups") == 2)
 
-print("통과 %d, 실패 0" % ok_n)
+print("통과 %d, 실패 0" % check.n)

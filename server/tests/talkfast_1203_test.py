@@ -3,19 +3,22 @@
 """talkfast-1203 시험: 대화는 가볍게 켠 Claude(플러그인·훅·스킬 없음)를 켜 둔 채 쓰고, 이어 묻는 말은 같은 대화로,
 긴 대화가 도는 동안 짧은 물음이 기다리지 않는다. 일 하기는 예전처럼 켠다.  python3 tests/talkfast_1203_test.py"""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
-os.environ.setdefault("HUB_RAM_GATE", "0")
-os.environ.pop("HUB_FEEDBACK_MODE", None)
+import _tools
+from _tools import wait_for
+check = _tools.Check(stop=False)
+os.environ.setdefault("PLOP_RAM_GATE", "0")
+os.environ.pop("PLOP_FEEDBACK_MODE", None)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hubtf-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="ploptf-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
-           HUB_AGY=tmp + "/none", HUB_CODEX=tmp + "/none", HUB_CARDS=HERE + "/../cards.json", PYTHONDONTWRITEBYTECODE="1",
-           HUB_SELF_RESTART="0", FAKE_TALK_SLOW="5")
-env.pop("HUB_PARALLEL", None)
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=tmp + "/claude",
+           PLOP_AGY=tmp + "/none", PLOP_CODEX=tmp + "/none", PLOP_CARDS=HERE + "/../cards.json", PYTHONDONTWRITEBYTECODE="1",
+           PLOP_SELF_RESTART="0", FAKE_TALK_SLOW="5")
+env.pop("PLOP_PARALLEL", None)
 os.makedirs(tmp + "/Work")
 os.makedirs(tmp + "/data")
 with open(tmp + "/data/config.json", "w") as f:
@@ -23,33 +26,9 @@ with open(tmp + "/data/config.json", "w") as f:
 with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' % (sys.executable, HERE))
 os.chmod(tmp + "/claude", 0o755)
-fails = []
 
 
-def check(name, cond):
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        fails.append(name)
-
-
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
-
-
-def wait_for(fn, sec=25):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.1)
-    return None
+call = _tools.caller(BASE)
 
 
 def talk_row(tid):
@@ -83,20 +62,21 @@ chk = ("import os, json\n"
        "assert s['disableAllHooks'] is True and s['enabledPlugins'] == {'a@x': False, 'b@y': False}, s\n"
        "assert '--disable-slash-commands' in a\n"
        "assert lean_args({'lean': False}) == []\n"
-       "r = Req('talk', 'q', system='s', tools='read', data_dir=%r, here='.', hub_url='http://x')\n"
+       "r = Req('talk', 'q', system='s', tools='read', data_dir=%r, here='.', plop_url='http://x')\n"
        "assert '--disable-slash-commands' in e.start(r).cmd\n"
-       "r = Req('talk', 'q', system='s', tools='read', allow=['mcp__cal__list'], data_dir=%r, here='.', hub_url='http://x')\n"
-       "assert '--disable-slash-commands' not in e.start(r).cmd, '연결 도구를 쓰면 플러그인을 끄지 않는다'\n"
-       "r = Req('work', 'q', system='s', tools='full', job_id=1, data_dir=%r, here='.', hub_url='http://x')\n"
+       "for tool, lean in (('mcp__cal__list', True), ('mcp__plugin_a_cal__list', False)):\n"
+       "    r = Req('talk', 'q', system='s', tools='read', allow=[tool], data_dir=%r, here='.', plop_url='http://x')\n"
+       "    assert ('--disable-slash-commands' in e.start(r).cmd) == lean, '여는 도구가 플러그인에서 온 것일 때만 플러그인을 끄지 않는다'\n"
+       "r = Req('work', 'q', system='s', tools='full', job_id=1, data_dir=%r, here='.', plop_url='http://x')\n"
        "assert '--disable-slash-commands' not in e.start(r).cmd, '일 하기는 그대로'\n"
-       "r = Req('talk', 'q', system='s', tools='read', resume='abc', data_dir=%r, here='.', hub_url='http://x'); r.warm = True\n"
+       "r = Req('talk', 'q', system='s', tools='read', resume='abc', data_dir=%r, here='.', plop_url='http://x'); r.warm = True\n"
        "w = e.start(r)\n"
        "assert type(w).__name__ == 'WarmTalk' and '--resume' not in w.cmd and w.cmd[-2:] == ['--input-format', 'stream-json'], w.cmd\n"
        % (tmp + "/home", tmp + "/claude", tmp + "/data", tmp + "/data", tmp + "/data", tmp + "/data"))
-r = subprocess.run([sys.executable, "-c", chk], cwd=HUB, env=env, capture_output=True, text=True)
-check("대화는 플러그인·훅·스킬 끄고, 연결 도구·일 하기는 그대로" + ("" if r.returncode == 0 else " " + r.stderr[-500:]), r.returncode == 0)
+r = subprocess.run([sys.executable, "-c", chk], cwd=PLOP, env=env, capture_output=True, text=True)
+check("대화는 플러그인·훅·스킬 끄고, 플러그인에서 온 연결·일 하기는 그대로" + ("" if r.returncode == 0 else " " + r.stderr[-500:]), r.returncode == 0)
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE, cwd=tmp + "/Work")
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE, cwd=tmp + "/Work")
 srv.stdout.readline()
 try:
     print("2. 대화는 켜 둔 길로, 이어 묻는 말은 같은 대화로")
@@ -129,5 +109,5 @@ finally:
         srv.wait(timeout=10)
     except Exception:
         srv.kill()
-print("모두 통과" if not fails else "실패 %d: %s" % (len(fails), fails))
-sys.exit(1 if fails else 0)
+print("모두 통과" if not check.bad else "실패 %d: %s" % (len(check.bad), check.bad))
+sys.exit(1 if check.bad else 0)

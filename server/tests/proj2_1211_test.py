@@ -2,27 +2,18 @@
 # -*- coding: utf-8 -*-
 """proj2-1211: 프로젝트 폴더 묶기·찾기·아이콘·환경·커밋 틀·git 아닌 폴더 사본. 바깥으로 안 나감. python3 tests/proj2_1211_test.py"""
 import json, os, subprocess, sys, tempfile, time
+from _tools import check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
+PLOP = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="proj2-1211-"))
 DATA = tmp + "/data"
 os.makedirs(DATA)
 json.dump({"worksite": {"root": tmp + "/sites"}}, open(DATA + "/config.json", "w"))
-os.environ.update(HUB_DATA=DATA, HUB_CONFIG=DATA + "/config.json", HUB_LINK="0", HUB_SITE_FETCH="0")
-sys.path.insert(0, HUB)
+os.environ.update(PLOP_DATA=DATA, PLOP_CONFIG=DATA + "/config.json", PLOP_LINK="0", PLOP_SITE_FETCH="0")
+sys.path.insert(0, PLOP)
 sys.dont_write_bytecode = True
 import config, siteopts, projhome, worksite, store as storemod  # noqa: E402
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 def git_repo(p):
@@ -34,7 +25,7 @@ W = tmp + "/work"
 git_repo(W + "/app")
 git_repo(W + "/server")
 os.makedirs(W + "/notes/deep")
-st = storemod.Store(tmp + "/hub.db")
+st = storemod.Store(tmp + "/plop.db")
 st.x("CREATE TABLE IF NOT EXISTS threads(id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT, cand TEXT, title TEXT, state TEXT DEFAULT 'open', created REAL, updated REAL)")
 st.x("CREATE TABLE IF NOT EXISTS thread_items(kind TEXT, ref INTEGER, thread INTEGER, at REAL, PRIMARY KEY(kind, ref))")
 if "topic" not in [r[1] for r in st.db.execute("PRAGMA table_info(jobs)")]:
@@ -150,4 +141,4 @@ open(R + "/x.txt", "w").write("1")
 ok = worksite._commit_site({"dir": R}, j1, "파일 하나")
 msg = subprocess.run(["git", "-C", R, "log", "-1", "--format=%s"], capture_output=True, text=True).stdout.strip()
 check("커밋 첫 줄이 틀대로", ok and msg == "chore: 파일 하나", msg)
-print("통과 %d, 실패 0" % ok_n)
+print("통과 %d, 실패 0" % check.n)

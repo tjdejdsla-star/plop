@@ -32,10 +32,12 @@ alert1-1211 (대조 567·571·577)
 - 푸시 payload 에 threadID·project(아는 때), 끝남엔 jobID(멈춤은 원래 jobID). 앱이 보는 줄이면 배너를 거를 때 쓴다.
 """
 from __future__ import annotations
+from contextlib import suppress
 import json, re, sys, threading, time
 from datetime import datetime, timedelta
 
 import config
+import notifkey
 
 DEFAULT_QUIET = "23:00-07:00"
 QUIET_CHOICES = ("", "22:00-07:00", "23:00-07:00", "00:00-08:00")   # 화면의 고르기(웹·앱 같은 값)
@@ -72,12 +74,9 @@ def prefs():
     projects = [str(x) for x in (m.get("projects") or []) if str(x).strip()][:100]
     threads = []
     for x in m.get("threads") or []:
-        try:
+        with suppress(TypeError, ValueError):
             threads.append(int(x))
-        except (TypeError, ValueError):
-            pass
     take = n.get("take") if isinstance(n.get("take"), dict) else {}
-    import notifkey   # notif-1217 소식 묶는 방식·묶기 끄기
     return {"news_view": notifkey.news_view(n), "fold": notifkey.fold_on(n),"done": pick("done"), "problem": pick("problem"), "news": n["news"] if n.get("news") in PUSH_CHOICES else pick("done"),
             "hide": bool(n.get("hide")),
             "sound": n.get("sound") if n.get("sound") in SOUND_CHOICES else "all", "outside": n.get("outside") is not False,
@@ -130,7 +129,8 @@ def state():
         viewing = []
     return {"quiet": quiet_now(), "span": quiet_text(), "push": apns.PUSH.status(),
             "done": p["done"], "problem": p["problem"], "news": p["news"], "hide": p["hide"], "news_view": p["news_view"], "fold": p["fold"], "mute": p["mute"], "viewing": viewing,
-            "sound": p["sound"], "outside": p["outside"], "ai_hook": ai_hook()}
+            "sound": p["sound"], "outside": p["outside"],
+            "ai_hook": {} if config.get().get("ai_hook_fixed") else ai_hook()}   # ai_hook_fixed: 이미 걸어 둔 대신 답하기를 늘 켜진 기능으로 두고 스위치를 숨긴다 (12-23 사용자)
 
 
 _HOOK_LOCK = threading.RLock()
@@ -201,7 +201,6 @@ def install(store, routes, bad):
             if not any(k in d for k in ("quiet", "done", "problem", "news", "hide", "sound", "outside", "news_view", "fold")):
                 raise bad(400, "quiet·done·problem·news·hide·sound·outside·news_view·fold 가운데 하나는 있어야 해요.")
             if "news_view" in d:   # notif-1217 소식 칸: 묶기 · 하루 한 장 · 끄기
-                import notifkey
                 if d["news_view"] not in notifkey.NEWS_VIEWS:
                     raise bad(400, "news_view 는 group·brief·off 가운데 하나여야 해요.")
                 cur["news_view"] = d["news_view"]
@@ -295,7 +294,7 @@ def install(store, routes, bad):
         return state()
 
     routes += [(r"/notify/ai_hook", "POST", r_ai_hook)]
-    import pushlog   # notif-1217 GET /push/log
+    import pushlog  # notif-1217 GET /push/log
     pushlog.install(routes, bad)
     routes += [(r"/push/register", "POST", r_register), (r"/push/test", "POST", r_test),
                (r"/notify/settings", "POST", r_settings), (r"/notify/mute", "POST", r_mute),
@@ -313,5 +312,5 @@ def install(store, routes, bad):
                     apns.PUSH.flush_digest(now)
                 was_quiet = q
             except Exception as e:
-                sys.stderr.write("[hub] notice tick %s\n" % type(e).__name__)
+                sys.stderr.write("[plop] notice tick %s\n" % type(e).__name__)
     threading.Thread(target=loop, daemon=True).start()

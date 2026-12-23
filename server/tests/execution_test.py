@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-os.environ.setdefault("HUB_DATA", tempfile.mkdtemp(prefix="execution-755-"))
+os.environ.setdefault("PLOP_DATA", tempfile.mkdtemp(prefix="execution-755-"))
 import execution as E
 import shipgate
 import store

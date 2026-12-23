@@ -14,6 +14,7 @@
 from __future__ import annotations
 import calendar, re
 from datetime import datetime, timedelta
+import when
 
 DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 DAY_RX = r"(?:mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)s?"
@@ -22,9 +23,7 @@ PART_AT = {"morning": (8, 0), "noon": (12, 0), "midday": (12, 0), "afternoon": (
 NUMW = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
         "eleven": 11, "twelve": 12, "fifteen": 15, "twenty": 20, "thirty": 30, "forty-five": 45, "an": 1, "a": 1}
 MIN_EVERY = 30
-CUE = re.compile(r"\b(remind me|reminder|schedule|set (?:a|an) (?:alarm|reminder)|every|daily|weekly|monthly)\b", re.I)
 
-T_RX = r"(?:at\s+)?(?:(?P<h>\d{1,2})(?::(?P<m>\d{2}))?\s*(?P<ap>a\.?m\.?|p\.?m\.?)?|(?P<pw>noon|midnight))"
 _TIME = re.compile(r"\b(?:at\s+)?(?:(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?|o'?clock)|(\d{1,2}):(\d{2})|(noon|midnight))\b|\bat\s+(\d{1,2})(?::(\d{2}))?\b", re.I)
 
 
@@ -76,7 +75,6 @@ def _at(rule):
 
 
 def next_after(rule, after):
-    import when
     return when.next_after(rule, after)
 
 

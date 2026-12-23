@@ -7,9 +7,10 @@
 파일로 두고, 지시문에는 파일 자리·분량·앞 몇 줄만 적는다. AI 는 목차를 보고 필요한 곳만 연다.
 짧은 자료는 지금처럼 그대로 싣는다.
 
-끄기: data/config.json 에 "ext_box": false (또는 HUB_EXT_BOX=0). 끄면 예전처럼 모두 그대로 싣는다.
+끄기: data/config.json 에 "ext_box": false (또는 PLOP_EXT_BOX=0). 끄면 예전처럼 모두 그대로 싣는다.
 """
 from __future__ import annotations
+import oops
 import hashlib, os, re
 
 import config
@@ -28,7 +29,7 @@ def on(eng=None):
     """켜져 있고, 맡은 AI 가 파일을 직접 열 수 있을 때만 (도구 없는 로컬 모델은 예전처럼)."""
     try:
         c = config.get()
-        if c.get("ext_box", os.environ.get("HUB_EXT_BOX", "1") != "0") is False:
+        if c.get("ext_box", os.environ.get("PLOP_EXT_BOX", "1") != "0") is False:
             return False
     except Exception:
         return False
@@ -73,12 +74,10 @@ def guide():
             "Read 로 연다(offset·limit 로 나눠 읽기). 인용·수치·이름처럼 원문 그대로가 필요한 것은 꼭 그 파일에서 확인한다.)" % TAG)
 
 
+@oops.give('', OSError)
 def _read(p, limit=200000):
-    try:
-        with open(p, encoding="utf-8", errors="replace") as f:
-            return f.read(limit)
-    except OSError:
-        return ""
+    with open(p, encoding="utf-8", errors="replace") as f:
+        return f.read(limit)
 
 
 def _items(block):

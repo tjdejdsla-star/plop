@@ -177,7 +177,7 @@ def install(store, worker, talk_about_now=None):
                 if a and a["id"] != jid and has_result(a):
                     return base + base_block(a, work_dir)
         except Exception as e:
-            sys.stderr.write("[hub] carryon 앞 결과 붙이기: %s\n" % type(e).__name__)
+            sys.stderr.write("[plop] carryon 앞 결과 붙이기: %s\n" % type(e).__name__)
         return base
 
     worker._others_text = others_text
@@ -205,7 +205,7 @@ def install(store, worker, talk_about_now=None):
                     store.note(jid, "이어서 고치던 것을 멈췄어요. 앞서 낸 결과는 그대로 있어요.", quiet=True)
                     store.changed()
             except Exception as e:
-                sys.stderr.write("[hub] carryon 되돌리기: %s\n" % type(e).__name__)
+                sys.stderr.write("[plop] carryon 되돌리기: %s\n" % type(e).__name__)
         return out
 
     hooks.around(worker, "_run_one", run_one, by="carryon")
@@ -231,8 +231,6 @@ def install(store, worker, talk_about_now=None):
 
 def mark(store, new_jid, base_jid):
     """결과를 놓고 하던 대화에서 새 일로 넘어간 말: 새 일이 그 앞 결과를 받게 적어 둔다."""
-    try:
+    with oops.quiet():
         if new_jid and base_jid and int(new_jid) != int(base_jid):
             store.set(CARRY % int(new_jid), {"job": int(base_jid), "at": time.time()})
-    except Exception as _oops_e:
-        oops.note(_oops_e)

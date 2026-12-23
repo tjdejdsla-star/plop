@@ -87,7 +87,7 @@ function offLayout(show){
 }
 function offDraw(){
   let el=doc.getElementById('offp');
-  if(!OFF.on || !S.on || FR.open){
+  if(!OFF.on || !S.on){
     el?.remove();
     return;
   }

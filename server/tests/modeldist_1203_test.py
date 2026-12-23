@@ -5,13 +5,13 @@
 2) 한도·실패로 넘어갔던 AI 에 이어 시키기가 붙지 않고 다시 고른다. 하던 대화를 이을 때도 일에 맞는 모델."""
 import json, os, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub-modeldist-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop-modeldist-"))
 os.makedirs(tmp + "/data"); os.makedirs(tmp + "/Work/_AI작업실")
-os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_CARDS=HERE + "/cards-test.json", HUB_RAM_GATE="0",
-                  HUB_PROBE="0", HUB_SELF_RESTART="0", HUB_SCHED_TICK="99999", PYTHONDONTWRITEBYTECODE="1")
+os.environ.update(PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_CARDS=HERE + "/cards-test.json", PLOP_RAM_GATE="0",
+                  PLOP_PROBE="0", PLOP_SELF_RESTART="0", PLOP_SCHED_TICK="99999", PYTHONDONTWRITEBYTECODE="1")
 json.dump({"route": {"missions": "off", "council": "off"}}, open(tmp + "/data/config.json", "w"))
-sys.path.insert(0, HUB)
+sys.path.insert(0, PLOP)
 sys.dont_write_bytecode = True
 import route  # noqa: E402
 

@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 with tempfile.TemporaryDirectory() as tmp:
-    os.environ.update(HUB_DATA=tmp + "/state", HUB_WORK_DIR=tmp)
+    os.environ.update(PLOP_DATA=tmp + "/state", PLOP_WORK_DIR=tmp)
     import mediaout
     import readable
     import roundlog

@@ -56,14 +56,17 @@ create 로 생긴다. 명령이 필요한 기능(내 스크립트·봇과 잇기
   로 붙인다(일 지시문 work.md 가 시킴). 화면·바깥 주소로는 도구를 만들 수 없다.
 """
 from __future__ import annotations
+from contextlib import suppress
+import once
 import oops  # c1-1210
 import safefile  # a1-1210
 
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
-import json, os, re, subprocess, sys, threading, time
+import copy, json, os, re, subprocess, sys, threading, time
 from datetime import datetime
 
 import config
+import plain
 
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_\-]{0,40}$")
 MAX_TEXT = 150000            # AI 에게 보내는 자료 글 한도(글자)
@@ -181,12 +184,29 @@ def _load_all(gone_ok=False):
     return out
 
 
+_READ = once.Once(200)
+
+
+def _stamp(p):
+    try:
+        st = os.stat(p)
+    except OSError:
+        return None
+    return st.st_mtime_ns, st.st_size
+
+
 def _load_one(base, name, builtin=False):
+    """기능 하나. 두 파일(addon.json, prompt.md)이 그대로면 다시 읽지 않는다 (fast5-1223). 받은 쪽이 고쳐도 되게 사본을 준다."""
+    d = os.path.join(base, name)
+    f = os.path.join(d, "addon.json")
+    if not ID_RE.match(name) or not os.path.isfile(f):
+        return None
+    key = (d, builtin, _stamp(f), _stamp(os.path.join(d, "prompt.md")))
+    return copy.deepcopy(_READ(key, lambda: _read_one(d, f, name, builtin)))
+
+
+def _read_one(d, f, name, builtin):
     if True:
-        d = os.path.join(base, name)
-        f = os.path.join(d, "addon.json")
-        if not ID_RE.match(name) or not os.path.isfile(f):
-            return None
         a = {"id": name, "dir": d, "builtin": builtin}
         try:
             with open(f, encoding="utf-8") as fh:
@@ -336,20 +356,16 @@ def _json_obj(text):
     """글에서 JSON 객체 하나를 꺼낸다(코드 울타리·앞뒤 말이 붙어도)."""
     s = str(text or "").strip()
     s = re.sub(r"^```(?:json)?\s*|\s*```$", "", s)
-    try:
+    with suppress(ValueError):
         v = json.loads(s)
         if isinstance(v, dict):
             return v
-    except ValueError:
-        pass
     i, j = s.find("{"), s.rfind("}")
     if i >= 0 and j > i:
-        try:
+        with suppress(ValueError):
             v = json.loads(s[i:j + 1])
             if isinstance(v, dict):
                 return v
-        except ValueError:
-            pass
     raise ValueError("JSON 을 찾지 못했어요")
 
 
@@ -365,10 +381,8 @@ def run_cmd(a, spec, stdin=None, manual=False):
                        timeout=int(spec.get("timeout") or 300), env=env)
     if p.returncode != 0:
         said = None
-        try:
+        with suppress(ValueError, IndexError, AttributeError):
             said = json.loads((p.stdout or "").strip().splitlines()[-1]).get("error")
-        except (ValueError, IndexError, AttributeError):
-            pass
         tail = said or " / ".join((p.stderr or p.stdout or "").strip().splitlines()[-3:])
         raise RuntimeError("명령이 실패했어요(%d): %s" % (p.returncode, str(tail)[:300]))
     out = (p.stdout or "").strip()
@@ -414,7 +428,8 @@ def think(a, prompt):
                 why.append("%s: 연결 없음" % e.name)
                 continue
         claude = e.type == "claude_code"
-        req = Req("plan", prompt, model=(ai.get("model") or model) if claude else model, cwd=a["dir"], tools="read" if allow else "none",
+        req = Req("plan", "%s\n\n%s" % (connectors.now(), prompt) if allow else prompt, model=(ai.get("model") or model) if claude else model,
+                  cwd=a["dir"], tools="read" if allow else "none",
                   allow=allow, timeout=int(ai.get("timeout") or 900), data_dir=config.DATA, here=here, light=True,
                   effort=str(ai.get("effort") or "high") if claude else "")
         res = None
@@ -514,7 +529,7 @@ def run(store, aid, manual=False):
     except Exception as e:
         note = str(e)[:240] or type(e).__name__
         v = _last(store, aid, at=_now(), ok=False, note=note, fails=int((store.get("addon_last:%s" % aid, None) or {}).get("fails") or 0) + 1)
-        sys.stderr.write("[hub] addon %s: %s\n" % (aid, note[:160]))
+        sys.stderr.write("[plop] addon %s: %s\n" % (aid, note[:160]))
         if manual or v["fails"] == TELL_AFTER:
             _say_to(store, a, "%s을(를) 하지 못했어요. %s" % (a["name"], note), kind="alert")
         return {"ok": False, "did": did, "note": note}
@@ -568,6 +583,12 @@ def match_ask(text):
     return None
 
 
+def _only_ask(a, text):
+    """글이 이 기능을 부르는 말뿐인가."""
+    said = sorted((_norm(w) for w in a.get("ask") or [] if _norm(w)), key=len, reverse=True)
+    return any(plain.only(text, r"\s*".join(map(re.escape, w)), r"시작|돌려|실행|부탁|정리|만들어") for w in said)
+
+
 def wrap_capture(store, worker):
     inner = worker.capture
 
@@ -576,6 +597,8 @@ def wrap_capture(store, worker):
         if src not in ("schedule", "signal") and not att and not kw.get("many"):
             try:
                 a = match_ask(text)
+                if a and plain.read_by_ai(worker, text, src, mode, want) and not _only_ask(a, text):
+                    a = None   # "주간회의 정리한 표 고쳐 줘"처럼 다른 부탁이 섞였으면 AI 가 읽는다
             except Exception:
                 a = None
         if not a:
@@ -828,13 +851,11 @@ def palette(store):
             else:
                 taken[p["key"]] = p["id"]
         items.append(p)
-    try:
+    with oops.quiet():
         import quick
         for q in quick.items()[:30]:
             items.append({"id": "quick:%s" % q["id"], "kind": "quick", "say": " ".join(str(q.get("text") or "").split())[:60],
                           "key": "", "project": q.get("project"), "call": {"path": "/quick/%s/run" % q["id"], "body": {}}})
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return {"items": items, "keys": taken, "reserved": sorted(KEY_RESERVED)}
 
 
@@ -856,12 +877,10 @@ def public(store, a):
             "palette": palette_of(a), **std(a)}
 
 
+@oops.give(list)
 def _brains(store):
-    try:
-        import brain
-        return brain.clients(store)
-    except Exception:
-        return []
+    import brain
+    return brain.clients(store)
 
 
 def listing(store):
@@ -870,22 +889,18 @@ def listing(store):
 
 def when_label(a):
     """tidyauto-1217 언제 도는지 사람 말로. 부를 말만 있으면 그 말."""
-    try:
+    with oops.quiet():
         import addonplan
         w = a.get("when") or {}
         if w:
             return addonplan.when_label(w)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     ask = list(a.get("ask") or [])
     return ("\"%s\" 라고 하면" % ask[0]) if ask else ""
 
 
 def _changed(store):
-    try:
+    with oops.quiet():
         store.changed()
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 def install(srv):
@@ -899,10 +914,8 @@ def install(srv):
         store.state_fns.append(extra)
     else:
         def state_plus(out):
-            try:
+            with oops.quiet():
                 out.update(extra())
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         hooks.post(store, "state", state_plus, by="addons")
 
     def r_list(h, qs):
@@ -979,9 +992,9 @@ def install(srv):
             try:
                 tick(store)
             except Exception as e:
-                sys.stderr.write("[hub] addons loop: %s\n" % type(e).__name__)
+                sys.stderr.write("[plop] addons loop: %s\n" % type(e).__name__)
             time.sleep(60)
-    if os.environ.get("HUB_ADDONS", "1") != "0":
+    if os.environ.get("PLOP_ADDONS", "1") != "0":
         threading.Thread(target=loop, daemon=True, name="addons").start()
 
 
@@ -998,19 +1011,15 @@ def _hook_trash(store):
 
     def listing_plus(st, *a, **k):
         out = base_list(st, *a, **k)
-        try:
+        with oops.quiet():
             out["addons"] = trash_list(st)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return out
 
     def purge_plus(st, *a, **k):
         out = base_purge(st, *a, **k)
         if k.get("everything"):
-            try:
+            with oops.quiet():
                 purge(st)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         return out
     trash.listing, trash.purge, trash._addons_wrapped = listing_plus, purge_plus, True
 

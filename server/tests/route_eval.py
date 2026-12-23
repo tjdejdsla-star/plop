@@ -6,7 +6,7 @@
 - AI 는 부르지 않는다(돈·시간 0, 몇 초). 받은 말을 규칙으로 처음 나누는 단계만 잰다.
   규칙으로 애매해서 대화 AI 에게 넘긴 말(route.to=pending)은 '넘김'으로 따로 센다(틀림이 아니라 1~2초 늦음).
 - 서버를 고칠 때마다 돌린다. 맞힌 비율이 정답 세트의 floor 아래로 떨어지면 실패(종료 코드 1).
-- 사람이 바꾸기 단추로 고친 말(kv route_fixes)은 --fixes <hub.db> 로 정답 세트에 더해 볼 수 있다(tools/route_gold_sync.py 가 정답 세트에 넣는다).
+- 사람이 바꾸기 단추로 고친 말(kv route_fixes)은 --fixes <plop.db> 로 정답 세트에 더해 볼 수 있다(tools/route_gold_sync.py 가 정답 세트에 넣는다).
 
 python3 tests/route_eval.py            요약과 틀린 것
 python3 tests/route_eval.py --all      하나하나 다
@@ -15,18 +15,19 @@ python3 tests/route_eval.py --json     기계가 읽을 요약 (설정 화면의
 import json, os, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-GOLD = os.environ.get("HUB_ROUTE_GOLD") or os.path.join(HUB, "mine", "tests", "route_gold.json")
+PLOP = os.path.dirname(HERE)
+GOLD = os.environ.get("PLOP_ROUTE_GOLD") or os.path.join(PLOP, "mine", "tests", "route_gold.json")
 
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub-route-eval-"))
-os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_CLAUDE=tmp + "/none", HUB_AGY=tmp + "/none",
-                  HUB_CODEX=tmp + "/none", HUB_CARDS=os.path.join(HUB, "cards.json"), HUB_RAM_GATE="0", HUB_PROBE="0",
-                  HUB_SELF_RESTART="0", HUB_SESSIONS_DIR=tmp + "/sessions", HUB_SCHED_TICK="99999", PYTHONDONTWRITEBYTECODE="1")
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop-route-eval-"))
+os.environ.update(PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_CLAUDE=tmp + "/none", PLOP_AGY=tmp + "/none",
+                  PLOP_CODEX=tmp + "/none", PLOP_CARDS=os.path.join(PLOP, "cards.json"), PLOP_RAM_GATE="0", PLOP_PROBE="0",
+                  PLOP_SELF_RESTART="0", PLOP_SESSIONS_DIR=tmp + "/sessions", PLOP_SCHED_TICK="99999", PYTHONDONTWRITEBYTECODE="1")
+os.environ.setdefault("PLOP_TALK_FRONT", "0")   # 낱말 규칙이 가르는 길을 잰다
 for d in (tmp + "/Work/_AI작업실", tmp + "/data", tmp + "/sessions"):
     os.makedirs(d)
 with open(tmp + "/data/config.json", "w") as f:
     json.dump({"route": {"missions": "off", "council": "off"}, "parallel": 1}, f)
-sys.path.insert(0, HUB)
+sys.path.insert(0, PLOP)
 sys.dont_write_bytecode = True
 
 import config, store as store_mod, worker as worker_mod   # noqa: E402
@@ -39,7 +40,7 @@ class Bad(Exception):
 
 
 def build():
-    st = store_mod.Store(tmp + "/data/hub.db")
+    st = store_mod.Store(tmp + "/data/plop.db")
     w = worker_mod.Worker(st, "http://127.0.0.1:1")
     # AI·Mac 을 건드리는 곳은 막는다: 고르기·어림·그림 찾기·Mac 파일 찾기
     w._prepick = lambda jid: None
@@ -75,9 +76,9 @@ def first_route(w, it):
     parts = [p for p in out.get("parts") or [] if isinstance(p, dict)]
     tasks = parts
     mines = [x["event"] for x in out.get("schedule") or [] if x.get("event")] + [{"title": "메모"}] * (1 if out.get("memo") == "add" else 0)
+    to = r.get("to") or "other"
     if mines and to != "mixed":
         to = "mine"   # 사람이 하는 일: 일정이나 메모로 간직
-    to = r.get("to") or "other"
     if out.get("quick"):
         to = "quick"
     elif out.get("find") or out.get("drop") or out.get("me"):
@@ -131,7 +132,7 @@ def due_ok(want, dues):
 
 
 def fix_items(db):
-    """돌고 있는 플롭의 hub.db 에서 사람이 바꾸기로 옮긴 말(kv route_fixes)을 정답으로 읽는다."""
+    """돌고 있는 플롭의 plop.db 에서 사람이 바꾸기로 옮긴 말(kv route_fixes)을 정답으로 읽는다."""
     import sqlite3
     try:
         c = sqlite3.connect("file:%s?mode=ro" % db, uri=True)
@@ -197,7 +198,7 @@ def main(argv):
     with open(GOLD, encoding="utf-8") as f:
         gold = json.load(f)
     items = list(gold["items"])
-    db = os.environ.get("HUB_ROUTE_FIXES_DB") or os.path.join(HUB, "data", "hub.db")
+    db = os.environ.get("PLOP_ROUTE_FIXES_DB") or os.path.join(PLOP, "data", "plop.db")
     if "--no-fixes" not in argv and os.path.exists(db):
         items += fix_items(db)
     rows = run(items)

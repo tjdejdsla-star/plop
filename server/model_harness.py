@@ -1,4 +1,5 @@
 """배정 한 번에만 유효한 모델 목록과 실행 통계. 외부 호출이나 작업 실행은 하지 않는다."""
+from contextlib import suppress
 from sqlite3 import Error as DatabaseError
 from math import isfinite
 from operator import itemgetter
@@ -134,7 +135,7 @@ def recent(owner):
     if cached and now - cached[0] < 60:
         return cached[1]
     out = {}
-    try:
+    with suppress(AttributeError, KeyError, TypeError, DatabaseError):   # 기록을 제공하지 않는 실행기
         rows = owner.store.q("""
             SELECT engine, model, kind, count(*) AS n, sum(ok) AS wins,
                    avg(cost) AS cost, avg(duration_ms) AS ms,
@@ -144,8 +145,6 @@ def recent(owner):
              WHERE engine <> '' AND ok IN (0, 1)
              GROUP BY engine, model, kind""")
         out = {(r["engine"], r["model"] or "", r["kind"]): dict(r) for r in rows}
-    except (AttributeError, KeyError, TypeError, DatabaseError):
-        pass  # 기록을 제공하지 않는 실행기
     owner._model_stats = (now, out)
     return out
 

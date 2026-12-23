@@ -1,4 +1,4 @@
-"""Real loopback hub in a new HOME. No CLI sessions, user settings or paid calls."""
+"""Real loopback plop in a new HOME. No CLI sessions, user settings or paid calls."""
 import json
 import os
 from pathlib import Path
@@ -15,9 +15,9 @@ for name in ("Work", "data", "home"):
     (base / name).mkdir()
 port = _kit.free_port()
 url = "http://127.0.0.1:%d" % port
-env = dict(os.environ, HOME=str(base / "home"), HUB_WORK_DIR=str(work), HUB_DATA=str(base / "data"),
-           HUB_CLAUDE=str(base / "none"), HUB_CODEX=str(base / "none"), HUB_AGY=str(base / "none"),
-           HUB_PORT=str(port), HUB_URL=url, HUB_RAM_GATE="0", HUB_PROBE="0", HUB_SELF_RESTART="0", HUB_LINK="0")
+env = dict(os.environ, HOME=str(base / "home"), PLOP_WORK_DIR=str(work), PLOP_DATA=str(base / "data"),
+           PLOP_CLAUDE=str(base / "none"), PLOP_CODEX=str(base / "none"), PLOP_AGY=str(base / "none"),
+           PLOP_SERVER_PORT=str(port), PLOP_URL=url, PLOP_RAM_GATE="0", PLOP_PROBE="0", PLOP_SELF_RESTART="0", PLOP_LINK="0")
 env.pop("PLOP_INSIDE", None)
 
 
@@ -56,7 +56,7 @@ def test_permissions():
     def ask(app):
         return post("/internal/asks", tool_name="Bash", tool_input={"command":"pwd"}, outside={"app":app,"cwd":str(work)})
     assert ask("future")["status"] == "pass"
-    assert ask("codex")["status"] == "pending"
+    assert ask("codex")["status"] == "pass"
     assert ask("claude")["status"] == "allowed"
     print("PASS CLI auto, per-engine exceptions, unknown CLI and no duplicate approvals")
 

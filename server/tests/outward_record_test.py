@@ -8,15 +8,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 tmp = tempfile.TemporaryDirectory()
 root = Path(tmp.name)
-os.environ.update(HUB_DATA=str(root), HUB_CONFIG=str(root / 'config.json'), HUB_KEYBOX_STORE=str(root / 'keys'),
-                  HUB_WORK_DIR=str(root))
+os.environ.update(PLOP_DATA=str(root), PLOP_CONFIG=str(root / 'config.json'), PLOP_KEYBOX_STORE=str(root / 'keys'),
+                  PLOP_WORK_DIR=str(root))
 import hashlib
 import json
 
 import direct as d
 import store
 
-DB = str(root / 'hub.db')
+DB = str(root / 'plop.db')
 ok_n = 0
 
 

@@ -2,18 +2,20 @@
 # -*- coding: utf-8 -*-
 """모두 맡기기 시험 (2026-11-30): 켜면 카드가 하나도 뜨지 않고, 안전선(비밀 파일, 운영 서버 고치기, 지우기)은 묻지 않고 거절된다.  python3 tests/every_test.py"""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
-os.environ.setdefault("HUB_RAM_GATE", "0")
+import _tools
+from _tools import check
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub-every-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop-every-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
-           FAKE_SLOW="1", PYTHONDONTWRITEBYTECODE="1", HUB_PROBE="0")
-env.pop("HUB_PARALLEL", None)
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=WORK, PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=tmp + "/claude",
+           FAKE_SLOW="1", PYTHONDONTWRITEBYTECODE="1", PLOP_PROBE="0")
+env.pop("PLOP_PARALLEL", None)
 env.pop("PLOP_INSIDE", None)
 os.makedirs(WORK + "/_AI작업실")
 os.makedirs(tmp + "/data")
@@ -22,25 +24,9 @@ with open(tmp + "/data/config.json", "w") as f:   # perm-1210 오토의 검토 A
 with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' % (sys.executable, HERE))
 os.chmod(tmp + "/claude", 0o755)
-n = 0
 
 
-def check(name, cond):
-    global n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    n += 1
-
-
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
+call = _tools.caller(BASE)
 
 
 def ask(tool, inp, **extra):
@@ -53,7 +39,7 @@ def pending():
     return [a for a in call("/state")[1]["asks"]]
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
 for _w in range(150):   # perm-1210 켜질 때 먼저 찍는 줄이 생겨 한 줄 읽기로는 모자람: 응답할 때까지 기다림
     try:
@@ -70,7 +56,7 @@ try:
 
     print("2. 켜면 카드가 뜨지 않는다")
     for tool, inp in [("Bash", {"command": "brew install ffmpeg"}), ("Bash", {"command": "git push origin main"}),
-                      ("Edit", {"file_path": HUB + "/web/index.html", "old_string": "a", "new_string": "b"}),
+                      ("Edit", {"file_path": PLOP + "/web/index.html", "old_string": "a", "new_string": "b"}),
                       ("mcp__chrome-devtools__click", {"uid": "3"}), ("Bash", {"command": "launchctl kickstart -k gui/501/x.y"})]:
         check("묻지 않고 허용: %s %s" % (tool, str(inp)[:40]), ask(tool, inp).get("status") == "allowed")
     r = ask("Bash", {"command": "sudo pmset -a sleep 0"})
@@ -100,6 +86,6 @@ try:
     call("/permissions", {"allow_every": False})
     time.sleep(0.3)
     check("다시 설치는 카드", ask("Bash", {"command": "brew install ffmpeg"}).get("status") == "pending")
-    print("\n모두 통과 (%d개)" % n)
+    print("\n모두 통과 (%d개)" % check.n)
 finally:
     srv.terminate()

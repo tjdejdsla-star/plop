@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 tmp = tempfile.mkdtemp(prefix="account-switch-")
-os.environ.update(HUB_DATA=tmp, HUB_CONFIG=tmp + "/config.json", HUB_WORK_DIR=tmp, HUB_PROBE="0")
+os.environ.update(PLOP_DATA=tmp, PLOP_CONFIG=tmp + "/config.json", PLOP_WORK_DIR=tmp, PLOP_PROBE="0")
 import config
 import engines
 import aiaccounts as a

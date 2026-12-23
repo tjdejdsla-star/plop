@@ -10,7 +10,7 @@
 .md-img .md-photo img{margin:0;max-height:min(62dvh,560px);border-radius:inherit;object-fit:contain}
 .md-img.sm .md-photo img{max-height:min(48dvh,390px)}
 .md-photos .md-photo,.md-photos .md-photo img{width:100%;aspect-ratio:1.22;object-fit:contain;background:var(--s-fill2)}
-.tk-hub:has(.md-download){width:86%;box-sizing:border-box}
+.tk-plop:has(.md-download){width:86%;box-sizing:border-box}
 .md-download{appearance:none;display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:9px 12px;border:1px solid var(--s-line);border-radius:12px;background:var(--s-fill2);color:var(--s-ink);text-align:left;font:inherit;cursor:pointer}
 .md-filename{flex:1;min-width:0;font-size:14px;line-height:1.45;overflow-wrap:anywhere;font-weight:580}
 .md-save{flex:none;font-size:12px;color:var(--s-ink);white-space:nowrap}
@@ -54,14 +54,14 @@ html.wd-on.wd-lift #sheet .sh-x{display:grid}
  html.wd-on .phone:has(#talk.on){left:0;right:0;transition-property:filter}
 }
 .tk-log{--same:21px;--turn:29px;--trace:17px}
-.tk-log>.tk-hub+.tk-hub{margin-top:var(--same)}
+.tk-log>.tk-plop+.tk-plop{margin-top:var(--same)}
 .tk-log>.tk-me+.tk-me{margin-top:14px}
-.tk-log>.tk-me+.tk-hub,.tk-log>.tk-hub+.tk-me{margin-top:var(--turn)}
-.tk-log>.tk-hub.tk-trace{padding:3px 8px;line-height:1.6;max-width:92%;white-space:normal;text-wrap:pretty}
-.tk-log>.tk-hub.tk-trace:not(:first-child){margin-top:var(--trace)}
-.tk-log>.tk-hub.tk-trace+.tk-hub{margin-top:var(--trace)}
-.tk-log>.tk-hub.tk-trace::before{display:none}
-.tk-log>.tk-hub:not(.tk-trace){line-height:1.64;padding:12px 18px}
+.tk-log>.tk-me+.tk-plop,.tk-log>.tk-plop+.tk-me{margin-top:var(--turn)}
+.tk-log>.tk-plop.tk-trace{padding:3px 8px;line-height:1.6;max-width:92%;white-space:normal;text-wrap:pretty}
+.tk-log>.tk-plop.tk-trace:not(:first-child){margin-top:var(--trace)}
+.tk-log>.tk-plop.tk-trace+.tk-plop{margin-top:var(--trace)}
+.tk-log>.tk-plop.tk-trace::before{display:none}
+.tk-log>.tk-plop:not(.tk-trace){line-height:1.64;padding:12px 18px}
 .tk-log>.tk-me{line-height:1.55}
 .tk-log>.tk-me,.th-me{padding:15px 22px;border-radius:var(--plop-corner,19px)}
 #toast.toast{border-radius:var(--plop-corner,14.4px)!important}   /* 12-17 알림 띠도 말풍선과 같은 둥글기(짧은 변의 36%, 24px 까지) */
@@ -69,7 +69,7 @@ html.wd-on.wd-lift #sheet .sh-x{display:grid}
 .th-log,.sh-say,.sh-chat{gap:18px}
 @media(min-width:901px){
  .tk-log{--same:25px;--turn:34px;--trace:20px;padding:16px 30px 36px}
- .tk-log>.tk-hub:not(.tk-trace){letter-spacing:-.012em}
+ .tk-log>.tk-plop:not(.tk-trace){letter-spacing:-.012em}
  .th-log,.sh-say,.sh-chat{gap:22px}
  .wd-th .th-job{border-radius:12px!important;padding:16px 18px 14px}
  .wd-th .th-job p:last-child{margin-bottom:0}

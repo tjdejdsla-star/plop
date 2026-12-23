@@ -20,7 +20,7 @@ def conf(**kw):
 
 with open(DATA + "/config.json", "w") as f:
     json.dump(CONF, f)
-os.environ.update(HUB_DATA=DATA, HUB_CONFIG=DATA + "/config.json", HUB_LINK="0")
+os.environ.update(PLOP_DATA=DATA, PLOP_CONFIG=DATA + "/config.json", PLOP_LINK="0")
 sys.path.insert(0, os.path.dirname(HERE))
 sys.dont_write_bytecode = True
 import config, notifkey as nk  # noqa: E402
@@ -64,7 +64,7 @@ assert all(m["n"] == 1 for m in nk.fold(ms, "group", on=False))
 
 # 저장소: state.msgs 는 묶어서 60줄, 저장된 글은 그대로
 d = tempfile.mkdtemp(dir=tmp)
-s = Store(os.path.join(d, "hub.db"))
+s = Store(os.path.join(d, "plop.db"))
 for i in range(80):
     s.msg_send("school", "■ 작업 끝 │ %d건" % i, kind="info")
 s.msg_send("tidy", "Mac 정리: %d개" % 3, kind="report", quiet=True)

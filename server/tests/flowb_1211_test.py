@@ -2,29 +2,20 @@
 # -*- coding: utf-8 -*-
 """flowb-1211: 미션 하나 바꾸기(373)·나중에·알아서(385)·지금 보는 페이지(378). 진짜 AI 없음. python3 tests/flowb_1211_test.py"""
 import json, os, sys, tempfile, time
+from _tools import check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
+PLOP = os.path.dirname(HERE)
 T = os.path.realpath(tempfile.mkdtemp(prefix="flowb-1211-"))
 os.makedirs(T + "/data")
 json.dump({}, open(T + "/data/config.json", "w"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_LINK="0", HUB_SITE_FETCH="0", HUB_PROBE="0", HUB_RAM_GATE="0")
-sys.path.insert(0, HUB)
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_LINK="0", PLOP_SITE_FETCH="0", PLOP_PROBE="0", PLOP_RAM_GATE="0")
+sys.path.insert(0, PLOP)
 sys.dont_write_bytecode = True
 import store, dispatch, choice, jobctl, flow, expert, worker  # noqa: E402
-ok_n = 0
 
 
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
-
-
-st = store.Store(T + "/data/hub.db", owner=True)
+st = store.Store(T + "/data/plop.db", owner=True)
 dispatch.ensure(st)
 flow.ensure(st)
 W = worker.Worker(st, "http://127.0.0.1:1")
@@ -100,4 +91,4 @@ lv = expert.live(jid)
 check("마지막 연 페이지", (lv.get("page") or {}).get("url") == "https://example.com/login", lv)
 check("화면을 쓰는 중", lv.get("screen") is True)
 
-print("통과 %d, 실패 0" % ok_n)
+print("통과 %d, 실패 0" % check.n)

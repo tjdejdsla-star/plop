@@ -2,26 +2,17 @@
 # -*- coding: utf-8 -*-
 """trust1-1211: 꾸러미 확인 값(963)·꾸러미 밖 기능 켤 때 경고 한 번(967). 임시 폴더만. python3 tests/trust1_1211_test.py"""
 import json, os, shutil, sys, tempfile, time, types, importlib.util
+from _tools import check
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="trust1211-"))
 D = T + "/data"
 os.makedirs(D + "/addons")
-os.environ.update(HUB_DATA=D, HUB_CONFIG=D + "/config.json", HUB_DIAG_NET="0", HUB_DIAG_LOOP="0")
+os.environ.update(PLOP_DATA=D, PLOP_CONFIG=D + "/config.json", PLOP_DIAG_NET="0", PLOP_DIAG_LOOP="0")
 json.dump({"ram_gate": False}, open(D + "/config.json", "w"))
 import config  # noqa: E402
 config.reload()
@@ -98,7 +89,7 @@ check("값을 모르는 옛 것은 그대로 붙음", kit.item_dir({"name": "old
 
 print("3. 꾸러미 밖 기능 경고 한 번(967)")
 import store, addons  # noqa: E402
-st = store.Store(D + "/hub.db")
+st = store.Store(D + "/plop.db")
 os.makedirs(D + "/addons/fetcher")
 json.dump({"name": "남이 만든 가져오기", "fetch": {"argv": ["python3", "x.py"]}, "on": False}, open(D + "/addons/fetcher/addon.json", "w"), ensure_ascii=False)
 os.makedirs(D + "/addons/plain")
@@ -113,4 +104,4 @@ out = addons.update(st, "fetcher", {"on": True})
 check("두 번째부턴 경고 없음", "warn" not in out, out)
 out = addons.update(st, "plain", {"on": True})
 check("글만 있는 기능은 경고 없음", "warn" not in out, out)
-print("통과 %d" % ok_n)
+print("통과 %d" % check.n)

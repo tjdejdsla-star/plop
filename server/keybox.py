@@ -7,8 +7,10 @@
   (예전 1차례는 `/usr/bin/security` 로 넣었는데, 그렇게 넣은 항목은 아무 셸이나 같은 명령으로 묻지 않고 꺼낼 수 있어 버렸다.)
 - 목록(이름, 끝 네 글자, 어디서 왔는지, 쓸 수 있는 곳, 빌려주는 방식, 한도, 넣은 때, 마지막 쓴 때)만 `data/keybox.json` 에 둔다.
 - 키 값을 다시 꺼내 화면·주소로 돌려주는 길은 없다. plop 안에서는 `config.secret()` 이, 일 AI 에게는 keylend.py 의 문이 대신 붙여 준다.
-- 시험용: 환경 변수 HUB_KEYBOX_STORE 에 폴더를 주면 열쇠고리 대신 그 폴더의 파일에 둔다(진짜 열쇠고리를 건드리지 않음).
+- 시험용: 환경 변수 PLOP_KEYBOX_STORE 에 폴더를 주면 열쇠고리 대신 그 폴더의 파일에 둔다(진짜 열쇠고리를 건드리지 않음).
 """
+import oops
+from contextlib import suppress
 import json
 import os
 import re
@@ -27,7 +29,7 @@ AUTHS = ("bearer", "x-api-key", "x-goog-api-key", "query-key")
 ASKS = ("once", "job", "always")
 SKIP_FILES = {"account.json"}          # plop 계정 연결 정보: account.py 가 따로 읽는다
 SKIP_EXT = (".p8", ".pem", ".json")    # 여러 줄 인증서·설정 파일은 옮기지 않는다(그 파일을 직접 읽는 부품이 있음: 푸시는 openssl 이 파일로 읽음)
-EXTRA_OLD = ("shortcut.key",)          # data/ 바로 아래의 plop 자기 열쇠(단축어가 보내는 X-Hub-Key 확인용)
+EXTRA_OLD = ("shortcut.key",)          # data/ 바로 아래의 plop 자기 열쇠(단축어가 보내는 X-Plop-Key 확인용)
 CACHE_SEC = 60
 PING_SEC = 30
 
@@ -53,13 +55,11 @@ def _old_dir():
     return os.path.join(config.DATA, "secrets")
 
 
+@oops.give(dict, OSError, ValueError)
 def _load():
-    try:
-        with open(_list_path(), encoding="utf-8") as f:
-            d = json.load(f)
-        return d if isinstance(d, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    with open(_list_path(), encoding="utf-8") as f:
+        d = json.load(f)
+    return d if isinstance(d, dict) else {}
 
 
 def _save(d):
@@ -68,16 +68,14 @@ def _save(d):
     tmp = p + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, indent=1)
-    try:
+    with suppress(OSError):
         os.chmod(tmp, 0o600)
-    except OSError:
-        pass
     os.replace(tmp, p)
 
 
 # ---- 값 두는 곳: 도우미(열쇠고리), 시험 때는 폴더
 def _fake_dir():
-    d = os.environ.get("HUB_KEYBOX_STORE")
+    d = os.environ.get("PLOP_KEYBOX_STORE")
     if d:
         os.makedirs(d, mode=0o700, exist_ok=True)
     return d
@@ -302,10 +300,6 @@ def set_policy(name, hosts=None, auth=None, ask=None, limit=None):
         return _row(name, r)
 
 
-def set_hosts(name, hosts):   # 1차례 주소(action=hosts)와 맞춤
-    return set_policy(name, hosts=hosts if isinstance(hosts, list) else [])
-
-
 def policy(name):
     r = _load().get(str(name or ""))
     return dict(r) if isinstance(r, dict) else None
@@ -390,13 +384,11 @@ def plain_copies():
         out.append({"path": _old_path(n), "name": n, "safe": n in kept,
                     "why": "보관소에 옮김" if n in kept else "아직 보관소에 없음(먼저 옮기기)"})
     docs = os.path.join(config.HERE, "docs")
-    try:
+    with suppress(OSError):
         for f in sorted(os.listdir(docs)):
             if f.startswith("단축어-열쇠."):
                 out.append({"path": os.path.join(docs, f), "name": f, "safe": "shortcut.key" in kept,
                             "why": "단축어 키를 사람이 보려고 둔 사본"})
-    except OSError:
-        pass
     return out
 
 

@@ -12,8 +12,8 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 tmp = tempfile.mkdtemp()
-os.environ.update(HUB_DATA=tmp, HUB_CONFIG=tmp+"/config.json", HUB_WORK_DIR=tmp, HUB_RAM_GATE="0",
-                  HUB_PROBE="0", HUB_SELF_RESTART="0", HUB_SESSIONS_DIR=tmp)
+os.environ.update(PLOP_DATA=tmp, PLOP_CONFIG=tmp+"/config.json", PLOP_WORK_DIR=tmp, PLOP_RAM_GATE="0",
+                  PLOP_PROBE="0", PLOP_SELF_RESTART="0", PLOP_SESSIONS_DIR=tmp)
 import askmany, config, detect, engines, model_harness as h, modelchoice, route, worker
 
 TYPES = ("claude_code", "agy", "codex")

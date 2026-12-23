@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """플롭-460: 사용량 다 됐을 때 요청한 내용들이 한도 회복 후 빠짐없이 다시 가져와지는지 검증하는 시험.
-임시 폴더와 가짜 엔진만 쓴다:  HUB_RAM_GATE=0 python3 tests/limit_recovery_test.py"""
+임시 폴더와 가짜 엔진만 쓴다:  PLOP_RAM_GATE=0 python3 tests/limit_recovery_test.py"""
 from __future__ import annotations
 import json, os, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-os.environ["HUB_RAM_GATE"] = "0"
-os.environ["HUB_REPORT_GATE"] = "0"
+os.environ["PLOP_RAM_GATE"] = "0"
+os.environ["PLOP_REPORT_GATE"] = "0"
 T = os.path.dirname(os.path.abspath(__file__))
 HERE = os.path.dirname(T)
 sys.path.insert(0, HERE)
 
-tmp = tempfile.mkdtemp(prefix="hub460-")
+tmp = tempfile.mkdtemp(prefix="plop460-")
 os.makedirs(tmp + "/Work/_AI작업실/drafts")
 os.makedirs(tmp + "/data")
 
@@ -60,12 +60,12 @@ json.dump({
 }, open(tmp + "/data/config.json", "w"))
 
 os.environ.update(
-    HUB_DATA=tmp + "/data",
-    HUB_WORK_DIR=tmp + "/Work",
-    HUB_CARDS=T + "/cards-test.json",
-    HUB_CLAUDE=T + "/fake_claude.py",
-    HUB_AGY=T + "/fake_agy.py",
-    HUB_CODEX="/nonexistent/codex",
+    PLOP_DATA=tmp + "/data",
+    PLOP_WORK_DIR=tmp + "/Work",
+    PLOP_CARDS=T + "/cards-test.json",
+    PLOP_CLAUDE=T + "/fake_claude.py",
+    PLOP_AGY=T + "/fake_agy.py",
+    PLOP_CODEX="/nonexistent/codex",
 )
 for f in ("fake_claude.py", "fake_agy.py"):
     os.chmod(os.path.join(T, f), 0o755)
@@ -82,13 +82,13 @@ def ok(cond, msg=""):
     ok_n += 1
 
 
-st = store.Store(os.path.join(tmp, "data", "hub.db"), owner=True)
+st = store.Store(os.path.join(tmp, "data", "plop.db"), owner=True)
 dispatch.ensure(st)
 st.set("paused", True)   # 테스트가 제어할 수 있게 작업 자동 꺼냄은 일단 일시정지
 w = worker.Worker(st, "http://127.0.0.1:0")
 server.STORE, server.WORKER = st, w
 srv = server.Server(("127.0.0.1", 0), server.H)
-w.hub_url = "http://127.0.0.1:%d" % srv.server_address[1]
+w.plop_url = "http://127.0.0.1:%d" % srv.server_address[1]
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 # talk_loop 만 켜서 talk_q 를 처리하게 둔다
 threading.Thread(target=w._talk_loop, daemon=True).start()
@@ -130,12 +130,12 @@ st.x("UPDATE talk SET at=? WHERE id=?", (old_at, me_old))
 rep_old = st.add_talk("hub", "Claude 사용 한도에 닿아서 지금은 답할 수 없어요.", done=True, extra={"reply_to": me_old})
 st.x("UPDATE talk SET failed=1, at=? WHERE id=?", (old_at + 1, rep_old))
 
-# 동시 요청 엇갈림: me_a, me_b 가 연달아 들어온 뒤 hub_a(reply_to=me_a), hub_b(reply_to=me_b)
+# 동시 요청 엇갈림: me_a, me_b 가 연달아 들어온 뒤 plop_a(reply_to=me_a), plop_b(reply_to=me_b)
 me_a = st.add_talk("me", "첫째 동시 질문")
 me_b = st.add_talk("me", "둘째 동시 질문")
-hub_a = st.add_talk("hub", "Claude 사용 한도에 닿아서 지금은 답할 수 없어요.", done=True, extra={"reply_to": me_a})
-hub_b = st.add_talk("hub", "Claude 사용 한도에 닿아서 지금은 답할 수 없어요.", done=True, extra={"reply_to": me_b})
-st.x("UPDATE talk SET failed=1 WHERE id IN (?,?)", (hub_a, hub_b))
+plop_a = st.add_talk("hub", "Claude 사용 한도에 닿아서 지금은 답할 수 없어요.", done=True, extra={"reply_to": me_a})
+plop_b = st.add_talk("hub", "Claude 사용 한도에 닿아서 지금은 답할 수 없어요.", done=True, extra={"reply_to": me_b})
+st.x("UPDATE talk SET failed=1 WHERE id IN (?,?)", (plop_a, plop_b))
 
 cands = dict(talkretry.candidates(st))
 ok(rep_old in cands and "[첨부]" in cands[rep_old] and "/tmp/sample.png" in cands[rep_old],
@@ -143,7 +143,7 @@ ok(rep_old in cands and "[첨부]" in cands[rep_old] and "/tmp/sample.png" in ca
 listed_old = [x for x in st.talk_list(50) if x["id"] == me_old][0]
 ok("_att_raw" not in (listed_old.get("extra") or {}),
    "화면 응답(talk_list)에는 내부 첨부 원문 키(_att_raw)가 노출되지 않는다")
-ok(cands.get(hub_a) == "첫째 동시 질문" and cands.get(hub_b) == "둘째 동시 질문",
+ok(cands.get(plop_a) == "첫째 동시 질문" and cands.get(plop_b) == "둘째 동시 질문",
    "동시 요청도 reply_to 로 정확한 원문과 짝지어진다")
 
 # ---- 3) 재시도 시 또 한도에 걸려도 시도 횟수(n)를 소모하지 않아 영구 포기되지 않는다
@@ -159,7 +159,7 @@ ok(rep1 in dict(talkretry.candidates(st, ignore_gap=True)), "한도 회복 신�
 # ---- 4) 원래 스레드 연결 + 링크 던지기(drop) 복원 + 한도 해제 시 정상 복구
 th_id = dispatch.new_thread(st, "한도 복구 테스트 줄", project="플롭")
 dispatch.attach(st, "talk", me_a, th_id)
-dispatch.attach(st, "talk", hub_a, th_id)
+dispatch.attach(st, "talk", plop_a, th_id)
 
 # 한도 해제(clear_cooldown) → talkretry 즉시 깨우기 확인
 seen_drops = {}
@@ -191,25 +191,25 @@ time.sleep(0.2)
 # 아직 쿨다운 중 → 아무것도 복구되지 않아야 함
 ok(not ((st.get("talk_retry") or {}).get(str(rep1)) or {}).get("ok"), "쿨다운 중에는 복구 실행 안 됨")
 
-# 이제 쿨다운 해제! → talkretry 가 10분/30분을 안 기다리고 즉시 깨어나 rep1, rep_old, hub_a, hub_b 모두 복구해야 함
+# 이제 쿨다운 해제! → talkretry 가 10분/30분을 안 기다리고 즉시 깨어나 rep1, rep_old, plop_a, plop_b 모두 복구해야 함
 w.clear_cooldown()
 deadline = time.time() + 25
 while time.time() < deadline:
     lg = st.get("talk_retry") or {}
-    if all((lg.get(str(x)) or {}).get("ok") for x in (rep1, rep_old, hub_a, hub_b)):
+    if all((lg.get(str(x)) or {}).get("ok") for x in (rep1, rep_old, plop_a, plop_b)):
         break
     time.sleep(0.1)
 
 lg = st.get("talk_retry") or {}
-ok(all((lg.get(str(x)) or {}).get("ok") for x in (rep1, rep_old, hub_a, hub_b)),
+ok(all((lg.get(str(x)) or {}).get("ok") for x in (rep1, rep_old, plop_a, plop_b)),
    "clear_cooldown 직후 밀린 4건 모두 즉시 자동 복구됨: %r" % lg)
 
 new_rep1 = (lg[str(rep1)].get("new") or [None])[-1]
 ok(new_rep1 in seen_drops and seen_drops[new_rep1] == (True, True, "drop"),
    "링크 던지기 요청은 dropin 컨텍스트와 forced=True, hint='drop' 으로 복원됨: %r" % seen_drops)
 
-new_hub_a = (lg[str(hub_a)].get("new") or [None])[-1]
-ok(dispatch.thread_of(st, "talk", new_hub_a) == th_id,
+new_plop_a = (lg[str(plop_a)].get("new") or [None])[-1]
+ok(dispatch.thread_of(st, "talk", new_plop_a) == th_id,
    "복구된 답 줄이 원래 스레드에 그대로 이어짐")
 
 old_after = st.q("SELECT text FROM talk WHERE id=?", (rep1,))[0]["text"]
@@ -237,7 +237,7 @@ ok(w.paused_until > time.time() and bool(st.get("limit_wait")), "가벼운 일 �
 ok(tq["done"] == 0 and tq["failed"] == 0 and "기다리는 중이에요" in tq["text"], "말풍선도 대기 안내로 유지됨: %r" % tq["text"])
 
 # ---- 6) 서버 재시작 시 queued 일 + 모든 work 엔진 쿨다운 상태면 limit_wait → paused_until 복원
-w_restarted = worker.Worker(st, w.hub_url)
+w_restarted = worker.Worker(st, w.plop_url)
 ok(w_restarted.paused_until > time.time(), "서버 재시작 후에도 줄 선 일의 한도 대기 시각(paused_until)이 복원됨")
 
 # ---- 7) 쿨다운 자연 만료(_expire_cooldowns) 시 limit_wait 정리 및 talkretry 즉시 깨움
@@ -296,8 +296,58 @@ finally:
     w.active.pop(jid_fb, None)
 
 jfb = st.job(jid_fb)
-ok(jfb["status"] == "queued" and w.paused_until > time.time(),
+ok(jfb["status"] == "queued" and w._rested(jfb) > time.time(),
    "앞 AI 한도 후 마지막 폴백 AI 가 실패해도 한도 대기 중인 AI 가 있으면 failed 대신 queued 로 보류됨: %s" % jfb["status"])
+said = " | ".join(x["t"] for x in jfb.get("notes") or [])
+ok("Claude에서 끝내지 못해 멈췄어요. Gemini 한도가 풀리는" in said and "Claude 사용 한도" not in said, "한도에 닿지 않은 AI 를 한도 탓으로 적지 않음: %s" % said)
+
+# ---- 9-1) 일 하나가 한도에 걸려 쉬어도 다른 AI 가 비어 있으면 나머지 일은 그 AI 가 한다 (fast5-1223)
+ok(w.paused_until == 0 and not st.get("limit_wait"), "Claude 가 일할 수 있으니 모두 쉬지는 않음")
+st.set("paused", True)   # 시험 서버의 일꾼 스레드가 끼어들지 않게 하고 손으로 한 바퀴씩 돌린다
+for left in (jid_q, jid_q2):
+    st.update_job(left, quiet=True, status="canceled")
+th_rest = dispatch.new_thread(st, "쉬는 일의 스레드", "한도 시험", origin="job")
+other = dispatch.new_thread(st, "다른 스레드", "한도 시험", origin="job")
+
+
+def queued(raw, thread, need="think"):
+    jid = st.add_job(st.add_entry(raw, "app"), raw, raw, "작업실", [{"t": "하기", "who": "AI", "s": "w"}], status="queued", need=need, lvl="easy")
+    dispatch.attach(st, "job", jid, thread)
+    return jid
+
+
+dispatch.attach(st, "job", jid_fb, th_rest)
+behind, free = queued("쉬는 일 다음 일", th_rest), queued("다른 AI 가 할 일", other)
+started = []
+w._slot = lambda jid: (started.append((jid, w.active[jid]["engine"])), w.active.pop(jid), st.update_job(jid, status="done", finished=time.time()))
+
+
+def tick(n=1):
+    for _ in range(n):
+        w._dispatch()
+        time.sleep(0.3)
+    return started
+
+
+ok(tick() == [(free, "claude")], "다른 일은 바로 시작: %s" % started)
+ok(w.wait_reasons.get(jid_fb, "").startswith("한도가 풀리면 시작 · ") and w.wait_reasons.get(behind) == "같은 스레드 앞 일이 끝나면 시작", "쉬는 일과 같은 스레드의 뒤 일은 기다림: %s" % w.wait_reasons)
+again = worker.Worker(st, w.plop_url)
+ok(again._rested(st.job(jid_fb)) == w._rested(st.job(jid_fb)) > 0, "다시 켜도 그 일만 이어서 쉼")
+st.update_job(jid_fb, quiet=True, want="claude")
+ok(tick(2)[1:] == [(jid_fb, "claude"), (behind, "claude")], "사람이 AI 를 바꾸면 기다리지 않고 시작하고 뒤 일도 이어짐: %s" % started)
+ok(jid_fb not in w.resting and not st.get("limit_rest"), "시작한 일은 쉬는 목록에서 빠짐")
+late = queued("나중 일", other)
+w._rest(late, time.time() + 900)
+tick()
+ok(late not in dict(started), "쉬는 동안은 시작하지 않음")
+w.resting[late]["until"] = time.time() - 1
+ok(late in dict(tick()), "때가 되면 시작")
+w.cool["claude"] = w.cool["gemini"] = time.time() + 900
+w._rest(queued("맡을 AI 가 없는 일", other), time.time() + 900)
+ok(w.paused_until > time.time() and st.get("limit_wait"), "일할 AI 가 하나도 없으면 모두 쉼")
+del w._slot
+w.clear_cooldown()
+ok(w.paused_until == 0 and not w.resting, "한도가 풀리면 모두 깨어남")
 
 # ---- 10) 유료 AI 쿨다운 중 로컬 모델(Gemma)이 연결 끊김(down)으로 실패해도 한도 복구 대상으로 남는다
 w.cool["claude"] = time.time() + 3600

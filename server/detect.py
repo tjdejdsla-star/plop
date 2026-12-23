@@ -15,9 +15,13 @@
 - 끄기: 설정 "detect": {"on": false} 이면 찾기만 하고 역할은 건드리지 않는다("roles": false 도 같은 뜻).
 """
 from __future__ import annotations
+from contextlib import suppress
+import devkit
 import oops  # c1-1210
 import safefile  # a1-1210
 import glob, json, os, re, shutil, subprocess, threading, time, urllib.request
+import tempfile
+import config
 
 HOME = os.path.expanduser("~")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -52,7 +56,7 @@ INSTALL = {
 NAMES = {"claude": "Claude", "codex": "Codex", "gemini": "Gemini", "local": "로컬"}
 TYPES = {"claude": "claude_code", "codex": "codex", "gemini": "agy", "local": "openai"}
 BINS = {"claude": ("claude",), "codex": ("codex",), "gemini": ("agy",)}
-ENVS = {"claude": "HUB_CLAUDE", "codex": "HUB_CODEX", "gemini": "HUB_AGY"}
+ENVS = {"claude": "PLOP_CLAUDE", "codex": "PLOP_CODEX", "gemini": "PLOP_AGY"}
 ORDER = ("claude", "codex", "gemini", "local")
 
 
@@ -92,7 +96,7 @@ def search_dirs(extra=()):
 
 def tool_path(extra=()):
     """AI 도구가 보이는 PATH 글 (있는 자리만)."""
-    return ":".join(d for d in search_dirs(extra) + list(SYS) if os.path.isdir(d))
+    return ":".join(devkit.path([d for d in search_dirs(extra) + list(SYS) if os.path.isdir(d)]))
 
 
 def find_bin(names, env_var=None, extra=()):
@@ -164,20 +168,16 @@ def _logged_in(id_, b):
     return None
 
 
+@oops.give(dict)
 def _local_conf():
-    try:
-        import engines
-        return engines.confs().get("local") or {}
-    except Exception:
-        return {}
+    import engines
+    return engines.confs().get("local") or {}
 
 
+@oops.give(False)
 def _local_up(base):
-    try:
-        with urllib.request.urlopen(base.rstrip("/") + "/models", timeout=1.5) as r:
-            return r.status == 200
-    except Exception:
-        return False
+    with urllib.request.urlopen(base.rstrip("/") + "/models", timeout=1.5) as r:
+        return r.status == 200
 
 
 def _via(id_, b):
@@ -275,12 +275,10 @@ def _warm_models(key, refresh):
 def _listed_models(rc, out):
     if rc:
         return None
-    try:
+    with suppress(TypeError, ValueError, AttributeError):
         rows = json.loads(out[out.index("{"):]).get("models")
         if isinstance(rows, list) and all(isinstance(row, dict) for row in rows):
             return rows
-    except (TypeError, ValueError, AttributeError):
-        pass
     return None
 
 CODEX_MODELS_TTL = 30 * 60   # 선택 화면을 다시 열 때, 30분 지난 목록만 CLI 에서 갱신
@@ -288,7 +286,7 @@ CODEX_MODELS_TTL = 30 * 60   # 선택 화면을 다시 열 때, 30분 지난 목
 
 def _codex_default():
     """~/.codex/config.toml 의 model 한 줄 (설정 글만, 로그인 정보는 보지 않음)."""
-    try:
+    with suppress(OSError):
         with open(os.path.join(HOME, ".codex", "config.toml"), encoding="utf-8") as f:
             for line in f:
                 if line.startswith("["):
@@ -296,8 +294,6 @@ def _codex_default():
                 m = re.match(r'\s*model\s*=\s*"([^"]+)"', line)
                 if m:
                     return m.group(1)
-    except OSError:
-        pass
     return ""
 
 
@@ -355,7 +351,7 @@ def codex_model(b):
 
 # ------------------------------------------------------------------ 기록·역할
 def _data_dir():
-    return os.environ.get("HUB_DATA") or os.path.join(HERE, "data")
+    return os.environ.get("PLOP_DATA") or os.path.join(HERE, "data")
 
 
 def _path():
@@ -368,13 +364,11 @@ _wake = threading.Event()
 _jobs = {}    # id → {"do", "started", "done", "ok", "note"}
 
 
+@oops.give(dict, OSError, ValueError)
 def _load():
-    try:
-        with open(_path(), encoding="utf-8") as f:
-            d = json.load(f)
-        return d if isinstance(d, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    with open(_path(), encoding="utf-8") as f:
+        d = json.load(f)
+    return d if isinstance(d, dict) else {}
 
 
 def _save(d):
@@ -424,7 +418,6 @@ def _engine_name(id_):
 
 def _merge_roles(cur, add):
     """지금 역할(cur)에 새 AI(add: 엔진 이름들)를 규칙대로 뒤에 더한다. 바뀌었으면 새 roles, 아니면 None."""
-    import config
     new = {r: [config._ref(x) for x in (v or [])] for r, v in cur.items()}   # work:light 같은 다른 줄도 그대로 둔다
     have = {r: {x["engine"] for x in new[r]} for r in new}
     plan = roles_for(set(add) | {x for r in have.values() for x in r})
@@ -441,11 +434,10 @@ def _merge_roles(cur, add):
 
 def _sync_roles(tools):
     """새로 '바로 씀'이 된 AI 를 역할에 더한다. 처음 보는 AI 만(seen). 고친 내용 한 줄 또는 ''."""
-    import config
     sec = config.section("detect")
     if sec.get("on") is False or sec.get("roles") is False:
         return ""
-    if _in_temp(config.DATA) and os.environ.get("HUB_DETECT_ROLES") != "1":   # polish5-1210: 시험·사본 plop(임시 폴더)은 이 Mac 에 깔린 진짜 AI 를 역할에 더하지 않는다
+    if _in_temp(config.DATA) and os.environ.get("PLOP_DETECT_ROLES") != "1":   # polish5-1210: 시험·사본 plop(임시 폴더)은 이 Mac 에 깔린 진짜 AI 를 역할에 더하지 않는다
         return ""
     st = _load()
     seen = st.get("seen")
@@ -475,7 +467,6 @@ def _sync_roles(tools):
 
 
 def _in_temp(path):
-    import tempfile
     p = os.path.realpath(path or "")
     for t in {tempfile.gettempdir(), "/tmp", "/private/tmp", "/var/folders", "/private/var/folders"}:
         t = os.path.realpath(t)
@@ -484,20 +475,18 @@ def _in_temp(path):
     return False
 
 
+@oops.give(False)
 def _local_only(roles):
     """polish2-1210: 역할에 든 AI 가 모두 내 컴퓨터(로컬) AI 인가. '구독 없이 로컬만' 으로 정해 둔 사람의 뜻을 지킨다."""
-    try:
-        import config, engines
-        names = {config._ref(x)["engine"] for r in roles.values() for x in (r or [])}
-        if not names:
-            return False
-        for n in names:
-            e = engines.get(n)
-            if e is None or getattr(e, "auth", "") != "local":
-                return False
-        return True
-    except Exception:
+    import config, engines
+    names = {config._ref(x)["engine"] for r in roles.values() for x in (r or [])}
+    if not names:
         return False
+    for n in names:
+        e = engines.get(n)
+        if e is None or getattr(e, "auth", "") != "local":
+            return False
+    return True
 
 
 def _id_of(engine_name):
@@ -526,12 +515,10 @@ def scan(sync=True):
         _last["tools"] = tools
         if note:
             _last["note"] = note
-    try:
+    with oops.quiet():
         st = _load()
         st["at"], st["tools"] = _last["at"], [{k: v for k, v in t.items() if k != "bin"} for t in tools]
         _save(st)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return state()
 
 
@@ -550,17 +537,20 @@ def state():
         return {"at": _last["at"], "tools": tools, **({"note": _last["note"]} if _last.get("note") else {})}
 
 
+def scanned():
+    """켠 뒤 한 번은 찾아봤나. 그 앞에는 "쓸 수 있는 AI 가 없다"고 말하지 않는다(켜자마자 작성칸이 잠겼다 풀리던 까닭)."""
+    return bool(_last["at"])
+
+
 def ready_names():
     return [t["id"] for t in _last["tools"] if t.get("state") == "ready"]
 
 
 # ------------------------------------------------------------------ 연결 단추 (터미널 없이)
 def _log(text):
-    try:
+    with suppress(OSError):
         with open(os.path.join(_data_dir(), "detect-connect.log"), "a", encoding="utf-8") as f:
             f.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), text))
-    except OSError:
-        pass
 
 
 def _watch_until(id_, want, minutes):
@@ -654,10 +644,8 @@ def _reap(p, limit):
     try:
         p.wait(timeout=limit)
     except Exception:
-        try:
+        with oops.quiet():
             p.terminate()
-        except Exception as _oops_e:
-            oops.note(_oops_e)
 
 
 def poke():
@@ -686,18 +674,15 @@ LOGIN_HINT = {"claude_code": "설정 > AI 연결에서 Claude 로그인을 누�
 def install(srv):
     """server 모듈. tidyweek 앞에 부른다."""
     every = 3600
-    try:
-        import config
+    with oops.quiet():
         every = int(config.section("detect").get("every_min") or 60) * 60
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     worker = srv.WORKER
 
     raw_state = worker.engines_state
 
     def engines_state():
         out = raw_state()
-        try:
+        with oops.quiet():
             st = state()
             out["connect"] = st
             by = {_engine_name(t["id"]): t for t in st["tools"]}
@@ -705,8 +690,6 @@ def install(srv):
                 t = by.get(e.get("name"))
                 if t:
                     e["link"] = {k: t.get(k) for k in ("state", "say", "action", "via", "busy", "note") if t.get(k) is not None}
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return out
     worker.engines_state = engines_state
     srv.STORE.engines_fn = engines_state

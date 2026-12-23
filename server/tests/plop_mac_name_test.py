@@ -7,9 +7,9 @@ from unittest.mock import Mock, patch
 import subprocess
 
 with tempfile.TemporaryDirectory() as d:
-    os.environ['HUB_DATA'] = d
+    os.environ['PLOP_DATA'] = d
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    import appupdate, fixrelease
+    import appupdate, fixrelease, oldnames
 
     target = next(t for t in appupdate.TARGETS if t['key'] == 'plop-mac')
     assert target['process'] == 'plop'
@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory() as d:
         # pgrep and grep -E use POSIX extended regular expressions.
         return subprocess.run(['grep', '-Eq', args[2]], text=True, input=command).returncode == 0
     for root in ('/Applications', os.path.expanduser('~/Applications')):
-        for name in ('plop', 'HubMac'):
+        for name in [x.rstrip('/') for x in oldnames.MAC_APPS]:   # 지금 이름과 먼저 나간 이름
             path = f'{root}/plop.app/Contents/MacOS/{name}'
             assert matches(path) and matches(path+' -AppleLanguages (ko)')
             assert not matches(path+'-helper')

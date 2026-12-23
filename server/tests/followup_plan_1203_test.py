@@ -5,28 +5,18 @@
 - 앞 차례 단계(체크)는 그대로, [단계 N] 은 이번 차례 안에서 움직인다. 이미 여러 단계면 바꾸지 않는다.
 python3 tests/followup_plan_1203_test.py  (임시 db, 진짜 plop 은 건드리지 않는다)"""
 import os, sys, tempfile, json
+from _tools import check
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.environ.get("HUB_DIR") or os.path.dirname(HERE)
-sys.path.insert(0, HUB)
-ok_n = 0
-
-
-def check(name, cond, show=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        if show is not None:
-            print("     ", json.dumps(show, ensure_ascii=False)[:800])
-        raise SystemExit(1)
-    ok_n += 1
+PLOP = os.environ.get("PLOP_DIR") or os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
 
 
 import store as storem
 storem.Store._recover = lambda self: None
 d = tempfile.mkdtemp(prefix="fuplan-")
-st = storem.Store(os.path.join(d, "hub.db"))
+st = storem.Store(os.path.join(d, "plop.db"))
 import worker as wm
 import outgate
 
@@ -75,4 +65,4 @@ check("두 번째 이어하기는 followup 2 로 따로", [x.get("followup") for
 check("한 단계만 적으면 바꾸지 않음", W._fu_plan(jid, "[이어 계획] 하나") is False)
 check("사람에게 한 말에서 [이어 계획] 줄은 빠짐",
       "[이어 계획]" not in outgate.last_words("[이어 계획] a | b\n다 했어요.\n요약: 됨"))
-print("모두 통과 %d" % ok_n)
+print("모두 통과 %d" % check.n)

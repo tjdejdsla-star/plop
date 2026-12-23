@@ -5,10 +5,10 @@
 python3 tests/handoff_1203_test.py"""
 import json, os, sys, tempfile, time
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-sys.path.insert(0, HUB)
+PLOP = os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
 ok_n = 0
 
 
@@ -23,9 +23,9 @@ def check(name, cond, show=None):
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="handoff1203-"))
-os.environ["HUB_DATA"] = T + "/data"
-os.environ["HUB_CONFIG"] = T + "/data/config.json"
-os.environ["HUB_WORK_DIR"] = T + "/Work"
+os.environ["PLOP_DATA"] = T + "/data"
+os.environ["PLOP_CONFIG"] = T + "/data/config.json"
+os.environ["PLOP_WORK_DIR"] = T + "/Work"
 os.makedirs(T + "/data")
 os.makedirs(T + "/Work/drafts")
 json.dump({"parallel": 4, "ram_gate": False, "report_gate": {"off": True}, "next_actions": {"off": True}}, open(T + "/data/config.json", "w"))
@@ -56,7 +56,7 @@ with open(D + "/run/live/7/out.jsonl", "w") as f:
         f.write(json.dumps(m, ensure_ascii=False) + "\n")
 began = time.time() - 5
 open(T + "/Work/drafts/표.md", "w").write("표")
-ws = T + "/ws/7/hub"
+ws = T + "/ws/7/plop"
 os.makedirs(ws + "/web")
 open(ws + "/web/index.html", "w").write("<p>")
 job = {"id": 7, "title": "표 만들기", "raw": "자료로 표 만들어 줘", "plan": [{"t": "자료 읽기", "s": "d"}, {"t": "표 만들기", "s": "c"}, {"t": "정리", "s": "w"}]}
@@ -125,7 +125,7 @@ class FEng:
         return FRun(evs + [res])
 
 
-st = store.Store(D + "/hub.db")
+st = store.Store(D + "/plop.db")
 w = worker.Worker(st, "http://127.0.0.1:1")
 w._limit_plan = lambda jid, j, c, p: (c, p)
 w._cool = lambda eng, blob="": time.time() + 3600

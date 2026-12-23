@@ -3,10 +3,15 @@
 명령 글자만이 아니라 그 명령이 돌리는 스크립트 파일 속까지 본다. 속을 볼 수 없는 것(단축어, 묶인 스크립트, 아직 없는 파일)은 보내는 것으로 친다.
 shortcut: 일부러 글자를 쪼개 숨긴 것, 스크립트가 받은 값($1)으로 돌리는 것, 묶은 프로그램 속까지는 못 본다. 완전히 막으려면 macOS 자동화 권한에서 Mail 을 꺼 두어야 한다.
 """
+import oops
+from contextlib import suppress
 import os
 import re
 import shlex
 import subprocess
+import permmode
+
+import devkit
 
 _NAMES = r"(?:Mail|Messages|Microsoft Outlook|Outlook|Spark|KakaoTalk|Telegram|Slack|Discord|WhatsApp|LINE|Signal|메일|메시지|카카오톡|텔레그램)"
 _ASSIGN_NAMES = r"(?:Mail|Messages|Microsoft Outlook|Outlook|Spark|KakaoTalk|Telegram|Slack|Discord|WhatsApp|LINE|Signal|카카오톡|텔레그램)"
@@ -15,12 +20,16 @@ APPS = re.compile(
     r"(?i:(?:\bapp(?:lication)?s?\b|\bprocess\b|\bopen\b[\s\\\"',]+-\w*a|\bactivate\b)[\s\\\"'(=:,]{1,12}(?:/System)?(?:/Applications/)?" + _NAMES + r"(?:\.app)?(?![A-Za-z가-힣])"
     r"|\\?[\"']" + _NAMES + r"\.app\\?[\"']"
     r"|(?:\bset\s+\w+\s+to\s+|\bcopy\s+)\\?[\"']" + _NAMES + r"(?:\.app)?\\?[\"']"
+    # JXA: processes["Mail"] · processes.byName("Mail") · processes.whose({name: "Mail"}) · p.name() === "Mail"
+    r"|(?i:(?:\b(?:application)?process(?:es)?\s*(?:\[|\.\s*byName\s*\(|\.\s*whose\s*\(\s*\{\s*name\s*:(?:\s*\{\s*\w+\s*:)?)|\.name\(\)\s*={2,3})\s*\\*[\"'`]" + _NAMES + r"\\*[\"'`])"
     r"|com\.apple\.(?:mail|MobileSMS|iChat)\b|com\.kakao)"
     r"|(?<![=!<>])=(?!=)\s*\\?[\"']" + _ASSIGN_NAMES + r"(?:\.app)?\\?[\"']"
 )
 # 앱 자리에 변수가 온 꼴(--app "$A" · process n · Application(m) · process "%s"). 이때는 어디든 따옴표로 싸인 이름을 그 값일 수 있다고 본다
-VAR_APP = re.compile(r"--app(?:[\\\"']*\s*[=,]\s*|\s+)(?:[\\\"']*[$%{]|[A-Za-z_]\w*\s*[\[\]).+])|\b(?:application|process)\b(?:\s*\(\s*|\s+)(?:id\s+)?(?:[\\\"']+[$%{]|(?!id\b)[A-Za-z_]\w*)|\bopen\b[\s\\\"',]+-\w*a[\s\\\"',]+[$%{]", re.I)
+VAR_APP = re.compile(r"--app(?:[\\\"']*\s*[=,]\s*|\s+)(?:[\\\"']*[$%{]|[A-Za-z_]\w*\s*[\[\]).+])|\b(?:application|process)\b(?:\s*\(\s*|\s+)(?:id\s+)?(?:[\\\"']+[$%{]|(?!id\b)[A-Za-z_]\w*)|\bopen\b[\s\\\"',]+-\w*a[\s\\\"',]+[$%{]"
+                     r"|\b(?:application)?process(?:es)?\s*(?:\[|\.\s*byName\s*\(|\.\s*whose\s*\(\s*\{\s*name\s*:)\s*[A-Za-z_]\w*\s*[\]).}[]", re.I)
 QUOTED = re.compile(r"[\"']" + _NAMES + r"(?:\.app)?\\?[\"']", re.I)
+BARE = re.compile(r"(?:^|\s)" + _NAMES + r"(?=\s|$)")   # osascript … Mail 처럼 따옴표 없이 넘긴 값(argv 로 받는다)
 BUNDLES = re.compile(r"com\.apple\.(?:mail|MobileSMS)|outlook|readdle\.smartemail|kakao|telegram|slack|discord|whatsapp|line\b|signal", re.I)
 DRIVE = re.compile(r"\bosascript\b|\bosacompile\b|\bagent-desktop\b|\bcliclick\b|NSAppleScript|NSUserAppleScriptTask|ScriptingBridge|SBApplication|OSAScript|"
                    r"\bappscript\b|AXUIElement|CGEvent|pyautogui", re.I)
@@ -92,7 +101,6 @@ def _reads(cmd):
     if "--oneline" in cmd:
         parts = [p for p in re.split(r"[;&|\n]+", cmd) if p.strip()]
         if parts and all(_HISTORY.fullmatch(p) or re.fullmatch(r"""\s*echo\s+["']?[\w .-]+["']?\s*""", p) for p in parts):
-            import permmode
             if permmode.effective() == "super":
                 return True
     got = [READS.fullmatch(x) for x in re.split(r"[;&|\n]+", cmd) if x.strip()]   # 따옴표 속 ; 도 나눠 본다: 조각이 늘 뿐 빠지지 않는다
@@ -105,13 +113,11 @@ def _git(here, opts):
     for a, b in zip(opts, opts[1:]):
         if a == "-C":
             where = os.path.join(where, b)
+    @oops.give('', OSError, ValueError, subprocess.SubprocessError)
     def ask(*a):
-        try:
-            r = subprocess.run(["git", *opts, *a], cwd=here, capture_output=True, text=True, errors="replace", timeout=3, env=dict(os.environ, LC_ALL="C"))
-            said.append(r.stderr)
-            return r.stdout
-        except (OSError, ValueError, subprocess.SubprocessError):
-            return ""
+        r = subprocess.run(["git", *opts, *a], cwd=here, capture_output=True, text=True, errors="replace", timeout=3, env=dict(os.environ, LC_ALL="C"))
+        said.append(r.stderr)
+        return r.stdout
     got = ask("rev-parse", "--git-path", "hooks").strip()
     d = os.path.join(where, got or ".git/hooks")
     return [os.path.join(d, f) for f in sorted(os.listdir(d)) if not f.endswith(".sample")] if os.path.isdir(d) else [], ask("config", "--list"), bool(opts) and not got and ("none" if re.match(r"fatal: (?:not a git repository|cannot change to)", "".join(said[:1])) else "?")
@@ -200,7 +206,7 @@ def _files(cmd, wd, was=None, st=None):
                 elif ch == ")":
                     shut = calls.pop() if calls else False
             if not w.strip("("):
-                run = not arg or prev.endswith("$")   # 함수 호출 괄호 foo("hub.db") 는 서브셸이 아니다(명령 자리나 $(...) 만)
+                run = not arg or prev.endswith("$")   # 함수 호출 괄호 foo("a.db") 는 서브셸이 아니다(명령 자리나 $(...) 만)
             elif not w.strip(")"):
                 run = not shut or not prev.strip("(")
             else:
@@ -217,7 +223,7 @@ def _files(cmd, wd, was=None, st=None):
             if not w or w[0] not in "./~":
                 continue
         script = run and prev == "osascript"
-        at, name = run, os.path.basename(w)
+        at, name = run, devkit.name(w)
         if prev == "osascript" and (w.startswith("-") and len(w) > 1 or w in ("JavaScript", "AppleScript")):   # 옵션 뒤에도 돌릴 파일 자리
             run = w != "-e"
             prev = "osascript" if run else ""
@@ -258,15 +264,13 @@ def _files(cmd, wd, was=None, st=None):
     return "\n".join(out), dark, here
 
 
+@oops.give('', OSError, subprocess.SubprocessError)
 def _front():
     """맨 앞에 있는 앱의 이름표 (권한이 필요 없는 길)."""
-    try:
-        a = subprocess.run(["/usr/bin/lsappinfo", "front"], capture_output=True, text=True, timeout=3).stdout.strip()
-        got = subprocess.run(["/usr/bin/lsappinfo", "info", "-only", "bundleid", a], capture_output=True, text=True, timeout=3).stdout
-        ids = re.findall(r'(?:bundleID|CFBundleIdentifier)"?\s*=\s*"([^"]+)"', got)   # 나머지 글에 "signalled" 가 있어 늘 Signal 앱으로 보였다
-        return ids[0] if ids else "?" if got.strip() else ""   # ?: 무엇이 앞에 있는지 못 읽음 → 묻는다
-    except (OSError, subprocess.SubprocessError):
-        return ""
+    a = subprocess.run(["/usr/bin/lsappinfo", "front"], capture_output=True, text=True, timeout=3).stdout.strip()
+    got = subprocess.run(["/usr/bin/lsappinfo", "info", "-only", "bundleid", a], capture_output=True, text=True, timeout=3).stdout
+    ids = re.findall(r'(?:bundleID|CFBundleIdentifier)"?\s*=\s*"([^"]+)"', got)   # 나머지 글에 "signalled" 가 있어 늘 Signal 앱으로 보였다
+    return ids[0] if ids else "?" if got.strip() else ""   # ?: 무엇이 앞에 있는지 못 읽음 → 묻는다
 
 
 KIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "newapp")
@@ -313,11 +317,9 @@ def posts(name, ti, data, wd=None, job=None):
         return True
     inside, _, here = _files(cmd, wd, _cwd.get(job))
     kit = MARK in inside
-    try:
+    with suppress(OSError):
         with open(os.path.join(KIT, "newapp.sh"), encoding="utf-8") as f:
             inside = inside.replace(f.read(), "")   # 도구 자신에는 올리기가 늘 들어 있다
-    except OSError:
-        pass
     text = re.sub(r"[\\'\"]", "", (cmd + "\n" + inside).replace("\\\n", " "))
     # A checkout can itself live in a directory called publish/.
     if (kit or "newapp" in text) and re.search(r"(?<!un)publish\b(?!/)|newapp\.sh\s+[$`]", text):
@@ -368,7 +370,7 @@ def sends(cmd, wd=None, job=None, front=_front):
         return "send"
     if not DRIVE.search(text):
         return "send" if re.search(r"\bsmtplib\b|\bnodemailer\b|\bsendmail\b|\bshortcuts\s+run\b", inside) else dark
-    hit = bool(APPS.search(text) or VAR_APP.search(text) and QUOTED.search(text))
+    hit = bool(APPS.search(text) or VAR_APP.search(text) and (QUOTED.search(text) or re.search(r"\bargv\b", text) and BARE.search(cmd)))
     if hit and job:
         _touched[job] = True
     if hit:

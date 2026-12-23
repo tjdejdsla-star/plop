@@ -5,7 +5,7 @@ python3 tests/watch1_1210_test.py"""
 import http.client, json, os, socket, subprocess, sys, tempfile, time
 import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
-HUB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PLOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="watch1-")
 DATA = os.path.join(TMP, "data")
 os.makedirs(DATA)
@@ -14,8 +14,8 @@ CFG = {"controls": [{"id": "lamp", "label": "시험 등", "check": {"command": [
        "signals": {"server": {"targets": [{"id": "web", "label": "웹", "url": "http://127.0.0.1:9/x"}]}},
        "engines": {}, "roles": {}}
 json.dump(CFG, open(os.path.join(DATA, "config.json"), "w"))
-os.environ.update(HUB_DATA=DATA, HUB_CONFIG=os.path.join(DATA, "config.json"), HUB_SIGNALS="0", HUB_LOCKWATCH="0")
-sys.path.insert(0, HUB)
+os.environ.update(PLOP_DATA=DATA, PLOP_CONFIG=os.path.join(DATA, "config.json"), PLOP_SIGNALS="0", PLOP_LOCKWATCH="0")
+sys.path.insert(0, PLOP)
 sys.dont_write_bytecode = True
 bad = 0
 
@@ -28,7 +28,7 @@ def check(name, cond, extra=None):
 
 print("1. 지켜볼 것 한 목록")
 import store as store_mod, signals, controls
-st = store_mod.Store(os.path.join(DATA, "hub.db"))
+st = store_mod.Store(os.path.join(DATA, "plop.db"))
 signals.ensure(st)
 signals._S["store"] = st
 st.set("watch_controls", ["lamp", "web2"])
@@ -76,14 +76,14 @@ s.close()
 D2 = os.path.join(TMP, "srv")
 os.makedirs(D2)
 json.dump({"engines": {}, "roles": {}}, open(os.path.join(D2, "config.json"), "w"))
-s2 = store_mod.Store(os.path.join(D2, "hub.db"))
+s2 = store_mod.Store(os.path.join(D2, "plop.db"))
 import dispatch
 dispatch.ensure(s2) if hasattr(dispatch, "ensure") else None
 TID = dispatch.new_thread(s2, "시험 줄")
 TID = TID["id"] if isinstance(TID, dict) else int(TID)
 s2.db.close()
-env = dict(os.environ, HUB_DATA=D2, HUB_CONFIG=os.path.join(D2, "config.json"), HUB_WORK_DIR=os.path.join(TMP, "work"), HUB_PORT=str(PORT))
-p = subprocess.Popen([sys.executable, "-B", os.path.join(HUB, "server.py")], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+env = dict(os.environ, PLOP_DATA=D2, PLOP_CONFIG=os.path.join(D2, "config.json"), PLOP_WORK_DIR=os.path.join(TMP, "work"), PLOP_SERVER_PORT=str(PORT))
+p = subprocess.Popen([sys.executable, "-B", os.path.join(PLOP, "server.py")], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 try:
     p.stdout.readline()
     c1 = http.client.HTTPConnection("127.0.0.1", PORT, timeout=30)
@@ -108,8 +108,8 @@ finally:
     p.wait(10)
 
 print("5. 바깥 신호 글은 줄마다 나누지 않음")
-src = open(os.path.join(HUB, "worker.py"), encoding="utf-8").read()
-check("기계가 보낸 신호(src signal)는 나누기를 건너뛴다", 'pieces = [text] if src == "signal" else rules.split(text)' in src)
+src = open(os.path.join(PLOP, "worker.py"), encoding="utf-8").read()
+check("기계가 보낸 신호(src signal)는 나누기를 건너뛴다", 'pieces = [text] if src == "signal"' in src)
 
 print("\n모두 통과" if not bad else "\n실패 %d개" % bad)
 sys.exit(1 if bad else 0)

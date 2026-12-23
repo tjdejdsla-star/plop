@@ -21,11 +21,13 @@ API (로그인·키 확인은 server.guard 그대로. 바깥 통로에서도 같
 state 의 하는 중인 일에 res {cpu, mem_mb}. ps 는 5초에 한 번만.
 """
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
 import fcntl, glob, json, os, re, shutil, signal, struct, subprocess, sys, termios, threading, time
 
 import config
 import workwhere
+import hooks
 
 RING = 2 << 20          # 기록 고리 크기
 KEEP = 1 << 20          # 고리가 넘치면 이만큼 남김
@@ -44,10 +46,8 @@ _S = {"srv": None}
 def _dir():
     d = os.path.join(config.DATA, "term")
     os.makedirs(d, exist_ok=True)
-    try:
+    with suppress(OSError):
         os.chmod(d, 0o700)
-    except OSError:
-        pass
     return d
 
 
@@ -154,23 +154,17 @@ class Term:
             if not b:
                 break
             with self.cond:
-                try:
+                with oops.quiet(OSError):
                     self._append(b)
-                except OSError as _oops_e:
-                    oops.note(_oops_e)
                 self.last = time.time()
                 self.cond.notify_all()
         rc = None
-        try:
+        with suppress(subprocess.TimeoutExpired):
             rc = self.proc.wait(timeout=5) if self.proc else None
-        except subprocess.TimeoutExpired:
-            pass
         with self.cond:
             self.alive, self.exit, self.last = False, rc, time.time()
-            try:
+            with suppress(OSError):
                 os.close(self.fd)
-            except OSError:
-                pass
             self.fd = None
             self.cond.notify_all()
         self.save()
@@ -192,19 +186,15 @@ class Term:
     def close(self):
         if self.alive and self.pid:
             for sig in (signal.SIGHUP, signal.SIGTERM):
-                try:
+                with suppress(OSError):
                     os.killpg(self.pid, sig)
-                except OSError:
-                    pass
                 with self.cond:
                     self.cond.wait_for(lambda: not self.alive, 1.5)
                 if not self.alive:
                     break
             if self.alive:
-                try:
+                with suppress(OSError):
                     os.killpg(self.pid, signal.SIGKILL)
-                except OSError:
-                    pass
 
 
 def _size(d):
@@ -228,15 +218,13 @@ def open_term(where="", cols=100, rows=30, run="", title="", job=None, env_more=
     shell = os.environ.get("SHELL") or "/bin/zsh"
     if not os.path.exists(shell):
         shell = "/bin/zsh" if os.path.exists("/bin/zsh") else "/bin/sh"
-    env = dict(os.environ, TERM="xterm-256color", COLORTERM="truecolor", PLOP_TERM=tid, PLOP_URL="http://127.0.0.1:%s" % os.environ.get("HUB_PORT", "8787"))
+    env = dict(os.environ, TERM="xterm-256color", COLORTERM="truecolor", PLOP_TERM=tid, PLOP_URL="http://127.0.0.1:%s" % os.environ.get("PLOP_SERVER_PORT", "8787"))
     if job is None:
         env.pop("PLOP_INSIDE", None)   # 사람이 쓰는 터미널이다. 남겨 두면 그 안 AI 의 끝남·기다림 표시와 허락 중계(ai_hook)가 늘 꺼진다(12-17 점검 높음 17)
     env.setdefault("LANG", "ko_KR.UTF-8")
     for fn in ENV_MORE:
-        try:
+        with oops.quiet():
             env.update(fn(tid, cwd) or {})
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     env.update(env_more or {})
     try:
         p = subprocess.Popen([sys.executable, "-c", HELPER, shell, "-l"], stdin=slave, stdout=slave, stderr=slave, cwd=cwd, env=env,
@@ -290,10 +278,8 @@ def sweep(now=None):
     for tid, t in list(TERMS.items()):
         if not t.alive and now - (t.last or 0) > GONE_AFTER:
             for ext in (".log", ".json"):
-                try:
+                with suppress(OSError):
                     os.remove(os.path.join(_dir(), tid + ext))
-                except OSError:
-                    pass
             TERMS.pop(tid, None)
 
 
@@ -325,38 +311,41 @@ def job_out(jid, since=0, secs=0):
         b = f.read(CHUNK)
     k = _utf8_cut(b) or len(b)
     rc = None
-    try:
+    with suppress(OSError, ValueError):
         rc = int(open(os.path.join(d, "rc")).read().strip())
-    except (OSError, ValueError):
-        pass
     return {"data": b[:k].decode("utf-8", "replace"), "next": since + k, "alive": alive_now(), "exit": rc}
 
 
 # ------------------------------------------------------------ 프로세스 (516·402)
-_ps = {"at": 0.0, "rows": {}, "comm": {}}
+_ps = {"at": 0.0, "rows": {}, "comm": {}, "busy": False}
 
 
-def ps_rows():
-    """{pid: (ppid, cpu, rss_kb)} 5초 기억."""
-    if time.time() - _ps["at"] < 5:
-        return _ps["rows"]
+def ps_rows(wait=True):
+    """{pid: (ppid, cpu, rss_kb)} 5초 기억. wait=False 면 지난 값을 바로 주고 뒤에서 새로 잰다(바쁜 Mac 에서는 ps 가 몇 초씩 걸린다)."""
+    if time.time() - _ps["at"] >= 5:
+        if wait:
+            _ps_read()
+        elif not _ps["busy"]:
+            _ps["busy"] = True
+            threading.Thread(target=_ps_read, daemon=True, name="ps").start()
+    return _ps["rows"]
+
+
+def _ps_read():
     rows, comm = {}, {}
-    try:
+    with oops.quiet(OSError, ValueError, subprocess.SubprocessError):
         out = subprocess.run(["ps", "-axo", "pid=,ppid=,pcpu=,rss=,comm="], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5, stdin=subprocess.DEVNULL).stdout
         for line in out.splitlines():
             p = line.split(None, 4)
             if len(p) == 5:
                 rows[int(p[0])] = (int(p[1]), float(p[2]), int(p[3]))
                 comm[int(p[0])] = os.path.basename(p[4].strip())
-    except (OSError, ValueError, subprocess.SubprocessError) as _oops_e:
-        oops.note(_oops_e)
-    _ps.update(at=time.time(), rows=rows, comm=comm)
-    return rows
+    _ps.update(at=time.time(), rows=rows, comm=comm, busy=False)
 
 
-def tree(pid):
+def tree(pid, rows=None):
     """pid 와 그 아래 모두."""
-    rows = ps_rows()
+    rows = ps_rows() if rows is None else rows
     kids = {}
     for p, (pp, _, _) in rows.items():
         kids.setdefault(pp, []).append(p)
@@ -369,9 +358,9 @@ def tree(pid):
     return out
 
 
-def res(pid):
-    rows = ps_rows()
-    ps = tree(pid)
+def res(pid, rows=None):
+    rows = ps_rows() if rows is None else rows
+    ps = tree(pid, rows)
     return {"cpu": round(sum(rows[p][1] for p in ps), 1), "mem_mb": round(sum(rows[p][2] for p in ps) / 1024.0, 1)} if ps else None
 
 
@@ -395,42 +384,47 @@ def _job_runs():
 EXTRA = []   # 다른 조각이 더하는 목록 함수 () -> [{id, kind, pid, title, started}] (ports.py 의 서비스)
 
 
-def procs():
-    rows = ps_rows()
+def roots(alive):
+    """plop 이 띄운 것마다 맨 위 프로세스 [{id, kind, pid, title, job, started}]: 일의 AI, 터미널, 다른 조각이 더한 것."""
     out = []
     st = _S["srv"].STORE if _S["srv"] else None
     for jid, pid, started in _job_runs():
-        if pid not in rows:
+        if not alive(pid):
             continue
         title = ""
-        try:
+        with oops.quiet():
             j = st.job(jid) if st else None
             title = (j or {}).get("title") or ""
-        except Exception as _oops_e:
-            oops.note(_oops_e)
-        out.append(dict({"id": "job:%d" % jid, "kind": "job", "pid": pid, "title": title, "job": jid, "started": started}, **(res(pid) or {})))
+        out.append({"id": "job:%d" % jid, "kind": "job", "pid": pid, "title": title, "job": jid, "started": started})
     for t in list(TERMS.values()):
-        if t.alive and t.pid in rows:
-            out.append(dict({"id": "term:" + t.id, "kind": "term", "pid": t.pid, "title": t.title, "job": t.job, "started": t.started}, **(res(t.pid) or {})))
+        if t.alive and alive(t.pid):
+            out.append({"id": "term:" + t.id, "kind": "term", "pid": t.pid, "title": t.title, "job": t.job, "started": t.started})
     for fn in EXTRA:
-        try:
-            for x in fn() or []:
-                if x.get("pid") in rows:
-                    out.append(dict(x, **(res(x["pid"]) or {})))
-        except Exception as _oops_e:
-            oops.note(_oops_e)
+        with oops.quiet():
+            out += [dict(x) for x in fn() or [] if alive(x.get("pid"))]
+    return out
+
+
+def procs():
+    rows = ps_rows()
+    out = [dict(x, **(res(x["pid"]) or {})) for x in roots(rows.__contains__)]
     seen = set()
     for x in out:
         seen.update(tree(x["pid"]))
     me = os.getpid()
     for p, (pp, _, _) in rows.items():   # 그 밖에 plop 이 바로 띄운 것(대화 답·판정 같은 AI 호출 등). 도우미는 뺌
         name = _ps["comm"].get(p, "")
-        if pp == me and p not in seen and name not in _HELPERS and not name.startswith("("):   # "(이름)" = 이미 끝난 것
+        if pp == me and p not in seen and not helper(name):
             out.append(dict({"id": "pid:%d" % p, "kind": "plop", "pid": p, "title": name, "job": None, "started": None}, **(res(p) or {})))
     return out
 
 
 _HELPERS = {"caffeinate", "dns-sd", "sh", "bash", "zsh", "ps", "lsof", "git", "osascript"}
+
+
+def helper(name):
+    """plop 이 잠깐 부른 도우미(화면에 보일 것이 아님). 괄호로 싸인 이름은 이미 끝난 것."""
+    return name in _HELPERS or name.startswith("(")
 
 
 def mine_pids():
@@ -475,12 +469,10 @@ def kill(d):
     return {"ok": True, "pid": pid, "how": "term"}
 
 
+@oops.give(None, OSError)
 def disk():
-    try:
-        du = shutil.disk_usage(os.path.expanduser("~"))
-        return {"free_gb": round(du.free / 1e9, 1), "total_gb": round(du.total / 1e9, 1)}
-    except OSError:
-        return None
+    du = shutil.disk_usage(os.path.expanduser("~"))
+    return {"free_gb": round(du.free / 1e9, 1), "total_gb": round(du.total / 1e9, 1)}
 
 
 # ------------------------------------------------------------ 프로필 (512)
@@ -590,7 +582,7 @@ def install(srv):
         stop = threading.Event()
 
         def rx():
-            try:
+            with suppress(Exception):
                 while not stop.is_set():
                     m = ws.recv()
                     if isinstance(m, bytes):
@@ -608,14 +600,12 @@ def install(srv):
                         break
                     elif j is None:
                         t.write(m)
-            except Exception:
-                pass
             stop.set()
             with t.cond:
                 t.cond.notify_all()
 
         threading.Thread(target=rx, daemon=True, name="term-ws-" + tid).start()
-        try:
+        with suppress(Exception):
             while not stop.is_set():
                 t.wait_new(pos, 20)
                 if stop.is_set():
@@ -629,8 +619,6 @@ def install(srv):
                     ws.send(json.dumps({"type": "exit", "exit": t.exit}))
                     break
                 ws.send(b"", opcode=9)   # ping
-        except Exception:
-            pass
         stop.set()
         ws.close()
         return None
@@ -668,28 +656,21 @@ def install(srv):
     def _state(out):
         if not isinstance(out, dict):
             return None
-        try:
+        with oops.quiet():
             runs = {jid: pid for jid, pid, _ in _job_runs()}
             for j in out.get("jobs") or []:
                 if isinstance(j, dict) and j.get("status") == "running" and j.get("id") in runs:
-                    r = res(runs[j["id"]])
+                    r = res(runs[j["id"]], ps_rows(wait=False))
                     if r:
                         j["res"] = r
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return None
-    try:
-        import hooks
+    with oops.quiet():
         hooks.post(srv.STORE, "state", _state, by="term")
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
     def loop():
         while True:
             time.sleep(3600)
-            try:
+            with oops.quiet():
                 sweep()
-            except Exception as _oops_e:
-                oops.note(_oops_e)
     threading.Thread(target=loop, daemon=True, name="term-sweep").start()
     return True

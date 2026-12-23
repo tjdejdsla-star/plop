@@ -2,7 +2,7 @@
 """diag (diag-1211, 대조 1차 916·919·920·924·927·936): 문제 한 줄과 진단 묶음.
 
 막힌 것을 plop 이 먼저 알아채 쉬운 말 한 줄로 보이고(state.problems), 물어볼 때 붙일 진단 글을 만든다.
-- 920 자료·설정 파일이 깨짐: config.json(이미 config_error), data 의 다른 JSON, hub.db 온전함(한 시간에 한 번 quick_check)
+- 920 자료·설정 파일이 깨짐: config.json(이미 config_error), data 의 다른 JSON, 대화·일 기록 파일의 온전함(한 시간에 한 번 quick_check)
 - 924 알림 통로·연결 실패: 아이폰 푸시 마지막 실패, 텔레그램 같은 통로 실패(channels.LAST_ERR), 바깥 신호 확인 실패
 - 919 GitHub 로그인 풀림: gh 로 한 번이라도 로그인한 Mac 이면 한 시간에 한 번 gh auth status. AI 로그인과 같은 꼴(kind login)
 - 936 AI 프로그램 새 판: 하루 한 번 Claude(·npm 으로 깐 Codex) 판을 공식 배포처(npm 레지스트리)와 견줌. kind update
@@ -13,13 +13,16 @@ API
   GET  /diag                → {"text": 진단 글(비밀·집 경로 뺌), "problems": [...]}   설정 '진단 묶음 만들기'가 복사
   POST /diag/check          → 지금 다시 살펴보기 → {"problems"}
   POST /diag/fix {"id"}     → action 이 있는 문제 고치기(update: 공식 업데이트 명령을 뒤에서, login: 터미널에 로그인 명령) → {"ok", "started"}
-끄기: config "diag": {"off": true}. 바깥 확인(npm 레지스트리)만 끄기: HUB_DIAG_NET=0.
+끄기: config "diag": {"off": true}. 바깥 확인(npm 레지스트리)만 끄기: PLOP_DIAG_NET=0.
 """
 from __future__ import annotations
+from contextlib import suppress
 
 import json, os, platform, re, shutil, sqlite3, subprocess, sys, threading, time, urllib.request
 
+import oldnames  # names-1222
 import oops
+import config, connectors, hooks, plugins
 
 EVERY = 600            # 가벼운 살핌
 GH_EVERY = 3600
@@ -32,17 +35,13 @@ _S = {"at": 0.0, "problems": [], "gh": (0.0, None), "db": (0.0, None), "fix": {}
 HOME = os.path.expanduser("~")
 
 
+@oops.give(dict)
 def _conf():
-    try:
-        import config
-        c = config.get().get("diag")
-        return c if isinstance(c, dict) else {}
-    except Exception:
-        return {}
+    c = config.get().get("diag")
+    return c if isinstance(c, dict) else {}
 
 
 def _data():
-    import config
     return config.DATA
 
 
@@ -57,18 +56,13 @@ def _p(id_, kind, name, say, action=None):
 def check_files(data=None):
     """920: 설정·자료 파일이 깨졌나. 내용은 보지 않고 읽히는지만 본다."""
     out = []
-    try:
-        import config
+    with oops.quiet():
         if config.error():
             out.append(_p("data:config.json", "data", "설정", "설정 파일(config.json)을 읽지 못해 앞의 설정으로 돌고 있어요. 백업에서 되살리거나 plop 에 고쳐 달라고 해 주세요."))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    try:   # trust1-1211(963): 받은 때와 달라져 붙이지 않은 꾸러미
+    with oops.quiet():   # trust1-1211(963): 받은 때와 달라져 붙이지 않은 꾸러미
         import kit
         for name, why in sorted((getattr(kit, "BAD", {}) or {}).items()):
             out.append(_p("data:bundle:" + name, "data", "꾸러미", "꾸러미 '%s' 가 %s. 일에 붙이지 않고 있어요. 다시 받으면 돼요(bundle/pack.py get %s)." % (name, why, name)))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     data = data or _data()
     for f in DATA_JSONS:
         p = os.path.join(data, f)
@@ -88,24 +82,24 @@ def check_db(data=None, now=None, force=False):
     if not force and now - at < DB_EVERY:
         return bad
     bad = None
-    p = os.path.join(data or _data(), "hub.db")
+    p = oldnames.db(data or _data())
     if os.path.isfile(p):
         try:
             c = sqlite3.connect("file:%s?mode=ro" % p, uri=True, timeout=10)
             r = c.execute("PRAGMA quick_check").fetchone()
             c.close()
             if not r or r[0] != "ok":
-                bad = _p("data:hub.db", "data", "기록", "기록 파일(hub.db)에 깨진 곳이 있어요. 지금은 돌지만, 백업을 하나 만들어 두고 plop 에 고쳐 달라고 해 주세요.",
+                bad = _p("data:db", "data", "기록", "대화·일 기록에 깨진 곳이 있어요. 지금은 돌지만, 백업을 하나 만들어 두고 plop 에 고쳐 달라고 해 주세요.",
                          {"do": "backup", "label": "백업 만들기"})
         except sqlite3.Error as e:
-            bad = _p("data:hub.db", "data", "기록", "기록 파일(hub.db)을 살피지 못했어요(%s)." % type(e).__name__)
+            bad = _p("data:db", "data", "기록", "대화·일 기록을 살피지 못했어요(%s)." % type(e).__name__)
     _S["db"] = (now, bad)
     return bad
 
 
-def _friendly_signal(sid, text):
+def _friendly_signal(sid, text, show_auth=False):
     t = str(text or "")
-    if re.search(r"auth login|401|Bad credentials|authenticat|not logged", t, re.I):
+    if not show_auth and re.search(r"auth login|401|Bad credentials|authenticat|not logged", t, re.I):
         return None   # GitHub 로그인 문제는 login 카드 하나로
     if re.search(r"timed? ?out|시간|늦어", t, re.I):
         return "%s 확인이 늦어 이번엔 건너뛰었어요. 다음 차례에 다시 봐요." % sid
@@ -115,36 +109,34 @@ def _friendly_signal(sid, text):
 def check_links():
     """924: 알림 통로·연결 실패를 한 줄씩."""
     out = []
-    try:
+    with oops.quiet():
         from channels import apns
         last = apns.PUSH.last
         if last.get("ok") is False and time.time() - float(last.get("at") or 0) < 86400:
             out.append(_p("link:push", "link", "아이폰 푸시", "아이폰 푸시를 보내지 못했어요(%s). 앱을 한 번 열면 기기 번호가 새로 와요." % (last.get("why") or "?")))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    try:
+    with oops.quiet():
         import channels
         for name, e in sorted((getattr(channels, "LAST_ERR", {}) or {}).items()):
             out.append(_p("link:ch:" + name, "link", name, "알림 통로 '%s' 로 보내지 못했어요(%s). 설정의 그 통로 값을 확인해 주세요." % (name, e.get("why") or "?")))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    try:
+    with oops.quiet():
         import link
         if link.LINK:
             s = link.LINK.status()
             if s.get("devices") and s.get("relay") and not s.get("relay_online") and s.get("relay_error"):
                 out.append(_p("link:relay", "link", "폰 연결", "밖에서 폰으로 닿는 연결(중계)이 끊겨 있어요(%s). 같은 Wi-Fi 에서는 그대로 써요." % str(s["relay_error"])[:60]))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    try:
+    with oops.quiet():
         import signals
         labels = getattr(signals, "LABEL", {}) or {}
         for sid, e in sorted((signals._S.get("err") or {}).items()):
-            say = _friendly_signal(labels.get(sid, sid), e.get("text"))
+            if e.get("kind") == "quota":
+                if connectors.engines_for(sid):
+                    name = signals.SHORT.get(sid, sid)
+                    note = _p("usage:signal:" + sid, "usage", name, "%s 연결됨 · %s" % (name, e["text"]))
+                    out.append(dict(note, page="use"))
+                continue
+            say = _friendly_signal(labels.get(sid, sid), e.get("text"), show_auth=sid in ("calendar", "mail"))
             if say:
                 out.append(_p("link:signal:" + sid, "link", labels.get(sid, sid), say))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return out
 
 
@@ -187,7 +179,7 @@ def _latest(pkg, fetch=None):
             return fetch(pkg)
         except Exception:
             return None
-    if os.environ.get("HUB_DIAG_NET") == "0":
+    if os.environ.get("PLOP_DIAG_NET") == "0":
         return None
     try:
         req = urllib.request.Request("https://registry.npmjs.org/%s/latest" % pkg, headers={"User-Agent": "plop-diag"})
@@ -218,7 +210,7 @@ def check_updates(store=None, now=None, force=False, fetch=None, run=None):
     if not force and now - float(memo.get("at") or 0) < UPD_EVERY:
         return memo.get("items") or []
     items = []
-    try:
+    with oops.quiet():
         import detect
         for id_ in ("claude", "codex"):
             b = detect.find_bin(detect.BINS[id_], detect.ENVS[id_])
@@ -236,8 +228,6 @@ def check_updates(store=None, now=None, force=False, fetch=None, run=None):
                         {"do": "update", "label": "업데이트"})
                 it["detail"] = "%s → %s" % (".".join(map(str, cur)), ".".join(map(str, new)))   # words3-1211 판 번호는 따로
                 items.append(it)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     if store:
         store.set("diag:upd", {"at": now, "items": items})
     return items
@@ -253,20 +243,15 @@ def refresh(store=None, force=False):
         return []
     ps = check_files() + [x for x in [check_db(force=force)] if x] + check_links() + [x for x in [check_gh(force=force)] if x]
     ps += check_updates(store, force=force)
-    try:   # 937-1211 plop 자신의 새 판
-        import plugins
+    with oops.quiet():   # 937-1211 plop 자신의 새 판
         if "selfupdate" in plugins.LOADED:
             import selfupdate
             p = selfupdate.problem(store)
             if p:
                 ps.append(p)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     for _fn in EXTRA:   # site-1211
-        try:
+        with oops.quiet():
             ps += list(_fn() or [])
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     for k, f in list(_S["fix"].items()):   # 고치는 중이면 단추 대신 '하는 중'
         for p in ps:
             if p["id"] == k and not f.get("done"):
@@ -317,18 +302,14 @@ def fix(store, id_, popen=None):
 
         def go():
             ok = False
-            try:
+            with oops.quiet(OSError, subprocess.TimeoutExpired):
                 r = subprocess.run(how, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=900)
                 ok = r.returncode == 0
-            except (OSError, subprocess.TimeoutExpired) as _oops_e:
-                oops.note(_oops_e)
             _S["fix"][id_] = {"at": time.time(), "done": True, "ok": ok}
             check_updates(store, force=True)
             refresh(store)
-            try:
+            with suppress(Exception):
                 store.changed()
-            except Exception:
-                pass
         (popen or (lambda f: threading.Thread(target=f, daemon=True).start()))(go)
         refresh(store)
         return {"ok": True, "started": "update"}
@@ -347,14 +328,12 @@ def fix(store, id_, popen=None):
 # ------------------------------------------------------------------ 진단 글 (927)
 def plop_version():
     """server.py 의 VERSION 한 줄을 읽는다(서버를 불러오지 않고)."""
-    try:
+    with suppress(OSError):
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "server.py"), encoding="utf-8") as f:
             for ln in f:
                 m = re.match(r'^VERSION\s*=\s*"([^"]+)"', ln)
                 if m:
                     return m.group(1)
-    except OSError:
-        pass
     return "?"
 
 
@@ -363,11 +342,9 @@ _KEYISH = re.compile(r"(sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[abp]
 
 def scrub(text):
     t = _KEYISH.sub("(뺌)", str(text or ""))
-    try:   # 일 넘기기와 같은 가림 규칙도 건다(bearer·password= 꼴 등)
+    with oops.quiet():   # 일 넘기기와 같은 가림 규칙도 건다(bearer·password= 꼴 등)
         import handoff
         t = handoff.SECRET.sub("(뺌)", t)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return t.replace(HOME, "~")
 
 
@@ -386,66 +363,51 @@ def report(srv=None, store=None):
     except Exception as e:
         add("AI 상태를 읽지 못했어요(%s)" % type(e).__name__)
     if srv is not None:
-        try:
+        with suppress(Exception):
             w = getattr(srv, "WORKER", None)
             add("일꾼: %s · 도는 일 %d" % ("멈춤" if getattr(w, "paused", False) else "돎", len(getattr(w, "active", {}) or {})))
-        except Exception:
-            pass
-    try:
-        import plugins
+    with suppress(Exception):
         loaded = getattr(plugins, "LOADED", {}) or {}
         add("붙은 기능 %d개" % len(loaded))
         failed = getattr(plugins, "FAILED", None)
         if failed:
             add("못 붙은 기능: " + ", ".join(sorted(failed)[:20]))
-    except Exception:
-        pass
-    try:
+    with suppress(Exception):
         from channels import apns
         add("아이폰 푸시: " + apns.PUSH.status().get("say", ""))
-    except Exception:
-        pass
-    try:
+    with suppress(Exception):
         import link
         if link.LINK:
             s = link.LINK.status()
             add("폰 연결: 짝지은 기기 %d · 중계 %s · 같은 Wi-Fi %s" % (len(s.get("devices") or []), "닿음" if s.get("relay_online") else "안 닿음",
                                                           "켬" if (s.get("lan") or {}).get("on") else "끔"))
-    except Exception:
-        pass
-    try:
+    with suppress(OSError):
         du = shutil.disk_usage(HOME)
         add("저장 공간: 남은 %.0fGB / %.0fGB" % (du.free / 1e9, du.total / 1e9))
-    except OSError:
-        pass
     if store is not None:
-        try:
+        with suppress(Exception):
             r = store.q("SELECT status, COUNT(*) n FROM jobs WHERE created>? GROUP BY status", (time.time() - 7 * 86400,))
             add("이번 주 일: " + ", ".join("%s %d" % (x["status"], x["n"]) for x in r))
-        except Exception:
-            pass
     ps = problems()
     add("")
     add("지금 문제 %d개" % len(ps))
     for p in ps:
         add("- [%s] %s" % (p["kind"], p["say"]))
-    try:
+    with suppress(Exception):
         o = oops.listing(15)
         add("")
         add("넘긴 오류 %d번 (자주 난 자리)" % o["total"])
         for s in o["sites"]:
             add("- %s %s %d번 (마지막 %s)" % (s["where"], s["kind"], s["n"], s["last"]))
-    except Exception:
-        pass
-    try:
+    with suppress(OSError):
         p = os.path.join(_data(), "server.log")
         tail = []
         with open(p, "rb") as fh:
             fh.seek(max(0, os.path.getsize(p) - 60000))
             for ln in fh.read().decode("utf-8", "replace").splitlines():
-                if "[hub] error" in ln or "넘긴 오류" in ln:
+                if any(t + " error" in ln for t in oldnames.TAGS) or "넘긴 오류" in ln:
                     ln = re.sub(r"(['\"]).*?\1", "'…'", ln)   # 따옴표 속 글(사용자 글·이름이 섞일 수 있음)은 뺀다(12-17 점검 중간)
-                    tail.append(re.sub(r" · \d+번째$", "", ln[:160]).replace("[hub]", "[plop]"))   # diagtag-1211 보내는 글에 옛 꼬리표 이름이 새지 않게(로그 자체는 그대로)
+                    tail.append(re.sub(r" · \d+번째$", "", ln[:160]).replace(oldnames.OLD_TAG, "[plop]"))   # diagtag-1211 보내는 글에 옛 꼬리표 이름이 새지 않게(로그 자체는 그대로)
         if tail:
             seen = {}
             for ln in tail:   # 같은 줄은 한 번만, 몇 번인지 함께
@@ -454,8 +416,6 @@ def report(srv=None, store=None):
             add("최근 서버 오류 줄")
             for ln, n in list(seen.items())[-15:]:
                 add("- " + ln + (" (%d번)" % n if n > 1 else ""))
-    except OSError:
-        pass
     return scrub("\n".join(lines))
 
 
@@ -483,7 +443,6 @@ def send_preview(text, skip=(), repo=None):
 
 # ------------------------------------------------------------------ 붙이기
 def install(srv):
-    import hooks
     store, Bad = srv.STORE, srv.Bad
 
     def state(out):
@@ -520,14 +479,12 @@ def install(srv):
     def loop():
         time.sleep(20)
         while True:
-            try:
+            with oops.quiet():
                 before = problems()
                 refresh(store)
                 if problems() != before:
                     store.changed()
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             time.sleep(EVERY)
-    if os.environ.get("HUB_DIAG_LOOP", "1") != "0":
+    if os.environ.get("PLOP_DIAG_LOOP", "1") != "0":
         threading.Thread(target=loop, daemon=True, name="diag").start()
     return True

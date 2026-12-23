@@ -4,6 +4,7 @@
 기존 확장 함수의 인자를 유지하기 위해 페이지를 현재 호출 안에서만 공유한다.
 저장소가 다르거나 대상 밖이면 재사용하지 않는다. 쓰기 작업에는 쓰지 않는다.
 """
+from contextlib import suppress
 from collections import defaultdict
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -137,10 +138,8 @@ class Page:
         keys = (pattern % jid for jid in self.by_id for pattern in ("execution:%d", "ship_done:%d", "fixrelease:%d"))
         self.execution_meta = {}
         for row in select_ids(self.store, "SELECT k,v FROM kv WHERE k IN ({ids})", keys):
-            try:
+            with suppress(TypeError, ValueError):
                 self.execution_meta[row["k"]] = json.loads(row["v"])
-            except (TypeError, ValueError):
-                pass
         family = list(self.owner) + [k for kids in self.children.values() for k in kids]
         self.asks = pending(self.store, family)
         self.blocking = {key for key, asks in self.asks.items() if any(a["blocking"] for a in asks)}

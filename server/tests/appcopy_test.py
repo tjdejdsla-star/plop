@@ -5,7 +5,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import appcopy
 with tempfile.TemporaryDirectory() as tmp:
     p=Path(tmp)
-    os.environ["HUB_FIXWS_ROOT"]=str(p/"boxes")
+    os.environ["PLOP_FIXWS_ROOT"]=str(p/"boxes")
     appcopy._root=lambda:p
     base=appcopy._base("202612130158")
     base.mkdir(parents=True)
@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert appcopy.stage(tmp,1)==a and "2" in (a/"Source.swift").read_text()
     print("isolated native handoff OK")
 
-    live=p/'hub'
+    live=p/'plop'
     live.mkdir()
     (live/'example.py').write_text('value = 1\n')
     box=appcopy.fixws

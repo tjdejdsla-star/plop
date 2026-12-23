@@ -8,8 +8,8 @@ from unittest.mock import patch
 
 root = Path(tempfile.mkdtemp(prefix="plop-running-"))
 (root / "config.json").write_text("{}")
-os.environ.update(HUB_DATA=str(root), HUB_CONFIG=str(root / "config.json"), HUB_PROBE="0", HUB_SITE_FETCH="0", HUB_LINK="0")
-sys.path.insert(0, os.getenv("HUB_DIR") or str(Path(__file__).resolve().parents[1]))
+os.environ.update(PLOP_DATA=str(root), PLOP_CONFIG=str(root / "config.json"), PLOP_PROBE="0", PLOP_SITE_FETCH="0", PLOP_LINK="0")
+sys.path.insert(0, os.getenv("PLOP_DIR") or str(Path(__file__).resolve().parents[1]))
 import dispatch, flow, lineopt, workbench
 from store import Store
 

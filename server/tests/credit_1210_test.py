@@ -3,27 +3,18 @@
 """credit-1210: Claude API(종량제 열쇠) 충전 잔액이 없을 때 '(success)' 로 멈추지 않고 다른 AI 로 넘기는지.
 임시 폴더와 가짜 엔진만 쓴다:  python3 tests/credit_1210_test.py"""
 from __future__ import annotations
+from _tools import check
 import json, os, sys, tempfile, time
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:600])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="credit1210-"))
-os.environ["HUB_DATA"] = T + "/data"
-os.environ["HUB_CONFIG"] = T + "/data/config.json"
-os.environ["HUB_WORK_DIR"] = T + "/Work"
+os.environ["PLOP_DATA"] = T + "/data"
+os.environ["PLOP_CONFIG"] = T + "/data/config.json"
+os.environ["PLOP_WORK_DIR"] = T + "/Work"
 os.makedirs(T + "/data/secrets")
 os.makedirs(T + "/Work/drafts")
 open(T + "/data/secrets/k.key", "w").write("sk-ant-test-0000")
@@ -107,7 +98,7 @@ class FEng:
 
 
 D = T + "/data"
-st = store.Store(D + "/hub.db")
+st = store.Store(D + "/plop.db")
 w = worker.Worker(st, "http://127.0.0.1:1")
 w._limit_plan = lambda jid, j, c, p: (c, p)
 
@@ -160,4 +151,4 @@ st.set("limit_week", {"pct": 100, "seen": True, "reset": time.time() + 86400})
 check("종량제 열쇠 엔진엔 구독 이번 주 한도 주의를 붙이지 않는다", limitwatch.short(st, {"kind": None}, FEng("claude_api", "Claude API", [], auth="key")) == "")
 check("구독 Claude 엔 그대로 붙인다", "이번 주" in limitwatch.short(st, {"kind": None}, FEng("claude", "Claude", [])))
 
-print("\n모두 통과 %d" % ok_n)
+print("\n모두 통과 %d" % check.n)

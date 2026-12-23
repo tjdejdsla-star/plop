@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from store import Store
 
 with tempfile.TemporaryDirectory() as d:
-    s = Store(os.path.join(d, "hub.db"))
+    s = Store(os.path.join(d, "plop.db"))
     s.x("INSERT INTO done(job_id,title,cat,at) VALUES(1,'옛 일','작업실',1)")   # 이 고침 전에 끝난 일
     s.add_done("새 일", "작업실", job_id=2)
     by = {x["title"]: x for x in s.state()["done"]}

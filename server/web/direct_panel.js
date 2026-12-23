@@ -86,14 +86,14 @@ export function mount(host){
 <p class="s3d">Mac에서 필요한 항목만 허용하세요.</p>
 <p class="s3e" id="direct-plain" hidden>이름이 같으면 실행 경로를 확인하세요.</p>
 <div class="s3x">
-  <div class="s3r two"><div class="s3n"><b>파일 및 폴더</b><small>문서 · 다운로드 등 선택한 위치</small></div><button class="s3b" data-pane="files" aria-label="파일 및 폴더 설정 열기">설정 열기</button></div>
-  <div class="s3r two"><div class="s3n"><b>손쉬운 사용</b><small>앱 클릭과 키보드 입력</small></div><div class="s3v"><span class="s3q" id="direct-ax">확인 중</span><button class="s3b" data-pane="accessibility" aria-label="손쉬운 사용 권한 요청과 설정">설정 열기</button></div></div>
+  <div class="s3r two"><div class="s3n"><b>파일 및 폴더</b><small id="direct-folders">데스크탑 · 문서 · 다운로드</small></div><div class="s3v"><span class="s3q" id="direct-files">확인 중</span><button class="s3b" data-pane="files" aria-label="파일 및 폴더 권한 요청과 설정">설정 열기</button></div></div>
+  <div class="s3r two"><div class="s3n"><b id="direct-control">손쉬운 사용</b><small>앱 클릭과 키보드 입력</small></div><div class="s3v"><span class="s3q" id="direct-ax">확인 중</span><button class="s3b" data-pane="accessibility" aria-label="손쉬운 사용 권한 요청과 설정">설정 열기</button></div></div>
   <div class="s3r two"><div class="s3n"><b>화면 기록</b><small>다른 창도 화면에 포함될 수 있습니다.</small></div><div class="s3v"><span class="s3q" id="direct-screen">확인 중</span><button class="s3b" data-pane="screen" aria-label="화면 기록 설정 열기">설정 열기</button></div></div>
   <div class="s3r two"><div class="s3n"><b>앱 자동화</b><small id="direct-auto">Finder · 메모 등 앱별 허용</small></div><button class="s3b" data-pane="automation" aria-label="자동화 설정 열기">설정 열기</button></div>
 </div>
 <section id="direct-guide" class="s3d" aria-live="polite" hidden>
   <b id="direct-which"></b>
-  <ol><li>시스템 설정 › 개인정보 보호 및 보안</li>
+  <ol><li>시스템 설정 › 개인정보 보호 및 보안<span id="direct-where"></span></li>
    <li><b class="direct-who"></b><span id="direct-guide-text"></span></li><li id="direct-next"></li></ol>
   <button type="button" class="s3b" id="direct-recheck">다시 확인</button>
   <button type="button" class="s3b q" id="direct-guide-close">닫기</button>
@@ -127,7 +127,7 @@ export function mount(host){
 <p class="s3e" id="direct-paused" hidden></p>
 <p class="s3e" role="status" id="direct-status" hidden></p>
 <div id="direct-setup" hidden>
-  <details id="direct-help" class="s3d"><summary>처음 연결할 때 필요한 파일</summary><ol><li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener noreferrer">Google Cloud</a>에서 플롭용 프로젝트를 선택하거나 만들어요.</li>
+  <details id="direct-help" class="s3d"><summary>처음 연결할 때 필요한 파일</summary><ol><li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener noreferrer">Google Cloud</a>에서 plop 용 프로젝트를 선택하거나 만들어요.</li>
 <li>사용할 <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener noreferrer">Gmail API</a> 또는 <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">Google Drive API</a>를 켜세요.</li>
 <li><a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener noreferrer">Google Auth Platform</a>에서 앱 이름과 사용자 범위를 설정하세요. 테스트 중인 외부 앱이라면 본인 계정을 테스트 사용자로 추가하세요.</li>
 <li><a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">클라이언트</a>에서 OAuth 클라이언트를 만들고 <b>데스크톱 앱</b>을 선택하세요. JSON을 내려받아 아래에서 선택하세요. 파일을 채팅에 올리지 마세요.</li></ol></details>
@@ -162,15 +162,17 @@ export function mount(host){
     el('register').disabled=busy||pending||!initialized||linked||registered||!el('desktop').files.length;
     el('forget').disabled=busy||pending||linked||!initialized;
   }
-  let selectedPane='',lastMac=null;
+  let selectedPane='',lastMac=null,fresh=false;   // fresh: a folder macOS has never asked about
   function guide(){
     const panel=el('guide');
     panel.hidden=!selectedPane;
     if(!selectedPane)return;
-    const name={files:'파일 및 폴더',accessibility:'손쉬운 사용',screen:'화면 기록',automation:'앱 자동화',disk:'전체 디스크 접근'}[selectedPane];
+    const name={files:'파일 및 폴더',accessibility:el('control').textContent,screen:'화면 기록',automation:'앱 자동화',disk:'전체 디스크 접근'}[selectedPane];
+    const plus=lastMac?.control?.quick===false&&{accessibility:'을 아래 +로 더하고, 다룰 앱을 고르세요.',disk:'을 아래 +로 더하세요.'}[selectedPane];   // macOS 27.3: nothing is listed by itself, and no link leads into these two lists
     el('which').textContent=name+' 안내';
-    el('guide-text').textContent=selectedPane==='files'?' 아래에서 폴더를 켜세요. 목록에 없으면 해당 폴더를 먼저 여세요.':selectedPane==='automation'?' 아래에서 앱을 선택하세요. 처음 조작할 때 승인을 요청합니다.':selectedPane==='disk'?'을 켜세요. 목록에 없으면 Finder에서 아이콘을 끌어 넣으세요.':'을 켜세요. 목록에 없으면 Mac의 plop 설정 › Mac › 접근 권한 안내에서 아이콘을 끌어 넣으세요.';
-    el('next').textContent=selectedPane==='files'?'대화에서 폴더를 다시 검색하세요.':lastMac?.[selectedPane]===true?'접근 허용됨':'‘다시 확인’을 누르세요. 재시작이 필요하면 먼저 저장하세요.';
+    el('where').textContent=plus?' › '+name:'';
+    el('guide-text').textContent=plus||(selectedPane==='files'?' 아래에서 폴더를 켜세요.':selectedPane==='automation'?' 아래에서 앱을 선택하세요. 처음 조작할 때 승인을 요청합니다.':selectedPane==='disk'?'을 켜세요. 목록에 없으면 Finder에서 아이콘을 끌어 넣으세요.':'을 켜세요. 목록에 없으면 Mac의 plop 설정 › Mac › 접근 권한 안내에서 아이콘을 끌어 넣으세요.');
+    el('next').textContent=lastMac?.[selectedPane]===true?'접근 허용됨':'‘다시 확인’을 누르세요. 재시작이 필요하면 먼저 저장하세요.';
   }
   async function refresh(){
     if(disposed)return;
@@ -180,7 +182,12 @@ export function mount(host){
       const data=await api();
       if(seq!==requestId)return;
       const m=data.mac,g=data.google;
-      tag('ax',m.accessibility);tag('screen',m.screen);tag('disk',m.disk);
+      if(m.control){el('control').textContent=m.control.name;host.querySelector('[data-pane=accessibility]').setAttribute('aria-label',m.control.name+' 권한 요청과 설정');}
+      tag('files',m.files===null?false:m.files);tag('ax',m.accessibility);tag('screen',m.screen);tag('disk',m.disk);
+      const dirs=m.folders||[],shut=dirs.filter(x=>x.ok!==true);
+      fresh=dirs.some(x=>x.ok===null);
+      el('folders').textContent=shut.length&&shut.length<dirs.length?'아직: '+shut.map(x=>x.name).join(', '):'데스크탑 · 문서 · 다운로드';
+      host.querySelector('[data-pane=files]').textContent=fresh?'허용하기':'설정 열기';
       const auto=m.automation||[],need=auto.filter(x=>x.ok!==true);
       el('auto').textContent=!auto.length?'앱마다 한 번씩 허용해요.':!need.length?'모두 허용됨':'아직: '+need.map(x=>x.name+(x.ok===false?'(거절됨)':'')).join(', ');
       for(const n of host.querySelectorAll('.direct-who'))n.textContent=(m.who||{}).name||'plop 서버';
@@ -194,7 +201,7 @@ export function mount(host){
       el('note').hidden=accounts.length<2;
       el('status').textContent=g.message||'';el('status').hidden=!g.message;
       el('paused').hidden=!data.paused.length;
-      el('paused').textContent=data.paused.map(x=>x==='mail'?'Gmail':'Drive').join(', ')+' 연결을 플롭에서 일시정지했어요.';
+      el('paused').textContent=data.paused.map(x=>x==='mail'?'Gmail':'Drive').join(', ')+' 연결을 plop 에서 일시정지했어요.';
       say(m.error||g.error);
     }catch(e){say(e.message);}
     finally{controls();if(!disposed&&asking&&seq===requestId)poll=setTimeout(refresh,2200);}
@@ -212,7 +219,7 @@ export function mount(host){
     if(busy)return;
     if(action==='forget'&&!confirm('이 Mac에서 데스크톱 앱 등록을 지울까요? Google Cloud에 만든 클라이언트는 유지돼요.'))return;
     const who=accounts.find(a=>a.uid===uid);
-    if(action==='disconnect'&&!confirm((who?who.email+' ':'')+'연결을 이 Mac에서 지우고 Google에서 플롭 권한을 해제할까요?'))return;
+    if(action==='disconnect'&&!confirm((who?who.email+' ':'')+'연결을 이 Mac에서 지우고 Google에서 plop 권한을 해제할까요?'))return;
     let label;
     if(action==='rename'){label=prompt('이 계정의 별칭 (20자까지, 비우면 주소로 보여요)',who?.label||'');if(label===null)return;}
     busy=true;controls();say('');++requestId;clearTimeout(poll);
@@ -238,9 +245,10 @@ export function mount(host){
     controls();
   };
   for(const b of host.querySelectorAll('[data-pane]'))b.onclick=()=>{
-    selectedPane=b.dataset.pane;guide();
-    el('guide').scrollIntoView({block:'nearest'});
-    act('settings',selectedPane);
+    const pane=b.dataset.pane;
+    selectedPane=pane==='files'&&fresh?'':pane;guide();   // The first time, macOS itself asks. There is nothing to look for in System Settings.
+    if(selectedPane)el('guide').scrollIntoView({block:'nearest'});
+    act('settings',pane);
   };
   el('recheck').onclick=refresh;
   el('guide-close').onclick=()=>{selectedPane='';guide()};

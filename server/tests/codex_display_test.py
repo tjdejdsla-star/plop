@@ -20,7 +20,7 @@ from engines.base import Req
 
 
 def check(root):
-    st = store.Store(str(root / "hub.db"))
+    st = store.Store(str(root / "plop.db"))
     dispatch.ensure(st)
     flow.ensure(st)
     assert cx.session_model("empty") is None and not (root / "state_5.sqlite").exists()
@@ -117,5 +117,5 @@ def check(root):
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, CODEX_SQLITE_HOME=tmp, HUB_DATA=tmp):
+    with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, CODEX_SQLITE_HOME=tmp, PLOP_DATA=tmp):
         check(Path(tmp))

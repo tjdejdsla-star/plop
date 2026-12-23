@@ -15,6 +15,7 @@ plan/talk 역할에서는 읽기 말고는 모두 거절한다.
 알림 session/update 의 sessionUpdate: agent_message_chunk, agent_thought_chunk, tool_call, tool_call_update, usage_update ...
 """
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
 import json, os, re, shutil, signal, subprocess, threading, time
 
@@ -69,27 +70,23 @@ def _out_text(v):
 class AcpRun(Run):
     def __init__(self, engine, req, cmd, env=None):
         self.engine, self.req, self.cmd, self.env = engine, req, cmd, env
-        try:   # vault-1210 키 보관소: 빌려줄 키가 있으면 그 일 전용 가짜 표(PLOP_VAULT_URL·PLOP_VAULT_TICKET)
+        with oops.quiet():   # vault-1210 키 보관소: 빌려줄 키가 있으면 그 일 전용 가짜 표(PLOP_VAULT_URL·PLOP_VAULT_TICKET)
             import keylend
             extra = keylend.env_for(req)
             if extra:
                 self.env = dict(self.env if self.env is not None else os.environ, **extra)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
-        try:   # proj2-1211(219) 그 일 프로젝트의 환경 값(비밀 아닌 것)
+        with oops.quiet():   # proj2-1211(219) 그 일 프로젝트의 환경 값(비밀 아닌 것)
             import projhome
             extra = projhome.env_for(req)
             if extra:
                 self.env = dict(self.env if self.env is not None else os.environ, **extra)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         self.p = None
         self.killed = False
         self.sid = None
         self._wlock = threading.Lock()
         self._next = 0
         self._nos = []          # 거절한 까닭들 (에이전트가 그 뒤로 말을 하면 비운다)
-        self.box = Toolbox(req.cwd or os.getcwd(), "full" if req.tools == "full" else "read", req.hub_url, req.job_id)
+        self.box = Toolbox(req.cwd or os.getcwd(), "full" if req.tools == "full" else "read", req.plop_url, req.job_id)
 
     # ---- 보내기
     def _send(self, obj):
@@ -98,11 +95,9 @@ class AcpRun(Run):
             return
         data = (json.dumps(obj, ensure_ascii=False) + "\n").encode("utf-8")
         with self._wlock:
-            try:
+            with suppress(OSError, ValueError):
                 p.stdin.write(data)
                 p.stdin.flush()
-            except (OSError, ValueError):
-                pass
 
     def _call(self, method, params):
         self._next += 1
@@ -118,15 +113,11 @@ class AcpRun(Run):
             try:
                 os.killpg(os.getpgid(p.pid), signal.SIGTERM)
             except Exception:
-                try:
+                with oops.quiet():
                     p.terminate()
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
         elif p:   # 1.16.5 본체는 끝났는데 딸린 프로그램이 통로를 쥐고 있을 수 있다: 무리째 끈다
-            try:
+            with oops.quiet():
                 os.killpg(p.pid, signal.SIGTERM)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
 
     # ---- 허락
     def _decide(self, tc):
@@ -219,7 +210,7 @@ class AcpRun(Run):
         asked = 0               # 거절당한 뒤 말없이 끝나서 이어 하라고 한 횟수
         can_load = False
         wait_id = self._call("initialize", {"protocolVersion": 1, "clientCapabilities": {"fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False},
-                                            "clientInfo": {"name": "hub", "version": "1"}})
+                                            "clientInfo": {"name": "plop", "version": "1"}})
 
         def flush():
             if cur:
@@ -342,22 +333,16 @@ class AcpRun(Run):
 
         watch["eof"] = True
         killer.cancel()
-        try:
+        with oops.quiet():
             p.stdin.close()
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         if p.poll() is None:
             try:
                 p.wait(timeout=3)
             except Exception:
-                try:
+                with oops.quiet():
                     os.killpg(os.getpgid(p.pid), signal.SIGTERM)
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
-                try:
+                with oops.quiet():
                     p.wait(timeout=5)
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
         time.sleep(0.05)
         stderr = " | ".join(err_tail[-5:])[:600]
         if res is None:  # 답을 받기 전에 프로그램이 끝남

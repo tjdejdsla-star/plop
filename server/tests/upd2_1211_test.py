@@ -3,31 +3,22 @@
 """upd2-1211(790): 새 판 확인 끄기·저절로 밤에 올리기·미리 보기 판·며칠 뒤에. 바깥에 안 나감(가짜 fetch·가짜 apply).
 python3 tests/upd2_1211_test.py"""
 import json, os, sys, tempfile, time
+from _tools import check
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="upd2-1211-"))
 D = T + "/data"
 os.makedirs(D)
-os.environ.update(HUB_DATA=D, HUB_CONFIG=D + "/config.json", HUB_UPDATE_LOOP="0", HUB_UPDATE_NET="0")
+os.environ.update(PLOP_DATA=D, PLOP_CONFIG=D + "/config.json", PLOP_UPDATE_LOOP="0", PLOP_UPDATE_NET="0")
 json.dump({"ram_gate": False}, open(D + "/config.json", "w"))
 import config  # noqa: E402
 config.reload()
 import store, selfupdate as su  # noqa: E402
-st = store.Store(D + "/hub.db")
+st = store.Store(D + "/plop.db")
 su._S["store"] = st
 su.release = lambda: {"repo": "o/plop", "version": "1.17.0", "team": "ABCDE12345"}
 su.current = lambda: "1.17.0"
@@ -87,6 +78,14 @@ check("새벽·일 없음·2일 지남이면 올림", su.auto_tick(st, now=NOW, 
 n = calls.count("apply")
 check("한 판에 한 번만 해 봄", su.auto_tick(st, now=NOW + 3600, apply_fn=lambda s: calls.append("apply")) is None and calls.count("apply") == n)
 check("해 본 뒤엔 계획 줄 없음", "auto" not in su.status(st))
+st.set("selfupdate:auto_tried", None)
+su.current = lambda: "1.18.0"   # 사람이 눌러 올린 뒤
+os.makedirs(D + "/updates", exist_ok=True)
+open(D + "/updates/app-1.17.0.tgz", "w").close()
+su.undo(st, popen=lambda *a, **k: None)
+su.current = lambda: "1.17.0"   # 되돌린 뒤
+check("되돌린 판은 밤에 저절로 다시 올리지 않음", su.auto_tick(st, now=NOW, apply_fn=lambda s: calls.append("apply")) is None and "auto" not in su.status(st))
+check("되돌렸어도 눌러서는 올릴 수 있음", su.status(st)["can"])
 
 print("4. 미리 보기를 깐 사람 (firstuse-1222)")
 check("판 차례: 미리 보기 9 < 10 < 정식", su._v("1.17.0-preview.9") < su._v("v1.17.0-preview.10") < su._v("1.17.0") < su._v("1.17.1-preview.1"))
@@ -108,4 +107,4 @@ check("정식 판이 나오면 정식 판으로", su.check(st, force=True, fetch
 su.current = lambda: "1.17.0"
 check("정식 판에게 앞선 미리 보기를 권하지 않음", not su.status(st)["can"])
 
-print("\n통과 %d개" % ok_n)
+print("\n통과 %d개" % check.n)

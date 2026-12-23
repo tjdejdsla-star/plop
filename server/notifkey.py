@@ -21,8 +21,11 @@
 설정 notify.fold: false 면 state.msgs 를 묶지 않는다(되돌리기용).
 """
 from __future__ import annotations
+import oops
+from contextlib import suppress
 import json, os, re, threading, time
 from datetime import datetime
+import config
 
 NEWS_VIEWS = ("alerts", "group", "brief", "off")
 REPEAT_SEC = 600            # 같은 열쇠의 푸시는 10분에 한 번
@@ -57,12 +60,9 @@ def key(thread=None, src="", text="", at=None):
 
 
 # ------------------------------------------------------------ 설정
+@oops.give(dict)
 def _notify_conf():
-    try:
-        import config
-        return config.get().get("notify") or {}
-    except Exception:
-        return {}
+    return config.get().get("notify") or {}
 
 
 def news_view(conf=None):
@@ -86,10 +86,8 @@ def ring_rules(conf=None):
     out = []
     for r in v if isinstance(v, list) else []:
         if isinstance(r, dict) and isinstance(r.get("re"), str):
-            try:
+            with suppress(re.error):
                 out.append((str(r.get("agent") or ""), re.compile(r["re"])))
-            except re.error:
-                pass
     return out
 
 
@@ -119,8 +117,8 @@ def asking(tool):
 
 
 def wait_text(text):
-    """'Claude Code 가 답을 기다려요 · hub: Claude needs your permission to use Bash'
-    → 'Claude Code 가 답을 기다려요 · hub' + 밑줄 '명령을 실행해도 되는지 묻고 있어요'. 모르는 영어는 '답을 기다리고 있어요' + 원문."""
+    """'Claude Code 가 답을 기다려요 · plop: Claude needs your permission to use Bash'
+    → 'Claude Code 가 답을 기다려요 · plop' + 밑줄 '명령을 실행해도 되는지 묻고 있어요'. 모르는 영어는 '답을 기다리고 있어요' + 원문."""
     m = _WAIT.match(str(text or ""))
     if not m:
         return text
@@ -163,6 +161,8 @@ def msg_place(m, view=None):
 
 def msg_key(m):
     """열쇠(원칙) — 보낸 곳 + 제목 꼴 + 날짜. 소식 칸 묶음은 group_key."""
+    if m.get("day") and not m.get("ts"):   # 날짜가 이미 적혀 있으면 시각으로 되돌렸다가 다시 날짜로 바꾸지 않는다
+        return "s:%s|%s|%s" % (m.get("agent") or "-", shape(m.get("text")), m["day"])
     return key(src=m.get("agent"), text=m.get("text"), at=_ts(m))
 
 
@@ -216,12 +216,20 @@ def fold(msgs, view=None, keep=60, on=True):
     return rows[-keep:] if keep else rows
 
 
+def folded(store, scan=400):
+    """최근 scan 개를 묶은 줄 모두. 화면 상태(state.msgs)와 대화의 소식 줄(flow.talk_alerts)이 같은 것을 나눠 쓴다. 고치지 말 것."""
+    make = lambda: fold(store.msg_list(n=scan), keep=0)
+    kept = getattr(store, "kept", None)
+    return kept("msgs.fold.%d" % scan, make, ttl=15) if kept else make()   # 15초: 끝 시각이 지난 기다림이 낡아 보이지 않게
+
+
 def fold_store(store, keep=60, scan=400):
     """state.msgs: 최근 scan 개를 읽어 묶고 keep 줄을 돌려준다. notify.fold=false 면 예전처럼 최신 keep 개."""
     conf = _notify_conf()
     if not fold_on(conf):
         return [dict(m, place=msg_place(m, news_view(conf)), key=msg_key(m), n=1) for m in store.msg_list(n=keep)]
-    return fold(store.msg_list(n=scan), news_view(conf), keep)
+    rows = folded(store, scan)
+    return [dict(m) for m in (rows[-keep:] if keep else rows)]
 
 
 def is_aftercare(store, jid):

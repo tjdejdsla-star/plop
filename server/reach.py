@@ -18,20 +18,16 @@ API
   GET  /logins                            → {items: [{id, name, state: ready|login|install|none|paused|unknown, say, user?, via?}], at}
 끄기: config "reach": {"off": true}.
 """
+import oops
+from contextlib import suppress
 import os
 import re
 import shlex
 import subprocess
 import threading
 import time
-
-try:
-    import oops
-except Exception:
-    class oops:   # noqa: N801
-        @staticmethod
-        def note(e):
-            pass
+import atexit, socket
+import config, connectors, hooks
 
 SRV = None
 HOST_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._@:-]{0,120}$")
@@ -41,14 +37,14 @@ _logins = {"at": 0, "v": None}
 
 
 def ssh_bin():
-    return os.environ.get("HUB_SSH") or "ssh"
+    return os.environ.get("PLOP_SSH") or "ssh"
 
 
 def ssh_hosts(path=None):
     """~/.ssh/config 의 Host 별칭들(* ? ! 가 든 것은 뺌). Host 줄만 읽는다."""
     p = path or os.path.join(os.path.expanduser("~"), ".ssh", "config")
     out = []
-    try:
+    with suppress(OSError):
         with open(p, encoding="utf-8", errors="replace") as f:
             for line in f:
                 m = re.match(r"^\s*Host\s+(.+)$", line, re.I)
@@ -57,8 +53,6 @@ def ssh_hosts(path=None):
                 for h in m.group(1).split():
                     if not re.search(r"[*?!]", h) and HOST_RE.match(h) and h not in out:
                         out.append(h)
-    except OSError:
-        pass
     return out
 
 
@@ -156,13 +150,11 @@ def remote_for_job(jid):
 
 def _cli_init(nxt, self, engine, req, cmd, *a, **k):
     out = nxt(self, engine, req, cmd, *a, **k)   # 다른 감싸기(aiops 인자 덧붙이기 등)가 다 끝난 명령을 감싼다
-    try:
+    with oops.quiet():
         jid = getattr(req, "job_id", None)
         t = remote_for_job(jid) if jid else None
         if t and self.cmd:
             self.cmd = wrap_cmd(list(self.cmd), t["host"], t["dir"])
-    except Exception as e:
-        oops.note(e)
     return out
 
 
@@ -198,7 +190,7 @@ def forward(name, d):
     p = subprocess.Popen([ssh_bin(), "-N", "-o", "BatchMode=yes", "-o", "ExitOnForwardFailure=yes", "-o", "ConnectTimeout=15",
                           "-L", "%d:localhost:%d" % (port, rport), r["ssh"]],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
-    time.sleep(float(os.environ.get("HUB_SSH_SETTLE") or 1.0))
+    time.sleep(float(os.environ.get("PLOP_SSH_SETTLE") or 1.0))
     if p.poll() is not None:
         err = (p.stderr.read() or b"").decode("utf-8", "replace").strip().splitlines()
         raise RuntimeError("ssh 가 바로 끝났어요: %s" % ((err or ["?"])[-1][:160]))
@@ -234,7 +226,6 @@ def macs():
         pick = peers.pick("auto", SRV.WORKER)
     except Exception as e:
         oops.note(e)
-        import socket
         name = socket.gethostname().split(".")[0]
     me = {"id": name, "name": name, "me": True, "online": True, "running": run, "queued": que, "idle": run == 0}
     out = {"macs": [me] + others, "pick": pick or name, "how": "POST /capture {\"mac\": 이름|\"auto\"|\"here\"}"}
@@ -249,29 +240,22 @@ def logins(fresh=False):
         if not fresh and _logins["v"] and time.time() - _logins["at"] < 300:
             return _logins["v"]
     items = []
-    try:
+    with oops.quiet():
         import gitpr
         g = gitpr.gh_state(fresh=True)
         items.append({"id": "gh", "name": "GitHub(gh)", "state": g.get("state") or "unknown", "user": g.get("user") or "",
                       "say": {"ready": "로그인돼 있어요.", "login": "gh auth login 이 필요해요.", "install": "gh 가 없어요."}.get(g.get("state"), "")})
-    except Exception as e:
-        oops.note(e)
     import detect
     for id_ in [k for k in detect.NAMES if k != "local"]:
-        try:
+        with oops.quiet():
             d = detect.check(id_)
             items.append({"id": id_, "name": d.get("name") or id_, "state": d.get("state") or "unknown", "say": d.get("say") or "",
                           "via": d.get("via") or ""})
-        except Exception as e:
-            oops.note(e)
-    try:
-        import connectors
+    with oops.quiet():
         for x in connectors.status().get("items") or []:
             st = {"on": "ready", "off": "login"}.get(x.get("state"), x.get("state") or "unknown")
             items.append({"id": "google_" + x["kind"], "name": x.get("label") or x["kind"], "state": st,
                           "say": "" if st == "ready" else (x.get("how") or ""), "via": ", ".join(x.get("via") or [])})
-    except Exception as e:
-        oops.note(e)
     v = {"items": items, "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
     with _lock:
         _logins.update(at=time.time(), v=v)
@@ -282,19 +266,14 @@ def logins(fresh=False):
 def install(srv):
     global SRV
     SRV = srv
-    try:
-        import config
+    with suppress(Exception):
         if (config.section("reach") or {}).get("off"):
             return
-    except Exception:
-        pass
     Bad = srv.Bad
-    import hooks
     import siteopts
     from engines import cli as ecli
     siteopts._clean = _clean(siteopts._clean)
     hooks.around(ecli.CliRun, "__init__", _cli_init, by="reach")
-    import atexit
     atexit.register(stop_all)
     from urllib.parse import unquote
 

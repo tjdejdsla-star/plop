@@ -5,7 +5,7 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, os.environ.get("BENCH_HUB") or str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, os.environ.get("BENCH_PLOP") or str(Path(__file__).resolve().parents[1]))
 import config, engines, route, worker
 
 

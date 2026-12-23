@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """플롭-451: POST /usage/refresh 쿨다운 해제 + aiusage.refresh() 강제 실행 시험.
-임시 폴더와 가짜 CLI 만 쓴다:  HUB_RAM_GATE=0 python3 tests/usage_refresh_test.py"""
+임시 폴더와 가짜 CLI 만 쓴다:  PLOP_RAM_GATE=0 python3 tests/usage_refresh_test.py"""
 import json, os, sqlite3, subprocess, sys, tempfile, time, urllib.error, urllib.request
+from _tools import check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub451-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop451-"))
 DATA = os.path.join(tmp, "data")
 os.makedirs(DATA)
 import _kit  # a2-1210: 빈 포트
@@ -55,10 +56,10 @@ fake_claude = prog("claude", (
 ) % (CLAUDE_LOG, CLAUDE_USAGE))
 
 # 서버 켜기 전에 쿨다운(engine_cool, model_cool, limit_wait)을 DB 에 넣어 두어 _restore_cool 이 메모리에 올리게 한다
-sys.path.insert(0, HUB)
+sys.path.insert(0, PLOP)
 import store as S  # noqa: E402
 
-st_init = S.Store(os.path.join(DATA, "hub.db"), owner=True)
+st_init = S.Store(os.path.join(DATA, "plop.db"), owner=True)
 st_init.set("engine_cool", {"claude": now + 3600, "gemini": now + 1800})
 st_init.set("model_cool", {"until": {"claude:opus": now + 3600}, "default": {"claude": "opus"}})
 st_init.set("limit_wait", {"until": now + 1800})
@@ -66,27 +67,17 @@ st_init.db.close()
 
 env = dict(
     os.environ,
-    HUB_DATA=DATA,
-    HUB_WORK_DIR=tmp,
-    HUB_PORT=str(PORT),
-    HUB_CLAUDE=fake_claude,
-    HUB_AGY=fake_agy,
-    HUB_CODEX=os.path.join(tmp, "none"),
-    HUB_RAM_GATE="0",
-    HUB_PROBE="0",
-    HUB_SELF_RESTART="0",
+    PLOP_DATA=DATA,
+    PLOP_WORK_DIR=tmp,
+    PLOP_SERVER_PORT=str(PORT),
+    PLOP_CLAUDE=fake_claude,
+    PLOP_AGY=fake_agy,
+    PLOP_CODEX=os.path.join(tmp, "none"),
+    PLOP_RAM_GATE="0",
+    PLOP_PROBE="0",
+    PLOP_SELF_RESTART="0",
     PYTHONDONTWRITEBYTECODE="1",
 )
-
-ok_n = 0
-
-
-def check(name, cond, extra=""):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name + ((" :: " + str(extra)) if extra and not cond else ""), flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
 
 
 def call(path, body=None):
@@ -103,7 +94,7 @@ def call(path, body=None):
         return e.code, json.loads((e.read() or b"{}").decode("utf-8"))
 
 
-srv = subprocess.Popen([sys.executable, os.path.join(HUB, "server.py")], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, os.path.join(PLOP, "server.py")], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 line = srv.stdout.readline()
 try:
     check("서버 기동", bool(line) and call("/health")[0] == 200)
@@ -144,7 +135,7 @@ try:
     check("limit 주의 사라짐", not state2.get("limit"), state2.get("limit"))
 
     # DB kv 상태 확인
-    conn = sqlite3.connect(os.path.join(DATA, "hub.db"))
+    conn = sqlite3.connect(os.path.join(DATA, "plop.db"))
     kv = dict(conn.execute("SELECT k, v FROM kv WHERE k IN ('engine_cool','model_cool','limit_wait')").fetchall())
     conn.close()
     check("DB engine_cool 비워짐", json.loads(kv.get("engine_cool") or "{}") == {}, kv)
@@ -155,7 +146,7 @@ try:
     code, r_bad = call("/usage/refresh", {"engine": "no_such_engine"})
     check("모르는 엔진 요청은 400", code == 400, (code, r_bad))
 
-    print("ok %d" % ok_n)
+    print("ok %d" % check.n)
 finally:
     srv.terminate()
     try:

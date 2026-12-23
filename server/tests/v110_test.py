@@ -2,18 +2,19 @@
 # -*- coding: utf-8 -*-
 """v1.10 시험: AI 이름으로 정해 둔 표가 아니라 능력 카드와 부탁에 필요한 것을 맞춰 고르고, 결과로 배운다.  python3 tests/v110_test.py"""
 import json, os, subprocess, sys, tempfile, threading, time, urllib.request, urllib.error
+import _tools
+from _tools import check, wait_for
 import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
-os.environ.setdefault("HUB_RAM_GATE", "0")   # 시험은 이 컴퓨터의 램 사정과 상관없이 돈다 (램 문지기 시험은 ram_test.py)
+os.environ.setdefault("PLOP_RAM_GATE", "0")   # 시험은 이 컴퓨터의 램 사정과 상관없이 돈다 (램 문지기 시험은 ram_test.py)
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub110-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop110-"))
 PORT, LLM_PORT = 8971, 8972
 BASE = "http://127.0.0.1:%d" % PORT
 os.makedirs(tmp + "/Work/_AI작업실")
 os.makedirs(tmp + "/data")
-ok_n = 0
 
 
 def shim(name, script):
@@ -21,14 +22,6 @@ def shim(name, script):
         f.write('#!/bin/sh\nexec "%s" "%s/%s" "$@"\n' % (sys.executable, HERE, script))
     os.chmod("%s/%s" % (tmp, name), 0o755)
     return "%s/%s" % (tmp, name)
-
-
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
 
 
 # ---------------------------------------------------------------- 가짜 로컬 모델 서버 (LM Studio 흉내: /api/v0/models 로 모델의 사실을 알려 준다)
@@ -70,14 +63,14 @@ CFG = {
     "permissions": {"write_shop": "allow", "write_work": "allow"},
 }
 json.dump(CFG, open(tmp + "/data/config.json", "w"), ensure_ascii=False)
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), PYTHONDONTWRITEBYTECODE="1", FAKE_PLAN_DELAY="0.2")
-env.pop("HUB_PARALLEL", None)
-env["HUB_CARDS"] = HERE + "/cards-test.json"   # 못박아 둔 시험용 능력 카드 (진짜 값이 바뀌어도 시험은 그대로)
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_SERVER_PORT=str(PORT), PYTHONDONTWRITEBYTECODE="1", FAKE_PLAN_DELAY="0.2")
+env.pop("PLOP_PARALLEL", None)
+env["PLOP_CARDS"] = HERE + "/cards-test.json"   # 못박아 둔 시험용 능력 카드 (진짜 값이 바뀌어도 시험은 그대로)
 
 # ---------------------------------------------------------------- 1. 고르는 방식만 따로 (서버 없이)
-os.environ["HUB_DATA"] = tmp + "/data"
-os.environ["HUB_CARDS"] = HERE + "/cards-test.json"
-sys.path.insert(0, HUB)
+os.environ["PLOP_DATA"] = tmp + "/data"
+os.environ["PLOP_CARDS"] = HERE + "/cards-test.json"
+sys.path.insert(0, PLOP)
 import route  # noqa: E402
 
 
@@ -166,7 +159,7 @@ check("모델마다 따로 적을 수 있다", route.card(C, "opus")["level"] ==
 route.CARDS = tmp + "/none.json"
 route._data_cache["v"] = None
 check("파일이 없어도 돈다", pick([(C, ""), (G, "")], "요즘 동향 조사해줘")["engine"] == "gemini" and route.card(M)["level"] == 2)
-route.CARDS = os.path.join(HUB, "cards.json")
+route.CARDS = os.path.join(PLOP, "cards.json")
 route._data_cache["v"] = None
 d = route.data()
 check("진짜 자료 파일이 바르게 읽히고 근거가 달려 있다", all(k in d["engines"] for k in ("claude_code", "agy", "codex", "acp", "openai:local", "openai:key"))
@@ -216,24 +209,7 @@ check("꼭 필요한 것을 못 하는 AI 는 기록이 좋아도 맡지 않는�
 
 
 # ---------------------------------------------------------------- 서버에서
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
-
-
-def wait_for(fn, sec=25):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.2)
-    return None
+call = _tools.caller(BASE)
 
 
 def job(jid):
@@ -254,7 +230,7 @@ def eng(name):
     return next(x for x in call("/engines")[1]["engines"] if x["name"] == name)
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
 try:
     print("6. 서버: 카드 보기와 고치기")
@@ -356,6 +332,6 @@ try:
     check("끝나지 않은 일에는 남길 수 없다", call("/jobs/%d/rate" % j["id"], {"rate": 1})[0] == 409)
     check("틀린 값은 거절", call("/jobs/%d/rate" % ids[0], {"rate": 5})[0] == 400 and call("/jobs/%d/rate" % ids[0], {"rate": True})[0] == 400
           and call("/engines", {"route": {"learn": "yes"}})[0] == 400)
-    print("\n모두 통과 (%d개)" % ok_n)
+    print("\n모두 통과 (%d개)" % check.n)
 finally:
     srv.terminate()

@@ -5,19 +5,14 @@
 2) route·askmany: 빈칸 없는 긴 덩어리에서 정규식이 1초 안에 끝난다(옛 식은 250자에 2분 넘게 안 끝남).
 python3 tests/lock_regex_1217_test.py"""
 import ast, os, re, sys, time
+import _tools
+check = _tools.Check(stop=False)
 
-HUB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-bad = []
-
-
-def check(name, ok):
-    print(("ok  " if ok else "FAIL") + " " + name)
-    if not ok:
-        bad.append(name)
+PLOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 # 1) talkroute.install 안 `with lock:` 몸통에 store.* 부름이 없어야 한다
-tree = ast.parse(open(os.path.join(HUB, "talkroute.py"), encoding="utf-8").read())
+tree = ast.parse(open(os.path.join(PLOP, "talkroute.py"), encoding="utf-8").read())
 inst = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "install")
 hits = []
 for w in ast.walk(inst):
@@ -37,8 +32,8 @@ def consts(path, names):
     return ns
 
 
-r = consts(os.path.join(HUB, "route.py"), ["_P", "_TO"])
-a = consts(os.path.join(HUB, "askmany.py"), ["_R", "_ASK", "_ANS", "_V", "_GAP", "_AI", "_BOTH_H", "_ALL_H", "_ALL_H2", "_BOTH", "_ALL"])
+r = consts(os.path.join(PLOP, "route.py"), ["_P", "_TO"])
+a = consts(os.path.join(PLOP, "askmany.py"), ["_R", "_ASK", "_ANS", "_V", "_GAP", "_AI", "_BOTH_H", "_ALL_H", "_ALL_H2", "_BOTH", "_ALL"])
 pats = [re.compile(v, re.I) for v in r["_P"].values()] + [re.compile("클로드" + r["_TO"], re.I), a["_BOTH"], a["_ALL"]]
 for text in ["논문" + "가" * 3000, "그림" + "a" * 3000, "클로드로" + "x" * 3000, "둘 다한테" + "가" * 3000,
              "모든 AI 모두에게" + "나" * 3000, "https://" + "ab" * 2000, " " * 3000 + "논문" + " " * 3000]:
@@ -56,5 +51,5 @@ check("폴더 정리 → files", "files" in kinds("다운로드 폴더 싹 정�
 check("클로드로 해 줘", bool(re.search("클로드" + r["_TO"], "클로드로 이거 좀 해 줘")))
 check("둘 다한테 물어봐", bool(a["_BOTH"].search("둘 다한테 이거 물어봐")))
 
-print("모두 통과" if not bad else "실패 %d" % len(bad))
-sys.exit(1 if bad else 0)
+print("모두 통과" if not check.bad else "실패 %d" % len(check.bad))
+sys.exit(1 if check.bad else 0)

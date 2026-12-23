@@ -3,26 +3,16 @@
 """plopfix-330 시험: 뒤에 들어온 부탁도 급한 정도·앞뒤 관계에 따라 줄 순서를 알아서 바꾸고(나누는 AI 의 order), 바꾼 까닭을 일 기록에 남긴다.
 그리고 나누는 사이에 앞 일 조각에 합쳐진 뒤 요청이 그 조각과 함께 사라지지 않는다.  python3 tests/order_test.py"""
 import json, os, sqlite3, subprocess, sys, tempfile, time, urllib.request, urllib.error
-os.environ.setdefault("HUB_RAM_GATE", "0")
+from _tools import check, wait_for
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = tempfile.mkdtemp(prefix="huborder-")
+PLOP = os.path.dirname(HERE)
+tmp = tempfile.mkdtemp(prefix="ploporder-")
 os.makedirs(tmp + "/unit")
-os.environ.update(HUB_DATA=tmp + "/unit", HUB_WORK_DIR=tmp, HUB_SELF_RESTART="0")
-sys.path.insert(0, HUB)
+os.environ.update(PLOP_DATA=tmp + "/unit", PLOP_WORK_DIR=tmp, PLOP_SELF_RESTART="0")
+sys.path.insert(0, PLOP)
 import store, worker, dispatch as D  # noqa: E402
-ok_n = 0
-
-
-def check(name, cond, show=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        if show is not None:
-            print(json.dumps(show, ensure_ascii=False, default=str)[:1500])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 # ---------------------------------------------------------------- 1) 줄 옮기기만 따로 (서버 없이)
@@ -80,9 +70,9 @@ check("미션으로 나뉜 일 앞에 세우면 그 첫 미션 앞", w._reorder(
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=tmp + "/claude",
            FAKE_SLOW="1", PYTHONDONTWRITEBYTECODE="1")
-env.pop("HUB_PARALLEL", None)
+env.pop("PLOP_PARALLEL", None)
 env.pop("PLOP_INSIDE", None)
 os.makedirs(tmp + "/Work")
 with open(tmp + "/claude", "w") as fh:
@@ -104,16 +94,6 @@ def job(jid):
     return call("/jobs/%d" % jid)[1]["job"]
 
 
-def wait_for(fn, sec=30):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.2)
-    return None
-
-
 def tasks(text):
     code, got = call("/capture", {"text": text, "mode": "task"})
     assert code == 200 and got["parts"], got
@@ -127,7 +107,7 @@ def queued(text):
 
 
 def waiting():   # 서버가 쓰는 기록에서 기다리는 줄을 앞에서부터 읽는다 (읽기만)
-    db = sqlite3.connect("file:%s/data/hub.db?mode=ro" % tmp, uri=True)
+    db = sqlite3.connect("file:%s/data/plop.db?mode=ro" % tmp, uri=True)
     try:
         return [r[0] for r in db.execute("SELECT id FROM jobs WHERE status='queued' AND parent IS NULL ORDER BY pos")]
     finally:
@@ -138,7 +118,7 @@ def jnotes(jid):
     return " / ".join(str(n.get("t")) for n in (job(jid).get("notes") or []))
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
 try:
     call("/worker", {"action": "pause"})
@@ -166,7 +146,7 @@ try:
     check("나누는 중인 앞 일 조각에 뒤 요청이 합쳐진다", jk and "#%d" % p2 in (jk["error"] or ""), job(k))
     check("그 조각은 AI 가 하나로 합치며 치운다", wait_for(lambda: job(p2)["status"] == "canceled" and job(p1)["status"] == "queued", 20), [job(p1), job(p2)])
     check("치워진 조각에 붙었던 뒤 요청이 남는 일로 옮겨진다", "제안 기능도 넣어줘" in job(p1)["body"] and "[뒤에 들어온 요청으로 바뀐 점" in job(p1)["body"], job(p1))
-    print("모두 통과 (%d)" % ok_n)
+    print("모두 통과 (%d)" % check.n)
 finally:
     srv.terminate()
     srv.wait(timeout=10)

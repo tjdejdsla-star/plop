@@ -30,11 +30,14 @@ API  GET /memos · POST /memos {text, files?} · GET /memos/<n> · POST /memos/<
      "live_days": 14, "move_hours": 48, "rest_hours": 3, "offer": false}   rest_hours: 담은 뒤 이만큼은 꺼내 묻지 않는다(보내자마자 되묻지 않게).   offer 를 true 로 하면 '찾아 둔 것'이 예전처럼 스스로 적용 카드를 낸다(기본은 안 냄)
 """
 from __future__ import annotations
+from contextlib import suppress
 
 import oops  # c1-1210
 import json, os, re, sys, threading, time
 
 import linkmemo
+import plain
+import aboutme, config, dropin, keep, notice, route, rules, schedule, usage
 
 COLS = [("state", "TEXT"), ("origin", "TEXT"), ("body", "TEXT DEFAULT ''"), ("think", "TEXT"), ("log", "TEXT"), ("fresh", "INTEGER DEFAULT 0"),
         ("grp", "TEXT"), ("out_at", "REAL"), ("out_thread", "INTEGER"), ("later_at", "REAL"), ("later_n", "INTEGER DEFAULT 0"),
@@ -72,7 +75,6 @@ def _one(s, n=None):
 
 def conf():
     try:
-        import config
         over = config.get().get("memo") or {}
     except Exception:
         over = {}
@@ -485,12 +487,10 @@ def take_shared(store, text, memo_d, files=None):
     why = _one(str((memo_d or {}).get("why") or ""), 300).strip()
     body = str(text or "").strip()
     me = store.add_talk("me", body + (("\n" + why) if why else ""))
-    try:      # take() 와 같게: 담기만 한 말은 줄로 나누지 않는다
+    with oops.quiet():   # take() 와 같게: 담기만 한 말은 줄로 나누지 않는다
         seen_ids = list(store.get("dispatch_talk_seen") or [])
         seen_ids.append(me)
         store.set("dispatch_talk_seen", seen_ids[-400:])
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     got = capture(store, body, "share", talk_id=me, files=files or None)
     ids = [i["id"] for i in got.get("items") or []]
     if got.get("ok") and why:
@@ -518,37 +518,32 @@ def take(worker, text, src, mode, want, att):
         return None
     st = worker.store
     body = str(text or "").strip()
-    try:
-        import aboutme
+    with oops.quiet():
         if aboutme.command(body, has_maybe=False):
             return None
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     if linkmemo.find_urls(body):
         try:
-            import dropin
             d = dropin.look(body, att) if dropin.settings()["on"] else None
         except Exception:
             d = None
         if not d:
             return None
         left = re.sub(r"[\s.,!?~…:;\-·\"'()\[\]]+", "", _SHARE.sub(" ", d.get("say") or ""))
-        if left and not linkmemo.is_memo_link(body):      # "이거 뭐야"·"요약해 줘"처럼 한마디라도 물었으면 예전처럼 바로 답한다
+        keep = linkmemo.only_keeps if plain.read_by_ai(worker, body, src, mode, want) else linkmemo.is_memo_link
+        if left and not keep(body):      # "이거 뭐야"·"요약해 줘"처럼 한마디라도 물었으면 예전처럼 바로 답한다
             return None
         if any(i.get("type") not in LINK_TYPES for i in d["items"]):
             return None
         what = body
     else:
         what = note_of(body)
-        if not what:
-            return None
+        if not what or (not linkmemo._C_ADD.match(_one(body)) and plain.read_by_ai(worker, body, src, mode, want)):
+            return None      # "메모: …" 말고는("회의록 파일로 저장해 줘", "아까 그거 메모해 둬") 대화 AI 가 앞뒤를 읽고 `[적어 두기]` 로 넘긴다
     me = st.add_talk("me", text)
-    try:      # 담기만 한 말은 줄로 나누지 않는다(메모마다 새 줄이 생기고, 그 줄을 '닿는 줄'로 잘못 보게 된다)
+    with oops.quiet():   # 담기만 한 말은 줄로 나누지 않는다(메모마다 새 줄이 생기고, 그 줄을 '닿는 줄'로 잘못 보게 된다)
         seen_ids = list(st.get("dispatch_talk_seen") or [])
         seen_ids.append(me)
         st.set("dispatch_talk_seen", seen_ids[-400:])
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     got = capture(st, what, src, talk_id=me)
     extra = {"memo": {"id": got["items"][0]["id"], "n": len(got["items"])}} if got.get("ok") else None
     rep = st.add_talk("hub", got["say"], extra=extra)
@@ -558,11 +553,9 @@ def take(worker, text, src, mode, want, att):
 
 
 # ------------------------------------------------------------ 곱씹기
+@oops.give(list)
 def _projects(store):
-    try:
-        return [r[0] for r in store.q("SELECT name FROM projects WHERE state='on'")]
-    except Exception:
-        return []
+    return [r[0] for r in store.q("SELECT name FROM projects WHERE state='on'")]
 
 
 def _project(store, name):
@@ -570,10 +563,8 @@ def _project(store, name):
         return None
     n = re.sub(r"[\s_\-·]", "", str(name)).lower()
     names = _projects(store)
-    try:
+    with oops.quiet():
         names += [r[0] for r in store.q("SELECT DISTINCT project FROM threads WHERE IFNULL(project,'')!=''") if r[0] not in names]
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     for p in names:
         if re.sub(r"[\s_\-·]", "", p).lower() == n:
             return p
@@ -592,7 +583,6 @@ def _prompt(store, worker, m):
     drop, what = None, ""
     if m.get("url"):
         try:
-            import dropin
             drop = dropin.look(m["url"])
         except Exception:
             drop = None
@@ -606,13 +596,11 @@ def _prompt(store, worker, m):
         what += "\n붙인 것(Read 도구로 그 파일을 열어 보고 따진다):\n" + "\n".join("- %s: %s" % (f.get("kind") or "문서", f["path"]) for f in att[:8])
     sent = ""
     if m.get("talk_id"):
-        try:
+        with oops.quiet():
             tid = dispatch.mapped(store, "talk", int(m["talk_id"]))
             t = dispatch.thread(store, tid) if tid else None
             if t and t.get("state") != "hidden":
                 sent = "\n[보낸 곳] L%d 줄 '%s'(%s) 안에서 보냈다. 이 줄에 쓰려는 것일 수 있다.\n" % (tid, t.get("title") or "", t.get("project") or "프로젝트 없음")
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     others = ["  #%d %s%s" % (r["id"], _one(r["title"], 50), (" (묶음 %s)" % r["grp"]) if r["grp"] else "")
               for r in store.q("SELECT id, title, grp FROM memos WHERE id!=? AND state IN ('kept','out') ORDER BY updated DESC LIMIT 40", (m["id"],))]
     th = _json(m.get("think"), {})
@@ -628,11 +616,8 @@ def _prompt(store, worker, m):
                  "이 말에 바로 하는 답을 JSON 의 \"reply\" 에 한두 문장(해요체, 120자 안)으로 적는다. 물음이면 답을, 부탁이면 할 수 있는지와 첫걸음을 적는다. "
                  "덧붙인 말 때문에 생각이 바뀌면 다른 칸도 고친다.\n") % "\n".join("- \"%s\"" % _one(a, 400) for a in asked[-3:])
     me = ""
-    try:
-        import aboutme
-        me = aboutme.context(store, (m.get("title") or "") + " " + (m.get("body") or ""), "talk") or ""
-    except Exception as _oops_e:
-        oops.note(_oops_e)
+    with oops.quiet():
+        me = aboutme.context(store, (m.get("title") or "") + " " + (m.get("body") or ""), "talk", learn=False) or ""
     try:
         projects, lines = dispatch.cards_text(store), dispatch.lines_text(store)
     except Exception:
@@ -647,11 +632,10 @@ def _ask_ai(worker, store, m, prompt, drop):
     """가벼운 AI 에게 읽고 따져 보게 한다. 링크는 열어 볼 수 있는 AI 만. → (답 글|None, 누가 또는 못 한 까닭)"""
     if _ASK is not None:
         return _ASK(worker, store, m, prompt, drop)
-    fake = os.environ.get("HUB_MEMO_FAKE")
+    fake = os.environ.get("PLOP_MEMO_FAKE")
     if fake:
         with open(fake, encoding="utf-8") as f:
             return f.read(), "시험"
-    import dropin, route, usage
     import worker as W
     from engines.base import Req
     q = m.get("url") or m.get("body") or m.get("title") or ""
@@ -666,14 +650,12 @@ def _ask_ai(worker, store, m, prompt, drop):
     for eng, model in cands[:3]:
         system = prompt
         if drop:
-            try:
+            with oops.quiet():
                 system += "\n\n[담긴 것을 여는 법]\n" + dropin._item_lines(drop, route.card(eng, model))
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         started = _now()
         try:
             rq = Req("talk", "위 안내대로 이 메모를 읽고 따져 본 생각을 JSON 하나로 적어 줘.", system=system, model=model, cwd=W.WORK_DIR, resume=None,
-                     tools="read", stream=True, timeout=limit, hub_url=worker.hub_url, data_dir=W.DATA, here=W.HERE)
+                     tools="read", stream=True, timeout=limit, plop_url=worker.plop_url, data_dir=W.DATA, here=W.HERE)
             rq.web = bool(drop)
             run = eng.start(rq)
             text, result = "", None
@@ -690,14 +672,12 @@ def _ask_ai(worker, store, m, prompt, drop):
         result = result or {"ok": False, "fail": "other"}
         u = dict(result.get("usage") or {})
         u["ok"] = bool(result.get("ok"))
-        try:
+        with oops.quiet():
             store.add_run(None, "memo", started, u, engine=eng.name, model=model)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         if u["ok"]:
             return (result.get("text") or text), eng.label
         if result.get("fail") == "limit":
-            worker._cool(eng)
+            worker._cool(eng, result)
             why = "%s 사용 한도에 닿았어요" % eng.label
     return None, why
 
@@ -799,7 +779,7 @@ def ponder(store, worker, mid):
             args.append(json.dumps(old, ensure_ascii=False))
         store.x("UPDATE memos SET %s WHERE id=?" % sets, tuple(args) + (int(mid),))
         store.changed()
-        sys.stderr.write("[hub] memo ponder #%s: %s\n" % (mid, _one(who, 120)))
+        sys.stderr.write("[plop] memo ponder #%s: %s\n" % (mid, _one(who, 120)))
         return False
     old = _json(m.get("think"), {})
     proj = _project(store, th.get("project"))
@@ -950,10 +930,8 @@ def situation(store, m, th=None):
     grp_n = store.q("SELECT COUNT(*) c FROM memos WHERE grp=? AND state IN ('reading','kept','out')", (m["grp"],))[0]["c"] if m.get("grp") else 0
     date_hit = False
     if th.get("date"):
-        try:
+        with suppress(ValueError):
             date_hit = 0 <= time.mktime(time.strptime(th["date"], "%Y-%m-%d")) + 86399 - now <= DATE_NEAR + 86400
-        except ValueError:
-            pass
     return {"moved": moved, "made": made, "grp_n": grp_n, "date_hit": date_hit}
 
 
@@ -999,18 +977,13 @@ def calm(store, now=None):
     o = store.get(OUT, None) or {}
     if o.get("day") == time.strftime("%Y-%m-%d", time.localtime(now)) and int(o.get("n") or 0) >= int(c["out_per_day"]):
         return "오늘은 이미 하나를 꺼냈어요"
-    try:
-        import notice
+    with oops.quiet():
         if notice.quiet_now(now):
             return "조용한 시간이에요"
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    try:
+    with oops.quiet():
         import flow
         if int(flow.inbox(store, full=False)["count"]) > int(c["max_turns"]):
             return "내 차례가 많이 쌓여 있어요"
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return None
 
 
@@ -1054,14 +1027,14 @@ def surface(store, mid, when="", now=None):
     try:
         dispatch.attach(store, "talk", store.add_talk("hub", "담아 둔 메모에서 꺼냈어요. %s" % ask, extra={"memo": {"id": int(mid)}}), tid, at=now)
     except Exception as e:
-        sys.stderr.write("[hub] memo say: %s\n" % type(e).__name__)
+        sys.stderr.write("[plop] memo say: %s\n" % type(e).__name__)
     try:
         import flow
         flow.bump()
         flow.add_news(store, tid, flow.phase(store, dispatch.thread(store, tid)))
         flow._send(store, "turn", title, ask, {"level": 1, "open": "thread:%d" % tid, "nid": "memo-%d" % int(mid), "thread": tid, "flow": True})
     except Exception as e:
-        sys.stderr.write("[hub] memo news: %s %s\n" % (type(e).__name__, str(e)[:120]))
+        sys.stderr.write("[plop] memo news: %s %s\n" % (type(e).__name__, str(e)[:120]))
     store.changed()
     return int(mid)
 
@@ -1087,11 +1060,9 @@ def pending(store, tid):
 
 
 def _bump(store):
-    try:
+    with oops.quiet():
         import flow
         flow.bump()
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     store.changed()
 
 
@@ -1109,7 +1080,6 @@ def who(m):
     th = _json(m.get("think"), {}) if isinstance(m, dict) else {}
     step = th.get("step") or (m.get("apply_plan") if isinstance(m, dict) else "") or ""
     try:
-        import rules
         if "install" in (th.get("needs") or []):   # 1217: 스킬·프로그램 설치는 컴퓨터 일(손으로 하는 '설치'로 잘못 나뉘어 내일 알려 주기만 떴다)
             return "ask"
         return "mine" if rules.hands_only(step) else "ask"
@@ -1156,15 +1126,13 @@ def apply(store, worker, mid, note=None, line=None, program=None, proposal_index
                 dispatch.attach(store, "job", int(jid), int(tid))
             dispatch.attach(store, "talk", store.add_talk("hub", "알겠어요. 바로 해 볼게요.", extra={"memo": {"id": int(mid)}}), int(tid))
         except Exception as e:
-            sys.stderr.write("[hub] memo apply bind: %s\n" % type(e).__name__)
+            sys.stderr.write("[plop] memo apply bind: %s\n" % type(e).__name__)
         _tune_add(store, -3)
     else:
         tid = None
-        try:
+        with oops.quiet():
             import dispatch
             tid = next((dispatch.mapped(store, "job", int(j)) for j in jobs), None)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     name = _thread_title(store, tid)
     _log(store, mid, ("'%s' 줄로 넘겼어요." % name) if name else "일로 넘겼어요.")
     store.x("UPDATE memos SET fresh=0, updated=? WHERE id=?", (_now(), int(mid)))
@@ -1178,7 +1146,6 @@ _remind_lock = threading.Lock()
 def _to_remind(store, m, line, was_out, tid):
     """822: 메모의 한 걸음을 내일 아침 알림으로 적는다. 두 번 눌러도 한 번만(먼저 applied 로 바꾼다)."""
     mid = int(m["id"])
-    import keep
     with _remind_lock:      # 두 번 눌러도 알림은 하나
         cur = row(store, mid) or {}
         if cur.get("state") == "applied":
@@ -1201,12 +1168,9 @@ def _to_remind(store, m, line, was_out, tid):
     return {"ok": True, "item": public(store, row(store, mid)), "to": "remind", "say": "내일 아침에 알려 드릴게요. 메모는 담아 둔 채로 있어요."}
 
 
+@oops.give(None)
 def _sched():
-    try:
-        import schedule
-        return schedule.SCH
-    except Exception:
-        return None
+    return schedule.SCH
 
 
 def _remind_of(store, m):
@@ -1258,14 +1222,12 @@ def unapply(store, worker, mid):
     ap = ap if isinstance(ap, dict) else {}
     stopped, left, alarm = 0, 0, False
     for jid in ap.get("jobs") or []:
-        try:
+        with oops.quiet():
             j = store.job(int(jid))
             if j and j["status"] in ("planning", "queued") and worker.cancel(int(jid)):
                 stopped += 1
             elif j:
                 left += 1
-        except Exception as e:
-            oops.note(e)
     if ap.get("to") in ("remind", "mine"):      # 예전 판: 알림으로 보내며 적용함이 된 메모. 같은 이름의 아직 안 울린 알림을 찾아 지운다
         sch = _sched()
         for r in (sch.rows() if sch is not None else []):
@@ -1298,14 +1260,11 @@ def edit(store, mid, title=None, text=None):
     b = str(text).strip()[:2000] if isinstance(text, str) else None
     if (t is None or len(t) < 1) and b is None:
         return {"ok": False, "why": "고칠 글을 보내 주세요."}
-    try:
-        import aboutme
+    with oops.quiet():
         for x in (t, b):
             why = aboutme.refuse(x) if x else None
             if why and "까지" not in why and "비어" not in why:
                 return {"ok": False, "why": "비밀번호나 개인정보처럼 보이는 내용은 적을 수 없어요."}
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     now = _now()
     if b is not None and b != (m.get("body") or ""):
         if not m.get("url"):       # 직접 적은 메모: 글이 곧 메모
@@ -1472,13 +1431,10 @@ def add_note(store, mid, text, files=None):
         return {"ok": True, "item": public(store, row(store, mid))}
     if not m or len(t) < 2:
         return None
-    try:
-        import aboutme
+    with oops.quiet():
         why = aboutme.refuse(t)
         if why and "까지" not in why and "비어" not in why:
             return {"ok": False, "why": "비밀번호나 개인정보처럼 보이는 내용은 적을 수 없어요."}
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     back = m.get("state") == "folded" and _unfolded(m) == "kept"
     store.x("UPDATE memos SET body=TRIM(IFNULL(body,'') || ?), redo=1, try_at=NULL, updated=? WHERE id=?", ("\n" + t, _now(), int(mid)))
     _log(store, mid, _NOTE_HEAD + _one(t, 120), who="me", say=t)
@@ -1547,7 +1503,7 @@ def wrap_suggest(store):
                 if r:
                     fold(st, r[0]["id"], True)
         except Exception as e:
-            sys.stderr.write("[hub] memo adopt: %s\n" % type(e).__name__)
+            sys.stderr.write("[plop] memo adopt: %s\n" % type(e).__name__)
         return out, say
     act._memo = True
 
@@ -1556,15 +1512,13 @@ def wrap_suggest(store):
         사람이 '더 알아봐 줘'라고 한 자료(asked)의 답 카드는 부탁에 대한 답이라 그대로 낸다."""
         if asked or not conf()["on"] or conf()["offer"]:
             return raw_offer(st, iid, line, asked, found)
-        try:
+        with oops.quiet():
             d = suggest._load(st)
             it = next((i for i in d["items"] if i.get("id") == iid), None)
             if it and it.get("status") == "kept":
                 mid = adopt_found(st, dict(it, apply=line))
                 if mid:
                     st.x("UPDATE memos SET redo=1 WHERE id=? AND IFNULL(ponder_n,0)=0", (mid,))
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return None
     suggest.act, suggest.offer = act, offer
     try:   # 이미 보관해 둔 것도 한 번 들인다
@@ -1574,7 +1528,7 @@ def wrap_suggest(store):
                     adopt_found(store, it)
             store.set(MIG, {"at": _now()})
     except Exception as e:
-        sys.stderr.write("[hub] memo suggest migrate: %s\n" % type(e).__name__)
+        sys.stderr.write("[plop] memo suggest migrate: %s\n" % type(e).__name__)
 
 
 # ------------------------------------------------------------ 메모장 옛 길 다듬기
@@ -1591,15 +1545,13 @@ def wrap_linkmemo(store):
         shown, item = raw_learn(st, user_text, reply_text, drop=drop, talk_id=talk_id, want_action=want_action)
         if item and conf()["on"]:
             shown = _TAIL.sub("", shown).rstrip()
-            try:
+            with oops.quiet():
                 ensure(st)
                 m = row(st, item["id"])
                 if m and not m.get("ponder_n") and not _json(m.get("log"), []):
                     migrate(st)
                     st.x("UPDATE memos SET redo=1 WHERE id=? AND state IN ('kept','reading')", (item["id"],))
                     _wake.set()
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         return shown, item
     learn._memo = True
 
@@ -1643,12 +1595,10 @@ def wrap_flow(store):
 
     def _candidates(st):
         rows = raw_cand(st)
-        try:
+        with oops.quiet():
             have = {r["id"] for r in rows}
             more = [dict(x) for x in st.q("SELECT t.* FROM memos m JOIN threads t ON t.id=m.out_thread WHERE m.state='out' AND t.state!='hidden'")]
             rows = rows + [x for x in more if x["id"] not in have]
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return rows
     flow.phase, flow._candidates = phase, _candidates
 
@@ -1667,7 +1617,7 @@ def wrap_worker():
         try:
             got = take(self, text, src, mode, want, att)
         except Exception as e:
-            sys.stderr.write("[hub] memo take: %s %s\n" % (type(e).__name__, str(e)[:120]))
+            sys.stderr.write("[plop] memo take: %s %s\n" % (type(e).__name__, str(e)[:120]))
             got = None
         if got is not None:
             return got
@@ -1789,17 +1739,17 @@ def install(srv):
                       (r"/memos/(\d+)/(apply|later|fold|unfold|archive|restore|note|seen|relook|delete|undelete|unapply|unremind|edit)", "POST", r_act)]
 
     def loop():
-        time.sleep(float(os.environ.get("HUB_MEMO_WAIT") or 40))
+        time.sleep(float(os.environ.get("PLOP_MEMO_WAIT") or 40))
         while True:
             try:
                 did = once(store, worker)
             except Exception as e:
-                sys.stderr.write("[hub] memo loop: %s %s\n" % (type(e).__name__, str(e)[:160]))
+                sys.stderr.write("[plop] memo loop: %s %s\n" % (type(e).__name__, str(e)[:160]))
                 did = None
             if did is None:
-                _wake.wait(float(os.environ.get("HUB_MEMO_TICK") or 120))
+                _wake.wait(float(os.environ.get("PLOP_MEMO_TICK") or 120))
                 _wake.clear()
             else:
                 time.sleep(3)
-    if os.environ.get("HUB_MEMO", "1") != "0":
+    if os.environ.get("PLOP_MEMO", "1") != "0":
         threading.Thread(target=loop, daemon=True, name="memo").start()

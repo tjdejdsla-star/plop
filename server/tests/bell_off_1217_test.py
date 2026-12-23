@@ -11,7 +11,7 @@ DATA = tmp + "/data"
 os.makedirs(DATA)
 with open(DATA + "/config.json", "w") as f:
     json.dump({"notify": {"quiet": "", "ring": []}}, f)
-os.environ.update(HUB_DATA=DATA, HUB_CONFIG=DATA + "/config.json", HUB_LINK="0")
+os.environ.update(PLOP_DATA=DATA, PLOP_CONFIG=DATA + "/config.json", PLOP_LINK="0")
 sys.path.insert(0, os.path.dirname(HERE))
 sys.dont_write_bytecode = True
 import notifkey as nk  # noqa: E402
@@ -28,7 +28,7 @@ def check(name, ok, got=None):
 
 
 check("기본 보기는 alerts", nk.news_view() == "alerts")
-s = Store(os.path.join(DATA, "hub.db"))
+s = Store(os.path.join(DATA, "plop.db"))
 sent = []
 s.notify_fns.append(lambda kind, title, text, extra: sent.append((kind, extra)))
 s.msg_send("tidy", "Mac 정리: 임시 파일 3개를 지웠어요", kind="report")

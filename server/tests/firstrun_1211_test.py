@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """firstrun-1211 첫 실행 한 장·awake. 임시 폴더만 쓴다(가짜 집 폴더 안의 가짜 ~/.claude·~/.codex 기록)."""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
+import _tools
+check = _tools.Check(stop=False)
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
@@ -13,16 +15,8 @@ HOME = T + "/home"
 os.makedirs(T + "/data")
 os.makedirs(T + "/Work")
 json.dump({}, open(T + "/data/config.json", "w"))
-os.environ.update(HOME=HOME, HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_WORK_DIR=T + "/Work",
-                  HUB_PROBE="0", HUB_SELF_RESTART="0", HUB_SIGNALS="0", HUB_MEMO="0", HUB_AWAKE="0")
-
-bad = []
-
-
-def check(name, ok, info=None):
-    print(("  통과  " if ok else "  실패  ") + name + ("" if ok else "  " + str(info)[:600]))
-    if not ok:
-        bad.append(name)
+os.environ.update(HOME=HOME, PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_WORK_DIR=T + "/Work",
+                  PLOP_PROBE="0", PLOP_SELF_RESTART="0", PLOP_SIGNALS="0", PLOP_MEMO="0", PLOP_AWAKE="0")
 
 
 # 가짜 기록: 폴더 셋(많이 씀·조금 씀·없는 폴더) + 집 폴더 자체 + Codex 기록 하나
@@ -71,7 +65,7 @@ check("다른 AI 도구 설정은 읽기만(기록 파일이 그대로)", os.pat
 
 # ---- 서버 통째로
 port = free_port()
-env = dict(os.environ, HUB_PORT=str(port))
+env = dict(os.environ, PLOP_SERVER_PORT=str(port))
 srv = subprocess.Popen([sys.executable, HERE + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=open(T + "/srv.err", "w"))
 base = "http://127.0.0.1:%d" % port
 
@@ -205,5 +199,5 @@ last = tdb.q("SELECT text FROM talk ORDER BY id DESC LIMIT 1")
 check("일에 '연결된 AI 가 없어요'가 적힘", (tdb.job(jid)["status"], tdb.job(jid)["error"]) == ("failed", worker.NO_AI), tdb.job(jid).get("error"))
 check("대화에도 같은 까닭 한 줄", bool(last) and last[0]["text"] == worker.NO_AI, last)
 
-print("\n%d 실패" % len(bad) if bad else "\n모두 통과")
-sys.exit(1 if bad else 0)
+print("\n%d 실패" % len(check.bad) if check.bad else "\n모두 통과")
+sys.exit(1 if check.bad else 0)

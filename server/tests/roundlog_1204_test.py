@@ -2,10 +2,11 @@
 # -*- coding: utf-8 -*-
 """결과 기록(resultlog-1204) 시험. 임시 DB 로만 돈다(서버·AI 를 켜지 않음). python3 tests/roundlog_1204_test.py"""
 import json, os, sys, tempfile, time, types
+from _tools import check
 
-HUB = os.environ.get("HUB_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, HUB)
-os.environ.setdefault("HUB_RAM_GATE", "0")
+PLOP = os.environ.get("PLOP_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PLOP)
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 import store as S
 import dispatch as D
 import flow as F
@@ -15,19 +16,10 @@ import readable
 import nextact
 import shipgate
 
-tmp = tempfile.mkdtemp(prefix="hubroundlog-")
-st = S.Store(os.path.join(tmp, "hub.db"))
+tmp = tempfile.mkdtemp(prefix="ploproundlog-")
+st = S.Store(os.path.join(tmp, "plop.db"))
 D.ensure(st)
 F.ensure(st)
-ok = 0
-
-
-def check(name, cond, got=None):
-    global ok
-    print(("  통과  " if cond else "  실패  ") + name + ("" if cond or got is None else "  ← %r" % (got,)), flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok += 1
 
 
 class FakeWorker:
@@ -207,4 +199,4 @@ out = srv.ROUTES[1][2](FakeH(), None, str(jid))
 sb = out["job"]["report"].get("said_blocks") or []
 check("옛 결과는 result_text 로 글 덩이", [b["t"] for b in sb] == ["p", "table"], sb)
 
-print("\n모두 통과: %d" % ok)
+print("\n모두 통과: %d" % check.n)

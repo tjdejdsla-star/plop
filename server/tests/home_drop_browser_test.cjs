@@ -19,26 +19,26 @@ for(const width of [390,1280]){
  page.setDefaultTimeout(16000);
  await page.addInitScript(require(root+'/tests/stream_fixture.cjs'),state);
  await page.addInitScript(()=>{
-   localStorage.hub9snd=JSON.stringify({ui:1,pk:'gpt',s:'mid'});
+   localStorage.plop9snd=JSON.stringify({ui:1,pk:'gpt',s:'mid'});
    window.played=[];
    AudioBufferSourceNode.prototype.start=function(){if(this.buffer) played.push(this.buffer.duration)};
  });
  await page.route('**/*',r=>{
    const u=new URL(r.request().url()), k=u.pathname;
    if(u.origin!=='http://plop.test')return r.abort();
-   if(k==='/')return r.fulfill({contentType:'text/html',body:html.replace('window.__hub={',`window.__testDrop=(id)=>{
+   if(k==='/')return r.fulfill({contentType:'text/html',body:html.replace('window.__plop={',`window.__testDrop=(id)=>{
      const j=D.jobs.find(x=>x.id===id),b=id===0?main:j?._ball, rect=view.getBoundingClientRect();
      if(!b)return null;
      const x=rect.left+b.x*rect.width/W,y=rect.top+b.y*rect.height/H;
      return {x,y,hit:document.elementFromPoint(x,y)?.id,meta:j?._lab?.querySelector('.m')?.textContent,r:b.r}
-   };window.__hub={`)});
+   };window.__plop={`)});
    if(/^\/(sounds\/|fonts\/|[\w-]+\.(css|js)$)/.test(k)&&fs.existsSync(root+'/web'+k))return r.fulfill({path:root+'/web'+k});
    return r.fulfill({json:k==='/state'?state:k==='/threads'?{threads:[]}:k==='/projects/cards'?{projects:[]}:{}});
  });
  await page.goto('http://plop.test/',{waitUntil:'domcontentloaded'});
  const snap=id=>page.evaluate(id=>window.__testDrop(id),id);
  const meta=()=>page.locator('#labels .lab .m').allTextContents();
- const sound=()=>page.evaluate(()=>__hub.snd().log.map(x=>x[1]));
+ const sound=()=>page.evaluate(()=>__plop.snd().log.map(x=>x[1]));
  const click=async id=>{
    await page.waitForFunction(id=>window.__testDrop(id)?.r>3,id);
    const b=await snap(id);
@@ -74,7 +74,7 @@ for(const width of [390,1280]){
      st.msgs=[{id:408,agent:'codex',from:'agent',level:2,unread:true,text:'기한 도착'}];
      events.dispatchEvent(new MessageEvent('state',{data:JSON.stringify(st)}));
    },state);
-   await page.waitForFunction(()=>__hub.snd().log.some(([,name])=>name==='due'));
+   await page.waitForFunction(()=>__plop.snd().log.some(([,name])=>name==='due'));
    assert.deepEqual(errors,[]);
    console.log('PASS',width,await sound(),await page.evaluate(()=>played.length));
  }catch(e){console.error({width,errors,meta:await meta(),sound:await sound(),first:await snap(1),group:await snap('grp:전시')});throw e}

@@ -12,8 +12,8 @@ sys.path.insert(0, os.environ.get('PLOP_SERVER', str(root)))
 
 
 def run(tmp):
-    os.environ.update(HOME=tmp, HUB_DATA=tmp, HUB_CONFIG=tmp+'/config.json', HUB_WORK_DIR=tmp,
-                      HUB_AWAKE='0', HUB_SIGNALS='0', HUB_PROBE='0', HUB_LINK_OFFLINE='1')
+    os.environ.update(HOME=tmp, PLOP_DATA=tmp, PLOP_CONFIG=tmp+'/config.json', PLOP_WORK_DIR=tmp,
+                      PLOP_AWAKE='0', PLOP_SIGNALS='0', PLOP_PROBE='0', PLOP_LINK_OFFLINE='1')
     import server, notifseen
     from store import Store
 
@@ -28,7 +28,7 @@ def run(tmp):
     s.listeners.append(server._dirty.set)
     Thread(target=server.broadcaster, daemon=True).start()
     web = Path(os.environ.get('PLOP_WEB', str(root/'web')))
-    page = (root/'web/index.html').read_text().replace('<head>', '<head><script>window.HUB_API=""</script>', 1).encode()
+    page = (root/'web/index.html').read_text().replace('<head>', '<head><script>window.PLOP_API=""</script>', 1).encode()
     writes = []
 
     class OnlyInbox(server.H):

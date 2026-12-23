@@ -21,7 +21,7 @@ class Webhook(Channel):
             headers["Click"] = url   # ntfy: 알림을 누르면 그 주소로
         if fmt == "text":
             data, headers["Content-Type"] = line.encode("utf-8"), "text/plain; charset=utf-8"
-            headers["Title"] = title.encode("utf-8").decode("latin-1", "ignore") or "hub"
+            headers["Title"] = title.encode("utf-8").decode("latin-1", "ignore") or "plop"
         else:
             body = {"slack": {"text": line}, "discord": {"content": line[:1900]}}.get(fmt) or dict(extra, kind=kind, title=title, text=text, **({"link": url} if url else {}))
             data, headers["Content-Type"] = json.dumps(body, ensure_ascii=False).encode("utf-8"), "application/json"

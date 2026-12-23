@@ -9,6 +9,8 @@
 prompt 앞에 preface() 글을 받는다.
 """
 from __future__ import annotations
+import oops
+from contextlib import suppress
 import safefile  # a1-1210
 import json
 import os
@@ -18,9 +20,6 @@ import time
 SKIP_DIRS = {".git", "node_modules", "build", "DerivedData", ".build", "__pycache__", "data", "tmp", ".venv", "venv", "Pods", "_정리대기"}
 SECRET = re.compile(r"(sk-[A-Za-z0-9_\-]{12,}|sk-ant-[A-Za-z0-9_\-]{8,}|gh[pousr]_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_\-]{20,}|xox[abpr]-[A-Za-z0-9\-]{10,}"
                     r"|(?i:bearer)\s+[A-Za-z0-9._\-]{16,}|(?i:(?:api[_-]?key|token|secret|password|passwd)\s*[=:]\s*)\S{6,})")
-FAIL_KO = {"limit": "사용량 한도에 닿아", "login": "로그인이 풀려", "timeout": "너무 오래 걸려", "down": "답 없이 멈춰",
-           "empty": "빈 결과로 끝나", "orphan": "plop 이 다시 켜지는 사이 끊겨", "other": "오류로 멈춰",
-           "billing": "충전 잔액이 없어"}
 FAIL_WHY = {"limit": "사용량 한도에 닿았어요", "login": "로그인이 풀렸어요", "timeout": "너무 오래 걸렸어요", "down": "답 없이 멈췄어요",
             "empty": "빈 결과로 끝났어요", "orphan": "plop 이 다시 켜지는 사이 끊겼어요", "other": "오류로 멈췄어요",
             "billing": "충전 잔액이 없었어요"}   # credit-1210 "오류로 멈춰 멈췄어요" 겹말 고침
@@ -40,13 +39,11 @@ def md_path(data_dir, jid):
     return os.path.join(_dir(data_dir), "%d.md" % int(jid))
 
 
+@oops.give(dict, OSError, ValueError)
 def meta(data_dir, jid):
-    try:
-        with open(os.path.join(_dir(data_dir), "%d.json" % int(jid)), encoding="utf-8") as f:
-            d = json.load(f)
-            return d if isinstance(d, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    with open(os.path.join(_dir(data_dir), "%d.json" % int(jid)), encoding="utf-8") as f:
+        d = json.load(f)
+        return d if isinstance(d, dict) else {}
 
 
 def _save_meta(data_dir, jid, d):
@@ -77,7 +74,7 @@ def progress(data_dir, jid, tail_text="", tool_rows=None):
     p = os.path.join(data_dir, "run", "live", str(int(jid)), "out.jsonl")
     texts, tools, thinks, wrote = [], [], [], []
     tool_of, failed = {}, []   # a4-1210: 도구 id → 부른 모습, 오류로 끝난 도구
-    try:
+    with suppress(OSError):
         size = os.path.getsize(p)
         with open(p, "rb") as f:
             if size > 3_000_000:
@@ -114,8 +111,6 @@ def progress(data_dir, jid, tail_text="", tool_rows=None):
                     inp = c.get("input") or {}
                     if c.get("name") in ("Write", "Edit", "MultiEdit", "NotebookEdit") and isinstance(inp, dict) and inp.get("file_path"):
                         wrote.append(str(inp["file_path"]))
-    except OSError:
-        pass
     if not tools and tool_rows:   # plopfix-659: out.jsonl 이 없는 엔진(Gemini ACP·Codex 등)은 통합 도구 로그로 채운다
         edit_names = ("write", "edit", "multiedit", "notebookedit", "write_file", "edit_file", "file_change")
         for r in tool_rows:
@@ -357,13 +352,11 @@ def write_baton(data_dir, jid, job, summary, path, text="", rep=None, work_dir=N
     return p
 
 
+@oops.give('', OSError, ValueError)
 def baton(data_dir, jid):
     """바통 글(없으면 빈 글)."""
-    try:
-        with open(baton_path(data_dir, jid), encoding="utf-8") as f:
-            return f.read().strip()[:BATON_MAX]
-    except (OSError, ValueError):
-        return ""
+    with open(baton_path(data_dir, jid), encoding="utf-8") as f:
+        return f.read().strip()[:BATON_MAX]
 
 
 BATON_PREFACE = ("[바통 받은 일] 같은 일의 앞 차례들이 남긴 바통이다. 이어서 시키기가 길게 쌓여, 앞 대화 기록(시행착오)은 일부러 잇지 않고 새로 시작했다. "

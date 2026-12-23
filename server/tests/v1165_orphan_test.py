@@ -3,11 +3,11 @@
 """1.16.5 엔진 본체가 끝났는데 딸린 프로그램이 출력 통로를 쥐고 있어도 일이 끝나는지 (일 287, 2026-12-01).
 python3 tests/v1165_orphan_test.py   (약 10초)"""
 import os, sys, tempfile, time
-os.environ["HUB_ORPHAN_GRACE"] = "2"
-os.environ["HUB_AFTER_RESULT"] = "3"
-os.environ.setdefault("HUB_RAM_GATE", "0")
-tmp = tempfile.mkdtemp(prefix="hub1165o")
-os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp)   # 진짜 plop 자료는 건드리지 않는다
+os.environ["PLOP_ORPHAN_GRACE"] = "2"
+os.environ["PLOP_AFTER_RESULT"] = "3"
+os.environ.setdefault("PLOP_RAM_GATE", "0")
+tmp = tempfile.mkdtemp(prefix="plop1165o")
+os.environ.update(PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp)   # 진짜 plop 자료는 건드리지 않는다
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from engines import cli  # noqa: E402
 from engines.base import Req  # noqa: E402
@@ -50,7 +50,7 @@ assert time.time() - t0 >= 5.5, "줄이 이어지는데 끊으면 안 됨"
 print("1.16.5 딸린 프로그램·결과 뒤 뒷일 시험 5개 통과 (%.1f초, %.1f초)" % (took, took2))
 
 # 결과 줄 없이 소식이 끊긴 실행은 worker 가 끊는다. 확인 카드를 기다리는 동안은 끊지 않는다.
-os.environ["HUB_IDLE_SEC"] = "2"
+os.environ["PLOP_IDLE_SEC"] = "2"
 import store, worker  # noqa: E402
 st = store.Store(os.path.join(tmp, "t.db"))
 w = worker.Worker(st, "http://127.0.0.1:1")

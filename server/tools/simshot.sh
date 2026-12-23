@@ -7,7 +7,7 @@
 #   simshot.sh off <UDID>              → 이 일이 켠 기기만 끈다
 # 새 기기 만들기(simctl create)는 하지 않는다. 이름을 안 주면 iPhone 중 이미 켜진 것, 없으면 꺼진 것 하나.
 set -u
-X="${HUB_XCRUN:-/usr/bin/xcrun}"
+X="${PLOP_XCRUN:-/usr/bin/xcrun}"
 LOG="${PLOP_SIM_LOG:-}"
 say() { echo "$*" >&2; }
 case "${1:-}" in

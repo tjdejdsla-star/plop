@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """플롭-481: 한도·꺼짐 동안 온 말을 받아 두었다가 풀리면 정리해서 차례로 나누는지 시험.
-임시 폴더와 가짜 AI 만 쓴다:  HUB_RAM_GATE=0 python3 tests/held_test.py"""
+임시 폴더와 가짜 AI 만 쓴다:  PLOP_RAM_GATE=0 python3 tests/held_test.py"""
 from __future__ import annotations
 import json, os, queue, sys, tempfile, threading, time
 
-os.environ["HUB_RAM_GATE"] = "0"
-os.environ["HUB_REPORT_GATE"] = "0"
+os.environ["PLOP_RAM_GATE"] = "0"
+os.environ["PLOP_REPORT_GATE"] = "0"
 T = os.path.dirname(os.path.abspath(__file__))
 HERE = os.path.dirname(T)
 sys.path.insert(0, HERE)
 
-tmp = tempfile.mkdtemp(prefix="hub481-")
+tmp = tempfile.mkdtemp(prefix="plop481-")
 os.makedirs(tmp + "/Work/_AI작업실/drafts")
 os.makedirs(tmp + "/data")
 os.environ.update(
-    HUB_DATA=tmp + "/data",
-    HUB_WORK_DIR=tmp + "/Work",
-    HUB_CARDS=T + "/cards-test.json",
-    HUB_CLAUDE=T + "/fake_claude.py",
-    HUB_AGY="/nonexistent/agy",
-    HUB_CODEX="/nonexistent/codex",
+    PLOP_DATA=tmp + "/data",
+    PLOP_WORK_DIR=tmp + "/Work",
+    PLOP_CARDS=T + "/cards-test.json",
+    PLOP_CLAUDE=T + "/fake_claude.py",
+    PLOP_AGY="/nonexistent/agy",
+    PLOP_CODEX="/nonexistent/codex",
 )
 os.chmod(os.path.join(T, "fake_claude.py"), 0o755)
 
@@ -158,7 +158,7 @@ ok(not held.offline(fw, "방금 쓴 말", "hub", time.time()), "켜진 뒤 쓴 �
 
 # =============================================================== 4) 실제 대화 길: 한도 → 받아 두기 → 가리키는 말 묶기 → 풀림 → 정리·나누기
 print("4) 실제 대화 길")
-st = store.Store(os.path.join(tmp, "data", "hub.db"), owner=True)
+st = store.Store(os.path.join(tmp, "data", "plop.db"), owner=True)
 dispatch.ensure(st)
 st.set("paused", True)
 w = worker.Worker(st, "http://127.0.0.1:0")

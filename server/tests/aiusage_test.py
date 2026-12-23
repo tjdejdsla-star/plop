@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""plopfix-337 AI별 사용량과 요금제. 임시 폴더에만 쓴다 (가짜 프로그램):  HUB_RAM_GATE=0 python3 tests/aiusage_test.py"""
+"""plopfix-337 AI별 사용량과 요금제. 임시 폴더에만 쓴다 (가짜 프로그램):  PLOP_RAM_GATE=0 python3 tests/aiusage_test.py"""
 import json, os, sys, tempfile, time
 
 T = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(T))
-tmp = tempfile.mkdtemp(prefix="hub337-")
+tmp = tempfile.mkdtemp(prefix="plop337-")
 os.makedirs(tmp + "/data")
 
 
@@ -32,10 +32,10 @@ AGY = {"command": {"data": {"groups": [
 CODEX = {"rateLimits": {"planType": "plus", "primary": {"usedPercent": 25, "windowDurationMins": 300, "resetsAt": int(now + 3600)},
                         "secondary": {"usedPercent": 60, "windowDurationMins": 10080, "resetsAt": int(now + 86400)}}}
 os.environ.update(
-    HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp, HUB_RAM_GATE="0",
-    HUB_CLAUDE=prog("claude", "assert a == ['auth', 'status']\nprint(json.dumps({'planTier': 'max_20x', 'email': 'x@y.z'}))\n"),
-    HUB_AGY=prog("agy", "assert a == ['usage', '--json']\nprint(%r)\n" % json.dumps(AGY)),
-    HUB_CODEX=prog("codex", "assert a == ['app-server']\nready = 0\nfor l in sys.stdin:\n  m = json.loads(l)\n"
+    PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp, PLOP_RAM_GATE="0",
+    PLOP_CLAUDE=prog("claude", "assert a == ['auth', 'status']\nprint(json.dumps({'planTier': 'max_20x', 'email': 'x@y.z'}))\n"),
+    PLOP_AGY=prog("agy", "assert a == ['usage', '--json']\nprint(%r)\n" % json.dumps(AGY)),
+    PLOP_CODEX=prog("codex", "assert a == ['app-server']\nready = 0\nfor l in sys.stdin:\n  m = json.loads(l)\n"
                             "  if m['method'] == 'initialize': print(json.dumps({'id': m['id'], 'result': {}}), flush=True)\n"
                             "  if m['method'] == 'initialized': ready = 1; print(json.dumps({'method': 'account/updated', 'params': {}}), flush=True)\n"
                             "  if m['method'] == 'account/rateLimits/read': assert ready; print(json.dumps({'id': m['id'], 'result': %r}), flush=True)\n" % CODEX))
@@ -52,7 +52,7 @@ def ok(cond, what=""):
     n += 1
 
 
-st = S.Store(tmp + "/data/hub.db", owner=True)
+st = S.Store(tmp + "/data/plop.db", owner=True)
 
 
 def plans():

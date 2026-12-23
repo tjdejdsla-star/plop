@@ -6,7 +6,7 @@
 그러면 결과 창(readable.show_for)·내 차례 카드(flow)·아이폰 RRShow 가 이미 아는 길(/done/<일>/show/<n>, kind video)로 보인다.
 프로젝트 일이면 딸린 미션이 찍은 영상도 든다. 올리기 카드(flow 의 ship)에는 전후 사진과 함께 영상도 붙는다.
 
-끄기: config "capture": {"off": true} 또는 HUB_CAPTURE=0.
+끄기: config "capture": {"off": true} 또는 PLOP_CAPTURE=0.
 """
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ import os
 import re
 import sys
 import unicodedata
+import config
 
 CLIP_RX = re.compile(r"^플롭-(\d+)-영상(?:-(.+))?\.(?:mp4|mov|m4v)$", re.I)
 CLIP_MAX = 3          # 일 하나에 붙이는 영상 수(찍은 차례대로 앞의 것)
@@ -23,13 +24,10 @@ SHOW_FILES = 6        # readable.SHOW_FILES 와 같게(보여 줄 것 최대)
 
 
 def off():
-    try:
-        import config
+    with oops.quiet():
         if (config.get().get("capture") or {}).get("off"):
             return True
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    return os.environ.get("HUB_CAPTURE") == "0"
+    return os.environ.get("PLOP_CAPTURE") == "0"
 
 
 def clips(store, jid, work_dir, drafts_rel):
@@ -79,7 +77,6 @@ def add_clips(rep, found):
 
 def install(srv):
     """srv: server 모듈. worker 의 보고 만들기(_report)와 readable.show_for 를 감싼다."""
-    import config
     worker_mod = srv.worker_mod
     W = worker_mod.Worker
     raw_report = W._report
@@ -92,7 +89,7 @@ def install(srv):
             if add_clips(rep, clips(self.store, jid, worker_mod.WORK_DIR, config.drafts())):
                 self.store.update_job(jid, quiet=True, report=json.dumps(rep, ensure_ascii=False))
         except Exception as e:
-            sys.stderr.write("[hub] capture: %s %s\n" % (type(e).__name__, str(e)[:160]))
+            sys.stderr.write("[plop] capture: %s %s\n" % (type(e).__name__, str(e)[:160]))
         return rep
 
     W._report = _report
@@ -111,4 +108,4 @@ def install(srv):
 
         readable.show_for = show_for
     except Exception as e:
-        sys.stderr.write("[hub] capture show_for: %s %s\n" % (type(e).__name__, str(e)[:160]))
+        sys.stderr.write("[plop] capture show_for: %s %s\n" % (type(e).__name__, str(e)[:160]))

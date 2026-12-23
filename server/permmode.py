@@ -24,6 +24,8 @@ from __future__ import annotations
 import contextlib
 import threading
 import oops  # c1-1210
+import os
+import config, permissions
 
 ORDER = ("read", "basic", "manual", "auto", "super")
 # levels[].tag 는 옛 앱이 읽는 칸이라 남기고(i18n 이 tag 칸은 옮기지 않음), 화면 글은 hint(옮겨짐)를 쓴다.
@@ -37,7 +39,7 @@ LEVELS = [
     {"id": "auto", "label": "Auto", "tag": "알아서 끝까지",
      "desc": "묻지 않고 끝까지 해요. 설치나 바깥으로 보내기처럼 조심할 일은 검토 AI 가 먼저 보고 정해요. "
              "지울 건 지우는 대신 따로 옮겨 두고, 비밀 파일은 건너뛰고, 운영 서버는 읽기만 해요. plop 의 권한 설정을 바꿀 때만 물어요.",
-     "warn": "묻지 않고 끝까지 해요. 조심할 일은 검토 AI 가 먼저 봐요."},
+     "warn": "설치와 외부 전송은 AI가 먼저 검토해요."},
     {"id": "super", "label": "Super", "tag": "중요한 일만 확인", "icon": "super",
      "desc": "다른 폴더의 파일 수정, 실행, 일반 설치까지 바로 진행해요. 원본 삭제, 인증 정보, 결제·외부 전송, 운영 서버와 보안 설정 변경은 확인해요. Mac 접근 권한은 직접 허용해야 해요.",
      "warn": "다른 폴더의 파일도 수정할 수 있어요. 모든 변경을 되돌릴 수 있는 건 아니에요."},
@@ -94,7 +96,6 @@ def _conf(c=None):
     if c is not None:
         return c
     try:
-        import config
         return config.get()
     except Exception:
         return {}
@@ -119,7 +120,6 @@ def _custom(c):
     if not mine:
         return False
     try:
-        import permissions
         base = permissions.PRESETS["normal"]["modes"]
     except Exception:
         return False
@@ -134,13 +134,11 @@ def _facts(job_id=None, job=None):
         out = {"entry": job.get("entry_id"), "project": job.get("project") or job.get("topic"),
                "engine": job.get("engine") or pick.get("engine")}
     if job_id is not None and LOOKUP:
-        try:
+        with oops.quiet():
             got = LOOKUP(job_id) or {}
             for k, v in got.items():
                 if v not in (None, "") and out.get(k) in (None, ""):
                     out[k] = v
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     return out
 
 
@@ -170,14 +168,15 @@ def of_job(job_id=None, job=None, c=None):
         cap = outside_cap(c)
         if ORDER.index(lv) > ORDER.index(cap):
             return cap, "outside"
+    if why in ("thread", "project", "engine") and f.get("capped") and ORDER.index(lv) > ORDER.index(stored(c)):   # 좁은 키나 맡긴 일은 줄을 골라 단계를 넓히지 못한다
+        lv, why = stored(c), "outside"
     if lv == "super" and _super_disabled():
         return "basic", "base"
     return lv, why
 
 
 def _super_disabled():
-    import os
-    return os.environ.get("HUB_SUPER") == "0"
+    return os.environ.get("PLOP_SUPER") == "0"
 
 
 @contextlib.contextmanager
@@ -211,7 +210,7 @@ def at_least(lv, c=None):
 
 
 def ultra(job_id=None, c=None):
-    """슈퍼모드인가. job_id 를 주면 그 일의 단계로 본다(걸어 둔 것이 없을 때). HUB_SUPER=0 이면 늘 아님. (옛 이름 그대로 둠)"""
+    """슈퍼모드인가. job_id 를 주면 그 일의 단계로 본다(걸어 둔 것이 없을 때). PLOP_SUPER=0 이면 늘 아님. (옛 이름 그대로 둠)"""
     if _super_disabled():
         return False
     if getattr(_T, "lv", None) in BY_ID:

@@ -1,4 +1,4 @@
-// Test the production HTML against an isolated in-memory hub. All browser requests are intercepted.
+// Test the production HTML against an isolated in-memory plop. All browser requests are intercepted.
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {chromium,webkit}=require(process.env.PW||'playwright-core');
 const pageHTML=fs.readFileSync(process.env.PLOP_HTML||__dirname+'/../web/index.html','utf8');
@@ -106,9 +106,9 @@ for(const width of (process.env.WIDTHS||'390,768,1440,320,980,1920').split(',').
    const row=picker.locator('#fp-list button').first();
    await row.waitFor();
    await waitFor(340);
-   const panel=await picker.boundingBox(),option=await row.boundingBox(),footer=await picker.locator('footer').boundingBox();
+   const panel=await picker.boundingBox(),option=await row.boundingBox(),body=await picker.locator('section').boundingBox();
    assert(panel.y>=0&&panel.y+panel.height<=end+1&&Math.abs(panel.x-expanded.x)<2);
-   assert(option.y+Math.min(44,option.height)<=footer.y+1,JSON.stringify({width,option,footer}));
+   assert(option.y>=body.y&&option.y+Math.min(44,option.height)<=body.y+body.height+1,JSON.stringify({width,option,body}));
    await picker.locator('[data-act=close]').click();
    assert.equal(await input.inputValue(),longer);
    await input.fill(msg);
@@ -122,10 +122,9 @@ for(const width of (process.env.WIDTHS||'390,768,1440,320,980,1920').split(',').
    await picker.locator('[data-act=close]').click();
    assert.equal(await input.inputValue(),msg);
    assert(await input.evaluate(t=>t.ownerDocument.activeElement===t));
-   assert.equal(await perm.innerText(),'Auto');
+   assert.equal((await perm.innerText()).trim(),'Auto');
    await page.locator('#send').click();
    await picker.locator('[data-act=pick]').click();
-   await picker.locator('[data-act=ok]').click();
    await waitFor(600);
    assert.equal(uploads.length,1);
    assert.equal(uploads[0].folder.stamp,'1-2');

@@ -36,7 +36,7 @@ class Telegram(Channel):
         for i in range(0, len(body), 4000):
             self.api("sendMessage", chat_id=self.conf.get("chat_id"), text=body[i:i + 4000], disable_web_page_preview=True)
 
-    def start_inbound(self, hub):
+    def start_inbound(self, plop):
         def loop():
             offset = 0
             while True:
@@ -46,23 +46,21 @@ class Telegram(Channel):
                         m = u.get("message") or {}
                         # 정해 둔 대화에서 온 글만 받는다
                         if m.get("text") and str((m.get("chat") or {}).get("id")) == str(self.conf.get("chat_id")):
-                            hold = getattr(hub, "hold_offline", None)   # 플롭-481: 꺼져 있던 동안 쓴 밀린 글은 받아 뒀다가 모아서 정리
+                            hold = getattr(plop, "hold_offline", None)   # 플롭-481: 꺼져 있던 동안 쓴 밀린 글은 받아 뒀다가 모아서 정리
                             if hold and hold(m["text"][:8000], "hub", m.get("date") or 0):
                                 continue
-                            out = hub.capture(m["text"][:8000], "hub")
+                            out = plop.capture(m["text"][:8000], "hub")
                             n = len(out.get("parts") or [])
                             if n:
                                 self.api("sendMessage", chat_id=self.conf.get("chat_id"), text="일 목록에 올렸어요 (%d개)." % n)
                             elif out.get("talk"):
-                                threading.Thread(target=self._answer, args=(hub, out["talk"]["reply_id"]), daemon=True).start()
+                                threading.Thread(target=self._answer, args=(plop, out["talk"]["reply_id"]), daemon=True).start()
                 except Exception:
                     time.sleep(15)
         threading.Thread(target=loop, daemon=True).start()
 
-    def _answer(self, hub, reply_id):
-        text = hub.wait_talk(reply_id, 240)
+    def _answer(self, plop, reply_id):
+        text = plop.wait_talk(reply_id, 240)
         if text:
-            try:
+            with oops.quiet():
                 self.send("msg", text, "", {})
-            except Exception as _oops_e:
-                oops.note(_oops_e)

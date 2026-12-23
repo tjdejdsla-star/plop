@@ -6,6 +6,7 @@
 - 서버 안에서만 적는다(ON). 따로 도는 도구·훅에서는 세기만 한다.
 GET /internal/oops → {"total", "sites": [{"where", "n", "kind", "last"}]} 자주 넘기는 자리부터.
 """
+import functools
 import os
 import sys
 import threading
@@ -17,10 +18,10 @@ _lock = threading.Lock()
 _sites = {}     # where → [n, kind, last, logged_at]
 
 
-def note(e=None):
+def note(e=None, tb=None):
     try:
-        f = sys._getframe(1)
-        where = "%s:%d" % (os.path.basename(f.f_code.co_filename), f.f_lineno)
+        f = tb.tb_frame if tb else sys._getframe(1)
+        where = "%s:%d" % (os.path.basename(f.f_code.co_filename), tb.tb_lineno if tb else f.f_lineno)
         func = f.f_code.co_name
     except Exception:
         where, func = "?", ""
@@ -38,9 +39,41 @@ def note(e=None):
             say = True
     if say:
         try:
-            sys.stderr.write("[hub] 넘긴 오류 %s (%s) %s · %d번째\n" % (where, func, kind, s[0]))
+            sys.stderr.write("[plop] 넘긴 오류 %s (%s) %s · %d번째\n" % (where, func, kind, s[0]))
         except Exception:
             pass
+
+
+class quiet:
+    """with oops.quiet(): … — 그 안의 오류는 한 줄 남기고 넘어간다. 종류를 주면 그 종류만."""
+    __slots__ = ("kinds",)
+
+    def __init__(self, *kinds):
+        self.kinds = kinds or (Exception,)
+
+    def __enter__(self):
+        pass
+
+    def __exit__(self, kind, e, tb):
+        if kind is None or not issubclass(kind, self.kinds):
+            return False
+        note(e, tb)
+        return True
+
+
+def give(value, *kinds):
+    """@oops.give(None) — 그 함수에서 오류가 나면 이 값을 준다. list·dict 를 주면 부를 때마다 새 빈 것."""
+    kinds = kinds or (Exception,)
+
+    def deco(fn):
+        @functools.wraps(fn)
+        def run(*a, **kw):
+            try:
+                return fn(*a, **kw)
+            except kinds:
+                return value() if value in (list, dict) else value
+        return run
+    return deco
 
 
 def listing(limit=60):

@@ -1,12 +1,12 @@
-"""talkthread-1203 시험: 대화 말풍선에 이어진 줄이 붙는가. 쓰기: python3 test_talkthread.py <hub 폴더> <db 경로>"""
+"""talkthread-1203 시험: 대화 말풍선에 이어진 줄이 붙는가. 쓰기: python3 test_talkthread.py <plop 폴더> <db 경로>"""
 import sys, json, os, tempfile
-HUB = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, HUB)
+PLOP = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PLOP)
 import store as S, dispatch as D
 if len(sys.argv) > 2:
     st = S.Store(sys.argv[2])
 else:   # polish5-1210: 인자 없이 돌리면 임시 DB 에 줄·일·말을 만들어 혼자 돈다
-    st = S.Store(os.path.join(tempfile.mkdtemp(prefix="talkthread-"), "hub.db"))
+    st = S.Store(os.path.join(tempfile.mkdtemp(prefix="talkthread-"), "plop.db"))
     D.ensure(st)
     _t = D.new_thread(st, "시험 줄")
     _tid = _t["id"] if isinstance(_t, dict) else int(_t)

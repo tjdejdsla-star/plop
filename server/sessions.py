@@ -18,6 +18,7 @@ import threading
 import time
 
 import config
+import macproc
 
 _LOCK = threading.Lock()
 _CACHE = {"at": 0.0, "out": None}
@@ -28,7 +29,7 @@ MAX_FILE = 64 * 1024
 
 def _dir():
     c = (config.get().get("sessions") or {}) if isinstance(config.get().get("sessions"), dict) else {}
-    return os.path.expanduser(str(c.get("dir") or os.environ.get("HUB_SESSIONS_DIR") or "~/.claude/sessions"))
+    return os.path.expanduser(str(c.get("dir") or os.environ.get("PLOP_SESSIONS_DIR") or "~/.claude/sessions"))
 
 
 def _alive(pid) -> bool:
@@ -101,6 +102,11 @@ def mem_free():
         return _MEM["pct"]
     pct = None
     if sys.platform == "darwin":
+        try:
+            pct = (macproc.memory() or {}).get("free")
+        except Exception:
+            pct = None
+    if sys.platform == "darwin" and pct is None:
         try:
             r = subprocess.run(["/usr/bin/memory_pressure", "-Q"], capture_output=True, text=True, timeout=4)
             m = re.search(r"free percentage:\s*(\d+)%", r.stdout)

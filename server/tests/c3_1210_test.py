@@ -1,21 +1,15 @@
 """c3-1210: 내 기능 needs·plop 판 범위, COMPAT 꼬리표 목록."""
 import json
+import _tools
+check = _tools.Check(stop=False)
 import os
 import subprocess
 import sys
 import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-os.environ.setdefault("HUB_DATA", tempfile.mkdtemp(prefix="c3-"))
+os.environ.setdefault("PLOP_DATA", tempfile.mkdtemp(prefix="c3-"))
 import addons
-
-bad = []
-
-
-def check(name, ok):
-    print(("ok   " if ok else "FAIL ") + name)
-    if not ok:
-        bad.append(name)
 
 
 v = addons.plop_version()
@@ -53,5 +47,5 @@ check("builtin newapp 은 run", addons.std(addons._load_one(os.path.join(ROOT, "
 out = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "compat_list.py")], capture_output=True, text=True).stdout
 check("COMPAT 목록 (%s)" % out.strip().split("\n")[-1], "COMPAT" in out and int(out.strip().split()[-1].rstrip("곳")) >= 5)
 
-print("\n%d 실패" % len(bad) if bad else "\n모두 통과")
-sys.exit(1 if bad else 0)
+print("\n%d 실패" % len(check.bad) if check.bad else "\n모두 통과")
+sys.exit(1 if check.bad else 0)

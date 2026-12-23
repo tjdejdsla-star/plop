@@ -9,7 +9,7 @@ function makeSettingsPane(){
     <nav class="settings-rail" aria-label="설정 항목">
       <h2>설정<button class="s3back" type="button" aria-label="설정 닫기" title="설정 닫기 (Esc)" data-act="setback"><span class="bk">${ic('back')}</span><span class="cx">${ic('x')}</span></button></h2>
       <div class="s3nav"><p class="s3gl">앱 설정</p><p class="s3gl g2">AI 및 연결</p>${SG3.map(([key,label])=>`<button type="button" class="s3li" data-act="gs" data-v="${key}">
-        <svg viewBox="0 0 24 24" aria-hidden="true">${SG3I[key].split('|').map(d=>`<path d="${d}"/>`).join('')}</svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true">${SG3I[key].split('|').map(d=>(d[0]==='='?`<path d="${d.slice(1)}" fill="currentColor" stroke="none" fill-rule="evenodd"/>`:d[0]==='~'?`<path d="${d.slice(1)}" class="cut"/>`:`<path d="${d}"/>`)).join('')}</svg>
         <span>${esc(label)}</span>${ic('chev','chv')}</button>`).join('')}</div>
     </nav>
     <div class="settings-main">
@@ -107,6 +107,7 @@ function settingsOpen(page){
 function settingsClose(restore=true){
   if(!S.settingsOpen) return;
   S.settingsOpen=false;
+  accountDismiss();
   const area=$('.settings-scroll');
   if(area){area._enter?.cancel();delete area.dataset.section;}
   root.classList.remove('wd-settings');
@@ -124,6 +125,13 @@ function settingsClose(restore=true){
 function settingsKeys(e){
   if(!S.settingsOpen) return false;
   const target=e.composedPath()[0];
+  if(accountUI.adding&&e.key==='Tab'){
+    const items=[...doc.querySelectorAll('#wdS .acct-sheet :is(button,input,a[href])')].filter(el=>!el.disabled&&el.getClientRects().length);
+    if(!items.includes(target)||target===(e.shiftKey?items[0]:items.at(-1))){
+      e.preventDefault();(e.shiftKey?items.at(-1):items[0])?.focus();
+    }
+    return true;
+  }
   if(e.key==='Escape'||((e.metaKey||e.ctrlKey)&&e.key==='[')){
     e.preventDefault();e.stopImmediatePropagation();
     if(accountUI.adding){(accountUI.step===3&&accountUI.wait.cancel||(()=>accountAction('cancel')))();return true}
@@ -154,9 +162,23 @@ function settingsKeys(e){
 
 // 계정 확인은 설정 본문을 막지 않는다. 화면을 다시 그려도 입력하던 별칭을 보존한다.
 // AI 계정과 Google 계정을 한 목록에 두고, 추가는 '계정 추가' 하나에서 종류를 고른다.
-const accountUI={items:null,google:null,at:0,loading:false,saving:false,adding:false,kind:'',step:1,label:'',mail:true,drive:true,confirm:'',message:'',seq:0,watch:0};
+const accountUI={items:null,google:null,at:0,loading:false,saving:false,adding:false,kind:'',step:1,label:'',auth:'login',mail:true,drive:true,confirm:'',message:'',receipt:'',seq:0,watch:0};
 const accountTitles={claude:'Claude',codex:'Codex',gemini:'Gemini'};
-const accountKinds=[['claude','Claude','대화·코딩'],['codex','Codex','코딩'],['gemini','Gemini','검색·검토'],['google','Google','메일 보내기·Drive']];
+const accountKinds=[['claude','Claude','대화·코딩'],['codex','Codex','코딩'],['gemini','Gemini','로그인 또는 API 키'],['google','Google','메일 보내기·Drive']];
+function accountDismiss(){
+  const field=doc.querySelector('#wdS .acct-sheet input[name=api_key]');
+  if(field) field.value='';
+  accountUI.adding=false;
+}
+function accountInput(field){
+  if(field.name==='label') accountUI.label=field.value;
+  if(field.name!=='api_key') return;
+  const key=field.value.trim(), issue=/\s/.test(key)?'키 중간에 공백이 있어요. 키만 다시 붙여 넣어 주세요.':key.length>4096?'키가 너무 길어요. 키만 붙여 넣어 주세요.':'';
+  field.form.querySelector('[type=submit]').disabled=accountUI.saving||!key||!!issue;
+  field.setAttribute('aria-invalid',String(!!issue));
+  const hint=field.form.querySelector('#acct-key-error');
+  hint.textContent=issue;hint.hidden=!issue;
+}
 async function accountLoad(force=false){
   const u=accountUI;
   if(u.loading||u.saving||(!force&&Date.now()-u.at<45000)) return;
@@ -180,48 +202,32 @@ function accountSheet(){
   if(accountUI.step===3) return `<div class="acct-scrim"></div><div class="acct-sheet in" data-step="3" role="dialog" aria-modal="true" aria-labelledby="acct-sheet-t">
     <h3 id="acct-sheet-t">${accountUI.wait?.old?'Google 계정 다시 연결':'Google 계정 추가'}</h3><div class="acct-wait"></div></div>`;
   const u=accountUI, busy=u.saving, k=u.kind, g=u.google||{};
+  const viaKey=k==='gemini'&&u.auth==='api_key';
   const title=u.step===1?'어떤 계정을 넣을까요?':(accountKinds.find(x=>x[0]===k)||[])[1]+' 계정 추가';
   let body;
   if(u.step===1){
     body=`<div class="acct-kinds">${accountKinds.map(([id,name,sub])=>`<button type="button" class="acct-kind" data-account="kind" data-id="${id}" aria-pressed="${k===id}"><span class="acct-mk${id==='google'?' rd':''}">${id==='codex'?'X':name[0]}</span><span><b>${name}</b><small>${sub}</small></span></button>`).join('')}</div>`;
   }else{
     const google=k==='google', away=google&&g.local===false, noapp=google&&!g.registered&&!(g.accounts||[]).length;
-    body=`<label class="acct-field"><span>별칭</span><input name="label" autocomplete="off" maxlength="20" placeholder="${google?'예: 학교, 개인':'예: 업무용'}" value="${esc(u.label)}" ${busy?'disabled':''}></label>`+
+    const auth=k==='gemini'?`<div class="acct-auth" role="group" aria-label="등록 방식">
+      <button type="button" data-account="auth" data-id="login" aria-pressed="${u.auth==='login'}" ${busy?'disabled':''}>로그인</button>
+      <button type="button" data-account="auth" data-id="api_key" aria-pressed="${viaKey}" ${busy?'disabled':''}>API 키</button></div>`:'';
+    const keyField=viaKey?`<label class="acct-field"><span>Google AI Studio API 키</span>
+      <input type="password" name="api_key" autocomplete="new-password" autocapitalize="off" spellcheck="false" required aria-describedby="acct-key-error" placeholder="API 키 붙여 넣기" ${busy?'disabled':''}></label>
+      <p role="alert" id="acct-key-error" ${u.message?'':'hidden'}>${esc(u.message)}</p>`:'';
+    const alias=`<label class="acct-field"><span>별칭${viaKey?' (선택)':''}</span><input name="label" autocomplete="off" maxlength="20" placeholder="${google?'예: 학교, 개인':'예: 업무용'}" value="${esc(u.label)}" ${busy?'disabled':''}></label>`;
+    body=auth+keyField+alias+(viaKey?`<div class="acct-key-info">
+      <p class="acct-hint">연결된 Mac에 키를 보관하고, AI 자동 선택에 이 계정을 추가해요.</p>
+      <p class="acct-hint">Google AI 구독과 API 요금은 별도예요. 무료 사용에는 한도가 있고 유료 프로젝트는 사용량에 따라 요금이 나가요.</p>
+      <p class="acct-hint acct-links"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">키 발급</a><a href="https://ai.google.dev/gemini-api/docs/pricing" target="_blank" rel="noopener noreferrer">공식 요금표</a></p></div>`:'')+
       (google?`<div class="acct-checks" role="group" aria-label="쓸 기능"><button type="button" role="checkbox" data-account="svc" data-id="mail" aria-checked="${u.mail}">Gmail 보내기</button><button type="button" role="checkbox" data-account="svc" data-id="drive" aria-checked="${u.drive}">Drive에 올리기</button></div>`:'')+
-      `<p class="acct-hint">${away?'Google 계정은 플롭이 켜진 Mac 앞에서 더해요.':noapp?'먼저 Mac 앞에서 설정 › Mac 제어와 Google 에 Google Cloud 앱을 한 번 등록해 주세요.':google?'이 Mac의 브라우저에서 Google 로그인 창이 열려요. 받은편지함은 읽지 않아요.':'Mac에서 로그인 창이 열려요. 마치면 목록에 저절로 나타나요.'}</p>`;
+      (viaKey?'':`<p class="acct-hint">${away?'Google 계정은 plop 이 켜진 Mac 앞에서 더해요.':noapp?'먼저 Mac 앞에서 설정 › Mac 제어와 Google 에 Google Cloud 앱을 한 번 등록해 주세요.':google?'이 Mac의 브라우저에서 Google 로그인 창이 열려요. 받은편지함은 읽지 않아요.':'Mac에서 로그인 창이 열려요. 마치면 목록에 저절로 나타나요.'}</p>`);
   }
   const ok=u.step===1?`<button type="button" class="s3b dk" data-account="next" ${k?'':'disabled'}>다음</button>`:
-    `<button type="submit" class="s3b dk" ${busy||(k==='google'&&(g.local===false||!(u.mail||u.drive)||(!g.registered&&!(g.accounts||[]).length)))?'disabled':''}>${k!=='google'?'추가하고 로그인':g.local===false?'Mac 에서 더할 수 있어요':'Google에서 계속'}</button>`;
+    `<button type="submit" class="s3b dk" ${busy||viaKey||(k==='google'&&(g.local===false||!(u.mail||u.drive)||(!g.registered&&!(g.accounts||[]).length)))?'disabled':''}>${viaKey?(busy?'등록 중…':'키로 등록'):k!=='google'?'추가하고 로그인':g.local===false?'Mac 에서 더할 수 있어요':'Google에서 계속'}</button>`;
   return `<div class="acct-scrim" data-account="cancel"></div><form class="acct-sheet${u.slide?' in':''}" data-step="${u.step}" role="dialog" aria-modal="true" aria-labelledby="acct-sheet-t">
-    <p class="acct-step">${u.step} / 2</p><h3 id="acct-sheet-t">${esc(title)}</h3>${body}
-    <div class="acct-acts">${u.step===2?`<button type="button" class="s3b q" data-account="back">이전</button><span></span>`:''}<button type="button" class="s3b q" data-account="cancel">취소</button>${ok}</div></form>`;
-}
-function accountPanel(){
-  accountLoad();
-  const u=accountUI, busy=u.loading||u.saving, g=u.google||{};
-  const button=(action,label,id='',style='')=>`<button type="button" class="s3b ${style}" data-account="${action}" data-id="${esc(id)}" ${busy?'disabled':''}>${label}</button>`;
-  const order=Object.keys(accountTitles);
-  const ai=(u.items||[]).slice().sort((a,b)=>order.indexOf(a.provider)-order.indexOf(b.provider)).map(x=>{
-    const ready=x.state==='ready', title=accountTitles[x.provider]||x.provider;
-    const status=ready?(x.preferred?'사용 중':x.enabled?'연결됨 · 사용 가능':'연결됨'):x.state==='login'?'로그인 필요':'연결 확인 필요';
-    const remove=u.confirm===x.name, info=remove?'목록에서만 빼요. Mac의 로그인 자료는 남아요.':status;
-    const actions=remove?button('cancel','취소')+button('remove','목록에서 빼기',x.name,'dk'):
-      (ready?(x.preferred?'<span class="s3q">사용 중</span>':button('select','전환',x.name)):button('login','로그인',x.name))+
-      (!x.main?button('ask','빼기',x.name,'q'):'');
-    return s3r(`<span class="acct-mk">${({codex:'X'})[x.provider]||title[0]}</span>${esc(title)}<span class="acct-sep">·</span>${esc(x.label)}`,actions,ready&&x.preferred?'':info,'account-row');
-  });
-  const ga=g.accounts||[];
-  const svc=a=>a.services.map(k=>k==='mail'?'메일':'Drive').join(' · ');
-  const gr=ga.map((a,i)=>{const nm=a.label||a.email||'Google 계정 '+(i+1);return s3r(`<span class="acct-mk rd">${esc(nm[0].toUpperCase())}</span>${esc(nm)}${a.default&&ga.length>1?'<span class="acct-tag">기본</span>':''}`,
-    a.uid?(a.stale?button('glink','다시 연결',a.uid):'')+(a.default?'':button('gdefault','기본으로',a.uid,'q'))+button('grename','별칭',a.uid,'q')+button('gremove','해제',a.uid,'q'):'',
-    (a.stale?'다시 연결 필요 · ':'')+(a.label&&a.email?a.email+' · ':'')+svc(a),'account-row')});
-  if(!ga.length) gr.push(s3r('연결된 Google 계정이 없어요','',g.error?'Google 연결 상태를 확인하지 못했어요.':'계정 추가에서 Google 을 골라 이어요.','off'));
-  return `<section class="account-panel" aria-label="계정">
-    <div class="account-title"><b>계정</b><span class="account-tools">${button('refresh',u.loading?'확인 중…':'새로고침','','q')}${button('add','계정 추가','','dk')}</span></div>
-    ${s3box('AI',ai)}${s3box('Google',gr)}
-    <p role="status">${esc(u.saving?'변경 중이에요…':u.message||(ga.length&&g.local===false?'Google 계정은 플롭이 켜진 Mac 에서 더하고 바꿔요.':ga.length>1?'일을 맡길 때 "학교 메일로"처럼 말하면 그 Google 계정을 써요.':'AI 계정은 한도를 다 쓰면 다음 계정으로 넘겨요.'))}</p>
-    ${u.adding?accountSheet():''}
-  </section>`;
+    <p class="acct-step">${u.step} / 2</p><h3 id="acct-sheet-t">${esc(title)}</h3>${body}${!viaKey&&u.message?`<p role="alert">${esc(u.message)}</p>`:''}
+    <div class="acct-acts">${u.step===2?`<button type="button" class="s3b q" data-account="back" ${busy?'disabled':''}>이전</button><span></span>`:''}<button type="button" class="s3b q" data-account="cancel" ${busy?'disabled':''}>취소</button>${ok}</div></form>`;
 }
 // Google 로그인은 브라우저에서 이어진다. 기다리는 창과 결과 판단은 direct_panel.js 한 벌을 같이 쓴다.
 async function accountGoogle(old){   // old: 다시 연결할 계정
@@ -237,58 +243,82 @@ async function accountGoogle(old){   // old: 다시 연결할 계정
     if(!box?.isConnected){tab?.close();return}
     wait.cancel=googleWait(box,{tab,label,services,close:()=>ended(),
       done(message,google){u.google={...google,local:true};ended(message)}}).cancel;
-  }catch(_){tab?.close();ended('연결 설정을 열 수 없어요. 플롭이 켜진 Mac 에서 다시 해 주세요.')}
+  }catch(_){tab?.close();ended('연결 설정을 열 수 없어요. plop 이 켜진 Mac 에서 다시 해 주세요.')}
 }
 async function accountDirect(body){
   const r=await fetch('/internal/direct',{method:'POST',headers:{'Content-Type':'application/json','X-Plop-Settings':'direct'},body:JSON.stringify(body)});
   const d=await r.json().catch(()=>({}));
-  if(!r.ok){const e=Error(d.error||'Google 설정은 플롭이 켜진 Mac 에서 바꿀 수 있어요.');e.plop=1;throw e}
+  if(!r.ok){const e=Error(d.error||'Google 설정은 plop 이 켜진 Mac 에서 바꿀 수 있어요.');e.plop=1;throw e}
   return d;
 }
 function accountFocus(sel){ setTimeout(()=>doc.querySelector('#wdS '+sel)?.focus({preventScroll:true}),0) }
-async function accountAction(action,id){
+async function accountAction(action,id,field){
   const u=accountUI;
   if(u.saving) return;
+  if(action==='auth'&&u.auth===id){accountFocus('.acct-sheet input');return}
+  u.receipt='';
   if(action==='refresh'){u.message='';accountLoad(true);return}
-  if(['add','ask','cancel','kind','next','back','svc'].includes(action)){
-    if(action==='add'){Object.assign(u,{adding:true,step:1,kind:'',label:'',mail:true,drive:true,confirm:''})}
-    if(action==='cancel'){u.adding=false;u.confirm='';u.label=''}
+  if(['add','ask','cancel','kind','next','back','svc','auth'].includes(action)){
+    if(action==='add'){Object.assign(u,{adding:true,step:1,kind:'',label:'',auth:'login',mail:true,drive:true,confirm:''})}
+    if(action==='cancel'){accountDismiss();u.confirm='';u.label=''}
     if(action==='ask'){u.confirm=id}
     if(action==='kind'){u.kind=id; if(matchMedia('(max-width:900px)').matches) u.step=2}   // 폰 꼴: 줄을 누르면 바로 다음 화면
     if(action==='next'&&u.kind){u.step=2}
-    if(action==='back'){u.step=1}
+    if(action==='back'){u.step=1;u.auth='login'}
+    if(action==='auth') u.auth=id;
     if(action==='svc'){u[id]=!u[id]}
-    u.message='';u.slide=['add','kind','next','back'].includes(action);s3Draw();u.slide=false;
-    if(u.adding) accountFocus(u.step===2?'.acct-sheet input':action==='kind'?`.acct-kind[data-id="${id}"]`:'.acct-kind');
+    u.message='';u.slide=['add','kind','next','back'].includes(action);
+    doc.activeElement?.blur();s3Draw(true);u.slide=false;
+    if(u.adding) accountFocus(u.step===2?(u.kind==='gemini'&&action!=='auth'?'.acct-auth [aria-pressed=true]':'.acct-sheet input'):action==='kind'?`.acct-kind[data-id="${id}"]`:'.acct-kind');
     else if(action==='cancel') accountFocus('[data-account="add"]');
     return;
   }
   if(u.loading&&action!=='create') return;
   const google=action[0]==='g'&&action!=='create', who=(u.google?.accounts||[]).find(a=>a.uid===id);
   if(google&&!who) return;
-  if(action==='gremove'&&!confirm(who.email+' 연결을 이 Mac에서 지우고 Google 에서 플롭 권한을 해제할까요?')) return;
+  if(action==='gremove'&&!confirm(who.email+' 연결을 이 Mac에서 지우고 Google 에서 plop 권한을 해제할까요?')) return;
   let label;
   if(action==='grename'){label=prompt('이 계정의 별칭 (20자까지, 비우면 주소로 보여요)',who.label||'');if(label===null)return}
-  const create=action==='create', viaGoogle=create&&u.kind==='google';
+  const create=action==='create', viaGoogle=create&&u.kind==='google', viaKey=create&&u.kind==='gemini'&&u.auth==='api_key';
+  const key=viaKey?field?.value.trim():'';
+  if(viaKey&&(!key||/\s/.test(key)||key.length>4096)){
+    if(field){accountInput(field);field.focus()}
+    return;
+  }
+  if(field) field.value='';
   if(!create&&!google&&!u.items?.some(x=>x.name===id))return;
   let tab;
   if(viaGoogle||action==='glink') return accountGoogle(who);
   u.saving=true;u.failed=false;
-  u.message='';doc.activeElement?.blur();s3Draw();
+  u.message='';doc.activeElement?.blur();s3Draw(true);
   try{
     if(google){
       await accountDirect(action==='gremove'?{action:'disconnect',uid:id}:action==='gdefault'?{action:'default',uid:id}:{action:'rename',uid:id,label});
       u.message=action==='gremove'?'연결을 해제했어요.':'저장했어요.';
     }else{
-      const r=await post1('/engines/accounts'+(create?'':'/'+encodeURIComponent(id)+'/'+action),create?{label:u.label,provider:u.kind}:{},18000);
+      const r=await post1('/engines/accounts'+(create?'':'/'+encodeURIComponent(id)+'/'+action),create?{label:u.label,provider:u.kind,...(viaKey?{auth:'api_key',api_key:key}:{})}:{},18000);
       if(!r?.ok||!r.name) throw Error();
-      u.message=r.say||'저장했어요.'; u.confirm='';u.adding=false;u.label='';
+      if(viaKey) u.receipt=r.say||'Gemini API 키를 저장하고 계정을 등록했어요.';
+      else u.message=r.say||'저장했어요.';
+      u.confirm='';u.adding=false;u.label='';
       macLoadEng();s3ELoad(true);
     }
   }catch(e){
     tab?.close();
-    u.message=e?.plop?e.message:google||viaGoogle?'Google 설정을 바꾸지 못했어요. 플롭이 켜진 Mac 에서 다시 해 주세요.':'로그인 상태와 ‘쓸 AI’ 설정을 확인하세요.';
+    u.message=e?.plop?e.message:viaKey?'키를 등록하지 못했어요. Mac 연결과 키 보관소 권한을 확인한 뒤 키를 다시 붙여 넣어 주세요.':google||viaGoogle?'Google 설정을 바꾸지 못했어요. plop 이 켜진 Mac 에서 다시 해 주세요.':'로그인 상태와 ‘쓸 AI’ 설정을 확인하세요.';
   }finally{
-    u.saving=false;accountLoad(true);s3Soon();
+    u.saving=false;
+    if(viaKey&&u.adding){
+      s3Draw(true);
+      const input=doc.querySelector('#wdS input[name=api_key]');
+      input?.focus();input?.scrollIntoView({block:'nearest'});
+    }else{
+      s3Draw(true);
+      if(u.receipt) doc.querySelector('#wdS .acct-feedback')?.scrollIntoView({block:'nearest'});
+      await accountLoad(true);
+      if(u.receipt&&S.settingsOpen&&s3Cur()==='eng'){
+        s3Draw();accountFocus('.acct-feedback');
+      }
+    }
   }
 }

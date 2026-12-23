@@ -20,6 +20,7 @@ POST /jobs/N/notes {at: {kind: line|text|shot, path?, line?, quote?, x?, y?}, sa
 끄기: config "diffx": {"off": true}
 """
 from __future__ import annotations
+from contextlib import suppress
 
 import json
 import os
@@ -31,6 +32,7 @@ import time
 import config
 import hooks
 import oops
+import shutil, tarfile
 
 SRV = None
 IMAGE = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".ico", ".heic", ".avif", ".tif", ".tiff"}
@@ -51,7 +53,6 @@ ENV_NAME = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=")
 LINK = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)/(issues|pull)/(\d+)")
 ASK_DIFF = re.compile(r"(무엇|뭐|뭘|어디|어떤).{0,14}(바뀌|바뀐|바꿨|바꾼|고쳤|고친|달라)")
 ASK_SAY = re.compile(r"(설명|알려|보여|말해)")
-_xc = {}
 _envseen = set()   # 이미 키를 본 일(디스크 기록은 kv envchk:N)
 _lock = threading.Lock()
 
@@ -103,27 +104,14 @@ def decorate(out):
 
 
 def x_more(jid):
-    """state.done[].x 에 더할 것. 기록 파일이 그대로면 다시 세지 않는다."""
-    import expert, worksite
-    try:
-        mt = os.path.getmtime(worksite.rec_path(int(jid)))
-    except OSError:
+    """state.done[].x 에 더할 것. 셈은 expert 가 한 번만 하고 기억한다."""
+    import expert
+    fs = expert.changed(jid, wait=False)
+    if fs is None:
         return None
-    with _lock:
-        hit = _xc.get(jid)
-        if hit and hit[0] == mt:
-            return hit[1]
-    fs = []
-    for s in expert._sites(jid):
-        if s.get("kind", "git") == "git":
-            fs += expert._numstat(s)
     v = {"test_add": sum(f["add"] for f in fs if TEST.search(f["path"])), "gen_add": sum(f["add"] for f in fs if GEN.search(f["path"]))}
     if len(fs) > MANY:
         v["warn"] = "바뀐 파일이 %d개로 많아요" % len(fs)
-    with _lock:
-        _xc[jid] = (mt, v)
-        if len(_xc) > 500:
-            _xc.pop(next(iter(_xc)))
     return v
 
 
@@ -232,12 +220,10 @@ def blame(path, line, repo=None):
     jid = int(m.group(1))
     j = SRV.STORE.job(jid) or {}
     eng = ""
-    try:
+    with suppress(ValueError, AttributeError):
         pick = j.get("pick")
         pick = json.loads(pick) if isinstance(pick, str) else (pick or {})
         eng = pick.get("label") or pick.get("engine") or ""
-    except (ValueError, AttributeError):
-        pass
     return {"job": jid, "engine": eng or j.get("engine") or "", "title": j.get("title") or "", "commit": sha[:12]}
 
 
@@ -329,7 +315,7 @@ def revert_file(jid, path):
 
 def _plain_file(jid, x, path):
     """plain_snap 의 tar 에서 파일 하나만 되돌린다. 지금 파일은 지우지 않고 _정리대기 로 옮긴다. 이 사본 폴더 밖이면 None."""
-    import shutil, tarfile, worksite
+    import worksite
     p = os.path.realpath(x.get("path") or "")
     full = os.path.realpath(path if os.path.isabs(path) else os.path.join(p, path))
     if not p or full == p or os.path.commonpath([full, p]) != p:
@@ -508,18 +494,14 @@ def attach_links(jids, urls):
                 set_link(tid, u, True)
 
 
-def _wcapture(nxt, text, *a, **k):
-    out = nxt(text, *a, **k)
-    try:
-        urls = sorted(set(m.group(0) for m in LINK.finditer(str(text or ""))))
-        jids = [p["id"] for p in (out or {}).get("parts") or [] if isinstance(p, dict) and isinstance(p.get("id"), int)]
-        if urls and jids:
-            for j in jids:   # 끝나는 때 이슈 카드를 묻도록 먼저 적어 둔다(읽기는 뒤에서)
-                SRV.STORE.set("job_links:%d" % j, urls)
-            threading.Thread(target=attach_links, args=(jids, urls), daemon=True, name="diffx-links").start()
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    return out
+def _linked(parts, text, *a, **k):
+    """일로 올린 글에 GitHub 링크가 있으면 그 내용을 읽어 지시에 붙인다. 이어 시킨 말(followup)은 이미 도는 일이라 뺀다."""
+    urls = sorted(set(m.group(0) for m in LINK.finditer(str(text or ""))))
+    jids = [p["id"] for p in parts or [] if isinstance(p, dict) and isinstance(p.get("id"), int) and not p.get("followup")]
+    if urls and jids:
+        for j in jids:   # 끝나는 때 이슈 카드를 묻도록 먼저 적어 둔다(읽기는 뒤에서)
+            SRV.STORE.set("job_links:%d" % j, urls)
+        threading.Thread(target=attach_links, args=(jids, urls), daemon=True, name="diffx-links").start()
 
 
 def _issue_card(_none, jid, *a):
@@ -596,25 +578,21 @@ def tick_issues(store, c):
 def env_names(path):
     """KEY=값 파일에서 이름만. 값은 쓰지 않고 그 자리에서 버린다."""
     out = set()
-    try:
+    with suppress(OSError):
         with open(path, encoding="utf-8", errors="replace") as f:
             for ln in f:
                 m = ENV_NAME.match(ln)
                 if m:
                     out.add(m.group(1))
-    except OSError:
-        pass
     return out
 
 
 def missing_keys(d, origin=None):
     """프로젝트 규칙(siteopts)의 keys 칸이 있으면 그것을, 없을 때만 .env.example 들의 이름을 본다."""
     want = set()
-    try:
+    with oops.quiet():
         import siteopts
         want = set(siteopts.rules_for_dir(origin or d).get("keys") or [])
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     if not want:
         for n in ENV_EXAMPLES:
             want |= env_names(os.path.join(d, n))
@@ -624,11 +602,9 @@ def missing_keys(d, origin=None):
     for root in filter(None, (d, origin)):
         for n in (".env", ".env.local"):
             have |= env_names(os.path.join(root, n))
-    try:
+    with oops.quiet():
         import keybox
         have |= set(keybox.names())
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return sorted(want - have)
 
 
@@ -669,11 +645,11 @@ def env_check_once():
 
 def _loop():
     while True:
-        time.sleep(float(os.environ.get("HUB_DIFFX_TICK") or 30))
+        time.sleep(float(os.environ.get("PLOP_DIFFX_TICK") or 30))
         try:
             env_check_once()
         except Exception as e:
-            sys.stderr.write("[hub] diffx env: %s %s\n" % (type(e).__name__, str(e)[:160]))
+            sys.stderr.write("[plop] diffx env: %s %s\n" % (type(e).__name__, str(e)[:160]))
 
 
 # ------------------------------------------------------------ state
@@ -682,12 +658,10 @@ def _state(out):
         return None
     for d in out.get("done") or []:
         if isinstance(d, dict) and isinstance(d.get("x"), dict) and d.get("id") is not None:
-            try:
+            with oops.quiet():
                 v = x_more(d["id"])
                 if v:
                     d["x"].update(v)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
     return None
 
 
@@ -846,7 +820,7 @@ def install(srv):
     hooks.post(store, "finish_job", _finish_notes, by="diffx")
     hooks.post(store, "finish_job", _issue_card, by="diffx")
     hooks.around(srv.H, "_capture", lambda nxt, h, d, text, src: _capture(nxt, h, d, text, src), by="diffx")
-    hooks.around(srv.WORKER, "capture", lambda nxt, text, *a, **k: _wcapture(nxt, text, *a, **k), by="diffx")
+    hooks.post(srv.WORKER, "_capture_tasks", _linked, by="diffx")
     import signals
     hooks.around(signals, "need_of", lambda nxt, r: _need_of(nxt, r), by="diffx")
     # tidyauto-1217: 따로 두던 github_issues 줄은 GitHub 줄의 "내게 배정"(sig3-1211 assigned)과 같은 일이라 붙이지 않는다.
@@ -856,6 +830,6 @@ def install(srv):
         signals.ALLOW.setdefault("github_issues", [])
         signals.LABEL.setdefault("github_issues", "GitHub 이슈")
         signals.TICKS.setdefault("github_issues", tick_issues)
-    if os.environ.get("HUB_DIFFX_WATCH") != "0":
+    if os.environ.get("PLOP_DIFFX_WATCH") != "0":
         threading.Thread(target=_loop, daemon=True, name="diffx-env").start()
     return True

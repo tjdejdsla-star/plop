@@ -17,7 +17,7 @@ console.log('Screenshots',out);
   const pins=Array.from({length:5},(_,i)=>row(i+1,'done',{pinned:true,title:'사진 기록 '+(i+1)}));
   const state={jobs:[],asks:[],worker:'idle',done:[],mine:[],today:[],talk:[],agents:[],msgs:[],inbox:{pending:[],count:0,new:0}};
   let cards=[old,...pins.slice(0,4)];
-  await page.addInitScript(()=>{window.HUB_API='';window.EventSource=class extends EventTarget{
+  await page.addInitScript(()=>{window.PLOP_API='';window.EventSource=class extends EventTarget{
    constructor(){super();window.stream=this;queueMicrotask(()=>{this.onopen?.({});this.dispatchEvent(new Event('open'))})}
    close(){}
   }});

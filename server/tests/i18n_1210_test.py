@@ -1,17 +1,13 @@
 """i18n-1210 시험 (AI·서버 안 부름). plop 폴더에서: python3 tests/i18n_1210_test.py"""
 import json, os, sys, tempfile
+import _tools
+check = _tools.Check(stop=False)
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-os.environ["HUB_DATA"] = tempfile.mkdtemp()
+os.environ["PLOP_DATA"] = tempfile.mkdtemp()
 os.environ["PLOP_LANG"] = "en"
 import i18n
 
-ok = fail = 0
-def check(name, cond):
-    global ok, fail
-    if cond: ok += 1
-    else:
-        fail += 1; print("실패:", name)
 
 loc = tempfile.mkdtemp()
 i18n.LOCALES = loc
@@ -32,7 +28,7 @@ check("Mac 언어(PLOP_LANG)", i18n.home_lang() == "en")
 check("모르는 언어는 영어", i18n._fit("fr") == "en" and i18n._fit("ko-KR") == "ko" and i18n._fit("en_US") == "en")
 i18n.seen("ko")
 check("앱이 보낸 언어를 기억", i18n.home_lang() == "ko")
-check("기억이 파일에", json.load(open(os.path.join(os.environ["HUB_DATA"], "i18n.json")))["device"] == "ko")
+check("기억이 파일에", json.load(open(os.path.join(os.environ["PLOP_DATA"], "i18n.json")))["device"] == "ko")
 check("한국어면 그대로", i18n.out("그 일이 없어요.") == "그 일이 없어요.")
 tok = i18n.use("en")
 check("요청 동안은 그 요청의 언어", i18n.lang() == "en" and i18n.home_lang() == "ko")
@@ -89,6 +85,21 @@ if os.path.exists(real):
            if isinstance(v, str) and sorted(set(i18n._HOLE.findall(k))) != sorted(set(i18n._HOLE.findall(v)))]
     check("자리 수가 원문과 같음 (%d개 다름)" % len(bad), not bad)
     if bad: print("  예:", bad[:5])
+    for ko, en in (("매주 일요일 오전 9시", "Every Sun 9 AM"), ("매주 월·수·일요일 오전 9시", "Every Mon, Wed, Sun 9 AM"), ("화요일", "Tuesday"),
+                   ("‘보고서’를 학교로 옮겼어요", "Moved “보고서” to 학교"), ("오늘 Claude 한도", "Today Claude usage limit"), ("작성 중 1", "1 draft"),
+                   ("뉴스 요약을 다시 켰어요. 다음은 내일 오전 9시.", "Turned 뉴스 요약 back on. Next: Tomorrow 9 AM.")):
+        check("진짜 사전: " + ko, i18n.out(ko) == en)
+        if i18n.out(ko) != en: print("  나온 글:", i18n.out(ko))
+    # 사용자가 적은 글은 낱말 하나만 영어로 바뀌지 않는다(tests/english_browser_test.cjs 가 웹에서 같은 것을 본다)
+    own = ["앞 판에서 적은 메모", "지민이 상담 준비", "오늘 회의 메모", "택배 보내기", "설문 결과 정리", "약 먹었어요", "치과 예약", "일기", "2층 화분 물 주기",
+           "금요일 회식", "표를 그림으로 바꾸기", "다음 주 월요일 회의"]
+    changed = {s: i18n.out(s) for s in own if i18n.out(s) != s}
+    check("적은 글은 그대로", not changed)
+    if changed: print("  바뀐 글:", changed)
+    for ko, en in (("끝났어요 · 지민이 상담 준비", "Done · 지민이 상담 준비"), ("제목: 오늘 회의 메모", "Title: 오늘 회의 메모"), ("오늘 오전 9시", "Today 9 AM"),
+                   ("Claude 연결", "Claude connection")):
+        check("이름표와 적은 글: " + ko, i18n.out(ko) == en)
+        if i18n.out(ko) != en: print("  나온 글:", i18n.out(ko))
 
-print("통과 %d, 실패 %d" % (ok, fail))
-sys.exit(1 if fail else 0)
+print("통과 %d, 실패 %d" % (check.n, len(check.bad)))
+sys.exit(1 if len(check.bad) else 0)

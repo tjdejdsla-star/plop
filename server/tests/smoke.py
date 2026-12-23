@@ -2,13 +2,13 @@
 # -*- coding: utf-8 -*-
 """가짜 claude 로 서버 전체 흐름을 시험한다:  python3 tests/smoke.py"""
 import json, os, subprocess, sys, tempfile, threading, time, urllib.request, urllib.error
-os.environ.setdefault("HUB_RAM_GATE", "0")   # 시험은 이 컴퓨터의 램 사정과 상관없이 돈다 (램 문지기 시험은 ram_test.py)
+os.environ.setdefault("PLOP_RAM_GATE", "0")   # 시험은 이 컴퓨터의 램 사정과 상관없이 돈다 (램 문지기 시험은 ram_test.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = tempfile.mkdtemp(prefix="hubtest-")
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT="8911",
-           HUB_CLAUDE=tmp + "/claude", ANTHROPIC_API_KEY="should-be-removed", PYTHONDONTWRITEBYTECODE="1",
+PLOP = os.path.dirname(HERE)
+tmp = tempfile.mkdtemp(prefix="ploptest-")
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_SERVER_PORT="8911",
+           PLOP_CLAUDE=tmp + "/claude", ANTHROPIC_API_KEY="should-be-removed", PYTHONDONTWRITEBYTECODE="1",
            PLOP_LANG="ko")
 os.makedirs(tmp + "/Work")
 with open(tmp + "/claude", "w") as f:  # 가짜 claude 를 실행 파일로 감싼다
@@ -19,7 +19,7 @@ ok_n = 0
 
 
 def start():
-    p = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+    p = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
     p.stdout.readline()
     return p
 
@@ -79,8 +79,8 @@ try:
     check("물음에는 바로 답한다: " + (tk[1]["text"] if tk else ""), tk and tk[0]["role"] == "me" and tk[1]["text"].startswith("바로 답합니다"))
     check("Claude 가 다듬은 문구로 바뀐다", st["done"][0]["title"].startswith("다듬은"))
     check("결과 파일 경로가 남는다", st["done"][0].get("path", "").startswith("_AI작업실/drafts/플롭-"))
-    # 한 번에 하나씩 할 때(HUB_PARALLEL=1)는 줄에서 기다리는 단계(1)도 보인다. 동시에 할 때는 바로 작업(2)으로 간다.
-    need = {1, 2, 3, 4} if os.environ.get("HUB_PARALLEL") == "1" else {2, 3, 4}
+    # 한 번에 하나씩 할 때(PLOP_PARALLEL=1)는 줄에서 기다리는 단계(1)도 보인다. 동시에 할 때는 바로 작업(2)으로 간다.
+    need = {1, 2, 3, 4} if os.environ.get("PLOP_PARALLEL") == "1" else {2, 3, 4}
     wait_for(lambda: need <= {j["step"] for e in list(events) for j in e["jobs"]}, 5)  # 마지막 알림이 조금 늦게 닿을 수 있다
     steps = sorted({j["step"] for e in list(events) for j in e["jobs"]})
     check("실시간 알림에 단계 변화가 보인다 %s" % steps, need <= set(steps))
@@ -222,13 +222,13 @@ try:
     except urllib.error.HTTPError as e:
         code = e.code
     check("JSON 이 아닌 형식 거절", code == 415)
-    check("단축어 키 파일이 없으면 거절", call("/capture", {"text": "x"}, {"X-Hub-Key": "abc"})[0] == 401)
+    check("단축어 키 파일이 없으면 거절", call("/capture", {"text": "x"}, {"X-Plop-Key": "abc"})[0] == 401)
     open(tmp + "/data/shortcut.key", "w").write("s3cret\n")
-    check("단축어 키가 틀리면 거절", call("/capture", {"text": "x", "from": "shortcut"}, {"X-Hub-Key": "nope"})[0] == 401)
+    check("단축어 키가 틀리면 거절", call("/capture", {"text": "x", "from": "shortcut"}, {"X-Plop-Key": "nope"})[0] == 401)
     check("터널로 온 단축어는 키가 없으면 거절", call("/capture", {"text": "x", "from": "shortcut"}, {"Cf-Connecting-Ip": "1.2.3.4"})[0] == 401)
-    check("단축어 키가 맞으면 받는다", call("/capture", {"text": "메모 하나 정리해줘", "from": "shortcut"}, {"X-Hub-Key": "s3cret", "Cf-Connecting-Ip": "1.2.3.4"})[0] == 200)
+    check("단축어 키가 맞으면 받는다", call("/capture", {"text": "메모 하나 정리해줘", "from": "shortcut"}, {"X-Plop-Key": "s3cret", "Cf-Connecting-Ip": "1.2.3.4"})[0] == 200)
     html = urllib.request.urlopen(BASE + "/").read().decode()
-    check("화면에 HUB_API 표시가 한 번 들어간다", html.count('<script>window.HUB_API=""</script>') == 1 and html.find('window.HUB_API=""') < 4200)
+    check("화면에 PLOP_API 표시가 한 번 들어간다", html.count('<script>window.PLOP_API=""</script>') == 1 and html.find('window.PLOP_API=""') < 4200)
     print("\n모두 통과 (%d개)" % ok_n)
 finally:
     srv.terminate()

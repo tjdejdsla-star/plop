@@ -2,29 +2,20 @@
 # -*- coding: utf-8 -*-
 """linkdev-1211: 아이폰이 읽는 기기 목록·끊기. 연결은 켜지 않음(시험 plop). python3 tests/linkdev_1211_test.py"""
 import json, os, sys, tempfile, time
+from _tools import check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
+PLOP = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="linkdev-"))
 DATA = tmp + "/data"
 os.makedirs(DATA)
 json.dump({}, open(DATA + "/config.json", "w"))
-os.environ.update(HUB_DATA=DATA, HUB_CONFIG=DATA + "/config.json")
+os.environ.update(PLOP_DATA=DATA, PLOP_CONFIG=DATA + "/config.json")
 os.environ.pop("PLOP_LINK_OFF", None)
 os.environ.pop("PLOP_LINK_ON", None)
-sys.path.insert(0, HUB)
+sys.path.insert(0, PLOP)
 sys.dont_write_bytecode = True
 import link  # noqa: E402
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:500])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 class Bad(Exception):
@@ -66,4 +57,4 @@ try:
     check("없는 기기 404", False)
 except Bad as e:
     check("없는 기기 404", e.code == 404)
-print("통과 %d, 실패 0" % ok_n)
+print("통과 %d, 실패 0" % check.n)

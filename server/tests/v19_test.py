@@ -3,18 +3,19 @@
 """v1.9 시험: 부탁마다 내용을 보고 가장 잘할 AI 를 고른다 (route.py).  python3 tests/v19_test.py
 고르는 방식은 v1.10 에서 능력 카드로 바뀌었고(tests/v110_test.py), 여기서는 1.9 에서 약속한 동작이 그대로인지 본다."""
 import json, os, subprocess, sys, tempfile, threading, time, urllib.request, urllib.error
+import _tools
+from _tools import check, wait_for
 import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
-os.environ.setdefault("HUB_RAM_GATE", "0")   # 시험은 이 컴퓨터의 램 사정과 상관없이 돈다 (램 문지기 시험은 ram_test.py)
+os.environ.setdefault("PLOP_RAM_GATE", "0")   # 시험은 이 컴퓨터의 램 사정과 상관없이 돈다 (램 문지기 시험은 ram_test.py)
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub19-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop19-"))
 PORT, LLM_PORT = 8961, 8962
 BASE = "http://127.0.0.1:%d" % PORT
 os.makedirs(tmp + "/Work/_AI작업실")
 os.makedirs(tmp + "/data")
-ok_n = 0
 
 
 def shim(name, script):
@@ -22,14 +23,6 @@ def shim(name, script):
         f.write('#!/bin/sh\nexec "%s" "%s/%s" "$@"\n' % (sys.executable, HERE, script))
     os.chmod("%s/%s" % (tmp, name), 0o755)
     return "%s/%s" % (tmp, name)
-
-
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
 
 
 # ---------------------------------------------------------------- 가짜 로컬 모델 서버 (OpenAI 호환, 글만 답함)
@@ -74,14 +67,14 @@ CFG = {
     "permissions": {"write_shop": "allow", "write_work": "allow"},
 }
 json.dump(CFG, open(tmp + "/data/config.json", "w"), ensure_ascii=False)
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), PYTHONDONTWRITEBYTECODE="1", FAKE_PLAN_DELAY="0.2")
-env.pop("HUB_PARALLEL", None)
-env["HUB_CARDS"] = os.environ["HUB_CARDS"] = HERE + "/cards-test.json"   # 못박아 둔 시험용 능력 카드 (진짜 값이 바뀌어도 시험은 그대로)
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_SERVER_PORT=str(PORT), PYTHONDONTWRITEBYTECODE="1", FAKE_PLAN_DELAY="0.2")
+env.pop("PLOP_PARALLEL", None)
+env["PLOP_CARDS"] = os.environ["PLOP_CARDS"] = HERE + "/cards-test.json"   # 못박아 둔 시험용 능력 카드 (진짜 값이 바뀌어도 시험은 그대로)
 
 # ---------------------------------------------------------------- 1. 고르는 규칙만 따로 (서버 없이)
 print("1. 고르는 규칙")
-os.environ["HUB_DATA"] = tmp + "/data"
-sys.path.insert(0, HUB)
+os.environ["PLOP_DATA"] = tmp + "/data"
+sys.path.insert(0, PLOP)
 import route  # noqa: E402
 
 
@@ -133,24 +126,7 @@ check("받아쓴 글이 있는 음성은 평소대로", who("안내문 써줘\n\
 
 
 # ---------------------------------------------------------------- 2. 서버에서
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
-
-
-def wait_for(fn, sec=25):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.2)
-    return None
+call = _tools.caller(BASE)
 
 
 def job(jid):
@@ -171,7 +147,7 @@ def talk_done(rid, sec=25):
     return wait_for(lambda: next((x for x in call("/state")[1]["talk"] if x["id"] == rid and x["done"]), None), sec)
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
 try:
     print("2. 일: 내용을 보고 고른다")
@@ -259,6 +235,6 @@ try:
     d = cap("요즘 동향 조사해줘")
     j = done(d["parts"][0]["id"])
     check("로컬 하나뿐이면 로컬이 맡는다", j["status"] == "done" and j["engine"] == "local" and j["pick"]["by"] == "only")
-    print("\n모두 통과 (%d개)" % ok_n)
+    print("\n모두 통과 (%d개)" % check.n)
 finally:
     srv.terminate()

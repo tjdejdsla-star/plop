@@ -19,6 +19,7 @@ state.done[].took = 맡긴 때부터 끝난 때까지 걸린 초(화면이 "N초
 기록: kv "firstrun" = {done_at, closed, notify_asked, notify_allowed, folders:[path]}.
 """
 from __future__ import annotations
+from contextlib import suppress
 
 import oops
 import glob
@@ -30,6 +31,7 @@ import time
 
 import config
 import hooks
+import permmode
 
 KEY = "firstrun"
 DAY = 86400
@@ -107,7 +109,7 @@ def _skip(path):
 
 def _cwd_of_jsonl(path, lines=40):
     """대화 기록 파일 앞부분에서 cwd 를 찾는다. 앞 몇 줄만 읽는다."""
-    try:
+    with suppress(OSError):
         with open(path, encoding="utf-8", errors="replace") as f:
             for _ in range(lines):
                 ln = f.readline()
@@ -122,8 +124,6 @@ def _cwd_of_jsonl(path, lines=40):
                 for c in (o.get("cwd"), (o.get("payload") or {}).get("cwd") if isinstance(o.get("payload"), dict) else None):
                     if isinstance(c, str) and c.startswith("/"):
                         return c
-    except OSError:
-        pass
     return None
 
 
@@ -184,10 +184,8 @@ def folders(fresh=False):
     since = time.time() - 30 * DAY
     counts = {}
     for fn in (_claude_counts, _codex_counts):
-        try:
+        with oops.quiet():
             fn(since, counts)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     merged = {}
     for p, n in counts.items():
         rp = os.path.realpath(p)
@@ -203,7 +201,6 @@ def folders(fresh=False):
 # ------------------------------------------------------------------ 지금 값
 def _perm():
     try:
-        import permmode
         return permmode.stored()
     except Exception as _oops_e:
         oops.note(_oops_e)
@@ -246,19 +243,15 @@ def _link_projects(store, paths):
         name = os.path.basename(p.rstrip("/"))[:40]
         if not name:
             continue
-        try:
+        with oops.quiet():
             have = bool(store.q("SELECT 1 FROM projects WHERE name=?", (name,)))
             if not have:
                 store.x("INSERT INTO projects(name, about, state, created, updated) VALUES(?,?,?,?,?)", (name, "폴더 " + p, "on", now, now))
                 made.append(name)
-            try:   # proj2-1211(225) 그 폴더를 프로젝트에 묶기(이미 묶은 폴더가 없을 때)
+            with oops.quiet():   # proj2-1211(225) 그 폴더를 프로젝트에 묶기(이미 묶은 폴더가 없을 때)
                 import siteopts
                 if not (siteopts.all_rules().get(name) or {}).get("dir"):
                     siteopts.save_rules(name, {"dir": p})
-            except Exception as _oops_e:
-                oops.note(_oops_e)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     return made
 
 
@@ -276,7 +269,6 @@ def finish(store, d):
         raise ValueError("없는 폴더예요: %s" % bad[0])
     patch = {}
     if d.get("perm") is not None:
-        import permmode
         patch.update(permmode.patch({"level": d["perm"]}, config.get()))
     if d.get("awake") is not None:
         if not isinstance(d["awake"], bool):
@@ -318,16 +310,12 @@ def _todo(store, rec):
         return []
     since = rec["done_at"]
     sent = phone = sched = False
-    try:
+    with oops.quiet():
         sent = bool(store.q("SELECT 1 FROM jobs WHERE created>=? LIMIT 1", (since,))) or \
             bool(store.q("SELECT 1 FROM talk WHERE role='me' AND at>=? LIMIT 1", (since,)))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    try:
+    with oops.quiet():
         from channels import apns
         phone = bool(apns.PUSH.devices()) or bool(getattr(apns, "_link_count", lambda: 0)())
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     try:
         sched = bool(store.q("SELECT 1 FROM sched WHERE created>=? AND IFNULL(src,'')!='plop' LIMIT 1", (since,)))   # plop 이 스스로 둔 예약(하루 정리 등)은 치지 않는다
     except Exception:
@@ -353,15 +341,13 @@ def _took(store, ids):
 
 
 def state_part(store, out):
-    try:
+    with oops.quiet():
         rec = _rec(store)
         fr = {"show": not rec.get("done_at"), "todo": _todo(store, rec)}
-        try:   # 첫 안내가 끝난 뒤에도 알린다: 화면이 'AI 를 하나 이어 주세요' 띠를 띄운다
+        with oops.quiet():   # 첫 안내가 끝난 뒤에도 알린다: 화면이 'AI 를 하나 이어 주세요' 띠를 띄운다
             import detect
-            if not detect.ready_names():
+            if detect.scanned() and not detect.ready_names():
                 fr["no_ai"] = True
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         out["firstrun"] = fr
         ids = [d["id"] for d in out.get("done") or [] if d.get("id")]
         if ids:
@@ -372,20 +358,46 @@ def state_part(store, out):
                     sec = left.pop(0)
                     if sec is not None:
                         d["took"] = sec
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return out
+
+
+# ------------------------------------------------------------------ 처음 만나는 화면 (welcome-1222)
+# plop 앱이 처음 깔 때 여는 화면과 같은 파일이다. 여기서는 브라우저로 열었을 때와 "처음 안내 다시 보기"에 쓴다.
+SCREEN = {"": ("welcome/index.html", "text/html"), "welcome.css": ("welcome/welcome.css", "text/css"),
+          "welcome.js": ("welcome/welcome.js", "text/javascript"), "qr.js": ("welcome/qr.js", "text/javascript"),
+          "live.js": ("desktop/live.js", "text/javascript")}
+SCREEN_CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; "
+              "img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+
+
+def screen(h, name, Bad):
+    if name not in SCREEN:
+        raise Bad(404, "그 파일을 찾지 못했어요.")
+    if not name and not h.path.partition("?")[0].endswith("/"):   # 화면이 옆 파일을 상대 주소로 부른다
+        h.send_response(302)
+        h.send_header("Location", "/welcome/")
+        h.send_header("Content-Length", "0")
+        h.end_headers()
+        return
+    path, kind = SCREEN[name]
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", path), "rb") as f:
+        body = f.read()
+    h.send_response(200)
+    for k, v in (("Content-Type", kind + "; charset=utf-8"), ("Content-Length", str(len(body))), ("Cache-Control", "no-cache"),
+                 ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"), ("Content-Security-Policy", SCREEN_CSP)):
+        h.send_header(k, v)
+    h.end_headers()
+    if h.command != "HEAD":
+        h.wfile.write(body)
 
 
 def install(srv):
     store, Bad = srv.STORE, srv.Bad
-    try:   # 이미 써 온 plop(일 기록이 있음)은 첫 실행을 끝낸 것으로 친다. 다시 보기는 설정 맨 아래에서
+    with oops.quiet():   # 이미 써 온 plop(일 기록이 있음)은 첫 실행을 끝낸 것으로 친다. 다시 보기는 설정 맨 아래에서
         rec = _rec(store)
         if "done_at" not in rec and not rec.get("reset") and store.q("SELECT 1 FROM jobs LIMIT 1"):
             rec.update(done_at=int(time.time()), closed=True, auto=True)
             _save(store, rec)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     hooks.post(store, "state", lambda out: state_part(store, out), by="firstrun")
 
     def r_get(h, qs):
@@ -409,5 +421,6 @@ def install(srv):
         return {"ok": True, "todo": _todo(store, rec)}
 
     srv.ROUTES += [(r"/firstrun", "GET", r_get), (r"/firstrun", "POST", r_post),
-                   (r"/firstrun/reset", "POST", r_reset), (r"/firstrun/todo", "POST", r_todo)]
+                   (r"/firstrun/reset", "POST", r_reset), (r"/firstrun/todo", "POST", r_todo),
+                   (r"/welcome(?:/([a-z.]+))?", "GET", lambda h, qs, name: screen(h, name or "", Bad))]
     return True

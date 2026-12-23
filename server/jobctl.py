@@ -20,8 +20,10 @@
     (Mac 앱 "모두 멈추고 plop 끄기"가 이걸 부른 뒤 launchctl 로 끔).
 """
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
 import json, os, re, signal, subprocess, threading, time
+import hooks, when
 
 PAUSE_MAX = 2 * 3600
 LOGIN_LINE = re.compile(r"^\s*로그인\s*[:：]\s*(https?://\S+)\s*(?:\|\s*(.+))?$", re.M)
@@ -40,11 +42,9 @@ def page(items, limit=None, before=None):
         lim = 40
     xs = list(items)
     if before is not None:
-        try:
+        with suppress(TypeError, ValueError):
             b = float(before)
             xs = [x for x in xs if float(x.get("at") or 0) < b]
-        except (TypeError, ValueError):
-            pass
     more = len(xs) > lim
     xs = xs[-lim:]
     return xs, {"more": more, "oldest_at": (xs[0].get("at") if xs else None), "limit": lim}
@@ -77,23 +77,19 @@ def rewind(store, worker, tid, at=None, talk=None, job=None):
     for jid in moved_jobs:
         j = store.job(jid) or {}
         if j.get("status") in ("planning", "queued", "running"):
-            try:
+            with oops.quiet():
                 if worker.cancel(jid):
                     stopped.append(jid)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
     if stopped:
         time.sleep(1.0)
     for jid in moved_jobs:
-        try:
+        with oops.quiet():
             import worksite
             st_ = worksite.status(jid)
             if any(s.get("rounds") for s in st_.get("sites") or []) or worksite.load(jid).get("plain") or worksite.load(jid).get("hub"):
                 res = worksite.undo(jid)
                 undone += res.get("done") or []
                 failed += res.get("failed") or []
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     # 그 앞에 시작해 뒤에도 이어진 일(이어 하기 차례가 뒤에 있음)
     kept = []
     for r in rows:
@@ -107,12 +103,10 @@ def rewind(store, worker, tid, at=None, talk=None, job=None):
     now = time.time()
     store.x("UPDATE threads SET archived_at=?, updated=? WHERE id=?", (now, now, old))
     store.x("UPDATE threads SET updated=? WHERE id=?", (now, int(tid)))
-    try:
+    with oops.quiet():
         tk = store.add_talk("hub", "여기로 되돌아왔어요. 그 뒤 차례 %d개는 보관한 줄의 '되돌리기 전'에 있어요." % len(tail))
         if isinstance(tk, int):
             dispatch.attach(store, "talk", tk, int(tid), at=(point - 0.001) if talk is not None else point + 0.9)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     store.changed()
     parts = ["그 말 뒤 차례 %d개를 보관한 줄로 옮겼어요." % len(tail)]
     if stopped:
@@ -125,10 +119,8 @@ def rewind(store, worker, tid, at=None, talk=None, job=None):
         parts.append("그 앞에 시작한 일 #%s 의 고친 것은 그대로예요(결과 화면에서 되돌릴 수 있어요)." % ", #".join(str(x) for x in kept[:3]))
     said = ""
     if talk is not None:
-        try:
+        with oops.quiet():
             said = (store.q("SELECT text FROM talk WHERE id=?", (int(talk),)) or [{}])[0]["text"] or ""
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     return {"ok": not failed, "moved": len(tail), "text": said, "undone": undone, "failed": failed, "kept": kept, "stopped": stopped,
             "old_thread": old, "say": " ".join(parts)}
 
@@ -177,10 +169,8 @@ def resume(store, jid, why=None):
     if not p:
         return {"ok": True, "paused": False}
     _persist(store)
-    try:
+    with suppress(OSError):
         os.killpg(p["pgid"], signal.SIGCONT)
-    except OSError:
-        pass
     store.note(jid, why or "다시 이어 해요.", quiet=True)
     store.changed()
     return {"ok": True, "paused": False}
@@ -192,10 +182,8 @@ def release(jid):
         p = PAUSED.pop(int(jid), None)
     if p:
         _persist(ST["store"])
-        try:
+        with suppress(OSError):
             os.killpg(p["pgid"], signal.SIGCONT)
-        except OSError:
-            pass
 
 
 _KV = "jobctl:paused"
@@ -207,10 +195,8 @@ def _persist(store):
         return
     with _lock:
         snap = {str(k): v for k, v in PAUSED.items()}
-    try:
+    with oops.quiet():
         store.set(_KV, snap)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 def _restore(store):
@@ -235,7 +221,7 @@ def _restore(store):
 def _sweep():
     while True:
         time.sleep(60)
-        try:
+        with oops.quiet():
             st = ST["store"]
             for jid, p in list(PAUSED.items()):
                 j = st.job(jid) if st else None
@@ -243,8 +229,6 @@ def _sweep():
                     release(jid)
                 elif time.time() - p["at"] > PAUSE_MAX:
                     resume(st, jid, "2시간 지나 저절로 이어 해요.")
-        except Exception as _oops_e:
-            oops.note(_oops_e)
 
 
 # ------------------------------------------------------------ 361 모두 멈추기
@@ -263,11 +247,9 @@ def stop_all(store, worker):
     store.set("paused", True)
     n = 0
     for jid in info["ids"]:
-        try:
+        with oops.quiet():
             if worker.cancel(jid):
                 n += 1
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     store.changed()
     return {"ok": True, "stopped": n, "paused": True, "say": "%d개를 그만두고 일꾼을 멈췄어요." % n if n else "일꾼을 멈췄어요."}
 
@@ -341,7 +323,6 @@ def later(store, tid, until):
     if isinstance(until, (int, float)) and not isinstance(until, bool):
         ts = float(until)
     elif isinstance(until, str) and until.strip():
-        import when
         from datetime import datetime
         got = when.read(until.strip()[:80], datetime.now())
         if not got:
@@ -353,7 +334,6 @@ def later(store, tid, until):
     store.changed()
     if ts is None:
         return {"ok": True, "later": None, "say": "다시 내 차례에 올렸어요."}
-    import when
     from datetime import datetime
     return {"ok": True, "later": ts, "say": "%s에 다시 보여 드릴게요." % when.say_time(datetime.fromtimestamp(ts), datetime.now())}
 
@@ -371,10 +351,8 @@ def auto_answer(store, worker, tid):
             rec = 0
         if choice.answer(store, r["id"], pick=rec, by="auto") is not None:
             done.append(int(r["id"]))
-            try:
+            with oops.quiet():
                 choice.carry_on(store, worker, r["id"])
-            except Exception as _oops_e:
-                oops.note(_oops_e)
     left = store.q("SELECT COUNT(*) c FROM asks a JOIN thread_items i ON i.kind='job' AND i.ref=a.job_id WHERE i.thread=? AND a.status='pending'",
                    (int(tid),))[0]["c"]
     store.changed()
@@ -385,7 +363,7 @@ def auto_answer(store, worker, tid):
 
 
 def install(srv):
-    import hooks, choice
+    import choice
     store, worker, Bad = srv.STORE, srv.WORKER, srv.Bad
     ST.update(store=store, worker=worker)
     _restore(store)
@@ -398,11 +376,9 @@ def install(srv):
     hooks.post(store, "state", state_plus, by="jobctl")
 
     def finish_job(_out, jid, summary, path, result_text=None, *a, **k):
-        try:
+        with oops.quiet():
             if result_text and "로그인" in result_text and login_cards(store, jid, result_text):
                 store.changed()
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     hooks.post(store, "finish_job", finish_job, by="jobctl")
 
     # 329 나눠 받기 + 332 되감기: 줄 하나 GET 을 바깥에서 감쌈

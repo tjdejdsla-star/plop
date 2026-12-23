@@ -6,8 +6,8 @@ import json, os, subprocess, sys, tempfile, time, urllib.request
 from datetime import datetime, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub246-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop246-"))
 DATA = tmp + "/data"
 os.makedirs(DATA + "/secrets")
 CONF = {"apns": {"team_id": "ABCDE12345"}, "notify": {"quiet": ""}}
@@ -17,8 +17,8 @@ KEY = DATA + "/secrets/AuthKey_TESTKEY123.p8"
 subprocess.run(["/usr/bin/openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", tmp + "/ec.pem"], check=True)
 subprocess.run(["/usr/bin/openssl", "pkcs8", "-topk8", "-nocrypt", "-in", tmp + "/ec.pem", "-out", KEY], check=True)
 subprocess.run(["/usr/bin/openssl", "ec", "-in", tmp + "/ec.pem", "-pubout", "-out", tmp + "/pub.pem"], check=True, capture_output=True)
-os.environ.update(HUB_DATA=DATA, HUB_CONFIG=DATA + "/config.json")
-sys.path.insert(0, HUB)
+os.environ.update(PLOP_DATA=DATA, PLOP_CONFIG=DATA + "/config.json")
+sys.path.insert(0, PLOP)
 sys.dont_write_bytecode = True
 import config, notice, store as storemod  # noqa: E402
 from channels import apns, Channel  # noqa: E402
@@ -35,7 +35,7 @@ assert L("ask", True, False) == 1 and L("info", True, False) == 1
 assert L("alert", False, False, 2) == 2 and L("alert", False, False) == 3
 assert L("report", False, False) == 4 and L("report", False, True) == 5
 assert L("info", False, False) == 6 and L("info", False, False, 6) == 6 and L("info", False, True) == 5, "828: 등급 없는 말은 소식(6), 끝남(4) 아님"
-st = storemod.Store(tmp + "/hub.db")
+st = storemod.Store(tmp + "/plop.db")
 import dispatch, flow  # noqa: E402  notif-1217: 배지는 flow.inbox 의 내 차례 숫자라 줄 표가 있어야 함
 dispatch.ensure(st)
 flow.ensure(st)
@@ -181,12 +181,12 @@ assert len(sent) == 1, "플롭 밖 세션 카드는 다시 울리지 않음"
 # ---- 9. 서버 주소: 기기 알리기, 조용한 시간 고르기, state.notice
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
-env = dict(os.environ, HUB_PORT=str(PORT), HUB_WORK_DIR=tmp + "/Work", HUB_CLAUDE=tmp + "/none", HUB_AGY=tmp + "/none",
-           HUB_CODEX=tmp + "/none", HUB_RAM_GATE="0", HUB_PROBE="0", HUB_SELF_RESTART="0", HUB_SESSIONS_DIR=tmp + "/sessions",
-           HUB_SCHED_TICK="99999", HUB_DATA=tmp + "/data2", HUB_CONFIG=tmp + "/data2/config.json", PYTHONDONTWRITEBYTECODE="1")
+env = dict(os.environ, PLOP_SERVER_PORT=str(PORT), PLOP_WORK_DIR=tmp + "/Work", PLOP_CLAUDE=tmp + "/none", PLOP_AGY=tmp + "/none",
+           PLOP_CODEX=tmp + "/none", PLOP_RAM_GATE="0", PLOP_PROBE="0", PLOP_SELF_RESTART="0", PLOP_SESSIONS_DIR=tmp + "/sessions",
+           PLOP_SCHED_TICK="99999", PLOP_DATA=tmp + "/data2", PLOP_CONFIG=tmp + "/data2/config.json", PYTHONDONTWRITEBYTECODE="1")
 for d in (tmp + "/Work/_AI작업실", tmp + "/sessions", tmp + "/data2"):
     os.makedirs(d, exist_ok=True)
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 try:
     def call(path, body=None):
         req = urllib.request.Request("http://127.0.0.1:%d%s" % (PORT, path), data=json.dumps(body).encode() if body is not None else None,

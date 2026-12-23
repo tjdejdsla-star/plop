@@ -2,31 +2,23 @@
 # -*- coding: utf-8 -*-
 """v1.7 시험: 여러 일을 동시에, 읽기 허락은 한 번만, 플롭 밖 현황, 플롭 피드백.  python3 tests/v17_test.py"""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
-os.environ.setdefault("HUB_RAM_GATE", "0")
-os.environ.setdefault("HUB_FEEDBACK_MODE", "note")   # 이 묶음은 예전(1.7) 방식: 플롭 의견을 적어만 둔다. 1.11.5 의 바로 고치기는 v1115_test.py   # 시험은 이 컴퓨터의 램 사정과 상관없이 돈다 (램 문지기 시험은 ram_test.py)
+from _tools import check, wait_for
+os.environ.setdefault("PLOP_RAM_GATE", "0")
+os.environ.setdefault("PLOP_FEEDBACK_MODE", "note")   # 이 묶음은 예전(1.7) 방식: 플롭 의견을 적어만 둔다. 1.11.5 의 바로 고치기는 v1115_test.py   # 시험은 이 컴퓨터의 램 사정과 상관없이 돈다 (램 문지기 시험은 ram_test.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub17-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop17-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
-           FAKE_SLOW="3", PYTHONDONTWRITEBYTECODE="1", HUB_PARALLEL="3")   # 이 묶음은 셋 기준 (기본 10 은 parallel10_test.py)
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=tmp + "/claude",
+           FAKE_SLOW="3", PYTHONDONTWRITEBYTECODE="1", PLOP_PARALLEL="3")   # 이 묶음은 셋 기준 (기본 10 은 parallel10_test.py)
 os.makedirs(tmp + "/Work")
 os.makedirs(tmp + "/data")
 with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' % (sys.executable, HERE))
 os.chmod(tmp + "/claude", 0o755)
-ok_n = 0
-
-
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
 
 
 def call(path, body=None, raw=False):
@@ -38,16 +30,6 @@ def call(path, body=None, raw=False):
             return r.status, (data.decode("utf-8") if raw else json.loads(data))
     except urllib.error.HTTPError as e:
         return e.code, json.loads(e.read() or b"{}")
-
-
-def wait_for(fn, sec=20):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.2)
-    return None
 
 
 def status():
@@ -68,7 +50,7 @@ def card(aid):
     return next((a for a in call("/state")[1]["asks"] if a["id"] == aid), None)
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
 try:   # polish-1210 포트가 다른 시험에 잡혀 있으면 서버는 다음 포트로 켜진다(server.main) → 실제로 연 포트(data/port)로 묻는다
     BASE = "http://127.0.0.1:%d" % int(open(tmp + "/data/port").read().strip())
@@ -170,6 +152,6 @@ try:
     check("의견에 붙인 화면 사진은 피드백에 함께 적힌다", d.get("files") == 1 and "[첨부]" in d["feedback"][0]["text"] and ".png" in d["feedback"][0]["text"])
     d = call("/capture", {"text": "천천히 이 사진 정리해줘", "mode": "task", "files": [{"type": "image/png", "data": png}]})[1]
     check("첨부가 붙은 일도 하나의 일로 올라가 끝난다", len(d["parts"]) == 1 and wait_for(lambda: d["parts"][0]["id"] in [x.get("id") for x in call("/state")[1]["done"]], 30))
-    print("\n모두 통과 (%d개)" % ok_n)
+    print("\n모두 통과 (%d개)" % check.n)
 finally:
     srv.terminate()

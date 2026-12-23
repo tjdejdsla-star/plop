@@ -2,40 +2,28 @@
 # -*- coding: utf-8 -*-
 """그 자리 답(talkreply-1204) 시험. 임시 DB 로만 돈다(서버·AI 를 켜지 않음). python3 tests/talkreply_1204_test.py"""
 import json, os, sys, tempfile, time, types
+from _tools import check
 
-HUB = os.environ.get("HUB_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, HUB)
-os.environ.setdefault("HUB_RAM_GATE", "0")
+PLOP = os.environ.get("PLOP_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PLOP)
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 import store as S
 import dispatch as D
 import flow as F
 import worker as W
 import talkreply as T
 
-tmp = tempfile.mkdtemp(prefix="hubreply-")
-st = S.Store(os.path.join(tmp, "hub.db"))
+tmp = tempfile.mkdtemp(prefix="plopreply-")
+st = S.Store(os.path.join(tmp, "plop.db"))
 D.ensure(st)
 F.ensure(st)
-ok = 0
-
-
-def check(name, cond, got=None):
-    global ok
-    print(("  통과  " if cond else "  실패  ") + name + ("" if cond or got is None else "  ← %r" % (got,)), flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok += 1
 
 
 # ---- 가짜 worker·서버
-split_calls = []
 model_answer = {"text": '{"ack": "로고 말고 카드 금박과 옆면에 넣을게요.", "title": "카드 금박과 옆면에 넣기"}'}
 
 
 class FakeWorker:
-    def _talk_split(self, reply, q, src, ans, cuts, routed):
-        split_calls.append((reply, q, ans, list(cuts)))
-
     def _gate_rewrite(self, jid, conf, cat=None):
         def fn(prompt):
             model_answer["prompt"] = prompt
@@ -65,17 +53,14 @@ def wait(cond, sec=5):
     return cond()
 
 
-# ---- 1. 넘김 표시: 답 한 줄 뒤 내용 없는 표시 → 받은 말 그대로
+# ---- 1. 대화 AI 가 넘긴 줄과 넘기며 한 말
+ans, cuts = W.cut_marks("[일로 넘김] 카드 금박과 옆면에 셰이더 넣기\n카드 금박에 넣을게요.")
+check("넘긴 줄은 떼어지고 받아 말한 문장은 남음", cuts == [("[일로 넘김]", "카드 금박과 옆면에 셰이더 넣기")] and ans == "카드 금박에 넣을게요.", (ans, cuts))
 ans, cuts = W.cut_marks("로고 말고 카드 금박과 옆면에 넣을게요.\n[일로 넘김]")
-check("답 한 줄은 남고 표시는 떼어짐", ans == "로고 말고 카드 금박과 옆면에 넣을게요." and len(cuts) == 1, (ans, cuts))
-wk._talk_split(1, "로고말고 카드 금박에 적용해줘 옆면도\n(프로젝트: MoneyBook)", "x", ans, cuts, True)
-check("내용 없는 표시 → 받은 말(프로젝트 표시 뗌)", split_calls[-1][3] == [("[일로 넘김]", "로고말고 카드 금박에 적용해줘 옆면도")], split_calls[-1])
-ans, cuts = W.cut_marks("카드 금박에 넣을게요.\n[일로 넘김] 카드 금박과 옆면에 셰이더 넣기")
-check("내용 있는 표시는 그대로", cuts == [("[일로 넘김]", "카드 금박과 옆면에 셰이더 넣기")] and ans == "카드 금박에 넣을게요.", cuts)
-ans, cuts = W.cut_marks("[일로 넘김]")
-check("표시만 있으면 예전처럼(넘김 길)", cuts == [] and ans == "[일로 넘김]", (ans, cuts))
-ans, cuts = W.cut_marks("그냥 답이에요.")
-check("넘김 없는 답은 그대로", cuts == [] and ans == "그냥 답이에요.")
+check("내용 없는 표시: 받은 말 그대로 맡긴다는 뜻", ans == "로고 말고 카드 금박과 옆면에 넣을게요." and cuts == [("[일로 넘김]", "")], (ans, cuts))
+check("표시만 있어도 떼어짐", W.cut_marks("[일로 넘김]") == ("", [("[일로 넘김]", "")]), W.cut_marks("[일로 넘김]"))
+check("넘김 없는 답은 그대로", W.cut_marks("그냥 답이에요.") == ("그냥 답이에요.", []))
+check("이어 시킨 차례의 이름: 대화 AI 가 풀어 쓴 줄이 짧으면 그대로", T.line_title("카드 옆면까지 금박 넣기\n(원문: 옆면도)") == "카드 옆면까지 금박 넣기" and T.line_title("옆면도") == "")
 
 # ---- 2. 줄 하나: 일 → 끝 → 이어 말함 → 이어 시킴
 t0 = time.time() - 1800
@@ -169,6 +154,16 @@ st.changed()
 check("줄에 들면 채움 · 엉뚱한 모델 답은 버리고 기본 문장", wait(lambda: st.q("SELECT text FROM talk WHERE id=?", (tr,))[0]["text"] == "바로 시작할게요."),
       st.q("SELECT text FROM talk WHERE id=?", (tr,))[0]["text"])
 
+# ---- 4-2. 대화 AI 가 넘기며 한 말이 있으면 모델을 부르지 않고 그 말이 답이 된다
+model_answer.pop("prompt", None)
+me5 = st.add_talk("me", "알림 문구 더 짧게")
+rep5 = st.add_talk("hub", "일로 맡겼어요 · SHOP 알림 문구 바꾸기", extra={"moved": {"to": "task", "jobs": [jid2]}, "say": "알림 문구를 더 짧게 줄일게요."})
+for x in (me5, rep5):
+    D.attach(st, "talk", x, tid2)
+st.changed()
+check("넘기며 한 말이 그 줄의 답", wait(lambda: st.q("SELECT text FROM talk WHERE id=?", (rep5,))[0]["text"] == "알림 문구를 더 짧게 줄일게요.")
+      and "prompt" not in model_answer and json.loads(st.q("SELECT extra FROM talk WHERE id=?", (rep5,))[0]["extra"])["ack"]["by"] == "talk")
+
 # ---- 5. 답 한 줄 뒤 따로 붙은 중계 말(앞이 사람 말이 아님)은 건드리지 않음
 model_answer["text"] = '{"ack": "고칠게요.", "title": "x"}'
 me4 = st.add_talk("me", "이거 왜 이래? 그리고 고쳐 줘")
@@ -209,4 +204,4 @@ c["talkreply"] = {"rounds": False}
 d = get_one(None, {"steps": ["2"]}, str(tid))
 check("rounds 끄면 예전 경과 줄", all("round" not in i for i in d["items"] if i.get("kind") == "step"))
 c.pop("talkreply", None)
-print("통과 %d개" % ok)
+print("통과 %d개" % check.n)

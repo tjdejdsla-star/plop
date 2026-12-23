@@ -19,7 +19,7 @@ const state = {asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],tod
    page.on('pageerror',e=>errors.push(e.message.slice(0,120)));
    await page.addInitScript(require('./stream_fixture.cjs'),state);
    await page.addInitScript(c=>{
-     localStorage.setItem('hub4c',c);
+     localStorage.setItem('plop4c',c);
      localStorage.setItem('plopSetG','use');
      const frames=window.surfaces=[];
      function sample(){

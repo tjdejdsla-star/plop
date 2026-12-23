@@ -3,29 +3,20 @@
 """메모·일정 점검(2026-12-17)에서 찾은 틀린 동작을 다시 안 틀리게 지킨다. 임시 폴더·가짜 AI 만 쓴다:
   python3 tests/memocheck_1217_test.py"""
 from __future__ import annotations
+from _tools import check
 import json, os, sys, tempfile, time
 from datetime import datetime
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 os.environ.setdefault("PLOP_LANG", "ko")
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:900])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="memocheck1217-"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_WORK_DIR=T + "/Work", HUB_PROBE="0",
-                  HUB_SELF_RESTART="0", HUB_SIGNALS="0", HUB_MEMO="0")
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_WORK_DIR=T + "/Work", PLOP_PROBE="0",
+                  PLOP_SELF_RESTART="0", PLOP_SIGNALS="0", PLOP_MEMO="0")
 os.makedirs(T + "/data/secrets")
 os.makedirs(T + "/Work/drafts")
 json.dump({"report_gate": {"off": True}, "next_actions": {"off": True}, "notify": {"quiet": ""}, "memo": {"rest_hours": 0}}, open(T + "/data/config.json", "w"))
@@ -54,7 +45,7 @@ check("'5일 치과'는 날짜, '5일치 약'은 기간", due("1월 5일 치과"
       (due("1월 5일 치과"), due("5일치 약 받기"), due("5일간 여행 준비")))
 check("말로 적은 때는 그대로", due("내일 3시 치과") == ("2026-12-18", "15:00", "치과") and due("12월 24일 저녁 7시 가족 모임") == ("2026-12-24", "19:00", "가족 모임"))
 
-st = store.Store(T + "/data/hub.db")
+st = store.Store(T + "/data/plop.db")
 dispatch.ensure(st)
 flow.ensure(st)
 linkmemo.ensure(st)
@@ -68,7 +59,7 @@ memo._ASK = lambda worker, store_, m, prompt, drop: (json.dumps(THINK, ensure_as
 
 
 class W:
-    store, hub_url = st, ""
+    store, plop_url = st, ""
     wake = type("E", (), {"set": lambda s: None})()
 
 
@@ -141,4 +132,4 @@ got = keep.put(st, "할 일: 빨래 돌리기")
 mrow = memo.row(st, got["memo"])
 check("제목엔 머리말이 안 남고 적은 말은 그대로", got["to"] == "memo" and mrow["title"] == "빨래 돌리기" and "빨래 돌리기" in (mrow["body"] or ""), mrow)
 
-print("\n모두 통과 (%d개)" % ok_n)
+print("\n모두 통과 (%d개)" % check.n)

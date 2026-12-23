@@ -21,6 +21,7 @@ import threading
 import time
 
 import config
+import calendar
 
 _LOCK = threading.RLock()
 _CACHE = {"mtime": None, "data": None}
@@ -78,7 +79,6 @@ def _when(v, now):
     elif isinstance(v, str) and v.strip():
         m = re.match(r"^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d)(?::(\d\d))?(?:\.\d+)?(Z|[+-]\d\d:?\d\d)?$", v.strip())
         if m:
-            import calendar
             y, mo, d, h, mi, s, z = m.groups()
             try:
                 t = calendar.timegm((int(y), int(mo), int(d), int(h), int(mi), int(s or 0)))

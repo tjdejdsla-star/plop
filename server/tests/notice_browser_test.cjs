@@ -1,4 +1,4 @@
-// Exercise the embedded production bundle without contacting the real hub or sending a push.
+// Exercise the embedded production bundle without contacting the real server or sending a push.
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {chromium}=require(process.env.PW||'playwright-core');
 const html=fs.readFileSync(process.env.PLOP_HTML||__dirname+'/../web/index.html','utf8');
@@ -18,7 +18,7 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
                 report_level:'mid',notice:{done:'away',problem:'away',news:'away',sound:'all',outside:false,span:'23:00-07:00',hide:false,ai_hook:{claude:{name:'Claude Code',on:true},codex:{name:'Codex',on:false},
                 agy:{name:'Antigravity CLI',on:false},future:{on:true}},push:{can_test:true}}};
    const send=()=>page.evaluate(st=>window.stream.dispatchEvent(new MessageEvent('state',{data:JSON.stringify(st)})),state);
-   await page.addInitScript(()=>{window.HUB_API='';localStorage.setItem('plopSetG','look');
+   await page.addInitScript(()=>{window.PLOP_API='';localStorage.setItem('plopSetG','look');
      window.EventSource=class extends EventTarget{
        constructor(){super();window.stream=this;queueMicrotask(()=>this.onopen?.())}
        close(){}
@@ -101,6 +101,7 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
      }).map(x=>[x.outerHTML.slice(0,65),x.scrollWidth,x.clientWidth])));
      assert(fits,'overflow');
      const link=k=>'[data-s3=nthook][data-v="'+k+'"]';
+     await page.locator('#wdS .s3mo').first().click();await check('[data-s3=nthook]');   // 터미널에서 묻는 것은 '더 보기' 안에
      assert.equal(await page.locator('#wdS [data-s3=nthook]').count(),3);
      await page.locator('#wdS '+link('codex')).evaluate(b=>{const root=b.getRootNode();b.click();root.querySelector('#wdS [data-s3=nthook][data-v=codex]').click()});
      await check(link('codex')+'[aria-disabled=true][aria-checked=false]');

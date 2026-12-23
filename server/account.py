@@ -14,7 +14,9 @@ server.py 에서:  import account; account.install(ROUTES, Bad, data_dir=DATA, p
 약속: plop-account/API.md
 """
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
+import oldnames
 import safefile  # a1-1210
 
 import base64
@@ -38,7 +40,7 @@ DEFAULT_SERVER = "https://account.sungdong.app"
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC11B65"
 PING_EVERY = 25
 DEAD_AFTER = 75
-PASS_RES = ("content-type", "cache-control", "content-disposition", "x-hub-api", "content-security-policy",
+PASS_RES = ("content-type", "cache-control", "content-disposition", *(x.lower() for x in oldnames.API), "content-security-policy",
             "x-content-type-options", "etag", "last-modified", "accept-ranges", "content-range", "location")
 CHUNK = 192 * 1024
 # 중계로 넘긴 요청에만 붙이는 표시. 플롭이 켜질 때마다 새로 만들고 밖으로 내보내지 않으므로,
@@ -81,7 +83,7 @@ class WS:
         key = base64.b64encode(os.urandom(16)).decode()
         lines = ["GET %s HTTP/1.1" % path, "Host: %s" % (host if u.port in (None, 80, 443) else "%s:%d" % (host, port)),
                  "Upgrade: websocket", "Connection: Upgrade", "Sec-WebSocket-Key: " + key, "Sec-WebSocket-Version: 13",
-                 "User-Agent: plop-hub"]
+                 "User-Agent: plop-plop"]
         for k, v in (headers or {}).items():
             lines.append("%s: %s" % (k, v))
         sock.sendall(("\r\n".join(lines) + "\r\n\r\n").encode("utf-8"))
@@ -171,15 +173,11 @@ class WS:
                 return out.decode("utf-8", "replace") if first_op == 1 else out
 
     def close(self):
-        try:
+        with oops.quiet():
             with self.send_lock:
                 self.sock.sendall(bytes([0x88, 0x80]) + os.urandom(4))
-        except Exception as _oops_e:
-            oops.note(_oops_e)
-        try:
+        with oops.quiet():
             self.sock.close()
-        except Exception as _oops_e:
-            oops.note(_oops_e)
 
 
 # ---------------------------------------------------------------- 연결 상태
@@ -203,35 +201,29 @@ class Account:
     def path(self):
         return os.path.join(self.data_dir, "secrets", "account.json")
 
+    @oops.give(None)
     def _config_server(self):
-        try:
-            with open(os.path.join(self.data_dir, "config.json"), encoding="utf-8") as f:
-                return (json.load(f).get("account") or {}).get("server")
-        except Exception:
-            return None
+        with open(os.path.join(self.data_dir, "config.json"), encoding="utf-8") as f:
+            return (json.load(f).get("account") or {}).get("server")
 
+    @oops.give(None)
     def link(self):
-        try:
-            with open(self.path, encoding="utf-8") as f:
-                d = json.load(f)
-            return d if d.get("hub_id") and d.get("hub_secret") else None
-        except Exception:
-            return None
+        with open(self.path, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if d.get("hub_id") and d.get("hub_secret") else None
 
     def save_link(self, d):
         os.makedirs(os.path.dirname(self.path), mode=0o700, exist_ok=True)
         safefile.write_json(self.path, d, indent=1, mode=0o600)
 
     def drop_link(self):
-        try:
+        with suppress(OSError):
             os.remove(self.path)
-        except OSError:
-            pass
 
     # ---- 계정 서버에 묻기
     def call(self, path, body=None, auth=None, timeout=15):
         req = urllib.request.Request(self.server + path, method="POST" if body is not None else "GET")
-        req.add_header("User-Agent", "plop-hub/" + self.version)
+        req.add_header("User-Agent", "plop-plop/" + self.version)
         if body is not None:
             req.data = json.dumps(body).encode("utf-8")
             req.add_header("Content-Type", "application/json")
@@ -252,12 +244,10 @@ class Account:
 
     # ---- 짝짓기
     def mac_name(self):
-        try:
+        with oops.quiet():
             out = subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True, timeout=3).stdout.strip()
             if out:
                 return out[:60]
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return (socket.gethostname().split(".")[0] or "내 Mac")[:60]
 
     def start_pairing(self):
@@ -361,7 +351,7 @@ class Account:
             except WSClosed as e:
                 self.online = False
                 if getattr(e, "status", 0) == 401:   # 아이폰 쪽에서 이 Mac 을 끊었음
-                    log("hub key refused, unlink")
+                    log("plop key refused, unlink")
                     self.last_error = "계정에서 이 Mac 연결이 끊겼어요."
                     self.drop_link()
                     return
@@ -475,15 +465,11 @@ class Req:
         self.cancelled = True
         c = self.conn
         if c is not None:
-            try:
+            with oops.quiet():
                 if c.sock:
                     c.sock.shutdown(socket.SHUT_RDWR)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
-            try:
+            with oops.quiet():
                 c.close()
-            except Exception as _oops_e:
-                oops.note(_oops_e)
 
     def send(self, obj):
         if self.cancelled:
@@ -502,7 +488,7 @@ class Req:
                 return
             port = self.acct.port_fn() or 8787
             body = b"".join(self.parts) if self.parts else None
-            hdrs = {k: v for k, v in self.headers.items() if k in ("content-type", "accept", "last-event-id", "x-hub-key", "accept-language", "range", "if-none-match")}
+            hdrs = {k: v for k, v in self.headers.items() if k in ("content-type", "accept", "last-event-id", "x-plop-key", oldnames.OLD_KEY.lower(), "accept-language", "range", "if-none-match")}
             hdrs["Host"] = "127.0.0.1:%d" % port
             hdrs["X-Forwarded-For"] = "plop-relay"         # 바깥에서 온 요청으로 다룸 (/internal 막힘)
             hdrs["X-Plop-Relay"] = RELAY_MARK
@@ -534,11 +520,9 @@ class Req:
                 log("req error %s %s" % (self.path.split("?")[0], type(e).__name__))
         finally:
             self.acct.reqs.pop(self.id, None)
-            try:
+            with oops.quiet():
                 if self.conn:
                     self.conn.close()
-            except Exception as _oops_e:
-                oops.note(_oops_e)
 
 
 # ---------------------------------------------------------------- server.py 에 붙이기

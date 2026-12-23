@@ -5,8 +5,8 @@ import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T = tempfile.mkdtemp(prefix="peers709-")
-os.environ["HUB_DATA"] = os.path.join(T, "me")
-os.makedirs(os.environ["HUB_DATA"])
+os.environ["PLOP_DATA"] = os.path.join(T, "me")
+os.makedirs(os.environ["PLOP_DATA"])
 sys.path.insert(0, HERE)
 import link  # noqa
 import peers  # noqa

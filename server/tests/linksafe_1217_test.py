@@ -2,24 +2,18 @@
 # -*- coding: utf-8 -*-
 """linksafe-1217: 새 기기 알림, 오래 안 쓴 기기 끊기, 기기마다 화면 보기, 기록, 모르는 접속 몰림. python3 tests/linksafe_1217_test.py"""
 import json, os, socket, stat, sys, tempfile, time
+from _tools import check
 
-HUB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, HUB)
+PLOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PLOP)
 sys.dont_write_bytecode = True
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="linksafe-"))
-os.environ.update(HUB_DATA=tmp, HUB_CONFIG=tmp + "/config.json")
+os.environ.update(PLOP_DATA=tmp, PLOP_CONFIG=tmp + "/config.json")
 import link  # noqa: E402
 import linkcrypto as lc  # noqa: E402
 
 link.HS_SECONDS = 2
 CONF = {"relay": False, "lan_port": 0, "lan_bind": "127.0.0.1", "bonjour": False}
-
-
-def check(name, cond, info=None):
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:500])
-        raise SystemExit(1)
 
 
 def pair(lk, name):

@@ -198,5 +198,7 @@ if "[맡은 일]" in prompt or "[이어서 시키는 말]" in prompt:  # 일 처
     out({"event": "result", "result": {"conversation_id": cid, "status": "SUCCESS", "response": ans + "\n", "duration_seconds": 0.5, "num_turns": 1, "usage": U}})
     sys.exit(0)
 ans = "제미나이가 답합니다" + (" (이어서)" if "--conversation" in a else "")
+if os.environ.get("FAKE_ANSWERS"):   # 시험이 정한 답 (fake_claude 와 같음)
+    ans = next((v for k, v in json.load(open(os.environ["FAKE_ANSWERS"])).items() if k in prompt.split("[받은 말]")[-1]), ans)
 say(1, ans)
 out({"event": "result", "result": {"conversation_id": cid, "status": "SUCCESS", "response": ans + "\n", "duration_seconds": 0.2, "num_turns": 1, "usage": U}})

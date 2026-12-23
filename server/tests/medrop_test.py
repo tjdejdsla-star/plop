@@ -2,18 +2,19 @@
 # -*- coding: utf-8 -*-
 """'나를 기억하기'(aboutme.py)와 '링크·파일 던지면 알아서'(dropin.py) 시험. 가짜 AI 로 돈다.  python3 tests/medrop_test.py"""
 import base64, io, json, os, re, subprocess, sys, tempfile, time, urllib.request, urllib.error, zipfile
-os.environ.setdefault("HUB_RAM_GATE", "0")
+import _tools
+from _tools import check, wait_for
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hubmd-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plopmd-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 os.makedirs(tmp + "/Work/_AI작업실")
 os.makedirs(tmp + "/data")
 LOG = tmp + "/ai.log"
-ok_n = 0
 
 
 def shim(name):
@@ -21,14 +22,6 @@ def shim(name):
         f.write('#!/bin/sh\nexec "%s" "%s/fake_md.py" "$@"\n' % (sys.executable, HERE))
     os.chmod("%s/%s" % (tmp, name), 0o755)
     return "%s/%s" % (tmp, name)
-
-
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
 
 
 CFG = {
@@ -46,16 +39,16 @@ def write_cfg(cfg):
 
 
 write_cfg(CFG)
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), PYTHONDONTWRITEBYTECODE="1", FAKE_MD_LOG=LOG,
-           HUB_CARDS=HERE + "/cards-test.json")
-env.pop("HUB_PARALLEL", None)
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_SERVER_PORT=str(PORT), PYTHONDONTWRITEBYTECODE="1", FAKE_MD_LOG=LOG,
+           PLOP_CARDS=HERE + "/cards-test.json")
+env.pop("PLOP_PARALLEL", None)
 for _k in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):   # 진짜 열쇠가 있는 Mac 에서도 시험이 진짜 API 를 부르지 않게
     env.pop(_k, None)
     os.environ.pop(_k, None)
 TEST_KEY = "test-key-Zq81"
-env["HUB_TEST_GEMINI_KEY"] = TEST_KEY
-os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_CARDS=HERE + "/cards-test.json")
-sys.path.insert(0, HUB)
+env["PLOP_TEST_GEMINI_KEY"] = TEST_KEY
+os.environ.update(PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_CARDS=HERE + "/cards-test.json")
+sys.path.insert(0, PLOP)
 import aboutme as A   # noqa: E402
 import dropin as D    # noqa: E402
 import route          # noqa: E402
@@ -148,7 +141,7 @@ r = D.req(D.look("https://news.kr/a/1"), "x")
 check("웹 글은 인터넷만 필요하다", r["web"] and not r["hear"] and not r["see"])
 check("보통 물음에도 유튜브가 있으면 영상을 받을 AI 로", D.need(YT + " 왜 인기야?", route.request("x", role="talk"))["hear"] is True
       and D.need("왜 인기야?", route.request("x", role="talk"))["hear"] is False)
-tpl = open(HUB + "/prompts/drop.md", encoding="utf-8").read()
+tpl = open(PLOP + "/prompts/drop.md", encoding="utf-8").read()
 s1, s2 = D.system(D.look(YT), tpl, {"hear": True}), D.system(D.look(YT + "&t=75"), tpl, {"hear": False})
 check("볼 수 있는 AI 에게는 직접 보라고, 못 보는 AI 에게는 못 봤다고 밝히라고 한다", "영상을 직접 보고" in s1 and "직접 받을 수 없다" not in s1 and "직접 받을 수 없다" in s2 and "{" not in s1)
 check("주소가 가리키는 시각을 알려 준다", "1:15 부터" in s2)
@@ -188,24 +181,7 @@ check("받는 문서 종류", D.doc_kind({"type": "application/pdf"}) == ("문�
 
 
 # ================================================================ 서버에서
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
-
-
-def wait_for(fn, sec=25):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.15)
-    return None
+call = _tools.caller(BASE)
 
 
 def cap(text, **kw):
@@ -248,7 +224,7 @@ def me():
 
 import shutil  # noqa: E402
 shutil.rmtree(tmp + "/data/memory", ignore_errors=True)   # memsheet-1210 서버 없이 쓴 나.md 가 서버 시험의 새 DB 에 섞이지 않게
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
 try:
     print("5. 말로 기억시키기 (AI 를 거치지 않는다)")
@@ -317,7 +293,7 @@ try:
     gone = [i for i in me()["items"] if i["text"] == "고양이를 키운다"][0]["id"]
     call("/me/%d/forget" % gone, {})
     d, t = said("나 고양이 키워 3")
-    check("알아채기를 끄면 표시 줄만 떼고 적지 않는다", t["text"] == "귀엽겠네요." and len(me()["items"]) == 4 and "[기억 남기기]" not in logs("talk")[-1]["system"])
+    check("알아채기를 끄면 표시 줄만 떼고 적지 않는다", t["text"] == "귀엽겠네요." and len(me()["items"]) == 4 and "스스로 알게 된 것은 적지 않는다" in logs("talk")[-1]["now"])
     call("/me/settings", {"on": False, "learn": "auto"})
     time.sleep(2.2)
     d, t = said("오늘 날씨 어때? 2")
@@ -428,7 +404,7 @@ try:
 
     api_srv = http.server.ThreadingHTTPServer(("127.0.0.1", PORT + 1), FakeGemini)
     threading.Thread(target=api_srv.serve_forever, daemon=True).start()
-    cfg["drop"] = {"on": True, "youtube": "api", "dl": {"bin": "/nonexistent/yt-dlp"}, "api": {"key_env": "HUB_TEST_GEMINI_KEY", "base_url": "http://127.0.0.1:%d/v1beta" % (PORT + 1)}}
+    cfg["drop"] = {"on": True, "youtube": "api", "dl": {"bin": "/nonexistent/yt-dlp"}, "api": {"key_env": "PLOP_TEST_GEMINI_KEY", "base_url": "http://127.0.0.1:%d/v1beta" % (PORT + 1)}}
     write_cfg(cfg)
     time.sleep(2.5)
     call("/talk/new", {})
@@ -469,10 +445,10 @@ try:
     time.sleep(2.5)
     d, t = said("https://youtu.be/Zz9Yy8Xx7Ww")
     check("youtube 를 engine 으로 두면 API 를 쓰지 않는다", len(API_HITS) == n and "직접 받을 수 없다" in logs("talk")[-1]["system"])
-    os.environ["HUB_TEST_AQ_KEY"] = "AQ.test-express"
+    os.environ["PLOP_TEST_AQ_KEY"] = "AQ.test-express"
     n = len(API_HITS)
     r = D.api_watch(D.classify("https://youtu.be/jNQXAC9IVRw"), s={"on": True, "watch": True, "timeout": 30, "youtube": "api",
-                    "api": {"key_env": "HUB_TEST_AQ_KEY", "model": "gemini-2.5-flash", "base_url": "http://127.0.0.1:%d/v1beta" % (PORT + 1),
+                    "api": {"key_env": "PLOP_TEST_AQ_KEY", "model": "gemini-2.5-flash", "base_url": "http://127.0.0.1:%d/v1beta" % (PORT + 1),
                             "vertex_base": "http://127.0.0.1:%d/v1/publishers/google" % (PORT + 1)}})
     check("열쇠가 안 맞는다고 하면 Vertex 익스프레스 쪽으로 한 번 더 간다", r["ok"] and "0:05" in r["text"] and len(API_HITS) == n + 2
           and "/publishers/google/models/gemini-2.5-flash:generateContent" in API_HITS[-1]["path"])
@@ -495,7 +471,7 @@ open(out, "wb").write(b"FAKEMP4!" + b"0" * 100)
 """ % (sys.executable, tmp + "/ytdlp.log"))
     os.chmod(ytd, 0o755)
     cfg["roles"]["talk"] = ["claude:sonnet"]
-    cfg["drop"] = {"on": True, "dl": {"bin": ytd}, "api": {"key_env": "HUB_TEST_GEMINI_KEY", "base_url": "http://127.0.0.1:1/v1beta"}}
+    cfg["drop"] = {"on": True, "dl": {"bin": ytd}, "api": {"key_env": "PLOP_TEST_GEMINI_KEY", "base_url": "http://127.0.0.1:1/v1beta"}}
     write_cfg(cfg)
     time.sleep(2.5)
     call("/talk/new", {})
@@ -529,4 +505,4 @@ finally:
     except Exception:
         srv.kill()
 
-print("\n모두 통과 (%d개)" % ok_n)
+print("\n모두 통과 (%d개)" % check.n)

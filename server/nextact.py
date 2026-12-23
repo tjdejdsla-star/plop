@@ -24,6 +24,8 @@ state.done[].next, GET /jobs/:id 의 job.next (끝난 일·멈춘 일), state.jo
   place dock 은 아래 단추 자리(최대 둘, primary 가 오른쪽 진한 단추), row 는 몸 아래 한 줄 단추.
   화면은 모르는 do 를 건너뛴다(앞으로 늘어나도 옛 앱이 깨지지 않게).
 """
+from contextlib import suppress
+import once
 import oops  # c1-1210
 import json
 import re
@@ -31,6 +33,8 @@ import threading
 import time
 
 import hooks
+import os
+import config, outgate
 
 HOOKS = hooks.known("nextact", hooks.table(("for_done",)))   # hooks.post(nextact, "for_done", fn(items, done, rep, ctx))
 
@@ -86,7 +90,6 @@ def clean_next(items):
 def broken(done, rep, result_text=None):
     """결과가 비었거나 한도·오류 글뿐인지. 문지기(outgate.broken_text)와 같은 기준: 요약이 그 글이거나, 요약이 비고 AI 의 말 전체가 짧은 안내 글이면.
     (한도를 다루는 일의 보고 "한도에 닿으면 알림" 같은 것은 걸리지 않는다)"""
-    import outgate
     rep = rep or {}
     if rep.get("broken"):
         return True
@@ -355,7 +358,6 @@ KO_PROMPT = """아래는 일을 마친 AI 가 남긴 요약 한 줄이다. 뜻�
 def plain_fix(store, ask=None, limit=400):
     """plain-1203: 남아 있는 옛 요약을 쉬운 우리말로. 한도·오류 글만 온 결과는 규칙으로 우리말 한 줄, 그 밖에 영어로 남은 요약은 (ask 가 있으면) 한 번 옮긴다.
     → 고친 일 번호 목록"""
-    import outgate
     fixed = []
     for r in store.q("SELECT id, report, result_text FROM jobs WHERE report IS NOT NULL ORDER BY id DESC LIMIT ?", (limit,)):
         try:
@@ -396,8 +398,6 @@ def plain_fix(store, ask=None, limit=400):
 def install(srv):
     """srv: server 모듈. full_state·GET /jobs/:id 에 next 를 싣고, '다음' 이 없는 끝난 일을 뒤에서 채운다."""
     store, worker, H = srv.STORE, srv.WORKER, srv.H
-    import os
-    import config
 
     def reports(ids):
         ids = [i for i in ids if isinstance(i, int)]
@@ -406,7 +406,7 @@ def install(srv):
         out = {}
         for r in store.q("SELECT id, report, result_text FROM jobs WHERE id IN (%s)" % ",".join("?" * len(ids)), tuple(ids)):
             try:
-                rep = json.loads(r["report"]) if r["report"] else None
+                rep = once.fresh(once.loads(r["report"])) if r["report"] else None
             except (ValueError, TypeError):
                 rep = None
             out[r["id"]] = (rep if isinstance(rep, dict) else None, r["result_text"])
@@ -447,7 +447,7 @@ def install(srv):
         try:
             decorate(out)
         except Exception as e:
-            srv.sys.stderr.write("[hub] nextact: %s %s\n" % (type(e).__name__, str(e)[:120]))
+            srv.sys.stderr.write("[plop] nextact: %s %s\n" % (type(e).__name__, str(e)[:120]))
     hooks.post(srv, "full_state", full_state, by="nextact")
 
     orig_job = H.r_job
@@ -481,7 +481,7 @@ def install(srv):
             import execution
             execution.decorate(store, store.job(d["id"]) or d, d)
         except Exception as e:
-            srv.sys.stderr.write("[hub] nextact job: %s %s\n" % (type(e).__name__, str(e)[:120]))
+            srv.sys.stderr.write("[plop] nextact job: %s %s\n" % (type(e).__name__, str(e)[:120]))
         return out
     H.r_job = r_job
     for i, r in enumerate(srv.ROUTES):
@@ -492,10 +492,8 @@ def install(srv):
     filler = None
     if not conf().get("fill_off"):
         rw = None
-        try:
+        with suppress(AttributeError):
             rw = worker._gate_rewrite
-        except AttributeError:
-            pass
 
         def ask(jid, prompt):
             if not rw:
@@ -505,10 +503,8 @@ def install(srv):
             return rw(jid, c, cat=cat)(prompt)
         filler = Filler(store, ask)
         def finish_job(_out, jid, *a, **kw):
-            try:
+            with oops.quiet():
                 threading.Timer(3, filler.push, args=(jid,)).start()   # 보고가 쓰인 뒤에
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         hooks.post(store, "finish_job", finish_job, by="nextact")
 
         def backfill():
@@ -517,10 +513,10 @@ def install(srv):
                 if not conf().get("plain_off"):
                     got = plain_fix(store, ask=ask)
                     if got:
-                        srv.sys.stderr.write("[hub] nextact: 옛 요약 %d개를 우리말로 고침\n" % len(got))
+                        srv.sys.stderr.write("[plop] nextact: 옛 요약 %d개를 우리말로 고침\n" % len(got))
             except Exception as e:
-                srv.sys.stderr.write("[hub] nextact plain: %s %s\n" % (type(e).__name__, str(e)[:120]))
-            try:
+                srv.sys.stderr.write("[plop] nextact plain: %s %s\n" % (type(e).__name__, str(e)[:120]))
+            with oops.quiet():
                 rows = store.q("SELECT DISTINCT d.job_id id FROM done d JOIN jobs j ON j.id=d.job_id WHERE j.status='done' AND j.report IS NOT NULL "
                                "ORDER BY d.at DESC LIMIT ?", (FILL_RECENT,))
                 for r in rows:
@@ -531,8 +527,6 @@ def install(srv):
                         rep = None
                     if isinstance(rep, dict) and needs_fill(rep):
                         filler.push(r["id"])
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         if not conf().get("backfill_off"):
             threading.Thread(target=backfill, daemon=True).start()
     return filler

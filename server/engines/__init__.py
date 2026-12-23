@@ -53,13 +53,14 @@ def get(name):
 
 
 def chain(role, size=None, want=None, local_only=False):
-    """역할에 쓸 (엔진, 모델) 순서. want 가 있으면 그 엔진을 맨 앞에 둔다.
+    """역할에 쓸 (엔진, 모델) 순서. want 가 있으면 그 엔진을 맨 앞에 둔다. 모델까지 정한 것이 아니면 이 역할에 적힌 그 엔진의 모델을 쓴다.
     설정의 roles 에 "work:light" 처럼 크기별 줄이 있으면 그것을 먼저 쓴다."""
     roles = config.get()["roles"]
     refs = list((size and roles.get("%s:%s" % (role, size))) or roles.get(role) or [])
     if want:
         w = config._ref(want) if not isinstance(want, dict) else want
-        refs = [w] + [r for r in refs if r["engine"] != w["engine"]]
+        own = [r for r in refs if r["engine"] == w["engine"]] if not w.get("model") else []
+        refs = (own or [w]) + [r for r in refs if r["engine"] != w["engine"]]
     out, seen = [], set()
     for r in refs:
         r = config._ref(r)

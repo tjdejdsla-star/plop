@@ -3,21 +3,22 @@
 """v1.12 서버 시험: 찾기(Mac 파일·사진·플롭 기록·인터넷), 가벼운 부탁은 대화로 바로, 세션 현황과 메모리 알림, 최근 스크린샷 붙이기.
 가짜 Claude 로 돈다. python3 tests/v112_server_test.py"""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
+from _tools import check, wait_for
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub112-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop112-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
 SESS = tmp + "/sessions"
 RAM = tmp + "/ram.json"   # 이 파일이 생기면 램이 모자란 것으로 (ramgate 의 시험용 길)
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
-           HUB_AGY=tmp + "/none", HUB_CODEX=tmp + "/none", HUB_CARDS=HERE + "/../cards.json", PYTHONDONTWRITEBYTECODE="1",
-           HUB_SELF_RESTART="0", HUB_SESSIONS_DIR=SESS, HUB_RAM_FAKE=RAM, HUB_RAM_GATE="1")
-env.pop("HUB_PARALLEL", None)
-env.pop("HUB_FEEDBACK_MODE", None)
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=WORK, PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=tmp + "/claude",
+           PLOP_AGY=tmp + "/none", PLOP_CODEX=tmp + "/none", PLOP_CARDS=HERE + "/../cards.json", PYTHONDONTWRITEBYTECODE="1",
+           PLOP_SELF_RESTART="0", PLOP_SESSIONS_DIR=SESS, PLOP_RAM_FAKE=RAM, PLOP_RAM_GATE="1")
+env.pop("PLOP_PARALLEL", None)
+env.pop("PLOP_FEEDBACK_MODE", None)
 for d in (WORK + "/_AI작업실/drafts", WORK + "/모임/벽화", WORK + "/사진", tmp + "/data", SESS):
     os.makedirs(d)
 with open(tmp + "/data/config.json", "w") as f:
@@ -40,15 +41,6 @@ json.dump({"pid": os.getpid(), "sessionId": "aaaa1111-x", "cwd": "/Users/x/Proje
 json.dump({"pid": 1, "sessionId": "bbbb2222-y", "cwd": "/Users/x/Work", "name": "오래 쉰 세션", "status": "idle",
            "startedAt": now_ms - 7200000, "updatedAt": now_ms - 5400000, "entrypoint": "cli"}, open(SESS + "/1.json", "w"))
 open(SESS + "/%d.secret.key" % os.getpid(), "w").write("SECRETKEY")
-ok_n = 0
-
-
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
 
 
 def call(path, body=None, raw=False):
@@ -63,16 +55,6 @@ def call(path, body=None, raw=False):
         return e.code, (data if raw else json.loads(data))
 
 
-def wait_for(fn, sec=25):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.2)
-    return None
-
-
 def talk(tid):
     return next((t for t in call("/state")[1]["talk"] if t["id"] == tid), None)
 
@@ -85,7 +67,7 @@ def job(jid):
     return call("/jobs/%d" % jid)[1]["job"]
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
 try:
     check("버전 1.12 이상", tuple(int(x) for x in call("/health")[1]["version"].split(".")[:2]) >= (1, 12))  # polish-1210 버전이 올라가 1.12 로 시작할 수 없음 → 이상으로
@@ -148,12 +130,10 @@ try:
     check("예전에 한 일을 찾아 보인다: " + t["text"].split("\n")[0], r.get("find", {}).get("where") == "plop" and it and it[0]["id"] == pj)
     check("결과 파일을 바로 열 주소", it[0].get("url") == "/jobs/%d/file" % pj)
 
-    print("5. 인터넷 찾기는 대화로 바로 (일로 넘기지 않음)")
-    n_jobs = len(call("/state")[1]["jobs"])
+    print("5. 인터넷 찾기: 대화 AI 가 읽고 답하는 말이라, 쓸 AI 가 없어 규칙이 가를 때는 일로 받아 둔다")
     st, r = call("/capture", {"text": "요즘 동호회 음악 AI 모임 사례 검색해줘"})
-    t = talk_done(r["talk"]["reply_id"])
-    check("대화로 답한다: " + (t or {}).get("text", "")[:30], t and r.get("find", {}).get("where") == "web" and t["text"].startswith("바로 답합니다"))
-    check("일 목록은 그대로", len(call("/state")[1]["jobs"]) <= n_jobs)
+    check("잃지 않고 일로", r["route"]["to"] == "task" and len(r["parts"]) == 1 and r["parts"][0]["pick"]["need"] == "research")
+    check("끝까지 한다", wait_for(lambda: job(r["parts"][0]["id"])["status"] == "done", 30))
 
     print("6. 최근 스크린샷 붙이기")
     st, w = call("/wanted", {"text": "최근 스크린샷 2장 참고해서 카드뉴스 기획해"})
@@ -197,4 +177,4 @@ finally:
     srv.wait(5)
 
 print()
-print("모두 통과 (%d개)" % ok_n)
+print("모두 통과 (%d개)" % check.n)

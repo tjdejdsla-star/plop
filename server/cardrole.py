@@ -35,6 +35,7 @@ process = {phases:[{name, steps, time?, done, now?, items:[{at, text}]}], step_n
     kv 에 한 번 두고 쓴다(shorthead:…). 아직이면 첫 문장 그대로(넘쳐도 완결된 문장).
 """
 from __future__ import annotations
+from contextlib import suppress
 
 import hashlib
 import json
@@ -45,6 +46,7 @@ import threading
 import time
 
 import oops
+import config
 
 MISSED_TAG = " · 못 한 것: "
 HEAD_MAX = 120
@@ -78,12 +80,9 @@ SHOW_KIND = {"image": "그림", "video": "영상", "audio": "소리", "pdf": "PD
 TEXT_EXT = (".md", ".txt")
 
 
+@oops.give(True)
 def on():
-    try:
-        import config
-        return not (config.part("cardrole") or {}).get("off")
-    except Exception:
-        return True
+    return not (config.part("cardrole") or {}).get("off")
 
 
 def _one(s):
@@ -162,10 +161,8 @@ def _light(jid, prompt):
     if not rw:
         return None
     cat = None
-    try:
+    with suppress(Exception):
         cat = (w.store.job(int(jid)) or {}).get("cat")
-    except Exception:
-        pass
     return rw(int(jid), {"engine": "claude", "model": "haiku", "timeout": 90}, cat=cat)(prompt)
 
 
@@ -249,12 +246,10 @@ def file_kind(name):
     return EXT_KIND.get(os.path.splitext(str(name or ""))[1].lower(), "파일")
 
 
+@oops.give(dict, ValueError)
 def _rep(j):
-    try:
-        r = json.loads(j.get("report") or "{}") if isinstance(j.get("report"), str) else (j.get("report") or {})
-        return r if isinstance(r, dict) else {}
-    except ValueError:
-        return {}
+    r = json.loads(j.get("report") or "{}") if isinstance(j.get("report"), str) else (j.get("report") or {})
+    return r if isinstance(r, dict) else {}
 
 
 def head_of(rep, summary):
@@ -282,10 +277,8 @@ def files_of(H, jid, path, show):
             out.append({"name": s.get("name") or "", "kind": file_kind(s.get("name")) if k in ("file", "doc", None) else SHOW_KIND.get(k, "파일")})
     if path:
         f = None
-        try:
+        with oops.quiet():
             f = H._result_file(path) if H is not None else None
-        except Exception as e:
-            oops.note(e)
         it = {"name": os.path.basename(path), "kind": file_kind(path)}
         if f:
             it["url"] = "/jobs/%s/file" % jid
@@ -315,11 +308,9 @@ def _dur(sec):
     return cardinfo.dur_text(sec)
 
 
+@oops.give('', TypeError, ValueError)
 def _hm(at):
-    try:
-        return time.strftime("%H:%M", time.localtime(float(at)))
-    except (TypeError, ValueError):
-        return ""
+    return time.strftime("%H:%M", time.localtime(float(at)))
 
 
 def _is_result(t, head="", said=""):
@@ -373,12 +364,11 @@ def phases_of(plan, details, head="", said=""):
 
 def used_of(store, jid, since, until, pick=None):
     """이 차례에 쓴 시간·양·한도와 누가 했는지."""
-    import cardinfo
-    import dispatch
+    import cardinfo, dispatch
     u = cardinfo.used_between(store, jid, since, until) or {}
     ids = cardinfo._job_ids(store, jid)
     rows = store.q("SELECT kind, engine, model, input_tokens, output_tokens, cache_write, duration_ms FROM runs "
-                   "WHERE job_id IN (%s) AND finished>? AND finished<=?" % ",".join("?" * len(ids)),
+                   "WHERE job_id IN (%s) AND finished>? AND finished<=? ORDER BY id" % ",".join("?" * len(ids)),
                    tuple(ids) + (float(since or 0), float(until) + 5))
     tin = sum(int(r["input_tokens"] or 0) + int(r["cache_write"] or 0) for r in rows)
     tout = sum(int(r["output_tokens"] or 0) for r in rows)
@@ -438,15 +428,13 @@ def plan_phase(j, plan, details, story=None):
             d = ("%s 한 단계로 하기로 했어요." % names[0]) if len(names) == 1 else \
                 ("%s부터 %s까지 %d단계로 나눠 하기로 했어요." % (names[0], names[-1], len(names)))
     ph = {"name": "기획", "kind": "plan", "done": True, "desc": d, "items": []}
-    try:
+    with suppress(TypeError, ValueError, IndexError, AttributeError):
         first = [float(n["at"]) for d0 in details or [] if isinstance(d0, dict) and d0.get("index") == 0
                  for n in d0.get("notes") or [] if isinstance(n, dict) and n.get("at")
                  and re.match(r"^(요청 접수|상세 계획을 세우는)", _one(n.get("t")))]
         st = float((plan[0] or {}).get("started") or 0)
         if first and st and 0 < st - min(first) < 3600:
             ph["time"] = _dur(st - min(first))
-    except (TypeError, ValueError, IndexError, AttributeError):
-        pass
     return ph
 
 
@@ -481,13 +469,11 @@ def _tool_line(r):
 def story_material(store, j, plan, details, head, since):
     by = {d.get("index"): d.get("notes") or [] for d in details or [] if isinstance(d, dict)}
     tools = {}
-    try:
+    with oops.quiet():
         for r in store.tool_calls(int(j["id"]), 400):
             if since and float(r.get("started") or 0) < float(since) - 1:
                 continue
             tools.setdefault(r.get("step_idx"), []).append(r)
-    except Exception as e:
-        oops.note(e)
     lines = ["요청: " + _one(j.get("raw") or j.get("title"))[:500]]
     g = _goal(j)
     if g:
@@ -549,10 +535,8 @@ def process_of(store, j, rep, plan, details, since, until):
     phases, now = phases_of(plan, details, head, rep.get("said") or "")
     st = None
     if phases:
-        try:
+        with oops.quiet():
             st = story_of(store, j, plan, details, head, since, until)
-        except Exception as e:
-            oops.note(e)
         if st and len(st.get("steps") or []) == len(phases):
             for ph, d in zip(phases, st["steps"]):
                 if d:
@@ -566,14 +550,12 @@ def process_of(store, j, rep, plan, details, since, until):
         out["phases"] = phases
     if now is not None:
         out["step_now"] = now
-    try:
+    with oops.quiet():
         pick = j.get("pick")
         pick = json.loads(pick) if isinstance(pick, str) else (pick or {})
         used = used_of(store, j["id"], since, until, pick if isinstance(pick, dict) else {})
         if used:
             out["used"] = used
-    except Exception as e:
-        oops.note(e)
     ch = [{"before": _one(c.get("before")), "after": _one(c.get("after"))} for c in rep.get("changes") or []
           if isinstance(c, dict) and _one(c.get("after"))]
     if ch:
@@ -702,11 +684,9 @@ def room_done(store, it, jobs=None):
         meta["files"] = fm
     if missed_of(rep, summary):
         meta["missed"] = True
-    try:
+    with suppress(TypeError, ValueError):
         if j.get("started") and j.get("finished"):
             meta["time"] = _dur(float(j["finished"]) - float(j["started"]))
-    except (TypeError, ValueError):
-        pass
     if meta:
         it["meta"] = meta
     return it
@@ -726,16 +706,14 @@ def install(srv):
     store, H = srv.STORE, srv.H
     if on():
         def _warm():
-            try:
+            with oops.quiet():
                 warm(store)
-            except Exception as e:
-                oops.note(e)
         t = threading.Timer(60, _warm)   # 켠 직후 한도·일꾼 준비를 기다린 뒤
         t.daemon = True
         t.start()
 
     # 1. 줄 화면 결과 줄
-    try:
+    with oops.quiet():
         import roundlog
         raw_items = roundlog.result_items
 
@@ -744,14 +722,10 @@ def install(srv):
             if not on():
                 return out
             for it in out:
-                try:
+                with oops.quiet():
                     decorate_result(st, H2 or H, it)
-                except Exception as e:
-                    oops.note(e)
             return out
         roundlog.result_items = result_items
-    except Exception as e:
-        oops.note(e)
 
     # 2. 결과 화면 · 3. state · 4. 대화방
     def wrap(pat, method, fn):
@@ -763,10 +737,8 @@ def install(srv):
         def r_job(h, qs, jid):
             out = raw(h, qs, jid)
             if on():
-                try:
+                with oops.quiet():
                     decorate_job(store, H, out, jid)
-                except Exception as e:
-                    oops.note(e)
             return out
         return r_job
 
@@ -787,10 +759,8 @@ def install(srv):
             if on() and isinstance(out, dict):
                 for it in out.get("items") or []:
                     if it.get("k") == "done":
-                        try:
+                        with oops.quiet():
                             room_done(store, it)
-                        except Exception as e:
-                            oops.note(e)
             return out
         return r_room
 

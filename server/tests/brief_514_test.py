@@ -4,36 +4,27 @@
   1 다섯 줄을 아직 모르는 앱도 읽게 what 에 첫 줄과 다섯 줄을 모두 싣는다
   2 서버가 다시 켜져도 카드는 닫히지 않는다(답 없이 시작되거나 메모로 넘어가지 않는다)
   3 메모·제안에서 사람이 이미 고른 일에는 카드를 다시 내지 않는다
-임시 폴더와 가짜 일꾼만 쓴다:  HUB_RAM_GATE=0 python3 tests/brief_514_test.py"""
+임시 폴더와 가짜 일꾼만 쓴다:  PLOP_RAM_GATE=0 python3 tests/brief_514_test.py"""
 from __future__ import annotations
+from _tools import check
 import json, os, sys, tempfile
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="brief514-"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_WORK_DIR=T + "/Work", HUB_PROBE="0", HUB_SELF_RESTART="0")
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_WORK_DIR=T + "/Work", PLOP_PROBE="0", PLOP_SELF_RESTART="0")
 os.makedirs(T + "/data/secrets")
 os.makedirs(T + "/Work/drafts")
-json.dump({"parallel": 4, "ram_gate": False, "allow_every": True, "ask_wait_min": 60}, open(T + "/data/config.json", "w"))
+json.dump({"parallel": 4, "ram_gate": False, "allow_every": True, "ask_wait_min": 60, "brief": {"short_min": 0}}, open(T + "/data/config.json", "w"))
 import config  # noqa: E402
 config.reload()
 import brief, store  # noqa: E402
 
-DB = T + "/data/hub.db"
+DB = T + "/data/plop.db"
 st = store.Store(DB)
 st.x("CREATE TABLE IF NOT EXISTS projects(name TEXT PRIMARY KEY, about TEXT, state TEXT DEFAULT 'on', created REAL, updated REAL)")
 st.x("INSERT OR IGNORE INTO projects(name,state) VALUES('손글씨 폰트','on')")
@@ -125,4 +116,4 @@ check("그 일에는 시작 전 카드를 다시 내지 않음", (st2.get("brief
 src = lambda name: open(os.path.join(HERE, name), encoding="utf-8").read()
 check("제안 적용·기능 붙이기도 같은 표시를 남김", "_brief.skip(store, jobs)" in src("suggest.py") and "_brief.skip(w.store" in src("addonplan.py"))
 
-print("\n모두 통과 (%d개)" % ok_n)
+print("\n모두 통과 (%d개)" % check.n)

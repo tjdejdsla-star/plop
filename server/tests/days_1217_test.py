@@ -3,18 +3,20 @@
 """여러 날 보기(days.py) 시험.
 python3 tests/days_1217_test.py  (가짜 claude 로 몇 초)"""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
+import _tools
+from _tools import check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub206-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop206-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
-           HUB_AGY=tmp + "/none", HUB_CODEX=tmp + "/none", HUB_RAM_GATE="0", HUB_PROBE="0", HUB_SELF_RESTART="0",
-           HUB_SESSIONS_DIR=tmp + "/sessions", HUB_SCHED_TICK="99999", HUB_MEMO_TICK="99999", PYTHONDONTWRITEBYTECODE="1")
-env.pop("HUB_PARALLEL", None)
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=WORK, PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=tmp + "/claude",
+           PLOP_AGY=tmp + "/none", PLOP_CODEX=tmp + "/none", PLOP_RAM_GATE="0", PLOP_PROBE="0", PLOP_SELF_RESTART="0",
+           PLOP_SESSIONS_DIR=tmp + "/sessions", PLOP_SCHED_TICK="99999", PLOP_MEMO_TICK="99999", PYTHONDONTWRITEBYTECODE="1")
+env.pop("PLOP_PARALLEL", None)
 for d in (WORK + "/_AI작업실", tmp + "/data", tmp + "/sessions"):
     os.makedirs(d)
 with open(tmp + "/data/config.json", "w") as f:
@@ -22,28 +24,12 @@ with open(tmp + "/data/config.json", "w") as f:
 with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' % (sys.executable, HERE))
 os.chmod(tmp + "/claude", 0o755)
-sys.path.insert(0, HUB)
+sys.path.insert(0, PLOP)
 sys.dont_write_bytecode = True
-os.environ["HUB_DATA"] = tmp + "/data"
-ok_n = 0
+os.environ["PLOP_DATA"] = tmp + "/data"
 
 
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
-
-
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
+call = _tools.caller(BASE)
 
 
 def wait_for(fn, sec=25):
@@ -61,7 +47,7 @@ def wait_for(fn, sec=25):
 
 from datetime import date, timedelta  # noqa: E402
 
-p = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=open(tmp + "/server.log", "w"), stderr=subprocess.STDOUT)
+p = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=open(tmp + "/server.log", "w"), stderr=subprocess.STDOUT)
 try:
     check("서버가 켜진다", wait_for(lambda: call("/health")[0] == 200, 20))
     k = lambda n: (date.today() + timedelta(days=n)).isoformat()
@@ -79,7 +65,7 @@ try:
     check("알아듣지 못하는 때는 400", call("/schedule/%d" % it["id"], {"when": "음"})[0] == 400)
     call("/schedule/%d/cancel" % it["id"], {})
     check("지우면 달력에서도", call("/today?day=" + k(2))[1]["agents"] == [])
-    print("\n모두 통과 (%d개)" % ok_n)
+    print("\n모두 통과 (%d개)" % check.n)
 finally:
     p.terminate()
     try:

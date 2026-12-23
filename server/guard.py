@@ -32,6 +32,7 @@ import safefile  # a1-1210
 
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import glob, hashlib, json, os, re, subprocess, sys, threading, time
+import config
 _LSOF = "/usr/sbin/lsof" if os.path.exists("/usr/sbin/lsof") else "lsof"   # lsof-1211: plop 은 launchd 로 떠서 PATH 에 /usr/sbin 이 없음
 
 HOME = os.path.expanduser("~")
@@ -44,9 +45,9 @@ QUIET_SEC = 20 * 60         # 다른 작업이 이만큼 조용하면 보류를 
 KEEP_BAK = 14 * 86400
 MAX_FILES = 400
 AI_PROCS = ("claude", "codex", "gemini", "xcodebuild", "swift-frontend")
-_HUB_UP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # plop 폴더의 윗자리 (예: <작업실>/projects)
-SKIP_PARTS = (os.path.join(_HUB_UP, os.path.basename(os.path.dirname(os.path.abspath(__file__)))) + "/",
-              os.path.join(_HUB_UP, "plop-고치기사본") + "/", "/.claude/", "/Library/")   # plop 자기 코드·고치기 사본은 지키지 않음
+_PLOP_UP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # plop 폴더의 윗자리 (예: <작업실>/projects)
+SKIP_PARTS = (os.path.join(_PLOP_UP, os.path.basename(os.path.dirname(os.path.abspath(__file__)))) + "/",
+              os.path.join(_PLOP_UP, "plop-고치기사본") + "/", "/.claude/", "/Library/")   # plop 자기 코드·고치기 사본은 지키지 않음
 
 HOLD = "guard_hold:%s"      # ref → {"at", "tid", "why"}
 SKIP = "guard_skip:%d"      # 일 → {"at", "ref"}
@@ -73,13 +74,11 @@ def _now():
 
 
 # ------------------------------------------------------------ git
+@oops.give(None)
 def git(d, *args, timeout=8, inp=None):
-    try:
-        p = subprocess.run(["git", "-C", d] + [str(a) for a in args], capture_output=True, text=True, timeout=timeout,
-                           input=inp, env=dict(os.environ, GIT_OPTIONAL_LOCKS="0", LC_ALL="C", GIT_TERMINAL_PROMPT="0"))
-        return p.stdout if p.returncode == 0 else None
-    except Exception:
-        return None
+    p = subprocess.run(["git", "-C", d] + [str(a) for a in args], capture_output=True, text=True, timeout=timeout,
+                       input=inp, env=dict(os.environ, GIT_OPTIONAL_LOCKS="0", LC_ALL="C", GIT_TERMINAL_PROMPT="0"))
+    return p.stdout if p.returncode == 0 else None
 
 
 def root_of(path):
@@ -151,23 +150,19 @@ def traces(store, j):
         if c and c[0] == key and j.get("status") not in ("running", "planning"):
             return c[1]
     parts = []
-    try:
+    with oops.quiet():
         import appupdate
         parts.append(appupdate.job_traces(store, j))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     for k in ("result_text", "path", "summary"):
         if j.get(k):
             parts.append(str(j[k])[-20000:])
-    try:
+    with oops.quiet():
         data = _data_dir()
         f = os.path.join(data, "run", "live", str(jid), "out.jsonl")
         if os.path.exists(f):
             with open(f, "rb") as fh:
                 fh.seek(max(0, os.path.getsize(f) - 2_000_000))
                 parts.append(fh.read().decode("utf-8", "replace"))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     text = "\n".join(p for p in parts if p)
     with _lock:
         _trace_cache[jid] = (key, text)
@@ -200,7 +195,7 @@ def _data_dir():
     srv = _SRV.get("srv")
     if srv is not None and getattr(srv, "DATA", None):
         return srv.DATA
-    return os.environ.get("HUB_DATA") or os.path.join(HERE, "data")
+    return os.environ.get("PLOP_DATA") or os.path.join(HERE, "data")
 
 
 # ------------------------------------------------------------ 다른 작업 살피기
@@ -314,14 +309,12 @@ def touched_tops(store, j):
         if j.get(k):
             text += "\n" + str(j[k])[-20000:]
     if (j.get("engine") or "claude") != "claude":
-        try:
+        with oops.quiet():
             f = os.path.join(_data_dir(), "run", "live", str(jid), "out.jsonl")
             if os.path.exists(f):
                 with open(f, "rb") as fh:
                     fh.seek(max(0, os.path.getsize(f) - 2_000_000))
                     text += "\n" + fh.read().decode("utf-8", "replace")
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     tops = tops_in(text)
     with _lock:
         _trace_cache[("tops", jid)] = (key, tops)
@@ -372,13 +365,11 @@ def scan(store, tid, since, fam=None, jobs=None, tops=None):
     for top, common in tops.items():
         groups.setdefault(common, []).append(top)
     plop_br = re.compile(r"(^|/)(feat/)?plop-(%s)(\D|$)" % "|".join(str(i) for i in fam)) if fam else None
-    try:   # site-1211(180·56) 이름을 바꾸거나 접두가 다른 가지도 이 줄의 것(자리 기록의 가지 이름)
+    with oops.quiet():   # site-1211(180·56) 이름을 바꾸거나 접두가 다른 가지도 이 줄의 것(자리 기록의 가지 이름)
         import worksite as _ws
         _nm = sorted({s["branch"] for i in fam for s in _ws.load(i).get("sites") or [] if s.get("branch")}) if fam else []
         if _nm:
             plop_br = re.compile(r"(^|/)(feat/)?plop-(%s)(\D|$)|(^|/)(%s)$" % ("|".join(str(i) for i in fam), "|".join(re.escape(n) for n in _nm)))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     wins = _windows(store, fam)
 
     def in_win(ts):
@@ -707,44 +698,36 @@ def refresh(store, tid, jid):
     try:
         g = scan(store, int(tid), since_of(store, jid))
     except Exception as e:
-        sys.stderr.write("[hub] guard scan: %s %s\n" % (type(e).__name__, str(e)[:160]))
+        sys.stderr.write("[plop] guard scan: %s %s\n" % (type(e).__name__, str(e)[:160]))
         return None
     with _lock:
         _cache[key] = (_now(), g)
     if bool((old or {}).get("busy")) != bool(g.get("busy")) or bool((old or {}).get("live")) != bool(g.get("live")) or old is None and g.get("busy"):
-        try:
+        with oops.quiet():
             import flow
             flow.bump()
             store.changed()
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     return g
 
 
 # ------------------------------------------------------------ 붙이기
 def install(srv):
     """server 모듈. flow.install 뒤에 부른다."""
-    import flow
     import worker as worker_mod
+    import flow
     store, H = srv.STORE, srv.H
     _SRV.update(srv=srv)
     worker = srv.WORKER
     fix_tag = getattr(worker_mod, "PLOPFIX_TAG", "[플롭 고치기] ")
     conf = {}
-    try:
-        import config
+    with oops.quiet():
         conf = config.get().get("guard") or {}
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     if conf.get("off"):
         return False
 
+    @oops.give('사용자')
     def owner():
-        try:
-            import config
-            return config.owner_name()
-        except Exception:
-            return "사용자"
+        return config.owner_name()
 
     def is_fix(j):
         return str(j.get("body") or "").startswith(fix_tag) or str(j.get("raw") or "").startswith(fix_tag)
@@ -764,7 +747,7 @@ def install(srv):
             g = cached(st, tid, jid) if tid else None
             return decorate_need(n, tid, clash_of(g))
         except Exception as e:
-            sys.stderr.write("[hub] guard need: %s %s\n" % (type(e).__name__, str(e)[:160]))
+            sys.stderr.write("[plop] guard need: %s %s\n" % (type(e).__name__, str(e)[:160]))
             return n
 
     flow._need = need
@@ -793,7 +776,7 @@ def install(srv):
                         if b:
                             _tl.baks.append(b)
                     except Exception as e:
-                        sys.stderr.write("[hub] guard backup: %s\n" % type(e).__name__)
+                        sys.stderr.write("[plop] guard backup: %s\n" % type(e).__name__)
                 if tops:
                     since = max([float(x.get("finished") or 0) for x in prev] or [_now() - LIVE_SEC])
                     fam = flow._family(store, jobs) if tid else [jid]
@@ -801,7 +784,7 @@ def install(srv):
                     if _tl.g.get("busy"):
                         store.note(jid, "같은 앱을 다른 작업도 바꾸고 있어서, 그 바뀜을 지키며 이어 하라고 일러 뒀어요.", quiet=True)
             except Exception as e:
-                sys.stderr.write("[hub] guard 시작: %s %s\n" % (type(e).__name__, str(e)[:160]))
+                sys.stderr.write("[plop] guard 시작: %s %s\n" % (type(e).__name__, str(e)[:160]))
         try:
             return raw_run_one(jid, *a, **k)
         finally:
@@ -820,7 +803,7 @@ def install(srv):
                 rebase = bool(rb and _now() - float(rb.get("at") or 0) < 86400 and str(j.get("followup") or "").startswith("[올리기 허락]"))
                 base += guide_text(getattr(_tl, "g", None), owner(), rebase=rebase, skipped=skipped, baks=getattr(_tl, "baks", None))
         except Exception as e:
-            sys.stderr.write("[hub] guard 안내: %s\n" % type(e).__name__)
+            sys.stderr.write("[plop] guard 안내: %s\n" % type(e).__name__)
         return base
 
     hooks.post(worker_mod, "read_prompt", read_prompt, by="guard")
@@ -840,7 +823,7 @@ def install(srv):
                     if g.get("overlap"):
                         store.note(jid, "이 일을 하는 동안 다른 작업도 같은 파일 %d개를 바꿨어요." % len(g["overlap"]), quiet=True)
             except Exception as e:
-                sys.stderr.write("[hub] guard 끝: %s %s\n" % (type(e).__name__, str(e)[:160]))
+                sys.stderr.write("[plop] guard 끝: %s %s\n" % (type(e).__name__, str(e)[:160]))
         threading.Thread(target=later, daemon=True, name="guard-finish").start()
 
     hooks.post(store, "finish_job", finish_job, by="guard")
@@ -867,22 +850,18 @@ def install(srv):
 
         kit.plugin_settings = plugin_settings
     except Exception as e:
-        sys.stderr.write("[hub] guard 훅: %s\n" % type(e).__name__)
+        sys.stderr.write("[plop] guard 훅: %s\n" % type(e).__name__)
 
     # ---- 5. 결과 화면 '올리기' 단추: 반영하지 않기로 한 일에는 두지 않는다
-    try:
+    with oops.quiet():
         import nextact
         def for_done(items, done, rep, ctx):
-            try:
+            with oops.quiet():
                 if store.get(SKIP % int(done.get("id"))):
                     items = [b for b in items if b.get("id") != "ship"]
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             return items
 
         hooks.post(nextact, "for_done", for_done, by="guard")
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
     # ---- 6. 주소
     def _ref(h):
@@ -928,10 +907,8 @@ def install(srv):
         store.set(HOLD % ref, None)
         tid = d.get("thread") or (flow._thread_of_job(store, jid) if jid else None)
         if tid:
-            try:
+            with oops.quiet():
                 store.x("UPDATE threads SET seen_at=? WHERE id=?", (_now() + 1, int(tid)))
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         flow.bump()
         store.changed()
         return {"ok": True, "ref": ref, "job": jid}
@@ -999,17 +976,15 @@ def install(srv):
                             store.note(int(hv["job"]), "보류를 풀었어요. 다른 작업이 조용해졌어요." if quiet else "보류한 지 오래돼서 다시 올려 뒀어요.", quiet=True)
                         flow.bump()
                         store.changed()
-                        try:   # 다시 내 차례가 됐으면 내 차례 푸시 하나
+                        with oops.quiet():   # 다시 내 차례가 됐으면 내 차례 푸시 하나
                             import dispatch
                             t = dispatch.thread(store, int(hv["tid"])) if hv.get("tid") else None
                             if t and flow.phase(store, t)["phase"] == "me":
                                 flow._decide_done(store, int(hv["tid"]), "done", "", "", {})
-                        except Exception as _oops_e:
-                            oops.note(_oops_e)
                 if n % 30 == 1:
                     prune()
             except Exception as e:
-                sys.stderr.write("[hub] guard loop: %s %s\n" % (type(e).__name__, str(e)[:160]))
+                sys.stderr.write("[plop] guard loop: %s %s\n" % (type(e).__name__, str(e)[:160]))
 
     threading.Thread(target=loop, daemon=True, name="guard-loop").start()
     return True

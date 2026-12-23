@@ -60,11 +60,9 @@ def _left(at):
 
 
 def _bump():
-    try:
+    with oops.quiet():
         import flow
         flow.bump()
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 def _thread(store, tid):
@@ -89,10 +87,8 @@ def _stop(store, worker, tid):
         if not ok:
             store.x("UPDATE jobs SET status='canceled', finished=? WHERE id=? AND status IN (%s)" % ",".join("?" * len(ACTIVE)),
                     (time.time(), j["id"]) + ACTIVE)
-        try:
+        with oops.quiet():
             store.cancel_asks_of(j["id"])
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         stopped.append(j["id"])
     return stopped
 
@@ -262,13 +258,11 @@ def thread_info(store, tid):
         raise KeyError(tid)
     run = [j for j in _jobs_of(store, t["id"]) if j["status"] != "failed"]
     out = {"id": t["id"], "title": t.get("title") or "", "running": len(run)}
-    try:   # site2-1211(194) 지울 때 잃을 것: 합치지 않은 고친 것
+    with oops.quiet():   # site2-1211(194) 지울 때 잃을 것: 합치지 않은 고친 것
         import worksite
         u = worksite.unmerged([j["id"] for j in _jobs_of(store, t["id"], active_only=False)])
         if u["files"]:
             out["unmerged"], out["unmerged_say"] = u["files"], u["say"]
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return out
 
 
@@ -295,13 +289,11 @@ def project_info(store, name):
     ts = [t for t in _project_threads(store, nm) if t.get("state") != "hidden"]
     run = sum(len([j for j in _jobs_of(store, t["id"]) if j["status"] != "failed"]) for t in ts)
     out = {"name": nm, "threads": len(ts), "running": run, "exists": bool(p)}
-    try:   # site2-1211(194)
+    with oops.quiet():   # site2-1211(194)
         import worksite
         u = worksite.unmerged([j["id"] for t in ts for j in _jobs_of(store, t["id"], active_only=False)])
         if u["files"]:
             out["unmerged"], out["unmerged_say"] = u["files"], u["say"]
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return out
 
 
@@ -324,11 +316,9 @@ def delete_project(store, worker, name):
             n += 1 if visible else 0
         # 줄에 붙지 않은 옛 일(예전 주제 이름표)도 그만둔다
         for j in store.q("SELECT id, status FROM jobs WHERE topic=? AND status IN (%s)" % ",".join("?" * len(ACTIVE)), (nm,) + ACTIVE):
-            try:
+            with oops.quiet():
                 if worker and worker.cancel(j["id"]):
                     stopped.append(j["id"])
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         row = dict(p) if p else {"name": nm, "state": "on"}
         store.x("INSERT OR REPLACE INTO trash_projects(name,row,deleted_at,purged) VALUES(?,?,?,0)",
                 (nm, json.dumps(row, ensure_ascii=False), now))
@@ -383,10 +373,8 @@ def listing(store):
                         "project_gone": bool((t.get("project") or t.get("cand")) and
                                              store.q("SELECT 1 FROM trash_projects WHERE name=? AND purged=0", (t.get("project") or t.get("cand"),)))})
     memos = []
-    try:
+    with oops.quiet():
         memos = _memo().trash_list(store) if _memo() is not None else []
-    except Exception as e:
-        oops.note(e)
     return {"days": KEEP_DAYS, "projects": projects, "threads": threads, "memos": memos, "purge": True}
 
 
@@ -514,9 +502,7 @@ def install(store, worker, routes, bad):
     def loop():
         while True:
             time.sleep(3600)
-            try:
+            with oops.quiet():
                 sweep(store)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
     threading.Thread(target=loop, daemon=True, name="trash-sweep").start()
     return True

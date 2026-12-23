@@ -2,17 +2,18 @@
 # -*- coding: utf-8 -*-
 """승인 중계 연결부.
 
-Claude Code 를 `--permission-prompt-tool mcp__hub__approve` 로 띄우면, 허락이 필요한 순간마다
+Claude Code 를 `--permission-prompt-tool mcp__plopgate__approve` 로 띄우면, 허락이 필요한 순간마다
 Claude Code 가 이 프로그램의 approve 도구를 부른다. 이 프로그램은 플롭(127.0.0.1)에 확인 카드를 올리고
 답이 올 때까지 기다렸다가 허용/거절을 돌려준다. 표준 라이브러리만 쓴다.
 
-환경 변수: HUB_URL (예: http://127.0.0.1:8787), HUB_JOB_ID
+환경 변수: PLOP_URL (예: http://127.0.0.1:8787), PLOP_JOB_ID
 """
 import oops  # c1-1210
-import json, os, sys, time, urllib.request, urllib.error
+import oldnames
+import json, os, re, shlex, sys, time, urllib.request, urllib.error
 
-HUB = os.environ.get("HUB_URL", "http://127.0.0.1:8787").rstrip("/")
-JOB = os.environ.get("HUB_JOB_ID")
+PLOP = os.environ.get("PLOP_URL", "http://127.0.0.1:8787").rstrip("/")
+JOB = os.environ.get("PLOP_JOB_ID")
 POLL = 25
 EXPIRED = ("기다리는 시간 안에 답이 없어 이번에는 하지 않기로 했습니다. 이 동작 없이 할 수 있는 데까지 끝내고, "
            "이 동작이 꼭 있어야 하는 부분만 요약에 \"확인이 필요해 하지 못한 것\"으로 한 줄 적으세요. 사용자가 할 일로 넘기지는 마세요.")
@@ -20,7 +21,7 @@ EXPIRED = ("기다리는 시간 안에 답이 없어 이번에는 하지 않기�
 
 def call(path, body=None, timeout=40):
     data = json.dumps(body).encode("utf-8") if body is not None else None
-    req = urllib.request.Request(HUB + path, data=data, method="POST" if data is not None else "GET",
+    req = urllib.request.Request(PLOP + path, data=data, method="POST" if data is not None else "GET",
                                  headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8"))
@@ -29,7 +30,7 @@ def call(path, body=None, timeout=40):
 def _sbx_check(tool_name, tool_input):
     """sandbox-1203 샌드박스 안에서 도는 고치기 일이 dangerouslyDisableSandbox 로 밖에서 다시 돌리려 하면 먼저 거른다.
     정해 둔 프로그램(가상 아이폰·xcodebuild·화면 찍기)이 아니면 묻지 않고 거절할 말을, 괜찮으면 None (보통 허락 길로)."""
-    raw = os.environ.get("HUB_SBX")
+    raw = os.environ.get("PLOP_SBX")
     if not raw or tool_name != "Bash" or not isinstance(tool_input, dict) or not tool_input.get("dangerouslyDisableSandbox"):
         return None
     try:
@@ -69,7 +70,7 @@ def _super_on():
 
 def decide(tool_name, tool_input):
     """플롭에 묻고 (behavior, message) 를 돌려준다. 플롭에 닿지 못하면 거절."""
-    if str(tool_name).startswith(("mcp__hub__", "mcp__plop__")):   # extend-1211 plop 도구(plop_mcp)도 서버가 한도를 지켜 묻지 않는다
+    if str(tool_name).startswith(("mcp__%s__" % oldnames.GATE, "mcp__plop__")):   # extend-1211 plop 도구(plop_mcp)도 서버가 한도를 지켜 묻지 않는다
         return "allow", ""   # choice-1210 plop 자신의 도구(고르는 카드 내기·답 보기)는 묻지 않는다
     sbx = _sbx_check(tool_name, tool_input)
     if sbx and not isinstance(sbx, dict):
@@ -111,12 +112,35 @@ def decide(tool_name, tool_input):
         return "deny", "plop 에 물어볼 수 없어 거절로 처리했습니다 (%s)." % type(e).__name__
 
 
+def _patch_steps(text):
+    """Codex 의 apply_patch 글 → Claude 의 고치기 도구 꼴 [(이름, 입력)]. 파일마다 따로 묻는다."""
+    out = []
+    for what, path in re.findall(r"^\s*\*\*\* (Add File|Update File|Delete File|Move to): (.+?)\s*$", text, re.M):
+        path = os.path.abspath(path)
+        out.append(("Bash", {"command": "rm " + shlex.quote(path)}) if what == "Delete File" else
+                   ("Write" if what == "Add File" else "Edit", {"file_path": path}))
+    if not out:
+        raise ValueError("고칠 파일을 알 수 없음")
+    return out
+
+
 def hook():
-    """Codex 의 PreToolUse 훅. 허락되면 아무 말 없이 끝내고, 아니면 거절을 적는다. Codex 는 훅이 실패하면 그냥 지나가므로 모르는 것은 거절한다."""
+    """Codex 의 훅. PreToolUse 에서 plop 에 묻는다. 허락되면 아무 말 없이 끝내고, 아니면 거절을 적는다.
+    Codex 는 훅이 실패하면 그냥 지나가므로 모르는 것은 거절한다."""
     try:
         m = json.loads(sys.stdin.read())
+        name, ti = m["tool_name"], m["tool_input"]
+        if name.startswith("mcp__node_repl__"):   # 화면 조작은 일을 시작할 때 이미 허용받는다(preview). 누를 때마다 묻지 않는다
+            return
+        if m["hook_event_name"] == "PermissionRequest":   # PreToolUse 에서 이미 물었다. Codex 자체 연결(codex_apps)은 그 훅을 안 거칠 수 있어 맡겨 둔다
+            if name.startswith("mcp__") and not name.startswith("mcp__codex_apps"):
+                print(json.dumps({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}))
+            return
         os.chdir(m.get("cwd") or ".")
-        behavior, message = decide(m["tool_name"], m["tool_input"])
+        for name, ti in _patch_steps(ti["command"]) if name == "apply_patch" else [(name, ti)]:
+            behavior, message = decide(name, ti)
+            if behavior != "allow":
+                break
     except Exception as e:
         behavior, message = "deny", "plop 이 명령을 확인하지 못해 거절로 처리했습니다 (%s)." % type(e).__name__
     if behavior != "allow":
@@ -200,7 +224,7 @@ def main():
         if method == "initialize":
             ver = (m.get("params") or {}).get("protocolVersion") or "2024-11-05"
             reply(mid, {"protocolVersion": ver, "capabilities": {"tools": {}},
-                        "serverInfo": {"name": "hub", "version": "1.0.0"}})
+                        "serverInfo": {"name": oldnames.GATE, "version": "1.0.0"}})
         elif method == "tools/list":
             reply(mid, {"tools": [TOOL, CHOICE, CHOICE_ANSWER] if JOB else [TOOL]})
         elif method == "tools/call":

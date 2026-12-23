@@ -26,6 +26,7 @@ import time
 
 import config
 import oops
+import plugins
 
 WAIT_MAX = 120
 END = ("done", "failed", "canceled")
@@ -45,21 +46,17 @@ def need_of(store, jid):
     for a in rows:
         if a["blocking"] or not a["expires"] or now < a["expires"]:
             return {"kind": "ask", "id": a["id"], "text": (a["title"] or a["kind"] or "확인이 필요해요")[:120]}
-    try:
+    with oops.quiet():
         import drafts
         rec = drafts.record(store, jid)
         if rec and rec.get("state") == "open" and rec.get("items"):
             return {"kind": "pick", "text": "시안 %d개 가운데 하나를 골라 주세요" % len(rec["items"])}
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return None
 
 
+@oops.give(0, ValueError)
 def _num(qs, name, hi):
-    try:
-        return max(0, min(hi, int(float((qs.get(name) or ["0"])[0]))))
-    except ValueError:
-        return 0
+    return max(0, min(hi, int(float((qs.get(name) or ["0"])[0]))))
 
 
 def wait_job(store, jid, seconds, sleep=1.0):
@@ -119,13 +116,10 @@ def render(line):
 def read_log(data, jid, start=0, filt="", wait=0):
     """읽기는 term 조각의 job_out(GET /term/job/N 과 같은 곳) 하나로. term 이 없으면 파일을 바로 읽는다."""
     r = None
-    try:
-        import plugins
+    with oops.quiet():
         if "term" in plugins.LOADED:
             import term
             r = term.job_out(int(jid), start, wait)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     if r is None:
         f = os.path.join(data, "run", "live", str(int(jid)), "out.jsonl")
         if not os.path.isfile(f):
@@ -267,10 +261,8 @@ def where_path(store, data, path):
                     best = (at, int(x[:-5]))
     jids = [best[1]] if best else []
     like = path.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    try:
+    with oops.quiet():
         jids += [r["id"] for r in store.q("SELECT id FROM jobs WHERE raw LIKE ? ESCAPE '\\' ORDER BY id DESC LIMIT 5", ("%" + like + "%",))]
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     for jid in jids:
         w = where_job(store, jid)
         if w["found"]:

@@ -19,6 +19,8 @@
 
 설정: data/config.json "macview": {"off": true} 면 끈다. "port" 는 시험용.
 """
+import oops
+from contextlib import suppress
 import base64
 import binascii
 import getpass
@@ -58,22 +60,18 @@ class Sess:
 
     def close(self):
         for f in (lambda: self.sock.shutdown(socket.SHUT_RDWR), self.sock.close):
-            try:
+            with suppress(OSError):   # 이미 닫힘
                 f()
-            except OSError:
-                pass      # 이미 닫힘
 
 
 def vnc_port():
     return int(config.part("macview").get("port") or 5900)
 
 
+@oops.give(False, OSError)
 def sharing_on():
-    try:
-        socket.create_connection(("127.0.0.1", vnc_port()), timeout=1).close()
-        return True
-    except OSError:
-        return False
+    socket.create_connection(("127.0.0.1", vnc_port()), timeout=1).close()
+    return True
 
 
 def way_ok(h):

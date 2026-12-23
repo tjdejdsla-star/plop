@@ -2,28 +2,19 @@
 # -*- coding: utf-8 -*-
 """addonplan-1210: 말로 기능 붙이기(plop 이 짜서 제안 → 붙이기). 임시 폴더·가짜 AI 답만 쓴다:  python3 tests/addonplan_1210_test.py"""
 from __future__ import annotations
+from _tools import check
 import json, os, socket, subprocess, sys, tempfile, time, urllib.request
 import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:900])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="addonplan1210-"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_WORK_DIR=T + "/Work", HUB_PROBE="0",
-                  HUB_SELF_RESTART="0", HUB_SIGNALS="0", HUB_ADDONS="0")
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_WORK_DIR=T + "/Work", PLOP_PROBE="0",
+                  PLOP_SELF_RESTART="0", PLOP_SIGNALS="0", PLOP_ADDONS="0")
 os.makedirs(T + "/data/secrets")
 os.makedirs(T + "/Work/drafts")
 MAIL = {"fit": "addon", "name": "고객 메일 골라 주기", "about": "아침마다 고객가 보낸 메일만 골라 누가 무엇을 물었는지 알려 줘요.",
@@ -45,7 +36,7 @@ json.dump(CONF, open(T + "/data/config.json", "w"), ensure_ascii=False)
 config.reload()
 import addons, addonplan, store  # noqa: E402
 
-st = store.Store(T + "/data/hub.db")
+st = store.Store(T + "/data/plop.db")
 try:
     import dispatch
     dispatch.ensure(st)
@@ -233,8 +224,8 @@ SCONF = dict(CONF, engines={"claude": {"type": "claude_code", "bin": "/usr/bin/f
              roles={"plan": ["claude:sonnet"], "talk": ["claude:sonnet"], "work": ["claude"]})   # 진짜 AI 를 부르지 않게
 json.dump(SCONF, open(S + "/data/config.json", "w"), ensure_ascii=False)
 port = free_port()
-env = dict(os.environ, HUB_DATA=S + "/data", HUB_CONFIG=S + "/data/config.json", HUB_WORK_DIR=S + "/Work", HUB_PORT=str(port),
-           HUB_ADDONS="0", HUB_SIGNALS="0", HUB_CARDS=HERE + "/cards-test.json", PYTHONDONTWRITEBYTECODE="1")
+env = dict(os.environ, PLOP_DATA=S + "/data", PLOP_CONFIG=S + "/data/config.json", PLOP_WORK_DIR=S + "/Work", PLOP_SERVER_PORT=str(port),
+           PLOP_ADDONS="0", PLOP_SIGNALS="0", PLOP_CARDS=HERE + "/cards-test.json", PYTHONDONTWRITEBYTECODE="1")
 for _k in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
     env.pop(_k, None)
 log = open(S + "/server.log", "w")
@@ -244,7 +235,7 @@ B = "http://127.0.0.1:%d" % port
 
 def call(path, body=None, method=None):
     req = urllib.request.Request(B + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json", "X-Hub-Local": "1"}, method=method or ("POST" if body is not None else "GET"))
+                                 headers={"Content-Type": "application/json", "X-Plop-Local": "1"}, method=method or ("POST" if body is not None else "GET"))
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             return r.status, json.loads(r.read().decode() or "{}")
@@ -304,4 +295,4 @@ finally:
     except Exception:
         srv.kill()
     log.close()
-print("\n%d개 통과" % ok_n)
+print("\n%d개 통과" % check.n)

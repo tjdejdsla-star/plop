@@ -10,16 +10,18 @@
 - Mac 이 꺼져 있어 때를 놓쳤으면: 2시간 안이면 늦게라도 하고, 더 지났으면 한 번짜리는 "지금 할까요?"를 묻고 되풀이는 다음 차례로 넘어간다.
 - 앞 차례의 일이 아직 안 끝났으면 이번 차례는 건너뛴다(쌓이지 않게).
 
-저장: hub.db 의 sched 표 (이 파일이 만든다). 화면에는 state.schedule 로 나간다. 주소는 GET/POST /schedule.
+저장: 자료 파일의 sched 표 (이 파일이 만든다). 화면에는 state.schedule 로 나간다. 주소는 GET/POST /schedule.
 플롭이 스스로 보내는 말(알림, 예약한 물음의 답, 하루 정리)은 메신저의 "플롭"이 보낸다. 화면과 앱이 이미 알림을 띄우는 길이다.
 """
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json, re, sys, threading, time
 from datetime import datetime, timedelta
 
 import config
+import plain
 import rules
 import when
 
@@ -84,10 +86,23 @@ _C_RESUME = re.compile(r"^(?:예약\s*)?(\d{1,6})\s*번\s*(?:예약\s*)?(?:은|�
 _C_RUN = re.compile(r"^(?:예약\s*)?(\d{1,6})\s*번\s*(?:예약\s*)?(?:은|는|을|를)?\s*지금\s*(바로\s*)?(해|돌려|실행해|시작해)\s*(줘|주세요)?" + _END)
 # 알림: "열쇠 반납하라고 알려 줘", "회의 알림 줘", "깨워 줘"
 _REMIND = [
-    (re.compile(r"^(.{1,200}?)\s*(?:하라고|라고|다고|자고)\s*(?:나한테\s*|나에게\s*)?(?:알려|말해|얘기해|알림)\s*(?:줘|주세요|줄래)" + _END), None),
+    (re.compile(r"^(.{1,200}?)\s*(하라고|으라고|이라고|라고|다고|자고)\s*(?:나한테\s*|나에게\s*)?(?:알려|말해|얘기해|알림|깨워)\s*(?:줘|주세요|줄래)" + _END), None),
     (re.compile(r"^(.{1,200}?)\s*(?:알림|알람)\s*(?:해|보내|울려|맞춰)?\s*(?:줘|주세요|줄래)" + _END), None),
     (re.compile(r"^(?:나\s*)?(?:좀\s*)?깨워\s*(?:줘|주세요|줄래)" + _END), "일어날 시간이에요"),
 ]
+
+
+_I_VERB = re.compile(r"(?:붙|끓|줄|먹|높|녹|섞|들|모|움직)$")          # "붙이라고"는 움직임, "쉬는 날이라고"는 이름
+_VERB = re.compile(r"[가오자사보주내기시나치리우쓰끄켜르지추구꾸]$")      # "꺼내라고"는 움직임, "회의라고"는 이름
+
+
+def _told(said, tail):
+    """"약 먹으라고"의 알릴 말은 "약 먹기", "회의 있다고"는 "회의 있다", "쉬는 날이라고"는 "쉬는 날"."""
+    if tail == "으라고" or (tail == "라고" and _VERB.search(said)):
+        return said + "기"
+    if tail == "이라고" and _I_VERB.search(said):
+        return said + "이기"
+    return said + {"다고": "다", "자고": "자"}.get(tail, "")
 
 
 def _remind_text(rest):
@@ -95,7 +110,7 @@ def _remind_text(rest):
     for pat, fixed in _REMIND:
         m = pat.match(rest.strip())
         if m:
-            return fixed or m.group(1).strip(" ,.")
+            return fixed or (_told(*m.groups()) if len(m.groups()) > 1 else m.group(1)).strip(" ,.")
     return None
 
 
@@ -113,13 +128,55 @@ def _obj(word):
     return word + ("을" if ch in "013678LMNRlmnr" else "를")
 
 
+def _is(word):
+    """"8시" → "8시예요", "30분" → "30분이에요"."""
+    ch = word[-1:] or " "
+    return word + ("이에요" if "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 else "예요")
+
+
+def _event(r):
+    """일정(keep.py 가 적은, 사람이 몸으로 가는 약속)이면 {"title", "day", "time"}, 예약이면 None."""
+    return (json.loads(r["rule"] or "{}") or {}).get("event")
+
+
 def _iso(ts):
     return datetime.fromtimestamp(ts).strftime("%Y-%m-%dT%H:%M")
 
 
+# ---- 대화 AI 가 쓰는 `[예약]` 줄 (worker._talk_split → Scheduler.book)
+_B_NUM = r"^(?:예약\s*|일정\s*)?(\d{1,6})\s*번\s*(?:예약|일정)?\s*"
+_B_DO = re.compile(_B_NUM + r"(취소|삭제|지우기|멈추기|멈춤|끄기|다시\s*켜기|켜기|지금\s*하기)[\s.]*$")
+_B_ACT = {"취소": "cancel", "삭제": "cancel", "지우기": "cancel", "멈추기": "pause", "멈춤": "pause", "끄기": "pause", "켜기": "resume", "다시켜기": "resume", "지금하기": "run"}
+_B_EDIT = re.compile(_B_NUM + r"\|\s*(.+)$")
+_B_TELL = re.compile(r"^알림\s*[:：]\s*(.+)$")
+_B_ASK = re.compile(r"(?:줘|줘요|주세요)[\s.!]*$")
+_B_SAME = re.compile(r"^(?:그대로|같은\s*(?:때|시각|시간)|기존(?:\s*(?:때|시각|시간))?|-)$")
+_B_DAYS = re.compile(r"(?<![가-힣])([월화수목금토일])(?:요일)?((?:\s*[·,/]\s*[월화수목금토일](?:요일)?(?![가-힣]))+)")
+_B_MD = re.compile(r"(?<![\d/])(\d{1,2})/(\d{1,2})(?![\d/])")
+_B_DAY = re.compile(r"\d\s*일|\d[-/]\d|요일|오늘|내일|모레|글피|다음|이번")
+
+
+def _phrase(at):
+    """AI 가 적은 때를 when 이 읽는 꼴로: "매주 월·수·금 8시" → "매주 월수금 8시", "12/24 9:00" → "12월 24일 9:00"."""
+    at = _B_DAYS.sub(lambda m: m.group(1) + "".join(re.findall(r"[월화수목금토일]", m.group(2).replace("요일", ""))) + "요일", " ".join(at.split()))
+    return _B_MD.sub(r"\1월 \2일", at)
+
+
+_TIMED = re.compile(r"\d+\s*(?:시|분|일|월|주|개월|년|초)|매[일주달월년번]|매시간|마다|내일|모레|글피|오늘|이따|나중|다음\s*[주달날]|주말|평일|월말|월초|연말|[월화수목금토일]요일|"
+                    r"아침|점심|저녁|새벽|밤|오전|오후|정오|자정|전날|당일|날(?!씨)|(?<!어)때|(?:되|지나|끝나|시작하|열리|오)면|예약|일정|알림|깨워|챙겨|"
+                    r"every|daily|weekly|monthly|tomorrow|tonight|later|remind|when|schedule|\bat\s+\d|\bin\s+\d", re.I)
+
+
+def asks_time(said):
+    """사용자가 한 말에 때나 예약 얘기가 있는가. 링크나 웹처럼 남이 쓴 글을 읽은 차례에 그 글이 시켜서 생긴 예약을 가려내는 데 쓴다."""
+    return bool(_TIMED.search(str(said or "")))
+
+
 # ---- sched2-1211(477·479·480·483·486·487·488·491·499) 예약 더 다듬기
 import os
-ASK_SKIP = int(os.environ.get("HUB_SCHED_ASK_SKIP") or 1800)   # 사람 없이 도는 차례가 물음에 이만큼 답을 못 받으면 그 차례를 건너뜀
+import calendar, plistlib, subprocess
+import keep
+ASK_SKIP = int(os.environ.get("PLOP_SCHED_ASK_SKIP") or 1800)   # 사람 없이 도는 차례가 물음에 이만큼 답을 못 받으면 그 차례를 건너뜀
 QUIET_TAIL = "\n(앞 차례와 견주어 달라진 것이 없으면 결과 첫 줄을 '변화 없음' 한 마디로만 적어 주세요.)"
 _P_TIMES = re.compile(r"[\s,]*(?:총\s*)?(\d{1,3}|%s)\s*번(?:만|까지만)\s*" % when._KN)
 _P_UNTIL = re.compile(r"[\s,]*((?:\d{1,2}\s*월\s*)?\d{1,2}\s*일|이번\s*주|이번\s*달|다음\s*주|다음\s*달|올해|연말)\s*까지(?:만)?\s*")
@@ -130,7 +187,7 @@ _P_CK_URL = re.compile(r"(https?://[^\s,]+)\s*(?:페이지|주소)?\s*(?:이|가
 _P_CK_MAIL = re.compile(r"새\s*메일(?:이)?\s*(?:오면|왔으면|있으면)")
 _P_PROJ = re.compile(r"(?:^|\s)([^\s,]{1,30})\s*프로젝트(?:에서|에|로)\s")
 _C_WHY = re.compile(r"^(?:예약\s*)?(\d{1,6})\s*번\s*(?:예약\s*)?(?:은|는|이|가)?\s*왜\s*(?:안\s*(?:돌아|돌았|해|했|돼|됐|되|와)|멈췄|건너뛰었|건너뛰)")
-LAUNCH_DIR = os.environ.get("HUB_LAUNCH_DIR") or os.path.expanduser("~/Library/LaunchAgents")
+LAUNCH_DIR = os.environ.get("PLOP_LAUNCH_DIR") or os.path.expanduser("~/Library/LaunchAgents")
 
 
 def _mac_names():
@@ -140,18 +197,15 @@ def _mac_names():
 
 
 def _launchctl(args):
-    import subprocess
     return subprocess.run(["/bin/launchctl"] + list(args), capture_output=True, text=True, timeout=10)
 
 
 LAUNCHCTL = _launchctl   # 시험이 바꿔 끼움
 
 
+@oops.give(0, TypeError, ValueError)
 def _int0(v):
-    try:
-        return int(v)
-    except (TypeError, ValueError):
-        return 0
+    return int(v)
 
 
 def _cut(t, m):
@@ -159,7 +213,6 @@ def _cut(t, m):
 
 
 def _until_of(w, now):
-    import calendar
     w = " ".join(w.split())
     end = lambda d: datetime(d.year, d.month, d.day, 23, 59)
     if w.endswith("주"):
@@ -193,11 +246,9 @@ def _ieyo(w):   # fix3-1211 받침 따라 이에요/예요
         return w + ("이에요" if (ord(c) - 0xAC00) % 28 else "예요")
     return w + " 이에요"
 
+@oops.give(dict, ValueError)
 def _ck(r):
-    try:
-        return json.loads(r.get("checks") or "null") or {}
-    except ValueError:
-        return {}
+    return json.loads(r.get("checks") or "null") or {}
 
 
 def _unchanged(s):
@@ -232,15 +283,12 @@ def _cal_say(cal):
 
 def mac_list():
     """491 이 Mac 에 걸린 plop 쪽 정기 작업(launchd) 목록."""
-    import plistlib
     loaded = {}
-    try:
+    with oops.quiet():
         for ln in (LAUNCHCTL(["list"]).stdout or "").splitlines()[1:]:
             p = ln.split("\t")
             if len(p) == 3:
                 loaded[p[2]] = p[0]
-    except Exception as e:
-        oops.note(e)
     items = []
     prefix, keep = _mac_names()
     names = sorted(os.listdir(LAUNCH_DIR)) if os.path.isdir(LAUNCH_DIR) else []
@@ -302,11 +350,9 @@ class Scheduler:
             store.db.executescript(SCHEMA)
             for col, typ in (("thread", "INTEGER"), ("until", "REAL"), ("checks", "TEXT"),
                              ("quiet", "INTEGER"), ("project", "TEXT")):   # sched2-1211   # auto2-1211(376): 이 줄 이어 하기·언제까지
-                try:
+                with suppress(Exception):
                     store.db.execute("ALTER TABLE sched ADD COLUMN %s %s" % (col, typ))
-                except Exception:
-                    pass
-        try:   # merge1-1211 언제까지·같은 줄의 원본은 workmore kv(sched_more:<id>) 하나. 옛 칸 값은 옮기고 비움
+        with oops.quiet():   # merge1-1211 언제까지·같은 줄의 원본은 workmore kv(sched_more:<id>) 하나. 옛 칸 값은 옮기고 비움
             for r in store.q("SELECT id, thread, until FROM sched WHERE thread IS NOT NULL OR until IS NOT NULL"):
                 mo = self._more(r["id"])
                 patch = {}
@@ -317,8 +363,6 @@ class Scheduler:
                 if patch:
                     self._more(r["id"], patch)
                 store.x("UPDATE sched SET thread=NULL, until=NULL WHERE id=?", (r["id"],))
-        except Exception as _oops_e:
-            oops.note(_oops_e)
 
     # ------------------------------------------------------------ 저장
     def row(self, sid):
@@ -332,7 +376,8 @@ class Scheduler:
         now = self.now()
         rule = json.loads(r["rule"] or "{}")
         d = {"id": r["id"], "text": r["text"], "title": rules.tidy(r["text"]), "kind": r["kind"], "say": r["say"],
-             "repeat": rule.get("type") != "once", "status": r["status"], "runs": r["runs"] or 0}
+             "repeat": rule.get("type") != "once", "status": r["status"], "runs": r["runs"] or 0,
+             "rule": {k: rule[k] for k in ("type", "at", "days", "day", "min", "every", "nth", "wd", "win", "tz") if k in rule}}   # 화면이 때를 고칠 때 씀
         if rule.get("event"):   # 일정(keep.py): 알릴 때(next)와 따로, 달력에 보일 날·시각 {"title", "day", "time"}
             d["event"] = rule["event"]
             d["title"] = rule["event"]["title"]
@@ -355,10 +400,8 @@ class Scheduler:
         if r.get("quiet"):
             d["quiet"] = True
         d["project"] = r.get("project") or None
-        try:   # use2-1211(409) 건강·한 번에 드는 양
+        with oops.quiet():   # use2-1211(409) 건강·한 번에 드는 양
             d.update(self.cost_of(r["id"]))
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         if r.get("last_note") and "건너" in r["last_note"]:
             d["skipped"] = r["last_note"]
         return d
@@ -414,6 +457,7 @@ class Scheduler:
         """한 줄이 예약이면 {"text","rule","next","say","kind"}, 아니면 None."""
         if rules.is_mine(line) or rules.is_feedback(line):
             return None      # "내일 3시에 병원 가야 해"는 일정(keep.py), 플롭에 대한 의견은 피드백
+        line = rules._num_date(line)   # "12/26 15:00에"
         hit, ext = None, {}
         bare, got = self._extras(line)   # sched2-1211(477·479·480·483)
         if got:
@@ -459,6 +503,116 @@ class Scheduler:
             says.append("바꾸거나 지우려면 \"예약 목록\", \"%d번 예약 취소\"라고 하면 돼요." % made[-1]["id"])
         return {"say": "\n".join(says), "schedule": [self.public(r) for r in made], "rest": "\n".join(rest)}
 
+    # ------------------------------------------------------------ 대화 AI 가 맡긴 예약
+    def book(self, line, said="", src="hub", want=None, att="", thread=None):
+        """대화 AI 가 쓴 `[예약]` 한 줄을 처리한다 → 답할 글. 알아듣지 못하면 None(부르는 쪽이 일로 맡긴다).
+        "언제 | 할 일", "언제 | 알림: 알릴 말", "3번 취소"(멈추기·다시 켜기·지금 하기), "3번 | 새 때 | 새 할 일"(할 일은 바뀔 때만).
+        said: 이 예약 하나만 부탁한 말이면 그 말. AI 가 적은 때를 못 읽으면 여기서 다시 찾는다."""
+        line = " ".join(str(line).split())
+        m = _B_DO.match(line)
+        if m:
+            return self._do(int(m.group(1)), _B_ACT["".join(m.group(2).split())])
+        m = _B_EDIT.match(line)
+        if m:
+            r = self.row(int(m.group(1)))
+            if not r or r["status"] not in ("on", "paused"):
+                return None
+            at, bar, what = (x.strip() for x in m.group(2).partition("|"))
+            if not bar:
+                at, what = self._one_cell(r, at)
+            elif _B_SAME.match(at):
+                at = ""
+            tell = _B_TELL.match(what)
+            kind = "remind" if tell else "run" if r["kind"] == "remind" and not _event(r) and _B_ASK.search(what) else None
+            try:
+                return "예약을 바꿨어요. " + self._line(self.change(r, _phrase(at), tell.group(1) if tell else what, kind))
+            except ValueError as e:
+                sys.stderr.write("[plop] schedule change: %s\n" % e)
+                return None
+        at, bar, what = (x.strip() for x in line.partition("|"))
+        hit = None
+        if bar and what:
+            bare, ext = self._extras(_phrase(at))
+            got = when.read(bare, self.now())
+            if got and got["rule"].get("type") == "once":   # 한 번짜리에 '언제까지·몇 번'은 뜻이 없다
+                ext = {}
+            if got:
+                ext.update({k: v for k, v in self._extras(what)[1].items() if k in ("quiet", "checks", "project")})
+                tell = _B_TELL.match(what)
+                hit = dict(got, text=tell.group(1) if tell else what, kind="remind" if tell else "run", ext=ext)
+        hit = hit or self.read_line("%s에 %s" % (at, what) if bar else line, lenient=True) or (self.read_line(said, lenient=True) if said else None)
+        if not hit:
+            return None
+        try:
+            row = self.add(hit["text"], hit["rule"], hit["next"], hit["say"], hit["kind"], src, want, att)
+        except ValueError as e:
+            return str(e)
+        if hit.get("ext"):
+            row = self.extend(row["id"], **hit["ext"])
+        if thread and hit["kind"] != "remind":   # 스레드에서 맡긴 것은 그 스레드에 이어 붙는다
+            row = self.bind(row["id"], thread=thread)
+        return self._made_text(row)
+
+    def _one_cell(self, r, cell):
+        """"3번 | …" 에 한 칸만 적혔다. "매일 오전 7시"면 때, "부산 날씨 알려 줘"면 할 일, "매일 오전 7시 부산 날씨 알려 줘"면 둘 다 → (때, 할 일)."""
+        at = _phrase(cell)
+        if _B_TELL.match(cell):
+            return "", cell
+        if _event(r):
+            return (at, "") if keep.read(at, self.now()) or _TIMED.search(cell) else ("", cell)
+        if when.read(at, self.now()):
+            return at, ""
+        hit = when.find(at, self.now())
+        if hit and hit["rest"] != at and at.endswith(hit["rest"]) and _actionable(hit["rest"]):
+            return at[:-len(hit["rest"])].strip(), hit["rest"]
+        return ("", cell) if _actionable(cell) or not _TIMED.search(cell) else (at, "")
+
+    def change(self, r, at="", text="", kind=None):
+        """예약의 때와 할 일을 바꾼다. 빈 칸은 그대로 둔다 → 바뀐 줄. 때를 알아듣지 못하면 ValueError."""
+        new, rule, nxt, say, ev = r["text"], r["rule"], r["next"], r["say"], _event(r)
+        kind = kind if kind and r["kind"] in ("run", "remind") else r["kind"]
+        if ev:   # 일정은 날·시각·이름이 함께 바뀐다
+            day = keep.read(at, self.now()) if at else None
+            if day:   # "오후 3시"면 날은 그대로, "28일"이면 시각은 그대로
+                day = {"day": day["day"] if _B_DAY.search(at) else ev["day"], "time": day["time"] or ev.get("time")}
+            if at and not (day and keep.remind_at(day, self.now())):
+                raise ValueError("언제인지(when) 알아듣지 못했거나 지난 때예요.")
+            new, rule, soon, say = keep.row_of(text[:80] if len(text) >= 2 else ev["title"], day or ev, self.now())
+            rule, nxt = json.dumps(rule, ensure_ascii=False), soon.timestamp() if day else nxt
+        else:
+            if at:
+                got = when.read(at, self.now())
+                if not got:
+                    raise ValueError("언제인지(when) 알아듣지 못했어요.")
+                rule, nxt, say = json.dumps(got["rule"], ensure_ascii=False), got["next"].timestamp(), got["say"]
+            if len(text) >= 2 and r["kind"] != "daily":
+                new = " ".join(text.split())[:MAX_TEXT]
+        self.store.x("UPDATE sched SET text=?, rule=?, next=?, say=?, kind=?, updated=? WHERE id=?", (new, rule, nxt, say, kind, time.time(), r["id"]))
+        self.store.changed()
+        return self.row(r["id"])
+
+    def _line(self, r, tell=""):
+        """예약이나 일정 한 줄: "3번. 매일 오전 8시: 날씨 알려 줘". 일정의 때는 적은 날이 아니라 지금에서 본 말로. tell: 알리기만 하는 예약 앞에 붙일 말."""
+        ev, rule = _event(r), json.loads(r["rule"] or "{}")
+        if ev:
+            at, what = keep.row_of(ev["title"], ev, self.now())[3], ev["title"]
+        else:
+            at = r["say"] if rule.get("type") != "once" or not r["next"] else when.say_time(datetime.fromtimestamp(r["next"]), self.now())
+            what = "하루 정리" if r["kind"] == "daily" else (tell if r["kind"] == "remind" else "") + r["text"]
+        return "%d번. %s: %s" % (r["id"], at, what)
+
+    def brief(self, most=10):
+        """대화 AI 의 현황에 넣을 예약과 일정. 번호를 알아야 "아침 날씨는 그만 보내 줘"를 그 예약으로 알아듣는다."""
+        return ["- %s %s%s" % ("일정" if _event(r) else "예약", self._line(r, "알림: ")[:160], " (멈춰 둠)" if r["status"] == "paused" else "") for r in self.rows()[:most]]
+
+    def plainly(self, line):
+        """예약을 다루는 말인지 앞뒤를 보지 않아도 되는가. "2번 빼 줘"나 "예약 취소해 줘"는 바로 앞에서 plop 의 예약 얘기를 했을 때만 그렇다."""
+        t = " ".join(line.split())
+        if re.search(r"예약|하루\s*정리|^(?:오늘\s*|새\s*)?제안", t) and not _C_CANCEL.match(t):
+            return True
+        last = self.store.q("SELECT text FROM talk WHERE role='hub' ORDER BY id DESC LIMIT 1")
+        return bool(last and re.match(r"예약|일정에 적었어요|\d+번 예약", last[0]["text"] or ""))
+
     def _made_text(self, r):
         return self._made_base(r) + self._extra_say(r)   # sched2-1211
 
@@ -469,7 +623,7 @@ class Scheduler:
         act = "보낼게요" if r["kind"] == "remind" else "시작할게요"
         if rule.get("type") == "once":
             return "예약했어요(%d번). %s에 %s %s." % (r["id"], nxt, _obj(what), act)
-        return "예약했어요(%d번). %s %s %s. 첫 차례는 %s이에요." % (r["id"], r["say"] if rule.get("type") == "every" else r["say"] + "에", _obj(what), act, nxt)
+        return "예약했어요(%d번). %s %s %s. 첫 차례는 %s." % (r["id"], r["say"] if rule.get("type") == "every" else r["say"] + "에", _obj(what), act, _is(nxt))
 
     # ------------------------------------------------------------ 예약을 다루는 말
     def list_text(self):
@@ -479,7 +633,7 @@ class Scheduler:
         out = ["예약 %d개" % len(rows)]
         for r in rows:
             p = self.public(r)
-            line = "%d번. %s: %s" % (p["id"], p["say"] if p["repeat"] else p.get("next_say", p["say"]), "하루 정리" if p["kind"] == "daily" else p["text"])
+            line = self._line(r)
             if p["repeat"] and p.get("next_say") and p["status"] == "on":
                 line += " (다음 %s)" % p["next_say"]
             if p["status"] == "paused":
@@ -498,7 +652,7 @@ class Scheduler:
             return self.list_text()
         m = _C_CANCEL_ALL.match(t)
         if m:   # 일정(event)은 빼고, 한 번 더 말해야 지운다. 지운 것도 "N번 예약 다시 켜 줘"로 살린다(12-17 점검 중간)
-            rows = [r for r in self.rows() if r["kind"] != "daily" and not (json.loads(r["rule"] or "{}") or {}).get("event")]
+            rows = [r for r in self.rows() if r["kind"] != "daily" and not _event(r)]
             if not rows:
                 return "지울 예약이 없어요."
             ids = sorted(r["id"] for r in rows)
@@ -539,8 +693,8 @@ class Scheduler:
         if not r or r["status"] not in ("on", "paused", "missed") + (("cancelled",) if act == "resume" else ()):
             return "%d번 예약은 없어요.\n%s" % (sid, self.list_text())
         name = lambda: "%d번 예약(%s)" % (sid, "하루 정리" if r["kind"] == "daily" else rules.tidy(r["text"]))
-        ev = (json.loads(r["rule"] or "{}") or {}).get("event")
-        if ev and act == "cancel":      # 사람이 가는 약속(keep.py 가 적은 일정)은 예약이 아니라 일정이라고 부른다
+        ev = _event(r)
+        if ev and act == "cancel":      # 사람이 가는 약속은 예약이 아니라 일정이라고 부른다
             self.set_status(sid, "cancelled")
             return "일정(%s)을 지웠어요." % ev.get("title")
         if act == "cancel":
@@ -551,7 +705,7 @@ class Scheduler:
             return name() + "을 멈춰 뒀어요. \"%d번 예약 다시 켜 줘\"라고 하면 이어 가요." % sid
         if act == "resume":
             r = self.set_status(sid, "on")
-            return name() + "을 다시 켰어요." + (" 다음은 %s이에요." % when.say_time(datetime.fromtimestamp(r["next"]), self.now()) if r["next"] else "")
+            return name() + "을 다시 켰어요." + (" 다음은 %s." % _is(when.say_time(datetime.fromtimestamp(r["next"]), self.now())) if r["next"] else "")
         if act == "run":
             self.fire(r, late=0, manual=True)
             if json.loads(r["rule"] or "{}").get("type") == "once":   # 한 번짜리는 지금 했으니 제때에 또 하지 않는다
@@ -569,7 +723,7 @@ class Scheduler:
             try:
                 self.once()
             except Exception as e:   # 예약 하나가 잘못돼도 시계는 멈추지 않는다 (글 내용은 적지 않음)
-                sys.stderr.write("[hub] schedule: %s\n" % type(e).__name__)
+                sys.stderr.write("[plop] schedule: %s\n" % type(e).__name__)
             time.sleep(self.tick)
 
     def once(self):
@@ -581,18 +735,16 @@ class Scheduler:
             try:
                 self._due(r, now)
             except Exception as e:
-                sys.stderr.write("[hub] schedule row: %s\n" % type(e).__name__)
-                try:   # 같은 줄이 다음 차례에도 맨 앞에서 막지 않게 멈춰 둔다
+                sys.stderr.write("[plop] schedule row: %s\n" % type(e).__name__)
+                with oops.quiet():   # 같은 줄이 다음 차례에도 맨 앞에서 막지 않게 멈춰 둔다
                     self.store.x("UPDATE sched SET status='paused', last_note=?, updated=? WHERE id=? AND status='on'",
                                  ("돌리다 오류가 나 멈춰 뒀어요(%s)" % type(e).__name__, now, r["id"]))
                     self.store.changed()
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
         for step in (self._forward, self._wrap_quiet, self._ask_timeout, self._inbox):   # sched2-1211(479·499)
             try:
                 step()
             except Exception as e:
-                sys.stderr.write("[hub] schedule %s: %s\n" % (step.__name__, type(e).__name__))
+                sys.stderr.write("[plop] schedule %s: %s\n" % (step.__name__, type(e).__name__))
         self.store.x("DELETE FROM sched WHERE status IN ('done','cancelled','missed') AND updated<? AND (status='cancelled' OR rule NOT LIKE '%\"event\"%' OR updated<?)",
                      (now - KEEP_DAYS * 86400, now - 400 * 86400))   # 일정은 지난 뒤에도 달력에 남는다
 
@@ -644,7 +796,10 @@ class Scheduler:
         note = "직접 시작" if manual else ("%d분 늦게 시작" % (late // 60) if late >= 300 else "")
         ref = {}
         if r["kind"] == "remind":
-            mid = self.store.msg_send(AGENT, "알림: %s%s" % (r["text"], " (%d분 늦음)" % (late // 60) if late >= 300 else ""), kind="alert", label="플롭",
+            ev, text = _event(r), r["text"]
+            if ev:   # 적은 날의 "내일 오후 3시"가 아니라 알리는 지금에서 본 때로
+                text = keep.row_of(ev["title"], ev, self.now())[0]
+            mid = self.store.msg_send(AGENT, "알림: %s%s" % (text, " (%d분 늦음)" % (late // 60) if late >= 300 else ""), kind="alert", label="플롭",
                                       level=2, open="talk")   # 플롭-246: 내가 정해 둔 때(등급 2)
             ref = {"msg": mid}
         elif r["kind"] in self.extra:
@@ -660,17 +815,13 @@ class Scheduler:
             if self._th(r):   # merge1-1211 정한 줄(또는 첫 차례 줄)에 붙임
                 r = dict(r, thread=self._th(r))
             if not r.get("thread") and r.get("project"):   # sched2-1211(477) 고른 프로젝트에 새 줄로
-                try:
+                with oops.quiet():
                     import dispatch
                     r = dict(r, thread=dispatch.new_thread(self.store, rules.tidy(r["text"])[:60], r["project"]))
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
             if r.get("thread"):   # auto2-1211(376) 이 줄 이어 하기: 같은 줄에 붙인다
-                try:
+                with oops.quiet():
                     import dispatch
                     dispatch.bind_capture(self.store, r["thread"], out)
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
             ref = {"jobs": [p["id"] for p in out.get("parts") or [] if isinstance(p.get("id"), int)]}
             self._mark_jobs(r, ref["jobs"])   # sched2-1211(487·479·499)
             talk = out.get("talk") or {}
@@ -720,12 +871,10 @@ class Scheduler:
             got["checks"] = ck
         m = _P_PROJ.search(t)
         if m:
-            try:
+            with oops.quiet():
                 import dispatch
                 if dispatch.project_row(self.store, m.group(1)):
                     got["project"] = m.group(1)
-            except Exception as e:
-                oops.note(e)
         return t.strip(" ,"), got
 
     def extend(self, sid, **kw):
@@ -812,10 +961,8 @@ class Scheduler:
                 if os.path.isdir(p):
                     for f in os.listdir(p)[:2000]:
                         if not f.startswith("."):
-                            try:
+                            with suppress(OSError):
                                 sig = max(sig, os.stat(os.path.join(p, f)).st_mtime)
-                            except OSError:
-                                pass
                 new["file"] = "%s:%s" % (sig, s.st_size)
             except OSError:
                 new["file"] = "none"
@@ -890,7 +1037,7 @@ class Scheduler:
                 m.pop(k, None)
         self.store.set("sched:jobs", m)
         if r.get("quiet") and not r.get("thread") and not self._more(r["id"]).get("thread"):
-            try:   # 479 조용한 예약은 첫 차례의 줄에 이어 감(workmore 의 thread=true 와 같은 칸)
+            with oops.quiet():   # 479 조용한 예약은 첫 차례의 줄에 이어 감(workmore 의 thread=true 와 같은 칸)
                 import dispatch
                 tid = dispatch.mapped(self.store, "job", int(jobs[0])) or dispatch.new_thread(self.store, rules.tidy(r["text"])[:60])
                 for j in jobs:
@@ -898,8 +1045,6 @@ class Scheduler:
                 self._more(r["id"], {"thread": True})
                 self._more(r["id"], {"thread_id": tid})
                 self._tcache = None
-            except Exception as e:
-                oops.note(e)
 
     def by_thread(self):
         c = getattr(self, "_tcache", None)
@@ -928,7 +1073,7 @@ class Scheduler:
         raw = st.notify
 
         def notify(kind, title, text, extra=None, *a, **k):
-            try:
+            with oops.quiet():
                 jid = (extra or {}).get("id") if isinstance(extra, dict) else None
                 sid = self.sid_of_job(jid) if kind == "done" and jid else None
                 r = self.row(sid) if sid else None
@@ -937,8 +1082,6 @@ class Scheduler:
                     if _unchanged(text) or (summ and _unchanged(summ[0]["summary"])):
                         self._note(sid, "달라진 것이 없어 알리지 않음")
                         return None
-            except Exception as e:
-                oops.note(e)
             return raw(kind, title, text, extra, *a, **k)
         st.notify = notify
         st._sched_quiet = self
@@ -960,15 +1103,11 @@ class Scheduler:
             r = self.row(sid) if sid else None
             if not r or json.loads(r["rule"] or "{}").get("type") == "once":
                 continue
-            try:
+            with oops.quiet():
                 self.store.decide(x["aid"], False, note="예약한 일이라 답을 기다리지 않고 이번 차례를 건너뜀")
-            except Exception as e:
-                oops.note(e)
-            try:
+            with oops.quiet():
                 if hasattr(self.worker, "cancel"):
                     self.worker.cancel(int(top))
-            except Exception as e:
-                oops.note(e)
             note = "물음에 %d분 동안 답이 없어 이번 차례를 건너뜀" % max(1, ASK_SKIP // 60)
             self._note(sid, note)
             self._log(sid, note, {"jobs": [top]}, skipped=True)
@@ -1008,13 +1147,11 @@ class Scheduler:
         if toks:
             avg_c, avg_t = sum(costs) / len(costs), sum(toks) / len(toks)
             cost = {"tokens": int(avg_t), "runs": len(toks)}
-            try:
+            with oops.quiet():
                 import estimate
                 cal = estimate.calib(self.store, "week")
                 if cal and cal.get("k") and avg_c:
                     cost["pct"] = round(avg_c * float(cal["k"]), 1)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             if cost.get("pct") is not None:
                 cost["say"] = ("한 번에 이번 주 한도 약 %s%% 써요" % cost["pct"]) if cost["pct"] >= 0.1 else "한 번에 이번 주 한도 0.1%도 안 써요"
             else:
@@ -1050,14 +1187,12 @@ class Scheduler:
             rs.append("plop 일꾼이 멈춰 있어 일이 시작되지 않아요.")
         if self._still_running(r):
             rs.append("앞 차례의 일이 아직 안 끝났어요.")
-            try:
+            with oops.quiet():
                 jobs = (json.loads(r["last_ref"] or "{}") or {}).get("jobs") or []
                 mk = ",".join("?" * len(jobs))
                 if jobs and self.store.q("SELECT a.id FROM asks a JOIN jobs j ON j.id=a.job_id WHERE a.status='pending' AND (a.job_id IN (%s) OR j.parent IN (%s))"
                                          % (mk, mk), tuple(jobs) * 2):
                     rs.append("그 일이 물음에 답을 기다리고 있어요.")
-            except Exception as e:
-                oops.note(e)
         if r.get("last_note") and ("건너" in r["last_note"] or "알리지 않음" in r["last_note"]):
             rs.append("지난 차례: %s." % r["last_note"])
         if st == "on" and r["next"]:
@@ -1089,7 +1224,7 @@ class Scheduler:
                 if fn(m):
                     return True
             except Exception as e:
-                sys.stderr.write("[hub] reply hook: %s\n" % type(e).__name__)
+                sys.stderr.write("[plop] reply hook: %s\n" % type(e).__name__)
         return False
 
     def _inbox(self):
@@ -1100,11 +1235,9 @@ class Scheduler:
             try:
                 self._inbox_one(m)
             except Exception as e:   # 처리 중 예외로 말이 조용히 사라지던 것(12-17 점검 중간)
-                sys.stderr.write("[hub] schedule inbox: %s\n" % type(e).__name__)
-                try:
+                sys.stderr.write("[plop] schedule inbox: %s\n" % type(e).__name__)
+                with oops.quiet():
                     self.store.msg_send(AGENT, "방금 보낸 말을 받지 못했어요. 한 번 더 보내 주세요.", label="플롭", level=4)
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
 
     def _inbox_one(self, m):
         text = (m["text"] or "").strip()
@@ -1137,8 +1270,7 @@ class Scheduler:
 # ------------------------------------------------------------ 서버에 붙이기
 def install(store, worker, routes, bad, tick=None):
     """서버가 켜질 때 한 번 부른다. 받은 글을 먼저 보게 worker.capture 를 감싸고, state.schedule 과 주소를 붙이고, 시계를 돌린다."""
-    import os
-    sch = Scheduler(store, worker, tick=float(tick or os.environ.get("HUB_SCHED_TICK") or 20))
+    sch = Scheduler(store, worker, tick=float(tick or os.environ.get("PLOP_SCHED_TICK") or 20))
     global SCH
     SCH = sch   # auto2-1211: 다른 조각(aiflow)이 예약을 만들 때
     inner = worker.capture
@@ -1150,11 +1282,16 @@ def install(store, worker, routes, bad, tick=None):
             # 바깥 글(메일·웹훅)에 든 줄이 사람 없이 돌 예약이 되지 않게: 신호로 온 일과 바깥 글 구분선 안은 예약으로 읽지 않는다(12-17 점검 높음 16)
             mine = str(text).split("\n----- 바깥 글 -----\n")[0]
             try:
-                got = sch.handle(mine, src, want, att)
+                if plain.read_by_ai(worker, mine, src, mode, want):   # 때가 든 말은 대화 AI 가 읽고 `[예약]` 줄로 맡긴다(book)
+                    one = mine.strip()
+                    say = sch.command(one) if one and "\n" not in one and sch.plainly(one) else None
+                    got = {"say": say, "schedule": [], "rest": ""} if say is not None else None
+                else:
+                    got = sch.handle(mine, src, want, att)
                 if got and mine != str(text):
                     got["rest"] = "\n".join(x for x in (got["rest"], str(text)[len(mine):].strip()) if x)
             except Exception as e:    # 예약 읽기가 잘못돼도 부탁은 그대로 받는다
-                sys.stderr.write("[hub] schedule handle: %s\n" % type(e).__name__)
+                sys.stderr.write("[plop] schedule handle: %s\n" % type(e).__name__)
         if not got:
             return inner(text, src, mode, want, att=att, **kw)
         out = inner(got["rest"], src, mode, want, att=att, **kw) if got["rest"] else {"parts": []}
@@ -1173,10 +1310,8 @@ def install(store, worker, routes, bad, tick=None):
         store.state_fns.append(extra)
     else:                           # 저장소에 덧붙이는 자리가 없는 판: state() 를 감싼다
         def state_plus(out):
-            try:
+            with oops.quiet():
                 out.update(extra())
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         hooks.post(store, "state", state_plus, by="schedule")
 
     def body_when(d):
@@ -1272,7 +1407,7 @@ def install(store, worker, routes, bad, tick=None):
     def r_act(h, qs, sid, act):
         h.body()
         r = sch.row(sid)
-        if not r or r["status"] not in ("on", "paused", "missed"):
+        if not r or r["status"] not in ("on", "paused", "missed") + (("cancelled",) if act == "resume" else ()):   # 지운 것 되돌리기
             raise bad(404, "그 예약은 없어요.")
         say = sch._do(int(sid), act)
         r = sch.row(sid)
@@ -1283,26 +1418,11 @@ def install(store, worker, routes, bad, tick=None):
         r = sch.row(sid)
         if not r or r["status"] not in ("on", "paused"):
             raise bad(404, "그 예약은 없어요.")
-        text, rule, nxt, say = r["text"], r["rule"], r["next"], r["say"]
-        ev = (json.loads(rule or "{}") or {}).get("event")
-        if ev:   # 일정(keep.py): 날·시각·이름을 함께 바꾼다
-            import keep
-            at = keep.read(d["when"].strip()[:200], sch.now()) if isinstance(d.get("when"), str) and d["when"].strip() else None
-            if d.get("when") and not (at and keep.remind_at(at, sch.now())):
-                raise bad(400, "언제인지(when) 알아듣지 못했거나 지난 때예요.")
-            name = " ".join(d["text"].split())[:80] if isinstance(d.get("text"), str) and len(d["text"].strip()) >= 2 else ev["title"]
-            text, rule, nxt, say = keep.row_of(name, at or ev, sch.now())
-            nxt = nxt.timestamp() if at else r["next"]
-            rule = json.dumps(rule, ensure_ascii=False)
-            d = dict(d, when=None, text=None)
-        if isinstance(d.get("when"), str) and d["when"].strip():
-            got = when.read(d["when"].strip()[:200], sch.now())
-            if not got:
-                raise bad(400, "언제인지(when) 알아듣지 못했어요.")
-            rule, nxt, say = json.dumps(got["rule"], ensure_ascii=False), got["next"].timestamp(), got["say"]
-        if isinstance(d.get("text"), str) and len(d["text"].strip()) >= 2 and r["kind"] != "daily":
-            text = " ".join(d["text"].split())[:MAX_TEXT]
-        store.x("UPDATE sched SET text=?, rule=?, next=?, say=?, updated=? WHERE id=?", (text, rule, nxt, say, time.time(), int(sid)))
+        at, text = (" ".join(d[k].split()) if isinstance(d.get(k), str) else "" for k in ("when", "text"))
+        try:
+            sch.change(r, at[:200], text)
+        except ValueError as e:
+            raise bad(400, str(e))
         _ext_body(int(sid), d)   # sched2-1211
         if "thread" in d or "until" in d:   # auto2-1211(376) null 이면 뗌
             th, until = _thread_until(d)
@@ -1336,11 +1456,9 @@ def install(store, worker, routes, bad, tick=None):
             raise bad(404, "그 예약은 없어요.")
         items = sch.runs(int(sid))   # workmore 의 GET /schedule/:id/runs 꼴(id·runs·count·max_runs…)에 일 상태·됐음/안 됨을 더함
         out = {"id": int(sid), "runs": items, "items": items, "count": len(items), "retry": "POST /schedule/%d/run" % int(sid)}
-        try:
+        with oops.quiet():
             import workmore
             workmore.decor(out, sch._more(sid))
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return out
 
     def r_why(h, qs, sid):   # 488
@@ -1375,24 +1493,20 @@ def install(store, worker, routes, bad, tick=None):
                 out["sched"] = {"id": sid, "say": "%d번 예약 · %s" % (sid, r["say"])}
         return out
     hooks.post(store, "job_public", _job_pub, by="schedule")
-    try:
-        import dispatch
+    with oops.quiet():
 
+        import dispatch
         def _thr_pub(out, _st, t=None, *a, **k):   # 487 줄 머리 (dispatch.thread_public(store, t))
             got = sch.by_thread().get((t or {}).get("id")) if isinstance(out, dict) else None
             if got:
                 out["sched"] = got
             return out
         hooks.post(dispatch, "thread_public", _thr_pub, by="schedule")
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     routes += [(r"/schedule/mac", "GET", r_mac), (r"/schedule/mac", "POST", r_mac_act),
                (r"/schedule/(\d+)/runs", "GET", r_runs), (r"/schedule/(\d+)/why", "GET", r_why)]   # sched2-1211
     routes += [(r"/schedule", "GET", r_list), (r"/schedule", "POST", r_new),
                (r"/schedule/(\d+)/(cancel|pause|resume|run)", "POST", r_act), (r"/schedule/(\d+)", "POST", r_edit)]
-    try:
+    with oops.quiet():
         store.agent_set(AGENT, label="플롭", commands=[{"cmd": "예약 목록", "desc": "예약해 둔 것 보기"}, {"cmd": "하루 정리", "desc": "오늘 정리를 지금 보기"}])
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     sch.start()
     return sch

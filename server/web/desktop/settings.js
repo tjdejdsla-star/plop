@@ -1,0 +1,107 @@
+/* 설정: 이름은 왼쪽, 값은 오른쪽 끝. 말은 고르는 데 꼭 필요한 줄에만 붙인다 */
+const LEVELS={read:'읽기만 하고 바꾸지 않아요',basic:'처음 한 번만 묻고 기억해요. 설치는 매번 물어봐요',manual:'종류마다 내가 정한 대로 해요',auto:'묻지 않고 해요. 설치와 외부 전송은 AI가 먼저 검토해요',super:'편집과 일반 설치는 바로 해요. 원본 삭제, 결제 같은 일은 물어봐요'};
+const easy=()=>{try{return localStorage.getItem('plopView')==='simple'}catch{return false}};
+const macHere=()=>['localhost','127.0.0.1','[::1]'].includes(location.hostname);
+const choice=(act,name,list,now,off='')=>`<div class="s3g" role="group" aria-label="${name}">${list.map(([v,l])=>`<button type="button" data-s3="${act}" data-v="${v}" aria-pressed="${v===now}"${off}>${l}</button>`).join('')}</div>`;
+const pieces=html=>{const t=doc.createElement('template');t.innerHTML=html;return t.content};
+const plusRow=(attrs,name)=>`<button type="button" class="s3r s3a s3new" ${attrs}><span class="s3n"><b>${ic('plus')}${name}</b></span></button>`;
+const redrawSettings=()=>{const w=doc.getElementById('wdS');if(w)w._h='';s3Draw()};
+
+const OLDLOOK=['보고 수준','보기 방식','화면 바탕','소리','소리 종류','밤에는 작게','진동','소리 들어 보기'];
+s3Look=function(){
+ const seen=[],sound=[];
+ for(const id of ['rlBox','stLook'])for(const r of doc.getElementById(id)?.querySelectorAll(':scope>.mc-row')||[]){
+  if(r.hidden)continue;const L=s3legacy(r);L.nm=OLDLOOK.find(k=>tl(k)===L.nm)||L.nm;   // 이미 다른 언어로 바뀐 줄도 원래 이름으로
+  if(!L.nm||SET_GONE.test(L.nm)||/^(보고 수준|보기 방식)$/.test(L.nm))continue;
+  (/소리|밤에/.test(L.nm)?sound:seen).push(s3r(esc(L.nm==='화면 바탕'?'화면 스타일':L.nm),L.val,L.sub))
+ }
+ const wide=mq.matches,name=wide?'보기 방식':'결과 보기';   // 좁은 화면에서는 결과를 보는 방식만 바뀐다
+ seen.unshift(s3r(name,choice('view',name,[['simple','간단히'],['expert','자세히']],(wide?easy():!XV())?'simple':'expert')));
+ const lang=hpLangRow();if(lang)seen.push(lang);
+ seen.push(s3r('결과 보고',choice('report','결과 보고',[['easy','요약'],['mid','파일 이름까지'],['pro','모두']].filter(([k])=>RP_LVS.some(x=>x.id===k)),RP_LV,reportSaving?' aria-disabled="true"':''),reportSaving?'':reportMessage));
+ return s3box('',seen)+s3box('소리',sound)
+};
+
+const oldEng=s3Eng;
+s3Eng=function(){
+ accountLoad();
+ const u=accountUI,g=u.google||{},off=u.loading||u.saving?' disabled':'',all=(u.items||[]).slice(),parts=pieces(oldEng());
+ const act=(a,label,id='',cls='')=>`<button type="button" class="s3b ${cls}" data-account="${a}" data-id="${esc(id)}"${off}>${label}</button>`;
+ const boxes=[...parts.querySelectorAll('.s3x')],use=boxes.find(b=>b.previousElementSibling?.textContent==='쓸 AI'),tools=boxes.find(b=>b!==use);
+ const many=k=>all.filter(x=>x.provider===k).length>1;
+ const rows=all.filter(x=>many(x.provider)||x.auth==='api_key'||x.state!=='ready'||u.confirm===x.name).map(x=>{
+  const name=accountTitles[x.provider]||x.provider,ask=u.confirm===x.name,key=x.auth==='api_key';
+  return s3r(`<i class="s3dot" style="background:var(--ai-${x.provider},var(--s-mute))"></i>${esc(name)}${x.label&&x.label!==name?`<span class="acct-sep">${esc(x.label)}</span>`:''}`,
+   ask?act('cancel','취소')+act('remove','빼기',x.name,'dk'):x.state!=='ready'?(key?act('ask','빼기',x.name,'q'):act('login','로그인',x.name,'dk')):(x.preferred?'<span class="s3q">쓰는 중</span>':act('select','이걸로 쓰기',x.name))+(x.main?'':act('ask','빼기',x.name,'q')),
+   ask?(key?'키는 키 보관소에 남아요':'Mac 의 로그인은 그대로 남아요'):key?(x.state==='ready'?'API 키 저장됨':'키 보관소 확인 필요'):'','account-row')});
+ const ga=(g.accounts||[]).map((a,i)=>s3r(`${esc(a.label||a.email||'Google 계정 '+(i+1))}`,a.uid?(a.stale?act('glink','다시 연결',a.uid,'dk'):'')+(a.default||(g.accounts||[]).length<2?'':act('gdefault','기본으로',a.uid,'q'))+act('grename','별칭',a.uid,'q')+act('gremove','해제',a.uid,'q'):'',[a.stale&&'다시 연결 필요',a.label&&a.email].filter(Boolean).join(' · '),'account-row'));
+ if(!ga.length)ga.push(s3r('Google','<button type="button" class="s3b" data-s3="google"'+off+'>연결</button>',g.error?'연결 상태를 확인하지 못했어요':''));
+ if(tools){for(const r of tools.querySelectorAll('.s3r'))if(/다시 찾기/.test(r.textContent))r.querySelector('small')?.remove(),r.classList.remove('two')}
+ const single=s3More?all.filter(x=>!x.main&&x.auth!=='api_key'&&!many(x.provider)&&x.state==='ready'&&u.confirm!==x.name).map(x=>s3r(esc((accountTitles[x.provider]||x.provider)+' 계정'),act('ask','빼기',x.name,'q'))):[];
+ const more=s3More?s3box('',[s3r('계정 상태',act('refresh','다시 확인')),...(tools?[...tools.children].map(e=>e.outerHTML):[]),...single])+boxes.filter(b=>b!==use&&b!==tools).map(b=>(b.previousElementSibling?.matches('.s3t')?b.previousElementSibling.outerHTML:'')+b.outerHTML).join(''):'';
+ return (use?s3box('쓸 AI',[use.innerHTML]):'<p class="s3e">불러오는 중이에요</p>')+
+  `<section class="account-panel" aria-label="계정">${s3box('계정',[...rows,...ga,plusRow(`data-account="add"${off}`,'계정 더하기')])}${u.receipt?`<p class="acct-feedback" role="status" tabindex="-1">${esc(u.receipt)}</p>`:''}${!u.adding&&(u.saving||u.message)?`<p role="status">${esc(u.saving?'바꾸는 중이에요':u.message)}</p>`:''}${u.adding?accountSheet():''}</section>`+
+  s3moreB()+more
+};
+
+/* Mac 권한: 이 Mac 에서 열었을 때만. 켜졌는지와 이 macOS 가 부르는 이름은 서버가 알려 준다(direct_mac.py 의 status).
+   켜기를 누르면 macOS 가 묻거나 시스템 설정이 열리고, 켜지면 그 줄만 밝힌다 */
+const MACP=[['files','파일 및 폴더','데스크탑, 문서, 다운로드를 읽어요'],['accessibility','손쉬운 사용','앱을 대신 누르고 글자를 넣어요'],['screen','화면 기록','화면을 보고 확인해요'],['automation','자동화','Finder·메모·캘린더를 다뤄요']];
+const macp={st:null,at:0,timer:0};
+const macpName=k=>k==='accessibility'&&macp.st?.control?.name||MACP.find(p=>p[0]===k)?.[1]||'';
+const macpApps=ok=>asList(macp.st?.automation).some(a=>a.ok===ok);   // 자동화는 앱마다 따로다: 거절한 앱이 없고 허용한 앱이 있으면 켜진 것
+const macpOn=k=>k==='automation'?macpApps(true)&&!macpApps(false):macp.st?.[k]===true;
+function macpLoad(force){
+ if(!force&&Date.now()-macp.at<15000)return;macp.at=Date.now();
+ fetch('/internal/direct/access',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{const was=JSON.stringify(macp.st);macp.st=d;if(JSON.stringify(d)!==was)redrawSettings()}).catch(()=>{})
+}
+function macpRows(){
+ macpLoad();if(!macp.st)return '';
+ let next=true;
+ return s3box('권한',MACP.map(([k,,why])=>{
+  if(macpOn(k))return s3r(macpName(k),'<span class="s3q s3on">'+ic('check')+'켜짐</span>',why);
+  if(k==='automation'&&!macpApps(false))return s3r(macpName(k),'<span class="s3q">쓸 때 물어요</span>',why);
+  const far=k==='accessibility'&&macp.st.control?.quick===false,dark=next?' dk':'';next=false;   // macOS 27.3 부터는 켜기 한 번으로 안 된다
+  return s3r(macpName(k),`<button type="button" class="s3b${dark}" data-s3="macopen" data-v="${k}">${far?'열기':'켜기'}</button>`,far?'시스템 설정에서 + 로 plop 을 더하고, 다룰 앱을 골라요':why)}))
+}
+async function macpOpen(k){
+ try{await accountDirect({action:'settings',pane:k})}catch(e){message(failure(e,'시스템 설정을 열지 못했어요'));return}
+ let n=0;clearInterval(macp.timer);
+ macp.timer=setInterval(()=>{
+  if(!macpOn(k)&&++n<=90&&S.settingsOpen){macpLoad(true);return}
+  clearInterval(macp.timer);if(macpOn(k))light.show([{at:()=>setRow(macpName(k)),say:'켜졌어요',pad:2,round:12,life:1400}])
+ },1000)
+}
+const oldMac=s3Mac;
+s3Mac=function(){
+ const parts=pieces(oldMac()),own=[...parts.querySelectorAll('.s3x')].find(b=>b.querySelector('[data-s3=directopen]'));
+ if(own){own.querySelector('small')?.remove();own.remove()}
+ const box=doc.createElement('div');box.append(parts);
+ const key=box.querySelector('[data-s3=ka]');if(key){key.classList.add('s3new');key.querySelector('b').innerHTML=ic('plus')+'키 더하기'}const dot=box.querySelector('[data-s3=hpdev] .s3dot');if(dot)dot.outerHTML='<span class="s3q">연결하기</span>';const more=box.querySelector('.s3mo');
+ return (macHere()?macpRows():'')+(more&&own&&(s3More||accountUI.google?.registered===false)?(more.insertAdjacentElement('afterend',own),box.innerHTML):box.innerHTML)
+};
+
+ntBoxHTML=function(){
+ const P=noticePrefs,n=P.current;if(!n)return '<p class="s3e" role="status">불러오는 중이에요</p>';
+ const when=[['away','Mac 안 쓸 때'],['always','항상'],['off','끔']],times=[['','끔'],['22:00-07:00','22~7시'],['23:00-07:00','23~7시'],['00:00-08:00','0~8시']];
+ if(n.span&&!times.some(([v])=>v===n.span))times.push([n.span,n.span]);
+ const row=(key,label,values)=>{
+  const field=key==='quiet'?'span':key;if(n[field]==null)return '';
+  const busy=P.pending.has(field),attrs=`data-s3="notify" data-k="${key}" aria-disabled="${busy}"`;
+  return s3r(label,values?`<div class="s3g" role="group" aria-label="${label}" aria-busy="${busy}">${values.map(([v,l])=>`<button type="button" ${attrs} data-v="${esc(v)}" aria-pressed="${n[field]===v}">${esc(l)}</button>`).join('')}</div>`:
+   `<button class="s3sw" type="button" role="switch" ${attrs} aria-label="${label}" aria-checked="${!!n[field]}"></button>`,P.failed.has(field)?'저장을 확인하지 못했어요. 다시 골라 주세요':'',values?'nt-choice':'')};
+ const ready=live&&n.push?.can_test,hooks=pieces(ntHookRows(n).join(''));hooks.querySelectorAll('small').forEach(s=>{if(!/확인 중/.test(s.textContent)){s.closest('.s3r').classList.remove('two');s.remove()}});
+ const more=[row('outside','다른 앱에서 시작한 일'),...[...hooks.children].map(e=>e.outerHTML)].filter(Boolean);
+ return s3box('',[row('done','끝난 일',when),row('news','새 소식',when),row('problem','멈춘 일',when)].filter(Boolean))+
+  s3box('',[row('quiet','조용한 시간',times),row('sound','알림 소리',[['all','모두'],['ask','내 차례만'],['off','끔']]),row('hide','잠금 화면에서 내용 가리기'),
+   s3r('시험 알림',`<button type="button" class="s3b" data-s3="testPush" aria-disabled="${!ready||P.testing}">${P.testing?'보내는 중':'보내기'}</button>`,P.receipt||(ready?'':'아이폰을 연결하면 보낼 수 있어요'),'nt-test').replace('<div ','<div aria-live="polite" ')].filter(Boolean))+
+  (more.length?s3moreB()+(s3More?s3box('터미널에서 묻는 것도 plop 에서 답하기',more.slice(1))+s3box('',more.slice(0,1)):''):'')
+};
+
+/* 설정에서 누른 것 가운데 데스크탑이 받을 것 */
+doc.addEventListener('click',e=>{
+ const k=e.target.closest?.('#wdS [data-s3]');if(!k)return;const a=k.dataset.s3;
+ if(a==='macopen'){e.stopPropagation();macpOpen(k.dataset.v)}
+ if(a==='google'){e.stopPropagation();accountAction('add');accountAction('kind','google')}
+ if(a==='view'&&X.on){e.stopPropagation();setView(k.dataset.v);redrawSettings()}
+},true);

@@ -1,7 +1,7 @@
 """결과를 링크로 시험(238): 잠금·열쇠는 # 뒤에만·경로 빼기·거두기. 중계는 가짜. python3 tests/share238_1211_test.py"""
 import json, os, sys, tempfile
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-os.environ["HUB_DATA"] = tempfile.mkdtemp(prefix="share238-")
+os.environ["PLOP_DATA"] = tempfile.mkdtemp(prefix="share238-")
 sys.path.insert(0, HERE)
 import link  # noqa  vendor 길
 import share  # noqa

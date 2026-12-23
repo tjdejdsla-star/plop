@@ -3,18 +3,20 @@
 """사람이 하는 일로 들리는 말 시험(keep.py): 때가 있으면 일정, 없으면 메모. 체크하는 할 일 목록은 만들지 않는다.
 python3 tests/keep_1217_test.py  (가짜 claude 로 몇 초)"""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
+import _tools
+from _tools import check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub206-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop206-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
-           HUB_AGY=tmp + "/none", HUB_CODEX=tmp + "/none", HUB_RAM_GATE="0", HUB_PROBE="0", HUB_SELF_RESTART="0",
-           HUB_SESSIONS_DIR=tmp + "/sessions", HUB_SCHED_TICK="99999", HUB_MEMO_TICK="99999", PYTHONDONTWRITEBYTECODE="1")
-env.pop("HUB_PARALLEL", None)
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=WORK, PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=tmp + "/claude",
+           PLOP_AGY=tmp + "/none", PLOP_CODEX=tmp + "/none", PLOP_RAM_GATE="0", PLOP_PROBE="0", PLOP_SELF_RESTART="0",
+           PLOP_SESSIONS_DIR=tmp + "/sessions", PLOP_SCHED_TICK="99999", PLOP_MEMO_TICK="99999", PYTHONDONTWRITEBYTECODE="1")
+env.pop("PLOP_PARALLEL", None)
 for d in (WORK + "/_AI작업실", tmp + "/data", tmp + "/sessions"):
     os.makedirs(d)
 with open(tmp + "/data/config.json", "w") as f:
@@ -22,28 +24,12 @@ with open(tmp + "/data/config.json", "w") as f:
 with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' % (sys.executable, HERE))
 os.chmod(tmp + "/claude", 0o755)
-sys.path.insert(0, HUB)
+sys.path.insert(0, PLOP)
 sys.dont_write_bytecode = True
-os.environ["HUB_DATA"] = tmp + "/data"
-ok_n = 0
+os.environ["PLOP_DATA"] = tmp + "/data"
 
 
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
-
-
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
+call = _tools.caller(BASE)
 
 
 def wait_for(fn, sec=25):
@@ -93,14 +79,14 @@ check("지난 때는 알리지 않는다", A("2026-11-29") is None and A("2026-1
 # 할 일 목록이 있던 판의 자료: 열려 있던 두 가지가 켤 때 한 번 옮겨져야 한다
 import sqlite3, store  # noqa: E402
 far = (datetime.now() + timedelta(days=3)).strftime("%Y-%m-%d")
-st0 = store.Store(tmp + "/data/hub.db")
+st0 = store.Store(tmp + "/data/plop.db")
 old = [st0.add_mine("옛 우산 사기", quiet=True), st0.add_mine("옛 치과 가기", quiet=True)]
 st0.x("UPDATE mine SET due=? WHERE id=?", (json.dumps({"day": far, "time": "15:00"}), old[1]))
 chk = st0.add_mine("새 화면 켜 보기", quiet=True)
 st0.x("UPDATE mine SET kind='check' WHERE id=?", (chk,))
 st0.db.close()
 
-p = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=open(tmp + "/server.log", "w"), stderr=subprocess.STDOUT)
+p = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=open(tmp + "/server.log", "w"), stderr=subprocess.STDOUT)
 try:
     check("서버가 켜진다", wait_for(lambda: call("/health")[0] == 200, 20))
     state = lambda: call("/state")[1]
@@ -149,7 +135,7 @@ try:
         check(path, call(path, {"key": "x"})[0] == 404)
     c, r = call("/mine/m%d" % chk, {"done": True})
     check("확인할 것은 그대로 끝낼 수 있다", c == 200 and all(m["done"] for m in state()["mine"]))
-    print("\n모두 통과 (%d개)" % ok_n)
+    print("\n모두 통과 (%d개)" % check.n)
 finally:
     p.terminate()
     try:

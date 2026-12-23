@@ -2,16 +2,17 @@
 # -*- coding: utf-8 -*-
 """시험: 여러 AI 에게 같이 묻기(askmany.py)와 시작 전 어림(estimate.py).  python3 tests/many_est_test.py"""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
+import _tools
+from _tools import check, wait_for
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hubmany-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plopmany-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 os.makedirs(tmp + "/Work/_AI작업실")
 os.makedirs(tmp + "/data")
-ok_n = 0
 
 
 def shim(name, script):
@@ -19,14 +20,6 @@ def shim(name, script):
         f.write('#!/bin/sh\nexec "%s" "%s/%s" "$@"\n' % (sys.executable, HERE, script))
     os.chmod("%s/%s" % (tmp, name), 0o755)
     return "%s/%s" % (tmp, name)
-
-
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
 
 
 CFG = {
@@ -41,12 +34,12 @@ CFG = {
     "ram_gate": False,
 }
 json.dump(CFG, open(tmp + "/data/config.json", "w"), ensure_ascii=False)
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), PYTHONDONTWRITEBYTECODE="1", FAKE_PLAN_DELAY="0.2")
-env.pop("HUB_PARALLEL", None)
-env["HUB_CARDS"] = HERE + "/cards-test.json"
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_SERVER_PORT=str(PORT), PYTHONDONTWRITEBYTECODE="1", FAKE_PLAN_DELAY="0.2")
+env.pop("PLOP_PARALLEL", None)
+env["PLOP_CARDS"] = HERE + "/cards-test.json"
 
-os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_CARDS=HERE + "/cards-test.json")
-sys.path.insert(0, HUB)
+os.environ.update(PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_CARDS=HERE + "/cards-test.json")
+sys.path.insert(0, PLOP)
 import config    # noqa: E402
 import engines   # noqa: E402
 import askmany   # noqa: E402
@@ -86,7 +79,7 @@ check("범위를 쉬운 말로", estimate.span(120, 480) == "2~8분" and estimat
       and estimate.span(190, 200) == "약 3분" and estimate.span(1500, 5000) == "25분~1시간 20분")
 check("한도를 쉬운 말로", estimate.pct_text(0.2, 0.7) == "1% 안쪽" and estimate.pct_text(2.2, 4.4) == "2~4%" and estimate.pct_text(0.4, 2.1) == "약 2%")
 
-S = store_mod.Store(tmp + "/unit/hub.db")
+S = store_mod.Store(tmp + "/unit/plop.db")
 estimate.ensure(S)
 now = time.time()
 
@@ -224,24 +217,7 @@ json.dump(cfg, open(tmp + "/data/config.json", "w"), ensure_ascii=False)
 
 
 # ---------------------------------------------------------------- 서버에서
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
-
-
-def wait_for(fn, sec=25):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.2)
-    return None
+call = _tools.caller(BASE)
 
 
 def talk(tid):
@@ -262,7 +238,7 @@ def job(jid):
     return call("/jobs/%d" % jid)[1]["job"]
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
 try:
     print("3. 여러 AI 에게 같이 묻기")
@@ -341,4 +317,4 @@ finally:
         srv.wait(5)
     except Exception:
         srv.kill()
-print("모두 통과 (%d개)" % ok_n)
+print("모두 통과 (%d개)" % check.n)

@@ -7,21 +7,23 @@
 - 거절하면 그대로 두고 쪽지를 남긴다. 올릴 것이 없는 일은 카드가 없다.
 - 모두 맡기기에서 운영 서버 폴더를 읽기만 하는 명령은 지나가고, 쓰는 명령은 그대로 거절된다."""
 import json, os, sqlite3, subprocess, sys, tempfile, time, urllib.request, urllib.error
+import _tools
+from _tools import check, wait_for
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-sys.path.insert(0, HUB)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hubship-"))
+PLOP = os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plopship-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
-           HUB_AGY=tmp + "/none", HUB_CODEX=tmp + "/none", HUB_CARDS=HERE + "/../cards.json", PYTHONDONTWRITEBYTECODE="1",
-           HUB_SELF_RESTART="0", HUB_SESSIONS_DIR=tmp + "/sessions", HUB_RAM_GATE="0", HUB_PROBE="0", FAKE_SLOW="5",
-           HUB_REPORT_GATE="0")
-env.pop("HUB_PARALLEL", None)
-env.pop("HUB_FEEDBACK_MODE", None)
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=WORK, PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=tmp + "/claude",
+           PLOP_AGY=tmp + "/none", PLOP_CODEX=tmp + "/none", PLOP_CARDS=HERE + "/../cards.json", PYTHONDONTWRITEBYTECODE="1",
+           PLOP_SELF_RESTART="0", PLOP_SESSIONS_DIR=tmp + "/sessions", PLOP_RAM_GATE="0", PLOP_PROBE="0", FAKE_SLOW="5",
+           PLOP_REPORT_GATE="0")
+env.pop("PLOP_PARALLEL", None)
+env.pop("PLOP_FEEDBACK_MODE", None)
 for d in (WORK + "/_AI작업실", tmp + "/data", tmp + "/sessions"):
     os.makedirs(d)
 with open(tmp + "/data/config.json", "w") as f:
@@ -29,7 +31,7 @@ with open(tmp + "/data/config.json", "w") as f:
                "blocked_dirs": ["shop-host", "photo-host", "meeting_agent", "shop-ai"],
                "live_services": ["shop-host", "photo-host", "meeting_agent", "shop-ai"],   # 운영 서비스 이름·말은 설정에서
                "live_words": ["shop", "책장", "캡션", "caption", "회의", "meeting", "회원들?이\\s*쓰", "회원\\s*화면"]}, f)
-os.environ["HUB_CONFIG"] = tmp + "/data/config.json"   # 아래 import shipgate 도 같은 설정을 읽게
+os.environ["PLOP_CONFIG"] = tmp + "/data/config.json"   # 아래 import shipgate 도 같은 설정을 읽게
 # 가짜 Claude 를 한 겹 감싼다: 지시에 'ZSHIP1'이 있으면 끝맺는 줄에 올리기 줄을, 'ZSHIP2'이면 '올리지 않았어' 글을 붙인다
 with open(tmp + "/ship_fake.py", "w") as f:
     f.write(r'''
@@ -65,39 +67,13 @@ sys.exit(p.returncode)
 with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nprintf "%%s\\n----\\n" "$*" >> "%s/args.log"\ntee -a "%s/args.log" | "%s" "%s/ship_fake.py" "$@"\n' % (tmp, tmp, sys.executable, tmp))
 os.chmod(tmp + "/claude", 0o755)
-ok_n = 0
 
 
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
-
-
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
-
-
-def wait_for(fn, sec=30):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.2)
-    return None
+call = _tools.caller(BASE)
 
 
 def db():
-    c = sqlite3.connect(tmp + "/data/hub.db", timeout=10)
+    c = sqlite3.connect(tmp + "/data/plop.db", timeout=10)
     c.row_factory = sqlite3.Row
     return c
 
@@ -143,7 +119,7 @@ check("'안내문 써 줘'는 아님", shipgate.intent("안내문 초안 써 줘
 check("올리기 줄 읽기", shipgate.parse("요약: 고침\n올리기: SHOP 운영 | 절차대로") == ("SHOP 운영", "절차대로"))
 check("'올리기: 없음'은 없음", shipgate.parse("올리기: 없음") is None)
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=open(tmp + "/server.err", "w"))
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=open(tmp + "/server.err", "w"))
 srv.stdout.readline()
 time.sleep(0.8)
 try:
@@ -263,6 +239,6 @@ try:
     check("쓰는 명령은 거절", tool(C, "mkdir -p ~/shop-host/releases/zz") == "denied")
     check("비밀 파일은 거절", tool(C, "cat ~/shop-host/.env") == "denied")
 
-    print("\n모두 통과: %d개" % ok_n)
+    print("\n모두 통과: %d개" % check.n)
 finally:
     srv.terminate()

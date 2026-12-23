@@ -3,11 +3,12 @@
 """결과를 요약으로 깔끔하게(readable-1203) 시험. 임시 DB·임시 폴더로만 돈다(서버를 켜지 않고 AI 도 부르지 않음).
 python3 tests/readable_1203_test.py"""
 import json, os, sys, tempfile, types
+from _tools import check
 import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
-HUB = os.environ.get("HUB_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, HUB)
-os.environ.setdefault("HUB_REPORT_GATE", "1")
+PLOP = os.environ.get("PLOP_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PLOP)
+os.environ.setdefault("PLOP_REPORT_GATE", "1")
 import store as S
 import dispatch as D
 import outgate as O
@@ -16,16 +17,6 @@ try:
     import flow as F
 except Exception:
     F = None
-
-ok = 0
-
-
-def check(name, cond, got=None):
-    global ok
-    print(("  통과  " if cond else "  실패  ") + name + ("" if cond or got is None else "  ← %r" % (got,)), flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok += 1
 
 
 # ---- 1. 기호·위치 걷기
@@ -63,7 +54,7 @@ check("보여 줄 것 둘, 자리는 Work 기준", [f["path"] for f in rep.get("
 check("AI 마지막 말에 끝맺는 줄이 안 섞임", "더 알아둘 것" not in (rep.get("said") or "") and "보여 줄 것" not in (rep.get("said") or ""), rep.get("said"))
 
 # ---- 3. 결과 창에 보일 것 (가짜 H)
-tmp = tempfile.mkdtemp(prefix="hubrd-")
+tmp = tempfile.mkdtemp(prefix="ploprd-")
 work = os.path.join(tmp, "work")
 os.makedirs(os.path.join(work, "_AI작업실", "drafts"))
 for name, body in (("플롭-9-기록.md", "# 기록\n- `a.py` 고침"), ("플롭-9-시안.html", "<p>x</p>"), ("플롭-9-안내문.md", "# 안내문\n\n안녕하세요.\n\n![사진](플롭-9-사진.png)\n\n| 날 | 할 일 |\n|---|---|\n| 금 | 소풍 |"),
@@ -116,7 +107,7 @@ page = R.doc_html("안내문", blocks)
 check("다듬은 페이지에 # 없음", "#" not in page.split("<body>")[1].replace("&#", ""), page[-300:])
 
 # ---- 4. 서버에 붙이기 (가짜 server 모듈, 진짜 Store)
-st = S.Store(os.path.join(tmp, "hub.db"))
+st = S.Store(os.path.join(tmp, "plop.db"))
 D.ensure(st)
 if F:
     F.ensure(st)
@@ -191,4 +182,4 @@ out = FakeH().r_job({}, str(j1))
 check("GET /jobs/:id 에 show·more", [x["kind"] for x in out["job"].get("show") or []] == ["page", "doc"] and out["job"]["report"].get("more"), out)
 check("show_files 는 화면에 안 나감", "show_files" not in json.dumps(s, ensure_ascii=False) and "show_files" not in json.dumps(out, ensure_ascii=False))
 
-print("readable-1203: %d개 모두 통과" % ok)
+print("readable-1203: %d개 모두 통과" % check.n)

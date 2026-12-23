@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
-"""이미 깔린 Mac 앱(plop.app)을 설치 파일에 함께 든 새 판으로 바꾸기·되돌리기 (firstuse-1222).
+"""이미 깔린 앱(plop.app)을 설치 파일에 함께 든 새 판으로 바꾸기·되돌리기 (firstuse-1222).
 
 서버만 새 판이 되면 앱과 약속이 어긋난다. install.command 가 서버를 켠 뒤 맨 끝에 부르므로, 앞 판의 업데이트로도 앱까지 바뀐다.
 
-python3 mac_app.py --src <설치 파일 속 plop.app> --keep <data/updates> --team <서명 팀>
+python3 mac_app.py --src <설치 파일 속 Mac 앱> --setup <설치 파일의 plop.app> --keep <data/updates> --team <서명 팀>
 python3 mac_app.py --restore --keep <data/updates> --since <앞 판 묶음을 만든 때>     # 앞 판으로 되돌리기(selfupdate.undo)
 
 - 앱이 이미 있을 때만 바꾼다. 없는 사람에게 새로 깔지 않고, 직접 지은 앱(판 번호 1 등)은 덮지 않는다.
+- Mac 앱이 돌지 않는 macOS 이거나 Mac 앱에 아직 없는 말을 쓰면 받은 plop.app(tools/setup)이 그대로 앱으로 남는다. 그것도 새 판의 것으로 바꾼다.
+  지금 이 설치를 돌리고 있는 plop.app 은 건드리지 않는다: 끝나면 스스로 자리를 내준다.
 - 새 앱은 같은 앱·같은 서명 팀·온전한 서명·더 높은 판일 때만 받는다.
 - 앱이 켜져 있으면 정상 종료를 부탁하고 기다린다. 안 꺼지면 억지로 끄지 않고 건너뛴다. 암호도 묻지 않는다.
 - 옛 앱은 <keep>/mac-app/plop.app 에 하나 남기고, 바꾸다 실패하면 제자리로 돌린다.
@@ -25,6 +27,8 @@ import sys
 import time
 
 BUNDLE = "app.sungdong.hub.mac"
+BUNDLES = (BUNDLE, "app.plop.mac")   # plop 의 Mac 앱이 쓰는 묶음 이름들. 묶음 이름이 바뀐 새 앱도 같은 앱으로 보고 바꾼다(names-1222)
+SETUP = "app.plop.setup"   # 받은 디스크 이미지 속의 plop.app
 RELEASED = 10 ** 11   # 공개한 앱의 판 번호는 지은 때(202612211436)다. 이보다 작으면(예: 1) 소스에서 직접 지은 앱
 WAIT = 20   # 앱이 스스로 꺼지기를 기다리는 시간(초)
 KO = os.environ.get("PLOP_KO", "1") == "1"
@@ -59,7 +63,7 @@ def installed():
     """깔려 있는 plop.app 자리. 이름만 같은 다른 앱은 세지 않는다."""
     for d in places():
         p = os.path.join(d, "plop.app")
-        if os.path.isdir(p) and not os.path.islink(p) and info(p).get("CFBundleIdentifier") == BUNDLE:
+        if os.path.isdir(p) and not os.path.islink(p) and info(p).get("CFBundleIdentifier") in BUNDLES + (SETUP,):
             return p
     return None
 
@@ -79,13 +83,15 @@ def signed(app, team):
 JXA = """ObjC.import('AppKit');
 function run(argv){
   var want = $(argv[0]).stringByResolvingSymlinksInPath.js, n = 0;
-  var a = $.NSRunningApplication.runningApplicationsWithBundleIdentifier('%s');
-  for (var i = 0; i < a.count; i++) {
-    var r = a.objectAtIndex(i), u = r.bundleURL;
-    if (!u.isNil() && u.path.stringByResolvingSymlinksInPath.js === want) { n++; if (argv[1] === 'quit') r.terminate; }
-  }
+  %s.forEach(function (id) {
+    var a = $.NSRunningApplication.runningApplicationsWithBundleIdentifier(id);
+    for (var i = 0; i < a.count; i++) {
+      var r = a.objectAtIndex(i), u = r.bundleURL;
+      if (!u.isNil() && u.path.stringByResolvingSymlinksInPath.js === want) { n++; if (argv[1] === 'quit') r.terminate; }
+    }
+  });
   return String(n);
-}""" % BUNDLE
+}""" % json.dumps(BUNDLES + (SETUP,))
 
 
 def running(app, quit=False):
@@ -153,28 +159,52 @@ def put(src, target, keep, check):
             shutil.rmtree(new, ignore_errors=True)
 
 
-def update(src, keep, team):
+def needs(app):
+    """이 macOS 보다 높은 판이 필요하면 그 판, 돌면 None."""
+    low, here = info(app).get("LSMinimumSystemVersion"), platform.mac_ver()[0]
+    return low if low and here and nums(here) < nums(low) else None
+
+
+def speaks(app):
+    """그 앱에 쓰는 말로 된 화면이 있나. 처음 여는 창에서 고른 말(그 앱의 설정, Setup.swift)이 있으면 그것으로 본다."""
+    r = subprocess.run(["/usr/bin/defaults", "read", SETUP, "AppleLanguages"], capture_output=True, text=True)
+    m = re.search(r"[a-z]{2}", r.stdout or "")
+    lang = m.group(0) if m else "ko" if KO else "en"
+    return str(info(app).get("CFBundleDevelopmentRegion")).startswith(lang) or os.path.isdir(os.path.join(app, "Contents", "Resources", lang + ".lproj"))
+
+
+def update(src, keep, team, setup=""):
     target = installed()
-    if not target:
-        return None   # 앱을 쓰지 않는 사람
+    if not target or os.path.realpath(target) == os.path.realpath(setup or os.sep):
+        return None   # 앱을 쓰지 않는 사람, 또는 지금 이 설치를 돌리고 있는 앱
+    if info(target).get("CFBundleIdentifier") == SETUP:
+        if not os.path.isdir(src) or needs(src) or not speaks(src):
+            src = os.path.realpath(setup)
+            if nums(info(src).get("CFBundleVersion")) <= nums(info(target).get("CFBundleVersion")):
+                return None
+        return swapped(src, target, keep, team)
     if not os.path.isdir(src):
         raise Skip("설치 파일 속 plop 앱을 찾지 못했어요. plop 을 응용 프로그램으로 끌어다 놓으면 앱도 새 판이 돼요.",
                    "Couldn't find the plop app in the disk image. Drag plop to Applications to update the app too.")
     a, b = info(target), info(src)
-    if b.get("CFBundleIdentifier") != BUNDLE:
+    if b.get("CFBundleIdentifier") not in BUNDLES:
         raise Skip("설치 파일 속 앱이 plop 이 아니어서 앱은 그대로 뒀어요.", "The app in the disk image isn't plop, so the app was left as is.")
     if nums(a.get("CFBundleVersion"))[0] < RELEASED:
         raise Skip("직접 지은 plop 앱이라 그대로 뒀어요.", "Your plop app was built from source, so it was left as is.")
     if nums(b.get("CFBundleVersion")) <= nums(a.get("CFBundleVersion")):
         return None   # 이미 같거나 더 새 앱
-    low = b.get("LSMinimumSystemVersion")
-    here = platform.mac_ver()[0]
-    if low and here and nums(here) < nums(low):
+    low = needs(src)
+    if low:
         raise Skip("새 plop 앱은 macOS %s 이상이 필요해서 앱은 그대로 뒀어요." % low, "The new plop app needs macOS %s or later, so the app was left as is." % low)
+    return swapped(src, target, keep, team)
+
+
+def swapped(src, target, keep, team):
+    a, b = info(target), info(src)
     if not signed(src, team):
         raise Skip("새 앱의 서명을 확인하지 못해 앱은 그대로 뒀어요.", "Couldn't verify the new app's signature, so the app was left as is.")
     kept = put(src, target, os.path.join(keep, "mac-app"), lambda p: signed(p, team))
-    say("Mac 앱도 새 판으로 바꿨어요.", "Updated the Mac app too.")
+    say("앱도 새 판으로 바꿨어요.", "Updated the app too.")
     return {"state": "updated", "path": target, "kept": kept, "from": a.get("CFBundleVersion"), "to": b.get("CFBundleVersion")}
 
 
@@ -205,13 +235,14 @@ def load(keep):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", default="")
+    ap.add_argument("--setup", default="")
     ap.add_argument("--keep", required=True)
     ap.add_argument("--team", default="")
     ap.add_argument("--restore", action="store_true")
     ap.add_argument("--since", type=float, default=0)
     a = ap.parse_args(argv)
     try:
-        rec = restore(a.keep, a.since) if a.restore else update(a.src, a.keep, a.team)
+        rec = restore(a.keep, a.since) if a.restore else update(a.src, a.keep, a.team, a.setup)
     except Skip as e:
         say(*e.args)
         rec = {"state": "skipped", "why": e.args[0]}

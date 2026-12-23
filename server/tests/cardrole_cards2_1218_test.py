@@ -2,10 +2,12 @@
 # -*- coding: utf-8 -*-
 """옛 앱 호환(cardrole-1218): 결과 줄의 process 객체는 ?cards=2 일 때만. 임시 DB 로만 돈다. python3 tests/cardrole_cards2_1218_test.py"""
 import json, os, sys, tempfile, time, types
+import _tools
+check = _tools.Check(stop=False)
 
-HUB = os.environ.get("HUB_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, HUB)
-os.environ.setdefault("HUB_RAM_GATE", "0")
+PLOP = os.environ.get("PLOP_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PLOP)
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 import store as S
 import dispatch as D
 import flow as F
@@ -13,17 +15,10 @@ import talkreply as T
 import roundlog as R
 import cardrole as C
 
-tmp = tempfile.mkdtemp(prefix="hubcards2-")
-st = S.Store(os.path.join(tmp, "hub.db"))
+tmp = tempfile.mkdtemp(prefix="plopcards2-")
+st = S.Store(os.path.join(tmp, "plop.db"))
 D.ensure(st)
 F.ensure(st)
-bad = []
-
-
-def check(name, cond, got=None):
-    print(("  통과  " if cond else "  실패  ") + name + ("" if cond or got is None else "  ← %r" % (got,)), flush=True)
-    if not cond:
-        bad.append(name)
 
 
 class FakeWorker:
@@ -82,5 +77,5 @@ check("cards=2: 결과 줄에 process 객체", len(res2) == 1 and isinstance(res
 d3 = get_one(None, {"steps": ["3"]}, str(tid))
 check("다음 요청에 cards=2 가 남지 않음", "process" not in [i for i in d3["items"] if i["kind"] == "result"][0])
 
-print("실패 %d" % len(bad))
-sys.exit(1 if bad else 0)
+print("실패 %d" % len(check.bad))
+sys.exit(1 if check.bad else 0)

@@ -27,6 +27,8 @@ import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json, re, sys, threading, time
 import config
+import os
+import connectors, permissions
 
 KIND = "올리기"
 SHIP_OK = "ship_ok:%d"       # 일 번호 → {"at", "aid", "what"}: 카드에서 허락받은 한 차례 동안만 운영 서버 폴더를 다룬다
@@ -87,12 +89,10 @@ class _Live:
         return self._rx.search(t)
 
 
+@oops.give(False, re.error)
 def _ok_rx(w):
-    try:
-        re.compile(w)
-        return True
-    except re.error:
-        return False
+    re.compile(w)
+    return True
 
 
 LIVE = _Live()
@@ -161,7 +161,6 @@ _COPY = {"cp", "mv", "rsync", "ditto", "ln", "install", "tee", "touch", "mkdir",
 
 
 def _scratch(p, cwd=None):
-    import os
     home = os.path.expanduser("~")
 
     def full(x):
@@ -219,7 +218,6 @@ def _cmd_changes(cmd):
             if x.startswith(("/", "~", "$")):
                 cwd = x
             elif cwd and cwd.startswith(("/", "~")):   # cd .. 처럼 앞 자리에서 옮김
-                import os
                 cwd = os.path.normpath(os.path.join(os.path.expanduser(cwd), x))
             else:
                 cwd = ""
@@ -307,7 +305,6 @@ def nothing_to_ship(store, j):
 
 
 def service_transfer(job):
-    import connectors
     return connectors.is_transfer(connectors.for_job(job or {}))
 
 
@@ -348,22 +345,20 @@ def ship_text(owner, what, when):
             % (owner, when, what))
 
 
+@oops.give(None)
 def last_outcome(store, jid, job=None):
     """마지막 승인 차례의 완료와 막힘을 구분한다. 예전 결과도 당시 쪽지로 판정한다."""
-    try:
-        j = (store.job(int(jid)) if job is None else job) or {}
-        if j.get("status") not in ("done", "failed", "canceled"):
-            return None
-        fin = float(j.get("finished") or 0)
-        d = store.get(SHIP_DONE % int(jid)) or {}
-        if d:
-            if d.get("finished") != fin:
-                return None
-            return d.get("outcome") or ("blocked" if j.get("status") != "done" or ship_failed(_round_text(j)) else "done")
-        if ship_round_by_notes(store, j):
-            return "blocked" if j.get("status") != "done" or ship_failed(_round_text(j)) else "done"
-    except Exception:
+    j = (store.job(int(jid)) if job is None else job) or {}
+    if j.get("status") not in ("done", "failed", "canceled"):
         return None
+    fin = float(j.get("finished") or 0)
+    d = store.get(SHIP_DONE % int(jid)) or {}
+    if d:
+        if d.get("finished") != fin:
+            return None
+        return d.get("outcome") or ("blocked" if j.get("status") != "done" or ship_failed(_round_text(j)) else "done")
+    if ship_round_by_notes(store, j):
+        return "blocked" if j.get("status") != "done" or ship_failed(_round_text(j)) else "done"
 
 
 def shipped_last(store, jid):
@@ -432,16 +427,13 @@ def parse(text):
 
 def install(srv):
     """server 모듈을 받아 일꾼·창고·허락 판단을 감싼다."""
-    import config, permissions
     store, worker = srv.STORE, srv.WORKER
     import worker as worker_mod
     fix_tag = getattr(worker_mod, "PLOPFIX_TAG", "[플롭 고치기] ")
 
+    @oops.give('사용자')
     def owner():
-        try:
-            return config.owner_name()
-        except Exception:
-            return "사용자"
+        return config.owner_name()
 
     READ_NEEDS = ("think", "research", "write", "files")   # polish-1210 알아보기만 한 일
 
@@ -469,7 +461,7 @@ def install(srv):
                         return base
                     return base + guide(j, owner())
         except Exception as e:
-            sys.stderr.write("[hub] shipgate 안내: %s\n" % type(e).__name__)
+            sys.stderr.write("[plop] shipgate 안내: %s\n" % type(e).__name__)
         return base
 
     hooks.post(worker_mod, "read_prompt", read_prompt, by="shipgate")
@@ -512,7 +504,7 @@ def install(srv):
                 store.update_job(jid, status="queued", step=1, error=None, followup=t)
                 worker.wake.set()
         except Exception as e:
-            sys.stderr.write("[hub] shipgate 끝: %s\n" % type(e).__name__)
+            sys.stderr.write("[plop] shipgate 끝: %s\n" % type(e).__name__)
         return out
 
     hooks.around(worker, "_run_one", run_one, by="shipgate")
@@ -551,7 +543,7 @@ def install(srv):
                     store.set("ship_want:%d" % pid, None)
                     card(pid, w.get("what") or "고친 것", w.get("how") or "", said=(intent(p.get("raw")) == "said"))
             except Exception as e:
-                sys.stderr.write("[hub] shipgate 큰 일: %s\n" % type(e).__name__)
+                sys.stderr.write("[plop] shipgate 큰 일: %s\n" % type(e).__name__)
             return out
         worker._project_step = project_step
 
@@ -597,7 +589,7 @@ def install(srv):
                 store.update_job(jid, quiet=True, title=t)
                 store.note(jid, "이어 시킨 일에 맞춰 이름을 바꿨어요: %s → %s" % (old, t), quiet=True)
         except Exception as e:
-            sys.stderr.write("[hub] shipgate 이름: %s\n" % type(e).__name__)
+            sys.stderr.write("[plop] shipgate 이름: %s\n" % type(e).__name__)
 
     hooks.pre(store, "finish_job", finish_job, by="shipgate")
 
@@ -627,7 +619,7 @@ def install(srv):
             if a.get("kind") == KIND and a.get("job_id"):
                 answered(int(a["job_id"]), a, allow and (status in (None, "allowed")))
         except Exception as e:
-            sys.stderr.write("[hub] shipgate 답: %s\n" % type(e).__name__)
+            sys.stderr.write("[plop] shipgate 답: %s\n" % type(e).__name__)
         return ok
 
     store.decide = decide
@@ -672,7 +664,7 @@ def install(srv):
                 elif j.get("parent"):
                     store.set(SHIP_QUIET % int(j["parent"]), store.get(SHIP_QUIET % int(j["parent"])) or {"what": "고친 것", "how": "", "at": time.time()})
         except Exception as e:
-            sys.stderr.write("[hub] shipgate 이어 말하기: %s\n" % type(e).__name__)
+            sys.stderr.write("[plop] shipgate 이어 말하기: %s\n" % type(e).__name__)
         return out
 
     store.update_job = update_job
@@ -680,7 +672,7 @@ def install(srv):
     try:
         import nextact
         def for_done(items, done, rep, ctx):
-            try:
+            with oops.quiet():
                 jid = int(done.get("id"))
                 # 상세 결과 단추가 바뀔 수 있는 행만 확인한다. 실제 승인·실행은 항상 원래 경로에서 다시 본다.
                 import thread_read
@@ -717,13 +709,11 @@ def install(srv):
                          "text": "올려 줘. 이 일에서 준비해 둔 것(%s)을 올리고 잘 됐는지 확인까지 해 줘." % what}
                     items = [dict(x, primary=False) for x in items]
                     items.insert(0, b)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             return items
 
         hooks.post(nextact, "for_done", for_done, by="shipgate")
     except Exception as e:
-        sys.stderr.write("[hub] shipgate 단추: %s\n" % type(e).__name__)
+        sys.stderr.write("[plop] shipgate 단추: %s\n" % type(e).__name__)
 
     def answered(jid, a, allow):
         c = store.get(SHIP_CARD % jid) or {}
@@ -756,10 +746,8 @@ def install(srv):
         else:
             store.set("ship_after:%d" % jid, text)   # 지금 하는 중: 끝나면 이어서
         store.note(jid, "올리기를 허락받아 이어서 올려요.", quiet=True)
-        try:
+        with oops.quiet():
             worker.wake.set()
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         store.changed()
 
     # ---- 4. 허락 판단: 허락받은 차례는 운영 서버 폴더를 다룬다, 모두 맡기기에서 읽기만 하는 것은 지나간다
@@ -792,11 +780,9 @@ def install(srv):
                 return None
             ti = tool_input if isinstance(tool_input, dict) else {}
             if tool_name == "Bash":
-                try:
+                with oops.quiet():
                     if permissions.readonly(str(ti.get("command") or "")):
                         return None   # 운영 폴더를 읽기만 함 (안전선이 원래 말한 대로)
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
         return raw_stop(cat, tool_name, tool_input, *a, **k)
 
     permissions.every_stop = every_stop

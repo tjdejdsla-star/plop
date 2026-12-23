@@ -6,16 +6,16 @@
 config.json 에 엔진과 자동 전환 순서를 안전하게 등록합니다.
 """
 from __future__ import annotations
-import json, os, re, sqlite3, subprocess, sys, time
+import copy, json, os, re, sqlite3, subprocess, sys, time
 
-HUB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, HUB)
+PLOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PLOP)
 
-import config, engines
+import config, engines, oldnames
 
 DATA = config.DATA
 CFG_PATH = config.PATH
-DB_PATH = os.path.join(DATA, "hub.db")
+DB_PATH = oldnames.db(DATA)
 
 
 def _load_raw_cfg():
@@ -74,14 +74,17 @@ def _insert_role(lst, eng_name, model="", after_prefix=None):
 
 
 def _register_engine(name, conf, after_prefix, talk_model="", plan_model=""):
-    raw = _load_raw_cfg()
-    engs = raw.setdefault("engines", {})
-    engs[name] = conf
-    roles = raw.setdefault("roles", {})
-    roles["plan"] = _insert_role(list(roles.get("plan") or []), name, plan_model, after_prefix)
-    roles["talk"] = _insert_role(list(roles.get("talk") or []), name, talk_model, after_prefix)
-    roles["work"] = _insert_role(list(roles.get("work") or []), name, "", after_prefix)
-    _save_raw_cfg(raw)
+    with config._lock:
+        raw = _load_raw_cfg()
+        engs = raw.setdefault("engines", {})
+        engs[name] = conf
+        roles = raw.setdefault("roles", {})
+        # 파일에 생략되거나 빈 역할도 실행 중에는 기본 순서가 있다. 그 순서를 보존한다.
+        effective = config.get()["roles"]
+        for role, model in (("plan", plan_model), ("talk", talk_model), ("work", "")):
+            current = copy.deepcopy(effective[role])
+            roles[role] = _insert_role(current, name, model, after_prefix)
+        _save_raw_cfg(raw)
 
 
 def _clear_cool(target=None):
@@ -158,9 +161,13 @@ def add_claude():
     print(f"\n✅ '{name}' 계정을 등록하고 자동 전환 순서에 넣었어요!")
 
 
-def _save_key(name, api_key):
+def _save_key(name, api_key, *, in_server=False):
     """vault-1210: 새 API 키는 plop 키 보관소(열쇠고리)에 맡긴다. plop 서버가 꺼져 있거나 보관소를 못 쓰면 예전처럼 data/secrets/ 파일로.
     돌려주는 것: (설정에 적을 칸, 사람에게 보일 자리 글)."""
+    if in_server:
+        import keybox
+        keybox.put(name, api_key, hosts=["generativelanguage.googleapis.com"])
+        return {"key": name}, "plop 키 보관소(Mac 키체인)"
     import json as _json
     import urllib.request as _ur
     try:
@@ -187,6 +194,25 @@ def _save_key(name, api_key):
     return {"key_file": key_file}, f"보안 파일(권한 0600: data/secrets/{key_file})"
 
 
+def register_gemini(api_key, label="", name=None, model="gemini-2.5-flash", *, in_server=False):
+    """터미널과 계정 화면이 함께 쓰는 등록 경로. 서버에서는 파일로 우회하지 않는다."""
+    if not isinstance(api_key, str) or not api_key.strip() or len(api_key) > 4096 or any(c.isspace() for c in api_key.strip()):
+        raise ValueError("Google AI Studio API 키를 붙여 넣어 주세요.")
+    with config._lock:
+        name = name or _next_name("gemini_api")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", name) or name in engines.confs():
+            raise ValueError("이미 쓰는 계정 이름이거나 사용할 수 없는 이름이에요.")
+        import keybox
+        while keybox.has(name):
+            name = name[:32] + "_" + str(time.time_ns())[-6:]
+        keyconf, where = _save_key(name, api_key.strip(), in_server=in_server)
+        conf = dict(type="openai", base_url="https://generativelanguage.googleapis.com/v1beta/openai",
+                    model=model, label=label or f"Gemini API ({name})", **keyconf)
+        _register_engine(name, conf, after_prefix="gemini")
+    _clear_cool(name)
+    return {"ok": True, "name": name, "where": where, "say": "Gemini API 키를 보관하고 계정을 등록했어요."}
+
+
 def add_gemini():
     default_name = _next_name("gemini_api")
     print("\n[안내] agy CLI 는 macOS 키체인에 단일 계정만 저장하므로, 추가 Gemini 계정은 API 키로 연결해요.")
@@ -201,16 +227,11 @@ def add_gemini():
         print("API 키가 비어 있어 취소했어요.")
         return
     model = input("기본 모델 이름 (엔터 누르면 'gemini-2.5-flash'): ").strip() or "gemini-2.5-flash"
-    keyconf, where = _save_key(name, api_key)
-    conf = dict({
-        "type": "openai",
-        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
-        "model": model,
-        "label": label,
-    }, **keyconf)
-    _register_engine(name, conf, after_prefix="gemini", talk_model="", plan_model="")
-    _clear_cool(name)
-    print(f"\n✅ '{name}' API 키를 {where}에 맡기고 자동 전환 순서에 넣었어요!")
+    try:
+        result = register_gemini(api_key, label, name, model)
+        print(result["say"])
+    except ValueError as e:
+        print(str(e))
 
 
 def relogin():

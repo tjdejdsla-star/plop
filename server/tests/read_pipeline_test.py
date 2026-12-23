@@ -10,8 +10,8 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 root = Path(tempfile.mkdtemp(prefix="plop-read-"))
-os.environ.update(HUB_DATA=str(root), HUB_CONFIG=str(root / "config.json"),
-                  HUB_WORK_DIR=str(root), HUB_PROBE="0", HUB_RAM_GATE="0", HUB_LINK="0")
+os.environ.update(PLOP_DATA=str(root), PLOP_CONFIG=str(root / "config.json"),
+                  PLOP_WORK_DIR=str(root), PLOP_PROBE="0", PLOP_RAM_GATE="0", PLOP_LINK="0")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import dispatch
 import flow
@@ -46,7 +46,8 @@ class ReadTests(unittest.TestCase):
 
     def measured(self, fn):
         calls = []
-        self.s.db.set_trace_callback(lambda sql: calls.append(sql.split()[0]))
+        # dbmemo 가 표 이름과 바깥 쓰기를 알아보는 물음(EXPLAIN·PRAGMA)은 자료를 읽는 물음이 아니라 세지 않는다
+        self.s.db.set_trace_callback(lambda sql: calls.append(sql) if sql.split()[0] not in ("EXPLAIN", "PRAGMA") else None)
         try:
             result = fn()
         finally:

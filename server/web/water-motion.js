@@ -1,4 +1,4 @@
-// Same clock and curves as HubCore.WaterPulse. No timer or new render loop.
+// Same clock and curves as PlopCore.WaterPulse. No timer or new render loop.
 var waterPulse={mode:'rest',time:0,value:0};
 function waterBeat(t,width){
   if(t<=0||t>=width) return 0;

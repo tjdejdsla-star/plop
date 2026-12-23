@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>plop — AI tasks on your Mac</title>
-<meta name="description" content="Give plop one request. It splits the work between AI tools on your Mac. Follow progress and approve changes from your iPhone.">
+<meta name="description" content="Drop an idea. plop splits the work between AI tools on your Mac. Follow progress and approve changes from your iPhone.">
 <meta property="og:title" content="plop">
-<meta property="og:description" content="Run AI tasks on your Mac and review them from your iPhone.">
+<meta property="og:description" content="Drop an idea. plop does the rest.">
 <meta property="og:image" content="https://plop.sungdong.app/assets/icon-512.png">
 <meta property="og:url" content="https://plop.sungdong.app/">
 <meta property="og:type" content="website">
@@ -14,7 +14,7 @@
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="assets/favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="preload" href="hero/hero.js?v=703" as="script">
+<link rel="preload" href="hero/hero.js?v=705" as="script">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&display=swap">
@@ -35,7 +35,7 @@ html:lang(ko) body{font-family:"Pretendard Variable","Apple SD Gothic Neo",syste
 h1,h2,h3,p{margin:0}
 h1,h2,h3{text-wrap:balance}
 h1,h2{font-weight:600;line-height:1.18;letter-spacing:-.045em}
-h1{font-size:clamp(32px,min(5vw,8.2vh),72px)}
+h1{font-size:clamp(32px,min(5vw,8.2vh),72px);white-space:pre-line}
 html:lang(ko) h1{font-size:clamp(30px,min(4.5vw,7.6vh),64px);letter-spacing:-.05em}
 h2{font-size:var(--title)}
 h3,summary{font-size:clamp(17px,1.65vw,20px);line-height:1.45;font-weight:600;letter-spacing:-.03em}
@@ -67,6 +67,17 @@ a:where(:not(.logo,.download)):hover,button:hover,summary:hover{color:var(--ink)
 }
 .download:focus-visible{outline:2px solid var(--ink);outline-offset:4px}
 .plh-head .requirements{font-size:13px;margin-top:10px;max-width:none}
+/* after the download button: the drop thinks while the file comes down, then one picture says what to do with it */
+#plopHero[data-got] .plh-head>:not(.got),#plopHero:not([data-got]) .got,#plopHero[data-got=wait] .open,#plopHero[data-got=open] .wait{display:none}
+.got{height:100%;display:grid;place-content:end center;justify-items:center}
+.got>*{animation:come .4s ease both}
+@keyframes come{from{opacity:0;transform:translateY(6px)}}
+.got h2{font-size:clamp(27px,3.2vw,38px)}
+.open img{display:block;margin:0 auto 24px;filter:drop-shadow(0 14px 20px rgba(0,0,0,.17)) drop-shadow(0 1px 1px rgba(0,0,0,.14))}
+.plh-head .open p{margin-top:10px}
+.plh-head .open .again{font-size:14px;margin-top:22px}
+.again a{text-decoration:underline;text-underline-offset:4px}
+.plh-on[data-got=open] .got{position:absolute;inset:0 0 auto;height:calc(100vh - 64px - 2*clamp(32px,6.8vh,76px));place-content:center}
 .download:active{transform:scale(.98)}
 .download svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none}
 section.wrap{display:grid;grid-template-columns:1fr 1.7fr;gap:5%;padding-block:var(--space);border-bottom:1px solid var(--line)}
@@ -105,7 +116,7 @@ footer strong{color:var(--ink);margin-right:auto}
   .downloads{margin-top:12px}
   .download{min-height:44px}
 }
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body id="top">
@@ -124,10 +135,10 @@ footer strong{color:var(--ink);margin-right:auto}
 <main>
   <section class="plh" id="plopHero" data-logo="assets/logo-white.svg">
     <div class="plh-head">
-      <h1 data-ko="한 줄로 여러 AI에 일을 맡기세요">One request, multiple AI tools</h1>
-      <p data-ko="Mac에서 작업하고 iPhone이나 iPad에서 확인하세요.">Run tasks on your Mac. Check in from your iPhone or iPad.</p>
+      <h1 data-ko="아이디어만 똑,&#10;나머지는 알아서">Drop an idea.&#10;plop does the rest.</h1>
+      <p data-ko="여러 AI가 Mac에서 나눠 해요">Your AIs share the work on your Mac</p>
       <div class="downloads">
-        <a class="download mac" href="https://github.com/tjdejdsla-star/plop/releases/download/v1.17.1/plop-1.17.1.dmg">
+        <a class="download mac" href="https://github.com/tjdejdsla-star/plop/releases/download/v1.18.0/plop-1.18.0.dmg">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>
           <span data-ko="Mac용 다운로드">Get for Mac</span>
         </a>
@@ -136,7 +147,16 @@ footer strong{color:var(--ink);margin-right:auto}
           <span>App Store</span>
         </a>
       </div>
-      <p class="requirements" data-ko="Apple 칩 Mac · 웹 macOS 13+ · Mac 앱 26+ · Apple 명령어 도구 필요(설치 중 안내)">Apple silicon · Web on macOS 13+ · Mac app 26+ · Needs Apple’s Command Line Tools (setup will prompt you)</p>
+      <p class="requirements" data-ko="Apple 칩 Mac · macOS 13 이상">Apple silicon · macOS 13 or later</p>
+      <div class="got" role="status">
+        <h2 class="wait" data-ko="받고 있어요">Downloading</h2>
+        <div class="open">
+          <img src="assets/disk.svg" width="160" height="130" alt="" loading="lazy">
+          <h2 data-ko="받은 파일을 여세요">Open the file</h2>
+          <p data-ko="열린 창에서 plop 을 두 번 누르면 시작돼요">Then double-click plop to start</p>
+          <p class="again"><a href="https://github.com/tjdejdsla-star/plop/releases/download/v1.18.0/plop-1.18.0.dmg" data-ko="받아지지 않으면 다시 받기">Didn’t start? Download again</a></p>
+        </div>
+      </div>
     </div>
   </section>
   <section class="wrap" id="features">
@@ -165,12 +185,12 @@ footer strong{color:var(--ink);margin-right:auto}
     <div>
       <details>
         <summary data-ko="어떤 Mac에 설치할 수 있나요?">Which Macs are supported?</summary>
-        <p data-ko="Apple 칩 Mac에서 사용할 수 있습니다. 웹은 macOS 13 이상, 함께 제공되는 Mac 앱은 macOS 26 이상이 필요합니다. Apple 명령어 도구가 없으면 설치 중에 받기 창이 뜹니다. ‘설치’를 누르고 기다리면 plop 설치가 이어집니다.">Use an Apple silicon Mac. The web interface requires macOS 13 or later. The optional Mac app requires macOS 26 or later. If Apple’s Command Line Tools are missing, a prompt appears during setup. Click Install and plop setup continues once they’re ready.</p>
-        <p><a href="https://github.com/tjdejdsla-star/plop/releases/tag/v1.17.1" data-ko="Mac 1.17.1 변경 사항 ↗">What’s new in plop 1.17.1 for Mac ↗</a></p>
+        <p data-ko="Apple 칩을 쓰는 macOS 13 이상의 Mac이면 됩니다. 따로 설치할 것은 없습니다.">Any Apple silicon Mac on macOS 13 or later. There’s nothing else to install.</p>
+        <p><a href="https://github.com/tjdejdsla-star/plop/releases/tag/v1.18.0" data-ko="Mac 1.18.0 변경 사항 ↗">What’s new in plop 1.18.0 for Mac ↗</a></p>
       </details>
       <details>
         <summary data-ko="어떻게 업데이트하나요?">How do I update?</summary>
-        <p data-ko="다운로드한 파일에서 ‘plop 설치’를 열고 ‘새 판으로 바꾸기’를 선택하세요. 응용 프로그램 폴더에 plop 앱이 있으면 함께 바뀝니다. 앱을 바꾸지 못했다고 나오면 새 plop.app을 응용 프로그램 폴더로 끌어다 놓으세요.">Open the disk image, run “Install plop” and choose Update. If the plop app is in Applications, it’s updated too. If you’re told the app wasn’t updated, drag the new plop.app to Applications.</p>
+        <p data-ko="plop의 설정에서 ‘업데이트’를 누르세요. 새 plop을 다운로드해 열어도 됩니다. 자료와 설정은 그대로입니다.">Choose Update in plop’s settings. You can also download the new plop and open it. Your work and settings stay.</p>
       </details>
       <details>
         <summary data-ko="집 밖에서도 쓸 수 있나요?">Can I use plop away from home?</summary>
@@ -217,8 +237,17 @@ footer strong{color:var(--ink);margin-right:auto}
     try{localStorage.setItem("plop.lang",button.dataset.l)}catch{}
   };
   if(location.hash==="#privacy") document.getElementById("privacy").open=true;
+  // A page cannot see the download end, so it waits about as long as one takes
+  const hero = document.getElementById("plopHero"), head = hero.querySelector(".plh-head");
+  if(matchMedia("(hover:hover)").matches) document.querySelector(".download.mac").onclick=()=>{
+    setTimeout(()=>{
+      head.style.height = head.offsetHeight+"px";   // the drop keeps its place while the words change
+      hero.dataset.got = "wait";
+    },300);
+    setTimeout(()=>{hero.dataset.got = "open"},4300);
+  };
 }
 </script>
-<script src="hero/hero.js?v=703"></script>
+<script src="hero/hero.js?v=705"></script>
 </body>
 </html>

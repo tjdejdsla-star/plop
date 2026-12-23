@@ -1,11 +1,11 @@
-"""작업실 API 통합 검증. 임시 허브만 사용하고 AI에 메시지를 보내지 않는다."""
+"""작업실 API 통합 검증. 임시 plop 만 사용하고 AI에 메시지를 보내지 않는다."""
 from pathlib import Path
 import hashlib, json, os, socket, subprocess, sys, tempfile
 import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-hub = Path(__file__).resolve().parents[1]
+plop = Path(__file__).resolve().parents[1]
 root = Path(tempfile.mkdtemp(prefix="plop-workbench-http-"))
 (root / "Work" / "_AI작업실").mkdir(parents=True)
 data = root / "data"
@@ -14,12 +14,12 @@ data.mkdir()
 with socket.socket() as sock:
     sock.bind(("127.0.0.1", 0))
     port = str(sock.getsockname()[1])
-os.environ.update(HUB_DATA=str(data), HUB_CONFIG=str(data/"config.json"), HUB_WORK_DIR=str(root/"Work"),
-                  HUB_PORT=port, HUB_PROBE="0", HUB_SITE_FETCH="0", HUB_LINK="0", HUB_RAM_GATE="0")
-sys.path.insert(0, str(hub))
+os.environ.update(PLOP_DATA=str(data), PLOP_CONFIG=str(data/"config.json"), PLOP_WORK_DIR=str(root/"Work"),
+                  PLOP_SERVER_PORT=port, PLOP_PROBE="0", PLOP_SITE_FETCH="0", PLOP_LINK="0", PLOP_RAM_GATE="0")
+sys.path.insert(0, str(plop))
 import dispatch, flow
 from store import Store
-s = Store(str(data / "hub.db"), owner=True)
+s = Store(str(data / "plop.db"), owner=True)
 dispatch.ensure(s)
 flow.ensure(s)
 tid = dispatch.new_thread(s, "사진", "예제")
@@ -57,7 +57,7 @@ def event(stream, kind):
 def item():
     return next(row for row in fetch("/workbench")["items"] if row["id"] == tid)
 
-proc = subprocess.Popen([sys.executable, "-B", str(hub/"server.py")], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+proc = subprocess.Popen([sys.executable, "-B", str(plop/"server.py")], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 try:
     line = proc.stdout.readline()
     assert "서버가 켜졌어요" in line.decode(errors="ignore"), line[:100]
@@ -87,7 +87,7 @@ try:
     retired = {"sc5.d1958728d7897b48.wav", "sc5.29cf8fe876141db1.wav"}
     for name in retired:
         fetch("/sounds/" + name, expected=404)
-    for file in (hub/"web"/"sounds").glob("*.wav"):
+    for file in (plop/"web"/"sounds").glob("*.wav"):
         if file.name in retired:
             continue
         url = base + "/sounds/" + file.name

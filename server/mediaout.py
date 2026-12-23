@@ -4,6 +4,7 @@
 하는 일
   1. 대화·가벼운 부탁 답 끝의 `[보여주기] 경로 | 설명` (또는 `보여 줄 것: 경로 | 설명`) 줄을 떼어
      안전한 미디어 파일(소리·영상·그림)만 골라 talk.extra.media_files 에 남긴다.
+     어디 있는지 모르는 것은 `[보여주기] 찾기: 찾을 말`, 인터넷의 사진은 `[보여주기] 웹 사진: 대상 | 장수` 로 적고 worker 가 찾아 붙인다.
      실시간으로 글자가 늘어나며 보일 때는 hide() 가 그 줄을 가려 원문 경로가 드러나지 않게 한다.
   2. 화면으로 내보낼 때(state.talk, event: talk, GET /threads/:id) 내부 경로(media_files)는 숨기고
      바로 재생·표시할 수 있는 공개 목록 media[{kind, url, play_url?, thumb?, name, caption?}] 를 붙인다.
@@ -13,6 +14,7 @@
      /usr/bin/afconvert 로 WAV/M4A 로 바꿔 DATA/media_cache 에 캐시해 내려 준다.
 """
 from __future__ import annotations
+from contextlib import suppress
 
 import oops  # c1-1210
 import docview
@@ -32,10 +34,12 @@ TAG = "[보여주기]"
 _TAG_LINE = re.compile(r"^\s*(?:\[보여주기\]|보여\s*줄\s*것\s*[:：])\s*(.+)$")
 _TAG_START = ("[보여주기]", "보여 줄 것:", "보여 줄 것：", "보여줄 것:", "보여줄 것：")
 _NONE = re.compile(r"^\s*(없음|없어요|없습니다|해당 없음|-)\s*[.]?\s*$")
+_FIND = re.compile(r"(?:(?:파일|사진)\s*)?찾기\s*[:：]\s*([^|]*[^|\s])\s*(?:\|.*)?")
+_WEB = re.compile(r"(?:웹|인터넷)\s*(?:사진|이미지|그림)\s*[:：]\s*([^|]*[^|\s])\s*(?:\|\s*(\d+)?.*)?")
 
 
 def _err(where, e):
-    sys.stderr.write("[hub] mediaout %s: %s %s\n" % (where, type(e).__name__, str(e)[:160]))
+    sys.stderr.write("[plop] mediaout %s: %s %s\n" % (where, type(e).__name__, str(e)[:160]))
 
 
 def needs_web_play(path_or_name):
@@ -77,10 +81,8 @@ def playable_audio(src, cache_dir):
             oops.note(_oops_e)
         finally:
             if os.path.exists(tmp):
-                try:
+                with suppress(OSError):
                     os.remove(tmp)
-                except OSError:
-                    pass
     return None
 
 
@@ -97,10 +99,8 @@ def norm_path(cand):
         if s.lower().startswith("localhost/"):
             s = s[9:]
     if "%" in s:
-        try:
+        with oops.quiet():
             s = unquote(s)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     s = unicodedata.normalize("NFC", os.path.expanduser(s) if s.startswith("~") else s).rstrip(".,;:)")
     return s
 
@@ -124,12 +124,10 @@ def hide(text):
 
 def _default_resolve(cand):
     """server.H._media_file 을 우선 쓰고, 서버가 아직 없을 때는 find + FILE_KINDS 규칙으로 검증한다."""
-    try:
+    with oops.quiet():
         import server as srv_mod
         if hasattr(srv_mod, "H") and hasattr(srv_mod.H, "_media_file"):
             return srv_mod.H._media_file(cand)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     try:
         import config, find, worker as worker_mod
         p = norm_path(cand)
@@ -154,7 +152,7 @@ def _default_resolve(cand):
         if not k:
             return None
         root = os.path.realpath(os.path.join(worker_mod.WORK_DIR, config.workshop()))
-        data = os.path.realpath(os.environ.get("HUB_DATA") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "data"))
+        data = os.path.realpath(os.environ.get("PLOP_DATA") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "data"))
         if full.startswith(data + os.sep):
             return None
         if not (full.startswith(root + os.sep) or find.allowed(full)):
@@ -168,8 +166,9 @@ def _default_resolve(cand):
         return None
 
 
-def extract(text, resolver=None):
-    """답 끝의 `[보여주기] 경로 | 설명` 줄을 떼어 (깨끗한 답, media_files) 를 돌려준다."""
+def extract(text, resolver=None, wants=None):
+    """답 끝의 `[보여주기] 경로 | 설명` 줄을 떼어 (깨끗한 답, media_files) 를 돌려준다.
+    wants 목록을 주면 찾아서 보여 달라는 줄을 담는다: ("find", 찾을 말), ("web", 대상, 장수), 그 자리에 없는 파일은 ("lost", 이름)."""
     resolve = resolver or _default_resolve
     keep, items, seen = [], [], set()
     for ln in str(text or "").split("\n"):
@@ -180,12 +179,18 @@ def extract(text, resolver=None):
         raw = m.group(1).strip()
         if not raw or _NONE.match(raw):
             continue
+        web, look = _WEB.fullmatch(raw), _FIND.fullmatch(raw)
+        if wants is not None and (web or look):
+            wants.append(("web", web[1], min(4, max(1, int(web[2] or 2)))) if web else ("find", look[1]))
+            continue
         p, _, cap = raw.partition("|")
         p = norm_path(p)
         if not p or len(items) >= MAX_MEDIA:
             continue
         got = resolve(p)
         if not got or got[1] not in MEDIA_KINDS:
+            if wants is not None:
+                wants.append(("lost", os.path.splitext(os.path.basename(p))[0]))
             continue
         real = os.path.realpath(got[0])
         if real in seen:
@@ -373,10 +378,8 @@ def install(srv):
             extras = {}
             for r in st.q("SELECT id, extra FROM talk WHERE id IN (%s)" % ",".join("?" * len(ids)), tuple(ids)):
                 if r["extra"]:
-                    try:
+                    with suppress(TypeError, ValueError):
                         extras[r["id"]] = json.loads(r["extra"])
-                    except (TypeError, ValueError):
-                        pass
             for it in items:
                 if it.get("kind") == "talk" and it.get("who") != "me" and it.get("id") in extras:
                     try:
@@ -407,12 +410,10 @@ def install(srv):
                 path, ctype = conv
         raw = str(((qs or {}).get("raw") or ["0"])[0]) not in ("0", "", "false")
         if kind == "image" and ctype == "image/svg+xml" and not raw and hasattr(H, "_svg_png"):
-            try:   # plopfix-468 과 같은 뜻: SVG 는 앱에서도 바로 보이게 PNG 로(?raw=1 은 원본)
+            with oops.quiet():   # plopfix-468 과 같은 뜻: SVG 는 앱에서도 바로 보이게 PNG 로(?raw=1 은 원본)
                 png = H._svg_png(path)
                 if png:
                     path, ctype = png, "image/png"
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         if hasattr(h, "_send_file_range"):
             h._send_file_range(path, ctype)
         else:

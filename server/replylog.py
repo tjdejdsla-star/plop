@@ -7,12 +7,15 @@
 보기: GET /replylog?n=50  (맥 안쪽이나 로그인된 통로에서만, 다른 주소와 같은 문지기)
 붙이기: server.py 에서  import replylog; replylog.install(sys.modules[__name__])
 """
+from contextlib import suppress
 import oops  # c1-1210
 import os
 import re
 import sqlite3
 import threading
 import time
+import sys
+import access_guard
 
 KEEP_DAYS = 90
 SKIP = re.compile(r"^/(internal/|agent/typing$|msg/read$|jobs/\d+/seen$|order$)")
@@ -30,10 +33,8 @@ def _open(path):
         id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL, method TEXT, path TEXT, code INTEGER,
         via TEXT, ip TEXT, who TEXT, ua TEXT, app TEXT, screen TEXT, pick TEXT)""")
     db.execute("CREATE INDEX IF NOT EXISTS replies_at ON replies(at)")
-    try:
+    with suppress(OSError):
         os.chmod(path, 0o600)
-    except OSError:
-        pass
     return db
 
 
@@ -80,21 +81,16 @@ def who_of(handler):
     tunnel = bool(h.get("Cf-Connecting-Ip") or h.get("X-Forwarded-For") or h.get("Cf-Ray"))
     if not tunnel:
         return ("local" if handler.client_address[0] in ("127.0.0.1", "::1") else "lan"), ip, ""
-    try:
+    with oops.quiet():
         import link
         if link.is_link(h):
             return h.get("X-Plop-Via") or "link", ip, h.get("X-Plop-Device") or ""
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    try:
+    with oops.quiet():
         import account
         if account.is_relay(h):
             return "relay", ip, "account"
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     who = ""
     try:
-        import access_guard
         ok, who, why = access_guard.check(h)
         who = _mask(who or "") or ("?" + (why or ""))
     except Exception as e:
@@ -181,8 +177,7 @@ def install(srv):
                     try:
                         record(path_db, self, method, path, self._rl_code, self._rl_body)
                     except Exception as e:
-                        import sys
-                        sys.stderr.write("[hub] 누른 기록 남기지 못함: %s\n" % type(e).__name__)
+                        sys.stderr.write("[plop] 누른 기록 남기지 못함: %s\n" % type(e).__name__)
     H.route = route
 
     def r_replylog(self, qs):

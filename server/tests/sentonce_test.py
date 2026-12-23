@@ -3,34 +3,28 @@
 """플롭-189 시험: 폰이 답을 못 받아 같은 보내기 번호(rid)로 다시 보내도 글·사진이 두 번 들어가지 않고 처음 답을 받는다.
 임시 폴더와 임시 포트만 쓴다.  python3 tests/sentonce_test.py"""
 import base64, json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
-os.environ.setdefault("HUB_RAM_GATE", "0")
+import _tools
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub189-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop189-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
-for d in (WORK, tmp + "/data", tmp + "/proj/hub-ios"):
+for d in (WORK, tmp + "/data", tmp + "/proj/plop-ios"):
     os.makedirs(d)
 with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' % (sys.executable, HERE))
 os.chmod(tmp + "/claude", 0o755)
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
-           PYTHONDONTWRITEBYTECODE="1", HUB_RAM_GATE="0")
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=WORK, PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=tmp + "/claude",
+           PYTHONDONTWRITEBYTECODE="1", PLOP_RAM_GATE="0")
 env.pop("PLOP_INSIDE", None)
-env.pop("HUB_PARALLEL", None)
+env.pop("PLOP_PARALLEL", None)
 
 
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
+call = _tools.caller(BASE)
 
 
 def pics():
@@ -40,7 +34,7 @@ def pics():
     return out
 
 
-p = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+p = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
     for _ in range(80):
         try:

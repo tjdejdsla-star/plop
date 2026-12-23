@@ -44,3 +44,6 @@ docs/단축어-열쇠.html
 # 웹 앱 올릴 자리의 터널 설정·기록
 mine/webhost/run/
 mine/webhost/off/
+
+# 조각에서 지어지는 화면 (page.py)
+web/index.html

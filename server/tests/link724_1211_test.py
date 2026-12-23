@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="link724-")
-os.environ["HUB_DATA"] = TMP
+os.environ["PLOP_DATA"] = TMP
 sys.path.insert(0, HERE)
 import config  # noqa: E402
 import channels  # noqa: E402

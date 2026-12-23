@@ -3,23 +3,23 @@
 """플롭 메신저 연결부. 에이전트(봇, 스크립트)가 플롭으로 말을 보내고 답을 받는다. 표준 라이브러리만 쓴다.
 
 이 파일 하나를 에이전트 폴더에 복사해 쓰면 된다. 텔레그램 봇 부품(tg.py)과 같은 이름의 함수를 갖고 있어서
-`import tg` 를 `import hubmsg as tg` 로 바꾸면 그대로 돈다.
+`import tg` 를 `import plopmsg as tg` 로 바꾸면 그대로 돈다.
 
-    import hubmsg
-    hubmsg.send("주간회의 자료를 캘린더에 넣었어요.")                       # 알림
-    answer = hubmsg.ask("책장을 다시 켤까요?", options=["네", "아니요"])     # 물음: 답이 올 때까지 기다림 (없으면 None)
-    for u in hubmsg.updates(offset, timeout=50):                          # 사용자가 이 에이전트에게 쓴 말 받기
-        msg = hubmsg.incoming(u); offset = msg["update_id"] + 1
+    import plopmsg
+    plopmsg.send("주간회의 자료를 캘린더에 넣었어요.")                       # 알림
+    answer = plopmsg.ask("책장을 다시 켤까요?", options=["네", "아니요"])     # 물음: 답이 올 때까지 기다림 (없으면 None)
+    for u in plopmsg.updates(offset, timeout=50):                          # 사용자가 이 에이전트에게 쓴 말 받기
+        msg = plopmsg.incoming(u); offset = msg["update_id"] + 1
 
-정하는 값(환경 변수 또는 hubmsg.configure):
-    HUB_URL          플롭 주소. 기본 http://127.0.0.1:8787
-    HUB_AGENT        이 에이전트의 이름(영문·숫자·-_). 기본 "agent"
-    HUB_AGENT_LABEL  화면에 보일 이름. 예: 회의에이전트
-    HUB_AGENT_KEY    Mac 밖에서 붙을 때만 필요한 열쇠 (플롭의 data/agents/<이름>.key 와 같은 값)
+정하는 값(환경 변수 또는 plopmsg.configure):
+    PLOP_URL          플롭 주소. 기본 http://127.0.0.1:8787
+    PLOP_AGENT        이 에이전트의 이름(영문·숫자·-_). 기본 "agent"
+    PLOP_AGENT_LABEL  화면에 보일 이름. 예: 회의에이전트
+    PLOP_AGENT_KEY    Mac 밖에서 붙을 때만 필요한 열쇠 (플롭의 data/agents/<이름>.key 와 같은 값)
 
 명령줄로도 쓴다 (셸 스크립트, 다른 언어에서):
-    python3 hubmsg.py send "백업이 끝났어요"
-    python3 hubmsg.py ask "지금 배포할까요?" 네 아니요        # 고른 답을 출력
+    python3 plopmsg.py send "백업이 끝났어요"
+    python3 plopmsg.py ask "지금 배포할까요?" 네 아니요        # 고른 답을 출력
 """
 import contextlib
 import json
@@ -30,11 +30,11 @@ import time
 import urllib.error
 import urllib.request
 
-URL = os.environ.get("HUB_URL", "http://127.0.0.1:8787").rstrip("/")
-AGENT = os.environ.get("HUB_AGENT", "agent")
-LABEL = os.environ.get("HUB_AGENT_LABEL", "")
-KEY = os.environ.get("HUB_AGENT_KEY", "")
-MIRROR = None      # 옮겨 가는 동안 예전 통로로도 같이 보내려면 여기에 함수(text -> bool)를 넣는다. 예: hubmsg.MIRROR = tg.send
+URL = os.environ.get("PLOP_URL", "http://127.0.0.1:8787").rstrip("/")
+AGENT = os.environ.get("PLOP_AGENT", "agent")
+LABEL = os.environ.get("PLOP_AGENT_LABEL", "")
+KEY = os.environ.get("PLOP_AGENT_KEY", "")
+MIRROR = None      # 옮겨 가는 동안 예전 통로로도 같이 보내려면 여기에 함수(text -> bool)를 넣는다. 예: plopmsg.MIRROR = tg.send
 MAX_LEN = 16000
 COMMANDS = []      # [("today", "오늘 한눈에"), ...]  set_commands() 가 플롭에 알려 빠른 단추로 보인다
 
@@ -178,9 +178,9 @@ class Mirror:
     """예전 통로(예: 텔레그램 봇)를 그대로 쓰면서 플롭에도 같이 보내고, 플롭에서 쓴 말도 같이 받게 해 주는 다리.
 
     예전 통로가 주인이다. 플롭이 꺼져 있거나 옛 판이어도 예전 통로는 그대로 돌고, 플롭은 한동안(retry 초) 건너뛴다.
-        HUB = hubmsg.Mirror("hub_state.json")
-        HUB.out("알림 글")                                   # 예전 통로로 보낸 뒤 플롭에도
-        HUB.poll(예전_updates, offset, timeout, 꾸미기)       # 예전 통로를 기다리면서 틈틈이 플롭도 봄
+        PLOP = plopmsg.Mirror("plop_state.json")
+        PLOP.out("알림 글")                                   # 예전 통로로 보낸 뒤 플롭에도
+        PLOP.poll(예전_updates, offset, timeout, 꾸미기)       # 예전 통로를 기다리면서 틈틈이 플롭도 봄
     """
 
     def __init__(self, state_file, step=5, retry=60):

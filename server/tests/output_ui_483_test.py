@@ -3,23 +3,14 @@
 """출력 양식·비주얼 UI 개선(plop-483) 시험. 임시 DB·메모리로만 돈다.
 python3 tests/output_ui_483_test.py"""
 import os, sys, tempfile, types
+from _tools import check
 import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
-HUB = os.environ.get("HUB_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, HUB)
+PLOP = os.environ.get("PLOP_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PLOP)
 import readable as R
 import store as S
 import dispatch as D
-
-ok = 0
-
-
-def check(name, cond, got=None):
-    global ok
-    print(("  통과  " if cond else "  실패  ") + name + ("" if cond or got is None else "  ← %r" % (got,)), flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok += 1
 
 
 # ---- 1. doc_blocks: 표·흐름도(분기 포함)·강조 카드·언어별 코드 카드·인라인 강조
@@ -79,8 +70,8 @@ xss_html = R.doc_html("보안", xss_blocks)
 check("XSS 차단 및 https 링크만 허용", "<script>" not in xss_html and "javascript:" not in xss_html and 'href="https://example.com"' in xss_html, xss_html[-400:])
 
 # ---- 3. 대화(talk)에서 평문 text 호환성 유지 + rich·blocks 동시 제공
-tmp = tempfile.mkdtemp(prefix="hub483-")
-st = S.Store(os.path.join(tmp, "hub.db"))
+tmp = tempfile.mkdtemp(prefix="plop483-")
+st = S.Store(os.path.join(tmp, "plop.db"))
 D.ensure(st)
 st.add_talk("me", "로컬 사양 표로 알려 줘")
 tid_msg = st.add_talk("hub", "| 수준 | RAM |\n|---|---|\n| **Q4** | 24GB |\n\n```flow\n설치 -> 실행\n```")
@@ -97,7 +88,7 @@ check("단순 평문 답: 불필요한 rich·blocks 없음", "rich" not in by_id
 
 # ---- 4. 프롬프트 지시문 반영 확인
 for fn, kw in (("prompts/talk.md", "```flow"), ("prompts/quick.md", "마크다운 표"), ("prompts/work.md", "output-ui-483")):
-    body = open(os.path.join(HUB, fn), encoding="utf-8").read()
+    body = open(os.path.join(PLOP, fn), encoding="utf-8").read()
     check("지시문 반영: " + fn, kw in body)
 
-print("output-ui-483: %d개 모두 통과" % ok)
+print("output-ui-483: %d개 모두 통과" % check.n)

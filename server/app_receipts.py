@@ -1,4 +1,5 @@
 """설치 확인은 완료된 한 차례에만 연결한다. 저장된 보고서와 원문은 유지한다."""
+from contextlib import suppress
 from datetime import datetime
 
 
@@ -14,11 +15,9 @@ def confirmed(receipts, jid, at, done_id=None):
         return None
     if done_id is not None and rec.get("done_id") not in (None, done_id):
         return None
-    try:
+    with suppress(KeyError, ValueError, TypeError, OverflowError):
         if 0 <= float(at) <= float(rec["in_at"]) and float(rec["in_at"]) > 0:
             return rec
-    except (KeyError, ValueError, TypeError, OverflowError):
-        pass
     return None
 
 

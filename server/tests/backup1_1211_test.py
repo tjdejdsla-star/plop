@@ -2,20 +2,11 @@
 # -*- coding: utf-8 -*-
 """backup-1211: 통째 백업(231·233). 임시 폴더만 쓴다: python3 tests/backup1_1211_test.py"""
 import json, os, sqlite3, subprocess, sys, tempfile, time, types, zipfile
+from _tools import check
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="backup1211-"))
@@ -27,7 +18,7 @@ os.makedirs(D + "/addons/.trash/old")
 os.makedirs(D + "/drops/2026-12-11")
 os.makedirs(D + "/run/77")
 os.makedirs(D + "/link")
-os.environ.update(HUB_DATA=D, HUB_CONFIG=D + "/config.json", HOME=T + "/home")
+os.environ.update(PLOP_DATA=D, PLOP_CONFIG=D + "/config.json", HOME=T + "/home")
 os.makedirs(T + "/home/.Trash")
 json.dump({"ram_gate": False, "apns": {"team_id": "ABCDE12345"}, "telegram": {"bot_token": "123:abc", "chat": 5},
            "openai_api_key": "sk-proj-aaaaaaaa", "notify": {"quiet": "23:00-07:00"}, "work_dir": "/Users/x/plop",
@@ -47,7 +38,7 @@ open(D + "/memory/나.md.bak-x", "w").write("옛")
 import config  # noqa: E402
 config.reload()
 import store, backup  # noqa: E402
-st = store.Store(D + "/hub.db")
+st = store.Store(D + "/plop.db")
 st.x("CREATE TABLE IF NOT EXISTS sched(id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT, att TEXT, want TEXT, kind TEXT DEFAULT 'run', rule TEXT, say TEXT, next REAL, status TEXT DEFAULT 'on', src TEXT, created REAL, last REAL, last_note TEXT, last_ref TEXT, runs INTEGER DEFAULT 0, updated REAL)")
 st.x("INSERT INTO sched(text,rule,say,status,src,created) VALUES('하루 정리','{}','매일 밤 9시','on','plop',?)", (time.time(),))
 st.x("INSERT INTO sched(text,rule,say,status,src,created) VALUES('주간 리포트','{}','매주 월 8시','on','me',?)", (time.time(),))
@@ -59,7 +50,7 @@ p = os.path.join(D, "backups", out["name"])
 check("압축이 생김", out["ok"] and os.path.isfile(p) and backup.NAME_RE.match(out["name"]), out)
 z = zipfile.ZipFile(p)
 names = z.namelist()
-check("hub.db·설정·기억·내 기능·보낸 파일·읽을거리", all(n in names for n in ("hub.db", "config.json", "memory/나.md", "memory/프로젝트/정원.md",
+check("plop.db·설정·기억·내 기능·보낸 파일·읽을거리", all(n in names for n in ("plop.db", "config.json", "memory/나.md", "memory/프로젝트/정원.md",
       "addons/school-meeting/addon.json", "addons/school-meeting/prompt.md", "drops/2026-12-11/사진.jpg", "예약.json", "내기능.json", "읽어보기.txt")), names)
 check("비밀·찌꺼기는 없음", not any(n.startswith(("secrets/", "run/", "link/")) or n in ("access-token.txt", "push-devices.json") for n in names), names)
 check("숨은 폴더(.trash)·.bak 없음", not any(".trash" in n or ".bak" in n for n in names), names)
@@ -67,9 +58,9 @@ cfg = json.loads(z.read("config.json"))
 check("설정 비밀 값은 (뺌)", cfg["telegram"]["bot_token"] == "(뺌)" and cfg["openai_api_key"] == "(뺌)" and cfg["keep"] == "(뺌)" and cfg["hash"] == "(뺌)", cfg)
 check("보통 값은 그대로", cfg["telegram"]["chat"] == 5 and cfg["notify"]["quiet"] == "23:00-07:00" and cfg["work_dir"] == "/Users/x/plop" and cfg["tools"][0].startswith("mcp__") and cfg["apns"]["team_id"] == "ABCDE12345", cfg)
 tmpdb = T + "/check.db"
-open(tmpdb, "wb").write(z.read("hub.db"))
+open(tmpdb, "wb").write(z.read("plop.db"))
 c = sqlite3.connect(tmpdb)
-check("hub.db 안 일이 온전", c.execute("SELECT title FROM jobs WHERE id=?", (jid,)).fetchone()[0] == "백업 시험 일")
+check("plop.db 안 일이 온전", c.execute("SELECT title FROM jobs WHERE id=?", (jid,)).fetchone()[0] == "백업 시험 일")
 c.close()
 sch = json.loads(z.read("예약.json"))
 check("예약.json 에 예약 둘(233)", [s["say"] for s in sch] == ["매일 밤 9시", "매주 월 8시"], sch)
@@ -135,16 +126,17 @@ check("만드는 중이면 409", c == 409, (c, msg))
 backup._busy["on"] = False
 
 print("4. 줄 명령(설치하기가 새 판 전에)")
-r = subprocess.run([sys.executable, os.path.join(HERE, "backup.py"), "--why", "새 판으로 바꾸기 전"], env=dict(os.environ, HUB_DATA=D),
+r = subprocess.run([sys.executable, os.path.join(HERE, "backup.py"), "--why", "새 판으로 바꾸기 전"], env=dict(os.environ, PLOP_DATA=D),
                    capture_output=True, text=True, timeout=120)
 check("줄 명령으로 백업", r.returncode == 0 and "백업을 남겼어요" in r.stdout, (r.stdout, r.stderr))
 check("까닭 기록", backup.listing(D)["items"][0]["why"] == "새 판으로 바꾸기 전")
 E = T + "/empty"
 os.makedirs(E)
-r = subprocess.run([sys.executable, os.path.join(HERE, "backup.py")], env=dict(os.environ, HUB_DATA=E), capture_output=True, text=True, timeout=60)
+r = subprocess.run([sys.executable, os.path.join(HERE, "backup.py")], env=dict(os.environ, PLOP_DATA=E), capture_output=True, text=True, timeout=60)
 check("자료가 없으면 건너뜀(설치는 이어 감)", r.returncode == 0 and "건너뛰었어요" in r.stdout, r.stdout)
 inst = open(os.path.join(HERE, "tools/install/install.command"), encoding="utf-8").read()
-check("설치하기가 rsync 전에 backup.py 를 부름", "backup.py\" --why" in inst and inst.index("backup.py\" --why") < inst.index("/usr/bin/rsync -a --delete"))
+check("설치하기가 plop 을 끈 뒤, 새 판으로 바꿔 끼우기 전에 backup.py 를 부름",
+      inst.index("\noff\n") < inst.index('backup.py" --why') < inst.index('mv "$NEW/$d" "$ROOT/$d"'))
 r = subprocess.run(["/bin/bash", "-n", os.path.join(HERE, "tools/install/install.command")], capture_output=True, text=True)
 check("설치하기 bash 문법", r.returncode == 0, r.stderr)
-print("통과 %d" % ok_n)
+print("통과 %d" % check.n)

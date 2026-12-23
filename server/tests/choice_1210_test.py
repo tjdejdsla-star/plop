@@ -6,18 +6,20 @@
   3) 남겨 둔 단계(hold) 는 추천을 골라도 이어 하기 · 예전 화면의 허용·거절 · 줄에 쓴 말이 답 · 모두 허용은 건드리지 않음 · 모양 틀림 400
   python3 tests/choice_1210_test.py"""
 import json, os, subprocess, sys, tempfile, time, urllib.error, urllib.request
+import _tools
+from _tools import check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
+PLOP = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import _kit
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="choicesrv-"))
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
-           HUB_RAM_GATE="0", HUB_PROBE="0", PYTHONDONTWRITEBYTECODE="1", HUB_SUGGEST_CLOCK="0", HUB_SIGNALS="0", HUB_LINK_OFFLINE="1",
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=tmp + "/claude",
+           PLOP_RAM_GATE="0", PLOP_PROBE="0", PYTHONDONTWRITEBYTECODE="1", PLOP_SUGGEST_CLOCK="0", PLOP_SIGNALS="0", PLOP_LINK_OFFLINE="1",
            FAKE_CHOICE_WAIT="8")
-env.pop("HUB_PARALLEL", None)
+env.pop("PLOP_PARALLEL", None)
 os.makedirs(tmp + "/Work")
 os.makedirs(tmp + "/data")
 with open(tmp + "/data/config.json", "w") as f:
@@ -25,26 +27,9 @@ with open(tmp + "/data/config.json", "w") as f:
 with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' % (sys.executable, HERE))
 os.chmod(tmp + "/claude", 0o755)
-ok_n = 0
 
 
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:1200])
-        raise SystemExit(1)
-    ok_n += 1
-
-
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode("utf-8") if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
+call = _tools.caller(BASE)
 
 
 def wait_for(fn, sec=30):
@@ -90,7 +75,7 @@ def task(text):
     return parts[0]["id"] if parts else None
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 srv.stdout.readline()
 try:
     hk = call("/internal/hooks")[1].get("plugins") or {}
@@ -173,7 +158,7 @@ try:
     c, r = call("/internal/choice", {"job_id": j7, "q": "같은 물음", "options": ["가", "나"], "rec": 9})
     c2, r2 = call("/internal/choice", {"job_id": j7, "q": "같은 물음", "options": ["가", "나"]})
     check("같은 물음은 한 장 · 추천 번호가 틀리면 0", c == 200 and r["id"] == r2["id"] and r["rec"] == 0, (r, r2))
-    print("\n통과 %d개" % ok_n)
+    print("\n통과 %d개" % check.n)
 finally:
     srv.terminate()
     try:

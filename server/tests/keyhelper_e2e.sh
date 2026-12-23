@@ -5,7 +5,7 @@
 # 2) 터미널에서 같은 도우미로 꺼내기 → 막혀야 함(4)
 # 3) 다른 프로그램이 창 없이 열쇠고리에서 바로 꺼내기 → 막혀야 함
 set -u
-HUB="$(cd "$(dirname "$0")/.." && pwd)"
+PLOP="$(cd "$(dirname "$0")/.." && pwd)"
 PY="${1:-$(/usr/bin/plutil -extract ProgramArguments.0 raw "$HOME/Library/LaunchAgents/app.plop.server.plist" 2>/dev/null || command -v python3)}"
 T="$(mktemp -d /tmp/plop-kh-XXXX)"
 LABEL="test.plop.keyhelper.$$"
@@ -13,8 +13,8 @@ fail=0
 ok() { echo "  통과: $1"; }
 no() { echo "  실패: $1"; fail=1; }
 
-bash "$HUB/tools/keyhelper/build.sh" --hub "$T" --python "$PY" >/dev/null 2>"$T/build.err" || { cat "$T/build.err"; exit 5; }
-xcrun swiftc -suppress-warnings "$HUB/tools/keyhelper/peek.swift" -o "$T/peek" 2>/dev/null
+bash "$PLOP/tools/keyhelper/build.sh" --plop "$T" --python "$PY" >/dev/null 2>"$T/build.err" || { cat "$T/build.err"; exit 5; }
+xcrun swiftc -suppress-warnings "$PLOP/tools/keyhelper/peek.swift" -o "$T/peek" 2>/dev/null
 cat > "$T/server.py" <<'EOF'
 import json, os, subprocess, sys
 here = os.path.dirname(os.path.abspath(__file__))

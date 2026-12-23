@@ -3,27 +3,18 @@
 """tidyauto-1217: 내 기능 모두 지우기·되살리기, 말로 고치기·되돌리기, 지켜보기(옛 바깥 신호) 이름·한 문장.
 임시 폴더·가짜 AI 만 쓴다:  python3 tests/tidyauto_1217_test.py"""
 from __future__ import annotations
+from _tools import check
 import json, os, sys, tempfile
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="tidyauto1217-"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_WORK_DIR=T + "/Work", HUB_PROBE="0",
-                  HUB_SELF_RESTART="0", HUB_SIGNALS="0", HUB_ADDONS="0")
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_WORK_DIR=T + "/Work", PLOP_PROBE="0",
+                  PLOP_SELF_RESTART="0", PLOP_SIGNALS="0", PLOP_ADDONS="0")
 os.makedirs(T + "/data/secrets")
 os.makedirs(T + "/Work/drafts")
 FAKE = {"name": "아침 소식", "about": "평일 아침 8시에 일정을 알려 줘요.", "prompt": "캘린더에서 오늘 일정을 골라 짧게 알려 줘요.",
@@ -34,7 +25,7 @@ import config  # noqa: E402
 config.reload()
 import addons, addonplan, store, signals  # noqa: E402
 
-st = store.Store(T + "/data/hub.db")
+st = store.Store(T + "/data/plop.db")
 addons._S["store"] = st
 A = T + "/data/addons"
 
@@ -143,4 +134,4 @@ check("서버 이름이 들어감", "블로그·가게 서버" in signals.about_
 check("짧은 이름(카드 머리)은 그대로", by["server"]["short"] == "서버" and by["hook"]["short"] == "바깥 알림")
 check("따로 두던 GitHub 이슈 줄 없음", "github_issues" not in by)
 
-print("\n모두 통과: %d" % ok_n)
+print("\n모두 통과: %d" % check.n)

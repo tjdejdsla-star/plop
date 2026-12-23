@@ -2,24 +2,16 @@
 # -*- coding: utf-8 -*-
 """줄의 지금 단계 한 줄(now-1203) 시험. 임시 DB 로만 돈다(서버를 켜지 않음). python3 tests/thread_now_test.py"""
 import json, os, sys, tempfile, time
+from _tools import check
 
-HUB = os.environ.get("HUB_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, HUB)
+PLOP = os.environ.get("PLOP_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PLOP)
 import store as S
 import dispatch as D
 
-tmp = tempfile.mkdtemp(prefix="hubnow-")
-st = S.Store(os.path.join(tmp, "hub.db"))
+tmp = tempfile.mkdtemp(prefix="plopnow-")
+st = S.Store(os.path.join(tmp, "plop.db"))
 D.ensure(st)
-ok = 0
-
-
-def check(name, cond):
-    global ok
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok += 1
 
 
 def job(title, status, notes=None, kind=None, parent=None):
@@ -105,4 +97,4 @@ check("기존 대화: 첫 말과 함께 기록된 일 접수 안내도 알아봄
 new_job = job("기존 대화에서 다시 맡긴 일", "queued")
 D.bind_capture(st, tt, {"parts": [{"id": new_job}]})
 check("처음에 일반 대화였던 기존 줄에 일을 맡겨도 시작 유형 유지", detail(None, {}, tt)["origin"] == "talk")
-print("모두 %d개 통과" % ok)
+print("모두 %d개 통과" % check.n)

@@ -17,7 +17,9 @@
 need 와 crit 을 따로 주지 않으면 컴퓨터의 전체 램에 맞춘다(32GB 이상 4GB·1.5GB, 16GB 는 2GB·1GB, 8GB 는 1GB·0.5GB).
 """
 from __future__ import annotations
+from contextlib import suppress
 import argparse, json, os, re, signal, subprocess, sys, threading, time
+import macproc
 try:
     import fcntl
 except ImportError:   # 윈도우: run 의 줄 세우기만 빠진다
@@ -42,7 +44,7 @@ _total = []        # 전체 램은 바뀌지 않으니 한 번만 잰다
 def read(swap=True):
     """지금 램 수치. 실패하면 None (판정 쪽은 ok 로 본다: 문지기가 고장 나도 일은 막지 않게).
     swap=False 면 판정에 안 쓰는 스왑은 재지 않는다(플롭이 10초마다 부를 때 가볍게)."""
-    fake = os.environ.get("HUB_RAM_FAKE")   # 시험용: {"level":1,"avail_gb":10} 이 든 파일. 파일이 없으면 못 읽은 것으로
+    fake = os.environ.get("PLOP_RAM_FAKE")   # 시험용: {"level":1,"avail_gb":10} 이 든 파일. 파일이 없으면 못 읽은 것으로
     if fake:
         try:
             with open(fake, encoding="utf-8") as f:
@@ -53,6 +55,12 @@ def read(swap=True):
             return None
     try:
         if sys.platform == "darwin":
+            try:   # 화면 상태를 만들 때도 부르므로 프로그램을 띄우지 않고 읽는다 (fast5-1223)
+                got = macproc.memory()
+            except Exception:
+                got = None
+            if got:
+                return got
             vm = subprocess.run(["/usr/bin/vm_stat"], capture_output=True, text=True, timeout=5).stdout
             page = int(re.search(r"page size of (\d+)", vm).group(1))
             pg = lambda k: int((re.search(r"Pages %s:\s+(\d+)" % k, vm) or [0, 0])[1])
@@ -191,11 +199,9 @@ def run(cmd, need=None, timeout=0):
 
         def release():
             held.wait(SETTLE)
-            try:
+            with suppress(OSError, ValueError):   # 일이 먼저 끝나 파일이 닫혔으면 이미 풀린 것
                 if fcntl:
                     fcntl.flock(lk, fcntl.LOCK_UN)
-            except (OSError, ValueError):  # 일이 먼저 끝나 파일이 닫혔으면 이미 풀린 것
-                pass
         threading.Thread(target=release, daemon=True).start()
         try:
             return p.wait()

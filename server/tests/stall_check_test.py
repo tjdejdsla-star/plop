@@ -13,7 +13,7 @@ import stall_check as check
 
 START = "plop 서버가 켜졌어요: http://127.0.0.1:8787\n"
 FAIL = ('Exception in thread Thread-15:\nTraceback (most recent call last):\n'
-        '  File "/tmp/hub/worker.py", line 3512, in _work_loop\n'
+        '  File "/tmp/plop/worker.py", line 3512, in _work_loop\n'
         'sqlite3.OperationalError: database or disk is full\n')
 
 
@@ -24,7 +24,7 @@ class StallCheck(unittest.TestCase):
         self.path = Path(folder.name)
         self.log = self.path / "server.log"
         self.log.write_text(START, encoding="utf-8")
-        self.db = self.path / "hub.db"
+        self.db = self.path / "plop.db"
         with closing(sqlite3.connect(self.db)) as c:
             c.execute("CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT)")
             c.execute("CREATE TABLE jobs (id INTEGER, status TEXT, kind TEXT, followup TEXT)")

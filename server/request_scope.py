@@ -6,13 +6,16 @@ Neither the process default nor a thread preference is mutated here.
 """
 from contextlib import contextmanager
 from contextvars import ContextVar
+import permmode
 
-_scope = ContextVar("plop_request", default=(None, None))
+_scope = ContextVar("plop_request", default=(None, None, False))
+_placer = ContextVar("plop_place", default=None)
 
 
 @contextmanager
-def using(folder, level=None):
-    token = _scope.set((folder, level))
+def using(folder, level=None, capped=False):
+    """capped: 바깥 프로그램이나 맡긴 일이 보낸 부탁. 줄·프로젝트에 정해 둔 더 넓은 단계를 물려받지 않는다(permmode.of_job)."""
+    token = _scope.set((folder, level, capped))
     try:
         yield
     finally:
@@ -23,8 +26,30 @@ def folder():
     return _scope.get()[0]
 
 
+@contextmanager
+def placing(fn):
+    """fn(line): the folder of one job among those handed over from a single message (workfolders.for_line)."""
+    token = _placer.set(fn)
+    try:
+        yield
+    finally:
+        _placer.reset(token)
+
+
+def place(line):
+    fn = _placer.get()
+    return fn(line) if fn else None
+
+
+@contextmanager
+def without(drop):
+    """The same options, but not a folder for which drop(folder) is true."""
+    selected, level, capped = _scope.get()
+    with using(None if drop(selected) else selected, level, capped):
+        yield
+
+
 def permission(data, bad):
-    import permmode
     value = data.get("perm")
     if value is None or value == "" or value == "base":
         return None
@@ -35,8 +60,8 @@ def permission(data, bad):
 
 
 def insert(store, kind, sql, args):
-    selected, level = _scope.get()
-    if not selected and not level:
+    selected, level, capped = _scope.get()
+    if not selected and not level and not capped:
         return store.x(sql, args)
     with store.lock:
         store.db.execute("SAVEPOINT request_options")
@@ -46,6 +71,8 @@ def insert(store, kind, sql, args):
                 store.set("folder:%s:%d" % (kind, ref), selected)
             if level:
                 store.set("reqperm:%s:%d" % (kind, ref), level)
+            if capped:
+                store.set("reqcap:%s:%d" % (kind, ref), True)
             store.db.execute("RELEASE request_options")
             return ref
         except BaseException:

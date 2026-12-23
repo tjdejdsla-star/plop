@@ -155,7 +155,7 @@ _CALL = {
 
 def _fail(name, label, e):
     FAILED[name] = "%s %s" % (type(e).__name__, str(e)[:160])
-    sys.stderr.write("[hub] %s 조각을 붙이지 못함: %s %s\n" % (label, type(e).__name__, str(e)[:160]))
+    sys.stderr.write("[plop] %s 조각을 붙이지 못함: %s %s\n" % (label, type(e).__name__, str(e)[:160]))
 
 
 def _mine():

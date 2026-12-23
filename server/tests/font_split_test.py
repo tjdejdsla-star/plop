@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """플롭-452: web/index.html Base64 폰트 분리·캐시 서빙·실제 브라우저 글꼴 적용 확인.
-쓰는 법: HUB_RAM_GATE=0 python3 tests/font_split_test.py"""
+쓰는 법: PLOP_RAM_GATE=0 python3 tests/font_split_test.py"""
 import http.client, json, os, re, shutil, socket, subprocess, sys, tempfile, time, urllib.error, urllib.request
 import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
-HUB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-HTML_PATH = os.path.join(HUB, "web", "index.html")
-FONT_PATH = os.path.join(HUB, "web", "fonts", "pretendard-variable.woff2")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
+PLOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HTML_PATH = os.path.join(PLOP, "web", "index.html")
+FONT_PATH = os.path.join(PLOP, "web", "fonts", "pretendard-variable.woff2")
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
 
@@ -27,13 +27,13 @@ assert font_bytes[:4] == b"wOF2", "WOFF2 시그니처가 아니에요"
 assert len(font_bytes) > 100_000, "폰트 파일이 비정상적으로 작아요"
 
 # 2. 서버 서빙·캐시 헤더·ETag/304·보안 확인
-tmp = tempfile.mkdtemp(prefix="hubfont-")
+tmp = tempfile.mkdtemp(prefix="plopfont-")
 os.makedirs(tmp + "/Work/_AI작업실")
 os.makedirs(tmp + "/data")
 port = free_port()
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(port),
-           HUB_PROBE="0", HUB_RAM_GATE="0", PYTHONDONTWRITEBYTECODE="1")
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_SERVER_PORT=str(port),
+           PLOP_PROBE="0", PLOP_RAM_GATE="0", PYTHONDONTWRITEBYTECODE="1")
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 line = srv.stdout.readline().decode(errors="replace")
 assert "plop 서버가 켜졌어요" in line, "서버 시작 실패: " + line
 

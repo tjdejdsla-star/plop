@@ -2,27 +2,18 @@
 # -*- coding: utf-8 -*-
 """memsheet-1210: 기억 한 장(나.md·프로젝트 한 장)과 내 기능 표준 꼴·도구. 임시 폴더만 쓴다:  python3 tests/memsheet_1210_test.py"""
 from __future__ import annotations
+from _tools import check
 import json, os, sys, tempfile, time
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:900])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="memsheet1210-"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_WORK_DIR=T + "/Work", HUB_PROBE="0",
-                  HUB_SELF_RESTART="0", HUB_SIGNALS="0", HUB_ADDONS="0")
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_WORK_DIR=T + "/Work", PLOP_PROBE="0",
+                  PLOP_SELF_RESTART="0", PLOP_SIGNALS="0", PLOP_ADDONS="0")
 os.makedirs(T + "/data/secrets")
 os.makedirs(T + "/Work/drafts")
 json.dump({"report_gate": {"off": True}, "next_actions": {"off": True}}, open(T + "/data/config.json", "w"))
@@ -30,7 +21,7 @@ import config  # noqa: E402
 config.reload()
 import aboutme, memsheet, addons, store  # noqa: E402
 
-st = store.Store(T + "/data/hub.db")
+st = store.Store(T + "/data/plop.db")
 try:
     import dispatch
     dispatch.ensure(st)
@@ -248,4 +239,4 @@ check("저장 200", code == 200 and "- 새 줄" in out["text"], (code, out))
 check("없는 id 404", call("GET", "/memory/p-0000000000")[0] == 404)
 check("이상한 id 는 주소 아님", call("GET", "/memory/../x")[0] == 404)
 
-print("\n모두 통과: %d" % ok_n)
+print("\n모두 통과: %d" % check.n)

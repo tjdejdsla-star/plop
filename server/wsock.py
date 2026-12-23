@@ -4,6 +4,7 @@
 account.py 의 WS 를 떼어 와 주인 쪽(가면 없이 보내기)을 더했다. 연결 코드가 이것 하나를 함께 쓴다.
 """
 from __future__ import annotations
+from contextlib import suppress
 
 import oops  # c1-1210
 import base64
@@ -191,10 +192,8 @@ class WS:
 
     def _cut(self):
         self.closed = True
-        try:
+        with suppress(OSError):
             self.sock.shutdown(socket.SHUT_RDWR)
-        except OSError:
-            pass
 
     def recv(self):
         """글 한 통(str 또는 bytes). ping 은 알아서 pong, 닫힘은 WSClosed(code).
@@ -226,10 +225,8 @@ class WS:
                 data = (int.from_bytes(data, "big") ^ int.from_bytes(m, "big")).to_bytes(n, "big") if n else b""
             if op == 8:
                 code = struct.unpack("!H", data[:2])[0] if len(data) >= 2 else 1005
-                try:
+                with oops.quiet():
                     self.send(data[:2], opcode=8)
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
                 raise WSClosed("closed %d %s" % (code, data[2:].decode("utf-8", "replace")), code=code)
             if op == 9:
                 self.send(data, opcode=10)
@@ -247,16 +244,10 @@ class WS:
                 return out.decode("utf-8", "replace") if first_op == 1 else out
 
     def close(self, code=1000, reason=""):
-        try:
+        with oops.quiet():
             self.send(struct.pack("!H", code) + reason.encode("utf-8")[:120], opcode=8)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         self.closed = True
-        try:
+        with oops.quiet():
             self.sock.shutdown(socket.SHUT_RDWR)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
-        try:
+        with oops.quiet():
             self.sock.close()
-        except Exception as _oops_e:
-            oops.note(_oops_e)

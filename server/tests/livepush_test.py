@@ -1,17 +1,12 @@
 # -*- coding: utf-8 -*-
 """livepush.py 시험: 하는 중 기준, content-state 모양, 같은 내용 안 보내기, 끝내기, 토큰 버리기. 진짜 APNs 는 부르지 않는다."""
 import os, sys, tempfile, json
+from _tools import check
 tmp = tempfile.mkdtemp(prefix="livepush-")
-os.environ["HUB_DATA"] = tmp
+os.environ["PLOP_DATA"] = tmp
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import livepush
 
-ok = 0
-def check(name, cond):
-    global ok
-    if not cond:
-        print("실패:", name); sys.exit(1)
-    ok += 1
 
 sent = []
 def post(token, env, payload, pri):
@@ -51,4 +46,4 @@ L.register("dead" * 16, "production", "act2")
 active.add(9)
 L.tick({"jobs": [run], "asks": []}, now=2000)
 check("410 토큰은 버림", L.tokens() == [])
-print("livepush 시험 %d개 통과" % ok)
+print("livepush 시험 %d개 통과" % check.n)

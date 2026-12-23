@@ -2,28 +2,20 @@
 # -*- coding: utf-8 -*-
 """줄 하나 = 목표 하나(flow-1203) 시험. 임시 DB 로만 돈다(서버를 켜지 않음). python3 tests/flow_1203_test.py"""
 import json, os, sys, tempfile, time
+from _tools import check
 import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
-HUB = os.environ.get("HUB_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, HUB)
+PLOP = os.environ.get("PLOP_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PLOP)
 import store as S
 import dispatch as D
 import flow as F
 
-tmp = tempfile.mkdtemp(prefix="hubflow-")
+tmp = tempfile.mkdtemp(prefix="plopflow-")
 os.makedirs(os.path.join(tmp, "work", "drafts"))
-st = S.Store(os.path.join(tmp, "hub.db"))
+st = S.Store(os.path.join(tmp, "plop.db"))
 D.ensure(st)
 F.ensure(st)
-ok = 0
-
-
-def check(name, cond, got=None):
-    global ok
-    print(("  통과  " if cond else "  실패  ") + name + ("" if cond or got is None else "  ← %r" % (got,)), flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok += 1
 
 
 def job(title, status="planning"):
@@ -399,4 +391,4 @@ hid = F.hide_empty(st)
 check("내용 없는 줄만 숨김", tz in hid and tz2 not in hid and D.thread(st, tz)["state"] == "hidden", hid)
 check("되돌리기", F.unhide_empty(st, [tz]) == [tz] and D.thread(st, tz)["state"] != "hidden")
 
-print("\n%d개 통과" % ok)
+print("\n%d개 통과" % check.n)

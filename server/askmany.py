@@ -27,8 +27,10 @@ import config
 import engines
 import route
 import model_harness as harness
+import talkctx
 import usage
 from engines import Req
+import rules
 
 ATT = "\n\n[첨부]\n"
 KEEP_GROUPS = 8
@@ -152,11 +154,9 @@ def pool():
             out.append((eng, ""))
     ok = []
     for eng, model in out:
-        try:
+        with oops.quiet():
             if eng.available():
                 ok.append((eng, model))
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     return ok
 
 
@@ -305,13 +305,11 @@ def capture(worker, text, src, many=None, att=""):
     q_full = q + (att if ATT not in q else "")
     web = False
     try:   # v1.12: 인터넷에서 찾아 달라는 물음이면 AI 마다 인터넷 찾기로 답하고 출처를 적게 한다
-        import rules
         f = rules.find(q) if hasattr(rules, "find") else None
         web = bool(f and f.get("where") == "web")
     except Exception:
         web = False
     req = route.request(q_full, role="talk", need="research", uses=["web"]) if web else route.request(q_full, role="talk")
-    import rules
     info["local_only"] = rules.cat(q) in (config.get().get("local_only_cats") or [])
     cands, notes = choose(worker, info, req)
     if not cands:
@@ -338,11 +336,9 @@ def capture(worker, text, src, many=None, att=""):
         out["talk"]["many"] = {"id": me, "engines": [e.name for e, _ in cands], "labels": labels, "q": q.partition(ATT)[0]}
         if notes:
             out["talk"]["many"]["notes"] = notes
-    try:
+    with oops.quiet():
         import estimate
         out["talk"]["estimate"] = estimate.for_talk(store, [e.name for e, _ in cands])
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     threading.Thread(target=_run, args=(worker, me, rids, q_full, src, cands, req.get("kind"), web), daemon=True).start()
     return out
 
@@ -403,7 +399,7 @@ def _one(worker, rid, q, eng, model, recent, sids, total, web=False):
     started = time.time()
     question = W.extbox.question(rid, q, eng) if W.extbox else q
     req = Req("talk", recent + "[받은 말]\n" + question, system=system, model=model, cwd=W.WORK_DIR, resume=None, tools="read",
-              stream=True, timeout=limit, hub_url=worker.hub_url, data_dir=W.DATA, here=W.HERE)
+              stream=True, timeout=limit, plop_url=worker.plop_url, data_dir=W.DATA, here=W.HERE)
     req.web = web or question != q  # 긴 글은 자료함을 읽는 도구가 필요하다.
     run = eng.start(req)
     text, last_push, result, sid = "", 0.0, None, None
@@ -424,7 +420,7 @@ def _one(worker, rid, q, eng, model, recent, sids, total, web=False):
         elif t == "result":
             result = ev
     result = result or {"ok": False, "text": "", "usage": {}, "fail": "other", "stderr": ""}
-    u = dict(result.get("usage") or {})
+    u = talkctx.own_usage(st, sid, result.get("usage"), False)
     u["ok"] = bool(result.get("ok"))
     st.add_run(None, "talk", started, u, engine=eng.name, model=model)
     final = _clean(result.get("text") or text or "")
@@ -435,7 +431,7 @@ def _one(worker, rid, q, eng, model, recent, sids, total, web=False):
         return
     fail = result.get("fail")
     if fail == "limit":
-        worker._cool(eng)
+        worker._cool(eng, result)
         msg = "%s 사용 한도에 닿아서 지금은 답할 수 없어요." % eng.label + (worker._limit_hint() if eng.type == "claude_code" else "")
     elif fail == "login":
         msg = worker._login_text(eng)

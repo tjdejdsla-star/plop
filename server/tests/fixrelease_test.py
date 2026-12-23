@@ -11,11 +11,11 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 tmp = tempfile.TemporaryDirectory(prefix="plop-release-")
 root = Path(tmp.name).resolve()
-live = root / "hub"
+live = root / "plop"
 (live / "web").mkdir(parents=True)
 (root / "data").mkdir()
-os.environ.update(HUB_WORK_DIR=str(root), HUB_DATA=str(root / "data"), HUB_CONFIG=str(root / "data/config.json"),
-                  HUB_FIXWS_ROOT=str(root / "copies"), HUB_RAM_GATE="0", HUB_SELF_RESTART="0")
+os.environ.update(PLOP_WORK_DIR=str(root), PLOP_DATA=str(root / "data"), PLOP_CONFIG=str(root / "data/config.json"),
+                  PLOP_FIXWS_ROOT=str(root / "copies"), PLOP_RAM_GATE="0", PLOP_SELF_RESTART="0")
 import appupdate, choice, dispatch, drafts, fixrelease, fixws, flow, nextact, roundlog, server, shipgate, store, worker
 
 worker.HERE = server.HERE = str(live)
@@ -26,7 +26,7 @@ w = server.WORKER = worker.Worker.__new__(worker.Worker)
 w.store, w.restart_wanted, w.wake = db, None, threading.Event()
 w.hooks = worker.hooks.table(("_run_one",))
 drafts.install(server)
-with open(os.environ["HUB_CONFIG"], "w") as cfg:
+with open(os.environ["PLOP_CONFIG"], "w") as cfg:
     json.dump({"next_actions": {"fill_off": True}, "work_dir": str(root)}, cfg)
 server.config.reload()
 nextact.install(server)
@@ -100,7 +100,7 @@ def drain(expected):
 
 def read_web(agent):
     h = server.H.__new__(server.H)
-    h.headers = {"User-Agent": agent}
+    h.command, h.headers = "GET", {"User-Agent": agent}
     h.wfile = io.BytesIO()
     h.send_response = h.send_header = h.end_headers = lambda *a: None
     h.r_index({})

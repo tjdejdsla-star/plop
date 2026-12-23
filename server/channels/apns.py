@@ -3,7 +3,7 @@
 
 켜는 법: developer.apple.com > Certificates, IDs & Profiles > Keys 에서 'Apple Push Notifications service' 열쇠를 만들고,
 받은 AuthKey_<열쇠번호>.p8 를 data/secrets/ 에 둔다. 팀 번호는 config "apns": {"team_id": ...} 가 먼저, 없으면
-hub-ios/Config/Local.xcconfig 의 DEVELOPMENT_TEAM. 아이폰 앱이 켜지면 기기 번호를 POST /push/register 로 알린다.
+plop-ios/Config/Local.xcconfig 의 DEVELOPMENT_TEAM. 아이폰 앱이 켜지면 기기 번호를 POST /push/register 로 알린다.
 
 무엇을 보내나(notif-1217 열쇠 거르기는 notifkey.Gate): 끝남은 같은 열쇠로 10분에 한 번, 같은 줄이 10분 안에 내 차례를 받았으면 안 보냄,
 할 일 없는 경고는 같은 열쇠가 그날 처음일 때만, 소식·보고 글은 notify.ring 에 맞는 것만, 뒤처리 일은 안 보냄.
@@ -18,13 +18,13 @@ import safefile  # a1-1210
 import base64, glob, json, os, re, subprocess, sys, threading, time
 
 import config
+import notice, notifkey
 
 TOPIC = "app.sungdong.hub"   # 기본값. 실제로는 config app_bundle (topic())
 
 
 def topic():
     try:
-        import config
         return config.app_bundle()
     except Exception:
         return TOPIC
@@ -74,14 +74,12 @@ def der_to_raw(der):
     return out
 
 
+@oops.give(1000000000.0)
 def mac_idle():
     """Mac 을 마지막으로 만진 뒤 지난 초(키보드·마우스). 못 재면 아주 큰 값(= 자리에 없음)."""
-    try:
-        out = subprocess.run(["/usr/sbin/ioreg", "-c", "IOHIDSystem", "-d", "4"], capture_output=True, text=True, timeout=5).stdout
-        m = re.search(r'"HIDIdleTime" = (\d+)', out)
-        return int(m.group(1)) / 1e9 if m else 1e9
-    except Exception:
-        return 1e9
+    out = subprocess.run(["/usr/sbin/ioreg", "-c", "IOHIDSystem", "-d", "4"], capture_output=True, text=True, timeout=5).stdout
+    m = re.search(r'"HIDIdleTime" = (\d+)', out)
+    return int(m.group(1)) / 1e9 if m else 1e9
 
 
 def line(s, n):
@@ -97,20 +95,30 @@ def say_of(more):
     return str(d.get("say") or "") if isinstance(d, dict) else ""
 
 
+_NO_LINK = [0.0]
+
+
+def _link():
+    """폰 연결 조각. 암호 도구가 없는 Mac 에서는 읽을 수 없는데, 상태를 보낼 때마다 다시 읽다 실패하지 않게 5분에 한 번만 해 본다."""
+    if "link" not in sys.modules and time.time() - _NO_LINK[0] < 300:
+        return None
+    try:
+        import link
+        return link
+    except Exception:
+        _NO_LINK[0] = time.time()
+        return None
+
+
+@oops.give(False)
 def _link_push():
-    try:
-        import link
-        return link.has_push()
-    except Exception:
-        return False
+    return bool(_link() and _link().has_push())
 
 
+@oops.give(0)
 def _link_count():
-    try:
-        import link
-        return len(link.LINK.push_targets()) if link.LINK else 0
-    except Exception:
-        return 0
+    m = _link()
+    return len(m.LINK.push_targets()) if m and m.LINK else 0
 
 
 class Push:
@@ -133,13 +141,11 @@ class Push:
     def ready(self):
         return bool(key_path() and team_id()) or _link_push()
 
+    @oops.give(list, OSError, ValueError, AttributeError)
     def devices(self):
-        try:
-            with open(DEVICES, encoding="utf-8") as f:
-                d = json.load(f)
-            return [x for x in d.get("devices", []) if isinstance(x, dict) and x.get("token")]
-        except (OSError, ValueError, AttributeError):
-            return []
+        with open(DEVICES, encoding="utf-8") as f:
+            d = json.load(f)
+        return [x for x in d.get("devices", []) if isinstance(x, dict) and x.get("token")]
 
     def _save(self, devs):
         safefile.write_json(DEVICES, {"devices": devs}, indent=1, ensure_ascii=True)
@@ -182,7 +188,6 @@ class Push:
         if note:
             meta = getattr(self._tl, "meta", None)
             if meta and meta.get("key"):   # notif-1217: 실제로 보낼 때만 열쇠에 적는다(plan 은 미리 보기로도 불림)
-                import notifkey
                 notifkey.GATE.mark(meta["key"], kind, meta.get("level") or 0, now)
             return self.deliver(note, meta)
         if kind != "clear":   # notif-1217: 거른 것도 한 줄
@@ -201,16 +206,13 @@ class Push:
                 self._idle = (now, idle)
         return idle >= AWAY_SEC
 
+    @oops.give(None)   # notif-1217: 내 차례 숫자는 flow.me_count 한 곳(inbox.count)
     def badge(self):
-        try:   # notif-1217: 내 차례 숫자는 flow.me_count 한 곳(inbox.count)
-            import flow
-            return int(flow.inbox(self.store, full=False)["count"])
-        except Exception:
-            return None
+        import flow
+        return int(flow.inbox(self.store, full=False)["count"])
 
     def plan(self, kind, title, text, extra, now):
         """보낼지, 무엇을 보낼지. 보내지 않으면 None."""
-        import notice
         if kind == "clear":
             nids = [str(x)[:64] for x in (extra.get("nids") or [])][:20]
             return {"type": "background", "priority": 5, "payload": {"aps": {"content-available": 1}, "clear": nids}} if nids else None
@@ -218,18 +220,15 @@ class Push:
         p = notice.prefs()   # notify1-1211: 알림 고르기
         if kind != "test" and level >= 3 and notice.muted(self.store, kind, extra, p):
             return self._no("음소거")
-        try:   # b2-1210: 앱을 열어 보고 있으면 푸시하지 않는다(앱 안 알림만). 기척을 안 보내는 옛 앱이면 예전 그대로
-            import presence   # notify1-1211: Mac 앱 창만 열려 있고 Mac 을 안 쓰고 있으면 보고 있는 것으로 치지 않음
+        with oops.quiet():   # b2-1210: 앱을 열어 보고 있으면 푸시하지 않는다(앱 안 알림만). 기척을 안 보내는 옛 앱이면 예전 그대로
+            import presence  # notify1-1211: Mac 앱 창만 열려 있고 Mac 을 안 쓰고 있으면 보고 있는 것으로 치지 않음
             if kind != "test" and presence.watching(now, mac_away=self.away(now)):
                 return self._no("화면 보는 중")
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         if extra.get("quick") or (level == 5 and not extra.get("rewrite")):
             return self._no("조용한 보고")
         if kind == "msg" and level >= 3 and not p.get("outside", True) and str(extra.get("agent") or "") in ("claude-code", "codex"):
             return self._no("밖 AI 알림 끔")   # alert1-1211(567) 밖에서 돌린 AI 알림 끔
         proj, tid = notice.where(self.store, kind, extra)   # alert1-1211(577) 어느 줄의 알림인가(보고 있으면 위 watching 이 이미 거름)
-        import notifkey   # notif-1217: 열쇠 하나로 되풀이·소식·뒤처리 거르기(등급 1·2 는 늘 보냄)
         ok, why, gkey = notifkey.GATE.check(self.store, kind, level, dict(extra, thread=extra.get("thread") or tid), title, text, now,
                                             news_always=p.get("news") == "always")
         if not ok:
@@ -373,13 +372,10 @@ class Push:
             devs = self.devices()
         keep, changed = [], False
         skip = set()   # notify1-1211: '이 기기는 내 차례만'(take me) 이면 등급 3~ 은 건너뜀
-        try:
+        with oops.quiet():
             lv = int((note.get("payload") or {}).get("level") or 0)
             if note.get("type") == "alert" and lv >= 3:
-                import notice
                 skip = {k for k, v in notice.prefs()["take"].items() if v == "me"}
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         code, why, tried = 0, "", False
         for d in devs:
             if d["token"] in skip:
@@ -399,12 +395,12 @@ class Push:
             if code == 200:
                 sent += 1
             else:
-                sys.stderr.write("[hub] apns %s %s\n" % (code, why))
+                sys.stderr.write("[plop] apns %s %s\n" % (code, why))
         try:   # 폰 연결(link.py)로 짝지은 폰: 같은 알림을 잠가서 중계로
             import link
             sent += link.from_note(note, skip=skip)
         except Exception as e:
-            sys.stderr.write("[hub] link push %s\n" % type(e).__name__)
+            sys.stderr.write("[plop] link push %s\n" % type(e).__name__)
         meta = meta or {"kind": note.get("type"), "level": (note.get("payload") or {}).get("level"),
                                    "title": (((note.get("payload") or {}).get("aps") or {}).get("alert") or {}).get("title")}
         _log(meta.get("kind"), {"level": meta.get("level"), "thread": meta.get("thread"), "agent": meta.get("src"), "key": meta.get("key")},
@@ -462,12 +458,10 @@ class Push:
 
 def _log(kind, extra, title, text, sent, why, devices=0):
     """notif-1217 push-log 한 줄. 실패해도 보내기는 그대로."""
-    try:
+    with oops.quiet():
         import pushlog
         pushlog.add(kind, level=extra.get("level"), key=extra.get("key"), thread=extra.get("thread"),
                     src=extra.get("agent") or kind, title=title or text, sent=sent, why=why, devices=devices)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 PUSH = Push()

@@ -21,10 +21,12 @@
 562 addon.json 에 "panel": "panel.html" 이 있으면 GET /addons/<id>/panel → {id, html, sandbox} (sandbox iframe 에 넣는 html 한 칸).
 """
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
 import glob, json, os, re, shutil, subprocess, tempfile, threading, time
 
 import config
+import hooks, permmode
 
 MAC_TOOLS = re.compile(r"computer|desktop|macos|mac-?control|screen-?control|accessibility", re.I)
 CHROMES = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium",
@@ -51,22 +53,19 @@ def chrome():
 
 # ------------------------------------------------------------ 560 Mac 앱 조작은 Super 만
 def _super(jid):
-    if os.environ.get("HUB_SUPER") == "0":
+    if os.environ.get("PLOP_SUPER") == "0":
         return False
     try:
-        import permmode
         return bool(permmode.ultra(jid))
     except Exception:
         return False
 
 
+@oops.give(dict, OSError, ValueError)
 def _grants():
-    try:
-        with open(os.path.join(config.DATA, "macgrant.json"), encoding="utf-8") as f:
-            d = json.load(f)
-        return d if isinstance(d, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    with open(os.path.join(config.DATA, "macgrant.json"), encoding="utf-8") as f:
+        d = json.load(f)
+    return d if isinstance(d, dict) else {}
 
 
 def _grant_set(jid, v):
@@ -80,17 +79,15 @@ def _grant_set(jid, v):
     os.replace(p + ".tmp", p)
 
 
+@oops.give('')
 def _title(jid):
-    try:
-        j = _SRV["srv"].STORE.job(int(jid)) or {}
-        return j.get("title") or ""
-    except Exception:
-        return ""
+    j = _SRV["srv"].STORE.job(int(jid)) or {}
+    return j.get("title") or ""
 
 
 def mac_ok(jid, names):
     """1009 이 일에서 Mac 앱 조작 도구(names)를 켜도 되나. Super 면 묻지 않음, 아니면 처음 한 번 확인 카드."""
-    if os.environ.get("HUB_SUPER") == "0" and os.environ.get("HUB_MACASK") == "0":
+    if os.environ.get("PLOP_SUPER") == "0" and os.environ.get("PLOP_MACASK") == "0":
         return False
     with _mlock:
         g = _grants().get(str(jid)) if jid else None
@@ -102,14 +99,12 @@ def mac_ok(jid, names):
         what = "%s: %s" % (", ".join(names)[:120], _title(jid)[:80])
         if _super(jid):
             if jid and st:
-                try:   # 권한 기록에 남기기(note 가 Super 로 시작하면 /permissions/log 에서 super)
+                with oops.quiet():   # 권한 기록에 남기기(note 가 Super 로 시작하면 /permissions/log 에서 super)
                     aid = st.add_ask("Mac에서 직접", "Mac 앱 조작", what, "plop", mac=True, job_id=int(jid), blocking=False, timeout=60)
                     st.decide(aid, True, note="Super 단계라 묻지 않고 Mac 앱 조작을 켰어요")
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
                 _grant_set(jid, "super")
             return True
-        if not jid or not st or os.environ.get("HUB_MACASK") == "0":
+        if not jid or not st or os.environ.get("PLOP_MACASK") == "0":
             return False
         aid = st.add_ask("Mac에서 직접", "이 일에서 Mac 앱 조작을 허용할까요?", what, _title(jid)[:40] or "plop", mac=True, job_id=int(jid),
                          blocking=True, timeout=600, why="이 일이 Mac 앱을 눌러 보거나 조작하려고 해요. 허용하면 이 일 동안만 켜요.",
@@ -130,10 +125,8 @@ def gate_mcp(servers, info):
     if mac and not mac_ok(jid, mac):
         servers = {k: v for k, v in servers.items() if k not in mac}
     if "playwright" in servers and jid:
-        try:
+        with oops.quiet():
             servers = dict(servers, playwright=with_sites(servers["playwright"], jid))
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     return servers
 
 
@@ -218,7 +211,7 @@ def sites():
 
 def _cdp_cookies():
     """plop 전용 자리(profile)를 창 없이(headless) 열어 쿠키를 읽는다."""
-    if os.environ.get("HUB_BROWSER_DRY") == "1":   # 시험: 브라우저를 띄우지 않고 이 파일을 쿠키로
+    if os.environ.get("PLOP_BROWSER_DRY") == "1":   # 시험: 브라우저를 띄우지 않고 이 파일을 쿠키로
         try:
             return json.load(open(os.path.join(config.DATA, "browser", "dry_cookies.json"), encoding="utf-8"))
         except (OSError, ValueError):
@@ -232,10 +225,8 @@ def _cdp_cookies():
     if not c:
         raise ValueError("크롬 계열 브라우저가 없어요.")
     port_file = os.path.join(pd, "DevToolsActivePort")
-    try:
+    with suppress(OSError):
         os.remove(port_file)
-    except OSError:
-        pass
     p = subprocess.Popen([c, "--headless=new", "--use-mock-keychain", "--user-data-dir=" + pd, "--remote-debugging-port=0", "--no-first-run",
                           "--no-default-browser-check", "about:blank"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, start_new_session=True)
@@ -330,15 +321,13 @@ def _sim_off(jid):
         ids = [l.strip() for l in open(f, encoding="utf-8").read().splitlines() if l.strip()]
     except OSError:
         return []
-    xc = os.environ.get("HUB_XCRUN") or "/usr/bin/xcrun"
+    xc = os.environ.get("PLOP_XCRUN") or "/usr/bin/xcrun"
     off = []
     for u in dict.fromkeys(ids):
         if re.match(r"^[0-9A-Fa-f-]{36}$", u):
-            try:
+            with oops.quiet(OSError, subprocess.SubprocessError):
                 subprocess.run([xc, "simctl", "shutdown", u], stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
                 off.append(u)
-            except (OSError, subprocess.SubprocessError) as _oops_e:
-                oops.note(_oops_e)
     os.replace(f, f + ".done")
     return off
 
@@ -363,18 +352,14 @@ def live_path(jid):
 def sweep(now=None):
     now = now or time.time()
     for f in glob.glob(os.path.join(config.DATA, "browser", "run", "*.json")):   # b6-1211 일 몫 로그인, 하루 지나면 치움
-        try:
+        with suppress(OSError):
             if now - os.path.getmtime(f) > 86400:
                 os.remove(f)
-        except OSError:
-            pass
     for kind in ("live", "console"):
         for f in glob.glob(os.path.join(shots_dir(kind), "*")):
-            try:
+            with suppress(OSError):
                 if now - os.path.getmtime(f) > 86400:
                     os.remove(f)   # plop 이 찍어 둔 임시 화면·기록
-            except OSError:
-                pass
 
 
 # ------------------------------------------------------------ 562 확장 보기 창
@@ -455,7 +440,7 @@ def install(srv):
         os.makedirs(pd, exist_ok=True)
         os.chmod(os.path.dirname(pd), 0o700)
         cmd = [c, "--user-data-dir=" + pd, "--no-first-run", "--no-default-browser-check", url]
-        if os.environ.get("HUB_BROWSER_DRY") == "1":   # 시험: 창을 띄우지 않음
+        if os.environ.get("PLOP_BROWSER_DRY") == "1":   # 시험: 창을 띄우지 않음
             return {"ok": True, "dry": True, "cmd": cmd[1:]}
         subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         return {"ok": True, "say": "로그인 창을 열었어요. 로그인한 뒤 창을 닫으면 plop 이 그 로그인으로 화면을 찍어요."}
@@ -478,48 +463,37 @@ def install(srv):
                 pass
             except Exception as _oops_e:
                 oops.note(_oops_e)
-        try:
+        with oops.quiet():
             line = console_line(jid)
             if line and line not in str(summary or ""):
                 return {"summary": (str(summary or "").rstrip() + "\n" + line).strip()}
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return None
 
     def _state(out):
         if not isinstance(out, dict):
             return None
         for j in out.get("jobs") or []:
-            try:
+            with oops.quiet():
                 if isinstance(j, dict) and j.get("status") == "running" and j.get("id"):
                     p = live_path(j["id"])
                     if os.path.exists(p) and time.time() - os.path.getmtime(p) < 30:
                         j["screen"] = {"url": "/jobs/%d/live.jpg" % j["id"]}
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         if out.get("addons"):   # 562 보기 창이 있는 기능 표시
-            try:
+            with oops.quiet():
                 import addons
                 has = {y["id"] for y in addons.load() if isinstance(y.get("panel"), str)}
                 for a in out["addons"]:
                     if isinstance(a, dict) and a.get("id") in has:
                         a["panel"] = True
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         return None
-    try:
-        import hooks
+    with oops.quiet():
         hooks.pre(store, "finish_job", pre_finish, by="preview")
         hooks.post(store, "state", _state, by="preview")
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
     def loop():
         while True:
-            try:
+            with oops.quiet():
                 sweep()
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             time.sleep(3600)
     threading.Thread(target=loop, daemon=True, name="preview").start()
     return True

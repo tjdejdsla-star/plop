@@ -11,20 +11,20 @@ notify1-1211(대조 577): Mac 앱(app "mac") 창만 열려 있고 Mac 을 한동
 GET  /presence → {"devices": [{"device","app","visible","thread","ago"}], "watching": bool, "threads": [보는 줄]}
 POST /presence {"device", "visible", "thread"?, "app"?} → {"ok": true, "watching": bool}
 """
+import oops
+from contextlib import suppress
 import threading
 import time
+import config
 
 SEEN = 60          # 이 초 안에 온 기척만 '보고 있음'
 _lock = threading.Lock()
 _dev = {}          # device → {"at", "visible", "thread", "app"}
 
 
+@oops.give(False)
 def _off():
-    try:
-        import config
-        return bool((config.get().get("presence") or {}).get("off"))
-    except Exception:
-        return False
+    return bool((config.get().get("presence") or {}).get("off"))
 
 
 def note(device, visible, thread=None, app=None, now=None):
@@ -87,10 +87,8 @@ def install(store, routes, Bad):
         before = viewing()
         note(d["device"], d.get("visible", True), th, d.get("app"))
         if viewing() != before:   # 보는 줄이 바뀌면 다른 기기 화면도 따라오게
-            try:
+            with suppress(Exception):
                 store.changed()
-            except Exception:
-                pass
         return {"ok": True, "watching": watching()}
 
     routes += [(r"/presence", "GET", r_get), (r"/presence", "POST", r_set)]

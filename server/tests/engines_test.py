@@ -2,14 +2,15 @@
 # -*- coding: utf-8 -*-
 """엔진 바꿔 끼우기, 메신저, 조작판, 바깥 알림 통로 시험 (가짜 프로그램과 가짜 모델 서버로):  python3 tests/engines_test.py"""
 import json, os, re, subprocess, sys, tempfile, threading, time, urllib.request, urllib.error
+from _tools import check, wait_for
 import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
-os.environ.setdefault("HUB_RAM_GATE", "0")   # 시험은 이 컴퓨터의 램 사정과 상관없이 돈다 (램 문지기 시험은 ram_test.py)
+os.environ.setdefault("PLOP_RAM_GATE", "0")   # 시험은 이 컴퓨터의 램 사정과 상관없이 돈다 (램 문지기 시험은 ram_test.py)
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # voice-1203: 가짜 AI 는 "답합니다"·"처리함"으로 말하지만, plop 은 다 쓴 답과 요약의 말끝을 해요체로 맞춰 남긴다. 아래 시험은 남은 글을 본다.
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-_real = tempfile.mkdtemp(prefix="hubeng-")
+PLOP = os.path.dirname(HERE)
+_real = tempfile.mkdtemp(prefix="plopeng-")
 tmp = _real + "-link"  # macOS 의 /tmp → /private/tmp 처럼, 바로가기를 거친 경로에서도 돌아야 한다
 os.symlink(_real, tmp)
 PORT, LLM_PORT, HOOK_PORT = 8921, 8922, 8923
@@ -19,7 +20,6 @@ os.makedirs(tmp + "/Work/운영서버")
 os.makedirs(tmp + "/data")
 open(tmp + "/Work/CLAUDE.md", "w").write("규칙 파일\n")
 open(tmp + "/Work/.env", "w").write("SECRET=1\n")
-ok_n = 0
 
 
 def shim(name, script):
@@ -142,7 +142,7 @@ CFG = {
                               "stop": {"label": "끄기", "steps": [["mv", tmp + "/lamp", tmp + "/lamp.off"]], "expect": "off", "confirm": True}}}],
 }
 json.dump(CFG, open(tmp + "/data/config.json", "w"), ensure_ascii=False)
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), PYTHONDONTWRITEBYTECODE="1", ANTHROPIC_API_KEY="x")
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_SERVER_PORT=str(PORT), PYTHONDONTWRITEBYTECODE="1", ANTHROPIC_API_KEY="x")
 
 
 def call(path, body=None, headers=None):
@@ -155,24 +155,6 @@ def call(path, body=None, headers=None):
             return r.status, json.loads(r.read())
     except urllib.error.HTTPError as e:
         return e.code, json.loads(e.read() or b"{}")
-
-
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
-
-
-def wait_for(fn, sec=20):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.2)
-    return None
 
 
 def state():
@@ -197,7 +179,7 @@ def talk_done(rid, sec=20):
     return wait_for(lambda: next((x for x in state()["talk"] if x["id"] == rid and x["done"]), None), sec)
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
 first = srv.stdout.readline().decode()
 try:
     print("1. 구독 없이 로컬 모델만으로")
@@ -322,16 +304,16 @@ try:
     roles(plan=["local"], talk=["local"], work=["local"])
 
     print("4. 메신저 (에이전트가 보내고, 플롭에서 답하기)")
-    sys.path.insert(0, HUB + "/clients")
-    import hubmsg
-    hubmsg.configure(url=BASE, agent="meeting", label="회의에이전트")
+    sys.path.insert(0, PLOP + "/clients")
+    import plopmsg
+    plopmsg.configure(url=BASE, agent="meeting", label="회의에이전트")
     os.environ.pop("PYTEST_CURRENT_TEST", None)
-    check("에이전트가 알림을 보낸다", hubmsg.send("주간회의 자료를 캘린더에 넣었어요."))
+    check("에이전트가 알림을 보낸다", plopmsg.send("주간회의 자료를 캘린더에 넣었어요."))
     st = state()
     check("화면 상태에 말과 에이전트가 보인다", st["msgs"][-1]["text"].startswith("주간회의") and st["msgs"][-1]["from"] == "agent" and agent("meeting", st).get("label") == "회의에이전트" and agent("meeting", st)["unread"] == 1)
     check("알림이 바깥 통로로도 나간다", wait_for(lambda: any(x["kind"] == "msg" and x["title"] == "회의에이전트" for x in HOOKS)))
     got = {}
-    t = threading.Thread(target=lambda: got.update(a=hubmsg.ask("책장을 다시 켤까요?", options=["네", "아니요"], timeout=30, poll=5)))
+    t = threading.Thread(target=lambda: got.update(a=plopmsg.ask("책장을 다시 켤까요?", options=["네", "아니요"], timeout=30, poll=5)))
     t.start()
     q = wait_for(lambda: next((m for m in state()["msgs"] if m.get("waiting")), None))
     check("물음은 답을 기다리는 표시와 보기가 붙는다", q and q["options"] == ["네", "아니요"] and q["kind"] == "ask")
@@ -341,22 +323,22 @@ try:
     check("답이 에이전트에게 돌아간다: %s" % got.get("a"), got.get("a") == "네")
     check("같은 물음에 두 번 답하면 거절", call("/msg/%d/reply" % q["id"], {"option": 1})[0] == 409)
     check("답한 물음은 기다림 표시가 풀린다", not any(m.get("waiting") for m in state()["msgs"]))
-    ups = hubmsg.updates(987654321, timeout=0)
+    ups = plopmsg.updates(987654321, timeout=0)
     check("다른 메신저에서 쓰던 큰 번호로 물어도 탈이 없다", ups == [])
     box = {}
-    t = threading.Thread(target=lambda: box.update(u=hubmsg.updates(987654321, timeout=10)))
+    t = threading.Thread(target=lambda: box.update(u=plopmsg.updates(987654321, timeout=10)))
     t.start()
     time.sleep(0.5)
     c, d = call("/capture", {"text": "@회의에이전트 내일 날씨 뭐야"})
     check("플롭 입력창에서 @이름 으로 에이전트에게 말한다", c == 200 and d["parts"] == [] and d["msg"]["agent"] == "meeting")
     t.join(12)
-    m = hubmsg.incoming(box["u"][0]) if box.get("u") else None
-    check("에이전트가 기다리다 그 말을 받는다: %s" % (m and m["text"]), m and m["text"] == "내일 날씨 뭐야" and hubmsg.allowed(m))
-    check("다음 번호부터 다시 물으면 비어 있다", hubmsg.updates(m["update_id"] + 1) == [])
-    check("화면에서 에이전트에게 직접 말하기", call("/msg", {"agent": "meeting", "text": "상태"})[0] == 200 and hubmsg.updates(m["update_id"] + 1)[0]["message"]["text"] == "상태")
-    with hubmsg.typing():
+    m = plopmsg.incoming(box["u"][0]) if box.get("u") else None
+    check("에이전트가 기다리다 그 말을 받는다: %s" % (m and m["text"]), m and m["text"] == "내일 날씨 뭐야" and plopmsg.allowed(m))
+    check("다음 번호부터 다시 물으면 비어 있다", plopmsg.updates(m["update_id"] + 1) == [])
+    check("화면에서 에이전트에게 직접 말하기", call("/msg", {"agent": "meeting", "text": "상태"})[0] == 200 and plopmsg.updates(m["update_id"] + 1)[0]["message"]["text"] == "상태")
+    with plopmsg.typing():
         check("쓰는 중 표시", wait_for(lambda: agent("meeting").get("typing")))
-    hubmsg.set_commands([("today", "오늘 한눈에"), ("mac", "맥미니 상태")])
+    plopmsg.set_commands([("today", "오늘 한눈에"), ("mac", "맥미니 상태")])
     check("빠른 단추 목록", agent("meeting")["commands"][1] == {"cmd": "mac", "desc": "맥미니 상태"})
     check("없는 에이전트에게는 못 보낸다", call("/msg", {"agent": "nobody", "text": "x"})[0] == 404)
     check("바깥에서 온 에이전트는 열쇠가 없으면 거절", call("/agent/send", {"agent": "meeting", "text": "x"}, {"Cf-Connecting-Ip": "1.2.3.4"})[0] == 401)
@@ -368,7 +350,7 @@ try:
     check("답이 없으면 때가 지나 닫힌다", call("/agent/reply/%d?wait=5" % d["id"])[1]["status"] == "expired")
     call("/msg/read", {})
     check("읽음 처리", all(a["unread"] == 0 for a in state()["agents"]))
-    p = subprocess.run([sys.executable, HUB + "/clients/hubmsg.py", "send", "명령줄에서 보냄"], env=dict(os.environ, HUB_URL=BASE, HUB_AGENT="cli"))
+    p = subprocess.run([sys.executable, PLOP + "/clients/plopmsg.py", "send", "명령줄에서 보냄"], env=dict(os.environ, PLOP_URL=BASE, PLOP_AGENT="cli"))
     check("명령줄로도 보낸다", p.returncode == 0 and state()["msgs"][-1]["text"] == "명령줄에서 보냄")
 
     print("5. 조작판")
@@ -394,6 +376,6 @@ try:
     time.sleep(1.1)
     open(tmp + "/data/config.json", "w").write(good)
     check("고치면 경고가 사라진다", wait_for(lambda: not call("/health")[1].get("config_error"), 8))
-    print("\n모두 통과 (%d개)" % ok_n)
+    print("\n모두 통과 (%d개)" % check.n)
 finally:
     srv.terminate()

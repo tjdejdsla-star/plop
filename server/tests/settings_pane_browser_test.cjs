@@ -1,4 +1,4 @@
-// Test the real panel against an isolated hub, including a responsive resize
+// Test the real panel against an isolated plop, including a responsive resize
 // without replacing the conversation, settings controls or drawer.
 const assert=require('node:assert/strict');
 const {chromium,webkit}=require(process.env.PW||'playwright-core');
@@ -15,7 +15,7 @@ const state={asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today
     page.on('pageerror',e=>errors.push(e.message));
     await page.addInitScript(require('./stream_fixture.cjs'),state);
     await page.addInitScript(()=>{
-      localStorage.hub9snd=JSON.stringify({s:'off',pk:'gpt',ri:1,c5:1});
+      localStorage.plop9snd=JSON.stringify({s:'off',pk:'gpt',ri:1,c5:1});
       localStorage.plopSetG='look';
     });
     await page.route('**/*',r=>{
@@ -67,12 +67,12 @@ const state={asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today
         await choose(key);
         await page.waitForTimeout(65);
         if(key==='perm'){
-          await area.locator('#pmBox .s3lv4').waitFor();
+          await area.locator('#pmBox .s3lvs').waitFor();
           if(width===1440||width===320){
             await area.getByText('권한 기록',{exact:true}).first().click();
             await area.locator('.s3bk').waitFor();
             await page.keyboard.press('Escape');
-            await area.locator('.s3lv4').waitFor();
+            await area.locator('.s3lvs').waitFor();
           }
         }
         if(key==='look') await area.getByText('구름섬',{exact:true}).waitFor();

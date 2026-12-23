@@ -1,4 +1,6 @@
 """상세 대화의 시간 순서와 참조 자료. 표시할 문자열은 dispatch·talkreply·roundlog에서 정한다."""
+import oops
+from contextlib import suppress
 from collections import defaultdict
 from bisect import bisect_left
 import json
@@ -7,12 +9,10 @@ import app_receipts
 from thread_read import detail_for, grouped, select_ids
 
 
+@oops.give(dict, TypeError, ValueError)
 def extra_fields(raw):
-    try:
-        value = json.loads(raw) if raw else None
-        return value if isinstance(value, dict) else {}
-    except (TypeError, ValueError):
-        return {}
+    value = json.loads(raw) if raw else None
+    return value if isinstance(value, dict) else {}
 
 
 def job_refs(extra):
@@ -32,10 +32,8 @@ def job_refs(extra):
 def destination(extra):
     rel = extra.get("relocated")
     if isinstance(rel, dict) and rel.get("thread"):
-        try:
+        with suppress(TypeError, ValueError):
             return int(rel["thread"])
-        except (TypeError, ValueError):
-            pass
     return None
 
 

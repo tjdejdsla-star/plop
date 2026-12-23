@@ -21,7 +21,7 @@
   "rounds": 1,         # 고치게 하고 다시 돌려 보는 횟수
   "timeout": 900       # 한 번 돌려 보는 데 쓰는 시간(초)
 }
-끄기: "verify": {"off": true}  또는 환경 변수 HUB_VERIFY=0
+끄기: "verify": {"off": true}  또는 환경 변수 PLOP_VERIFY=0
 """
 from __future__ import annotations
 import oops  # c1-1210
@@ -30,19 +30,19 @@ import json
 import os
 import re
 import time
+import config
 
 HOME = os.path.expanduser("~")
 RESULTS = ("통과", "안 됨", "확인 못 함")
 
 
 def conf():   # 설정 칸 읽기는 config.part 하나로
-    import config
     return config.part("verify")
 
 
 def on(c=None):
     c = conf() if c is None else c
-    if c.get("off") or str(c.get("who") or "code") == "off" or os.environ.get("HUB_VERIFY") == "0":
+    if c.get("off") or str(c.get("who") or "code") == "off" or os.environ.get("PLOP_VERIFY") == "0":
         return False
     return True
 
@@ -69,25 +69,21 @@ def path(data_dir, jid):
     return os.path.join(data_dir, "verify", "%d.json" % int(jid))
 
 
+@oops.give(dict, OSError, ValueError, TypeError)
 def load(data_dir, jid):
-    try:
-        with open(path(data_dir, jid), encoding="utf-8") as f:
-            d = json.load(f)
-        return d if isinstance(d, dict) else {}
-    except (OSError, ValueError, TypeError):
-        return {}
+    with open(path(data_dir, jid), encoding="utf-8") as f:
+        d = json.load(f)
+    return d if isinstance(d, dict) else {}
 
 
+@oops.give(None)
 def record(data_dir, jid, **kw):
     """data/verify/<번호>.json 에 덧붙여 적는다."""
-    try:
-        d = load(data_dir, jid)
-        d.update(kw)
-        os.makedirs(os.path.join(data_dir, "verify"), exist_ok=True)
-        safefile.write_json(path(data_dir, jid), d, indent=1)
-        return d
-    except Exception:
-        return None
+    d = load(data_dir, jid)
+    d.update(kw)
+    os.makedirs(os.path.join(data_dir, "verify"), exist_ok=True)
+    safefile.write_json(path(data_dir, jid), d, indent=1)
+    return d
 
 
 def save_plan(data_dir, jid, it):
@@ -141,12 +137,10 @@ def wants(j, text, store=None, data_dir=None, c=None, light=False):
     if j.get("need") != "code" and not has and not (light and changed(text)):
         return False, "코드 일이 아님"
     if j.get("parent") and store is not None:   # 미션은 마지막 것(사용자에게 줄 결과물을 모으는 것)만
-        try:
+        with oops.quiet():
             kids = [k for k in store.children(j["parent"]) if k.get("kind") != "review" and k.get("status") != "canceled"]
             if kids and kids[-1]["id"] != j.get("id"):
                 return False, "앞 미션"
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     if light:   # last-1217 가벼운 모델이 한 일은 쉬운 일·바뀐 것 없다는 말이어도 마지막에 확인한다
         if not changed(text) and re.search(r"^\s*못 한 것\s*[:：]", text or "", re.M):
             return False, "바꾼 것 없이 못 했다고 적음"   # 실제로 돌려 보니 확인할 결과가 없어 Opus 를 두 번 헛돌렸다(12-17)
@@ -252,7 +246,7 @@ def prompt(j, checks, result_text, author, ws=None, parent=None, kids=None, work
             out += "\n- %s: %s (파일: %s)" % (k.get("title"), k.get("summary") or "끝남", k.get("path") or "없음")
     if ws:
         out += ("\n\n[고친 자리] 이 일은 사본 %s 에서 고쳤고 아직 원본에 합치기 전이다. 시험·빌드는 이 사본에서 돌린다"
-                "(예: cd %s && HUB_RAM_GATE=0 python3 tests/…). 시험 서버를 켤 때는 HUB_DATA 를 임시 폴더로 준다." % (ws.replace(HOME, "~"), ws))
+                "(예: cd %s && PLOP_RAM_GATE=0 python3 tests/…). 시험 서버를 켤 때는 PLOP_DATA 를 임시 폴더로 준다." % (ws.replace(HOME, "~"), ws))
     out += "\n\n[일 AI 가 남긴 결과의 끝부분]\n" + str(result_text or "")[-5000:]
     return out
 
@@ -285,7 +279,7 @@ def sandbox(jid, j, work_dir, drafts, trash, live, data_dir, c=None):
         if rule not in deny:
             deny.append(rule)
     # 상대 경로면 검토 AI 가 자기 상자에 같은 이름 파일을 만들어 샌드박스 밖에서 돌릴 수 있었다: 진짜 앱 폴더의 절대 경로만(12-17 점검 중간)
-    ios = os.path.join(os.path.dirname(os.path.realpath(live)), "hub-ios") if live else ""
+    ios = os.path.join(os.path.dirname(os.path.realpath(live)), "plop-ios") if live else ""
     extra = []
     if ios:   # 없는 폴더여도 그 절대 경로에는 검토 AI 가 쓸 수 없다
         vis, water = os.path.join(ios, "tools", "vischeck", "vischeck.sh"), os.path.join(ios, "tools", "water-parity", "run.sh")

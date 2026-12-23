@@ -3,33 +3,24 @@
 """diag-1211: 문제 한 줄·진단 묶음(916·919·920·924·927·936). 바깥으로 나가지 않는다(가짜 실행·가짜 배포처).
 python3 tests/diag1_1211_test.py"""
 import json, os, subprocess, sys, tempfile, time, types
+from _tools import check
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="diag1211-"))
 D = T + "/data"
 os.makedirs(D + "/secrets")
-os.environ.update(HUB_DATA=D, HUB_CONFIG=D + "/config.json", HUB_DIAG_NET="0", HUB_DIAG_LOOP="0", HOME=T + "/home")
+os.environ.update(PLOP_DATA=D, PLOP_CONFIG=D + "/config.json", PLOP_DIAG_NET="0", PLOP_DIAG_LOOP="0", HOME=T + "/home")
 os.makedirs(T + "/home")
 json.dump({"ram_gate": False}, open(D + "/config.json", "w"))
 import config  # noqa: E402
 config.reload()
 import store, diag, channels  # noqa: E402
 diag.HOME = T + "/home"
-st = store.Store(D + "/hub.db")
+st = store.Store(D + "/plop.db")
 
 print("1. 자료·설정 파일(920)")
 check("처음엔 문제 없음", diag.check_files(D) == [])
@@ -46,7 +37,7 @@ json.dump({"ram_gate": False}, open(D + "/config.json", "w"))
 time.sleep(1.1)
 config.reload()
 check("고치면 사라짐", diag.check_files(D) == [])
-check("hub.db 온전", diag.check_db(D, force=True) is None)
+check("plop.db 온전", diag.check_db(D, force=True) is None)
 
 print("2. 통로 실패(924)")
 channels.LAST_ERR["tg"] = {"at": time.time(), "why": "HTTPError"}
@@ -175,7 +166,7 @@ diag._S["fix"].clear()
 
 print("6. 진단 묶음(927)")
 channels.LAST_ERR["tg"] = {"at": time.time(), "why": "HTTPError"}
-open(D + "/server.log", "w").write("[hub] error POST /x: KeyError a.py:1\n" + "[hub] 키 sk-ant-abcdefghijklmnop12345 " + T + "/home/Work\n" + "[hub] error GET /y: ValueError " + T + "/home/Work/z\n")
+open(D + "/server.log", "w").write("[plop] error POST /x: KeyError a.py:1\n" + "[plop] 키 sk-ant-abcdefghijklmnop12345 " + T + "/home/Work\n" + "[plop] error GET /y: ValueError " + T + "/home/Work/z\n")
 txt = R[("/diag", "GET")](H(), {})["text"]
 check("판·macOS·파이썬", "판 " in txt and "macOS" in txt and "파이썬" in txt, txt[:300])
 check("일꾼·문제 줄", "도는 일 1" in txt and "[link]" in txt and "[update]" in txt, txt)
@@ -199,4 +190,4 @@ siteopts.save_rules("diag", {"dir": repo, "setup": ["read x; echo got"], "policy
 t0 = time.time()
 out = worksite._prepare(repo, site)
 check("입력을 기다리는 준비 명령도 바로 끝남(멈추지 않음)", out and time.time() - t0 < 20 and out["rc"] is not None, out)
-print("통과 %d" % ok_n)
+print("통과 %d" % check.n)

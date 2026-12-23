@@ -1,62 +1,41 @@
 /* Native dialog in the top layer, so the same picker also works inside
    narrow and shadow-tree conversations. */
-dialog.folder-picker{--secondary:color-mix(in srgb,var(--ink) 66%,var(--white));--hair:color-mix(in srgb,var(--ink) 11%,transparent);
- display:flex;flex-direction:column;background:var(--white);color:var(--ink);font:14px/1.5 var(--font);letter-spacing:-.015em;
- margin:auto;border:1px solid var(--hair);padding:0;width:min(382px,calc(100vw - 24px));max-height:calc(100dvh - 52px);border-radius:18px;
- box-shadow:0 12px 42px #0002,0 3px 9px #0001;text-align:left;overscroll-behavior:contain;user-select:text}
+dialog.folder-picker{--secondary:color-mix(in srgb,var(--ink) 66%,var(--white));--hair:color-mix(in srgb,var(--ink) 8%,transparent);
+ display:flex;flex-direction:column;background:var(--white);color:var(--ink);font:14px/1.45 var(--font);letter-spacing:-.015em;
+ margin:auto;border:1px solid var(--hair);padding:0;width:min(400px,calc(100vw - 24px));height:min(420px,calc(100dvh - 52px));border-radius:16px;
+ box-shadow:0 10px 36px #0000001f,0 2px 8px #0001;text-align:left;overscroll-behavior:contain;user-select:text;overflow:hidden}
 dialog.folder-picker::backdrop{background:transparent}
-.folder-picker :is(header,footer),.fp-search,.fp-home,.fp-mode,#fp-list button,#fp-picked>div,#fp-save,#fp-save label{display:flex;align-items:center;gap:10px}
 .folder-picker button{display:inline-flex;align-items:center;justify-content:center;flex:none;width:auto;height:auto;color:inherit;background:none;border:0;
- border-radius:10px;font:inherit;font-weight:550;min-height:35px;cursor:pointer;padding:6px 11px;touch-action:manipulation}
+ border-radius:9px;font:inherit;font-weight:500;min-height:32px;cursor:pointer;padding:6px 10px;touch-action:manipulation}
 .folder-picker button:disabled{opacity:.4;cursor:default}
 .folder-picker button:not(:disabled):hover{background:var(--hair)}
-.folder-picker button:focus-visible,.folder-picker .fp-search:focus-within{outline:2px solid var(--secondary);outline-offset:1px}
-.folder-picker svg,#fp-list i{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
-.folder-picker header,.folder-picker footer{flex:none;justify-content:space-between;padding:9px 8px 4px 11px;letter-spacing:-.02em}
-.folder-picker footer{border-top:1px solid var(--hair);padding:8px 12px}
-.folder-picker footer button{font-size:13px;border-radius:19px;min-height:38px}
-.folder-picker button.fp-primary{padding-inline:16px;color:var(--white);background:var(--ink)}
-.folder-picker .fp-primary:hover:not(:disabled){background:color-mix(in srgb,var(--ink) 87%,var(--white))}
-.folder-picker section{padding:0 10px 10px;overflow:auto;overscroll-behavior:contain}
+.folder-picker button:focus-visible{outline:2px solid var(--secondary);outline-offset:-2px}
+.folder-picker svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
 .folder-picker [hidden]{display:none!important}
-.folder-picker .fp-home{display:grid;grid-template-columns:auto 1fr;gap:4px;font-size:13px;padding:6px 9px 11px}
-.fp-home b,.folder-picker b{font-weight:600}
-.fp-home span{margin-left:10px;color:var(--secondary);font-size:12px;overflow-wrap:anywhere}
-.folder-picker small,#fp-reason,#fp-access p{color:var(--secondary);font-size:12.5px;display:block;line-height:1.62;overflow-wrap:anywhere}
-.fp-mode{margin:5px 0;gap:2px}
-.fp-mode button:last-child{margin-left:auto;font-weight:450}
-.fp-mode button{color:var(--secondary);font-size:13px}
-.fp-mode button[aria-pressed=true]{background:var(--hair);color:var(--ink)}
-#fp-picked:not(:empty){margin-bottom:7px;padding-inline:9px}
-#fp-picked>div{justify-content:space-between;overflow-wrap:anywhere;font-size:13px;font-weight:560}
-.fp-search{min-width:0;flex:1;border-radius:11px;padding-left:12px;gap:8px;background:var(--paper);border:1px solid var(--hair);min-height:43px}
-.fp-search svg{color:var(--secondary)}
-.fp-search input{font:inherit;min-width:0;flex:1;border:0;outline:0!important;background:none;color:inherit;height:38px;padding:0;caret-color:var(--ink)}
-#fp-reason:not(:empty){margin:8px 9px 5px}
-#fp-list{overscroll-behavior:contain}
-#fp-list button{width:100%;text-align:left;padding:7px 10px;justify-content:flex-start}
-#fp-list button[aria-pressed=true]{background:var(--paper)}
-#fp-list span{flex:1;overflow-wrap:anywhere;min-width:0}
-#fp-list small{font-size:12px;font-weight:430;margin-top:3px;word-break:break-all}
-#fp-list em{font-style:normal;font-size:12px;font-weight:470;color:var(--secondary);max-width:30%}
-#fp-access{margin-top:14px;color:var(--secondary);font-size:13px}
-#fp-access summary{cursor:pointer}
-#fp-access p{margin-top:7px;color:var(--ink);line-height:1.7;word-break:keep-all}
-#fp-access button,#fp-save button{font-size:12px;text-decoration:underline}
-#fp-save:not(:empty){padding:5px 8px;margin-top:5px;justify-content:space-between;font-size:13px}
-#fp-save label{cursor:pointer;gap:7px;overflow-wrap:anywhere}
-#fp-save input{accent-color:var(--ink);width:16px;height:16px;flex:none}
+.folder-picker header{display:flex;align-items:center;gap:2px;flex:none;padding:8px 8px 8px 16px;border-bottom:1px solid var(--hair)}
+.folder-picker header button:not(.fp-done){width:32px;padding:0;color:var(--secondary)}
+.folder-picker [data-act=more] path{stroke-width:2.6}
+.folder-picker .fp-done{font-weight:600}
+.fp-search{display:flex;align-items:center;gap:10px;flex:1;min-width:0;color:var(--secondary)}
+.fp-search input{font:inherit;min-width:0;flex:1;border:0;outline:0!important;background:none;color:var(--ink);height:32px;padding:0;caret-color:var(--ink);appearance:none}
+.fp-search input::-webkit-search-cancel-button{display:none}
+.fp-more{position:absolute;z-index:1;top:44px;right:8px;width:236px;padding:6px;border-radius:12px;border:1px solid var(--hair);background:var(--white);box-shadow:0 10px 36px #0000001f,0 2px 8px #0001}
+.fp-more button{width:100%;justify-content:flex-start}
+.fp-more p{margin:6px 10px 4px;padding-top:8px;border-top:1px solid var(--hair);font-size:12px;line-height:1.5;color:var(--secondary)}
+.fp-more :is(b,span){display:block;overflow-wrap:anywhere}.fp-more b{font-weight:500;color:var(--ink)}
+.folder-picker section{flex:1;min-height:0;padding:6px;overflow:auto;overscroll-behavior:contain}
+#fp-reason:not(:empty){padding:6px 10px;color:var(--secondary);font-size:13px}
+#fp-list>div{display:flex;align-items:center;gap:2px;border-radius:9px}
+#fp-list [data-act=pick],#fp-list [data-act=reset]{flex:1;min-width:0;gap:10px;text-align:left;justify-content:flex-start;min-height:36px}
+#fp-list span{flex:1;min-width:0}
+#fp-list :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#fp-list b{font-weight:530}
+#fp-list small{font-size:12px;color:var(--secondary)}
+#fp-list [data-act=ref]{font-size:12.5px;color:var(--secondary)}
+#fp-list [data-act=ref][aria-pressed=true]{color:var(--ink);font-weight:620;background:var(--hair)}
 @media(max-width:520px){
- dialog.folder-picker{max-height:calc(100dvh - 26px)}
- .folder-picker section{padding-inline:9px}.folder-picker footer{padding:5px 9px;gap:2px}
- .folder-picker footer button,.folder-picker button.fp-primary{font-size:13px;padding:10px 12px;min-height:44px}
- .folder-picker .fp-search input{font-size:16px}
- #fp-list em{font-size:11px;max-width:28%}
- .folder-picker button{min-height:44px}
-}
-@media(prefers-reduced-motion:no-preference){
- dialog.folder-picker[open]{animation:fp-enter .19s cubic-bezier(.2,.8,.2,1)}
- @keyframes fp-enter{from{opacity:0;transform:translateY(7px) scale(.989)}}
+ .folder-picker .fp-search input{font-size:16px;height:40px}
+ .folder-picker button{min-height:44px}.folder-picker header button:not(.fp-done){width:40px}.fp-more{top:58px}
 }
 
 html.wd-on #attBtn.with-folder{position:relative}
@@ -101,13 +80,12 @@ html.wd-on #attBtn.with-folder:after{content:'';position:absolute;width:7px;heig
    }
  }
 }
-@media(max-width:450px){
- :is(html.wd-on .phone #composer,.app .comp.ln1) > :is(#wdLv,.lvb):not(.on,.strong) span{
-   position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
- }
+/* 그림만 보인다. 이번 요청에만 따로 고른 권한은 방패 옆에 이름이 붙는다 */
+:is(html.wd-on .phone #composer,.app .comp.ln1) > :is(.quick-folder,:is(#wdLv,.lvb):not(.on)) span{
+ position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
 }
+:is(html.wd-on .phone #composer,.app .comp.ln1) > .quick-folder.on svg{fill:currentColor}
 @media(max-width:370px){
- .phone #composer:has(#wdMac) > .quick-folder span{display:none}
  .phone #composer:has(#wdMac) > #wdMac{max-width:54px}
 }
 @media(prefers-reduced-motion:reduce){

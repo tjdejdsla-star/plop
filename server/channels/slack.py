@@ -55,7 +55,7 @@ class Slack(Channel):
         for i in range(0, len(body), 3500):
             self.api("chat.postMessage", channel=ch, text=body[i:i + 3500], thread_ts=thread_ts, unfurl_links="false")
 
-    def start_inbound(self, hub):
+    def start_inbound(self, plop):
         if getattr(self, "_reading", False):
             return
         self._reading = True
@@ -74,13 +74,13 @@ class Slack(Channel):
                         msgs = self.api("conversations.history", channel=ch, oldest=last[ch], limit=20).get("messages") or []
                         for m in sorted(msgs, key=lambda x: float(x.get("ts") or 0)):
                             last[ch] = max(last[ch], m.get("ts") or last[ch], key=float)
-                            self._take(hub, ch, m, me, dm=(ch == chans[0] and bool(self.conf.get("user"))))
+                            self._take(plop, ch, m, me, dm=(ch == chans[0] and bool(self.conf.get("user"))))
                 except Exception:
                     time.sleep(20)
                 time.sleep(max(3, int(self.conf.get("every") or 5)))
         threading.Thread(target=loop, daemon=True, name="slack-in").start()
 
-    def _take(self, hub, ch, m, me, dm):
+    def _take(self, plop, ch, m, me, dm):
         if m.get("bot_id") or m.get("subtype") or not m.get("text"):
             return
         if self.conf.get("user") and m.get("user") != self.conf["user"]:
@@ -93,18 +93,16 @@ class Slack(Channel):
         text = re.sub(r"<(https?://[^|>]+)(\|[^>]*)?>", r"\1", text)[:8000]
         if not text:
             return
-        out = hub.capture(text, "hub")
+        out = plop.capture(text, "hub")
         n = len(out.get("parts") or [])
         ts = m.get("thread_ts") or m.get("ts")
         if n:
             self.api("chat.postMessage", channel=ch, thread_ts=ts, text="일 목록에 올렸어요 (%d개)." % n)
         elif out.get("talk"):
-            threading.Thread(target=self._answer, args=(hub, out["talk"]["reply_id"], ch, ts), daemon=True).start()
+            threading.Thread(target=self._answer, args=(plop, out["talk"]["reply_id"], ch, ts), daemon=True).start()
 
-    def _answer(self, hub, reply_id, ch, ts):
-        text = hub.wait_talk(reply_id, 240)
+    def _answer(self, plop, reply_id, ch, ts):
+        text = plop.wait_talk(reply_id, 240)
         if text:
-            try:
+            with oops.quiet():
                 self.send("msg", text, "", {}, thread_ts=ts, channel=ch)
-            except Exception as _oops_e:
-                oops.note(_oops_e)

@@ -1,16 +1,10 @@
 """c2-1210: worker._run_one 끼울 자리(hooks.around) — 차례·인자 그대로·자리 없을 때 감싸기·다시 켤 때 이어받기(adopt)."""
 import os
+import _tools
+check = _tools.Check(stop=False)
 import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import hooks
-
-bad = []
-
-
-def check(name, ok):
-    print(("ok   " if ok else "FAIL ") + name)
-    if not ok:
-        bad.append(name)
 
 
 # 1. 자리 있는 물건: 먼저 붙은 것이 안쪽
@@ -99,5 +93,5 @@ for n in ("carryon.py", "shipgate.py", "guard.py", "worksite.py"):
     s = open(os.path.join(root, n), encoding="utf-8").read()
     check("%s 는 끼울 자리에 붙는다" % n, "worker._run_one = " not in s and 'hooks.around(worker, "_run_one"' in s)
 
-print("\n%d 실패" % len(bad) if bad else "\n모두 통과")
-sys.exit(1 if bad else 0)
+print("\n%d 실패" % len(check.bad) if check.bad else "\n모두 통과")
+sys.exit(1 if check.bad else 0)

@@ -2,15 +2,17 @@
 # -*- coding: utf-8 -*-
 """플롭-840: 한글 파일 미리 보기(웹킷 도우미 + rhwp), 올리기 단추 이름(갈 곳), 검토 줄 때문에 잘못 뜨던 올리기, 고른 뒤 말풍선."""
 import os
+import _tools
+check = _tools.Check(stop=False)
 import sys
 import tempfile
 from pathlib import Path
 
-HUB = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(HUB))
+PLOP = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PLOP))
 tmp = tempfile.TemporaryDirectory(prefix="plop-docview-")
 root = Path(tmp.name)
-os.environ.update(HUB_DATA=str(root / "data"), HUB_CONFIG=str(root / "data/config.json"), HUB_WORK_DIR=str(root))
+os.environ.update(PLOP_DATA=str(root / "data"), PLOP_CONFIG=str(root / "data/config.json"), PLOP_WORK_DIR=str(root))
 (root / "data").mkdir()
 
 # 가짜 도우미: plop-hwpview <rhwp 폴더> <문서> <나올 폴더> <최대 쪽> 가 쪽 그림 두 장(r00.svg, r01.svg)과 preview.pdf 를 쓰고 'pages 3' 을 찍는다.
@@ -21,14 +23,6 @@ fake.write_text("#!/bin/sh\nprintf '<svg xmlns=\"http://www.w3.org/2000/svg\"><t
 fake.chmod(0o755)
 
 import docview, shipgate, roundlog
-
-fails = []
-
-
-def check(name, ok, got=None):
-    print(("  통과  " if ok else "  실패  ") + name + ("" if ok else "  ← %r" % (got,)))
-    if not ok:
-        fails.append(name)
 
 
 # 1. rhwp 받기: 이 Mac 의 같은 판을 해시로 맞춰 보고 복사, 다르면 쓰지 않는다
@@ -86,5 +80,5 @@ text = ("요약: 설명을 고쳤어요.\n파일: /tmp/a.hwpx\n"
 check("검토 줄만 있으면 올리기 단추 없음", roundlog.unshipped_text(rep, text) is False)
 check("본문이 '설치는 아직 안 했어요'면 그대로 올리기", roundlog.unshipped_text(rep, "요약: 준비만 했어요. 설치는 아직 안 했어요.") is True)
 
-print("모두 통과" if not fails else "실패 %d개" % len(fails))
-sys.exit(1 if fails else 0)
+print("모두 통과" if not check.bad else "실패 %d개" % len(check.bad))
+sys.exit(1 if check.bad else 0)

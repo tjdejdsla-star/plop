@@ -5,10 +5,10 @@
 import json, os, shutil, subprocess, sys, time, urllib.request, urllib.error, glob
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-sys.path.insert(0, HUB)
-OUT = os.path.join(HUB, "data", "검증-결과.md")
-os.makedirs(os.path.join(HUB, "data"), exist_ok=True)
+PLOP = os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
+OUT = os.path.join(PLOP, "data", "검증-결과.md")
+os.makedirs(os.path.join(PLOP, "data"), exist_ok=True)
 L = []
 
 
@@ -108,11 +108,11 @@ if not claude:
 
 say("")
 say("## 3. 서버 켜기")
-VDATA = os.path.join(HUB, "data", "verify")  # 평소 서버의 저장소, 포트 기록과 섞이지 않게 따로 둔다
+VDATA = os.path.join(PLOP, "data", "verify")  # 평소 서버의 저장소, 포트 기록과 섞이지 않게 따로 둔다
 os.makedirs(VDATA, exist_ok=True)
 log = open(os.path.join(VDATA, "server.log"), "w")
-srv = subprocess.Popen([sys.executable, os.path.join(HUB, "server.py")], stdout=subprocess.PIPE, stderr=log,
-                       env=dict(os.environ, HUB_DATA=VDATA, HUB_PORT=os.environ.get("HUB_PORT", "8797")))
+srv = subprocess.Popen([sys.executable, os.path.join(PLOP, "server.py")], stdout=subprocess.PIPE, stderr=log,
+                       env=dict(os.environ, PLOP_DATA=VDATA, PLOP_SERVER_PORT=os.environ.get("PLOP_SERVER_PORT", "8797")))
 first = srv.stdout.readline().decode("utf-8", "replace").strip()
 say("- " + first)
 try:

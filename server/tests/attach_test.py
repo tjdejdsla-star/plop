@@ -2,12 +2,12 @@
 # -*- coding: utf-8 -*-
 """사진·음성 첨부 저장(server.save_files) 확인. 임시 폴더에만 씀.  python3 tests/attach_test.py"""
 import base64, os, sys, tempfile
-os.environ.setdefault("HUB_RAM_GATE", "0")   # 시험은 이 컴퓨터의 램 사정과 상관없이 돈다 (램 문지기 시험은 ram_test.py)
+os.environ.setdefault("PLOP_RAM_GATE", "0")   # 시험은 이 컴퓨터의 램 사정과 상관없이 돈다 (램 문지기 시험은 ram_test.py)
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import server  # noqa: E402
 
-work = tempfile.mkdtemp(prefix="hubatt")
+work = tempfile.mkdtemp(prefix="plopatt")
 png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 64).decode()
 out = server.save_files([{"type": "image/png", "data": png},
                          {"type": "audio/webm;codecs=opus", "data": base64.b64encode(b"webm").decode(), "transcript": "내일  회의 \n 3시"}], work)

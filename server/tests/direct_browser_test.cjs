@@ -67,13 +67,48 @@ if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(root))throw Error('Use an isolated local 
   await page.click('#direct-wait [data-gw=cancel]');
   await page.waitForSelector('#direct-form',{state:'hidden'});
   await page.waitForFunction(()=>document.querySelector('#direct-status').textContent.includes('취소'));
+  // Files and Folders: macOS itself asks the first time. After that the switches are in System Settings.
+  const folder=await ctx.newPage(),asked=[];
+  folder.setDefaultTimeout(6500);
+  let oks=[null,null,null];
+  await folder.route('**/internal/direct/state',async route=>{
+    const state=await (await route.fetch()).json();
+    state.mac.folders=['데스크탑','문서','다운로드'].map((name,i)=>({name,ok:oks[i]}));
+    state.mac.files=oks.includes(null)?null:oks.every(Boolean);
+    return route.fulfill({json:state});
+  });
+  await folder.route('**/internal/direct',route=>{
+    if(route.request().method()!=='POST')return route.continue();
+    asked.push(route.request().postDataJSON().pane);
+    if(oks.includes(null))oks=[true,true,true];
+    return route.fulfill({json:{ok:true}});
+  });
+  const row=async(tag,button,hint)=>{
+    await folder.waitForFunction(want=>{
+      const files=document.querySelector('[data-pane=files]');
+      return JSON.stringify(want)===JSON.stringify([document.querySelector('#direct-files').textContent,files.textContent,document.querySelector('#direct-folders').textContent]);
+    },[tag,button,hint]);
+    if(process.env.PLOP_CAPTURE)await folder.screenshot({path:path.join(process.env.PLOP_CAPTURE,'folders-'+asked.length+'-'+button+'.png')});
+  };
+  await folder.goto(root+'/internal/direct');
+  await row('허용 필요','허용하기','데스크탑 · 문서 · 다운로드');
+  await folder.click('[data-pane=files]');
+  await row('허용됨','설정 열기','데스크탑 · 문서 · 다운로드');
+  assert(await folder.locator('#direct-guide').isHidden());
+  oks=[true,false,true];
+  await folder.click('#direct-refresh');
+  await row('허용 필요','설정 열기','아직: 문서');
+  await folder.click('[data-pane=files]');
+  await folder.locator('#direct-guide').waitFor();
+  assert.deepEqual(asked,['files','files']);
+  await folder.close();
   // Keep the actual plop settings panel and navigation mounted. Use only synthetic state.
   const app=await ctx.newPage();
   app.setDefaultTimeout(6500);
   const fixture={asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today:[],agents:[],
     inbox:{count:0,pending:[]},report_level:'mid',notice:{sound:'all',done:'away',span:'22:00-07:00'}};
   await app.addInitScript(require('./stream_fixture.cjs'),fixture);
-  await app.addInitScript(()=>{localStorage.plopSetG='mac';localStorage.hub9snd=JSON.stringify({s:'off',pk:'gpt',ri:1,c5:1});});
+  await app.addInitScript(()=>{localStorage.plopSetG='mac';localStorage.plop9snd=JSON.stringify({s:'off',pk:'gpt',ri:1,c5:1});});
   await app.route('**/*',route=>{
     const u=new URL(route.request().url()),k=u.pathname;
     if(u.origin!==root)return route.abort();
@@ -87,6 +122,7 @@ if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(root))throw Error('Use an isolated local 
   await app.waitForFunction(()=>window.plopWide?.state().on);
   await app.locator('#wd .dr [data-act=legacy][data-v=set]').click();
   const host=app.locator('#wdS');
+  await host.locator('[data-s3=more]').click();   // the page sits under More
   await host.locator('[data-s3=directopen]').click();
   await host.locator('#direct-saved:not([hidden])').waitFor({state:'attached'});
   assert(await host.locator('#direct-connect').isEnabled());

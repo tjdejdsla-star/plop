@@ -2,13 +2,13 @@
 # -*- coding: utf-8 -*-
 """plop 도구 MCP (extend-1211 묶음 4). 표준 라이브러리만, stdio JSON-RPC.
 
-plop 이 맡긴 Claude 일에 "plop" MCP 서버로 붙는다(kit.mcp_servers). 환경: HUB_URL, PLOP_JOB, PLOP_TOKEN(그 일만 쓰는 키).
+plop 이 맡긴 Claude 일에 "plop" MCP 서버로 붙는다(kit.mcp_servers). 환경: PLOP_URL, PLOP_JOB, PLOP_TOKEN(그 일만 쓰는 키).
 도구는 plop 서버의 /internal/plop/<도구> 로만 간다. 한도(깊이·개수)와 키 확인은 서버가 한다.
 
-명령줄(Codex·Gemini 일): HUB_URL=… PLOP_JOB=… PLOP_TOKEN=… python3 tools/plop_mcp.py call plop_job '{"n": 12}'
+명령줄(Codex·Gemini 일): PLOP_URL=… PLOP_JOB=… PLOP_TOKEN=… python3 tools/plop_mcp.py call plop_job '{"n": 12}'
 
 바깥 모드(extend3-1211, 1005): Claude Desktop 같은 다른 AI 가 plop 에 일을 맡기고 결과를 받는다.
-  python3 tools/plop_mcp.py serve --outside      환경: HUB_URL, PLOP_KEY(좁은 키 plp_…, 범위 capture·status·result·answer)
+  python3 tools/plop_mcp.py serve --outside      환경: PLOP_URL, PLOP_KEY(좁은 키 plp_…, 범위 capture·status·result·answer)
   도구는 /plop/outside/<도구> 로만 간다. 붙일 조각: GET /extend/plop-mcp/config
 """
 import json, os, sys, urllib.error, urllib.request
@@ -67,11 +67,11 @@ OUT_NAMES = {t["name"] for t in OUT_TOOLS}
 def call_out(name, args):
     if not (os.environ.get("PLOP_KEY") or "").startswith("plp_"):
         return False, {"error": "PLOP_KEY 가 비어 있어요. plop 설정 > 좁은 키에서 만든 키(plp_…)를 이 MCP 설정의 env 에 넣어 주세요."}
-    return call(name, args, "/plop/outside/", {"X-Hub-Key": os.environ["PLOP_KEY"]})
+    return call(name, args, "/plop/outside/", {"X-Plop-Key": os.environ["PLOP_KEY"]})
 
 
 def call(name, args, path="/internal/plop/", head=None):
-    url = (os.environ.get("HUB_URL") or "http://127.0.0.1:8787").rstrip("/") + path + name
+    url = (os.environ.get("PLOP_URL") or "http://127.0.0.1:8787").rstrip("/") + path + name
     hdr = dict(head) if head else {"X-Plop-Job": os.environ.get("PLOP_JOB") or "", "X-Plop-Token": os.environ.get("PLOP_TOKEN") or ""}
     hdr["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=json.dumps(args or {}, ensure_ascii=False).encode("utf-8"), method="POST", headers=hdr)

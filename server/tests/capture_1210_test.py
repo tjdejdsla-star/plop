@@ -3,25 +3,16 @@
 """plop 화면 찍기 하나로 + 영상(capture-1210) 시험. 임시 폴더·임시 서버로만 돈다(진짜 plop·AI 안 부름, 가상 아이폰 안 켬).
 python3 tests/capture_1210_test.py   (QUICK=1 이면 크롬·영상 만들기 빼고)"""
 import json, os, shutil, socket, subprocess, sys, tempfile, time, types, urllib.request, urllib.error
+from _tools import check
 import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
-HERE = os.environ.get("HUB_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE = os.environ.get("PLOP_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="capture1210-"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_WORK_DIR=T + "/Work", HUB_PROBE="0",
-                  HUB_SELF_RESTART="0", HUB_SIGNALS="0", HUB_ADDONS="0")
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_WORK_DIR=T + "/Work", PLOP_PROBE="0",
+                  PLOP_SELF_RESTART="0", PLOP_SIGNALS="0", PLOP_ADDONS="0")
 os.makedirs(T + "/data/secrets")
 os.makedirs(T + "/Work")
 json.dump({"report_gate": {"off": True}, "next_actions": {"off": True}}, open(T + "/data/config.json", "w"))
@@ -31,7 +22,7 @@ import capture, store  # noqa: E402
 DR = config.drafts()
 DRA = os.path.join(T + "/Work", DR)
 os.makedirs(DRA, exist_ok=True)
-st = store.Store(T + "/data/hub.db")
+st = store.Store(T + "/data/plop.db")
 
 print("[이름 알아보기]")
 R = capture.CLIP_RX
@@ -98,9 +89,9 @@ w = FakeWorker()
 out = w._report(jid, {"title": "t"}, "본문")
 saved = json.loads(st.q("SELECT report FROM jobs WHERE id=?", (jid,))[0]["report"])
 check("보고에 영상이 들어가고 DB 에도 저장", out["show_files"][0]["caption"] == "첫 장면" and saved["show_files"] == out["show_files"], saved)
-os.environ["HUB_CAPTURE"] = "0"
+os.environ["PLOP_CAPTURE"] = "0"
 check("끄면 그대로", "show_files" not in w._report(jid, {"title": "t"}, "본문"))
-del os.environ["HUB_CAPTURE"]
+del os.environ["PLOP_CAPTURE"]
 sh, _ = readable.show_for({}, {}, None)
 check("찍은 영상에만 clip 표시·설명 없으면 '움직임'", sh[0].get("clip") and sh[0]["caption"] == "움직임" and not sh[1].get("clip"), sh)
 readable.show_for = raw_show
@@ -161,7 +152,7 @@ if os.environ.get("QUICK") != "1":
     def free_port():
         s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close(); return p
     port = free_port()
-    env = dict(os.environ, HUB_PORT=str(port), PYTHONDONTWRITEBYTECODE="1")
+    env = dict(os.environ, PLOP_SERVER_PORT=str(port), PYTHONDONTWRITEBYTECODE="1")
     srvj = st.add_job(None, "원문", "서버 시험", "plop", "", status="done")
     shutil.copy(mp4, P.replace("플롭-%d" % jid, "플롭-%d" % srvj) + "-영상-서버 장면.mp4")
     rep = {"head": "고쳤어요"}
@@ -173,7 +164,7 @@ if os.environ.get("QUICK") != "1":
     B = "http://127.0.0.1:%d" % port
 
     def call(path, raw=False):
-        req = urllib.request.Request(B + path, headers={"X-Hub-Local": "1"})
+        req = urllib.request.Request(B + path, headers={"X-Plop-Local": "1"})
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
                 b = r.read()
@@ -204,5 +195,5 @@ if os.environ.get("QUICK") != "1":
         except Exception:
             srv.kill()
 
-print("모두 %d개 통과" % ok_n)
+print("모두 %d개 통과" % check.n)
 shutil.rmtree(T, ignore_errors=True)

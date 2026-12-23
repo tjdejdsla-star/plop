@@ -15,9 +15,11 @@
    - REST API(/memos, /memos/:id, /memos/:id/apply, /memos/:id/archive, /memos/:id/restore)와 state.memos 제공.
 """
 from __future__ import annotations
+from contextlib import suppress
 
 import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
+import plain
 import html as _html
 import ipaddress
 import json
@@ -33,6 +35,7 @@ import urllib.request
 
 import aboutme
 import config
+import dropin
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS memos(
@@ -62,7 +65,6 @@ CREATE INDEX IF NOT EXISTS memos_upd ON memos(archived, pinned, updated);
 """
 
 MARK = "[링크메모]"
-PROP_MARK = "[적용제안]"
 KINDS = {
     "youtube": "유튜브",
     "instagram": "인스타그램",
@@ -161,7 +163,6 @@ def classify_kind(url):
     if not u:
         return "note"
     try:
-        import dropin
         t = dropin.classify(u).get("type") or "web"
         return t if t in KINDS else "web"
     except Exception:
@@ -209,10 +210,8 @@ def _host_safe(url):
     host = p.hostname.lower().strip(".")
     if not host or _PRIVATE_HOSTS.match(host):
         return False
-    try:
+    with suppress(ValueError):
         return not _bad_ip(ipaddress.ip_address(host))
-    except ValueError:
-        pass
     try:
         infos = socket.getaddrinfo(host, p.port or (443 if p.scheme == "https" else 80), type=socket.SOCK_STREAM)
     except OSError:
@@ -323,7 +322,7 @@ def web_read(url, timeout=6):
     u = _trim_url(url)
     if _FETCH_FN is not None:
         return _FETCH_FN(u)
-    if os.environ.get("HUB_LINK_OFFLINE") == "1":
+    if os.environ.get("PLOP_LINK_OFFLINE") == "1":
         return {"ok": False, "url": u, "error": "오프라인 모드"}
     if not _host_safe(u):
         return {"ok": False, "url": u, "error": "열 수 없는 주소"}
@@ -383,7 +382,7 @@ def yt_meta(vid, timeout=6):
         return None
     if _YT_META_FN is not None:
         return _YT_META_FN(vid)
-    if os.environ.get("HUB_LINK_OFFLINE") == "1":
+    if os.environ.get("PLOP_LINK_OFFLINE") == "1":
         return None
     watch_url = "https://www.youtube.com/watch?v=%s" % vid
     oembed = "https://www.youtube.com/oembed?url=%s&format=json" % urllib.parse.quote(watch_url, safe="")
@@ -583,14 +582,12 @@ def programs(store=None, limit=24):
     add("plop", "맥과 폰을 오가며 AI 에이전트와 서버를 관리하는 앱", src="hub")
 
     if store is not None:
-        try:
+        with oops.quiet():
             rows = store.q("SELECT name, about, state FROM projects WHERE state='on' ORDER BY updated DESC LIMIT 20")
             for r in rows:
                 trows = store.q("SELECT title FROM threads WHERE project=? AND state!='hidden' ORDER BY updated DESC LIMIT 2", (r["name"],))
                 ts = [_one(t["title"], 28) for t in trows if t["title"]]
                 add(r["name"], r["about"] or "", src="hub", threads=ts)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
 
     for g in _guide_programs():
         add(g["name"], g["about"], src="guide")
@@ -746,7 +743,7 @@ def parse_marker(reply_text):
         return shown, ({"action": "apply", "proposals": proposals} if proposals else None)
 
     if payload.startswith("{"):
-        try:
+        with suppress(ValueError):
             d = json.loads(payload)
             if isinstance(d, dict):
                 act = "apply" if str(d.get("action") or "").strip().lower() in ("apply", "적용") else "memo"
@@ -762,8 +759,6 @@ def parse_marker(reply_text):
                     "source": _clean_field(d.get("source"))[:48],
                     "proposals": props,
                 }
-        except ValueError:
-            pass
 
     parts = [p.strip() for p in payload.split("|")]
     act_raw = parts[0] if len(parts) > 0 else ""
@@ -804,6 +799,12 @@ def is_memo_link(text):
     if not rest or _BUILD_MAKE_RE.search(rest):
         return False
     return bool(_MEMO_SAVE_RE.search(rest))
+
+
+def only_keeps(text):
+    """링크와 함께 온 말이 담아 두라는 것뿐인가. "바탕화면에 저장해 줘", "다운로드해서 저장해 줘"는 아니다."""
+    rest = _URL_RE.sub(" ", str(text or "").split("\n\n[첨부]\n")[0])
+    return is_memo_link(text) and plain.only(rest, _MEMO_SAVE_RE.pattern, r"나중에|이따|참고하게|참고할|보게|볼게|볼|쓰게|링크|주소|영상|동영상|글|기사|자료|사이트|페이지|이거|이것|이건|요거")
 
 
 def _infer_summary(reply_text, fallback=""):
@@ -912,24 +913,15 @@ def public(row, store=None, full=False):
     if d.get("talk_id"):
         out["talk_id"] = d["talk_id"]
     if d.get("applied"):
-        try:
+        with suppress(TypeError, ValueError):
             ap = json.loads(d["applied"])
             if isinstance(ap, dict) and (ap.get("line") or ap.get("jobs")):
                 if store is not None and ap.get("jobs"):
                     ap = dict(ap, **_job_state(store, ap["jobs"]))
                 out["applied"] = ap
-        except (TypeError, ValueError):
-            pass
     if full and d.get("raw_notes"):
         out["raw_notes"] = d["raw_notes"]
     return out
-
-
-def _secret_clean(text):
-    t = str(text or "")
-    if aboutme.refuse(t) and "비어" not in (aboutme.refuse(t) or "") and "까지" not in (aboutme.refuse(t) or ""):
-        return ""
-    return t
 
 
 def save_memo(store, *, url="", kind=None, title="", source="", summary="", intent="",
@@ -1009,10 +1001,8 @@ def save_memo(store, *, url="", kind=None, title="", source="", summary="", inte
                 ),
             )
             row = store.q("SELECT * FROM memos WHERE id=?", (existing["id"],))[0]
-            try:
+            with oops.quiet():
                 store.changed()
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             return {"ok": True, "updated": True, "item": public(row, store)}
 
         mid = store.x(
@@ -1027,10 +1017,8 @@ def save_memo(store, *, url="", kind=None, title="", source="", summary="", inte
             ),
         )
         row = store.q("SELECT * FROM memos WHERE id=?", (mid,))[0]
-        try:
+        with oops.quiet():
             store.changed()
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return {"ok": True, "updated": False, "item": public(row, store)}
 
 
@@ -1073,10 +1061,8 @@ def edit_memo(store, mid, **fields):
         sets.append("updated=?")
         args.append(time.time())
         store.x("UPDATE memos SET %s WHERE id=?" % ",".join(sets), tuple(args) + (int(mid),))
-        try:
+        with oops.quiet():
             store.changed()
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     return {"ok": True, "item": get_memo(store, int(mid), full=False)}
 
 
@@ -1388,25 +1374,19 @@ def apply_memo(store, worker, mid, program=None, line=None, note=None, proposal_
             out = worker.capture(task_text, "hub", "task")
             if isinstance(out, dict):
                 jobs = [p["id"] for p in (out.get("parts") or []) if isinstance(p, dict) and isinstance(p.get("id"), int)]
-        try:   # brief-514 메모에서 '적용하기'로 맡긴 일은 이미 고른 것이라 시작 전 카드를 다시 내지 않는다
+        with oops.quiet():   # brief-514 메모에서 '적용하기'로 맡긴 일은 이미 고른 것이라 시작 전 카드를 다시 내지 않는다
             import brief as _brief
             _brief.skip(store, jobs)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         # 대상이 plop 자체이고 fix_mode 가 켜져 있으면 플롭 고치기로 표시
         if prog.lower() in ("plop", "플롭") and hasattr(worker, "fix_mode") and worker.fix_mode():
             for jid in jobs:
-                try:
+                with oops.quiet():
                     worker._mark_fix(jid, "hub")
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
         if jobs and hasattr(worker, "wake"):
-            try:
+            with oops.quiet():
                 worker.wake.set()
-            except Exception as _oops_e:
-                oops.note(_oops_e)
     except Exception as e:
-        sys.stderr.write("[hub] linkmemo apply: %s\n" % type(e).__name__)
+        sys.stderr.write("[plop] linkmemo apply: %s\n" % type(e).__name__)
         return {"ok": False, "why": "적용 일을 올리지 못했어요.", "say": "적용 일을 올리지 못했어요. 잠시 뒤 다시 시도해 주세요."}
 
     applied = {"line": plan_line, "program": prog, "jobs": jobs, "at": time.time()}
@@ -1419,10 +1399,8 @@ def apply_memo(store, worker, mid, program=None, line=None, note=None, proposal_
         "apply_plan=CASE WHEN ?!='' THEN ? ELSE apply_plan END, applied=?, archived=0, updated=? WHERE id=?",
         (prog, prog, plan_line, plan_line, json.dumps(applied, ensure_ascii=False), time.time(), m["id"]),
     )
-    try:
+    with oops.quiet():
         store.changed()
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     updated = get_memo(store, m["id"], full=False)
     say = ("%s에 적용하는 일로 맡겼어요: %s" % (prog, _one(plan_line, 50))) if prog else ("적용하는 일로 맡겼어요: %s" % _one(plan_line, 50))
     return {"ok": True, "item": updated, "jobs": jobs, "say": say}
@@ -1457,7 +1435,7 @@ def record_applied_job(store, jid, raw_text):
 _END = r"[\s.!~?？요]*$"
 _C_ADD = re.compile(r"^\s*(?:이거\s*|이건\s*)?(?:메모장?(?:에|에다)?\s*(?:적어|써|넣어|저장해|기록해)\s*(?:줘|둬|놔|주세요)?|메모(?:해\s*(?:줘|둬|놔|주세요)|해줘|해둬|장)?)\s*[:：]\s*(?P<x>.+)$", re.S)
 _C_LIST = re.compile(
-    r"^(?:내\s*|저장한\s*|적어\s*둔\s*|링크\s*)?(?:메모장?|링크\s*메모|저장한\s*링크)\s*"
+    r"^(?:내\s*|저장한\s*|적어\s*둔\s*|링크\s*)?(?:메모장?|링크\s*메모|저장한\s*링크)\s*(?:(?:목록|리스트)(?:을|를)?\s*(?:좀\s*)?)?"
     r"(?:목록|리스트|열어\s*(?:줘|주세요)?|보여\s*(?:줘|주세요)?|알려\s*(?:줘|주세요)?|꺼내\s*(?:줘|주세요)?|"
     r"(?:뭐|뭐가|어떤\s*게|무슨\s*내용)?\s*(?:있어|있지|있나|적혀\s*있어|저장돼\s*있어))" + _END
 )
@@ -1561,6 +1539,17 @@ def command(text):
             if q and not re.match(r"^(앱|기능|화면|프로그램|페이지)$", q):
                 return {"op": "search", "q": q}
     return None
+
+
+def plainly(store, cmd):
+    """command() 가 잡은 말을 AI 가 읽지 않아도 되는가. 꼴은 이미 글 전체가 맞은 것이고, 여기서는 가리키는 메모가 정말 있는지 본다."""
+    if cmd["op"] == "search":   # "냉장고에 붙은 메모 알려 줘"처럼 내 메모에 없는 것을 찾으면 다른 뜻이다
+        return bool(search_memos(store, q=cmd["q"], limit=1))
+    if cmd["op"] in ("apply", "archive", "delete") and cmd.get("id") is None:   # "1번 제안 적용해 줘", "방금 메모 지워 줘": 방금 담은 것이 있을 때만
+        last = (search_memos(store, limit=1, recent=True) or [None])[0]
+        at = store.q("SELECT created FROM memos WHERE id=?", (last["id"],))[0]["created"] if last else 0
+        return time.time() - (at or 0) < 600 and len(last.get("proposals") or []) > (cmd.get("proposal_index") if cmd.get("proposal_index") is not None else -1)
+    return True
 
 
 def _fmt_list(items, head):
@@ -1945,10 +1934,8 @@ def install(store, worker, routes, bad):
         store.state_fns.append(extra_state)
     else:
         def state_plus(out):
-            try:
+            with oops.quiet():
                 out.update(extra_state())
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         hooks.post(store, "state", state_plus, by="linkmemo")
 
     def r_list(h, qs):

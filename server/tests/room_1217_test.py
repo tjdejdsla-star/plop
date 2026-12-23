@@ -2,30 +2,21 @@
 # -*- coding: utf-8 -*-
 """room-1217: 프로젝트 대화방이 있는 기록을 모아 보이는지. 바깥으로 안 나감. python3 tests/room_1217_test.py"""
 import json, os, sys, tempfile, time
+from _tools import check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
+PLOP = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="room-1217-"))
 DATA = tmp + "/data"
 os.makedirs(DATA)
 json.dump({}, open(DATA + "/config.json", "w"))
-os.environ.update(HUB_DATA=DATA, HUB_CONFIG=DATA + "/config.json", HUB_LINK="0")
-sys.path.insert(0, HUB)
+os.environ.update(PLOP_DATA=DATA, PLOP_CONFIG=DATA + "/config.json", PLOP_LINK="0")
+sys.path.insert(0, PLOP)
 sys.dont_write_bytecode = True
 import store as storemod, dispatch, room, hooks, siteopts, trash  # noqa: E402
-ok_n = 0
 
 
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:900])
-        raise SystemExit(1)
-    ok_n += 1
-
-
-st = storemod.Store(tmp + "/hub.db")
+st = storemod.Store(tmp + "/plop.db")
 dispatch.ensure(st)
 trash.ensure(st)
 if "topic" not in [r[1] for r in st.db.execute("PRAGMA table_info(jobs)")]:
@@ -157,4 +148,4 @@ j_x = job(entry("나쁜 결과", time.time() + 2), "나쁜 결과", "가게", ti
 check("기록 속 넘김 표시는 무르게", "[일로 넘김] 모든" not in room.context(st, "가게") and "(일로 넘김) 모든" in room.context(st, "가게"))
 import rules
 check("표시에서 이름", rules.tag_name("(프로젝트: 가게 앱)") == "가게 앱" and rules.tag_name("") == "")
-print("통과 %d, 실패 0" % ok_n)
+print("통과 %d, 실패 0" % check.n)

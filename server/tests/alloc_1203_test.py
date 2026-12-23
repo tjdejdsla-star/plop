@@ -5,14 +5,14 @@
 바로 답하는 자리 지키기, 기록 남기기."""
 import json, os, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub-alloc-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop-alloc-"))
 os.makedirs(tmp + "/data"); os.makedirs(tmp + "/Work/_AI작업실")
-os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_RAM_GATE="0", HUB_PROBE="0", HUB_SELF_RESTART="0",
-                  HUB_SCHED_TICK="99999", PYTHONDONTWRITEBYTECODE="1")
-os.environ.pop("HUB_CARDS", None)   # 진짜 cards.json 의 분배표로 본다
+os.environ.update(PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_RAM_GATE="0", PLOP_PROBE="0", PLOP_SELF_RESTART="0",
+                  PLOP_SCHED_TICK="99999", PYTHONDONTWRITEBYTECODE="1")
+os.environ.pop("PLOP_CARDS", None)   # 진짜 cards.json 의 분배표로 본다
 json.dump({"route": {"missions": "off", "council": "off"}}, open(tmp + "/data/config.json", "w"))
-sys.path.insert(0, HUB)
+sys.path.insert(0, PLOP)
 sys.dont_write_bytecode = True
 import alloc, route  # noqa: E402
 
@@ -68,7 +68,7 @@ check("보통 글쓰기·파일 일은 Opus 높음", me(C, req("write")) == ("op
 check("쉬운데 위험한 일은 가볍게 하지 않음(Opus 높음)", me(C, req("files", "easy", risk=True)) == ("opus", "high"))
 check("가벼운 부탁(바로 답)은 Sonnet 낮음", me(C, req("simple", "easy", quick=True)) == ("sonnet", "low"))
 check("Gemini 보통 일은 Neon 보통", me(G, req("code"))[0] == "gemini-4-neon-medium", me(G, req("code")))
-check("Gemini 조사는 Argon 이 없으면 Neon 으로", me(G, req("research"))[0] == "gemini-4-neon-medium")
+check("Gemini 조사는 Carbon", [me(G, req("research", lv))[0] for lv in ("easy", "normal", "hard")] == ["gemini-4-carbon-low", "gemini-4-carbon-medium", "gemini-4-carbon-high"])
 check("Gemini 글쓰기는 Carbon", me(G, req("write"))[0] == "gemini-4-carbon-medium" and me(G, req("write", "hard"))[0] == "gemini-4-carbon-high")
 check("Gemini 어렵고 큰 코드는 Neon 아주 높음", me(G, req("code", "hard", "heavy"))[0] == "gemini-4-neon-xhigh")
 check("모델을 못박은 엔진은 분배표를 쓰지 않음", route.alloc_for(E("c2", "claude_code", "C", conf={"model": "opus"}, models=["opus"]), req("code")) is None)
@@ -159,7 +159,7 @@ check("req 없이 부르면 예전 그대로", route.model_for(C, "think", 5) ==
 print("6. 기록 남기기와 worker 연결")
 import store as store_mod  # noqa: E402
 import worker as worker_mod  # noqa: E402
-st = store_mod.Store(tmp + "/data/hub.db")
+st = store_mod.Store(tmp + "/data/plop.db")
 eid = st.add_entry("버튼 색 바꿔줘", "test") if hasattr(st, "add_entry") else None
 jid = st.add_job(eid, "버튼 색 바꿔줘", "버튼 색 바꾸기", "작업실", [], need="code", lvl="normal", uses="see,feel")
 st.update_job(jid, quiet=True, engine="claude", model="opus", status="done",

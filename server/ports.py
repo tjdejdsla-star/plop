@@ -11,17 +11,21 @@
     POST /project/P/scripts/run {name} → 그 프로젝트 폴더에서 터미널을 열어 실행 {term}
 """
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
 import http.client, json, os, re, secrets, signal, socket, subprocess, threading, time
 _LSOF = "/usr/sbin/lsof" if os.path.exists("/usr/sbin/lsof") else "lsof"   # lsof-1211: plop 은 launchd 로 떠서 PATH 에 /usr/sbin 이 없음
 from urllib.parse import unquote
 
 import config
+import macproc
 import safefile
 import workwhere
+import hooks
 
 _lock = threading.Lock()
 _ls = {"at": 0.0, "rows": []}
+_near = {"at": 0.0, "rows": []}
 SHARES = {}   # token → {port, until}
 LOADED = {"on": False}
 HOP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "proxy-authorization", "proxy-authenticate", "content-length",
@@ -79,7 +83,7 @@ def listening(fresh=False):
     if not fresh and time.time() - _ls["at"] < 3:
         return list(_ls["rows"])
     rows = {}
-    try:
+    with oops.quiet(OSError, ValueError, subprocess.SubprocessError):
         out = subprocess.run([_LSOF, "-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pcn"], capture_output=True, text=True, timeout=8,
                              stdin=subprocess.DEVNULL).stdout
         pid, cmd = None, ""
@@ -93,25 +97,56 @@ def listening(fresh=False):
                 if m:
                     port = int(m.group(1))
                     rows.setdefault(port, {"port": port, "pid": pid, "proc": cmd, "url": "http://localhost:%d" % port})
-    except (OSError, ValueError, subprocess.SubprocessError) as _oops_e:
-        oops.note(_oops_e)
     out = sorted(rows.values(), key=lambda r: r["port"])
     _ls.update(at=time.time(), rows=out)
     return list(out)
 
 
+def near():
+    """plop 이 띄운 것이 듣고 있는 포트. 화면 상태를 만들 때마다 부르므로 lsof·ps 를 띄우지 않고, 띄운 것만 바로 들여다본다 (macproc)."""
+    import term
+    if time.time() - _near["at"] >= 3:
+        me, seen, rows = os.getpid(), set(), {}
+        owners = term.roots(lambda pid: bool(pid) and macproc.parent(pid) is not None)
+        top = {x["pid"] for x in owners}
+        owners += [{"kind": "plop", "pid": x} for x in macproc.children(me) if x not in top and not term.helper(macproc.name(x))]
+        for o in owners:
+            for pid in [o["pid"]] + macproc.below(o["pid"]):
+                if pid == me or pid in seen:
+                    continue
+                seen.add(pid)
+                for port, _, how in macproc.tcp(pid):
+                    if how == macproc.LISTEN:
+                        rows.setdefault(port, _owned({"port": port, "pid": pid, "proc": macproc.name(pid), "url": "http://localhost:%d" % port}, o))
+        _near.update(at=time.time(), rows=[rows[p] for p in sorted(rows)])
+    return [_shared(dict(r)) for r in _near["rows"]]
+
+
+def _owned(r, o):
+    """누구 것인지: 일 번호나 터미널."""
+    if o.get("job"):
+        r["job"] = o["job"]
+    if o["kind"] == "term":
+        r["term"] = o["id"][5:]
+    return r
+
+
+def _shared(r):
+    """다른 기기에서 보게 열어 둔 포트면 그 주소를."""
+    for k, v in list(SHARES.items()):
+        if v["port"] == r["port"] and v["until"] > time.time():
+            r["shared"] = {"path": "/p/%s/" % k, "until": int(v["until"])}
+    return r
+
+
 def ports():
     import term
     owner = {}
-    try:
+    with oops.quiet():
         for p in term.procs():
             for x in term.tree(p["pid"]):
                 owner.setdefault(x, p)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     me = os.getpid()
-    now = time.time()
-    shared = {v["port"]: (k, v) for k, v in SHARES.items() if v["until"] > now}
     out = []
     for r in listening():
         r = dict(r)
@@ -119,15 +154,7 @@ def ports():
         r["mine"] = bool(o) and r["pid"] != me
         if r["pid"] == me:
             r["plop"] = True
-        if o:
-            if o.get("job"):
-                r["job"] = o["job"]
-            if o["kind"] == "term":
-                r["term"] = o["id"][5:]
-        if r["port"] in shared:
-            k, v = shared[r["port"]]
-            r["shared"] = {"path": "/p/%s/" % k, "until": int(v["until"])}
-        out.append(r)
+        out.append(_shared(_owned(r, o) if o else r))
     out.sort(key=lambda r: (not r["mine"], r["port"]))
     return out
 
@@ -151,7 +178,7 @@ def kill_port(port):
         pass
     except PermissionError:
         raise workwhere.Err(403, "그 프로세스를 끌 권한이 없어요.")
-    _ls["at"] = 0
+    _ls["at"] = _near["at"] = 0
     return {"ok": True, "port": port, "pid": r["pid"]}
 
 
@@ -175,7 +202,7 @@ def share(d):
         raise workwhere.Err(400, "minutes 는 숫자예요.")
     if not any(r["port"] == port for r in listening(fresh=True)):
         raise workwhere.Err(404, "그 포트를 듣는 것이 없어요.")
-    me_port = int(os.environ.get("HUB_PORT") or 8787)
+    me_port = int(os.environ.get("PLOP_SERVER_PORT") or 8787)
     if port == me_port:
         raise workwhere.Err(400, "plop 자신의 포트는 거칠 필요가 없어요.")
     for k, v in list(SHARES.items()):
@@ -244,26 +271,20 @@ def scripts(d):
     j = lambda n: os.path.join(d, n)
     runner = "pnpm" if os.path.exists(j("pnpm-lock.yaml")) else "yarn" if os.path.exists(j("yarn.lock")) else \
         "bun" if os.path.exists(j("bun.lockb")) or os.path.exists(j("bun.lock")) else "npm"
-    try:
+    with suppress(OSError, ValueError, AttributeError):
         pk = json.load(open(j("package.json"), encoding="utf-8"))
         for k in list((pk.get("scripts") or {}))[:30]:
             add(k, "%s run %s" % (runner, k), "package.json")
-    except (OSError, ValueError, AttributeError):
-        pass
-    try:
+    with suppress(OSError, ValueError, AttributeError):
         pj = json.load(open(j("plop.json"), encoding="utf-8"))
         for k, v in list((pj.get("scripts") or {}).items())[:30]:
             if isinstance(v, str) and v.strip():
                 add(str(k)[:40], v.strip()[:300], "plop.json")
-    except (OSError, ValueError, AttributeError):
-        pass
-    try:
+    with suppress(OSError):
         mk = open(j("Makefile"), encoding="utf-8", errors="replace").read()
         for t in re.findall(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*:(?!=)", mk, re.M)[:30]:
             if t not in (".PHONY",):
                 add(t, "make " + t, "Makefile")
-    except OSError:
-        pass
     if os.path.exists(j("Package.swift")):
         add("swift build", "swift build", "Package.swift")
         add("swift test", "swift test", "Package.swift")
@@ -281,11 +302,9 @@ def install(srv):
     Bad = srv.Bad
     LOADED["on"] = True
     workwhere.STORE["s"] = srv.STORE
-    try:
+    with oops.quiet():
         import term
         term.ENV_MORE.append(_term_env)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
     def wrap(fn):
         def f(h, qs, *a):
@@ -340,35 +359,28 @@ def install(srv):
                            "\n[iOS 시뮬레이터] 앱을 띄워 볼 땐 %s boot → install → launch → shot 을 쓴다(Simulator 창은 열지 않음, "
                            "누르기는 하지 않음). 이 일이 켠 기기는 일이 끝나면 plop 이 끈다." % os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "simshot.sh"))
         return None
-    try:
-        import hooks, worker as worker_mod
+    with oops.quiet():
+        import worker as worker_mod
         hooks.post(worker_mod, "read_prompt", read_prompt, by="ports")
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
     # plop 이 띄운 것이 듣는 포트를 state.ports 에 (조작판에 저절로)
     def _state(out):
-        if isinstance(out, dict) and _ls["rows"]:
-            try:
-                out["ports"] = [{k: r[k] for k in ("port", "proc", "url", "job", "term", "shared") if k in r} for r in ports() if r["mine"]][:20]
-            except Exception as _oops_e:
-                oops.note(_oops_e)
+        if isinstance(out, dict) and (macproc.ok() or _ls["rows"]):
+            with oops.quiet():
+                rows = near() if macproc.ok() else [r for r in ports() if r["mine"]]
+                out["ports"] = [{k: r[k] for k in ("port", "proc", "url", "job", "term", "shared") if k in r} for r in rows][:20]
         return None
-    try:
-        import hooks
+    with oops.quiet():
         hooks.post(srv.STORE, "state", _state, by="ports")
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
-    def loop():   # state 를 부를 때 lsof 를 기다리지 않게 뒤에서 가끔 새로
+    def loop():
         while True:
             time.sleep(15)
-            try:
-                listening(fresh=True)
+            with oops.quiet():
+                if not macproc.ok():   # state 를 부를 때 lsof 를 기다리지 않게 뒤에서 가끔 새로
+                    listening(fresh=True)
                 now = time.time()
                 for k in [k for k, v in SHARES.items() if v["until"] < now]:
                     SHARES.pop(k, None)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
     threading.Thread(target=loop, daemon=True, name="ports").start()
     return True

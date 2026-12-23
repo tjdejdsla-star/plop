@@ -1,11 +1,6 @@
 const WB={sort:'priority', direction:1, items:null, seq:0, failed:false, filter:'all', query:'', finding:false, pins:new Set()};
 const wbDate=new Intl.DateTimeFormat('ko-KR',{month:'short',day:'numeric'});
 const wbTime=new Intl.DateTimeFormat('ko-KR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
-function wbStamp(seconds){
-  if(!seconds) return '';
-  const d=new Date(seconds*1000);
-  return d.toDateString()===new Date().toDateString()?wbTime.format(d):wbDate.format(d);
-}
 const wbFilters={all:'전체',me:'내 차례',run:'하는 중',apply:'반영 대기',new:'새 결과',done:'지난 대화',pin:'고정',later:'나중에'};
 const wbMain=['all','me','run'];
 const wbMatch=(r,k)=>k==='all'||(k==='pin'?r.pinned:r.phase===k);
@@ -71,11 +66,16 @@ function wbSorted(hits){
 /* 824: 맥 작업실처럼 아무 대화도 안 열었을 때 오른쪽은 미리보기 */
 function wbPreviewHTML(){
   const rows=wbSorted(wbHits()), i=Math.max(0,rows.findIndex(t=>t.id===WB.preview)), t=rows[i];
-  if(!t) return '<div class="pg wbprev"></div>';
-  const step=(n,label)=>`<button class="ib${n>0?' fl':''}" data-act="wbStep" data-v="${rows[i+n]?.id||''}" aria-label="${label}" title="${label}"${rows[i+n]?'':' disabled'}>${ic('back')}</button>`;
+  const terms=WB.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const allRows=wbSorted((WB.items||[]).filter(r=>!terms.length||terms.every(q=>[r.title,r.project,r.engine,r.model,r.sub].join(' ').toLowerCase().includes(q))));
   const groups=new Map();
-  if(!WB.query&&WB.project==null) for(const r of rows) if(r.project) groups.set(r.project,[...(groups.get(r.project)||[]),r]);
+  if(!WB.query||WB.project!=null) for(const r of allRows) if(r.project) groups.set(r.project,[...(groups.get(r.project)||[]),r]);
+  const names=[...groups.keys()].sort((a,b)=>a.localeCompare(b,'ko')).slice(0,8);
+  if(WB.project!=null&&!names.includes(WB.project)){ names.unshift(WB.project); if(names.length>8) names.pop(); }
   const count=list=>{ const me=list.filter(r=>r.phase==='me').length, run=list.filter(r=>r.phase==='run').length; return me?'내 차례 '+me:run?'하는 중 '+run:list.length+'개'; };
+  const projBlock=(names.length&&(!WB.query||WB.project!=null))?`<div class="wbp-p"><div class="wbp-ph"><b>프로젝트별 보기</b>${WB.project!=null?`<button data-act="wbProject">전체 보기</button>`:''}</div>${names.map(name=>{ const list=groups.get(name)||[], on=WB.project===name; return `<button class="${on?'on':''}" data-act="wbProject" data-v="${esc(name)}" aria-pressed="${on}" title="${on?'누르면 필터 해제':esc(PN(name))+' 프로젝트만 보기'}">${ic('deskFolder')}<span>${esc(PN(name))}</span><small>${count(list)}</small>${ic(on?'x':'chev')}</button>`; }).join('')}</div>`:'';
+  if(!t) return projBlock?`<div class="pg wbprev"><div class="bd"><p class="wb-msg" role="status">대화 없음</p>${projBlock}</div></div>`:'<div class="pg wbprev"></div>';
+  const step=(n,label)=>`<button class="ib${n>0?' fl':''}" data-act="wbStep" data-v="${rows[i+n]?.id||''}" aria-label="${label}" title="${label}"${rows[i+n]?'':' disabled'}>${ic('back')}</button>`;
   const meta=[wbFilters[t.phase],PN(t.project),t.model||t.engine].filter(Boolean);
   const sub=(t.sub||'').trim();
   return `<div class="pg wbprev"><div class="bd">
@@ -83,7 +83,7 @@ function wbPreviewHTML(){
     <h2>${esc(t.title)}</h2><p class="wbp-m">${meta.map(x=>`<span>${esc(x)}</span>`).join('')}</p>
     ${sub&&![t.title,t.project,wbFilters[t.phase]].includes(sub)?`<p class="wbp-s">${esc(sub)}</p>`:''}
     <div class="wbp-a"><button class="btn k" data-act="wbOpen" data-id="${t.id}">대화 열기</button></div>
-    ${groups.size?`<div class="wbp-p"><b>프로젝트별 보기</b>${[...groups].sort((a,b)=>a[0].localeCompare(b[0],'ko')).slice(0,8).map(([name,list])=>`<button data-act="wbProject" data-v="${esc(name)}">${ic('deskFolder')}<span>${esc(PN(name))}</span><small>${count(list)}</small>${ic('chev')}</button>`).join('')}</div>`:''}
+    ${projBlock}
   </div></div>`;
 }
 // The server already orders the rows. Only a title is added where the group changes.
@@ -202,7 +202,7 @@ function wbAction(a,id,v,keys=false){
   if(a==='wbFind') return wbFind(!wbFinding());
   if(a==='wbFilter'){ WB.filter=v; wbReorder(a,v); return; }
   if(a==='wbFold'){ const f=WB.folded||=new Set; f.has(v)?f.delete(v):f.add(v); wbReorder(a,v); return; }
-  if(a==='wbProject'){ WB.project=v??null; WB.preview=null; wbReorder(a,v); return; }
+  if(a==='wbProject'){ WB.project=(v&&WB.project!==v)?v:null; WB.preview=null; wbReorder(a,v); return; }
   if(a==='wbStep'){ WB.preview=+v; renderMain(); return; }
   if(a==='wbReset'){ WB.query=''; WB.filter='all'; WB.project=null; delete DRAFT.wbQuery; wbReorder(a,v); return; }
   if(!t) return;

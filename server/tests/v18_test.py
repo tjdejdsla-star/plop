@@ -2,52 +2,28 @@
 # -*- coding: utf-8 -*-
 """v1.8 시험: 종류별 허락 설정, 확인을 기다리는 일이 다른 일을 막지 않음.  python3 tests/v18_test.py"""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
+import _tools
+from _tools import check, wait_for
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub18-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop18-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=WORK, PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=tmp + "/claude",
            FAKE_SLOW="2", PYTHONDONTWRITEBYTECODE="1")
-env.pop("HUB_PARALLEL", None)
+env.pop("PLOP_PARALLEL", None)
 os.makedirs(WORK + "/모임")
 os.makedirs(tmp + "/data")
 os.makedirs(tmp + "/else")
 with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' % (sys.executable, HERE))
 os.chmod(tmp + "/claude", 0o755)
-ok_n = 0
 
 
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
-
-
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
-
-
-def wait_for(fn, sec=20):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.2)
-    return None
+call = _tools.caller(BASE)
 
 
 def ask(tool, inp):
@@ -73,7 +49,7 @@ def clear():
         call("/ask/%d" % a["id"], {"allow": False, "remember": False})
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
 for _w in range(150):   # perm-1210 켜질 때 먼저 찍는 줄이 생겨 한 줄 읽기로는 모자람: 응답할 때까지 기다림
     try:
@@ -142,9 +118,9 @@ try:
     aid, st, _ = bash("curl -s -X POST http://127.0.0.1:%d/permissions -d '{\"preset\":\"free\"}'" % PORT)
     check("플롭 자신의 설정을 바꾸는 명령은 매번 묻는다", st == "pending" and card(aid)["cat"] == "system" and not card(aid).get("remember"))
     check("플롭 자신의 현황을 읽는 것은 읽기다", bash("curl -s http://127.0.0.1:%d/status.txt" % PORT)[1] == "allowed")
-    aid, st, _ = ask("Edit", {"file_path": HUB + "/server.py"})
+    aid, st, _ = ask("Edit", {"file_path": PLOP + "/server.py"})
     check("플롭 자신의 코드를 고치는 것은 '플롭 자신 고치기'로 매번 묻는다", st == "pending" and card(aid)["cat"] == "hub" and not card(aid).get("remember"))
-    aid, st, _ = ask("Edit", {"file_path": HUB + "/permissions.py"})
+    aid, st, _ = ask("Edit", {"file_path": PLOP + "/permissions.py"})
     check("허락을 정하는 코드는 system 으로 매번 묻는다", st == "pending" and card(aid)["cat"] == "system")
     aid, st, _ = bash("sed -i '' 's/a/b/' %s/data/config.json" % tmp)
     check("플롭 자신의 설정 파일을 고치는 것도 매번 묻는다", st == "pending" and card(aid)["cat"] in ("system", "secret") and not card(aid).get("remember"))
@@ -368,6 +344,6 @@ try:
     check("html 결과는 페이지로 열린다", r.headers.get("Content-Type", "").startswith("text/html") and b"<button" in r.read())
     check("페이지 안의 단추는 눌리고 플롭 주소에는 닿지 못한다", "sandbox allow-scripts;" in csp and "allow-same-origin" not in csp and "script-src 'unsafe-inline'" in csp)
     check("바깥으로 보내는 길과 바깥 스크립트는 막혀 있다", "default-src 'none'" in csp and "connect-src" not in csp and "form-action 'none'" in csp and "script-src 'unsafe-inline';" in csp)
-    print("\n모두 통과 (%d개)" % ok_n)
+    print("\n모두 통과 (%d개)" % check.n)
 finally:
     srv.terminate()

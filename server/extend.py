@@ -33,6 +33,7 @@ API  GET /extend · POST /extend/<id> {on} · POST /extend/<id>/delete · GET /e
 끄기: config "extend": {"off": true} (목록·주소는 그대로, 작성칸 알아듣기·새 판 확인·끼울 자리만 멈춤)
 """
 from __future__ import annotations
+from contextlib import suppress
 
 import oops  # c1-1210
 import safefile  # a1-1210
@@ -40,7 +41,10 @@ import hooks
 import hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, threading, time, zipfile
 
 import config
+import oldnames
 import addons
+import plain
+import connectors, i18n, permmode
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUNDLE = os.path.join(HERE, "bundle")
@@ -91,10 +95,8 @@ def _one(s, n=160):
 
 
 def _changed(store=None):
-    try:
+    with oops.quiet():
         (store or X["store"]).changed()
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 def _trash(path):
@@ -148,15 +150,13 @@ def parse_status(out):
 
 
 def _claude_bin():
-    try:
+    with oops.quiet():
         import engines
         e = engines.get("claude")
         b = e.bin() if e and hasattr(e, "bin") else None
         if b:
             return b
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    return os.environ.get("HUB_CLAUDE") or "claude"
+    return os.environ.get("PLOP_CLAUDE") or "claude"
 
 
 def _probe_mcp():
@@ -164,7 +164,6 @@ def _probe_mcp():
     if isinstance(fake, str):
         return parse_status(fake), None
     try:
-        import connectors
         env = connectors._env()
     except Exception:
         env = dict(os.environ)
@@ -208,13 +207,10 @@ def service_state(key, rows=None):
     """서비스 하나가 지금 어떤가: ready|login|install|unknown, 이어진 이름."""
     s = SERVICES[key]
     if s.get("kind"):
-        try:
-            import connectors
+        with oops.quiet():
             for it in connectors.status()["items"]:
                 if it["kind"] == s["kind"]:
                     return ({"on": "ready", "paused": "ready", "off": "install"}.get(it["state"], "unknown"), ", ".join(it.get("via") or []))
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     rows = mcp_rows() if rows is None else rows
     if rows is None:
         return "unknown", ""
@@ -230,11 +226,8 @@ def service_state(key, rows=None):
 def connect_how(key):
     s = SERVICES[key]
     if s.get("kind"):
-        try:
-            import connectors
+        with oops.quiet():
             return connectors.how(s["kind"])
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     return ("claude.ai 설정 > 커넥터에서 %s 을(를) 찾아 연결을 누르면 돼요. 연결한 뒤 이 카드의 '다시 확인'을 누르면 바로 써요."
             % s["name"])
 
@@ -246,12 +239,10 @@ _SO = {"m": None, "v": set()}
 def _start_off():
     """꾸러미에서 start_off 인 것(받을 때 인터넷에서 내려받는 MCP 등): 사용자가 켜기(job_kit.on) 전엔 꺼진 것으로."""
     p = os.path.join(HERE, "bundle", "bundle.json")
-    try:
+    with oops.quiet():
         m = os.path.getmtime(p)
         if _SO["m"] != m:
             _SO.update(m=m, v={str(i.get("name")) for i in json.load(open(p, encoding="utf-8")).get("items") or [] if i.get("start_off")})
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return _SO["v"] - set(str(x) for x in (kconf().get("on") or []))
 
 
@@ -339,13 +330,11 @@ def _user_mcp_names():
     """(이름, 어디서) — ~/.claude.json 의 맨 위 mcpServers 와 프로젝트별 mcpServers. 값은 읽지 않는다."""
     import kit
     out = [(n, "사용자") for n in kit.user_mcp()]
-    try:
+    with oops.quiet():
         d = kit._cached(kit._UM, os.path.expanduser("~/.claude.json"), lambda p: json.load(open(p, encoding="utf-8")) if p else {})
         for path, pd in ((d or {}).get("projects") or {}).items():
             for n in ((pd or {}).get("mcpServers") or {}):
                 out.append((n, "프로젝트 %s" % os.path.basename(str(path).rstrip("/"))[:30]))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return out
 
 
@@ -355,7 +344,7 @@ def _mcp_items(store, rows):
     rowmap = {r["name"]: r for r in rows or []}
     known = {it["name"] for it in kit.items("mcp")}
     for n, where in _user_mcp_names():
-        if n in seen or n == "hub" or n in known:
+        if n in seen or n == oldnames.GATE or n in known:
             continue
         seen.add(n)
         r = rowmap.get(n)
@@ -382,7 +371,6 @@ def _mcp_items(store, rows):
 
 
 def _lang_items():
-    import i18n
     out = []
     for code in i18n.available():
         mine = os.path.isfile(os.path.join(config.DATA, "locales", code + ".json"))
@@ -398,10 +386,8 @@ def _ai_items():
     mine = set(_engine_defs())
     for name, c in engines.confs().items():
         e = None
-        try:
+        with oops.quiet():
             e = engines.get(name)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         if c.get("off"):
             st = "ready"
         elif e is None:
@@ -428,7 +414,7 @@ def items(store=None):
             out += fn(*args)
         except Exception as e:
             oops.note(e)
-            sys.stderr.write("[hub] extend %s: %s %s\n" % (fn.__name__, type(e).__name__, str(e)[:120]))
+            sys.stderr.write("[plop] extend %s: %s %s\n" % (fn.__name__, type(e).__name__, str(e)[:120]))
     return out
 
 
@@ -497,7 +483,7 @@ def _mine(names):
             _trash(d)
         return
     r = subprocess.run([sys.executable or "python3", os.path.join(BUNDLE, "pack.py"), "mine"] + list(names), capture_output=True, text=True,
-                       timeout=120, env=dict(os.environ, HUB_DATA=config.DATA))
+                       timeout=120, env=dict(os.environ, PLOP_DATA=config.DATA))
     if r.returncode != 0:
         raise RuntimeError("내 스킬 묶음을 다시 만들지 못했어요.")
 
@@ -541,18 +527,16 @@ def log_of(store, iid, n=8):
     kind, name = ID_RE.match(iid).groups()
     pat = {"addon": "addon %s:" % name, "bundle": name, "mcp": name, "ai": name}.get(kind)
     if pat:
-        for f in ("server.log", "hub.log"):
+        for f in ("server.log", "plop.log"):   # 뒤의 것은 처음 쓰던 기록 이름
             p = os.path.join(config.DATA, f)
             if not os.path.isfile(p):
                 continue
-            try:
+            with suppress(OSError):
                 with open(p, "rb") as fh:
                     fh.seek(max(0, os.path.getsize(p) - 400000))
                     tail = fh.read().decode("utf-8", "replace").splitlines()
-                hit = [ln.strip()[:240] for ln in tail if pat in ln and ("[hub]" in ln or "error" in ln.lower())]
+                hit = [ln.strip()[:240] for ln in tail if pat in ln and (any(t in ln for t in oldnames.TAGS) or "error" in ln.lower())]
                 lines += hit[-n:]
-            except OSError:
-                pass
     return {"id": iid, "lines": lines[-n:], "state": cur["state"]}
 
 
@@ -593,13 +577,11 @@ def scopes_of(info):
     tid, proj = info.get("thread"), info.get("topic") or info.get("project")
     st = X["store"]
     if st is not None and jid and not tid:
-        try:
+        with oops.quiet():
             import dispatch
             tid = dispatch.mapped(st, "job", int(jid))
             if tid and not proj:
                 proj = (dispatch.thread(st, tid) or {}).get("project")
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     if proj:
         out.append("project:%s" % proj)
     if tid:
@@ -615,12 +597,10 @@ def _received_mcp():
     if os.path.isdir(d):
         for f in sorted(os.listdir(d)):
             if f.endswith(".json"):
-                try:
+                with suppress(OSError, ValueError):
                     v = json.load(open(os.path.join(d, f), encoding="utf-8"))
                     if isinstance(v.get("server"), dict):
                         out[f[:-5]] = v
-                except (OSError, ValueError):
-                    pass
     return out
 
 
@@ -662,7 +642,7 @@ def mcp_filter(out, info, text=""):
 def pick_view(scope):
     import kit
     p = _pick().get(scope) or {}
-    names = sorted(set([n for n, _ in _user_mcp_names() if n != "hub"] + [it["name"] for it in kit.items("mcp")]))
+    names = sorted(set([n for n, _ in _user_mcp_names() if n != oldnames.GATE] + [it["name"] for it in kit.items("mcp")]))
     return {"scope": scope, "items": [{"name": n, "use": True if n in (p.get("use") or []) else (False if n in (p.get("skip") or []) else None),
                                         "off": n in _mcp_off()} for n in names]}
 
@@ -707,18 +687,14 @@ def _items_post(out, kind=None):
 LEVEL_NEED = {"read": "read", "write": "basic", "run": "basic"}
 
 
+@oops.give('basic')
 def _job_level(info):
-    try:
-        import permmode
-        return permmode.of_job((info or {}).get("id"), info if isinstance(info, dict) else None)
-    except Exception:
-        return "basic"
+    return permmode.of_job((info or {}).get("id"), info if isinstance(info, dict) else None)
 
 
 def level_ok(need, level):
     """874: 일의 권한 단계가 이 항목이 바라는 크기를 받는가. Read only 일에는 read 만."""
     try:
-        import permmode
         order = permmode.ORDER
     except Exception:
         order = ("read", "basic", "manual", "auto", "super")
@@ -793,7 +769,7 @@ def _say(store, tid, text, extra=None):
         dispatch.attach(store, "talk", t, tid, at=_now())
         return t
     except Exception as e:
-        sys.stderr.write("[hub] extend say: %s\n" % type(e).__name__)
+        sys.stderr.write("[plop] extend say: %s\n" % type(e).__name__)
         return None
 
 
@@ -813,7 +789,7 @@ def open_card(store, kind, title, text, acts, ref, sub="", where=None, thread=No
         flow.add_news(store, tid, flow.phase(store, dispatch.thread(store, tid)))
         flow._send(store, "turn", title, _one(text, 160), {"level": 1, "open": "thread:%d" % tid, "nid": "extend-%s" % cid, "thread": tid, "flow": True})
     except Exception as e:
-        sys.stderr.write("[hub] extend news: %s\n" % type(e).__name__)
+        sys.stderr.write("[plop] extend news: %s\n" % type(e).__name__)
     return c
 
 
@@ -829,11 +805,9 @@ def close_card(store, cid, line=None, state="done"):
 
 
 def _bump():
-    try:
+    with oops.quiet():
         import flow
         flow.bump()
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 def wrap_flow():
@@ -866,7 +840,7 @@ def wrap_flow():
 
     def _candidates(st):
         rows = raw_cand(st)
-        try:
+        with oops.quiet():
             have = {r["id"] for r in rows}
             for c in _cards(st).values():
                 tid = c.get("thread")
@@ -875,8 +849,6 @@ def wrap_flow():
                     if r:
                         rows = rows + [dict(r[0])]
                         have.add(tid)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return rows
     flow.phase, flow._candidates = phase, _candidates
 
@@ -933,9 +905,11 @@ def wrap_capture(store, worker):
         if src in ("schedule", "signal") or att or kw.get("many") or conf().get("off"):
             return inner(text, src, mode, want, att=att, **kw)
         fire_event("turn.before", {"text": _one(text, 400), "src": src})
-        key = wants_connect(text)
+        key, plug = wants_connect(text), _wants_add(text)
+        if (key or plug) and plain.read_by_ai(worker, text, src, mode, want):   # 연결해서 무엇을 해 달라거나 연결을 묻는 말은 AI 가 읽는다
+            key = key if plain.only(text, SERVICES[key]["match"] if key else "$^", r"연결|이어|잇|붙여|붙이|connect") else None
+            plug = plug if plug and _REPO_RE.search(plug) else None
         if not key:
-            plug = _wants_add(text)
             if not plug:
                 return inner(text, src, mode, want, att=att, **kw)
             me = store.add_talk("me", str(text).strip())
@@ -947,11 +921,17 @@ def wrap_capture(store, worker):
             _changed(store)
             return {"parts": [], "talk": {"id": me, "reply_id": reply}, "extend_add": (d or {}).get("id")}
         me = store.add_talk("me", str(text).strip())
-        try:
-            out = connect(store, key)
-            reply = store.add_talk("hub", out["text"] if out["state"] == "ready" else "%s 연결 카드를 올렸어요. 이으면 저절로 내려가요." % SERVICES[key]["name"])
-        except Exception as e:
-            reply = store.add_talk("hub", _one("연결을 확인하지 못했어요. %s" % e, 200))
+        reply = store.add_talk("hub", "", done=False, extra={"reply_to": me})
+
+        def look():   # 이미 이어져 있는지 알아보는 데 몇 초 걸린다. 받은 말은 바로 받고 답은 뒤에 채운다
+            try:
+                out = connect(store, key)
+                say = out["text"] if out["state"] == "ready" else "%s 연결 카드를 올렸어요. 이으면 저절로 내려가요." % SERVICES[key]["name"]
+            except Exception as e:
+                say = _one("연결을 확인하지 못했어요. %s" % e, 200)
+            store.set_talk(reply, say, done=True)
+            _changed(store)
+        threading.Thread(target=look, daemon=True, name="extend-connect").start()
         _changed(store)
         return {"parts": [], "talk": {"id": me, "reply_id": reply}, "extend_connect": key}
     worker.capture = capture
@@ -959,6 +939,7 @@ def wrap_capture(store, worker):
 
 _ADD_RE = re.compile(r"(플러그인|스킬|skill|plugin|mcp|기능)\S*\s*.{0,10}(붙여|붙이|추가|설치|받아)", re.I)
 _URL_RE = re.compile(r"https://[A-Za-z0-9.\-]+/[^\s'\"<>]{1,300}")
+_REPO_RE = re.compile(r"//(?:[\w-]+\.)*(?:github|gitlab|bitbucket|codeberg)\.|\.(?:zip|git|plugin|skill|json|md)(?:$|[?#])", re.I)   # 받아서 붙일 수 있는 것이 놓이는 자리
 
 
 def _wants_add(text):
@@ -1204,7 +1185,7 @@ def ai_review(kind, src, rule):
         d = addons._json_obj(txt)
         return d if isinstance(d, dict) else None
     except Exception as e:
-        sys.stderr.write("[hub] extend review: %s\n" % _one(e, 120))
+        sys.stderr.write("[plop] extend review: %s\n" % _one(e, 120))
         return None
 
 
@@ -1342,17 +1323,15 @@ def attach(store, sid):
         servers = servers.get("mcpServers") if isinstance(servers.get("mcpServers"), dict) else servers
         os.makedirs(droot("mcp"), exist_ok=True)
         import kit
-        taken = {it["name"] for it in kit.items() if not it.get("received")} | {"hub", "plop"}
+        taken = {it["name"] for it in kit.items() if not it.get("received")} | {oldnames.GATE, "plop"}
         names = []
         for n, v in servers.items():
             if not isinstance(v, dict):
                 continue
             nm = _clean_name(n, taken)
             safefile.write_json(droot("mcp", nm + ".json"), dict(meta, server=v, name=nm), indent=1)
-            try:
+            with suppress(OSError):
                 os.chmod(droot("mcp", nm + ".json"), 0o600)
-            except OSError:
-                pass
             names.append(nm)
         into = "bundle:" + (names[0] if names else rec["name"])
     else:
@@ -1737,7 +1716,7 @@ def _site_run(a, spec, event, site_path, jid):
     try:
         addons.run_cmd(a, spec, stdin=json.dumps({"event": event, "site": site_path, "job": jid}, ensure_ascii=False))
     except Exception as e:
-        sys.stderr.write("[hub] addon %s: %s %s\n" % (a["id"], event, _one(e, 160)))
+        sys.stderr.write("[plop] addon %s: %s %s\n" % (a["id"], event, _one(e, 160)))
 
 
 def tool_rules():
@@ -1775,10 +1754,8 @@ _SRC_SAY = re.compile(r"(리니어|linear|지라|jira|노션|notion|슬랙|slack
 
 def notes_post(out, info, text="", engine=""):
     add = []
-    try:
+    with oops.quiet():
         add.append(job_start_note(info, text))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     m = _SRC_SAY.search(str(text or "")[:4000])
     if m:
         add.append("\n\n[붙일 것] 말한 곳(%s)의 것을 이어진 커넥터로 읽어 이 일에 붙이세요. 이어져 있지 않으면 못 읽었다고 적고 어떻게 이으면 되는지 한 줄 남겨요."
@@ -1788,16 +1765,12 @@ def notes_post(out, info, text="", engine=""):
     if held:
         add.append("\n\n[못 붙인 것] " + "; ".join("%s 는 '%s' 권한이 필요해 이 일(%s)에는 붙이지 않았어요" % (n, NEED_WORD.get(nd, nd), lv.capitalize() if lv != "read" else "Read only")
                                              for n, (nd, lv) in list(held.items())[:4]))
-    try:
+    with oops.quiet():
         import plopcall
         add.append(plopcall.cli_note(info, engine))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    try:
+    with oops.quiet():
         import direct_mac
         add.append(direct_mac.guide(jid))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return (out or "") + "".join(a for a in add if a)
 
 
@@ -1930,7 +1903,7 @@ def get_bundle(store, iid):
     def go():
         try:
             r = subprocess.run([sys.executable or "python3", os.path.join(BUNDLE, "pack.py"), "get", name], capture_output=True, text=True,
-                               timeout=600, env=dict(os.environ, HUB_DATA=config.DATA))
+                               timeout=600, env=dict(os.environ, PLOP_DATA=config.DATA))
             ok = r.returncode == 0
         except Exception:
             ok = False
@@ -1948,12 +1921,10 @@ def _engine_defs():
     if os.path.isdir(d):
         for f in sorted(os.listdir(d)):
             if f.endswith(".json") and NAME_RE.match(f[:-5]):
-                try:
+                with suppress(OSError, ValueError):
                     v = json.load(open(os.path.join(d, f), encoding="utf-8"))
                     if isinstance(v, dict) and v.get("type") in ("openai", "acp"):   # 명령을 새로 심지 못하게: 주소로 붙는 두 종류만
                         out[f[:-5]] = v
-                except (OSError, ValueError):
-                    pass
     return out
 
 
@@ -1972,28 +1943,22 @@ def install(srv):
     import kit
     hooks.post(kit, "items", _items_post, by="extend")
     hooks.post(kit, "pick_items", _pick_post, by="extend")
-    hooks.post(kit, "mcp_servers", lambda out, info, text="", c=None, user=None: mcp_filter(out, info, text), by="extend")
+    hooks.post(kit, "mcp_servers", lambda out, info, text="", c=None, user=None, **_kw: mcp_filter(out, info, text), by="extend")
     hooks.post(kit, "notes", notes_post, by="extend")
     hooks.post(kit, "plugin_settings", settings_post, by="extend")
     hooks.post(addons, "load", _load_post, by="extend")
-    try:
+    with oops.quiet():
         import engines
         hooks.post(engines, "confs", _confs_post, by="extend")
-    except Exception as e:
-        oops.note(e)
 
     def finish_post(_none, jid, summary, path, result_text=None):
-        try:
+        with oops.quiet():
             fire_event("job.end", {"id": int(jid), "summary": _one(summary, 400)})
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     hooks.post(store, "finish_job", finish_post, by="extend")
 
     def ask_post(out, kind, title, what, frm, *a, **k):
-        try:
+        with oops.quiet():
             fire_event("ask", {"id": out, "kind": kind, "title": _one(title, 200), "what": _one(what, 300)})
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     if hasattr(store, "add_ask"):
         hooks.post(store, "add_ask", ask_post, by="extend")
 
@@ -2001,34 +1966,28 @@ def install(srv):
         if role == "hub" and k.get("done", a[0] if a else True):
             fire_event("turn.after", {"id": out, "text": _one(text, 400)})
     hooks.post(store, "add_talk", talk_post, by="extend")
-    try:
+    with oops.quiet():
         import worksite
         hooks.post(worksite, "open_site", lambda out, path, jid, *a, **k: site_event("site.open", out["dir"], jid)
                    if isinstance(out, dict) and out.get("new") and out.get("dir") else None, by="extend")
         raw_rm = worksite._remove_worktree
 
         def _remove_worktree(s, *a, **k):
-            try:
+            with oops.quiet():
                 if isinstance(s, dict) and s.get("dir"):
                     site_event("site.close", s["dir"], s.get("job"))
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             return raw_rm(s, *a, **k)
         worksite._remove_worktree = _remove_worktree
-    except Exception as e:
-        oops.note(e)
-    try:
+    with oops.quiet():
         tool_rules()
-    except Exception as e:
-        oops.note(e)
     try:
         wrap_addonplan()
     except Exception as e:
-        sys.stderr.write("[hub] extend addonplan: %s\n" % type(e).__name__)
+        sys.stderr.write("[plop] extend addonplan: %s\n" % type(e).__name__)
     try:
         wrap_flow()
     except Exception as e:
-        sys.stderr.write("[hub] extend flow: %s\n" % type(e).__name__)
+        sys.stderr.write("[plop] extend flow: %s\n" % type(e).__name__)
     if X["worker"] is not None:
         wrap_capture(store, X["worker"])
 
@@ -2044,10 +2003,8 @@ def install(srv):
         store.state_fns.append(extra)
     else:   # store 에 state_fns 가 없으면 addons 처럼 store.state 뒤에 더한다
         def state_plus(out):
-            try:
+            with oops.quiet():
                 out.update(extra())
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         hooks.post(store, "state", state_plus, by="extend")
 
     def _call(fn, *a, **k):
@@ -2132,12 +2089,9 @@ def install(srv):
         h.body()
         if key not in SERVICES:
             raise Bad(404, "모르는 서비스예요.")
-        try:
+        with oops.quiet():
             if SERVICES[key].get("kind"):
-                import connectors
                 connectors.probe()
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return _call(connect, store, key)
 
     def r_cdrop(h, qs, key):
@@ -2209,7 +2163,7 @@ def install(srv):
                     if conf().get("updates", True) is not False:
                         check_updates(store)
             except Exception as e:
-                sys.stderr.write("[hub] extend loop: %s\n" % type(e).__name__)
+                sys.stderr.write("[plop] extend loop: %s\n" % type(e).__name__)
             time.sleep(300)
-    if os.environ.get("HUB_EXTEND_LOOP", "1") != "0":
+    if os.environ.get("PLOP_EXTEND_LOOP", "1") != "0":
         threading.Thread(target=loop, daemon=True, name="extend").start()

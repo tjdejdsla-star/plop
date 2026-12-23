@@ -3,9 +3,10 @@
 """notify1-1211: 알림 고르기(568 종류별·574 기기별·577 보는 줄·583 안 읽음으로·584 프로젝트 조용히·592 잠금 화면 가리기).
 바깥으로는 아무것도 보내지 않는다(보내기는 가짜). python3 tests/notify1_1211_test.py"""
 import json, os, subprocess, sys, tempfile, time, types
+from _tools import check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
+PLOP = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="notify1211-"))
 DATA = tmp + "/data"
 os.makedirs(DATA + "/secrets")
@@ -14,21 +15,11 @@ json.dump(CONF, open(DATA + "/config.json", "w"))
 KEY = DATA + "/secrets/AuthKey_TESTKEY123.p8"
 subprocess.run(["/usr/bin/openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", tmp + "/ec.pem"], check=True)
 subprocess.run(["/usr/bin/openssl", "pkcs8", "-topk8", "-nocrypt", "-in", tmp + "/ec.pem", "-out", KEY], check=True)
-os.environ.update(HUB_DATA=DATA, HUB_CONFIG=DATA + "/config.json", HUB_LINK="0")
-sys.path.insert(0, HUB)
+os.environ.update(PLOP_DATA=DATA, PLOP_CONFIG=DATA + "/config.json", PLOP_LINK="0")
+sys.path.insert(0, PLOP)
 sys.dont_write_bytecode = True
 import config, notice, presence, notifseen, store as storemod  # noqa: E402
 from channels import apns  # noqa: E402
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 class Bad(Exception):
@@ -44,7 +35,7 @@ class H:
         return self._b
 
 
-st = storemod.Store(tmp + "/hub.db")
+st = storemod.Store(tmp + "/plop.db")
 st.x("CREATE TABLE IF NOT EXISTS threads(id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT, cand TEXT, title TEXT, state TEXT DEFAULT 'open', created REAL, updated REAL)")
 st.x("CREATE TABLE IF NOT EXISTS thread_items(kind TEXT, ref INTEGER, thread INTEGER, at REAL, PRIMARY KEY(kind, ref))")
 cols = [r[1] for r in st.db.execute("PRAGMA table_info(jobs)")]
@@ -200,4 +191,4 @@ check("이상한 열쇠 400", c == 400, (c, out))
 c, out = call(r"/notif/seen", "POST", {"keys": "x"})
 check("keys 는 목록만", c == 400, (c, out))
 check("get 에 unread 칸", "unread" in notifseen.get(st))
-print("통과 %d" % ok_n)
+print("통과 %d" % check.n)

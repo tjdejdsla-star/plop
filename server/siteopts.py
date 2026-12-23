@@ -13,12 +13,16 @@
    pr: "never" 여도 PR·푸시는 원래대로 늘 묻는다(never 면 PR 단추·제안을 내지 않을 뿐). 명령줄·git 스레드가 이 칸을 읽는다.
 """
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
 import json, os, re, subprocess, threading, time
 from urllib.parse import unquote
 
 import config
+import oldnames
 import safefile
+import sqlite3
+import hooks, workwhere
 
 DEFAULT_PREFIX = "plop-"
 PR = ("ask", "never")
@@ -68,8 +72,7 @@ def mode_of(jid, data=None):
     if not ents:
         return "new"
     try:
-        import sqlite3
-        db = sqlite3.connect("file:%s?mode=ro" % os.path.join(data or config.DATA, "hub.db"), uri=True, timeout=3)
+        db = sqlite3.connect("file:%s?mode=ro" % oldnames.db(data or config.DATA), uri=True, timeout=3)
         try:
             r = db.execute("SELECT entry_id, parent FROM jobs WHERE id=?", (int(jid),)).fetchone()
         finally:
@@ -94,19 +97,16 @@ def on_capture(store, d, out):
         ids.append(q["job"])
     for jid in ids:
         _set("jobs", jid, v)
-        try:
+        with oops.quiet():
             r = store.q("SELECT entry_id FROM jobs WHERE id=?", (jid,))
             if r and r[0]["entry_id"]:
                 _set("entries", int(r[0]["entry_id"]), v)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     out["site"] = v
 
 
 def options(store, project=None):
     """이어 쓸 수 있는 가지 [{id:"reuse:N", job, title, branch, origin, state}]."""
     import worksite
-    import workwhere
     ids = None
     if project:
         try:
@@ -274,11 +274,8 @@ def save_rules(project, d):
         cur.update(clean)
         allr[name] = cur
         safefile.write_json(_p("project_rules.json"), allr, indent=1)
-    try:
-        import workwhere
+    with oops.quiet():
         workwhere._cache["roots"] = None
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return cur
 
 
@@ -301,7 +298,6 @@ def read_repo(origin):
 
 def project_of_dir(origin):
     """그 폴더의 프로젝트 이름(규칙 dir 또는 그 프로젝트 일들이 쓰던 저장소)."""
-    import workwhere
     rp = os.path.realpath(origin)
     allr = all_rules()
     for name, r in allr.items():
@@ -417,17 +413,14 @@ def guess(d):
         setup.append("cargo fetch"); found.append("Cargo.toml")
     if has("Makefile"):
         found.append("Makefile")
-        try:
+        with suppress(OSError):
             tg = re.findall(r"^(setup|deps|bootstrap|install)\s*:", open(os.path.join(d, "Makefile"), encoding="utf-8", errors="replace").read(), re.M)
             if tg and not setup:
                 setup.append("make " + tg[0])
-        except OSError:
-            pass
     return {"setup": setup, "shared": shared, "term": term, "found": found}
 
 
 def rules_view(store, project):
-    import workwhere
     d = workwhere.project_dir(project)
     plop_side = dict(all_rules().get(project) or {})
     repo, err = read_repo(_top(d)) if d else (None, None)
@@ -501,7 +494,6 @@ def install(srv):
         return rules_view(store, unquote(p))
 
     def r_guess(h, qs, p):
-        import workwhere
         d = workwhere.project_dir(unquote(p))
         if not d:
             raise Bad(404, "그 프로젝트의 폴더를 아직 몰라요. 프로젝트 규칙에 dir 를 적어 주세요.")
@@ -513,7 +505,7 @@ def install(srv):
 
     # plop.json 이 깨졌으면 그 일 결과 첫머리에 한 줄
     def pre_finish(jid, summary, path, result_text=None, *a, **k):
-        try:
+        with oops.quiet():
             import worksite
             for s in worksite.load(jid).get("sites") or []:
                 why = BAD.get(os.path.realpath(s.get("origin") or ""))
@@ -521,18 +513,11 @@ def install(srv):
                     line = "준비 파일 plop.json 을 읽지 못했어요: %s" % why
                     if line not in str(summary or ""):
                         return {"summary": line + "\n" + str(summary or "")}
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return None
-    try:
-        import hooks
+    with oops.quiet():
         hooks.pre(store, "finish_job", pre_finish, by="siteopts")
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    try:
+    with oops.quiet():
         import diag
         if hasattr(diag, "EXTRA") and _problems not in diag.EXTRA:
             diag.EXTRA.append(_problems)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return True

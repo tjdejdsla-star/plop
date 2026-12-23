@@ -1,4 +1,4 @@
-"""키 보관소 1차례 시험 (플롭-511). 진짜 열쇠고리는 건드리지 않는다(HUB_KEYBOX_STORE 임시 폴더).
+"""키 보관소 1차례 시험 (플롭-511). 진짜 열쇠고리는 건드리지 않는다(PLOP_KEYBOX_STORE 임시 폴더).
 
 python3 tests/keybox_test.py
 LIVE=1 python3 tests/keybox_test.py   # 진짜 Mac 열쇠고리에 가짜 값 하나를 넣고 꺼낸 뒤 빼 본다(서비스 이름 plop.keybox.check)
@@ -13,10 +13,10 @@ import urllib.request
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="keybox-test-", dir=os.path.join(HERE, "data-verify") if os.path.isdir(os.path.join(HERE, "data-verify")) else None)
 LIVE = os.environ.get("LIVE") == "1"
-os.environ["HUB_DATA"] = os.path.join(TMP, "data")
+os.environ["PLOP_DATA"] = os.path.join(TMP, "data")
 os.makedirs(os.path.join(TMP, "data"), exist_ok=True)
 if not LIVE:
-    os.environ["HUB_KEYBOX_STORE"] = os.path.join(TMP, "store")
+    os.environ["PLOP_KEYBOX_STORE"] = os.path.join(TMP, "store")
 sys.path.insert(0, HERE)
 
 import config  # noqa: E402
@@ -111,7 +111,7 @@ def main():
         def changed(self):
             pass
     server.STORE = server.STORE or _Store()
-    srv =server.ThreadingHTTPServer(("127.0.0.1", 0), server.H) if hasattr(server, "ThreadingHTTPServer") else None
+    srv = server.Server(("127.0.0.1", 0), server.H)
     if srv:
         port = srv.server_address[1]
         threading.Thread(target=srv.serve_forever, daemon=True).start()

@@ -211,11 +211,9 @@ def _followup(store, worker, jid, text):
         return False
     if not store.requeue_followup(j, text.strip()[:20000]):
         return False
-    try:
+    with oops.quiet():
         import dispatch
         dispatch.touch_job_thread(store, j["id"])
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     if worker is not None:
         worker.wake.set()
     return True
@@ -278,13 +276,16 @@ def pending_for(store, ids):
     return [dict(r) for r in rows if not r["expires"] or now < r["expires"]]
 
 
-def _thread_jobs(store, jid):
-    try:
-        import dispatch
-        tid = dispatch.thread_of(store, "job", int(jid))
-    except Exception:
-        tid = None
-    return tid
+def with_question(ctx, store, tid):
+    """줄의 대화 맥락에 떠 있는 고르기 하나를 붙인다. "2번", "둘째로"가 무엇을 고른 말인지 대화 AI 가 안다."""
+    pend = pending_for(store, [r["ref"] for r in store.q("SELECT ref FROM thread_items WHERE kind='job' AND thread=?", (int(tid),))])
+    if not pend:
+        return None
+    m = _more(pend[-1])   # 답은 가장 최근 물음 하나에만 간다(bind_capture)
+    rows = ["%d. %s%s%s" % (n + 1, o.get("label"), " - %s" % o["does"] if o.get("does") else "", " (추천)" if n == m.get("rec", 0) else "")
+            for n, o in enumerate(m.get("options") or [])]
+    return "\n\n".join(x for x in (ctx, "[이 스레드에서 사용자의 답을 기다리는 물음]\n%s\n%s\n"
+                                  "사용자의 말이 이 물음의 답이면 고른 것을 풀어 써서 일로 넘긴다." % (m.get("say"), "\n".join(rows))) if x)
 
 
 def install(srv):
@@ -307,13 +308,11 @@ def install(srv):
         n = raw_need(st, jobs, fam)
         if n and n.get("kind") == "ask":
             return n
-        try:
+        with oops.quiet():
             ids = list(fam or []) or [j["id"] for j in jobs or []]
             p = pending_for(st, ids)
             if p:
                 return need_of(p[0])
-        except Exception as e:
-            oops.note(e)
         return n
     flow._need = _need
 
@@ -454,12 +453,10 @@ def install(srv):
 
     # 7) 일이 끝날 때: "고르기:" 줄로 카드 내기, 도는 동안 답을 받지 않았으면 이어 하기
     def finish_job(_out, jid, summary, path, result_text=None, *a, **k):
-        try:
+        with oops.quiet():
             j = store.job(jid) or {}
             if j.get("kind") not in ("review", "quick") and result_text and from_result(store, jid, result_text):
                 store.changed()
-        except Exception as e:
-            oops.note(e)
         rows = store.q("SELECT id FROM asks WHERE kind=? AND status='answered' AND job_id=?", (KIND, jid))
         if rows:
             def later():
@@ -468,21 +465,19 @@ def install(srv):
                     if (store.job(jid) or {}).get("status") not in ACTIVE:
                         break
                 for r in rows:
-                    try:
+                    with oops.quiet():
                         carry_on(store, worker, r["id"])
-                    except Exception as e:
-                        oops.note(e)
             threading.Thread(target=later, daemon=True).start()
     hooks.post(store, "finish_job", finish_job, by="choice")
 
     # 8) 고르는 카드가 떠 있는 줄에 말을 쓰면 그 말이 답이 된다(보기 밖의 답)
-    try:
+    with oops.quiet():
         import dispatch
         raw_bind = dispatch.bind_capture
 
         def bind_capture(st, tid, out):
             res = raw_bind(st, tid, out)
-            try:
+            with oops.quiet():
                 tid2 = int(res or tid)
                 jids = [r["ref"] for r in st.q("SELECT ref FROM thread_items WHERE kind='job' AND thread=?", (tid2,))]
                 parts = [p for p in (out.get("parts") or []) if isinstance(p, dict) and isinstance(p.get("id"), int)]
@@ -490,7 +485,7 @@ def install(srv):
                 q = out.get("quick") if isinstance(out.get("quick"), dict) else {}
                 if isinstance(q.get("job"), int):
                     new.add(q["job"])
-                text = next((str(p.get("raw") or "") for p in parts if p.get("raw")), "")
+                text = str(out.get("said") or "") or next((str(p.get("raw") or "") for p in parts if p.get("raw")), "")
                 for n in ([] if text else new):
                     jj = st.job(n) or {}
                     text = text or str(jj.get("raw") or jj.get("title") or "")
@@ -504,9 +499,6 @@ def install(srv):
                                 if p.get("followup") and p["id"] == a["job_id"]:
                                     st.x("UPDATE jobs SET followup='(앞서 물었던 ''' || ? || ''' 에 대한 답이에요) ' || IFNULL(followup,'') "
                                          "WHERE id=? AND status IN ('queued','planning')", (q0, p["id"]))
-            except Exception as e:
-                oops.note(e)
             return res
         dispatch.bind_capture = bind_capture
-    except Exception as e:
-        oops.note(e)
+        hooks.post(dispatch, "thread_context", lambda out, st, tid, *a, **k: with_question(out, st, tid), by="choice")

@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """12-03 알림 점검: '긴급' 빼기, 끝난 일 묶음 → 알림 끝남 칸, 실시간 현황이 무엇을 기다리는지.
-python3 tests/livepush_wait_1203_test.py   (hub 폴더에서)"""
+python3 tests/livepush_wait_1203_test.py   (plop 폴더에서)"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 import livepush
 from channels import apns
 

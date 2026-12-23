@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""좁은 키로 온 부탁은 권한 단계와 폴더를 고르지 못하고, 앱과 주인 키로 온 부탁은 그대로인지. AI 는 부르지 않는다."""
-import http.client, json, os, socket, subprocess, sys, tempfile, time
+"""좁은 키나 맡긴 일로 온 부탁은 권한 단계와 폴더를 고르지 못하고(Super 스레드를 골라도), 앱과 주인 키로 온 부탁은 그대로인지. AI 는 부르지 않는다."""
+import http.client, json, os, socket, sqlite3, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = tempfile.mkdtemp()
@@ -9,7 +9,7 @@ with socket.socket() as s:
     PORT = s.getsockname()[1]
 with open(os.path.join(DATA, "shortcut.key"), "w") as f:
     f.write("owner-test-key")
-env = dict(os.environ, HUB_DATA=DATA, HUB_PORT=str(PORT), HUB_PARALLEL="0", HUB_MACASK="0")
+env = dict(os.environ, PLOP_DATA=DATA, PLOP_SERVER_PORT=str(PORT), PLOP_PARALLEL="0", PLOP_MACASK="0")
 env.pop("PLOP_INSIDE", None)
 srv = subprocess.Popen([sys.executable, os.path.join(HERE, "server.py")], cwd=HERE, env=env,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -17,9 +17,15 @@ conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=30)   # 앱처럼 �
 
 
 def call(path, body, key=None):
-    conn.request("POST", path, json.dumps(body), {"Content-Type": "application/json", **({"X-Hub-Key": key} if key else {})})
+    conn.request("POST", path, json.dumps(body), {"Content-Type": "application/json", **({"X-Plop-Key": key} if key else {})})
     r = conn.getresponse()
     return r.status, json.loads(r.read() or b"{}")
+
+
+def level_of(out):
+    """맡겨진 일에 실제로 걸리는 단계."""
+    conn.request("GET", "/permissions/of?job=%d" % out["parts"][0]["id"])
+    return json.loads(conn.getresponse().read())["level"]
 
 
 def send(n, key=None, **more):
@@ -45,6 +51,13 @@ try:
     assert send("여덟", key, mac="x", perm="super")[0] == 403          # 다른 Mac 으로 넘기면 거기서 주인이 고른 단계가 된다
     assert send("아홉", key, site="reuse:1")[0] == 403                 # 다른 일의 작업 자리
     assert send("열", mac="x")[0] == 404                               # 앱은 그대로(그런 Mac 이 없을 뿐)
+    with sqlite3.connect(os.path.join(DATA, "plop.db"), timeout=10) as db:   # Super 로 정해 둔 스레드
+        thread = db.execute("INSERT INTO threads(project,title,state,created,updated) VALUES(NULL,'시험','open',?,?)", (time.time(),) * 2).lastrowid
+    assert call("/permissions", {"thread_level": {"thread": thread, "level": "super"}})[0] == 200
+    for n, who, more, want in (("앱", None, {}, "super"), ("키", key, {}, "basic"), ("도구", None, {"capped": True}, "basic"),
+                               ("고름", None, {"capped": True, "perm": "super"}, "basic")):
+        code, out = send(n, who, thread=thread, **more)
+        assert code == 200 and level_of(out) == want, (n, out)   # 앱은 스레드의 단계대로, 나머지는 기본 단계까지만
     code, out = send("넷", perm="auto")
     assert code == 200 and out["perm"]["level"] == "auto", out           # 같은 연결의 다음 요청은 앱 그대로
     code, out = send("다섯", "owner-test-key", perm="read", **{"from": "shortcut"})

@@ -28,11 +28,14 @@ auto3-1211 (대조 2차 390·379)
   GET  /project/P/bot    → 프로젝트를 봇처럼 보는 한 장 {memory:{lines, head}, folders, tools, schedules, threads, say}
 """
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
 import os, re, subprocess
 from urllib.parse import unquote
 
 import config
+import glob
+import hooks, schedule, workwhere
 
 HOME = os.path.expanduser("~")
 SECRET_NAME = re.compile(r"(KEY|TOKEN|SECRET|PASS(WORD)?|PWD|CREDENTIAL|PRIVATE|AUTH|COOKIE|SESSION|DSN)", re.I)
@@ -41,7 +44,6 @@ ICON_EXT = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".
 ICON_TRY = ("icon.png", "logo.png", "logo.svg", "icon.svg", "favicon.png", "favicon.ico", "public/favicon.png", "public/favicon.ico",
             "public/logo.png", "public/logo.svg", "static/favicon.png", "assets/icon.png", "assets/logo.png", "web/favicon.png",
             "app/favicon.ico", "src/app/favicon.ico", ".github/logo.png", "docs/logo.png")
-COLORS = ("", "gray", "red", "orange", "yellow", "green", "teal", "blue", "indigo", "purple", "pink", "brown")
 GIT_URL = re.compile(r"^(https://[\w.-]+/[\w.-]+/[\w.-]+?(\.git)?/?|git@[\w.-]+:[\w.-]+/[\w.-]+?(\.git)?|[\w.-]+/[\w.-]+)$")
 
 
@@ -60,7 +62,6 @@ def _real(p):
 
 
 def _ok_dir(p):
-    import workwhere
     if not p or not os.path.isdir(p):
         raise ValueError("없는 폴더예요: %s" % p)
     if p in ("/", os.path.realpath(HOME)) or workwhere.blocked(p):
@@ -83,7 +84,6 @@ def all_dirs(name):
 
 def add_folder(name, path):
     p = _ok_dir(_real(path))
-    import workwhere
     if not workwhere.in_roots(p) and not workwhere.super_on():
         # 작성칸 한 줄로 ~/Library·숨은 폴더까지 작업 폴더가 되던 것(12-17 점검 중간). 집 안 보통 폴더는 그대로 묶는다
         # shortcut: 보통 폴더는 Super 없이 묶인다, 바깥 AI 말로 묶는 길을 따로 막게 되면 여기서 need_ok 로 바꾼다
@@ -174,20 +174,17 @@ def icon_path(name):
             p = os.path.join(d, rel)
             if os.path.isfile(p) and os.path.getsize(p) < 2 * 1024 * 1024:
                 return p
-        try:   # Xcode 앱 아이콘
-            import glob
+        with suppress(OSError):   # Xcode 앱 아이콘
             for p in sorted(glob.glob(os.path.join(d, "*", "Assets.xcassets", "AppIcon.appiconset", "*.png")) +
                             glob.glob(os.path.join(d, "*", "*", "Assets.xcassets", "AppIcon.appiconset", "*.png")), key=lambda x: -os.path.getsize(x))[:1]:
                 if os.path.getsize(p) < 2 * 1024 * 1024:
                     return p
-        except OSError:
-            pass
     return None
 
 
 def look(store):
     out = {}
-    try:
+    with oops.quiet():
         import siteopts
         for name, r in siteopts.all_rules().items():
             if not isinstance(r, dict):
@@ -195,8 +192,6 @@ def look(store):
             f = folders(name)
             if f["all"] or r.get("color") or r.get("icon"):
                 out[name] = {"dir": f["dir"], "dirs": f["dirs"], "icon": bool(icon_path(name)), "color": r.get("color") or ""}
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return {"items": out}
 
 
@@ -232,15 +227,13 @@ def import_env(name, path):
     return {"added": added, "secret": secret, "say": say}
 
 
+@oops.give(None)
 def _project_of_job(store, jid):
-    try:
-        r = store.q("SELECT t.project, t.cand FROM thread_items i JOIN threads t ON t.id=i.thread WHERE i.kind='job' AND i.ref=?", (int(jid),))
-        if r and (r[0]["project"] or r[0]["cand"]):
-            return r[0]["project"] or r[0]["cand"]
-        r = store.q("SELECT topic FROM jobs WHERE id=?", (int(jid),))
-        return (r[0]["topic"] or None) if r else None
-    except Exception:
-        return None
+    r = store.q("SELECT t.project, t.cand FROM thread_items i JOIN threads t ON t.id=i.thread WHERE i.kind='job' AND i.ref=?", (int(jid),))
+    if r and (r[0]["project"] or r[0]["cand"]):
+        return r[0]["project"] or r[0]["cand"]
+    r = store.q("SELECT topic FROM jobs WHERE id=?", (int(jid),))
+    return (r[0]["topic"] or None) if r else None
 
 
 STORE = {"s": None}
@@ -252,21 +245,19 @@ def _selected(store, jid):
     return value.get("path") if value else None
 
 
+@oops.give(dict)
 def env_for(req):
     """engines 가 AI 를 띄울 때 더할 환경: 그 일 프로젝트의 env(비밀 아닌 값)."""
-    try:
-        jid = int(getattr(req, "job_id", 0) or 0)
-        st = STORE["s"]
-        if not jid or st is None:
-            return {}
-        name = _project_of_job(st, jid)
-        selected = _selected(st, jid)
-        if selected and (not name or selected not in all_dirs(name)):
-            return {}
-        env = _rules(name).get("env") if name else None
-        return {str(k): str(v) for k, v in (env or {}).items() if ENV_NAME.match(str(k)) and not SECRET_NAME.search(str(k))}
-    except Exception:
+    jid = int(getattr(req, "job_id", 0) or 0)
+    st = STORE["s"]
+    if not jid or st is None:
         return {}
+    name = _project_of_job(st, jid)
+    selected = _selected(st, jid)
+    if selected and (not name or selected not in all_dirs(name)):
+        return {}
+    env = _rules(name).get("env") if name else None
+    return {str(k): str(v) for k, v in (env or {}).items() if ENV_NAME.match(str(k)) and not SECRET_NAME.search(str(k))}
 
 
 def job_note(store, jid):
@@ -406,21 +397,16 @@ def _mcp_post(got, info=None, text="", c=None, user=None, *a, **k):
 def bot(store, name):
     r = _rules(name)
     mem = ""
-    try:
+    with oops.quiet():
         import memsheet
         mem = memsheet.project_text(name) or ""
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     lines = [x for x in mem.splitlines() if x.strip().startswith(("-", "*"))]
     tids = [x["id"] for x in store.q("SELECT id FROM threads WHERE project=? AND state!='hidden'", (name,))]
     sched = []
-    try:
-        import schedule
+    with oops.quiet():
         sch = getattr(schedule, "SCH", None)
         if sch is not None and tids:
             sched = [sch.public(x) for x in sch.rows() if x.get("thread") in tids]
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     tl = tools_list(name) if (r.get("tools") or r.get("mcp") is not None) else {"say": "일에 맞게 저절로 붙여요"}
     dirs = all_dirs(name)
     parts = []
@@ -437,11 +423,9 @@ def bot(store, name):
 def install(srv):
     Bad, store = srv.Bad, srv.STORE
     STORE["s"] = store
-    try:
+    with oops.quiet():
         import worksite
         worksite.COMMIT_TITLE = commit_title
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
     def g(fn):
         def r(h, qs, p, *a):
@@ -489,12 +473,10 @@ def install(srv):
     def r_env(h, qs, p):
         return import_env(p, (h.body() or {}).get("path"))
 
-    try:   # auto3-1211(390) 프로젝트 규칙의 도구·연결을 꾸러미 고르기 뒤에
-        import hooks, kit
+    with oops.quiet():   # auto3-1211(390) 프로젝트 규칙의 도구·연결을 꾸러미 고르기 뒤에
+        import kit
         hooks.post(kit, "pick_items", _pick_post, by="projhome")
         hooks.post(kit, "mcp_servers", _mcp_post, by="projhome")
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
     srv.ROUTES += [(r"/project/([^/]+)/tools", "GET", g(lambda h, qs, p: tools_list(p))),
                    (r"/project/([^/]+)/tools", "POST", g(lambda h, qs, p: set_tools(p, h.body() or {}))),

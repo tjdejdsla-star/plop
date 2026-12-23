@@ -29,8 +29,8 @@ def fake(s):
 
 def main(argv):
     args = [a for a in argv if not a.startswith("--")]
-    hub = os.path.abspath(args[0] if args else os.path.join(os.path.dirname(__file__), "..", ".."))
-    out = os.path.join(hub, "locales", "xx.json")
+    plop = os.path.abspath(args[0] if args else os.path.join(os.path.dirname(__file__), "..", ".."))
+    out = os.path.join(plop, "locales", "xx.json")
     if "--off" in argv:
         if os.path.exists(out):
             os.remove(out)
@@ -38,7 +38,7 @@ def main(argv):
         else:
             print("없어요:", out)
         return 0
-    with open(os.path.join(hub, "locales", "en.json"), encoding="utf-8") as f:
+    with open(os.path.join(plop, "locales", "en.json"), encoding="utf-8") as f:
         en = json.load(f).get("strings") or {}
     strings = {}
     for k, v in en.items():

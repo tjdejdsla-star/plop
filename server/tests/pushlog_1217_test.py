@@ -10,7 +10,7 @@ DATA = tmp + "/data"
 os.makedirs(DATA)
 with open(DATA + "/config.json", "w") as f:
     json.dump({"notify": {"quiet": ""}}, f)
-os.environ.update(HUB_DATA=DATA, HUB_CONFIG=DATA + "/config.json", HUB_LINK="0")
+os.environ.update(PLOP_DATA=DATA, PLOP_CONFIG=DATA + "/config.json", PLOP_LINK="0")
 sys.path.insert(0, os.path.dirname(HERE))
 sys.dont_write_bytecode = True
 import config, pushlog, presence  # noqa: E402

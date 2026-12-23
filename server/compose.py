@@ -18,9 +18,12 @@ API
   POST /jobs/<n>/terminal         이 일 세션을 Mac 터미널에서 열기(claude --resume / codex resume)
 """
 from __future__ import annotations
+from contextlib import suppress
 
 import oops  # c1-1210
 import os, re, time
+import shlex, subprocess
+import hooks, rules
 
 SNIP = "snippets"
 SEEN = "snippets:seen"
@@ -103,7 +106,7 @@ def slash(store, q="", project=None):
     rest = [x for x in snippets(store) if not x.get("project")]
     out = [dict({"kind": "snippet", "id": x["id"], "label": x["name"], "insert": x["text"]}, **({"project": pj} if x in mine else {}))
            for x in mine + rest]
-    try:
+    with oops.quiet():
         import addons
         for a in addons.load():
             if a.get("error") or not addons.is_on(store, a):
@@ -111,8 +114,6 @@ def slash(store, q="", project=None):
             nm = a.get("name") if isinstance(a.get("name"), str) else str(a.get("id") or "")
             say = a.get("say") if isinstance(a.get("say"), str) else nm
             out.append({"kind": "addon", "id": a.get("id"), "label": nm or str(a.get("id") or ""), "insert": (say or "") + " "})
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     out += [dict(x, kind="start") for x in STARTS]
     if q:
         out = [x for x in out if q in _norm(x["label"]) or q in _norm(x.get("insert"))]
@@ -126,11 +127,9 @@ def mention(store, q=""):
         out.append({"kind": "project", "id": p["name"], "label": p["name"], "sub": (p["about"] or "")[:40]})
     for t in store.q("SELECT id, title, project FROM threads WHERE state!='hidden' ORDER BY updated DESC LIMIT 40"):
         out.append({"kind": "thread", "id": t["id"], "label": t["title"] or "줄 %d" % t["id"], "sub": t["project"] or ""})
-    try:
+    with suppress(Exception):
         for m in store.q("SELECT id, title FROM memos WHERE archived=0 ORDER BY id DESC LIMIT 20"):
             out.append({"kind": "memo", "id": m["id"], "label": m["title"] or ""})
-    except Exception:
-        pass
     seen = set()
     for r in store.q("SELECT id, title, path FROM jobs WHERE path IS NOT NULL AND path!='' ORDER BY id DESC LIMIT 60"):
         for pth in str(r["path"]).split("\n"):
@@ -150,12 +149,12 @@ def refs_text(store, refs):
         if not isinstance(r, dict):
             continue
         k, i = r.get("kind"), r.get("id")
-        try:
+        with oops.quiet():
             if k == "project":
                 p = store.q("SELECT name, about FROM projects WHERE name=?", (str(i),))
                 if p:
                     lines.append("- 프로젝트 %s: %s" % (p[0]["name"], (p[0]["about"] or "")[:120]))
-                    try:   # auto3-1211(384) 프로젝트를 부르면 그 맥락(기억 한 장·폴더)도 함께
+                    with oops.quiet():   # auto3-1211(384) 프로젝트를 부르면 그 맥락(기억 한 장·폴더)도 함께
                         import memsheet
                         mem = [x.strip() for x in (memsheet.project_text(p[0]["name"]) or "").splitlines() if x.strip().startswith(("-", "*"))]
                         if mem:
@@ -164,8 +163,6 @@ def refs_text(store, refs):
                         ds = projhome.all_dirs(p[0]["name"])
                         if ds:
                             lines.append("  폴더: " + ", ".join(ds[:4]))
-                    except Exception as _oops_e:
-                        oops.note(_oops_e)
             elif k == "thread":
                 t = store.q("SELECT id, title, project FROM threads WHERE id=?", (int(i),))
                 if t:
@@ -180,8 +177,6 @@ def refs_text(store, refs):
                 j = store.q("SELECT id, title, path FROM jobs WHERE id=?", (int(i),))
                 if j and j[0]["path"]:
                     lines.append("- 파일(일 #%d %s): %s" % (j[0]["id"], j[0]["title"] or "", str(j[0]["path"]).split("\n")[0]))
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     return ("\n\n[사용자가 @ 로 가리킨 것]\n" + "\n".join(lines)) if lines else ""
 
 
@@ -197,11 +192,9 @@ def before_capture(store, worker, d):
         return []
     stopped = []
     for jid in _thread_active(store, th):
-        try:
+        with oops.quiet():
             if worker.cancel(jid):
                 stopped.append(jid)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     return stopped
 
 
@@ -227,12 +220,19 @@ def edit_job(store, jid, text):
     if not t:
         raise ValueError("글이 비어 있어요.")
     title = t.split("\n")[0][:60]
-    try:
-        import rules
+    with suppress(Exception):
         title = rules.clean_title(title) or title
-    except Exception:
-        pass
-    store.x("UPDATE jobs SET raw=?, title=? WHERE id=?", (t[:20000], title, int(jid)))
+    import worker as _w
+    t, was, body = t[:20000], str(j.get("raw") or ""), str(j.get("body") or "")
+    # 옛 글로 정리한 지시가 새 글과 함께 가지 않게 한다. plop 고치기 표시와 뒤에 들어온 요청은 남긴다
+    body = (_w.PLOPFIX_TAG if body.startswith(_w.PLOPFIX_TAG) else "") + t + (body[body.index(_w.Worker.AMEND_HEAD):] if _w.Worker.AMEND_HEAD in body else "")
+    store.x("UPDATE jobs SET raw=?, title=?, body=? WHERE id=?", (t, title, body, int(jid)))
+    e = store.entry(j["entry_id"]) if j.get("entry_id") else None
+    if e:   # 받은 글도 고친 대로. 한 글에서 나온 다른 일의 말은 그대로 둔다
+        said, mark, att = str(e["text"] or "").partition(_w.ATT_MARK)
+        alone = len(store.q("SELECT id FROM jobs WHERE entry_id=? AND status!='canceled'", (e["id"],))) < 2
+        said = t if alone else (said.replace(was, t, 1) if was and was in said else said + "\n" + t)
+        store.x("UPDATE entries SET text=? WHERE id=?", (said + mark + att, e["id"]))
     store.changed()
     return {"ok": True, "id": int(jid), "title": title}
 
@@ -244,10 +244,8 @@ def run_now(store, worker, jid):
     if j["status"] != "queued":
         raise ValueError("기다리는 일만 앞으로 옮길 수 있어요.")
     store.reorder([int(jid)])
-    try:
+    with suppress(Exception):
         worker.wake.set()
-    except Exception:
-        pass
     return {"ok": True, "id": int(jid)}
 
 
@@ -259,20 +257,17 @@ def fork(store, worker, tid, text, job=None):
     text = str(text or "").strip()
     if not text:
         raise ValueError("어떻게 다르게 해 볼지 적어 주세요.")
-    ctx = dispatch.thread_context(store, t["id"], apart=False)
+    ctx = dispatch.thread_context(store, t["id"], guide=False)
     ctx = ctx.replace("[지금 대화 중인 줄(결과 화면)]", "[갈라 나온 줄의 맥락: 아래 흐름에서 여기부터 다르게 해 본다]")
-    ctx = ctx.split("사용자가 이 줄의 입력창에서")[0].rstrip()
     if job:
         ctx += "\n- 갈라진 자리: 일 #%d" % int(job)
     new = dispatch.new_thread(store, ("갈래 · " + (t.get("title") or ""))[:40], t.get("project"))
     out = worker.capture(text + ctx, "hub", "task", None)
     dispatch.bind_capture(store, new, out)
-    try:   # 원래 줄에 한 줄
+    with oops.quiet():   # 원래 줄에 한 줄
         tk = store.add_talk("hub", "여기서 갈라져 새 줄에서 다르게 해 봐요: %s" % text[:80])
         if isinstance(tk, int):
             dispatch.attach(store, "talk", tk, t["id"])
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     store.changed()
     return {"ok": True, "thread": new, "parts": out.get("parts") or []}
 
@@ -295,21 +290,18 @@ def terminal(store, jid, opener=None):
     else:
         raise ValueError("이 AI 는 터미널에서 이어 열 수 없어요.")
     cwd = ""
-    try:
+    with suppress(Exception):
         import worksite
         ss = worksite.open_sites(int(jid))
         cwd = ss[0]["dir"] if ss else ""
-    except Exception:
-        pass
     if not cwd:
         import worker as _w
         cwd = getattr(_w, "WORK_DIR", "") or os.path.expanduser("~")
-    import shlex
     line = "cd %s && %s" % (shlex.quote(cwd), " ".join(shlex.quote(x) for x in cmd))
     if opener:
         opener(line)
     else:
-        import diag, subprocess
+        import diag
         d = os.path.join(diag._data(), "run")
         os.makedirs(d, exist_ok=True)
         p = os.path.join(d, "plop-이어열기.command")
@@ -321,17 +313,14 @@ def terminal(store, jid, opener=None):
 
 
 def install(srv):
-    import hooks
     store, Bad, worker = srv.STORE, srv.Bad, srv.WORKER
 
     def cap_post(out, text=None, *a, **k):
-        try:
+        with oops.quiet():
             if isinstance(out, dict) and text:
                 s = note_capture(store, text)
                 if s:
                     out["suggest_snippet"] = s
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return out
     hooks.post(worker, "capture", cap_post, by="compose")
 

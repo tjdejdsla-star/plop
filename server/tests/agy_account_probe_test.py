@@ -3,17 +3,17 @@
 """플롭-449: agy 계정 확인 주기 최적화 단위 시험.
 - 최초(서버 시작) 1회만 가상 터미널 배너 확인을 실행하고, 이후 1분 주기 갱신에서는 반복 실행하지 않는다.
 - 사용량 수치가 크게 바뀌거나 새로 고침(force_account / POST /usage/refresh / GET /state?refresh=1)을 요청하면 다시 확인한다.
-실행: HUB_RAM_GATE=0 python3 tests/agy_account_probe_test.py
+실행: PLOP_RAM_GATE=0 python3 tests/agy_account_probe_test.py
 """
 import json, os, sys, tempfile, time, threading, urllib.request
 import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 from http.server import ThreadingHTTPServer
 
 T = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(T)
-sys.path.insert(0, HUB)
+PLOP = os.path.dirname(T)
+sys.path.insert(0, PLOP)
 
-tmp = tempfile.mkdtemp(prefix="hub449-")
+tmp = tempfile.mkdtemp(prefix="plop449-")
 os.makedirs(tmp + "/data")
 state_file = os.path.join(tmp, "agy_state.json")
 probe_log = os.path.join(tmp, "probe_calls.log")
@@ -62,12 +62,12 @@ print(st["email"] + " (Google AI Pro)", flush=True)
 os.chmod(fake_agy, 0o755)
 
 os.environ.update(
-    HUB_DATA=tmp + "/data",
-    HUB_WORK_DIR=tmp,
-    HUB_RAM_GATE="0",
-    HUB_AGY=fake_agy,
-    HUB_CLAUDE=tmp + "/no-claude",
-    HUB_CODEX=tmp + "/no-codex",
+    PLOP_DATA=tmp + "/data",
+    PLOP_WORK_DIR=tmp,
+    PLOP_RAM_GATE="0",
+    PLOP_AGY=fake_agy,
+    PLOP_CLAUDE=tmp + "/no-claude",
+    PLOP_CODEX=tmp + "/no-codex",
 )
 
 import aiusage, engines, store as S  # noqa: E402
@@ -90,7 +90,7 @@ def ok(cond, what=""):
     n += 1
 
 
-st = S.Store(tmp + "/data/hub.db", owner=True)
+st = S.Store(tmp + "/data/plop.db", owner=True)
 switches = []
 aiusage.ON_SWITCH = lambda name, old_a, new_a: switches.append((name, old_a, new_a))
 

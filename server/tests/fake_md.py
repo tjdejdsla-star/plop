@@ -8,10 +8,23 @@ a = sys.argv[1:]
 LOG = os.environ.get("FAKE_MD_LOG")
 
 
-def note(who, role, system, prompt):
+def note(who, role, system, prompt, now=None):
+    """system 은 이 대화에서 여태 받은 지시와 맥락 전부, now 는 이번에 새로 받은 것만."""
     if LOG:
         with open(LOG, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"who": who, "role": role, "system": system, "prompt": prompt, "args": a}, ensure_ascii=False) + "\n")
+            f.write(json.dumps({"who": who, "role": role, "system": system, "now": now or system, "prompt": prompt, "args": a}, ensure_ascii=False) + "\n")
+
+
+def heard(sid, resumed, text):
+    """이 대화에서 여태 받은 것 전부. 앞 차례에 받은 현황·기억·안내는 다시 오지 않아도 대화에 남아 있다."""
+    path = "%s.%s" % (LOG or "/dev/null", sid)
+    if LOG and resumed and os.path.isfile(path):
+        with open(path, encoding="utf-8") as f:
+            text = f.read() + text
+    if LOG:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+    return text
 
 
 def answer(who, system, said):
@@ -60,8 +73,10 @@ if any(x.startswith("--print=") for x in a):
         else:
             ans = "가짜 영상 · 시험 채널 · 3:20\n요지: 색 섞기를 보여 준다\n흐름:\n0:10 빨강과 파랑을 섞는다\n화면에만 나오는 것: 색상환 도표"
     else:
-        note("gemini", "talk", system, said)
-        ans = answer("제미나이", system, said.split("[받은 말]\n")[-1])
+        context, _, said = ("\n\n" + said).rpartition("[받은 말]\n")   # 현황·기억·안내는 받은 말 앞에 온다
+        now, system = system + context, heard(cid, "--conversation" in a, system + context)
+        note("gemini", "talk", system, said, now)
+        ans = answer("제미나이", system, said)
     out({"event": "init", "conversation_id": cid, "init": {"cwd": os.getcwd()}})
     for k in range(0, len(ans), 6):
         out({"event": "step_update", "step_update": {"conversation_id": cid, "step_index": 1, "state": "ACTIVE", "step_type": "agent_response", "text_delta": ans[k:k + 6]}})
@@ -92,10 +107,9 @@ if fmt == "json":   # 나누기: 줄마다 일 하나
          "total_cost_usd": 0.01, "duration_ms": 100, "num_turns": 1})
     sys.exit(0)
 if "--include-partial-messages" in a:   # 바로 답하기
-    said = prompt.split("[받은 말]\n")[-1]
-    if "[이번 말에 덧붙는 지시]" in prompt:   # tests-1210 켜 둔 Claude(talkfast): 이번 말에만 붙는 지시는 받은 말 앞에 온다
-        system = system + "\n\n" + prompt
-    note("claude", "talk", system, said)
+    context, _, said = ("\n\n" + prompt).rpartition("[받은 말]\n")
+    now, system = system + context, heard("md-talk-1", "--resume" in a, system + context)
+    note("claude", "talk", system, said, now)
     ans = answer("클로드", system, said)
     out({"type": "system", "subtype": "init", "session_id": "md-talk-1"})
     for i in range(0, len(ans), 3):   # 세 글자씩: `[기억]` 표시가 조각나서 와도 화면에 새지 않는지 본다
@@ -108,8 +122,8 @@ note("claude", "work", system, prompt)
 out({"type": "system", "subtype": "init", "session_id": "md-work-1"})
 out({"type": "assistant", "message": {"content": [{"type": "text", "text": "[단계 1]"}]}})
 os.makedirs("_AI작업실/drafts", exist_ok=True)
-m = re.search(r"허브-(\d+)-", system)
-fn = "_AI작업실/drafts/허브-%s-결과.md" % (m.group(1) if m else "x")
+m = re.search(r"plop-(\d+)-", system)
+fn = "_AI작업실/drafts/plop-%s-결과.md" % (m.group(1) if m else "x")
 open(fn, "w").write("결과\n")
 bits = ["처리함"]
 if "[기억해 둔 것]" in prompt:

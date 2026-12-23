@@ -12,12 +12,15 @@ import sys
 from datetime import datetime, timedelta
 
 import rules
+import json
+import schedule, when
 
 AHEAD = timedelta(minutes=30)
 MORNING = 8
 EVENING = 18
 _DAY = re.compile(r"^\s*(\d{4})-(\d{1,2})-(\d{1,2})(?:\s+([01]?\d|2[0-3]):([0-5]\d))?\s*$")
 _MD = re.compile(r"(?<!\d)(\d{1,2})\s*[/.]\s*(\d{1,2})(?!\d)")
+_MEMO = re.compile(r"^\s*메모\s*[:：]\s*(\S.*)$", re.S)
 _NONE = re.compile(r"^\s*(없음|없어요|없습니다|모름|-|—)?\s*$")
 
 
@@ -37,7 +40,7 @@ def read(text, now=None):
     got = rules.due(t if re.search(r"까지|에\s*$", t) else t + "까지", now)
     if got:
         return {"day": got["day"], "time": got["time"]}
-    m = _MD.search(t)
+    m = _MD.search(t) if not re.search(r"20\d\d\s?[-./년]", t) else None   # 해까지 적은 날짜를 위에서 못 읽었으면 지났거나 없는 날이다
     if m:
         for year in (now.year, now.year + 1):
             try:
@@ -63,7 +66,6 @@ def remind_at(ev, now):
 
 
 def _say_day(ev, now):
-    import when
     d = datetime.strptime(ev["day"], "%Y-%m-%d")
     if ev.get("time"):
         hh, mm = (int(x) for x in ev["time"].split(":")[:2])
@@ -83,12 +85,15 @@ def put(store, raw, src="hub", hint="", note="", now=None):
     """한 가지를 간직한다 → {"to": "schedule"|"memo", "title", "say", "schedule"?|"memo"?}."""
     now = now or datetime.now()
     title, tag = rules.strip_tag(str(raw or "").strip())
+    memo_only = _MEMO.match(title)   # "메모: 회의는 12월 30일까지 미룸"은 날짜가 들어 있어도 적어 둘 글이다
+    if memo_only:
+        title = raw = memo_only.group(1)
     title = rules.mine_title(title) or title
     ev = read(hint, now) if hint else None
     try:
-        d = rules.due(title, now)
+        d = None if memo_only else rules.due(title, now)
     except Exception as e:
-        sys.stderr.write("[hub] keep due: %s\n" % type(e).__name__)
+        sys.stderr.write("[plop] keep due: %s\n" % type(e).__name__)
         d = None
     if d:
         ev = ev or {"day": d["day"], "time": d["time"]}
@@ -97,7 +102,6 @@ def put(store, raw, src="hub", hint="", note="", now=None):
     title = (rules.clean_title(title) or title)[:80]
     at = remind_at(ev, now) if ev else None
     if at:
-        import schedule
         sch = schedule.SCH
         if sch is not None:
             text, rule, _, say = row_of(title, ev, now)
@@ -105,7 +109,7 @@ def put(store, raw, src="hub", hint="", note="", now=None):
                 row = sch.add(text, rule, at, say, kind="remind", src=src)
                 return {"to": "schedule", "title": title, "schedule": sch.public(row), "say": "일정에 적었어요. %s · %s" % (say, title)}
             except ValueError as e:   # 예약이 가득 찼으면 메모로 남겨 잃지 않는다
-                sys.stderr.write("[hub] keep schedule: %s\n" % e)
+                sys.stderr.write("[plop] keep schedule: %s\n" % e)
     import memo
     words = " ".join(x for x in (str(raw).strip(), str(note or "").strip(), str(hint or "").strip()) if x)
     got = memo.capture(store, words, src)
@@ -114,17 +118,21 @@ def put(store, raw, src="hub", hint="", note="", now=None):
     it = got["items"][0]
     if not got.get("again") and not it.get("url") and title and title != it.get("title") and not note and not hint:
         store.x("UPDATE memos SET title=? WHERE id=?", (title, int(it["id"])))      # "할 일: 빨래 돌리기" 는 제목만 "빨래 돌리기"로(적은 말은 그대로 둔다)
-    return {"to": "memo", "title": title, "memo": got["items"][0]["id"], "say": "메모에 담았어요. %s" % title}
+    return {"to": "memo", "title": title, "memo": got["items"][0]["id"], "say": noted(title)}
+
+
+def noted(title):
+    return "메모에 담았어요. %s" % title
 
 
 def put_many(store, raws, src="hub"):
-    """여럿을 간직하고 worker.capture 답에 실을 것을 돌려준다: {"says", "schedule", "memos", "left"(담지 못한 글)}."""
-    out = {"says": [], "schedule": [], "memos": [], "left": []}
+    """여럿을 간직하고 worker.capture 답에 실을 것을 돌려준다: {"says", "schedule", "memos", "left"(담지 못한 글), "of": {메모 번호: 그 메모를 알리는 말}}."""
+    out = {"says": [], "schedule": [], "memos": [], "left": [], "of": {}}
     for raw in raws:
         try:
             got = put(store, raw, src)
         except Exception as e:
-            sys.stderr.write("[hub] keep put: %s %s\n" % (type(e).__name__, str(e)[:120]))
+            sys.stderr.write("[plop] keep put: %s %s\n" % (type(e).__name__, str(e)[:120]))
             out["left"].append(raw)
             continue
         out["says"].append(got["say"])
@@ -132,6 +140,7 @@ def put_many(store, raws, src="hub"):
             out["schedule"].append(got["schedule"])
         else:
             out["memos"].append(got["memo"])
+            out["of"][got["memo"]] = got["say"]
     return out
 
 
@@ -140,7 +149,6 @@ def move_old(store):
     if store.get("todo_moved"):
         return 0
     import drafts
-    import json
     n = 0
     for r in store.q("SELECT id, title, note, due FROM mine WHERE status='open' AND IFNULL(kind,'')!='check' AND title!=?", (drafts.PICK_TITLE,)):
         due = json.loads(r["due"]) if r["due"] else {}

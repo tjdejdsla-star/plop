@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""시험용 가짜 claude. 실제 Claude 를 부르지 않고 같은 모양의 출력을 낸다. (HUB_CLAUDE 로 지정)"""
+"""시험용 가짜 claude. 실제 Claude 를 부르지 않고 같은 모양의 출력을 낸다. (PLOP_CLAUDE 로 지정)"""
 import json, os, subprocess, sys, time, re
 
 a = sys.argv[1:]
@@ -13,6 +13,11 @@ if "--input-format" in a and a[a.index("--input-format") + 1] == "stream-json": 
         prompt = _l
 else:
     prompt = sys.stdin.read()
+ANSWERS = os.environ.get("FAKE_ANSWERS")   # 시험이 정한 대화의 답 {"받은 말에 든 글": "답"}. 불릴 때마다 받은 글을 옆(.told)에 적는다
+if ANSWERS:
+    with open(ANSWERS + ".told", "a") as _f:
+        _f.write(json.dumps({"talk": "--include-partial-messages" in a, "text": prompt,
+                             "sys": a[a.index("--append-system-prompt") + 1] if "--append-system-prompt" in a else ""}, ensure_ascii=False) + "\n")
 import re as _re1166
 prompt = _re1166.sub(r"\n*\[이 일을 맡기기 전에 나눈 대화[^\n]*\n(?:[^\n]+\n?)*", "\n", prompt)  # 1.16.6 앞 대화 덩이는 보지 않는다 (앞 시험의 낱말에 끌리지 않게)
 fmt = a[a.index("--output-format") + 1]
@@ -43,7 +48,7 @@ if fmt == "json" and "<<<REPORT" in prompt:  # 끝난 일 보고 고쳐 쓰기 (
            "evidence": rep.get("evidence") or [], "missed": "확인 답이 없어 올리지 못함" if rep.get("missed") else ""}
     if "[AI 가 마지막에 한 말]" in prompt:
         got["said"] = "마지막 말을 한국어로 옮겼어요."
-    with open(os.path.join(os.environ.get("HUB_WORK_DIR") or ".", "gate.log"), "a") as f:
+    with open(os.path.join(os.environ.get("PLOP_WORK_DIR") or ".", "gate.log"), "a") as f:
         f.write("%s\n" % (a[a.index("--model") + 1] if "--model" in a else "-"))
     out({"type": "result", "subtype": "success", "is_error": False, "result": json.dumps(got, ensure_ascii=False), "usage": U, "total_cost_usd": 0.001, "duration_ms": 200, "num_turns": 1})
     sys.exit(0)
@@ -54,7 +59,7 @@ if fmt == "json" and "<<<PLAN" in prompt:  # 다른 AI 가 세운 계획을 함�
          "usage": U, "total_cost_usd": 0.01, "duration_ms": 300, "num_turns": 1})
     sys.exit(0)
 if "일 단위로 나누는" in prompt and "\n받은 글:\n<<<" in prompt and fmt != "json":   # 1.16.12 사진이 붙은 나누기는 읽기 도구를 달고 온다
-    with open(os.path.join(os.environ.get("HUB_WORK_DIR") or ".", "plan-tools.log"), "a") as f:
+    with open(os.path.join(os.environ.get("PLOP_WORK_DIR") or ".", "plan-tools.log"), "a") as f:
         f.write("%s\t%s\n" % (a[a.index("--tools") + 1] if "--tools" in a else "-", "사진" if "\n[사진]\n" in prompt else "-"))
     fmt = "json"
 if fmt == "json":  # 나누기
@@ -114,11 +119,13 @@ if "--include-partial-messages" in a:  # 바로 답하기
     answer = ("보관함 둘째 줄이 글씨체 자료예요.\n[플롭 피드백] 대화창에서 사진 첨부가 안 됨\n[일로 넘김] 글씨체 자료 두 개 비교표 만들기" if "섞어말" in got else
               "[일로 넘김] 섞인답전부 정리하기" if "전부일" in got else
               "[적어 두기]" if "적기만" in got else "가까운 세탁소는 8시까지 해요.\n[적어 두기] 내일 5시 세탁소 들르기\n[적어 두기] 우유 사기" if "적고답" in got else
-              "[플롭 피드백]" if "글씨가 작아" in got else "[일로 넘김]" if "넘겨" in prompt else ("이어서 답합니다. " if resumed else "") + "바로 답합니다: " + prompt[:20])
+              "[플롭 피드백]" if "글씨가 작아" in got else "[일로 넘김]" if "넘겨" in got else ("이어서 답합니다. " if resumed else "") + "바로 답합니다: " + prompt[:20])
+    if ANSWERS:
+        answer = next((v for k, v in json.load(open(ANSWERS)).items() if k in got), answer)
     for i in range(0, len(answer), 4):
         out({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": answer[i:i + 4]}}})
         time.sleep(0.08)
-    if "한도" in prompt:
+    if "한도" in got:
         out({"type": "result", "subtype": "success", "is_error": True, "result": "You've hit your 5-hour limit · resets 10:20am", "usage": U})
         sys.exit(1)
     out({"type": "result", "subtype": "success", "is_error": False, "result": answer, "usage": U, "total_cost_usd": 0.02, "duration_ms": 700, "num_turns": 1})
@@ -161,7 +168,7 @@ if "실패" in prompt:
     out({"type": "result", "subtype": "error_during_execution", "is_error": True, "result": "", "usage": U})
     sys.exit(1)
 if "push" in prompt.split("[지금 함께 진행 중인 다른 일]")[0]:  # 허락 요청을 진짜 경로(approve.py)로 보낸다 (함께 도는 다른 일의 제목은 보지 않는다)
-    cfg = json.load(open(a[a.index("--mcp-config") + 1]))["mcpServers"]["hub"]
+    cfg = json.load(open(a[a.index("--mcp-config") + 1]))["mcpServers"]["plopgate"]
     env = dict(os.environ); env.update(cfg["env"])
     p = subprocess.Popen([cfg["command"]] + cfg["args"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
     def rpc(i, method, params):
@@ -177,7 +184,7 @@ if "push" in prompt.split("[지금 함께 진행 중인 다른 일]")[0]:  # 허
     out({"type": "assistant", "message": {"content": [{"type": "text", "text": "허락 결과: " + verdict["behavior"]}]}})
     note = "push 함" if verdict["behavior"] == "allow" else "push 는 거절되어 하지 않음"
 elif "고르기시험" in prompt.split("[지금 함께 진행 중인 다른 일]")[0] and "골랐어요" not in prompt and "답했어요" not in prompt:   # choice-1210 일하는 중에 고르는 카드를 내고, 멈추지 않고 하다가 답을 본다
-    cfg = json.load(open(a[a.index("--mcp-config") + 1]))["mcpServers"]["hub"]
+    cfg = json.load(open(a[a.index("--mcp-config") + 1]))["mcpServers"]["plopgate"]
     env = dict(os.environ); env.update(cfg["env"])
     p = subprocess.Popen([cfg["command"]] + cfg["args"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
     def rpc(i, method, params):
@@ -186,14 +193,14 @@ elif "고르기시험" in prompt.split("[지금 함께 진행 중인 다른 일]
     rpc(1, "initialize", {"protocolVersion": "2024-11-05"})
     names = [t["name"] for t in rpc(2, "tools/list", {})["result"]["tools"]]
     assert "ask_choice" in names and "choice_answer" in names, names
-    perm = json.loads(rpc(3, "tools/call", {"name": "approve", "arguments": {"tool_name": "mcp__hub__ask_choice", "input": {}}})["result"]["content"][0]["text"])
+    perm = json.loads(rpc(3, "tools/call", {"name": "approve", "arguments": {"tool_name": "mcp__plopgate__ask_choice", "input": {}}})["result"]["content"][0]["text"])
     assert perm["behavior"] == "allow", "plop 자신의 도구는 묻지 않아야 함"
     made = json.loads(rpc(4, "tools/call", {"name": "ask_choice", "arguments": {
         "q": "설정에 남은 '나를 기억하기'를 어디로 옮길까요", "rec": 0, "why": "자동화와 함께 두면 찾기 쉬워요.",
         "options": [{"label": "자동화의 내 기능 맨 위", "does": "설정에서 빼고 자동화 첫 줄에 둬요."},
                     {"label": "메모 화면 맨 위", "does": "메모 머리 아래 한 줄로 둬요."},
                     {"label": "설정에 그대로 두기", "does": "지금처럼 설정 맨 아래에 둬요."}]}})["result"]["content"][0]["text"])
-    with open(os.path.join(os.environ.get("HUB_WORK_DIR") or ".", "choice.log"), "a") as f:
+    with open(os.path.join(os.environ.get("PLOP_WORK_DIR") or ".", "choice.log"), "a") as f:
         f.write(json.dumps(made, ensure_ascii=False) + "\n")
     got, end = {}, time.time() + float(os.environ.get("FAKE_CHOICE_WAIT", "6"))
     while time.time() < end:   # 추천대로 일하는 흉내 + 틈틈이 답 보기
@@ -215,7 +222,7 @@ if "천천히" in prompt:  # 여러 일이 동시에 도는지 보는 시험 (v1
     time.sleep(float(os.environ.get("FAKE_SLOW", "3")))
 if "[지금 함께 진행 중인 다른 일]" in prompt:
     note += " (함께)"
-_wsm = re.search(r"(/[^\s()]+/plop-고치기사본/\d+/hub)", prompt)
+_wsm = re.search(r"(/[^\s()]+/plop-고치기사본/\d+/plop)", prompt)
 if _wsm and "[플롭 고치기" in prompt:   # 12-03 사본에서 고치기 시험: 원문의 "사본편집=파일:줄:새글" 대로 사본을 고친다
     _own = prompt.split("[지금 함께 진행 중인 다른 일]")[0]
     if "더천천히" in _own:

@@ -3,25 +3,17 @@
 """ai3-1211: AI 더 붙이기·Claude 계정 여러 개·맡기기 묶음·보내기 전 막힘. 진짜 AI 는 부르지 않는다.
 python3 tests/ai3_1211_test.py"""
 from __future__ import annotations
+import _tools
+check = _tools.Check(stop=False)
 import json, os, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-ok_n = bad_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n, bad_n
-    if cond:
-        ok_n += 1
-    else:
-        bad_n += 1
-        print("실패:", name, str(info)[:600])
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="ai3-"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_WORK_DIR=T + "/Work", HUB_PROBE="0")
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_WORK_DIR=T + "/Work", PLOP_PROBE="0")
 os.makedirs(T + "/data/secrets")
 os.makedirs(T + "/Work")
 json.dump({"ram_gate": False, "roles": {"plan": ["claude:sonnet"], "talk": ["claude:sonnet"], "work": ["claude", "gemini"]},
@@ -87,7 +79,7 @@ check("251 하나라도 되면 없음", aimore.compose_block() is None)
 cl = os.path.join(T, "bin", "claude")
 open(cl, "w").write("#!/bin/sh\nif [ \"$1\" = auth ] && [ \"$2\" = status ]; then if [ -n \"$CLAUDE_CONFIG_DIR\" ]; then echo '{\"loggedIn\": false}'; else echo '{\"loggedIn\": true}'; fi; fi\n")
 os.chmod(cl, 0o755)
-os.environ["HUB_CLAUDE"] = cl
+os.environ["PLOP_CLAUDE"] = cl
 launched = []
 
 
@@ -128,7 +120,7 @@ out = aiaccounts.add(popen=P)
 check("다시 더하면 새 이름", out["name"] == "claude-3", out)
 
 # ---- 263 맡기기 묶음
-st = store.Store(T + "/data/hub.db")
+st = store.Store(T + "/data/plop.db")
 jid = st.add_job(None, "시안", "시안", "plop", [], status="done")
 st.update_job(jid, engine="claude", model="opus", effort="high", quiet=True)
 r = presets.save(st, {"name": "  꼼꼼히  ", "job": jid})
@@ -157,6 +149,6 @@ presets.after(W(), o, presets.get(st, "꼼꼼히"))
 check("263 일마다 모델·노력", [c[0] for c in calls] == [5, 6] and calls[0][1]["model"] == "opus" and o["preset"] == "꼼꼼히", calls)
 presets.delete(st, "빠르게")
 check("263 지우기", [x["name"] for x in presets.items(st)] == ["꼼꼼히"])
-print("통과 %d, 실패 %d" % (ok_n, bad_n))
+print("통과 %d, 실패 %d" % (check.n, len(check.bad)))
 sys.stdout.flush()
-sys.exit(1 if bad_n else 0)
+sys.exit(1 if len(check.bad) else 0)

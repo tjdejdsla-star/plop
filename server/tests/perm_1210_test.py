@@ -3,27 +3,19 @@
 """권한 네 단계 시험 (perm-1210): Basic·Manual·Auto·Super 하나로 고르고, 옛 값을 옮기고, 입력창·줄·프로젝트·AI·일마다 단계(보기만 포함),
 Auto 의 검토 AI 답 읽기·이번만 허용, Super 사본, 바깥 통로는 Basic 까지, 확인 카드 '이 일 동안'·모두 허용·모두 거절·권한 기록·지금 단계 묻기·시작 전 카드 고쳐서.  python3 tests/perm_1210_test.py"""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
-os.environ.setdefault("HUB_RAM_GATE", "0")
+import _tools
+from _tools import check
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-sys.path.insert(0, HUB)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub-perm-"))
-os.environ["HUB_DATA"] = tmp + "/unit"
+PLOP = os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop-perm-"))
+os.environ["PLOP_DATA"] = tmp + "/unit"
 os.makedirs(tmp + "/unit")
-os.environ.pop("HUB_CONFIG", None)
-os.environ.pop("HUB_SUPER", None)
+os.environ.pop("PLOP_CONFIG", None)
+os.environ.pop("PLOP_SUPER", None)
 import config, permissions as P, permmode as M, review, superpower  # noqa: E402
-
-n = 0
-
-
-def check(name, cond):
-    global n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    n += 1
 
 
 def save(d):
@@ -83,11 +75,11 @@ check("슈퍼모드: 자동 거절 대신 별도 확인", P.every_stop("secret",
 check("슈퍼모드: 키 보관소와 연결 보호", P.mode("lifeline") == P.mode("keybox") == "block")
 save({"level": "auto"})
 check("오토로 내리면 Claude 끄기는 다시 금지", P.mode("lifeline") == "block")
-os.environ["HUB_SUPER"] = "0"
+os.environ["PLOP_SUPER"] = "0"
 save({"level": "super"})
-check("HUB_SUPER=0 이면 슈퍼모드라도 사본·기록 쪽은 꺼짐", not M.ultra())
+check("PLOP_SUPER=0 이면 슈퍼모드라도 사본·기록 쪽은 꺼짐", not M.ultra())
 check("서버에서 Super를 끄면 요청도 기본 권한을 넘지 않음", M.effective({"perm_level":"super"}) == "basic" and M.of_job(1, c={"perm_jobs":{"1":"super"}})[0]=="basic")
-os.environ.pop("HUB_SUPER")
+os.environ.pop("PLOP_SUPER")
 save({"level": "basic"})
 
 print("4. 입력창·줄·프로젝트·AI·일마다 단계, 보기만")
@@ -166,32 +158,25 @@ os.makedirs(tmp + "/data")
 with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' % (sys.executable, HERE))
 os.chmod(tmp + "/claude", 0o755)
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
-           FAKE_SLOW="1", PYTHONDONTWRITEBYTECODE="1", HUB_PROBE="0")
-for k in ("HUB_PARALLEL", "PLOP_INSIDE", "HUB_SUPER"):
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=WORK, PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=tmp + "/claude",
+           FAKE_SLOW="1", PYTHONDONTWRITEBYTECODE="1", PLOP_PROBE="0")
+for k in ("PLOP_PARALLEL", "PLOP_INSIDE", "PLOP_SUPER"):
     env.pop(k, None)
 
 
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
+call = _tools.caller(BASE)
 
 
 def ask(jid, tool, inp):
     return call("/internal/asks", {"tool_name": tool, "tool_input": inp, "job_id": jid})[1]
 
 
-os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK)
+os.environ.update(PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=WORK, PLOP_DBMEMO="0")   # 서버가 방금 쓴 것을 곧바로 본다(기억해 두는 읽기는 2ms 늦을 수 있다)
 import store as store_mod  # noqa: E402
-st = store_mod.Store(tmp + "/data/hub.db")
+st = store_mod.Store(tmp + "/data/plop.db")
 j1 = st.add_job(None, "시험 일 하나", "시험 일 하나", "작업실", [], status="done")
 j2 = st.add_job(None, "시험 일 둘", "시험 일 둘", "작업실", [], status="done")
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
 for _ in range(60):
     try:
@@ -280,7 +265,7 @@ try:
                (j2, "시작 전", "시작하기 전에 볼까요", "다섯 줄", "", time.time()))
     code, _ = call("/ask/%d" % bid, {"allow": True, "fix": "표 대신 목록으로"})
     check("시작 전 카드 '이렇게 고쳐서'는 그 일에 남음", code == 200 and "표 대신 목록으로" in json.dumps(st.job(j2), ensure_ascii=False))
-    print("모두 통과 (%d)" % n)
+    print("모두 통과 (%d)" % check.n)
 finally:
     srv.terminate()
     try:

@@ -19,13 +19,13 @@ def conf(notify):
 
 with open(DATA + "/config.json", "w") as f:
     json.dump({"notify": {"quiet": ""}}, f)
-os.environ.update(HUB_DATA=DATA, HUB_CONFIG=DATA + "/config.json", HUB_LINK="0")
+os.environ.update(PLOP_DATA=DATA, PLOP_CONFIG=DATA + "/config.json", PLOP_LINK="0")
 sys.path.insert(0, os.path.dirname(HERE))
 sys.dont_write_bytecode = True
 import config, daily, notifkey  # noqa: E402
 from store import Store  # noqa: E402
 
-st = Store(DATA + "/hub.db")
+st = Store(DATA + "/plop.db")
 for i in range(3):
     st.msg_send("school", "오늘 급식 %d" % i, label="학교")
 st.msg_send("claude-code", "끝났어요", label="Claude Code")

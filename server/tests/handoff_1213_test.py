@@ -4,9 +4,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 with tempfile.TemporaryDirectory(prefix='handoff-') as tmp:
-    os.environ.update(HUB_WORK_DIR=tmp, HUB_DATA=tmp, HUB_LINK="0", HUB_PROBE="0")
+    os.environ.update(PLOP_WORK_DIR=tmp, PLOP_DATA=tmp, PLOP_LINK="0", PLOP_PROBE="0")
     import config, store, worker, dispatch, flow, fixrelease, notifseen
-    st = store.Store(str(Path(tmp)/'hub.db'))
+    st = store.Store(str(Path(tmp)/'plop.db'))
     dispatch.ensure(st)
     flow.ensure(st)
     w = worker.Worker(st, "http://127.0.0.1:1")

@@ -3,6 +3,9 @@ import os
 import re
 import shlex
 import tempfile
+import permissions
+
+import oldnames
 
 BLOCK = {"keybox", "lifeline"}
 CONFIRM = {
@@ -74,7 +77,6 @@ def _publishes_project(program, tokens):
 def _important_command(cmd):
     if not any(pattern.search(cmd) for pattern in _RELEASE_ACTIONS):
         return False
-    import permissions
     parsed = permissions.scan(cmd)
     if not parsed or not parsed.get("progs"):
         return True
@@ -155,14 +157,13 @@ def check(cat, name="", ti=None, cwd=None):
         if routine(cat, name, ti, cwd) and not _important_command(cmd):
             return "allow", None
     if cat == "servers":
-        import permissions
         if not permissions.every_stop(cat, name, ti, level="auto"):
             return "allow", None
     if cat == "delete" and name == "Bash" and cleanup(cmd, cwd):
         return "allow", None
     if cat in CONFIRM:
-        if cat in ("system", "secret") and re.search(r"(?i)(?:\bhub\.db\b|/data/[\w.*-]+\.db\b)", cmd):
-            return "ask", "플롭의 실제 작업 기록을 직접 열어요."
+        if cat in ("system", "secret") and re.search(r"(?i)(?:\b%s\b|/data/[\w.*-]+\.db\b)" % oldnames.DB_RE, cmd):
+            return "ask", "plop 의 실제 작업 기록을 직접 열어요."
         return "ask", CONFIRM[cat]
     if _PURCHASE.search(name) or (cat in ("apps", "press", "tools") and
             _PURCHASE.search(" ".join(str(ti.get(k) or "") for k in ("action", "label", "title", "target")))):
@@ -175,7 +176,6 @@ def check(cat, name="", ti=None, cwd=None):
 
 
 def important_text(kind, text):
-    import permissions
     return kind in ("Mac에서 직접", "보내기") or permissions._every_text_hit(text) or bool(
         _DANGER.search(text) or _RELEASE.search(text) or _UPLOAD.search(text) or _ARCHIVE.search(text) or _PURCHASE.search(text) or re.search(
             r"관리자 권한|보안 설정|권한 변경|강제 종료|배포|외부 공개|공개 링크|메일 발송|서버 재시작|송금", text))

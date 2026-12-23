@@ -12,6 +12,7 @@ events: ask(확인 카드), done(일 끝남), failed(일 멈춤), msg(에이전�
 새 통로를 더하려면 Channel 을 이어받아 send() 를 만들고 TYPES 에 한 줄 더한다.
 """
 from __future__ import annotations
+from contextlib import suppress
 import os, queue, re, sys, threading
 
 import config
@@ -28,14 +29,12 @@ def web_base():
     w = str(((config.get().get("links") or {}).get("web")) or "").strip().rstrip("/")
     if re.match(r"^https://[A-Za-z0-9.-]+(:\d+)?(/[^\s#?]*)?$", w):
         return w
-    try:
+    with suppress(OSError):
         with open(os.path.join(config.DATA, "hosts.txt"), encoding="utf-8") as f:
             for line in f:
                 h = line.strip().lower()
                 if h and not h.startswith("#") and re.match(r"^[a-z0-9-]+(\.[a-z0-9-]+)+$", h) and h not in ("localhost",):
                     return "https://" + h
-    except OSError:
-        pass
     return ""
 
 
@@ -69,14 +68,15 @@ class Channel:
             return ""
         return open_url((extra or {}).get("open"))
 
-    def start_inbound(self, hub):
-        """바깥에서 오는 글을 플롭으로 넣는 통로면 여기서 스레드를 띄운다. hub.capture(text) 를 부르면 된다."""
+    def start_inbound(self, plop):
+        """바깥에서 오는 글을 플롭으로 넣는 통로면 여기서 스레드를 띄운다. plop.capture(text) 를 부르면 된다."""
 
 
 from .telegram import Telegram  # noqa: E402
 from .webhook import Webhook  # noqa: E402
 from .command import Command  # noqa: E402
 from . import apns  # noqa: E402
+import time as _t
 
 TYPES = {"telegram": Telegram, "webhook": Webhook, "command": Command}
 
@@ -84,8 +84,8 @@ TYPES = {"telegram": Telegram, "webhook": Webhook, "command": Command}
 class Notifier:
     """store 의 알림을 받아 켜져 있는 통로들로 보낸다. 통로가 느리거나 죽어도 플롭은 멈추지 않는다."""
 
-    def __init__(self, hub=None):
-        self.hub = hub
+    def __init__(self, plop=None):
+        self.plop = plop
         self.q = queue.Queue(maxsize=500)
         self._made = {}
         threading.Thread(target=self._loop, daemon=True).start()
@@ -100,11 +100,11 @@ class Notifier:
             if not hit or hit[0] != key:
                 ch = TYPES[c["type"]](name, c)
                 self._made[name] = (key, ch)
-                if c.get("inbound") and self.hub:
+                if c.get("inbound") and self.plop:
                     try:
-                        ch.start_inbound(self.hub)
+                        ch.start_inbound(self.plop)
                     except Exception as e:
-                        sys.stderr.write("[hub] channel %s inbound: %s\n" % (name, type(e).__name__))
+                        sys.stderr.write("[plop] channel %s inbound: %s\n" % (name, type(e).__name__))
             out.append(self._made[name][1])
         if apns.PUSH.ready():
             out.append(apns.PUSH)
@@ -115,10 +115,8 @@ class Notifier:
             return
         extra = dict(extra or {})
         extra.setdefault("level", 5 if extra.get("quick") else KIND_LEVEL.get(kind, 4))
-        try:
+        with suppress(queue.Full):
             self.q.put_nowait((kind, title, text, extra))
-        except queue.Full:
-            pass
 
     def _loop(self):
         while True:
@@ -131,7 +129,6 @@ class Notifier:
                     if ch.name != "apns":
                         LAST_ERR.pop(ch.name, None)
                 except Exception as e:  # 받은 글 내용은 로그에 남기지 않는다
-                    sys.stderr.write("[hub] channel %s send failed: %s\n" % (ch.name, type(e).__name__))
+                    sys.stderr.write("[plop] channel %s send failed: %s\n" % (ch.name, type(e).__name__))
                     if ch.name != "apns":
-                        import time as _t
                         LAST_ERR[ch.name] = {"at": _t.time(), "why": type(e).__name__}

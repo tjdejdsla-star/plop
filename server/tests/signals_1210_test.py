@@ -2,27 +2,18 @@
 # -*- coding: utf-8 -*-
 """signals-1210: 바깥 신호로 먼저 시작. 임시 폴더·가짜 gh·가짜 연결 AI·가짜 일꾼만 쓴다:  python3 tests/signals_1210_test.py"""
 from __future__ import annotations
+from _tools import check
 import json, os, sys, tempfile, time, types
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="signals1210-"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_WORK_DIR=T + "/Work", HUB_PROBE="0",
-                  HUB_SELF_RESTART="0", HUB_SIGNALS="0")
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_WORK_DIR=T + "/Work", PLOP_PROBE="0",
+                  PLOP_SELF_RESTART="0", PLOP_SIGNALS="0")
 os.makedirs(T + "/data/secrets")
 os.makedirs(T + "/Work/drafts")
 json.dump({"report_gate": {"off": True}, "next_actions": {"off": True},
@@ -34,7 +25,7 @@ import config  # noqa: E402
 config.reload()
 import dispatch, flow, schedule, signals, store  # noqa: E402
 
-st = store.Store(T + "/data/hub.db")
+st = store.Store(T + "/data/plop.db")
 dispatch.ensure(st)
 flow.ensure(st)
 signals.ensure(st)
@@ -126,7 +117,7 @@ check("새로 깐 plop 은 GitHub 지켜보기가 꺼진 채", st.get("born") an
 _born = st.get("born")
 st.x("DELETE FROM kv WHERE k='born'")   # 예전 판이 만든 자료
 check("설정을 저장한 적 없는 예전 plop 은 켜진 채", signals.conf(st)[0]["github"]["on"] is True)
-_again = store.Store(T + "/data/hub.db")
+_again = store.Store(T + "/data/plop.db")
 check("예전 자료를 다시 열어도 새것으로 보지 않음", _again.get("born", None) is None and signals.conf(_again)[0]["github"]["on"] is True)
 st.set("born", _born)
 signals.set_source(st, "github", on=True)
@@ -184,6 +175,9 @@ cal = {"v": [{"id": "e1", "title": "팀 회의", "start": "14:00", "where": "사
 signals.tick_calendar(st, signals.conf(st)[0]["calendar"], ask=ask)
 cg = dict(st.q("SELECT * FROM signals WHERE source='calendar'")[0])
 check("곧 있는 일정 신호", "14:00 팀 회의" in cg["ask"] and cg["trusted"] == 1, cg)
+said = []
+signals.tick_calendar(st, signals.conf(st)[0]["calendar"], ask=lambda kind, prompt, model="haiku": said.append(prompt) or "[]")
+check("기본 캘린더만이 아니라 내 캘린더를 모두 본다", "120분 안에" in said[0] and "나머지 캘린더도" in said[0] and "reader" in said[0], said)
 signals.tick_calendar(st, signals.conf(st)[0]["calendar"], ask=ask)
 check("같은 일정은 한 번만", st.q("SELECT COUNT(*) c FROM signals WHERE source='calendar'")[0]["c"] == 1)
 try:
@@ -194,7 +188,54 @@ except RuntimeError as e:
 check("연결이 풀렸다는 답은 '없음'이 아니라 오류로(다시 연결 안내)", "다시 연결" in raised, raised)
 check("이상한 답(JSON 아님)은 조용히 넘어감", signals._json_list("없어요") == [] and signals._json_list('앞말 [{"id":"a"}] 뒷말') == [{"id": "a"}])
 
+# 같은 읽기 계정의 사용 한도는 자동 확인만 늦춘다. 설정을 읽는 동안에는 모델을 부르지 않는다.
+from unittest.mock import Mock, patch
+import connectors, diag, engines
+
+engine = Mock(type="claude_code")
+engine.start.return_value.events.side_effect = [
+    [{"t": "result", "ok": False, "fail": "limit", "text": "Retry in 2 hours"}],
+    [{"t": "result", "ok": True, "text": "[]"}],
+    [{"t": "result", "ok": True, "text": '[{"error":"HTTP 401"}]'}],
+]
+kinds = ("calendar", "mail")
+read_tools = {s: {"tools": ["mcp__%s__list_items" % s]} for s in kinds}
+clock = time.time()
+with patch.object(connectors, "_load", return_value={"at": clock, "engines": {"test": read_tools}, "off": [], "error": None}), \
+     patch.object(engines, "get", return_value=engine), patch.dict(signals.TICKS, {k: signals.TICKS[k] for k in kinds}, clear=True), \
+     patch.object(signals, "_now", return_value=clock) as now, patch.object(connectors, "refresh_if_old") as again:
+    before_mail = st.get(signals.SEEN_KEY % "mail")
+    for kind in kinds:
+        signals.once(st, force=kind)
+    status = {r["kind"]: r["state"] for r in connectors.status()["items"]}
+    notes = [p for p in diag.check_links() if p["id"].endswith(kinds)]
+    check("두 연결은 유지되고 한도는 자동 확인 대기로 표시", all(status[k] == "on" for k in kinds)
+          and len(notes) == 2 and all(p["kind"] == "usage" and "연결됨" in p["say"] for p in notes))
+    sources = {r["id"]: r for r in signals.listing(st)["sources"]}
+    check("지켜보기 목록에서도 연결 오류를 표시하지 않음", all(sources[k]["error"] is None for k in kinds))
+    check("같은 한도에는 한 번만 조회하고 메일 확인 위치를 유지", engine.start.call_count == 1 and st.get(signals.SEEN_KEY % "mail") == before_mail)
+    now.return_value += 3600
+    signals.once(st, force="mail")
+    check("안내받은 두 시간이 지나기 전에는 추가 요청 없음", engine.start.call_count == 1)
+    now.return_value += 3601
+    signals.once(st, force="mail")
+    check("한도 만료 후 다음 확인이 성공하면 대기 안내 해제", engine.start.call_count == 2 and "mail" not in signals._S["err"])
+    looked = again.call_count
+    signals.once(st, force="calendar")
+    check("읽지 못한 때에만 연결을 다시 알아봄", (looked, again.call_count) == (3, 4), (looked, again.call_count))
+    check("실제 인증 실패는 연결 문제로 표시", any(p["id"] == "link:signal:calendar" and "401" in p["say"] for p in diag.check_links()))
+    with patch.object(w, "cool", {"test": now.return_value + 600}, create=True):
+        signals.once(st, force="mail")
+        check("이미 알려진 계정 한도에는 첫 요청도 보내지 않음", engine.start.call_count == 3 and signals._S["err"]["mail"]["kind"] == "quota")
+        signals.once(st, force="calendar")
+        check("확인을 건너뛰어도 앞서 확인한 인증 오류는 유지", "401" in signals._S["err"]["calendar"]["text"])
+    signals.set_source(st, "mail", on=False)
+    check("자동 확인을 끄면 대기 문구도 해제", "mail" not in signals._S["err"])
+signals._S["err"].clear()
+
 # ---------------------------------------------------------------- 켜고 끄기·바로 맡기기
+import notice
+night = patch.object(notice, "quiet_now", return_value=False).start()   # 시험을 돌리는 시각과 상관없게
 signals.set_source(st, "calendar", on=True)
 check("켜기", signals.conf(st)[0]["calendar"]["on"] is True)
 called = []
@@ -206,6 +247,16 @@ signals.once(st)
 check("켜진 것만 돈다", called == [1])
 signals.once(st)
 check("차례(every) 전엔 다시 돌지 않음", called == [1])
+signals._S["last"].clear()
+night.return_value = True
+signals.once(st)
+check("방해 금지 시간에는 AI 로 읽는 확인을 쉰다", called == [1])
+signals.once(st, force="calendar")
+check("지금 보라고 하면 그때도 본다", called == [1, 1])
+signals._S["last"].clear()
+night.return_value = False
+signals.once(st)
+check("방해 금지 시간이 끝나면 바로 이어서 본다", called == [1, 1, 1])
 signals.set_source(st, "mail", on=False)
 check("끄기", signals.conf(st)[0]["mail"]["on"] is False)
 signals.set_source(st, "hook", do="run")
@@ -228,18 +279,62 @@ check("내가 직접 한 예약은 그대로 켜짐", r["status"] == "on")
 check("신호 글은 예약으로 읽지 않음", sch.handle("내일 아침 8시에 보고서 보내", src="signal") is None
       and sch.handle("내일 아침 8시에 보고서 정리해 줘", src="hub") is not None)
 
+# ---------------------------------------------------------------- 이미 풀린 빌드 실패
+def ci(n, how, branch="main"):
+    return {"id": n, "status": "completed", "conclusion": how, "name": "CI", "head_branch": branch}
+
+
+cards = lambda: [(json.loads(r["detail"])["run"], r["state"]) for r in st.q("SELECT * FROM signals WHERE who='me/ok' ORDER BY id")]
+runs["me/ok"] = [ci(23, "success"), ci(22, "failure"), ci(21, "failure", "dev")]
+signals.tick_github(st, gc, gh=gh)
+check("같은 가지에서 뒤에 성공한 실패는 울리지 않음", cards() == [("21", "new")], cards())
+runs["me/ok"][:0] = [ci(24, "success", "dev")]
+signals.tick_github(st, gc, gh=gh)
+check("답을 기다리던 카드도 뒤에 성공하면 내림", cards() == [("21", "gone")], cards())
+runs["me/ok"][:0] = [ci(25, "failure")]
+signals.tick_github(st, gc, gh=gh)
+check("성공한 뒤에 다시 실패하면 울림", cards() == [("21", "gone"), ("25", "new")], cards())
+
+# ---------------------------------------------------------------- 메일을 읽을 AI 가 한도면 다음 AI
+import connectors, engines  # noqa: E402
+asked = []
+
+
+def ai(name, *results):
+    left = list(results)
+
+    def start(req):
+        asked.append(name)
+        return types.SimpleNamespace(events=lambda: [dict(left.pop(0), t="result")])
+    return types.SimpleNamespace(type=name, available=lambda: True, start=start)
+
+
+full = {"ok": False, "fail": "limit", "text": "Resets in 2h"}
+box = {"one": ai("one", full), "two": ai("two", {"ok": True, "text": "[]"}, full)}
+keep = connectors.engines_for, connectors.tools, engines.get
+connectors.engines_for, connectors.tools, engines.get = lambda kind: list(box), lambda *a: ["read"], box.get
+check("앞 AI 가 한도면 같은 연결이 있는 다음 AI 에게", signals._ask_link("mail", "새 메일") == "[]" and asked == ["one", "two"], asked)
+for want in (["one", "two", "two"], ["one", "two", "two"]):   # 두 번째는 풀릴 때까지 아무에게도 묻지 않는다
+    try:
+        signals._ask_link("mail", "새 메일")
+        rest = False
+    except signals._PollLimited:
+        rest = True
+    check("모두 한도면 쉼", rest and asked == want, asked)
+connectors.engines_for, connectors.tools, engines.get = keep
+
 # ---------------------------------------------------------------- API
 routes = []
 srv = types.SimpleNamespace(STORE=st, WORKER=w, Bad=type("Bad", (Exception,), {"__init__": lambda self, c, m: Exception.__init__(self, c, m)}),
                             ROUTES=routes, shortcut_key=lambda: "k1", H=None)
-os.environ["HUB_SIGNALS"] = "0"
+os.environ["PLOP_SIGNALS"] = "0"
 signals.install(srv)
 R = {(p, m): f for p, m, f in routes}
 
 
 class H:
     def __init__(self, body, key=None):
-        self._b, self.headers = body, {"X-Hub-Key": key} if key else {}
+        self._b, self.headers = body, {"X-Plop-Key": key} if key else {}
 
     def body(self, *a):
         return self._b
@@ -259,4 +354,4 @@ out2 = R[("/signal", "POST")](H({"title": "NAS 디스크 경고", "id": "nas-1"}
 check("같은 id 는 한 번만", out2["id"] is None)
 check("state.signals 에 답 기다리는 수", (st.state_fns[-1]() if hasattr(st, "state_fns") else st.state())["signals"]["new"] >= 1)
 
-print("\n모두 통과 %d" % ok_n)
+print("\n모두 통과 %d" % check.n)

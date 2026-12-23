@@ -19,7 +19,7 @@
                    때가 걸린 묶음에서 생긴 일은 일 줄 맨 앞으로. 또 한도면 그 묶음부터 순서 그대로 다시 기다린다(횟수를 깎지 않는다).
                    다른 까닭으로 MAX_TRIES 번 못 하면 실패 줄을 남긴다. 큰 일의 한도 아끼기는 limitwatch.short 가 이미 한다.
                    AI 로 따로 정리하지 않는다: 갈 곳은 대화 AI 가 정하므로, 풀린 직후 한도를 정리에 쓰지 않으려고 규칙만 쓴다.
-저장    hub.db 표 held(말 하나), held_batch(정리 한 번). 바깥으로 보내지 않는다. 지우지 않는다.
+저장    자료 파일의 표 held(말 하나), held_batch(정리 한 번). 바깥으로 보내지 않는다. 지우지 않는다.
 주소    GET /held, POST /held/<번호> {"act": "drop"|"first"|"go"}, POST /capture/held {"items": [{"text", "at"}], "src"}.
         state.held = {"wait": 기다리는 말 수, "items": [...]} (기다리는 말이 있을 때만)
 install() 이 붙어야 켜진다(ON). 붙지 않으면 예전처럼 실패 줄 + talkretry.
@@ -28,6 +28,7 @@ from __future__ import annotations
 import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json, re, sys, threading, time
+import dropin, talkretry
 
 ON = False
 GATHER = 90          # 맡을 AI 가 돌아온 뒤 밀린 말(폰·텔레그램)이 더 들어오기를 기다리는 초
@@ -94,12 +95,10 @@ def _set(store, ids, **kw):
     store.x("UPDATE held SET %s WHERE id IN (%s)" % (cols, ",".join(str(int(i)) for i in ids)), tuple(kw.values()))
 
 
+@oops.give(dict, ValueError, TypeError)
 def _extra(raw):
-    try:
-        v = json.loads(raw or "{}") if not isinstance(raw, dict) else raw
-        return v if isinstance(v, dict) else {}
-    except (ValueError, TypeError):
-        return {}
+    v = json.loads(raw or "{}") if not isinstance(raw, dict) else raw
+    return v if isinstance(v, dict) else {}
 
 
 def _body(text):
@@ -214,7 +213,7 @@ def take(worker, reply, q, src, forced=False, hint=None, eng=None):
         st.changed()
         return True
     except Exception as e:
-        sys.stderr.write("[hub] held.take: %s %s\n" % (type(e).__name__, str(e)[:120]))
+        sys.stderr.write("[plop] held.take: %s %s\n" % (type(e).__name__, str(e)[:120]))
         return False
 
 
@@ -234,16 +233,14 @@ def join(worker, text, src, mode="auto", want=None, att=""):
         reply = st.add_talk("hub", "", done=False, extra={"reply_to": me})
         hid = add(st, q, src, "join", me=me, reply=reply, forced=(mode == "ask"), grp=grp)
         st.set_talk(reply, _line("join", count(st)), done=True, extra={"reply_to": me, "held": hid})
-        try:
+        with oops.quiet():
             route_hook = getattr(worker, "_route", None)
             if route_hook:
                 route_hook(reply, "talk")
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         st.changed()
         return {"parts": [], "talk": {"id": me, "reply_id": reply}, "held": hid}
     except Exception as e:
-        sys.stderr.write("[hub] held.join: %s %s\n" % (type(e).__name__, str(e)[:120]))
+        sys.stderr.write("[plop] held.join: %s %s\n" % (type(e).__name__, str(e)[:120]))
         return None
 
 
@@ -266,7 +263,7 @@ def offline(worker, text, src="hub", wrote=0, force=False):
         st.changed()
         return True
     except Exception as e:
-        sys.stderr.write("[hub] held.offline: %s %s\n" % (type(e).__name__, str(e)[:120]))
+        sys.stderr.write("[plop] held.offline: %s %s\n" % (type(e).__name__, str(e)[:120]))
         return False
 
 
@@ -281,10 +278,8 @@ def restore(worker):
             row = st.q("SELECT done, failed FROM talk WHERE id=?", (r["sent"],))
             if row and (row[0]["failed"] or not row[0]["done"]):
                 st.x("DELETE FROM talk WHERE id=?", (r["sent"],))
-                try:
+                with oops.quiet():
                     st.x("DELETE FROM thread_items WHERE kind='talk' AND ref=?", (r["sent"],))
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
             elif row:
                 _set(st, [r["id"]], state="done")
                 continue
@@ -303,7 +298,6 @@ def restore(worker):
         if not mrow:
             continue
         try:
-            import talkretry
             q = talkretry._full_q(mrow[0])
         except Exception:
             q = mrow[0]["text"] or ""
@@ -436,20 +430,15 @@ def arrange(worker, why=""):
 
 
 # ---------------------------------------------------------------- 나누기
+@oops.give(True)
 def _ready(worker, q):
-    try:
-        import talkretry
-        return talkretry._ready(worker, q)
-    except Exception:
-        return True
+    return talkretry._ready(worker, q)
 
 
 def _drop_row(st, tid):
     st.x("DELETE FROM talk WHERE id=?", (tid,))
-    try:
+    with oops.quiet():
         st.x("DELETE FROM thread_items WHERE kind='talk' AND ref=?", (tid,))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 def send(worker, g, wait=WAIT_ANSWER, sleep=time.sleep):
@@ -459,32 +448,19 @@ def send(worker, g, wait=WAIT_ANSWER, sleep=time.sleep):
     if not ids:
         return "gone"   # 그사이 사람이 뺐다
     new = st.add_talk("hub", "", done=False, extra={"retry_of": g.get("reply"), "held_send": g["grp"]})
-    try:
-        import talkretry
+    with oops.quiet():
         if g.get("reply"):
             talkretry._attach_same_thread(st, g["reply"], new)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     with _lock:
         _sending[new] = g["grp"]
     _set(st, ids, state="sent", sent=new)
     q, forced, hint = g["q"], g["forced"], g["hint"]
-    try:   # 링크·파일만 던진 말, 메모로 적어 달라는 링크는 받을 때와 같이 던지기 길로
-        import dropin
+    with oops.quiet():   # 링크·파일만 던진 말, 메모로 적어 달라는 링크는 받을 때와 같이 던지기 길로
         body, _, tail = str(q).partition(ATT_MARK)
-        d = dropin.look(body, (ATT_MARK + tail) if tail else "") if dropin.settings()["on"] else None
-        memo = False
-        if d and not d["bare"]:
-            try:
-                import linkmemo
-                memo = linkmemo.is_memo_link(body)
-            except Exception:
-                memo = False
-        if d and (d["bare"] or memo):
-            worker.drops[new] = d if d["bare"] else dict(d, want_action="memo")
+        d = dropin.thrown(body, (ATT_MARK + tail) if tail else "")
+        if d:
+            worker.drops[new] = d
             forced, hint = True, "drop"
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     st.changed()
     worker.talk_q.put((new, q, g.get("src") or "app", bool(forced), None, hint))
     end = time.time() + wait
@@ -522,10 +498,8 @@ def send(worker, g, wait=WAIT_ANSWER, sleep=time.sleep):
     jobs = [j.get("id") if isinstance(j, dict) else j for j in ((ex.get("moved") or ex.get("trace") or {}).get("jobs") or [])]
     jobs = [int(j) for j in jobs if str(j).isdigit()]
     if g.get("tier") == 1 and jobs:
-        try:
+        with oops.quiet():
             st.reorder(jobs)   # 때가 걸린 묶음에서 생긴 일은 일 줄 맨 앞으로
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     for r in _rows(st, "id IN (%s)" % ",".join(str(i) for i in ids)):
         if r["reply"]:
             old = st.q("SELECT text FROM talk WHERE id=?", (r["reply"],))
@@ -579,7 +553,7 @@ def loop(worker):
         try:
             tick(worker)
         except Exception as e:
-            sys.stderr.write("[hub] held.tick: %s %s\n" % (type(e).__name__, str(e)[:160]))
+            sys.stderr.write("[plop] held.tick: %s %s\n" % (type(e).__name__, str(e)[:160]))
         time.sleep(EVERY)
 
 
@@ -624,16 +598,14 @@ def install(srv):
     try:
         back, took = restore(worker)
         if back or took:
-            sys.stderr.write("[hub] held: 보내던 묶음 %d개, 끊긴 대화 %d개를 다시 기다림으로\n" % (back, took))
+            sys.stderr.write("[plop] held: 보내던 묶음 %d개, 끊긴 대화 %d개를 다시 기다림으로\n" % (back, took))
     except Exception as e:
-        sys.stderr.write("[hub] held.restore: %s %s\n" % (type(e).__name__, str(e)[:120]))
+        sys.stderr.write("[plop] held.restore: %s %s\n" % (type(e).__name__, str(e)[:120]))
     def full(out):
-        try:
+        with oops.quiet():
             n = count(store)
             if n:
                 out["held"] = {"wait": n, "items": [x for x in listing(store, 10) if x["state"] == "wait"]}
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     hooks.post(store, "state", full, by="held")
 
     def r_list(self, qs):

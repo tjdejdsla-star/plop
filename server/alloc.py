@@ -18,7 +18,6 @@
 from __future__ import annotations
 
 FLAGS = ("feel", "risk")                # 일의 모습에 덧붙는 표시 (jobs.uses 칸에 함께 적는다)
-KNOWLEDGE = ("research", "longread", "write", "files", "simple", "media")
 EFFORT_LABEL = {"low": "낮음", "medium": "보통", "high": "높음", "xhigh": "아주 높음", "max": "최대"}
 SPAN = {"5시간": 5 * 3600, "이번 주": 7 * 86400}
 STATES = ("ok", "tight", "crit", "reserve")
@@ -338,24 +337,3 @@ def _batchim(word):
 
 
 # ------------------------------------------------------------ 값 어림 (기록에서)
-def cost_per_point(log, runs):
-    """한도 1% 가 이 plop 의 일 값(달러어치)으로 얼마쯤인지 어림한다 (위쪽 끝). 한도가 오른 구간마다
-    그 사이 plop 이 쓴 값을 오른 % 로 나눠, 그 가운데 큰 쪽 값을 쓴다 (다른 곳에서도 한도를 쓰므로 실제는 이보다 크다).
-
-    log   [{"at", "pct", "reset"}] 한 창의 기록(시간 순)   runs  [{"started", "cost"}]
-    → 달러/1% 또는 None"""
-    pts, i, n = [], 0, len(log or [])
-    while i < n - 1:
-        j = i
-        while j + 1 < n and log[j + 1].get("reset") == log[i].get("reset") and log[j + 1]["pct"] >= log[j]["pct"] and log[j + 1]["at"] - log[i]["at"] <= 8 * 3600:
-            j += 1
-        dp = log[j]["pct"] - log[i]["pct"]
-        if dp >= 10:
-            c = sum((r.get("cost") or 0) for r in runs or [] if log[i]["at"] <= (r.get("started") or 0) < log[j]["at"])
-            if c > 0:
-                pts.append(c / dp)
-        i = max(j, i + 1)
-    if len(pts) < 2:
-        return None
-    pts.sort()
-    return round(pts[int(len(pts) * 0.75)], 2)

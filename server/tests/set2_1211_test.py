@@ -4,20 +4,11 @@
 바깥 할 일 찾기(615)·찾기 창 명령과 단축키(627·653)·문제 알리기 미리 보기(791). 바깥으로 나가지 않는다(가짜 gh·가짜 scutil).
 python3 tests/set2_1211_test.py"""
 import json, os, sys, tempfile, time, urllib.parse
+from _tools import check
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="set2-1211-"))
@@ -27,13 +18,13 @@ os.makedirs(T + "/home/work")
 os.makedirs(T + "/addons")
 for k in ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"):
     os.environ.pop(k, None)
-os.environ.update(HUB_DATA=D, HUB_CONFIG=D + "/config.json", HUB_DIAG_NET="0", HUB_DIAG_LOOP="0", HOME=T + "/home",
-                  HUB_ADDONS_DIR=T + "/addons")
+os.environ.update(PLOP_DATA=D, PLOP_CONFIG=D + "/config.json", PLOP_DIAG_NET="0", PLOP_DIAG_LOOP="0", HOME=T + "/home",
+                  PLOP_ADDONS_DIR=T + "/addons")
 json.dump({"ram_gate": False}, open(D + "/config.json", "w"))
 import config  # noqa: E402
 config.reload()
 import store, prefs, signals, diag, addons  # noqa: E402
-st = store.Store(D + "/hub.db")
+st = store.Store(D + "/plop.db")
 
 print("1. 설정 찾기(766)")
 f = prefs.find("알림 소리")
@@ -192,4 +183,4 @@ check("이어지지 않은 연결에 연결 주소", all(i.get("connect_url") ==
 import diag as _d  # noqa: E402
 check("디스크 문제가 문제 줄에 붙음", prefs.disk_problems in _d.EXTRA)
 
-print("\n통과 %d개" % ok_n)
+print("\n통과 %d개" % check.n)

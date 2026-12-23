@@ -5,11 +5,11 @@ python3 tests/nextact_test.py"""
 import json, os, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hubnext-"))
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plopnext-"))
 WORK = tmp + "/Work"
 os.makedirs(WORK + "/_AI작업실/drafts")
 os.makedirs(tmp + "/data")
-os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_RAM_GATE="0", PYTHONDONTWRITEBYTECODE="1")
+os.environ.update(PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=WORK, PLOP_RAM_GATE="0", PYTHONDONTWRITEBYTECODE="1")
 open(tmp + "/data/config.json", "w").write(json.dumps({"next_actions": {"fill_off": True}}))
 sys.path.insert(0, os.path.dirname(HERE))
 import server, store as store_mod, worker as worker_mod, outgate, nextact  # noqa: E402
@@ -20,7 +20,7 @@ def check(name, ok, got=None):
     print(("통과 " if ok else "실패 ") + name + ("" if ok or got is None else "  ← %r" % (got,)))
     bad += 0 if ok else 1
 
-ST = store_mod.Store(tmp + "/data/hub.db")
+ST = store_mod.Store(tmp + "/data/plop.db")
 server.STORE, server.WORKER = ST, worker_mod.Worker(ST, "http://127.0.0.1:9")
 nextact.install(server)
 D = WORK + "/_AI작업실/drafts/"

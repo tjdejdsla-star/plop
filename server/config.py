@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""플롭 설정. `data/config.json` 하나에서 읽는다 (HUB_CONFIG 로 자리를 바꿀 수 있음).
+"""플롭 설정. `data/config.json` 하나에서 읽는다 (PLOP_CONFIG 로 자리를 바꿀 수 있음).
 
 - 파일이 없으면 기본값으로 돈다: Claude Code 하나가 모든 역할을 맡는다(지금까지와 같은 동작).
 - 파일을 고치면 서버를 다시 켜지 않아도 몇 초 안에 반영된다. (work_dir 만은 다시 켜야 반영)
@@ -11,13 +11,16 @@
 자세한 항목 설명은 `docs/설정.md`, 보기는 `config.example.json`.
 """
 from __future__ import annotations
+from contextlib import suppress
+import oldnames  # noqa: F401  names-1222 옛 환경 변수 이름
 import oops  # c1-1210
 import safefile  # a1-1210
 import copy, json, os, threading, time
+import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.environ.get("HUB_DATA") or os.path.join(HERE, "data")
-PATH = os.environ.get("HUB_CONFIG") or os.path.join(DATA, "config.json")
+DATA = os.environ.get("PLOP_DATA") or os.path.join(HERE, "data")
+PATH = os.environ.get("PLOP_CONFIG") or os.path.join(DATA, "config.json")
 
 ROLES = ("plan", "talk", "work")  # 나누기, 바로 답하기, 일 처리
 
@@ -33,7 +36,7 @@ def _defaults():
     env = os.environ.get
     return {
         "owner": {"name": "사용자", "about": ""},
-        "work_dir": env("HUB_WORK_DIR") or os.path.abspath(os.path.join(HERE, "..", "..", "..")),
+        "work_dir": env("PLOP_WORK_DIR") or os.path.abspath(os.path.join(HERE, "..", "..", "..")),
         "workshop": "_AI작업실",          # work_dir 기준. 플롭이 마음대로 써도 되는 구역
         "drafts": "",                     # 결과물을 둘 자리. 비우면 <workshop>/drafts
         "trash": "_정리대기",             # work_dir 기준. 지우는 대신 옮겨 두는 자리
@@ -44,41 +47,43 @@ def _defaults():
         "deny_commands": [r"\brm\b", r"\brmdir\b", r"\bsudo\b"],  # 플롭 내장 일꾼(로컬 모델)이 절대 실행하지 않는 명령
         "engines": {},                    # 이름 → {"type": ..., ...}. 적지 않아도 claude, gemini, codex, local 은 기본으로 있음
         "roles": {
-            "plan": [{"engine": "claude", "model": env("HUB_PLAN_MODEL", "sonnet")}],
-            "talk": [{"engine": "claude", "model": env("HUB_TALK_MODEL", "sonnet")}],
-            "work": [{"engine": "claude", "model": env("HUB_WORK_MODEL", "")}],
+            "plan": [{"engine": "claude", "model": env("PLOP_PLAN_MODEL", "sonnet")}],
+            "talk": [{"engine": "claude", "model": env("PLOP_TALK_MODEL", "sonnet")}],
+            "work": [{"engine": "claude", "model": env("PLOP_WORK_MODEL", "")}],
         },
         "route": {"mode": "best",         # best: 부탁마다 내용을 보고 가장 잘할 AI 를 고른다. order: 예전처럼 적힌 순서대로
                   "save": "balance",      # 한도 아끼기: quality(품질만 봄) | balance(80% 넘게 쓰면 조금씩 양보) | save(50% 부터 양보)
                   "learn": True,          # 그동안의 결과(실패, 좋아요·별로)로 점수를 고친다 (v1.10)
                   "missions": "big",      # 큰 일을 미션으로 나눠 미션마다 맞는 AI 에게: off | big(큰 일만) | always (v1.11)
                   "council": "big"},      # 다른 AI 가 계획과 결과를 검토: off | big(큰 일·고위험·어려움·주관 판단) | always (v1.11)
-        "parallel": int(env("HUB_PARALLEL", "10")),  # 한꺼번에 처리할 일의 수 (1 이면 한 줄로, 10 까지). plopfix-248: 기본 3 → 10
+        "parallel": int(env("PLOP_PARALLEL", "10")),  # 한꺼번에 처리할 일의 수 (1 이면 한 줄로, 10 까지). plopfix-248: 기본 3 → 10
         "parallel_save_at": 85,           # 5시간 한도를 이만큼(%) 쓰면 풀릴 때까지 한 번에 하나씩만
-        "ram_gate": env("HUB_RAM_GATE", "1") != "0",   # 램 문지기: 램이 모자라면 한 번에 하나씩, 거의 없으면 새 일을 기다리게 (v1.11.4). False 로 끔
+        "ram_gate": env("PLOP_RAM_GATE", "1") != "0",   # 램 문지기: 램이 모자라면 한 번에 하나씩, 거의 없으면 새 일을 기다리게 (v1.11.4). False 로 끔
         "ram_need_gb": 0,                 # 새 일을 받기 전에 남아 있어야 할 램(GB). 0 이면 전체 램에 맞춤(32GB 이상 4, 16GB 는 2)
         "ram_check_sec": 10,              # 램을 다시 재는 간격(초)
         "ram_max_wait_min": 30,           # 램이 거의 없어 아무 일도 못 한 채 이만큼(분) 지나면 하나만 보냄. 0 이면 끝까지 기다림
-        "context_slim": env("HUB_CONTEXT_SLIM", "1") != "0",  # 저장 메모 문맥 선별·1줄 목차 첨부 (False 면 예전 전체 첨부로 즉시 복귀)
-        "ext_box": env("HUB_EXT_BOX", "1") != "0",   # 플롭-480 2단계 긴 자료는 바깥 자료함에 두고 목차만 (False 면 예전처럼 다 싣는다, extbox.py)
-        "baton": env("HUB_BATON", "1") != "0",       # 플롭-480 3단계 끝난 차례마다 바통 카드를 적고, 다음 미션은 그 카드를 받는다 (handoff.write_baton)
-        "baton_split": env("HUB_BATON_SPLIT", "1") != "0",   # 이어서 시키기가 길게 쌓인 일은 앞 대화를 잇지 않고 바통만 들고 새로 시작
+        "context_slim": env("PLOP_CONTEXT_SLIM", "1") != "0",  # 저장 메모 문맥 선별·1줄 목차 첨부 (False 면 예전 전체 첨부로 즉시 복귀)
+        "ext_box": env("PLOP_EXT_BOX", "1") != "0",   # 플롭-480 2단계 긴 자료는 바깥 자료함에 두고 목차만 (False 면 예전처럼 다 싣는다, extbox.py)
+        "baton": env("PLOP_BATON", "1") != "0",       # 플롭-480 3단계 끝난 차례마다 바통 카드를 적고, 다음 미션은 그 카드를 받는다 (handoff.write_baton)
+        "baton_split": env("PLOP_BATON_SPLIT", "1") != "0",   # 이어서 시키기가 길게 쌓인 일은 앞 대화를 잇지 않고 바통만 들고 새로 시작
         "baton_split_after": 3,           # 같은 대화로 이어 한 차례가 이만큼 쌓였으면 다음 이어서 시키기부터 새로 시작
         "permissions": {},                # 허락 설정: {"종류": "allow|remember|ask|block"}. 적지 않은 종류는 기본값 (docs/설정.md, permissions.py)
         "ask_wait_min": 60,               # 확인 카드의 답을 기다리는 시간(분). 지나면 그 동작만 건너뛰고 일을 이어 감
         "status_file": "플롭-현황.md",     # 작업실에 적어 두는 현황 글 (비우면 적지 않음)
         "feedback_file": "플롭-피드백.md", # 플롭 자체에 대한 의견을 모으는 파일 (비우면 적지 않음)
-        "feedback_mode": env("HUB_FEEDBACK_MODE") or ("job" if os.path.exists(os.path.join(HERE, ".git")) else "note"),  # 플롭 자체를 고쳐 달라는 말: job(바로 '플롭 고치기' 일로, 원본 저장소에서 켠 plop 의 기본) | note(적어만 둠, 설치판의 기본)
-        "self_restart": env("HUB_SELF_RESTART", "1") != "0",  # 플롭 고치기 일이 서버 코드를 고쳤으면 다른 일이 없을 때 스스로 다시 켠다 (1.11.5)
+        "feedback_mode": env("PLOP_FEEDBACK_MODE") or ("job" if os.path.exists(os.path.join(HERE, ".git")) else "note"),  # 플롭 자체를 고쳐 달라는 말: job(바로 '플롭 고치기' 일로, 원본 저장소에서 켠 plop 의 기본) | note(적어만 둠, 설치판의 기본)
+        "talk_front": env("PLOP_TALK_FRONT", "1") != "0",   # 첫 화면의 말도 대화 AI 가 앞 대화까지 읽고 가른다(답·일·할 일). False 면 낱말 규칙(rules.py)이 가른다. 쓸 AI 가 없을 때도 규칙이 가른다
+        "talk_parallel": 3,               # 한꺼번에 답할 말의 수 (1~4)
+        "self_restart": env("PLOP_SELF_RESTART", "1") != "0",  # 플롭 고치기 일이 서버 코드를 고쳤으면 다른 일이 없을 때 스스로 다시 켠다 (1.11.5)
         "launchd_label": "app.plop.server",   # 스스로 다시 켤 때 쓰는 launchd 이름 (설치판 기본. 예전 Mac 은 config 에 적어 둠)
         "app_bundle": "app.sungdong.hub",     # 아이폰 앱 묶음 id (푸시 주제 apns-topic). 앱 id 를 바꾸면 여기만
         "live_services": [],              # 운영 중인 서버 폴더 이름. 이 차례에서 바로 넣지 않고 준비만 함 (shipgate)
         "services": [],                   # 설정 화면 "내 서비스" 바로 가기 [{"label", "url", "note"?, "mac"?}]
         "live_words": [],                 # 이 말(정규식)이 든 부탁은 실제로 쓰는 서비스를 고치는 것으로 봄 (shipgate)
         "tidy_dir": "",                   # Mac 정리 도구 자리. 비우면 <workshop>/projects/mac-cleanup
-        "app_src": "",                    # 아이폰·맥 앱 원본 자리(plop 을 만드는 사람만). 비우면 plop 폴더 옆 hub-ios
-        "timeouts": {"plan": int(env("HUB_PLAN_TIMEOUT", "90")), "talk": int(env("HUB_TALK_TIMEOUT", "180")),
-                     "work": int(env("HUB_WORK_TIMEOUT", str(3 * 3600)))},
+        "app_src": "",                    # 아이폰·맥 앱 원본 자리(plop 을 만드는 사람만). 비우면 plop 폴더 옆 plop-ios
+        "timeouts": {"plan": int(env("PLOP_PLAN_TIMEOUT", "90")), "talk": int(env("PLOP_TALK_TIMEOUT", "180")),
+                     "work": int(env("PLOP_WORK_TIMEOUT", str(3 * 3600)))},
         "agents": {},                     # 이름 → {"label": "집 기기"}  (적지 않아도 처음 보낼 때 저절로 등록)
         "agents_local_open": True,        # Mac 안에서 오는 에이전트는 열쇠 없이 받는다
         "channels": {},                   # 이름 → {"type": "telegram"|"webhook"|"command", ...}  바깥 알림 통로 (기본 없음)
@@ -195,10 +200,8 @@ def save(patch):
         _check(test)  # 틀린 값이면 여기서 ValueError
         os.makedirs(os.path.dirname(PATH), exist_ok=True)
         safefile.write_json(PATH, user, indent=2, mode=0o600)
-        try:
+        with suppress(OSError):
             os.chmod(PATH, 0o600)
-        except OSError:
-            pass
     return reload()
 
 
@@ -232,8 +235,8 @@ def workshop_dir():
 
 
 def app_src_path():
-    """아이폰·맥 앱 원본 자리(config app_src). 비우면 plop 폴더 옆 hub-ios. 있는지는 보지 않는다."""
-    return os.path.normpath(os.path.expanduser(str(get().get("app_src") or os.path.join(HERE, "..", "hub-ios"))))
+    """아이폰·맥 앱 원본 자리(config app_src). 비우면 plop 폴더 옆 plop-ios. 있는지는 보지 않는다."""
+    return os.path.normpath(os.path.expanduser(str(get().get("app_src") or os.path.join(HERE, "..", "plop-ios"))))
 
 
 def app_bundle():
@@ -250,15 +253,13 @@ def secret(conf):
     옛 파일을 키 보관소로 옮긴 뒤에는 옛 파일이 없어도 그대로 돈다(플롭-511)."""
     if conf.get("key_env") and os.environ.get(str(conf["key_env"])):
         return os.environ[str(conf["key_env"])].strip()
-    try:
+    with oops.quiet():
         import keybox
         for nm in (conf.get("key"), os.path.basename(str(conf.get("key_file") or ""))):
             if nm:
                 v = keybox.get(str(nm))
                 if v:
                     return v.strip()
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     if conf.get("key_file"):
         name = os.path.basename(str(conf["key_file"]))
         try:
@@ -271,21 +272,16 @@ def secret(conf):
 
 def profile_dir(conf):
     """다중 계정용 격리 프로필 폴더(data/secrets/profiles/<이름>, 권한 0700). profile 설정이 없으면 None."""
-    import re
     raw = str((conf or {}).get("profile") or "").strip()
     if not raw or not re.match(r"^[A-Za-z0-9_-]{1,40}$", raw):
         return None
     base = os.path.join(DATA, "secrets", "profiles")
     pdir = os.path.join(base, raw)
-    try:
+    with suppress(OSError):
         for d in (os.path.join(DATA, "secrets"), base, pdir):
             os.makedirs(d, mode=0o700, exist_ok=True)
-            try:
+            with suppress(OSError):
                 os.chmod(d, 0o700)
-            except OSError:
-                pass
-    except OSError:
-        pass
     return pdir
 
 

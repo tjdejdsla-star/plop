@@ -98,13 +98,13 @@ class Req:
     """실행 하나의 주문서."""
 
     def __init__(self, role, prompt, system="", model="", cwd=None, resume=None, tools="none", stream=False,
-                 timeout=180, job_id=None, hub_url=None, data_dir=None, here=None, light=False, allow=None, effort=""):
+                 timeout=180, job_id=None, plop_url=None, data_dir=None, here=None, light=False, allow=None, effort=""):
         self.effort = effort or ""   # v1.15.1 생각하는 노력(low·medium·high·xhigh). 받을 수 있는 엔진만 쓴다
         self.allow = list(allow or [])  # v1.13 바깥 연결: 읽기 도구에 더해 열어 줄 연결 도구 이름들
         self.light = light   # v1.12 가벼운 일: 엔진이 할 수 있으면 시작을 가볍게 한다 (딸린 도구를 덜 읽기)
         self.role, self.prompt, self.system, self.model = role, prompt, system, model
         self.cwd, self.resume, self.tools, self.stream = cwd, resume, tools, stream
-        self.timeout, self.job_id, self.hub_url, self.data_dir, self.here = timeout, job_id, hub_url, data_dir, here
+        self.timeout, self.job_id, self.plop_url, self.data_dir, self.here = timeout, job_id, plop_url, data_dir, here
 
 
 class Run:
@@ -121,6 +121,8 @@ class Engine:
     auth = "subscription"   # subscription(구독 로그인) | key(종량제 열쇠) | local(내 컴퓨터)
     login_hint = ""         # 로그인이 풀렸을 때 사용자에게 줄 말
     nudge = True            # 일을 끝맺는 말 없이 멈추면 한 번 더 물을지
+    keeps_warm = False      # 켜 둔 채 한 차례씩 물을 수 있는가 (engines/warm.py)
+    system_sticks = False   # 지시문을 글 앞에 붙여 보내 대화에 남는가. 그러면 이어 말할 때 다시 붙이지 않는다 (fast5-1223)
 
     def __init__(self, name, conf):
         self.name = name
@@ -146,11 +148,11 @@ class Engine:
                 "ok": bool(self.available()), "where": self.where()}
 
 
-def ask_hub(hub_url, job_id, tool_name, tool_input, poll=25):
+def ask_plop(plop_url, job_id, tool_name, tool_input, poll=25):
     """플롭에 허락을 구하고 ("allow"|"deny", 말) 을 돌려준다. approve.py 와 같은 길을 쓴다."""
     def call(path, body=None, timeout=40):
         data = json.dumps(body).encode("utf-8") if body is not None else None
-        req = urllib.request.Request(hub_url.rstrip("/") + path, data=data, method="POST" if data is not None else "GET",
+        req = urllib.request.Request(plop_url.rstrip("/") + path, data=data, method="POST" if data is not None else "GET",
                                      headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8"))

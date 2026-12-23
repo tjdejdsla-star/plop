@@ -35,12 +35,12 @@ check("복수 꼴", isinstance(s["{1}개 남았어요"], dict) and "{1}" in s["{
 check("meta", d["_meta"]["lang"] == "xx" and d["_meta"].get("pseudo") is True)
 
 # i18n 이 xx 로 옮김
-env = dict(os.environ, HUB_DATA=os.path.join(TMP, "data"))
+env = dict(os.environ, PLOP_DATA=os.path.join(TMP, "data"))
 code = ("import sys,os;sys.path.insert(0,%r);import i18n;i18n.LOCALES=%r;"
-        "print(i18n._tr('끝났어요','xx'));print(i18n._tr('이름은 가, 나','xx'));print('xx' in i18n.available())") % (HERE, os.path.join(TMP, "locales"))
+        "print(i18n._tr('끝났어요','xx'));print(i18n._tr('이름은 Ada, Lin','xx'));print('xx' in i18n.available())") % (HERE, os.path.join(TMP, "locales"))
 r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env)
 lines = r.stdout.strip().splitlines()
-check("i18n 옮김", len(lines) == 3 and lines[0].startswith("［") and "가" in lines[1] and lines[1].startswith("［") and lines[2] == "True", r.stdout + r.stderr)
+check("i18n 옮김", len(lines) == 3 and lines[0].startswith("［") and "Ada" in lines[1] and lines[1].startswith("［") and lines[2] == "True", r.stdout + r.stderr)
 
 r = subprocess.run([sys.executable, "-I", tool, TMP, "--off"], capture_output=True, text=True)
 check("지우기", r.returncode == 0 and not os.path.exists(os.path.join(TMP, "locales", "xx.json")))

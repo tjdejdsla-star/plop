@@ -3,16 +3,17 @@
 """use2-1211: 사용량 읽기 꼴(397)·선불 잔액(398)·읽기 끄기(399)·자동화 한 번에 드는 양(409).
 진짜 키체인·바깥·AI 없음. python3 tests/use2_1211_test.py"""
 import json, os, sys, tempfile, threading, time, types
+from _tools import check
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
+PLOP = os.path.dirname(HERE)
 T = os.path.realpath(tempfile.mkdtemp(prefix="use2-1211-"))
 os.makedirs(T + "/data")
 json.dump({"usage": {"low_balance": 2}}, open(T + "/data/config.json", "w"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_LINK="0", HUB_SITE_FETCH="0",
-                  HUB_SCHED_TICK="3600", HUB_KEYBOX_STORE=T + "/store")
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_LINK="0", PLOP_SITE_FETCH="0",
+                  PLOP_SCHED_TICK="3600", PLOP_KEYBOX_STORE=T + "/store")
 SEEN = []
 
 
@@ -43,23 +44,13 @@ class Up(BaseHTTPRequestHandler):
 
 up = ThreadingHTTPServer(("127.0.0.1", 0), Up)
 threading.Thread(target=up.serve_forever, daemon=True).start()
-os.environ["HUB_KEYLEND_TEST_UPSTREAM"] = "127.0.0.1:%d" % up.server_address[1]
-sys.path.insert(0, HUB)
+os.environ["PLOP_KEYLEND_TEST_UPSTREAM"] = "127.0.0.1:%d" % up.server_address[1]
+sys.path.insert(0, PLOP)
 sys.dont_write_bytecode = True
 import store, dispatch, keybox, keylend, aiusage, usage, schedule  # noqa: E402
-ok_n = 0
 
 
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
-
-
-st = store.Store(T + "/data/hub.db")
+st = store.Store(T + "/data/plop.db")
 dispatch.ensure(st)
 
 print("1. 사용량 읽기 꼴 (397)")
@@ -167,4 +158,4 @@ st.x("UPDATE jobs SET status='failed' WHERE id=?", (jid,))
 sch._costc = {}
 check("실패면 health failed", sch.public(sch.row(sid))["health"] == "failed")
 
-print("통과 %d" % ok_n)
+print("통과 %d" % check.n)

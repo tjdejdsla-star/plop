@@ -3,27 +3,18 @@
 """cardinfo-1210: 일 카드 쓴 양·어림, 끝난 카드 거두기, 도는 일 있는 줄 닫기 지킴, 분배 빈틈 둘.
 임시 폴더와 가짜 엔진만 쓴다:  python3 tests/cardinfo_1210_test.py"""
 from __future__ import annotations
+from _tools import check
 import json, os, sys, tempfile, time, types
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="cardinfo1210-"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_WORK_DIR=T + "/Work", HUB_PROBE="0", HUB_SELF_RESTART="0")
-os.environ.pop("HUB_CARDS", None)
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_WORK_DIR=T + "/Work", PLOP_PROBE="0", PLOP_SELF_RESTART="0")
+os.environ.pop("PLOP_CARDS", None)
 os.makedirs(T + "/data/secrets")
 os.makedirs(T + "/Work/drafts")
 json.dump({"parallel": 4, "ram_gate": False, "report_gate": {"off": True}, "next_actions": {"off": True},
@@ -34,7 +25,7 @@ import cardinfo, estimate, route, store, worker  # noqa: E402
 from engines import base as ebase  # noqa: E402
 
 D = T + "/data"
-st = store.Store(D + "/hub.db")
+st = store.Store(D + "/plop.db")
 
 
 class E:
@@ -303,4 +294,4 @@ check("사람이 고르지 않았는데 종량제 AI 가 맡고 있으면 넘겨
       wk._fell_back({"engine": "claude_api", "pick": {"by": "resume"}}) and not wk._fell_back({"engine": "claude_api", "want": "claude_api", "pick": {"by": "resume"}}))
 check("구독 Claude 가 제 차례로 이어 하는 일은 그대로 잇는다", not wk._fell_back({"engine": "claude", "pick": {"by": "resume"}}))
 
-print("\n모두 통과 %d" % ok_n)
+print("\n모두 통과 %d" % check.n)

@@ -2,7 +2,7 @@
 """b3b-1211 예약·찾기·백업·기기·공유·끝 기준·폴더·그림 비교·사이트 기록·이슈
 (대조 993·994·1026·1025·999·1021·1018·1013·989·199·213·992·420·459·748).
 
-새로 저장하는 파일은 없다. 있는 조각을 감싸서 넓히고, 더 적을 것은 hub.db 의 kv 에만 둔다.
+새로 저장하는 파일은 없다. 있는 조각을 감싸서 넓히고, 더 적을 것은 자료 파일의 kv 에만 둔다.
 - schedule: 횟수(max_runs)·끝(until, "12월 31일까지" 같은 말도)·차례 기록·같은 줄로 이어 받기(thread)  kv sched_more:<id> · sched_runs:<id>
 - find: 대화(talk)와 메모(일 메모·링크 메모)도 찾기
 - backup: 매일 저절로 하나(최근 7개), 되살리기(먼저 지금 것을 백업, 다시 켜야 함)
@@ -27,8 +27,10 @@ API (모두 JSON, 그림만 그림)
   GET  /jobs/:n/diff/img?path=&side=before|after → 그림
   GET  /site/log?repo=경로|프로젝트&n=   → {repo, branch, items: [{sha, who, at, title, job?, thread?}]}
   GET  /issues                          → {items: [{url, repo, number, title, tags: [assigned|opened], threads}]}
-끄기: config "workmore": {"off": true}. 매일 백업만 끄기: config "backup": {"daily": false} 또는 HUB_BACKUP_DAILY=0.
+끄기: config "workmore": {"off": true}. 매일 백업만 끄기: config "backup": {"daily": false} 또는 PLOP_BACKUP_DAILY=0.
 """
+import oops
+from contextlib import suppress
 import json
 import os
 import re
@@ -44,15 +46,10 @@ import zipfile
 from datetime import datetime, timedelta
 from urllib.parse import unquote
 
+import oldnames
 from history_search import find_notes, find_talk
-
-try:
-    import oops
-except Exception:   # 시험에서 홀로 불러도 되게
-    class oops:   # noqa: N801
-        @staticmethod
-        def note(e):
-            pass
+import hashlib, tarfile
+import config, hooks, safefile, schedule, when
 
 SRV = None
 DAILY_KEEP = 7
@@ -79,12 +76,9 @@ def store():
     return SRV.STORE
 
 
+@oops.give(dict)
 def conf():
-    try:
-        import config
-        return config.section("workmore") or {}
-    except Exception:
-        return {}
+    return config.section("workmore") or {}
 
 
 # ============================================================ 993·994 예약
@@ -106,7 +100,6 @@ def read_until(v, now=None):
         except ValueError:
             return None
     else:
-        import when
         got = when.read(s, now or datetime.now())
         if not got or not got.get("next"):
             return None
@@ -188,7 +181,7 @@ def _fire(orig):
             st.changed()
             return "끝 날짜가 지나 멈춤"
         note = orig(self, r, late, manual)
-        try:
+        with oops.quiet():
             row = self.row(r["id"]) or {}
             try:
                 ref = json.loads(row.get("last_ref") or "{}") or {}
@@ -212,8 +205,6 @@ def _fire(orig):
             elif more.get("until") and row.get("next") and row["next"] > more["until"]:
                 _stop(st, r["id"], "끝 날짜까지 다 돌아 멈춤")
             st.changed()
-        except Exception as e:
-            oops.note(e)
         return note
     return fire
 
@@ -221,10 +212,8 @@ def _fire(orig):
 def _public(orig):
     def public(self, r):
         d = orig(self, r)
-        try:
+        with oops.quiet():
             decor(d, sched_more(self.store, r["id"]))
-        except Exception as e:
-            oops.note(e)
         return d
     return public
 
@@ -246,11 +235,9 @@ def _find(orig, h, qs, *g):
         return dict(signals.find_outside(q, limit), ok=True, where=where, q=q)
     res = orig(h, qs, *g)
     if isinstance(res, dict) and res.get("where") == "plop":
-        try:
+        with oops.quiet():
             res["talk"] = find_talk(store(), res.get("q") or q, 3)["items"]
             res["notes"] = find_notes(store(), res.get("q") or q, 3)["items"]
-        except Exception as e:
-            oops.note(e)
     return res
 
 
@@ -265,15 +252,12 @@ def daily_once(now=None):
 
 
 def _daily_loop():
-    time.sleep(float(os.environ.get("HUB_BACKUP_FIRST") or 600))
+    time.sleep(float(os.environ.get("PLOP_BACKUP_FIRST") or 600))
     while True:
-        try:
-            import config
+        with oops.quiet():
             if (config.section("backup") or {}).get("daily", True) is not False:
                 daily_once()
-        except Exception as e:
-            oops.note(e)
-        time.sleep(float(os.environ.get("HUB_BACKUP_TICK") or 3600))
+        time.sleep(float(os.environ.get("PLOP_BACKUP_TICK") or 3600))
 
 
 def _safe_rel(n):
@@ -282,7 +266,7 @@ def _safe_rel(n):
 
 
 def restore(name, data=None):
-    """압축 하나로 되살린다. 그 압축을 먼저 풀어 두고 → 지금 것을 백업 → hub.db·meter.db 는 sqlite 백업으로 덮고
+    """압축 하나로 되살린다. 그 압축을 먼저 풀어 두고 → 지금 것을 백업 → 자료 파일(oldnames.db)·meter.db 는 sqlite 백업으로 덮고
     memory/ 같은 폴더는 압축에 든 파일만 덮어쓴다(압축에 없는 파일은 그대로). 설정 글은 비밀을 뺀 사본이라 되살리지 않는다."""
     import backup
     data = data or backup.data_dir()
@@ -301,7 +285,7 @@ def restore(name, data=None):
         for db in backup.DBS:
             src = os.path.join(tmpd, db)
             if os.path.isfile(src):
-                a, b = sqlite3.connect(src), sqlite3.connect(os.path.join(data, db))
+                a, b = sqlite3.connect(src), sqlite3.connect(oldnames.db(data) if db in oldnames.DBS else os.path.join(data, db))   # 옛 이름의 백업도 지금 쓰는 파일로
                 try:
                     a.backup(b)
                 finally:
@@ -327,37 +311,29 @@ def restore(name, data=None):
 
 # ============================================================ 999 기기
 def mac_name():
-    try:   # peers(여러 Mac)와 같은 이름
+    with suppress(Exception):   # peers(여러 Mac)와 같은 이름
         import peers
         n = peers.my_name()
         if n:
             return n
-    except Exception:
-        pass
-    try:
+    with suppress(OSError, subprocess.SubprocessError):
         n = subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True, timeout=3).stdout.strip()
         if n:
             return n
-    except (OSError, subprocess.SubprocessError):
-        pass
     return socket.gethostname().split(".")[0]
 
 
 def _push_path():
-    import config
     return os.path.join(config.DATA, "push-devices.json")
 
 
+@oops.give(list, OSError, ValueError, AttributeError)
 def _push_devs():
-    try:
-        v = json.load(open(_push_path(), encoding="utf-8"))
-        return [d for d in (v.get("devices") or []) if isinstance(d, dict) and d.get("token")]
-    except (OSError, ValueError, AttributeError):
-        return []
+    v = json.load(open(_push_path(), encoding="utf-8"))
+    return [d for d in (v.get("devices") or []) if isinstance(d, dict) and d.get("token")]
 
 
 def _push_id(tok):
-    import hashlib
     return "push-" + hashlib.sha256(str(tok).encode()).hexdigest()[:12]   # 기기 번호는 밖에 내지 않는다
 
 
@@ -372,13 +348,11 @@ def devices(h=None, qs=None):
     out = [{"id": "mac", "kind": "mac", "name": mac_name(), "via": ["이 Mac"], "me": False, "can_forget": False}]
     f = _route(r"/link/devices", "GET")
     if f is not None and h is not None:
-        try:
+        with oops.quiet():
             for d in (f(h, qs or {}) or {}).get("devices") or []:
                 out.append({"id": d["id"], "kind": d.get("kind") or "phone", "name": d.get("name") or "기기", "seen": d.get("seen"),
                             "added": d.get("added"), "me": bool(d.get("me")), "via": ["폰 연결"] + (["푸시"] if d.get("push") else []),
                             "can_forget": not d.get("me")})
-        except Exception as e:
-            oops.note(e)
     for d in _push_devs():
         out.append({"id": _push_id(d["token"]), "kind": "push", "name": "알림 받는 기기(%s)" % (d.get("env") or "apns"),
                     "added": d.get("at"), "me": False, "via": ["푸시"], "can_forget": True})
@@ -390,7 +364,6 @@ def forget_push(pid):
     keep = [d for d in devs if _push_id(d["token"]) != pid]
     if len(keep) == len(devs):
         return False
-    import safefile
     safefile.write_json(_push_path(), {"devices": keep}, indent=1, ensure_ascii=True)
     return True
 
@@ -404,11 +377,10 @@ def _tickets():
 
 
 def mac_url():
-    import config
     base = (config.section("server") or {}).get("public_url") or os.environ.get("PLOP_PUBLIC_URL") or ""
     if base:
         return base.rstrip("/")
-    return "http://127.0.0.1:%s" % (os.environ.get("HUB_PORT") or "8787")   # plop 은 이 Mac 안(127.0.0.1)에만 열려 있다
+    return "http://127.0.0.1:%s" % (os.environ.get("PLOP_SERVER_PORT") or "8787")   # plop 은 이 Mac 안(127.0.0.1)에만 열려 있다
 
 
 def share_on(jid, days=7, maker=None):
@@ -438,11 +410,9 @@ def share_off(jid):
     n = 0
     for x in share.listing().get("items") or []:
         if x.get("job") == int(jid) and x.get("live"):
-            try:
+            with oops.quiet():
                 share.stop(x["id"])
                 n += 1
-            except Exception as e:
-                oops.note(e)
     v = _tickets()
     for k in [k for k, x in v.items() if x.get("job") == int(jid)]:
         v.pop(k)
@@ -491,13 +461,11 @@ def _thread_of_job(st, jid):
 def _job_note(orig):
     def job_note(st, jid):
         out = orig(st, jid)
-        try:
+        with oops.quiet():
             t = done_when_of(st, _thread_of_job(st, jid))
             if t:
                 out += ("\n\n[끝 기준] 이 줄의 일은 이것이 되면 끝이다: %s\n끝내기 전에 이 기준을 맞췄는지 직접 확인하고, "
                         "결과 글에 맞췄는지 한 줄로 적는다. 못 맞췄으면 무엇이 남았는지 적는다." % t)
-        except Exception as e:
-            oops.note(e)
         return out
     return job_note
 
@@ -505,13 +473,11 @@ def _job_note(orig):
 def _checks_for(orig):
     def checks_for(st, data_dir, j):
         out = list(orig(st, data_dir, j) or [])
-        try:
+        with oops.quiet():
             t = done_when_of(st, _thread_of_job(st, (j or {}).get("id"))) if (j or {}).get("id") else ""
             line = "(줄의 끝 기준) " + t
             if t and line not in out:
                 out.append(line)
-        except Exception as e:
-            oops.note(e)
         return out
     return checks_for
 
@@ -576,8 +542,7 @@ FOLDER_ASK = re.compile(r"((?:~|/)[^\s\"'`]+)\s*(?:이\s*|그\s*)?(?:폴더|디�
 
 def bind_folder(path):
     """이 폴더를 프로젝트에 묶는다. 이미 묶인 프로젝트가 있으면 그대로, 없으면 폴더 이름으로 프로젝트를 만든다. → (이름, 새로 만듦)"""
-    import projhome
-    import siteopts
+    import projhome, siteopts
     p = os.path.realpath(os.path.expanduser(path))
     if not os.path.isdir(p):
         raise ValueError("그 폴더가 없어요: %s" % path)
@@ -585,12 +550,10 @@ def bind_folder(path):
     made = False
     if not name:
         name = os.path.basename(p) or "폴더"
-        try:
+        with suppress(ValueError):   # 같은 이름 프로젝트가 이미 있음 → 거기에 묶기
             import dispatch
             dispatch.add_project(store(), name, "", body="", state="on")
             made = True
-        except ValueError:
-            pass   # 같은 이름 프로젝트가 이미 있음 → 거기에 묶기
         projhome.add_folder(name, p)
     return name, made
 
@@ -642,7 +605,7 @@ def _clean(orig):
 def _open_site(orig):
     def open_site(path, jid, *a, **k):
         s = orig(path, jid, *a, **k)
-        try:
+        with oops.quiet():
             if isinstance(s, dict) and s.get("new") and s.get("kind") == "git" and os.path.isdir(s.get("dir") or ""):
                 import siteopts
                 sp = siteopts.rules_for_dir(s.get("origin") or "").get("sparse") or []
@@ -652,8 +615,6 @@ def _open_site(orig):
                     s["sparse"] = sp if r.returncode == 0 else []
                     if r.returncode != 0:
                         s["sparse_error"] = (r.stderr.strip().splitlines() or ["?"])[-1][:160]
-        except Exception as e:
-            oops.note(e)
         return s
     return open_site
 
@@ -662,15 +623,13 @@ def _open_site(orig):
 def _scripts(orig):
     def scripts(d):
         out = orig(d)
-        try:
+        with suppress(OSError, ValueError, AttributeError):
             pj = json.load(open(os.path.join(d, "plop.json"), encoding="utf-8"))
             run = pj.get("run") if isinstance(pj, dict) else None
             if isinstance(run, list) and all(isinstance(x, str) for x in run):
                 run = " && ".join(x.strip() for x in run if x.strip())
             if isinstance(run, str) and run.strip() and not any(x["name"] == "run" for x in out):
                 out.insert(0, {"name": "run", "cmd": run.strip()[:300], "from": "plop.json"})
-        except (OSError, ValueError, AttributeError):
-            pass
         return out
     return scripts
 
@@ -681,17 +640,14 @@ def _git_bytes(d, rev, rel):
     return r.stdout if r.returncode == 0 else None
 
 
+@oops.give(None, OSError)
 def _read(p):
-    try:
-        with open(p, "rb") as f:
-            return f.read(20 << 20)
-    except OSError:
-        return None
+    with open(p, "rb") as f:
+        return f.read(20 << 20)
 
 
 def img_bytes(jid, path, side):
     """→ bytes 또는 None(그 쪽에 파일이 없음). 그 일이 다룬 파일이 아니면 KeyError."""
-    import tarfile
     import worksite
     rec = worksite.load(int(jid))
     for s in rec.get("sites") or []:
@@ -816,10 +772,8 @@ def install(srv):
         return
     Bad = srv.Bad
     st = srv.STORE
-    import hooks
 
     # 예약
-    import schedule
     schedule.Scheduler.fire = _fire(schedule.Scheduler.fire)
     schedule.Scheduler.public = _public(schedule.Scheduler.public)
 
@@ -849,7 +803,7 @@ def install(srv):
     # 백업
     import backup
     backup.KEEP = max(backup.KEEP, DAILY_KEEP)
-    if os.environ.get("HUB_BACKUP_DAILY") != "0":
+    if os.environ.get("PLOP_BACKUP_DAILY") != "0":
         threading.Thread(target=_daily_loop, daemon=True, name="backup-daily").start()
 
     def r_restore(h, qs):
@@ -914,8 +868,7 @@ def install(srv):
         return None
 
     # 끝 기준
-    import lineopt
-    import verify
+    import lineopt, verify
     lineopt.job_note = _job_note(lineopt.job_note)
     verify.checks_for = _checks_for(verify.checks_for)
 
@@ -948,8 +901,8 @@ def install(srv):
         return {"days": days, "hours": "09:00-18:00", "free": free_slots(busy, days), "busy": len(busy)}
 
     # 폴더
-    import projhome
 
+    import projhome
     def r_pfolders(h, qs, p):
         name = unquote(p)
         if h.command == "GET":
@@ -966,9 +919,7 @@ def install(srv):
         raise Bad(400, "path 나 url 이 있어야 해요.")
 
     hooks.around(srv.WORKER, "capture", lambda nxt, text, *a, **k: _wcapture(nxt, text, *a, **k), by="workmore")
-    import siteopts
-    import worksite
-    import ports
+    import siteopts, worksite, ports
     siteopts._clean = _clean(siteopts._clean)
     worksite.open_site = _open_site(worksite.open_site)
     ports.scripts = _scripts(ports.scripts)
