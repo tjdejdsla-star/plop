@@ -9,6 +9,8 @@ const KEEP: usize = 2000;
 pub struct Reader {
     stream: bool,
     session: String,
+    /// 지금 도는 차례의 번호
+    turn: String,
     model: String,
     /// 지금 늘어나는 말의 번호
     speaking: String,
@@ -117,7 +119,8 @@ impl Reader {
                     i["changes"] = p["changes"].clone();
                 }
             }
-            "thread/tokenUsage/updated" => self.used(&p["tokenUsage"]),
+            "turn/started" => self.turn = st(&p["turn"]["id"]).into(),
+            "thread/tokenUsage/updated" => self.used(st(&p["turnId"]), &p["tokenUsage"]),
             "account/rateLimits/updated" => on(Event::Limit(p.clone())),
             "model/rerouted" => self.now_uses(st(&p["toModel"]), on),
             "error" if p["willRetry"] != true => self.fail = Some(fault_of(&p["error"])),
@@ -155,7 +158,11 @@ impl Reader {
         }
     }
 
-    fn used(&mut self, u: &Value) {
+    fn used(&mut self, turn: &str, u: &Value) {
+        if turn != self.turn {
+            self.before = Some(u["total"].clone()); // 이어서 하면 지난 차례까지의 합이 먼저 온다
+            return;
+        }
         let less = |k: &str| int(&u["total"][k]) - int(&u["last"][k]);
         self.before.get_or_insert_with(|| ["inputTokens", "cachedInputTokens", "outputTokens"].iter().map(|k| (k.to_string(), json!(less(k)))).collect());
         self.total = u["total"].clone();

@@ -5,6 +5,7 @@ use super::find::{self, Look, Program};
 use super::link::Maker;
 use super::*;
 use crate::conf;
+use crate::os::proc;
 use regex::Regex;
 use std::sync::LazyLock;
 use std::time::Instant;
@@ -55,6 +56,8 @@ const NOT_OURS: [&str; 7] = [
 ];
 /// 명령줄에 바로 적을 지시문의 길이. 윈도우의 명령줄은 모두 합쳐 32,767 글자까지라, 넘으면 파일로 준다.
 const INLINE: usize = 16_000;
+/// 사용량을 묻고 기다리는 시간.
+const QUOTA: Duration = Duration::from_secs(40);
 
 pub struct Claude {
     name: String,
@@ -204,9 +207,6 @@ impl Claude {
         if ["low", "medium", "high", "xhigh", "max"].contains(&req.effort.as_str()) && !req.model.contains("haiku") {
             a.extend(["--effort".into(), req.effort.clone()]);
         }
-        if let Some(id) = &req.resume {
-            a.extend(["--resume".into(), id.clone()]);
-        }
         a.extend(self.conf["extra_args"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)));
         Ok(a)
     }
@@ -240,6 +240,23 @@ fn gate(app: &A, req: &Req, jid: i64) -> Result<Value, String> {
     Ok(json!({"mcpServers": servers}))
 }
 
+/// 알려 주는 돈은 그 대화가 처음부터 쓴 합이다(이어서 해도 그렇다). 이번에 든 것만 남긴다.
+fn only_this_time(app: &A, mut out: Outcome) -> Outcome {
+    const KEEP: usize = 300;
+    let total = num(&out.usage["cost"]);
+    let Some(id) = out.session.clone().filter(|_| total > 0.0) else { return out };
+    let mut spent = app.store.get("claude_spent").as_object().cloned().unwrap_or_default();
+    let before = spent.shift_remove(&id).map_or(0.0, |v| num(&v));
+    if before <= total {
+        out.usage["cost"] = json!(total - before);
+    }
+    spent.insert(id, json!(total));
+    let over = spent.len().saturating_sub(KEEP);
+    let spent: Map<String, Value> = spent.into_iter().skip(over).collect();
+    app.store.set("claude_spent", Value::Object(spent));
+    out
+}
+
 impl Engine for Claude {
     fn name(&self) -> &str {
         &self.name
@@ -263,18 +280,44 @@ impl Engine for Claude {
         set::models_of(&self.conf).unwrap_or_else(|| ["fable", "opus", "sonnet", "haiku"].map(String::from).to_vec())
     }
 
+    /// "/usage" 는 모델을 부르지 않고 공식 사용량 글을 준다. 프로젝트 설정이 끼지 않게 임시 폴더에서 묻는다.
+    fn quota(&self) -> Option<Quota> {
+        let (p, req) = (self.program()?, Req { cwd: std::env::temp_dir(), ..Req::new(Role::Plan, "/usage") });
+        let ask = |args: &[&str], input: Option<&[u8]>| {
+            let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+            let said = proc::output(&mut self.command(&p, &args, &req), input, QUOTA).map(|o| o.out).unwrap_or_default();
+            said.find('{').map(|i| parse(said[i..].trim())).unwrap_or_default()
+        };
+        let who = ask(MAKER.status, None);
+        let text = ask(&["-p", "--output-format", "json", "--strict-mcp-config"], Some(req.prompt.as_bytes()));
+        let of = |names: [&str; 2]| names.iter().map(|n| st(&who[*n]).trim()).find(|v| !v.is_empty()).unwrap_or("").to_string();
+        let q =
+            Quota { plan: of(["planTier", "subscriptionType"]), account: of(["email", "accountEmail"]), windows: claude_usage::windows(st(&text["result"])) };
+        (!q.plan.is_empty() || !q.windows.is_empty()).then_some(q)
+    }
+
     fn run(&self, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {
         let Some(p) = self.program() else { return Outcome::failed(Fail::Down, "이 PC 에서 Claude Code 를 찾지 못했어요.") };
         let started = Instant::now();
         let mut papers = Papers::default();
-        let args = match self.args(app, req, p.batch(), &mut papers) {
+        let mut args = match self.args(app, req, p.batch(), &mut papers) {
             Ok(a) => a,
             Err(why) => return Outcome::failed(Fail::Down, why),
         };
         let _ = std::fs::create_dir_all(&req.cwd);
+        // 파일로 준 지시문은 이 실행이 끝나면 지워져, 켜 두는 자리에는 쓰지 못한다
+        if warm::fits(req) && papers.0.is_empty() && self.conf["warm"] != false {
+            let shape = format!("{args:?}{:?}{}{:?}", req.cwd, self.conf["profile"], req.env);
+            if let Some(out) = warm::run(app, &shape, &|| self.command(&p, &args, req), req, on, stop) {
+                return only_this_time(app, out);
+            }
+        }
+        if let Some(id) = &req.resume {
+            args.extend(["--resume".into(), id.clone()]);
+        }
         let mut read = Reader::new(req);
         match cli::run(&mut self.command(&p, &args, req), &req.prompt, req.limit, stop, &mut |l| read.line(l, on)) {
-            Ok(ended) => read.finish(&ended, stop.is(), started.elapsed()),
+            Ok(ended) => only_this_time(app, read.finish(&ended, stop.is(), started.elapsed())),
             Err(e) => Outcome::failed(Fail::Down, format!("Claude Code 를 켜지 못했어요: {e}")),
         }
     }

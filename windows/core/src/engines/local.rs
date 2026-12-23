@@ -34,7 +34,7 @@ pub fn app() -> Option<&'static str> {
 
 /// 지금 켜져 있나(연결 화면).
 pub fn up() -> bool {
-    Local::new("local", set::conf_of("local")).look().is_some()
+    Local::new("local", set::conf_of("local")).ask_models().is_some()
 }
 
 /// 모델 프로그램을 켠다. 켜 둔 채로 두고, plop 이 꺼질 때 함께 꺼진다.
@@ -82,10 +82,22 @@ impl Local {
         kept.or_else(|| std::env::var(st(&self.conf["key_env"])).ok()).filter(|k| !k.is_empty())
     }
 
+    /// 마지막으로 본 것. 오래됐으면 뒤에서 다시 묻는다: 윈도우는 닫힌 포트의 답을 2초쯤 기다려, 상태를 만드는 화면이 함께 멈춘다.
     fn look(&self) -> Option<Vec<String>> {
-        if let Some((_, _, m)) = SEEN.lock().iter().find(|(b, at, _)| *b == self.base && at.elapsed() < KEEP) {
-            return m.clone();
+        let mut seen = SEEN.lock();
+        let was = seen.iter().position(|(b, ..)| *b == self.base);
+        let last = was.and_then(|i| seen[i].2.clone());
+        if was.is_none_or(|i| seen[i].1.elapsed() >= KEEP) {
+            seen.retain(|(b, ..)| *b != self.base);
+            seen.push((self.base.clone(), Instant::now(), last.clone())); // 묻는 동안 또 묻지 않게
+            let again = Local { name: self.name.clone(), conf: self.conf.clone(), base: self.base.clone() };
+            crate::app::App::thread("로컬 AI 보기", move || drop(again.ask_models()));
         }
+        last
+    }
+
+    /// 지금 닿는지 묻고 기다린다.
+    fn ask_models(&self) -> Option<Vec<String>> {
         let mut ask = ureq::get(format!("{}/models", self.base)).config().timeout_global(Some(Duration::from_millis(2500))).build();
         if let Some(k) = self.key() {
             ask = ask.header("Authorization", format!("Bearer {k}"));
@@ -103,8 +115,7 @@ impl Local {
         let end = Instant::now() + Duration::from_secs(30);
         while Instant::now() < end && !stop.is() && app().is_some() {
             std::thread::sleep(Duration::from_millis(500));
-            SEEN.lock().retain(|(b, ..)| *b != self.base);
-            if self.look().is_some() {
+            if self.ask_models().is_some() {
                 break;
             }
         }
@@ -320,7 +331,7 @@ impl Engine for Local {
     /// 내 PC 의 것은 꺼져 있어도 깔려 있으면 plop 이 켠다.
     fn available(&self) -> bool {
         match self.here() {
-            true => self.look().is_some() || !truthy(&self.conf["base_url"]) && app().is_some(),
+            true => !truthy(&self.conf["base_url"]) && app().is_some() || self.look().is_some(),
             false => self.key().is_some() && self.look().is_some(),
         }
     }
@@ -328,12 +339,12 @@ impl Engine for Local {
         Some(self.base.clone())
     }
     fn models(&self) -> Vec<String> {
-        set::models_of(&self.conf).or_else(|| self.look()).unwrap_or_default()
+        set::models_of(&self.conf).or_else(|| self.ask_models()).unwrap_or_default()
     }
 
     fn run(&self, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {
         let started = Instant::now();
-        if self.here() && self.look().is_none() {
+        if self.here() && self.ask_models().is_none() {
             turn_on();
             self.wait_up(stop);
         }
