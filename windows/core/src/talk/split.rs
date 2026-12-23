@@ -1,13 +1,14 @@
 //! 대화 AI 가 답 끝에 적은 표시 줄대로 보낸다(server/worker.py _talk_split, talkreply.py).
 //! 답은 대화에 남기고, 맡길 것은 일로, 사람이 할 것은 확인할 것으로, 때가 정해진 것은 예약으로.
 use super::marks::{self, Cut};
-use super::{hand, plan, route_line, tasks, Turn, ATT_MARK};
+use super::{about, hand, plan, route_line, tasks, Turn, ATT_MARK};
 use crate::prelude::*;
 use crate::rules;
 
 const ONLY_FILES: &str = "붙인 것을 보고 알아서 처리해 줘";
 pub(super) const EMPTY: &str = "(빈 답)";
-const START: &str = "바로 시작할게요.";
+pub(super) const START: &str = "바로 시작할게요.";
+pub(super) const GO_ON: &str = "앞 결과에 이어서 할게요.";
 
 pub(super) fn run(app: &A, t: &Turn, ans: &str, cuts: Vec<Cut>, opened: bool) {
     let (body, files) = match t.text.split_once(ATT_MARK) {
@@ -45,11 +46,38 @@ pub(super) fn run(app: &A, t: &Turn, ans: &str, cuts: Vec<Cut>, opened: bool) {
     if pieces.is_empty() {
         return close(app, t, ans, &[], opened);
     }
-    let handed = pieces != [said];
-    let from = tasks::From { text: t.text.clone(), src: &t.src, want: t.want.as_deref(), here: &t.here, handed };
-    let new = tasks::add(app, &from, &pieces);
-    close(app, t, ans, &new.parts, opened);
-    plan::queue(app, new.entry, t.here.clone());
+    let (parts, plans) = hand_over(app, t, &pieces, said);
+    close(app, t, ans, &parts, opened);
+    for (entry, here) in plans {
+        plan::queue(app, entry, here);
+    }
+}
+
+/// 맡길 줄들을 올린다: 이 자리의 끝난 일을 바꾸는 말은 그 일에 잇고, 나머지는 새 일로 → (조각들, 나눌 글과 그 자리).
+/// 대상이 다른 일([따로])은 이 스레드에 묶지 않고 나누는 AI 가 자리를 고르게 둔다.
+fn hand_over(app: &A, t: &Turn, pieces: &[String], said: &str) -> (Vec<Value>, Vec<(i64, Value)>) {
+    let (mut near, mut far): (Vec<String>, Vec<String>) = (vec![], vec![]);
+    for p in pieces {
+        let (apart, line) = about::apart(p);
+        let line = if line.is_empty() { said } else { line };
+        if apart { &mut far } else { &mut near }.push(line.to_string());
+    }
+    let (mut parts, mut plans) = (vec![], vec![]);
+    let target = if near.is_empty() { None } else { about::target(&app.store, &t.here) };
+    if let Some(part) = target.and_then(|j| about::follow(app, &j, &near.join("\n"), &t.text, &t.src)) {
+        parts.push(part);
+        near.clear();
+    }
+    let away = json!({"perm": t.here["perm"]});
+    for (lines, here) in [(near, &t.here), (far, &away)] {
+        if !lines.is_empty() {
+            let handed = lines != [said];
+            let new = tasks::add(app, &tasks::From { text: t.text.clone(), src: &t.src, want: t.want.as_deref(), here, handed }, &lines);
+            parts.extend(new.parts);
+            plans.push((new.entry, here.clone()));
+        }
+    }
+    (parts, plans)
 }
 
 /// 표시만 있는 줄은 받은 말 그대로 맡긴다. 같은 표시에 풀어 쓴 줄이 있으면 빈 줄은 버린다.
@@ -73,15 +101,22 @@ fn close(app: &A, t: &Turn, ans: String, parts: &[Value], opened: bool) {
     let s = &app.store;
     let ids: Vec<i64> = parts.iter().map(|p| int(&p["id"])).collect();
     if !parts.is_empty() && (ans.is_empty() || (!opened && marks::is_ack(&ans))) {
-        let (text, by) = if ans.is_empty() { (START, "default") } else { (ans.as_str(), "talk") };
+        let first = if parts.iter().any(|p| p["followup"] == true) { GO_ON } else { START };
+        let (text, by) = if ans.is_empty() { (first, "default") } else { (ans.as_str(), "talk") };
         let extra = json!({"moved": {"to": "task", "jobs": ids}, "ack": {"text": text, "by": by, "v": 1}});
         route_line::wait_for(s, ids.iter().copied(), t.reply);
         route_line::put(app, t.reply, text, true, false, Some(extra));
+        for p in parts.iter().filter(|p| p["followup"] == true) {
+            // 이어 시킨 말은 바로 그 일의 스레드에서 보인다
+            if let Some(th) = crate::threads::of(s, "job", int(&p["id"])) {
+                plan::attach_talk(s, int(&p["id"]), th);
+            }
+        }
     } else {
         let then = json!({"then": {"jobs": ids.iter().map(|i| json!({"id": i})).collect::<Vec<_>>()}});
         let text = if ans.is_empty() { EMPTY } else { &ans };
         route_line::put(app, t.reply, text, true, false, (!ids.is_empty()).then_some(then));
-        if let Some(line) = (!parts.is_empty()).then(|| route_line::trace(s, parts)).flatten() {
+        if let Some(line) = (!parts.is_empty()).then(|| route_line::trace(s, parts, None)).flatten() {
             if let Some(th) = t.here["thread"].as_i64() {
                 crate::threads::attach(s, "talk", line, th);
             }

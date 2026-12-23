@@ -28,6 +28,30 @@ pub fn missing(app: &A, j: &Row) -> bool {
     !p.is_empty() && !Path::new(&p).is_dir()
 }
 
+/// 작업 정보에 보일 것: 어느 폴더에서, 어떤 권한으로 하는지. 정한 것이 없으면 None.
+pub fn receipt(app: &A, j: &Row) -> Option<Value> {
+    let v = saved(app, j);
+    let mut out = json!({});
+    let given = [format!("reqperm:job:{}", j.i("id")), format!("reqperm:entry:{}", j.i("entry_id"))];
+    if let Some(p) = given.iter().map(|k| app.store.get(k)).find(|p| p.is_string()) {
+        out["permission"] = p;
+    }
+    if truthy(&v["path"]) {
+        let refs = v["refs"].as_array().into_iter().flatten().map(|r| short(st(&r["path"])));
+        out["path"] = json!(short(st(&v["path"])));
+        out["refs"] = refs.collect();
+    }
+    truthy(&out).then_some(out)
+}
+
+/// 홈 폴더 아래면 ~ 로 줄인 자리.
+fn short(path: &str) -> String {
+    match Path::new(path).strip_prefix(conf::home()) {
+        Ok(p) => Path::new("~").join(p).to_string_lossy().into_owned(),
+        Err(_) => path.into(),
+    }
+}
+
 /// 지시문에 붙일 폴더 안내. 정하지 않았으면 빈 글.
 pub fn note(app: &A, j: &Row) -> String {
     let v = saved(app, j);

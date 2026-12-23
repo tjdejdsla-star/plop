@@ -78,6 +78,10 @@ pub fn idle() -> Option<f64> {
     None
 }
 
+pub fn cp949(_raw: &[u8]) -> Option<String> {
+    None
+}
+
 pub fn language() -> Option<String> {
     std::env::var("LANG").ok().map(|l| l.chars().take(2).collect())
 }

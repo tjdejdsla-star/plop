@@ -1,5 +1,6 @@
 //! 받은 문서에서 글만 뽑는다(server/dropin.py): docx, pptx, xlsx, hwpx(모두 zip 안의 XML)와 txt, md, csv.
 //! pdf 는 AI 가 직접 열어 읽는다. 옛 한글(hwp)·doc·rtf 는 뽑지 못한다.
+use crate::os;
 use crate::util::*;
 use flate2::read::DeflateDecoder;
 use regex::Regex;
@@ -42,11 +43,15 @@ pub(super) fn extract(path: &Path) -> String {
     head(GAPS.replace_all(&text, "\n\n").trim(), MOST)
 }
 
-/// UTF-8 이 아니면 메모장이 쓰던 한국어 글자표(CP949)일 수 있다. 그것은 윈도우가 풀어 준다.
+/// 글 파일. UTF-8 이 아니면 메모장의 유니코드나 예전 한국어 글자표일 수 있다.
 fn plain(raw: &[u8]) -> String {
+    if let Some(units) = raw.strip_prefix(b"\xff\xfe") {
+        let units: Vec<u16> = units.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
+        return String::from_utf16_lossy(&units);
+    }
     match std::str::from_utf8(raw) {
         Ok(s) => s.trim_start_matches('\u{feff}').to_string(),
-        Err(_) => String::from_utf8_lossy(raw).into_owned(),
+        Err(_) => os::cp949(raw).unwrap_or_else(|| String::from_utf8_lossy(raw).into_owned()),
     }
 }
 

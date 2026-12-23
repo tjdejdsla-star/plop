@@ -221,6 +221,18 @@ pub fn language() -> Option<String> {
     (ok && many > 0).then(|| String::from_utf16_lossy(&buf[..2]).to_lowercase())
 }
 
+pub fn cp949(raw: &[u8]) -> Option<String> {
+    use windows_sys::Win32::Globalization::{MultiByteToWideChar, MB_ERR_INVALID_CHARS};
+    let len = i32::try_from(raw.len()).ok().filter(|n| *n > 0)?;
+    let turn = |to: &mut [u16]| {
+        let room = if to.is_empty() { std::ptr::null_mut() } else { to.as_mut_ptr() };
+        // SAFETY: 읽을 글과 마련한 자리의 길이를 그대로 준다. 자리가 비면 필요한 길이만 알려 준다
+        unsafe { MultiByteToWideChar(949, MB_ERR_INVALID_CHARS, raw.as_ptr(), len, room, to.len() as i32) }
+    };
+    let mut buf = vec![0u16; turn(&mut []).max(0) as usize];
+    (!buf.is_empty() && turn(&mut buf) > 0).then(|| String::from_utf16_lossy(&buf))
+}
+
 /// 판 번호는 레지스트리에서 읽는다: GetVersionEx 는 설명서(manifest)가 없는 프로그램에 옛 번호를 준다.
 pub fn version() -> String {
     let (key, name) = (wide(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"), wide("CurrentBuildNumber"));

@@ -2,11 +2,14 @@
 //!
 //!   capture     화면이 보낸 몸을 읽는다(POST /capture)
 //!   sort        대화 AI 에게 갈지, 바로 일이 될지 가른다
+//!   about       스레드와 끝난 일 안에서 이어 말하기
 //!   reply       대화 AI 에게 묻고 늘어나는 글을 화면에 보낸다(session: 이어 하기, status: 지금 현황)
 //!   split       답 끝의 표시 줄을 떼어 일·확인할 것·예약으로 넘긴다(marks, hand)
 //!   tasks       일을 올린다
-//!   plan        받은 글을 AI 가 일 단위로 나누면 줄에 세운다
+//!   plan        받은 글을 AI 가 일 단위로 나누면 줄에 세운다(amend: 앞 일을 바꾸는 말과 줄 순서)
 //!   route_line  말이 어디로 갔는지 알리고, 사람이 옮긴 것을 기억한다
+mod about;
+mod amend;
 pub mod attach;
 mod capture;
 mod docs;
@@ -87,6 +90,12 @@ fn routes(r: &mut Router) {
     r.post("/capture", capture::capture);
     r.get("/att/{s}/{s}", attach::show);
     r.post("/reroute", route_line::reroute);
+    r.post("/talk/new", about::fresh);
+}
+
+fn state(app: &A, out: &mut Map<String, Value>) {
+    route_line::state(app, out);
+    about::state(app, out);
 }
 
 fn start(app: &A) {
@@ -104,4 +113,4 @@ fn finished(app: &A, _: &Row, _: &crate::store::Finish) {
 }
 
 pub const PIECE: Piece =
-    Piece { name: "talkroute", routes, state: route_line::state, start, every: 5, tick: |app| route_line::settle(&app.store), finished, stop, ..Piece::NONE };
+    Piece { name: "talkroute", routes, state, start, every: 5, tick: |app| route_line::settle(&app.store), finished, stop, ..Piece::NONE };

@@ -3,7 +3,7 @@
 //! 화면은 POST /capture 의 답에서 route.to 가 pending 이면 물방울만 생각하게 두고 `route` 사건을 기다린다.
 //! 그래서 어떤 길로 끝나든(답, 넘김, 실패) 말 하나에 꼭 한 번 보낸다.
 use super::sort::Mode;
-use super::{hand, plan, reply, tasks, Line, Talks, Turn, ATT_MARK};
+use super::{hand, plan, reply, split, tasks, Line, Talks, Turn, ATT_MARK};
 use crate::prelude::*;
 use crate::{rules, threads, work};
 use parking_lot::Mutex;
@@ -90,18 +90,15 @@ pub(super) fn label(app: &A, line: &Line, out: &mut Value, auto: bool, by: &str,
         log(s, json!({"at": now() as i64, "to": to, "by": by, "n": jobs.len(), "ids": ids}));
     }
     if !jobs.is_empty() {
-        let mut lines = vec![];
-        if reply.is_none() {
-            let me = s.add_talk("me", &format!("{}{}", line.text.trim(), line.att), true, json!({}));
-            r["me_id"] = json!(me);
-            lines.push(me);
-        }
-        if let Some(t) = trace(s, &jobs) {
-            r["trace_id"] = json!(t);
-            lines.push(t);
-        }
-        if let Some(thread) = line.here["thread"].as_i64() {
-            lines.iter().for_each(|id| threads::attach(s, "talk", *id, thread));
+        let me = reply.is_none().then(|| s.add_talk("me", &format!("{}{}", line.text.trim(), line.att), true, json!({})));
+        let trace = trace(s, &jobs, me);
+        for (key, id) in [("me_id", me), ("trace_id", trace)] {
+            if let Some(id) = id {
+                r[key] = json!(id);
+                if let Some(t) = line.here["thread"].as_i64() {
+                    threads::attach(s, "talk", id, t);
+                }
+            }
         }
         s.changed();
     }
@@ -122,13 +119,21 @@ pub(super) fn handed(jobs: &[Value]) -> String {
     format!("일로 맡겼어요 · {}{more}", names(jobs, 3))
 }
 
-/// 대화 기록에 "일로 맡겼어요 · 제목" 한 줄. 끝나면 같은 줄이 "끝났어요"로 바뀐다.
-pub(super) fn trace(s: &Store, jobs: &[Value]) -> Option<i64> {
+/// 일로 간 말을 대화 기록에 남긴다. 말이 통째로 일이 됐으면(me) 그 말의 답이 되어 일의 스레드에 함께 붙고,
+/// 답은 따로 있고 일부만 일이 됐으면 "일로 맡겼어요 · 제목" 한 줄이 되어 끝나면 "끝났어요"로 바뀐다.
+pub(super) fn trace(s: &Store, jobs: &[Value], me: Option<i64>) -> Option<i64> {
     if conf::get()["talk_trace"] == json!(false) {
         return None;
     }
     let list: Vec<Value> = jobs.iter().map(|p| json!({"id": p["id"], "title": p["title"]})).collect();
-    let id = s.add_talk("hub", &handed(jobs), true, json!({"trace": {"to": "task", "jobs": list}}));
+    let mut extra = json!({"trace": {"to": "task", "jobs": list}});
+    let mut text = handed(jobs);
+    if let Some(me) = me {
+        text = if jobs.iter().any(|p| p["followup"] == true) { split::GO_ON } else { split::START }.into();
+        extra["ack"] = json!({"text": text, "by": "default", "v": 1});
+        extra["reply_to"] = json!(me);
+    }
+    let id = s.add_talk("hub", &text, true, extra);
     wait_for(s, jobs.iter().map(|p| int(&p["id"])), id);
     Some(id)
 }
@@ -145,6 +150,21 @@ pub(super) fn wait_for(s: &Store, jobs: impl Iterator<Item = i64>, line: i64) {
 /// 그 일을 맡겼다고 적은 대화 줄.
 pub(super) fn line_of(s: &Store, job: i64) -> Option<i64> {
     s.get(TRACES)[job.to_string()].as_i64()
+}
+
+/// 이 줄이 기다리던 일이 다른 일에 합쳐졌다: 합쳐진 일이 끝나기를 기다린다.
+pub(super) fn swap(s: &Store, line: i64, from: i64, to: &Row) {
+    let _one = s.lock();
+    let mut all = s.get(TRACES).as_object().cloned().unwrap_or_default();
+    all.remove(&from.to_string());
+    s.set(TRACES, Value::Object(all));
+    let (Some(row), mut ex) = (s.one("SELECT text FROM talk WHERE id=?", [line]), s.talk_extra(line)) else { return };
+    let key = if ex["trace"].is_object() { "trace" } else { "moved" };
+    for j in ex[key]["jobs"].as_array_mut().into_iter().flatten().filter(|j| **j == from || j["id"] == from) {
+        *j = json!({"id": to.i("id"), "title": to.s("title")});
+    }
+    s.set_talk_quiet(line, row.s("text"), true, false, Some(ex));
+    wait_for(s, std::iter::once(to.i("id")), line);
 }
 
 /// 기다리던 일이 끝났으면 그 줄에 끝남을 적는다.
