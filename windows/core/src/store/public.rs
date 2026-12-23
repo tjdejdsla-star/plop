@@ -48,7 +48,7 @@ fn pick_keys(from: &Value, keys: &[&str]) -> Map<String, Value> {
 const PICK_META: [&str; 7] = ["engine", "model", "model_label", "effort", "effort_label", "effort_step", "effort_of"];
 
 /// 단계에 모델·노력이 비어 있으면 같은 AI 의 pick 정보를 채운다.
-fn fill_step_meta(steps: &mut [Value], pick: &Value) {
+pub(crate) fn fill_step_meta(steps: &mut [Value], pick: &Value) {
     let meta = pick_keys(pick, &["engine", "model", "model_label", "effort", "effort_label"]);
     if meta.is_empty() {
         return;

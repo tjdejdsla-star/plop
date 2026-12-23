@@ -340,9 +340,12 @@ fn asks_mark(t: &str) -> bool {
 /// "…복사해. 끝나면 알려줘"처럼 시키는 말 뒤에 붙은 '알려 줘'인가.
 fn tell_with_work(t: &str) -> bool {
     let rest = sub(&TELL, t, " ");
-    let hit = SENTENCES.split(&rest).filter_map(Result::ok).map(str::trim).filter(|s| !s.is_empty()).any(|s| {
-        has(&TASKISH, s) || has(&WANT, s) || has(&DO, s) || span(&DO_THEN, s).is_some_and(|(a, _)| !has(&HOW_WORD, &s[..a]))
-    });
+    let hit = SENTENCES
+        .split(&rest)
+        .filter_map(Result::ok)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .any(|s| has(&TASKISH, s) || has(&WANT, s) || has(&DO, s) || span(&DO_THEN, s).is_some_and(|(a, _)| !has(&HOW_WORD, &s[..a])));
     hit
 }
 

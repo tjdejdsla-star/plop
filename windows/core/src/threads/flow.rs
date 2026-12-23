@@ -1,0 +1,202 @@
+//! 스레드 하나의 흐름(server/flow.py): 지금 상태 넷(me 내 차례 · run 하는 중 · new 새 결과 · done 끝남), 걸음, 끝맺음.
+use super::need::need;
+use super::page::{Page, ACTIVE};
+use super::text::{ago, plain, process, report};
+use super::{show, who};
+use crate::models;
+use crate::store::{Row, Store};
+use crate::util::*;
+use serde_json::{json, Value};
+
+/// 이보다 오래 열어 보지 않은 결과는 새 결과로 치지 않는다.
+pub const NEW_DAYS: f64 = 7.0;
+const STEPS_MAX: usize = 12;
+
+/// 스레드의 지금.
+#[derive(Default)]
+pub struct Phase {
+    pub name: &'static str,
+    /// 밑글 한 줄: 내 차례면 부탁, 하는 중이면 지금 하는 것, 새 결과면 결과
+    pub now: String,
+    pub need: Value,
+    pub steps: Vec<Value>,
+    pub result: String,
+    pub result_job: Option<i64>,
+}
+
+fn live(jobs: &[&Row]) -> bool {
+    jobs.iter().any(|j| ACTIVE.contains(&j.s("status")))
+}
+
+pub fn phase(s: &Store, page: &Page, t: &Row) -> Phase {
+    let jobs = page.jobs(t.i("id"));
+    let Some(last) = jobs.last() else {
+        return Phase { name: "done", now: "대화".into(), ..Phase::default() };
+    };
+    let mut need = need(s, page, &jobs);
+    let steps = steps(s, &jobs, &need);
+    if !need.is_null() {
+        if !truthy(&need["sub"]) {
+            need["sub"] = need["text"].clone();
+        }
+        return Phase { name: "me", now: st(&need["text"]).into(), need, steps, ..Phase::default() };
+    }
+    if live(&jobs) {
+        return Phase { name: "run", now: plain(&now_line(page, t.i("id")).0, Some(60)), steps, ..Phase::default() };
+    }
+    let result = result_line(last);
+    let seen = match t.of("seen_at") {
+        None => !page.fresh.contains(&last.i("id")),
+        Some(at) => last.f("finished") <= at,
+    };
+    let fresh = last.s("status") != "failed" && !seen && now() - last.f("finished") < NEW_DAYS * 86400.0;
+    Phase {
+        name: if fresh { "new" } else { "done" },
+        now: if fresh { result.clone() } else { String::new() },
+        steps,
+        result,
+        result_job: Some(last.i("id")),
+        ..Phase::default()
+    }
+}
+
+/// 결과 한 줄.
+fn result_line(j: &Row) -> String {
+    let rep = report(j);
+    plain(j_head(j, &rep), Some(90))
+}
+
+fn j_head<'a>(j: &'a Row, rep: &'a Value) -> &'a str {
+    match st(&rep["head"]) {
+        "" => j.s("summary"),
+        h => h,
+    }
+}
+
+/// 스레드 한 줄의 상태 글: 하는 중, 기다림, 내 차례, 끝남 3분 전, 멈춤, 그만둠, 대화
+pub fn state(page: &Page, thread: i64) -> String {
+    let Some(j) = page.latest(thread) else { return "대화".into() };
+    if page.waiting(thread) {
+        return "내 차례".into();
+    }
+    match j.s("status") {
+        "running" => "하는 중".into(),
+        "planning" | "queued" => "기다림".into(),
+        "done" => format!("끝남 {}", ago(j.f("finished"))),
+        "failed" => "멈춤".into(),
+        _ => "그만둠".into(),
+    }
+}
+
+/// 지금 하는 것 한 줄과 맡은 AI. 끝난 스레드는 빈 글.
+pub fn now_line(page: &Page, thread: i64) -> (String, Option<&'static str>) {
+    let newest = |want: &[&str]| page.raw(thread).iter().rev().find(|j| want.contains(&j.s("status")));
+    match state(page, thread).as_str() {
+        "내 차례" => ("내 차례예요".into(), None),
+        "하는 중" => {
+            let Some(j) = newest(&["running"]) else { return (String::new(), None) };
+            let ai = working_ai(page, j);
+            let now = job_now(page, j);
+            if ai == Some("codex") {
+                let pick = models::display_pick(j);
+                return (who::codex_line(pick["model_label"].as_str().unwrap_or("모델 미확인"), &now), ai);
+            }
+            (now, ai)
+        }
+        "기다림" => match newest(&["planning", "queued"]) {
+            Some(j) if j.s("status") == "planning" => (process(j, 1).pop().unwrap_or_else(|| "준비하는 중".into()), None),
+            Some(_) => ("차례를 기다려요".into(), None),
+            None => (String::new(), None),
+        },
+        _ => (String::new(), None),
+    }
+}
+
+/// 일의 지금 과정. 미션으로 나눈 일이면 하는 중인 미션의 것.
+fn job_now(page: &Page, j: &Row) -> String {
+    let own = process(j, 1).pop();
+    own.or_else(|| page.working(j.i("id")).iter().take(3).find_map(|k| process(k, 1).pop())).unwrap_or_default()
+}
+
+fn working_ai(page: &Page, j: &Row) -> Option<&'static str> {
+    let (engine, model) = match page.runs.get(&j.i("id")) {
+        Some(r) => (r.s("engine"), r.s("model")),
+        None => (j.s("engine"), j.s("model")),
+    };
+    Some(models::family(engine, model)).filter(|f| !engine.is_empty() && *f != "tool")
+}
+
+/// 걸음 목록: 일마다 한 걸음. 많으면 앞의 끝난 것은 "n단계 끝남" 하나로 접는다.
+fn steps(s: &Store, jobs: &[&Row], need: &Value) -> Vec<Value> {
+    let mut extra = vec![];
+    if !need.is_null() {
+        let t = if truthy(&need["step"]) { &need["step"] } else { &need["text"] };
+        extra.push(json!({"t": t, "s": "m"}));
+    }
+    let ended = |j: &&&Row| ["done", "canceled", "failed"].contains(&j.s("status"));
+    let mut jobs: Vec<&Row> = jobs.iter().filter(|j| need["kind"] != "stuck" || j.s("status") != "failed").copied().collect();
+    let room = STEPS_MAX - extra.len();
+    let mut out = vec![];
+    if jobs.len() > room {
+        let fold = jobs.len() - room + 1;
+        if jobs[..fold].iter().all(|j| ended(&j)) {
+            out.push(json!({"t": format!("{fold}단계 끝남"), "s": "d"}));
+            jobs.drain(..fold);
+        } else {
+            jobs.drain(..jobs.len() - room);
+        }
+    }
+    out.extend(jobs.iter().map(|j| step(s, j)));
+    out.extend(extra);
+    out
+}
+
+fn step(s: &Store, j: &Row) -> Value {
+    let state = match j.s("status") {
+        "done" | "canceled" | "failed" => "d",
+        "running" => "r",
+        _ => "w",
+    };
+    let mut out = json!({"t": title(j), "s": state, "job": j.i("id")});
+    who::annotate(&mut out, j, false);
+    who::fill(&mut out, &who::meta(j));
+    if state != "d" {
+        let plan = who::plan_steps(s, j);
+        if !plan.is_empty() {
+            out["plan"] = json!(plan);
+        }
+    }
+    out
+}
+
+/// 걸음과 결과 카드에 쓰는 일 이름.
+pub fn title(j: &Row) -> String {
+    match plain(j.s("title"), Some(30)) {
+        t if t.is_empty() => "일".into(),
+        t => t,
+    }
+}
+
+/// 스레드 맨 끝 맺음 카드. 끝났으면 결과(result), 아직이면 지금까지(sofar). 첫 걸음이 끝나기 앞이면 None.
+pub fn end(page: &Page, t: &Row, p: &Phase) -> Option<Value> {
+    let jobs = page.jobs(t.i("id"));
+    let dones: Vec<&Row> = jobs.iter().filter(|j| ["done", "canceled"].contains(&j.s("status"))).copied().collect();
+    let last = dones.iter().find(|j| Some(j.i("id")) == p.result_job).or(dones.last())?;
+    let rep = report(last);
+    let files = show::of(last, &rep);
+    let whole = plain(j_head(last, &rep), Some(200));
+    let (kind, head) = if ["new", "done"].contains(&p.name) && !live(&jobs) {
+        ("result", whole)
+    } else {
+        let sofar = &page.sofar.get(&t.i("id")).cloned().unwrap_or_default();
+        let enough = dones.len() > 1 && int(&sofar["n"]) >= dones.len() as i64 - 1;
+        ("sofar", if enough && truthy(&sofar["head"]) { st(&sofar["head"]).into() } else { whole })
+    };
+    if head.is_empty() && files.is_empty() {
+        return None;
+    }
+    let changes = rep["changes"].as_array().map_or(0, |c| c.iter().filter(|c| truthy(&c["after"])).count());
+    // 내 차례 카드에 볼 것이 있으면 맺음 카드의 그림은 뺀다
+    let card = if truthy(&p.need["show"]) { vec![] } else { show::for_card(&files) };
+    Some(json!({"kind": kind, "head": head, "show": card, "changes_n": changes, "job": last.i("id")}))
+}

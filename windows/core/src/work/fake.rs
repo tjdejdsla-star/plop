@@ -1,7 +1,7 @@
 //! 시험에서 끼우는 가짜 AI. 정해 둔 대로 말하고, 멈추라고 하면 멈춘다.
 use super::choose::Choice;
 use crate::app::A;
-use crate::engines::{Auth, Engine, Event, Fail, Outcome, Req, Stop};
+use crate::engines::{self, Auth, Engine, Event, Fail, Outcome, Req, Stop};
 use crate::route::{Pick, Want};
 use crate::util::*;
 use parking_lot::Mutex;
@@ -85,12 +85,16 @@ pub fn choose(app: &A, want: &Want) -> Option<Result<Choice, String>> {
         return None;
     }
     let name = want.engine.as_deref().map(|e| e.split(':').next().unwrap_or(e).to_string());
-    let free = |f: &&Arc<Fake>| !want.skip.iter().any(|s| s == f.name);
+    let free = |f: &&Arc<Fake>| !want.skip.iter().any(|s| s == f.name) && engines::resting(app, f.name).is_none();
     let hit = list.iter().filter(free).find(|f| Some(f.name.to_string()) == name).or_else(|| list.iter().find(free));
     Some(match hit {
         Some(f) => Ok(Choice { pick: Pick { engine: f.name.into(), label: f.label(), by: "card".into(), ..Default::default() }, engine: f.clone() }),
         None => Err("쓸 수 있는 AI 가 없어요.".into()),
     })
+}
+
+pub fn has(app: &A, name: &str) -> bool {
+    app.of::<Fakes>().list.lock().iter().any(|f| f.name == name)
 }
 
 /// 끝맺는 글로 끝낸다.
