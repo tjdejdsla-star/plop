@@ -1,5 +1,5 @@
 //! POST /capture: 화면과 단축어가 보낸 한 줄을 읽어 가르는 곳(sort)에 넘기고, 고른 것(자리, 권한)을 단다(server/server.py _capture).
-use super::{attach, once, Line};
+use super::{attach, once, preset, Line};
 use crate::http::Peer;
 use crate::prelude::*;
 use crate::{engines, guard, memo, rules, site, threads, workfolders};
@@ -12,7 +12,11 @@ const ONLY_FILES: &str = "첨부한 것을 보고 알아서 처리해 줘.";
 const PERMS: [(&str, &str); 5] = [("read", "Read only"), ("basic", "Basic"), ("manual", "Manual"), ("auto", "Auto"), ("super", "Super")];
 
 pub(super) fn capture(app: &A, rq: &Rq) -> Res {
-    let body = rq.body()?;
+    send(app, rq, rq.body()?)
+}
+
+/// 화면이 보낸 것과 같은 길로 맡긴다. 저장해 둔 말을 눌러 맡길 때도 쓴다.
+pub fn send(app: &A, rq: &Rq, body: Map<String, Value>) -> Res {
     let src = match (&rq.from, body.get("from").map(st).unwrap_or("")) {
         (Peer::Phone(_), _) => "phone",
         (_, "shortcut") => "shortcut",
@@ -26,6 +30,7 @@ pub(super) fn capture(app: &A, rq: &Rq) -> Res {
 /// 물려받지 않는다(capped). 넓은 단계로 도는 다른 일에 이어 시키지도 못한다.
 fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Value, Bad> {
     let mut d = Value::Object(d.clone());
+    let preset = preset::fill(&app.store, &mut d)?;
     if job {
         if !d["folder"].is_null() {
             return bad(403, "폴더는 plop 화면에서 직접 선택해 주세요.");
@@ -64,6 +69,9 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
     if let Some(site) = &site {
         here["site"] = json!(site);
     }
+    if d["effort"].is_string() {
+        here["effort"] = d["effort"].clone();
+    }
     let refs = threads::menu::refs_text(&app.store, &d["refs"]);
     if !refs.is_empty() {
         here["refs"] = json!(refs);
@@ -77,6 +85,9 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
     }
     if let Some(site) = site {
         out["site"] = json!(site);
+    }
+    if let Some(name) = preset {
+        out["preset"] = json!(name);
     }
     if let Some((level, label)) = perm {
         out["perm"] = json!({"level": level, "label": label});

@@ -4,6 +4,7 @@ use super::session::{self, Session};
 use super::{about, drop, held, route_line, shown, split, status, Talks, Turn, ATT_MARK};
 use crate::engines::{self, Event, Fail, Outcome, Req, Role, Stop, Tools, E};
 use crate::prelude::*;
+use crate::route::words::neun_apart;
 use crate::{memo, memory, prompts, route, rules, usage, workfolders};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -27,6 +28,23 @@ pub(super) fn ask(app: &A, t: Turn) {
         // 모두 쉬어도 한 번은 물어본다. 한도가 일찍 풀렸을 수 있고, 아니면 곧바로 받아 둔다
         let list = Some(candidates(&a, &t)).filter(|l| !l.is_empty()).unwrap_or_else(|| order_of(&a, &t));
         answer(&a, &t, list);
+    });
+}
+
+/// 여러 AI 에게 같이 물을 때의 한 자리. 그 AI 가 못 하면 다른 AI 로 넘기지 않고 까닭을 적는다. most: 함께 답할 AI 의 수.
+pub(super) fn ask_one(app: &A, t: Turn, seat: Seat, most: usize) {
+    let a = app.clone();
+    app.of::<Talks>().talk.push("같이 묻기", most, move || {
+        let _end = Closed { app: &a, reply: t.reply };
+        let Err(miss) = one(&a, &t, &seat, false, true) else { return };
+        let e = &seat.ai;
+        let text = if miss.fail == Fail::Limit {
+            engines::limited(&a, e.as_ref(), &seat.model, &miss.out);
+            format!("{} 한도에 닿아 답하지 못했어요.", neun_apart(&e.label()))
+        } else {
+            why(&a, e, &miss, miss.shown.trim())
+        };
+        route_line::put(&a, t.reply, &text, true, true, None);
     });
 }
 

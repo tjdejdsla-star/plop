@@ -20,11 +20,13 @@ mod drop;
 pub mod hand;
 pub mod held;
 mod lane;
+mod many;
 mod marks;
 pub mod once;
 mod plain;
 mod plan;
 mod plan_ask;
+mod preset;
 mod reply;
 mod route_line;
 mod session;
@@ -41,6 +43,7 @@ use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
 
 pub use attach::{save as save_files, MARK as ATT_MARK};
+pub use capture::send;
 pub use marks::is_ack;
 
 /// 받은 한 줄.
@@ -127,6 +130,8 @@ fn routes(r: &mut Router) {
     r.get("/att/{s}/{s}", attach::show);
     r.post("/reroute", route_line::reroute);
     r.post("/talk/new", about::fresh);
+    r.post("/talk/{n}/pick", many::pick);
+    preset::routes(r);
 }
 
 fn state(app: &A, out: &mut Map<String, Value>) {
@@ -150,7 +155,7 @@ fn finished(app: &A, _: &Row, _: &crate::store::Finish) {
 
 pub const PIECE: Piece = Piece {
     name: "talkroute",
-    also: &[("talkabout", 1), ("talkreply", 1)],
+    also: &[("talkabout", 1), ("talkreply", 1), ("presets", 1)],
     routes,
     state,
     start,

@@ -1,5 +1,5 @@
 //! 받은 말을 가른다(server/worker.py capture, _capture_rules). 쓸 AI 가 있으면 대화 AI 가 앞 대화까지 읽고 정하고, 없으면 낱말 규칙이 가른다.
-use super::{about, hand, held, plain, plan, reply, route_line, tasks, Line, Turn};
+use super::{about, hand, held, many, plain, plan, reply, route_line, tasks, Line, Turn};
 use crate::engines::{self, Auth, Role};
 use crate::prelude::*;
 use crate::rules::{self, Kind};
@@ -55,6 +55,10 @@ pub(super) fn take(app: &A, line: Line) -> Result<Value, Bad> {
     if let Some(mut out) = said.at_once(asked) {
         route_line::label(app, &line, &mut out, auto, "rule", false);
         return Ok(out);
+    }
+    let several = asked != Mode::Task && !SETTLED.contains(&line.src.as_str());
+    if let Some(talk) = several.then(|| many::take(app, &line, bare)).flatten() {
+        return Ok(json!({"parts": [], "talk": talk}));
     }
     let front = said.front(asked);
     // 예전에 사람이 옮긴 말이면 처음부터 그쪽으로

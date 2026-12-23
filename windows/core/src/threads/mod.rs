@@ -17,6 +17,7 @@ pub mod page;
 pub mod place;
 pub mod process;
 pub mod projects;
+mod quick;
 mod results;
 pub mod room;
 pub mod rounds;
@@ -142,6 +143,7 @@ fn routes(r: &mut Router) {
     edit::routes(r);
     trash::routes(r);
     menu::routes(r);
+    quick::routes(r);
     find::routes(r);
 }
 
@@ -205,7 +207,7 @@ fn tidy(app: &A) {
 
 pub const PIECE: Piece = Piece {
     name: "dispatch",
-    also: &[("flow", 3), ("lineopt", 1), ("compose", 1), ("room", 1), ("trash", 1), ("projectname", 1)],
+    also: &[("flow", 3), ("lineopt", 1), ("compose", 1), ("room", 1), ("trash", 1), ("projectname", 1), ("quick", 1)],
     routes,
     state,
     start,
