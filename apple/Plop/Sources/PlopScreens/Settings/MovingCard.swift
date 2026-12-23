@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 public struct MovingCard: View {
     private enum Step: Equatable {
         case looking
-        case missing(String)
+        case missing(String?)
         case seen(Moving)
         case busy(Moving)
         case done(Moving)
@@ -58,8 +58,13 @@ public struct MovingCard: View {
 
     // MARK: 장면
 
-    @ViewBuilder private func missing(_ why: String) -> some View {
-        MovingWords(say("옛 plop 을 찾지 못했어요"), why)
+    /// 처음 열었을 때는 찾지 못한 것이 아니라 없는 것일 수 있다.
+    @ViewBuilder private func missing(_ why: String?) -> some View {
+        if let why {
+            MovingWords(say("옛 plop 을 찾지 못했어요"), why)
+        } else {
+            MovingWords(say("쓰던 plop 이 따로 있나요?"), say("그 plop 이 자료를 두던 폴더를 알려 주세요. plop.db 가 들어 있어요."))
+        }
         MovingButtons { GlassButton(say("자료 폴더 고르기"), .folder, size: .small) { picks = .old } }
     }
 
@@ -102,7 +107,7 @@ public struct MovingCard: View {
         do throws(Fault) {
             step = .seen(try await plop.look(at: move))
         } catch {
-            step = .missing(isFirst ? say("옛 plop 이 자료를 두던 폴더를 알려 주세요. plop.db 가 들어 있어요.") : error.line)
+            step = .missing(isFirst ? nil : error.line)
         }
         if case .seen = step { shown(true) } else { shown(false) }
     }

@@ -75,7 +75,7 @@ private struct SpaceGroup: View {
     private func places(_ sites: SiteSpace) -> some View {
         LongRow(say("일마다의 작업 자리"), sites.old > 0 ? say("\(sites.count)곳 가운데 \(sites.old)곳은 사흘 넘게 안 썼어요") : say("\(sites.count)곳 모두 요즘 쓴 것이에요")) {
             HStack(spacing: Space.small) {
-                Text(sites.bytes.asSize).type(.sub).foregroundStyle(Tone.faint).monospacedDigit()
+                Text(sites.bytes > 0 ? sites.bytes.asSize : say("10MB 미만")).type(.sub).foregroundStyle(Tone.faint).monospacedDigit()
                 if isCleaning { PlopDesign.Mark.running } else if sites.old > 0 { GlassButton(say("치우기"), size: .small) { isAsking = true } }
             }
         }

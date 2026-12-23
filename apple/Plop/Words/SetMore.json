@@ -241,7 +241,6 @@
   "옛 plop 을 찾는 중": "Looking for the old plop",
   "옛 plop 을 찾았어요": "Found the old plop",
   "옛 plop 을 찾지 못했어요": "Couldn't find the old plop",
-  "옛 plop 이 자료를 두던 폴더를 알려 주세요. plop.db 가 들어 있어요.": "Choose the folder where the old plop kept its data. It contains plop.db.",
   "옛 plop 이 켜져 있어요. 지금까지 적힌 것만 와요.": "The old plop is still running. Only what it has saved so far comes over.",
   "옛 기록이 깨져 있어 %@의 백업에서 읽어요.": "The old records are damaged, so this reads the backup from %@.",
   "오가는 내용은 폰과 이 컴퓨터만 풀 수 있게 잠가서 보내요.": "Everything sent is locked so only the phone and this computer can open it.",
@@ -367,5 +366,8 @@
   "쓰는 곳은 api.example.com 처럼 주소로 적어 주세요": "Write it as an address, like api.example.com",
   "켜는 중이에요": "Turning on",
   "끄는 중이에요": "Turning off",
-  "업데이트하지 못했어요": "Couldn’t Update"
+  "업데이트하지 못했어요": "Couldn’t Update",
+  "10MB 미만": "Under 10 MB",
+  "쓰던 plop 이 따로 있나요?": "Did you use another plop before?",
+  "그 plop 이 자료를 두던 폴더를 알려 주세요. plop.db 가 들어 있어요.": "Choose the folder where it kept its data. plop.db is inside."
 }

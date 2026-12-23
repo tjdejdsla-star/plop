@@ -74,14 +74,14 @@ pub fn drop(s: &Store, name: &str) -> bool {
 
 /// 다른 컴퓨터의 연결 화면에 뜬 QR 의 글 → (갈 곳, 한 번 쓰는 말, 이름).
 pub fn read_qr(text: &str) -> Result<(Place, String, String), Bad> {
-    let Some(rest) = text.trim().strip_prefix("plop://pair#") else { return bad(400, "연결 화면의 QR 글(plop://pair#…)이 아니에요.") };
+    let Some(rest) = text.trim().strip_prefix("plop://pair#") else { return bad(400, "plop 의 연결 주소가 아니에요. 붙일 컴퓨터에서 '주소 복사'로 복사한 것을 붙여 넣어 주세요.") };
     let part = |k: &str| rest.split('&').find_map(|p| p.strip_prefix(k)?.strip_prefix('=')).map(plain).unwrap_or_default();
     let room = Some(part("r")).filter(|r| r.len() == 26 && r.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()));
     let (Some(key), Some(room), word) = (noise::raw32(&part("k")), room, part("t")) else {
-        return bad(400, "QR 글이 모자라요. 처음부터 끝까지 복사해 주세요.");
+        return bad(400, "연결 주소가 잘렸어요. 처음부터 끝까지 복사해 주세요.");
     };
     if word.is_empty() {
-        return bad(400, "QR 글이 모자라요. 처음부터 끝까지 복사해 주세요.");
+        return bad(400, "연결 주소가 잘렸어요. 처음부터 끝까지 복사해 주세요.");
     }
     let lan = part("l").split(',').filter(|h| !h.is_empty()).take(6).map(String::from).collect();
     Ok((Place { key, room, relay: part("u").trim_end_matches('/').into(), lan }, word, part("n")))

@@ -1077,5 +1077,7 @@
   "알아볼 수 없는 글이에요. 주소나, 만든 곳에서 알려 준 설정 글을 붙여 넣어 주세요.": "This text isn’t something plop can add. Paste an address, or the setup text from its maker.",
   "묶음 파일을 열지 못했어요.": "Couldn’t open the archive.",
   "'{1}' 키가 이번 달 한도({2}번)에 닿았어요.": "The key “{1}” has reached this month’s limit ({2} uses).",
-  "허락하지 않았어요": "Not allowed"
+  "허락하지 않았어요": "Not allowed",
+  "plop 의 연결 주소가 아니에요. 붙일 컴퓨터에서 '주소 복사'로 복사한 것을 붙여 넣어 주세요.": "This isn’t a plop link. On the computer you want to add, choose “Copy link” and paste it here.",
+  "연결 주소가 잘렸어요. 처음부터 끝까지 복사해 주세요.": "The link is cut off. Copy it from start to end."
 }
