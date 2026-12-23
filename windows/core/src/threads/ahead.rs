@@ -49,7 +49,7 @@ fn r_fork(app: &A, rq: &Rq) -> Res {
     let new = open(s, t.os("project"), &format!("갈래 · {}", t.s("title")));
     let line = Line { text: text.into(), src: "hub".into(), mode: "task".into(), here: json!({"thread": new, "refs": flow}), ..Line::default() };
     let out = talk::take(app, line)?;
-    let said = talk::say(app, &format!("여기서 갈라져 새 줄에서 다르게 해 봐요: {}", head(&one_line(text), 80)), json!({}));
+    let said = talk::say(app, &format!("여기서 갈라져 새 스레드에서 다르게 해 봐요: {}", head(&one_line(text), 80)), json!({"note": true}));
     attach(s, "talk", said, id);
     s.changed();
     Ok(json!({"ok": true, "thread": new, "parts": out["parts"]}).into())
@@ -163,7 +163,9 @@ mod tests {
         let told = s.entry(made.i("entry_id")).unwrap();
         assert!(told.s("text").contains("[갈라 나온 줄의 맥락") && told.s("text").contains(&format!("- 갈라진 자리: 일 #{j} 소개 글 쓰기")));
         let last = s.one("SELECT t.text FROM talk t JOIN thread_items i ON i.kind='talk' AND i.ref=t.id WHERE i.thread=?", [t]).unwrap();
-        assert_eq!(last.s("text"), "여기서 갈라져 새 줄에서 다르게 해 봐요: 더 짧게 써 줘");
+        assert_eq!(last.s("text"), "여기서 갈라져 새 스레드에서 다르게 해 봐요: 더 짧게 써 줘");
+        let page = p.call("GET", &format!("/threads/{t}"), json!({})).unwrap();
+        assert!(page["items"].as_array().unwrap().iter().any(|i| i["note"] == true), "답이 아니라 흐린 줄로 보인다");
     }
 
     #[test]
@@ -188,7 +190,19 @@ mod tests {
             "추천대로 고를 카드가 없어요.",
             "고르는 카드 2개를 추천대로 골랐어요. 허락이 필요한 카드 1개는 직접 봐 주세요.",
             "어떻게 다르게 해 볼지 적어 주세요.",
-            "여기서 갈라져 새 줄에서 다르게 해 봐요: shorter",
+            "여기서 갈라져 새 스레드에서 다르게 해 봐요: shorter",
+            "그런 스레드가 없어요.",
+            "고른 스레드가 없어요.",
+            "되돌아갈 말을 이 스레드에서 찾지 못했어요.",
+            "여기로 되돌아왔어요. 그 뒤 차례 2개는 보관한 스레드 '되돌리기 전'에 있어요.",
+            "그 말 뒤 차례 1개를 보관한 스레드로 옮겼어요.",
+            "최근 삭제된 항목에 있는 스레드만 완전히 지울 수 있어요.",
+            "이 스레드에 이어 붙여요",
+            "그 스레드가 없어요.",
+            "달라진 게 없으면 알리지 않고 같은 스레드에 이어서",
+            "닿는 스레드가 요즘 움직였어요",
+            "'Road' 스레드로 넘겼어요.",
+            "이미 한 일은 그 스레드에 그대로 있어요.",
         ];
         assert_eq!(without_english(said), [""; 0]);
     }

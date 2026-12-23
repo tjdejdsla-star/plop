@@ -218,6 +218,9 @@ fn talk(r: &Row, tl: &Timeline) -> Value {
         it["to_thread"] = json!(to);
         it["to_project"] = project;
     }
+    if extra["note"] == true {
+        it["note"] = json!(true); // 답이 아니라 있었던 일을 알리는 흐린 줄
+    }
     if truthy(&extra["link_memo"]["id"]) {
         it["link_memo"] = extra["link_memo"].clone();
     }
