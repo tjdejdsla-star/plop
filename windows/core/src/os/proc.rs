@@ -231,7 +231,7 @@ mod sys {
         }
 
         pub fn kill(&self) {
-            let _ = Command::new("kill").args(["-KILL", &format!("-{}", self.0)]).stderr(std::process::Stdio::null()).status();
+            let _ = Command::new("kill").args(["-KILL", "--", &format!("-{}", self.0)]).stderr(std::process::Stdio::null()).status();
         }
     }
 
