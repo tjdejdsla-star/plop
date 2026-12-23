@@ -11,7 +11,7 @@ use serde_json::Value;
 use std::sync::Arc;
 use windows::core::{Result, HSTRING};
 use windows::Data::Xml::Dom::XmlDocument;
-use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
+use windows::UI::Notifications::{NotificationSetting, ToastNotification, ToastNotificationManager};
 
 const AUMID: &str = "plop.app";
 const GROUP: &str = "plop";
@@ -148,7 +148,12 @@ fn try_show(n: &Notice) -> Result<()> {
         toast.SetTag(&HSTRING::from(cut(&n.id, 64)))?;
         toast.SetGroup(&HSTRING::from(GROUP))?;
     }
-    ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(AUMID))?.Show(&toast)
+    let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(AUMID))?;
+    let setting = notifier.Setting()?;
+    if setting != NotificationSetting::Enabled {
+        plop_core::note!("윈도우 설정에서 알림이 꺼져 있어요({})", setting.0);
+    }
+    notifier.Show(&toast)
 }
 
 /// 이미 답했거나 읽은 것은 알림 센터에서도 거둔다.

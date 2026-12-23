@@ -99,7 +99,7 @@ impl Window {
     fn heard(&self, s: Said) {
         let hwnd = self.hwnd.get();
         match s {
-            Said::Ready => plop_core::note!("화면이 떴어요: {}ms", self.born.elapsed().as_millis()),
+            Said::Ready(steps) => plop_core::note!("화면이 떴어요: {}ms({steps})", self.born.elapsed().as_millis()),
             Said::Look(look) if look != self.look.get() => {
                 self.look.set(look);
                 look.wear(hwnd);
