@@ -207,11 +207,6 @@ impl Term {
         self.news.notify_waiters();
     }
 
-    /// 켜지면서 묻는 말에 아직 답하지 않았나(os/pty.rs).
-    pub fn greeting(&self) -> bool {
-        self.pty.as_ref().is_some_and(|p| p.greeting())
-    }
-
     fn listen(&self, mut from: Box<dyn Read + Send>) {
         let mut buf = vec![0u8; 32 << 10];
         loop {
