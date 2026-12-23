@@ -3,6 +3,7 @@ use super::{about, hand, held, plain, plan, reply, route_line, tasks, Line, Turn
 use crate::engines::{self, Auth, Role};
 use crate::prelude::*;
 use crate::rules::{self, Kind};
+use crate::{memory, threads};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -113,7 +114,7 @@ impl Said<'_> {
         self.line.att.is_empty() && ["thread", "job", "room"].iter().all(|k| self.line.here[*k].is_null())
     }
 
-    /// AI 를 부르지 않고 바로 맺는 말: 받아 둔 말에 잇는 말과, 지금 무엇을 하는지 묻는 말.
+    /// AI 를 부르지 않고 바로 맺는 말: 받아 둔 말에 잇는 말, 기억하거나 잊으라는 말, 지금 무엇을 하는지 묻는 말.
     fn at_once(&self, asked: Mode) -> Option<Value> {
         if asked == Mode::Task || SETTLED.contains(&self.line.src.as_str()) {
             return None;
@@ -121,8 +122,22 @@ impl Said<'_> {
         if let Some(out) = held::join(self.app, self.line, self.want.clone()) {
             return Some(out);
         }
+        if let Some((op, say)) = self.line.att.is_empty().then(|| memory::at_once(self.app, self.bare, self.front(asked))).flatten() {
+            return Some(json!({"parts": [], "me": op, "talk": self.tell(&say)}));
+        }
         let say = if self.plain() { plain::answer(self.app, self.bare)? } else { return None };
-        Some(json!({"parts": [], "talk": told(&self.app.store, self.text, &say)}))
+        Some(json!({"parts": [], "talk": self.tell(&say)}))
+    }
+
+    /// 바로 할 답을 말한 자리에 적는다. 스레드 안에서 한 말이면 그 스레드에 남긴다.
+    fn tell(&self, say: &str) -> Value {
+        let s = &self.app.store;
+        let out = told(s, self.text, say);
+        if let Some(t) = self.line.here["thread"].as_i64() {
+            ["id", "reply_id"].iter().for_each(|k| threads::attach(s, "talk", int(&out[*k]), t));
+        }
+        s.changed();
+        out
     }
 
     /// 대화 AI 가 읽고 가를 말인가. 할 일로 적어 달라는 말뿐이면 AI 를 기다리지 않는다.
@@ -165,6 +180,12 @@ impl Said<'_> {
         let whole = self.line.src == "signal" || (front && mode == Mode::Task);
         let mut pieces = if whole { vec![self.bare.to_string()] } else { rules::split(self.bare) };
         pieces.truncate(MOST);
+        if mode == Mode::Auto && pieces.len() > 1 {
+            pieces.retain(|p| match memory::keep_line(self.app, p) {
+                Some(say) => self.app.store.add_talk("hub", &say, true, json!({})) == 0,
+                None => true,
+            });
+        }
         let mut mode = mode;
         let mut mine: Vec<String> = vec![];
         if mode == Mode::Auto {
