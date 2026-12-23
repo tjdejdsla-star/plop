@@ -8,11 +8,12 @@ use crate::app::{App, A};
 use crate::conf;
 use crate::os::proc::{self, Output};
 use crate::util::*;
-use parking_lot::{Condvar, Mutex};
+use parking_lot::Mutex;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 /// 연결해 줄 수 있는 AI 하나. 엔진 파일마다 제 것을 내놓는다.
 pub struct Maker {
@@ -42,8 +43,10 @@ const EVERY: Duration = Duration::from_secs(3600);
 pub struct Links {
     seen: Mutex<Seen>,
     pub(super) busy: Mutex<HashMap<&'static str, Busy>>,
-    /// 곧 다시 찾으라는 부탁
-    wake: (Mutex<bool>, Condvar),
+    /// 곧 찾으려는 스레드가 떠 있나
+    soon: AtomicBool,
+    /// 마지막으로 찾기 시작한 때
+    looked: Mutex<Option<Instant>>,
 }
 
 #[derive(Default)]
@@ -250,33 +253,41 @@ pub fn missing_text() -> String {
     }
 }
 
+/// 곧 다시 찾는다. 한꺼번에 여러 번 찔려도 한 번만.
 pub fn poke(app: &A) {
-    let links = app.of::<Links>();
-    *links.wake.0.lock() = true;
-    links.wake.1.notify_all();
+    look(app, Duration::from_secs(5));
 }
 
-/// 켤 때와 한 시간마다, 그리고 poke 를 받으면 다시 찾는다.
+/// 켤 때 한 번. 그 뒤로는 때가 되거나(hourly) 찔리면(poke) 찾는다.
 pub fn start(app: &A) {
-    let app = app.clone();
+    look(app, Duration::ZERO);
+}
+
+/// 찾은 지 오래됐으면 다시 찾는다. 조각의 tick 이 부른다.
+pub fn hourly(app: &A) {
     let minutes = int(&conf::get()["detect"]["every_min"]);
     let every = if minutes > 0 { Duration::from_secs(minutes as u64 * 60) } else { EVERY };
+    if app.of::<Links>().looked.lock().is_none_or(|t| t.elapsed() >= every) {
+        look(app, Duration::ZERO);
+    }
+}
+
+/// 찾는 동안만 떠 있는 스레드에서 찾는다. 이미 찾으려는 것이 있으면 그것이 대신한다.
+fn look(app: &A, after: Duration) {
+    if app.of::<Links>().soon.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let app = app.clone();
     App::thread("AI 찾기", move || {
+        std::thread::sleep(after);
         let links = app.of::<Links>();
-        while !app.closing() {
-            crate::pieces::safely("engines", "AI 찾기", || {
-                scan(&app);
-            });
-            let mut poked = links.wake.0.lock();
-            if !*poked {
-                links.wake.1.wait_for(&mut poked, every);
-            }
-            let again = std::mem::take(&mut *poked);
-            drop(poked);
-            if again {
-                std::thread::sleep(Duration::from_secs(5)); // 한꺼번에 여러 번 찔려도 한 번만
-                find::forget();
-            }
+        links.soon.store(false, Ordering::Release);
+        *links.looked.lock() = Some(Instant::now());
+        if !after.is_zero() {
+            find::forget();
         }
+        crate::pieces::safely("engines", "AI 찾기", || {
+            scan(&app);
+        });
     });
 }

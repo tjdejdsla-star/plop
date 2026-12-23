@@ -75,7 +75,8 @@ pub fn run(args: &[String]) -> i32 {
     let began = Instant::now();
     // SAFETY: main 스레드에서 한 번. WebView2 와 알림이 이 스레드(STA)를 쓴다
     let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-    let rt = match tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().thread_stack_size(1 << 20).build() {
+    // 일꾼은 하나면 된다. 기다리는 일은 모두 따로 뜨는 스레드(spawn_blocking)에서 하고, 그것은 쉬면 사라진다
+    let rt = match tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().thread_stack_size(1 << 20).build() {
         Ok(rt) => rt,
         Err(e) => return trouble(&e.to_string()),
     };

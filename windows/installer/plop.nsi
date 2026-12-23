@@ -4,6 +4,7 @@
 ;
 ;   plop-setup.exe /S          묻지 않고 깐다(켜지는 않는다)
 ;   plop-setup.exe /S /BOOT    PC 를 켤 때 함께 켜기까지
+;   plop-setup.exe /LANG=1042  윈도우의 언어와 상관없이 한국어로(1033 은 영어)
 ;   uninstall.exe /S           묻지 않고 지운다. 자료는 남긴다
 ;   uninstall.exe /S /PURGE    자료까지 지운다
 Unicode true
@@ -61,6 +62,9 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "MIT License"
 
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Korean"
+; 한국어의 기본값은 굴림이라 흐릿하다. 윈도우가 쓰는 글꼴로 바꾼다
+SetFont /LANG=${LANG_KOREAN} "맑은 고딕" 9
+SetFont /LANG=${LANG_ENGLISH} "Segoe UI" 9
 
 LangString HELLO ${LANG_KOREAN} "plop"
 LangString HELLO ${LANG_ENGLISH} "plop"
@@ -88,6 +92,12 @@ LangString PURGE ${LANG_ENGLISH} "Also remove your tasks, notes and settings?$\r
 Var Again   ; 이미 깔려 있던 것을 새로 까는가
 
 Function .onInit
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/LANG=" $1
+  ${IfNot} ${Errors}
+    StrCpy $LANGUAGE $1
+  ${EndIf}
   ReadRegStr $Again HKCU "${UNINST}" "InstallLocation"
   ReadRegStr $1 HKLM "Software\Microsoft\Windows NT\CurrentVersion" "CurrentBuildNumber"
   ${If} $1 < 22000
