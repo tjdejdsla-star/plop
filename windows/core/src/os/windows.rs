@@ -255,6 +255,20 @@ pub fn locked() -> bool {
             return false;
         }
         let whole = size as usize >= size_of::<WTSINFOEXW>();
+    said_locked() || on_another_desktop()
+}
+
+/// 잠금 화면과 관리자 허용 창은 보통 프로그램이 열 수 없는 다른 바탕에 뜬다.
+fn on_another_desktop() -> bool {
+    use windows_sys::Win32::System::StationsAndDesktops::{CloseDesktop, OpenInputDesktop, DESKTOP_READOBJECTS};
+    // SAFETY: 넘기는 자리가 없고, 연 것은 바로 닫는다
+    unsafe {
+        let now = OpenInputDesktop(0, 0, DESKTOP_READOBJECTS);
+        now.is_null() || CloseDesktop(now) == 0
+    }
+}
+
+fn said_locked() -> bool {
         let shut = whole && {
             let info = at.cast::<WTSINFOEXW>().read_unaligned();
             info.Level == 1 && info.Data.WTSInfoExLevel1.SessionFlags as u32 == WTS_SESSIONSTATE_LOCK
