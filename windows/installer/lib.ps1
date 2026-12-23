@@ -107,10 +107,10 @@ function Clear-Desktop {
         $over = [Win]::At([int]($all.Width / 2), [int]($all.Height / 2))
         $p = Get-Process -Id ([Win]::Owner($over)) -ErrorAction SilentlyContinue
         Write-Host "가운데에 있는 창: $($p.ProcessName) [$([Win]::Kind($over))] $([Win]::Title($over))"
-        # 이 셋이 첫 로그인 창을 띄운다. 창은 WWAHost 나 ApplicationFrameHost 의 것으로 보인다
+        # 이들이 첫 로그인 창을 띄운다. 이름을 아는 것만 끝낸다: 터미널 안에서는 이 확인을 돌리는 프로그램이 산다
         $cover = @(Get-Process WWAHost, UserOOBEBroker, CloudExperienceHostBroker, OOBENetworkConnectionFlow -ErrorAction SilentlyContinue)
-        if (-not $cover -and $p.ProcessName -in 'explorer', 'WindowsTerminal', 'conhost', 'Runner.Listener', 'cmd', 'pwsh', $null) { break }
-        $cover + @($p | Where-Object ProcessName -notin 'explorer') | Where-Object { $_ } | ForEach-Object { Write-Host "걷어 냄: $($_.ProcessName)"; Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+        if (-not $cover) { break }
+        $cover | ForEach-Object { Write-Host "걷어 냄: $($_.ProcessName)"; Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
         Start-Sleep 3
     }
     (New-Object -ComObject Shell.Application).MinimizeAll()

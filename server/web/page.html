@@ -5343,7 +5343,8 @@ function pfRead(arg){ if(arg==='on'||arg===true) pfWatch(true); else if(arg==='o
     marks:pfMarks.slice(-12).map(function(m){ return m[1]+'-'+r1((now-m[0])/1000)+'s' })} }
 pfMark('start');
 function frame(now){ var raw=now-last, dt=Math.min(.034,raw/1000), pj=performance.now(), pm=0, pd=0, pfl=64, md=0; last=now; T+=dt; fno++; awaySync(); tkKeep(now);
-  if(document.documentElement.hasAttribute('data-studio')){ setTimeout(requestAnimationFrame,400,frame); return }   // 넓은 화면에서는 이 물방울이 안 보인다. 매 틀 깨지 않는다
+  if(document.documentElement.matches('[data-studio],[data-studio-wait]')){ setTimeout(requestAnimationFrame,400,frame); return }   // 넓은 화면에서는 이 물방울이 안 보인다. 매 틀 깨지 않는다
+  if(!gl&&!flat){ initGL(); if(gl) mirWatch(); resize() }   // 준비가 무거워 처음 보일 때 한다
   flowVis+=((flowOn?1:0)-flowVis)*Math.min(1,dt*(flowOn?8:16)); if(!flowOn){ if(flowVis<.01) flowVis=0 }
   var trav=false; for(var bi=0;bi<balls.length;bi++) if(balls[bi].any){ trav=true; break }
   if(flowOn||(fno&1)||trav||flowVis>0){ var d2=flowOn||trav||flowVis>0?dt:dt*2; if(pnd) ponderStep(d2); lifeStep(d2); var steps=clamp(Math.round(d2*120),1,4); for(var si=0;si<steps;si++) stepBalls(d2/steps); covStep(d2); stepChars(d2); if(flowOn) placeLabels(d2);   // away from 지금, with nothing in flight, every other frame is enough
@@ -9130,8 +9131,6 @@ document.querySelectorAll('.tog.im button').forEach(function(b){ b.onclick=funct
 function clockStr(){ var d=new Date(); return d.getHours()+':'+('0'+d.getMinutes()).slice(-2) }
 $('#clock').textContent=clockStr();
 
-initGL();
-if(gl) mirWatch();
 var saved='a'; try{ saved=localStorage.getItem('plop4c')||'a' }catch(e){}
 theme(saved);
 (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(function(){
