@@ -209,7 +209,7 @@ function setupEvents(){
   }
  });
  ui.addEventListener('compositionend',e=>{if(e.target.id==='query')search(e.target.value)});
- ui.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='run')terminalWrite();if(e.target.dataset.form==='ask'){if(X.tool==='memo')memoSay();else askAuto()}if(e.target.dataset.form==='new')makeAuto()});
+ ui.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='run')terminalWrite();if(e.target.dataset.form==='ask')sendAsk();if(e.target.dataset.form==='new')makeAuto()});
  q('#upload').onchange=e=>{addFiles(e.target.files);e.target.value=''};
  q('#entry').onpaste=e=>{if(e.clipboardData?.files.length){e.preventDefault();addFiles(e.clipboardData.files)}};
  const box=q('#chat');

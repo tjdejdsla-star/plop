@@ -308,9 +308,7 @@ fn close(s: &Store, reply: i64, state: &str, note: &str) {
 
 /// 답한 묶음: 예전 자리에 아래에서 답했다고 적고, 때가 걸린 말에서 생긴 일은 줄 맨 앞으로.
 fn answered(s: &Store, reply: i64) {
-    let ex = s.talk_extra(reply);
-    let id = |j: &Value| j.as_i64().or(j["id"].as_i64());
-    let jobs: Vec<i64> = ["moved", "then"].iter().flat_map(|k| ex[*k]["jobs"].as_array().into_iter().flatten().filter_map(id)).collect();
+    let jobs = super::handed(s, reply).jobs;
     let rows = s.q("SELECT reply, tier FROM held WHERE sent=?", [reply]);
     if !jobs.is_empty() && rows.iter().any(|r| r.i("tier") == order::URGENT_TIER) {
         s.reorder(&jobs);

@@ -96,26 +96,32 @@ pub fn wait_reply(s: &Store, reply: i64, id: i64) {
     s.set(REPLIES_KEY, Value::Object(all));
 }
 
-/// 예약한 물음의 답이 대화에 다 쓰이면 메신저로도 보낸다. 그래야 휴대폰에 알림이 간다.
+/// 기다리던 답이 다 쓰였는지 살핀다. 답이 맺히면 대화가 바로 알려 주지만, 그사이 껐다 켰을 수 있다.
 pub fn forward(app: &A) {
+    for reply in app.store.get(REPLIES_KEY).as_object().into_iter().flatten().filter_map(|(k, _)| k.parse().ok()) {
+        replied(app, reply);
+    }
+}
+
+/// 예약한 말의 답이 맺혔다. 일로 맡겼으면 그 차례에 잇고, 대답이면 메신저로도 보낸다. 그래야 휴대폰에 알림이 간다.
+pub fn replied(app: &A, reply: i64) {
     let s = &app.store;
-    let Some(mut all) = s.get(REPLIES_KEY).as_object().cloned().filter(|m| !m.is_empty()) else { return };
-    let mut ready = vec![];
-    all.retain(|reply, id| {
-        let r = s.one("SELECT text, done, failed FROM talk WHERE id=?", [reply]);
-        let wait = r.as_ref().is_some_and(|r| !r.b("done"));
-        if !wait {
-            ready.extend(r.map(|r| (int(id), r)));
-        }
-        wait
-    });
-    if ready.is_empty() {
+    let mut all = s.get(REPLIES_KEY).as_object().cloned().unwrap_or_default();
+    let Some(id) = all.get(&reply.to_string()).map(int) else { return };
+    let r = s.one("SELECT text, done, failed FROM talk WHERE id=?", [reply]);
+    if r.as_ref().is_some_and(|r| !r.b("done")) {
         return;
     }
+    all.remove(&reply.to_string());
     s.set(REPLIES_KEY, Value::Object(all));
-    for (id, r) in ready.iter().filter(|(_, r)| !r.s("text").is_empty()) {
-        let asked = row::one(s, *id).map(|b| b.text).unwrap_or_default();
-        tell(s, &format!("예약한 것: {asked}\n\n{}", head(r.s("text"), 6000)), if r.b("failed") { "alert" } else { "report" }, None);
+    let (Some(r), Some(b)) = (r, row::one(s, id)) else { return };
+    let handed = talk::handed(s, reply);
+    if !handed.jobs.is_empty() {
+        run::tie(app, &b, reply, &handed.jobs);
+    }
+    // 받아 말하는 한 줄("바로 시작할게요")은 알리지 않는다. 끝나면 그 일이 알린다
+    if !handed.whole && !r.s("text").is_empty() {
+        tell(s, &format!("예약한 것: {}\n\n{}", b.text, head(r.s("text"), 6000)), if r.b("failed") { "alert" } else { "report" }, None);
     }
 }
 
@@ -141,7 +147,7 @@ pub fn give_up(app: &A) {
         work::cancel(app, job);
         let note = format!("물음에 {}분 동안 답이 없어 이번 차례를 건너뜀", (ASK_SKIP / 60.0) as i64);
         row::set_note(s, b.id, &note);
-        history::log(s, b.id, &note, &[job], false, true);
+        history::log(s, b.id, &note, &json!({"jobs": [job]}), false, true);
         s.changed();
     }
 }

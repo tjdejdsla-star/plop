@@ -303,7 +303,7 @@ function wakeTool(){if(!X.pick&&paneOf()==='blank'&&({main:names,inbox:inboxRows
 function showPick(){
  const {key,id}=X.pick;
  AU.text=null;if(X.tool==='memo')seeMemo();
- layout();renderTool();q('#library').scrollTop=0;if(key==='sched')loadRuns(id)
+ layout();renderTool();q('#library').scrollTop=0
 }
 function pickMade(job,mode='push'){
  if(!madeIn(X.of).some(f=>+f.id===+job))X.of='';
