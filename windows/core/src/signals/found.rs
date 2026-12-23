@@ -95,9 +95,6 @@ pub fn is_local(url: &str) -> bool {
 /// 듣고 있는 포트 가운데 사람이 띄운 웹 서버. 폴더로 먼저 거르고, 남은 것만 두드려 본다.
 fn scan(app: &A) -> Vec<Program> {
     let all = os::processes();
-    let mut ports = os::listeners();
-    ports.sort_unstable();
-    ports.dedup_by_key(|p| p.0);
     let mine = |(port, pid): (u16, u32)| {
         if port < 1024 || pid == std::process::id() {
             return None;
@@ -106,7 +103,7 @@ fn scan(app: &A) -> Vec<Program> {
         let label = name_of(&os::folder(pid)?, &conf::home())?;
         (!name.to_lowercase().starts_with("plop") && !guard::is_job(app, pid)).then_some(Program { port, label, name: head(&name, 30) })
     };
-    let found: Vec<Program> = ports.into_iter().filter_map(mine).take(MOST).collect();
+    let found: Vec<Program> = os::listening().into_iter().filter_map(mine).take(MOST).collect();
     let up: Vec<bool> = std::thread::scope(|t| {
         let asked: Vec<_> = found.iter().map(|p| t.spawn(|| server::knock(&p.url(), KNOCK))).collect();
         asked.into_iter().map(|a| a.join().unwrap_or(false)).collect()
@@ -116,7 +113,7 @@ fn scan(app: &A) -> Vec<Program> {
 
 /// 사람이 알아볼 이름은 프로그램 이름보다 폴더 이름이다: Work/shop → shop, Work/blog/server → blog.
 /// 내 폴더 아래가 아니거나 잠깐 쓰는 폴더면 None.
-pub(super) fn name_of(dir: &Path, home: &Path) -> Option<String> {
+pub fn name_of(dir: &Path, home: &Path) -> Option<String> {
     let rest = dir.strip_prefix(home).ok()?;
     let mut parts: Vec<String> = rest.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
     let skip = |p: &String| {

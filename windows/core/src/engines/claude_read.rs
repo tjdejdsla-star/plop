@@ -1,9 +1,12 @@
 //! Claude Code 가 한 줄씩 내는 JSON(stream-json)을 읽어 사건과 끝 결과로 바꾼다.
-use super::cli::Ended;
+use super::cli::{Ended, Next};
 use super::{fault, shape, Event, Fail, Outcome, Req};
 use crate::util::*;
 use serde_json::{json, Value};
 use std::time::Duration;
+
+/// 로그인이 풀려도 Claude Code 는 열 번까지, 몇 분을 되풀이한다. 이만큼 해도 안 되면 그만 기다린다.
+const LOGIN_TRIES: i64 = 2;
 
 pub struct Reader {
     /// 답을 정해 준 모양으로 받는가
@@ -18,6 +21,10 @@ pub struct Reader {
     model: Option<String>,
     /// 지금 문맥의 크기(토큰)
     ctx: i64,
+    /// 답 대신 온 오류의 이름(rate_limit, authentication_failed …)
+    error: String,
+    /// 되풀이해도 로그인이 안 되어 그만 기다렸다
+    signed_out: bool,
     end: Option<Value>,
 }
 
@@ -32,39 +39,47 @@ impl Reader {
             // 진짜 모델은 첫 줄에 온다. 그 줄이 없는 꼴(나누기)이면 부탁한 이름으로 남긴다
             model: Some(req.model.clone()).filter(|m| !m.is_empty()),
             ctx: 0,
+            error: String::new(),
+            signed_out: false,
             end: None,
         }
     }
 
-    /// 한 줄. 끝 줄이면 true.
-    pub fn line(&mut self, line: &str, on: &mut dyn FnMut(Event)) -> bool {
+    pub fn line(&mut self, line: &str, on: &mut dyn FnMut(Event)) -> Next {
         match parse(line) {
             Value::Object(m) => self.take(&Value::Object(m), on),
-            Value::Array(list) => list.iter().filter(|m| self.take(m, on)).count() > 0,
+            Value::Array(list) => list.iter().map(|m| self.take(m, on)).fold(Next::More, |was, n| if n == Next::More { was } else { n }),
             _ => {
                 if self.plain.len() < 4000 {
                     self.plain.push_str(line);
                     self.plain.push('\n');
                 }
-                false
+                Next::More
             }
         }
     }
 
-    fn take(&mut self, m: &Value, on: &mut dyn FnMut(Event)) -> bool {
+    fn take(&mut self, m: &Value, on: &mut dyn FnMut(Event)) -> Next {
         match st(&m["type"]) {
             "system" if m["subtype"] == "init" => self.began(m, on),
+            "system" if m["subtype"] == "api_retry" => {
+                on(Event::Beat);
+                self.signed_out = int(&m["attempt"]) >= LOGIN_TRIES && fault::named(st(&m["error"]), int(&m["error_status"])) == Some(Fail::Login);
+                if self.signed_out {
+                    return Next::Quit;
+                }
+            }
             "rate_limit_event" => on(Event::Limit(m.clone())),
             "stream_event" => self.piece(&m["event"], on),
             "assistant" => self.spoke(m, on),
             "user" => tool_ends(m, on),
             "result" => {
                 self.end = Some(m.clone());
-                return true;
+                return Next::Last;
             }
             _ => on(Event::Beat),
         }
-        false
+        Next::More
     }
 
     fn began(&mut self, m: &Value, on: &mut dyn FnMut(Event)) {
@@ -95,6 +110,7 @@ impl Reader {
     }
 
     fn spoke(&mut self, m: &Value, on: &mut dyn FnMut(Event)) {
+        self.error = st(&m["error"]).into();
         let u = &m["message"]["usage"];
         let size: i64 = ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"].iter().map(|k| int(&u[k])).sum();
         // 딸린 AI(subagent)의 문맥은 이 대화의 것이 아니다
@@ -122,9 +138,12 @@ impl Reader {
     }
 
     pub fn finish(self, ended: &Ended, stopped: bool, took: Duration) -> Outcome {
+        let signed_out = self.signed_out;
         let mut out = self.answer(ended);
         if stopped {
             out.fail = Some(Fail::Stopped);
+        } else if signed_out {
+            out.fail = Some(Fail::Login);
         } else if ended.late && !out.ok() {
             out.fail = Some(Fail::Timeout);
         }
@@ -162,8 +181,9 @@ impl Reader {
             ok = ok || (!out.text.is_empty() && st(&end["subtype"]).contains("structured"));
         }
         if !ok {
-            out.why = [result, ended.err.as_str(), st(&end["subtype"])].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" | ");
-            out.fail = Some(fault::classify(&out.why));
+            out.why =
+                [result, ended.err.as_str(), st(&end["subtype"]), st(&end["api_error"])].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" | ");
+            out.fail = Some(fault::named(&self.error, int(&end["api_error_status"])).unwrap_or_else(|| fault::classify(&out.why)));
         }
         out
     }
@@ -194,4 +214,41 @@ fn usage(end: &Value, ctx: i64) -> Value {
         "cache_read": int(&u["cache_read_input_tokens"]), "cache_write": int(&u["cache_creation_input_tokens"]),
         "cost": num(&end["total_cost_usd"]), "duration_ms": int(&end["duration_ms"]), "turns": int(&end["num_turns"]), "ctx": ctx,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::Role;
+    use super::*;
+
+    /// 진짜 Claude Code 가 낸 줄(2.1.357)의 꼴.
+    fn retry(attempt: u32, error: &str, status: Value) -> String {
+        json!({"type": "system", "subtype": "api_retry", "attempt": attempt, "max_retries": 10, "retry_delay_ms": 591, "error_status": status, "error": error})
+            .to_string()
+    }
+
+    /// 줄들을 차례로 읽힌다. (그만 읽은 줄의 차례, 끝)
+    fn read(lines: &[String]) -> (Option<usize>, Outcome) {
+        let mut r = Reader::new(&Req::new(Role::Work, ""));
+        let end = lines.iter().position(|l| r.line(l, &mut |_| {}) != Next::More);
+        (end, r.finish(&Ended::default(), false, Duration::ZERO))
+    }
+
+    #[test]
+    fn a_lost_login_is_not_waited_for() {
+        let tries = |error: &str, status: Value| (1..=10).map(|n| retry(n, error, status.clone())).collect::<Vec<_>>();
+        let (end, out) = read(&tries("authentication_failed", json!(401)));
+        assert_eq!((end, out.fail), (Some(1), Some(Fail::Login)));
+        // 붐비거나 잠깐 끊긴 것은 프로그램이 되풀이하게 둔다
+        assert_eq!(read(&tries("overloaded", json!(529))).0, None);
+        assert_eq!(read(&tries("unknown", Value::Null)).0, None);
+    }
+
+    #[test]
+    fn the_reason_is_taken_from_its_name_not_its_words() {
+        let spoke = json!({"type": "assistant", "error": "rate_limit", "message": {"content": [{"type": "text", "text": "Come back later"}]}});
+        let end = json!({"type": "result", "subtype": "success", "is_error": true, "api_error_status": 429, "result": "Come back later"});
+        let (at, out) = read(&[spoke.to_string(), end.to_string()]);
+        assert_eq!((at, out.fail, out.text.as_str()), (Some(1), Some(Fail::Limit), "Come back later"));
+    }
 }

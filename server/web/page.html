@@ -10421,9 +10421,9 @@ let mmBusy=false; function memoLoad(force){ if(mmBusy||(!force&&Date.now()-S.mem
 function mMap(x,G,outId,out){ const ap=x.applied; return {id:+x.id,kind:x.kind||'web',kl:x.kind_label||'',src:x.source||'',title:x.title||'',url:x.url||'',state:(outId&&+outId===+x.id)?'out':(x.state||'kept'),origin:x.origin||'',line:x.line||'',
   gist:x.gist||x.summary||'',where:x.where||'',cost:x.cost||'',block:x.block||'',step:x.step||x.apply_plan||'',say:x.say||'',p:(ap&&ap.program)||x.program||'',ask:x.ask||(out&&outId&&+outId===+x.id&&(out.say||out.text||out.ask))||x.say||x.line||'',
   other:(x.proposals||[]).map(o=>({p:o.program||'',idea:o.idea||'',why:o.why||''})),log:(x.log||[]).filter(l=>!l.who).map(l=>({d:l.day||'',t:l.text||''})),talk:(x.talk||[]).map(t=>({me:t.me||'',re:t.re||'',d:t.day||''})),talkWait:!!x.talk_wait,act:x.act||'',talkStuck:!!x.talk_stuck,group:x.group&&G[x.group]?x.group:null,fresh:!!x.fresh,
-  who:x.who||'ask',remind:x.remind&&x.remind.sched?{line:x.remind.line||'',day:x.remind.day||'',sched:+x.remind.sched}:null,applied:ap?{st:/^(done|end|canceled)$/.test(ap.state||'')?'end':'run',thread:ap.line||'',tid:x.thread_id||null,to:ap.to||''}:null}; }
+  files:(x.files||[]).filter(f=>f.url).map(f=>({url:API+f.url,name:f.name||'',view:f.view||'',cover:!!f.cover})),who:x.who||'ask',remind:x.remind&&x.remind.sched?{line:x.remind.line||'',day:x.remind.day||'',sched:+x.remind.sched}:null,applied:ap?{st:/^(done|end|canceled)$/.test(ap.state||'')?'end':'run',thread:ap.line||'',tid:x.thread_id||null,to:ap.to||''}:null}; }
 let sgBusy=false; function sugLoad(force){ if(sgBusy||(!force&&Date.now()-S.sugAt<20000)) return; sgBusy=true;
-  jget('/suggest').then(r=>{ sgBusy=false; S.sugAt=Date.now(); if(!r) return; S.sugBusy=!!r.busy; const sm=x=>({id:x.id,kind:x.kind||'',source:x.source||'',title:x.title||'',why:x.why||'',apply:x.apply||'',p:x.topic||'',url:x.url||''}); S.sugs=(r.new||[]).map(sm); S.sugHid=(r.hidden||[]).map(sm); kick() },()=>{ sgBusy=false }) }
+  jget('/suggest').then(r=>{ sgBusy=false; S.sugAt=Date.now(); if(!r) return; S.sugBusy=!!r.busy; S.sugWhy=r.last&&r.last.fail||''; const sm=x=>({id:x.id,kind:x.kind||'',source:x.source||'',title:x.title||'',why:x.why||'',apply:x.apply||'',p:x.topic||'',url:x.url||''}); S.sugs=(r.new||[]).map(sm); S.sugHid=(r.hidden||[]).map(sm); kick() },()=>{ sgBusy=false }) }
 let auBusy=false; function autoLoad(force){ if(auBusy||(!force&&Date.now()-S.autoAt<20000)) return; auBusy=true;
   Promise.all([jget('/addons').catch(()=>null),jget('/signals').catch(()=>null)]).then(r=>{ auBusy=false; S.autoAt=Date.now(); if(r[0]&&Array.isArray(r[0].addons)) S.addons=r[0].addons; if(r[1]&&Array.isArray(r[1].sources)){ S.signals=r[1].sources; S.sigX=r[1]; } kick() },()=>{ auBusy=false }) }
 function schedList(){ let L=[]; try{ L=(window.__plopState&&window.__plopState.schedule)||D.schedule||[] }catch(e){} return Array.isArray(L)?L:[]; }
@@ -11877,7 +11877,7 @@ function onClick(e){
 /* ---------- 넓은 화면에만: 움직임 · 자판 · 마우스 · 칸 폭 ---------- */
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SPR='cubic-bezier(.22,1,.36,1)';
-const typing=()=>{ const a=SR&&SR.activeElement||doc.activeElement; return a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.isContentEditable); };
+const typing=()=>{ let a=doc.activeElement; while(a?.shadowRoot?.activeElement)a=a.shadowRoot.activeElement; return a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.isContentEditable); };
 function capFlip(n){ const o={}; const c=n.querySelector('.row.cur,.wr.cur'); if(c) o.row=c.getBoundingClientRect();
   const t=n.querySelector('.ut [aria-selected="true"]'); if(t) o.tab=t.getBoundingClientRect();
   return o; }
@@ -11920,8 +11920,8 @@ function palRun(i){ const el=$('#pal'); const it=el&&el._L&&el._L[i]; palClose()
 /* 오른쪽 누르기 · … 메뉴 */
 function ctxClose(){ const c=$('#ctx'); if(c){ c._stop?.(); c.remove(); } }
 function inspTop(){ if(!S.insp) return; requestAnimationFrame(()=>{ try{ const pn=[...SR.querySelectorAll('#mn>.pane:not([data-gone])')].pop(); const di=pn&&pn.querySelector('.dw>.di'), dm=pn&&pn.querySelector('.dw>.dm'); if(!di||!dm) return; if(di.getBoundingClientRect().top<dm.getBoundingClientRect().top){ let s=di.parentNode; while(s&&s!==pn&&!(s.scrollHeight>s.clientHeight+2&&/(auto|scroll)/.test(getComputedStyle(s).overflowY))) s=s.parentNode; if(s&&s!==pn) s.scrollTo({top:0,behavior:'smooth'}); } }catch(_){} }); }
-/* 작업실 화면이 덮고 있으면 .app 은 가려지고 눌리지 않는다. 그때는 작은 창을 그 위에 띄운다 */
-function ctxHome(){ const app=$('.app'); if(!$('.frame')?.inert) return app; let h=$('#ctx-home'); if(!h){ h=doc.createElement('div'); h.id='ctx-home'; SR.appendChild(h); } h.className=app.classList.contains('t-dark')?'t-dark':''; return h; }
+/* 작업실 화면이나 설정 창이 덮고 있으면 .app 은 가려지고 눌리지 않는다. 그때는 작은 창을 그 위에 띄운다 */
+function ctxHome(){ const app=$('.app'); if(!$('.frame')?.inert&&getComputedStyle(app).visibility!=='hidden') return app; let h=$('#ctx-home'); if(!h){ h=doc.createElement('div'); h.id='ctx-home'; SR.appendChild(h); } h.className=app.classList.contains('t-dark')?'t-dark':''; return h; }
 function ctxAt(items,x,y){ ctxClose(); const app=ctxHome(); const c=doc.createElement('div'); c.id='ctx'; c.className='ctx'; c.setAttribute('role','menu'); c.innerHTML=items.map((x,i)=>x[2]==='cap'?`<p class="cap">${esc(x[0])}</p>`:`<button role="menuitem${x[2]==='on'?'checkbox" aria-checked="true':''}" class="${x[2]==='on'?'on':x[2]==='off'?'off':''}"${x[2]==='off'?' disabled aria-disabled="true"':''} data-ci="${i}">${/^Super\b/.test(x[0])?SUPI:''}${esc(x[0])}</button>`).join(''); c._I=items; app.appendChild(c);
   watchContextMenu(c,x,y); const f=c.querySelector('button.on')||c.querySelector('button:not([disabled])'); if(f) f.focus({preventScroll:true}); }
 var PINI='<i class="pinm" role="img" aria-label="고정함"></i>';

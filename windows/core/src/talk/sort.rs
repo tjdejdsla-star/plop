@@ -3,7 +3,7 @@ use super::{about, hand, held, plain, plan, reply, route_line, tasks, Line, Turn
 use crate::engines::{self, Auth, Role};
 use crate::prelude::*;
 use crate::rules::{self, Kind};
-use crate::{choice, memory, schedule, settings, signals, threads};
+use crate::{addons, choice, memory, schedule, settings, signals, threads};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -134,7 +134,7 @@ impl Said<'_> {
     fn booked(&self, asked: Mode) -> Option<Result<Value, Bad>> {
         let line = self.line;
         let thread = line.here["thread"].as_i64();
-        let from = schedule::From { src: &line.src, want: line.want.as_deref(), att: &line.att, thread };
+        let from = schedule::row::From { src: &line.src, want: line.want.as_deref(), att: &line.att, thread };
         let got = schedule::first(self.app, self.text, asked != Mode::Task && self.front(asked), from)?;
         let mut out = json!({"parts": []});
         if !got.rest.is_empty() {
@@ -154,8 +154,8 @@ impl Said<'_> {
         Some(Ok(out))
     }
 
-    /// AI 를 부르지 않고 바로 맺는 말: 설정 열기, 받아 둔 말에 잇는 말, 기억하거나 잊으라는 말, 서버를 지켜봐 달라는 말,
-    /// 메모로 담을 말, 지금 무엇을 하는지 묻는 말.
+    /// AI 를 부르지 않고 바로 맺는 말: 설정 열기, 받아 둔 말에 잇는 말, 내 기능을 만들거나 부르는 말, 기억하거나 잊으라는 말,
+    /// 서버를 지켜봐 달라는 말, 메모로 담을 말, 지금 무엇을 하는지 묻는 말.
     fn at_once(&self, asked: Mode) -> Option<Value> {
         if asked == Mode::Task || SETTLED.contains(&self.line.src.as_str()) {
             return None;
@@ -164,6 +164,9 @@ impl Said<'_> {
             return Some(out);
         }
         if let Some(out) = held::join(self.app, self.line, self.want.clone()) {
+            return Some(out);
+        }
+        if let Some(out) = self.line.att.is_empty().then(|| self.to_addon(asked)).flatten() {
             return Some(out);
         }
         if let Some((op, say)) = self.line.att.is_empty().then(|| memory::at_once(self.app, self.bare, self.front(asked))).flatten() {
@@ -177,6 +180,16 @@ impl Said<'_> {
         }
         let say = if self.plain() { plain::answer(self.app, self.bare)? } else { return None };
         Some(json!({"parts": [], "talk": self.tell(&say)}))
+    }
+
+    /// 내 기능에게 가는 말. 제안을 기다리는 스레드에서 한 말은 그 제안의 것이라, 기억이나 메모보다 먼저 본다.
+    fn to_addon(&self, asked: Mode) -> Option<Value> {
+        let front = self.front(asked);
+        if let Some((say, id)) = addons::heard(self.app, self.text, self.line.here["thread"].as_i64(), front) {
+            return Some(json!({"parts": [], "talk": self.tell(&say), "addon_plan": id}));
+        }
+        let (say, id) = addons::at_once(self.app, self.bare, front)?;
+        Some(json!({"parts": [], "talk": self.tell(&say), "addon": id}))
     }
 
     /// 바로 할 답을 말한 자리에 적는다. 스레드 안에서 한 말이면 그 스레드에 남긴다.

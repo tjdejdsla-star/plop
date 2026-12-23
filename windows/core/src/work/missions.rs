@@ -7,10 +7,12 @@ use super::{followup, ga, handoff, review, steps};
 use crate::app::A;
 use crate::engines;
 use crate::route::Pick;
+use crate::site::{self, End};
 use crate::store::{Finish, NewJob, Row};
 use crate::util::*;
 use crate::{conf, result};
 use serde_json::{json, Value};
+use std::path::Path;
 
 /// 검토에서 나온 지적을 반영하라는 이어 하기인가.
 pub fn is_fix(followup: &str) -> bool {
@@ -293,7 +295,16 @@ fn judged(app: &A, p: &Row, last: &Row, r: &Row, c: &mut Value) -> bool {
 /// 마지막 미션의 결과로 프로젝트를 끝낸다.
 fn close(app: &A, p: &Row, last: &Row, c: &Value) {
     let (s, pid) = (&app.store, p.i("id"));
-    let text = last.s("result_text");
+    let site = match site::settle(app, p, last.s("result_text")) {
+        End::Done(d) => d,
+        End::Again(words) => {
+            // 고친 것이 다른 작업과 겹쳤다. 마지막 미션이 풀고 나면 다시 여기로 온다
+            s.update_job(last.i("id"), json!({"status": "queued", "step": 1, "error": null, "followup": words}));
+            return desk(app).ring();
+        }
+    };
+    let words = site.words(last.s("result_text"));
+    let text = words.as_str();
     let mut summary = last.os("summary").unwrap_or("끝났어요.").to_string();
     if !text.is_empty() {
         let d = result::digest(p, text);
@@ -312,7 +323,8 @@ fn close(app: &A, p: &Row, last: &Row, c: &Value) {
         pid,
         json!({"engine": last.v("engine"), "model": last.v("model"), "session_id": last.v("session_id"), "council": if truthy(c) { c.clone() } else { Value::Null }}),
     );
-    if s.finish_job(pid, Finish { summary: Some(head(&summary, 300)), path: last.os("path").map(String::from), text: Some(text.into()) }) {
+    let path = last.os("path").map(|p| result::files::relative(Path::new(&site.words(p))));
+    if s.finish_job(pid, Finish { summary: Some(site.summary(head(&summary, 300))), path, text: Some(text.into()) }) {
         followup::hand_down(app, pid);
     }
 }

@@ -17,7 +17,7 @@ use crate::prelude::*;
 use auto::{Look, Pick, Place};
 use parking_lot::Mutex;
 use place::{Folder, Ground};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// 함께 볼 폴더의 최대 수
@@ -152,6 +152,12 @@ pub fn prepare(app: &A, d: &Value) -> Result<Value, Bad> {
         return Ok(Value::Null);
     }
     Ok(outcome(&find(app, &g, asked(d), false)))
+}
+
+/// 터미널의 plop 명령이 부른 자리를 화면이 고른 폴더와 같은 꼴로. 일할 수 없는 곳이면 None.
+pub fn row(dir: &Path) -> Option<Value> {
+    let g = Ground::now();
+    g.describe(dir, "cli").map(|f| g.row(&f))
 }
 
 /// 알아서 찾은 것인가(사람이 고른 것이 아니라).

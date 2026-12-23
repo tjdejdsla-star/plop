@@ -29,6 +29,9 @@ const JOINED: [(&str, &[&str]); 3] = [
             "home",
             "conversation",
             "inspector",
+            "screen",
+            "terminal",
+            "next",
             "tools",
             "auto",
             "memo",
@@ -39,7 +42,7 @@ const JOINED: [(&str, &[&str]); 3] = [
             "start",
         ],
     ),
-    ("desktop.css", &["layout", "conversation", "inspector", "tools", "studio"]),
+    ("desktop.css", &["layout", "conversation", "inspector", "terminal", "tools", "studio"]),
     ("desktop-outside.css", &["outside"]),
 ];
 
@@ -163,7 +166,7 @@ fn main() {
     let (index, app) = split(&whole);
     out.put("index.html", index.as_bytes(), true);
     out.put("app.js", app.as_bytes(), true);
-    for name in ["direct.html", "direct_panel.js", "keys.html", "link.html", "pair.html", "i18n.js"] {
+    for name in ["direct.html", "keys.html", "link.html", "pair.html", "i18n.js"] {
         out.put(name, words::screen(&fit::other(name, read(&web.join(name)))).as_bytes(), true);
     }
     for p in files(&web.join("welcome")) {

@@ -92,7 +92,9 @@ fn open_to_jobs(path: &str) -> bool {
 /// 맡긴 일은 보지도 못하는 곳: 새 폰을 잇는 표(QR), 사람이 쓰는 터미널, 통째 백업, 화면만 부르는 것.
 /// 표를 보면 스스로 폰인 척 이어서 제 카드에 답할 수 있다. 터미널은 GET 으로 이어 글쇠를 보낸다.
 fn for_people(path: &str) -> bool {
-    ["/internal/link", "/internal/direct", "/term", "/backup"].iter().any(|p| path.strip_prefix(p).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')))
+    ["/internal/link", "/internal/direct", "/internal/term", "/term", "/backup"]
+        .iter()
+        .any(|p| path.strip_prefix(p).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')))
 }
 
 fn not_from_job(app: &A, rq: &Rq, peer: SocketAddr) -> Result<(), Bad> {

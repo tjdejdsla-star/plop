@@ -64,7 +64,9 @@ pub const PIECES: &[Piece] = &[
     crate::talk::held::PIECE,
     crate::memory::PIECE,
     crate::signals::PIECE,
+    crate::addons::PIECE,
     crate::memo::PIECE,
+    crate::suggest::PIECE,
     crate::workbench::PIECE,
     crate::workfolders::PIECE,
     crate::link::DEVICES,
@@ -73,14 +75,29 @@ pub const PIECES: &[Piece] = &[
     crate::notice::seen::PIECE,
     crate::push::PIECE,
     crate::result::PIECE,
+    crate::site::PIECE,
+    crate::gitpr::PIECE,
+    crate::ship::PIECE,
+    crate::expert::PIECE,
     crate::engines::PIECE,
     crate::usage::PIECE,
     crate::permissions::PIECE,
     crate::choice::PIECE,
+    crate::term::PIECE,
+    crate::command::PIECE,
+    crate::ports::PIECE,
     crate::keybox::PIECE,
     crate::update::PIECE,
     crate::direct::PIECE,
     crate::schedule::PIECE,
+    crate::daily::PIECE,
+    crate::mine::PIECE,
+    crate::limitwatch::PIECE,
+    crate::messages::PIECE,
+    crate::sessions::PIECE,
+    crate::controls::PIECE,
+    crate::share::PIECE,
+    crate::peers::PIECE,
 ];
 
 /// 할 수 있는 것의 이름과 판(GET /health 의 features).
@@ -183,4 +200,15 @@ pub fn ask_choices(more: &Value) -> Vec<(String, Value)> {
 /// 같은 일을 가리키는 다른 알림들(하나를 읽으면 함께 읽음).
 pub fn same_notice(s: &crate::store::Store, id: i64) -> Vec<i64> {
     crate::threads::notice::same(s, id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_piece_has_a_name_of_its_own() {
+        let names: std::collections::BTreeSet<&str> = PIECES.iter().map(|p| p.name).collect();
+        assert!(names.len() == PIECES.len() && !names.contains(""), "{names:?}");
+    }
 }

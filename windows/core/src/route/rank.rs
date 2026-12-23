@@ -151,6 +151,14 @@ pub fn best_model(ai: &Ai, like: &str, r: &Need, seat: Seat) -> String {
     best.map(|b| b.0.clone()).unwrap_or_else(|| like.to_string())
 }
 
+/// a 가 b 보다 이 일을 뚜렷이 잘할까. 한도와 비용은 빼고 능력만 본다.
+pub fn outdoes(a: (&Ai, &str), b: (&Ai, &str), r: &Need, seat: Seat, rules: &Rules) -> bool {
+    let rules = Rules { save: "quality".into(), learn: false, ..rules.clone() };
+    let r = Need { save: rules.save.clone(), pace: HashMap::new(), ..r.clone() };
+    let sum = |(ai, model): (&Ai, &str)| score(ai, model, &r, seat, &Facts::default(), &rules).0.iter().sum::<f64>();
+    sum(a) - sum(b) >= TIE
+}
+
 /// AI 하나가 이 부탁에 얼마나 맞나.
 fn score(ai: &Ai, model: &str, r: &Need, seat: Seat, f: &Facts, rules: &Rules) -> ([f64; 8], Vec<&'static str>, i64) {
     let c: Card = ai.card(model);

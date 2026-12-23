@@ -10,6 +10,7 @@
 //! ```
 //! 이미 켜져 있으면 그 plop 에게 넘기고 끝난다.
 mod answer;
+mod bead;
 mod boot;
 mod door;
 mod keys;
@@ -22,6 +23,7 @@ mod shell;
 mod toast;
 mod tray;
 mod view;
+mod warm;
 mod win;
 mod window;
 
@@ -63,6 +65,10 @@ pub fn run(args: &[String]) -> i32 {
             plop_core::os::secret_clear();
             return 0;
         }
+        Some("--warm") => {
+            use_com();
+            return warm::run().is_err().into();
+        }
         // 알림을 눌러 윈도우가 켰다. 무엇을 눌렀는지는 answer 로 온다
         Some("--toast" | "-Embedding" | "--tray") => "tray",
         Some("--line") => "line",
@@ -73,8 +79,7 @@ pub fn run(args: &[String]) -> i32 {
         return 0;
     }
     let began = Instant::now();
-    // SAFETY: main 스레드에서 한 번. WebView2 와 알림이 이 스레드(STA)를 쓴다
-    let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    use_com();
     // 일꾼은 하나면 된다. 기다리는 일은 모두 따로 뜨는 스레드(spawn_blocking)에서 하고, 그것은 쉬면 사라진다
     let rt = match tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().thread_stack_size(1 << 20).build() {
         Ok(rt) => rt,
@@ -99,9 +104,16 @@ pub fn run(args: &[String]) -> i32 {
     win::run(|m| shell.first(m));
     let ending = Instant::now();
     core.stop();
-    rt.shutdown_timeout(Duration::from_secs(2));
+    // 막 적던 것(창의 자리)이 끝날 틈만 준다. AI 의 답처럼 오래 걸리는 것은 기다리지 않는다
+    rt.shutdown_timeout(Duration::from_millis(500));
     plop_core::note!("끝냈어요: {}ms", ending.elapsed().as_millis());
     0
+}
+
+/// WebView2 와 알림이 이 스레드(STA)를 쓴다.
+fn use_com() {
+    // SAFETY: main 스레드에서 한 번
+    let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
 }
 
 /// 몸통이 이미 켜져 있다. 막 켜지는 중이면 창이 생길 때까지 잠깐 기다려 넘기고, 창이 없는 것(plop-core)이면 브라우저로 연다.

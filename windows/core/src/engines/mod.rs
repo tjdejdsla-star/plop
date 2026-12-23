@@ -38,10 +38,10 @@ pub use choices::when_ko;
 pub use claude::GATE;
 pub use codex::windows as codex_windows;
 pub use cool::{answered, limited, rest, rest_model, resting, resting_models, waits, wake};
-pub use link::{connections, login_text, missing_text, none_ready, poke, signed_out};
-pub use set::{all, chain, get, overview};
+pub use link::{connections, down_text, login_text, missing_text, none_ready, poke, signed_out};
+pub use set::{all, chain, get, listed, overview};
 #[cfg(test)]
-pub use tests::app as test_app;
+pub use tests::{app as test_app, own_app, room as test_room};
 pub use web::PIECE;
 
 use crate::app::A;
@@ -229,6 +229,11 @@ impl Outcome {
             u["duration_ms"] = json!(((now() - started) * 1000.0) as i64);
         }
         u
+    }
+
+    /// AI 에게 닿지도 못했나(인터넷이 끊겼다).
+    pub fn offline(&self) -> bool {
+        self.fail == Some(Fail::Down) && fault::offline(&self.why)
     }
 
     /// 한도가 아니라 종량제 충전 잔액이 없어서 멈췄나(화면에 다르게 말해 준다).

@@ -38,11 +38,12 @@ function Drawn { @(Log | Select-String '화면이 떴어요: (\d+)ms') }
 function Tell-Plop($path, $body) {
     Invoke-RestMethod "$url$path" -Method Post -ContentType 'application/json' -Headers @{ 'X-Plop-Settings' = 'direct' } -Body ([Text.Encoding]::UTF8.GetBytes(($body | ConvertTo-Json -Depth 5)))
 }
-# 창을 열고 화면이 다 뜰 때까지 기다린다. 걸린 시간(ms), 안 뜨면 -1
-function Open-Plop([string[]]$how = @()) {
+# 창을 열고 화면이 다 뜰 때까지 기다린다. 걸린 시간(ms), 안 뜨면 -1. 창이 보인 뒤 화면이 뜨기까지의 사이에 할 일을 줄 수 있다
+function Open-Plop([string[]]$how = @(), [scriptblock]$Meanwhile = {}) {
     $n = (Drawn).Count
     if ($how) { Start-Process $exe -ArgumentList $how } else { Start-Process $exe }
     $w = Wait-For { (Window) -ne [IntPtr]::Zero } 30
+    & $Meanwhile
     $d = Wait-For { (Drawn).Count -gt $n } 60
     [pscustomobject]@{ window = $w; drawn = $(if ($d -ge 0) { [int](Drawn)[-1].Matches[0].Groups[1].Value } else { -1 }) }
 }
@@ -63,14 +64,25 @@ function Find-In($h, [string[]]$names, [double]$seconds = 15) {
     return $script:found
 }
 function Press-In($h, [string[]]$names, [double]$seconds = 15) {
-    $b = Find-In $h $names $seconds
-    if (-not $b) { return $false }
-    $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-    return $true
+    for ($i = 0; $i -lt 3; $i++) {
+        $b = Find-In $h $names $seconds
+        if (-not $b) { return $false }
+        try {
+            $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            return $true
+        } catch {
+            # 화면이 막 바뀌는 사이였다. 단추가 사라졌으면 눌린 것이고, 남아 있으면 다시 누른다
+            Write-Host "누르다 어긋남($names): $_"
+            Start-Sleep 1
+            if (-not (Find-In $h $names 1)) { return $true }
+        }
+    }
+    return $false
 }
 
 # ---- 찍기. 창 하나(그림자를 뺀 진짜 테두리) 또는 화면 전체
 function Shot($name, $h = [IntPtr]::Zero) {
+    Get-Process wsl -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue   # 몇 분마다 다시 떠서 화면을 덮는다(Clear-Desktop)
     $all = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     [System.Windows.Forms.Cursor]::Position = [System.Drawing.Point]::new(2, $all.Height / 2)   # 마우스가 얹힌 것이 찍히지 않게
     Start-Sleep -Milliseconds 300
@@ -104,20 +116,24 @@ function Clear-Desktop {
             Set-ItemProperty $s[0] $s[1] $s[2] -Type DWord
         } catch { Write-Host "$($s[0]): $_" }
     }
+    # 첫 로그인 창을 띄우는 것들과, 가상 기계가 저 혼자 띄우는 창(페이징 파일, 리눅스 새 판). 이름을 아는 것만 끝낸다: 터미널 안에서는 이 확인을 돌리는 프로그램이 산다
+    $known = 'WWAHost', 'UserOOBEBroker', 'CloudExperienceHostBroker', 'OOBENetworkConnectionFlow', 'SystemPropertiesPerformance', 'SystemPropertiesAdvanced', 'wsl'
     $all = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     for ($i = 0; $i -lt 12; $i++) {
         $over = [Win]::At([int]($all.Width / 2), [int]($all.Height / 2))
         $p = Get-Process -Id ([Win]::Owner($over)) -ErrorAction SilentlyContinue
         Write-Host "가운데에 있는 창: $($p.ProcessName) [$([Win]::Kind($over))] $([Win]::Title($over))"
-        # 이들이 첫 로그인 창을 띄운다. 이름을 아는 것만 끝낸다: 터미널 안에서는 이 확인을 돌리는 프로그램이 산다
-        $cover = @(Get-Process WWAHost, UserOOBEBroker, CloudExperienceHostBroker, OOBENetworkConnectionFlow -ErrorAction SilentlyContinue)
+        # 첫 로그인 창이 걷히면 시작 메뉴가 펼쳐진 채로 남는다. Esc 로 닫고, 안 닫히면 끝낸다(윈도우가 닫힌 채로 다시 띄운다)
+        if ($p.ProcessName -eq 'StartMenuExperienceHost') {
+            if ($i -lt 6) { Press-Keys 0x1B } else { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+            Start-Sleep 2
+            continue
+        }
+        $cover = @(Get-Process $known -ErrorAction SilentlyContinue)
         if (-not $cover) { break }
         $cover | ForEach-Object { Write-Host "걷어 냄: $($_.ProcessName)"; Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
         Start-Sleep 3
     }
-    # 가상 기계가 켜지며 띄우는 '임시 페이징 파일' 알림
-    $note = Named '#32770' 'System Properties'
-    if ($note -ne 0) { $null = [Win]::PostMessage($note, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
     (New-Object -ComObject Shell.Application).MinimizeAll()
     Start-Sleep 1
 }

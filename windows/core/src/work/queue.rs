@@ -2,13 +2,14 @@
 //! 스레드 하나가 5초마다, 또는 종이 울릴 때 한 바퀴 돈다. 시작하지 못한 일에는 까닭을 남긴다(화면의 wait_why).
 use super::choose::{choose, Choice, NoAi};
 use super::desk::{desk, Halt, Seat};
-use super::{folder_of, followup, missions, offline, ram, rest, run};
+use super::{folders, followup, missions, offline, ram, rest, run};
 use crate::app::{App, A};
 use crate::store::Row;
 use crate::util::*;
-use crate::{conf, engines, os, pieces, threads, usage};
+use crate::{conf, engines, os, pieces, site, threads, usage};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -213,11 +214,9 @@ impl Round<'_> {
         if thread.is_some_and(|t| self.booked.contains(&t) || seats.values().any(|s| s.thread == Some(t))) {
             return Err("같은 스레드 앞 일이 끝나면 시작".into());
         }
-        if j.s("need") == "code" {
-            let folder = folder_of(self.app, j);
-            if folder != conf::work_dir() && seats.values().any(|s| s.code.as_ref() == Some(&folder)) {
-                return Err("같은 프로젝트 코드를 고치는 중".into());
-            }
+        let lane = lane(self.app, j);
+        if lane.is_some_and(|l| l != conf::work_dir() && seats.values().any(|s| s.code.as_ref() == Some(&l))) {
+            return Err("같은 프로젝트 코드를 고치는 중".into());
         }
         Ok(())
     }
@@ -265,7 +264,7 @@ impl Round<'_> {
             engine: first.as_ref().map(|c| c.engine.name().to_string()).unwrap_or_default(),
             quick: j.s("kind") == "quick",
             thread: thread_of(self.app, j),
-            code: (j.s("need") == "code").then(|| folder_of(self.app, j)),
+            code: lane(self.app, j),
             heard: now(),
             ..Default::default()
         };
@@ -280,6 +279,11 @@ impl Round<'_> {
         d.ram.lock().started(now());
         true
     }
+}
+
+/// 코드를 고치는 일이면 그 폴더. 제 자리를 받는 일은 저마다 다르다.
+fn lane(app: &A, j: &Row) -> Option<PathBuf> {
+    (j.s("need") == "code").then(|| site::lane(app, j, &folders::home_of(app, j)))
 }
 
 fn limited(at: f64) -> String {

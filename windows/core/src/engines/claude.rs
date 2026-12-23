@@ -217,11 +217,15 @@ impl Claude {
         for k in NOT_OURS {
             c.env_remove(k);
         }
-        c.envs(set::profile_dir(&self.conf).map(|d| (MAKER.profile, d)));
+        c.envs(set::profile_dir(&self.conf).map(|d| (MAKER.profile, d))).envs(set::extra_env(&self.conf));
         // 확인 카드의 답을 기다리는 동안 도구가 시간이 넘었다고 끊지 않게
         c.env("MCP_TOOL_TIMEOUT", ((ask_wait_min() + 10) * 60_000).to_string());
         if !needs_connectors(req) {
             c.env("ENABLE_CLAUDEAI_MCP_SERVERS", "false");
+        }
+        // 인터넷이 끊기면 열 번까지 몇 분을 되풀이한다. 맡긴 일은 하던 것을 잃지 않게 그대로 두고, 사람이 답을 기다리는 물음은 10초쯤에서 까닭을 말하게 한다
+        if req.role != Role::Work {
+            c.env("CLAUDE_CODE_MAX_RETRIES", "4");
         }
         // 길어진 일은 20만 토큰쯤에서 앞을 간추린다: 그냥 두면 도구를 부를 때마다 쌓인 것을 모두 다시 읽는다
         if req.tools == Tools::All && std::env::var_os("CLAUDE_CODE_AUTO_COMPACT_WINDOW").is_none() {

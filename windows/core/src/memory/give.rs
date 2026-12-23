@@ -60,6 +60,15 @@ pub fn for_work(app: &A, text: &str, project: Option<&str>) -> String {
     parts.iter().map(|p| format!("\n\n{p}")).collect()
 }
 
+/// 사람 자신에 대해 알려 준 것(제안이 관심사로 본다). 답하는 방식과 자리, 지킬 기준은 관심사가 아니라 뺀다.
+pub fn interests(app: &A) -> Vec<String> {
+    if !book::rules().on {
+        return vec![];
+    }
+    let own = |i: &&Item| !["tone", "place", "base"].contains(&i.kind.as_str());
+    book::read(app).items.iter().filter(own).map(|i| head(&i.text, 100)).collect()
+}
+
 fn known(app: &A, text: &str, work: bool, project: Option<&str>) -> (Vec<String>, Vec<i64>) {
     let items = pick(app, text, work);
     let ids: Vec<i64> = items.iter().map(|i| i.id).collect();

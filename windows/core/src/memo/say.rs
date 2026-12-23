@@ -52,31 +52,14 @@ fn keep(app: &A, said: &str, new: New, thread: Option<i64>) -> Value {
 
 /// 공유 창에서 온 것: 링크와 '왜 담는지' 한 줄. 말이 있어도 일로 나누지 않고 메모로 담는다.
 pub fn shared(app: &A, text: &str, why: &str, files: Vec<Value>) -> Value {
-    let (s, why) = (&app.store, head(&one_line(why), 300));
-    let said = if why.is_empty() { text.to_string() } else { format!("{text}\n{why}") };
-    let mut out = keep(app, &said, New { text, files, ..Default::default() }, None);
-    let ids: Vec<i64> = out["memo_ids"].as_array().into_iter().flatten().map(int).collect();
-    if !why.is_empty() {
-        for id in &ids {
-            note_why(s, *id, &why);
-        }
-        s.changed();
-    }
-    let reply = s.one("SELECT text FROM talk WHERE id=?", [int(&out["talk"]["reply_id"])]);
+    let why = head(&one_line(why), 300);
+    let said = [text, &why].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n");
+    let said = if said.is_empty() { super::files::label(&files) } else { said };
+    let mut out = keep(app, &said, New { text, files, why: &why, ..Default::default() }, None);
+    let reply = app.store.one("SELECT text FROM talk WHERE id=?", [int(&out["talk"]["reply_id"])]);
     out["say"] = json!(reply.map(|r| r.s("text").to_string()).unwrap_or_default());
-    out["memo_id"] = json!(ids.first());
+    out["memo_id"] = out["memo_ids"][0].clone();
     out
-}
-
-/// 보낸 까닭을 적는다. 전에 담은 것이면 있던 말 뒤에 잇는다.
-fn note_why(s: &Store, id: i64, why: &str) {
-    let Some(m) = super::table::row(s, id) else { return };
-    let old = m.s("body");
-    if old.contains(why) && m.s("reason") == why {
-        return;
-    }
-    let body = if old.is_empty() || m.s("state") == "reading" { why.to_string() } else { format!("{old} {why}") };
-    super::table::set(s, id, json!({"body": body, "reason": why}));
 }
 
 /// 간직해 달라는 줄(`[적어 두기] …`)을 메모로 담고, 어디에 적었는지 말한다.
@@ -97,6 +80,11 @@ pub fn put(app: &A, line: &str) -> String {
     }
     s.changed();
     desk::poke(app);
+    noted(&title)
+}
+
+/// 어디에 적었는지 하는 말.
+pub fn noted(title: &str) -> String {
     format!("메모에 담았어요. {title}")
 }
 

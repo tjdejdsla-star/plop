@@ -1,9 +1,8 @@
 //! 처음 켠 사람에게 보이는 안내(server/firstrun.py). 장면은 web/welcome 이 그리고, 여기는 고른 값과 끝난 때를 적는다.
 //!
 //! 끝난 뒤에는 "처음 해 볼 것"을 보인다. 적은 것이 아니라 실제로 한 일을 보고 끝났는지 안다.
-use crate::http::Peer;
 use crate::prelude::*;
-use crate::{awake, engines, permissions, schedule};
+use crate::{awake, engines, permissions};
 
 const KEY: &str = "firstrun";
 const VIEWS: [&str; 2] = ["simple", "detail"];
@@ -78,19 +77,13 @@ fn todo(s: &Store, rec: &Value, phone: bool) -> Vec<Value> {
         return vec![];
     }
     let sent = s.n("SELECT EXISTS(SELECT 1 FROM jobs WHERE created>=?1) OR EXISTS(SELECT 1 FROM talk WHERE role='me' AND at>=?1)", [since]) > 0;
-    let list = [("send", sent), ("phone", phone), ("schedule", schedule::made_since(s, since))];
+    // plop 이 스스로 둔 예약(하루 정리)은 치지 않는다
+    let booked = s.n("SELECT EXISTS(SELECT 1 FROM sched WHERE created>=? AND IFNULL(src,'')!='plop')", [since]) > 0;
+    let list = [("send", sent), ("phone", phone), ("schedule", booked)];
     if list.iter().all(|t| t.1) {
         return vec![];
     }
     list.iter().map(|(id, done)| json!({"id": id, "done": done})).collect()
-}
-
-/// 화면은 답이 오는지만 보고 이 PC 에서 연 것인지 안다. Mac 과 달리 켜 줘야 할 권한이 없어 칸은 비어 있다.
-fn here(_: &A, rq: &Rq) -> Res {
-    match rq.from {
-        Peer::Local(_) => Ok(json!({}).into()),
-        Peer::Phone(_) => bad(403, "이 설정은 PC 에서 할 수 있어요."),
-    }
 }
 
 /// 처음 안내를 아직 마치지 않았나.
@@ -123,7 +116,6 @@ pub const PIECE: Piece = Piece {
         r.get("/firstrun", |app, _| Ok(status(app).into()));
         r.post("/firstrun", finish);
         r.post("/firstrun/todo", close);
-        r.get("/internal/direct/access", here);
     },
     state,
     start,
@@ -138,18 +130,19 @@ mod tests {
     #[test]
     fn first_things_to_try_close_by_what_was_really_done() {
         let s = memory_store();
-        schedule::table(&s);
-        let rec = json!({"done_at": now() - 5.0});
-        let done = |phone| todo(&s, &rec, phone).iter().map(|t| (st(&t["id"]).to_string(), truthy(&t["done"]))).collect::<Vec<_>>();
-        let marks = |send, phone, plan| vec![("send".to_string(), send), ("phone".to_string(), phone), ("schedule".to_string(), plan)];
+        crate::schedule::row::table(&s);
         assert!(todo(&s, &json!({}), false).is_empty());
-        assert_eq!(done(true), marks(false, true, false));
+        let rec = json!({"done_at": now() - 5.0});
+        let done = |phone| todo(&s, &rec, phone).iter().map(|t| (st(&t["id"]).to_string(), t["done"] == true)).collect::<Vec<_>>();
+        let want = |send, phone, booked| [("send", send), ("phone", phone), ("schedule", booked)].map(|(id, d)| (id.to_string(), d)).to_vec();
+        assert_eq!(done(true), want(false, true, false));
         s.add_job(NewJob { title: "표 만들기".into(), ..Default::default() });
-        s.x("INSERT INTO sched(text,created,src) VALUES('하루 정리',?,'plop')", [now()]);
-        assert_eq!(done(false), marks(true, false, false), "plop 이 스스로 둔 예약은 치지 않는다");
-        s.x("INSERT INTO sched(text,created,src) VALUES('아침 날씨',?,'web')", [now()]);
-        assert_eq!(done(false), marks(true, false, true));
-        assert!(done(true).is_empty());
+        assert_eq!(done(false), want(true, false, false));
+        s.x("INSERT INTO sched(text,src,created) VALUES('하루 정리','plop',?1)", [now()]);
+        assert_eq!(done(false), want(true, false, false));
+        s.x("INSERT INTO sched(text,src,created) VALUES('날씨','hub',?1)", [now()]);
+        assert_eq!(done(false), want(true, false, true));
+        assert!(todo(&s, &rec, true).is_empty());
         assert!(todo(&s, &json!({"done_at": 1, "closed": true}), false).is_empty());
     }
 }

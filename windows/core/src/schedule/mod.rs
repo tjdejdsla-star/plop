@@ -1,6 +1,7 @@
 //! 예약과 되풀이(server/schedule.py, workmore.py 의 예약 덧칸, keep.py 의 일정).
 //! 읽기(when, line) → 적기(row, book, talked) → 때가 되면(run, check) → 보이기(card, history, routes).
 mod book;
+mod calendar;
 mod card;
 mod check;
 mod command;
@@ -10,17 +11,17 @@ mod inbox;
 mod line;
 mod marks;
 mod routes;
-mod row;
+pub mod row;
 mod run;
 mod talked;
+#[cfg(test)]
+mod tests;
 pub mod when;
 mod words;
 
+pub use event::{remind, unremind};
 pub use inbox::hush;
 pub use line::asks_time;
-#[cfg(test)]
-pub use row::table;
-pub use row::From;
 pub use talked::{first, Heard};
 pub use words::brief;
 
@@ -34,7 +35,7 @@ fn by_itself(src: &str) -> bool {
 
 /// 대화 AI 가 `[예약]` 으로 맡긴 줄(talk/hand.rs) → 답할 글. 못 알아들었으면 None.
 pub fn book(app: &A, slip: &Slip) -> Option<String> {
-    let from = From { src: slip.src, want: slip.want, att: slip.att, thread: slip.here["thread"].as_i64() };
+    let from = row::From { src: slip.src, want: slip.want, att: slip.att, thread: slip.here["thread"].as_i64() };
     if by_itself(slip.src) {
         return None;
     }
@@ -46,18 +47,21 @@ pub fn appoint(app: &A, line: &str, src: &str) -> Option<String> {
     event::appoint(&app.store, line, "", src)
 }
 
+/// 일이 결과에 적은 일정("일정 적기: 무엇 | 설명 | 때"). 때를 못 읽으면 None.
+pub fn plan(app: &A, what: &str, when: &str) -> Option<String> {
+    event::appoint(&app.store, what, when, "job")
+}
+
 /// 예약으로 읽히는 줄인가. AI 가 쉴 때 낱말 규칙이 가르는 데 쓴다.
 pub fn reads(s: &Store, line: &str, src: &str) -> bool {
     !by_itself(src) && line::read(s, line, false, now()).is_some()
 }
 
-/// 그 뒤로 사람이 예약을 만들었나. plop 이 스스로 둔 예약은 치지 않는다.
-pub fn made_since(s: &Store, since: f64) -> bool {
-    s.n("SELECT EXISTS(SELECT 1 FROM sched WHERE created>=? AND IFNULL(src,'')!='plop')", [since]) > 0
-}
-
 fn state(app: &A, m: &mut Map<String, Value>) {
     m.insert("schedule".into(), json!(routes::cards(&app.store)));
+    if let Some(today) = m.get_mut("today") {
+        calendar::dress(&app.store, today);
+    }
     for key in ["jobs", "done"] {
         if let Some(cards) = m.get_mut(key) {
             marks::dress(app, cards);

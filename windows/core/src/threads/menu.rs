@@ -169,14 +169,20 @@ fn r_decline(app: &A, rq: &Rq) -> Res {
     ok()
 }
 
-/// 찾기 창에 더할 명령과 단축키. 내 기능이 더하는 것이 없으면 목록은 비어 있다.
-fn r_palette(_: &A, _: &Rq) -> Res {
+/// plop 이 쓰는 단축키.
+pub fn reserved() -> Vec<String> {
     let keys = |mods: &str, of: &str| of.chars().map(|c| format!("{mods}+{c}")).collect::<Vec<_>>();
-    let mut reserved = keys("cmd", CMD);
-    reserved.extend(CMD_MORE.iter().map(|k| format!("cmd+{k}")));
-    reserved.extend(keys("ctrl", CTRL));
-    reserved.sort();
-    Ok(json!({"items": [], "keys": {}, "reserved": reserved}).into())
+    let mut all = keys("cmd", CMD);
+    all.extend(CMD_MORE.iter().map(|k| format!("cmd+{k}")));
+    all.extend(keys("ctrl", CTRL));
+    all.sort();
+    all
+}
+
+/// 찾기 창에 더할 명령과 단축키. 내 기능이 적어 둔 것이다.
+fn r_palette(app: &A, _: &Rq) -> Res {
+    let (items, keys) = crate::addons::palette(&app.store);
+    Ok(json!({"items": items, "keys": keys, "reserved": reserved()}).into())
 }
 
 pub fn routes(r: &mut Router) {

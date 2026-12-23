@@ -6,7 +6,9 @@ fn swap(s: String, from: &str, to: &str) -> String {
 }
 
 /// 첫 화면에서 뺄 것: (화면에 있는 글, 대신 넣을 글)
-const PAGE: [(&str, &str); 4] = [
+const PAGE: &[(&str, &str)] = &[
+    // Codex 로그인은 Mac 에서는 ChatGPT 앱으로, 윈도우에서는 브라우저로 한다
+    ("id==='codex'?'ChatGPT 앱에서 로그인해 주세요':'로그인 창을 열었어요'", "'로그인 창을 열었어요'"),
     // Mac 권한 묶음. 윈도우에는 앱마다 켜 줘야 하는 화면·파일 권한이 없다
     ("(macHere()?macpRows():'')", "''"),
     // Mac 의 앱을 누르는 권한과 Google 계정은 한 장에 있다. 둘 다 윈도우에는 아직 없다
@@ -16,24 +18,42 @@ const PAGE: [(&str, &str); 4] = [
     ),
     (",['google','Google','메일 보내기·Drive']]", "]"),
     ("if(!ga.length)ga.push(s3r('Google',", "if(0)ga.push(s3r('Google',"),
+    // 이 PC 의 화면을 보는 기능이 없어, 켜질 때마다 있는지 묻지 않는다
+    ("function macViewAsk(){ if(!live||vwApp()) return; ", "function macViewAsk(){ return; "),
+    // 여러 PC 잇기는 윈도우에 아직 없다. 붙이는 칸을 보이지 않는다
+    ("try{ const m=mcBox(); if(m) out.push(m); }catch(_){}", ""),
 ];
 
 pub fn page(s: String) -> String {
     PAGE.iter().fold(s, |s, (from, to)| swap(s, from, to))
 }
 
-/// 처음 안내: 같은 까닭으로 권한 장을 뺀다.
+/// 처음 안내: 같은 까닭으로 권한 장을 뺀다. Codex 로그인도 윈도우에서는 브라우저로 한다.
 pub fn welcome(name: &str, s: String) -> String {
     match name {
-        "welcome.js" => swap(s, "MARK=['ai','mac','level','phone']", "MARK=['ai','level','phone']"),
+        "welcome.js" => swap(
+            swap(s, "MARK=['ai','mac','level','phone']", "MARK=['ai','level','phone']"),
+            "a.id==='codex'?t('ChatGPT 앱에서 로그인해 주세요','Sign in from the ChatGPT app'):",
+            "",
+        ),
         _ => s,
     }
+}
+
+/// Mac 권한과 Google 계정을 다루던 장. 둘 다 윈도우에는 없어, 누를 것 없이 그렇다고만 적는다.
+fn direct(s: String) -> String {
+    let row = |name: &str, say: &str| format!(r#"<div class="s3r two"><div class="s3n"><b>{name}</b><small>{say}</small></div></div>"#);
+    let rows = row("PC 접근 권한", "윈도우에는 plop 에 따로 켜 줄 권한이 없어요.") + &row("Google 계정", "Google 계정 연결은 윈도우용 plop 에 아직 없어요.");
+    let s = swap(s, "direct-panel\"></div>", &format!(r#"direct-panel"><h1 class="s3h">PC 제어와 Google</h1><div class="s3x">{rows}</div></div>"#));
+    let s = swap(s, "import {mount} from '/internal/direct/panel.js';\n", "");
+    swap(s, "mount(document.querySelector('.direct-panel'));\n", "")
 }
 
 /// 그 밖의 화면. 폰에서 이 PC 의 화면을 보는 것은 윈도우에 아직 없어 그 단추를 뺀다.
 /// 키를 파일로 두던 옛 판은 윈도우에 없었다. 옮기는 장도 뺀다.
 pub fn other(name: &str, s: String) -> String {
     match name {
+        "direct.html" => direct(s),
         "link.html" => swap(s, "el.append(c, b);", "el.append(b);"),
         "keys.html" => swap(swap(s, "<button data-t=\"old\">옛 파일</button>", ""), "맡기기에서 넣거나, 옛 파일에서 옮겨 주세요.", "맡기기에서 넣어 주세요."),
         _ => s,

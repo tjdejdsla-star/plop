@@ -311,7 +311,7 @@ function pickMade(job,mode='push'){
 async function addMemo(el){
  const text=el.value.trim();if(!text||el.disabled)return;
  el.disabled=true;
- try{await post('/memos',{text,analyze:true});el.value='';message('메모에 담았어요');memoAgain();setTimeout(renderTool,400)}
+ try{await post('/memos',{text,analyze:true});el.value='';message('메모에 담았어요');memoAgain();setTimeout(()=>X.pick?renderTool():wakeTool(),400)}
  catch(e){message(failure(e,'저장하지 못했어요'))}
  finally{el.disabled=false;el.focus()}
 }
