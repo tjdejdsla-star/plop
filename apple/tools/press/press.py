@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import signal
 import sys
 import threading
 import time
@@ -41,6 +42,9 @@ def options():
 
 
 def main():
+    # 밖에서 끝내도 켜 둔 앱과 본체를 데리고 끝난다
+    for sign in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sign, lambda *_: sys.exit(1))
     given = options()
     is_trap = given.kind.startswith("trap")
     kind = "phone" if "phone" in given.kind else "mac"
@@ -165,9 +169,13 @@ def sample(targets):
         groups.setdefault(same, []).append(t)
     for (how, role, _, words, _), group in groups.items():
         most, few = (FEW, FEW) if words is not None else (MANY, 6)
+        if how == "right":
+            most, few = 2, 2
         if len(group) <= most:
             chosen += group
             continue
+        for one in group:
+            one.more["like"] = True
         picked = [group[round(i * (len(group) - 1) / (few - 1))] for i in range(few)]
         chosen += picked
         skipped.append(f"{group[0].kind} {len(group)}개가 똑같이 생겨 {few}개만 눌러 봄(첫 것 `{group[0].title}`)")

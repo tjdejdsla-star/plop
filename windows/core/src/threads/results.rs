@@ -13,6 +13,8 @@ use std::collections::HashMap;
 /// kv: 앞 차례의 보고(다음 차례가 jobs.report 를 덮기 전에 남긴 것)
 const SNAP: &str = "roundlog:";
 const CHANGES_MAX: usize = 4;
+/// 옛 화면의 카드에 두는 단추 수
+const BUTTONS: usize = 3;
 const PLAN_BUILD: &str = "위에서 정리한 기획·설계 그대로 이제 실제로 만들어 줘. 다 만들면 무엇을 만들었는지 알려 줘.";
 
 rx!(PLAN, r"(설계|기획|계획|구상|방안|전략|로드맵|청사진|개편안|개선안|제안)(안|서)?\s*(짜기|세우기|잡기|하기|정리|작성|만들기)?$");
@@ -31,15 +33,22 @@ fn own_changes(rep: &Value, head: &str) -> Vec<Value> {
     card_changes(changes(rep).map(|c| json!({"before": st(&c["before"]), "after": st(&c["after"])})), head)
 }
 
-/// 이 스레드의 결과 카드 모두. full 이면 과정까지 싣는다.
-pub fn items(s: &Store, page: &Page, jobs: &[&Row], h: &History, full: bool) -> Vec<Value> {
+/// 카드에 더 싣는 것: 과정, 셋에서 자르지 않은 단추 모두.
+#[derive(Clone, Copy)]
+pub struct How {
+    pub process: bool,
+    pub all: bool,
+}
+
+/// 이 스레드의 결과 카드 모두.
+pub fn items(s: &Store, page: &Page, jobs: &[&Row], h: &History, how: How) -> Vec<Value> {
     let own: Vec<&Row> = jobs.iter().filter(|j| !j.b("parent")).copied().collect();
     let keys: Vec<String> = own.iter().flat_map(|j| h.done.get(&j.i("id")).into_iter().flatten()).map(|r| format!("{SNAP}{}", r.i("id"))).collect();
     let snaps = kv_many(s, &keys);
-    own.iter().flat_map(|j| of_job(s, page, j, h, &snaps, full)).collect()
+    own.iter().flat_map(|j| of_job(s, page, j, h, &snaps, how)).collect()
 }
 
-fn of_job(s: &Store, page: &Page, j: &Row, h: &History, snaps: &HashMap<String, Value>, full: bool) -> Vec<Value> {
+fn of_job(s: &Store, page: &Page, j: &Row, h: &History, snaps: &HashMap<String, Value>, how: How) -> Vec<Value> {
     let id = j.i("id");
     let Some(rows) = h.done.get(&id) else { return vec![] };
     let rounds = h.rounds(j);
@@ -55,7 +64,7 @@ fn of_job(s: &Store, page: &Page, j: &Row, h: &History, snaps: &HashMap<String, 
         }
         let since = if k > 0 { rows[k - 1].f("at") } else { 0.0 };
         if latest {
-            now_card(s, page, j, row, since, full, &mut it);
+            now_card(s, page, j, row, since, how, &mut it);
         } else {
             past_card(row, snaps.get(&format!("{SNAP}{}", row.i("id"))).unwrap_or(&Value::Null), &mut it);
         }
@@ -72,7 +81,7 @@ fn of_job(s: &Store, page: &Page, j: &Row, h: &History, snaps: &HashMap<String, 
 }
 
 /// 지금 보고로 만드는 마지막 차례의 카드.
-fn now_card(s: &Store, page: &Page, j: &Row, row: &Row, since: f64, full: bool, it: &mut Value) {
+fn now_card(s: &Store, page: &Page, j: &Row, row: &Row, since: f64, how: How, it: &mut Value) {
     let rep = report(j);
     let summary = row.s("summary");
     let head = plain(if truthy(&rep["head"]) { st(&rep["head"]) } else { summary.split(" · ").next().unwrap_or("") }, Some(200));
@@ -82,7 +91,8 @@ fn now_card(s: &Store, page: &Page, j: &Row, row: &Row, since: f64, full: bool, 
     if ACTIVE.contains(&j.s("status")) {
         snapshot(s, j); // 다음 차례가 끝나면 보고가 덮이므로 이 차례 것을 남겨 둔다
     } else {
-        let next = next(page, j, row, &rep);
+        let mut next = next(page, j, row, &rep);
+        next.truncate(if how.all { next.len() } else { BUTTONS });
         if !next.is_empty() {
             it["next"] = json!(next);
         }
@@ -100,7 +110,7 @@ fn now_card(s: &Store, page: &Page, j: &Row, row: &Row, since: f64, full: bool, 
     }
     it["head"] = json!(fit(&head, HEAD_MAX));
     it["show"] = json!(card);
-    if full {
+    if how.process {
         it["process"] = process(s, j, &rep, since, row.f("at"));
     }
 }
@@ -164,7 +174,7 @@ pub fn place(items: Vec<Value>, results: Vec<Value>) -> Vec<Value> {
     out
 }
 
-/// 결과를 보고 바로 누를 단추 셋까지. 작성칸이 늘 있는 화면이라 "이어서 말하기"는 뺀다.
+/// 결과를 보고 바로 누를 단추들. 작성칸이 늘 있는 화면이라 "이어서 말하기"는 뺀다.
 fn next(page: &Page, j: &Row, row: &Row, rep: &Value) -> Vec<Value> {
     let id = j.i("id");
     let file = show::result_file(row.s("path"));
@@ -245,7 +255,6 @@ fn dock(mut cand: Vec<(i64, Value)>) -> Vec<Value> {
         b["primary"] = json!(true);
     }
     out.retain(|b| b["do"] != "write");
-    out.truncate(3);
     out
 }
 

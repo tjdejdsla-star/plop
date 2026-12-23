@@ -3,7 +3,7 @@
 //! 모두 끝나면 다른 AI 가 review 로 한 번 보고, 고칠 것이 있으면 마지막 미션이 한 번만 고친 뒤 마무리한다.
 use super::choose::{Choice, NoAi};
 use super::desk::desk;
-use super::{followup, ga, handoff, review, steps};
+use super::{early, followup, ga, handoff, review, steps};
 use crate::app::A;
 use crate::engines;
 use crate::route::Pick;
@@ -252,6 +252,7 @@ fn judged(app: &A, p: &Row, last: &Row, r: &Row, c: &mut Value) -> bool {
         if r.s("status") == "running" && p.i("step") < 3 {
             s.update_job(pid, json!({"step": 3}));
         }
+        early::show(s, p, last, early::CHECK);
         return false;
     }
     let who = engines::get(r.s("engine")).map(|e| e.label()).or(r.v("pick")["label"].as_str().map(String::from)).unwrap_or_else(|| "다른 AI".into());
@@ -268,6 +269,7 @@ fn judged(app: &A, p: &Row, last: &Row, r: &Row, c: &mut Value) -> bool {
             c["review"]["fix"] = json!("w");
             s.mark_job(last.i("id"), "fix", None);
             s.update_job_quiet(pid, json!({"council": c.clone()}));
+            early::show(s, p, last, early::FIX);
             s.note_quiet(pid, &format!("{who} 검토에서 고칠 것을 찾아, 한 번 고치는 중이에요."));
             s.update_job(
                 last.i("id"),
@@ -313,6 +315,7 @@ fn close(app: &A, p: &Row, last: &Row, c: &Value) {
         }
         summary = d.fin.summary.unwrap_or(summary);
     }
+    early::clear(s, pid);
     let rv = &c["review"];
     if rv["fix"] == "d" {
         summary = format!("{} · {} 검토를 반영함", head(&summary, 250), st(&rv["by"]));
@@ -344,6 +347,7 @@ pub fn retry(app: &A, pid: i64) -> bool {
         let follow = (k.b("session_id") && k.s("kind") != "review").then_some(followup::AGAIN);
         s.update_job_quiet(k.i("id"), json!({"status": "queued", "step": 1, "error": null, "finished": null, "followup": follow}));
     }
+    early::clear(s, pid);
     s.update_job(pid, json!({"status": "running", "step": 2, "error": null, "finished": null}));
     desk(app).ring();
     true
