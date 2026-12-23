@@ -1,5 +1,5 @@
+import CoreGraphics
 import Metal
-import QuartzCore
 
 /// 물방울 한 장을 그린다. 그리는 데 쓰는 것은 처음에 모두 만들어 두고 셋을 돌려 쓴다.
 final class WaterRenderer {
@@ -60,6 +60,23 @@ final class WaterRenderer {
         finish?(buffer)
         buffer.commit()
         return true
+    }
+
+    /// 화면에 올리지 않고 그림 한 장으로 뜬다. 다 그려질 때까지 기다린다.
+    func picture(of scene: WaterScene, waves: Ripples? = nil, behind glimpses: [Glimpse] = []) -> CGImage? {
+        let scale = Double(scene.view.z), wide = Int((Double(scene.view.x) * scale).rounded()), tall = Int((Double(scene.view.y) * scale).rounded())
+        let form = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Self.pixel, width: wide, height: tall, mipmapped: false)
+        form.usage = .renderTarget
+        form.storageMode = .shared
+        guard let target = device.makeTexture(descriptor: form), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        var drawing: (any MTLCommandBuffer)?
+        guard draw(scene, waves: waves, behind: glimpses, into: target, finish: { drawing = $0 }) else { return nil }
+        drawing?.waitUntilCompleted()
+        let order = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        guard let page = CGContext(data: nil, width: wide, height: tall, bitsPerComponent: 8, bytesPerRow: wide * 4, space: space, bitmapInfo: order),
+              let bytes = page.data else { return nil }
+        target.getBytes(bytes, bytesPerRow: wide * 4, from: MTLRegionMake2D(0, 0, wide, tall), mipmapLevel: 0)
+        return page.makeImage()
     }
 
     private static func pipeline(_ device: any MTLDevice, _ library: any MTLLibrary) -> (any MTLRenderPipelineState)? {

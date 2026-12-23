@@ -1,0 +1,187 @@
+import SwiftUI
+
+/// 물방울이 사는 화면. 화면의 내용을 그대로 두고 그 위에 물을 그린다. 물 뒤의 내용은 누를 수 있다.
+///
+///     WaterStage(water) {
+///         VStack {
+///             WaterHome(radius: 62)
+///             WaterAnswer { id in Text(answers[id]) }
+///             …
+///         }
+///     }
+///     .onAppear { water.appear() }
+public struct WaterStage<Content: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var isCalm
+    private let water: WaterDirector, content: Content
+
+    public init(_ water: WaterDirector, @ViewBuilder content: () -> Content) {
+        self.water = water
+        self.content = content()
+    }
+
+    public var body: some View {
+        content
+            .environment(water)
+            .overlay {
+                WaterCanvas(water: water)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Space.name)) } action: { water.place(stage: $0) }
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            .coordinateSpace(.named(Space.name))
+            .onChange(of: isCalm, initial: true) { water.isCalm = isCalm }
+    }
+}
+
+/// 물과 화면이 함께 쓰는 자리의 기준.
+nonisolated enum Space { static let name = "water" }
+
+/// 큰 물방울이 쉬는 자리. 만지고 끄는 손짓과 VoiceOver 의 이름도 여기 붙는다.
+public struct WaterHome: View {
+    @Environment(WaterDirector.self) private var water
+    @GestureState private var hand: CGPoint?
+    private let radius: Double
+
+    public init(radius: Double = 62) { self.radius = radius }
+
+    public var body: some View {
+        Color.clear
+            .frame(width: radius * 2, height: radius * 2)
+            .contentShape(Circle().inset(by: -Mind.around))
+            .onGeometryChange(for: CGPoint.self) { frame in
+                let place = frame.frame(in: .named(Space.name))
+                return CGPoint(x: place.midX, y: place.midY)
+            } action: { water.place(home: $0, radius: radius) }
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .named(Space.name))
+                    .updating($hand) { now, place, _ in place = now.location }
+                    .onEnded { _ in water.release(isTap: true) }
+            )
+            .onChange(of: hand) { old, new in
+                // 손짓이 도중에 끊기면 onEnded 가 오지 않는다.
+                guard let new else { return water.release(isTap: false) }
+                if old == nil { water.press(new) } else { water.pull(to: new) }
+            }
+            .accessibilityElement()
+            .accessibilityLabel(Text("plop 물방울", bundle: .module))
+            .accessibilityHint(hint)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("plop.drop")
+            .accessibilityAction { water.tap() }
+    }
+
+    private var hint: Text {
+        water.answer == nil ? Text("최근 답을 꺼내요. 답이 없으면 물방울이 갈라져요.", bundle: .module) : Text("보이는 답을 물방울에 넣어요.", bundle: .module)
+    }
+}
+
+/// 답이 놓이는 자리. 보일 답이 없으면 자리를 차지하지 않는다. 글은 물이 깔린 만큼만 보인다.
+public struct WaterAnswer<Content: View>: View {
+    @Environment(WaterDirector.self) private var water
+    private let content: (Int) -> Content
+
+    /// 답의 번호로 그 안에 놓을 것을 만든다.
+    public init(@ViewBuilder content: @escaping (Int) -> Content) { self.content = content }
+
+    public var body: some View {
+        if let id = water.answer {
+            content(id)
+                .modifier(InBubble(water: water))
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Space.name)) } action: { water.place(answer: $0) }
+                .contentShape(Rectangle())
+                .onTapGesture { water.takeBack() }
+                .id(id)
+        }
+    }
+}
+
+public extension WaterAnswer where Content == WaterWords {
+    /// `answer(_:id:)` 로 받은 글을 그대로 보인다.
+    init() { self.init { WaterWords(id: $0) } }
+}
+
+/// 말풍선 속의 글.
+public struct WaterWords: View {
+    @Environment(WaterDirector.self) private var water
+    let id: Int
+
+    public var body: some View {
+        Text(water.text(of: id)).font(.system(size: 16)).lineSpacing(6).padding(.horizontal, 10).padding(.vertical, 7)
+    }
+}
+
+/// 이 뷰만 장면마다 다시 셈한다. 안의 글은 다시 만들지 않는다.
+private struct InBubble: ViewModifier {
+    let water: WaterDirector
+
+    func body(content: Content) -> some View {
+        content
+            .mask(alignment: .topLeading) { Rectangle().frame(width: water.bubble.size.width, height: water.bubble.size.height) }
+            .opacity(water.bubble.ink)
+    }
+}
+
+/// 일하는 중인 줄에 앉은 작은 방울. 물방울에서 갈라져 나온 방울이 와서 앉고, 일이 끝나면 돌아간다.
+public struct WaterSeat: View {
+    @Environment(WaterDirector.self) private var water
+    private let id: Int
+
+    public init(_ id: Int) { self.id = id }
+
+    public var body: some View {
+        WaterDrop(radius: water.rowRadius)
+            .opacity(water.seated.contains(id) ? 1 : 0)
+            .onGeometryChange(for: CGPoint.self) { frame in
+                let place = frame.frame(in: .named(Space.name))
+                return CGPoint(x: place.midX, y: place.midY)
+            } action: { water.place(row: id, at: $0) }
+            .onDisappear { water.place(row: id, at: nil) }
+            .accessibilityHidden(true)
+    }
+}
+
+public extension View {
+    /// 맡길 글을 적는 칸. 보낸 글이 이 위에서 방울로 모인다.
+    func waterField() -> some View { modifier(FieldPlace()) }
+
+    /// 물방울이 위로 지나갈 때 물속에 휘어 비친다. id 는 보이는 것이 달라지면 함께 달라져야 한다.
+    func seenThroughWater(_ id: some Hashable) -> some View { seenThroughWater(id, as: self) }
+    /// 유리나 글 칸처럼 그림으로 뜰 수 없는 것은 비칠 모습을 따로 준다.
+    func seenThroughWater(_ id: some Hashable, as look: some View) -> some View { modifier(SeenThrough(id: AnyHashable(id), look: look)) }
+}
+
+private struct FieldPlace: ViewModifier {
+    @Environment(WaterDirector.self) private var water: WaterDirector?
+
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Space.name)) } action: { water?.place(field: $0) }
+    }
+}
+
+private struct SeenThrough<Look: View>: ViewModifier {
+    private struct Stamp: Equatable { let id: AnyHashable, isDark: Bool, type: DynamicTypeSize, scale: CGFloat }
+
+    @Environment(\.self) private var around
+    @Environment(WaterDirector.self) private var water: WaterDirector?
+    @State private var key = UUID()
+    @State private var size = CGSize.zero
+    let id: AnyHashable, look: Look
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Space.name)) } action: { frame in
+                size = frame.size
+                water?.sights.move(key, to: frame)
+            }
+            .onChange(of: Stamp(id: id, isDark: around.colorScheme == .dark, type: around.dynamicTypeSize, scale: around.displayScale), initial: true) {
+                let look = look.environment(\.self, around), scale = around.displayScale
+                water?.sights.set(key) {
+                    let page = ImageRenderer(content: look.frame(width: size.width, height: size.height))
+                    page.scale = scale
+                    return page.cgImage
+                }
+            }
+            .onDisappear { water?.sights.remove(key) }
+    }
+}

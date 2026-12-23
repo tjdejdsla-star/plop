@@ -45,6 +45,8 @@ nonisolated enum Move: Sendable {
     case greet(Double)
     /// 말풍선이 될 방울을 흘려보낸다.
     case speak(Speech)
+    /// 말풍선이 구슬로 모이는 동안 숨을 들이쉬고 받으러 다가간다.
+    case inhale
 }
 
 /// 하는 동안 물을 살짝 바꿔 놓는 자세.
@@ -195,6 +197,7 @@ nonisolated extension Engine {
         case .pose(let pose): hold(&side, pose)
         case .greet(let way): greet(&side.cursor, way)
         case .speak(let speech): speak(&side.cursor, speech)
+        case .inhale: inhale(&side.cursor)
         }
     }
 }

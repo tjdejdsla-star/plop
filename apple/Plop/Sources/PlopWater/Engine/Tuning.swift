@@ -146,4 +146,24 @@ nonisolated enum Tuning {
         static let meetAfter = 0.15, meetGap = 0.5, meetSpeed = 20.0  // 몸이 다시 다가오면 기다리지 않고 붙는다
         static let apart = 0.16, brisk = 0.9
     }
+
+    /// 답이 담기는 말풍선.
+    enum Bubble {
+        static let margin = Point(4, 3)                     // 물은 글보다 이만큼씩 넓다
+        static let bead = (0.31, 0.43), beadLeast = 12.0    // 말풍선이 될 방울의 크기(큰 물방울 기준)와 가장 작은 반지름
+        static let lie = 0.44, lieMost = 88.0               // 긴 답도 방울은 위쪽에 앉는다
+        static let slow = 1.5                               // 퍼지고 모이는 물의 느린 시계
+        static let opening = 0.9                            // 이때까지는 처음 퍼지는 중
+        static let open = Point(12, 16), follow = Point(19, 10)      // 퍼지는 빠르기와, 글이 늘 때 따라가는 빠르기
+        static let flatPower = 0.8, flatFrom = 0.34, flatOver = 0.56 // 도톰한 방울로 머물다 서서히 눕는다
+        static let raised = (from: 0.88, over: 0.10)        // 다 퍼질 즈음 제자리에 맞는다
+        static let inkAt = 0.985, inkRound = 0.2, ink = 0.45         // 글은 물이 다 깔린 뒤 떠오른다
+        static let close = (pull: 420.0, drag: 34.0, size: 30.0, from: 0.04), closeRound = 1.25  // 글이 먼저 옅어지고 구슬로 모인다
+        static let inkGone = 0.085
+        static let suckOver = 0.46, suckPower = 1.5         // 처음엔 천천히, 닿기 바로 앞에서 가장 빠르게 끌려간다
+        static let melted = 0.7, melt = 16.0                // 다 스민 자리까지의 깊이
+        static let handOver = (least: 0.15, most: 0.28, uneven: 5.0, wide: 40.0)  // 큰 물방울이 구슬을 이어받는 때
+        static let ball = (9.0, 19.0)
+        static let hurry = (pull: 2600.0, drag: 96.0, size: 22.0, over: 0.085, power: 1.8)  // 화면을 떠날 때
+    }
 }

@@ -92,6 +92,13 @@ nonisolated extension Engine {
         return drop
     }
 
+    mutating func inhale(_ c: inout Cursor) -> Bool {
+        guard let (u, _) = c.during(0.59) else { return true }
+        let back = (u * 2.2).hump, near = ((u - 0.24) / 0.76).hump
+        wish.offset.y += stage.rest * (0.09 * near * near - 0.034 * back * back)
+        return false
+    }
+
     mutating func greet(_ c: inout Cursor, _ way: Double) -> Bool {
         if let (u, _) = c.during(0.30) {
             lean(0.06 * u.strained, way)

@@ -27,6 +27,14 @@ nonisolated struct WaterScene: Sendable {
         tip.z += 1
     }
 
+    /// 모두 함께 옮긴다.
+    mutating func move(by off: Point) {
+        let off = SIMD4(Float(off.x), Float(off.y), 0, 0)
+        for i in 0..<count { balls[i].place += off }
+        touch += off
+        bubble += off
+    }
+
     /// 물 전체를 at 으로 모으며 줄인다.
     mutating func shrink(to part: Double, at: Point) {
         let k = Float(part), to = SIMD2(Float(at.x), Float(at.y))
@@ -42,6 +50,19 @@ nonisolated struct WaterScene: Sendable {
 nonisolated extension WaterScene {
     /// 물결이 겉면을 기울이는 정도와, 큰 물방울이 옆과 이어지는 폭.
     private static let ripple: Float = 0.78, join = 14.0
+
+    /// 보이는 것을 모두 옮겨 적는다. tilt 는 기기를 기울인 만큼.
+    mutating func take(_ mind: Mind, tilt: SIMD2<Float> = .zero) {
+        take(mind.water)
+        light.z = tilt.x
+        light.w = tilt.y
+        if let letters = mind.letters { add(letters.at, radius: letters.radius, join: (0.55 * letters.radius).held(1.2, 15)) }
+        if mind.part < 1 { shrink(to: mind.part, at: mind.water.center) }
+        guard let now = mind.bubble else { return }
+        let mid = now.center, half = now.size / 2
+        bubble = SIMD4(Float(mid.x), Float(mid.y), Float(half.x), Float(half.y))
+        bubbleLook = SIMD4(Float(now.roundness), Float(now.age), 0, 0)
+    }
 
     /// 지금 물의 모습을 옮겨 적는다.
     mutating func take(_ water: Engine) {

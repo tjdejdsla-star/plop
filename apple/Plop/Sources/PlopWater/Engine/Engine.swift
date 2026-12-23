@@ -119,7 +119,10 @@ nonisolated struct Stage: Sendable, Equatable {
 }
 
 /// 일이 앉는 줄. drop 은 거기 앉아 있는 작은 방울.
-nonisolated struct Row: Sendable { var at: Point, drop: Int? }
+nonisolated struct Row: Sendable {
+    var at: Point
+    var drop: Int?
+}
 
 /// 큰 물방울.
 nonisolated struct Body: Sendable {
