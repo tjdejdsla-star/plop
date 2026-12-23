@@ -41,8 +41,8 @@ struct Past {
     strikes: Mutex<HashMap<i64, u32>>,
 }
 
-pub fn wants(k: Kind) -> bool {
-    crate::conf::get()["perm_review"]["off"] != true && WANTS.contains(&k)
+pub fn wants(c: &Value, k: Kind) -> bool {
+    c["perm_review"]["off"] != true && WANTS.contains(&k)
 }
 
 /// 검토 AI 에게 보일 한 줄. 잘라야만 보일 만큼 길면 None: 앞만 보고 허락하면 뒤에 붙은 명령이 그대로 통과한다.
@@ -76,7 +76,7 @@ fn parse(text: &str) -> Option<Said> {
 }
 
 /// None 이면 사람에게 묻는다.
-pub fn judge(app: &A, job: Option<&Row>, k: Kind, tool: &str, input: &Value) -> Option<Said> {
+pub fn judge(app: &A, c: &Value, job: Option<&Row>, k: Kind, tool: &str, input: &Value) -> Option<Said> {
     let act = action(tool, input)?;
     let past = app.of::<Past>();
     let jid = job.map_or(0, |j| j.i("id"));
@@ -93,7 +93,7 @@ pub fn judge(app: &A, job: Option<&Row>, k: Kind, tool: &str, input: &Value) -> 
     let title = job.map(|j| j.s("title").chars().take(200).collect::<String>()).filter(|t| !t.is_empty()).unwrap_or("(모름)".into());
     let work = crate::conf::work_dir().to_string_lossy().into_owned();
     let prompt = PROMPT.replace("{job}", &title).replace("{label}", k.label()).replace("{work}", &work).replace("{action}", &act);
-    let limit = crate::conf::get()["perm_review"]["timeout"].as_u64().unwrap_or(25).clamp(5, 120);
+    let limit = c["perm_review"]["timeout"].as_u64().unwrap_or(25).clamp(5, 120);
     let out = crate::engines::once(app, &prompt, "", None, Duration::from_secs(limit)).ok()?;
     let said = parse(&out.text)?;
     let mut all = past.said.lock();
