@@ -10440,20 +10440,23 @@ function ibLoad(reconnect=false){
   });
 }
 let lastME=null, lastNew=null;
-let mmBusy=false; function memoLoad(force){ if(mmBusy||(!force&&Date.now()-S.memoAt<15000)) return; mmBusy=true;
-  jget('/memos?state=all').then(r=>{ mmBusy=false; S.memoAt=Date.now(); if(!r||!Array.isArray(r.items)) return; const G={}; (r.groups||[]).forEach(g=>{ G[g.id]={t:g.title,line:g.line} }); S.groups=G;
+// piece fresh-read.js
+function memoLoad(force){ if(force||Date.now()-S.memoAt>=15000) memoRead.load(); }
+const memoRead=freshRead(()=>jget('/memos?state=all'),r=>{ S.memoAt=Date.now(); if(!r||!Array.isArray(r.items)) return; const G={}; (r.groups||[]).forEach(g=>{ G[g.id]={t:g.title,line:g.line} }); S.groups=G;
     const outId=r.out&&(r.out.id||r.out.memo||r.out.n), waited=new Set(S.memos.filter(x=>x.talkWait).map(x=>x.id)); S.memos=r.items.map(x=>mMap(x,G,outId,r.out)); kick();
     if(S.memos.some(x=>waited.has(x.id)&&!x.talkWait)) setTimeout(()=>{ for(const b of $$('.pg.mm .bd')) if(b.querySelector('.mtalk')) b.scrollTo({top:b.scrollHeight,behavior:'smooth'}); },500);   // 플롭-820: 답이 오면 그 자리까지(다시 그리면 맨 위로 가서 답이 안 보였다)
-  },()=>{ mmBusy=false }) }
+  });
 function mMap(x,G,outId,out){ const ap=x.applied; return {id:+x.id,kind:x.kind||'web',kl:x.kind_label||'',src:x.source||'',title:x.title||'',url:x.url||'',state:(outId&&+outId===+x.id)?'out':(x.state||'kept'),origin:x.origin||'',line:x.line||'',
   gist:x.gist||x.summary||'',where:x.where||'',cost:x.cost||'',block:x.block||'',step:x.step||x.apply_plan||'',say:x.say||'',p:(ap&&ap.program)||x.program||'',ask:x.ask||(out&&outId&&+outId===+x.id&&(out.say||out.text||out.ask))||x.say||x.line||'',
   other:(x.proposals||[]).map(o=>({p:o.program||'',idea:o.idea||'',why:o.why||''})),log:(x.log||[]).filter(l=>!l.who).map(l=>({d:l.day||'',t:l.text||''})),talk:(x.talk||[]).map(t=>({me:t.me||'',re:t.re||'',d:t.day||''})),talkWait:!!x.talk_wait,act:x.act||'',talkStuck:!!x.talk_stuck,group:x.group&&G[x.group]?x.group:null,fresh:!!x.fresh,
   files:(x.files||[]).filter(f=>f.url).map(f=>({url:API+f.url,name:f.name||'',view:f.view||'',cover:!!f.cover})),who:x.who||'ask',remind:x.remind&&x.remind.sched?{line:x.remind.line||'',day:x.remind.day||'',sched:+x.remind.sched}:null,applied:ap?{st:/^(done|end|canceled)$/.test(ap.state||'')?'end':'run',thread:ap.line||'',tid:x.thread_id||null,to:ap.to||''}:null}; }
-let sgBusy=false; function sugLoad(force){ if(sgBusy||(!force&&Date.now()-S.sugAt<20000)) return; sgBusy=true;
-  jget('/suggest').then(r=>{ sgBusy=false; S.sugAt=Date.now(); if(!r) return; S.sugBusy=!!r.busy; S.sugWhy=r.last&&r.last.fail||''; const sm=x=>({id:x.id,kind:x.kind||'',source:x.source||'',title:x.title||'',why:x.why||'',apply:x.apply||'',p:x.topic||'',url:x.url||''}); S.sugs=(r.new||[]).map(sm); S.sugHid=(r.hidden||[]).map(sm); kick() },()=>{ sgBusy=false }) }
-let auBusy=false; function autoLoad(force){ const gap=(S.addons||[]).some(a=>a.busy)?2000:20000;   // 도는 것이 있으면 끝난 것을 곧 알게
-  if(auBusy||(!force&&Date.now()-S.autoAt<gap)) return; auBusy=true;
-  Promise.all([jget('/addons').catch(()=>null),jget('/signals').catch(()=>null)]).then(r=>{ auBusy=false; S.autoAt=Date.now(); if(r[0]&&Array.isArray(r[0].addons)) S.addons=r[0].addons; if(r[1]&&Array.isArray(r[1].sources)){ S.signals=r[1].sources; S.sigX=r[1]; } kick() },()=>{ auBusy=false }) }
+function sugLoad(force){ if(force||Date.now()-S.sugAt>=20000) sugRead.load(); }
+const sugRead=freshRead(()=>jget('/suggest'),r=>{ S.sugAt=Date.now(); if(!r) return; S.sugBusy=!!r.busy; S.sugWhy=r.last&&r.last.fail||''; const sm=x=>({id:x.id,kind:x.kind||'',source:x.source||'',title:x.title||'',why:x.why||'',apply:x.apply||'',p:x.topic||'',url:x.url||''}); S.sugs=(r.new||[]).map(sm); S.sugHid=(r.hidden||[]).map(sm); kick() });
+function autoLoad(force){ const gap=(S.addons||[]).some(a=>a.busy)?2000:20000;   // 도는 것이 있으면 끝난 것을 곧 알게
+  if(force||Date.now()-S.autoAt>=gap) autoRead.load(); }
+const autoRead=freshRead(()=>Promise.all([jget('/addons').catch(()=>null),jget('/signals').catch(()=>null)]),r=>{ S.autoAt=Date.now(); if(r[0]&&Array.isArray(r[0].addons)) S.addons=r[0].addons; if(r[1]&&Array.isArray(r[1].sources)){ S.signals=r[1].sources; S.sigX=r[1]; } kick() });
+const READS=[[/^\/(memos|suggest)\b/,memoRead],[/^\/suggest\b/,sugRead],[/^\/(addons|signals)\b/,autoRead]];
+{ const send=post; post=function(path){ const sent=send.apply(this,arguments); for(const [mine,read] of READS) if(mine.test(path)) read.during(sent); return sent; }; }
 function schedList(){ let L=[]; try{ L=(window.__plopState&&window.__plopState.schedule)||D.schedule||[] }catch(e){} return Array.isArray(L)?L:[]; }
 const evDay=day=>{ const d=/^\d{4}-(\d\d)-(\d\d)$/.exec(day||''); return d?`${+d[1]}월 ${+d[2]}일`:'' };
 function autos(){ return {
