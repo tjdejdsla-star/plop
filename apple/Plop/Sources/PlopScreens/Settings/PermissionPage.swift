@@ -108,6 +108,7 @@ private struct LevelPlaces: View {
         }
         .here("level.engines")
         .task { await plop.settings.engines.watch() }
+        .task { await plop.settings.accounts.watch() }
         SettingGroup(say("프로젝트와 스레드마다"), hint: say("여기에 없는 곳은 위에서 고른 단계를 따라요.")) {
             ForEach(permission.projects.keys.sorted(), id: \.self) { name in
                 PlaceRow(name, permission.projects[name]) { plop.set(level: $0, for: .project(name)) }
@@ -130,7 +131,8 @@ private struct LevelPlaces: View {
     }
 
     private var engines: [PlopData.Engine] {
-        (plop.settings.engines.value?.all ?? []).filter { !$0.isHidden && ($0.link == .ready || permission.engines[$0.id] != nil) }
+        guard let all = plop.settings.engines.value else { return [] }
+        return Family.all(all, plop.settings.accounts.value ?? []).map(\.engine).filter { $0.link == .ready || permission.engines[$0.id] != nil }
     }
     private var free: [String] { (plop.projects.cards.value ?? []).map(\.name).filter { permission.projects[$0] == nil } }
 

@@ -871,6 +871,16 @@
         }
       }
     },
+    "처음만 묻기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask the first time"
+          }
+        }
+      }
+    },
     "최대": {
       "localizations": {
         "en": {
@@ -957,6 +967,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Allow"
+          }
+        }
+      }
+    },
+    "허용 안 함": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't allow"
           }
         }
       }

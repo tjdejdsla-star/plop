@@ -10,12 +10,16 @@ struct LongRow<Tail: View>: View {
     private let action: (() -> Void)?
     private let tail: Tail
 
-    init(_ title: String, _ about: String?, action: (() -> Void)? = nil, @ViewBuilder tail: () -> Tail = { EmptyView() }) {
+    /// 누르는 줄.
+    init(_ title: String, _ about: String?, action: (() -> Void)?, @ViewBuilder tail: () -> Tail) {
         self.title = title
         self.about = about
         self.action = action
         self.tail = tail()
     }
+
+    /// 보기만 하는 줄. 누를 것은 오른쪽에 둔다.
+    init(_ title: String, _ about: String?, @ViewBuilder tail: () -> Tail) { self.init(title, about, action: nil, tail: tail) }
 
     var body: some View {
         if let action { Button(action: action) { face }.buttonStyle(LongRowStyle()) } else { face }

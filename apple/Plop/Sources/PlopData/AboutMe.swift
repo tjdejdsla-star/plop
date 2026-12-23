@@ -7,7 +7,7 @@ public struct AboutMe: Readable {
         public var text: String
         public var kind: String
         public var kindName: String?
-        /// 어떻게 알게 됐는지("대화에서 알아챔").
+        /// 어떻게 알게 됐는지("대화에서 알아챔"). 손수 고친 것은 적지 않는다: 줄마다 같은 말이 되풀이된다.
         public var source: String?
         public var isPinned: Bool
 
@@ -52,7 +52,7 @@ public struct AboutMe: Readable {
     private static func fact(_ json: JSON) -> Fact? {
         guard let id = json["id"].int, let text = json["text"].line else { return nil }
         return Fact(
-            id: id, text: text, kind: json["kind"].text ?? "etc", kindName: json["kind_label"].line, source: json["src_label"].line,
+            id: id, text: text, kind: json["kind"].text ?? "etc", kindName: json["kind_label"].line, source: json["src"].text == "sheet" ? nil : json["src_label"].line,
             isPinned: json["pin"].on)
     }
 }
