@@ -73,7 +73,7 @@ fn listing(app: &A) -> Value {
     let whys = fs::read_to_string(shelf().join("index.json")).map(|t| parse(&t)).unwrap_or_default();
     let items: Vec<Value> =
         shelved(&shelf()).into_iter().map(|(at, name, size)| json!({"size": size, "at": at as i64, "why": st(&whys[&name]["why"]), "name": name})).collect();
-    json!({"items": items, "keep": KEEP, "busy": app.of::<Making>().0.is_locked()})
+    json!({"items": items, "keep": KEEP, "busy": app.of::<Making>().0.is_locked(), "waiting": restore::is_waiting()})
 }
 
 /// 비밀을 적어 두는 칸의 이름인가.

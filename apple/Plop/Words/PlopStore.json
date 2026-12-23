@@ -41,5 +41,10 @@
   "허용을 거뒀어요": "Took back the permission",
   "멈췄어요. 지금까지 한 것은 그대로 있어요": "Stopped. What's been done so far is kept",
   "멈췄어요. 앞의 결과로 돌아왔어요": "Stopped. Back to the previous result",
-  "처음부터 다시 해요": "Starting over"
+  "처음부터 다시 해요": "Starting over",
+  "%@ 도구를 지웠어요": "%@ deleted",
+  "%@ 컴퓨터를 뗐어요": "%@ removed",
+  "받고 있어요. 다 받으면 붙일지 물어볼게요": "Downloading. I'll ask before adding it",
+  "처음 안내를 다시 보여 드릴게요": "The welcome guide will show again",
+  "키를 지웠어요": "Key deleted"
 }

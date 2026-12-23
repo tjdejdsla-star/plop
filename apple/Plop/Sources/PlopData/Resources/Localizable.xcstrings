@@ -571,6 +571,16 @@
         }
       }
     },
+    "묻지 않기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't Ask"
+          }
+        }
+      }
+    },
     "방금": {
       "localizations": {
         "en": {
@@ -697,6 +707,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Start"
+          }
+        }
+      }
+    },
+    "쓸 때마다": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every Time"
           }
         }
       }
@@ -841,6 +861,16 @@
         }
       }
     },
+    "일마다 한 번": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once per Task"
+          }
+        }
+      }
+    },
     "일하는 자리": {
       "localizations": {
         "en": {
@@ -927,6 +957,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Checks only what matters"
+          }
+        }
+      }
+    },
+    "지난 일": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Past task"
           }
         }
       }
