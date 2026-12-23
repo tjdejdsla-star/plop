@@ -70,6 +70,17 @@ pub fn of(m: &Row) -> Vec<Value> {
     }
 }
 
+/// 화면에 보이는 제안. 고른 번호도 이 차례로 읽는다.
+/// '해 본다면'과 같은 말은 두 번 보이지 않게 빼고, 쓸 곳이 아직 '구상'이면 하나도 보이지 않는다.
+pub fn shown(m: &Row) -> Vec<Value> {
+    let think = m.json("think");
+    if st(&think["where"]).contains("구상") {
+        return vec![];
+    }
+    let step = squeeze(st(&think["step"]));
+    of(m).into_iter().filter(|p| step.is_empty() || squeeze(st(&p["idea"])) != step).collect()
+}
+
 /// 지금 하고 있는 프로젝트 이름들. plop 자신도 하나다.
 pub fn programs(s: &Store) -> Vec<String> {
     let mut out = vec!["plop".to_string()];

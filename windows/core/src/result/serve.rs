@@ -23,6 +23,7 @@ pub fn routes(r: &mut Router) {
     r.get("/jobs/{n}/file", file);
     r.get("/jobs/{n}/diff", |app, rq| Ok(changes::of(app, &job(app, rq)?).into()));
     r.get("/jobs/{n}/diff/img", changed_picture);
+    r.get("/done", |app, rq| Ok(crate::state::older(app, rq.q("before").and_then(|n| n.parse().ok()).unwrap_or(0)).into()));
     r.get("/done/{n}/thumb", thumb);
     r.get("/jobs/{n}/thumb", thumb); // 앞 판의 앱이 쓰는 이름
     r.get("/done/{n}/explain", explain);

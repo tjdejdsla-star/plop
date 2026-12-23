@@ -21,7 +21,7 @@ pub fn public(s: &Store, m: &Row, full: bool) -> Value {
     let mut d = json!({"id": m.i("id"), "url": m.s("url"), "kind": or("kind", "web".into()),
         "kind_label": Kind::named(m.s("kind")).map_or("링크", Kind::label), "title": m.s("title"), "source": m.s("source"), "summary": m.s("summary"),
         "intent": m.s("intent"), "program": or("program", first("program")), "action": or("action", "memo".into()), "apply_plan": or("apply_plan", first("idea")),
-        "proposals": offers, "tags": m.json("tags").as_array().cloned().unwrap_or_default(), "pinned": m.b("pinned"), "archived": m.b("archived"),
+        "proposals": offers::shown(m), "tags": m.json("tags").as_array().cloned().unwrap_or_default(), "pinned": m.b("pinned"), "archived": m.b("archived"),
         "created": m.f("created"), "updated": m.f("updated"), "day": day(at), "at": hm(at)});
     if m.b("talk_id") {
         d["talk_id"] = m.v("talk_id").clone();
@@ -79,14 +79,8 @@ fn thought(m: &Row, think: &Value, state: State, d: &mut Value) {
     d["block"] = json!(Some(text("block")).filter(|b| !b.is_empty()).unwrap_or(m.s("lack").into()));
     d["act"] = json!(if step.is_empty() { String::new() } else { text("act") });
     if dream {
-        d["proposals"] = json!([]);
         d["apply_plan"] = json!("");
         d["action"] = json!("memo");
-    }
-    // '다른 곳에 쓴다면'이 '해 본다면'과 같은 말을 다시 하지 않게
-    let same = offers::squeeze(&step);
-    if let Some(list) = d["proposals"].as_array_mut().filter(|_| !same.is_empty()) {
-        list.retain(|p| offers::squeeze(st(&p["idea"])) != same);
     }
     d["step"] = json!(step);
 }
