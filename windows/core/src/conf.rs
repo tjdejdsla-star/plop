@@ -26,11 +26,15 @@ struct Kept {
 static KEPT: LazyLock<RwLock<Option<Kept>>> = LazyLock::new(|| RwLock::new(None));
 static DATA: LazyLock<RwLock<PathBuf>> = LazyLock::new(|| RwLock::new(default_data()));
 
+#[cfg(not(test))]
 fn default_data() -> PathBuf {
-    if let Some(p) = std::env::var_os("PLOP_DATA") {
-        return p.into();
-    }
-    usual_data()
+    std::env::var_os("PLOP_DATA").map_or_else(usual_data, PathBuf::from)
+}
+
+/// 시험은 자리를 정하지 않고 불러도 이 컴퓨터의 진짜 자료 폴더에 닿지 않는다.
+#[cfg(test)]
+fn default_data() -> PathBuf {
+    crate::temp::late()
 }
 
 /// 따로 정하지 않았을 때의 자료 폴더.

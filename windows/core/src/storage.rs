@@ -67,8 +67,8 @@ mod tests {
 
     #[test]
     fn only_what_can_be_made_again_is_cleared() {
+        let data = crate::temp::data("storage");
         let p = crate::testing::Plop::new();
-        let data = conf::data();
         fs::create_dir_all(data.join("files/prev")).unwrap();
         fs::write(data.join("files/prev/a.png"), [0; 900]).unwrap();
         fs::write(data.join("files/letter.txt"), [0; 300]).unwrap();
