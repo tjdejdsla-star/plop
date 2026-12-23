@@ -46,7 +46,7 @@ import Testing
         ]
         let (_, _, chat, watching) = try await opened(talk)
         defer { watching.cancel() }
-        #expect(chat.items.map(\.id) == ["day:10월 15일", "talk:7", "moved:31", "moved:32"])
+        #expect(chat.items.map(\.id) == ["day:\(Moment.day(Date(timeIntervalSince1970: 1_792_090_000)))", "talk:7", "moved:31", "moved:32"])
     }
 
     @Test func a_quote_is_told_apart_from_my_words() async throws {

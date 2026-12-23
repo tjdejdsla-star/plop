@@ -33,6 +33,13 @@ name="plop-new-sim-${SLOT:-1}"
 out="build/shots/$kind"
 every="tones type icons buttons marks list settings inputs menu waiting talk long split"
 
+# simctl 은 가끔 끝나지 않아 뒤에 선 사람까지 세운다. 적힌 초까지만 기다린다.
+sim() {
+    secs=$1
+    shift
+    perl -e 'alarm shift; exec @ARGV' "$secs" xcrun simctl "$@"
+}
+
 device() { xcrun simctl list devices | sed -n "s/^ *$name (\([0-9A-F-]*\)).*/\1/p" | head -1; }
 
 build() { # 받을곳
@@ -74,8 +81,8 @@ snap_mac() {
 
 snap_phone() {
     # shellcheck disable=SC2046
-    xcrun simctl launch --terminate-running-process "$phone" "$id" $(args "$1" "$2") > /dev/null &&
-        sleep "${WAIT:-2}" && xcrun simctl io "$phone" screenshot --type=png "$3" > /dev/null 2>&1
+    sim 60 launch --terminate-running-process "$phone" "$id" $(args "$1" "$2") > /dev/null &&
+        sleep "${WAIT:-2}" && sim 30 io "$phone" screenshot --type=png "$3" > /dev/null 2>&1
 }
 
 # 시뮬레이터를 켜고 앱을 넣는다. phone 과 id 를 채운다.
@@ -88,9 +95,17 @@ ready_phone() {
         model=$(xcrun simctl list devicetypes | grep -E "iPhone [0-9]+ Pro \(" | sort -k2,2nr | head -1 | sed 's/.*(\(.*\))/\1/')
         phone=$(xcrun simctl create "$name" "$model" 2>/dev/null) || return 1
     fi
-    xcrun simctl bootstatus "$phone" -b > /dev/null 2>&1
-    xcrun simctl status_bar "$phone" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 2>/dev/null
-    xcrun simctl install "$phone" "$app"
+    # 멎어 있으면 한 번 껐다 켠다
+    until sim 150 bootstatus "$phone" -b > /dev/null 2>&1 && sim 90 install "$phone" "$app"; do
+        [ -n "$again" ] && {
+            echo "시뮬레이터가 대답하지 않아요: $name" >&2
+            return 1
+        }
+        again=1
+        sim 60 shutdown "$phone" > /dev/null 2>&1
+    done
+    sim 20 status_bar "$phone" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 2>/dev/null
+    return 0
 }
 
 case "$kind" in
