@@ -65,3 +65,11 @@ pub fn trash(path: &Path) -> Result<(), String> {
 pub fn language() -> Option<String> {
     std::env::var("LANG").ok().map(|l| l.chars().take(2).collect())
 }
+
+pub fn version() -> String {
+    std::env::consts::OS.into()
+}
+
+pub fn disk(_: &Path) -> Option<(u64, u64)> {
+    None
+}

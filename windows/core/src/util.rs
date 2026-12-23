@@ -109,6 +109,11 @@ pub fn sha256_hex(data: &[u8]) -> String {
     Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// 주소에 넣을 수 있게(%EA%B0%80 …).
+pub fn url_part(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
 /// 받침이 있나(한글이 아니면 숫자·영문 읽는 소리로 어림).
 pub fn jong(word: &str) -> bool {
     match word.trim_end().chars().last() {

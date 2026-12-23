@@ -6,8 +6,10 @@ use windows_sys::core::PCWSTR;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::NetworkManagement::IpHelper::*;
 use windows_sys::Win32::Security::Credentials::*;
+use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
 use windows_sys::Win32::System::Power::*;
+use windows_sys::Win32::System::Registry::*;
 use windows_sys::Win32::System::SystemInformation::*;
 use windows_sys::Win32::UI::Shell::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -156,4 +158,25 @@ pub fn language() -> Option<String> {
     // SAFETY: 마련한 자리와 크기를 준다
     let n = unsafe { windows_sys::Win32::Globalization::GetUserDefaultLocaleName(buf.as_mut_ptr(), buf.len() as i32) };
     (n > 2).then(|| String::from_utf16_lossy(&buf[..2]))
+}
+
+/// 판 번호는 레지스트리에서 읽는다: GetVersionEx 는 설명서(manifest)가 없는 프로그램에 옛 번호를 준다.
+pub fn version() -> String {
+    let (key, name) = (wide(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"), wide("CurrentBuildNumber"));
+    let mut buf = [0u16; 16];
+    let mut len = size_of_val(&buf) as u32;
+    // SAFETY: 이름은 0 으로 끝나고, 마련한 자리와 그 크기를 준다
+    let got = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr().cast(), &mut len) };
+    let build = String::from_utf16_lossy(&buf[..(len as usize / 2).saturating_sub(1).min(buf.len())]);
+    match (got, build.parse::<u32>()) {
+        (0, Ok(n)) => format!("Windows {} ({n})", if n >= 22000 { 11 } else { 10 }),
+        _ => "Windows".into(),
+    }
+}
+
+pub fn disk(path: &Path) -> Option<(u64, u64)> {
+    let path = wide(path);
+    let (mut free, mut all) = (0u64, 0u64);
+    // SAFETY: 이름은 0 으로 끝나고, 두 수에만 적는다
+    (unsafe { GetDiskFreeSpaceExW(path.as_ptr(), &mut free, &mut all, std::ptr::null_mut()) } != 0).then_some((free, all))
 }
