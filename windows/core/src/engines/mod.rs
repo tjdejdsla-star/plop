@@ -38,7 +38,7 @@ pub use choices::when_ko;
 pub use claude::GATE;
 pub use codex::windows as codex_windows;
 pub use cool::{limited, rest, rest_model, resting, resting_models, waits, wake};
-pub use link::{login_text, missing_text, poke};
+pub use link::{login_text, missing_text, poke, signed_out};
 pub use set::{all, chain, get, overview};
 #[cfg(test)]
 pub use tests::app as test_app;

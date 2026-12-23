@@ -151,7 +151,11 @@ impl Said<'_> {
         pieces.retain(|p| !mine.contains(p));
         let notes: Vec<String> = if mode == Mode::Auto { pieces.iter().filter(|p| rules::is_feedback(p)).cloned().collect() } else { vec![] };
         pieces.retain(|p| !notes.contains(p));
-        let (tasks, asks) = sorted(self.bare, pieces, mode);
+        let (mut tasks, mut asks) = sorted(self.bare, pieces.clone(), mode);
+        if !tasks.is_empty() && reply::nobody(self.app) {
+            // 맡을 AI 가 없으면 일로 세워도 바로 멈춘다. 말째로 받아 두었다가 AI 가 붙으면 그때 가른다
+            (tasks, asks) = (vec![], vec![pieces.join("\n")]);
+        }
         self.deliver(mode, mine, notes, tasks, asks)
     }
 

@@ -28,6 +28,8 @@ mod sort;
 mod split;
 mod status;
 mod tasks;
+#[cfg(test)]
+mod tests;
 use crate::engines::Stop;
 use crate::prelude::*;
 use parking_lot::Mutex;
