@@ -72,7 +72,7 @@ fn what_was_said_is_known_without_addresses_and_secrets() {
     }
     s.add_talk("me", &format!("내 비밀번호는 {}", "abcd1234"), true, json!({}));
     s.add_talk("hub", "답한 말", true, json!({}));
-    assert_eq!(know::gather(&s).recent, ["표지 색 골라 줘 (주소)"]);
+    assert_eq!(know::done(&s).recent, ["표지 색 골라 줘 (주소)"]);
 }
 
 #[test]

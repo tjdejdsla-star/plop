@@ -1,8 +1,8 @@
 //! 메모에 하는 일(server/memo.py apply·unapply·later·fold·add_note·edit·seen·relook, server/linkmemo.py apply_memo).
 use super::table::{self, State};
-use super::{ask, card, desk, files, offers, remind, save, think, words};
+use super::{ask, card, desk, files, offers, remind, save, think};
 use crate::prelude::*;
-use crate::{talk, threads, work};
+use crate::{memory, talk, threads, work};
 
 const GONE: &str = "그런 메모는 없어요.";
 const NO_SECRET: &str = "비밀번호나 개인정보처럼 보이는 내용은 적을 수 없어요.";
@@ -219,7 +219,7 @@ pub fn note(app: &A, id: i64, text: &str, new: &[Value]) -> Result<Value, Bad> {
     if empty && new.is_empty() {
         return bad(400, "덧붙일 글을 보내 주세요.");
     }
-    if words::secret(&said) {
+    if memory::secret(&said) {
         return bad(400, NO_SECRET);
     }
     let mut cols = json!({"redo": 1, "try_at": null, "updated": now()});
@@ -251,7 +251,7 @@ pub fn edit(app: &A, id: i64, d: &Value) -> Result<Value, Bad> {
     if title.is_none() && text.is_none() {
         return bad(400, "고칠 글을 보내 주세요.");
     }
-    if [&title, &text].into_iter().flatten().any(|t| words::secret(t)) {
+    if [&title, &text].into_iter().flatten().any(|t| memory::secret(t)) {
         return bad(400, NO_SECRET);
     }
     let mut cols = json!({"updated": now()});
@@ -304,7 +304,7 @@ pub fn patch(app: &A, id: i64, d: &Value) -> Result<Value, Bad> {
     let mut cols = json!({});
     for (k, most) in [("title", 100), ("summary", 500), ("intent", 240), ("program", 40), ("apply_plan", 240), ("source", 48)] {
         if let Some(v) = d[k].as_str().map(|v| head(&one_line(v), most)) {
-            if words::secret(&v) {
+            if memory::secret(&v) {
                 return bad(400, NO_SECRET);
             }
             cols[k] = json!(v);

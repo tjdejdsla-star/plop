@@ -31,7 +31,7 @@ pub fn run(app: &A) {
 }
 
 fn look(app: &A) -> Result<(Vec<Value>, String), String> {
-    let (s, c, know) = (&app.store, conf(&app.store), know::gather(&app.store));
+    let (s, c, know) = (&app.store, conf(&app.store), know::gather(app));
     if know.nothing() {
         return Err(NOTHING_KNOWN.into());
     }
@@ -49,7 +49,7 @@ fn prompt(s: &Store, know: &Know, n: usize) -> String {
     let fills = [
         ("{n}", n.to_string()),
         ("{today}", fmt("%Y-%m-%d (%a)", now())),
-        ("{me}", lines(&[])),
+        ("{me}", lines(&know.me[..know.me.len().min(25)])),
         ("{recent}", lines(&know.recent)),
         ("{topics}", lines(&know.topics)),
         ("{liked}", lines(&know.liked)),
@@ -69,9 +69,7 @@ pub fn ask(app: &A, system: &str, prompt: &str) -> Result<(String, String), Stri
         let req = Req { system: system.into(), model: model.clone(), tools: Tools::Read, limit, ..Req::new(Role::Talk, prompt) };
         let started = now();
         let out = engines::quiet(app, e.as_ref(), &req);
-        let mut used = out.usage.clone();
-        used["ok"] = json!(out.ok());
-        app.store.add_run(None, "suggest", started, &used, Some(e.name()), Some(model.as_str()).filter(|m| !m.is_empty()));
+        app.store.add_run(None, "suggest", started, &out.spent(started), Some(e.name()), Some(model.as_str()).filter(|m| !m.is_empty()));
         if out.ok() {
             return Ok((out.text, e.label()));
         }
