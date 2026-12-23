@@ -342,16 +342,27 @@ pub fn once(app: &A, prompt: &str, system: &str, schema: Option<Value>, limit: D
     let mut why = "지금 쓸 수 있는 AI 가 없어요.".to_string();
     for (e, model) in chain(app, Role::Plan, None) {
         let req = Req { system: system.into(), model, schema: schema.clone(), limit, light: true, ..Req::new(Role::Plan, prompt) };
-        let out = e.run(app, &req, &mut |_| {}, &Stop::default());
+        let out = quiet(app, e.as_ref(), &req);
         if out.ok() {
             return Ok(out);
-        }
-        if out.fail == Some(Fail::Limit) {
-            limited(app, e.as_ref(), &req.model, &out);
         }
         why = head(&out.why, 300);
     }
     Err(why)
+}
+
+/// 사건을 보여 줄 곳이 없는 부탁을 돌린다. 한도 안내만은 적어 두어야, 막혔을 때 언제까지 쉴지 안다.
+pub fn quiet(app: &A, e: &dyn Engine, req: &Req) -> Outcome {
+    let mut hear = |ev| {
+        if let Event::Limit(v) = ev {
+            crate::usage::heard(app, e.name(), &v);
+        }
+    };
+    let out = e.run(app, req, &mut hear, &Stop::default());
+    if out.fail == Some(Fail::Limit) {
+        limited(app, e, &req.model, &out);
+    }
+    out
 }
 
 /// 쓴 양의 빈 꼴.
