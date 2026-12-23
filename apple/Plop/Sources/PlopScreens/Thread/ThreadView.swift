@@ -63,7 +63,7 @@ private struct Talk: View {
                 if let fault = chat.fault {
                     Blank(fault.line, .retry) { GlassButton(say("다시 해 보기"), .retry) { Task { await chat.watch() } } }
                 } else if chat.isLoading {
-                    ScrollView { TalkSkeleton().padding(.horizontal, Space.side).frame(maxWidth: Extent.home).frame(maxWidth: .infinity) }.scrollDisabled(true)
+                    ScrollView { TalkSkeleton().talkWidth() }.scrollDisabled(true)
                 } else {
                     Blank(say("아직 나눈 말이 없어요"), .talk)
                 }
@@ -82,10 +82,8 @@ private struct Talk: View {
             ForEach(chat.sending) { line in SendingBubble(sending: line, plop: plop) }
         }
         .scrollTargetLayout()
-        .padding(.horizontal, Space.side)
         .padding(.vertical, Space.medium)
-        .frame(maxWidth: Extent.home)
-        .frame(maxWidth: .infinity)
+        .talkWidth()
     }
 
     /// 찾기나 알림에서 온 자리로 한 번만 내려간다. 그 뒤로는 읽는 사람이 굴린다.
@@ -108,9 +106,8 @@ private struct TurnHead: View {
                 Group {
                     if isShort { line(turn) } else { TurnCard(turn, .head) }
                 }
-                .frame(maxWidth: Extent.home)
-                .padding(.horizontal, Space.side)
                 .padding(.vertical, Space.small)
+                .talkWidth()
                 .transition(.opacity)
                 .id(turn.id)
             }

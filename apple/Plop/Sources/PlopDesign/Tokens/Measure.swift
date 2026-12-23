@@ -31,6 +31,8 @@ public nonisolated enum Extent {
     public static let rail: CGFloat = 68
     /// 홈 본문.
     public static let home: CGFloat = 760
+    /// 작성칸의 옆 여백. Mac 에서는 내용의 양 끝과 한 줄에 서고, 아이폰에서는 화면의 둥근 모서리를 따라 조금 더 넓다.
+    public static let barSide: CGFloat = pick(16, 12)
     /// 설정과 문서 본문.
     public static let reading: CGFloat = 640
 }
