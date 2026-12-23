@@ -27,7 +27,8 @@ impl Line {
         const SHOWN: usize = 12;
         let mut out = format!("  {}", t(&self.what));
         if self.n > 0 {
-            out += &format!(" {}{}", commas(self.n), if is_ko() { "개" } else { "" });
+            let n = commas(self.n);
+            out += &if is_ko() { format!(" {n}개") } else { format!(" ({n})") };
         }
         if !self.names.is_empty() {
             out += &format!(": {}", self.names.iter().take(SHOWN).cloned().collect::<Vec<_>>().join(", "));

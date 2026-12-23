@@ -81,7 +81,7 @@ fn fill(db: &Connection) -> rusqlite::Result<()> {
     db.execute_batch(
         "INSERT OR REPLACE INTO main.kv(k,v) SELECT k,v FROM moved.kv;
          DELETE FROM main.kv WHERE k='born' AND NOT EXISTS (SELECT 1 FROM moved.kv WHERE k='born');
-         UPDATE main.sqlite_sequence SET seq=(seq/1000+2)*1000 WHERE name='jobs'",
+         UPDATE main.sqlite_sequence SET seq=MAX(seq,((SELECT IFNULL(MAX(id),0) FROM main.jobs)/1000+2)*1000) WHERE name='jobs'",
     )
 }
 

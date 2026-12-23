@@ -1,4 +1,5 @@
 //! 보고에 적을 말. 무엇을 왜 두고 왔고 사람이 무엇을 다시 해야 하는지 빠뜨리지 않는다.
+use super::files::Ledger;
 use super::old::Old;
 use super::report::{add, Line, Report};
 use super::settings::{Settings, Work};
@@ -72,63 +73,54 @@ impl Report {
         );
     }
 
-    pub fn left(&mut self, old: &Old, seen: &Seen, set: &Settings, kept: &[String]) {
+    pub fn left(&mut self, old: &Old, seen: &Seen, set: &Settings, book: &Ledger) {
         let list = &mut self.left;
-        let waiting = old.n("SELECT COUNT(*) FROM held WHERE state='wait'").max(0) as usize;
-        add(list, Line::new("맡아 둔 말", waiting, "옛 plop 이 맡아 두었다가 보낼 말이에요. 두 번 보내지 않게 두고 왔어요."));
+        let known = |t: &String| names().any(|n| n == t) || ["kv", "held", "held_batch"].contains(&t.as_str());
+        let lost: Vec<String> = old.tables().into_iter().filter(|t| !known(t)).collect();
         add(list, Line::new("답을 기다리던 물음", seen.asks, "옛 plop 의 일이 묻던 것이라 닫았어요. 다시 시도하면 새로 물어요."));
-        add(
-            list,
-            Line::named(
+        for (what, names, say) in [
+            ("맡아 둔 말", waiting(old), "옛 plop 이 맡아 두었다가 보낼 말이에요. 두 번 보내지 않게 두고 왔어요. 옛 plop 을 끈다면 여기서 다시 보내 주세요."),
+            (
                 "폰 연결",
                 link::adopt::phones(&old.dir),
                 "폰은 아직 옛 plop 에 이어져 있어요. 옮기는 것은 따로 골라요. 옛 plop 을 끈 뒤에 하면 다시 짝짓지 않아도 돼요.",
             ),
-        );
-        add(list, Line::named("메신저 봇", set.bots.clone(), "새 plop 에는 아직 메신저 봇이 없어요."));
-        add(
-            list,
-            Line::named(
-                "확장",
-                packs(old),
-                "받은 프로그램이 들어 있어 옮기지 않았어요. 쓰던 것은 새 plop 에서 다시 받아 주세요. 옛것은 bundle 폴더에 그대로 있어요.",
-            ),
-        );
-        let known = |t: &String| names().any(|n| n == t) || ["kv", "held", "held_batch"].contains(&t.as_str());
-        add(list, Line::named("새 plop 에 자리가 없는 기록", old.tables().into_iter().filter(|t| !known(t)).collect(), "옛 기록에만 있는 표예요."));
-        add(list, Line::named("설정 칸", set.left.clone(), "새 plop 이 읽지 않는 칸이에요."));
-        add(list, Line::named("여기서 고친 파일", kept.to_vec(), "새 plop 에서 고친 것이라 옛것으로 덮지 않았어요."));
-        list.push(Line::new(
-            "그 밖",
-            0,
-            "사용량을 잰 기록, 한도와 쉬는 때, 옛 푸시 토큰, 브라우저 로그인, 화면 캐시, 옛 백업. 새 plop 이 다시 만들거나 쓰지 않아요.",
-        ));
+            ("메신저 봇", set.bots.clone(), "새 plop 에는 아직 메신저 봇이 없어요."),
+            ("확장", packs(old), "받은 프로그램이 들어 있어 옮기지 않았어요. 쓰던 것은 새 plop 에서 다시 받아 주세요. 옛것은 bundle 폴더에 그대로 있어요."),
+            ("새 plop 에 자리가 없는 기록", lost, "옛 기록에만 있는 표예요."),
+            ("설정 칸", set.left.clone(), "새 plop 이 읽지 않는 칸이에요."),
+            ("여기서 고친 파일", book.kept.clone(), "새 plop 에서 고친 것이라 옛것으로 덮지 않았어요."),
+            ("바로 가기", book.links.clone(), "가리키는 곳이 자료 폴더 밖일 수 있어 따라가지 않았어요."),
+        ] {
+            add(list, Line::named(what, names, say));
+        }
+        let rest = "사용량을 잰 기록, 한도와 쉬는 때, 옛 푸시 토큰, 브라우저 로그인, 화면 캐시, 옛 백업. 새 plop 이 다시 만들거나 쓰지 않아요.";
+        list.push(Line::new("그 밖", 0, rest));
     }
 
     pub fn again(&mut self, old: &Old, set: &Settings) {
-        let list = &mut self.again;
-        let read = |name: &str| std::fs::read_to_string(old.dir.join(name)).map(|s| parse(&s)).unwrap_or_default();
-        let keys = read("keybox.json").as_object().into_iter().flatten().map(|(k, _)| k.clone()).collect();
-        add(list, Line::named("키 보관소의 키", keys, "값은 이 컴퓨터의 열쇠고리에 그대로 두고 읽지 않았어요. 새 plop 의 키 보관소에 다시 넣어 주세요."));
-        add(list, Line::named("키나 다른 계정으로 쓰던 AI", set.keyed.clone(), "그 키를 다시 넣거나 그 계정으로 다시 로그인해야 쓸 수 있어요."));
-        add(
-            list,
-            Line::named(
-                "secrets 폴더의 파일",
-                inside(&old.dir.join("secrets"), false),
-                "키가 든 파일이라 옮기지 않았어요. 아직 쓰는 것이면 키 보관소에 넣어 주세요.",
-            ),
-        );
-        add(list, Line::named("설정에 적혀 있던 비밀 값", set.secrets.clone(), "비밀로 보여 옮기지 않았어요. 키 보관소에 넣어 주세요."));
+        let box_file = std::fs::read_to_string(old.dir.join("keybox.json")).map(|s| parse(&s)).unwrap_or_default();
+        let keys = box_file.as_object().into_iter().flatten().map(|(k, _)| k.clone()).collect();
+        let loose = inside(&old.dir.join("secrets"), false);
+        for (what, names, say) in [
+            ("키 보관소의 키", keys, "값은 이 컴퓨터의 열쇠고리에 그대로 두고 읽지 않았어요. 새 plop 의 키 보관소에 다시 넣어 주세요."),
+            ("키나 다른 계정으로 쓰던 AI", set.keyed.clone(), "그 키를 다시 넣거나 그 계정으로 다시 로그인해야 쓸 수 있어요."),
+            ("secrets 폴더의 파일", loose, "키가 든 파일이라 옮기지 않았어요. 아직 쓰는 것이면 키 보관소에 넣어 주세요."),
+            ("설정에 적혀 있던 비밀 값", set.secrets.clone(), "비밀로 보여 옮기지 않았어요. 키 보관소에 넣어 주세요."),
+        ] {
+            add(&mut self.again, Line::named(what, names, say));
+        }
     }
 
-    pub fn hurt(&mut self, seen: &Seen, config: bool) {
+    pub fn hurt(&mut self, seen: &Seen, set: &Settings, book: &Ledger) {
+        let list = &mut self.hurt;
         for (table, what) in WHAT {
             let lost = seen.count.get(table).map_or(0, |t| t.lost);
-            add(&mut self.hurt, Line::new(what, lost, "파일이 깨져 읽지 못하고 건너뛰었어요."));
+            add(list, Line::new(what, lost, "파일이 깨져 읽지 못하고 건너뛰었어요."));
         }
-        if config {
-            self.hurt.push(Line::new("설정 파일", 0, "config.json 이 깨져 있어 읽지 못했어요. 기본 설정으로 시작해요."));
+        add(list, Line::named("파일", book.shut.clone(), "열리지 않아 건너뛰었어요. 그 파일을 볼 권한이 있는지 확인해 주세요."));
+        if set.broken {
+            list.push(Line::new("설정 파일", 0, "config.json 이 깨져 있어 읽지 못했어요. 기본 설정으로 시작해요."));
         }
     }
 
@@ -149,6 +141,16 @@ impl Report {
             _ => self.next.push("새 plop 을 켜 주세요.".into()),
         }
     }
+}
+
+/// 아직 보내지 않은 말의 첫머리.
+fn waiting(old: &Old) -> Vec<String> {
+    let mut all = vec![];
+    let _ = old.rows("held", |r| {
+        all.extend((r.s("state") == "wait").then(|| head(&one_line(r.s("text")), 40)));
+        Ok(())
+    });
+    all
 }
 
 /// 폴더 안의 이름. 숨긴 것은 뺀다.

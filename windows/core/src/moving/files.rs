@@ -19,12 +19,16 @@ pub struct Ledger {
     was: Map<String, Value>,
     pub now: Map<String, Value>,
     pub kept: Vec<String>,
+    /// 따라가지 않은 바로 가기
+    pub links: Vec<String>,
+    /// 읽지 못한 파일
+    pub shut: Vec<String>,
     dry: bool,
 }
 
 impl Ledger {
     pub fn new(was: &Value, dry: bool) -> Ledger {
-        Ledger { was: was.as_object().cloned().unwrap_or_default(), now: Map::new(), kept: vec![], dry }
+        Ledger { was: was.as_object().cloned().unwrap_or_default(), now: Map::new(), kept: vec![], links: vec![], shut: vec![], dry }
     }
 
     /// 파일 하나를 새 자료 폴더의 rel 자리에 둔다. 두었으면(이미 같아도) 1.
@@ -46,9 +50,11 @@ impl Ledger {
 
     fn file(&mut self, from: &Path, rel: &str) -> Result<usize, String> {
         match fs::read(from) {
-            Ok(b) => self.put(rel, &b),
-            Err(_) => Ok(0),
+            Ok(b) => return self.put(rel, &b),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => self.shut.push(rel.into()),
         }
+        Ok(0)
     }
 
     /// 폴더를 통째로. 숨긴 것과 바로 가기, 다시 만들어지는 것은 뺀다.
@@ -63,6 +69,8 @@ impl Ledger {
                 n += self.folder(&e.path(), &inside, deep + 1)?;
             } else if kind.is_file() {
                 n += self.file(&e.path(), &inside)?;
+            } else {
+                self.links.push(inside);
             }
         }
         Ok(n)

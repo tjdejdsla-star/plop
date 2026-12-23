@@ -44,6 +44,23 @@ PLOP_DATA=/tmp/plop/data PLOP_WORK_DIR=/tmp/plop/work PLOP_SERVER_PORT=8790 carg
 The server listens on 127.0.0.1 only. A phone reaches it through the encrypted link described in
 [`../link`](../link).
 
+## Move from the older plop
+
+The older plop is the Python server in [`../server`](../server). Its data folder holds `plop.db`.
+
+```sh
+PLOP_DATA=<new folder> cargo run -p plop-core -- import <old data folder> --dry-run   # what would come over
+PLOP_DATA=<new folder> cargo run -p plop-core -- import <old data folder>             # doing it again gives the same
+PLOP_DATA=<new folder> cargo run -p plop-core -- import <old data folder> --phones    # after the old plop is closed
+```
+
+The old folder is only read, also while the old plop runs. What was running comes over stopped with a "Try again" button,
+and schedules, add-ons and watching come over switched off, so nothing happens twice. Results stay where they are. Keys
+are not moved: the report names each one to enter again. If something changed in the new plop since the last time, it
+stops and says so; `--over` goes on and keeps the current records in `backups`. Phones are a separate step because two
+plops with the same key push each other off the relay. An app calls the same thing at `POST /internal/moving`
+(`{"from", "dry", "work", "over"}`) and `POST /internal/moving/phones`, only from this computer.
+
 ## Test
 
 ```sh

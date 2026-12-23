@@ -187,6 +187,8 @@ fn new_work_does_not_take_the_number_of_old_work() {
     moved(&old, &s);
     let id = s.ins("INSERT INTO jobs(title,status,created) VALUES('새 일','done',1)", []);
     assert_eq!(id, 2001, "두 plop 이 함께 켜져 있어도 겹치지 않게 띄운다");
+    records(&s, &Ask { over: true, ..ask(&old) }).unwrap_or_else(|e| panic!("{}", e.msg));
+    assert_eq!(s.ins("INSERT INTO jobs(title,status,created) VALUES('또 새 일','done',1)", []), 2002, "지운 일의 번호도 다시 쓰지 않는다");
 }
 
 #[test]
@@ -285,8 +287,20 @@ fn only_settings_that_still_mean_something_come_over() {
     assert_eq!(line(&r.left, "메신저 봇").names, ["telegram"]);
     assert_eq!(line(&r.left, "확장").names, ["browser", "반죽 재기"]);
     assert_eq!(line(&r.left, "새 plop 에 자리가 없는 기록").names, ["skills"]);
+    assert_eq!(line(&r.left, "맡아 둔 말").names, ["내일 장보기 목록"]);
     let results = line(&r.brought, "결과 파일");
     assert!(results.n == 1 && results.say.contains("1개는 그 자리에 없어요"), "{}", results.say);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_to_elsewhere_is_named_and_not_followed() {
+    let (s, old) = (new_plop(), OldPlop::full());
+    fs::write(old.work.join("밖.md"), "자료 폴더 밖의 글").unwrap();
+    std::os::unix::fs::symlink(old.work.join("밖.md"), old.dir.join("memory/밖.md")).unwrap();
+    let r = moved(&old, &s);
+    assert_eq!(line(&r.left, "바로 가기").names, ["memory/밖.md"]);
+    assert!(!conf::data().join("memory/밖.md").exists());
 }
 
 #[test]
@@ -381,5 +395,5 @@ fn what_is_told_is_also_told_in_english() {
     assert_eq!(without_english([no(""), no("/없는/곳"), no(r"\\a\b"), no(&conf::data().to_string_lossy()), again]), Vec::<String>::new());
     let english = axum::http::HeaderMap::from_iter([("x-plop-lang".parse().unwrap(), axum::http::HeaderValue::from_static("en"))]);
     let say = crate::i18n::during(&english, || taken.say());
-    assert!(say.starts_with("Everything below came over.") && say.contains("Brought over\n  Paired phones 2: 부엌 폰, 거실 폰"), "{say}");
+    assert!(say.starts_with("Everything below came over.") && say.contains("Brought over\n  Paired phones (2): 부엌 폰, 거실 폰"), "{say}");
 }

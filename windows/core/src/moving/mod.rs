@@ -79,9 +79,9 @@ pub fn records(s: &Store, ask: &Ask) -> Result<Report, Bad> {
     };
     r.until = tables::until(&old);
     r.brought(&new, &seen, brought, &set, &work);
-    r.left(&old, &seen, &set, &book.kept);
+    r.left(&old, &seen, &set, &book);
     r.again(&old, &set);
-    r.hurt(&seen, set.broken);
+    r.hurt(&seen, &set, &book);
     if let Some(why) = blocked {
         r.next.push(why);
     } else if !ask.dry {
@@ -125,7 +125,7 @@ pub fn phones(ask: &Ask) -> Result<Report, Bad> {
     if truthy(&conf::get()["link"]["off"]) {
         r.next.push("폰 연결을 꺼 두었어요. 폰을 쓰려면 config.json 의 link 에서 off 를 지워 주세요.".into());
     }
-    r.next.push("옛 plop 은 다시 켜지 마세요. 두 plop 이 같은 열쇠를 쓰면 서로 밀어내서, 폰이 나중에 붙은 쪽으로만 이어져요.".into());
+    r.next.push("옛 plop 이 다시 켜지지 않게 해 주세요. 로그인할 때 저절로 켜지게 해 두었다면 그것도 꺼 주세요. 두 plop 이 같은 열쇠를 쓰면 서로 밀어내서, 폰이 나중에 붙은 쪽으로만 이어져요.".into());
     Ok(r)
 }
 
