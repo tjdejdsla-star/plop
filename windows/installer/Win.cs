@@ -67,6 +67,8 @@ public static class Win {
   }
   public static void Move(int x, int y) { SetCursorPos(x, y); mouse_event(1, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(80); }
   public static void Hold(bool down, bool right) { mouse_event(down ? (right ? 8u : 2u) : (right ? 16u : 4u), 0, 0, 0, UIntPtr.Zero); }
+  // 위로 한 칸이 120
+  public static void Wheel(int by) { mouse_event(0x800, 0, 0, by, UIntPtr.Zero); }
   // 글자를 하나씩 친다(한글도 다 된 글자로 들어간다)
   public static void Write(string text) {
     foreach (var c in text) {

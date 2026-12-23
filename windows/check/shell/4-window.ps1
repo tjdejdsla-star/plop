@@ -95,20 +95,58 @@ Check '없는 자리를 열라고 하면: 홈이 열림' {
     Fresh-Window '--open=thread:99999'
     Sees '무엇을|맡기'
 }
+# 화면에 보이는 첫 글 칸
+function Edit-Box {
+    $kind = [System.Windows.Automation.PropertyCondition]::new($UI::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)
+    $box = $UI::FromHandle((Window)).FindAll($Tree::Descendants, $kind) | Where-Object { -not $_.Current.IsOffscreen } | Select-Object -First 1
+    Must $box '글 칸을 찾지 못했어요'
+    $box
+}
 Check '글 칸에서 오른쪽 누르기: 글을 다루는 것만 나오고 새로 고침이나 인쇄는 없음' {
     Fresh-Window
     Start-Sleep 2
-    $r = [Win]::Rect((Window))
     $had = @([Win]::Tops('Chrome_WidgetWin_1'))
     [Win]::Write('안녕')
-    $part = $UI::FromHandle((Window)).FindAll($Tree::Descendants, [System.Windows.Automation.PropertyCondition]::new($UI::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)) | Where-Object { -not $_.Current.IsOffscreen } | Select-Object -First 1
-    Must $part '글 칸을 찾지 못했어요'
-    Click-Part (Window) $part -Right
+    Click-Part (Window) (Edit-Box) -Right
     $menu = Until { [Win]::Tops('Chrome_WidgetWin_1') | Where-Object { $_ -notin $had -and [Win]::IsWindowVisible($_) } | Select-Object -First 1 } '메뉴가 나오지 않아요' 5
     $names = Words $menu
     Press-Keys 0x1B
     Write-Host "     메뉴: $names"
     Must ($names -match 'Paste|붙여넣기' -and $names -notmatch 'Reload|Print|Inspect|Save as|Back|새로 고침|인쇄|검사') "메뉴의 줄: $names"
+}
+# 글 칸의 높이가 처음의 몇 배인가. 창을 넓게 두어, 커져도 화면의 짜임이 바뀌지 않게 한다
+function Wide-Window {
+    Fresh-Window
+    $null = [Win]::SetWindowPos((Window), [IntPtr]::Zero, 40, 40, 1840, 940, 0x14)
+    Start-Sleep 2
+}
+function Grown($times, $why) {
+    $null = Until { [math]::Abs((Edit-Box).Current.BoundingRectangle.Height / $tall - $times) -lt 0.05 } { "${why}: 바라는 것 $times 배, 지금 $([math]::Round((Edit-Box).Current.BoundingRectangle.Height / $tall, 2)) 배" } 5
+}
+Check 'Ctrl 과 +, -, 0: 화면이 커지고 작아지고 처음 크기로, 키운 것은 창을 닫았다 열어도 그대로' {
+    Wide-Window
+    $tall = (Edit-Box).Current.BoundingRectangle.Height
+    Press-Keys 0x11, 0xBB
+    Grown 1.1 '커지지 않아요'
+    Press-Keys 0x11, 0xBB
+    Grown 1.25 '한 번 더 커지지 않아요'
+    Press-Keys 0x11, 0xBD
+    Grown 1.1 '작아지지 않아요'
+    Wide-Window
+    Grown 1.1 '다시 열었더니 달라졌어요'
+    Press-Keys 0x11, 0x30
+    Grown 1 '처음 크기로 돌아오지 않아요'
+}
+Check 'Ctrl 을 누르고 휠: 화면이 커지고, Ctrl 과 0 으로 돌아옴' {
+    Wide-Window
+    $tall = (Edit-Box).Current.BoundingRectangle.Height
+    $r = [Win]::Rect((Window))
+    [Win]::Move(($r.L + $r.Rt) / 2, ($r.T + $r.B) / 2)
+    [Win]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
+    try { [Win]::Wheel(120) } finally { [Win]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero) }
+    Grown 1.1 '휠로 커지지 않아요'
+    Press-Keys 0x11, 0x30
+    Grown 1 '처음 크기로 돌아오지 않아요'
 }
 Check '복사해 둔 그림을 글 칸에 붙여 넣으면: 첨부로 붙음' {
     Fresh-Window
