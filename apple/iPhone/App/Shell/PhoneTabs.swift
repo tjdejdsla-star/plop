@@ -24,10 +24,12 @@ struct PhoneTabs: View {
     var body: some View {
         TabView(selection: Binding { paths.tab } set: { pick($0) }) {
             ForEach(Paths.Tab.allCases) { tab in
-                Tab(value: tab) { screen(tab) } label: { TabFace(tab: tab, isChosen: paths.tab == tab, art: art) }
+                Tab(value: tab) { screen(tab).environment(\.horizontalSizeClass, width) } label: { TabFace(tab: tab, isChosen: paths.tab == tab, art: art) }
                     .badge(tab == .home ? plop.work.turns.count : 0)
             }
         }
+        // 넓은 폭에서 시스템은 탭을 위로 올려 왼쪽 칸의 단추를 덮는다. 탭은 늘 아래에 두고 속만 넓은 폭으로 그린다
+        .environment(\.horizontalSizeClass, .compact)
         .tint(Tone.strong)
         .feel(paths.tab)
         .furnished(by: plop)
@@ -128,7 +130,7 @@ private struct TopNote: View {
             } else if isTour {
                 pill {
                     Text(say("둘러보는 중이에요"))
-                    GlassButton(say("컴퓨터 잇기"), size: .small) { go(.pair) }
+                    GlassButton(say("잇기"), size: .small) { go(.pair) }
                 }
             } else {
                 LinkNote(links)

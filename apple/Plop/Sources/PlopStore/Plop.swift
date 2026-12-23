@@ -52,7 +52,7 @@ import PlopData
     @ObservationIgnored private var live: Live?
     @ObservationIgnored private var isShown = false
     /// 이어진 뒤 첫 소식까지 받았다(`reach` 는 줄이 열린 때부터 이어진 것으로 친다).
-    @ObservationIgnored private(set) var isTold = false
+    @ObservationIgnored public private(set) var isTold = false
     @ObservationIgnored private let cache: Cache
     @ObservationIgnored private let nudges: Nudges
     /// 본체가 말한 것. 화면이 보는 것은 여기에 `guesses` 를 덧씌운 것이다.
@@ -122,6 +122,7 @@ import PlopData
         await live?.stop()
         // 다시 깰 때 새 소식이 왔는지 헤아리게
         if reach == .live { reach = .joining }
+        isTold = false
         cache.flush()
         await wire.transport.sleep()
         if isShown { wake() }

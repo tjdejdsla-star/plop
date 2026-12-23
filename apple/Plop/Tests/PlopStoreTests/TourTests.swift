@@ -15,13 +15,13 @@ import Testing
     /// 뒤에서 새로 고칠 때 묵은 '이어짐'을 보고 바로 놓지 않아야 한다.
     @Test func a_rested_plop_is_not_live_until_news_comes_again() async throws {
         let plop = Plop.sample
-        for _ in 0..<100 where plop.reach != .live { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(plop.reach == .live)
+        for _ in 0..<100 where !plop.isTold { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(plop.isTold)
         await plop.rest()
-        #expect(plop.reach == .joining)
+        #expect(!plop.isTold && plop.reach == .joining)
         plop.wake()
-        for _ in 0..<100 where plop.reach != .live { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(plop.reach == .live)
+        for _ in 0..<100 where !plop.isTold { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(plop.isTold && plop.reach == .live)
     }
 
     @Test func the_tour_opens_with_a_day_already_in_it() async throws {
