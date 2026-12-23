@@ -51,7 +51,7 @@ public struct Row<Lead: View, Tail: View>: View {
             }
             .lineLimit(textSize.isAccessibilitySize ? 3 : 1)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let note { Text(note).type(.tag, .regular).foregroundStyle(Tone.faint).lineLimit(1).layoutPriority(1) }
+            if let note { Text(note).type(room.note, .regular).foregroundStyle(Tone.faint).lineLimit(1).layoutPriority(1) }
             tail
             if opens { Glyph(.next, pick(10, 12), .semibold).foregroundStyle(Tone.trace) }
         }
@@ -86,7 +86,6 @@ public extension Row where Lead == RowIcon {
 
 /// 줄 앞의 그림. 고르면 속이 찬다.
 public struct RowIcon: View {
-    static let slot: CGFloat = pick(20, 24)
     private let icon: Icon
     private let chosen: Bool
 
@@ -98,7 +97,7 @@ public struct RowIcon: View {
     public var body: some View {
         Glyph(icon, filled: chosen)
             .foregroundStyle(chosen ? Tone.strong : Tone.muted)
-            .frame(width: Self.slot)
+            .frame(width: Mark.slot)
     }
 }
 
@@ -141,15 +140,20 @@ struct RowRoom: Equatable {
     var gap: CGFloat
     var radius: CGFloat
     var weight: Font.Weight
+    /// 오른쪽 글. 목록에서는 시각이라 작고, 설정에서는 고른 값이라 읽는 크기다.
+    var note: TypeStep
 
     static let list = RowRoom(
-        side: pick(10, 12), height: Extent.row, tall: Extent.rowTall, gap: pick(8, 10), radius: Round.medium, weight: .medium
+        side: pick(10, 12), height: Extent.row, tall: Extent.rowTall, gap: pick(8, 10), radius: Round.medium,
+        weight: .medium, note: .tag
     )
     static let card = RowRoom(
-        side: pick(16, 20), height: pick(44, 52), tall: pick(56, 66), gap: pick(10, 12), radius: 0, weight: .regular
+        side: pick(16, 20), height: pick(44, 52), tall: pick(56, 66), gap: pick(10, 12), radius: 0,
+        weight: .regular, note: pick(.sub, .row)
     )
     static let dense = RowRoom(
-        side: 10, height: pick(32, 44), tall: pick(46, 56), gap: 8, radius: pick(9, 14), weight: .regular
+        side: list.side, height: pick(32, 44), tall: pick(46, 56), gap: list.gap, radius: pick(9, 14),
+        weight: .regular, note: .tag
     )
 }
 
@@ -170,7 +174,7 @@ public struct Rows<Content: View>: View {
     /// icons 가 참이면 선이 그림을 지나 글이 시작하는 자리에서 시작한다.
     public init(icons: Bool = false, @ViewBuilder content: () -> Content) {
         let room = RowRoom.card
-        inset = room.side + (icons ? RowIcon.slot + room.gap : 0)
+        inset = room.side + (icons ? Mark.slot + room.gap : 0)
         self.content = content()
     }
 

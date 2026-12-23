@@ -37,7 +37,7 @@ struct EditorBox: NSViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView scroll: NSScrollView, context: Context) -> CGSize? {
         guard let view = scroll.documentView as? EditorView, let width = proposal.width, width.isFinite, width > 0 else { return nil }
-        return CGSize(width: width, height: setup.clamp(view.textHeight(width: width)))
+        return CGSize(width: width, height: setup.clamp(view.textHeight(width: width, limit: setup.height(setup.lines.upperBound))))
     }
 }
 
@@ -52,9 +52,14 @@ final class EditorDriver: NSObject, NSTextViewDelegate {
     }
 
     func textDidChange(_ note: Notification) {
-        guard let view = note.object as? EditorView else { return }
-        echo.told(view.string)
-        text.wrappedValue = view.string
+        if let view = note.object as? EditorView { tell(view) }
+    }
+
+    func tell(_ view: EditorView) {
+        let now = view.string
+        guard now != text.wrappedValue else { return }
+        echo.told(now)
+        text.wrappedValue = now
         view.enclosingScrollView?.invalidateIntrinsicContentSize()
     }
 
@@ -152,11 +157,16 @@ final class EditorView: NSTextView {
         enclosingScrollView?.invalidateIntrinsicContentSize()
     }
 
-    func textHeight(width: CGFloat) -> CGFloat {
+    func textHeight(width: CGFloat, limit: CGFloat) -> CGFloat {
         guard let manager = textLayoutManager, let container = textContainer else { return 0 }
         if abs(container.size.width - width) > 0.5 { container.size = CGSize(width: width, height: 0) }
-        manager.ensureLayout(for: manager.documentRange)
-        return ceil(manager.usageBoundsForTextContainer.height)
+        return manager.height(upTo: limit)
+    }
+
+    /// 조합하는 글자는 textDidChange 로 오지 않는다. 자리 글이 겹쳐 보이지 않게 여기서 알린다.
+    override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+        driver?.tell(self)
     }
 
     override func becomeFirstResponder() -> Bool {

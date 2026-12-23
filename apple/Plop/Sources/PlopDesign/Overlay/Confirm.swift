@@ -21,7 +21,7 @@ public struct Confirm: View {
                 .foregroundStyle(Tone.text)
                 .lineLimit(3)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            GlassRow(gap: 6) {
+            GlassRow {
                 GlassButton(String(localized: "취소", bundle: .module), size: .small, action: cancel)
                 GlassButton(yes, nil, .main, size: .small, action: accept)
             }

@@ -102,7 +102,7 @@ private struct GlassFace<Label: View>: View {
     let style: GlassStyle
     let pressed: Bool
     let label: Label
-    @Environment(\.inGlass) private var inGlass
+    @Environment(\.glassRoom) private var room
     @Environment(\.isEnabled) private var enabled
     @State private var over = false
 
@@ -116,20 +116,26 @@ private struct GlassFace<Label: View>: View {
 
     @ViewBuilder private var plate: some View {
         let ink = label.foregroundStyle(tone)
-        if inGlass {
-            ink.background { Capsule().fill(Tone.hover).opacity(pressed || over || style.filled ? 1 : 0).padding(3) }
-        } else if style.look == .main, enabled {
+        if style.look == .main, !enabled {
+            ink.background(Tone.chosen, in: Capsule().inset(by: room == .open ? 0 : inner))
+        } else if style.look == .main, room == .open {
             ink.glass(Capsule(), tint: Tone.strong, interactive: true)
         } else if style.look == .main {
-            ink.background(Tone.fill, in: Capsule())
-        } else {
+            ink.background(Tone.strong, in: Capsule().inset(by: inner)).opacity(pressed ? 0.7 : 1)
+        } else if room == .open {
             ink.glass(Capsule(), interactive: enabled)
+        } else {
+            ink.background(lit ? Tone.chosen : room == .panel ? Tone.hover : .clear, in: Capsule().inset(by: inner))
         }
     }
+
+    /// 유리 안의 동그라미는 닿는 자리보다 한 둘레 작다.
+    private var inner: CGFloat { pick(room == .panel ? 1 : 3, 3) }
+    private var lit: Bool { pressed || over || style.filled }
 
     private var tone: Color {
         if !enabled { return Tone.trace }
         if style.look == .main { return Tone.inverse }
-        return !style.round || over || pressed || style.filled ? Tone.strong : pick(Tone.muted, Tone.strong)
+        return !style.round || lit ? Tone.strong : pick(Tone.muted, Tone.strong)
     }
 }

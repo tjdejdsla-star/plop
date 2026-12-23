@@ -150,14 +150,14 @@ struct TalkPage: View {
     }
 
     private var composer: some View {
-        HStack(alignment: .bottom, spacing: 6) {
-            GlassButton(.plus, "더하기") { toasts.show("파일을 지웠어요") {} }
-            Editor($text, "메시지 입력", focus: $typing) { text = "" }.padding(.vertical, pick(6, 12))
-            GlassButton(text.isEmpty ? .mic : .send, text.isEmpty ? "받아쓰기" : "보내기", .main) { text = "" }
+        GlassPanel(radius: pick(21, 25)) {
+            HStack(alignment: .bottom, spacing: pick(8, 5)) {
+                GlassButton(.plus, "더하기") { toasts.show("파일을 지웠어요") {} }
+                Editor($text, "메시지 입력", focus: $typing) { text = "" }.padding(.vertical, pick(5, 11))
+                GlassButton(text.isEmpty ? .mic : .send, text.isEmpty ? "받아쓰기" : "보내기", .main) { text = "" }
+            }
+            .padding(pick(5, 3))
         }
-        .environment(\.inGlass, false)
-        .padding(pick(6, 4))
-        .glass(RoundedRectangle(cornerRadius: pick(22, 26), style: .continuous))
         .frame(maxWidth: 808)
         .padding(.horizontal, 12)
         .padding(.bottom, pick(12, 4))
@@ -199,6 +199,8 @@ private enum PhotoSample {
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
         ) else { return nil }
+        paper.setFillColor(gray: 0.82, alpha: 1)
+        paper.fill(CGRect(x: 0, y: 0, width: width, height: height))
         for step in 0..<40 {
             paper.setFillColor(gray: 0.35 + CGFloat(step) / 70, alpha: 1)
             paper.fillEllipse(in: CGRect(x: 40 * step, y: 25 * step, width: width - 60 * step, height: height - 40 * step))

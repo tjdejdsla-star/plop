@@ -35,8 +35,9 @@ public struct Chooser<Value: Hashable>: View {
     public var body: some View {
         ViewThatFits(in: .horizontal) {
             track
-            ScrollView(.horizontal) { track }.scrollIndicators(.hidden)
+            ScrollView(.horizontal) { track }.scrollIndicators(.hidden).clipShape(Capsule())
         }
+        .glass(Capsule())
         .feel(chosen)
     }
 
@@ -51,7 +52,6 @@ public struct Chooser<Value: Hashable>: View {
         }
         .dropSelection(.horizontal, radius: 100)
         .padding(3)
-        .glass(Capsule())
     }
 
     private func segment(_ choice: Choice<Value>, on: Bool) -> some View {

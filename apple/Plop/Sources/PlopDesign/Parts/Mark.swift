@@ -13,8 +13,8 @@ public enum Mark: View, Sendable {
     /// 본 것. 자리만 남는다.
     case none
 
-    /// 표시가 차지하는 칸.
-    public static let slot: CGFloat = pick(16, 20)
+    /// 표시가 차지하는 칸. 그림이 놓이는 칸과 같아 섞여 있어도 글이 한 줄로 선다.
+    public static let slot: CGFloat = pick(20, 22)
 
     public var body: some View {
         ZStack {

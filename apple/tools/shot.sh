@@ -2,6 +2,7 @@
 # 화면 찍기. 창을 보이지 않는 층에 띄워 찍으므로 일하는 화면을 가리지 않고 초점도 가져가지 않는다.
 #   tools/shot.sh mac [쪽…]      갤러리를 Mac 에서. 쪽을 안 적으면 모두
 #   tools/shot.sh phone [쪽…]    갤러리를 이 자리만의 아이폰 시뮬레이터에서
+#   tools/shot.sh check [phone]  입력칸의 한글 조합, 자라는 높이, 치는 빠르기를 살핀다
 #   tools/shot.sh clean          그 시뮬레이터를 지운다
 # 바꿀 수 있는 것: LOOK="light dark"  TEXT=large(또는 xxxLarge, accessibility1…)  SIZE=1180x800  WAIT=2  WORDS=ko(또는 en)
 #   NOBUILD=1 은 새로 짓지 않는다. APP=…/plop.app 은 갤러리 대신 그 앱을 찍는다.
@@ -9,7 +10,8 @@
 # 사진은 apple/build/shots/<mac|phone>/<쪽>-<모습>.png
 #
 # 이 Mac 에서 확인한 것
-#   유리는 화면 서버가 그린다. ImageRenderer 나 cacheDisplay 로는 나오지 않아 진짜 창을 찍어야 한다.
+#   유리는 화면 서버가 그려서 cacheDisplay 는 빈 그림을 준다. ImageRenderer 는 유리는 그리지만 글 상자와
+#   도는 고리처럼 AppKit 으로 만든 것을 그리지 못한다. 그래서 진짜 창을 찍는다.
 #   화면 밖(x=-9000)에 둔 창은 이 macOS 에서 찍히지 않는다("could not create image from window").
 #   그래서 배경 그림보다도 아래 층에 깐다. 눈에는 보이지 않고, 눌리지도 않고, 창 번호로는 온전히 찍힌다.
 #   screencapture 는 부른 쪽에 화면 기록 허용이 있어야 한다. 없으면 허용을 묻는 창이 뜨므로 먼저 확인하고 멈춘다.
@@ -66,6 +68,21 @@ snap_phone() {
         sleep "${WAIT:-2}" && xcrun simctl io "$phone" screenshot --type=png "$3" > /dev/null 2>&1
 }
 
+# 이 자리만의 시뮬레이터를 켜고 앱을 넣는다. phone 과 id 를 채운다.
+ready_phone() {
+    build "generic/platform=iOS Simulator" || return 1
+    app="${APP:-build/dd-shot/Build/Products/Debug-iphonesimulator/shot.app}"
+    id=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$app/Info.plist")
+    phone=$(device)
+    if [ -z "$phone" ]; then
+        model=$(xcrun simctl list devicetypes | grep -E "iPhone [0-9]+ Pro \(" | tail -1 | sed 's/.*(\(.*\))/\1/')
+        phone=$(xcrun simctl create "$name" "$model" 2>/dev/null) || return 1
+    fi
+    xcrun simctl bootstatus "$phone" -b > /dev/null 2>&1
+    xcrun simctl status_bar "$phone" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 2>/dev/null
+    xcrun simctl install "$phone" "$app"
+}
+
 case "$kind" in
 mac)
     swift -e 'import CoreGraphics; exit(CGPreflightScreenCaptureAccess() ? 0 : 1)' || {
@@ -79,19 +96,16 @@ mac)
     each snap_mac "$@"
     ;;
 phone)
-    build "generic/platform=iOS Simulator" || exit 1
-    app="${APP:-build/dd-shot/Build/Products/Debug-iphonesimulator/shot.app}"
-    id=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$app/Info.plist")
-    phone=$(device)
-    if [ -z "$phone" ]; then
-        model=$(xcrun simctl list devicetypes | grep -E "iPhone [0-9]+ Pro \(" | tail -1 | sed 's/.*(\(.*\))/\1/')
-        phone=$(xcrun simctl create "$name" "$model") || exit 1
-    fi
-    xcrun simctl bootstatus "$phone" -b > /dev/null 2>&1
-    xcrun simctl status_bar "$phone" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 2>/dev/null
-    xcrun simctl install "$phone" "$app" || exit 1
+    ready_phone || exit 1
     mkdir -p "$out"
     each snap_phone "$@"
+    ;;
+check)
+    if [ "$1" = phone ]; then
+        ready_phone && xcrun simctl launch --console --terminate-running-process "$phone" "$id" -shot check
+    else
+        build "platform=macOS,arch=arm64" && build/dd-shot/Build/Products/Debug/shot.app/Contents/MacOS/shot -shot check -size 500x700
+    fi
     ;;
 clean)
     phone=$(device)

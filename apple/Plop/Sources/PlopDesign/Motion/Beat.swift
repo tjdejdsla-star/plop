@@ -62,6 +62,7 @@ final class BeatView: UIView {
     var running = false { didSet { if running != oldValue { settle() } } }
     private var link: UIUpdateLink?
     private var last: TimeInterval = 0
+    private var waiting = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -76,12 +77,25 @@ final class BeatView: UIView {
         settle()
     }
 
-    /// CADisplayLink 만으로는 SwiftUI 의 움직임이 60 에 머문다. 화면 갱신 자체를 부탁해야 120 이 된다.
+    /// 화면을 그리는 도중에 주사율을 바꾸면 UIKit 이 앱을 멈춘다. 그 차례가 끝난 뒤에 바꾼다.
     private func settle() {
-        link?.isEnabled = false
-        link = nil
+        guard !waiting else { return }
+        waiting = true
+        DispatchQueue.main.async { [weak self] in
+            self?.waiting = false
+            self?.apply()
+        }
+    }
+
+    /// CADisplayLink 만으로는 SwiftUI 의 움직임이 60 에 머문다. 화면 갱신 자체를 부탁해야 120 이 된다.
+    private func apply() {
+        guard running, let scene = window?.windowScene else {
+            link?.isEnabled = false
+            link = nil
+            return
+        }
+        guard link == nil else { return }
         last = 0
-        guard running, let scene = window?.windowScene else { return }
         let link = UIUpdateLink(windowScene: scene)
         let top = Float(scene.screen.maximumFramesPerSecond)
         link.preferredFrameRateRange = CAFrameRateRange(minimum: min(80, top), maximum: top, preferred: top)

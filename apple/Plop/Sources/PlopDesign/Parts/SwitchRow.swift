@@ -89,7 +89,7 @@ public struct ValueRow<Value: Hashable>: View {
             if let icon { RowIcon(icon) }
         } tail: {
             HStack(spacing: 5) {
-                Text(current).type(pick(.sub, .row)).foregroundStyle(open ? Tone.strong : Tone.muted).lineLimit(1)
+                Text(current).type(pick(.sub, .row)).foregroundStyle(open ? Tone.strong : Tone.faint).lineLimit(1)
                 Glyph(.choose, pick(9, 11), .semibold).foregroundStyle(Tone.trace)
             }
             .popup($open) {

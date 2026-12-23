@@ -24,9 +24,11 @@ private struct GlassPlate<S: InsettableShape>: ViewModifier {
     }
 }
 
+/// 단추가 놓인 자리. 유리 위에 유리를 또 얹지 않으려고 안쪽 단추가 이것을 본다.
+enum GlassRoom { case open, group, panel }
+
 extension EnvironmentValues {
-    /// 유리 덩어리 안인지. 안쪽 단추는 제 유리를 버린다.
-    @Entry var inGlass = false
+    @Entry var glassRoom = GlassRoom.open
 }
 
 /// 그림 단추 여럿을 유리 한 덩어리로 묶는다. `GlassGroup { GlassButton(.search, "찾기") { … } … }`
@@ -37,8 +39,25 @@ public struct GlassGroup<Content: View>: View {
 
     public var body: some View {
         HStack(spacing: 0) { content }
-            .environment(\.inGlass, true)
+            .environment(\.glassRoom, .group)
             .glass(Capsule())
+    }
+}
+
+/// 여러 부품을 담는 유리 판. 작성칸이 이것이다. 안의 단추는 제 유리를 버리고 옅은 동그라미가 된다.
+public struct GlassPanel<Content: View>: View {
+    private let radius: CGFloat
+    private let content: Content
+
+    public init(radius: CGFloat = Round.large, @ViewBuilder content: () -> Content) {
+        self.radius = radius
+        self.content = content()
+    }
+
+    public var body: some View {
+        content
+            .environment(\.glassRoom, .panel)
+            .glass(RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 }
 

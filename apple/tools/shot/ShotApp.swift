@@ -2,17 +2,26 @@
 import PlopDesign
 import SwiftUI
 
+/// 찍을 화면. 이름이 check 면 사진 대신 스스로 살핀다.
+private struct Stage: View {
+    let shot: Shot?
+
+    var body: some View {
+        if shot?.name == "check" { CheckView() } else { Gallery(name: shot?.name ?? "tones") }
+    }
+}
+
 #if os(macOS)
 @main enum ShotApp {
     static func main() {
         guard let shot = Shot.current else { return print("쓰는 법: -shot 쪽이름") }
-        shot.run { Gallery(name: shot.name) }
+        shot.run { Stage(shot: shot) }
     }
 }
 #else
 @main struct ShotApp: App {
     var body: some Scene {
-        WindowGroup { Gallery(name: Shot.current?.name ?? "tones").shotLook() }
+        WindowGroup { Stage(shot: .current).shotLook() }
     }
 }
 #endif

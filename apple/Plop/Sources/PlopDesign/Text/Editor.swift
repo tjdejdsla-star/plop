@@ -76,12 +76,24 @@ struct EditorSetup {
 
     /// 줄 수만큼의 높이.
     func height(_ count: Int) -> CGFloat {
-        let line = ceil(font.ascender - font.descender + font.leading)
+        let line = font.ascender - font.descender + font.leading
         return line * CGFloat(count) + step.gap * factor * CGFloat(count - 1)
     }
 
     func clamp(_ height: CGFloat) -> CGFloat {
         min(max(height, self.height(lines.lowerBound)), self.height(lines.upperBound))
+    }
+}
+
+extension NSTextLayoutManager {
+    /// 글의 높이. limit 을 넘으면 그만 잰다. 아무리 긴 글도 보이는 만큼만 셈한다.
+    func height(upTo limit: CGFloat) -> CGFloat {
+        var height: CGFloat = 0
+        enumerateTextLayoutFragments(from: documentRange.location, options: [.ensuresLayout, .ensuresExtraLineFragment]) { part in
+            height = part.layoutFragmentFrame.maxY
+            return height < limit
+        }
+        return height
     }
 }
 

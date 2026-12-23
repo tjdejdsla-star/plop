@@ -29,8 +29,8 @@ struct EditorBox: UIViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: EditorView, context: Context) -> CGSize? {
         guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
-        let wanted = view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-        return CGSize(width: width, height: setup.clamp(ceil(wanted)))
+        let limit = setup.height(setup.lines.upperBound)
+        return CGSize(width: width, height: setup.clamp(view.textHeight(width: width, limit: limit)))
     }
 }
 
@@ -105,6 +105,12 @@ final class EditorView: UITextView {
             typingAttributes = look
         }
         invalidateIntrinsicContentSize()
+    }
+
+    func textHeight(width: CGFloat, limit: CGFloat) -> CGFloat {
+        guard let manager = textLayoutManager else { return 0 }
+        if abs(textContainer.size.width - width) > 0.5 { textContainer.size = CGSize(width: width, height: 0) }
+        return manager.height(upTo: limit)
     }
 
     /// 글자판을 붙여 쓸 때는 command 와 돌아옴으로 보낸다.
