@@ -126,20 +126,8 @@ public struct Memo: Readable, Identifiable {
         isFound = json["origin"].text == "found"
         created = json["created"].date
         updated = json["updated"].date
-        files = json["files"].list.enumerated().compactMap { i, f in
-            f["name"].text.map {
-                // `kind` 는 "사진" 같은 이름표고, 무엇으로 열지는 `view` 가 안다
-                Attached(
-                    id: f["n"].int ?? i, name: $0, kind: f["view"].text.flatMap { $0 == "text" ? .doc : Show.Kind(rawValue: $0) } ?? .file,
-                    media: Media(f["url"].text), isCover: f["cover"].on)
-            }
-        }
-        lines = json["talk"].list.enumerated().flatMap { i, t in
-            // 내 말과 그 답이 한 칸에 함께 온다. 답은 아직 없을 수 있다
-            [(t["me"].text, true), (t["re"].text, false)].enumerated().compactMap { k, said in
-                said.0.map { Line(id: i * 2 + k, text: $0, isMine: said.1, at: t["at"].date) }
-            }
-        }
+        files = json["files"].list.enumerated().compactMap(Self.file)
+        lines = json["talk"].list.enumerated().flatMap(Self.lines)
         log = json["log"].list.enumerated().compactMap { i, l in l["text"].line.map { Entry(id: i, text: $0, at: l["at"].date) } }
         said = json["say"].text
         step = json["step"].line
@@ -155,6 +143,20 @@ public struct Memo: Readable, Identifiable {
         reminder = json["remind"]["line"].line.map { Reminder(text: $0, booking: json["remind"]["sched"].ref) }
         thread = json["thread_id"].ref ?? json["thread"].ref
         note = json["raw_notes"].text
+    }
+
+    private static func file(_ i: Int, _ json: JSON) -> Attached? {
+        // `kind` 는 "사진" 같은 이름표고, 무엇으로 열지는 `view` 가 안다
+        let kind = json["view"].text.flatMap { $0 == "text" ? .doc : Show.Kind(rawValue: $0) } ?? .file
+        return json["name"].text.map { Attached(id: json["n"].int ?? i, name: $0, kind: kind, media: Media(json["url"].text), isCover: json["cover"].on) }
+    }
+
+    /// 내 말과 그 답이 한 칸에 함께 온다. 답은 아직 없을 수 있다.
+    private static func lines(_ i: Int, _ json: JSON) -> [Line] {
+        let at = json["at"].date
+        let mine = json["me"].text.map { Line(id: i * 2, text: $0, isMine: true, at: at) }
+        let reply = json["re"].text.map { Line(id: i * 2 + 1, text: $0, isMine: false, at: at) }
+        return [mine, reply].compactMap(\.self)
     }
 
     static func applied(_ json: JSON) -> Applied? {
