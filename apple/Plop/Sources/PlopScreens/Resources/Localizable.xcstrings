@@ -13913,6 +13913,16 @@
         }
       }
     },
+    "이미 원본에 들어갔어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already merged"
+          }
+        }
+      }
+    },
     "이미 이어 둔 컴퓨터예요. 다시 이으면 새 연결로 바뀌어요.": {
       "localizations": {
         "en": {

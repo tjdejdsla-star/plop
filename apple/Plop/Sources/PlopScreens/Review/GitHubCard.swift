@@ -8,12 +8,14 @@ struct GitHubCard: View {
     @Environment(Plop.self) private var plop
     @State private var code: LoginCode?
     @State private var busy = false
+    @State private var isAsking = false
 
     var body: some View {
         let hub = plop.work.gitHub
         Loaded(hub) { now in
             SettingGroup(say("GitHub"), hint: now.state == .ready && now.repos.isEmpty ? say("아직 GitHub 저장소에서 한 일이 없어요") : nil) {
                 LongRow(state(now), nil) { act(now) }
+                    .confirm($isAsking, say("PR과 검사를 보려면 다시 로그인해야 해요"), yes: say("끊기")) { plop.signOutGitHub() }
                 if now.state == .login, let code { LoginSteps(code: code) }
                 if now.state == .ready { ForEach(now.repos) { LongRow($0.id, $0.folder) { EmptyView() } } }
             }
@@ -35,7 +37,7 @@ struct GitHubCard: View {
 
     @ViewBuilder private func act(_ hub: GitHub) -> some View {
         switch hub.state {
-        case .ready: LeaveGitHub()
+        case .ready: WordButton(say("끊기"), step: .sub) { isAsking = true }
         case .login: if code == nil { GlassButton(say("연결하기"), nil, .main, size: .small, action: signIn).disabled(busy) }
         case .install: GlassButton(say("깔기"), nil, .main, size: .small) { if Press.take() { plop.installGitHub() } }
         }
@@ -59,19 +61,6 @@ struct GitHubCard: View {
             hub.refresh()
         }
         code = nil
-    }
-}
-
-/// 끊으면 PR 을 다시 보려고 로그인해야 하므로 한 번 묻는다.
-private struct LeaveGitHub: View {
-    @Environment(Plop.self) private var plop
-    @State private var open = false
-
-    var body: some View {
-        WordButton(say("끊기"), step: .sub) { open = true }
-            .popup($open) {
-                MenuList([MenuItem(say("끊기"), again: say("PR과 검사를 보려면 다시 로그인해야 해요")) { plop.signOutGitHub() }])
-            }
     }
 }
 
