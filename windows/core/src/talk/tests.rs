@@ -134,6 +134,17 @@ fn the_next_ai_takes_over_when_one_is_out_of_quota() {
 }
 
 #[test]
+fn an_answer_from_a_resting_ai_ends_its_rest() {
+    let t = asked("이제 돼?");
+    crate::engines::rest(app(), "waker", now() + 900.0, "usage limit reached");
+    crate::engines::rest_model(app(), "waker", "big", now() + 900.0);
+    reply::answer(app(), &t, vec![says("waker", "네, 돼요.")]);
+    assert_eq!(line(t.reply).s("text"), "네, 돼요.");
+    assert!(crate::engines::resting(app(), "waker").is_none(), "기다리던 말과 일도 이어 간다");
+    assert_eq!(crate::engines::resting_models(app(), "waker").len(), 1, "모델만의 한도는 따로 센다");
+}
+
+#[test]
 fn an_answer_can_be_stopped_in_the_middle() {
     let t = asked("긴 이야기 해 줘");
     let slow = seat(ai("slow", |_, on, stop| {

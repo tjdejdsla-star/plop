@@ -45,6 +45,10 @@ pub fn answer_card(app: &A, a: &Row, d: &Value) -> Res {
         drop_card(s, id, "답이 없어 추천대로 두었어요");
         return bad(409, "이미 끝난 물음이에요.");
     }
+    let picks = !matches!(d["pick"], Value::Null) && !d["pick"].is_i64();
+    if a.s("status") != "pending" && !picks && d["allow"].as_bool() != Some(false) {
+        return bad(409, "이미 답했거나 없는 물음이에요.");
+    }
     let m = a.json("more");
     let count = m["options"].as_array().map_or(0, Vec::len);
     let words = d["text"].as_str().map(str::trim).filter(|t| !t.is_empty());

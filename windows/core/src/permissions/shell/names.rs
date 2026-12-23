@@ -176,3 +176,5 @@ pub const PEEK: Names = Names(&[
     "env printenv ps get-process tasklist lsof get-variable get-history get-eventlog get-winevent get-ciminstance get-wmiobject wmic",
     "reg netstat openfiles gh docker ls-remote cmdkey vaultcmd",
 ]);
+/// 이름 찾기와 손대기. 읽기지만 적은 글자가 바깥(이름 서버)으로 나간다
+pub const LOOKUPS: Names = Names(&["ping tracert pathping nslookup dig host whois resolve-dnsname test-connection test-netconnection"]);

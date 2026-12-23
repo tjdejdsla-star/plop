@@ -99,6 +99,8 @@ pub struct Store {
     cond: Condvar,
     /// 바깥 알림(토스트, 아이폰 푸시): fn(kind, title, text, extra)
     pub notify_fns: RwLock<Vec<NotifyFn>>,
+    /// 내보내기 앞에 묻는다. 맡아 두었다가 다듬어 다시 알릴 것이면 true
+    pub notify_hold: RwLock<Option<HoldFn>>,
     /// 끝난 일을 다듬는 조각: 끝내기 앞
     pub finish_pre: RwLock<Vec<FinishPre>>,
     /// 끝난 뒤
@@ -106,6 +108,7 @@ pub struct Store {
 }
 
 pub type NotifyFn = Arc<dyn Fn(&str, &str, &str, &Value) + Send + Sync>;
+pub type HoldFn = Arc<dyn Fn(&str, &str, &str, &Value) -> bool + Send + Sync>;
 /// (일 번호, 요약, 파일, 결과 글)을 고칠 수 있다.
 pub type FinishPre = Arc<dyn Fn(&Store, i64, &mut Finish) + Send + Sync>;
 pub type FinishPost = Arc<dyn Fn(&Store, i64, &Finish) + Send + Sync>;
@@ -209,6 +212,7 @@ impl Store {
             turn: Mutex::new(0),
             cond: Condvar::new(),
             notify_fns: RwLock::new(vec![]),
+            notify_hold: RwLock::new(None),
             finish_pre: RwLock::new(vec![]),
             finish_post: RwLock::new(vec![]),
         })
@@ -348,6 +352,10 @@ impl Store {
 
     /// 바깥 알림 통로로 한 줄 보낸다(통로가 없으면 아무 일도 없음).
     pub fn notify(&self, kind: &str, title: &str, text: &str, extra: Value) {
+        let hold = self.notify_hold.read().clone();
+        if hold.is_some_and(|held| held(kind, title, text, &extra)) {
+            return;
+        }
         let fns = self.notify_fns.read().clone();
         for f in fns {
             f(kind, title, text, &extra);

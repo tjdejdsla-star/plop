@@ -24,7 +24,8 @@ pub(super) fn ask(app: &A, t: Turn) {
     app.of::<Talks>().talk.push("대화", most, move || {
         let _end = Closed { app: &a, reply: t.reply };
         about::touch(&a.store);
-        let list = candidates(&a, &t);
+        // 모두 쉬어도 한 번은 물어본다. 한도가 일찍 풀렸을 수 있고, 아니면 곧바로 받아 둔다
+        let list = Some(candidates(&a, &t)).filter(|l| !l.is_empty()).unwrap_or_else(|| order_of(&a, &t));
         answer(&a, &t, list);
     });
 }
@@ -54,8 +55,15 @@ pub(super) struct Seat {
     pub why: String,
 }
 
-/// 답할 AI 의 차례. 하던 대화가 있으면 그 AI 를 조금 더 쳐 준다(앞 내용을 안다).
+/// 지금 답할 수 있는 AI. 한도로 쉬는 것은 뺀다.
 pub(super) fn candidates(app: &A, t: &Turn) -> Vec<Seat> {
+    let mut list = order_of(app, t);
+    list.retain(|s| engines::resting(app, s.ai.name()).is_none());
+    list
+}
+
+/// 답할 AI 의 차례. 하던 대화가 있으면 그 AI 를 조금 더 쳐 준다(앞 내용을 안다).
+fn order_of(app: &A, t: &Turn) -> Vec<Seat> {
     let said = t.text.split(ATT_MARK).next().unwrap_or("");
     let ses = Session::load(&app.store, &session::key(&t.here));
     let want = route::Want {
@@ -68,7 +76,7 @@ pub(super) fn candidates(app: &A, t: &Turn) -> Vec<Seat> {
         ..Default::default()
     };
     let seat = |p: route::Pick| Some(Seat { ai: engines::get(&p.engine)?, model: p.model, effort: p.effort, why: p.why });
-    route::order(app, Role::Talk, &want).into_iter().filter(|p| engines::resting(app, &p.engine).is_none()).filter_map(seat).collect()
+    route::order(app, Role::Talk, &want).into_iter().filter_map(seat).collect()
 }
 
 /// 답하지 못한 까닭.
@@ -189,6 +197,7 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
     if let Some(fail) = fail {
         return Err(Miss { fail, out: Box::new(out), shown: marks::hide(&watch.text) });
     }
+    engines::answered(app, e.name());
     let whole = if out.text.trim().is_empty() { watch.text.trim() } else { out.text.trim() };
     let (ans, mut cuts) = marks::cut(whole);
     if watch.handing && cuts.is_empty() {

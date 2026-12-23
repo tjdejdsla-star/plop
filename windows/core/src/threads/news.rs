@@ -171,4 +171,16 @@ mod tests {
         let n = settle(&s, t, note("done", id)).unwrap();
         assert_eq!((n.kind.as_str(), &n.extra["open"], &n.extra["nid"]), ("turn", &json!(format!("thread:{t}")), &json!(format!("turn-{t}"))));
     }
+
+    #[test]
+    fn a_held_notice_goes_out_only_once() {
+        let s = memory_store();
+        let out = std::sync::Arc::new(Mutex::new(vec![]));
+        let heard = out.clone();
+        s.notify_fns.write().push(std::sync::Arc::new(move |kind, _, _, _| heard.lock().push(kind.to_string())));
+        *s.notify_hold.write() = Some(std::sync::Arc::new(|_, _, _, extra| !truthy(&extra["flow"])));
+        s.notify("done", "", "", json!({"id": 1}));
+        s.notify("turn", "", "", json!({"id": 1, "flow": true}));
+        assert_eq!(*out.lock(), ["turn"]);
+    }
 }

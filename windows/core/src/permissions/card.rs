@@ -1,6 +1,7 @@
 //! 카드에 보일 글: 제목, 무엇을 하려는지, 왜 묻는지, 허용하면 어떻게 되는지. AI 의 말(say)과 plop 이 읽은 것(does)을 따로 둔다.
 use super::classify::{path_of, shell_of, READS, WRITES};
 use super::kinds::{Kind, Mode, READ_CMDS};
+use super::labels::{say, GIT_WORDS, INSTALL_FROM, PROG_WORDS, RUN_WORDS};
 use super::life::proc_name;
 use super::place::Ground;
 use super::shell::progs::{self, git_args, has, params, plain};
@@ -115,93 +116,6 @@ fn names(g: &Ground, items: &[&str], n: usize) -> String {
 fn host(url: &str) -> String {
     static H: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(?:[a-z][a-z0-9+.-]*://)?(?:[^@/\s]+@)?([^/:\s?#]+)").unwrap());
     H.captures(url).map(|c| c[1].to_string()).unwrap_or_default()
-}
-
-const GIT_WORDS: &[(&str, &str)] = &[
-    ("push", "깃 저장소에 올리기(push)"),
-    ("commit", "바뀐 것 기록하기(commit)"),
-    ("pull", "깃 저장소에서 받아 오기(pull)"),
-    ("fetch", "깃 저장소에서 받아 오기"),
-    ("clone", "저장소 내려받기"),
-    ("reset", "고친 것 되돌리기(reset)"),
-    ("checkout", "다른 판으로 바꾸기(checkout)"),
-    ("switch", "다른 가지로 바꾸기"),
-    ("merge", "가지 합치기(merge)"),
-    ("rebase", "기록 다시 쌓기(rebase)"),
-    ("add", "기록할 파일 고르기(add)"),
-    ("stash", "고친 것 잠깐 치워 두기"),
-    ("clean", "기록에 없는 파일 지우기(clean)"),
-    ("init", "새 저장소 만들기"),
-    ("restore", "파일을 옛 내용으로 되돌리기"),
-    ("rm", "파일 지우고 기록에서 빼기"),
-    ("mv", "파일 옮기기"),
-    ("tag", "판 이름 붙이기"),
-];
-const RUN_WORDS: &[(&str, &str)] = &[
-    ("test", "시험 돌리기"),
-    ("build", "빌드(앱 만들기)"),
-    ("run", "스크립트 실행"),
-    ("start", "프로그램 켜기"),
-    ("dev", "개발용 서버 켜기"),
-    ("exec", "프로그램 실행"),
-    ("archive", "앱 묶음 만들기"),
-];
-const PROG_WORDS: &[(&str, &str)] = &[
-    ("chmod", "파일 권한 바꾸기"),
-    ("chown", "파일 주인 바꾸기"),
-    ("dd", "디스크에 통째로 쓰기"),
-    ("pytest", "시험 돌리기"),
-    ("make", "빌드(make)"),
-    ("swift", "Swift 빌드·실행"),
-    ("docker", "도커 다루기"),
-    ("tar", "묶음 파일 만들거나 풀기"),
-    ("zip", "압축하기"),
-    ("unzip", "압축 풀기"),
-    ("rsync", "폴더 맞춰 복사하기"),
-    ("sed", "파일 글자 바꾸기"),
-    ("ssh", "다른 컴퓨터에 접속"),
-    ("scp", "다른 컴퓨터로 파일 보내기"),
-    ("sftp", "다른 컴퓨터로 파일 보내기"),
-    ("mail", "메일 보내기"),
-    ("sendmail", "메일 보내기"),
-    ("nc", "네트워크로 직접 보내기"),
-    ("robocopy", "폴더 맞춰 복사하기"),
-    ("reg", "레지스트리 바꾸기"),
-    ("schtasks", "정해진 시각에 도는 일 바꾸기"),
-    ("register-scheduledtask", "정해진 시각에 도는 일 바꾸기"),
-    ("netsh", "네트워크 설정 바꾸기"),
-    ("powercfg", "절전 설정 바꾸기"),
-    ("icacls", "파일 권한 바꾸기"),
-    ("takeown", "파일 주인 바꾸기"),
-    ("diskpart", "디스크 다루기"),
-    ("format", "디스크 지우고 새로 만들기"),
-    ("bcdedit", "윈도우 켜는 법 바꾸기"),
-    ("set-executionpolicy", "스크립트 실행 보안 설정 바꾸기"),
-    ("set-mppreference", "윈도우 보안(Defender) 설정 바꾸기"),
-    ("add-mppreference", "윈도우 보안(Defender) 설정 바꾸기"),
-    ("set-itemproperty", "PC 설정 값 바꾸기"),
-    ("new-itemproperty", "PC 설정 값 바꾸기"),
-    ("dotnet", "프로그램 빌드·실행(dotnet)"),
-    ("msbuild", "빌드(MSBuild)"),
-    ("send-mailmessage", "메일 보내기"),
-];
-const INSTALL_FROM: &[(&str, &str)] = &[
-    ("npm", "npm"),
-    ("pnpm", "npm"),
-    ("yarn", "npm"),
-    ("pip", "pip"),
-    ("pipx", "pip"),
-    ("uv", "pip"),
-    ("gem", "gem"),
-    ("cargo", "cargo"),
-    ("go", "go"),
-    ("winget", "winget"),
-    ("choco", "Chocolatey"),
-    ("scoop", "Scoop"),
-];
-
-fn say<'a>(list: &[(&str, &'a str)], k: &str) -> Option<&'a str> {
-    list.iter().find(|(n, _)| *n == k).map(|(_, v)| *v)
 }
 
 /// 끄려는 프로그램이 무엇인지.
