@@ -9,10 +9,13 @@ mod imp;
 #[path = "unix.rs"]
 mod imp;
 #[cfg(windows)]
+#[path = "windows_ports.rs"]
+mod ports;
+#[cfg(windows)]
 #[path = "windows_secret.rs"]
 mod secret;
 #[cfg(not(windows))]
-use imp::secret;
+use imp::{ports, secret};
 
 use std::path::{Path, PathBuf};
 
@@ -34,6 +37,16 @@ pub enum Holder {
 /// 127.0.0.1:port → 127.0.0.1:server 연결을 연 쪽.
 pub fn peer(port: u16, server: u16) -> Holder {
     imp::peer(port, server)
+}
+
+/// 이 PC 에서 듣고 있는 포트와 그 프로그램 번호.
+pub fn listeners() -> Vec<(u16, u32)> {
+    ports::listeners()
+}
+
+/// 그 프로그램이 도는 폴더. 볼 수 없는 프로그램이면 None.
+pub fn folder(pid: u32) -> Option<PathBuf> {
+    ports::folder(pid)
 }
 
 /// 그 프로그램을 띄운 프로그램 번호.
