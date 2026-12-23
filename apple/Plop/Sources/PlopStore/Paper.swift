@@ -26,7 +26,7 @@ import PlopData
     public var name: String { path.split(separator: "/").last.map(String.init) ?? path }
     public var isChanged: Bool { isEditing && text != page?.text }
     /// 그림, 영상, 그 밖의 파일의 몸.
-    public var media: Media? { API.body(of: path, in: root) }
+    public var show: Show? { API.show(of: path, in: root) }
 
     /// 다시 읽는다. 고치는 중이면 건드리지 않는다.
     public func load() async {

@@ -25,7 +25,7 @@ import PlopData
     /// 찾는 말. 이름은 바로, 파일 안의 글은 잠깐 뒤에.
     public var word = "" { didSet { if word != oldValue { look() } } }
     public private(set) var names: [String] = []
-    public private(set) var spots: [Spot] = []
+    public private(set) var spots: [Sighting] = []
     public private(set) var isLooking = false
 
     @ObservationIgnored private let wire: Wire

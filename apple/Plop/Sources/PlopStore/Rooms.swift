@@ -21,9 +21,6 @@ extension Projects {
 }
 
 extension Plop {
-    /// 화면이 스스로 겪은 문제를 한 마디로 말한다.
-    public func complain(_ text: String) { tell(text, .fault) }
-
     // MARK: 새 프로젝트
 
     /// 새 프로젝트에 무엇을 묶을까.
@@ -117,7 +114,7 @@ extension Plop {
     // MARK: 기억
 
     /// 기억 한 장을 고친다. 다른 데서 먼저 고쳤으면 `Fault.refused(409)`.
-    public func write(sheet: Sheet, _ text: String, over: Bool = false) async throws(Fault) {
+    public func revise(sheet: Sheet, _ text: String, over: Bool = false) async throws(Fault) {
         let new = try await wire.ask(API.write(sheet: sheet.id, text, version: over ? nil : sheet.version))
         settings.sheet(sheet.id).put(new)
         settings.sheets.touch()

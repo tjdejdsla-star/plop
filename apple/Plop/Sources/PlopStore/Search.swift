@@ -73,11 +73,16 @@ import PlopData
 
     private static func trim(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    /// 목록이 늦게 왔거나 바뀌었을 때. 친 말은 그대로 두고 바로 나오는 것만 다시 찾는다.
+    public func renew() {
+        let new = Sift(Self.trim(text)).map(sift) ?? Near()
+        if near != new { near = new }
+    }
+
     private func look() {
         task?.cancel()
         let said = Self.trim(text)
-        let new = Sift(said).map(sift) ?? Near()
-        if near != new { near = new }
+        renew()
         guard !said.isEmpty else {
             results = []
             outside = []

@@ -78,7 +78,7 @@ extension API {
 // MARK: - 파일에 하는 것
 
 extension API {
-    public static func spots(_ text: String, in root: String) -> Query<Spots> {
+    public static func spots(_ text: String, in root: String) -> Query<Sightings> {
         Query(get("/files/search", ["where": Root(root).text, "q": text, "max": "80"], patience: 30))
     }
     public static func rename(file path: String, in root: String, to name: String) -> Call {
@@ -92,6 +92,22 @@ extension API {
     /// 파일의 몸 그대로. 폴더면 하나로 묶은 것.
     public static func body(of path: String, in root: String, isFolder: Bool = false) -> Media? {
         Media(get(isFolder ? "/files/zip" : "/files/raw", ["where": Root(root).text, "path": path]).path)
+    }
+
+    /// 크게 보거나 다른 앱에 건넬 때의 같은 파일. 폴더는 하나로 묶인다.
+    public static func show(of path: String, in root: String, isFolder: Bool = false) -> Show? {
+        let name = path.split(separator: "/").last.map(String.init) ?? Root(root).name
+        let kind: Show.Kind =
+            switch name.split(separator: ".").last?.lowercased() ?? "" {
+            case _ where isFolder: .file
+            case "png", "jpg", "jpeg", "gif", "webp", "heic", "bmp", "avif": .image
+            case "mp4", "mov", "m4v", "webm": .video
+            case "mp3", "m4a", "wav", "aac", "ogg", "flac": .audio
+            case "pdf": .pdf
+            default: .file
+            }
+        let file = body(of: path, in: root, isFolder: isFolder)
+        return Show(["url": JSON(file?.path), "name": .string(isFolder ? "\(name).zip" : name), "kind": .string(kind.rawValue)])
     }
 }
 
