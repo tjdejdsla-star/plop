@@ -81,7 +81,7 @@ Check '다른 데서 답하면: 떠 있던 허용 알림이 걷힘' {
 }
 Check '허용을 둘이 함께 기다릴 때 한 알림에서 허용을 누르면: 그 알림에 적힌 것만 허용되고 다른 것은 그대로 물음' {
     $add, $drop = (Give '사진 정리하는 도구 하나 설치해 줘' 'me'), (Give '안 쓰는 도구를 지워 줘' 'me')
-    $null = Until { Notice-With '^허용$' } '알림이 뜨지 않아요' 30
+    $null = Until { Notice-With '^허용$' } '알림이 뜨지 않아요' 60   # 앞의 알림을 x 로 닫은 뒤에는 윈도우가 다음 것을 30초쯤 늦게 띄우기도 한다
     Start-Sleep -Milliseconds 900
     $said, $yes = (Notice-With '사진 크기를 한 번에|안 쓰는 도구를 걷어').Current.Name, (Notice-With '^허용$')
     $mine, $other = if ($said -match '사진') { $add, $drop } else { $drop, $add }

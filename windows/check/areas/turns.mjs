@@ -17,6 +17,7 @@ export async function run(t) {
   }]);
   const row = await t.give(LONG, { want: 'me' });
   await t.press(`#tree .leaf:has-text("${NAME}"), #side-body ${does('decision-details')}`);
+  await t.page.waitForTimeout(1600);   // 1.5초가 안 되어 나온 답은 저절로 허용된 것으로 보고 대화에 적지 않는다
   await t.press(need('허용'));
   await running(t);
   await ended(t, row.id, YES);
