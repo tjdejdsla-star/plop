@@ -8015,6 +8015,16 @@
         }
       }
     },
+    "연결되면 보여 드려요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows up once connected"
+          }
+        }
+      }
+    },
     "연결됨": {
       "localizations": {
         "en": {

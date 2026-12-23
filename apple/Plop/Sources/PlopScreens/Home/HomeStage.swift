@@ -18,6 +18,8 @@ struct HomeStage: View {
     @AppStorage private var seen: Int?
     /// 여기서 보낸 말들. 이 말의 답만 물방울이 바로 내쉰다.
     @State private var asked: [String] = []
+    /// 다른 데서 온 답을 아직 듣지 않았다.
+    @State private var isFresh = false
     @State private var rowsHeight: CGFloat?
     @State private var answerHeight: CGFloat = 0
     /// 그 자리에서 답할 카드를 펼친 줄.
@@ -46,7 +48,7 @@ struct HomeStage: View {
             .bottomBar { bar }
         }
         .background(Tone.page)
-        .homeTop(plop, isHolding: water.isHolding)
+        .homeTop(plop, isFresh: isFresh)
         .environment(\.go, Go(leaving))
         .onAppear(perform: appear)
         .onDisappear {
@@ -134,7 +136,7 @@ struct HomeStage: View {
     /// 아이폰에서 글자판이 올라와 있는 동안 줄은 비켜 있다.
     private var isTucked: Bool { !Taste.isMac && pen.isTyping }
     private var isAnswering: Bool { plop.home.isThinking || plop.home.answer?.isDone == false }
-    private var isFirstDay: Bool { plop.reach == .live && plop.home.rows.isEmpty && rows.shown.isEmpty && pen.isEmpty }
+    private var isFirstDay: Bool { plop.reach == .live && plop.isTold && plop.home.rows.isEmpty && rows.shown.isEmpty && pen.isEmpty }
 
     /// 줄이 다 보이려면 드는 높이. 처음 한 장은 어림한다.
     private var wanted: CGFloat {
@@ -184,25 +186,36 @@ struct HomeStage: View {
         let mine = asked.first { plop.reply(to: $0)?.id == talk.id }
         // 다른 데서 물은 말의 답을 받지 못한 것까지 품고 기다릴 까닭은 없다
         if mine == nil, talk.hasFailed { return }
-        guard let way = telling.hear(talk.id, isMine: mine != nil) else { return keep() }
+        guard let way = telling.hear(talk.id, isMine: mine != nil) else { hold(); return keep() }
         asked.removeAll { $0 == mine }
-        water.answer(talk.text, id: talk.id, waits: way == .keep)
+        isFresh = way == .keep
+        water.answer(talk.text, id: talk.id, waits: isFresh)
         keep()
     }
 
+    /// 이미 들은 답도 도로 품는다. 물방울을 누르면 언제나 최근 대화가 나오고, 다시 누르면 삼킨다.
+    private func hold() {
+        guard water.answer == nil, let talk = plop.home.answer, talk.isDone, !talk.hasFailed, !talk.text.isEmpty else { return }
+        water.answer(talk.text, id: talk.id, waits: true)
+    }
+
     private func seat(_ id: Int?) {
-        guard let id else { return answerHeight = 0 }
+        guard let id else {
+            answerHeight = 0
+            return hold()
+        }
+        isFresh = false
         telling.see(id)
         keep()
     }
 
     private func keep() { if seen != telling.seen { seen = telling.seen } }
 
-    /// 지난 대화에서 이미 읽은 답은 품고 있지 않는다.
+    /// 지난 대화에서 이미 읽은 답은 새 답이 아니다.
     private func read() {
         guard let seen, seen > telling.seen ?? 0 else { return }
         telling.see(seen)
-        if water.isHolding { water.forget() }
+        isFresh = false
     }
 
     // MARK: 누르기

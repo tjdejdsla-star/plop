@@ -36,9 +36,8 @@ private struct SideTurns: View {
         let turns = plop.work.turns, results = plop.work.inbox.value?.results ?? []
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Space.small) {
-                ForEach(turns) { turn in
-                    TurnCard(turn, .small).environment(\.isFirstTurn, turn.id == turns.first?.id)
-                }
+                // 여기서는 ⏎ 로 답하지 않는다. 글쇠는 쓰는 칸의 것이다
+                ForEach(turns) { TurnCard($0, .small) }
                 if !results.isEmpty {
                     SectionHead(say("새 결과"), count: results.count).padding(.horizontal, Space.small).padding(.top, Space.medium)
                     ForEach(results) { result in
@@ -77,7 +76,8 @@ private struct SideRest: View {
             }
             WordButton(say("그만 보기"), step: .sub) { plop.closeFirstRun() }.padding(.horizontal, Space.medium)
         } else {
-            Text(say("다 확인했어요")).type(.sub).foregroundStyle(Tone.faint).frame(maxWidth: .infinity).padding(.top, 96)
+            // 닿지 않을 때는 없는 것이 아니라 모르는 것이다
+            Text(plop.reach == .live && plop.isTold ? say("다 확인했어요") : say("연결되면 보여 드려요")).type(.sub).foregroundStyle(Tone.faint).frame(maxWidth: .infinity).padding(.top, 96)
         }
     }
 

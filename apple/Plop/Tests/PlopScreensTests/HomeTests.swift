@@ -93,6 +93,12 @@ import Testing
         #expect(HomeRows(running: [], turns: [], most: 6).shown.isEmpty)
     }
 
+    @Test func a_single_one_left_is_shown_instead_of_counted() throws {
+        let rows = HomeRows(running: try running(1...3), turns: try turns(20...23), most: 6)
+        #expect(rows.shown.count == 7)
+        #expect(rows.more == 0)
+    }
+
     @Test func a_thread_that_asks_is_one_row() throws {
         #expect(HomeRows(running: try running(20...21), turns: try turns(20...20), most: 6).shown.map(\.id) == [20, 21])
     }

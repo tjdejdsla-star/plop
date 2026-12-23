@@ -51,8 +51,8 @@ import PlopData
 
     @ObservationIgnored private var live: Live?
     @ObservationIgnored private var isShown = false
-    /// 이어진 뒤 첫 소식까지 받았다(`reach` 는 줄이 열린 때부터 이어진 것으로 친다).
-    @ObservationIgnored private(set) var isTold = false
+    /// 이어진 뒤 첫 소식까지 받았다(`reach` 는 줄이 열린 때부터 이어진 것으로 친다). 비어 있다고 말해도 되는 때다.
+    public private(set) var isTold = false
     @ObservationIgnored private let cache: Cache
     @ObservationIgnored private let nudges: Nudges
     /// 본체가 말한 것. 화면이 보는 것은 여기에 `guesses` 를 덧씌운 것이다.
@@ -143,7 +143,7 @@ import PlopData
         case .opened: if reach != .live { reach = .live }
         case .joined(let world, let keys):
             if !keys.isEmpty { take(world) }
-            isTold = true
+            if !isTold { isTold = true }
             nudges.touchAll()
             sendNext()
         case .world(let world, let keys):
