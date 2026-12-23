@@ -15,6 +15,7 @@ pub mod pieces;
 pub mod prompts;
 pub mod result;
 pub mod route;
+pub mod rules;
 pub mod state;
 pub mod store;
 pub mod talk;
