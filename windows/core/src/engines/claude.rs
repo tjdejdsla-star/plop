@@ -1,0 +1,281 @@
+//! Claude Code(`claude -p`, 구독 로그인). server/engines/claude_code.py 의 자리.
+//! 허용이 필요한 동작은 plop 자신(`plop-core gate`)을 MCP 도구로 붙여 확인 카드로 묻는다.
+use super::claude_read::Reader;
+use super::find::{self, Look, Program};
+use super::link::Maker;
+use super::*;
+use crate::conf;
+use regex::Regex;
+use std::sync::LazyLock;
+use std::time::Instant;
+
+/// Claude 에 붙이는 허용 묻는 통로의 이름.
+pub const GATE: &str = "plopgate";
+
+const LOOK: Look = Look { name: "claude", env: "PLOP_CLAUDE", dirs: Vec::new, inside: in_desktop_app };
+
+pub const MAKER: Maker = Maker {
+    id: "claude",
+    kind: "claude_code",
+    name: "Claude",
+    look: LOOK,
+    install: ["irm https://claude.ai/install.ps1 | iex", "curl -fsSL https://claude.ai/install.sh | bash"],
+    status: &["auth", "status"],
+    signed: |o| parse(o.out.get(o.out.find('{')?..)?.trim())["loggedIn"].as_bool(),
+    login: &["auth", "login", "--claudeai"],
+    whose: "브라우저에서 Claude 계정으로",
+    app: ("Claude", &["Claude_"]),
+    profile: "CLAUDE_CONFIG_DIR",
+};
+
+const READ_TOOLS: &str = "Read,Glob,Grep,WebSearch,WebFetch";
+/// 맡긴 일이 쓰는 도구. 예약·계획 모드·알림처럼 plop 이 대신하는 것은 뺀다. 윈도우에 Git Bash 가 없으면 PowerShell 을 쓴다.
+const WORK_TOOLS: &str = "Task,Bash,PowerShell,Read,Edit,Write,Glob,Grep,Skill,WebSearch,WebFetch,ToolSearch,Monitor,TaskStop";
+/// 설정과 상관없이 늘 막는 읽기.
+const NEVER_READ: [&str; 9] = [
+    "Read(//**/*.pem)",
+    "Read(//**/*.key)",
+    "Read(//**/.env)",
+    "Read(//**/.env.*)",
+    "Read(//**/credentials.json)",
+    "Read(//**/token*.json)",
+    "Read(//**/id_rsa*)",
+    "Read(//**/id_ed25519*)",
+    "Read(~/.ssh/**)",
+];
+/// 구독 로그인만 쓰게 지우는 환경 변수. 뒤의 둘은 plop 이 Claude Code 안에서 켜졌을 때 "안에서는 못 켠다"는 거절을 막는다.
+const NOT_OURS: [&str; 7] = [
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_BASE_URL",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+    "CLAUDECODE",
+    "CLAUDE_CODE_ENTRYPOINT",
+];
+/// 명령줄에 바로 적을 지시문의 길이. 윈도우의 명령줄은 모두 합쳐 32,767 글자까지라, 넘으면 파일로 준다.
+const INLINE: usize = 16_000;
+
+pub struct Claude {
+    name: String,
+    conf: Value,
+}
+
+/// Claude 데스크톱 앱이 받아 둔 Claude Code. 스토어 판(MSIX)은 자료 폴더가 따로 있다.
+fn in_desktop_app() -> Vec<PathBuf> {
+    let mut bases: Vec<PathBuf> = std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("Claude")).into_iter().collect();
+    if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
+        let packages = std::fs::read_dir(local.join("Packages")).into_iter().flatten().flatten();
+        let ours = packages.filter(|e| e.file_name().to_string_lossy().starts_with("Claude_"));
+        bases.extend(ours.map(|e| e.path().join("LocalCache").join("Roaming").join("Claude")));
+    }
+    bases.iter().flat_map(|b| find::versions(&b.join("claude-code"), "claude.exe")).collect()
+}
+
+/// 이 실행 동안만 두는 파일. 끝나면 지운다.
+#[derive(Default)]
+struct Papers(Vec<PathBuf>);
+
+impl Papers {
+    fn put(&mut self, name: &str, text: &str) -> Result<String, String> {
+        let path = conf::data().join("run").join(name);
+        write_file(&path, text.as_bytes()).map_err(|e| format!("실행에 쓸 파일을 만들지 못했어요: {e}"))?;
+        self.0.push(path.clone());
+        Ok(path.to_string_lossy().into_owned())
+    }
+}
+
+impl Drop for Papers {
+    fn drop(&mut self) {
+        for p in &self.0 {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+}
+
+/// 사용자가 Claude Code 에 해 둔 설정에서 읽는 것.
+fn user_settings() -> Value {
+    std::fs::read_to_string(conf::home().join(".claude").join("settings.json")).map(|t| parse(&t)).unwrap_or_default()
+}
+
+/// 대화와 나누기는 사용자의 플러그인과 훅 없이 켠다: 켜지는 데 몇 초씩 더 걸리고, 답하는 데 쓰지 않는다.
+fn lean() -> Vec<String> {
+    let off: Map<String, Value> = user_settings()["enabledPlugins"].as_object().into_iter().flatten().map(|(k, _)| (k.clone(), json!(false))).collect();
+    let mut set = json!({"disableAllHooks": true});
+    if !off.is_empty() {
+        set["enabledPlugins"] = Value::Object(off);
+    }
+    vec!["--settings".into(), set.to_string(), "--disable-slash-commands".into()]
+}
+
+/// 맡긴 일에 옮겨 줄 막기 규칙: 늘 막는 것과 사용자가 적어 둔 것.
+fn denied() -> Value {
+    let mut deny: Vec<Value> = NEVER_READ.iter().map(|r| json!(r)).collect();
+    for r in user_settings()["permissions"]["deny"].as_array().into_iter().flatten() {
+        if r.is_string() && !deny.contains(r) {
+            deny.push(r.clone());
+        }
+    }
+    json!({"permissions": {"deny": deny}})
+}
+
+/// 사용자가 Claude Code 에 달아 둔 MCP 서버(모두에 단 것과 그 폴더에 단 것).
+fn user_servers(cwd: &std::path::Path) -> Map<String, Value> {
+    let all = std::fs::read_to_string(conf::home().join(".claude.json")).map(|t| parse(&t)).unwrap_or_default();
+    let here = &all["projects"][cwd.to_string_lossy().trim_end_matches(['/', '\\'])]["mcpServers"];
+    [&all["mcpServers"], here]
+        .into_iter()
+        .filter_map(Value::as_object)
+        .flatten()
+        .filter(|(k, v)| *k != GATE && v.is_object())
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
+}
+
+/// 캘린더·메일·드라이브 같은 claude.ai 연결이 필요한 말인가. 아니면 붙이지 않는다(켜지는 시간과 문맥을 아낀다).
+fn needs_connectors(req: &Req) -> bool {
+    static WORDS: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)캘린더|일정|calendar|gmail|메일|드라이브|drive|구글\s*(문서|시트|슬라이드)|google\s*(docs|sheets|slides)|figma|피그마|bigquery")
+            .unwrap()
+    });
+    req.allow.iter().any(|a| a.contains("claude_ai")) || req.tools == Tools::All && WORDS.is_match(&head(&req.prompt, 4000))
+}
+
+/// 확인 카드의 답을 기다리는 시간(분).
+fn ask_wait_min() -> i64 {
+    int(&conf::get()["ask_wait_min"]).clamp(5, 170)
+}
+
+impl Claude {
+    pub fn new(name: &str, conf: Value) -> Claude {
+        Claude { name: name.into(), conf }
+    }
+
+    fn program(&self) -> Option<Program> {
+        find::program(&LOOK, st(&self.conf["bin"]))
+    }
+
+    /// 지시문. 길거나 줄바꿈을 못 받는 .cmd 면 파일로 준다.
+    fn system(&self, text: &str, batch: bool, papers: &mut Papers) -> Result<Vec<String>, String> {
+        if text.is_empty() {
+            return Ok(vec![]);
+        }
+        if !batch && text.encode_utf16().count() <= INLINE {
+            return Ok(vec!["--append-system-prompt".into(), text.into()]);
+        }
+        Ok(vec!["--append-system-prompt-file".into(), papers.put(&format!("system-{}.md", token(8)), text)?])
+    }
+
+    fn args(&self, app: &A, req: &Req, batch: bool, papers: &mut Papers) -> Result<Vec<String>, String> {
+        let mut a: Vec<String> = vec!["-p".into()];
+        let mut add = |list: &[&str]| a.extend(list.iter().map(|s| s.to_string()));
+        match (req.tools, req.stream) {
+            (Tools::None, false) => add(&["--output-format", "json", "--tools", "", "--strict-mcp-config"]),
+            (Tools::None, true) => add(&["--output-format", "stream-json", "--verbose", "--include-partial-messages", "--tools", "", "--strict-mcp-config"]),
+            (Tools::Read, _) => {
+                add(&["--output-format", "stream-json", "--verbose", "--include-partial-messages", "--tools", READ_TOOLS]);
+                match req.allow.is_empty() {
+                    true => add(&["--strict-mcp-config"]),
+                    false => add(&["--allowedTools", &req.allow.join(",")]),
+                }
+            }
+            (Tools::All, _) => {
+                add(&["--output-format", "stream-json", "--verbose", "--tools", WORK_TOOLS, "--setting-sources", "project,local"]);
+                add(&["--settings", &denied().to_string(), "--disallowedTools", "AskUserQuestion"]); // 옆에 사람이 없어 되묻는 도구는 답이 오지 않는다
+                if let Some(jid) = req.job {
+                    let cfg = papers.put(&format!("mcp-{jid}.json"), &gate(app, req, jid)?.to_string())?;
+                    add(&["--mcp-config", &cfg, "--permission-prompt-tool", &format!("mcp__{GATE}__approve")]);
+                }
+                if req.light || !needs_connectors(req) {
+                    add(&["--strict-mcp-config"]);
+                }
+            }
+        }
+        if req.tools != Tools::All {
+            a.extend(lean());
+        }
+        a.extend(self.system(&req.system, batch, papers)?);
+        if let Some(s) = &req.schema {
+            a.extend(["--json-schema".into(), s.to_string()]);
+        }
+        if !req.model.is_empty() {
+            a.extend(["--model".into(), req.model.clone()]);
+        }
+        if ["low", "medium", "high", "xhigh", "max"].contains(&req.effort.as_str()) && !req.model.contains("haiku") {
+            a.extend(["--effort".into(), req.effort.clone()]);
+        }
+        if let Some(id) = &req.resume {
+            a.extend(["--resume".into(), id.clone()]);
+        }
+        a.extend(self.conf["extra_args"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)));
+        Ok(a)
+    }
+
+    fn command(&self, p: &Program, args: &[String], req: &Req) -> std::process::Command {
+        let mut c = p.command();
+        c.args(args).current_dir(&req.cwd);
+        for k in NOT_OURS {
+            c.env_remove(k);
+        }
+        c.envs(set::profile_dir(&self.conf).map(|d| (MAKER.profile, d)));
+        // 확인 카드의 답을 기다리는 동안 도구가 시간이 넘었다고 끊지 않게
+        c.env("MCP_TOOL_TIMEOUT", ((ask_wait_min() + 10) * 60_000).to_string());
+        if !needs_connectors(req) {
+            c.env("ENABLE_CLAUDEAI_MCP_SERVERS", "false");
+        }
+        // 길어진 일은 20만 토큰쯤에서 앞을 간추린다: 그냥 두면 도구를 부를 때마다 쌓인 것을 모두 다시 읽는다
+        if req.tools == Tools::All && std::env::var_os("CLAUDE_CODE_AUTO_COMPACT_WINDOW").is_none() {
+            c.env("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "200000");
+        }
+        c.envs(req.env.iter().map(|(k, v)| (k, v)));
+        c
+    }
+}
+
+/// 허용 묻는 통로와 사용자의 MCP 서버를 담은 설정. 가벼운 일에는 통로만.
+fn gate(app: &A, req: &Req, jid: i64) -> Result<Value, String> {
+    let me = std::env::current_exe().map_err(|e| format!("plop 의 자리를 알 수 없어요: {e}"))?;
+    let mut servers = if req.light { Map::new() } else { user_servers(&req.cwd) };
+    servers.insert(GATE.into(), json!({"command": me, "args": ["gate"], "env": {"PLOP_URL": app.url(), "PLOP_JOB_ID": jid.to_string()}}));
+    Ok(json!({"mcpServers": servers}))
+}
+
+impl Engine for Claude {
+    fn name(&self) -> &str {
+        &self.name
+    }
+    fn kind(&self) -> &str {
+        "claude_code"
+    }
+    fn label(&self) -> String {
+        set::label_of(&self.conf, "Claude")
+    }
+    fn auth(&self) -> Auth {
+        Auth::Subscription
+    }
+    fn available(&self) -> bool {
+        self.program().is_some()
+    }
+    fn place(&self) -> Option<String> {
+        self.program().map(|p| p.place.to_string_lossy().into_owned())
+    }
+    fn models(&self) -> Vec<String> {
+        set::models_of(&self.conf).unwrap_or_else(|| ["fable", "opus", "sonnet", "haiku"].map(String::from).to_vec())
+    }
+
+    fn run(&self, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {
+        let Some(p) = self.program() else { return Outcome::failed(Fail::Down, "이 PC 에서 Claude Code 를 찾지 못했어요.") };
+        let started = Instant::now();
+        let mut papers = Papers::default();
+        let args = match self.args(app, req, p.batch(), &mut papers) {
+            Ok(a) => a,
+            Err(why) => return Outcome::failed(Fail::Down, why),
+        };
+        let _ = std::fs::create_dir_all(&req.cwd);
+        let mut read = Reader::new(req);
+        match cli::run(&mut self.command(&p, &args, req), &req.prompt, req.limit, stop, &mut |l| read.line(l, on)) {
+            Ok(ended) => read.finish(&ended, stop.is(), started.elapsed()),
+            Err(e) => Outcome::failed(Fail::Down, format!("Claude Code 를 켜지 못했어요: {e}")),
+        }
+    }
+}

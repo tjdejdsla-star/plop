@@ -1,7 +1,37 @@
 //! 한 줄을 받는 곳(server/worker.py 의 받기·대화·계획). 물음이면 바로 답하고, 일이면 나눠 줄에 세운다.
-use crate::app::A;
-use crate::http::Bad;
-use serde_json::{json, Value};
+//!
+//!   capture     화면이 보낸 몸을 읽는다(POST /capture)
+//!   sort        대화 AI 에게 갈지, 바로 일이 될지 가른다
+//!   about       스레드와 끝난 일 안에서 이어 말하기
+//!   reply       대화 AI 에게 묻고 늘어나는 글을 화면에 보낸다(session: 이어 하기, status: 지금 현황)
+//!   split       답 끝의 표시 줄을 떼어 일·확인할 것·예약으로 넘긴다(marks, hand)
+//!   tasks       일을 올린다
+//!   plan        받은 글을 AI 가 일 단위로 나누면 줄에 세운다(amend: 앞 일을 바꾸는 말과 줄 순서)
+//!   route_line  말이 어디로 갔는지 알리고, 사람이 옮긴 것을 기억한다
+mod about;
+mod amend;
+mod attach;
+mod capture;
+mod docs;
+pub mod hand;
+mod lane;
+mod marks;
+mod once;
+mod plan;
+mod plan_ask;
+mod reply;
+mod route_line;
+mod session;
+mod sort;
+mod split;
+mod status;
+mod tasks;
+use crate::engines::Stop;
+use crate::prelude::*;
+use parking_lot::Mutex;
+use std::collections::{HashMap, HashSet};
+
+pub use attach::{save as save_files, MARK as ATT_MARK};
 
 /// 받은 한 줄.
 #[derive(Clone, Debug, Default)]
@@ -21,8 +51,7 @@ pub struct Line {
 
 /// 받아서 처리를 시작하고 바로 답한다(POST /capture 의 답과 같은 모양).
 pub fn take(app: &A, line: Line) -> Result<Value, Bad> {
-    let _ = (app, line);
-    Err(Bad::new(503, "아직 받을 수 없어요."))
+    sort::take(app, line)
 }
 
 /// plop 이 먼저 말한다(예약이 끝났거나 알릴 것이 있을 때).
@@ -30,3 +59,57 @@ pub fn say(app: &A, text: &str, extra: Value) -> i64 {
     let extra = if extra.is_null() { json!({}) } else { extra };
     app.store.add_talk("hub", text, true, extra)
 }
+
+/// 대화 한 차례: 내 말 하나와 답할 자리 하나.
+#[derive(Clone, Debug, Default)]
+struct Turn {
+    me: i64,
+    reply: i64,
+    /// 받은 글(프로젝트 표시와 첨부까지)
+    text: String,
+    src: String,
+    /// '물어보기'로 정해 보냈다: 일로 넘기지 않고 답한다
+    forced: bool,
+    want: Option<String>,
+    here: Value,
+}
+
+/// 켜져 있는 동안 들고 있는 것.
+#[derive(Default)]
+struct Talks {
+    talk: lane::Lane,
+    plan: lane::Lane,
+    /// 답하는 중인 자리와 멈추는 손잡이
+    runs: Mutex<HashMap<i64, Stop>>,
+    /// 다른 차례가 쓰고 있는 이어 하기 번호
+    busy: Mutex<HashSet<String>>,
+    route: route_line::Marks,
+}
+
+fn routes(r: &mut Router) {
+    r.post("/capture", capture::capture);
+    r.get("/att/{s}/{s}", attach::show);
+    r.post("/reroute", route_line::reroute);
+    r.post("/talk/new", about::fresh);
+}
+
+fn state(app: &A, out: &mut Map<String, Value>) {
+    route_line::state(app, out);
+    about::state(app, out);
+}
+
+fn start(app: &A) {
+    once::start(&app.store);
+    plan::recover(app);
+}
+
+/// 끌 때 답하던 AI 를 남겨 두지 않는다.
+fn stop(app: &A) {
+    app.of::<Talks>().runs.lock().values().for_each(Stop::now);
+}
+
+fn finished(app: &A, _: &Row, _: &crate::store::Finish) {
+    route_line::settle(&app.store);
+}
+
+pub const PIECE: Piece = Piece { name: "talkroute", routes, state, start, every: 5, tick: |app| route_line::settle(&app.store), finished, stop, ..Piece::NONE };

@@ -1,7 +1,22 @@
-//! 어느 AI 의 어느 모델에게 얼마나 생각하게 할지 고른다(server/route.py, alloc.py, choice 는 cards.json).
+//! 어느 AI 의 어느 모델에게 얼마나 생각하게 할지 고른다(server/route.py, alloc.py, model_harness.py, cards.json).
 //! 고르기만 한다. 돌리는 것은 work 와 talk.
+//!   need   부탁에 필요한 것       cards  AI 마다의 능력과 모델       alloc  모델·노력의 단계(분배표)
+//!   rank   잘할 차례와 까닭 한 줄   learn  지난 결과와 한도            words  까닭에 쓰는 말
+pub mod alloc;
+pub mod cards;
+pub mod learn;
+pub mod need;
+pub mod rank;
+pub mod words;
+
 use crate::app::A;
-use crate::engines::Role;
+use crate::engines::{self, Auth, Role, E};
+use crate::store::Row;
+use crate::util::*;
+use crate::{conf, models};
+use cards::{Ai, Rules, Seat, EFFORTS};
+use need::Need;
+use rank::Facts;
 use serde_json::Value;
 
 /// 무엇을 맡기려는가.
@@ -21,6 +36,47 @@ pub struct Want {
     pub redo: i64,
     /// 이미 안 된 AI(한도, 꺼짐)
     pub skip: Vec<String>,
+    /// 계획이 적은 난이도(jobs.lvl): easy, normal, hard
+    pub level: String,
+    /// 계획이 적은 표시(jobs.uses): "web,see,hear,long,feel,risk"
+    pub uses: String,
+    /// 기다리는 사람이 있는 가벼운 부탁
+    pub quick: bool,
+    /// 검토에서 모자랐던 결과를 다시 고치는 일
+    pub stuck: bool,
+    /// engine 을 정한 까닭: 빈 글(사용자가 고름), named, resume, handoff, short, review
+    pub how: String,
+    /// how 가 handoff·short 일 때 까닭의 앞부분("Codex가 한도에 닿아")
+    pub note: String,
+    /// 하던 대화를 가진 AI. 비슷하면 이 AI 가 이긴다
+    pub stick: Option<String>,
+}
+
+impl Want {
+    /// 저장된 일에서. 이미 맡던 AI 를 이어 갈지는 부르는 쪽이 engine 과 how 로 정한다.
+    pub fn of_job(app: &A, j: &Row) -> Want {
+        let sql = "SELECT COUNT(*) n FROM marks WHERE job_id=? AND what IN ('redo','fix','down')";
+        let entry = j.oi("entry_id").map(|e| app.store.q("SELECT text FROM entries WHERE id=?", [e])).unwrap_or_default();
+        let files = entry.first().and_then(|e| e.s("text").split_once("\n\n[첨부]\n").map(|x| x.1.to_string()));
+        let mut text = format!("{}\n{}", j.s("raw"), j.s("title"));
+        if let Some(f) = files {
+            text += &format!("\n\n[첨부]\n{f}");
+        }
+        let own = |k: &str| j.os(k).filter(|s| !s.is_empty()).map(String::from);
+        Want {
+            cat: j.s("cat").into(),
+            text,
+            size: j.s("size").into(),
+            engine: own("want"),
+            effort: own("effort"),
+            need: j.v("need").clone(),
+            redo: app.store.q(sql, [j.i("id")]).first().map(|r| r.i("n")).unwrap_or(0),
+            level: j.s("lvl").into(),
+            uses: j.s("uses").into(),
+            quick: j.s("kind") == "quick",
+            ..Default::default()
+        }
+    }
 }
 
 /// 고른 것. jobs.pick 에 그대로 적힌다.
@@ -39,26 +95,221 @@ pub struct Pick {
     /// 왜 이 AI 인지 한 줄
     #[serde(skip_serializing_if = "String::is_empty")]
     pub why: String,
-    /// user(사용자가 정함), card(분배표), only(하나뿐)
+    /// user(사용자가 정함), ai·rule(일의 모습), only(하나뿐), order, level, save …
     pub by: String,
+    /// 일의 종류
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub need: String,
+    /// 노력의 몇 칸째 / 모두 몇 칸
+    #[serde(skip_serializing_if = "is_zero")]
+    pub effort_step: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub effort_of: usize,
+    /// 분배표에서 따져 본 것 {step, base, trace}
+    #[serde(skip_serializing_if = "Value::is_null")]
+    pub alloc: Value,
+    /// 모델과 노력을 고른 까닭
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub how: String,
 }
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+const NO_AI: &str = "지금 쓸 수 있는 AI 가 없어요. 설정 > AI 에서 연결해 주세요.";
 
 /// 고른다. 쓸 수 있는 AI 가 없으면 화면에 보일 까닭.
 pub fn pick(app: &A, role: Role, want: &Want) -> Result<Pick, String> {
-    let _ = app;
-    let first = crate::engines::chain(role, want.engine.as_deref()).into_iter().find(|(e, _)| !want.skip.iter().any(|s| s == e.name()));
-    let Some((e, model)) = first else {
-        return Err("지금 쓸 수 있는 AI 가 없어요. 설정 > AI 에서 연결해 주세요.".into());
-    };
-    let effort = want.effort.clone().unwrap_or_default();
-    Ok(Pick {
-        engine: e.name().into(),
-        label: e.label(),
-        model_label: crate::models::label(e.name(), &model),
-        effort_label: crate::models::effort_label(&effort).into(),
-        model,
-        effort,
-        why: String::new(),
-        by: if want.engine.is_some() { "user" } else { "only" }.into(),
-    })
+    order(app, role, want).into_iter().next().ok_or_else(|| NO_AI.into())
 }
+
+/// 맡길 차례. 앞의 것이 안 되면 다음 것에게 넘긴다.
+pub fn order(app: &A, role: Role, want: &Want) -> Vec<Pick> {
+    let named = want.engine.as_deref().filter(|w| !w.is_empty());
+    let skip = |n: &str| want.skip.iter().any(|s| s == n);
+    let ready: Vec<(E, String)> = engines::chain(app, role, named).into_iter().filter(|(e, _)| !skip(e.name())).collect();
+    let resting = resting(app, role, named, want, &ready);
+    let waiting = ready.is_empty();
+    let seats: Vec<(Ai, String)> = if waiting { &resting } else { &ready }.iter().map(|(e, m)| (Ai::of(e), m.clone())).collect();
+    if seats.is_empty() {
+        return vec![];
+    }
+    let rules = Rules::now();
+    let known = learn::known(app, &engines::all().iter().map(Ai::of).collect::<Vec<_>>(), &rules);
+    let need = Need { save: rules.save.clone(), pace: known.pace.clone(), past: known.past.clone(), ..need::read(want) };
+    let facts = Facts { stick: want.stick.clone(), others_resting: !resting.is_empty() && !waiting, ..known.facts };
+    let away: Vec<(Ai, String)> = if waiting { vec![] } else { resting.iter().map(|(e, m)| (Ai::of(e), m.clone())).collect() };
+    let chooser = Chooser { role, want, need, facts, rules, waiting, away };
+    chooser.run(seats, named.map(|w| w.split(':').next().unwrap_or(w)))
+}
+
+/// 깔려 있고 로그인도 됐지만 한도로 쉬는 AI.
+fn resting(app: &A, role: Role, named: Option<&str>, want: &Want, ready: &[(E, String)]) -> Vec<(E, String)> {
+    let c = conf::get();
+    let listed = c["roles"][role.name()].as_array().into_iter().flatten().map(|r| (st(&r["engine"]).to_string(), st(&r["model"]).to_string()));
+    let first = named.map(|w| w.split_once(':').map(|(e, m)| (e.to_string(), m.to_string())).unwrap_or((w.to_string(), String::new())));
+    let mut out: Vec<(E, String)> = vec![];
+    for (name, model) in first.into_iter().chain(listed) {
+        let taken = ready.iter().chain(&out).any(|(e, _)| e.name() == name) || want.skip.contains(&name);
+        if let Some(e) = (!taken).then(|| engines::get(&name)).flatten().filter(|e| e.available() && engines::resting(app, &name).is_some()) {
+            out.push((e, model));
+        }
+    }
+    out
+}
+
+impl Ai {
+    pub fn of(e: &E) -> Ai {
+        let conf = conf::get()["engines"][e.name()].clone();
+        let models = Some(e.models()).filter(|m| !m.is_empty());
+        Ai { name: e.name().into(), label: e.label(), kind: e.kind().into(), auth: e.auth(), models, conf }
+    }
+}
+
+/// 고르기 한 번. AI 를 부르지도 저장소를 보지도 않아, 같은 재료면 늘 같은 답이 나온다.
+pub struct Chooser<'a> {
+    pub role: Role,
+    pub want: &'a Want,
+    pub need: Need,
+    pub facts: Facts,
+    pub rules: Rules,
+    /// 모두 쉬는 중이라 쉬는 것 가운데서 고른다
+    pub waiting: bool,
+    /// 쉬고 있어 이번에는 못 맡는 AI
+    pub away: Vec<(Ai, String)>,
+}
+
+impl Chooser<'_> {
+    fn seat(&self) -> Seat {
+        match self.role {
+            Role::Work => Seat::Work,
+            Role::Talk => Seat::Talk,
+            Role::Plan => Seat::Plan,
+        }
+    }
+
+    pub fn run(&self, seats: Vec<(Ai, String)>, named: Option<&str>) -> Vec<Pick> {
+        let seats: Vec<(Ai, String)> = self.able(seats.into_iter().map(|(a, m)| self.with_model(a, m)).collect(), named);
+        let list: Vec<(&Ai, String)> = seats.iter().map(|(a, m)| (a, m.clone())).collect();
+        // 사용자가 고른 AI(또는 하던 대화의 AI)가 되면 그것이 맨 앞이고, 나머지는 넘길 차례로 세운다
+        if let Some(first) = seats.first().filter(|(a, _)| Some(a.name.as_str()) == named) {
+            let how = if self.want.how.is_empty() { "user" } else { &self.want.how };
+            let mut out = vec![self.made(&first.0, &first.1, words::fixed(how, &first.0.label, &self.want.note), how, false)];
+            out.extend(self.ranked(&list[1..]));
+            return out;
+        }
+        let mut out = self.ranked(&list);
+        if let Some(p) = out.first_mut() {
+            if let Some((how, extra)) = self.turn(&seats, p, named) {
+                let why = words::fixed(how, &p.label, &extra);
+                p.why = format!("{why} {}", p.how).trim().to_string();
+                p.by = how.into();
+            }
+        }
+        out
+    }
+
+    /// 꼭 필요한 것을 못 하는 AI 는 뺀다. 아무도 못 하면 그 가운데 가장 맞는 AI 라도 하게 그대로 둔다. 사용자가 고른 AI 는 늘 남긴다.
+    fn able(&self, seats: Vec<(Ai, String)>, named: Option<&str>) -> Vec<(Ai, String)> {
+        let can = |(a, m): &(Ai, String)| Some(a.name.as_str()) == named || !rank::lacks(a, m, &self.need, self.seat());
+        if seats.iter().any(can) {
+            seats.into_iter().filter(can).collect()
+        } else {
+            seats
+        }
+    }
+
+    /// 고른 까닭보다 먼저 말할 사정(고르신 AI 를 못 씀, 내 컴퓨터에서만, 모두 쉼, 더 맞는 AI 가 쉼).
+    fn turn(&self, seats: &[(Ai, String)], got: &Pick, named: Option<&str>) -> Option<(&'static str, String)> {
+        if let Some(n) = named.filter(|_| self.want.how.is_empty()) {
+            let label = self.away.iter().find(|(a, _)| a.name == n).map(|(a, _)| a.label.clone()).or_else(|| engines::get(n).map(|e| e.label()));
+            return Some(("chosen_rest", label?));
+        }
+        let c = conf::get();
+        if !self.want.cat.is_empty() && c["local_only_cats"].as_array().is_some_and(|a| a.iter().any(|x| x == self.want.cat.as_str())) {
+            return Some(("local", String::new()));
+        }
+        if self.waiting {
+            return Some(("wait", String::new()));
+        }
+        if self.away.is_empty() || got.by == "only" {
+            return None;
+        }
+        let away: Vec<(Ai, String)> = self.away.iter().map(|(a, m)| self.with_model(a.clone(), m.clone())).collect();
+        let all: Vec<(&Ai, String)> = seats.iter().chain(&away).map(|(a, m)| (a, m.clone())).collect();
+        let free = Facts { used: Default::default(), load: Default::default(), ..self.facts.clone() };
+        let best = rank::rank(&all, &self.need, self.seat(), &free, &self.rules);
+        let (i, _) = best.order.first()?;
+        let better = *i >= seats.len() && !["order", "none", "only", "spread"].contains(&best.by.as_str());
+        better.then(|| ("cool", all[*i].0.label.clone()))
+    }
+
+    /// 자리에 모델이 적혀 있지 않으면 일에 맞는 모델을 고른다.
+    fn with_model(&self, ai: Ai, model: String) -> (Ai, String) {
+        let model = if model.is_empty() { st(&ai.conf["model"]).to_string() } else { model };
+        let by_table = ai.conf["by_kind"] != false && !self.rules.order;
+        let model = match model.is_empty() && by_table {
+            true => rank::best_model(&ai, &ai.model_for(&self.need, self.seat()), &self.need, self.seat()),
+            false => model,
+        };
+        (ai, model)
+    }
+
+    fn ranked(&self, list: &[(&Ai, String)]) -> Vec<Pick> {
+        let r = rank::rank(list, &self.need, self.seat(), &self.facts, &self.rules);
+        let first = |n: usize| n == 0;
+        r.order
+            .iter()
+            .enumerate()
+            .map(|(n, (i, model))| {
+                let (ai, why) = (list[*i].0, if first(n) { r.why.clone() } else { String::new() });
+                self.made(ai, model, why, if first(n) { &r.by } else { "" }, true)
+            })
+            .collect()
+    }
+
+    /// 고른 AI 에 실제로 쓸 모델과 노력을 붙인다.
+    fn made(&self, ai: &Ai, model: &str, why: String, by: &str, need: bool) -> Pick {
+        let asked = self.want.effort.as_deref().filter(|e| EFFORTS.contains(e)).unwrap_or("");
+        let model = ai.with_effort(model, asked);
+        let own = cards::split_effort(&model).1;
+        let effort = match ai.kind.as_str() {
+            "claude_code" if !asked.is_empty() && !model.contains("haiku") => asked.to_string(),
+            "claude_code" if self.role == Role::Work => ai.effort_for(&self.need, &model),
+            "claude_code" => String::new(),
+            _ if !own.is_empty() => own.to_string(),
+            _ => asked.to_string(),
+        };
+        let plan = (self.role == Role::Work).then(|| ai.plan(&self.need)).flatten().filter(|p| model.is_empty() || p.model == model);
+        let label = models::short(&model);
+        let how = plan.as_ref().filter(|_| asked.is_empty()).map(|p| p.why(if label.is_empty() { &model } else { label })).unwrap_or_default();
+        Pick {
+            engine: ai.name.clone(),
+            label: ai.label.clone(),
+            model_label: label.into(),
+            effort_label: models::effort_label(&effort).into(),
+            effort_step: EFFORTS.iter().position(|e| *e == effort).map(|i| i + 1).unwrap_or(0),
+            effort_of: match effort.as_str() {
+                "" => 0,
+                "max" => 5,
+                _ => 4,
+            },
+            why: format!("{why} {how}").trim().to_string(),
+            by: by.into(),
+            need: if need { self.need.kind.clone() } else { String::new() },
+            alloc: plan.map(|p| p.value()).unwrap_or(Value::Null),
+            how,
+            model,
+            effort,
+        }
+    }
+}
+
+/// 돈을 내고 쓰는 열쇠나 구독이 아니라 내 컴퓨터에서 도는 AI 인가.
+pub fn is_local(e: &E) -> bool {
+    e.auth() == Auth::Local
+}
+
+#[cfg(test)]
+mod tests;

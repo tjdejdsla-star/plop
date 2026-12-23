@@ -46,7 +46,18 @@ impl Piece {
 }
 
 /// 붙은 조각. 위에서부터 주소를 찾고 차례대로 상태를 다듬는다.
-pub const PIECES: &[Piece] = &[crate::basic::PIECE, crate::threads::PIECE, crate::permissions::PIECE, crate::choice::PIECE];
+pub const PIECES: &[Piece] = &[
+    crate::basic::PIECE,
+    crate::threads::PIECE,
+    crate::engines::PIECE,
+    crate::usage::PIECE,
+    crate::talk::PIECE,
+    crate::work::PIECE,
+    crate::result::PIECE,
+    crate::workbench::PIECE,
+    crate::permissions::PIECE,
+    crate::choice::PIECE,
+];
 
 /// 붙은 조각의 이름(GET /health 의 features).
 pub fn features() -> Map<String, Value> {
@@ -140,6 +151,5 @@ pub fn ask_choices(more: &Value) -> Vec<(String, Value)> {
 
 /// 같은 일을 가리키는 다른 알림들(하나를 읽으면 함께 읽음).
 pub fn same_notice(s: &crate::store::Store, id: i64) -> Vec<i64> {
-    let _ = (s, id);
-    vec![]
+    crate::threads::notice::same(s, id)
 }

@@ -56,9 +56,9 @@ pub fn judge(app: &A, call: &Call<'_>) -> Verdict {
     judge_in(app, call, None)
 }
 
-/// 일이 도는 폴더(cwd)를 아는 쪽은 이것을 부른다. 상대 길을 바르게 푼다.
+/// 일이 도는 폴더(cwd)를 아는 쪽은 이것을 부르거나 입력의 "cwd" 칸에 적는다. 상대 길을 바르게 푼다.
 pub fn judge_in(app: &A, call: &Call<'_>, cwd: Option<&str>) -> Verdict {
-    judge::decide(app, call, cwd).verdict
+    judge::decide(app, call, cwd.or(call.input["cwd"].as_str())).verdict
 }
 
 /// 카드의 답을 기다린다. 허용이면 Ok, 아니면 AI 에게 줄 말.

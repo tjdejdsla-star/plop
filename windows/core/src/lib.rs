@@ -18,15 +18,18 @@ pub mod pieces;
 pub mod prompts;
 pub mod result;
 pub mod route;
+pub mod rules;
 pub mod state;
 pub mod store;
 pub mod talk;
 pub mod threads;
+pub mod usage;
 #[macro_use]
 pub mod util;
 pub mod voice;
 pub mod web;
 pub mod work;
+pub mod workbench;
 
 /// 조각을 쓸 때 늘 함께 쓰는 것.
 pub mod prelude {

@@ -1,0 +1,175 @@
+//! 스레드 여럿을 물음 몇 번으로 한꺼번에 읽은 자료(server/thread_read.py). 순서와 표시 뜻은 flow·card 가 정한다.
+//!
+//! 목록, 프로젝트 카드, 알림함, 작업실이 모두 `Page::read` 하나로 읽는다. 스레드가 수백 개여도 물음 수는 같다.
+use crate::store::{Row, Store};
+use crate::util::*;
+use serde_json::Value;
+use std::collections::{HashMap, HashSet};
+
+/// 하고 있거나 기다리는 일
+pub const ACTIVE: [&str; 3] = ["running", "planning", "queued"];
+/// 줄 화면 끝에 보일 "지금까지"(가벼운 AI 가 묶어 적은 것)
+pub const SOFAR: &str = "flow_sofar:";
+
+/// 긴 글과 첨부 원문은 상세에서만 읽는다.
+const JOBS: &str = "SELECT i.thread, i.ref, j.id, j.status, j.kind, j.title, j.summary, j.path, j.created, j.started, j.finished, j.error, \
+    j.pick, j.engine, j.model, j.effort, j.session_id, j.report, j.parent, \
+    CASE WHEN j.status IN ('running','planning') THEN j.notes END AS notes, \
+    CASE WHEN j.status IN ('running','planning','queued') THEN j.plan END AS plan \
+    FROM thread_items i LEFT JOIN jobs j ON j.id=i.ref WHERE i.kind='job' AND i.thread IN ({ids}) ORDER BY i.thread, i.ref";
+const DETAIL_JOBS: &str =
+    "SELECT i.thread, i.ref, j.* FROM thread_items i LEFT JOIN jobs j ON j.id=i.ref WHERE i.kind='job' AND i.thread IN ({ids}) ORDER BY i.thread, i.ref";
+const LAST: &str = "SELECT t.id AS thread, i.kind, i.ref, a.text FROM threads t JOIN thread_items i ON i.rowid=(\
+    SELECT rowid FROM thread_items WHERE thread=t.id ORDER BY at DESC, rowid LIMIT 1) \
+    LEFT JOIN talk a ON i.kind!='job' AND a.id=i.ref WHERE t.id IN ({ids})";
+
+/// `{ids}` 자리에 번호들을 넣어 묻는다. 800개씩 나눈다.
+pub fn select<T: rusqlite::ToSql>(s: &Store, sql: &str, ids: &[T]) -> Vec<Row> {
+    ids.chunks(800).flat_map(|part| s.q(&sql.replace("{ids}", &marks(part.len())), rusqlite::params_from_iter(part))).collect()
+}
+
+pub fn marks(n: usize) -> String {
+    vec!["?"; n].join(",")
+}
+
+/// kv 여러 개를 한 번에.
+pub fn kv_many(s: &Store, keys: &[String]) -> HashMap<String, Value> {
+    select(s, "SELECT k,v FROM kv WHERE k IN ({ids})", keys).into_iter().map(|r| (r.s("k").to_string(), r.json("v"))).collect()
+}
+
+fn grouped(rows: Vec<Row>, key: &str) -> HashMap<i64, Vec<Row>> {
+    let mut out: HashMap<i64, Vec<Row>> = HashMap::new();
+    for r in rows {
+        out.entry(r.i(key)).or_default().push(r);
+    }
+    out
+}
+
+/// 끝난 자취가 남은 일만(다른 일과 합쳐져 거둔 일은 뺀다).
+pub fn visible(j: &Row) -> bool {
+    j.s("status") != "canceled" || j.b("summary") || j.b("path")
+}
+
+#[derive(Default)]
+pub struct Page {
+    /// 스레드마다 든 일(번호 순, 거둔 일도 든다)
+    jobs: HashMap<i64, Vec<Row>>,
+    /// 일마다 거느린 미션·검토
+    kids: HashMap<i64, Vec<i64>>,
+    /// 진행 중인 큰일의 하는 중인 미션(새것 먼저)
+    working: HashMap<i64, Vec<Row>>,
+    pub asks: HashMap<i64, Vec<Row>>,
+    pub mine: HashMap<i64, Vec<Row>>,
+    pub drafts: HashMap<i64, Value>,
+    /// 결과를 아직 열어 보지 않은 일
+    pub fresh: HashSet<i64>,
+    /// 지금 도는 AI(engine, model)
+    pub runs: HashMap<i64, Row>,
+    pub last: HashMap<i64, Row>,
+    pub sofar: HashMap<i64, Value>,
+}
+
+impl Page {
+    /// 목록에 필요한 것만.
+    pub fn read(s: &Store, ids: &[i64]) -> Page {
+        Page::load(s, ids, false)
+    }
+
+    /// 스레드 하나를 펼칠 때: 일의 모든 칸.
+    pub fn detail(s: &Store, id: i64) -> Page {
+        Page::load(s, &[id], true)
+    }
+
+    fn load(s: &Store, ids: &[i64], detail: bool) -> Page {
+        let mut p = Page::default();
+        if ids.is_empty() {
+            return p;
+        }
+        let _g = s.lock(); // 읽는 동안 일이 바뀌어 앞뒤가 어긋나지 않게
+        p.read_jobs(s, ids, detail);
+        p.read_status(s);
+        p.last = select(s, LAST, ids).into_iter().map(|r| (r.i("thread"), r)).collect();
+        let many: Vec<String> = p.jobs.iter().filter(|(_, v)| v.len() > 1).map(|(t, _)| format!("{SOFAR}{t}")).collect();
+        p.sofar = kv_many(s, &many).into_iter().map(|(k, v)| (int(&Value::from(&k[SOFAR.len()..])), v)).collect();
+        p
+    }
+
+    fn read_jobs(&mut self, s: &Store, ids: &[i64], detail: bool) {
+        let rows = select(s, if detail { DETAIL_JOBS } else { JOBS }, ids);
+        for r in rows.into_iter().filter(|r| !r.v("id").is_null()) {
+            self.jobs.entry(r.i("thread")).or_default().push(r);
+        }
+        let all = self.all();
+        for r in select(s, "SELECT id,parent FROM jobs WHERE parent IN ({ids}) ORDER BY id", &all) {
+            self.kids.entry(r.i("parent")).or_default().push(r.i("id"));
+        }
+        let big: Vec<i64> = self.each().filter(|j| j.s("kind") == "project" && ACTIVE.contains(&j.s("status"))).map(|j| j.i("id")).collect();
+        self.working = grouped(select(s, "SELECT * FROM jobs WHERE parent IN ({ids}) AND status='running' ORDER BY id DESC", &big), "parent");
+    }
+
+    fn read_status(&mut self, s: &Store) {
+        let own = self.all();
+        let family: Vec<i64> = own.iter().chain(self.kids.values().flatten()).copied().collect();
+        self.asks = grouped(select(s, "SELECT * FROM asks WHERE status='pending' AND job_id IN ({ids}) ORDER BY id", &family), "job_id");
+        self.mine = grouped(select(s, "SELECT * FROM mine WHERE status='open' AND job_id IN ({ids}) ORDER BY id DESC", &own), "job_id");
+        let keys: Vec<String> = own.iter().map(|i| format!("drafts:{i}")).collect();
+        self.drafts = kv_many(s, &keys).into_iter().map(|(k, v)| (int(&Value::from(&k["drafts:".len()..])), v)).collect();
+        self.fresh = select(s, "SELECT DISTINCT job_id FROM done WHERE fresh=1 AND job_id IN ({ids})", &own).iter().map(|r| r.i("job_id")).collect();
+        let running: Vec<i64> = self.each().filter(|j| j.s("status") == "running").map(|j| j.i("id")).collect();
+        for r in select(s, "SELECT job_id,engine,model FROM runs WHERE ok IS NULL AND job_id IN ({ids}) ORDER BY started DESC, id", &running) {
+            self.runs.entry(r.i("job_id")).or_insert(r);
+        }
+    }
+
+    fn each(&self) -> impl Iterator<Item = &Row> {
+        self.jobs.values().flatten()
+    }
+
+    fn all(&self) -> Vec<i64> {
+        let mut ids: Vec<i64> = self.each().map(|j| j.i("id")).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        ids
+    }
+
+    /// 이 스레드의 일 모두(거둔 것도).
+    pub fn raw(&self, thread: i64) -> &[Row] {
+        self.jobs.get(&thread).map(Vec::as_slice).unwrap_or(&[])
+    }
+
+    /// 이 스레드에서 보일 일.
+    pub fn jobs(&self, thread: i64) -> Vec<&Row> {
+        self.raw(thread).iter().filter(|j| visible(j)).collect()
+    }
+
+    pub fn kids(&self, job: i64) -> &[i64] {
+        self.kids.get(&job).map(Vec::as_slice).unwrap_or(&[])
+    }
+
+    /// 큰일이면 지금 하는 미션들.
+    pub fn working(&self, job: i64) -> &[Row] {
+        self.working.get(&job).map(Vec::as_slice).unwrap_or(&[])
+    }
+
+    /// 일 번호와 그 일이 거느린 미션 번호. 미션의 확인 카드도 그 스레드의 것이다.
+    pub fn family(&self, jobs: &[&Row]) -> Vec<i64> {
+        jobs.iter().map(|j| j.i("id")).chain(jobs.iter().flat_map(|j| self.kids(j.i("id")).iter().copied())).collect()
+    }
+
+    /// 이 스레드를 대표하는 일: 도는 것, 기다리는 것, 가장 나중 것 차례.
+    pub fn latest(&self, thread: i64) -> Option<&Row> {
+        self.raw(thread)
+            .iter()
+            .filter(|j| !(j.s("status") == "canceled" && j.v("summary").is_null() && j.v("path").is_null()))
+            .max_by_key(|j| (j.s("status") == "running", ["planning", "queued"].contains(&j.s("status")), j.i("id")))
+    }
+
+    /// 안 끝난 일에 답을 기다리는 확인 카드가 있나.
+    pub fn waiting(&self, thread: i64) -> bool {
+        self.raw(thread).iter().any(|j| !["done", "canceled"].contains(&j.s("status")) && self.asks.contains_key(&j.i("id")))
+    }
+
+    pub fn by_id(&self, thread: i64, job: i64) -> Option<&Row> {
+        self.raw(thread).iter().find(|j| j.i("id") == job)
+    }
+}

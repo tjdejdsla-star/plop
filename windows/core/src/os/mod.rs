@@ -71,6 +71,11 @@ pub fn trash(path: &Path) -> Result<(), String> {
     imp::trash(path)
 }
 
+/// 메모장이 예전에 쓰던 한국어 글자표(CP949)로 적힌 글을 푼다. 그 글자표가 없는 곳에서는 None.
+pub fn cp949(raw: &[u8]) -> Option<String> {
+    imp::cp949(raw)
+}
+
 /// 화면 말의 나라("ko", "en"). 모르면 None.
 pub fn language() -> Option<String> {
     imp::language()
