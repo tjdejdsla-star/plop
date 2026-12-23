@@ -1,7 +1,7 @@
 //! 화면이 일을 다루는 주소(server/server.py 의 /jobs·/order·/worker, server/jobctl.py 의 잠시 멈추기).
 use super::desk::desk;
 use super::followup::{self, Config};
-use super::{folders, queue};
+use super::{control, folders, queue, remarks};
 use crate::app::A;
 use crate::http::*;
 use crate::store::Row;
@@ -17,11 +17,20 @@ pub fn routes(r: &mut Router) {
     r.post("/jobs/{n}/seen", seen);
     r.post("/jobs/{n}/rate", rate);
     r.post("/jobs/{n}/{pause|resume}", freeze);
+    r.post("/jobs/{n}/edit", control::edit);
+    r.post("/jobs/{n}/now", control::first);
+    r.post("/jobs/{n}/change", control::change);
+    r.post("/jobs/{n}/terminal", control::terminal);
+    r.get("/jobs/{n}/notes", remarks::show);
+    r.post("/jobs/{n}/notes", remarks::add);
+    r.delete("/jobs/{n}/notes", remarks::clear);
+    r.post("/jobs/{n}/notes/send", remarks::send);
     r.post("/order", order);
     r.post("/worker", worker);
+    r.get("/worker/stopall", |app, _| Ok(control::all_info(app).into()));
 }
 
-fn find(app: &A, rq: &Rq) -> Result<Row, Bad> {
+pub(super) fn find(app: &A, rq: &Rq) -> Result<Row, Bad> {
     app.store.job(rq.n(0)).ok_or_else(|| Bad::new(404, "그 일을 찾지 못했어요."))
 }
 
@@ -163,7 +172,8 @@ fn worker(app: &A, rq: &Rq) -> Res {
     match d.get("action").map(st) {
         Some("pause") => queue::pause(app, true),
         Some("resume") => queue::pause(app, false),
-        _ => return bad(400, "action 은 pause, resume 가운데 하나여야 해요."),
+        Some("stop_all") => return Ok(control::stop_all(app).into()),
+        _ => return bad(400, "action 은 pause, resume, stop_all 가운데 하나여야 해요."),
     }
     Ok(json!({"worker": queue::word(app)}).into())
 }

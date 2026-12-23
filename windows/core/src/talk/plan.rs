@@ -134,10 +134,12 @@ pub(super) fn run(app: &A, entry: i64, list: Vec<(E, String)>) {
         s.note_quiet(*id, "계획을 세우는 중");
     }
     s.changed();
+    let words = |ids: &[i64]| ids.iter().filter_map(|id| s.job(*id)).map(|j| j.s("raw").to_string()).collect::<Vec<_>>();
+    let said = words(&cards);
     for (eng, model) in list {
         let got = ask(app, &e, &eng, &model);
-        if planning(s, entry) != cards {
-            return; // 나누는 사이에 사람이 거뒀다
+        if planning(s, entry) != cards || words(&cards) != said {
+            return; // 나누는 사이에 사람이 거두거나 글을 고쳤다
         }
         if let Some((items, earlier)) = got {
             return Plan { app, entry: &e, cards, earlier, who: eng.label() }.apply(items);

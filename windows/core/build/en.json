@@ -197,5 +197,6 @@
   "새 시안을 만들지 못했어요.": "plop couldn't make new drafts.",
   "앞 시안에서 고를 수 있어요.": "You can still choose from the earlier drafts.",
   "고른 시안: {1}안 「{2}」.": "Chosen draft: {1} “{2}”.",
-  "이 안으로 이어서 마무리해요.": "plop is finishing it that way."
+  "이 안으로 이어서 마무리해요.": "plop is finishing it that way.",
+  "action 은 pause, resume, stop_all 가운데 하나여야 해요.": "action must be pause, resume, or stop_all."
 }
