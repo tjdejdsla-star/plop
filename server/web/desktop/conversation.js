@@ -131,7 +131,7 @@ function renderConversation(fresh=false){
 function saveAnchor(){
  const scroll=q('#log'), top=scroll.getBoundingClientRect().top;
  const nodes=[...q('#messages').children],idx=nodes.findIndex(el=>el.getBoundingClientRect().bottom>top);
- return {bottom:scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop<56,y:scroll.scrollTop,
+ return {bottom:belowEnd()<56,y:scroll.scrollTop,
   len: nodes.length,idx,dy:idx<0?0:nodes[idx].getBoundingClientRect().top-top}
 }
 function rememberPosition(){if(!X.loading&&!X.loadError)X.positions.set(currentKey(),saveAnchor())}
@@ -141,12 +141,22 @@ function restoreAnchor(pos){
  else if(nodes[pos.idx]&&pos.len===nodes.length)scroll.scrollTop+=nodes[pos.idx].getBoundingClientRect().top-scroll.getBoundingClientRect().top-pos.dy;
  else scroll.scrollTop=pos.y
 }
-function followEnd(){const el=q('#log');q('.jump').hidden=el.scrollHeight-el.scrollTop-el.clientHeight<72}
+function followEnd(){const left=belowEnd();X.ended=left<56;q('.jump').hidden=left<72}
+/* 스레드의 최근 활동: 주고받은 말과 차례마다의 답 */
+function threadEvents(){
+ const lines=timeline(),turns=turnsOf(lines),jobs=new Map(lines.filter(r=>r.kind==='job').map(r=>[r.id,r])),name={id:X.thread,title:currentTitle()};
+ return lines.flatMap(r=>{
+  if(r.kind==='talk')return {...name,at:r.at,text:r.text,job:0};
+  if(r.kind==='step'&&jobs.has(r.job))return {...name,at:r.at,text:r===turns.get(r.job).at(-1)?jobText(jobs.get(r.job),r):r.sum||r.t,job:r.job};
+  return r.kind==='job'&&!turns.has(r.id)?{...name,at:r.at,text:jobText(r),job:r.id}:[]
+ })
+}
 function renderActivity(){
  const events=X.thread?timeline().map(r=>({id:X.thread,title:currentTitle(),at:r.at,text:r.summary||r.text||r.title,job:r.kind==='job'?r.id:0})):
   roomEvents().filter(r=>['step','done','start','ask'].includes(r.k)).map(r=>({id:r.line,title:r.title,at:r.at,text:r.text||r.what||(r.k==='start'?'시작':''),job:r.job}));
  const data=(events.length?events:rowsHere().map(t=>({id:t.id,job:t.job,at:t.updated,title:t.title,text:t.sub||t.model})).sort((a,b)=>a.at-b.at)).slice(-3).reverse();
  setHtml('#activity',`<div class="mini-tabs">${textBtn('history','최근 활동')}${textBtn('terminal','터미널')}<div class="grow"></div>${icon('activity','최근 활동 닫기','x')}</div>${data.map(e=>btn('look',e.title||'자세히 보기',
+const belowEnd=()=>{const el=q('#log');return el.scrollHeight-el.scrollTop-el.clientHeight};   // 아래로 더 남은 길이
   `<time>${hm(e.at)}</time>`+(X.thread?`<span class="truncate grow">${esc(e.text)}</span>`:`${agent(item(e.id)?.engine,true)}<span class="truncate">${esc(e.title)}</span><span class="truncate muted">${esc(e.text)}</span>`),'activity-row'+(X.thread?' own':''),{id:e.id,job:e.job||0})).join('')||'<p class="muted">아직 활동이 없어요</p>'}`)
 }
 const decisionKey=(t,a)=>JSON.stringify([t.id,t.need?.ref,t.need?.text,a]);
