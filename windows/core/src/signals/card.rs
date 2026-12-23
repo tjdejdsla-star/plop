@@ -176,13 +176,14 @@ pub fn drop_quietly(s: &Store, who: &str) {
     }
 }
 
-/// 스레드마다 답을 기다리는 신호(여럿이면 가장 나중 것).
-pub fn waiting(s: &Store, threads: &[i64]) -> HashMap<i64, Row> {
-    page::select(s, "SELECT * FROM signals WHERE state='new' AND thread IN ({ids}) ORDER BY id", threads).into_iter().map(|r| (r.i("thread"), r)).collect()
+/// 스레드마다 내 차례 카드(신호가 여럿이면 가장 나중 것).
+pub fn needs(s: &Store, threads: &[i64]) -> HashMap<i64, Value> {
+    let rows = page::select(s, "SELECT * FROM signals WHERE state='new' AND thread IN ({ids}) ORDER BY id", threads);
+    rows.iter().map(|r| (r.i("thread"), need(r))).collect()
 }
 
 /// 신호의 내 차례 카드.
-pub fn need(r: &Row) -> Value {
+fn need(r: &Row) -> Value {
     let id = r.i("id");
     let act = |to: &str, label: &str| json!({"id": to, "label": label, "call": {"path": format!("/signals/{id}/{to}"), "body": {}}});
     let mut out = json!({

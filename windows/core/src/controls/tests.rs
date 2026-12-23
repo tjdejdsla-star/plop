@@ -16,6 +16,7 @@ fn one(app: &A) -> Value {
     test_call(app, "GET", "/controls?fresh=1", Value::Null).1["controls"][0].clone()
 }
 
+#[cfg(unix)]
 fn settled(app: &A) -> Value {
     (0..100)
         .map(|_| one(app))

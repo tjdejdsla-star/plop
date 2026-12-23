@@ -24,14 +24,23 @@ function styleOf(look){
 }
 /* 글꼴에 없는 글자는 다른 글꼴에서 와서 너비가 다르다. 칸이 밀리지 않게 너비를 정해 준다 */
 const cell=(c,wide)=>wide?`<b>${esc(c)}</b>`:c<'\u2190'||c>='\u2500'&&c<'\u25a0'?esc(c):`<i>${esc(c)}</i>`;
+/* 줄 속의 웹 주소: [{at,end,url}]. 다음 줄로 이어진 것은 온전한 주소가 아니라서 빼고, 모든 곳에서 듣는다는 주소(0.0.0.0)는 열 수 있는 것으로 바꾼다 */
+function links({text,wrap}){
+ if(!text.includes('/'))return [];
+ const line=text.map(c=>c>' '&&c<='~'?c:' ').join('');
+ return [...line.matchAll(/\bhttps?:\/\/[^\s"'<>`]*[\w/#=&-]/g)].map(m=>({at:m.index,end:m.index+m[0].length,url:m[0].replace(/\/\/(0\.0\.0\.0|\[::\])/,'//localhost')})).filter(m=>!wrap||m.end<text.length)
+}
 function lineHTML(l,at=-1){
  let end=l.text.length,out='',run='',last='';
  while(end>at+1&&l.text[end-1]===' '&&!l.look[end-1])end--;
- const flush=()=>{out+=last?`<span ${last==='cursor'?'class="cursor"':`style="${styleOf(last)}"`}>${run}</span>`:run;run=''};
+ const flush=()=>{if(run)out+=last?`<span ${last==='cursor'?'class="cursor"':`style="${styleOf(last)}"`}>${run}</span>`:run;run=''};
+ const urls=links(l);let url=urls.shift();
  for(let x=0;x<end;x++){
   const c=l.text[x],look=x===at?'cursor':l.look[x];if(!c)continue;
-  if(look!==last){flush();last=look}
-  run+=cell(c,l.text[x+1]==='')
+  if(look!==last||x===url?.at){flush();last=look}
+  if(x===url?.at)out+=`<a href="${esc(url.url)}" target="_blank" rel="noopener noreferrer">`;
+  run+=cell(c,l.text[x+1]==='');
+  if(x+1===url?.end){flush();out+='</a>';url=urls.shift()}
  }
  flush();return out
 }
@@ -202,16 +211,40 @@ function jobOutput(log,seq){
  }
  poll()
 }
-async function newTerm(kind){
+async function newTerm(kind,run=''){
  const where=outputPlace();if(!where){message('프로젝트나 스레드를 골라 주세요');return}
  if(kind)write('shell',kind);
- const [cols,rows]=shell?.room()||[80,24],result=await post('/term',{where,cols,rows,shell:kind||read('shell','')});
+ const [cols,rows]=shell?.room()||[80,24],result=await post('/term',{where,cols,rows,shell:kind||read('shell',''),run,title:run});
  if(!result.id||outputPlace()!==where)return;
  X.term=result.id;await loadTerms();shell?.input.focus({preventScroll:true})
 }
-function termShells(){
+/* 껍데기 고르기와, 이 폴더에 적혀 있는 명령(package.json 등) */
+async function termShells(){
  const mine=read('shell','')||X.shells[0]?.id;
- popup('shells','새 터미널',X.shells.map(s=>option('term-new',s.name,'',{shell:s.id},'',s.id===mine?ic('check'):'')).join(''))
+ const got=await jget('/term/scripts?'+new URLSearchParams({where:outputPlace()})).catch(()=>null),scripts=asList(got?.scripts);
+ popup('shells','새 터미널',X.shells.map(s=>option('term-new',s.name,'',{shell:s.id},'',s.id===mine?ic('check'):'')).join('')+
+  (scripts.length?'<h3>이 폴더의 명령</h3>'+scripts.map(s=>option('term-new',s.name,'',{run:s.cmd},s.cmd)).join(''):''))
+}
+/* 이 컴퓨터에서 도는 서버. 끄기는 이름을 보인 다음에만, plop 이 띄우지 않은 것은 한 번 더 묻고 한다 */
+const portName=r=>(r.label||r.title||r.proc)+' · '+r.port,portOf=port=>X.ports.find(r=>r.port===+port);
+async function portList(){
+ X.ports=asList((await jget('/ports')).ports);
+ const from=r=>r.term?'터미널':r.job?'작업 #'+r.job:'';
+ popup('ports','열린 포트',X.ports.map(r=>option('port',portName(r),'',{port:r.port},r.proc,`<small>${from(r)}</small>`)).join('')||'<p>지금 도는 서버가 없어요.</p>')
+}
+function portMenu(port){
+ const r=portOf(port);if(!r)return;
+ popup('port',portName(r),`<p><span>이 컴퓨터에서 돌고 있는 프로그램</span> <b data-i18n-keep>${esc(r.proc)}</b></p>`,
+  textBtn(r.mine?'stop-port':'end-port','끄기','soft',{port:r.port})+`<a class="text primary" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">브라우저로 열기</a>`)
+}
+function portEnd(port){
+ const r=portOf(port);if(!r)return;
+ popup('end-port','이 프로그램을 끌까요?',`<p><b data-i18n-keep>${esc(r.proc+' · '+portName(r))}</b></p><p>plop 이 띄운 것이 아니에요. 저장하지 않은 것이 있으면 사라질 수 있어요.</p>`,
+  textBtn('dismiss','취소','soft')+textBtn('stop-port','끄기','primary',{port:r.port}))
+}
+async function portStop(port){
+ const r=portOf(port);dismiss();if(!r)return;
+ await post('/ports/kill',{port:r.port,pid:r.pid});await portList()
 }
 function terminalWrite(){
  const el=q('#command');

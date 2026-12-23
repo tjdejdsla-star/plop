@@ -118,13 +118,16 @@ pub(super) fn attach_talk(s: &Store, job: i64, thread: i64) {
     threads::attach(s, "talk", line, thread);
 }
 
+/// 나누는 AI 에게 읽히지 않고 적힌 그대로 일 하나로 두는 글: 바깥에서 온 신호(남이 쓴 글이 AI 를 시켜 일을 늘리거나 고쳐 적지 못하게)와
+/// 내 기능이 만드는 법까지 적어 맡긴 글.
+const AS_WRITTEN: [&str; 2] = ["signal", "addon"];
+
 /// 차례대로 물어보고, 쓸 만한 답이 오면 카드를 그대로 고친다.
 pub(super) fn run(app: &A, entry: i64, list: Vec<(E, String)>) {
     let s = &app.store;
     let Some(e) = s.entry(entry) else { return };
     let cards = planning(s, entry);
-    // 바깥에서 온 신호는 늘 일 하나다. 남이 쓴 글이 AI 를 시켜 일을 늘리거나 고쳐 적지 못하게 읽히지 않는다
-    if cards.is_empty() || e.s("src") == "signal" {
+    if cards.is_empty() || AS_WRITTEN.contains(&e.s("src")) {
         return;
     }
     for id in &cards {

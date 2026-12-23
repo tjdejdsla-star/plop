@@ -1,10 +1,12 @@
 //! 터미널: 이 PC 의 껍데기(셸)를 plop 화면에서 쓴다(server/term.py).
 //!   shell  어떤 껍데기를 띄울까      tty     열린 터미널 하나
 //!   tape   나온 글의 기록            ws      화면과 바로 주고받기
-//!   output 맡긴 일이 낸 글           routes  주소
+//!   output 맡긴 일이 낸 글           scripts 폴더에 적혀 있는 명령
+//!   routes 주소
 //! 화면을 닫아도 터미널은 살아 있고, plop 을 껐다 켜면 껍데기는 끝나고 글만 하루 남는다.
 pub mod output;
 mod routes;
+mod scripts;
 mod shell;
 mod tape;
 #[cfg(test)]
@@ -78,6 +80,11 @@ impl Terms {
         }
         self.0.write().retain(|t| !old(t));
     }
+}
+
+/// 그 프로그램을 띄운 터미널의 (번호, 이름).
+pub fn owner(app: &A, pid: u32) -> Option<(String, String)> {
+    app.of::<Terms>().all().iter().find(|t| t.holds(pid)).map(|t| (t.id.clone(), t.title()))
 }
 
 /// 같은 이름이 있으면 차례를 붙인다: 가게, 가게 2, 가게 3

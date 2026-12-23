@@ -1,4 +1,5 @@
 //! 일마다 남기는 자리의 기록(server/worksite.py 의 load·save·status). 자료 폴더의 site/<일>.json, 칸 이름은 Mac 판과 같다.
+use super::git::git;
 use super::Sites;
 use crate::app::A;
 use crate::store::Row;
@@ -78,6 +79,9 @@ pub struct Site {
     /// 자리를 낼 때 원본에서 사람이 고치던 파일
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub dirty: Vec<String>,
+    /// 원본이 GitHub 같은 곳에 있는 저장소인가(자리를 낼 때 본 것)
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hosted: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pr: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -86,6 +90,9 @@ pub struct Site {
     pub pr_repo: Option<String>,
     #[serde(skip_serializing_if = "Value::is_null")]
     pub pr_last: Value,
+    /// PR 에 올려 둔 커밋. 그 뒤에 더 고쳤는지 안다
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pr_tip: Option<String>,
 }
 
 impl Site {
@@ -106,6 +113,12 @@ impl Site {
         self.state = State::Held;
         self.why = Some(why.into());
         self.held_at = Some(now());
+    }
+
+    /// 자리를 새로 내도 이어지는 것.
+    pub fn carried(&self) -> Site {
+        let (pr, pr_number, pr_repo) = (self.pr.clone(), self.pr_number, self.pr_repo.clone());
+        Site { rounds: self.rounds.clone(), pr, pr_number, pr_repo, pr_last: self.pr_last.clone(), pr_tip: self.pr_tip.clone(), ..Site::default() }
     }
 
     fn can_undo(&self) -> bool {
@@ -167,6 +180,20 @@ impl Rec {
 
     pub fn held(&self) -> bool {
         self.sites.iter().any(|s| s.state == State::Held)
+    }
+
+    /// 가지를 올려 합쳐 달라고 할 만한가: 바깥 저장소에서 나왔고 고친 것이 남아 있다.
+    pub fn hosted(&self) -> bool {
+        self.sites.iter().any(|s| s.hosted && (s.state.waits() || s.can_undo()))
+    }
+
+    /// 만들어 둔 PR 의 마지막 모습(목록과 단추가 본다). 없으면 Null.
+    pub fn pr(&self) -> Value {
+        let Some(s) = self.sites.iter().rev().find(|s| s.pr_number.is_some()) else { return Value::Null };
+        let last = |k: &str, or: &str| if s.pr_last[k].is_null() { json!(or) } else { s.pr_last[k].clone() };
+        let tip = git(&s.origin).word(&["rev-parse", "--verify", "--quiet", &format!("refs/heads/{}", s.branch)]);
+        let behind = tip.is_some() && tip != s.pr_tip;
+        json!({"number": s.pr_number, "url": s.pr, "state": last("state", "open"), "checks": last("checks", "none"), "behind": behind})
     }
 
     /// 화면이 읽는 모양(GET /site/N).
