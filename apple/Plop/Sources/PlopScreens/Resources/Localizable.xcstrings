@@ -276,7 +276,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connected %@"
+            "value": "Last connected: %@"
           }
         }
       }
@@ -306,7 +306,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Started %@"
+            "value": "Last started: %@"
           }
         }
       }
@@ -346,7 +346,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Checked %@"
+            "value": "Last checked: %@"
           }
         }
       }
@@ -4211,6 +4211,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "turn off on refresh"
+          }
+        }
+      }
+    },
+    "끄는 중이에요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turning off"
           }
         }
       }
@@ -10253,16 +10263,6 @@
         }
       }
     },
-    "새 판을 확인하지 못했어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn’t check for a new version"
-          }
-        }
-      }
-    },
     "새 판이 나왔어요": {
       "localizations": {
         "en": {
@@ -12229,6 +12229,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Update needed"
+          }
+        }
+      }
+    },
+    "업데이트하지 못했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t Update"
           }
         }
       }
@@ -16801,6 +16811,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Starting"
+          }
+        }
+      }
+    },
+    "켜는 중이에요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turning on"
           }
         }
       }
