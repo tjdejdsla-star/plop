@@ -150,8 +150,10 @@ impl Link {
         relay::may_dial() && self.needed()
     }
 
+    /// 문을 여는 순간 윈도우 방화벽이 "이 앱을 허용할까요" 하고 화면을 덮는다. QR 을 보기만 했는데 그러지 않게,
+    /// 중계로 이을 수 있으면 폰이 이어진 뒤에야 연다.
     fn lan_needed(&self) -> bool {
-        conf::get()["link"]["lan"] != false && self.needed()
+        conf::get()["link"]["lan"] != false && self.needed() && (self.paired() || !relay::may_dial())
     }
 
     /// 이을 까닭이 바뀌었다. 문을 열거나 닫고 중계에도 알린다.
@@ -245,6 +247,7 @@ impl Link {
         all.list.push(d.clone());
         all.save();
         drop(all);
+        self.turned(app);
         self.log.note("새 기기를 연결했어요", &d.name);
         self.tell_others(app, &d);
         Ok(d)

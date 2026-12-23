@@ -47,10 +47,8 @@ impl Held {
         let mut t = TURN.lock();
         t.inside -= 1;
         if t.inside == 0 {
-            // 끝난 시험이 남긴 스레드가 뒤늦게 적는 것은 한 자리에 모아 함께 지운다
-            let late = std::env::temp_dir().join("plop-late");
-            conf::use_data(&late);
-            for d in [&t.at, &late] {
+            conf::use_data(&late());
+            for d in [&t.at, &late()] {
                 let _ = std::fs::remove_dir_all(d);
             }
             EMPTY.notify_all();
@@ -65,6 +63,11 @@ impl Drop for Held {
             let _ = std::fs::remove_dir_all(f);
         }
     }
+}
+
+/// 시험 하나보다 오래 사는 것(나눠 쓰는 plop, 끝난 시험이 남긴 스레드)이 적는 자리. 묶음이 끝날 때마다 지운다.
+pub fn late() -> PathBuf {
+    std::env::temp_dir().join(format!("plop-late-{}", std::process::id()))
 }
 
 fn make(name: &str) -> PathBuf {

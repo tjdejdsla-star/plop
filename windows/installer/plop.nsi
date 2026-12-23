@@ -1,9 +1,11 @@
-; plop 설치 파일. 관리자 없이 사용자 폴더에 깐다.
+﻿; plop 설치 파일. 관리자 없이 사용자 폴더에 깐다.
+; 이 파일은 BOM 이 붙은 UTF-8 로 둔다. BOM 이 없으면 윈도우의 makensis 가 한글을 깨뜨린다.
 ;
-;   makensis /DVERSION=1.18.0 /DEXE=..\target\release\plop.exe /DOUT=plop-setup.exe plop.nsi
+;   makensis /DVERSION=1.18.0 /DEXE=..\target\release\plop.exe /DCLI=..\target\release\plop-cli.exe /DOUT=plop-setup.exe plop.nsi
 ;
 ;   plop-setup.exe /S          묻지 않고 깐다(켜지는 않는다)
 ;   plop-setup.exe /S /BOOT    PC 를 켤 때 함께 켜기까지
+;   plop-setup.exe /LANG=1042  윈도우의 언어와 상관없이 한국어로(1033 은 영어)
 ;   uninstall.exe /S           묻지 않고 지운다. 자료는 남긴다
 ;   uninstall.exe /S /PURGE    자료까지 지운다
 Unicode true
@@ -61,6 +63,9 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "MIT License"
 
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Korean"
+; 한국어의 기본값은 굴림이라 흐릿하다. 윈도우가 쓰는 글꼴로 바꾼다
+SetFont /LANG=${LANG_KOREAN} "맑은 고딕" 9
+SetFont /LANG=${LANG_ENGLISH} "Segoe UI" 9
 
 LangString HELLO ${LANG_KOREAN} "plop"
 LangString HELLO ${LANG_ENGLISH} "plop"
@@ -88,6 +93,14 @@ LangString PURGE ${LANG_ENGLISH} "Also remove your tasks, notes and settings?$\r
 Var Again   ; 이미 깔려 있던 것을 새로 까는가
 
 Function .onInit
+  ; 설치 파일은 32비트라 그대로 두면 레지스트리의 32비트 칸을 본다
+  SetRegView 64
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/LANG=" $1
+  ${IfNot} ${Errors}
+    StrCpy $LANGUAGE $1
+  ${EndIf}
   ReadRegStr $Again HKCU "${UNINST}" "InstallLocation"
   ReadRegStr $1 HKLM "Software\Microsoft\Windows NT\CurrentVersion" "CurrentBuildNumber"
   ${If} $1 < 22000
@@ -95,6 +108,10 @@ Function .onInit
     SetErrorLevel 2
     Quit
   ${EndIf}
+FunctionEnd
+
+Function un.onInit
+  SetRegView 64
 FunctionEnd
 
 Function BootOn
@@ -157,6 +174,12 @@ Section
   Call EndPlop
   SetOutPath "$INSTDIR"
   File "/oname=plop.exe" "${EXE}"
+  ; 터미널에서 쓰는 plop. 지금 쓰고 있으면(plop wait) 그대로 두고 다음 판에서 바꾼다
+  SetOutPath "$INSTDIR\bin"
+  SetOverwrite try
+  File "/oname=plop.exe" "${CLI}"
+  SetOverwrite on
+  SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortcut "$SMPROGRAMS\plop.lnk" "$INSTDIR\plop.exe"
 
@@ -195,6 +218,10 @@ Section "Uninstall"
   keep:
 
   Delete "$SMPROGRAMS\plop.lnk"
+  nsExec::Exec '"$INSTDIR\bin\plop.exe" --unlink'
+  Pop $0
+  Delete "$INSTDIR\bin\plop.exe"
+  RMDir "$INSTDIR\bin"
   Delete "$INSTDIR\plop.exe"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"

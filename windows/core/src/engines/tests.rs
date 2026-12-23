@@ -5,7 +5,7 @@ use super::codex::Codex;
 use super::local::Local;
 use super::*;
 use crate::app::App;
-use crate::store::memory_store;
+use crate::store::{memory_store, shared_store};
 use crate::temp;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
@@ -27,7 +27,7 @@ pub fn own_app() -> A {
 
 static SHARED: LazyLock<(tokio::runtime::Runtime, A)> = LazyLock::new(|| {
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
-    let app = App::with(rt.handle().clone(), memory_store());
+    let app = App::with(rt.handle().clone(), shared_store());
     (rt, app)
 });
 

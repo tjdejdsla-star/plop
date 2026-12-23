@@ -292,6 +292,12 @@ pub fn family_runs(s: &Store, job: i64, since: f64, until: f64) -> Vec<Row> {
     s.q(&sql, rusqlite::params_from_iter(&ids))
 }
 
+/// 실제로 돈 시간(초)을 모두 더한 것.
+pub fn spent_sec(runs: &[Row]) -> f64 {
+    let one = |r: &Row| if r.f("duration_ms") > 0.0 { r.f("duration_ms") / 1000.0 } else { (r.f("finished") - r.f("started")).max(0.0) };
+    runs.iter().map(one).sum()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

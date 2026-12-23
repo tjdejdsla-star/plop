@@ -12,11 +12,16 @@ use axum::extract::{ConnectInfo, Request, State as Ax};
 use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use axum::response::Response;
 use futures_util::stream;
+use hyper::upgrade::{OnUpgrade, Upgraded};
+use hyper_util::rt::TokioIo;
 use serde_json::{json, Map, Value};
+use std::future::Future;
 use std::io::{Read, Seek, SeekFrom};
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::time::Duration;
+use tokio_tungstenite::tungstenite::{handshake::derive_accept_key, protocol::Role};
 
 /// 안 되는 까닭. 화면에 그대로 보이는 말이라 해요체로 쓴다.
 #[derive(Debug, Clone)]
@@ -48,7 +53,23 @@ pub enum Reply {
     Events(crate::feed::Seat, bool),
     /// 받아 둔 것과 같음(304)
     Same(String),
+    /// 다른 주소로 보냄(302)
+    Go(&'static str),
+    /// 다른 곳의 답을 오는 대로 흘려 보냄
+    Flow(Flow),
+    /// 웹소켓으로 바꾸고 나서 할 일. 이 PC 에서 온 연결만 바꿀 수 있다
+    Socket(Talk),
 }
+
+/// 오는 대로 흘려 보내는 답(다른 곳의 답을 옮길 때).
+pub struct Flow {
+    pub code: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Box<dyn Read + Send>,
+}
+
+pub type Socket = tokio_tungstenite::WebSocketStream<TokioIo<Upgraded>>;
+pub type Talk = Box<dyn FnOnce(Socket) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send>;
 
 /// 메모리에 있는 내용 한 덩어리.
 #[derive(Default)]
@@ -93,12 +114,14 @@ pub struct Rq {
     pub from: Peer,
     pub headers: HeaderMap,
     pub raw: Bytes,
+    uri: String,
     query: Vec<(String, String)>,
     args: Vec<String>,
 }
 
 impl Rq {
     pub fn new(method: &str, uri: &str, headers: HeaderMap, raw: Bytes, from: Peer) -> Rq {
+        let whole = uri.to_string();
         let (path, query) = uri.split_once('?').unwrap_or((uri, ""));
         let path = tidy(&unquote(path, false));
         let query = query
@@ -107,7 +130,12 @@ impl Rq {
             .map(|kv| kv.split_once('=').unwrap_or((kv, "")))
             .map(|(k, v)| (unquote(k, true), unquote(v, true)))
             .collect();
-        Rq { method: method.into(), path, from, headers, raw, query, args: vec![] }
+        Rq { method: method.into(), path, from, headers, raw, uri: whole, query, args: vec![] }
+    }
+
+    /// 온 그대로의 주소(풀지 않은 %XX 와 물음표 뒤까지). 다른 곳으로 옮길 때 쓴다.
+    pub fn uri(&self) -> &str {
+        &self.uri
     }
 
     /// 주소에서 잡힌 i 번째 숫자.
@@ -135,6 +163,12 @@ impl Rq {
 
     pub fn header(&self, k: &str) -> Option<&str> {
         self.headers.get(k).and_then(|v| v.to_str().ok())
+    }
+
+    /// 이 PC 의 plop 화면이 보냈나. 브라우저는 웹소켓에 늘 Origin 을 붙이므로 없는 것도 받지 않는다.
+    pub fn from_own_screen(&self) -> bool {
+        let from = self.header("origin").and_then(|o| o.split_once("://")).map(|(_, h)| h);
+        matches!(self.from, Peer::Local(_)) && from.is_some_and(|h| self.header("host").is_some_and(|own| own.eq_ignore_ascii_case(h)))
     }
 
     /// 보낸 JSON 객체.
@@ -303,7 +337,8 @@ pub async fn serve(app: A, listener: tokio::net::TcpListener) -> std::io::Result
 }
 
 async fn take(Ax(app): Ax<A>, ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request) -> Response {
-    let (head, body) = req.into_parts();
+    let (mut head, body) = req.into_parts();
+    let upgrade = head.extensions.remove::<OnUpgrade>().zip(head.headers.get(header::SEC_WEBSOCKET_KEY).cloned());
     let raw = match axum::body::to_bytes(body, MAX_BODY).await {
         Ok(b) => b,
         Err(_) => return json_response(413, &json!({"ok": false, "error": "글이 너무 길어요."})),
@@ -315,11 +350,25 @@ async fn take(Ax(app): Ax<A>, ConnectInfo(peer): ConnectInfo<SocketAddr>, req: R
     let reply = tokio::task::spawn_blocking(move || handle(&app, rq))
         .await
         .unwrap_or_else(|_| Reply::Code(500, json!({"ok": false, "error": "서버 안에서 문제가 생겼어요."})));
-    let mut out = respond(reply, range);
+    let mut out = match (reply, upgrade) {
+        (Reply::Socket(talk), Some((upgrade, key))) => return switch(upgrade, &key, talk),
+        (reply, _) => respond(reply, range),
+    };
     if only_head {
         *out.body_mut() = Body::empty();
     }
     out
+}
+
+/// 웹소켓으로 바꾼다는 답을 주고, 바뀐 연결을 talk 에 넘긴다.
+fn switch(upgrade: OnUpgrade, key: &HeaderValue, talk: Talk) -> Response {
+    tokio::spawn(async move {
+        if let Ok(io) = upgrade.await {
+            talk(Socket::from_raw_socket(TokioIo::new(io), Role::Server, None).await).await;
+        }
+    });
+    let accept = derive_accept_key(key.as_bytes());
+    build(101, "", &[("connection", "Upgrade".into()), ("upgrade", "websocket".into()), ("sec-websocket-accept", accept)], Body::empty())
 }
 
 fn build(code: u16, ctype: &str, headers: &[(&'static str, String)], body: Body) -> Response {
@@ -355,7 +404,10 @@ pub fn respond(reply: Reply, range: Option<String>) -> Response {
         Reply::Text(t) => build(200, "text/plain; charset=utf-8", &[("cache-control", "no-store".into())], Body::from(t)),
         Reply::Bytes(b) => build(200, &b.ctype, &b.headers, Body::from(b.body)),
         Reply::Same(tag) => build(304, "", &[("etag", tag), ("cache-control", "no-cache".into())], Body::empty()),
+        Reply::Go(to) => build(302, "", &[("location", to.into()), ("cache-control", "no-store".into())], Body::empty()),
         Reply::Events(seat, pulse) => events(seat, pulse),
+        Reply::Flow(f) => flow(f),
+        Reply::Socket(_) => json_response(400, &json!({"ok": false, "error": "이 길로는 웹소켓을 쓸 수 없어요."})),
         Reply::File(f) => file(f, range).unwrap_or_else(|| json_response(404, &json!({"ok": false, "error": "그 파일을 찾지 못했어요."}))),
     }
 }
@@ -378,6 +430,31 @@ fn events(seat: crate::feed::Seat, pulse: bool) -> Response {
         Some((Ok::<_, std::convert::Infallible>(Bytes::from(text)), (seat, false)))
     });
     build(200, "text/event-stream; charset=utf-8", &[("cache-control", "no-store".into())], Body::from_stream(body))
+}
+
+fn flow(f: Flow) -> Response {
+    let body = stream::unfold(Some(f.body), |from| async move {
+        let mut from = from?;
+        let read = tokio::task::spawn_blocking(move || {
+            let mut buf = vec![0u8; 64 * 1024];
+            from.read(&mut buf).map(|n| {
+                buf.truncate(n);
+                (buf, from)
+            })
+        });
+        match read.await.ok()? {
+            Ok((buf, _)) if buf.is_empty() => None,
+            Ok((buf, from)) => Some((Ok(Bytes::from(buf)), Some(from))),
+            Err(e) => Some((Err(e), None)),
+        }
+    });
+    let mut r = build(f.code, "", &[], Body::from_stream(body));
+    for (k, v) in &f.headers {
+        if let (Ok(k), Ok(v)) = (HeaderName::try_from(k), HeaderValue::from_str(v)) {
+            r.headers_mut().append(k, v);
+        }
+    }
+    r
 }
 
 /// "bytes=0-99" → (처음, 끝). 알아듣지 못하면 None.

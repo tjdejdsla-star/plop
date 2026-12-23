@@ -1,20 +1,11 @@
 //! 처음 켠 사람에게 보이는 안내(server/firstrun.py). 장면은 web/welcome 이 그리고, 여기는 고른 값과 끝난 때를 적는다.
 //!
 //! 끝난 뒤에는 "처음 해 볼 것"을 보인다. 적은 것이 아니라 실제로 한 일을 보고 끝났는지 안다.
-use crate::http::Peer;
 use crate::prelude::*;
-use crate::{awake, engines};
+use crate::{awake, engines, permissions};
 
 const KEY: &str = "firstrun";
 const VIEWS: [&str; 2] = ["simple", "detail"];
-const LEVELS: [&str; 5] = ["read", "basic", "manual", "auto", "super"];
-
-fn level() -> String {
-    match st(&conf::get()["perm_level"]) {
-        "" => "basic".into(),
-        l => l.into(),
-    }
-}
 
 fn status(app: &A) -> Value {
     let rec = app.store.get(KEY);
@@ -23,15 +14,14 @@ fn status(app: &A) -> Value {
     if !rec["notify_allowed"].is_null() {
         notify["allowed"] = rec["notify_allowed"].clone();
     }
-    let mut out = json!({"done_at": rec["done_at"], "perm": level(), "notify": notify, "awake": awake::status(app)["on"], "view": view});
-    if no_ai() {
+    let mut out = json!({
+        "done_at": rec["done_at"], "ai": engines::connections(app), "perm": permissions::level(), "notify": notify,
+        "awake": awake::status(app)["on"], "view": view,
+    });
+    if engines::none_ready(app) {
         out["no_ai"] = json!(true);
     }
     out
-}
-
-fn no_ai() -> bool {
-    !engines::all().iter().any(|e| e.available())
 }
 
 /// 고른 것을 한꺼번에 살핀 뒤에 적는다. 하나라도 틀리면 아무것도 적지 않는다.
@@ -43,17 +33,16 @@ fn finish(app: &A, rq: &Rq) -> Res {
         _ => bad(400, format!("{k} 는 true 또는 false 여야 해요.")),
     };
     let (stay, notify) = (flag("awake")?, flag("notify")?);
-    let mut patch = json!({});
-    for (key, name, list, say) in
-        [("perm", "perm_level", &LEVELS[..], "그런 단계가 없어요."), ("view", "view", &VIEWS[..], "view 는 simple 또는 detail 이에요.")]
-    {
-        match &d[key] {
-            Value::Null => {}
-            v if list.contains(&st(v)) => patch[name] = v.clone(),
-            _ => return bad(400, say),
-        }
+    let mut patch = Map::new();
+    if !d["perm"].is_null() {
+        patch.extend(permissions::level_patch(&d["perm"]).map_err(|why| Bad::new(400, why))?);
     }
-    conf::save(patch).and_then(|_| if stay.is_some() { awake::set(stay, None) } else { Ok(()) }).map_err(|e| Bad::new(500, e))?;
+    match &d["view"] {
+        Value::Null => {}
+        v if VIEWS.contains(&st(v)) => drop(patch.insert("view".into(), v.clone())),
+        _ => return bad(400, "view 는 simple 또는 detail 이에요."),
+    }
+    conf::save(Value::Object(patch)).and_then(|_| if stay.is_some() { awake::set(stay, None) } else { Ok(()) }).map_err(|e| Bad::new(500, e))?;
     let mut rec = record(app);
     rec["done_at"] = json!(now() as i64);
     rec["closed"] = json!(false);
@@ -95,18 +84,15 @@ fn todo(s: &Store, rec: &Value, phone: bool) -> Vec<Value> {
     list.iter().map(|(id, done)| json!({"id": id, "done": done})).collect()
 }
 
-/// 화면은 답이 오는지만 보고 이 PC 에서 연 것인지 안다. Mac 과 달리 켜 줘야 할 권한이 없어 칸은 비어 있다.
-fn here(_: &A, rq: &Rq) -> Res {
-    match rq.from {
-        Peer::Local(_) => Ok(json!({}).into()),
-        Peer::Phone(_) => bad(403, "이 설정은 PC 에서 할 수 있어요."),
-    }
+/// 처음 안내를 아직 마치지 않았나.
+pub fn waiting(app: &A) -> bool {
+    !truthy(&app.store.get(KEY)["done_at"])
 }
 
 fn state(app: &A, out: &mut Map<String, Value>) {
     let rec = app.store.get(KEY);
-    let mut first = json!({"show": !truthy(&rec["done_at"]), "todo": todo(&app.store, &rec, crate::link::paired(app))});
-    if no_ai() {
+    let mut first = json!({"show": waiting(app), "todo": todo(&app.store, &rec, crate::link::paired(app))});
+    if engines::none_ready(app) {
         first["no_ai"] = json!(true); // 안내가 끝난 뒤에도 알린다: 화면이 "AI 를 하나 이어 주세요" 띠를 띄운다
     }
     out.insert("firstrun".into(), first);
@@ -128,7 +114,6 @@ pub const PIECE: Piece = Piece {
         r.get("/firstrun", |app, _| Ok(status(app).into()));
         r.post("/firstrun", finish);
         r.post("/firstrun/todo", close);
-        r.get("/internal/direct/access", here);
     },
     state,
     start,

@@ -1,15 +1,17 @@
 //! 일이 git 폴더에서 바꾼 파일. 결과 창의 '변경'이 읽는다(server/expert.py 의 diff, server/diffx.py 의 decorate).
 //! 일이 끝날 때 한 번 세어 자료 폴더 changes/ 에 적어 둔다. 나중에 세면 뒤에 한 다른 일의 것까지 섞인다.
-//! 견줄 자리는 일을 시작하기 앞의 마지막 커밋이고, 일이 도는 동안 손댄 파일만 센다.
+//! 따로 난 자리에서 한 일은 그 자리가 갈라진 커밋과, 그 밖의 일은 시작하기 앞의 마지막 커밋과 견주고 도는 동안 손댄 파일만 센다.
 //! git 폴더가 아니거나 git 이 없으면 빈 목록이다(Mac 판과 같다).
 use super::files::{self, Found};
 use super::plain::{has, rx};
 use crate::app::A;
 use crate::conf;
 use crate::os::proc;
-use crate::store::{scrub, Row};
+use crate::site::{self, View};
+use crate::store::{scrub, Row, Store};
 use crate::util::*;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -22,6 +24,8 @@ const PATCH_FILES: usize = 200;
 const FILES_MAX: usize = 1000;
 const NEW_BYTES: u64 = 200_000;
 const BIG_LINES: i64 = 3000;
+/// 끝난 카드에 보일 수를 적어 두는 칸
+const SUM: &str = "x:";
 /// 커밋이 하나도 없을 때 견줄 빈 자리(git 이 정해 둔 이름)
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
@@ -35,14 +39,34 @@ rx!(
 
 /// 바뀐 것 한 벌: {files: [{site, path, add, del, binary, kind, hard?, say?}], sites: [{name, branch, base, range, patch, cut}]}
 pub fn of(app: &A, j: &Row) -> Value {
-    let kept = fs::read_to_string(place(j)).ok().map(|s| parse(&s)).filter(Value::is_object);
-    let live = || (j.s("status") == "running").then(|| count(app, j)).flatten();
-    let mut v = kept.or_else(live).unwrap_or_else(|| json!({"files": [], "sites": []}));
+    let kept = || fs::read_to_string(place(j)).ok().map(|s| parse(&s)).filter(Value::is_object);
+    let live = || count(app, j);
+    let views = site::views(j);
+    // 합치기 앞의 자리는 아직 바뀔 수 있어 그때그때 센다
+    let got = if views.iter().any(|v| v.tip.is_none()) {
+        live().or_else(kept)
+    } else {
+        kept().or_else(|| (!views.is_empty() || j.s("status") == "running").then(live).flatten())
+    };
+    let mut v = got.unwrap_or_else(|| json!({"files": [], "sites": []}));
     // 이 PC 의 어느 자리인지는 화면이 쓰지 않는다
     for site in v["sites"].as_array_mut().into_iter().flatten().filter_map(Value::as_object_mut) {
         site.shift_remove("root");
+        site.shift_remove("tip");
     }
     v
+}
+
+/// 끝난 카드에 보일 수: {files, add, del}. 바꾼 것이 없으면 없다.
+pub fn sums(s: &Store, ids: &[i64]) -> HashMap<i64, Value> {
+    let keys = ids.iter().map(|id| format!("'{SUM}{id}'")).collect::<Vec<_>>().join(",");
+    let rows = s.q(&format!("SELECT k, v FROM kv WHERE k IN ({keys})"), []);
+    rows.iter().filter_map(|r| Some((r.s("k").strip_prefix(SUM)?.parse().ok()?, r.json("v")))).collect()
+}
+
+fn sum(v: &Value) -> Value {
+    let of = |k: &str| v["files"].as_array().into_iter().flatten().map(|f| int(&f[k])).sum::<i64>();
+    json!({"files": v["files"].as_array().map_or(0, Vec::len), "add": of("add"), "del": of("del")})
 }
 
 /// 일이 끝났다. 지금까지 바뀐 것을 적어 둔다. 셈이 길어져도 끝남 알림이 늦지 않게 뒤에서 한다.
@@ -59,6 +83,7 @@ pub fn finished(app: &A, j: &Row) {
         if let Err(e) = made {
             crate::note!("바뀐 것을 적지 못했어요: {e}");
         }
+        app.store.set(&format!("{SUM}{id}"), sum(&v));
         app.store.changed();
     });
 }
@@ -68,6 +93,16 @@ fn place(j: &Row) -> PathBuf {
 }
 
 fn count(app: &A, j: &Row) -> Option<Value> {
+    let views = site::views(j);
+    if !views.is_empty() {
+        let mut all = json!({"files": [], "sites": []});
+        for one in views.iter().filter_map(|v| compare(v, |_| true)) {
+            for k in ["files", "sites"] {
+                all[k].as_array_mut()?.extend(one[k].as_array().cloned().unwrap_or_default());
+            }
+        }
+        return Some(all);
+    }
     let (since, until) = (j.f("started"), if j.f("finished") > 0.0 { j.f("finished") } else { now() });
     (since > 0.0).then(|| look(&crate::work::folder_of(app, j), since, until)).flatten()
 }
@@ -77,9 +112,14 @@ pub fn picture(j: &Row, path: &str, before: bool) -> Result<Found, &'static str>
     let gone = "이 일이 바꾼 파일 가운데 그 그림이 없어요.";
     let v = fs::read_to_string(place(j)).map(|s| parse(&s)).unwrap_or_default();
     let at = v["files"].as_array().and_then(|a| a.iter().position(|f| f["path"] == path && f["kind"] == "image")).ok_or(gone)?;
-    let (root, base) = (PathBuf::from(st(&v["sites"][0]["root"])), st(&v["sites"][0]["base"]));
+    let name = &v["files"][at]["site"];
+    let site = v["sites"].as_array().and_then(|a| a.iter().find(|s| s["name"] == *name)).ok_or(gone)?;
+    let root = PathBuf::from(st(&site["root"]));
     let (kind, ctype) = files::kind_of(Path::new(path)).ok_or(gone)?;
-    let file = if before { old_picture(j, at, &root, base, path) } else { Some(root.join(path)).filter(|p| p.is_file()) };
+    let file = match site["tip"].as_str().filter(|_| !before).or(before.then(|| st(&site["base"]))) {
+        Some(commit) => old_picture(j, at, &root, commit, path),
+        None => Some(root.join(path)).filter(|p| p.is_file()),
+    };
     let none = if before {
         "고치기 전 쪽에는 그 그림이 없어요(새로 만들었거나 지운 파일)."
     } else {
@@ -88,9 +128,9 @@ pub fn picture(j: &Row, path: &str, before: bool) -> Result<Found, &'static str>
     file.map(|path| Found { path, kind, ctype }).ok_or(none)
 }
 
-/// 고치기 앞의 그림을 커밋에서 꺼내 자료 폴더에 둔다.
+/// 그 커밋의 그림을 꺼내 자료 폴더에 둔다.
 fn old_picture(j: &Row, at: usize, root: &Path, base: &str, path: &str) -> Option<PathBuf> {
-    let to = place(j).with_file_name(format!("{}-{at}.{}", j.i("id"), files::ext(Path::new(path))));
+    let to = place(j).with_file_name(format!("{}-{at}-{}.{}", j.i("id"), head(base, 8), files::ext(Path::new(path))));
     if to.is_file() {
         return Some(to);
     }
@@ -127,31 +167,41 @@ struct Changed {
 fn look(dir: &Path, since: f64, until: f64) -> Option<Value> {
     let root = PathBuf::from(run(dir, &["rev-parse", "--show-toplevel"])?.trim());
     let base = run(&root, &["rev-list", "-1", &format!("--min-age={}", since as i64), "HEAD"]).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
-    let base = base.unwrap_or_else(|| EMPTY_TREE.into());
-    let list = changed(&root, &base, since, until)?;
-    let (patch, cut) = patch(&root, &base, &list);
     let name = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let branch = run(&root, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default().trim().to_string();
-    let files: Vec<Value> = list.iter().map(|c| row(c, &name)).collect();
-    let range = base.chars().take(12).collect::<String>();
-    Some(json!({"files": files, "sites": [{"name": name, "root": root, "branch": branch, "base": base, "range": range, "patch": patch, "cut": cut}]}))
-}
-
-/// 일이 도는 동안 손댄 파일. 지운 파일은 때를 알 수 없어 함께 센다.
-fn changed(root: &Path, base: &str, since: f64, until: f64) -> Option<Vec<Changed>> {
+    // 도는 동안 손댄 파일만. 지운 파일은 때를 알 수 없어 함께 센다
     let touched = |p: &str| match fs::symlink_metadata(root.join(p)).and_then(|m| m.modified()) {
         Ok(t) => t.duration_since(std::time::UNIX_EPOCH).is_ok_and(|t| (since - 2.0..=until + 2.0).contains(&t.as_secs_f64())),
         Err(_) => true,
     };
+    compare(&View { name, branch, base: base.unwrap_or_else(|| EMPTY_TREE.into()), tip: None, root: root.clone() }, touched)
+}
+
+/// 두 자리를 견준 한 벌. touched 가 고른 파일만 센다.
+fn compare(v: &View, touched: impl Fn(&str) -> bool) -> Option<Value> {
+    let list = changed(v, touched)?;
+    let (patch, cut) = patch(v, &list);
+    let files: Vec<Value> = list.iter().map(|c| row(c, &v.name)).collect();
+    let short = |s: &str| if s.len() == 40 { head(s, 12) } else { s.to_string() };
+    let range = v.tip.iter().fold(short(&v.base), |r, tip| format!("{r}..{}", short(tip)));
+    let site = json!({"name": v.name, "root": v.root, "branch": v.branch, "base": v.base, "tip": v.tip, "range": range, "patch": patch, "cut": cut});
+    Some(json!({"files": files, "sites": [site]}))
+}
+
+fn changed(v: &View, touched: impl Fn(&str) -> bool) -> Option<Vec<Changed>> {
+    let root = v.root.as_path();
     let mut out = vec![];
-    for line in run(root, &["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--numstat", "-z", base])?.split('\0') {
+    let mut args = vec!["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--numstat", "-z", &v.base];
+    args.extend(v.tip.as_deref());
+    for line in run(root, &args)?.split('\0') {
         let mut c = line.splitn(3, '\t');
         let (Some(add), Some(del), Some(path)) = (c.next(), c.next(), c.next()) else { continue };
         if touched(path) {
             out.push(Changed { path: path.into(), add: add.parse().unwrap_or(0), del: del.parse().unwrap_or(0), binary: add == "-", fresh: None });
         }
     }
-    for path in run(root, &["ls-files", "-z", "--others", "--exclude-standard"])?.split('\0').filter(|p| !p.is_empty()) {
+    let new = if v.tip.is_some() { String::new() } else { run(root, &["ls-files", "-z", "--others", "--exclude-standard"])? };
+    for path in new.split('\0').filter(|p| !p.is_empty()) {
         if out.len() < FILES_MAX && touched(path) {
             out.push(fresh(root, path));
         }
@@ -174,11 +224,13 @@ fn fresh(root: &Path, path: &str) -> Changed {
 }
 
 /// 바뀐 글. 길면 자르고 잘랐다고 알린다. 비밀번호와 열쇠로 보이는 것은 가린다.
-fn patch(root: &Path, base: &str, list: &[Changed]) -> (String, bool) {
+fn patch(v: &View, list: &[Changed]) -> (String, bool) {
     let old: Vec<&str> = list.iter().filter(|c| c.fresh.is_none() && !c.binary).map(|c| c.path.as_str()).take(PATCH_FILES).collect();
-    let mut args = vec!["diff", "--no-ext-diff", "--no-textconv", "--no-renames", base, "--"];
+    let mut args = vec!["diff", "--no-ext-diff", "--no-textconv", "--no-renames", &v.base];
+    args.extend(v.tip.as_deref());
+    args.push("--");
     args.extend(&old);
-    let mut all = if old.is_empty() { String::new() } else { run(root, &args).unwrap_or_default() };
+    let mut all = if old.is_empty() { String::new() } else { run(&v.root, &args).unwrap_or_default() };
     all.extend(list.iter().filter_map(|c| c.fresh.as_deref()));
     let cut = all.chars().count() > PATCH_MAX || list.len() > PATCH_FILES;
     (head(&scrub(&all, 0), PATCH_MAX), cut)

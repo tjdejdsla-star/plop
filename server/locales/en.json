@@ -7126,6 +7126,8 @@
   "보호됨": "Protected",
   "작업 출력": "Task output",
   "터미널 출력": "Terminal output",
+  "터미널 입력": "Terminal input",
+  "터미널 종류 고르기": "Choose a terminal",
   "스레드 찾기": "Find a thread",
   "이 스레드만": "This thread only",
   "스레드에 맡길 AI": "AI for this thread",
