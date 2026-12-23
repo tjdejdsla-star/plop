@@ -1,5 +1,5 @@
 //! 리눅스에서 시험할 때 쓰는 것. 모양만 같으면 되는 것은 간단히 둔다.
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 pub fn memory() -> Option<(u64, u64)> {
@@ -33,20 +33,32 @@ pub fn parent(pid: u32) -> Option<u32> {
 
 pub fn keep_awake(_on: bool) {}
 
-fn secret_file(name: &str) -> PathBuf {
-    crate::conf::data().join("secrets").join(crate::util::sha256_hex(name.as_bytes()))
-}
+pub mod secret {
+    use std::path::PathBuf;
 
-pub fn secret_set(name: &str, value: &[u8]) -> Result<(), String> {
-    crate::util::write_file(&secret_file(name), value).map_err(|e| e.to_string())
-}
+    fn dir() -> PathBuf {
+        crate::conf::data().join("secrets")
+    }
 
-pub fn secret_get(name: &str) -> Option<Vec<u8>> {
-    std::fs::read(secret_file(name)).ok()
-}
+    fn file(name: &str) -> PathBuf {
+        dir().join(crate::util::sha256_hex(name.as_bytes()))
+    }
 
-pub fn secret_del(name: &str) -> bool {
-    std::fs::remove_file(secret_file(name)).is_ok()
+    pub fn set(name: &str, value: &[u8]) -> Result<(), String> {
+        crate::util::write_file(&file(name), value).map_err(|e| e.to_string())
+    }
+
+    pub fn get(name: &str) -> Option<Vec<u8>> {
+        std::fs::read(file(name)).ok()
+    }
+
+    pub fn del(name: &str) -> bool {
+        std::fs::remove_file(file(name)).is_ok()
+    }
+
+    pub fn clear() {
+        let _ = std::fs::remove_dir_all(dir());
+    }
 }
 
 pub fn open(target: &str) -> Result<(), String> {

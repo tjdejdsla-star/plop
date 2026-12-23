@@ -14,24 +14,17 @@ $Out = (Resolve-Path $Out).Path
 $rows = [System.Collections.Generic.List[object]]::new()
 $failed = 0
 
-Add-Type -ReferencedAssemblies System.Drawing.Common, System.Drawing.Primitives, System.Windows.Forms, System.Windows.Forms.Primitives -TypeDefinition @'
-using System; using System.Drawing; using System.Runtime.InteropServices; using System.Text;
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
 public static class Win {
   [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rt, B; }
   [DllImport("user32", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
   [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
-  [DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, out R r);
-  [DllImport("user32")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, string l, uint f, uint t, out IntPtr r);
   [DllImport("dwmapi")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out R r, int n);
-  public static void Shot(string path, IntPtr h) {
-    var r = new R { L = 0, T = 0, Rt = System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width, B = System.Windows.Forms.Screen.PrimaryScreen.Bounds.Height };
-    if (h != IntPtr.Zero && DwmGetWindowAttribute(h, 9, out r, 16) != 0) GetWindowRect(h, out r);
-    using (var b = new Bitmap(Math.Max(1, r.Rt - r.L), Math.Max(1, r.B - r.T)))
-    using (var g = Graphics.FromImage(b)) { g.CopyFromScreen(r.L, r.T, 0, 0, b.Size); b.Save(path, System.Drawing.Imaging.ImageFormat.Png); }
-  }
 }
 '@
 
@@ -48,11 +41,22 @@ function Wait-For([scriptblock]$check, [double]$seconds = 20) {
     }
     return -1
 }
-function Window { $h = [Win]::FindWindow('plop.window', $null); if ($h -ne 0 -and [Win]::IsWindowVisible($h)) { $h } else { [IntPtr]::Zero } }
+function Window { $h = [Win]::FindWindow('plop.window', [NullString]::Value); if ($h -ne 0 -and [Win]::IsWindowVisible($h)) { $h } else { [IntPtr]::Zero } }
 function Healthy { try { (Invoke-WebRequest "$url/health" -TimeoutSec 1 -UseBasicParsing).StatusCode -eq 200 } catch { $false } }
 function Log { Get-Content "$env:LOCALAPPDATA\plop\data\plop.log" -Encoding utf8 -ErrorAction SilentlyContinue }
 function Drawn { @(Log | Select-String '화면이 떴어요: (\d+)ms') }
-function Shot($name, $h = [IntPtr]::Zero) { [Win]::Shot("$Out\$name.png", $h) }
+# 창 하나(그림자를 뺀 진짜 테두리) 또는 화면 전체를 찍는다
+function Shot($name, $h = [IntPtr]::Zero) {
+    $all = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $r = [Win+R]::new()
+    $r.Rt = $all.Width; $r.B = $all.Height
+    if ($h -ne [IntPtr]::Zero) { $null = [Win]::DwmGetWindowAttribute($h, 9, [ref]$r, 16) }
+    $b = [System.Drawing.Bitmap]::new([math]::Max(1, $r.Rt - $r.L), [math]::Max(1, $r.B - $r.T))
+    $g = [System.Drawing.Graphics]::FromImage($b)
+    $g.CopyFromScreen($r.L, $r.T, 0, 0, $b.Size)
+    $b.Save("$Out\$name.png")
+    $g.Dispose(); $b.Dispose()
+}
 
 # 작업 관리자의 '메모리' 칸과 같은 값(이 프로그램만 쓰는 램)
 function Measure-Plop($label, $goalMb, $goalThreads) {
@@ -131,12 +135,12 @@ Shot '3-어두움' (Window)
 Shot '3-어두움-전체'
 Start-Process $exe -ArgumentList '--line' -Wait
 Start-Sleep 1
-Shot '4-한줄-어두움' ([Win]::FindWindow('plop.line', $null))
+Shot '4-한줄-어두움' ([Win]::FindWindow('plop.line', [NullString]::Value))
 Set-Dark $false
 Start-Sleep 2
 Start-Process $exe -ArgumentList '--line' -Wait
 Start-Sleep 1
-Shot '4-한줄-밝음' ([Win]::FindWindow('plop.line', $null))
+Shot '4-한줄-밝음' ([Win]::FindWindow('plop.line', [NullString]::Value))
 Shot '4-한줄-전체'
 
 # ---- 닫기: 화면은 내려가고 몸통만

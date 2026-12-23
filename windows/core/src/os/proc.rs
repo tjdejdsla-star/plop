@@ -105,7 +105,7 @@ fn gather(from: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<V
     })
 }
 
-/// 프로그램이 낸 글. 윈도우의 옛 프로그램은 그 나라 글자표로 말하기도 한다.
+/// 프로그램이 낸 글. 윈도우의 옛 프로그램은 그 나라 글자표(명령 창의 것)로 말하기도 한다.
 pub fn decode(b: &[u8]) -> String {
     match std::str::from_utf8(b) {
         Ok(s) => s.to_string(),
@@ -138,7 +138,7 @@ mod sys {
     use std::process::{Child, Command};
     use std::sync::Arc;
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
-    use windows_sys::Win32::Globalization::{MultiByteToWideChar, CP_ACP};
+    use windows_sys::Win32::Globalization::{MultiByteToWideChar, CP_OEMCP};
     use windows_sys::Win32::System::JobObjects::*;
     use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
@@ -194,12 +194,12 @@ mod sys {
     pub fn decode(b: &[u8]) -> Option<String> {
         // SAFETY: 먼저 길이를 묻고 그만큼 마련해 받는다
         unsafe {
-            let n = MultiByteToWideChar(CP_ACP, 0, b.as_ptr(), b.len() as i32, std::ptr::null_mut(), 0);
+            let n = MultiByteToWideChar(CP_OEMCP, 0, b.as_ptr(), b.len() as i32, std::ptr::null_mut(), 0);
             if n <= 0 {
                 return None;
             }
             let mut w = vec![0u16; n as usize];
-            MultiByteToWideChar(CP_ACP, 0, b.as_ptr(), b.len() as i32, w.as_mut_ptr(), n);
+            MultiByteToWideChar(CP_OEMCP, 0, b.as_ptr(), b.len() as i32, w.as_mut_ptr(), n);
             Some(String::from_utf16_lossy(&w))
         }
     }
@@ -260,6 +260,31 @@ mod tests {
     #[test]
     fn programs_are_found_on_the_path() {
         assert!(find("sh", &[]).is_some());
+        assert!(find("no-such-program-here", &[]).is_none());
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_command_gives_its_words() {
+        let o = output(Command::new("cmd").args(["/c", "findstr . & echo err>&2 & exit 3"]), Some("안녕\r\n".as_bytes()), Duration::from_secs(20)).unwrap();
+        assert_eq!((o.code, o.out.trim(), o.err.trim()), (3, "안녕", "err"));
+    }
+
+    #[test]
+    fn children_go_with_it() {
+        let t = Instant::now();
+        // 자식이 출력 통로를 쥐고 있어, 함께 끝나지 않으면 30초를 기다리게 된다
+        let r = output(Command::new("cmd").args(["/c", "start /b ping -n 30 127.0.0.1 & ping -n 30 127.0.0.1"]), None, Duration::from_millis(700));
+        assert!(r.is_err() && t.elapsed() < Duration::from_secs(10));
+    }
+
+    #[test]
+    fn programs_are_found_on_the_path() {
+        assert!(find("cmd", &[]).is_some_and(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"))));
         assert!(find("no-such-program-here", &[]).is_none());
     }
 }

@@ -1,7 +1,7 @@
 //! 큰 창. 웹 화면 하나를 가장자리까지 채운다. 닫으면 화면은 메모리에서 내려가고 몸통만 남는다.
 use super::look::Look;
 use super::view::{Said, View};
-use super::win::{self, Face, Place};
+use super::win::{self, Face, Icon, Place};
 use super::{ICON, TITLE};
 use plop_core::app::A;
 use plop_core::util::{int, truthy};
@@ -27,6 +27,8 @@ pub struct Window {
     hwnd: Cell<HWND>,
     view: RefCell<Option<Rc<View>>>,
     look: Cell<Look>,
+    /// 제목 막대와 작업 막대의 그림. 창이 쓰는 동안 들고 있는다
+    icons: RefCell<Vec<Icon>>,
     born: Instant,
 }
 
@@ -40,6 +42,7 @@ impl Window {
             hwnd: Cell::default(),
             view: RefCell::default(),
             look: Cell::new(look),
+            icons: RefCell::default(),
             born: Instant::now(),
         });
         let any = Place { x: CW_USEDEFAULT, y: CW_USEDEFAULT, w: FIRST.0, h: FIRST.1 };
@@ -96,7 +99,7 @@ impl Window {
             Said::Look(look) if look != self.look.get() => {
                 self.look.set(look);
                 look.wear(hwnd);
-                self.core.store.set(LOOK, look.keep());
+                self.keep(LOOK, look.keep());
             }
             Said::Look(_) => {}
             // 부른 화면이 아직 말하는 중이라, 없애는 것은 다음 차례에 한다
@@ -112,13 +115,16 @@ impl Window {
     /// 그림과 빛깔을 입힌다.
     fn dress(&self) {
         let hwnd = self.hwnd.get();
-        // SAFETY: 우리 창과 담긴 그림
-        unsafe {
+        // SAFETY: 우리 창. 그림은 icons 가 들고 있다
+        let icons = unsafe {
             let dpi = GetDpiForWindow(hwnd);
-            for (which, small) in [(ICON_SMALL, true), (ICON_BIG, false)] {
-                SendMessageW(hwnd, WM_SETICON, Some(WPARAM(which as usize)), Some(LPARAM(win::icon(ICON, small, dpi).0 as isize)));
-            }
-        }
+            [(ICON_SMALL, true), (ICON_BIG, false)].map(|(which, small)| {
+                let icon = Icon::load(ICON, small, dpi);
+                SendMessageW(hwnd, WM_SETICON, Some(WPARAM(which as usize)), Some(LPARAM(icon.0 .0 as isize)));
+                icon
+            })
+        };
+        *self.icons.borrow_mut() = icons.into();
         self.look.get().wear(hwnd);
     }
 
@@ -145,8 +151,14 @@ impl Window {
         if unsafe { GetWindowPlacement(self.hwnd.get(), &mut p) }.is_ok() {
             let r = p.rcNormalPosition;
             let max = p.showCmd == SW_SHOWMAXIMIZED.0 as u32 || p.flags.contains(WPF_RESTORETOMAXIMIZED);
-            self.core.store.set(PLACE, json!({"x": r.left, "y": r.top, "w": r.right - r.left, "h": r.bottom - r.top, "max": max}));
+            self.keep(PLACE, json!({"x": r.left, "y": r.top, "w": r.right - r.left, "h": r.bottom - r.top, "max": max}));
         }
+    }
+
+    /// 저장소를 기다리느라 창이 멈추지 않게 다른 스레드에서 적는다.
+    fn keep(&self, key: &'static str, value: Value) {
+        let core = self.core.clone();
+        self.core.rt.spawn_blocking(move || core.store.set(key, value));
     }
 
     /// 화면 부품(WebView2)이 없거나 망가졌다. 쓰던 브라우저로 열어 준다.

@@ -53,6 +53,7 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "MIT License"
 !define MUI_FINISHPAGE_SHOWREADME ""
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "$(BOOT)"
 !define MUI_FINISHPAGE_SHOWREADME_FUNCTION BootOn
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW KeepBoot
 !insertmacro MUI_PAGE_FINISH
 
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -84,8 +85,10 @@ LangString NO_WEBVIEW ${LANG_ENGLISH} "Microsoft Edge WebView2 could not be inst
 LangString PURGE ${LANG_KOREAN} "맡긴 일, 메모, 설정도 지울까요?$\r$\n아니요를 누르면 남겨 두고, 다시 깔았을 때 이어서 써요."
 LangString PURGE ${LANG_ENGLISH} "Also remove your tasks, notes and settings?$\r$\nChoose No to keep them for the next time you install plop."
 
+Var Again   ; 이미 깔려 있던 것을 새로 까는가
+
 Function .onInit
-  ${GetParameters} $0
+  ReadRegStr $Again HKCU "${UNINST}" "InstallLocation"
   ReadRegStr $1 HKLM "Software\Microsoft\Windows NT\CurrentVersion" "CurrentBuildNumber"
   ${If} $1 < 22000
     MessageBox MB_OK|MB_ICONSTOP "$(OLD_WINDOWS)" /SD IDOK
@@ -97,6 +100,15 @@ FunctionEnd
 Function BootOn
   DeleteRegValue HKCU "${APPROVED}" "plop"
   WriteRegStr HKCU "${RUN}" "plop" '"$INSTDIR\plop.exe" --tray'
+FunctionEnd
+
+; 새로 까는 사람이 함께 켜기를 꺼 두었으면 그대로 둔다
+Function KeepBoot
+  ReadRegStr $0 HKCU "${RUN}" "plop"
+  ${If} $Again != ""
+  ${AndIf} $0 == ""
+    SendMessage $mui.FinishPage.ShowReadme ${BM_SETCHECK} ${BST_UNCHECKED} 0
+  ${EndIf}
 FunctionEnd
 
 ; 켜져 있으면 끝낸 뒤 파일을 바꾼다
@@ -172,6 +184,16 @@ SectionEnd
 Section "Uninstall"
   SetShellVarContext current
   Call un.EndPlop
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/PURGE" $1
+  ${If} ${Errors}
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "$(PURGE)" /SD IDNO IDNO keep
+  ${EndIf}
+  ExecWait '"$INSTDIR\plop.exe" --forget'
+  RMDir /r "$LOCALAPPDATA\plop\data"
+  keep:
+
   Delete "$SMPROGRAMS\plop.lnk"
   Delete "$INSTDIR\plop.exe"
   Delete "$INSTDIR\uninstall.exe"
@@ -185,14 +207,5 @@ Section "Uninstall"
   ; 화면이 받아 둔 것은 자료가 아니라 늘 지운다
   RMDir /r "$LOCALAPPDATA\plop\webview"
   Delete "$LOCALAPPDATA\plop\plop.png"
-
-  ${GetParameters} $0
-  ClearErrors
-  ${GetOptions} $0 "/PURGE" $1
-  ${If} ${Errors}
-    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "$(PURGE)" /SD IDNO IDNO keep
-  ${EndIf}
-  RMDir /r "$LOCALAPPDATA\plop\data"
-  keep:
   RMDir "$LOCALAPPDATA\plop"
 SectionEnd

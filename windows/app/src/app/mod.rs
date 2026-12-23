@@ -6,6 +6,7 @@
 //! plop.exe --line         한 줄 보내기
 //! plop.exe --open=ask:12  그 자리로 창을 연다
 //! plop.exe --quit         켜져 있는 plop 을 끝내고 기다린다(설치 파일이 부른다)
+//! plop.exe --forget       맡겨 둔 열쇠를 모두 지운다(자료까지 지울 때 설치 파일이 부른다)
 //! ```
 //! 이미 켜져 있으면 그 plop 에게 넘기고 끝난다.
 mod answer;
@@ -14,6 +15,7 @@ mod door;
 mod keys;
 mod line;
 mod look;
+mod manner;
 mod menu;
 mod once;
 mod shell;
@@ -50,6 +52,10 @@ pub fn run(args: &[String]) -> i32 {
     let word = match args.first().map(String::as_str) {
         Some("--quit") => {
             once::end();
+            return 0;
+        }
+        Some("--forget") => {
+            plop_core::os::secret_clear();
             return 0;
         }
         // 알림을 눌러 윈도우가 켰다. 무엇을 눌렀는지는 answer 로 온다

@@ -39,8 +39,28 @@ jobs:
         with:
           workspaces: windows
           key: test
+          cache-on-failure: true
       - name: Test
         run: cargo test --workspace --no-fail-fast
+      # A permission card shown as a real Windows notice, and its button pressed the way a person would.
+      - name: Press a notice
+        if: always()
+        shell: pwsh
+        run: |
+          $dir = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\notice"
+          $press = Start-Process pwsh -ArgumentList '-File', "$PWD\installer\press.ps1", '-Name', '허용', '-Shot', "$dir\notice.png", '-Seconds', '90' -PassThru -RedirectStandardOutput "$dir\press.log" -RedirectStandardError "$dir\press.err"
+          cargo test -p plop-app -- --ignored someone_presses_allow
+          $code = $LASTEXITCODE
+          if (-not $press.HasExited) { Stop-Process $press }
+          Get-Content "$dir\press.log", "$dir\press.err"
+          exit $code
+      - name: Keep the picture
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: notice
+          path: ${{ runner.temp }}/notice
+          retention-days: 14
 
   build:
     runs-on: windows-latest
@@ -53,6 +73,7 @@ jobs:
         with:
           workspaces: windows
           key: release
+          cache-on-failure: true
       - name: Build
         run: cargo build --release -p plop-app
       - name: Make the installer
