@@ -1,3 +1,4 @@
+import CryptoKit
 import Dispatch
 import Foundation
 import PlopData
@@ -55,12 +56,12 @@ actor Line {
     private var pushed: [Once<Void>] = []
     private var over: [CheckedContinuation<Void, Never>] = []
 
-    init(_ wire: Wire, way: Way, hello: Hello, tx: consuming Lock, rx: consuming Lock, pace: Pace) {
+    init(_ wire: Wire, way: Way, hello: Hello, tx: SymmetricKey, rx: SymmetricKey, pace: Pace) {
         (self.wire, self.hello, self.pace) = (wire, hello, pace)
         // 바로 붙은 길이 Wi-Fi 인지 Tailscale 인지는 문을 열어 준 컴퓨터가 안다
         self.way = way.direct && hello.via == "tailscale" ? .tailscale : way
-        self.tx = tx
-        self.rx = rx
+        self.tx = Lock(tx)
+        self.rx = Lock(rx)
         (news, tell) = AsyncStream.makeStream()
         timer = DispatchSource.makeTimerSource(queue: wire.queue)
     }
@@ -304,7 +305,7 @@ actor Line {
             if let limit = ask.limit { due = min(due, limit) }
             if asked == nil, ask.waiting { due = min(due, max(heard, ask.began) + pace.anxious) }
         }
-        let wait = max(.zero, due - now) / .seconds(1)
+        let wait = max(.milliseconds(10), due - now) / .seconds(1)
         timer.schedule(deadline: .now() + wait, leeway: .milliseconds(Int(wait * 50)))
     }
 
@@ -312,8 +313,8 @@ actor Line {
         guard end == nil else { return }
         let now = ContinuousClock.now
         if let lame, now - lame >= pace.shaky { return finish(.gone) }
-        if backlog?.isFull == true { return unclog(now) }
         for (id, ask) in asks where ask.limit.map({ $0 <= now }) == true { drop(id, Fault.slow) }
+        if backlog?.isFull == true { unclog(now) }
         if let asked, now - asked >= pace.deaf { return finish(.gone) }
         let anxious = asks.values.contains { $0.waiting && now - max(heard, $0.began) >= pace.anxious }
         if anxious || now - spoke >= pace.quiet { ping() }
@@ -326,9 +327,7 @@ actor Line {
         if asks.count > 1 {
             for (id, ask) in asks where ask.pipe?.idle(now).map({ $0 >= pace.stuck }) == true { drop(id, Fault.slow) }
         }
-        if now - spoke >= pace.quiet { try? say(.ping) }
         (heard, asked) = (now, nil)  // 듣지 않고 있으니 조용한 것이 당연하다
-        plan()
     }
 
     // MARK: 끝

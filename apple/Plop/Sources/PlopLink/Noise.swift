@@ -112,12 +112,13 @@ struct Mix: ~Copyable {
 /// 폰이 거는 악수. 한 번 쓰고 버린다.
 struct Handshake: ~Copyable {
     /// 악수가 끝난 뒤.
-    struct Joined: ~Copyable, Sendable {
+    struct Joined {
         /// 컴퓨터가 한 말
         let said: Data
         let hash: Data
-        let tx: Lock
-        let rx: Lock
+        /// 보낼 때와 받을 때의 열쇠. 저마다 Lock 하나를 만들고 버린다
+        let tx: SymmetricKey
+        let rx: SymmetricKey
     }
 
     private let me: Noise.Private
@@ -155,7 +156,7 @@ struct Handshake: ~Copyable {
         try mix.meet(me, key)
         let said = try mix.open(Data(answer.dropFirst(32)))
         let (tx, rx) = mix.split()
-        return Joined(said: said, hash: mix.hash, tx: Lock(tx), rx: Lock(rx))
+        return Joined(said: said, hash: mix.hash, tx: tx, rx: rx)
     }
 }
 

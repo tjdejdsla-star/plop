@@ -58,21 +58,22 @@ final class Wire: Sendable {
     /// 다음 상자 하나.
     func take(_ got: @escaping @Sendable (Result<Data, End>) -> Void) {
         link.receiveMessage { [weak self] data, context, _, error in
-            if let error { return got(.failure(End(error))) }
             let meta = context?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata
+            // 저쪽이 닫은 까닭은 끊겼다는 오류와 함께 올 수 있어 먼저 본다
+            if meta?.opcode == .close { return got(.failure(.closed(meta?.closeCode.number ?? 0))) }
+            if let error { return got(.failure(End(error))) }
             switch meta?.opcode {
             case .binary: got(.success(data ?? Data()))
-            case .close: got(.failure(.closed(meta?.closeCode.number ?? 0)))
             case nil: got(.failure(.gone))
             default: self?.take(got)
             }
         }
     }
 
-    /// 악수에서만 쓴다: 하나 보내고 하나 받는다.
+    /// 악수에서만 쓴다: 하나 보내고 하나 받는다. 저쪽이 까닭을 말하고 닫았으면 보내기가 먼저 실패해도 그 까닭을 듣는다.
     func trade(_ box: Data) async throws -> Data {
         let once = Once<Data>()
-        send(box) { if let error = $0 { once.settle(.failure(End(error))) } }
+        send(box) { _ in }
         take { once.settle($0.mapError { $0 }) }
         return try await once.value()
     }

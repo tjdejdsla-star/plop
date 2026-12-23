@@ -6,7 +6,7 @@ import PlopData
 ///     let link = try await LinkTransport.pair(Ticket(scanned), as: phone, vault: Keychain())
 ///     await link.wake()                                    // 앱이 앞에 올 때. 뒤로 가면 sleep()
 ///     for await state in link.states() { … }
-///     let reply = try await link.send(Call("/state"))
+///     let reply = try await link.send(Call(.get, "/state"))
 ///
 /// 컴퓨터 하나에 하나만 둔다. wake() 하지 않으면 요청이 있을 때만 잠깐 잇는다(공유·알림 확장은 이렇게 쓴다).
 ///

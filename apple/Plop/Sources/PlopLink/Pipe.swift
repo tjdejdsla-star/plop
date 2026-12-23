@@ -31,6 +31,7 @@ final class Pipe: Sendable {
     fileprivate struct Inside {
         var pieces: [Data] = []
         var next = 0
+        /// 아직 Backlog 에 세어 둔 크기
         var kept = 0
         var over: Result<Void, any Error>?
         var reader: CheckedContinuation<Data?, any Error>?
@@ -67,14 +68,15 @@ final class Pipe: Sendable {
         reader?.resume(returning: piece)
     }
 
-    /// 다 왔거나(nil) 끊겼다. 쌓아 둔 것은 마저 읽을 수 있다.
+    /// 다 왔거나(nil) 끊겼다. 쌓아 둔 것은 마저 읽을 수 있지만, 더 올 것이 없으니 줄을 막지는 않는다.
     func finish(_ error: (any Error)? = nil) {
-        let reader: CheckedContinuation<Data?, any Error>? = inside.withLock { my in
-            guard my.over == nil else { return nil }
+        let (reader, kept): (CheckedContinuation<Data?, any Error>?, Int) = inside.withLock { my in
+            guard my.over == nil else { return (nil, 0) }
             my.over = error.map { .failure($0) } ?? .success(())
-            defer { my.reader = nil }
-            return my.reader
+            defer { (my.reader, my.kept) = (nil, 0) }
+            return (my.reader, my.kept)
         }
+        if kept > 0 { backlog.take(kept) }
         reader?.resume(with: error.map { .failure($0) } ?? .success(nil))
     }
 
@@ -92,7 +94,10 @@ final class Pipe: Sendable {
                 let ready: Result<Data?, any Error>? = inside.withLock { my in
                     my.read = .now
                     if let piece = my.pop() {
-                        backlog.take(piece.count)
+                        if my.over == nil {
+                            my.kept -= piece.count
+                            backlog.take(piece.count)
+                        }
                         return .success(piece)
                     }
                     if let over = my.over { return over.map { nil } }
@@ -115,7 +120,6 @@ extension Pipe.Inside {
         let piece = pieces[next]
         pieces[next] = Data()
         next += 1
-        kept -= piece.count
         if next == pieces.count { (pieces, next) = ([], 0) }
         return piece
     }
