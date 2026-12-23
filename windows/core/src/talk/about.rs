@@ -113,6 +113,8 @@ pub(super) fn context(s: &Store, here: &Value, said: &[i64]) -> String {
         if job.is_none() {
             out.push_str(&format!("\n{IN_LINE}{}", guide("이 줄", "이 줄과")));
         }
+    } else if let Some(room) = here["room"].as_str() {
+        out.push_str(&threads::room::context(s, room, said.first().copied()));
     }
     out
 }

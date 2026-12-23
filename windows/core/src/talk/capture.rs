@@ -44,6 +44,7 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str) -> Result<Value, Bad> {
             None => bad(404, "그런 에이전트는 없어요."),
         };
     }
+    text.push_str(&threads::menu::refs_text(&app.store, &d["refs"]));
     let mut here = here(&app.store, d, &mut text, perm);
     if folder.is_object() {
         here["folder"] = folder;
