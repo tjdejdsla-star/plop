@@ -31,7 +31,7 @@ fn allowed(j: &Row) -> bool {
 /// 일이 끝나기 앞: 걸린 것이 있으면 한 번 고쳐 쓴다.
 pub fn finishing(app: &A, j: &Row, f: &mut Finish) {
     let Some(text) = f.text.clone().filter(|_| allowed(j) && truthy(j.v("report"))) else { return };
-    let ask = |prompt: &str, shape: Value| engines::once(app, prompt, "", Some(shape), LIMIT).ok().and_then(|o| o.data);
+    let ask = |prompt: &str, shape: Value| engines::once_for(app, j.i("id"), prompt, shape, LIMIT).ok().and_then(|o| o.data);
     let level = Level::now();
     let Some(r) = improve(j.s("title"), &text, level, ask) else { return };
     let kinds: Vec<&str> = r.fixed().iter().filter_map(|k| WORDS.iter().find(|w| w.0 == *k)).map(|w| w.1).collect();
@@ -185,7 +185,7 @@ fn fill_next(app: &A, id: i64) {
     let Some((title, rep)) = read().filter(|(_, r)| needs_next(r)) else { return };
     let item = json!({"type": "object", "additionalProperties": false, "required": ["label", "text"], "properties": {"label": {"type": "string"}, "text": {"type": "string"}}});
     let shape = json!({"type": "object", "additionalProperties": false, "required": ["next"], "properties": {"next": {"type": "array", "items": item}}});
-    let got = engines::once(app, &next::ask_text(&title, &rep), "", Some(shape), LIMIT).ok().and_then(|o| o.data);
+    let got = engines::once_for(app, id, &next::ask_text(&title, &rep), shape, LIMIT).ok().and_then(|o| o.data);
     let steps = got.as_ref().and_then(|d| d["next"].as_array()).map(|a| next::clean(a.clone()));
     // 묻는 사이에 다시 맡겨 보고가 새로 쓰였으면 그것은 그대로 둔다
     if read().is_none_or(|(_, now)| now != rep) {

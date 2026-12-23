@@ -295,6 +295,7 @@ fn answers(s: &Store, page: &Page, jobs: &[&Row]) -> Vec<Value> {
     let sql = format!("SELECT * FROM asks WHERE status IN ('allowed','denied') AND job_id IN ({}) ORDER BY id", marks(family.len()));
     let asks = if family.is_empty() { vec![] } else { s.q(&sql, rusqlite::params_from_iter(&family)) };
     let mut out: Vec<Value> = asks.iter().filter(|a| by_person(a)).map(answer).collect();
+    out.extend(crate::choice::lines(s, &family));
     for j in jobs {
         let Some(rec) = page.drafts.get(&j.i("id")).filter(|r| truthy(&r["picked"]) && truthy(&r["picked_at"])) else { continue };
         let k = rec["picked"].as_str().map(String::from).unwrap_or_else(|| rec["picked"].to_string());

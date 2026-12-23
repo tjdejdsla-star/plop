@@ -55,7 +55,11 @@ async function test(){
    if(/^\/threads\/\d+$/.test(p)){
     const id=+p.split('/').pop();
     if(id===1&&delayed){delayed=false;await new Promise(resolve=>setTimeout(resolve,480))}
-    json={...threads[id-1],items:[{kind:'talk',who:'plop',text:'스레드 '+id+'의 대화',done:true}]}
+    json={...threads[id-1],items:id===4?[
+     {kind:'job',id:104,ask:'표로 정리해 줘',status:'done',summary:'표 하나로 모았어요',at:ts},
+     {kind:'talk',who:'me',text:'표로 정리해 줘',at:ts-1},{kind:'talk',who:'plop',text:'바로 시작할게요.',at:ts-1,done:true},
+     {kind:'talk',who:'plop',text:'끝났어요 · 표',at:ts,done:true,relay:true}
+    ]:[{kind:'talk',who:'plop',text:'스레드 '+id+'의 대화',done:true}]}
    }
    if(/^\/jobs\/\d+$/.test(p))json=job(+p.split('/').pop());
    if(p.endsWith('/diff'))json=diff;
@@ -118,6 +122,9 @@ async function test(){
   await thread(1);await l('#entry').fill('첫 초안');await thread(2);await wait(580);
   assert.match(await l('#messages').innerText(),/스레드 2의 대화/);
   assert.doesNotMatch(await l('#messages').innerText(),/스레드 1의 대화/);
+  await thread(4);await l('#messages').getByText('표 하나로 모았어요').waitFor();
+  assert.deepEqual(await l('#messages .message').allInnerTexts(),['표로 정리해 줘','바로 시작할게요.','표 하나로 모았어요']);
+  console.log('PASS a line that became work is shown once, above its work');
   await thread(1);assert.equal(await l('#entry').inputValue(),'첫 초안');
   await doIt('project','#tabs');assert.equal(await l('#entry').inputValue(),'프로젝트 초안');
   await l('#entry').focus();await l('#entry').dispatchEvent('keydown',{key:'Enter',code:'Enter',isComposing:true});
