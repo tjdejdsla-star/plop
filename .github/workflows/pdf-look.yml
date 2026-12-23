@@ -4,7 +4,7 @@ name: PDF look
 on:
   push:
     branches: [claude/project-thread-h4etmu]
-    paths: ['.github/workflows/pdf-look.yml']
+    paths: ['.github/workflows/pdf-look.yml', '.github/pdf-look/**']
 
 permissions:
   contents: read
@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        before: [asks-many, auto-time, english, home, home-options, inbox, made, memory, narrow-home, narrow-toast, phone, review]
+        before: [none, qr, pair, pair+relay, pair+forget, shares, pair+relay+forget+shares]
     runs-on: windows-11-arm
     timeout-minutes: 30
     steps:
@@ -36,7 +36,8 @@ jobs:
         shell: pwsh
         run: |
           $null = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\press\shots"
-          .\check\run.ps1 -Setup (Get-Item installer\plop-*-setup.exe) -Area '${{ matrix.before }},review-kinds' -Out "$env:RUNNER_TEMP\press"
+          python -X utf8 ..\.github\pdf-look\make.py '${{ matrix.before }}'
+          .\check\run.ps1 -Setup (Get-Item installer\plop-*-setup.exe) -Area phone,review-kinds -Out "$env:RUNNER_TEMP\press"
           exit $LASTEXITCODE
       - name: Show the pictures in the log
         if: always()
