@@ -29,9 +29,6 @@ extension Plop {
             return nil
         }
     }
-
-    /// 화면이 한 일을 짧게 알린다: 저장했어요, 복사했어요.
-    public func mention(_ words: String) { tell(words) }
 }
 
 extension Show {

@@ -76,6 +76,6 @@ struct RetryMenu: View {
 
     private func pick(_ seat: Engines.Seat) {
         plop.assign(job: job, to: seat, again: true)
-        plop.mention(say("다른 AI 로 처음부터 다시 해요"))
+        plop.remark(say("다른 AI 로 처음부터 다시 해요"))
     }
 }

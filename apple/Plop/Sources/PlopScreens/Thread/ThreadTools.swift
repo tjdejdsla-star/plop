@@ -41,7 +41,7 @@ struct ThreadTools {
         } else {
             out.append(MenuItem(say("지금 하기"), .history) { plop.later(thread: id, until: nil) })
         }
-        out.append(MenuItem(isMuted ? say("알림 켜기") : say("알림 끄기"), isMuted ? .bell : .mute) { mute(!isMuted) })
+        out.append(MenuItem(isMuted ? say("알림 다시 받기") : say("알림 끄기"), isMuted ? .bell : .mute) { mute(!isMuted) })
         out.append(MenuItem(say("권한"), .shield, sub: plop.settings.permission.value?.threads[id]?.name) { open(.level) })
         return out
     }
@@ -89,7 +89,7 @@ struct ThreadPages: View {
             .padding(.trailing, Space.medium)
             .popup(isOpen) { if let page { panel(page) } }
             .allowsHitTesting(false)
-            .fileExporter(isPresented: $saves, document: Script(chat.script), contentType: .plainText, defaultFilename: "\(chat.chat?.title ?? "plop").md") { result in
+            .fileExporter(isPresented: $saves, document: TalkFile(chat.script), contentType: .plainText, defaultFilename: "\(chat.chat?.title ?? "plop").md") { result in
                 if case .success = result { plop.remark(say("파일로 내보냈어요")) }
             }
     }
@@ -101,67 +101,12 @@ struct ThreadPages: View {
         switch page {
         case .rename:
             Panel { RenameField(chat.chat?.title ?? "", done: close) { plop.rename(thread: chat.id, $0) }.padding(.horizontal, 6) }
-        case .note: NotePage(old: chat.chat?.note ?? "", close: close) { plop.note(thread: chat.id, $0) }
+        case .note: NotePanel(thread: chat.id)
         case .project: ProjectMenu(now: chat.chat?.project) { plop.move(thread: chat.id, to: $0) }
-        case .later: LaterPage(close: close) { plop.later(thread: chat.id, until: $0) }
-        case .level: LevelPage(level: .constant(nil), thread: chat.id, back: close)
+        case .later: LaterMenu { plop.later(thread: chat.id, until: $0) }
+        case .level: LevelMenu(reach: .thread(chat.id))
         case .export: ExportPage(chat: chat, plop: plop, close: close) { saves = true }
         }
-    }
-}
-
-/// 이 스레드에 남겨 두는 말. 다음 일을 맡은 AI 도 같이 읽는다.
-private struct NotePage: View {
-    let old: String
-    let close: () -> Void
-    let save: (String) -> Void
-    @State private var words = ""
-    @State private var isTyping = true
-
-    var body: some View {
-        Panel {
-            VStack(alignment: .leading, spacing: Space.small) {
-                Text(say("메모")).type(.row, .semibold).foregroundStyle(Tone.strong)
-                Editor($words, say("이 스레드에서 기억할 것"), lines: 3...8, step: .row, focus: $isTyping)
-                Hint(say("다음 일을 할 때 같이 읽어요. 비우면 지워요."))
-                GlassButton(say("남기기"), nil, .main, size: .small) {
-                    save(String(words.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500)))
-                    close()
-                }
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            }
-            .padding(8)
-        }
-        .onAppear { words = old }
-    }
-}
-
-/// 언제 다시 볼지. 자주 고르는 때와 날짜 고르기.
-private struct LaterPage: View {
-    let close: () -> Void
-    let pick: (Date) -> Void
-    @State private var times = LaterMenu.Later.times()
-    @State private var isPicking = false
-    @State private var day = Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now
-
-    var body: some View {
-        Panel {
-            ForEach(times, id: \.at) { time in PanelRow(time.name, note: Moment.time(time.at)) { choose(time.at) } }
-            PanelLine()
-            PanelRow(say("날짜 고르기"), chosen: isPicking) { withAnimation(Move.small) { isPicking.toggle() } }
-            if isPicking {
-                VStack(spacing: Space.small) {
-                    DatePicker(say("날짜 고르기"), selection: $day, in: Date.now..., displayedComponents: [.date, .hourAndMinute]).labelsHidden().datePickerStyle(.compact)
-                    GlassButton(say("이때 다시 보기"), nil, .main, size: .small, wide: true) { choose(day) }
-                }
-                .padding(10)
-            }
-        }
-    }
-
-    private func choose(_ date: Date) {
-        pick(date)
-        close()
     }
 }
 
