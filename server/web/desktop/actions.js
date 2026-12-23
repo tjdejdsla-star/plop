@@ -26,7 +26,7 @@ async function action(b,e){
   case 'inspector':toggle('inspect',q('#shell').classList.contains('no-inspector'));break;
   case 'focus':toggle('subtle');break;
   case 'spread':X.subtle=false;X.hidden=false;write('hidden',false);toggle('inspect',true);break;
-  case 'reset':X.side=280;X.split=.5;write('width',280);write('split',.5);layout();break;
+  case 'reset':X.side=baseSide();X.split=.5;write('width',X.side);write('split',.5);layout();break;
   case 'theme':theme(d.value);syncTheme();for(const el of qa('.seg button'))el.classList.toggle('chosen',el===b),el.setAttribute('aria-pressed',el===b);break;
   case 'pop':window.open(location.href,'_blank','noopener');break;
   case 'back':move(-1);break;

@@ -105,7 +105,7 @@ function setupGrips(){
   g.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
    e.preventDefault();resizeGrip(g.id,g.getBoundingClientRect().x+(e.key==='ArrowRight'?15:-15));saveWidths()
   }};
-  g.ondblclick=()=>{if(g.id==='west')X.side=280;else X.split=.5;layout();saveWidths()}
+  g.ondblclick=()=>{if(g.id==='west')X.side=baseSide();else X.split=.5;layout();saveWidths()}
  }
  function saveWidths(){write('width',X.side);write('split',X.split)}
 }
