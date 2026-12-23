@@ -26,6 +26,8 @@ pub mod show;
 pub mod thumbs;
 pub mod words;
 
+pub use browse::resolve as folder_at;
+
 use crate::app::A;
 use crate::http::Router;
 use crate::pieces::Piece;

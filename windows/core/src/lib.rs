@@ -31,6 +31,7 @@ pub mod settings;
 pub mod state;
 pub mod store;
 pub mod talk;
+pub mod term;
 pub mod threads;
 pub mod usage;
 #[macro_use]

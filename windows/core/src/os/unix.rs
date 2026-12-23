@@ -8,14 +8,18 @@ pub fn memory() -> Option<(u64, u64)> {
     Some((kb("MemAvailable:")? * 1024, kb("MemTotal:")? * 1024))
 }
 
-/// /proc/net/tcp 에서 그 연결의 자리(inode)를 찾고, 그것을 쥔 프로그램을 찾는다.
-pub fn peer(port: u16, server: u16) -> Option<u32> {
-    let table = std::fs::read_to_string("/proc/net/tcp").ok()?;
-    let inode = table.lines().skip(1).find_map(|l| {
+/// /proc/net/tcp 의 한 줄: 이쪽 포트, 저쪽 포트, 상태, 자리(inode).
+fn tcp(file: &str) -> Vec<(u16, u16, String, String)> {
+    let port = |s: &str| u16::from_str_radix(s.rsplit(':').next()?, 16).ok();
+    let row = |l: &str| {
         let c: Vec<&str> = l.split_whitespace().collect();
-        let port_of = |s: &str| u16::from_str_radix(s.rsplit(':').next()?, 16).ok();
-        (port_of(c.get(1)?)? == port && port_of(c.get(2)?)? == server).then(|| c.get(9).map(|s| s.to_string()))?
-    })?;
+        Some((port(c.get(1)?)?, port(c.get(2)?)?, c.get(3)?.to_string(), c.get(9)?.to_string()))
+    };
+    std::fs::read_to_string(file).unwrap_or_default().lines().skip(1).filter_map(row).collect()
+}
+
+/// 그 자리(inode)를 쥔 프로그램.
+fn holder(inode: &str) -> Option<u32> {
     let want = format!("socket:[{inode}]");
     std::fs::read_dir("/proc").ok()?.flatten().filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok()).find(|pid| {
         std::fs::read_dir(format!("/proc/{pid}/fd"))
@@ -24,6 +28,25 @@ pub fn peer(port: u16, server: u16) -> Option<u32> {
             .flatten()
             .any(|f| std::fs::read_link(f.path()).is_ok_and(|p| p.as_os_str() == want.as_str()))
     })
+}
+
+pub fn peer(port: u16, server: u16) -> Option<u32> {
+    holder(&tcp("/proc/net/tcp").into_iter().find(|r| r.0 == port && r.1 == server)?.3)
+}
+
+pub fn listening() -> Vec<(u16, u32)> {
+    const LISTEN: &str = "0A";
+    let rows = ["/proc/net/tcp", "/proc/net/tcp6"].into_iter().flat_map(tcp).filter(|r| r.2 == LISTEN);
+    rows.filter_map(|r| Some((r.0, holder(&r.3)?))).collect()
+}
+
+pub fn windowed() -> std::collections::HashSet<u32> {
+    Default::default()
+}
+
+pub fn end(pid: u32) -> Result<(), String> {
+    let o = Command::new("kill").arg(pid.to_string()).output().map_err(|e| e.to_string())?;
+    o.status.success().then_some(()).ok_or_else(|| String::from_utf8_lossy(&o.stderr).trim().to_string())
 }
 
 pub fn parent(pid: u32) -> Option<u32> {

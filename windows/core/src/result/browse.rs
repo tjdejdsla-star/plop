@@ -59,7 +59,7 @@ fn spot(app: &A, place: &str, path: &str) -> Result<Spot, Bad> {
 }
 
 /// thread:번호, project:이름, site:일 번호. 비어 있으면 작업 폴더.
-fn resolve(app: &A, place: &str) -> Result<PathBuf, Bad> {
+pub fn resolve(app: &A, place: &str) -> Result<PathBuf, Bad> {
     let s = &app.store;
     let (kind, val) = place.split_once(':').unwrap_or((place, ""));
     let of_project = |name: &str| workfolders::kept(s, name).map(PathBuf::from).filter(|p| p.is_dir());

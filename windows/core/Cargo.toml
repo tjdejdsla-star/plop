@@ -27,6 +27,7 @@ getrandom = "0.4.4"
 hmac = "0.13.0"
 http-body-util = "0.1.5"
 hyper = "1.13.1"
+hyper-util = { version = "0.1", features = ["tokio"] }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
 mdns-sd = "0.23.1"
 parking_lot = "0.13.0"

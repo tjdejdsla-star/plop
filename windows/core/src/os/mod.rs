@@ -1,6 +1,7 @@
 //! 윈도우와 맞닿는 곳. 다른 파일은 운영체제를 모른다: 윈도우 함수는 이 폴더 안에서만 부른다.
 //! 리눅스에서도 켜서 시험할 수 있게 같은 이름의 것을 둘 다 둔다.
 pub mod proc;
+pub mod pty;
 
 #[cfg(windows)]
 #[path = "windows.rs"]
@@ -48,6 +49,24 @@ pub fn started(pid: u32) -> Option<u64> {
 /// 지금 도는 프로그램 모두.
 pub fn processes() -> Vec<Process> {
     imp::processes()
+}
+
+/// 보이는 창을 띄우고 있는 프로그램들.
+pub fn windowed() -> std::collections::HashSet<u32> {
+    imp::windowed()
+}
+
+/// 프로그램 하나를 끝낸다(자식은 두고).
+pub fn end(pid: u32) -> Result<(), String> {
+    imp::end(pid)
+}
+
+/// 누가 들어오기를 기다리는 포트와 그것을 연 프로그램. 작은 포트부터, 한 포트에 하나씩.
+pub fn listening() -> Vec<(u16, u32)> {
+    let mut all = imp::listening();
+    all.sort_unstable();
+    all.dedup_by_key(|(port, _)| *port);
+    all
 }
 
 /// 일하는 동안 PC 가 잠들지 않게(true), 다시 잠들어도 되게(false). 어느 스레드에서 불러도 된다.

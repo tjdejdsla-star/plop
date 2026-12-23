@@ -27,6 +27,21 @@ impl Killer {
     pub fn freeze(&self, on: bool) -> bool {
         self.0.freeze(on)
     }
+
+    /// 터미널이 닫혔다고 알린다. 윈도우에는 그런 신호가 없어 false.
+    pub fn hang_up(&self) -> bool {
+        self.0.hang_up()
+    }
+
+    /// 그 프로그램과 거기서 나온 것의 번호(윈도우에서만 안다).
+    pub fn pids(&self) -> Vec<u32> {
+        self.0.pids()
+    }
+}
+
+/// 다른 길(터미널)로 띄운 프로그램의 무리를 안다. 띄운 것(spawn)과 달리 plop 이 꺼져도 함께 끝나지 않는다.
+pub fn follow(pid: u32) -> Killer {
+    Killer(Tree::of_pid(pid))
 }
 
 impl Proc {
@@ -146,7 +161,9 @@ mod sys {
     use windows_sys::Win32::Globalization::{MultiByteToWideChar, CP_OEMCP};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32};
     use windows_sys::Win32::System::JobObjects::*;
-    use windows_sys::Win32::System::Threading::{OpenThread, ResumeThread, SuspendThread, CREATE_NO_WINDOW, THREAD_SUSPEND_RESUME};
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, OpenThread, ResumeThread, SuspendThread, CREATE_NO_WINDOW, PROCESS_SET_QUOTA, PROCESS_TERMINATE, THREAD_SUSPEND_RESUME,
+    };
 
     pub const ENDS: [&str; 4] = [".exe", ".cmd", ".bat", ""];
 
@@ -174,6 +191,23 @@ mod sys {
 
     impl Tree {
         pub fn of(child: &Child) -> Tree {
+            Tree::holding(child.as_raw_handle() as HANDLE, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)
+        }
+
+        pub fn of_pid(pid: u32) -> Tree {
+            // SAFETY: 막 띄운 프로그램의 손잡이를 열어 잡에 넣고 닫는다. 부르는 쪽이 자식을 쥐고 있어 번호가 바뀌지 않는다
+            unsafe {
+                let h = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, pid);
+                if h.is_null() {
+                    return Tree(None);
+                }
+                let tree = Tree::holding(h, 0);
+                CloseHandle(h);
+                tree
+            }
+        }
+
+        fn holding(process: HANDLE, limits: u32) -> Tree {
             // SAFETY: 만든 손잡이를 Job 이 들고 있다가 닫는다
             unsafe {
                 let h = CreateJobObjectW(std::ptr::null(), std::ptr::null());
@@ -182,9 +216,9 @@ mod sys {
                 }
                 let job = Job(h);
                 let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
-                info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+                info.BasicLimitInformation.LimitFlags = limits;
                 SetInformationJobObject(h, JobObjectExtendedLimitInformation, std::ptr::from_ref(&info).cast(), size_of_val(&info) as u32);
-                AssignProcessToJobObject(h, child.as_raw_handle() as HANDLE);
+                AssignProcessToJobObject(h, process);
                 Tree(Some(Arc::new(job)))
             }
         }
@@ -194,6 +228,10 @@ mod sys {
                 // SAFETY: 살아 있는 손잡이
                 unsafe { TerminateJobObject(j.0, 1) };
             }
+        }
+
+        pub fn hang_up(&self) -> bool {
+            false
         }
 
         /// 잡에 든 프로그램의 스레드를 모두 세우거나 다시 돌린다.
@@ -210,7 +248,7 @@ mod sys {
                 t.dwSize = size_of::<THREADENTRY32>() as u32;
                 let mut more = Thread32First(snap, &mut t);
                 while more != 0 {
-                    if pids.contains(&(t.th32OwnerProcessID as usize)) {
+                    if pids.contains(&t.th32OwnerProcessID) {
                         let h = OpenThread(THREAD_SUSPEND_RESUME, 0, t.th32ThreadID);
                         if !h.is_null() {
                             hit |= if on { SuspendThread(h) } else { ResumeThread(h) } != u32::MAX;
@@ -224,7 +262,7 @@ mod sys {
             hit
         }
 
-        fn pids(&self) -> Vec<usize> {
+        pub fn pids(&self) -> Vec<u32> {
             /// 한 일이 이만큼 많은 프로그램을 띄우지는 않는다
             const MOST: usize = 256;
             #[repr(C)]
@@ -247,7 +285,7 @@ mod sys {
                     return vec![];
                 }
                 let n = (l.head.NumberOfProcessIdsInList as usize).min(MOST);
-                std::slice::from_raw_parts(std::ptr::addr_of!(l.head.ProcessIdList).cast::<usize>(), n).to_vec()
+                std::slice::from_raw_parts(std::ptr::addr_of!(l.head.ProcessIdList).cast::<usize>(), n).iter().map(|p| *p as u32).collect()
             }
         }
     }
@@ -291,8 +329,20 @@ mod sys {
             Tree(child.id())
         }
 
+        pub fn of_pid(pid: u32) -> Tree {
+            Tree(pid)
+        }
+
         pub fn kill(&self) {
             self.signal("-KILL");
+        }
+
+        pub fn hang_up(&self) -> bool {
+            self.signal("-HUP")
+        }
+
+        pub fn pids(&self) -> Vec<u32> {
+            vec![]
         }
 
         pub fn freeze(&self, on: bool) -> bool {
