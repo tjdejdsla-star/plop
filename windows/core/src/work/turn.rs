@@ -2,9 +2,9 @@
 use super::choose::Choice;
 use super::desk::desk;
 use super::prompt::{self, Setup};
-use super::{folder_of, handoff, quick, rest, steps};
+use super::{folder_of, handoff, quick, steps};
 use crate::app::A;
-use crate::conf;
+use crate::{conf, usage};
 use crate::engines::{empty_usage, Event, Fail, Outcome, Req, Role, Tools};
 use crate::store::{Row, ToolStart};
 use crate::util::*;
@@ -33,8 +33,6 @@ pub struct Took {
     pub resumed: bool,
     /// 말을 하거나 도구를 쓰기 시작했나
     pub acted: bool,
-    /// 한도 안내에 적힌 풀리는 때
-    pub opens: Option<f64>,
     /// 다시 물어도 답이 없었다
     pub mute: bool,
     /// 소식이 없어 끊었으면 기다린 분
@@ -45,7 +43,7 @@ pub struct Took {
 /// more 는 이 AI 가 안 될 때 넘길 AI 가 있나.
 pub fn take(app: &A, j: &Row, c: &Choice, before: Option<&Before>, more: bool) -> Took {
     let resume = resumes(j, c, before);
-    let fresh = resume && j.s("kind") != "review" && handoff::should_split(j);
+    let fresh = resume && j.s("kind") != "review" && handoff::should_split(app, j);
     let resume = resume && !fresh;
     let plan = steps::open(app, j, resume, &c.pick);
     let active = &plan[steps::base(&plan)..];
@@ -115,7 +113,7 @@ impl Call<'_> {
             ..Req::new(Role::Work, prompt)
         };
         let started = now();
-        let mut ear = Ear { app, j, c, acted: false, opens: None, gemini: 0, said: String::new() };
+        let mut ear = Ear { app, j, c, acted: false, gemini: 0, said: String::new() };
         let mut out = c.engine.run(app, &req, &mut |ev| ear.hear(ev), &stop);
         app.store.tool_close_all(jid, "실행이 끝나 결과를 받지 못했어요.");
         let silent = desk(app).at(jid, |s| s.silent).flatten();
@@ -123,7 +121,7 @@ impl Call<'_> {
             out.fail = Some(Fail::Down);
         }
         self.record(kind, started, &out, ear.gemini);
-        Took { out, began: self.began, resumed: false, acted: ear.acted, opens: ear.opens, mute: false, silent, limit: self.limit }
+        Took { out, began: self.began, resumed: false, acted: ear.acted, mute: false, silent, limit: self.limit }
     }
 
     /// 소식 없이 기다려 줄 시간(초): 도구가 도는 동안과 아닌 동안.
@@ -164,7 +162,6 @@ impl Call<'_> {
             took.mute = !known;
             took.out = Outcome { text: std::mem::take(&mut took.out.text), fail, ..again.out };
         }
-        took.opens = again.opens.or(took.opens);
         took.silent = again.silent;
     }
 }
@@ -175,7 +172,6 @@ struct Ear<'a> {
     j: &'a Row,
     c: &'a Choice,
     acted: bool,
-    opens: Option<f64>,
     gemini: i64,
     /// 가벼운 부탁의 답이 늘어나는 글
     said: String,
@@ -208,7 +204,7 @@ impl Ear<'_> {
                 s.tool_end(Some(jid), &id, ok, &text);
                 d.at(jid, |seat| seat.tools.remove(&id));
             }
-            Event::Limit(v) => self.opens = rest::rejected_until(&v).or(self.opens),
+            Event::Limit(v) => usage::heard(self.app, &self.c.pick.engine, &v),
             Event::Model(m) => self.model(&m),
             Event::Beat => {}
         }

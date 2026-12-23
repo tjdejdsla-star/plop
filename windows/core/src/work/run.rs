@@ -1,10 +1,10 @@
 //! 일 하나를 끝까지 데려간다: 맡은 AI 가 안 되면 다음 AI 에게 넘기고, 모두 한도면 풀릴 때까지 쉬게 한다(server/worker.py 의 _run).
-use super::choose::{choose, Choice, NoAi};
+use super::choose::{choose, soonest, Choice, NoAi};
 use super::desk::{desk, Halt};
 use super::turn::{self, Before, Took};
 use super::{ending, folders, ga, handoff, quick, rest, steps};
 use crate::app::A;
-use crate::engines::Fail;
+use crate::engines::{self, Fail};
 use crate::store::Row;
 use crate::util::*;
 use serde_json::{json, Value};
@@ -27,10 +27,9 @@ pub fn run(app: &A, jid: i64, first: Result<Choice, NoAi>) {
             Ok(c) => c,
             Err(why) => return nobody(app, &j, why),
         };
-        tried.push(c.pick.engine.clone());
         note_pick(app, &j, &c, before.as_ref());
-        let after = choose(app, &j, &tried);
-        let took = turn::take(app, &j, &c, before.as_ref(), after.is_ok());
+        let more = choose(app, &j, &[tried.as_slice(), std::slice::from_ref(&c.pick.engine)].concat()).is_ok();
+        let took = turn::take(app, &j, &c, before.as_ref(), more);
         if app.closing() {
             return; // 저장소를 그대로 두어 다시 켤 때 잇는다
         }
@@ -43,16 +42,42 @@ pub fn run(app: &A, jid: i64, first: Result<Choice, NoAi>) {
             return ending::finish(app, &j, &took);
         }
         let fail = took.out.fail.unwrap_or(Fail::Other);
-        let said = format!("{} {}", took.out.text, took.out.why);
         if fail == Fail::Limit {
-            rest::cool(app, &c.pick.engine, &said, took.opens);
+            engines::limited(app, c.engine.as_ref(), &c.pick.model, &took.out);
+            if let Some(other) = other_model(app, &j, &c, &took, &tried) {
+                (next, before) = (Ok(other), None);
+                continue;
+            }
         }
+        tried.push(c.pick.engine.clone());
         let crossing = matches!(fail, Fail::Limit | Fail::Login | Fail::Down) || c.engine.kind() != "claude_code";
         next = choose(app, &j, &tried); // 도는 사이 쉬게 된 AI 를 빼고 다시 고른다
         if next.is_err() || !crossing {
             return give_up(app, &j, &c, &took, fail, before.as_ref());
         }
         before = Some(hand_over(app, &j, &c, &took, fail));
+    }
+}
+
+/// 그 모델만의 한도였으면 같은 AI 의 다른 모델이 새 대화로 이어받는다. 이을 모델이 없으면 None.
+fn other_model(app: &A, j: &Row, c: &Choice, took: &Took, tried: &[String]) -> Option<Choice> {
+    if engines::resting(app, &c.pick.engine).is_some() {
+        return None;
+    }
+    let next = choose(app, j, tried).ok().filter(|n| n.pick.engine == c.pick.engine && n.pick.model != c.pick.model)?;
+    let jid = j.i("id");
+    app.store.note_quiet(jid, &format!("{} {} 한도가 다 돼서 {} 로 이어 합니다.", c.pick.label, model_of(c), model_of(&next)));
+    leave(app, j, c, took, Fail::Limit);
+    let followup = if took.resumed { j.v("followup").clone() } else { Value::Null };
+    app.store.update_job_quiet(jid, json!({"session_id": null, "followup": followup}));
+    Some(next)
+}
+
+fn model_of(c: &Choice) -> &str {
+    if c.pick.model_label.is_empty() {
+        &c.pick.model
+    } else {
+        &c.pick.model_label
     }
 }
 
@@ -76,7 +101,7 @@ fn nobody(app: &A, j: &Row, why: NoAi) {
     match why {
         NoAi::Resting(until) => back_in_line(app, j, until),
         NoAi::None(why) => {
-            let any = crate::engines::all().iter().any(|e| e.available());
+            let any = engines::all().iter().any(|e| e.available());
             let error = if any { why } else { NO_AI.to_string() };
             ending::fail(app, j, &error, "");
             if !any {
@@ -109,7 +134,7 @@ fn halted(app: &A, j: &Row, halt: Halt) {
 /// 다음 AI 에게 넘긴다: 까닭을 적고 넘김 파일을 남긴다.
 fn hand_over(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail) -> Before {
     let jid = j.i("id");
-    let broke = is_broke(took);
+    let broke = took.out.unpaid();
     let (long, short) = match fail {
         _ if broke => ("충전 잔액이 없어요", "한도에 닿아"),
         Fail::Limit => ("사용 한도에 닿았어요", "한도에 닿아"),
@@ -130,14 +155,10 @@ fn hand_over(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail) -> Before {
     Before { label: c.pick.label.clone(), fail, why: short }
 }
 
-fn is_broke(took: &Took) -> bool {
-    took.out.fail == Some(Fail::Limit) && rest::billing(&format!("{} {}", took.out.text, took.out.why))
-}
-
 fn leave(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail) {
     let empty = fail == Fail::Down && (took.mute || took.out.text.trim().is_empty());
     let word = match fail {
-        _ if is_broke(took) => "billing",
+        _ if took.out.unpaid() => "billing",
         _ if empty && took.silent.is_none() => "empty",
         f => f.name(),
     };
@@ -164,8 +185,7 @@ fn keep_text(app: &A, jid: i64, text: &str) {
 fn give_up(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail, before: Option<&Before>) {
     let jid = j.i("id");
     let limited = before.is_some_and(|b| b.fail == Fail::Limit);
-    let soon = rest::soonest(&app.store);
-    if let Some((name, until)) = soon.filter(|_| fail == Fail::Limit || limited) {
+    if let Some((name, until)) = soonest(app).filter(|_| fail == Fail::Limit || limited) {
         app.store.note_quiet(jid, &rest_line(c, took, fail, &name, until, before));
         keep_text(app, jid, &took.out.text);
         if j.s("kind") != "review" {
@@ -192,7 +212,7 @@ fn back_in_line(app: &A, j: &Row, until: f64) {
         _ => Value::Null,
     };
     app.store.update_job(jid, json!({"status": "queued", "step": 1, "error": null, "followup": followup}));
-    rest::rest_job(&app.store, jid, until);
+    rest::put(&app.store, jid, until);
     quick::waiting(app, j, until);
 }
 
@@ -200,12 +220,12 @@ fn back_in_line(app: &A, j: &Row, until: f64) {
 fn rest_line(c: &Choice, took: &Took, fail: Fail, first: &str, until: f64, before: Option<&Before>) -> String {
     let when = fmt("%m월 %d일 %H:%M", until);
     let label = &c.pick.label;
-    if is_broke(took) {
+    if took.out.unpaid() {
         return format!("{label} 충전 잔액이 없어 멈췄어요. {when}쯤 다시 해 봐요.");
     }
     if fail == Fail::Limit {
         return format!("{label} 사용 한도에 닿아 멈췄어요. {when}쯤 자동으로 이어서 합니다.");
     }
-    let first = crate::engines::get(first).map(|e| e.label()).or(before.map(|b| b.label.clone())).unwrap_or_else(|| "앞 AI".into());
+    let first = engines::get(first).map(|e| e.label()).or(before.map(|b| b.label.clone())).unwrap_or_else(|| "앞 AI".into());
     format!("{label}에서 끝내지 못해 멈췄어요. {first} 한도가 풀리는 {when}쯤 자동으로 이어서 해요.")
 }

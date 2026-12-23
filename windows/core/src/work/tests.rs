@@ -3,7 +3,7 @@ use super::fake::{done, hold, Fakes};
 use super::*;
 use crate::app::App;
 use crate::conf;
-use crate::engines::{Event, Fail, Outcome};
+use crate::engines::{self, Event, Fail, Outcome};
 use crate::store::NewJob;
 use parking_lot::{Mutex, MutexGuard};
 use serde_json::Value;
@@ -165,7 +165,7 @@ fn a_limit_hands_the_job_to_the_next_ai() {
     assert_eq!(j.json("handoff")["to"], "Codex");
     let calls = d.fakes.calls();
     assert!(calls[1].prompt.starts_with("[넘겨받은 일]") && calls[1].prompt.contains("사용량 한도에 닿았어요"));
-    assert!(rest::cooled(&d.app.store, "claude").is_some_and(|t| t > now() + 7000.0));
+    assert!(engines::resting(&d.app, "claude").is_some_and(|t| t > now() + 7000.0));
 }
 
 #[test]

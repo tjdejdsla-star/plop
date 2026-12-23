@@ -251,6 +251,15 @@ pub fn disk(path: &Path) -> Option<(u64, u64)> {
     (unsafe { GetDiskFreeSpaceExW(path.as_ptr(), &mut free, &mut all, std::ptr::null_mut()) } != 0).then_some((free, all))
 }
 
+pub fn idle() -> Option<f64> {
+    let mut last = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    // SAFETY: 크기를 적어 둔 구조체 하나를 채우게 한다.
+    let known = unsafe { GetLastInputInfo(&mut last) } != 0;
+    // SAFETY: 넘기는 것이 없다. 두 값 모두 켜진 뒤 49일마다 0 으로 돌아가서 감아 뺀다.
+    let ticks = unsafe { GetTickCount() };
+    known.then(|| f64::from(ticks.wrapping_sub(last.dwTime)) / 1000.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,8 +1,27 @@
 //! 프로젝트와 스레드(server/dispatch.py): 한 줄이 어느 프로젝트의 어느 스레드로 가는지와 그 목록.
-use crate::pieces::Piece;
-use crate::store::{Row, Store};
-use crate::util::*;
-use serde_json::Value;
+//!
+//! 여기에는 표와, 다른 갈래가 부르는 약속만 둔다. 화면에 보일 것은 card(한 줄)·view(펼친 화면)·inbox(내 차례)가 만든다.
+use crate::prelude::*;
+
+pub mod assign;
+pub mod card;
+pub mod find;
+pub mod flow;
+pub mod folders;
+pub mod inbox;
+mod need;
+pub mod notice;
+pub mod page;
+mod process;
+pub mod projects;
+mod results;
+pub mod room;
+pub mod rounds;
+mod show;
+mod stopped;
+pub mod text;
+mod view;
+mod who;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS projects(name TEXT PRIMARY KEY, about TEXT, state TEXT DEFAULT 'on', created REAL, updated REAL);
@@ -11,17 +30,43 @@ CREATE TABLE IF NOT EXISTS thread_items(kind TEXT, ref INTEGER, thread INTEGER, 
 CREATE INDEX IF NOT EXISTS thread_items_t ON thread_items(thread);
 ";
 
-/// 표를 만든다. 여러 조각이 함께 쓰는 열은 여기에 모아 둔다.
+/// 여러 조각이 함께 쓰는 열은 여기에 모아 둔다.
+const PROJECT_COLS: &[(&str, &str)] = &[("raw_name", "TEXT"), ("raw_about", "TEXT"), ("body", "TEXT"), ("pinned", "REAL")];
+const THREAD_COLS: &[(&str, &str)] = &[
+    ("pinned", "REAL"),
+    ("archived_at", "REAL"),
+    ("memo", "TEXT"),
+    ("later_until", "REAL"),
+    ("origin", "TEXT"),
+    ("title_by", "TEXT"),
+    ("old_title", "TEXT"),
+    ("seen_at", "REAL"),
+    ("deleted_at", "REAL"),
+    ("deleted_was", "TEXT"),
+    ("deleted_by", "TEXT"),
+    ("deleted_why", "TEXT"),
+    ("purged", "INTEGER"),
+];
+
+/// 스레드를 연 것이 말인지 일인지. 말에서 일로 나뉘어 시작했으면 일이다.
+const FIRST_KIND: &str = "SELECT CASE WHEN first.kind='talk' AND EXISTS (SELECT 1 FROM thread_items i JOIN talk a ON i.kind='talk' AND a.id=i.ref \
+    WHERE i.thread=first.thread AND i.rowid>first.rowid AND ABS(i.at-first.at-0.001)<0.00001 \
+    AND CASE WHEN json_valid(a.extra) THEN json_extract(a.extra,'$.trace.to') END='task') THEN 'job' ELSE first.kind END \
+    FROM thread_items first WHERE first.thread=threads.id AND first.kind IN ('job','talk') ORDER BY first.rowid LIMIT 1";
+
 pub fn tables(s: &Store) {
     s.script(SCHEMA);
-    for (table, cols) in [
-        ("projects", &[("raw_name", "TEXT"), ("raw_about", "TEXT"), ("body", "TEXT"), ("pinned", "REAL")][..]),
-        ("threads", &[("pinned", "REAL"), ("archived_at", "REAL"), ("memo", "TEXT"), ("later_until", "REAL"), ("origin", "TEXT"), ("deleted_why", "TEXT")][..]),
-    ] {
+    for (table, cols) in [("projects", PROJECT_COLS), ("threads", THREAD_COLS)] {
         for (c, kind) in cols {
             s.add_column(table, c, kind);
         }
     }
+}
+
+/// 목록이 바뀌었다고 화면에 알린다.
+pub fn touched(app: &A) {
+    app.store.changed();
+    app.store.emit("workbench", json!({}));
 }
 
 /// 일이 든 스레드의 프로젝트 이름. 스레드에 없으면 일에 적힌 이름.
@@ -33,22 +78,27 @@ pub fn job_topic(s: &Store, j: &Row) -> Option<String> {
     }
 }
 
-/// 지금 하는 것 한 줄: 진행 기록의 마지막 줄.
+/// 지금 하는 것 한 줄. 큰일이면 하고 있는 미션의 것.
 pub fn job_now(j: &Row) -> Option<String> {
-    let last = j.v("notes").as_array()?.last()?;
-    last["t"].as_str().map(String::from)
+    text::process(j, 1).pop()
 }
 
 /// 스레드를 새로 연다.
 pub fn open(s: &Store, project: Option<&str>, title: &str) -> i64 {
-    let t = now();
-    s.ins("INSERT INTO threads(project,title,state,created,updated) VALUES(?,?,'open',?,?)", (project, cut(title, 60), t, t))
+    let (t, title) = (now(), head(text::plop_word(title).trim(), 40));
+    let title = if title.is_empty() { "이름 없는 줄".to_string() } else { title };
+    s.ins("INSERT INTO threads(project,title,state,created,updated) VALUES(?,?,'open',?,?)", (project, title, t, t))
 }
 
-/// 말(talk)이나 일(job)을 스레드에 붙인다.
+/// 말(talk)이나 일(job)을 스레드에 붙인다. 보관해 둔 스레드도 새 차례가 오면 다시 열린다.
 pub fn attach(s: &Store, kind: &str, id: i64, thread: i64) {
-    s.x("INSERT OR REPLACE INTO thread_items(kind,ref,thread,at) VALUES(?,?,?,?)", (kind, id, thread, now()));
-    s.x("UPDATE threads SET updated=? WHERE id=?", (now(), thread));
+    let t = now();
+    s.x("INSERT INTO thread_items(kind,ref,thread,at) VALUES(?,?,?,?) ON CONFLICT(kind,ref) DO UPDATE SET thread=excluded.thread", (kind, id, thread, t));
+    let sql = format!("UPDATE threads SET origin=COALESCE(origin,({FIRST_KIND})), updated=MAX(IFNULL(updated,0),?), state='open', archived_at=NULL WHERE id=?");
+    s.x(&sql, (t, thread));
+    if kind == "talk" {
+        s.emit("talk_thread", json!({"id": id, "thread": thread}));
+    }
 }
 
 /// 그 말이나 일이 든 스레드.
@@ -58,17 +108,10 @@ pub fn of(s: &Store, kind: &str, id: i64) -> Option<i64> {
 
 /// 이름으로 프로젝트를 찾는다. 같은 대상("여행 고치기"와 "여행")은 같은 프로젝트다. make 면 없을 때 만든다.
 pub fn project(s: &Store, name: &str, make: bool) -> Option<String> {
-    let name = cut(&one_line(name), 40);
-    if name.is_empty() {
-        return None;
-    }
-    if let Some(r) = s.one("SELECT name FROM projects WHERE name=?", [&name]) {
+    if let Some(r) = projects::find(s, name) {
         return Some(r.s("name").into());
     }
-    make.then(|| {
-        s.x("INSERT INTO projects(name,state,created,updated) VALUES(?,'on',?,?)", (&name, now(), now()));
-        name
-    })
+    Some(projects::clean(name)).filter(|n| make && !n.is_empty()).map(|n| projects::touch(s, &n, "on", ""))
 }
 
 /// 새 일이 들어갈 스레드를 정해 붙인다: 보고 있던 자리(here.thread)가 있으면 거기, 없으면 일의 프로젝트(topic)에 새로 연다.
@@ -89,4 +132,19 @@ pub fn known(s: &Store) -> String {
     rows.iter().map(|r| format!("- {}{}", r.s("name"), r.os("about").map(|a| format!(": {}", cut(a, 80))).unwrap_or_default())).collect::<Vec<_>>().join("\n")
 }
 
-pub const PIECE: Piece = Piece { name: "dispatch", ..Piece::NONE };
+fn routes(r: &mut Router) {
+    projects::routes(r);
+    card::routes(r);
+    view::routes(r);
+    inbox::routes(r);
+    room::routes(r);
+    assign::routes(r);
+}
+
+fn start(app: &A) {
+    tables(&app.store);
+    projects::merge_similar(&app.store);
+    projects::sync_topics(&app.store, None);
+}
+
+pub const PIECE: Piece = Piece { name: "dispatch", routes, state: inbox::state, start, ..Piece::NONE };

@@ -7,20 +7,38 @@
 //! 새 AI 붙이기: Engine 을 구현한 파일 하나를 만들고 `set.rs` 의 `make()` 에 한 줄 더한다. 다른 곳은 고치지 않는다.
 //!
 //! 한도에 걸렸을 때(Fail::Limit): `limited(app, e, model, &out)` 를 부르면 풀릴 때까지 쉬게 해 두고, chain 을 다시 부르면 다음 AI 가 온다.
+mod accounts;
+mod agy;
+mod agy_work;
+mod choices;
 mod claude;
 mod claude_read;
 mod cli;
+mod codex;
+mod codex_read;
+mod connect;
 mod cool;
 mod fault;
 mod find;
+mod link;
+mod local;
+mod roles;
+mod rpc;
 mod set;
 mod shape;
 #[cfg(test)]
 mod tests;
+mod toolbox;
+mod web;
 
+pub use choices::when_ko;
 pub use claude::GATE;
-pub use cool::{limited, rest, rest_model, resting, resting_models, wake};
+pub use cool::{limited, rest, rest_model, resting, resting_models, waits, wake};
+pub use link::{login_text, missing_text, poke};
 pub use set::{all, chain, get, overview};
+#[cfg(test)]
+pub use tests::app as test_app;
+pub use web::PIECE;
 
 use crate::app::A;
 use crate::os::proc::Killer;
@@ -261,6 +279,29 @@ impl Auth {
     }
 }
 
+/// 그 AI 가 스스로 알려 준 요금제와 한도.
+#[derive(Clone, Debug, Default)]
+pub struct Quota {
+    pub plan: String,
+    pub account: String,
+    pub windows: Vec<Window>,
+}
+
+/// 한도 창 하나.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Window {
+    /// Claude 의 창 종류(five, week, week_<모델>). 다른 AI 는 비운다
+    pub kind: String,
+    /// 화면에 보일 이름: 5시간, 이번 주
+    pub name: String,
+    /// 따로 세는 모델 묶음(없으면 빈 글)
+    pub group: String,
+    /// 쓴 비율(0~100)
+    pub pct: f64,
+    /// 새로 시작하는 때
+    pub reset: Option<f64>,
+}
+
 pub trait Engine: Send + Sync {
     /// 설정에 적는 이름: claude, codex, gemini, local
     fn name(&self) -> &str;
@@ -275,6 +316,10 @@ pub trait Engine: Send + Sync {
     fn place(&self) -> Option<String>;
     fn models(&self) -> Vec<String> {
         vec![]
+    }
+    /// 남은 한도를 그 AI 의 프로그램에게 묻는다(모델은 부르지 않는다). 물을 길이 없으면 None.
+    fn quota(&self) -> Option<Quota> {
+        None
     }
     /// 돌린다. 끝날 때까지 기다리며 on 으로 하나씩 알린다. stop 이 눌리면 Fail::Stopped.
     fn run(&self, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome;

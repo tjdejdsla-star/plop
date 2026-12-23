@@ -6,7 +6,7 @@ use super::{folder_of, followup, missions, ram, rest, run};
 use crate::app::{App, A};
 use crate::store::Row;
 use crate::util::*;
-use crate::{conf, os, pieces, threads};
+use crate::{conf, engines, os, pieces, threads, usage};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -25,6 +25,7 @@ pub fn pause(app: &A, on: bool) {
     app.store.set(PAUSED, on);
     if !on {
         rest::clear(&app.store); // 계속 누르면 한도로 쉬던 것도 다시 해 본다
+        engines::wake(app, None);
     }
     app.store.changed();
     desk(app).ring();
@@ -32,8 +33,6 @@ pub fn pause(app: &A, on: bool) {
 
 /// 켤 때 한 번: 남은 것을 추스르고 줄 돌리기 스레드를 띄운다.
 pub fn start(app: &A) {
-    // 나누던 글은 규칙으로 나눠 둔 그대로 줄에 세운다
-    app.store.x("UPDATE jobs SET status='queued', step=1 WHERE status='planning'", []);
     missions::pick_up(app);
     let app = app.clone();
     App::thread("일 줄", move || {
@@ -148,7 +147,7 @@ impl Round<'_> {
         let quick = j.s("kind") == "quick";
         self.room(&seats, quick)?;
         let thread = thread_of(self.app, j);
-        if let Some(at) = rest::rested(&self.app.store, j) {
+        if let Some(at) = rest::until(&self.app.store, j) {
             self.booked.extend(thread);
             return Err(limited(at));
         }
@@ -215,7 +214,7 @@ impl Round<'_> {
     /// 맡을 AI 가 한 번에 받는 수. 내 PC 의 AI 는 하나씩 돌린다.
     fn engine_room(&self, seats: &HashMap<i64, Seat>, c: &Choice, quick: bool) -> Result<(), String> {
         let name = c.engine.name();
-        let local = c.engine.auth() == crate::engines::Auth::Local;
+        let local = c.engine.auth() == engines::Auth::Local;
         let busy = seats.iter().filter(|(id, s)| s.engine == name && !self.held.contains(id)).count() as i64;
         let saving = c.engine.kind() == "claude_code" && self.saving(name);
         let set = int(&self.cfg["engines"][name]["max_parallel"]);
@@ -237,14 +236,9 @@ impl Round<'_> {
 
     /// Claude 의 한도가 거의 찼나. 여럿이 함께 쓰면 모두 하다 만다.
     fn saving(&self, engine: &str) -> bool {
-        let tail = if engine == "claude" { String::new() } else { format!(":{engine}") };
         let used = |window: &str| {
-            let r = self.app.store.get(&format!("limit_{window}{tail}"));
-            if num(&r["reset"]) > now() {
-                int(&r["pct"])
-            } else {
-                0
-            }
+            let r = usage::limit(self.app, window, engine);
+            if num(&r["reset"]) > now() { int(&r["pct"]) } else { 0 }
         };
         used("five") >= int(&self.cfg["parallel_save_at"]).max(1) || used("week") >= WEEK_TIGHT
     }

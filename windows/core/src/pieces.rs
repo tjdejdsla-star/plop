@@ -57,11 +57,16 @@ pub const PIECES: &[Piece] = &[
     crate::threads::PIECE,
     crate::work::PIECE,
     crate::link::PIECE,
+    crate::talk::PIECE,
+    crate::workbench::PIECE,
     crate::link::DEVICES,
     crate::notice::PIECE,
     crate::notice::presence::PIECE,
     crate::notice::seen::PIECE,
     crate::push::PIECE,
+    crate::result::PIECE,
+    crate::engines::PIECE,
+    crate::usage::PIECE,
 ];
 
 /// 붙은 조각의 이름(GET /health 의 features).
@@ -158,6 +163,5 @@ pub fn ask_choices(more: &Value) -> Vec<(String, Value)> {
 
 /// 같은 일을 가리키는 다른 알림들(하나를 읽으면 함께 읽음).
 pub fn same_notice(s: &crate::store::Store, id: i64) -> Vec<i64> {
-    let _ = (s, id);
-    vec![]
+    crate::threads::notice::same(s, id)
 }

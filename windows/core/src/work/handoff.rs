@@ -338,8 +338,12 @@ pub fn baton_preface(jid: i64) -> String {
 }
 
 /// 이어서 시키기가 길게 쌓여 앞 대화 대신 바통으로 새로 시작할 때인가.
-pub fn should_split(j: &Row) -> bool {
-    let c = conf::get();
-    let after = int(&c["baton_split_after"]);
-    c["baton"] != false && c["baton_split"] != false && after > 0 && crate::store::user_turn(j) > after && !baton(j.i("id")).is_empty()
+pub fn should_split(app: &A, j: &Row) -> bool {
+    let (c, jid) = (conf::get(), j.i("id"));
+    if c["baton"] == false || c["baton_split"] == false || baton(jid).is_empty() {
+        return false;
+    }
+    let after = int(&c["baton_split_after"]).max(1);
+    let kinds = app.store.q("SELECT kind FROM runs WHERE job_id=? AND kind IN ('work','followup') ORDER BY id DESC LIMIT 30", [jid]);
+    kinds.iter().take_while(|r| r.s("kind") == "followup").count() as i64 >= after
 }

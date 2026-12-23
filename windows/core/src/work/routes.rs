@@ -61,7 +61,8 @@ fn job(app: &A, rq: &Rq) -> Res {
         [],
     );
     d["runs"] = runs.into_iter().map(|r| Value::Object(r.0)).collect();
-    Ok(d.into())
+    crate::result::done::job(app, &j, &mut d);
+    Ok(json!({"job": d}).into())
 }
 
 fn cancel(app: &A, rq: &Rq) -> Res {

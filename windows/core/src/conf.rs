@@ -230,6 +230,11 @@ pub fn save(patch: Value) -> Result<(), String> {
     Ok(())
 }
 
+/// 사용자가 이 칸을 적어 두었나(기본값이 아니라).
+pub fn written(key: &str) -> bool {
+    read_user().is_ok_and(|u| u.contains_key(key))
+}
+
 /// 한 칸 안쪽만 고친다: patch("notify", json!({"push": true}))
 pub fn patch(key: &str, part: Value) -> Result<(), String> {
     let mut whole = read_user().unwrap_or_default().get(key).cloned().unwrap_or(json!({}));

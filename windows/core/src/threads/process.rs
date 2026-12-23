@@ -1,0 +1,327 @@
+//! 결과 카드의 머리글·파일·과정(server/cardrole.py): 무엇을 하기로 했고, 단계마다 무엇을 했고, 얼마나 썼는지.
+use super::rounds::family_runs;
+use super::show::{self, base_name, file_word};
+use super::text::{duration, overlap, rx};
+use crate::models;
+use crate::store::{Row, Store};
+use crate::util::*;
+use serde_json::{json, Map, Value};
+
+/// 결과 카드 머리 길이
+pub const HEAD_MAX: usize = 120;
+/// 대화방 끝남 글 길이(문장이 딱 넘치면 조금 더 준다)
+pub const ROOM_MAX: usize = 60;
+const ITEMS_MAX: usize = 12;
+const MISSED_TAG: &str = " · 못 한 것: ";
+
+rx!(
+    NOISE,
+    r"^(요청 접수|상세 계획을 세우는|자동 허용|Super\s*:|plop 이 허용|허용했어요|허락 설정|확인 '.*'\s*:\s*(허용|거절)|못 한 것\s*:)|결과 틀|결과 파일에 (이번 )?결과를 덧붙"
+);
+rx!(INTAKE, r"^(요청 접수|상세 계획을 세우는)");
+rx!(
+    PLOP_SAY,
+    r"^(Haiku가 한 일이라|직접 돌려 (본|볼)|다른 Claude 가 결과|Codex 한도|.{0,20}한도 때문에|서버가 다시 켜져|설정을 바꿨어요|올리기를 여쭤봤어요|결과 화면에서|.{0,12}이\(가\) 끝맺는 말)"
+);
+rx!(GOAL, r"^이해한 목표\s*[:：]\s*");
+rx!(MARKS, r"\*\*|__|`|^#+\s*|^[-*]\s+");
+rx!(MACHINE, r"(?i)^(처리함|처리했음|완료|끝|done|ok)\b.*$|^\S{1,8}\s*\((함께|합침)\)$");
+rx!(NONE, r"^(없음|없어요|없습니다)");
+rx!(END, r"[요다죠까음함됨임][.!?](?:\s|$)|[.!?]\s");
+
+fn clean(s: &str) -> String {
+    one_line(&MARKS.replace_all(&one_line(s), ""))
+}
+
+pub fn sentences(s: &str) -> Vec<String> {
+    let s = one_line(s);
+    let mut out = vec![];
+    let mut k = 0;
+    for m in END.find_iter(&s) {
+        out.push(s[k..m.end()].trim().to_string());
+        k = m.end();
+    }
+    out.push(s[k..].trim().to_string());
+    out.retain(|x| !x.is_empty());
+    out
+}
+
+/// n 자 안에 드는 앞 문장들. 첫 문장부터 넘치면 빈 글(줄임표로 끊지 않는다).
+fn whole(s: &str, n: usize) -> String {
+    let s = one_line(s);
+    if s.chars().count() <= n {
+        return s;
+    }
+    let mut out = String::new();
+    for x in sentences(&s) {
+        let t = if out.is_empty() { x } else { format!("{out} {x}") };
+        if t.chars().count() > n {
+            break;
+        }
+        out = t;
+    }
+    out
+}
+
+/// 끝맺은 문장으로 줄인 요약. 첫 문장부터 넘치면 그 문장은 그대로 둔다.
+pub fn fit(s: &str, n: usize) -> String {
+    let room = if n == ROOM_MAX { n + 12 } else { n };
+    for n in [n, room] {
+        let got = whole(s, n);
+        if !got.is_empty() {
+            return got;
+        }
+    }
+    sentences(s).into_iter().next().unwrap_or_default()
+}
+
+/// 옛 요약 "A · 못 한 것: B · C" → ("A · C", "B")
+pub fn split_missed(s: &str) -> (String, String) {
+    let Some((front, rest)) = s.split_once(MISSED_TAG) else { return (s.into(), String::new()) };
+    let (missed, tail) = rest.split_once(" · ").unwrap_or((rest, ""));
+    let front = if tail.is_empty() { front.to_string() } else { format!("{front} · {tail}") };
+    (front, missed.trim().into())
+}
+
+/// 사람이 읽을 것이 없는 글("완료", "ok").
+fn machine(s: &str) -> bool {
+    s.is_empty() || MACHINE.is_match(s)
+}
+
+/// 결과 카드 머리: 보고의 요약, 없으면 일의 요약.
+pub fn head_of(rep: &Value, summary: &str) -> String {
+    let h = one_line(st(&rep["head"]));
+    if !machine(&h) {
+        return h;
+    }
+    let h = one_line(split_missed(summary).0.split(" · ").next().unwrap_or(""));
+    if machine(&h) {
+        String::new()
+    } else {
+        h
+    }
+}
+
+pub fn missed_of(rep: &Value, summary: &str) -> String {
+    let m = one_line(st(&rep["missed"]));
+    if !m.is_empty() && !NONE.is_match(&m) {
+        m
+    } else {
+        split_missed(summary).1
+    }
+}
+
+/// 결과 파일 칸.
+pub fn files(job: i64, path: &str, shown: &[Value]) -> Vec<Value> {
+    let word = |s: &Value| match st(&s["kind"]) {
+        "image" => "그림",
+        "video" => "영상",
+        "audio" => "소리",
+        "pdf" => "PDF",
+        "page" => "웹 문서",
+        _ => file_word(st(&s["name"])),
+    };
+    let mut out: Vec<Value> = shown.iter().filter(|s| s["kind"] != "pair").map(|s| json!({"name": st(&s["name"]), "kind": word(s)})).collect();
+    let name = base_name(path);
+    if path.is_empty() || out.iter().any(|o| o["name"] == name) {
+        return out;
+    }
+    let mut it = json!({"name": name, "kind": file_word(name)});
+    if show::result_file(path).is_some() {
+        it["url"] = json!(format!("/jobs/{job}/file"));
+    }
+    out.insert(0, it);
+    out
+}
+
+/// 결과가 글 파일이면 맨 앞 세 줄.
+pub fn preview(path: &str) -> Vec<String> {
+    let Some(f) = show::result_file(path).filter(|_| file_word(base_name(path)) == "글") else { return vec![] };
+    let text = std::fs::read(&f.path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+    head(&text, 4000).lines().map(|l| l.trim().trim_start_matches('#').trim().to_string()).filter(|l| !l.is_empty()).take(3).collect()
+}
+
+/// 단계마다 한 것. 결과 요약을 되풀이하는 말은 뺀다(결과는 결과 칸에만).
+fn phases(plan: &[Value], details: &[Value], head: &str, said: &str) -> (Vec<Value>, Option<usize>) {
+    let said = one_line(said);
+    let repeats = |t: &str| t.chars().count() >= 15 && (said.contains(t) || (!head.is_empty() && overlap(t, head) >= 0.5));
+    let mut out = vec![];
+    let mut at = None;
+    for (i, p) in plan.iter().enumerate() {
+        let notes = details.iter().find(|d| d["index"] == i).and_then(|d| d["notes"].as_array()).cloned().unwrap_or_default();
+        let real: Vec<(&Value, String)> =
+            notes.iter().map(|n| (&n["at"], one_line(st(&n["t"])))).filter(|(_, t)| !t.is_empty() && !INTAKE.is_match(t)).collect();
+        let items: Vec<(String, String)> =
+            real.iter().filter(|(_, t)| !NOISE.is_match(t) && !repeats(t)).map(|(at, t)| (hm(num(at)), crate::util::head(&clean(t), 120))).collect();
+        let name = match one_line(st(&p["t"])) {
+            t if t.is_empty() => format!("단계 {}", i + 1),
+            t => t,
+        };
+        let desc = say_of(items.iter().map(|x| x.1.as_str()));
+        let last = &items[items.len().saturating_sub(ITEMS_MAX)..];
+        let mut ph = json!({
+            "name": name, "steps": real.len(), "done": p["s"] == "d",
+            "items": last.iter().map(|(at, t)| json!({"at": at, "text": t})).collect::<Vec<_>>(),
+        });
+        if !desc.is_empty() && desc.trim_end_matches('.') != name {
+            ph["desc"] = json!(desc);
+        }
+        let span = if truthy(&p["started"]) && truthy(&p["finished"]) { num(&p["finished"]) - num(&p["started"]) } else { 0.0 };
+        let sec = if truthy(&p["dur_ms"]) { num(&p["dur_ms"]) / 1000.0 } else { span };
+        if sec > 0.0 {
+            ph["time"] = json!(duration(sec));
+        }
+        if p["s"] == "c" {
+            ph["now"] = json!(true);
+            at = Some(i);
+        }
+        out.push(ph);
+    }
+    (out, at)
+}
+
+/// 단계 설명으로 쓸 한 줄(plop 이 남긴 안내는 뺀다).
+fn say_of<'a>(items: impl Iterator<Item = &'a str>) -> String {
+    let said = items.map(clean).find(|t| !t.is_empty() && !PLOP_SAY.is_match(t) && !GOAL.is_match(t));
+    said.map(|t| fit(&t, HEAD_MAX)).unwrap_or_default()
+}
+
+/// 맨 앞 기획 단계: 무엇을 하기로 정했나. 시간은 접수에서 첫 단계 시작까지.
+fn plan_phase(j: &Row, plan: &[Value], details: &[Value]) -> Option<Value> {
+    let names: Vec<String> = plan.iter().map(|p| one_line(st(&p["t"]))).filter(|t| !t.is_empty()).collect();
+    let (first, last) = (names.first()?, names.last()?);
+    let notes = j.json("notes");
+    let goal = notes.as_array().into_iter().flatten().map(|n| one_line(st(&n["t"]))).find(|t| GOAL.is_match(t)).map(|t| clean(&GOAL.replace(&t, "")));
+    let mut desc = goal.filter(|g| !g.is_empty()).map(|g| whole(&format!("목표를 이렇게 잡았어요: {g}"), HEAD_MAX)).unwrap_or_default();
+    if desc.is_empty() {
+        desc = match names.len() {
+            1 => format!("{first} 한 단계로 하기로 했어요."),
+            n => format!("{first}부터 {last}까지 {n}단계로 나눠 하기로 했어요."),
+        };
+    }
+    let mut out = json!({"name": "기획", "kind": "plan", "done": true, "desc": desc, "items": []});
+    let taken = details.iter().filter(|d| d["index"] == 0).flat_map(|d| d["notes"].as_array().into_iter().flatten());
+    let taken = taken.filter(|n| INTAKE.is_match(&one_line(st(&n["t"])))).map(|n| num(&n["at"])).filter(|t| *t > 0.0).fold(f64::INFINITY, f64::min);
+    let wait = num(&plan[0]["started"]) - taken;
+    if wait > 0.0 && wait < 3600.0 {
+        out["time"] = json!(duration(wait));
+    }
+    Some(out)
+}
+
+/// 이 차례에 쓴 시간과 양, 누가 했는지.
+pub fn used(s: &Store, j: &Row, since: f64, until: f64) -> Value {
+    let runs = family_runs(s, j.i("id"), since, until);
+    let sec: f64 = runs.iter().map(|r| if r.f("duration_ms") > 0.0 { r.f("duration_ms") / 1000.0 } else { (r.f("finished") - r.f("started")).max(0.0) }).sum();
+    let mut out = Map::new();
+    if sec > 0.0 {
+        out.insert("time".into(), json!(duration(sec)));
+        out.insert("sec".into(), json!(sec as i64));
+    }
+    let sum = |keys: &[&str]| runs.iter().map(|r| keys.iter().map(|k| r.i(k)).sum::<i64>()).sum::<i64>();
+    let (tin, tout) = (sum(&["input_tokens", "cache_write"]), sum(&["output_tokens"]));
+    if tin + tout > 0 {
+        out.extend([("tokens".to_string(), json!(tin + tout)), ("tokens_in".into(), json!(tin)), ("tokens_out".into(), json!(tout))]);
+    }
+    let who = workers(&runs, &j.json("pick"));
+    if !who.is_empty() {
+        out.insert("who".into(), json!(who));
+    }
+    Value::Object(out)
+}
+
+fn workers(runs: &[Row], pick: &Value) -> Vec<Value> {
+    let mut out: Vec<Value> = vec![];
+    for r in runs {
+        let role = match r.s("kind") {
+            "verify" | "review" => "검토",
+            "work" | "followup" | "plan" => "일",
+            _ => continue,
+        };
+        let (engine, model) = (r.os("engine").unwrap_or("claude"), r.s("model"));
+        let label = match models::label(engine, model) {
+            l if l.is_empty() => model.to_string(),
+            l => l,
+        };
+        if out.iter().any(|w| w["model"] == label && w["role"] == role) {
+            continue;
+        }
+        let mut w = json!({"name": models::family(engine, model), "model": label, "role": role});
+        if role == "일" && truthy(&pick["effort_label"]) && (!truthy(&pick["model"]) || pick["model"] == model) {
+            w["effort"] = pick["effort_label"].clone();
+        }
+        out.push(w);
+    }
+    out
+}
+
+/// 과정 한 벌: phases, step_now, used, changes, basis, log.
+pub fn process(s: &Store, j: &Row, rep: &Value, since: f64, until: f64) -> Value {
+    let plan = s.job_public(j)["plan"].as_array().cloned().unwrap_or_default();
+    let details = s.job_step_details(j, &plan).0;
+    let (mut phases, mut at) = phases(&plan, &details, &head_of(rep, j.s("summary")), st(&rep["said"]));
+    if let Some(p) = plan_phase(j, &plan, &details) {
+        phases.insert(0, p);
+        at = at.map(|i| i + 1);
+    }
+    let mut out = Map::new();
+    if !phases.is_empty() {
+        out.insert("phases".into(), json!(phases));
+    }
+    if let Some(at) = at {
+        out.insert("step_now".into(), json!(at));
+    }
+    let used = used(s, j, since, until);
+    if truthy(&used) {
+        out.insert("used".into(), used);
+    }
+    let changes: Vec<Value> = changes(rep).map(|c| json!({"before": one_line(st(&c["before"])), "after": one_line(st(&c["after"]))})).collect();
+    if !changes.is_empty() {
+        out.insert("changes".into(), json!(changes));
+    }
+    let basis: Vec<String> = rep["evidence"].as_array().into_iter().flatten().map(|b| one_line(st(b))).filter(|b| !b.is_empty()).collect();
+    if !basis.is_empty() {
+        out.insert("basis".into(), json!(basis));
+    }
+    if truthy(&rep["said"]) || j.b("result_text") {
+        out.insert("log".into(), json!({"title": "작업 기록", "url": format!("/done/{}/doc?html=1", j.i("id"))}));
+    }
+    Value::Object(out)
+}
+
+/// 보고에서 바뀐 것(뒤가 있는 것만).
+pub fn changes(rep: &Value) -> impl Iterator<Item = &Value> {
+    rep["changes"].as_array().into_iter().flatten().filter(|c| !st(&c["after"]).trim().is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn heads_end_with_a_whole_sentence() {
+        let long = format!("앞 문장을 고쳤어요. {}", "가".repeat(130));
+        assert_eq!(fit(&long, HEAD_MAX), "앞 문장을 고쳤어요.");
+        let one = "가".repeat(130);
+        assert_eq!(fit(&one, HEAD_MAX), one);
+        assert_eq!(sentences("했어요. 또 했다. 끝"), ["했어요.", "또 했다.", "끝"]);
+    }
+
+    #[test]
+    fn what_was_left_out_is_its_own_line() {
+        assert_eq!(split_missed("고쳤어요 · 못 한 것: 색 · 보고.md"), ("고쳤어요 · 보고.md".into(), "색".into()));
+        assert_eq!(head_of(&json!({}), "완료"), "");
+        assert_eq!(missed_of(&json!({"missed": "없어요."}), ""), "");
+    }
+
+    #[test]
+    fn steps_say_what_happened_without_the_result() {
+        let plan = [json!({"t": "쓰기", "s": "d"})];
+        let details = [
+            json!({"index": 0, "notes": [{"at": 1.0, "t": "요청 접수"}, {"at": 2.0, "t": "자료를 읽었어요."}, {"at": 3.0, "t": "여행 일정을 사흘로 정리해 표로 만들었어요."}]}),
+        ];
+        let (p, now) = phases(&plan, &details, "여행 일정을 사흘로 정리해 표로 만들었어요.", "");
+        assert_eq!((p[0]["steps"].clone(), p[0]["items"].as_array().unwrap().len(), now), (json!(2), 1, None));
+        assert_eq!(p[0]["desc"], "자료를 읽었어요.");
+    }
+}

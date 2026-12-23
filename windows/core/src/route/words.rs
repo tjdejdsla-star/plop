@@ -1,0 +1,72 @@
+//! 고른 까닭을 말하는 데 쓰는 조사와 문장 조각(server/route.py 의 _ga·_ro·WHY).
+
+/// 마지막 글자의 받침: 0 없음(한글이 아니면 없는 것으로 본다), 1 있음, 2 ㄹ
+fn batchim(word: &str) -> u8 {
+    match word.trim_end().chars().last() {
+        Some(c) if ('가'..='힣').contains(&c) => match (c as u32 - 0xAC00) % 28 {
+            0 => 0,
+            8 => 2,
+            _ => 1,
+        },
+        _ => 0,
+    }
+}
+
+/// "클로드가", "로컬이"
+pub fn ga(w: &str) -> String {
+    format!("{w}{}", if batchim(w) > 0 { "이" } else { "가" })
+}
+
+/// "Claude로", "모델로", "높음으로"
+pub fn ro(w: &str) -> String {
+    format!("{w}{}", if batchim(w) == 1 { "으로" } else { "로" })
+}
+
+/// "…(이)라 OO에게 맡겼어요" 의 앞부분. 모르는 종류면 None.
+pub fn why(kind: &str) -> Option<&'static str> {
+    Some(match kind {
+        "research" => "찾아보고 조사하는 일이라",
+        "longread" => "긴 자료를 읽고 정리하는 일이라",
+        "media" => "그림·영상·음성을 다루는 일이라",
+        "code" => "코드를 만들고 고치는 일이라",
+        "write" => "글을 공들여 쓰는 일이라",
+        "files" => "PC 의 파일과 연결된 도구를 다루는 일이라",
+        "think" => "깊이 따져 봐야 하는 일이라",
+        "simple" => "가볍게 끝나는 일이라",
+        "big" => "여러 단계로 오래 걸리는 일이라",
+        _ => return None,
+    })
+}
+
+/// 화면에 보일 특기 이름.
+pub fn trait_name(kind: &str) -> &'static str {
+    match kind {
+        "research" => "찾아보고 조사하기",
+        "longread" => "긴 자료 읽기",
+        "media" => "그림·영상·음성",
+        "code" => "코드",
+        "write" => "글쓰기",
+        "files" => "PC 파일·도구 다루기",
+        "think" => "깊이 따지기",
+        "simple" => "가벼운 일",
+        "big" => "오래 걸리는 큰 일",
+        _ => "",
+    }
+}
+
+/// 고르지 않고 정해진 경우의 한 줄. extra 는 밀려난 AI 의 이름이나 까닭의 앞부분.
+pub fn fixed(how: &str, label: &str, extra: &str) -> String {
+    let to = format!("{label}에게");
+    match how {
+        "named" => format!("{} 하라고 하셔서 {to} 맡겼어요.", ro(label)),
+        "resume" => format!("하던 대화를 이어서 {} 합니다.", ga(label)),
+        "local" => format!("이 분류는 내 컴퓨터 안에서만 하기로 해서 {to} 맡겼어요."),
+        "wait" => format!("맡을 AI 가 모두 쉬는 중이라 {to} 다시 해 봅니다."),
+        "cool" => format!("가장 맞는 {} 한도에 닿아 쉬는 중이라 {to} 맡겼어요.", ga(extra)),
+        "chosen_rest" => format!("직접 고르신 {} 지금 쓸 수 없어서 {to} 대신 맡겼어요.", ga(extra)),
+        "handoff" => format!("{extra} {} 이어받았어요.", ga(label)),
+        "short" => format!("{extra} 남은 한도로는 끝까지 하기 어려워서 {to} 맡겼어요."),
+        "review" => format!("만든 AI 와 다른 AI 가 보도록 {to} 검토를 맡겼어요."),
+        _ => format!("직접 고르셔서 {to} 맡겼어요."),
+    }
+}
