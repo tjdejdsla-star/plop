@@ -73,10 +73,7 @@ export class Plop {
     if (WIN) {
       spawn(this.exe, [], { env: this.env, stdio: 'ignore', detached: true }).unref();
       await until(() => fetch(DEVTOOLS + '/json/version').then(r => r.ok, () => false), '창의 화면이 뜨지 않아요', 60);
-      this.browser = await chromium.connectOverCDP(DEVTOOLS);
-      this.context = this.browser.contexts()[0];
-      this.page = await until(() => this.context.pages().find(p => p.url().startsWith(this.url)), '창에 plop 의 화면이 없어요', 30);
-      await this.eyes(tour);
+      await this.attach(tour);
       await this.size(this.width, this.height);
       await this.page.evaluate(() => localStorage.clear());
       await this.page.reload();
@@ -90,6 +87,25 @@ export class Plop {
       await this.page.goto(this.url);
     }
     this.page.setDefaultTimeout(8 * SECOND);
+  }
+
+  /// 이미 뜬 창의 화면에 붙는다.
+  async attach(tour) {
+    this.browser = await chromium.connectOverCDP(DEVTOOLS);
+    this.context = this.browser.contexts()[0];
+    this.page = await until(() => this.context.pages().find(p => p.url().startsWith(this.url)), '창에 plop 의 화면이 없어요', 30);
+    await this.eyes(tour);
+    this.page.setDefaultTimeout(8 * SECOND);
+  }
+
+  /// 도구를 떼어 내고 바탕 화면으로 창을 본 뒤 다시 붙는다. 새빨간 것이 창에서 차지하는 몫을 준다.
+  async redAlone(seconds) {
+    await this.browser.close();
+    try {
+      return Number(shell('window.ps1', '-Red', seconds));
+    } finally {
+      await this.attach(false);
+    }
   }
 
   async eyes(tour) {

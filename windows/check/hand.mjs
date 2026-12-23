@@ -129,6 +129,17 @@ export class Hand {
     await until(async () => (got = await ask()) === want, () => `${why} (${JSON.stringify(got)}, 바라는 것 ${JSON.stringify(want)})`, 8);
   }
 
+  /// 도구를 떼어 낸 채 where 가 눌리게 하고, 창에서 새빨간 것이 차지하는 몫을 준다(윈도우에서만).
+  /// 도구가 붙어 있으면 WebView2 의 PDF 보기가 멈춰 회색으로 남곤 해서, plop 이 그렸는지 알 수 없다.
+  async redAlone(where, seconds) {
+    await this.find(where).evaluate((e, q) => { const root = e.getRootNode(); setTimeout(() => root.querySelector(q).click(), 1500); }, where);
+    try {
+      return await this.plop.redAlone(seconds);
+    } finally {
+      this.listen();
+    }
+  }
+
   // ---- 창과 자리
   size(width, height) { return this.plop.size(width, height); }
   async reload() { this.ledger.add(await this.page.evaluate(() => plopSeen.take())); await this.page.reload({ timeout: 40000 }); }
