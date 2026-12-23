@@ -231,5 +231,21 @@
   "겹친 곳은 이 일 것으로 두었어요.": "Kept this job's version where they overlapped.",
   "작업 자리가 치워져서 고를 수 없어요.": "The workspace has been cleared away, so there's nothing to choose from.",
   "'다시 풀게 하기'를 눌러 주세요.": "Press 'Have it sorted out again'.",
-  "나중에 되돌리기로 돌릴 수 있어요.": "You can undo it later."
+  "나중에 되돌리기로 돌릴 수 있어요.": "You can undo it later.",
+  "백업에서 되살린 일이라 저절로 시작하지 않았어요.": "This job came back from a backup, so it wasn't started by itself.",
+  "'다시'를 누르면 이어서 해요.": "Press 'Retry' to continue it.",
+  "되살리지 않고 지금 기록을 그대로 쓸게요.": "Nothing will be restored. plop keeps its current records.",
+  "그 백업이 없어요.": "That backup doesn't exist.",
+  "그 백업의 기록을 읽지 못해 되살리지 않았어요.": "Couldn't read the records in that backup, so nothing was restored.",
+  "다른 백업을 골라 주세요.": "Choose another backup.",
+  "plop 을 껐다가 다시 켜면 이 백업의 기록으로 열려요.": "Quit plop and open it again to start with the records in this backup.",
+  "지금 모습은 {1} 로 먼저 백업해 뒀어요.": "The current state was backed up first as {1}.",
+  "설정은 백업에 키가 빠져 있어서 되살리지 않아요.": "Settings aren't restored, because keys are left out of backups.",
+  "백업으로 되살리지 못했어요.": "Couldn't restore from the backup.",
+  "plop 을 껐다가 다시 켜 주세요.": "Quit plop and open it again.",
+  "백업으로 되살렸어요.": "Restored from the backup.",
+  "되살리기 전 기록은 자료 폴더에 남겨 두었어요.": "The records from before are kept in the data folder.",
+  "그때 하던 일은 멈춰 두었으니 필요하면 '다시'를 눌러 주세요.": "Jobs that were running then are stopped. Press 'Retry' if you need them.",
+  "되살릴 것을 옮겨 두지 못했어요: {1}": "Couldn't set the backup aside for restoring: {1}",
+  "거르는 말에 걸려 알리지 않았어요": "Not shown because of your filter words"
 }

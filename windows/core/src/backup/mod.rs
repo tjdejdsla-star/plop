@@ -1,6 +1,10 @@
 //! 통째 백업(server/backup.py): 내 자료를 압축 하나에 담아 자료 폴더의 backups 에 둔다. 최근 KEEP 개만 남기고 오래된 것은 휴지통으로.
 //!
 //! 키 보관소, 폰 연결 열쇠, AI 작업 찌꺼기는 담지 않는다. 설정 글에서는 비밀처럼 보이는 값을 뺀다.
+mod restore;
+
+pub use restore::swap;
+
 use crate::app::VERSION;
 use crate::http::FileReply;
 use crate::os;
@@ -230,6 +234,7 @@ pub const PIECE: Piece = Piece {
     routes: |r| {
         r.get("/backup", |app, _| Ok(listing(app).into()));
         r.post("/backup", |app, rq| Ok(make(app, rq.body()?.get("why").map(st).unwrap_or(""))?.into()));
+        r.post("/backup/restore", restore::restore);
         r.get("/backup/{s}", download);
     },
     every: 3600,

@@ -162,6 +162,12 @@ fn show(app: &A, _: &Rq) -> Res {
     Ok(json!({"text": report(app), "problems": cards(app)}).into())
 }
 
+/// 지금 다시 살핀다. 사람이 눌렀으니 기록 파일까지 본다.
+fn check(app: &A, _: &Rq) -> Res {
+    look(app, true);
+    Ok(json!({"problems": cards(app)}).into())
+}
+
 fn send(app: &A, rq: &Rq) -> Res {
     let skip: Vec<&str> = rq.q("skip").unwrap_or("").split(',').collect();
     Ok(preview(&report(app), &skip).into())
@@ -180,6 +186,7 @@ pub const PIECE: Piece = Piece {
     name: "diag",
     routes: |r| {
         r.get("/diag", show);
+        r.post("/diag/check", check);
         r.get("/diag/send", send);
         r.post("/diag/fix", fix);
     },
@@ -194,6 +201,14 @@ pub const PIECE: Piece = Piece {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn looking_again_takes_down_what_was_solved() {
+        let p = crate::testing::Plop::new();
+        raise(&p.app, data("data:config", "설정", "설정 파일을 읽지 못했어요.".into()));
+        let v = p.call("POST", "/diag/check", json!({})).unwrap();
+        assert!(v["problems"].as_array().unwrap().iter().all(|x| x["id"] != "data:config"), "{v}");
+    }
 
     #[test]
     fn what_the_person_leaves_out_is_not_in_the_link() {

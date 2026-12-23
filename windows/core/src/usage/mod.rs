@@ -53,6 +53,13 @@ fn wake(app: &A, engine: Option<&str>) -> Value {
     out
 }
 
+fn report(app: &A, rq: &Rq) -> Res {
+    match rq.q("days").map_or(Some(7), |d| d.parse().ok()) {
+        Some(days @ (7 | 30 | 90)) => Ok(runs::report(app, days).into()),
+        _ => bad(400, "days 는 7, 30, 90 가운데 하나예요."),
+    }
+}
+
 fn settings(app: &A, _: &Rq) -> Res {
     let off = ask::off(app);
     let say = if off { "사용량을 읽지 않아요. 한도 예측과 AI 나누기는 어림으로 해요." } else { "사용량을 읽어요." };
@@ -71,6 +78,7 @@ pub const PIECE: Piece = Piece {
     also: &[("otel", 1)],
     routes: |r| {
         r.get("/usage/detail", detail);
+        r.get("/usage/report", report);
         r.post("/usage/refresh", refresh);
         r.get("/usage/settings", settings);
         r.post("/usage/settings", set_settings);

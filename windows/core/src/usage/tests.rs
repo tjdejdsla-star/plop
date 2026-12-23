@@ -31,3 +31,28 @@ fn changes_of_the_limit_are_written_down_once() {
     let kept: Vec<i64> = app.store.q("SELECT pct FROM limit_log WHERE reset=? ORDER BY id", [later]).iter().map(|r| r.i("pct")).collect();
     assert_eq!(kept, [30, 40]);
 }
+
+#[test]
+fn a_month_is_added_up_by_day_model_and_project() {
+    let p = crate::testing::Plop::new();
+    let s = p.store();
+    let job = |parent: Option<i64>| s.add_job(crate::store::NewJob { title: "표 만들기".into(), parent, ..Default::default() });
+    let (a, b) = (job(None), job(None));
+    let part = job(Some(a));
+    let t = crate::threads::open(s, Some("여행"), "표");
+    crate::threads::attach(s, "job", a, t);
+    let run = |job: i64, days_ago: f64, tokens: i64, model: &str| {
+        let sql = "INSERT INTO runs(job_id,kind,started,input_tokens,output_tokens,cost,engine,model) VALUES(?,'work',?,?,1,0.5,'claude',?)";
+        s.x(sql, (job, now() - days_ago * 86400.0, tokens - 1, model));
+    };
+    run(a, 0.0, 100, "opus");
+    run(part, 0.0, 300, "opus");
+    run(b, 20.0, 50, "");
+    let v = p.call("GET", "/usage/report?days=30", Value::Null).unwrap();
+    assert_eq!(v["total"], json!({"runs": 3, "tokens": 450, "cost": 1.5}));
+    assert_eq!((v["by_day"].as_array().unwrap().len(), &v["by_day"][1]["day"]), (2, &json!(day(now()))));
+    assert_eq!(v["by_model"][1], json!({"runs": 1, "tokens": 50, "cost": 0.5, "engine": "claude", "model": "(기본)"}));
+    assert_eq!(v["by_project"][0], json!({"runs": 2, "tokens": 400, "cost": 1.0, "project": "여행", "jobs": 1}), "나눠 돈 일은 하나로 센다");
+    assert_eq!(p.call("GET", "/usage/report", Value::Null).unwrap()["total"]["runs"], 2);
+    assert_eq!(p.call("GET", "/usage/report?days=8", Value::Null), Err(400));
+}

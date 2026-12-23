@@ -88,6 +88,20 @@ fn r_act(app: &A, rq: &Rq) -> Res {
     done.map(Into::into).ok_or(Bad::new(409, "이미 처리했거나 없는 신호예요."))
 }
 
+/// 그동안 온 신호와 그 끝. 알리지 않은 것도 까닭과 함께 보인다.
+fn r_log(app: &A, _: &Rq) -> Res {
+    let why = |state: &str| match state {
+        "new" => "답을 기다려요",
+        "go" => "맡겼어요",
+        "skip" => "넘겼어요",
+        "gone" => "저절로 풀렸어요",
+        _ => "거르는 말에 걸려 알리지 않았어요",
+    };
+    let rows = app.store.q("SELECT source, title, state, at FROM signals ORDER BY id DESC LIMIT 200", []);
+    let items: Vec<Value> = rows.iter().map(|r| json!({"at": r.v("at"), "source": r.s("source"), "what": r.s("title"), "why": why(r.s("state"))})).collect();
+    Ok(json!({"items": items}).into())
+}
+
 fn r_add(app: &A, rq: &Rq) -> Res {
     let d = rq.json()?;
     let port = d["port"].as_u64().filter(|p| (1..65536).contains(p)).map(|p| format!("http://127.0.0.1:{p}"));
@@ -130,6 +144,7 @@ fn r_offer(app: &A, rq: &Rq) -> Res {
 
 pub fn routes(r: &mut Router) {
     r.get("/signals", |app, _| with(app, json!({})));
+    r.get("/signals/log", r_log);
     r.post("/signals/server/add", r_add);
     r.post("/signals/server/say", r_say);
     r.get("/signals/server/found", r_found);

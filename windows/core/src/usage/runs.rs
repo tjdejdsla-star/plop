@@ -45,6 +45,29 @@ pub fn mine(app: &A, since: f64) -> Value {
     json!({"jobs": jobs, "secs": secs, "say": format!("이번 주 맡긴 일 {jobs}개 · AI 가 일한 시간 {took}")})
 }
 
+/// 그동안 쓴 양을 날마다, 모델마다, 프로젝트마다 더한 것(GET /usage/report, server/aiops.py). 나눠 돈 일은 나누기 앞의 일 하나로 센다.
+pub fn report(app: &A, days: i64) -> Value {
+    let since = now() - DAY * days as f64;
+    let sums =
+        "COUNT(*) runs, COALESCE(SUM(COALESCE(r.input_tokens,0)+COALESCE(r.output_tokens,0)+COALESCE(r.cache_read,0)+COALESCE(r.cache_write,0)),0) tokens, \
+                ROUND(COALESCE(SUM(r.cost),0),4) cost";
+    let by = |more: &str, from: &str, order: &str| -> Vec<Value> {
+        let sql = format!("SELECT {sums}{more} FROM runs r {from} WHERE r.started>=? {order}");
+        app.store.q(&sql, [since]).into_iter().map(|r| Value::Object(r.0)).collect()
+    };
+    let project = "LEFT JOIN jobs j ON j.id=r.job_id LEFT JOIN thread_items i ON i.kind='job' AND i.ref=COALESCE(j.parent, r.job_id) LEFT JOIN threads t ON t.id=i.thread";
+    json!({
+        "days": days, "total": by("", "", "").pop(),
+        "by_day": by(", strftime('%Y-%m-%d', r.started, 'unixepoch', 'localtime') day", "", "GROUP BY day ORDER BY day"),
+        "by_model": by(", COALESCE(NULLIF(r.engine,''),'?') engine, COALESCE(NULLIF(r.model,''),'(기본)') model", "", "GROUP BY 4,5 ORDER BY tokens DESC"),
+        "by_project": by(
+            ", COALESCE(NULLIF(t.project,''),'(프로젝트 없음)') project, COUNT(DISTINCT COALESCE(j.parent, r.job_id)) jobs",
+            project,
+            "GROUP BY 4 ORDER BY tokens DESC",
+        ),
+    })
+}
+
 /// 날마다, 일마다, AI 마다의 기록(GET /usage/detail). 비어 있는 날도 한 줄을 준다.
 pub fn detail(app: &A, days: i64) -> Value {
     let start = midnight(now()) - DAY * (days - 1) as f64;

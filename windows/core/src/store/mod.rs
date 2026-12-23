@@ -18,6 +18,7 @@ mod tools;
 pub use asks::*;
 pub use follow::*;
 pub use jobs::*;
+pub use mend::set_aside;
 pub use msgs::*;
 pub use public::*;
 pub use talk::*;
