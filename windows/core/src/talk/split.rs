@@ -3,7 +3,7 @@
 use super::marks::{self, Cut};
 use super::{about, hand, plan, route_line, tasks, Turn, ATT_MARK};
 use crate::prelude::*;
-use crate::rules;
+use crate::{rules, workfolders};
 
 const ONLY_FILES: &str = "붙인 것을 보고 알아서 처리해 줘";
 pub(super) const EMPTY: &str = "(빈 답)";
@@ -68,7 +68,8 @@ fn hand_over(app: &A, t: &Turn, pieces: &[String], said: &str) -> (Vec<Value>, V
         parts.push(part);
         near.clear();
     }
-    let away = json!({"perm": t.here["perm"]});
+    // 이 스레드를 떠나는 일은 스레드에 맞춰 찾은 폴더를 따라가지 않는다. 사람이 고른 폴더만 가져간다
+    let away = json!({"perm": t.here["perm"], "folder": workfolders::chosen(&t.here["folder"]).map(|_| &t.here["folder"])});
     for (lines, here) in [(near, &t.here), (far, &away)] {
         if !lines.is_empty() {
             let handed = lines != [said];

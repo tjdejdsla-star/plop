@@ -1,5 +1,5 @@
 //! 프로젝트 대화방에서 스레드를 골라 한꺼번에 맡기기(server/room_work.py). 글을 읽어 고르지 않고, 사람이 고른 스레드마다 일 하나씩 넣는다.
-use super::page::{marks, ACTIVE};
+use super::page::ACTIVE;
 use crate::prelude::*;
 use crate::store::NewJob;
 use crate::{engines, rules, talk, work};

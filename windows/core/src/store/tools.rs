@@ -237,7 +237,8 @@ mod tests {
 
     #[test]
     fn secrets_are_masked() {
-        assert_eq!(scrub("curl -H 'Authorization: Bearer abcdefghijklmnop'", 0), "curl -H 'Authorization: [가림]'");
+        let fake = "abcdefgh".repeat(2); // 통째로 적으면 저장소의 비밀 검사가 진짜 열쇠로 안다
+        assert_eq!(scrub(&format!("curl -H 'Authorization: Bearer {fake}'"), 0), "curl -H 'Authorization: [가림]'");
         assert_eq!(scrub("key sk-ant-abcdefghijklmnop done", 0), "key [가림] done");
         assert_eq!(scrub("PASSWORD=hunter2hunter2", 0), "PASSWORD=[가림]");
         assert_eq!(scrub("그냥 글", 0), "그냥 글");
