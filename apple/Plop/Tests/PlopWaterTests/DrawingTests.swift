@@ -1,5 +1,6 @@
 import CoreGraphics
 import Metal
+import SwiftUI
 import Testing
 @testable import PlopWater
 
@@ -33,6 +34,28 @@ struct DrawingTests {
         let page = try Page(#require(DropPrints().image(radius: radius, isDark: isDark, scale: 3)))
         #expect(!page.isEmpty)
         for i in 0..<page.wide { #expect(page.alpha(i, 0) + page.alpha(i, page.tall - 1) + page.alpha(0, i) + page.alpha(page.wide - 1, i) <= 2, "가장자리 \(i)") }
+    }
+}
+
+struct LogoTests {
+    @Test func the_mark_looks_like_itself_after_half_a_turn() {
+        let box = CGRect(origin: .zero, size: Ring.box), rest = Ring(turned: 0).path(in: box).boundingRect
+        for turned in [0.5, 1, 1.5] {
+            let now = Ring(turned: turned).path(in: box).boundingRect
+            #expect(abs(now.minX - rest.minX) + abs(now.maxX - rest.maxX) < 4 && abs(now.minY - rest.minY) + abs(now.maxY - rest.maxY) < 4, "\(turned): \(now)")
+        }
+        #expect(Ring(turned: 1).path(in: box).boundingRect.insetBy(dx: -0.01, dy: -0.01).contains(rest))
+    }
+
+    @Test func a_turn_starts_and_ends_softly_and_never_steps_back() {
+        #expect(Lap.part(of: 0) == 0 && Lap.part(of: 1) == 1 && abs(Lap.part(of: 0.5) - 0.5) < 1e-12)
+        var last = 0.0
+        for i in 1...160 {
+            let now = Lap.part(of: Double(i) / 160)
+            #expect(now > last && now - last < 1.3 / 160)
+            last = now
+        }
+        #expect(Lap.part(of: 0.01) < 0.001 && Lap.part(of: 0.99) > 0.999)
     }
 }
 

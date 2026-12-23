@@ -16,8 +16,8 @@ public final class WaterDirector {
     public private(set) var doing: Gesture?
     /// 누르면 나올 답을 품고 있다.
     public private(set) var isHolding = false
-    /// 맡긴 글의 글자가 날고 있다.
-    private(set) var isSending = false
+    /// 맡긴 글의 글자가 나는 동안 장면마다 는다. 날지 않으면 nil.
+    private(set) var flight: Int?
 
     @ObservationIgnored var mind: Mind
     /// 다시 그려야 할 때 부른다.
@@ -74,7 +74,7 @@ public final class WaterDirector {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         flying = Flying(text, size: writing.size, in: field.inset(by: writing.edges), unit: unit)
         mind.sent(flying.letters)
-        isSending = mind.letters != nil   // 글 칸이 비는 바로 그 장면부터 글자가 보여야 한다.
+        flight = mind.letters == nil ? nil : 0   // 글 칸이 비는 바로 그 장면부터 글자가 보여야 한다.
         changed()
     }
     /// 글 칸의 글이 바뀔 때마다. 물방울이 귀 기울인다.
@@ -207,7 +207,7 @@ public final class WaterDirector {
         if seated != mind.rows.seated { seated = mind.rows.seated }
         if doing != mind.doing { doing = mind.doing }
         if isHolding != (mind.kept != nil) { isHolding = mind.kept != nil }
-        if isSending != (mind.letters != nil) { isSending = mind.letters != nil }
+        if mind.letters != nil { flight = (flight ?? 0) + 1 } else if flight != nil { flight = nil }
         for item in mind.felt {
             haptics.play(item)
             sounds.play(item, pan: pan(of: item))

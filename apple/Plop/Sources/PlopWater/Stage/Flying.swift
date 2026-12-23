@@ -77,18 +77,16 @@ struct Flying {
     }
 }
 
-/// 글 칸에서 떠오르는 글자들을 그린다.
+/// 글 칸에서 떠오르는 글자들을 물과 같은 박자로 그린다.
 struct FlyingLetters: View {
     @Environment(\.self) private var around
     let water: WaterDirector
 
     var body: some View {
-        if water.isSending {
-            TimelineView(.animation) { time in
-                Canvas { page, _ in
-                    _ = time.date
-                    page.withCGContext { water.drawLetters(ink: Color.primary.resolve(in: around).cgColor, on: $0) }
-                }
+        if let flight = water.flight {
+            Canvas { page, _ in
+                _ = flight   // 이 값이 바뀔 때마다 다시 그린다.
+                page.withCGContext { water.drawLetters(ink: Color.primary.resolve(in: around).cgColor, on: $0) }
             }
         }
     }

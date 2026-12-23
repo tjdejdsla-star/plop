@@ -3,10 +3,6 @@ import QuartzCore
 
 /// 화면이 바뀌는 박자에 맞춰 물을 그린다. 보이지 않거나 달라질 것이 없으면 완전히 멈춘다.
 final class Painter: NSObject, CAMetalDisplayLinkDelegate {
-    /// 움직이는 동안과, 숨만 쉬는 동안(한 장에 한 픽셀도 가지 않는다)의 박자.
-    private static let lively = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
-    private static let calm = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
-
     let layer = CAMetalLayer()
     /// 화면이 앞에 있고 가려지지 않았다.
     var isVisible = false { didSet { if isVisible != oldValue { wake() } } }
@@ -66,11 +62,18 @@ final class Painter: NSObject, CAMetalDisplayLinkDelegate {
         renderer.draw(scene, waves: water.mind.water.ripples, behind: water.glimpses(on: renderer.device), into: texture) { buffer in
             buffer.present(update.drawable)
         }
-        let pace = water.isBreathing ? Self.calm : Self.lively
+        let pace = water.isBreathing ? CAFrameRateRange.calm : .lively
         if link.preferredFrameRateRange != pace { link.preferredFrameRateRange = pace }
         if water.isStill {
             link.isPaused = true
             water.tilt.isOn = false
         }
     }
+}
+
+nonisolated extension CAFrameRateRange {
+    /// 움직이는 동안의 박자.
+    static let lively = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+    /// 숨만 쉬는 동안의 박자. 한 장에 한 픽셀도 가지 않는다.
+    static let calm = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
 }
