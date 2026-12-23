@@ -9,13 +9,15 @@ use std::rc::Rc;
 use std::time::Instant;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::*;
-use windows::core::{Interface, Result, BOOL, HSTRING, PCWSTR, PWSTR};
+use windows::core::{Interface, Result, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{E_FAIL, HWND, RECT};
 
 /// 화면이 창에 알리는 것.
 pub enum Said {
-    /// 첫 화면이 다 떴다. 걸린 시간을 나눠 적은 글
-    Ready(String),
+    /// 화면 글을 다 읽었다. 곧 그린다
+    Loaded,
+    /// 첫 그림을 그렸다. 이제 드러내도 된다
+    Drawn,
     Look(Look),
     /// 화면이 스스로 닫으려 한다
     Close,
@@ -38,6 +40,8 @@ pub struct View {
     back: Look,
     kit: RefCell<Option<Kit>>,
     said: Box<dyn Fn(Said)>,
+    /// 드러냈나. 그리기 앞에는 창 옆에 비켜 둔다. 숨겨 두면(SetIsVisible) 브라우저가 그리지 않아, 드러낸 뒤에야 그리기 시작한다
+    shown: Cell<bool>,
     /// 어디서 오래 걸리는지 기록에 남긴다
     born: Instant,
     steps: Cell<[u128; 3]>,
@@ -46,11 +50,11 @@ pub struct View {
 /// 우리 화면만 띄우므로 바깥 주소를 살피는 것은 끈다(주소가 바깥으로 나가지 않고, 메모리도 덜 쓴다).
 const ARGS: &str = "--disable-features=msSmartScreenProtection,msWebOOUI,msPdfOOUI --disable-background-networking --disable-component-update";
 
-/// 제목 막대와 맞닿는 빛깔이 바뀔 때마다 창에 알린다. 화면은 창이 있는지 몰라도 된다.
+/// 제목 막대와 맞닿는 빛깔이 바뀔 때마다, 그리고 첫 그림을 그렸을 때 창에 알린다. 화면은 창이 있는지 몰라도 된다.
 /// 맨 위 가운데에서 바깥으로 나가며 처음 만나는, 비치지 않는 바탕이 그 빛깔이다. 서서히 바뀌는 화면이 있어 조금 뒤에 한 번 더 본다.
 const WATCH: &str = r"(() => {
   if (top !== self) return;
-  let told, now, later;
+  let told, now, later, drawn;
   const back = () => {
     for (let e = document.elementFromPoint(innerWidth / 2, 1) || document.body; e; e = e.parentElement) {
       const c = getComputedStyle(e).backgroundColor;
@@ -65,17 +69,22 @@ const WATCH: &str = r"(() => {
     clearTimeout(now); clearTimeout(later);
     now = setTimeout(tell, 30); later = setTimeout(tell, 500);
   };
+  const draw = () => {
+    if (drawn || document.documentElement.hasAttribute('data-studio-wait')) return;
+    drawn = true;
+    requestAnimationFrame(() => requestAnimationFrame(() => chrome.webview.postMessage({type: 'drawn'})));
+  };
   addEventListener('DOMContentLoaded', () => {
-    soon();
-    const watch = new MutationObserver(soon);
-    for (const e of [document.documentElement, document.body]) watch.observe(e, {attributes: true, attributeFilter: ['class', 'data-pc']});
+    soon(); draw();
+    const watch = new MutationObserver(() => { soon(); draw(); });
+    for (const e of [document.documentElement, document.body]) watch.observe(e, {attributes: true, attributeFilter: ['class', 'data-pc', 'data-studio-wait']});
   });
   addEventListener('load', soon);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', soon);
 })()";
 
 impl View {
-    /// 띄우기 시작한다. 다 뜨면 Said::Ready 가 온다.
+    /// 띄우기 시작한다. 첫 그림을 그리면 Said::Drawn 이 온다.
     pub fn open(hwnd: HWND, home: String, key: &str, back: Look, said: impl Fn(Said) + 'static) -> Rc<View> {
         let v = Rc::new(View {
             hwnd,
@@ -84,6 +93,7 @@ impl View {
             back,
             kit: RefCell::default(),
             said: Box::new(said),
+            shown: Cell::new(false),
             born: Instant::now(),
             steps: Cell::default(),
         });
@@ -152,12 +162,12 @@ impl View {
         let (r, g, b) = self.back.back;
         unsafe {
             controller.cast::<ICoreWebView2Controller2>()?.SetDefaultBackgroundColor(COREWEBVIEW2_COLOR { A: 255, R: r, G: g, B: b })?;
-            controller.SetBounds(super::win::inside(self.hwnd))?;
             settings(&web)?;
             web.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(WATCH), None)?;
         }
         self.listen(&web)?;
         *self.kit.borrow_mut() = Some(Kit { controller, web });
+        self.fit(super::win::inside(self.hwnd));
         let key = self.key.take();
         self.go(&key);
         self.focus();
@@ -216,7 +226,7 @@ impl View {
         }
     }
 
-    /// 첫 화면이 뜨는 데 걸린 시간을 잰다.
+    /// 화면 글을 다 읽은 때를 듣는다.
     fn time(self: &Rc<Self>, web: &ICoreWebView2) -> Result<()> {
         let mut t = 0i64;
         let me = Rc::downgrade(self);
@@ -226,18 +236,9 @@ impl View {
             }
             Ok(())
         }));
-        let me = Rc::downgrade(self);
-        let first = Cell::new(true);
-        let whole = NavigationCompletedEventHandler::create(Box::new(move |_, a| {
-            let mut ok = BOOL(0);
-            if let Some(a) = a {
-                // SAFETY: 받은 것에서 값을 읽는다
-                unsafe { a.IsSuccess(&mut ok)? };
-            }
-            if let Some(v) = me.upgrade().filter(|_| ok.as_bool() && first.take()) {
-                let [browser, screen, words] = v.steps.get();
-                (v.said)(Said::Ready(format!("브라우저 {browser}, 자리 {screen}, 글 {words}")));
-            }
+        let say = self.teller();
+        let whole = NavigationCompletedEventHandler::create(Box::new(move |_, _| {
+            say(Said::Loaded);
             Ok(())
         }));
         // SAFETY: main 스레드에서 살아 있는 화면에 귀를 단다
@@ -255,8 +256,10 @@ impl View {
             let Some(a) = a else { return Ok(()) };
             // SAFETY: 글은 read 가 옮겨 적고 돌려준다
             let v: Value = parse(&read(|p| unsafe { a.WebMessageAsJson(p) }));
-            if let Some(look) = Some(&v).filter(|v| st(&v["type"]) == "look").and_then(Look::read) {
-                say(Said::Look(look));
+            match st(&v["type"]) {
+                "drawn" => say(Said::Drawn),
+                "look" => Look::read(&v).into_iter().for_each(|look| say(Said::Look(look))),
+                _ => {}
             }
             Ok(())
         }));
@@ -310,10 +313,19 @@ impl View {
     }
 
     pub fn fit(&self, r: RECT) {
+        let aside = if self.shown.get() { 0 } else { r.right - r.left };
         if let Some(k) = self.kit.borrow().as_ref() {
             // SAFETY: 살아 있는 화면
-            let _ = unsafe { k.controller.SetBounds(r) };
+            let _ = unsafe { k.controller.SetBounds(RECT { left: r.left + aside, right: r.right + aside, ..r }) };
         }
+    }
+
+    /// 비켜 둔 화면을 창에 들인다. 여기까지 걸린 시간을 나눠 적은 글을 준다.
+    pub fn reveal(&self) -> String {
+        self.shown.set(true);
+        self.fit(super::win::inside(self.hwnd));
+        let [browser, screen, words] = self.steps.get();
+        format!("브라우저 {browser}, 자리 {screen}, 글 {words}")
     }
 
     pub fn moved(&self) {

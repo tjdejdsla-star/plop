@@ -10,6 +10,7 @@
 //! ```
 //! 이미 켜져 있으면 그 plop 에게 넘기고 끝난다.
 mod answer;
+mod bead;
 mod boot;
 mod door;
 mod keys;

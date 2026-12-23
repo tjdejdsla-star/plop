@@ -38,11 +38,12 @@ function Drawn { @(Log | Select-String '화면이 떴어요: (\d+)ms') }
 function Tell-Plop($path, $body) {
     Invoke-RestMethod "$url$path" -Method Post -ContentType 'application/json' -Headers @{ 'X-Plop-Settings' = 'direct' } -Body ([Text.Encoding]::UTF8.GetBytes(($body | ConvertTo-Json -Depth 5)))
 }
-# 창을 열고 화면이 다 뜰 때까지 기다린다. 걸린 시간(ms), 안 뜨면 -1
-function Open-Plop([string[]]$how = @()) {
+# 창을 열고 화면이 다 뜰 때까지 기다린다. 걸린 시간(ms), 안 뜨면 -1. 창이 보인 뒤 화면이 뜨기까지의 사이에 할 일을 줄 수 있다
+function Open-Plop([string[]]$how = @(), [scriptblock]$Meanwhile = {}) {
     $n = (Drawn).Count
     if ($how) { Start-Process $exe -ArgumentList $how } else { Start-Process $exe }
     $w = Wait-For { (Window) -ne [IntPtr]::Zero } 30
+    & $Meanwhile
     $d = Wait-For { (Drawn).Count -gt $n } 60
     [pscustomobject]@{ window = $w; drawn = $(if ($d -ge 0) { [int](Drawn)[-1].Matches[0].Groups[1].Value } else { -1 }) }
 }
