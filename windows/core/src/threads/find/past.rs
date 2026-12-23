@@ -61,7 +61,8 @@ pub fn jobs(s: &Store, ask: &Ask, limit: usize) -> Value {
 /// 나눈 대화.
 pub fn talk(s: &Store, ask: &Ask, limit: usize) -> Value {
     let rows = s.q("SELECT id,role,text,at FROM talk ORDER BY id DESC LIMIT 4000", []);
-    let mut hits: Vec<(usize, f64, &Row)> = rows.iter().map(|r| (score(r.s("text"), &ask.words), r.f("at"), r)).filter(|h| ask.words.is_empty() || h.0 > 0).collect();
+    let mut hits: Vec<(usize, f64, &Row)> =
+        rows.iter().map(|r| (score(r.s("text"), &ask.words), r.f("at"), r)).filter(|h| ask.words.is_empty() || h.0 > 0).collect();
     rank(&mut hits);
     let ids: Vec<i64> = hits.iter().take(limit).map(|h| h.2.i("id")).collect();
     let threads: HashMap<i64, i64> =

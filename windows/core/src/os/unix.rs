@@ -82,10 +82,6 @@ pub fn idle() -> Option<f64> {
     None
 }
 
-pub fn cp949(_raw: &[u8]) -> Option<String> {
-    None
-}
-
 pub fn known_folders() -> [Option<PathBuf>; 3] {
     ["Documents", "Desktop", "Downloads"].map(|n| Some(crate::conf::home().join(n)))
 }

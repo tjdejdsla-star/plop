@@ -102,7 +102,7 @@ fn settle(s: &Store, thread: i64, n: Notice) -> Option<Notice> {
         ("ask", _) => Some(n),
         ("failed", "me") => Some(my_turn(n)),
         ("failed", _) => Some(n),
-        (_, "run") => None, // 스레드가 이어지는 가운데 걸음은 화면에만 보인다
+        (_, "run") => None,                                             // 스레드가 이어지는 가운데 걸음은 화면에만 보인다
         (_, "me") if ["ask", "ship", "choose"].contains(&kind) => None, // 물음이 이미 따로 갔다
         (_, "me") => Some(my_turn(n)),
         _ => Some(finished(n, &p)),
@@ -123,7 +123,12 @@ mod tests {
     use crate::threads::{attach, open};
 
     fn note(kind: &str, id: i64) -> Notice {
-        Notice { kind: kind.into(), title: "일".into(), text: "끝났어요".into(), extra: json!({"id": id, "level": 4, "open": format!("done:{id}"), "nid": format!("done-{id}")}) }
+        Notice {
+            kind: kind.into(),
+            title: "일".into(),
+            text: "끝났어요".into(),
+            extra: json!({"id": id, "level": 4, "open": format!("done:{id}"), "nid": format!("done-{id}")}),
+        }
     }
 
     fn job(s: &Store, thread: i64, status: &str) -> i64 {

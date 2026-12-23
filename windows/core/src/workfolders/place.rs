@@ -17,7 +17,20 @@ const SKIP: [&str; 36] = [
 const SYSTEM: [&str; 9] = ["windows", "program files", "program files (x86)", "programdata", "users", "recovery", "perflogs", "msocache", "boot"];
 /// 홈 바로 아래의 이 폴더들은 그 안의 것만 일할 곳이다.
 const SHELVES: [&str; 14] = [
-    "documents", "desktop", "downloads", "videos", "movies", "pictures", "music", "onedrive", "saved games", "contacts", "favorites", "links", "searches", "3d objects",
+    "documents",
+    "desktop",
+    "downloads",
+    "videos",
+    "movies",
+    "pictures",
+    "music",
+    "onedrive",
+    "saved games",
+    "contacts",
+    "favorites",
+    "links",
+    "searches",
+    "3d objects",
 ];
 const MARKS: [(&str, &str); 11] = [
     ("appsscript.json", "Apps Script"),
@@ -146,7 +159,9 @@ impl Ground {
     pub fn safe(&self, p: &Path, holds: bool) -> bool {
         let Some((names, home)) = self.steps(p) else { return false };
         let Some(first) = names.first() else { return false };
-        if names.iter().any(|n| n.is_empty() || n.starts_with(['.', '$']) || SKIP.contains(&n.as_str()) || [".app", ".xcodeproj", ".xcworkspace"].iter().any(|e| n.ends_with(e))) {
+        if names.iter().any(|n| {
+            n.is_empty() || n.starts_with(['.', '$']) || SKIP.contains(&n.as_str()) || [".app", ".xcodeproj", ".xcworkspace"].iter().any(|e| n.ends_with(e))
+        }) {
             return false;
         }
         if !home && SYSTEM.contains(&first.as_str()) {
@@ -212,9 +227,18 @@ fn kind(path: &Path, first: &BTreeSet<String>) -> String {
         kinds.push("문서");
     }
     let mut seen: Vec<&str> = vec![];
-    kinds.retain(|k| !seen.contains(k) && { seen.push(k); true });
+    kinds.retain(|k| {
+        !seen.contains(k) && {
+            seen.push(k);
+            true
+        }
+    });
     kinds.truncate(3);
-    if kinds.is_empty() { "폴더".into() } else { kinds.join(" · ") }
+    if kinds.is_empty() {
+        "폴더".into()
+    } else {
+        kinds.join(" · ")
+    }
 }
 
 fn scripts(dir: &Path) -> bool {
