@@ -135,6 +135,7 @@ fn the_screen_and_the_shell_talk_over_a_socket() {
     app.rt.block_on(async {
         let door = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = door.local_addr().unwrap().port();
+        app.opened_at(port);
         tokio::spawn(http::serve(app.clone(), door));
         let knock = |origin: Option<String>| {
             let mut ask = format!("ws://127.0.0.1:{port}/term/{}/ws?since=0", t.id).into_client_request().unwrap();

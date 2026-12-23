@@ -114,6 +114,7 @@ async function test(){
   assert(await editor.evaluate(el=>el.getRootNode().activeElement===el));
   assert(!writes.some(([p])=>p==='/permissions'||p==='/capture'));
   console.log('PASS controls on focus, anchored menu, Escape returns to the input');
+  await l('#entry').focus();await page.keyboard.type('왜? 1/2');assert.equal(await l('#entry').inputValue(),'왜? 1/2');   // 한 글자 단축키(?, /)가 치던 글을 가로채지 않는다
   await l('#entry').fill('프로젝트 초안');
   await thread(1);await l('#entry').fill('첫 초안');await thread(2);await wait(580);
   assert.match(await l('#messages').innerText(),/스레드 2의 대화/);

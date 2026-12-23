@@ -64,6 +64,11 @@ impl App {
         self.port.load(Ordering::Relaxed)
     }
 
+    /// 문을 연 번호를 적는다.
+    pub(crate) fn opened_at(&self, port: u16) {
+        self.port.store(port, Ordering::Relaxed);
+    }
+
     pub fn url(&self) -> String {
         format!("http://127.0.0.1:{}", self.port())
     }
@@ -136,7 +141,7 @@ pub async fn start(want: u16) -> Result<A, Trouble> {
     let app = App::new(tokio::runtime::Handle::current()).map_err(Trouble::Other)?;
     let listener = listen(want).await.map_err(|e| Trouble::Other(format!("주소를 열지 못했어요: {e}")))?;
     let port = listener.local_addr().map(|a| a.port()).unwrap_or(want);
-    app.port.store(port, Ordering::Relaxed);
+    app.opened_at(port);
     let _ = write_file(&data.join("port"), port.to_string().as_bytes());
     crate::note!("plop {VERSION} 켜짐: {port}");
     app.store.recover();

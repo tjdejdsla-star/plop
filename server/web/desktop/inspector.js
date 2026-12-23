@@ -128,7 +128,7 @@ function renderFooter(){
   footer=`<span>${files.length?'확인한 파일 '+files.filter((f,i)=>isChecked(i)).length+' / '+files.length:''}</span><div class="grow"></div>${files.length?textBtn('next-change','다음 파일'):''}`
  }else if(X.tab==='files'){
   footer=`<span class="truncate">${esc(X.fileData?.path||X.folder||'프로젝트 폴더')}</span><span class="grow"></span>${X.fileData?.text!=null?textBtn('file-edit','편집'):''}${textBtn('browse','목록으로','',{path:X.folder||''})}`
- }else if(X.tab==='terminal')footer=`<span id="term-status">${X.term?'쉘':'작업 출력 · 읽기 전용'}</span><span class="grow"></span>${X.term?textBtn('term-stop','터미널 종료'):''}${textBtn('term-new','새 터미널')}${X.shells?.length>1?icon('term-shells','터미널 종류 고르기','chev'):''}`;
+ }else if(X.tab==='terminal')footer=`<span id="term-status">${X.term?'쉘':'작업 출력 · 읽기 전용'}</span><span class="grow"></span>${X.term?textBtn('term-stop','터미널 종료'):''}${X.shells?.length?textBtn('term-ports','포트'):''}${textBtn('term-new','새 터미널')}${X.shells?.length?icon('term-shells','터미널 종류 고르기','chev'):''}`;
  q('#inspect-footer').hidden=!footer;setHtml('#inspect-footer',footer);fitDevices()
 }
 function preview(j,f){

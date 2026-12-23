@@ -16,6 +16,7 @@
 .option{width:100%;display:flex;min-height:43px;justify-content:flex-start;padding:8px 10px;gap:12px;border-radius:10px}
 .option .grow{text-align:left;font-weight:550}
 .option b{font-weight:530}
+.option+h3{margin:12px 10px 4px;font-size:12px;font-weight:560;color:var(--faint)}
 .option small{display:block;font-weight:425;font-size:12px;white-space:normal;overflow-wrap:anywhere;margin-top:3px;line-height:1.6}
 .option:hover,.option:focus-visible{background:var(--chosen)}
 .option .aiName{font-size:12px;color:var(--faint)}

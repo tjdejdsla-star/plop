@@ -69,7 +69,7 @@ fn system(app: &A, j: &Row, s: &Setup<'_>) -> String {
     let raw = match j.s("kind") {
         "review" => prompts::read("review.md"),
         "quick" => windows::text(&prompts::read("quick.md")),
-        _ => lean::split(&windows::text(&prompts::read("work.md")), j) + KEEP_OTHERS,
+        _ => lean::split(&windows::text(&prompts::read("work.md")), j) + KEEP_OTHERS + crate::ports::NOTE,
     };
     let cat = j.os("cat").map(String::from).unwrap_or_else(|| st(&conf::get()["default_cat"]).to_string());
     let mut text = raw.replace("{cat}", &cat).replace("{id}", &j.i("id").to_string()).replace("{plan}", &list(s.active));
