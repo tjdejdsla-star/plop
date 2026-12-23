@@ -33,12 +33,18 @@ pub fn files(job: i64) -> Vec<String> {
 }
 
 fn clash(s: &Site) -> Vec<String> {
+    tried(s).1
+}
+
+/// 합쳐 본 모습(겹침 표시가 든 트리)과 겹친 파일.
+pub fn tried(s: &Site) -> (Option<String>, Vec<String>) {
     let base = s.base_branch.as_deref().unwrap_or("HEAD");
     let o = git(&s.origin).run(&["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", base, &s.branch]);
     if o.code != 1 {
-        return vec![]; // 0 은 겹치지 않는다는 답이고, 나머지는 셈하지 못한 것이다(git 2.38 앞에는 이 셈이 없다)
+        return (None, vec![]); // 0 은 겹치지 않는다는 답이고, 나머지는 셈하지 못한 것이다(git 2.38 앞에는 이 셈이 없다)
     }
-    o.out.split('\0').skip(1).filter(|f| !f.is_empty()).map(String::from).collect()
+    let mut parts = o.out.split('\0').filter(|f| !f.is_empty()).map(String::from);
+    (parts.next(), parts.collect())
 }
 
 /// POST /site/N/resolve {choice: mine(원본 것) | theirs(이 일 것) | redo(다시 풀게)}

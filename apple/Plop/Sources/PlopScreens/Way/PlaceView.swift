@@ -17,6 +17,9 @@ public struct PlaceView: View {
         case .job(let id): JobView(id)
         case .result(let id): ResultView(job: id)
         case .changes(let id): ChangesView(job: id)
+        case .clash(let id): ClashView(job: id)
+        case .pull(let id): PullView(job: id)
+        case .branch(let id): BranchView(job: id)
         case .show(let show): ShowView(show)
         default: more
         }

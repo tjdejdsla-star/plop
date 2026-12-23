@@ -107,7 +107,7 @@ fn again(s: &mut Site, job: i64, out: &mut Undone) {
 }
 
 /// 되돌리는 커밋 하나를 얹고 그 번호를 준다. 안 되면 원본은 그대로다.
-fn revert(origin: &Path, job: i64, what: &[&str]) -> Result<Option<String>, String> {
+pub(super) fn revert(origin: &Path, job: i64, what: &[&str]) -> Result<Option<String>, String> {
     let g = git(origin);
     safe::backup(origin, job, "되돌리기 전");
     let mut args = name_tag(origin);

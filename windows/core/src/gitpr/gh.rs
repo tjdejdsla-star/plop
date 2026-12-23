@@ -1,6 +1,8 @@
 //! GitHub 프로그램(gh) 부르기, 깔렸는지와 로그인돼 있는지, 깔기와 로그인(server/gitpr.py 의 gh_check·gh_install·gh_login).
+use super::remote;
 use crate::os::proc::{self, Output};
 use crate::prelude::*;
+use crate::site::rec;
 use parking_lot::Mutex;
 use regex::Regex;
 use std::io::{BufRead, BufReader, Read};
@@ -14,6 +16,8 @@ const LIMIT: Duration = Duration::from_secs(90);
 /// 읽기만 하는 물음은 이만큼만 기다린다. 일을 시작하는 길에서도 묻는다
 const READ: Duration = Duration::from_secs(30);
 const FRESH: Duration = Duration::from_secs(600);
+/// 저장소를 찾으려고 보는 지난 일의 수
+const JOBS: usize = 60;
 /// 로그인 코드가 나오기를 기다리는 동안과, 사람이 그 코드를 넣기를 gh 가 기다리는 동안
 const CODE: Duration = Duration::from_secs(20);
 const LOGIN: Duration = Duration::from_secs(900);
@@ -158,10 +162,44 @@ fn rate(app: &A) -> String {
     format!("남은 한도 {left}/{all}{when}")
 }
 
-pub fn show(app: &A, _: &Rq) -> Res {
+/// GET /gh, ?repos=1 이면 이 컴퓨터가 아는 폴더 가운데 GitHub 저장소도.
+pub fn show(app: &A, rq: &Rq) -> Res {
     let mut v = look(app);
+    if rq.q_on("repos") {
+        v["repos"] = json!(repos(app));
+    }
     v["rate"] = json!(if v["state"] == "ready" { rate(app) } else { String::new() });
     Ok(v.into())
+}
+
+fn repos(app: &A) -> Vec<Value> {
+    let known = app.store.get("folders:choices:v1");
+    let picked = known.as_object().into_iter().flatten().map(|(_, f)| PathBuf::from(st(&f["path"])));
+    let worked = rec::jobs().into_iter().take(JOBS).flat_map(|j| rec::load(j).sites.into_iter().map(|s| s.origin));
+    let mut out: Vec<Value> = vec![];
+    for dir in picked.chain(worked).filter(|d| d.is_dir()) {
+        let Some(r) = remote::of(&dir).filter(remote::Remote::github) else { continue };
+        if out.iter().all(|o| o["repo"] != r.path) {
+            out.push(json!({"repo": r.path, "name": dir.file_name().map(|n| n.to_string_lossy())}));
+        }
+    }
+    out
+}
+
+fn logout(app: &A) -> Res {
+    let user = st(&look(app)["user"]).to_string();
+    let mut args = vec!["auth", "logout", "--hostname", "github.com"];
+    if !user.is_empty() {
+        args.extend(["--user", &user]);
+    }
+    let o = run(app, &args, None);
+    look(app);
+    app.store.changed();
+    if o.ok() {
+        Ok(json!({"ok": true, "say": "GitHub 연결을 끊었어요."}).into())
+    } else {
+        bad(409, format!("연결을 끊지 못했어요: {}", why(&o)))
+    }
 }
 
 pub fn setup(app: &A, rq: &Rq) -> Res {
@@ -170,7 +208,8 @@ pub fn setup(app: &A, rq: &Rq) -> Res {
     match st(&d["action"]) {
         "install" => install(app),
         "login" => login(app),
-        _ => bad(400, "action 은 install 또는 login 이에요."),
+        "logout" => logout(app),
+        _ => bad(400, "action 은 install, login, logout 가운데 하나예요."),
     }
 }
 

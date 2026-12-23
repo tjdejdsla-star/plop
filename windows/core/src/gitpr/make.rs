@@ -111,6 +111,12 @@ impl Asked {
     }
 }
 
+/// 아무것도 적지 않고 올리면 적힐 제목과 설명.
+pub fn words(app: &A, job: i64) -> (String, String) {
+    let a = Asked::new(app, job, &Value::Null);
+    (a.title, a.body)
+}
+
 /// GitHub 에 적을 일의 요약. 이 PC 의 폴더 이름(사용자 이름이 들었다)과 열쇠처럼 보이는 글은 걷어 낸다.
 pub(super) fn story(j: &Row) -> String {
     let mut text = [j.s("summary"), j.s("result_text")].into_iter().find(|s| !s.trim().is_empty()).unwrap_or("").to_string();
@@ -188,6 +194,16 @@ fn target(app: &A, r: &Remote, branch: &str, to: &str) -> Result<(String, String
         return Ok((parent, format!("{me}:{branch}")));
     }
     Err(Out::Fork(parent))
+}
+
+/// 옮겨 온(fork) 저장소면 그 원본. 화면이 어디에 낼지 미리 고르게 한다.
+pub fn parent(app: &A, s: &Site) -> Option<String> {
+    let r = remote::of(&s.origin).filter(Remote::github)?;
+    gh::program(app)?;
+    match target(app, &r, &s.branch, "") {
+        Err(Out::Fork(parent)) => Some(parent),
+        _ => None,
+    }
 }
 
 /// 가지를 올린다. PC 의 git 로그인으로 안 되면 gh 의 로그인을 이번 한 번만 빌린다(설정은 고치지 않는다).

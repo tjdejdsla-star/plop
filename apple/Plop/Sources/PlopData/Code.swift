@@ -7,9 +7,18 @@ public struct Changes: Readable {
     public var patches: [String]
     /// 너무 커서 뒤를 잘랐다.
     public var isCut: Bool
+    /// 파일이나 덩이만 되돌려 둔 것.
+    public var taken: [Taken]
+    /// 무엇이 바뀌었는지 쉬운 말로 몇 줄. 아직 적지 않았으면 nil.
+    public var line: String?
+    /// 본체의 답 그대로. 바뀐 줄을 그리는 `PlopText.Patch` 만 읽는다.
+    public let served: JSON
 
     public init?(_ json: JSON) {
         guard case .object = json else { return nil }
+        served = json
+        taken = json["taken"].all()
+        line = json["text"].text
         files = json["files"].all()
         patches = json["sites"].list.compactMap { $0["patch"].text }
         isCut = json["sites"].list.contains { $0["cut"].on }
@@ -26,6 +35,9 @@ public struct Change: Readable, Identifiable {
     public var removed: Int
     /// 무엇이 바뀌었는지 쉬운 말로.
     public var line: String?
+    public var isTest: Bool
+    /// 사람이 읽지 않는 파일(기계가 만든 것).
+    public var isMade: Bool
     public var id: String { "\(site ?? ""):\(path)" }
 
     public init?(_ json: JSON) {
@@ -35,6 +47,8 @@ public struct Change: Readable, Identifiable {
         kind = json["kind"].text.flatMap(Kind.init) ?? (json["binary"].on ? .binary : .text)
         added = json["add"].int ?? 0
         removed = json["del"].int ?? 0
+        isTest = json["test"].on
+        isMade = json["gen"].on
         line = json["say"].line
     }
 
@@ -67,6 +81,18 @@ public struct Pull: Readable, Identifiable {
     public enum State: String, Sendable { case open, merged, closed, draft }
     public enum Checks: String, Sendable { case pass, fail, running, none }
     public enum Verdict: String, Sendable { case approved, changes, commented, none }
+    public struct Check: Sendable, Equatable, Identifiable {
+        public enum State: String, Sendable { case pass, fail, running, skip }
+        public var name: String
+        public var state: State
+        public var url: URL?
+        public var id: String { name }
+    }
+    /// 되돌리려고 만든 PR.
+    public struct Back: Sendable, Equatable {
+        public var number: Int
+        public var isMerged: Bool
+    }
 
     public let id: Int
     public var url: URL?
@@ -76,10 +102,36 @@ public struct Pull: Readable, Identifiable {
     public var checks: Checks
     public var review: Verdict
     public var canMerge: Bool
+    public var repo: String?
+    public var branch: String?
+    public var base: String?
+    /// 설명.
+    public var text: String?
+    /// "검사 3개 통과 · 댓글 1개"
+    public var line: String?
+    public var jobs: [Check]
+    /// 올린 뒤에 더 고친 것이 있다.
+    public var isBehind: Bool
+    /// 통과하면 합치기, 실패하면 고치기.
+    public var merges: Bool
+    public var fixes: Bool
+    public var back: Back?
 
     public init?(_ json: JSON) {
         guard let number = json["number"].int else { return nil }
         id = number
+        repo = json["repo"].text
+        branch = json["branch"].text
+        base = json["base"].text
+        text = json["body"].text
+        line = json["say"].line
+        jobs = json["jobs"].list.compactMap { c in
+            c["name"].text.map { Check(name: $0, state: c["state"].text.flatMap(Check.State.init) ?? .running, url: c["url"].text.flatMap(Web.init)?.url) }
+        }
+        isBehind = json["behind"].on
+        merges = json["auto"]["merge"].on
+        fixes = json["auto"]["fix"].on
+        back = json["back"]["number"].int.map { Back(number: $0, isMerged: json["back"]["merged"].on) }
         url = json["url"].text.flatMap(Web.init)?.url
         site = json["site"].text
         title = json["title"].line
@@ -96,10 +148,12 @@ public struct GitHub: Readable {
     public var state: State
     public var user: String?
     public var line: String?
+    public var repos: [Repo]
 
     public init?(_ json: JSON) {
         guard let state = json["state"].text.flatMap(State.init) else { return nil }
         self.state = state
+        repos = json["repos"].list.compactMap { r in r["repo"].text.map { Repo(id: $0, folder: r["name"].text) } }
         user = json["user"].text
         line = json["say"].line
     }
