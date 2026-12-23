@@ -9455,9 +9455,12 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
   /* ---------- 자료 받기 ---------- */
   // Reconnection supersedes reads on the previous transport, even if they
   // have already received headers. Keep the other half if just one list fails.
-  let cardsRequest=null;
+  // A read asked for after a change must not be answered by one that began before it.
+  let cardsRequest=null, cardsAgain=false;
   async function cardsLoad(force,reconnect=false){
-    if((cardsRequest&&!reconnect)||(!force&&Date.now()-S.cardsAt<2500)) return;
+    if(cardsRequest&&!reconnect){ cardsAgain=cardsAgain||!!force; return; }
+    if(!force&&Date.now()-S.cardsAt<2500) return;
+    cardsAgain=false;
     cardsRequest?.abort();
     const request=cardsRequest=new AbortController();
     const timer=setTimeout(()=>request.abort(),12000);
@@ -9478,7 +9481,7 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
       }
     }finally{
       clearTimeout(timer);
-      if(cardsRequest===request) cardsRequest=null;
+      if(cardsRequest===request){ cardsRequest=null; if(cardsAgain) cardsLoad(true); }
     }
   }
   setInterval(function(){ if(vis()) cardsLoad() },9000);
@@ -12556,7 +12559,7 @@ function aiHandRows(){ cliLoad(); const r=[]; if(HP4.cli) r.push(s3r('터미널�
 function addPinItem(kind,key,raw){ if(!FEAT||!+FEAT.lineopt) return; const m=[...doc.querySelectorAll('.sb-menu')].pop(); if(!m||m.querySelector('.wd-pin')) return; const on=!!(raw&&raw.pinned);
   const b=doc.createElement('button'); b.type='button'; b.setAttribute('role','menuitem'); b.className='wd-pin'; b.textContent=on?'고정 풀기':'맨 위에 고정';
   b.onclick=e=>{ e.stopPropagation(); m.remove(); const p=kind==='thread'?post('/threads/'+(+key)+'/pin',{on:!on}):post('/projects/pin',{name:String(key),on:!on});
-    p.then(()=>{ if(raw) raw.pinned=on?null:Date.now()/1000; try{ kick(); }catch(_){} wToast(on?'고정을 풀었어요':'맨 위에 고정했어요'); },()=>wToast('바꾸지 못했어요. 잠시 뒤 다시 해 주세요')); };
+    p.then(()=>{ if(raw) raw.pinned=on?null:Date.now()/1000; try{ kick(); cardsLoad(true); }catch(_){} wToast(on?'고정을 풀었어요':'맨 위에 고정했어요'); },()=>wToast('바꾸지 못했어요. 잠시 뒤 다시 해 주세요')); };
   const first=m.querySelector('button'); const at=first&&/^열기$/.test(first.textContent.trim())?first.nextSibling:first; m.insertBefore(b,at); }
 function hp4Click(a,k){ const v=k&&k.dataset?k.dataset.v:'';
   if(a==='hpcan'||a==='hpchg'){ HP4.page=a==='hpcan'?'can':'chg'; hp4Re(); try{ doc.getElementById('v-set').scrollTop=0 }catch(_){} return true; }
