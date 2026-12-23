@@ -50,6 +50,7 @@ import PlopData
     @ObservationIgnored var words = 0
 
     @ObservationIgnored private var live: Live?
+    @ObservationIgnored private var isShown = false
     @ObservationIgnored private let cache: Cache
     @ObservationIgnored private let nudges: Nudges
     /// 본체가 말한 것. 화면이 보는 것은 여기에 `guesses` 를 덧씌운 것이다.
@@ -103,19 +104,30 @@ import PlopData
     /// 보이기 시작했다. 이미 이어져 있으면 살아 있는지만 본다. `isNewPath` 면 앞의 줄은 죽은 것으로 친다.
     public func wake(isNewPath: Bool = false) {
         guard let live else { return }
-        Task { await live.start(afresh: isNewPath) }
+        isShown = true
+        Task { [road = wire.transport] in
+            await road.wake()
+            await live.start(afresh: isNewPath)
+        }
     }
 
     /// 폰이 뒤로 갔다. 줄을 놓고, 되돌리기를 기다리던 것은 지금 보낸다.
     public func rest() async {
+        isShown = false
         await commit()
+        // 기다리던 것을 보내는 사이 다시 보이기 시작했으면 줄을 놓지 않는다
+        guard !isShown else { return }
         await live?.stop()
         cache.flush()
+        await wire.transport.sleep()
+        if isShown { wake() }
     }
 
     /// 이 컴퓨터를 더 쓰지 않는다. 남겨 둔 것도 지운다.
     public func forget() async {
+        isShown = false
         await live?.stop()
+        await wire.transport.sleep()
         live = nil
         cache.erase()
         outbox.erase()
@@ -125,9 +137,10 @@ import PlopData
 
     private func hear(_ event: Live.Event) {
         switch event {
+        // 본체가 바쁘면 첫 소식이 늦게 온다. 다른 것은 다 보이는데 "연결하는 중"으로 남지 않게 열린 때부터 이어진 것으로 친다
+        case .opened: if reach != .live { reach = .live }
         case .joined(let world, let keys):
             if !keys.isEmpty { take(world) }
-            if reach != .live { reach = .live }
             nudges.touchAll()
             sendNext()
         case .world(let world, let keys):

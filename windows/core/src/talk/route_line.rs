@@ -49,6 +49,11 @@ pub(super) fn tell(app: &A, reply: i64, to: &str, jobs: &[i64]) {
     mark(&app.store, &format!("t{reply}"), "final", to);
 }
 
+/// 이 자리에는 더 적지 않는다. 뒤늦게 오는 답은 버리고, 기다리던 답은 시작하지 않는다.
+pub(super) fn shut(app: &A, reply: i64) {
+    app.of::<Talks>().route.moved.lock().insert(reply);
+}
+
 pub(super) fn moved(app: &A, reply: i64) -> bool {
     app.of::<Talks>().route.moved.lock().contains(&reply)
 }
@@ -419,7 +424,7 @@ fn from_talk(app: &A, id: i64, to: &str) -> Result<Value, Bad> {
     }
     if let Some(r) = reply {
         let t = app.of::<Talks>();
-        t.route.moved.lock().insert(r);
+        shut(app, r);
         if let Some(stop) = t.runs.lock().get(&r) {
             stop.now();
         }

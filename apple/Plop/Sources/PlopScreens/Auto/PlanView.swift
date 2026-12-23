@@ -13,7 +13,7 @@ public struct PlanView: View {
     public init(_ id: String) { self.id = id }
 
     public var body: some View {
-        Leaf(say("새 기능")) {
+        Leaf(say("새 기능"), width: Extent.reading) {
             Loaded(plop.auto.plan(id)) { plan in PlanPage(plan: plan) { turn += 1 } }
         }
         .task(id: turn) { await plop.auto.wait(plan: id) }

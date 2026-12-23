@@ -24,6 +24,7 @@ struct Finder: View {
                     .accessibilityAddTraits(.isModal)
             }
         }
+        .background { Button("", action: close).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
         .transition(.opacity)
     }
 

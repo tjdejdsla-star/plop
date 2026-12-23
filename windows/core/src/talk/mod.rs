@@ -22,6 +22,7 @@ pub mod held;
 mod lane;
 mod many;
 mod marks;
+mod moves;
 pub mod once;
 mod plain;
 mod plan;
@@ -89,7 +90,8 @@ pub fn tell(app: &A, job: i64, text: &str, extra: Value) -> i64 {
 pub fn hand_in(app: &A, text: &str, src: &str, here: Value) -> Vec<i64> {
     let from = tasks::From { text: text.into(), src, want: None, here: &here, handed: false };
     let new = tasks::add(app, &from, &[text.to_string()]);
-    let ids = new.parts.iter().map(|p| int(&p["id"])).collect();
+    let ids: Vec<i64> = new.parts.iter().map(|p| int(&p["id"])).collect();
+    ids.iter().for_each(|id| crate::work::before::chosen(&app.store, *id));
     plan::queue(app, new.entry, here);
     ids
 }
@@ -145,6 +147,9 @@ fn routes(r: &mut Router) {
     r.post("/reroute", route_line::reroute);
     r.post("/talk/new", about::fresh);
     r.post("/talk/{n}/pick", many::pick);
+    r.post("/talk/{n}/stop", moves::stop);
+    r.post("/talk/{n}/move", moves::shift);
+    r.post("/capture/undo", moves::undo);
     preset::routes(r);
 }
 

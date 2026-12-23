@@ -212,6 +212,9 @@ impl Store {
                     d[k] = r.v(col).clone();
                 }
             }
+            if let Some(due) = due(r.s("due")) {
+                d["due"] = json!(due);
+            }
             if let Some(at) = r.of("done_at") {
                 d["at"] = json!(hm(at));
                 d["day"] = json!(day(at));
@@ -220,6 +223,13 @@ impl Store {
         })
         .collect()
     }
+}
+
+/// 언제까지인지. 옛 자료는 {day, time} 으로 적혀 있다.
+fn due(raw: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(raw).unwrap_or_else(|_| json!({"day": raw}));
+    let words = [st(&v["day"]), st(&v["time"])].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
+    Some(words).filter(|w| !w.is_empty())
 }
 
 /// 시험에 쓰는 빈 저장소(메모리). 저장소 옆에 두는 파일은 그 시험의 임시 폴더에 놓인다.

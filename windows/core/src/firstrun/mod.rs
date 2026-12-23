@@ -46,6 +46,7 @@ fn finish(app: &A, rq: &Rq) -> Res {
     let mut rec = record(app);
     rec["done_at"] = json!(now() as i64);
     rec["closed"] = json!(false);
+    rec.as_object_mut().map(|r| r.shift_remove("reset"));
     if let Some(ok) = notify {
         rec["notify_asked"] = json!(true);
         rec["notify_allowed"] = json!(ok);
@@ -60,6 +61,16 @@ fn record(app: &A) -> Value {
         v @ Value::Object(_) => v,
         _ => json!({}),
     }
+}
+
+/// 처음 안내를 다시 보인다. 고른 설정은 그대로 두고, 이미 쓰던 자료라도 다시 켤 때 끝낸 것으로 치지 않는다.
+fn again(app: &A) -> Res {
+    let mut rec = record(app);
+    rec.as_object_mut().map(|r| r.shift_remove("done_at"));
+    (rec["closed"], rec["reset"]) = (json!(false), json!(true));
+    app.store.set(KEY, rec);
+    app.store.changed();
+    Ok(status(app).into())
 }
 
 /// "처음 해 볼 것" 닫기.
@@ -103,7 +114,7 @@ fn state(app: &A, out: &mut Map<String, Value>) {
 /// 이미 써 온 자료라면 안내를 끝낸 것으로 친다. 다시 보기는 설정 맨 아래에 있다.
 fn start(app: &A) {
     let mut rec = record(app);
-    if rec["done_at"].is_null() && app.store.n("SELECT EXISTS(SELECT 1 FROM jobs)", []) > 0 {
+    if rec["done_at"].is_null() && !truthy(&rec["reset"]) && app.store.n("SELECT EXISTS(SELECT 1 FROM jobs)", []) > 0 {
         rec["done_at"] = json!(now() as i64);
         rec["closed"] = json!(true);
         app.store.set(KEY, rec);
@@ -116,6 +127,7 @@ pub const PIECE: Piece = Piece {
         r.get("/firstrun", |app, _| Ok(status(app).into()));
         r.post("/firstrun", finish);
         r.post("/firstrun/todo", close);
+        r.post("/firstrun/reset", |app, _| again(app));
     },
     state,
     start,
@@ -144,5 +156,17 @@ mod tests {
         assert_eq!(done(false), want(true, false, true));
         assert!(todo(&s, &rec, true).is_empty());
         assert!(todo(&s, &json!({"done_at": 1, "closed": true}), false).is_empty());
+    }
+
+    #[test]
+    fn the_first_guide_can_be_seen_again() {
+        let plop = crate::testing::Plop::new();
+        let app = &plop.app;
+        app.store.set(KEY, json!({"done_at": 5, "closed": true, "notify_asked": true}));
+        app.store.add_job(NewJob { title: "표 만들기".into(), ..Default::default() });
+        assert!(!waiting(app) && again(app).is_ok() && waiting(app));
+        start(app);
+        assert!(waiting(app), "쓰던 자료가 있어도 다시 보기로 한 것은 남는다");
+        assert_eq!(record(app)["notify_asked"], true);
     }
 }

@@ -12,14 +12,16 @@ import SwiftUI
 public struct Leaf<Content: View, Tail: View>: View {
     private let title: String
     private let kicker: String?
+    private let width: CGFloat
     private let content: Content
     private let tail: Tail
     @Environment(\.leave) private var leave
 
-    /// kicker 는 이름 위의 작은 글(프로젝트 이름).
-    public init(_ title: String, kicker: String? = nil, @ViewBuilder content: () -> Content, @ViewBuilder tail: () -> Tail = { EmptyView() }) {
+    /// kicker 는 이름 위의 작은 글(프로젝트 이름). width 는 내용의 너비로, 넓은 Mac 창에서 이름과 단추가 내용과 한 줄에 선다. 칸을 다 쓰는 화면은 `.infinity`.
+    public init(_ title: String, kicker: String? = nil, width: CGFloat = Extent.home, @ViewBuilder content: () -> Content, @ViewBuilder tail: () -> Tail = { EmptyView() }) {
         self.title = title
         self.kicker = kicker
+        self.width = width
         self.content = content()
         self.tail = tail()
     }
@@ -28,7 +30,7 @@ public struct Leaf<Content: View, Tail: View>: View {
         #if os(macOS)
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .topBar { HeadBar(title, kicker: kicker, back: leave.map { leave in { leave() } }) { tail } }
+            .topBar { HeadBar(title, kicker: kicker, back: leave.map { leave in { leave() } }) { tail }.frame(maxWidth: width + Space.medium * 2) }
         #else
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)

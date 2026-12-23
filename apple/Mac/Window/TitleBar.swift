@@ -1,6 +1,7 @@
 import AppKit
 import PlopDesign
 import PlopScreens
+import PlopStore
 import PlopWater
 import SwiftUI
 
@@ -10,8 +11,10 @@ struct TitleBar: View {
     /// 창의 신호등 단추가 있나. 전체 화면에서는 숨는다.
     let hasLights: Bool
     @State private var spin = 0
+    @Environment(Plop.self) private var plop
 
-    static let height: CGFloat = 48
+    static let height: CGFloat = 50
+    private static let lights: CGFloat = 90
 
     var body: some View {
         ZStack {
@@ -26,7 +29,7 @@ struct TitleBar: View {
                 aside
             }
         }
-        .padding(.leading, hasLights ? 84 : Space.medium)
+        .padding(.leading, hasLights ? Self.lights : Space.medium)
         .padding(.trailing, Space.medium)
         .frame(height: Self.height)
     }
@@ -36,7 +39,13 @@ struct TitleBar: View {
             spin += 1
             studio.pick(.home)
         } label: {
-            WaterLogo(height: 20, spin: spin).frame(width: 36, height: 32).contentShape(Rectangle())
+            HStack(spacing: 7) {
+                WaterLogo(height: 21, spin: spin)
+                if studio.width > 900 { Text(verbatim: "plop").type(.head, .bold).foregroundStyle(Tone.strong) }
+            }
+            .padding(.trailing, Space.tight)
+            .frame(height: 32)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(say("홈"))
@@ -45,8 +54,8 @@ struct TitleBar: View {
 
     private var paths: some View {
         GlassRow(gap: 6) {
-            GlassButton(.listSide, say("목록 여닫기"), size: .small, keys: Deed.list.sign) { Hands(studio).list() }
-                .disabled(!Hands(studio).canFlipList)
+            GlassButton(.listSide, say("목록 여닫기"), size: .small, keys: Deed.list.sign) { Hands(studio, plop).list() }
+                .disabled(!Hands(studio, plop).canFlipList)
             GlassGroup {
                 GlassButton(.back, say("뒤로"), size: .small, keys: Deed.back.sign) { studio.back() }.disabled(!studio.canGoBack)
                 GlassButton(.next, say("앞으로"), size: .small, keys: Deed.forward.sign) { studio.forward() }.disabled(!studio.canGoAhead)
@@ -73,12 +82,12 @@ struct TitleBar: View {
         .disabled(studio.isSolo)
         .accessibilityHidden(studio.isSolo)
         // 신호등 자리만큼 밀린 것을 되돌려 창의 한가운데에 둔다
-        .offset(x: hasLights ? (Space.medium - 84) / 2 : 0)
+        .offset(x: hasLights ? (Space.medium - Self.lights) / 2 : 0)
     }
 
     private var aside: some View {
-        GlassButton(.noteSide, say("살펴보기 여닫기"), size: .small, keys: Deed.aside.sign) { Hands(studio).aside() }
-            .disabled(!Hands(studio).canFlipAside)
+        GlassButton(.noteSide, say("살펴보기 여닫기"), size: .small, keys: Deed.aside.sign) { Hands(studio, plop).aside() }
+            .disabled(!Hands(studio, plop).canFlipAside)
     }
 }
 

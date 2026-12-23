@@ -13,8 +13,9 @@ struct Floor: View {
         let part = studio.aside.part(studio.thread, isWide: studio.width >= Fit.wide)
         let fit = Fit(studio, side: part != nil || !studio.aside.look(studio.thread).stack.isEmpty)
         let isCards = studio.scene.list == .turns
-        Split(isCards ? "cards" : "list", width: isCards ? 380 : 280, range: fit.list, shown: fit.hasList, whole: !fit.hasMain && !fit.hasSide) {
-            if let place = studio.scene.list { ListPane(studio: studio, place: place).padding(.trailing, Fit.gap / 2) }
+        let isWhole = !fit.hasMain && !fit.hasSide
+        Split(isCards ? "cards" : "list", width: isCards ? 380 : 280, range: fit.list, shown: fit.hasList, whole: isWhole) {
+            if let place = studio.scene.list { ListPane(studio: studio, place: place, isWhole: isWhole) }
         } main: {
             VStack(spacing: 0) {
                 if !studio.isSolo { TabStrip(studio: studio) }
@@ -51,24 +52,28 @@ private extension Place {
 }
 
 private extension View {
-    func card() -> some View {
+    /// 읽고 만지는 큰 칸의 흰 판. isOn 이 거짓이면 바닥에 바로 놓인다(칸을 새로 짓지 않아 굴린 자리가 남는다).
+    func card(_ isOn: Bool = true) -> some View {
         frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Tone.page)
-            .clipShape(RoundedRectangle(cornerRadius: Round.large))
-            .overlay { RoundedRectangle(cornerRadius: Round.large).strokeBorder(Tone.line, lineWidth: 0.5).allowsHitTesting(false) }
+            .background(isOn ? Tone.page : .clear)
+            .clipShape(RoundedRectangle(cornerRadius: isOn ? Round.large : 0))
+            .overlay { RoundedRectangle(cornerRadius: Round.large).strokeBorder(Tone.line, lineWidth: 0.5).opacity(isOn ? 1 : 0).allowsHitTesting(false) }
     }
 }
 
-/// 왼쪽 목록 칸. 여기서 고른 것은 늘 하던 일 자리에 열린다.
+/// 왼쪽 목록 칸. 여기서 고른 것은 늘 하던 일 자리에 열린다. 곁에 연 것이 없으면(isWhole) 저 혼자 큰 칸이다.
 private struct ListPane: View {
     let studio: Studio
     let place: Place
+    let isWhole: Bool
 
     var body: some View {
         PlaceView(place).id(place)
-            .environment(\.ground, Tone.desk)
+            .environment(\.ground, isWhole ? Tone.page : Tone.desk)
             .environment(\.go, Go { studio.goFromList($0) })
             .environment(\.leave, place == Studio.first(of: studio.scene.menu).list ? nil : Leave { studio.leaveList() })
+            .card(isWhole)
+            .padding(.trailing, isWhole ? 0 : Fit.gap / 2)
     }
 }
 

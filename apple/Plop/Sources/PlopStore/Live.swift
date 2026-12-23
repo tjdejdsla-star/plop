@@ -5,6 +5,8 @@ import PlopData
 actor Live {
     /// 가게가 듣는 소식.
     enum Event: Sendable {
+        /// 줄이 열렸다. 지금의 모든 것은 곧 온다.
+        case opened
         /// 이어졌다. 지금의 모든 것과, 앞에 알던 것에서 달라진 칸.
         case joined(World, Set<String>)
         /// 그 뒤로 달라진 것.
@@ -79,6 +81,7 @@ actor Live {
             throw flow.status == 401 ? Fault.unpaired : Fault.refused(status: flow.status, say: "")
         }
         heard = .now
+        await tell(.opened)
         let reading = Task { try await read(flow.chunks) }
         let watching = Task {
             while !Task.isCancelled {

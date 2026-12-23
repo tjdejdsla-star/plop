@@ -8,6 +8,8 @@ use crate::threads;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
+mod moves;
+
 type Act = Box<dyn Fn(&Req, &mut dyn FnMut(Event), &Stop) -> Outcome + Send + Sync>;
 
 struct Fake(&'static str, Act);
@@ -196,6 +198,26 @@ fn the_plan_splits_a_line_into_jobs() {
     let jobs = planned(&asked("표지 만들고 목차도 정리해 줘"), "hub");
     assert_eq!(jobs.iter().map(|j| j.s("title")).collect::<Vec<_>>(), ["표지 만들기", "목차 정리하기"]);
     assert_eq!((jobs[0].json("plan")[1]["t"].clone(), jobs[1].s("uses")), (json!("살피기"), "web"));
+}
+
+#[test]
+fn a_big_new_thing_is_asked_about_before_its_missions_start() {
+    let t = asked("모임 사진을 모아 보는 앱을 만들어 줘");
+    let from = tasks::From { text: t.text.clone(), src: "hub", want: None, here: &t.here, handed: false };
+    let new = tasks::add(app(), &from, std::slice::from_ref(&t.text));
+    let planner = ai("planner", |_, _, _| Outcome {
+        data: Some(json!({"items": [{"raw": "앱을 만들어 줘", "title": "사진 앱 만들기", "size": "heavy", "need": "code", "make": true, "side": false,
+            "brief": {"goal": "사진을 날짜별로 보는 앱이 생겨요"},
+            "missions": [{"title": "자료 모으기", "body": "모은다"}, {"title": "만들기", "body": "만든다", "after": [1]}]}]})),
+        ..Default::default()
+    });
+    plan::run(app(), new.entry, vec![(planner, String::new())]);
+    plan::line_up(app(), new.entry, &t.here);
+    let s = &app().store;
+    let j = s.one("SELECT * FROM jobs WHERE entry_id=? AND parent IS NULL", [new.entry]).unwrap();
+    let asked = s.one("SELECT * FROM asks WHERE job_id=?", [j.i("id")]).unwrap();
+    assert_eq!((asked.s("kind"), asked.s("status"), s.children(j.i("id")).len()), (crate::permissions::START, "pending", 2));
+    assert!(asked.s("what").starts_with("만들 것: 사진을 날짜별로 보는 앱이 생겨요\n나눔: 자료 모으기 → 만들기\n걸릴 시간: "), "{}", asked.s("what"));
 }
 
 #[test]

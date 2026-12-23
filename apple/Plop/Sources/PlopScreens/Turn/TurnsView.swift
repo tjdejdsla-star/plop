@@ -15,7 +15,7 @@ public struct TurnsView: View {
     public var body: some View {
         let inbox = plop.work.inbox.value
         let now = part ?? first(inbox)
-        Leaf(say("내 차례")) {
+        Leaf(say("내 차례"), width: Extent.reading) {
             VStack(spacing: 0) {
                 Chooser(Binding { now } set: { part = $0 }, choices(inbox))
                     .padding(.horizontal, Space.side)

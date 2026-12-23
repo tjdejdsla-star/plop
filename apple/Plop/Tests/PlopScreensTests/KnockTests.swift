@@ -1,0 +1,86 @@
+import Foundation
+import ImageIO
+import PlopData
+import PlopLink
+import PlopStore
+import Testing
+@testable import PlopScreens
+
+private let ticket = "plop://pair#v=1&k=\(String(repeating: "A", count: 43))&r=\(String(repeating: "a", count: 26))&t=\(String(repeating: "b", count: 22))&u=https://relay.example&n=%EC%A7%91%20Mac"
+
+@Test func addresses_from_outside_become_places_or_words() throws {
+    func knock(_ text: String) -> Knock? { URL(string: text).flatMap { Knock($0) } }
+    #expect(knock("plop://thread/12") == .place(.thread(12)))
+    #expect(knock("plop://quick?text=%EC%9A%B0%EC%9C%A0") == .write("우유"))
+    #expect(knock("plop://write") == .write(""))
+    #expect(knock("plop://quick?text=a%00b%0Ac") == .write("ab\nc"))
+    #expect(knock("plop://open?tab=ask") == .place(.turns))
+    #expect(knock("plop://pair") == .place(.pair))
+    #expect(knock("https://thread/12") == nil)
+    #expect(knock("plop://nowhere") == nil)
+    guard case .pair(let read) = knock(ticket) else { Issue.record("표로 읽지 못했다"); return }
+    #expect(read.name == "집 Mac")
+    guard case .torn = knock("plop://pair#v=1&k=short") else { Issue.record("망가진 표를 받아들였다"); return }
+}
+
+@Test func a_pressed_notice_goes_to_where_it_happened() {
+    #expect(Knock(notice: ["open": "ask:7", "threadID": 3]) == .place(.turns))
+    #expect(Knock(notice: ["open": "thread:12"]) == .place(.thread(12)))
+    #expect(Knock(notice: ["open": "done:90", "jobID": 38]) == .place(.result(38)))
+    #expect(Knock(notice: ["open": "done:90", "threadID": "5"]) == .place(.thread(5)))
+    #expect(Knock(notice: ["open": "settings:keys"]) == .place(.settings(.keys)))
+    #expect(Knock(notice: ["open": "compose"]) == .write(""))
+    #expect(Knock(notice: ["jobID": 4]) == .place(.result(4)))
+    #expect(Knock(notice: [:]) == nil)
+}
+
+@Test func a_new_thread_is_replaced_by_the_thread_it_became() {
+    let paths = Paths(.newThread())
+    paths.go(.thread(9))
+    #expect(paths[.home] == [.thread(9)])
+}
+
+@Test func opening_an_open_screen_goes_back_to_it() {
+    let paths = Paths()
+    for place in [Place.turns, .thread(3), .result(8)] { paths.go(place) }
+    paths.go(.thread(3))
+    #expect(paths[.home] == [.turns, .thread(3)])
+    paths.go(.thread(3, at: "talk:5"))
+    #expect(paths[.home] == [.turns, .thread(3, at: "talk:5")])
+    paths.go(.bench)
+    #expect(paths.tab == .bench)
+    #expect(paths[.home].count == 2)
+}
+
+@Test func the_last_seen_place_comes_back_for_that_computer_only() throws {
+    let name = "phone-\(UUID().uuidString)"
+    let kept = try #require(UserDefaults(suiteName: name))
+    defer { kept.removePersistentDomain(forName: name) }
+    let paths = Paths(keeping: kept, of: "a")
+    paths.go(.memos)
+    paths.go(.memo(4))
+    let again = Paths(keeping: kept, of: "a")
+    #expect(again.tab == .memos)
+    #expect(again[.memos] == [.memo(4)])
+    #expect(Paths(keeping: kept, of: "b").tab == .home)
+}
+
+@Test func a_drawn_qr_reads_back() throws {
+    let picture = try #require(QR.draw(ticket))
+    let data = NSMutableData()
+    let file = try #require(CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil))
+    CGImageDestinationAddImage(file, picture, nil)
+    #expect(CGImageDestinationFinalize(file))
+    #expect(QR.read(data as Data) == ticket)
+    #expect(QR.read(Data("글".utf8)) == nil)
+}
+
+@Test func a_scanned_code_asks_before_it_connects() {
+    let pairer = Pairer(Links(around: Computers(keeping: nil) { _ in nil }))
+    pairer.read("https://example.com")
+    guard case .fail(_, nil) = pairer.step else { Issue.record("plop 의 것이 아닌 QR 을 받아들였다"); return }
+    pairer.read("읽어 줘 \(ticket)")
+    guard case .ask(let asked) = pairer.step else { Issue.record("묻지 않았다"); return }
+    #expect(asked.name == "집 Mac")
+    #expect(pairer.links.computers.all.isEmpty)
+}

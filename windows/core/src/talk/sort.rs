@@ -1,5 +1,5 @@
 //! 받은 말을 가른다(server/worker.py capture, _capture_rules). 쓸 AI 가 있으면 대화 AI 가 앞 대화까지 읽고 정하고, 없으면 낱말 규칙이 가른다.
-use super::{about, hand, held, many, plain, plan, reply, route_line, tasks, Line, Turn};
+use super::{about, hand, held, many, moves, plain, plan, reply, route_line, tasks, Line, Turn};
 use crate::engines::{self, Auth, Role};
 use crate::prelude::*;
 use crate::rules::{self, Kind};
@@ -56,6 +56,9 @@ pub(super) fn take(app: &A, line: Line) -> Result<Value, Bad> {
         route_line::label(app, &line, &mut out, auto, "rule", false);
         return Ok(out);
     }
+    if line.here["new"] == true {
+        return in_new_thread(app, line);
+    }
     let several = asked != Mode::Task && !SETTLED.contains(&line.src.as_str());
     if let Some(talk) = several.then(|| many::take(app, &line, bare)).flatten() {
         return Ok(json!({"parts": [], "talk": talk}));
@@ -82,6 +85,26 @@ pub(super) fn take(app: &A, line: Line) -> Result<Value, Bad> {
         plan::queue(app, e, line.here.clone());
     }
     Ok(got.out)
+}
+
+/// 새 스레드에서 한 말: 물음도 그 스레드의 첫 말이 되게 먼저 연다. 아무것도 붙지 않았으면(비슷한 말, 의견) 치운다.
+fn in_new_thread(app: &A, mut line: Line) -> Result<Value, Bad> {
+    let s = &app.store;
+    let project = [&line.here["project"], &line.here["room"]].iter().find_map(|p| threads::project(s, p.as_str()?, true));
+    let thread = threads::open(s, project.as_deref(), &moves::title(&line.text));
+    line.here["thread"] = json!(thread);
+    line.here["new"] = json!("opened"); // 이름을 나누는 AI 가 다시 지어도 된다(plan)
+    let mut out = take(app, line);
+    threads::drop_empty(s, thread);
+    if let Ok(out) = &mut out {
+        match s.one("SELECT id FROM threads WHERE id=?", [thread]) {
+            Some(_) => out["thread"] = json!(thread),
+            None => {
+                out.as_object_mut().map(|o| o.shift_remove("thread"));
+            }
+        }
+    }
+    out
 }
 
 /// 가른 결과.

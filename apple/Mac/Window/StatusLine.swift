@@ -10,10 +10,12 @@ struct StatusLine: View {
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        let work = plop.work
+        // 누르면 나오는 목록과 같은 수를 센다
+        let counts = plop.threads.board.counts
+        let working = counts[.working] ?? 0, fresh = counts[.fresh] ?? 0
         HStack(spacing: 2) {
-            if !work.going.isEmpty { item(say("하는 중 \(work.going.count)")) { filter(.working) } }
-            if work.fresh > 0 { item(say("새 결과 \(work.fresh)")) { filter(.fresh) } }
+            if working > 0 { item(say("하는 중 \(working)")) { filter(.working) } }
+            if fresh > 0 { item(say("새 결과 \(fresh)")) { filter(.fresh) } }
             Spacer(minLength: Space.medium)
             if let most = plop.settings.usage?.most { usage(most) }
             reach

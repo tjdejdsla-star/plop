@@ -5,7 +5,8 @@ use super::{hand, plan_ask, route_line, tasks, Talks, ATT_MARK};
 use crate::engines::{self, Req, Role, E};
 use crate::prelude::*;
 use crate::store::NewJob;
-use crate::work::missions;
+use crate::work::before;
+use crate::work::missions::{self, Mission};
 use crate::{rules, threads, work};
 use regex::Regex;
 use std::sync::LazyLock;
@@ -106,6 +107,7 @@ fn seat(s: &Store, j: &Row, here: &Value) -> i64 {
     let new = at["thread"].is_null();
     let thread = threads::place(s, id, &at);
     let title = head(&one_line(st(&given["line_title"])), 40);
+    let new = new || here["new"] == "opened";
     if new && !title.is_empty() {
         s.x("UPDATE threads SET title=? WHERE id=?", (title, thread));
     }
@@ -230,13 +232,17 @@ impl Plan<'_> {
                 amend::reorder(self.app, who, to, &head(&one_line(st(&it["order_why"])), 120));
             }
         }
-        if alone && old.is_none() && !first.b("want") {
-            self.missions(id, it);
+        if alone && old.is_none() {
+            let (list, review) = if first.b("want") { (vec![], false) } else { self.missions(it) };
+            before::ask(self.app, id, it, &list, review);
+            if !list.is_empty() || review {
+                missions::split(self.app, id, &list, review);
+            }
         }
     }
 
     /// 큰 일은 미션으로 나누고, 다른 AI 가 있으면 결과를 한 번 검토하게 한다(설정 route.missions·council).
-    fn missions(&self, id: i64, it: &Value) {
+    fn missions(&self, it: &Value) -> (Vec<Mission>, bool) {
         static SPLIT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"나눠서\s*(해|진행|처리|맡)|미션으로|여러\s*AI").unwrap());
         static REVIEW: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(r"(같이|함께)\s*논의|서로\s*검토|교차\s*(검토|확인)|다른\s*AI\s*(도|가|한테|에게)?\s*(한\s*번\s*)?(더\s*)?(검토|확인)").unwrap()
@@ -250,10 +256,7 @@ impl Plan<'_> {
         let list = if wanted("missions", &SPLIT) { missions::read(&it["missions"]) } else { vec![] };
         let mut names: Vec<String> = engines::chain(self.app, Role::Work, None).iter().map(|(e, _)| e.name().to_string()).collect();
         names.dedup();
-        let review = wanted("council", &REVIEW) && names.len() >= 2;
-        if !list.is_empty() || review {
-            missions::split(self.app, id, &list, review);
-        }
+        (list, wanted("council", &REVIEW) && names.len() >= 2)
     }
 
     /// plop 을 고쳐 달라는 말은 AI 가 손대지 않고 모아 둔다.
