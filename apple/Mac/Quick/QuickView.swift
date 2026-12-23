@@ -17,7 +17,7 @@ struct QuickView: View {
 
     var body: some View {
         if let plop = computers.plop {
-            Slip(width: Self.width) { QuickFace(plop: plop, isShown: state.isShown) }
+            Slip(width: Self.width) { QuickFace(plop: plop, state: state) }
                 .frame(maxHeight: .infinity, alignment: .top)
                 .takesDrops(at: .home)
                 .furnished(by: plop)
@@ -28,10 +28,8 @@ struct QuickView: View {
 
 private struct QuickFace: View {
     let plop: Plop
-    let isShown: Bool
+    let state: Quick.State
     @State private var water = WaterDirector()
-    /// 여기서 보낸 말들. 이 말의 답만 여기서 내쉰다.
-    @State private var asked: [String] = []
     /// 스레드가 된 마지막 말.
     @State private var landed: Int?
     @Environment(\.go) private var go
@@ -54,7 +52,7 @@ private struct QuickFace: View {
         }
         .animation(Move.small, value: landed)
         .animation(Move.small, value: water.answer)
-        .onChange(of: isShown, initial: true) { turn() }
+        .onChange(of: state.isShown, initial: true) { turn() }
         .onChange(of: isAnswering) { water.isThinking = isAnswering }
         .onChange(of: Said(plop.home.answer)) { tell() }
         .onChange(of: plop.landed) { follow() }
@@ -74,11 +72,11 @@ private struct QuickFace: View {
         init(_ talk: Talk?) { (id, isDone) = (talk?.id, talk?.isDone ?? false) }
     }
 
-    private var isAnswering: Bool { !asked.isEmpty && (plop.home.isThinking || plop.home.answer?.isDone == false) }
+    private var isAnswering: Bool { !state.asked.isEmpty && (plop.home.isThinking || plop.home.answer?.isDone == false) }
 
     /// 닫혀 있는 동안에는 물을 돌리지 않는다. 다시 열면 지난 답은 치우고 새로 시작한다.
     private func turn() {
-        guard isShown else { return water.leave() }
+        guard state.isShown else { return water.leave() }
         water.forget()
         landed = nil
         water.sound = Taste.sound()
@@ -86,21 +84,21 @@ private struct QuickFace: View {
     }
 
     private func sent(_ line: Line) {
-        asked.append(line.id)
+        state.asked.append(line.id)
         landed = nil
         water.sent(line.text)
     }
 
     private func follow() {
-        guard let id = asked.last(where: { plop.landed[$0] != nil }) else { return }
+        guard let id = state.asked.last(where: { plop.landed[$0] != nil }) else { return }
         landed = plop.landed[id]
-        asked.removeAll { $0 == id }
+        state.asked.removeAll { $0 == id }
         water.isThinking = isAnswering
     }
 
     private func tell() {
-        guard let talk = plop.home.answer, talk.isDone, !talk.text.isEmpty, let mine = asked.first(where: { plop.reply(to: $0)?.id == talk.id }) else { return }
-        asked.removeAll { $0 == mine }
+        guard let talk = plop.home.answer, talk.isDone, !talk.text.isEmpty, let mine = state.asked.first(where: { plop.reply(to: $0)?.id == talk.id }) else { return }
+        state.asked.removeAll { $0 == mine }
         water.answer(talk.text, id: talk.id)
     }
 }
