@@ -1,10 +1,10 @@
 //! 바로 답하기(server/worker.py _talk, _talk_one). 대화 AI 하나가 읽고 답하거나 일로 넘긴다. 못 하면 다음 AI 로 넘어간다.
 use super::marks;
 use super::session::{self, Session};
-use super::{route_line, split, status, Talks, Turn, ATT_MARK};
+use super::{about, route_line, split, status, Talks, Turn, ATT_MARK};
 use crate::engines::{self, Event, Fail, Outcome, Req, Role, Stop, Tools, E};
 use crate::prelude::*;
-use crate::{prompts, usage};
+use crate::{prompts, route, rules, usage};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
@@ -23,6 +23,7 @@ pub(super) fn ask(app: &A, t: Turn) {
     let a = app.clone();
     app.of::<Talks>().talk.push("대화", most, move || {
         let _end = Closed { app: &a, reply: t.reply };
+        about::touch(&a.store);
         let list = candidates(&a, &t);
         answer(&a, &t, list);
     });
@@ -43,16 +44,30 @@ impl Drop for Closed<'_> {
     }
 }
 
-/// 답할 AI 의 차례. 하던 대화가 있으면 그 AI 에게 먼저 묻는다(앞 내용을 안다).
-fn candidates(app: &A, t: &Turn) -> Vec<(E, String)> {
-    let mut list = engines::chain(app, Role::Talk, t.want.as_deref());
-    if t.want.is_none() {
-        let ses = Session::load(&app.store, &session::key(&t.here));
-        if let Some(h) = ses.holder() {
-            list.sort_by_key(|(e, _)| e.name() != h);
-        }
-    }
-    list
+/// 답할 AI 하나.
+#[derive(Clone)]
+pub(super) struct Seat {
+    pub ai: E,
+    pub model: String,
+    pub effort: String,
+    /// 왜 이 AI 인지 한 줄
+    pub why: String,
+}
+
+/// 답할 AI 의 차례. 하던 대화가 있으면 그 AI 를 조금 더 쳐 준다(앞 내용을 안다).
+fn candidates(app: &A, t: &Turn) -> Vec<Seat> {
+    let said = t.text.split(ATT_MARK).next().unwrap_or("");
+    let ses = Session::load(&app.store, &session::key(&t.here));
+    let want = route::Want {
+        cat: rules::cat(said),
+        text: t.text.clone(),
+        engine: t.want.clone(),
+        effort: Some(st(&conf::get()["talk_effort"]).to_string()).filter(|e| !e.is_empty()),
+        stick: ses.holder().map(String::from),
+        ..Default::default()
+    };
+    let seat = |p: route::Pick| Some(Seat { ai: engines::get(&p.engine)?, model: p.model, effort: p.effort, why: p.why });
+    route::order(app, Role::Talk, &want).into_iter().filter(|p| engines::resting(app, &p.engine).is_none()).filter_map(seat).collect()
 }
 
 /// 답하지 못한 까닭.
@@ -64,12 +79,13 @@ struct Miss {
 }
 
 /// 차례대로 물어본다. 한도·로그인·꺼짐이면 다음 AI 로 넘어간다.
-pub(super) fn answer(app: &A, t: &Turn, list: Vec<(E, String)>) {
-    let mut left: VecDeque<(E, String)> = list.into();
+pub(super) fn answer(app: &A, t: &Turn, list: Vec<Seat>) {
+    let mut left: VecDeque<Seat> = list.into();
     let mut tired: Option<E> = None;
     let mut last: Option<(E, Miss)> = None;
-    while let Some((e, model)) = left.pop_front() {
-        let Err(miss) = one(app, t, &e, &model, !left.is_empty(), true) else { return };
+    while let Some(seat) = left.pop_front() {
+        let Err(miss) = one(app, t, &seat, !left.is_empty(), true) else { return };
+        let Seat { ai: e, model, .. } = seat;
         let mut same = false;
         if miss.fail == Fail::Limit {
             engines::limited(app, e.as_ref(), &model, &miss.out);
@@ -77,7 +93,7 @@ pub(super) fn answer(app: &A, t: &Turn, list: Vec<(E, String)>) {
             tired = tired.or(Some(e.clone()));
         }
         let go = matches!(miss.fail, Fail::Limit | Fail::Login | Fail::Down);
-        left.retain(|(o, m)| o.name() != e.name() || (same && *m != model));
+        left.retain(|o| o.ai.name() != e.name() || (same && o.model != model));
         last = Some((e, miss));
         if !go {
             break;
@@ -135,8 +151,8 @@ fn why(e: &E, m: &Miss, shown: &str) -> String {
 
 // ---------------------------------------------------------------- AI 하나에게 묻기
 /// again: 이어 갈 대화가 사라졌으면 새 대화로 한 번 더 물어도 되나.
-fn one(app: &A, t: &Turn, e: &E, model: &str, more: bool, again: bool) -> Result<(), Miss> {
-    let (s, talks) = (&app.store, app.of::<Talks>());
+fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Miss> {
+    let (s, talks, e) = (&app.store, app.of::<Talks>(), &seat.ai);
     let key = session::key(&t.here);
     let mut ses = Session::load(s, &key);
     let kept = ses.resume(e.name());
@@ -146,8 +162,8 @@ fn one(app: &A, t: &Turn, e: &E, model: &str, more: bool, again: bool) -> Result
     if resume.is_none() {
         ses = Session::new(e.name());
     }
-    let req = order(app, t, model, &mut ses, resume.clone());
-    s.set_talk_engine(t.reply, e.name(), None);
+    let req = order(app, t, seat, &mut ses, resume.clone());
+    s.set_talk_engine(t.reply, e.name(), Some(seat.why.as_str()).filter(|w| !w.is_empty()));
     let started = now();
     let mut watch = Watch::new(app, t, more);
     talks.runs.lock().insert(t.reply, watch.stop.clone());
@@ -163,9 +179,9 @@ fn one(app: &A, t: &Turn, e: &E, model: &str, more: bool, again: bool) -> Result
     let fail = if late { Some(Fail::Down) } else { out.fail };
     if resume.is_some() && again && !watch.seen && !late && matches!(fail, Some(Fail::Other | Fail::Down)) {
         s.del(&key);
-        return one(app, t, e, model, more, false);
+        return one(app, t, seat, more, false);
     }
-    s.add_run(None, "talk", started, &used, Some(e.name()), out.model.as_deref().or(Some(model)).filter(|m| !m.is_empty()));
+    s.add_run(None, "talk", started, &used, Some(e.name()), out.model.as_deref().or(Some(&seat.model)).filter(|m| !m.is_empty()));
     if let Some(fail) = fail {
         return Err(Miss { fail, out, shown: marks::hide(&watch.text) });
     }
@@ -191,15 +207,11 @@ fn one(app: &A, t: &Turn, e: &E, model: &str, more: bool, again: bool) -> Result
 }
 
 /// 대화 한 차례의 주문서. 지시문은 늘 같은 글이고, 현황과 앞 대화는 받은 말 앞에 붙인다.
-fn order(app: &A, t: &Turn, model: &str, ses: &mut Session, resume: Option<String>) -> Req {
+fn order(app: &A, t: &Turn, seat: &Seat, ses: &mut Session, resume: Option<String>) -> Req {
     let s = &app.store;
-    let mut note = String::new();
-    if !t.forced {
-        let shown = ses.unsent(&route_line::context(s));
-        if !shown.is_empty() {
-            note.push_str(&format!("{shown}\n\n"));
-        }
-    }
+    let habit = if t.forced { String::new() } else { route_line::context(s) };
+    let known = ses.unsent(&format!("{}\n\n{habit}", about::context(s, &t.here, &[t.me, t.reply])));
+    let mut note = if known.is_empty() { known } else { format!("{known}\n\n") };
     note.push_str(&ses.status(&status::text(app)));
     if resume.is_none() && t.here["thread"].is_null() {
         note.push_str(&session::recent(s, t.me));
@@ -211,8 +223,8 @@ fn order(app: &A, t: &Turn, model: &str, ses: &mut Session, resume: Option<Strin
     let c = conf::get();
     Req {
         system: prompts::read("talk.md").replace("{status}", session::STATUS_AT),
-        model: model.into(),
-        effort: Some(st(&c["talk_effort"])).filter(|e| !e.is_empty()).unwrap_or("medium").into(),
+        model: seat.model.clone(),
+        effort: if seat.effort.is_empty() { "medium".into() } else { seat.effort.clone() },
         resume,
         tools: Tools::Read,
         limit: Duration::from_secs(int(&c["timeouts"]["talk"]).max(20) as u64),
