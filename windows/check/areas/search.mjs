@@ -14,6 +14,7 @@ export async function run(t) {
   await t.post('/memos', { text: '장미는 화요일에 들어온다' });
   await t.give('포스터 글 써 줘', { room: '꽃가게' });
   await t.give('냉장고 정리표 만들어 줘');
+  await t.page.evaluate(() => localStorage.setItem('plopView', 'expert'));   // 맡기기 전에 첫 인사가 끝났으면 간단히로 시작한다
   await t.reload();
   await t.sees('#home-drop', 40);
   await window(t);

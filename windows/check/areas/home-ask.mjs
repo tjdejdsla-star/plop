@@ -67,6 +67,18 @@ async function choose(t) {
 
 /// 이어 둔 다른 AI 처럼, 맡긴 일이 아닌 곳에서 온 확인.
 async function outside(t) {
+  await t.check('왼쪽 메뉴의 수가 보이는 줄보다 많을 때: 나머지를 여는 줄이 나오고, 누르면 내 차례가 열림', async () => {
+    const LIST = /\/desktop(\?|$)/;
+    await t.page.route(LIST, async r => { const got = await r.fetch(), data = await got.json(); await r.fulfill({ response: got, json: { ...data, turnCount: (data.turnCount || 0) + 2 } }); });
+    try {
+      await t.reload();
+      await t.press('#side-body ' + does('other', { k: 'all' }));
+      await t.sees('#aux-bar >> text=내 차례');
+    } finally {
+      await t.page.unroute(LIST);
+      await t.reload();
+    }
+  });
   await t.check('스레드 밖에서 온 확인: 홈에 줄이 생기고, 누르면 내 차례에서 답할 수 있고, 답하면 사라짐', async () => {
     const ask = await t.post('/internal/asks', { tool_name: 'Bash', tool_input: { command: 'winget install --id Git.Git', description: '깃을 깔려고' } });
     await atHome(t, '#side-body ' + does('other', { k: 'ask' }));

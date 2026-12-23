@@ -15,6 +15,7 @@ export async function run(t) {
     await visit();
     await clean(t, name);
   }, { seconds: 40 });
+  t.leave(/› (Acorn|Auto|Best AI for the job|Black|Cloud island|Drop|Large|Medium|Pause|Per AI|Progress #|Refresh usage|Search settings|Set order|Small|Turn off|Turn on|Website|White)$/, '한국어 화면에서 누른 단추의 영어 이름');
 }
 
 async function toEnglish(t) {

@@ -98,8 +98,9 @@ async function seesQr(t) {
 
 /// 새 결과를 모두 열어 봐서, 오른쪽 칸에 확인할 것이 없게 한다.
 async function seeAll(t) {
+  await t.until(async () => !(await t.threads()).some(l => l.phase === 'run'), '아직 도는 일이 있어요', 30);   // 읽는 사이에 끝난 것이 남지 않게
   for (const line of (await t.threads()).filter(l => l.phase === 'new')) await t.post(`/threads/${line.id}/seen`);
-  await t.gone('#side-body ' + does('thread'));
+  await t.gone('#side-body ' + does('thread')).catch(async e => { throw Error(`${e.message} ${(await t.threads()).map(l => `${l.title}: ${l.phase}`).join(', ')}`); });
 }
 
 async function sending(t) {

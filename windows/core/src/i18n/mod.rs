@@ -172,6 +172,14 @@ pub fn deep(v: Value) -> Value {
     }
 }
 
+/// 이미 글이 된 JSON 하나를 그 언어로(소식). 옮길 것이 없거나 JSON 이 아니면 그대로.
+pub fn told(text: &str, code: &str) -> String {
+    match (book(code), serde_json::from_str(text)) {
+        (Some(b), Ok(v)) if shape::has_hangul(text) => walk(v, &b, 0).to_string(),
+        _ => text.to_string(),
+    }
+}
+
 /// 이름·코드 칸은 글이나 글 목록일 때만 그대로 둔다. 안에 묶음이 들었으면 그 안은 보통처럼.
 fn flat(v: &Value) -> bool {
     v.is_string() || v.as_array().is_some_and(|a| a.iter().all(Value::is_string))

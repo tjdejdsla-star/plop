@@ -4,3 +4,4 @@
 # Made-up tokens (counting up, the alphabet in order) in tests on another branch, which the scan also reads:
 e7a71934a466afe5674aa50b28c965cfd33f42a5:windows/core/src/channels/tests.rs:generic-api-key:187
 10ba38db6d53b29ceb761d09be152c9ebb3009d6:windows/core/src/moving/sample.rs:generic-api-key:199
+5f30963362cc5573d9b041250d842e5aa9bff045:windows/core/src/moving/sample.rs:generic-api-key:243
