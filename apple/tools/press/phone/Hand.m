@@ -183,7 +183,9 @@ static double real(double x) { return isfinite(x) ? x : 0; }
     CGRect box = it.frame;
     NSArray<id<XCUIElementSnapshot>> *children = it.children;
     // 스위치는 줄 전체와 그 안의 진짜 스위치, 둘로 나온다. 이름은 줄의 것을, 자리는 진짜의 것을 쓴다
-    if (type == XCUIElementTypeSwitch && children.count == 1 && children[0].elementType == XCUIElementTypeSwitch) box = children[0].frame, children = @[];
+    if (type == XCUIElementTypeSwitch) {
+        for (id<XCUIElementSnapshot> child in children) if (child.elementType == XCUIElementTypeSwitch) box = child.frame, children = @[];
+    }
     if (type == XCUIElementTypeTabBar) part = @"tab";
     NSString *role = roles()[@(type)] ?: @"AXGroup";
     if (type == XCUIElementTypeKeyboard) role = @"AXKeyboard";

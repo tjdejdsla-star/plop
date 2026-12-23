@@ -157,6 +157,9 @@ const KEEP: [&str; 53] = [
     "status", "do", "type", "mode", "value", "code", "slug", "open", "nid", "lang", "level", "effort", "who", "src", "frm", "by", "data",
 ];
 
+/// 폰이 그대로 할 것(일정 제목, 문자 내용). 안에 무엇이 들었든 옮기지 않는다.
+const EXACT: &str = "args";
+
 /// JSON 으로 나갈 값 전체. 칸 이름은 두고 값만 옮긴다.
 pub fn deep(v: Value) -> Value {
     let code = lang();
@@ -181,9 +184,9 @@ fn walk(v: Value, b: &Book, depth: u8) -> Value {
     match v {
         Value::String(s) => Value::String(if shape::has_hangul(&s) { b.say(&s) } else { s }),
         Value::Array(a) => Value::Array(a.into_iter().map(|x| walk(x, b, depth + 1)).collect()),
-        Value::Object(m) => {
-            Value::Object(m.into_iter().map(|(k, x)| if KEEP.contains(&k.as_str()) && flat(&x) { (k, x) } else { (k, walk(x, b, depth + 1)) }).collect())
-        }
+        Value::Object(m) => Value::Object(
+            m.into_iter().map(|(k, x)| if k == EXACT || KEEP.contains(&k.as_str()) && flat(&x) { (k, x) } else { (k, walk(x, b, depth + 1)) }).collect(),
+        ),
         v => v,
     }
 }

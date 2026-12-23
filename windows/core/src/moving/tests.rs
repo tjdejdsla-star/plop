@@ -341,13 +341,49 @@ fn only_settings_that_still_mean_something_come_over() {
     assert_eq!(c["workshop"], "_AI작업실");
     assert_eq!((&c["engines"]["mail"]["key"], &c["engines"]["local"]["type"], &c["engines"]["odd"]), (&json!("bread-ai"), &json!("openai"), &Value::Null));
     assert_eq!(c["link"], json!({"relay": "wss://relay.example"}));
-    assert_eq!(sorted(&line(&r.left, "설정 칸").names), ["app_bundle", "engines.odd", "port"]);
-    assert_eq!(line(&r.left, "메신저 봇").names, ["telegram"]);
-    assert_eq!(line(&r.left, "확장").names, ["browser", "반죽 재기"]);
+    assert_eq!(sorted(&line(&r.left, "설정 칸").names), ["app_bundle", "channels.bell", "engines.odd", "port"]);
     assert_eq!(line(&r.left, "새 plop 에 자리가 없는 기록").names, ["skills"]);
     assert_eq!(line(&r.left, "맡아 둔 말").names, ["내일 장보기 목록"]);
     let results = line(&r.brought, "결과 파일");
     assert!(results.n == 1 && results.say.contains("1개는 그 자리에 없어요"), "{}", results.say);
+}
+
+#[test]
+fn messengers_come_over_switched_off_and_without_their_keys() {
+    let (s, old) = (new_plop(), OldPlop::full());
+    let r = moved(&old, &s);
+    assert_eq!(line(&r.off, "메신저").names, ["telegram"], "꺼 두었던 것은 세지 않는다");
+    let c = parse(&fs::read_to_string(conf::data().join("config.json")).unwrap())["channels"].clone();
+    assert_eq!(c["telegram"], json!({"type": "telegram", "chat_id": 41, "events": ["ask"], "off": true}));
+    assert_eq!((&c["slack"]["key"], &c["slack"]["off"], &c["bell"]), (&json!("slack-bot"), &json!(true), &Value::Null));
+}
+
+#[test]
+fn what_was_added_comes_over_whole_and_keys_go_to_the_key_store() {
+    let (s, old) = (new_plop(), OldPlop::full());
+    let r = moved(&old, &s);
+    let names = |what: &str| line(&r.brought, what).names.clone();
+    assert_eq!(
+        (names("받아 붙인 꾸러미"), names("일에 붙이는 내 스킬"), names("받은 MCP 서버")),
+        (vec!["maps".into()], vec!["반죽 재기".into()], vec!["notes".into()])
+    );
+    assert_eq!(line(&r.left, "옛 plop 의 목록에서 받은 확장").names, ["browser"]);
+    let has = |f: &str| conf::data().join(f).is_file();
+    assert!(["bundle/maps/.claude-plugin/plugin.json", "bundle/maps/.plop-source.json", "bundle/maps/skills/road/SKILL.md"].iter().all(|f| has(f)));
+    assert!(has("bundle/mine/skills/반죽 재기/SKILL.md") && !conf::data().join("bundle/browser").exists());
+    assert!(!conf::data().join("extend/staging").exists(), "붙이지 않은 것은 두고 온다");
+    let kept = fs::read_to_string(conf::data().join("extend/mcp/notes.json")).unwrap();
+    assert!(!kept.contains("nk_0123456789") && parse(&kept)["server"] == json!({"command": "notes"}), "{kept}");
+    assert!(crate::os::secret_get("mcp-notes").is_some_and(|k| String::from_utf8_lossy(&k).contains("nk_0123456789")));
+    assert_eq!(conf::get()["job_kit"]["skip"], json!(["maps"]), "꺼 둔 것은 꺼진 채다");
+}
+
+#[test]
+fn where_each_code_job_works_is_remembered() {
+    let (s, old) = (new_plop(), OldPlop::full());
+    moved(&old, &s);
+    // 일마다 고른 것이 먼저고, 없으면 그 일을 만든 부탁에서 고른 것
+    assert_eq!(["site:job:3", "site:job:2", "site:job:4"].map(|k| s.get(k)), [json!("direct"), json!("reuse:3"), json!("reuse:3")]);
 }
 
 #[cfg(unix)]

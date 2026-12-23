@@ -47,7 +47,8 @@ public struct RoomView: View {
         } tail: {
             if !isGone {
                 BarMenu(.dots, say("더 보기")) {
-                    ProjectActs(name: name, isPinned: isPinned, plop: plop, go: go, rename: { renaming = true }, gone: { go(.projects) }).groups
+                    [[MenuItem(say("이 프로젝트에서 만든 것"), .made) { go(.made(in: name)) }]]
+                        + ProjectActs(name: name, isPinned: isPinned, plop: plop, go: go, rename: { renaming = true }, gone: { go(.projects) }).groups
                 }
             }
         }
@@ -120,6 +121,8 @@ private struct RoomThreads: View {
         }
     }
 
+    private var hasMade: Bool { plop.work.outcomes.contains { $0.project == name && $0.isMade } }
+
     @ViewBuilder private var threads: some View {
         let board = plop.threads.board
         let rows = board.rooms[name] ?? []
@@ -136,6 +139,7 @@ private struct RoomThreads: View {
                 HStack(spacing: Space.small) {
                     GlassButton(say("새 스레드"), .write, size: .small) { go(.newThread(project: name)) }
                     GlassButton(say("나눠 맡기기"), .steps, size: .small) { withAnimation(Move.small) { giving = true } }
+                    if hasMade { GlassButton(say("만든 것"), .made, size: .small) { go(.made(in: name)) } }
                     Spacer(minLength: 0)
                     if hand.picked != nil { GlassButton(say("마치기"), size: .small) { hand.picked = nil } }
                 }

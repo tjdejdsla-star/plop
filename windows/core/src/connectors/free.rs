@@ -1,7 +1,7 @@
 //! 캘린더의 빈 시간(server/workmore.py). 일정의 제목이나 참석자는 묻지 않고, 언제 바쁜지만 읽는다.
 use super::ask::{ask, list, Miss, ERROR_NOTE};
 use crate::prelude::*;
-use chrono::{Datelike, Duration, Local, NaiveDate, NaiveDateTime, Timelike};
+use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Timelike};
 
 /// 하루에서 볼 시간
 const FROM: u32 = 9;
@@ -14,7 +14,7 @@ pub fn r_free(app: &A, rq: &Rq) -> Res {
     let days = rq.q("days").map_or(Some(3), |d| d.parse::<i64>().ok()).filter(|d| (1..=14).contains(d));
     let Some(days) = days else { return bad(400, "days 는 1~14 예요.") };
     let busy = busy(days, &|kind, prompt| ask(app, kind, prompt)).map_err(|m| Bad::new(409, format!("캘린더를 읽지 못했어요: {}", m.text())))?;
-    let free = slots(&busy, days, Local::now().naive_local());
+    let free = slots(&busy, days, local_now().naive_local());
     Ok(json!({"days": days, "hours": format!("{FROM:02}:00-{TO:02}:00"), "free": free, "busy": busy.len()}).into())
 }
 

@@ -8,7 +8,7 @@ use super::{ask, limits, meter, runs};
 use crate::app::A;
 use crate::engines::{self, Auth, E};
 use crate::util::*;
-use chrono::{Datelike, Local};
+use chrono::Datelike;
 use serde_json::{json, Map, Value};
 
 /// 이보다 오래된 값은 어림(est)으로 표시한다.
@@ -17,8 +17,7 @@ const STALE_PLAN: f64 = 1800.0;
 
 /// 이번 달 1일 0시.
 pub fn month_start() -> f64 {
-    let t = Local::now();
-    midnight(now() - (t.day() - 1) as f64 * 86400.0)
+    midnight(now() - (local_now().day() - 1) as f64 * 86400.0)
 }
 
 pub fn build(app: &A) -> Value {

@@ -32,9 +32,10 @@ public struct PlaceView: View {
         case .memos: MemosView()
         case .memo(let id): MemoView(id)
         case .tips: TipsView()
-        case .made: MadeView()
+        case .made(let project): MadeView(in: project)
         case .auto(let part): AutoView(part)
         case .booking(let id): BookingView(id)
+        case .addon(let id): AddonView(id)
         case .plan(let id): PlanView(id)
         default: rest
         }

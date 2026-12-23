@@ -3,87 +3,82 @@ import PlopScreens
 import PlopStore
 import SwiftUI
 
-/// Mac 창의 틀: 위 막대, 왼쪽 메뉴, 가운데, 옆 칸.
+/// 큰 창: 제목 막대, 왼쪽 메뉴, 바닥, 상태 줄.
 struct MacRoot: View {
+    static let name = "main"
     let computers: Computers
     @State private var studio: Studio
+    @Environment(\.openWindow) private var openWindow
 
-    init(computers: Computers, place: Place) {
+    init(computers: Computers, studio: Studio) {
         self.computers = computers
-        _studio = State(initialValue: Studio(place))
+        _studio = State(initialValue: studio)
     }
 
     var body: some View {
         if let plop = computers.plop {
-            VStack(spacing: 0) {
-                TitleBar(studio: studio)
+            WindowFrame(studio: studio) { hasLights in
+                TitleBar(studio: studio, hasLights: hasLights)
                 HStack(spacing: 0) {
                     Rail(studio: studio, turns: plop.work.count)
-                    Split("side", .trailing, width: 420, range: 320...760, shown: studio.scene.side != nil) {
-                        if let side = studio.scene.side {
-                            pane { PlaceView(side).id(side) }
-                                .environment(\.leave, Leave { studio.closeSide() })
-                                .padding(.leading, 7)
-                        }
-                    } main: {
-                        pane { PlaceView(studio.scene.main).id(studio.scene.main) }
-                    }
-                    .padding(.trailing, 9)
+                    Floor(studio: studio)
                 }
-                StatusLine(plop: plop)
+                StatusLine(studio: studio)
             }
-            .background(Tone.desk)
+            .overlay { if studio.isFinding { Finder(studio: studio) } }
+            .animation(.easeOut(duration: 0.08), value: studio.isFinding)
+            .takesDrops(at: studio.scene.main)
+            .environment(\.apart, Go { if let id = $0.thread { openWindow(id: ThreadWindow.name, value: id) } })
             .furnished(by: plop)
             .environment(computers)
+            .environment(\.shortcuts, Shortcuts.all)
             .environment(\.go, Go { studio.go($0) })
+            .focusedSceneValue(studio)
+            .onOpenURL { if let place = Place($0) { studio.go(place) } }
             .onAppear { computers.appear() }
         } else {
             PairView().groundwork().environment(computers)
         }
     }
+}
 
-    private func pane(@ViewBuilder _ content: () -> some View) -> some View {
-        content()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Tone.page)
-            .clipShape(RoundedRectangle(cornerRadius: Round.large))
-            .overlay { RoundedRectangle(cornerRadius: Round.large).strokeBorder(Tone.line, lineWidth: 0.5).allowsHitTesting(false) }
+/// 창 하나의 바탕. 너비를 재서 무엇을 나란히 놓을지 정하게 하고, 창 전체의 글쇠를 듣는다.
+struct WindowFrame<Content: View>: View {
+    private let studio: Studio
+    private let content: (Bool) -> Content
+    @State private var hasLights = true
+
+    init(studio: Studio, @ViewBuilder content: @escaping (_ hasLights: Bool) -> Content) {
+        self.studio = studio
+        self.content = content
+    }
+
+    var body: some View {
+        VStack(spacing: 0) { content(hasLights) }
+            .background(Tone.desk)
+            .background { WindowKeys(studio: studio) }
+            .ignoresSafeArea(.container, edges: .top)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if studio.width != $0 { studio.width = $0 } }
+            .background { WindowTend(hasLights: $hasLights) }
     }
 }
 
-/// 창 위: 오간 길, 찾기.
-struct TitleBar: View {
+/// 메뉴에 적지 않는 글쇠.
+private struct WindowKeys: View {
     let studio: Studio
+    @Environment(Plop.self) private var plop
 
     var body: some View {
-        HStack(spacing: Space.small) {
-            GlassGroup {
-                HStack(spacing: 2) {
-                    GlassButton(.back, say("뒤로"), size: .small, keys: "⌘[") { studio.back() }.disabled(!studio.canGoBack)
-                    GlassButton(.next, say("앞으로"), size: .small, keys: "⌘]") { studio.forward() }.disabled(!studio.canGoAhead)
-                }
-            }
-            Spacer()
-            GlassButton(say("찾기"), .search, size: .small) { studio.go(.search) }
-            Spacer()
+        let hands = Hands(studio, plop)
+        Group {
+            // 글을 쓰는 중의 esc 는 쓰는 칸이 받는다
+            Button("") { hands.stop() }.keyboardShortcut(.escape, modifiers: []).disabled(!hands.canStop || isWriting || studio.isFinding)
+            // ⌘+ 를 ⇧ 없이 눌러도
+            Button("") { hands(.larger) }.keyboardShortcut("=")
         }
-        // 창의 신호등 단추가 앉는 자리
-        .padding(.leading, 92)
-        .padding(.trailing, Space.medium)
-        .frame(height: 48)
+        .opacity(0)
+        .accessibilityHidden(true)
     }
-}
 
-/// 창 아래: 이어짐과 쓴 양.
-struct StatusLine: View {
-    let plop: Plop
-
-    var body: some View {
-        HStack(spacing: Space.medium) {
-            Spacer()
-            Text(plop.reach == .live ? say("연결됨") : say("연결하는 중")).type(.tag, .regular).foregroundStyle(Tone.faint)
-        }
-        .padding(.horizontal, Space.large)
-        .frame(height: 26)
-    }
+    private var isWriting: Bool { studio.thread.map { plop.pens[.thread($0)].isTyping } ?? false }
 }

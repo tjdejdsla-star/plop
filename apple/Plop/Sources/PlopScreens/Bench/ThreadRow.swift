@@ -12,6 +12,7 @@ struct ThreadRow: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @Environment(\.here) private var here
+    @Environment(\.apart) private var apart
 
     /// 프로젝트로 묶은 목록이면 names 를 끈다. 이름이 이미 머리에 있다. dated 는 이름이 같은 줄이 또 있을 때.
     init(_ row: Bench, _ hand: Hand, names: Bool, dated: Bool = false) {
@@ -27,7 +28,7 @@ struct ThreadRow: View {
             RenameField(row.title, done: hand.drop) { plop.rename(thread: row.id, $0) }
         } else {
             Row(row.title, sub: sub, note: note, chosen: isChosen, action: press) { lead } tail: { tail }
-                .heldMenu { ThreadMenu(row: row, plop: plop, hand: hand).groups }
+                .heldMenu { ThreadMenu(row: row, plop: plop, hand: hand, apart: apart).groups }
                 .popup(hand.isOpen(on: row.id)) { ThreadPanel(row: row, deed: hand.deed(on: row.id)) }
                 .slides(.leading) { pin }
                 .slides(.trailing) { put }

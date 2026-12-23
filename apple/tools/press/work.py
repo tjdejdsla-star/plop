@@ -318,7 +318,7 @@ class Worker:
 
     def once(self, target, part=0.5, push=False):
         """처음 모습에서 한 번."""
-        out = Once(part)
+        out, base = Once(part), None
         self.note(f"{target.kind} {target.title} {part}{' 화면 읽기로' if push else ''}")
         look = self.back()
         mark = self.door.mark()
@@ -329,7 +329,9 @@ class Worker:
                     out.trouble = f"{step.name} 을 다시 찾지 못함"
                     return out
                 self.act(step, node, look)
-                look = self.calm(120, 3000)
+                before, look = look, self.calm(120, 3000)
+                if look.get("is_menu") and not before.get("is_menu"):
+                    base = before
             node = self.bring(target, look)
             if not node:
                 out.trouble = "다시 찾지 못함"
@@ -342,11 +344,13 @@ class Worker:
                 self.body.ask("push", i=node["i"])
             else:
                 self.act(target, node, look, part)
+            # 메뉴의 줄을 고르면 메뉴는 늘 닫힌다. 닫힌 것 말고 달라진 것을 봐야 하니 메뉴가 뜨기 전과 견준다
+            compare = lambda after: Change(base if base and not after.get("is_menu") else look, after)
             after = self.calm(120, 4000)
-            out.change = Change(look, after)
+            out.change = compare(after)
             if out.change.is_nothing and not after["notes"] and not self.answers(mark):
                 after = self.calm(700, 2500)
-                out.change = Change(look, after)
+                out.change = compare(after)
             out.look, out.notes, out.stall = after, after["notes"], after.get("stall", 0)
             if any(k in ("되돌리기", "Undo") for k in out.change.came):
                 # 되돌릴 수 있는 동안은 보내지 않고 기다린다. 앱이 물러나면 그때 보낸다
@@ -416,7 +420,7 @@ class Worker:
         bad += [f"같은 부탁을 여러 번 보냄: `{name}`" for name in sorted({n for t in whole for n in t.twice})]
         # 한 번만 느린 것은 이 컴퓨터가 바빠서일 때가 많다
         slow = sorted(t.stall for t in whole)[len(whole) // 2] if whole else 0
-        if slow > long_stall():
+        if slow > long_stall(self.body.kind):
             bad.append(f"누른 뒤 {slow / 1000:.1f}초 멈춤")
         if target.how == "type" and target.is_mute and any(works):
             bad.append("칠 수 있는데 화면 읽기에는 꺼진 칸으로 읽힘")
@@ -462,10 +466,11 @@ class Worker:
         path = (*target.path, target)
         out = [Target(menu_node(m), "pick", path=path) for m in once.look.get("menu", []) if m["e"]]
         # 길게 눌러 뜬 메뉴는 나머지를 가려서 다른 화면처럼 보인다
-        if target.how not in ("hold", "right") and (once.change.opened or alike(self.start, once.look) < 0.5):
+        is_menu = target.how in ("hold", "right") or once.look.get("is_menu")
+        if not is_menu and (once.change.opened or alike(self.start, once.look) < 0.5):
             return out
         # 옆 칸에 스레드가 통째로 열린 것도 다른 화면이다
-        if target.how in ("tap", "key", "enter"):
+        if not is_menu and target.how in ("tap", "key", "enter"):
             many = sum(is_target(n) for n in once.change.kids)
             if many > A_SCREEN or (many > 3 and self.is_elsewhere(once)):
                 return out
@@ -493,9 +498,9 @@ class Worker:
         return out
 
 
-def long_stall():
-    """컴퓨터가 바쁘면 앱 탓이 아니어도 멈춘다. 바쁜 만큼 너그럽게 본다."""
-    return LONG_STALL * max(1, os.getloadavg()[0] / (os.cpu_count() or 1) / 2)
+def long_stall(kind):
+    """컴퓨터가 바쁘면 앱 탓이 아니어도 멈춘다. 바쁜 만큼 너그럽게 본다. 아이폰의 귀는 앱이 쓴 시간만 재므로 그럴 것이 없다."""
+    return LONG_STALL if "phone" in kind else LONG_STALL * max(1, os.getloadavg()[0] / (os.cpu_count() or 1) / 2)
 
 
 # MARK: 자리

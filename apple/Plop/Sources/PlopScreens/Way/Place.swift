@@ -35,10 +35,13 @@ public nonisolated enum Place: Hashable, Sendable {
     case memos
     case memo(Int)
     case tips
-    case made
+    /// 만든 것. `in` 이 있으면 그 프로젝트의 것만.
+    case made(in: String? = nil)
     case auto(Auto)
     /// nil 이면 새 예약.
     case booking(Int?)
+    /// 붙여 둔 내 기능 하나.
+    case addon(String)
     /// 만들고 있는 기능의 계획.
     case plan(String)
     /// `at` 은 그 쪽에서 눈앞에 둘 구획이나 줄(`SettingItem` 의 `at`).
@@ -53,6 +56,9 @@ public nonisolated enum Place: Hashable, Sendable {
     case help
 
     public enum Auto: String, Sendable, CaseIterable { case bookings, signals, addons }
+
+    /// 프로젝트를 가리지 않은 만든 것 모두.
+    public static var made: Place { .made(in: nil) }
 
     /// 설정의 쪽.
     public enum Setting: String, Sendable, CaseIterable {
@@ -99,6 +105,8 @@ nonisolated extension Place {
         case "memo": guard let number else { return nil }; self = .memo(number)
         case "auto": self = .auto(Auto(rawValue: rest) ?? .bookings)
         case "booking": self = .booking(number)
+        case "made": self = .made(in: rest)
+        case "addon": guard !rest.isEmpty else { return nil }; self = .addon(rest)
         case "plan": guard !rest.isEmpty else { return nil }; self = .plan(rest)
         case "settings": self = .settings(Setting(rawValue: rest), at: asked)
         #if DEBUG
@@ -110,7 +118,7 @@ nonisolated extension Place {
 
     private static let plain: [String: Place] = [
         "home": .home, "turns": .turns, "record": .record, "bench": .bench, "projects": .projects, "memos": .memos, "tips": .tips,
-        "made": .made, "trash": .trash, "archive": .archive, "search": .search, "screen": .screen, "pair": .pair, "help": .help,
+        "made": .made(), "trash": .trash, "archive": .archive, "search": .search, "screen": .screen, "pair": .pair, "help": .help,
     ]
 
     private var path: String? {
@@ -125,8 +133,10 @@ nonisolated extension Place {
         case .page(let path, let root): "page/" + Self.safe(path) + Self.asking("in", root)
         case .terminal(let id): "terminal/" + Self.safe(id)
         case .memo(let id): "memo/\(id)"
+        case .made(let project): "made" + (project.map { "/" + Self.safe($0) } ?? "")
         case .auto(let part): "auto/\(part.rawValue)"
         case .booking(let id): id.map { "booking/\($0)" } ?? "booking/new"
+        case .addon(let id): "addon/" + Self.safe(id)
         case .plan(let id): "plan/" + Self.safe(id)
         case .settings(let page, let at): (page.map { "settings/\($0.rawValue)" } ?? "settings") + Self.asking("at", at)
         case .show: nil

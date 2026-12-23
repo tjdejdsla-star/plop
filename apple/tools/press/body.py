@@ -1,6 +1,7 @@
 """앱을 켜고 말을 주고받는 줄. Mac 은 앱 안에 끼운 손과, 아이폰은 시뮬레이터의 XCUITest 와 이야기한다. 말은 둘이 같다."""
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -12,6 +13,10 @@ from pathlib import Path
 
 # 어디에 시간이 가는지(TIMES=1)
 spent, counts = {}, {}
+
+
+# 시스템이 붙이는 것들. 우리 화면이 아니다
+SYSTEM = re.compile("(수직|수평) 스크롤 막대|(Vertical|Horizontal) scroll bar|예상 단어|Typing Predictions")
 
 
 class Died(Exception):
@@ -150,14 +155,18 @@ class Phone(Body):
 
     def __init__(self, folder, who, door, app_id, runner, ear, device, look):
         super().__init__(folder, who, door)
-        self.id, self.look, self.device, self.inside = app_id, look, device, ear
-        self.near, self.areas = None, []
+        self.id, self.look, self.device, self.inside, self.runner = app_id, look, device, ear, runner
+        self.near, self.pid, self.areas = None, 0, []
         self.log, self.words = self.folder / "runner.log", self.folder / "phone.log"
         self.result = self.folder / "phone.xcresult"
+        self._start()
+
+    def _start(self):
+        """누르는 쪽을 켠다."""
         shutil.rmtree(self.result, ignore_errors=True)
-        env = {**os.environ, "TEST_RUNNER_PRESS_PORT": str(self.port), "TEST_RUNNER_PRESS_APP": app_id}
+        env = {**os.environ, "TEST_RUNNER_PRESS_PORT": str(self.port), "TEST_RUNNER_PRESS_APP": self.id}
         self.process = subprocess.Popen(
-            ["xcodebuild", "test-without-building", "-xctestrun", str(runner), "-destination", f"id={device}", "-parallel-testing-enabled", "NO",
+            ["xcodebuild", "test-without-building", "-xctestrun", str(self.runner), "-destination", f"id={self.device}", "-parallel-testing-enabled", "NO",
              "-resultBundlePath", str(self.result), "-collect-test-diagnostics", "never"],
             env=env, stdout=open(self.log, "wb"), stderr=subprocess.STDOUT, start_new_session=True,
         )
@@ -165,6 +174,17 @@ class Phone(Body):
 
     def open(self, place):
         self._shut_near()
+        try:
+            self._open(place)
+        except (Died, Stuck):
+            # 앱이 아니라 누르는 쪽이 굳었을 수도 있다. 둘 다 새로 켜고 한 번 더
+            self.close(politely=False)
+            self._start()
+            self._open(place)
+
+    def _open(self, place):
+        # 굳은 앱은 XCTest 가 끄려다 1분을 기다린다. 앱이 알려 준 번호로 먼저 끝낸다
+        self._kill()
         meeting = threading.Thread(target=self._meet, daemon=True)
         meeting.start()
         self.line.ask(
@@ -177,12 +197,22 @@ class Phone(Body):
 
     def _meet(self):
         try:
-            self.near, _ = self.welcome(18)
+            self.near, hello = self.welcome(18)
+            self.pid = hello.get("pid", 0)
         except (Stuck, Died):
             self.near = None
 
+    def _kill(self):
+        if self.pid:
+            try:
+                os.kill(self.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            self.pid = 0
+
     def ask(self, name, wait=20.0, **more):
         if name in ("rest", "again"):
+            self._shut_menus()
             return self.near.ask(name, wait)
         if name == "scroll":
             areas = self.areas
@@ -201,7 +231,24 @@ class Phone(Body):
             if "nodes" not in said:
                 raise Stuck(said.get("error", ""))
             self._join(said)
+            # 고른 메뉴는 화면의 나무에서 먼저 사라지고 조금 뒤에 정말 닫힌다
+            if name == "settle" and said["is_menu"] and self._is_menu_gone():
+                return self.ask("settle", wait, **more)
         return said
+
+    def _is_menu_gone(self):
+        for _ in range(8):
+            time.sleep(0.08)
+            if not self.near.ask("menu", 10)["menu"]:
+                return True
+        return False
+
+    def _shut_menus(self):
+        for _ in range(20):
+            if not self.near.ask("shut", 10)["menu"]:
+                return
+            time.sleep(0.1)
+        raise Stuck()
 
     def _join(self, look):
         """화면의 나무에 앱 안에서 잰 두루마리의 길이를 잇는다. 둘은 자리로 짝짓는다."""
@@ -209,13 +256,14 @@ class Phone(Body):
             inside = self.near.ask("notes", 8)
         except (Died, Stuck):
             raise Died("")
-        look.update(notes=inside["notes"], stall=inside["stall"], copied=inside["copied"], copies=inside["copies"])
+        look.update(notes=inside["notes"], stall=inside["stall"], copied=inside["copied"], copies=inside["copies"], is_menu=inside["menu"])
         if look.get("away"):
             look["notes"].append("앱 밖으로 나감")
-        # 글자판 둘레의 단추(다음 키보드, 받아쓰기)는 시스템 것이다
+        # 글자판 둘레의 단추(다음 키보드, 받아쓰기, 예상 단어)와 굴림 막대는 시스템 것이다
         board = next((n["f"][1] for n in look["nodes"] if n["r"] == "AXKeyboard"), None)
         if board is not None:
-            look["nodes"] = [n for n in look["nodes"] if n["r"] in ("AXKeyboard", "AXGroup") or n["f"][1] < board - 1]
+            look["nodes"] = [n for n in look["nodes"] if n["r"] == "AXKeyboard" or n["f"][1] < board - 1]
+        look["nodes"] = [n for n in look["nodes"] if not SYSTEM.match(n["l"])]
         self.areas, seat = [], {}
         spare = list(enumerate(inside["areas"]))
         for at, node in enumerate(n for n in look["nodes"] if n["scroll"]):
@@ -241,18 +289,22 @@ class Phone(Body):
             self.near.close()
             self.near = None
 
-    def close(self):
+    def close(self, politely=True):
         self._shut_near()
+        self._kill()
         if self.line:
             try:
-                self.line.ask("bye", 5)
+                if politely:
+                    self.line.ask("bye", 5)
             except (Died, Stuck):
                 pass
             self.line.close()
+            self.line = None
         try:
-            self.process.wait(20)
+            self.process.wait(20 if politely else 3)
         except subprocess.TimeoutExpired:
             os.killpg(self.process.pid, signal.SIGKILL)
+            self.process.wait()
 
 
 def told(log):

@@ -14,6 +14,7 @@ struct ThreadTools {
     let chat: OpenChat
     let plop: Plop
     let go: Go
+    let apart: Go?
     let open: (ThreadPage) -> Void
 
     var groups: [[MenuItem]] { [mine, place, work, away] }
@@ -37,7 +38,7 @@ struct ThreadTools {
 
     private var place: [MenuItem] {
         let isMuted = plop.settings.notice?.mutedThreads.contains(id) == true
-        var out: [MenuItem] = []
+        var out: [MenuItem] = apart.map { apart in [MenuItem(say("새 창에서 열기"), .open) { apart(.thread(id)) }] } ?? []
         if let project = head?.project { out.append(MenuItem(say("프로젝트 방 열기"), .project, sub: project) { go(.room(project)) }) }
         out.append(MenuItem(say("프로젝트로 옮기기"), .move) { open(.project) })
         if head?.later == nil {

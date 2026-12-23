@@ -89,7 +89,8 @@ pub fn tell(app: &A, job: i64, text: &str, extra: Value) -> i64 {
 pub fn hand_in(app: &A, text: &str, src: &str, here: Value) -> Vec<i64> {
     let from = tasks::From { text: text.into(), src, want: None, here: &here, handed: false };
     let new = tasks::add(app, &from, &[text.to_string()]);
-    let ids = new.parts.iter().map(|p| int(&p["id"])).collect();
+    let ids: Vec<i64> = new.parts.iter().map(|p| int(&p["id"])).collect();
+    ids.iter().for_each(|id| crate::work::before::chosen(&app.store, *id));
     plan::queue(app, new.entry, here);
     ids
 }

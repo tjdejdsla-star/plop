@@ -19,6 +19,17 @@ public struct Signal: Readable, Identifiable {
     public var error: String?
     /// 지켜볼 것이 아직 없다. 줄을 숨긴다.
     public var isEmpty: Bool
+    /// 줄여 부르는 이름("캘린더").
+    public var short: String
+    /// 다른 앱이 알릴 주소.
+    public var door: Door?
+
+    public struct Door: Sendable, Equatable {
+        public var url: String
+        /// 열쇠를 적는 머리말의 이름.
+        public var header: String
+        public var hasKey: Bool
+    }
 
     public init?(_ json: JSON) {
         guard let id = json["id"].text else { return nil }
@@ -30,6 +41,9 @@ public struct Signal: Readable, Identifiable {
         last = json["last"].date
         error = json["error"].line
         isEmpty = json["empty"].on
+        short = json["short"].line ?? name
+        let hook = json["hook"]
+        door = hook["url"].text.map { Door(url: $0, header: hook["header"].text ?? "", hasKey: hook["own_key"].on) }
     }
 }
 
@@ -71,6 +85,40 @@ public struct Program: Readable, Identifiable {
     }
 }
 
+/// 밖에서 온 신호 하나와 그것이 어떻게 됐는지.
+public struct Rang: Readable, Identifiable {
+    public enum State: String, Sendable {
+        /// 답을 기다린다.
+        case new
+        case go, skip
+        /// 저절로 풀렸다.
+        case gone
+        /// 거르는 말에 걸려 알리지 않았다.
+        case held
+    }
+
+    public let id: Int
+    public var source: String
+    public var title: String
+    public var who: String?
+    public var isTrusted: Bool
+    public var state: State
+    public var thread: Int?
+    public var at: Date?
+
+    public init?(_ json: JSON) {
+        guard let id = json["id"].int, let title = json["title"].line else { return nil }
+        self.id = id
+        self.title = title
+        source = json["source"].text ?? ""
+        who = json["who"].line
+        isTrusted = json["trusted"].on
+        state = json["state"].text.flatMap(State.init) ?? .held
+        thread = json["thread"].ref
+        at = json["at"].date
+    }
+}
+
 /// 신호 화면에 놓일 것 모두.
 public struct SignalPage: Readable {
     public var sources: [Signal]
@@ -78,6 +126,10 @@ public struct SignalPage: Readable {
     public var found: [Program]
     /// 찾은 것을 지켜볼지 물어볼 때다.
     public var isOffering: Bool
+    /// 어디서 온 것까지 믿나. "*" 는 모두.
+    public var trusted: [String: [String]]
+    /// 요즘 온 신호, 최근 것부터.
+    public var recent: [Rang]
 
     public init?(_ json: JSON) {
         guard case .object = json else { return nil }
@@ -85,5 +137,7 @@ public struct SignalPage: Readable {
         watched = json["servers"].all()
         found = json["found"].all()
         isOffering = json["offer"].on
+        trusted = json["allow"].fields.mapValues(\.texts)
+        recent = json["recent"].all()
     }
 }

@@ -11,7 +11,7 @@ extension Plop {
     public func press(booking: Int, _ act: API.BookingAct) {
         let call = API.booking(booking, act)
         switch act {
-        case .cancel: later(say("자동화를 지웠어요"), call, guess { $0.bookings.removeAll { $0.id == booking } })
+        case .cancel: later(say("예약을 지웠어요"), call, guess { $0.bookings.removeAll { $0.id == booking } })
         case .run: self.act(call)
         case .pause, .resume:
             self.act(

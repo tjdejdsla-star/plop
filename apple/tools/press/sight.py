@@ -120,7 +120,7 @@ class Change:
         ]
         self.moved = max(moved, default=0) > 3
         self.windows = len(after.get("windows", [])) - len(before.get("windows", []))
-        self.copied = after.get("copied", "") if after.get("copies") != before.get("copies") else None
+        self.copied = after.get("copied") or None if after.get("copies") != before.get("copies") else None
         self.menu = [m["l"] for m in after.get("menu", [])]
 
     @staticmethod
