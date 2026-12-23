@@ -7,6 +7,7 @@
 //!   followup  이어서 시키기, 다시 하기, 설정 바꾸기, 잠시 멈추기
 //!   missions  미션으로 나눈 일과 다른 AI 의 검토
 //!   handoff   끊긴 일의 넘김 파일과 바통
+//!   prompt    AI 에게 줄 글(lean: 일에 맞는 안내만, windows: Mac 에만 있는 도구 바꾸기)
 mod choose;
 mod desk;
 mod ending;
@@ -29,6 +30,7 @@ mod steps;
 #[cfg(test)]
 mod tests;
 mod turn;
+mod windows;
 
 pub use folders::folder_of;
 pub use followup::amend;

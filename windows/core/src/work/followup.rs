@@ -1,11 +1,12 @@
 //! 이미 있는 일에 말을 보태거나 다시 시킨다: 이어서 시키기, 바뀐 요청, 다시 하기, AI·모델·노력 바꾸기, 잠시 멈추기
 //! (server/worker.py 의 _amend·configure_job·_requeue_*, server/jobctl.py).
 use super::desk::{desk, Halt};
-use super::{ga, has_result, missions};
+use super::{ga, has_result, missions, run};
 use crate::app::A;
 use crate::engines;
 use crate::models;
-use crate::store::Row;
+use crate::store::{Row, RECOVER_AGAIN};
+use crate::threads::rounds;
 use crate::util::*;
 use serde_json::{json, Value};
 
@@ -23,6 +24,21 @@ fn later_key(jid: i64) -> String {
 
 fn waiting_words(app: &A, jid: i64) -> Vec<String> {
     app.store.get(&later_key(jid)).as_array().into_iter().flatten().map(|v| st(v).to_string()).filter(|s| !s.is_empty()).collect()
+}
+
+/// 이어 시킨 말로 일의 이름이 바뀔 수 있나: 끊긴 것을 잇기만 하는 말이면 하는 일은 그대로다.
+pub fn renames(j: &Row) -> bool {
+    let only_resumes = [AGAIN, run::AFTER_LIMIT, RECOVER_AGAIN];
+    let said = j.s("followup").trim_start();
+    !said.is_empty() && !["review", "quick"].contains(&j.s("kind")) && !only_resumes.iter().any(|r| said.starts_with(r))
+}
+
+/// 끝냈던 일을 다시 시키면 차례가 하나 는다. 걸린 시간과 스레드의 진행 줄이 이때부터 센다.
+fn round(app: &A, j: &Row, text: &str) {
+    let over = ["done", "failed", "canceled"].contains(&j.s("status"));
+    if over && has_result(j) {
+        rounds::add_round(&app.store, j.i("id"), text);
+    }
 }
 
 /// 이어서 시킨다. 도는 중이면 적어 두었다가 끝난 뒤에 잇는다.
@@ -48,6 +64,7 @@ pub fn say(app: &A, jid: i64, text: &str) -> Result<(), String> {
             if !app.store.requeue_followup(&j, text, None, json!({"error": null, "finished": null})) {
                 return Err("그사이 이 일의 상태가 바뀌었어요. 다시 해 주세요.".into());
             }
+            round(app, &j, text);
             desk(app).ring();
         }
     }
@@ -101,6 +118,9 @@ fn back(app: &A, j: &Row, follow: Option<String>, plan: Option<Value>) {
         f["plan"] = p;
     }
     app.store.update_job(j.i("id"), f);
+    if let Some(text) = &follow {
+        round(app, j, text);
+    }
     if let Some(p) = j.oi("parent").filter(|p| *p > 0) {
         app.store.update_job(p, json!({"status": "running", "step": 2, "error": null, "finished": null}));
     }
@@ -114,7 +134,10 @@ pub fn hand_down(app: &A, jid: i64) {
     match j.s("status") {
         "done" if !words.is_empty() => {
             app.store.del(&later_key(jid));
-            app.store.requeue_followup(&j, &words.join("\n\n"), None, Value::Null);
+            let text = words.join("\n\n");
+            if app.store.requeue_followup(&j, &text, None, Value::Null) {
+                round(app, &j, &text);
+            }
             return;
         }
         "canceled" => app.store.del(&later_key(jid)),
