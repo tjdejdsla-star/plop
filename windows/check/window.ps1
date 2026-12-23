@@ -1,8 +1,22 @@
-# plop.mjs 가 부르는 윈도우 일: 창 크기 바꾸기, 바깥 브라우저로 열린 주소 보기. 확인 기계에서만 돌린다(열린 브라우저를 닫는다).
-param([int]$Width, [int]$Height, [string]$Opened, [switch]$Close)
+# plop.mjs 가 부르는 윈도우 일: 창 크기 바꾸기, 바깥 브라우저로 열린 주소 보기, 창에 새빨간 것이 그려질 때까지 바탕 화면으로 보기. 확인 기계에서만 돌린다(열린 브라우저를 닫는다).
+param([int]$Width, [int]$Height, [string]$Opened, [switch]$Close, [int]$Red)
+if ($Width -or $Red) { Add-Type -Path "$PSScriptRoot\..\installer\Win.cs" }
 if ($Width) {
-    Add-Type -Path "$PSScriptRoot\..\installer\Win.cs"
     $null = [Win]::SetWindowPos([Win]::FindWindow('plop.window', [NullString]::Value), [IntPtr]::Zero, 40, 40, $Width, $Height, 0x14)
+}
+if ($Red) {
+    Add-Type -AssemblyName System.Drawing
+    $r = [Win]::Rect([Win]::FindWindow('plop.window', [NullString]::Value))
+    $b = [System.Drawing.Bitmap]::new($r.Rt - $r.L, $r.B - $r.T)
+    $g = [System.Drawing.Graphics]::FromImage($b)
+    $until = [DateTime]::Now.AddSeconds($Red)
+    do {
+        Start-Sleep -Milliseconds 300
+        $g.CopyFromScreen($r.L, $r.T, 0, 0, $b.Size)
+        $dots = for ($x = 4; $x -lt $b.Width; $x += 12) { for ($y = 4; $y -lt $b.Height; $y += 12) { $c = $b.GetPixel($x, $y); [int]($c.R -gt 200 -and $c.G -lt 60 -and $c.B -lt 60) } }
+        $share = ($dots | Measure-Object -Average).Average
+    } until ($share -gt 0.02 -or [DateTime]::Now -gt $until)
+    $share.ToString([cultureinfo]::InvariantCulture)
 }
 if ($Opened) {
     $until = [DateTime]::Now.AddSeconds(15)
