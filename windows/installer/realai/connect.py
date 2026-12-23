@@ -49,7 +49,8 @@ def t_install(p, ai, _):
     t = wait(lambda: (lambda t: t if t.get("busy") != "install" else None)(tool(p, ai)), 600, lambda: "설치가 안 끝남: " + short(tool(p, ai)))
     where = next(e["where"] for e in p.get("/engines")["engines"] if e["name"] == ai)
     assert where and t.get("busy") == "login", short(t)
-    return short({"초": round(time.time() - t0), "say": say, "then": t["say"], "where": where})
+    ways = sum(f"{ai} 설치(" in line for line in p.notes())  # 첫 방법이 막혀 다음 방법으로 깔렸으면 2
+    return short({"초": round(time.time() - t0), "say": say, "then": t["say"], "where": where, "해 본 방법": ways})
 
 
 def t_window(p, ai, _):
