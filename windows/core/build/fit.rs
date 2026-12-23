@@ -18,6 +18,8 @@ const PAGE: &[(&str, &str)] = &[
     ),
     (",['google','Google','메일 보내기·Drive']]", "]"),
     ("if(!ga.length)ga.push(s3r('Google',", "if(0)ga.push(s3r('Google',"),
+    // 이 PC 의 화면을 보는 기능이 없어, 켜질 때마다 있는지 묻지 않는다
+    ("function macViewAsk(){ if(!live||vwApp()) return; ", "function macViewAsk(){ return; "),
     // 여러 PC 잇기는 윈도우에 아직 없다. 붙이는 칸을 보이지 않는다
     ("try{ const m=mcBox(); if(m) out.push(m); }catch(_){}", ""),
 ];
@@ -38,10 +40,20 @@ pub fn welcome(name: &str, s: String) -> String {
     }
 }
 
+/// Mac 권한과 Google 계정을 다루던 장. 둘 다 윈도우에는 없어, 누를 것 없이 그렇다고만 적는다.
+fn direct(s: String) -> String {
+    let row = |name: &str, say: &str| format!(r#"<div class="s3r two"><div class="s3n"><b>{name}</b><small>{say}</small></div></div>"#);
+    let rows = row("PC 접근 권한", "윈도우에는 plop 에 따로 켜 줄 권한이 없어요.") + &row("Google 계정", "Google 계정 연결은 윈도우용 plop 에 아직 없어요.");
+    let s = swap(s, "direct-panel\"></div>", &format!(r#"direct-panel"><h1 class="s3h">PC 제어와 Google</h1><div class="s3x">{rows}</div></div>"#));
+    let s = swap(s, "import {mount} from '/internal/direct/panel.js';\n", "");
+    swap(s, "mount(document.querySelector('.direct-panel'));\n", "")
+}
+
 /// 그 밖의 화면. 폰에서 이 PC 의 화면을 보는 것은 윈도우에 아직 없어 그 단추를 뺀다.
 /// 키를 파일로 두던 옛 판은 윈도우에 없었다. 옮기는 장도 뺀다.
 pub fn other(name: &str, s: String) -> String {
     match name {
+        "direct.html" => direct(s),
         "link.html" => swap(s, "el.append(c, b);", "el.append(b);"),
         "keys.html" => swap(swap(s, "<button data-t=\"old\">옛 파일</button>", ""), "맡기기에서 넣거나, 옛 파일에서 옮겨 주세요.", "맡기기에서 넣어 주세요."),
         _ => s,

@@ -171,7 +171,7 @@ fn preview(app: &A, rq: &Rq) -> Res {
     Ok(json!({
         "when": say::when(&new.when.rule, new.when.next, now()), "what": rules::tidy(&new.text), "kind": new.kind, "tell": tell,
         "ask": if ask { "하기 전에 물어봐요" } else { "묻지 않고 해요(되돌릴 수 없는 일만 물어요)" },
-        "until": m.until.map(|t| format!("{}까지", say::time(t, now()))),
+        "until": m.until.map(|t| say::until(t, now())),
     })
     .into())
 }

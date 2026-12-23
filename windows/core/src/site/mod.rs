@@ -6,10 +6,12 @@
 //!   settle  일이 끝났을 때 하는 것             card    합치지 못했을 때 묻는 카드
 //!   tidy    치우기와 크기                      safe    사람이 고치던 것 떠 두기
 //!   guide   AI 에게 자리를 알리는 말           diff    변경 창이 볼 자리와 커밋
+//!   file    파일 하나만 되돌리기               routes  화면이 부르는 주소
 //!   rec     기록                               git     git 부르기
 mod card;
 mod copy;
 mod diff;
+mod file;
 pub mod git;
 mod guide;
 mod merge;
@@ -28,6 +30,7 @@ pub use open::enter;
 pub use settle::{settle, Done, End};
 
 use crate::app::A;
+use crate::http::Bad;
 use crate::pieces::Piece;
 use crate::store::Row;
 use crate::util::*;
@@ -46,10 +49,14 @@ pub fn root() -> PathBuf {
 }
 
 /// 단추를 고를 때 보는 것.
-#[derive(Clone, Copy, Default)]
-struct Mark {
-    held: bool,
+#[derive(Clone, Default)]
+pub struct Mark {
+    pub held: bool,
     can_undo: bool,
+    /// 가지를 올려 합쳐 달라고 할 수 있는 저장소인가
+    pub hosted: bool,
+    /// 만들어 둔 PR 의 마지막 모습
+    pub pr: Value,
 }
 
 /// 켜져 있는 동안 들고 있는 것.
@@ -81,7 +88,8 @@ impl Sites {
     }
 
     fn mark(&self, rec: &Rec) {
-        self.marks.lock().insert(rec.job, Mark { held: rec.held(), can_undo: rec.can_undo() });
+        let mark = Mark { held: rec.held(), can_undo: rec.can_undo(), hosted: rec.hosted(), pr: rec.pr() };
+        self.marks.lock().insert(rec.job, mark);
     }
 }
 
@@ -115,9 +123,49 @@ pub fn lane(app: &A, j: &Row, home: &Path) -> PathBuf {
     }
 }
 
+/// 손대도 되는 일인가. 도는 중이면 AI 가 그 자리를 쓰고 있다.
+pub fn still(app: &A, id: i64) -> Result<(), Bad> {
+    if app.store.job(id).is_none() {
+        return Err(Bad::new(404, "없는 일이에요."));
+    }
+    if active(app, id) {
+        return Err(Bad::new(409, "아직 하는 중이에요. 끝난 뒤에 다시 눌러 주세요."));
+    }
+    Ok(())
+}
+
+pub fn mark(app: &A, job: i64) -> Mark {
+    app.of::<Sites>().marks.lock().get(&job).cloned().unwrap_or_default()
+}
+
+/// 자리 하나의 기록을 고친다.
+pub fn amend(app: &A, job: i64, origin: &Path, f: impl FnOnce(&mut rec::Site)) {
+    app.of::<Sites>().on_job(job, || {
+        let mut rec = rec::load(job);
+        if let Some(s) = rec.sites.iter_mut().find(|s| s.origin == origin) {
+            f(s);
+            rec::save(app, &rec);
+        }
+    });
+}
+
+/// PR 이 GitHub 에서 합쳐졌으면 따로 난 자리는 할 일을 마쳤다. 가지에 담지 못한 것이 있으면 그대로 둔다.
+pub fn merged_outside(app: &A, job: i64, origin: &Path) {
+    let owner = app.store.job(job).map_or(job, |j| owner(&j));
+    if active(app, owner) {
+        return;
+    }
+    amend(app, owner, origin, |s| {
+        if s.state.waits() && tidy::put_away(s, owner).is_ok() {
+            s.state = rec::State::Merged;
+        }
+    });
+    card::withdraw(app, owner);
+}
+
 /// 끝난 카드에 더할 단추(원본 worksite.buttons).
 pub fn buttons(app: &A, job: i64) -> Vec<Value> {
-    let m = app.of::<Sites>().marks.lock().get(&job).copied().unwrap_or_default();
+    let m = mark(app, job);
     let post = |id: &str, label: &str, act: &str, ask: &str| json!({"id": id, "label": label, "do": "post", "url": format!("/site/{job}/{act}"), "place": "row", "ask": ask});
     if m.held {
         return vec![

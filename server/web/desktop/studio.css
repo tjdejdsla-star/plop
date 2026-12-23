@@ -149,8 +149,8 @@ summary{display:inline-flex;align-items:center;gap:4px;list-style:none;cursor:po
 #layer .option .state[data-state=run],#layer .target .state[data-state=run]{scale:.8}
 .item:not(:has(.sub)){align-items:center;min-height:44px}
 /* 한 단 문서: 자동화처럼 고른 것 하나를 읽고 고치는 화면 */
-#library.sheeted{display:block;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
-.doc{max-width:688px;margin:0 auto;padding:44px 24px 116px}
+#library.sheeted{align-items:stretch;justify-content:flex-start;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.doc{flex:1 0 auto;width:100%;max-width:688px;margin:0 auto;padding:44px 24px 116px}
 .doc>header{display:flex;align-items:center;gap:6px;min-height:36px;margin-bottom:18px}.doc h1{font-size:22px;font-weight:650;letter-spacing:-.02em;line-height:30px;min-width:0;overflow-wrap:anywhere}
 .doc h3{margin:28px 2px 8px;font-size:13px;font-weight:560;color:var(--faint)}
 .card{border:1px solid var(--line);border-radius:14px;overflow:hidden}
@@ -170,7 +170,8 @@ summary{display:inline-flex;align-items:center;gap:4px;list-style:none;cursor:po
 .card .send,.askbar .send{width:32px;height:32px;min-height:32px;border-radius:50%;background:var(--ink);color:var(--desk)}.card .send svg,.askbar .send svg{width:18px;height:18px}
 .card.write:has(textarea:placeholder-shown) .send,.askbar:has(input:placeholder-shown) .send{opacity:.35;pointer-events:none}
 .tabsrow{display:flex;gap:2px;margin:-4px 0 12px;overflow:auto;scrollbar-width:none}
-.askbar{position:absolute;left:50%;translate:-50% 0;bottom:18px;width:min(640px,calc(100% - 48px));display:flex;align-items:center;gap:8px;height:50px;padding:0 9px 0 18px;border:1px solid var(--edge);border-radius:18px;background:var(--paper);box-shadow:var(--shade)}.askbar:focus-within{border-color:var(--quiet)}.askbar input{flex:1;min-width:0;font-size:14px;color:var(--ink)}
+/* 글이 길어 굴려도 늘 아래에 떠 있다. 자리는 .doc 아래 여백을 빌려 쓴다 */
+.askbar{position:sticky;bottom:18px;flex:none;margin:-68px auto 18px;width:min(640px,calc(100% - 48px));display:flex;align-items:center;gap:8px;height:50px;padding:0 9px 0 18px;border:1px solid var(--edge);border-radius:18px;background:var(--paper);box-shadow:var(--shade)}.askbar:focus-within{border-color:var(--quiet)}.askbar input{flex:1;min-width:0;font-size:14px;color:var(--ink)}
 .week{display:flex;justify-content:space-between;gap:4px;padding:6px 6px 8px}.week button{width:38px;height:38px;min-height:38px;border-radius:50%;padding:0;font-size:14px;justify-content:center;background:var(--hover);color:var(--mute)}.week .chosen,.week .chosen:hover:not(:disabled){background:var(--ink);color:var(--desk);font-weight:600}
 #layer[data-at=when] .sheet{width:360px;max-width:360px}#layer[data-at=when] .line{display:flex;align-items:center;min-height:44px;padding:0 10px;font-size:14px}#layer[data-at=when] #dialog-body{padding-bottom:10px}
 #layer[data-at=when] :is(input,select){width:auto;padding:6px 10px;border-radius:9px;background:var(--hover);color:var(--text);font-size:14px;font-variant-numeric:tabular-nums;border:0}

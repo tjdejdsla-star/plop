@@ -332,10 +332,6 @@ mod sys {
             }
         }
 
-        pub fn hang_up(&self) -> bool {
-            false
-        }
-
         /// 잡에 든 프로그램의 스레드를 모두 세우거나 다시 돌린다.
         pub fn freeze(&self, on: bool) -> bool {
             let pids = self.pids();

@@ -125,4 +125,13 @@ mod tests {
         let same = |p: PathBuf| p.to_string_lossy().trim_end_matches('\\').eq_ignore_ascii_case(here.to_string_lossy().trim_end_matches('\\'));
         assert!(folder(me).is_some_and(same));
     }
+
+    #[test]
+    fn a_connection_tells_who_opened_it() {
+        let door = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let there = door.local_addr().unwrap().port();
+        let line = std::net::TcpStream::connect(("127.0.0.1", there)).unwrap();
+        assert_eq!(peer(line.local_addr().unwrap().port(), there), Holder::Program(std::process::id()));
+        assert_eq!(peer(1, there), Holder::Gone);
+    }
 }

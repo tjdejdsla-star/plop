@@ -40,7 +40,7 @@ fn dir() -> PathBuf {
     conf::data().join("handoff")
 }
 
-fn file(jid: i64) -> PathBuf {
+pub fn file(jid: i64) -> PathBuf {
     dir().join(format!("{jid}.md"))
 }
 

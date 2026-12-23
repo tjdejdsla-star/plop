@@ -5,7 +5,7 @@ use super::rule::{put_clock, weekday, Kind, Rule};
 use super::zone::Zone;
 use super::{Found, When};
 use crate::util::one_line;
-use chrono::{Datelike, Duration, NaiveDateTime, Timelike};
+use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Timelike};
 use regex::{Captures, Regex};
 use std::ops::Range;
 use std::sync::LazyLock;
@@ -337,17 +337,20 @@ fn clock((h, m): (u32, u32)) -> String {
     }
 }
 
-pub fn say_time(at: NaiveDateTime, now: NaiveDateTime) -> String {
-    let mut full = at.format("%a, %b %-d").to_string();
-    if at.year() != now.year() {
-        full += &format!(", {}", at.year());
+pub fn say_day(d: NaiveDate, today: NaiveDate) -> String {
+    let mut full = d.format("%a, %b %-d").to_string();
+    if d.year() != today.year() {
+        full += &format!(", {}", d.year());
     }
-    let head = match (at.date() - now.date()).num_days() {
+    match (d - today).num_days() {
         0 => "today".into(),
         1 => format!("tomorrow ({full})"),
         _ => full,
-    };
-    format!("{head} at {}", clock((at.hour(), at.minute())))
+    }
+}
+
+pub fn say_time(at: NaiveDateTime, now: NaiveDateTime) -> String {
+    format!("{} at {}", say_day(at.date(), now.date()), clock((at.hour(), at.minute())))
 }
 
 pub fn say_rule(r: &Rule) -> String {
