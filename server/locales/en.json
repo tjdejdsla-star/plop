@@ -8654,6 +8654,8 @@
   "그런 Mac 이 붙어 있지 않아요.": "That Mac is not linked.",
   "그 Mac 에 넘기지 못했어요({1}).": "Could not pass it to that Mac ({1}).",
   "폴더는 plop 화면에서 직접 선택해 주세요.": "Choose the folder yourself on the plop screen.",
+  "누가 보냈는지 알 수 없는 요청은 받지 않아요.": "plop doesn't accept requests when it can't tell who sent them.",
+  "그 경로는 볼 수 없어요.": "That path can't be viewed.",
   "시작 전 계획을 사용자가 이렇게 고쳐 달라고 했어요:": "You asked to change the plan before it starts:",
   "시작 전 계획을 사용자가 이렇게 고쳐 달라고 했어요: {1}": "You asked to change the plan before it starts: {1}",
   "시작 전에 고친 점:": "Changed before starting:",

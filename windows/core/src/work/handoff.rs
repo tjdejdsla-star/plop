@@ -105,7 +105,7 @@ fn page(app: &A, j: &Row, b: &Broken<'_>, n: i64) -> String {
     let left: Vec<String> = plan_of(j).iter().filter(|p| p["s"] != "d").map(|p| st(&p["t"]).to_string()).filter(|t| !t.is_empty()).collect();
     let root = super::folder_of(app, j);
     let mut files = changed(&root, b.began);
-    for w in wrote(&calls).into_iter().filter(|w| Path::new(w).exists()) {
+    for w in wrote(&calls) {
         if !files.contains(&w) {
             files.push(w);
         }
@@ -178,11 +178,13 @@ fn failed_calls(calls: &[Value]) -> Vec<String> {
     out.split_off(out.len().saturating_sub(6))
 }
 
+/// 고친 파일 가운데 지금도 있는 것.
 fn wrote(calls: &[Value]) -> Vec<String> {
+    let there = |f: &str| crate::result::files::full(f).is_some_and(|p| p.exists());
     let mut out: Vec<String> = vec![];
     for c in calls.iter().filter(|c| EDITS.contains(&st(&c["tool"]).to_lowercase().as_str())) {
         let f = st(&c["file_path"]).to_string();
-        if !f.is_empty() && !out.contains(&f) {
+        if !f.is_empty() && !out.contains(&f) && there(&f) {
             out.push(f);
         }
     }
@@ -297,9 +299,8 @@ pub fn nothing(s: &str) -> bool {
 /// 끝까지 간 차례 하나의 바통을 적는다.
 pub fn write_baton(app: &A, j: &Row, summary: &str, path: Option<&str>, text: &str) {
     let jid = j.i("id");
-    let files: Vec<String> = wrote(&app.store.tool_calls(jid, 200)).into_iter().filter(|f| Path::new(f).exists()).collect();
     let root = conf::work_dir();
-    let files: Vec<String> = files.iter().map(|f| relative(f, &root)).collect();
+    let files: Vec<String> = wrote(&app.store.tool_calls(jid, 200)).iter().map(|f| relative(f, &root)).collect();
     let cautions = [lines_of(text, "못 한 것", 1), lines_of(text, "더 알아둘 것", 2)].concat();
     let mut lines = vec![
         format!("[바통] 일 {jid} · {}", cut(&one_line(j.s("title")), 80)),

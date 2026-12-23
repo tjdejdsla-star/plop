@@ -2,6 +2,7 @@
 //! 작업 폴더 안을 읽는 것 말고는 모두 plop 의 허용 규칙(permissions::ask)을 거친다. 이름은 Claude 의 도구 이름으로 묻는다.
 use super::{cli, Req, Stop, Tools};
 use crate::app::A;
+use crate::paths;
 use crate::permissions::{self, Call};
 use crate::util::*;
 use regex::Regex;
@@ -120,14 +121,21 @@ impl<'a> Toolbox<'a> {
     }
 
     fn may_read(&self, path: &Path) -> Result<(), String> {
-        if SECRET.is_match(&path.to_string_lossy()) {
-            return Err("비밀 파일로 보여서 읽지 않습니다.".into());
+        let ask = || self.may("Read", json!({"file_path": path}));
+        let open = |p: &Path| if SECRET.is_match(&p.to_string_lossy()) { Err("비밀 파일로 보여서 읽지 않습니다.") } else { Ok(()) };
+        open(path)?;
+        // 다른 컴퓨터의 나눔은 들여다보기만 해도 로그인 값이 가므로 디스크에 묻기 앞에 허락부터 받는다
+        if paths::away(&path.to_string_lossy()) {
+            return ask();
         }
+        // 바로 가기와 윈도우의 짧은 이름(ENV~1)은 가리키는 파일의 이름으로도 본다
+        let at = real(path);
+        open(&at)?;
         // plop 의 자료(설정, 기록)는 작업 폴더 안에 있어도 그냥 읽지 않는다
-        if real(path).starts_with(real(&self.root)) && !real(path).starts_with(real(&crate::conf::data())) {
+        if at.starts_with(real(&self.root)) && !at.starts_with(real(&crate::conf::data())) {
             return Ok(());
         }
-        self.may("Read", json!({"file_path": path}))
+        ask()
     }
 
     fn list(&self, p: &Value) -> Done {

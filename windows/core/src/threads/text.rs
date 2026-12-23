@@ -8,7 +8,7 @@ macro_rules! rx {
         static $name: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new($re).expect("고정 정규식"));
     };
 }
-pub(super) use rx;
+pub(crate) use rx;
 
 rx!(REFS, r"\n\n\[사용자가 @ 로 가리킨 것\](\n(- |  ).*)+");
 rx!(PLOP_JOSA, r"플롭([가-힣])");

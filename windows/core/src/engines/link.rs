@@ -176,6 +176,26 @@ pub fn state(app: &A) -> Value {
     out
 }
 
+/// 처음 안내에 보일 줄: 이 PC 의 AI 마다 바로 쓰는지, 로그인이나 설치가 남았는지.
+pub fn connections(app: &A) -> Vec<Value> {
+    let row = |t: &Value| {
+        let step = if ["ready", "login"].contains(&st(&t["state"])) { st(&t["state"]) } else { "install" };
+        let mut d = json!({"id": t["id"], "name": t["name"], "state": step, "say": t["say"]});
+        for k in ["via", "action", "busy", "note"].iter().filter(|k| truthy(&t[**k])) {
+            d[*k] = t[*k].clone();
+        }
+        d
+    };
+    state(app)["tools"].as_array().into_iter().flatten().filter(|t| !truthy(&t["hide"])).map(row).collect()
+}
+
+/// 다 찾아봤는데 바로 쓸 AI 가 하나도 없나. 아직 찾기 전이면 없다고 하지 않는다(켜자마자 띠가 떴다 사라지지 않게).
+pub fn none_ready(app: &A) -> bool {
+    let links = app.of::<Links>();
+    let seen = links.seen.lock();
+    !seen.at.is_empty() && !seen.tools.iter().any(|t| t["state"] == "ready")
+}
+
 /// 엔진 줄에 붙일 연결 상태 한 칸.
 pub fn of_engine(state: &Value, name: &str) -> Option<Value> {
     let tool = state["tools"].as_array()?.iter().find(|t| engine_name(st(&t["id"])) == name)?;

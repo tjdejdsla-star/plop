@@ -2,7 +2,7 @@
 use super::{attach, once, Line};
 use crate::http::Peer;
 use crate::prelude::*;
-use crate::{engines, rules, threads, workfolders};
+use crate::{engines, guard, rules, threads, workfolders};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -18,11 +18,22 @@ pub(super) fn capture(app: &A, rq: &Rq) -> Res {
         (_, "shortcut") => "shortcut",
         _ => "hub",
     };
-    Ok(Reply::Json(once::run(&app.store, &body, || receive(app, &body, src))?))
+    let job = guard::sent_by_job(app, rq);
+    Ok(Reply::Json(once::run(&app.store, &body, || receive(app, &body, src, job))?))
 }
 
-fn receive(app: &A, d: &Map<String, Value>, src: &str) -> Result<Value, Bad> {
-    let d = &Value::Object(d.clone());
+/// job: 맡긴 일이 보냈다. 스스로 권한을 넓히는 길이 되지 않게 단계와 폴더는 고르지 못하고, 줄과 프로젝트의 넓은 단계도
+/// 물려받지 않는다(capped). 넓은 단계로 도는 다른 일에 이어 시키지도 못한다.
+fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Value, Bad> {
+    let mut d = Value::Object(d.clone());
+    if job {
+        if !d["folder"].is_null() {
+            return bad(403, "폴더는 plop 화면에서 직접 선택해 주세요.");
+        }
+        d["perm"] = Value::Null;
+        d["about"] = Value::Null;
+    }
+    let d = &d;
     let has_files = d["files"].as_array().is_some_and(|f| !f.is_empty());
     let mut text = st(&d["text"]).trim().to_string();
     if text.is_empty() && has_files {
@@ -35,7 +46,7 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str) -> Result<Value, Bad> {
         return bad(413, "글이 너무 길어요. 파일로 붙여 주세요.");
     }
     let perm = perm(&d["perm"])?;
-    let folder = workfolders::prepare(app, d)?;
+    let folder = if job { Value::Null } else { workfolders::prepare(app, d)? };
     let to = agent(&app.store, d, &mut text);
     let (att, files) = attach::save(&d["files"])?;
     if let Some(to) = to {
@@ -46,6 +57,9 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str) -> Result<Value, Bad> {
     }
     let said = text.clone();
     let mut here = here(&app.store, d, &mut text, perm);
+    if job {
+        here["capped"] = json!(true);
+    }
     if folder.is_object() {
         here["folder"] = folder;
     }
