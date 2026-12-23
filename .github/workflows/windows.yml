@@ -36,8 +36,11 @@ jobs:
           workspaces: windows
           key: test
           cache-on-failure: true
+      # What is handed over waits when no AI is installed, and this machine has none. Any program will do: the tests never ask it anything.
       - name: Test
         run: cargo test --workspace --no-fail-fast
+        env:
+          PLOP_CLAUDE: C:\Windows\System32\where.exe
       # A permission card shown as a real Windows notice, and its button pressed the way a person would.
       - name: Press a notice
         if: always()

@@ -28,9 +28,9 @@ $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $boot = (Get-ItemProperty $run).plop
 Row '켤 때 함께 켜기' $boot '--tray' ($boot -like '*--tray')
 
-# ---- 켜기(처음, 그리고 데워진 뒤)
+# ---- 켜기(처음, 그리고 데워진 뒤). 화면을 기다리는 동안의 모습은 가장 오래 걸리는 처음에 찍는다
 foreach ($round in '처음', '두 번째', '세 번째') {
-    $o = Open-Plop
+    $o = Open-Plop -Meanwhile { if ($round -eq '처음') { Start-Sleep -Milliseconds 400; Shot '1-켜는-중' (Window) } }
     Row "$round 켜기 · 창이 보이기까지" "$($o.window) ms" '' ($o.window -ge 0)
     Row "$round 켜기 · 화면이 다 뜨기까지(창부터)" "$($o.drawn) ms" '' ($o.drawn -ge 0)
     if ($round -ne '세 번째') {
@@ -134,7 +134,7 @@ $null = [Win]::PostMessage((Named '#32770' 'plop'), 0x10, [IntPtr]::Zero, [IntPt
 Row '화면 부품이 없을 때' $(if ($told -ge 0) { "알려 줌, 몸통이 답함 $(Healthy)" } else { '알리지 않음' }) '' ($told -ge 0 -and (Healthy))
 Remove-Item Env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER
 Copy-Item "$data\plop.log" $Out -ErrorAction SilentlyContinue
-Log | Select-String '화면이 떴어요|창과 트레이|못했어요|멈췄어요' | ForEach-Object { Write-Host $_ }
+Log | Select-String '화면이 떴어요|창과 트레이|못했어요|멈췄어요|끝냈어요' | ForEach-Object { Write-Host $_ }
 
 # ---- 켜진 채로 지우기
 $p = Start-Process "$home_\uninstall.exe" "/S _?=$home_" -Wait -PassThru

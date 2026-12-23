@@ -19,6 +19,7 @@ pub mod i18n;
 pub mod keybox;
 pub mod link;
 pub mod logs;
+pub mod memo;
 pub mod memory;
 pub mod models;
 pub mod notice;

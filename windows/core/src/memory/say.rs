@@ -164,7 +164,7 @@ fn run(app: &A, cmd: &Cmd) -> String {
         return "기억하기가 꺼져 있어요. 설정에서 켜면 기억해 둘게요.".into();
     }
     match cmd {
-        Cmd::Todo(x) => hand::keep(app, x, None),
+        Cmd::Todo(x) => hand::keep(app, x),
         Cmd::Add(x) => told(&book::change(app, |b| (b.put(x, "said", None, r.most), true))),
         Cmd::List => list(&book::read(app)),
         Cmd::Keep => match book::change(app, |b| (b.maybe.pop().map(|m| b.put(&m.text, "noticed", None, r.most)), true)) {
