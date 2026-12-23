@@ -1,0 +1,212 @@
+//! 맡긴 일을 `agy acp`(Agent Client Protocol)로 돌린다(server/engines/acp.py). 명령과 파일 고치기의 허용을 plop 에 묻는다.
+//! 규약: initialize → session/new(또는 load) → session/prompt. 그사이 session/update 로 말과 도구가 온다.
+use super::agy::{shaped, Agy};
+use super::find::Program;
+use super::rpc::{In, Rpc};
+use super::*;
+use crate::permissions::{self, Call};
+use std::time::Instant;
+
+const START: Duration = Duration::from_secs(60);
+/// agy 는 허락을 거절당하면 말없이 차례를 끝낸다. 까닭을 알려 주고 이만큼까지 이어 시킨다.
+const PUSHES: usize = 5;
+const PATHS: [&str; 9] = ["Path", "file_path", "path", "filePath", "AbsolutePath", "TargetFile", "target_file", "absolute_path", "DirectoryPath"];
+const COMMANDS: [&str; 4] = ["CommandLine", "command", "cmd", "commandLine"];
+
+/// 일 하나를 도는 동안 모으는 것.
+#[derive(Default)]
+struct Turn {
+    session: String,
+    /// 지금 늘어나는 말
+    saying: String,
+    last: String,
+    usage: Value,
+    /// 거절한 까닭들. AI 가 그 뒤로 말을 하면 비운다
+    denied: Vec<String>,
+}
+
+pub fn run(agy: &Agy, p: &Program, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {
+    let started = Instant::now();
+    let mut cmd = agy.command(p);
+    cmd.arg("acp").current_dir(&req.cwd).envs(req.env.iter().map(|(k, v)| (k, v)));
+    let mut turn = Turn { usage: empty_usage(), ..Default::default() };
+    let end = match Rpc::open(&mut cmd, stop) {
+        Ok(mut rpc) => {
+            let end = turn.play(agy, app, req, &mut rpc, on, stop);
+            rpc.close();
+            end
+        }
+        Err(e) => Err((Fail::Down, format!("Gemini 를 켜지 못했어요: {e}"))),
+    };
+    stop.unwatch();
+    let end = if stop.is() { Err((Fail::Stopped, String::new())) } else { end };
+    turn.usage["duration_ms"] = json!(started.elapsed().as_millis() as i64);
+    let (fail, why) = end.err().map(|(f, w)| (Some(f), w)).unwrap_or_default();
+    shaped(req, Outcome { text: turn.last, fail, why, session: Some(turn.session).filter(|s| !s.is_empty()), usage: turn.usage, ..Default::default() })
+}
+
+/// 말없이 끝난 AI 에게 이어서 하라고 하는 말.
+fn push_on(why: &[String]) -> String {
+    format!(
+        "방금 하려던 동작은 plop 이 허락하지 않았다. 까닭: {}\n같은 동작을 다른 방법으로 돌려 하지 말고, 그 동작 없이 할 수 있는 데까지 맡은 일을 이어서 끝까지 해라. \
+         그래서 못 한 것은 끝맺는 말의 '못 한 것'에 적는다.",
+        head(&why.join(" / "), 1500)
+    )
+}
+
+impl Turn {
+    fn play(&mut self, agy: &Agy, app: &A, req: &Req, rpc: &mut Rpc, on: &mut dyn FnMut(Event), stop: &Stop) -> Result<(), (Fail, String)> {
+        let lost = |why: String| (fault::classify(&why), why);
+        let can = rpc
+            .call(
+                "initialize",
+                json!({"protocolVersion": 1, "clientCapabilities": {"fs": {"readTextFile": false, "writeTextFile": false}, "terminal": false},
+            "clientInfo": {"name": "plop", "version": crate::app::VERSION}}),
+                START,
+            )
+            .map_err(lost)?;
+        self.open(req, &can, rpc).map_err(lost)?;
+        on(Event::Session(self.session.clone()));
+        if let Some(m) = agy.chosen(req) {
+            // 모델 고르기는 아직 규약이 굳지 않았다. 안 되면 기본 모델로 간다
+            let _ = rpc.call("session/set_model", json!({"sessionId": self.session, "modelId": m}), Duration::from_secs(10));
+        }
+        let mut end = Instant::now() + req.limit;
+        let mut text = Agy::text(req);
+        for _ in 0..=PUSHES {
+            self.denied.clear();
+            self.turn(&text, app, req, rpc, on, stop, &mut end)?;
+            if self.denied.is_empty() {
+                break;
+            }
+            text = push_on(&self.denied);
+        }
+        Ok(())
+    }
+
+    /// 새 대화를 열거나 지난 대화를 잇는다. 지난 대화를 못 찾으면 새로 연다.
+    fn open(&mut self, req: &Req, can: &Value, rpc: &mut Rpc) -> Result<(), String> {
+        if let Some(id) = req.resume.as_ref().filter(|_| can["agentCapabilities"]["loadSession"] == true) {
+            if rpc.call("session/load", json!({"sessionId": id, "cwd": req.cwd, "mcpServers": []}), START).is_ok() {
+                self.session = id.clone();
+                return Ok(());
+            }
+        }
+        let new = rpc.call("session/new", json!({"cwd": req.cwd, "mcpServers": []}), START)?;
+        self.session = new["sessionId"].as_str().ok_or("대화를 열지 못했어요.")?.into();
+        Ok(())
+    }
+
+    /// 한 번 시키고 그 차례가 끝날 때까지 듣는다.
+    #[allow(clippy::too_many_arguments)]
+    fn turn(&mut self, text: &str, app: &A, req: &Req, rpc: &mut Rpc, on: &mut dyn FnMut(Event), stop: &Stop, end: &mut Instant) -> Result<(), (Fail, String)> {
+        let mine = rpc.ask("session/prompt", json!({"sessionId": self.session, "prompt": [{"type": "text", "text": text}]}));
+        loop {
+            if stop.is() {
+                return Err((Fail::Stopped, String::new()));
+            }
+            if Instant::now() > *end {
+                return Err((Fail::Timeout, format!("{}초 안에 끝나지 않았어요.", req.limit.as_secs())));
+            }
+            match rpc.next(Duration::from_millis(500)) {
+                Some(In::Answer(id, r)) if id == mine => {
+                    self.said(on);
+                    let r = r.map_err(|why| (fault::classify(&why), why))?;
+                    for (to, from) in [
+                        ("input_tokens", "inputTokens"),
+                        ("output_tokens", "outputTokens"),
+                        ("cache_read", "cachedReadTokens"),
+                        ("cache_write", "cachedWriteTokens"),
+                    ] {
+                        self.usage[to] = json!(int(&self.usage[to]) + int(&r["usage"][from]));
+                    }
+                    self.usage["turns"] = json!(int(&self.usage["turns"]) + 1);
+                    return Ok(());
+                }
+                Some(In::Ask { id, method, params }) if method == "session/request_permission" => {
+                    let asked = Instant::now();
+                    let answer = self.permit(app, req, &params);
+                    rpc.answer(&id, answer);
+                    *end += asked.elapsed(); // 사람의 답을 기다린 시간은 일한 시간이 아니다
+                }
+                Some(In::Ask { id, .. }) => rpc.refuse(&id),
+                Some(In::Tell { params, .. }) => self.update(&params["update"], on),
+                Some(In::End) => return Err((Fail::Down, rpc.last_words().unwrap_or_else(|| "Gemini 가 도중에 끝났어요.".into()))),
+                _ => {}
+            }
+        }
+    }
+
+    fn said(&mut self, on: &mut dyn FnMut(Event)) {
+        if !self.saying.trim().is_empty() {
+            self.last = std::mem::take(&mut self.saying);
+            on(Event::Text(self.last.clone()));
+        }
+        self.saying.clear();
+    }
+
+    fn update(&mut self, u: &Value, on: &mut dyn FnMut(Event)) {
+        let id = st(&u["toolCallId"]).to_string();
+        match st(&u["sessionUpdate"]) {
+            "agent_message_chunk" => {
+                let piece = st(&u["content"]["text"]);
+                if self.saying.is_empty() && !self.last.is_empty() {
+                    on(Event::Gap);
+                }
+                self.denied.clear();
+                self.saying.push_str(piece);
+                on(Event::Delta(piece.into()));
+            }
+            "tool_call" => {
+                self.said(on);
+                let name = ["name", "title", "kind"].iter().map(|k| st(&u[*k])).find(|n| !n.is_empty()).unwrap_or("tool");
+                on(Event::Tool { id, name: name.into(), input: u["rawInput"].clone() });
+            }
+            "tool_call_update" if ["completed", "failed"].contains(&st(&u["status"])) => {
+                let out =
+                    u["rawOutput"]
+                        .as_str()
+                        .map(String::from)
+                        .unwrap_or_else(|| if u["rawOutput"].is_null() { String::new() } else { u["rawOutput"].to_string() });
+                on(Event::ToolEnd { id, ok: u["status"] == "completed", text: head(&out, 2000) });
+            }
+            _ => on(Event::Beat),
+        }
+    }
+
+    /// 이번 한 번만의 허락으로 답한다. 앞으로 늘 허락하는 선택지는 고르지 않는다.
+    fn permit(&mut self, app: &A, req: &Req, p: &Value) -> Value {
+        let verdict = judge(app, req, &p["toolCall"]);
+        let kinds: [&str; 2] = if verdict.is_ok() { ["allow_once", "allow"] } else { ["reject_once", "reject"] };
+        let options = p["options"].as_array().cloned().unwrap_or_default();
+        let pick = kinds.iter().find_map(|k| options.iter().find(|o| o["kind"] == *k && o["optionId"].is_string()));
+        if let Err(why) = verdict {
+            self.denied.push(if why.is_empty() { "허락되지 않은 동작이다.".into() } else { why });
+        }
+        match pick {
+            Some(o) => json!({"outcome": {"outcome": "selected", "optionId": o["optionId"]}}),
+            None => json!({"outcome": {"outcome": "cancelled"}}),
+        }
+    }
+}
+
+fn first(v: &Value, keys: &[&str]) -> Option<String> {
+    keys.iter().find_map(|k| v[*k].as_str().map(str::trim).filter(|s| !s.is_empty())).map(String::from)
+}
+
+/// 하려는 것을 plop 의 도구 이름으로 바꿔 허용 규칙에 묻는다.
+fn judge(app: &A, req: &Req, call: &Value) -> Result<(), String> {
+    let (kind, raw) = (st(&call["kind"]), &call["rawInput"]);
+    let path = first(raw, &PATHS).or_else(|| call["locations"][0]["path"].as_str().map(String::from));
+    let ask = |tool: &str, input: Value| permissions::ask(app, &Call { job: req.job, tool, input: &input });
+    let command = first(raw, &COMMANDS);
+    match (kind, path, command) {
+        (_, _, Some(cmd)) => ask(if cfg!(windows) { "PowerShell" } else { "Bash" }, json!({"command": cmd, "description": raw["description"]})),
+        ("execute", _, None) => Err("실행할 명령이 빠졌어요.".into()),
+        ("read" | "search" | "think", Some(path), _) => ask("Read", json!({"file_path": path})),
+        ("read" | "search" | "think" | "fetch", None, _) => Ok(()),
+        (_, Some(path), _) => ask(if kind == "edit" { "Edit" } else { "Write" }, json!({"file_path": path})),
+        ("edit" | "delete" | "move", None, _) => Err("어느 파일인지 알 수 없어 하지 않았어요.".into()),
+        _ => ask(&head(call["name"].as_str().unwrap_or(st(&call["title"])), 60), if raw.is_object() { raw.clone() } else { json!({"what": call["title"]}) }),
+    }
+}
