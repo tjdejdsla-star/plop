@@ -1,0 +1,3162 @@
+{
+ "결과-화면-카드": {
+  "head": "10월 매출은 412만 원으로 9월보다 18% 늘었어요. 토요일이 가장 높았어요.",
+  "files": [
+   {
+    "name": "10월-매출-그래프.html",
+    "kind": "웹 문서",
+    "url": "/jobs/2/file"
+   }
+  ],
+  "foot": "1분 안쪽 · Claude",
+  "show": [
+   {
+    "kind": "page",
+    "url": "/jobs/2/file",
+    "thumb": "/done/2/thumb"
+   }
+  ],
+  "more": [
+   {
+    "id": "share",
+    "label": "다른 앱으로 보내기",
+    "do": "share",
+    "place": "row"
+   },
+   {
+    "id": "redo",
+    "label": "AI 바꿔 다시 하기",
+    "do": "redo",
+    "place": "row"
+   }
+  ]
+ },
+ "답-5초-기다림": {
+  "ok": true,
+  "hold": {
+   "left": 5.0,
+   "until": 1798022215,
+   "text": "허용했어요. {n}초 뒤 만들어요",
+   "undo": {
+    "path": "/ask/3/undo",
+    "body": {}
+   }
+  }
+ },
+ "답-X": {
+  "ok": true
+ },
+ "답-되돌리기": {
+  "ok": true,
+  "done": [
+   "bookshop: 합친 것을 되돌렸어요(파일 1개)"
+  ],
+  "failed": [],
+  "py": false,
+  "status": {
+   "job": 2,
+   "sites": [
+    {
+     "name": "bookshop",
+     "origin": "~/Work/bookshop",
+     "dir": null,
+     "branch": "plop-2",
+     "base_branch": "main",
+     "state": "undone",
+     "why": null,
+     "rounds": 1,
+     "reverted": 1,
+     "branch_left": false,
+     "from": null,
+     "fresh": null
+    }
+   ],
+   "hub": [],
+   "can_undo": false,
+   "held": false,
+   "open": false
+  },
+  "say": "원본에서 되돌렸어요",
+  "undo": {
+   "path": "/site/2/redo",
+   "body": {}
+  }
+ },
+ "답-둘-다-살려-합치기": {
+  "ok": true,
+  "say": "둘 다 살려서 합치고 있어요"
+ },
+ "답-모두-이번만": {
+  "decided": [
+   1,
+   2
+  ]
+ },
+ "답-취소": {
+  "ok": true,
+  "say": "취소했어요"
+ },
+ "받은-편지함-글": {
+  "count": 1,
+  "new_count": 0,
+  "me": [],
+  "new": [],
+  "news": [],
+  "me_more": [
+   {
+    "kind": "msg",
+    "id": 1,
+    "agent": "shop",
+    "who": "책방",
+    "text": "표지 색은 무엇으로 할까요?",
+    "day": "2026-12-23",
+    "at": "19:36",
+    "options": [
+     "하양",
+     "검정"
+    ],
+    "key": "s:shop|표지 색은 무엇으로 할까요?|2026-12-23",
+    "close": {
+     "path": "/msg/1/close",
+     "body": {},
+     "undo": {
+      "path": "/msg/1/close",
+      "body": {
+       "undo": true
+      }
+     }
+    }
+   }
+  ],
+  "new_loose": []
+ },
+ "받은-편지함": {
+  "count": 3,
+  "new_count": 0,
+  "me": [
+   {
+    "id": 1,
+    "title": "새 책 소개 글 세 편",
+    "project": null,
+    "state": "내 차례",
+    "updated": 1798022209,
+    "now": "내 차례예요",
+    "ai": [
+     "claude"
+    ],
+    "last": "새 책 소개 글 세 편",
+    "phase": "me",
+    "need": {
+     "kind": "ask",
+     "text": "프로그램을 꺼도 될까요?",
+     "note": "Preview. 저장하지 않은 것은 사라질 수 있어요.",
+     "acts": [
+      {
+       "id": "allow",
+       "label": "허용",
+       "call": {
+        "path": "/ask/1",
+        "body": {
+         "allow": true
+        }
+       }
+      },
+      {
+       "id": "deny",
+       "label": "거절",
+       "call": {
+        "path": "/ask/1",
+        "body": {
+         "allow": false
+        }
+       }
+      },
+      {
+       "id": "once",
+       "label": "이번만",
+       "call": {
+        "path": "/ask/1",
+        "body": {
+         "allow": true,
+         "scope": "once"
+        }
+       }
+      }
+     ],
+     "ref": "ask:1",
+     "step": "확인하기",
+     "sub": "프로그램을 꺼도 될까요?",
+     "line": "Preview. 저장하지 않은 것은 사라질 수 있어요.",
+     "detail": "killall Preview",
+     "detail_label": "명령",
+     "until": 1798025810,
+     "batch": true
+    },
+    "steps": [
+     {
+      "t": "새 책 소개 글 세 편",
+      "s": "r",
+      "job": 1,
+      "ai": "claude",
+      "model": "Opus",
+      "effort": "높음",
+      "plan": [
+       {
+        "t": "책 정보 찾기",
+        "s": "c",
+        "ai": "claude",
+        "engine": "claude",
+        "who": "Claude",
+        "model": "Opus",
+        "effort": "높음"
+       },
+       {
+        "t": "소개 글 쓰기",
+        "s": "w",
+        "ai": "claude",
+        "engine": "claude",
+        "who": "Claude",
+        "model": "Opus",
+        "effort": "높음"
+       },
+       {
+        "t": "말투 맞추기",
+        "s": "w",
+        "ai": "claude",
+        "engine": "claude",
+        "who": "Claude",
+        "model": "Opus",
+        "effort": "높음"
+       }
+      ]
+     },
+     {
+      "t": "확인하기",
+      "s": "m"
+     }
+    ],
+    "sub": "프로그램을 꺼도 될까요?",
+    "title_by": "auto"
+   }
+  ],
+  "new": [],
+  "news": [],
+  "me_more": [
+   {
+    "kind": "ask",
+    "id": 2,
+    "title": "프로그램을 설치해도 될까요?",
+    "thread": 1,
+    "at": "2026-12-23 19:36",
+    "key": "ask:2",
+    "card": {
+     "kind": "ask",
+     "text": "프로그램을 설치해도 될까요?",
+     "note": "imagemagick. 나중에 지울 수 있어요.",
+     "acts": [
+      {
+       "id": "allow",
+       "label": "이번만 허용",
+       "call": {
+        "path": "/ask/2",
+        "body": {
+         "allow": true
+        }
+       }
+      },
+      {
+       "id": "deny",
+       "label": "거절",
+       "call": {
+        "path": "/ask/2",
+        "body": {
+         "allow": false
+        }
+       }
+      }
+     ],
+     "ref": "ask:2",
+     "step": "확인하기",
+     "line": "imagemagick. 나중에 지울 수 있어요.",
+     "detail": "brew install imagemagick",
+     "detail_label": "명령",
+     "until": 1798025810,
+     "batch": true
+    }
+   },
+   {
+    "kind": "ask",
+    "id": 3,
+    "title": "GitHub에 PR을 만들어도 될까요?",
+    "thread": 1,
+    "at": "2026-12-23 19:36",
+    "key": "ask:3",
+    "card": {
+     "kind": "ask",
+     "text": "GitHub에 PR을 만들어도 될까요?",
+     "note": "제목: 새판. 저장소를 보는 사람이 모두 볼 수 있어요.",
+     "acts": [
+      {
+       "id": "allow",
+       "label": "허용",
+       "call": {
+        "path": "/ask/3",
+        "body": {
+         "allow": true,
+         "after": 5
+        }
+       }
+      },
+      {
+       "id": "deny",
+       "label": "거절",
+       "call": {
+        "path": "/ask/3",
+        "body": {
+         "allow": false
+        }
+       }
+      },
+      {
+       "id": "once",
+       "label": "이번만",
+       "call": {
+        "path": "/ask/3",
+        "body": {
+         "allow": true,
+         "scope": "once",
+         "after": 5
+        }
+       }
+      }
+     ],
+     "ref": "ask:3",
+     "step": "확인하기",
+     "line": "제목: 새판. 저장소를 보는 사람이 모두 볼 수 있어요.",
+     "detail": "gh pr create --title 새판",
+     "detail_label": "명령",
+     "until": 1798025810
+    }
+   }
+  ],
+  "new_loose": []
+ },
+ "스레드-고르기": {
+  "id": 5,
+  "title": "첫 화면 색 정하기",
+  "project": null,
+  "state": "내 차례",
+  "updated": 1798022216,
+  "now": "내 차례예요",
+  "ai": [
+   "claude"
+  ],
+  "last": "첫 화면 색 정하기",
+  "phase": "me",
+  "need": {
+   "kind": "ask",
+   "form": "choose",
+   "text": "첫 화면 색을 어느 쪽으로 할까요?",
+   "note": "책 표지가 돋보이는 쪽을 추천해요.",
+   "acts": [
+    {
+     "id": "o0",
+     "label": "종이색",
+     "sub": "따뜻한 흰 바탕에 책 표지만 색이 있어요.",
+     "rec": true,
+     "call": {
+      "path": "/ask/4",
+      "body": {
+       "pick": 0
+      }
+     }
+    },
+    {
+     "id": "o1",
+     "label": "짙은 초록",
+     "sub": "간판 색과 같아서 가게가 떠올라요.",
+     "call": {
+      "path": "/ask/4",
+      "body": {
+       "pick": 1
+      }
+     }
+    },
+    {
+     "id": "o2",
+     "label": "지금 그대로",
+     "sub": "흰 바탕을 그대로 둬요.",
+     "call": {
+      "path": "/ask/4",
+      "body": {
+       "pick": 2
+      }
+     }
+    }
+   ],
+   "ref": "ask:4",
+   "step": "고르기",
+   "job": 5,
+   "sub": "첫 화면 색을 어느 쪽으로 할까요?",
+   "write": {
+    "path": "/ask/4",
+    "body": {},
+    "key": "text",
+    "hint": "다르게 쓰기"
+   },
+   "line": "책 표지가 돋보이는 쪽을 추천해요.",
+   "close": {
+    "path": "/ask/4",
+    "body": {
+     "allow": false
+    }
+   }
+  },
+  "steps": [
+   {
+    "t": "첫 화면 색 정하기",
+    "s": "r",
+    "job": 5,
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음",
+    "plan": [
+     {
+      "t": "지금 화면 살펴보기",
+      "s": "c",
+      "ai": "claude",
+      "engine": "claude",
+      "who": "Claude",
+      "model": "Opus",
+      "effort": "높음"
+     },
+     {
+      "t": "어울리는 색 추리기",
+      "s": "w",
+      "ai": "claude",
+      "engine": "claude",
+      "who": "Claude",
+      "model": "Opus",
+      "effort": "높음"
+     },
+     {
+      "t": "고른 색 넣기",
+      "s": "w",
+      "ai": "claude",
+      "engine": "claude",
+      "who": "Claude",
+      "model": "Opus",
+      "effort": "높음"
+     }
+    ]
+   },
+   {
+    "t": "고르기",
+    "s": "m"
+   }
+  ],
+  "sub": "첫 화면 색을 어느 쪽으로 할까요?",
+  "title_by": "auto",
+  "items": [
+   {
+    "kind": "talk",
+    "who": "me",
+    "text": "책방 첫 화면에 어울리는 색을 골라줘",
+    "at": 1798022216,
+    "done": true
+   },
+   {
+    "kind": "step",
+    "t": "첫 화면 색 정하기",
+    "job": 5,
+    "round": 1,
+    "s": "r",
+    "at": 1798022216,
+    "now": "답을 기다리고 있어요",
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음",
+    "plan": [
+     {
+      "t": "지금 화면 살펴보기",
+      "s": "c",
+      "ai": "claude",
+      "engine": "claude",
+      "who": "Claude",
+      "model": "Opus",
+      "effort": "높음"
+     },
+     {
+      "t": "어울리는 색 추리기",
+      "s": "w",
+      "ai": "claude",
+      "engine": "claude",
+      "who": "Claude",
+      "model": "Opus",
+      "effort": "높음"
+     },
+     {
+      "t": "고른 색 넣기",
+      "s": "w",
+      "ai": "claude",
+      "engine": "claude",
+      "who": "Claude",
+      "model": "Opus",
+      "effort": "높음"
+     }
+    ]
+   }
+  ],
+  "origin": "job",
+  "links": [],
+  "cards": 3
+ },
+ "스레드-고른-뒤": {
+  "id": 5,
+  "title": "첫 화면 색 정하기",
+  "project": null,
+  "state": "끝남 1분 전",
+  "updated": 1798022216,
+  "now": "",
+  "ai": [
+   "claude"
+  ],
+  "last": "답을 기다리는 동안 종이색으로 먼저 맞춰 두었어요.",
+  "phase": "new",
+  "need": null,
+  "steps": [
+   {
+    "t": "첫 화면 색 정하기",
+    "s": "d",
+    "job": 5,
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음"
+   }
+  ],
+  "sub": "답을 기다리는 동안 종이색으로 먼저 맞춰 두었어요.",
+  "title_by": "auto",
+  "end": {
+   "kind": "result",
+   "head": "답을 기다리는 동안 종이색으로 먼저 맞춰 두었어요.",
+   "show": [],
+   "changes_n": 0,
+   "job": 5,
+   "inline": true
+  },
+  "items": [
+   {
+    "kind": "talk",
+    "who": "me",
+    "text": "책방 첫 화면에 어울리는 색을 골라줘",
+    "at": 1798022216,
+    "done": true
+   },
+   {
+    "kind": "answer",
+    "t": "첫 화면 색을 어느 쪽으로 할까요? · 짙은 초록",
+    "q": "첫 화면 색을 어느 쪽으로 할까요?",
+    "pick": "짙은 초록 선택",
+    "at": 1798022217,
+    "ref": "ask:4"
+   },
+   {
+    "kind": "result",
+    "job": 5,
+    "round": 1,
+    "at": 1798022219,
+    "latest": true,
+    "t": "첫 화면 색 정하기",
+    "head": "답을 기다리는 동안 종이색으로 먼저 맞춰 두었어요.",
+    "process": {
+     "phases": [
+      {
+       "name": "기획",
+       "kind": "plan",
+       "done": true,
+       "desc": "지금 화면 살펴보기부터 고른 색 넣기까지 3단계로 나눠 하기로 했어요.",
+       "items": [],
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "지금 화면 살펴보기",
+       "steps": 4,
+       "done": true,
+       "items": [
+        {
+         "at": "19:36",
+         "text": "계획을 세우는 중"
+        },
+        {
+         "at": "19:36",
+         "text": "지금 화면 살펴보기"
+        },
+        {
+         "at": "19:36",
+         "text": "고르기 '첫 화면 색을 어느 쪽으로 할까요?' 를 내 차례로 냈어요(추천: 종이색)."
+        },
+        {
+         "at": "19:36",
+         "text": "고름 '첫 화면 색을 어느 쪽으로 할까요?': 짙은 초록"
+        }
+       ],
+       "desc": "계획을 세우는 중",
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "어울리는 색 추리기",
+       "steps": 1,
+       "done": true,
+       "items": [
+        {
+         "at": "19:36",
+         "text": "어울리는 색 추리기"
+        }
+       ],
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "고른 색 넣기",
+       "steps": 1,
+       "done": true,
+       "items": [
+        {
+         "at": "19:36",
+         "text": "보고를 다듬었어요 (바뀐 것 정리)"
+        }
+       ],
+       "desc": "보고를 다듬었어요 (바뀐 것 정리)",
+       "time": "1분 안쪽"
+      }
+     ],
+     "used": {
+      "time": "4분",
+      "sec": 214,
+      "tokens": 28220,
+      "tokens_in": 25420,
+      "tokens_out": 2800,
+      "who": [
+       {
+        "name": "claude",
+        "model": "Opus",
+        "role": "일",
+        "effort": "높음"
+       }
+      ]
+     },
+     "log": {
+      "title": "작업 기록",
+      "url": "/done/5/doc?html=1"
+     }
+    },
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음",
+    "files": [
+     {
+      "name": "첫-화면-색-정하기.md",
+      "kind": "글",
+      "url": "/jobs/5/file"
+     }
+    ],
+    "foot": "1분 안쪽 · Claude",
+    "more": [
+     {
+      "id": "share",
+      "label": "다른 앱으로 보내기",
+      "do": "share",
+      "place": "row"
+     },
+     {
+      "id": "redo",
+      "label": "AI 바꿔 다시 하기",
+      "do": "redo",
+      "place": "row"
+     }
+    ]
+   }
+  ],
+  "origin": "job",
+  "links": [],
+  "cards": 3
+ },
+ "스레드-끝남-그래프": {
+  "id": 2,
+  "title": "10월 매출 그래프",
+  "project": null,
+  "state": "끝남 1분 전",
+  "updated": 1798022210,
+  "now": "",
+  "ai": [
+   "claude"
+  ],
+  "last": "10월 매출은 412만 원으로 9월보다 18% 늘었어요. 토요일이 가장 높았어요.",
+  "phase": "new",
+  "need": null,
+  "steps": [
+   {
+    "t": "10월 매출 그래프",
+    "s": "d",
+    "job": 2,
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음"
+   }
+  ],
+  "sub": "10월 매출은 412만 원으로 9월보다 18% 늘었어요. 토요일이 가장 높았어요.",
+  "title_by": "auto",
+  "end": {
+   "kind": "result",
+   "head": "10월 매출은 412만 원으로 9월보다 18% 늘었어요. 토요일이 가장 높았어요.",
+   "show": [
+    {
+     "kind": "page",
+     "url": "/jobs/2/file",
+     "thumb": "/done/2/thumb"
+    }
+   ],
+   "changes_n": 0,
+   "job": 2,
+   "inline": true
+  },
+  "items": [
+   {
+    "kind": "talk",
+    "who": "me",
+    "text": "10월 매출을 그래프로 만들어줘",
+    "at": 1798022210,
+    "done": true
+   },
+   {
+    "kind": "result",
+    "job": 2,
+    "round": 1,
+    "at": 1798022211,
+    "latest": true,
+    "t": "10월 매출 그래프",
+    "head": "10월 매출은 412만 원으로 9월보다 18% 늘었어요. 토요일이 가장 높았어요.",
+    "show": [
+     {
+      "kind": "page",
+      "url": "/jobs/2/file",
+      "thumb": "/done/2/thumb"
+     }
+    ],
+    "process": {
+     "phases": [
+      {
+       "name": "기획",
+       "kind": "plan",
+       "done": true,
+       "desc": "매출 표 읽기부터 숫자 맞춰 보기까지 3단계로 나눠 하기로 했어요.",
+       "items": [],
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "매출 표 읽기",
+       "steps": 1,
+       "done": true,
+       "items": [
+        {
+         "at": "19:36",
+         "text": "계획을 세우는 중"
+        }
+       ],
+       "desc": "계획을 세우는 중",
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "그래프 그리기",
+       "steps": 0,
+       "done": true,
+       "items": [],
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "숫자 맞춰 보기",
+       "steps": 2,
+       "done": true,
+       "items": [
+        {
+         "at": "19:36",
+         "text": "숫자 맞춰 보기"
+        },
+        {
+         "at": "19:36",
+         "text": "보고를 다듬었어요 (바뀐 것 정리)"
+        }
+       ],
+       "time": "1분 안쪽"
+      }
+     ],
+     "used": {
+      "time": "4분",
+      "sec": 214,
+      "tokens": 27610,
+      "tokens_in": 25010,
+      "tokens_out": 2600,
+      "who": [
+       {
+        "name": "claude",
+        "model": "Opus",
+        "role": "일",
+        "effort": "높음"
+       }
+      ]
+     },
+     "basis": [
+      "매출 표 31줄의 합계와 그래프 합계가 같음"
+     ],
+     "log": {
+      "title": "작업 기록",
+      "url": "/done/2/doc?html=1"
+     }
+    },
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음",
+    "files": [
+     {
+      "name": "10월-매출-그래프.html",
+      "kind": "웹 문서",
+      "url": "/jobs/2/file"
+     }
+    ],
+    "foot": "1분 안쪽 · Claude",
+    "more": [
+     {
+      "id": "share",
+      "label": "다른 앱으로 보내기",
+      "do": "share",
+      "place": "row"
+     },
+     {
+      "id": "redo",
+      "label": "AI 바꿔 다시 하기",
+      "do": "redo",
+      "place": "row"
+     }
+    ]
+   }
+  ],
+  "origin": "job",
+  "links": [],
+  "cards": 3
+ },
+ "스레드-답이-없어-건너뜀": {
+  "id": 6,
+  "title": "사진 줄이는 도구 설치",
+  "project": null,
+  "state": "끝남 1분 전",
+  "updated": 1798022222,
+  "now": "",
+  "ai": [
+   "claude"
+  ],
+  "last": "설치하기만 남았어요.",
+  "phase": "me",
+  "need": {
+   "kind": "missed",
+   "text": "답이 없어서 건너뛰었어요",
+   "sub": "답이 없어서 건너뛰었어요",
+   "note": "프로그램 설치하기 · imagemagick. 나중에 지울 수 있어요.",
+   "acts": [
+    {
+     "id": "again",
+     "label": "다시 하기",
+     "call": {
+      "path": "/ask/5/again",
+      "body": {}
+     }
+    }
+   ],
+   "ref": "ask:5",
+   "step": "다시 하기",
+   "line": "프로그램 설치하기 · imagemagick. 나중에 지울 수 있어요.",
+   "close": {
+    "path": "/threads/6/need/close",
+    "body": {
+     "ref": "ask:5"
+    },
+    "undo": {
+     "path": "/threads/6/need/close",
+     "body": {
+      "ref": "ask:5",
+      "undo": true
+     }
+    }
+   }
+  },
+  "steps": [
+   {
+    "t": "사진 줄이는 도구 설치",
+    "s": "d",
+    "job": 6,
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음"
+   },
+   {
+    "t": "다시 하기",
+    "s": "m"
+   }
+  ],
+  "sub": "답이 없어서 건너뛰었어요",
+  "title_by": "auto",
+  "end": {
+   "kind": "sofar",
+   "head": "설치하기만 남았어요.",
+   "show": [],
+   "changes_n": 0,
+   "job": 6,
+   "inline": true
+  },
+  "items": [
+   {
+    "kind": "talk",
+    "who": "me",
+    "text": "사진 줄이는 도구 설치해줘",
+    "at": 1798022221,
+    "done": true
+   },
+   {
+    "kind": "result",
+    "job": 6,
+    "round": 1,
+    "at": 1798022223,
+    "latest": true,
+    "t": "사진 줄이는 도구 설치",
+    "head": "설치하기만 남았어요.",
+    "process": {
+     "phases": [
+      {
+       "name": "기획",
+       "kind": "plan",
+       "done": true,
+       "desc": "도구 찾기부터 설치하기까지 2단계로 나눠 하기로 했어요.",
+       "items": [],
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "도구 찾기",
+       "steps": 2,
+       "done": true,
+       "items": [
+        {
+         "at": "19:37",
+         "text": "계획을 세우는 중"
+        },
+        {
+         "at": "19:37",
+         "text": "확인 '프로그램을 설치해도 될까요?': 답이 없어 자동 거절"
+        }
+       ],
+       "desc": "계획을 세우는 중",
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "설치하기",
+       "steps": 2,
+       "done": true,
+       "items": [
+        {
+         "at": "19:37",
+         "text": "보고를 다듬었어요 (바뀐 것 정리)"
+        }
+       ],
+       "desc": "보고를 다듬었어요 (바뀐 것 정리)",
+       "time": "1분 안쪽"
+      }
+     ],
+     "used": {
+      "time": "4분",
+      "sec": 214,
+      "tokens": 28220,
+      "tokens_in": 25420,
+      "tokens_out": 2800,
+      "who": [
+       {
+        "name": "claude",
+        "model": "Opus",
+        "role": "일",
+        "effort": "높음"
+       }
+      ]
+     },
+     "log": {
+      "title": "작업 기록",
+      "url": "/done/6/doc?html=1"
+     }
+    },
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음",
+    "foot": "1분 안쪽 · Claude",
+    "more": [
+     {
+      "id": "redo",
+      "label": "AI 바꿔 다시 하기",
+      "do": "redo",
+      "place": "row"
+     }
+    ]
+   }
+  ],
+  "origin": "job",
+  "links": [],
+  "cards": 3
+ },
+ "스레드-되돌린-뒤": {
+  "id": 2,
+  "title": "자리 글씨 크게 하기",
+  "project": null,
+  "state": "끝남 1분 전",
+  "updated": 1798022148,
+  "now": "",
+  "ai": [
+   "claude"
+  ],
+  "last": "자리 번호 글씨를 18로 키웠어요. · 원본에 합침(되돌리기 가능)",
+  "phase": "done",
+  "need": null,
+  "steps": [
+   {
+    "t": "자리 글씨 크게 하기",
+    "s": "d",
+    "job": 2,
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음"
+   }
+  ],
+  "sub": "자리 번호 글씨를 18로 키웠어요.",
+  "title_by": "auto",
+  "end": {
+   "kind": "result",
+   "head": "자리 번호 글씨를 18로 키웠어요.",
+   "show": [],
+   "changes_n": 1,
+   "job": 2,
+   "inline": true
+  },
+  "items": [
+   {
+    "kind": "talk",
+    "who": "me",
+    "text": "예약 화면 자리 글씨 크기를 키워줘",
+    "at": 1798022148,
+    "done": true
+   },
+   {
+    "kind": "result",
+    "job": 2,
+    "round": 1,
+    "at": 1798022154,
+    "latest": true,
+    "t": "자리 글씨 크게 하기",
+    "head": "자리 번호 글씨를 18로 키웠어요.",
+    "process": {
+     "phases": [
+      {
+       "name": "기획",
+       "kind": "plan",
+       "done": true,
+       "desc": "화면 살펴보기부터 눌러 보며 확인하기까지 3단계로 나눠 하기로 했어요.",
+       "items": [],
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "화면 살펴보기",
+       "steps": 1,
+       "done": true,
+       "items": [
+        {
+         "at": "19:35",
+         "text": "계획을 세우는 중"
+        }
+       ],
+       "desc": "계획을 세우는 중",
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "글씨 키우기",
+       "steps": 0,
+       "done": true,
+       "items": [],
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "눌러 보며 확인하기",
+       "steps": 5,
+       "done": true,
+       "items": [
+        {
+         "at": "19:35",
+         "text": "눌러 보며 확인하기"
+        },
+        {
+         "at": "19:35",
+         "text": "다른 Claude 가 결과를 직접 돌려 보며 검토해요(시험·빌드·화면)."
+        },
+        {
+         "at": "19:35",
+         "text": "직접 돌려 본 검토(Claude Opus): 판정을 알 수 없어 그대로 마무리"
+        },
+        {
+         "at": "19:35",
+         "text": "자리에서 고친 것을 검토 뒤 bookshop 원본에 합쳤어요(파일 1개). 문제가 생기면 '되돌리기'로 한 번에 돌릴 수 있어요."
+        },
+        {
+         "at": "19:35",
+         "text": "되돌리기: bookshop: 합친 것을 되돌렸어요(파일 1개)"
+        }
+       ],
+       "time": "1분 안쪽"
+      }
+     ],
+     "used": {
+      "time": "4분",
+      "sec": 215,
+      "tokens": 28220,
+      "tokens_in": 25420,
+      "tokens_out": 2800,
+      "who": [
+       {
+        "name": "claude",
+        "model": "Opus",
+        "role": "일",
+        "effort": "높음"
+       },
+       {
+        "name": "claude",
+        "model": "Opus",
+        "role": "검토"
+       }
+      ]
+     },
+     "changes": [
+      {
+       "before": "자리 번호가 작아 안 보임",
+       "after": "18로 키움"
+      }
+     ],
+     "log": {
+      "title": "작업 기록",
+      "url": "/done/2/doc?html=1"
+     }
+    },
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음",
+    "foot": "1분 안쪽 · Claude",
+    "lines": [
+     {
+      "id": "merge",
+      "state": "off",
+      "text": "되돌렸어요. 원본은 그대로예요",
+      "acts": [
+       {
+        "id": "redo",
+        "label": "다시 합치기",
+        "call": {
+         "path": "/site/2/redo",
+         "body": {}
+        }
+       }
+      ]
+     }
+    ],
+    "more": [
+     {
+      "id": "redo",
+      "label": "AI 바꿔 다시 하기",
+      "do": "redo",
+      "place": "row"
+     }
+    ]
+   }
+  ],
+  "origin": "job",
+  "links": [],
+  "cards": 3
+ },
+ "스레드-둘-다-살려-들어감": {
+  "id": 1,
+  "title": "찬 자리를 누르면 알려 주기",
+  "project": null,
+  "state": "끝남 1분 전",
+  "updated": 1798022141,
+  "now": "",
+  "ai": [
+   "claude"
+  ],
+  "last": "이미 찬 자리를 누르면 \"이미 찬 자리예요\"라고 바로 알려 줘요. · 원본에 합침(되돌리기 가능)",
+  "phase": "new",
+  "need": null,
+  "steps": [
+   {
+    "t": "찬 자리를 누르면 알려 주기",
+    "s": "d",
+    "job": 1,
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음"
+   }
+  ],
+  "sub": "이미 찬 자리를 누르면 \"이미 찬 자리예요\"라고 바로 알려 줘요.",
+  "title_by": "auto",
+  "end": {
+   "kind": "result",
+   "head": "이미 찬 자리를 누르면 \"이미 찬 자리예요\"라고 바로 알려 줘요.",
+   "show": [],
+   "changes_n": 2,
+   "job": 1,
+   "inline": true
+  },
+  "items": [
+   {
+    "kind": "talk",
+    "who": "me",
+    "text": "예약 화면에서 이미 찬 자리를 누르면 알려 주게 고쳐줘",
+    "at": 1798022135,
+    "done": true
+   },
+   {
+    "kind": "result",
+    "job": 1,
+    "round": 2,
+    "at": 1798022147,
+    "latest": true,
+    "head": "이미 찬 자리를 누르면 \"이미 찬 자리예요\"라고 바로 알려 줘요.",
+    "process": {
+     "phases": [
+      {
+       "name": "기획",
+       "kind": "plan",
+       "done": true,
+       "desc": "예약 코드 살펴보기부터 둘 다 살려 합치기까지 4단계로 나눠 하기로 했어요.",
+       "items": [],
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "예약 코드 살펴보기",
+       "steps": 2,
+       "done": true,
+       "items": [
+        {
+         "at": "19:35",
+         "text": "계획을 세우는 중"
+        },
+        {
+         "at": "19:35",
+         "text": "예약 코드 살펴보기"
+        }
+       ],
+       "desc": "계획을 세우는 중",
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "찬 자리 확인 넣기",
+       "steps": 1,
+       "done": true,
+       "items": [
+        {
+         "at": "19:35",
+         "text": "찬 자리 확인 넣기"
+        }
+       ],
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "눌러 보며 확인하기",
+       "steps": 4,
+       "done": true,
+       "items": [
+        {
+         "at": "19:35",
+         "text": "눌러 보며 확인하기"
+        },
+        {
+         "at": "19:35",
+         "text": "다른 Claude 가 결과를 직접 돌려 보며 검토해요(시험·빌드·화면)."
+        },
+        {
+         "at": "19:35",
+         "text": "직접 돌려 본 검토(Claude Opus): 판정을 알 수 없어 그대로 마무리"
+        },
+        {
+         "at": "19:35",
+         "text": "bookshop: 원본 폴더에 저장 안 한 다른 바뀜이 같은 곳에 있어서 합치지 않았어요. 고친 것은 자리에 그대로 있어요('그래도 합치기' 또는 '버리기')."
+        }
+       ],
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "둘 다 살려 합치기",
+       "steps": 6,
+       "done": true,
+       "items": [
+        {
+         "at": "19:35",
+         "text": "예약 코드 살펴보기"
+        },
+        {
+         "at": "19:35",
+         "text": "찬 자리 확인 넣기"
+        },
+        {
+         "at": "19:35",
+         "text": "눌러 보며 확인하기"
+        },
+        {
+         "at": "19:35",
+         "text": "다른 Claude 가 결과를 직접 돌려 보며 검토해요(시험·빌드·화면)."
+        },
+        {
+         "at": "19:35",
+         "text": "직접 돌려 본 검토(Claude Opus): 판정을 알 수 없어 그대로 마무리"
+        },
+        {
+         "at": "19:35",
+         "text": "자리에서 고친 것을 검토 뒤 bookshop 원본에 합쳤어요(파일 2개). 문제가 생기면 '되돌리기'로 한 번에 돌릴 수 있어요."
+        }
+       ],
+       "desc": "예약 코드 살펴보기",
+       "time": "1분 안쪽"
+      }
+     ],
+     "used": {
+      "time": "4분",
+      "sec": 216,
+      "tokens": 29440,
+      "tokens_in": 26240,
+      "tokens_out": 3200,
+      "who": [
+       {
+        "name": "claude",
+        "model": "Opus",
+        "role": "일",
+        "effort": "높음"
+       },
+       {
+        "name": "claude",
+        "model": "Opus",
+        "role": "검토"
+       }
+      ]
+     },
+     "changes": [
+      {
+       "before": "찬 자리를 눌러도 아무 말이 없음",
+       "after": "이미 찬 자리라고 알려 줌"
+      },
+      {
+       "before": "자리 단추가 작아 옆 자리가 눌림",
+       "after": "단추를 44로 키움"
+      }
+     ],
+     "basis": [
+      "자리 12개를 하나씩 눌러 봄"
+     ],
+     "log": {
+      "title": "작업 기록",
+      "url": "/done/1/doc?html=1"
+     }
+    },
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음",
+    "foot": "1분 안쪽 · Claude",
+    "lines": [
+     {
+      "id": "merge",
+      "state": "in",
+      "text": "원본에 들어갔어요",
+      "acts": [
+       {
+        "id": "undo",
+        "label": "되돌리기",
+        "call": {
+         "path": "/site/1/undo",
+         "body": {}
+        }
+       }
+      ]
+     }
+    ],
+    "more": [
+     {
+      "id": "redo",
+      "label": "AI 바꿔 다시 하기",
+      "do": "redo",
+      "place": "row"
+     }
+    ]
+   }
+  ],
+  "origin": "job",
+  "links": [],
+  "cards": 3
+ },
+ "스레드-마지막-확인-중": {
+  "id": 2,
+  "title": "자리 글씨 크게 하기",
+  "project": null,
+  "state": "하는 중",
+  "updated": 1798022148,
+  "now": "다 했어요. 마지막으로 확인하고 있어요.",
+  "now_ai": "claude",
+  "ai": [
+   "claude"
+  ],
+  "last": "자리 번호 글씨를 18로 키웠어요.",
+  "phase": "run",
+  "early": {
+   "state": "check",
+   "job": 2,
+   "result": "자리 번호 글씨를 18로 키웠어요."
+  },
+  "need": null,
+  "steps": [
+   {
+    "t": "자리 글씨 크게 하기",
+    "s": "r",
+    "job": 2,
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음",
+    "plan": [
+     {
+      "t": "화면 살펴보기",
+      "s": "d",
+      "ai": "claude",
+      "engine": "claude",
+      "who": "Claude",
+      "model": "Opus",
+      "effort": "높음"
+     },
+     {
+      "t": "글씨 키우기",
+      "s": "d",
+      "ai": "claude",
+      "engine": "claude",
+      "who": "Claude",
+      "model": "Opus",
+      "effort": "높음"
+     },
+     {
+      "t": "눌러 보며 확인하기",
+      "s": "c",
+      "ai": "claude",
+      "engine": "claude",
+      "who": "Claude",
+      "model": "Opus",
+      "effort": "높음"
+     }
+    ]
+   }
+  ],
+  "sub": "다 했어요. 마지막으로 확인하고 있어요.",
+  "title_by": "auto",
+  "items": [
+   {
+    "kind": "talk",
+    "who": "me",
+    "text": "예약 화면 자리 글씨 크기를 키워줘",
+    "at": 1798022148,
+    "done": true
+   },
+   {
+    "kind": "result",
+    "job": 2,
+    "round": 1,
+    "at": 1798022148,
+    "latest": true,
+    "t": "자리 글씨 크게 하기",
+    "head": "자리 번호 글씨를 18로 키웠어요.",
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음",
+    "foot": "Claude",
+    "checking": "마지막 확인 중이에요"
+   }
+  ],
+  "origin": "job",
+  "links": [],
+  "cards": 3
+ },
+ "스레드-멈춤": {
+  "id": 4,
+  "title": "재고 목록 정리하기",
+  "project": null,
+  "state": "멈춤",
+  "updated": 1798022215,
+  "now": "",
+  "ai": [
+   "claude"
+  ],
+  "last": "재고 목록 정리하기",
+  "phase": "me",
+  "need": {
+   "kind": "stuck",
+   "text": "끝내지 못했어요",
+   "note": "Claude가 일을 끝내지 못하고 멈췄어요.",
+   "acts": [
+    {
+     "id": "retry",
+     "label": "다시 하기",
+     "call": {
+      "path": "/jobs/4/retry",
+      "body": {}
+     }
+    }
+   ],
+   "ref": "job:4",
+   "step": "끝내지 못했어요",
+   "sub": "끝내지 못했어요",
+   "close": {
+    "path": "/threads/4/need/close",
+    "body": {
+     "ref": "job:4"
+    },
+    "undo": {
+     "path": "/threads/4/need/close",
+     "body": {
+      "ref": "job:4",
+      "undo": true
+     }
+    }
+   }
+  },
+  "steps": [
+   {
+    "t": "끝내지 못했어요",
+    "s": "m"
+   }
+  ],
+  "sub": "끝내지 못했어요",
+  "title_by": "auto",
+  "items": [
+   {
+    "kind": "talk",
+    "who": "me",
+    "text": "재고 목록을 정리해줘",
+    "at": 1798022214,
+    "done": true
+   },
+   {
+    "kind": "result",
+    "job": 4,
+    "round": 1,
+    "at": 1798022215,
+    "latest": true,
+    "failed": true,
+    "t": "재고 목록 정리하기",
+    "head": "Claude가 일을 끝내지 못하고 멈췄어요.",
+    "foot": "Claude",
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음"
+   }
+  ],
+  "origin": "job",
+  "links": [],
+  "cards": 3
+ },
+ "스레드-목록": {
+  "threads": [
+   {
+    "id": 2,
+    "title": "자리 글씨 크게 하기",
+    "project": null,
+    "state": "하는 중",
+    "updated": 1798022155,
+    "now": "자리 글씨 크기를 조금 더 키워줘",
+    "now_ai": "claude",
+    "ai": [
+     "claude"
+    ],
+    "last": "자리 글씨를 키울게요.",
+    "phase": "run",
+    "need": null,
+    "steps": [
+     {
+      "t": "자리 글씨 크게 하기",
+      "s": "r",
+      "job": 2,
+      "ai": "claude",
+      "model": "Opus",
+      "effort": "높음",
+      "plan": [
+       {
+        "t": "자리 글씨 크기를 조금 더 키워줘",
+        "s": "c",
+        "ai": "claude",
+        "engine": "claude",
+        "who": "Claude",
+        "model": "Opus",
+        "effort": "높음",
+        "followup": 1
+       }
+      ]
+     }
+    ],
+    "sub": "자리 글씨 크기를 조금 더 키워줘",
+    "title_by": "auto"
+   },
+   {
+    "id": 1,
+    "title": "찬 자리를 누르면 알려 주기",
+    "project": null,
+    "state": "끝남 1분 전",
+    "updated": 1798022141,
+    "now": "",
+    "ai": [
+     "claude"
+    ],
+    "last": "이미 찬 자리를 누르면 \"이미 찬 자리예요\"라고 바로 알려 줘요. · 원본에 합침(되돌리기 가능)",
+    "phase": "new",
+    "need": null,
+    "steps": [
+     {
+      "t": "찬 자리를 누르면 알려 주기",
+      "s": "d",
+      "job": 1,
+      "ai": "claude",
+      "model": "Opus",
+      "effort": "높음"
+     }
+    ],
+    "sub": "이미 찬 자리를 누르면 \"이미 찬 자리예요\"라고 바로 알려 줘요.",
+    "title_by": "auto",
+    "end": {
+     "kind": "result",
+     "head": "이미 찬 자리를 누르면 \"이미 찬 자리예요\"라고 바로 알려 줘요.",
+     "show": [],
+     "changes_n": 2,
+     "job": 1
+    }
+   }
+  ]
+ },
+ "스레드-원본에-들어감": {
+  "id": 2,
+  "title": "자리 글씨 크게 하기",
+  "project": null,
+  "state": "끝남 1분 전",
+  "updated": 1798022148,
+  "now": "",
+  "ai": [
+   "claude"
+  ],
+  "last": "자리 번호 글씨를 18로 키웠어요. · 원본에 합침(되돌리기 가능)",
+  "phase": "new",
+  "need": null,
+  "steps": [
+   {
+    "t": "자리 글씨 크게 하기",
+    "s": "d",
+    "job": 2,
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음"
+   }
+  ],
+  "sub": "자리 번호 글씨를 18로 키웠어요.",
+  "title_by": "auto",
+  "end": {
+   "kind": "result",
+   "head": "자리 번호 글씨를 18로 키웠어요.",
+   "show": [],
+   "changes_n": 1,
+   "job": 2,
+   "inline": true
+  },
+  "items": [
+   {
+    "kind": "talk",
+    "who": "me",
+    "text": "예약 화면 자리 글씨 크기를 키워줘",
+    "at": 1798022148,
+    "done": true
+   },
+   {
+    "kind": "result",
+    "job": 2,
+    "round": 1,
+    "at": 1798022154,
+    "latest": true,
+    "t": "자리 글씨 크게 하기",
+    "head": "자리 번호 글씨를 18로 키웠어요.",
+    "process": {
+     "phases": [
+      {
+       "name": "기획",
+       "kind": "plan",
+       "done": true,
+       "desc": "화면 살펴보기부터 눌러 보며 확인하기까지 3단계로 나눠 하기로 했어요.",
+       "items": [],
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "화면 살펴보기",
+       "steps": 1,
+       "done": true,
+       "items": [
+        {
+         "at": "19:35",
+         "text": "계획을 세우는 중"
+        }
+       ],
+       "desc": "계획을 세우는 중",
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "글씨 키우기",
+       "steps": 0,
+       "done": true,
+       "items": [],
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "눌러 보며 확인하기",
+       "steps": 4,
+       "done": true,
+       "items": [
+        {
+         "at": "19:35",
+         "text": "눌러 보며 확인하기"
+        },
+        {
+         "at": "19:35",
+         "text": "다른 Claude 가 결과를 직접 돌려 보며 검토해요(시험·빌드·화면)."
+        },
+        {
+         "at": "19:35",
+         "text": "직접 돌려 본 검토(Claude Opus): 판정을 알 수 없어 그대로 마무리"
+        },
+        {
+         "at": "19:35",
+         "text": "자리에서 고친 것을 검토 뒤 bookshop 원본에 합쳤어요(파일 1개). 문제가 생기면 '되돌리기'로 한 번에 돌릴 수 있어요."
+        }
+       ],
+       "time": "1분 안쪽"
+      }
+     ],
+     "used": {
+      "time": "4분",
+      "sec": 215,
+      "tokens": 27610,
+      "tokens_in": 25010,
+      "tokens_out": 2600,
+      "who": [
+       {
+        "name": "claude",
+        "model": "Opus",
+        "role": "일",
+        "effort": "높음"
+       },
+       {
+        "name": "claude",
+        "model": "Opus",
+        "role": "검토"
+       }
+      ]
+     },
+     "changes": [
+      {
+       "before": "자리 번호가 작아 안 보임",
+       "after": "18로 키움"
+      }
+     ],
+     "log": {
+      "title": "작업 기록",
+      "url": "/done/2/doc?html=1"
+     }
+    },
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음",
+    "foot": "1분 안쪽 · Claude",
+    "lines": [
+     {
+      "id": "merge",
+      "state": "in",
+      "text": "원본에 들어갔어요",
+      "acts": [
+       {
+        "id": "undo",
+        "label": "되돌리기",
+        "call": {
+         "path": "/site/2/undo",
+         "body": {}
+        }
+       }
+      ]
+     }
+    ],
+    "more": [
+     {
+      "id": "redo",
+      "label": "AI 바꿔 다시 하기",
+      "do": "redo",
+      "place": "row"
+     }
+    ]
+   }
+  ],
+  "origin": "job",
+  "links": [],
+  "cards": 3
+ },
+ "스레드-원본에-못-들어감": {
+  "id": 1,
+  "title": "찬 자리를 누르면 알려 주기",
+  "project": null,
+  "state": "끝남 1분 전",
+  "updated": 1798022135,
+  "now": "",
+  "ai": [
+   "claude"
+  ],
+  "last": "이미 찬 자리를 누르면 \"이미 찬 자리예요\"라고 바로 알려 줘요. · 원본에 합치지 않고 자리에 뒀어요",
+  "phase": "me",
+  "need": {
+   "kind": "merge",
+   "text": "원본에 아직 못 합쳤어요",
+   "sub": "원본에 아직 못 합쳤어요",
+   "note": "원본의 style.css에 저장하지 않은 바뀜이 있어요.",
+   "acts": [
+    {
+     "id": "both",
+     "label": "둘 다 살려 합치기",
+     "call": {
+      "path": "/site/1/both",
+      "body": {}
+     }
+    },
+    {
+     "id": "drop",
+     "label": "버리기",
+     "call": {
+      "path": "/site/1/drop",
+      "body": {}
+     }
+    }
+   ],
+   "ref": "site:1",
+   "step": "둘 다 살려 합치기",
+   "detail": "폴더: bookshop\n가지: plop-1 → main\n겹친 파일: style.css",
+   "detail_label": "자리",
+   "line": "원본의 style.css에 저장하지 않은 바뀜이 있어요.",
+   "close": {
+    "path": "/threads/1/need/close",
+    "body": {
+     "ref": "site:1"
+    },
+    "undo": {
+     "path": "/threads/1/need/close",
+     "body": {
+      "ref": "site:1",
+      "undo": true
+     }
+    }
+   }
+  },
+  "steps": [
+   {
+    "t": "찬 자리를 누르면 알려 주기",
+    "s": "d",
+    "job": 1,
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음"
+   },
+   {
+    "t": "둘 다 살려 합치기",
+    "s": "m"
+   }
+  ],
+  "sub": "원본에 아직 못 합쳤어요",
+  "title_by": "auto",
+  "end": {
+   "kind": "sofar",
+   "head": "이미 찬 자리를 누르면 \"이미 찬 자리예요\"라고 바로 알려 줘요.",
+   "show": [],
+   "changes_n": 2,
+   "job": 1,
+   "inline": true
+  },
+  "items": [
+   {
+    "kind": "talk",
+    "who": "me",
+    "text": "예약 화면에서 이미 찬 자리를 누르면 알려 주게 고쳐줘",
+    "at": 1798022135,
+    "done": true
+   },
+   {
+    "kind": "result",
+    "job": 1,
+    "round": 1,
+    "at": 1798022140,
+    "latest": true,
+    "t": "찬 자리를 누르면 알려 주기",
+    "head": "이미 찬 자리를 누르면 \"이미 찬 자리예요\"라고 바로 알려 줘요.",
+    "process": {
+     "phases": [
+      {
+       "name": "기획",
+       "kind": "plan",
+       "done": true,
+       "desc": "예약 코드 살펴보기부터 눌러 보며 확인하기까지 3단계로 나눠 하기로 했어요.",
+       "items": [],
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "예약 코드 살펴보기",
+       "steps": 2,
+       "done": true,
+       "items": [
+        {
+         "at": "19:35",
+         "text": "계획을 세우는 중"
+        },
+        {
+         "at": "19:35",
+         "text": "예약 코드 살펴보기"
+        }
+       ],
+       "desc": "계획을 세우는 중",
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "찬 자리 확인 넣기",
+       "steps": 1,
+       "done": true,
+       "items": [
+        {
+         "at": "19:35",
+         "text": "찬 자리 확인 넣기"
+        }
+       ],
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "눌러 보며 확인하기",
+       "steps": 4,
+       "done": true,
+       "items": [
+        {
+         "at": "19:35",
+         "text": "눌러 보며 확인하기"
+        },
+        {
+         "at": "19:35",
+         "text": "다른 Claude 가 결과를 직접 돌려 보며 검토해요(시험·빌드·화면)."
+        },
+        {
+         "at": "19:35",
+         "text": "직접 돌려 본 검토(Claude Opus): 판정을 알 수 없어 그대로 마무리"
+        },
+        {
+         "at": "19:35",
+         "text": "bookshop: 원본 폴더에 저장 안 한 다른 바뀜이 같은 곳에 있어서 합치지 않았어요. 고친 것은 자리에 그대로 있어요('그래도 합치기' 또는 '버리기')."
+        }
+       ],
+       "time": "1분 안쪽"
+      }
+     ],
+     "used": {
+      "time": "4분",
+      "sec": 215,
+      "tokens": 27610,
+      "tokens_in": 25010,
+      "tokens_out": 2600,
+      "who": [
+       {
+        "name": "claude",
+        "model": "Opus",
+        "role": "일",
+        "effort": "높음"
+       },
+       {
+        "name": "claude",
+        "model": "Opus",
+        "role": "검토"
+       }
+      ]
+     },
+     "changes": [
+      {
+       "before": "찬 자리를 눌러도 아무 말이 없음",
+       "after": "이미 찬 자리라고 알려 줌"
+      },
+      {
+       "before": "자리 단추가 작아 옆 자리가 눌림",
+       "after": "단추를 44로 키움"
+      }
+     ],
+     "basis": [
+      "자리 12개를 하나씩 눌러 봄"
+     ],
+     "log": {
+      "title": "작업 기록",
+      "url": "/done/1/doc?html=1"
+     }
+    },
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음",
+    "foot": "1분 안쪽 · Claude",
+    "lines": [
+     {
+      "id": "merge",
+      "state": "held",
+      "text": "원본에 아직 못 합쳤어요",
+      "acts": []
+     }
+    ],
+    "more": [
+     {
+      "id": "redo",
+      "label": "AI 바꿔 다시 하기",
+      "do": "redo",
+      "place": "row"
+     }
+    ]
+   }
+  ],
+  "origin": "job",
+  "links": [],
+  "cards": 3
+ },
+ "스레드-이어서-하는-중": {
+  "id": 2,
+  "title": "자리 글씨 크게 하기",
+  "project": null,
+  "state": "하는 중",
+  "updated": 1798022155,
+  "now": "자리 글씨 크기를 조금 더 키워줘",
+  "now_ai": "claude",
+  "ai": [
+   "claude"
+  ],
+  "last": "자리 글씨를 키울게요.",
+  "phase": "run",
+  "need": null,
+  "steps": [
+   {
+    "t": "자리 글씨 크게 하기",
+    "s": "r",
+    "job": 2,
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음",
+    "plan": [
+     {
+      "t": "자리 글씨 크기를 조금 더 키워줘",
+      "s": "c",
+      "ai": "claude",
+      "engine": "claude",
+      "who": "Claude",
+      "model": "Opus",
+      "effort": "높음",
+      "followup": 1
+     }
+    ]
+   }
+  ],
+  "sub": "자리 글씨 크기를 조금 더 키워줘",
+  "title_by": "auto",
+  "items": [
+   {
+    "kind": "talk",
+    "who": "me",
+    "text": "예약 화면 자리 글씨 크기를 키워줘",
+    "at": 1798022148,
+    "done": true
+   },
+   {
+    "kind": "result",
+    "job": 2,
+    "round": 1,
+    "at": 1798022154,
+    "latest": true,
+    "t": "자리 글씨 크게 하기",
+    "head": "자리 번호 글씨를 18로 키웠어요.",
+    "process": {
+     "phases": [
+      {
+       "name": "기획",
+       "kind": "plan",
+       "done": true,
+       "desc": "화면 살펴보기부터 자리 글씨 크기를 조금 더 키워줘까지 4단계로 나눠 하기로 했어요.",
+       "items": [],
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "화면 살펴보기",
+       "steps": 1,
+       "done": true,
+       "items": [
+        {
+         "at": "19:35",
+         "text": "계획을 세우는 중"
+        }
+       ],
+       "desc": "계획을 세우는 중",
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "글씨 키우기",
+       "steps": 0,
+       "done": true,
+       "items": [],
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "눌러 보며 확인하기",
+       "steps": 6,
+       "done": true,
+       "items": [
+        {
+         "at": "19:35",
+         "text": "눌러 보며 확인하기"
+        },
+        {
+         "at": "19:35",
+         "text": "다른 Claude 가 결과를 직접 돌려 보며 검토해요(시험·빌드·화면)."
+        },
+        {
+         "at": "19:35",
+         "text": "직접 돌려 본 검토(Claude Opus): 판정을 알 수 없어 그대로 마무리"
+        },
+        {
+         "at": "19:35",
+         "text": "자리에서 고친 것을 검토 뒤 bookshop 원본에 합쳤어요(파일 1개). 문제가 생기면 '되돌리기'로 한 번에 돌릴 수 있어요."
+        },
+        {
+         "at": "19:35",
+         "text": "되돌리기: bookshop: 합친 것을 되돌렸어요(파일 1개)"
+        },
+        {
+         "at": "19:35",
+         "text": "결과를 놓고 한 대화에서 이어서 시켰어요: 자리 글씨 크기를 조금 더 키워줘"
+        }
+       ],
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "자리 글씨 크기를 조금 더 키워줘",
+       "steps": 0,
+       "done": false,
+       "items": [],
+       "now": true
+      }
+     ],
+     "step_now": 4,
+     "used": {
+      "time": "4분",
+      "sec": 216,
+      "tokens": 28830,
+      "tokens_in": 25830,
+      "tokens_out": 3000,
+      "who": [
+       {
+        "name": "claude",
+        "model": "Opus",
+        "role": "일",
+        "effort": "높음"
+       },
+       {
+        "name": "claude",
+        "model": "Opus",
+        "role": "검토"
+       }
+      ]
+     },
+     "changes": [
+      {
+       "before": "자리 번호가 작아 안 보임",
+       "after": "18로 키움"
+      }
+     ],
+     "log": {
+      "title": "작업 기록",
+      "url": "/done/2/doc?html=1"
+     }
+    },
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음",
+    "foot": "1분 안쪽 · Claude"
+   },
+   {
+    "kind": "talk",
+    "id": 5,
+    "who": "me",
+    "text": "자리 글씨 크기를 조금 더 키워줘",
+    "at": 1798022155,
+    "done": true
+   },
+   {
+    "kind": "talk",
+    "id": 6,
+    "who": "plop",
+    "text": "자리 글씨를 키울게요.",
+    "at": 1798022155,
+    "done": true,
+    "ai": "claude",
+    "model": "Claude"
+   },
+   {
+    "kind": "step",
+    "t": "자리 글씨 크기를 조금 더 키워줘",
+    "job": 2,
+    "round": 2,
+    "s": "r",
+    "at": 1798022155,
+    "now": "자리 글씨 크기를 조금 더 키워줘",
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음",
+    "plan": [
+     {
+      "t": "자리 글씨 크기를 조금 더 키워줘",
+      "s": "c",
+      "ai": "claude",
+      "engine": "claude",
+      "who": "Claude",
+      "model": "Opus",
+      "effort": "높음",
+      "followup": 1
+     }
+    ]
+   }
+  ],
+  "origin": "job",
+  "links": [],
+  "cards": 3
+ },
+ "스레드-허용을-기다림": {
+  "id": 1,
+  "title": "새 책 소개 글 세 편",
+  "project": null,
+  "state": "내 차례",
+  "updated": 1798022209,
+  "now": "내 차례예요",
+  "ai": [
+   "claude"
+  ],
+  "last": "새 책 소개 글 세 편",
+  "phase": "me",
+  "need": {
+   "kind": "ask",
+   "text": "프로그램을 꺼도 될까요?",
+   "note": "Preview. 저장하지 않은 것은 사라질 수 있어요.",
+   "acts": [
+    {
+     "id": "allow",
+     "label": "허용",
+     "call": {
+      "path": "/ask/1",
+      "body": {
+       "allow": true
+      }
+     }
+    },
+    {
+     "id": "deny",
+     "label": "거절",
+     "call": {
+      "path": "/ask/1",
+      "body": {
+       "allow": false
+      }
+     }
+    },
+    {
+     "id": "once",
+     "label": "이번만",
+     "call": {
+      "path": "/ask/1",
+      "body": {
+       "allow": true,
+       "scope": "once"
+      }
+     }
+    }
+   ],
+   "ref": "ask:1",
+   "step": "확인하기",
+   "sub": "프로그램을 꺼도 될까요?",
+   "line": "Preview. 저장하지 않은 것은 사라질 수 있어요.",
+   "detail": "killall Preview",
+   "detail_label": "명령",
+   "until": 1798025810,
+   "batch": true
+  },
+  "steps": [
+   {
+    "t": "새 책 소개 글 세 편",
+    "s": "r",
+    "job": 1,
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음",
+    "plan": [
+     {
+      "t": "책 정보 찾기",
+      "s": "c",
+      "ai": "claude",
+      "engine": "claude",
+      "who": "Claude",
+      "model": "Opus",
+      "effort": "높음"
+     },
+     {
+      "t": "소개 글 쓰기",
+      "s": "w",
+      "ai": "claude",
+      "engine": "claude",
+      "who": "Claude",
+      "model": "Opus",
+      "effort": "높음"
+     },
+     {
+      "t": "말투 맞추기",
+      "s": "w",
+      "ai": "claude",
+      "engine": "claude",
+      "who": "Claude",
+      "model": "Opus",
+      "effort": "높음"
+     }
+    ]
+   },
+   {
+    "t": "확인하기",
+    "s": "m"
+   }
+  ],
+  "sub": "프로그램을 꺼도 될까요?",
+  "title_by": "auto",
+  "items": [
+   {
+    "kind": "talk",
+    "who": "me",
+    "text": "새 책 소개 글 세 편 써줘",
+    "at": 1798022209,
+    "done": true
+   },
+   {
+    "kind": "step",
+    "t": "새 책 소개 글 세 편",
+    "job": 1,
+    "round": 1,
+    "s": "r",
+    "at": 1798022209,
+    "now": "답을 기다리고 있어요",
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음",
+    "plan": [
+     {
+      "t": "책 정보 찾기",
+      "s": "c",
+      "ai": "claude",
+      "engine": "claude",
+      "who": "Claude",
+      "model": "Opus",
+      "effort": "높음"
+     },
+     {
+      "t": "소개 글 쓰기",
+      "s": "w",
+      "ai": "claude",
+      "engine": "claude",
+      "who": "Claude",
+      "model": "Opus",
+      "effort": "높음"
+     },
+     {
+      "t": "말투 맞추기",
+      "s": "w",
+      "ai": "claude",
+      "engine": "claude",
+      "who": "Claude",
+      "model": "Opus",
+      "effort": "높음"
+     }
+    ]
+   }
+  ],
+  "origin": "job",
+  "links": [],
+  "cards": 3
+ },
+ "스레드-확인할-것": {
+  "id": 3,
+  "title": "책방 첫 화면 배치 바꾸기",
+  "project": null,
+  "state": "끝남 1분 전",
+  "updated": 1798022212,
+  "now": "",
+  "ai": [
+   "claude"
+  ],
+  "last": "새 책이 맨 위에 크게 보이게 바꿨어요.",
+  "phase": "me",
+  "need": {
+   "kind": "check",
+   "text": "첫 화면 배치가 마음에 드는지 봐 주세요.",
+   "sub": "첫 화면 배치",
+   "acts": [
+    {
+     "id": "ok",
+     "label": "좋아요",
+     "call": {
+      "path": "/mine/m1",
+      "body": {
+       "done": true
+      }
+     }
+    },
+    {
+     "id": "fix",
+     "label": "고칠 곳 말하기",
+     "open": "compose"
+    },
+    {
+     "id": "skip",
+     "label": "반영하지 않고 끝내기",
+     "place": "more",
+     "call": {
+      "path": "/guard/skip",
+      "body": {
+       "ref": "mine:m1",
+       "thread": 3
+      }
+     }
+    }
+   ],
+   "ref": "mine:m1",
+   "step": "첫 화면 배치",
+   "where": {
+    "how": "첫 화면 맨 위를 봐 주세요.",
+    "url": "https://bookshop.example.com",
+    "label": "bookshop.example.com 열기"
+   },
+   "note": "첫 화면 맨 위를 봐 주세요.",
+   "press": "좋아요는 확인했다는 표시만 해요. 앱이나 파일은 바뀌지 않아요.",
+   "close": {
+    "path": "/mine/m1/drop",
+    "body": {},
+    "undo": {
+     "path": "/mine/m1",
+     "body": {
+      "done": false
+     }
+    }
+   }
+  },
+  "steps": [
+   {
+    "t": "책방 첫 화면 배치 바꾸기",
+    "s": "d",
+    "job": 3,
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음"
+   },
+   {
+    "t": "첫 화면 배치",
+    "s": "m"
+   }
+  ],
+  "sub": "첫 화면 배치",
+  "title_by": "auto",
+  "end": {
+   "kind": "sofar",
+   "head": "새 책이 맨 위에 크게 보이게 바꿨어요.",
+   "show": [
+    {
+     "kind": "page",
+     "url": "/jobs/3/file",
+     "thumb": "/done/3/thumb"
+    }
+   ],
+   "changes_n": 0,
+   "job": 3,
+   "inline": true
+  },
+  "items": [
+   {
+    "kind": "talk",
+    "who": "me",
+    "text": "책방 첫 화면 배치를 바꿔줘",
+    "at": 1798022212,
+    "done": true
+   },
+   {
+    "kind": "result",
+    "job": 3,
+    "round": 1,
+    "at": 1798022214,
+    "latest": true,
+    "t": "책방 첫 화면 배치 바꾸기",
+    "head": "새 책이 맨 위에 크게 보이게 바꿨어요.",
+    "show": [
+     {
+      "kind": "page",
+      "url": "/jobs/3/file",
+      "thumb": "/done/3/thumb"
+     }
+    ],
+    "process": {
+     "phases": [
+      {
+       "name": "기획",
+       "kind": "plan",
+       "done": true,
+       "desc": "지금 화면 보기부터 배치 바꾸기까지 2단계로 나눠 하기로 했어요.",
+       "items": [],
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "지금 화면 보기",
+       "steps": 2,
+       "done": true,
+       "items": [
+        {
+         "at": "19:36",
+         "text": "계획을 세우는 중"
+        },
+        {
+         "at": "19:36",
+         "text": "지금 화면 보기"
+        }
+       ],
+       "desc": "계획을 세우는 중",
+       "time": "1분 안쪽"
+      },
+      {
+       "name": "배치 바꾸기",
+       "steps": 1,
+       "done": true,
+       "items": [
+        {
+         "at": "19:36",
+         "text": "보고를 다듬었어요 (바뀐 것 정리)"
+        }
+       ],
+       "desc": "보고를 다듬었어요 (바뀐 것 정리)",
+       "time": "1분 안쪽"
+      }
+     ],
+     "used": {
+      "time": "4분",
+      "sec": 214,
+      "tokens": 27610,
+      "tokens_in": 25010,
+      "tokens_out": 2600,
+      "who": [
+       {
+        "name": "claude",
+        "model": "Opus",
+        "role": "일",
+        "effort": "높음"
+       }
+      ]
+     },
+     "log": {
+      "title": "작업 기록",
+      "url": "/done/3/doc?html=1"
+     }
+    },
+    "ai": "claude",
+    "model": "Opus",
+    "effort": "높음",
+    "files": [
+     {
+      "name": "책방-첫-화면-배치-바꾸기.html",
+      "kind": "웹 문서",
+      "url": "/jobs/3/file"
+     }
+    ],
+    "foot": "1분 안쪽 · Claude",
+    "more": [
+     {
+      "id": "share",
+      "label": "다른 앱으로 보내기",
+      "do": "share",
+      "place": "row"
+     }
+    ]
+   }
+  ],
+  "origin": "job",
+  "links": [],
+  "cards": 3
+ },
+ "카드-Mac앞-도구": {
+  "kind": "ask",
+  "text": "Mac에 저장된 비밀번호를 꺼내도 될까요?",
+  "note": "열쇠고리의 값이 AI에게 보일 수 있어요. Mac에 허용 창이 뜨면 Mac에서 눌러야 해요.",
+  "acts": [
+   {
+    "id": "allow",
+    "label": "이번만 허용",
+    "call": {
+     "path": "/ask/817",
+     "body": {
+      "allow": true
+     }
+    }
+   },
+   {
+    "id": "deny",
+    "label": "거절",
+    "call": {
+     "path": "/ask/817",
+     "body": {
+      "allow": false
+     }
+    }
+   }
+  ],
+  "ref": "ask:817",
+  "step": "확인하기",
+  "line": "열쇠고리의 값이 AI에게 보일 수 있어요. Mac에 허용 창이 뜨면 Mac에서 눌러야 해요.",
+  "until": 1798025756
+ },
+ "카드-Mac앞-로그인": {
+  "kind": "ask",
+  "text": "Mac 에서 Claude 로그인이 필요해요",
+  "note": "터미널에서 claude 를 열고 /login 을 눌러 주세요.",
+  "acts": [
+   {
+    "id": "allow",
+    "label": "했어요",
+    "call": {
+     "path": "/ask/818",
+     "body": {
+      "allow": true
+     }
+    }
+   },
+   {
+    "id": "deny",
+    "label": "나중에",
+    "call": {
+     "path": "/ask/818",
+     "body": {
+      "allow": false
+     }
+    }
+   }
+  ],
+  "ref": "ask:818",
+  "step": "확인하기",
+  "line": "터미널에서 claude 를 열고 /login 을 눌러 주세요.",
+  "close": {
+   "path": "/ask/818",
+   "body": {
+    "allow": false
+   }
+  }
+ },
+ "카드-Mac앱조작": {
+  "kind": "ask",
+  "text": "이 일에서 Mac 앱 조작을 허용할까요?",
+  "note": "허용하면 이 일 동안만 켜요.",
+  "acts": [
+   {
+    "id": "allow",
+    "label": "허용",
+    "call": {
+     "path": "/ask/819",
+     "body": {
+      "allow": true
+     }
+    }
+   },
+   {
+    "id": "deny",
+    "label": "거절",
+    "call": {
+     "path": "/ask/819",
+     "body": {
+      "allow": false
+     }
+    }
+   }
+  ],
+  "ref": "ask:819",
+  "step": "확인하기",
+  "line": "허용하면 이 일 동안만 켜요.",
+  "detail": "미리보기: 책방 전단 맞추기",
+  "detail_label": "내용",
+  "until": 1798022756
+ },
+ "카드-고르기": {
+  "kind": "ask",
+  "form": "choose",
+  "text": "첫 화면 색을 어느 쪽으로 할까요?",
+  "note": "책 표지가 돋보이는 쪽을 추천해요.",
+  "acts": [
+   {
+    "id": "o0",
+    "label": "종이색",
+    "sub": "따뜻한 흰 바탕에 책 표지만 색이 있어요.",
+    "rec": true,
+    "call": {
+     "path": "/ask/813",
+     "body": {
+      "pick": 0
+     }
+    }
+   },
+   {
+    "id": "o1",
+    "label": "짙은 초록",
+    "sub": "간판 색과 같아서 가게가 떠올라요.",
+    "call": {
+     "path": "/ask/813",
+     "body": {
+      "pick": 1
+     }
+    }
+   },
+   {
+    "id": "o2",
+    "label": "지금 그대로",
+    "sub": "흰 바탕을 그대로 둬요.",
+    "call": {
+     "path": "/ask/813",
+     "body": {
+      "pick": 2
+     }
+    }
+   }
+  ],
+  "ref": "ask:813",
+  "step": "고르기",
+  "job": 903,
+  "write": {
+   "path": "/ask/813",
+   "body": {},
+   "key": "text",
+   "hint": "다르게 쓰기"
+  },
+  "line": "책 표지가 돋보이는 쪽을 추천해요.",
+  "close": {
+   "path": "/ask/813",
+   "body": {
+    "allow": false
+   }
+  }
+ },
+ "카드-메일": {
+  "kind": "ask",
+  "text": "메일을 보낼까요?",
+  "note": "guest@example.com · 예약 안내",
+  "acts": [
+   {
+    "id": "allow",
+    "label": "이번만 허용",
+    "call": {
+     "path": "/ask/822",
+     "body": {
+      "allow": true,
+      "after": 5
+     }
+    }
+   },
+   {
+    "id": "deny",
+    "label": "거절",
+    "call": {
+     "path": "/ask/822",
+     "body": {
+      "allow": false
+     }
+    }
+   }
+  ],
+  "ref": "ask:822",
+  "step": "확인하기",
+  "line": "guest@example.com · 예약 안내",
+  "detail": "보내는 계정  shop@example.com\n받는 사람  guest@example.com\n제목  예약 안내\n\n토요일 3시 자리를 잡아 두었어요.",
+  "detail_label": "내용",
+  "until": 1798022276
+ },
+ "카드-시작전": {
+  "kind": "ask",
+  "text": "이대로 시작할까요?",
+  "note": "날짜와 자리를 고르면 예약되는 화면",
+  "acts": [
+   {
+    "id": "allow",
+    "label": "시작",
+    "call": {
+     "path": "/ask/814",
+     "body": {
+      "allow": true
+     }
+    }
+   },
+   {
+    "id": "deny",
+    "label": "담아 두기",
+    "call": {
+     "path": "/ask/814",
+     "body": {
+      "allow": false
+     }
+    }
+   }
+  ],
+  "ref": "ask:814",
+  "step": "확인하기",
+  "write": {
+   "path": "/ask/814",
+   "body": {
+    "allow": true
+   },
+   "key": "fix",
+   "hint": "이렇게 고쳐서 시작"
+  },
+  "line": "날짜와 자리를 고르면 예약되는 화면",
+  "detail": "안 하는 것: 결제는 넣지 않아요\n걸릴 시간: 40분쯤",
+  "detail_label": "내용",
+  "until": 1798025756
+ },
+ "카드-어림": {
+  "kind": "ask",
+  "text": "시작해도 될까요?",
+  "note": "걸릴 시간 40분쯤, 5시간 한도의 30%쯤 쓸 것 같아요.",
+  "acts": [
+   {
+    "id": "allow",
+    "label": "시작",
+    "call": {
+     "path": "/ask/820",
+     "body": {
+      "allow": true
+     }
+    }
+   },
+   {
+    "id": "deny",
+    "label": "그만두기",
+    "call": {
+     "path": "/ask/820",
+     "body": {
+      "allow": false
+     }
+    }
+   }
+  ],
+  "ref": "ask:820",
+  "step": "확인하기",
+  "line": "걸릴 시간 40분쯤, 5시간 한도의 30%쯤 쓸 것 같아요.",
+  "until": 1798025756
+ },
+ "카드-올리기": {
+  "kind": "ship",
+  "text": "올릴까요?",
+  "sub": "올릴까요? 책방 사이트에 반영",
+  "note": "책방 사이트에 반영",
+  "acts": [
+   {
+    "id": "ship",
+    "label": "서버에 반영",
+    "call": {
+     "path": "/ask/815",
+     "body": {
+      "allow": true,
+      "after": 5
+     }
+    }
+   },
+   {
+    "id": "later",
+    "label": "나중에",
+    "call": {
+     "path": "/ask/815",
+     "body": {
+      "allow": false
+     }
+    }
+   }
+  ],
+  "ref": "ask:815",
+  "step": "올리기",
+  "line": "책방 사이트에 반영",
+  "close": {
+   "path": "/ask/815",
+   "body": {
+    "allow": false
+   }
+  }
+ },
+ "카드-키": {
+  "kind": "ask",
+  "text": "WEATHER 키를 빌려줄까요?",
+  "note": "키 값은 AI에게 보이지 않아요.",
+  "acts": [
+   {
+    "id": "allow",
+    "label": "이 일 동안",
+    "call": {
+     "path": "/ask/816",
+     "body": {
+      "allow": true
+     }
+    }
+   },
+   {
+    "id": "deny",
+    "label": "거절",
+    "call": {
+     "path": "/ask/816",
+     "body": {
+      "allow": false
+     }
+    }
+   },
+   {
+    "id": "once",
+    "label": "이번만",
+    "call": {
+     "path": "/ask/816",
+     "body": {
+      "allow": true,
+      "note": "once"
+     }
+    }
+   },
+   {
+    "id": "always",
+    "label": "늘",
+    "place": "more",
+    "call": {
+     "path": "/ask/816",
+     "body": {
+      "allow": true,
+      "note": "always"
+     }
+    }
+   }
+  ],
+  "ref": "ask:816",
+  "step": "확인하기",
+  "line": "키 값은 AI에게 보이지 않아요.",
+  "detail": "GET api.example.com/v1/today",
+  "detail_label": "주소",
+  "until": 1798025756
+ },
+ "카드-확인못한전송": {
+  "kind": "ask",
+  "text": "확인 못 한 전송이 있어요",
+  "note": "멈추기 전에 보내던 것: 메일 보내기",
+  "acts": [
+   {
+    "id": "allow",
+    "label": "확인했고 이어하기",
+    "call": {
+     "path": "/ask/821",
+     "body": {
+      "allow": true
+     }
+    }
+   },
+   {
+    "id": "deny",
+    "label": "그만두기",
+    "call": {
+     "path": "/ask/821",
+     "body": {
+      "allow": false
+     }
+    }
+   }
+  ],
+  "ref": "ask:821",
+  "step": "확인하기",
+  "line": "멈추기 전에 보내던 것: 메일 보내기",
+  "detail": "보냈는지 Gmail·Drive나 해당 앱에서 먼저 확인해 주세요. 확인하지 않고 이어 가면 같은 것을 또 보낼 수 있어요.",
+  "detail_label": "내용"
+ },
+ "허용-5초-기다리는-중": {
+  "kind": "ask",
+  "text": "GitHub에 PR을 만들어도 될까요?",
+  "note": "제목: 새판. 저장소를 보는 사람이 모두 볼 수 있어요.",
+  "acts": [
+   {
+    "id": "allow",
+    "label": "허용",
+    "call": {
+     "path": "/ask/3",
+     "body": {
+      "allow": true,
+      "after": 5
+     }
+    }
+   },
+   {
+    "id": "deny",
+    "label": "거절",
+    "call": {
+     "path": "/ask/3",
+     "body": {
+      "allow": false
+     }
+    }
+   },
+   {
+    "id": "once",
+    "label": "이번만",
+    "call": {
+     "path": "/ask/3",
+     "body": {
+      "allow": true,
+      "scope": "once",
+      "after": 5
+     }
+    }
+   }
+  ],
+  "ref": "ask:3",
+  "step": "확인하기",
+  "line": "제목: 새판. 저장소를 보는 사람이 모두 볼 수 있어요.",
+  "detail": "gh pr create --title 새판",
+  "detail_label": "명령",
+  "until": 1798025810,
+  "hold": {
+   "left": 5.0,
+   "until": 1798022215,
+   "text": "허용했어요. {n}초 뒤 만들어요",
+   "undo": {
+    "path": "/ask/3/undo",
+    "body": {}
+   }
+  }
+ },
+ "허용-기억할-수-없음": {
+  "kind": "ask",
+  "text": "GitHub에 PR을 만들어도 될까요?",
+  "note": "제목: 새판. 저장소를 보는 사람이 모두 볼 수 있어요.",
+  "acts": [
+   {
+    "id": "allow",
+    "label": "허용",
+    "call": {
+     "path": "/ask/3",
+     "body": {
+      "allow": true,
+      "after": 5
+     }
+    }
+   },
+   {
+    "id": "deny",
+    "label": "거절",
+    "call": {
+     "path": "/ask/3",
+     "body": {
+      "allow": false
+     }
+    }
+   },
+   {
+    "id": "once",
+    "label": "이번만",
+    "call": {
+     "path": "/ask/3",
+     "body": {
+      "allow": true,
+      "scope": "once",
+      "after": 5
+     }
+    }
+   }
+  ],
+  "ref": "ask:3",
+  "step": "확인하기",
+  "line": "제목: 새판. 저장소를 보는 사람이 모두 볼 수 있어요.",
+  "detail": "gh pr create --title 새판",
+  "detail_label": "명령",
+  "until": 1798025810
+ },
+ "허용-세-단추": {
+  "id": 1,
+  "kind": "명령",
+  "title": "프로그램을 꺼도 될까요?",
+  "what": "이름으로 찾아 프로그램 끄기: Preview · 허용하면 다음부터 묻지 않는 것: Preview 끄기",
+  "from": "새 책 소개 글 세 편",
+  "remember": true,
+  "cat": "tweak",
+  "why": "'프로그램 끄기와 Mac 설정 값 바꾸기' 종류예요. 처음 한 번만 물어요.",
+  "job": {
+   "id": 1,
+   "title": "새 책 소개 글 세 편",
+   "step": "책 정보 찾기",
+   "asked": "새 책 소개 글 세 편 써줘"
+  },
+  "does": [
+   "이름으로 찾아 프로그램 끄기: Preview"
+  ],
+  "if_yes": "위 프로그램이 꺼져요. 그 프로그램에서 저장하지 않은 것은 잃을 수 있어요.",
+  "if_no": "이 동작만 건너뛰고, 나머지 일은 이어서 해요.",
+  "detail": "killall Preview",
+  "left_min": 59,
+  "card": {
+   "kind": "ask",
+   "text": "프로그램을 꺼도 될까요?",
+   "note": "Preview. 저장하지 않은 것은 사라질 수 있어요.",
+   "acts": [
+    {
+     "id": "allow",
+     "label": "허용",
+     "call": {
+      "path": "/ask/1",
+      "body": {
+       "allow": true
+      }
+     }
+    },
+    {
+     "id": "deny",
+     "label": "거절",
+     "call": {
+      "path": "/ask/1",
+      "body": {
+       "allow": false
+      }
+     }
+    },
+    {
+     "id": "once",
+     "label": "이번만",
+     "call": {
+      "path": "/ask/1",
+      "body": {
+       "allow": true,
+       "scope": "once"
+      }
+     }
+    }
+   ],
+   "ref": "ask:1",
+   "step": "확인하기",
+   "line": "Preview. 저장하지 않은 것은 사라질 수 있어요.",
+   "detail": "killall Preview",
+   "detail_label": "명령",
+   "until": 1798025810,
+   "batch": true
+  }
+ }
+}
