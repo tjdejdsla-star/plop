@@ -59,4 +59,5 @@ fn state(app: &A, out: &mut Map<String, Value>) {
     out.insert("brains".into(), json!([])); // 기억을 함께 읽는 다른 AI. 윈도우에는 아직 없다
 }
 
-pub const PIECE: Piece = Piece { name: "addons", routes: pages::routes, state, start: plan::recover, every: 60, tick, ..Piece::NONE };
+pub const PIECE: Piece =
+    Piece { name: "addons", also: &[("addonplan", 1)], routes: pages::routes, state, start: plan::recover, every: 60, tick, ..Piece::NONE };
