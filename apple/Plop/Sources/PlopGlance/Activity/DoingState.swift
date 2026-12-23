@@ -28,11 +28,11 @@ public nonisolated struct DoingState: Codable, Hashable, Sendable {
 
     public init() {}
 
-    /// 하는 중도 내 차례도 없으면 nil.
+    /// 하는 중인 일도, 멈춘 채 답을 기다리는 일도 없으면 nil. 쌓아 둔 확인거리 때문에 현황이 남아 있지는 않는다.
     public init?(_ glance: Glance) {
         (works, turns) = (glance.works.count, glance.asks.count)
         // 막힌 일의 물음은 하는 중인 일보다 급하다
-        if let ask = glance.asks.first {
+        if let ask = glance.asks.first(where: \.isBlock) {
             (phase, title, line, ai) = (.asking, ask.text, ask.title, ask.ai)
             (self.ask, acts) = (ask.id, ask.acts.map { Act(id: $0.id, label: $0.label, isBest: $0.isBest) })
         } else if let work = glance.works.first {

@@ -151,7 +151,7 @@ public struct GlanceGallery: View {
 
     private static var many: Kept {
         var kept = Kept.sample
-        kept.glance.asks += [Glance.Ask(id: "mine:4", text: say("서른두 권을 한 표로 모았어요"), title: say("책 목록"), line: nil, ai: .gemini, acts: [], check: 4, place: Spot.turns)]
+        kept.glance.asks += [Glance.Ask(id: "mine:4", text: say("서른두 권을 한 표로 모았어요"), title: say("책 목록"), line: nil, ai: .gemini, isBlock: false, acts: [], check: 4, place: Spot.turns)]
         return kept
     }
 

@@ -14,7 +14,8 @@ public nonisolated struct Envelope: Sendable {
     public func fill(_ content: UNMutableNotificationContent) {
         content.title = note.title
         content.body = note.body
-        content.userInfo.merge(note.userInfo) { $1 }
+        // 봉투 밖에 적힌 것은 누가 적었는지 모른다. 어디로 갈지는 봉투 안의 것만 믿는다
+        content.userInfo = note.userInfo
         // 새 이름을 모르는 앱을 위해 옛 이름도 함께 온다. 아는 이름이면 새것이 먼저다
         let kinds = [note.data["category2"]?.text, note.category].compactMap(\.self)
         if let kind = kinds.first(where: { NoticeKind(rawValue: $0) != nil }) { content.categoryIdentifier = kind }
