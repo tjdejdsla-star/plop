@@ -1,7 +1,7 @@
 //! 어느 폴더가 일할 곳이 될 수 있나, 그리고 그 폴더를 화면과 AI 에 보일 모양. 이름과 표시 파일만 보고 내용은 읽지 않는다.
 use super::words::{self, norm};
 use crate::util::*;
-use crate::{conf, os};
+use crate::{conf, os, paths};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
@@ -133,7 +133,7 @@ impl Ground {
 
     /// 사람이 적은 자리를 진짜 자리로. 온전한 길이 아니거나 `..` 가 있으면 받지 않는다.
     pub fn real(&self, text: &str) -> Option<PathBuf> {
-        if text.is_empty() || text.len() > 3000 || text.chars().any(tricky) {
+        if text.is_empty() || text.len() > 3000 || text.chars().any(tricky) || !paths::plain(text) {
             return None;
         }
         let p = match text.strip_prefix(['~']).map(|r| r.trim_start_matches(['/', '\\'])) {

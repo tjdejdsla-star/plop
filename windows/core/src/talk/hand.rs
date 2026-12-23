@@ -1,6 +1,6 @@
 //! 말에서 떼어 낸 것을 받는 자리: 적어 두기, 예약, plop 에 대한 의견(server/keep.py, schedule.py book).
 //!
-//! 예약이나 메모를 맡는 조각은 아래 KEEPERS 에 한 줄을 더해 표시 하나를 받는다. 받을 조각이 없으면 사용자에게 사실대로 말한다.
+//! 예약이나 메모를 맡는 조각은 아래 KEEPERS 에 한 줄을 더해 표시 하나를 받는다.
 use crate::prelude::*;
 
 pub use super::marks::{FEEDBACK as MARK_FEEDBACK, KEEP as MARK_KEEP, TASK as MARK_TASK, WHEN as MARK_WHEN};
@@ -22,24 +22,19 @@ pub struct Slip<'a> {
 /// 표시 하나를 맡는 함수: 답에 덧붙일 한 줄을 준다. 못 맡으면 None(일로 넘긴다).
 pub type Keeper = fn(&A, &Slip) -> Option<String>;
 
-/// 표시 → 맡는 함수. 위에서부터 묻고, 아무도 안 맡으면 `book_nobody` 처럼 사실대로 말한다.
-const KEEPERS: &[(&str, Keeper)] = &[(MARK_KEEP, |a, s| Some(keep(a, s.line)))];
+/// 표시 → 맡는 함수. 위에서부터 묻는다.
+const KEEPERS: &[(&str, Keeper)] = &[(MARK_KEEP, |a, s| Some(keep(a, s.line))), (MARK_WHEN, crate::schedule::book)];
 
 pub const FEEDBACK: &str = "plop 피드백으로 적어 뒀어요. plop 을 만드는 쪽에서 읽고 고칩니다.";
-const NO_SCHEDULE: &str = "아직 윈도우에서는 예약을 못 해요. 때가 되면 다시 말해 주세요.";
 
 /// 표시가 붙은 줄을 맡긴다. None 이면 일로 넘긴다.
 pub(super) fn give(app: &A, mark: &str, slip: &Slip) -> Option<String> {
-    let mut keepers = KEEPERS.iter().filter(|(m, _)| *m == mark).peekable();
-    if keepers.peek().is_none() && mark == MARK_WHEN {
-        return Some(NO_SCHEDULE.into());
-    }
-    keepers.find_map(|(_, f)| f(app, slip))
+    KEEPERS.iter().filter(|(m, _)| *m == mark).find_map(|(_, f)| f(app, slip))
 }
 
-/// 간직해 달라는 말과 사람이 몸으로 할 일을 메모에 담고, 어디에 적었는지 말한다.
+/// 간직해 달라는 말과 사람이 몸으로 할 일: 때가 있으면 일정에, 없으면 메모에 담고, 어디에 적었는지 말한다.
 pub fn keep(app: &A, line: &str) -> String {
-    crate::memo::put(app, line)
+    crate::schedule::appoint(app, line, "hub").unwrap_or_else(|| crate::memo::put(app, line))
 }
 
 #[cfg(test)]
@@ -47,8 +42,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_mark_without_a_keeper_is_told_as_it_is() {
-        assert!(!KEEPERS.iter().any(|(m, _)| *m == MARK_WHEN), "예약 조각이 붙으면 이 시험을 바꾼다");
-        assert!(NO_SCHEDULE.contains("못 해요"));
+    fn every_mark_that_is_not_work_has_a_keeper() {
+        for mark in [MARK_KEEP, MARK_WHEN] {
+            assert!(KEEPERS.iter().any(|(m, _)| *m == mark), "{mark}");
+        }
     }
 }

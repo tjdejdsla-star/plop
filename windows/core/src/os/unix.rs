@@ -8,22 +8,59 @@ pub fn memory() -> Option<(u64, u64)> {
     Some((kb("MemAvailable:")? * 1024, kb("MemTotal:")? * 1024))
 }
 
-/// /proc/net/tcp 에서 그 연결의 자리(inode)를 찾고, 그것을 쥔 프로그램을 찾는다.
-pub fn peer(port: u16, server: u16) -> Option<u32> {
-    let table = std::fs::read_to_string("/proc/net/tcp").ok()?;
-    let inode = table.lines().skip(1).find_map(|l| {
-        let c: Vec<&str> = l.split_whitespace().collect();
-        let port_of = |s: &str| u16::from_str_radix(s.rsplit(':').next()?, 16).ok();
-        (port_of(c.get(1)?)? == port && port_of(c.get(2)?)? == server).then(|| c.get(9).map(|s| s.to_string()))?
-    })?;
-    let want = format!("socket:[{inode}]");
-    std::fs::read_dir("/proc").ok()?.flatten().filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok()).find(|pid| {
-        std::fs::read_dir(format!("/proc/{pid}/fd"))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .any(|f| std::fs::read_link(f.path()).is_ok_and(|p| p.as_os_str() == want.as_str()))
-    })
+fn pids() -> impl Iterator<Item = u32> {
+    std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| e.file_name().to_str()?.parse().ok())
+}
+
+pub mod ports {
+    use crate::os::Holder;
+    use std::path::PathBuf;
+
+    /// 연결의 표 한 줄: 이쪽 포트, 저쪽 포트, 상태, 자리(inode). 볼 수 없으면 None.
+    fn table(file: &str) -> Option<Vec<(u16, u16, String, String)>> {
+        let text = std::fs::read_to_string(file).ok()?;
+        let port = |s: &str| u16::from_str_radix(s.rsplit(':').next()?, 16).ok();
+        let row = |l: &str| {
+            let c: Vec<&str> = l.split_whitespace().collect();
+            Some((port(c.get(1)?)?, port(c.get(2)?)?, c.get(3)?.to_string(), c.get(9)?.to_string()))
+        };
+        Some(text.lines().skip(1).filter_map(row).collect())
+    }
+
+    /// 그 자리(inode)를 쥔 프로그램.
+    fn holder(inode: &str) -> Option<u32> {
+        let want = format!("socket:[{inode}]");
+        super::pids().find(|pid| {
+            let files = std::fs::read_dir(format!("/proc/{pid}/fd")).into_iter().flatten().flatten();
+            files.into_iter().any(|f| std::fs::read_link(f.path()).is_ok_and(|p| p.as_os_str() == want.as_str()))
+        })
+    }
+
+    /// 닫은 연결의 자리는 0 이다.
+    pub fn peer(port: u16, server: u16) -> Holder {
+        let Some(all) = table("/proc/net/tcp") else { return Holder::Unknown };
+        let seat = all.into_iter().find(|r| r.0 == port && r.1 == server).filter(|r| r.3 != "0");
+        seat.and_then(|r| holder(&r.3)).map_or(Holder::Gone, Holder::Program)
+    }
+
+    pub fn listening() -> Vec<(u16, u32)> {
+        const LISTEN: &str = "0A";
+        let rows = ["/proc/net/tcp", "/proc/net/tcp6"].into_iter().filter_map(table).flatten().filter(|r| r.2 == LISTEN);
+        rows.filter_map(|r| Some((r.0, holder(&r.3)?))).collect()
+    }
+
+    pub fn folder(pid: u32) -> Option<PathBuf> {
+        std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
+    }
+}
+
+pub fn windowed() -> std::collections::HashSet<u32> {
+    Default::default()
+}
+
+pub fn end(pid: u32) -> Result<(), String> {
+    let o = Command::new("kill").arg(pid.to_string()).output().map_err(|e| e.to_string())?;
+    o.status.success().then_some(()).ok_or_else(|| String::from_utf8_lossy(&o.stderr).trim().to_string())
 }
 
 pub fn parent(pid: u32) -> Option<u32> {
@@ -37,15 +74,17 @@ pub fn started(pid: u32) -> Option<u64> {
 }
 
 pub fn processes() -> Vec<super::Process> {
-    let pids = std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok());
-    pids.filter_map(|pid| {
-        let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?.trim().to_string();
-        Some(super::Process { pid, parent: parent(pid)?, name })
-    })
-    .collect()
+    pids()
+        .filter_map(|pid| {
+            let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?.trim().to_string();
+            Some(super::Process { pid, parent: parent(pid)?, name })
+        })
+        .collect()
 }
 
 pub fn keep_awake(_on: bool) {}
+
+pub fn note_version(_version: &str) {}
 
 pub mod secret {
     use std::path::PathBuf;

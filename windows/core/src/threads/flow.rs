@@ -40,10 +40,11 @@ pub fn phase(s: &Store, page: &Page, t: &Row) -> Phase {
 
 fn of_jobs(s: &Store, page: &Page, t: &Row) -> Phase {
     let jobs = page.jobs(t.i("id"));
-    let Some(last) = jobs.last() else {
-        return Phase { name: "done", now: "대화".into(), ..Phase::default() };
+    let signal = page.signals.get(&t.i("id")).map(crate::signals::need);
+    let mut need = match need(s, page, &jobs) {
+        Value::Null => signal.unwrap_or(Value::Null),
+        need => need,
     };
-    let mut need = need(s, page, &jobs);
     let steps = steps(s, &jobs, &need);
     if !need.is_null() {
         if !truthy(&need["sub"]) {
@@ -51,6 +52,9 @@ fn of_jobs(s: &Store, page: &Page, t: &Row) -> Phase {
         }
         return Phase { name: "me", now: st(&need["text"]).into(), need, steps, ..Phase::default() };
     }
+    let Some(last) = jobs.last() else {
+        return Phase { name: "done", now: "대화".into(), ..Phase::default() };
+    };
     if live(&jobs) {
         return Phase { name: "run", now: plain(&now_line(page, t.i("id")).0, Some(60)), steps, ..Phase::default() };
     }

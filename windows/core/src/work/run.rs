@@ -5,6 +5,7 @@ use super::turn::{self, Before, Took};
 use super::{ending, folders, ga, handoff, offline, quick, rest, steps};
 use crate::app::A;
 use crate::engines::{self, Fail};
+use crate::site;
 use crate::store::Row;
 use crate::util::*;
 use serde_json::{json, Value};
@@ -37,7 +38,10 @@ pub fn run(app: &A, jid: i64, first: Result<Choice, NoAi>) {
             return halted(app, &j, halt);
         }
         if took.out.ok() {
-            return ending::finish(app, &j, &took);
+            return match site::settle(app, &j, &took.out.text) {
+                site::End::Done(done) => ending::finish(app, &j, &took, &done),
+                site::End::Again(words) => overlapped(app, &j, &took, &words),
+            };
         }
         let fail = took.out.fail.unwrap_or(Fail::Other);
         if fail == Fail::Limit {
@@ -55,6 +59,12 @@ pub fn run(app: &A, jid: i64, first: Result<Choice, NoAi>) {
         }
         before = Some(hand_over(app, &j, &c, &took, fail));
     }
+}
+
+/// 고친 것이 다른 작업과 겹쳤다. 같은 AI 가 하던 대화에서 겹침을 풀게 다시 줄에 세운다.
+fn overlapped(app: &A, j: &Row, took: &Took, words: &str) {
+    keep_text(app, j.i("id"), took.words());
+    app.store.update_job(j.i("id"), json!({"status": "queued", "step": 1, "error": null, "followup": words}));
 }
 
 /// 그 모델만의 한도였으면 같은 AI 의 다른 모델이 새 대화로 이어받는다. 이을 모델이 없으면 None.

@@ -5,8 +5,8 @@
 //!   files   결과 파일 찾기와 내주기              page    글을 한 장짜리 페이지로
 //!   thumbs  작은 미리 보기                       shots   고친 앱의 전후 화면
 //!   show    결과에서 보일 것 고르기              done    끝난 일을 화면에 보일 모양으로
-//!   checks  내가 확인할 것                          changes 일이 git 폴더에서 바꾼 파일
-//!   browse  일하는 폴더 둘러보기
+//!   checks  내가 확인할 것                        changes 일이 git 폴더에서 바꾼 파일
+//!   browse  일하는 폴더 둘러보기                  used    결과마다 쓴 시간과 양
 //!   serve   결과를 보여 주는 주소                  rewrite 가벼운 AI 로 보고를 고쳐 쓰고 다음 걸음 채우기
 pub mod blocks;
 mod browse;
@@ -24,7 +24,11 @@ mod serve;
 pub mod shots;
 pub mod show;
 pub mod thumbs;
+pub mod used;
 pub mod words;
+
+pub use browse::resolve as folder_at;
+pub use changes::finished as recount;
 
 use crate::app::A;
 use crate::http::Router;

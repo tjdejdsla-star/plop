@@ -2,14 +2,16 @@
 use super::choose::Choice;
 use super::desk::desk;
 use super::prompt::{self, Setup};
-use super::{folder_of, handoff, quick, steps};
+use super::{folders, handoff, quick, steps};
 use crate::app::A;
-use crate::engines::{empty_usage, Event, Fail, Outcome, Req, Role, Tools};
+use crate::engines::{Event, Fail, Outcome, Req, Role, Tools};
 use crate::store::{Row, ToolStart};
+use crate::term::output;
 use crate::util::*;
-use crate::{conf, usage};
+use crate::{conf, site, usage};
 use regex::Regex;
 use serde_json::{json, Value};
+use std::path::PathBuf;
 use std::sync::LazyLock;
 use std::time::Duration;
 
@@ -65,9 +67,11 @@ pub fn take(app: &A, j: &Row, c: &Choice, before: Option<&Before>, more: bool) -
         j.i("id"),
         json!({"status": "running", "step": 2, "plan": plan, "started": began, "error": null, "engine": c.pick.engine, "model": or_null(&c.pick.model)}),
     );
+    // 자리부터 낸다: 지시문에 그 자리가 적힌다
+    let cwd = if j.s("kind") == "review" { conf::work_dir() } else { site::enter(app, j, folders::home_of(app, j)) };
     let setup = Setup { resume, fresh, active, before: before.map(|b| b.label.as_str()), label: &c.pick.label };
     let texts = prompt::build(app, j, &setup);
-    let call = Call { app, j, c, system: texts.system, more, limit: time_limit(j), began };
+    let call = Call { app, j, c, system: texts.system, cwd, more, limit: time_limit(j), began };
     let session = j.os("session_id").filter(|_| resume).map(String::from);
     let mut took = call.go(texts.prompt, session, if resume { "followup" } else { "work" });
     took.resumed = resume;
@@ -100,6 +104,7 @@ struct Call<'a> {
     j: &'a Row,
     c: &'a Choice,
     system: String,
+    cwd: PathBuf,
     more: bool,
     limit: Duration,
     began: f64,
@@ -116,18 +121,21 @@ impl Call<'_> {
             system: self.system.clone(),
             model: c.pick.model.clone(),
             effort: c.pick.effort.clone(),
-            cwd: if review { conf::work_dir() } else { folder_of(app, j) },
+            cwd: self.cwd.clone(),
             resume: session,
             tools: if review { Tools::Read } else { Tools::All },
             limit: self.limit,
             job: Some(jid),
+            env: if review { vec![] } else { crate::keybox::env(app, jid) },
             stream: review || quick,
             light: quick,
             ..Req::new(Role::Work, prompt)
         };
         let started = now();
         let mut ear = Ear { app, j, c, acted: false, gemini: 0, said: String::new() };
+        output::begin(app, jid, &c.pick.label);
         let mut out = c.engine.run(app, &req, &mut |ev| ear.hear(ev), &stop);
+        output::end(app, jid, &out);
         app.store.tool_close_all(jid, "실행이 끝나 결과를 받지 못했어요.");
         let silent = desk(app).at(jid, |s| s.silent).flatten();
         if silent.is_some() {
@@ -145,12 +153,8 @@ impl Call<'_> {
     }
 
     fn record(&self, kind: &str, started: f64, out: &Outcome, gemini: i64) {
-        let mut u = if out.usage.is_object() { out.usage.clone() } else { empty_usage() };
+        let mut u = out.spent(started);
         u["gemini"] = json!(gemini);
-        u["ok"] = json!(out.ok());
-        if int(&u["duration_ms"]) == 0 {
-            u["duration_ms"] = json!(((now() - started) * 1000.0) as i64);
-        }
         let model = out.model.as_deref().unwrap_or(&self.c.pick.model);
         self.app.store.add_run(Some(self.j.i("id")), kind, started, &u, Some(&self.c.pick.engine), Some(model));
     }
@@ -195,6 +199,7 @@ impl Ear<'_> {
         let (s, jid) = (&self.app.store, self.j.i("id"));
         let d = desk(self.app);
         d.at(jid, |seat| seat.heard = now());
+        output::hear(self.app, jid, &ev);
         self.acted |= matches!(ev, Event::Delta(_) | Event::Text(_) | Event::Tool { .. } | Event::ToolEnd { .. });
         match ev {
             Event::Session(id) => s.update_job_quiet(jid, json!({"session_id": id})),

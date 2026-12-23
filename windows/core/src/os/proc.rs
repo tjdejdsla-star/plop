@@ -3,6 +3,7 @@
 //! - 윈도우에서 검은 창이 뜨지 않는다.
 //! - 끝낼 때는 그 프로그램이 띄운 것까지 함께 끝낸다(윈도우 Job Object, 리눅스 프로세스 묶음).
 //! - plop 이 꺼지면 띄운 것도 함께 꺼진다.
+use parking_lot::Mutex;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -14,6 +15,14 @@ pub struct Proc {
     tree: Tree,
 }
 
+/// 지금 돌고 있는, plop 이 띄운 것들.
+static LIVE: Mutex<Vec<Tree>> = Mutex::new(vec![]);
+
+/// plop 이 띄운 것이거나 그것이 띄운 것인가. 중간의 부모가 먼저 끝난 손자도 안다.
+pub fn ours(pid: u32) -> bool {
+    LIVE.lock().iter().any(|t| t.holds(pid))
+}
+
 /// 밖에서 끝낼 때 쓰는 손잡이. 복사해 다른 스레드에 줄 수 있다.
 #[derive(Clone)]
 pub struct Killer(Tree);
@@ -23,10 +32,30 @@ impl Killer {
         self.0.kill()
     }
 
+    /// 이 프로그램이 띄운 것 가운데 하나인가.
+    pub fn holds(&self, pid: u32) -> bool {
+        self.0.holds(pid)
+    }
+
     /// 자식까지 그 자리에 세우거나(true) 다시 돌린다(false). 끝난 프로그램이면 false.
     pub fn freeze(&self, on: bool) -> bool {
         self.0.freeze(on)
     }
+
+    /// 터미널이 닫혔다고 알린다. 윈도우에는 그런 신호가 없어 false.
+    pub fn hang_up(&self) -> bool {
+        self.0.hang_up()
+    }
+
+    /// 그 프로그램과 거기서 나온 것의 번호(윈도우에서만 안다).
+    pub fn pids(&self) -> Vec<u32> {
+        self.0.pids()
+    }
+}
+
+/// 다른 길(터미널)로 띄운 프로그램의 무리를 안다. 띄운 것(spawn)과 달리 plop 이 꺼져도 함께 끝나지 않는다.
+pub fn follow(pid: u32) -> Killer {
+    Killer(Tree::of_pid(pid))
 }
 
 impl Proc {
@@ -63,6 +92,7 @@ impl Drop for Proc {
             self.tree.kill();
             let _ = self.child.wait();
         }
+        LIVE.lock().retain(|t| !t.same(&self.tree));
     }
 }
 
@@ -71,7 +101,14 @@ pub fn spawn(cmd: &mut Command) -> io::Result<Proc> {
     quiet(cmd);
     let child = cmd.spawn()?;
     let tree = Tree::of(&child);
+    LIVE.lock().push(tree.clone());
     Ok(Proc { child, tree })
+}
+
+/// plop 이 꺼져도 남아야 하는 것(새 판으로 바꾸기, 지우기)만 이렇게 띄운다. 입출력은 잇지 않는다.
+pub fn leave(cmd: &mut Command) -> io::Result<Child> {
+    quiet(cmd);
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()
 }
 
 pub struct Output {
@@ -146,7 +183,10 @@ mod sys {
     use windows_sys::Win32::Globalization::{MultiByteToWideChar, CP_OEMCP};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32};
     use windows_sys::Win32::System::JobObjects::*;
-    use windows_sys::Win32::System::Threading::{OpenThread, ResumeThread, SuspendThread, CREATE_NO_WINDOW, THREAD_SUSPEND_RESUME};
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, OpenThread, ResumeThread, SuspendThread, CREATE_NO_WINDOW, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA, PROCESS_TERMINATE,
+        THREAD_SUSPEND_RESUME,
+    };
 
     pub const ENDS: [&str; 4] = [".exe", ".cmd", ".bat", ""];
 
@@ -174,6 +214,23 @@ mod sys {
 
     impl Tree {
         pub fn of(child: &Child) -> Tree {
+            Tree::holding(child.as_raw_handle() as HANDLE, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)
+        }
+
+        pub fn of_pid(pid: u32) -> Tree {
+            // SAFETY: 막 띄운 프로그램의 손잡이를 열어 잡에 넣고 닫는다. 부르는 쪽이 자식을 쥐고 있어 번호가 바뀌지 않는다
+            unsafe {
+                let h = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, pid);
+                if h.is_null() {
+                    return Tree(None);
+                }
+                let tree = Tree::holding(h, 0);
+                CloseHandle(h);
+                tree
+            }
+        }
+
+        fn holding(process: HANDLE, limits: u32) -> Tree {
             // SAFETY: 만든 손잡이를 Job 이 들고 있다가 닫는다
             unsafe {
                 let h = CreateJobObjectW(std::ptr::null(), std::ptr::null());
@@ -182,9 +239,9 @@ mod sys {
                 }
                 let job = Job(h);
                 let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
-                info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+                info.BasicLimitInformation.LimitFlags = limits;
                 SetInformationJobObject(h, JobObjectExtendedLimitInformation, std::ptr::from_ref(&info).cast(), size_of_val(&info) as u32);
-                AssignProcessToJobObject(h, child.as_raw_handle() as HANDLE);
+                AssignProcessToJobObject(h, process);
                 Tree(Some(Arc::new(job)))
             }
         }
@@ -194,6 +251,29 @@ mod sys {
                 // SAFETY: 살아 있는 손잡이
                 unsafe { TerminateJobObject(j.0, 1) };
             }
+        }
+
+        pub fn same(&self, other: &Tree) -> bool {
+            matches!((&self.0, &other.0), (Some(a), Some(b)) if Arc::ptr_eq(a, b))
+        }
+
+        pub fn holds(&self, pid: u32) -> bool {
+            let Some(j) = &self.0 else { return false };
+            let mut inside = 0;
+            // SAFETY: 보기만 하는 손잡이를 여기서 열고 닫는다. 잡의 손잡이는 살아 있다
+            unsafe {
+                let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+                if p.is_null() {
+                    return false;
+                }
+                let asked = IsProcessInJob(p, j.0, &mut inside);
+                CloseHandle(p);
+                asked != 0 && inside != 0
+            }
+        }
+
+        pub fn hang_up(&self) -> bool {
+            false
         }
 
         /// 잡에 든 프로그램의 스레드를 모두 세우거나 다시 돌린다.
@@ -210,7 +290,7 @@ mod sys {
                 t.dwSize = size_of::<THREADENTRY32>() as u32;
                 let mut more = Thread32First(snap, &mut t);
                 while more != 0 {
-                    if pids.contains(&(t.th32OwnerProcessID as usize)) {
+                    if pids.contains(&t.th32OwnerProcessID) {
                         let h = OpenThread(THREAD_SUSPEND_RESUME, 0, t.th32ThreadID);
                         if !h.is_null() {
                             hit |= if on { SuspendThread(h) } else { ResumeThread(h) } != u32::MAX;
@@ -224,7 +304,7 @@ mod sys {
             hit
         }
 
-        fn pids(&self) -> Vec<usize> {
+        pub fn pids(&self) -> Vec<u32> {
             /// 한 일이 이만큼 많은 프로그램을 띄우지는 않는다
             const MOST: usize = 256;
             #[repr(C)]
@@ -247,7 +327,7 @@ mod sys {
                     return vec![];
                 }
                 let n = (l.head.NumberOfProcessIdsInList as usize).min(MOST);
-                std::slice::from_raw_parts(std::ptr::addr_of!(l.head.ProcessIdList).cast::<usize>(), n).to_vec()
+                std::slice::from_raw_parts(std::ptr::addr_of!(l.head.ProcessIdList).cast::<usize>(), n).iter().map(|p| *p as u32).collect()
             }
         }
     }
@@ -291,8 +371,30 @@ mod sys {
             Tree(child.id())
         }
 
+        pub fn of_pid(pid: u32) -> Tree {
+            Tree(pid)
+        }
+
         pub fn kill(&self) {
             self.signal("-KILL");
+        }
+
+        pub fn same(&self, other: &Tree) -> bool {
+            self.0 == other.0
+        }
+
+        /// 띄울 때 만든 묶음(process group)에 들었나.
+        pub fn holds(&self, pid: u32) -> bool {
+            let group = |stat: String| stat.rsplit(')').next()?.split_whitespace().nth(2)?.parse::<u32>().ok();
+            std::fs::read_to_string(format!("/proc/{pid}/stat")).ok().and_then(group) == Some(self.0)
+        }
+
+        pub fn hang_up(&self) -> bool {
+            self.signal("-HUP")
+        }
+
+        pub fn pids(&self) -> Vec<u32> {
+            vec![]
         }
 
         pub fn freeze(&self, on: bool) -> bool {
@@ -324,6 +426,18 @@ mod tests {
         let t = Instant::now();
         let r = output(Command::new("sh").args(["-c", "sleep 30 & sleep 30"]), None, Duration::from_millis(200));
         assert!(r.is_err() && t.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn a_grandchild_is_known_even_when_its_parent_is_gone() {
+        let mut p = spawn(Command::new("sh").args(["-c", "(sleep 20 & echo $!) ; sleep 20"]).stdout(Stdio::piped())).unwrap();
+        let mut line = String::new();
+        io::BufRead::read_line(&mut io::BufReader::new(p.child.stdout.take().unwrap()), &mut line).unwrap();
+        let lost: u32 = line.trim().parse().unwrap();
+        assert_ne!(crate::os::parent(lost), Some(p.pid()));
+        assert!(ours(lost) && ours(p.pid()) && !ours(std::process::id()));
+        drop(p);
+        assert!(!ours(lost));
     }
 
     #[test]
@@ -369,6 +483,20 @@ mod tests {
         // 자식이 출력 통로를 쥐고 있어, 함께 끝나지 않으면 30초를 기다리게 된다
         let r = output(Command::new("cmd").args(["/c", "start /b ping -n 30 127.0.0.1 & ping -n 30 127.0.0.1"]), None, Duration::from_millis(700));
         assert!(r.is_err() && t.elapsed() < Duration::from_secs(10));
+    }
+
+    /// cmd 가 ping 을 띄우고 먼저 끝난다. 그래도 ping 은 plop 이 띄운 것으로 안다.
+    #[test]
+    fn a_grandchild_is_known_even_when_its_parent_is_gone() {
+        let hold =
+            spawn(Command::new("cmd").args(["/c", "start /b cmd /c start /b ping -n 20 127.0.0.1 & ping -n 20 127.0.0.1"]).stdout(Stdio::null())).unwrap();
+        let pings = || crate::os::processes().into_iter().filter(|x| x.name.eq_ignore_ascii_case("ping.exe") && ours(x.pid)).count();
+        let seen = (0..50).any(|_| {
+            std::thread::sleep(Duration::from_millis(100));
+            pings() == 2
+        });
+        assert!(seen && !ours(std::process::id()));
+        drop(hold);
     }
 
     #[test]

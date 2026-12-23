@@ -14,14 +14,14 @@ use std::sync::Arc;
 /// 자료 폴더는 온 프로그램에 하나라 시험을 한 줄로 세운다.
 static ONE: Mutex<()> = Mutex::new(());
 
-struct Desk {
-    app: A,
-    fakes: Arc<Fakes>,
+pub(super) struct Desk {
+    pub app: A,
+    pub fakes: Arc<Fakes>,
     _rt: tokio::runtime::Runtime,
     _one: MutexGuard<'static, ()>,
 }
 
-fn open(cfg: Value) -> Desk {
+pub(super) fn open(cfg: Value) -> Desk {
     let one = ONE.lock();
     let dir = std::env::temp_dir().join(format!("plop-work-{}", token(8)));
     std::fs::create_dir_all(dir.join("work")).unwrap();
@@ -45,7 +45,7 @@ impl Drop for Desk {
 }
 
 impl Desk {
-    fn add(&self, title: &str) -> i64 {
+    pub fn add(&self, title: &str) -> i64 {
         self.app.store.add_job(NewJob {
             raw: title.into(),
             title: title.into(),
@@ -56,16 +56,16 @@ impl Desk {
         })
     }
 
-    fn start(&self) {
+    pub fn start(&self) {
         queue::start(&self.app);
     }
 
-    fn status(&self, id: i64) -> String {
+    pub fn status(&self, id: i64) -> String {
         self.app.store.job(id).unwrap().s("status").to_string()
     }
 
     /// 그 상태가 될 때까지 기다린다.
-    fn until(&self, id: i64, status: &str) -> Row {
+    pub fn until(&self, id: i64, status: &str) -> Row {
         let got = self.app.store.wait_for(10.0, || self.app.store.job(id).filter(|j| j.s("status") == status));
         got.unwrap_or_else(|| {
             let j = self.app.store.job(id).unwrap();
@@ -74,8 +74,8 @@ impl Desk {
     }
 
     /// 화면이 보내는 것처럼 부른다. (상태 번호, 답)
-    fn ask(&self, method: &str, path: &str, body: Value) -> (u16, Value) {
-        let from = Peer::Local(([127, 0, 0, 1], 40000).into());
+    pub fn ask(&self, method: &str, path: &str, body: Value) -> (u16, Value) {
+        let from = Peer::Phone("시험".into());
         let raw = if body.is_null() { String::new() } else { body.to_string() };
         let mut heads = HeaderMap::new();
         heads.insert("host", "127.0.0.1".parse().unwrap());
@@ -87,7 +87,7 @@ impl Desk {
         }
     }
 
-    fn notes(&self, id: i64) -> String {
+    pub fn notes(&self, id: i64) -> String {
         self.app.store.job(id).unwrap().v("notes").to_string()
     }
 }

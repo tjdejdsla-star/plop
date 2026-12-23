@@ -15,7 +15,8 @@ use serde_json::{json, Map, Value};
 const STALE_LIMIT: f64 = 600.0;
 const STALE_PLAN: f64 = 1800.0;
 
-fn month_start() -> f64 {
+/// 이번 달 1일 0시.
+pub fn month_start() -> f64 {
     let t = Local::now();
     midnight(now() - (t.day() - 1) as f64 * 86400.0)
 }

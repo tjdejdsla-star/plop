@@ -1,0 +1,242 @@
+//! 일이 끝났을 때(server/worksite.py 의 finish·after_job): 고친 것을 원본에 합치고, 겹쳤으면 이어서 풀게 한다.
+use super::merge::{put, Put};
+use super::rec::{self, owner, Site, State};
+use super::{card, tidy, Sites};
+use crate::app::A;
+use crate::conf;
+use crate::result::{files, lines};
+use crate::store::Row;
+use crate::util::*;
+use std::path::{Path, PathBuf};
+
+/// 겹쳐서 다시 시키는 횟수
+const AGAIN_MAX: i64 = 2;
+const MERGED: &str = "원본에 합침(되돌리기 가능)";
+const HELD: &str = "원본에 합치지 않고 자리에 둠";
+const TWICE: &str = "겹침을 두 번 풀어도 또 겹쳤어요";
+
+/// 끝맺을 때 쓸 것.
+#[derive(Debug, Default)]
+pub struct Done {
+    /// 요약 뒤에 붙일 말
+    tail: String,
+    /// 치운 자리 → 원본. 결과 글에 적힌 길을 바꾼다
+    moved: Vec<(PathBuf, PathBuf)>,
+}
+
+pub enum End {
+    Done(Done),
+    /// 다른 작업과 겹쳤다. 이 말로 이어서 시킨다
+    Again(String),
+}
+
+/// 저장소마다 합쳐 본 끝.
+#[derive(Debug, Default)]
+pub struct Sum {
+    pub merged: Vec<(String, usize)>,
+    pub held: Vec<(String, String)>,
+    pub clash: Vec<(String, Vec<String>)>,
+    pub empty: Vec<String>,
+}
+
+impl Done {
+    /// 결과 글에 적힌 자리의 길을 원본의 길로. 자리는 곧 치워진다.
+    pub fn words(&self, text: &str) -> String {
+        let work = conf::work_dir();
+        let slash = |p: &Path| p.to_string_lossy().replace('\\', "/");
+        self.moved.iter().fold(text.to_string(), |text, (from, to)| {
+            let text = swap(&text, &from.to_string_lossy(), &to.to_string_lossy());
+            let text = swap(&text, &slash(from), &slash(to));
+            match from.strip_prefix(&work) {
+                Ok(short) => swap(&text, &slash(short), &slash(to)),
+                Err(_) => text,
+            }
+        })
+    }
+
+    pub fn summary(&self, s: String) -> String {
+        if self.tail.is_empty() || s.contains(self.tail.trim_start_matches(" · ")) {
+            s
+        } else {
+            head(&s, 240) + &self.tail
+        }
+    }
+}
+
+/// 길 하나를 바꾼다. 이름이 더 이어지는 다른 폴더(app 과 app-2)는 두고 간다.
+fn swap(text: &str, from: &str, to: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(i) = rest.find(from).filter(|_| !from.is_empty()) {
+        let after = &rest[i + from.len()..];
+        let ends = !after.starts_with(|c: char| c.is_alphanumeric() || matches!(c, '-' | '_'));
+        out += &rest[..i];
+        out += if ends { to } else { from };
+        rest = after;
+    }
+    out + rest
+}
+
+/// 끝난 일의 자리를 원본에 합친다. 미션은 가지에 담기만 하고, 나누기 앞의 일이 끝날 때 한꺼번에 합친다.
+/// text 는 AI 의 마지막 글. git 이 무시하는 자리에 만든 결과 파일은 여기 적힌 것을 보고 건져 둔다.
+pub fn settle(app: &A, j: &Row, text: &str) -> End {
+    let job = owner(j);
+    if j.s("kind") == "review" || rec::load(job).sites.is_empty() {
+        return End::Done(Done::default());
+    }
+    if job != j.i("id") {
+        app.of::<Sites>().on_job(job, || {
+            rec::load(job).sites.iter().filter(|s| s.state == State::Open).for_each(|s| {
+                super::merge::commit(s, job, j.s("title"));
+            })
+        });
+        return End::Done(Done::default());
+    }
+    let (sum, moved) = gather(app, job, j.s("title"), text, false);
+    let tries = format!("site_retry:{job}");
+    let n = int(&app.store.get(&tries));
+    if let Some((name, files)) = sum.clash.first().filter(|_| n < AGAIN_MAX) {
+        app.store.set(&tries, n + 1);
+        let shown = files.iter().take(4).cloned().collect::<Vec<_>>().join(", ");
+        app.store.note_quiet(job, &format!("다른 작업이 {name} 의 같은 곳을 먼저 바꿔서, 최신을 받아 겹침을 풀고 다시 하게 했어요 ({shown})."));
+        return End::Again(again(job, name, files));
+    }
+    app.store.del(&tries);
+    let mut sum = sum;
+    sum.held.extend(give_up(app, job, &sum.clash));
+    tell(app, job, &sum);
+    End::Done(Done { tail: tail(&sum), moved })
+}
+
+/// 두 번 풀어도 겹친 자리는 그대로 두고 사람에게 묻는다.
+fn give_up(app: &A, job: i64, clash: &[(String, Vec<String>)]) -> Vec<(String, String)> {
+    if clash.is_empty() {
+        return vec![];
+    }
+    app.of::<Sites>().on_job(job, || {
+        let mut rec = rec::load(job);
+        rec.sites.iter_mut().filter(|s| clash.iter().any(|c| c.0 == s.name)).for_each(|s| s.hold(TWICE));
+        rec::save(app, &rec);
+    });
+    let files = clash.iter().flat_map(|c| c.1.clone()).collect::<Vec<_>>();
+    card::ask(app, job, TWICE, &files);
+    clash.iter().map(|c| (c.0.clone(), TWICE.to_string())).collect()
+}
+
+fn again(job: i64, name: &str, files: &[String]) -> String {
+    let rec = rec::load(job);
+    let site = rec.sites.iter().find(|s| s.name == name);
+    let dir = site.map(|s| s.dir.display().to_string()).unwrap_or_default();
+    let base = site.and_then(|s| s.base_branch.clone()).unwrap_or_else(|| "원본 가지".into());
+    let files = files.iter().take(8).cloned().collect::<Vec<_>>().join(", ");
+    format!("[각자 자리] 고친 것을 원본에 합치려는데 다른 작업이 같은 곳을 먼저 바꿨다(겹친 파일: {files}). 자리 {dir} 에서 `git merge {base}` 로 최신 원본을 받아 겹침을 풀고(다른 작업이 바꾼 것도 살린다), 관련 시험·빌드를 다시 돌린 뒤 커밋하고 같은 형식(요약: / 파일:)으로 끝맺어라. 원본 폴더는 건드리지 않는다.")
+}
+
+/// 열린 자리를 모두 합쳐 본다. by_hand 면 사람이 누른 것이라 자리에 둔 것까지, 고치던 것 위에 얹어서라도 합친다.
+pub fn gather(app: &A, job: i64, title: &str, text: &str, by_hand: bool) -> (Sum, Vec<(PathBuf, PathBuf)>) {
+    let sites = app.of::<Sites>();
+    let (sum, moved, held) = sites.on_job(job, || {
+        let mut rec = rec::load(job);
+        let (mut sum, mut moved, mut held) = (Sum::default(), vec![], None);
+        for s in rec.sites.iter_mut().filter(|s| if by_hand { s.state.waits() } else { s.state == State::Open }) {
+            let title = if title.is_empty() { s.title.clone() } else { title.into() };
+            let got = sites.on_repo(s.origin.clone(), || put(s, job, &title, by_hand));
+            if let Put::Held(why, files) = &got {
+                held = Some((why.clone(), files.clone()));
+            }
+            if matches!(got, Put::Merged(_) | Put::Empty) {
+                moved.extend(rescue(s, job, text));
+                moved.push((s.dir.clone(), s.origin.clone()));
+            }
+            note_put(s, got, &mut sum);
+        }
+        rec::save(app, &rec);
+        (sum, moved, held)
+    });
+    card::withdraw(app, job);
+    if let Some((why, files)) = held {
+        card::ask(app, job, &why, &files);
+    }
+    (sum, moved)
+}
+
+/// 결과라고 적은 파일이 원본에는 없는 것이면(git 이 무시하는 자리) 결과물을 두는 폴더로 옮겨 둔다.
+fn rescue(s: &Site, job: i64, text: &str) -> Option<(PathBuf, PathBuf)> {
+    let wrote = lines::raw(text, "파일").pop().map(|w| files::unwrap(&w)).filter(|w| !w.is_empty())?;
+    let from = conf::work_dir().join(wrote);
+    let inside = from.strip_prefix(&s.dir).ok()?;
+    if !from.is_file() || s.origin.join(inside).exists() {
+        return None;
+    }
+    let to = conf::drafts_dir().join(format!("플롭-{job}")).join(from.file_name()?);
+    std::fs::create_dir_all(to.parent()?).ok()?;
+    std::fs::copy(&from, &to).ok()?;
+    Some((from, to))
+}
+
+fn note_put(s: &mut Site, got: Put, sum: &mut Sum) {
+    let name = s.name.clone();
+    match got {
+        Put::Merged(n) => {
+            tidy::clear(s);
+            sum.merged.push((name, n));
+        }
+        Put::Empty => {
+            s.state = if s.rounds.is_empty() { State::Empty } else { State::Merged };
+            tidy::clear(s);
+            sum.empty.push(name);
+        }
+        Put::Clash(files) => {
+            s.why = Some("다른 작업이 같은 곳을 먼저 바꿨어요".into());
+            sum.clash.push((name, files));
+        }
+        Put::Held(why, _) => {
+            s.hold(&why);
+            sum.held.push((name, why));
+        }
+    }
+}
+
+/// 화면에 남길 말.
+fn tell(app: &A, job: i64, sum: &Sum) {
+    let s = &app.store;
+    for (name, n) in &sum.merged {
+        s.note_quiet(job, &format!("자리에서 고친 것을 {name} 원본에 합쳤어요(파일 {n}개). 문제가 생기면 '되돌리기'로 한 번에 돌릴 수 있어요."));
+    }
+    for (name, why) in &sum.held {
+        s.note_quiet(job, &format!("{name}: {why}. 고친 것은 자리에 그대로 있어요('그래도 합치기' 또는 '버리기')."));
+    }
+    for name in &sum.empty {
+        s.note_quiet(job, &format!("{name} 자리에서 바뀐 것이 없어 자리를 치웠어요."));
+    }
+}
+
+fn tail(sum: &Sum) -> String {
+    let bits: Vec<&str> = [(!sum.merged.is_empty()).then_some(MERGED), (!sum.held.is_empty()).then_some(HELD)].into_iter().flatten().collect();
+    if bits.is_empty() {
+        String::new()
+    } else {
+        format!(" · {}", bits.join(", "))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn places_in_the_answer_point_to_the_original() {
+        let done = Done { moved: vec![("/w/plop-sites/12/app".into(), "/home/kim/app".into())], ..Default::default() };
+        assert_eq!(done.words("파일: /w/plop-sites/12/app/a.md"), "파일: /home/kim/app/a.md");
+        assert_eq!(done.words("(/w/plop-sites/12/app)"), "(/home/kim/app)");
+        assert_eq!(done.words("/w/plop-sites/12/app-2/a.md"), "/w/plop-sites/12/app-2/a.md");
+    }
+
+    #[test]
+    fn the_end_of_the_summary_is_said_once() {
+        let done = Done { tail: format!(" · {MERGED}"), ..Default::default() };
+        let once = done.summary("고쳤어요.".into());
+        assert_eq!(once, format!("고쳤어요. · {MERGED}"));
+        assert_eq!(done.summary(once.clone()), once);
+    }
+}
