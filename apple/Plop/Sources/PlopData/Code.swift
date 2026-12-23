@@ -1,0 +1,236 @@
+import Foundation
+
+/// 일 하나가 바꾼 것 전부.
+public struct Changes: Readable {
+    public var files: [Change]
+    /// 사이트마다의 바뀐 줄(git 이 적는 꼴 그대로).
+    public var patches: [String]
+    /// 너무 커서 뒤를 잘랐다.
+    public var isCut: Bool
+
+    public init?(_ json: JSON) {
+        guard case .object = json else { return nil }
+        files = json["files"].all()
+        patches = json["sites"].list.compactMap { $0["patch"].text }
+        isCut = json["sites"].list.contains { $0["cut"].on }
+    }
+}
+
+public struct Change: Readable, Identifiable {
+    public enum Kind: String, Sendable { case text, code, image, table, binary }
+
+    public var site: String?
+    public var path: String
+    public var kind: Kind
+    public var added: Int
+    public var removed: Int
+    /// 무엇이 바뀌었는지 쉬운 말로.
+    public var line: String?
+    public var id: String { "\(site ?? ""):\(path)" }
+
+    public init?(_ json: JSON) {
+        guard let path = json["path"].text else { return nil }
+        self.path = path
+        site = json["site"].text
+        kind = json["kind"].text.flatMap(Kind.init) ?? (json["binary"].on ? .binary : .text)
+        added = json["add"].int ?? 0
+        removed = json["del"].int ?? 0
+        line = json["say"].line
+    }
+
+    public var name: String { path.split(separator: "/").last.map(String.init) ?? path }
+}
+
+/// 따로 둔 자리에서 고친 것이 어디까지 갔나.
+public struct Branch: Readable, Identifiable {
+    public var site: String
+    public var name: String?
+    public var base: String?
+    public var state: String?
+    public var why: String?
+    public var isReverted: Bool
+    public var id: String { "\(site):\(name ?? "")" }
+
+    public init?(_ json: JSON) {
+        guard let site = json["name"].text else { return nil }
+        self.site = site
+        name = json["branch"].text
+        base = json["base_branch"].text
+        state = json["state"].text
+        why = json["why"].line
+        isReverted = json["reverted"].on
+    }
+}
+
+/// GitHub 에 올린 요청.
+public struct Pull: Readable, Identifiable {
+    public enum State: String, Sendable { case open, merged, closed, draft }
+    public enum Checks: String, Sendable { case pass, fail, running, none }
+    public enum Verdict: String, Sendable { case approved, changes, commented, none }
+
+    public let id: Int
+    public var url: URL?
+    public var site: String?
+    public var title: String?
+    public var state: State
+    public var checks: Checks
+    public var review: Verdict
+    public var canMerge: Bool
+
+    public init?(_ json: JSON) {
+        guard let number = json["number"].int else { return nil }
+        id = number
+        url = json["url"].text.flatMap(Web.init)?.url
+        site = json["site"].text
+        title = json["title"].line
+        state = json["state"].text.flatMap(State.init) ?? .open
+        checks = json["checks"].text.flatMap(Checks.init) ?? .none
+        review = json["review"].text.flatMap(Verdict.init) ?? .none
+        canMerge = json["mergeable"].on
+    }
+}
+
+/// GitHub 와 이어져 있나.
+public struct GitHub: Readable {
+    public enum State: String, Sendable { case ready, login, install }
+    public var state: State
+    public var user: String?
+    public var line: String?
+
+    public init?(_ json: JSON) {
+        guard let state = json["state"].text.flatMap(State.init) else { return nil }
+        self.state = state
+        user = json["user"].text
+        line = json["say"].line
+    }
+}
+
+/// 폴더 하나를 펼친 것.
+public struct Folder: Readable {
+    public struct Entry: Sendable, Equatable, Identifiable {
+        public var name: String
+        public var isFolder: Bool
+        public var size: Int
+        public var changed: Date?
+        public var isLocked: Bool
+        public var id: String { name }
+    }
+
+    public var root: String?
+    public var path: String
+    public var entries: [Entry]
+    public var hasMore: Bool
+
+    public init?(_ json: JSON) {
+        guard case .array = json["items"] else { return nil }
+        root = json["root"].text
+        path = json["path"].text ?? ""
+        entries = json["items"].list.compactMap { i in
+            i["name"].text.map {
+                Entry(name: $0, isFolder: i["dir"].on, size: i["size"].int ?? 0, changed: i["mtime"].date, isLocked: i["locked"].on)
+            }
+        }
+        hasMore = json["more"].on
+    }
+}
+
+/// 글 파일 하나.
+public struct Page: Readable {
+    public var path: String
+    public var text: String
+    public var kind: String?
+    /// 읽은 뒤에 다른 데서 고쳤는지 알아보는 표.
+    public var tag: String?
+    public var size: Int
+
+    public init?(_ json: JSON) {
+        guard let path = json["path"].text else { return nil }
+        self.path = path
+        if case .string(let s) = json["text"] { text = s } else { text = "" }
+        kind = json["kind"].text
+        tag = json["etag"].text
+        size = json["size"].int ?? text.utf8.count
+    }
+}
+
+/// 찾은 것 하나.
+public struct Found: Readable, Identifiable {
+    public enum Kind: String, Sendable, CaseIterable { case file, photo, plop, talk, note }
+
+    public var id: String
+    public var kind: Kind
+    public var title: String
+    public var line: String?
+    public var at: Date?
+    public var media: Media?
+    public var thumb: Media?
+    public var thread: Int?
+    public var job: Int?
+    public var memo: Int?
+
+    public init?(_ json: JSON) {
+        guard let title = json["title"].line ?? json["name"].text ?? json["text"].line else { return nil }
+        self.title = title
+        kind = json["kind"].text.flatMap(Kind.init) ?? .file
+        line = json["line"].line ?? json["sub"].line ?? json["where"].line ?? json["project"].text
+        at = json["at"].date ?? json["mtime"].date
+        media = Media(json["url"].text ?? json["ticket"].text.map { "/found/\($0)" })
+        thumb = Media(json["thumb"].text)
+        thread = json["thread"].ref
+        job = json["job"].ref
+        memo = json["memo"].ref
+        id = "\(kind.rawValue):\(json["id"].text ?? json["ticket"].text ?? media?.path ?? title)"
+    }
+}
+
+/// 찾기의 답.
+public struct Findings: Readable {
+    public var items: [Found]
+    public var line: String?
+
+    public init?(_ json: JSON) {
+        guard case .object = json else { return nil }
+        var seen = Set<String>()
+        items = (json["items"].all() + json["talk"].all() + json["notes"].all()).filter { (f: Found) in seen.insert(f.id).inserted }
+        line = json["say"].line
+    }
+}
+
+/// 열어 둔 터미널.
+public struct Terminal: Readable, Identifiable {
+    public let id: Int
+    public var title: String
+    public var folder: String?
+    public var isAlive: Bool
+    public var exit: Int?
+    public var ai: AI?
+    public var started: Date?
+
+    public init?(_ json: JSON) {
+        guard let id = json["id"].int else { return nil }
+        self.id = id
+        title = json["title"].text ?? json["shell"].text ?? say("터미널")
+        folder = json["cwd"].text ?? json["where"].text
+        isAlive = json["alive"].bool ?? true
+        exit = json["exit"].int
+        ai = json["ai"].text.flatMap { AI(engine: $0) }
+        started = json["started"].date
+    }
+}
+
+/// 터미널이 뱉은 것. `next` 부터 다시 묻는다.
+public struct Output: Readable {
+    public var data: String
+    public var next: Int
+    public var isAlive: Bool
+    /// 오래된 앞부분은 이미 버려졌다. 화면을 비우고 다시 그린다.
+    public var isReset: Bool
+
+    public init?(_ json: JSON) {
+        guard let next = json["next"].int else { return nil }
+        self.next = next
+        if case .string(let s) = json["data"] { data = s } else { data = "" }
+        isAlive = json["alive"].bool ?? true
+        isReset = json["gone"].on || json["base"].int != nil
+    }
+}

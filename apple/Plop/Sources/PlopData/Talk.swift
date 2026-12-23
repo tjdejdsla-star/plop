@@ -1,0 +1,164 @@
+import Foundation
+
+/// 홈의 말 하나.
+public struct Talk: Readable, Identifiable {
+    public enum Kind: Sendable, Hashable {
+        /// 내가 한 말.
+        case me
+        /// plop 의 답.
+        case plop
+        /// 내 말이 어느 스레드로 갔는지. 말이 아니라 줄로 보인다.
+        case route
+        /// 스레드에 이어 붙였다.
+        case join
+        /// 다른 곳에서 온 소식.
+        case news
+        /// 확인할 것이 생겼다.
+        case check
+    }
+
+    /// 이 말이 낳은 것으로 가는 길.
+    public enum Link: Sendable, Hashable {
+        case jobs([Int])
+        case thread(Int, title: String?)
+        case memo(Int)
+        case addon(plan: Int)
+        case web(URL)
+    }
+
+    /// 말이 간 스레드의 지금.
+    public struct Place: Sendable, Hashable {
+        public var id: Int
+        public var title: String
+        public var project: String?
+        public var mark: Mark
+        public var now: String?
+        public var result: String?
+        /// 몇 걸음 가운데 몇 번째.
+        public var step: Int?
+        public var steps: Int?
+    }
+
+    public let id: Int
+    public var kind: Kind
+    public var text: String
+    public var at: Date?
+    public var worker: Worker?
+    public var why: String?
+    /// 답이 다 왔다. 아니면 아직 쓰는 중.
+    public var isDone: Bool
+    public var hasFailed: Bool
+    public var attached: String?
+    public var media: [Show]
+    public var links: [Link]
+    public var place: Place?
+    /// 기다리는 말(지금 하는 답이 끝나면 보낸다).
+    public var isHeld: Bool
+    /// 소식을 보낸 쪽의 말.
+    public var message: Int?
+    public var agent: String?
+
+    public init?(_ json: JSON) {
+        guard let id = json["id"].int else { return nil }
+        self.id = id
+        let extra = json["extra"]
+        kind = Self.kind(json)
+        // 내가 쓴 말은 다듬지 않는다
+        let said = json["text"].text ?? ""
+        text = json["role"].text == "me" ? said : extra["ack"]["text"].line ?? extra["say"].line ?? said
+        at = Date(day: json["day"].text, time: json["at"].text)
+        worker = Worker(json)
+        why = json["why"].line
+        isDone = json["done"].bool ?? true
+        hasFailed = json["failed"].on
+        attached = json["att"].text
+        media = Self.media(json)
+        links = Self.links(extra)
+        place = Self.place(json)
+        isHeld = extra["held"].on
+        message = json["msg"].tail
+        agent = json["agent"].text
+    }
+
+    /// 아직 한 글자도 오지 않은 답. 이때만 점 세 개를 보인다.
+    public var isThinking: Bool { kind == .plop && !isDone && text.isEmpty }
+
+    private static func kind(_ json: JSON) -> Kind {
+        switch json["kind"].text {
+        case "route": .route
+        case "join": .join
+        case "news": .news
+        case "mine": .check
+        default: json["role"].text == "me" ? .me : json["extra"]["trace"].on || json["extra"]["then"].on ? .route : .plop
+        }
+    }
+
+    private static func media(_ json: JSON) -> [Show] {
+        let whole: [Show] = json["media"].all()
+        if !whole.isEmpty { return whole }
+        let pics = json["pics"].texts.compactMap { Show(["kind": "image", "url": .string($0)]) }
+        return pics + json["videos"].list.compactMap { Show(["kind": "video", "url": $0["url"], "thumb": $0["frames"][0]]) }
+    }
+
+    private static func links(_ extra: JSON) -> [Link] {
+        var out: [Link] = []
+        let jobs = (extra["trace"]["jobs"].list + extra["then"]["jobs"].list + extra["moved"]["jobs"].list).compactMap(\.ref)
+        if !jobs.isEmpty { out.append(.jobs(jobs)) }
+        if let memo = extra["memo"].ref ?? extra["link_memo"].ref { out.append(.memo(memo)) }
+        if let plan = extra["addon_plan"].ref { out.append(.addon(plan: plan)) }
+        if let thread = extra["relocated"]["thread"].ref { out.append(.thread(thread, title: extra["relocated"]["title"].line)) }
+        return out
+    }
+
+    private static func place(_ json: JSON) -> Place? {
+        let (line, thread) = (json["line"], json["thread"])
+        guard let id = line.ref ?? thread.ref else { return nil }
+        return Place(
+            id: id,
+            title: line["title"].line ?? thread["title"].line ?? say("스레드"),
+            project: line["project"].text ?? thread["project"].text,
+            mark: Mark(phase: line["phase"].text),
+            now: line["now"].line ?? line["step_t"].line,
+            result: line["result"].line,
+            step: line["step_i"].int,
+            steps: line["step_n"].int
+        )
+    }
+}
+
+/// 말을 어디로 보냈는지 정해지는 순간의 소식.
+public struct Route: Readable {
+    /// 답할 자리.
+    public var reply: Int?
+    /// 아직 정하는 중.
+    public var isPending: Bool
+    /// 말로 답하지 않고 일로 시작했다.
+    public var isWork: Bool
+    public var jobs: [Int]
+
+    public init?(_ json: JSON) {
+        guard let to = json["to"].text else { return nil }
+        reply = json["reply_id"].int
+        isPending = to == "pending"
+        isWork = to == "task"
+        jobs = json["jobs"].list.compactMap(\.ref)
+    }
+}
+
+/// 흘러오는 답. 글은 처음부터 지금까지 전부다.
+public struct Stream: Readable {
+    public let id: Int
+    public var text: String
+    public var isDone: Bool
+    public var hasFailed: Bool
+    public var thread: Int?
+
+    public init?(_ json: JSON) {
+        guard let id = json["id"].int else { return nil }
+        self.id = id
+        text = json["text"].text ?? ""
+        isDone = json["done"].on
+        hasFailed = json["failed"].on
+        thread = json["thread"].ref
+    }
+}
