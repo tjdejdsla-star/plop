@@ -18,6 +18,12 @@ const PAGE: &[(&str, &str)] = &[
     ),
     (",['google','Google','메일 보내기·Drive']]", "]"),
     ("if(!ga.length)ga.push(s3r('Google',", "if(0)ga.push(s3r('Google',"),
+    // 위에서 뺀 줄이 설정 찾기에 나오지 않게. 눌러도 갈 줄이 없다
+    ("['eng','Google','gmail drive 메일 구글'],", ""),
+    (
+        "['mac','손쉬운 사용','권한 접근성 기기 제어 오버라이드 mac'],['mac','화면 기록','권한 화면 보기 mac'],['mac','자동화','권한 mac'],['mac','파일 및 폴더','권한 디스크 데스크탑 문서 다운로드 mac'],",
+        "",
+    ),
     // 이 PC 의 화면을 보는 기능이 없어, 켜질 때마다 있는지 묻지 않는다
     ("function macViewAsk(){ if(!live||vwApp()) return; ", "function macViewAsk(){ return; "),
     // iPhone 앱은 아직 컴퓨터 한 대만 기억한다. Mac 과 잇던 것이 말없이 끊기지 않게 찍기 전에 알린다
