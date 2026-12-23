@@ -45,7 +45,7 @@ struct MacNews: View {
         case .swapping(let new):
             LongRow(say("새 판 \(new.version.description) 으로 바꾸고 있어요"), say("곧 앱이 다시 켜져요")) { PlopDesign.Mark.running }
         case .failed(let line):
-            LongRow(say("새 판을 확인하지 못했어요"), line) { look(updater) }
+            LongRow(say("업데이트하지 못했어요"), line) { look(updater) }
         }
     }
 

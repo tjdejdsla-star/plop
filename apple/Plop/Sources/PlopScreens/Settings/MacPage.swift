@@ -97,7 +97,7 @@ private struct HealthGroup: View {
 
     var body: some View {
         SettingGroup(say("지금 어떤지")) {
-            Row(say("하는 중인 일")) {} tail: { value(say("\(plop.work.going.count)개")) }
+            Row(say("하는 중인 일")) {} tail: { value(say("\(plop.threads.running.count)개")) }
             if let storage = plop.gear.storage.value {
                 if let battery = storage.battery {
                     Row(say("배터리"), sub: storage.isCharging ? say("전원에 이어져 있어요") : nil) {} tail: { value(battery.formatted(.percent.precision(.fractionLength(0)))) }
@@ -137,7 +137,6 @@ private struct ServiceGroup: View {
 
 private struct ServiceLine: View {
     let service: Service
-    @State private var asked: Service.Act?
     @Environment(Plop.self) private var plop
 
     var body: some View {
@@ -157,10 +156,18 @@ private struct ServiceLine: View {
     }
 
     private var line: String {
-        if let busy = service.busy { return say("\(busy) 하는 중") }
+        if let busy = service.busy { return doing(busy) }
         if let fault = service.fault { return fault }
         let state = service.isOn.map { $0 ? say("켜져 있어요") : say("꺼져 있어요") } ?? say("켜졌는지 알 수 없어요")
         return [state, service.isWatched ? say("지켜보는 중") : nil, service.note].compactMap(\.self).joined(separator: " · ")
+    }
+
+    private func doing(_ act: String) -> String {
+        switch act {
+        case "start": say("켜는 중이에요")
+        case "stop": say("끄는 중이에요")
+        default: say("\(service.acts.first { $0.id == act }?.name ?? act) 하는 중")
+        }
     }
 
     private var menu: [[MenuItem]] {
