@@ -6,7 +6,7 @@ nonisolated struct Ripples: Sendable {
     static let side = 72
     static let span = 2.4
 
-    private(set) var height = [Float](repeating: 0, count: side * side)
+    private var height = [Float](repeating: 0, count: side * side)
     private var speed = [Float](repeating: 0, count: side * side)
     /// 지금 일렁이는 세기.
     private(set) var energy = 0.0
@@ -42,6 +42,15 @@ nonisolated struct Ripples: Sendable {
     mutating func step() {
         guard !isStill else { return }
         energy = Double(Self.flow(&height, &speed, pond)) / Double(Self.side * Self.side)
+    }
+
+    /// 그 자리(반지름 기준)의 높이. 물 밖은 가장 가까운 가장자리의 높이로 친다.
+    func height(_ at: Point) -> Double {
+        let far = at.length, edge = 30.2 / Double(Self.side) * Self.span, inside = far > edge ? at / far * edge : at
+        let p = (inside + Self.span / 2) / Self.span * Double(Self.side) - 0.5, low = p.rounded(.down), f = p - low
+        let i = Int(low.y) * Self.side + Int(low.x)
+        let top = f.x.between(Double(height[i]), Double(height[i + 1]))
+        return f.y.between(top, f.x.between(Double(height[i + Self.side]), Double(height[i + Self.side + 1])))
     }
 
     /// 한 걸음 흐르고, 빠르기의 제곱을 모두 더해 준다.

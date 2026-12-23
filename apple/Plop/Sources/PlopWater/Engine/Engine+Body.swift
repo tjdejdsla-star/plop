@@ -59,9 +59,7 @@ nonisolated extension Engine {
     mutating func soak() {
         let push = Tuning.dt / Tuning.Force.push, kick = Tuning.dt / Tuning.Force.kick
         body.speed += pushes * push
-        body.sinking += pushDeep * push
         pushes *= 1 - push
-        pushDeep *= 1 - push
         body.wobble.long += kicks.long * kick
         body.wobble.heavy += kicks.heavy * kick
         kicks.long *= 1 - kick

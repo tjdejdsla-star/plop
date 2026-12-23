@@ -51,7 +51,7 @@ nonisolated struct Engine: Sendable {
     var pace = 1.0
     var center = Point.zero
     var lure = Point.zero
-    var kicks = Shape(), pushes = Point.zero, pushDeep = 0.0
+    var kicks = Shape(), pushes = Point.zero
     var slosh = Point.zero, sloshing = Point.zero
     var kept = Shape()
     var share = 1.0, shocked = 0.0
@@ -75,7 +75,7 @@ nonisolated struct Engine: Sendable {
         drops.removeAll(keepingCapacity: true); rows.removeAll(keepingCapacity: true)
         isWorking = false; voice = 0; tempo = 1
         hand = Hand(); trail = Trail(); gloss = .zero; lure = .zero; slosh = .zero; sloshing = .zero
-        kicks = Shape(); pushes = .zero; pushDeep = 0; kept = Shape(); share = 1; shocked = 0
+        kicks = Shape(); pushes = .zero; kept = Shape(); share = 1; shocked = 0
         ripples.calm(0)
         stage.home = place; center = place
         body = Body(at: place, radius: radius)
