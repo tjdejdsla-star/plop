@@ -10,7 +10,8 @@ pub(super) const EMPTY: &str = "(빈 답)";
 pub(super) const START: &str = "바로 시작할게요.";
 pub(super) const GO_ON: &str = "앞 결과에 이어서 할게요.";
 
-pub(super) fn run(app: &A, t: &Turn, ans: &str, cuts: Vec<Cut>, opened: bool) {
+/// extra 는 답에 딸려 보일 것(shown::dress).
+pub(super) fn run(app: &A, t: &Turn, ans: &str, cuts: Vec<Cut>, opened: bool, extra: Map<String, Value>) {
     let (body, files) = match t.text.split_once(ATT_MARK) {
         Some((b, f)) => (b, format!("{ATT_MARK}{f}")),
         None => (t.text.as_str(), String::new()),
@@ -44,10 +45,10 @@ pub(super) fn run(app: &A, t: &Turn, ans: &str, cuts: Vec<Cut>, opened: bool) {
     }
     let ans = lines.join("\n");
     if pieces.is_empty() {
-        return close(app, t, ans, &[], opened);
+        return close(app, t, ans, &[], opened, extra);
     }
     let (parts, plans) = hand_over(app, t, &pieces, said);
-    close(app, t, ans, &parts, opened);
+    close(app, t, ans, &parts, opened, extra);
     for (entry, here) in plans {
         plan::queue(app, entry, here);
     }
@@ -98,10 +99,10 @@ fn whole(cuts: Vec<Cut>, said: &str) -> Vec<Cut> {
 }
 
 /// 답 자리를 맺는다. 답할 것 없이 맡기기만 한 말이면 받아 말하는 한 줄만 남긴다.
-fn close(app: &A, t: &Turn, ans: String, parts: &[Value], opened: bool) {
+fn close(app: &A, t: &Turn, ans: String, parts: &[Value], opened: bool, mut extra: Map<String, Value>) {
     let s = &app.store;
     let ids: Vec<i64> = parts.iter().map(|p| int(&p["id"])).collect();
-    if !parts.is_empty() && (ans.is_empty() || (!opened && marks::is_ack(&ans))) {
+    if !parts.is_empty() && extra.is_empty() && (ans.is_empty() || (!opened && marks::is_ack(&ans))) {
         let first = if parts.iter().any(|p| p["followup"] == true) { GO_ON } else { START };
         let (text, by) = if ans.is_empty() { (first, "default") } else { (ans.as_str(), "talk") };
         let extra = json!({"moved": {"to": "task", "jobs": ids}, "ack": {"text": text, "by": by, "v": 1}});
@@ -114,9 +115,11 @@ fn close(app: &A, t: &Turn, ans: String, parts: &[Value], opened: bool) {
             }
         }
     } else {
-        let then = json!({"then": {"jobs": ids.iter().map(|i| json!({"id": i})).collect::<Vec<_>>()}});
+        if !ids.is_empty() {
+            extra.insert("then".into(), json!({"jobs": ids.iter().map(|i| json!({"id": i})).collect::<Vec<_>>()}));
+        }
         let text = if ans.is_empty() { EMPTY } else { &ans };
-        route_line::put(app, t.reply, text, true, false, (!ids.is_empty()).then_some(then));
+        route_line::put(app, t.reply, text, true, false, (!extra.is_empty()).then_some(Value::Object(extra)));
         if let Some(line) = (!parts.is_empty()).then(|| route_line::trace(s, parts, None)).flatten() {
             if let Some(th) = t.here["thread"].as_i64() {
                 crate::threads::attach(s, "talk", line, th);
@@ -140,7 +143,7 @@ pub(super) fn by_rules(app: &A, t: &Turn) -> bool {
     let cuts: Option<Vec<Cut>> = pieces.iter().take(8).map(|p| mark(p).map(|m| Cut { mark: m, body: p.clone() })).collect();
     match cuts.filter(|c| !c.is_empty()) {
         Some(cuts) => {
-            run(app, t, "", cuts, false);
+            run(app, t, "", cuts, false, Map::new());
             true
         }
         None => false,

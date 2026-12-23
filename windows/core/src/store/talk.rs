@@ -55,6 +55,13 @@ pub fn split_talk_att(text: &str) -> (String, String) {
     }
 }
 
+/// 답 아래에 띄울 파일(talk/shown.rs)은 화면이 extra 밖의 media 에서 읽는다.
+fn lift_media(extra: &mut Map<String, Value>, row: &mut Value) {
+    if let Some(v) = extra.shift_remove("media") {
+        row["media"] = v;
+    }
+}
+
 impl Store {
     /// 말풍선 하나. role 은 "me"(사용자)나 "hub"(plop).
     pub fn add_talk(&self, role: &str, text: &str, done: bool, extra: Value) -> i64 {
@@ -100,6 +107,7 @@ impl Store {
                 }
                 let saved = (!new.is_empty()).then(|| Value::Object(new.clone()).to_string());
                 self.x("UPDATE talk SET text=?, done=?, failed=?, extra=? WHERE id=?", (&text, done as i64, failed as i64, saved, tid));
+                lift_media(&mut new, &mut ev);
                 if !new.is_empty() {
                     ev["extra"] = Value::Object(new);
                 }
@@ -176,6 +184,7 @@ impl Store {
             if let Some(v) = m.shift_remove("_att_raw") {
                 raw = st(&v).to_string();
             }
+            lift_media(m, &mut d);
             if !m.is_empty() {
                 d["extra"] = extra.clone();
             }

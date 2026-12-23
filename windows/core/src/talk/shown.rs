@@ -1,0 +1,218 @@
+//! 답 아래에 띄울 것(server/mediaout.py, server/worker.py 의 _fetch·_find_mac).
+//! 대화 AI 가 `[보여주기] …` 로 적은 파일과 사진을 이 PC 에서 찾아 답에 붙인다. 못 찾거나 못 하는 것은 그렇다고 말한다.
+use super::marks;
+use crate::prelude::*;
+use crate::result::files;
+use crate::threads::find;
+use regex::Regex;
+use std::sync::LazyLock;
+
+/// 답 하나에 띄우는 파일 수
+const MOST: usize = 6;
+/// 찾은 것을 보이는 수
+const FOUND: usize = 12;
+const READY: &str = "바로 확인해 보실 수 있게 준비했어요.";
+const NO_WEB: &str = "인터넷의 사진을 찾아 띄우는 것은 아직 윈도우에서는 못 해요.";
+
+static LOOK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:(?:파일|사진)\s*)?찾기\s*[:：]\s*([^|]*[^|\s])").expect("고정 정규식"));
+static WEB: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:웹|인터넷)\s*(?:사진|이미지|그림)\s*[:：]").expect("고정 정규식"));
+static NONE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:없음|없어요|없습니다|해당 없음|-)?\s*\.?$").expect("고정 정규식"));
+
+/// 답 하나에 딸린 것.
+#[derive(Default)]
+struct Shown {
+    media: Vec<Value>,
+    find: Option<Value>,
+    say: Vec<String>,
+}
+
+/// 답(whole)에 적힌 대로 찾아 붙인다 → (보일 답, 답 자리에 딸릴 것). 적힌 것이 없으면 답 그대로.
+pub(super) fn dress(s: &Store, whole: &str, ans: String) -> (String, Map<String, Value>) {
+    let (mut out, mut lost) = (Shown::default(), None);
+    for line in marks::shows(whole).into_iter().filter(|l| !NONE.is_match(l)) {
+        if WEB.is_match(&line) {
+            out.say.push(NO_WEB.into());
+        } else if let Some(c) = LOOK.captures(&line) {
+            out.look(s, &c[1]);
+        } else if let Some(name) = out.file(&line) {
+            lost.get_or_insert(name);
+        }
+    }
+    // 적힌 자리에 없고 달리 보일 것도 없으면 그 이름으로 찾아본다
+    if let Some(name) = lost.filter(|_| out.media.is_empty() && out.say.is_empty()) {
+        out.look(s, &name);
+    }
+    out.finish(ans)
+}
+
+impl Shown {
+    /// "자리 | 설명" 한 줄을 붙인다. 그 자리에 없거나 보여 주면 안 되는 파일이면 그 이름을 준다.
+    fn file(&mut self, line: &str) -> Option<String> {
+        let (place, caption) = line.split_once('|').unwrap_or((line, ""));
+        let place = files::unwrap(place);
+        let Some(f) = files::find(&place).and_then(|p| find::one(&p)) else {
+            let name = place.rsplit(['/', '\\']).next().unwrap_or(&place);
+            return Some(name.rsplit_once('.').map_or(name, |n| n.0).to_string());
+        };
+        // 글과 웹 문서는 눌러서 여는 파일로 놓는다
+        let kind = Some(st(&f["kind"])).filter(|k| !["text", "html"].contains(k)).unwrap_or("file");
+        let mut item = json!({"kind": kind, "url": f["url"], "name": f["name"]});
+        let caption = head(&one_line(caption), 60);
+        for (key, v) in [("thumb", f["thumb"].clone()), ("caption", json!(caption))] {
+            if truthy(&v) {
+                item[key] = v;
+            }
+        }
+        if self.media.len() < MOST && !self.media.iter().any(|m| m["url"] == item["url"]) {
+            self.media.push(item);
+        }
+        None
+    }
+
+    /// 말로 찾는다. 답 하나에 한 번만.
+    fn look(&mut self, s: &Store, q: &str) {
+        if self.find.is_some() {
+            return;
+        }
+        let some = |v: &Value| v["items"].as_array().is_some_and(|a| !a.is_empty());
+        let mut got = find::look(s, q, "", FOUND);
+        if !some(&got) && got["where"] == "file" {
+            got = Some(find::look(s, q, "plop", MOST)).filter(some).unwrap_or(got);
+        }
+        let got = Got::new(got);
+        self.say.push(got.told());
+        self.find = Some(got.card());
+    }
+
+    fn finish(self, ans: String) -> (String, Map<String, Value>) {
+        // "찾아볼게요." 는 찾은 것이 곧바로 보이니 덜어 낸다
+        let ans = if !self.say.is_empty() && marks::is_ack(&ans) { String::new() } else { ans };
+        let mut lines: Vec<String> = std::iter::once(ans).chain(self.say).filter(|l| !l.is_empty()).collect();
+        let mut extra = Map::new();
+        if !self.media.is_empty() {
+            if lines.is_empty() {
+                lines.push(READY.into());
+            }
+            extra.insert("media".into(), json!(self.media));
+        }
+        if let Some(f) = self.find {
+            extra.insert("find".into(), f);
+        }
+        (lines.join("\n\n"), extra)
+    }
+}
+
+/// 찾은 것(threads::find::look)을 말과 화면의 칸으로.
+struct Got {
+    raw: Value,
+    words: String,
+    thing: &'static str,
+    shown: usize,
+    total: usize,
+}
+
+impl Got {
+    fn new(raw: Value) -> Self {
+        let words = raw["words"].as_array().into_iter().flatten().map(st).collect::<Vec<_>>().join(" ");
+        let thing = if raw["where"] == "photo" { "사진" } else { "파일" };
+        let (shown, total) = (raw["items"].as_array().map_or(0, Vec::len), int(&raw["total"]) as usize);
+        Self { raw, words, thing, shown, total }
+    }
+
+    fn places(&self) -> Vec<&str> {
+        self.raw["places"].as_array().into_iter().flatten().map(st).collect()
+    }
+
+    fn told(&self) -> String {
+        let Got { raw, words, thing, shown, total } = self;
+        if *shown == 0 {
+            let what = if words.is_empty() { "최근 ".into() } else { format!("'{}'에 맞는 ", st(&raw["q"])) };
+            let places = self.places().join(", ");
+            let end = if jong(&places) { "이에요" } else { "예요" };
+            return format!("{what}{thing}을 찾지 못했어요. 찾아본 곳은 {places}{end}.");
+        }
+        let more = total > shown;
+        let first = match () {
+            _ if raw["where"] == "plop" => format!("plop 이 한 일에서 {total}개 찾았어요."),
+            _ if (words.is_empty() || truthy(&raw["days"])) && more => format!("최근 {thing}부터 보여 줄게요. {total}개 가운데 최근 {shown}개예요."),
+            _ if words.is_empty() || truthy(&raw["days"]) => format!("최근 {thing}부터 보여 줄게요. {shown}개예요."),
+            _ if raw["loose"] == true => format!("'{words}'에 꼭 맞는 이름은 없어서 비슷한 것 {total}개를 찾았어요."),
+            _ if more => format!("{total}개 찾았어요. 최근 {shown}개부터 보여 줄게요."),
+            _ => format!("{total}개 찾았어요."),
+        };
+        let rows = raw["items"].as_array().into_iter().flatten().map(|i| {
+            let parts = [st(&i["name"]), st(&i["title"]), st(&i["where"]), st(&i["day"]), &head(st(&i["summary"]), 80)];
+            format!("- {}", parts.into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" · "))
+        });
+        std::iter::once(first).chain(rows).collect::<Vec<_>>().join("\n")
+    }
+
+    /// 눌러서 좁히거나 넓히는 단추.
+    fn chips(&self) -> Vec<Value> {
+        let Got { raw, words, thing, shown, total } = self;
+        let chip = |label: &str, send: String, mode: Option<&str>| {
+            let mut c = json!({"label": label, "send": send});
+            if let Some(m) = mode {
+                c["mode"] = json!(m);
+            }
+            c
+        };
+        let (photo, q) = (raw["where"] == "photo", st(&raw["q"]));
+        let mut out = vec![];
+        if *shown == 0 && !words.is_empty() {
+            out.push(chip("인터넷에서 찾기", format!("{q} 인터넷에서 검색해 줘"), Some("ask")));
+            if photo {
+                let send = format!("PC 에 있는 사진들을 직접 열어 보고 '{q}'에 맞는 것을 찾아서 어디 있는지 알려 줘");
+                out.push(chip("사진을 열어 보며 찾기", send, Some("task")));
+            }
+        } else if raw["where"] != "plop" && *shown > 0 && (words.is_empty() || total > shown) {
+            let base = if words.is_empty() { String::new() } else { format!("{words} ") };
+            if photo && raw["kind"] != "shot" {
+                out.push(chip("스크린샷만", format!("{base}스크린샷 찾아줘"), None));
+            }
+            if !truthy(&raw["when"]) {
+                out.push(chip("오늘 것만", format!("오늘 {base}{thing} 찾아줘"), None));
+                out.push(chip("이번 주", format!("이번 주 {base}{thing} 찾아줘"), None));
+            }
+            if self.places().len() > 1 {
+                out.push(chip("다운로드에서", format!("다운로드 폴더에서 {base}{thing} 찾아줘"), None));
+            }
+        }
+        out
+    }
+
+    fn card(&self) -> Value {
+        let mut card = json!({"where": self.raw["where"], "q": self.raw["q"], "total": self.total, "items": self.raw["items"], "places": self.places()});
+        let chips = self.chips();
+        if !chips.is_empty() {
+            card["chips"] = json!(chips);
+        }
+        card
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::memory_store;
+
+    #[test]
+    fn what_cannot_be_shown_is_told() {
+        let s = memory_store();
+        assert_eq!(dress(&s, "네.", "네.".into()), ("네.".into(), Map::new()));
+        assert_eq!(dress(&s, "네.\n[보여주기] 없음", "네.".into()).0, "네.");
+        assert_eq!(dress(&s, "찾아볼게요.\n[보여주기] 웹 사진: 판다 | 2", "찾아볼게요.".into()).0, NO_WEB);
+    }
+
+    #[test]
+    fn found_files_are_told_with_ways_to_narrow() {
+        let item = json!({"name": "제주.jpg", "where": "다운로드", "day": "어제 10:00"});
+        let raw = |items: Value, total: i64| json!({"where": "photo", "q": "제주 사진", "words": ["제주"], "items": items, "total": total, "places": ["다운로드", "바탕 화면"]});
+        let got = Got::new(raw(json!([item]), 3));
+        assert_eq!(got.told(), "3개 찾았어요. 최근 1개부터 보여 줄게요.\n- 제주.jpg · 다운로드 · 어제 10:00");
+        assert_eq!(got.chips().len(), 4);
+        let none = Got::new(raw(json!([]), 0));
+        assert_eq!(none.told(), "'제주 사진'에 맞는 사진을 찾지 못했어요. 찾아본 곳은 다운로드, 바탕 화면이에요.");
+        assert_eq!(none.card()["chips"][0]["mode"], "ask");
+    }
+}

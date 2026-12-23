@@ -28,6 +28,7 @@ mod plan_ask;
 mod reply;
 mod route_line;
 mod session;
+mod shown;
 mod sort;
 mod split;
 mod status;

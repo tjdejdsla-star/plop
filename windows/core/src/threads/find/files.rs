@@ -97,9 +97,19 @@ fn hit(path: PathBuf, rel: &str, ask: &Ask, words: &[String], loose: bool) -> Op
         return None;
     }
     let meta = path.metadata().ok()?;
-    let at = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs_f64();
+    let at = changed(&meta)?;
     let on_time = ask.since.is_none_or(|t| at >= t) && ask.until.is_none_or(|t| at < t);
     on_time.then_some(Hit { score, at, size: meta.len(), path })
+}
+
+fn changed(meta: &std::fs::Metadata) -> Option<f64> {
+    Some(meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs_f64())
+}
+
+/// 자리를 아는 파일 하나.
+pub fn one(path: PathBuf) -> Option<Value> {
+    let meta = path.metadata().ok()?;
+    item(&Hit { score: (0, 0), at: changed(&meta)?, size: meta.len(), path }, &roots())
 }
 
 /// "작업 폴더 › 벽화"

@@ -214,7 +214,22 @@ fn talk(r: &Row, tl: &Timeline) -> Value {
     if truthy(&extra["link_memo"]["id"]) {
         it["link_memo"] = extra["link_memo"].clone();
     }
+    let media = media(extra);
+    if !media.is_empty() {
+        it["media"] = json!(media);
+    }
     it
+}
+
+/// 답 아래에 띄운 파일. 찾아 준 답이면 찾은 것 가운데 그림과 영상, 소리.
+fn media(extra: &Value) -> Vec<Value> {
+    if let Some(m) = extra["media"].as_array() {
+        return m.clone();
+    }
+    let found = extra["find"]["items"].as_array().into_iter().flatten();
+    let seen = found.filter(|i| ["image", "video", "audio"].contains(&st(&i["kind"])) && st(&i["url"]).starts_with("/found/"));
+    let caption = |i: &Value| [st(&i["name"]), st(&i["where"])].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ");
+    seen.take(6).map(|i| json!({"kind": i["kind"], "url": i["url"], "thumb": i["thumb"], "name": i["name"], "caption": head(&caption(i), 60)})).collect()
 }
 
 fn job(s: &Store, j: &Row, runs: &[Row]) -> Value {

@@ -165,11 +165,9 @@ fn r_thumb(_: &A, rq: &Rq) -> Res {
     }
 }
 
-/// GET /find?q=찾을 말&where=file|photo|plop|talk|note&limit=12
-fn r_find(app: &A, rq: &Rq) -> Res {
-    let (s, limit) = (&app.store, rq.q_int("limit", 12, 1, 50) as usize);
-    let said = head(rq.q("q").unwrap_or("").trim(), QUERY_MAX);
-    let place = rq.q("where").unwrap_or("");
+/// 찾는다. 어디서(place: file, photo, plop, talk, note)인지 말하지 않았으면 말을 보고 고른다.
+pub fn look(s: &Store, said: &str, place: &str, limit: usize) -> Value {
+    let said = head(said.trim(), QUERY_MAX);
     let (place, q) = match place {
         "file" | "photo" | "plop" | "talk" | "note" | "outside" => (place.to_string(), said),
         _ => query::guess(&said),
@@ -183,13 +181,27 @@ fn r_find(app: &A, rq: &Rq) -> Res {
         "outside" => json!({"items": [], "say": ""}),
         _ => files::find(&q, place == "photo", limit),
     };
-    if place == "plop" && rq.q("where") == Some("plop") {
+    out["where"] = json!(place);
+    out["q"] = json!(q);
+    out
+}
+
+/// 자리를 아는 파일 하나를 찾은 파일과 같은 모양으로. 보여도 되는 파일이 아니면 None.
+pub fn one(path: &Path) -> Option<Value> {
+    files::one(path.canonicalize().ok().filter(|p| p.is_file() && allowed(p))?)
+}
+
+/// GET /find?q=찾을 말&where=file|photo|plop|talk|note&limit=12
+fn r_find(app: &A, rq: &Rq) -> Res {
+    let (s, limit) = (&app.store, rq.q_int("limit", 12, 1, 50) as usize);
+    let place = rq.q("where").unwrap_or("");
+    let mut out = look(s, rq.q("q").unwrap_or(""), place, limit);
+    if place == "plop" {
+        let ask = query::read(st(&out["q"]));
         out["talk"] = past::talk(s, &ask, 3)["items"].take();
         out["notes"] = past::notes(s, &ask, 3)["items"].take();
     }
     out["ok"] = json!(true);
-    out["where"] = json!(place);
-    out["q"] = json!(q);
     Ok(out.into())
 }
 
