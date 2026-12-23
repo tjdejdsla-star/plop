@@ -37,7 +37,7 @@ jobs:
         run: |
           $null = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\press\shots"
           python -X utf8 ..\.github\pdf-look\make.py '${{ matrix.before }}'
-          .\check\run.ps1 -Setup (Get-Item installer\plop-*-setup.exe) -Area phone,review-kinds -Out "$env:RUNNER_TEMP\press"
+          .\check\run.ps1 -Setup (Get-Item installer\plop-*-setup.exe) -Area 'phone,review-kinds' -Out "$env:RUNNER_TEMP\press"
           exit $LASTEXITCODE
       - name: Show the pictures in the log
         if: always()
