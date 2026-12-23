@@ -4,12 +4,29 @@
 //!   Talk  물음에 바로 답하기              (읽기 도구만, 글자가 늘어나며 옴)
 //!   Work  맡은 일을 끝까지 하기           (모든 도구, 허용이 필요하면 카드로 물음)
 //!
-//! 새 AI 붙이기: Engine 을 구현한 파일 하나를 만들고 `made()` 에 한 줄 더한다. 다른 곳은 고치지 않는다.
+//! 새 AI 붙이기: Engine 을 구현한 파일 하나를 만들고 `set.rs` 의 `make()` 에 한 줄 더한다. 다른 곳은 고치지 않는다.
+//!
+//! 한도에 걸렸을 때(Fail::Limit): `limited(app, e, model, &out)` 를 부르면 풀릴 때까지 쉬게 해 두고, chain 을 다시 부르면 다음 AI 가 온다.
+mod claude;
+mod claude_read;
+mod cli;
+mod cool;
+mod fault;
+mod find;
+mod set;
+mod shape;
+#[cfg(test)]
+mod tests;
+
+pub use claude::GATE;
+pub use cool::{limited, rest, rest_model, resting, resting_models, wake};
+pub use set::{all, chain, get, overview};
+
 use crate::app::A;
 use crate::os::proc::Killer;
 use crate::util::*;
 use parking_lot::Mutex;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -174,7 +191,12 @@ impl Outcome {
     }
 
     pub fn failed(fail: Fail, why: impl Into<String>) -> Outcome {
-        Outcome { fail: Some(fail), why: why.into(), ..Default::default() }
+        Outcome { fail: Some(fail), why: why.into(), usage: empty_usage(), ..Default::default() }
+    }
+
+    /// 한도가 아니라 종량제 충전 잔액이 없어서 멈췄나(화면에 다르게 말해 준다).
+    pub fn unpaid(&self) -> bool {
+        self.fail == Some(Fail::Limit) && fault::billing(&self.why)
     }
 }
 
@@ -200,12 +222,22 @@ impl Stop {
         self.0.on.load(Ordering::SeqCst)
     }
 
+    /// 도는 프로그램을 그 자리에 세우거나(true) 다시 돌린다(false). 맡은 프로그램이 없으면 false.
+    pub fn freeze(&self, on: bool) -> bool {
+        self.0.kill.lock().as_ref().is_some_and(|k| k.freeze(on))
+    }
+
     /// 엔진이 띄운 프로그램을 맡긴다. 이미 멈추라고 했으면 바로 끝낸다.
     pub fn watch(&self, k: Killer) {
         if self.is() {
             k.kill();
         }
         *self.0.kill.lock() = Some(k);
+    }
+
+    /// 프로그램이 스스로 끝났다. 손잡이를 놓아 남은 자식까지 정리되게 한다.
+    pub fn unwatch(&self) {
+        *self.0.kill.lock() = None;
     }
 }
 
@@ -217,6 +249,16 @@ pub enum Auth {
     Key,
     /// 내 컴퓨터
     Local,
+}
+
+impl Auth {
+    pub fn name(self) -> &'static str {
+        match self {
+            Auth::Subscription => "subscription",
+            Auth::Key => "key",
+            Auth::Local => "local",
+        }
+    }
 }
 
 pub trait Engine: Send + Sync {
@@ -240,34 +282,18 @@ pub trait Engine: Send + Sync {
 
 pub type E = Arc<dyn Engine>;
 
-/// 설정에 있는 AI 모두(깔리지 않은 것도).
-pub fn all() -> Vec<E> {
-    made()
-}
-
-fn made() -> Vec<E> {
-    vec![]
-}
-
-pub fn get(name: &str) -> Option<E> {
-    all().into_iter().find(|e| e.name() == name)
-}
-
-/// 역할에 쓸 (AI, 모델) 차례. want("codex" 또는 "claude:opus")가 있으면 그것을 맨 앞에 둔다. 지금 쓸 수 없는 것은 뺀다.
-pub fn chain(role: Role, want: Option<&str>) -> Vec<(E, String)> {
-    let _ = (role, want);
-    vec![]
-}
-
 /// 다른 조각이 AI 에게 짧게 한 번 묻는다(제목 짓기, 때 알아듣기 …). schema 를 주면 그 모양의 JSON 이 온다.
 /// 가볍고 빠른 AI 부터 묻고, 안 되면 다음 AI 로 넘어간다. 모두 안 되면 까닭.
 pub fn once(app: &A, prompt: &str, system: &str, schema: Option<Value>, limit: Duration) -> Result<Outcome, String> {
     let mut why = "지금 쓸 수 있는 AI 가 없어요.".to_string();
-    for (e, model) in chain(Role::Plan, None) {
+    for (e, model) in chain(app, Role::Plan, None) {
         let req = Req { system: system.into(), model, schema: schema.clone(), limit, light: true, ..Req::new(Role::Plan, prompt) };
         let out = e.run(app, &req, &mut |_| {}, &Stop::default());
         if out.ok() {
             return Ok(out);
+        }
+        if out.fail == Some(Fail::Limit) {
+            limited(app, e.as_ref(), &req.model, &out);
         }
         why = head(&out.why, 300);
     }
