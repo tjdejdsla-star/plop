@@ -21,8 +21,18 @@ pub fn memory() -> Option<(u64, u64)> {
     imp::memory()
 }
 
-/// 127.0.0.1:port → 127.0.0.1:server 연결을 연 프로그램 번호.
-pub fn peer(port: u16, server: u16) -> Option<u32> {
+/// 이 PC 안의 연결 하나를 쥐고 있는 것.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Holder {
+    Program(u32),
+    /// 연결이 이미 끊겼거나 쥔 것이 없다
+    Gone,
+    /// 연결 목록을 볼 수 없다
+    Unknown,
+}
+
+/// 127.0.0.1:port → 127.0.0.1:server 연결을 연 쪽.
+pub fn peer(port: u16, server: u16) -> Holder {
     imp::peer(port, server)
 }
 

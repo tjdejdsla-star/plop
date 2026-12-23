@@ -3,6 +3,7 @@
 //! - 윈도우에서 검은 창이 뜨지 않는다.
 //! - 끝낼 때는 그 프로그램이 띄운 것까지 함께 끝낸다(윈도우 Job Object, 리눅스 프로세스 묶음).
 //! - plop 이 꺼지면 띄운 것도 함께 꺼진다.
+use parking_lot::Mutex;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -12,6 +13,14 @@ use std::time::{Duration, Instant};
 pub struct Proc {
     pub child: Child,
     tree: Tree,
+}
+
+/// 지금 돌고 있는, plop 이 띄운 것들.
+static LIVE: Mutex<Vec<Tree>> = Mutex::new(vec![]);
+
+/// plop 이 띄운 것이거나 그것이 띄운 것인가. 중간의 부모가 먼저 끝난 손자도 안다.
+pub fn ours(pid: u32) -> bool {
+    LIVE.lock().iter().any(|t| t.holds(pid))
 }
 
 /// 밖에서 끝낼 때 쓰는 손잡이. 복사해 다른 스레드에 줄 수 있다.
@@ -63,6 +72,7 @@ impl Drop for Proc {
             self.tree.kill();
             let _ = self.child.wait();
         }
+        LIVE.lock().retain(|t| !t.same(&self.tree));
     }
 }
 
@@ -71,6 +81,7 @@ pub fn spawn(cmd: &mut Command) -> io::Result<Proc> {
     quiet(cmd);
     let child = cmd.spawn()?;
     let tree = Tree::of(&child);
+    LIVE.lock().push(tree.clone());
     Ok(Proc { child, tree })
 }
 
@@ -146,7 +157,9 @@ mod sys {
     use windows_sys::Win32::Globalization::{MultiByteToWideChar, CP_OEMCP};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32};
     use windows_sys::Win32::System::JobObjects::*;
-    use windows_sys::Win32::System::Threading::{OpenThread, ResumeThread, SuspendThread, CREATE_NO_WINDOW, THREAD_SUSPEND_RESUME};
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, OpenThread, ResumeThread, SuspendThread, CREATE_NO_WINDOW, PROCESS_QUERY_LIMITED_INFORMATION, THREAD_SUSPEND_RESUME,
+    };
 
     pub const ENDS: [&str; 4] = [".exe", ".cmd", ".bat", ""];
 
@@ -193,6 +206,25 @@ mod sys {
             if let Some(j) = &self.0 {
                 // SAFETY: 살아 있는 손잡이
                 unsafe { TerminateJobObject(j.0, 1) };
+            }
+        }
+
+        pub fn same(&self, other: &Tree) -> bool {
+            matches!((&self.0, &other.0), (Some(a), Some(b)) if Arc::ptr_eq(a, b))
+        }
+
+        pub fn holds(&self, pid: u32) -> bool {
+            let Some(j) = &self.0 else { return false };
+            let mut inside = 0;
+            // SAFETY: 보기만 하는 손잡이를 여기서 열고 닫는다. 잡의 손잡이는 살아 있다
+            unsafe {
+                let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+                if p.is_null() {
+                    return false;
+                }
+                let asked = IsProcessInJob(p, j.0, &mut inside);
+                CloseHandle(p);
+                asked != 0 && inside != 0
             }
         }
 
@@ -295,6 +327,16 @@ mod sys {
             self.signal("-KILL");
         }
 
+        pub fn same(&self, other: &Tree) -> bool {
+            self.0 == other.0
+        }
+
+        /// 띄울 때 만든 묶음(process group)에 들었나.
+        pub fn holds(&self, pid: u32) -> bool {
+            let group = |stat: String| stat.rsplit(')').next()?.split_whitespace().nth(2)?.parse::<u32>().ok();
+            std::fs::read_to_string(format!("/proc/{pid}/stat")).ok().and_then(group) == Some(self.0)
+        }
+
         pub fn freeze(&self, on: bool) -> bool {
             self.signal(if on { "-STOP" } else { "-CONT" })
         }
@@ -324,6 +366,18 @@ mod tests {
         let t = Instant::now();
         let r = output(Command::new("sh").args(["-c", "sleep 30 & sleep 30"]), None, Duration::from_millis(200));
         assert!(r.is_err() && t.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn a_grandchild_is_known_even_when_its_parent_is_gone() {
+        let mut p = spawn(Command::new("sh").args(["-c", "(sleep 20 & echo $!) ; sleep 20"]).stdout(Stdio::piped())).unwrap();
+        let mut line = String::new();
+        io::BufRead::read_line(&mut io::BufReader::new(p.child.stdout.take().unwrap()), &mut line).unwrap();
+        let lost: u32 = line.trim().parse().unwrap();
+        assert_ne!(crate::os::parent(lost), Some(p.pid()));
+        assert!(ours(lost) && ours(p.pid()) && !ours(std::process::id()));
+        drop(p);
+        assert!(!ours(lost));
     }
 
     #[test]
@@ -369,6 +423,20 @@ mod tests {
         // 자식이 출력 통로를 쥐고 있어, 함께 끝나지 않으면 30초를 기다리게 된다
         let r = output(Command::new("cmd").args(["/c", "start /b ping -n 30 127.0.0.1 & ping -n 30 127.0.0.1"]), None, Duration::from_millis(700));
         assert!(r.is_err() && t.elapsed() < Duration::from_secs(10));
+    }
+
+    /// cmd 가 ping 을 띄우고 먼저 끝난다. 그래도 ping 은 plop 이 띄운 것으로 안다.
+    #[test]
+    fn a_grandchild_is_known_even_when_its_parent_is_gone() {
+        let hold =
+            spawn(Command::new("cmd").args(["/c", "start /b cmd /c start /b ping -n 20 127.0.0.1 & ping -n 20 127.0.0.1"]).stdout(Stdio::null())).unwrap();
+        let pings = || crate::os::processes().into_iter().filter(|x| x.name.eq_ignore_ascii_case("ping.exe") && ours(x.pid)).count();
+        let seen = (0..50).any(|_| {
+            std::thread::sleep(Duration::from_millis(100));
+            pings() == 2
+        });
+        assert!(seen && !ours(std::process::id()));
+        drop(hold);
     }
 
     #[test]

@@ -1,4 +1,5 @@
 //! 리눅스에서 시험할 때 쓰는 것. 모양만 같으면 되는 것은 간단히 둔다.
+use super::Holder;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -8,22 +9,25 @@ pub fn memory() -> Option<(u64, u64)> {
     Some((kb("MemAvailable:")? * 1024, kb("MemTotal:")? * 1024))
 }
 
-/// /proc/net/tcp 에서 그 연결의 자리(inode)를 찾고, 그것을 쥔 프로그램을 찾는다.
-pub fn peer(port: u16, server: u16) -> Option<u32> {
-    let table = std::fs::read_to_string("/proc/net/tcp").ok()?;
+/// /proc/net/tcp 에서 그 연결의 자리(inode)를 찾고, 그것을 쥔 프로그램을 찾는다. 닫은 연결의 자리는 0 이다.
+pub fn peer(port: u16, server: u16) -> Holder {
+    let Ok(table) = std::fs::read_to_string("/proc/net/tcp") else { return Holder::Unknown };
     let inode = table.lines().skip(1).find_map(|l| {
         let c: Vec<&str> = l.split_whitespace().collect();
         let port_of = |s: &str| u16::from_str_radix(s.rsplit(':').next()?, 16).ok();
         (port_of(c.get(1)?)? == port && port_of(c.get(2)?)? == server).then(|| c.get(9).map(|s| s.to_string()))?
-    })?;
+    });
+    let Some(inode) = inode.filter(|i| i != "0") else { return Holder::Gone };
     let want = format!("socket:[{inode}]");
-    std::fs::read_dir("/proc").ok()?.flatten().filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok()).find(|pid| {
-        std::fs::read_dir(format!("/proc/{pid}/fd"))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .any(|f| std::fs::read_link(f.path()).is_ok_and(|p| p.as_os_str() == want.as_str()))
-    })
+    let holds = |pid: &u32| {
+        let files = std::fs::read_dir(format!("/proc/{pid}/fd")).into_iter().flatten().flatten();
+        files.into_iter().any(|f| std::fs::read_link(f.path()).is_ok_and(|p| p.as_os_str() == want.as_str()))
+    };
+    pids().find(holds).map_or(Holder::Gone, Holder::Program)
+}
+
+fn pids() -> impl Iterator<Item = u32> {
+    std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| e.file_name().to_str()?.parse().ok())
 }
 
 pub fn parent(pid: u32) -> Option<u32> {
@@ -37,12 +41,12 @@ pub fn started(pid: u32) -> Option<u64> {
 }
 
 pub fn processes() -> Vec<super::Process> {
-    let pids = std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok());
-    pids.filter_map(|pid| {
-        let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?.trim().to_string();
-        Some(super::Process { pid, parent: parent(pid)?, name })
-    })
-    .collect()
+    pids()
+        .filter_map(|pid| {
+            let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?.trim().to_string();
+            Some(super::Process { pid, parent: parent(pid)?, name })
+        })
+        .collect()
 }
 
 pub fn keep_awake(_on: bool) {}

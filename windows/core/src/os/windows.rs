@@ -1,4 +1,5 @@
 //! 윈도우 함수. 여기와 windows_secret.rs, proc.rs 말고는 unsafe 를 쓰지 않는다.
+use super::Holder;
 use parking_lot::Mutex;
 use std::ffi::{OsStr, OsString};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
@@ -37,7 +38,7 @@ pub fn memory() -> Option<(u64, u64)> {
     (unsafe { GlobalMemoryStatusEx(&mut m) } != 0).then_some((m.ullAvailPhys, m.ullTotalPhys))
 }
 
-pub fn peer(port: u16, server: u16) -> Option<u32> {
+pub fn peer(port: u16, server: u16) -> Holder {
     const AF_INET: u32 = 2;
     let mut size = 0u32;
     let mut buf: Vec<u32> = vec![];
@@ -49,7 +50,7 @@ pub fn peer(port: u16, server: u16) -> Option<u32> {
         unsafe { GetExtendedTcpTable(buf.as_mut_ptr().cast(), &mut size, 0, AF_INET, TCP_TABLE_OWNER_PID_CONNECTIONS, 0) == NO_ERROR }
     });
     if !got {
-        return None;
+        return Holder::Unknown;
     }
     // SAFETY: 윈도우가 채운 표. 줄 수는 표의 머리에 적혀 있다
     let rows = unsafe {
@@ -57,7 +58,8 @@ pub fn peer(port: u16, server: u16) -> Option<u32> {
         std::slice::from_raw_parts((*table).table.as_ptr(), (*table).dwNumEntries as usize)
     };
     let p = |v: u32| u16::from_be(v as u16);
-    rows.iter().find(|r| p(r.dwLocalPort) == port && p(r.dwRemotePort) == server).map(|r| r.dwOwningPid)
+    // 끊고 있는 연결의 주인은 0 으로 적힌다
+    rows.iter().find(|r| p(r.dwLocalPort) == port && p(r.dwRemotePort) == server && r.dwOwningPid != 0).map_or(Holder::Gone, |r| Holder::Program(r.dwOwningPid))
 }
 
 /// 부모가 먼저 끝나면 그 번호를 상관없는 프로그램이 다시 쓴다. 자식보다 늦게 태어난 것은 부모가 아니다.
@@ -335,8 +337,8 @@ mod tests {
         let door = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let there = door.local_addr().unwrap().port();
         let line = std::net::TcpStream::connect(("127.0.0.1", there)).unwrap();
-        assert_eq!(peer(line.local_addr().unwrap().port(), there), Some(std::process::id()));
-        assert_eq!(peer(1, there), None);
+        assert_eq!(peer(line.local_addr().unwrap().port(), there), Holder::Program(std::process::id()));
+        assert_eq!(peer(1, there), Holder::Gone);
     }
 
     #[test]
