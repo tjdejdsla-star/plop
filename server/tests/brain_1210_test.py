@@ -2,32 +2,23 @@
 # -*- coding: utf-8 -*-
 """brain-1210: plop 을 내 에이전트의 머리로(OpenAI 호환 /v1). 가짜 AI·가짜 요청만:  python3 tests/brain_1210_test.py"""
 from __future__ import annotations
+from _tools import check
 import json, os, sys, tempfile
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="brain1210-"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json")
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json")
 os.makedirs(T + "/data")
 json.dump({}, open(T + "/data/config.json", "w"))
 import config  # noqa: E402
 config.reload()
 import brain, store  # noqa: E402
 
-st = store.Store(T + "/data/hub.db")
+st = store.Store(T + "/data/plop.db")
 
 print("[말 모으기]")
 sysm, prompt = brain.build([{"role": "system", "content": "너는 비서"}, {"role": "user", "content": "안녕"},
@@ -136,4 +127,4 @@ try:
     check("끄면 503", False)
 except Bad as e:
     check("끄면 503", e.code == 503)
-print("모두 %d개 통과" % ok_n)
+print("모두 %d개 통과" % check.n)

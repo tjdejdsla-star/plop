@@ -3,15 +3,16 @@
 
 사용자 2026-11-29: "대화로 할지 일로 할지 나누고 넘기는 과정이 부자연스럽고 연결이 안 돼".
 지금까지는 애매한 말이 대화로 먼저 열렸다가 답하던 AI 가 `[일로 넘김]` 을 내면 닫히고 일 목록으로 옮겨졌다.
-이 조각은 나누는 규칙과 AI 는 그대로 두고, 그 둘레를 잇는다.
+이 조각은 나누는 일은 대화 AI(쓸 수 없으면 규칙, worker.capture)에 두고, 그 둘레를 잇는다.
 
 - 갈 곳 알리기: POST /capture 의 답에 route {to, by, why?, reply_id?} 를 붙인다.
     to = talk | task | schedule | memo | mixed | pending | other
-    pending: 규칙으로는 애매해서 대화 AI 가 정하는 중. 정해지면 event: route {reply_id, to, jobs?} 가 온다.
+    pending: 대화 AI 가 읽고 정하는 중. 정해지면 event: route {reply_id, to, jobs?} 가 온다.
     화면은 pending 이면 대화를 열지 말고 물방울만 생각하게 두었다가 route 를 받고 움직인다.
-- 미리 보기: POST /guess {text} → {to, why, ai?}. 쓰는 동안 "↩ 일로 맡겨요"를 띄울 때 (규칙만 써서 바로 답한다).
+- 미리 보기: POST /guess {text} → {to, why, ai?}. 쓰는 동안 갈 곳을 띄울 때 (모델을 부르지 않는다. 대화 AI 가 정할 말이면 unsure).
 - 옮기기: POST /reroute {job|talk: 번호, to: talk|task|keep|drop} (keep = 일정이나 메모로. 옛 앱의 mine 도 같은 뜻) → 올린 일을 거두고 다른 쪽으로 옮긴다.
-- 기억: 옮긴 말은 data 의 kv route_fixes 에 남아, 같은(비슷한) 말이 다시 오면 처음부터 그쪽으로 보내고, 대화 AI 에게도 보기로 준다.
+- 기억: 옮긴 말은 data 의 kv route_fixes 에 남아, 같은 말이 다시 오면 처음부터 그쪽으로 보내고, 대화 AI 에게 보기로 준다.
+  (규칙이 가를 때는 비슷한 말도 그쪽으로)
 - 대화 기록에 남기기: 일로 간 말도 대화 기록에 한 줄(extra.trace)로 남고, 그 일이 끝나면 같은 줄에 끝남과 결과가 붙는다.
   설정 talk_trace: false 면 남기지 않는다.
 
@@ -23,6 +24,7 @@ import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json, re, sys, threading, time
 
 import config, keep, rules
+import model_harness as harness, route, route as _r
 
 try:
     import when
@@ -68,10 +70,11 @@ def fixes(store):
     return v if isinstance(v, list) else []
 
 
-def fixed_to(store, text):
-    """예전에 사람이 옮긴 말과 비슷하면 그때 옮긴 곳 (가장 최근 것)."""
+def fixed_to(store, text, same=False):
+    """예전에 사람이 옮긴 말과 비슷하면(same 이면 같은 말일 때만) 그때 옮긴 곳 (가장 최근 것)."""
     for f in reversed(fixes(store)):
-        if isinstance(f, dict) and f.get("to") in ("talk", "task") and similar(text, f.get("text") or ""):
+        if isinstance(f, dict) and f.get("to") in ("talk", "task") and (
+                rules.tidy(text) == rules.tidy(f.get("text") or "") if same else similar(text, f.get("text") or "")):
             return f["to"]
     return None
 
@@ -124,11 +127,9 @@ def week(store, days=7):
     fixed = sum(1 for e in L if e.get("fixed"))
     by_ai = sum(1 for e in L if e.get("to") == "pending")
     merged = 0
-    try:
+    with oops.quiet():
         rows = store.q("SELECT entry_id, notes FROM jobs WHERE status='canceled' AND parent IS NULL AND created>?", (since,))
         merged = len({r["entry_id"] for r in rows if "합쳐" in (r["notes"] or "")})
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     rate = round(100.0 * (n - fixed) / n) if n else None
     if not n:
         line = "이번 주에 받은 말이 아직 없어요"
@@ -149,21 +150,23 @@ def context(store, q):
 
 
 # ---------------------------------------------------------------- 쓰는 동안 미리 보기
-def guess(store, text):
-    """규칙만으로 본 갈 곳. 모델을 부르지 않는다."""
+def guess(store, text, front=False):
+    """지금 알 수 있는 갈 곳. 모델을 부르지 않는다. front: 보내면 대화 AI 가 읽고 정한다(worker.front)."""
     t = str(text or "").strip()
     if len(t) < 2:
         return {"to": "unsure", "why": ""}
-    hit = fixed_to(store, t)
+    hit = fixed_to(store, t, same=front)
     if hit:
         return {"to": hit, "why": "예전에 이렇게 옮겼어요", "by": "you"}
-    if when is not None:
+    if when is not None and not front:   # 때가 든 말도 대화 AI 가 읽고 예약인지 내용인지 가른다
         try:
             w = when.find(t, _now())
         except Exception:
             w = None
         if w and w.get("rest") is not None:
             return {"to": "schedule", "why": w.get("say") or "", "by": "rule"}
+    if front:
+        return {"to": "unsure", "why": "보내면 알아서 나눠요", "by": "ai"}
     pieces = rules.split(t)[:8]
     if len(pieces) == 1 and rules.is_mine(t):
         return {"to": "memo", "why": "메모에 담아 둘게요", "by": "rule"}
@@ -235,7 +238,6 @@ def install(store, worker, routes, bad):
             got = store.q("SELECT text, extra FROM talk WHERE id=?", (tid,))
             if not got:
                 continue
-            import json
             try:
                 ex = json.loads(got[0]["extra"] or "{}")
             except ValueError:
@@ -293,10 +295,8 @@ def install(store, worker, routes, bad):
         if jobs:
             ev["jobs"] = list(jobs)
         store.emit("route", ev)
-        try:
+        with oops.quiet():
             _log_mark(store, "t%s" % reply, final=to)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return ev
 
     store.set_talk = set_talk
@@ -309,8 +309,8 @@ def install(store, worker, routes, bad):
             return inner(text, src, mode, want, att=att, **kw)
         by, why = "rule", None
         if mode == "auto" and not kw.get("many"):
-            hit = fixed_to(store, text)
-            if hit in ("talk", "task"):   # 예전에 사람이 옮긴 말과 비슷하면 처음부터 그쪽으로
+            hit = fixed_to(store, text, same=worker.front(src, want, text))
+            if hit in ("talk", "task"):   # 예전에 사람이 옮긴 말이면 처음부터 그쪽으로
                 mode, by, why = ("ask" if hit == "talk" else "task"), "you", "예전에 이렇게 옮겼어요"
         out = inner(text, src, mode, want, att=att, **kw)
         if not isinstance(out, dict):
@@ -323,7 +323,8 @@ def install(store, worker, routes, bad):
         elif tk.get("reply_id") is not None and jobs:
             to = "mixed"
         elif tk.get("reply_id") is not None:
-            pend = mode == "auto" and by != "you" and not out.get("find") and not out.get("quick") and not out.get("memo") and not out.get("me") and not out.get("drop") and _unsure(text)
+            pend = out.pop("pending", False) or (mode == "auto" and by != "you" and not out.get("find") and not out.get("quick") and not out.get("memo")
+                                                 and not out.get("me") and not out.get("drop") and _unsure(text) and not _answered(tk["reply_id"]))
             to = "pending" if pend else "talk"
             if pend:
                 with lock:
@@ -344,7 +345,7 @@ def install(store, worker, routes, bad):
                 ids = [p["id"] for p in jobs] + (["t%s" % tk["reply_id"]] if tk.get("reply_id") is not None else [])
                 log_route(store, to, by, len(jobs), ids)
             except Exception as e:
-                sys.stderr.write("[hub] talkroute log: %s\n" % type(e).__name__)
+                sys.stderr.write("[plop] talkroute log: %s\n" % type(e).__name__)
         if jobs:   # 일로 간 말도 대화 기록에 남긴다 (대화로 간 말은 이미 남는다)
             try:
                 if tk.get("reply_id") is None:
@@ -356,8 +357,13 @@ def install(store, worker, routes, bad):
                     r["trace_id"] = tid
                 store.changed()
             except Exception as e:
-                sys.stderr.write("[hub] talkroute trace: %s\n" % type(e).__name__)
+                sys.stderr.write("[plop] talkroute trace: %s\n" % type(e).__name__)
         return out
+
+    def _answered(reply):
+        """이미 답이 끝난 자리인가("예약 목록"처럼 바로 답한 말). 정할 것이 남지 않아 route 가 오지 않으니 기다리게 하지 않는다."""
+        r = store.q("SELECT done FROM talk WHERE id=?", (reply,))
+        return bool(r and r[0]["done"])
 
     def _unsure(text):
         pieces = rules.split(str(text))[:8]
@@ -387,17 +393,15 @@ def install(store, worker, routes, bad):
         t = d.get("text")
         if not isinstance(t, str):
             raise bad(400, "text 가 비어 있어요.")
-        g = guess(store, t[:2000])
+        g = guess(store, t[:2000], front=worker.front("", None, t))
         if g["to"] == "task":
-            try:
+            with oops.quiet():
                 import route as route_mod, engines
                 cand = [e for e in (engines.get(n) for n in engines.confs()) if e]
                 named = route_mod.named(t, cand)
                 if named:
                     e = engines.get(named)
                     g["ai"] = {"engine": named, "label": getattr(e, "label", named)}
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         return g
 
     def _me_before(reply_id):
@@ -452,7 +456,6 @@ def install(store, worker, routes, bad):
 
     def _retrace(j, to):
         """일로 맡겼던 기록 줄을 '대화로 바꿨어요 · 제목'처럼 고쳐 둔다 (끝나기를 기다리지 않게 목록에서도 뺀다)."""
-        import json
         with trace_lock:
             m = dict(store.get(TRACE_KEY) or {})
             tid = m.pop(str(j["id"]), None)
@@ -493,7 +496,8 @@ def install(store, worker, routes, bad):
                 moved.add(reply)
             _log_mark(store, "t%s" % reply, fixed=to)
         if to == "task":
-            parts = worker._capture_tasks(q, rules.split(q)[:8], "hub")
+            body = q.partition("\n\n[첨부]")[0].strip() or q
+            parts = worker._capture_tasks(q, [body] if worker.front() else rules.split(body)[:8], "hub")   # 나누는 AI 가 읽고 나눈다. 없으면 규칙이 나눈다
             out["parts"] = parts
             if reply:
                 raw_set_talk(reply, "일로 바꿨어요.", done=True, extra={"moved": {"to": "task", "jobs": [p["id"] for p in parts]}})
@@ -510,10 +514,8 @@ def install(store, worker, routes, bad):
 
     def r_reroute_ev(h, qs):
         out = r_reroute(h, qs)
-        try:   # 같은 플롭을 보고 있는 다른 기기(아이폰·맥)도 따라 움직이게
+        with oops.quiet():   # 같은 플롭을 보고 있는 다른 기기(아이폰·맥)도 따라 움직이게
             store.emit("reroute", {k: v for k, v in out.items() if k != "ok"})
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return out
 
     # ---- 이번 주 맞힌 비율: state.route.week 와 GET /route/week (설정 화면 한 줄)
@@ -525,11 +527,9 @@ def install(store, worker, routes, bad):
         return cache["v"]
 
     def state(out):
-        try:
+        with oops.quiet():
             if isinstance(out, dict):
                 out["route"] = {"week": _week()}
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     hooks.post(store, "state", state, by="talkroute")
 
     def r_week(h, qs):
@@ -580,8 +580,6 @@ def install(store, worker, routes, bad):
             return out   # 대화 역할(roles.talk)에 없는 AI 는 끼워 넣지 않는다 (로컬만 쓰는 설정 등)
         first = hit[0]
         if model and model != first[1]:
-            import model_harness as harness
-            import route
             valid, _ = harness.choose_models([(first[0], model)], dict(req or {}, role="talk"), route, worker)
             if not valid or valid[0][1] != model:
                 return out
@@ -599,7 +597,6 @@ def install(store, worker, routes, bad):
 
     def route_ga(label):
         try:
-            import route as _r
             return _r._ga(label)
         except Exception:
             return label + "가"

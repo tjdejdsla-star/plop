@@ -3,21 +3,12 @@
 """12-03 시험: 이어받은 실행(popen 없음)을 따라 읽을 때 ps 를 0.1초마다 띄우지 않는다(서버 전체가 멎던 원인),
 그래도 프로세스가 끝나면 곧바로 끝난 것으로 본다. python3 tests/runlive_poll_1203_test.py  (임시 폴더에서 돈다)"""
 import os, subprocess, sys, tempfile, time, threading
+from _tools import check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.environ.get("HUB_DIR") or os.path.dirname(HERE)
-sys.path.insert(0, HUB)
+PLOP = os.environ.get("PLOP_DIR") or os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
 import runlive
-
-ok_n = 0
-
-
-def check(name, cond, show=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name + ("" if cond or show is None else "  " + str(show)), flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
 
 
 calls = {"ps": 0}
@@ -76,4 +67,4 @@ calls["ps"] = 0
 check("직접 띄운 실행은 살아 있음", own.running())
 r.wait()
 check("직접 띄운 실행이 끝나면 거짓, ps 안 씀", own.running() is False and calls["ps"] == 0, calls)
-print("모두 통과 %d" % ok_n)
+print("모두 통과 %d" % check.n)

@@ -3,8 +3,8 @@
     python3 tests/wsock_tls_1217_test.py
 그냥 SSLSocket 이면 BlockingIOError·망가진 글·멈춤이 나서 폰 연결(중계)이 통째로 끊겼다. WSOCK_OLD=1 이면 옛 방식으로 돌려 본다."""
 import os, socket, ssl, subprocess, sys, tempfile, threading, time
-HUB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, HUB)
+PLOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PLOP)
 sys.dont_write_bytecode = True
 import wsock  # noqa: E402
 

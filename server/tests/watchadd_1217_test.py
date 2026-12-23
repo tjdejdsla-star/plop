@@ -3,27 +3,18 @@
 """watchadd-1217: 지켜볼 서버를 말·화면으로 더하고 빼기, 비면 줄 숨김, Mac 에서 도는 서버 찾기.
 임시 폴더·가짜 포트만 쓴다:  python3 tests/watchadd_1217_test.py"""
 from __future__ import annotations
+from _tools import check
 import json, os, sys, tempfile
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="watchadd1217-"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_WORK_DIR=T + "/Work", HUB_PROBE="0",
-                  HUB_SELF_RESTART="0", HUB_SIGNALS="0", HUB_ADDONS="0")
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_WORK_DIR=T + "/Work", PLOP_PROBE="0",
+                  PLOP_SELF_RESTART="0", PLOP_SIGNALS="0", PLOP_ADDONS="0")
 os.makedirs(T + "/data/secrets")
 os.makedirs(T + "/Work")
 CONF = {"report_gate": {"off": True}, "next_actions": {"off": True},
@@ -33,7 +24,7 @@ import config  # noqa: E402
 config.reload()
 import store, signals  # noqa: E402
 
-st = store.Store(T + "/data/hub.db")
+st = store.Store(T + "/data/plop.db")
 signals.ensure(st)
 import dispatch  # noqa: E402
 dispatch.ensure(st) if hasattr(dispatch, "ensure") else None
@@ -155,4 +146,4 @@ for _ in range(2):
     signals.tick_server(st, c, ok=lambda u: False)
 check("두 번 잇달아 꺼지면 줄을 엶(사용자가 더한 것도)", st.q("SELECT COUNT(*) c FROM signals WHERE source='server'")[0]["c"] >= 1)
 
-print("\n%d개 통과" % ok_n)
+print("\n%d개 통과" % check.n)

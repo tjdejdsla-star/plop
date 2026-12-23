@@ -1,6 +1,6 @@
 // plop web: every request from the plop page goes to the Mac through the tunnel held by the shell page.
 const SHELL = new Set(["/", "/index.html", "/app.js", "/sw.js", "/manifest.webmanifest", "/favicon.svg", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png"]);
-const PASS = ["content-type", "accept", "last-event-id", "x-hub-key", "accept-language", "range", "if-none-match"];
+const PASS = ["content-type", "accept", "last-event-id", "x-plop-key", "x-hub-key", "accept-language", "range", "if-none-match"];
 const NOBODY = new Set([101, 204, 205, 304]);
 
 self.addEventListener("install", () => self.skipWaiting());

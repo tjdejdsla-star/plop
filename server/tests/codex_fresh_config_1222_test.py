@@ -4,7 +4,7 @@ import json, os, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-os.environ["HUB_DATA"] = tempfile.mkdtemp()
+os.environ["PLOP_DATA"] = tempfile.mkdtemp()
 import engines.codex as codex
 
 OFF, CMD = "mcp_servers.node_repl.enabled=false", 'mcp_servers.node_repl.command="false"'

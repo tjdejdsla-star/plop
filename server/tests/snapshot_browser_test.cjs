@@ -3,7 +3,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
 const {chromium,webkit}=require(process.env.PW||'playwright-core');
 const base=process.env.PLOP_WEB||__dirname+'/../web';
 const html=fs.readFileSync(process.env.PLOP_HTML||base+'/index.html','utf8')
-  .replace('function applyState(st){','window.testHub={refetch,sheetAgent,seen:[],messages:()=>D.msgs};function applyState(st){ if(st?.sample) testHub.seen.push(st.sample);');
+  .replace('function applyState(st){','window.testPlop={refetch,sheetAgent,seen:[],messages:()=>D.msgs};function applyState(st){ if(st?.sample) testPlop.seen.push(st.sample);');
 const state={jobs:[],done:[],msgs:[],asks:[],agents:[{id:'review',label:'검토'}],talk:[],mine:[],today:[],inbox:{count:0,new:0,pending:[]}};
 (async()=>{
 const browser=process.env.WK?await webkit.launch({executablePath:process.env.WK}):await chromium.launch({
@@ -15,7 +15,7 @@ try{
   p.on('pageerror',e=>errors.push(e.message.slice(0,130)));
   p.setDefaultTimeout(6000);
   await p.addInitScript(()=>{
-   window.HUB_API='';
+   window.PLOP_API='';
    window.EventSource=class extends EventTarget {
     constructor(){super();window.stream=this;queueMicrotask(()=>this.onopen?.())}
     close(){}
@@ -37,12 +37,12 @@ try{
    return r.fulfill({json:data[k]||{ok:true}});
   });
   await p.goto('http://plop.test/',{waitUntil:'domcontentloaded'});
-  await p.waitForFunction(()=>!!window.stream&&!!window.testHub);
+  await p.waitForFunction(()=>!!window.stream&&!!window.testPlop);
   const push=sample=>p.evaluate(s=>stream.dispatchEvent(new MessageEvent('state',{data:JSON.stringify(s)})),{...state,sample});
   await push('initial');
   active=true;
   async function request(){
-   await p.evaluate(()=>{testHub.refetch()});
+   await p.evaluate(()=>{testPlop.refetch()});
    for(let i=0;i<150&&!pending.length;i++)await p.waitForTimeout(20);
    assert.ok(pending.length,'no snapshot request');
    const r=pending.shift();
@@ -58,15 +58,15 @@ try{
   const c=await request();await push('stream');await c('stale');
   const d=await request(),e=await request();await e('bad',503);await d('valid');
   active=false;
-  assert.deepEqual(await p.evaluate(()=>testHub.seen),['initial','latest','stream','valid']);
+  assert.deepEqual(await p.evaluate(()=>testPlop.seen),['initial','latest','stream','valid']);
   console.log('snapshots',width,'OK');
-  await p.evaluate(()=>testHub.sheetAgent('review',false));
+  await p.evaluate(()=>testPlop.sheetAgent('review',false));
   const input=p.locator('#shF .sh-more input');
   await input.evaluate(x=>{x.value='남길 초안'; x.dispatchEvent(new Event('input'));x.form.requestSubmit();x.form.requestSubmit()});
   await p.waitForFunction(()=>!document.querySelector('#shF .sh-more input').readOnly);
   assert.equal(await input.inputValue(),'남길 초안');
   assert.equal(posts.length,1);
-  assert.equal(await p.evaluate(()=>testHub.messages().some(x=>x.text==='남길 초안')),false);
+  assert.equal(await p.evaluate(()=>testPlop.messages().some(x=>x.text==='남길 초안')),false);
   await input.evaluate(x=>x.form.requestSubmit());
   await p.waitForFunction(()=>document.querySelector('#shF .sh-more input').value==='');
   assert.equal(posts.length,2);

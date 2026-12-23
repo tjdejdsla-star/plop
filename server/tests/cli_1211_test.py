@@ -3,10 +3,12 @@
 """cli-1211 터미널 명령 tools/plop 과 서버 몫(cli.py) 시험.  python3 tests/cli_1211_test.py
 임시 폴더·빈 포트·가짜 claude·가짜 집 폴더만 쓴다. launchctl·open 은 가짜로 바꿔 무엇을 불렀는지만 본다."""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
+import _tools
+check = _tools.Check(stop=False)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-sys.path.insert(0, HUB)
+PLOP = os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 import _kit  # noqa: E402
@@ -23,25 +25,18 @@ with open(T + "/fake-cmd", "w") as f:   # 가짜 launchctl·open: 받은 인자�
     f.write('#!/bin/sh\necho "$@" >> "%s/calls.txt"\n[ "$1" = print ] && exit 1\nexit 0\n' % T)
 for x in ("claude", "fake-cmd"):
     os.chmod(T + "/" + x, 0o755)
-env = dict(os.environ, HOME=HOME, HUB_DATA=DATA, HUB_CONFIG=DATA + "/config.json", HUB_WORK_DIR=T + "/Work",
-           HUB_PORT=str(PORT), HUB_CLAUDE=T + "/claude", HUB_CODEX=T + "/none", HUB_AGY=T + "/none",
-           HUB_PROBE="0", HUB_SELF_RESTART="0", HUB_SIGNALS="0", HUB_MEMO="0", HUB_AWAKE="0", HUB_RAM_GATE="0",
-           PLOP_LINK_OFF="1", PYTHONDONTWRITEBYTECODE="1", HUB_URL=BASE,
+env = dict(os.environ, HOME=HOME, PLOP_DATA=DATA, PLOP_CONFIG=DATA + "/config.json", PLOP_WORK_DIR=T + "/Work",
+           PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=T + "/claude", PLOP_CODEX=T + "/none", PLOP_AGY=T + "/none",
+           PLOP_PROBE="0", PLOP_SELF_RESTART="0", PLOP_SIGNALS="0", PLOP_MEMO="0", PLOP_AWAKE="0", PLOP_RAM_GATE="0",
+           PLOP_LINK_OFF="1", PYTHONDONTWRITEBYTECODE="1", PLOP_URL=BASE,
            PLOP_LAUNCHCTL=T + "/fake-cmd", PLOP_OPEN=T + "/fake-cmd", PLOP_LABEL="test.plop")
-for k in ("HUB_PARALLEL", "PLOP_INSIDE", "HUB_KEY"):
+for k in ("PLOP_PARALLEL", "PLOP_INSIDE", "PLOP_KEY"):
     env.pop(k, None)
-PLOP = os.path.join(HUB, "tools", "plop")
-bad = []
-
-
-def check(name, ok, info=None):
-    print(("  통과  " if ok else "  실패  ") + name + ("" if ok else "  " + str(info)[:800]), flush=True)
-    if not ok:
-        bad.append(name)
+CLI = os.path.join(PLOP, "tools", "plop")
 
 
 def plop(*args, extra=None, timeout=90):
-    r = subprocess.run([sys.executable, PLOP] + list(args), env=dict(env, **(extra or {})),
+    r = subprocess.run([sys.executable, CLI] + list(args), env=dict(env, **(extra or {})),
                        capture_output=True, text=True, timeout=timeout)
     return r.returncode, r.stdout, r.stderr
 
@@ -54,14 +49,7 @@ def pj(*args, **kw):
         return rc, {"raw": out, "err": err}
 
 
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
+call = _tools.caller(BASE)
 
 
 def calls():
@@ -79,14 +67,14 @@ check("Claude 출력 풀기", cli.render(json.dumps({"type": "assistant", "messa
 check("끝 줄·모르는 꼴·빈 줄", cli.render('{"type":"result","result":"다 했어요"}') == ["끝 · 다 했어요"]
       and cli.render("그냥 글") == ["그냥 글"] and cli.render("  ") == [] and cli.render('{"type":"user"}') == [])
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=open(T + "/srv.err", "w"))
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=open(T + "/srv.err", "w"))
 srv.stdout.readline()
 try:
     rc, out, _ = plop("status")
     check("status 켜짐", rc == 0 and "켜짐" in out and "1." in out, out)
     rc, d = pj("status")
     check("status --json", rc == 0 and d.get("on") is True and d.get("problems") == [], d)
-    rc, out, err = plop("status", extra={"HUB_URL": "http://127.0.0.1:9"})
+    rc, out, err = plop("status", extra={"PLOP_URL": "http://127.0.0.1:9"})
     check("꺼진 서버는 1", rc == 1 and "꺼져" in out, out + err)
 
     # 1) 맡기기·목록·보기·기다리기·멈추기 (일꾼 멈춤)
@@ -222,7 +210,7 @@ try:
     check("GET /cli 처음엔 꺼짐", c == 200 and d["installed"] is False and d["path"] == HOME + "/.local/bin/plop", d)
     c, d = call("/cli", {"on": True})
     check("POST /cli on → 링크", c == 200 and d["installed"] and os.path.islink(HOME + "/.local/bin/plop")
-          and os.path.realpath(HOME + "/.local/bin/plop") == os.path.realpath(PLOP), d)
+          and os.path.realpath(HOME + "/.local/bin/plop") == os.path.realpath(CLI), d)
     check("on 두 번도 그대로", call("/cli", {"on": True})[1].get("installed") is True)
     c, d = call("/cli", {"on": False})
     check("POST /cli off → 지움", c == 200 and not d["installed"] and not os.path.lexists(HOME + "/.local/bin/plop"), d)
@@ -244,10 +232,10 @@ try:
     check("site rm (자리 없음)", rc == 0 and "없어요" in out, out)
 
     # 8) 키·짝짓기·서버
-    rc, d = pj("capture", "키 시험", extra={"HUB_KEY": "wrong-key"})
-    check("틀린 HUB_KEY 는 1", rc == 1 and d.get("status") == 401, d)
-    rc, d = pj("capture", "키 시험", extra={"HUB_KEY": "틀린키"})
-    check("영문 아닌 HUB_KEY 는 1", rc == 1 and "HUB_KEY" in d.get("error", ""), d)
+    rc, d = pj("capture", "키 시험", extra={"PLOP_KEY": "wrong-key"})
+    check("틀린 PLOP_KEY 는 1", rc == 1 and d.get("status") == 401, d)
+    rc, d = pj("capture", "키 시험", extra={"PLOP_KEY": "틀린키"})
+    check("영문 아닌 PLOP_KEY 는 1", rc == 1 and "PLOP_KEY" in d.get("error", ""), d)
     for i in range(7):
         pj("config", "set", "cli_test.n", str(i))
     left = [x for x in os.listdir(DATA) if x.startswith("config.json.bak-cli-")]
@@ -272,5 +260,5 @@ finally:
     except Exception:
         srv.kill()
 
-print("\n%d개 실패" % len(bad) if bad else "\n모두 통과")
-sys.exit(1 if bad else 0)
+print("\n%d개 실패" % len(check.bad) if check.bad else "\n모두 통과")
+sys.exit(1 if check.bad else 0)

@@ -26,7 +26,7 @@ for(const width of (process.env.WIDTHS||'390,768,1440').split(',').map(Number)){
   });
   page.on('pageerror',e=>errors.push(e.message.slice(0,140)));
   await page.addInitScript(()=>{
-    window.HUB_API='';
+    window.PLOP_API='';
     window.EventSource=class extends EventTarget {
       constructor(){super();window.events=this;queueMicrotask(()=>this.onopen?.())}
       close(){}

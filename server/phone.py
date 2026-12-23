@@ -185,8 +185,8 @@ def _done_line(x, data):
 def install(srv):
     """srv: server 모듈. flow.install 뒤에 부른다."""
     store, Bad, routes, worker = srv.STORE, srv.Bad, srv.ROUTES, srv.WORKER
-    import flow
 
+    import flow
     raw_need = flow._need
 
     def _need(st, jobs, fam):
@@ -199,7 +199,7 @@ def install(srv):
             if p:
                 return need_of(p[0])
         except Exception as e:
-            sys.stderr.write("[hub] phone need: %s %s\n" % (type(e).__name__, str(e)[:120]))
+            sys.stderr.write("[plop] phone need: %s %s\n" % (type(e).__name__, str(e)[:120]))
         return None
     flow._need = _need
 
@@ -210,7 +210,7 @@ def install(srv):
                 if add_from_result(store, jid, result_text):
                     store.changed()
         except Exception as e:
-            sys.stderr.write("[hub] phone finish: %s %s\n" % (type(e).__name__, str(e)[:120]))
+            sys.stderr.write("[plop] phone finish: %s %s\n" % (type(e).__name__, str(e)[:120]))
     hooks.post(store, "finish_job", finish_job, by="phone")
 
     def _followup(jid, text):
@@ -220,11 +220,9 @@ def install(srv):
             return False
         if not store.requeue_followup(j, text.strip()):
             return False
-        try:
+        with oops.quiet():
             import dispatch
             dispatch.touch_job_thread(store, j["id"])
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         worker.wake.set()
         return True
 

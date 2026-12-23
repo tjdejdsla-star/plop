@@ -36,6 +36,7 @@ KINDS = {
 STALE = 7 * 86400     # 알아본 지 이만큼 지나면 다시 알아보라고 표시
 PROBE_KEEP = 6 * 3600  # 스스로 다시 알아보는 간격의 아래 한도
 _LOCK = threading.RLock()
+_PROBING = threading.Lock()
 _CACHE = {"mtime": None, "data": None}
 
 
@@ -51,6 +52,7 @@ _SERVICE = [
 _REMOVE = re.compile(r"(^|_)(delete|trash|remove|purge|empty|destroy|erase|unshare|revoke)(_|$)")
 _OUT = re.compile(r"(^|_)(send|forward|reply|respond|rsvp|share|invite|request_access|publish|transfer|accept|decline)(_|$)")
 _DRAFT = re.compile(r"draft")
+_SPEAK = re.compile(r"(^|_)(reply|respond|dm)(_|$)|(^|_)(send|post|forward|schedule)_([a-z0-9]+_)*(message|msg|e?mail|dm|sms|imessage)s?(_|$)|(^|_)add_message(_|$)")
 _READ = re.compile(r"^(list|get|search|read|find|query|fetch|download|suggest|view|check|count|show|lookup|export|describe|freebusy|whoami)(_|$)")
 _PEOPLE = ("attendees", "attendee", "guests", "invitees", "participants", "to", "cc", "bcc", "recipients", "emails", "users")
 
@@ -61,7 +63,7 @@ def _bits(tool_name):
     if s.startswith("mcp__"):
         parts = s.split("__")
         if len(parts) >= 3:
-            server, act = parts[1].lower(), "__".join(parts[2:]).lower()
+            server, act = parts[1].lower(), re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", "__".join(parts[2:])).lower()   # sendMessage 도 send_message 로 읽는다
             if server == "codex_apps":
                 for prefix in ("gmail", "google_drive", "google_calendar"):
                     # CLI events use gmail.send_email, catalogs also use gmail_send_email.
@@ -98,6 +100,11 @@ def _has_people(ti):
     return False
 
 
+def _own(tool_name):
+    """도구 이름이 아니라 연결 이름이 그 서비스인지 (mcp__google_drive__x 는 참, mcp__school__get_calendar 는 거짓)."""
+    return bool(service_of("mcp__%s__x" % _bits(tool_name)[0]))
+
+
 def level_of(tool_name, tool_input=None):
     """read(보기만) | write(내 계정 안에 적음) | out(다른 사람에게 감: 보내기, 답하기, 공유, 초대) | remove(지움).
     모르는 이름은 write 로 본다 (조용히 넘기지 않기 위해)."""
@@ -106,7 +113,7 @@ def level_of(tool_name, tool_input=None):
     if _REMOVE.search(act):
         return "remove"
     if _DRAFT.search(act) and not re.search(r"(^|_)send(_|$)", act):
-        return "write"  # 초안은 내 편지함 안에만 남는다 (create_draft, update_draft, reply_draft)
+        return "read" if _READ.search(act) else "write"  # 초안은 내 편지함 안에만 남는다 (create_draft, update_draft, reply_draft)
     if _OUT.search(act):
         return "out"
     if _READ.search(act):
@@ -114,6 +121,12 @@ def level_of(tool_name, tool_input=None):
     if service_of(tool_name) == "calendar" and _has_people(tool_input):
         return "out"  # 다른 사람을 넣은 일정은 그 사람에게 초대 메일이 간다
     return "write"
+
+
+def speaks(tool_name):
+    """위 세 서비스가 아닌 연결(메신저 같은 것)에서, 이름만으로 다른 사람에게 말을 보내거나 답하는 도구인지."""
+    act = _bits(tool_name)[1]
+    return bool(_SPEAK.search(act)) and not _READ.search(act) and not act.endswith("_draft")
 
 
 def classify(tool_name, tool_input=None):
@@ -167,11 +180,12 @@ _MAIL_NOT = re.compile(r"메일 ?주소 ?(형식|검사|정규식)|메일링|메
 _DRIVE = re.compile(r"드라이브|google ?drive|구글 ?(문서|시트|스프레드시트|슬라이드|독스|닥스)|google ?(docs|sheets|slides)", re.I)
 _DRIVE_NOT = re.compile(r"(하드|외장|usb|ssd|디스크|c|d) ?드라이브|드라이브 ?스루|드라이버|원드라이브 설치", re.I)
 
-_A_REMOVE = re.compile(r"지워|지우|삭제|없애|휴지통|취소해|취소 ?시켜")
-_A_OUT = re.compile(r"보내|전송|답장해|회신해|공유해|초대해|전달해")
+# 사용자의 말("넣어 줘")과, 앞 대화까지 읽고 지은 제목("치과 일정 넣기")을 같이 알아듣는다
+_A_REMOVE = re.compile(r"지워|지우|삭제|없애|휴지통|취소 ?(?:해|하기|시켜|시키)")
+_A_OUT = re.compile(r"보내|전송|(?:답장|회신|공유|초대|전달) ?(?:해|하기)")
 _A_OUT_NOT = re.compile(r"보내 ?준|보낸|보내온|보내왔|보내셨|보내지 ?마|보내지는 ?말")
-_A_WRITE = re.compile(r"초안|써 ?줘|써줘|작성|잡아|넣어|추가(?!로|적)|등록|만들어|적어|옮겨|바꿔|미뤄|당겨|올려|업로드|저장해|정리해 ?둬|라벨|표시해")
-_A_READ = re.compile(r"뭐야|뭐지|뭐 ?있|뭐가|있어|있나|있니|있는지|알려|보여|확인|비어|비는|언제|몇 ?시|어때|요약|찾아|검색|읽어|열어|어디|왔어|왔나|왔는지|안 ?읽은|\?")
+_A_WRITE = re.compile(r"초안|써 ?줘|쓰기|작성|추가(?!로|적)|등록|업로드|라벨|넣어|넣기|잡아|잡기|적어|적기|만들어|만들기|올려|올리기|옮겨|옮기|바꿔|바꾸|미뤄|미루|당겨|당기기|고쳐|고치"
+                      r"|(?:수정|변경|저장|표시) ?(?:해|하기)|정리해 ?둬")
 _DOWNLOAD = re.compile(r"(?:파일|첨부(?:물)?|문서|자료)(?:을|를)?\s*(?:받아\s*(?:줘|주)|받기|내려\s*받|다운로드해?|다운받)|(?:다운로드|내려받아|다운받아)\s*(?:해\s*)?(?:줘|주)|첨부\s*파일.{0,12}저장해")
 _UPLOAD = re.compile(r"올려|올리기|업로드|넣어|폴더.{0,15}저장")
 
@@ -186,23 +200,26 @@ def _act(text):
     return "read"
 
 
+def mentioned(text):
+    """글이 말하는 서비스들 → {서비스: 이름을 짚어 말했는지}. 약한 낱말(일정, 약속)은 때를 말해야 잡고, 이름을 짚은 것 뒤에 온다."""
+    t = " ".join(str(text or "").split())
+    if len(t) > 600:
+        return {}  # 긴 글은 일로 나누는 AI 가 본다
+    out = {kind: True for kind, yes, no in (("calendar", _CAL_STRONG, None), ("mail", _MAIL, _MAIL_NOT), ("drive", _DRIVE, _DRIVE_NOT))
+           if yes.search(t) and not (no and no.search(t))}
+    if _CAL_WEAK.search(t) and re.search(_T_WHEN, t) and not _CAL_DOC.search(t):
+        out.setdefault("calendar", False)
+    return out
+
+
 def detect(text):
     """글이 연결된 서비스에 대한 부탁이면 {"kind", "act", "strong"}, 아니면 None.
-    strong 은 서비스 이름을 짚어 말했는지(캘린더, 메일, 드라이브). 약한 낱말(일정, 약속)은 때를 말해야 잡는다."""
-    t = " ".join(str(text or "").split())
-    if not t or len(t) > 600:
-        return None  # 긴 글은 일로 나누는 AI 가 본다
-    kind, strong = None, False
-    if _CAL_STRONG.search(t):
-        kind, strong = "calendar", True
-    elif _MAIL.search(t) and not _MAIL_NOT.search(t):
-        kind, strong = "mail", True
-    elif _DRIVE.search(t) and not _DRIVE_NOT.search(t):
-        kind, strong = "drive", True
-    elif _CAL_WEAK.search(t) and re.search(_T_WHEN, t) and not _CAL_DOC.search(t):
-        kind = "calendar"
-    if not kind:
+    strong 은 서비스 이름을 짚어 말했는지(캘린더, 메일, 드라이브). 여럿을 말했으면 첫째 것이고, 나머지는 mentioned 가 안다."""
+    said = mentioned(text)
+    if not said:
         return None
+    t = " ".join(str(text).split())
+    kind, strong = next(iter(said.items()))
     act = _act(t)
     if kind == "mail" and act != "remove":
         if re.search(r"(?:보내|전송하|발송하)지(?:는)?\s*(?:마|말|않)|초안만", t):
@@ -253,12 +270,16 @@ def _load():
             "seen": data.get("seen") or [], "error": data.get("error")}
 
 
+def _having(d, kind):
+    """이 서비스가 이어져 있는 AI 이름들. 도구 목록을 다 받아 둔 AI 가 먼저, 써 본 것 몇 개만 아는 AI 는 뒤."""
+    has = {n: kinds[kind] for n, kinds in d["engines"].items() if (kinds.get(kind) or {}).get("tools")}
+    return sorted(has, key=lambda n: has[n].get("from") in ("list", "seen"))
+
+
 def engines_for(kind):
-    """이 서비스가 이어져 있는 AI 이름들."""
+    """이 서비스를 쓸 수 있는 AI 이름들."""
     d = _load()
-    if kind in d["off"]:
-        return []
-    return [n for n, kinds in d["engines"].items() if (kinds.get(kind) or {}).get("tools")]
+    return [] if kind in d["off"] else _having(d, kind)
 
 
 def paused(kind):
@@ -270,7 +291,7 @@ def transfer_engines(kind, act):
     actions = {
         ("mail", "out"): {"send_message", "send_email", "send_draft", "gmail_send_message"},
         ("drive", "upload"): {"upload_file", "create_file"},
-        ("mail", "download"): {"read_attachment", "get_attachment", "download_attachment"},
+        ("mail", "download"): {"read_attachment", "get_attachment", "download_attachment", "download_gmail_attachment"},
         ("drive", "download"): {"download_file", "download_file_content", "fetch"},
     }.get((kind, act))
     engines = engines_for(kind)
@@ -294,7 +315,7 @@ def for_job(job):
     follow = str(job.get("followup") or "").strip()
     if follow and not follow.startswith(("[올리기 허락]", "멈췄던 일이다", "서버가 다시 켜져서", "사용 한도 때문에", "방금 멈췄다")):
         return detect(follow)
-    return detect(job.get("raw") or job.get("title"))
+    return detect(job.get("raw")) or detect(job.get("title"))   # "응 넣어 줘"처럼 원문에 없는 이름은 앞 대화까지 읽고 지은 제목에 있다
 
 
 def tools(kind, engine, levels=("read",)):
@@ -318,7 +339,7 @@ def how(kind):
     if custom:
         return str(custom)[:300]
     name = {"calendar": "Google Calendar 를", "mail": "Gmail 을", "drive": "Google Drive 를"}[kind]
-    return "Claude 앱이나 claude.ai 의 설정 → 커넥터에서 %s 한 번 연결하면 돼요. 연결한 뒤 plop 설정의 '다시 알아보기'를 누르면 바로 써요." % name
+    return "Claude 앱이나 claude.ai 의 설정 → 커넥터에서 %s 한 번 연결하면 돼요. 연결한 뒤 다시 말하면 바로 써요." % name
 
 
 def status():
@@ -327,7 +348,7 @@ def status():
     now = time.time()
     items = []
     for kind, k in KINDS.items():
-        engs = [n for n, kinds in d["engines"].items() if (kinds.get(kind) or {}).get("tools")]
+        engs = _having(d, kind)
         if kind in d["off"]:
             state = "paused"
         elif engs:
@@ -338,8 +359,7 @@ def status():
             state = "unknown"
         can = []
         if state == "on":
-            names = ((d["engines"].get(engs[0]) or {}).get(kind) or {}).get("tools") or []
-            lv = {level_of(n) for n in names}
+            lv = {level_of(n) for n in d["engines"][engs[0]][kind]["tools"]}
             can = [k["read"]] * ("read" in lv) + [k["write"]] * ("write" in lv)
         items.append({"kind": kind, "label": k["label"], "state": state, "via": engs, "can": can,
                       "how": "" if state in ("on", "paused") else how(kind)})
@@ -352,6 +372,14 @@ def text():
     return "바깥 연결: " + ", ".join("%s %s" % (i["label"], word[i["state"]]) for i in status()["items"])
 
 
+def now():
+    """때를 알아야 "앞으로 한 시간"이나 "오늘"을 찾는다. AI 는 날짜만 알고 시각은 모른다."""
+    return "지금은 %s (%s)." % (time.strftime("%Y-%m-%d %A %H:%M"), time.strftime("%Z"))
+
+
+ALL_CALENDARS = "캘린더가 여럿일 수 있다. 목록과 기본 캘린더를 함께 부르고, 나머지 캘린더도 한 번에 나란히 부른다. 여러 곳에 적힌 같은 일정은 하나로 본다."
+
+
 def guide(kind, act="read"):
     """그 서비스를 다루는 AI 에게 덧붙이는 지시. 지키게 하는 것은 허락 규칙이고, 이것은 헛걸음을 줄이는 말이다."""
     import direct_google, plopcall
@@ -362,11 +390,11 @@ def guide(kind, act="read"):
                 "성공 번호가 있어야 완료다. 거절·응답 누락·실패 시 멈추고 다른 도구로 다시 보내지 않는다." +
                 (" " + direct_google.accounts_line(kind)).rstrip())
     label = KINDS[kind]["label"]
-    tz = time.strftime("%Z") or ""
     lines = ["[바깥 연결: %s]" % label,
-             "- 연결된 %s 도구를 쓴다. 지금은 %s (%s)." % (label, time.strftime("%Y-%m-%d %A %H:%M"), tz),
+             "- 연결된 %s 도구를 쓴다. %s" % (label, now()),
              "- 답은 짧게, 날짜와 시각을 적어서. 찾지 못했으면 찾지 못했다고 말한다. 내용을 지어내지 않는다."]
     if kind == "calendar":
+        lines.append("- " + ALL_CALENDARS)
         lines.append("- 일정을 적을 때 다른 사람을 초대에 넣지 않는다. 넣어야 하면 먼저 묻는다. 겹치는 일정이 있으면 알려 준다.")
     if kind == "mail":
         if act == "out":
@@ -388,39 +416,60 @@ def guide(kind, act="read"):
     return "\n".join(lines)
 
 
-def plan(text, engines_ok=None):
+def _why_not(kind, named=True):
+    """지금 쓸 수 없는 서비스면 사용자에게 할 안내, 쓸 수 있으면 빈 글. 이름을 짚지 않아 그 이야기인지 확실하지 않으면 None (보통 대화로 둔다)."""
+    d, label = _load(), KINDS[kind]["label"]
+    if kind in d["off"]:
+        return "%s 연결은 꺼 두셨어요. 설정의 '바깥 연결'에서 다시 켤 수 있어요." % label
+    if engines_for(kind):
+        return ""
+    if not named:
+        return None  # "내일 회의 뭐야"
+    if not d["at"]:
+        return "%s 연결을 아직 알아보지 못했어요. 잠시 뒤 다시 말해 주세요." % label
+    return "%s 쪽은 아직 연결되지 않았어요. %s" % (label, how(kind))
+
+
+def plan(text, resting=(), act=None):
     """부탁 한 조각을 어떻게 처리할지. 해당 없으면 None.
 
-    {"route": "reply", "kind", "text"}                         연결이 안 돼 있다: AI 를 쓰지 않고 바로 안내
-    {"route": "light", "kind", "engine", "tools", "guide"}     보기만: 읽기 도구만 열어 주고 대화로 바로 답
-    {"route": "task",  "kind", "act", "engines", "guide"}      바꾸는 일: 일 목록으로 (허락 규칙을 거침)
+    {"route": "reply", "kind", "label", "text"}                         연결이 안 돼 있다: 이렇게 안내
+    {"route": "light", "kind", "label", "engine", "tools", "guide"}     보기만: 읽기 도구만 열어 주고 대화로 바로 답. 여럿을 함께 물으면 모두 연다
+    {"route": "task",  "kind", "label", "act", "engines", "guide"}      바꾸는 일: 일 목록으로 (허락 규칙을 거침)
 
-    engines_ok: 지금 쓸 수 있는 AI 이름들(없으면 따지지 않음)."""
+    missing 은 말했지만 이어져 있지 않은 서비스들(뒤늦게 이어졌을 수 있다, recheck).
+    resting: 사용 한도로 쉬는 AI 이름들. 같은 연결이 다른 AI 에도 있으면 그 AI 를 앞에 세운다. act: 낱말로 짐작하지 않고 정해 준다."""
     hit = detect(text)
     if not hit:
         return None
-    kind, label = hit["kind"], KINDS[hit["kind"]]["label"]
-    d = _load()
-    if kind in d["off"]:
-        return {"route": "reply", "kind": kind, "text": "%s 연결은 꺼 두셨어요. 설정의 '바깥 연결'에서 다시 켤 수 있어요." % label}
-    engs = engines_for(kind)
-    if engines_ok is not None:
-        engs = [e for e in engs if e in engines_ok]
-    if is_transfer(hit):
-        capable = transfer_engines(kind, hit["act"])
-        return {"route": "task", "kind": kind, "act": hit["act"], "engines": [e for e in engs if e in capable],
-                "guide": guide(kind, hit["act"])}
-    if not engs:
-        if not hit["strong"]:
-            return None  # "내일 회의 뭐야"가 캘린더 얘기인지 확실하지 않으면 보통 대화로 둔다
-        if not d["at"]:
-            return {"route": "reply", "kind": kind, "text": "%s 연결을 아직 알아보지 못했어요. 설정의 '바깥 연결'에서 '다시 알아보기'를 눌러 주세요." % label}
-        return {"route": "reply", "kind": kind, "text": "%s는 아직 연결되지 않았어요. %s" % (label, how(kind))}
-    if hit["act"] == "read":
-        names = tools(kind, engs[0], ("read",))
-        if names:
-            return {"route": "light", "kind": kind, "engine": engs[0], "tools": names, "guide": guide(kind, "read")}
-    return {"route": "task", "kind": kind, "act": hit["act"], "engines": engs, "guide": guide(kind, hit["act"])}
+    kind, act, said = hit["kind"], act or hit["act"], mentioned(text)
+    label = lambda kinds: "·".join(KINDS[k]["label"] for k in kinds)
+    engs = lambda k: sorted(engines_for(k), key=lambda e: (e in resting, -sum(bool(tools(x, e)) for x in said)))
+    if is_transfer({"kind": kind, "act": act}) and not paused(kind):
+        capable = transfer_engines(kind, act)
+        return {"route": "task", "kind": kind, "label": label([kind]), "act": act, "engines": [e for e in engs(kind) if e in capable], "guide": guide(kind, act)}
+    shut = {k: _why_not(k, said[k]) for k in (said if act == "read" else [kind])}
+    kinds = sorted((k for k in shut if shut[k] is not None), key=lambda k: bool(shut[k]))   # 함께 물은 것 가운데 볼 수 있는 것부터
+    if not kinds:
+        return None
+    kind, missing = kinds[0], [k for k in kinds if shut[k] and not paused(k)]
+    if shut[kind]:
+        return {"route": "reply", "kind": kind, "label": label(kinds), "missing": missing, "text": " ".join(shut[k] for k in kinds)}
+    who = engs(kind)
+    names = {k: tools(k, who[0], ("read",)) for k in kinds}
+    if act == "read" and names[kind]:
+        return {"route": "light", "kind": kind, "label": label(kinds), "missing": missing, "engine": who[0], "tools": sum(names.values(), []),
+                "guide": "\n".join(guide(k) if names[k] else "[바깥 연결: %s]\n- %s" % (label([k]), shut[k] or "지금은 볼 수 있는 AI 가 쉬고 있어요.") for k in kinds)}
+    return {"route": "task", "kind": kind, "label": label([kind]), "act": act, "engines": who, "guide": guide(kind, act)}
+
+
+def others(names, engine="claude"):
+    """이번에 열 도구(names) 말고 막아 둘 것들. 그대로 두면 다른 연결의 도구 설명까지 부를 때마다 20만 토큰씩 가고, 메일에 적힌 말에 속은 AI 가 그 도구를 쓸 수도 있다."""
+    server = lambda n: n.split("__")[1].lower()
+    d, names = _load(), set(names)
+    open_ = set(map(server, names))
+    known = [n for ent in (d["engines"].get(engine) or {}).values() for n in ent.get("tools") or []]
+    return ["mcp__" + sid for sid in map(server_id, d["seen"]) if sid.lower() not in open_] + [n for n in known if server(n) in open_ and n not in names]
 
 
 # ───────────────────────── 알아보기 (모델을 부르지 않는다)
@@ -463,28 +512,26 @@ def parse_init(line):
     if not isinstance(m, dict) or m.get("type") != "system" or m.get("subtype") != "init":
         return None
     names = [str(t) for t in (m.get("tools") or []) if isinstance(t, str)]
-    servers = [{"name": str(s.get("name")), "ok": str(s.get("status")) in ("connected", "pending")}  # 첫 줄 때는 아직 이어지는 중일 수 있다
+    servers = [{"name": str(s.get("name")), "ok": str(s.get("status")) in ("connected", "pending"),  # 첫 줄 때는 아직 이어지는 중일 수 있다
+                "login": s.get("status") == "needs-auth"}
                for s in (m.get("mcp_servers") or []) if isinstance(s, dict)]
     return names, servers
 
 
 def build(tool_names=(), servers=(), listed=()):
-    """알아낸 것들 → {"calendar": {"server", "tools"}, ...}.
+    """알아낸 것들 → {"calendar": {"server", "tools"}, ...}. 한 서비스에 연결이 여럿이면(드라이브·문서·시트, 계정 둘) 도구를 모두 모은다.
     tool_names: 실제 도구 이름(mcp__서버__도구). listed: `mcp list` 의 줄들. 이름이 없으면 KNOWN 으로 채운다."""
     out = {}
-    for n in tool_names:
-        kind = service_of(n) if str(n).startswith("mcp__") else None
-        if kind:
-            ent = out.setdefault(kind, {"server": n.split("__")[1], "tools": [], "from": "tools"})
-            if n.split("__")[1] == ent["server"] and n not in ent["tools"]:
-                ent["tools"].append(n)
+    named = [n for n in tool_names if str(n).startswith("mcp__") and service_of(n)]
+    for n in sorted(named, key=lambda n: not _own(n)):   # 연결 이름이 그 서비스인 것이 먼저다. 도구 이름만 비슷한 연결은 그런 것이 없을 때만 쓴다
+        ent = out.setdefault(service_of(n), {"server": n.split("__")[1], "tools": [], "from": "tools"})
+        if (_own(n) or n.split("__")[1] == ent["server"]) and n not in ent["tools"]:
+            ent["tools"].append(n)
     for row in listed:
-        if not row.get("ok"):
-            continue
         sid = server_id(row["name"])
         kind = service_of("mcp__%s__x" % sid)
-        if kind and kind not in out:
-            out[kind] = {"server": sid, "tools": ["mcp__%s__%s" % (sid, t) for t in KNOWN[kind]], "from": "list"}
+        if row.get("ok") and kind and (kind not in out or out[kind]["from"] == "list"):
+            out.setdefault(kind, {"server": sid, "tools": [], "from": "list"})["tools"] += ["mcp__%s__%s" % (sid, t) for t in KNOWN[kind]]
     return out
 
 
@@ -508,37 +555,32 @@ def _init_of(binary, strict, wait=45):
     got = {"v": None}
 
     def read():
-        try:
+        with oops.quiet():
             for line in p.stdout:
                 hit = parse_init(line)
                 if hit:
                     got["v"] = hit
                     return
-        except Exception as _oops_e:
-            oops.note(_oops_e)
 
     th = threading.Thread(target=read, daemon=True)
     th.start()
-    try:
+    with oops.quiet():
         p.stdin.write("ok\n")
         p.stdin.close()
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     th.join(wait)
-    try:
+    with oops.quiet():
         p.kill()
         p.wait(5)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return got["v"]
 
 
-def probe(binary=None, engine="claude", save=True):
+def probe(binary=None, engine="claude", save=True, quick=False):
     """이 컴퓨터의 Claude 에 캘린더·메일·드라이브가 이어져 있는지 알아보고 data/connectors.json 에 적는다.
     1) 다른 연결을 띄우지 않는 방식(strict)으로 켜서 계정 커넥터가 보이는지 본다.
     2) 안 보이면 보통 방식으로 켜 본다.
-    3) `claude mcp list` 로 실제로 이어졌는지 확인한다(이것이 맞는 답). 도구의 실제 이름을 못 얻은 것은 널리 알려진 이름으로 채우고,
-       처음 쓸 때 본 실제 이름으로 saw() 가 고쳐 적는다."""
+    3) `claude mcp list` 로 실제로 이어졌는지 확인한다. 도구의 실제 이름을 못 얻은 것은 널리 알려진 이름으로 채우고,
+       처음 쓸 때 본 실제 이름으로 saw() 가 고쳐 적는다.
+    quick: 답을 기다리는 사람이 있다. 2)의 첫 줄만 보고 새로 이어진 것을 더한다(셋을 다 하면 9초, 이것만 2초)."""
     if not binary:
         try:
             import engines
@@ -546,9 +588,9 @@ def probe(binary=None, engine="claude", save=True):
             binary = e.bin() if e and hasattr(e, "bin") else None
         except Exception:
             binary = None
-    binary = binary or os.environ.get("HUB_CLAUDE") or "claude"
+    binary = binary or os.environ.get("PLOP_CLAUDE") or "claude"
     names, servers, strict, err = [], [], False, None
-    hit = _init_of(binary, True)
+    hit = None if quick else _init_of(binary, True)
     if hit:
         names, servers = hit
         strict = bool(build(tool_names=names, listed=servers))
@@ -559,11 +601,13 @@ def probe(binary=None, engine="claude", save=True):
         hit = hit or hit2
     rows = None
     try:
-        r = subprocess.run([binary, "mcp", "list"], capture_output=True, text=True, timeout=90, env=_env(), cwd=os.path.expanduser("~"))
-        rows = parse_mcp_list(r.stdout) or None
+        r = None if quick else subprocess.run([binary, "mcp", "list"], capture_output=True, text=True, timeout=90, env=_env(), cwd=os.path.expanduser("~"))
+        rows = r and parse_mcp_list(r.stdout) or None
     except (OSError, subprocess.SubprocessError) as e:
         err = type(e).__name__
-    if rows is not None:   # 목록이 있으면 거기서 "이어짐"인 것만 남긴다
+    if rows is not None:   # 목록이 있으면 거기서 "이어짐"인 것만 남긴다. 로그인이 풀린 연결도 목록은 이어졌다고 하므로 첫 줄의 말로 뺀다
+        shut = {x["name"] for x in servers if x["login"]}
+        rows = [dict(x, ok=x["ok"] and x["name"] not in shut) for x in rows]
         live = {server_id(x["name"]).lower() for x in rows if x["ok"]}
         names = [n for n in names if n.startswith("mcp__") and n.count("__") >= 2 and n.split("__")[1].lower() in live]
         found = build(tool_names=names, listed=rows)
@@ -572,23 +616,24 @@ def probe(binary=None, engine="claude", save=True):
     if not hit and rows is None:
         err = err or "claude 를 켜지 못했어요"
     seen = [x["name"] for x in (rows or servers)]
-    data = {"at": int(time.time()), "engines": {engine: found}, "strict_ok": strict and bool(found), "seen": seen[:40], "error": err}
+    data = {"at": int(time.time()), "engines": {engine: found}, "strict_ok": strict and bool(found), "seen": seen[:200], "error": err}
     if save:
         with _LOCK:
             old = _raw()
+            if quick:
+                found = dict((old.get("engines") or {}).get(engine) or {}, **found)
+                data.update(strict_ok=bool(old.get("strict_ok")), seen=seen or old.get("seen") or [])
             others = {k: v for k, v in (old.get("engines") or {}).items() if k != engine}
             data["engines"] = dict(others, **{engine: found})
             _save(data)
     return data
 
 
+@oops.give(dict)
 def _raw():
-    try:
-        with open(_path(), encoding="utf-8") as f:
-            d = json.load(f)
-        return d if isinstance(d, dict) else {}
-    except Exception:
-        return {}
+    with open(_path(), encoding="utf-8") as f:
+        d = json.load(f)
+    return d if isinstance(d, dict) else {}
 
 
 def _save(data):
@@ -612,7 +657,8 @@ def saw(engine, tool_name):
         data = _raw()
         ent = data.setdefault("engines", {}).setdefault(engine, {}).get(kind)
         server = name.split("__")[1]
-        if not ent or ent.get("server") != server:   # 짐작한 이름이 틀렸다: 실제 이름으로 다시 세운다
+        known = {t.split("__")[1] for t in ent["tools"]} if ent else ()
+        if not ent or server not in known and ent.get("from") != "tools":   # 짐작한 이름이 틀렸다: 실제 이름으로 다시 세운다. 실제 이름을 받아 둔 것에는 더하기만 한다
             defaults = [] if server == "codex_apps" else ["mcp__%s__%s" % (server, t) for t in KNOWN[kind]]
             ent = {"server": server, "tools": defaults, "from": "seen"}
         if name not in ent["tools"]:
@@ -626,11 +672,29 @@ def saw(engine, tool_name):
 
 
 def refresh_if_old(force=False):
-    """서버가 켜질 때와 '다시 알아보기'에서 부른다. 뒤에서 돌고 바로 돌아온다."""
-    d = _load()
-    if not force and d["at"] and time.time() - d["at"] < PROBE_KEEP:
+    """서버가 켜질 때, 자동 확인이 읽지 못했을 때, POST /connectors {"refresh": true} 에서 부른다. 뒤에서 한 번에 하나만 돌고 바로 돌아온다."""
+    at = _load()["at"]
+    if not force and (os.environ.get("PLOP_PROBE") == "0" or at and time.time() - at < PROBE_KEEP) or not _PROBING.acquire(False):
         return False
-    threading.Thread(target=lambda: probe(), daemon=True).start()
+
+    def run():
+        try:
+            probe()
+        finally:
+            _PROBING.release()
+
+    threading.Thread(target=run, daemon=True).start()
+    return True
+
+
+def recheck():
+    """이어져 있지 않다고 답하기 전에 한 번 더 알아본다. 안내를 보고 막 연결한 뒤 다시 물은 것일 수 있다 → 새로 알아봤는지."""
+    at = _load()["at"] or 0
+    if os.environ.get("PLOP_PROBE") == "0" or time.time() - at < 60:
+        return False
+    with _PROBING:   # 뒤에서 알아보는 중이면 그것이 끝나기를 기다린다
+        if (_load()["at"] or 0) == at:
+            probe(quick=True)
     return True
 
 

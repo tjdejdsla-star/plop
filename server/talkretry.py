@@ -19,6 +19,7 @@
 from __future__ import annotations
 import oops  # c1-1210
 import json, re, threading, time
+import dropin, route
 
 LINK_RE = re.compile(r"https?://\S+", re.I)
 ATT_MARK = "\n\n[첨부]\n"
@@ -85,14 +86,12 @@ def _full_q(me_row):
         except (ValueError, TypeError):
             pics = []
         if pics:
-            try:
+            with oops.quiet():
                 import os, config, worker as _w
                 base = os.path.join(_w.WORK_DIR, config.workshop(), "첨부")
                 lines = ["- 사진: " + os.path.join(base, p) for p in pics if p]
                 if lines:
                     return text + ATT_MARK + "\n".join(lines)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
     att = me_row["att"] if "att" in me_row.keys() else None
     if att and str(att).lstrip().startswith(("- 사진:", "- 음성:", "- 문서:", "- 영상")):
         return text + ATT_MARK + str(att)
@@ -146,44 +145,36 @@ def candidates(store, now=None, ignore_gap=False):
 def _req_for(q):
     """이 요청을 제대로 처리하는 데 필요한 능력(web·see·hear)."""
     try:
-        import dropin, route
         base = route.request(q, role="talk")
-        d = dropin.look(q) if dropin.settings()["on"] else None
-        if d and d.get("bare"):
-            return dropin.req(d, q)
-        return dropin.need(q, base)
+        d = dropin.thrown(q)
+        return dropin.req(d, q) if d else dropin.need(q, base)
     except Exception:
         return {"web": has_link(q)}
 
 
+@oops.give(True)
 def _can_handle(eng, model, req):
-    try:
-        import route
-        card = route.card(eng, model)
-        for u in ("web", "see", "hear"):
-            if req.get(u) and card.get(u) is False:
-                return False
-        return True
-    except Exception:
-        return True
+    card = route.card(eng, model)
+    for u in ("web", "see", "hear"):
+        if req.get(u) and card.get(u) is False:
+            return False
+    return True
 
 
+@oops.give(True)
 def _ready(worker, q):
     """이 요청을 제대로 답할 수 있고 쉬지 않는(한도에 안 걸린) AI 가 하나라도 있나."""
-    try:
-        ready, cooled, _ch = worker._candidates("talk")
-        if not ready:
-            return False
-        # 유료(비로컬) AI 가 한도로 쉬는 중이고 로컬 모델만 남았다면, 보류된 요청을 로컬로 소모하지 않고 유료 AI 가 풀릴 때까지 기다린다
-        has_cooled_remote = any(getattr(e, "auth", "") != "local" for e, _ in cooled)
-        remote_ready = [(e, m) for e, m in ready if getattr(e, "auth", "") != "local"]
-        pool = remote_ready if has_cooled_remote else ready
-        if not pool:
-            return False
-        req = _req_for(q)
-        return any(_can_handle(e, m, req) for e, m in pool)
-    except Exception:
-        return True
+    ready, cooled, _ch = worker._candidates("talk")
+    if not ready:
+        return False
+    # 유료(비로컬) AI 가 한도로 쉬는 중이고 로컬 모델만 남았다면, 보류된 요청을 로컬로 소모하지 않고 유료 AI 가 풀릴 때까지 기다린다
+    has_cooled_remote = any(getattr(e, "auth", "") != "local" for e, _ in cooled)
+    remote_ready = [(e, m) for e, m in ready if getattr(e, "auth", "") != "local"]
+    pool = remote_ready if has_cooled_remote else ready
+    if not pool:
+        return False
+    req = _req_for(q)
+    return any(_can_handle(e, m, req) for e, m in pool)
 
 
 def _retry_quick(worker, tid, jid):
@@ -208,13 +199,11 @@ def _retry_quick(worker, tid, jid):
 
 
 def _attach_same_thread(store, old_tid, new_tid):
-    try:
+    with oops.quiet():
         import dispatch
         th = dispatch.thread_of(store, "talk", int(old_tid))
         if th:
             dispatch.attach(store, "talk", int(new_tid), int(th))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 def retry_one(worker, tid, q, wait=WAIT_ANSWER, sleep=time.sleep):
@@ -238,14 +227,11 @@ def retry_one(worker, tid, q, wait=WAIT_ANSWER, sleep=time.sleep):
 
     # 원래 링크·파일 던지기였으면 dropin 컨텍스트를 그대로 복원해 _talk_drop 길로 보낸다
     forced, hint = False, None
-    try:
-        import dropin
-        d = dropin.look(q) if dropin.settings()["on"] else None
-        if d and d.get("bare"):
+    with oops.quiet():
+        d = dropin.thrown(q)
+        if d:
             worker.drops[new] = d
             forced, hint = True, "drop"
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     worker.talk_q.put((new, q, "app", forced, None, hint))
     end = time.time() + wait
     row = None
@@ -259,10 +245,8 @@ def retry_one(worker, tid, q, wait=WAIT_ANSWER, sleep=time.sleep):
     text = row["text"] or ""
     if row["failed"] and any(m in text for m in LIMIT_MARKS):   # 또 한도: 새 줄은 지우고 횟수도 되돌려 다음 차례로
         st.x("DELETE FROM talk WHERE id=?", (new,))
-        try:
+        with oops.quiet():
             st.x("DELETE FROM thread_items WHERE kind='talk' AND ref=?", (new,))
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         log = _log(st)
         rec = dict(log.get(str(tid)) or rec)
         rec["n"] = prev_n   # 한도 때문에 못 한 차례는 MAX_TRIES 를 깎지 않는다
@@ -317,10 +301,8 @@ def loop(worker):
         _wake.clear()
         rg = _reset_gap.is_set()
         _reset_gap.clear()
-        try:
+        with oops.quiet():
             tick(worker, ignore_gap=rg)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         _wake.wait(EVERY)
 
 

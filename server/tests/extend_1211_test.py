@@ -4,30 +4,21 @@
 임시 폴더·가짜 MCP 목록·가짜 검토·가짜 텔레그램/Slack 만 쓴다(진짜 claude·인터넷을 부르지 않음):  python3 tests/extend_1211_test.py
 마지막에 빈 포트로 서버를 하나 켜서 주소들을 한 번씩 부른다."""
 from __future__ import annotations
+from _tools import check
 import http.server, io, json, os, shutil, socket, sqlite3, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, zipfile
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "tests"))
 sys.dont_write_bytecode = True
 import _kit  # noqa: E402
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:900])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="extend1211-"))
 U = T + "/u"
-os.environ.update(HUB_DATA=U + "/data", HUB_CONFIG=U + "/data/config.json", HUB_WORK_DIR=U + "/Work", HUB_PROBE="0", HUB_SELF_RESTART="0",
-                  HUB_SIGNALS="0", HUB_ADDONS="0", HUB_EXTEND_LOOP="0", HUB_KEYBOX_STORE=U + "/keys")
+os.environ.update(PLOP_DATA=U + "/data", PLOP_CONFIG=U + "/data/config.json", PLOP_WORK_DIR=U + "/Work", PLOP_PROBE="0", PLOP_SELF_RESTART="0",
+                  PLOP_SIGNALS="0", PLOP_ADDONS="0", PLOP_EXTEND_LOOP="0", PLOP_KEYBOX_STORE=U + "/keys")
 os.makedirs(U + "/data/secrets")
 os.makedirs(U + "/Work")
 MCP_LIST = ("Checking MCP server health…\n\nclaude.ai Google Drive: https://x - ✔ Connected\nclaude.ai Notion: https://mcp.notion.com/mcp - ! Needs authentication\n"
@@ -46,7 +37,7 @@ import config  # noqa: E402
 save_conf(CONF)
 import store, addons, kit, extend, plopcall, bridges  # noqa: E402
 
-st = store.Store(U + "/data/hub.db")
+st = store.Store(U + "/data/plop.db")
 import dispatch  # noqa: E402
 dispatch.ensure(st)
 
@@ -546,10 +537,10 @@ json.dump({"notify": {"quiet": ""}, "extend": {"fake_mcp_list": MCP_LIST, "fake_
           open(S + "/data/config.json", "w"))
 open(S + "/claude", "w").write('#!/bin/sh\nexec "%s" "%s/tests/fake_claude.py" "$@"\n' % (sys.executable, HERE))
 os.chmod(S + "/claude", 0o755)
-env = dict(os.environ, HUB_DATA=S + "/data", HUB_CONFIG=S + "/data/config.json", HUB_WORK_DIR=S + "/Work", HUB_PORT=str(PORT), HUB_CLAUDE=S + "/claude",
-           HUB_RAM_GATE="0", HUB_PROBE="0", PYTHONDONTWRITEBYTECODE="1", HUB_SUGGEST_CLOCK="0", HUB_SIGNALS="0", HUB_LINK_OFFLINE="1",
-           HUB_EXTEND_LOOP="0", HUB_ADDONS="0", HUB_KEYBOX_STORE=S + "/keys")
-env.pop("HUB_PARALLEL", None)
+env = dict(os.environ, PLOP_DATA=S + "/data", PLOP_CONFIG=S + "/data/config.json", PLOP_WORK_DIR=S + "/Work", PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=S + "/claude",
+           PLOP_RAM_GATE="0", PLOP_PROBE="0", PYTHONDONTWRITEBYTECODE="1", PLOP_SUGGEST_CLOCK="0", PLOP_SIGNALS="0", PLOP_LINK_OFFLINE="1",
+           PLOP_EXTEND_LOOP="0", PLOP_ADDONS="0", PLOP_KEYBOX_STORE=S + "/keys")
+env.pop("PLOP_PARALLEL", None)
 
 
 def call(path, body=None, headers=None):
@@ -602,7 +593,7 @@ try:
     check("POST /import", c == 200 and d["import"]["items"], d)
     c, d = call("/keys/scoped", {"name": "내 폰", "scope": ["capture"]})
     check("좁은 키 만들기", c == 200 and d["key"].startswith("plp_"), d)
-    c2_, d2 = call("/capture", {"text": "x"}, {"X-Hub-Key": "plp_wrong"})
+    c2_, d2 = call("/capture", {"text": "x"}, {"X-Plop-Key": "plp_wrong"})
     check("틀린 좁은 키는 401", c2_ == 401, d2)
     c, d = call("/channels/telegram/link")
     check("텔레그램 걸음", c == 200 and len(d["steps"]) == 4, d)
@@ -613,21 +604,21 @@ try:
     c, d = call("/keys/scoped", {"name": "데스크톱", "scope": ["capture", "status", "result", "answer"]})
     dk = d.get("key") or ""
     check("네 범위 키", c == 200 and dk.startswith("plp_"), d)
-    c, d = call("/plop/outside/plop_status", {"n": 1}, {"X-Hub-Key": "plp_wrong"})
+    c, d = call("/plop/outside/plop_status", {"n": 1}, {"X-Plop-Key": "plp_wrong"})
     check("바깥 도구: 틀린 키 401", c == 401, d)
     c, d = call("/capture", {"text": "표로 정리해 줘", "schema": {"x": 1}})
     check("/capture 틀린 답 꼴 400", c == 400, d)
     c, d = call("/plop/outside/plop_capture", {"text": "회의록을 표로 정리해 줘", "schema": {"type": "object", "properties": {"rows": {"type": "array"}}}},
-                {"X-Hub-Key": dk})
+                {"X-Plop-Key": dk})
     check("바깥 도구: 맡기기 + 답 꼴", c == 200 and d.get("schema") is True and "jobs" in d, d)
     if d.get("jobs"):
-        c, d2 = call("/plop/outside/plop_status", {"n": d["jobs"][0]}, {"X-Hub-Key": dk})
+        c, d2 = call("/plop/outside/plop_status", {"n": d["jobs"][0]}, {"X-Plop-Key": dk})
         check("바깥 도구: 상태", c == 200 and d2["n"] == d["jobs"][0], d2)
-        c, d2 = call("/plop/outside/plop_result", {"n": d["jobs"][0]}, {"X-Hub-Key": dk})
+        c, d2 = call("/plop/outside/plop_result", {"n": d["jobs"][0]}, {"X-Plop-Key": dk})
         check("바깥 도구: 결과", c == 200 and "done" in d2, d2)
-    c, d = call("/plop/outside/plop_ask", {}, {"X-Hub-Key": dk})
+    c, d = call("/plop/outside/plop_ask", {}, {"X-Plop-Key": dk})
     check("바깥 도구: 내 차례 목록", c == 200 and "waiting" in d, d)
-    c, d = call("/plop/outside/plop_result", {"n": 1}, {"X-Hub-Key": call("/keys/scoped", {"name": "맡기기만", "scope": ["capture"]})[1]["key"]})
+    c, d = call("/plop/outside/plop_result", {"n": 1}, {"X-Plop-Key": call("/keys/scoped", {"name": "맡기기만", "scope": ["capture"]})[1]["key"]})
     check("범위 없는 도구는 401", c == 401, d)
     c, d = call("/extend/bundle:plop-handoff/export?check=1")
     check("GET /extend/<id>/export?check=1", c == 200 and d["check"]["name"] and d["size"] > 100, d)
@@ -643,4 +634,4 @@ finally:
         srv.kill()
 
 shutil.rmtree(T, ignore_errors=True)
-print("모두 통과 %d개" % ok_n)
+print("모두 통과 %d개" % check.n)

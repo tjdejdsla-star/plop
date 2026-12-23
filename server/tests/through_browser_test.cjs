@@ -19,12 +19,12 @@ const state={worker:'idle',jobs:[],asks:[],done:[],msgs:[],talk:[],mine:[],today
       await page.route('**/*',r=>{
         const u=new URL(r.request().url()), p=u.pathname;
         if (u.origin!=='http://plop.test')return r.abort();
-        if(p==='/')return r.fulfill({contentType:'text/html', body:html.replace('window.__hub={',`
+        if(p==='/')return r.fulfill({contentType:'text/html', body:html.replace('window.__plop={',`
           window.__glassSample=()=>{
             const rect=cv.getBoundingClientRect();
             return {x:rect.left+main.x*rect.width/W,y:rect.top+main.y*rect.height/H,
               radius:main.r*rect.width/W,mode:gl?'webgl':'fallback',dark};
-          }; window.__hub={`)});
+          }; window.__plop={`)});
         if(/^\/(fonts\/|sounds\/|[\w-]+\.(css|js)$)/.test(p)&&fs.existsSync(root+'/web'+p))return r.fulfill({path:root+'/web'+p});
         return r.fulfill({json:p==='/state'?state:p==='/threads'?{threads:[]}:p==='/projects/cards'?{projects:[]}:{}});
       });

@@ -3,7 +3,7 @@
 검토(직접 돌려 본 검토)를 통과한 뒤에만 원본에 합치고, 문제가 생기면 한 번에 되돌린다.
 
 2026-12-10 로드맵 2단계 "모든 코드 일 각자 작업 자리·되돌리기". 이미 있던 것과 합친 모양:
-  - plop 자기 코드(projects/hub, git 아님) : 예전 그대로 fixws 사본(plop-고치기사본/<번호>)에서 고치고 세 갈래로 합친다.
+  - plop 자기 코드(projects/plop, git 아님) : 예전 그대로 fixws 사본(plop-고치기사본/<번호>)에서 고치고 세 갈래로 합친다.
                                             여기서 더한 것: 검토가 '안 됨'이면 합치지 않고 자리에 둔다, 합칠 때마다 전·후를 적어 되돌릴 수 있게.
   - 다른 앱·저장소(git)                    : 이 일만의 자리 = git worktree, 가지 plop-<번호>, 한곳(projects/plop-일자리/<번호>/<이름>)에 모은다.
                                             예전에는 AI 가 그때그때 ~/Projects 옆에 MyApp-470 같은 사본을 만들고 치우지 않았다(60개).
@@ -26,6 +26,9 @@ API (worksite.install 이 붙인다)
   python3 worksite.py open <저장소 안 경로> <일 번호>     자리를 열고 경로를 알려 준다(이미 있으면 그 자리)
 """
 from __future__ import annotations
+from contextlib import suppress
+import devkit
+import once
 import oops  # c1-1210
 import safefile  # a1-1210
 
@@ -59,17 +62,17 @@ def conf():   # 설정 칸 읽기는 config.part 하나로
 
 
 def on():
-    if os.environ.get("HUB_SITE") == "0":
+    if os.environ.get("PLOP_SITE") == "0":
         return False
     return not conf().get("off")
 
 
 def root():
-    return os.environ.get("HUB_SITE_ROOT") or os.path.join(os.path.dirname(HERE), "plop-일자리")
+    return os.environ.get("PLOP_SITE_ROOT") or os.path.join(os.path.dirname(HERE), "plop-일자리")
 
 
 def data_dir():
-    return os.environ.get("HUB_DATA") or os.path.join(HERE, "data")
+    return os.environ.get("PLOP_DATA") or os.path.join(HERE, "data")
 
 
 def rec_path(jid, data=None):
@@ -149,12 +152,10 @@ def top_of(path):
     return t
 
 
+@oops.give(False)
 def in_root(path):
-    try:
-        r = os.path.realpath(root())
-        return os.path.realpath(path) == r or os.path.realpath(path).startswith(r + os.sep)
-    except Exception:
-        return False
+    r = os.path.realpath(root())
+    return os.path.realpath(path) == r or os.path.realpath(path).startswith(r + os.sep)
 
 
 def exempt(path):
@@ -162,20 +163,18 @@ def exempt(path):
     rp = os.path.realpath(path)
     if in_root(rp) or rp.startswith(os.path.realpath(HERE) + os.sep) or rp == os.path.realpath(HERE):
         return True
-    try:
+    with oops.quiet():
         import config
         work = os.path.join(HOME, "Work")
         for sub in (config.drafts(), config.get().get("trash") or "_정리대기"):
             if sub and rp.startswith(os.path.realpath(os.path.join(work, sub)) + os.sep):
                 return True
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return "/plop-고치기사본/" in rp
 
 
 # ------------------------------------------------------------ 자리 열기
 def _fetch_on():
-    return os.environ.get("HUB_SITE_FETCH") != "0" and conf().get("fetch", True) is not False
+    return os.environ.get("PLOP_SITE_FETCH") != "0" and conf().get("fetch", True) is not False
 
 
 def _fetch(top, *what, timeout=25):
@@ -265,10 +264,8 @@ def _teardown(s):
         try:
             rc = p.wait(timeout=lim)
         except subprocess.TimeoutExpired:   # 셸만 끄면 그 아래가 남았다: 무리째 끈다
-            try:
+            with suppress(OSError):
                 os.killpg(p.pid, 9)
-            except OSError:
-                pass
             p.wait(timeout=5)
             rc = 124
         s["teardown_done"] = {"rc": rc, "at": time.time()}
@@ -332,10 +329,8 @@ def _du(path):
     for dp, dn, fn in os.walk(path):
         dn[:] = [x for x in dn if not os.path.islink(os.path.join(dp, x))]
         for f in fn:
-            try:
+            with suppress(OSError):
                 n += os.lstat(os.path.join(dp, f)).st_size
-            except OSError:
-                pass
     return n
 
 
@@ -349,7 +344,7 @@ def space(fresh=False):
     r = root()
     n = old = size = 0
     now = time.time()
-    try:
+    with suppress(OSError):
         for j in os.listdir(r):
             jd = os.path.join(r, j)
             if not (j.isdigit() and os.path.isdir(jd)):
@@ -361,8 +356,6 @@ def space(fresh=False):
                     size += _du(d)
                     if now - os.path.getmtime(d) > 3 * 86400:
                         old += 1
-    except OSError:
-        pass
     v = {"n": n, "gb": round(size / 1e9, 2), "old": old,
          "say": ("plop 작업 자리 %d개 · %s" % (n, ("%.1f GB" % (size / 1e9)) if size >= 1e9 else ("%d MB" % max(1, size // 10**6)))) if n else "plop 작업 자리가 없어요"}
     _space.update(at=now, v=v)
@@ -414,16 +407,12 @@ def read_setup(origin):
         d = None
     except ValueError as e:   # site-1211(800) 깨진 plop.json 은 결과 첫머리·diag 에 한 줄
         d = None
-        try:
+        with oops.quiet():
             import siteopts
             siteopts.bad_setup(origin, e)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
-    try:   # site-1211(181·56) plop 쪽 프로젝트 규칙 위에 plop.json 을 덮음
+    with oops.quiet():   # site-1211(181·56) plop 쪽 프로젝트 규칙 위에 plop.json 을 덮음
         import siteopts
         return siteopts.setup_spec(origin, d if isinstance(d, dict) else None)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return d if isinstance(d, dict) else None
 
 
@@ -444,15 +433,13 @@ def _prepare(origin, site, careful=False):
             continue
         src, dst = os.path.join(origin, rel), os.path.join(site, rel)
         if os.path.exists(src) and not os.path.lexists(dst):   # site-1211 파일도 잇는다
-            try:
+            with suppress(OSError):
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
                 os.symlink(src, dst)
                 out["shared"].append(rel)
                 ex.append("/" + rel)
-            except OSError:
-                pass
     if ex:
-        try:
+        with suppress(OSError):
             p = _out(site, "rev-parse", "--git-path", "info/exclude")
             p = p if os.path.isabs(p) else os.path.join(site, p)
             os.makedirs(os.path.dirname(p), exist_ok=True)
@@ -461,8 +448,6 @@ def _prepare(origin, site, careful=False):
             if add:
                 with open(p, "a", encoding="utf-8") as f:
                     f.write(("" if have.endswith("\n") or not have else "\n") + "# plop 함께 쓰는 폴더 (b3-1210)\n" + "\n".join(add) + "\n")
-        except OSError:
-            pass
     if out["setup"] and out["policy"] == "run":
         # diag-1211(916): 입력을 기다리며 멈추지 않게(stdin 없음), 시간 제한 뒤 건너뛰고 일은 이어 감
         try:
@@ -521,12 +506,10 @@ def _copy_ignored(origin, site):
     return n
 
 
+@oops.give('new')
 def _site_mode(jid, data=None):   # site-1211(174) 맡길 때 고른 작업 자리 옵션: new | direct | reuse:N
-    try:
-        import siteopts
-        return siteopts.mode_of(jid, data)
-    except Exception:
-        return "new"
+    import siteopts
+    return siteopts.mode_of(jid, data)
 
 
 def open_site(path, jid, title="", data=None, frm=None):
@@ -535,10 +518,8 @@ def open_site(path, jid, title="", data=None, frm=None):
     top = top_of(path)
     if not top:
         say = ""
-        try:
+        with oops.quiet():
             say = plain_snap(path, jid, data)   # proj2-1211(198)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return {"error": "git 저장소가 아니에요: %s (git 이 아닌 폴더는 자리 없이 고쳐요)%s" % (path, say)}
     if _site_mode(jid, data) == "direct":   # site-1211(174)
         return {"error": "이 일은 맡길 때 '원본에서 바로'를 골라 자리 없이 원본에서 고쳐요: %s" % top}
@@ -567,14 +548,12 @@ def open_site(path, jid, title="", data=None, frm=None):
                 return {"error": from_say}
             head, base_branch = rev, fb
         else:
-            try:
+            with oops.quiet():
                 rh, fresh_say = _fresh_base(top, base_branch)
                 if rh:
                     head = rh
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         br = BRANCH % jid
-        try:   # site-1211(174·56) 가지 접두(프로젝트 규칙)·reuse:N 이면 그 일의 자리·가지를 이어 씀
+        with oops.quiet():   # site-1211(174·56) 가지 접두(프로젝트 규칙)·reuse:N 이면 그 일의 자리·가지를 이어 씀
             import siteopts
             _took, br = siteopts.hook_open(jid, top, origin, rec, data)
             if _took:
@@ -582,8 +561,6 @@ def open_site(path, jid, title="", data=None, frm=None):
                 rec["sites"] = [x for x in rec["sites"] if x["origin"] != origin] + [_took]
                 save(rec, data)
                 return dict(_took, new=True, dirty=0)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         names = {s["name"] for s in rec["sites"] if s["origin"] != origin}
         name = os.path.basename(origin) or "repo"
         while name in names:
@@ -659,7 +636,7 @@ def open_sites(jid, data=None):
 
 # ------------------------------------------------------------ 지시문
 def cli(jid):
-    return "python3 %s open <저장소 안 아무 경로> %d" % (os.path.join(HERE, "worksite.py"), int(jid))
+    return "%s <저장소 안 아무 경로> %d" % (devkit.command(os.path.join(HERE, "worksite.py"), "open"), int(jid))
 
 
 def guide(jid, data=None):
@@ -698,10 +675,8 @@ def _plain_size(path):
     for dp, dn, fn in os.walk(path):
         dn[:] = [x for x in dn if x not in PLAIN_SKIP and not os.path.islink(os.path.join(dp, x))]
         for f in fn:
-            try:
+            with suppress(OSError):
                 n += os.lstat(os.path.join(dp, f)).st_size
-            except OSError:
-                pass
             if n > PLAIN_MAX:
                 return n
     return n
@@ -714,7 +689,7 @@ def plain_snap(path, jid, data=None):
         p = os.path.dirname(p)
     if not os.path.isdir(p) or p in ("/", os.path.realpath(HOME)) or in_root(p) or p.count(os.sep) < 3:
         return ""   # /Users/me 바로 아래 같은 큰 폴더·작업 자리는 뜨지 않음
-    for x in (HERE, data_dir(), root(), data or "", os.environ.get("HUB_DATA", "")):
+    for x in (HERE, data_dir(), root(), data or "", os.environ.get("PLOP_DATA", "")):
         x = os.path.realpath(x) if x else ""
         if x and os.path.commonpath([p, x]) in (p, x):   # plop 자신·자료·자리를 품거나 그 안이면 안 뜸
             return ""
@@ -779,10 +754,8 @@ def _commit_site(s, jid, title):
     if git(d, "diff", "--cached", "--quiet")[0] == 0:
         return False
     first = None
-    try:
+    with oops.quiet():
         first = COMMIT_TITLE(jid, title) if COMMIT_TITLE else None   # proj2-1211(221)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     args = ["commit", "--no-verify", "-q", "-m", first or "plop #%d: %s" % (jid, (title or "").strip()[:72] or "고친 것")]
     body = COMMIT_BODY(jid) if COMMIT_BODY else ""   # gitpr-1211
     if body:
@@ -796,27 +769,21 @@ def _keep_work(s, jid):
     """지우기 전에 저장 안 한 고친 것을 plop-N 가지에 커밋해 둔다: 화면은 '가지에 남는다'고 하는데 --force 로 사라지던 것(12-17 점검 중간)."""
     if s.get("kind", "git") != "git":
         return
-    try:
+    with oops.quiet():
         _commit_site(s, int(jid), "치우기 전에 남긴 것")
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 def _remove_worktree(s):
     d = s.get("dir") or ""
     if os.path.isdir(d):
-        try:
+        with oops.quiet():
             _teardown(s)   # site2-1211(184)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         git(s["origin"], "worktree", "remove", "--force", d, timeout=120)
         if os.path.isdir(d):
             shutil.rmtree(d, ignore_errors=True)
     git(s["origin"], "worktree", "prune")
-    try:
+    with suppress(OSError):
         os.rmdir(os.path.dirname(d))
-    except OSError:
-        pass
 
 
 def _ident(origin):
@@ -842,11 +809,9 @@ def merge_one(s, jid, title, data_dir_=None):
     if ahead in (None, "0"):
         return "empty", "", []
     files = [x for x in (_out(origin, "diff", "--name-only", "%s...%s" % (before, br)) or "").splitlines() if x.strip()]
-    try:
+    with oops.quiet():
         import guard
         guard.backup(origin, jid, "합치기 전", data_dir=data_dir_)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     rc, out, err = git(origin, *(_ident(origin) + ["merge", "--no-ff", "--no-edit", "-m",
                                                     "plop #%d 합치기: %s" % (jid, (title or "").strip()[:72]), br]), timeout=300)
     if rc != 0:
@@ -898,16 +863,14 @@ def _merge_off(s, jid, title, data_dir_=None):
     return "merged", "", files
 
 
+@oops.give(None)
 def verify_state(jid, since, data=None):
     """이번 차례(since 뒤)의 직접 돌려 본 검토 판정: True / False / None(안 했거나 모름)."""
-    try:
-        with open(os.path.join(data or data_dir(), "verify", "%d.json" % int(jid)), encoding="utf-8") as f:
-            last = (json.load(f) or {}).get("last") or {}
-        if float(last.get("at") or 0) < since - 5 or last.get("skipped"):
-            return None
-        return last.get("ok")
-    except Exception:
+    with open(os.path.join(data or data_dir(), "verify", "%d.json" % int(jid)), encoding="utf-8") as f:
+        last = (json.load(f) or {}).get("last") or {}
+    if float(last.get("at") or 0) < since - 5 or last.get("skipped"):
         return None
+    return last.get("ok")
 
 
 def finish(jid, title, since, data=None, force=False):
@@ -964,10 +927,10 @@ def finish(jid, title, since, data=None, force=False):
 
 # ------------------------------------------------------------ plop 자기 코드(fixws) 기록
 def _snap_dir(jid, n, data=None):
-    return os.path.join(data or data_dir(), "site", "%d" % int(jid), "hub-%d" % n)
+    return os.path.join(data or data_dir(), "site", "%d" % int(jid), "plop-%d" % n)
 
 
-def hub_before(here, jid):
+def plop_before(here, jid):
     """fixws.merge 직전: 이 일이 바꿀 파일의 지금 원본 모습을 읽어 둔다. → {상대 경로: bytes 또는 None}"""
     try:
         import fixws
@@ -984,7 +947,7 @@ def hub_before(here, jid):
     return got
 
 
-def hub_after(here, jid, before, res, data=None):
+def plop_after(here, jid, before, res, data=None):
     """fixws.merge 가 원본에 넣은 파일의 전·후를 적어 둔다(되돌리기용)."""
     files = [r for r in (res or {}).get("files") or [] if r in before]
     if not files:
@@ -1106,24 +1069,20 @@ def undo(jid, data=None, trash=None):
                     tmp = live + ".site-tmp"
                     with open(tmp, "wb") as f:
                         f.write(data_)
-                    try:
+                    with suppress(OSError):
                         shutil.copymode(live, tmp)
-                    except OSError:
-                        pass
                     os.replace(tmp, live)
                 if rel.endswith(".py") and not rel.startswith("tests" + os.sep):
                     res["py"] = True
             h["state"] = "undone"
             h["undone_at"] = time.time()
             res["done"].append("plop: 파일 %d개를 고치기 전으로 되돌렸어요" % len(plan))
-        try:   # proj2-1211(198) git 아닌 폴더 사본
+        with oops.quiet():   # proj2-1211(198) git 아닌 폴더 사본
             pd, pf = _plain_undo(rec, jid, trash)
             res["done"] += pd
             res["failed"] += pf
             if pf:
                 res["ok"] = False
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         rec["undone_at"] = time.time() if res["done"] else rec.get("undone_at")
         save(rec, data)
     if not res["done"] and not res["failed"]:
@@ -1157,10 +1116,10 @@ def status(jid, data=None):
                       "rounds": len(s.get("rounds") or []), "reverted": sum(1 for r in s.get("rounds") or [] if r.get("reverted")),
                       "branch_left": not s.get("branch_gone") and s.get("state") in ("held", "left", "dropped"),
                       "from": s.get("from"), "fresh": s.get("fresh")})
-    hub = [{"at": h["at"], "files": [x["rel"] for x in h["files"]], "state": h.get("state")} for h in rec.get("hub") or []]
-    can_undo = any(r for s in rec["sites"] for r in s.get("rounds") or [] if not r.get("reverted")) or any(h.get("state") == "merged" for h in hub)
-    return {"job": int(jid), "sites": sites, "hub": hub, "can_undo": bool(can_undo),
-            "held": any(s.get("state") == "held" for s in rec["sites"]) or bool(rec.get("hub_held")),
+    plop = [{"at": h["at"], "files": [x["rel"] for x in h["files"]], "state": h.get("state")} for h in rec.get("hub") or []]
+    can_undo = any(r for s in rec["sites"] for r in s.get("rounds") or [] if not r.get("reverted")) or any(h.get("state") == "merged" for h in plop)
+    return {"job": int(jid), "sites": sites, "hub": plop, "can_undo": bool(can_undo),
+            "held": any(s.get("state") == "held" for s in rec["sites"]) or bool(rec.get("plop_held")),
             "open": any(s.get("state") == "open" for s in rec["sites"])}
 
 
@@ -1205,10 +1164,8 @@ def sweep(finished, data=None):
                     ch, n = True, n + 1
             for s in rec["sites"]:   # site2-1211(193) 원본에 이미 들어간 가지는 지운다(안 합친 것은 남김)
                 if s.get("state") in ("merged", "empty") and not s.get("branch_gone") and not os.path.isdir(s.get("dir") or ""):
-                    try:
+                    with oops.quiet():
                         ch = _prune_branch(s) or ch
-                    except Exception as _oops_e:
-                        oops.note(_oops_e)
             if ch:
                 save(rec, data)
     return n
@@ -1271,12 +1228,10 @@ _starts = {}   # 일 번호 → 이번 차례 시작 시각 (install 의 run_one
 def _run_start(st, jid):
     if int(jid) in _starts:
         return _starts[int(jid)]
-    try:
+    with oops.quiet():
         v = st.get("guard_run:%d" % int(jid))
         if v:
             return float(v)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     j = st.job(jid) or {}
     return float(j.get("started") or j.get("created") or 0)
 
@@ -1304,12 +1259,10 @@ def install(srv):
             import permmode
             if j and permmode.of_job(jid, j)[0] != "read" and not is_fix(j) and j.get("kind") not in ("review", "quick") and j.get("need") == "code" and _site_mode(jid) != "direct":
                 for origin in _thread_origins(store, j):
-                    try:
+                    with oops.quiet():
                         open_site(origin, jid, j.get("title") or "")
-                    except Exception as _oops_e:
-                        oops.note(_oops_e)
         except Exception as e:
-            sys.stderr.write("[hub] site 시작: %s\n" % type(e).__name__)
+            sys.stderr.write("[plop] site 시작: %s\n" % type(e).__name__)
         try:
             return raw_run_one(jid, *a, **k)
         finally:
@@ -1326,7 +1279,7 @@ def install(srv):
                     "\n\n[작업 자리] 이 일은 맡길 때 '원본에서 바로'를 골랐다. 작업 자리를 열지 않고 원본 폴더에서 바로 고친다. "
                     "원본에 저장 안 한 다른 작업의 바뀜은 건드리지 않는다.")
         except Exception as e:
-            sys.stderr.write("[hub] site 안내: %s\n" % type(e).__name__)
+            sys.stderr.write("[plop] site 안내: %s\n" % type(e).__name__)
         return base
 
     hooks.post(worker_mod, "read_prompt", read_prompt, by="worksite")
@@ -1340,23 +1293,23 @@ def install(srv):
         since = _run_start(store, jid)
         if verify_state(jid, since) is False:
             rec = load(jid)
-            rec["hub_held"] = {"at": time.time(), "why": "직접 돌려 본 검토에서 안 된 것이 남았어요"}
+            rec["plop_held"] = {"at": time.time(), "why": "직접 돌려 본 검토에서 안 된 것이 남았어요"}
             save(rec)
             store.note(jid, "직접 돌려 본 검토에서 안 된 것이 남아 plop 원본에 합치지 않았어요. 고친 사본은 그대로 있어요('그래도 합치기' 또는 '버리기').", quiet=True)
             tails[int(jid)] = " · 원본에 합치지 않고 자리에 둠"
             return {"ok": True, "files": [], "conflicts": [], "broken": [], "gone": [], "py": False, "held": True}
         here = worker_mod.HERE
-        before = hub_before(here, jid)
+        before = plop_before(here, jid)
         res = raw_fix_merge(jid, j, text)
         try:
             if res and res.get("ok") and res.get("files"):
-                hub_after(here, jid, before, res)
+                plop_after(here, jid, before, res)
                 rec = load(jid)
-                if rec.pop("hub_held", None):
+                if rec.pop("plop_held", None):
                     save(rec)
                 tails[int(jid)] = " · 원본에 합침(되돌리기 가능)"
         except Exception as e:
-            sys.stderr.write("[hub] site hub 기록: %s\n" % type(e).__name__)
+            sys.stderr.write("[plop] site plop 기록: %s\n" % type(e).__name__)
         return res
 
     worker._fix_merge = fix_merge
@@ -1370,37 +1323,29 @@ def install(srv):
     hooks.pre(store, "finish_job", finish_job, by="worksite")
 
     # 6. 검토 AI 에게 자리를 알려 준다
-    try:
+    with oops.quiet():
         import verify
         raw_vprompt = verify.prompt
 
         def vprompt(j, *a, **k):
             s = raw_vprompt(j, *a, **k)
-            try:
+            with oops.quiet():
                 s += verify_note(j["id"])
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             return s
 
         verify.prompt = vprompt
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
     # 7. 결과 화면 단추: 되돌리기 / 그래도 합치기 / 버리기
-    try:
+    with oops.quiet():
         import nextact
         def for_done(items, done, rep, ctx):
-            try:
+            with oops.quiet():
                 jid = int(done.get("id"))
                 if os.path.exists(rec_path(jid)):
                     items = items + buttons(jid)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             return items
 
         hooks.post(nextact, "for_done", for_done, by="worksite")
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
     # 8. 주소
     def r_list(h, qs, *g):
@@ -1433,10 +1378,10 @@ def install(srv):
         if act == "merge":
             out = {"merged": [], "held": [], "conflict": [], "empty": []}
             rec = load(jid)
-            if rec.get("hub_held"):
+            if rec.get("plop_held"):
                 res = raw_fix_merge(jid, j, j.get("result_text") or "")
                 rec = load(jid)
-                rec.pop("hub_held", None)
+                rec.pop("plop_held", None)
                 save(rec)
                 if res and res.get("ok"):
                     out["merged"].append(("plop", len(res.get("files") or [])))
@@ -1456,14 +1401,12 @@ def install(srv):
         if act == "drop":
             n = drop(jid, branch=(h.body() or {}).get("branch") is True)
             rec = load(jid)
-            if rec.pop("hub_held", None):
+            if rec.pop("plop_held", None):
                 save(rec)
-                try:
+                with oops.quiet():
                     import fixws
                     fixws.drop(worker_mod.HERE, jid)
                     n += 1
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
             store.note(jid, "자리에 둔 것을 합치지 않고 버렸어요." if n else "버릴 자리가 없어요.", quiet=True)
             store.changed()
             return {"ok": bool(n), "status": status(jid)}
@@ -1490,14 +1433,31 @@ def install(srv):
             try:
                 sweep(lambda i: (store.job(i) or {}).get("status") in (None, "done", "failed", "canceled"))
             except Exception as e:
-                sys.stderr.write("[hub] site 치우기: %s\n" % type(e).__name__)
+                sys.stderr.write("[plop] site 치우기: %s\n" % type(e).__name__)
 
     threading.Thread(target=loop, daemon=True, name="site-sweep").start()
     return True
 
 
+def _held_undo(jid):
+    """이 일 자리 기록에서 단추에 쓰는 두 가지만. 파일이 그대로면 다시 읽지 않는다 (fast5-1223)."""
+    p = rec_path(jid)
+    try:
+        st = os.stat(p)
+    except OSError:
+        return {"held": False, "can_undo": False}
+
+    def make():
+        s = status(jid)
+        return {"held": s["held"], "can_undo": s["can_undo"]}
+    return _SEEN((p, st.st_mtime_ns, st.st_size), make)
+
+
+_SEEN = once.Once(400)
+
+
 def buttons(jid):
-    s = status(jid)
+    s = _held_undo(jid)
     if s["held"]:
         return [{"id": "site_merge", "label": "그래도 합치기", "do": "post", "url": "/site/%d/merge" % jid, "place": "row",
                  "ask": "검토에서 안 된 것이 남았는데도 원본에 합칠까요? 나중에 되돌리기로 돌릴 수 있어요."},

@@ -5,10 +5,10 @@
 python3 tests/bundle_1210_test.py"""
 import glob, json, os, sys, tempfile
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-sys.path.insert(0, HUB)
+PLOP = os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
 ok_n = 0
 
 
@@ -23,9 +23,9 @@ def check(name, cond, show=None):
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="bundle1210-"))
-os.environ["HUB_DATA"] = T + "/data"
-os.environ["HUB_CONFIG"] = T + "/data/config.json"
-os.environ["HUB_WORK_DIR"] = T + "/Work"
+os.environ["PLOP_DATA"] = T + "/data"
+os.environ["PLOP_CONFIG"] = T + "/data/config.json"
+os.environ["PLOP_WORK_DIR"] = T + "/Work"
 os.makedirs(T + "/data")
 os.makedirs(T + "/Work")
 json.dump({"ram_gate": False}, open(T + "/data/config.json", "w"))
@@ -163,7 +163,7 @@ def req(title, light=False):
     q = Q()
     q.prompt, q.tools, q.role, q.system = title, "full", "work", "sys"
     q.job = {"id": 0, "title": title, "need": "code"}
-    q.data_dir, q.job_id, q.here, q.hub_url = T + "/data", 7, HUB, "http://127.0.0.1:1"
+    q.data_dir, q.job_id, q.here, q.plop_url = T + "/data", 7, PLOP, "http://127.0.0.1:1"
     q.model, q.resume, q.allow, q.light, q.verify = "sonnet", None, None, light, False
     return q
 
@@ -176,11 +176,11 @@ check("명령에 --setting-sources·--plugin-dir", "--setting-sources" in cmd an
 check("--settings 에 막기 규칙", any('"deny"' in str(a) for a in cmd), cmd)
 cfg = cmd[cmd.index("--mcp-config") + 1]
 mc = json.load(open(cfg))["mcpServers"]
-check("이 일의 MCP 설정: plop 허락 중계 + 맞는 사용자 MCP 만", set(mc) == {"hub", "chrome-devtools"}, mc)
+check("이 일의 MCP 설정: plop 허락 중계 + 맞는 사용자 MCP 만", set(mc) == {"plopgate", "chrome-devtools"}, mc)
 check("MCP 설정 파일은 나만 읽기(600)", oct(os.stat(cfg).st_mode & 0o777) == "0o600", oct(os.stat(cfg).st_mode))
 eng.start(req("웹 페이지 index.html 고치기", light=True))
 mc = json.load(open(seen["cmd"][seen["cmd"].index("--mcp-config") + 1]))["mcpServers"]
-check("가벼운 일은 허락 중계만", set(mc) == {"hub"}, mc)
+check("가벼운 일은 허락 중계만", set(mc) == {"plopgate"}, mc)
 kit.user_mcp = kit_user
 json.dump({"ram_gate": False, "job_kit": {"off": True}}, open(T + "/data/config.json", "w"))
 config.reload()

@@ -18,15 +18,21 @@
     "sources": "project,local", "plugins": {"이름": "정규식", ...}, "always": [], "claudeai": "auto|on|off"}
 """
 from __future__ import annotations
+from contextlib import suppress
+import devkit
+import oldnames
 import oops  # c1-1210
 import glob
 import json
 import os
 import re
 import shutil
+import config, permmode
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUNDLE = os.path.join(HERE, "bundle")
+# lean-1218 plop 일이 쓰는 기본 도구(StructuredOutput 결과 틀·MCP 도구는 따로 붙는다)
+TOOLS = "Task,Bash,Read,Edit,Write,Skill,WebSearch,WebFetch,ToolSearch,Monitor,TaskStop"
 CLAUDEAI = r"캘린더|일정|calendar|gmail|메일|드라이브|drive|구글\s*(문서|시트|슬라이드)|google\s*(docs|sheets|slides)|figma|피그마|bigquery"
 # 사용자 설정을 읽지 않아도 늘 막는 것(사용자 막기 규칙은 여기에 더해 옮긴다)
 DEFAULT_DENY = ["Read(//**/*.pem)", "Read(//**/*.key)", "Read(//**/.env)", "Read(//**/.env.*)", "Read(//**/credentials.json)",
@@ -34,16 +40,14 @@ DEFAULT_DENY = ["Read(//**/*.pem)", "Read(//**/*.key)", "Read(//**/.env)", "Read
 
 
 def conf():   # 설정 칸 읽기는 config.part 하나로
-    import config
     return config.part("job_kit")
 
 
 def data_dir():
     try:
-        import config
         return config.DATA
     except Exception:
-        return os.environ.get("HUB_DATA") or os.path.join(HERE, "data")
+        return os.environ.get("PLOP_DATA") or os.path.join(HERE, "data")
 
 
 def _cached(cache, path, read):
@@ -121,12 +125,10 @@ _SHA = {}      # 폴더 → ((가장 새 파일 시각, 파일 수), 확인 값)
 
 def _want_sha(it, d):
     """그 폴더가 맞아야 할 값: 받을 때 적은 .plop-source.json 의 sha256, 없으면 꾸러미 목록(hashes.json·bundle.json)."""
-    try:
+    with suppress(OSError, ValueError):
         v = json.load(open(os.path.join(d, ".plop-source.json"), encoding="utf-8")).get("sha256")
         if v:
             return v
-    except (OSError, ValueError):
-        pass
     if it.get("sha256"):
         return it["sha256"]
     try:
@@ -144,10 +146,8 @@ def _sha_ok(it, d):
     for root, dirs, files in os.walk(d):
         dirs[:] = [x for x in dirs if x not in (".git", "__pycache__")]
         for f in files:
-            try:
+            with suppress(OSError):
                 stamp = max(stamp, os.lstat(os.path.join(root, f)).st_mtime)
-            except OSError:
-                pass
             n += 1
     hit = _SHA.get(d)
     if not hit or hit[0] != (stamp, n):
@@ -168,11 +168,9 @@ def item_dir(it):
     trust1-1211: 받은 때(또는 꾸러미 목록)의 확인 값과 달라진 폴더는 붙이지 않는다."""
     for d in (os.path.join(BUNDLE, "plugins", it["name"]), os.path.join(data_dir(), "bundle", it["name"])):
         if os.path.isfile(os.path.join(d, ".claude-plugin", "plugin.json")):
-            try:
+            with oops.quiet():
                 if not _sha_ok(it, d):
                     continue
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             return d
     return None
 
@@ -185,11 +183,9 @@ def pick_items(info, text="", c=None):
     keep = set(str(x).split("@")[0] for x in (c.get("always") or []))
     r = rules(c)
     got = [it for it in items("kit") if _wanted(it, hay, code, keep, r) and needs_ok(it)]
-    try:   # shot-1211(560)
+    with oops.quiet():   # shot-1211(560)
         import preview
         got = preview.gate_items(got, info)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return got
 
 
@@ -222,6 +218,9 @@ def run_args(info, text="", c=None):
         args += ["--setting-sources", str(c.get("sources") or "project,local")]
     for d in plugin_dirs(info, text, c)[0]:
         args += ["--plugin-dir", d]
+    tl = c.get("tools", TOOLS)   # lean-1218 쓰지 않는 기본 도구(예약·계획 모드·워크트리·노트북·알림 등) 빼기. "" 면 예전처럼 모두
+    if tl:
+        args += ["--tools", ",".join(tl) if isinstance(tl, list) else str(tl)]
     return args
 
 
@@ -275,12 +274,9 @@ def plugin_settings(info, text="", names=None, c=None):
             return None
         on = set(pick_plugins(info, text, names, c))
         return json.dumps({"enabledPlugins": {n: (n in on) for n in names}}, ensure_ascii=False)
-    try:   # perm-1210 Super: 무엇이든 (사용자 막기 규칙도 이 일에는 붙이지 않음)
-        import permmode
+    with oops.quiet():   # perm-1210 Super: 무엇이든 (사용자 막기 규칙도 이 일에는 붙이지 않음)
         if permmode.ultra((info or {}).get("id") if isinstance(info, dict) else None):
             return json.dumps({"permissions": {"deny": []}}, ensure_ascii=False)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     deny = list(DEFAULT_DENY)
     deny += [x for x in user_deny() if x not in deny]
     return json.dumps({"permissions": {"deny": deny}}, ensure_ascii=False)
@@ -297,7 +293,7 @@ def user_mcp(path=None):
     return m if isinstance(m, dict) else {}
 
 
-def mcp_servers(info, text="", c=None, user=None):
+def mcp_servers(info, text="", c=None, user=None, cwd=None):   # mcp-trim-1217 cwd: 그 폴더에 단 MCP 도 맞을 때만
     """이 일의 --mcp-config 에 더할 서버들 {이름: 설정}. 예전 방식·끄기면 {}(사용자 설정이 그대로 읽힘)."""
     c = conf() if c is None else c
     if c.get("off") or user_mode(c):
@@ -310,21 +306,102 @@ def mcp_servers(info, text="", c=None, user=None):
     known = {it["name"]: it for it in items("mcp")}
     out = {}
     for name, v in user.items():
-        if name == "hub" or not isinstance(v, dict):
+        if name == oldnames.GATE or not isinstance(v, dict):
             continue
         it = known.get(name)
         if mode == "all" or (it is None and mode != "known") or (it is not None and _wanted(it, hay, False, keep, r)):
+            out[name] = v
+    allk = _known_any()   # mcp-trim-1217 폴더에 단 것: 목록에 규칙이 있으면 맞을 때만, 모르는 것은 사용자가 단 것이니 늘
+    for name, v in project_mcp(cwd).items():
+        if name in out or name == "hub" or not isinstance(v, dict):
+            continue
+        it = allk.get(MCP_ALIAS.get(name, name))
+        if it is None or _wanted(it, hay, False, keep, r):
             out[name] = v
     for name, it in known.items():
         if name in out or name in user or it.get("user_only") or not isinstance(it.get("server"), dict):
             continue
         if needs_ok(it) and _wanted(it, hay, False, keep, r):
             out[name] = dict(it["server"])
-    try:   # shot-1211(560) Mac 앱 조작(컴퓨터 사용) 도구는 그 일이 Super 일 때만
+    with oops.quiet():   # shot-1211(560) Mac 앱 조작(컴퓨터 사용) 도구는 그 일이 Super 일 때만
         import preview
         out = preview.gate_mcp(out, info)
+    return out
+
+
+# ───────────────────────── mcp-trim-1217 폴더·Codex 에 단 MCP 도 일에 맞을 때만
+
+MCP_ALIAS = {"blender": "blender-mcp", "xcode": "swift-lsp"}   # 폴더·Codex 에 단 이름 → 꾸러미 목록 이름(켜는 규칙을 빌림)
+_PJ, _CX = {}, {}
+
+
+def project_mcp(cwd, path=None):
+    """~/.claude.json projects[이 폴더].mcpServers: Claude Code 가 이 폴더에서 일마다 저절로 띄우던 것."""
+    if not cwd:
+        return {}
+    path = path or os.path.expanduser("~/.claude.json")
+    d = _cached(_PJ, path, lambda p: json.load(open(p, encoding="utf-8")) if p else {})
+    pj = (d.get("projects") or {}) if isinstance(d, dict) else {}
+    for key in (str(cwd).rstrip("/"), os.path.realpath(str(cwd))):
+        v = pj.get(key)
+        m = v.get("mcpServers") if isinstance(v, dict) else None
+        if isinstance(m, dict) and m:
+            return m
+    return {}
+
+
+def _known_any():
+    return {it["name"]: it for it in items()}
+
+
+def plugin_mcp(dirs):
+    """붙일 플러그인 가운데 자기 MCP 를 띄우는 폴더(--strict-mcp-config 면 같이 꺼진다)."""
+    out = []
+    for d in dirs or []:
+        if os.path.isfile(os.path.join(d, ".mcp.json")):
+            out.append(d)
+            continue
+        try:
+            pj = json.load(open(os.path.join(d, ".claude-plugin", "plugin.json"), encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(pj, dict) and pj.get("mcpServers"):
+            out.append(d)
+    return out
+
+
+def strict(info, text="", c=None):
+    """이 일을 --strict-mcp-config 로 띄울까. 설정 job_kit.strict=false 면 늘 예전 그대로."""
+    c = conf() if c is None else c
+    if c.get("off") or user_mode(c) or c.get("strict") is False:
+        return False
+    try:
+        return not plugin_mcp(plugin_dirs(info, text, c)[0])
     except Exception as _oops_e:
         oops.note(_oops_e)
+        return False
+
+
+def codex_mcp(path=None):
+    """~/.codex/config.toml 에 단 MCP 이름들."""
+    path = path or os.path.join(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"), "config.toml")
+    return _cached(_CX, path, lambda p: re.findall(r"(?m)^\[mcp_servers\.([A-Za-z0-9_-]+)\]\s*$", open(p, encoding="utf-8").read()) if p else [])
+
+
+def codex_mcp_off(info, text="", c=None):
+    """Codex 일에 더할 인자: 꾸러미 목록에 규칙이 있는데 이 일에 안 맞는 MCP 는 끈다(node_repl 은 codex.py 가 따로)."""
+    c = conf() if c is None else c
+    if c.get("off") or c.get("strict") is False:
+        return []
+    hay, r, known = _hay(info, text), rules(c), _known_any()
+    keep = set(str(x).split("@")[0] for x in (c.get("always") or []))
+    out = []
+    for name in codex_mcp():
+        if name == "node_repl":
+            continue
+        it = known.get(MCP_ALIAS.get(name, name))
+        if it is not None and not _wanted(it, hay, False, keep, r):
+            out += ["-c", "mcp_servers.%s.enabled=false" % name]
     return out
 
 
@@ -348,8 +425,8 @@ def notes(info, text="", engine=""):
             out.append("[꾸러미 스킬] 이 일에 맞는 쓰는 법 파일이다. 맞으면 먼저 읽고 따른다(아니면 무시).\n" + "\n".join("- " + f for f in files))
     if missing:
         py = os.path.join(BUNDLE, "pack.py")
-        lines = ["- %s: `python3 %s get %s` 로 받은 뒤 %s/bundle/%s/skills/*/SKILL.md 를 읽고 따른다%s" % (
-            it["name"], py, it["name"], data_dir(), it["name"], " (화면을 누르거나 분해하는 도구라 쓸 때 권한 카드를 거친다)" if it.get("ask") else "")
+        lines = ["- %s: `%s` 로 받은 뒤 %s/bundle/%s/skills/*/SKILL.md 를 읽고 따른다%s" % (
+            it["name"], devkit.command(py, "get", it["name"]), data_dir(), it["name"], " (화면을 누르거나 분해하는 도구라 쓸 때 권한 카드를 거친다)" if it.get("ask") else "")
             for it in missing[:4]]
         out.append("[꾸러미에서 받을 것] 이 일에 쓸모 있는 도구지만 아직 이 Mac 에 없다. 꼭 필요할 때만 받는다(받으면 다음 일부터 저절로 붙는다).\n" + "\n".join(lines))
     return ("\n\n" + "\n\n".join(out)) if out else ""

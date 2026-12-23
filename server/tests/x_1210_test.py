@@ -4,14 +4,14 @@ python3 tests/x_1210_test.py"""
 import http.client, json, os, socket, subprocess, sys, tempfile, time
 import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
-HUB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PLOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="x1210-")
 DATA = os.path.join(TMP, "data")
 os.makedirs(DATA)
 json.dump({"engines": {}, "roles": {}, "expert": {"buttons": True}}, open(os.path.join(DATA, "config.json"), "w"))
-os.environ.update(HUB_DATA=DATA, HUB_CONFIG=os.path.join(DATA, "config.json"), HUB_SIGNALS="0", HUB_LOCKWATCH="0",
-                  HUB_SITE_ROOT=os.path.join(TMP, "sites"))
-sys.path.insert(0, HUB)
+os.environ.update(PLOP_DATA=DATA, PLOP_CONFIG=os.path.join(DATA, "config.json"), PLOP_SIGNALS="0", PLOP_LOCKWATCH="0",
+                  PLOP_SITE_ROOT=os.path.join(TMP, "sites"))
+sys.path.insert(0, PLOP)
 sys.dont_write_bytecode = True
 bad = 0
 
@@ -23,7 +23,7 @@ def check(name, cond, extra=None):
 
 
 import store as store_mod, worksite, expert
-st = store_mod.Store(os.path.join(DATA, "hub.db"))
+st = store_mod.Store(os.path.join(DATA, "plop.db"))
 expert.STORE, expert.DATA = st, DATA
 
 repo = os.path.join(TMP, "repo")
@@ -102,8 +102,8 @@ s_ = socket.socket(); s_.bind(("127.0.0.1", 0)); PORT = s_.getsockname()[1]; s_.
 D2 = os.path.join(TMP, "srv")
 os.makedirs(D2)
 json.dump({"engines": {}, "roles": {}}, open(os.path.join(D2, "config.json"), "w"))
-env = dict(os.environ, HUB_DATA=D2, HUB_CONFIG=os.path.join(D2, "config.json"), HUB_WORK_DIR=os.path.join(TMP, "work"), HUB_PORT=str(PORT))
-p = subprocess.Popen([sys.executable, "-B", os.path.join(HUB, "server.py")], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+env = dict(os.environ, PLOP_DATA=D2, PLOP_CONFIG=os.path.join(D2, "config.json"), PLOP_WORK_DIR=os.path.join(TMP, "work"), PLOP_SERVER_PORT=str(PORT))
+p = subprocess.Popen([sys.executable, "-B", os.path.join(PLOP, "server.py")], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 try:
     p.stdout.readline()
     c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=30)

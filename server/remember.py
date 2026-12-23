@@ -9,6 +9,7 @@ from __future__ import annotations
 import oops  # c1-1210
 import os, re, shlex, threading, time
 from urllib.parse import urlparse
+import autoallow
 
 SUBCMD = {"git", "npm", "npx", "pnpm", "yarn", "brew", "pip", "pip3", "uv", "gh", "docker", "cargo", "launchctl", "defaults", "open", "osascript"}
 NEVER = re.compile(r"(^|[\s;&|('\"])(rm|rmdir|unlink|sudo|shred|dd|mkfs|diskutil|chmod|chown|killall|pkill|kill)\b|\$\(|`|>\s*/dev/|\beval\b")
@@ -62,12 +63,9 @@ def _bash(cmd, kind):
     if not cmd or NEVER.search(cmd) or SECRET.search(cmd):
         return None
     if kind == "명령":
-        try:
-            import autoallow
+        with oops.quiet():
             if autoallow.readonly(cmd):  # 아무것도 바꾸지 않는 명령은 한 종류로 묶는다 (2026-11-27: 읽기는 처음 한 번만 묻기)
                 return READ_CMDS
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     names = []
     for seg in _segments(cmd):
         try:

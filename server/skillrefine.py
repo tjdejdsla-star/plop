@@ -120,8 +120,6 @@ _STOP = {
     "existing", "distinct", "focus", "focused",
 }
 
-_KO_RE = re.compile(r"[가-힣]{2,}")
-_EN_RE = re.compile(r"[A-Za-z][A-Za-z0-9_+.#]{1,}")
 _SPLIT_HEAD = re.compile(r"[\s\-—–_/()\[\]:·.,]+")
 _FACET_SPLIT = re.compile(r"(?:\r?\n|[.;!?。]|(?:\s+[·/|]\s+)|,\s+)")
 _EXCL_KO_RE = re.compile(r"(?:[.\s·/|]*)(?:맡지\s*않는\s*일)\s*[:：]\s*(.+)$", re.S)

@@ -3,20 +3,22 @@
 """v1.11.5 시험: 플롭을 고쳐 달라는 말은 바로 '플롭 고치기' 일로, 모델은 일에 맞게, 모델만의 한도(Fable)가 차면 다음 모델로.
 python3 tests/v1115_test.py"""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
-os.environ.setdefault("HUB_RAM_GATE", "0")
-os.environ.pop("HUB_FEEDBACK_MODE", None)   # 기본값(job) 으로 돈다
+import _tools
+from _tools import check, wait_for
+os.environ.setdefault("PLOP_RAM_GATE", "0")
+os.environ.pop("PLOP_FEEDBACK_MODE", None)   # 기본값(job) 으로 돈다
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub1115-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop1115-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
-           HUB_AGY=tmp + "/none", HUB_CODEX=tmp + "/none", HUB_CARDS=HERE + "/../cards.json", PYTHONDONTWRITEBYTECODE="1",
-           HUB_SELF_RESTART="0",   # 시험 서버가 Mac 의 진짜 플롭을 다시 켜지 않게
-           HUB_FIXWS="0")   # polish-1210 12-03 부터 고치기 일은 코드 옆 사본(plop-고치기사본)·샌드박스에서 돌아 models.log 가 Work 에 안 남고 진짜 코드에 합쳐짐 → 이 시험은 예전 길로
-env.pop("HUB_PARALLEL", None)
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=tmp + "/claude",
+           PLOP_AGY=tmp + "/none", PLOP_CODEX=tmp + "/none", PLOP_CARDS=HERE + "/../cards.json", PYTHONDONTWRITEBYTECODE="1",
+           PLOP_SELF_RESTART="0",   # 시험 서버가 Mac 의 진짜 플롭을 다시 켜지 않게
+           PLOP_FIXWS="0")   # polish-1210 12-03 부터 고치기 일은 코드 옆 사본(plop-고치기사본)·샌드박스에서 돌아 models.log 가 Work 에 안 남고 진짜 코드에 합쳐짐 → 이 시험은 예전 길로
+env.pop("PLOP_PARALLEL", None)
 os.makedirs(tmp + "/Work")
 os.makedirs(tmp + "/data")
 with open(tmp + "/data/config.json", "w") as f:   # 이 시험은 Claude 하나로 돈다 (Gemini·로컬이 이 컴퓨터에 있어도 섞이지 않게)
@@ -25,35 +27,9 @@ with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' % (sys.executable, HERE))
 os.chmod(tmp + "/claude", 0o755)
 LOG = tmp + "/Work/models.log"
-ok_n = 0
 
 
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
-
-
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
-
-
-def wait_for(fn, sec=25):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.2)
-    return None
+call = _tools.caller(BASE)
 
 
 def job(jid):
@@ -76,7 +52,7 @@ def ask(jid, tool, inp):
     return aid, call("/internal/asks/%d" % aid)[1]["status"]
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
 try:
     print("1. 플롭을 고쳐 달라는 말은 적어만 두지 않고 바로 일로")
@@ -104,13 +80,13 @@ try:
     check("일 목록에 보인다", len(st["jobs"]) > n_jobs or any(j["title"] for j in st.get("done", [])))
 
     print("2. 플롭 고치기 일에서는 한 번 허락하면 그 일의 플롭 코드 고치기는 다시 묻지 않는다")
-    web = os.path.join(HUB, "web", "index.html")
+    web = os.path.join(PLOP, "web", "index.html")
     a1, s1 = ask(j1, "Edit", {"file_path": web, "old_string": "a", "new_string": "b"})
     check("처음에는 카드로 묻는다", s1 == "pending")
     call("/ask/%d" % a1, {"allow": True})
-    a2, s2 = ask(j1, "Edit", {"file_path": os.path.join(HUB, "worker.py"), "old_string": "a", "new_string": "b"})
+    a2, s2 = ask(j1, "Edit", {"file_path": os.path.join(PLOP, "worker.py"), "old_string": "a", "new_string": "b"})
     check("같은 일의 다른 플롭 코드는 묻지 않는다", s2 == "allowed")
-    a3, s3 = ask(j1, "Write", {"file_path": os.path.join(HUB, "data", "config.json"), "content": "{}"})
+    a3, s3 = ask(j1, "Write", {"file_path": os.path.join(PLOP, "data", "config.json"), "content": "{}"})
     check("설정·기록(data/)은 그래도 묻는다", s3 == "pending")
     call("/ask/%d" % a3, {"allow": False})
     a4, s4 = ask(j2, "Edit", {"file_path": web, "old_string": "a", "new_string": "b"})
@@ -120,7 +96,7 @@ try:
     done(jn)
     a5, _ = ask(jn, "Edit", {"file_path": web, "old_string": "a", "new_string": "b"})
     call("/ask/%d" % a5, {"allow": True})
-    a6, s6 = ask(jn, "Edit", {"file_path": os.path.join(HUB, "worker.py"), "old_string": "a", "new_string": "b"})
+    a6, s6 = ask(jn, "Edit", {"file_path": os.path.join(PLOP, "worker.py"), "old_string": "a", "new_string": "b"})
     check("플롭 고치기가 아닌 일은 허락했어도 매번 묻는다", s6 == "pending")
     call("/ask/%d" % a6, {"allow": False})
 
@@ -149,6 +125,6 @@ try:
     check("끝나면 다시 켜기를 챙긴다(시험에서는 스스로 켜지 않고 알리기만)",
           done(jr) and wait_for(lambda: any("다시 켜야 들어가요" in (t.get("text") or "") for t in call("/state")[1]["talk"])))
 
-    print("\n모두 %d개 통과" % ok_n)
+    print("\n모두 %d개 통과" % check.n)
 finally:
     srv.terminate()

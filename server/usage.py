@@ -11,6 +11,7 @@ import oops  # c1-1210
 import re
 import time
 from datetime import datetime, timedelta
+import statistics, threading
 
 STALE_SEC = 600  # 이보다 오래된 값은 est:true 로 표시
 
@@ -77,18 +78,18 @@ def _record(store, kind, info, sure=False, engine="claude"):
         rec["reset"] = reset
     rec["status"] = _get(info, "status")
     store.set(key, rec)
-    try:   # 한도 안내를 적어 둔다 (시작 전 어림이 "쓴 양 1 에 한도 몇 %"를 재는 데 쓴다)
+    with oops.quiet():   # 한도 안내를 적어 둔다 (시작 전 어림이 "쓴 양 1 에 한도 몇 %"를 재는 데 쓴다)
         import estimate
         estimate.note_limit(store, kind, rec)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 # ---------------------------------------------------------------- usagefix-1203: Claude Code /usage
 # rate_limit_event 는 plop 이 Claude 를 돌릴 때만 오고, 지금 Claude Code(2.1.3xx)는 가장 빠듯한 창 하나(이번 주)만 담아 준다.
 # 그래서 plop 이 쉬는 동안이나 다른 곳(Claude 앱·다른 세션)에서 쓴 몫은 숫자에 늦게 들어오고, 5시간·모델별 한도는 아예 안 보였다.
 # `claude -p` 에 "/usage" 를 주면 모델을 부르지 않고(토큰 0, 1초쯤) 공식 사용량 화면 글을 돌려준다. 그 글을 읽는다.
-_USAGE_LINE = re.compile(r"^\s*Current (session|week)(?:\s*\(([^)]+)\))?\s*:\s*(\d+(?:\.\d+)?)\s*%\s*used(?:\s*[·\-|]\s*resets?\s+(.+?))?\s*$", re.I | re.M)
+_USAGE_LINE = re.compile(r"^\s*Current (session|week)(?:\s*\(([^)]+)\))?\s*:\s*(\d+(?:\.\d+)?)\s*%\s*used\b(.*)$", re.I | re.M)
+_USAGE_RESET = re.compile(r"\bresets?\s+([^·|]+)", re.I)   # "used" 뒤에는 "day 7 of 7" 같은 말이 끼기도 해서 풀리는 때만 따로 찾는다
+FULL_KEEP = 3600   # 공식 글로 확인하지 못한 "꽉 참"을 믿는 시간(초). 정말 꽉 찼으면 다음에 쓸 때 다시 거절되며 새로 적힌다
 _MONTHS = {m: i + 1 for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"))}
 _RESET = re.compile(r"^(?:(?:[A-Za-z]+,?\s+)?([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2})(?:,?\s*\d{4})?\s+at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:\(([^)]+)\))?\s*$", re.I)
 
@@ -123,22 +124,41 @@ def parse_reset(s, now=None):
 def parse_usage_text(text, now=None):
     """/usage 글 → [(kind, pct, reset 초|None)]. kind: five | week | week_<모델 이름 소문자>"""
     out = []
-    for which, scope, pct, reset in _USAGE_LINE.findall(str(text or "")):
+    for which, scope, pct, rest in _USAGE_LINE.findall(str(text or "")):
+        reset = _USAGE_RESET.search(rest)
         if which.lower() == "session":
             kind = "five"
         else:
             s = (scope or "").strip().lower()
             kind = "week" if not s or s.startswith("all") else "week_" + re.sub(r"[^a-z0-9]+", "_", s).strip("_")
-        out.append((kind, float(pct), parse_reset(reset, now) if reset else None))
+        out.append((kind, float(pct), parse_reset(reset.group(1), now) if reset else None))
     return out
 
 
+def is_full(rec, now=None):
+    """이 한도 창이 지금 꽉 차 있는가 (거절됐거나 100%, 아직 새로 시작하지 않음)."""
+    rec = rec or {}
+    return (rec.get("reset") or 0) > (now or time.time()) and (rec.get("status") == "rejected" or (rec.get("pct") or 0) >= 100)
+
+
+def _forget(store, key):
+    """창의 비율만 모르는 것으로 되돌린다. 거절 표시가 남으면 풀린 뒤에도 쉬게 되므로 함께 지운다."""
+    rec = store.get(key) or {}
+    if rec.get("pct") is not None or rec.get("status"):
+        store.set(key, dict(rec, pct=None, status=None, seen=time.time()))
+
+
+def full_windows(store, engine="claude"):
+    """지금 꽉 찬 창 이름들. five·week 는 AI 전체, week_<모델> 은 그 모델만의 한도."""
+    kinds = {"five", "week", "week_opus", "week_sonnet", "week_fable"} | set(store.get(usage_cmd_key("usage_cmd_kinds", engine)) or [])
+    return {k for k in kinds if is_full(store.get(limit_key(k, engine)))}
+
+
 def note_usage_text(store, text, engine="claude"):
-    """/usage 글을 읽어 한도를 적는다. 읽은 창이 하나도 없으면 False (옛 값은 그대로 둠).
-    글에 없는 5시간·모델별 창은 지금 그 한도가 없거나 안 쓴 것이라 옛 값을 지운다(지어내지 않음)."""
+    """/usage 글을 읽어 한도를 적는다. 이번 주 줄을 읽었으면 True.
+    글에 없는 5시간·모델별 창은 지금 그 한도가 없거나 안 쓴 것이라 옛 값을 지운다(지어내지 않음).
+    이번 주 줄을 못 읽으면(글 모양이 바뀜) 옛 값을 두되, 오래된 "꽉 참"은 버린다. 한도가 일찍 풀려도 그 AI 를 며칠씩 안 쓰게 되기 때문이다."""
     got = parse_usage_text(text)
-    if not got:
-        return False
     seen = set()
     for kind, pct, reset in got:
         seen.add(kind)
@@ -147,13 +167,15 @@ def note_usage_text(store, text, engine="claude"):
             info["resetsAt"] = reset
         _record(store, kind, info, sure=True, engine=engine)
     k_kinds = usage_cmd_key("usage_cmd_kinds", engine)
-    if "week" in seen:
-        for kind in ["five"] + [k for k in (store.get(k_kinds) or []) if k not in seen]:
+    if "week" not in seen:
+        oops.note(ValueError("usage text"))
+        for kind in full_windows(store, engine) - seen:
             lk = limit_key(kind, engine)
-            if kind not in seen and (store.get(lk) or {}).get("pct") is not None:
-                rec = store.get(lk) or {}
-                rec["pct"], rec["seen"] = None, time.time()
-                store.set(lk, rec)
+            if time.time() - (store.get(lk).get("seen") or 0) > FULL_KEEP:
+                _forget(store, lk)
+        return False
+    for kind in ({"five"} | set(store.get(k_kinds) or []) | full_windows(store, engine)) - seen:
+        _forget(store, limit_key(kind, engine))
     store.set(k_kinds, sorted(k for k in seen if k.startswith("week_")))
     store.set(usage_cmd_key("usage_cmd_at", engine), time.time())
     return True
@@ -212,44 +234,32 @@ def build(store):
         o = [v for k, v in d.items() if k != "claude"]
         return {"runs": sum(v["runs"] for v in o), "tokens": sum(v["tokens"] for v in o)}
     out["saved"] = {"today": _saved(out["engines"]), "week": _saved(out["enginesWeek"]), "est": True}
-    try:
+    with oops.quiet():
         import engines as _eng
         active = set(_eng.confs().keys())
         out["engines"] = {k: v for k, v in out["engines"].items() if k in active}
         out["enginesWeek"] = {k: v for k, v in out["enginesWeek"].items() if k in active}
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    try:   # 2026-11-30 #256: 아낀 몫을 "일 수"가 아니라 "Claude 주간 한도 몇 %"로
+    with oops.quiet():   # 2026-11-30 #256: 아낀 몫을 "일 수"가 아니라 "Claude 주간 한도 몇 %"로
         lim = saved_limit(store, day0, wk0)
         if lim:
             out["saved"]["limit"] = lim
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    try:   # 737-1211: 사용량 장 한 줄 "이번 주 맡긴 일 N개 · AI 가 일한 시간"
+    with oops.quiet():   # 737-1211: 사용량 장 한 줄 "이번 주 맡긴 일 N개 · AI 가 일한 시간"
         out["mine"] = week_mine(store, wk0)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     if est:
         out["est"] = True
-    try:   # use2-1211(398·399) 선불 잔액·읽기 끔
+    with oops.quiet():   # use2-1211(398·399) 선불 잔액·읽기 끔
         import aiusage, keylend
         if aiusage.read_off(store):
             out["read_off"] = True
         bal = keylend.balances()
         if bal:
             out["balances"] = bal
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    try:   # plopfix-337: AI마다 요금제에 맞는 사용량 (aiusage.py)
+    with oops.quiet():   # plopfix-337: AI마다 요금제에 맞는 사용량 (aiusage.py)
         import aiusage
         out["plans"] = aiusage.public(store, out, datetime(t.year, t.month, 1).timestamp(), wk0)
-        try:   # new1-1210: 가장 먼저 닿는 한도 한 줄(state.usage.reach.say)
+        with oops.quiet():   # new1-1210: 가장 먼저 닿는 한도 한 줄(state.usage.reach.say)
             import pace
             out["reach"] = pace.reach(out["plans"])
-        except Exception as _oops_e:
-            oops.note(_oops_e)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return out
 
 
@@ -280,7 +290,6 @@ _SAVED_KINDS = ("work", "followup", "talk", "plan")
 
 
 def _typical_costs(store, since):
-    import statistics
 
     samples = {kind: [] for kind in _SAVED_KINDS}
     placeholders = ",".join("?" for _ in _SAVED_KINDS)
@@ -389,7 +398,6 @@ def detail(store, days=7):
 
 def install_refresh(store, worker, routes, Bad):
     """POST /usage/refresh — 쿨다운(엔진·모델·한도 대기)을 풀고 aiusage.refresh() 를 강제로 실행한다."""
-    import threading
     import engines
 
     def _run_refresh():
@@ -435,11 +443,9 @@ def install_refresh(store, worker, routes, Bad):
         return {"read": not aiusage.read_off(store),
                 "say": "사용량을 읽어요." if not aiusage.read_off(store) else "사용량을 읽지 않아요. 한도 예측과 AI 나누기는 어림으로 해요."}
 
-    try:   # use2-1211(398) 모자란 잔액은 문제 줄로
+    with oops.quiet():   # use2-1211(398) 모자란 잔액은 문제 줄로
         import diag, keylend
         if keylend.balance_problems not in diag.EXTRA:
             diag.EXTRA.append(keylend.balance_problems)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     routes[:0] = [(r"/usage/settings", "GET", r_usage_settings), (r"/usage/settings", "POST", r_usage_settings)]   # use2-1211
     routes[:0] = [(r"/usage/refresh", "POST", r_usage_refresh)]

@@ -29,9 +29,9 @@ CONF = {"report_gate": {"off": True}, "next_actions": {"off": True},
         "roles": {"plan": ["claude:sonnet"], "talk": ["claude:sonnet"], "work": ["claude"]}}
 json.dump(CONF, open(S + "/data/config.json", "w"), ensure_ascii=False)
 port = free_port()
-env = dict(os.environ, HUB_DATA=S + "/data", HUB_CONFIG=S + "/data/config.json", HUB_WORK_DIR=S + "/Work", HUB_PORT=str(port),
-           HUB_ADDONS="0", HUB_SIGNALS="0", HUB_PROBE="0", HUB_SELF_RESTART="0", HUB_AWAKE="0", HUB_CARDS=HERE + "/tests/cards-test.json",
-           PYTHONDONTWRITEBYTECODE="1", SHELL="/bin/zsh", HUB_SITE_ROOT=S + "/sites", HUB_BROWSER_DRY="1")
+env = dict(os.environ, PLOP_DATA=S + "/data", PLOP_CONFIG=S + "/data/config.json", PLOP_WORK_DIR=S + "/Work", PLOP_SERVER_PORT=str(port),
+           PLOP_ADDONS="0", PLOP_SIGNALS="0", PLOP_PROBE="0", PLOP_SELF_RESTART="0", PLOP_AWAKE="0", PLOP_CARDS=HERE + "/tests/cards-test.json",
+           PYTHONDONTWRITEBYTECODE="1", SHELL="/bin/zsh", PLOP_SITE_ROOT=S + "/sites", PLOP_BROWSER_DRY="1")
 for _k in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
     env.pop(_k, None)
 B = "http://127.0.0.1:%d" % port
@@ -197,7 +197,7 @@ try:
 
         # 515 ai_hook 끝남·기다림
         hk = os.path.join(HERE, "tools", "ai_hook.py")
-        e2 = dict(os.environ, HUB_URL=B, PLOP_TERM=tid2, HUB_DATA=S + "/data")   # 기다림 표시 파일(data/waiting)도 시험 폴더에
+        e2 = dict(os.environ, PLOP_URL=B, PLOP_TERM=tid2, PLOP_DATA=S + "/data")   # 기다림 표시 파일(data/waiting)도 시험 폴더에
         e2.pop("PLOP_INSIDE", None)   # 이 시험 프로세스 자신의 env 만 치운다. 터미널 셸은 term.py 가 치운다
         r = subprocess.run([sys.executable, hk, "--event", "notify", "--app", "claude"], input='{"cwd":"/x/myproj","message":"허락해 주세요"}',
                            capture_output=True, text=True, env=e2, timeout=20)
@@ -206,7 +206,7 @@ try:
         c, j = call("/msgs?agent=claude-code")
         check("ai_hook 기다림 → plop 알림", "myproj" in json.dumps(j, ensure_ascii=False), j)
         r = subprocess.run([sys.executable, hk, "--event", "stop"], input="{}", capture_output=True, text=True,
-                           env=dict(e2, HUB_URL="http://127.0.0.1:9"), timeout=20)
+                           env=dict(e2, PLOP_URL="http://127.0.0.1:9"), timeout=20)
         check("plop 꺼져도 조용히 0", r.returncode == 0 and r.stdout == "", r)
         e3 = dict(e2, CLAUDE_CODE_ENTRYPOINT="claude-desktop")
         e3.pop("PLOP_TERM", None)

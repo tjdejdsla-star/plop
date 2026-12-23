@@ -25,6 +25,7 @@ p = subprocess.run([sys.executable, os.path.join(HERE, "fake_claude.py")] + a, i
 out = p.stdout
 if "열린 줄:" in prompt and "items" in out:
     lines = []
+    handed = re.findall(r"^- (.+)$", prompt.split("맡기기로 한 일]\n")[1].split("\n(")[0], re.M) if "맡기기로 한 일]\n" in prompt else []   # 대화 AI 가 풀어 쓴 줄도 읽는다
     for ln in out.splitlines():
         try:
             ev = json.loads(ln)
@@ -33,8 +34,8 @@ if "열린 줄:" in prompt and "items" in out:
         if ev.get("type") == "result" and "items" in str(ev.get("result")):
             body = re.sub(r"^```json\n|\n```$", "", ev["result"])
             d = json.loads(body)
-            for it in d["items"]:
-                raw = it.get("raw", "")
+            for n, it in enumerate(d["items"]):
+                raw = it.get("raw", "") + (" " + handed[n] if n < len(handed) else "")
                 for key, field in (("주제", "topic"), ("목적", "topic_about")):
                     m = re.search(key + r"=(\S+)", raw)
                     if m:

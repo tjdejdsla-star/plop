@@ -26,13 +26,13 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
+PLOP = os.path.dirname(HERE)
 SKIP = {".git", "node_modules", "__pycache__", ".DS_Store", ".trash", "tests"}
 LIC = ("LICENSE", "LICENSE.txt", "LICENSE.md", "LICENSE-MIT", "COPYING", "NOTICE", "NOTICE.md", "THIRD_PARTY_NOTICES.md")
 
 
 def data_dir():
-    return os.environ.get("HUB_DATA") or os.path.join(HUB, "data")
+    return os.environ.get("PLOP_DATA") or os.path.join(PLOP, "data")
 
 
 def manifest():

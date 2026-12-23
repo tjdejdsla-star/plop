@@ -81,5 +81,70 @@ usage.note_usage_text(st, "Current week (all models): 1% used · resets Dec 17 a
 ok(st.get("limit_week")["pct"] == 1, "/usage 는 낮아져도 믿음")
 ok(st.get("limit_week_fable")["pct"] is None, "사라진 모델별 창은 지움")
 
+# 12-23 글에 "day 7 of 7" 이 끼어 이번 주 줄을 놓치고, 며칠 전 100% 에 멈춰 Claude 를 안 쓰던 것
+got = usage.parse_usage_text("Current week (all models): 39% used · day 7 of 7 · resets Dec 10 at 1am (Asia/Seoul)\nCurrent week (Fable): 0% used · resets Dec 10 at 1am (Asia/Seoul)", NOW)
+ok(got == [("week", 39.0, RESET), ("week_fable", 0.0, RESET)], "사이에 다른 말이 끼어도 읽기 %r" % (got,))
+ok(usage.parse_usage_text("Current week (all models): 39% used", NOW) == [("week", 39.0, None)], "풀리는 때가 없어도 비율은 읽기")
+
+HOUR = 3600
+full = lambda ago: {"pct": 100, "status": "rejected", "reset": RESET, "seen": time.time() - ago}
+st = Store()
+st.set("limit_week", full(60))
+ok(not usage.note_usage_text(st, "모르는 글") and usage.full_windows(st) == {"week"}, "방금 거절된 것은 글을 못 읽어도 믿음")
+st.set("limit_week", full(2 * HOUR))
+ok(not usage.note_usage_text(st, "Current week (Fable): 3% used") and not usage.full_windows(st), "이번 주 줄이 없으면 오래된 꽉 참은 버림")
+ok(not st.get("usage_cmd_at"), "이번 주를 못 읽었으면 방금 받은 값이라고 하지 않음")
+st.set("limit_five", dict(full(60), pct=None))
+usage.note_usage_text(st, TEXT)
+ok(not usage.full_windows(st), "글에 없는 5시간 창은 거절 표시도 지움")
+
+# 한도가 일찍 풀리면 쉬던 AI 를 깨운다
+import aiusage
+
+
+class Eng:
+    label = auth = ""
+    conf = {}
+
+    def __init__(self, name, type):
+        self.name, self.type = name, type
+
+    def available(self):
+        return True
+
+
+ENGS = {"claude": Eng("claude", "claude_code"), "gemini": Eng("gemini", "agy")}
+aiusage.engines = type("E", (), {"confs": staticmethod(lambda: ENGS), "get": staticmethod(ENGS.get)})
+said = {"claude": TEXT, "gemini": 100}
+aiusage.claude_usage_text = lambda eng: said["claude"]
+aiusage._ask = lambda eng, prev=None, force_account=False: {} if eng.type == "claude_code" else {"windows": [{"name": "이번 주", "pct": said["gemini"], "reset": RESET}]}
+woke = []
+aiusage.ON_LIFT = lambda name, keep: woke.append((name, sorted(keep)))
+t = [NOW + 60.0]
+time.time = lambda: t[0]
+
+
+def turn(claude=None, gemini=None, later=60):
+    t[0] += later
+    said.update(claude=claude or said["claude"], gemini=said["gemini"] if gemini is None else gemini)
+    del woke[:]
+    aiusage.refresh(st)
+    return list(woke)
+
+
+FULL = TEXT.replace("71%", "100%")
+st = Store()
+st.set("limit_week", full(0))
+ok(turn(FULL) == [], "정말 꽉 찼으면 깨우지 않음")
+ok(turn(TEXT) == [("claude", [])], "공식 값이 내려가면 깨움")
+ok(turn() == [], "한 번만 깨움")
+st.set("limit_week", full(0))
+ok(turn() == [] and turn() == [], "깨웠는데 곧 다시 거절되면 되풀이하지 않음")
+ok(turn(later=HOUR) == [("claude", [])], "한 시간 뒤 한 번 더 깨움")
+st.set("limit_week", full(0))
+ok(turn(FULL.replace("68%", "100%"), later=HOUR) == [], "다시 꽉 차면 쉬게 둠")
+ok(turn(TEXT.replace("68%", "100%"), later=HOUR) == [("claude", ["fable"])], "아직 꽉 찬 모델은 계속 쉼")
+ok(turn(gemini=40) == [("gemini", [])], "Gemini 도 같음")
+
 print("\n%d 실패" % len(FAIL) if FAIL else "\n모두 통과")
 sys.exit(1 if FAIL else 0)

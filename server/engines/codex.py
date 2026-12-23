@@ -7,47 +7,73 @@
 - 전송은 요청한 공식 연결만, 화면 작업은 해당 일에서 허용한 도구만 남긴다.
 """
 from __future__ import annotations
+from contextlib import suppress
 import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import config
+import oops
 
 from .cli import CliEngine, CliRun
+import codex_display, connectors, permissions, permmode
 
 
+@oops.give(None)
 def _auto_model(b):
     """detect-1210 Codex 설정의 기본 모델을 이 계정이 못 쓰면(ChatGPT 앱이 고른 모델) 쓸 수 있는 첫 모델."""
-    try:
-        import detect
-        return detect.codex_model(b)
-    except Exception:
-        return None
+    import detect
+    return detect.codex_model(b)
 
 
-def _gate_args(req):
-    """샌드박스 없이 도는 일의 명령을 돌리기 전에 plop 에 묻는다(approve.py --hook). 훅이 못 뜨면 Codex 가 그냥 돌리므로 끝난 값 2 로 막는다.
-    켜 둔 셸에 글자를 넣는 것(write_stdin)에는 훅이 걸리지 않아, 글자를 받는 터미널(unified_exec_tty)은 끈다."""
+def _gate_args(eng, shell):
+    """Codex 가 하려는 것을 plop 에 먼저 묻는다(approve.py --hook). 연결 도구(MCP)는 늘, 명령과 파일 고치기는 샌드박스 없이 돌 때(shell).
+    훅이 못 뜨면 Codex 가 그냥 하므로 끝난 값 2 로 막는다. 어느 일인지는 환경 변수로 넘긴다(PLOP_URL·PLOP_JOB_ID).
+    PermissionRequest 는 Codex 가 다시 묻는 연결 도구에 plop 의 답을 전한다. 없으면 카드에서 허용해도 Codex 가 취소한다.
+    켜 둔 셸에 글자를 넣는 것(write_stdin)에는 훅이 걸리지 않아, 글자를 받는 터미널(unified_exec_tty)은 끈다.
+    폴더의 .codex/config.toml 이 훅을 통째로 끌 수 있어 hooks 는 늘 켠다."""
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    run = "HUB_URL=%s HUB_JOB_ID=%s %s %s --hook || { echo plop hook failed >&2; exit 2; }" % (
-        shlex.quote(str(req.hub_url or "")), shlex.quote(str(req.job_id or "")),
+    run = "%s %s --hook || { echo plop hook failed >&2; exit 2; }" % (
         shlex.quote(sys.executable or "python3"), shlex.quote(os.path.join(here, "approve.py")))
-    return ["--dangerously-bypass-hook-trust", "--enable", "hooks", "--disable", "unified_exec_tty", "-c",   # 설정이나 폴더가 훅을 꺼 두었어도 켠다
-            'hooks.PreToolUse=[{matcher="^Bash$",hooks=[{type="command",command=%s,timeout=86400}]}]' % json.dumps(run, ensure_ascii=False)]
+    one = '[{matcher="%s",hooks=[{type="command",command=' + json.dumps(run, ensure_ascii=False) + ",timeout=86400}]}]"
+    gate = ["--enable", "hooks", "-c", "hooks.PreToolUse=" + one % ("^(Bash|apply_patch|mcp__.*)$" if shell else "^mcp__"),
+            "-c", "hooks.PermissionRequest=" + one % "^mcp__"] + (["--disable", "unified_exec_tty"] if shell else [])
+    return gate + _trust_args(eng, gate, run)
+
+
+_TRUST = {}   # (Codex 자리, 고친 때, 훅) → 믿기 값. 훅 글이 일마다 같아 plop 이 켜진 뒤 한 번만 묻는다
+
+
+def _trust_args(eng, gate, run):
+    """plop 의 훅만 믿게 한다. 사용자나 폴더의 다른 훅은 Codex 에서 믿는다고 한 것만 돈다. 이름표(hash)는 같은 Codex 에 물어 받는다.
+    못 받으면 모든 훅을 믿는 쪽으로 연다: 믿지 않는 훅은 조용히 빠져서, 그대로 두면 plop 확인 없이 돈다."""
+    try:
+        path = os.path.realpath(shutil.which(eng.bin()) or eng.bin())
+        key = (path, os.stat(path).st_mtime_ns, *gate)
+        if key not in _TRUST:
+            import aiusage
+            got = aiusage._ask_codex(eng, "hooks/list", {"cwds": ["/"]}, gate, "/")   # 일하는 폴더의 설정이 답을 바꾸지 못하게 / 에서 묻는다
+            mine = [h for d in got["data"] for h in d["hooks"] if h["source"] == "sessionFlags" and h["command"] == run]
+            if len(mine) != 2:
+                raise ValueError("plop 훅 이름표가 %d개" % len(mine))
+            _TRUST[key] = ["-c", "hooks.state={%s}" % ",".join(
+                "%s={enabled=true,trusted_hash=%s}" % (json.dumps(h["key"]), json.dumps(h["currentHash"])) for h in mine)]
+        return _TRUST[key]
+    except Exception as e:
+        oops.note(e)
+        return ["--dangerously-bypass-hook-trust"]
 
 
 # macallow-1211: 사용자 Codex 설정의 컴퓨터 사용·화면 기록(chronicle)·브라우저·플러그인·끝날 때 알림(notify)이 plop 일마다 함께 떠서
 # Mac 에 Apple 허용 창(화면 기록·다른 앱 제어 등)을 거듭 띄우고, AI 가 plop 의 허락을 거치지 않고 화면을 누를 수 있었다.
 # plop 의 일은 plop 꾸러미(bundle)와 plop 의 화면 도구로 하므로 이것들을 끄고 시작한다. 설정 engines.codex.lean=false 면 예전처럼.
+@oops.give(False)
 def _super(req):
     """macallow-1211-super 이 일이 Super 단계인가 (permmode). 틀리면 아님."""
-    try:
-        import permmode
-        return bool(permmode.ultra(getattr(req, "job_id", None)))
-    except Exception:
-        return False
+    return bool(permmode.ultra(getattr(req, "job_id", None)))
 
 
 LEAN_FEATURES = ("chronicle", "computer_use", "browser_use", "plugins")
@@ -70,7 +96,7 @@ _UNKNOWN = "중복 발송을 피하려면 먼저 보낸편지함에서 발송 �
 
 def _mac_granted(jid, *, mail=False):
     import preview
-    if os.getenv("HUB_MACASK") == "0" and os.getenv("HUB_SUPER") == "0":
+    if os.getenv("PLOP_MACASK") == "0" and os.getenv("PLOP_SUPER") == "0":
         return False
     grant = preview._grants().get(str(jid))
     # Sending mail never enables screen control. In Super mode the user can
@@ -79,7 +105,6 @@ def _mac_granted(jid, *, mail=False):
 
 
 def _transfer_mode(jid, category):
-    import permissions, permmode
     with permmode.bound(jid) as level:
         if not level or level == "read" or permissions.policy(stored=True).get(category) == "block":
             return "block"
@@ -98,8 +123,6 @@ def desktop_result(text):
 
 def open_desktop_thread(job):
     """사용자가 누른 일의 로컬 대화만 연다. URL이나 대화 번호를 요청 본문에서 받지 않는다."""
-    import codex_display
-    import connectors
     sid = job.get("session_id") or ""
     jid = job.get("id")
     lines = (job.get("result_text") or "").splitlines()
@@ -159,7 +182,6 @@ _TRANSFER_PLUGINS = {"mail": "gmail@openai-curated-remote", "drive": "google-dri
 
 def _transfer_args(req, binary, env, hit):
     """현재 작업에서 요청한 서비스만 남긴다. Codex 계정과 서비스 승인 설정을 그대로 쓴다."""
-    import connectors
     if req.role != "work" or req.tools != "full" or not req.job_id:
         return []
     if not connectors.is_transfer(hit) or connectors.paused(hit["kind"]):
@@ -180,7 +202,6 @@ def _transfer_args(req, binary, env, hit):
 
 
 def _transfer_tool(item):
-    import connectors
     tool = str(item.get("tool") or item.get("name") or "")
     name = tool if tool.startswith("mcp__") else "mcp__%s__%s" % (item.get("server"), tool)
     return name if connectors.service_of(name) in ("mail", "drive") else None
@@ -211,13 +232,10 @@ def _mail_hold(state, req):
     if why == _APPROVAL:
         why = _MAIL_GUIDE
         if getattr(req, "mail_desktop", False) and _SID.fullmatch(state.get("mail_sid") or ""):
-            import connectors
-            try:
+            with suppress(OSError, ValueError, KeyError, TypeError):   # A missing setting must not cause a second send.
                 if (not connectors.paused("mail") and _transfer_mode(req.job_id, "outbox") != "block"
                         and _mac_granted(req.job_id, mail=True)):
                     action = MAIL_LINE
-            except (OSError, ValueError, KeyError, TypeError):
-                pass  # A missing setting must not cause a second send.
     text = "요약: 메일 발송을 확인하지 못했어요.\n바뀐 것: 보낸편지함 확인 필요\n못 한 것: %s\n%s" % (why, action)
     # ok는 실행기가 보고서를 반환했다는 뜻이다. 발송 성공이나 재시도 지시를 만들지 않는다.
     return {"ok": True, "text": text, "subtype": "mail_pending", "usage": state["usage"]}
@@ -233,28 +251,38 @@ class _MailRun(CliRun):
         yield from super()._finish(state, returncode, err_tail, started, timed_out)
 
 
+COMPACT_AT = 160000
+
+
+def compact_args(conf):
+    """fast5-1223 길어진 일은 문맥이 16만 토큰을 넘으면 앞을 간추려 이어 가게 한다(그냥 두면 25만쯤까지 쌓이고 도구를 부를 때마다 모두 다시 읽는다).
+    설정 engines.codex.compact_at 으로 바꾼다. 0 이면 Codex 에 맡긴다."""
+    try:
+        size = int(COMPACT_AT if conf.get("compact_at") is None else conf["compact_at"])
+    except (TypeError, ValueError):
+        size = COMPACT_AT
+    return ["-c", "model_auto_compact_token_limit=%d" % size] if size > 0 else []
+
+
 class Codex(CliEngine):
     type = "codex"
     label = "Codex"
     auth = "subscription"
     bins = ("codex",)
-    env_var = "HUB_CODEX"
+    env_var = "PLOP_CODEX"
     login_hint = "ChatGPT 앱에서 다시 로그인하면 저절로 이어져요."
+    system_sticks = True
 
+    @oops.give(False, OSError, ValueError, KeyError, subprocess.SubprocessError)
     def has_transfer_plugin(self, kind, cwd):
-        try:
-            return _TRANSFER_PLUGINS[kind] in _enabled_plugins(self.bin(), self.env(None), cwd)
-        except (OSError, ValueError, KeyError, subprocess.SubprocessError):
-            return False
+        return _TRANSFER_PLUGINS[kind] in _enabled_plugins(self.bin(), self.env(None), cwd)
 
+    @oops.give(list)
     def models(self):   # detect-1210 이 계정이 고를 수 있는 모델 (공식 codex debug models)
-        try:
-            import detect
-            if self.conf.get("profile"):
-                return detect.codex_models(self.bin(), self.env(None))
-            return detect.codex_models(self.bin())
-        except Exception:
-            return []
+        import detect
+        if self.conf.get("profile"):
+            return detect.codex_models(self.bin(), self.env(None))
+        return detect.codex_models(self.bin())
 
     def routing_models(self):
         import detect
@@ -272,7 +300,6 @@ class Codex(CliEngine):
         return env
 
     def start(self, req):
-        import connectors
         text = req.prompt
         if req.system:
             text = "[지시문]\n%s\n\n[받은 글]\n%s" % (req.system, req.prompt)
@@ -281,12 +308,10 @@ class Codex(CliEngine):
         cmd = [self.bin(), "exec"]
         if req.resume:
             cmd += ["resume", req.resume]
-        gate = []
         box = "workspace-write" if req.tools == "full" else "read-only"
         if req.tools == "full" and _super(req):   # macallow-1211-super 샌드박스 없이: 폴더 밖 쓰기·인터넷(git push)
             box = "danger-full-access"
-            gate = _gate_args(req)
-        cmd += ["--json", "--skip-git-repo-check"] + gate
+        cmd += ["--json", "--skip-git-repo-check"] + _gate_args(self, box == "danger-full-access")
         # macallow-1211: `exec resume` 은 -s 를 받지 않아 이어 쓰기가 늘 실패했다(codex 0.166). 같은 뜻의 설정 값으로 넘긴다.
         cmd += ["-c", 'sandbox_mode="%s"' % box] if req.resume else ["-s", box]
         model = req.model or self.conf.get("model") or (None if self.conf.get("profile") else _auto_model(self.bin()))
@@ -297,7 +322,9 @@ class Codex(CliEngine):
         eff = str(getattr(req, "effort", "") or "")
         if eff in ("low", "medium", "high", "xhigh", "max"):   # detect-1210 공들이는 정도 (모델 고르는 창·분배표)
             cmd += ["-c", 'model_reasoning_effort="%s"' % eff]
-        env = self.env(req)
+        if req.tools == "full":
+            cmd += compact_args(self.conf)
+        env = dict(self.env(req), PLOP_JOB_ID=str(req.job_id or ""), **({"PLOP_URL": req.plop_url} if req.plop_url else {}))   # approve.py --hook 이 읽는다
         hit = connectors.for_job(getattr(req, "job", None) or {})
         transfer = connectors.is_transfer(hit)
         req.gmail_send = req.codex_desktop = False
@@ -313,6 +340,9 @@ class Codex(CliEngine):
         except Exception:
             screen = []
         cmd += [str(a) for a in self.conf.get("extra_args") or []]
+        with suppress(Exception):   # mcp-trim-1217 ~/.codex/config.toml 에 단 MCP(rea 등)도 이 일에 맞을 때만
+            import kit
+            cmd += kit.codex_mcp_off(getattr(req, "job", None) or {}, req.prompt if req.tools == "full" else "")
         import direct_google, plopcall
         if (transfer and req.mail_watch and plopcall.on() and direct_google.ready(hit["kind"], hit["act"])
                 and not connectors.paused(hit["kind"])):
@@ -418,7 +448,6 @@ class Codex(CliEngine):
                             reason += " 같은 계정의 ChatGPT 앱에서 서비스 승인을 확인해 주세요."
                         state["transfer_error"] = reason
                     else:
-                        import connectors
                         connectors.saw(self.name, transfer)
                         if sending:
                             state.pop("transfer_error", None)
@@ -438,10 +467,12 @@ class Codex(CliEngine):
             yield {"t": "tool_result", "id": str(item.get("id") or ""), "is_error": bool(err), "text": out}
         elif t == "turn.completed":
             u = m.get("usage") or {}
-            state["usage"]["input_tokens"] += u.get("input_tokens", 0) or 0
+            cached = u.get("cached_input_tokens", 0) or 0
+            state["usage"]["input_tokens"] += max(0, (u.get("input_tokens", 0) or 0) - cached)   # Codex 의 input 에는 캐시에서 읽은 것도 들어 있다
             state["usage"]["output_tokens"] += u.get("output_tokens", 0) or 0
-            state["usage"]["cache_read"] += u.get("cached_input_tokens", 0) or 0
+            state["usage"]["cache_read"] += cached
             state["usage"]["turns"] += 1
+            state["usage"]["sums"] = ("input_tokens", "output_tokens", "cache_read")   # 이어 한 대화면 처음부터 더한 값이다
             answer = state.get("last") or state["text"]
             if "mail_hold" in state and (state["mail_hold"] or not re.search(r"(?m)^\s*요약\s*[:：]", answer)):
                 state["result"] = _mail_hold(state, req)

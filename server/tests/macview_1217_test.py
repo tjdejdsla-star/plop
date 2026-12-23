@@ -2,10 +2,11 @@
 # -*- coding: utf-8 -*-
 """macview-1217: 폰 연결 위로 Mac 화면. 시험 plop + 가짜 화면 공유(받은 것을 되돌려 주는 소켓). python3 tests/macview_1217_test.py"""
 import base64, json, os, socket, struct, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+from _tools import check
 import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
+PLOP = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="macview-"))
 os.makedirs(tmp + "/data")
 
@@ -18,24 +19,14 @@ def free():
 PORT, LAN, VNC = free(), free(), free()
 json.dump({"link": {"relay": False, "lan_port": LAN, "lan_bind": "127.0.0.1", "bonjour": False}, "macview": {"port": VNC}},
           open(tmp + "/data/config.json", "w"))
-os.environ.update(HUB_DATA=tmp + "/data", HUB_CONFIG=tmp + "/data/config.json", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT),
-                  PLOP_LINK_ON="1", HUB_PROBE="0", HUB_SIGNALS="0", HUB_ADDONS="0", HUB_RAM_GATE="0", HUB_SELF_RESTART="0", PYTHONDONTWRITEBYTECODE="1")
+os.environ.update(PLOP_DATA=tmp + "/data", PLOP_CONFIG=tmp + "/data/config.json", PLOP_WORK_DIR=tmp + "/Work", PLOP_SERVER_PORT=str(PORT),
+                  PLOP_LINK_ON="1", PLOP_PROBE="0", PLOP_SIGNALS="0", PLOP_ADDONS="0", PLOP_RAM_GATE="0", PLOP_SELF_RESTART="0", PYTHONDONTWRITEBYTECODE="1")
 os.environ.pop("PLOP_LINK_OFF", None)
-sys.path.insert(0, HUB)
+sys.path.insert(0, PLOP)
 sys.dont_write_bytecode = True
 import link  # noqa: E402,F401  (vendor 자리를 길에 더함)
 import linkcrypto as lc  # noqa: E402
 import peers  # noqa: E402
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:500])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 def vnc(srv):
@@ -81,7 +72,7 @@ def unframe(raw):
     return b"".join(out)
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], cwd=HUB, stdout=subprocess.DEVNULL, stderr=open(tmp + "/err.log", "w"))
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], cwd=PLOP, stdout=subprocess.DEVNULL, stderr=open(tmp + "/err.log", "w"))
 try:
     for _ in range(120):
         try:
@@ -160,7 +151,7 @@ try:
     s, h, b = t.request("GET", "/macview/index.html")
     check("보는 화면 파일", s == 200 and b"app.js" in b and "script-src 'self'" in h.get("content-security-policy", ""), (s, h))
     check("폴더 밖 파일은 안 줌", t.request("GET", "/macview/x/../../index.html")[0] == 404)
-    print("통과 %d, 실패 0" % ok_n)
+    print("통과 %d, 실패 0" % check.n)
 finally:
     srv.terminate()
     srv.wait(10)

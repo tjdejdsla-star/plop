@@ -14,12 +14,13 @@
 쓰는 법
   python3 weekly.py                 조사부터 리포트까지
   python3 weekly.py --from-json F   이미 정리된 판단(JSON)으로 리포트만 만들기
-  python3 weekly.py --no-hub        플롭에 올리지 않기
+  python3 weekly.py --no-plop        플롭에 올리지 않기
   python3 weekly.py --no-claude     판단 없이 모은 목록만 리포트로
   python3 weekly.py --check         지난 카드의 답을 읽고, 허용된 것은 "설치 전 확인" 일로 등록
 
 새 설치 없이 python3 표준 라이브러리만 씁니다.
 """
+from contextlib import suppress
 import oops  # c1-1210
 import safefile  # a1-1210
 import argparse, datetime, html, json, os, re, shutil, subprocess, sys
@@ -34,10 +35,10 @@ try:   # plop 설정의 작업 구역 (없으면 예전 자리)
     WORK = _config.work_dir()
 except Exception:
     _config, ROOM = None, os.path.join(WORK, "_AI작업실")
-HUB = os.path.dirname(os.path.abspath(__file__))
+PLOP = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(ROOM, "reports", "weekly")
-DATA = os.path.join(HUB, "data", "weekly")
-PROMPT = os.path.join(HUB, "prompts", "weekly.md")
+DATA = os.path.join(PLOP, "data", "weekly")
+PROMPT = os.path.join(PLOP, "prompts", "weekly.md")
 
 # 설정 weekly: {"channels": [{"name", "url"}] 살펴볼 유튜브 채널, "note": "고를 때 지킬 것 한두 줄"}
 CONF = _config.part("weekly") if _config else {}
@@ -135,17 +136,13 @@ def inventory():
         if os.path.exists(os.path.join(HOME, path)):
             inv["tools"].append(name)
     inv["tools"].append("gemini-pro MCP (Google AI Pro 구독)")
-    try:   # detect-1210 plop 이 찾은 AI 와 상태 (마지막으로 찾은 것)
+    with oops.quiet():   # detect-1210 plop 이 찾은 AI 와 상태 (마지막으로 찾은 것)
         import detect
         st = detect._load()
         inv["ai"] = [{"name": t.get("name"), "state": t.get("state"), "via": t.get("via", "")} for t in st.get("tools") or []]
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    try:
+    with suppress(OSError):
         with open(os.path.join(WORK, "CLAUDE.md"), encoding="utf-8") as f:
             inv["claude_md"] = f.read()[:9000]
-    except OSError:
-        pass
     return inv
 
 
@@ -165,11 +162,9 @@ def save_json(path, obj):
 # ---------- 3. 판단 (Claude, 구독 로그인) ----------
 
 def find_claude():
-    try:   # detect-1210 찾기는 하나로 (Claude 앱 안의 것까지)
+    with suppress(ImportError):   # detect-1210 찾기는 하나로 (Claude 앱 안의 것까지)
         import detect
         return detect.find_bin(["claude"])
-    except ImportError:
-        pass
     for p in (shutil.which("claude"), os.path.join(HOME, ".local/bin/claude"),
               os.path.join(HOME, ".claude/local/claude"), "/opt/homebrew/bin/claude", "/usr/local/bin/claude"):
         if p and os.path.exists(p):
@@ -202,10 +197,8 @@ def judge(material):
         log("claude 가 오류로 끝났습니다:", (r.stderr or r.stdout)[-400:])
         return None
     text = r.stdout
-    try:
+    with suppress(ValueError):
         text = json.loads(r.stdout).get("result", "")
-    except ValueError:
-        pass
     m = re.search(r"```json\s*(\{.*\})\s*```", text, re.S) or re.search(r"(\{.*\})", text, re.S)
     if not m:
         log("판단 결과에서 JSON을 찾지 못했습니다.")
@@ -419,13 +412,11 @@ def write_report(rep):
 
 # ---------- 5. 플롭 연결 (꺼져 있으면 조용히 넘어감) ----------
 
-def hub_call(method, path, body=None, timeout=5):
+def plop_call(method, path, body=None, timeout=5):
     port = "8787"
-    try:
-        with open(os.path.join(HUB, "data", "port"), encoding="utf-8") as f:
+    with suppress(OSError):
+        with open(os.path.join(PLOP, "data", "port"), encoding="utf-8") as f:
             port = f.read().strip() or port
-    except OSError:
-        pass
     data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
     req = urllib.request.Request("http://127.0.0.1:%s%s" % (port, path), data=data, method=method,
                                  headers={"Content-Type": "application/json"})
@@ -439,18 +430,18 @@ def hub_call(method, path, body=None, timeout=5):
 MERGED = os.path.join(DATA, "monday_merged")   # tidyweek-1210: 이 파일이 있으면 끝남 카드는 월요일 점검 한 장에 합치고, 고른 도구는 메모로
 
 
-def hub_publish(rep):
+def plop_publish(rep):
     if os.path.exists(MERGED):
         n = 0
         for p in rep["picks"]:
             if not p.get("name"):
                 continue
             text = "이번 주 살펴볼 도구 %s: %s 위험: %s. 설치 전에 출처와 권한부터 확인해요." % (p["name"], p.get("what", ""), p.get("risk", "") or "모름")
-            r = hub_call("POST", "/memos", {"url": p.get("url") or "", "text": text[:600]}, timeout=20)
+            r = plop_call("POST", "/memos", {"url": p.get("url") or "", "text": text[:600]}, timeout=20)
             n += 1 if r and r.get("ok") else 0
         log("메모로 담음: %d개 (끝남 카드는 월요일 점검에 합침)" % n)
         return
-    done = hub_call("POST", "/internal/done", {
+    done = plop_call("POST", "/internal/done", {
         "title": "이번 주 살펴볼 도구", "cat": "작업실",
         "path": "reports/weekly/%s.html" % rep["date"], "summary": rep["summary"][:140]})
     if done is None:
@@ -460,7 +451,7 @@ def hub_publish(rep):
     for p in rep["picks"]:
         if not p.get("card"):
             continue
-        r = hub_call("POST", "/internal/asks", {
+        r = plop_call("POST", "/internal/asks", {
             "kind": "설치", "from": "이번 주 살펴볼 도구", "timeout": 0,
             "title": "%s 설치를 검토할까요?" % p["name"],
             "what": ("%s 위험 %s. 허용해도 바로 설치하지 않고 확인부터 합니다." % (p.get("what", ""), p.get("risk", "")))[:160]})
@@ -469,12 +460,12 @@ def hub_publish(rep):
     save_json(os.path.join(DATA, "pending.json"), pending)
 
 
-def hub_check():
+def plop_check():
     """지난 카드의 답을 읽습니다. 허용돼도 설치하지 않고 '설치 전 확인' 일로만 등록합니다."""
     path = os.path.join(DATA, "pending.json")
     pending, keep = load_json(path, []), []
     for it in pending:
-        r = hub_call("GET", "/internal/asks/%s" % it["id"])
+        r = plop_call("GET", "/internal/asks/%s" % it["id"])
         st = (r or {}).get("status", "pending")
         if r is None or st == "pending":
             keep.append(it)
@@ -486,7 +477,7 @@ def hub_check():
                     "2. 출처, 필요한 권한, 위험, 되돌리는 방법을 %s/drafts/ 에 HTML 한 장으로 정리합니다.\n"
                     "3. 실제 설치 명령은 사용자에게 다시 확인을 받은 뒤에만 실행합니다.\n"
                     "리포트에 적힌 설치 방법: %s") % (p.get("name"), p.get("url"), ROOM, p.get("install", ""))
-            hub_call("POST", "/internal/jobs", {
+            plop_call("POST", "/internal/jobs", {
                 "raw": "%s 설치 전 확인" % p.get("name"), "title": "%s 설치 전 확인" % p.get("name"),
                 "cat": "작업실", "body": body})
         log("카드 %s: %s" % (it["id"], st))
@@ -499,16 +490,16 @@ def main():
     ap = argparse.ArgumentParser(description="이번 주 살펴볼 도구")
     ap.add_argument("--from-json")
     ap.add_argument("--date", default=datetime.date.today().isoformat())
-    ap.add_argument("--no-hub", action="store_true")
+    ap.add_argument("--no-plop", action="store_true")
     ap.add_argument("--no-claude", action="store_true")
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
 
     if a.check:
-        hub_check()
+        plop_check()
         return 0
-    if not a.no_hub:
-        hub_check()
+    if not a.no_plop:
+        plop_check()
 
     material = None
     if a.from_json:
@@ -544,8 +535,8 @@ def main():
         if p.get("name") and p["name"] not in seen:
             seen.append(p["name"])
     save_json(os.path.join(DATA, "seen.json"), seen[-200:])
-    if not a.no_hub:
-        hub_publish(rep)
+    if not a.no_plop:
+        plop_publish(rep)
     return 0
 
 

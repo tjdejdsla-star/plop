@@ -3,6 +3,7 @@
 임시 파일에 다 쓰고 디스크에 내려앉힌 뒤 이름만 한 번에 바꿔 끼운다. 임시 이름에 프로그램 번호·무작위 글자를 붙여
 두 일이 같은 파일을 동시에 저장해도 서로의 임시 파일을 덮지 않는다. 실패하면 임시 파일을 치운다. 표준 라이브러리만.
 """
+from contextlib import suppress
 import json
 import os
 import uuid
@@ -24,22 +25,16 @@ def write_bytes(path, data, mode=None):
         with os.fdopen(fd, "wb") as f:
             f.write(data)
             f.flush()
-            try:
+            with suppress(OSError):
                 os.fsync(f.fileno())
-            except OSError:
-                pass
         if mode is not None:
-            try:
+            with suppress(OSError):
                 os.chmod(tmp, mode)          # umask 와 상관없이
-            except OSError:
-                pass
         os.replace(tmp, path)
     finally:
         if os.path.exists(tmp):
-            try:
+            with suppress(OSError):
                 os.remove(tmp)
-            except OSError:
-                pass
     return path
 
 

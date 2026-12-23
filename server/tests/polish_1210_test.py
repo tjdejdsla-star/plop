@@ -5,7 +5,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 D = tempfile.mkdtemp()
 json.dump({"blocked_dirs": ["shop-host", "photo-host", "meeting_agent", "shop-ai"], "work_dir": os.path.expanduser("~/Work")},
           open(os.path.join(D, "config.json"), "w"))
-os.environ["HUB_DATA"] = D
+os.environ["PLOP_DATA"] = D
 sys.path.insert(0, HERE)
 import permissions as P, verify, store as S
 

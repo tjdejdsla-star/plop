@@ -22,8 +22,8 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sandbox = tempfile.TemporaryDirectory()
 root = Path(sandbox.name)
-os.environ.update(HUB_DATA=str(root), HUB_CONFIG=str(root / 'config.json'), HUB_KEYBOX_STORE=str(root / 'keys'),
-                  HUB_WORK_DIR=str(root), HUB_MACASK='1', HUB_SUPER='1')
+os.environ.update(PLOP_DATA=str(root), PLOP_CONFIG=str(root / 'config.json'), PLOP_KEYBOX_STORE=str(root / 'keys'),
+                  PLOP_WORK_DIR=str(root), PLOP_MACASK='1', PLOP_SUPER='1')
 import config
 import connectors
 import direct as d
@@ -350,6 +350,134 @@ class Job(Base):
         with self.assertRaises(ValueError):
             d.mac_control(self.store, self.jid, dict(action='open', app='terminal'))
 
+    def test_folder_access_is_read_quietly_and_asked_once(self):
+        said = {'Desktop': 0, 'Documents': 1, 'Downloads': 2}   # what TCCAccessPreflight answers: allowed, denied, never asked
+        preflight = lambda service, _: said[service.replace('kTCCServiceSystemPolicy', '').replace('Folder', '')]
+        opened = []
+        with patch.object(mac, '_native', return_value=Mock(cfstr=nullcontext)), patch.object(mac, '_bind', return_value=preflight), \
+                patch.object(mac.c, 'CDLL'), patch.object(mac, 'disk', return_value=False), patch.object(mac, '_open', opened.append), \
+                patch.object(mac, '_ask', lambda work: work()), patch.object(mac.os, 'scandir') as scan:
+            self.assertEqual([f['ok'] for f in mac.folders()], [True, False, None])
+            scan.assert_not_called()
+            mac.settings('files')   # a program macOS has never asked about isn't in the list yet, so macOS asks right away
+            self.assertEqual([call.args[0].rsplit('/', 1)[1] for call in scan.call_args_list], ['Downloads'])
+            self.assertEqual(opened, [])
+            said['Downloads'] = 0
+            mac.settings('files')
+            self.assertEqual(len(opened), 1)
+            self.assertIn(mac.PANES['files'], opened[0])
+        with patch.object(mac, 'disk', return_value=True):
+            self.assertEqual({f['ok'] for f in mac.folders()}, {True})
+        with patch.object(mac, 'disk', return_value=False), patch.object(mac.c, 'CDLL', side_effect=OSError):   # a macOS without that function
+            self.assertEqual({f['ok'] for f in mac.folders()}, {None})
+
+    def test_screen_recording_is_noticed_without_a_restart(self):
+        with patch.object(mac, '_native', return_value=Mock(record=lambda: 0)), patch.object(mac.subprocess, 'run') as child, \
+                patch.object(mac, '_asked', side_effect=lambda request: request()), patch.object(mac, 'ask_screen', return_value=False) as ask, \
+                patch.object(mac, '_open') as opened:   # a running program keeps the answer it started with
+            child.return_value.returncode = 1
+            self.assertFalse(mac.screen())
+            mac.settings('screen')      # a program that never asked isn't in the list
+            ask.assert_called_once()
+            child.return_value.returncode = 0
+            self.assertTrue(mac.screen())
+            mac.settings('screen')
+            ask.assert_called_once()
+            self.assertEqual(opened.call_count, 2)
+
+    def test_accessibility_is_noticed_without_a_restart(self):
+        with patch.object(mac, '_native', return_value=Mock(trusted=lambda: 0)), patch.object(mac.subprocess, 'run') as child:
+            child.return_value.returncode = 1
+            self.assertFalse(mac.trusted())
+            child.return_value.returncode = 0
+            self.assertTrue(mac.trusted())
+            self.assertIn('AXIsProcessTrusted', child.call_args.args[0][-1])
+
+    def test_the_accessibility_list_goes_by_the_name_of_this_macos(self):
+        for said, name, quick in (('15.6', '손쉬운 사용', True), ('26.1', '손쉬운 사용', True), ('27.2.1', '기기 제어 및 데이터 접근', True),
+                                  ('27.3', '시스템 및 앱 보호 기능 오버라이드', False), ('28.0', '시스템 및 앱 보호 기능 오버라이드', False), ('', '손쉬운 사용', True)):
+            with patch.object(mac, '_os', []), patch.object(mac.subprocess, 'run') as tool:
+                tool.return_value.stdout = said + '\n'
+                self.assertEqual(mac.control(), dict(name=name, quick=quick))
+                mac.control()
+                self.assertEqual(tool.call_count, 1 if said else 2)
+
+    def test_the_permission_window_of_macos_comes_first(self):
+        api = Mock()
+        api.askers.return_value = {7}       # still running from an earlier question, with no window
+        with patch.object(mac, '_native', return_value=api), patch.object(mac, '_open') as opened, patch.object(mac.time, 'sleep') as slept, \
+                patch.object(mac.threading, 'Thread') as late, patch.object(mac, '_os', [26, 0]), \
+                patch.object(mac, 'trusted', return_value=False), patch.object(mac, 'screen', return_value=False), patch.object(mac, 'ask_screen') as ask:
+            for pane, request in (('accessibility', api.request), ('screen', ask)):
+                api.asking.side_effect = [set(), {7}]   # it appears a moment after the request
+                mac.settings(pane)
+                request.assert_called_once()
+                opened.assert_not_called()      # its button leads to the right list, and opening Settings as well would leave it behind
+                late.assert_not_called()
+                with patch.object(api, 'askers', side_effect=[{7}] + [{7, 8}] * 80):       # a busy Mac: it has started, its window takes seconds
+                    api.asking.side_effect = [set()] * 40 + [{8}]
+                    mac.settings(pane)
+                    opened.assert_not_called()
+                slept.reset_mock()
+                api.asking.side_effect = lambda: set()      # macOS doesn't ask twice about some of them
+                mac.settings(pane)
+                self.assertIn(mac.PANES[pane], opened.call_args.args[0])
+                self.assertLess(slept.call_count, 20)       # so Settings opens after a moment
+                watch = late.call_args.kwargs['target']
+                api.withdraw.reset_mock()
+                api.withdraw.side_effect = [False, False, True]     # or its window comes even later, behind Settings
+                watch()
+                self.assertEqual(api.withdraw.call_count, 3)
+                api.withdraw.side_effect = None
+                api.asking.side_effect = [{8}]      # pressed again: a new question, which the watch for the old one leaves alone
+                mac.settings(pane)
+                api.withdraw.reset_mock()
+                watch()
+                api.withdraw.assert_not_called()
+                opened.reset_mock()
+                late.reset_mock()
+
+    def test_everything_is_asked_one_after_another(self):
+        done, on, api = [], {'accessibility': False, 'screen': False}, Mock()
+        api.request = lambda: done.append('accessibility')
+
+        def second(_):
+            seconds.append(1)
+            if len(seconds) == 50:      # answered after a while, and turned on in System Settings
+                self.assertEqual(done, ['accessibility'])
+                on['accessibility'] = True
+        seconds = []
+        api.asking = lambda: {8} if len(seconds) < 45 else set()
+        with patch.object(mac, '_native', return_value=api), patch.object(mac, 'trusted', lambda: on['accessibility']), patch.object(mac, 'screen', lambda: on['screen']), \
+                patch.object(mac, 'ask_screen', lambda: done.append('screen')), patch.object(mac, 'ask_folders', lambda: done.append('folders')), \
+                patch.object(mac, 'ask_apps', lambda: done.append('apps')), patch.object(mac, '_ask', lambda work: work()), patch.object(mac.time, 'sleep', second):
+            mac.ask_all()
+        self.assertEqual(done, ['accessibility', 'screen', 'folders', 'apps'])
+        self.assertEqual(len(seconds), 50 + 30)     # screen recording was left off: it waits a little and goes on
+
+    def test_a_question_left_unanswered_is_withdrawn_before_a_new_one(self):
+        a = mac.Native.__new__(mac.Native)
+        with patch.object(a, 'asking', create=True, side_effect=[{8}, {8}, set()]), patch.object(mac.os, 'kill') as kill, patch.object(mac.time, 'sleep'):
+            self.assertTrue(a.withdraw())
+        kill.assert_called_once_with(8, mac.signal.SIGTERM)
+        with patch.object(a, 'asking', create=True, return_value=set()), patch.object(mac.os, 'kill') as kill:
+            self.assertFalse(a.withdraw())
+        kill.assert_not_called()
+        done, api = [], Mock()
+        api.withdraw.side_effect, api.askers.return_value = lambda: done.append('withdrawn'), set()
+        api.asking.side_effect = lambda: {8} if 'asked' in done else set()
+        with patch.object(mac, '_native', return_value=api), patch.object(mac.time, 'sleep'):
+            self.assertTrue(mac._asked(lambda: done.append('asked')))
+        self.assertEqual(done, ['withdrawn', 'asked'])
+
+    def test_the_old_link_is_not_used_where_macos_gave_that_list_another_meaning(self):
+        for said, link in (('27.2', '?Privacy_Accessibility'), ('27.3', '?Privacy')):
+            with patch.object(mac, '_os', []), patch.object(mac.subprocess, 'run') as tool, patch.object(mac, '_open') as opened, \
+                    patch.object(mac, 'trusted', return_value=False), patch.object(mac, '_native'), patch.object(mac, '_asked', return_value=False):
+                tool.return_value.stdout = said + '\n'
+                mac.settings('accessibility')
+                self.assertTrue(opened.call_args.args[0].endswith(link))
+
     def test_mac_control_bound_to_job_window_action_and_use(self):
         a = mac.Native.__new__(mac.Native)
         a.cache = {}
@@ -595,7 +723,7 @@ class SignIn(Base):
             self.assertEqual(callback(q)[0], 200)
             self.ends(mine, state, text)
         self.assertEqual(len(g.status()['accounts']), 1)
-        self.assertIn('[hub] google again %s***\n' % ACCOUNT[:2], self.err.getvalue())
+        self.assertIn('[plop] google again %s***\n' % ACCOUNT[:2], self.err.getvalue())
 
     def test_cancel_error_and_expiry(self):
         mine, q = self.begin()

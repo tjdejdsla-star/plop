@@ -15,7 +15,7 @@ window.requestAnimationFrame=function(f){ raf.set(++n,f); return n }; window.can
 window.__tick=function(){ now+=1000/60; Array.from(q).sort(function(a,b){ return a[1].at-b[1].at }).forEach(function(e){ if(e[1].at<=now&&q.has(e[0])){ if(e[1].ms) e[1].at=now+e[1].ms; else q.delete(e[0]); if(typeof e[1].f==='function') e[1].f.apply(null,e[1].a) } });
   var r=Array.from(raf.values()); raf.clear(); r.forEach(function(f){ f(now) }) } })()</script>"""
 head = src.index("<script>\n(function(){\nfunction Spring")
-at = src.index("window.__hub={")
+at = src.index("window.__plop={")
 # eval 은 시험용 사본에만 끼운다(진짜 화면에는 없음). 안쪽 변수를 읽으려는 것으로, 아래 적힌 글만 받는다
 TAP = "window.__ev=function(s){ return eval(s) };\n"
 SCENE = r"""

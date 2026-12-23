@@ -1,4 +1,4 @@
-"""Reopen the same isolated hub after a lost reply. No user data, accounts or real AI."""
+"""Reopen the same isolated plop after a lost reply. No user data, accounts or real AI."""
 import base64
 import concurrent.futures
 import hashlib
@@ -18,16 +18,16 @@ ROOT = Path(__file__).absolute().parents[1]
 TMP = Path(tempfile.mkdtemp(prefix="plop-receipts-"))
 WORK = TMP / "work"
 DATA = TMP / "data"
-for folder in (WORK, DATA, TMP / "proj/hub-ios"):
+for folder in (WORK, DATA, TMP / "proj/plop-ios"):
     folder.mkdir(parents=True)
 PORT = free_port()
 fake = TMP / "claude"
 fake.write_text('#!/bin/sh\nexec "%s" "%s" "$@"\n' % (sys.executable, ROOT / "tests/fake_claude.py"))
 fake.chmod(0o755)
-env = dict(os.environ, HUB_DATA=str(DATA), HUB_WORK_DIR=str(WORK), HUB_PORT=str(PORT),
-           HUB_CLAUDE=str(fake), HUB_RAM_GATE="0", HUB_REPORT_GATE="0", PYTHONDONTWRITEBYTECODE="1",
-           HUB_AGY=str(TMP / "no-agy"), HUB_CODEX=str(TMP / "no-codex"))
-for key in ["PLOP_INSIDE", "HUB_PARALLEL"]:
+env = dict(os.environ, PLOP_DATA=str(DATA), PLOP_WORK_DIR=str(WORK), PLOP_SERVER_PORT=str(PORT),
+           PLOP_CLAUDE=str(fake), PLOP_RAM_GATE="0", PLOP_REPORT_GATE="0", PYTHONDONTWRITEBYTECODE="1",
+           PLOP_AGY=str(TMP / "no-agy"), PLOP_CODEX=str(TMP / "no-codex"))
+for key in ["PLOP_INSIDE", "PLOP_PARALLEL"]:
     env.pop(key, None)
 
 
@@ -88,7 +88,7 @@ def test():
 
     # 서버가 접수 중 멈췄거나 저장된 답을 읽을 수 없어도 재실행하지 않는다.
     uncertain = []
-    with sqlite3.connect(DATA / "hub.db") as db:
+    with sqlite3.connect(DATA / "plop.db") as db:
         for i, reply in enumerate((None, "corrupt")):
             pending = dict(text="확인되지 않은 부탁", rid="ios-unknown-00%d" % i)
             uncertain.append(pending)
@@ -104,7 +104,7 @@ def test():
         count = len(list(WORK.rglob("*.png")))
         again = call("capture/held", batch)
         conflict = call("capture", dict(body, text="다른 질문이에요."))
-        with sqlite3.connect(DATA / "hub.db") as db:
+        with sqlite3.connect(DATA / "plop.db") as db:
             held = db.execute("SELECT COUNT(*) FROM held WHERE why='offline'").fetchone()[0]
         print("after restart: same reply=%s photos=%d held=%d changed-body=%d" %
               (retry == replies[0], count, held, conflict[0]))
@@ -117,7 +117,7 @@ def test():
         assert call("capture/held", more)[1]["held"] == 3
         assert call("capture/held", dict(batch, items=batch["items"] * 2))[0] == 400
         assert call("capture/held", dict(batch, items=[batch["items"][0], {"text": "no id"}]))[0] == 400
-        with sqlite3.connect(DATA / "hub.db") as db:
+        with sqlite3.connect(DATA / "plop.db") as db:
             assert db.execute("SELECT COUNT(*) FROM held WHERE why='offline'").fetchone()[0] == 3
             raw = str(db.execute("SELECT * FROM capture_receipts").fetchall())
             assert png not in raw and "첫 번째 임시 글" not in raw

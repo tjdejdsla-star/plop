@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """plopfix-336 사용 한도가 모자랄 때: 한도 글만 온 결과는 끝남이 아니다 · 주의 · 미리 다른 AI · 재작업 목록.
-임시 폴더에만 쓴다 (가짜 Claude·Gemini):  HUB_RAM_GATE=0 python3 tests/limitwatch_test.py"""
+임시 폴더에만 쓴다 (가짜 Claude·Gemini):  PLOP_RAM_GATE=0 python3 tests/limitwatch_test.py"""
 import json, os, sys, tempfile, threading, time, urllib.request, urllib.error
 
-os.environ["HUB_RAM_GATE"] = "0"
-os.environ["HUB_REPORT_GATE"] = "0"
+os.environ["PLOP_RAM_GATE"] = "0"
+os.environ["PLOP_REPORT_GATE"] = "0"
 T = os.path.dirname(os.path.abspath(__file__))
 HERE = os.path.dirname(T)
 sys.path.insert(0, HERE)
-tmp = tempfile.mkdtemp(prefix="hub336-")
+tmp = tempfile.mkdtemp(prefix="plop336-")
 os.makedirs(tmp + "/Work/_AI작업실/drafts")
 os.makedirs(tmp + "/data")
 json.dump({"roles": {"work": ["claude", "gemini"]}}, open(tmp + "/data/config.json", "w"))
-os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_CARDS=T + "/cards-test.json",
-                  HUB_CLAUDE=T + "/fake_claude.py", HUB_AGY=T + "/fake_agy.py")
+os.environ.update(PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_CARDS=T + "/cards-test.json",
+                  PLOP_CLAUDE=T + "/fake_claude.py", PLOP_AGY=T + "/fake_agy.py")
 for f in ("fake_claude.py", "fake_agy.py"):
     os.chmod(os.path.join(T, f), 0o755)
 
@@ -51,7 +51,7 @@ for text, want in [(QUOTA, True), (QUOTA + "\n\n" + QUOTA, True), ("[단계 1] �
 ok(reset_in(QUOTA) == 4409 and reset_in("Try again in 2 hours 5 minutes.") == 7500 and reset_in("풀리는 때 없음") is None, "reset_in")
 ok(settle({"ok": True, "text": QUOTA})["fail"] == "limit" and settle({"ok": True, "text": "요약: 끝"})["ok"], "settle")
 
-st = store.Store(os.path.join(tmp, "data", "hub.db"))
+st = store.Store(os.path.join(tmp, "data", "plop.db"))
 st.set("paused", True)   # 일 고리가 스스로 꺼내지 않게 (시험이 직접 돌린다)
 w = worker.Worker(st, "http://127.0.0.1:0")
 server.STORE, server.WORKER = st, w
@@ -60,13 +60,13 @@ talkroute.install(st, w, server.ROUTES, server.Bad)   # 실제 플롭처럼 'AI 
 limitwatch.install(server)
 srv = server.Server(("127.0.0.1", 0), server.H)
 base = "http://127.0.0.1:%d" % srv.server_address[1]
-w.hub_url = base
+w.plop_url = base
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 gem, cla = engines.get("gemini"), engines.get("claude")
 
 # ---- 2) 엔진: 한도 안내를 '성공'으로 내도 결과는 한도 멈춤 (일 처리 길 acp, 글만 뱉는 길 print 둘 다)
 for role, tools in (("work", "full"), ("talk", "none")):
-    res = [e for e in gem.start(Req(role, "한도글만", tools=tools, cwd=tmp + "/Work", timeout=30, job_id=1, hub_url=base, data_dir=tmp + "/data")).events()
+    res = [e for e in gem.start(Req(role, "한도글만", tools=tools, cwd=tmp + "/Work", timeout=30, job_id=1, plop_url=base, data_dir=tmp + "/data")).events()
            if e["t"] == "result"][-1]
     ok(res["ok"] is False and res["fail"] == "limit", "%s 길: %s" % (role, {k: res.get(k) for k in ("ok", "fail", "subtype")}))
 
@@ -181,6 +181,19 @@ limitwatch.tick(w)   # 두 번째에는 다시 알리지 않는다
 talk = st.talk_list()
 ok(len(talk) == before + 1 and "한도가 풀렸어요" in talk[-1]["text"] and "한도글만 자료 조사" in talk[-1]["text"], talk[-1] if talk else None)
 ok(limitwatch.listing(st)[0]["ready"], "풀렸으면 '다시 하기'가 켜진다")
+row = st.get("redo")[0]
+used = lambda pct: st.set("ai_usage", {row["engine"]: {"at": time.time(), "windows": [{"name": "이번 주", "pct": pct, "reset": time.time() + 7200}]}})
+used(100)
+r0 = limitwatch.listing(st)[0]
+ok(not r0["ready"] and r0["when"], "적어 둔 때가 지나도 공식 사용량이 꽉 차 있으면 아직 못 한다고 알림: %s" % r0)
+used(40)
+st.set("redo", [dict(row, until=time.time() + 7200, told=False)])
+w.cool[row["engine"]] = time.time() + 7200
+n0 = len([1 for t in st.talk_list(50) if "한도가 풀렸어요" in t["text"]])
+limitwatch.lift(w, row["engine"])
+limitwatch.tick(w)
+ok(limitwatch.listing(st)[0]["ready"] and not w.cool.get(row["engine"]), "일찍 풀리면 쉬던 AI 와 다시 할 일이 함께 풀린다")
+ok(len([1 for t in st.talk_list(50) if "한도가 풀렸어요" in t["text"]]) == n0 + 1, "풀렸다고 한 번 알린다")
 
 srv.shutdown()
 print("plopfix-336 한도 시험 통과: %d개" % n)

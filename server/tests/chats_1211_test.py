@@ -2,28 +2,20 @@
 # -*- coding: utf-8 -*-
 """chats-1211: 터미널 AI 대화 찾기·이어 맡기기(가짜 기록). python3 tests/chats_1211_test.py"""
 import json, os, sys, tempfile, time
+import _tools
+check = _tools.Check(stop=False)
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 T = os.path.realpath(tempfile.mkdtemp(prefix="sess-"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_WORK_DIR=T + "/Work", HUB_PROBE="0",
-                  HUB_SESS_CLAUDE=T + "/claude", HUB_SESS_CODEX=T + "/codex")
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_WORK_DIR=T + "/Work", PLOP_PROBE="0",
+                  PLOP_SESS_CLAUDE=T + "/claude", PLOP_SESS_CODEX=T + "/codex")
 os.makedirs(T + "/data/secrets"); os.makedirs(T + "/Work")
 json.dump({"ram_gate": False}, open(T + "/data/config.json", "w"))
 import config  # noqa
 config.reload()
 import store, dispatch, chats as sessions  # noqa
-ok = bad = 0
-
-
-def check(n, c, i=None):
-    global ok, bad
-    if c:
-        ok += 1
-    else:
-        bad += 1
-        print("실패:", n, str(i)[:400])
 
 
 def w(p, rows):
@@ -47,7 +39,7 @@ w(T + "/codex/2026/12/10/rollout-x.jsonl", [
     {"type": "session_meta", "payload": {"id": "dddd7777-8888", "cwd": "/Users/me/site"}},
     {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "사이트 글꼴 바꿔 줘"}]}},
     {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "바꿨어요"}]}}])
-st = store.Store(T + "/data/hub.db")
+st = store.Store(T + "/data/plop.db")
 dispatch.ensure(st)
 j = st.add_job(None, "x", "x", None, [], status="done")
 st.update_job(j, session_id="cccc5555-6666", quiet=True)
@@ -80,6 +72,6 @@ class FW:
 r = sessions.carry(st, FW(), "claude", "aaaa1111-2222", "테스트도 붙여 줘")
 check("226 이어 맡기기", r["ok"] and caps[0].startswith("테스트도 붙여 줘") and "/Users/me/app" in caps[0] and "토큰 만료" in caps[0], caps[0][:300])
 check("226 새 줄", dispatch.thread_of(st, "job", r["parts"][0]["id"]) == r["thread"])
-print("통과 %d, 실패 %d" % (ok, bad))
+print("통과 %d, 실패 %d" % (check.n, len(check.bad)))
 sys.stdout.flush()
-sys.exit(1 if bad else 0)
+sys.exit(1 if len(check.bad) else 0)

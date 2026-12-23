@@ -14,7 +14,7 @@ window.addEventListener('load', () => setTimeout(() => {
       check(key && one(order) && one(tabs) && one(names), key + ' 화면·전환 순서·탭 누락 또는 중복');
     }
     check(order.includes('flow') && order.length > 1, '기본 화면 누락');
-    if (typeof window.HUB_API === 'string') {
+    if (typeof window.PLOP_API === 'string') {
       check(order.includes('th') && order.includes('memo'), '넓은 창의 추가 화면 초기화 실패');
     }
     const box = document.getElementById('composer');

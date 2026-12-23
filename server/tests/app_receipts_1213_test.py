@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 root = Path(tempfile.mkdtemp(prefix="plop-app-receipts-"))
-os.environ.update(HUB_DATA=str(root), HUB_CONFIG=str(root / "config.json"), HUB_RAM_GATE="0")
+os.environ.update(PLOP_DATA=str(root), PLOP_CONFIG=str(root / "config.json"), PLOP_RAM_GATE="0")
 import app_receipts as receipts
 import dispatch
 import flow
@@ -18,7 +18,7 @@ import roundlog
 import status
 from store import Store
 
-s = Store(str(root / "hub.db"))
+s = Store(str(root / "plop.db"))
 dispatch.ensure(s)
 flow.ensure(s)
 

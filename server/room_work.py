@@ -15,6 +15,7 @@ import rules
 import workfolders
 import request_scope
 import permmode
+import time
 
 MAX_TARGETS = 12
 MAX_INSTRUCTION = 8000
@@ -185,7 +186,6 @@ def detail(j):
 def phases(store, items):
     """Attach the inbox state without reclassifying an old result from its text."""
     import flow
-    import time
     lines = [ln for event in items for ln in event.get("lines", [])]
     ids = set(ln["id"] for ln in lines)
     if not ids:

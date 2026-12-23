@@ -6,6 +6,8 @@
 GET /push/log?days=7 → {"days": {날짜: {종류: {"sent": n, "skip": n}}}, "why": {까닭: n}, "recent": [최근 50줄]}
 """
 from __future__ import annotations
+import oops
+from contextlib import suppress
 import json, os, threading, time
 from collections import Counter, defaultdict
 
@@ -30,7 +32,7 @@ def add(kind, level=None, key=None, thread=None, src=None, title=None, sent=Fals
     row = {"at": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now)), "kind": str(kind or ""), "level": level,
            "key": str(key or "")[:120] or None, "thread": thread, "src": str(src or "")[:40] or None,
            "title": _line(title), "sent": bool(sent), "why": str(why or "")[:40], "devices": int(devices or 0)}
-    try:
+    with suppress(OSError):
         with _lock:
             os.makedirs(os.path.dirname(path()), exist_ok=True)
             with open(path(), "a", encoding="utf-8") as f:
@@ -38,8 +40,6 @@ def add(kind, level=None, key=None, thread=None, src=None, title=None, sent=Fals
             if now - _pruned[0] > 3600:
                 _pruned[0] = now
                 _prune(now)
-    except OSError:
-        pass
     return row
 
 
@@ -58,17 +58,15 @@ def _prune(now):
         os.replace(tmp, path())
 
 
+@oops.give('', ValueError, KeyError, TypeError)
 def _day(line):
-    try:
-        return json.loads(line)["at"][:10]
-    except (ValueError, KeyError, TypeError):
-        return ""
+    return json.loads(line)["at"][:10]
 
 
 def read(days=7, now=None):
     edge = time.strftime("%Y-%m-%d", time.localtime((now or time.time()) - max(0, days - 1) * 86400))
     out = []
-    try:
+    with suppress(OSError):
         with open(path(), encoding="utf-8") as f:
             for x in f:
                 try:
@@ -77,8 +75,6 @@ def read(days=7, now=None):
                     continue
                 if str(r.get("at", ""))[:10] >= edge:
                     out.append(r)
-    except OSError:
-        pass
     return out
 
 

@@ -6,10 +6,10 @@ python3 tests/verify_1203_test.py"""
 import json, os, sys, tempfile, time
 from unittest.mock import patch
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-sys.path.insert(0, HUB)
+PLOP = os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
 ok_n = 0
 
 
@@ -24,9 +24,9 @@ def check(name, cond, show=None):
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="verify1203-"))
-os.environ["HUB_DATA"] = T + "/data"
-os.environ["HUB_CONFIG"] = T + "/data/config.json"
-os.environ["HUB_WORK_DIR"] = T + "/Work"
+os.environ["PLOP_DATA"] = T + "/data"
+os.environ["PLOP_CONFIG"] = T + "/data/config.json"
+os.environ["PLOP_WORK_DIR"] = T + "/Work"
 os.makedirs(T + "/data")
 os.makedirs(T + "/Work/drafts")
 json.dump({"parallel": 4, "ram_gate": False, "report_gate": {"off": True}, "next_actions": {"off": True}}, open(T + "/data/config.json", "w"))
@@ -45,7 +45,7 @@ check("비코드 일도 기준이 있으면 시작 전에 남긴다", verify.sav
 got = verify.save_plan(D, 9002, {"need": "code", "checks": ["tests/a_test.py 가 통과한다", "첫 화면에 단추가 보인다"]})
 check("코드 일은 data/verify/<번호>.json 에 남긴다", got and verify.load(D, 9002)["checks"][1] == "첫 화면에 단추가 보인다", verify.load(D, 9002))
 check("미션은 프로젝트의 기준을 받는다", verify.checks_for(None, D, {"id": 9099, "parent": 9002}) == got)
-plan_md = open(os.path.join(HUB, "prompts", "plan.md"), encoding="utf-8").read()
+plan_md = open(os.path.join(PLOP, "prompts", "plan.md"), encoding="utf-8").read()
 check("나누기 지시문이 위험·어려움·주관 판단에도 기준을 세운다", "risk 가 high" in plan_md and "feel 이 true" in plan_md and "시작하기 전" in plan_md and "\"checks\":[]" in plan_md)
 check("일 AI 에게 줄 말에 기준이 번호로", "[통과 기준]" in verify.work_note(got) and "2. 첫 화면에 단추가 보인다" in verify.work_note(got) and verify.work_note([]) == "")
 check("독립 검토 선별이 큰 일 밖 위험·어려움·주관성도 본다",
@@ -130,22 +130,22 @@ check("근거 없는 실패를 사후 통과로 올리지 않음", verify.settle
 
 # ───────────────────────── 4. 샌드박스
 print("4. 검토 AI 의 샌드박스")
-sb = verify.sandbox(7, {"title": "아이폰 앱 서랍 고치기", "need": "code"}, T + "/Work", "drafts", "_정리대기", HUB, D)
+sb = verify.sandbox(7, {"title": "아이폰 앱 서랍 고치기", "need": "code"}, T + "/Work", "drafts", "_정리대기", PLOP, D)
 roots = sb["roots"]
 check("쓸 수 있는 곳: 자기 상자·화면 사진 자리(원본·사본은 아님)", roots[0].endswith("verify/box-7") and roots[1].endswith("플롭-7-검토")
-      and not any(r == os.path.realpath(HUB) or r.startswith(os.path.realpath(HUB) + "/") for r in roots), roots)
+      and not any(r == os.path.realpath(PLOP) or r.startswith(os.path.realpath(PLOP) + "/") for r in roots), roots)
 dn = sb["settings"]["permissions"]["deny"]
 check("Edit·Write 는 모든 곳에서 막는다", "Edit" in dn and "Write" in dn and "NotebookEdit" in dn, dn)
 check("샌드박스 켬 + 가짜 서버 화면 비교는 밖에서", sb["settings"]["sandbox"]["enabled"] and any("vischeck" in x for x in sb["settings"]["sandbox"]["excludedCommands"]))
 check("앱 일은 빌드 중간 파일 자리", any(r.endswith("Library/Developer") for r in roots))
-sysm = verify.system(open(os.path.join(HUB, "prompts", "verify.md"), encoding="utf-8").read(), sb["cwd"], sb["shots"])
+sysm = verify.system(open(os.path.join(PLOP, "prompts", "verify.md"), encoding="utf-8").read(), sb["cwd"], sb["shots"])
 check("지시문: 직접 돌려 보기·누르지 않기·고치지 않기", "기본은 의심" in sysm and "누르거나 끌거나" in sysm and "Edit·Write 도구는 없다" in sysm and "{box}" not in sysm)
 
 # ───────────────────────── 5. 엔진 명령
 print("5. Claude 명령")
 eng = claude_code.ClaudeCode("claude", {})
 req = ebase.Req("review", "검토해", system="S", model="sonnet", cwd=sb["cwd"], tools="full", timeout=60, job_id=7,
-                hub_url="http://127.0.0.1:1", data_dir=D, here=HUB, effort="high")
+                plop_url="http://127.0.0.1:1", data_dir=D, here=PLOP, effort="high")
 req.job = {"title": "앱 고치기", "need": "code"}
 req.sbx, req.verify, req.nolive = sb, True, True
 run = eng.start(req)
@@ -163,7 +163,7 @@ for m in [{"type": "assistant", "message": {"content": [{"type": "text", "text":
           {"type": "result", "subtype": "success", "is_error": False, "result": "{}", "usage": {}, "structured_output": so}]:
     list(eng.parse(m, stt, req) or ())
 check("결과 줄 → 확인·판정 줄", "확인: 안 됨 | 단추가 보인다" in stt["result"]["text"] and "판정: 고칠 것 있음" in stt["result"]["text"], stt["result"])
-req2 = ebase.Req("work", "해", system="S", model="opus", cwd=T, tools="full", timeout=60, job_id=8, hub_url="http://127.0.0.1:1", data_dir=D, here=HUB)
+req2 = ebase.Req("work", "해", system="S", model="opus", cwd=T, tools="full", timeout=60, job_id=8, plop_url="http://127.0.0.1:1", data_dir=D, here=PLOP)
 run2 = eng.start(req2)
 check("보통 일 명령은 그대로(Edit 막지 않음, 일 틀)", "Edit" not in run2.cmd[run2.cmd.index("--disallowedTools") + 1] and req2._schema == "work")
 
@@ -211,7 +211,7 @@ class FEng:
         return FRun(evs + [res])
 
 
-st = store.Store(D + "/hub.db")
+st = store.Store(D + "/plop.db")
 w = worker.Worker(st, "http://127.0.0.1:1")
 w._limit_plan = lambda jid, j, c, p: (c, p)
 w._cool = lambda eng, blob="": time.time() + 3600

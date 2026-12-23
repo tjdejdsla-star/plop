@@ -1,4 +1,5 @@
 """Local connection settings and job-scoped Google and Mac operations."""
+from contextlib import suppress
 import base64
 import hashlib
 import json
@@ -107,7 +108,7 @@ def _mail(d, sender):
 
 def _drive(d, sender):
     if set(d) - {'file'}:
-        raise ValueError('플롭에서 새 파일을 만들 때는 파일 경로만 지정하세요.')
+        raise ValueError('plop 에서 새 파일을 만들 때는 파일 경로만 지정하세요.')
     name, mime, data = _file(d.get('file'), 5 * 1024 * 1024)
     boundary = secrets.token_hex(24)
     delimiter = ('--' + boundary).encode('ascii')
@@ -151,7 +152,7 @@ def _mark(key, phase, receipt=None):
 
 # 플롭-798: Gmail·Drive 말고 다른 바깥 행동(알림, Mac 앱 누르기·글 바꾸기)도 같은 장치로 적는다.
 # 행동마다 임의의 키를 하나 쓰므로 같은 행동을 여러 번 해도 서로 막지 않는다. 끝나기 전에 서버가 꺼지면 'writing' 으로 남는다.
-OUTWARD = {'notify': '플롭 알림', 'mac': 'Mac 앱 조작'}
+OUTWARD = {'notify': 'plop 알림', 'mac': 'Mac 앱 조작'}
 
 
 def outward_begin(jid, service):
@@ -319,17 +320,15 @@ def _local(h, bad, write=False):
     host = h.headers.get('Host', '').lower()
     if (not re.fullmatch(r'(?:127\.0\.0\.1|localhost|\[::1\]):\d+', host)
             or any(h.headers.get(k) for k in ('Forwarded', 'X-Forwarded-Host', 'X-Real-IP', 'Via'))):
-        raise bad(403, '플롭이 실행되는 Mac에서만 설정할 수 있어요.')
+        raise bad(403, 'plop 이 실행되는 Mac에서만 설정할 수 있어요.')
     if write and (h.headers.get('Origin') != 'http://' + host or h.headers.get('X-Plop-Settings') != 'direct'
                   or h.headers.get('Sec-Fetch-Site', 'same-origin') != 'same-origin'):
-        raise bad(403, '플롭의 Mac 연결 화면을 다시 열어 주세요.')
+        raise bad(403, 'plop 의 Mac 연결 화면을 다시 열어 주세요.')
 
 
 def install(srv):
-    try:
+    with suppress(google.Problem):
         google.status()  # Warm only service names. The refresh token stays in the keychain.
-    except google.Problem:
-        pass
 
     def page(h, qs):
         _local(h, srv.Bad)

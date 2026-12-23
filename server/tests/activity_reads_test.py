@@ -10,8 +10,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 root = Path(tempfile.mkdtemp(prefix="plop-activity-"))
-os.environ.update(HUB_DATA=str(root), HUB_CONFIG=str(root / "config.json"),
-                  HUB_WORK_DIR=str(root), HUB_PROBE="0")
+os.environ.update(PLOP_DATA=str(root), PLOP_CONFIG=str(root / "config.json"),
+                  PLOP_WORK_DIR=str(root), PLOP_PROBE="0")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import estimate
 import find
@@ -102,6 +102,17 @@ class ActivityReads(unittest.TestCase):
         result = history_search.find_notes(self.store, "äz")
         self.assertEqual([item["kind"] for item in result["items"]], ["job", "memo"])
         self.assertEqual(result["items"][1]["at"], 12)
+
+    def test_notes_without_the_word_are_not_parsed(self):
+        rows = [(1, ['a"b 를 고침', "줄\n바꿈"]), (2, [{"t": "Report 정리", "at": 5}]), (3, ["다른 말"])]
+        for idx, notes in rows:
+            self.store.x("INSERT INTO jobs(id, title, notes) VALUES(?, '기록', ?)", (idx, json.dumps(notes, ensure_ascii=False)))
+        with patch.object(history_search.json, "loads", wraps=json.loads) as loads:
+            found = list(history_search._job_notes(self.store, ["report"]))
+            self.assertEqual([hit[3] for hit in found], [2])
+            self.assertEqual(loads.call_count, 1)
+        self.assertEqual([hit[3] for hit in history_search._job_notes(self.store, ['a"b'])], [1])
+        self.assertEqual(len(list(history_search._job_notes(self.store, []))), 4)
 
     def test_saved_costs_preserve_distinct_jobs(self):
         for idx in range(1, 4):

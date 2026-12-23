@@ -36,7 +36,8 @@ def _unq(s):
 def _ship_turn(data, jid):
     try:
         import sqlite3
-        c = sqlite3.connect("file:%s?mode=ro" % os.path.join(data, "hub.db"), uri=True, timeout=2)
+        import oldnames
+        c = sqlite3.connect("file:%s?mode=ro" % oldnames.db(data), uri=True, timeout=2)
         row = c.execute("SELECT v FROM kv WHERE k=?", ("ship_run:%d" % jid,)).fetchone()
         c.close()
         return bool(row and row[0] and time.time() - float(json.loads(row[0])) < 6 * 3600)
@@ -49,6 +50,7 @@ def site_check(jid, data, tool, ti, targets):
     올리기 허락을 받은 차례, 결과물 자리·plop 코드·자리 안, push 처럼 파일을 안 바꾸는 git 은 지나간다. 같은 저장소는 두 번까지만 막는다(자리를 못 여는 저장소에서 멈추지 않게)."""
     try:
         sys.path.insert(0, HERE)
+        import devkit
         import worksite
         if not worksite.on() or _ship_turn(data, jid):
             return
@@ -73,9 +75,9 @@ def site_check(jid, data, tool, ti, targets):
             os.makedirs(os.path.dirname(sf), exist_ok=True)
             with open(sf, "w", encoding="utf-8") as fh:
                 json.dump(st, fh, ensure_ascii=False)
-            deny("이 폴더(%s)는 원본이에요. plop 에서는 코드 일을 원본이 아닌 이 일만의 자리에서 고쳐요. 먼저 `python3 %s open %s %d` 를 돌려 자리를 받고, "
+            deny("이 폴더(%s)는 원본이에요. plop 에서는 코드 일을 원본이 아닌 이 일만의 자리에서 고쳐요. 먼저 `%s` 를 돌려 자리를 받고, "
                  "같은 파일을 그 자리 경로에서 고쳐 주세요. 원본 가지에 합치기는 plop 이 검토 뒤에 해요. 자리를 열 수 없다는 답이 나오면 같은 것을 다시 하면 돼요."
-                 % (top, os.path.join(HERE, "worksite.py"), top, jid))
+                 % (top, devkit.command(os.path.join(HERE, "worksite.py"), "open", top, jid)))
     except SystemExit:
         raise
     except Exception:

@@ -1,4 +1,4 @@
-// Test the production HTML against an isolated in-memory hub. All browser requests are intercepted.
+// Test the production HTML against an isolated in-memory plop. All browser requests are intercepted.
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {chromium}=require(process.env.PW||'playwright-core');
 const pageHTML=fs.readFileSync(process.env.PLOP_HTML||__dirname+'/../web/index.html','utf8');
@@ -15,7 +15,7 @@ for(const width of [1440,980,768,390]){
  const page=await browser.newPage({viewport:{width,height:880},serviceWorkers:'block'}); page.setDefaultTimeout(6000);
  const errors=[], hits=[], read=[];
  page.on('pageerror',e=>errors.push(e.message.slice(0,120)));
- await page.addInitScript(()=>{window.HUB_API='';});
+ await page.addInitScript(()=>{window.PLOP_API='';});
  await page.route('**/*',r=>{
    const u=new URL(r.request().url()); if(u.origin!=='http://plop.test')return r.abort();
    const k=u.pathname;hits.push(k);

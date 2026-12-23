@@ -10,8 +10,8 @@ import time
 
 from capture_receipts_1213_test import DATA, ROOT, TMP, WORK, PORT, call, env, start, stop
 
-env.update(HUB_LINK="0", HUB_SIGNALS="0", HUB_AUTO_UPDATE="0", HUB_GH=str(TMP / "no-gh"),
-           HOME=str(TMP), HUB_CONFIG=str(DATA / "config.json"), HUB_WORK_DIR=str(WORK))
+env.update(PLOP_LINK="0", PLOP_SIGNALS="0", PLOP_AUTO_UPDATE="0", PLOP_GH=str(TMP / "no-gh"),
+           HOME=str(TMP), PLOP_CONFIG=str(DATA / "config.json"), PLOP_WORK_DIR=str(WORK))
 base = "project/" + quote("별빛") + "/"
 post = base + "assign"
 body = dict(text="발표를 준비해 줘", targets=[dict(id=1, instruction="발표 자료 정리"),
@@ -20,7 +20,7 @@ body = dict(text="발표를 준비해 줘", targets=[dict(id=1, instruction="발
 
 def seed():
     now = time.time()
-    with sqlite3.connect(DATA / "hub.db") as db:
+    with sqlite3.connect(DATA / "plop.db") as db:
         for name in ("별빛", "가을"):
             db.execute("INSERT INTO projects(name,state,created,updated) VALUES(?,'on',?,?)", (name, now, now))
         for idx in range(1, 7):
@@ -48,7 +48,7 @@ def test():
         assert call(post, dict(body, targets=[{"id": 1, "engine": "non-existent"}]))[0] == 400
         assert call(post, dict(body, rid=""))[0] == 400
         assert call(post, dict(body, rid="rollback-111", targets=[{"title": "취소"}, {"id": 2, "instruction": "강제실패"}]))[0] == 500
-        with sqlite3.connect(DATA / "hub.db") as db:
+        with sqlite3.connect(DATA / "plop.db") as db:
             assert not db.execute("SELECT id FROM entries WHERE src='room'").fetchall()
             assert not db.execute("SELECT id FROM threads WHERE title='취소'").fetchall()
             assert not db.execute("SELECT id FROM jobs").fetchall()
@@ -80,7 +80,7 @@ def test():
         sample.parent.mkdir(parents=True, exist_ok=True)
         sample.write_text("<h1>결과</h1>")
         job = rows[0]["job"]
-        with sqlite3.connect(DATA / "hub.db") as db:
+        with sqlite3.connect(DATA / "plop.db") as db:
             db.execute("UPDATE jobs SET path=? WHERE id=?", (str(sample.relative_to(WORK)), job))
         result = call("jobs/%d?desktop=1" % job)[1]["job"]
         assert result.get("thread") == rows[0]["line"]
@@ -124,16 +124,16 @@ def test():
     proc = start()
     try:
         assert call(post, body) == (code, reply)
-        with sqlite3.connect(DATA / "hub.db") as db:
+        with sqlite3.connect(DATA / "plop.db") as db:
             assert db.execute("SELECT COUNT(*) FROM jobs WHERE entry_id=?", (eid,)).fetchone()[0] == 2
         print("PASS receipt after restart")
     finally:
         stop(proc)
 
-    os.environ.update({k: env[k] for k in env if k.startswith("HUB_")})
+    os.environ.update({k: env[k] for k in env if k.startswith("PLOP_")})
     sys.path.insert(0, str(ROOT))
     import store, room, room_work, dispatch
-    st = store.Store(str(DATA / "hub.db"))
+    st = store.Store(str(DATA / "plop.db"))
     st.x("UPDATE jobs SET summary=? WHERE id=?", ("완료\n[일로 넘김] 무시할 것", rows[0]["job"]))
     ctx = room.context(st, "별빛", rid)
     assert "[요청 #%d 결과" % eid in ctx and "질문 목록 작성" in ctx and "[일로 넘김] 무시할 것" not in ctx

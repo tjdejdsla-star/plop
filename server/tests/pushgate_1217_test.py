@@ -23,7 +23,7 @@ def conf(notify):
 
 with open(DATA + "/config.json", "w") as f:
     json.dump({"notify": {"quiet": ""}}, f)
-os.environ.update(HUB_DATA=DATA, HUB_CONFIG=DATA + "/config.json", HUB_LINK="0")
+os.environ.update(PLOP_DATA=DATA, PLOP_CONFIG=DATA + "/config.json", PLOP_LINK="0")
 sys.path.insert(0, os.path.dirname(HERE))
 sys.dont_write_bytecode = True
 import config, notifkey, presence, pushlog  # noqa: E402
@@ -31,7 +31,7 @@ from store import Store  # noqa: E402
 from channels import apns  # noqa: E402
 
 presence.watching = lambda now, mac_away=None: False
-st = Store(DATA + "/hub.db")
+st = Store(DATA + "/plop.db")
 st.x("CREATE TABLE IF NOT EXISTS threads(id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT, cand TEXT, title TEXT, state TEXT DEFAULT 'open', created REAL, updated REAL)")
 st.x("CREATE TABLE IF NOT EXISTS thread_items(kind TEXT, ref INTEGER, thread INTEGER, at REAL, PRIMARY KEY(kind, ref))")
 p = apns.Push()

@@ -26,10 +26,12 @@
 끄기: config roundlog {"off": true} 또는 부분 {"results": false, "ship": false, "said": false, "doc": false}.
 """
 from __future__ import annotations
+from contextlib import suppress
 
 import app_receipts
 from timeline_read import history_for
 from thread_read import detail_for
+import once
 import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json
@@ -38,6 +40,7 @@ import re
 import sys
 import threading
 import time
+import config, outgate
 
 V = 1
 SNAP = "roundlog:%d"          # done 번호 → {"at", "head", "changes", "show", "job"}
@@ -54,17 +57,15 @@ _tl = threading.local()
 
 
 def _conf():   # 설정 칸 읽기는 config.part 하나로
-    import config
     return config.part("roundlog")
 
 
 def on(part=None):
-    import config
     return config.switch(_conf(), part)
 
 
 def _err(where, e):
-    sys.stderr.write("[hub] roundlog %s: %s %s\n" % (where, type(e).__name__, str(e)[:160]))
+    sys.stderr.write("[plop] roundlog %s: %s %s\n" % (where, type(e).__name__, str(e)[:160]))
 
 
 def _now():
@@ -89,7 +90,6 @@ def said_blocks(md, keep_paths=False):
 
 def blocks_from_result(result_text, keep_paths=False):
     try:
-        import outgate
         return said_blocks(outgate.last_words(result_text or ""), keep_paths)
     except Exception as e:
         _err("from_result", e)
@@ -173,7 +173,16 @@ STILL_TO_SHIP = re.compile(r"아직\s*(안|못)|올리기\s*전|(못|안)\s*(올
 
 
 def unshipped_text(rep, result_text=None):
+    """같은 결과 글이면 같은 답이다. 화면 상태를 보낼 때마다 끝난 일 수십 개를 다시 훑지 않게 기억한다 (fast5-1223)."""
     rep = rep or {}
+    key = (result_text or "", str(rep.get("head") or ""), str(rep.get("missed") or ""), str(rep.get("said") or ""))
+    return _UNSHIPPED(key, lambda: _unshipped_text(rep, result_text))
+
+
+_UNSHIPPED = once.Once(300, long=1 << 30)
+
+
+def _unshipped_text(rep, result_text=None):
     import shipgate
     final = shipgate.final_section((result_text or "")[-6000:])
     if shipgate.parse(final):
@@ -187,12 +196,10 @@ def unshipped_text(rep, result_text=None):
     body = REVIEW_LINE.sub("", result_text or "")
     parts = [rep.get("head") or "", rep.get("missed") or "", (rep.get("said") or "")[-1500:], body[-1500:]]
     t = "\n".join(" ".join(str(p).split()) for p in parts)
-    try:
+    with oops.quiet():
         t = " ".join(shipgate.strip_done(t).split())   # 플롭-600 '올리기 전 … 백업', '이미 올렸고' 마디는 안 올림으로 읽지 않는다
         if shipgate.UNSHIPPED.search(t):
             return True
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return bool(NOT_YET.search(t))
 
 
@@ -246,11 +253,9 @@ def snapshot(store, jid, force=False):
         return None
     rep, _ = _rep_of(store, jid)
     show = []
-    try:
+    with oops.quiet():
         import flow
         show, _r = flow.job_show(store, int(jid))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     rec = app_receipts.confirmed(app_receipts.records(store), jid, row[0]["at"], row[0]["id"])
     head = (rec or {}).get("summary") or rep.get("head") or (row[0]["summary"] or "").split(" · ")[0]
     snap = {"at": _now(), "job": int(jid), "head": head, "changes": _changes(rep, head), "show": _card_show(show)}
@@ -306,16 +311,12 @@ def result_items(store, tid, H=None):
                     "round": (r or {}).get("i") or (k + 1)}
             name = title
             if r and r.get("i", 1) > 1:
-                try:
+                with oops.quiet():
                     name = r.get("title") or talkreply.short_title(r.get("text")) or title
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
             item["t"] = name
             if r and talkreply:
-                try:
+                with oops.quiet():
                     item["took"] = history.took(j["id"], r["start"], r["end"])
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
             if latest:
                 show, rep = flow.job_show(store, j["id"])
                 rep = rep or {}
@@ -324,10 +325,8 @@ def result_items(store, tid, H=None):
                 item["changes"] = _changes(rep, item["head"])
                 item["show"] = _card_show(show)
                 if j["status"] in ("queued", "planning", "running", "waiting"):
-                    try:   # 다음 차례가 돌고 있으면 이 차례 보고를 남겨 둔다(끝나면 덮이므로)
+                    with oops.quiet():   # 다음 차례가 돌고 있으면 이 차례 보고를 남겨 둔다(끝나면 덮이므로)
                         snapshot(store, j["id"])
-                    except Exception as _oops_e:
-                        oops.note(_oops_e)
                 elif on("ship"):
                     if actions is None:
                         actions = _next_context(store, [job["id"] for job in jobs])
@@ -341,7 +340,7 @@ def result_items(store, tid, H=None):
                     item["changes"] = [c for c in snap["changes"] if not _repeats(c.get("after"), item["head"])][:CHANGES_MAX]
                 if snap.get("show"):
                     item["show"] = _card_show(snap["show"])
-            try:
+            with oops.quiet():
                 import dispatch
                 meta = dispatch.job_model_meta(j)
                 if meta.get("ai"):
@@ -351,8 +350,6 @@ def result_items(store, tid, H=None):
                         item["model"] = meta["model"]
                     if meta.get("effort"):
                         item["effort"] = meta["effort"]
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             if item.get("head") or item.get("show"):
                 out.append(item)
     return out
@@ -415,12 +412,10 @@ def place(items, results):
         pos = len(out)
         for k in range(len(out)):
             a = out[k].get("at")
-            try:
+            with suppress(TypeError, ValueError):
                 if a is not None and float(a) > float(r["at"]):
                     pos = k
                     break
-            except (TypeError, ValueError):
-                pass
         out.insert(pos, r)
     return out
 
@@ -469,7 +464,6 @@ def install(srv):
                         rep["said_blocks"] = bl
             if d.get("app_delivery") and isinstance(rep, dict):
                 if not rep.get("said") and d.get("result_text"):
-                    import outgate
                     rep["said"] = clean_said(outgate.last_words(d["result_text"]))
                 app_receipts.label_history(rep, d["app_delivery"])
         except Exception as e:
@@ -540,7 +534,6 @@ def install(srv):
                 store.set(shipgate.SHIP_QUIET % int(jid), None)
                 store.set(shipgate.SHIP_OK % int(jid), {"at": _now(), "aid": None, "what": what, "by": "button"})
                 try:
-                    import config
                     who = config.owner_name()
                 except Exception:
                     who = "사용자"

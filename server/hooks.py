@@ -25,6 +25,7 @@ worker.read_prompt          지시문을 읽은 뒤                           po
 import oops  # c1-1210
 import sys
 import threading
+import inspect
 
 _lock = threading.Lock()
 
@@ -77,7 +78,6 @@ def pre(target, name, fn, by=None):
             reg[name]["pre"].append((_who(fn, by), fn))
         return
     raw = getattr(target, name)
-    import inspect
     try:
         params = [p for p in inspect.signature(raw).parameters]
     except (TypeError, ValueError):
@@ -151,10 +151,8 @@ def run_pre(reg, name, args, *a, **k):
 
 
 def _err(who, name, e):
-    try:
-        sys.stderr.write("[hub] %s %s: %s %s\n" % (who, name, type(e).__name__, str(e)[:160]))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
+    with oops.quiet():
+        sys.stderr.write("[plop] %s %s: %s %s\n" % (who, name, type(e).__name__, str(e)[:160]))
 
 
 _known = []   # (이름, 표) — listing 이 본다

@@ -15,8 +15,12 @@
 핀터레스트 밖의 주소로 넘어가면 따라가지 않는다(그림은 i.pinimg.com 에서만 받는다).
 """
 from __future__ import annotations
+import oops
 import html as _html, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
+import argparse, subprocess
+
+import devkit
 
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) "
       "Chrome/131.0.0.0 Safari/537.36")
@@ -32,11 +36,9 @@ class PinError(Exception):
 
 
 # ------------------------------------------------------------ 주소
+@oops.give('', ValueError)
 def host_of(url):
-    try:
-        return (urllib.parse.urlsplit(url).hostname or "").lower()
-    except ValueError:
-        return ""
+    return (urllib.parse.urlsplit(url).hostname or "").lower()
 
 
 def is_pinterest(url):
@@ -457,18 +459,16 @@ def fetch_image(u, dest, timeout=25):
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SWIFT = "/usr/bin/swift"
 VIEW_CAP = 1500 * 1024        # 이보다 큰 그림은 AI 가 보기 좋게 줄인 것을 따로 둔다
 VIDEO_CAP = 40 * 1024 * 1024  # 영상 핀은 이만큼까지만 받아 장면을 뽑고 바로 지운다
 
 
 def _swift(script, args, timeout=90):
-    path = os.path.join(HERE, script)
-    if not (os.path.isfile(path) and os.path.exists(SWIFT)):
+    cmd = devkit.swift("plop-" + script.split(".")[0], os.path.join(HERE, script))
+    if not cmd:
         return {}
     try:
-        import subprocess
-        out = subprocess.run([SWIFT, path] + [str(x) for x in args], capture_output=True, text=True, timeout=timeout).stdout
+        out = subprocess.run(cmd + [str(x) for x in args], capture_output=True, text=True, timeout=timeout).stdout
         return json.loads(out.strip().splitlines()[-1]) if out.strip() else {}
     except Exception:
         return {}
@@ -629,7 +629,6 @@ def text(info):
 
 
 def main(argv):
-    import argparse
     ap = argparse.ArgumentParser(description="핀터레스트 주소 읽기 (로그인 없이)")
     ap.add_argument("url")
     ap.add_argument("--save", help="그림을 받아 둘 폴더")

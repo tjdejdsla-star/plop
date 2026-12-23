@@ -4,28 +4,18 @@
 그 아래에 이어하기 새 단계(followup=N)가 따로 붙어 동작하는지 확인한다.
 python3 tests/followup_plan_test.py"""
 import json, os, sys, tempfile
-os.environ.setdefault("HUB_RAM_GATE", "0")
+from _tools import check
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-sys.path.insert(0, HUB)
+PLOP = os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
 
 import store as store_mod
 import worker as worker_mod
 
-tmp = tempfile.mkdtemp(prefix="hubfuplan-")
-st = store_mod.Store(os.path.join(tmp, "hub.db"))
-ok_n = 0
-
-
-def check(name, cond, show=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        if show is not None:
-            print(json.dumps(show, ensure_ascii=False, indent=2)[:1500])
-        raise SystemExit(1)
-    ok_n += 1
+tmp = tempfile.mkdtemp(prefix="plopfuplan-")
+st = store_mod.Store(os.path.join(tmp, "plop.db"))
 
 
 # 1. 끝난 일 만들기 (1~3단계 모두 'd')
@@ -91,4 +81,4 @@ st.update_job(jid, status="running", step=2, followup="제목만 짧게 바꿔 �
 pub = st.job_public(st.job(jid))
 check("job_public 안전망이 모두 체크로 보이지 않게 이어하기 단계(c)를 붙임", len(pub["plan"]) == 7 and pub["plan"][-1]["followup"] == 2 and pub["plan"][-1]["s"] == "c", pub["plan"])
 
-print("\n모두 통과: %d개" % ok_n)
+print("\n모두 통과: %d개" % check.n)

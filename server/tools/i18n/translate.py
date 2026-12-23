@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """사전(locales/<언어>.json)의 빈 칸을 AI 로 채운다 (i18n-1210).
 
-    python3 -I tools/i18n/translate.py en [--src locales/_source.json] [--api http://127.0.0.1:8787/v1] [--batch 120] [--miss]
+    python3 -I tools/i18n/translate.py en [--api http://127.0.0.1:8787/v1] [--batch 120] [--miss]
 
 - plop 의 OpenAI 호환 주소(/v1, brain.py)를 부른다. 다른 OpenAI 호환 주소도 된다(PLOP_I18N_KEY 로 열쇠).
 - 이미 있는 옮김은 두고 빈 것만. 한 묶음 끝날 때마다 파일에 써서 끊겨도 이어 간다.
@@ -9,6 +9,8 @@
 - 용어는 locales/_glossary.json(원문 → 옮김)을 따르게 한다.
 """
 import json, os, re, sys, time, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import extract
 
 HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 HOLE = re.compile(r"\{\d+\}")
@@ -85,13 +87,12 @@ def main():
         return merge(sys.argv[1])
     code = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else "en"
     arg = lambda n, d: sys.argv[sys.argv.index(n) + 1] if n in sys.argv else d
-    src_p = arg("--src", os.path.join(HERE, "locales", "_source.json"))
     dst_p = os.path.join(HERE, "locales", code + ".json")
     api = arg("--api", os.environ.get("PLOP_I18N_API", "http://127.0.0.1:8787/v1"))
     model = arg("--model", "plop")
     batch = int(arg("--batch", "120"))
     limit = int(arg("--limit", "0"))
-    src = json.load(open(src_p, encoding="utf-8"))
+    src = extract.collect(HERE)
     if "--miss" in sys.argv:
         try:
             with urllib.request.urlopen(api.rsplit("/v1", 1)[0] + "/internal/i18n", timeout=20) as r:

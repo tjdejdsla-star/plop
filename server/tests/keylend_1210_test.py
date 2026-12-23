@@ -1,5 +1,5 @@
 """키 보관소 2~4차례 시험 (vault-1210): 일마다 빌려주기·갈 곳·폰 허락·쓴 기록과 한도, 키 보관소 열기 막기.
-진짜 열쇠고리와 바깥은 건드리지 않는다(HUB_KEYBOX_STORE 임시 폴더, 가짜 바깥 서버).
+진짜 열쇠고리와 바깥은 건드리지 않는다(PLOP_KEYBOX_STORE 임시 폴더, 가짜 바깥 서버).
 
 python3 tests/keylend_1210_test.py
 """
@@ -17,9 +17,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="keylend-test-")
-os.environ["HUB_DATA"] = os.path.join(TMP, "data")
+os.environ["PLOP_DATA"] = os.path.join(TMP, "data")
 os.makedirs(os.path.join(TMP, "data"), exist_ok=True)
-os.environ["HUB_KEYBOX_STORE"] = os.path.join(TMP, "store")
+os.environ["PLOP_KEYBOX_STORE"] = os.path.join(TMP, "store")
 sys.path.insert(0, HERE)
 
 SEEN = []
@@ -52,7 +52,7 @@ class Up(BaseHTTPRequestHandler):
 
 up = ThreadingHTTPServer(("127.0.0.1", 0), Up)
 threading.Thread(target=up.serve_forever, daemon=True).start()
-os.environ["HUB_KEYLEND_TEST_UPSTREAM"] = "127.0.0.1:%d" % up.server_address[1]
+os.environ["PLOP_KEYLEND_TEST_UPSTREAM"] = "127.0.0.1:%d" % up.server_address[1]
 
 import config  # noqa: E402
 import keybox  # noqa: E402

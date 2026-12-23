@@ -2,28 +2,18 @@
 # -*- coding: utf-8 -*-
 """1.16.13 같은 대상은 한 프로젝트(dispatch.target_name·project_row·merge_similar). 서버 없이 돈다. python3 tests/merge_test.py"""
 import os, sys, tempfile, time
+from _tools import check
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = tempfile.mkdtemp(prefix="hubmerge-")
-os.environ["HUB_DATA"] = tmp
-sys.path.insert(0, HUB)
+PLOP = os.path.dirname(HERE)
+tmp = tempfile.mkdtemp(prefix="plopmerge-")
+os.environ["PLOP_DATA"] = tmp
+sys.path.insert(0, PLOP)
 import store, dispatch as D
-ok_n = 0
-
-
-def check(name, cond, show=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        if show is not None:
-            print(show)
-        raise SystemExit(1)
-    ok_n += 1
 
 
 check("하는 일의 종류를 뗀 대상 이름", [D.target_name(x) for x in ("플롭 고치기", "SHOP 디자인", "플롭수정", "숲 앱 개발 작업", "회사 일", "손글씨 폰트", "수정", "앱")]
       == ["플롭", "SHOP", "플롭", "숲 앱", "회사 일", "손글씨 폰트", "수정", "앱"])
-st = store.Store(os.path.join(tmp, "hub.db"))
+st = store.Store(os.path.join(tmp, "plop.db"))
 D.ensure(st)
 now = time.time()
 for n, (name, state) in enumerate((("플롭", "on"), ("플롭 고치기", "on"), ("SHOP", "on"), ("회사 일", "on"), ("전시 디자인", "maybe"))):
@@ -50,4 +40,4 @@ check("합친 기록", [x["from"] for x in st.get("dispatch_merged")] == ["플�
 check("두 번 돌려도 그대로", D.merge_similar(st) == [])
 check("새 프로젝트는 대상 이름으로", D.touch_project(st, "새앱 고치기") == "새앱" and D.touch_project(st, "새앱 디자인") == "새앱")
 check("이미 있는 대상이면 그 프로젝트", D.touch_project(st, "SHOP 디자인") == "SHOP" and D.touch_project(st, "전시", state="maybe") == "전시 디자인")
-print("\n%d개 통과" % ok_n)
+print("\n%d개 통과" % check.n)

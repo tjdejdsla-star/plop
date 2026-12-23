@@ -2,52 +2,28 @@
 # -*- coding: utf-8 -*-
 """v1.11.3 시험: 확인 카드에 어느 일에서, 무엇을 하려는지, 허용하면 어떻게 되는지가 보인다.  python3 tests/v112_test.py"""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
+import _tools
+from _tools import check, wait_for
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub112-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop112-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=WORK, PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=tmp + "/claude",
            FAKE_SLOW="1", PYTHONDONTWRITEBYTECODE="1")
-env.pop("HUB_PARALLEL", None)
+env.pop("PLOP_PARALLEL", None)
 os.makedirs(WORK + "/모임")
 os.makedirs(tmp + "/data")
 os.makedirs(tmp + "/else")
 with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' % (sys.executable, HERE))
 os.chmod(tmp + "/claude", 0o755)
-ok_n = 0
 
 
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
-
-
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
-
-
-def wait_for(fn, sec=20):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.2)
-    return None
+call = _tools.caller(BASE)
 
 
 def ask(tool, inp, job=None):
@@ -68,8 +44,8 @@ def clear():
 
 
 print("1. 명령을 쉬운 말로 풀기 (서버 없이)")
-sys.path.insert(0, HUB)
-os.environ["HUB_DATA"], os.environ["HUB_WORK_DIR"] = tmp + "/data", WORK
+sys.path.insert(0, PLOP)
+os.environ["PLOP_DATA"], os.environ["PLOP_WORK_DIR"] = tmp + "/data", WORK
 import permissions as P  # noqa: E402
 
 
@@ -123,7 +99,7 @@ check("Apple 허용 창이 뜰 동작은 그렇게 알린다", "허용 창" in P
 check("이상한 입력에도 멈추지 않는다", isinstance(P.explain("command", "Bash", None, WORK), dict) and isinstance(P.explain("x", "Bash", {"command": 3}, None), dict)
       and isinstance(P.explain("tools", "mcp__a", {"path": 5}, WORK), dict))
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
 try:
     print("2. 카드에 풀이가 실려 온다")
@@ -172,6 +148,6 @@ try:
     check("묻지 않고 지나간 동작도 남는다", any("폴더 만들기" in " ".join(x["does"]) for x in auto))
     check("끝난 일은 돌고 있는 목록에서 빠진다", not any(r["id"] == a for r in acts["running"]))
     check("잘못된 값에도 열린다", call("/acts?sec=abc")[0] == 200)
-    print("\n모두 통과 (%d개)" % ok_n)
+    print("\n모두 통과 (%d개)" % check.n)
 finally:
     srv.terminate()

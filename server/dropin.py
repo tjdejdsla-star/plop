@@ -24,12 +24,14 @@
 열쇠는 설정에 적지 않는다(환경 변수 이름이나 data/secrets/ 안 파일 이름만). 열쇠는 기록에도 남기지 않는다.
 """
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
 import html, json, os, re, shutil, subprocess, time, urllib.error, urllib.request, zipfile
 
 import config, route
 import pinterest   # [pin] 핀터레스트 주소 읽기(로그인 없이, 공개 페이지만)
 import instagram   # [insta] 인스타그램 게시물 읽기(로그인 없이, 공개 퍼가기 페이지만) 2026-12-01
+import tempfile
 
 ATT_MARK = "\n\n[첨부]\n"
 DEFAULT_TEXT = "첨부한 것을 보고 내용을 알려 줘."   # 글 없이 파일만 오면 server 가 넣는 말
@@ -144,7 +146,6 @@ def dl_watch(it, s=None):
         return {"ok": False, "text": "", "fail": "long", "error": "%d분짜리라 받지 않음(%d분까지)" % (dur // 60, max_min), "usage": {}}
     root = os.path.join(wk.DATA, "drops", "tmp")
     os.makedirs(root, exist_ok=True)
-    import tempfile
     tmp = tempfile.mkdtemp(prefix="yt-%s-" % it["id"], dir=root)
     try:
         got, err = {}, ""
@@ -286,12 +287,10 @@ def _api_call(base, model, body, key, timeout):
 
 def _save_notes(vid, out):
     import worker as wk
-    try:
+    with suppress(OSError):
         os.makedirs(os.path.dirname(_notes_path(wk.DATA, vid)), exist_ok=True)
         with open(_notes_path(wk.DATA, vid), "w", encoding="utf-8") as f:
             f.write(out)
-    except OSError:
-        pass
 
 
 def seen(it, worker=None, job_id=None):
@@ -310,11 +309,9 @@ def seen(it, worker=None, job_id=None):
     started = time.time()
     r = dl_watch(it, s=s) if how == "dl" else api_watch(it, s=s)
     if worker is not None:
-        try:
+        with oops.quiet():
             u = dict(r.get("usage") or {}, ok=bool(r["ok"]))
             worker.store.add_run(job_id, "watch", started, u, engine=r.get("engine") or "gemini_api", model=r.get("model"))
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     out = (r.get("text") or "").strip()
     if not r["ok"] or not out or out.startswith("못 봄"):
         return None, ("못 봄: %s" % (out[4:].strip(" :")[:120] if out.startswith("못 봄") else (r.get("error") or r.get("fail") or "까닭 모름")))
@@ -377,16 +374,14 @@ def yt_text(it, s=None):
         return None
     if YT_TEXT_FN is not None:
         return YT_TEXT_FN(it)
-    if os.environ.get("HUB_LINK_OFFLINE") == "1":
+    if os.environ.get("PLOP_LINK_OFFLINE") == "1":
         return None
     import worker as wk
     p = _text_path(wk.DATA, vid)
-    try:
+    with suppress(OSError):
         if time.time() - os.path.getmtime(p) < KEEP_NOTES:
             with open(p, encoding="utf-8") as f:
                 return f.read() or None
-    except OSError:
-        pass
     s = s or settings()
     if not (s["on"] and s["youtube"] != "off"):
         return None
@@ -396,7 +391,6 @@ def yt_text(it, s=None):
     url = "https://www.youtube.com/watch?v=%s" % vid   # 목록·추적값은 뺀다
     root = os.path.join(wk.DATA, "drops", "tmp")
     os.makedirs(root, exist_ok=True)
-    import tempfile
     tmp = tempfile.mkdtemp(prefix="yttext-%s-" % vid, dir=root)
     try:
         # 1) 정보만(설명·장 목차·있는 자막 목록). 자막을 함께 달라면 한 트랙이 막힐 때 정보까지 잃는다.
@@ -415,11 +409,9 @@ def yt_text(it, s=None):
                       "--sub-langs", lang, "--sub-format", "vtt", "-o", os.path.join(tmp, "v.%(ext)s"), url], 90)
             f = next((x for x in sorted(os.listdir(tmp)) if x.endswith(".vtt")), None)
             if f:
-                try:
+                with suppress(OSError):
                     with open(os.path.join(tmp, f), encoding="utf-8") as fh:
                         lines = _vtt_lines(fh.read())
-                except OSError:
-                    pass
             keep = bool(lines)   # 자막이 있는데 못 받았으면(막힘) 남기지 않고 다음에 다시
         dur = info.get("duration")
         head = "%s · %s · %s · 올린 날 %s" % (" ".join(str(info.get("title") or "제목 모름").split())[:200],
@@ -445,12 +437,10 @@ def yt_text(it, s=None):
             parts.append("[자막] 이 영상에는 받을 수 있는 자막이 없다.")
         text = "\n\n".join(parts)
         if keep:
-            try:
+            with suppress(OSError):
                 os.makedirs(os.path.dirname(p), exist_ok=True)
                 with open(p, "w", encoding="utf-8") as f:
                     f.write(text)
-            except OSError:
-                pass
         return text
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -521,7 +511,7 @@ def _att_items(att):
 
 def look(text, att=""):
     """받은 글과 첨부에서 던진 것을 찾는다. 없으면 None.
-    → {"items": [...], "bare": 다른 말 없이 던지기만 했는가, "say": 함께 적은 말}"""
+    → {"items": [...], "bare": 다른 말이 거의 없이 던졌는가, "say": 함께 적은 말, "left": 그 말에서 "이거 뭐야" 같은 것을 뺀 나머지}"""
     body, _, tail = str(text or "").partition(ATT_MARK)
     att = att or ((ATT_MARK + tail) if tail else "")
     items, seen = [], set()
@@ -546,7 +536,26 @@ def look(text, att=""):
         say = ""
     left = re.sub(r"[\s.,!?~…:;\-·\"'()\[\]]+", "", _FILL.sub(" ", say))
     bare = len(left) <= 4 and not _MAKE.search(say) and len(say) <= 40
-    return {"items": items[:MAX_ITEMS], "bare": bare, "say": say}
+    return {"items": items[:MAX_ITEMS], "bare": bare, "say": say, "left": left}
+
+
+def thrown(text, att="", by_ai=True):
+    """설명 없이 던진 주소·파일이거나 담아만 달라는 주소면 look() 의 결과(담아 달라면 want_action 이 memo), 아니면 None.
+    by_ai: 대화 AI 가 읽고 가를 말인가. 그러면 한마디라도 시킨 것("배경 지워 줘", "바탕화면에 저장해 줘")은 던진 것이 아니다."""
+    if not settings()["on"]:
+        return None
+    d = look(text, att)
+    if not d:
+        return None
+    try:
+        import linkmemo
+        keep = linkmemo.only_keeps(text) if by_ai else linkmemo.is_memo_link(text)
+    except Exception as _oops_e:
+        oops.note(_oops_e)
+        keep = False
+    if d["bare"] and not (by_ai and d["left"]):
+        return d
+    return dict(d, want_action="memo") if keep else None
 
 
 def has_video(text):
@@ -640,13 +649,11 @@ def _item_lines(drop, card):
                            "첫 줄에 \"영상 화면은 보지 못했고 설명 글과 자막으로 읽었어요\"라고 밝힌다. 화면에서만 알 수 있는 것은 짐작해 적지 않는다. "
                            "셋째 자리에는 자막에서 눈여겨볼 대목 두세 곳을 `분:초 무엇` 으로 적는다.\n   [설명·자막 시작]\n%s\n   [설명·자막 끝]" % txt)
                 else:
-                    try:
+                    with oops.quiet():
                         import linkmemo
                         meta = linkmemo.yt_meta(it.get("id"))
                         if meta and (meta.get("title") or meta.get("source")):
                             how += "\n   [유튜브 공개 정보] 제목: %s · 채널: %s" % (meta.get("title") or "모름", meta.get("source") or "모름")
-                    except Exception as _oops_e:
-                        oops.note(_oops_e)
             else:
                 how = ("영상을 직접 보고(화면과 소리) 답한다. 제목과 설명 글만 읽고 답하지 않는다. 직접 볼 수 없었으면 첫 줄에 그렇게 밝힌다. "
                        "셋째 자리에는 눈여겨볼 대목 두세 곳을 `분:초 무엇` 으로 적는다.")
@@ -658,11 +665,9 @@ def _item_lines(drop, card):
             how = insta_how(it)
         elif t in ("web", "gdoc"):
             how = "그 주소를 직접 열어 읽는다. 셋째 자리에는 글이 내세우는 근거나 숫자 한두 가지를 적는다. 열리지 않으면(로그인, 막힘) 그렇게 밝힌다."
-            try:
+            with oops.quiet():
                 import linkmemo
                 how += linkmemo.web_preview_block(where)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         elif t in ("pdf", "doc", "file"):
             how = "직접 열어 읽는다. 셋째 자리에는 해야 할 일(기한, 금액, 낼 것, 연락할 곳)이 있으면 그것을, 없으면 결론을 적는다."
             if it.get("text"):
@@ -684,13 +689,11 @@ def system(drop, template, card=None, store=None):
     many = "여러 개를 던졌으니 하나씩 번호를 붙여 같은 틀로 짧게 답하고, 서로 이어지는 점이 있으면 끝에 한 줄 덧붙인다." if len(drop["items"]) > 1 else ""
     progs = ""
     if any(i.get("url") for i in drop.get("items") or []):
-        try:
+        with oops.quiet():
             import linkmemo
             pt = linkmemo.programs_text(store)
             if pt:
                 progs = "\n" + pt
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     return "\n\n" + (template.replace("{items}", _item_lines(drop, card))
                              .replace("{programs}", progs)
                              .replace("{say}", say)
@@ -713,12 +716,10 @@ def pin_read(url):
         name = re.sub(r"[^\w.-]+", "_", key).strip("_")[:80]
         folder = os.path.join(pin_base(), (name if kind == "pin" else "%s-%s" % (kind, name)) if name else "page-%d" % int(time.time()))
         j = os.path.join(folder, "핀.json")
-        try:
+        with suppress(OSError, ValueError):
             if time.time() - os.path.getmtime(j) < PIN_KEEP:
                 with open(j, encoding="utf-8") as f:
                     return json.load(f), None
-        except (OSError, ValueError):
-            pass
         info = pinterest.read(full, cap=PIN_MAX if kind != "pin" else 25, timeout=20)
         if info["kind"] == "pin" and info["id"] != key:
             folder = os.path.join(pin_base(), re.sub(r"[^\w.-]+", "_", info["id"]))
@@ -758,12 +759,10 @@ def insta_read(url):
         code = instagram.code_of(url)
         folder = os.path.join(insta_base(), re.sub(r"[^\w.-]+", "_", code))
         j = os.path.join(folder, "인스타.json")
-        try:
+        with suppress(OSError, ValueError):
             if time.time() - os.path.getmtime(j) < PIN_KEEP:
                 with open(j, encoding="utf-8") as f:
                     return json.load(f), None
-        except (OSError, ValueError):
-            pass
         return instagram.save(instagram.read(url, timeout=20), folder, INSTA_MAX), None
     except instagram.InstaError as e:
         return None, str(e)
@@ -828,12 +827,10 @@ def _notes_path(data_dir, vid):
 
 def cached(data_dir, vid):
     p = _notes_path(data_dir, vid)
-    try:
+    with suppress(OSError):
         if time.time() - os.path.getmtime(p) < KEEP_NOTES:
             with open(p, encoding="utf-8") as f:
                 return f.read()
-    except OSError:
-        pass
     return None
 
 
@@ -851,7 +848,7 @@ def watch(worker, it, job_id=None):
         started = time.time()
         prompt = wk.read_prompt("watch.md").replace("{url}", it["url"]).replace("{at}", ("주소가 %s 부터를 가리킨다." % _clock(it["at"])) if it.get("at") else "")
         run = eng.start(Req("talk", prompt, model=model, cwd=wk.WORK_DIR, tools="read", stream=True, timeout=settings()["timeout"],
-                            hub_url=worker.hub_url, data_dir=wk.DATA, here=wk.HERE))
+                            plop_url=worker.plop_url, data_dir=wk.DATA, here=wk.HERE))
         text, result = "", None
         for ev in run.events():
             if ev["t"] == "delta":
@@ -865,7 +862,7 @@ def watch(worker, it, job_id=None):
         out = (result.get("text") or text or "").strip()
         if not u["ok"]:
             if result.get("fail") == "limit":
-                worker._cool(eng)
+                worker._cool(eng, result)
             continue
         if not out or out.startswith("못 봄"):
             return None, eng.label
@@ -879,20 +876,16 @@ def notes(worker, j, eng, model):
     out = _video_notes(worker, j, eng, model)
     if j.get("kind") != "review":
         text = "%s\n%s" % (j.get("raw") or "", j.get("body") or "")
-        try:
+        with oops.quiet():
             out += pin_context(text, route.card(eng, model),
                                store=getattr(worker, "store", None))
-        except Exception as _oops_e:
-            oops.note(_oops_e)
-        try:
+        with oops.quiet():
             import linkmemo
             webs = [u for u in linkmemo.find_urls(text) if classify(u)["type"] in ("web", "gdoc")][:2]
             for u in webs:
                 blk = linkmemo.web_preview_block(u)
                 if blk:
                     out += "\n\n[웹 링크 미리 읽기] %s%s" % (u, blk)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     return out
 
 
@@ -1002,10 +995,8 @@ def _xlsx(z):
                 v = re.search(r"<v>([^<]*)</v>", inner)
                 val = v.group(1) if v else "".join(re.findall(r"<t[^>]*>([^<]*)</t>", inner))
                 if 't="s"' in attrs and v:
-                    try:
+                    with suppress(ValueError, IndexError):
                         val = shared[int(val)]
-                    except (ValueError, IndexError):
-                        pass
                 cells.append(html.unescape(val))
             if any(c.strip() for c in cells):
                 rows.append("\t".join(cells))
@@ -1023,12 +1014,10 @@ def _hwpx(z):
     return "\n\n".join(out)
 
 
+@oops.give('', OSError, subprocess.SubprocessError)
 def _tool(cmd, timeout=40):
-    try:
-        r = subprocess.run(cmd, capture_output=True, timeout=timeout)
-        return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else ""
-    except (OSError, subprocess.SubprocessError):
-        return ""
+    r = subprocess.run(cmd, capture_output=True, timeout=timeout)
+    return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else ""
 
 
 def extract(path):

@@ -12,6 +12,7 @@
 
 설치: server.py 가 install(STORE, ROUTES, Bad) 를 부르고, H.route 맨 앞에서 /keybox/use/ 로 오는 요청을 serve(h, method) 로 넘긴다.
 """
+from contextlib import suppress
 import oops  # c1-1210
 import ctypes
 import hashlib
@@ -30,6 +31,8 @@ from urllib.parse import parse_qsl, quote, urlencode, urlparse
 
 import config
 import keybox
+import localpeer
+import datetime
 
 PREFIX = "/keybox/use/"
 TOKEN_RE = re.compile(r"plop_vt_[A-Za-z0-9_-]{20,80}")
@@ -79,10 +82,8 @@ def _init():
         CREATE INDEX IF NOT EXISTS uses_key_at ON uses(key, at);
         CREATE INDEX IF NOT EXISTS uses_job ON uses(job);
         """)
-    try:
+    with suppress(OSError):
         os.chmod(p, 0o600)
-    except OSError:
-        pass
 
 
 def _h(tok):
@@ -127,15 +128,13 @@ def base_url():
     return "http://127.0.0.1:%d%s" % (port, PREFIX.rstrip("/"))
 
 
+@oops.give(dict)
 def env_for(req):
     """엔진이 AI 를 띄울 때 더할 환경 변수. 빌려줄 키가 없거나, 일이 아니거나, 읽기만 하는 실행이면 빈 것."""
-    try:
-        jid = int(getattr(req, "job_id", 0) or 0)
-        if not jid or getattr(req, "tools", "") in ("none", "read") or not lendable():
-            return {}
-        return {"PLOP_VAULT_URL": base_url(), "PLOP_VAULT_TICKET": token_for(jid)}
-    except Exception:
+    jid = int(getattr(req, "job_id", 0) or 0)
+    if not jid or getattr(req, "tools", "") in ("none", "read") or not lendable():
         return {}
+    return {"PLOP_VAULT_URL": base_url(), "PLOP_VAULT_TICKET": token_for(jid)}
 
 
 def prompt_line():
@@ -189,33 +188,31 @@ def _token_from(h, qs):
     return None
 
 
+@oops.give(None)
 def _procargs_env(pid):
     """같은 사용자 프로세스의 처음 환경 변수(못 읽으면 None)."""
-    try:
-        libc = ctypes.CDLL(None)
-        argmax = ctypes.c_int(0)
-        size = ctypes.c_size_t(ctypes.sizeof(argmax))
-        if libc.sysctl((ctypes.c_int * 2)(1, 8), 2, ctypes.byref(argmax), ctypes.byref(size), None, 0) != 0:
-            return None
-        buf = ctypes.create_string_buffer(argmax.value)
-        size = ctypes.c_size_t(argmax.value)
-        if libc.sysctl((ctypes.c_int * 3)(1, 49, pid), 3, buf, ctypes.byref(size), None, 0) != 0:
-            return None
-        raw = buf.raw[:size.value]
-        argc = struct.unpack("i", raw[:4])[0]
-        parts = raw[4:].split(b"\0")
-        i = 1
-        while i < len(parts) and parts[i] == b"":
-            i += 1
-        rest = parts[i:]
-        env = []
-        for s in rest[argc:]:
-            if not s:
-                break
-            env.append(s.decode("utf-8", "replace"))
-        return env
-    except Exception:
+    libc = ctypes.CDLL(None)
+    argmax = ctypes.c_int(0)
+    size = ctypes.c_size_t(ctypes.sizeof(argmax))
+    if libc.sysctl((ctypes.c_int * 2)(1, 8), 2, ctypes.byref(argmax), ctypes.byref(size), None, 0) != 0:
         return None
+    buf = ctypes.create_string_buffer(argmax.value)
+    size = ctypes.c_size_t(argmax.value)
+    if libc.sysctl((ctypes.c_int * 3)(1, 49, pid), 3, buf, ctypes.byref(size), None, 0) != 0:
+        return None
+    raw = buf.raw[:size.value]
+    argc = struct.unpack("i", raw[:4])[0]
+    parts = raw[4:].split(b"\0")
+    i = 1
+    while i < len(parts) and parts[i] == b"":
+        i += 1
+    rest = parts[i:]
+    env = []
+    for s in rest[argc:]:
+        if not s:
+            break
+        env.append(s.decode("utf-8", "replace"))
+    return env
 
 
 def _caller_ok(h, tok):
@@ -225,27 +222,18 @@ def _caller_ok(h, tok):
     if hit and time.time() - hit[1] < 30:
         return hit[0]
     verdict = (True, "모름")
-    try:
-        out = subprocess.run(["/usr/sbin/lsof", "-nP", "-iTCP@127.0.0.1:%d" % port, "-sTCP:ESTABLISHED", "-Fp"],
-                             capture_output=True, text=True, timeout=3).stdout
-        pids = [int(x[1:]) for x in out.split() if x.startswith("p") and x[1:].isdigit() and int(x[1:]) != os.getpid()]
+    with oops.quiet():
         # curl·sh 같은 macOS 기본 프로그램은 환경을 보여 주지 않으니, 보이는 조상(대개 그 일의 AI 프로세스)까지 거슬러 올라간다
-        for pid in pids[:1]:
-            cur = pid
-            for _ in range(6):
-                if cur <= 1 or cur == os.getpid():
-                    break
-                env = _procargs_env(cur) or []
-                mine = [e.split("=", 1)[1] for e in env if e.startswith("PLOP_VAULT_TICKET=")]
-                if mine:
-                    verdict = (True, "같은 일") if mine[0] == tok else (False, "다른 일의 표")
-                    break
-                try:
-                    cur = int(subprocess.run(["/bin/ps", "-o", "ppid=", "-p", str(cur)], capture_output=True, text=True, timeout=2).stdout.strip() or 0)
-                except (ValueError, subprocess.TimeoutExpired):
-                    break
-    except Exception as _oops_e:
-        oops.note(_oops_e)
+        cur = localpeer.peer_pid(port, h.server.server_address[1]) or 0
+        for _ in range(6):
+            if cur <= 1 or cur == os.getpid():
+                break
+            env = _procargs_env(cur) or []
+            mine = [e.split("=", 1)[1] for e in env if e.startswith("PLOP_VAULT_TICKET=")]
+            if mine:
+                verdict = (True, "같은 일") if mine[0] == tok else (False, "다른 일의 표")
+                break
+            cur = localpeer.parent(cur) or 0
     _who[port] = (verdict, time.time())
     if len(_who) > 500:
         _who.clear()
@@ -257,10 +245,8 @@ def _say_once(name, title, text, every=3600, level=3):
     if now - _said.get(name, 0) < every:
         return
     _said[name] = now
-    try:
+    with oops.quiet():
         STORE.notify("alert", title, text, {"level": level, "open": "keys", "nid": "key-" + name})
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 def month_uses(key):
@@ -327,12 +313,10 @@ def _fail(h, code, msg):
 
 
 def _record(jid, key, host, path, method, code, tin=0, tout=0, ms=0, note=""):
-    try:
+    with oops.quiet():
         with _db() as c:
             c.execute("INSERT INTO uses(at,job,key,host,path,method,code,tin,tout,ms,note) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                       (time.time(), jid, key, host, path[:200], method, code, tin, tout, ms, note[:120]))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 def _read_body(h):
@@ -432,7 +416,7 @@ def _forward(h, method, jid, key, host, path, qs, body, real, pol):
     tail = b""
     code = 0
     try:
-        test = os.environ.get("HUB_KEYLEND_TEST_UPSTREAM") if os.environ.get("HUB_KEYBOX_STORE") else None
+        test = os.environ.get("PLOP_KEYLEND_TEST_UPSTREAM") if os.environ.get("PLOP_KEYBOX_STORE") else None
         if test:   # 시험 때만(가짜 보관소일 때): 바깥 대신 가짜 곳으로
             conn = http.client.HTTPConnection(test.split(":")[0], int(test.split(":")[1]), timeout=60)
         else:
@@ -479,13 +463,11 @@ def _forward(h, method, jid, key, host, path, qs, body, real, pol):
 
 
 def _mark_empty(key):
-    try:
+    with oops.quiet():
         d = keybox._load()
         if isinstance(d.get(key), dict):
             d[key]["empty_at"] = time.time()
             keybox._save(d)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     _say_once("empty-" + key, "%s 키 잔액이 없대요" % key, "6시간 쉬었다가 다시 써 봐요. 그동안 이 키가 필요한 일은 다른 길로 가요.", every=EMPTY_REST)
 
 
@@ -530,7 +512,6 @@ def key_stats():
 
 def _when(at):
     """'오늘 14:05'·'어제 14:05'·'12월 3일 14:05'."""
-    import datetime
     lt, now = time.localtime(at), time.localtime()
     hm = "%02d:%02d" % (lt.tm_hour, lt.tm_min)
     d = (datetime.date(*now[:3]) - datetime.date(*lt[:3])).days
@@ -601,7 +582,7 @@ def _get_with(name, real, pol, host, path, guessed):
         hdr[auth] = real
     if host == "api.anthropic.com":
         hdr["anthropic-version"] = "2023-06-01"
-    test = os.environ.get("HUB_KEYLEND_TEST_UPSTREAM") if os.environ.get("HUB_KEYBOX_STORE") else None
+    test = os.environ.get("PLOP_KEYLEND_TEST_UPSTREAM") if os.environ.get("PLOP_KEYBOX_STORE") else None
     if test:   # 시험 때만(가짜 보관소일 때): 바깥 대신 가짜 곳으로
         conn = http.client.HTTPConnection(test.split(":")[0], int(test.split(":")[1]), timeout=15)
     else:
@@ -639,12 +620,9 @@ def _parse_balance(host, d):
     return None, ""
 
 
+@oops.give(2.0)
 def low_balance():
-    try:
-        import config
-        return float(((config.get().get("usage") or {}).get("low_balance")) or 2)
-    except Exception:
-        return 2.0
+    return float(((config.get().get("usage") or {}).get("low_balance")) or 2)
 
 
 def key_balance(name):

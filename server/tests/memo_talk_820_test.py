@@ -2,27 +2,18 @@
 # -*- coding: utf-8 -*-
 """플롭-820: 메모에 덧붙인 말과 plop 의 답이 입력창 옆 주고받기로 보이는지. 임시 폴더·가짜 AI 만 쓴다:  python3 tests/memo_talk_820_test.py"""
 from __future__ import annotations
+from _tools import check
 import json, os, sys, tempfile, time
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:900])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="memo820-"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_WORK_DIR=T + "/Work", HUB_PROBE="0",
-                  HUB_SELF_RESTART="0", HUB_SIGNALS="0", HUB_MEMO="0")
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_WORK_DIR=T + "/Work", PLOP_PROBE="0",
+                  PLOP_SELF_RESTART="0", PLOP_SIGNALS="0", PLOP_MEMO="0")
 os.makedirs(T + "/data/secrets")
 os.makedirs(T + "/Work/drafts")
 json.dump({"report_gate": {"off": True}, "next_actions": {"off": True}, "notify": {"quiet": ""}, "memo": {"rest_hours": 0}}, open(T + "/data/config.json", "w"))
@@ -30,7 +21,7 @@ import config  # noqa: E402
 config.reload()
 import dispatch, flow, linkmemo, store  # noqa: E402
 
-st = store.Store(T + "/data/hub.db")
+st = store.Store(T + "/data/plop.db")
 dispatch.ensure(st)
 flow.ensure(st)
 linkmemo.ensure(st)
@@ -141,4 +132,4 @@ st.x("UPDATE memos SET program='', apply_plan='', proposals=? WHERE id=?",
 it = memo.public(st, memo.row(st, mid))
 check("'다른 곳에 쓴다면'이 '해 본다면'을 되풀이하지 않음", [p["idea"] for p in it.get("proposals") or []] == ["소개글 모임 흐름 도식으로 정리"], it.get("proposals"))
 
-print("\n모두 통과 (%d개)" % ok_n)
+print("\n모두 통과 (%d개)" % check.n)

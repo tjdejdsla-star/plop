@@ -2,9 +2,10 @@
 """남에게 줄 plop 꾸러미 만들기 (vault-1210).
 
 python3 tools/release/build_release.py [--out <폴더>] [--zip]
-python3 tools/release/build_release.py --app [--notarize]   # 남에게 줄 판: "plop 설치.app" 이 든 plop-<판>.dmg
-  - dist60-1211: Mac 앱도 함께 넣으려면 --mac-app <plop.app>(없으면 <out>/mac/plop.app 이 있을 때 그것). Developer ID 로 서명된 앱이어야 공증돼요.
-    dmg 에 plop.app·Applications 바로 가기가 함께 들어가고, 끝에 Casks/plop.rb(Homebrew, cask.py)를 만들어요.
+python3 tools/release/build_release.py --app [--notarize]   # 남에게 줄 판: plop.app 하나가 든 plop-<판>.dmg
+  - 받는 사람은 plop.app 을 응용 프로그램으로 옮겨 연다. 그 창이 설치부터 처음 설정까지 한다(tools/setup, setup-1222).
+  - Mac 앱도 함께 넣으려면 --mac-app <plop.app>(없으면 <out>/mac/plop.app 이 있을 때 그것). Developer ID 로 서명된 앱이어야 공증돼요.
+    plop.app 안에 들어가고, 설정이 끝나면 제자리에 놓인다. 끝에 Casks/plop.rb(Homebrew, cask.py)를 만들어요.
   - 서명: Developer ID Application 이 있으면 그것(공증 가능), 없으면 Apple Development(내 Mac 시험용).
   - 공증: xcrun notarytool 의 열쇠고리 이름 plop-notary 로 보내고 받은 표를 dmg 에 붙임(stapler). 끝에 Gatekeeper 검사.
 
@@ -21,7 +22,7 @@ import shutil
 import subprocess
 import sys
 
-HUB = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+PLOP = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 SKIP_DIRS = {"data", "data-verify", "__pycache__", "tests", "tunnel", "profiles", "launchd", "bin", ".git", "clients", "mine"}
 SKIP_FILES = re.compile(r"(^\.git$|\.bak[^/]*$|\.pyc$|\.log$|^\.DS_Store$|^index-.*-보관\.html$|^단축어-열쇠\.|^검증하기\.command$"
@@ -34,7 +35,7 @@ HARD = r"@naver\.com|@gmail\.com|sk-ant-[A-Za-z0-9]|AIza[0-9A-Za-z_-]{20}|-----B
 def traces():
     """(걸리는 모양, 그대로 둬도 되는 말). 만드는 사람의 이름 같은 개인 흔적은 mine/traces.json 에 있다(배포판에는 없음)."""
     try:
-        with open(os.environ.get("PLOP_TRACES") or os.path.join(HUB, "mine", "traces.json"), encoding="utf-8") as f:
+        with open(os.environ.get("PLOP_TRACES") or os.path.join(PLOP, "mine", "traces.json"), encoding="utf-8") as f:
             d = json.load(f)
     except OSError:
         d = {}
@@ -42,7 +43,7 @@ def traces():
 
 
 def version():
-    m = re.search(r'^VERSION = "([^"]+)"', open(os.path.join(HUB, "server.py"), encoding="utf-8").read(), re.M)
+    m = re.search(r'^VERSION = "([^"]+)"', open(os.path.join(PLOP, "server.py"), encoding="utf-8").read(), re.M)
     return m.group(1) if m else "0"
 
 
@@ -59,7 +60,7 @@ def copy_tree(src, dst):
     n = 0
     for root, dirs, files in os.walk(src):
         rel = os.path.relpath(root, src)
-        skip = SKIP_DIRS if rel == "." else {"__pycache__", ".git", "node_modules"}
+        skip = SKIP_DIRS if rel == "." else {"__pycache__", ".git", "node_modules"} | ({"runtime", "setup"} if rel == "tools" else set())   # 만드는 도구라 받는 사람에게는 필요 없음
         dirs[:] = sorted(d for d in dirs if d not in skip)
         os.makedirs(os.path.join(dst, rel), exist_ok=True)
         for f in sorted(files):
@@ -118,51 +119,6 @@ README = """plop {ver}
   '지우기.command' 를 엽니다. 휴지통으로 옮기고, 설정·기록·맡긴 키를 지울지는 물어봐요.
 """
 
-README_APP = """plop {ver}
-
-먼저 있어야 하는 것
-  - macOS 13 이상, Apple 칩(M1 이후) Mac
-{macline}  - Apple '명령어 도구'. 없으면 설치하다가 받기 창이 떠요. '설치'를 누르고 기다리면 이어서 깔려요.
-  - Claude Code, Codex, Antigravity(Gemini) 중 하나. 아직 없으면 plop 첫 화면에서 설치하고 로그인할 수 있어요.
-
-설치
-  1. 'plop 설치'를 열고 '설치'를 눌러요.
-  2. 브라우저에 plop 이 열리면 쓸 AI 를 연결해요.
-  3. (선택) Mac 앱을 쓰려면 plop 을 응용 프로그램 폴더로 끌어다 놓아요.
-  4. (선택) 아이폰·아이패드는 App Store 에서 plop 을 받아 Mac 에 뜬 QR 코드를 찍어요.
-
-새 판으로 바꾸기·지우기
-  'plop 설치'를 다시 열면 '새 판으로 바꾸기'와 '지우기'가 나와요. 새 판으로 바꿔도 설정·기록·맡긴 키는 그대로예요.
-  지울 때 설정·기록·맡긴 키도 지울지는 따로 물어봐요. 지운 파일은 휴지통으로 가요.
-
-자리
-  - plop: ~/Library/Application Support/plop
-  - 결과물: ~/plop/작업실 (plop 을 지워도 남아요)
-"""
-
-README_APP_EN = """plop {ver}
-
-What you need
-  - An Apple silicon Mac (M1 or later) with macOS 13 or later
-{macline}  - Apple's Command Line Tools. If they're missing, a prompt appears during setup. Click Install and setup continues once they're ready.
-  - Claude Code, Codex, or Antigravity (Gemini). If you don't have one yet, install it and sign in from plop's first screen.
-
-Install
-  1. Open "Install plop" and click Install.
-  2. When plop opens in your browser, connect an AI.
-  3. Optional: to use the Mac app, drag plop to the Applications folder.
-  4. Optional: on iPhone or iPad, get plop from the App Store and scan the QR code on your Mac.
-
-Update or remove
-  Open "Install plop" again and choose Update or Remove. Updating keeps your settings, history, and stored keys.
-  When you remove plop, you're asked whether to delete settings, history, and keys too. Removed files go to the Trash.
-
-Locations
-  - plop: ~/Library/Application Support/plop
-  - Your results: ~/plop/작업실 (kept even if you remove plop)
-"""
-
-
 def run(cmd, **kw):
     r = subprocess.run(cmd, capture_output=True, text=True, **kw)
     if r.returncode != 0:
@@ -179,57 +135,58 @@ def identity():
     return "-"
 
 
-INFO = """<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>app.plop.installer</string>
-<key>CFBundleName</key><string>plop 설치</string>
-<key>CFBundleDisplayName</key><string>plop 설치</string>
-<key>LSHasLocalizedDisplayName</key><true/>
-<key>CFBundleDevelopmentRegion</key><string>en</string>
-<key>CFBundleExecutable</key><string>plop-installer</string>
-<key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>{ver}</string>
-<key>CFBundleVersion</key><string>{ver}</string>
-<key>LSMinimumSystemVersion</key><string>13.0</string>
-<key>NSHighResolutionCapable</key><true/>
-</dict></plist>
-"""
-
-# Finder 에 보이는 설치 앱 이름. 파일 이름은 바꾸지 않는다: 이미 깔린 plop 의 업데이트가 dmg 에서 "plop 설치.app" 을 찾는다(firstuse-1222)
-INSTALLER_NAMES = {"en": "Install plop", "ko": "plop 설치"}
+def setup_info(ver):
+    """받는 사람이 여는 plop.app 의 Info.plist"""
+    return {"CFBundleIdentifier": "app.plop.setup", "CFBundleName": "plop", "CFBundleDisplayName": "plop", "CFBundleExecutable": "plop",
+            "CFBundlePackageType": "APPL", "CFBundleInfoDictionaryVersion": "6.0", "CFBundleIconFile": "AppIcon",
+            "CFBundleShortVersionString": ver, "CFBundleVersion": ver, "CFBundleDevelopmentRegion": "en", "CFBundleLocalizations": ["en", "ko"],
+            "CFBundleSupportedPlatforms": ["MacOSX"], "LSMinimumSystemVersion": "13.0", "NSHighResolutionCapable": True,
+            "LSApplicationCategoryType": "public.app-category.productivity",
+            "NSMicrophoneUsageDescription": "plop turns what you say into text.",
+            "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True, "NSExceptionDomains": {"127.0.0.1": {"NSExceptionAllowsInsecureHTTPLoads": True}}}}
 
 
-def make_app(top, ver, sign):
-    """plop 설치.app: Resources 에 install.command·uninstall.command·app(plop), 실행 파일은 launcher.swift."""
-    inst = os.path.join(HUB, "tools", "install")
-    bundle = os.path.join(top, "plop 설치.app")
+# 스위프트로 쓴 작은 도구들. 받는 Mac 에 개발자 도구가 없어도 되게 미리 만들어 app/bin 에 넣는다 (docview.py, devkit.swift)
+BIN = {"plop-hwpview": ("tools", "hwpview", "main.swift"), "plop-videoshot": ("videoshot.swift",), "plop-gifshot": ("gifshot.swift",)}
+
+
+def swiftc(out, *sources):
+    """Apple 칩과 인텔에서 모두 도는 실행 파일 하나."""
+    for arch in ("arm64", "x86_64"):
+        run(["/usr/bin/xcrun", "swiftc", "-O", "-suppress-warnings", "-target", arch + "-apple-macos13.0", *sources, "-o", out + "-" + arch])
+    run(["/usr/bin/lipo", "-create", out + "-arm64", out + "-x86_64", "-output", out])
+    for arch in ("arm64", "x86_64"):
+        os.remove(out + "-" + arch)
+
+
+def make_app(top, ver, sign, mac_app=None):
+    """받는 사람이 여는 plop.app: 창은 tools/setup 의 스위프트, 그 안(Resources)에 install.command·uninstall.command·app(plop)·
+    plop.app(서버를 돌리는 묶음)·mac/plop.app(plop 의 Mac 앱, 있을 때만)."""
+    setup = os.path.join(PLOP, "tools", "setup")
+    bundle = os.path.join(top, "plop.app")
     res = os.path.join(bundle, "Contents", "Resources")
     macos = os.path.join(bundle, "Contents", "MacOS")
     os.makedirs(macos)
     shutil.move(os.path.join(top, "app"), os.path.join(res, "app"))
     for f in ("install.command", "uninstall.command"):
         shutil.move(os.path.join(top, {"install.command": "설치하기.command", "uninstall.command": "지우기.command"}[f]), os.path.join(res, f))
-    open(os.path.join(bundle, "Contents", "Info.plist"), "w", encoding="utf-8").write(INFO.format(ver=ver))
-    for lang, name in INSTALLER_NAMES.items():
-        os.makedirs(os.path.join(res, lang + ".lproj"))
-        with open(os.path.join(res, lang + ".lproj", "InfoPlist.strings"), "w", encoding="utf-8") as f:
-            f.write('"CFBundleDisplayName" = "%s";\n"CFBundleName" = "%s";\n' % (name, name))
-    tmp = os.path.join(top, ".build")
-    os.makedirs(tmp)
-    for arch in ("arm64", "x86_64"):
-        run(["/usr/bin/xcrun", "swiftc", "-O", "-suppress-warnings", "-target", arch + "-apple-macos13.0",
-             os.path.join(inst, "launcher.swift"), "-o", os.path.join(tmp, "l-" + arch)])
-    run(["/usr/bin/lipo", "-create", os.path.join(tmp, "l-arm64"), os.path.join(tmp, "l-x86_64"), "-output", os.path.join(macos, "plop-installer")])
-    # 한글 미리 보기 도우미(플롭-840): 설치하는 Mac 에 스위프트가 없어도 되게 미리 만든다. 서명은 아래 Mach-O 모두 서명에서.
-    for arch in ("arm64", "x86_64"):
-        run(["/usr/bin/xcrun", "swiftc", "-O", "-suppress-warnings", "-target", arch + "-apple-macos13.0",
-             os.path.join(HUB, "tools", "hwpview", "main.swift"), "-o", os.path.join(tmp, "h-" + arch)])
+    with open(os.path.join(bundle, "Contents", "Info.plist"), "wb") as f:
+        plistlib.dump(setup_info(ver), f)
+    os.makedirs(os.path.join(res, "ko.lproj"))
+    with open(os.path.join(res, "ko.lproj", "InfoPlist.strings"), "w", encoding="utf-8") as f:
+        f.write('"NSMicrophoneUsageDescription" = "말한 것을 글로 적어요.";\n')
+    shutil.copy2(os.path.join(PLOP, "tools", "runtime", "AppIcon.icns"), res)
+    swiftc(os.path.join(macos, "plop"), *sorted(os.path.join(setup, f) for f in os.listdir(setup) if f.endswith(".swift")))
     os.makedirs(os.path.join(res, "app", "bin"), exist_ok=True)
-    run(["/usr/bin/lipo", "-create", os.path.join(tmp, "h-arm64"), os.path.join(tmp, "h-x86_64"), "-output", os.path.join(res, "app", "bin", "plop-hwpview")])
-    # 키 보관소 도우미: 설치 자리용으로 미리 만들어 서명(설치하는 Mac 에 스위프트가 없어도 되고, 판을 바꿔도 같은 도우미)
-    run(["/bin/bash", os.path.join(HUB, "tools", "keyhelper", "build.sh"), "--release", os.path.join(res, "app", "bin", "plop-keyhelper"), "--sign", sign])
-    shutil.move(tmp, os.path.join(os.path.dirname(top), ".build-%d" % os.getpid()))
+    for name, source in BIN.items():
+        swiftc(os.path.join(res, "app", "bin", name), os.path.join(PLOP, *source))   # 서명은 아래 Mach-O 모두 서명에서
+    # 서버를 돌리는 묶음(tools/runtime)과, 그 묶음만 부를 수 있는 키 보관소 도우미
+    print(run([sys.executable, os.path.join(PLOP, "tools", "runtime", "build.py"), res, "--sign", sign]).strip())
+    run(["/bin/bash", os.path.join(PLOP, "tools", "keyhelper", "build.sh"), "--release", os.path.join(res, "app", "bin", "plop-keyhelper"),
+         "--runtime", os.path.join(res, "plop.app"), "--sign", sign])
+    if mac_app:
+        os.makedirs(os.path.join(res, "mac"))
+        run(["/usr/bin/ditto", mac_app, os.path.join(res, "mac", "plop.app")])
     ts = ["--timestamp"] if sign.startswith("Developer ID") else []
     for root, _, files in os.walk(os.path.join(res, "app")):   # 받아 둔 부품 속 실행 파일도 같은 서명이어야 공증을 통과한다
         for p in (os.path.join(root, f) for f in files if f != "plop-keyhelper"):   # 위에서 이미 서명함
@@ -237,45 +194,20 @@ def make_app(top, ver, sign):
                 if f.read(4) not in MACHO:
                     continue
             run(["/usr/bin/codesign", "--force", "--options", "runtime"] + ts + ["--sign", sign, p])
-    run(["/usr/bin/codesign", "--force", "--options", "runtime"] + ts + ["--sign", sign, bundle])
+    may = os.path.join(top, ".may.plist")
+    with open(may, "wb") as f:
+        plistlib.dump({"com.apple.security.device.audio-input": True}, f)
+    run(["/usr/bin/codesign", "--force", "--options", "runtime", "--entitlements", may] + ts + ["--sign", sign, bundle])
+    os.remove(may)
     run(["/usr/bin/codesign", "--verify", "--strict", "--verbose=2", bundle])
     return bundle
 
 
-def mac_app_line(mac_app, lang="ko"):
-    """함께 넣는 Mac 앱이 요구하는 macOS 판을 앱의 Info.plist 에서 읽어 읽어보기 한 줄로. 앱이 없으면 빈 줄."""
-    if not mac_app:
-        return ""
-    try:
-        with open(os.path.join(mac_app, "Contents", "Info.plist"), "rb") as f:
-            low = plistlib.load(f).get("LSMinimumSystemVersion", "")
-    except (OSError, ValueError):
-        low = ""
-    if not low:
-        return ""
-    low = low[:-2] if low.endswith(".0") else low
-    if lang == "en":
-        return "  - The included Mac app needs macOS %s or later. On earlier versions, use plop in your browser.\n" % low
-    return "  - 함께 든 plop 앱(Mac)은 macOS %s 이상. 그보다 낮으면 아이폰 앱이나 브라우저로 써요.\n" % low
-
-
-def make_dmg(top, ver, sign, mac_app=None):
-    stage = os.path.join(top, ".dmg")
-    os.makedirs(stage)
-    if mac_app:   # dist60-1211 Mac 앱 함께
-        run(["/usr/bin/ditto", mac_app, os.path.join(stage, "plop.app")])
-        os.symlink("/Applications", os.path.join(stage, "Applications"))
-    shutil.move(os.path.join(top, "plop 설치.app"), os.path.join(stage, "plop 설치.app"))
-    for name, body, lang in (("읽어보기.txt", README_APP, "ko"), ("Read Me.txt", README_APP_EN, "en")):
-        with open(os.path.join(stage, name), "w", encoding="utf-8") as f:
-            f.write(body.format(ver=ver, macline=mac_app_line(mac_app, lang)))
-    dmg = os.path.join(os.path.dirname(top), "plop-%s.dmg" % ver)
-    if os.path.exists(dmg):
-        shutil.move(dmg, dmg + ".old-%d" % os.getpid())
-    run(["/usr/bin/hdiutil", "create", "-volname", "plop " + ver, "-srcfolder", stage, "-format", "UDZO", "-ov", dmg])
-    shutil.move(os.path.join(stage, "plop 설치.app"), os.path.join(top, "plop 설치.app"))
-    ts = ["--timestamp"] if sign.startswith("Developer ID") else []
-    run(["/usr/bin/codesign", "--force"] + ts + ["--sign", sign, dmg])
+def make_dmg(bundle, ver, sign):
+    dmg = os.path.join(os.path.dirname(os.path.dirname(bundle)), "plop-%s.dmg" % ver)
+    python = os.path.join(bundle, "Contents", "Resources", "plop.app", "Contents", "MacOS", "plop")   # 만드는 Mac 의 파이썬이 오래됐어도 되게 방금 만든 것으로
+    run([python, "-I", os.path.join(PLOP, "tools", "setup", "dmg.py"), bundle, dmg])
+    run(["/usr/bin/codesign", "--force"] + (["--timestamp"] if sign.startswith("Developer ID") else []) + ["--sign", sign, dmg])
     return dmg
 
 
@@ -303,9 +235,11 @@ def gatekeeper(dmg):
     mnt = tempfile_dir = os.path.join("/tmp", "plop-dmg-%d" % os.getpid())
     run(["/usr/bin/hdiutil", "attach", "-nobrowse", "-readonly", "-mountpoint", mnt, dmg])
     try:
-        r = subprocess.run(["/usr/sbin/spctl", "-a", "-t", "exec", "-vv", os.path.join(mnt, "plop 설치.app")], capture_output=True, text=True)
+        app = os.path.join(mnt, "plop.app")
+        run(["/usr/bin/codesign", "--verify", "--strict", "--deep", app])   # 디스크에 옮겨 담은 뒤에도 서명이 온전한가. 깨졌으면 받는 사람에게 "손상된 앱"으로 뜬다
+        r = subprocess.run(["/usr/sbin/spctl", "-a", "-t", "exec", "-vv", app], capture_output=True, text=True)
         out["app"] = (r.returncode, (r.stderr or r.stdout).strip())
-        r = subprocess.run(["/usr/bin/xcrun", "stapler", "validate", os.path.join(mnt, "plop 설치.app")], capture_output=True, text=True)
+        r = subprocess.run(["/usr/bin/xcrun", "stapler", "validate", app], capture_output=True, text=True)
         out["app 표"] = (r.returncode, "붙어 있음" if r.returncode == 0 else (r.stderr or r.stdout).strip()[-200:])
     finally:
         subprocess.run(["/usr/bin/hdiutil", "detach", mnt], capture_output=True)
@@ -314,7 +248,7 @@ def gatekeeper(dmg):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", default=os.path.join(os.path.dirname(HUB), "plop-release"))
+    ap.add_argument("--out", default=os.path.join(os.path.dirname(PLOP), "plop-release"))
     ap.add_argument("--zip", action="store_true")
     ap.add_argument("--app", action="store_true")
     ap.add_argument("--notarize", action="store_true")
@@ -327,8 +261,9 @@ def main():
     if os.path.exists(top):
         shutil.move(top, top + ".old-%d" % os.getpid())   # 지우지 않고 옆으로
     app = os.path.join(top, "app")
-    n = copy_tree(HUB, app)
-    inst = os.path.join(HUB, "tools", "install")
+    run([sys.executable, os.path.join(PLOP, "page.py")])   # 화면 한 장은 저장소에 없다. 담기 전에 조각에서 짓는다
+    n = copy_tree(PLOP, app)
+    inst = os.path.join(PLOP, "tools", "install")
     shutil.copy2(os.path.join(inst, "install.command"), os.path.join(top, "설치하기.command"))
     shutil.copy2(os.path.join(inst, "uninstall.command"), os.path.join(top, "지우기.command"))
     for f in ("설치하기.command", "지우기.command"):
@@ -348,40 +283,47 @@ def main():
             import re as _re
             m = _re.search(r"\(([A-Z0-9]{10})\)", identity())
             team = m.group(1) if m else ""
+        made = {"repo": repo, "version": release_ver, "team": team}
+        try:   # 새 판으로 바꿀 때 보여 줄 달라진 것 몇 줄: {"판": {"ko": [줄], "en": [줄]}}
+            with open(os.path.join(PLOP, "tools", "release", "news.json"), encoding="utf-8") as f:
+                made["news"] = json.load(f)[ver]
+        except (OSError, KeyError):
+            pass
         with open(os.path.join(app, "release.json"), "w", encoding="utf-8") as f:
-            json.dump({"repo": repo, "version": release_ver, "team": team}, f, ensure_ascii=False)
+            json.dump(made, f, ensure_ascii=False)
     if a.app:
         sign = identity()
         print("서명: %s" % sign)
-        bundle = make_app(top, ver, sign)
-        if a.notarize:
-            if not sign.startswith("Developer ID"):
-                raise SystemExit("멈춤: 공증은 Developer ID Application 인증서가 있어야 해요(plop-서명-준비.command).")
-            # 앱을 먼저 공증·스테이플해야 dmg 밖으로 꺼내거나 인터넷이 없어도 경고 없이 열림
-            z = os.path.join(top, ".app-notarize.zip")
-            run(["/usr/bin/ditto", "-c", "-k", "--keepParent", bundle, z])
-            print("앱 공증 통과: %s" % notarize(z, staple=bundle))
-            shutil.move(z, os.path.join(os.path.dirname(top), ".app-notarize-%d.zip" % os.getpid()))
         mac_app = a.mac_app or os.path.join(os.path.abspath(a.out), "mac", "plop.app")
         mac_app = mac_app if os.path.isdir(mac_app) else None
-        if mac_app:
+
+        def notarized(app, name):
+            """앱을 먼저 공증하고 표를 붙여야 dmg 밖으로 꺼내거나 인터넷이 없어도 경고 없이 열린다."""
+            z = os.path.join(top, ".%s-notarize.zip" % name)
+            run(["/usr/bin/ditto", "-c", "-k", "--keepParent", app, z])
+            print("%s 공증 통과: %s" % (name, notarize(z, staple=app)))
+            shutil.move(z, os.path.join(os.path.dirname(top), ".%s-notarize-%d.zip" % (name, os.getpid())))
+
+        if a.notarize and not sign.startswith("Developer ID"):
+            raise SystemExit("멈춤: 공증은 Developer ID Application 인증서가 있어야 해요(plop-서명-준비.command).")
+        if mac_app:   # plop.app 안에 넣기 전에 표를 붙여 둔다. 설정이 끝나면 이 앱만 꺼내 제자리에 놓는다
             who = subprocess.run(["/usr/bin/codesign", "-dvv", mac_app], capture_output=True, text=True).stderr
             print("Mac 앱 함께: %s (%s)" % (mac_app, "Developer ID" if "Developer ID Application" in who else "개발용 서명"))
             if a.notarize and "Developer ID Application" not in who:
                 raise SystemExit("멈춤: Mac 앱이 Developer ID 로 서명되지 않아 공증할 수 없어요(앱 담당이 Developer ID 로 내보낸 plop.app 을 넣어 주세요).")
             if a.notarize:
-                z = os.path.join(top, ".mac-notarize.zip")
-                run(["/usr/bin/ditto", "-c", "-k", "--keepParent", mac_app, z])
-                print("Mac 앱 공증 통과: %s" % notarize(z, staple=mac_app))
-                shutil.move(z, os.path.join(os.path.dirname(top), ".mac-notarize-%d.zip" % os.getpid()))
-        dmg = make_dmg(top, release_ver, sign, mac_app)
+                notarized(mac_app, "mac")
+        bundle = make_app(top, ver, sign, mac_app)
+        if a.notarize:
+            notarized(bundle, "app")
+        dmg = make_dmg(bundle, release_ver, sign)
         print("dmg: %s" % dmg)
         if a.notarize:
             print("dmg 공증 통과: %s" % notarize(dmg))
         try:   # dist60-1211 Homebrew 꾸러미 글
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
             import cask
-            print("Homebrew: %s" % cask.write(dmg, release_ver, os.path.dirname(dmg), a.cask_repo, app=bool(mac_app)))
+            print("Homebrew: %s" % cask.write(dmg, release_ver, os.path.dirname(dmg), a.cask_repo))
         except Exception as e:
             print("Homebrew 글을 못 만들었어요: %s" % type(e).__name__)
         for k, (rc, msg) in gatekeeper(dmg).items():

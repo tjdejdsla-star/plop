@@ -2,6 +2,8 @@
 # -*- coding: utf-8 -*-
 """plopfix-659: 모든 엔진 공통 도구 호출 로그(비밀값 가림) + 단계별 시각·실패 지점 + 넘김·추적 연동 검증."""
 import json
+import _tools
+check = _tools.Check(stop=False)
 import os
 import sys
 import tempfile
@@ -12,7 +14,7 @@ sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="tooltrace659-"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_RAM_GATE="0", HUB_LINK="0", HUB_PROBE="0")
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_RAM_GATE="0", PLOP_LINK="0", PLOP_PROBE="0")
 os.makedirs(T + "/data", exist_ok=True)
 with open(T + "/data/config.json", "w", encoding="utf-8") as f:
     json.dump({"ram_gate": False}, f)
@@ -26,17 +28,6 @@ import expert as expert_mod  # noqa
 from engines.claude_code import ClaudeCode  # noqa
 from engines.codex import Codex  # noqa
 from engines.agy import Agy  # noqa
-
-ok = bad = 0
-
-
-def check(name, cond, info=None):
-    global ok, bad
-    if cond:
-        ok += 1
-    else:
-        bad += 1
-        print("실패:", name, str(info)[:400])
 
 
 def test_secret_scrubbing():
@@ -84,7 +75,7 @@ def test_engine_parsers():
 
 
 def test_store_worker_handoff_expert():
-    st = store_mod.Store(os.path.join(T, "data", "hub.db"))
+    st = store_mod.Store(os.path.join(T, "data", "plop.db"))
     eid = st.add_entry("도구 로그 테스트", "app")
     plan = [
         {"t": "코드 확인", "who": "Gemini", "s": "c", "started": time.time() - 2.0},
@@ -157,5 +148,5 @@ def test_store_worker_handoff_expert():
 test_secret_scrubbing()
 test_engine_parsers()
 test_store_worker_handoff_expert()
-print("통과 %d, 실패 %d" % (ok, bad))
-sys.exit(1 if bad else 0)
+print("통과 %d, 실패 %d" % (check.n, len(check.bad)))
+sys.exit(1 if len(check.bad) else 0)

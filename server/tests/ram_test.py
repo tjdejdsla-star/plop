@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """v1.11.4 시험: 램 문지기. 램이 모자라면 한 번에 하나씩, 거의 없으면 새 일을 기다리게 한다. 하던 일은 끄지 않는다.
-python3 tests/ram_test.py   (이 컴퓨터의 진짜 램은 보지 않고, HUB_RAM_FAKE 파일에 적은 값으로 돈다)"""
+python3 tests/ram_test.py   (이 컴퓨터의 진짜 램은 보지 않고, PLOP_RAM_FAKE 파일에 적은 값으로 돈다)"""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
+from _tools import check, wait_for
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub112-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop112-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 os.makedirs(tmp + "/Work/_AI작업실")
 os.makedirs(tmp + "/data")
 RAM = tmp + "/ram.json"
-ok_n = 0
 
 
 def shim(name, script):
@@ -21,14 +21,6 @@ def shim(name, script):
         f.write('#!/bin/sh\nexec "%s" "%s/%s" "$@"\n' % (sys.executable, HERE, script))
     os.chmod("%s/%s" % (tmp, name), 0o755)
     return "%s/%s" % (tmp, name)
-
-
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
 
 
 CFG = {
@@ -59,13 +51,13 @@ def ram(avail=None, level=1, total=32):
 
 
 json.dump(CFG, open(tmp + "/data/config.json", "w"), ensure_ascii=False)
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), PYTHONDONTWRITEBYTECODE="1",
-           FAKE_PLAN_DELAY="0.1", FAKE_SLOW="3", HUB_RAM_FAKE=RAM, HUB_RAM_GATE="1", HUB_CARDS=HERE + "/cards-test.json")
-env.pop("HUB_PARALLEL", None)
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_SERVER_PORT=str(PORT), PYTHONDONTWRITEBYTECODE="1",
+           FAKE_PLAN_DELAY="0.1", FAKE_SLOW="3", PLOP_RAM_FAKE=RAM, PLOP_RAM_GATE="1", PLOP_CARDS=HERE + "/cards-test.json")
+env.pop("PLOP_PARALLEL", None)
 
 # ---------------------------------------------------------------- 1. 서버 없이
-os.environ["HUB_RAM_FAKE"] = RAM
-sys.path.insert(0, HUB)
+os.environ["PLOP_RAM_FAKE"] = RAM
+sys.path.insert(0, PLOP)
 import ramgate   # noqa: E402
 
 print("1. 판정 규칙")
@@ -96,16 +88,6 @@ def call(path, body=None, raw=False):
             return r.status, (b.decode() if raw else json.loads(b))
     except urllib.error.HTTPError as e:
         return e.code, json.loads(e.read() or b"{}")
-
-
-def wait_for(fn, sec=25):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.15)
-    return None
 
 
 def status(jid):
@@ -139,7 +121,7 @@ def ram_now():
     return call("/state")[1].get("ram")
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
 try:
     print("2. 램을 못 읽거나 넉넉하면 예전처럼")
@@ -219,4 +201,4 @@ finally:
     except Exception:
         srv.kill()
 
-print("\n모두 통과 (%d가지)" % ok_n)
+print("\n모두 통과 (%d가지)" % check.n)

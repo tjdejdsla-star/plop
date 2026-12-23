@@ -14,6 +14,7 @@ POST /capture {"mac": 이름|"auto"|"here"} → 709: 이름이면 그 Mac 의 pl
 state.macs = [{name, online, running, me}] (붙은 Mac 이 있을 때만)
 """
 from __future__ import annotations
+from contextlib import suppress
 
 import json
 import os
@@ -27,6 +28,7 @@ from urllib.parse import parse_qsl, quote
 import linkcrypto as lc
 import oops
 from wsock import WS, WSClosed
+import hooks
 
 K_JSON, K_DATA = 1, 2
 CHUNK = 60000
@@ -37,7 +39,7 @@ _lock = threading.RLock()
 
 
 def _data():
-    return os.environ.get("HUB_DATA") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+    return os.environ.get("PLOP_DATA") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 
 
 def _path():
@@ -46,13 +48,11 @@ def _path():
     return os.path.join(d, "peers.json")
 
 
+@oops.give(dict, OSError, ValueError)
 def _load():
-    try:
-        with open(_path(), encoding="utf-8") as f:
-            v = json.load(f)
-        return v if isinstance(v, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    with open(_path(), encoding="utf-8") as f:
+        v = json.load(f)
+    return v if isinstance(v, dict) else {}
 
 
 def _save(v):
@@ -81,12 +81,10 @@ def peers():
 
 
 def my_name():
-    try:
+    with suppress(Exception):
         import link
         if link.LINK:
             return link.LINK.mac_name()
-    except Exception:
-        pass
     return socket.gethostname().split(".")[0][:40]
 
 
@@ -181,10 +179,8 @@ class Tunnel:
         return out
 
     def close(self):
-        try:
+        with suppress(Exception):
             self.ws.close()
-        except Exception:
-            pass
 
 
 def pair(qr, kp=None):
@@ -253,10 +249,8 @@ def poll_all():
         poll_one(name, rec)
     st = _S["store"]
     if st:
-        try:
+        with suppress(Exception):
             st.changed()
-        except Exception:
-            pass
 
 
 def listing():
@@ -270,14 +264,12 @@ def listing():
 def everything(store):
     """702 모든 Mac 한 목록: 이 Mac 의 내 차례·새 결과 + 붙은 Mac 들의 것, Mac 이름과 함께."""
     items = []
-    try:
+    with oops.quiet():
         import flow
         ib = flow.inbox(store, full=False)
         for p in ("me", "new"):
             for x in ib.get(p) or []:
                 items.append({"mac": my_name(), "here": True, "id": x.get("id"), "title": x.get("title"), "phase": p, "sub": x.get("sub")})
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     for name in peers():
         c = _S["cache"].get(name) or {}
         for x in c.get("items") or []:
@@ -331,7 +323,6 @@ def state_plus(out, *a, **k):
 
 
 def install(srv):
-    import hooks
     Bad = srv.Bad
     store = srv.STORE
     _S["store"], _S["worker"] = store, srv.WORKER
@@ -363,14 +354,12 @@ def install(srv):
     srv.ROUTES += [(r"/peers", "GET", r_list), (r"/peers", "POST", r_pair),
                    (r"/peers/([^/]+)/forget", "POST", r_forget), (r"/peers/all", "GET", r_all)]
     hooks.post(store, "state", state_plus, by="peers")
-    if os.environ.get("HUB_PEERS_LOOP") != "0":
+    if os.environ.get("PLOP_PEERS_LOOP") != "0":
         def loop():
             while True:
-                try:
+                with oops.quiet():
                     if peers():
                         poll_all()
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
                 time.sleep(EVERY)
         threading.Thread(target=loop, daemon=True, name="peers").start()
     return True

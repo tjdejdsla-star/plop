@@ -11,17 +11,20 @@ plop 사본은 fixrelease 결정에 따라 해당 앱을 함께 예약하고, �
 넣기는 있는 설치 파일(아이폰에-설치.command 등)을 하나씩 돌리고, 됐는지·못 했는지 꼭 알린다.
 웹은 state.webver가 바뀌면 서랍에 새 버전을 알린다. 사용자가 새로고침할 때 미전송 항목을 확인한다.
 상태는 kv 'appupdate' 에 두어 플롭이 다시 켜져도 이어 간다.
-(12-03) 앱 담당(Claude)이 원본을 고치는 동안(hub-ios/build/.owner-editing, 45분 안에 새로 쓰임)에는 넣기를 시작하지 않고 줄에서 기다린다.
+(12-03) 앱 담당(Claude)이 원본을 고치는 동안(plop-ios/build/.owner-editing, 45분 안에 새로 쓰임)에는 넣기를 시작하지 않고 줄에서 기다린다.
   코드 오류로 못 넣었거나 담당이 고치는 중에 못 넣었으면 '다시 해 보기' 단추 없이 알리고, 담당이 끝나고 원본이 다시 고쳐지면 저절로 넣는다.
   앱 담당이 직접 돌리는 설치(PLOP_OWNER=1)는 이 표시와 상관없다.
 (12-03 사용자 "지금 넣기 하면 꼬일 때가 있다") 넣기는 한 번에 하나, 원본이 막 바뀌는 중(QUIET 초 안)이면 조용해질 때까지 기다린다.
   같은 원본이 이미 들어가 있으면 설치 파일이 다시 넣지 않고 "이미 최신 판"이라 적는다(쓰던 앱이 꺼졌다 켜지지 않게).
   넣는 동안 또 고친 것이 생기면 묻지 않고 한 번 더 넣는다. 그사이 다른 길로 이미 들어간 앱을 묻던 카드와, 같은 앱을 묻는 겹친 카드는 닫는다."""
+from contextlib import suppress
 import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import glob, json, os, re, subprocess, sys, threading, time
 import config
+import oldnames
 from datetime import datetime
+import plistlib, shlex, tempfile
 
 AGENT, LABEL = "update", "새 판"
 ASK = ["지금 넣기", "폰 안 쓸 때", "오늘 밤", "늘 바로"]
@@ -37,12 +40,12 @@ IOS = config.app_src_path()   # 앱 원본 자리 (config app_src)
 _ios = lambda *ds: [os.path.join(IOS, d) for d in ds]
 TF_DONE = "10~20분 뒤 아이폰 TestFlight 앱에서 업데이트를 누르면 들어가요."
 # 12-17 플롭-826: 옛 원본(0.6.2)이 2.0.1 맥 앱을 덮어쓰고 TestFlight 에서 거절됐다. 원본 판 번호와 이미 들어간 판을 견준다.
-PBX = os.path.join(IOS, "Hub.xcodeproj", "project.pbxproj")
+PBX = os.path.join(IOS, "Plop.xcodeproj", "project.pbxproj")
 MAC_PLISTS = ["/Applications/plop.app/Contents/Info.plist", os.path.expanduser("~/Applications/plop.app/Contents/Info.plist")]
 # plop 자기 앱(앱 원본이 있을 때만 쓰임) + config app_targets 에 적은 이 Mac 의 다른 앱
 TARGETS = [
     {"key": "plop-iphone", "name": "plop 아이폰 앱", "phone": True,
-     "dirs": _ios("Hub", "HubCore/Sources", "AppShared", "Shared", "HubWidgets", "HubShare", "WidgetViews"),
+     "dirs": _ios("Plop", "PlopCore/Sources", "AppShared", "Shared", "PlopWidgets", "PlopShare", "WidgetViews"),
      "cmd": ["/bin/bash", os.path.join(IOS, "아이폰에-설치.command"), "--now"],
      "result": os.path.join(IOS, "설치-결과.txt"), "ok": "4/4 아이폰에 넣었어요", "same": "이미 최신 판이 들어 있어요",
      "opened": "아이폰에서 plop 이 열렸어요",
@@ -50,13 +53,13 @@ TARGETS = [
      "hold": os.path.join(IOS, "build", ".hold"),    # 묻는 동안 30분 자동 설치·TestFlight 가 먼저 넣지 않게
      "lock": os.path.join(IOS, ".install-hold"),     # 12-01 사용자가 걸어 둔 설치 멈춤 (있으면 설치 파일이 아무것도 안 하고 끝남)
      "owner": os.path.join(IOS, "build", ".owner-editing"),   # 12-03 앱 담당(Claude)이 원본을 고치는 중이면 plop 은 넣지 않고 기다린다
-     "ver_src": PBX, "ver_app": MAC_PLISTS, "ver_group": "plop", "hub_keys": True,
+     "ver_src": PBX, "ver_app": MAC_PLISTS, "ver_group": "plop", "plop_keys": True,
      # 아이폰을 바로 못 찾으면(밖에 있거나 잠김) TestFlight 로 올린다
      "fallback": {"cmd": ["/bin/bash", os.path.join(IOS, "tools", "testflight.sh"), "--now"],
                   "result": os.path.join(IOS, "build", "tf", "testflight-결과.txt"), "ok": "올렸어요",
                   "done": "아이폰을 바로 찾지 못해 TestFlight 로 올렸어요. " + TF_DONE}},
     {"key": "plop-mac", "name": "plop 맥 앱",
-     "dirs": _ios("HubMac", "HubCore/Sources", "AppShared", "Shared"),
+     "dirs": _ios("PlopMac", "PlopCore/Sources", "AppShared", "Shared"),
      "cmd": ["/bin/bash", os.path.join(IOS, "맥앱-설치.command"), "--now"],
      "result": os.path.join(IOS, "맥앱-설치-결과.txt"), "ok": "넣었어요: ", "same": "이미 최신 판이 들어 있어요",
      "process": "plop",
@@ -100,16 +103,14 @@ def changed(paths, since):
             for f in files:
                 if ".bak" in f or "Secrets" in f:   # 설치 때마다 다시 써지는 열쇠 파일(HubSecrets.plist)은 고친 것이 아님
                     continue
-                try:
+                with suppress(OSError):
                     if os.path.getmtime(os.path.join(root, f)) > since:
                         return True
-                except OSError:
-                    pass
     return False
 
 
-# 플롭-816 (일 #801 '배포판 전체 화면 캡처해 보여주기'): 화면만 찍은 일이 앱 폴더에서 `cd hub-ios && git log`,
-# hub-ios/CLAUDE.md 읽기만 했는데, 같은 때 다른 일이 앱을 고치자 이 일도 앱을 고친 것으로 잡혀 결과에 '아이폰·맥에 넣기'가 떴다.
+# 플롭-816 (일 #801 '배포판 전체 화면 캡처해 보여주기'): 화면만 찍은 일이 앱 폴더에서 `cd plop-ios && git log`,
+# plop-ios/CLAUDE.md 읽기만 했는데, 같은 때 다른 일이 앱을 고치자 이 일도 앱을 고친 것으로 잡혀 결과에 '아이폰·맥에 넣기'가 떴다.
 # 새 판을 넣을지 볼 때는 읽기만 한 기록(읽기 도구, 읽기만 하는 명령)을 세지 않는다. 애매한 명령은 예전처럼 센다.
 READ_TOOLS = {"Read", "Grep", "Glob", "LS", "NotebookRead", "WebFetch", "WebSearch", "ToolSearch", "TodoWrite"}
 _READ_CMDS = {"cd", "pushd", "popd", "ls", "cat", "head", "tail", "grep", "egrep", "fgrep", "rg", "find", "sed", "awk",
@@ -151,7 +152,6 @@ def _drop_subst(s):
 def _segments(cmd, keep=False):
     """셸 명령을 따옴표를 지켜 마디(명령 하나씩)로 나눈다. 파일로 쓰는 넘김(>)이 있으면 None.
     keep=True 면 넘김 자리를 '>' + 자리 낱말로 마디에 남긴다(shipgate 변경 기록, 플롭-816)."""
-    import shlex
     s = str(cmd or "")
     if keep:
         s = re.sub(r"<<-?\s*['\"]?(\w+)['\"]?([^\n]*)\n.*?\n\s*\1\s*(?=\n|$)", r" \2", s, flags=re.S)   # 여기 문서 본문은 뺀다
@@ -239,7 +239,7 @@ def _writes(tool, inp):
 def _tool_inputs(path, writes=False):
     """Claude 대화 기록(jsonl)에서 도구를 부를 때 넘긴 값(파일 경로, 명령)만 모은다. writes=True 면 읽기만 한 것은 뺀다."""
     parts = []
-    try:
+    with suppress(OSError):
         with open(path, encoding="utf-8", errors="replace") as fh:
             for line in fh:
                 if '"tool_use"' not in line:
@@ -253,8 +253,6 @@ def _tool_inputs(path, writes=False):
                         if writes and not _writes(c.get("name"), c.get("input") or {}):
                             continue
                         parts.append(json.dumps(c.get("input") or {}, ensure_ascii=False))
-    except OSError:
-        pass
     return "\n".join(parts)
 
 
@@ -264,11 +262,9 @@ def job_traces(store, j, writes=False):
     같은 때 플롭 앱을 고치고 있으면 SHOP 일(#283 도화지 보정)에도 '플롭 아이폰·맥 앱에 넣기'가 떴다.
     이제는 그 일(큰 일이면 딸린 미션까지)이 부른 도구의 기록(플롭 확인 기록 + Claude 대화 기록)에 앱 폴더가 나와야 한다."""
     ids = [j["id"]]
-    try:
+    with oops.quiet():
         if j.get("kind") == "project":
             ids += [k["id"] for k in store.children(j["id"])]
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     out = []
     for jid in ids:
         for r in store.q("SELECT tool_name, tool_input FROM asks WHERE job_id=? AND tool_input IS NOT NULL", (jid,)):
@@ -281,10 +277,8 @@ def job_traces(store, j, writes=False):
                 if not _writes(r["tool_name"] if "tool_name" in r.keys() else None, inp):
                     continue
             if "\\u" in raw:   # 한글 경로가 JSON 이스케이프로 저장된 기록도 실제 앱과 대조
-                try:
+                with suppress(ValueError):
                     raw = json.dumps(json.loads(raw), ensure_ascii=False)
-                except ValueError:
-                    pass
             out.append(raw)
         sid = str((store.job(jid) or {}).get("session_id") or "")
         if sid and re.match(r"^[\w-]{8,}$", sid):
@@ -294,7 +288,7 @@ def job_traces(store, j, writes=False):
 
 
 def touched(traces, t):
-    """기록에 그 앱의 폴더가 나오는가: 앱만의 폴더(예: HubMac)가 나오면 그 앱, 묶음 폴더(hub-ios)만 나오면 묶음 안의 앱 모두."""
+    """기록에 그 앱의 폴더가 나오는가: 앱만의 폴더(예: PlopMac)가 나오면 그 앱, 묶음 폴더(plop-ios)만 나오면 묶음 안의 앱 모두."""
     home = os.path.expanduser("~")
 
     def forms(path):
@@ -305,7 +299,7 @@ def touched(traces, t):
                 out.add("~" + x[len(home):])
                 out.add("$HOME" + x[len(home):])
         return out
-    def hit(paths, sub=True):   # 경로 끝이 맞아야 한다 (hub-ios/Hub 가 hub-ios/HubMac 에 걸리지 않게)
+    def hit(paths, sub=True):   # 경로 끝이 맞아야 한다 (plop-ios/Plop 가 plop-ios/PlopMac 에 걸리지 않게)
         end = r"(?=[/\"'\s;&|)]|$)" if sub else r"(?=[\"'\s;&|)]|$)"
         return any(re.search(re.escape(x) + end, traces) for x in paths)
     own = set()
@@ -313,7 +307,7 @@ def touched(traces, t):
         own |= forms(d)
     if hit(own):
         return True
-    # 묶음 폴더 자체로 들어가서(cd hub-ios) 상대 경로로 다룬 것: 묶음 안의 앱 모두. 묶음 안 다른 앱의 절대 경로는 세지 않는다.
+    # 묶음 폴더 자체로 들어가서(cd plop-ios) 상대 경로로 다룬 것: 묶음 안의 앱 모두. 묶음 안 다른 앱의 절대 경로는 세지 않는다.
     root = t.get("root") or os.path.commonpath([os.path.dirname(d) if os.path.isfile(d) or "." in os.path.basename(d) else d for d in t["dirs"]])
     return hit(forms(root), sub=False)
 
@@ -394,11 +388,9 @@ def stale_src(why):
     return "보다 낮아 넣지 않았어요" in (why or "")
 
 
+@oops.give(None, TypeError, ValueError)
 def _ver(v):
-    try:
-        return tuple(int(x) for x in str(v).strip().split("."))
-    except (TypeError, ValueError):
-        return None
+    return tuple(int(x) for x in str(v).strip().split("."))
 
 
 def src_version(t):
@@ -413,7 +405,6 @@ def src_version(t):
 
 def app_version(t):
     """이 Mac 에 들어 있는 앱의 (판, 빌드). 없으면 (None, None)."""
-    import plistlib
     for p in t.get("ver_app") or []:
         try:
             with open(p, "rb") as f:
@@ -427,9 +418,8 @@ def app_version(t):
 def key_dir(data=None):
     """(12-17 플롭-826) 아이폰 바로 넣기의 make-secrets.sh 는 data/shortcut.key 파일을 읽는다.
     그 열쇠를 키 보관소(Mac 열쇠고리, vault-1210)로 옮기고 평문 파일을 치운 뒤로 바로 넣기가 '열쇠 파일이 없어요'에서 멈췄다.
-    plop 서버 안에서만 보관소 값을 꺼낼 수 있으니, 본인만 여는 임시 폴더(700, 파일 600)에 두고 HUB_DATA 로 넘긴다.
+    plop 서버 안에서만 보관소 값을 꺼낼 수 있으니, 본인만 여는 임시 폴더(700, 파일 600)에 두고 PLOP_DATA 로 넘긴다.
     넣기가 끝나면 drop_keys() 가 덮어쓰고 치운다. 값은 어디에도 적지 않는다. 옛 파일이 그대로 있으면 None(그 파일을 쓴다)."""
-    import tempfile
     data = data or config.DATA
     if os.path.isfile(os.path.join(data, "shortcut.key")):
         return None
@@ -456,23 +446,17 @@ def drop_keys(d):
     if not d:
         return
     p = os.path.join(d, "shortcut.key")
-    try:
+    with suppress(OSError):
         n = os.path.getsize(p)
         with open(p, "r+b") as f:
             f.write(os.urandom(max(n, 1)))
             f.flush()
             os.fsync(f.fileno())
-    except OSError:
-        pass
     for n in ("shortcut.key", "access-token.txt"):
-        try:
+        with suppress(OSError):
             os.unlink(os.path.join(d, n))
-        except OSError:
-            pass
-    try:
+    with suppress(OSError):
         os.rmdir(d)
-    except OSError:
-        pass
 
 
 class Updater:
@@ -825,12 +809,10 @@ class Updater:
         for k in waiting:
             h = self.targets.get(k, {}).get("hold")
             if h:
-                try:
+                with suppress(OSError):
                     os.makedirs(os.path.dirname(h), exist_ok=True)
                     with open(h, "w") as f:
                         f.write(str(time.time()))
-                except OSError:
-                    pass
 
     # ---- 넣기
     @staticmethod
@@ -849,7 +831,7 @@ class Updater:
                 except OSError:
                     p.kill()
         except OSError as e:
-            sys.stderr.write("[hub] appupdate %s: %s\n" % (cmd[1], type(e).__name__))
+            sys.stderr.write("[plop] appupdate %s: %s\n" % (cmd[1], type(e).__name__))
 
     @staticmethod
     def _check(t, t0):
@@ -871,7 +853,7 @@ class Updater:
                 if t.get("key") == "plop-mac":
                     # Match the installed GUI only, including older builds. The CLI is also named plop.
                     roots = "|".join(re.escape(os.path.dirname(p)) for p in MAC_PLISTS)
-                    match = ["-f", "^(" + roots + ")/MacOS/(plop|HubMac)([[:space:]]|$)"]
+                    match = ["-f", "^(" + roots + ")/MacOS/(%s)([[:space:]]|$)" % "|".join(x.rstrip("/") for x in oldnames.MAC_APPS)]
                 return subprocess.run(["/usr/bin/pgrep", *match], stdout=subprocess.DEVNULL,
                                       stderr=subprocess.DEVNULL, timeout=5).returncode == 0
             except (OSError, subprocess.TimeoutExpired):
@@ -914,11 +896,11 @@ class Updater:
             return
         kd = None
         try:
-            kd = key_dir() if t.get("hub_keys") else None
+            kd = key_dir() if t.get("plop_keys") else None
         except Exception as e:   # 열쇠를 못 꺼내도 넣기는 돌려 본다(설치 기록에 까닭이 남음)
-            sys.stderr.write("[hub] appupdate keys: %s\n" % type(e).__name__)
+            sys.stderr.write("[plop] appupdate keys: %s\n" % type(e).__name__)
         try:
-            self._exec(t["cmd"], auto, {"HUB_DATA": kd} if kd else None)
+            self._exec(t["cmd"], auto, {"PLOP_DATA": kd} if kd else None)
         finally:
             drop_keys(kd)
         ok, text = self._check(t, t0)
@@ -1032,17 +1014,22 @@ def install(srv):
         threading.Thread(target=lambda: _safe(up.job_done, jid), daemon=True).start()
     hooks.post(store, "finish_job", finish_job, by="appupdate")
 
+    looked = [0.0]
+
     def state(out):
-        try:
+        if time.monotonic() - looked[0] > 2:   # 조각을 고치면 열린 화면도 곧 알게
+            looked[0] = time.monotonic()
+            with oops.quiet():
+                import page
+                page.build()
+        with suppress(OSError):
             out["webver"] = int(os.path.getmtime(web))
-        except OSError:
-            pass
     hooks.post(store, "state", state, by="appupdate")
 
     orig_route = H.route
 
     def route(self, method):
-        phone = (self.headers.get("User-Agent") or "").startswith("Hub/")   # 아이폰 앱(대상 이름 Hub)
+        phone = (self.headers.get("User-Agent") or "").startswith(oldnames.PHONE_APP)
         if not phone:
             return orig_route(self, method)
         up.phone_seen = time.time()
@@ -1061,6 +1048,7 @@ def install(srv):
         while True:
             time.sleep(15)
             _safe(up.tick)
+            _safe(plopdelivery.settle, up)
             _safe(plopdelivery.tick, up)
     threading.Thread(target=loop, daemon=True).start()
     return up
@@ -1070,4 +1058,4 @@ def _safe(fn, *a):
     try:
         fn(*a)
     except Exception as e:
-        sys.stderr.write("[hub] appupdate: %s %s\n" % (type(e).__name__, str(e)[:120]))
+        sys.stderr.write("[plop] appupdate: %s %s\n" % (type(e).__name__, str(e)[:120]))

@@ -21,6 +21,7 @@ import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json, os, re, threading, time
 
 import config
+import sys
 
 KEYS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 MAX_N = 5
@@ -231,10 +232,8 @@ def after_run(store, j, text, path, work_dir):
     mid = store.add_mine(PICK_TITLE, frm=j["title"], quiet=True, job_id=jid,
                          note="시안 %d개를 나란히 보고 마음에 드는 하나를 눌러 주세요. 고르면 그 안으로 이어서 마무리해요." % len(items))
     if rec and rec.get("mine") and rec.get("state") == "open":
-        try:
+        with oops.quiet():
             store.set_mine(int(rec["mine"]), True)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     rec = {"round": rnd, "items": items, "state": "open", "at": time.time(), "mine": mid, "history": hist[-3:],
            "path": items[0]["path"]}
     _save(store, jid, rec)
@@ -251,10 +250,8 @@ class PickError(Exception):
 
 def _close_mine(store, rec):
     if rec.get("mine"):
-        try:
+        with oops.quiet():
             store.set_mine(int(rec["mine"]), True)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
 
 
 def _requeue(store, jid, follow, label=None):
@@ -466,13 +463,11 @@ def install(srv):
         path, kind, ctype = f[0], f[1], ("text/html; charset=utf-8" if f[1] == "html" else f[2])
         want_play = str(((qs or {}).get("play") or ["0"])[0]) not in ("0", "", "false")
         if kind == "audio" and want_play:
-            try:
+            with oops.quiet():
                 import mediaout
                 conv = mediaout.playable_audio(path, os.path.join(srv.DATA, "media_cache"))
                 if conv:
                     path, ctype = conv
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         if hasattr(self, "_send_file_range"):
             self._send_file_range(path, ctype, csp=csp_html if kind == "html" else getattr(H, "MEDIA_CSP", None))
             return
@@ -530,8 +525,7 @@ def install(srv):
         try:
             decorate(out, store, H)
         except Exception as e:
-            import sys
-            sys.stderr.write("[hub] 시안 싣기 실패: %s\n" % type(e).__name__)
+            sys.stderr.write("[plop] 시안 싣기 실패: %s\n" % type(e).__name__)
     hooks.post(srv, "full_state", full_state, by="drafts")
 
     def finish_job(jid, summary, path, result_text=None):
@@ -546,8 +540,7 @@ def install(srv):
                     if rec and rec.get("mine"):
                         _drop_dup_mine(store, jid, int(rec["mine"]))
         except Exception as e:
-            import sys
-            sys.stderr.write("[hub] 시안 읽기 실패: %s\n" % type(e).__name__)
+            sys.stderr.write("[plop] 시안 읽기 실패: %s\n" % type(e).__name__)
         return ch
     hooks.pre(store, "finish_job", finish_job, by="drafts")
 
@@ -555,21 +548,17 @@ def install(srv):
 
     def others_text(jid):
         out = orig_others(jid)
-        try:
+        with oops.quiet():
             out += guide(store, store.job(jid), work_dir)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return out
     worker._others_text = others_text
 
     orig_requeue = worker._requeue_amended
 
     def requeue_amended(jid, text, *a, **kw):
-        try:
+        with oops.quiet():
             if note_amend(store, jid, text):
                 worker.wake.set()
                 return
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return orig_requeue(jid, text, *a, **kw)
     worker._requeue_amended = requeue_amended

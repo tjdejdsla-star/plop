@@ -15,7 +15,7 @@ import worker as worker_mod
 
 def test_single_job_and_limit():
     with tempfile.TemporaryDirectory() as td:
-        st = store_mod.Store(os.path.join(td, "hub.db"))
+        st = store_mod.Store(os.path.join(td, "plop.db"))
         eid = st.add_entry("원문 테스트", "app")
         plan = [
             {"t": "원인 찾기", "who": "Claude", "s": "c"},
@@ -45,7 +45,7 @@ def test_single_job_and_limit():
 
 def test_project_single_mission_with_review():
     with tempfile.TemporaryDirectory() as td:
-        st = store_mod.Store(os.path.join(td, "hub.db"))
+        st = store_mod.Store(os.path.join(td, "plop.db"))
         eid = st.add_entry("큰 일", "app")
         pid = st.add_job(eid, "큰 일", "프로젝트 일", "작업실", [], kind="project")
         kplan = [
@@ -78,7 +78,7 @@ def test_project_single_mission_with_review():
 
 def test_project_multi_missions():
     with tempfile.TemporaryDirectory() as td:
-        st = store_mod.Store(os.path.join(td, "hub.db"))
+        st = store_mod.Store(os.path.join(td, "plop.db"))
         eid = st.add_entry("다중 미션", "app")
         pid = st.add_job(eid, "다중 미션", "큰 프로젝트", "작업실", [], kind="project")
         m1 = st.add_job(eid, "다중 미션", "서버 고치기", "작업실", [{"t": "API 추가", "s": "d"}],
@@ -108,7 +108,7 @@ def test_project_multi_missions():
 
 def test_markers_note_capture():
     with tempfile.TemporaryDirectory() as td:
-        st = store_mod.Store(os.path.join(td, "hub.db"))
+        st = store_mod.Store(os.path.join(td, "plop.db"))
         eid = st.add_entry("마커 테스트", "app")
         plan = [{"t": "1단계", "s": "c"}, {"t": "2단계", "s": "w"}]
         jid = st.add_job(eid, "마커 테스트", "마커 테스트", "작업실", plan)

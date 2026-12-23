@@ -3,19 +3,21 @@
 """v1.14 말 나누기 시험: 갈 곳은 말 하나에 꼭 한 번 알리기(route), 옮기기(/reroute)와 기억, 미리 보기(/guess), 대화 기록에 남기기(trace).
 가짜 Claude 로 돈다. python3 tests/v114_route_test.py"""
 import json, os, subprocess, sys, tempfile, threading, time, urllib.request, urllib.error
+import _tools
+from _tools import check, wait_for
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub114-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop114-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
-           HUB_AGY=tmp + "/none", HUB_CODEX=tmp + "/none", HUB_CARDS=HERE + "/../cards.json", PYTHONDONTWRITEBYTECODE="1",
-           HUB_SELF_RESTART="0", HUB_SESSIONS_DIR=tmp + "/sessions", HUB_RAM_GATE="0", HUB_PROBE="0")
-env.pop("HUB_PARALLEL", None)
-env.pop("HUB_FEEDBACK_MODE", None)
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=WORK, PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=tmp + "/claude",
+           PLOP_AGY=tmp + "/none", PLOP_CODEX=tmp + "/none", PLOP_CARDS=HERE + "/../cards.json", PYTHONDONTWRITEBYTECODE="1",
+           PLOP_SELF_RESTART="0", PLOP_SESSIONS_DIR=tmp + "/sessions", PLOP_RAM_GATE="0", PLOP_PROBE="0")
+env.pop("PLOP_PARALLEL", None)
+env.pop("PLOP_FEEDBACK_MODE", None)
 for d in (WORK + "/_AI작업실", tmp + "/data", tmp + "/sessions"):
     os.makedirs(d)
 with open(tmp + "/data/config.json", "w") as f:
@@ -23,35 +25,9 @@ with open(tmp + "/data/config.json", "w") as f:
 with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' % (sys.executable, HERE))
 os.chmod(tmp + "/claude", 0o755)
-ok_n = 0
 
 
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
-
-
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
-
-
-def wait_for(fn, sec=25):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.2)
-    return None
+call = _tools.caller(BASE)
 
 
 def talk(tid):
@@ -87,7 +63,7 @@ def first_text_at(reply):
     return next((e[0] for e in EV if e[1] == "talk" and e[2].get("id") == reply and e[2].get("text")), None)
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
 threading.Thread(target=listen, daemon=True).start()
 time.sleep(0.5)
@@ -174,6 +150,6 @@ try:
     check("넘긴 일이 끝났다", ok)
     t = wait_for(lambda: (lambda x: x if x and x["text"].startswith("끝났어요") else None)(talk(handed_reply)), 10)
     check("'끝났어요 · …' 로 바뀌고 done 표시", t and t["extra"]["moved"]["jobs"][0].get("done"))
-    print("\n모두 통과: %d" % ok_n)
+    print("\n모두 통과: %d" % check.n)
 finally:
     srv.terminate()

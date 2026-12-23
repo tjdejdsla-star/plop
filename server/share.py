@@ -10,6 +10,7 @@ POST /share {"job", "days"?} → {"ok", "url", "id", "until"}
 POST /share/<id>/stop        → {"ok"}
 """
 from __future__ import annotations
+from contextlib import suppress
 
 import json
 import os
@@ -25,18 +26,16 @@ AD = b"plop-share/1"
 
 
 def _path():
-    d = os.environ.get("HUB_DATA") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+    d = os.environ.get("PLOP_DATA") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
     os.makedirs(d, exist_ok=True)
     return os.path.join(d, "shares.json")
 
 
+@oops.give(list, OSError, ValueError)
 def _load():
-    try:
-        with open(_path(), encoding="utf-8") as f:
-            v = json.load(f)
-        return v if isinstance(v, list) else []
-    except (OSError, ValueError):
-        return []
+    with open(_path(), encoding="utf-8") as f:
+        v = json.load(f)
+    return v if isinstance(v, list) else []
 
 
 def _save(v):
@@ -91,11 +90,9 @@ def content(store, jid):
     title = (d[0]["title"] if d else None) or j.get("title") or "결과"
     summary = (d[0]["summary"] if d else None) or j.get("summary") or ""
     body = j.get("result_text") or ""
-    try:
+    with suppress(Exception):
         import flow
         title = flow.plain(title, 80)
-    except Exception:
-        pass
     bl = blocks(summary) + ([{"t": "h", "s": "자세히"}] + blocks(body) if body and body.strip() != summary.strip() else [])
     when = time.localtime(float(j.get("finished") or time.time()))
     return {"v": 1, "title": title, "meta": "%d월 %d일 plop 결과" % (when.tm_mon, when.tm_mday), "blocks": bl}
@@ -112,8 +109,7 @@ def seal(obj):
 
 
 def _relay():
-    import link
-    import linkcrypto as lc
+    import link, linkcrypto as lc
     lk = link.LINK
     if not lk:
         raise RuntimeError("폰 연결(중계)이 꺼져 있어 링크를 만들 수 없어요")
@@ -151,10 +147,8 @@ def stop(sid, post=None, relay=None):
     if not rec:
         raise KeyError(sid)
     base, room, tok = relay or _relay()
-    try:
+    with oops.quiet():   # 이미 지워졌으면(404) 그대로 거둔 것으로
         (post or _post)(base + "/v1/share/stop", {"room": room, "id": sid}, tok)
-    except Exception as e:   # 이미 지워졌으면(404) 그대로 거둔 것으로
-        oops.note(e)
     rec["stopped"] = int(time.time())
     _save(v)
     return {"ok": True}

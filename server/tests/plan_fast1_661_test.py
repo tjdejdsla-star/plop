@@ -8,17 +8,18 @@
 5) prompts/plan.md 의 고정 규칙 상단·변동 맥락 하단 배치(프롬프트 캐시 친화)
 """
 import json, os, socket, sys, tempfile, threading, time
+from _tools import check
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-os.environ["HUB_RAM_GATE"] = "0"
+os.environ["PLOP_RAM_GATE"] = "0"
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = tempfile.mkdtemp(prefix="hubplanfast1-")
+PLOP = os.path.dirname(HERE)
+tmp = tempfile.mkdtemp(prefix="plopplanfast1-")
 os.makedirs(tmp + "/Work/_AI작업실")
 os.makedirs(tmp + "/data")
-os.environ["HUB_DATA"] = tmp + "/data"
-os.environ["HUB_WORK_DIR"] = tmp + "/Work"
-sys.path.insert(0, HUB)
+os.environ["PLOP_DATA"] = tmp + "/data"
+os.environ["PLOP_WORK_DIR"] = tmp + "/Work"
+sys.path.insert(0, PLOP)
 
 import config, route, store, worker
 from engines.base import Req
@@ -45,18 +46,8 @@ with open(tmp + "/data/config.json", "w", encoding="utf-8") as f:
     json.dump(cfg, f, ensure_ascii=False)
 config.reload()
 
-st = store.Store(tmp + "/data/hub.db")
+st = store.Store(tmp + "/data/plop.db")
 w = worker.Worker(st, "http://127.0.0.1:8787")
-
-ok_n = 0
-
-
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
 
 
 class DummyRun:
@@ -120,11 +111,26 @@ eid1 = st.add_entry("회의 메모 간단히 정리해줘", "web")
 st.add_job(eid1, "회의 메모 간단히 정리해줘", "임시", "작업실", [], status="planning")
 w._plan(eid1)
 
-check("비로컬 준비 시 local 건너뛰고 구독 엔진(gemini)이 API(claude_api)보다 먼저 선택됨", tried == [("gemini", "")])
+check("비로컬 준비 시 local 건너뛰고 구독 엔진(gemini)이 API(claude_api)보다 먼저 선택됨", [x[0] for x in tried] == ["gemini"])
 check("Gemini plan 에 by_role.plan(gemini-4-hydrogen-low) 자동 지정됨(models 비어도 동작)",
       len(f_gemini.reqs) == 1 and f_gemini.reqs[0].model == "gemini-4-hydrogen-low")
 check("plan 요청에 effort='low' 전달됨", len(f_gemini.reqs) == 1 and f_gemini.reqs[0].effort == "low")
 check("local 은 호출되지 않음", len(f_local.reqs) == 0)
+
+# 1-1. 맡긴 일이 어려워도 나누기는 가벼운 모델로 (fast5-1223: 일의 종류·난이도로 골라 Neon 이 30초씩 나누고 있었다)
+f_all = FakeEng("gemini", "agy", "subscription", models=["gemini-4-hydrogen-low", "gemini-4-neon-medium", "gemini-4-neon-high", "gemini-4-neon-xhigh", "gemini-4-argon-medium"])
+both = [(f_all, ""), (f_codex, "")]
+w._candidates = lambda role, size=None, want=None, cat=None: (both, [], both)
+for text in ("결제 서버가 사람이 몰리면 느려져. 원인을 찾아서 구조를 새로 설계하고 고쳐줘", "요즘 나온 태블릿 다섯 개를 인터넷에서 찾아 견줘 줘"):
+    eid = st.add_entry(text, "web")
+    st.add_job(eid, text, "임시", "작업실", [], status="planning")
+    w._plan(eid)
+check("어려운 일·조사도 가벼운 모델로 나눈다", len(f_all.reqs) >= 2 and {r.model for r in f_all.reqs} == {"gemini-4-hydrogen-low"})
+check("작은 일의 차례: 로컬은 빼고, 모델은 가벼운 것, 쉬는 AI 는 없음", [(e.name, m) for e, m in w.small()] == [("gemini", "gemini-4-hydrogen-low"), ("codex", "")])
+w._candidates = lambda role, size=None, want=None, cat=None: ([(f_local, ""), (f_all, "gemini-4-neon-low")], [(f_codex, "")], [])
+check("정해 둔 모델은 그대로", [(e.name, m) for e, m in w.small()] == [("gemini", "gemini-4-neon-low")])
+w._candidates = lambda role, size=None, want=None, cat=None: ([(f_local, "")], [(f_codex, "")], [])
+check("다른 AI 가 없으면 로컬이라도", [e.name for e, _ in w.small()] == ["local"])
 
 # 2. Gemini 가 실패하면 Codex → 그다음 claude_api 순으로 시도(여전히 local 제외)
 tried.clear()
@@ -195,7 +201,7 @@ finally:
     srv.shutdown()
 
 # 5. prompts/plan.md 캐시 친화 배치 검증 (고정 규칙 상단, 모든 변동 맥락 하단)
-with open(os.path.join(HUB, "prompts", "plan.md"), encoding="utf-8") as f:
+with open(os.path.join(PLOP, "prompts", "plan.md"), encoding="utf-8") as f:
     ptxt = f.read()
 
 out_pos = ptxt.index("\n출력 형식\n")
@@ -207,4 +213,4 @@ for ph in ("{projects}", "{lines}", "{moves}", "{recent}", "{talk}", "{text}"):
 static_ratio = ctx_pos / float(len(ptxt))
 check(f"고정 앞부분(캐시 대상) 비율이 85% 이상({static_ratio * 100:.1f}%)", static_ratio >= 0.85)
 
-print("\n모두 통과 (%d개)" % ok_n)
+print("\n모두 통과 (%d개)" % check.n)

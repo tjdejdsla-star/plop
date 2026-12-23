@@ -27,8 +27,8 @@ import urllib.request
 import oops
 
 EXTS = (".hwp", ".hwpx")
-HUB = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HUB, "tools", "hwpview", "main.swift")
+PLOP = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.join(PLOP, "tools", "hwpview", "main.swift")
 RHWP = {"ver": "0.9.2", "url": "https://registry.npmjs.org/@rhwp/core/-/core-0.9.2.tgz",
         "sha512": "MfhSvPyY/O2aR3Q3Dr65my65EapHRUbkn7kZIvA1UtiQmMyk9sE7AJHvWSW5BtfG35VVmeZKBYFYHTxPvZ8OZA==",
         "files": {"rhwp.js": "ad677db3d85c6c1142e65fd374c2f0d5853c0e4fbf580c608098ac24c4b2b7a0",
@@ -40,7 +40,7 @@ _lock = threading.Lock()   # 받기·만들기·그리기는 한 번에 하나�
 
 
 def _data(data_dir=None):
-    return data_dir or os.environ.get("HUB_DATA") or os.path.join(HUB, "data")
+    return data_dir or os.environ.get("PLOP_DATA") or os.path.join(PLOP, "data")
 
 
 def _lib(data_dir=None):
@@ -78,10 +78,10 @@ def _ensure_lib(data_dir=None):
             with urllib.request.urlopen(RHWP["url"], timeout=120) as r:
                 raw = r.read(64 * 1024 * 1024)
         except Exception as e:
-            sys.stderr.write("[hub] docview: rhwp 받기 실패 %s\n" % type(e).__name__)
+            sys.stderr.write("[plop] docview: rhwp 받기 실패 %s\n" % type(e).__name__)
             return None
         if base64.b64encode(hashlib.sha512(raw).digest()).decode() != RHWP["sha512"]:
-            sys.stderr.write("[hub] docview: rhwp 받은 파일의 해시가 달라요. 쓰지 않아요.\n")
+            sys.stderr.write("[plop] docview: rhwp 받은 파일의 해시가 달라요. 쓰지 않아요.\n")
             return None
         with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tf:
             for f in list(RHWP["files"]) + ["LICENSE"]:
@@ -98,7 +98,7 @@ def _ensure_lib(data_dir=None):
 
 def _helper(data_dir=None, build=True):
     """도우미 실행 파일 경로. 나눠 주는 판의 bin/ 에 있으면 그것, 없으면 스위프트로 만든 것. 만들 수 없으면 None."""
-    shipped = os.path.join(HUB, "bin", "plop-hwpview")
+    shipped = os.path.join(PLOP, "bin", "plop-hwpview")
     if os.access(shipped, os.X_OK):
         return shipped
     made = os.path.join(_lib(data_dir), "plop-hwpview")
@@ -109,14 +109,12 @@ def _helper(data_dir=None, build=True):
     if not shutil.which("xcrun") or not os.path.isfile(SRC):
         return None
     os.makedirs(os.path.dirname(made), exist_ok=True)
-    try:
+    with oops.quiet():
         r = subprocess.run(["xcrun", "swiftc", "-O", "-suppress-warnings", SRC, "-o", made + ".part"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300)
         if r.returncode == 0:
             os.replace(made + ".part", made)
             return made
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return None
 
 
@@ -126,12 +124,10 @@ def can(name, data_dir=None):
 
 def tag(item):
     """보여 줄 것 한 칸 {kind:"file", url, name}: 한글 파일이면 preview 주소(쪽 그림 한 장)를 붙인다."""
-    try:
+    with oops.quiet():
         if isinstance(item, dict) and item.get("kind") == "file" and item.get("url") and can(item.get("name") or item.get("url")):
             u = str(item["url"])
             item["preview"] = u + ("&" if "?" in u else "?") + "preview=1"
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return item
 
 
@@ -166,15 +162,13 @@ def pages(src, data_dir=None, timeout=120):
         if not lib or not exe:
             return []
         os.makedirs(out, exist_ok=True)
-        try:
+        with oops.quiet():
             r = subprocess.run([exe, lib, src, out, str(MAX_PAGES)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=timeout)
             if r.returncode == 0 and svgs():
                 with open(done, "w") as fh:
                     fh.write(r.stdout.decode("utf-8", "replace").strip())   # 'pages <전체 쪽 수>'
                 return svgs()
-            sys.stderr.write("[hub] docview: 쪽 그림 실패 (종료 %s)\n" % r.returncode)   # 도구 출력에는 글이 들 수 있어 남기지 않는다
-        except Exception as _oops_e:
-            oops.note(_oops_e)
+            sys.stderr.write("[plop] docview: 쪽 그림 실패 (종료 %s)\n" % r.returncode)   # 도구 출력에는 글이 들 수 있어 남기지 않는다
     return []
 
 

@@ -3,22 +3,14 @@
 """1.15 끝난 일 보고 문지기 시험: 한국어만, 세 문장 안, 전과 후, 내 할 일 거르기, 가벼운 모델로 한 번만 고쳐 쓰기.
 python3 tests/v115_report_test.py   (실제 Claude 는 부르지 않는다. 플롭은 임시 자리·다른 포트로 띄운다)"""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
-os.environ.setdefault("HUB_RAM_GATE", "0")
+import _tools
+from _tools import check, wait_for
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-sys.path.insert(0, HUB)
+PLOP = os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
 import outgate as g
-
-ok_n = 0
-
-
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
 
 
 print("1. 규칙 (모델 없이)")
@@ -73,7 +65,7 @@ mean = g.gate("요약: Done with the thing you asked for today\n파일: 없음",
 check("고쳐 써도 영어면 그대로 두되 남은 것을 적는다", mean["gate"]["ok"] is False and "lang:head" in mean["gate"]["left"])
 
 print("1-2. 보고 수준 (초급자·중급자·고급자)")
-TECH = ("요약: `server.py` 의 finish_job 함수를 고쳐 ~/Work/_AI작업실/projects/hub/data 에 저장되게 했어요.\n"
+TECH = ("요약: `server.py` 의 finish_job 함수를 고쳐 ~/Work/_AI작업실/projects/plop/data 에 저장되게 했어요.\n"
         "바뀐 것: 결과가 사라짐 → 결과가 남음\n근거: tests/smoke.py 65개 통과\n파일: 없음")
 seen = []
 easy = g.gate(TECH, rewrite=lambda p: seen.append(p) or json.dumps({"head": "결과가 사라지지 않고 남도록 고쳤어요.", "changes": [{"before": "결과가 사라짐", "after": "결과가 남음"}],
@@ -89,19 +81,23 @@ pro = g.gate(TECH, rewrite=lambda p: (_ for _ in ()).throw(AssertionError("부�
 check("고급자: 위치·코드는 그대로 둔다", "server.py" in pro["head"] and not [i for i in pro["gate"]["issues"] if i.startswith("plain")])
 check("초급자도 Mac·Claude 같은 이름은 영어로 둔다", not g.techy("Mac 에서 Claude 와 Gemini 로 확인했어요", "easy"))
 check("초급자는 '함수'·'저장소' 같은 낱말을 걸러 낸다", g.techy("저장소에 올렸어요", "easy") and g.techy("함수를 고쳤어요", "easy"))
+check("iPhone·Wi-Fi 처럼 누구나 아는 이름은 코드로 보지 않는다", not g.techy("iPhone 17 과 iPad 에서 Wi-Fi 로 확인했어요", "easy") and g.techy("userName 을 고쳤어요", "easy"))
+seen = []
+g.gate("서버의 retry 를 고침\n\n요약: notify.py 의 retry 를 고쳐 알림이 한 번만 가요\n바뀐 것: 두 번 → 한 번", "알림 고치기", rewrite=lambda p: seen.append(p), lv="easy")
+check("고쳐 쓰는 AI 에게 걸린 말을 짚어 준다", "뺄 말: notify.py, retry." in seen[0])
 check("수준 이름은 셋", [x["id"] for x in g.levels()] == ["easy", "mid", "pro"] and [x["label"] for x in g.levels()] == ["초급자", "중급자", "고급자"])
 check("일하는 AI 지시문에 수준 한 줄", "처음 쓰는 사람" in g.prompt_rule("easy") and "그대로 써도" in g.prompt_rule("pro"))
 
 print("2. 플롭에서 (가짜 Claude)")
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub115r-"))
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop115r-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
-           HUB_AGY=tmp + "/none", HUB_CODEX=tmp + "/none", HUB_CARDS=HERE + "/../cards.json", PYTHONDONTWRITEBYTECODE="1",
-           HUB_SELF_RESTART="0")
-env.pop("HUB_PARALLEL", None)
-env.pop("HUB_REPORT_GATE", None)
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=tmp + "/claude",
+           PLOP_AGY=tmp + "/none", PLOP_CODEX=tmp + "/none", PLOP_CARDS=HERE + "/../cards.json", PYTHONDONTWRITEBYTECODE="1",
+           PLOP_SELF_RESTART="0")
+env.pop("PLOP_PARALLEL", None)
+env.pop("PLOP_REPORT_GATE", None)
 os.makedirs(tmp + "/Work")
 os.makedirs(tmp + "/data")
 with open(tmp + "/data/config.json", "w") as f:
@@ -111,24 +107,7 @@ with open(tmp + "/claude", "w") as f:
 os.chmod(tmp + "/claude", 0o755)
 
 
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
-
-
-def wait_for(fn, sec=40):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.25)
-    return None
+call = _tools.caller(BASE)
 
 
 def job(jid):
@@ -146,7 +125,7 @@ def gate_models():
         return []
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
 try:
     lv = call("/report/level")[1]
@@ -191,4 +170,4 @@ try:
 finally:
     srv.terminate()
     srv.wait(5)
-print("\n%d개 모두 통과" % ok_n)
+print("\n%d개 모두 통과" % check.n)

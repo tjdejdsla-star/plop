@@ -15,19 +15,20 @@ plop 이 다시 켜지면 store._recover 가 adoptable() 로 살아 있는(또�
 worker 가 같은 파일을 처음부터 다시 읽어 이어받는다. 표준 라이브러리만 쓴다.
 """
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
 import safefile  # a1-1210
 import json, os, shutil, signal, subprocess, threading, time
+import config
 
 WRAP = 'IN="$1"; OUT="$2"; ERR="$3"; RC="$4"; shift 4; "$@" < "$IN" > "$OUT" 2> "$ERR"; echo $? > "$RC.tmp" && mv "$RC.tmp" "$RC"'
 
 
 def on():
-    """설정 detach_runs(기본 켬). HUB_DETACH=0 이면 예전처럼 통로로 받는다."""
-    if os.environ.get("HUB_DETACH") == "0":
+    """설정 detach_runs(기본 켬). PLOP_DETACH=0 이면 예전처럼 통로로 받는다."""
+    if os.environ.get("PLOP_DETACH") == "0":
         return False
     try:
-        import config
         return bool(config.get().get("detach_runs", True))
     except Exception:
         return True
@@ -58,12 +59,10 @@ def _lstart(pid):
     return " ".join(out[1:])
 
 
+@oops.give(None, OSError, ValueError)
 def _read_json(path):
-    try:
-        with open(path, encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return None
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
 
 
 def alive(meta):
@@ -122,10 +121,8 @@ def spawn(data_dir, jid, cmd, stdin_text, env, cwd, extra=None):
     d = dir_for(data_dir, jid)
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(d, exist_ok=True)
-    try:
+    with suppress(OSError):
         os.chmod(d, 0o700)
-    except OSError:
-        pass
     p_in, p_out, p_err, p_rc = (os.path.join(d, x) for x in ("in.txt", "out.jsonl", "err.txt", "rc"))
     with open(p_in, "w", encoding="utf-8") as f:
         f.write(stdin_text or "")
@@ -188,15 +185,13 @@ class Live:
         except (OSError, ValueError):
             return None if self.running() else -9
 
+    @oops.give('', OSError)
     def stderr_tail(self, n=2000):
-        try:
-            with open(self.path("err.txt"), "rb") as f:
-                f.seek(0, 2)
-                size = f.tell()
-                f.seek(max(0, size - n))
-                return f.read().decode("utf-8", "replace")
-        except OSError:
-            return ""
+        with open(self.path("err.txt"), "rb") as f:
+            f.seek(0, 2)
+            size = f.tell()
+            f.seek(max(0, size - n))
+            return f.read().decode("utf-8", "replace")
 
     def lines(self, stop=lambda: False, tick=0.1):
         """출력 파일의 줄을 처음부터 읽고, 끝날 때까지 새로 붙는 줄을 따라 읽는다.
@@ -242,10 +237,8 @@ class Live:
         try:
             os.killpg(self.pid, sig)   # start_new_session 으로 띄웠으니 무리 번호 = sh 의 번호
         except Exception:
-            try:
+            with oops.quiet():
                 os.kill(self.pid, sig)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             return
         if sig != signal.SIGKILL and hard_after:   # SIGTERM 을 무시하는 딸린 프로그램은 몇 초 뒤 SIGKILL
             t = threading.Timer(hard_after, self._finish_kill)
@@ -258,10 +251,8 @@ class Live:
         except OSError:
             return   # 무리가 다 끝났다
         if not self._reused():
-            try:
+            with suppress(OSError):
                 os.killpg(self.pid, signal.SIGKILL)
-            except OSError:
-                pass
 
     def sweep(self):
         """끝난 뒤 AI 가 띄워 두고 간 딸린 프로그램(MCP 서버, 개발 서버)이 남아 있으면 무리째 끈다.
@@ -277,16 +268,12 @@ class Live:
         self.kill(signal.SIGTERM)
 
     def consumed(self):
-        try:
+        with suppress(OSError):
             open(self.path("consumed"), "w").close()
             os.remove(self.path("in.txt"))
-        except OSError:
-            pass
         if self.popen is not None:
-            try:
+            with oops.quiet():
                 self.popen.wait(timeout=1)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
 
 
 def sweep_old(data_dir, keep_sec=3 * 86400):

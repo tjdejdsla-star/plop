@@ -8,9 +8,12 @@
 - 일 지시문에는 outgate.prompt_rule 을 감싸 한 덩이를 덧붙인다(prompts/work.md 는 고치지 않음, 끄면 지시도 같이 빠짐).
 - 끄기: config "judge": {"off": true}
 """
+import once
 import oops  # c1-1210
 import json
 import re
+import sys
+import outgate, store as store_mod
 
 try:   # 설정 한 칸 읽기는 config.section 하나로 (모듈마다 같은 _conf 를 따로 두지 않음)
     from config import section as _section
@@ -54,16 +57,11 @@ def _clean_text(s, lv="easy"):
         s = readable.one_line(s, lv == "pro")
     except Exception:
         s = re.sub(r"[`*#>|]+", "", s)
-    try:
-        import outgate
+    with oops.quiet():
         s = outgate.fix_brand(s)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    try:
+    with oops.quiet():
         import voice
         s = voice.say(s)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     s = " ".join(str(s or "").split())
     if _ASK_TAIL.search(s):
         return ""   # 권하는 말은 판단이 아니다(시키지 않은 일 제안 금지 규칙)
@@ -101,12 +99,9 @@ def parse(text, lv="easy", head_line="", more=None):
     t = _clean_text(body, lv)
     if not t or _EMPTY.search(t) or len(t) < 8:
         return None
-    try:
-        import outgate
+    with oops.quiet():
         if outgate.not_korean(t, short=True):
             return None
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     if head_line and (_norm(t) == _norm(head_line) or (len(_norm(t)) > 12 and _norm(t) in _norm(head_line))):
         return None
     k = _kind_of(kind_part, t)
@@ -146,10 +141,7 @@ def prompt_extra():
 
 def install(srv):
     """srv: server 모듈. memo 뒤(맨 끝)에서 부른다. outgate.gate·prompt_rule·END_KEYS 와 store 보고 칸을 감싼다."""
-    import sys
-    import outgate
-    import store as store_mod
-    err = lambda e: sys.stderr.write("[hub] judge: %s %s\n" % (type(e).__name__, str(e)[:160]))
+    err = lambda e: sys.stderr.write("[plop] judge: %s %s\n" % (type(e).__name__, str(e)[:160]))
 
     if "판단" not in outgate.END_KEYS:   # AI 마지막 말(said)에서 '판단:' 줄을 뺀다
         outgate.END_KEYS = outgate.END_KEYS[:-1] + "|판단)"
@@ -175,13 +167,11 @@ def install(srv):
     if not getattr(raw_rule, "_judge", False):
         outgate.prompt_rule = prompt_rule
 
+    @oops.give(None, ValueError, TypeError)
     def _judge_of(s):
-        try:
-            d = json.loads(s) if s else {}
-            j = d.get("judge") if isinstance(d, dict) else None
-            return j if isinstance(j, dict) and j.get("text") and on() else None
-        except (ValueError, TypeError):
-            return None
+        d = once.loads(s) if s else {}
+        j = d.get("judge") if isinstance(d, dict) else None
+        return once.fresh(j) if isinstance(j, dict) and j.get("text") and on() else None
 
     raw_full, raw_card = store_mod._report_full, store_mod._report_card
 

@@ -1,13 +1,14 @@
 # -*- coding: utf-8 -*-
 """plopfix-536: 영상을 보는 AI 를 못 쓸 때 유튜브 설명 글과 자막을 yt-dlp 로 받아 붙인다.
-가짜 yt-dlp 로 인터넷 없이 돈다. 실행: HUB_RAM_GATE=0 python3 tests/yt_text_536_test.py"""
+가짜 yt-dlp 로 인터넷 없이 돈다. 실행: PLOP_RAM_GATE=0 python3 tests/yt_text_536_test.py"""
 import json, os, sys, tempfile
+from _tools import check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hubyt536-"))
-os.environ["HUB_DATA"] = tmp + "/data"
-os.environ["HUB_CONFIG"] = tmp + "/data/config.json"
-os.environ.pop("HUB_LINK_OFFLINE", None)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plopyt536-"))
+os.environ["PLOP_DATA"] = tmp + "/data"
+os.environ["PLOP_CONFIG"] = tmp + "/data/config.json"
+os.environ.pop("PLOP_LINK_OFFLINE", None)
 os.makedirs(tmp + "/data")
 LOG = tmp + "/calls.log"
 
@@ -37,16 +38,6 @@ with open(tmp + "/data/config.json", "w", encoding="utf-8") as f:
 
 sys.path.insert(0, os.path.dirname(HERE))
 import dropin, linkmemo, route  # noqa: E402
-
-n = 0
-
-
-def check(name, cond, extra=""):
-    global n
-    print(("  통과  " if cond else "  실패  ") + name, "" if cond else extra, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    n += 1
 
 
 # 1) 자막 풀기
@@ -80,9 +71,9 @@ check("자막이 막혀도 설명 글은 받고, 남기지 않아 다음에 다�
 os.environ.pop("FAKE_BLOCK")
 
 # 3) 꺼 두면 받지 않음
-os.environ["HUB_LINK_OFFLINE"] = "1"
+os.environ["PLOP_LINK_OFFLINE"] = "1"
 check("인터넷 끔 설정이면 받지 않음", dropin.yt_text(dropin.classify("https://youtu.be/AAAAAAAAAAA")) is None)
-os.environ.pop("HUB_LINK_OFFLINE")
+os.environ.pop("PLOP_LINK_OFFLINE")
 
 # 4) 대화 답 안내: 영상을 못 받는 AI 에게 설명·자막을 붙여 준다
 dropin.seen = lambda it, *a, **k: (None, None)
@@ -115,4 +106,4 @@ dropin.YT_TEXT_FN = lambda it: None
 r = linkmemo.fetch_link("https://youtu.be/CCCCCCCCCCC")
 check("못 받으면 예전처럼 제목·채널만", r["title"] == "제목만" and r["excerpt"].startswith("제목: 제목만"), r)
 
-print("yt_text_536_test 통과 (%d)" % n)
+print("yt_text_536_test 통과 (%d)" % check.n)

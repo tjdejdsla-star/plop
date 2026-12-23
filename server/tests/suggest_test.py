@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """제안 조각 시험 (v1.16).  python3 tests/suggest_test.py
-1은 서버 없이(주소 고르기·답 읽기), 2부터는 가짜 Claude 와 가짜 제안 답(HUB_SUGGEST_FAKE)으로 서버를 띄워 본다."""
+1은 서버 없이(주소 고르기·답 읽기), 2부터는 가짜 Claude 와 가짜 제안 답(PLOP_SUGGEST_FAKE)으로 서버를 띄워 본다."""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
+from _tools import check, wait_for
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hubsug-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plopsug-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
 FAKE = tmp + "/answer.txt"
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
-           FAKE_SLOW="1", FAKE_PLAN_DELAY="0.1", HUB_SCHED_TICK="0.3", HUB_SUGGEST_TICK="0.3", HUB_SUGGEST_FAKE=FAKE, HUB_SUGGEST_MORE_FAKE=tmp + "/more.txt",
-           HUB_RAM_GATE="0", HUB_PROBE="0", PYTHONDONTWRITEBYTECODE="1")
-env.pop("HUB_PARALLEL", None)
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=WORK, PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=tmp + "/claude",
+           FAKE_SLOW="1", FAKE_PLAN_DELAY="0.1", PLOP_SCHED_TICK="0.3", PLOP_SUGGEST_TICK="0.3", PLOP_SUGGEST_FAKE=FAKE, PLOP_SUGGEST_MORE_FAKE=tmp + "/more.txt",
+           PLOP_RAM_GATE="0", PLOP_PROBE="0", PYTHONDONTWRITEBYTECODE="1")
+env.pop("PLOP_PARALLEL", None)
 os.makedirs(WORK)
 os.makedirs(tmp + "/data")
 with open(tmp + "/data/config.json", "w") as f:   # memo-1210: 스스로 내는 적용 카드는 기본이 꺼짐(메모의 기준으로만 꺼냄). 여기서는 옛 카드 길도 살아 있는지 켜고 본다
@@ -23,7 +24,6 @@ with open(tmp + "/data/config.json", "w") as f:   # memo-1210: 스스로 내는 
 with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' % (sys.executable, HERE))
 os.chmod(tmp + "/claude", 0o755)
-ok_n = 0
 
 ANSWER = """찾아봤어요.
 ```json
@@ -37,14 +37,6 @@ ANSWER = """찾아봤어요.
 ```"""
 
 
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
-
-
 def call(path, body=None, raw=False):
     req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
                                  headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
@@ -54,16 +46,6 @@ def call(path, body=None, raw=False):
             return r.status, (data.decode("utf-8") if raw else json.loads(data)), dict(r.headers)
     except urllib.error.HTTPError as e:
         return e.code, json.loads(e.read() or b"{}"), {}
-
-
-def wait_for(fn, sec=20):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.2)
-    return None
 
 
 def state():
@@ -78,8 +60,8 @@ def talk_text(rid):
     return wait_for(lambda: next((x["text"] for x in state()["talk"] if x["id"] == rid and x["done"]), None))
 
 
-sys.path.insert(0, HUB)
-os.environ["HUB_DATA"], os.environ["HUB_WORK_DIR"] = tmp + "/data", WORK
+sys.path.insert(0, PLOP)
+os.environ["PLOP_DATA"], os.environ["PLOP_WORK_DIR"] = tmp + "/data", WORK
 import suggest  # noqa: E402
 
 print("1. 주소 고르기와 답 읽기 (서버 없이)")
@@ -102,7 +84,7 @@ def _h():
         return False
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 check("서버가 켜진다", wait_for(_h, 15))
 try:
     print("2. 처음 모습")
@@ -133,7 +115,7 @@ try:
     check("state.suggest.n 은 안 본 새 제안 수", state()["suggest"]["n"] == 3)
     pm = [m for m in state()["msgs"] if m["agent"] == "plop" and "새로 찾아 왔어요" in (m.get("text") or "")]
     check("플롭이 조용히 한 줄 알린다(카드, 보기 → /suggest/page)", len(pm) == 1 and pm[0].get("quiet") and (pm[0].get("card") or {}).get("open", {}).get("path") == "/suggest/page")
-    p = os.path.join(tmp, "data", "hub.db")
+    p = os.path.join(tmp, "data", "plop.db")
     import sqlite3
     con = sqlite3.connect(p)
     ent = con.execute("SELECT text FROM entries WHERE text LIKE '%제안 찾아%'").fetchall()
@@ -313,4 +295,4 @@ finally:
     except Exception:
         srv.kill()
 check("한 사이트에서 둘까지만", [g["title"] for g in suggest.clean([{"title": "깃%d" % i, "url": "https://github.com/x/%d" % i} for i in range(4)] + [{"title": "영상", "url": "https://youtu.be/q"}], [], 5)] == ["깃0", "깃1", "영상"])
-print("모두 %d개 통과" % ok_n)
+print("모두 %d개 통과" % check.n)

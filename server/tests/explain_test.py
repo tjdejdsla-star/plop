@@ -5,11 +5,11 @@ python3 tests/explain_test.py"""
 import os, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub86-"))
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop86-"))
 WORK = tmp + "/Work"
 os.makedirs(WORK + "/_AI작업실/drafts")
 os.makedirs(tmp + "/data")
-os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_RAM_GATE="0", PYTHONDONTWRITEBYTECODE="1")
+os.environ.update(PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=WORK, PLOP_RAM_GATE="0", PYTHONDONTWRITEBYTECODE="1")
 open(tmp + "/data/config.json", "w").write("{}")
 sys.path.insert(0, os.path.dirname(HERE))
 import server  # noqa: E402

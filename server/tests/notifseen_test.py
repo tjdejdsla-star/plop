@@ -5,7 +5,7 @@ from store import Store
 import notifseen as ns
 
 with tempfile.TemporaryDirectory() as d:
-    s = Store(os.path.join(d, "hub.db"))
+    s = Store(os.path.join(d, "plop.db"))
     hits = []
     s.listeners.append(lambda: hits.append(1))
     assert ns.get(s) == {"at": None, "asks": [], "unread": []}   # tests-1211: unread 칸
@@ -24,6 +24,6 @@ with tempfile.TemporaryDirectory() as d:
             raise SystemExit("거절해야 함: %r" % (bad,))
         except ValueError:
             pass
-    s2 = Store(os.path.join(d, "hub.db"))               # 다시 켜도 남음
+    s2 = Store(os.path.join(d, "plop.db"))               # 다시 켜도 남음
     assert ns.get(s2)["at"] == "2026-12-03 07:40:00"
 print("notifseen_test ok")

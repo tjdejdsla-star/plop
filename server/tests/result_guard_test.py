@@ -11,8 +11,8 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 _home = tempfile.TemporaryDirectory()
-os.environ.update(HUB_DATA=_home.name, HUB_CONFIG=_home.name + "/config.json",
-                  HUB_DETACH="0", HUB_RAM_GATE="0")
+os.environ.update(PLOP_DATA=_home.name, PLOP_CONFIG=_home.name + "/config.json",
+                  PLOP_DETACH="0", PLOP_RAM_GATE="0")
 import store
 import worker
 import resultguard
@@ -29,7 +29,7 @@ class ResultGuardTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.path = folder.name + "/hub.db"
+        self.path = folder.name + "/plop.db"
         self.st = store.Store(self.path)
         self.addCleanup(lambda: self.st.db.close())
         self.st.x("INSERT INTO jobs(id,status,title,started) VALUES(7,'running','시험',123.5)")
@@ -167,7 +167,7 @@ class ResultGuardTest(unittest.TestCase):
     def slot(self):
         w = object.__new__(worker.Worker)
         w.lock, w.store, w.wake = threading.RLock(), self.st, Mock()
-        w.active, w.wait_reasons, w.amends, w.switches = {7: {"attempt": 123.5}}, {}, {}, {}
+        w.active, w.wait_reasons, w.amends, w.switches, w.resting = {7: {"attempt": 123.5}}, {}, {}, {}, {}
         w._run = Mock(side_effect=sqlite3.OperationalError(FULL))
         return w
 

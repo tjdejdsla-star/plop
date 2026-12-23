@@ -2,29 +2,20 @@
 # -*- coding: utf-8 -*-
 """jobctl-1211: 나눠 받기·되감기·잠시 멈추기·모두 멈추기·로그인 카드. 진짜 AI·바깥 없음. python3 tests/jobctl_1211_test.py"""
 import json, os, subprocess, sys, tempfile, threading, time
+from _tools import check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
+PLOP = os.path.dirname(HERE)
 T = os.path.realpath(tempfile.mkdtemp(prefix="jobctl-1211-"))
 os.makedirs(T + "/data")
 json.dump({}, open(T + "/data/config.json", "w"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_LINK="0", HUB_SITE_FETCH="0")
-sys.path.insert(0, HUB)
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_LINK="0", PLOP_SITE_FETCH="0")
+sys.path.insert(0, PLOP)
 sys.dont_write_bytecode = True
 import store, dispatch, jobctl, choice  # noqa: E402
-ok_n = 0
 
 
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:600])
-        raise SystemExit(1)
-    ok_n += 1
-
-
-st = store.Store(T + "/data/hub.db")
+st = store.Store(T + "/data/plop.db")
 dispatch.ensure(st)
 
 
@@ -181,4 +172,4 @@ labels = [x["label"] for x in compose.slash(st, "")["items"] if x["kind"] == "sn
 check("프로젝트 없으면 공통만", labels == ["정리"], labels)
 compose.add_snippet(st, "배포 전에 시험 다 돌려 줘", "시험2", "가계북")
 check("같은 글이라도 프로젝트가 다르면 따로", len([x for x in compose.snippets(st) if x["text"].startswith("배포")]) == 2)
-print("통과 %d, 실패 0" % ok_n)
+print("통과 %d, 실패 0" % check.n)

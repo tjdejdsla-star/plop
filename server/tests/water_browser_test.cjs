@@ -1,4 +1,4 @@
-// Test the production HTML against an isolated in-memory hub. All browser requests are intercepted.
+// Test the production HTML against an isolated in-memory plop. All browser requests are intercepted.
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {chromium}=require(process.env.PW||'playwright-core');
 const pageHTML=fs.readFileSync(process.env.PLOP_HTML||__dirname+'/../web/index.html','utf8');
@@ -17,7 +17,7 @@ for(const mode of ['normal','wide','reduce','fallback']){
  page.on('pageerror',e=>errors.push(e.message.slice(0,120)));
  // Keep the stream open throughout the animation. A closed SSE response triggers offline recovery.
  await page.addInitScript(state=>{
-   window.HUB_API='';
+   window.PLOP_API='';
    window.played=[];
    AudioBufferSourceNode.prototype.start=function(){ if(this.buffer) played.push(this.buffer.duration) };
    window.EventSource=class extends EventTarget {
@@ -34,14 +34,14 @@ for(const mode of ['normal','wide','reduce','fallback']){
    const k=u.pathname;
    if(k.startsWith('/sounds/')||k==='/i18n.js'||k==='/fonts/pretendard-variable.woff2')return r.fulfill({path:__dirname+'/../web'+k});
    if(r.request().method()==='POST') writes.push(k);
-   if(k==='/')return r.fulfill({contentType:'text/html',body:pageHTML.replace('window.__hub={',`
+   if(k==='/')return r.fulfill({contentType:'text/html',body:pageHTML.replace('window.__plop={',`
  // Counts exist only inside this intercepted test response.
  let switches=[];
  const doFall=bubFall,doAbsorb=feint;
  bubFall=function(...args){const ok=doFall(...args);if(ok)switches.push('out');return ok};
  feint=function(b,kind,opts){switches.push(kind);return doAbsorb(b,kind,opts)};
  window.__waterTab=name=>show(name);
- window.__water=()=>{let r=view.getBoundingClientRect(), x=r.left+main.x*r.width/W,y=r.top+main.y*r.width/W;return {copies:mirStat.drawn,lens:gl?gl.getUniform(gl.getParameter(gl.CURRENT_PROGRAM),U.uTex):null,switches,x,y,r:main.r,hit:document.elementFromPoint(x,y)?.id,gl:!!gl,fastGL,talkOn,bubLive,flowOn,reduce,j:tkLog.querySelector('.tk-hub')?._j?.st,balls:balls.filter(b=>b.free).length,count:talkList().length}}; window.__hub={`)});
+ window.__water=()=>{let r=view.getBoundingClientRect(), x=r.left+main.x*r.width/W,y=r.top+main.y*r.width/W;return {copies:mirStat.drawn,lens:gl?gl.getUniform(gl.getParameter(gl.CURRENT_PROGRAM),U.uTex):null,switches,x,y,r:main.r,hit:document.elementFromPoint(x,y)?.id,gl:!!gl,fastGL,talkOn,bubLive,flowOn,reduce,j:tkLog.querySelector('.tk-plop')?._j?.st,balls:balls.filter(b=>b.free).length,count:talkList().length}}; window.__plop={`)});
    return r.fulfill({json:answers[k]||{ok:true}});
  });
  await page.goto('http://plop.test/',{waitUntil:'domcontentloaded'});
@@ -60,11 +60,11 @@ for(const mode of ['normal','wide','reduce','fallback']){
    for(const [i,absorb] of variants.entries()){
      const pop=['glide','tear','spit','again','twin','drip'][i];
      await page.evaluate(fx=>window.plopFx=fx,{absorb,pop});
-     const heard=()=>page.evaluate(()=>__hub.snd().log.map(row=>row[1]));
+     const heard=()=>page.evaluate(()=>__plop.snd().log.map(row=>row[1]));
      const before=(await heard()).length;
      const here=await snap();await page.mouse.click(here.x,here.y);
      await page.waitForFunction(()=>window.__water().talkOn);
-     await page.locator('#tkLog .tk-hub').last().waitFor();
+     await page.locator('#tkLog .tk-plop').last().waitFor();
      if(animated){
        await page.waitForFunction(()=>window.__water().j===3);
        await page.waitForTimeout(690);

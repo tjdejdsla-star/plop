@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Mac 에서 진짜 Gemini 가 유튜브 영상을 직접 보고 답하는지 한 번만 확인한다. 기본은 내려받아 파일로 보고 바로 지우는 길(1.13.2), 설정에 따라 Gemini API 나 hear 카드가 있는 AI. 돌고 있는 허브는 건드리지 않는다.
+"""Mac 에서 진짜 Gemini 가 유튜브 영상을 직접 보고 답하는지 한 번만 확인한다. 기본은 내려받아 파일로 보고 바로 지우는 길(1.13.2), 설정에 따라 Gemini API 나 hear 카드가 있는 AI. 돌고 있는 plop 은 건드리지 않는다.
 결과는 data-verify/검증-던지기.md 에 적는다. Claude 는 부르지 않는다. 보내는 것은 공개 영상 주소와 보는 방법(watch.md)뿐이다. 지우는 것은 없다.
   python3 tests/verify_drop_real.py [유튜브 주소]
 
@@ -8,14 +8,14 @@
 import os, re, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-sys.path.insert(0, HUB)
-os.environ.setdefault("HUB_DATA", os.path.join(HUB, "data"))   # 설정(data/config.json)만 읽는다
+PLOP = os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
+os.environ.setdefault("PLOP_DATA", os.path.join(PLOP, "data"))   # 설정(data/config.json)만 읽는다
 import config, engines, route, dropin, worker  # noqa: E402
 from engines.base import Req  # noqa: E402
 
 URL = next((a for a in sys.argv[1:] if a.startswith("http")), "https://www.youtube.com/watch?v=jNQXAC9IVRw")   # 19초짜리 공개 영상(동물원 코끼리 앞)
-OUT_DIR = os.path.join(HUB, "data-verify")
+OUT_DIR = os.path.join(PLOP, "data-verify")
 os.makedirs(OUT_DIR, exist_ok=True)
 OUT = os.path.join(OUT_DIR, "검증-던지기.md")
 L = []
@@ -54,7 +54,7 @@ else:
     eng = seers[0]
     system = worker.read_prompt("talk.md").replace("{status}", "- (확인용이라 현황 없음)") + dropin.system(dropin.look(URL), worker.read_prompt("drop.md"), route.card(eng, ""))
     run = eng.start(Req("talk", "[받은 말]\n" + URL, system=system, cwd=worker.WORK_DIR, tools="read", stream=True, timeout=420,
-                        data_dir=worker.DATA, here=HUB))
+                        data_dir=worker.DATA, here=PLOP))
     text, result = "", None
     for ev in run.events():
         if ev["t"] == "delta":

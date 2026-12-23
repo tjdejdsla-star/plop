@@ -15,13 +15,14 @@
 파이썬 기본 기능만 쓴다. 서명 확인은 projects/mac-screen/access.py 와 같은 방식.
 """
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
 import base64, hashlib, hmac, json, os, subprocess, threading, time, urllib.request
 
 import config
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LOG = os.path.join(os.environ.get("HUB_DATA") or os.path.join(HERE, "data"), "access-guard.log")
+LOG = os.path.join(os.environ.get("PLOP_DATA") or os.path.join(HERE, "data"), "access-guard.log")
 SHA256_PREFIX = bytes.fromhex("3031300d060960864801650304020105000420")
 _lock = threading.Lock()
 _keys = {}          # kid -> (n, e)
@@ -64,14 +65,14 @@ def _refresh(c, force=False):
         if not force and time.time() - _fetched < 30 and _team_loaded == c["team"]:
             return
         _fetched = time.time()
-    try:
+    with oops.quiet():
         if c["certs_file"]:
             with open(c["certs_file"], "rb") as f:
                 raw = f.read(200000)
         else:
             url = "https://%s.cloudflareaccess.com/cdn-cgi/access/certs" % c["team"]
             try:
-                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "plop-hub"}), timeout=6) as r:
+                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "plop-plop"}), timeout=6) as r:
                     raw = r.read(200000)
             except Exception:
                 # 파이썬에 인증서 묶음이 없는 Mac 이 있어 그때는 Mac 의 curl 로 받는다
@@ -84,8 +85,6 @@ def _refresh(c, force=False):
         if keys:
             with _lock:
                 _keys, _team_loaded = keys, c["team"]
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 def claims(token, c, now=None):
@@ -160,26 +159,22 @@ def _log(ok, why, who, method, path, mode):
     if t - _last_line.get(sig, 0) < 600:
         return
     _last_line[sig] = t
-    try:
+    with suppress(OSError):
         if os.path.exists(LOG) and os.path.getsize(LOG) > 2 * 1024 * 1024:
             os.replace(LOG, LOG + ".1")
         fd = os.open(LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
         with os.fdopen(fd, "a", encoding="utf-8") as f:
             f.write("%s\t%s\t%s\t%s\t%s\t%s\t%s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), mode, "ok" if ok else "bad",
                                                      why or "-", who or "-", method, (path or "").split("?")[0][:120]))
-    except OSError:
-        pass
 
 
 def _relay(headers):
     """계정 서버 중계로 온 요청인지(로그인·연동 스레드의 account.py, 켤 때마다 바뀌는 X-Plop-Relay 표시를 비교).
     그 요청은 계정 서버가 세션을 확인했고 Cloudflare 증표가 없으므로 여기서는 보지 않는다. account.py 가 없으면 False."""
-    try:   # 폰 연결(link.py): Noise 로 기기를 이미 확인함
+    with oops.quiet():   # 폰 연결(link.py): Noise 로 기기를 이미 확인함
         import link
         if link.is_link(headers):
             return True
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     try:
         import account
         return bool(account.is_relay(headers))

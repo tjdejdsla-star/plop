@@ -3,11 +3,14 @@
 """예약 조각 시험: 예약과 반복, 하루 정리.  python3 tests/v113_schedule_test.py
 1~3은 서버 없이(때 읽기), 4부터는 가짜 Claude 로 서버를 띄워 실제로 때가 되면 도는지 본다."""
 import json, os, sqlite3, subprocess, sys, tempfile, time, urllib.request, urllib.error
+from _tools import check, wait_for
 from datetime import datetime, timedelta
 
+os.environ["TZ"] = "NOON%+d" % (time.gmtime().tm_hour - 12)   # 몇 시에 돌려도 한낮: 새벽 5시 전의 하루 정리는 어제 것이라 답이 달라진다
+time.tzset()
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub113-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop113-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
@@ -15,23 +18,14 @@ WORK = tmp + "/Work"
 os.makedirs(tmp + "/data", exist_ok=True)
 with open(tmp + "/data/config.json", "w") as _f:
     _f.write('{"dispatch": {"talk_lines": false}}')   # 대화를 줄로 나누는 AI 는 제 박자로 돌아서 AI 부른 횟수를 흔든다
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
-           FAKE_SLOW="1", FAKE_PLAN_DELAY="0.1", HUB_SCHED_TICK="0.3", PYTHONDONTWRITEBYTECODE="1")
-env.pop("HUB_PARALLEL", None)
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=WORK, PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=tmp + "/claude",
+           FAKE_SLOW="1", FAKE_PLAN_DELAY="0.1", PLOP_SCHED_TICK="0.3", PYTHONDONTWRITEBYTECODE="1")
+env.pop("PLOP_PARALLEL", None)
 os.makedirs(WORK)
 os.makedirs(tmp + "/data", exist_ok=True)
 with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' % (sys.executable, HERE))
 os.chmod(tmp + "/claude", 0o755)
-ok_n = 0
-
-
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
 
 
 def call(path, body=None, raw=False):
@@ -45,23 +39,13 @@ def call(path, body=None, raw=False):
         return e.code, json.loads(e.read() or b"{}"), {}
 
 
-def wait_for(fn, sec=20):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.2)
-    return None
-
-
 def state():
     return call("/state")[1]
 
 
 def db(sql, args=()):
     """시험에서 시계를 돌리는 대신 저장소의 때를 고친다 (서버와 같은 파일, WAL)."""
-    con = sqlite3.connect(tmp + "/data/hub.db", timeout=10)
+    con = sqlite3.connect(tmp + "/data/plop.db", timeout=10)
     try:
         cur = con.execute(sql, args)
         rows = cur.fetchall()
@@ -79,8 +63,8 @@ def plop_msgs():
     return [m for m in state()["msgs"] if m["agent"] == "plop" and m["from"] == "agent"]
 
 
-sys.path.insert(0, HUB)
-os.environ["HUB_DATA"], os.environ["HUB_WORK_DIR"] = tmp + "/data", WORK
+sys.path.insert(0, PLOP)
+os.environ["PLOP_DATA"], os.environ["PLOP_WORK_DIR"] = tmp + "/data", WORK
 import when  # noqa: E402
 
 NOW = datetime(2026, 11, 28, 13, 46)   # 토요일 낮
@@ -150,7 +134,7 @@ def _h():
         return False
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 # polish-1210 포트(8973)를 v113_test·v116_drafts 시험도 써서 잡혀 있으면 서버는 다음 포트로 켜지고, 남의 서버에 물을 수 있었다 → 실제로 연 포트(data/port)로
 _pf = wait_for(lambda: os.path.exists(tmp + "/data/port") and open(tmp + "/data/port").read().strip(), 15)
 if _pf:
@@ -321,7 +305,7 @@ try:
     before = sorted((x["id"], x["status"], x.get("next")) for x in state()["schedule"])
     srv.terminate()
     srv.wait(timeout=10)
-    srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     wait_for(_h, 15)
     after = sorted((x["id"], x["status"], x.get("next")) for x in state()["schedule"])
     check("다시 켜도 예약이 그대로다 (%d개)" % len(after), before == after and len(after) >= 3)
@@ -331,13 +315,13 @@ try:
     time.sleep(1.5)   # 시계가 몇 바퀴 돌게 둔다
     check("다시 켠 뒤 지난 것을 또 돌리지 않는다 (막 끝난 일만 잠깐 보임)", all(j.get("step") == 4 for j in state()["jobs"])
           and [r[0] for r in db("SELECT runs FROM sched ORDER BY id")] == runs_now and db("SELECT runs FROM sched WHERE id=?", (sid5,))[0][0] == 1)
-    print("\n모두 통과 (%d개)" % ok_n)
+    print("\n모두 통과 (%d개)" % check.n)
 finally:
     srv.terminate()
     try:
         out = srv.communicate(timeout=5)[0].decode("utf-8", "replace")
     except Exception:
         out = ""
-    bad = [x for x in out.splitlines() if "Traceback" in x or "[hub] error" in x or "예약 조각" in x or "schedule" in x]
+    bad = [x for x in out.splitlines() if "Traceback" in x or "[plop] error" in x or "예약 조각" in x or "schedule" in x]
     if bad:
         print("서버 기록에 남은 것:\n" + "\n".join(bad[:20]))

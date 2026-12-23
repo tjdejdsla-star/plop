@@ -2,23 +2,15 @@
 """meter-1203 시험: 수집기 받기·열쇠·거르기·묶기·환경. 임시 폴더에서 돈다 (진짜 plop 기록을 건드리지 않음).
 python3 tests/otel_1203_test.py"""
 import json, os, sys, tempfile, time, urllib.request, urllib.error
+import _tools
+check = _tools.Check(stop=False)
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-os.environ.pop("HUB_METER", None)
+os.environ.pop("PLOP_METER", None)
 import otel  # noqa: E402
 
 otel._conf = lambda: {}
-ok = fail = 0
-
-
-def check(name, cond):
-    global ok, fail
-    if cond:
-        ok += 1
-    else:
-        fail += 1
-        print("실패:", name)
 
 
 def kv(k, v):
@@ -37,7 +29,7 @@ def rec(name, seq, **a):
     return {"timeUnixNano": str(int(time.time() * 1e9)), "body": {"stringValue": "claude_code." + name}, "attributes": attrs}
 
 
-def batch(records, job="77", role="work", mcp="hub"):
+def batch(records, job="77", role="work", mcp="plopgate"):
     res = [kv("plop.role", role), kv("service.name", "claude-code")]
     if job:
         res.append(kv("plop.job", job))
@@ -64,11 +56,11 @@ check("meter.db 생김", os.path.exists(os.path.join(tmp, "meter.db")))
 
 class R:
     role, job_id, tools = "work", 77, "full"
-e = otel.env(R(), mcp="hub")
+e = otel.env(R(), mcp="plopgate")
 check("환경: 켜기", e.get("CLAUDE_CODE_ENABLE_TELEMETRY") == "1")
 check("환경: 주소", e.get("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT") == "http://127.0.0.1:%d/v1/logs" % port)
 check("환경: json", e.get("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL") == "http/json")
-check("환경: 일 번호·역할·연결", e.get("OTEL_RESOURCE_ATTRIBUTES") == "plop.role=work,plop.job=77,plop.mcp=hub")
+check("환경: 일 번호·역할·연결", e.get("OTEL_RESOURCE_ATTRIBUTES") == "plop.role=work,plop.job=77,plop.mcp=plopgate")
 check("환경: 말 안 남김", e.get("OTEL_LOG_USER_PROMPTS") == "0" and e.get("OTEL_LOG_TOOL_DETAILS") == "0")
 check("환경: 열쇠", e.get("OTEL_EXPORTER_OTLP_HEADERS") == "%s=%s" % (otel.HDR, otel._S["token"]))
 class T:
@@ -147,5 +139,5 @@ check("기간 주소", routes[1][2](None, {"hours": ["24"]})["meter"]["calls"] =
 
 otel.stop()
 check("끄면 환경 없음", otel.env(R()) == {})
-print("통과 %d, 실패 %d" % (ok, fail))
-sys.exit(1 if fail else 0)
+print("통과 %d, 실패 %d" % (check.n, len(check.bad)))
+sys.exit(1 if len(check.bad) else 0)

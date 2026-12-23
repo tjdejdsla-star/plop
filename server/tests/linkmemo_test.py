@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """링크 분석·의도 파악·프로그램 적용·메모장(linkmemo.py) 전체 흐름 시험. 인터넷 없이 가짜 AI 로 돈다.
-실행: HUB_RAM_GATE=0 python3 tests/linkmemo_test.py
+실행: PLOP_RAM_GATE=0 python3 tests/linkmemo_test.py
 """
 import json
+import _tools
+from _tools import check, wait_for
 import os
 import re
 import subprocess
@@ -13,19 +15,18 @@ import time
 import urllib.error
 import urllib.request
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
-os.environ["HUB_LINK_OFFLINE"] = "1"
+os.environ.setdefault("PLOP_RAM_GATE", "0")
+os.environ["PLOP_LINK_OFFLINE"] = "1"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hublm-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="ploplm-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 os.makedirs(tmp + "/Work/_AI작업실")
 os.makedirs(tmp + "/data")
 LOG = tmp + "/ai.log"
-ok_n = 0
 
 # 가짜 CLAUDE.md 프로젝트 지도
 with open(tmp + "/Work/CLAUDE.md", "w", encoding="utf-8") as f:
@@ -39,14 +40,6 @@ with open(tmp + "/Work/CLAUDE.md", "w", encoding="utf-8") as f:
 | 모임자료/ | ~/d | 음악 감상·영화경매 모임 자료 |
 | 폐기앱 | ~/e | 폐기함(2026-11-25) |
 """)
-
-
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
 
 
 # 가짜 AI 스크립트 (claude + agy 겸용)
@@ -110,8 +103,10 @@ if any(x.startswith("--print=") for x in a):
     if not said:
         system, said = "", text
     cid = a[a.index("--conversation") + 1] if "--conversation" in a else "agy-lm-1"
+    context, _, said = ("\n\n" + said).rpartition("[받은 말]\n")   # 현황·기억·안내는 받은 말 앞에 온다
+    system += context
     note("gemini", "talk", system, said)
-    ans = make_talk_reply("제미나이", system + "\n" + said, said.split("[받은 말]\n")[-1])
+    ans = make_talk_reply("제미나이", system, said)
     def out(o):
         sys.stdout.write(json.dumps(o, ensure_ascii=False) + "\n")
         sys.stdout.flush()
@@ -141,9 +136,10 @@ if fmt == "json":
     sys.exit(0)
 
 if "--include-partial-messages" in a:
-    said = prompt.split("[받은 말]\n")[-1]
+    context, _, said = ("\n\n" + prompt).rpartition("[받은 말]\n")   # 현황·기억·안내는 받은 말 앞에 온다
+    system += context
     note("claude", "talk", system, said)
-    ans = make_talk_reply("클로드", system + "\n" + prompt, said)
+    ans = make_talk_reply("클로드", system, said)
     out({"type": "system", "subtype": "init", "session_id": "lm-talk-1"})
     for i in range(0, len(ans), 10):
         out({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": ans[i:i+10]}}})
@@ -179,8 +175,8 @@ cfg = {
 with open(os.path.join(tmp, "data", "config." + "json"), "w", encoding="utf-8") as fp:
     json.dump(cfg, fp, ensure_ascii=False)
 
-os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_CARDS=HERE + "/cards-test.json")
-sys.path.insert(0, HUB)
+os.environ.update(PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_CARDS=HERE + "/cards-test.json")
+sys.path.insert(0, PLOP)
 import dropin     # noqa: E402
 import linkmemo   # noqa: E402
 import store as store_mod   # noqa: E402
@@ -255,7 +251,7 @@ check("일반 작업 부탁은 메모 명령으로 가로채지 않는다",
           "https://art-guide.example/lesson 메모해 줘")))
 
 print("3. dropin.system 에 현재 프로그램·적용 제안 안내 포함 (중괄호 누출 없음)")
-tpl = open(HUB + "/prompts/drop.md", encoding="utf-8").read()
+tpl = open(PLOP + "/prompts/drop.md", encoding="utf-8").read()
 sys_yt = dropin.system(dropin.look("https://youtu.be/shader12345"), tpl, {"hear": True})
 check("유튜브 drop 지시문에 현재 프로그램 목록·[링크메모]·[적용제안] 안내 포함 및 중괄호 없음",
       "[현재 진행 중인 프로그램·프로젝트" in sys_yt and "책장" in sys_yt
@@ -327,33 +323,12 @@ check("context_slim=False 스위치로 예전 전체 첨부 방식 즉시 복귀
       "내용:" in ctx_legacy and "적용 제안:" in ctx_legacy)
 
 # ================================================================ 4. 실제 서버 통합 테스트
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT),
-           PYTHONDONTWRITEBYTECODE="1", FAKE_LM_LOG=LOG, HUB_CARDS=HERE + "/cards-test.json",
-           HUB_PROBE="0", HUB_SUGGEST_CLOCK="0", HUB_LINK_OFFLINE="1", HUB_MEMO="0")   # memo-1210: 뒤에서 읽는 시계는 끄고 본다(tests/memo_1210_test.py 가 따로 봄)
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_SERVER_PORT=str(PORT),
+           PYTHONDONTWRITEBYTECODE="1", FAKE_LM_LOG=LOG, PLOP_CARDS=HERE + "/cards-test.json",
+           PLOP_PROBE="0", PLOP_SUGGEST_CLOCK="0", PLOP_LINK_OFFLINE="1", PLOP_MEMO="0")   # memo-1210: 뒤에서 읽는 시계는 끄고 본다(tests/memo_1210_test.py 가 따로 봄)
 
 
-def call(path, body=None):
-    req = urllib.request.Request(
-        BASE + path,
-        data=json.dumps(body).encode("utf-8") if body is not None else None,
-        headers={"Content-Type": "application/json"},
-        method="POST" if body is not None else "GET",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
-
-
-def wait_for(fn, sec=20):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.15)
-    return None
+call = _tools.caller(BASE)
 
 
 def wait_talk(rid, sec=20):
@@ -364,7 +339,7 @@ def wait_job(jid, sec=30):
     return wait_for(lambda: (lambda j: j if j["status"] in ("done", "failed", "canceled") else None)(call("/jobs/%d" % jid)[1]["job"]), sec)
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
 try:
     print("4. 서버 통합: 유튜브 링크 전송 → 내용·의도 파악 → 적용 후보 메모 자동 저장")
@@ -480,11 +455,10 @@ try:
           t_ctx is not None and "물방울 셰이더 메모를 참고" in t_ctx["text"])
     # 답 뒤에 다른 AI 호출이 로그 끝에 붙을 수 있어서, 마지막 줄이 아니라 이 질문을 담은 호출을 고른다
     q_logs = [json.loads(l) for l in open(LOG, encoding="utf-8").readlines() if "아까 저장한 물방울 셰이더" in l]
-    last_log = q_logs[-1] if q_logs else {"system": ""}
+    memo_part = re.search(r"\[저장해 둔 링크·메모.*?(?=\n\n\[|\Z)", q_logs[-1]["system"] if q_logs else "", re.S)   # 앞서 나눈 대화에 나온 다른 메모 이름은 세지 않는다
+    memo_part = memo_part.group(0) if memo_part else ""
     check("관련 질문 문맥에 해당 메모만 1줄 목차로 들어가고 무관한 메모·긴 요약은 제외됨",
-          "액체 물방울 굴절 셰이더" in last_log["system"]
-          and "카드형 문장 조각" not in last_log["system"]
-          and "적용 제안:" not in last_log["system"])
+          "액체 물방울 굴절 셰이더" in memo_part and "카드형 문장 조각" not in memo_part and "적용 제안:" not in memo_part)
 
     c, d_new = call("/capture", {"text": "https://youtu.be/brandnew99999 이거 봐줘"})
     t_new = wait_talk(d_new["talk"]["reply_id"])
@@ -514,13 +488,12 @@ try:
     c, flt = call("/memos?kind=instagram")
     check("종류 필터 검색 동작", c == 200 and len(flt["items"]) == 1 and flt["items"][0]["kind"] == "instagram")
     print("9. 서버 통합: 링크만 보내면 조용히 담기 (memo-1210)")
-    ai_q = len(open(LOG, encoding="utf-8").readlines())
     c, d_q = call("/capture", {"text": "https://www.instagram.com/reel/QuietKeep777/"})
     t_q = wait_talk(d_q["talk"]["reply_id"])
     mq = call("/memos/%d" % d_q["memo_ids"][0])[1]["item"]
     check("링크만 보내면 바로 답하지 않고 '담아 뒀어요' 한 줄, AI 호출 없음",
           c == 200 and d_q.get("memo") == "keep" and d_q["parts"] == [] and t_q["text"] == "담아 뒀어요."
-          and len(open(LOG, encoding="utf-8").readlines()) == ai_q)
+          and "QuietKeep777" not in open(LOG, encoding="utf-8").read())   # 앞 일의 뒷정리도 AI 를 부르니 이 링크를 읽은 것만 본다
     check("읽는 중으로 담기고 state.memos 에 보임",
           mq["state"] == "reading" and mq["kind"] == "instagram" and call("/state")[1]["memos"]["reading"] >= 1)
     c, d_q2 = call("/capture", {"text": "https://example.org/keep-this 나중에 보게 메모해 둬"})
@@ -538,4 +511,4 @@ finally:
     except Exception:
         srv.kill()
 
-print("\n모두 통과 (%d개)" % ok_n)
+print("\n모두 통과 (%d개)" % check.n)

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """명령줄 프로그램으로 도는 엔진의 공통 부분: 띄우기, 시간 제한, 멈추기, 줄 단위 JSON 읽기."""
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
 import json, os, shutil, signal, subprocess, threading, time
 
@@ -46,8 +47,8 @@ def guard_orphans(p, state):
     """1.16.5 주 프로그램이 끝났는데, 그것이 띄운 딸린 프로그램(MCP 서버 등)이 출력 통로를 물려받아 쥐고 있으면
     표준 출력 읽기가 끝나지 않아 일이 '하는 중'으로 영영 남는다(2026-12-01 일 287, Gemini 검토).
     주 프로그램이 끝나고 잠시 지나도 읽기가 안 끝나면 그 실행 무리(같은 세션)를 끈다. 읽기가 끝났으면 아무것도 하지 않는다."""
-    grace = float(os.environ.get("HUB_ORPHAN_GRACE") or 15)
-    after = float(os.environ.get("HUB_AFTER_RESULT") or 90)
+    grace = float(os.environ.get("PLOP_ORPHAN_GRACE") or 15)
+    after = float(os.environ.get("PLOP_AFTER_RESULT") or 90)
 
     def watch():
         while p.poll() is None:
@@ -83,27 +84,21 @@ class CliRun(Run):
     def __init__(self, engine, req, cmd, stdin_text=None, env=None, cwd=None):
         self.engine, self.req, self.cmd, self.stdin_text = engine, req, cmd, stdin_text
         self.env, self.cwd = env, cwd or req.cwd
-        try:   # vault-1210 키 보관소: 빌려줄 키가 있으면 그 일 전용 가짜 표(PLOP_VAULT_URL·PLOP_VAULT_TICKET)
+        with oops.quiet():   # vault-1210 키 보관소: 빌려줄 키가 있으면 그 일 전용 가짜 표(PLOP_VAULT_URL·PLOP_VAULT_TICKET)
             import keylend
             extra = keylend.env_for(req)
             if extra:
                 self.env = dict(self.env if self.env is not None else os.environ, **extra)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
-        try:   # proj2-1211(219) 그 일 프로젝트의 환경 값(비밀 아닌 것)
+        with oops.quiet():   # proj2-1211(219) 그 일 프로젝트의 환경 값(비밀 아닌 것)
             import projhome
             extra = projhome.env_for(req)
             if extra:
                 self.env = dict(self.env if self.env is not None else os.environ, **extra)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
-        try:   # ports-1211(556) 일마다 빈 포트 하나 (PORT·PLOP_PORT)
+        with oops.quiet():   # ports-1211(556) 일마다 빈 포트 하나 (PORT·PLOP_PORT)
             import ports
             extra = ports.env_for(req)
             if extra:
                 self.env = dict(self.env if self.env is not None else os.environ, **extra)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         self.p = None
         self.killed = False
         self.live = None   # 12-03 파일로 도는 실행 (runlive.Live)
@@ -123,15 +118,11 @@ class CliRun(Run):
             try:
                 os.killpg(os.getpgid(p.pid), signal.SIGTERM)
             except Exception:
-                try:
+                with oops.quiet():
                     p.terminate()
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
         elif p:   # 1.16.5 본체는 끝났는데 딸린 프로그램이 통로를 쥐고 있을 수 있다: 무리째 끈다
-            try:
+            with oops.quiet():
                 os.killpg(p.pid, signal.SIGTERM)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
 
     def events(self):
         if self._detach_ok():
@@ -156,11 +147,9 @@ class CliRun(Run):
         killer = threading.Timer(self.req.timeout, _timeout)
         killer.daemon = True
         killer.start()
-        try:
+        with oops.quiet():
             p.stdin.write((self.stdin_text or "").encode("utf-8"))
             p.stdin.close()
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         state = {"result": None, "text": "", "usage": empty_usage(), "plain": []}
         guard_orphans(p, state)
         for raw in p.stdout:
@@ -239,7 +228,7 @@ class CliRun(Run):
         killer.daemon = True
         killer.start()
         state = {"result": None, "text": "", "usage": empty_usage(), "plain": []}
-        after = float(os.environ.get("HUB_AFTER_RESULT") or 90)
+        after = float(os.environ.get("PLOP_AFTER_RESULT") or 90)
         last = {"at": time.time()}
 
         def stop():
@@ -264,15 +253,13 @@ class CliRun(Run):
 
     def _finish(self, state, returncode, err_tail, started, timed_out):
         if state["result"] is None and state["plain"]:  # 여러 줄에 걸친 JSON 하나로 답하는 프로그램
-            try:
+            with suppress(ValueError):
                 whole = json.loads("".join(state["plain"]))
                 for x in (whole if isinstance(whole, list) else [whole]):
                     if isinstance(x, dict):
                         for ev in self.engine.parse(x, state, self.req) or ():
                             yield ev
                 state["plain"] = []
-            except ValueError:
-                pass
         res = state["result"]
         stderr = " | ".join(err_tail[-5:])[:600]
         if res is None:  # 끝 줄이 없었다: 글만 뱉는 프로그램이거나 중간에 죽음

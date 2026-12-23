@@ -2,17 +2,18 @@
 # -*- coding: utf-8 -*-
 """v1.11 시험: 큰 일을 미션으로 나눠 미션마다 맞는 AI 가 함께 하고, 다른 큰 AI 가 계획과 결과를 한 번씩 본다.  python3 tests/v111_test.py"""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
-os.environ.setdefault("HUB_RAM_GATE", "0")   # 시험은 이 컴퓨터의 램 사정과 상관없이 돈다 (램 문지기 시험은 ram_test.py)
+import _tools
+from _tools import check, wait_for
+os.environ.setdefault("PLOP_RAM_GATE", "0")   # 시험은 이 컴퓨터의 램 사정과 상관없이 돈다 (램 문지기 시험은 ram_test.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub111-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop111-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 os.makedirs(tmp + "/Work/_AI작업실")
 os.makedirs(tmp + "/data")
-ok_n = 0
 
 
 def shim(name, script):
@@ -20,14 +21,6 @@ def shim(name, script):
         f.write('#!/bin/sh\nexec "%s" "%s/%s" "$@"\n' % (sys.executable, HERE, script))
     os.chmod("%s/%s" % (tmp, name), 0o755)
     return "%s/%s" % (tmp, name)
-
-
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
 
 
 CFG = {
@@ -41,14 +34,14 @@ CFG = {
 }
 CFG["brief"] = {"on": False}   # tests-1210 시작 전 브리프(brief-523)가 "프로그램 만들기" 일을 카드 답까지 세워 두던 것
 json.dump(CFG, open(tmp + "/data/config.json", "w"), ensure_ascii=False)
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), PYTHONDONTWRITEBYTECODE="1",
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_SERVER_PORT=str(PORT), PYTHONDONTWRITEBYTECODE="1",
            FAKE_PLAN_DELAY="0.2", FAKE_SLOW="4")
-env.pop("HUB_PARALLEL", None)
-env["HUB_CARDS"] = HERE + "/cards-test.json"   # 못박아 둔 시험용 능력 카드: Claude 등급 5(코드·글·파일·따지기), Gemini 등급 4(조사·긴 자료·그림)
+env.pop("PLOP_PARALLEL", None)
+env["PLOP_CARDS"] = HERE + "/cards-test.json"   # 못박아 둔 시험용 능력 카드: Claude 등급 5(코드·글·파일·따지기), Gemini 등급 4(조사·긴 자료·그림)
 
 # ---------------------------------------------------------------- 1. 서버 없이
-os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_CARDS=HERE + "/cards-test.json")
-sys.path.insert(0, HUB)
+os.environ.update(PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_CARDS=HERE + "/cards-test.json")
+sys.path.insert(0, PLOP)
 import route   # noqa: E402
 import worker  # noqa: E402
 
@@ -81,24 +74,7 @@ check("글에 적힌 말로 나누기를 시킨다", W.ASK_SPLIT.search("미션�
 
 
 # ---------------------------------------------------------------- 서버에서
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
-
-
-def wait_for(fn, sec=25):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.2)
-    return None
+call = _tools.caller(BASE)
 
 
 def job(jid):
@@ -124,7 +100,7 @@ def in_state(jid):
     return next((x for x in call("/state")[1]["jobs"] if x["id"] == jid), None)
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
 try:
     print("3. 큰 일을 미션으로 나눠 함께 하기")
@@ -257,7 +233,7 @@ try:
     check("그만둔다", call("/jobs/%d/cancel" % pid, {})[0] == 200)
     j = done(pid, states=("canceled",))
     check("프로젝트가 그만둔 것으로", j is not None and j["status"] == "canceled")
-    ids = [r[0] for r in __import__("sqlite3").connect(tmp + "/data/hub.db").execute("SELECT id FROM jobs WHERE parent=?", (pid,)).fetchall()]
+    ids = [r[0] for r in __import__("sqlite3").connect(tmp + "/data/plop.db").execute("SELECT id FROM jobs WHERE parent=?", (pid,)).fetchall()]
     ok = wait_for(lambda: all(job(i)["status"] in ("canceled", "done") for i in ids), 15)
     check("딸린 미션도 모두 멈춘다", ok and len(ids) == 4 and any(job(i)["status"] == "canceled" for i in ids))
     check("화면의 일 목록에서 빠진다", in_state(pid) is None)
@@ -284,13 +260,13 @@ try:
     wait_for(lambda: any(m["s"] == "c" for m in job(pid)["missions"]))
     srv.terminate()
     srv.wait(10)
-    srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+    srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
     srv.stdout.readline()
     j = job(pid)
     check("다시 켜진 뒤에도 프로젝트는 하는 중으로 남는다", j["status"] == "running" and j.get("kind") == "project" and in_state(pid) is not None)
     j = done(pid, states=("done", "failed"))
     check("남은 미션을 마저 하고 끝난다", j is not None and j["status"] == "done" and all(m["s"] == "d" for m in j["missions"])
           and "앞 결과 2개 받음" in j["result"]["summary"])
-    print("\n모두 통과 (%d개)" % ok_n)
+    print("\n모두 통과 (%d개)" % check.n)
 finally:
     srv.terminate()

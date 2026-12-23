@@ -9,7 +9,7 @@ if not os.path.exists(CHROME):
 src = open(os.path.join(HERE, "..", "web", "index.html"), encoding="utf-8").read()
 # Inspect the observer installed by the production page.
 tap = "window.__t={mirOps:mirOps,get dirty(){return mirDirty},set dirty(v){mirDirty=v;mirUntil=0}};\n"
-at = src.index("window.__hub={")
+at = src.index("window.__plop={")
 SCENE = r"""
 <pre id="__out" style="display:none"></pre>
 <script>

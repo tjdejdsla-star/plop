@@ -8,7 +8,7 @@ from contextlib import ExitStack
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
-    os.environ.update(HUB_DATA=tmp, HUB_CONFIG=tmp+'/config.json',HUB_MACASK='1')
+    os.environ.update(PLOP_DATA=tmp, PLOP_CONFIG=tmp+'/config.json',PLOP_MACASK='1')
     from engines import codex
     from engines.base import Req, empty_usage
     import outgate, nextact, connectors

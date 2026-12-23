@@ -1,0 +1,54 @@
+name: Release check
+
+# The signed and notarized disk image, taken from a draft release, on clean Macs before anyone else gets it:
+# first install, then the published version updating itself to it, once by hand and once overnight.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Draft release to check
+        required: true
+      from:
+        description: Published release people have now
+        required: true
+
+permissions: {}
+
+env:
+  TAG: ${{ inputs.tag }}
+  FROM: ${{ inputs.from }}
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15, xcode-27]   # xcode-27 runs macOS 27
+        part: [install, update]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: write   # drafts are visible only with write access
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Get the disk image from the draft
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'plop-*.dmg' --dir "$RUNNER_TEMP/dmg"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Install, update, undo, break, remove
+        if: matrix.part == 'install'
+        run: bash .github/scripts/mac-install.sh "$RUNNER_TEMP"/dmg/plop-*.dmg "$FROM"
+      - name: Let the published version update itself
+        if: matrix.part == 'update'
+        run: bash .github/scripts/mac-update.sh "$RUNNER_TEMP"/dmg/plop-*.dmg "$FROM"
+      - name: Keep the logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ matrix.os }}-${{ matrix.part }}
+          path: |
+            ${{ runner.temp }}/mac-install/*.*
+            ${{ runner.temp }}/mac-update/*.*
+          retention-days: 7

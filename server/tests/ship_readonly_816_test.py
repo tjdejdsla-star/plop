@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """플롭-816: 화면만 찍거나 조사만 한 일에는 '올리기'·'넣기' 단추가 붙지 않는다. python3 tests/ship_readonly_816_test.py
-일 #801 '배포판 전체 화면 캡처해 보여주기'는 앱 폴더에서 `cd hub-ios && git log`, CLAUDE.md 읽기만 했다.
+일 #801 '배포판 전체 화면 캡처해 보여주기'는 앱 폴더에서 `cd plop-ios && git log`, CLAUDE.md 읽기만 했다.
 같은 때 다른 일(서랍 끝 저항 넣기)이 앱을 고치자 appupdate 가 이 일도 앱을 고친 것으로 잡아
 '새 판' 카드에 제목이 들어가고, 결과 화면 맨 앞에 '아이폰·맥에 넣기' 단추가 떴다.
 결과 글의 검토 '안 됨', '못 한 것' 문구는 올리기 판정(roundlog.unshipped_text)에 걸리지 않았다."""
 import json, os, sys, tempfile, time
+from _tools import check
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="ship816-"))
 os.environ["HOME"] = tmp
 os.environ["TMPDIR"] = "/nonexistent-ship816"   # 시험 HOME 이 임시 폴더 안이라, 모든 경로가 '임시 자리'로 읽히지 않게
-os.environ["HUB_DATA"] = os.path.join(tmp, "conf")
-os.makedirs(os.environ["HUB_DATA"])
-with open(os.path.join(os.environ["HUB_DATA"], "config.json"), "w") as f:
+os.environ["PLOP_DATA"] = os.path.join(tmp, "conf")
+os.makedirs(os.environ["PLOP_DATA"])
+with open(os.path.join(os.environ["PLOP_DATA"], "config.json"), "w") as f:
     json.dump({"work_dir": "~/Work"}, f)
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -19,26 +20,18 @@ from store import Store
 import appupdate as A
 import roundlog
 
-ok_n = 0
-def check(name, cond, got=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name + ("" if cond or got is None else "  ← %r" % (got,)), flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
-
 
 class W:
     def is_fix(self, j):
         return False
 
 
-ios = os.path.join(tmp, "Work/_AI작업실/projects/hub-ios")
-for d in ("Hub", "HubMac", "AppShared"):
+ios = os.path.join(tmp, "Work/_AI작업실/projects/plop-ios")
+for d in ("Plop", "PlopMac", "AppShared"):
     os.makedirs(os.path.join(ios, d))
-T = [{"key": "plop-iphone", "name": "plop 아이폰 앱", "dirs": [ios + "/Hub", ios + "/AppShared"], "cmd": ["/bin/true"], "result": "", "ok": ""},
-     {"key": "plop-mac", "name": "plop 맥 앱", "dirs": [ios + "/HubMac", ios + "/AppShared"], "cmd": ["/bin/true"], "result": "", "ok": ""}]
-s = Store(os.path.join(tmp, "data", "hub.db"))
+T = [{"key": "plop-iphone", "name": "plop 아이폰 앱", "dirs": [ios + "/Plop", ios + "/AppShared"], "cmd": ["/bin/true"], "result": "", "ok": ""},
+     {"key": "plop-mac", "name": "plop 맥 앱", "dirs": [ios + "/PlopMac", ios + "/AppShared"], "cmd": ["/bin/true"], "result": "", "ok": ""}]
+s = Store(os.path.join(tmp, "data", "plop.db"))
 up = A.Updater(s, W(), targets=T, wait=600)
 proj = os.path.join(tmp, ".claude/projects/-Users-x-Work")
 os.makedirs(proj)
@@ -65,12 +58,12 @@ def pending():
 print("1. 화면만 찍은 일(#801 모양): 앱 폴더를 읽기만 함 → 넣기 카드에 들지 않음")
 cap = job("배포판 전체 화면 캡처해 보여주기", [
     ("Read", {"file_path": ios + "/CLAUDE.md"}),
-    ("Bash", {"command": "cd ~/Work/_AI작업실/projects/hub-ios && git log --oneline -8 && git branch --show-current && git status --short | head; "
+    ("Bash", {"command": "cd ~/Work/_AI작업실/projects/plop-ios && git log --oneline -8 && git branch --show-current && git status --short | head; "
                          "grep -rn \"CURRENT_PROJECT_VERSION\\|MARKETING_VERSION\" Config/*.xcconfig 2>/dev/null | head; ls tools docs"}),
     ("Bash", {"command": "ls -d ~/Applications/plop.app 2>/dev/null; for a in ~/Applications/plop.app; do [ -d \"$a\" ] && "
-                         "/usr/libexec/PlistBuddy -c \"Print CFBundleVersion\" \"$a/Contents/Info.plist\"; done; ls ~/Work/_AI작업실/projects/hub-ios"}),
+                         "/usr/libexec/PlistBuddy -c \"Print CFBundleVersion\" \"$a/Contents/Info.plist\"; done; ls ~/Work/_AI작업실/projects/plop-ios"}),
     ("Grep", {"pattern": "debugPage", "path": ios + "/AppShared"}),
-    ("Bash", {"command": "cd ~/Work/_AI작업실/tmp/plop-802/src && xcodebuild -project Hub.xcodeproj -scheme HubMac build"}),
+    ("Bash", {"command": "cd ~/Work/_AI작업실/tmp/plop-802/src && xcodebuild -project Plop.xcodeproj -scheme PlopMac build"}),
     ("Write", {"file_path": tmp + "/Work/_AI작업실/drafts/플롭-802-화면.html", "content": "x"}),
 ], "sid-capture-0801")
 other_session_edits()
@@ -95,10 +88,10 @@ other_session_edits()
 up.job_done(fix)
 p = pending()
 check("아이폰·맥 넣기 대기에 듦", "서랍 끝 저항 넣기" in p.get("plop-iphone", []) and "서랍 끝 저항 넣기" in p.get("plop-mac", []))
-sed = job("셸로 고친 일", [("Bash", {"command": "cd ~/Work/_AI작업실/projects/hub-ios && sed -i '' 's/a/b/' Hub/X.swift"})], "sid-sed-00001")
+sed = job("셸로 고친 일", [("Bash", {"command": "cd ~/Work/_AI작업실/projects/plop-ios && sed -i '' 's/a/b/' Plop/X.swift"})], "sid-sed-00001")
 up.job_done(sed)
 check("cd 뒤 sed -i 로 고친 일도 듦", "셸로 고친 일" in pending().get("plop-iphone", []))
-red = job("넘김으로 쓴 일", [("Bash", {"command": "cd ~/Work/_AI작업실/projects/hub-ios && echo x > Hub/X.swift"})], "sid-redir-0001")
+red = job("넘김으로 쓴 일", [("Bash", {"command": "cd ~/Work/_AI작업실/projects/plop-ios && echo x > Plop/X.swift"})], "sid-redir-0001")
 up.job_done(red)
 check("cd 뒤 > 로 쓴 일도 듦", "넘김으로 쓴 일" in pending().get("plop-iphone", []))
 
@@ -111,7 +104,7 @@ for c, want in [("cd ~/x && git log --oneline -3 | head", True),
                 ("grep -rn \"a\\|b\" Config/*.xcconfig 2>/dev/null | head", True),
                 ("S=~/x; ls $S 2>&1 | head", True),
                 ("find . -name '*.swift' -delete", False),
-                ("cd ~/x && git checkout -- Hub", False),
+                ("cd ~/x && git checkout -- Plop", False),
                 ("cd ~/x && git branch -D old", False),
                 ("cd ~/x && rsync -a ./ ~/y/", False),
                 ("cat a > b", False),
@@ -123,7 +116,7 @@ for c, want in [("cd ~/x && git log --oneline -3 | head", True),
 print("6. 결과 화면 '올리기' 단추: 바꾼 기록이 없는 캡처 일에는 '안 올림' 문구가 있어도 없음 (검토 지적 1)")
 import types
 import dispatch as D, flow as F, talkreply as TR, nextact, shipgate as G
-st = Store(os.path.join(tmp, "data2", "hub.db"))
+st = Store(os.path.join(tmp, "data2", "plop.db"))
 D.ensure(st)
 F.ensure(st)
 
@@ -165,12 +158,12 @@ def buttons(jid, head, missed):
 
 
 CAP_CALLS = [("Read", {"file_path": ios + "/CLAUDE.md"}),
-             ("Bash", {"command": "cd ~/Work/_AI작업실/projects/hub-ios && git log --oneline -3"}),
-             ("Bash", {"command": "cd ~/Work/_AI작업실/tmp/plop-802/src && xcodebuild -scheme HubMac build > ~/Work/_AI작업실/tmp/plop-802/b.log 2>&1; "
+             ("Bash", {"command": "cd ~/Work/_AI작업실/projects/plop-ios && git log --oneline -3"}),
+             ("Bash", {"command": "cd ~/Work/_AI작업실/tmp/plop-802/src && xcodebuild -scheme PlopMac build > ~/Work/_AI작업실/tmp/plop-802/b.log 2>&1; "
                                   "cd .. && mv mac/a.png old/a.png; rsync -a ./ ~/Work/_AI작업실/tmp/plop-802/x/"}),
              ("Bash", {"command": "cd $TMPDIR && cat > chk.mjs <<'EOF'\nrm -rf /\nEOF\nnode chk.mjs"}),
              ("Write", {"file_path": os.path.expanduser("~/Work/_AI작업실/drafts/플롭-802-화면.html"), "content": "x"}),
-             ("Edit", {"file_path": os.path.expanduser("~/Work/_AI작업실/tmp/plop-802/src/HubMac/App.swift"), "old_string": "a", "new_string": "b"})]
+             ("Edit", {"file_path": os.path.expanduser("~/Work/_AI작업실/tmp/plop-802/src/PlopMac/App.swift"), "old_string": "a", "new_string": "b"})]
 PHRASES = ["배포 반영은 못 했어요", "운영 서버에는 아직 안 올렸어요", "앱은 고치지 않았고, 운영에는 올리지 않았어요"]
 for i, ph in enumerate(PHRASES):
     jid = done_job("배포판 전체 화면 캡처해 보여주기", CAP_CALLS, "sid-cap-81600%d" % i)
@@ -206,4 +199,4 @@ for raw, want in [("배포판 전체 화면 캡처해 보여주기", None), ("�
                   ("배포해 줘", "said"), ("이거 고쳐서 배포까지 해 줘", "said"), ("고친 거 배포하고 확인해", "said"), ("운영 서버에 반영해 줘", "said")]:
     check("%s → %s" % (raw, want), G.intent(raw) == want, G.intent(raw))
 
-print("\n모두 통과: %d개" % ok_n)
+print("\n모두 통과: %d개" % check.n)

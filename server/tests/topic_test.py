@@ -12,7 +12,7 @@ assert topic_of("", known, "점심 메뉴 찾아 줘") is None
 assert topic_of(None, []) is None
 
 d = tempfile.mkdtemp()
-s = Store(os.path.join(d, "hub.db"))
+s = Store(os.path.join(d, "plop.db"))
 a = s.add_job(1, "r", "가 하기", "작업실", [], status="queued")
 s.update_job(a, topic="책장")
 b = s.add_job(1, "r", "나 하기", "작업실", [], status="queued", body="[플롭 고치기] 고쳐")
@@ -20,7 +20,7 @@ s.finish_job(a, "끝", None)
 st = s.state()
 assert st["done"][0]["topic"] == "책장", st["done"]
 assert s.topics() == ["책장"]
-s2 = Store(os.path.join(d, "hub.db"))                           # 다시 열면 옛 플롭 고치기 일에 주제가 채워진다
+s2 = Store(os.path.join(d, "plop.db"))                           # 다시 열면 옛 플롭 고치기 일에 주제가 채워진다
 assert s2.job(b)["topic"] == FIX_TOPIC
 assert [j.get("topic") for j in s2.state()["jobs"] if j["id"] == b] == [FIX_TOPIC]
 print("topic_test 통과")

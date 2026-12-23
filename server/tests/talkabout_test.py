@@ -3,19 +3,21 @@
 """끝난 일로 대화 시작하기 시험(talkabout.py): /talk/new {job}, 맥락 붙이기, about 을 실은 말은 그 일에 이어서 시키기, state.talk_about.
 가짜 Claude 로 돈다. python3 tests/talkabout_test.py"""
 import json, os, subprocess, sys, tempfile, threading, time, urllib.request, urllib.error
+import _tools
+from _tools import check, wait_for
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hubabout-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plopabout-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
-           HUB_AGY=tmp + "/none", HUB_CODEX=tmp + "/none", HUB_CARDS=HERE + "/../cards.json", PYTHONDONTWRITEBYTECODE="1",
-           HUB_SELF_RESTART="0", HUB_SESSIONS_DIR=tmp + "/sessions", HUB_RAM_GATE="0", HUB_PROBE="0")
-env.pop("HUB_PARALLEL", None)
-env.pop("HUB_FEEDBACK_MODE", None)
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=WORK, PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=tmp + "/claude",
+           PLOP_AGY=tmp + "/none", PLOP_CODEX=tmp + "/none", PLOP_CARDS=HERE + "/../cards.json", PYTHONDONTWRITEBYTECODE="1",
+           PLOP_SELF_RESTART="0", PLOP_SESSIONS_DIR=tmp + "/sessions", PLOP_RAM_GATE="0", PLOP_PROBE="0")
+env.pop("PLOP_PARALLEL", None)
+env.pop("PLOP_FEEDBACK_MODE", None)
 for d in (WORK + "/_AI작업실", tmp + "/data", tmp + "/sessions"):
     os.makedirs(d)
 with open(tmp + "/data/config.json", "w") as f:
@@ -23,35 +25,9 @@ with open(tmp + "/data/config.json", "w") as f:
 with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nprintf "%%s\\n----\\n" "$*" >> "%s/args.log"\ntee -a "%s/args.log" | "%s" "%s/fake_claude.py" "$@"\n' % (tmp, tmp, sys.executable, HERE))
 os.chmod(tmp + "/claude", 0o755)
-ok_n = 0
 
 
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
-
-
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
-
-
-def wait_for(fn, sec=25):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.2)
-    return None
+call = _tools.caller(BASE)
 
 
 def talk(tid):
@@ -87,7 +63,6 @@ def first_text_at(reply):
     return next((e[0] for e in EV if e[1] == "talk" and e[2].get("id") == reply and e[2].get("text")), None)
 
 
-
 def args_log():
     try:
         return open(tmp + "/args.log", encoding="utf-8").read()
@@ -109,12 +84,12 @@ def n_jobs():
     return len(s.get("jobs") or []) + len(s.get("done") or [])
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
 threading.Thread(target=listen, daemon=True).start()
 time.sleep(0.5)
 try:
-    print("0. 이 기능이 있는 허브인지")
+    print("0. 이 기능이 있는 plop 인지")
     st, s = call("/state")
     check("state.talk_about = true", s.get("talk_about") is True)
     check("놓고 이야기하는 결과는 아직 없음", s.get("talk_about_now") is None)
@@ -135,8 +110,8 @@ try:
     st, r = call("/talk/new", {"job": jid})
     check("ok 와 about: %s" % r, st == 200 and r.get("ok") and r["about"]["job"] == jid and r["about"]["title"])
     L = call("/state")[1]
-    hub_line = next((t for t in L["talk"] if (t.get("extra") or {}).get("about")), None)
-    check("대화 기록에 hub 말풍선 한 줄과 extra.about", hub_line and hub_line["role"] == "hub" and hub_line["extra"]["about"]["job"] == jid and "결과를 놓고" in hub_line["text"])
+    plop_line = next((t for t in L["talk"] if (t.get("extra") or {}).get("about")), None)
+    check("대화 기록에 plop 말풍선 한 줄과 extra.about", plop_line and plop_line["role"] == "hub" and plop_line["extra"]["about"]["job"] == jid and "결과를 놓고" in plop_line["text"])
     check("state.talk_about_now 가 그 일", (L.get("talk_about_now") or {}).get("job") == jid)
 
     print("4. about 을 실은 물음: 대화 AI 가 그 결과를 맥락으로 받는다")
@@ -200,6 +175,6 @@ try:
     talk_done(r["talk"]["reply_id"])
     check("새 대화에는 맥락이 없음", "[이 대화가 놓고 이야기하는 결과]" not in args_log())
 
-    print("\n모두 통과: %d개" % ok_n)
+    print("\n모두 통과: %d개" % check.n)
 finally:
     srv.terminate()

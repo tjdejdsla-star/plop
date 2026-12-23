@@ -3,14 +3,14 @@
 """1.16.5 사진+할 일+캘린더 부탁이 4분 걸린 것 고치기 확인 (일 278, 2026-12-01). 임시 폴더에만 씀.
 python3 tests/v1165_slow_test.py"""
 import os, sys, tempfile, types
-os.environ.setdefault("HUB_RAM_GATE", "0")
-tmp = tempfile.mkdtemp(prefix="hub1165")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
+tmp = tempfile.mkdtemp(prefix="plop1165")
 os.makedirs(tmp + "/Work", exist_ok=True)
-os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work")
+os.environ.update(PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_TALK_FRONT="0")   # 규칙이 가르는 길
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 if os.path.exists(HERE + "/cards-test.json"):
-    os.environ.setdefault("HUB_CARDS", HERE + "/cards-test.json")
+    os.environ.setdefault("PLOP_CARDS", HERE + "/cards-test.json")
 
 import store, worker  # noqa: E402
 from engines import claude_code  # noqa: E402
@@ -31,11 +31,11 @@ claude_code.CliRun = lambda eng, req, cmd, **kw: got.setdefault("cmd", cmd)
 fake = types.SimpleNamespace(bin=lambda: "claude", conf={}, env=lambda r: {},
                              _kit=lambda r: {"settings": None, "claudeai": True, "schema": None, "note": ""})   # polish-1210 harness-1203 이 start() 에 self._kit 을 더함 → 가짜 엔진에도 (kit 없을 때의 기본값)
 os.makedirs(tmp + "/data/run", exist_ok=True)
-claude_code.ClaudeCode.start(fake, Req("work", "x", system="s", tools="full", job_id=1, hub_url="http://127.0.0.1:1", data_dir=tmp + "/data", here=tmp))
+claude_code.ClaudeCode.start(fake, Req("work", "x", system="s", tools="full", job_id=1, plop_url="http://127.0.0.1:1", data_dir=tmp + "/data", here=tmp))
 cmd = got["cmd"]
 ok("--disallowedTools" in cmd and cmd[cmd.index("--disallowedTools") + 1] == "AskUserQuestion", cmd)
 got.clear()
-claude_code.ClaudeCode.start(fake, Req("work", "x", system="s", tools="full", job_id=2, hub_url="http://127.0.0.1:1", data_dir=tmp + "/data", here=tmp, light=True, model="sonnet"))
+claude_code.ClaudeCode.start(fake, Req("work", "x", system="s", tools="full", job_id=2, plop_url="http://127.0.0.1:1", data_dir=tmp + "/data", here=tmp, light=True, model="sonnet"))
 cmd = got["cmd"]
 i = cmd.index("--disallowedTools")
 ok(cmd[i + 2].startswith("--"), "뒤 인자를 도구 이름으로 먹지 않게: %s" % cmd)

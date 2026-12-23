@@ -2,10 +2,13 @@
 # -*- coding: utf-8 -*-
 """workmore-1211 시험. python3 tests/workmore_1211_test.py"""
 import json, os, sqlite3, subprocess, sys, tempfile, time, urllib.request, urllib.error, urllib.parse
+import _tools
+from _tools import wait_for
+check = _tools.Check(stop=False)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-sys.path.insert(0, HUB)
+PLOP = os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 import _kit  # noqa: E402
@@ -23,47 +26,21 @@ for name, body in (("claude", '#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' 
         f.write(body)
     os.chmod(T + "/" + name, 0o755)
 G = dict(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t", HOME=T + "/home")
-env = dict(os.environ, HOME=T + "/home", HUB_DATA=DATA, HUB_CONFIG=DATA + "/config.json", HUB_WORK_DIR=T + "/Work",
-           HUB_PORT=str(PORT), HUB_CLAUDE=T + "/claude", HUB_CODEX=T + "/none", HUB_AGY=T + "/none", HUB_GH=T + "/gh",
-           FAKE_GH_DIR=GHD, HUB_SITE_ROOT=T + "/sites", HUB_GITPR_WATCH="0", HUB_DIFFX_WATCH="0", HUB_MODELS_REFRESH="0", HUB_BACKUP_DAILY="0", PLOP_CLAUDE_PROJECTS=T + "/cprojects", PLOP_CODEX_SESSIONS=T + "/csessions",
-           HUB_PROBE="0", HUB_SELF_RESTART="0", HUB_SIGNALS="0", HUB_MEMO="0", HUB_AWAKE="0", HUB_RAM_GATE="0",
+env = dict(os.environ, HOME=T + "/home", PLOP_DATA=DATA, PLOP_CONFIG=DATA + "/config.json", PLOP_WORK_DIR=T + "/Work",
+           PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=T + "/claude", PLOP_CODEX=T + "/none", PLOP_AGY=T + "/none", PLOP_GH=T + "/gh",
+           FAKE_GH_DIR=GHD, PLOP_SITE_ROOT=T + "/sites", PLOP_GITPR_WATCH="0", PLOP_DIFFX_WATCH="0", PLOP_MODELS_REFRESH="0", PLOP_BACKUP_DAILY="0", PLOP_CLAUDE_PROJECTS=T + "/cprojects", PLOP_CODEX_SESSIONS=T + "/csessions",
+           PLOP_PROBE="0", PLOP_SELF_RESTART="0", PLOP_SIGNALS="0", PLOP_MEMO="0", PLOP_AWAKE="0", PLOP_RAM_GATE="0",
            PLOP_LINK_OFF="1", PYTHONDONTWRITEBYTECODE="1", **{k: v for k, v in G.items() if k != "HOME"})
-for k in ("HUB_PARALLEL", "PLOP_INSIDE"):
+for k in ("PLOP_PARALLEL", "PLOP_INSIDE"):
     env.pop(k, None)
-os.environ.update(FAKE_GH_DIR=GHD, HUB_DATA=DATA, HUB_SITE_ROOT=T + "/sites")
-bad = []
+os.environ.update(FAKE_GH_DIR=GHD, PLOP_DATA=DATA, PLOP_SITE_ROOT=T + "/sites")
 
 
-def check(name, ok, info=None):
-    print(("  통과  " if ok else "  실패  ") + name + ("" if ok else "  " + str(info)[:900]), flush=True)
-    if not ok:
-        bad.append(name)
-
-
-
-
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=120) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
-
-
-def wait_for(fn, sec=40):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.3)
-    return None
+call = _tools.caller(BASE, 120)
 
 
 def db(sql, args=()):
-    c = sqlite3.connect(DATA + "/hub.db")
+    c = sqlite3.connect(DATA + "/plop.db")
     c.row_factory = sqlite3.Row
     try:
         return [dict(r) for r in c.execute(sql, args)]
@@ -76,7 +53,6 @@ def jl(path, rows):
     with open(path, "w") as f:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
-
 
 
 import re  # noqa: E402
@@ -160,7 +136,7 @@ git(T + "/repo", "commit", "-q", "-m", "plop #5: 첫 고침")
 json.dump({"issues": ["https://github.com/a/b/issues/7"]}, open(GHD + "/state.json", "w"))
 json.dump({"devices": [{"token": "tok-secret-123", "env": "dev", "at": 1}]}, open(DATA + "/push-devices.json", "w"))
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=open(T + "/srv.err", "w"))
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=open(T + "/srv.err", "w"))
 srv.stdout.readline()
 try:
     # ---- 1) 예약: 횟수·끝·같은 줄·기록
@@ -186,7 +162,7 @@ try:
     wait_for(lambda: call("/jobs/%d" % j2)[1]["job"]["status"] == "done", 90)
 
     # ---- 2) 찾기: 대화·메모
-    c0 = sqlite3.connect(DATA + "/hub.db")
+    c0 = sqlite3.connect(DATA + "/plop.db")
     c0.execute("INSERT INTO talk(role, text, at) VALUES('me', '고양이 밥 주기 잊지 말기', ?)", (time.time(),))
     c0.execute("UPDATE jobs SET notes=? WHERE id=?", (json.dumps([{"at": time.time(), "t": "펭귄 그림은 왼쪽에"}]), j1))
     c0.commit()
@@ -201,14 +177,14 @@ try:
     # ---- 3) 백업 되살리기
     c, d = call("/backup", {"why": "시험"})
     name = d.get("name")
-    c0 = sqlite3.connect(DATA + "/hub.db")
+    c0 = sqlite3.connect(DATA + "/plop.db")
     c0.execute("INSERT INTO kv(k, v) VALUES('after_backup', '1')")
     c0.commit()
     c0.close()
     check("되살리기 confirm 없으면 400", call("/backup/restore", {"name": name})[0] == 400)
     check("없는 백업 404", call("/backup/restore", {"name": "plop-백업-20000101-000000.zip", "confirm": True})[0] == 404)
     c, d = call("/backup/restore", {"name": name, "confirm": True})
-    check("되살리기", c == 200 and d["restart"] is True and "hub.db" in d["restored"] and d["before"] != name and "다시 켜야" in d["say"], d)
+    check("되살리기", c == 200 and d["restart"] is True and "plop.db" in d["restored"] and d["before"] != name and "다시 켜야" in d["say"], d)
     check("되살린 뒤 백업 뒤에 생긴 것 없음", not db("SELECT k FROM kv WHERE k='after_backup'"))
     check("되살리기 전 백업 남음", any(x["name"] == d.get("before") for x in call("/backup")[1]["items"]))
     check("백업 7개까지", call("/backup")[1]["keep"] == 7)
@@ -282,8 +258,8 @@ try:
 finally:
     srv.terminate()
     srv.wait(10)
-os.environ["HUB_DATA"] = DATA
+os.environ["PLOP_DATA"] = DATA
 check("매일 백업: 하루 안이면 안 함", wm.daily_once() is None)
 check("매일 백업: 하루 지나면 함", (wm.daily_once(now=time.time() + 25 * 3600) or {}).get("why") == "매일 저절로")
-print("\n%s  (실패 %d)" % ("모두 통과" if not bad else "실패: " + ", ".join(bad), len(bad)))
-sys.exit(1 if bad else 0)
+print("\n%s  (실패 %d)" % ("모두 통과" if not check.bad else "실패: " + ", ".join(check.bad), len(check.bad)))
+sys.exit(1 if check.bad else 0)

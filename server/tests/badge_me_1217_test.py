@@ -10,10 +10,10 @@ sys.dont_write_bytecode = True
 with tempfile.TemporaryDirectory(prefix="badgeme-") as tmp:
     with open(tmp + "/config.json", "w") as f:
         json.dump({"notify": {"quiet": "", "ring": []}}, f)
-    os.environ.update(HUB_WORK_DIR=tmp, HUB_DATA=tmp, HUB_CONFIG=tmp + "/config.json", HUB_LINK="0", HUB_PROBE="0")
+    os.environ.update(PLOP_WORK_DIR=tmp, PLOP_DATA=tmp, PLOP_CONFIG=tmp + "/config.json", PLOP_LINK="0", PLOP_PROBE="0")
     import store, dispatch, flow
     from channels import apns
-    st = store.Store(str(Path(tmp) / "hub.db"))
+    st = store.Store(str(Path(tmp) / "plop.db"))
     dispatch.ensure(st)
     flow.ensure(st)
     flow.patch_apns(st)

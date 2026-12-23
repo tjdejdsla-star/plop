@@ -63,32 +63,32 @@ const state = {asks:[], jobs:[], done:[], worker:'idle', msgs:[], talk:[], mine:
       await open();
       assert.deepEqual(await packs.locator('button').allTextContents(),Object.values(expected).map(v=>v.label));
       assert(await packs.evaluate(el=>[el,...el.children].every(b=>b.scrollWidth<=b.clientWidth+1 && b.getBoundingClientRect().right<=innerWidth)));
-      assert.equal(await page.evaluate(()=>__hub.snd().set.pk),'gpt');
+      assert.equal(await page.evaluate(()=>__plop.snd().set.pk),'gpt');
       assert.deepEqual(await packs.evaluate(el=>{
         const lines={};
         for(const b of el.children){const top=b.offsetTop;lines[top]=(lines[top]||0)+1}
         return Object.values(lines)
       }),[3]);
-      await page.evaluate(pk=>{localStorage.hub9snd=JSON.stringify({pk,s:'low',night:1,ui:0})},width===320?'pudding':width===768?'candy':'wood');
+      await page.evaluate(pk=>{localStorage.plop9snd=JSON.stringify({pk,s:'low',night:1,ui:0})},width===320?'pudding':width===768?'candy':'wood');
       await open();
-      const old=await page.evaluate(()=>JSON.parse(localStorage.hub9snd));
+      const old=await page.evaluate(()=>JSON.parse(localStorage.plop9snd));
       assert.deepEqual([old.pk,old.s,old.night,old.ui],['gpt','low',1,0]);
       offline=width===1440;
       await page.evaluate(w=>{
         played.length=0;
-        __hub.sndSet('pk','acorn');
-        if(w===320)__hub.sndSet('s','off');
-        else if(w===1440)__hub.sfx('send');
-        else __hub.sndSet('pk','island');
+        __plop.sndSet('pk','acorn');
+        if(w===320)__plop.sndSet('s','off');
+        else if(w===1440)__plop.sfx('send');
+        else __plop.sndSet('pk','island');
       },width);
       await page.waitForTimeout(550);
       const sounds=await page.evaluate(()=>played);
       assert.deepEqual(sounds,[]);
       offline=false;
-      await page.evaluate(()=>localStorage.removeItem('hub9snd'));
+      await page.evaluate(()=>localStorage.removeItem('plop9snd'));
       await open();
       assert.deepEqual(await page.evaluate(()=>played),[]);
-      await page.evaluate(()=>__hub.sndSet('h','off'));
+      await page.evaluate(()=>__plop.sndSet('h','off'));
       // Slow decode: retain only the last choice. The old theme must not chime later.
       await page.evaluate(()=>{
         for(const id of ['acorn','island','gpt']) document.querySelector('[data-sn="pk:'+id+'"]').click();
@@ -98,12 +98,12 @@ const state = {asks:[], jobs:[], done:[], worker:'idle', msgs:[], talk:[], mine:
       for(const id of Object.keys(expected)){
         await page.evaluate(()=>played.length=0);
         await select(id).click();
-        await page.waitForFunction(()=>__hub.snd().state==='running');
+        await page.waitForFunction(()=>__plop.snd().state==='running');
         await verifyPreview(id);
         await page.waitForTimeout(610); // 알림은 연속 호출 제한을 적용한다.
-        await page.evaluate(()=>__hub.sfx('done',null,'alert'));
+        await page.evaluate(()=>__plop.sfx('done',null,'alert'));
         await page.waitForFunction(n=>played.some(([t,pk])=>Math.abs(t-n)<.001&&pk>.01&&pk<.31),doneSeconds(id));
-        assert.equal(await page.evaluate(()=>JSON.parse(localStorage.hub9snd).pk),id);
+        assert.equal(await page.evaluate(()=>JSON.parse(localStorage.plop9snd).pk),id);
         assert.equal(await select(id).getAttribute('aria-pressed'),'true');
       }
       if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/sound-'+width+'.png'});
@@ -117,22 +117,22 @@ const state = {asks:[], jobs:[], done:[], worker:'idle', msgs:[], talk:[], mine:
       assert.ok(await page.evaluate(()=>stops>0));
       await page.evaluate(()=>{played.length=0});
       await page.evaluate(()=>{
-        __hub.sndSet('ui',1);
+        __plop.sndSet('ui',1);
         for(const cue of ['tab','tick','tap','open','shut','sheet','sheetx','on','off','ok','no','warn','answer','step','send','think','gulp','join','land','pinch']){
-          __hub.sfx(cue);
+          __plop.sfx(cue);
         }
-        __hub.sfx('warn',null,'drop');
-        __hub.sfx('press',null,'alert');
+        __plop.sfx('warn',null,'drop');
+        __plop.sfx('press',null,'alert');
       });
       await page.waitForTimeout(340);
       assert.deepEqual(await page.evaluate(()=>played),[]);
-      await page.evaluate(()=>__hub.sfx('press',null,'drop'));
+      await page.evaluate(()=>__plop.sfx('press',null,'drop'));
       await page.waitForFunction(()=>played.some(([d,pk])=>d>0&&pk>.004));
-      assert.deepEqual(await page.evaluate(()=>__hub.snd().log.map(x=>x[1])),['press']);
+      assert.deepEqual(await page.evaluate(()=>__plop.snd().log.map(x=>x[1])),['press']);
       await page.locator('#wdS .s3g[aria-label="소리"]').getByText('끔',{exact:true}).click();
       await page.evaluate(()=>played.length=0);
       await select('gpt').click();
-      await page.evaluate(()=>{__hub.sfx('press',null,'drop');__hub.sfx('done',null,'alert')});
+      await page.evaluate(()=>{__plop.sfx('press',null,'drop');__plop.sfx('done',null,'alert')});
       await page.waitForTimeout(325);
       assert.deepEqual(await page.evaluate(()=>played),[]);
       assert.deepEqual(errors,[]);

@@ -1,30 +1,21 @@
 # -*- coding: utf-8 -*-
 """sandbox-1203 고치기 일 샌드박스: 쓰기 자리, 설정 합치기, 밖에서 다시 돌리기 거르기, approve 의 거절, worker 의 고르기.
-실제 Claude 는 부르지 않는다. 실행: cd hub && python3 tests/sandbox_1203_test.py"""
+실제 Claude 는 부르지 않는다. 실행: cd plop && python3 tests/sandbox_1203_test.py"""
 import json, os, sys, tempfile, types
+import _tools
+check = _tools.Check(stop=False)
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-os.environ.setdefault("HUB_DATA", tempfile.mkdtemp(prefix="sbxt-"))
+os.environ.setdefault("PLOP_DATA", tempfile.mkdtemp(prefix="sbxt-"))
 import jobsbox as J
-
-ok = bad = 0
-
-
-def check(name, cond):
-    global ok, bad
-    if cond:
-        ok += 1
-    else:
-        bad += 1
-        print("FAIL", name)
 
 
 T = tempfile.mkdtemp(prefix="sbx-")
 WORK = os.path.join(T, "Work")
-LIVE = os.path.join(WORK, "_AI작업실", "projects", "hub")
-WS = os.path.join(WORK, "_AI작업실", "projects", "plop-고치기사본", "9", "hub")
-for d in (LIVE, WS, os.path.join(WORK, "_AI작업실", "projects", "hub-ios"), os.path.join(WORK, ".claude")):
+LIVE = os.path.join(WORK, "_AI작업실", "projects", "plop")
+WS = os.path.join(WORK, "_AI작업실", "projects", "plop-고치기사본", "9", "plop")
+for d in (LIVE, WS, os.path.join(WORK, "_AI작업실", "projects", "plop-ios"), os.path.join(WORK, ".claude")):
     os.makedirs(d, exist_ok=True)
 with open(os.path.join(WORK, ".claude", "settings.json"), "w") as f:
     json.dump({"permissions": {"allow": ["WebSearch"], "deny": ["Bash(rm:*)"]}}, f)
@@ -35,8 +26,8 @@ real = os.path.realpath
 check("사본이 첫 자리", R[0] == real(WS))
 check("사진 자리 두 꼴", any(r.endswith("플롭-9") for r in R) and any(r.endswith("플롭-9-*") for r in R))
 check("원본은 없음", not any(real(LIVE) == r or r.startswith(real(LIVE) + "/") for r in R))
-check("앱 아닌 일은 hub-ios 없음", not any(r.endswith("hub-ios") for r in R))
-check("앱 일은 hub-ios·Developer", any(r.endswith("hub-ios") for r in RA) and any(r.endswith("Library/Developer") for r in RA))
+check("앱 아닌 일은 plop-ios 없음", not any(r.endswith("plop-ios") for r in R))
+check("앱 일은 plop-ios·Developer", any(r.endswith("plop-ios") for r in RA) and any(r.endswith("Library/Developer") for r in RA))
 check("설정 write 더하기", "/x/y" in J.write_roots(WS, 9, WORK, "d", "t", LIVE, c={"write": ["/x/y"]}))
 
 s = J.settings(R, LIVE, WORK, c={})
@@ -89,15 +80,15 @@ check("거절 말에 사본", WS.replace(os.path.expanduser("~"), "~") in J.refu
 
 check("앱 일 알아봄", J.is_app({"title": "아이폰 서랍 단추 고치기"}) and not J.is_app({"title": "plop 서버 알림 글 고치기"}))
 check("켜기 기본", J.on("fix", c={}) and not J.on("fix", c={"off": True}) and not J.on("work", c={}))
-os.environ["HUB_JOB_SANDBOX"] = "0"
+os.environ["PLOP_JOB_SANDBOX"] = "0"
 check("환경 변수로 끔", not J.on("fix", c={}))
-del os.environ["HUB_JOB_SANDBOX"]
+del os.environ["PLOP_JOB_SANDBOX"]
 p = J.plan({"title": "plop 웹 고치기"}, WS, 9, WORK, "_AI작업실/drafts", "_정리대기", LIVE, c={})
 check("plan 꼴", p["cwd"] == os.path.dirname(WS) and p["ws"] == WS and p["settings"]["sandbox"]["filesystem"]["denyWrite"][0].endswith("/9/base") and p["roots"] == R and "샌드박스" in p["note"] and p["settings"]["sandbox"]["enabled"])
 
 # approve.py 의 거르기
 import importlib
-os.environ["HUB_SBX"] = json.dumps({"roots": R, "cwd": WS, "log": os.path.join(T, "sbx.log")})
+os.environ["PLOP_SBX"] = json.dumps({"roots": R, "cwd": WS, "log": os.path.join(T, "sbx.log")})
 import approve
 importlib.reload(approve)
 check("approve: 보통 Bash 는 그냥", approve._sbx_check("Bash", {"command": "echo x > /etc/x"}) is None)
@@ -108,10 +99,10 @@ log = open(os.path.join(T, "sbx.log")).read().strip().split("\n")
 check("approve: 기록 두 줄", len(log) == 2 and json.loads(log[0])["ok"] is False and json.loads(log[1])["ok"] is True)
 d, msg = approve.decide("Bash", {"command": "cp a ~/Work/b", "dangerouslyDisableSandbox": True})
 check("approve: decide 가 묻지 않고 거절", d == "deny" and "샌드박스" in msg)
-del os.environ["HUB_SBX"]
+del os.environ["PLOP_SBX"]
 check("approve: 샌드박스 아닌 일은 그대로", approve._sbx_check("Bash", {"command": "echo x > ~/Work/a", "dangerouslyDisableSandbox": True}) is None)
 
-# claude_code 엔진이 --settings·HUB_SBX 를 싣는지 (실행은 하지 않는다)
+# claude_code 엔진이 --settings·PLOP_SBX 를 싣는지 (실행은 하지 않는다)
 from engines import claude_code as CC
 captured = {}
 
@@ -125,7 +116,7 @@ CC.CliRun = FakeRun
 eng = CC.ClaudeCode("claude", {"type": "claude_code"})
 from engines.base import Req
 data = tempfile.mkdtemp(prefix="sbxd-")
-req = Req("work", "hi", system="SYS", model="sonnet", cwd=os.path.dirname(WS), tools="full", job_id=9, hub_url="http://127.0.0.1:1", data_dir=data, here=HERE)
+req = Req("work", "hi", system="SYS", model="sonnet", cwd=os.path.dirname(WS), tools="full", job_id=9, plop_url="http://127.0.0.1:1", data_dir=data, here=HERE)
 req.job = {"title": "plop 웹 고치기"}
 req.sbx = p
 eng.start(req)
@@ -135,17 +126,17 @@ check("엔진: --settings 에 샌드박스", st["sandbox"]["enabled"] is True)
 check("엔진: 작업 폴더 사본 상자", captured["cwd"] == os.path.dirname(WS))
 check("엔진: 지킬 것 알림", "[샌드박스]" in captured["system"])
 mcp = json.load(open(cmd[cmd.index("--mcp-config") + 1]))
-check("엔진: approve 에 HUB_SBX", json.loads(mcp["mcpServers"]["hub"]["env"]["HUB_SBX"])["roots"][0] == os.path.realpath(WS))
+check("엔진: approve 에 PLOP_SBX", json.loads(mcp["mcpServers"]["plopgate"]["env"]["PLOP_SBX"])["roots"][0] == os.path.realpath(WS))
 check("엔진: --settings 하나", cmd.count("--settings") == 1)
 captured.clear()
-req2 = Req("work", "hi", system="SYS", model="sonnet", cwd=WORK, tools="full", job_id=10, hub_url="http://127.0.0.1:1", data_dir=data, here=HERE)
+req2 = Req("work", "hi", system="SYS", model="sonnet", cwd=WORK, tools="full", job_id=10, plop_url="http://127.0.0.1:1", data_dir=data, here=HERE)
 req2.job = {"title": "보고서 쓰기"}
 eng.start(req2)
 cmd = captured["cmd"]
 mcp = json.load(open(cmd[cmd.index("--mcp-config") + 1]))
-check("엔진: 보통 일은 HUB_SBX 없음", "HUB_SBX" not in mcp["mcpServers"]["hub"]["env"])
+check("엔진: 보통 일은 PLOP_SBX 없음", "PLOP_SBX" not in mcp["mcpServers"]["plopgate"]["env"])
 check("엔진: 보통 일은 샌드박스 없음", "--settings" not in cmd or "sandbox" not in json.loads(cmd[cmd.index("--settings") + 1]))
 check("엔진: 보통 일 지킬 것 없음", "[샌드박스]" not in captured["system"])
 
-print("ok %d, bad %d" % (ok, bad))
-sys.exit(1 if bad else 0)
+print("ok %d, bad %d" % (check.n, len(check.bad)))
+sys.exit(1 if len(check.bad) else 0)

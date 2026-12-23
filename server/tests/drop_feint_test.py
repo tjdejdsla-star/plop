@@ -11,7 +11,7 @@ src = open(os.path.join(HERE, "..", "web", "index.html"), encoding="utf-8").read
 # 화면 시계를 가짜로 바꿔 한 장면(1/60초)씩 밟는다(drop_join_test.py 와 같은 것)
 CLOCK = re.search(r'CLOCK = """(.*?)"""', open(os.path.join(HERE, "drop_join_test.py"), encoding="utf-8").read(), re.S).group(1)
 head = src.index("<script>\n(function(){\nfunction Spring")
-at = src.index("window.__hub={")
+at = src.index("window.__plop={")
 # eval 은 시험용 사본에만 끼운다(진짜 화면에는 없음). 안쪽 변수를 읽으려는 것으로, 아래 적힌 글만 받는다
 TAP = "window.__ev=function(s){ return eval(s) };\n"
 SCENE = r"""

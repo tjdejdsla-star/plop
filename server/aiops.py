@@ -17,6 +17,7 @@ POST /import/session {engine, id}  → {job, thread, resume: true|false} 그 대
 끄기: config "aiops": {"off": true}
 """
 from __future__ import annotations
+from contextlib import suppress
 
 import copy
 import glob
@@ -30,6 +31,7 @@ import time
 import config
 import hooks
 import oops
+import sys
 
 SRV = None
 MKEY, CKEY = "models_cache", "models_custom"
@@ -133,7 +135,7 @@ def try_model(name, mid):
         return "그 AI 를 이 Mac 에서 쓸 수 없어요."
     try:
         run = eng.start(Req("plan", "ok 라고만 답해 주세요.", model=mid, cwd=W.WORK_DIR, tools="none", timeout=int(conf().get("try_timeout") or 90),
-                            hub_url=getattr(SRV.WORKER, "hub_url", None), data_dir=W.DATA, here=W.HERE, light=True))
+                            plop_url=getattr(SRV.WORKER, "plop_url", None), data_dir=W.DATA, here=W.HERE, light=True))
         res = None
         for ev in run.events():
             if ev.get("t") == "result":
@@ -159,15 +161,13 @@ def set_custom(store, name, mid, on):
 
 
 # ------------------------------------------------------------ AI 진단 (252·928)
+@oops.give('', OSError, subprocess.SubprocessError)
 def _version(path):
-    try:
-        r = subprocess.run([path, "--version"], capture_output=True, timeout=10, stdin=subprocess.DEVNULL)
-        if r.returncode != 0:
-            return ""
-        out = (r.stdout or r.stderr or b"").decode("utf-8", "replace").strip().splitlines()
-        return out[0][:80] if out else ""
-    except (OSError, subprocess.SubprocessError):
+    r = subprocess.run([path, "--version"], capture_output=True, timeout=10, stdin=subprocess.DEVNULL)
+    if r.returncode != 0:
         return ""
+    out = (r.stdout or r.stderr or b"").decode("utf-8", "replace").strip().splitlines()
+    return out[0][:80] if out else ""
 
 
 def engine_diag(store, name):
@@ -201,12 +201,10 @@ def engine_diag(store, name):
     bad = store.q("SELECT id, error FROM jobs WHERE engine=? AND IFNULL(error,'')<>'' ORDER BY IFNULL(finished,0) DESC LIMIT 1", (name,))
     lines.append("마지막 오류: %s" % (("일 #%d · %s" % (bad[0]["id"], " ".join(str(bad[0]["error"]).split())[:160])) if bad else "없어요"))
     text = "\n".join(lines)
-    try:
+    with oops.quiet():
         import diag
         text = diag.scrub(text)
         lines = text.splitlines()
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return {"engine": name, "lines": lines, "text": text}
 
 
@@ -268,12 +266,10 @@ def _env(nxt, self, req):
 
 
 # ------------------------------------------------------------ 하위 에이전트·맥락 (96·372·392)
+@oops.give(None)
 def _ts(v):
-    try:
-        import expert
-        return expert._ts(v)
-    except Exception:
-        return None
+    import expert
+    return expert._ts(v)
 
 
 def _short(s, n=160):
@@ -352,12 +348,10 @@ def _state(out):
         return None
     for j in out.get("jobs") or []:
         if isinstance(j, dict) and j.get("status") == "running" and isinstance(j.get("id"), int):
-            try:
+            with oops.quiet():
                 c = scan(j["id"])["ctx"]
                 if c:
                     j["ctx"] = c
-            except Exception as _oops_e:
-                oops.note(_oops_e)
     return None
 
 
@@ -370,20 +364,18 @@ def _finish(_none, jid, *a):
     j = store.job(int(jid)) or {}
     if not j.get("session_id"):
         return None
-    import handoff
     import worker as W
+    import handoff
     handoff.write(W.DATA, int(jid), j, j.get("engine") or "AI", j.get("model") or "", "context", sid=j["session_id"], work_dir=W.WORK_DIR)
     _say(int(jid), "맥락이 %d%% 차서, 다음에 이어 시키면 넘김 파일을 들고 새 세션으로 이어 해요." % c["pct"])
     return None
 
 
 def _say(jid, text):
-    try:
+    with oops.quiet():
         import gitpr
         if gitpr.SRV:
             return gitpr.say(jid, text)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     SRV.STORE.note(jid, text, quiet=True)
 
 
@@ -438,7 +430,7 @@ def _codex_dir():
 
 def _head(path, n=80):
     out = []
-    try:
+    with suppress(OSError):
         with open(path, encoding="utf-8", errors="replace") as f:
             for i, ln in enumerate(f):
                 if i >= n:
@@ -449,8 +441,6 @@ def _head(path, n=80):
                     continue
                 if isinstance(o, dict):
                     out.append(o)
-    except OSError:
-        pass
     return out
 
 
@@ -512,7 +502,7 @@ def sessions(limit=30):
 def _tail(path, n=12):
     """그 대화의 마지막 말 몇 개(넘김 파일에 붙일 것)."""
     said = []
-    try:
+    with suppress(OSError):
         with open(path, encoding="utf-8", errors="replace") as f:
             for ln in f:
                 try:
@@ -532,14 +522,12 @@ def _tail(path, n=12):
                 if t.strip() and not t.lstrip().startswith("<"):
                     said.append("%s: %s" % (who, _short(t, 600)))
                     said = said[-n:]
-    except OSError:
-        pass
     return "\n".join(said)
 
 
 def import_session(store, engine, sid):
-    import dispatch
     import worker as W
+    import dispatch
     s = next((x for x in sessions(200) if x["engine"] == engine and x["id"] == sid), None)
     if not s:
         return None
@@ -576,9 +564,8 @@ def _loop():
         try:
             refresh(SRV.STORE)
         except Exception as e:
-            import sys
-            sys.stderr.write("[hub] aiops models: %s %s\n" % (type(e).__name__, str(e)[:160]))
-        time.sleep(float(os.environ.get("HUB_MODELS_EVERY") or 6 * 3600))
+            sys.stderr.write("[plop] aiops models: %s %s\n" % (type(e).__name__, str(e)[:160]))
+        time.sleep(float(os.environ.get("PLOP_MODELS_EVERY") or 6 * 3600))
 
 
 def install(srv):
@@ -622,10 +609,8 @@ def install(srv):
         c = E.confs().get(known(name)) or {}
         eng = E.get(name)
         found = None
-        try:
+        with suppress(Exception):
             found = eng.where() if eng and hasattr(eng, "where") else None
-        except Exception:
-            pass
         return {"cmd": c.get("bin"), "args_extra": c.get("args_extra") or [], "found": found}
 
     def r_run_set(h, qs, name):
@@ -704,6 +689,6 @@ def install(srv):
     hooks.around(ecli.CliRun, "__init__", _cli_init, by="aiops")
     hooks.around(claude_code.ClaudeCode, "env", _env, by="aiops")
     hooks.around(codex.Codex, "env", _env, by="aiops")
-    if os.environ.get("HUB_MODELS_REFRESH") != "0":
+    if os.environ.get("PLOP_MODELS_REFRESH") != "0":
         threading.Thread(target=_loop, daemon=True, name="aiops-models").start()
     return True

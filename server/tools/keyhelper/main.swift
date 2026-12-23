@@ -8,7 +8,7 @@
 //   (2) 정해 둔 자리(빌드 때 박음)의 server.py 를 돌리며 (3) launchd 가 띄운 것이고
 //   (4) 파이썬·dyld 끼워 넣기 환경 변수가 없어야 한다.
 // - 키 값은 명령 줄에 오지 않는다(넣을 때 표준 입력, 꺼낼 때 표준 출력).
-// - PARENT_REQ, HUB_DIR 은 build.sh 가 만드는 Build.swift 에 있다.
+// - PARENT_REQ, PLOP_DIR 은 build.sh 가 만드는 Build.swift 에 있다.
 // 끝 번호: 0 됨, 2 없음, 3 열쇠고리 잠김, 4 부른 쪽 거절, 5 그 밖의 문제, 6 쓰는 법 틀림
 import Foundation
 import Security
@@ -62,11 +62,11 @@ func signedAs(_ pid: pid_t, _ reqText: String) -> Bool {
     return SecCodeCheckValidity(c, [], r) == errSecSuccess
 }
 
-// HUB_DIR 이 "~/" 로 시작하면(나눠 주는 판) 이 사용자의 집 폴더 기준. 집 자리는 환경 변수(HOME)가 아니라 계정 정보에서 읽는다.
-func hubDir() -> String {
-    guard HUB_DIR.hasPrefix("~/") else { return HUB_DIR }
+// PLOP_DIR 이 "~/" 로 시작하면(나눠 주는 판) 이 사용자의 집 폴더 기준. 집 자리는 환경 변수(HOME)가 아니라 계정 정보에서 읽는다.
+func plopDir() -> String {
+    guard PLOP_DIR.hasPrefix("~/") else { return PLOP_DIR }
     guard let pw = getpwuid(getuid()), let home = pw.pointee.pw_dir else { quit(5, "집 폴더를 알 수 없어요.") }
-    return String(cString: home) + String(HUB_DIR.dropFirst(1))
+    return String(cString: home) + String(PLOP_DIR.dropFirst(1))
 }
 
 let SAFE_FLAGS: Set<String> = ["-u", "-B", "-I", "-s", "-E", "-O", "-OO"]
@@ -81,7 +81,7 @@ func checkCaller() {
     while k < pa.args.count && SAFE_FLAGS.contains(pa.args[k]) { k += 1 }
     guard k < pa.args.count else { quit(4, "plop 서버가 부른 것이 아니에요(인자).") }
     let script = URL(fileURLWithPath: pa.args[k]).resolvingSymlinksInPath().path
-    let want = URL(fileURLWithPath: hubDir() + "/server.py").resolvingSymlinksInPath().path
+    let want = URL(fileURLWithPath: plopDir() + "/server.py").resolvingSymlinksInPath().path
     guard script == want else { quit(4, "plop 서버가 부른 것이 아니에요(자리).") }
     guard parentOf(ppid) == 1 else { quit(4, "plop 서버가 부른 것이 아니에요(띄운 쪽).") }
     for e in pa.env where BAD_ENV.contains(where: { e.hasPrefix($0) }) {
@@ -151,7 +151,7 @@ let argv = CommandLine.arguments
 guard argv.count >= 2 else { quit(6, "쓰는 법: plop-keyhelper ping | version | put <이름> | get <이름> | del <이름>") }
 let cmd = argv[1]
 if cmd == "ping" { exit(ping()) }
-if cmd == "version" { print("plop-keyhelper 1\t" + hubDir()); exit(0) }
+if cmd == "version" { print("plop-keyhelper 1\t" + plopDir()); exit(0) }
 guard argv.count == 3, argv[2].range(of: "^[A-Za-z0-9_.-]{1,40}$", options: .regularExpression) != nil else {
     quit(6, "키 이름은 영문·숫자·.-_ 로 40자 안에서.")
 }

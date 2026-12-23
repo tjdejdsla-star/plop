@@ -3,10 +3,13 @@
 """gitpr-1211 gh 와 PR 의 한살이 시험.  python3 tests/gitpr_1211_test.py
 가짜 gh(tests/fake_gh.py)와 임시 git 저장소만 쓴다. 'GitHub' 주소는 pushInsteadOf 로 임시 bare 저장소에 올라간다."""
 import json, os, sqlite3, subprocess, sys, tempfile, time, urllib.request, urllib.error
+import _tools
+from _tools import wait_for
+check = _tools.Check(stop=False)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-sys.path.insert(0, HUB)
+PLOP = os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 import _kit  # noqa: E402
@@ -24,21 +27,14 @@ for name, body in (("claude", '#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' 
         f.write(body)
     os.chmod(T + "/" + name, 0o755)
 G = dict(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t", HOME=T + "/home")
-env = dict(os.environ, HOME=T + "/home", HUB_DATA=DATA, HUB_CONFIG=DATA + "/config.json", HUB_WORK_DIR=T + "/Work",
-           HUB_PORT=str(PORT), HUB_CLAUDE=T + "/claude", HUB_CODEX=T + "/none", HUB_AGY=T + "/none", HUB_GH=T + "/gh",
-           FAKE_GH_DIR=GHD, HUB_SITE_ROOT=T + "/sites", HUB_GITPR_TICK="1",
-           HUB_PROBE="0", HUB_SELF_RESTART="0", HUB_SIGNALS="0", HUB_MEMO="0", HUB_AWAKE="0", HUB_RAM_GATE="0",
+env = dict(os.environ, HOME=T + "/home", PLOP_DATA=DATA, PLOP_CONFIG=DATA + "/config.json", PLOP_WORK_DIR=T + "/Work",
+           PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=T + "/claude", PLOP_CODEX=T + "/none", PLOP_AGY=T + "/none", PLOP_GH=T + "/gh",
+           FAKE_GH_DIR=GHD, PLOP_SITE_ROOT=T + "/sites", PLOP_GITPR_TICK="1",
+           PLOP_PROBE="0", PLOP_SELF_RESTART="0", PLOP_SIGNALS="0", PLOP_MEMO="0", PLOP_AWAKE="0", PLOP_RAM_GATE="0",
            PLOP_LINK_OFF="1", PYTHONDONTWRITEBYTECODE="1", **{k: v for k, v in G.items() if k != "HOME"})
-for k in ("HUB_PARALLEL", "PLOP_INSIDE"):
+for k in ("PLOP_PARALLEL", "PLOP_INSIDE"):
     env.pop(k, None)
-os.environ.update(FAKE_GH_DIR=GHD, HUB_DATA=DATA, HUB_SITE_ROOT=T + "/sites")
-bad = []
-
-
-def check(name, ok, info=None):
-    print(("  통과  " if ok else "  실패  ") + name + ("" if ok else "  " + str(info)[:900]), flush=True)
-    if not ok:
-        bad.append(name)
+os.environ.update(FAKE_GH_DIR=GHD, PLOP_DATA=DATA, PLOP_SITE_ROOT=T + "/sites")
 
 
 def sh(*cmd, cwd=None):
@@ -58,24 +54,7 @@ def gh_calls():
         return []
 
 
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
-
-
-def wait_for(fn, sec=40):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.3)
-    return None
+call = _tools.caller(BASE)
 
 
 def repo(name, url):
@@ -115,7 +94,7 @@ def rec(jid):
 
 
 def db(sql, args=()):
-    c = sqlite3.connect(DATA + "/hub.db")
+    c = sqlite3.connect(DATA + "/plop.db")
     c.row_factory = sqlite3.Row
     try:
         return [dict(r) for r in c.execute(sql, args)]
@@ -132,9 +111,9 @@ def job_done(text):
 
 # ---- 0) 서버 없이: gh 상태·규칙·요청 주소·커밋 본문
 import gitpr  # noqa: E402
-os.environ["HUB_GH"] = T + "/none"
+os.environ["PLOP_GH"] = T + "/none"
 check("gh 없으면 install", gitpr.gh_check()["state"] == "install")
-os.environ["HUB_GH"] = T + "/gh"
+os.environ["PLOP_GH"] = T + "/gh"
 gh_state(auth=False)
 check("로그인 안 됐으면 login", gitpr.gh_check()["state"] == "login")
 gh_state()
@@ -176,7 +155,7 @@ else:
     check("worksite.COMMIT_BODY 자리", False, "앵커가 안 들어감")
 
 gh_state()
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=open(T + "/srv.err", "w"))
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=open(T + "/srv.err", "w"))
 srv.stdout.readline()
 try:
     # ---- 1) gh 상태·설치·로그인
@@ -218,8 +197,7 @@ try:
     c, d = call("/site/%d/pr" % j1)
     check("GET PR 꼴", c == 200 and d["state"] == "open" and d["checks"] == "running" and d["review"] == "none" and d["mergeable"] is True
           and isinstance(d["prs"], list), d)
-    c, st = call("/state")
-    x = next((dd.get("x") for dd in st.get("done") or [] if dd.get("id") == j1), None)
+    x = wait_for(lambda: next((dd.get("x") for dd in call("/state")[1].get("done") or [] if dd.get("id") == j1), None), 10)   # 바뀐 파일 수는 뒤에서 센다
     check("state.done[].x.pr", isinstance(x, dict) and x.get("pr") == {"number": 7, "state": "open", "checks": "running"}, x)
     check("합치기 confirm 없으면 400", call("/site/%d/pr/merge" % j1, {})[0] == 400)
     check("닫기 confirm 없으면 400", call("/site/%d/pr/close" % j1, {})[0] == 400)
@@ -311,5 +289,5 @@ finally:
     except Exception:
         srv.kill()
 
-print("\n%d개 실패" % len(bad) if bad else "\n모두 통과")
-sys.exit(1 if bad else 0)
+print("\n%d개 실패" % len(check.bad) if check.bad else "\n모두 통과")
+sys.exit(1 if check.bad else 0)

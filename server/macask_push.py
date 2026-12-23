@@ -7,6 +7,7 @@ mac-screen(127.0.0.1:8790)이 창이 새로 뜨거나 모두 닫힐 때 Mac 안�
 """
 import sys
 import time
+import notice
 
 NID = "mac-ask"
 _last = {"at": 0.0, "shown": False}
@@ -28,7 +29,6 @@ def _note_new(n, direct, badge):
 
 def install(routes, bad):
     from channels import apns
-    import notice
 
     def r_macask(h, qs):
         d = h.body(limit=2048)
@@ -60,4 +60,4 @@ def install(routes, bad):
         return {"ok": True, "sent": sent}
 
     routes.append((r"/internal/macask", "POST", r_macask))
-    sys.stderr.write("[hub] Mac 허용 창 알림 붙음\n")
+    sys.stderr.write("[plop] Mac 허용 창 알림 붙음\n")

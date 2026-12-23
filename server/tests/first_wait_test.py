@@ -1,24 +1,15 @@
 # -*- coding: utf-8 -*-
 """1.16.7 첫 글자 문지기: 대화 AI 가 talk_first_wait 초 동안 아무 말이 없으면 다음 AI 에게 넘긴다."""
 import json, os, sys, tempfile, threading, time
-HUB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from _tools import check
+PLOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 tmp = tempfile.mkdtemp(prefix="firstwait-")
 os.makedirs(tmp + "/data")
 json.dump({"talk_first_wait": 1}, open(tmp + "/data/config.json", "w"))
-os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp, HUB_RAM_GATE="0", HUB_SELF_RESTART="0")
-sys.path.insert(0, HUB)
+os.environ.update(PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp, PLOP_RAM_GATE="0", PLOP_SELF_RESTART="0")
+sys.path.insert(0, PLOP)
 import config  # noqa: E402
 import store as _store, worker as _worker  # noqa: E402
-
-ok_n = 0
-
-
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name)
-    if not cond:
-        sys.exit(1)
-    ok_n += 1
 
 
 class SlowRun:
@@ -67,4 +58,4 @@ reply2 = st.add_talk("hub", "", done=False)
 n = len(fast.runs)
 w._talk(reply2, "안녕", "test", False)
 check("바로 답하면 넘기지 않는다", len(fast.runs) == n)
-print("모두 통과 (%d)" % ok_n)
+print("모두 통과 (%d)" % check.n)

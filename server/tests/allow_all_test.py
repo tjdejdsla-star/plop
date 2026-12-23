@@ -2,24 +2,16 @@
 # -*- coding: utf-8 -*-
 """전부 허용 모드 시험 (2026-11-28): 켜면 일반 작업은 묻지 않고, 위험한 일은 그대로 묻거나 막고, 끄면 원래대로.  python3 tests/allow_all_test.py"""
 import os, sys, tempfile
-os.environ.setdefault("HUB_RAM_GATE", "0")
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub-allowall-"))
-os.environ["HUB_DATA"] = tmp
-os.environ.pop("HUB_CONFIG", None)
+from _tools import check
+os.environ.setdefault("PLOP_RAM_GATE", "0")
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop-allowall-"))
+os.environ["PLOP_DATA"] = tmp
+os.environ.pop("PLOP_CONFIG", None)
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config, permissions as P  # noqa: E402
 
 WORK = tmp + "/Work"
 os.makedirs(WORK + "/_AI작업실")
-n = 0
-
-
-def check(name, cond):
-    global n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    n += 1
 
 
 def how(cmd):
@@ -118,4 +110,4 @@ check("보통을 고르면 전부는 내려가고 보통으로", P.allow_level()
 save({"allow_level": "every"})
 check("자동 허용 전부를 고르면 확인 수준은 안 묻기로 보인다", P.overview()["preset"] == "none")
 save({"allow_level": "off"})
-print("모두 통과 (%d)" % n)
+print("모두 통과 (%d)" % check.n)

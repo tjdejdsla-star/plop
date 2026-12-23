@@ -6,19 +6,21 @@
 약속:  API.md
 """
 from __future__ import annotations
+from contextlib import suppress
+import oldnames  # names-1222 먼저 깔린 plop 의 옛 이름을 가장 먼저 옮겨 읽는다
+import devkit  # runtime-1222 Apple 개발자 도구가 없는 Mac
 import oops  # c1-1210
-import base64, binascii, copy, hmac, html, json, os, queue, re, socket, subprocess, sys, threading, time, unicodedata
+import base64, binascii, contextlib, copy, gzip, hashlib, hmac, html, json, os, re, socket, subprocess, sys, threading, time, unicodedata
 from datetime import datetime
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
-try:   # watch-1210 멈춤 살피기: kill -USR1 <pid> 하면 모든 스레드의 지금 위치가 server.log 에 남는다 (디버거·비밀번호 창 없이)
+with oops.quiet():   # watch-1210 멈춤 살피기: kill -USR1 <pid> 하면 모든 스레드의 지금 위치가 server.log 에 남는다 (디버거·비밀번호 창 없이)
     import faulthandler as _fh, signal as _sig
     _fh.register(_sig.SIGUSR1, all_threads=True)
-except Exception as _oops_e:
-    oops.note(_oops_e)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.modules.setdefault("server", sys.modules[__name__])   # 켠 서버의 이름은 __main__ 이다. 조각이 server 를 부를 때 기록 없는 서버가 하나 더 읽혀 권한 찾기를 가로채지 않게 한다
 import workfolders
 import request_scope
 import super_check
@@ -28,20 +30,24 @@ import store as store_mod, usage, worker as worker_mod, autoallow, rules, rememb
 import connectors, cloud  # noqa: E402  v1.13 바깥 연결
 import card as card_mod  # noqa: E402  알림 카드·오늘 자료 모양
 import access_guard  # noqa: E402  보안 1130: 터널로 온 요청의 Cloudflare 로그인 증표를 직접 확인
+import localweb  # noqa: E402  bind-1222 켤 때 DNS 를 기다리지 않는 웹 서버
 import localpeer  # noqa: E402  12-18 맡긴 일 안에서 권한·허락·키·터미널 바꾸기 막기
 import hooks, plugins  # noqa: E402  조각이 끼어드는 자리, 붙는 조각 목록
+import feed  # noqa: E402  열린 화면마다 보낼 것의 줄(/events)
 import sendgate  # noqa: E402  sendgate-1217 Super 도 메일·메신저로 보내기는 카드
 import plopdelivery  # noqa: E402,F401  notif-1217 뒤처리 일 표시(notifkey.AFTERCARE)를 켤 때 알림
 import permmode  # noqa: E402  perm-1210 권한 단계 하나 (Basic·Manual·Auto·Super, 입력창·줄·프로젝트·AI 마다)
+import html as html_mod, shutil, shutil as _sh, signal, tempfile, traceback as _tb
+import outgate, talkretry
 
 
 def _perm_lookup(jid):
     """perm-1210 일 → 부탁(entry)·줄·프로젝트·AI. permmode 가 줄·프로젝트마다 정한 단계를 찾을 때 쓴다."""
     out = {}
-    try:
-        r = STORE.q("SELECT j.entry_id, j.topic, j.engine, e.src, k.v AS request_level FROM jobs j LEFT JOIN entries e ON e.id=j.entry_id LEFT JOIN kv k ON k.k='reqperm:entry:'||j.entry_id WHERE j.id=?", (int(jid),))
+    with oops.quiet():
+        r = STORE.q("SELECT j.entry_id, j.topic, j.engine, e.src, k.v AS request_level, c.v AS capped FROM jobs j LEFT JOIN entries e ON e.id=j.entry_id LEFT JOIN kv k ON k.k='reqperm:entry:'||j.entry_id LEFT JOIN kv c ON c.k='reqcap:entry:'||j.entry_id WHERE j.id=?", (int(jid),))
         if r:
-            out = {"entry": r[0]["entry_id"], "project": r[0]["topic"], "engine": r[0]["engine"], "src": r[0]["src"]}   # src: 바깥 통로면 Basic 까지(대조 317)
+            out = {"entry": r[0]["entry_id"], "project": r[0]["topic"], "engine": r[0]["engine"], "src": r[0]["src"], "capped": r[0]["capped"]}   # src: 바깥 통로면 Basic 까지(대조 317)
         if r and r[0]["request_level"]:
             out["request_level"] = json.loads(r[0]["request_level"])
         t = STORE.q("SELECT i.thread, t.project FROM thread_items i LEFT JOIN threads t ON t.id=i.thread WHERE i.kind='job' AND i.ref=?", (int(jid),))
@@ -49,8 +55,6 @@ def _perm_lookup(jid):
             out["thread"] = t[0]["thread"]
             if t[0]["project"]:
                 out["project"] = t[0]["project"]
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return out
 
 
@@ -72,9 +76,9 @@ try:
 except ImportError:
     find = sessions = None
 
-VERSION = "1.17.1"  # 무엇이 바뀌었는지는 CHANGELOG.md
+VERSION = "1.18.0"  # 무엇이 바뀌었는지는 CHANGELOG.md
 AGENT_ID = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
-DATA = os.environ.get("HUB_DATA") or os.path.join(HERE, "data")
+DATA = os.environ.get("PLOP_DATA") or os.path.join(HERE, "data")
 FIX_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 FIX_NOTE = "이 일에서 허락한 플롭 고치기"
 MAX_BODY = 64 * 1024
@@ -125,7 +129,6 @@ RID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 
 def capture_digest(body):
     """입력 순서에 무관한 JSON 지문. 첨부 순서는 보존하고 큰 base64는 묶어 복사하지 않는다."""
-    import hashlib
     if isinstance(body.get("files"), list):
         files = []
         for file in body["files"]:
@@ -141,7 +144,7 @@ def capture_digest(body):
 
 
 class SentOnce:
-    """번호별 진행 중 요청은 기다리고, 끝난 응답은 같은 hub.db를 다시 열어도 돌려준다."""
+    """번호별 진행 중 요청은 기다리고, 끝난 응답은 같은 자료 파일을 다시 열어도 돌려준다."""
 
     def __init__(self, keep=300, wait=60, store=None):
         self.keep, self.wait, self.lock = keep, wait, threading.Lock()
@@ -293,7 +296,8 @@ def video_record(p, size):
     base = os.path.splitext(p)[0]
     info = {}
     try:
-        out = subprocess.run(["/usr/bin/swift", VIDEOSHOT, p, base + "-장면", "4"], capture_output=True, text=True, timeout=180).stdout
+        cmd = devkit.swift("plop-videoshot", VIDEOSHOT)
+        out = subprocess.run(cmd + [p, base + "-장면", "4"], capture_output=True, text=True, timeout=180).stdout if cmd else ""
         info = json.loads(out.strip().splitlines()[-1]) if out.strip() else {}
     except (OSError, subprocess.SubprocessError, ValueError):
         info = {}
@@ -328,11 +332,9 @@ class Bad(Exception):
 
 def allowed_hosts():
     hosts = {"127.0.0.1", "localhost", "[::1]"}
-    try:
+    with suppress(OSError):
         with open(os.path.join(DATA, "hosts.txt"), encoding="utf-8") as f:
             hosts |= {l.strip().lower() for l in f if l.strip() and not l.startswith("#")}
-    except OSError:
-        pass
     return hosts
 
 
@@ -341,7 +343,6 @@ _TF = {"m": None, "v": ""}
 
 def _testflight_build():
     """원본과 독립 배포 사본에서 전송에 성공한 판 중 최신 번호를 쓴다."""
-    import plopdelivery
     return max((_original_testflight_build(), plopdelivery.uploaded()), key=lambda v: int(v or 0))
 
 
@@ -364,7 +365,7 @@ def _original_testflight_build():
 
 
 def _from_job(self):
-    """이 연결을 연 프로세스가 맡긴 일인가. lsof 가 0.1초쯤 걸려 연결마다 한 번만 본다(같은 연결은 같은 프로세스)."""
+    """이 연결을 연 프로세스가 맡긴 일인가. 연결마다 한 번만 본다(같은 연결은 같은 프로세스)."""
     if not hasattr(self, "_fj"):
         self._fj = localpeer.from_job(self.client_address, self.server.server_address[1], _term_pids())
     return self._fj
@@ -377,13 +378,11 @@ def _term_pids():
 
 
 def shortcut_key():
-    try:   # vault-1210: 키 보관소로 옮겼으면 거기서(옛 파일은 지워도 됨)
+    with oops.quiet():   # vault-1210: 키 보관소로 옮겼으면 거기서(옛 파일은 지워도 됨)
         import keybox
         v = keybox.get("shortcut.key")
         if v:
             return v.strip()
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     try:
         with open(os.path.join(DATA, "shortcut.key"), encoding="utf-8") as f:
             return f.read().strip()
@@ -392,32 +391,35 @@ def shortcut_key():
 
 
 def broadcaster():
-    """상태가 바뀌면 열려 있는 화면 모두에 전체 상태를 보낸다."""
+    """상태가 바뀌면 열려 있는 화면 모두에 보낸다. 보는 화면이 없으면 만들지 않고, 몰려오는 바뀜은 묶는다."""
     while True:
         _dirty.wait()
-        time.sleep(0.05)
+        time.sleep(0.03)
         _dirty.clear()
-        try:
-            data = json.dumps(full_state(), ensure_ascii=False)
-        except Exception:
+        if not CLIENTS:
             continue
-        push("state", data)
+        t = time.monotonic()
+        try:
+            now = feed.State(full_state(), at=t)
+        except Exception as e:
+            oops.note(e)
+            continue
+        push("state", now)
+        took = time.monotonic() - t
+        time.sleep(min(0.3, max(0.05, took * 1.5)))   # 일이 몰릴 때 상태 만들기가 다른 일의 자리를 다 쓰지 않게. 답의 첫 글자도 이만큼 늦어지니 길지 않게
 
 
 def push(event, data):
     with CLIENTS_LOCK:
         for q in list(CLIENTS):
-            try:
-                q.put_nowait((event, data))
-            except queue.Full:
-                pass
+            q.put(event, data)
 
 
 _LINK_OK = {"screen": re.compile(r"^https://[A-Za-z0-9.-]+(:\d+)?(/[^\s\"'<>]*)?$"),
             "vnc": re.compile(r"^vnc://[A-Za-z0-9.-]+(:\d+)?$")}
 
 
-def hub_links():
+def plop_links():
     """설정 파일의 links 에서 화면에 내려 줄 주소만 고른다 (v1.7.1).
     screen 은 https:// 만, vnc 는 vnc://호스트[:포트] 만. 없으면 None."""
     try:
@@ -433,7 +435,7 @@ def hub_links():
     return out or None
 
 
-def hub_services():
+def plop_services():
     """설정 services: 설정 화면 '내 서비스'에 바로 가기로 보일 내 주소 [{label, url, note?, mac?}]. mac 이면 그 Mac 화면에서만 열림."""
     out = []
     for s in config.get().get("services") or []:
@@ -453,9 +455,10 @@ HOOKS = hooks.known("server", hooks.table(("full_state",)))   # hooks.post(serve
 
 def full_state():
     """화면에 보내는 state. 조각이 붙인 다듬기(hooks)까지 거친 것."""
-    out = _full_state_core()
-    if HOOKS["full_state"]["post"]:
-        out = hooks.run_post(HOOKS, "full_state", out)
+    with glance():
+        out = _full_state_core()
+        if HOOKS["full_state"]["post"]:
+            out = hooks.run_post(HOOKS, "full_state", out)
     return out
 
 
@@ -478,11 +481,9 @@ def _full_state_core():
                 d["file"]["play_url"] = "/jobs/%s/file?play=1" % d["id"]
             if f[1] != "audio":
                 d["thumb"] = "/done/%s/thumb" % d["id"]
-        try:
+        with oops.quiet():
             if d.get("id") and H._explain_file(d.get("path")):
                 d["explain"] = "/done/%s/explain" % d["id"]   # plopfix-86: 결과를 그림으로도 설명
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         pairs = shots.get(d.get("id"))
         if pairs:   # plopfix-341: 고친 앱의 전후 실제 화면. 설명 그림 자리(explain)에는 전후를 한 장에 붙인 그림을 넣어 앱을 새로 넣지 않아도 보이게 한다
             d["shots"] = H._shots_public(d["id"], pairs)
@@ -493,36 +494,27 @@ def _full_state_core():
             if (d.get("file") or {}).get("kind") == "text":
                 # shortcut: 지금 아이폰 앱은 글 결과(.md)가 있으면 그림 대신 글을 먼저 보인다. 이름에서 .md 를 떼면 그림이 보인다. 앱이 shots 를 읽게 되면 이 줄을 지운다
                 d["file"]["name"] = os.path.splitext(d["file"]["name"])[0]
-    links = hub_links()
+    links = plop_links()
     if links:
         out["links"] = links
-    mine = hub_services()
+    mine = plop_services()
     if mine:
         out["services"] = mine
     out["me"] = aboutme.brief(STORE)   # 기억해 둔 것의 수 (목록은 GET /me)
-    try:
+    with oops.quiet():
         import notifseen
         out["notif_seen"] = notifseen.get(STORE)   # 12-03 통합 알림 읽음(at·asks), 아이폰·맥이 같이 씀
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    try:
-        import outgate
+    with oops.quiet():
         out["report_level"] = outgate.level()   # 1.15.1 보고 수준 easy·mid·pro (화면이 위치·AI 말을 보일지 정함)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    try:
+    with oops.quiet():
         ss = sessions_state()
         if ss:
             out["sessions"] = ss   # 이 컴퓨터에 열려 있는 AI 세션 (v1.12)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
-    try:  # v1.13 바깥 연결: 클라우드 작업은 세션 현황 옆에 따로 (이 Mac 의 세션과 섞지 않는다)
+    with oops.quiet():   # v1.13 바깥 연결: 클라우드 작업은 세션 현황 옆에 따로 (이 Mac 의 세션과 섞지 않는다)
         out["connectors"] = [{k: i[k] for k in ("kind", "label", "state")} for i in connectors.status()["items"]]
         c = cloud.summary()
         if c["at"]:
             out["cloud"] = dict({k: c[k] for k in ("total", "busy", "wait", "idle", "at", "age", "stale", "line")}, items=c["items"][:20])
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return out
 
 
@@ -561,10 +553,8 @@ def _mem_watch(s):
     if conf.get("alert", True) is False:
         return
     ram = None
-    try:
+    with oops.quiet():
         ram = WORKER.ram_state() if WORKER else None   # 램 문지기(v1.11.4)가 모자란다고 보면 그것을 따른다
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     pct = s.get("mem_free")
     try:
         thr = float(conf.get("low_mem", 8))
@@ -602,10 +592,8 @@ def _mem_watch(s):
     msg += " plop 은 아무것도 끄지 않아요."
     STORE.add_talk("hub", msg, extra={"sessions": {"low": True, "idle": [{"id": x["id"], "name": x["name"], "where": x["where"], "moved": x["moved"]} for x in idle[:5]]}})
     STORE.changed()
-    try:
+    with oops.quiet():
         STORE.notify("alert", "Mac 메모리가 모자라요", msg, {"sessions": True, "level": 3, "open": "talk", "nid": "mem"})
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 def session_watcher(every=10):
@@ -623,27 +611,102 @@ def session_watcher(every=10):
                 _dirty.set()
             _mem_watch(s)
         except Exception as e:
-            sys.stderr.write("[hub] session watch error %s\n" % type(e).__name__)
+            sys.stderr.write("[plop] session watch error %s\n" % type(e).__name__)
+
+
+_PATHS = (None, {}, [])      # 주소 찾기 표 (ROUTES 가 바뀌면 다시 만든다)
+_PLAIN = re.compile(r"(?:[\w/\-]|\\\.)*")
+
+
+def find_route(method, path):
+    """ROUTES 의 앞에서부터 처음 맞는 것. 400개 가까운 정규식을 부탁마다 처음부터 맞춰 보던 것을,
+    글자 그대로인 주소는 사전에서, 나머지는 앞머리가 같은 것만 맞춰 본다(고르는 차례는 그대로)."""
+    global _PATHS
+    sig = tuple(map(id, ROUTES))
+    if sig != _PATHS[0]:
+        plain, rest = {}, []
+        for i, r in enumerate(ROUTES):
+            head = _PLAIN.match(r[0]).group(0)
+            if head == r[0]:
+                plain.setdefault(head.replace("\\.", "."), []).append((i, r[1], r[2]))
+            else:
+                flat = r[0]
+                while "(" in flat and re.search(r"\([^()]*\)", flat):
+                    flat = re.sub(r"\([^()]*\)", "", flat)
+                if "|" in flat or r[0][len(head):len(head) + 1] in ("?", "*", "{"):   # 갈래가 있거나 바로 앞 글자가 없어도 되는 꼴: 앞머리로 거르지 않는다
+                    head = ""
+                rest.append((i, head.replace("\\.", "."), re.compile("^" + r[0] + "$"), r[1], r[2]))
+        _PATHS = (sig, plain, rest)
+    _, plain, rest = _PATHS
+    ok = (method, "GET") if method == "HEAD" else (method,)
+    first = next((x for x in plain.get(path, ()) if x[1] in ok), None)
+    for i, head, rx, m, f in rest:
+        if first and i > first[0]:
+            break
+        if m in ok and path.startswith(head):
+            mt = rx.match(path)
+            if mt:
+                return f, mt.groups()
+    return (first[2], ()) if first else (None, ())
+
+
+# 목록을 꾸미는 동안(full_state)에는 결과 파일이 있는지 몇 초에 한 번만 본다. 상태 하나에 파일을 300번 확인하던 것.
+# 파일을 내줄 때는 늘 새로 확인한다(이 표를 보지 않는다).
+_GLANCE = threading.local()
+_LOOKED = {}
+LOOK_KEEP, LOOK_AGAIN = 15, 2     # 있던 파일은 15초, 없던 파일은 2초 뒤 다시 본다
+
+
+@contextlib.contextmanager
+def glance():
+    was = getattr(_GLANCE, "on", False)
+    _GLANCE.on = True
+    try:
+        yield
+    finally:
+        _GLANCE.on = was
+
+
+def _glanced(what, look):
+    """목록을 꾸미는 중이면 조금 전에 본 것을 다시 쓴다."""
+    if not getattr(_GLANCE, "on", False):
+        return look()
+    now = time.monotonic()
+    hit = _LOOKED.get(what)
+    if hit and now < hit[0]:
+        return hit[1]
+    got = look()
+    if len(_LOOKED) > 4000:
+        _LOOKED.clear()
+    _LOOKED[what] = (now + (LOOK_KEEP if got else LOOK_AGAIN), got)
+    return got
 
 
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     # 쉬는 keep-alive 연결이 스레드·파일 번호를 영영 붙잡지 않게(12-17 점검 높음 9). SSE 는 25초마다 쓰니 안 끊긴다.
     timeout = 75
-    server_version = "hub/" + VERSION
+    server_version = "plop/" + VERSION
 
     def log_message(self, fmt, *args):  # 받은 글 내용은 로그에 남기지 않는다 (주소와 결과 번호만)
-        if os.environ.get("HUB_LOG"):
-            sys.stderr.write("[hub] %s %s\n" % (self.command, self.path.split("?")[0]))
+        if os.environ.get("PLOP_LOG"):
+            sys.stderr.write("[plop] %s %s\n" % (self.command, self.path.split("?")[0]))
 
     # ---- 공통
     def send_json(self, obj, code=200):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        packed = len(body) > 4000 and self.via_tunnel() and "gzip" in (self.headers.get("Accept-Encoding") or "")
+        if packed:   # 집 인터넷의 올리는 길이 좁다. 같은 Mac 안에서는 줄이지 않는다
+            body = gzip.compress(body, 5)
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        if packed:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Hub-Api", "1")
+        for name in oldnames.API:
+            self.send_header(name, "1")
         if getattr(self, "_close_hdr", False):
             self.send_header("Connection", "close")
         self.end_headers()
@@ -697,6 +760,7 @@ class H(BaseHTTPRequestHandler):
         return d
 
     def route(self, method):
+        oldnames.headers(self.headers)   # names-1222
         u = urlparse(self.path)
         path, qs = u.path.rstrip("/") or "/", parse_qs(u.query)
         if keylend and u.path.startswith(keylend.PREFIX):   # vault-1210 키 빌려주기 문: 답을 스스로 흘려 쓴다
@@ -710,11 +774,9 @@ class H(BaseHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError):
                 pass
             except Exception as e:
-                sys.stderr.write("[hub] keylend %s: %s\n" % (method, type(e).__name__))
-                try:
+                sys.stderr.write("[plop] keylend %s: %s\n" % (method, type(e).__name__))
+                with oops.quiet():
                     self.fail(500, "키 보관소 문에서 문제가 생겼어요.")
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
             return
         try:
             self.guard(method not in ("GET", "HEAD"))
@@ -727,12 +789,7 @@ class H(BaseHTTPRequestHandler):
                 import account as _acct
                 if _acct.is_relay(self.headers):
                     raise Bad(403, "계정 중계로는 터미널·키·AI 실행기·업데이트를 쓸 수 없어요. 같은 Wi-Fi 나 폰 연결로 열어 주세요.")
-            fn = None
-            for pat, m, f in ROUTES:
-                mt = re.match("^" + pat + "$", path)
-                if mt and (m == method or (method == "HEAD" and m == "GET")):
-                    fn, args = f, mt.groups()
-                    break
+            fn, args = find_route(method, path)
             if not fn:
                 raise Bad(404, "그런 주소는 없어요.")
             out = fn(self, qs, *args)
@@ -746,15 +803,12 @@ class H(BaseHTTPRequestHandler):
             pass
         except Exception as e:
             try:   # polish2-1210: 어디서 났는지 한 줄 더 (까닭을 바로 찾게, 글 내용은 남기지 않음)
-                import traceback as _tb
                 where = " <- ".join("%s:%d %s" % (os.path.basename(f.filename), f.lineno, f.name) for f in _tb.extract_tb(e.__traceback__)[-3:][::-1])
             except Exception:
                 where = ""
-            sys.stderr.write("[hub] error %s %s: %s %s\n" % (method, path, type(e).__name__, where))
-            try:
+            sys.stderr.write("[plop] error %s %s: %s %s\n" % (method, path, type(e).__name__, where))
+            with oops.quiet():
                 self.fail(500, "서버 안에서 문제가 생겼어요.")
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         finally:
             # Plug-ins may override body() to replay the current request to an
             # inner handler. HTTP/1.1 reuses this instance for the next request.
@@ -807,22 +861,50 @@ class H(BaseHTTPRequestHandler):
         self._with_body("DELETE")
 
     # ---- 화면
+    _INDEX = {}
+
     def r_index(self, qs):
+        """화면 파일. 받아 둔 것과 같으면 304, 다르면 줄여서 한 번만 보낸다."""
         p = os.path.join(HERE, "web", "index.html")
+        with oops.quiet():   # 조각이 바뀌었으면 다시 짓고, 못 지으면 전에 지은 화면 그대로
+            import page
+            page.build(os.path.dirname(p))
         try:
-            with open(p, "rb") as f:
-                html = f.read()
+            st = os.stat(p)
+            key = (st.st_mtime_ns, st.st_size)
         except OSError:
-            html = "<meta charset=utf-8><title>plop</title><p>화면 파일이 아직 없어요. hub/web/index.html 에 넣어 주세요.</p>".encode("utf-8")
-        tag = b'<script>window.HUB_API=""</script>'
-        m = re.search(br"<head[^>]*>", html[:4096], re.I)  # 온전한 문서면 <head> 바로 뒤에, 아니면 맨 앞에
-        body = (html[:m.end()] + tag + html[m.end():]) if m else (tag + b"\n" + html)
-        self.send_response(200)
+            key = None
+        kept = self._INDEX.get(p)
+        if key is None or not kept or kept[0] != key:
+            try:
+                with open(p, "rb") as f:
+                    html = f.read()
+            except OSError:
+                key, html = None, "<meta charset=utf-8><title>plop</title><p>화면 파일이 아직 없어요. plop/web/index.html 에 넣어 주세요.</p>".encode("utf-8")
+            tag = b'<script>window.PLOP_API=""</script>'
+            m = re.search(br"<head[^>]*>", html[:4096], re.I)  # 온전한 문서면 <head> 바로 뒤에, 아니면 맨 앞에
+            body = (html[:m.end()] + tag + html[m.end():]) if m else (tag + b"\n" + html)
+            kept = (key, '"%s"' % hashlib.sha256(body).hexdigest()[:16], body, gzip.compress(body, 6))
+            if key:
+                self._INDEX[p] = kept
+        _, etag, body, small = kept
+        same = etag in [x.strip().removeprefix("W/") for x in (self.headers.get("If-None-Match") or "").split(",")]
+        packed = "gzip" in (self.headers.get("Accept-Encoding") or "")
+        self.send_response(304 if same else 200)
+        self.send_header("ETag", etag)
+        self.send_header("Cache-Control", "no-cache")   # 둬도 되지만 쓰기 전에 늘 물어본다
+        self.send_header("Vary", "Accept-Encoding")
+        if same:
+            self.end_headers()
+            return
+        body = small if packed else body
         self.send_header("Content-Type", "text/html; charset=utf-8")
+        if packed:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(body)
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
     FONT_TYPES = {
         ".woff2": "font/woff2",
@@ -860,7 +942,6 @@ class H(BaseHTTPRequestHandler):
             if cached and cached[0] == key:
                 etag, body = cached[1], cached[2]
             else:
-                import hashlib
                 with open(p, "rb") as fh:
                     body = fh.read()
                 etag = '"%s"' % hashlib.sha256(body).hexdigest()[:16]
@@ -888,7 +969,7 @@ class H(BaseHTTPRequestHandler):
         out = {"ok": True, "version": VERSION, "api": 1, "worker": WORKER.status(),
                "dispatcher_alive": dispatcher.is_alive() if dispatcher is not None else None, "claude": "found" if WORKER.claude else "missing",
                "engines": {e["name"]: ("ok" if e["ok"] else "missing") for e in engines.overview()["engines"]}}
-        try:   # b1-1210 앱-서버 약속: 붙은 기능과 판. 앱은 없는 기능의 단추를 숨긴다(덧붙이기만, 옛 앱은 무시)
+        with oops.quiet():   # b1-1210 앱-서버 약속: 붙은 기능과 판. 앱은 없는 기능의 단추를 숨긴다(덧붙이기만, 옛 앱은 무시)
             guard = getattr(getattr(WORKER, "store", None), "result_guard", None)
             if guard is not None:
                 out["storage_waiting"] = guard.waiting_count
@@ -902,51 +983,38 @@ class H(BaseHTTPRequestHandler):
                 f["workfolders"] = 1
             out["features"] = f
             out["mine"] = [{"label": a, "path": p} for a, p in plugins.pages() if any(re.fullmatch(r[0], p) for r in ROUTES)]   # 내 조각의 화면(mine/)
-            try:   # term-1211 디스크 여유
-                import shutil as _sh
+            with suppress(OSError):   # term-1211 디스크 여유
                 _du = _sh.disk_usage(os.path.expanduser("~"))
                 out["disk"] = {"free_gb": round(_du.free / 1e9, 1), "total_gb": round(_du.total / 1e9, 1)}
-            except OSError:
-                pass
             out["min_app"] = str((config.get().get("app") or {}).get("min_app") or "")   # 이보다 옛 앱이면 '업데이트해 주세요'
             if _testflight_build():   # tf-1211 TestFlight 에 마지막으로 올린 아이폰 빌드(없으면 칸 없음)
                 out["app_testflight"] = _testflight_build()
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         if config.error():
             out["config_error"] = config.error()
-        try:
+        with oops.quiet():
             ram = WORKER.ram_state()
             if ram:
                 out["ram"] = ram   # 램이 모자라 새 일을 늦추는 중 (v1.11.4)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
-        links = hub_links()
+        links = plop_links()
         if links:
             out["links"] = links
         if "awake" in plugins.LOADED:   # 747-1211 잠자기 설정·마지막 잠든 때(앱이 'Mac 이 잠들어 있어요'를 가림)
-            try:
+            with oops.quiet():
                 import awake
                 out["power"] = awake.power()
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         return out
 
     def _state_delivered(self):
-        try:
+        with oops.quiet():
             import fixrelease
             fixrelease.delivered(STORE, self.headers.get("User-Agent") or "")
-        except Exception as e:
-            oops.note(e)
 
     def r_state(self, qs):
         if (qs.get("refresh") or [""])[0] in ("1", "true", "yes"):
-            try:
+            with oops.quiet():
                 import aiusage
                 if aiusage.ON:
                     threading.Thread(target=aiusage.refresh, args=(STORE,), kwargs={"force_account": True}, daemon=True).start()
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         return full_state()
 
     def send_plain(self, text):
@@ -986,7 +1054,7 @@ class H(BaseHTTPRequestHandler):
                     it["url"] = "/jobs/%d/file" % it["id"]
         else:
             res = find.mac(q, where, limit=limit)
-            res["places"] = [find.root_name(r) for r in find.roots()]
+            res["places"] = [find.root_name(r) for r in res.pop("roots")]
         return dict(res, ok=True, where=where, q=q)
 
     def r_wanted(self, qs):
@@ -1004,7 +1072,7 @@ class H(BaseHTTPRequestHandler):
                     ".ogg": "audio/ogg", ".oga": "audio/ogg", ".opus": "audio/opus", ".flac": "audio/flac",
                     ".aiff": "audio/aiff", ".aif": "audio/aiff", ".caf": "audio/x-caf",
                     ".md": "text/plain; charset=utf-8", ".txt": "text/plain; charset=utf-8", ".csv": "text/plain; charset=utf-8",
-                    ".json": "text/plain; charset=utf-8", ".html": "text/plain; charset=utf-8", ".svg": "text/plain; charset=utf-8"}
+                    ".json": "text/plain; charset=utf-8", ".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8", ".svg": "text/plain; charset=utf-8"}
 
     def _found(self, key):
         p = find.resolve(key) if find is not None else None
@@ -1028,17 +1096,15 @@ class H(BaseHTTPRequestHandler):
         ctype = self.FOUND_INLINE.get(ext)
         want_play = str(((qs or {}).get("play") or ["0"])[0]) not in ("0", "", "false")
         if want_play and ctype and ctype.startswith("audio/"):
-            try:
+            with oops.quiet():
                 import mediaout
                 conv = mediaout.playable_audio(p, os.path.join(DATA, "media_cache"))
                 if conv:
                     p, ctype = conv
-            except Exception as _oops_e:
-                oops.note(_oops_e)
-        self._send_file_range(p, ctype or "application/octet-stream", attachment_name=None if ctype else os.path.basename(p))
+        csp = self.HTML_CSP if ext in (".html", ".htm") else None
+        self._send_file_range(p, ctype or "application/octet-stream", csp=csp, attachment_name=None if ctype else os.path.basename(p))
 
     def r_found_thumb(self, qs, key):
-        import hashlib
         p = self._found(key)
         ext = os.path.splitext(p)[1].lower()
         kind = "image" if ext in find.IMG else ("video" if ext in (".mp4", ".mov", ".m4v", ".webm") else ("text" if ext in (".md", ".txt", ".csv", ".json") else "file"))
@@ -1089,7 +1155,7 @@ class H(BaseHTTPRequestHandler):
         return {"ok": True}
 
     def r_events(self, qs):
-        q = queue.Queue(maxsize=200)
+        q = feed.Feed(part=qs.get("part") == ["1"])
         # EventSource cannot observe SSE comments. Opt in to a named idle signal
         # and advertise its interval with the first state, without extra polling.
         pulse = qs.get("pulse") == ["1"]
@@ -1105,7 +1171,8 @@ class H(BaseHTTPRequestHandler):
         with CLIENTS_LOCK:
             CLIENTS.add(q)
         try:
-            item = ("state", json.dumps(full_state(), ensure_ascii=False))
+            t = time.monotonic()
+            item = q.state(feed.State(full_state(), at=t))
             first_state = True
             while True:
                 if item is None:
@@ -1118,10 +1185,7 @@ class H(BaseHTTPRequestHandler):
                 if first_state:
                     first_state = False
                     self._state_delivered()
-                try:
-                    item = q.get(timeout=interval)
-                except queue.Empty:
-                    item = None
+                item = q.get(interval)
         except (BrokenPipeError, ConnectionResetError, OSError):
             pass
         finally:
@@ -1143,13 +1207,15 @@ class H(BaseHTTPRequestHandler):
             d["_preset"] = pre
         text = d.get("text")
         src = d.get("from") if d.get("from") in ("hub", "shortcut") else "hub"
-        key = self.headers.get("X-Hub-Key")
+        key = self.headers.get("X-Plop-Key")
         if key is not None or (src == "shortcut" and self.via_tunnel()):
             real = shortcut_key()
             if not key or not real or not hmac.compare_digest(key.encode("utf-8"), real.encode("utf-8")):
                 raise Bad(401, "단축어 키가 맞지 않아요.")
         if getattr(self, "scoped_key", False) and (d.get("mac") or d.get("site")):   # 넘겨받은 Mac 은 주인이 보낸 것으로 보므로 넘기기 전에 막는다
             raise Bad(403, "다른 Mac 과 작업 자리는 plop 화면에서 직접 선택해 주세요.")
+        if d.get("mac") and _from_job(self):   # 맡긴 일이 보낸 것도 같다: 단계와 폴더까지 그대로 넘어간다
+            raise Bad(403, "다른 Mac 은 plop 화면에서 직접 선택해 주세요.")
         if d.get("mac") and "peers" in plugins.LOADED:   # 709-1211 다른 Mac 에서 돌리기(이 Mac 이면 그대로)
             import peers
             try:
@@ -1163,14 +1229,14 @@ class H(BaseHTTPRequestHandler):
         def capture_once():
             choice = None
             requested = request_scope.permission(d, Bad)
-            agent = getattr(self, "scoped_key", False) or (_from_job(self) if src == "hub" or requested or "folder" in d else False)
+            agent = getattr(self, "scoped_key", False) or d.get("capped") is True or _from_job(self)   # capped: plop 도구가 바깥 AI 나 맡긴 일을 대신해 보낸 것
             if agent and "folder" in d:
                 raise Bad(403, "폴더는 plop 화면에서 직접 선택해 주세요.")
             if agent:
                 requested = None
             elif "folder" in d or src == "hub" and "room" in plugins.LOADED:
                 choice = workfolders.prepare(STORE, d, Bad)
-            with request_scope.using(choice, requested):
+            with request_scope.using(choice, requested, agent):
                 result = self._capture(d, text, src)
             if requested:
                 result["perm"] = {"level": requested, "label": permmode.BY_ID[requested]["label"]}
@@ -1225,12 +1291,6 @@ class H(BaseHTTPRequestHandler):
         many = d.get("many") if (d.get("many") is True or d.get("many") in ("all", "again") or isinstance(d.get("many"), (list, dict))) else None   # auto3-1211(389) again·{group}
         # many 는 있을 때만 넘긴다 (capture 를 감싸는 다른 기능이 many 를 모르더라도 보통 글은 그대로 지나가게)
         out = WORKER.capture(text, src, mode, want, att=att, **({"many": many} if many else {}))
-        if cmp_active:
-            _compose.after_capture(STORE, d, out, cmp_active)
-        pre = d.get("_preset") if isinstance(d.get("_preset"), dict) else None   # ai3-1211(263)
-        if pre:
-            import presets as _presets
-            _presets.after(WORKER, out, pre, engine=d.get("engine"))
         if att:
             out["files"] = att.count("\n- ")
         th = d.get("thread")
@@ -1240,21 +1300,31 @@ class H(BaseHTTPRequestHandler):
                 th = _disp.thread_of(STORE, "job", int(d["about"]))
             except Exception:
                 th = None
-        if th is not None and not isinstance(th, bool):
-            try:
-                import dispatch as _disp
-                bound = _disp.bind_capture(STORE, th, out)
-                if bound:
-                    out["thread"] = bound
+        pre = d.get("_preset") if isinstance(d.get("_preset"), dict) else None   # ai3-1211(263)
+
+        def settle(out):
+            """보낼 때 고른 것(앞 일 뒤에 하기, 묶음, 줄, 작업 자리)을 이 말에서 생긴 일에 단다."""
+            if cmp_active:
+                _compose.after_capture(STORE, d, out, cmp_active)
+            if pre:
+                import presets as _presets
+                _presets.after(WORKER, out, pre, engine=d.get("engine"))
+            if th is not None and not isinstance(th, bool):
+                with oops.quiet():
+                    import dispatch as _disp
+                    bound = _disp.bind_capture(STORE, th, out)
+                    if bound:
+                        out["thread"] = bound
+            try:   # site-1211(174) 작업 자리 옵션 site: new | direct | reuse:N
+                import siteopts as _so
+                _so.on_capture(STORE, d, out)
+            except ValueError as e:
+                out["site_error"] = str(e)
             except Exception as _oops_e:
                 oops.note(_oops_e)
-        try:   # site-1211(174) 작업 자리 옵션 site: new | direct | reuse:N
-            import siteopts as _so
-            _so.on_capture(STORE, d, out)
-        except ValueError as e:
-            out["site_error"] = str(e)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
+
+        settle(out)
+        WORKER.after_hand(out, settle)   # 대화 AI 가 이 말을 읽고 나중에 일로 넘기면 그 일에도 똑같이 단다
         return out
 
     def r_talk_new(self, qs):
@@ -1302,21 +1372,18 @@ class H(BaseHTTPRequestHandler):
         rows = STORE.q("SELECT id, raw, body, status FROM jobs WHERE (id=? OR parent=?) AND status IN ('planning','queued')", (top, top))
         for j in rows:
             STORE.update_job(j["id"], quiet=True, body=(j["body"] or j["raw"] or "") + WORKER.AMEND_HEAD + line)
-        try:
+        with oops.quiet():
             import brief as _brief
             rec = STORE.get(_brief.KEY % top)
             if isinstance(rec, dict):
                 rec["fix"] = fix
                 STORE.set(_brief.KEY % top, rec)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         STORE.note(top, "시작 전에 고친 점: " + fix[:120], quiet=True)
 
     PASS_TTL = 86400
 
     @staticmethod
     def _pass_key(name, raw):
-        import hashlib
         return hashlib.sha1(("%s\n%s" % (name or "", raw or "")).encode("utf-8", "replace")).hexdigest()[:20]
 
     def _pass_take(self, name, raw):
@@ -1457,11 +1524,9 @@ class H(BaseHTTPRequestHandler):
         """perm-1210 일·줄의 지금 단계와 어디서 정했는지. ?job=N 또는 ?thread=N → {level, label, from, own}
         from: job·entry(입력창)·thread·project·engine·base·outside(바깥 통로라 줄임), own: 이 일·줄에 직접 정한 것(없으면 null)."""
         c = config.get()
+        @oops.give(None, TypeError, ValueError)
         def num(k):
-            try:
-                return int((qs.get(k) or [""])[0])
-            except (TypeError, ValueError):
-                return None
+            return int((qs.get(k) or [""])[0])
         job, th = num("job"), num("thread")
         if job is not None:
             lv, frm = permmode.of_job(job, STORE.job(job))
@@ -1502,8 +1567,7 @@ class H(BaseHTTPRequestHandler):
     def r_job(self, qs, jid):
         j = self._job(jid)
         d = STORE.job_public(j)
-        eid = j.get("entry_id")
-        context = workfolders.receipts(STORE, [eid]).get(eid)
+        context = workfolders.receipt(STORE, j)
         if context:
             d["requestContext"] = context
         if qs.get("desktop") == ["1"] and "dispatch" in plugins.LOADED:
@@ -1526,28 +1590,22 @@ class H(BaseHTTPRequestHandler):
         if pairs:
             d["shots"] = self._shots_public(j["id"], pairs)   # plopfix-341
         if j["status"] == "queued" and STORE.wait_fn:
-            try:
+            with oops.quiet():
                 why = (STORE.wait_fn() or {}).get(j["id"])
                 if why:
                     d["wait_why"] = why
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         ids = [j["id"]] + ([k["id"] for k in STORE.children(j["id"])] if j.get("kind") == "project" else [])   # 프로젝트는 딸린 미션이 쓴 것까지
         d["runs"] = [dict(r) for r in STORE.q("SELECT job_id,kind,engine,model,started,finished,input_tokens,output_tokens,cache_read,cache_write,cost,duration_ms,turns,gemini,ok FROM runs WHERE job_id IN (%s) ORDER BY id" % ",".join("?" * len(ids)), tuple(ids))]
-        try:   # meter-1203 이 일에 쓴 양 (요청·토큰·모델·도구·허락)
+        with oops.quiet():   # meter-1203 이 일에 쓴 양 (요청·토큰·모델·도구·허락)
             import otel
             m = otel.job_meter(ids)
             if m:
                 d["meter"] = m
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         if superpower:   # super-1210 슈퍼권한을 쓴 일: 몇 번, 어디에 (안 썼으면 없음)
-            try:
+            with oops.quiet():
                 su = superpower.summary(ids, data_dir=DATA)
                 if su:
                     d["super"] = su
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         return {"job": d}
 
     # ---- 끝난 일의 결과 파일 보여 주기 (v1.5, 플롭-233 영상, 플롭-475 소리·영상·그림 출력).
@@ -1556,7 +1614,7 @@ class H(BaseHTTPRequestHandler):
                   ".bmp": ("image", "image/bmp"), ".avif": ("image", "image/avif"),
                   ".md": ("text", "text/plain; charset=utf-8"), ".txt": ("text", "text/plain; charset=utf-8"),
                   ".csv": ("text", "text/plain; charset=utf-8"), ".json": ("text", "text/plain; charset=utf-8"),
-                  ".html": ("html", "text/plain; charset=utf-8"), ".pdf": ("pdf", "application/pdf"),
+                  ".html": ("html", "text/plain; charset=utf-8"), ".htm": ("html", "text/plain; charset=utf-8"), ".pdf": ("pdf", "application/pdf"),
                   ".mp4": ("video", "video/mp4"), ".mov": ("video", "video/quicktime"),
                   ".m4v": ("video", "video/x-m4v"), ".webm": ("video", "video/webm"),
                   ".mp3": ("audio", "audio/mpeg"), ".m4a": ("audio", "audio/mp4"), ".wav": ("audio", "audio/wav"),
@@ -1629,23 +1687,18 @@ class H(BaseHTTPRequestHandler):
             return 0.0, 0.0
         m = re.search(r"viewBox\s*=\s*['\"]\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)", head)
         if m:
-            try:
+            with suppress(ValueError):
                 return float(m.group(1)), float(m.group(2))
-            except ValueError:
-                pass
         mw = re.search(r"<svg[^>]*?\bwidth\s*=\s*['\"]([\d.]+)", head, re.I)
         mh = re.search(r"<svg[^>]*?\bheight\s*=\s*['\"]([\d.]+)", head, re.I)
         if mw and mh:
-            try:
+            with suppress(ValueError):
                 return float(mw.group(1)), float(mh.group(1))
-            except ValueError:
-                pass
         return 0.0, 0.0
 
     @classmethod
     def _svg_png(cls, src):
         """plopfix-468: SVG 그림을 iOS·Mac 앱(UIImage)에서도 바로 보이는 고해상도 PNG 로 바꾼다(캐시)."""
-        import hashlib, shutil, tempfile
         try:
             mtime = int(os.path.getmtime(src))
         except OSError:
@@ -1657,7 +1710,7 @@ class H(BaseHTTPRequestHandler):
         if os.path.isfile(out) and os.path.getsize(out) > 8:
             return out
         sw, sh = cls._svg_dims(src)
-        tmp = tempfile.mkdtemp(prefix="hubsvg")
+        tmp = tempfile.mkdtemp(prefix="plopsvg")
         try:
             target = src
             if sw > 0 and sh > sw:
@@ -1716,18 +1769,22 @@ class H(BaseHTTPRequestHandler):
         if ctype == "image/svg+xml" and not raw:
             png = cls._svg_png(src)
             if png:
-                try:
+                with suppress(OSError):
                     with open(png, "rb") as fh:
                         return fh.read(), "image/png"
-                except OSError:
-                    pass
         with open(src, "rb") as fh:
             return fh.read(), ctype
 
     @classmethod
     def _result_file(cls, rel):
         """결과 경로가 보여 줄 수 있는 파일이면 (진짜 경로, 종류, 형식), 아니면 None."""
-        if not rel or cls.FILE_NO.search(rel):
+        if not rel:
+            return None
+        return _glanced(("result", worker_mod.WORK_DIR, rel), lambda: cls._look_result(rel))
+
+    @classmethod
+    def _look_result(cls, rel):
+        if cls.FILE_NO.search(rel):
             return None
         root = os.path.realpath(os.path.join(worker_mod.WORK_DIR, config.workshop()))
         p = os.path.realpath(os.path.join(worker_mod.WORK_DIR, rel))
@@ -1748,7 +1805,13 @@ class H(BaseHTTPRequestHandler):
     def _media_file(cls, cand):
         """소리·영상·그림 전용 파일 검증(플롭-475). 작업실 안이면 우선 허용하고,
         그 밖의 프로젝트 폴더(Documents·Work 등 find.allowed 범위)라도 비밀 파일·data 밖의 미디어 파일이면 허용한다."""
-        if not cand or cls.FILE_NO.search(str(cand)):
+        if not cand:
+            return None
+        return _glanced(("media", worker_mod.WORK_DIR, str(cand)), lambda: cls._look_media(cand))
+
+    @classmethod
+    def _look_media(cls, cand):
+        if cls.FILE_NO.search(str(cand)):
             return None
         got = cls._result_file(cand)
         if got:
@@ -1871,6 +1934,7 @@ class H(BaseHTTPRequestHandler):
     # ---- 고친 앱의 전후 실제 화면 (plopfix-341). 일하는 AI 가 tools/appshot.mjs 로 찍어 drafts 에 "플롭-번호-전-화면이름.jpg", "…-후-…" 로 둔다.
     SHOT_RX = re.compile(r"^플롭-(\d+)-(전|후)(?:-(.+))?\.(?:jpe?g|png|webp)$", re.I)
     SHOT_MAX = 4
+    _SHOTS_AT = (None, {})
 
     @classmethod
     def _shots(cls, ids):
@@ -1886,8 +1950,15 @@ class H(BaseHTTPRequestHandler):
     def _shot_index(cls):
         """한 요청 안에서만 파일 이름을 모은다. 각 결과의 경로·형식 검사는 그대로 거친다."""
         rel = config.drafts()
+        top = os.path.join(worker_mod.WORK_DIR, rel)
+        try:   # 폴더에 파일이 생기거나 없어지면 폴더의 고친 때가 바뀐다. 그대로면 앞에 모은 것을 쓴다
+            at = (top, os.stat(top).st_mtime_ns)
+        except OSError:
+            at = None
+        if at and cls._SHOTS_AT[0] == at and time.time() * 1e9 - at[1] > 2e9:
+            return cls._SHOTS_AT[1]
         try:
-            names = os.listdir(os.path.join(worker_mod.WORK_DIR, rel))
+            names = os.listdir(top)
         except OSError:
             return {}
         index = {}
@@ -1895,6 +1966,7 @@ class H(BaseHTTPRequestHandler):
             m = cls.SHOT_RX.match(unicodedata.normalize("NFC", fn))
             if m:
                 index.setdefault(int(m[1]), []).append((m[3] or "", m[2], os.path.join(rel, fn)))
+        cls._SHOTS_AT = (at, index)
         return index
 
     @classmethod
@@ -2033,30 +2105,26 @@ class H(BaseHTTPRequestHandler):
             return
         want_play = str(((qs or {}).get("play") or ["0"])[0]) not in ("0", "", "false")
         if kind == "audio" and want_play:
-            try:
+            with oops.quiet():
                 import mediaout
                 conv = mediaout.playable_audio(path, os.path.join(DATA, "media_cache"))
                 if conv:
                     path, ctype = conv
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         self._send_file_range(path, ctype, csp=self.HTML_CSP if kind == "html" else self.MEDIA_CSP)
 
     # ---- 결과 파일의 작은 미리 보기 그림 (v1.6). 맥에 원래 있는 sips, qlmanage 만 씀. 긴 변 600, JPEG, 100KB 아래.
     # html 은 글로 찍지 않고 qlmanage 가 페이지 모양 그대로 그린다 (전에는 코드가 글자로 찍혔음. 이름 v3 = 옛 그림 다시 만들기)
     def _thumb(self, jid, src, kind):
-        import subprocess, tempfile, shutil
         d = os.path.join(DATA, "thumbs")
         os.makedirs(d, exist_ok=True)
         out = os.path.join(d, "%s-%d-v3.jpg" % (jid, int(os.path.getmtime(src))))
         if os.path.isfile(out) and os.path.getsize(out) > 0:
             return out
-        tmp = tempfile.mkdtemp(prefix="hubthumb")
+        tmp = tempfile.mkdtemp(prefix="plopthumb")
         try:
             base = src
             if kind == "text":
                 # 글은 맥의 밝기 설정과 상관없이 흰 바탕에 짙은 큰 글씨로 직접 짠 한 장을 그림으로 만든다 (한 화면에 20줄쯤)
-                import html as html_mod
                 with open(src, "r", encoding="utf-8", errors="replace") as fh:
                     lines = fh.read(6000).splitlines()[:40]
                 rows = []
@@ -2078,10 +2146,10 @@ class H(BaseHTTPRequestHandler):
                 pngs = [f for f in os.listdir(tmp) if f.lower().endswith(".png")]
                 if pngs:
                     base = os.path.join(tmp, pngs[0])
-                elif kind == "video" and os.path.isfile(VIDEOSHOT):
+                elif kind == "video" and devkit.swift("plop-videoshot", VIDEOSHOT):
                     # qlmanage 가 실패한 영상은 내장 videoshot.swift 로 첫 장면을 뽑는다
                     shot_base = os.path.join(tmp, "vshot")
-                    vr = subprocess.run(["/usr/bin/swift", VIDEOSHOT, src, shot_base, "1"], capture_output=True, text=True, timeout=30).stdout
+                    vr = subprocess.run(devkit.swift("plop-videoshot", VIDEOSHOT) + [src, shot_base, "1"], capture_output=True, text=True, timeout=30).stdout
                     vinfo = json.loads(vr.strip().splitlines()[-1]) if vr.strip() else {}
                     shots = [s for s in (vinfo.get("shots") or []) if os.path.isfile(s)]
                     if not shots:
@@ -2219,11 +2287,9 @@ class H(BaseHTTPRequestHandler):
                 pass
             if not STORE.requeue_followup(j, text.strip()):
                 raise Bad(409, "그사이 이 일의 상태가 바뀌었어요. 다시 해 주세요.")
-            try:
+            with oops.quiet():
                 import dispatch as _disp
                 _disp.touch_job_thread(STORE, j["id"])
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             STORE.changed()
         WORKER.wake.set()
         return {"ok": True}
@@ -2389,11 +2455,9 @@ class H(BaseHTTPRequestHandler):
         STORE.set("paused", act == "pause")
         if act == "resume":
             WORKER.paused_until = 0
-            try:
-                import talkretry
+            WORKER.resting.clear()
+            with oops.quiet():
                 talkretry.wake(reset_gap=True)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         WORKER.wake.set()
         return {"worker": WORKER.status()}
 
@@ -2402,14 +2466,12 @@ class H(BaseHTTPRequestHandler):
 
     def r_usage_refresh(self, qs):
         d = self.body()
-        try:
+        with oops.quiet():
             import aiusage
             if d.get("sync"):
                 aiusage.refresh(STORE, force_account=True)
                 return {"ok": True, "refreshing": False}
             threading.Thread(target=aiusage.refresh, args=(STORE,), kwargs={"force_account": True}, daemon=True).start()
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return {"ok": True, "refreshing": True}
 
 
@@ -2426,11 +2488,9 @@ class H(BaseHTTPRequestHandler):
                         oops.note(exc)
                         e["models"] = []
         if (qs.get("models") or [""])[0]:   # cfgnow-1203 고르는 창에 보일 쉬운 말(choices·rest·off_why)
-            try:
+            with oops.quiet():
                 import modelchoice
                 modelchoice.decorate(out["engines"], WORKER, engines.get)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         if config.error():
             out["config_error"] = config.error()
         return out
@@ -2759,11 +2819,9 @@ class H(BaseHTTPRequestHandler):
     # ---- 조작판 (로컬 모델 서버, 원격 제어 등을 켜고 끄기)
     def r_controls(self, qs):
         out = {"controls": controls.listing(fresh=bool((qs.get("fresh") or [""])[0])), "llm_now": controls.llm_now()}
-        try:
-            import storage   # 12-03 설정 > 저장 공간: Mac 저장 공간·메모리·정리 상태(읽기만)
+        with oops.quiet():
+            import storage  # 12-03 설정 > 저장 공간: Mac 저장 공간·메모리·정리 상태(읽기만)
             out["storage"] = storage.snapshot()
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return out
 
     def r_control_run(self, qs, cid, action):
@@ -2784,7 +2842,7 @@ class H(BaseHTTPRequestHandler):
         d = self.body()
         job_id = d.get("job_id") if isinstance(d.get("job_id"), int) else None
         j = STORE.job(job_id) if job_id else None
-        if d.get("tool_name"):  # AI 의 허락 요청 (approve.py, engines/base.ask_hub)
+        if d.get("tool_name"):  # AI 의 허락 요청 (approve.py, engines/base.ask_plop)
             if isinstance(d.get("outside"), dict):  # 플롭 밖에서 도는 AI 세션의 허락 요청 (tools/ai_hook.py, v1.11.6)
                 app = d["outside"].get("app")
                 if not isinstance(app, str) or app not in permissions.OUTSIDE_APPS:
@@ -2821,9 +2879,8 @@ class H(BaseHTTPRequestHandler):
         return {"id": aid}
 
     def _outside_ask(self, d):
-        """플롭 밖에서 도는 AI 세션(Claude Code, Codex)의 허락 요청을 카드로 올린다. (v1.11.6)
-        플롭이 맡긴 일과 달리 모두 맡기기를 켰을 때만 묻지 않고 통과시킨다. 그 밖에는 늘 사람이 카드에서 정한다.
-        Claude·플롭·바깥 연결을 끄는 것, 플롭 자신을 건드리는 것은 카드로 올리지 않고(status "pass") 그 AI 의 원래 물음 창에 맡긴다."""
+        """플롭 밖에서 도는 AI 세션(Claude Code, Codex)의 허락 요청에 허락 설정대로 대신 답한다. (v1.11.6, 12-23 카드 없앰)
+        모두 맡기기로 통과시키거나 안전선으로 거절할 수 있는 것만 정하고, 나머지는 status "pass" 로 그 AI 의 원래 물음 창에 맡긴다."""
         name = str(d["tool_name"])[:200]
         ti = d.get("tool_input") if isinstance(d.get("tool_input"), dict) else {}
         o = d["outside"]
@@ -2858,7 +2915,7 @@ class H(BaseHTTPRequestHandler):
             skip = "고르거나 답해야 하는 물음"
         elif cat == "lifeline":
             skip = "Claude·plop·바깥 연결 끄기"
-        elif permissions.about_hub(name, ti):
+        elif permissions.about_plop(name, ti):
             skip = "plop 자신을 건드림"
         if skip:   # 플롭에서는 허용할 수 없다: 그 AI 가 Mac 화면에서 직접 묻는다
             now = time.time()
@@ -2882,20 +2939,7 @@ class H(BaseHTTPRequestHandler):
             aid = STORE.x("INSERT INTO asks(job_id,kind,title,what,frm,mac,status,tool_name,tool_input,note,blocking,created,decided,cat) VALUES(NULL,?,?,?,?,0,'allowed',?,?,?,0,?,?,?)",
                           (kind, title, what, frm, name, raw, "모두 맡기기: 자동 허용", now, now, pub))
             return {"id": aid, "status": "allowed"}
-        if app == "agy":
-            return {"status": "pass"}
-        if o.get("probe") is True:   # ask-gone-1217: 데스크톱 앱 세션은 그 앱에서 먼저 답할 틈을 준 뒤 다시 묻는다. 카드는 아직 안 만듦
-            return {"status": "ask"}
-        more = permissions.explain(cat, name, ti, cwd or wd, mac=mac)
-        more["if_no"] = "거절하면 이 동작은 하지 않고, 그 세션에 거절했다고 알려요."
-        wait = permissions.outside_wait_min() * 60
-        more["src"] = {"app": app, "label": label, "where": where, "cwd": permissions._short(cwd, wd), "until": time.time() + wait}
-        if isinstance(o.get("mode"), str):
-            more["src"]["mode"] = o["mode"][:30]
-        aid = STORE.add_ask(kind, title, what, frm, mac=mac, job_id=None, tool_name=name, tool_input=ti, blocking=False,
-                            sig=None, timeout=permissions.OUTSIDE_STALE, cat=pub,
-                            why="plop 밖에서 도는 %s 세션이 묻는 거예요. 이런 요청은 설정과 상관없이 늘 직접 물어요." % label, more=more)
-        return {"id": aid, "status": "pending", "wait_min": permissions.outside_wait_min()}
+        return {"status": "pass"}   # 사람이 정할 물음은 카드로 올리지 않고 그 AI 의 창에 맡긴다 (12-23 사용자)
 
     def _tool_ask(self, d, job_id, j):
         """허락 설정(permissions)에 따라 통과시키거나, 카드로 묻거나, 거절한다. (v1.8)"""
@@ -2918,14 +2962,10 @@ class H(BaseHTTPRequestHandler):
         if name == "Bash" and not mac:  # 종류를 알면 제목을 그 종류에 맞춘다
             kind = permissions.KINDS.get(cat, "명령")
             title = permissions.TITLES.get(cat, title if kind == "명령" and cat in ("command", "unclear") else "이 명령을 실행해도 될까요")
-        try:  # v1.13 바깥 연결: 연결된 서비스의 도구는 무엇을 하는지 풀어서 보여 준다
-            said = connectors.describe(name, ti)
-            if said:
-                what = said
-                if cat == "outbox":
-                    kind, title = "보내기", permissions.TITLES["outbox"]
-        except Exception as _oops_e:
-            oops.note(_oops_e)
+        with oops.quiet():   # v1.13 바깥 연결: 연결된 서비스의 도구는 무엇을 하는지 풀어서 보여 준다
+            what = connectors.describe(name, ti) or what
+            if cat == "outbox":
+                kind, title = "보내기", permissions.TITLES["outbox"]
         raw = json.dumps(d.get("tool_input"), ensure_ascii=False)
         pub = permissions.public(cat)
 
@@ -3079,7 +3119,6 @@ class H(BaseHTTPRequestHandler):
         raw = d.get("raw") or d.get("title")
         if not isinstance(raw, str) or not raw.strip():
             raise Bad(400, "raw 또는 title 이 필요해요.")
-        import rules
         plan = [{"t": str(p.get("t", ""))[:30], "who": p.get("who") or "Claude", "s": "w"} for p in d.get("plan") or [] if isinstance(p, dict)]
         jid = STORE.add_job(None, raw, str(d.get("title") or rules.tidy(raw))[:40], d.get("cat") or rules.cat(raw),
                             plan if len(plan) >= 2 else rules.default_plan(), status="queued", body=str(d.get("body") or raw))
@@ -3202,19 +3241,17 @@ ROUTES = [
 ]
 
 
-class HubFacade:
+class PlopFacade:
     """바깥 통로(channels)가 플롭에 글을 넣을 때 쓰는 좁은 문."""
 
     def capture(self, text, src="hub"):
         return WORKER.capture(text, src, "auto")
 
+    @oops.give(False)
     def hold_offline(self, text, src="hub", wrote=0):
         """플롭-481: plop 이 꺼져 있던 동안 쓴 글이면 바로 처리하지 않고 받아 둔다(held.py). 받아 뒀으면 True."""
-        try:
-            import held
-            return held.offline(WORKER, text, src, wrote)
-        except Exception:
-            return False
+        import held
+        return held.offline(WORKER, text, src, wrote)
 
     def wait_talk(self, reply_id, seconds):
         end = time.time() + seconds
@@ -3228,33 +3265,29 @@ class HubFacade:
         return None
 
 
-class Server(ThreadingHTTPServer):
-    daemon_threads = True
+class Server(localweb.Threaded):
     allow_reuse_address = True
     request_queue_size = 64
 
 
 def main():
     global STORE, WORKER, LOCK, SENT
+    devkit.mount()
     os.environ["PLOP_INSIDE"] = "1"   # 플롭이 띄운 AI 라는 표시: tools/ai_hook.py 가 이것을 보고 비켜난다 (플롭이 제 길로 이미 묻는다)
     os.makedirs(DATA, exist_ok=True)
-    try:   # launchd 기본 파일 한도 256 은 연결·DB·로그만으로 금방 찬다(12-17 점검 높음 9)
+    with oops.quiet(ValueError, OSError):   # launchd 기본 파일 한도 256 은 연결·DB·로그만으로 금방 찬다(12-17 점검 높음 9)
         import resource
         soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
         want = 4096 if hard == resource.RLIM_INFINITY else min(4096, hard)
         if soft < want:
             resource.setrlimit(resource.RLIMIT_NOFILE, (want, hard))
-    except (ValueError, OSError) as _oops_e:
-        oops.note(_oops_e)
-    try:
+    with suppress(OSError):
         os.chmod(DATA, 0o700)
-    except OSError:
-        pass
     # plopfix-334: 같은 data 로 서버가 둘 켜지면 뒤에 켜진 것이 하는 중인 일을 줄로 되돌리고, 확인 카드를 닫고, 일꾼을 하나 더 돌리고, data/port 를 덮었다
     LOCK = store_mod.lock_server(DATA) or (time.sleep(0.5) or store_mod.lock_server(DATA))   # 한 번 더: 다른 프로그램이 켜져 있나 보느라 잠깐 잡았을 수 있다
     if LOCK is None:
         sys.exit("이 data 폴더로 켜진 plop 서버가 이미 있어서 켜지 않아요: %s" % DATA)
-    first = int(os.environ.get("HUB_PORT", "8787"))
+    first = int(os.environ.get("PLOP_SERVER_PORT", "8787"))
     srv = None
     for port in range(first, first + 10):
         try:
@@ -3266,7 +3299,7 @@ def main():
         sys.exit("열 수 있는 포트가 없어요 (%d~%d)." % (first, first + 9))
     with open(os.path.join(DATA, "port"), "w") as f:
         f.write(str(port))
-    STORE = store_mod.Store(os.path.join(DATA, "hub.db"), owner=True)
+    STORE = store_mod.Store(oldnames.db(DATA), owner=True)
     SENT = SentOnce(store=STORE)
     STORE.usage_fn = usage.build
     STORE.listeners.append(_dirty.set)
@@ -3275,33 +3308,31 @@ def main():
     access_guard.warm()   # 보안 1130: 서명 열쇠 미리 받기
     permissions.SELF.update("%s:%d" % (h, port) for h in ("127.0.0.1", "localhost", "0.0.0.0"))
     permissions.SELF.update(h for h in (re.sub(r"^https?://", "", str(v)).split("/")[0] for v in (config.get().get("links") or {}).values() if isinstance(v, str)) if "." in h)
-    permissions.HUB_DIRS.update({os.path.realpath(HERE), os.path.realpath(DATA)})
+    permissions.PLOP_DIRS.update({os.path.realpath(HERE), os.path.realpath(DATA)})
     STORE.engines_fn = WORKER.engines_state
     STORE.worker_fn = WORKER.status
     STORE.ram_fn = WORKER.ram_state
     STORE.wait_fn = WORKER.wait_reasons_map
-    STORE.notify_fns.append(channels.Notifier(HubFacade()))
+    STORE.notify_fns.append(channels.Notifier(PlopFacade()))
     notice.install(STORE, ROUTES, Bad)   # 플롭-246: 아이폰 푸시 주소, 조용한 시간, 기한·닫히기 전 알림
     usage.install_refresh(STORE, WORKER, ROUTES, Bad)   # 플롭-451: 쿨다운 해제·사용량 강제 새로 고침 (POST /usage/refresh)
     plugins.load(sys.modules[__name__], "early")   # 일꾼을 켜기 전에 붙는 조각 (plugins.py EARLY)
     mark = os.path.join(HERE, ".resume-after-restart")   # 플롭-238: 다시 켜려고 일을 멈춰 뒀으면(안에 이 플롭의 data 경로) 켜자마자 푼다
-    try:
+    with suppress(OSError):
         if open(mark, encoding="utf-8").read().strip() == os.path.realpath(DATA):
             STORE.set("paused", False)
             os.remove(mark)
-    except OSError:
-        pass
     WORKER.start()
-    if os.environ.get("HUB_PROBE") != "0":   # v1.13 바깥 연결: 처음이거나 오래됐으면 뒤에서 한 번 알아본다 (모델을 부르지 않음)
-        try:
+    if os.environ.get("PLOP_PROBE") != "0":   # v1.13 바깥 연결: 처음이거나 오래됐으면 뒤에서 한 번 알아본다 (모델을 부르지 않음)
+        with oops.quiet():
             connectors.refresh_if_old()
-        except Exception as _oops_e:
-            oops.note(_oops_e)
-        import aiusage   # plopfix-337: AI별 사용량도 화면이 물을 때 뒤에서 알아본다 (모델을 부르지 않음)
+        import aiusage  # plopfix-337: AI별 사용량도 화면이 물을 때 뒤에서 알아본다 (모델을 부르지 않음)
         aiusage.ON = True
         def _on_account_switch(name, old_acct, new_acct):
             WORKER.clear_cooldown(name)
         aiusage.ON_SWITCH = _on_account_switch
+        import limitwatch
+        aiusage.ON_LIFT = lambda name, keep: limitwatch.lift(WORKER, name, keep)
         threading.Thread(target=aiusage.refresh, args=(STORE,), kwargs={"force_account": True}, daemon=True).start()
     threading.Thread(target=broadcaster, daemon=True).start()
     plugins.load(sys.modules[__name__], "late")   # 조각 40여 개를 차례대로 붙인다 (plugins.py LATE). 없거나 실패해도 plop 은 돈다
@@ -3326,7 +3357,7 @@ def main():
                 if controls.watch_tick(lambda kind, text, **kw: STORE.msg_send("servers", text, kind=kind, label="서버 감시", **kw)):
                     push("controls", json.dumps({"controls": controls.listing()}, ensure_ascii=False))
             except Exception as e:
-                sys.stderr.write("[hub] server watch error %s\n" % type(e).__name__)
+                sys.stderr.write("[plop] server watch error %s\n" % type(e).__name__)
     threading.Thread(target=server_watch, daemon=True).start()
     names = ", ".join("%s%s" % (e["label"], "" if e["ok"] else "(없음)") for e in engines.overview()["engines"] if e["roles"])
     print("plop 서버가 켜졌어요: http://127.0.0.1:%d  (AI: %s)" % (port, names or "없음"), flush=True)
@@ -3337,12 +3368,9 @@ def main():
             (getattr(WORKER, "_kill_for_restart", None) or WORKER._kill)()
         finally:
             os._exit(0)
-    try:
-        import signal
+    with suppress(ValueError, OSError, AttributeError):
         signal.signal(signal.SIGTERM, _stop)
         signal.signal(signal.SIGHUP, _stop)
-    except (ValueError, OSError, AttributeError):
-        pass
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

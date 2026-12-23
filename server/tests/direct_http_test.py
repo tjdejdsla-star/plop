@@ -14,11 +14,11 @@ from unittest.mock import patch, Mock
 here = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(here))
 with tempfile.TemporaryDirectory() as tmp:
-    os.environ.update(HUB_WORK_DIR=tmp, HUB_DATA=tmp, HUB_CONFIG=tmp+'/config.json', HUB_PROBE='0',
-                      HUB_SELF_RESTART='0', HUB_SIGNALS='0', HUB_KEYBOX_STORE=tmp + '/fake')
+    os.environ.update(PLOP_WORK_DIR=tmp, PLOP_DATA=tmp, PLOP_CONFIG=tmp+'/config.json', PLOP_PROBE='0',
+                      PLOP_SELF_RESTART='0', PLOP_SIGNALS='0', PLOP_KEYBOX_STORE=tmp + '/fake')
     Path(tmp, 'config.json').write_text('{"perm_level":"super"}')
     import server, direct, plopcall, keybox, direct_google
-    srv = server.ThreadingHTTPServer(('127.0.0.1', 0), server.H)
+    srv = server.Server(('127.0.0.1', 0), server.H)
     srv_addr = 'http://127.0.0.1:%d' % srv.server_port
     server.STORE = store = Mock()
     job = dict(id=10, status='running', started=1)

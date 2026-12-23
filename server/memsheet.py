@@ -24,6 +24,8 @@ import safefile  # a1-1210
 import hashlib, os, re, threading, time
 
 import config
+import difflib
+import aboutme, hooks
 
 ME_FILE = "나.md"
 PROJ_DIR = "프로젝트"
@@ -39,7 +41,6 @@ PROJ_HEAD = ("<!-- '%s' 일과 대화에만 건네는 기억이에요. 정해 �
 
 
 def conf():   # 설정 칸 읽기는 config.part 하나로
-    import config
     return config.part("memory")
 
 
@@ -68,12 +69,10 @@ def ver(text):
     return hashlib.sha1(str(text or "").encode("utf-8")).hexdigest()[:12]
 
 
+@oops.give(None, OSError)
 def _read(path):
-    try:
-        with open(path, encoding="utf-8") as f:
-            return f.read()
-    except OSError:
-        return None
+    with open(path, encoding="utf-8") as f:
+        return f.read()
 
 
 def _write(path, text):
@@ -87,14 +86,8 @@ _BULLET = re.compile(r"^\s*(?:[-*+•·]|\d{1,3}[.)])\s+")
 _PIN = re.compile(r"\s*[(（]\s*고정\s*[)）]\s*$")
 
 
-def _kinds():
-    import aboutme
-    return aboutme.KINDS
-
-
 def parse_me(text):
     """나.md → ([{"text","kind","pin"}], [{"line","why"}]). 칸 제목이 종류, 제목 앞 줄은 글로 종류를 짐작한다."""
-    import aboutme
     label_to = {v: k for k, v in aboutme.KINDS.items()}
     items, skipped, seen = [], [], set()
     kind = None
@@ -128,7 +121,6 @@ def parse_me(text):
 
 
 def render_me(items):
-    import aboutme
     out = ["# 나", "", ME_HEAD, ""]
     for k, label in aboutme.KINDS.items():
         out.append("## " + label)
@@ -148,14 +140,12 @@ def write_me(d):
 
 
 def _close(a, b):
-    import difflib
     return len(a) >= 4 and difflib.SequenceMatcher(None, a, b).ratio() >= 0.8
 
 
 def sync_me(store, d):
     """나.md 가 사람 손으로 바뀌었으면 d 에 받아들인다(→ True). 파일이 없으면 지금 자료로 만든다.
     바로 다시 쓰지 않는다(편집기가 열어 둔 파일을 덮지 않게). 다음 저장 때 고른 모양으로 쓴다."""
-    import aboutme
     with _lock:
         text = _read(me_path())
         if text is None:
@@ -217,19 +207,15 @@ def sync_me(store, d):
         d["sheet"] = v
         d["sheet_skipped"] = skipped[:10]
         store.set(aboutme.KEY, d)
-        try:
+        with oops.quiet():
             store.changed()
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return True
 
 
 # ------------------------------------------------------------ 프로젝트 한 장
+@oops.give(list)
 def _projects(store):
-    try:
-        return [r["name"] for r in store.q("SELECT name FROM projects WHERE state='on' ORDER BY updated DESC")]
-    except Exception:
-        return []
+    return [r["name"] for r in store.q("SELECT name FROM projects WHERE state='on' ORDER BY updated DESC")]
 
 
 def _title_of(text, fallback):
@@ -258,7 +244,6 @@ def _body(text):
 
 def clean_project(text):
     """사람이 적은 한 장에서 비밀처럼 보이는 줄을 뺀다 → (글, 뺀 줄)."""
-    import aboutme
     keep, skipped, inside = [], [], False
     for raw in str(text or "").replace("\r\n", "\n").splitlines():
         s = raw.strip()
@@ -294,7 +279,6 @@ def project_note(name, chars=None):
 
 def project_add(name, fact):
     """AI 가 알아챈 프로젝트 사정 한 줄을 붙인다 → "added" | "same" | 까닭(글)."""
-    import aboutme
     t = aboutme.clean(fact)
     why = aboutme.refuse(t)
     if why:
@@ -328,11 +312,9 @@ def _count_proj(text):
     return len([s for s in body.splitlines() if s.strip() and not re.match(r"^\s*#", s)])
 
 
+@oops.give(None, OSError)
 def _when(path):
-    try:
-        return int(os.path.getmtime(path))
-    except OSError:
-        return None
+    return int(os.path.getmtime(path))
 
 
 def _sheet_files():
@@ -358,7 +340,6 @@ def find(store, id_):
 
 
 def listing(store):
-    import aboutme
     me = aboutme.listing(store)   # 나.md 가 바뀌었으면 여기서 받아들인다
     out = [{"id": "me", "title": "나", "kind": "me", "n": len(me["items"]), "updated": _when(me_path())}]
     seen = set()
@@ -376,7 +357,6 @@ def listing(store):
 
 
 def read(store, id_):
-    import aboutme
     hit = find(store, id_)
     if not hit:
         return None
@@ -402,7 +382,6 @@ class Stale(Exception):
 
 
 def save(store, id_, text, base_ver=None):
-    import aboutme
     hit = find(store, id_)
     if not hit:
         raise LookupError("그런 기억 한 장은 없어요.")
@@ -448,8 +427,8 @@ def _ikey(it):
 
 def tidy_plan(store, keys=False):
     """나.md 기억에서 거의 같은 줄(같은 종류)을 묶는다. 고정·최근·긴 줄을 남긴다. → {n, groups:[{keep, drop:[…]}], suggest, say}"""
-    import aboutme
-    d = aboutme._load(store)
+    with aboutme._lock:   # 저장하는 중간에 읽으면 방금 적은 기억을 손으로 고친 것으로 잘못 안다
+        d = aboutme._load(store)
     items = d.get("items") or []
     groups, used = [], set()
     for i, a in enumerate(items):
@@ -475,7 +454,6 @@ def tidy_plan(store, keys=False):
 
 
 def tidy_apply(store):
-    import aboutme
     with aboutme._lock:
         plan = tidy_plan(store, keys=True)
         drop = {k for g in plan["groups"] for k in g["_keys"]}
@@ -497,7 +475,6 @@ def tidy_apply(store):
 
 def tidy_undo(store):
     """마지막 정리에서 뺀 줄을 모두 되살린다(비슷한 줄이 남아 있어도)."""
-    import aboutme
     with aboutme._lock:
         d = aboutme._load(store)
         bs = [t.get("batch") for t in d["trash"] if t.get("by") == "tidy" and t.get("batch")]
@@ -556,7 +533,6 @@ def install(srv):
             if h:
                 out["memory_tidy"] = h
         return out
-    import hooks
     hooks.post(store, "state", state_tidy, by="memsheet")
     srv.ROUTES += [(r"/memory/tidy", "GET", lambda h, qs, *a: tidy_plan(store)),
                    (r"/memory/tidy", "POST", lambda h, qs, *a: tidy_apply(store) if (h.body() or {}).get("apply") is True else tidy_plan(store)),

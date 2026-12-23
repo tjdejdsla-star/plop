@@ -8,15 +8,15 @@
 import os, re, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-sys.path.insert(0, HUB)
-os.environ.setdefault("HUB_DATA", os.path.join(HUB, "data"))
+PLOP = os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
+os.environ.setdefault("PLOP_DATA", os.path.join(PLOP, "data"))
 import engines, route, dropin, worker  # noqa: E402
 from engines.base import Req  # noqa: E402
 
 URL = next((a for a in sys.argv[1:] if a.startswith("http")), "https://www.pinterest.com/pin/424605071146444013/")
 WANT = sys.argv[sys.argv.index("--engine") + 1] if "--engine" in sys.argv else None
-OUT_DIR = os.path.join(HUB, "data-verify")
+OUT_DIR = os.path.join(PLOP, "data-verify")
 os.makedirs(OUT_DIR, exist_ok=True)
 OUT = os.path.join(OUT_DIR, "검증-핀터레스트.md")
 L = []
@@ -49,7 +49,7 @@ drop = dropin.look(URL)
 system = worker.read_prompt("talk.md").replace("{status}", "- (확인용이라 현황 없음)") + dropin.system(drop, worker.read_prompt("drop.md"), route.card(eng, ""))
 t1 = time.time()
 run = eng.start(Req("talk", "[받은 말]\n" + URL, system=system, cwd=worker.WORK_DIR, tools="read", stream=True, timeout=300,
-                    data_dir=worker.DATA, here=HUB))
+                    data_dir=worker.DATA, here=PLOP))
 text, result = "", None
 for ev in run.events():
     if ev["t"] == "delta":

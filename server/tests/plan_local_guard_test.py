@@ -2,16 +2,17 @@
 # -*- coding: utf-8 -*-
 """plopfix-450: roles.plan 에서 로컬 모델(Gemma 등)은 간단한 정리용만 맡고 복잡한 작업 계획은 건너뛰는지 시험."""
 import json, os, sys, tempfile, time
+from _tools import check
 
-os.environ["HUB_RAM_GATE"] = "0"
+os.environ["PLOP_RAM_GATE"] = "0"
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = tempfile.mkdtemp(prefix="hubplanlocal-")
+PLOP = os.path.dirname(HERE)
+tmp = tempfile.mkdtemp(prefix="plopplanlocal-")
 os.makedirs(tmp + "/Work/_AI작업실")
 os.makedirs(tmp + "/data")
-os.environ["HUB_DATA"] = tmp + "/data"
-os.environ["HUB_WORK_DIR"] = tmp + "/Work"
-sys.path.insert(0, HUB)
+os.environ["PLOP_DATA"] = tmp + "/data"
+os.environ["PLOP_WORK_DIR"] = tmp + "/Work"
+sys.path.insert(0, PLOP)
 
 import config, store, worker, engines
 
@@ -34,18 +35,8 @@ with open(tmp + "/data/config.json", "w", encoding="utf-8") as f:
     json.dump(cfg, f, ensure_ascii=False)
 config.reload()
 
-st = store.Store(tmp + "/data/hub.db")
+st = store.Store(tmp + "/data/plop.db")
 w = worker.Worker(st, "http://127.0.0.1:8787")
-
-ok_n = 0
-
-
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
 
 
 # 1. _plan_local_ok 판정 시험
@@ -132,4 +123,4 @@ eid_local_only = st.add_entry("회원 코드 과제 피드백 정리해줘", "we
 w._plan(eid_local_only)
 check("local_only_cats 분류는 로컬 Gemma 호출 허용", called == [(eid_local_only, "local")])
 
-print("\n모두 통과 (%d개)" % ok_n)
+print("\n모두 통과 (%d개)" % check.n)

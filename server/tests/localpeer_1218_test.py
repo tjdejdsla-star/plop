@@ -33,7 +33,9 @@ check("AI 실행기 바꾸기도 막을 주소", localpeer.sensitive("POST", "/e
 check("계정 중계로는 터미널·키·업데이트 막음", localpeer.relay_denied("POST", "/term") and localpeer.relay_denied("GET", "/term/tabcdef12/ws")
       and localpeer.relay_denied("POST", "/update/apply") and not localpeer.relay_denied("POST", "/ask/3") and not localpeer.relay_denied("GET", "/update"))
 check("나머지 바꾸기도 막음(보안 검토)", localpeer.sensitive("POST", "/firstrun") and localpeer.sensitive("POST", "/presets") and localpeer.sensitive("DELETE", "/memos/3"))
+check("plop 지우기는 맡긴 일도 계정 중계도 못 한다", localpeer.sensitive("POST", "/remove") and localpeer.relay_denied("POST", "/remove"))
 check("일 통로·새 부탁·AI 대리는 열어 둠", not any(localpeer.sensitive("POST", x) for x in ("/internal/asks", "/capture", "/v1/chat/completions", "/agent/send", "/plop/outside/plop_job")))
+check("폴더 찾아 보기는 열고 고른 것 기억은 막음", not localpeer.sensitive("POST", "/workfolders") and localpeer.sensitive("POST", "/workfolders/remember"))
 check("키 빌려 쓰기·읽기는 아님", not localpeer.sensitive("POST", "/keybox/use/x/y") and not localpeer.sensitive("GET", "/permissions"))
 
 child = []

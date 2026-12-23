@@ -3,25 +3,17 @@
 """플롭-480 3단계: 단계별 바통 넘기기 (handoff.write_baton / baton_preface, worker 연결).  python3 tests/baton_test.py
 임시 폴더에만 쓴다."""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
-os.environ.setdefault("HUB_RAM_GATE", "0")
+import _tools
+from _tools import check
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = tempfile.mkdtemp(prefix="hubbaton-")
+PLOP = os.path.dirname(HERE)
+tmp = tempfile.mkdtemp(prefix="plopbaton-")
 os.makedirs(tmp + "/Work/_AI작업실", exist_ok=True)
 os.makedirs(tmp + "/data", exist_ok=True)
-sys.path.insert(0, HUB)
+sys.path.insert(0, PLOP)
 import handoff  # noqa: E402
-
-ok_n = 0
-
-
-def check(name, cond, extra=""):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name + (("  " + str(extra)[:400]) if not cond and extra else ""))
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
 
 
 D, W = tmp + "/data", tmp + "/Work"
@@ -87,21 +79,14 @@ os.chmod(tmp + "/claude", 0o755)
 sd = tmp + "/srv"
 os.makedirs(sd + "/data", exist_ok=True)
 os.makedirs(sd + "/Work", exist_ok=True)
-env = dict(os.environ, HUB_DATA=sd + "/data", HUB_WORK_DIR=sd + "/Work", HUB_PORT=PORT, HUB_CLAUDE=tmp + "/claude",
-           PYTHONDONTWRITEBYTECODE="1", HUB_CARDS=HERE + "/cards-test.json", HUB_PROBE="0", HUB_SUGGEST_CLOCK="0", HUB_LINK_OFFLINE="1")
+env = dict(os.environ, PLOP_DATA=sd + "/data", PLOP_WORK_DIR=sd + "/Work", PLOP_SERVER_PORT=PORT, PLOP_CLAUDE=tmp + "/claude",
+           PYTHONDONTWRITEBYTECODE="1", PLOP_CARDS=HERE + "/cards-test.json", PLOP_PROBE="0", PLOP_SUGGEST_CLOCK="0", PLOP_LINK_OFFLINE="1")
 env.pop("ANTHROPIC_API_KEY", None)
-env.pop("HUB_CONFIG", None)
+env.pop("PLOP_CONFIG", None)
 BASE = "http://127.0.0.1:" + PORT
 
 
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
+call = _tools.caller(BASE)
 
 
 def logs():
@@ -125,7 +110,7 @@ def done(jid):
     return wait(lambda: (lambda j: j if j and j["status"] == "done" and not j.get("followup") else None)(call("/jobs/%d" % jid)[1].get("job")))
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 try:
     srv.stdout.readline()
     c, d = call("/capture", {"text": "안내서 하나 만들어 줘", "mode": "task"})
@@ -163,7 +148,7 @@ print("4. 스위치")
 cfgp = sd + "/data/config.json"
 with open(cfgp, "w", encoding="utf-8") as f:
     json.dump({"baton": False}, f)
-os.environ.update(HUB_DATA=sd + "/data", HUB_CONFIG=cfgp)
+os.environ.update(PLOP_DATA=sd + "/data", PLOP_CONFIG=cfgp)
 import importlib, config  # noqa: E402
 importlib.reload(config)
 import worker  # noqa: E402
@@ -204,4 +189,4 @@ with open(cfgp, "w", encoding="utf-8") as f:
 config.reload()
 mt2 = worker.Worker._mission_text(Stub(), FakeStore.J[4])
 check("바통을 끄면 모두 예전 한 줄", "[바통]" not in mt2 and "- 자료 모으기: 모았어요 (파일: a.md)" in mt2, mt2)
-print("바통 시험 %d개 통과" % ok_n)
+print("바통 시험 %d개 통과" % check.n)

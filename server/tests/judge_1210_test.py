@@ -1,16 +1,12 @@
 """judge-1210 시험 (AI 안 부름). plop 폴더에서: python3 tests/judge_1210_test.py"""
 import json, os, sys, tempfile
+import _tools
+check = _tools.Check(stop=False)
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-os.environ.setdefault("HUB_DATA", tempfile.mkdtemp())
+os.environ.setdefault("PLOP_DATA", tempfile.mkdtemp())
 import judge, outgate
 
-ok = fail = 0
-def check(name, cond):
-    global ok, fail
-    if cond: ok += 1
-    else:
-        fail += 1; print("실패:", name)
 
 BASE = "작업을 마쳤어요.\n요약: 학급 안내문을 만들었어요.\n바뀐 것: 없음 → 안내문 한 장\n근거: 글자 수를 셌어요.\n파일: 없음\n다음: 없음\n"
 
@@ -67,5 +63,5 @@ check("끄면 지시 빠짐", "판단:" not in outgate.prompt_rule())
 check("끄면 칸 빠짐", "judge" not in (store_mod._report_card(s) or {}))
 check("끄면 gate 도 안 얹음", "judge" not in outgate.gate(text, title="안내문", rewrite=None))
 
-print("judge-1210: %d 통과, %d 실패" % (ok, fail))
-sys.exit(1 if fail else 0)
+print("judge-1210: %d 통과, %d 실패" % (check.n, len(check.bad)))
+sys.exit(1 if len(check.bad) else 0)

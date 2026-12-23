@@ -1,8 +1,8 @@
-// Test the production HTML against an isolated in-memory hub. All browser requests are intercepted.
+// Test the production HTML against an isolated in-memory plop. All browser requests are intercepted.
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {chromium}=require(process.env.PW||'playwright-core');
 const pageHTML=fs.readFileSync(process.env.PLOP_HTML||__dirname+'/../web/index.html','utf8')
- .replace('<head>','<head><script>window.HUB_API=""</script>')
+ .replace('<head>','<head><script>window.PLOP_API=""</script>')
  .replace('</nav>\n    </div>\n  </div>\n</div>', `$&<script>
   window.bootCheck=['.brief','.island','.status'].every(s=>getComputedStyle(document.querySelector(s)).display==='none')
     &&getComputedStyle(document.querySelector('body>.stage')).visibility==='hidden'
@@ -84,7 +84,7 @@ for(const width of [1440,390,980]){
  assert.equal(await page.evaluate(()=>window.bootCheck),true,'live boot must hide mock controls before application code');
  assert.equal(await page.locator('body>.stage').isVisible(),true);
  await button('talk').click();
- await page.locator('#talk.on #tkLog .tk-hub').last().waitFor();
+ await page.locator('#talk.on #tkLog .tk-plop').last().waitFor();
  await page.waitForTimeout(1800);
  const gaps=await page.locator('#tkLog [data-id]').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect()).slice(1).map((r,i)=>r.top-nodes[i].getBoundingClientRect().bottom));
  assert(gaps.length===5&&gaps[0]>=28&&gaps[1]>=(width>900?24:20)&&gaps[2]>=(width>900?24:20),JSON.stringify(gaps));

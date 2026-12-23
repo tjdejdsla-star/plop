@@ -1,0 +1,14 @@
+{
+ "1.18.0": {
+  "ko": [
+   "말을 더 잘 알아듣고, 화면이 훨씬 빨라졌어요",
+   "홈과 작업실로 화면을 새로 다듬었어요",
+   "Mac 권한 목록에 plop 이라는 이름으로 보여요"
+  ],
+  "en": [
+   "Understands you better, and screens open much faster",
+   "A redesigned Home and Studio",
+   "Your Mac’s permission lists now show plop by name"
+  ]
+ }
+}

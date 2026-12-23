@@ -2,7 +2,7 @@
 import json, os, sys, tempfile
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T = tempfile.mkdtemp(prefix="relay691-")
-os.environ["HUB_DATA"] = T
+os.environ["PLOP_DATA"] = T
 sys.path.insert(0, HERE)
 import config  # noqa
 import link  # noqa

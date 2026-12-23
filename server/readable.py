@@ -20,13 +20,17 @@
 남의 파일은 고치지 않고 install 에서 감싼다(store·dispatch·server 의 함수). outgate.gate 끝에서 extra()·tidy_report() 를 부른다.
 """
 from __future__ import annotations
+from contextlib import suppress
 
+import once
 import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json
 import os
 import re
 import unicodedata
+import html as H, shutil, sys, tempfile
+import config, store as store_mod
 
 V = 1
 MORE_MAX = 3
@@ -39,13 +43,18 @@ DOC_PAGE_EXT = (".md", ".markdown", ".txt")   # plop-486: /done/<일>/show/<n> �
 
 
 def _conf():   # 설정 칸 읽기는 config.part 하나로
-    import config
     return config.part("readable")
 
 
 def on(part=None):
-    import config
     return config.switch(_conf(), part)
+
+
+_ONCE = once.Once()   # fast5-1223: 같은 글은 한 번만 다듬는다(화면 상태를 보낼 때마다 수백 개를 다시 다듬던 것)
+
+
+def _kept(what, make, s, keep_paths):
+    return _ONCE((what, bool(keep_paths), s), make, len(s), config.get())
 
 
 # ------------------------------------------------------------------ 위치를 묻는 말
@@ -56,10 +65,18 @@ _ASK_LOC = re.compile(
     r"|\b(path|where\s+is|file\s*name)\b", re.I)
 
 
+_LOC = once.Once(800)
+
+
+def talk_blocks(raw, keep_paths=False):
+    """말풍선에 그릴 글 덩이(앞 80개). 기억해 둔 것의 사본이라 받은 쪽이 고쳐도 된다."""
+    return [dict(b) for b in _kept("blocks", lambda: doc_blocks(raw, keep_paths=keep_paths)[:80], raw, keep_paths)]
+
+
 def asks_location(text):
     """사용자의 말이 파일·결과의 자리(위치·이름)를 묻는지."""
     t = " ".join(str(text or "").split())
-    return bool(t) and bool(_ASK_LOC.search(t))
+    return bool(t) and _LOC(t, lambda: bool(_ASK_LOC.search(t)), len(t))
 
 
 # ------------------------------------------------------------------ 파일 이름·위치 → 쉬운 말
@@ -274,6 +291,10 @@ def md_rich(s, keep_paths=False):
     """구조(제목·표·코드·흐름도·강조·목록·인용)를 살린 채 파일 경로와 위험 태그만 정돈한 마크다운."""
     if not isinstance(s, str) or not s:
         return s
+    return _kept("rich", lambda: _md_rich(s, keep_paths), s, keep_paths)
+
+
+def _md_rich(s, keep_paths):
     out, code = [], False
     for ln in s.replace("\r\n", "\n").split("\n"):
         if re.match(r"^\s*(```|~~~)", ln):
@@ -401,6 +422,10 @@ def md_plain(s, keep_paths=False):
     if not isinstance(s, str) or not s:
         return s
     s = hide_ids(s)   # split-1210
+    return _kept("plain", lambda: _md_plain(s, keep_paths), s, keep_paths)
+
+
+def _md_plain(s, keep_paths):
     if not re.search(r"[#*_`|>\[\]~<]|^\s*[-+•]\s|/|\.\w{1,5}\b", s, re.M):
         return s
     out, code = [], False
@@ -615,7 +640,6 @@ DOC_CSS = (
 
 def _html_inline(text):
     """doc_html 전용: HTML 이스케이프 후 **굵게**, `코드`, [링크](https)만 안전하게 태그로."""
-    import html as H
     s = H.escape(str(text or ""))
     s = re.sub(r"`([^`\n]+?)`", r'<code class="ic">\1</code>', s)
     s = re.sub(r"\*\*([^*\n]+?)\*\*", r"<strong>\1</strong>", s)
@@ -634,7 +658,6 @@ def _lang_name(lang):
 
 def doc_html(title, blocks):
     """다듬은 글 덩이 → 한 장짜리 페이지(무채색, 밝음·어두움). 앱의 보기·웹 창이 그대로 띄울 수 있다."""
-    import html as H
     e = H.escape
     out, lst = [], None
     has_code = False
@@ -732,10 +755,8 @@ def norm_path(cand):
         if s.lower().startswith("localhost/"):
             s = s[9:]
     if "%" in s:
-        try:
+        with oops.quiet():
             s = unquote(s)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     s = unicodedata.normalize("NFC", os.path.expanduser(s) if s.startswith("~") else s).rstrip(".,;:)")
     try:
         import worker
@@ -756,11 +777,9 @@ def extra(text, lv="easy"):
     more = []
     for raw in _lines(text, r"더\s*알아\s*둘\s*것")[:MORE_MAX + 2]:
         s = one_line(raw, keep)
-        try:
+        with oops.quiet():
             import voice
             s = voice.say(s)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         s = " ".join(str(s or "").split())
         if s and s not in more:
             more.append(s if len(s) <= MORE_LEN else s[:MORE_LEN - 1].rstrip() + "…")
@@ -782,7 +801,7 @@ def extra(text, lv="easy"):
 def tidy_report(rep, lv="easy"):
     """outgate.gate 가 내기 직전: 사람에게 보이는 칸에서 기호를 걷는다(위치는 보고 수준이 pro 일 때만 둔다)."""
     keep = lv == "pro"
-    try:
+    with oops.quiet():
         for k in ("head", "missed"):
             if rep.get(k):
                 rep[k] = one_line(rep[k], keep)
@@ -792,8 +811,6 @@ def tidy_report(rep, lv="easy"):
             rep["said"] = md_plain(rep["said"], keep)
         for m in rep.get("mine") or []:
             m["title"], m["note"] = one_line(m.get("title") or "", keep), one_line(m.get("note") or "", keep)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return rep
 
 
@@ -935,8 +952,7 @@ def _talk_jobs(extra):
 
 def lines_for(store, ids, steps=False):
     """말풍선·소식에 필요한 줄과 첫 작업을 함께 읽는다. 같은 단계 계산을 두 번 하지 않는다."""
-    import flow
-    import thread_read
+    import flow, thread_read
     lines, first = {}, {}
     keys = {int(i) for i in ids if str(i).isdigit()}
     if not keys:
@@ -949,7 +965,7 @@ def lines_for(store, ids, steps=False):
             first[tid] = min(page.refs[tid], default=None)
             line = {"id": tid, "project": t.get("project") or None, "title": t.get("title") or ""}
             lines[tid] = line
-            try:
+            with oops.quiet():
                 ph = flow.phase(store, t) or {}
                 line["phase"] = ph.get("phase") or "done"
                 line["now"] = ph.get("now") or ""
@@ -961,25 +977,12 @@ def lines_for(store, ids, steps=False):
                         line["result"] = flow._result_line(store, last)
                 if steps:
                     line.update(flow.step_pos(ph.get("steps") or []))
-            except Exception as e:
-                oops.note(e)
     return lines, first
-
-
-def line_for(store, tid_thread, cache):
-    if tid_thread not in cache:
-        try:
-            lines, _ = lines_for(store, [tid_thread])
-            cache[tid_thread] = lines.get(int(tid_thread))
-        except Exception:
-            cache[tid_thread] = None
-    return cache[tid_thread]
 
 
 def hide_hand(raw):
     """플롭-512: 떼어지지 않은 채 적힌 넘김 줄(`[일로 넘김] …` 처럼 감싸 써서 못 알아봤던 옛 답)은 말풍선에 보이지 않게.
     줄을 고르는 규칙은 worker.cut_marks 와 같다(서버에서 worker 가 올라와 있을 때만, 없으면 그대로)."""
-    import sys
     w = sys.modules.get("worker")
     if not isinstance(raw, str) or not w or not hasattr(w, "unwrap_marks") or not any(m in raw for m in w.MARKS):
         return raw
@@ -1002,7 +1005,7 @@ def decorate_talk(store, items):
             d["text"] = md_plain(raw, keep_paths=kp)
             if has_rich_md(raw):
                 d["rich"] = md_rich(raw, keep_paths=kp)
-                d["blocks"] = doc_blocks(raw, keep_paths=kp)[:80]
+                d["blocks"] = talk_blocks(raw, keep_paths=kp)
         if not do_line:
             continue
         ids, how = _talk_jobs(d.get("extra"))
@@ -1022,23 +1025,19 @@ def decorate_talk(store, items):
     return items
 
 
+@oops.give('')
 def _prev_me(store, tid):
-    try:
-        r = store.q("SELECT text FROM talk WHERE id<? AND role='me' ORDER BY id DESC LIMIT 1", (int(tid),))
-        return r[0]["text"] if r else ""
-    except Exception:
-        return ""
+    r = store.q("SELECT text FROM talk WHERE id<? AND role='me' ORDER BY id DESC LIMIT 1", (int(tid),))
+    return r[0]["text"] if r else ""
 
 
 # ------------------------------------------------------------------ 붙이기
 def install(srv):
     """srv: server 모듈. flow.install 보다 앞에서 부른다(flow 가 full_state 를 맨 바깥에서 감싼다)."""
-    import sys
     store, H, Bad = srv.STORE, srv.H, srv.Bad
     global _STORE
     _STORE = store   # split-1210 hide_ids 가 일 제목을 찾는 곳
-    import store as store_mod
-    err = lambda e: sys.stderr.write("[hub] readable: %s %s\n" % (type(e).__name__, str(e)[:160]))
+    err = lambda e: sys.stderr.write("[plop] readable: %s %s\n" % (type(e).__name__, str(e)[:160]))
 
     # 1. 보고 칸: more 를 열어 보기·끝남 카드에 (show_files 같은 자리는 내보내지 않는다)
     raw_full, raw_card = store_mod._report_full, store_mod._report_card
@@ -1046,23 +1045,19 @@ def install(srv):
     def report_full(s):
         out = raw_full(s)
         if out:
-            try:
-                d = json.loads(s) if s else {}
+            with suppress(ValueError, TypeError):
+                d = once.loads(s) if s else {}
                 if isinstance(d, dict) and d.get("more"):
-                    out["more"] = d["more"]
-            except (ValueError, TypeError):
-                pass
+                    out["more"] = once.fresh(d["more"])
         return out
 
     def report_card(s):
         out = raw_card(s)
         if out:
-            try:
-                d = json.loads(s) if s else {}
+            with suppress(ValueError, TypeError):
+                d = once.loads(s) if s else {}
                 if isinstance(d, dict) and d.get("more"):
-                    out["more"] = d["more"]
-            except (ValueError, TypeError):
-                pass
+                    out["more"] = once.fresh(d["more"])
         return out
     store_mod._report_full, store_mod._report_card = report_full, report_card
 
@@ -1090,7 +1085,7 @@ def install(srv):
                 nd = dict(data, text=md_plain(raw, keep_paths=kp))
                 if has_rich_md(raw):
                     nd["rich"] = md_rich(raw, keep_paths=kp)
-                    nd["blocks"] = doc_blocks(raw, keep_paths=kp)[:80]
+                    nd["blocks"] = talk_blocks(raw, keep_paths=kp)
                 data = nd
             except Exception as e:
                 err(e)
@@ -1103,13 +1098,11 @@ def install(srv):
         out = raw_mine(*a, **k)
         if on():
             for d in out:
-                try:
+                with oops.quiet():
                     if d.get("note"):
                         d["note"] = one_line(d["note"])
                     if d.get("title"):
                         d["title"] = one_line(d["title"])
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
         return out
     store.mine_list = mine_list
 
@@ -1118,11 +1111,9 @@ def install(srv):
     def msg_public(r, *a, **k):
         d = raw_msg(r, *a, **k)
         if on() and isinstance(d, dict) and isinstance(d.get("text"), str):
-            try:
+            with oops.quiet():
                 own = (d.get("agent") or "") in ("plop", "update", "servers")
                 d["text"] = md_plain(d["text"], keep_paths=not own)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         return d
     store.msg_public = msg_public
 
@@ -1130,10 +1121,8 @@ def install(srv):
 
     def notify(kind, title, text, extra=None):
         if on():
-            try:
+            with oops.quiet():
                 title, text = one_line(title or ""), one_line(text or "")
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         return raw_notify(kind, title, text, extra)
     store.notify = notify
 
@@ -1148,7 +1137,7 @@ def install(srv):
                 return items
             prev = ""
             for it in items:
-                try:
+                with oops.quiet():
                     if it.get("kind") != "talk":
                         continue
                     if it.get("who") == "me":
@@ -1162,9 +1151,7 @@ def install(srv):
                         it["text"] = md_plain(raw, keep_paths=kp)
                         if has_rich_md(raw):
                             it["rich"] = md_rich(raw, keep_paths=kp)
-                            it["blocks"] = doc_blocks(raw, keep_paths=kp)[:80]
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
+                            it["blocks"] = talk_blocks(raw, keep_paths=kp)
             return items
         dispatch.thread_items = thread_items
     except Exception as e:
@@ -1180,7 +1167,7 @@ def install(srv):
         if ids:
             for r in store.q("SELECT id, report FROM jobs WHERE id IN (%s)" % ",".join("?" * len(ids)), tuple(ids)):
                 try:
-                    v = json.loads(r["report"]) if r["report"] else {}
+                    v = once.loads(r["report"]) if r["report"] else {}   # 보기만 한다
                 except (ValueError, TypeError):
                     v = {}
                 reps[r["id"]] = v if isinstance(v, dict) else {}
@@ -1346,14 +1333,12 @@ def install(srv):
             return doc_of(h, dict(qs or {}, html=["1"]), jid, n)
         want_play = str(((qs or {}).get("play") or ["0"])[0]) not in ("0", "", "false")
         if kind == "audio" and want_play:
-            try:
+            with oops.quiet():
                 import mediaout
                 data_dir = getattr(srv, "DATA", None) or os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
                 conv = mediaout.playable_audio(path, os.path.join(data_dir, "media_cache"))
                 if conv:
                     path, ctype = conv
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         if hasattr(h, "_send_file_range"):
             h._send_file_range(path, ctype, csp=H.HTML_CSP if kind == "html" else getattr(H, "MEDIA_CSP", None))
             return None
@@ -1389,12 +1374,10 @@ def install(srv):
     def _thumb(self, jid, src, kind):
         if kind != "text" or not on():
             return raw_thumb(self, jid, src, kind)
-        import tempfile
         try:
             with open(src, "r", encoding="utf-8", errors="replace") as fh:
                 md = fh.read(8000)
-            import shutil
-            d = tempfile.mkdtemp(prefix="hubrd")
+            d = tempfile.mkdtemp(prefix="ploprd")
             try:   # 부를 때마다 결과 글 사본이 든 임시 폴더가 쌓이던 것(12-17 점검 중간)
                 tmp = os.path.join(d, os.path.basename(src))
                 with open(tmp, "w", encoding="utf-8") as fh:

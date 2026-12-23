@@ -23,7 +23,7 @@ def samples():
     question = "지금 맡긴 일 중에 확인할 일이 있어?"
     for size in (0, 8):
         lines = ["- 사용량: 5시간 20%, 이번 주 32%"]
-        lines += ["- 하는 중/기다림: 모임 자료 %d 정리 [작업]" % i for i in range(size)]
+        lines += ["- 하는 중: 모임 자료 %d 정리 [작업]" % i for i in range(size)]
         lines += ["- 확인 기다리는 카드: 모임 자료 %d / 공개 범위를 확인해 주세요." % i for i in range(min(size, 5))]
         lines += ["- 끝냄 2026-12-13 12:00: 모임 자료 %d → 사진과 문서 목록을 정리했어요." % i for i in range(size)]
         snapshot = "\n".join(lines)

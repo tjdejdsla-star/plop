@@ -3,25 +3,16 @@
 """split-1210: 할 일 줄마다 나누기·링크를 못 여는 AI 로 넘기지 않기·화면 글 일 번호 숨기기.
 임시 폴더와 가짜 엔진만 쓴다:  python3 tests/split_1210_test.py"""
 from __future__ import annotations
+from _tools import check
 import json, os, sys, tempfile, time
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="split1210-"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_WORK_DIR=T + "/Work")
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_WORK_DIR=T + "/Work", PLOP_TALK_FRONT="0")   # AI 없이 낱말 규칙이 가르는 길
 os.makedirs(T + "/data")
 os.makedirs(T + "/Work/drafts")
 json.dump({"ram_gate": False, "report_gate": {"off": True}, "next_actions": {"off": True},
@@ -32,7 +23,7 @@ import config  # noqa: E402
 config.reload()
 import engines, readable, rules, store, worker  # noqa: E402
 
-st = store.Store(T + "/data/hub.db", owner=True)
+st = store.Store(T + "/data/plop.db", owner=True)
 w = worker.Worker(st, "http://127.0.0.1:1")
 
 # ───────────────────────── 1. 할 일 줄마다
@@ -67,7 +58,7 @@ check("유튜브(hear)는 Claude 도 넘길 곳에 남는다(다른 AI 가 본 �
 calls = []
 
 
-def fake_one(reply, q, src, forced, eng, model, more, why=None, hint=None, limit_eng=None):
+def fake_one(reply, q, src, forced, eng, model, more, why=None, hint=None, limit_eng=None, want=None):
     calls.append(eng.name)
     if eng.name == "gemini":
         st.set_talk(reply, "", done=False)
@@ -110,6 +101,6 @@ check("없는 번호·색 값·짧은 수는 그대로", readable.md_plain("#999
       readable.md_plain("#999 는 없음, 글자색 #333 색, 1순위 #1"))
 check("한 줄 자리(알림)도", readable.one_line("일 #493 끝났어요") == "「대화창 스크롤 튕김 고치기」 끝났어요", readable.one_line("일 #493 끝났어요"))
 talk_md = open(os.path.join(HERE, "prompts", "talk.md"), encoding="utf-8").read()
-check("대화 지시문이 번호 대신 제목으로 가리키게", "일 번호(#123, 123번 일)는 사용자에게 뜻이 없으니" in talk_md and "그 일 번호·날짜를 들어" not in talk_md)
+check("대화 지시문이 번호 대신 제목으로 가리키게", "지난 일은 제목과 날짜, 나온 결과" in talk_md and "일 번호, 파일 위치, 내부 이름은 물을 때만" in talk_md)
 
-print("\n모두 통과 %d" % ok_n)
+print("\n모두 통과 %d" % check.n)

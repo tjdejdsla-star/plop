@@ -19,7 +19,7 @@ import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import threading, time
 
-import engines, route
+import engines, route, usage
 
 KV = "redo"
 KEEP_DAYS = 14
@@ -70,11 +70,9 @@ def short(store, j, eng):
     if getattr(eng, "type", "") != "claude_code" or getattr(eng, "auth", "") == "key" or j.get("kind") == "quick":   # credit-1210 종량제 열쇠엔 구독 한도가 없다
         return ""
     lim = {}
-    try:
+    with oops.quiet():
         import estimate
         lim = (estimate.public(j) or {}).get("limit") or {}
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     for kind, name in (("five", "5시간"), ("week", "이번 주")):
         left, _ = _left(store, kind)
         if left is None:
@@ -151,44 +149,67 @@ def _all(store):
     return [e for e in got if isinstance(e, dict) and e.get("id") is not None and (e.get("at") or 0) >= edge][-MAX:] if isinstance(got, list) else []
 
 
+def _back(store, e):
+    """원래 맡을 AI 를 다시 쓸 수 있는 때. 적어 둔 때가 지났어도 공식 사용량이 아직 꽉 차 있으면 그 창이 풀리는 때."""
+    now, eng = time.time(), engines.get(e["engine"])
+    if getattr(eng, "type", "") == "claude_code":
+        full = [r["reset"] for r in (store.get(usage.limit_key(k, e["engine"])) for k in ("five", "week")) if usage.is_full(r, now)]
+    else:
+        wins = ((store.get("ai_usage") or {}).get(e["engine"]) or {}).get("windows") or []
+        full = [w["reset"] for w in wins if not w.get("group") and usage.is_full(w, now)]
+    return max([e["until"]] + full)
+
+
+def lift(worker, name, keep=()):
+    """이 AI 의 한도가 예정보다 일찍 풀렸다: 쉬던 것을 깨우고, 기다리던 '다시 할 일'도 지금 할 수 있게 한다. keep 은 아직 꽉 찬 모델."""
+    worker.clear_cooldown(name, keep)
+    now = time.time()
+    with _lock:
+        items = _all(worker.store)
+        for e in items:
+            if e["engine"] == name and str(e.get("model") or "").lower() not in keep and e["until"] > now:
+                e["until"] = now
+        worker.store.set(KV, items)
+        _next["at"] = 0
+
+
 def worse(ideal, did, req):
     """대신 한 (AI, 모델) 의 결과가 원래 맡을 쪽보다 못할 것 같은가: 한도·비용을 뺀 능력 점수(등급, 이 종류의 특기)가 뚜렷이 낮을 때."""
     q = lambda e, m: route.score(e, m, req, st={"save": "quality", "learn": False})
     return q(*ideal) - q(*did) >= route.TIE
 
 
+@oops.give(None)
 def done(worker, j, eng, model):
     """일이 끝났을 때 worker 가 부른다. 재작업 목록에 올렸으면 그 줄을, 아니면 None."""
-    try:
-        with worker.lock:
-            ideal = (worker.active.get(j["id"]) or {}).get("ideal")
-        if not ideal or j.get("kind") in ("quick", "review"):
-            return None
-        ie, im = ideal
-        if ie.name == eng.name and str(im or "").lower() == str(model or "").lower():
-            return None
-        until = limited_until(worker, ie, im)
-        if not until or not worse((ie, im), (eng, model), worker._job_req(j)):
-            return None
-        store = worker.store
-        e = {"id": j["id"], "title": (j.get("title") or "")[:80], "did": _name(eng, model), "engine": ie.name, "model": im or "",
-             "label": _name(ie, im), "until": until, "at": time.time(), "told": False}
-        with _lock:
-            store.set(KV, [x for x in _all(store) if x["id"] != j["id"]] + [e])
-            _next["at"] = 0
-        store.note(j["id"], "%s 한도 때문에 %s 대신 했어요. 한도가 풀리면 다시 할 수 있게 '다시 할 일'에 올렸어요." % (e["label"], route._ga(e["did"])), quiet=True)
-        return e
-    except Exception:
+    with worker.lock:
+        ideal = (worker.active.get(j["id"]) or {}).get("ideal")
+    if not ideal or j.get("kind") in ("quick", "review"):
         return None
+    ie, im = ideal
+    if ie.name == eng.name and str(im or "").lower() == str(model or "").lower():
+        return None
+    until = limited_until(worker, ie, im)
+    if not until or not worse((ie, im), (eng, model), worker._job_req(j)):
+        return None
+    store = worker.store
+    e = {"id": j["id"], "title": (j.get("title") or "")[:80], "did": _name(eng, model), "engine": ie.name, "model": im or "",
+         "label": _name(ie, im), "until": until, "at": time.time(), "told": False}
+    with _lock:
+        store.set(KV, [x for x in _all(store) if x["id"] != j["id"]] + [e])
+        _next["at"] = 0
+    store.note(j["id"], "%s 한도 때문에 %s 대신 했어요. 한도가 풀리면 다시 할 수 있게 '다시 할 일'에 올렸어요." % (e["label"], route._ga(e["did"])), quiet=True)
+    return e
 
 
 def listing(store):
     now = time.time()
     out = []
     for e in reversed(_all(store)):
-        d = {"id": e["id"], "title": e["title"], "did": e["did"], "want": e["label"], "ready": e["until"] <= now}
+        back = _back(store, e)
+        d = {"id": e["id"], "title": e["title"], "did": e["did"], "want": e["label"], "ready": back <= now}
         if not d["ready"]:
-            d["when"] = _hm(e["until"])
+            d["when"] = _hm(back)
         out.append(d)
     return out
 
@@ -226,8 +247,9 @@ def tick(worker):
     store = worker.store
     with _lock:
         items = _all(store)
-        fresh = [e for e in items if not e.get("told") and e["until"] <= now]
-        _next["at"] = min([e["until"] for e in items if not e.get("told") and e["until"] > now] + [now + 300])
+        waiting = [(e, _back(store, e)) for e in items if not e.get("told")]
+        fresh = [e for e, back in waiting if back <= now]
+        _next["at"] = min([back for _, back in waiting if back > now] + [now + 300])
         if not fresh:
             return
         for e in fresh:
@@ -242,13 +264,11 @@ def tick(worker):
 def install(srv):
     store, worker, Bad = srv.STORE, srv.WORKER, srv.Bad
     def full(out):
-        try:
+        with oops.quiet():
             lim = state(worker)
             if lim:
                 out["limit"] = lim
             out["redo"] = listing(store)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     hooks.post(store, "state", full, by="limitwatch")
 
     def r_redo(self, qs, jid):

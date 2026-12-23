@@ -15,8 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 
 def run(tmp):
-    os.environ.update(HOME=tmp, HUB_DATA=tmp, HUB_CONFIG=tmp + "/config.json", HUB_WORK_DIR=tmp,
-                      HUB_AWAKE="0", HUB_SIGNALS="0", HUB_PROBE="0", HUB_LINK_OFFLINE="1")
+    os.environ.update(HOME=tmp, PLOP_DATA=tmp, PLOP_CONFIG=tmp + "/config.json", PLOP_WORK_DIR=tmp,
+                      PLOP_AWAKE="0", PLOP_SIGNALS="0", PLOP_PROBE="0", PLOP_LINK_OFFLINE="1")
     import server
     import choice
     from store import Store

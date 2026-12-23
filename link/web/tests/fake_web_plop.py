@@ -3,13 +3,13 @@ import json, sys, time, hashlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 PAGE = r"""<!doctype html><html><head><meta charset="utf-8"><title>(2) plop</title>
-<script>window.HUB_API="";</script><script src="/i18n.js"></script></head><body>
+<script>window.PLOP_API="";</script><script src="/i18n.js"></script></head><body>
 <h1 id="h">fake plop</h1><div id="st">-</div><div id="ev"></div><img id="im" src="/img.png" width="8" height="8">
 <div id="up">-</div><div id="rd">-</div><div id="nf">-</div>
 <script>
 window.T = [];
-fetch(HUB_API+'/state').then(r=>r.json()).then(d=>{document.getElementById('st').textContent=d.path+' '+d.headers['X-Forwarded-For']; T.push('state')});
-const es = new EventSource(HUB_API+'/events'); let n=0;
+fetch(PLOP_API+'/state').then(r=>r.json()).then(d=>{document.getElementById('st').textContent=d.path+' '+d.headers['X-Forwarded-For']; T.push('state')});
+const es = new EventSource(PLOP_API+'/events'); let n=0;
 es.onmessage = e => { n++; document.getElementById('ev').textContent = 'ev'+n+':'+e.data; if(n>=3){ es.close(); T.push('events')} };
 document.getElementById('im').onload = () => T.push('img');
 const big = new Uint8Array(200000); for (let i=0;i<big.length;i++) big[i]=i%253;

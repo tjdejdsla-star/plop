@@ -3,15 +3,18 @@
 
 예전에는 플롭 고치기 일이 플롭 원본 파일을 직접 고쳐서, 같은 곳을 고칠지 모르는 일끼리는 하나씩만 돌았다(구역 어림, plopfix-334).
 이제는 일마다
-  <projects>/plop-고치기사본/<일 번호>/hub   이 일이 고치는 사본 (원본을 APFS 복제로 떠 둔 것, 디스크를 거의 안 씀)
+  <projects>/plop-고치기사본/<일 번호>/plop   이 일이 고치는 사본 (원본을 APFS 복제로 떠 둔 것, 디스크를 거의 안 씀)
                                    /base  뜰 때의 원본 모습 (세 갈래 합치기의 기준)
-                                   /hub-ios → 원본 옆 앱 폴더 (사본 안에서 ../hub-ios 가 그대로 열리게)
+                                   /plop-ios → 원본 옆 앱 폴더 (사본 안에서 ../plop-ios 가 그대로 열리게)
 에서 고치고, 끝나면 merge() 가 기준·사본·지금 원본을 견줘 이 일이 바꾼 줄만 원본에 넣는다(git merge-file).
 다른 일이 같은 줄을 먼저 바꿨으면(겹침) 아무 파일도 넣지 않고 rebase() 로 최신 원본에서 새 사본을 떠 이 일의 AI 에게 다시 얹게 한다.
 표준 라이브러리와 git(명령) 만 쓴다. git 이 없으면 줄이 겹치지 않아도 원본이 바뀐 파일은 겹침으로 본다.
 """
 from __future__ import annotations
+import oops
+from contextlib import suppress
 import difflib, json, os, py_compile, shutil, subprocess, sys, threading, time
+import config, oldnames
 
 SKIP_TOP = {"data", "__pycache__", ".git", ".pytest_cache", "data-verify"}
 SKIP_DIRS = {"__pycache__", ".pytest_cache", ".git"}
@@ -19,17 +22,16 @@ LOCK = threading.Lock()
 
 
 def on():
-    if os.environ.get("HUB_FIXWS") == "0":
+    if os.environ.get("PLOP_FIXWS") == "0":
         return False
     try:
-        import config
         return bool(config.get().get("fix_workspace", True))
     except Exception:
         return True
 
 
 def root(here):
-    return os.environ.get("HUB_FIXWS_ROOT") or os.path.join(os.path.dirname(os.path.realpath(here)), "plop-고치기사본")
+    return os.environ.get("PLOP_FIXWS_ROOT") or os.path.join(os.path.dirname(os.path.realpath(here)), "plop-고치기사본")
 
 
 def box(here, jid):
@@ -37,7 +39,8 @@ def box(here, jid):
 
 
 def work_dir(here, jid):
-    return os.path.join(box(here, jid), "hub")
+    b = box(here, jid)
+    return os.path.join(b, oldnames.box(b))
 
 
 def _skip_file(name):
@@ -73,14 +76,12 @@ def prepare(here, jid):
     tmp = b + ".making"
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(tmp)
-    _clone(here, os.path.join(tmp, "hub"))
-    _clone(os.path.join(tmp, "hub"), os.path.join(tmp, "base"))
-    ios = os.path.join(os.path.dirname(os.path.realpath(here)), "hub-ios")
+    _clone(here, os.path.join(tmp, oldnames.BOX))
+    _clone(os.path.join(tmp, oldnames.BOX), os.path.join(tmp, "base"))
+    ios = os.path.join(os.path.dirname(os.path.realpath(here)), "plop-ios")
     if os.path.isdir(ios):
-        try:
-            os.symlink(ios, os.path.join(tmp, "hub-ios"))
-        except OSError:
-            pass
+        with suppress(OSError):
+            os.symlink(ios, os.path.join(tmp, "plop-ios"))
     with open(os.path.join(tmp, "meta.json"), "w", encoding="utf-8") as f:
         json.dump({"job": int(jid), "made": time.time(), "here": os.path.realpath(here)}, f, ensure_ascii=False)
     old = os.path.join(b, "prev")
@@ -93,7 +94,7 @@ def prepare(here, jid):
                 os.rename(path, os.path.join(tmp, name))
     shutil.rmtree(b, ignore_errors=True)
     os.rename(tmp, b)
-    return w
+    return work_dir(here, jid)
 
 
 def _files(top):
@@ -107,15 +108,15 @@ def _files(top):
             if _skip_file(fn) or os.path.islink(os.path.join(d, fn)):
                 continue
             out.add(os.path.normpath(os.path.join(rel, fn)))
+    if os.path.join("web", "page.html") in out:
+        out.discard(os.path.join("web", "index.html"))   # 조각에서 지은 파일. 합친 뒤 다시 지어진다
     return out
 
 
+@oops.give(None, OSError)
 def _read(p):
-    try:
-        with open(p, "rb") as f:
-            return f.read()
-    except OSError:
-        return None
+    with open(p, "rb") as f:
+        return f.read()
 
 
 def changes(here, jid):
@@ -156,10 +157,8 @@ def _write(path, data):
     tmp = path + ".plopws-tmp"
     with open(tmp, "wb") as f:
         f.write(data)
-    try:
+    with suppress(OSError):
         shutil.copymode(path, tmp)
-    except OSError:
-        pass
     os.replace(tmp, path)
 
 
@@ -171,11 +170,9 @@ def merge(here, jid, data_dir=None):
     with LOCK:
         lockf = open(os.path.join(root(here), ".merge.lock"), "a")
         try:
-            try:
+            with suppress(ImportError):
                 import fcntl
                 fcntl.flock(lockf, fcntl.LOCK_EX)
-            except ImportError:
-                pass
             changed, gone = changes(here, jid)
             plan, conflicts = [], []
             for rel in changed:
@@ -202,7 +199,7 @@ def merge(here, jid, data_dir=None):
             try:
                 for rel, data, old in plan:
                     dst = os.path.join(here, rel)
-                    # 합치기 전 원본은 hub 밖 사본 상자(plop-고치기사본/N/bak)에 둔다. hub 안에 .bak 을 만들지 않는다(CLAUDE.md).
+                    # 합치기 전 원본은 plop 밖 사본 상자(plop-고치기사본/N/bak)에 둔다. plop 안에 .bak 을 만들지 않는다(CLAUDE.md).
                     bak = os.path.join(box(here, jid), "bak", rel)
                     if old is not None and not os.path.exists(bak):
                         _write(bak, old)
@@ -225,10 +222,8 @@ def merge(here, jid, data_dir=None):
                 for rel, old in done:
                     dst = os.path.join(here, rel)
                     if old is None:
-                        try:
+                        with suppress(OSError):
                             os.remove(dst)
-                        except OSError:
-                            pass
                     else:
                         _write(dst, old)
                 res["files"] = []
@@ -242,13 +237,11 @@ def merge(here, jid, data_dir=None):
 
 def _record(data_dir, here, jid):
     """합친 기록과 바뀐 줄을 data/fixws/<번호>.diff 로 남긴다(사본은 지워도 무엇을 넣었는지 볼 수 있게)."""
-    try:
+    with suppress(OSError):
         d = os.path.join(data_dir, "fixws")
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, "%d.diff" % int(jid)), "w", encoding="utf-8") as f:
             f.write(diff_text(here, jid))
-    except OSError:
-        pass
 
 
 def diff_text(here, jid, limit=400000):
@@ -277,7 +270,7 @@ def rebase(here, jid):
     dpath = os.path.join(prev, "changes.diff")
     with open(dpath, "w", encoding="utf-8") as f:
         f.write(diff_text(here, jid))
-    shutil.move(work_dir(here, jid), os.path.join(prev, "hub"))
+    shutil.move(work_dir(here, jid), os.path.join(prev, oldnames.BOX))
     shutil.rmtree(os.path.join(b, "base"), ignore_errors=True)
     return prepare(here, jid), dpath
 
@@ -297,8 +290,6 @@ def sweep(here, finished, keep_sec=2 * 86400):
     for n in names:
         p = os.path.join(r, n)
         if n.endswith(".making") or (n.isdigit() and finished(int(n))):
-            try:
+            with suppress(OSError):
                 if now - os.path.getmtime(p) > (600 if n.endswith(".making") else keep_sec):
                     shutil.rmtree(p, ignore_errors=True)
-            except OSError:
-                pass

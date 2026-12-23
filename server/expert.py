@@ -23,20 +23,20 @@ import threading
 import time
 
 import hooks
+import calendar
+import config
 
 STORE = None
 DATA = None
 PATCH_MAX = 200_000
-_xcache = {}
+_xcache = {}   # 일 번호 → (작업 자리 기록이 바뀐 때, 바뀐 파일들)
+_xtodo = {}    # 뒤에서 셀 일 번호
 _xlock = threading.Lock()
 
 
+@oops.give(dict)
 def _conf():
-    try:
-        import config
-        return config.get().get("expert") or {}
-    except Exception:
-        return {}
+    return config.get().get("expert") or {}
 
 
 def _off():
@@ -77,12 +77,10 @@ def _numstat(s):
     return out
 
 
+@oops.give(list)
 def _sites(jid):
-    try:
-        import worksite
-        return (worksite.load(int(jid)) or {}).get("sites") or []
-    except Exception:
-        return []
+    import worksite
+    return (worksite.load(int(jid)) or {}).get("sites") or []
 
 
 def diff(jid):
@@ -101,28 +99,52 @@ def diff(jid):
     return {"files": files, "sites": sites}
 
 
-def x_of(jid):
-    """state.done[].x 숫자 셋. 기록 파일이 바뀌지 않았으면 셈을 다시 하지 않는다."""
+def changed(jid, wait=True):
+    """그 일이 바꾼 파일 목록. 작업 자리가 없거나 아직 모르면 None. 기록 파일이 그대로면 다시 세지 않는다.
+    wait=False(화면 상태)면 git 을 기다리지 않는다: 지난 값을 주고 뒤에서 센 다음 화면에 다시 알린다."""
     try:
         import worksite
-        p = worksite.rec_path(int(jid))
-        mt = os.path.getmtime(p)
-    except (OSError, Exception):
+        jid = int(jid)
+        mt = os.path.getmtime(worksite.rec_path(jid))
+    except Exception:
         return None
     with _xlock:
         hit = _xcache.get(jid)
         if hit and hit[0] == mt:
             return hit[1]
+        if not wait:
+            if not _xtodo:
+                threading.Thread(target=_count_behind, daemon=True, name="expert-count").start()
+            _xtodo[jid] = True
+            return hit[1] if hit else None
     fs = []
     for s in _sites(jid):
         if s.get("kind", "git") == "git":
             fs += _numstat(s)
-    x = {"files": len(fs), "add": sum(f["add"] for f in fs), "del": sum(f["del"] for f in fs)} if fs else None
     with _xlock:
-        _xcache[jid] = (mt, x)
-        if len(_xcache) > 500:
+        _xcache[jid] = (mt, fs)
+        if len(_xcache) > 100:
             _xcache.pop(next(iter(_xcache)))
-    return x
+    return fs
+
+
+def _count_behind():
+    left = True
+    while left:
+        with _xlock:
+            jid = next(iter(_xtodo))
+        with oops.quiet():
+            changed(jid)
+        with _xlock:
+            _xtodo.pop(jid)
+            left = bool(_xtodo)
+    STORE.changed()   # 센 것을 열린 화면에
+
+
+def x_of(jid, wait=True):
+    """state.done[].x 숫자 셋."""
+    fs = changed(jid, wait)
+    return {"files": len(fs), "add": sum(f["add"] for f in fs), "del": sum(f["del"] for f in fs)} if fs else None
 
 
 READ_T = ("Read", "Glob", "Grep", "LS", "NotebookRead")
@@ -132,15 +154,12 @@ AGENT_T = ("Task", "Agent")
 _pcache = {}
 
 
+@oops.give(None, ValueError, TypeError)
 def _ts(v):
     """'2026-12-11T01:03:15.162Z' → epoch 초(못 읽으면 None)."""
-    try:
-        import calendar
-        v = str(v or "")
-        base, _, frac = v.rstrip("Z").partition(".")
-        return calendar.timegm(time.strptime(base, "%Y-%m-%dT%H:%M:%S")) + (float("0." + frac) if frac.isdigit() else 0)
-    except (ValueError, TypeError):
-        return None
+    v = str(v or "")
+    base, _, frac = v.rstrip("Z").partition(".")
+    return calendar.timegm(time.strptime(base, "%Y-%m-%dT%H:%M:%S")) + (float("0." + frac) if frac.isdigit() else 0)
 
 
 def _kind(name):
@@ -386,7 +405,7 @@ def trace(jid):
         steps[-1].update({k: d[k] for k in ("thinking", "todos", "todo_say", "compacted", "bg", "tools_say") if d.get(k)})
     pick = None
     plan_steps = []
-    try:
+    with oops.quiet():
         j = STORE.job(jid) or {}
         pick = j.get("pick") if isinstance(j.get("pick"), dict) else None
         for idx, p in enumerate(j.get("plan") or []):
@@ -397,27 +416,19 @@ def trace(jid):
                 if p.get(k) is not None:
                     ps[k] = p[k]
             plan_steps.append(ps)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     tool_calls = []
-    try:
+    with oops.quiet():
         if STORE is not None and hasattr(STORE, "tool_calls"):
             tool_calls = STORE.tool_calls(jid, limit=200)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     meter = None
-    try:
+    with oops.quiet():
         import otel
         meter = otel.job_meter([jid])
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     hp = None
-    try:
+    with oops.quiet():
         import handoff
         p = handoff.md_path(DATA, jid)
         hp = p if os.path.exists(p) else None
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return {"steps": steps, "plan_steps": plan_steps, "tool_calls": tool_calls, "pick": pick, "meter": meter, "handoff": hp}
 
 
@@ -451,24 +462,20 @@ def pr(jid, title=""):
             url = m.group(0) if m else ""
         except (OSError, subprocess.TimeoutExpired):
             url = ""
-    try:
+    with oops.quiet():
         import worksite
         rec = worksite.load(int(jid))
         for x in rec.get("sites") or []:
             if x.get("origin") == s["origin"]:
                 x["pr"] = url or compare
         worksite.save(rec)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return {"ok": True, "url": url or compare, "made": bool(url)}
 
 
+@oops.give(True)
 def _pr_ask(origin):   # site-1211 프로젝트 규칙 pr:"never" 면 PR 단추를 내지 않는다(직접 부르는 /site/N/pr 은 그대로)
-    try:
-        import siteopts
-        return siteopts.pr_mode(origin) != "never"
-    except Exception:
-        return True
+    import siteopts
+    return siteopts.pr_mode(origin) != "never"
 
 
 def _more(items, done, rep, ctx):
@@ -493,7 +500,7 @@ def _state(out):
         return None
     for d in out.get("done") or []:
         if isinstance(d, dict) and d.get("id") is not None and "x" not in d:
-            x = x_of(d["id"])
+            x = x_of(d["id"], wait=False)
             if x:
                 d["x"] = x
     return None

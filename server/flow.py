@@ -29,6 +29,7 @@ state 에 inbox = {"count", "new"} 와 mine[].kind(check) 를 싣는다.
   GET /threads/:id items 에 opened·step·answer·moved, state.talk 에 kind news(kv flow_news) 와 line.step_i/step_n/step_t.
 """
 from __future__ import annotations
+from contextlib import suppress
 
 import app_receipts
 import thread_read
@@ -36,6 +37,8 @@ import oops  # c1-1210
 import codex_display
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
 import json, os, re, sys, threading, time
+import datetime
+import config, notifkey
 
 ACTIVE = ("running", "planning", "queued")
 NEW_DAYS = 7            # 이보다 오래 열어 보지 않은 결과는 새 결과로 치지 않는다(끝남)
@@ -117,11 +120,9 @@ def plain(s, n=None):
     t = plop_word(s)
     t = _MD_LINK.sub(r"\1", t)
     t = _MD_MARK.sub("", t)
-    try:
+    with oops.quiet():
         import dispatch
         t = dispatch._OUTER_PATH.sub("", t)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     t = " ".join(t.split()).strip(" ·:-|")
     if n and len(t) > n:
         t = t[:n - 1].rstrip() + "…"
@@ -171,12 +172,10 @@ def mine_kind(row):
     r = dict(row)
     if r.get("kind") in ("mine", "check"):
         return r["kind"]
-    try:
+    with oops.quiet():
         import drafts
         if r.get("job_id") and r.get("title") == drafts.PICK_TITLE:
             return "check"
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return "mine"
 
 
@@ -192,11 +191,9 @@ def _check_blocked(store, jid, jobs, af):
     if isinstance(fr, dict) and fr.get("phase") in ("pick", "review", "applying", "retrying", "interrupted"):
         return True
     shipped = False
-    try:
+    with oops.quiet():
         import shipgate
         shipped = bool(shipgate.shipped_last(store, int(jid)))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     if not shipped:
         if store.get("ship_ok:%d" % int(jid)) or store.get("ship_quiet:%d" % int(jid)):
             return True
@@ -208,21 +205,17 @@ def _check_blocked(store, jid, jobs, af):
             j = (store.job(int(jid)) if hasattr(store, "job") else None) or j
         installed = bool(j and app_receipts.current(af, j))
         if j and not installed:
-            try:
+            with oops.quiet():
                 import shipgate
                 if shipgate.parse(j.get("result_text") or ""):
                     return True
-            except Exception as _oops_e:
-                oops.note(_oops_e)
-            try:
+            with oops.quiet():
                 import roundlog
                 rep = json.loads(j.get("report") or "{}") if isinstance(j.get("report"), str) else (j.get("report") or {})
                 if roundlog.unshipped_text(rep, j.get("result_text")):
-                    import shipgate   # 플롭-816 화면 찍기·조사만 한 일은 올릴 것이 없다
+                    import shipgate  # 플롭-816 화면 찍기·조사만 한 일은 올릴 것이 없다
                     if not shipgate.nothing_to_ship(store, (store.job(int(jid)) if hasattr(store, "job") else None) or j):
                         return True
-            except Exception as _oops_e:
-                oops.note(_oops_e)
     return False
 
 
@@ -259,15 +252,13 @@ def _need(store, jobs, fam):
             acts = []   # Mac 앞에서 직접 하는 일
         return {"kind": "ask", "text": plain(m.get("say") or a["title"], 80), "note": plain(a["why"], 120) or None,
                 "acts": acts, "ref": "ask:%d" % a["id"], "step": "확인하기"}
-    try:
+    with oops.quiet():
         import drafts
         for j in reversed(jobs):
             rec = page.drafts.get(j["id"]) if page else drafts.record(store, j["id"])
             if rec and rec.get("state") == "open" and rec.get("items"):
                 return {"kind": "pick", "text": "시안 %d개 가운데 하나를 골라 주세요" % len(rec["items"]), "acts": [],
                         "open": "drafts", "ref": "job:%d" % j["id"], "step": "시안 고르기"}
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     if ship:
         a, m = ship
         what = plain((m.get("does") or [""])[0] or a["what"], 60)
@@ -295,12 +286,10 @@ def _need(store, jobs, fam):
     for r in thread_read.ordered(tasks, jids, reverse=True):   # 거둔 일이 남긴 확인 부탁도
         if mine_kind(r) != "check":
             continue
-        try:
+        with oops.quiet():
             import drafts
             if r["title"] == drafts.PICK_TITLE:
                 continue   # 시안 고르기는 위에서(기록이 닫혔으면 남은 할 일일 뿐)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         check_at = float(r["created"] or 0)
         if newest_run > check_at + 1 or newest_fin > check_at + 2:
             continue   # 이 부탁 뒤에 새 일을 맡겼거나 같은 일을 다시 돌렸다: 이전 확인 부탁은 지나간 것
@@ -386,7 +375,6 @@ def make_where(place, how):
 
 
 def _conf():   # 설정 칸 읽기는 config.part 하나로
-    import config
     return config.part("flow")
 
 
@@ -456,12 +444,10 @@ def job_show(store, jid):
             rep, title, path = readable._rep(store, jid)
         rep = rep or {}
         one = {"id": int(jid), "title": title, "path": path}
-        try:
+        with oops.quiet():
             pairs = _job_shots(H, page, int(jid))
             if pairs:
                 one["shots"] = H._shots_public(int(jid), pairs)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         got = H._result_file(path) if path else None
         if not got and path and hasattr(H, "_media_file"):
             got = H._media_file(path)
@@ -469,14 +455,12 @@ def job_show(store, jid):
             one["file"] = {"url": "/jobs/%s/file" % jid, "kind": got[1], "name": os.path.basename(got[0])}
             if got[1] != "audio":
                 one["thumb"] = "/done/%s/thumb" % jid
-            try:
+            with oops.quiet():
                 if H._explain_file(path):
                     one["explain"] = "/done/%s/explain" % jid
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         show, _log = readable.show_for(one, rep, H)
     except Exception as e:
-        sys.stderr.write("[hub] flow show: %s %s\n" % (type(e).__name__, str(e)[:120]))
+        sys.stderr.write("[plop] flow show: %s %s\n" % (type(e).__name__, str(e)[:120]))
     if len(_show_memo) > 400:
         _show_memo.clear()
     _show_memo[key] = (_now(), show, rep)
@@ -548,10 +532,8 @@ def sofar_rewrite(store, tid, ask):
     lines = []
     for j in dones[-8:]:
         rep = {}
-        try:
+        with oops.quiet():
             rep = dispatch._report(j)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         h = plain(rep.get("head") or j.get("summary") or j.get("title"), 140)
         if h:
             lines.append("- %s: %s" % (plain(j.get("title"), 30), h))
@@ -566,11 +548,9 @@ def sofar_rewrite(store, tid, ask):
         s = readable.one_line(s)
     except Exception:
         s = plain(s)
-    try:
+    with oops.quiet():
         import voice
         s = voice.say(s)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     s = plain(s, 200)
     if not s:
         return None
@@ -689,7 +669,7 @@ def decorate(store, t, d):
     try:
         p = phase(store, t)
     except Exception as e:
-        sys.stderr.write("[hub] flow phase: %s %s\n" % (type(e).__name__, str(e)[:120]))
+        sys.stderr.write("[plop] flow phase: %s %s\n" % (type(e).__name__, str(e)[:120]))
         return d
     d["phase"] = p["phase"]
     d["need"] = p["need"]
@@ -708,7 +688,7 @@ def decorate(store, t, d):
         if e:
             d["end"] = e
     except Exception as ex:
-        sys.stderr.write("[hub] flow end: %s %s\n" % (type(ex).__name__, str(ex)[:120]))
+        sys.stderr.write("[plop] flow end: %s %s\n" % (type(ex).__name__, str(ex)[:120]))
     if d.get("title"):
         d["title"] = plain(d["title"], 40) or d["title"]
     return d
@@ -721,12 +701,10 @@ def seen(store, tid):
     store.x("UPDATE threads SET seen_at=? WHERE id=?", (now, int(tid)))
     cleared = []
     for j in _jobs(store, tid):
-        try:
+        with oops.quiet():
             if store.q("SELECT 1 FROM done WHERE job_id=? AND fresh=1", (j["id"],)):
                 _raw_done_seen(store)(j["id"])
                 cleared.append(j["id"])
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     store.changed()
     return {"ok": True, "id": int(tid), "seen_at": now, "cleared": cleared}
 
@@ -759,10 +737,8 @@ def _candidates(store):
     jobs = []
     for k, v in store.q("SELECT k, v FROM kv WHERE k LIKE 'drafts:%'"):
         if k.count(":") == 1 and '"open"' in str(v or ""):
-            try:
+            with suppress(ValueError):
                 jobs.append(int(k.split(":")[1]))
-            except ValueError:
-                pass
     for k, v in appfix_all(store).items():
         if (v or {}).get("state") == "in" and now - float(v.get("in_at") or 0) < NEW_DAYS * 86400:
             jobs.append(int(k))
@@ -831,36 +807,32 @@ def _inbox_rows(store, rows, full):
             active_steps = [step for step in p["steps"] if step.get("job") and step["s"] in ("r", "w")]
             running.append(dict(d, title=t.get("title") or "", now=d["sub"], steps=active_steps))
     loose = []
-    try:   # notif-1217: 줄 밖의 내 차례(묻는 글·확인 카드)도 숫자에 든다
-        loose = me_more(store, me)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
+    msgs = store.msg_list(n=400)   # 내 차례와 소식이 함께 본다(보기만 한다)
+    with oops.quiet():   # notif-1217: 줄 밖의 내 차례(묻는 글·확인 카드)도 숫자에 든다
+        loose = me_more(store, me, msgs)
     out = {"count": me_count(me, loose), "me": me, "new": new}
     if later:
         out["later"] = later
     if full:
-        out["news"] = news(store)
+        out["news"] = news(store, msgs=msgs)
         out["me_more"] = loose
-        try:   # notif-1217: 결과는 줄 하나에 한 줄(n·prev), 줄 없는 결과
+        with oops.quiet():   # notif-1217: 결과는 줄 하나에 한 줄(n·prev), 줄 없는 결과
             result_runs(store, new)
             out["new_loose"] = loose_results(store)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     else:
         out["running"] = running
     return out
 
 
-def news(store, n=30):
+def news(store, n=30, msgs=None):
     """소식: 스스로 도는 것의 글과 할 일 없는 경고. 숫자에 들어가지 않는다.
     notif-1217: 칸은 notifkey.msg_place 한 곳에서, 묶음은 설정 notify.news_view(group·brief·off)."""
-    import notifkey
     out = []
-    try:
+    with oops.quiet():
         view = notifkey.news_view()
         if view == "off":
             return []
-        for m in notifkey.fold(store.msg_list(n=400), view, keep=0):
+        for m in notifkey.fold(store.msg_list(n=400) if msgs is None else msgs, view, keep=0):
             if m["place"] != "news":
                 continue
             d = {"kind": "msg", "id": m["id"], "agent": m.get("agent"), "who": store.agent_label(m.get("agent")),
@@ -869,14 +841,11 @@ def news(store, n=30):
             if m.get("kids"):
                 d["kids"] = m["kids"]
             out.append(d)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     out.sort(key=lambda x: (x.get("day") or "", x.get("at") or ""), reverse=True)
     return out[:n]
 
 
 def _done_rows(store, where, args, n):
-    import notifkey
     rows = store.q("SELECT d.job_id, d.title, d.at, d.fresh, j.kind AS jkind FROM done d LEFT JOIN jobs j ON j.id=d.job_id "
                    "WHERE d.at>? AND " + where + " ORDER BY d.at DESC LIMIT ?", (_now() - NEW_DAYS * 86400,) + tuple(args) + (n,))
     return [dict(r) for r in rows if r["jkind"] not in notifkey.AFTERCARE]
@@ -900,7 +869,6 @@ def result_runs(store, new):
 
 def loose_results(store, n=30):
     """줄 없는 결과(뒤처리 일 빼고): 열쇠(끝남 + 제목 꼴 + 날짜)마다 한 줄, 아직 안 열어 봤거나 오늘 것만."""
-    import notifkey
     rows = _done_rows(store, "d.job_id IS NOT NULL AND d.job_id NOT IN (SELECT ref FROM thread_items WHERE kind='job') "
                              "AND IFNULL((SELECT parent FROM jobs WHERE id=d.job_id), 0) NOT IN (SELECT ref FROM thread_items WHERE kind='job')",
                       (), 300)
@@ -928,11 +896,10 @@ def me_count(me, loose):
     return len(me) + sum(1 for x in loose if x.get("kind") in ("msg", "ask"))
 
 
-def me_more(store, me):
+def me_more(store, me, msgs=None):
     """줄로 잡히지 않은 내 차례: 답을 기다리는 글, 줄 없는 확인 카드, 멈춘 뒤처리 일. 숫자는 me_count."""
-    import notifkey
     out = []
-    for m in store.msg_list(n=400):
+    for m in store.msg_list(n=400) if msgs is None else msgs:
         if notifkey.msg_place(m) == "me":
             out.append({"kind": "msg", "id": m["id"], "agent": m.get("agent"), "who": store.agent_label(m.get("agent")),
                         "text": plain(m.get("text"), 160), "day": m.get("day"), "at": m.get("at"),
@@ -959,7 +926,6 @@ def me_more(store, me):
 # ------------------------------------------------------------ 앱 고침은 앱에 들어가야 끝남
 def _appfix_rel(jid):
     try:
-        import config
         return "%s/플롭-%d-앱고칠거리.md" % (config.drafts().rstrip("/"), int(jid))
     except Exception:
         return APPFIX_FILE % int(jid)
@@ -1106,7 +1072,7 @@ def appfix_in(store, jid, build=None, expected=None, summary=None, notify=True):
         store.x("UPDATE done SET summary=?, fresh=1 WHERE rowid=?", (((r[0]["summary"] or "").rstrip() + " " + tail).strip(), r[0]["rid"]))
     bump()
     store.changed()
-    try:
+    with oops.quiet():
         import dispatch
         tid = dispatch.mapped(store, "job", int(jid))
         t = dispatch.thread(store, tid) if tid else None
@@ -1115,8 +1081,6 @@ def appfix_in(store, jid, build=None, expected=None, summary=None, notify=True):
                 return af[k]
             _send(store, "done", plain(t.get("title"), 60), tail, {"id": int(jid), "level": 4, "open": "thread:%d" % tid,
                                                                  "thread": tid, "nid": "done-%d" % int(jid), "flow": True})
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return af[k]
 
 
@@ -1251,7 +1215,7 @@ def _fresh_show(s):
             return out
         return _show_one(jid, n, got[1], got[0], s.get("caption")) or out
     except Exception as e:
-        sys.stderr.write("[hub] flow fresh show: %s %s\n" % (type(e).__name__, str(e)[:120]))
+        sys.stderr.write("[plop] flow fresh show: %s %s\n" % (type(e).__name__, str(e)[:120]))
         return out
 
 
@@ -1312,12 +1276,10 @@ def _thread_of_job(store, jid):
 
 def _skip(kind, extra, title, why):
     """notif-1217: 줄 판단으로 안 보낸 푸시도 push-log 에 한 줄."""
-    try:
+    with oops.quiet():
         import pushlog
         pushlog.add(kind, level=extra.get("level"), key="t:%d" % int(extra["thread"]) if extra.get("thread") else None,
                     thread=extra.get("thread"), src=kind, title=title, sent=False, why=why)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return None
 
 
@@ -1390,14 +1352,14 @@ def wrap_notify(store):
                                 return _send(store, "turn", plain(t.get("title"), 60) or title, p["need"]["text"],
                                              dict(extra, level=1, thread=tid, open="thread:%d" % tid, nid="turn-%d" % tid, flow=True))
                         except Exception as e:
-                            sys.stderr.write("[hub] flow 멈춤 알림: %s\n" % type(e).__name__)
+                            sys.stderr.write("[plop] flow 멈춤 알림: %s\n" % type(e).__name__)
                         raw(kind, title, text, extra)   # polish-1210 멈춤 알림: 내 차례로 못 보내면 원래 멈춤 알림이라도
                     tm = threading.Timer(PUSH_WAIT, later)
                     tm.daemon = True
                     tm.start()
                     return None
         except Exception as e:
-            sys.stderr.write("[hub] flow notify: %s %s\n" % (type(e).__name__, str(e)[:120]))
+            sys.stderr.write("[plop] flow notify: %s %s\n" % (type(e).__name__, str(e)[:120]))
         return raw(kind, title, text, extra)
     store.notify = notify
 
@@ -1627,7 +1589,7 @@ def flow_items(store, tid, items):
             st = {"kind": "step", "t": title, "s": "r", "at": at, "job": j["id"]}
         else:
             continue
-        try:
+        with oops.quiet():
             f = dispatch.ai_family(j.get("engine"), j.get("model"))
             if f and f != "tool":
                 st["ai"] = f
@@ -1640,8 +1602,6 @@ def flow_items(store, tid, items):
                 plan = dispatch.job_plan_steps(store, j)
                 if plan:
                     st["plan"] = plan
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         add.append(st)
     fam = _family(store, jobs)
     if fam:
@@ -1663,7 +1623,7 @@ def flow_items(store, tid, items):
                 pick = (m.get("yes_label") or "해도 돼요") if yes else (m.get("no_label") or "하지 마세요")
                 txt = "%s · %s" % (q, pick)
             add.append({"kind": "answer", "t": txt, "q": q, "pick": pick, "at": float(a["decided"]), "ref": "ask:%d" % a["id"]})
-        try:
+        with oops.quiet():
             page = thread_read.detail_for(store, tid)
             records = page.drafts if page else thread_read.drafts(store, (j["id"] for j in jobs))
             for j in jobs:
@@ -1673,8 +1633,6 @@ def flow_items(store, tid, items):
                     name = k + "안" if k.isdigit() or len(k) == 1 else k
                     add.append({"kind": "answer", "t": "시안 고르기 · %s" % name, "q": "시안 고르기", "pick": "%s 할게요" % name,
                                 "at": float(rec["picked_at"]), "ref": "job:%d" % j["id"]})
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         ids = [j["id"] for j in jobs]
         for r in store.q("SELECT * FROM mine WHERE status='done' AND kind='check' AND done_at IS NOT NULL AND job_id IN (%s)" % ",".join("?" * len(ids)), tuple(ids)):
             add.append({"kind": "answer", "t": "%s · 좋아요" % plain(r["title"], 24), "q": plain(r["title"], 24), "pick": "좋아요", "at": float(r["done_at"]), "ref": "mine:m%d" % r["id"]})
@@ -1727,13 +1685,12 @@ def add_news(store, tid, p=None):
             store.set(NEWS_KEY, lst[-NEWS_MAX:])
         return text
     except Exception as e:
-        sys.stderr.write("[hub] flow news: %s %s\n" % (type(e).__name__, str(e)[:120]))
+        sys.stderr.write("[plop] flow news: %s %s\n" % (type(e).__name__, str(e)[:120]))
         return None
 
 
 def talk_news(store, talk):
     """state.talk 에 소식 줄(kind news)을 시간 자리에 끼우고, 줄 딱지(line)에 걸음 진행(step_i·step_n·step_t)을 더한다."""
-    import datetime
     try:
         import readable
     except Exception:
@@ -1793,12 +1750,11 @@ def _weave(talk, adds, key):
 def talk_alerts(store, start, n=20):
     """12-17 알림 탭 없앰: 할 일 없는 경고(notifkey 칸 news)는 plop 대화에 plop 이 전하는 한 줄로.
     kind "news" 에 line 이 없으면 앱·웹은 plop 말 한 줄로 그리고, 답으로 치지 않는다. 대화 기록 범위(start) 안의 것만."""
-    import notifkey
     out = []
-    try:
+    with oops.quiet():
         if notifkey.news_view() == "off":
             return []
-        for m in notifkey.fold(store.msg_list(n=400), keep=0):
+        for m in notifkey.folded(store):
             if m["place"] != "news" or m.get("kind") != "alert":
                 continue
             it = {"id": -int(m["id"]), "role": "plop", "kind": "news", "done": True, "msg": m["id"], "agent": m.get("agent"),
@@ -1806,8 +1762,6 @@ def talk_alerts(store, start, n=20):
                   "day": m.get("day") or "", "at": m.get("at") or ""}
             if "%s %s" % (it["day"], it["at"]) >= start:
                 out.append(it)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return out[-n:]
 
 
@@ -1872,7 +1826,6 @@ def install(srv):
     _SRV.update(H=H, srv=srv)
     ensure(store)
     import dispatch
-    import config
     work_dir = config.work_dir()
     store.listeners.append(bump)
 
@@ -1888,21 +1841,21 @@ def install(srv):
             if tid and sofar_rewrite(store, tid, gate_ask(jid)):
                 store.changed()
         except Exception as e:
-            srv.sys.stderr.write("[hub] flow sofar: %s %s\n" % (type(e).__name__, str(e)[:120]))
+            srv.sys.stderr.write("[plop] flow sofar: %s %s\n" % (type(e).__name__, str(e)[:120]))
 
     try:
         boot(store, work_dir)
     except Exception as e:
-        srv.sys.stderr.write("[hub] flow boot: %s %s\n" % (type(e).__name__, str(e)[:160]))
+        srv.sys.stderr.write("[plop] flow boot: %s %s\n" % (type(e).__name__, str(e)[:160]))
 
     def hide_loop():   # 내용 없이 거둬진 줄은 목록에서 뺀다(숨김, flow.unhide_empty 로 되돌림)
         while True:
             try:
                 got = hide_empty(store)
                 if got:
-                    srv.sys.stderr.write("[hub] flow: 내용 없는 줄 %s 숨김\n" % got)
+                    srv.sys.stderr.write("[plop] flow: 내용 없는 줄 %s 숨김\n" % got)
             except Exception as e:
-                srv.sys.stderr.write("[hub] flow hide: %s %s\n" % (type(e).__name__, str(e)[:120]))
+                srv.sys.stderr.write("[plop] flow hide: %s %s\n" % (type(e).__name__, str(e)[:120]))
             time.sleep(HIDE_EVERY)
     if not (config.get().get("flow") or {}).get("hide_off"):
         threading.Thread(target=hide_loop, daemon=True, name="flow-hide").start()
@@ -1913,23 +1866,19 @@ def install(srv):
 
     def done_seen(job_id):
         out = raw_seen(job_id)
-        try:
+        with oops.quiet():
             tid = dispatch.mapped(store, "job", int(job_id))
             if tid:
                 r = store.q("SELECT j.id FROM thread_items i JOIN jobs j ON j.id=i.ref WHERE i.thread=? AND i.kind='job' ORDER BY j.id DESC LIMIT 1", (tid,))
                 if r and r[0]["id"] == int(job_id):
                     store.x("UPDATE threads SET seen_at=? WHERE id=?", (_now(), tid))
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return out
     store.done_seen = done_seen
 
     # 끝날 때: 앱 고칠 거리·확인할 것
     def finish_pre(jid, summary, path, result_text=None):
-        try:
+        with oops.quiet():
             appfix_check(store, jid, work_dir)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
 
     def finish_post(_out, jid, summary, path, result_text=None):
         try:
@@ -1939,7 +1888,7 @@ def install(srv):
                 if not (config.get().get("flow") or {}).get("sofar_off"):
                     threading.Thread(target=sofar_later, args=(jid,), daemon=True, name="flow-sofar").start()
         except Exception as e:
-            srv.sys.stderr.write("[hub] flow checks: %s\n" % type(e).__name__)
+            srv.sys.stderr.write("[plop] flow checks: %s\n" % type(e).__name__)
     hooks.pre(store, "finish_job", finish_pre, by="flow")
     hooks.post(store, "finish_job", finish_post, by="flow")
 
@@ -1957,13 +1906,13 @@ def install(srv):
             out["inbox"] = {"count": ib["count"], "new": len(ib["new"]), "pending": ib["me"],
                             "running": ib["running"], "result_jobs": result_badge(store, ib)}
         except Exception as e:
-            srv.sys.stderr.write("[hub] flow state: %s %s\n" % (type(e).__name__, str(e)[:120]))
+            srv.sys.stderr.write("[plop] flow state: %s %s\n" % (type(e).__name__, str(e)[:120]))
         try:   # 3판: 대화 기록 소식 줄·줄 딱지 걸음 진행
             appfix_present(store, out)
             if isinstance(out.get("talk"), list):
                 out["talk"] = talk_news(store, out["talk"])
         except Exception as e:
-            srv.sys.stderr.write("[hub] flow talk: %s %s\n" % (type(e).__name__, str(e)[:120]))
+            srv.sys.stderr.write("[plop] flow talk: %s %s\n" % (type(e).__name__, str(e)[:120]))
     hooks.post(srv, "full_state", full_state, by="flow")
 
     # 이름 바꾸기는 사람이 지은 제목
@@ -2013,7 +1962,7 @@ def install(srv):
                         if history:
                             out["delivery"] = history
                 except Exception as e:
-                    srv.sys.stderr.write("[hub] flow items: %s %s\n" % (type(e).__name__, str(e)[:120]))
+                    srv.sys.stderr.write("[plop] flow items: %s %s\n" % (type(e).__name__, str(e)[:120]))
                 return out
         return r_one
 
@@ -2037,7 +1986,7 @@ def install(srv):
             c = dict(config.get().get("report_gate") or {}, timeout=120, model=(config.get().get("flow") or {}).get("model") or "sonnet")
             got = retitle_once(store, lambda p: rw(last, c)(p))
             if got:
-                srv.sys.stderr.write("[hub] flow: 줄 제목 %d개를 목표로 다시 지음\n" % len(got))
+                srv.sys.stderr.write("[plop] flow: 줄 제목 %d개를 목표로 다시 지음\n" % len(got))
             if not store.get("flow_sofar_boot"):   # 3판 처음 켤 때 한 번: 내 차례·하는 중인 줄의 '지금까지'
                 n = 0
                 for t in _thread_rows(store)[:60]:
@@ -2050,10 +1999,10 @@ def install(srv):
                         n += 1
                 store.set("flow_sofar_boot", {"at": _now(), "n": n})
                 if n:
-                    srv.sys.stderr.write("[hub] flow: 줄 %d개의 지금까지 요약을 지음\n" % n)
+                    srv.sys.stderr.write("[plop] flow: 줄 %d개의 지금까지 요약을 지음\n" % n)
                     store.changed()
         except Exception as e:
-            srv.sys.stderr.write("[hub] flow retitle: %s %s\n" % (type(e).__name__, str(e)[:120]))
+            srv.sys.stderr.write("[plop] flow retitle: %s %s\n" % (type(e).__name__, str(e)[:120]))
     if not (config.get().get("flow") or {}).get("retitle_off"):
         threading.Thread(target=later, daemon=True, name="flow-retitle").start()
     return True

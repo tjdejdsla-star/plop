@@ -72,7 +72,7 @@ const errText = e => String(e.stderr || e.message || e).trim().slice(0, 200);
 
 // shot-1211(549·552·548) 웹은 폰·넓은 화면 두 장, 콘솔 오류 모으기, 2초마다 마지막 화면, plop 전용 브라우저 자리
 const { lstatSync, renameSync } = await import('node:fs');
-const plopData = process.env.HUB_DATA || join(dirname(fileURLToPath(import.meta.url)), '..', 'data');
+const plopData = process.env.PLOP_DATA || join(dirname(fileURLToPath(import.meta.url)), '..', 'data');
 const jobNo = (prefix.match(/플롭-(\d+)$/) || [])[1];
 const consoleErr = [], reqUrl = new Map();   // b6-1211(1008) 네트워크 실패 주소
 let nameTag = '';
@@ -129,7 +129,7 @@ function macWindow() {
 function macFront(pid) {
   try { run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', `ObjC.import("AppKit");$.NSRunningApplication.runningApplicationWithProcessIdentifier(${Number(pid)}).activateWithOptions(2)`]); } catch {}
 }
-const NO_REC = '맥이 화면 찍기를 막고 있어요. 시스템 설정 > 개인정보 보호 및 보안 > 화면 및 시스템 오디오 녹음에서 plop 을 돌리는 Python 을 켜야 해요. 앱이 스스로 화면을 저장할 수 있으면 그것을 file 로 넣으세요.';
+const NO_REC = '맥이 화면 찍기를 막고 있어요. 시스템 설정 > 개인정보 보호 및 보안 > 화면 및 시스템 오디오 녹음에서 plop 을 켜야 해요. 앱이 스스로 화면을 저장할 수 있으면 그것을 file 로 넣으세요.';
 
 // ---- 걸음 나누기: ';' 뒤에 아는 낱말이 올 때만 자른다(js 코드 안의 ; 는 그대로)
 const VERBS = 'wait|click|tap|type|key|scroll|url|js|launch|swipe|open';
@@ -387,7 +387,7 @@ async function sampleWorkbench(cdp, file) {
   const intercept = await cdp('Fetch.enable', {patterns: [{urlPattern: '*'}]});
   if (intercept.error) say(3, '예시 화면을 준비하지 못했어요.');
   await cdp('Page.addScriptToEvaluateOnNewDocument', {source:
-    'window.HUB_API=""; window.EventSource=class extends EventTarget { close(){} };'});
+    'window.PLOP_API=""; window.EventSource=class extends EventTarget { close(){} };'});
   return {url: origin + '/', respond};
 }
 
@@ -398,6 +398,9 @@ async function openWeb() {
   const toUrl = u => {
     if (/^https?:\/\//.test(u)) return u;
     const [f, ...hash] = home(u).split('#');
+    if (basename(f) === 'index.html' && existsSync(join(dirname(resolve(f)), 'page.html'))) try {   // plop 화면은 조각에서 새로 짓고 연다
+      execFileSync('python3', [fileURLToPath(new URL('../page.py', import.meta.url)), dirname(resolve(f))]);
+    } catch {}
     if (!existsSync(resolve(f))) say(2, '파일이 없어요: ' + resolve(f));
     return pathToFileURL(resolve(f)).href + (hash.length ? '#' + hash.join('#') : '');
   };

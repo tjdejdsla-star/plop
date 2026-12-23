@@ -7,9 +7,12 @@ on:
       - '.github/workflows/link-e2e.yml'
       - 'link/**'
       - 'server/link.py'
+      - 'server/config.py'
+      - 'server/i18n.py'
       - 'server/linkcrypto.py'
       - 'server/wsock.py'
       - 'server/oops.py'
+      - 'server/oldnames.py'
       - 'server/safefile.py'
   pull_request:
     paths: *link-files
@@ -41,7 +44,9 @@ jobs:
           COPY --chown=node:node link/relay/package*.json link/relay/
           COPY --chown=node:node link/web/package*.json link/web/
           RUN npm ci --prefix link/relay --ignore-scripts --no-audit && npm ci --prefix link/web --ignore-scripts --no-audit
-          COPY --chown=node:node server/link.py server/linkcrypto.py server/wsock.py server/oops.py server/safefile.py server/
+          COPY --chown=node:node server/*.py server/
+          COPY --chown=node:node server/engines/ server/engines/
+          COPY --chown=node:node server/locales/ server/locales/
           COPY --chown=node:node link/relay/src/ link/relay/src/
           COPY --chown=node:node link/relay/wrangler.toml link/relay/
           COPY --chown=node:node link/tests/ link/tests/

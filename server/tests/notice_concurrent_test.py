@@ -11,7 +11,7 @@ import time
 root = Path(tempfile.mkdtemp(prefix="plop-settings-"))
 path = root / "config.json"
 path.write_text(json.dumps({"notify": {"untouched": 77}, "report_level": "mid"}))
-os.environ.update(HUB_DATA=str(root), HUB_CONFIG=str(path), HUB_LINK="0")
+os.environ.update(PLOP_DATA=str(root), PLOP_CONFIG=str(path), PLOP_LINK="0")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import config
 import notice

@@ -7,8 +7,8 @@ HOME = os.path.join(TMP, "home")
 DATA = os.path.join(TMP, "data")
 os.makedirs(HOME)
 os.makedirs(DATA)
-os.environ.update(HUB_DETECT_ROLES="1", HOME=HOME, HUB_DATA=DATA, HUB_CONFIG=os.path.join(DATA, "config.json"), PATH=os.path.join(TMP, "nopath"))
-for k in ("HUB_CLAUDE", "HUB_CODEX", "HUB_AGY"):
+os.environ.update(PLOP_DETECT_ROLES="1", HOME=HOME, PLOP_DATA=DATA, PLOP_CONFIG=os.path.join(DATA, "config.json"), PATH=os.path.join(TMP, "nopath"))
+for k in ("PLOP_CLAUDE", "PLOP_CODEX", "PLOP_AGY"):
     os.environ.pop(k, None)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -92,12 +92,12 @@ detect._run.__defaults__ = (20,)
 fake(HOME + "/.local/bin/agy", '[ "$1 $2" = "login --status" ] && exit 0; exit 0')
 
 # 5. 환경 변수가 앞섬
-os.environ["HUB_CODEX"] = "/x/codex"
-ok(detect.find_bin(["codex"], "HUB_CODEX") == "/x/codex", "HUB_CODEX 가 앞섬")
-del os.environ["HUB_CODEX"]
+os.environ["PLOP_CODEX"] = "/x/codex"
+ok(detect.find_bin(["codex"], "PLOP_CODEX") == "/x/codex", "PLOP_CODEX 가 앞섬")
+del os.environ["PLOP_CODEX"]
 
 # 6. 역할 다시 짜기
-with open(os.environ["HUB_CONFIG"], "w") as f:
+with open(os.environ["PLOP_CONFIG"], "w") as f:
     json.dump({"roles": {"plan": ["claude:sonnet", "gemini", "local"], "talk": ["gemini", "claude:sonnet", "local"],
                          "work": ["claude", "gemini"], "work:light": ["gemini"]}}, f)
 config.reload()
@@ -119,9 +119,9 @@ with open(os.path.join(DATA, "detect.json")) as f:
 d["seen"] = ["claude"]
 with open(os.path.join(DATA, "detect.json"), "w") as f:
     json.dump(d, f)
-cur = json.load(open(os.environ["HUB_CONFIG"]))
+cur = json.load(open(os.environ["PLOP_CONFIG"]))
 cur["detect"] = {"roles": False}
-json.dump(cur, open(os.environ["HUB_CONFIG"], "w"))
+json.dump(cur, open(os.environ["PLOP_CONFIG"], "w"))
 config.reload()
 detect.scan()
 ok([x["engine"] for x in config.reload()["roles"]["work"]] == ["claude"], "detect.roles=false 면 역할을 건드리지 않음")

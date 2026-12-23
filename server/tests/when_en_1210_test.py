@@ -1,15 +1,11 @@
 """when_en (영어 때 읽기) 시험. plop 폴더에서: python3 tests/when_en_1210_test.py"""
 import os, sys
+import _tools
+check = _tools.Check(stop=False)
 from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import when_en as W
 
-ok = fail = 0
-def check(name, cond):
-    global ok, fail
-    if cond: ok += 1
-    else:
-        fail += 1; print("실패:", name)
 
 now = datetime(2026, 12, 10, 20, 0)   # 목요일 저녁 8시
 f = W.find("Remind me tomorrow at 8am to send the newsletter", now)
@@ -43,5 +39,5 @@ check("되풀이는 할 일 때가 아님", W.due("water plants every day", now)
 check("말일", W.say_rule({"type": "monthly", "day": -1, "at": "09:00"}) == "on the last day of every month at 9 AM")
 check("글 가운데 every day 는 예약 아님", W.find("Summarize this: people read the news every day and then forget it", now) is None)
 check("긴 글은 예약 아님", W.find("Please translate " + "word " * 80 + "every day at 8", now) is None)
-print("통과 %d, 실패 %d" % (ok, fail))
-sys.exit(1 if fail else 0)
+print("통과 %d, 실패 %d" % (check.n, len(check.bad)))
+sys.exit(1 if len(check.bad) else 0)

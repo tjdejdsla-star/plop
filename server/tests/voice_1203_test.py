@@ -2,17 +2,11 @@
 # -*- coding: utf-8 -*-
 """voice-1203: plop 이 쓰는 글(이름 plop, 해요체)과 다시 켜기 알림.  python3 tests/voice_1203_test.py  (AI 를 부르지 않는다)"""
 import os, sys, tempfile, time, subprocess
-os.environ.setdefault("HUB_RAM_GATE", "0")
+import _tools
+check = _tools.Check(stop=False)
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import voice  # noqa: E402
-
-FAIL = []
-
-
-def check(name, ok, got=None):
-    print(("  통과  " if ok else "  실패  ") + name + ("" if ok else "  ← %r" % (got,)))
-    if not ok:
-        FAIL.append(name)
 
 
 print("1. 이름")
@@ -51,7 +45,7 @@ check("쓰는 중(말끝 끔)에는 말끝을 안 건드림", voice.say("있어"
 
 print("4. store 가 거르는 자리")
 import store  # noqa: E402
-st = store.Store(os.path.join(tempfile.mkdtemp(prefix="hubvoice"), "t.db"))
+st = store.Store(os.path.join(tempfile.mkdtemp(prefix="plopvoice"), "t.db"))
 t1 = st.add_talk("hub", "플롭이 정리했어.")
 t2 = st.add_talk("me", "플롭 고쳐줘")
 rows = {r["id"]: r["text"] for r in st.q("SELECT id, text FROM talk")}
@@ -95,5 +89,5 @@ w._maybe_restart()
 rows = st.q("SELECT id, text FROM talk WHERE id>? ORDER BY id", (t2,))
 check("몇 분 안에 또 켜면 앞 줄에 일 이름만 더함", len(rows) == 1 and rows[0]["text"].startswith("「웹 단추 고치기」「서버 글 다듬기」"), [dict(r) for r in rows])
 
-print("voice_1203_test: 실패 %d" % len(FAIL))
-sys.exit(1 if FAIL else 0)
+print("voice_1203_test: 실패 %d" % len(check.bad))
+sys.exit(1 if check.bad else 0)

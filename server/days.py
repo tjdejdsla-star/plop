@@ -43,12 +43,10 @@ def install(srv):
 
     def today_get(*a, **kw):
         out = orig(*a, **kw)
-        try:
+        with oops.quiet():
             ev = events(store, out["day"])
             if ev:
                 out["agents"].append({"agent": "plop", "label": "일정", "events": ev})
-        except Exception as e:
-            oops.note(e)
         return out
     store.today_get = today_get
 

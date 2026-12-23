@@ -2,21 +2,16 @@
 # -*- coding: utf-8 -*-
 """일 799: "알아볼게요" 뒤의 상태를 화면이 가를 수 있게 서버가 주는가. 임시 DB 로만. python3 tests/talkstate_799_test.py"""
 import os, sys, tempfile, time
+from _tools import check
 
-HUB = os.environ.get("HUB_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, HUB)
+PLOP = os.environ.get("PLOP_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PLOP)
 import store as S
 import dispatch as D
 
-path = os.path.join(tempfile.mkdtemp(prefix="hub799-"), "hub.db")
+path = os.path.join(tempfile.mkdtemp(prefix="plop799-"), "plop.db")
 st = S.Store(path)
 D.ensure(st)
-
-
-def check(name, cond):
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
 
 
 tid = D.new_thread(st, "대화 줄", "plop")

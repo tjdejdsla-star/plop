@@ -1,7 +1,7 @@
-// A connected hub always starts with a snapshot. Keep the same stream alive
+// A connected plop always starts with a snapshot. Keep the same stream alive
 // for interaction tests. The network and reconnect suites use real HTTP.
 module.exports=function streamFixture(state){
-  window.HUB_API='';
+  window.PLOP_API='';
   window.EventSource=class extends EventTarget{
     constructor(){
       super();

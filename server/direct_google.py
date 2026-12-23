@@ -15,6 +15,7 @@ import urllib.parse as url
 import urllib.request
 
 import keybox
+import connectors, localweb
 
 AUTH = 'https://accounts.google.com/o/oauth2/v2/auth'
 TOKEN = 'https://oauth2.googleapis.com/token'
@@ -93,7 +94,7 @@ def _request(endpoint, data=None, bearer=None, content_type='application/x-www-f
         if code == 401:
             raise Problem('Mac에서 Google 계정을 다시 연결하세요.') from None
         if code == 404:
-            raise Problem('선택한 폴더를 찾을 수 없거나 플롭에 접근 권한이 없어요.') from None
+            raise Problem('선택한 폴더를 찾을 수 없거나 plop 에 접근 권한이 없어요.') from None
         if code == 429:
             raise Problem('Google 사용 한도에 도달했어요. 잠시 후 확인하세요.') from None
         if not writing or 400 <= code < 500 and code != 408:
@@ -118,7 +119,7 @@ def _code(value):
 
 
 def _log(what, kind='', email=''):
-    sys.stderr.write('[hub] google %s%s%s\n' % (what, ' ' + kind if kind else '', ' %s***' % email[:2] if email else ''))
+    sys.stderr.write('[plop] google %s%s%s\n' % (what, ' ' + kind if kind else '', ' %s***' % email[:2] if email else ''))
 
 
 def _form(d):
@@ -275,7 +276,6 @@ def accounts_line(kind):
 
 
 def paused(kind):
-    import connectors
     return kind in connectors._load()['off']
 
 
@@ -288,7 +288,7 @@ def identity(service, who=None):
         book = _book()
         rows = [a for a in book['accounts'] if service in a['services']]
         if not rows:
-            raise Problem('Mac의 플롭 설정에서 해당 Google 서비스를 연결해 주세요.')
+            raise Problem('Mac의 plop 설정에서 해당 Google 서비스를 연결해 주세요.')
         if who not in (None, ''):
             g = _find(book, who)
             if not g or g not in rows:
@@ -372,7 +372,7 @@ class Callback(http.server.BaseHTTPRequestHandler):
 
     def _reply(self, code, msg):
         page = ('<!doctype html><html lang="ko"><meta charset="utf-8"><title>plop</title>'
-                '<h2>plop</h2><p>' + msg + '</p><p>창을 닫고 플롭으로 돌아가세요.</p></html>').encode()
+                '<h2>plop</h2><p>' + msg + '</p><p>창을 닫고 plop 으로 돌아가세요.</p></html>').encode()
         self.send_response(code)
         self.send_header('Content-Type', 'text/html; charset=utf-8')
         self.send_header('Cache-Control', 'no-store')
@@ -410,7 +410,7 @@ class Callback(http.server.BaseHTTPRequestHandler):
         self._reply(code, msg)
 
 
-class Loopback(http.server.HTTPServer):
+class Loopback(localweb.Local):
     def get_request(self):
         sock, addr = super().get_request()
         sock.settimeout(3)

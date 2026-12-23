@@ -2,22 +2,15 @@
 """덮어쓰기 지킴이(guard-1203) 시험. 진짜 저장소는 건드리지 않고 집 폴더 아래 임시 저장소에서만 돈다.
 python3 tests/guard_1203_test.py"""
 import json, os, shutil, subprocess, sys, tempfile, time
+import _tools
+check = _tools.Check(stop=False)
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-os.environ.setdefault("HUB_SITE", "0")   # site-1210 자리 막기는 site_1210_test 가 본다
+os.environ.setdefault("PLOP_SITE", "0")   # site-1210 자리 막기는 site_1210_test 가 본다
 sys.path.insert(0, HERE)
 import guard  # noqa: E402
 
 OK = [0]
-BAD = []
-
-
-def check(name, cond, extra=""):
-    if cond:
-        OK[0] += 1
-    else:
-        BAD.append(name + (" :: " + str(extra) if extra else ""))
-        print("실패:", name, extra)
 
 
 def sh(d, *a, env=None):
@@ -212,5 +205,5 @@ finally:
     subprocess.run(["git", "-C", os.path.join(root, "App"), "worktree", "prune"], capture_output=True)
     shutil.rmtree(root, ignore_errors=True)
 
-print("통과 %d, 실패 %d" % (OK[0], len(BAD)))
-sys.exit(1 if BAD else 0)
+print("통과 %d, 실패 %d" % (OK[0], len(check.bad)))
+sys.exit(1 if check.bad else 0)

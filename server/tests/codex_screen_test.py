@@ -130,7 +130,7 @@ job = dict(status="done", id=1, engine="codex", session_id=sid, result_text=resu
 with patch("preview._grants", return_value={"1": "allow"}) as grant, \
         patch("codex_display.session_model", return_value="example") as model, \
         patch("engines.codex.subprocess.run") as opened, \
-        patch.dict(os.environ, HUB_MACASK="1"):
+        patch.dict(os.environ, PLOP_MACASK="1"):
     for fields in ({"status":"running"}, {"id":2}, {"engine":"other"}, {"result_text":"없음"},
                    {"session_id":sid + "?prompt=hello"}, {"session_id":"file://example"}):
         assert not codex.open_desktop_thread(dict(job, **fields))

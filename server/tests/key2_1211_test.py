@@ -1,9 +1,11 @@
 """키 화면 두 줄 시험(230·958, 12-11): 마지막 쓴 때 한 줄, 시험해 보기.
-진짜 키체인·바깥은 건드리지 않는다(HUB_KEYBOX_STORE 임시 폴더, 가짜 바깥 서버).
+진짜 키체인·바깥은 건드리지 않는다(PLOP_KEYBOX_STORE 임시 폴더, 가짜 바깥 서버).
 
 python3 tests/key2_1211_test.py
 """
 import json
+import _tools
+check = _tools.Check(stop=False)
 import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 import os
 import sys
@@ -14,9 +16,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="key2-test-")
-os.environ["HUB_DATA"] = os.path.join(TMP, "data")
+os.environ["PLOP_DATA"] = os.path.join(TMP, "data")
 os.makedirs(os.path.join(TMP, "data"), exist_ok=True)
-os.environ["HUB_KEYBOX_STORE"] = os.path.join(TMP, "store")
+os.environ["PLOP_KEYBOX_STORE"] = os.path.join(TMP, "store")
 sys.path.insert(0, HERE)
 
 SEEN = []
@@ -52,22 +54,10 @@ class Up(BaseHTTPRequestHandler):
 
 up = ThreadingHTTPServer(("127.0.0.1", 0), Up)
 threading.Thread(target=up.serve_forever, daemon=True).start()
-os.environ["HUB_KEYLEND_TEST_UPSTREAM"] = "127.0.0.1:%d" % up.server_address[1]
+os.environ["PLOP_KEYLEND_TEST_UPSTREAM"] = "127.0.0.1:%d" % up.server_address[1]
 
 import keybox  # noqa: E402
 import keylend  # noqa: E402
-
-OK = 0
-BAD = []
-
-
-def check(name, cond, info=""):
-    global OK
-    if cond:
-        OK += 1
-    else:
-        BAD.append(name)
-        print("실패:", name, info)
 
 
 def test(n):
@@ -180,5 +170,5 @@ check("server 시험 길이 막기 앞", 0 < i < j, (i, j))
 en = json.load(open(os.path.join(HERE, "locales", "en.json"), encoding="utf-8"))["strings"]
 check("en 틀", "맞는 키예요. 방금 {1} 에서 확인했어요." in en and "마지막 오늘 {1} · {2}" in en)
 
-print("통과 %d, 실패 %d" % (OK, len(BAD)))
-sys.exit(1 if BAD else 0)
+print("통과 %d, 실패 %d" % (check.n, len(check.bad)))
+sys.exit(1 if check.bad else 0)

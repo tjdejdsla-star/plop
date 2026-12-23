@@ -1,4 +1,4 @@
-// Real EventSource and HTTP, isolated on loopback. No live hub requests or real files.
+// Real EventSource and HTTP, isolated on loopback. No live plop requests or real files.
 const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),assert=require('node:assert/strict');
 const {chromium}=require(process.env.PW||'playwright-core');
 const html=fs.readFileSync(process.env.PLOP_HTML||__dirname+'/../web/index.html','utf8');
@@ -15,7 +15,7 @@ const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://localhost');
  const path=url.pathname;
  const json=(out,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(out))};
- if(path==='/'){roots++;res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html.replace('<head>','<head><script>window.HUB_API=""</script>'));return}
+ if(path==='/'){roots++;res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html.replace('<head>','<head><script>window.PLOP_API=""</script>'));return}
  if(path==='/fonts/pretendard-variable.woff2'||path==='/i18n.js'){
    res.writeHead(200,{'Content-Type':path.endsWith('js')?'application/javascript':'font/woff2'});
    res.end(fs.readFileSync(web+path));return;

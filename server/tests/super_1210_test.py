@@ -3,44 +3,30 @@
 """슈퍼권한 모드 시험 (플롭-540, 2026-12-10): 기본은 꺼짐, 켜면 막혔을 파일 고치기·실행이 통과하고 쓴 곳이 일마다 남고,
 원본 삭제·외부 전송·배포·인증 정보와 시스템은 개별 확인하고 자체 보호 영역은 차단한다.  python3 tests/super_1210_test.py"""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
-os.environ.setdefault("HUB_RAM_GATE", "0")
+import _tools
+from _tools import check
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-sys.path.insert(0, HUB)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub-super-"))
+PLOP = os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop-super-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 WORK = tmp + "/Work"
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK, HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
-           FAKE_SLOW="1", PYTHONDONTWRITEBYTECODE="1", HUB_PROBE="0")
-for k in ("HUB_PARALLEL", "PLOP_INSIDE", "HUB_SUPER"):
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=WORK, PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=tmp + "/claude",
+           FAKE_SLOW="1", PYTHONDONTWRITEBYTECODE="1", PLOP_PROBE="0")
+for k in ("PLOP_PARALLEL", "PLOP_INSIDE", "PLOP_SUPER"):
     env.pop(k, None)
 os.makedirs(WORK + "/_AI작업실")
 os.makedirs(tmp + "/data")
 with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' % (sys.executable, HERE))
 os.chmod(tmp + "/claude", 0o755)
-n = 0
 
 
-def check(name, cond):
-    global n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    n += 1
-
-
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
+call = _tools.caller(BASE)
 
 
 def ask(jid, tool, inp, **extra):
@@ -49,11 +35,11 @@ def ask(jid, tool, inp, **extra):
     return call("/internal/asks", d)[1]
 
 
-os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=WORK)
+os.environ.update(PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=WORK)
 import store as store_mod  # noqa: E402
-jid = store_mod.Store(tmp + "/data/hub.db").add_job(None, "시험 일", "시험 일", "작업실", [], status="done")
+jid = store_mod.Store(tmp + "/data/plop.db").add_job(None, "시험 일", "시험 일", "작업실", [], status="done")
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
 try:
     check("시험 일 만들기", isinstance(jid, int))
@@ -119,7 +105,8 @@ try:
                 "xcrun xcodebuild -exportArchive -exportOptionsPlist settings.plist",
                 "git commit -m 'document deploy' && npx vercel deploy", "echo 'see docs' && firebase deploy"):
         check("중요한 작업은 자동 승인 안 함 " + cmd, ask(jid, "Bash", {"command": cmd}, cwd=WORK).get("status") in ("pending","denied"))
-    for tool in ("mcp__files__delete_file","mcp__drive__grant_access","mcp__release__deploy_production"):
+    for tool in ("mcp__files__delete_file","mcp__drive__grant_access","mcp__release__deploy_production",
+                 "mcp__claude_ai_Gmail__reply","mcp__claude_ai_Gmail__forward","mcp__slack__slack_reply_to_thread","mcp__slack__slack_post_message"):
         check("중요한 도구는 확인 " + tool, ask(jid,tool,{}).get("status") == "pending")
     check("연결 도구의 일반 빌드는 허용", ask(jid, "mcp__desktop__start_process", {"command": "vercel build"}, cwd=WORK).get("status") == "allowed")
     check("연결 도구의 외부 미리보기는 확인", ask(jid, "mcp__desktop__start_process", {"command": "npx vercel deploy"}, cwd=WORK).get("status") == "pending")
@@ -155,9 +142,9 @@ try:
 
     print("Super: screen previews, simulator testing and read-only local checks")
     import shlex
-    shot = "node " + shlex.quote(HUB + "/tools/appshot.mjs") + " 보기 " + BASE + "/ "
+    shot = "node " + shlex.quote(PLOP + "/tools/appshot.mjs") + " 보기 " + BASE + "/ "
     scratch = "~/.gemini/antigravity-cli/brain/abc-123/scratch/"
-    kit = HUB + "/tools/newapp/newapp.sh"
+    kit = PLOP + "/tools/newapp/newapp.sh"
     project = WORK + "/publish/demo"
     os.makedirs(project)
     for action, expected in (("shot", "allowed"), ("publish", "pending")):
@@ -167,7 +154,7 @@ try:
     check("조회 전용 폴더 API", call("/workfolders", {"text": "예시 폴더 수정"})[0] == 200)
     folder = """curl -fsS --json '{"text":"예시 폴더 수정"}' """ + BASE + "/workfolders"
     fmt = """ | python3 -c 'import sys,json; d=json.load(sys.stdin); print(d.get("ok"))'"""
-    child = "python3 mock_hub.py 18986 &\nPID=$!\nsleep 1\nxcodebuild test -scheme Demo > test.log 2>&1\nkill $PID 2>/dev/null || true"
+    child = "python3 mock_plop.py 18986 &\nPID=$!\nsleep 1\nxcodebuild test -scheme Demo > test.log 2>&1\nkill $PID 2>/dev/null || true"
     sim = "xcrun simctl shutdown 00000000-0000-0000-0000-000000000001"
     safe = [
         folder, folder + fmt, "curl -sS " + BASE + "/health" + fmt, "curl -s " + BASE + "/state" + fmt,
@@ -223,6 +210,6 @@ try:
     check("작업에서만 Super", call("/permissions/of?job=%d" % jid)[1]["level"] == "super"
           and ask(jid, "Bash", {"command": folder}, cwd=WORK).get("status") == "allowed")
     check("다른 작업에 전파하지 않음", ask(None, "Bash", {"command": folder}, cwd=WORK).get("status") != "allowed")
-    print("모두 통과 (%d)" % n)
+    print("모두 통과 (%d)" % check.n)
 finally:
     srv.terminate()

@@ -112,13 +112,11 @@ def choices(etype, models, *, local=True):
 
 def off_why(eng):
     """쓸 수 없는 AI 의 까닭 한 줄."""
-    try:
+    with oops.quiet():
         if eng is not None and getattr(eng, "auth", "") == "local":
             return "이 Mac 의 모델 프로그램이 꺼져 있어요"
         if eng is not None and not eng.where():
             return "이 Mac 에 깔려 있지 않아서 고를 수 없어요"
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return "지금은 연결되지 않아 고를 수 없어요"
 
 

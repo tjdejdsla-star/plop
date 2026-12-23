@@ -3,34 +3,25 @@
 """v1.15 나누기 정확도 시험: 덜 쪼개기, 줘 없이 시키는 말, 인사, 내 할 일의 때(mine.due), 이번 주 맞힌 비율(state.route.week),
 바꾸기로 고친 말을 기억해 다음에 그쪽으로. AI·서버 없이 몇 초. python3 tests/v115_route_test.py"""
 import json, os, sys, tempfile
+from _tools import check
 from datetime import date, datetime, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub115-"))
-os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_CLAUDE=tmp + "/none", HUB_AGY=tmp + "/none",
-                  HUB_CODEX=tmp + "/none", HUB_CARDS=os.path.join(HUB, "cards.json"), HUB_RAM_GATE="0", HUB_PROBE="0",
-                  HUB_SELF_RESTART="0", HUB_SESSIONS_DIR=tmp + "/sessions", HUB_SCHED_TICK="99999")
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop115-"))
+os.environ.update(PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_CLAUDE=tmp + "/none", PLOP_AGY=tmp + "/none",
+                  PLOP_CODEX=tmp + "/none", PLOP_CARDS=os.path.join(PLOP, "cards.json"), PLOP_RAM_GATE="0", PLOP_PROBE="0",
+                  PLOP_TALK_FRONT="0", PLOP_SELF_RESTART="0", PLOP_SESSIONS_DIR=tmp + "/sessions", PLOP_SCHED_TICK="99999")
 for d in (tmp + "/Work/_AI작업실", tmp + "/data", tmp + "/sessions"):
     os.makedirs(d)
 with open(tmp + "/data/config.json", "w") as f:
     json.dump({"route": {"missions": "off", "council": "off"}, "parallel": 1}, f)
-sys.path.insert(0, HUB)
+sys.path.insert(0, PLOP)
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 
 import rules  # noqa: E402
 import route_eval  # noqa: E402  (같은 짜임으로 받기를 꾸린다)
-
-ok_n = 0
-
-
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
 
 
 class H:
@@ -100,7 +91,7 @@ check("고친 말이 비율에 든다", wk["fixed"] == 1 and wk["rate"] < 100 an
 check("고친 말을 기억(was 함께)", any(f.get("to") == "talk" and f.get("was") == "task" for f in wk["fixes"]))
 o3 = w.capture("회의록 양식 만들어줘", "hub", "auto", None, att="")
 check("같은 말은 다음부터 대화로 (by you)", o3["route"]["to"] in ("talk", "pending") and o3["route"]["by"] == "you")
-items = route_eval.fix_items(route_eval.tmp + "/data/hub.db")
+items = route_eval.fix_items(route_eval.tmp + "/data/plop.db")
 check("고친 말이 정답 세트로 읽힌다", any(i["text"] == "회의록 양식 만들어줘" and i["gold"]["to"] == "a" for i in items))
 
 print("5. 대화 답은 빠른 AI 로 (talk_fast)")
@@ -160,20 +151,27 @@ ag = Agy("gemini", {"type": "agy"})
 check("Claude 노력(12-03 사용자 \"웬만한 일은 높음~아주 높음\"): 쉬움 high · 보통 high · 어려움 xhigh · 크고 어려움 xhigh",  # polish-1210 cards.json effort_by_level 을 따름
       [_route.effort_for(cc, lv) for lv in (2, 3, 4, 5)] == ["high", "high", "xhigh", "xhigh"])
 check("Gemini 는 노력을 따로 주지 않는다(모델 이름에 들어 있음)", _route.effort_for(ag, 3) == "")
-ag.models = lambda: ["gemini-4-hydrogen-low", "gemini-4-neon-medium", "gemini-4-neon-high", "gemini-4-neon-xhigh", "gemini-4-argon-medium"]
+ag.models = lambda: ["gemini-4-hydrogen-low", "gemini-4-neon-medium", "gemini-4-neon-high", "gemini-4-neon-xhigh", "gemini-4-carbon-medium"]
 check("Gemini 모델: 쉬움 Hydrogen Low · 보통 Neon Medium · 어려움 Neon High",
       [_route.model_for(ag, None, lv) for lv in (2, 3, 4, 5)] == ["gemini-4-hydrogen-low", "gemini-4-neon-medium", "gemini-4-neon-high", "gemini-4-neon-xhigh"])
-check("조사는 그대로 Argon", _route.model_for(ag, "research", 4) == "gemini-4-argon-medium")
+check("조사는 Carbon", _route.model_for(ag, "research", 4) == "gemini-4-carbon-medium")
 check("대화는 Hydrogen Low (1.16.8)", _route.model_for(ag, None, 3, role="talk") == "gemini-4-hydrogen-low")
 check("대화의 글 다듬기도 빨리 답하는 모델 (1.16.8)", _route.model_for(ag, "write", 3, role="talk") == "gemini-4-hydrogen-low")
-check("대화라도 조사면 Argon (1.16.7)", _route.model_for(ag, "research", 3, role="talk") == "gemini-4-argon-medium")
+check("찾아서 답할 말도 빨리 답하는 모델", _route.model_for(ag, "research", 3, role="talk") == "gemini-4-hydrogen-low")
+ag.models = lambda: ["gemini-4-neon-medium", "gemini-helium-low", "gemini-4-neon-high"]
+check("쓰던 모델이 사라지면 적어 둔 다음 모델, 일은 난이도에 맞는 모델",
+      [_route.model_for(ag, "research", 3, role="talk"), _route.model_for(ag, None, role="plan"), _route.model_for(ag, "research", 3)]
+      == ["gemini-helium-low", "gemini-helium-low", "gemini-4-neon-medium"])
+ag.models = lambda: []
+check("켜자마자 목록을 아직 몰라도 대화와 나누기는 무거운 기본 모델로 가지 않는다",
+      [_route.model_for(ag, "research", 3, role=r) for r in ("talk", "plan")] == ["gemini-4-hydrogen-low"] * 2 and _route.model_for(ag, "research", 3) == "")
 cc2 = ClaudeCode("claude", {"type": "claude_code", "effort": False})
 check("설정 effort false 면 끔", _route.effort_for(cc2, 4) == "")
 try:
     cmd = cc.start.__func__  # noqa: F841
 except Exception:
     pass
-r = Req("work", "x", model="opus", effort="high", data_dir=route_eval.tmp + "/data", job_id=1, hub_url="http://x", here=HUB)
+r = Req("work", "x", model="opus", effort="high", data_dir=route_eval.tmp + "/data", job_id=1, plop_url="http://x", here=PLOP)
 check("Req 에 effort", r.effort == "high")
 
 print("7. 화면에 보일 모델과 노력 (pick.model_label·effort_step, 1.16.3)")
@@ -187,4 +185,4 @@ check("노력을 고르지 않는 엔진은 키가 없다", "effort" not in pk a
 pk = _route.detail({"engine": "claude", "model": "opus", "effort": "high"}, cc, "sonnet", 2)
 check("넘겨받으면 새 값으로 바뀐다", pk["model_label"] == "Sonnet" and pk["effort"] == "high")  # polish-1210 쉬운 일도 high
 
-print("\n모두 통과: %d" % ok_n)
+print("\n모두 통과: %d" % check.n)

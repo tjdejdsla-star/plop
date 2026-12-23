@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 
 import config
 import when
+import notifkey
 
 DEFAULT_AT = "21:00"
 WD = "월화수목금토일"
@@ -58,12 +59,10 @@ def build(store, sch=None, now=None):
     usage = {"five": u.get("five"), "week": u.get("week"), "fiveReset": u.get("fiveReset"), "weekReset": u.get("weekReset"), "engines": []}
     for name, v in sorted((u.get("engines") or {}).items(), key=lambda kv: -kv[1].get("runs", 0)):
         label = name
-        try:
+        with oops.quiet():
             import engines
             e = engines.get(name)
             label = e.label if e else name
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         usage["engines"].append({"name": label, "runs": v.get("runs", 0)})
     ahead = []
     if sch:
@@ -82,7 +81,6 @@ def build(store, sch=None, now=None):
 
 def _brief():
     try:
-        import notifkey
         return notifkey.news_view() == "brief"
     except Exception as _oops_e:
         oops.note(_oops_e)
@@ -91,7 +89,6 @@ def _brief():
 
 def news_counts(store, a, b, labels):
     """notif-1217: 그날 소식 칸에 든 글 수를 보낸 곳별로, 많은 순. [(이름, 수), ...]"""
-    import notifkey
     n = {}
     for m in store.msg_list(n=1000):
         t = notifkey._ts(m)
@@ -343,10 +340,8 @@ def install(store, sch, routes, bad):
         store.state_fns.append(extra)
     else:
         def state_plus(out):
-            try:
+            with oops.quiet():
                 out.update(extra())
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         hooks.post(store, "state", state_plus, by="daily")
 
     def send_html(h, body):

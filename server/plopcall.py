@@ -13,13 +13,17 @@ Claude 일에는 kit.mcp_servers 에 "plop" 서버를 더하고(approve.py 가 m
 같은 일을 하는 명령줄 안내를 일 지시문에 붙인다(kit.notes). 끄기: config "extend": {"plop_tools": false}
 """
 from __future__ import annotations
+from contextlib import suppress
 
+import devkit
 import oops  # c1-1210
 import hooks
 import hmac, hashlib, json, os, re, secrets, subprocess, sys, threading, time
 import urllib.error, urllib.request
 
 import config
+import io
+import permmode
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAX_DEPTH = 2
@@ -40,13 +44,11 @@ def on():
 def _key():
     p = os.path.join(config.DATA, "run", "plop-call.key")
     with _lock:
-        try:
+        with suppress(OSError):
             with open(p, "rb") as f:
                 k = f.read()
             if len(k) >= 32:
                 return k
-        except OSError:
-            pass
         os.makedirs(os.path.dirname(p), exist_ok=True)
         k = secrets.token_bytes(32)
         fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -59,25 +61,23 @@ def token(jid):
     return hmac.new(_key(), ("plop-job:%d" % int(jid)).encode(), hashlib.sha256).hexdigest()[:32]
 
 
-def hub_url():
+def plop_url():
     srv = _S["srv"]
-    port = srv.current_port() if srv is not None and hasattr(srv, "current_port") else int(os.environ.get("HUB_PORT") or 8787)
+    port = srv.current_port() if srv is not None and hasattr(srv, "current_port") else int(os.environ.get("PLOP_SERVER_PORT") or 8787)
     return "http://127.0.0.1:%d" % port
 
 
 def server_entry(jid):
     return {"command": sys.executable or "python3", "args": [os.path.join(HERE, "tools", "plop_mcp.py")],
-            "env": {"HUB_URL": hub_url(), "PLOP_JOB": str(int(jid)), "PLOP_TOKEN": token(jid)}}
+            "env": {"PLOP_URL": plop_url(), "PLOP_JOB": str(int(jid)), "PLOP_TOKEN": token(jid)}}
 
 
-def _mcp_post(out, info, text="", c=None, user=None):
-    try:
+def _mcp_post(out, info, text="", c=None, user=None, cwd=None):
+    with oops.quiet():
         jid = int((info or {}).get("job_id") or (info or {}).get("id") or 0) if isinstance(info, dict) else 0
         if jid and on():
             out = dict(out or {})
             out["plop"] = server_entry(jid)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return out
 
 
@@ -87,10 +87,9 @@ def cli_note(info, engine=""):
         return ""
     jid = int(info["id"])
     # tools/plop(cli-1211)은 사람용 명령(넓은 권한)이라 쓰지 않음. 일 키·한도는 plop_mcp.py 쪽만 지킴
-    tool = "python3 %s call" % os.path.join(HERE, "tools", "plop_mcp.py")
-    import direct_google
-    import permmode
+    tool = devkit.command(os.path.join(HERE, "tools", "plop_mcp.py"), "call")
     # Super 일에는 더 넓은 길을 적은 direct_mac.guide 가 따로 붙는다
+    import direct_google
     extra = "" if permmode.ultra(jid) else ("\nMac 앱을 직접 조작할 때 plop_mac {action:status|open|inspect|press|set_text,app,control?,text?}. "
              "inspect에서 받은 control만 한 번 사용. set_text는 문서 전체 교체. 보안·승인 창 조작 금지.")
     if direct_google.ready("mail", "out") or direct_google.ready("drive", "upload"):
@@ -101,26 +100,24 @@ def cli_note(info, engine=""):
         if direct_google.ready("drive", "upload"):
             extra += " 내 Drive 최상위에 새 파일 저장은 plop_drive_upload {file,account?}. " + direct_google.accounts_line("drive")
     return ("\n\n[plop 도구] 하위 일 맡기기·일 상태 보기·멈추기·예약·다른 줄에 묻기·알림이 필요하면 이 명령을 쓴다(이 일에서만 통하는 키):\n"
-            "HUB_URL=%s PLOP_JOB=%d PLOP_TOKEN=%s %s <도구> '<JSON>'\n"
+            "PLOP_URL=%s PLOP_JOB=%d PLOP_TOKEN=%s %s <도구> '<JSON>'\n"
             "도구: plop_delegate {\"text\",\"project\"?} · plop_job {\"n\"} · plop_stop {\"n\"} · plop_later {\"text\",\"when\"} · "
             "plop_ask_thread {\"thread\",\"question\"} · plop_notify {\"text\"}. 꼭 필요할 때만 쓰고, 맡긴 일은 끝나면 plop_job 으로 본다."
-            % (hub_url(), jid, token(jid), tool)) + extra
+            % (plop_url(), jid, token(jid), tool)) + extra
 
 
 # ------------------------------------------------------------ 서버 쪽
 def _self(path, body, timeout=60):
-    req = urllib.request.Request(hub_url() + path, data=json.dumps(body, ensure_ascii=False).encode("utf-8"), method="POST",
+    req = urllib.request.Request(plop_url() + path, data=json.dumps(body, ensure_ascii=False).encode("utf-8"), method="POST",
                                  headers={"Content-Type": "application/json", "Host": "127.0.0.1"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8") or "{}")
 
 
+@oops.give(None)
 def _thread_of(store, jid):
-    try:
-        import dispatch
-        return dispatch.mapped(store, "job", int(jid))
-    except Exception:
-        return None
+    import dispatch
+    return dispatch.mapped(store, "job", int(jid))
 
 
 def _job(store, n):
@@ -142,18 +139,18 @@ def delegate(store, jid, d):
     proj = re.sub(r"[()\n]", " ", str(d.get("project") or "")).strip()[:40]
     body = {"text": text + ("\n(맡긴 곳: plop 일 #%d)" % jid) + (" (프로젝트: %s)" % proj if proj else ""), "mode": "task"}
     if tid:
-        body["thread"] = tid
+        body["thread"] = tid   # 같은 줄이라 단계도 같다
+    else:
+        body["capped"] = True   # 이 일이 고른 프로젝트의 더 넓은 단계를 물려받지 않게
     out = _self("/capture", body)
     jobs = [int(x.get("job") or x.get("id")) for x in (out.get("parts") or []) if isinstance(x, dict) and str(x.get("job") or x.get("id") or "").isdigit()]
     for c in jobs:
         store.set("plop_depth:%d" % c, depth + 1)
         store.set("plop_parent:%d" % c, jid)
         if tid:
-            try:
+            with oops.quiet():
                 import dispatch
                 dispatch.attach(store, "job", c, tid)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
     store.set("plop_kids:%d" % jid, kids + jobs)
     return {"jobs": jobs, "thread": tid, "note": "맡겼어요. plop_job 으로 상태를 봐요." if jobs else "맡기지 못했어요(일로 나뉘지 않음)."}
 
@@ -217,7 +214,7 @@ def notify(store, jid, d):
     if not text:
         raise ValueError("알릴 글(text)이 비어 있어요.")
     tid = _thread_of(store, jid)
-    import direct   # 플롭-798: 알림도 바깥 행동이라 보내는 중에 꺼지면 다시 켤 때 확인 카드로 멈춘다
+    import direct  # 플롭-798: 알림도 바깥 행동이라 보내는 중에 꺼지면 다시 켤 때 확인 카드로 멈춘다
     key = direct.outward_begin(jid, "notify")
     try:
         store.notify("msg", "plop 일 #%d" % jid, text, {"level": 6,   # 828: 하는 중에 알리는 말은 끝남이 아니라 소식
@@ -228,11 +225,9 @@ def notify(store, jid, d):
     direct.outward_done(key)
     spoke = False
     if d.get("speak") and conf().get("speak") is True and sys.platform == "darwin":
-        try:
+        with suppress(OSError):
             subprocess.Popen(["say", text[:200]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             spoke = True
-        except OSError:
-            pass
     return {"ok": True, "spoke": spoke}
 
 
@@ -376,7 +371,7 @@ def out_capture(store, name, d):
     if len(m["times"]) >= OUT_PER_HOUR:
         raise PermissionError("이 키로는 한 시간에 %d번까지 맡길 수 있어요." % OUT_PER_HOUR)
     proj = re.sub(r"[()\n]", " ", str(d.get("project") or "")).strip()[:40]
-    body = {"text": text[:7900] + (" (프로젝트: %s)" % proj if proj else ""), "mode": "task"}
+    body = {"text": text[:7900] + (" (프로젝트: %s)" % proj if proj else ""), "mode": "task", "capped": True}   # 바깥 AI 가 고른 프로젝트의 더 넓은 단계를 물려받지 않게
     if sch:
         body["schema"] = sch
     out = _self("/capture", body)
@@ -436,7 +431,7 @@ def out_ask(store, name, d):
         if not a or not a.get("job_id") or not _own(store, name, a["job_id"]):
             raise LookupError("이 키로 맡긴 일의 확인이 아니에요.")
         if not _out_answerable(a):
-            raise PermissionError("이 확인은 플롭에서 직접 답해 주세요.")
+            raise PermissionError("이 확인은 plop 에서 직접 답해 주세요.")
         if not isinstance(d.get("allow"), bool):
             raise ValueError("allow 는 true 또는 false 여야 해요.")
         body = {"allow": d["allow"], "scope": "once", "remember": False}   # 바깥 AI 의 답은 이번 한 번만(늘 허용으로 남기지 않음)
@@ -462,7 +457,7 @@ def mcp_config(srv=None):
     """Claude Desktop 등에 붙일 조각. 키 자리는 비워 둔다(사용자 설정 파일은 쓰지 않음)."""
     return {"config": {"mcpServers": {"plop": {"command": sys.executable or "python3",
                                                "args": [os.path.join(HERE, "tools", "plop_mcp.py"), "serve", "--outside"],
-                                               "env": {"HUB_URL": hub_url(), "PLOP_KEY": ""}}}},
+                                               "env": {"PLOP_URL": plop_url(), "PLOP_KEY": ""}}}},
             "where": "~/Library/Application Support/Claude/claude_desktop_config.json",
             "scopes": list(OUT_SCOPE.values()),
             "steps": ["plop 설정 > 좁은 키에서 capture·status·result·answer 범위로 키를 하나 만들어요.",
@@ -513,11 +508,9 @@ def install(srv):
     # extend3-1211(1005) 바깥 AI 도구·/capture 의 답 꼴(schema)
     hooks.post(kit, "notes", _notes_post, by="plopcall")
     hooks.post(kit, "rebuild", _rebuild_post, by="plopcall")
-    try:
+    with oops.quiet():
         from engines import claude_code
         hooks.post(claude_code.ClaudeCode, "_kit", _kit_post, by="plopcall")
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
     def r_out(h, qs, name):
         if not on():
@@ -525,7 +518,7 @@ def install(srv):
         if hasattr(h, "via_tunnel") and h.via_tunnel():
             raise Bad(403, "바깥 AI 도구는 이 Mac 안에서만 써요.")
         import bridges
-        who = bridges.scoped_name(store, str(h.headers.get("X-Hub-Key") or ""), OUT_SCOPE[name])
+        who = bridges.scoped_name(store, str(h.headers.get("X-Plop-Key") or ""), OUT_SCOPE[name])
         if not who:
             raise Bad(401, "키가 맞지 않거나 이 도구(%s 범위)에 쓸 수 없는 키예요." % OUT_SCOPE[name])
         d = h.body()
@@ -552,7 +545,6 @@ def install(srv):
     for i, r in enumerate(list(srv.ROUTES)):   # /capture 가 답 꼴(schema)을 받아 생긴 일에 단다
         if r[0] == r"/capture" and r[1] == "POST":
             def cap(h, qs, *g, _raw=r[2]):
-                import io
                 n = int(h.headers.get("Content-Length") or 0)
                 raw = h.rfile.read(n) if n else b""
                 sch = None
@@ -572,6 +564,7 @@ def install(srv):
                 out = _raw(h, qs, *g)
                 if sch and isinstance(out, dict):
                     out["schema_jobs"] = keep_schema(store, out, sch)
+                    srv.WORKER.after_hand(out, lambda got: keep_schema(store, got, sch))   # 대화 AI 가 읽고 나중에 넘기는 일에도
                 return out
             srv.ROUTES[i] = (r[0], r[1], cap) + tuple(r[3:])
             break

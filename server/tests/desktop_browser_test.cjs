@@ -1,4 +1,4 @@
-// Real production HTML, synthetic projects only. No hub or agent process.
+// Real production HTML, synthetic projects only. No plop or agent process.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {chromium}=require(process.env.PW||'playwright');
 const web=path.resolve(__dirname,'../web');
@@ -21,7 +21,7 @@ async function test(){
   const writes=[],errors=[];
   page.on('pageerror',e=>errors.push(e.stack||String(e)));
   page.on('console',m=>{if(m.type()==='warning'&&m.text().startsWith('plop'))errors.push(m.text())});
-  await page.addInitScript(()=>{window.HUB_API='';window.EventSource=class extends EventTarget{
+  await page.addInitScript(()=>{window.PLOP_API='';window.EventSource=class extends EventTarget{
    constructor(){super();queueMicrotask(()=>{this.onopen?.({});this.dispatchEvent(new Event('open'))})}
    close(){}
   }});
@@ -71,6 +71,16 @@ async function test(){
   const l=s=>page.locator('#studio '+s),doIt=(name,scope='')=>l(scope+' [data-do="'+name+'"]').first().click();
   const wait=ms=>page.waitForTimeout(ms),thread=n=>l('.leaf[data-id="'+n+'"]').click();
   await l('#shell').waitFor();
+  await l('#home-drop').waitFor();   // 켜면 홈: 큰 물방울과 맡기는 칸
+  const seen=v=>page.evaluate(v=>v?localStorage.setItem('plop.desktop.1.answer',v):localStorage.getItem('plop.desktop.1.answer'),v);
+  await page.waitForFunction(()=>localStorage.getItem('plop.desktop.1.answer')==='302',null,{timeout:9000});   // 처음 여는 기기에서는 있던 답을 모두 본 것으로 친다(첫 상태가 온 뒤, 2.4초마다 도는 차례에 적힌다)
+  await l('#home-drop').click();await wait(200);assert(await l('#home-say').isHidden());
+  await seen('301');await l('#home-drop').click();await l('#home-say').waitFor();
+  assert.equal(await l('#home-say').innerText(),'작업실 답변');assert.equal(await seen(),'302');
+  await l('#home-drop').click();assert(await l('#home-say').isHidden());
+  console.log('PASS the drop speaks only an answer that has not been read');
+  assert.equal(await l('#rail .nav[aria-current=page],#rail .nav.on').first().innerText(),'홈');
+  await doIt('main','#rail');
   await l('#messages .work-row').first().waitFor();
   assert.equal(await l('#messages img').count(),0);
   assert.deepEqual(await l('.leaf .state').evaluateAll(nodes=>nodes.map(n=>n.dataset.state)),['me','run','new','wait','done']);
@@ -81,23 +91,21 @@ async function test(){
   console.log('PASS phase priority and reduced motion, project toggle, duplicate names');
   const editor=l('#entry'),controls=l('#request-mode button');
   const compact=await l('#composer').boundingBox();
-  assert(!await controls.isVisible()&&!await l('#working-folder button').isVisible());
+  assert(await controls.isVisible()&&await l('#working-folder button').isVisible());   // 12-22: 폴더와 권한은 늘 보인다
   await editor.click();
-  await controls.waitFor();
   const expanded=await l('#composer').boundingBox();
-  assert(expanded.height>compact.height);
+  assert.equal(expanded.height,compact.height);   // 눌러도 자리가 움직이지 않는다
   const folderControl=l('#working-folder button');
   assert.equal(await folderControl.textContent(),'');
-  assert.match(await folderControl.getAttribute('aria-label'),/작업 폴더 · 자동/);
+  assert.match(await folderControl.getAttribute('aria-label'),/작업 폴더 · 자동 찾기/);
   assert(await l('#working-folder button svg').isVisible());
-  const symbol=await controls.locator('svg.sup-i path').getAttribute('d');
-  assert(symbol.includes('Zm'));
-  assert.equal(await controls.locator('svg.sup-i').evaluate(e=>getComputedStyle(e).stroke),'none');
-  assert.match(await l('#pulse .mine').evaluate(e=>getComputedStyle(e).backgroundColor),/^rgb\(255, (218, 66|214, 10)\)$/);
+  assert.equal(await controls.innerText(),'');assert.match(await controls.getAttribute('aria-label'),/^권한 · Basic · 기본값$/);   // 기본값이면 방패만
+  assert.deepEqual(await l('.inputActions :is(.icon,.tool)').evaluateAll(b=>b.filter(e=>e.offsetWidth&&!e.matches('.send,.named')).map(e=>e.offsetWidth+'x'+e.offsetHeight).filter((v,i,a)=>a.indexOf(v)===i)),['28x28']);
+  assert.match(await l('.leaf .state[data-state=me]').first().evaluate(e=>[e,...e.querySelectorAll('*')].map(n=>getComputedStyle(n).backgroundColor).join(' ')+getComputedStyle(e,'::before').backgroundColor),/rgb\((248, 198, 0|255, 214, 10)\)/);
   await page.keyboard.press('Escape');
-  assert(!await folderControl.isVisible()&&!await controls.isVisible());
+  assert(await folderControl.isVisible()&&await controls.isVisible());
   await editor.click();
-  console.log('PASS gold My Turn, icon-only folder, bolt shield and empty field collapse');
+  console.log('PASS gold My Turn, icon-only folder and permission that stay in place');
   await doIt('request-mode');
   const popup=await l('.sheet').boundingBox();
   assert(popup.y+popup.height<=expanded.y+1&&expanded.y-popup.y-popup.height<18);
@@ -116,11 +124,10 @@ async function test(){
   assert(!writes.some(([p])=>p==='/capture'||p.endsWith('/assign')));
   console.log('PASS draft isolation, out-of-order replies and Korean composition');
   await doIt('request-mode');await l('[data-level=super]').click();
-  assert.match(await l('.sheet').innerText(),/이번 요청에 Super/);
+  assert.match(await l('.sheet').innerText(),/이번만 Super/);
   await doIt('mode-back');await l('[data-level=read]').click();
   assert.equal(await l('#request-mode').textContent(),'읽기 전용');
-  assert.equal(await controls.locator('svg.sup-i path').getAttribute('d'),symbol);
-  await thread(1);assert.equal(await l('#request-mode').textContent(),'Auto');
+  await thread(1);assert.equal(await l('#request-mode').textContent(),'');assert.match(await controls.getAttribute('aria-label'),/Auto/);
   await doIt('project','#tabs');await doIt('send');
   const picker=page.locator('.folder-picker');
   await picker.locator('#fp-list button').first().waitFor();
@@ -129,23 +136,26 @@ async function test(){
   assert.equal(await l('#request-mode').textContent(),'읽기 전용');
   assert(!writes.some(([p])=>p==='/capture'||p.endsWith('/assign')));
   await doIt('work-folders');
+  await l('[data-do=set-folder][data-i="0"]').waitFor();
+  assert.match(await l('.sheet').innerText(),/^작업 폴더\s+자동 찾기/);
+  await l('[data-do=find-folder]').click();
   const lookup=picker.locator('input[type=search]');
   const pendingSearch=page.waitForRequest(r=>r.url().endsWith('/workfolders')&&r.postDataJSON()?.query==='느린 검색');
   await lookup.fill('느린 검색');await pendingSearch;
   await lookup.fill('공연');
-  await picker.locator('#fp-list button').filter({hasText:'공연'}).waitFor();
+  await picker.locator('[data-act=pick]').filter({hasText:'공연'}).waitFor();
   await wait(1010);
-  assert.equal(await picker.locator('#fp-list button').count(),1);
+  assert.equal(await picker.locator('[data-act=pick]').count(),1);
   assert.match(await picker.locator('#fp-list').innerText(),/공연/);
-  await lookup.clear();await picker.locator('#fp-list button').nth(2).waitFor();
+  await lookup.clear();await picker.locator('[data-act=pick]').nth(2).waitFor();
+  assert.equal(await picker.locator('[data-act=ref]').count(),0);   // 작업 폴더를 고른 뒤에만 참고를 더한다
   await picker.locator('[data-act=pick]').first().click();
-  await picker.locator('#fp-save input').check();
-  await picker.locator('[data-i="1"][data-act=pick]').click();
-  assert(!(await picker.locator('#fp-save input').isChecked()));
-  await picker.locator('[data-act=pick]').first().click();
-  await picker.locator('[data-act=refs]').click();await picker.locator('[data-i="2"][data-act=pick]').click();
+  assert.equal(await picker.count(),0);   // 한 번 누르면 고르고 닫힌다
+  await doIt('work-folders');await l('[data-do=find-folder]').click();
+  await picker.locator('[data-act=ref][data-i="2"]').click();
+  assert(await picker.locator('[data-act=close]').isHidden());
   await picker.locator('[data-act=ok]').click();
-  assert.match(await l('#working-folder').textContent(),/별빛 \+1/);
+  assert.match(await folderControl.getAttribute('aria-label'),/별빛 \+1/);
   console.log('PASS Super confirmation, permission isolation, cancel preserves draft and folder selection');
   await doIt('scope');
   await l('[data-do=target][data-id="1"]').click();await l('[data-instruction="0"]').fill('첫 작업');
@@ -159,9 +169,9 @@ async function test(){
   assert.equal(parts[0].perm,'read');assert.equal(parts[1].perm,'read');
   assert.deepEqual(parts[0].folder,{path:'/Users/test/개발/별빛',stamp:'0-0',refs:[{path:'/Users/test/자료/공연',stamp:'0-2'}]});
   assert.deepEqual(parts[1].folder,parts[0].folder);
-  assert.equal(await l('#request-mode').textContent(),'Basic');
+  assert.equal(await l('#request-mode').textContent(),'');
   assert.equal(await l('#working-folder').textContent(),'');
-  assert.match(await folderControl.getAttribute('title'),/자동/);
+  assert.match(await folderControl.getAttribute("title"),/자동 찾기/);
   assert.equal(parts.length,2);assert.equal(parts[0].rid,parts[1].rid);
   assert.deepEqual(parts[0].targets.map(t=>[t.id,t.instruction]),[[1,'첫 작업'],[2,'다른 작업']]);
   assert.equal(await l('#entry').inputValue(),'');
@@ -184,10 +194,11 @@ async function test(){
   await page.keyboard.press('Control+k');await l('#query').fill('다른 이름 2');await l('#query').press('Enter');await wait(350);
   assert.match(await l('#messages').innerText(),/스레드 3의 대화/);
   assert(writes.some(([p])=>p==='/threads/3/seen'));
-  await doIt('settings');await l('[data-do=preferences][data-page=look]').click();
+  await doIt('preferences','#rail');
+  await page.locator('#wd .settings-rail [data-v=look]').click();await page.locator('#wdS [data-s3=view]').first().waitFor();
   await page.locator('#wd .settings-layer [data-act=setback]:visible').click();await wait(250);
-  await doIt('memo','#rail');await doIt('manage-memo');
-  await page.locator('#return-desktop').click();await doIt('main','#rail');
+  await doIt('memo','#rail');await l('#library').waitFor();await doIt('auto','#rail');await l('#library .doc').waitFor();
+  await doIt('main','#rail');await l('#entry').waitFor();
   console.log('PASS search, seen on explicit navigation, preferences and return to workspace');
   for(const [width,height] of [[1920,1080],[1440,900],[1280,800],[1120,720],[1024,768],[901,620],[390,844],[1440,900]]){
    await page.setViewportSize({width,height});await wait(180);
@@ -201,6 +212,7 @@ async function test(){
    }
   }
   console.log('PASS resizing and phone switch');
+  if(!(await l('.leaf[data-id="1"]').isVisible())){await doIt('workspace','#rail')}
   await thread(1);await l('#entry').fill('현재 스레드에서 공통 요청');
   await l('#upload').setInputFiles({name:'확인.txt',mimeType:'text/plain',buffer:Buffer.from('내용')});
   await doIt('scope');await doIt('all-targets');await doIt('set-scope');
@@ -214,9 +226,10 @@ async function test(){
   const request=writes.find(([p])=>p==='/capture')?.[1];
   assert(request&&request.room===project&&!request.thread&&request.files[0].name==='확인.txt');
   assert.match(await l('#entry').inputValue(),/390×844/);
-  await doIt('project-menu');await doIt('general');
-  await l('.answer').first().waitFor();
-  const reply=l('.message.response').first();
+  await doIt('project-menu');await doIt('general');await l('#home-drop').waitFor();
+  await l('#side-tabs [data-k=talk]').click();
+  await l('#side-body .answer').first().waitFor();
+  const reply=l('#side-body .message.response').first();
   assert.equal((await reply.innerText()).trim(),'작업실 답변');
   assert.match(await reply.getAttribute('title'),/09:10/);
   assert.equal(await reply.locator('.logo,.byline,time,.aiName').count(),0);

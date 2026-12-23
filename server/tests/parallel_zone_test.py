@@ -4,12 +4,14 @@
 하는 중인 일이 바깥에서 '기다림'으로 바뀌어도 바로잡고, 다시 켜 달라는 부탁이 하던 일을 끊지 않는다.
 python3 tests/parallel_zone_test.py"""
 import json, os, sqlite3, subprocess, sys, tempfile, time, urllib.request, urllib.error
+import _tools
+from _tools import wait_for
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
-os.environ["HUB_FIXWS"] = "0"   # 12-03 부터 고치기 일은 사본에서 고쳐 구역을 안 본다. 이 시험은 사본을 끈 때(fix_workspace=false)의 구역 나누기를 본다 (사본 쪽은 fix_parallel_1203_test)
+os.environ.setdefault("PLOP_RAM_GATE", "0")
+os.environ["PLOP_FIXWS"] = "0"   # 12-03 부터 고치기 일은 사본에서 고쳐 구역을 안 본다. 이 시험은 사본을 끈 때(fix_workspace=false)의 구역 나누기를 본다 (사본 쪽은 fix_parallel_1203_test)
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-sys.path.insert(0, HUB)
+PLOP = os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
 
 ok_n = 0
 
@@ -26,10 +28,10 @@ def check(name, cond, show=None):
 
 # ---------------------------------------------------------------- 1. 단위: 구역 어림과 겹침 판정
 print("1. 단위: 고칠 곳 어림 · 겹침 · 동시 개수 · 다시 켜기 보호")
-tmp_u = os.path.realpath(tempfile.mkdtemp(prefix="hub334u-"))
+tmp_u = os.path.realpath(tempfile.mkdtemp(prefix="plop334u-"))
 os.makedirs(tmp_u + "/data")
-os.environ["HUB_DATA"] = tmp_u + "/data"
-os.environ["HUB_CONFIG"] = tmp_u + "/data/config.json"
+os.environ["PLOP_DATA"] = tmp_u + "/data"
+os.environ["PLOP_CONFIG"] = tmp_u + "/data/config.json"
 json.dump({"parallel": 10, "ram_gate": False, "engines": {"gemini": {"type": "agy"}}}, open(tmp_u + "/data/config.json", "w"))
 
 import config, store, worker  # noqa: E402
@@ -54,7 +56,7 @@ check("플롭 전체는 무엇과도 겹친다", C(("plop",), ("plop:server",)) 
 check("화면 전체와 서버는 안 겹친다", not C(("plop:web",), ("plop:server",)))
 check("다른 프로젝트 코드와는 안 겹친다", not C(("plop",), ("code:shop",)))
 
-w = worker.Worker(store.Store(tmp_u + "/data/hub.db"), "http://127.0.0.1:1")
+w = worker.Worker(store.Store(tmp_u + "/data/plop.db"), "http://127.0.0.1:1")
 fixj = {"id": 1, "title": "물방울 떨림 없애기", "raw": "물방울 떨리는 것 없애 줘", "body": "[플롭 고치기] 물방울", "need": "code"}
 check("플롭 고치기 일의 구역은 제목과 원문으로 어림한다", w._code_scope(fixj) == ("plop:web:drop",), w._code_scope(fixj))
 check("플롭 고치기여도 고민·조사는 구역을 잡지 않는다", w._code_scope(dict(fixj, need="think")) is None)
@@ -118,7 +120,7 @@ for i in many:
     finish(i)
 
 # 사본에서는 같은 구역도 함께 시작하지만 대화 순서와 전체 자리 제한은 지킨다.
-os.environ["HUB_FIXWS"] = "1"
+os.environ["PLOP_FIXWS"] = "1"
 config.get().update(parallel=5)
 many = [addq("물방울 고치기", thread=t) for t in (1, 2, 3, 4, 1, 5, 6)]
 got = look(*many)
@@ -138,7 +140,7 @@ check("앱 원본을 함께 쓸 때만 기다리고 서버 일은 진행한다",
       [x[0] for x in got] == ["running", "queued", "running"] and "plop 고치는" in got[1][1], got)
 for i in many:
     finish(i)
-os.environ["HUB_FIXWS"] = "0"
+os.environ["PLOP_FIXWS"] = "0"
 
 lk = store.lock_server(tmp_u + "/data")
 check("서버 자리를 잡는다", lk is not None)
@@ -149,7 +151,7 @@ worker.APP_HOLD = hold0
 
 # ---------------------------------------------------------------- 2. 통합: 실제 서버 + 가짜 Gemini
 print("2. 통합: 겹치지 않는 플롭 고치기는 동시에, 서버는 하나만, 하는 중은 하는 중으로")
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub334s-"))
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop334s-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
@@ -169,35 +171,18 @@ json.dump({
     "roles": {"plan": ["gemini"], "talk": ["gemini"], "work": ["gemini"]},
     "route": {"missions": "off", "council": "off"},
     "parallel": 10, "ram_gate": False, "self_restart": False,
-    "app_src": tmp + "/hub-ios",   # tests1-1210 앱 원본 자리를 시험 안에 (진짜처럼 .install-hold: 화면 일이 앱 빌드 자리를 잡지 않음)
+    "app_src": tmp + "/plop-ios",   # tests1-1210 앱 원본 자리를 시험 안에 (진짜처럼 .install-hold: 화면 일이 앱 빌드 자리를 잡지 않음)
 }, open(tmp + "/data/config.json", "w"), ensure_ascii=False)
-os.makedirs(tmp + "/hub-ios", exist_ok=True)
-open(tmp + "/hub-ios/.install-hold", "w").close()
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT),
-           HUB_CLAUDE=tmp + "/none", HUB_AGY=agy_bin, HUB_CODEX=tmp + "/none", HUB_CARDS=HERE + "/cards-test.json",
-           HUB_RAM_GATE="0", HUB_SELF_RESTART="0", HUB_PROBE="0", FAKE_SLOW="9", FAKE_PLAN_DELAY="0.1", PYTHONDONTWRITEBYTECODE="1")
-env.pop("HUB_PARALLEL", None)
-env.pop("HUB_CONFIG", None)
+os.makedirs(tmp + "/plop-ios", exist_ok=True)
+open(tmp + "/plop-ios/.install-hold", "w").close()
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_SERVER_PORT=str(PORT),
+           PLOP_CLAUDE=tmp + "/none", PLOP_AGY=agy_bin, PLOP_CODEX=tmp + "/none", PLOP_CARDS=HERE + "/cards-test.json",
+           PLOP_RAM_GATE="0", PLOP_SELF_RESTART="0", PLOP_PROBE="0", FAKE_SLOW="9", FAKE_PLAN_DELAY="0.1", PYTHONDONTWRITEBYTECODE="1")
+env.pop("PLOP_PARALLEL", None)
+env.pop("PLOP_CONFIG", None)
 
 
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
-
-
-def wait_for(fn, sec=25):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.15)
-    return None
+call = _tools.caller(BASE)
 
 
 def job(jid):
@@ -205,7 +190,7 @@ def job(jid):
 
 
 def db_exec(sql, args=()):
-    con = sqlite3.connect(tmp + "/data/hub.db", timeout=10)
+    con = sqlite3.connect(tmp + "/data/plop.db", timeout=10)
     try:
         con.execute(sql, args)
         con.commit()
@@ -214,7 +199,7 @@ def db_exec(sql, args=()):
 
 
 def db_one(sql, args=()):
-    con = sqlite3.connect(tmp + "/data/hub.db", timeout=10)
+    con = sqlite3.connect(tmp + "/data/plop.db", timeout=10)
     try:
         return con.execute(sql, args).fetchone()[0]
     finally:
@@ -235,7 +220,7 @@ def statuses(ids):
     return [(job(i)["status"], job(i).get("wait_why")) for i in ids]
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=open(tmp + "/srv.err", "w"))
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=open(tmp + "/srv.err", "w"))
 srv.stdout.readline()
 try:
     # 2a. 줄 선 순서: 물방울 / 물방울+목록 / 대화창 / 서버 / 설정 / 목록
@@ -250,13 +235,13 @@ try:
 
     # 2b. 서버가 켜져 있는 data 를 다른 프로그램이 열어도 하는 중인 일을 되돌리지 않는다
     check("서버가 켜져 있음을 안다", store.server_alive(tmp + "/data"))
-    other = store.Store(tmp + "/data/hub.db")
+    other = store.Store(tmp + "/data/plop.db")
     other.db.close()
     check("다른 프로그램이 기록을 열어도 하는 중인 일은 그대로 하는 중", job(drop)["status"] == "running"
           and "서버가 다시 켜져서" not in (db_one("SELECT notes FROM jobs WHERE id=?", (drop,)) or ""), job(drop))
 
     # 2c. 같은 data 로 두 번째 서버는 켜지지 않는다
-    second = subprocess.run([sys.executable, HUB + "/server.py"], env=env, capture_output=True, timeout=20)
+    second = subprocess.run([sys.executable, PLOP + "/server.py"], env=env, capture_output=True, timeout=20)
     check("같은 data 로 켠 두 번째 서버는 바로 끝난다", second.returncode != 0 and "이미 있어서" in second.stderr.decode("utf-8", "replace"),
           second.stderr.decode("utf-8", "replace")[-300:])
     check("두 번째 서버가 포트 기록을 덮지 않는다", open(tmp + "/data/port").read().strip() == str(PORT))

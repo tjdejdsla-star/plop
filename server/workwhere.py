@@ -6,7 +6,7 @@ where 값
   thread:T    줄 T 의 앞 일들이 쓰던 자리·저장소, 없으면 줄의 프로젝트, 없으면 작업 폴더
   project:P   프로젝트 규칙의 dir → 그 프로젝트 일들이 쓰던 저장소
   path:/..    그 폴더 그대로
-작업 폴더(roots) = plop 작업 폴더(HUB_WORK_DIR) + 첫 실행에서 고른 폴더 + 작업 자리 모음 + 일들이 쓰던 저장소 + 프로젝트 규칙 dir.
+작업 폴더(roots) = plop 작업 폴더(PLOP_WORK_DIR) + 첫 실행에서 고른 폴더 + 작업 자리 모음 + 일들이 쓰던 저장소 + 프로젝트 규칙 dir.
 그 밖은 Super 단계(permmode)일 때만. 비밀 파일은 permissions.SECRET_FILE 규칙을 그대로 쓴다.
 """
 from __future__ import annotations
@@ -14,6 +14,7 @@ import oops  # c1-1210
 import glob, json, os, re, threading, time
 
 import config
+import permissions, permmode
 
 HOME = os.path.expanduser("~")
 _lock = threading.Lock()
@@ -30,7 +31,6 @@ class Err(Exception):
 # ------------------------------------------------------------ 권한
 def super_on():
     try:
-        import permmode
         return bool(permmode.ultra())
     except Exception as _oops_e:
         oops.note(_oops_e)
@@ -49,18 +49,15 @@ def is_secret(path):
 
 
 def _secret_text(p):
-    try:
-        import permissions
+    with oops.quiet():
         if permissions.SECRET_FILE.search("/" + p.lstrip("/")):
             return True
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     if _SECRET_DIR.search(p):
         return True
     # plop 자료 폴더의 설정(토큰이 들 수 있음)
     rp = os.path.realpath(p) if os.path.isabs(p) else p
     if os.path.isabs(p) and (rp + os.sep).startswith(os.path.realpath(config.DATA) + os.sep):
-        return True   # plop 자료 폴더 전체(키·hub.db·터미널 기록): 파일 보기·zip 으로 통째로 받던 것(12-17 점검 중간). b6-1211 브라우저 자리 포함
+        return True   # plop 자료 폴더 전체(키·대화 기록·터미널 기록): 파일 보기·zip 으로 통째로 받던 것(12-17 점검 중간). b6-1211 브라우저 자리 포함
     return os.path.basename(rp) == "config.json" and os.path.dirname(rp) == os.path.realpath(config.DATA)
 
 
@@ -100,13 +97,11 @@ def origins():
         if _cache["origins"] is not None and time.time() - _cache["at"] < 60 and _cache.get("sig") == sig:
             return list(_cache["origins"])
     rows = []
-    try:
+    with oops.quiet():
         for jid, sites in _site_records():
             for s in sites:
                 if s.get("origin"):
                     rows.append((jid, s["origin"], s.get("dir") or "", s.get("state") or ""))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     rows.sort(key=lambda x: -x[0])
     with _lock:
         _cache.update(origins=rows, at=time.time(), roots=None, sig=sig)
@@ -118,27 +113,21 @@ def roots():
         if _cache["roots"] is not None and time.time() - _cache["at"] < 60:
             return list(_cache["roots"])
     got = [config.work_dir()]
-    try:
+    with oops.quiet():
         import worksite
         got.append(worksite.root())
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     st = STORE["s"]
     if st is not None:
-        try:
+        with oops.quiet():
             import firstrun
             got += list(firstrun._rec(st).get("folders") or [])
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     got += [o for _, o, _, _ in origins()]
-    try:
+    with oops.quiet():
         import siteopts
         got += [r.get("dir") for r in siteopts.all_rules().values() if isinstance(r, dict) and r.get("dir")]
         for r in siteopts.all_rules().values():   # proj2-1211(196)
             if isinstance(r, dict):
                 got += [x for x in r.get("dirs") or [] if isinstance(x, str)]
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     out = []
     for g in got:
         if isinstance(g, str) and g.strip():
@@ -190,22 +179,18 @@ def project_dir(name):
         preferred = workfolders.remembered(STORE["s"], name)
         if preferred:
             return preferred
-    try:
+    with oops.quiet():
         import siteopts
         d = (siteopts.all_rules().get(name) or {}).get("dir")
         if d and os.path.isdir(os.path.expanduser(d)):
             return os.path.realpath(os.path.expanduser(d))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     st = STORE["s"]
     if st is not None:
-        try:
+        with oops.quiet():
             ids = {int(r["id"]) for r in st.q("SELECT id FROM jobs WHERE topic=? ORDER BY id DESC LIMIT 200", (name,))}
             for jid, o, _, _ in origins():
                 if jid in ids and os.path.isdir(o):
                     return o
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     return None
 
 
@@ -228,14 +213,12 @@ def thread_dir(tid):
         d = _site_dir(j["id"])
         if d:
             return d
-    try:
+    with oops.quiet():
         r = st.q("SELECT project FROM threads WHERE id=?", (int(tid),))
         if r and r[0]["project"]:
             d = project_dir(r[0]["project"])
             if d:
                 return d
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return config.work_dir() if jobs or tid else None
 
 

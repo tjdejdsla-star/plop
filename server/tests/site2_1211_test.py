@@ -1,29 +1,20 @@
 # -*- coding: utf-8 -*-
 """site2-1211 시험(177·176·178·184·193·194·216). 가짜 저장소만 쓴다.
-cd <hub> && python3 tests/site2_1211_test.py"""
+cd <plop> && python3 tests/site2_1211_test.py"""
 import json, os, subprocess, sys, tempfile, time
+import _tools
+check = _tools.Check(stop=False)
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 T = tempfile.mkdtemp(prefix="site2-")
-os.environ["HUB_SITE_ROOT"] = os.path.join(T, "plop-일자리")
-os.environ["HUB_DATA"] = os.path.join(T, "data")
-os.environ["HUB_FIXWS_ROOT"] = os.path.join(T, "plop-고치기사본")
-os.environ["HUB_SITE"] = "1"
+os.environ["PLOP_SITE_ROOT"] = os.path.join(T, "plop-일자리")
+os.environ["PLOP_DATA"] = os.path.join(T, "data")
+os.environ["PLOP_FIXWS_ROOT"] = os.path.join(T, "plop-고치기사본")
+os.environ["PLOP_SITE"] = "1"
 ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
 os.environ.update({k: ENV[k] for k in ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL")})
 import worksite as W  # noqa: E402
-
-ok = fail = 0
-
-
-def check(name, cond, extra=""):
-    global ok, fail
-    if cond:
-        ok += 1
-    else:
-        fail += 1
-        print("실패:", name, extra)
 
 
 def sh(d, *a):
@@ -156,11 +147,11 @@ check("명령줄 --from", "시작: 가지 develop" in p.stdout, p.stdout + p.std
 check("guide --from", "--from" in W.guide(11))
 
 # fetch 끄기
-os.environ["HUB_SITE_FETCH"] = "0"
+os.environ["PLOP_SITE_FETCH"] = "0"
 commit(other, "k.txt", "k\n", "r3"); sh(other, "push", "-q", "origin", "main")
 r12 = W.open_site(src, 12, "nofetch")
 check("fetch 끔", not r12.get("fresh"), r12.get("fresh"))
 
-print("통과 %d, 실패 %d" % (ok, fail))
+print("통과 %d, 실패 %d" % (check.n, len(check.bad)))
 sys.stdout.flush()
-sys.exit(1 if fail else 0)
+sys.exit(1 if len(check.bad) else 0)

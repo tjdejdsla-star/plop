@@ -52,7 +52,7 @@ def _plain(text):
 def check(c):
     """"on" | "off" | "unknown" """
     ck = c.get("check") or {}
-    try:
+    with oops.quiet():
         if ck.get("http"):
             try:
                 with urllib.request.urlopen(str(ck["http"]), timeout=2.5) as r:
@@ -76,8 +76,6 @@ def check(c):
         if ck.get("command"):
             p = subprocess.run(_argv(ck["command"]), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
             return "on" if p.returncode == 0 else "off"
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return "unknown"
 
 
@@ -217,10 +215,8 @@ def run(cid, action, done=None):
             _state[cid] = {"last": {"at": time.strftime("%Y-%m-%d %H:%M"), "ok": ok, "text": text, "action": action}}
         _cache.pop(cid, None)
         if done:
-            try:
+            with oops.quiet():
                 done(cid, action, ok, text)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
     threading.Thread(target=work, daemon=True).start()
     return True, ""
 

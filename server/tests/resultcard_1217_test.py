@@ -3,9 +3,9 @@
 """결과 카드(12-17): 요약과 같은 말을 되풀이하는 '바뀐 것' 줄은 빼고, 새 내용은 남긴다. python3 tests/resultcard_1217_test.py"""
 import os, sys
 
-HUB = os.environ.get("HUB_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, HUB)
-os.environ.setdefault("HUB_RAM_GATE", "0")
+PLOP = os.environ.get("PLOP_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PLOP)
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 import roundlog as R
 
 head = "뷰어 확인 설명을 사실에 맞게 고쳤어요. 열림과 쪽 수는 같지만, 없는 글꼴이 다른 글꼴로 바뀌어 굵은 글씨가 가늘어진다고 적었어요."

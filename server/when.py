@@ -16,6 +16,8 @@
 "8시까지 써 줘") 예약으로 보지 않는다. 글에 "예약해 줘"가 있으면 너그럽게 읽는다.
 """
 from __future__ import annotations
+import oops
+from contextlib import suppress
 import calendar, re
 from datetime import date, datetime, timedelta
 
@@ -36,8 +38,11 @@ _P_WDLIST = re.compile(r"([월화수목금토일])요일((?:\s*(?:,|·|이랑|�
 _P_REL = re.compile(r"(?:(\d{1,3})\s*시간\s*(\d{1,2})\s*분|(\d{1,3}|%s)\s*(분|시간|일|주))\s*(뒤|후|있다가|이따가|있다)" % _KN)
 _P_DAYWORD = re.compile(r"(오늘|내일모레|내일|모레|글피)")
 _P_WEEKREF = re.compile(r"(이번\s*주|다음\s*주|담주)\s*([월화수목금토일])요일")
-_P_DATE = re.compile(r"(?:(\d{1,2})\s*월\s*|(다음\s*달)\s*)(\d{1,2})\s*일(?!\s*(?:뒤|후|동안|째|(?:간|치)(?=\s|$|[을를의은는이가도만에,.])))")   # "5일치·5일간"은 기간, "5일 치과·5일 간담회"는 날짜
-_P_DAYNUM = re.compile(r"(\d{1,2})\s*일(?!\s*(?:뒤|후|동안|째|(?:간|치)(?=\s|$|[을를의은는이가도만에,.])|마다|에\s*한))(?=\s|에|$|,)")
+_P_DATE = re.compile(r"(?:(20\d\d)\s*년\s*)?(?:(\d{1,2})\s*월\s*|(다음\s*달)\s*)(\d{1,2})\s*일(?!\s*(?:뒤|후|동안|째|(?:간|치)(?=\s|$|[을를의은는이가도만에,.])))")   # "5일치·5일간"은 기간, "5일 치과·5일 간담회"는 날짜
+_P_DAYNUM = re.compile(r"(\d{1,2})\s*일(?!\s*(?:뒤|후|동안|째|(?:간|치)(?=\s|$|[을를의은는이가도만에,.])|마다|에\s*한))(?=\s|에|$|,|[(（][월화수목금토일])")
+_P_YMD = re.compile(r"(20\d\d)\s?([-./])\s?(\d{1,2})\s?\2\s?(\d{1,2})\.?(?!\d)")   # "2026-12-26", "2026. 12. 26."
+_P_WDMARK = re.compile(r"\s*[(（]\s*[월화수목금토일](?:요일)?\s*[)）]|\s*[월화수목금토일]요일(?!\s*마다)|"
+                       r"\s+[월화수목금토일](?=\s+(?:오전|오후|아침|점심|낮|저녁|밤|새벽|\d{1,2}\s*(?:시|:)))")   # 날짜 뒤에 덧붙인 요일: "12월 26일(토) 오후 3시"
 _P_PART = re.compile(r"(오전|오후|아침|점심|낮|저녁|밤|새벽)")
 _P_NOON = re.compile(r"(정오|자정)")
 _P_CLOCK = re.compile(r"(\d{1,2}):(\d{2})(?!\d)")
@@ -77,12 +82,10 @@ _P_RANGE = re.compile(_HM1 + r"\s*(?:부터|~|-|에서)\s*" + _HM1 + r"\s*(?:까
 _P_DAYSW = re.compile(r"(평일|주중|주말)(?:에는|에|엔|마다)?\s*")
 
 
+@oops.give(None)
 def _zone(name):
-    try:
-        from zoneinfo import ZoneInfo
-        return ZoneInfo(name)
-    except Exception:
-        return None
+    from zoneinfo import ZoneInfo
+    return ZoneInfo(name)
 
 
 def _hm_of(part, h, m, half, colon):
@@ -186,6 +189,15 @@ def _in_win(rule, c):
     return None
 
 
+def _num(v):
+    return int(v) if v else None
+
+
+def _past_weekday(text, i):
+    m = _P_WDMARK.match(text, i)
+    return m.end() if m else i
+
+
 def _int(v):
     return _KNUM[v] if v in _KNUM else int(v)
 
@@ -197,7 +209,7 @@ class _Slots:
         self.rep = None       # {"type": "daily"|"weekly"|"monthly"|"every", ...} (시각은 뒤에 붙임)
         self.rel = None       # timedelta
         self.soft = False     # "30분 뒤"처럼 조사 없이는 내용일 수도 있는 말 ("30분 뒤 회의")
-        self.day = None       # ("offset", n) | ("wd", 요일, 주) | ("date", 월|None, 일, 다음달) | ("num", 일)
+        self.day = None       # ("offset", n) | ("wd", 요일, 주) | ("date", 월|None, 일, 다음달, 해|None) | ("num", 일)
         self.part = None
         self.hm = None        # (시, 분, 24시 표기로 적었는가)
         self.close = None     # 뒤에 붙은 조사: 에 | 마다 | 부터 | 까지
@@ -277,7 +289,12 @@ def _scan(text, pos):
             continue
         m = _P_DATE.match(text, j)
         if m and not s.day and not s.rep:
-            s.day, i = ("date", int(m.group(1)) if m.group(1) else None, int(m.group(3)), bool(m.group(2))), m.end()
+            s.day = ("date", _num(m.group(2)), int(m.group(4)), bool(m.group(3)), _num(m.group(1)))
+            i = _past_weekday(text, m.end())
+            continue
+        m = _P_YMD.match(text, j)
+        if m and not s.day and not s.rep:
+            s.day, i = ("date", int(m.group(3)), int(m.group(4)), False, int(m.group(1))), _past_weekday(text, m.end())
             continue
         m = _P_DAYNUM.match(text, j)
         if m and not s.day and not s.hm:
@@ -285,7 +302,7 @@ def _scan(text, pos):
                 s.rep["day"], i = int(m.group(1)), m.end()
                 continue
             if not s.rep:
-                s.day, i = ("num", int(m.group(1))), m.end()
+                s.day, i = ("num", int(m.group(1))), _past_weekday(text, m.end())
                 continue
         m = _P_NOON.match(text, j)
         if m and not s.hm:
@@ -369,6 +386,9 @@ def _day(s, now):
             if d[3]:
                 y, mo = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
                 return date(y, mo, d[2])
+            if d[4]:
+                hit = date(d[4], d[1], d[2])
+                return hit if hit >= today else None
             hit = date(today.year, d[1], d[2])
             return hit if hit >= today else date(today.year + 1, d[1], d[2])
         if d[0] == "num":
@@ -379,6 +399,11 @@ def _day(s, now):
     except ValueError:
         return None
     return None
+
+
+def past_year(s, now):
+    """해까지 적은 지난 날인가. "2025년 12월 26일 3시"에서 해를 떼고 올해의 그날로 읽지 않게 한다."""
+    return bool(s.day and s.day[0] == "date" and s.day[4] and not _day(s, now))
 
 
 def _resolve(s, now, lenient=False):
@@ -492,6 +517,8 @@ def find(text, now):
             continue
         got = _resolve(s, now, lenient)
         if not got:
+            if past_year(s, now):
+                return None
             continue
         rest = (t[:a] + " " + t[b:]).strip(" ,·")
         rest = re.sub(r"\s+", " ", rest)
@@ -515,13 +542,11 @@ def find(text, now):
 def read(phrase, now):
     """글 전체가 때 표현일 때 읽는다 (설정이나 API 의 when). {"rule", "next", "say"} 또는 None."""
     t = " ".join(str(phrase).split())
-    try:   # 2026-11-29T08:00 처럼 적은 것도 받는다
+    with suppress(ValueError):   # 2026-11-29T08:00 처럼 적은 것도 받는다
         dt = datetime.fromisoformat(t)
         if dt.tzinfo:
             dt = dt.astimezone().replace(tzinfo=None)
         return {"rule": {"type": "once"}, "next": dt, "say": say_time(dt, now)} if dt > now else None
-    except ValueError:
-        pass
     t, _ex = _special(t)   # sched2-1211
     s, b = _scan(t, 0)
     if not s or not _PUNCT_END.fullmatch(t[b:]) or s.close in ("까지", "부터"):

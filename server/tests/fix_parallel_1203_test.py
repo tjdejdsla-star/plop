@@ -4,15 +4,17 @@
 plop 이 다시 켜져도 돌던 AI 는 끊기지 않고 새 plop 이 이어받는다, 다시 켜기는 하던 일이 다 끝나기를 기다리지 않는다.
 python3 tests/fix_parallel_1203_test.py   (시험용 사본 폴더에서 돈다. 진짜 plop 은 건드리지 않는다)"""
 import json, os, shutil, signal, sqlite3, subprocess, sys, tempfile, time, urllib.request, urllib.error
+import _tools
+from _tools import wait_for
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
 from unittest.mock import patch
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-sys.path.insert(0, HUB)
+PLOP = os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
 ok_n = 0
 
 
@@ -26,20 +28,10 @@ def check(name, cond, show=None):
     ok_n += 1
 
 
-def wait_for(fn, sec=25):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.15)
-    return None
-
-
 T = os.path.realpath(tempfile.mkdtemp(prefix="plop1203-"))
-os.environ["HUB_FIXWS_ROOT"] = T + "/ws-unit"
-os.environ["HUB_DATA"] = T + "/udata"
-os.environ["HUB_CONFIG"] = T + "/udata/config.json"
+os.environ["PLOP_FIXWS_ROOT"] = T + "/ws-unit"
+os.environ["PLOP_DATA"] = T + "/udata"
+os.environ["PLOP_CONFIG"] = T + "/udata/config.json"
 os.makedirs(T + "/udata")
 json.dump({"parallel": 10, "ram_gate": False}, open(T + "/udata/config.json", "w"))
 import config, fixws, runlive, store, worker  # noqa: E402
@@ -52,10 +44,10 @@ os.makedirs(live + "/web")
 os.makedirs(live + "/data")
 open(live + "/a.py", "w").write("x = 1\ny = 2\nz = 3\n")
 open(live + "/web/index.html", "w").write("".join("<p>%d</p>\n" % i for i in range(1, 21)))
-open(live + "/data/hub.db", "w").write("기록")
+open(live + "/data/plop.db", "w").write("기록")
 open(live + "/a.py.bak-plopfix-9", "w").write("옛 사본")
 w1, w2 = fixws.prepare(live, 1), fixws.prepare(live, 2)
-check("사본을 뜬다(설정·기록 data 와 .bak 은 빼고)", os.path.exists(w1 + "/a.py") and not os.path.exists(w1 + "/data/hub.db")
+check("사본을 뜬다(설정·기록 data 와 .bak 은 빼고)", os.path.exists(w1 + "/a.py") and not os.path.exists(w1 + "/data/plop.db")
       and not os.path.exists(w1 + "/a.py.bak-plopfix-9") and os.path.isdir(w1 + "/data"))
 check("같은 일은 같은 사본을 다시 쓴다", fixws.prepare(live, 1) == w1)
 open(w1 + "/a.py", "w").write("x = 10\ny = 2\nz = 3\n")
@@ -82,7 +74,7 @@ check("같은 줄을 다르게 고친 넷째 일은 겹침으로 보고 아무�
       and open(live + "/web/index.html").read() == before, r4)
 nw, diff = fixws.rebase(live, 4)
 check("겹치면 최신 원본에서 새 사본을 뜨고, 앞서 바꾼 줄을 남긴다",
-      "셋" in open(nw + "/a.py").read() and "'넷'" in open(diff).read() and os.path.isdir(fixws.box(live, 4) + "/prev/hub"))
+      "셋" in open(nw + "/a.py").read() and "'넷'" in open(diff).read() and os.path.isdir(fixws.box(live, 4) + "/prev/plop"))
 txt = open(nw + "/a.py").read()
 open(nw + "/a.py", "w").write(txt.replace("z = 30", "z = '넷'"))
 r4 = fixws.merge(live, 4)
@@ -154,7 +146,7 @@ check("rc 없이 꺼진 실행은 이어받지 않는다", runlive.attach(rd, 8)
 
 # ---------------------------------------------------------------- 3. 다시 켜도 되는가
 print("3. 다시 켜기는 하던 일이 끝나기를 기다리지 않는다")
-w = worker.Worker(store.Store(T + "/udata/hub.db"), "http://127.0.0.1:1")
+w = worker.Worker(store.Store(T + "/udata/plop.db"), "http://127.0.0.1:1")
 
 
 class R:
@@ -186,11 +178,11 @@ with patch.object(fixws, "prepare", side_effect=OSError("시험용 사본 실패
 
 # ---------------------------------------------------------------- 4. 통합: 진짜 서버 + 가짜 Claude
 print("4. 통합: 다시 켜도 이어받기, 고치기 셋이 동시에, 겹치면 다시 얹기")
-hub = T + "/hub"
-fixws._clone(HUB, hub)
-open(hub + "/zz_note.txt", "w").write("1\n2\n3\n4\n5\n")
-os.makedirs(T + "/hub-ios")
-open(T + "/hub-ios/.install-hold", "w").close()   # 지금 진짜 plop 처럼: 앱 원본은 앱 담당만 고친다(화면 일이 앱 빌드 자리를 잡지 않음)
+plop = T + "/plop"
+fixws._clone(PLOP, plop)
+open(plop + "/zz_note.txt", "w").write("1\n2\n3\n4\n5\n")
+os.makedirs(T + "/plop-ios")
+open(T + "/plop-ios/.install-hold", "w").close()   # 지금 진짜 plop 처럼: 앱 원본은 앱 담당만 고친다(화면 일이 앱 빌드 자리를 잡지 않음)
 data, work = T + "/data", T + "/Work"
 os.makedirs(data)
 os.makedirs(work + "/_AI작업실")
@@ -205,22 +197,15 @@ json.dump({"owner": {"name": "시험 사용자", "about": "시험"},
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
-env = dict(os.environ, HUB_DATA=data, HUB_WORK_DIR=work, HUB_PORT=str(PORT), HUB_CLAUDE=claude, HUB_CODEX=T + "/none", HUB_AGY=T + "/none",
-           HUB_CARDS=HERE + "/cards-test.json", HUB_RAM_GATE="0", HUB_SELF_RESTART="0", HUB_PROBE="0", FAKE_SLOW="5", FAKE_SLOWER="5",
-           FAKE_PLAN_DELAY="0.1", PYTHONDONTWRITEBYTECODE="1", HUB_FIXWS_ROOT=T + "/plop-고치기사본", HUB_RESTART_GATHER="1")
-for k in ("HUB_PARALLEL", "HUB_CONFIG"):
+env = dict(os.environ, PLOP_DATA=data, PLOP_WORK_DIR=work, PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=claude, PLOP_CODEX=T + "/none", PLOP_AGY=T + "/none",
+           PLOP_CARDS=HERE + "/cards-test.json", PLOP_RAM_GATE="0", PLOP_SELF_RESTART="0", PLOP_PROBE="0", FAKE_SLOW="5", FAKE_SLOWER="5",
+           FAKE_PLAN_DELAY="0.1", PYTHONDONTWRITEBYTECODE="1", PLOP_FIXWS_ROOT=T + "/plop-고치기사본", PLOP_RESTART_GATHER="1")
+for k in ("PLOP_PARALLEL", "PLOP_CONFIG"):
     env.pop(k, None)
-os.environ["HUB_FIXWS_ROOT"] = env["HUB_FIXWS_ROOT"]   # 아래에서 서버의 사본 자리를 들여다본다
+os.environ["PLOP_FIXWS_ROOT"] = env["PLOP_FIXWS_ROOT"]   # 아래에서 서버의 사본 자리를 들여다본다
 
 
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
+call = _tools.caller(BASE)
 
 
 def job(jid):
@@ -228,7 +213,7 @@ def job(jid):
 
 
 def db(sql, args=(), one=True):
-    con = sqlite3.connect(data + "/hub.db", timeout=10)
+    con = sqlite3.connect(data + "/plop.db", timeout=10)
     try:
         cur = con.execute(sql, args)
         con.commit()
@@ -243,7 +228,7 @@ def notes(jid):
 
 
 def start_server():
-    p = subprocess.Popen([sys.executable, hub + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=open(T + "/srv.err", "a"))
+    p = subprocess.Popen([sys.executable, plop + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=open(T + "/srv.err", "a"))
     p.stdout.readline()
     assert wait_for(lambda: call("/health")[0] == 200, 15)
     return p
@@ -296,15 +281,15 @@ try:
         seen.append(s)
         return all(x[0] == "running" for x in s)
     check("같은 물방울 구역의 고치기 일 셋이 한꺼번에 돈다", wait_for(all_running, 15), seen[:3] + seen[-3:])
-    check("일마다 자기 사본에서 고친다", wait_for(lambda: all(os.path.isdir(fixws.work_dir(hub, i)) for i in ids), 5))
+    check("일마다 자기 사본에서 고친다", wait_for(lambda: all(os.path.isdir(fixws.work_dir(plop, i)) for i in ids), 5))
     check("앞의 두 일이 끝난다", wait_for(lambda: job(a)["status"] == "done" and job(b)["status"] == "done", 30), [job(i) for i in (a, b)])
-    lines = open(hub + "/zz_note.txt").read().split("\n")
+    lines = open(plop + "/zz_note.txt").read().split("\n")
     check("둘이 고친 줄이 모두 원본에 들어갔다", lines[0] == "A" and lines[4] == "B", lines)
-    check("합친 일의 사본은 치우고 기록은 남긴다", not os.path.exists(fixws.box(hub, a)) and os.path.exists(data + "/fixws/%d.diff" % a))
-    check("옛 원본은 사본 상자에 남고 원본 옆엔 없다", os.path.exists(fixws.box(hub, a) + "/bak/zz_note.txt") and not os.path.exists(hub + "/zz_note.txt.bak-plopfix-%d" % a))
+    check("합친 일의 사본은 치우고 기록은 남긴다", not os.path.exists(fixws.box(plop, a)) and os.path.exists(data + "/fixws/%d.diff" % a))
+    check("옛 원본은 사본 상자에 남고 원본 옆엔 없다", os.path.exists(fixws.box(plop, a) + "/bak/zz_note.txt") and not os.path.exists(plop + "/zz_note.txt.bak-plopfix-%d" % a))
     check("같은 줄을 고친 셋째는 겹쳐서 최신 위에 다시 얹으러 간다", wait_for(lambda: "다시 얹어요" in json.dumps(job(c), ensure_ascii=False), 30), job(c))
     check("다시 얹은 셋째도 끝난다", wait_for(lambda: job(c)["status"] == "done", 40), job(c))
-    lines = open(hub + "/zz_note.txt").read().split("\n")
+    lines = open(plop + "/zz_note.txt").read().split("\n")
     check("셋째가 다시 얹은 것이 들어가고 앞 일의 줄은 살아 있다", lines[0] == "A" and lines[4] == "B" and "rebased-by-fake" in lines, lines)
 finally:
     srv.terminate()

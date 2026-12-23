@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """v1.12 준비 시험: 문장 나누기, 찾기 알아듣기, 세션 현황 읽기. 서버를 켜지 않는다. `python3 tests/v112_test.py`"""
 import json
+import _tools
+check = _tools.Check(stop=False)
 import os
 import sys
 import tempfile
@@ -8,22 +10,14 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
-TMP = tempfile.mkdtemp(prefix="hub-v112-")
-os.environ["HUB_SESSIONS_DIR"] = os.path.join(TMP, "sessions")
-os.environ.setdefault("HUB_CONFIG", os.path.join(TMP, "config.json"))
+TMP = tempfile.mkdtemp(prefix="plop-v112-")
+os.environ["PLOP_SESSIONS_DIR"] = os.path.join(TMP, "sessions")
+os.environ.setdefault("PLOP_CONFIG", os.path.join(TMP, "config.json"))
 
 import rules  # noqa: E402
 import sessions  # noqa: E402
 
-FAIL = []
 N = [0]
-
-
-def check(name, ok):
-    N[0] += 1
-    print(("  통과  " if ok else "  실패  ") + name)
-    if not ok:
-        FAIL.append(name)
 
 
 print("1. 문장이 조각나지 않는다 (실제로 들어왔던 글)")
@@ -64,7 +58,7 @@ for t in ["오늘 날씨 어때?", "안내문 써 줘", "지금 세션들 뭐 �
 check("아주 긴 글은 찾기로 보지 않는다", F("찾아줘 " * 60) is None)
 
 print("3. 세션 현황 읽기")
-D = os.environ["HUB_SESSIONS_DIR"]
+D = os.environ["PLOP_SESSIONS_DIR"]
 check("폴더가 없어도 빈 목록", sessions.summary(fresh=True)["total"] == 0 and sessions.text() == "열려 있는 세션 없음")
 os.makedirs(D)
 now = int(time.time() * 1000)
@@ -95,9 +89,9 @@ check("잠깐은 다시 읽지 않는다", sessions.summary() is s)
 check("폴더 이름 짧게", sessions.where("/Users/x/Library/Application Support/Claude/scratch-workspaces/a/b/scratch-2026-11-25-1ad5a2") == "임시 작업 자리" and sessions.where("") == "")
 
 print()
-if FAIL:
-    print("실패 %d개 / %d개" % (len(FAIL), N[0]))
-    for f in FAIL:
+if check.bad:
+    print("실패 %d개 / %d개" % (len(check.bad), N[0]))
+    for f in check.bad:
         print("  - " + f)
     sys.exit(1)
 print("모두 통과 (%d개)" % N[0])

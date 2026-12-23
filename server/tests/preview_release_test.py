@@ -33,12 +33,12 @@ def run():
         pass
     else:
         raise AssertionError("Mismatched server and tag")
-    with tempfile.TemporaryDirectory() as d, patch.object(updates, "HERE", d), patch.dict(os.environ, {"HUB_DATA": d, "HUB_UPDATE_NET": "1"}):
+    with tempfile.TemporaryDirectory() as d, patch.object(updates, "HERE", d), patch.dict(os.environ, {"PLOP_DATA": d, "PLOP_UPDATE_NET": "1"}):
         root = Path(d)
         (root/"server.py").write_text('VERSION = "'+base+'"\n')
         repo = "example/plop"
         url = f"https://github.com/{repo}/releases/download/{tag}/plop-{full}.dmg"
-        rb = cask.text(full, "a"*64, repo, app=True, tag=tag)
+        rb = cask.text(full, "a"*64, repo, tag=tag)
         assert url in rb.replace("#{version}", full)
         def mark(version):
             (root/"release.json").write_text(json.dumps({"repo": repo, "version": version}))

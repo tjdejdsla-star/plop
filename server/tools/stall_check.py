@@ -18,6 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+import oldnames
 import runlive
 
 BOOT = "plop 서버가 켜졌어요:"
@@ -51,7 +52,7 @@ def inspect(data):
     except OSError:
         unknown.append("서버 로그 읽기 실패")
     try:
-        uri = (data / "hub.db").resolve().as_uri() + "?mode=ro"
+        uri = Path(oldnames.db(str(data))).resolve().as_uri() + "?mode=ro"
         with closing(sqlite3.connect(uri, uri=True, timeout=2)) as db:
             db.execute("BEGIN")
             pause = db.execute("SELECT v FROM kv WHERE k='paused'").fetchone()
@@ -97,7 +98,7 @@ def main():
     mode.add_argument("--live", action="store_true", help="기본 운영 DB와 로컬 8787번 서버를 함께 점검")
     mode.add_argument("--data", type=Path)
     args = parser.parse_args()
-    data = ROOT / "data" if args.live else (args.data or Path(os.getenv("HUB_DATA") or ROOT / "data")).expanduser().resolve()
+    data = ROOT / "data" if args.live else (args.data or Path(os.getenv("PLOP_DATA") or ROOT / "data")).expanduser().resolve()
     try:
         result = inspect(data)
     except OSError as e:

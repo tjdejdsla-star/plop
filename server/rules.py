@@ -232,13 +232,11 @@ def tidy(s: str) -> str:
 
 def default_plan() -> list:
     who = "AI"
-    try:  # 일 처리 순서의 첫 엔진 이름을 적는다 (기본 Claude)
+    with oops.quiet():   # 일 처리 순서의 첫 엔진 이름을 적는다 (기본 Claude)
         import engines
         ch = engines.chain("work")
         if ch:
             who = ch[0][0].label
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return [
         {"t": "무엇을 원하는지 정리", "who": who, "s": "c"},
         {"t": "결과 만들기", "who": who, "s": "w"},
@@ -314,10 +312,21 @@ _REQ_END = re.compile(r"(줘|줘요|주세요|줄래|줄래요|주라|주실래�
                       r"|주실\s*수\s*(있어요|있나요|있을까요|있으세요)|부탁(해|해요|드려요|드립니다)?)\s*(플롭|plop)?[\s.!~?？]*$", re.I)
 
 
+_SOCIAL_REQUEST = re.compile(
+    r"(?:(?:나랑|잠깐|우리|나|오늘|좀|그냥|너무|정말|많이|한\s*마디만?|재밌는|재미있는|웃긴|따뜻한|짧은|"
+    r"심심해|심심한데|힘들어|힘들다|힘들었어|힘든데|지쳤어|피곤해|기분이\s*별로야)[, .!]*){0,8}"
+    r"(?:수다|잡담|대화|얘기|이야기|농담|위로|응원|칭찬|말동무|놀아|괜찮다고)(?:나|를|을|도)?\s*"
+    r"(?:한\s*(?:마디|번)|하나|좀)?\s*(?:떨어|나눠|들려|해|해\s*보)?\s*(?:줘|주세요|줄래|하자|할까|자|해|떨자)[요.!?~ ]*")
+
+
+def social_request(text):
+    return len(text) < 90 and bool(_SOCIAL_REQUEST.fullmatch(text.strip()))
+
+
 def kind(text: str) -> str:
     """'ask' 바로 답할 질문, 'task' 목록으로 맡길 일, 'unsure' 애매함(대화 쪽에서 판단)."""
     t = strip_tag(text)[0].strip()
-    if _TELL.search(t) and not _tell_with_work(t):
+    if social_request(t) or (_TELL.search(t) and not _tell_with_work(t)):
         return "ask"
     if _CHAT.match(t) or _RECO.search(t) or (len(t) <= 12 and _CHAT_WORD.search(t) and not _TASK.search(t)):
         return "ask"
@@ -351,12 +360,6 @@ _AIWORK = re.compile(r"작성|초안|쓰기|써\s*(보기|두기|놓기)|만들|
                      r"메일\s*(쓰|작성|초안)|답장|원고|시안|규칙표|목록\s*(만들|정리)|코드|코딩")
 # 손·몸으로 해야 하는 일 (모눈종이에 칠하기, 사진 찍기)
 _HANDS = re.compile(r"칠해|칠하|오려|오리기|붙여|붙이기|접어|접기|찍어|찍기|촬영|만져|가져|들고|옮기|설치|정리\s*정돈|치우")
-
-
-def ai_can(text: str) -> bool:
-    """AI 가 대신 해 볼 수 있는 글·자료 일이면 True ("사업계획서 작성"). 몸으로 가야 하는 일("제출", "장보기")이 섞이면 False."""
-    t = strip_tag(str(text or ""))[0]
-    return bool(_AIWORK.search(t)) and not _BODY.search(t) and not _HANDS.search(t)
 
 
 def hands_only(text: str) -> bool:
@@ -447,6 +450,8 @@ def _num_date(t: str) -> str:
         mo, sep, d = int(m.group(1)), m.group(2), int(m.group(3))
         if d > (29 if mo == 2 else 30 if mo in (4, 6, 9, 11) else 31):
             return m.group(0)
+        if re.search(r"20\d\d\s?[./]\s?$", t[:m.start()]):
+            return m.group(0)      # "2026. 12. 26." 은 해까지 한꺼번에 읽는다(when)
         cue = bool(m.group(4) or _DATE_CUE.match(t[m.end():]))
         if sep == "." and not (cue or m.start() == 0 or m.end() == len(t)):
             return m.group(0)      # 점으로 적은 것은 문장 맨 앞·맨 끝이거나 뒤에 때 말이 올 때만 날짜로 본다
@@ -487,11 +492,13 @@ def due(text: str, now=None):
             continue
         timed = bool(s.hm or s.part or s.rel)
         ph = t[a:b]   # polish6-1210 날짜·요일만 적은 말에만 '그날 끝나기 전엔 안 지남'. 오늘·내일·다음 주·N일 뒤 같은 상대 말은 지금 기준
-        bare_day = bool(re.search(r"\d+\s*일|[월화수목금토일]요일", ph)) and not re.search(r"오늘|금일|내일|낼|모레|글피|어제|뒤|후|이따|주|달|해", ph)
+        bare_day = bool(re.search(r"\d+\s*일|\d\s?[-./]\s?\d|[월화수목금토일]요일", ph)) and not re.search(r"오늘|금일|내일|낼|모레|글피|어제|뒤|후|이따|주|달|해", ph)
         try:   # polish5-1210: 날짜만 적은 때(12월 10일에·금요일까지)는 그날이 끝나기 전엔 지난 때가 아니다
             got = when._resolve(s, day0 if (bare_day and not timed) else now, lenient=True)
         except Exception:
             got = None
+        if not got and when.past_year(s, now):
+            return None
         if not got or got["rule"].get("type") != "once":
             continue
         nxt = got["next"]
@@ -558,7 +565,7 @@ def mine_title(text: str) -> str:
 
 # ---- 찾기 알아듣기 (v1.12): "검색해 줘", "사진 찾아줘", "저번에 만든 거 어디 있어?"
 # 무엇을(web 인터넷 · photo Mac 의 사진 · file Mac 의 파일 · plop 플롭이 한 일) 찾는지와 찾을 말을 돌려준다. 찾기가 아니면 None.
-_FIND_VERB = re.compile(r"검색|찾아(?!\s*(내|낼|냈))|찾아봐|찾기|알아봐|어디\s*(있|에\s*있|갔|뒀|저장)|보여\s*(줘|주세요|줄래)")
+_FIND_VERB = re.compile(r"검색|찾아(?!\s*(내|낼|냈))|찾아봐|찾기|알아\s*봐|어디\s*(있|에\s*있|갔|뒀|저장)|보여\s*(줘|주세요|줄래)")
 _FIND_WEB = re.compile(r"검색|인터넷|웹|구글|네이버|뉴스|날씨|최신|요즘|사례|가격|후기|리뷰|소식|알아봐")
 _FIND_PHOTO = re.compile(r"사진|그림|이미지|스크린\s*샷|캡처|캡쳐|화면\s*찍")
 _FIND_FILE = re.compile(r"파일|문서|자료|폴더|안내서|보고서|계획서|설명서|한글|hwp|pdf|엑셀|ppt|키노트|다운로드|받은|효과음|음성|녹음|오디오|소리\s*파일|영상\s*파일|\b(?:mp3|wav|m4a|caf|mp4|mov)\b", re.I)
@@ -568,6 +575,26 @@ _FIND_NOT = re.compile(r"로그|서버|확인해서|고쳐|분석해|왜\s*(꺼|
                        r"|(줘|주어|해)\s*야(지|\s*(해|돼|된다|한다|함|하는))?|보여\s*주(게|도록)|(으|하|치|하|되)면\s.{0,60}보여")   # 1.16.9   # v1.15: Mac 안을 살펴보는 일은 인터넷 찾기가 아니다
 # 12-03: "~하면 … 보여줘야지"처럼 앞으로 이렇게 하라는 말(바람·규칙)은 지금 찾아 달라는 말이 아니다 (talk 668 이 사진 찾기로 감)
 _FIND_BIG = re.compile(r"정리해서|보고서|비교해|자세히|표로|파일로")
+_PICTURE = re.compile(
+    r".*?\s*(?:사진|이미지|그림|짤)들?[을를도만]?\s*(?:좀\s*)?(?:[1-6한두세네]\s*장\s*)?(?:만\s*)?(?:좀\s*)?"
+    r"(?:(?:(?:찾아|검색해)서?\s*)?(?:보여|찾아봐|찾아|검색해?|가져\s*와|가져\s*오|구해(?:\s*와)?|갖다\s*줘)"
+    r"\s*(?:봐|줘요?|주세요|줄래요?|주라|달라|라고|달라고|줄\s*수\s*있어)?)?[.!?~ ]*")
+_PRIVATE_PICTURE = re.compile(
+    r"(?:^|\s)(?:내|제|제가|내가|우리|저희|나|맥|폰|아이폰|최근|어제|오늘|지난주|이번\s*주)(?:\s|에|의|가|서|$)"
+    r"|보관함|갤러리|앨범|드라이브|카톡|저장|찍[은었어]|받[은았]|나온\s*사진|스크린\s*샷|캡[처쳐]|첨부"
+    r"|학생|학번|학교|우리반|가족|친구|선생님|주소|연락처|전화|비밀|비번|암호|개인|비공개|증명|여권|신분|[0-9]{5}"
+    r"|공유|보내|편집|올려|그리고|말고|직접|그려|보여\s*준|아까\s*본|결과|작업|이전|화면|보관|기록|내\s*사진"
+    r"|우리|엄마|아빠|동생|아들|딸|얼굴|학년|[0-9]반|어제|메일|카메라|로컬|방금|내가|내꺼|내\s*폰|내\s*맥"
+    r"|(?:^|\s)(?:이|저|방금|지난|그때|전에|핸드폰|휴대폰|컴퓨터|Mac)(?:\s|에|의|$)", re.I)
+
+
+def picture_subject(subject):
+    """공개 사진을 찾을 때 검색어는 짧은 대상명만 허용한다."""
+    return (bool(re.fullmatch(r"[\w][\w ·'-]{0,59}", subject))
+            and not (_PRIVATE_PICTURE.search(subject) or _FIND_FILE.search(subject)
+                     or _FIND_NOT.search(subject) or _FIND_PLOP.search(subject)))
+
+
 _FIND_STOP = re.compile(r"(좀|한번|빨리|다시)?\s*(검색|찾아봐|찾아|알아봐|보여)\s*(해|해서)?\s*(줘|주세요|줄래|줄\s*수\s*있어|봐)?[\s.!?~요]*$|어디\s*(있|에\s*있|갔|뒀|저장)\S*[\s.!?~]*$")
 
 
@@ -576,11 +603,14 @@ def find(text: str):
     where: web | photo | file | plop. q: 찾을 말(동사를 뗀 것). vague: 무엇인지 말이 없음("사진 찾아줘").
     deep: 찾은 것을 길게 정리해 달라는 말이 함께 있음(일로 넘길 것)."""
     t = re.sub(r"\s+", " ", text).strip()
-    if len(t) > 200 or not _FIND_VERB.search(t) or _FIND_NOT.search(t):
+    local_photo = bool(len(t) <= 160 and _PRIVATE_PICTURE.search(t) and _PICTURE.fullmatch(t)
+                       and not re.search(r"인터넷|웹에서|구글|네이버", t))
+    if (len(t) > 200 or not (_FIND_VERB.search(t) or local_photo) or _FIND_NOT.search(t)
+            or re.search(r"(?:검색|찾기).*(?:되도록|기능.{0,15}(?:추가|수정)|하게\s*해\s*줘)", t)):
         return None
     if _FIND_PLOP.search(t):
         where = "plop"
-    elif _FIND_PHOTO.search(t) and not re.search(r"검색|인터넷|웹|구글|네이버", t):
+    elif local_photo or (_FIND_PHOTO.search(t) and not re.search(r"검색|인터넷|웹|구글|네이버", t)):
         where = "photo"
     elif _FIND_FILE.search(t) and not re.search(r"검색|인터넷|웹|구글|네이버", t):
         where = "file"

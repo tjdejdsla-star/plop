@@ -1,4 +1,4 @@
-// Test the production HTML against an isolated in-memory hub. All browser requests are intercepted.
+// Test the production HTML against an isolated in-memory plop. All browser requests are intercepted.
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {chromium,webkit}=require(process.env.PW||'playwright-core');
 const pageHTML=fs.readFileSync(process.env.PLOP_HTML||__dirname+'/../web/index.html','utf8');

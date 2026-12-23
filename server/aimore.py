@@ -17,9 +17,11 @@ API
   POST /engines/detach {id}           떼기(설정은 off, 맡을 일 줄에서 뺌)
 """
 from __future__ import annotations
+from contextlib import suppress
 
 import oops  # c1-1210
 import copy, json, os, signal, subprocess, threading, time
+import config, hooks
 
 # acp-cli 레지스트리(2026-11)와 각 도구 문서의 ACP 켜는 법. 깔린 실행 파일로만 띄운다(npx 로 받지 않음).
 CATALOG = [
@@ -53,13 +55,12 @@ _last = {"at": 0.0, "items": []}
 
 
 def _engines_conf():
-    import config
     return copy.deepcopy(config.get().get("engines") or {})
 
 
 def _find(c):
     import detect
-    return detect.find_bin(c["bins"], "HUB_" + c["id"].upper())
+    return detect.find_bin(c["bins"], "PLOP_" + c["id"].upper())
 
 
 def scan(find=None):
@@ -111,7 +112,7 @@ def probe(cmd, timeout=20, popen=None):
     got = {}
 
     def read():
-        try:
+        with oops.quiet():
             for line in p.stdout:
                 try:
                     m = json.loads(line.decode("utf-8", "replace"))
@@ -120,30 +121,22 @@ def probe(cmd, timeout=20, popen=None):
                 if m.get("id") == 1:
                     got["m"] = m
                     return
-        except Exception as _oops_e:
-            oops.note(_oops_e)
 
     t = threading.Thread(target=read, daemon=True)
     t.start()
-    try:
+    with suppress(Exception):
         msg = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
                "params": {"protocolVersion": 1, "clientCapabilities": {"fs": {"readTextFile": False, "writeTextFile": False}}}}
         p.stdin.write((json.dumps(msg) + "\n").encode())
         p.stdin.flush()
-    except Exception:
-        pass
     t.join(timeout)
     try:   # 무리째 끄고 거둔다: 맨 앞만 끄면 CLI 가 띄운 node 등이 남고 좀비가 쌓였다(12-17 점검 중간)
         os.killpg(p.pid, signal.SIGKILL)
     except (OSError, AttributeError):
-        try:
+        with oops.quiet():
             p.kill()
-        except Exception as _oops_e:
-            oops.note(_oops_e)
-    try:
+    with oops.quiet():
         p.wait(timeout=3)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     m = got.get("m")
     if not m:
         return False, "%d초 안에 답이 없었어요" % timeout
@@ -154,7 +147,6 @@ def probe(cmd, timeout=20, popen=None):
 
 
 def _roles_with(name, add=True):
-    import config
     roles = {k: list(v) for k, v in config.get()["roles"].items()}
     work = [x for x in roles.get("work") or [] if config._ref(x)["engine"] != name]
     if add:
@@ -167,7 +159,6 @@ def _roles_with(name, add=True):
 
 
 def attach(id_, probe_fn=None):
-    import config
     c = BY_ID.get(id_)
     if not c or "acp" not in c:
         raise ValueError("붙일 수 없는 AI 예요.")
@@ -188,7 +179,6 @@ def attach(id_, probe_fn=None):
 
 
 def detach(id_):
-    import config
     engs = _engines_conf()
     if id_ not in engs or id_ not in BY_ID:
         raise KeyError(id_)
@@ -232,7 +222,6 @@ def compose_block():
 
 
 def install(srv):
-    import hooks
     Bad = srv.Bad
 
     def state(out):
@@ -265,9 +254,7 @@ def install(srv):
 
     def later():
         time.sleep(40)
-        try:
+        with oops.quiet():
             scan()
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     threading.Thread(target=later, daemon=True, name="aimore").start()
     return True

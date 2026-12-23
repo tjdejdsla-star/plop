@@ -10,8 +10,9 @@
 
 쓰는 곳: 월요일 점검(harness-check check.py)이 scan() 을 불러 같은 보고서에 '대청소' 칸으로 싣고, 같은 AI 검토가 정리 제안을 고른다.
 혼자 돌리기: python3 tidyweek.py [--json]
-끄기: config "tidyweek": {"off": true} (세기도 멈춤). 앱 원본 자리: config tidyweek.app_dirs (기본 ../hub-ios 가 있으면 그것)
+끄기: config "tidyweek": {"off": true} (세기도 멈춤). 앱 원본 자리: config tidyweek.app_dirs (기본 ../plop-ios 가 있으면 그것)
 """
+from contextlib import suppress
 import oops  # c1-1210
 import safefile  # a1-1210
 import ast
@@ -23,6 +24,8 @@ import re
 import sys
 import threading
 import time
+import atexit
+import config
 
 try:   # 설정 한 칸 읽기는 config.section 하나로 (모듈마다 같은 _conf 를 따로 두지 않음)
     from config import section as _section
@@ -41,7 +44,7 @@ QUIET_ROUTES = re.compile(r"^/(internal|health|state|events|status|fonts|index|t
 
 
 def _data_dir():
-    return os.environ.get("HUB_DATA") or os.path.join(HERE, "data")
+    return os.environ.get("PLOP_DATA") or os.path.join(HERE, "data")
 
 
 def _conf():
@@ -58,13 +61,11 @@ def _hits_path():
     return os.path.join(_data_dir(), "route_hits.json")
 
 
+@oops.give(dict, OSError, ValueError)
 def _load_hits():
-    try:
-        with open(_hits_path(), encoding="utf-8") as f:
-            d = json.load(f)
-        return d if isinstance(d, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    with open(_hits_path(), encoding="utf-8") as f:
+        d = json.load(f)
+    return d if isinstance(d, dict) else {}
 
 
 def flush():
@@ -82,10 +83,8 @@ def flush():
     keep = sorted(days)[-(WINDOW_DAYS + 7):]
     d["days"] = {k: days[k] for k in keep}
     d.setdefault("since", day)
-    try:
+    with suppress(OSError):
         safefile.write_json(_hits_path(), d)
-    except OSError:
-        pass
 
 
 def _count(key):
@@ -121,12 +120,9 @@ def install(srv):
         def loop():
             while True:
                 time.sleep(600)
-                try:
+                with oops.quiet():
                     flush()
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
         threading.Thread(target=loop, daemon=True).start()
-        import atexit
         atexit.register(flush)
 
 
@@ -190,16 +186,10 @@ def _files(root, exts):
                 yield os.path.join(dp, fn)
 
 
+@oops.give('', OSError)
 def _read(p, limit=2_000_000):
-    try:
-        with open(p, encoding="utf-8", errors="replace") as f:
-            return f.read(limit)
-    except OSError:
-        return ""
-
-
-def _norm_words(s):
-    return re.sub(r"[\s.,·!?~…'\"()\[\]:-]+", "", s)
+    with open(p, encoding="utf-8", errors="replace") as f:
+        return f.read(limit)
 
 
 def ui_strings(app_dirs, web_files):
@@ -326,28 +316,22 @@ def leftovers(root, app_dirs):
             for fn in fns:
                 if ".bak" in fn or fn.endswith(".orig"):
                     bak_n += 1
-                    try:
+                    with suppress(OSError):
                         bak_bytes += os.path.getsize(os.path.join(dp, fn))
-                    except OSError:
-                        pass
     kept = [f for f in os.listdir(os.path.join(root, "web")) if "보관" in f] if os.path.isdir(os.path.join(root, "web")) else []
     parent, name = os.path.dirname(root), os.path.basename(root)
     old = []
     week = time.time() - 7 * 86400
-    try:
+    with suppress(OSError):
         for d in os.listdir(parent):
             p = os.path.join(parent, d)
             if d == name or not os.path.isdir(p) or not d.startswith(name + "-"):
                 continue
             if not re.search(r"-(v\d|patch|backup|bak|old|copy|사본)", d, re.I):
                 continue
-            try:
+            with suppress(OSError):
                 if os.path.getmtime(p) < week:
                     old.append(d)
-            except OSError:
-                pass
-    except OSError:
-        pass
     return {"bak_n": bak_n, "bak_mb": round(bak_bytes / 1048576, 1), "web_kept": len(kept), "old_dirs": sorted(old)}
 
 
@@ -358,12 +342,11 @@ def _app_dirs(conf, root=HERE):
         return [os.path.expanduser(d) for d in dirs if isinstance(d, str) and os.path.isdir(os.path.expanduser(d))]
     if root == HERE:
         try:
-            import config
             d = config.app_src_path()
         except Exception:
-            d = os.path.normpath(os.path.join(root, "..", "hub-ios"))
+            d = os.path.normpath(os.path.join(root, "..", "plop-ios"))
     else:
-        d = os.path.normpath(os.path.join(root, "..", "hub-ios"))
+        d = os.path.normpath(os.path.join(root, "..", "plop-ios"))
     return [d] if os.path.isdir(d) else []
 
 
@@ -377,7 +360,6 @@ def _route_list():
 def scan(root=HERE, routes=None, full_conf=None):
     """→ {"v","items":[{area, level, text, suggest, detail?}], "facts":{...}}"""
     try:
-        import config
         full = full_conf if full_conf is not None else config.get()
     except Exception:
         full = full_conf or {}
@@ -465,12 +447,10 @@ def install_routes(srv):
             raise Bad(403, "이 Mac 안에서만 볼 수 있어요.")
         flush()
         rep = scan(HERE, srv.ROUTES)
-        try:   # evolve-1217 일 종류별 기록과 지금 해 보는 것도 같은 점검에
+        with oops.quiet():   # evolve-1217 일 종류별 기록과 지금 해 보는 것도 같은 점검에
             evolve = sys.modules.get("evolve")   # 관리자 plop 에만 붙어 있다
             if evolve and evolve.STORE:
                 rep["work"] = {"facts": evolve.facts(), "trials": evolve.listing()}
-        except Exception as e:
-            oops.note(e)
         return rep
     srv.ROUTES[:0] = [(r"/tidyweek", "GET", r_scan)]
 

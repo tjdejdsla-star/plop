@@ -6,6 +6,8 @@ import threading
 import time
 
 import fixws
+import json
+import oldnames
 
 KEY = "fixrelease:%d"
 LOCK = threading.RLock()
@@ -184,9 +186,9 @@ def release(worker, j, approved=False):
 
 def delivered(store, agent):
     """반영 뒤 기기에 첫 상태를 정상 전송했을 때만 기록한다. 기기 식별자나 상태 내용은 남기지 않는다."""
-    if agent.startswith(("plop/", "HubMac/")):
+    if agent.startswith(oldnames.MAC_APPS):
         client = "맥"
-    elif agent.startswith("Hub/"):
+    elif agent.startswith(oldnames.PHONE_APP):
         client = "아이폰"
     elif "Windows NT" in agent:
         client = "윈도우"
@@ -294,7 +296,6 @@ def approve(worker, jid, aid):
 
 def _close_preview_checks(store, jid):
     """올리기 카드에서 전후 화면을 보고 승인한 직후, 같은 차례의 사진 확인 부탁(좋아요)이 중복으로 뜨지 않게 닫는다."""
-    import json
     for r in store.q("SELECT id, detail FROM mine WHERE status='open' AND kind='check' AND job_id=?", (int(jid),)):
         try:
             det = json.loads(r["detail"] or "{}") or {}

@@ -28,7 +28,6 @@
 /* The same parts as the other lists: large title, strip of three, group titles, two-line rows, one mark at the end. */
 .work-desk{container:desk / inline-size;--pad:24px;--row:56px;--hit:38px}
 .app.nar .work-desk{--pad:20px;--row:60px;--hit:44px}
-.wb-link{flex:none;font-size:var(--t-sub);font-weight:550;border-radius:22px;padding:4px 10px;background:var(--pick);margin-left:auto}
 .mn .pane[data-key="p:workbench"]{transition-property:left,opacity}
 .work-desk .ib[data-act]{flex:none}
 .app.nar .work-desk .lt2{height:62px;margin-bottom:4px;gap:8px;margin-right:-4px}
@@ -123,7 +122,6 @@
  .app .dr .li{height:auto;min-height:44px}
  .app .ft .comp.ln1 textarea{font-size:16px}
 }
-
 /* Keep each disclosure inside its own row. Counts, hover and pointer areas never share space. */
 .app .dr .li:has(>.tw)>.go{min-width:0;overflow:hidden;padding-right:8px}
 .app .dr .li>.tw{position:static;translate:none;flex:0 0 30px;height:30px;width:30px;border-radius:9px;margin-right:3px}

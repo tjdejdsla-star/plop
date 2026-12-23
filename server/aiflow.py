@@ -17,6 +17,7 @@ GET /aiflow → {subs:[{job, parent, kind, q, state}]}  (최근 30개)
 from __future__ import annotations
 import oops  # c1-1210
 import json, re, threading, time
+import hooks, rules, schedule, when
 
 DEPTH_MAX = 2
 MAX_PER_JOB = 3
@@ -79,11 +80,9 @@ def _new_job(store, worker, tid, text, want=None):
         return None
     jid = parts[0]["id"]
     if tid:
-        try:
+        with oops.quiet():
             import dispatch
             dispatch.bind_capture(store, tid, {"parts": parts})
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     return jid
 
 
@@ -233,7 +232,6 @@ def sched_cards(store, jid, text):
 
 
 def make_sched(store, more):
-    import schedule, when
     sch = getattr(schedule, "SCH", None)
     if sch is None:
         raise ValueError("예약 기능이 꺼져 있어요.")
@@ -300,11 +298,9 @@ def race(store, worker, text, engines=None, tid=None):
         raise ValueError("경주할 AI 가 둘 이상 있어야 해요. 지금 쓸 수 있는 큰 AI 가 모자라요.")
     gid = "r%d" % int(time.time() * 1000)
     if not tid:   # 따로 줄이 둘 생기지 않게 경주 줄 하나를 먼저 연다
-        try:
-            import dispatch, rules
+        with oops.quiet():
+            import dispatch
             tid = dispatch.new_thread(store, (rules.tidy(t) or t)[:40], None)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     # 경주 기록을 일보다 먼저 적는다: 빨리 끝난 일이 기록 전에 원본에 합쳐지지 않게(hold_why). ready 전에는 고르는 카드를 안 띄움
     with _lock:
         d = _races(store)
@@ -412,13 +408,11 @@ def race_pick(store, gid, jid):
                 d[gid]["picked"] = None
                 store.set(RACE, d)
         raise ValueError("고른 안을 원본에 넣지 못했어요. 다시 골라 주세요.")
-    try:
+    with oops.quiet():
         for other in r["jobs"]:
             if other != int(jid) and worksite.load(other).get("sites"):
                 worksite.drop(other, branch=True)
                 dropped.append(other)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     for other in r["jobs"]:
         if other != int(jid):
             store.note(other, "경주에서 다른 안을 골라 이 안은 넣지 않았어요.", quiet=True)
@@ -431,12 +425,12 @@ def race_pick(store, gid, jid):
 
 
 def install(srv):
-    import hooks, choice
+    import choice
     store, worker, Bad = srv.STORE, srv.WORKER, srv.Bad
     ST.update(store=store, worker=worker)
 
     def finish_job(_out, jid, summary, path, result_text=None, *a, **k):
-        try:
+        with oops.quiet():
             t = result_text or ""
             if "예약" in t:
                 sched_cards(store, jid, t)
@@ -444,18 +438,14 @@ def install(srv):
                 take(store, worker, jid, t)
             finished(store, worker, jid, summary or t)
             race_finished(store, jid)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     hooks.post(store, "finish_job", finish_job, by="aiflow")
 
     def on_update(_out, jid, *a, **f):   # 하위 일이 실패·취소로 끝나도 맡긴 일이 기다리지 않게
-        try:
+        with oops.quiet():
             if f.get("status") in ("failed", "canceled") and str(int(jid)) in _subs(store):
                 threading.Thread(target=finished, args=(store, worker, int(jid), ""), daemon=True).start()
             if f.get("status") in ("failed", "canceled") and race_of(store, jid)[0]:
                 threading.Thread(target=race_finished, args=(store, int(jid)), daemon=True).start()
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     hooks.post(store, "update_job", on_update, by="aiflow")
 
     for i, r in enumerate(srv.ROUTES):
@@ -509,11 +499,9 @@ def install(srv):
                           "back": bool(v.get("back"))})
         return {"subs": items, "wait": store.get(KV + ":wait", None) or []}
 
-    try:   # 366 경주 중엔 합치지 않음
+    with oops.quiet():   # 366 경주 중엔 합치지 않음
         import worksite
         worksite.HOLD = hold_why
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
     def g(fn):
         def r(h, qs, *a):

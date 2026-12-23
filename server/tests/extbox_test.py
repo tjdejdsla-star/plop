@@ -3,26 +3,18 @@
 """플롭-480 2단계: 긴 자료 바깥 자료함과 목차 먼저 주기 (extbox.py, worker 연결).  python3 tests/extbox_test.py
 임시 폴더에만 쓴다."""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
-os.environ.setdefault("HUB_RAM_GATE", "0")
+import _tools
+from _tools import check
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = tempfile.mkdtemp(prefix="hubxb-")
+PLOP = os.path.dirname(HERE)
+tmp = tempfile.mkdtemp(prefix="plopxb-")
 os.makedirs(tmp + "/Work/_AI작업실/첨부", exist_ok=True)
 os.makedirs(tmp + "/data", exist_ok=True)
-os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_CONFIG=tmp + "/data/config.json")
-sys.path.insert(0, HUB)
+os.environ.update(PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_CONFIG=tmp + "/data/config.json")
+sys.path.insert(0, PLOP)
 import config, extbox  # noqa: E402
-
-ok_n = 0
-
-
-def check(name, cond, extra=""):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name + (("  " + str(extra)[:300]) if not cond and extra else ""))
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
 
 
 print("1. 짧은 자료는 그대로")
@@ -73,7 +65,7 @@ check("영상 내용 파일", any(n.startswith("영상과-링크") for n in os.l
 check("안내 문구", "Read" in extbox.guide() and extbox.TAG in extbox.guide())
 
 print("5. 스위치와 엔진")
-with open(os.environ["HUB_CONFIG"], "w", encoding="utf-8") as f:
+with open(os.environ["PLOP_CONFIG"], "w", encoding="utf-8") as f:
     json.dump({"ext_box": False}, f)
 config.reload()
 
@@ -87,7 +79,7 @@ class L:
 
 
 check("ext_box=false 면 꺼짐", extbox.on(E()) is False)
-with open(os.environ["HUB_CONFIG"], "w", encoding="utf-8") as f:
+with open(os.environ["PLOP_CONFIG"], "w", encoding="utf-8") as f:
     json.dump({}, f)
 config.reload()
 check("기본은 켜짐", extbox.on(E()) is True)
@@ -111,20 +103,13 @@ with open(wrap, "w", encoding="utf-8") as f:
 with open(tmp + "/claude", "w") as f:
     f.write('#!/bin/sh\nexec "%s" "%s" "$@"\n' % (sys.executable, wrap))
 os.chmod(tmp + "/claude", 0o755)
-env = dict(os.environ, HUB_PORT=PORT, HUB_CLAUDE=tmp + "/claude", PYTHONDONTWRITEBYTECODE="1",
-           HUB_CARDS=HERE + "/cards-test.json", HUB_PROBE="0", HUB_SUGGEST_CLOCK="0", HUB_LINK_OFFLINE="1")
+env = dict(os.environ, PLOP_SERVER_PORT=PORT, PLOP_CLAUDE=tmp + "/claude", PYTHONDONTWRITEBYTECODE="1",
+           PLOP_CARDS=HERE + "/cards-test.json", PLOP_PROBE="0", PLOP_SUGGEST_CLOCK="0", PLOP_LINK_OFFLINE="1")
 env.pop("ANTHROPIC_API_KEY", None)
 BASE = "http://127.0.0.1:" + PORT
 
 
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
+call = _tools.caller(BASE)
 
 
 def work_prompts():
@@ -135,7 +120,7 @@ def work_prompts():
     return [r["prompt"] for r in rows if "[맡은 일]" in r["prompt"]]
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 try:
     srv.stdout.readline()
     body = "이 글을 세 줄로 요약해 줘\n" + "봄의 기록입니다.\n" * 2500 + "가운데표식" + "가을 기록입니다.\n" * 2500 + "끝표식"
@@ -171,7 +156,7 @@ try:
     check("자료함에 원문 전체 파일", any(n.endswith("원문-전체.md") for n in files), files)
     check("계획을 거쳐도 작업에 연결된 파일은 원문과 일치", any(x in p and open(x, encoding="utf-8").read() == body for x in files if x.endswith("원문-전체.md")))
     import sqlite3
-    db = sqlite3.connect("file:" + tmp + "/data/hub.db?mode=ro", uri=True)
+    db = sqlite3.connect("file:" + tmp + "/data/plop.db?mode=ro", uri=True)
     jid = d["parts"][0]["id"]
     end = time.time() + 30
     while time.time() < end and db.execute("SELECT status FROM jobs WHERE id=?", (jid,)).fetchone()[0] != "done":
@@ -195,4 +180,4 @@ finally:
         srv.wait(timeout=10)
     except Exception:
         srv.kill()
-print("바깥 자료함 시험 %d개 통과" % ok_n)
+print("바깥 자료함 시험 %d개 통과" % check.n)

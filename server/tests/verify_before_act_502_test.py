@@ -7,8 +7,10 @@
 4) carryon 래퍼(결과가 있는 canceled 일)와 보고 문지기(outgate)·직접 검토(verify)도 '바뀐 것: 없음'과 함께 자연스럽게 동작한다
 5) 실제 server.py + fake_claude.py 통합 흐름에서 끝난 일에 같은 요청을 다시 보내도 재실행되지 않고 안내 말풍선이 남는다
 
-실행: HUB_RAM_GATE=0 python3 tests/verify_before_act_502_test.py"""
+실행: PLOP_RAM_GATE=0 python3 tests/verify_before_act_502_test.py"""
 import json
+import _tools
+from _tools import wait_for
 import os
 import subprocess
 import sys
@@ -17,10 +19,10 @@ import time
 import urllib.error
 import urllib.request
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-sys.path.insert(0, HUB)
+PLOP = os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
 
 ok_n = 0
 
@@ -37,19 +39,17 @@ def check(name, cond, show=None):
 
 # ───────────────────────── 1. 지시문·맥락 규칙 확인
 print("1. 지시문과 맥락의 사전 검증 규칙")
-work_md = open(os.path.join(HUB, "prompts", "work.md"), encoding="utf-8").read()
-talk_md = open(os.path.join(HUB, "prompts", "talk.md"), encoding="utf-8").read()
-plan_md = open(os.path.join(HUB, "prompts", "plan.md"), encoding="utf-8").read()
-quick_md = open(os.path.join(HUB, "prompts", "quick.md"), encoding="utf-8").read()
+work_md = open(os.path.join(PLOP, "prompts", "work.md"), encoding="utf-8").read()
+talk_md = open(os.path.join(PLOP, "prompts", "talk.md"), encoding="utf-8").read()
+plan_md = open(os.path.join(PLOP, "prompts", "plan.md"), encoding="utf-8").read()
+quick_md = open(os.path.join(PLOP, "prompts", "quick.md"), encoding="utf-8").read()
 
 check("work.md 에 [먼저 검증하기] 규칙이 있다",
       "[먼저 검증하기" in work_md and "중복으로 고치지 않는다" in work_md and "바뀐 것: 없음" in work_md)  # tests-1211
 check("work.md 에 불필요한 요청·일부 반영 처리 기준이 있다",
       "전제가 현재와 다르거나" in work_md and "일부만 반영돼 있으면" in work_md)
-check("talk.md 에 넘기기 전 사전 검증 규칙이 있다",
-      "이미 적용·처리돼 있거나 굳이 할 필요가 없는 요청인지 먼저 검증" in talk_md and "이미 반영·처리됐거나 지금 상태로 충분해" in talk_md)
-check("talk.md 의 플롭 피드백에도 사전 검증 규칙이 있다",
-      "이미 반영돼 있거나 굳이 고칠 필요가 없는 내용인지 확인" in talk_md)
+check("talk.md 에 이미 되어 있는 것은 넘기지 않는 규칙이 있다",
+      "이미 되어 있는 것이 분명하면 넘기지 않고 그렇게 알려 준다" in talk_md)
 check("plan.md 의 body·plan·same 에 검증 및 중복 방지 규칙이 있다",
       "이미 적용·처리됐거나 굳이 바꿀 필요가 없는지 검증" in plan_md
       and "현재 상태·반영 여부를 먼저 확인" in plan_md
@@ -60,9 +60,9 @@ check("quick.md 에 실행 전 사전 확인 규칙이 있다",
 # ───────────────────────── 2. 단위 시험 (worker._amend, carryon, dispatch, talkabout, outgate, verify)
 print("2. 단위 시험: 이미 끝난 일 중복 차단 · redo/수정 허용 · 보고/검토 호환")
 T = os.path.realpath(tempfile.mkdtemp(prefix="verify502-"))
-os.environ["HUB_DATA"] = T + "/data"
-os.environ["HUB_CONFIG"] = T + "/data/config.json"
-os.environ["HUB_WORK_DIR"] = T + "/Work"
+os.environ["PLOP_DATA"] = T + "/data"
+os.environ["PLOP_CONFIG"] = T + "/data/config.json"
+os.environ["PLOP_WORK_DIR"] = T + "/Work"
 os.makedirs(T + "/data")
 os.makedirs(T + "/Work/drafts")
 json.dump({"parallel": 4, "ram_gate": False, "report_gate": {"off": True}, "next_actions": {"off": True}},
@@ -72,7 +72,7 @@ import config  # noqa: E402
 config.reload()
 import carryon, dispatch, outgate, store, talkabout, verify, worker  # noqa: E402
 
-st = store.Store(T + "/data/hub.db")
+st = store.Store(T + "/data/plop.db")
 dispatch.ensure(st)
 w = worker.Worker(st, "http://127.0.0.1:1")
 carryon.install(st, w)
@@ -119,8 +119,8 @@ check("redo=True 면 같은 일이라도 다시 줄에 서서 재실행된다",
 # 2-4) 줄·결과 맥락 문구에도 사전 검증 안내 포함
 tc = dispatch.thread_context(st, t1)
 ac = talkabout.context_text(st, j1, explicit=True)
-check("dispatch.thread_context 에 사전 검증 안내가 있다", "이미 반영돼 있거나 굳이 고칠 필요가 없는지 확인" in tc)
-check("talkabout.context_text 에 사전 검증 안내가 있다", "이미 반영돼 있거나 굳이 고칠 필요가 없는지 확인" in ac)
+check("dispatch.thread_context 에 사전 검증 안내가 있다", "이미 그렇게 되어 있는 것이 분명하면 넘기지 않고" in tc)
+check("talkabout.context_text 에 사전 검증 안내가 있다", "이미 그렇게 되어 있는 것이 분명하면 넘기지 않고" in ac)
 
 # 2-5) 일 AI 가 이미 반영됨을 확인하고 '바뀐 것: 없음'으로 끝냈을 때 보고 문지기·직접 검토 호환
 already_reply = (
@@ -138,14 +138,14 @@ check("verify.wants 는 바뀐 것이 없으면 불필요한 재검토를 건너
 
 # ───────────────────────── 3. 실제 서버 통합 시험 (server.py + fake_claude.py)
 print("3. 서버 통합 시험: 끝난 일에 같은 요청 재전송 시 재실행 차단 및 안내")
-tmp = tempfile.mkdtemp(prefix="hub502-")
+tmp = tempfile.mkdtemp(prefix="plop502-")
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT),
-           HUB_CLAUDE=tmp + "/claude", HUB_AGY=tmp + "/none", HUB_CODEX=tmp + "/none",
-           HUB_RAM_GATE="0", HUB_SELF_RESTART="0", HUB_PROBE="0", FAKE_SLOW="3", PYTHONDONTWRITEBYTECODE="1")
-env.pop("HUB_PARALLEL", None)
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_SERVER_PORT=str(PORT),
+           PLOP_CLAUDE=tmp + "/claude", PLOP_AGY=tmp + "/none", PLOP_CODEX=tmp + "/none",
+           PLOP_RAM_GATE="0", PLOP_SELF_RESTART="0", PLOP_PROBE="0", FAKE_SLOW="3", PYTHONDONTWRITEBYTECODE="1")
+env.pop("PLOP_PARALLEL", None)
 env.pop("PLOP_INSIDE", None)
 os.makedirs(tmp + "/Work")
 os.makedirs(tmp + "/data")
@@ -156,31 +156,14 @@ with open(tmp + "/claude", "w") as f:
 os.chmod(tmp + "/claude", 0o755)
 
 
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
-
-
-def wait_for(fn, sec=30):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.2)
-    return None
+call = _tools.caller(BASE)
 
 
 def job_of(jid):
     return call("/jobs/%d" % jid)[1]["job"]
 
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
 try:   # polish-1210 포트가 다른 시험에 잡혀 있으면 서버는 다음 포트로 켜진다(server.main) → 실제로 연 포트(data/port)로 묻는다
     BASE = "http://127.0.0.1:%d" % int(open(tmp + "/data/port").read().strip())

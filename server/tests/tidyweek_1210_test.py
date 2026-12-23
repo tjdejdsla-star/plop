@@ -1,18 +1,14 @@
 """tidyweek-1210 시험 (AI 안 부름, 진짜 plop 안 건드림). plop 폴더에서: python3 tests/tidyweek_1210_test.py"""
 import json, os, sys, tempfile, datetime
+import _tools
+check = _tools.Check(stop=False)
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 TMP = tempfile.mkdtemp()
-os.environ["HUB_DATA"] = os.path.join(TMP, "data")
-os.makedirs(os.environ["HUB_DATA"])
+os.environ["PLOP_DATA"] = os.path.join(TMP, "data")
+os.makedirs(os.environ["PLOP_DATA"])
 import tidyweek
 
-ok = fail = 0
-def check(name, cond):
-    global ok, fail
-    if cond: ok += 1
-    else:
-        fail += 1; print("실패:", name)
 
 # 가짜 plop 폴더
 root = os.path.join(TMP, "plop")
@@ -65,7 +61,7 @@ check("한 겹만 감쌈", getattr(srv.ROUTES[0][2], "_tidy_fn", None) is r_a)
 check("늘 불리는 주소는 안 감쌈", srv.ROUTES[2][2] is r_state)
 check("감싼 뒤에도 같은 답", srv.ROUTES[0][2](None, {}) == {"a": 1})
 tidyweek.flush()
-d = json.load(open(os.path.join(os.environ["HUB_DATA"], "route_hits.json")))
+d = json.load(open(os.path.join(os.environ["PLOP_DATA"], "route_hits.json")))
 today = datetime.date.today().isoformat()
 check("하루 횟수 저장", d["days"][today].get("GET /memos") == 1)
 n, unused = tidyweek.unused_features(srv.ROUTES)
@@ -74,12 +70,12 @@ check("하루치면 판단 안 함(날 수)", n == 1)
 days = {}
 for k in range(20):
     days[(datetime.date.today() - datetime.timedelta(days=k)).isoformat()] = {"GET /memos": 3}
-json.dump({"days": days, "since": min(days)}, open(os.path.join(os.environ["HUB_DATA"], "route_hits.json"), "w"))
+json.dump({"days": days, "since": min(days)}, open(os.path.join(os.environ["PLOP_DATA"], "route_hits.json"), "w"))
 n, unused = tidyweek.unused_features(srv.ROUTES)
 check("4주 안 쓴 기능 찾음", n == 20 and [u["routes"] for u in unused] == [["GET /playground"]])
 rep2 = tidyweek.scan(root, routes=srv.ROUTES, full_conf=conf)
 check("보고에 안 쓰는 기능", any(i["area"] == "안 쓰는 기능" and i["level"] == "look" and "4주" in i["text"] for i in rep2["items"]))
 check("요약", tidyweek.summary(rep2).startswith("정리할 거리"))
 
-print("tidyweek-1210: %d 통과, %d 실패" % (ok, fail))
-sys.exit(1 if fail else 0)
+print("tidyweek-1210: %d 통과, %d 실패" % (check.n, len(check.bad)))
+sys.exit(1 if len(check.bad) else 0)

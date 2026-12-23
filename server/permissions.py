@@ -12,11 +12,14 @@
 설치·Mac 설정·운영 서버·비밀 파일은 매번, 지우기는 금지(대신 정리대기로 옮김).
 """
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
 import os, re, subprocess, threading, time
 
 import config
+import devkit
 import i18n
+import autoallow, connectors, oldnames, permmode, remember, super_check
 
 MODES = ("allow", "remember", "ask", "block")
 ALL = list(MODES)
@@ -64,7 +67,7 @@ PRESETS["none"] = {"label": "안 묻기",
                              "tweak": "remember", "system": "ask", "hub": "allow", "servers": "ask", "secret": "ask", "delete": "block"}}
 
 SECRET = re.compile(r"\.env\b|secret|credential|telegram\.json|\.key\b|\.pem\b|oauth|token|id_rsa|id_ed25519|\.ssh\b|keychain|password|passwd|\.netrc|\.aws\b|\.gnupg|\.cloudflared|\.gemini\b"
-                    r"|keys\.json\b|keybox\.db|hub\.db|\.git-credentials|\.npmrc\b|\.pypirc\b|/\.config/gh\b|\.git/config\b", re.I)
+                    r"|keys\.json\b|keybox\.db|" + oldnames.DB_RE + r"|\.git-credentials|\.npmrc\b|\.pypirc\b|/\.config/gh\b|\.git/config\b", re.I)
 
 # vault-1210 키 보관소: 열쇠고리에서 키를 꺼내거나(security 의 꺼내기·내보내기·풀기·접근 목록 바꾸기), 보관소 도우미·항목을 직접 부르거나,
 # 프로그램에 남의 코드를 끼워 넣는(DYLD_INSERT_LIBRARIES) 동작. 어떤 허락 설정에서도 막는다(키는 plop 이 대신 붙여 주는 문으로만 씀).
@@ -77,12 +80,10 @@ SELF_DIR = os.path.dirname(os.path.abspath(__file__))
 SELF_WRITE = re.compile(r">|\btee\b|\bsed\b[^|;&\n]*\s-i|\bperl\b[^|;&\n]*\s-[a-z]*i|\b(?:cp|mv|ln|rsync|install|ditto|patch|touch|chmod)\b")
 
 
+@oops.give(False)
 def _self_guard():
     """설치판에서 켜는 지킴(config protect_self). 일 AI 가 plop 코드를 고쳐 키 보관소 문을 바꾸는 길을 막는다."""
-    try:
-        return bool(config.get().get("protect_self"))
-    except Exception:
-        return False
+    return bool(config.get().get("protect_self"))
 
 
 def _under_self(p):
@@ -473,7 +474,7 @@ def scan(command, depth=0):
 
 
 def _add(res, ws, depth):
-    name, args = os.path.basename(ws[0]), ws[1:]
+    name, args = devkit.name(ws[0]), ws[1:]
     if "$" in ws[0] or not name:
         raise _No()  # 무엇을 실행하는지 알 수 없다
     res["progs"].append((name, args))
@@ -623,7 +624,7 @@ SECRET_FILE = re.compile(r"[\w.~/-]*(?:secret|credential|token|passw(?:or)?d|oau
                          r"|\.env\b|telegram\.json|(?:/|~)[\w./-]*\.(?:key|pem|p8|p12)\b|id_rsa|id_ed25519|/\.ssh\b|\.netrc|/\.aws\b|\.gnupg|\.cloudflared"
                          r"|keychain|find-(?:generic|internet)-password"
                          # 이름에 비밀 낱말이 없어도 키·토큰이 든 것(12-17 점검 높음 12)
-                         r"|keys\.json\b|keybox\.db|hub\.db|HubSecrets|access-token\.txt|\.git-credentials|\.npmrc\b|\.pypirc\b"
+                         r"|keys\.json\b|keybox\.db|" + oldnames.DB_RE + r"|HubSecrets|access-token\.txt|\.git-credentials|\.npmrc\b|\.pypirc\b"
                          r"|/\.config/gh\b|/gh/hosts\.ya?ml\b|\.git/config\b", re.I)
 
 
@@ -676,7 +677,7 @@ def readonly(command, res=None):
 
 FILERS = {"mkdir", "touch", "cp", "mv", "tee", "ln", "install", "chmod"}
 SELF = set()  # 플롭 자신의 주소들 ("127.0.0.1:8787" 등). server.py 가 켜질 때 채운다
-HUB_DIRS = set()  # 플롭 자신의 폴더(코드, 설정, 저장소). 여기를 고치는 것은 허락 설정을 바꿀 수 있으니 매번 묻는다
+PLOP_DIRS = set()  # 플롭 자신의 폴더(코드, 설정, 저장소). 여기를 고치는 것은 허락 설정을 바꿀 수 있으니 매번 묻는다
 READ_CMDS = "읽기:터미널에서 읽기만 하는 명령"
 
 
@@ -688,26 +689,24 @@ def _self_hit(text):
     return any(re.search(r"(?<![\w.])%s(?![\w.])" % p, text) for p in ports)
 
 
-# "플롭 자신 고치기"(hub)로 따로 둘 수 없는 것: 설정·기록 폴더와 권한을 정하는 코드. AI 가 스스로 허락을 넓히지 못하게 늘 system 으로 본다.
+# "플롭 자신 고치기"(plop)로 따로 둘 수 없는 것: 설정·기록 폴더와 권한을 정하는 코드. AI 가 스스로 허락을 넓히지 못하게 늘 system 으로 본다.
 GUARD_FILES = ("permissions.py", "autoallow.py", "remember.py", "approve.py")
 GUARD_TEXT = re.compile(r"(?<![\w.\-])(permissions|autoallow|remember|approve)\.py\b|(?<![\w.\-])data(/|$|\s|[\"'])")
 _CODE_ONLY = threading.local()  # 켜져 있으면 플롭 코드 폴더는 지킬 자리로 치지 않는다 (classify_bash 가 두 번째로 볼 때)
 
 
-def _hub_data_dirs():
-    out = {d for d in HUB_DIRS if os.path.basename(d) == "data"}
-    try:
+def _plop_data_dirs():
+    out = {d for d in PLOP_DIRS if os.path.basename(d) == "data"}
+    with oops.quiet():
         out.add(os.path.realpath(config.DATA))
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return out
 
 
-def _hub_guard(p):
+def _plop_guard(p):
     """플롭 폴더 가운데 늘 묻는 자리인가: 설정·기록(data), 권한을 정하는 코드, 점 파일."""
-    if any(p == d or p.startswith(d + os.sep) for d in _hub_data_dirs()):
+    if any(p == d or p.startswith(d + os.sep) for d in _plop_data_dirs()):
         return True
-    for d in HUB_DIRS:
+    for d in PLOP_DIRS:
         if p == d:
             return False
         if p.startswith(d + os.sep):
@@ -716,55 +715,53 @@ def _hub_guard(p):
     return False
 
 
-def _hub_path(path):
+def _plop_path(path):
     """플롭 자신의 폴더 안인가. (코드만 보기 상태면 늘 묻는 자리만)"""
     try:
         p = os.path.realpath(os.path.expanduser(str(path)))
     except (TypeError, ValueError):
         return False
-    if not any(p == d or p.startswith(d + os.sep) for d in HUB_DIRS):
+    if not any(p == d or p.startswith(d + os.sep) for d in PLOP_DIRS):
         return False
-    return _hub_guard(p) if getattr(_CODE_ONLY, "on", False) else True
+    return _plop_guard(p) if getattr(_CODE_ONLY, "on", False) else True
 
 
-def hub_code(path):
+def plop_code(path):
     """플롭 코드 폴더 안이면서 늘 묻는 자리가 아닌가 ("플롭 자신 고치기" 로 묶을 파일)."""
-    if not _hub_path(path):
+    if not _plop_path(path):
         return False
     _CODE_ONLY.on = True
     try:
-        return not _hub_path(path)
+        return not _plop_path(path)
     finally:
         _CODE_ONLY.on = False
 
 
-def _hub_secret(text):
+def _plop_secret(text):
     """플롭의 설정 파일(토큰이 들어 있을 수 있음)이 얽혔는가."""
-    return "config.json" in text and (_hub_text(text) or _hub_path(text))
+    return "config.json" in text and (_plop_text(text) or _plop_path(text))
 
 
-def _hub_forms(d):
+def _plop_forms(d):
     """플롭 폴더 하나를 글에서 찾을 때 볼 모양들: 전체 경로, ~ 로 줄인 것, 작업 폴더 기준 상대 경로."""
     out, home = [d], os.path.expanduser("~")
     if d.startswith(home + os.sep):
         out.append("~" + d[len(home):])
-    try:
+    with oops.quiet():
         wd = os.path.realpath(config.work_dir())
         if d.startswith(wd + os.sep):
             out.append(d[len(wd) + 1:])
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return out
 
 
-def _hub_text(text):
-    """글에 플롭 자신의 폴더가 보이는가. 이름이 더 이어지는 다른 폴더(hub-ios, hub-v2)는 치지 않는다.
+def _plop_text(text):
+    """글에 플롭 자신의 폴더가 보이는가. 이름이 더 이어지는 다른 폴더(plop-ios, plop-v2)는 치지 않는다.
     코드만 보기 상태면 설정·기록 폴더나 권한을 정하는 코드가 보일 때만."""
     code_only = getattr(_CODE_ONLY, "on", False)
     if code_only and GUARD_TEXT.search(text):
         return True
-    for d in (_hub_data_dirs() if code_only else HUB_DIRS):
-        for form in _hub_forms(d):
+    for d in (_plop_data_dirs() if code_only else PLOP_DIRS):
+        for form in _plop_forms(d):
             if form and re.search(re.escape(form) + r"(?![\w.\-])", text):
                 return True
     return False
@@ -854,15 +851,15 @@ def _touches_protected(res, work_dir=None):
             continue
         if name in QUIET or name in FILERS or _read_prog(name, args):
             continue
-        if cwd and _hub_path(cwd):
+        if cwd and _plop_path(cwd):
             return True  # 플롭 폴더 안에서 무언가를 바꾸는 프로그램을 돌린다
         for a in args:
             if "$" in a or a.startswith("-"):
                 continue
             if a.startswith(("~", "/", "./", "../")):
-                if _sys_path(a, strict=False) or _hub_path(a):
+                if _sys_path(a, strict=False) or _plop_path(a):
                     return True
-            elif cwd and "/" in a and len(a) < 300 and _hub_path(os.path.join(cwd, a)):
+            elif cwd and "/" in a and len(a) < 300 and _plop_path(os.path.join(cwd, a)):
                 return True
     return False
 
@@ -960,14 +957,12 @@ QUIT_SCRIPT = re.compile(r"claude.{0,200}?\bquit\b|\bquit\b.{0,80}?claude|(syste
 _OWN = []
 
 
+@oops.give(None)
 def _ps(pid):
     """→ (부모 번호, 명령 줄) 또는 None (그런 프로세스가 없거나 알 수 없음)"""
-    try:
-        out = subprocess.run(["ps", "-p", str(int(pid)), "-o", "ppid=,command="], capture_output=True, text=True, timeout=3).stdout.strip()
-        ppid, _, cmd = out.partition(" ")
-        return (int(ppid), cmd.strip()) if out else None
-    except Exception:
-        return None
+    out = subprocess.run(["ps", "-p", str(int(pid)), "-o", "ppid=,command="], capture_output=True, text=True, timeout=3).stdout.strip()
+    ppid, _, cmd = out.partition(" ")
+    return (int(ppid), cmd.strip()) if out else None
 
 
 def _own_pids():
@@ -989,15 +984,13 @@ def _life_proc(pid):
     if pid <= 1 or pid in _own_pids():
         return True
     info = _ps(pid)
-    return bool(info and (_life(info[1]) or _hub_text(info[1])))
+    return bool(info and (_life(info[1]) or _plop_text(info[1])))
 
 
+@oops.give(list)
 def _pgrep(args):
-    try:
-        out = subprocess.run(["pgrep"] + args, capture_output=True, text=True, timeout=3).stdout
-        return [int(x) for x in out.split() if x.isdigit()]
-    except Exception:
-        return []
+    out = subprocess.run(["pgrep"] + args, capture_output=True, text=True, timeout=3).stdout
+    return [int(x) for x in out.split() if x.isdigit()]
 
 
 def lifeline(res, progs, text):
@@ -1064,7 +1057,7 @@ def lifeline(res, progs, text):
         elif n == "pmset" and any(x in ("sleepnow", "displaysleepnow") for x in a):
             return True
         elif n == "launchctl" and any(x in ("bootout", "unload", "remove", "stop", "kill", "disable", "kickstart") for x in a):
-            if _life(" ".join(a)) or _hub_text(" ".join(a)):
+            if _life(" ".join(a)) or _plop_text(" ".join(a)):
                 return True
         elif n == "networksetup" and any(x in ("-setairportpower", "-setnetworkserviceenabled", "-setv4off") for x in a) and (
                 "off" in a or "-setv4off" in a):
@@ -1105,11 +1098,9 @@ def _scripts(res, progs, work_dir):
         if "$" in c or len(c) > 400:
             continue
         p = os.path.realpath(os.path.join(work_dir or "/", os.path.expanduser(c)))
-        try:
+        with suppress(OSError):
             if os.path.isfile(p) and os.path.getsize(p) <= 512 * 1024 and p not in out:
                 out.append(p)
-        except OSError:
-            pass
     return out[:6]
 
 
@@ -1122,16 +1113,14 @@ WIDE_KILL = re.compile(r"\bkill\s+(-\S+\s+)*-1\b|\bpkill\s+-[uU]\b|\b(shutdown|r
 def _own_tool(path):
     """plop 자신의 코드이거나 고치기 사본 속 원본과 똑같은 파일인가 (polish-1210).
     이런 파일은 AI 가 방금 쓴 스크립트가 아니니 '최근에 고친 스크립트 안의 지우기'로 막지 않는다(worksite.py 를 '지우기'로 막던 것)."""
-    try:
+    with suppress(OSError, ValueError):
         p = os.path.realpath(path)
         if _inside(p, SELF_DIR) and not _inside(p, os.path.join(SELF_DIR, "data")):
             return True
-        m = re.search(r"/plop-고치기사본/\d+/hub/(.+)$", p)
+        m = re.search(r"/plop-고치기사본/\d+/%s/(.+)$" % oldnames.BOX_RE, p)
         if m and not m.group(1).startswith("data/"):
             with open(os.path.join(SELF_DIR, m.group(1)), "rb") as a, open(p, "rb") as b:
                 return a.read() == b.read()
-    except (OSError, ValueError):
-        pass
     return False
 
 
@@ -1164,27 +1153,52 @@ def script_cat(path):
             names = {n for n, _ in progs}
             asks = bool(names & {"pkill", "killall", "shutdown", "reboot", "halt"}) or (guard and lifeline(res, progs, body)) or (
                 not guard and "kill" in names)
-    if asks or _self_hit(body) or _hub_text(body):
+    if asks or _self_hit(body) or _plop_text(body):
         return "system"
     if fresh and not _own_tool(path) and (RM_WORD.search(body) or DEL_CODE.search(body)):
         return "delete"
     return None
 
 
-HUB_EASY = {"read_work", "read_out", "write_shop", "write_work", "write_out", "command"}
+PLOP_EASY = {"read_work", "read_out", "write_shop", "write_work", "write_out", "command"}
+
+
+def _own_shot(command, work_dir):
+    """plop 이 결과를 살펴보려고 자기 도구(tools/appshot.mjs)로 화면만 찍는 명령인가.
+    도구 글 안의 'data' 라는 말 때문에 "Mac 설정을 바꾸거나 프로그램을 꺼도 될까요"로 묻던 것을 거른다.
+    Super 의 엄격한 검사(super_routine)를 그대로 쓰고, 다른 명령이 하나라도 섞이면 예전대로 묻는다."""
+    res = scan(command)
+    if not res or {n for n, _ in res["progs"]} - {"node", "cd"} or not any(n == "node" for n, _ in res["progs"]):
+        return False
+    work_dir = work_dir or "/"
+    for n, args in res["progs"]:   # 찍은 사진을 plop 폴더 안에 두는 것은 예전대로 묻는다
+        for x in args[1:] if n == "node" else args:
+            q = os.path.realpath(os.path.join(work_dir, os.path.expanduser(x)))
+            if any(_inside(q, d) for d in PLOP_DIRS):
+                return False
+    if any(_inside(os.path.realpath(os.path.join(work_dir, w)), d) for w in res["writes"] for d in PLOP_DIRS):
+        return False
+    tool = os.path.join(SELF_DIR, "tools", "appshot.mjs")
+    if len(res["progs"]) == 1 and not res["writes"] and res["progs"][0][1] in ([tool, "-h"], [tool, "--help"]):
+        return True   # 쓰는 법만 본다
+    from super_routine import routine
+    return routine("system", "Bash", {"command": command}, work_dir)
 
 
 def classify_bash(command, work_dir, auto_ok=False, kind="명령"):
     """터미널 명령의 종류를 정한다. 플롭 코드 폴더 때문에만 system 이 된 것은 "hub"(플롭 자신 고치기)로 돌린다."""
     cat, sigs = _classify_bash(command, work_dir, auto_ok, kind)
-    if cat != "system" or not HUB_DIRS:
+    # keybox 도 본다: --js 안의 ">"("=>", "a > b")를 plop 폴더에 쓰는 것으로 잘못 읽어 말없이 막던 것
+    if cat in ("system", "keybox") and PLOP_DIRS and _own_shot(command, work_dir):
+        return "read_work", None   # 만든 것을 열어 보고 사진만 남긴다: 작업 폴더 안 읽기와 같다
+    if cat != "system" or not PLOP_DIRS:
         return cat, sigs
     _CODE_ONLY.on = True  # 플롭 코드 폴더를 지킬 자리에서 빼고 다시 본다: 그래도 남는 위험(sudo, 끄기, data, 플롭 주소)이 있으면 system 그대로
     try:
         cat2, _ = _classify_bash(command, work_dir, auto_ok, kind)
     finally:
         _CODE_ONLY.on = False
-    return ("hub", None) if cat2 in HUB_EASY else (cat, sigs)
+    return ("hub", None) if cat2 in PLOP_EASY else (cat, sigs)
 
 
 def _classify_bash(command, work_dir, auto_ok=False, kind="명령"):
@@ -1206,7 +1220,7 @@ def _classify_bash(command, work_dir, auto_ok=False, kind="명령"):
             return "secret", None
         if _blocked(text):
             return "servers", None
-        if re.search(r"(^|[\s;&|(])(sudo|chmod|chown|kill|pkill|killall)\s", text) or _self_hit(text) or _hub_text(text):
+        if re.search(r"(^|[\s;&|(])(sudo|chmod|chown|kill|pkill|killall)\s", text) or _self_hit(text) or _plop_text(text):
             return "system", None
         return "unclear", None
     progs = [(n, _git_args(a) if n == "git" else a) for n, a in res["progs"]]
@@ -1221,7 +1235,7 @@ def _classify_bash(command, work_dir, auto_ok=False, kind="명령"):
         return "lifeline", None
     if names & DELETE or any(n == "find" and "-delete" in a for n, a in progs) or any(n == "git" and plain(a)[:1] == ["clean"] for n, a in progs):
         return "delete", None
-    if any(_secret_word(w) for w in _path_words(res)) or _hub_secret(text):
+    if any(_secret_word(w) for w in _path_words(res)) or _plop_secret(text):
         return "secret", None
     if _blocked(text) and _blocked_touch(res, progs, text):
         return "servers", None
@@ -1236,7 +1250,7 @@ def _classify_bash(command, work_dir, auto_ok=False, kind="명령"):
     web_only = bool(names & WEB) and all(_read_prog(n, a) or n in WEB for n, a in progs) and all(w == "/dev/null" for w in res["writes"])
     if _self_hit(text) and not (ro or (web_only and not web_send)):
         return "system", None  # 플롭 자신의 설정이나 허락을 바꿀 수 있는 명령은 매번 묻는다
-    if _hub_text(text) and not ro:
+    if _plop_text(text) and not ro:
         return "system", None  # 플롭 자신의 코드와 설정 파일
     code = names & CODERS and (res["heredoc"] or any(n in CODERS and any(x in ("-c", "-e", "--eval", "-") for x in a) for n, a in progs))
     if code and DEL_CODE.search(text):
@@ -1253,7 +1267,7 @@ def _classify_bash(command, work_dir, auto_ok=False, kind="명령"):
     if not ro and ((names & SYSTEM) - ({"chmod"} if simple_chmod else set()) or any(n in ("launchctl", "defaults") and not _read_prog(n, a) for n, a in progs)):
         sigs = _tweak(res, progs) if targets == [] and not _touches_protected(res, work_dir) else None
         return ("tweak", sigs) if sigs else ("system", None)
-    if targets and any(_hub_path(t) or _sys_path(t) for t in targets):
+    if targets and any(_plop_path(t) or _sys_path(t) for t in targets):
         return "system", None  # Mac 을 켤 때 읽는 파일, 자동 실행 등록, AI 의 금지 규칙, 플롭 자신의 폴더에 쓰는 것
     if not ro and _touches_protected(res, work_dir):
         return "system", None
@@ -1349,12 +1363,12 @@ def _tweak(res, progs):
             sigs += ["Mac:%s 끄기" % x for x in plain]
         elif n == "defaults" and plain[:1] in (["write"], ["delete"]):
             dom = "NSGlobalDomain" if any(x in ("-g", "-globalDomain") for x in a) else (plain[1] if len(plain) > 1 else "")
-            if not dom or "-currentHost" in a or TWEAK_NO_DOMAIN.search(dom) or _life(dom) or _hub_text(dom):
+            if not dom or "-currentHost" in a or TWEAK_NO_DOMAIN.search(dom) or _life(dom) or _plop_text(dom):
                 return None
             sigs.append("Mac:%s 설정 바꾸기" % dom)
         elif n == "launchctl" and plain[:1] and plain[0] in TWEAK_LAUNCH and len(plain) == 2:
             lab = plain[1].rsplit("/", 1)[-1]
-            if _life(lab) or _hub_text(lab) or _blocked(lab):
+            if _life(lab) or _plop_text(lab) or _blocked(lab):
                 return None
             sigs.append("Mac:%s 켜고 멈추기" % lab)
         else:
@@ -1402,14 +1416,11 @@ def _send_sigs(res, progs, hosts):
     return sorted(set(out)) + ["명령:" + x for x in parts(res) if x not in used and x.split(" ")[0] not in FILERS]
 
 
+@oops.give(None)
 def _legacy(text, kind):
     """설치와 보내기는 무엇을, 어디로까지 같아야 같은 종류다 (remember.py 의 예전 이름표를 그대로 쓴다)."""
-    try:
-        import remember
-        sig = remember._bash(text, kind)
-        return [sig] if sig else None
-    except Exception:
-        return None
+    sig = remember._bash(text, kind)
+    return [sig] if sig else None
 
 
 PRESS_WORDS = {"click", "dblclick", "press", "tap", "drag", "type", "fill", "key", "keys", "keyboard", "input", "form", "upload", "evaluate", "script",
@@ -1447,7 +1458,7 @@ def _mcp_shell(tool_name, ti, work_dir, auto_ok):
             return "lifeline", None
         nm = _proc_name(int(pid)) if str(pid).isdigit() else ""
         return ("tweak", ["Mac:%s 끄기" % nm]) if guard and nm else ("system", None)
-    if re.search(r"interact|send_input|repl", act):
+    if re.search(r"interact|send_input|repl(?!y)", act):   # 메일 답장(reply)은 REPL 이 아니다
         return "unclear", None  # 돌고 있는 프로그램에 글을 흘려 넣는다: 무엇을 하는지 미리 알 수 없다
     if re.search(r"set_config|config_value", act):
         return "system", None
@@ -1482,22 +1493,21 @@ def classify(tool_name, tool_input, work_dir, auto_ok=False, kind="명령"):
             return "keybox", None   # vault-1210 열쇠고리 파일 읽기, 보관소 도우미 바꿔치기·고치기
         if p and tool_name not in ("Read", "Glob", "Grep", "LS", "NotebookRead") and _self_guard() and _under_self(p):
             return "keybox", None   # vault-1210 2 설치판: 일 AI 가 plop 자신의 코드를 고치지 않음
-        if p and (SECRET.search(p) or _hub_secret(p)):
+        if p and (SECRET.search(p) or _plop_secret(p)):
             return "secret", None
         if p and _blocked(p):
             return "servers", None
         if tool_name in ("Read", "Glob", "Grep", "LS", "NotebookRead"):
             if p and _inside(p, work_dir):
                 return "read_work", None
-            import remember
             root = remember._read_root(p)
             return "read_out", (["읽기:" + root] if root else None)
         if not p:
             return "write_out", None
         if _sys_path(p):
             return "system", None
-        if _hub_path(p):
-            return ("hub" if hub_code(p) else "system"), None
+        if _plop_path(p):
+            return ("hub" if plop_code(p) else "system"), None
         return _where([p], work_dir), [_file_sig(p, work_dir)]
     if tool_name == "WebFetch":
         m = re.match(r"^https?://([A-Za-z0-9.-]+)", str(ti.get("url") or ""))
@@ -1510,8 +1520,7 @@ def classify(tool_name, tool_input, work_dir, auto_ok=False, kind="명령"):
         if hit:
             return hit
         try:  # v1.13 바깥 연결: 캘린더·메일·드라이브는 보기 / 적기 / 다른 사람에게 보내기 / 지우기로 가른다
-            import connectors
-            hit = connectors.classify(tool_name, ti)
+            hit = connectors.classify(tool_name, ti) or (connectors.speaks(tool_name) and ("outbox", None))
         except Exception:
             hit = None
         if hit:
@@ -1562,7 +1571,6 @@ EASY = ("read_out", "write_shop", "write_work", "write_out", "command", "web", "
 
 
 def _pm():   # perm-1210 권한 단계 하나 (permmode.py). 옛 스위치 셋은 단계에서 읽는다
-    import permmode
     return permmode
 
 
@@ -1628,12 +1636,9 @@ def every_stop(cat, tool_name, tool_input, level=None):
         if tool_name in EVERY_READ_TOOLS:
             return None
         if tool_name == "Bash":
-            try:
-                import autoallow
+            with oops.quiet():
                 if autoallow.readonly(str(ti.get("command") or "")):
                     return None
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         return _every_servers()
     return None
 
@@ -1674,16 +1679,12 @@ TALK_READ_DIRS = ("~/Documents", "~/Desktop", "~/Downloads")
 
 
 def talk_read_dirs():
-    """대화(읽기만 하는 AI)가 일하는 자리 밖에서도 읽어도 되는 폴더들. 허용 단계가 "대부분"·"전부"일 때만.
-    설정 talk_read_dirs 에 목록을 적으면 그것으로(빈 목록이면 끔). 있는 폴더만 돌려준다. (plopcheck-1201)"""
-    if not free_level():
-        return []
-    try:
-        import config
+    """대화(읽기만 하는 AI)가 일하는 자리 밖에서도 읽어도 되는 폴더들. plop 의 쓰는 법이 든 docs 는 늘, 사용자 폴더는 허용 단계가
+    "대부분"·"전부"일 때만. 설정 talk_read_dirs 에 목록을 적으면 사용자 폴더는 그것으로(빈 목록이면 끔). 있는 폴더만 돌려준다. (plopcheck-1201)"""
+    dirs = [os.path.join(config.HERE, "docs")]
+    if free_level():
         got = config.get().get("talk_read_dirs")
-    except Exception:
-        got = None
-    dirs = got if isinstance(got, list) else TALK_READ_DIRS
+        dirs += got if isinstance(got, list) else TALK_READ_DIRS
     out = []
     for d in dirs:
         p = os.path.realpath(os.path.expanduser(str(d)))
@@ -1763,7 +1764,6 @@ def policy(stored=False, level=None):
         out["servers"] = "block" if out["servers"] == "block" else "allow"
         out["read_out"] = "block" if out["read_out"] == "block" else "allow"   # 보기만은 일하는 자리 밖도 읽기는 묻지 않음
     if lv == "super":
-        import super_check
         for k in list(out):
             out[k] = "ask" if k in super_check.CONFIRM else "allow"
     return out
@@ -2056,37 +2056,27 @@ def _if_yes(cat, does, tool_name, mac):
     return IF_YES.get(cat, "허용하면 이 동작을 한 번 해요.")
 
 
-def _about_hub(tool_name, ti):
+@oops.give(False)
+def _about_plop(tool_name, ti):
     """플롭 자신의 폴더·설정·주소를 건드리는 동작인가."""
-    try:
-        if tool_name == "Bash" or isinstance(ti.get("command"), str):
-            text = str(ti.get("command") or "")
-            return bool(_self_hit(text) or _hub_text(text))
-        path = ti.get("file_path") or ti.get("notebook_path") or ti.get("path")
-        return bool(path and _hub_path(str(path)))
-    except Exception:
-        return False
+    if tool_name == "Bash" or isinstance(ti.get("command"), str):
+        text = str(ti.get("command") or "")
+        return bool(_self_hit(text) or _plop_text(text))
+    path = ti.get("file_path") or ti.get("notebook_path") or ti.get("path")
+    return bool(path and _plop_path(str(path)))
 
 
 # 플롭 밖에서 도는 AI 세션의 허락 요청 (v1.11.6, tools/ai_hook.py 가 넘긴다)
 OUTSIDE_APPS = {"claude": "Claude", "codex": "Codex", "agy": "Antigravity"}
 OUTSIDE_LOCAL = {"AskUserQuestion", "ExitPlanMode", "EnterPlanMode"}   # 허락이 아니라 고르거나 답하는 물음: 그 AI 의 화면에서 답한다
 try:
-    OUTSIDE_STALE = max(3, int(os.environ.get("HUB_OUTSIDE_STALE", "75")))   # 묻는 쪽이 이만큼 소식이 없으면 카드를 거둔다(초)
+    OUTSIDE_STALE = max(3, int(os.environ.get("PLOP_OUTSIDE_STALE", "75")))   # 묻는 쪽이 이만큼 소식이 없으면 카드를 거둔다(초)
 except ValueError:
     OUTSIDE_STALE = 75
 
 
-def outside_wait_min():
-    """밖 세션의 카드를 플롭에 띄워 두는 시간(분). 지나면 그 AI 가 Mac 화면에서 직접 묻는다."""
-    try:
-        return max(1, min(55, int(config.get().get("outside_wait_min", 30))))
-    except (TypeError, ValueError):
-        return 30
-
-
-def about_hub(tool_name, tool_input):
-    return _about_hub(tool_name, tool_input if isinstance(tool_input, dict) else {})
+def about_plop(tool_name, tool_input):
+    return _about_plop(tool_name, tool_input if isinstance(tool_input, dict) else {})
 
 
 def explain(cat, tool_name, tool_input, work_dir=None, mac=False):
@@ -2094,7 +2084,7 @@ def explain(cat, tool_name, tool_input, work_dir=None, mac=False):
     어떤 경우에도 예외를 내지 않는다."""
     ti = tool_input if isinstance(tool_input, dict) else {}
     out = {"does": [], "if_no": IF_NO}
-    hub = cat in ("system", "hub", "unclear") and _about_hub(tool_name, ti)
+    plop = cat in ("system", "hub", "unclear") and _about_plop(tool_name, ti)
     try:
         say = plain_say(ti.get("description"))
         if say:
@@ -2126,7 +2116,7 @@ def explain(cat, tool_name, tool_input, work_dir=None, mac=False):
                 out["does"] = ["연결된 도구 '%s' 쓰기%s%s" % (tool, " (%s)" % act if act else "", ": " + _short(target, work_dir) if target else "")]
         else:
             out["does"] = [str(tool_name)]
-        if hub and not mac:
+        if plop and not mac:
             out["does"] = (out["does"] + ["plop 자신의 코드·설정·주소를 건드림"])[:DOES_MAX + 1]
             out["if_yes"] = "허용하면 plop 자신이 바뀔 수 있어요. plop 을 고치라고 시킨 일이 아니면 거절하세요."
         else:
@@ -2192,12 +2182,10 @@ def overview():
                                 else [BY_ID[c][1] for c in BY_ID if c not in EASY])}
 
 
+@oops.give(60, TypeError, ValueError)
 def ask_wait_min():
     """확인 카드의 답을 기다리는 시간(분). 지나면 거절로 치고 일을 이어 간다."""
-    try:
-        return max(5, min(170, int(config.get().get("ask_wait_min", 60))))
-    except (TypeError, ValueError):
-        return 60
+    return max(5, min(170, int(config.get().get("ask_wait_min", 60))))
 
 
 def patch(data):

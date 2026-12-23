@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""아이폰 다이내믹 아일랜드(Live Activity)를 서버가 갱신한다 (12-03, 앱 약속: hub-ios/Shared/PlopLiveActivityAttributes.swift).
+"""아이폰 다이내믹 아일랜드(Live Activity)를 서버가 갱신한다 (12-03, 앱 약속: plop-ios/Shared/PlopLiveActivityAttributes.swift).
 
 앱이 Live Activity 를 pushType .token 으로 띄우고 POST /push/live {token(hex), env("sandbox"|"production"), activity(id)} 로
 토큰을 알리면, 하는 일·확인 카드가 바뀔 때마다 APNs(apns-push-type: liveactivity, topic <번들>.push-type.liveactivity)로
@@ -10,6 +10,7 @@ content-state 를 보낸다. 하는 일과 확인이 모두 없어지면 event "
 열쇠·팀 번호·curl 은 channels/apns.py 와 같은 것을 쓴다. 표준 라이브러리만.
 """
 from __future__ import annotations
+import oops
 import safefile  # a1-1210
 import json, os, re, subprocess, sys, threading, time
 
@@ -115,7 +116,7 @@ def me_count(store):
         import flow
         return int(flow.inbox(store, full=False)["count"])
     except Exception as e:
-        sys.stderr.write("[hub] live count %s\n" % type(e).__name__)
+        sys.stderr.write("[plop] live count %s\n" % type(e).__name__)
         return 0
 
 
@@ -137,13 +138,11 @@ class Live:
         self.was_on = False
 
     # ---- 토큰
+    @oops.give(list, OSError, ValueError)
     def tokens(self):
-        try:
-            with open(self.path, encoding="utf-8") as f:
-                d = json.load(f)
-            return [t for t in d if isinstance(t, dict) and time.time() - float(t.get("at") or 0) < KEEP_SEC]
-        except (OSError, ValueError):
-            return []
+        with open(self.path, encoding="utf-8") as f:
+            d = json.load(f)
+        return [t for t in d if isinstance(t, dict) and time.time() - float(t.get("at") or 0) < KEEP_SEC]
 
     def _save(self, toks):
         safefile.write_json(self.path, toks, mode=0o600)
@@ -161,12 +160,10 @@ class Live:
         return True
 
     # ---- 보내기
+    @oops.give(False)
     def _ready(self):
-        try:
-            from channels import apns
-            return bool(apns.PUSH.ready())
-        except Exception:
-            return False
+        from channels import apns
+        return bool(apns.PUSH.ready())
 
     def _curl(self, token, env, payload, priority):
         from channels import apns
@@ -210,7 +207,7 @@ class Live:
             if code == 200:
                 t["sig"], t["sent"] = sig, time.time()
             else:
-                sys.stderr.write("[hub] live %s %s\n" % (code, why))
+                sys.stderr.write("[plop] live %s %s\n" % (code, why))
                 pending = True
             keep.append(t)
         with self.lock:
@@ -260,7 +257,7 @@ class Live:
             try:
                 again = self.tick()
             except Exception as e:
-                sys.stderr.write("[hub] live tick %s\n" % type(e).__name__)
+                sys.stderr.write("[plop] live tick %s\n" % type(e).__name__)
                 again = False
             time.sleep(MIN_GAP if again else 1.0)   # 몰려오는 바뀜은 1초씩 묶는다
 

@@ -3,26 +3,17 @@
 """purge1-1211: 최근 삭제된 항목 '완전히 지우기'와 30일 지난 것 실제로 지움.
 임시 폴더만 쓴다:  python3 tests/purge1_1211_test.py"""
 from __future__ import annotations
+from _tools import check
 import json, os, sys, tempfile, time, types, subprocess
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="purge1211-"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_WORK_DIR=T + "/Work", HUB_PROBE="0", HUB_SELF_RESTART="0")
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_WORK_DIR=T + "/Work", PLOP_PROBE="0", PLOP_SELF_RESTART="0")
 os.makedirs(T + "/data/secrets")
 os.makedirs(T + "/Work")
 json.dump({"ram_gate": False}, open(T + "/data/config.json", "w"))
@@ -30,7 +21,7 @@ import config  # noqa: E402
 config.reload()
 import store, dispatch, trash  # noqa: E402
 
-st = store.Store(T + "/data/hub.db")
+st = store.Store(T + "/data/plop.db")
 try:
     dispatch.ensure(st)
 except Exception:
@@ -101,7 +92,7 @@ call(r"/threads/(\d+)/delete", "POST", None, str(a[0]))
 c, out = call(r"/trash", "GET")
 check("목록에 purge 표시와 줄", out.get("purge") is True and any(t["id"] == a[0] for t in out["threads"]), out)
 c, out = call(r"/trash/purge", "POST", {"thread": a[0]})
-check("완전히 지우기: 줄 1", c == 200 and out == {"ok": True, "threads": 1, "projects": 0}, (c, out))
+check("완전히 지우기: 줄 1", c == 200 and out == {"ok": True, "threads": 1, "projects": 0, "memos": 0}, (c, out))
 check("줄·일·말·물음·결과 모두 없어짐", gone(*a))
 check("쓴 양 기록(runs)은 남김", st.q("SELECT 1 FROM runs WHERE job_id=?", (a[1],)))
 check("다른 줄은 그대로", st.q("SELECT 1 FROM threads WHERE id=?", (b[0],)) and st.q("SELECT 1 FROM jobs WHERE id=?", (b[1],)))
@@ -159,7 +150,7 @@ print("5. 도는 일은 건드리지 않음")
 r1 = thread("차", status="running")
 st.x("UPDATE threads SET deleted_at=?, state='hidden' WHERE id=?", (now, r1[0]))   # 지운 표시만(멈추지 않은 채)
 call(r"/trash/purge", "POST", {"thread": r1[0]})
-check("줄은 지우되 도는 일은 남김", not st.q("SELECT 1 FROM threads WHERE id=?", (r1[0],)) and st.q("SELECT 1 FROM jobs WHERE id=?", (r1[1],)))
+check("도는 일이 있으면 그 일과 줄은 남김", st.q("SELECT 1 FROM threads WHERE id=?", (r1[0],)) and st.q("SELECT 1 FROM jobs WHERE id=?", (r1[1],)))
 
 print("6. 지우기.command")
 u = open(os.path.join(HERE, "tools/install/uninstall.command"), encoding="utf-8").read()
@@ -175,11 +166,27 @@ os.makedirs(home + "/.claude")
 import shutil  # noqa: E402
 shutil.copy2(os.path.join(HERE, "tools/ai_hook.py"), root + "/app/tools/ai_hook.py")
 env = dict(os.environ, HOME=home, PLOP_ROOT=root, PLOP_AGENTS=home + "/LA", PLOP_LABEL="app.plop.test-purge1",
-           PLOP_DEL_DATA="0", PLOP_DEL_KEYS="0", PLOP_YES="")
+           PLOP_DEL_DATA="0", PLOP_DEL_KEYS="0", PLOP_YES="", PLOP_LANG="ko")
 r = subprocess.run(["/usr/bin/python3", root + "/app/tools/ai_hook.py", "install", "claude"], env=env, capture_output=True, text=True)
 before = open(home + "/.claude/settings.json").read() if os.path.exists(home + "/.claude/settings.json") else ""
+os.makedirs(home + "/Applications/plop.app")   # 집을 바꿔 돌릴 때는 응용 프로그램 폴더를 보지 않는다: 이 Mac 의 진짜 앱이 사라진 적이 있다(appsafe-1223)
+apps = [p for p in ("/Applications/plop.app", home + "/Applications/plop.app") if os.path.isdir(p)]
 r = subprocess.run(["/bin/bash", os.path.join(HERE, "tools/install/uninstall.command")], env=env, capture_output=True, text=True, timeout=60)
+check("가짜 집: 이 Mac 에 깔린 앱은 그대로", all(os.path.isdir(p) for p in apps), (apps, r.stdout))
 after = open(home + "/.claude/settings.json").read() if os.path.exists(home + "/.claude/settings.json") else ""
 check("가짜 집: 넣은 고리가 빠짐", "PermissionRequest" in before and "PermissionRequest" not in after, (before, after, r.stdout, r.stderr))
 check("가짜 집: 안내 글", "다시 Mac 화면에서만" in r.stdout and "키는 키체인에 남겼어요" in r.stdout, r.stdout)
-print("통과 %d" % ok_n)
+check("가짜 집: 프로그램은 휴지통, 자료는 그대로", r.returncode == 0 and not os.path.exists(root + "/app") and any(x.startswith("app-") for x in os.listdir(home + "/.Trash")), r.stdout)
+os.makedirs(T + "/apps/plop.app")
+r = subprocess.run(["/bin/bash", os.path.join(HERE, "tools/install/uninstall.command")], env=dict(env, PLOP_APPS=T + "/apps"), capture_output=True, text=True, timeout=60)
+check("Mac 앱도 휴지통으로(찾을 폴더를 정해 주면 거기서만)", r.returncode == 0 and not os.path.exists(T + "/apps/plop.app") and all(os.path.isdir(p) for p in apps)
+      and any(x.startswith("plop.app-") for x in os.listdir(home + "/.Trash")), r.stdout)
+# 휴지통으로 옮기지 못하면 다 됐다고 하지 않는다(휴지통 자리를 파일로 막고, 시스템에 부탁하는 길도 막아 흉내. 진짜 휴지통은 건드리지 않는다)
+os.makedirs(root + "/app")
+shutil.move(home + "/.Trash", home + "/trash1")
+open(home + "/.Trash", "w").close()
+with open(T + "/stuck.command", "w", encoding="utf-8") as f:
+    f.write(u.replace("/usr/bin/osascript", "/usr/bin/false"))
+r = subprocess.run(["/bin/bash", T + "/stuck.command"], env=env, capture_output=True, text=True, timeout=60)
+check("옮기지 못하면 알리고 실패로 끝남", r.returncode == 1 and os.path.isdir(root + "/app") and "옮기지 못했어요" in r.stdout and "다 됐어요" not in r.stdout, (r.returncode, r.stdout))
+print("통과 %d" % check.n)

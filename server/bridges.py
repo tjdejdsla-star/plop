@@ -11,7 +11,7 @@ Slack 잇기(900·1017) POST /channels/slack/link {"token", "user"?} → auth.te
                      LaunchAgents 를 읽기만) → 나를 기억하기·기억 한 장·예약으로 옮길 안을 카드 한 장 → POST /import/<번호>/apply {"pick": [..]}
                      고른 것만 넣는다. 비밀처럼 보이는 줄은 빼고 몇 줄 뺐는지만 알린다. 옮긴 예약은 멈춘 채(원래 것과 겹치지 않게).
 좁은 키(902)         POST /keys/scoped {"name", "scope": ["capture"|"signal"]} → 키를 한 번만 보여 준다(plop 은 해시만 둠).
-                     GET /keys/scoped · POST /keys/scoped/<이름>/delete. 그 키는 X-Hub-Key 로 그 주소에서만 통한다.
+                     GET /keys/scoped · POST /keys/scoped/<이름>/delete. 그 키는 X-Plop-Key 로 그 주소에서만 통한다.
 """
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ import hashlib, hmac, json, os, plistlib, re, secrets, subprocess, sys, threadin
 import urllib.error, urllib.request
 
 import config
+import aboutme, connectors
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _S = {"srv": None, "store": None, "tg": {"state": "none"}}
@@ -109,11 +110,9 @@ def _tg_wait(token, bot):
                     if conf().get("telegram_api"):
                         ch["api"] = conf()["telegram_api"]
                     _save_channel(name, ch)
-                    try:
+                    with oops.quiet():
                         _tg_api(token, "getUpdates", timeout=5, offset=offset)   # 읽은 것 넘기기(통로가 같은 글을 다시 받지 않게)
                         _tg_api(token, "sendMessage", chat_id=chat["id"], text="plop 과 이어졌어요. 여기서 보낸 말은 plop 에 맡겨지고, 확인할 일은 여기로 알려 줄게요.")
-                    except Exception as _oops_e:
-                        oops.note(_oops_e)
                     with _lock:
                         _S["tg"] = {"state": "linked", "bot": bot, "linked": name, "at": time.time()}
                     _changed()
@@ -178,21 +177,18 @@ ISSUE = {"linear": {"label": "Linear", "svc": "linear", "read": ["list_issues", 
                                                                 "atlassianUserInfo", "lookupJiraAccountId", "getVisibleJiraProjects"]}}
 
 
+@oops.give(None)
 def _issue_server(kind):
     """이어진 커넥터의 서버 이름(도구 이름에 들어가는 꼴). 이어지지 않았으면 None."""
-    try:
-        import extend
-        st, name = extend.service_state(ISSUE[kind]["svc"])
-        if st != "ready" or not name or name.startswith("plugin:"):
-            return None
-        import connectors
-        return connectors.server_id(name)
-    except Exception:
+    import extend
+    st, name = extend.service_state(ISSUE[kind]["svc"])
+    if st != "ready" or not name or name.startswith("plugin:"):
         return None
+    return connectors.server_id(name)
 
 
 def patch_links():
-    import addons, connectors
+    import addons
     for k, v in ISSUE.items():
         if k not in addons.LINKS:
             addons.LINKS = tuple(addons.LINKS) + (k,)
@@ -210,11 +206,9 @@ def patch_links():
             return ["mcp__%s__%s" % (sid, t) for t in ISSUE[kind]["read"]] if sid and "read" in levels else []
         return raw_tools(kind, engine, levels)
     connectors.engines_for, connectors.tools = engines_for, tools
-    try:
+    with oops.quiet():
         import addonplan
         addonplan.LINK_LABEL.update({k: v["label"] for k, v in ISSUE.items()})
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 # ------------------------------------------------------------ 가져오기 (906·1020)
@@ -387,7 +381,6 @@ def import_apply(store, iid, pick):
         c = rec["items"][i]
         try:
             if c["kind"] == "aboutme":
-                import aboutme
                 aboutme.add(store, c["text"], src="import")
             elif c["kind"] == "memsheet":
                 import memsheet
@@ -401,7 +394,7 @@ def import_apply(store, iid, pick):
             done[c["kind"]] += 1
         except Exception as e:
             done["failed"] += 1
-            sys.stderr.write("[hub] import %s: %s\n" % (c["kind"], type(e).__name__))
+            sys.stderr.write("[plop] import %s: %s\n" % (c["kind"], type(e).__name__))
     rec.update(state="applied" if idx else "dropped", done=done)
     allp[iid] = rec
     store.set("extend_import", allp)
@@ -445,7 +438,7 @@ def key_new(store, name, scope):
     tok = "plp_" + secrets.token_urlsafe(24)
     d[name] = {"hash": _h(tok), "scope": scope, "at": int(time.time())}
     store.set(KEYS, d)
-    return {"name": name, "scope": scope, "key": tok, "note": "이 키는 지금 한 번만 보여요. 바깥 프로그램의 X-Hub-Key 에 넣어요."}
+    return {"name": name, "scope": scope, "key": tok, "note": "이 키는 지금 한 번만 보여요. 바깥 프로그램의 X-Plop-Key 에 넣어요."}
 
 
 def key_del(store, name):
@@ -484,7 +477,7 @@ def wrap_key_routes(srv):
                 raw = r[2]
 
                 def fn(h, qs, *g, _raw=raw, _scope=scope):
-                    k = h.headers.get("X-Hub-Key")
+                    k = h.headers.get("X-Plop-Key")
                     h.scoped_key = bool(k and k.startswith("plp_"))   # 바깥 프로그램이 보낸 것: 권한 단계와 폴더는 못 고른다(r_capture). 연결이 이어지므로 요청마다 다시 적는다
                     if h.scoped_key:
                         if not _scoped_ok(store, k, _scope):
@@ -492,17 +485,15 @@ def wrap_key_routes(srv):
                         sk = real() if real else None
                         if not sk:
                             raise srv.Bad(409, "plop 단축어 키가 아직 없어요. 설정에서 한 번 만들어 주세요.")
-                        del h.headers["X-Hub-Key"]
-                        h.headers["X-Hub-Key"] = sk
+                        del h.headers["X-Plop-Key"]
+                        h.headers["X-Plop-Key"] = sk
                     return _raw(h, qs, *g)
                 srv.ROUTES[i] = (r[0], r[1], fn) + tuple(r[3:])
 
 
 def _changed():
-    try:
+    with oops.quiet():
         _S["store"].changed()
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 def install(srv):
@@ -513,11 +504,11 @@ def install(srv):
         from channels.slack import Slack
         channels.TYPES.setdefault("slack", Slack)
     except Exception as e:
-        sys.stderr.write("[hub] slack 통로: %s\n" % type(e).__name__)
+        sys.stderr.write("[plop] slack 통로: %s\n" % type(e).__name__)
     try:
         patch_links()
     except Exception as e:
-        sys.stderr.write("[hub] 이슈 연결: %s\n" % type(e).__name__)
+        sys.stderr.write("[plop] 이슈 연결: %s\n" % type(e).__name__)
 
     def _call(fn, *a, **k):
         try:

@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """좋아요(check)·올리기(ship) 노출 알고리즘 교정 회귀 시험 (plop-654)."""
 import json
+from _tools import check
 import os
 import sys
 import tempfile
@@ -9,21 +10,21 @@ import threading
 import time
 from pathlib import Path
 
-HUB = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(HUB))
+PLOP = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PLOP))
 
 tmp = tempfile.TemporaryDirectory(prefix="plop-need-ship-")
 root = Path(tmp.name).resolve()
-live = root / "hub"
+live = root / "plop"
 (live / "web").mkdir(parents=True)
 (root / "data").mkdir()
 os.environ.update(
-    HUB_WORK_DIR=str(root),
-    HUB_DATA=str(root / "data"),
-    HUB_CONFIG=str(root / "data/config.json"),
-    HUB_FIXWS_ROOT=str(root / "copies"),
-    HUB_RAM_GATE="0",
-    HUB_SELF_RESTART="0",
+    PLOP_WORK_DIR=str(root),
+    PLOP_DATA=str(root / "data"),
+    PLOP_CONFIG=str(root / "data/config.json"),
+    PLOP_FIXWS_ROOT=str(root / "copies"),
+    PLOP_RAM_GATE="0",
+    PLOP_SELF_RESTART="0",
 )
 
 import dispatch
@@ -43,20 +44,10 @@ w = server.WORKER = worker.Worker.__new__(worker.Worker)
 w.store, w.restart_wanted, w.wake = db, None, threading.Event()
 w.hooks = worker.hooks.table(("_run_one",))
 w.app_updater = None
-with open(os.environ["HUB_CONFIG"], "w") as cfg:
+with open(os.environ["PLOP_CONFIG"], "w") as cfg:
     json.dump({"work_dir": str(root)}, cfg)
 server.config.reload()
 shipgate.install(server)
-
-ok_n = 0
-
-
-def check(name, cond, extra=""):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name + ("" if cond or not extra else "  ← %s" % extra), flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
 
 
 def make_thread_job(title, raw=None, body=None, status="done"):
@@ -169,4 +160,4 @@ check("실제 미반영 서술 '운영에는 아직 올리지 않았어요'는 �
 check("중간 단계([단계 2])의 설명 대신 [검토] 최종 결론만 검사",
       "최종 결론" in shipgate.final_section("[단계 2]\n운영에는 아직 올리지 않았어요.\n[검토]\n최종 결론: 모두 반영하고 시험을 통과했어요."))
 
-print("\n모두 통과 (%d개)" % ok_n)
+print("\n모두 통과 (%d개)" % check.n)

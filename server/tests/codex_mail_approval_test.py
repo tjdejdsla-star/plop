@@ -53,7 +53,7 @@ class Mail(unittest.TestCase):
         self.saw = mock("connectors.saw", None)
         self.lookup = mock("codex_display.session_model", "mock")
         self.open = mock("engines.codex.subprocess.run", SimpleNamespace(returncode=0))
-        stack.enter_context(patch.dict("os.environ", HUB_MACASK="1", HUB_SUPER="1"))
+        stack.enter_context(patch.dict("os.environ", PLOP_MACASK="1", PLOP_SUPER="1"))
         self.run_cli()
 
     def run_cli(self, raw="메일 보내 줘", **conf):

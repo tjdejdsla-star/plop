@@ -2,8 +2,8 @@
 """plopfix-317: 미션·검토 단계별 및 보통 일 단위 모델·노력 변경 시험."""
 import json, os, sys, tempfile, threading, time, urllib.request, urllib.error
 
-os.environ["HUB_RAM_GATE"] = "0"
-os.environ["HUB_REPORT_GATE"] = "0"
+os.environ["PLOP_RAM_GATE"] = "0"
+os.environ["PLOP_REPORT_GATE"] = "0"
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 
@@ -19,12 +19,12 @@ def req(url, body=None):
 
 
 def main():
-    tmp = tempfile.mkdtemp(prefix="hub317-")
-    os.environ["HUB_DATA"] = tmp
-    os.environ["HUB_CLAUDE"] = os.path.join(HERE, "tests", "fake_claude.py")
-    os.environ["HUB_AGY"] = os.path.join(HERE, "tests", "fake_agy.py")
-    os.chmod(os.environ["HUB_CLAUDE"], 0o755)
-    os.chmod(os.environ["HUB_AGY"], 0o755)
+    tmp = tempfile.mkdtemp(prefix="plop317-")
+    os.environ["PLOP_DATA"] = tmp
+    os.environ["PLOP_CLAUDE"] = os.path.join(HERE, "tests", "fake_claude.py")
+    os.environ["PLOP_AGY"] = os.path.join(HERE, "tests", "fake_agy.py")
+    os.chmod(os.environ["PLOP_CLAUDE"], 0o755)
+    os.chmod(os.environ["PLOP_AGY"], 0o755)
 
     import config, store, worker, server, route, engines
     config.DATA = tmp
@@ -32,7 +32,7 @@ def main():
     worker.DATA = tmp
     server.DATA = tmp
 
-    st = store.Store(os.path.join(tmp, "hub.db"))
+    st = store.Store(os.path.join(tmp, "plop.db"))
     st.set("paused", True)   # 테스트 중 자동 실행이 먼저 시작되지 않게 멈춰 둔다
     w = worker.Worker(st, "http://127.0.0.1:0")
     server.STORE, server.WORKER = st, w

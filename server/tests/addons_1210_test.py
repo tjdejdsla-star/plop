@@ -2,28 +2,19 @@
 # -*- coding: utf-8 -*-
 """addons-1210: 내 기능 틀. 임시 폴더·가짜 명령·가짜 AI 만 쓴다:  python3 tests/addons_1210_test.py"""
 from __future__ import annotations
+from _tools import check
 import json, os, sys, tempfile, time
 from datetime import datetime
 
-os.environ.setdefault("HUB_RAM_GATE", "0")
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
 
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="addons1210-"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_WORK_DIR=T + "/Work", HUB_PROBE="0",
-                  HUB_SELF_RESTART="0", HUB_SIGNALS="0", HUB_ADDONS="0")
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_WORK_DIR=T + "/Work", PLOP_PROBE="0",
+                  PLOP_SELF_RESTART="0", PLOP_SIGNALS="0", PLOP_ADDONS="0")
 os.makedirs(T + "/data/secrets")
 os.makedirs(T + "/Work/drafts")
 json.dump({"report_gate": {"off": True}, "next_actions": {"off": True}}, open(T + "/data/config.json", "w"))
@@ -31,7 +22,7 @@ import config  # noqa: E402
 config.reload()
 import addons, store  # noqa: E402
 
-st = store.Store(T + "/data/hub.db")
+st = store.Store(T + "/data/plop.db")
 A = T + "/data/addons"
 
 
@@ -248,4 +239,4 @@ k1 = addons.slot_key(b, datetime(2026, 12, 7, 8, 0).timestamp())
 k2 = addons.slot_key(b, datetime(2026, 12, 7, 18, 5).timestamp())
 check("하루 두 번이면 차례 이름이 다름", k1 != k2 and k1.endswith("07:30") and k2.endswith("18:00"), (k1, k2))
 check("하루 한 번", addons.slot_key({"when": {"every": 86400}}, mon10) == "day:2026-12-07")
-print("모두 %d개 통과" % ok_n)
+print("모두 %d개 통과" % check.n)

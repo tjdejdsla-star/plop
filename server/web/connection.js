@@ -20,6 +20,9 @@ async function refetch(){
   }catch(_){}
 }
 let streamUntil=0, notifyOnReturn=false;
+function copied(value){
+  return window.structuredClone ? structuredClone(value) : JSON.parse(JSON.stringify(value));
+}
 function composerOffline(){
   return live && !online && (streamFailures>0 || navigator.onLine===false || document.documentElement.classList.contains('wd-off'));
 }
@@ -60,9 +63,10 @@ function connectStream(){
   clearTimeout(streamTimeout);
   if(streamSource){ const old=streamSource; streamSource=null; old.close(); setOnline(false); }
   if(navigator.onLine===false){setOnline(false);return}
-  const es=new EventSource(API+'/events?pulse=1');
+  const es=new EventSource(API+'/events?pulse=1&part=1');
   streamSource=es;
   let confirmedAt=0, workSignature, idleLimit=0;
+  let kept=null;   // The last whole snapshot. The screen may change what it is given, so it only ever gets a copy
   const invalidate=()=>window.dispatchEvent(new Event('plop-work-changed'));
   function disconnected(){
     if(streamSource!==es) return;
@@ -97,6 +101,17 @@ function connectStream(){
   es.onerror=disconnected;
   receive('state',state=>{
     if(!validSnapshot(state)) return false;
+    kept=state;
+    return take(copied(state));
+  });
+  // Later changes arrive as only the fields that differ from the previous snapshot.
+  receive('part',part=>{
+    if(!kept || !part.set) return false;
+    kept={...kept,...part.set};
+    (part.gone||[]).forEach(name=>delete kept[name]);
+    return take(copied(kept));
+  });
+  function take(state){
     const first=!confirmedAt;
     const reconnect=first && (streamOpened || streamFailures>0 || document.documentElement.classList.contains('wd-off'));
     if(first){
@@ -123,7 +138,7 @@ function connectStream(){
     }
     applyState(state);
     if(reconnect) refreshAfterReconnect();
-  });
+  }
   receive('pulse',seconds=>{
     if(!confirmedAt||idleLimit||!Number.isFinite(seconds)||seconds<5||seconds>60) return;
     idleLimit=seconds*2000+5000;

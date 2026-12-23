@@ -95,36 +95,35 @@ phone and the other apps are windows into it. More in
 ## Requirements
 
 - A Mac with Apple silicon (M1 or later) running macOS 13 or later that stays on (the optional Mac app requires macOS 26 or later)
-- Apple's Command Line Tools (the installer prompts you if they're missing)
-- At least one AI tool installed and signed in on that Mac, for example
+- An account for at least one AI tool, for example
   [Claude Code](https://docs.anthropic.com/en/docs/claude-code),
-  [Codex](https://github.com/openai/codex), or Antigravity (`agy`)
+  [Codex](https://github.com/openai/codex), or Antigravity (`agy`). If it isn't on the Mac yet, plop helps you install it and sign in
 - Optional: an iPhone, a Windows PC or any browser for asking from elsewhere
 
 ## Install
 
-> [plop 1.17.1 for Mac](https://github.com/tjdejdsla-star/plop/releases/tag/v1.17.1) requires an Apple silicon Mac running macOS 13 or later.
+> [plop 1.18.0 for Mac](https://github.com/tjdejdsla-star/plop/releases/tag/v1.18.0) requires an Apple silicon Mac running macOS 13 or later.
 
 1. Download `plop-<version>.dmg` from [Releases](../../releases). It is signed and
    notarized by Apple.
-2. Open it and run **Install plop**. plop starts now and every time you log in, and opens in your browser at `http://127.0.0.1:8787`.
-3. plop looks for the AI tools on your Mac and shows which ones are ready.
-4. On macOS 26 or later, you can also drag **plop.app** to Applications.
-5. To pair an iPhone or iPad, [get the app](https://apps.apple.com/app/id6840802721) and scan the QR code on your Mac.
+2. Open it and double-click **plop**. It puts itself in Applications.
+3. The rest happens in that one window. It finds the AI tools on your Mac and helps you sign in, turns on the Mac permissions you want, asks how much plop may do by itself, and shows a QR code for your iPhone or iPad ([get the app](https://apps.apple.com/app/id6840802721)).
 
-To update, run **Install plop** from the new disk image and select **Update**. If plop.app is in your Applications folder, it is updated too.
+plop then starts every time you log in. The window you set it up in is the app itself. Any browser on the Mac works too, at `http://127.0.0.1:8787`.
 
-To remove plop, open the same disk image and choose **Remove**.
+To update, choose **Update** in Settings, or open the new disk image and double-click plop. Your work and settings stay.
+
+To remove plop, choose **Remove plop** in Settings > Help. It asks whether to keep your data.
 
 ## Run from source
 
-The server is plain Python 3.9+ with the standard library only.
+The server is plain Python 3.9+ with the standard library only. The disk image brings its own Python inside a small signed app, so an installed plop needs nothing else ([server/tools/runtime](server/tools/runtime)).
 
 ```bash
 git clone https://github.com/tjdejdsla-star/plop
 cd plop/server
 python3 server.py                       # http://127.0.0.1:8787
-HUB_DATA=/tmp/plop-data HUB_PORT=8790 python3 server.py   # a throwaway copy
+PLOP_DATA=/tmp/plop-data PLOP_SERVER_PORT=8790 python3 server.py   # a throwaway copy
 ```
 
 - Settings live in `server/data/config.json`; see `server/config.example.json`

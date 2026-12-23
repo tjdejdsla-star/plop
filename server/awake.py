@@ -66,11 +66,9 @@ def _release():
         p = _p["proc"]
         _p["proc"] = None
     if p and p.poll() is None:
-        try:
+        with oops.quiet():
             p.terminate()
             p.wait(3)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
 
 
 def sleep_min():
@@ -80,15 +78,13 @@ def sleep_min():
         return v
     v = None
     if shutil.which("pmset"):
-        try:
+        with oops.quiet(OSError, subprocess.SubprocessError):
             out = subprocess.run(["pmset", "-g"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5).stdout
             for line in out.splitlines():
                 bits = line.split()
                 if len(bits) >= 2 and bits[0] == "sleep" and bits[1].isdigit():
                     v = int(bits[1])
                     break
-        except (OSError, subprocess.SubprocessError) as _oops_e:
-            oops.note(_oops_e)
     _W["pm"] = (time.time(), v)
     return v
 
@@ -112,10 +108,8 @@ def _watch_sleep(wall=None, mono=None):
             rec = {"from": round(_W["wall"] + (mono - _W["mono"]), 1), "to": round(wall, 1), "min": int(gap // 60)}
             st = _W["store"]
             if st:
-                try:
+                with oops.quiet():
                     st.set("awake:slept", (slept() + [rec])[-5:])
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
             _W["since"] = wall
     _W["wall"], _W["mono"] = wall, mono
 
@@ -139,11 +133,9 @@ def tick(worker):
 
 def _loop(worker):
     while True:
-        try:
+        with oops.quiet():
             _watch_sleep()   # 747-1211
             tick(worker)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         time.sleep(EVERY)
 
 
@@ -169,6 +161,6 @@ def install(srv):
         return status()
 
     srv.ROUTES += [(r"/awake", "GET", r_get), (r"/awake", "POST", r_post)]
-    if os.environ.get("HUB_AWAKE") != "0":
+    if os.environ.get("PLOP_AWAKE") != "0":
         threading.Thread(target=_loop, args=(srv.WORKER,), daemon=True, name="awake").start()
     return True

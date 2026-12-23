@@ -28,11 +28,9 @@ DOS = ("delete", "restore", "archive", "unarchive", "pin", "unpin", "seen", "uns
 
 
 def _changed(store):
-    try:
+    with oops.quiet():
         import flow
         flow.bump()
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     store.changed()
     store.emit("workbench", {})
 
@@ -93,11 +91,9 @@ def job_note(store, jid):
     """worker 가 일 AI 지시문 끝에 붙인다(그 줄에 메모가 있을 때만)."""
     m = memo_of_job(store, jid)
     out = ("\n\n[이 줄에 사용자가 적어 둔 메모] " + m + "\n(이 줄의 일을 할 때 늘 염두에 둔다. 메모와 지금 부탁이 다르면 지금 부탁을 따른다.)") if m else ""
-    try:   # proj2-1211 프로젝트 폴더들·이어 둔 키·환경 값 한 줄
+    with oops.quiet():   # proj2-1211 프로젝트 폴더들·이어 둔 키·환경 값 한 줄
         import projhome
         out += projhome.job_note(store, jid)
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return out
 
 

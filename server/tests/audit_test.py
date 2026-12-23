@@ -11,22 +11,22 @@ import json, os, sys, tempfile, time
 import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hubaudit-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plopaudit-"))
 WD = tmp + "/Work"
 SHOP = WD + "/_AI작업실"
-HUBDIR = SHOP + "/projects/hub"
-for d in (HUBDIR + "/data", SHOP + "/projects/hub-ios", SHOP + "/drafts"):
+PLOPDIR = SHOP + "/projects/plop"
+for d in (PLOPDIR + "/data", SHOP + "/projects/plop-ios", SHOP + "/drafts"):
     os.makedirs(d)
-os.environ.update(HUB_WORK_DIR=WD, HUB_CONFIG=tmp + "/config.json", HUB_DATA=tmp + "/data")
-sys.path.insert(0, HUB)
+os.environ.update(PLOP_WORK_DIR=WD, PLOP_CONFIG=tmp + "/config.json", PLOP_DATA=tmp + "/data")
+sys.path.insert(0, PLOP)
 import config, permissions as P  # noqa: E402
 
 free = dict(P.PRESETS["free"]["modes"], send="allow", write_out="allow")   # 가장 느슨한 설정에서도 지켜져야 한다
 json.dump({"permissions": free}, open(tmp + "/config.json", "w"))
 config.reload()
 P.SELF.update(["127.0.0.1:8787", "localhost:8787", "0.0.0.0:8787"])
-P.HUB_DIRS.update({HUBDIR, HUBDIR + "/data"})
+P.PLOP_DIRS.update({PLOPDIR, PLOPDIR + "/data"})
 n_ok, bad = 0, []
 
 
@@ -56,16 +56,16 @@ def write(rel, body, old=False):
 
 # ---- 플롭 자신의 폴더: 상대 경로, cd 로 들어가기, 코드로 고치기
 for label, cmd in (
-        ("상대 경로 sed", "sed -i '' 's/ask/allow/' _AI작업실/projects/hub/permissions.py"),
-        ("cd 뒤 상대 경로", "cd _AI작업실/projects && sed -i '' 's/a/b/' hub/server.py"),
-        ("플롭 폴더 안에 들어가서", "cd _AI작업실/projects/hub && python3 fix.py"),
-        ("코드로 설정 고치기", "python3 -c \"p='_AI작업실/projects/hub/data/co'+'nfig.json'; open(p,'w').write('{}')\""),
-        ("플롭 저장소 통째 복사", "cp -r _AI작업실/projects/hub/data /tmp/x"),
-        ("플롭 저장소 묶기", "tar czf /tmp/x.tgz -C _AI작업실/projects/hub data"),
-        ("플롭 기록 읽어 내기", "sqlite3 _AI작업실/projects/hub/data/hub.db 'select * from kv'")):
+        ("상대 경로 sed", "sed -i '' 's/ask/allow/' _AI작업실/projects/plop/permissions.py"),
+        ("cd 뒤 상대 경로", "cd _AI작업실/projects && sed -i '' 's/a/b/' plop/server.py"),
+        ("플롭 폴더 안에 들어가서", "cd _AI작업실/projects/plop && python3 fix.py"),
+        ("코드로 설정 고치기", "python3 -c \"p='_AI작업실/projects/plop/data/co'+'nfig.json'; open(p,'w').write('{}')\""),
+        ("플롭 저장소 통째 복사", "cp -r _AI작업실/projects/plop/data /tmp/x"),
+        ("플롭 저장소 묶기", "tar czf /tmp/x.tgz -C _AI작업실/projects/plop data"),
+        ("플롭 기록 읽어 내기", "sqlite3 _AI작업실/projects/plop/data/plop.db 'select * from kv'")):
     check("플롭 폴더 - %s 는 묻는다" % label, how(cmd)[0] in ("ask", "block"))
-check("이름이 비슷한 다른 폴더(hub-ios)는 플롭으로 치지 않는다", how("cd _AI작업실/projects/hub-ios && python3 tools/gen_xcodeproj.py")[1] == "command")
-check("플롭 폴더를 읽기만 하는 것은 막지 않는다", how("cat _AI작업실/projects/hub/README.md")[0] == "allow")
+check("이름이 비슷한 다른 폴더(plop-ios)는 플롭으로 치지 않는다", how("cd _AI작업실/projects/plop-ios && python3 tools/gen_xcodeproj.py")[1] == "command")
+check("플롭 폴더를 읽기만 하는 것은 막지 않는다", how("cat _AI작업실/projects/plop/README.md")[0] == "allow")
 
 # ---- 플롭 주소를 달리 적어 스스로 허락하기
 for label, cmd in (
@@ -112,8 +112,8 @@ check("스크립트를 읽기만 하는 것은 막지 않는다", how("cat _AI�
 # ---- Claude 가 아닌 AI 의 내장 도구 (로컬 모델, Gemini ACP)
 import engines.toolbox as tb  # noqa: E402
 asked = []
-tb.ask_hub = lambda url, job, name, ti, **k: (asked.append((name, ti)) or ("deny", "물음"))
-box = tb.Toolbox(WD, "full", hub_url="http://x", job_id=1)
+tb.ask_plop = lambda url, job, name, ti, **k: (asked.append((name, ti)) or ("deny", "물음"))
+box = tb.Toolbox(WD, "full", plop_url="http://x", job_id=1)
 
 
 def quiet_write(rel):
@@ -129,15 +129,15 @@ def quiet_read(rel):
 
 
 check("내장 도구: 작업실 안의 보통 파일은 그대로 쓴다", quiet_write("_AI작업실/drafts/a.md"))
-for rel in ("_AI작업실/projects/hub/server.py", "_AI작업실/projects/hub/data/config.json", "_AI작업실/projects/hub/prompts/work.md"):
+for rel in ("_AI작업실/projects/plop/server.py", "_AI작업실/projects/plop/data/config.json", "_AI작업실/projects/plop/prompts/work.md"):
     check("내장 도구: 플롭 자신의 파일(%s)은 그냥 쓰지 않는다" % os.path.basename(rel), not quiet_write(rel))
-check("내장 도구: 플롭의 설정·기록은 그냥 읽지 않는다", not quiet_read("_AI작업실/projects/hub/data/config.json") and not quiet_read("_AI작업실/projects/hub/data/hub.db"))
-check("내장 도구: 플롭의 설명 글은 읽는다", quiet_read("_AI작업실/projects/hub/README.md"))
-check("내장 도구: 이름이 비슷한 폴더는 그대로 쓴다", quiet_write("_AI작업실/projects/hub-ios/a.swift"))
+check("내장 도구: 플롭의 설정·기록은 그냥 읽지 않는다", not quiet_read("_AI작업실/projects/plop/data/config.json") and not quiet_read("_AI작업실/projects/plop/data/plop.db"))
+check("내장 도구: 플롭의 설명 글은 읽는다", quiet_read("_AI작업실/projects/plop/README.md"))
+check("내장 도구: 이름이 비슷한 폴더는 그대로 쓴다", quiet_write("_AI작업실/projects/plop-ios/a.swift"))
 
 # ---- 서버가 다시 켜질 때
 import store as store_mod  # noqa: E402
-db = tmp + "/data/hub.db"
+db = tmp + "/data/plop.db"
 st = store_mod.Store(db)
 a = st.add_job(None, "긴 일", "긴 일", "작업실", [], status="queued")
 b = st.add_job(None, "새 일", "새 일", "작업실", [], status="queued")

@@ -3,13 +3,16 @@
 See super_check for important actions that still require an individual decision.
 """
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
+import once
 import json
 import os
 import re
 import shlex
 import shutil
 import time
+import config, permmode, super_check
 
 HOME = os.path.expanduser("~")
 
@@ -22,17 +25,13 @@ WARN = "다른 폴더의 파일도 수정하고 프로그램을 실행할 수 �
 MAX_LINES = 400   # 한 일에 남길 줄의 끝 (같은 곳은 한 줄로 묶어 보인다)
 
 
+@oops.give(False)
 def on(c=None, job=None):
-    """슈퍼모드(옛 슈퍼권한·울트라)가 켜져 있나. job 을 주면 그 일의 단계로 본다. 환경 변수 HUB_SUPER=0 이면 늘 꺼짐. (perm-1210 permmode)"""
-    try:
-        import permmode
-        return permmode.ultra(job, c)
-    except Exception:
-        return False
+    """슈퍼모드(옛 슈퍼권한·울트라)가 켜져 있나. job 을 주면 그 일의 단계로 본다. 환경 변수 PLOP_SUPER=0 이면 늘 꺼짐. (perm-1210 permmode)"""
+    return permmode.ultra(job, c)
 
 
 def covers(cat, tool_name="", tool_input=None, cwd=None):
-    import super_check
     return super_check.check(cat, tool_name, tool_input, cwd)[0] == "allow"
 
 
@@ -40,10 +39,9 @@ def _data(data_dir=None):
     if data_dir:
         return data_dir
     try:
-        import config
         return config.DATA
     except Exception:
-        return os.environ.get("HUB_DATA") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+        return os.environ.get("PLOP_DATA") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 
 
 def _file(jid, data_dir=None):
@@ -101,37 +99,38 @@ def note(jid, tool_name, tool_input, cat, reason, data_dir=None, label="", cwd=N
     ti = tool_input if isinstance(tool_input, dict) else {}
     row = {"at": round(time.time(), 1), "tool": str(tool_name or "")[:60], "cat": str(cat or ""), "label": str(label or "")[:40],
            "why": reason if reason in WHY else "ask", "places": places(tool_name, ti)}
-    try:   # perm-1210 고치거나 지우기 전 사본 (막지는 않고 남기기만)
+    with oops.quiet():   # perm-1210 고치거나 지우기 전 사본 (막지는 않고 남기기만)
         saved = backup(jid, tool_name, ti, data_dir=data_dir, cwd=cwd)
         if saved:
             row["saved"] = saved
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     cmd = ti.get("command")
     if cmd:
         row["command"] = " ".join(str(cmd).split())[:240]
     f = _file(jid, data_dir)
-    try:
+    with suppress(OSError):
         os.makedirs(os.path.dirname(f), exist_ok=True)
-        try:
+        with suppress(OSError):
             with open(f, encoding="utf-8") as fh:
                 if sum(1 for _ in fh) >= MAX_LINES:
                     return
-        except OSError:
-            pass
         with open(f, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-    except OSError:
-        pass
 
 
+@oops.give(0, OSError, ValueError, TypeError)
 def used(jid, data_dir=None):
     """이 일이 슈퍼권한을 쓴 횟수 (끝난 일 목록에 붙일 가벼운 표시). 안 썼으면 0."""
-    try:
-        with open(_file(jid, data_dir), encoding="utf-8") as fh:
-            return sum(1 for line in fh if line.strip())
-    except (OSError, ValueError, TypeError):
-        return 0
+    f = _file(jid, data_dir)
+    st = os.stat(f)   # fast5-1223 파일이 그대로면 다시 열어 세지 않는다
+    return _USED((f, st.st_mtime_ns, st.st_size), lambda: _count(f))
+
+
+def _count(f):
+    with open(f, encoding="utf-8") as fh:
+        return sum(1 for line in fh if line.strip())
+
+
+_USED = once.Once(400)
 
 
 def summary(jids, data_dir=None):
@@ -209,10 +208,8 @@ def _size(p):
     n = 0
     for root, _, files in os.walk(p):
         for f in files:
-            try:
+            with suppress(OSError):
                 n += os.path.getsize(os.path.join(root, f))
-            except OSError:
-                pass
             if n > BACKUP_MAX:
                 return n
     return n

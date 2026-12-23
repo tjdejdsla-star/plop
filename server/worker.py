@@ -5,6 +5,7 @@
 여러 엔진을 적으면 부탁마다 필요한 것과 엔진의 능력 카드를 맞춰 가장 잘할 엔진을 고른다(route.py, v1.10).
 적힌 순서는 비슷할 때 누구 먼저인지와, 고른 엔진이 없거나 한도에 닿았을 때 넘길 차례로 쓴다."""
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
 import json, os, re, sys, threading, time, queue, unicodedata
 import errno
@@ -14,6 +15,7 @@ import workfolders
 import permmode
 import request_scope
 import config, engines, permissions, route, rules, usage
+import webphotos
 import model_harness as harness
 from queue_policy import Capacity, Reservations, preference, zones_clash
 import codex_display
@@ -33,8 +35,10 @@ try:   # 플롭-480 2단계 긴 자료는 바깥 자료함에 두고 목차만 �
 except Exception:
     extbox = None
 import talkretry   # 12-03 링크 대화 다시 답하기
+import talkctx   # fast5-1223 이어 하는 대화에 아직 보내지 않은 것만
 import connectors, cloud  # v1.13 바깥 연결
 import keep   # 사람이 하는 일로 들리는 말은 일정이나 메모로
+import schedule   # 때를 정해 둔 말은 예약으로
 try:   # plop-475 대화·가벼운 부탁 소리·영상·그림 출력
     import mediaout
 except Exception:
@@ -67,6 +71,7 @@ try:
 except ImportError:
     brief = None
 from store import FIX_TOPIC, RECOVER_AGAIN, UNSURE_KIND, topic_of  # plopfix-88: 주제 묶기
+import py_compile, subprocess
 
 
 def _uses_of(it):
@@ -107,7 +112,7 @@ except ImportError:
     find = sessions = None
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.environ.get("HUB_DATA") or os.path.join(HERE, "data")
+DATA = os.environ.get("PLOP_DATA") or os.path.join(HERE, "data")
 WORK_DIR = config.work_dir()
 TALK_KEEP = 30 * 60  # 이 시간 안에 이어 물으면 같은 대화로 잇는다
 # talkfast-1203 켜 둔 Claude 는 지시문을 바꿀 수 없어서, 현황과 이번 말에만 붙는 지시는 받은 말 앞에 붙인다
@@ -150,14 +155,17 @@ def timeout(role):
     return int((config.get().get("timeouts") or {}).get(role) or {"plan": 90, "plan_local": 25, "talk": 180, "quick": 600}.get(role, 3 * 3600))
 
 
-MARK_TASK, MARK_FB, MARK_KEEP = "[일로 넘김]", "[플롭 피드백]", "[적어 두기]"
+MARK_TASK, MARK_FB, MARK_KEEP, MARK_WHEN = "[일로 넘김]", "[플롭 피드백]", "[적어 두기]", "[예약]"
 ATT_MARK = "\n\n[첨부]\n"  # server.save_files 가 받은 글 끝에 붙이는 첨부 덩어리의 표시
 
 
 def room_of(hint):
     """room-1217 대화 차례의 hint "room:이름" → 이름 (아니면 "")."""
     return hint[5:].strip() if isinstance(hint, str) and hint.startswith("room:") else ""
-MARKS = (MARK_TASK, MARK_FB, MARK_KEEP)
+MARKS = (MARK_TASK, MARK_FB, MARK_KEEP, MARK_WHEN)
+
+
+_CHANGED = re.compile(r"예약을 바꿨어요\. \d+번\.")
 
 
 # 플롭-512: 작은 AI(로컬 모델)가 넘김 줄을 지시문 꼴 그대로 `…` 로 감싸거나 **…**·"- " 를 붙여 쓰면 넘김 줄로 못 알아봐
@@ -188,14 +196,13 @@ def unwrap_marks(text, tail=False):
 
 
 def cut_marks(text):
-    """섞인 말(물음+맡길 일)의 답: 끝의 `[일로 넘김] 내용`·`[플롭 피드백] 내용` 줄을 뗀다 → (보일 답, [(표시, 내용)])."""
+    """답에서 `[일로 넘김] 내용`·`[플롭 피드백] 내용`·`[적어 두기] 내용`·`[예약] 언제 | 할 일` 줄을 뗀다 → (보일 답, [(표시, 내용)]). 표시만 있는 줄의 내용은 ""(받은 말 그대로)."""
     keep, cuts = [], []
     for line in unwrap_marks(text).split("\n"):
         s = line.strip()
         m = next((m for m in MARKS if s.startswith(m)), None)
-        part = s[len(m):].strip(" :·-") if m else ""
-        if part:
-            cuts.append((m, part))
+        if m:
+            cuts.append((m, s[len(m):].strip(" :·-")))
         else:
             keep.append(line)
     ans = "\n".join(keep)
@@ -204,18 +211,37 @@ def cut_marks(text):
     return ans.strip(), cuts
 
 
+def first_mark(shown):
+    """늘어나는 답이 넘김 줄로 시작했으면 그 표시."""
+    head = unwrap_marks(str(shown or "").lstrip(), tail=True)
+    return next((m for m in MARKS if head.startswith(m)), None)
+
+
 def hide_marks(shown):
-    """글자가 늘어나며 보이는 답에서 끝의 넘김 줄(다 온 뒤 cut_marks 가 뗀다)과 그 줄이 될 "[", "[일로" 를 가린다."""
-    shown = shown0 = unwrap_marks(shown, tail=True)
+    """글자가 늘어나며 보이는 답에서 넘김 줄(다 온 뒤 cut_marks 가 뗀다)과 그 줄이 될 "[", "[일로" 를 가린다."""
+    shown = unwrap_marks(str(shown or "").lstrip(), tail=True)
+    while first_mark(shown):   # 맨 앞에 온 넘김 줄은 그 줄만 가리고, 뒤에 오는 답은 보인다
+        shown = shown.partition("\n")[2].lstrip()
+    shown0 = shown
     cut = min([i for i in (shown.find("\n" + m) for m in MARKS) if i >= 0] or [len(shown)])
     shown = shown[:cut]
-    tail = shown.rsplit("\n", 1)[-1].strip()
-    if "\n" in shown and tail and any(m.startswith(tail) for m in MARKS):
-        shown = shown.rsplit("\n", 1)[0]
+    head, _, tail = shown.rpartition("\n")
+    if tail.strip() and any(m.startswith(tail.strip()) for m in MARKS):
+        shown = head
     last = shown.rsplit("\n", 1)[-1].strip()
     if len(shown) < len(shown0) and "\n" in shown and re.fullmatch(r"(```|~~~)[\w-]*", last) and shown.count(last[:3]) % 2:
         shown = shown.rsplit("\n", 1)[0]   # 넘김 줄을 감싸려고 연 코드 칸(```)도 함께 가린다
     return shown.rstrip()
+
+
+RELAY = "일로 맡겼어요 · "   # 답할 것 없이 맡기기만 한 말의 답 자리에 적는 줄
+_ACK = re.compile(r"(?:[^\n.!?]{0,20}[.!] ?)?[^\n.!?]{0,80}게요[.! ]*")   # 넘긴다고 받아 말하는 한 문장("표지를 다시 만들게요.", "네, 표지를 다시 만들게요.")
+
+
+def _acking(shown):
+    """여기까지 온 글이 받아 말하는 한 문장이거나 그 앞부분인가."""
+    return bool(_ACK.fullmatch(shown) or _ACK.fullmatch(shown + "게요"))
+
 
 def _josa_fix(word, rest):
     """word 뒤에 붙은 rest 의 첫 조사(은/는·이/가·을/를·과/와)를 word 받침에 맞춘다."""
@@ -265,7 +291,7 @@ def _fix_prompt(name):
 
 
 def app_src():
-    """앱 원본 자리(config app_src, 기본 plop 폴더 옆 hub-ios). 없으면 None."""
+    """앱 원본 자리(config app_src, 기본 plop 폴더 옆 plop-ios). 없으면 None."""
     p = config.app_src_path()
     return p if os.path.isdir(p) else None
 
@@ -281,9 +307,9 @@ def plopfix_guide():
 PLOPFIX_WS = """
 - (12-03 사본에서 고치기) 이 일은 plop 원본({live})이 아니라 이 일만의 사본 {here} 에서 고친다. 위의 'plop 코드 자리'도 이 사본이다. 원본은 직접 고치지 않는다(다른 plop 고치기 일도 각자 사본에서 동시에 고치는 중이다).
 - 반영할 때 plop 이 사본에서 바뀐 줄만 원본에 합치고(다른 일이 바꾼 줄은 그대로), 원본에 .bak 사본도 plop 이 만든다. 사본 안에 .bak 파일은 만들지 않는다. 파일을 통째로 새로 써도 되지만 고칠 곳만 고치면 합치기가 겹칠 일이 줄어든다.
-- 시험은 사본에서 돌린다(cd {here} && HUB_RAM_GATE=0 python3 tests/…). 시험 서버를 켤 때는 HUB_DATA 를 임시 폴더로 준다. 실제 상태·작업·폴더 확인은 127.0.0.1:8787의 /state, /jobs/번호, /workfolders로 한다. 실제 DB에 Store를 만들면 작업 상태가 바뀔 수 있다.
+- 시험은 사본에서 돌린다(cd {here} && PLOP_RAM_GATE=0 python3 tests/…). 시험 서버를 켤 때는 PLOP_DATA 를 임시 폴더로 준다. 실제 상태·작업·폴더 확인은 127.0.0.1:8787의 /state, /jobs/번호, /workfolders로 한다. 실제 DB에 Store를 만들면 작업 상태가 바뀔 수 있다.
 - Mac·웹 작업실 화면은 별도 서버 없이 같은 예시 데이터로 비교한다. `node "{here}/tools/appshot.mjs" "{shots}" 전 "작업실" web "{live}/web/index.html" --fixture workbench --w 1440 --h 900`를 쓰고, 후는 '전'을 '후'로, 화면 경로를 "{here}/web/index.html"로 바꾼다. 예시 데이터로 확인한 화면이라고 표시한다.
-- 화면(web)을 고쳤으면 전후 실제 화면을 찍는다(지시문 '앱 화면 전후'). 전은 원본 {live}/web/index.html, 후는 사본 {here}/web/index.html 을 같은 방법으로 찍는다. 예: `node {here}/tools/appshot.mjs {shots} 전 "홈" web "{live}/web/index.html#demo"` (html 을 #demo 로 열면 개인 자료 없는 예시 화면이다. 바뀐 곳이 보이게 --js 로 그 화면을 연다. 서버 자료가 있어야 보이는 것은 HUB_DATA 임시 폴더로 켠 시험 서버 주소를 web 에 준다).
+- 화면(web)을 고쳤으면 전후 실제 화면을 찍는다(지시문 '앱 화면 전후'). 전은 원본 {live}/web/index.html, 후는 사본 {here}/web/index.html 을 같은 방법으로 찍는다. 예: `node {here}/tools/appshot.mjs {shots} 전 "홈" web "{live}/web/index.html#demo"` (html 을 #demo 로 열면 개인 자료 없는 예시 화면이다. 바뀐 곳이 보이게 --js 로 그 화면을 연다. 서버 자료가 있어야 보이는 것은 PLOP_DATA 임시 폴더로 켠 시험 서버 주소를 web 에 준다).
 - 서버 코드를 고쳤으면 다시 켜기는 plop 이 합친 뒤 스스로 한다. 다시 켜도 돌던 다른 일은 끊기지 않는다."""
 # plopfix-341: 앱·웹 화면을 고쳤는데 전후 사진이 없으면 같은 대화에서 한 번만 더 찍게 한다
 UI_FILE = re.compile(r"\.(swift|storyboard|xib|metal|html?|css|scss|vue|svelte|jsx|tsx)$", re.I)
@@ -316,7 +342,7 @@ FIX_ZONES = (
     ("plop:server", r"서버|일꾼|동시|한도|사용량|엔진|모델|알림|예약|지시문|기능|합치|나누|분류|자동|기록|저장|다시 켜|재작업|시험|연결|권한|확인 카드|묻"),
 )
 FIX_WEB = r"화면|웹|표시|보이|단추|버튼|색|글자|글씨|애니메이션|잘림|창|아이콘|모양|디자인|앱"
-APP_HOLD = os.path.join(config.app_src_path(), ".install-hold")   # 있는 동안 앱 원본은 고치지 않고 drafts 에 적기만 한다 (hub-ios/CLAUDE.md)
+APP_HOLD = os.path.join(config.app_src_path(), ".install-hold")   # 있는 동안 앱 원본은 고치지 않고 drafts 에 적기만 한다 (plop-ios/CLAUDE.md)
 
 
 def fix_zones(text):
@@ -359,6 +385,7 @@ def _read_prompt_core(name):
     fill = {"{owner}": config.owner_text(), "{owner_name}": config.owner_name(), "{work_dir}": wd,
             "{guide}": wd + "/" + str(config.get().get("guide_file") or "CLAUDE.md"),
             "{guide_file}": str(config.get().get("guide_file") or "CLAUDE.md"),
+            "{help}": os.path.join(HERE, "docs", "쓰는-법.md"),   # plop 쓰는 법. 대화 AI 가 물을 때만 읽는다
             "{workshop}": config.workshop(), "{drafts}": config.drafts(),
             "{trash}": wd + "/" + str(config.get().get("trash") or "_정리대기"),
             "{cat_notes}": ("(%s, 그 밖은 %s)" % (notes, config.get().get("default_cat") or "작업실")) if notes else "",
@@ -440,10 +467,8 @@ def result_path_text(cand):
         if s.lower().startswith("localhost/"):
             s = s[9:]
     if "%" in s:
-        try:
+        with oops.quiet():
             s = unquote(s)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     s = os.path.expanduser(s) if s.startswith("~") else s
     return unicodedata.normalize("NFC", s.rstrip(".,;:)"))
 
@@ -468,14 +493,15 @@ NO_AI = "아직 연결된 AI 가 없어요. 설정 > AI 에서 하나를 설치�
 
 
 class Worker:
-    def __init__(self, store, hub_url):
+    def __init__(self, store, plop_url):
         self.store = store
-        self.hub_url = hub_url
+        self.plop_url = plop_url
         self.hooks = hooks.known("worker", hooks.table(("_run_one", "first_note")))   # c2-1210 끼울 자리: hooks.around(<일꾼>, "_run_one", fn(다음, jid, ...))
         self.plan_q = queue.Queue()
         self.plan_runs = {}
         self.talk_q = queue.Queue()
         self.drops = {}          # 설명 없이 던진 주소·파일: 답 번호 → dropin.look() 의 결과
+        self.handed, self.later = {}, {}   # 대화 AI 가 말에서 가른 일들(답 번호 → 일)과 그것이 정해지면 부를 것(after_hand)
         self._tlock, self._tbusy = threading.Lock(), {}   # talkfast-1203 지금 답하는 중인 대화(sid → 시작 시각)
         self.amends = {}         # 하는 중에 뒤 요청이 바꾼 일: 일 번호 → 고칠 말 (멈춘 뒤 다시 줄에 선다)
         self.switches = {}       # cfgnow-1203 하는 중에 맡을 AI·모델·노력을 바꾼 일: 일 번호 → 바꾼 설정 (멈춘 뒤 바뀐 설정으로 이어 한다)
@@ -488,7 +514,9 @@ class Worker:
         self.ram_since = 0       # 램이 모자라기 시작한 시각 (화면에 "13:20 부터")
         self.ram_last = "ok"
         self.wake = threading.Event()
-        self.paused_until = 0
+        self.paused_until = 0    # 일할 수 있는 AI 가 하나도 없어 모두 쉬는 때
+        rest = store.get("limit_rest")
+        self.resting = {int(k): v for k, v in rest.items()} if isinstance(rest, dict) else {}   # 한도에 걸려 혼자 쉬는 일: 일 번호 → {"until", "want", "followup"}
         self.cool = {}           # 엔진 이름 → 이 시각까지는 쉬게 둔다 (한도에 닿았을 때)
         self._restore_cool()     # plopfix-313: 서버 재시작 직후에도 이미 소진된 Claude 한도를 바로 반영한다
         mc = store.get("model_cool") or {}   # "엔진:모델" → 이 시각까지 그 모델만 쉬게 둔다 (Fable 한도처럼 모델마다 따로인 한도, 1.11.5)
@@ -523,6 +551,38 @@ class Worker:
                 continue
             (cooled if self.cool.get(eng.name, 0) > now else ready).append((eng, model))
         return ready, cooled, ch
+
+    def small(self, role="plan", cat=None):
+        """한 줄 정리·보고 다듬기처럼 글 한 번으로 끝나는 작은 일을 맡길 (AI, 모델) 차례. 모델은 그 AI 의 가벼운 것, 한도로 쉬는 AI 는 뺀다.
+        내 컴퓨터의 AI 는 몇 분씩 걸려 다른 AI 가 없을 때만 (설정 plan_local 이 true 면 적힌 차례 그대로)."""
+        out = self._candidates(role, cat=cat)[0]
+        if config.get().get("plan_local") is not True:
+            out = [c for c in out if c[0].auth != "local"] or out
+        return [(eng, route.small_model(eng, model)) for eng, model in out]
+
+    def _once_req(self, eng, model, prompt, limit=None, jid=None, **kw):
+        """도구 없이 글 한 번으로 끝나는 물음의 주문서. 미리 켜 두는 자리와 켜는 모양이 같아야 해서 한곳에서 만든다."""
+        req = Req("plan", prompt, model=model, cwd=HERE, tools="none", timeout=limit or max(timeout("plan"), 150),
+                  job_id=jid, plop_url=self.plop_url, data_dir=DATA, here=HERE, **kw)
+        req.once = True
+        return req
+
+    def ask_once(self, eng, model, prompt, kind="plan", limit=None, jid=None):
+        """도구 없이 글 한 번으로 끝나는 일(계획 함께 보기, 보고 다듬기, 한 줄 정리)을 묻는다. 쓴 양을 적고, 한도에 닿았으면 그 AI 를 쉬게 한다. → 결과"""
+        started, res = time.time(), None
+        with oops.quiet():
+            for ev in eng.start(self._once_req(eng, model, prompt, limit, jid)).events():
+                if ev["t"] == "result":
+                    res = ev
+        res = res or {"ok": False, "text": "", "usage": {}, "fail": "other"}
+        u = dict(res.get("usage") or {}, ok=bool(res.get("ok")))
+        if jid:
+            self._save_job_run(jid, kind, started, u, eng.name, model, res)
+        else:
+            self.store.add_run(None, kind, started, u, engine=eng.name, model=model)
+        if not u["ok"] and res.get("fail") == "limit":
+            self._cool(eng, res)
+        return res
 
     def _used(self):
         """모든 계정의 최근 사용률과 개별 한도 창에서 더 높은 값을 쓴다."""
@@ -642,12 +702,10 @@ class Worker:
             self._ah_c, self._ah_at = out, now
         return self._ah_c
 
+    @oops.give(0)
     def _redo_n(self, j):
         """이 일의 결과가 모자라 다시 하게 된 횟수 (사람이 다시 시킴, 검토 지적, 별로)."""
-        try:
-            return int(self.store.q("SELECT COUNT(*) n FROM marks WHERE job_id=? AND what IN ('redo','fix','down')", (j["id"],))[0]["n"])
-        except Exception:
-            return 0
+        return int(self.store.q("SELECT COUNT(*) n FROM marks WHERE job_id=? AND what IN ('redo','fix','down')", (j["id"],))[0]["n"])
 
     def _mark(self, j, eng, what):
         """일의 결과를 기록에 남긴다: 맡은 AI, 일의 종류, 그리고 그 결과를 낸 모델·분배 단계."""
@@ -664,12 +722,10 @@ class Worker:
 
     def note_redo(self, jid, what="redo"):
         """끝난 일의 결과가 모자라 다시 하게 됐다고 적는다 (다음에는 한 단계 올려 하고, 같은 모습의 일을 배울 때 쓴다)."""
-        try:
+        with oops.quiet():
             if self.store.mark_job(jid, what):
                 self._ah_c = None
                 self.forget_learned()
-        except Exception as _oops_e:
-            oops.note(_oops_e)
 
     FELL_BY = ("cool", "wait", "short", "handoff", "chosen_rest")
 
@@ -695,10 +751,8 @@ class Worker:
         free 면 한도(쉬는 AI·모델, 쓴 비율)를 생각하지 않고 세운다: 한도가 넉넉했다면 누가 맡았을지 (plopfix-336 재작업 목록)."""
         ready, cooled, ch = self._candidates(role, size=size, want=want, cat=cat)
         if isinstance(req, dict) and "pace" not in req and not free:   # 12-03 대화도 쓴 비율이 아니라 빠르기로 (바로 답하는 자리는 거의 다 쓸 때까지 그대로)
-            try:
+            with oops.quiet():
                 req["pace"] = self._pace()
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         req = dict(req or {}, role=role)
         if free:
             available = {e.name for e, _ in ready + cooled}
@@ -757,13 +811,11 @@ class Worker:
         if fu and fu.startswith(self.FIX_TEXT.split("%s")[0]):   # 12-03 검토에서 모자랐던 결과를 다시 고치는 일
             r["stuck"] = True
         if not bare:
-            try:
+            with oops.quiet():
                 r["redo"] = self._redo_n(j)
                 r["quick"] = j.get("kind") == "quick"
                 r["hist"] = self._alloc_hist()
                 r["pace"] = self._pace()
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         return r
 
     def job_kind(self, j):
@@ -860,13 +912,11 @@ class Worker:
         except Exception:
             return None
         if pick and order:   # 1.16.3 쓸 모델과 노력도 함께 (pick.model_label·effort_step …)
-            try:
+            with oops.quiet():
                 req = self._job_req(j)
                 pick = route.detail(pick, order[0][0], order[0][1], req.get("level"),
                                     "work" if (j.get("kind") != "review" or j.get("effort")) else "review",
                                     effort_override=j.get("effort") or "", req=req)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         if pick and j.get("status") == "planning" and not j.get("want"):   # firstuse-1222: 아직 일을 살펴보기 전이라 뒤에 바뀔 수 있는데 "맡겼어요"라고 하던 것
             pick["why"] = "%s 맡길 예정이에요. 일을 살펴본 뒤 바뀔 수 있어요." % route._eul(pick.get("label") or "AI")
         if pick:
@@ -1012,11 +1062,9 @@ class Worker:
                 st.update_job(target["id"], quiet=True, status="queued", step=1, error=None, finished=None, followup=follow, pos=pos)
             if target.get("parent"):
                 st.update_job(target["parent"], quiet=True, status="running", step=2, error=None, finished=None)
-            try:
+            with oops.quiet():
                 if _disp and not target.get("parent"):
                     _disp.touch_job_thread(st, target["id"])
-            except Exception as _oops_e:
-                oops.note(_oops_e)
 
         if target.get("kind") == "review" and not want:
             st.update_job(target["id"], quiet=True, pick=None)
@@ -1054,60 +1102,88 @@ class Worker:
     def _restore_cool(self):
         """plopfix-313: 저장소에 이미 소진된 Claude 한도가 남아 있으면 재시작 직후에도 바로 쉬게 둔다."""
         now = time.time()
-        try:   # plopfix-336: 한도에 닿아 쉬던 다른 AI(Gemini 등)도 다시 켠 뒤 이어서 쉬게 둔다
+        with oops.quiet():   # plopfix-336: 한도에 닿아 쉬던 다른 AI(Gemini 등)도 다시 켠 뒤 이어서 쉬게 둔다
             self.cool.update({k: float(v) for k, v in (self.store.get("engine_cool") or {}).items() if float(v) > now})
-        except Exception as _oops_e:
-            oops.note(_oops_e)
-        try:
+        with oops.quiet():
             for name, c in engines.confs().items():
                 if c.get("type") != "claude_code":
                     continue
-                resets = [r.get("reset") for r in (self.store.get(usage.limit_key("five", name)) or {}, self.store.get(usage.limit_key("week", name)) or {})
-                          if r.get("reset") and r["reset"] > now and (r.get("status") == "rejected" or (r.get("pct") or 0) >= 100)]
+                resets = [r["reset"] for r in (self.store.get(usage.limit_key(k, name)) for k in ("five", "week")) if usage.is_full(r, now)]
                 if resets:
                     self.cool[name] = max(self.cool.get(name, 0), min(resets) + 60)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
-        try:   # 플롭-460: 한도 대기로 멈춰 있던 중 서버가 다시 켜졌고 줄 선 일이 남아 있으면 한도 대기 시각도 복원한다
+        with oops.quiet():   # 플롭-460: 한도 대기로 멈춰 있던 중 서버가 다시 켜졌고 줄 선 일이 남아 있으면 한도 대기 시각도 복원한다
             lw = self.store.get("limit_wait") or {}
             until = float(lw.get("until") or 0) if isinstance(lw, dict) else 0
             if until > now and self.store.queued_ids():
                 work_engs = [e for e, _ in engines.chain("work") if e.available()]
                 if work_engs and all(self.cool.get(e.name, 0) > now for e in work_engs):
                     self.paused_until = max(self.paused_until, until)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
 
-    def _cool(self, eng, blob=""):
+    def _cool(self, eng, said=""):
         """한도에 닿은 엔진을 풀릴 때까지 쉬게 한다. 풀리는 시각을 모르면 15분.
-        plopfix-336: 안내문(blob)에 풀리는 때가 적혀 있으면("Resets in 1h13m29s") 그때까지 쉬고, 다시 켠 뒤에도 잊지 않게 적어 둔다."""
+        plopfix-336: 받은 결과(said, 안내문 글이어도 됨)에 풀리는 때가 적혀 있으면("Resets in 1h13m29s") 그때까지 쉬고, 다시 켠 뒤에도 잊지 않게 적어 둔다."""
+        blob = said if isinstance(said, str) else "%s %s" % ((said or {}).get("text") or "", (said or {}).get("stderr") or "")
         now = time.time()
         sec = reset_in(blob)
         until = now + (sec + 60 if sec else LIMIT_PAUSE)
         if _billing(blob):   # credit-1210 충전 잔액이 없으면 한도 시각과 상관없이 길게 쉰다
             until = now + _BILLING_PAUSE
         elif eng.type == "claude_code":
-            resets = [r.get("reset") for r in (self.store.get(usage.limit_key("five", eng.name)) or {}, self.store.get(usage.limit_key("week", eng.name)) or {})
-                      if r.get("reset") and r["reset"] > now and (r.get("status") == "rejected" or (r.get("pct") or 0) >= 100)]
+            resets = [r["reset"] for r in (self.store.get(usage.limit_key(k, eng.name)) for k in ("five", "week")) if usage.is_full(r, now)]
             if resets:
                 until = min(resets) + 60
         if not sec and not _billing(blob) and eng.type != "claude_code":   # watch-1210: 풀리는 때를 모르는 안내가 앞서 알아 둔 더 긴 쉼(예: Gemini 60시간)을 15분으로 덮지 않게
             until = max(until, float(self.cool.get(eng.name) or 0))
         self.cool[eng.name] = until
-        try:
+        with oops.quiet():
             self.store.set("engine_cool", {k: v for k, v in self.cool.items() if v > now})
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return until
 
-    def clear_cooldown(self, engine=None):
-        """쿨다운(엔진·모델 한도 대기)과 한도 일시정지를 푼다. engine 을 주면 그 엔진만, None 이면 모두."""
+    def _rest(self, jid, until):
+        """한도에 걸린 일을 쉬게 한다. 다른 AI 가 일할 수 있으면 이 일만 쉬고 나머지는 그 AI 가 한다.
+        일할 AI 가 하나도 없을 때만 모두 쉰다 (일 하나 때문에 다른 AI 가 비어 있는데도 한 달에 90시간을 모두 쉬었다)."""
+        now = time.time()
+        if any(e.available() and self.cool.get(e.name, 0) <= now for e, _ in engines.chain("work")):
+            j = self.store.job(jid) or {}
+            with self.lock:
+                self.resting[jid] = {"until": until, "want": j.get("want"), "followup": j.get("followup")}
+            self._save_rest()
+        else:
+            self.paused_until = until
+            self.store.set("limit_wait", {"until": until})
+
+    def _save_rest(self):
+        with self.lock:
+            rows = {str(k): v for k, v in self.resting.items()}
+        self.store.set("limit_rest", rows or None)
+
+    def _rested(self, j):
+        """이 일이 더 쉬어야 하면 그 시각, 아니면 0. 그사이 AI 를 바꾸거나 말을 보탠 일은 쉬지 않는다."""
+        r = self.resting.get(j["id"])
+        return r["until"] if r and r["until"] > time.time() and (r["want"], r["followup"]) == (j.get("want"), j.get("followup")) else 0
+
+    def _rest_line(self, eng, result, names, until, quick=False):
+        """왜 멈췄고 언제 이어서 하는지 한 줄."""
+        when = time.strftime("%m월 %d일 %H:%M", time.localtime(until))
+        if result.get("subtype") == "billing":
+            return ("%s 충전 잔액이 없어 기다리는 중이에요. %s쯤 다시 해 볼게요." if quick else "%s 충전 잔액이 없어 멈췄어요. %s쯤 다시 해 봐요.") % (eng.label, when)
+        if result.get("fail") == "limit":
+            return ("%s 사용 한도에 닿아 기다리는 중이에요. %s쯤 풀리면 자동으로 이어서 할게요." if quick else
+                    "%s 사용 한도에 닿아 멈췄어요. %s쯤 자동으로 이어서 합니다.") % (eng.label, when)
+        # 앞 AI 가 한도라 이어받은 AI 가 다른 까닭으로 멈춘 것
+        first = min(((self.cool[n], n) for n in names if self.cool.get(n, 0) > time.time()), default=(0, ""))[1]
+        first = getattr(engines.get(first), "label", "") or "앞 AI"
+        return ("%s에서 끝내지 못해 기다리는 중이에요. %s 한도가 풀리는 %s쯤 이어서 할게요." if quick else
+                "%s에서 끝내지 못해 멈췄어요. %s 한도가 풀리는 %s쯤 자동으로 이어서 해요.") % (eng.label, first, when)
+
+    def clear_cooldown(self, engine=None, keep=()):
+        """쿨다운(엔진·모델 한도 대기)과 한도 일시정지를 푼다. engine 을 주면 그 엔진만(keep 에 적은 모델은 계속 쉼), None 이면 모두."""
         now = time.time()
         with self.lock:
             if engine:
                 ec = [engine] if self.cool.pop(engine, 0) > now else []
                 mc = []
-                for k in [k for k in self.mcool if k.partition(":")[0] == engine]:
+                for k in [k for k in self.mcool if k.partition(":")[0] == engine and k.partition(":")[2] not in keep]:
                     if self.mcool.pop(k, 0) > now:
                         mc.append(k)
             else:
@@ -1117,21 +1193,19 @@ class Worker:
                 self.mcool.clear()
             was_paused = self.paused_until > now
             self.paused_until = 0
+            self.resting.clear()
             rem_cool = {k: v for k, v in self.cool.items() if v > now}
             rem_mcool = {k: v for k, v in self.mcool.items() if v > now}
-        try:
+        with oops.quiet():
             self.store.set("engine_cool", rem_cool)
             self.store.set("model_cool", {"until": rem_mcool, "default": dict(self.mdefault)})
+            self._save_rest()
             if self.store.get("limit_wait"):
                 self.store.set("limit_wait", None)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         self.store.changed()
         self.wake.set()
-        try:   # 플롭-460: 쿨다운이 풀리면 한도 때문에 못 답한 대화·링크도 기다리지 않고 바로 복구한다
+        with oops.quiet():   # 플롭-460: 쿨다운이 풀리면 한도 때문에 못 답한 대화·링크도 기다리지 않고 바로 복구한다
             talkretry.wake(reset_gap=True)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return {"engines": ec, "models": mc, "paused": was_paused}
 
     # ---- 모델마다 따로인 한도 (1.11.5): Fable 한도가 차도 Claude 전체를 쉬게 하지 않고 Opus 로 넘어간다
@@ -1196,11 +1270,9 @@ class Worker:
             eng = engines.get(d["name"])
             if eng:
                 d["good"] = route.good_names(eng)   # 이 AI 가 잘하는 일 (v1.9, 설정 화면용)
-                try:   # 능력 카드와 그동안의 기록 (v1.10)
+                with oops.quiet():   # 능력 카드와 그동안의 기록 (v1.10)
                     d["card"] = route.card(eng)
                     d["card"]["good"] = route.goods(eng)
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
                 self._learned()
                 rec = self._records.get(d["name"])
                 if rec:
@@ -1343,35 +1415,56 @@ class Worker:
                         back["followup"] = None
                     self.store.update_job(jid, **back)
 
-    def _talk_lines(self, made, raw="", n=6, within=90 * 60):
-        """1.16.6 made(시각) 직전 within 초 안에 나눈 대화 n 줄. 사용자가 보낸 그 글 자체는 뺀다."""
+    @staticmethod
+    def _flat(text):
+        """견주려고 다듬은 글: 붙은 것과 끝의 프로젝트 표시를 떼고 빈칸을 하나로."""
+        return " ".join(rules.strip_tag(str(text or "").partition(ATT_MARK)[0].strip())[0].split())
+
+    def _talk_lines(self, made, said=(), n=6, within=90 * 60):
+        """1.16.6 made(시각) 직전 within 초 안에 나눈 대화 n 줄. said(이 일을 맡긴 글)는 빼고, 그 글에 plop 이 한 답은 그렇다고 적는다."""
         try:
-            rows = self.store.q("SELECT role, text, at FROM talk WHERE at <= ? AND at >= ? ORDER BY id DESC LIMIT ?",
+            rows = self.store.q("SELECT id, role, text, at, extra FROM talk WHERE at <= ? AND at >= ? ORDER BY id DESC LIMIT ?",
                                 (float(made) + 5, float(made) - within, n + 4))
         except Exception:
             return []
-        raw = " ".join(str(raw or "").split(ATT_MARK)[0].split())
-        out = []
+        said = [x for x in map(self._flat, said) if x]
+        own = lambda t: any(t == x or (len(t) > 20 and t in x) or (len(x) > 20 and x in t) for x in said)
+        out, mine = [], set()
         for r in reversed(list(rows)):
-            t = " ".join(str(r["text"] or "").split(ATT_MARK)[0].split())
-            if not t or (r["role"] == "me" and raw and (t in raw or raw in t)):
+            t, me, who = self._flat(r["text"]), r["role"] == "me", "사용자"
+            if me and own(t):
+                mine.add(r["id"])
                 continue
-            out.append("%s %s: %s" % (time.strftime("%H:%M", time.localtime(r["at"])), "사용자" if r["role"] == "me" else "플롭", t[:400]))
+            if not me:
+                try:
+                    answered = json.loads(r["extra"] or "{}").get("reply_to") in mine
+                except (ValueError, TypeError, AttributeError):
+                    answered = False
+                if t.startswith(RELAY) or (answered and _ACK.fullmatch(t)):   # 접수했다는 말은 알려 주는 것이 없다
+                    continue
+                who = "플롭(이 글에 한 답)" if answered else "플롭"
+            if t:
+                out.append("%s %s: %s" % (time.strftime("%H:%M", time.localtime(r["at"])), who, t[:400]))
         return out[-n:]
 
     def _plan_talk_lines(self, entry):
-        """plopfix-661: 지시어·짧은 말이 있을 때만 90분 대화를 싣고, 독립 요청은 직전 10분 대화만 싣는다."""
-        made = (entry or {}).get("created") or time.time()
-        raw = str((entry or {}).get("text") or "")
-        if config.get().get("plan_prune", True) is False:
-            return self._talk_lines(made, raw)
-        body = raw.split(ATT_MARK)[0].strip()
-        if len(body) <= 20 or self.PLAN_REF_RX.search(body):
-            return self._talk_lines(made, raw, n=4, within=90 * 60)
-        return self._talk_lines(made, raw, n=3, within=10 * 60)
+        """나누기에 함께 보일 앞 대화. 가리키는 낱말이 있는지 따지지 않고 언제나 싣는다: 이어지는 말인지는 AI 가 읽고 안다."""
+        entry = entry or {}
+        return self._talk_lines(entry.get("created") or time.time(), [entry.get("text")], n=4)
 
-    def _talk_context(self, j):
-        lines = self._talk_lines(j.get("created") or time.time(), j.get("raw"))
+    def _asked(self, j, entry, xb=None, jid=None):
+        """이 일을 맡긴 사용자의 글. 한 글에서 여러 일이 나왔으면 이 일의 몫과 글 전체를 함께 보인다: 조건과 사정은 다른 문장에 있기도 하다."""
+        cut = (lambda t, name: xb.message(jid or j["id"], t, name)) if xb else (lambda t, name: t)
+        raw, whole = str(j.get("raw") or ""), str((entry or {}).get("text") or "").partition(ATT_MARK)[0].strip()
+        part, all_ = self._flat(raw), self._flat(whole)
+        if not all_ or part == all_ or (entry or {}).get("src") == "room":   # 대화방에서 스레드마다 따로 맡긴 글은 제 몫만 본다
+            return cut(raw, "원문-전체")
+        if part in all_:
+            return "%s\n\n[이 말이 들어 있던 글 전체 - 사정과 조건을 읽는 데 쓴다. 여기 든 다른 부탁은 이 일이 아니다]\n%s" % (cut(raw, "원문-전체"), cut(whole, "접수-전체"))
+        return "%s\n\n[이 글에서 이 일의 몫 - plop 이 앞 대화까지 읽고 풀어 쓴 말. 글의 다른 부탁은 이 일이 아니다]\n%s" % (cut(whole, "접수-전체"), cut(raw, "원문-전체"))
+
+    def _talk_context(self, j, entry=None):
+        lines = self._talk_lines(j.get("created") or time.time(), [(entry or {}).get("text"), j.get("raw")])
         if not lines:
             return ""
         return ("\n\n[이 일을 맡기기 전에 나눈 대화 - 원문이 무엇을 가리키는지 알아듣는 데 쓴다. 대화 속 다른 부탁을 새로 하지는 않는다]\n" + "\n".join(lines))
@@ -1415,12 +1508,10 @@ class Worker:
             self.store.note(jid, "plop 이 다시 켜졌지만 하던 %s 를 끊지 않고 그대로 이어받았어요." % eng.label, quiet=True)
             threading.Thread(target=self._slot, args=(jid,), daemon=True).start()
         if fixws:
-            try:
+            with oops.quiet():
                 import fixrelease
                 fixws.sweep(HERE, lambda i: (self.store.job(i) or {}).get("status") in (None, "done", "failed", "canceled")
                             and not fixrelease.pending(self.store, i))
-            except Exception as _oops_e:
-                oops.note(_oops_e)
 
     def start(self):
         for _ in range(2):  # 나누기는 둘까지 동시에
@@ -1428,29 +1519,25 @@ class Worker:
         try:
             self._adopt()
         except Exception as e:
-            sys.stderr.write("[hub] 이어받기 실패: %s\n" % type(e).__name__)
+            sys.stderr.write("[plop] 이어받기 실패: %s\n" % type(e).__name__)
         self.dispatch_thread = threading.Thread(target=self._work_loop, daemon=True, name="plop-dispatch")
         self.dispatch_thread.start()
-        for _ in range(max(1, min(4, int(config.get().get("talk_parallel") or 2)))):   # talkfast-1203 대화도 둘까지 동시에
+        for _ in range(max(1, min(4, int(config.get().get("talk_parallel") or 3)))):   # talkfast-1203 대화도 동시에
             threading.Thread(target=self._talk_loop, daemon=True).start()
         threading.Thread(target=self._warm_keeper, daemon=True).start()   # talkfast-1203
         talkretry.start(self)   # 12-03 한도·재시작으로 못 답한 링크 대화는 AI 가 풀리면 저절로 다시
         for name in engines.confs():   # 엔진이 내놓는 모델 목록을 미리 알아 둔다 (일에 맞는 모델 고르기, v1.10)
-            try:
+            with oops.quiet():
                 e = engines.get(name)
                 if e and e.type != "openai":
                     e.models()
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         # 서버가 꺼질 때 정리 중이던 글은 규칙으로 나눈 그대로 줄에 세운다
         for r in self.store.q("SELECT id FROM jobs WHERE status='planning'"):
             self._queue_job(r["id"])
         # 미션이 다 끝났는데 마무리하기 전에 서버가 꺼졌던 프로젝트를 마저 마무리한다 (v1.11)
         for r in self.store.q("SELECT id FROM jobs WHERE kind='project' AND status IN ('running','failed') AND followup IS NULL"):
-            try:
+            with oops.quiet():
                 self._project_step(r["id"])
-            except Exception as _oops_e:
-                oops.note(_oops_e)
 
     def status(self):
         if self.store.get("paused"):
@@ -1459,13 +1546,13 @@ class Worker:
 
     # ------------------------------------------------------------ 글 나누기
     def capture(self, text, src, mode="auto", want=None, att="", many=None):
-        """질문은 바로 답하는 쪽으로, 맡기는 일은 목록으로 가른다.
-        일은 6초 약속대로 규칙으로 바로 나눠 돌려주고, Claude 가 다듬은 것은 뒤에 고쳐 넣는다."""
+        """받은 말을 가른다. 쓸 AI 가 있으면 대화 AI 가 앞 대화까지 읽고 답할지, 일로 맡길지, 적어 둘지를 정한다(_talk_split).
+        없으면 낱말 규칙이 가른다(_capture_rules). 맡기기로 정해 보낸 글은 묻지 않고 그대로 일이 된다."""
         if askmany and mode != "task" and not want:   # "둘 다한테 물어봐": 여러 AI 가 따로 답하고 나란히 보인다
             try:
                 out = askmany.capture(self, text, src, many, att)
             except Exception as e:
-                sys.stderr.write("[hub] askmany error %s\n" % type(e).__name__)
+                sys.stderr.write("[plop] askmany error %s\n" % type(e).__name__)
                 out = None
             if out is not None:
                 return out
@@ -1473,28 +1560,60 @@ class Worker:
             out = heldbox.join(self, text, src, mode, want, att)
             if out is not None:
                 return out
-        if not want:  # "제미나이로 조사해 줘"처럼 글에서 AI 를 짚어 말했으면 그 AI 에게
-            try:
-                hit = route.named(text, [e for e in (engines.get(n) for n in engines.confs()) if e])
-                if hit and engines.get(hit).available():
-                    want = hit
-            except Exception as _oops_e:
-                oops.note(_oops_e)
+        want = want or self.named(text)
         bare, tag = rules.strip_tag(text)   # 1.16.9 "(프로젝트: 여행)" 표시는 가를 때 떼고, 일·대화에는 다시 붙인다
         tag_line = ("\n" + tag) if tag else ""
         early = self._capture_me_drop(bare if tag else text, src, mode, want, att)   # 기억을 다루는 말, 설명 없이 던진 주소·파일은 나누지 않고 바로
         if early is not None:
             return early
         if mode == "talk" and tag:   # room-1217 프로젝트 대화방(사용자 결정 12-18): 가르지 않고 대화로 답한다. 맡길 일은 답하는 AI 가 `[일로 넘김]` 줄로 그 프로젝트의 줄에 넘긴다
-            q = text.strip() + att
-            me = self.store.add_talk("me", q)
-            reply = self.store.add_talk("hub", "", done=False, extra={"reply_to": me})
-            self.store.changed()
-            self.talk_q.put((reply, q, src, False, want, "room:" + rules.tag_name(tag)))
-            return {"parts": [], "talk": {"id": me, "reply_id": reply}}
+            return {"parts": [], "talk": self._to_talk(text.strip() + att, src, want=want, hint="room:" + rules.tag_name(tag))}
         if mode == "talk":
             mode = "auto"
-        pieces = [text] if src == "signal" else rules.split(text)[:8]   # polish4-1210: 바깥 신호 글(구분선으로 감싼 자료)은 줄마다 나누지 않는다
+        ai = self.front(src, want, bare)
+        if ai and mode != "task":
+            out = {"parts": [], "talk": self._to_talk(text.strip() + att, src, forced=mode == "ask", want=want)}
+            if mode == "auto":
+                out["pending"] = True   # 답할지 맡길지는 대화 AI 가 정한다. 정해지면 event: route 가 간다(talkroute)
+            return out
+        return self._capture_rules(text, src, mode, want, att, tag_line, whole=ai)
+
+    @staticmethod
+    def named(text):
+        """"제미나이로 조사해 줘"처럼 글에서 AI 를 짚어 말했으면 그 AI 의 이름 (지금 쓸 수 있을 때만)."""
+        try:
+            hit = route.named(text, [e for e in (engines.get(n) for n in engines.confs()) if e])
+            return hit if hit and engines.get(hit).available() else None
+        except Exception as _oops_e:
+            oops.note(_oops_e)
+            return None
+
+    def front(self, src="", want=None, text=""):
+        """받은 말을 AI 가 읽고 가를 수 있나. 한도로 모두 쉬거나 몇 분씩 걸리는 내 컴퓨터의 AI 뿐이면 규칙이 가른다."""
+        if src in ("signal", "schedule") or config.get().get("talk_front") is False:   # 바깥 신호와 예약은 이미 맡기기로 정해진 글이다
+            return False
+        ready = self._candidates("talk", want=want, cat=rules.cat(text) if text else None)[0]
+        return any(e.auth != "local" for e, _ in ready)
+
+    def reads(self, text, src="", mode="auto", want=None):
+        """이 말을 대화 AI 가 읽고 가르나. 낱말을 보고 먼저 처리하는 길들이 비켜설지 묻는다(plain.read_by_ai)."""
+        return mode != "task" and self.front(src, want or self.named(text), text)
+
+    def _to_talk(self, q, src, forced=False, want=None, hint=None, drop=None):
+        """말을 대화 기록에 적고 답할 자리를 만들어 대화 AI 의 차례에 세운다 → {"id": 내 말, "reply_id": 답할 자리}"""
+        me = self.store.add_talk("me", q)
+        reply = self.store.add_talk("hub", "", done=False, extra={"reply_to": me})
+        self._talk_made(reply, me)
+        if drop:
+            self.drops[reply] = drop
+        self.store.changed()
+        self.talk_q.put((reply, q, src, forced, want, hint))
+        return {"id": me, "reply_id": reply}
+
+    def _capture_rules(self, text, src, mode, want, att, tag_line="", whole=False):
+        """AI 없이 낱말 규칙(rules)으로 가른다. 바로 나눠 돌려주고, 나누는 AI 가 다듬은 것은 뒤에 고쳐 넣는다.
+        whole: 곧 나누는 AI 가 읽고 나눌 글이라 미리 쪼개지 않는다(미리 만든 카드가 생겼다 사라지지 않게)."""
+        pieces = [text] if src == "signal" or (whole and mode == "task") else rules.split(text)[:8]   # polish4-1210: 바깥 신호 글(구분선으로 감싼 자료)은 줄마다 나누지 않는다
         kept = [p for p in pieces if (aboutme.command(p) or {}).get("op") == "add"] if mode == "auto" and len(pieces) > 1 else []
         if kept:   # 일 사이에 섞인 "앞으로 …는 …해 줘"는 일로 돌리지 않고 기억해 둔다
             pieces = [p for p in pieces if p not in kept]
@@ -1521,7 +1640,7 @@ class Worker:
             try:
                 out = self._capture_light(pieces[0], src, mode, want, att)
             except Exception as e:
-                sys.stderr.write("[hub] light lane error %s\n" % type(e).__name__)
+                sys.stderr.write("[plop] light lane error %s\n" % type(e).__name__)
                 out = None
             if out is not None:
                 return out
@@ -1569,12 +1688,7 @@ class Worker:
                 texts[-1] += att
             out["feedback"], out["talk"] = self._feedback(texts, src)
         if asks:
-            q = "\n".join(asks) + tag_line + att
-            mine = self.store.add_talk("me", q)
-            reply = self.store.add_talk("hub", "", done=False, extra={"reply_to": mine})
-            out["talk"] = {"id": mine, "reply_id": reply}
-            self.store.changed()
-            self.talk_q.put((reply, q, src, mode == "ask", want, None))
+            out["talk"] = self._to_talk("\n".join(asks) + tag_line + att, src, forced=mode == "ask", want=want)
         return out
 
     # ------------------------------------------------------------ 찾기와 가벼운 부탁 (v1.12)
@@ -1589,18 +1703,10 @@ class Worker:
         f = rules.find(text) if not att and self._light_conf("find").get("lane", True) else None
         if f and not f["deep"]:
             if f["where"] in ("photo", "file"):
-                return self._find_mac(text, f)
-            if f["where"] == "plop":
-                out = self._find_plop(text, f)
-                if out is not None:
-                    return out
-            if f["where"] == "web":
-                me = self.store.add_talk("me", text)
-                reply = self.store.add_talk("hub", "", done=False, extra={"reply_to": me})
-                self.store.changed()
-                self.talk_q.put((reply, text, src, mode == "ask", want, "web"))
-                return {"parts": [], "talk": {"id": me, "reply_id": reply}, "find": {"where": "web", "q": f["q"]}}
-            return None
+                msg, found = self._find_mac(f["q"], f["where"], text)
+                return {"parts": [], "talk": self._say(text, msg, {"find": found}), "find": {k: found[k] for k in ("where", "q", "total")}}
+            old = self._find_plop(f["q"]) if f["where"] == "plop" else None
+            return {"parts": [], "talk": self._say(text, old[0], {"find": old[1]}), "find": {k: old[1][k] for k in ("where", "q", "total")}} if old else None
         if mode == "auto" and not f and config.get().get("quick", True) and rules.quick(text):
             return self._capture_quick(text, src, want, att)
         return None
@@ -1611,45 +1717,44 @@ class Worker:
         self.store.changed()
         return {"id": me, "reply_id": reply}
 
-    def _find_mac(self, text, f):
-        """Mac 의 파일·사진에서 찾아 바로 보여 준다 (AI 를 쓰지 않는다). 애매하면 최근 것부터 보여 주고 좁히는 단추를 단다."""
-        photo = f["where"] == "photo"
+    def _find_mac(self, q, where, said=""):
+        """이 Mac 의 파일·사진에서 찾는다 (AI 를 쓰지 않는다) → (보일 글, talk.extra.find). 무엇인지 말이 없으면 최근 것부터 보여 주고 좁히는 단추를 단다."""
+        photo = where == "photo"
         thing = "사진" if photo else "파일"
-        limit = int(find.conf().get("limit") or 12)
-        res = find.mac(f["q"], f["where"], limit=limit, mine=bool(re.search(r"내가\s*(찍|받|저장|캡처|캡쳐)", text)))
-        places = [find.root_name(r) for r in find.roots()]
-        chips = []
-        q = " ".join(res["words"])
+        res = find.mac(q, where, limit=int(find.conf().get("limit") or 12), mine=bool(re.search(r"내가\s*(찍|받|저장|캡처|캡쳐)", said or q)))
+        places = [find.root_name(r) for r in res["roots"]]
+        chips, words, vague = [], " ".join(res["words"]), not res["words"]
         if not res["items"]:
-            msg = "%s%s 찾지 못했어요. 찾아본 곳은 %s예요." % (("'%s'에 맞는 " % f["q"]) if not f["vague"] else "최근 ", thing + "을", ", ".join(places))
-            if q:
-                chips.append({"label": "인터넷에서 찾기", "send": "%s 인터넷에서 검색해 줘" % f["q"], "mode": "ask"})
-            if photo and q:
-                chips.append({"label": "사진을 열어 보며 찾기", "send": "Mac 에 있는 사진들을 직접 열어 보고 '%s'에 맞는 것을 찾아서 어디 있는지 알려 줘" % f["q"], "mode": "task"})
+            msg = "%s%s 찾지 못했어요. 찾아본 곳은 %s예요." % ("최근 " if vague else "'%s'에 맞는 " % q, thing + "을", ", ".join(places))
+            if words:
+                chips.append({"label": "인터넷에서 찾기", "send": "%s 인터넷에서 검색해 줘" % q, "mode": "ask"})
+            if photo and words:
+                chips.append({"label": "사진을 열어 보며 찾기", "send": "Mac 에 있는 사진들을 직접 열어 보고 '%s'에 맞는 것을 찾아서 어디 있는지 알려 줘" % q, "mode": "task"})
         else:
             n, total = len(res["items"]), res["total"]
-            if f["vague"] or res.get("days"):
-                msg = "무엇을 찾는지 말이 없어서 최근 %s부터 보여 줄게요." % thing
+            if vague or res.get("days"):
+                msg = "최근 %s부터 보여 줄게요." % thing
                 msg += " %d개 가운데 최근 %d개예요." % (total, n) if total > n else " %d개예요." % n
+            elif res["loose"]:
+                msg = "'%s'에 꼭 맞는 이름은 없어서 비슷한 것 %d개를 찾았어요." % (words, total)
             else:
                 msg = "%d개 찾았어요." % total if total <= n else "%d개 찾았어요. 최근 %d개부터 보여 줄게요." % (total, n)
             msg += "\n" + "\n".join("- %s · %s · %s" % (it["name"], it["where"], it["day"]) for it in res["items"])
-            if f["vague"] or total > n:   # 좁히는 단추: 누르면 그 말로 다시 찾는다
-                base = (q + " ") if q else ""
+            if vague or total > n:   # 좁히는 단추: 누르면 그 말로 다시 찾는다
+                base = (words + " ") if words else ""
                 if photo and res.get("kind") != "shot":
                     chips.append({"label": "스크린샷만", "send": "%s스크린샷 찾아줘" % base})
                 if not res.get("when"):
                     chips.append({"label": "오늘 것만", "send": "오늘 %s%s 찾아줘" % (base, thing)})
                     chips.append({"label": "이번 주", "send": "이번 주 %s%s 찾아줘" % (base, thing)})
-                chips.append({"label": "다운로드에서", "send": "다운로드 폴더에서 %s%s 찾아줘" % (base, thing)})
-        extra = {"find": {"where": f["where"], "q": f["q"], "total": res["total"], "items": res["items"], "places": places}}
-        if chips:
-            extra["find"]["chips"] = chips
-        return {"parts": [], "talk": self._say(text, msg, extra), "find": {"where": f["where"], "q": f["q"], "total": res["total"]}}
+                if len(places) > 1:
+                    chips.append({"label": "다운로드에서", "send": "다운로드 폴더에서 %s%s 찾아줘" % (base, thing)})
+        out = {"where": where, "q": q, "total": res["total"], "items": res["items"], "places": places}
+        return msg, dict(out, chips=chips) if chips else out
 
-    def _find_plop(self, text, f):
-        """플롭이 끝낸 일에서 찾는다. 하나도 없으면 None (대화 AI 가 현황을 보고 답하게 둔다)."""
-        res = find.plop(f["q"], self.store, limit=6)
+    def _find_plop(self, q):
+        """플롭이 끝낸 일에서 찾는다 → (보일 글, talk.extra.find). 하나도 없으면 None (대화 AI 가 현황을 보고 답하게 둔다)."""
+        res = find.plop(q, self.store, limit=6)
         if not res["items"] or (not res["words"] and not res["when"]):
             return None
         items = []
@@ -1660,8 +1765,7 @@ class Worker:
             items.append(d)
         msg = "plop 이 한 일에서 %d개 찾았어요.\n" % res["total"] + "\n".join(
             "- %s · %s%s" % (it["title"], it["day"], (" · " + it["summary"][:80]) if it.get("summary") else "") for it in items)
-        extra = {"find": {"where": "plop", "q": f["q"], "total": res["total"], "items": items}}
-        return {"parts": [], "talk": self._say(text, msg, extra), "find": {"where": "plop", "q": f["q"], "total": res["total"]}}
+        return msg, {"where": "plop", "q": q, "total": res["total"], "items": items}
 
     def _capture_quick(self, text, src, want, att):
         """금방 끝나는 부탁: 일 목록에 올리지 않고, 가볍게 시작해 답을 대화 말풍선에 적는다. 허락·동시 처리·램 문지기는 보통 일과 같은 길을 탄다."""
@@ -1712,7 +1816,7 @@ class Worker:
                 return "", None
             return block, "최근 %s %d장을 찾아 붙였어요 (가장 최근: %s)." % (name, len(got), find.day_text(got[0][1]))
         except Exception as e:
-            sys.stderr.write("[hub] ref attach error %s\n" % type(e).__name__)
+            sys.stderr.write("[plop] ref attach error %s\n" % type(e).__name__)
             return "", None
 
     def _capture_me_drop(self, text, src, mode, want, att):
@@ -1720,6 +1824,8 @@ class Worker:
         if mode == "task":
             return None
         cmd = aboutme.command(text, has_maybe=bool(aboutme.brief(self.store)["maybe"])) if not att else None
+        if cmd and self.reads(text, src, mode, want) and not aboutme.plainly(self.store, text, cmd):
+            cmd = None
         if cmd:
             out = {"parts": [], "me": cmd["op"]}
             if cmd["op"] == "mine":   # "내일 3시 치과 기억해 줘"는 오래 둘 사정이 아니라 잊지 말아야 할 일
@@ -1736,6 +1842,8 @@ class Worker:
             self.store.changed()
             return out
         lcmd = linkmemo.command(text) if (linkmemo and not att) else None
+        if lcmd and self.reads(text, src, mode, want) and not linkmemo.plainly(self.store, lcmd):
+            lcmd = None
         if lcmd:
             res = linkmemo.handle_command(self.store, self, lcmd)
             me = self.store.add_talk("me", text)
@@ -1744,46 +1852,34 @@ class Worker:
             if res.get("parts"):
                 self.wake.set()
             return {"parts": res.get("parts") or [], "memo": lcmd["op"], "talk": {"id": me, "reply_id": rep}}
-        d = dropin.look(text, att) if dropin.settings()["on"] else None
-        if d and (d["bare"] or (linkmemo and linkmemo.is_memo_link(text))):
-            if not d["bare"]:
-                d = dict(d, want_action="memo")
-            q = text + att
-            me = self.store.add_talk("me", q)
-            reply = self.store.add_talk("hub", "", done=False, extra={"reply_to": me})
-            self.drops[reply] = d
-            self.store.changed()
-            self.talk_q.put((reply, q, src, True, want, "drop"))
-            return {"parts": [], "talk": {"id": me, "reply_id": reply}, "drop": [i["type"] for i in d["items"]]}
+        d = dropin.thrown(text, att, by_ai=self.reads(text, src, mode, want))
+        if d:
+            return {"parts": [], "talk": self._to_talk(text + att, src, forced=True, want=want, hint="drop", drop=d),
+                    "drop": [i["type"] for i in d["items"]]}
         return None
 
     FEEDBACK_NOTE = "plop 피드백으로 적어 뒀어요. plop 을 만드는 쪽에서 읽고 고칩니다."
 
     # ------------------------------------------------------------ v1.13 바깥 연결 (캘린더·메일·드라이브)
-    @staticmethod
-    def _link_plan(text):
+    def _link_plan(self, text, act=None):
         try:
-            return connectors.plan(str(text or "").split(ATT_MARK)[0])
+            rest = [n for n, until in list(self.cool.items()) if until > time.time()] + [n for n, pct in self._used().items() if pct >= 100]
+            return connectors.plan(str(text or "").split(ATT_MARK)[0], resting=rest, act=act)
         except Exception:
             return None
-
-    @staticmethod
-    def _link_read(link):
-        """askfirst-1203: 바깥 연결 낱말이 든 물음을 일로 바로 보내지 않을 때, 그 연결의 보기 도구만 열어 대화로 답하게 한다."""
-        try:
-            engs = list(link.get("engines") or [])
-            names = connectors.tools(link["kind"], engs[0], ("read",)) if engs else []
-            if names:
-                return {"route": "light", "kind": link["kind"], "engine": engs[0], "tools": names,
-                        "guide": connectors.guide(link["kind"], "read")}
-        except Exception as _oops_e:
-            oops.note(_oops_e)
-        return None
 
     def _link_ask(self, text):
         """일 목록이 아니라 대화로 가야 하는 연결 부탁: 보기만 하는 것, 연결이 없다는 안내."""
         p = self._link_plan(text)
         return bool(p and p["route"] in ("reply", "light"))
+
+    def _link_look(self, q, ans, cuts):
+        """답하는 AI 가 앞 대화를 읽고 넘긴 말("그 다음 날은?" → "내일 캘린더 일정이 몇 개인지 알려 주기")이 연결을 보기만 하면 되는 것이면 그 풀어 쓴 뜻.
+        일로 만들면 몇 분이 걸리므로, 그 연결을 열어 이 자리에서 다시 답하게 한다."""
+        own, line = self._link_plan(q), " ".join(p for _, p in cuts)
+        if any(m != MARK_TASK or not p for m, p in cuts) or ans and not _ACK.fullmatch(ans) or own and own["route"] == "task":
+            return None
+        return line if self._link_ask(line) else None
 
     def _feedback(self, texts, src, reply=None, say=True):
         """플롭 자체에 대한 의견을 적어 두고, 대화에 받았다고 알린다."""
@@ -1816,110 +1912,15 @@ class Worker:
             fid = self.store.add_feedback(str(j.get("raw") or j["title"]), src, quiet=True)
             self.store.set_feedback(fid, "taken", "바로 고치는 중")  # split-1210 일 번호는 화면에 안 보임
 
-    def _talk_onepass_ok(self, pieces, q="", att="", fixes=None):
-        """plopfix-661 3단계: 대화 AI 가 이미 해석해 넘긴 단일 가벼운 일은 추가 plan 호출(이중 정리)을 생략한다.
-        새로 만들기·설계·시안·앞일 수정·복합·첨부·위험·로컬 전용은 기존 plan 경로로 보내 브리프·미션·병합을 100% 보장한다."""
-        if config.get().get("talk_onepass", True) is False:
-            return False
-        if att or not pieces or len(pieces) != 1:
-            return False
-        piece = str(pieces[0] or "").strip()
-        q_body = str(q or "").split(ATT_MARK)[0].strip()
-        clean_p = re.sub(r"\(프로젝트:\s*[^)\n]{1,40}\)\s*$", "", piece).strip()
-        clean_q = re.sub(r"\(프로젝트:\s*[^)\n]{1,40}\)\s*$", "", q_body).strip()
-        lines = [ln.strip() for ln in clean_p.splitlines() if ln.strip()]
-        if not clean_p or len(clean_p) < 4 or len(clean_p) > 220 or len(lines) > 3:
-            return False
-        if len(rules.split(clean_p)) > 1:
-            return False
-        if rules.is_mine(clean_p):
-            return False
-        for txt in (clean_p, clean_q):
-            if not txt:
-                continue
-            if self.PLAN_MAKE_RX.search(txt) or self.PLAN_REF_RX.search(txt):
-                return False
-            if self.ASK_SPLIT.search(txt) or self.ASK_COUNCIL.search(txt):
-                return False
-        cat = rules.cat(clean_p)
-        if cat and cat in (config.get().get("local_only_cats") or []):
-            return False
-        req = route.request(clean_p, role="plan")
-        kinds = set(route.rule_kinds(clean_p))
-        if "files" in kinds and "longread" in kinds and not re.search(r"pdf|논문|보고서|영상|유튜브|요약|다\s*읽|전부\s*읽", clean_p, re.I):
-            kinds.discard("longread")
-        if req.get("risk") or req.get("feel") or "media" in kinds or len(kinds) >= 2:
-            return False
-        return True
-
-    def _capture_onepass(self, raw_q, piece, src, want=None, fix=False, note=None):
-        """plopfix-661 3단계: 대화 AI 가 해석을 마친 단일 가벼운 일을 plan 대기 없이 즉시 queued + 줄 카드로 올린다."""
-        clean_p = re.sub(r"\(프로젝트:\s*[^)\n]{1,40}\)\s*$", "", str(piece or "").strip()).strip()
-        cat = rules.cat(clean_p)
-        kinds = route.rule_kinds(clean_p)
-        if "files" in kinds and "longread" in kinds and not re.search(r"pdf|논문|보고서|영상|유튜브|요약|다\s*읽|전부\s*읽", clean_p, re.I):
-            kinds = [k for k in kinds if k != "longread"]
-        need = kinds[0] if kinds else None
-        lvl = "easy" if need in ("files", "simple") else "normal"
-        title = rules.tidy(clean_p)[:24] or clean_p[:24]
-        is_change = bool(re.search(r"고쳐|고치|수정|바꿔|변경|넣어|등록|추가|설정|정리|옮겨|지워|켜|꺼", clean_p))
-        plan = ([{"t": "현재 상태 확인", "who": "plop", "s": "w"},
-                 {"t": "요청 처리", "who": "plop", "s": "w"},
-                 {"t": "결과 확인", "who": "plop", "s": "w"}] if is_change
-                else [{"t": "대상 확인", "who": "plop", "s": "w"},
-                      {"t": "요청 처리 및 정리", "who": "plop", "s": "w"}])
-        topic = FIX_TOPIC if fix else ""
-        if not topic and _disp:
-            place = _disp.place_of(raw_q) or _disp.place_of(piece)
-            if place:
-                try:
-                    _disp.ensure(self.store)
-                    p = _disp.project_row(self.store, place)
-                    if p and p.get("state") == "on":
-                        topic = p["name"]
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
-        body = (PLOPFIX_TAG + clean_p) if fix else clean_p
-        eid = self.store.add_entry(clean_p, src)
-        jid = self.store.add_job(eid, clean_p, title, cat, plan, status="queued", body=body,
-                                 size="light", want=want, need=need, lvl=lvl)
-        self.store.update_job(jid, quiet=True, step=1, topic=topic)
-        if note:
-            self.store.note(jid, note, quiet=True)
-        self.store.note(jid, "대화에서 바로 이어받아 준비 끝", quiet=True)
-        if _disp:
-            try:
-                _disp.on_item(self.store, jid, {"title": title, "line": None, "line_title": title, "topic": topic},
-                              {"raw": clean_p, "title": title, "body": body, "topic": topic}, {"id": eid, "text": raw_q or clean_p})
-            except Exception as e:
-                self._plan_log("entry=%s 대화 원패스 줄 넣기 예외 %s: %s" % (eid, type(e).__name__, str(e)[:160]))
-        if fix:
-            self._mark_fix(jid, src)
-        pick = self._prepick(jid)
-        est = estimate.attach(self, jid) if estimate else None
-        j = self.store.job(jid)
-        part = {"id": jid, "raw": j["raw"], "title": j["title"], "cat": j["cat"]}
-        if fix:
-            part["fix"] = True
-        if pick:
-            part["pick"] = {k: pick[k] for k in ("engine", "label", "why", "by", "need", "model") if pick.get(k)}
-        if est:
-            part["estimate"] = {k: v for k, v in est.items() if k != "at" and v is not None}
-        if linkmemo and "[참고 메모 #" not in str(clean_p or "") and linkmemo.find_urls(clean_p):
-            try:
-                linkmemo.record_applied_job(self.store, jid, clean_p)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
-        self.store.changed()
-        self.wake.set()
-        self._plan_log("entry=%s 대화 원패스 통과 (추가 정리 0초, jid=%d, need=%s)" % (eid, jid, need or "-"))
-        return [part]
-
-    def _capture_tasks(self, text, pieces, src, want=None, note=None):
-        eid = self.store.add_entry(text, src)
+    def _capture_tasks(self, text, pieces, src, want=None, note=None, sense=False):
+        """글 하나(text)를 일들(pieces)로 올린다. sense: pieces 가 받은 글을 자른 것이 아니라 대화 AI 가 앞 대화까지 읽고 풀어 쓴 줄들이다."""
+        places = [request_scope.place(raw) for raw in pieces]   # 이 일만의 작업 폴더. None 이면 글에 정해진 것을 따른다
+        eid = self.store.add_entry(text, src, **({"sense": "\n".join(pieces)} if sense else {}))
         parts = []
-        for raw in pieces:
+        for raw, place in zip(pieces, places):
             jid = self.store.add_job(eid, raw, rules.tidy(raw), rules.cat(raw), rules.default_plan(), want=want)
+            if place is not None:
+                self.store.set("folder:job:%d" % jid, place)
             if note:
                 self.store.note(jid, note, quiet=True)
             self.store.note(jid, "요청 접수 · 바로 준비 중", quiet=True)
@@ -1933,45 +1934,64 @@ class Worker:
                 part["estimate"] = {k: v for k, v in est.items() if k != "at" and v is not None}
             parts.append(part)
             if linkmemo and "[참고 메모 #" not in str(raw or "") and linkmemo.find_urls(raw):
-                try:
+                with oops.quiet():
                     linkmemo.record_applied_job(self.store, jid, raw)
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
         self.store.changed()
         self.plan_q.put(eid)
         return parts
 
     # ------------------------------------------------------------ 바로 답하기
+    @staticmethod
+    def _status_place(row):
+        """현황 줄에 붙이는 프로젝트 이름. 제목에 이름이 없는 일도 "그 앱 어디까지 됐어?"에 답하게 한다."""
+        name = str(row.get("topic") or "").strip()
+        return " (프로젝트: %s)" % ("plop" if name in (FIX_TOPIC, "플롭") else name) if name else ""
+
+    @classmethod
+    def _status_job(cls, j):
+        """현황의 일 한 줄. 어디까지 왔고 지금 무엇을 하는지까지 적어 "어디까지 됐어?"에 바로 답하게 한다 (fast5-1223)."""
+        step, title = ["받음", "정리", "작업", "검토", "끝"][j["step"]], j["title"] + cls._status_place(j)
+        if j.get("failed"):
+            return "- 멈춤: %s [%s] (까닭: %s)" % (title, step, str(j.get("error") or "모름")[:200])
+        if j.get("waiting"):
+            return "- 사용자 답을 기다림: %s [%s]" % (title, step)
+        if j.get("status") not in ("running", "planning"):
+            return "- 차례를 기다림: %s [%s]" % (title, step)
+        plan = [p for p in j.get("plan") or [] if isinstance(p, dict) and p.get("t")]
+        cur = next((n for n, p in enumerate(plan) if p.get("s") == "c"), None)
+        if cur is not None:
+            step += ", %d단계 가운데 %d째: %s" % (len(plan), cur + 1, str(plan[cur]["t"])[:40])
+        now = str(j.get("now") or "")
+        return "- 하는 중: %s [%s]%s" % (title, step, " 지금: " + now[:80] if now else "")
+
     def _status_text(self):
         st = self.store.state()
-        lines = []
-        names = ["받음", "정리", "작업", "검토", "끝"]
-        for j in st["jobs"][:12]:
-            extra = " (내 차례)" if j.get("waiting") else (" (멈춤: %s)" % j.get("error") if j.get("failed") else "")
-            lines.append("- 하는 중/기다림: %s [%s]%s" % (j["title"], names[j["step"]], extra))
+        lines = [self._status_job(j) for j in st["jobs"][:12]]
         for a in st["asks"][:5]:
             lines.append("- 확인 기다리는 카드: %s / %s" % (a["title"], a["what"][:80]))
         for d in st["done"][:8]:
-            lines.append("- 끝냄 %s %s: %s%s" % (d["day"], d["at"], d["title"], (" → " + d["summary"][:120]) if d.get("summary") else ""))
+            lines.append("- 끝냄 %s %s: %s%s%s" % (d["day"], d["at"], d["title"], self._status_place(d), (" → " + d["summary"][:120]) if d.get("summary") else ""))
         if not st["jobs"]:
             lines.insert(0, "- 하는 중이거나 기다리는 일: 없음")
         for m in [m for m in st.get("mine", []) if not m["done"]][:8]:
             lines.append("- %s이(가) 확인할 것: %s" % (config.owner_name(), m["title"]))
+        if schedule.SCH:
+            lines += schedule.SCH.brief()
+        with oops.quiet():
+            names = _disp.names(self.store) if _disp else []
+            if names:
+                lines.append("- 사용자의 프로젝트: " + ", ".join(names))
         u = st["usage"]
         lines.append("- 사용량: 5시간 %s, 이번 주 %s" % ("%s%%" % u["five"] if u.get("five") is not None else "모름", "%s%%" % u["week"] if u.get("week") is not None else "모름"))
-        try:  # v1.13 바깥 연결
+        with oops.quiet():   # v1.13 바깥 연결
             lines.append("- " + connectors.text())
             c = cloud.summary()
             if c["at"]:
                 lines.append("- 클라우드 작업 %d개 (일하는 중 %d, 내 차례 %d, %s분 전 소식)" % (c["total"], c["busy"], c["wait"], c["age"] // 60))
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         lines.append("- 지금 시각: " + time.strftime("%Y-%m-%d %H:%M"))
         if sessions:   # 이 컴퓨터에 열려 있는 AI 세션 (v1.12)
-            try:
+            with oops.quiet():
                 lines.append("[이 Mac 에 열려 있는 AI 세션]\n" + sessions.text(limit=10))
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         return "\n".join(lines)
 
     def _history_text(self, q):
@@ -1993,109 +2013,128 @@ class Worker:
         return eng.type == "claude_code" and not link and config.get().get("talk_warm", True) is not False
 
     def _warm_keeper(self):
-        """talkfast-1203 새 대화가 오면 바로 받도록 켜 둔 Claude 하나를 지킨다. 램이 모자라면 끈다."""
-        try:
-            from engines import claudewarm
-        except Exception:
-            return
+        """talkfast-1203 새 대화가 오면 바로 받도록 대화 AI 하나를 미리 켜 둔다. 램이 모자라면 끈다."""
+        rest = 5   # 다시 켠 뒤 첫 말도 기다리지 않게 처음은 곧바로
+        tidied = 0
         while True:
-            time.sleep(60)
+            time.sleep(rest)
+            rest = 60
             try:
-                if config.get().get("talk_warm", True) is False:
-                    claudewarm.close_all()
-                    continue
-                free = sessions.mem_free() if sessions else None
-                if free is not None and free < 15:
-                    claudewarm.close_all()
-                    continue
-                eng = next((e for e in (engines.get(n) for n in engines.confs()) if e and e.type == "claude_code" and e.available()), None)
-                if eng is None or self.cool.get(eng.name, 0) > time.time() or eng.conf.get("warm") is False:
-                    continue
-                if not claudewarm._LAST["spec"]:   # 다시 켠 뒤 아직 대화가 없었다: 대화와 같은 모양(기본 빠른 길 모델)으로 미리
-                    pairs, _, _ = self._choose("talk", req=route.request("", role="talk"))
-                    if not pairs or pairs[0][0].name != eng.name:
-                        continue
-                    mdl = pairs[0][1]
-                    r0 = Req("talk", "", system=read_prompt("talk.md").replace("{status}", WARM_STATUS), model=mdl, cwd=WORK_DIR,
-                             tools="read", stream=True, timeout=timeout("talk"), hub_url=self.hub_url, data_dir=DATA, here=HERE,
-                             effort=str(config.get().get("talk_effort") or "medium"))
-                    r0.warm = True
-                    w0 = eng.start(r0)
-                    if hasattr(w0, "env") and hasattr(w0, "cwd"):
-                        claudewarm._LAST["spec"] = (w0.cmd, w0.cwd, w0.env)
-                claudewarm.prewarm(eng, fresh_after=TALK_KEEP)
+                self._keep_warm()
+                if time.time() - tidied > 3600:
+                    tidied = time.time()
+                    talkctx.tidy(self.store, TALK_KEEP)
             except Exception as e:
-                sys.stderr.write("[hub] 켜 둔 Claude 지키기: %s\n" % type(e).__name__)
+                sys.stderr.write("[plop] 대화 AI 미리 켜 두기: %s\n" % type(e).__name__)
+
+    def _keep_warm(self):
+        """지금 대화를 맡을 AI 의 새 자리를 켜 두고, 오래 쉰 자리는 닫는다 (engines/warm.py). 다시 켠 뒤 첫 말도 기다리지 않는다."""
+        from engines import warm
+        free = sessions.mem_free() if sessions else None
+        if config.get().get("talk_warm", True) is False or (free is not None and free < 15):
+            warm.close_all()
+            return
+        now = time.time()
+        ready = {}
+        for name in engines.confs():
+            eng = engines.get(name)
+            if not eng or not eng.keeps_warm or eng.conf.get("warm") is False:
+                continue
+            if eng.available() and self.cool.get(name, 0) <= now:
+                ready[name] = eng
+            else:
+                warm.pool(name).close()   # 한도로 쉬는 AI 를 켜 둘 까닭이 없다
+        if not ready:
+            return
+        pairs, _, _ = self._choose("talk", req=route.request("", role="talk"))
+        if pairs and pairs[0][0].name in ready:
+            r0 = self._talk_req(pairs[0][0], pairs[0][1], "", read_prompt("talk.md").replace("{status}", WARM_STATUS))
+            r0.warm = True
+            w0 = pairs[0][0].start(r0)
+            if isinstance(w0, warm.WarmRun):
+                w0.learn()
+        for name in ready:
+            p = warm.pool(name)
+            p.most = warm.room(free)
+            p.keep(rest=TALK_KEEP)
+
+    def _talk_req(self, eng, model, prompt, system, folder=None, resume=None, limit=None, allow=None):
+        """대화 한 차례의 주문서. 미리 켜 두는 자리와 켜는 모양이 같아야 해서 한곳에서 만든다."""
+        return Req("talk", prompt, system=system, model=model, cwd=workfolders.start_folder(folder, WORK_DIR), resume=resume, tools="read",
+                   stream=True, timeout=limit or timeout("talk"), plop_url=self.plop_url, data_dir=DATA, here=HERE,
+                   effort=str(config.get().get("talk_effort") or "medium"),   # 1.16.6 대화는 Opus 를 보통 노력으로: 빠르면서 덜 엉뚱하게
+                   allow=allow)
 
     def _talk_loop(self):
         while True:
             reply, q, src, forced, want, hint = (tuple(self.talk_q.get()) + (None,))[:6]
             try:
-                location = workfolders.saved(self.store, "talk", reply)
+                location = workfolders.of_talk(self.store, reply)
                 if not workfolders.still_here(location):
                     self.store.set_talk(reply, "선택한 폴더가 이동했어요. ‘폴더 찾기’에서 다시 골라 주세요.", done=True, failed=True)
                 else:
-                    with request_scope.using(location, self.store.get("reqperm:talk:%d" % reply)):
+                    with request_scope.using(location, self.store.get("reqperm:talk:%d" % reply), self.store.get("reqcap:talk:%d" % reply)):
                         self._talk(reply, q, src, forced, want, hint)
             except Exception as e:
+                oops.note(e)
                 self.store.set_talk(reply, "답하다가 문제가 생겼어요 (%s). 다시 물어봐 주세요." % type(e).__name__, done=True, failed=True)
             self.drops.pop(reply, None)
 
-    def _talk(self, reply, q, src, forced, want=None, hint=None):
+    def _talk(self, reply, q, src, forced, want=None, hint=None, means=None):
+        """means: 먼저 답하려던 AI 가 앞 대화까지 읽고 풀어 쓴 뜻 (_link_look)."""
         st = self.store
+        hint = hint if room_of(hint) or hint == "drop" else None   # 예전 판이 받아 둔 말에는 지금 쓰지 않는 표시가 남아 있을 수 있다
         if self.drops.get(reply) or dropin.has_video(q) or dropin.has_pin(q) or dropin.pin_ref(q):   # 던진 것, 유튜브·핀터레스트가 든 말은 그것을 열어 볼 수 있는 AI 에게 (링크·파일 던지면 알아서)
             return self._talk_drop(reply, q, src, forced, want, hint)
         # 물음도 내용을 보고 고른다. 빨라야 하므로 낱말 규칙만 쓰고, 하던 대화가 있으면 그 AI 를 조금 더 쳐 준다.
-        link = self._link_plan(q)  # v1.13 바깥 연결
-        if link and link["route"] == "reply":   # 연결이 안 돼 있다: AI 를 쓰지 않고 바로 안내
-            st.set_talk(reply, link["text"], done=True)
-            return
+        link = self._link_plan(means or q)  # v1.13 바깥 연결. 낱말로는 어떤 연결 이야기인지만 알고, 그 연결을 보거나 바꿔야 하는 말인지는 답하는 AI 가 정한다
+        if link and link.get("missing") and connectors.recheck():
+            link = self._link_plan(means or q)
         if link and link["route"] == "task" and not forced and rules.kind(q.split(ATT_MARK)[0]) != "task":
-            link = self._link_read(link)   # askfirst-1203 시키는 말이 아니라 물음이면 먼저 답한다 (할 일은 대화 AI 가 답과 함께 넘김)
-        if link and link["route"] == "task" and not forced:   # 바꾸는 일은 허락 규칙을 거치는 일 목록으로
-            parts = self._capture_tasks(q, [q.split(ATT_MARK)[0].strip()], src, want)
-            st.set_talk(reply, "%s 일이라 일 목록에 올렸어요 (%d개)." % (connectors.KINDS[link["kind"]]["label"], len(parts)), done=True)
-            self.wake.set()
-            return
-        if link and link["route"] != "light":
+            link = self._link_plan(means or q, "read")   # askfirst-1203 시키는 말이 아니라 물음이면 그 연결의 보기 도구를 열어 준다
+        if link and link["route"] == "task":
             link = None
-        if link:
-            hint = None   # 연결 부탁이 인터넷 찾기로 잘못 잡혔어도 연결 쪽으로
-        sess = st.get(self._sess_key(hint)) or {}
+        sess = st.get(self._sess_key(hint, reply)) or {}
         stick = sess.get("engine", "claude") if sess.get("sid") and time.time() - sess.get("at", 0) < TALK_KEEP else None
-        if link:   # 보기만 하는 부탁: 그 연결을 가진 AI 에게, 읽기 도구만 열어서
-            want, stick = want or link["engine"], None
-        req = route.request(q, role="talk", need="research", uses=["web"]) if hint == "web" else route.request(q, role="talk")   # 인터넷 찾기는 조사를 잘하는 AI 에게 (v1.12)
+        holder = (link or {}).get("engine")
+        front = want   # 이 말에 답할 AI. 사용자가 고른 것(want)은 넘긴 일에도 이어진다
+        if holder:   # 그 연결을 가진 AI 에게, 읽기 도구만 열어서
+            front, stick = want or holder, None
+        req = route.request(q, role="talk")
         category = rules.cat(q.split(ATT_MARK)[0])
-        cands, ch, pick = self._choose("talk", req=req, cat=category, want=want, stick=None if hint == "web" else stick)
-        if link:
-            cands = [c for c in cands if c[0].name == link["engine"]] or cands
-            if cands and cands[0][0].name != link["engine"]:
-                link = None   # 그 AI 를 지금 쓸 수 없다: 보통 대화로 답하게 둔다 (연결 도구 없이)
+        cands, ch, pick = self._choose("talk", req=req, cat=category, want=front, stick=stick)
+        if holder:
+            cands = [c for c in cands if c[0].name == holder] or cands
+            if cands and cands[0][0].name != holder:
+                link = dict(link, route="reply", text="%s 내용은 볼 수 있는 AI 가 쉬고 있어서 지금은 확인할 수 없어요.%s" % (link["label"], self._limit_hint(holder)))
+                holder = None   # 그 AI 를 지금 쓸 수 없다: 보통 대화로 답하게 둔다 (연결 도구 없이)
         if not cands:
-            st.set_talk(reply, self._missing_text(ch), done=True, failed=True)
+            if link and link["route"] == "reply":   # 답할 AI 가 없어도 연결 안내는 할 수 있다
+                st.set_talk(reply, link["text"], done=True)
+            elif forced or not self._split_by_rules(reply, q, src, hint, want):
+                st.set_talk(reply, self._missing_text(ch), done=True, failed=True)
             return
         before = None
         limit_eng = next((e for e, _ in ch if e.auth != "local" and self.cool.get(e.name, 0) > time.time()), None)
         for n, (eng, model) in enumerate(cands):
             why = (pick or {}).get("why") if n == 0 else route.fixed(eng, "handoff", extra="%s 답하지 못해" % route._ga(before.label))["why"]
-            got = self._talk_one(reply, q, src, forced, eng, model, more=n + 1 < len(cands), why=why, hint=hint, link=link, limit_eng=limit_eng)
+            got = self._talk_one(reply, q, src, forced, eng, model, more=n + 1 < len(cands), why=why, hint=hint, link=link, limit_eng=limit_eng, want=want, means=means)
             if got not in ("next", "next_limit", "next_model"):
                 return
             if got == "next_limit":
                 limit_eng = eng
-            fresh = self._choose("talk", req=req, cat=category, want=want)[0]
-            self._handoff_order(cands, n, [c for c in fresh if not link or c[0].name == link["engine"]], got == "next_model")
+            fresh = self._choose("talk", req=req, cat=category, want=front)[0]
+            self._handoff_order(cands, n, [c for c in fresh if not holder or c[0].name == holder], got == "next_model")
             if len(cands) == n + 1:
-                st.set_talk(reply, self._missing_text(ch), done=True, failed=True)
+                if forced or not self._split_by_rules(reply, q, src, hint, want):
+                    st.set_talk(reply, self._missing_text(ch), done=True, failed=True)
                 return
             before = eng
 
     def _talk_drop(self, reply, q, src, forced, want=None, hint=None):
         """_talk 와 같되, 부탁에 필요한 것을 던진 것에 맞춘다: 유튜브·영상은 소리와 화면을 받을 수 있는 AI(능력 카드 hear), 주소는 인터넷."""
         st, drop = self.store, self.drops.get(reply)
-        base = route.request(q, role="talk", need="research", uses=["web"]) if hint == "web" else route.request(q, role="talk")
-        req = dropin.req(drop, q) if drop else dropin.need(q, base)
+        req = dropin.req(drop, q) if drop else dropin.need(q, route.request(q, role="talk"))
         category = rules.cat(q.split(ATT_MARK)[0])
         cands, ch, pick = self._choose("talk", req=req, cat=category, want=want)
         if not cands:
@@ -2118,7 +2157,7 @@ class Worker:
             cands = able
         for n, (eng, model) in enumerate(cands):
             why = (pick or {}).get("why") if n == 0 else route.fixed(eng, "handoff", extra="%s 답하지 못해" % route._ga(before.label))["why"]
-            got = self._talk_one(reply, q, src, forced, eng, model, more=n + 1 < len(cands), why=why, hint=hint, limit_eng=limit_eng)
+            got = self._talk_one(reply, q, src, forced, eng, model, more=n + 1 < len(cands), why=why, hint=hint, limit_eng=limit_eng, want=want)
             if got not in ("next", "next_limit", "next_model"):
                 return
             if got == "next_limit":
@@ -2160,126 +2199,154 @@ class Worker:
             self.mcool[key] = max(self.mcool.get(key, 0), time.time() + 300)
         return True
 
-    @staticmethod
-    def _sess_key(hint):
-        """room-1217 대화방마다 대화를 따로 잇는다(홈 대화와 섞지 않음)."""
+    def _talk_made(self, reply, me):
+        """답할 자리를 만들었다. 답하는 쪽이 읽기 전에 어느 스레드의 말인지 적어 둘 수 있게 알린다(talkabout)."""
+        fn = getattr(self, "talk_made", None)
+        if fn:
+            with oops.quiet():
+                fn(reply, me)
+
+    def _talk_place(self, reply):
+        """이 말을 어디서 보냈나: "thread:번호"(스레드 안), "job:번호"(결과 화면), 첫 화면이면 "" (talkabout)."""
+        fn = getattr(self, "talk_place", None)
+        try:
+            return (fn(reply) or "") if fn and reply else ""
+        except Exception as _oops_e:
+            oops.note(_oops_e)
+            return ""
+
+    def _sess_key(self, hint, reply=None):
+        """대화방·스레드·결과 화면마다 대화를 따로 잇는다(room-1217, fast5-1223). 다른 일 이야기가 섞이면 엉뚱하게 알아듣고 문맥도 커진다."""
         r = room_of(hint)
-        return "talk_session:room:" + re.sub(r"\s+", "", r).lower() if r else "talk_session"
+        if r:
+            return "talk_session:room:" + re.sub(r"\s+", "", r).lower()
+        at = self._talk_place(reply)
+        return "talk_session:" + at if at else "talk_session"
 
-    def _recent_talk(self, reply, q, n=6):
-        """다른 AI 가 대화를 이어받을 때 건네줄 앞선 대화 몇 줄."""
-        q_clean = q.split(ATT_MARK)[0].rstrip()
-        rows = [t for t in self.store.talk_list(n + 4) if t["id"] < reply and t.get("text") and not (t["role"] == "me" and t["text"] in (q, q_clean))]
-        lines = ["%s: %s" % ("사용자" if t["role"] == "me" else "플롭", " ".join(t["text"].split())[:300]) for t in rows[-n:]]
-        return ("[앞선 대화 - 다른 AI 가 답하던 것을 이어받았다]\n" + "\n".join(lines) + "\n\n") if lines else ""
+    def _talk_inside(self):
+        """스레드 안에서 한 말의 번호(room.note_sent 가 적은 것)와 그 답."""
+        try:
+            import room as _room
+            mine = _room._marks(self.store)[1]
+        except Exception as _oops_e:
+            oops.note(_oops_e)
+            return ()
+        return mine | {i + 1 for i in mine}   # 답할 자리는 내 말 바로 다음 번호로 만든다
 
-    def _talk_one(self, reply, q, src, forced, eng, model, more, why=None, hint=None, link=None, limit_eng=None):
+    @staticmethod
+    def _fresh_seat(eng, sid):
+        """문맥이 다 찬 대화의 자리를 닫고 새 자리를 켜 둔다."""
+        with oops.quiet():
+            from engines import warm
+            warm.pool(eng.name).leave(sid)
+            warm.pool(eng.name).keep(rest=TALK_KEEP)
+
+    def _talk_one(self, reply, q, src, forced, eng, model, more, why=None, hint=None, link=None, limit_eng=None, want=None, means=None):
         st = self.store
-        status_now = self._status_text()   # talkfast-1203 현황 글은 한 번만 만든다 (예전엔 지시문과 받은 말에 두 번)
-        talk_base = read_prompt("talk.md")
-        # Keep the system prefix stable. The fresh snapshot travels once with the question, including on resume.
-        system = talk_base.replace("{status}", WARM_STATUS)
-        sys_head = len(system)
-        system += aboutme.context(st, q, "talk")   # 기억해 둔 것과, 새로 알게 된 사정을 적는 법
+        # fast5-1223 지시문은 늘 같은 글이고, 현황·기억·안내는 받은 말 앞에 붙는다. 이어 하는 대화에는 아직 보내지 않은 것만 간다(talkctx).
+        base = read_prompt("talk.md").replace("{status}", WARM_STATUS)
+        key = self._sess_key(hint, reply)
+        sess, resume = talkctx.begin(st.get(key), eng.name, TALK_KEEP)
+        if resume and talkctx.must_forget(sess, aboutme.alive(st)):
+            sess, resume = talkctx.fresh(eng.name), None
+        side = False   # talkfast-1203 같은 대화를 다른 차례가 답하는 중이면 이 말은 새 대화로 (앞 대화 몇 줄을 붙여서)
+        folder = workfolders.picked(workfolders.current())
+        if folder:   # 사용자가 고른 폴더에서 여는 대화는 다른 자리의 대화를 잇지도, 다음 말에 이어지지도 않는다. plop 이 찾은 폴더는 하던 대화에 알려만 준다
+            sess, resume, side = talkctx.fresh(eng.name), None, True
+        if resume:
+            with self._tlock:
+                if time.time() - self._tbusy.get(resume, 0) < timeout("talk") + 30:
+                    sess, resume, side = talkctx.fresh(eng.name), None, True
+                else:
+                    self._tbusy[resume] = time.time()
+        busy_sid = resume
+        know = aboutme.context(st, q, "talk")   # 기억해 둔 것과, 새로 알게 된 사정을 적는 법. 한 대화에 한 번이면 되는 것들
+        talkctx.told(sess, know)
+        know += workfolders.note(workfolders.current())
+        now_sys = ""                            # 이번 말에만 붙는 지시
         drop = self.drops.get(reply)
         if drop:
-            system += dropin.system(drop, read_prompt("drop.md"), route.card(eng, model), store=st)
+            now_sys += dropin.system(drop, read_prompt("drop.md"), route.card(eng, model), store=st)
         elif dropin.has_pin(q) or dropin.pin_ref(q):   # [pin] 핀터레스트: 미리 읽고 받아 둔 그림을 붙인다 (주소 없이 "보낸 핀"을 말해도)
-            system += dropin.pin_context(q, route.card(eng, model), store=st)
+            now_sys += dropin.pin_context(q, route.card(eng, model), store=st)
         if linkmemo:
-            try:
-                system += linkmemo.context(st, q)   # 저장해 둔 링크·메모 중 관련 항목 자동 첨부
+            with oops.quiet():
+                know += "\n\n" + (linkmemo.context(st, q) or "")   # 저장해 둔 링크·메모 중 관련 항목 자동 첨부
                 urls = linkmemo.find_urls(q) if not drop else []
                 if urls:
                     pt = linkmemo.programs_text(st)
                     if pt:
-                        system += "\n\n" + pt
+                        know += "\n\n" + pt
                     for u in urls[:2]:
                         if dropin.classify(u)["type"] in ("web", "gdoc"):
-                            system += linkmemo.web_preview_block(u)
-                    system += ("\n\n[링크 메모·적용 제안 남기기]\n링크가 담긴 대화다. 내용을 읽고 사용자가 보낸 의도를 파악한 뒤, "
-                               "물은 것에만 답한다. 적용 방안이나 제안은 답에 늘어놓지 않는다(memo-1210). "
-                               "답 맨 끝 줄에만 아래 형식으로 덧붙인다(화면에는 보이지 않고 메모에 조용히 남는다):\n"
-                               "[링크메모] 적용 또는 메모 | 제목(40자 안) | 보낸 이유 한 줄 | 대표 프로그램(없으면 없음) | 대표 적용 제안 한 줄(없으면 없음) | 태그1, 태그2\n"
-                               "[적용제안] 프로그램명 | 구체적인 적용 방안 한 줄 | 기대 효과나 이유\n"
-                               "[적용제안] 줄은 지금 프로젝트나 열린 줄에 실제로 닿는 쓰임이 분명할 때만, 많아야 두 줄 적는다. "
-                               "닿는 곳이 없거나 구상(때와 방법이 정해지지 않은 생각)이면 생략한다. 억지로 잇지 않는다.")
-            except Exception as _oops_e:
-                oops.note(_oops_e)
-        if hint == "web":
-            system += ("\n(이번 말은 인터넷에서 찾아 달라는 부탁이다. `[일로 넘김]` 을 쓰지 말고, 인터넷 찾기 도구로 지금 찾아서 답한다. "
-                       "찾은 것 서너 가지를 한두 줄씩 적고, 끝에 '출처:' 로 사이트 이름과 주소를 적는다. 찾지 못했으면 못 찾았다고 한다.)")
-        elif forced:
-            system += "\n(이번 말은 사용자가 '물어보기'로 정해서 보냈다. `[일로 넘김]` 을 쓰지 말고 답한다.)"
+                            now_sys += linkmemo.web_preview_block(u)
+                    now_sys += ("\n\n[링크 메모·적용 제안 남기기]\n링크가 담긴 대화다. 내용을 읽고 사용자가 보낸 의도를 파악한 뒤, "
+                                "물은 것에만 답한다. 적용 방안이나 제안은 답에 늘어놓지 않는다(memo-1210). "
+                                "답 맨 끝 줄에만 아래 형식으로 덧붙인다(화면에는 보이지 않고 메모에 조용히 남는다):\n"
+                                "[링크메모] 적용 또는 메모 | 제목(40자 안) | 보낸 이유 한 줄 | 대표 프로그램(없으면 없음) | 대표 적용 제안 한 줄(없으면 없음) | 태그1, 태그2\n"
+                                "[적용제안] 프로그램명 | 구체적인 적용 방안 한 줄 | 기대 효과나 이유\n"
+                                "[적용제안] 줄은 지금 프로젝트나 열린 줄에 실제로 닿는 쓰임이 분명할 때만, 많아야 두 줄 적는다. "
+                                "닿는 곳이 없거나 구상(때와 방법이 정해지지 않은 생각)이면 생략한다. 억지로 잇지 않는다.")
+        if forced:
+            now_sys += "\n(이번 말은 사용자가 '물어보기'로 정해서 보냈다. `[일로 넘김]` 을 쓰지 말고 답한다.)"
         if room_of(hint):   # room-1217 프로젝트 대화방: 그 프로젝트의 줄과 최근 흐름을 보고 대화로 답한다
-            try:
+            with oops.quiet():
                 import room as _room
-                system += _room.context(st, room_of(hint), reply)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
+                know += "\n\n" + (_room.context(st, room_of(hint), reply) or "")
         rc = getattr(self, "route_context", None)   # v1.14 말 나누기: 사용자가 예전에 고친 나누기를 보기로
         if rc and not forced and not hint:
-            try:
-                system += rc(q)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
-        sess = st.get(self._sess_key(hint)) or {}
-        resume = None
-        if sess.get("sid") and time.time() - sess.get("at", 0) < TALK_KEEP and sess.get("engine", "claude") == eng.name:
-            resume = sess["sid"]
-        side = False   # talkfast-1203 같은 대화를 다른 차례가 답하는 중이면 이 말은 새 대화로 (앞 대화 몇 줄을 붙여서)
-        if resume:
-            with self._tlock:
-                if time.time() - self._tbusy.get(resume, 0) < timeout("talk") + 30:
-                    resume, side = None, True
-                else:
-                    self._tbusy[resume] = time.time()
-        busy_sid = resume
+            with oops.quiet():
+                know += "\n\n" + (rc(q) or "")
         started = time.time()
-        now_note = "[지금 plop 현황 - 앞 대화 내용과 다르면 이것이 맞다]\n%s\n\n" % status_now
-        if not resume and sess.get("sid") and time.time() - sess.get("at", 0) < TALK_KEEP and not (drop and drop.get("bare")) and not room_of(hint):
-            now_note += self._recent_talk(reply, q)   # split-1210 링크만 던진 말은 앞 대화를 붙이지 않는다(다른 링크 답을 베끼던 것)
-        now_note += self._history_text(q)
-        now_note += "[받은 말]\n"
         limit = dropin.timeout(drop, timeout("talk"))   # 영상은 보는 데 오래 걸린다
-        if link and link.get("engine") == eng.name:
-            system += "\n\n" + link["guide"]
+        opened = None   # 이번 답에 열어 줄 바깥 연결
+        if link:
+            inside = "사용자의 %s 안을 봐야 답할 수 있는 말이면" % link["label"]
+            if link["route"] == "reply":   # 이어져 있지 않거나 지금은 볼 수 없다
+                now_sys += "\n\n(%s 이렇게 알린다: %s)" % (inside, link["text"])
+            elif link["engine"] == eng.name:
+                opened = link
+                now_sys += "\n\n(%s 아래 연결을 쓴다. 그 안을 바꾸거나 보내는 일은 넘긴다. 다른 말이면 쓰지 않는다.)\n%s" % (inside, link["guide"])
+        if means:
+            now_sys += "\n(앞 대화까지 읽으면 '%s'라는 말이다. 위에 적힌 대로 답할 수 있으면 넘기지 말고 바로 답한다.)" % means
         if ATT_MARK in q:   # plopcheck-1201: 붙인 파일부터 바로 (Gemini 가 사진 하나에 다른 파일·웹까지 뒤져 2분 넘게 걸리던 것, 바로 열면 20초 안팎)
-            system += ("\n(이번 말에는 붙인 파일이 있다. [첨부]에 적힌 경로의 파일부터 곧바로 Read 로 열어 직접 보고 답한다. "
-                       "다른 파일이나 인터넷은 꼭 필요할 때만 찾는다. 열지 못했으면 무엇이 막혔는지 짧게 말한다.)")
-        folder = workfolders.current()
-        system += workfolders.note(folder)
-        warm = not folder and self._talk_warm_ok(eng, link)
-        if warm:   # talkfast-1203 지시문은 늘 같게(켜 둔 Claude 를 그대로 쓰려고), 이번 말에만 붙는 지시는 받은 말 앞에
-            extra_sys = system[sys_head:].strip()
-            system = system[:sys_head]
-            if extra_sys:
-                now_note = "[이번 말에 덧붙는 지시]\n" + extra_sys + "\n\n" + now_note
+            now_sys += ("\n(이번 말에는 붙인 파일이 있다. [첨부]에 적힌 경로의 파일부터 곧바로 Read 로 열어 직접 보고 답한다. "
+                        "다른 파일이나 인터넷은 꼭 필요할 때만 찾는다. 열지 못했으면 무엇이 막혔는지 짧게 말한다.)")
+        para = lambda s: s.strip() + "\n\n" if s and s.strip() else ""
+        note = para(talkctx.unsent(sess, know)) + talkctx.status(sess, self._status_text())
+        if not resume and not room_of(hint) and not (drop and drop.get("bare")) and not self._talk_place(reply).startswith("thread:"):
+            note += talkctx.recent(st, reply, inside=self._talk_inside())   # split-1210 링크만 던진 말은 앞 대화를 붙이지 않는다(다른 링크 답을 베끼던 것). 줄과 대화방은 제 흐름을 받는다
+        note += para(talkctx.unsent(sess, self._history_text(q)))
+        if now_sys.strip():
+            note += "[이번 말에 덧붙는 지시]\n" + para(now_sys)
+        warm = not folder and self._talk_warm_ok(eng, opened)
         question = extbox.question(reply, q, eng) if extbox else q
-        treq = Req("talk", now_note + question, system=system, model=model, cwd=workfolders.start_folder(folder, WORK_DIR), resume=resume if not folder else None, tools="read",
-                            stream=True, timeout=limit, hub_url=self.hub_url, data_dir=DATA, here=HERE,
-                            effort=str(config.get().get("talk_effort") or "medium"),   # 1.16.6 대화는 Opus 를 보통 노력으로: 빠르면서 덜 엉뚱하게
-                            allow=(link or {}).get("tools") if link and link.get("engine") == eng.name else None)
+        known = bool(resume) and getattr(eng, "system_sticks", False) and sess.get("base") == talkctx.mark(base)   # 이 대화를 열 때 같은 지시문을 이미 받았다
+        sess["base"] = talkctx.mark(base)
+        treq = self._talk_req(eng, model, note.lstrip() + "[받은 말]\n" + question, "" if known else base, folder, resume, limit,
+                              opened["tools"] if opened else None)
         try:   # 1.16.8 인터넷이 필요한 대화인가 (Gemini 는 필요할 때만 도구를 쓴다)
             # plopfix-215: 링크·사진·파일이 든 말도 도구가 있어야 열어 본다 (없으면 "열어 볼 수 없어요")
-            treq.web = question != q or hint == "web" or bool(drop) or bool(dropin.look(q)) or bool(route.request(q, role="talk").get("web"))
+            treq.web = question != q or bool(drop) or bool(dropin.look(q)) or bool(route.request(q, role="talk").get("web"))
         except Exception:
             treq.web = True
         treq.warm = warm
+        if not forced:   # 이 말에서 넘길 일이 나올 수 있다
+            ahead = threading.Timer(0.3, self._ready_plan)
+            ahead.daemon = True
+            ahead.start()
         run = eng.start(treq)
         st.set_talk_engine(reply, eng.name, why)
         text, last_push, result, sid, handoff = "", 0.0, None, None, False
-        routed = False
+        routed, used = False, 0
         first = {"seen": False, "cut": False}   # 1.16.7 첫 글자 문지기
         wait = float(config.get().get("talk_first_wait") or 40)
 
         def _first_guard():
             if not first["seen"]:
                 first["cut"] = True
-                try:
+                with oops.quiet():
                     run.kill()
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
         guard = threading.Timer(wait, _first_guard)
         guard.daemon = True
         if more and wait > 0:
@@ -2287,7 +2354,9 @@ class Worker:
         for ev in run.events():
             t = ev["t"]
             if t in ("delta", "text", "tool"):
-                first["seen"] = True
+                first["seen"] = first["seen"] or time.time()
+            if t == "tool":
+                used += 1
             if t == "session":
                 sid = ev["id"]
             elif t == "limit":
@@ -2297,13 +2366,13 @@ class Worker:
                     text += ev["text"]
                 elif text and not text.endswith("\n"):
                     text += "\n\n"  # 도구를 쓴 뒤 이어지는 말
-                shown = hide_marks((mediaout.hide if mediaout else lambda s: s)((linkmemo.hide if linkmemo else lambda s: s)(aboutme.hide(text.lstrip()))))   # 답 끝의 `[기억]`·`[링크메모]`·`[보여주기]`·넘김 줄은 화면에 보이지 않게
-                if shown and any(m.startswith(shown[:len(m)]) for m in MARKS) and not any(shown.startswith(m) for m in MARKS):
-                    continue  # 넘김 표시일 수 있으니 조금 더 본다
-                hit = next((m for m in MARKS if shown.startswith(m)), None)
-                if hit:
-                    handoff = hit
-                    continue
+                plain = (mediaout.hide if mediaout else lambda s: s)((linkmemo.hide if linkmemo else lambda s: s)(aboutme.hide(text.lstrip())))
+                handoff = handoff or first_mark(plain)
+                shown = hide_marks(plain)   # 답 끝의 `[기억]`·`[링크메모]`·`[보여주기]`·넘김 줄은 화면에 보이지 않게
+                if not shown or any(m.startswith(shown) for m in MARKS):
+                    continue   # 아직 보일 글이 없거나, 넘김 표시의 앞부분일 수 있으니 조금 더 본다
+                if handoff and _acking(shown):
+                    continue   # 넘기고 나서 받아 말하는 한 문장까지는 말풍선을 열지 않는다. 일로만 가는 말이면 물방울이 바로 일로 간다
                 if not routed:   # v1.14: 넘김 표시가 아니라 답이 시작됐다 → 화면은 이제 말풍선을 펼친다 (한 번만)
                     routed = True
                     self._route(reply, "talk")
@@ -2321,62 +2390,44 @@ class Worker:
         result = result or {"ok": False, "text": "", "usage": {}, "fail": "other", "stderr": ""}
         if result.get("ok") and eng.nudge and not handoff and not (result.get("text") or text or "").strip():   # 플롭-363 말없이 끝남
             result = dict(result, ok=False, fail="other")
-        u = dict(result.get("usage") or {})
+        u = talkctx.own_usage(st, sid, result.get("usage"), bool(resume))
         u["ok"] = bool(result.get("ok"))
+        if resume and not u["ok"] and not first["seen"] and not first["cut"] and result.get("fail") in (None, "other", "down"):
+            # 이어 갈 대화가 사라졌다(AI 가 지웠거나 다른 계정): 새 대화로 한 번 더. 앞서 나눈 말은 함께 건넨다
+            st.set(key, None)
+            return self._talk_one(reply, q, src, forced, eng, model, more, why=why, hint=hint, link=link, limit_eng=limit_eng, want=want, means=means)
         st.add_run(None, "talk", started, u, engine=eng.name, model=model)
         final = unwrap_marks((result.get("text") or text or "").strip())   # 플롭-512: `…` 로 감싼 넘김 줄도 넘김 줄로
         if u["ok"] and sid and not side:
-            st.set(self._sess_key(hint), {"sid": sid, "at": time.time(), "engine": eng.name})
+            talkctx.said(sess, q, final)
+            sess = talkctx.end(sess, sid, u, calls=used + 1)
+            st.set(key, sess)
+            if getattr(eng, "keeps_warm", False) and talkctx.full(sess):   # 다음 말은 새 대화다: 답이 끝난 지금 미리 켜 둔다
+                threading.Thread(target=self._fresh_seat, args=(eng, sid), daemon=True).start()
         if getattr(self, "route_moved", None) and self.route_moved(reply):
             return   # v1.14: 사람이 답을 기다리지 않고 이미 다른 쪽으로 옮긴 말: 넘기거나 적지 않는다
-        if u["ok"] and not forced:
-            if final == MARK_KEEP:   # 내용 없이 표시만: 받은 말 그대로 적어 둔다
-                final += " " + " ".join(q.split(ATT_MARK)[0].split())
+        if u["ok"]:
             ans, cuts = cut_marks(final)
-            if cuts:   # 섞인 말: 물음 부분은 답으로 두고, 맡길 부분만 일로 (플롭-188)
-                return self._talk_split(reply, q, src, ans, cuts, routed)
-        if u["ok"] and (handoff == MARK_FB or final.startswith(MARK_FB)):
-            if self.fix_mode() and not forced:   # 플롭을 고쳐 달라는 말: 바로 '플롭 고치기' 일로 (1.11.5)
-                body = q.split(ATT_MARK)[0].strip()
-                att = (ATT_MARK + q.split(ATT_MARK, 1)[1]) if ATT_MARK in q else ""
-                if self._talk_onepass_ok([body], q=q, att=att, fixes=[body]):
-                    parts = self._capture_onepass(q, body, src, fix=True)
-                else:
-                    parts = self._capture_tasks(q, [body], src)
-                    for part in parts:
-                        self._mark_fix(part["id"], src)
-                st.set_talk(reply, "plop 을 고치는 일로 바로 올렸어요. 진행은 일 목록에서 볼 수 있어요.", done=True,
-                            extra={"moved": {"to": "task", "jobs": [p["id"] for p in parts]}})
-                self._route(reply, "task", parts)
-                self.wake.set()
-                return
-            self._feedback([q], src, reply=reply)
-            return
-        if u["ok"] and (handoff or final.startswith(MARK_TASK)) and not forced:
-            body, note = q.split(ATT_MARK)[0], None
-            if ATT_MARK not in q:   # "최근 스크린샷 … 참고해서"면 가리킨 그림을 찾아 붙인다 (v1.12)
-                att, note = self._ref_att(body)
-                q = q + att
-            att_tail = (ATT_MARK + q.split(ATT_MARK, 1)[1]) if ATT_MARK in q else ""
-            sp = rules.split(body)[:8]
-            if self._talk_onepass_ok(sp, q=q, att=att_tail):
-                parts = self._capture_onepass(q, sp[0], src, note=note)
-            else:
-                parts = self._capture_tasks(q, sp, src, note=note)  # 첨부 줄은 일로 나누지 않는다
-            st.set_talk(reply, "일로 맡겼어요 · " + ", ".join(_short(p.get("title"), 30) for p in parts[:3]), done=True,
-                        extra={"moved": {"to": "task", "jobs": [p["id"] for p in parts]}})
-            self._route(reply, "task", parts)
-            self.wake.set()
-            return
+            if handoff and not cuts:   # 도구를 쓴 답은 마지막 말만 결과로 오기도 한다. 앞서 쓴 넘김 줄을 잃지 않는다
+                cuts = cut_marks(text)[1]
+            if cuts and (not forced or not ans):   # '물어보기'로 보낸 말은 답만 남긴다
+                look = None if link or means or drop or ATT_MARK in q else self._link_look(q, ans, cuts)
+                if look:
+                    return self._talk(reply, q, src, forced, want, hint, means=look)
+                read = used > 0 or ATT_MARK in q or "://" in q   # 이번 차례에 남이 쓴 글을 읽었다
+                return self._talk_split(reply, q, src, ans, cuts, routed, hint=hint, want=want, drop=drop, read=read)
+            final = ans
         if not u["ok"]:
             fail = result.get("fail")
             if fail == "limit":
-                self._cool(eng, str(result.get("text") or "") + " " + str(result.get("stderr") or ""))
+                self._cool(eng, result)
             if not first["seen"] and self._rejected_model(eng, model, result):
                 return "next_model"
             if more and (fail in ("limit", "login", "down") or eng.nudge):
                 st.set_talk(reply, "", done=False)  # 다음 AI 에게 넘긴다
                 return "next_limit" if fail == "limit" else "next"
+            if not forced and not text.strip() and self._split_by_rules(reply, q, src, hint, want):
+                return
             if fail == "limit":
                 msg = "%s 사용 한도에 닿아서 지금은 답할 수 없어요." % eng.label + (self._limit_hint(eng.name) if eng.type == "claude_code" else "")
                 msg += talkretry.LIMIT_TAIL if talkretry.has_link(q) else talkretry.LIMIT_TAIL_PLAIN
@@ -2399,87 +2450,196 @@ class Worker:
             return
         if not routed:
             self._route(reply, "talk")
-        final, learned = aboutme.learn(st, final)   # `[기억] …` 줄을 떼어 적어 두고, 적었다고 답 끝에 알린다
+        final, extra = self._dress(reply, q, final, drop)
+        st.set_talk(reply, final or self._only_kept(extra) or "(빈 답)", done=True, extra=extra or None)
+
+    @staticmethod
+    def _only_kept(extra):
+        """링크를 담아 두기만 한 답."""
+        return keep.noted(extra["link_memo"]["title"]) if extra.get("link_memo") else ""
+
+    def _dress(self, reply, q, ans, drop=None):
+        """답에 딸린 표시 줄을 떼어 처리한다: `[기억]` 은 적어 두고, `[링크메모]` 는 메모로, `[보여주기]` 는 파일·찾은 것·사진으로 → (보일 답, talk.extra)"""
+        extra = {}
+        ans, learned = aboutme.learn(self.store, ans, said=q.split(ATT_MARK)[0])   # 적었다고 답 끝에 알린다
         if learned:
-            final = (final + "\n\n" + "\n".join(learned)).strip()
-        memo_extra = None
+            ans = (ans + "\n\n" + "\n".join(learned)).strip()
         if linkmemo:
             try:
-                final, saved_memo = linkmemo.learn(st, q, final, drop=drop, talk_id=reply, want_action=(drop or {}).get("want_action"))
-                if saved_memo:
-                    memo_extra = {"link_memo": linkmemo.talk_extra(saved_memo)}
-            except Exception:
-                final = linkmemo.hide(final)
-        if mediaout:
-            try:
-                final, mfiles = mediaout.extract(final)
-                if mfiles:
-                    memo_extra = dict(memo_extra or {}, media_files=mfiles)
-            except Exception:
-                final = mediaout.hide(final)
-        st.set_talk(reply, final or "(빈 답)", done=True, extra=memo_extra)
-
-    def _talk_split(self, reply, q, src, ans, cuts, routed):
-        """대화 AI 가 한 말을 나눴을 때: 답은 대화에, `[일로 넘김]`·`[플롭 피드백]` 줄은 일로 올리고 대화에 "일로 맡김" 줄을 남긴다."""
-        st = self.store
-        att = (ATT_MARK + q.split(ATT_MARK, 1)[1]) if ATT_MARK in q else ""
-        mine, cuts = [p for m, p in cuts if m == MARK_KEEP], [c for c in cuts if c[0] != MARK_KEEP]
-        if mine:   # 사람이 직접 할 일: 일정이나 메모로 간직하고 어디에 적었는지 답한다
-            import keep
-            got = keep.put_many(st, mine, src)
-            ans = "\n".join(x for x in [ans] + got["says"] + ["적어 두지 못했어요. %s" % x for x in got["left"]] if x)
-        fixes = [p for m, p in cuts if m == MARK_FB]
-        notes = [] if self.fix_mode() else fixes   # 피드백을 적어만 두는 설정이면 고칠 부분은 일로 올리지 않는다
-        pieces = [p for _, p in cuts if p not in notes]
-        if pieces and self._talk_onepass_ok(pieces, q=q, att=att, fixes=fixes):
-            parts = self._capture_onepass(q, pieces[0], src, fix=(pieces[0] in fixes))
-        else:
-            tag = rules.strip_tag(q.split(ATT_MARK)[0].rstrip())[1]   # room-1217 대화방에서 맡긴 일은 그 프로젝트의 줄로
-            parts = self._capture_tasks("\n".join(pieces) + ("\n" + tag if tag else "") + att, pieces, src) if pieces else []
-            for part in parts:
-                if part.get("raw") in fixes:
-                    self._mark_fix(part["id"], src)
-                    part["fix"] = True
-        if notes:
-            self._feedback(notes, src)
-        memo_extra = None
-        if linkmemo and (linkmemo.find_urls(q) or linkmemo.MARK in ans):
-            try:
-                ans, saved_memo = linkmemo.learn(st, q, ans, talk_id=reply)
-                if saved_memo:
-                    memo_extra = {"link_memo": linkmemo.talk_extra(saved_memo)}
+                ans, saved = linkmemo.learn(self.store, q, ans, drop=drop, talk_id=reply, want_action=(drop or {}).get("want_action"))
+                if saved:
+                    extra["link_memo"] = linkmemo.talk_extra(saved)
             except Exception:
                 ans = linkmemo.hide(ans)
         if mediaout:
             try:
-                ans, mfiles = mediaout.extract(ans)
-                if mfiles:
-                    memo_extra = dict(memo_extra or {}, media_files=mfiles)
-            except Exception:
+                wants = []
+                ans, files = mediaout.extract(ans, wants=wants)
+                ans = self._fetch(q, ans, wants, files, extra)
+                if files:
+                    extra["media_files"] = files
+            except Exception as _oops_e:
+                oops.note(_oops_e)
                 ans = mediaout.hide(ans)
-        if not ans:   # 답할 것 없이 모두 맡길 일이었으면 예전처럼 대화 줄을 "일로 맡김" 줄로
-            ex = {"moved": {"to": "task", "jobs": [p["id"] for p in parts]}}
-            if memo_extra:
-                ex.update(memo_extra)
-            st.set_talk(reply, "일로 맡겼어요 · " + ", ".join(_short(p.get("title"), 30) for p in parts[:3]), done=True,
-                        extra=ex)
+        return ans, extra
+
+    def _fetch(self, q, ans, wants, files, extra):
+        """답하는 AI 가 "찾아서 보여 달라"고 적은 것(mediaout.extract)을 찾아 답에 붙인다 → 보일 답.
+        이 Mac 의 파일·사진과 plop 이 한 일은 find.py 가, 인터넷의 사진은 webphotos.py 가 찾는다."""
+        got = []
+        for kind, what, *count in [w for w in wants if w[0] != "lost"][:2] or ([] if files else wants[:1]):
+            subject = self._heard(q, what) if kind == "web" else ""
+            if subject:
+                msg, pics = webphotos.search(subject, count[0], os.path.join(config.workshop_dir(), "첨부", "웹사진"))
+                files += pics
+            elif find and "find" not in extra:
+                photo = kind == "web" or find.parse(what)["kind"] in ("image", "shot")
+                msg, extra["find"] = self._find_mac(what, "photo" if photo else "file", q.split(ATT_MARK)[0])
+                old = self._find_plop(what) if not photo and not extra["find"]["total"] else None
+                if old:
+                    msg, extra["find"] = old
+            else:
+                continue
+            got.append(msg)
+        if got and _ACK.fullmatch(ans):   # "찾아볼게요." 는 찾은 것이 곧바로 보이니 덜어 낸다
+            ans = ""
+        return "\n\n".join(x for x in [ans] + got if x)
+
+    def _heard(self, q, subject):
+        """인터넷에 보낼 검색어: 대상 이름 가운데 사용자가 직접 말한 낱말만. 기억이나 파일, 답에서 온 이름은 내보내지 않는다. 보낼 것이 없으면 ""."""
+        lines = [q] + [r["text"] or "" for r in self.store.q("SELECT text FROM talk WHERE role='me' ORDER BY id DESC LIMIT 8")]
+        said = "".join("\n".join(lines).lower().split())
+        words = " ".join(w for w in subject.split() if w.lower() in said)
+        return words if rules.picture_subject(words) else ""
+
+    def _split_by_rules(self, reply, q, src, hint=None, want=None):
+        """답할 AI 가 모두 쉬고 있다. 낱말 규칙으로 보아 맡기는 말이면 일로 세워 둔다(AI 가 풀리면 시작한다). 물음이면 False."""
+        body = rules.strip_tag(q.split(ATT_MARK)[0].rstrip())[0].strip()
+        pieces = rules.split(body)[:8]
+        sch = schedule.SCH if ATT_MARK not in q and src not in ("schedule", "signal") else None
+        cuts = [(MARK_KEEP if rules.is_mine(p) and ATT_MARK not in q else MARK_FB if rules.is_feedback(p) else MARK_WHEN if sch and sch.read_line(p) else MARK_TASK, p)
+                for p in pieces if rules.is_mine(p) or rules.is_feedback(p) or rules.kind(p) == "task" or (sch and sch.read_line(p))]
+        if not cuts or len(cuts) < len(pieces):   # 물음이 섞였으면 답할 수 있을 때까지 통째로 기다린다
+            return False
+        self._talk_split(reply, q, src, "", cuts, False, hint=hint, want=want)
+        return True
+
+    def _talk_split(self, reply, q, src, ans, cuts, routed, hint=None, want=None, drop=None, read=False):
+        """대화 AI 가 가른 대로 보낸다: 답은 대화에 두고, 맡길 것과 plop 고치기는 일로, 사용자가 몸으로 할 일은 일정이나 메모로, 때가 정해진 것은 예약으로.
+        일에는 사용자가 쓴 글이 통째로 간다. 넘김 줄은 그 글을 앞 대화까지 읽고 풀어 쓴 것으로 함께 간다(entries.sense)."""
+        st = self.store
+        body, _, files = q.partition(ATT_MARK)
+        said = rules.strip_tag(body.rstrip())[0].strip() or "붙인 것을 보고 알아서 처리해 줘"
+        full = {m for m, p in cuts if p}
+        cuts = list(dict.fromkeys((m, p or said) for m, p in cuts if p or m not in full))   # 표시만 있는 줄은 받은 말 그대로
+        mine = [p for m, p in cuts if m == MARK_KEEP]
+        fixes = [p for m, p in cuts if m == MARK_FB]
+        timed = [p for m, p in cuts if m == MARK_WHEN]
+        pieces = [p for m, p in cuts if m not in (MARK_KEEP, MARK_WHEN) and (m != MARK_FB or self.fix_mode())]
+        did, noted = [], {}
+        if mine:   # 사용자가 몸으로 할 일: 어디에 적었는지 답하고, 담지 못한 말은 잃지 않게 일로
+            kept = keep.put_many(st, mine, src)
+            did, noted = list(kept["says"]), kept["of"]
+            pieces += kept["left"]
+        if timed and read and not schedule.asks_time(said):   # 읽은 글에 적힌 대로 사람 없이 도는 예약이 생기지 않게
+            sys.stderr.write("[plop] book: 때를 말하지 않아 예약하지 않음\n")
+            timed, ans = [], ans or "언제 할지 함께 적어 주면 예약할게요."
+        for p in timed:
+            say = self._book(reply, p, said if len(cuts) == 1 else "", src, want, ATT_MARK + files if files else "")
+            if say:
+                again = _CHANGED.match(say)   # 한 예약의 때와 할 일을 두 줄로 나눠 바꿨으면 마지막 모습만 알린다
+                did = [d for d in did if not (again and d.startswith(again.group()))] + [say]
+            else:
+                pieces.append("정한 때에 하도록 예약하기: " + p.replace("|", "·"))
+        if did and _ACK.fullmatch(ans):   # "내일 알려 드릴게요."는 적은 것을 알리는 줄과 같은 말이다
+            ans = ""
+        if fixes and not self.fix_mode():   # 피드백을 적어만 두는 설정
+            self._feedback(fixes, src, say=False)
+            ans = "\n\n".join(x for x in (ans, self.FEEDBACK_NOTE) if x)
+        parts, note = [], None
+        if pieces:
+            if not files:   # "최근 스크린샷 … 참고해서"면 가리킨 그림을 찾아 붙인다 (v1.12)
+                block, note = self._ref_att(body)
+                q += block
+            with workfolders.lines(st, self._talk_place(reply), room_of(hint), len(pieces)):
+                parts = self._capture_tasks(q, pieces, src, want, note=note, **({} if pieces == [said] else {"sense": True}))
+            for part in parts:
+                if part.get("raw") in fixes and not part.get("followup"):
+                    self._mark_fix(part["id"], src)
+                    part["fix"] = True
+            self._handed_over(reply, parts, said)   # 보낼 때 고른 것은 일이 시작되기 전, 화면에 알리기 전에 단다
+        ans, extra = self._dress(reply, q, ans, drop)
+        link = extra.get("link_memo") or {}
+        if link.get("id") in noted:   # 적어 두라고 한 링크를 읽고 제목까지 붙였다: 그 제목으로 한 번만 알린다
+            did[did.index(noted[link["id"]])] = "" if "메모장" in ans else keep.noted(link["title"])
+        ans = "\n".join(dict.fromkeys(x for x in [ans] + did if x))
+        ids = [p["id"] for p in parts]
+        relay = RELAY + ", ".join(_short(p.get("title"), 30) for p in parts[:3])
+        home = not self._talk_place(reply) and not room_of(hint)
+        if parts and not extra.get("find") and not extra.get("media_files") and (not ans or (home and not routed and _ACK.fullmatch(ans))):
+            # 답할 것 없이 맡기기만 한 말: 첫 화면은 물방울이 일로 나뉘어 간다. 받아 말한 문장은 그 일의 스레드에서 보인다(talkreply)
+            st.set_talk(reply, relay, done=True, extra=dict(extra, moved={"to": "task", "jobs": ids}, **({"say": ans} if ans else {})))
             self._route(reply, "task", parts)
         else:
             if not routed:
                 self._route(reply, "talk")
-            ans, learned = aboutme.learn(st, ans)
-            if learned:
-                ans = (ans + "\n\n" + "\n".join(learned)).strip()
             if parts:   # 일 799: 답은 여기서 끝났고 이어서 일로 넘어갔다는 것을 그 답에도 적는다(결과 화면은 이 답만 보인다)
-                memo_extra = dict(memo_extra or {}, then={"jobs": [{"id": p["id"]} for p in parts]})
-            st.set_talk(reply, ans, done=True, extra=memo_extra)
+                extra["then"] = {"jobs": [{"id": i} for i in ids]}
+            st.set_talk(reply, ans or self._only_kept(extra) or "(빈 답)", done=True, extra=extra or None)
             trace = getattr(self, "route_trace", None)
             if parts and trace:
                 trace(parts)
             elif parts:
-                st.add_talk("hub", "일로 맡겼어요 · " + ", ".join(_short(p.get("title"), 30) for p in parts[:3]))
+                st.add_talk("hub", relay)
         st.changed()
         self.wake.set()
+
+    def _book(self, reply, line, said, src, want, att=""):
+        """`[예약]` 한 줄을 예약한다 → 답할 글. 예약하지 못하면 None. 예약이나 바깥 글에서 온 말은 스스로 새 예약을 만들지 못한다."""
+        if not schedule.SCH or src in ("schedule", "signal"):
+            return None
+        place = self._talk_place(reply)
+        try:
+            return schedule.SCH.book(line, said, src, want, att, thread=int(place[7:]) if place.startswith("thread:") else None)
+        except Exception as e:
+            sys.stderr.write("[plop] book: %s %s\n" % (type(e).__name__, str(e)[:120]))
+            return None
+
+    def after_hand(self, out, fn):
+        """보낼 때 고른 것(앞 일 뒤에 하기, 묶음, 작업 자리 …)을 달 자리. out(capture 의 답)의 말을 대화 AI 가 일로 넘기면
+        fn({"parts": 이 자리의 일들, "said": 사용자가 한 말}) 을 부른다."""
+        reply = ((out or {}).get("talk") or {}).get("reply_id")
+        if reply is None:
+            return
+        with self._tlock:
+            got = self.handed.get(reply)
+            if not got:   # 아직 답하는 중이거나 답만 하고 끝난 말. 다시 답할 때 넘길 수도 있다
+                self.later.setdefault(reply, []).append(fn)
+                self._trim(self.later)
+        if got:
+            self._tell_hand(fn, got)
+
+    def _handed_over(self, reply, parts, said=""):
+        here = [p for p in parts if not p.get("apart")]   # 다른 자리로 옮겨 가는 일([따로])은 이 자리에서 고른 것을 따르지 않는다
+        if not here:
+            return
+        got = {"parts": here, "said": said}
+        with self._tlock:
+            self.handed[reply] = got
+            self._trim(self.handed)
+            fns = self.later.pop(reply, [])
+        for fn in fns:
+            self._tell_hand(fn, got)
+
+    @staticmethod
+    def _trim(d, most=200):
+        for old in list(d)[:-most]:
+            d.pop(old, None)
+
+    @staticmethod
+    def _tell_hand(fn, got):
+        with oops.quiet():
+            fn(dict(got))
 
     def _route(self, reply, to, parts=None):
         """v1.14 말 나누기: 대화로 보낸 말이 어디로 갔는지 화면에 한 번 알린다 (talkroute 가 붙어 있을 때만)."""
@@ -2488,7 +2648,7 @@ class Worker:
             try:
                 hook(reply, to, parts)
             except Exception as e:
-                sys.stderr.write("[hub] route hook: %s\n" % type(e).__name__)
+                sys.stderr.write("[plop] route hook: %s\n" % type(e).__name__)
 
     def _limit_hint(self, eng_name="claude"):
         """한도가 언제 풀리는지 알면 쉬운 말로 덧붙인다."""
@@ -2497,7 +2657,7 @@ class Worker:
                   if r.get("reset") and r["reset"] > now and (r.get("status") == "rejected" or (r.get("pct") or 0) >= 100)]
         if not resets:
             return ""
-        return " %s쯤 다시 됩니다." % time.strftime("%m월 %d일 %H:%M", time.localtime(min(resets)))
+        return " %s쯤 다시 돼요." % time.strftime("%m월 %d일 %H:%M", time.localtime(min(resets)))
 
     def _queue_job(self, jid):
         j = self.store.job(jid)
@@ -2514,7 +2674,7 @@ class Worker:
             try:
                 self._plan(eid)
             except Exception as e:
-                sys.stderr.write("[hub] plan error entry=%s %s\n" % (eid, type(e).__name__))
+                sys.stderr.write("[plop] plan error entry=%s %s\n" % (eid, type(e).__name__))
                 self._plan_log("entry=%s 예외 %s: %s" % (eid, type(e).__name__, str(e)[:300]))
             if estimate:   # 나누는 AI 가 본 크기·종류·미션으로 걸릴 시간과 한도를 다시 어림한다 (줄에 서기 전에)
                 estimate.attach_entry(self, eid)
@@ -2524,112 +2684,14 @@ class Worker:
             self.wake.set()
 
     def _plan_log(self, text):
-        try:
+        with suppress(OSError):
             os.makedirs(os.path.join(DATA, "run"), exist_ok=True)
             with open(os.path.join(DATA, "run", "plan.log"), "a", encoding="utf-8") as f:
                 f.write(time.strftime("%H:%M:%S ") + text + "\n")
-        except OSError:
-            pass
 
     PLAN_LOCAL_DENY_KINDS = frozenset(("code", "think", "research", "longread", "media"))
     PLAN_LOCAL_MAX_CHARS = 160
     PLAN_LOCAL_MAX_LINES = 3
-    # plopfix-661 2단계: 3단계 빠른 경로 분류용 패턴 (새로 만들기·설계·시안은 반드시 2단계 심화 계획으로)
-    PLAN_MAKE_RX = re.compile(
-        r"새로|만들|제작|신규|추가해|구현해|기획|설계|아키텍처|로드맵|시안|디자인|포스터|로고|일러스트|삽화|썸네일|앱\s*(?:을|를)?\s*짜|기능\s*(?:을|를)?\s*넣|화면\s*(?:을|를)?\s*넣|탭\s*(?:을|를)?\s*넣",
-        re.I,
-    )
-    PLAN_REF_RX = re.compile(
-        r"그거|그것|이거|이것|저거|저것|아까|방금|앞에|위에|다시|바꿔|말고|아니고|취소|먼저|빨리|그\s*(?:파일|일|앱|화면|글|내용|문서|시안|기획|결과)|이\s*(?:파일|일|앱|화면|글|내용|문서)|더해|덧붙여",
-        re.I,
-    )
-    PLAN_INSTANT_OK_RX = re.compile(
-        r"(?:캘린더|일정|할\s*일|투두|리마인더)\S*\s*(?:에|로)?\s*(?:넣|등록|적|추가|잡|확인|보여|알려)|(?:폴더|다운로드|바탕화면|임시\s*파일|용량)\S*\s*(?:정리|비워|확인|알려)|번역해|맞춤법|띄어쓰기",
-        re.I,
-    )
-
-    def _plan_tier(self, entry, local_only=False):
-        """plopfix-661 2단계: 요청을 3단계 경로('instant' | 'fast' | 'full')로 나눈다.
-        새로 만들기·큰 일·복합·첨부·위험·취향 판단은 반드시 'full'로 보내 브리프·미션 누락을 막는다."""
-        if config.get().get("plan_fast", True) is False:
-            return "full"
-        ent = dict(entry) if entry is not None else {}
-        raw = str(ent.get("text") or "")
-        if ATT_MARK in raw:
-            return "full"
-        body = raw.split(ATT_MARK)[0].strip()
-        if not body:
-            return "full"
-        clean_body = re.sub(r"\(프로젝트:\s*[^)\n]{1,40}\)\s*$", "", body).strip()
-        lines = [ln.strip() for ln in clean_body.splitlines() if ln.strip()]
-        if len(clean_body) > 260 or len(lines) > 3:
-            return "full"
-        if self.ASK_SPLIT.search(clean_body) or self.ASK_COUNCIL.search(clean_body):
-            return "full"
-        if len(rules.split(clean_body)) > 1:
-            return "full"
-        if self.PLAN_MAKE_RX.search(clean_body):
-            return "full"
-        req = route.request(raw, role="plan")
-        kinds = set(route.rule_kinds(clean_body))
-        if req.get("risk") or req.get("feel") or "media" in kinds or len(kinds) >= 2:
-            return "full"
-        # 0단계 즉시 통과: 명확한 단일 가벼운 files/simple 요청 (앞일 참조·플롭 고치기·복합 유형 제외)
-        eid = ent.get("id")
-        if (not local_only and len(clean_body) <= 120 and len(lines) <= 2
-                and PLOPFIX_TAG not in raw and not rules.is_feedback(clean_body) and not rules.is_mine(clean_body)
-                and not self.PLAN_REF_RX.search(clean_body)
-                and not (kinds & {"code", "think", "media", "research", "longread"})
-                and self.PLAN_INSTANT_OK_RX.search(clean_body)):
-            olds = self._planning_ids(eid) if eid is not None else ()
-            if len(olds) == 1:
-                j0 = self.store.job(olds[0]) or {}
-                b0 = str(j0.get("body") or "")
-                if not b0.startswith(PLOPFIX_TAG) and self.AMEND_HEAD not in b0:
-                    return "instant"
-        return "fast"
-
-    def _plan_instant(self, eid, entry):
-        """plopfix-661 2단계: 명확한 단일 가벼운 요청은 AI 정리 호출 없이 규칙만으로 0.5초 이내 확정."""
-        t0 = time.time()
-        olds = self._planning_ids(eid)
-        if len(olds) != 1:
-            return False
-        jid = olds[0]
-        raw_full = str(entry.get("text") or "")
-        body_raw = raw_full.split(ATT_MARK)[0].strip()
-        clean_body = re.sub(r"\(프로젝트:\s*[^)\n]{1,40}\)\s*$", "", body_raw).strip()
-        cat = rules.cat(clean_body)
-        kinds = route.rule_kinds(clean_body)
-        need = "files" if "files" in kinds else ("simple" if "simple" in kinds else "files")
-        title = rules.tidy(clean_body)[:24] or clean_body[:24]
-        plan = [{"t": "대상·현재 상태 확인", "who": "plop", "s": "w"}, {"t": "요청 처리 및 결과 정리", "who": "plop", "s": "w"}]
-        topic = ""
-        if _disp:
-            place = _disp.place_of(raw_full)
-            if place:
-                try:
-                    _disp.ensure(self.store)
-                    p = _disp.project_row(self.store, place)
-                    if p and p.get("state") == "on":
-                        topic = p["name"]
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
-        f = dict(raw=clean_body, title=title, cat=cat, body=clean_body, plan=plan,
-                 size="light", need=need, lvl="easy", uses=None, topic=topic)
-        with self.store.lock:
-            if self._planning_ids(eid) != olds:
-                return True
-            self.store.update_job(jid, quiet=True, **f)
-            if _disp:
-                try:
-                    _disp.on_item(self.store, jid, {"title": title, "line": None, "line_title": title, "topic": topic}, f, entry)
-                except Exception as e:
-                    self._plan_log("entry=%s 0단계 줄 넣기 예외 %s: %s" % (eid, type(e).__name__, str(e)[:160]))
-        self._prepick(jid)
-        self._plan_log("entry=%s 0단계 즉시 통과 (%.2f초, need=%s)" % (eid, time.time() - t0, need))
-        return True
-
     def _plan_local_ok(self, entry, local_only=False):
         """plopfix-450: 로컬 모델(Gemma 등)은 간단한 정리용 계획만 맡고 복잡한 작업 계획은 건너뛴다.
         (유료 AI 한도 소진 시 복잡한 계획 품질 저하 방지. local_only_cats 분류는 예외.)"""
@@ -2676,14 +2738,18 @@ class Worker:
         # 내 컴퓨터에서만 하기로 한 분류의 글은 나누기도 내 컴퓨터의 AI 에게만 맡긴다 (없으면 규칙으로 나눈 그대로 둔다)
         cat = rules.cat(entry["text"].split(ATT_MARK)[0])
         local_only = bool(cat) and cat in (config.get().get("local_only_cats") or [])
-        if self._plan_tier(entry, local_only=local_only) == "instant":
-            if self._plan_instant(eid, entry):
-                return
-        ready, cooled, ch = self._candidates("plan", cat=cat)
         local_ok, local_why = self._plan_local_ok(entry, local_only=local_only)
-        req = route.request(entry["text"].split(ATT_MARK)[0], role="plan")
-        # 나누기는 입력 문장을 읽기만 한다. 원래 일에 필요한 도구를 요구하지 않는다.
-        req.update(web=False, see=False, hear=False)
+        for eng, model in self._plan_cands(cat, local_only):
+            if eng.auth == "local" and not local_ok:
+                self._plan_log("entry=%s %s 건너뜀 (%s)" % (eid, eng.name, local_why))
+                continue
+            if self._plan_one(eid, entry, eng, model):
+                return
+
+    def _plan_cands(self, cat=None, local_only=False):
+        """나누기를 맡길 (AI, 모델) 차례."""
+        ready, cooled, _ = self._candidates("plan", cat=cat)
+        req = route.request("", role="plan")   # 나누기는 글을 읽기만 한다. 맡긴 일이 어렵거나 인터넷이 필요한 것은 나눌 AI 를 고르는 데 상관없다
         cands, scores = harness.choose_models(ready or cooled, req, route, self)
         if not local_only and config.get().get("plan_local") is not True and ready:
             remote = [c for c in cands if c[0].auth != "local"]
@@ -2692,36 +2758,43 @@ class Worker:
                               load=self._load(), adjustments=scores)
         if not local_only and config.get().get("plan_local") is not True:
             cands.sort(key=lambda c: c[0].auth == "key")
-        for eng, model in cands:
-            if eng.auth == "local" and not local_ok:
-                self._plan_log("entry=%s %s 건너뜀 (%s)" % (eid, eng.name, local_why))
-                continue
-            if self._plan_one(eid, entry, eng, model):
-                return
+        return cands
 
-    def _plan_build_prompt(self, eid, entry, eng, fast=False):
-        """plopfix-661: 1단계 경량(plan_fast.md) 또는 2단계 심화(plan.md) 지시문을 가지치기된 맥락으로 조립한다."""
-        pname = "plan_fast.md" if (fast and os.path.isfile(os.path.join(HERE, "prompts", "plan_fast.md"))) else "plan.md"
+    def _ready_plan(self):
+        """말이 오면 대화가 답하는 동안 나누기가 쓸 자리를 켜 둔다. 넘길 일이 나오면 AI 가 켜지기를 기다리지 않는다 (engines/warm.py spare)."""
+        with oops.quiet():
+            eng, model = (self._plan_cands() or [(None, "")])[0]
+            if eng is not None and getattr(eng, "keeps_warm", False):
+                getattr(eng.start(self._once_req(eng, route.small_model(eng, model), "")), "ready", lambda: None)()
+
+    PLAN_HANDED = ("\n\n[받은 글을 앞 대화까지 읽고 맡기기로 한 일]\n%s\n"
+                   "(맡을 일은 이 줄들뿐이다. 차례대로 줄마다 일 하나로 적고, 한 줄에 따로 끝낼 일이 여럿 들었을 때만 더 나눈다. 받은 글의 다른 말은 이미 답했거나 사정이다. "
+                   "조건과 자료는 받은 글과 최근 대화에서 빠짐없이 가져온다. raw 는 받은 글에서 그 일을 말한 부분이고, 그 부분만 읽어서 무엇을 하라는 말인지 알 수 없으면 그 줄을 그대로 적는다.)")
+
+    def _plan_build_prompt(self, eid, entry, eng):
+        """plopfix-661: 나누기 지시문(plan.md)에 이 글과 관련 있는 맥락만 추려 싣는다."""
         raw_text = str(entry.get("text") or "")
         body_text = raw_text.split(ATT_MARK)[0]
+        handed = [x for x in str(entry.get("sense") or "").split("\n") if x.strip()]
+        query = "\n".join(handed + [body_text])   # 관련 있는 맥락은 앞 대화까지 풀어 쓴 말로도 찾는다
         plan_text = extbox.planning(body_text) if extbox else body_text
-        prompt = read_prompt(pname).replace("{cats}", ", ".join(rules.cat_names())).replace("{text}", plan_text + self._att_hint(raw_text))
+        prompt = read_prompt("plan.md").replace("{cats}", ", ".join(rules.cat_names())).replace("{text}", plan_text + self._att_hint(raw_text))
         known = self.store.topics()   # plopfix-88: 같은 주제는 같은 이름으로 묶이게 최근 주제를 보여 준다
         prompt = prompt.replace("{topics}", ", ".join(known) or "(아직 없음)")
         try:
-            prompt = _disp.fill(self.store, prompt, entry, slim=fast) if _disp else prompt
-        except TypeError:
-            prompt = _disp.fill(self.store, prompt, entry) if _disp else prompt
+            prompt = _disp.fill(self.store, prompt, dict(entry, text=query)) if _disp else prompt
         except Exception as e:
             self._plan_log("entry=%s 줄 자료 예외 %s: %s" % (eid, type(e).__name__, str(e)[:160]))
         prompt = prompt.replace("{projects}", "  " + (", ".join(known) or "(아직 없음)")).replace("{lines}", "  (없음)").replace("{moves}", "  (없음)")
-        earlier = self._prune_amend_targets(self._amend_targets(eid), query=body_text, slim=fast)
+        earlier = self._prune_amend_targets(self._amend_targets(eid), query=query)
         prompt = prompt.replace("{recent}", "\n".join("  #%d [%s%s] %s: %s" % (r["id"], r["s"], (" · " + r["p"]) if r.get("p") else "", r["title"], r["body"]) for r in earlier) or "  (없음)")
         prompt = prompt.replace("{talk}", "\n".join("  " + x for x in self._plan_talk_lines(entry)) or "  (없음)")   # 1.16.6 · plopfix-661
         look = Worker._att_look(raw_text) if eng.name == "claude" else ""   # 1.16.12 붙은 사진은 나누기 AI 가 직접 보고 무엇을 찍은 것인지로 가른다
         if look:
             cut = prompt.rfind(">>>")
             prompt = (prompt[:cut].rstrip("\n") + look + "\n" + prompt[cut:]) if cut > 0 else prompt + look
+        if handed:
+            prompt = prompt.rstrip() + self.PLAN_HANDED % "\n".join("- " + x for x in handed)
         return prompt, known, earlier, look
 
     def _plan_progress(self, eid, msg):
@@ -2733,18 +2806,21 @@ class Worker:
             self.store.note(jid, msg, quiet=True)
         self.store.changed()
 
-    def _plan_exec(self, eid, entry, eng, model, original, local_only, fast=False):
-        self._plan_progress(eid, "빠르게 정리하는 중" if fast else "상세 계획을 세우는 중")
-        prompt, known, earlier, look = self._plan_build_prompt(eid, entry, eng, fast=fast)
+    def _plan_exec(self, eid, entry, eng, model, original, local_only):
+        self._plan_progress(eid, "계획을 세우는 중")
+        prompt, known, earlier, look = self._plan_build_prompt(eid, entry, eng)
         started = time.time()
         plan_to = timeout("plan")
         if getattr(eng, "auth", None) == "local":
             plan_to = timeout("plan_local")
             if local_only:
                 plan_to = max(60, plan_to)
-        run = eng.start(Req("plan", prompt, model=model, cwd=(os.path.dirname(Worker._att_photos(entry["text"])[0]) if look else HERE), tools="read" if look else "none",
-                            system=Worker.PLAN_LOOK_SYS if look else "", timeout=plan_to + (30 if look else 0),
-                            hub_url=self.hub_url, data_dir=DATA, here=HERE, effort="low"))
+        if look:
+            req = Req("plan", prompt, model=model, cwd=os.path.dirname(Worker._att_photos(entry["text"])[0]), tools="read", system=Worker.PLAN_LOOK_SYS,
+                      timeout=plan_to + 30, plop_url=self.plop_url, data_dir=DATA, here=HERE, effort="low")
+        else:
+            req = self._once_req(eng, model, prompt, plan_to, effort="low")
+        run = eng.start(req)
         res = None
         with self.lock:
             self.plan_runs[eid] = run
@@ -2766,10 +2842,10 @@ class Worker:
         self.store.add_run(None, "plan", started, u, engine=eng.name, model=model)
         if not res.get("ok"):
             if res.get("fail") == "limit":
-                self._cool(eng, str(res.get("text") or "") + " " + str(res.get("stderr") or ""))
+                self._cool(eng, res)
             self._plan_log("entry=%s %s 실패 %s %s stderr=%s" % (eid, eng.name, res.get("fail"), res.get("subtype"), str(res.get("stderr") or "")[-300:]))
             return "fail", None, known, earlier
-        self._plan_log("entry=%s %s(%s) ok %.1f초" % (eid, eng.name, "fast" if fast else "full", time.time() - started))
+        self._plan_log("entry=%s %s ok %.1f초" % (eid, eng.name, time.time() - started))
         try:
             parsed = extract_json(res.get("text") or "")
         except ValueError:
@@ -2784,30 +2860,13 @@ class Worker:
             return True
         cat0 = rules.cat(entry["text"].split(ATT_MARK)[0])
         local_only = bool(cat0) and cat0 in (config.get().get("local_only_cats") or [])
-        if not model:
-            # plopfix-661: 모델 미지정 시 역할 전용 경량 모델(by_role.plan: Gemini Hydrogen Low 등)을 자동 선택한다
-            try:
-                model = route.model_for(eng, None, role="plan") or ""
-            except Exception as _oops_e:
-                oops.note(_oops_e)
-        tier = self._plan_tier(entry, local_only=local_only)
-        use_fast = (tier == "fast")
-        st_code, parsed, known, earlier = self._plan_exec(eid, entry, eng, model, original, local_only, fast=use_fast)
+        model = route.small_model(eng, model)   # plopfix-661: 모델 미지정 시 역할 전용 경량 모델
+        st_code, parsed, known, earlier = self._plan_exec(eid, entry, eng, model, original, local_only)
         if st_code == "canceled":
             return True
         if st_code != "ok" or not isinstance(parsed, dict):
             return False
         items = [i for i in (parsed.get("items") or []) if isinstance(i, dict) and str(i.get("title") or "").strip()][:8]
-        # plopfix-661 2단계 안전 승격: 경량 정리 결과가 새로 만들기·큰 일·복합 일로 판단되면 즉시 심화 계획(plan.md)으로 1회 승격
-        if use_fast and (parsed.get("escalate") is True or len(items) > 1 or any(i.get("make") is True or i.get("size") == "heavy" for i in items)):
-            self._plan_log("entry=%s 1단계→2단계 심화 계획 승격" % eid)
-            self._plan_progress(eid, "큰 일로 판단해 상세 계획으로 전환 중")
-            st_code, parsed, known, earlier = self._plan_exec(eid, entry, eng, model, original, local_only, fast=False)
-            if st_code == "canceled":
-                return True
-            if st_code != "ok" or not isinstance(parsed, dict):
-                return False
-            items = [i for i in (parsed.get("items") or []) if isinstance(i, dict) and str(i.get("title") or "").strip()][:8]
         if not items:
             return False
         fb_items = [i for i in items if i.get("feedback") is True]
@@ -2852,9 +2911,8 @@ class Worker:
             # 모양을 정하는 동안에도 취소할 수 있다. 남은 조각은 원래대로 처리한다.
             if tuple(sorted(olds)) != original:
                 return True
-            want = None
-            if olds:
-                want = (self.store.job(olds[0]) or {}).get("want")
+            lead = (self.store.job(olds[0]) or {}) if olds else {}
+            want = lead.get("want")
             # plopfix-330: 곧 "합쳐졌어요"로 치워질 조각에 뒤 요청이 붙여 둔 바뀐 점은 남는 첫 일로 옮긴다 (조각과 함께 사라지지 않게)
             lost = "".join(b[b.index(self.AMEND_HEAD):] for b in (str((self.store.job(i) or {}).get("body") or "") for i in olds[len(items):])
                            if self.AMEND_HEAD in b)
@@ -2890,23 +2948,20 @@ class Worker:
                     self.store.update_job(jid, quiet=True, **f)
                 else:
                     jid = self.store.add_job(eid, f["raw"], f["title"], f["cat"], plan, body=f["body"], size=f["size"], want=want, need=f["need"], lvl=f["lvl"], uses=f["uses"])
-                    self.store.update_job(jid, quiet=True, topic=f["topic"])
+                    self.store.update_job(jid, quiet=True, topic=f["topic"], effort=lead.get("effort"), after=lead.get("after"))   # 보낼 때 고른 것은 더 나눈 일에도
+                    workfolders.split(self.store, olds, jid)
                 if verify is not None:   # verify-1203 계획 때 정한 통과 기준 (코드 일만)
-                    try:
+                    with oops.quiet():
                         verify.save_plan(DATA, jid, it)
-                    except Exception as _oops_e:
-                        oops.note(_oops_e)
                 if brief is not None:   # brief-523 새로 만들기 일이면 시작 전 카드에 쓸 다섯 줄과 곁가지 판정을 적어 둔다
                     brief.save(self.store, jid, it, fix=self.is_fix(self.store.job(jid)))
                 if self.fix_mode() and it.get("feedback") is True and not was_fix:
                     self._mark_fix(jid, entry["src"])
                     shapes[n] = None   # 플롭 고치기는 미션으로 나누지 않는다 (한 AI 가 한 번에)
-                try:  # 1.16 시안 고르기: 몇 개를 만들지 (나누기 AI 의 drafts. 글에 개수나 "시안 없이"가 있으면 글이 이긴다, drafts.py)
+                with oops.quiet():   # 1.16 시안 고르기: 몇 개를 만들지 (나누기 AI 의 drafts. 글에 개수나 "시안 없이"가 있으면 글이 이긴다, drafts.py)
                     import drafts as _drafts
                     _drafts.set_want(self.store, jid, _drafts.want(f["raw"] + "\n" + f["title"], it.get("drafts") if isinstance(it.get("drafts"), int) else None,
                                                          fix=self.is_fix(self.store.job(jid)), mission=bool(shapes[n])))
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
                 if _disp:   # 한 줄 나누기: 이 일을 프로젝트·줄에 넣는다
                     try:
                         _disp.on_item(self.store, jid, it, f, entry)
@@ -2957,10 +3012,10 @@ class Worker:
                     "끝맺는 형식(요약: / 파일:)은 그대로 지키고, 요약에 무엇이 바뀌었는지 한마디 적는다.\n\n[바뀐 요청]\n%s")
     AMEND_DONE_H = 6 * 3600   # 끝난 지 이만큼 안 된 일까지 "앞 일"로 본다
 
-    def _prune_amend_targets(self, items, query="", slim=False):
-        """plopfix-661: plan_prune 이 켜져 있고 query 가 주어지면 활성 일 + 관련도 높은 최근 일만 상위 5~8건으로 추린다."""
+    def _prune_amend_targets(self, items, query=""):
+        """plopfix-661: plan_prune 이 켜져 있고 query 가 주어지면 활성 일 + 관련도 높은 최근 일만 상위 8건으로 추린다."""
         items = list(items or [])
-        limit = (5 if slim else 8) if (query and config.get().get("plan_prune", True) is not False) else None
+        limit = 8 if (query and config.get().get("plan_prune", True) is not False) else None
         if not limit or len(items) <= limit:
             return items
         qw = {w.lower() for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", str(query or ""))}
@@ -3004,24 +3059,20 @@ class Worker:
             st.note(old, "뒤에 들어온 같은 요청 #%d 은 이미 처리된 일이라 새로 진행하지 않았어요." % new, quiet=True)
             st.update_job(new, quiet=True, status="canceled", finished=time.time(), error="이미 끝난 일 #%d 에서 처리했어요." % old)
             if _disp:
-                try:
+                with oops.quiet():
                     _disp.touch_job_thread(st, old)
                     _disp.hide_empty(st)
                     _disp.sync_topics(st)
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
             sm = " ".join(str(j.get("summary") or "").split())[:120]
             msg = "「%s」는 이미 끝낸 「%s」에서 처리된 내용이라 새로 진행하지 않았어요." % (nj.get("title") or "", j["title"])
             if sm:
                 msg += " (%s)" % sm
             _tid = st.add_talk("hub", msg)
             if _disp and _tid:
-                try:
+                with oops.quiet():
                     _t = _disp.thread_of(st, "job", old)
                     if _t:
                         _disp.attach(st, "talk", _tid, _t)
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
             st.changed()
             return True
         if s in ("planning", "queued"):   # 아직 시작 전: 지시문에 바뀐 점을 붙인다
@@ -3046,20 +3097,16 @@ class Worker:
         st.note(old, "뒤에 들어온 일 #%d 의 요청에 맞게 고쳐서 진행해요." % new, quiet=True)
         st.update_job(new, quiet=True, status="canceled", finished=time.time(), error="앞 일 #%d 에 반영했어요." % old)
         if _disp:
-            try:
+            with oops.quiet():
                 _disp.touch_job_thread(st, old)
                 _disp.hide_empty(st)
                 _disp.sync_topics(st)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         _tid = st.add_talk("hub", "「%s」는 앞서 맡긴 「%s」를 바꾸는 말로 보여서, 앞 일을 고쳐서 진행해요." % (st.job(new)["title"], j["title"]))
         if _disp and _tid:   # talkthread-1203: 이 알림은 고친 앞 일의 줄에 붙인다 (대화창에 어느 줄인지 보이게)
-            try:
+            with oops.quiet():
                 _t = _disp.thread_of(st, "job", old)
                 if _t:
                     _disp.attach(st, "talk", _tid, _t)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         st.changed()
         self.wake.set()
         return True
@@ -3246,20 +3293,8 @@ class Worker:
                 return got
         prompt = (read_prompt("council_plan.md").replace("{planner}", planner.label)
                   .replace("{plan}", json.dumps(keep, ensure_ascii=False, indent=1)).replace("{text}", text))
-        started = time.time()
-        run = eng.start(Req("plan", prompt, model=model, cwd=HERE, tools="none", timeout=max(timeout("plan"), 150),
-                            hub_url=self.hub_url, data_dir=DATA, here=HERE))
-        res = None
-        for ev in run.events():
-            if ev["t"] == "result":
-                res = ev
-        res = res or {"ok": False, "text": "", "usage": {}, "fail": "other"}
-        u = dict(res.get("usage") or {})
-        u["ok"] = bool(res.get("ok"))
-        self.store.add_run(None, "plan", started, u, engine=eng.name, model=model)
+        res = self.ask_once(eng, model, prompt)
         if not res.get("ok"):
-            if res.get("fail") == "limit":
-                self._cool(eng)
             self._plan_log("계획 함께 보기 %s 실패 %s" % (eng.name, res.get("fail")))
             return it, None
         try:
@@ -3282,20 +3317,8 @@ class Worker:
 
     def _council_ask(self, eng, model, prompt):
         """auto3-1211 계획 함께 보기 한 번 묻기 → JSON dict 또는 None."""
-        started = time.time()
-        run = eng.start(Req("plan", prompt, model=model, cwd=HERE, tools="none", timeout=max(timeout("plan"), 150),
-                            hub_url=self.hub_url, data_dir=DATA, here=HERE))
-        res = None
-        for ev in run.events():
-            if ev["t"] == "result":
-                res = ev
-        res = res or {"ok": False, "text": "", "usage": {}, "fail": "other"}
-        u = dict(res.get("usage") or {})
-        u["ok"] = bool(res.get("ok"))
-        self.store.add_run(None, "plan", started, u, engine=eng.name, model=model)
+        res = self.ask_once(eng, model, prompt)
         if not res.get("ok"):
-            if res.get("fail") == "limit":
-                self._cool(eng)
             self._plan_log("계획 따로 세우기 %s 실패 %s" % (eng.name, res.get("fail")))
             return None
         try:
@@ -3424,20 +3447,18 @@ class Worker:
         except Exception:
             return False
 
+    @oops.give(False)
     def _baton_split(self, jid):
         """플롭-480 3단계: 같은 대화로 이어 한 차례(followup)가 baton_split_after 번 넘게 쌓였고 바통이 있으면 새로 시작한다."""
-        try:
-            c = config.get()
-            if not (c.get("baton", True) and c.get("baton_split", True)) or handoff is None or not handoff.baton(DATA, jid):
-                return False
-            n = 0
-            for r in self.store.q("SELECT kind FROM runs WHERE job_id=? AND kind IN ('work','followup') ORDER BY id DESC LIMIT 30", (jid,)):
-                if r[0] != "followup":
-                    break
-                n += 1
-            return n >= max(1, int(c.get("baton_split_after") or 3))
-        except Exception:
+        c = config.get()
+        if not (c.get("baton", True) and c.get("baton_split", True)) or handoff is None or not handoff.baton(DATA, jid):
             return False
+        n = 0
+        for r in self.store.q("SELECT kind FROM runs WHERE job_id=? AND kind IN ('work','followup') ORDER BY id DESC LIMIT 30", (jid,)):
+            if r[0] != "followup":
+                break
+            n += 1
+        return n >= max(1, int(c.get("baton_split_after") or 3))
 
     def _mission_text(self, j, xb=None):
         """미션 하나에 덧붙이는 말: 어떤 큰 일의 몇 번째 미션인지, 앞선 미션이 남긴 결과."""
@@ -3470,9 +3491,9 @@ class Worker:
         kids = [k for k in st.children(j["parent"]) if k["kind"] != "review" and k["status"] == "done"]
         last = kids[-1] if kids else {}
         e = engines.get(last.get("engine") or "")
-        source, details = p["raw"], p["body"]
+        ent = st.entry(p["entry_id"]) if p.get("entry_id") else None
+        source, details = self._asked(p, ent, xb, j["id"]), p["body"]
         if xb:
-            source = xb.message(j["id"], source, "검토-원문")
             details = xb.message(j["id"], details, "검토-지시")
         out = "[검토 맡은 일] %s\n다른 AI(%s)가 아래 부탁을 처리했다. 그 결과를 검토한다.\n\n[사용자가 쓴 원문]\n%s\n\n[자세한 지시]\n%s" % (
             p["title"], e.label if e else "다른 AI", source, details or source)
@@ -3490,7 +3511,6 @@ class Worker:
             out += "\n(결과 파일을 직접 읽고 본다.)"
         elif last.get("result_text"):
             out += "\n\n[결과 글의 끝부분]\n" + last["result_text"][-4000:]
-        ent = st.entry(p["entry_id"]) if p.get("entry_id") else None
         et = (ent or {}).get("text") or ""
         if ATT_MARK in et:
             out += et[et.index(ATT_MARK):]
@@ -3615,20 +3635,16 @@ class Worker:
                 recovered = True
         if not recovered:
             return
-        try:
+        with oops.quiet():
             if clear_lw and self.store.get("limit_wait"):
                 self.store.set("limit_wait", None)
             if rem_cool is not None:
                 self.store.set("engine_cool", rem_cool)
             if rem_mcool is not None:
                 self.store.set("model_cool", {"until": rem_mcool, "default": dict(self.mdefault)})
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         self.store.changed()
-        try:
+        with oops.quiet():
             talkretry.wake(reset_gap=True)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
 
     def _work_loop(self):
         """줄에 선 일을 빈 자리만큼 꺼내 동시에 돌린다."""
@@ -3642,10 +3658,8 @@ class Worker:
                     continue
                 # An exhausted disk can also break logging. Do not write to the DB
                 # here, and do not let repeated enqueue events create a busy loop.
-                try:
-                    sys.stderr.write("[hub] 작업 저장 공간 또는 DB 잠금 문제로 15초 뒤 대기열을 다시 확인합니다.\n")
-                except OSError:
-                    pass
+                with suppress(OSError):
+                    sys.stderr.write("[plop] 작업 저장 공간 또는 DB 잠금 문제로 15초 뒤 대기열을 다시 확인합니다.\n")
                 time.sleep(15)
                 continue
             except Exception as exc:
@@ -3677,10 +3691,8 @@ class Worker:
         if self.restart_wanted:
             self._maybe_restart()
         if limitwatch:
-            try:
+            with oops.quiet():
                 limitwatch.tick(self)   # plopfix-336: 한도가 풀린 재작업을 한 번 알린다
-            except Exception as _oops_e:
-                oops.note(_oops_e)
 
     def _mark_running(self, jid):
         try:
@@ -3707,7 +3719,7 @@ class Worker:
             self.restart_wanted, self.restart_since = -1, time.time()   # -1: 일 번호가 없는 바깥 부탁
         self.wake.set()
 
-    RESTART_GATHER = float(os.environ.get("HUB_RESTART_GATHER") or 8)
+    RESTART_GATHER = float(os.environ.get("PLOP_RESTART_GATHER") or 8)
 
     def _restart_ok(self):
         """12-03 지금 다시 켜도 되는가. 하는 일이 모두 '이어받을 수 있게 파일로 도는 AI 를 기다리는 중'이면 바로 켠다(끊기지 않는다).
@@ -3723,11 +3735,9 @@ class Worker:
         if fixws and fixws.LOCK.locked():
             return False
         if now - self.restart_since < 120:
-            try:
+            with oops.quiet():
                 if self.store.q("SELECT 1 FROM talk WHERE done=0 LIMIT 1"):
                     return False
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         return True
 
     def _maybe_restart(self):
@@ -3747,7 +3757,6 @@ class Worker:
             if j:
                 self._restart_say(title, "고친 서버 코드는 plop 을 다시 켜야 들어가요.")
             return
-        import py_compile
         bad = []
         for root, dirs, files in os.walk(HERE):
             dirs[:] = [d for d in dirs if d not in ("data", "tests", "web", "__pycache__", ".git") and not d.startswith(".")
@@ -3759,7 +3768,7 @@ class Worker:
                     except Exception:
                         bad.append(os.path.relpath(os.path.join(root, fn), HERE))
         if bad:
-            sys.stderr.write("[hub] 고친 코드에 문법 오류가 있어 다시 켜지 않음: %s\n" % ", ".join(bad[:5]))
+            sys.stderr.write("[plop] 고친 코드에 문법 오류가 있어 다시 켜지 않음: %s\n" % ", ".join(bad[:5]))
             self.store.set("restart_blocked", {"at": time.time(), "files": bad[:10], "job": jid})
             if j:
                 self._restart_say(title, "고친 코드에 오류가 있어 plop 을 다시 켜지 않았어요. 지금은 고치기 전 판으로 그대로 돌아요.")
@@ -3772,11 +3781,10 @@ class Worker:
             self.store.note(jid, "고친 것을 넣느라 plop 을 잠깐 다시 켰어요.", quiet=True)
             self._restart_say(title, "고친 것을 넣느라 plop 을 잠깐 다시 켜요.")
         else:
-            sys.stderr.write("[hub] 바깥 부탁으로 다시 켬\n")
+            sys.stderr.write("[plop] 바깥 부탁으로 다시 켬\n")
         self.restarting = time.time()
         self.store.changed()
         label = str(config.get().get("launchd_label") or "app.plop.server")
-        import subprocess
         subprocess.Popen(["/bin/sh", "-c", "sleep 2; launchctl kickstart -k gui/%d/%s" % (os.getuid(), label)],
                          start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -3835,37 +3843,35 @@ class Worker:
                 except Exception:
                     proj = ""
             key = _disp.target_key(proj) if (_disp and proj) else re.sub(r"\s+", "", str(proj)).lower()
-            if key in ("플롭", "plop", "허브", "hub"):
+            if key in ("플롭", "plop"):
                 return ("plop",)
             if key:
                 return ("code:" + key,)
         return None
 
+    @oops.give(None)
     def _sandbox(self, j, eng, sid, review, info):
         """sandbox-1203 이 실행을 샌드박스 안에서 돌릴까. → jobsbox.plan(...) 또는 None (예전처럼 ~/Work 에서, 샌드박스 없이)
         사본에서 고치는 플롭 고치기 일 + Claude Code + 설정 job_sandbox 가 켜짐. 샌드박스 전에 ~/Work 에서 시작한 대화를 잇는 때는
         작업 폴더가 달라지면 대화를 못 이으므로 예전대로 둔다(표시 파일 data/sandbox/<번호>.json 으로 가른다)."""
-        try:
-            if jobsbox is None or fixws is None or review or getattr(eng, "type", "") != "claude_code" or not jobsbox.on("fix"):
-                return None
-            if not self._ws_job(j):
-                return None
-            jid = int(j["id"])
-            ws = fixws.work_dir(HERE, jid)
-            if not os.path.isdir(ws):
-                return None
-            mark = os.path.join(DATA, "sandbox", "%d.json" % jid)
-            if sid and not os.path.exists(mark):
-                return None
-            sb = jobsbox.plan(info, ws, jid, WORK_DIR, config.drafts(), config.get().get("trash") or "_정리대기", HERE)
-            if not os.path.exists(mark):
-                os.makedirs(os.path.dirname(mark), exist_ok=True)
-                with open(mark, "w", encoding="utf-8") as f:
-                    json.dump({"cwd": sb["cwd"], "at": time.time(), "app": sb.get("app"), "roots": sb["roots"]}, f, ensure_ascii=False)
-                self.store.note(jid, "샌드박스 안에서 돌아요: 사본과 사진 자리 말고는 쓰지 못해요.", quiet=True)
-            return sb
-        except Exception:
+        if jobsbox is None or fixws is None or review or getattr(eng, "type", "") != "claude_code" or not jobsbox.on("fix"):
             return None
+        if not self._ws_job(j):
+            return None
+        jid = int(j["id"])
+        ws = fixws.work_dir(HERE, jid)
+        if not os.path.isdir(ws):
+            return None
+        mark = os.path.join(DATA, "sandbox", "%d.json" % jid)
+        if sid and not os.path.exists(mark):
+            return None
+        sb = jobsbox.plan(info, ws, jid, WORK_DIR, config.drafts(), config.get().get("trash") or "_정리대기", HERE)
+        if not os.path.exists(mark):
+            os.makedirs(os.path.dirname(mark), exist_ok=True)
+            with open(mark, "w", encoding="utf-8") as f:
+                json.dump({"cwd": sb["cwd"], "at": time.time(), "app": sb.get("app"), "roots": sb["roots"]}, f, ensure_ascii=False)
+            self.store.note(jid, "샌드박스 안에서 돌아요: 사본과 사진 자리 말고는 쓰지 못해요.", quiet=True)
+        return sb
 
     # ------------------------------------------------------------ verify-1203 직접 돌려 보는 검토
     def _verifier(self, j):
@@ -3881,11 +3887,9 @@ class Worker:
 
     def _light_run(self, eng, model):
         """last-1217 가벼운 모델(능력 카드 등급 3 이하: Haiku·Flash·mini 등)이 맡은 일이면 그 모델 이름, 아니면 ""."""
-        try:
+        with oops.quiet():
             if int(route.card(eng, model).get("level") or 5) <= 3:
                 return route.model_label(model) or str(model or "") or "가벼운 모델"
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return ""
 
     def _verify_setup(self, j, project=False, text="", author="", light=""):
@@ -3893,9 +3897,8 @@ class Worker:
         st = self.store
         key = (st.job(j["parent"]) or j) if project else j
         xb = extbox if extbox and extbox.on() else None
-        check_input = key
-        if xb and len(key.get("raw") or "") > xb.LONG:
-            check_input = dict(key, raw=xb.message(j["id"], key["raw"], "검토-원문"))
+        ent = st.entry(key["entry_id"]) if key.get("entry_id") else None
+        check_input = dict(key, raw=self._asked(key, ent, xb, j["id"]))
         if project:
             kids = [k for k in st.children(j["parent"]) if k["kind"] != "review" and k["status"] == "done"]
             last = kids[-1] if kids else {}
@@ -3909,7 +3912,6 @@ class Worker:
             pr = verify.prompt(check_input, verify.checks_for(st, DATA, j), text, author, ws, work_dir=WORK_DIR, light=light)
         sb = verify.sandbox(j["id"], key, WORK_DIR, config.drafts(), config.get().get("trash") or "_정리대기", HERE, DATA)
         system = verify.system(read_prompt("verify.md"), sb["cwd"], sb["shots"])
-        ent = st.entry(key["entry_id"]) if key.get("entry_id") else None
         et = (ent or {}).get("text") or ""
         if ATT_MARK in et:
             att = et[et.index(ATT_MARK):]
@@ -3928,7 +3930,7 @@ class Worker:
             vm = verify.strong(vm)
         sb, system, pr = self._verify_setup(j, text=text, author=author, light=light)
         req = Req("review", pr, system=system, model=vm, cwd=sb["cwd"], tools="full", timeout=verify.timeout(), job_id=jid,
-                  hub_url=self.hub_url, data_dir=DATA, here=HERE, effort=verify.effort())
+                  plop_url=self.plop_url, data_dir=DATA, here=HERE, effort=verify.effort())
         req.job = {"title": j.get("title"), "raw": j.get("raw"), "cat": j.get("cat"), "need": j.get("need"),
                    "uses": [x for x in str(j.get("uses") or "").split(",") if x]}
         req.sbx, req.verify, req.nolive = sb, True, True   # 일의 실행 자리(run/live)를 쓰지 않는다: 다시 켜질 때 일 AI 로 잘못 이어받지 않게
@@ -3942,10 +3944,8 @@ class Worker:
             if ev["t"] == "result":
                 res = ev
             elif ev["t"] == "limit":
-                try:
+                with oops.quiet():
                     usage.note_rate_limit(st, ev["raw"], engine=ve.name)
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
         self._run_ended(jid)
         res = res or {"ok": False, "text": "", "usage": {}, "fail": "other"}
         u = dict(res.get("usage") or {})
@@ -3955,7 +3955,7 @@ class Worker:
         self._save_job_run(jid, "verify", started, u, ve.name, vm, res)
         if not res.get("ok"):
             if res.get("fail") == "limit":
-                self._cool(ve, (res.get("text") or "") + " " + str(res.get("stderr") or ""))
+                self._cool(ve, res)
             return None, "직접 돌려 보는 검토가 끝까지 가지 못해(%s) 건너뛰었어요." % (res.get("fail") or "오류")
         v = verify.parse(res.get("text") or "", verify.checks_for(st, DATA, j))
         v["who"] = "%s %s" % (ve.label, str(vm or "").capitalize())
@@ -4098,10 +4098,8 @@ class Worker:
     def _shot_missing(self, jid, j, ui, since):
         """plopfix-341: 화면을 고친 일인데 이번 차례에 찍은 '후' 사진이 없는가."""
         if not ui and fixws and self.is_fix(j):   # 명령으로 고친 것은 사본에서 바뀐 파일로 안다
-            try:
+            with suppress(OSError):
                 ui = any(r.startswith("web" + os.sep) and UI_FILE.search(r) for r in fixws.changes(HERE, jid)[0])
-            except OSError:
-                pass
         if not ui:
             return False
         d, head = os.path.join(WORK_DIR, config.drafts()), "플롭-%d-후" % jid
@@ -4186,6 +4184,12 @@ class Worker:
                     self.wait_reasons[j_id] = why
                     changed = True
 
+        gone = [k for k in list(self.resting) if k not in ids and k not in self.active]
+        if gone:   # 취소했거나 다시 시작한 일
+            with self.lock:
+                for k in gone:
+                    self.resting.pop(k, None)
+            self._save_rest()
         for jid in ids:
             with self.lock:
                 n = self.parallel()
@@ -4217,6 +4221,11 @@ class Worker:
                 mark_wait(jid, "시작 확인을 기다리는 중")
                 continue
             tid = self._job_thread(j)
+            rest = self._rested(j)
+            if rest:
+                reservations.reserve(jid, tid, None, time.time())   # 같은 스레드의 뒤 일은 이 일 다음에
+                mark_wait(jid, "한도가 풀리면 시작 · %s쯤" % time.strftime("%H:%M", time.localtime(rest)))
+                continue
             scope = self._code_scope(j)
             scope = self._clash_scope(j, scope)   # 12-03 사본에서 고치는 일은 앱 빌드 자리만 겹치지 않게
 
@@ -4304,12 +4313,10 @@ class Worker:
                 self._requeue_amended(jid, self.amends.pop(jid))
                 self.switches.pop(jid, None)
             elif self.switches.pop(jid, None):   # cfgnow-1203 맡을 AI·모델·노력을 바꾸려고 멈췄다
-                try:
+                with oops.quiet():
                     self._requeue_switched(jid)
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
             # plopfix-313: 같은 스레드에서 앞 일이 끝나길 기다리던 다음 일이 있으면 앞 결과를 이어받게 연결한다
-            try:
+            with oops.quiet():
                 done_j = self.store.job(jid)
                 if done_j and not done_j.get("parent") and done_j["status"] in ("done", "failed", "canceled") and (done_j.get("summary") or done_j.get("path")):
                     tid = self._job_thread(done_j)
@@ -4322,24 +4329,20 @@ class Worker:
                             import carryon
                             if not self.store.get(carryon.CARRY % nxt[0]["id"]):
                                 carryon.mark(self.store, nxt[0]["id"], jid)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             try:   # 미션이나 검토가 끝났으면 그 프로젝트의 다음 걸음을 정한다 (v1.11)
                 pid = (self.store.job(jid) or {}).get("parent")
                 if pid:
                     self._project_step(pid)
             except Exception as e:
-                sys.stderr.write("[hub] project step error job=%s %s\n" % (jid, type(e).__name__))
+                sys.stderr.write("[plop] project step error job=%s %s\n" % (jid, type(e).__name__))
             self.store.changed()
             threading.Timer(9, self.store.changed).start()  # 끝난 일이 jobs 에서 빠지는 것을 화면에 알림
             self.wake.set()  # 빈 자리에 다음 일을 바로 넣는다
 
     def cancel(self, jid):
-        try:   # jobctl-1211: 잠시 멈춘 AI 는 먼저 깨워야 꺼진다
+        with oops.quiet():   # jobctl-1211: 잠시 멈춘 AI 는 먼저 깨워야 꺼진다
             import jobctl
             jobctl.release(jid)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         j = self.store.job(jid)
         if not j or j["status"] not in ("planning", "queued", "running", "failed"):
             return False
@@ -4359,10 +4362,8 @@ class Worker:
                 with self.lock:
                     planner = self.plan_runs.get(j["entry_id"])
                 if planner is not None:
-                    try:
+                    with oops.quiet():
                         planner.kill()
-                    except Exception as exc:
-                        oops.note(exc)
             if j.get("kind") == "project":   # 프로젝트를 그만두면 딸린 미션도 모두 그만둔다
                 for k in self.store.children(jid):
                     self.cancel(k["id"])
@@ -4377,10 +4378,8 @@ class Worker:
             runs = [a.get("run") for a in self.active.values()]
         for r in runs:
             if r is not None and not getattr(r, "detached", False):
-                try:
+                with oops.quiet():
                     r.kill()
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
 
     def _kill(self, jid=None):
         """jid 의 실행을 멈춘다. jid 가 없으면 지금 하는 일 모두."""
@@ -4388,10 +4387,8 @@ class Worker:
             runs = [a.get("run") for k, a in self.active.items() if jid is None or k == jid]
         for r in runs:
             if r is not None:
-                try:
+                with oops.quiet():
                     r.kill()
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
 
     def _run(self, jid):
         st = self.store
@@ -4419,14 +4416,12 @@ class Worker:
                     fail = (self.active.get(jid) or {}).get("fail") or "멈춰서"
                 pick = route.fixed(eng, "handoff", extra="%s %s" % (route._ga(before.label), fail))
             if pick:
-                try:   # 1.16.3 쓸 모델과 노력도 함께 (plopfix-317: 직접 지정한 노력 반영)
+                with oops.quiet():   # 1.16.3 쓸 모델과 노력도 함께 (plopfix-317: 직접 지정한 노력 반영)
                     cur_j = st.job(jid)
                     cur_req = self._job_req(cur_j)
                     pick = route.detail(pick, eng, model, cur_req.get("level"),
                                         "work" if (cur_j.get("kind") != "review" or cur_j.get("effort")) else "review",
                                         effort_override=(cur_j or {}).get("effort") or "", req=cur_req)
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
                 prev = j.get("pick") or {}
                 if str(pick.get("by") or "") in self.FELL_BY or (pick.get("by") == "resume" and pick.get("engine") == prev.get("engine")
                                                                   and (prev.get("fell") or str(prev.get("by") or "") in self.FELL_BY)):
@@ -4484,7 +4479,7 @@ class Worker:
         """1.16.5 엔진이 결과 줄 없이 멈추면(2026-12-01 일 287 Gemini 검토가 13:05 부터 소식 없이 'running' 으로 남음) 알아채 끊는다.
         새 줄이 idle_min 분(설정, 기본 15) 동안 없고, 이 일의 확인 카드도 기다리는 중이 아닐 때만. 카드 답을 기다리는 동안은 끊지 않는다.
         soon(초)이 있으면 명령이 도는 중이 아닐 때는 그만큼만 기다린다 (플롭-363 넘길 AI 가 있는 Gemini 등)."""
-        limit = float(os.environ.get("HUB_IDLE_SEC") or self._idle_min() * 60)   # HUB_IDLE_SEC 는 시험용
+        limit = float(os.environ.get("PLOP_IDLE_SEC") or self._idle_min() * 60)   # PLOP_IDLE_SEC 는 시험용
 
         def watch():
             while not beat["end"]:
@@ -4492,24 +4487,18 @@ class Worker:
                 wait = min(limit, soon) if soon and not beat.get("tool") else limit
                 if beat["end"] or time.time() - beat["at"] < wait:
                     continue
-                try:   # 12-18 사람이 '잠시 멈추기'로 세운 일은 소식이 없는 게 맞다: 끊지 않는다(멈춤은 2시간 뒤 저절로 풀림)
+                with oops.quiet():   # 12-18 사람이 '잠시 멈추기'로 세운 일은 소식이 없는 게 맞다: 끊지 않는다(멈춤은 2시간 뒤 저절로 풀림)
                     import jobctl
                     if jid in jobctl.PAUSED:
                         beat["at"] = time.time()
                         continue
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
-                try:
+                with oops.quiet():
                     if self.store.q("SELECT 1 FROM asks WHERE job_id=? AND status='pending' AND IFNULL(kind,'')!='고르기' LIMIT 1", (jid,)):   # choice-1210
                         beat["at"] = time.time()   # 사람 답을 기다리는 시간은 멈춤이 아니다
                         continue
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
                 beat["idle"] = True
-                try:
+                with oops.quiet():
                     self.store.note(jid, "%d분 동안 소식이 없어 실행을 끊었어요." % max(1, wait // 60), quiet=True)
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
                 run.kill()
                 return
         threading.Thread(target=watch, daemon=True).start()
@@ -4528,21 +4517,15 @@ class Worker:
             if r.get("subtype") == "billing":   # credit-1210
                 f = "billing"
             cur = self.store.job(jid) or j or {}
-            try:   # a4-1210: 사람이 이미 답한 확인 카드를 넘김 파일의 '이미 정한 것' 칸에
+            with oops.quiet():   # a4-1210: 사람이 이미 답한 확인 카드를 넘김 파일의 '이미 정한 것' 칸에
                 cur = dict(cur, _decided=[dict(x) for x in self.store.q(
                     "SELECT title, what, status, note FROM asks WHERE job_id=? AND status IN ('allowed','denied','answered') ORDER BY id DESC LIMIT 8", (jid,))])
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             ws = None
-            try:
+            with oops.quiet():
                 ws = self._ws(cur)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             t_rows = []
-            try:   # plopfix-659: out.jsonl 이 없는 엔진(Gemini ACP 등)도 넘김 파일에 도구 호출 이력을 남긴다
+            with oops.quiet():   # plopfix-659: out.jsonl 이 없는 엔진(Gemini ACP 등)도 넘김 파일에 도구 호출 이력을 남긴다
                 t_rows = self.store.tool_calls(jid, limit=100)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             n, path = handoff.write(DATA, jid, cur, eng.label, model, f, err=(r.get("stderr") or r.get("subtype") or ""),
                                     started=began, work_dir=WORK_DIR, ws_dir=ws, tail_text=r.get("text") or "",
                                     sid=None if f in ("limit", "billing") else cur.get("session_id"),
@@ -4551,7 +4534,7 @@ class Worker:
             self.store.note(jid, "다음 AI 가 이어받을 수 있게 넘김 파일을 남겼어요 (차례 %d)." % n, quiet=True)
             return path
         except Exception as e:
-            sys.stderr.write("[hub] handoff write error job=%s %s\n" % (jid, type(e).__name__))
+            sys.stderr.write("[plop] handoff write error job=%s %s\n" % (jid, type(e).__name__))
             return None
 
     def _save_job_run(self, jid, kind, started, usage, engine, model, result):
@@ -4632,30 +4615,31 @@ class Worker:
         if quick and j.get("talk_id"):   # 모델은 1.11.5 의 등급 고르기를 따른다 (쉬운 일 = Sonnet)
             st.set_talk_engine(j["talk_id"], eng.name, (j.get("pick") or {}).get("why"))
         sys_raw = read_prompt("review.md" if review else ("quick.md" if quick else "work.md"))
+        if not review and not quick:   # lean-1218 일에 맞는 안내 덩이만 끝에 붙이고, 나머지는 필요할 때 읽을 파일로
+            with oops.quiet():
+                import leanprompt
+                sys_raw = leanprompt.split(sys_raw, j, DATA)
         # 플롭-522 일 번호·단계 목록은 지시문(시스템) 대신 첫 일 글 맨 앞에 둔다. 지시문이 일마다 같아야 새 일이 앞 일의 캐시를 읽는다
         # (지시문 끝으로만 옮기면 효과 없음, 첫 일 글로 옮기면 새로 쓰기 35.0k → 22.2k 로 잼). work.md 에 {plan} 이 남아 있으면 예전처럼.
         job_head = "" if (review or quick or "{plan}" in sys_raw) else self.JOB_HEAD % (jid, jid, plan_lines)
         system = sys_raw.replace("{cat}", j["cat"] or config.get().get("default_cat") or "작업실").replace("{id}", str(jid)).replace("{plan}", plan_lines)
         if not review and not quick:   # vault-1210 키 보관소에서 빌려 쓸 수 있는 키 안내(있을 때만)
-            try:
+            with oops.quiet():
                 import keylend
                 system += keylend.prompt_line()
-            except Exception as _oops_e:
-                oops.note(_oops_e)
-        try:  # v1.13 바깥 연결: 캘린더·메일·드라이브 일이면 지킬 것을 덧붙인다
+        with oops.quiet():   # v1.13 바깥 연결: 캘린더·메일·드라이브 일이면 지킬 것을 덧붙인다
             hit = None if review else connectors.for_job(j)
             if hit and connectors.paused(hit["kind"]):
                 system += "\n\n- 사용자가 %s 연결을 꺼 두었다. 이 연결을 사용하는 작업은 멈추고 설정에서 다시 켤 수 있다고 알린다." % connectors.KINDS[hit["kind"]]["label"]
             elif hit and (connectors.is_transfer(hit) or eng.name in connectors.engines_for(hit["kind"])):
                 system += "\n\n" + connectors.guide(hit["kind"], hit["act"])
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         xb = extbox if extbox and extbox.on(eng) else None
         follow_in = xb.message(jid, j["followup"], "이어서") if xb else j["followup"]
+        ent = st.entry(j["entry_id"]) if j.get("entry_id") else None
         raw_in, body_in = j["raw"], j["body"]
-        if xb and not resume and not review:
-            raw_in = xb.message(jid, raw_in, "원문-전체")
-            body_in = xb.message(jid, body_in, "정리한-지시")
+        if not resume and not review:
+            raw_in = self._asked(j, None if j.get("parent") else ent, xb)
+            body_in = xb.message(jid, body_in, "정리한-지시") if xb else body_in
         if resume:
             prompt = "[이어서 시키는 말]\n" + follow_in
             ws = self._ws(j)
@@ -4677,10 +4661,10 @@ class Worker:
         else:
             if j.get("parent"):   # 미션은 나눠 받은 몫(body)이 기준이다
                 prompt = "[맡은 일] %s\n\n[자세한 지시]\n%s\n\n[사용자가 쓴 원문]\n%s" % (j["title"], body_in or raw_in, raw_in)
-            else:   # 1.16.6 사용자의 원문이 기준이다. 나누기 AI 가 원문만 보고 정리한 지시는 참고로만 (첨부·앞 대화를 못 본 짐작이 일을 끌고 가지 않게)
+            else:   # 1.16.6 사용자의 원문이 기준이다. 나누기 AI 가 정리한 지시는 참고로만 (붙은 것을 못 본 짐작이 일을 끌고 가지 않게)
                 prompt = "[맡은 일] %s\n\n[사용자가 쓴 원문 - 이것이 기준이다]\n%s" % (j["title"], raw_in)
                 if (j["body"] or "").strip() and " ".join((j["body"] or "").split()) != " ".join((j["raw"] or "").split()):
-                    prompt += ("\n\n[plop 이 정리한 지시 - 참고용]\n%s\n(이 정리는 원문 글자만 보고 짐작한 것이다. 원문·붙은 것·앞 대화와 어긋나면 원문 쪽을 따른다. "
+                    prompt += ("\n\n[plop 이 정리한 지시 - 참고용]\n%s\n(원문과 앞 대화를 읽고 정리한 것이고 붙은 것은 보지 못했다. 원문·붙은 것과 어긋나면 원문 쪽을 따른다. "
                                "되묻거나 확인받으라는 말이 들어 있어도 묻지 않고, 가장 그럴듯한 뜻으로 끝까지 한다.)" % body_in)
             prompt = job_head + prompt   # 플롭-522 일 번호·단계 목록 (미션도 같게)
             if j["followup"]:  # 하던 대화를 이을 수 없을 때(다른 엔진이 맡음)는 일 전체와 함께 넘긴다
@@ -4689,26 +4673,18 @@ class Worker:
                     prompt += self.FU_PLAN_ASK
                 if j.get("result_text"):
                     prompt += "\n\n[앞서 나온 결과의 끝부분]\n" + j["result_text"][-3000:]
-            ent = st.entry(j["entry_id"]) if j.get("entry_id") else None
             et = (ent or {}).get("text") or ""
-            # 한 번에 여러 일로 나뉜 긴 글은 각 일의 범위와 전체 자료를 구분해 준다.
-            if xb and len(et) > xb.LONG and not j.get("parent"):
-                source = et.partition(ATT_MARK)[0]
-                if len(source) > xb.LONG and source != j["raw"]:
-                    prompt += "\n\n[함께 받은 자료 - 이 일에 해당하는 부분만 참고]\n" + xb.message(jid, source, "접수-전체")
             if ATT_MARK in et:  # 사진·음성 첨부 (server.save_files 가 붙인 것)
                 att = et[et.index(ATT_MARK):]
                 if xb:   # 플롭-480 길거나 글 든 첨부가 많으면 목차로
-                    try:
+                    with oops.quiet():
                         att = xb.attach(att, jid)
-                    except Exception as _oops_e:
-                        oops.note(_oops_e)
                 prompt += att
             if (ent or {}).get("src") == "room":
                 import room_work
                 prompt += room_work.prior(st, j)
             else:
-                prompt += self._talk_context(j)
+                prompt += self._talk_context(j, ent)
             if before:
                 prompt += "\n\n(앞서 %s 이(가) 이 일을 하다가 멈췄다. 이미 만들어 둔 파일이 있으면 확인하고 이어서 한다.)" % before.label
             if j.get("parent"):
@@ -4718,22 +4694,18 @@ class Worker:
             else:
                 prompt += self._code_map(j)
             if verify is not None:   # verify-1203 통과 기준을 일 AI 에게도 (끝내기 전에 스스로 확인)
-                try:
+                with oops.quiet():
                     prompt += verify.work_note(verify.checks_for(st, DATA, j))
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
             prompt = hooks.run_post(self.hooks, "first_note", prompt, j)   # 첫 글 끝에 덧붙이는 자리(관리자 조각 evolve)
         if not review and self._ws_job(j):
             import fixrelease
             prompt += fixrelease.GUIDE
         if fresh:   # 플롭-480 3단계 바통 받고 새로 시작
-            try:
+            with oops.quiet():
                 prompt = handoff.baton_preface(DATA, jid) + prompt
                 st.note(jid, "이어서 시킨 말이 길게 쌓여서, 앞 대화 대신 바통 한 장만 들고 새로 시작해요.", quiet=True)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         if not review and handoff is not None and handoff.pending(DATA, jid):   # handoff-1203 넘겨받은 일
-            try:
+            with oops.quiet():
                 prev = handoff.meta(DATA, jid)
                 if resume:   # 같은 AI·같은 모델이 한도가 풀린 뒤 하던 대화를 잇는다
                     handoff.taken(DATA, jid, eng.label)
@@ -4744,37 +4716,25 @@ class Worker:
                     handoff.taken(DATA, jid, to)
                     st.note(jid, handoff.say(prev.get("fail"), "%s%s" % (prev.get("from") or "", (" " + str(prev.get("model")).capitalize()) if prev.get("model") and prev.get("from") == eng.label else ""), to), quiet=True)
                 st.update_job(jid, quiet=True, handoff=json.dumps(handoff.card(DATA, jid), ensure_ascii=False))
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         if not review:
             prompt += aboutme.context(st, j["raw"], "work", learn=False, project=j.get("topic"))   # 기억해 둔 것 + 프로젝트 기억 한 장(memsheet-1210)
-            try:   # lines2-1211(212) 줄 메모
+            with oops.quiet():   # lines2-1211(212) 줄 메모
                 import lineopt as _lineopt
                 prompt += _lineopt.job_note(st, jid)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
-            try:   # memsheet-1210 켜 둔 도구(내 기능의 도구)
+            with oops.quiet():   # memsheet-1210 켜 둔 도구(내 기능의 도구)
                 import addons as _addons
                 prompt += _addons.tools_note(st, "%s\n%s" % (j.get("raw") or "", j.get("title") or ""))
-            except Exception as _oops_e:
-                oops.note(_oops_e)
-            try:   # bundle-1210 꾸러미: 아직 안 받은 도구 안내, Claude 밖 AI 에겐 고른 스킬의 쓰는 법 파일
+            with oops.quiet():   # bundle-1210 꾸러미: 아직 안 받은 도구 안내, Claude 밖 AI 에겐 고른 스킬의 쓰는 법 파일
                 import kit as _kit
                 prompt += _kit.notes(j, "%s\n%s" % (j.get("raw") or "", j.get("title") or ""), getattr(eng, "type", ""))
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             if linkmemo:
-                try:
+                with oops.quiet():
                     prompt += linkmemo.context(st, "%s\n%s" % (j.get("raw") or "", j.get("body") or ""))   # 저장해 둔 링크·메모 중 관련 항목
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
             if not resume:
                 dn = dropin.notes(self, j, eng, model)   # 영상을 못 보는 AI 가 맡았으면 볼 수 있는 AI 가 먼저 보고 적은 것
                 if xb:   # 플롭-480 긴 영상 내용·웹 미리 읽기는 자료함에, 목차만
-                    try:
+                    with oops.quiet():
                         dn = xb.section(jid, "영상과-링크", dn)
-                    except Exception as _oops_e:
-                        oops.note(_oops_e)
                 prompt += dn
             prompt += self._others_text(jid)
         if xb and xb.used(prompt):
@@ -4798,13 +4758,14 @@ class Worker:
         began = time.time()
 
         location = workfolders.for_job(st, j) if not review and not self.is_fix(j) else None
-        system += workfolders.note(location)
+        if not review and not self.is_fix(j):
+            system += workfolders.note(workfolders.of_job(st, j))
 
         def go(prompt, sid, kind):
             """엔진을 한 번 돌리고 (결과, 끝 줄을 받았는가, 시작 시각) 을 돌려준다."""
             started = time.time()
             req = Req("review" if review else "work", prompt, system=system, model=model, cwd=WORK_DIR, resume=sid,
-                      tools=("full" if vsb else ("read" if review else "full")), timeout=limit, job_id=jid, hub_url=self.hub_url, data_dir=DATA, here=HERE, light=quick,
+                      tools=("full" if vsb else ("read" if review else "full")), timeout=limit, job_id=jid, plop_url=self.plop_url, data_dir=DATA, here=HERE, light=quick,
                       effort=effort)
             req.job = {"title": j.get("title"), "raw": j.get("raw"), "followup": j.get("followup"), "cat": j.get("cat"), "need": j.get("need"),
                        "uses": [u for u in str(j.get("uses") or "").split(",") if u]}   # harness-1203 엔진이 켤 플러그인을 고를 때 본다
@@ -4856,11 +4817,9 @@ class Worker:
                 if t in ("tool", "tool_result", "text", "delta"):
                     beat["tool"] = t == "tool"
                 if t == "log":
-                    try:
+                    with oops.quiet():
                         slog.write(ev["line"] + "\n")
                         slog.flush()
-                    except Exception as _oops_e:
-                        oops.note(_oops_e)
                 elif t == "session":
                     run_sid = ev["id"]
                     if codex:
@@ -4878,50 +4837,40 @@ class Worker:
                     if "gemini" in ev["name"].lower():
                         gemini += 1
                     seen["ui"] = seen["ui"] or edits_ui(ev["name"], ev.get("input"))
-                    try:   # plopfix-659: 모든 엔진 공통 도구 호출 로그(비밀값 가림 포함)
+                    with oops.quiet():   # plopfix-659: 모든 엔진 공통 도구 호출 로그(비밀값 가림 포함)
                         cid = str(ev.get("id") or "")
                         rid = st.start_tool_call(jid, engine=eng.name, model=run_model, tool=ev.get("name") or "",
                                                  tool_input=ev.get("input"), call_id=cid)
                         if cid:
                             open_tools[cid] = rid
                         open_stack.append(rid)
-                    except Exception as _oops_e:
-                        oops.note(_oops_e)
                 elif t == "tool_result":
-                    try:   # plopfix-659: 도구 호출 결과·성공 여부·소요 시간 기록
+                    with oops.quiet():   # plopfix-659: 도구 호출 결과·성공 여부·소요 시간 기록
                         cid = str(ev.get("id") or "")
                         rid = open_tools.pop(cid, None) if cid else None
                         if rid is not None:
-                            try:
+                            with suppress(ValueError):
                                 open_stack.remove(rid)
-                            except ValueError:
-                                pass
                         elif open_stack:
                             rid = open_stack.pop()
                         st.finish_tool_call(row_id=rid, job_id=jid, call_id=cid,
                                             ok=not bool(ev.get("is_error")), result=ev.get("text") or "")
-                    except Exception as _oops_e:
-                        oops.note(_oops_e)
                     if not seen["tcc"] and TCC_PAT.search(ev["text"] or ""):
                         seen["tcc"] = True   # macallow-1211-cards 짐작 카드는 내지 않는다(진짜 창은 mac-screen 이 알림·Super 면 누름). 기록만
-                        try:
+                        with oops.quiet():
                             slog.write("tcc-hint macOS 가 막았다는 글이 도구 결과에 보임\n")
-                        except Exception as _oops_e:
-                            oops.note(_oops_e)
                 elif t == "result":
                     result = ev
             if open_tools or open_stack:
-                try:
+                with oops.quiet():
                     st.close_open_tool_calls(jid)
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
             beat["end"] = True
             self._run_ended(jid)
             got = result is not None
             result = result or {"ok": False, "text": "", "usage": {}, "fail": "other", "stderr": ""}
             if beat["idle"]:   # 1.16.5 소식 없이 멈춘 엔진: 다른 AI 에게 넘기거나(있으면) 멈춤으로 알린다
                 result = dict(result, ok=False, fail="down", idle=True)
-            u = dict(result.get("usage") or {})
+            u = talkctx.own_usage(st, run_sid or sid, result.get("usage"), bool(sid))   # 이어 한 일의 값은 처음부터 더한 값으로 온다: 이번 몫만 적는다
             u["gemini"] = gemini
             u["ok"] = bool(result.get("ok"))
             if not got or not u.get("duration_ms"):
@@ -4967,10 +4916,8 @@ class Worker:
                 result, vfix = self._verify_job(jid, j, eng, result, go, light)
             except Exception as e:
                 st.note(jid, "직접 돌려 보는 검토를 하다 문제가 생겨 건너뛰었어요 (%s)." % type(e).__name__, quiet=True)
-        try:
+        with oops.quiet():
             slog.close()
-        except Exception as _oops_e:
-            oops.note(_oops_e)
 
         if self._cancelled(jid):
             if jid in self.amends or jid in self.switches:   # 뒤 요청·바꾼 설정을 반영하려고 멈춘 것: 끝난 뒤(_run 을 부른 곳) 다시 줄에 선다 (cfgnow-1203)
@@ -5024,14 +4971,12 @@ class Worker:
             cooled_times = [self.cool[n] for n in names if self.cool.get(n, 0) > time.time()]
             if fail == "limit" or (prev_limit and cooled_times):
                 # 넘길 곳이 더 없다(또는 앞선 AI 가 한도라 넘긴 뒤 마지막 폴백 AI 도 실패): 가장 먼저 풀리는 때까지 기다린다
-                self.paused_until = min(cooled_times or [until if fail == "limit" else time.time() + LIMIT_PAUSE])
-                when = time.strftime("%m월 %d일 %H:%M", time.localtime(self.paused_until))
-                st.note(jid, ("%s 충전 잔액이 없어 멈췄어요. %s쯤 다시 해 봐요." if result.get("subtype") == "billing" else
-                              "%s 사용 한도에 닿아 멈췄어요. %s쯤 자동으로 이어서 합니다.") % (eng.label, when), quiet=True)
+                until = min(cooled_times or [until if fail == "limit" else time.time() + LIMIT_PAUSE])
+                st.note(jid, self._rest_line(eng, result, names, until), quiet=True)
                 sid = (st.job(jid) or {}).get("session_id")
                 st.update_job(jid, status="queued", step=1, error=None, result_text=text[-4000:] or None,
                               followup="사용 한도 때문에 멈췄던 일이다. 하던 데서 이어서 끝까지 해 줘." if sid else None)
-                st.set("limit_wait", {"until": self.paused_until})
+                self._rest(jid, until)
                 if not review:
                     self._handoff_write(jid, j, eng, model, result, began, fail="limit")   # handoff-1203 풀린 뒤 다른 모델·AI 가 맡아도 이어받게
                 return
@@ -5123,10 +5068,8 @@ class Worker:
             limitwatch.done(self, j, eng, model)
         summary = self._verify_stamp(jid, summary)   # verify-1203 ' · 직접 돌려 본 검토 통과'
         if handoff is not None and self._baton_on():   # 플롭-480 3단계 다음 미션·다음 차례가 받을 바통
-            try:
+            with oops.quiet():
                 handoff.write_baton(DATA, jid, j, summary, path, text, rep, WORK_DIR)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         st.finish_job(jid, summary[:300], path, text[-20000:])
 
     @staticmethod
@@ -5197,13 +5140,13 @@ class Worker:
             try:
                 keep.put(self.store, what[:200], "job", hint=at, note=note)
             except Exception as e:
-                sys.stderr.write("[hub] keep asked: %s %s\n" % (type(e).__name__, str(e)[:120]))
+                sys.stderr.write("[plop] keep asked: %s %s\n" % (type(e).__name__, str(e)[:120]))
 
     def _report(self, jid, j, text, summary=None):
         """1.15 끝난 일 보고를 사람에게 보이기 전에 거른다(outgate.py). 걸리면 가벼운 모델로 한 번만 고쳐 쓴다.
         보고는 jobs.report 에 두고, 끝남 카드(state.done[].report)와 일 자세히(/jobs/:id 의 report)가 읽는다. 실패해도 일은 막지 않는다."""
         conf = config.get().get("report_gate") or {}
-        if conf.get("off") or os.environ.get("HUB_REPORT_GATE") == "0":
+        if conf.get("off") or os.environ.get("PLOP_REPORT_GATE") == "0":
             return None
         try:
             light = conf.get("rewrite") is False or bool(j.get("parent"))   # 미션의 보고는 다음 미션이 읽으므로 규칙만 (프로젝트가 끝날 때 한 번 고쳐 쓴다)
@@ -5229,33 +5172,14 @@ class Worker:
             e = engines.get(name)
             if not local_only and e and e.available() and self.cool.get(e.name, 0) <= time.time():
                 cands.append((e, model))
-            try:
-                ready = self._candidates("talk", cat=cat if local_only else None)[0]
-            except Exception:
-                ready = []
-            for eng, m in ready:
+            for eng, m in self.small("talk", cat=cat if local_only else None):
                 if not cands or eng.name != cands[0][0].name:
                     cands.append((eng, m))
                     break
             for eng, m in cands[:2]:
-                started = time.time()
-                try:
-                    run = eng.start(Req("plan", prompt, model=m, cwd=HERE, tools="none", timeout=int(conf.get("timeout") or 90),
-                                        job_id=jid, hub_url=self.hub_url, data_dir=DATA, here=HERE, light=True))
-                    res = None
-                    for ev in run.events():
-                        if ev["t"] == "result":
-                            res = ev
-                except Exception:
-                    res = None
-                res = res or {"ok": False, "usage": {}}
-                u = dict(res.get("usage") or {})
-                u["ok"] = bool(res.get("ok"))
-                self._save_job_run(jid, "gate", started, u, eng.name, m, res)
+                res = self.ask_once(eng, m, prompt, "gate", int(conf.get("timeout") or 90), jid=jid)
                 if res.get("ok") and (res.get("text") or "").strip():
                     return res["text"]
-                if res.get("fail") == "limit":
-                    self._cool(eng)
             return None
         return fn
 
@@ -5290,14 +5214,12 @@ class Worker:
                 # 플롭-460: 가벼운 일도 한도에 닿아 넘길 곳이 없으면(또는 앞 AI 한도 뒤 폴백도 실패) 실패로 버리지 않고 풀릴 때까지 기다려 자동으로 이어서 한다
                 until = self._cool(eng, text + " " + str(result.get("stderr") or "")) if fail == "limit" else time.time() + LIMIT_PAUSE
                 cooled_times = [self.cool[n] for n in names if self.cool.get(n, 0) > time.time()]
-                self.paused_until = min(cooled_times or [until])
-                when = time.strftime("%m월 %d일 %H:%M", time.localtime(self.paused_until))
-                msg = ("%s 충전 잔액이 없어 기다리는 중이에요. %s쯤 다시 해 볼게요." if result.get("subtype") == "billing" else
-                       "%s 사용 한도에 닿아 기다리는 중이에요. %s쯤 풀리면 자동으로 이어서 할게요.") % (eng.label, when)
+                until = min(cooled_times or [until])
+                msg = self._rest_line(eng, result, names, until, quick=True)
                 sid = (st.job(jid) or {}).get("session_id")
                 st.update_job(jid, quiet=True, status="queued", step=1, error=None, result_text=text[-4000:] or None,
                               followup="사용 한도 때문에 멈췄던 일이다. 하던 데서 이어서 끝까지 해 줘." if sid else None)
-                st.set("limit_wait", {"until": self.paused_until})
+                self._rest(jid, until)
                 if j.get("talk_id"):
                     st.set_talk(j["talk_id"], msg, done=False, failed=False, extra={"quick": {"state": "doing", "job": jid}})
                 st.changed()
@@ -5328,10 +5250,8 @@ class Worker:
         self.forget_learned()
         self._quick_say(j, answer)
         st.changed()
-        try:
+        with oops.quiet():
             st.notify("done", j["title"], " ".join(answer.split())[:160], {"quick": True, "id": jid})
-        except Exception as _oops_e:
-            oops.note(_oops_e)
 
     @staticmethod
     def _active_plan_base(plan):
@@ -5390,7 +5310,7 @@ class Worker:
 
     def _mark_step_failed(self, jid, fail_reason="other"):
         """plopfix-659: 실행이 멈추거나 실패했을 때 현재 진행 중이던 단계에 실패 시각·소요 시간·까닭을 남긴다."""
-        try:
+        with oops.quiet():
             j = self.store.job(jid)
             if not j:
                 return
@@ -5407,8 +5327,6 @@ class Worker:
                     break
             if changed:
                 self.store.update_job(jid, plan=plan, quiet=True)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
 
     def _markers(self, jid, text):
         try:

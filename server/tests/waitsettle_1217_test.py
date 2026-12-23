@@ -11,7 +11,7 @@ DATA = tmp + "/data"
 os.makedirs(DATA)
 with open(DATA + "/config.json", "w") as f:
     json.dump({"lang": "ko", "notify": {"ring": []}}, f)
-os.environ.update(HUB_DATA=DATA, HUB_CONFIG=DATA + "/config.json", HUB_LINK="0", PLOP_LANG="ko")
+os.environ.update(PLOP_DATA=DATA, PLOP_CONFIG=DATA + "/config.json", PLOP_LINK="0", PLOP_LANG="ko")
 os.environ.update(CLAUDE_CODE_ENTRYPOINT="cli")   # 터미널 세션처럼(데스크톱 앱 세션은 기다림 알림을 안 보냄)
 for k in ("PLOP_INSIDE", "PLOP_TERM"):
     os.environ.pop(k, None)
@@ -24,21 +24,21 @@ from store import Store  # noqa: E402
 import ai_hook  # noqa: E402
 
 # 1. 글: 영어 원문 → 제목 + 쉬운 밑줄 (저장된 글은 그대로)
-W = "Claude Code 가 답을 기다려요 · hub"
+W = "Claude Code 가 답을 기다려요 · plop"
 assert nk.wait_text(W + ": Claude needs your permission to use Bash") == W + "\n명령을 실행해도 되는지 묻고 있어요"
 assert nk.wait_text(W + ": Bash 쓰기를 허락해 주세요") == W + "\n명령을 실행해도 되는지 묻고 있어요", "8e88a70 때 저장된 꼴"
 assert nk.wait_text(W + ": Claude needs your permission to use Edit") == W + "\n파일을 고쳐도 되는지 묻고 있어요"
 assert nk.wait_text(W + ": Claude is waiting for your input") == W + "\n입력을 기다리고 있어요"
 assert nk.wait_text(W + ": Something new happened") == W + "\n답을 기다리고 있어요\n\n원문: Something new happened", "모르는 영어는 원문을 자세히에"
 assert nk.wait_text(W + ": 확인해 주세요 (plop 터미널)") == W + " (plop 터미널)\n확인해 주세요"
-assert nk.wait_text(W) == W and nk.wait_text("Claude Code 가 끝났어요 · hub") == "Claude Code 가 끝났어요 · hub"
+assert nk.wait_text(W) == W and nk.wait_text("Claude Code 가 끝났어요 · plop") == "Claude Code 가 끝났어요 · plop"
 
 # 2. 칸: 거둔 것은 log
 A = lambda **kw: dict({"from": "agent", "agent": "claude-code", "kind": "alert", "text": "t", "day": "2026-12-17", "at": "14:00"}, **kw)
 assert nk.msg_place(A(), "group") == "news" and nk.msg_place(A(status="settled"), "group") == "log"
 
 # 3. 저장소: 같은 nid 새 기다림 알림 · settle · 끝 시각 지남
-s = Store(os.path.join(DATA, "hub.db"))
+s = Store(os.path.join(DATA, "plop.db"))
 sent = []
 s.notify = lambda kind, title, text, extra=None: sent.append((kind, text, extra or {}))
 TTL = 12 * 3600
@@ -79,7 +79,7 @@ assert not folded.get("unread"), "확인했어요 뒤 점이 다시 안 생김"
 calls = []
 ai_hook.call = lambda path, body=None, timeout=10: calls.append((path, body)) or {"settled": 1}
 assert ai_hook.WAITDIR == os.path.join(DATA, "waiting")
-M = {"session_id": "abc12345-0000", "cwd": "/x/hub"}
+M = {"session_id": "abc12345-0000", "cwd": "/x/plop"}
 ai_hook.event("claude", "notify", dict(M, message="Claude needs your permission to use Bash"))
 nid = "wait-claude-abc12345-0000"
 assert calls[-1][1]["nid"] == nid and calls[-1][1]["ttl"] == TTL and calls[-1][1]["text"].endswith("use Bash"), calls[-1]

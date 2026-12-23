@@ -2,11 +2,11 @@
 """바뀐 파일과 이어진 시험만, 둘씩 돌린다 (a2-1210, Orca check-changed 참고).
 
   python3 tools/check_changed.py worker.py flow.py     # 이 파일들을 가져오거나 이름이 든 시험
-  python3 tools/check_changed.py web/index.html        # 화면 추가 전후 검사
+  python3 tools/check_changed.py web/page.html         # 화면 추가 전후 검사
   python3 tools/check_changed.py --since 60            # 60분 안에 바뀐 .py 및 공용 화면
   python3 tools/check_changed.py --all                 # 모든 시험(둘씩)
   python3 tools/check_changed.py --logs 일번호 tests/이름_test.py ...  # 지정한 시험의 기록 보존
-시험마다 빈 임시 HUB_DATA 를 주고, 포트는 시험이 스스로 빈 것을 고른다(tests/_kit.py).
+시험마다 빈 임시 PLOP_DATA 를 주고, 포트는 시험이 스스로 빈 것을 고른다(tests/_kit.py).
 """
 import concurrent.futures as cf
 import glob
@@ -22,6 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOG_LIMIT = 10 * 1024
 JOBS = int(os.environ.get("CHECK_JOBS", "2"))
 TIMEOUT = int(os.environ.get("CHECK_TIMEOUT", "300"))
+WEB = re.compile(r"(^|/)web/(page\.html|(desktop/)?[\w.-]+\.(js|css))$")   # 화면을 이루는 것(page.py)
 
 
 def changed(args):
@@ -30,7 +31,7 @@ def changed(args):
         cut = time.time() - mins * 60
         out = []
         paths = glob.glob(os.path.join(ROOT, "*.py")) + glob.glob(os.path.join(ROOT, "channels", "*.py"))
-        paths += glob.glob(os.path.join(ROOT, "web", "index.html"))
+        paths += [p for d in ("web", "web/desktop") for p in glob.glob(os.path.join(ROOT, d, "*")) if WEB.search(os.path.relpath(p, ROOT))]
         for p in paths:
             if os.path.getmtime(p) >= cut:
                 out.append(os.path.relpath(p, ROOT))
@@ -43,7 +44,7 @@ def pick(files):
     if "--all" in sys.argv:
         return tests
     stems = {os.path.splitext(os.path.basename(f))[0] for f in files}
-    screen = any(os.path.normpath(f).endswith(("web/index.html", "tests/screen_preview.js"))
+    screen = any(WEB.search(os.path.normpath(f)) or f.endswith("tests/screen_preview.js")
                  or (f.endswith(".swift") and "AppShared/Native/" in f) for f in files)
     out = []
     for t in tests:
@@ -62,9 +63,9 @@ def pick(files):
 
 def run(t):
     d = tempfile.mkdtemp(prefix="plop-check-")
-    env = dict(os.environ, HUB_DATA=d, HUB_WORK_DIR=os.path.join(d, "work"))
-    env.pop("HUB_PORT", None)
-    env.pop("HUB_CONFIG", None)
+    env = dict(os.environ, PLOP_DATA=d, PLOP_WORK_DIR=os.path.join(d, "work"))
+    env.pop("PLOP_SERVER_PORT", None)
+    env.pop("PLOP_CONFIG", None)
     t0 = time.time()
     try:
         r = subprocess.run([sys.executable, "-B", t], cwd=ROOT, env=env, stdout=subprocess.PIPE,

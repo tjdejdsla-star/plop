@@ -2,10 +2,13 @@
 # -*- coding: utf-8 -*-
 """reach-1211 시험. python3 tests/reach_1211_test.py"""
 import json, os, re, shutil, sqlite3, subprocess, sys, tempfile, time, urllib.request, urllib.error, urllib.parse
+import _tools
+from _tools import wait_for
+check = _tools.Check(stop=False)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-sys.path.insert(0, HUB)
+PLOP = os.path.dirname(HERE)
+sys.path.insert(0, PLOP)
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 import _kit  # noqa: E402
@@ -23,47 +26,21 @@ for name, body in (("claude", '#!/bin/sh\nexec "%s" "%s/fake_claude.py" "$@"\n' 
         f.write(body)
     os.chmod(T + "/" + name, 0o755)
 G = dict(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t", HOME=T + "/home")
-env = dict(os.environ, HOME=T + "/home", HUB_DATA=DATA, HUB_CONFIG=DATA + "/config.json", HUB_WORK_DIR=T + "/Work",
-           HUB_PORT=str(PORT), HUB_CLAUDE=T + "/claude", HUB_CODEX=T + "/none", HUB_AGY=T + "/none", HUB_GH=T + "/gh",
-           FAKE_GH_DIR=GHD, HUB_SITE_ROOT=T + "/sites", HUB_GITPR_WATCH="0", HUB_DIFFX_WATCH="0", HUB_MODELS_REFRESH="0", HUB_BACKUP_DAILY="0", PLOP_CLAUDE_PROJECTS=T + "/cprojects", PLOP_CODEX_SESSIONS=T + "/csessions",
-           HUB_PROBE="0", HUB_SELF_RESTART="0", HUB_SIGNALS="0", HUB_MEMO="0", HUB_AWAKE="0", HUB_RAM_GATE="0",
+env = dict(os.environ, HOME=T + "/home", PLOP_DATA=DATA, PLOP_CONFIG=DATA + "/config.json", PLOP_WORK_DIR=T + "/Work",
+           PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=T + "/claude", PLOP_CODEX=T + "/none", PLOP_AGY=T + "/none", PLOP_GH=T + "/gh",
+           FAKE_GH_DIR=GHD, PLOP_SITE_ROOT=T + "/sites", PLOP_GITPR_WATCH="0", PLOP_DIFFX_WATCH="0", PLOP_MODELS_REFRESH="0", PLOP_BACKUP_DAILY="0", PLOP_CLAUDE_PROJECTS=T + "/cprojects", PLOP_CODEX_SESSIONS=T + "/csessions",
+           PLOP_PROBE="0", PLOP_SELF_RESTART="0", PLOP_SIGNALS="0", PLOP_MEMO="0", PLOP_AWAKE="0", PLOP_RAM_GATE="0",
            PLOP_LINK_OFF="1", PYTHONDONTWRITEBYTECODE="1", **{k: v for k, v in G.items() if k != "HOME"})
-for k in ("HUB_PARALLEL", "PLOP_INSIDE"):
+for k in ("PLOP_PARALLEL", "PLOP_INSIDE"):
     env.pop(k, None)
-os.environ.update(FAKE_GH_DIR=GHD, HUB_DATA=DATA, HUB_SITE_ROOT=T + "/sites")
-bad = []
+os.environ.update(FAKE_GH_DIR=GHD, PLOP_DATA=DATA, PLOP_SITE_ROOT=T + "/sites")
 
 
-def check(name, ok, info=None):
-    print(("  통과  " if ok else "  실패  ") + name + ("" if ok else "  " + str(info)[:900]), flush=True)
-    if not ok:
-        bad.append(name)
-
-
-
-
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=120) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
-
-
-def wait_for(fn, sec=40):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.3)
-    return None
+call = _tools.caller(BASE, 120)
 
 
 def db(sql, args=()):
-    c = sqlite3.connect(DATA + "/hub.db")
+    c = sqlite3.connect(DATA + "/plop.db")
     c.row_factory = sqlite3.Row
     try:
         return [dict(r) for r in c.execute(sql, args)]
@@ -78,7 +55,6 @@ def jl(path, rows):
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
 
 
-
 G2 = dict(os.environ, **G)
 os.makedirs(T + "/home/.ssh")
 open(T + "/home/.ssh/config", "w").write("Host mybox\n  HostName 10.0.0.9\n  User me\nHost *.lab other\nHost *\n  ServerAliveInterval 30\n")
@@ -89,8 +65,8 @@ with open(T + "/ssh", "w") as f:
     f.write('#!/bin/sh\necho "$@" >> "%s/ssh.log"\nfor a in "$@"; do [ "$a" = "-N" ] && exec sleep 60; done\n'
             'for a in "$@"; do last="$a"; done\ncd "%s/home" && HOME="%s/home" exec sh -c "$last"\n' % (T, T, T))
 os.chmod(T + "/ssh", 0o755)
-env.update(HUB_SSH=T + "/ssh", HUB_SSH_SETTLE="0.5", PATH=T + ":" + os.environ.get("PATH", ""))
-os.environ.update(HUB_SSH=T + "/ssh", HOME=T + "/home")
+env.update(PLOP_SSH=T + "/ssh", PLOP_SSH_SETTLE="0.5", PATH=T + ":" + os.environ.get("PATH", ""))
+os.environ.update(PLOP_SSH=T + "/ssh", HOME=T + "/home")
 
 # ---- 0) 서버 없이
 import reach  # noqa: E402
@@ -107,7 +83,7 @@ for bad_v in ({"ssh": "-oProxyCommand=x"}, {"ssh": "a b"}, {"ssh_dir": "~/a;rm"}
     except ValueError:
         check("규칙 거절 %s" % list(bad_v)[0], True)
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=open(T + "/srv.err", "w"))
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=open(T + "/srv.err", "w"))
 srv.stdout.readline()
 try:
     # ---- 1) 원격 설정
@@ -119,7 +95,7 @@ try:
     check("원격 켜기", c == 200 and d["on"] and d["alias_known"] and d["dir"] == "~/code" and d["hide"], d)
 
     # ---- 2) 그 프로젝트의 일은 ssh 로
-    c0 = sqlite3.connect(DATA + "/hub.db")
+    c0 = sqlite3.connect(DATA + "/plop.db")
     tid = c0.execute("INSERT INTO threads(project, title, state, created, updated) VALUES('P', '원격 줄', 'open', ?, ?)", (time.time(), time.time())).lastrowid
     c0.commit()
     c0.close()
@@ -154,12 +130,12 @@ try:
 
     # ---- 5) 바깥 꾸러미
     cenv = dict(os.environ, PLOP_URL=BASE)
-    r = subprocess.run([sys.executable, HUB + "/clients/examples/ask.py", "꾸러미 시험"], capture_output=True, text=True, env=cenv, timeout=200)
+    r = subprocess.run([sys.executable, PLOP + "/clients/examples/ask.py", "꾸러미 시험"], capture_output=True, text=True, env=cenv, timeout=200)
     check("파이썬 예 1(맡기고 결과)", r.returncode == 0 and "done" in r.stdout, (r.returncode, r.stdout[-300:], r.stderr[-300:]))
     m = re.search(r"(\d+)번", r.stdout)
-    r = subprocess.run([sys.executable, HUB + "/clients/examples/follow.py", m.group(1) if m else "1"], capture_output=True, text=True, env=cenv, timeout=120)
+    r = subprocess.run([sys.executable, PLOP + "/clients/examples/follow.py", m.group(1) if m else "1"], capture_output=True, text=True, env=cenv, timeout=120)
     check("파이썬 예 2(따라 보기)", r.returncode == 0 and r.stdout.strip().endswith("--- done") and len(r.stdout.splitlines()) >= 2, (r.stdout[-300:], r.stderr[-300:]))
-    sys.path.insert(0, HUB + "/clients")
+    sys.path.insert(0, PLOP + "/clients")
     import plop  # noqa: E402
     try:
         plop.Plop(BASE).job(999999)
@@ -168,12 +144,12 @@ try:
         check("없는 일은 PlopError 404", e.status == 404)
     node = shutil.which("node")
     if node:
-        r = subprocess.run([node, HUB + "/clients/examples/ask.mjs", "노드 시험"], capture_output=True, text=True, env=cenv, timeout=200)
+        r = subprocess.run([node, PLOP + "/clients/examples/ask.mjs", "노드 시험"], capture_output=True, text=True, env=cenv, timeout=200)
         check("Node 예 3(맡기고 결과)", r.returncode == 0 and "done" in r.stdout, (r.returncode, r.stdout[-300:], r.stderr[-300:]))
     else:
         print("  (node 없음: 예 3 건너뜀)")
 finally:
     srv.terminate()
     srv.wait(10)
-print("\n%s  (실패 %d)" % ("모두 통과" if not bad else "실패: " + ", ".join(bad), len(bad)))
-sys.exit(1 if bad else 0)
+print("\n%s  (실패 %d)" % ("모두 통과" if not check.bad else "실패: " + ", ".join(check.bad), len(check.bad)))
+sys.exit(1 if check.bad else 0)

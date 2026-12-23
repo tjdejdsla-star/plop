@@ -2,30 +2,22 @@
 # -*- coding: utf-8 -*-
 """compose2-1211: 자주 쓰는 부탁·/·@·기다리는 말·보내기 방식·갈래·터미널. python3 tests/compose2_1211_test.py"""
 import json, os, sys, tempfile, time, types
+import _tools
+check = _tools.Check(stop=False)
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 T = os.path.realpath(tempfile.mkdtemp(prefix="compose2-"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_WORK_DIR=T + "/Work", HUB_PROBE="0")
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_WORK_DIR=T + "/Work", PLOP_PROBE="0")
 os.makedirs(T + "/data/secrets"); os.makedirs(T + "/Work")
 json.dump({"ram_gate": False}, open(T + "/data/config.json", "w"))
 import config  # noqa
 config.reload()
 import store, dispatch, flow, compose  # noqa
-ok = bad = 0
 
 
-def check(n, c, i=None):
-    global ok, bad
-    if c:
-        ok += 1
-    else:
-        bad += 1
-        print("실패:", n, str(i)[:500])
-
-
-st = store.Store(T + "/data/hub.db")
+st = store.Store(T + "/data/plop.db")
 dispatch.ensure(st); flow.ensure(st)
 # 283
 check("1번째", compose.note_capture(st, "오늘 날씨 메뉴 알려 줘") is None)
@@ -117,6 +109,6 @@ try:
     compose.terminal(st, jid, opener=got.append); check("이상한 세션", False)
 except ValueError:
     check("이상한 세션", True)
-print("통과 %d, 실패 %d" % (ok, bad))
+print("통과 %d, 실패 %d" % (check.n, len(check.bad)))
 sys.stdout.flush()
-sys.exit(1 if bad else 0)
+sys.exit(1 if len(check.bad) else 0)

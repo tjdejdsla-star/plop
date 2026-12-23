@@ -1,7 +1,9 @@
 """plop 자체 수정의 배포 차례. 한 번에 한 판만 다루며 완료 보고와 설치 확인을 구분한다."""
+from contextlib import suppress
 import json
 from pathlib import Path
 import threading
+import time
 
 import config
 
@@ -11,18 +13,17 @@ _lock = threading.Lock()
 
 
 import notifkey
+import app_receipts
 notifkey.aftercare(KIND)   # notif-1217: 세 곳 배포 확인은 뒤처리 일 — 결과 칸·푸시에 안 뜨고, 멈추면 내 차례로
 
 
 def _settings():
     # 개인 배포를 설정한 작업실에서만 켠다. 공개판이나 테스트 서버는 기본으로 끈다.
     path = Path(config.work_dir()) / config.drafts() / "플롭-2.0" / "세곳배포.json"
-    try:
+    with suppress(OSError, ValueError, AttributeError, RuntimeError):
         data = {} if path.is_symlink() else json.loads(path.read_text())
-        if data.get("enabled") is True and Path(config.app_src_path()).resolve() == path.parents[2] / "projects" / "hub-ios":
+        if data.get("enabled") is True and Path(config.app_src_path()).resolve() == path.parents[2] / "projects" / "plop-ios":
             return data
-    except (OSError, ValueError, AttributeError, RuntimeError):
-        pass
     return {}
 
 
@@ -43,7 +44,6 @@ def applies(rec):
 
 def _pending(store):
     """승인 뒤 합친 차례만 대상으로 삼는다. 도입 전의 앱 대기는 한 번에 대조한다."""
-    import app_receipts
     waiting = {int(k): v["at"] for k, v in app_receipts.records(store).items()
                if k.isdecimal() and v.get("state") == "wait" and v.get("at")}
     old, new = [], []
@@ -68,6 +68,58 @@ def _pending(store):
         yield backlog, True
     for item in sorted(new):
         yield [item], False
+
+
+def _added(jid):
+    """그 일의 마지막 앱 수정본에서 새로 넣은 줄. 괄호 같은 짧은 줄과 빌드 산출물은 뺀다."""
+    drafts = Path(config.work_dir()) / config.drafts()
+    patches = sorted(drafts.glob("플롭-%d-앱-*.patch" % jid), key=lambda p: p.stat().st_mtime)
+    out, skip = [], False
+    for line in patches[-1].read_text(errors="ignore").splitlines() if patches else ():
+        if line.startswith("+++ "):
+            skip = "/.build/" in line
+        elif line.startswith("+") and not skip and len(line.strip()) > 25:
+            out.append(line[1:].strip())
+    return out
+
+
+def _lines(dirs):
+    import appcopy
+    return {s.strip() for d in map(Path, dirs) for n in appcopy._files(d)
+            for s in (d / n).read_text(errors="ignore").splitlines()}
+
+
+_checked = None
+
+
+def settle(up):
+    """앱에 이미 들어간 고침은 누가 넣었든 대기에서 뺀다. 배포 일이 취소되거나 다른 담당이 설치하면 아무도 완료로 바꾸지 않아 쌓였다."""
+    global _checked
+    if not enabled() or any(up.owner_busy(k) for k in NATIVE):
+        return
+    import flow
+    waiting = {int(k): v["at"] for k, v in app_receipts.records(up.store).items()
+               if k.isdecimal() and v.get("state") == "wait" and v.get("at")}
+    if not waiting:
+        return
+    build = uploaded()
+    kept = Path(config.work_dir()) / config.drafts() / "플롭-2.0" / ("Apple-" + build)
+    sent = time.mktime(time.strptime(build, "%Y%m%d%H%M")) if build and (kept / ".complete").is_file() else 0
+    # 맥은 지금 원본으로 설치돼 있어야 하고, 아이폰은 직접 설치나 TestFlight 판 가운데 하나면 된다.
+    phone = {n: up.installed_after("plop-iphone", at) for n, at in waiting.items()}
+    ready = {n for n, at in waiting.items() if up.installed_after("plop-mac", at) and (phone[n] or at < sent)}
+    key = (sorted(waiting.items()), sent, sorted(ready), sorted(phone.items()))
+    if key == _checked:
+        return
+    source = _lines(d for k in NATIVE for d in up.targets[k]["dirs"]) if ready else set()
+    shipped = _lines([kept]) if any(not phone[n] for n in ready) else set()
+    for n in ready:
+        added = _added(n)
+        # shortcut: 줄 열에 여덟이 같으면 들어간 것으로 본다. 새로 짜서 넣은 고침은 못 알아보니 /appfix 로 직접 완료한다.
+        if added and all(sum(s in have for s in added) >= 0.8 * len(added)
+                         for have in ((source,) if phone[n] else (source, shipped))):
+            flow.appfix_in(up.store, n, "" if phone[n] else build, waiting[n], "아이폰·맥 앱에 들어갔어요.", notify=False)
+    _checked = key
 
 
 def _request(ids):
@@ -134,7 +186,6 @@ def tick(up):
 
 def report(store, j):
     """확인한 범위를 원래 수정 차례에만 남긴다. 보고만으로 설치 영수증을 만들지 않는다."""
-    import app_receipts
     lines = (j.get("result_text") or "").splitlines()
     evidence = [next((s[4:184] for s in lines if s.startswith("근거: " + name)),
                      name + " 실행 근거가 없어요.") for name in ("웹", "아이폰", "맥")]

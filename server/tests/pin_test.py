@@ -2,29 +2,20 @@
 # -*- coding: utf-8 -*-
 """핀터레스트 읽기(pinterest.py)와 던지기에 끼운 것(dropin.py) 시험. 인터넷 없이 돈다.  python3 tests/pin_test.py"""
 import json, os, sys, tempfile
+from _tools import check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hubpin-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="ploppin-"))
 os.makedirs(tmp + "/Work/_AI작업실")
 os.makedirs(tmp + "/data")
 json.dump({"engines": {}, "roles": {}}, open(tmp + "/data/config.json", "w"))
-os.environ.update(HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_CARDS=HERE + "/cards-test.json")
-sys.path.insert(0, HUB)
+os.environ.update(PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_CARDS=HERE + "/cards-test.json")
+sys.path.insert(0, PLOP)
 import config        # noqa: E402
 import pinterest as P  # noqa: E402
 import dropin as D   # noqa: E402
 import route         # noqa: E402
-
-ok_n = 0
-
-
-def check(name, cond):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-    ok_n += 1
 
 
 PID = "424605071146444013"
@@ -188,4 +179,4 @@ config._cache, config._mtime, config._checked = None, None, 0
 off = D.has_pin("https://pin.it/x") is False
 check("설정에서 끄면(drop.pinterest=false) 핀으로 다루지 않는다", off)
 
-print("\n모두 통과 (%d개)" % ok_n)
+print("\n모두 통과 (%d개)" % check.n)

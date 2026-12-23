@@ -1,19 +1,13 @@
 # -*- coding: utf-8 -*-
 """과정·결과 카드 나눔(cardrole-1218): 옛 요약에서 못 한 것 떼기, 문장 끝 자르기, 단계 묶기."""
 import os
+import _tools
+check = _tools.Check(stop=False)
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import _kit  # noqa: F401  진짜 도구 대신 빈 도구
 import cardrole as c
-
-bad = []
-
-
-def check(name, ok):
-    print(("  통과  " if ok else "  실패  ") + name)
-    if not ok:
-        bad.append(name)
 
 
 check("못 한 것 떼기", c.split_missed("A 했어요. · 못 한 것: B · 직접 돌려 본 검토 반영했어요") == ("A 했어요. · 직접 돌려 본 검토 반영했어요", "B"))
@@ -65,5 +59,5 @@ check("작업 기록에 결과 글을 싣지 않음", "text" not in p.get("log",
 c._light = lambda jid, prompt: None
 check("모델이 없으면 기획은 단계 이름으로", c.plan_phase({}, plan, det)["desc"] == "읽기부터 쓰기까지 2단계로 나눠 하기로 했어요.")
 
-print("실패 %d" % len(bad))
-sys.exit(1 if bad else 0)
+print("실패 %d" % len(check.bad))
+sys.exit(1 if check.bad else 0)

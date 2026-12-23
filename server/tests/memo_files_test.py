@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """플롭-526 메모에 사진·파일 붙이기: 진짜 서버를 임시 폴더에 띄워 담기(글+사진+문서) → 다시 열기 → 덧붙이기 → 서버를 다시 켜도 남는지 본다.
-  HUB_RAM_GATE=0 python3 tests/memo_files_test.py"""
+  PLOP_RAM_GATE=0 python3 tests/memo_files_test.py"""
 import base64, json, os, sqlite3, subprocess, sys, tempfile, time, urllib.error, urllib.request
+import _tools
+from _tools import check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
+PLOP = os.path.dirname(HERE)
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="memofiles-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
 FAKE = tmp + "/memo.json"
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
-           HUB_RAM_GATE="0", HUB_PROBE="0", PYTHONDONTWRITEBYTECODE="1", HUB_SUGGEST_CLOCK="0", HUB_SIGNALS="0", HUB_LINK_OFFLINE="1",
-           HUB_MEMO_FAKE=FAKE, HUB_MEMO_WAIT="0.3", HUB_MEMO_TICK="0.5")
-env.pop("HUB_PARALLEL", None)
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=tmp + "/claude",
+           PLOP_RAM_GATE="0", PLOP_PROBE="0", PYTHONDONTWRITEBYTECODE="1", PLOP_SUGGEST_CLOCK="0", PLOP_SIGNALS="0", PLOP_LINK_OFFLINE="1",
+           PLOP_MEMO_FAKE=FAKE, PLOP_MEMO_WAIT="0.3", PLOP_MEMO_TICK="0.5")
+env.pop("PLOP_PARALLEL", None)
 os.makedirs(tmp + "/Work")
 os.makedirs(tmp + "/data")
 with open(tmp + "/data/config.json", "w") as f:
@@ -28,26 +30,9 @@ with open(FAKE, "w", encoding="utf-8") as f:
                "topic": "사진", "same": [], "date": None, "read": "all", "ask": "", "why": ""}, f, ensure_ascii=False)
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
 DOC = "식물 카드 뒷면 날짜 시안 메모\n물 준 날을 손글씨로.".encode("utf-8")
-ok_n = 0
 
 
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:900])
-        raise SystemExit(1)
-    ok_n += 1
-
-
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode("utf-8") if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
+call = _tools.caller(BASE)
 
 
 def raw(path):
@@ -72,7 +57,7 @@ def wait_for(fn, sec=20):
 
 
 def start():
-    p = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    p = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     p.stdout.readline()
     wait_for(lambda: call("/state")[0] == 200, 20)
     return p
@@ -120,16 +105,16 @@ try:
     check("없는 번호의 파일은 404", raw("/memos/%d/files/9" % mid)[0] == 404)
 
     print("4. 첨부 폴더 밖의 자리는 내주지 않는다")
-    db = sqlite3.connect(tmp + "/data/hub.db", timeout=10)
+    db = sqlite3.connect(tmp + "/data/plop.db", timeout=10)
     db.execute("UPDATE memos SET files=? WHERE id=?", (json.dumps([{"kind": "문서", "path": tmp + "/data/config.json"}]), d2["item"]["id"]))
     db.commit()
     check("표에 밖의 자리가 적혀 있어도 404", raw("/memos/%d/files/0" % d2["item"]["id"])[0] == 404)
     db.close()
 
     print("5. AI 가 읽을 때 붙인 것을 안다")
-    sys.path.insert(0, HUB)
+    sys.path.insert(0, PLOP)
     import memo
-    m = sqlite3.connect(tmp + "/data/hub.db")
+    m = sqlite3.connect(tmp + "/data/plop.db")
     m.row_factory = sqlite3.Row
     r0 = dict(m.execute("SELECT * FROM memos WHERE id=?", (mid,)).fetchone())
     m.close()
@@ -146,4 +131,4 @@ try:
     check("다시 열림", raw("/memos/%d/files/0" % mid)[2] == PNG)
 finally:
     stop(srv)
-print("\n모두 통과 %d" % ok_n)
+print("\n모두 통과 %d" % check.n)

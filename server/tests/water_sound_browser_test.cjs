@@ -1,4 +1,4 @@
-// Exercise real motion callbacks against a synthetic hub, intercepting audio before playback.
+// Exercise real motion callbacks against a synthetic plop, intercepting audio before playback.
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {chromium}=require(process.env.PW||'playwright-core');
 const root=process.env.PLOP_ROOT||__dirname+'/..';
@@ -15,19 +15,19 @@ const state={jobs:[],worker:'idle',asks:[],done:[],msgs:[],talk:[],mine:[],agent
    page.setDefaultTimeout(14000);
    await page.addInitScript(require(root+'/tests/stream_fixture.cjs'),state);
    await page.addInitScript(()=>{
-    localStorage.hub9snd=JSON.stringify({pk:'acorn',s:'low',h:'off'});
+    localStorage.plop9snd=JSON.stringify({pk:'acorn',s:'low',h:'off'});
     window.played=[];
     AudioBufferSourceNode.prototype.start=function(){if(this.buffer) played.push(this.buffer.duration)};
    });
    await page.route('**/*',r=>{
     const u=new URL(r.request().url()), k=u.pathname;
     if(u.origin!=='http://plop.test')return r.abort();
-    if(k==='/')return r.fulfill({contentType:'text/html',body:html.replace('window.__hub={',`window.__demo={
+    if(k==='/')return r.fulfill({contentType:'text/html',body:html.replace('window.__plop={',`window.__demo={
        info:()=>({busy,phase,gl:!!gl&&!fastGL,flowOn,talkOn,talk:D.talk.map(m=>[m.id,m.done,m.text.length]),rows:Array.from(tkLog.children).map(n=>[n._j?.st,n._shown,n._j?.q]),played,events:sLog.map(x=>x[1])}),
        send:()=>capture('우천 시에는 어디에서 하나요?'),
        reply(){ const m=D.talk.find(m=>m.id=='902');m.text='체육관에서 진행해요.';m.done=true;talkRender() },
        close:()=>talkOpen(false)
-     };window.__hub={`)});
+     };window.__plop={`)});
     if(/^\/(sounds\/|fonts\/|[\w-]+\.(css|js)$)/.test(k)&&fs.existsSync(root+'/web'+k))return r.fulfill({path:root+'/web'+k});
     return r.fulfill({json:k==='/state'?state:k==='/capture'?{talk:{id:901,reply_id:902},parts:[]}:k==='/threads'?{threads:[]}:k==='/projects/cards'?{projects:[]}:{}});
    });

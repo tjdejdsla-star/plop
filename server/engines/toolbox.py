@@ -12,7 +12,8 @@ import oops  # c1-1210
 import os, re, subprocess
 
 import autoallow, config
-from .base import ask_hub
+from .base import ask_plop
+import permissions
 
 MAX_READ = 60000
 MAX_OUT = 12000
@@ -39,10 +40,10 @@ def specs(level):
 
 
 class Toolbox:
-    def __init__(self, cwd, level, hub_url=None, job_id=None):
+    def __init__(self, cwd, level, plop_url=None, job_id=None):
         self.cwd = os.path.abspath(cwd)
         self.level = level
-        self.hub_url, self.job_id = hub_url, job_id
+        self.plop_url, self.job_id = plop_url, job_id
 
     # ---- 규칙
     def _path(self, p):
@@ -52,9 +53,9 @@ class Toolbox:
         return path == root or path.startswith(root + os.sep)
 
     def _ask(self, tool_name, tool_input):
-        if not self.hub_url:
+        if not self.plop_url:
             return "deny", "권한을 확인할 길이 없어 하지 않았습니다."
-        return ask_hub(self.hub_url, self.job_id, tool_name, tool_input)
+        return ask_plop(self.plop_url, self.job_id, tool_name, tool_input)
 
     def _blocked(self, text):
         return any(b and b in text for b in config.get().get("blocked_dirs") or [])
@@ -62,13 +63,10 @@ class Toolbox:
     def _read_ok(self, path):
         if autoallow.SECRET.search(path):
             return False, "비밀 파일로 보여서 읽지 않습니다."
-        try:   # 플롭의 저장소(data: 설정, 기록, 열쇠)는 작업 폴더 안이어도 그냥 읽지 않고 플롭에 묻는다
-            import permissions
-            if permissions._hub_path(os.path.realpath(path)) and os.sep + "data" in os.path.realpath(path):
+        with oops.quiet():   # 플롭의 저장소(data: 설정, 기록, 열쇠)는 작업 폴더 안이어도 그냥 읽지 않고 플롭에 묻는다
+            if permissions._plop_path(os.path.realpath(path)) and os.sep + "data" in os.path.realpath(path):
                 verdict, msg = self._ask("Read", {"file_path": path})
                 return verdict == "allow", msg
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         if self._in(path, self.cwd) or self._in(os.path.realpath(path), os.path.realpath(self.cwd)):
             return True, ""  # 작업 폴더 안(바로가기로 이어진 폴더 포함). macOS 의 /tmp → /private/tmp 처럼 진짜 경로로 와도 같은 곳으로 본다
         verdict, msg = self._ask("Read", {"file_path": path})
@@ -81,8 +79,7 @@ class Toolbox:
             return False, "이 자리는 쓸 수 없습니다."
         shop = os.path.join(self.cwd, config.workshop())
         try:   # 플롭 자신의 폴더(코드·설정·지시문)와 Mac 설정 자리는 작업실 안이어도 플롭의 허락 규칙에 맡긴다 (Claude 와 같은 규칙)
-            import permissions
-            guarded = permissions._hub_path(real) or permissions._sys_path(real)
+            guarded = permissions._plop_path(real) or permissions._sys_path(real)
         except Exception:
             guarded = True
         if not guarded and self._in(real, os.path.realpath(shop)):  # 바로가기를 다 풀어 본 진짜 자리가 작업실 안일 때만

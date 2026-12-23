@@ -10,8 +10,8 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 with tempfile.TemporaryDirectory() as tmp:
-    os.environ["HUB_DATA"] = tmp
-    os.environ["HUB_CONFIG"] = os.path.join(tmp, "config.json")
+    os.environ["PLOP_DATA"] = tmp
+    os.environ["PLOP_CONFIG"] = os.path.join(tmp, "config.json")
     import worker
 
     w = object.__new__(worker.Worker)

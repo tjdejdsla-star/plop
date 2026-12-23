@@ -25,7 +25,7 @@ def _base(version):
 def _files(source):
     return {p.relative_to(source) for p in source.rglob("*")
             if p.suffix in (".swift", ".metal") and p.is_file() and not p.is_symlink()
-            and ".bak" not in p.name and p.resolve().is_relative_to(source.resolve())}
+            and ".bak" not in p.name and ".build" not in p.parts and p.resolve().is_relative_to(source.resolve())}
 
 
 def stage(here, jid):

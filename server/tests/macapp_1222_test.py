@@ -3,6 +3,7 @@
 """firstuse-1222: 새 판을 깔 때 Mac 앱도 함께 바꾸기·되돌리기(tools/install/mac_app.py).
 임시 폴더의 가짜 앱만 쓴다. 서명·앱 끄기·복사는 흉내.  python3 tests/macapp_1222_test.py"""
 import json, os, plistlib, shutil, sys, tempfile, types
+from _tools import check
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
@@ -10,30 +11,19 @@ sys.path.insert(0, os.path.join(HERE, "tools", "install"))
 sys.dont_write_bytecode = True
 import mac_app as M  # noqa: E402
 
-ok_n = 0
-
-
-def check(name, cond, info=None):
-    global ok_n
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        print("        ", str(info)[:700])
-        raise SystemExit(1)
-    ok_n += 1
-
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="macapp1222-"))
 APPS, DMG, KEEP = T + "/Applications", T + "/dmg", T + "/data/updates"
 os.environ["PLOP_APPS"] = APPS
 calls = []
-world = {"running": 0, "quits": True, "team": "TEAM1"}
+world = {"running": 0, "quits": True, "team": "TEAM1", "lang": ""}
 
 
 def app(d, ver, ident=M.BUNDLE, low=None):
     p = os.path.join(d, "plop.app")
     shutil.rmtree(p, ignore_errors=True)
     os.makedirs(p + "/Contents")
-    pl = {"CFBundleIdentifier": ident, "CFBundleVersion": ver}
+    pl = {"CFBundleIdentifier": ident, "CFBundleVersion": ver, "CFBundleDevelopmentRegion": "ko"}
     if low:
         pl["LSMinimumSystemVersion"] = low
     with open(p + "/Contents/Info.plist", "wb") as f:
@@ -45,6 +35,8 @@ def fake_run(cmd, **kw):
     calls.append(cmd)
     if cmd[0].endswith("ditto"):
         shutil.copytree(cmd[1], cmd[2])
+    if cmd[0].endswith("defaults"):
+        return types.SimpleNamespace(returncode=0 if world["lang"] else 1, stdout=world["lang"], stderr="")
     if cmd[0].endswith("osascript"):
         if cmd[-1] == "quit" and world["quits"]:
             n, world["running"] = world["running"], 0
@@ -152,14 +144,54 @@ world["team"] = "OTHER"
 go()
 check("건너뛰어도 되돌릴 기록은 지킴", rec()["state"] == "updated" and "서명" in rec()["last_skip"], rec())
 
+# names-1222: 묶음 이름이 바뀐 새 앱으로도 바뀌고 되돌아온다
+world["team"] = "TEAM1"
+app(DMG, "202612250000", ident="app.plop.mac")
+go()
+check("묶음 이름이 바뀐 새 앱으로 바뀜", ver() == "202612250000" and M.info(APPS + "/plop.app")["CFBundleIdentifier"] == "app.plop.mac", (ver(), rec()))
+M.main(["--restore", "--keep", KEEP, "--since", "0"])
+check("앞 판으로 되돌리면 앞 묶음 이름의 앱이 돌아옴", ver() == "202612221000" and M.info(APPS + "/plop.app")["CFBundleIdentifier"] == M.BUNDLE, (ver(), rec()))
+check("켜져 있는지 볼 때 두 이름을 다 봄", all(b in M.JXA for b in M.BUNDLES), M.JXA)
+
+# setup-1222: 받은 plop.app(처음 깔기 창)이 앱 자리에 그대로 있을 때
+NEW = T + "/new"
+app(DMG, "202612260000", low="26.0")
+setup = app(NEW, "1.19.0", ident=M.SETUP)
+app(APPS, "1.18.0", ident=M.SETUP)
+M.platform.mac_ver = lambda: ("26.1", ("", "", ""), "arm64")
+go("--setup", APPS + "/plop.app")
+check("지금 설치를 돌리고 있는 앱은 건드리지 않음", ver() == "1.18.0", ver())
+go("--setup", setup)
+check("Mac 앱이 도는 macOS 면 Mac 앱으로 바뀜", ver() == "202612260000", (ver(), rec()))
+app(APPS, "1.18.0", ident=M.SETUP)
+world["lang"] = '(\n    "en-US",\n    ko\n)\n'
+go("--setup", setup)
+check("Mac 앱에 아직 없는 말을 쓰면 새 판의 plop.app 으로", ver() == "1.19.0", (ver(), rec()))
+os.makedirs(DMG + "/plop.app/Contents/Resources/en.lproj")
+go("--setup", setup)
+check("Mac 앱에 그 말이 생기면 Mac 앱으로", ver() == "202612260000", (ver(), rec()))
+world["lang"] = ""
+app(APPS, "1.18.0", ident=M.SETUP)
+M.platform.mac_ver = lambda: ("15.6", ("", "", ""), "arm64")
+go("--setup", setup)
+check("돌지 않는 macOS 면 새 판의 plop.app 으로", ver() == "1.19.0", (ver(), rec()))
+go("--setup", setup)
+check("같은 판이면 그대로", not any(c[0].endswith("ditto") for c in calls), calls)
+app(APPS, "1.18.0", ident=M.SETUP)
+shutil.rmtree(DMG + "/plop.app")
+M.platform.mac_ver = lambda: ("26.1", ("", "", ""), "arm64")
+go("--setup", setup)
+check("Mac 앱이 안 든 판이면 새 판의 plop.app 으로", ver() == "1.19.0", (ver(), rec()))
+M.platform.mac_ver = real_mac_ver
+
 # 설치하기·되돌리기에 이어져 있는지
 sh = open(os.path.join(HERE, "tools", "install", "install.command"), encoding="utf-8").read()
 check("설치하기는 서버가 켜진 뒤에 앱을 바꿈", sh.index("/health") < sh.index("mac_app.py") and "|| true" in sh[sh.index("mac_app.py"):sh.index("mac_app.py") + 200])
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_UPDATE_LOOP="0", HUB_UPDATE_NET="0")
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_UPDATE_LOOP="0", PLOP_UPDATE_NET="0")
 import selfupdate as su  # noqa: E402
 open(KEEP + "/app-1.17.0.tgz", "w").close()
 got = []
 su.undo(popen=lambda a, **k: got.append(a))
 body = open(got[0][1], encoding="utf-8").read()
 check("되돌리기는 앱을 먼저, 그다음 서버", 0 < body.index("--restore") < body.index("tar xzf"), body)
-print("통과 %d개" % ok_n)
+print("통과 %d개" % check.n)

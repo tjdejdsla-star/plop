@@ -8,6 +8,7 @@
 받은 글의 원문과 결과물 내용은 적지 않는다(제목과 요약 한 줄까지만).
 """
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
 import os, threading, time
 
@@ -101,11 +102,9 @@ def text(store, with_time=True):
     u = st.get("usage") or {}
     pct = lambda v: ("%s%%" % v) if v is not None else "모름"
     out += ["", "사용량: 5시간 %s, 이번 주 %s" % (pct(u.get("five")), pct(u.get("week")))]
-    try:   # 이 컴퓨터에 열려 있는 AI 세션 (v1.12)
+    with oops.quiet():   # 이 컴퓨터에 열려 있는 AI 세션 (v1.12)
         import sessions
         out += ["", sessions.text(limit=10)]
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     fb = [f for f in st.get("feedback") or [] if f["status"] == "new"]
     if fb:
         out.append("아직 읽어 가지 않은 plop 피드백 %d개" % len(fb))
@@ -156,13 +155,11 @@ class Writer:
     def _put(self, path, body, stamp=""):
         if not path or self.last.get(path) == body:
             return
-        try:
+        with suppress(OSError):
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w", encoding="utf-8") as f:
                 f.write(body + stamp)
             self.last[path] = body
-        except OSError:
-            pass
 
     def once(self):
         self._put(self._path("status_file", "플롭-현황.md"), text(self.store, with_time=False),
@@ -173,8 +170,6 @@ class Writer:
         while True:
             self.dirty.wait(300)  # 바뀐 것이 없어도 5분마다 한 번 (걸린 시간 표시가 바뀜)
             self.dirty.clear()
-            try:
+            with oops.quiet():
                 self.once()
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             time.sleep(self.every)

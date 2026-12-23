@@ -16,6 +16,7 @@
 고른 까닭은 한 줄(pick.why)로 남겨 화면에 보인다.
 """
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
 import json, os, re
 from functools import lru_cache
@@ -25,7 +26,7 @@ import alloc
 import model_harness
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CARDS = os.environ.get("HUB_CARDS") or os.path.join(HERE, "cards.json")
+CARDS = os.environ.get("PLOP_CARDS") or os.path.join(HERE, "cards.json")
 
 # 일의 종류. 나누는 AI 는 이 가운데 "big" 을 뺀 하나를 need 로 적는다. (기록을 모으고 까닭을 말할 때 쓴다)
 TRAITS = ("research", "longread", "media", "code", "write", "files", "think", "simple", "big")
@@ -67,22 +68,18 @@ def data():
         at = 0
     if _data_cache["v"] is None or _data_cache["at"] != at:
         v = {"engines": {}, "models": []}
-        try:
+        with suppress(OSError, ValueError):
             with open(CARDS, encoding="utf-8") as f:
                 raw = json.load(f)
             if isinstance(raw.get("engines"), dict):
                 v["engines"] = {k: e for k, e in raw["engines"].items() if isinstance(e, dict)}
             for m in raw.get("models") or []:
                 if isinstance(m, dict) and isinstance(m.get("match"), str):
-                    try:
+                    with suppress(re.error):
                         v["models"].append(dict(m, rx=re.compile(m["match"], re.I)))
-                    except re.error:
-                        pass
             for k in ("updated", "status"):
                 if raw.get(k):
                     v[k] = str(raw[k])
-        except (OSError, ValueError):
-            pass
         _data_cache["at"], _data_cache["v"] = at, v
     return _data_cache["v"]
 
@@ -266,7 +263,7 @@ def card(eng, model=""):
             out["level"], src["level"] = lv, "auto"
     probe = getattr(eng, "probe_card", None)
     if probe:   # 모델 서버에 물어본 것 (로컬 모델의 읽는 양, 도구를 쓸 줄 아는가)
-        try:
+        with oops.quiet():
             got = probe(name) or {}
             for k, v in got.items():
                 if k in out and v is not None:
@@ -276,8 +273,6 @@ def card(eng, model=""):
                 lv = _local_level(name)
                 if lv:
                     out["level"], src["level"] = lv, "auto"
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     if conf.get("no_tools"):
         out["tools"], src["tools"] = False, "user"
     per_model = model_harness.profile(eng, name)
@@ -382,52 +377,53 @@ def alloc_for(eng, req):
         return None
 
 
+def _names(v):
+    """모델 한 칸: 이름 하나 또는 좋은 차례의 목록. 모델은 나왔다가 사라지니 다음에 쓸 것을 함께 적어 둘 수 있다."""
+    return [m for m in (v if isinstance(v, list) else [v]) if m and isinstance(m, str)]
+
+
 def model_for(eng, kind, level=None, role=None, stuck=False, req=None):
-    """이 종류·난이도의 일을 이 엔진에 맡길 때 쓸 모델. cards.json 의 by_kind(설정의 by_kind 가 앞선다)에 적혀 있으면 그것,
-    없으면 by_level(필요한 등급 2~5 → 모델, 1.11.5)에서. 그 엔진이 지금 내놓는 모델일 때만 준다. 없으면 "" (엔진의 기본 모델).
-    12-03 공식 기준: top(가장 큰 모델, Fable)은 top.kinds 의 일이 top.min_level 이상일 때, 또는 stuck(한 번 해 본 결과가
-    검토에서 모자랐던 어려운 일)일 때만. 나머지는 by_level 로. 아무 것도 안 맞으면 default (엔진 기본에 맡기지 않는다)."""
+    """이 종류·난이도의 일을 이 엔진에 맡길 때 쓸 모델. cards.json(설정 engines.<이름> 의 같은 칸이 앞선다)을 아래 차례로 보고
+    그 엔진이 지금 내놓는 첫 모델을 준다. 하나도 없으면 "" (엔진의 기본 모델).
+      일      분배표(alloc) → by_kind(종류) → top(가장 큰 모델: top.kinds 의 일이 top.min_level 이상이거나, 한 번 해 본 결과가
+              검토에서 모자랐던 어려운 일) → by_level(난이도) → default
+      대화    by_role.talk → by_kind(조사·영상·긴 글) → by_level. 기다리는 사람이 있어 빨리 답하는 모델이 늘 먼저다
+      나누기  by_role.plan → default. 글을 읽고 가르기만 하니 맡긴 일이 어렵다고 무거운 모델을 고르지 않는다"""
     conf = getattr(eng, "conf", None) or {}
     if conf.get("model") or conf.get("by_kind") is False:
         return ""
-    a = alloc_for(eng, req) if (req is not None and role != "talk") else None
-    if a and a.get("model"):   # 12-03 분배표: 일의 모습·지난 결과·한도 빠르기로 고른 단계
-        try:
-            return a["model"] if a["model"] in (model_harness.inventory(eng) or []) else ""
-        except Exception:
-            return ""
     row = data()["engines"].get(_kind(eng)) or {}
-    m = None
-    if role == "talk" and kind not in ("research", "media", "longread"):   # 1.16.8 대화는 빨리 답하는 모델이 먼저 (조사·영상·긴 글만 그 모델)
-        kind = None
-    if kind:
-        by = conf.get("by_kind") if isinstance(conf.get("by_kind"), dict) else row.get("by_kind")
-        m = by.get(kind) if isinstance(by, dict) else None
-    if not m and role:   # 1.16.7 역할별 모델 (대화는 빨리 답하는 모델로). 설정 by_role 이 앞선다
-        br = conf.get("by_role") if isinstance(conf.get("by_role"), dict) else row.get("by_role")
-        m = br.get(role) if isinstance(br, dict) else None
-    top = conf.get("top") if isinstance(conf.get("top"), dict) else row.get("top")
-    if not m and isinstance(top, dict) and top.get("model") and role != "talk" and level:
-        lv = int(level)
-        if (kind in (top.get("kinds") or []) and lv >= int(top.get("min_level") or 5)) or \
-                (stuck and lv >= int(top.get("stuck_level") or 4)):
-            m = top["model"]
-    if not m and level:
-        bl = conf.get("by_level") if isinstance(conf.get("by_level"), dict) else row.get("by_level")
-        if isinstance(bl, dict):
-            m = bl.get(str(int(level))) or bl.get(int(level))
-    if not m and role != "talk":
-        m = conf.get("default") if isinstance(conf.get("default"), str) else row.get("default")
-    if not m or not isinstance(m, str):
-        return ""
+
+    def table(key):
+        return next((t[key] for t in (conf, row) if isinstance(t.get(key), dict)), {})
     try:
         avail = model_harness.inventory(eng)
-        # plopfix-661: agy.models() 가 비동기 로딩 전(빈 목록)일 때도 by_role(plan) 모델은 즉시 적용한다
-        if avail is None and role == "plan":
-            return m
-        return m if m in (avail or ()) else ""
-    except Exception:
+        a = alloc_for(eng, req) if (req is not None and role not in ("talk", "plan")) else None
+        if a and a.get("model"):   # 12-03 분배표: 일의 모습·지난 결과·한도 빠르기로 고른 단계
+            return a["model"] if a["model"] in (avail or ()) else ""
+        mine = _names(table("by_role").get(role)) if role else []
+        if avail is None and mine:   # 켜자마자처럼 목록을 아직 모를 때. 기본 모델은 무거워서 첫 답이 30초씩 걸린다
+            return mine[0]
+        want, lv = list(mine), int(level or 0)
+        if role != "plan":
+            if role != "talk" or kind in ("research", "media", "longread"):
+                want += _names(table("by_kind").get(kind))
+            top = table("top")
+            if role != "talk" and lv and ((kind in (top.get("kinds") or []) and lv >= int(top.get("min_level") or 5))
+                                          or (stuck and lv >= int(top.get("stuck_level") or 4))):
+                want += _names(top.get("model"))
+            want += _names(table("by_level").get(str(lv)) or table("by_level").get(lv))
+        if role != "talk":
+            want += _names(conf["default"] if isinstance(conf.get("default"), (str, list)) else row.get("default"))
+        return next((m for m in want if m in (avail or ())), "")
+    except Exception as e:
+        oops.note(e)
         return ""
+
+
+def small_model(eng, model=""):
+    """나누기·한 줄 정리·보고 다듬기처럼 글 한 번으로 끝나는 작은 일에 쓸 모델. 정해 준 모델이 없으면 그 AI 의 가벼운 모델(by_role.plan)."""
+    return model or model_for(eng, None, role="plan")
 
 
 def effort_for(eng, level=None, model="", req=None):

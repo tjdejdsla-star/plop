@@ -1,13 +1,16 @@
 # -*- coding: utf-8 -*-
 """Claude Code (`claude -p`, 구독 로그인). 허락이 필요한 동작은 approve.py 를 거쳐 플롭 카드로 묻는다."""
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
 import json, os, sys
 
 import config
+import oldnames
 from .cli import CliEngine, CliRun
 
 import re
+import connectors, permissions, permmode
 try:   # harness-1203 일 AI 시작 환경 좁히기·결과 틀
     import kit
 except Exception:
@@ -23,13 +26,10 @@ except Exception:
 _ALLOW_OK = re.compile(r"^mcp__[A-Za-z0-9_.-]+$")
 
 
+@oops.give(False)
 def _super(req):
     """macallow-1211-super 이 일이 Super 단계인가 (permmode). 틀리면 아님."""
-    try:
-        import permmode
-        return bool(permmode.ultra(getattr(req, "job_id", None)))
-    except Exception:
-        return False
+    return bool(permmode.ultra(getattr(req, "job_id", None)))
 
 
 def _project_notes(cwd, limit=12000):
@@ -42,10 +42,8 @@ def _project_notes(cwd, limit=12000):
             p = os.path.join(d, name)
             if p not in seen and os.path.isfile(p):
                 seen.add(p)
-                try:
+                with suppress(OSError):
                     out.append("(%s)\n%s" % (p, open(p, encoding="utf-8", errors="replace").read().strip()))
-                except OSError:
-                    pass
         if d == home or d == os.path.dirname(d) or not d.startswith(home):
             break
         d = os.path.dirname(d)
@@ -92,16 +90,32 @@ def lean_args(conf):
     return list(_LEAN[p]["args"])
 
 
+COMPACT_WINDOW = 200000
+
+
+def compact_env(conf, env):
+    """fast5-1223 길어진 일은 문맥이 20만 토큰에 가까워지면(16만 7천쯤) 앞을 간추려 이어 가게 한다.
+    100만 문맥 모델은 그냥 두면 40만~100만까지 쌓이고, 도구를 한 번 부를 때마다 그것을 모두 다시 읽는다. 잰 것으로 일 토큰의 셋 가운데 둘이 다시 읽기였다.
+    설정 engines.claude.compact_window 로 바꾼다(10만 이상, 0 이면 Claude Code 에 맡긴다). 사용자가 환경에 직접 정해 두었으면 그대로 둔다."""
+    try:
+        size = int(COMPACT_WINDOW if conf.get("compact_window") is None else conf["compact_window"])
+    except (TypeError, ValueError):
+        size = COMPACT_WINDOW
+    if size <= 0 or env.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW"):
+        return {}
+    return {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": str(max(100000, size))}
+
+
 class ClaudeCode(CliEngine):
     type = "claude_code"
     isolated_verify = True  # req.sbx의 읽기·쓰기 범위를 실제 명령에 적용하는 실행기
     label = "Claude"
     auth = "subscription"
     bins = ("claude", "~/.claude/local/claude")
-    env_var = "HUB_CLAUDE"
+    env_var = "PLOP_CLAUDE"
     login_hint = "설정 > AI 연결에서 Claude 로그인을 누르면 로그인 창이 열려요."
     nudge = False  # 예전 동작 그대로: 끝맺는 말이 없어도 다시 묻지 않는다
-
+    keeps_warm = True
 
     def __init__(self, name, conf):
         super().__init__(name, conf)
@@ -148,7 +162,6 @@ class ClaudeCode(CliEngine):
             env.pop("CLAUDE_CODE_OAUTH_TOKEN", None)
         env.update(config.extra_env(self.conf))
         try:
-            import permissions
             wait = permissions.ask_wait_min()
         except Exception:
             wait = 60
@@ -160,22 +173,23 @@ class ClaudeCode(CliEngine):
         out = {"settings": None, "claudeai": True, "schema": None, "note": "", "args": [], "mcp": {}}   # bundle-1210 args·mcp
         if kit is None:
             return out
-        try:
+        with oops.quiet():
             info = getattr(req, "job", None) or {}
             if req.tools == "full":   # 대화·나누기·검토(읽기 도구)는 talkfast-1203 의 lean_args 가 플러그인·훅을 끈다
                 out["settings"] = kit.plugin_settings(info, req.prompt)
                 out["claudeai"] = kit.claudeai_on(info, req.prompt, getattr(req, "allow", None))
                 if hasattr(kit, "run_args"):   # bundle-1210 사용자 설정 빼고 plop 꾸러미에서 맞는 것만, 사용자 MCP 는 맞을 때만
                     out["args"] = kit.run_args(info, req.prompt)
-                    out["mcp"] = kit.mcp_servers(info, req.prompt)
+                    # mcp-trim-1217 폴더에 단 MCP 가 일마다 뜨던 것: 막고(strict) 맞는 것만 다시 붙인다
+                    out["strict"] = hasattr(kit, "strict") and not out["claudeai"] and kit.strict(info, req.prompt)
+                    out["mcp"] = (kit.mcp_servers(info, req.prompt, cwd=getattr(req, "cwd", None)) if out["strict"]
+                                  else kit.mcp_servers(info, req.prompt))
             if (req.role == "work" and req.tools == "full") or (req.role == "review" and req.tools in ("read", "full")):
                 out["schema"] = kit.schema(req.role, light=bool(getattr(req, "light", False)))
                 if out["schema"]:
                     out["note"] = kit.form_note(req.role)
                 if out["schema"] and getattr(req, "verify", False) and verify is not None:   # verify-1203 기준마다 돌려 본 결과를 받는 틀
                     out["schema"], out["note"], out["verify"] = verify.schema(), verify.form_note(), True
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return out
 
     def start(self, req):
@@ -197,50 +211,46 @@ class ClaudeCode(CliEngine):
             if req.system:
                 cmd += ["--append-system-prompt", req.system]
         elif req.tools == "read":
-            cmd += ["--output-format", "stream-json", "--verbose", "--include-partial-messages",
-                    "--tools", "Read,Glob,Grep,WebSearch,WebFetch", "--strict-mcp-config", "--append-system-prompt", req.system]
-            try:   # plopcheck-1201: 허용 단계가 넓으면 문서·데스크탑·다운로드도 읽기 (작업 폴더 밖 Read 는 -p 에서 거절되던 것)
-                import permissions
-                for d in permissions.talk_read_dirs():
-                    cmd += ["--add-dir", d]
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             allow = [a for a in (getattr(req, "allow", None) or []) if _ALLOW_OK.match(str(a))]
-            if not allow:   # talkfast-1203 바깥 연결 도구가 플러그인에서 올 수 있으니 연결을 쓸 때는 그대로
+            alone = bool(allow) and getattr(req, "light", False)   # 사람 없이 메일·일정을 읽는 확인: 남이 쓴 글을 읽는 동안 인터넷이나 다른 파일에 닿지 않게 한다 (Read 는 긴 결과를 이어 읽을 때 쓴다)
+            cmd += ["--output-format", "stream-json", "--verbose", "--include-partial-messages",
+                    "--tools", "Read" if alone else "Read,Glob,Grep,WebSearch,WebFetch", "--strict-mcp-config", "--append-system-prompt", req.system]
+            with oops.quiet():   # plopcheck-1201: plop 쓰는 법, 허용 단계가 넓으면 문서·데스크탑·다운로드도 읽기 (작업 폴더 밖 Read 는 -p 에서 거절되던 것)
+                for d in () if alone else permissions.talk_read_dirs():
+                    cmd += ["--add-dir", d]
+            if not any(a.startswith("mcp__plugin_") for a in allow):   # talkfast-1203 열어 줄 연결이 플러그인에서 온 것이면 플러그인을 끄지 않는다
                 cmd += lean_args(self.conf)
             if allow:  # v1.13 바깥 연결: 캘린더 같은 연결의 "보기" 도구만 연다. 여기 없는 도구는 -p 에서 저절로 거절된다
                 cmd += ["--allowedTools", ",".join(allow)]
-                try:
-                    import connectors
+                with oops.quiet():
+                    rest = connectors.others(allow, self.name)
+                    if rest:
+                        cmd += ["--disallowedTools", ",".join(rest)]
                     if not connectors.strict_ok():
                         cmd.remove("--strict-mcp-config")
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
         else:
             os.makedirs(os.path.join(req.data_dir, "run"), exist_ok=True)
             cfg = os.path.join(req.data_dir, "run", "mcp-%s.json" % req.job_id)
             with open(cfg, "w", encoding="utf-8") as f:
-                json.dump({"mcpServers": {**{n: v for n, v in (k.get("mcp") or {}).items() if n == "plop" or not getattr(req, "light", False)}, "hub": {"command": sys.executable or "python3", "args": [os.path.join(req.here, "approve.py")],
-                                                  "env": dict({"HUB_URL": req.hub_url, "HUB_JOB_ID": str(req.job_id)},
-                                                              **({"HUB_SBX": json.dumps({"roots": sb["roots"], "cwd": sb["cwd"],   # sandbox-1203 approve.py 가 밖에서 다시 돌리기를 거른다
+                json.dump({"mcpServers": {**{n: v for n, v in (k.get("mcp") or {}).items() if n == "plop" or not getattr(req, "light", False)}, oldnames.GATE: {"command": sys.executable or "python3", "args": [os.path.join(req.here, "approve.py")],
+                                                  "env": dict({"PLOP_URL": req.plop_url, "PLOP_JOB_ID": str(req.job_id)},
+                                                              **({"PLOP_SBX": json.dumps({"roots": sb["roots"], "cwd": sb["cwd"],   # sandbox-1203 approve.py 가 밖에서 다시 돌리기를 거른다
                                                                                          "log": os.path.join(req.data_dir, "run", "sbx-%s.log" % req.job_id)},
                                                                                         ensure_ascii=False)} if sb else {}))}}}, f)
-            try:
+            with suppress(OSError):
                 os.chmod(cfg, 0o600)   # bundle-1210 사용자 MCP 설정이 들어갈 수 있어 나만 읽게
-            except OSError:
-                pass
             cmd += ["--output-format", "stream-json", "--verbose", "--mcp-config", cfg,
-                    "--permission-prompt-tool", "mcp__hub__approve", "--append-system-prompt", req.system]
+                    "--permission-prompt-tool", "mcp__%s__approve" % oldnames.GATE, "--append-system-prompt", req.system]
             cmd += ["--disallowedTools", "AskUserQuestion" + (",Edit,Write,NotebookEdit,MultiEdit" if getattr(req, "verify", False) else "")]   # 1.16.5 사람이 옆에 없다: 되묻는 도구는 답이 오지 않아 일이 헛돈다 (verify-1203 검토는 고치는 도구도 없이)
             if sup:
-                try:   # 로그인된 웹을 누르는 일: 사용자의 Chrome 을 붙인다
+                with oops.quiet():   # 로그인된 웹을 누르는 일: 사용자의 Chrome 을 붙인다
                     import preview
                     chrome = preview.claude_chrome(req)
                     if chrome:
                         cmd[cmd.index("--append-system-prompt") + 1] += chrome
                         cmd += ["--chrome"]
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
+            if not getattr(req, "light", False) and k.get("strict") and "--chrome" not in cmd:   # mcp-trim-1217 (Super 도: 권한이 아니라 띄우는 도구만 줄임, 사용자 Chrome 을 붙인 일은 그대로)
+                cmd += ["--strict-mcp-config"]
             if getattr(req, "light", False):   # 가벼운 일은 허락 중계만 달고 시작한다 (Mac 에 깔린 다른 도구 묶음을 읽지 않아 시작이 빠르고 덜 든다)
                 cmd += ["--strict-mcp-config"]
         if k["settings"]:
@@ -259,19 +269,17 @@ class ClaudeCode(CliEngine):
             cmd += ["--resume", req.resume]
         cmd += [str(a) for a in self.conf.get("extra_args") or []]
         env = self.env(req)
-        try:   # meter-1203 일마다 사용량 기록 (OpenTelemetry → plop 안의 작은 수집기, otel.py)
+        with oops.quiet():   # meter-1203 일마다 사용량 기록 (OpenTelemetry → plop 안의 작은 수집기, otel.py)
             import otel
-            env.update(otel.env(req, mcp="hub" if req.tools not in ("none", "read") else ""))
-        except Exception as _oops_e:
-            oops.note(_oops_e)
+            env.update(otel.env(req, mcp=oldnames.GATE if req.tools not in ("none", "read") else ""))
+        if req.tools == "full":
+            env.update(compact_env(self.conf, env))
         if not k["claudeai"]:
             env["ENABLE_CLAUDEAI_MCP_SERVERS"] = "false"   # harness-1203 캘린더·메일·드라이브 일이 아니면 claude.ai 커넥터를 붙이지 않는다
         if req.tools == "read" and getattr(req, "warm", False) and not getattr(req, "allow", None) and self.conf.get("warm") is not False:
-            try:   # talkfast-1203 대화는 켜 둔 Claude 로 (쓰는 중·못 켜면 예전 길)
+            with oops.quiet():   # talkfast-1203 대화는 켜 둔 Claude 로 (쓰는 중·못 켜면 예전 길)
                 from . import claudewarm
                 return claudewarm.WarmTalk(self, req, cmd, env, cold=lambda: CliRun(self, req, cmd, stdin_text=req.prompt, env=env))
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         return CliRun(self, req, cmd, stdin_text=req.prompt, env=env)
 
     def parse(self, m, state, req):
@@ -309,6 +317,10 @@ class ClaudeCode(CliEngine):
             elif ev.get("type") == "message_start":
                 yield {"t": "gap"}
         elif t == "assistant":
+            au = (m.get("message") or {}).get("usage") or {}
+            size = sum(int(au.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+            if size and not m.get("parent_tool_use_id"):
+                state["ctx"] = size   # 지금 문맥의 크기 (마지막 부름)
             for c in ((m.get("message") or {}).get("content") or []):
                 if not isinstance(c, dict):
                     continue
@@ -317,11 +329,8 @@ class ClaudeCode(CliEngine):
                         state["last_text"] = c.get("text") or ""
                     yield {"t": "text", "text": c.get("text") or ""}
                 elif c.get("type") == "tool_use":
-                    try:  # v1.13 바깥 연결: 실제로 부른 연결 도구의 이름을 적어 둔다
-                        import connectors
+                    with oops.quiet():   # v1.13 바깥 연결: 실제로 부른 연결 도구의 이름을 적어 둔다
                         connectors.saw(self.name, c.get("name"))
-                    except Exception as _oops_e:
-                        oops.note(_oops_e)
                     yield {"t": "tool", "id": str(c.get("id") or ""), "name": str(c.get("name", "")), "input": c.get("input") or {}}
         elif t == "user":
             for c in ((m.get("message") or {}).get("content") or []):
@@ -349,4 +358,5 @@ class ClaudeCode(CliEngine):
                 "ok": ok, "text": text, "subtype": m.get("subtype") or "",
                 "usage": {"input_tokens": u.get("input_tokens", 0) or 0, "output_tokens": u.get("output_tokens", 0) or 0,
                           "cache_read": u.get("cache_read_input_tokens", 0) or 0, "cache_write": u.get("cache_creation_input_tokens", 0) or 0,
-                          "cost": m.get("total_cost_usd") or 0, "duration_ms": m.get("duration_ms", 0) or 0, "turns": m.get("num_turns", 0) or 0}}
+                          "cost": m.get("total_cost_usd") or 0, "duration_ms": m.get("duration_ms", 0) or 0, "turns": m.get("num_turns", 0) or 0,
+                          "ctx": state.get("ctx") or 0, "sums": ("cost",)}}   # 이어 한 대화의 값은 처음부터 더한 값으로 온다

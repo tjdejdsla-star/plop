@@ -28,6 +28,9 @@ import io, json, re, sys, threading, time
 
 import config
 import addons
+import plain
+import os
+import connectors
 
 KEY = "addon_plans"
 KEEP_SEC = 14 * 86400
@@ -66,7 +69,6 @@ def _q(name, pair):
 
 
 def _conf():   # 설정 칸 읽기는 config.part 하나로
-    import config
     return config.part("addonplan")
 
 
@@ -99,7 +101,6 @@ def when_label(w):
 
 def _links_ok():
     try:
-        import connectors
         return {k: bool(connectors.engines_for(k)) for k in addons.LINKS}
     except Exception:
         return {k: False for k in addons.LINKS}
@@ -304,10 +305,8 @@ def listing(store):
 
 
 def _changed(store):
-    try:
+    with oops.quiet():
         store.changed()
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 # ------------------------------------------------------------ 짜기·고치기·붙이기
@@ -350,7 +349,7 @@ def _go(store, d, prev, wait):
                 d["thread"] = dispatch.new_thread(store, "기능: %s" % plan["name"])
         except Exception as e:
             d.update(state="failed", error=_one("기능을 짜지 못했어요. %s" % (str(e) or type(e).__name__), 240))
-            sys.stderr.write("[hub] addonplan: %s\n" % _one(e, 160))
+            sys.stderr.write("[plop] addonplan: %s\n" % _one(e, 160))
         _put(store, d)
         if d.get("src") == "talk":
             _tell(store, d)
@@ -362,7 +361,6 @@ def _go(store, d, prev, wait):
 
 
 def _patch(aid, **kw):
-    import os
     a = addons.get(aid)
     with open(os.path.join(a["dir"], "addon.json"), encoding="utf-8") as f:
         conf = json.load(f)
@@ -485,7 +483,6 @@ def edit(store, aid, text):
         raise RuntimeError("고치지 못했어요. 조금 다르게 말해 주세요.")
     if str(raw.get("mac") or "").strip():
         return _edit_hand(store, a, text, raw.get("mac"))
-    import os
     with open(os.path.join(a["dir"], "addon.json"), encoding="utf-8") as f:
         conf_before = json.load(f)
     pfile = os.path.join(a["dir"], "prompt.md")
@@ -508,7 +505,6 @@ def edit(store, aid, text):
 
 def edit_undo(store, aid):
     """바로 앞의 말로 고치기를 되돌린다."""
-    import os
     prev = store.get(PREV_KEY % aid, None)
     a = addons.get(aid)
     if not prev or not a:
@@ -564,11 +560,9 @@ def _hand(store, d, text):
     finally:
         _T.skip = False
     jobs = [x.get("job") or x.get("id") for x in (out.get("parts") or []) if isinstance(x, dict)]
-    try:   # brief-514 제안 카드에서 이미 만들기로 고른 일이라 시작 전 카드를 다시 내지 않는다
+    with oops.quiet():   # brief-514 제안 카드에서 이미 만들기로 고른 일이라 시작 전 카드를 다시 내지 않는다
         import brief as _brief
         _brief.skip(w.store, [j for j in jobs if j])
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return next((j for j in jobs if j), None)
 
 
@@ -576,7 +570,7 @@ def _hand(store, d, text):
 _WANT_THING = re.compile(r"내\s*기능|에이전트|agent|자동\s*비서|(?<![가-힣])비서|(?<![가-힣로])봇(?![가-힣])", re.I)
 _WANT_MAKE = re.compile(r"(만들|붙여|붙이|추가|달아|등록|짜\s*줘|짜\s*주|생성)")
 _AS_ADDON = re.compile(r"기능\s*(으로|로)\s*(붙|만들|추가|등록|달)")
-_NOT_HERE = re.compile(r"plop|플롭|허브|어플|(?<![가-힣])앱|코드|서버|화면|디자인|시안", re.I)
+_NOT_HERE = re.compile(r"plop|플롭|어플|(?<![가-힣])앱|코드|서버|화면|디자인|시안", re.I)
 _ASKING = re.compile(r"[?？]\s*$|뭐야|뭔가요|어떻게\s*(해|하|돼|되)|있어\s*$|있나요")
 
 
@@ -586,6 +580,15 @@ def wants(text):
     if not t or len(t) > MAX_TEXT or _ASKING.search(t) or _NOT_HERE.search(t):
         return False
     return bool(_AS_ADDON.search(t) or (_WANT_THING.search(t) and _WANT_MAKE.search(t)))
+
+
+_MAKE_IT = re.compile(r"(?:%s)\s*(?:을|를|도|로|으로)?\s*(?:(?:하나|한\s*(?:개|명)|새로|좀)\s*(?:을|를)?\s*)?%s[^.?!\n]{0,12}[\s.!~]*$" % (_WANT_THING.pattern, _WANT_MAKE.pattern), re.I)
+
+
+def plainly(text):
+    """만들 것이 바로 그 기능인가("…하는 에이전트 만들어 줘"). "에이전트한테 보낼 글 만들어 줘"처럼 다른 것을 만들어 달라는 말은 아니다."""
+    t = str(text or "").strip()
+    return bool(_AS_ADDON.search(t) or _MAKE_IT.search(t))
 
 
 def _thread_draft(store, tid):
@@ -604,7 +607,7 @@ def _say(store, d, text):
         dispatch.attach(store, "talk", tid, d["thread"], at=_now())
         return tid
     except Exception as e:
-        sys.stderr.write("[hub] addonplan say: %s\n" % type(e).__name__)
+        sys.stderr.write("[plop] addonplan say: %s\n" % type(e).__name__)
         return None
 
 
@@ -640,16 +643,14 @@ def _tell(store, d):
         flow._send(store, "turn", "기능: %s" % d["plan"]["name"], text,
                    {"level": 1, "open": "thread:%d" % d["thread"], "nid": "addonplan-%s" % d["id"], "thread": d["thread"], "flow": True})
     except Exception as e:
-        sys.stderr.write("[hub] addonplan news: %s %s\n" % (type(e).__name__, str(e)[:120]))
+        sys.stderr.write("[plop] addonplan news: %s %s\n" % (type(e).__name__, str(e)[:120]))
     _changed(store)
 
 
 def _bump():
-    try:
+    with oops.quiet():
         import flow
         flow.bump()
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 def need_of(d):
@@ -682,11 +683,9 @@ def wrap_capture(store, worker):
             # 제안 줄에서 이어 말하면 다르게 말하기(붙여·좋아 같은 짧은 허락은 붙이기)
             if len(t) >= 1 and _YES.match(t) and re.search(r"[가-힣a-zA-Z]", t):
                 me = store.add_talk("me", t)
-                try:
+                with oops.quiet():
                     import dispatch
                     dispatch.attach(store, "talk", me, d["thread"], at=_now())
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
                 try:
                     reply = attach(store, d["id"]).get("talk_id")
                 except Exception as e:
@@ -694,33 +693,27 @@ def wrap_capture(store, worker):
                 store.changed()
                 return {"parts": [], "talk": {"id": me, "reply_id": reply}, "addon_plan": d["id"]}
             me = store.add_talk("me", t)
-            try:
+            with oops.quiet():
                 import dispatch
                 dispatch.attach(store, "talk", me, d["thread"], at=_now())
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             revise(store, d["id"], t)
             reply = store.add_talk("hub", "말한 대로 다시 짜 볼게요.")
-            try:
+            with oops.quiet():
                 import dispatch
                 dispatch.attach(store, "talk", reply, d["thread"], at=_now())
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             store.changed()
             return {"parts": [], "talk": {"id": me, "reply_id": reply}, "addon_plan": d["id"]}
-        if _conf().get("off") or not wants(t):
+        if _conf().get("off") or not wants(t) or (not plainly(t) and plain.read_by_ai(worker, text, src, mode, want)):
             return inner(text, src, mode, want, att=att, **kw)
         bare = re.sub(r"\s*\(프로젝트:\s*[^)]*\)\s*$", "", t)
         me = store.add_talk("me", t)
         reply = store.add_talk("hub", "어떤 기능으로 붙일지 짜 볼게요. 다 짜면 제안을 보여 줄게요.")
         th = int(tid) if tid else None
         if th:
-            try:
+            with oops.quiet():
                 import dispatch
                 dispatch.attach(store, "talk", me, th, at=_now())
                 dispatch.attach(store, "talk", reply, th, at=_now())
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         d = start(store, bare, src="talk", thread=th)
         store.changed()
         return {"parts": [], "talk": {"id": me, "reply_id": reply}, "addon_plan": d["id"]}
@@ -781,7 +774,7 @@ def wrap_flow():
 
     def _candidates(st):
         rows = raw_cand(st)
-        try:
+        with oops.quiet():
             have = {r["id"] for r in rows}
             tids = [d["thread"] for d in _all(st).values() if d.get("state") == "draft" and d.get("thread")]
             for tid in tids:
@@ -790,8 +783,6 @@ def wrap_flow():
                 r = st.q("SELECT * FROM threads WHERE id=? AND state!='hidden'", (int(tid),))
                 if r:
                     rows = rows + [dict(r[0])]
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         return rows
     flow.phase, flow._candidates = phase, _candidates
 
@@ -851,4 +842,4 @@ def install(srv):
     try:
         wrap_flow()
     except Exception as e:
-        sys.stderr.write("[hub] addonplan flow: %s\n" % type(e).__name__)
+        sys.stderr.write("[plop] addonplan flow: %s\n" % type(e).__name__)

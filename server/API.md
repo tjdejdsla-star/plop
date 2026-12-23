@@ -2,27 +2,29 @@
 
 화면, 아이폰 단축어, 주간 보고가 플롭 서버와 맞추는 약속입니다. 화면 쪽 약속은 `플롭-기능조각.md`의 "API 약속 v1"과 같고, 여기에는 거기에 없는 세부와 안쪽 통로를 더했습니다. 바꿀 때는 이 문서를 먼저 고치고 맨 아래 "바뀐 기록"에 한 줄 남깁니다.
 
-- 자리: Mac mini `~/Work/_AI작업실/projects/hub`
-- 주소: `http://127.0.0.1:8787` (Mac 안에서만 열림). 8787이 쓰는 중이면 8788부터 차례로 열고, 실제 번호를 `hub/data/port`에 적습니다.
+- 자리: Mac mini `~/Work/_AI작업실/projects/plop`
+- 주소: `http://127.0.0.1:8787` (Mac 안에서만 열림). 8787이 쓰는 중이면 8788부터 차례로 열고, 실제 번호를 `plop/data/port`에 적습니다.
 - 요청과 응답은 JSON, UTF-8. 오류는 `{"ok": false, "error": "쉬운 말 설명"}`과 알맞은 상태 번호(400, 401, 403, 404, 409, 413, 415, 500).
 
 ## 0. 잠금 규칙
 
 - 서버는 `127.0.0.1`에만 엽니다.
-- `Host` 머리글이 `127.0.0.1`, `localhost`, 또는 `hub/data/hosts.txt`(한 줄에 하나)에 적힌 이름이 아니면 403.
+- `Host` 머리글이 `127.0.0.1`, `localhost`, 또는 `plop/data/hosts.txt`(한 줄에 하나)에 적힌 이름이 아니면 403.
 - POST는 `Content-Type: application/json`만 받습니다(아니면 415). `Origin`이 있는데 `Host`와 다르면 403. 다른 웹사이트가 몰래 요청을 보내는 것을 막기 위해서입니다.
-- `/capture`의 단축어 키: `X-Hub-Key` 머리글이 오면 `hub/data/shortcut.key` 내용과 비교해 다르거나 파일이 없으면 401. 터널을 거쳐 온 요청(`Cf-Connecting-Ip` 있음)이 `from:"shortcut"`인데 키가 없어도 401. 서버는 키 파일을 읽기만 하고 출력하지 않습니다.
+- `/capture`의 단축어 키: `X-Plop-Key` 머리글이 오면 `plop/data/shortcut.key` 내용과 비교해 다르거나 파일이 없으면 401. 터널을 거쳐 온 요청(`Cf-Connecting-Ip` 있음)이 `from:"shortcut"`인데 키가 없어도 401. 서버는 키 파일을 읽기만 하고 출력하지 않습니다.
 - `/internal/*`은 터널을 거쳐 온 요청(`Cf-Connecting-Ip`, `Cf-Ray`, `X-Forwarded-For` 중 하나라도 있음)이면 403.
 - 받은 글 내용은 서버 로그에 남기지 않습니다.
 
 ## 1. 화면이 쓰는 주소
 
 ```
-GET  /            hub/web/index.html 을 내보냄. 맨 앞에 <script>window.HUB_API=""</script> 한 줄을 붙임
+GET  /            plop/web/index.html(web/page.html 과 조각에서 page.py 가 지은 것)을 내보냄. 맨 앞에 <script>window.PLOP_API=""</script> 한 줄을 붙임
 GET  /state       { jobs, asks, done, usage, talk, mine, worker, engines, agents, msgs }
 GET  /events      text/event-stream. 연결 직후와 바뀔 때마다  event: state / data: {전체 state}
 GET  /events?pulse=1  웹용. 첫 state 직후와 25초 동안 다른 이벤트가 없을 때 event: pulse / data: 25 (초).
                        기존 /events 는 유휴 상태에서 SSE 주석만 보낸다. 첫 state를 받아야 연결 복구로 본다.
+GET  /events?part=1   바뀐 칸만. 첫 소식은 전체 state 이고, 그 뒤로는 event: part / data: {"set": {칸: 값}, "gone": [없어진 칸]}
+                       받은 state 에 set 을 얹고 gone 을 지우면 전체 state 와 같다. pulse=1 과 함께 쓸 수 있다.
                   25초마다 빈 주석 한 줄(":")로 연결 유지
 POST /capture     {text, from:"hub"|"shortcut"}  →  {parts:[{id, raw, title, cat}]}
 POST /ask/:id     {allow:true|false, note?}      →  {ok:true}   (이미 답했거나 만료된 카드면 409)
@@ -60,22 +62,25 @@ usage: { week, five, gemini, days:[7], weekReset?, fiveReset?, est? }
 
 ### /capture 의 동작
 
-- 바로(1초 안) 쉼표·줄바꿈·"그리고" 기준으로 나누고 규칙으로 문구를 다듬어 `parts`를 돌려줍니다. 이때 일은 `step 0`.
-- 뒤에서 Claude 가 다시 나누고 다듬습니다. 끝나면 `/events`로 `title`, `cat`, `plan`이 고쳐져 오고 `step 1`이 됩니다. Claude 가 나눈 개수가 다르면 일이 늘거나(새 id) 줄 수 있습니다(합쳐진 일은 jobs 에서 빠짐).
+- 받은 말은 대화 AI 가 앞 대화와 맡긴 일까지 읽고 가릅니다(아래 "물음과 일 가르기"). 답은 바로 오고 `parts` 는 비어 있으며 `talk {id, reply_id}` 와 `route {to: "pending"}` 이 붙습니다. 갈 곳은 `event: route` 로 옵니다.
+- 일로 넘어간 말은 뒤에서 나누는 AI 가 나누고 다듬습니다. 이때 일은 `step 0` 이고, 끝나면 `/events`로 `title`, `cat`, `plan`이 고쳐져 오고 `step 1`이 됩니다. 나눈 개수가 다르면 일이 늘거나(새 id) 줄 수 있습니다(합쳐진 일은 jobs 에서 빠짐).
+- `mode: "task"`(맡기기)로 보낸 말, 예약과 바깥 신호, 쓸 대화 AI 가 없을 때(설치 전, 모두 한도, 내 컴퓨터의 모델뿐)는 낱말 규칙(`rules.py`)이 바로 나눠 `parts` 를 돌려줍니다.
 - `text`에 별도 글자 수 제한은 없습니다. 긴 글은 한 덩어리로 접수하고 원문을 보관합니다. 첨부를 포함한 요청 전체는 100MB까지, 한 번에 일 8개까지입니다.
 - `rid`는 영문·숫자·밑줄·하이픈으로 이루어진 8~64자의 선택 번호입니다. 앱은 `ios-…`, 웹은 `web-…`를 사용합니다. 응답을 못 받으면 같은 번호와 같은 본문으로 다시 보냅니다. 같은 번호의 요청이 처리 중이면 최대 60초 기다립니다.
-- 같은 허브의 `hub.db`에 최근 300건의 번호, 본문 지문과 응답을 저장합니다. 재시작 뒤에도 같은 요청은 저장한 응답을 돌려줍니다. 첨부 원본은 이 표에 보관하지 않습니다. 처음 요청의 입력 검증이 실패하면 같은 번호로 고쳐 보낼 수 있습니다.
+- 같은 plop 의 `plop.db`에 최근 300건의 번호, 본문 지문과 응답을 저장합니다. 재시작 뒤에도 같은 요청은 저장한 응답을 돌려줍니다. 첨부 원본은 이 표에 보관하지 않습니다. 처음 요청의 입력 검증이 실패하면 같은 번호로 고쳐 보낼 수 있습니다.
 - 내용이나 첨부 순서가 바뀌었거나 접수 도중 서버가 멈춰 결과가 불확실하면 HTTP 409를 돌려줍니다. 이때 목록에서 실제 접수 여부를 먼저 확인합니다. 번호가 없거나 유효하지 않은 기존 요청과 보관 범위를 지난 요청에는 중복 방지가 적용되지 않습니다.
 - `files` 의 영상(`video/mp4`·`video/quicktime`·`video/x-m4v`, 하나 70MB, 요청 전체 100MB): 받으면 `videoshot.swift` 로 장면 4장과 길이·크기·찍은 때를 뽑아 `첨부/날짜/…-영상기록.md` 에 남기고 **원본은 바로 지웁니다**. 열 수 없는 영상은 415. 앱은 보내기 전에 960×540 mp4 로 줄입니다(플롭-238).
 
 ### 물음과 일 가르기 (v1.1)
 
-`/capture` 는 받은 글을 두 갈래로 나눕니다.
+받은 말은 말투가 아니라 무엇이 있어야 끝나는지로 가릅니다. 대화 AI 가 앞에서 나눈 말, 맡긴 일, 붙은 것까지 읽고 정합니다(`prompts/talk.md` 의 [가르기], 2026-12-23 부터. 그 전에는 낱말 규칙이 먼저 갈랐습니다).
 
-- **맡기는 일**("~해줘", "~해야 해", "~하기", 여러 일을 늘어놓은 글): 지금까지처럼 `parts` 로 돌아오고 `jobs` 에 올라갑니다.
-- **물음과 잡담**("?", "~뭐야", "~알려줘", 인사 등): 일 목록에 올리지 않고 바로 답합니다. 응답에 `talk: {id, reply_id}` 가 붙고 `parts` 는 그 글에 일이 없으면 빈 배열입니다. 한 글에 둘이 섞여 있으면 `parts` 와 `talk` 가 함께 옵니다.
-- 애매한 글은 대화 쪽이 먼저 받아, 맡기는 일로 보이면 스스로 일 목록으로 넘깁니다(답 말풍선에 "일 목록에 올렸어요"가 남고 `jobs` 에 새 일이 나타남).
+- **글로 답하면 끝나는 말**: 그 자리에서 답합니다. 소식·날씨처럼 찾아야 아는 것도 지금 찾아서 답합니다.
+- **무엇이 되어 있어야 끝나는 말**: 일로 넘깁니다. 넘길 일이 여럿이면 여러 줄로 넘기고, 말풍선에는 "~할게요" 한 문장이 남습니다.
+- **섞인 말**("~되나? 되게 해 줘"): 답하고 이어서 넘깁니다.
+- **적어 둘 말**(사용자가 몸으로 할 일): 날짜가 있으면 일정, 없으면 메모로 적습니다.
 - 화면에서 직접 정하고 싶으면 요청에 `mode: "ask"`(물어보기) 또는 `mode: "task"`(맡기기)를 넣습니다. 없으면 자동.
+- 끄기: 설정 `talk_front: false` 면 예전처럼 낱말 규칙이 가릅니다. 대화 AI 가 모두 쉬는 동안에도 규칙이 가릅니다.
 
 ```
 POST /capture   {text, from, mode?}  →  {parts:[...], talk?:{id, reply_id}}
@@ -103,7 +108,7 @@ state.talk: [{ id, role:"me"|"hub", text, at:"HH:MM", day, done, failed? }]   �
 체크해서 지우는 할 일 목록은 없습니다. 사람이 직접 할 일("내일 3시 치과")을 적으면 날짜가 있는 것은 일정, 없는 것은 메모로 갑니다(`keep.py`).
 
 ```
-대화 AI 가 답 끝에 "[적어 두기] 내용" 줄을 쓰면(prompts/talk.md) 그 줄을 떼어 같은 길로 간직하고 어디에 적었는지 답에 붙임
+대화 AI 가 답에 "[적어 두기] 내용" 줄을 쓰면(prompts/talk.md) 그 줄을 떼어 같은 길로 간직하고 어디에 적었는지 답에 붙임. "[적어 두기] 메모: 내용"은 날짜가 들어 있어도 메모
 POST /capture        응답 parts[] 에서 간직한 조각은 AI 일이 아니라서 jobs 에는 없음. mode:"task" 로 보내면 가르지 않고 모두 AI 일로
 state.today, GET /days   plop 일정은 agents[] 의 {agent:"plop", label:"일정", events:[{title, time?, sched}]}. 지우기·고치기는 /schedule/:sched
 state.mine:          [{ id:"m12", title, from?, job?, note?, kind:"check", done, at?, day? }]   plop 이 확인을 부탁한 것(시안 고르기 포함)만
@@ -239,6 +244,7 @@ POST /agent/commands     {agent, label?, commands:[{cmd, desc}]}
 ```
 
 ## 바뀐 기록
+- 2026-12-23 fast5-1223 바뀐 칸만 받는 `/events?part=1`, 받은 말은 대화 AI 가 앞 대화까지 읽고 가름(`talk_front`), `[보여주기] 찾기:`·`웹 사진:`, 모델 자리에 목록. 맨 아래 "빠르게, 맥락으로 알아듣기" 참고.
 - 2026-11-27 v1.11.1 꺼질 때(SIGTERM) 하던 AI 도 함께 끄고, 다시 켜지면 하던 대화가 있는 일은 처음부터가 아니라 이어서 함(시스템 점검에서 찾은 것). 약속은 그대로.
 - 2026-11-27 v1.11 큰 일을 미션으로 나누기와 함께 논의(jobs[].kind·missions·council, /engines 의 route.missions·council, pick.by 에 project·review). 맨 아래 v1.11 참고.
 - 2026-11-27 v1.10 AI 능력 카드로 고르기(engines[].card·record, /engines 의 cards·route.learn, jobs[].rate, /jobs/:id/rate, pick.by 에 can·level·learn·none). 맨 아래 v1.10 참고.
@@ -495,7 +501,7 @@ POST /jobs/:id/seen  {}   끝난 일을 열어 봤다. 그 일의 fresh 를 끈�
 ### v1.10.1 (2026-11-27) 조사 자료로 채운 처음 값, 같은 AI 안에서 모델 고르기
 
 - `cards.json` 의 처음 값을 모델별 조사 자료로 채웠다(근거는 `engines[].card.evidence[]` 의 `text`, `url`). 자료의 날짜와 한계는 `GET /engines` 의 `cards.updated`, `cards.status`.
-- `pick.model`: 엔진 안에서 일에 맞춰 고른 모델 이름(있을 때만). `jobs[].pick`, `done[].pick`, `parts[].pick`. 예: Gemini 에 조사를 맡기면 `"gemini-4-argon-medium"`.
+- `pick.model`: 엔진 안에서 일에 맞춰 고른 모델 이름(있을 때만). `jobs[].pick`, `done[].pick`, `parts[].pick`. 예: Gemini 에 조사를 맡기면 `"gemini-4-carbon-medium"`.
 - `card.good` 은 많이 앞서는 것부터 적힌 목록이다. 설정과 `POST /engines` 의 `good` 은 지금처럼 목록으로 보낸다.
 
 ## v1.11 (2026-11-27) 큰 일을 미션으로 나누기, 큰 AI 들이 함께 논의하기
@@ -630,9 +636,11 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
   - 예전처럼 적어만 두려면 `feedback_mode: "note"`.
 - **Claude 모델 고르기**: Claude 에 모델을 적지 않은 일은 필요한 등급으로 고른다(`cards.json` 의 `claude_code.by_level`: 2 Sonnet, 3·4 Opus, 5 Fable). `pick.model` 에 보인다.
 - **모델만의 한도**: Claude Code 가 `rate_limit_event`(`status: rejected`, `rateLimitType` 이 five_hour·seven_day 가 아닌 것) 나 "You've hit your Fable limit" 을 내면 Claude 전체가 아니라 그 모델만 풀릴 때까지 쉬게 하고 `ladder`(Fable → Opus → Sonnet) 의 다음 모델로 같은 일을 바로 이어 한다. 일 기록에 "Claude Fable 한도가 다 돼서 Opus 로 이어 합니다". 쉬는 모델은 `GET /engines` 의 `engines[].models_cool {모델: 풀리는 때}`, 다시 켜도 기억(kv `model_cool`).
-- 시험: `tests/v1115_test.py`(24). `v17_test.py` 는 `HUB_FEEDBACK_MODE=note` 로 예전 방식을 시험.
+- 시험: `tests/v1115_test.py`(24). `v17_test.py` 는 `PLOP_FEEDBACK_MODE=note` 로 예전 방식을 시험.
 
 ## v1.11.6 (2026-11-28) 플롭 밖에서 도는 AI 세션의 허락 요청도 카드로)
+
+> 2026-12-23 바뀜: 사용자 결정으로 **카드는 더 이상 올리지 않는다.** 훅은 모두 맡기기로 바로 정한 허용·거절만 전하고, 사람이 정할 물음은 `pass` 로 그 AI 의 창에 맡긴다. 아래의 카드·`src`·기다림(`outside_wait_min`) 설명은 옛 기록이다. 설정 `"ai_hook_fixed": true` 면 대신 답하기를 늘 켜진 기능으로 보고 `state.notice.ai_hook` 을 비워 보내, 아이폰·Mac·웹 설정에서 "권한 요청" 스위치가 사라진다(훅은 그대로 걸려 있다).
 
 사용자 요청(2026-11-28): "클로드의 모든 허용 등은 클로드 자체 세션으로 하는 것이더라도 플롭이 허용 및 승인할 수 있게", "클로드뿐 아니라 모든 AI 에서의 승인들을 플롭에서".
 
@@ -654,6 +662,7 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 사용자(2026-11-28): "검색도 인식하게", "사진 찾아 달라는 간단한 작업에도 어떻게 반응할지 대비", "내 세션들이 어떻게 돌아가고 있는지 확인". 기획안에서 고른 것: 애매한 찾기는 바로 보여 주고 좁히기, Mac 에서는 작업 폴더·다운로드·데스크탑·문서만, 간단한 부탁은 파일 없이 대화로 바로, 세션 현황은 '지금' 화면에 한 줄(누르면 펼침), 메모리가 모자라면 알려 주기(닫기 단추 없음). 스크린샷은 Mac 사진 보관함과 아이폰 앱 둘 다.
 
 - **문장 나누기**: 쉼표·마침표·"그리고"는 앞뒤가 모두 혼자 서는 부탁일 때만 가른다. "…한 줄로 답해 줘. 파일은 만들지 마."처럼 뒷말이 앞에 붙는 것은 한 덩어리.
+- 2026-12-23 부터 아래의 찾기와 가벼운 부탁은 대화 AI 가 읽고 정한다(찾은 것은 `[보여주기]` 줄로, 말풍선의 `extra.find` 모양은 같다). `rules.find`·`rules.quick` 은 대화 AI 를 쓸 수 없을 때만 쓰고, 그때만 `/capture` 의 답에 `find`·`quick` 이 온다.
 - **찾기**(`rules.find`): 한 가지 부탁이 찾아 달라는 말이면 일 목록에 올리지 않는다. `/capture` 의 답에 `find: {where, q, total?}`, `parts: []`, `talk`.
   - `where: file | photo` (Mac 의 파일·사진): AI 없이 바로 찾아 말풍선에 적는다(Spotlight, 없으면 폴더 훑기). 숨김 폴더·Library·node_modules·비밀 파일은 찾지 않는다.
   - `where: plop` ("저번에 기획한 거 어디 있어?"): 플롭이 끝낸 일 전체에서 찾는다. 없으면 대화 AI 가 답한다.
@@ -747,18 +756,18 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
   `{"n": 받은 말 수, "fixed": 바꾼 수, "rate": % | null, "by_ai": 규칙으로 애매해 AI 가 정한 수, "merged": 나눈 일을 AI 가 다시 합친 말 수, "days": 7, "line": "이번 주 맞힌 비율 92% · 받은 말 48개 중 4개를 바꿨어요"}`. 30초마다 새로 셈.
 - `GET /route/week`: 위 값을 지금 셈 + `fixes` (바꾸기로 고친 말 최근 20개 `{text, to, was, at, ts}`; `at` 은 보이는 글 "11-30 01:58", `ts` 는 유닉스 초).
 - kv `route_log`: 받은 말마다 `{at, to, by, n, ids, final?, fixed?}` (15일, 3000개까지). kv `route_fixes` 에 `was`(처음 간 곳)가 붙는다.
-- 고친 말은 다음에 비슷한 말이 오면 처음부터 그쪽으로 가고(by: you), 대화 AI 에게도 보기로 가며, `tests/route_eval.py` 가 돌 때 `data/hub.db` 의 고친 말을 정답으로 더해 잰다.
+- 고친 말은 다음에 비슷한 말이 오면 처음부터 그쪽으로 가고(by: you), 대화 AI 에게도 보기로 가며, `tests/route_eval.py` 가 돌 때 `data/plop.db` 의 고친 말을 정답으로 더해 잰다.
 - 대화 답은 빠른 AI 로: 그냥 묻는 말(인터넷 찾기·사진·소리·긴 글이 아니고, 사람이 AI 를 고르지 않은 말)은 설정 `talk_fast`(기본 `"claude:sonnet"`, `false` 면 끔)의 AI 가 먼저 받는다. `pick.by="fast"`, `pick.why="바로 답하려고 빠른 Claude 가 받았어요."`. 그 AI 가 한도로 쉬면 원래 차례. Mac 에서 잰 첫 글자: Claude sonnet 1.2초, Gemini 21~28초. 규칙으로 정하지 못한 말(pending)도 이 AI 가 받아 빨리 정한다.
 
 ## 1.15.1 끝난 일 보고 문지기와 보고 수준 (2026-11-30, outgate.py)
 
-까닭: 일 #156 의 마지막 말이 영어였고 "Flop" 이라 씀, 플롭 피드백 23번 "끝남과 열어보기가 크게 다르지 않다". 끝남 카드는 **무엇이 바뀌었나**(전과 후), 열어 보기는 **원본과 근거**로 나눈다. 화면 약속: 공유 폴더 `ai-system/허브-끝난일보고/화면-약속.md`.
+까닭: 일 #156 의 마지막 말이 영어였고 "Flop" 이라 씀, 플롭 피드백 23번 "끝남과 열어보기가 크게 다르지 않다". 끝남 카드는 **무엇이 바뀌었나**(전과 후), 열어 보기는 **원본과 근거**로 나눈다. 화면 약속: 공유 폴더 `ai-system/plop-끝난일보고/화면-약속.md`.
 - 일 지시문(`prompts/work.md`) 끝맺는 형식: `요약:`(한 문장) · `바뀐 것: 전 → 후`(줄마다, 3줄까지, 없으면 "없음") · `근거:`(3줄까지) · `파일:` · `못 한 것:` · `내가 할 일:`.
 - 끝난 일을 보이기 전에 거른다: 한국어만(코드·경로·고유한 이름은 그대로) · 요약 세 문장 120자 안 · Flop/플랍 → 플롭(모델 없이) · 내 할 일은 AI 가 못 하는 것(로그인·결제·몸으로·고르기·올리기·지우기)만, 뺀 것은 일 기록(notes)에. 걸리면 가벼운 모델로 **한 번만** 고쳐 쓰고(실행 기록 `runs.kind = "gate"`), 그래도 남으면 규칙으로 자르고 넘긴다. 일을 막지 않는다. 미션은 규칙만, 큰 일은 마무리할 때 한 번.
 - `state.done[].report` = `{head, changes:[{before, after}], missed?, evidence_n?}` (끝남 카드용). `summary` 는 예전 그대로(= head + " · 못 한 것: …").
 - `GET /jobs/:id` 의 `job.report` = 위에 더해 `evidence[]`, `said`(AI 가 마지막에 한 말, 영어였으면 한국어로 옮긴 것. 화면은 `result_text` 대신 이것), `checked {by: rule|model, ok, fixed[]}`.
 - 저장: `jobs.report`(JSON).
-- 설정 `report_gate`: `{"off": false, "rewrite": true, "engine": "claude", "model": "haiku", "timeout": 90}`. `off: true` 면 예전 길. 환경 `HUB_REPORT_GATE=0` 도 끔.
+- 설정 `report_gate`: `{"off": false, "rewrite": true, "engine": "claude", "model": "haiku", "timeout": 90}`. `off: true` 면 예전 길. 환경 `PLOP_REPORT_GATE=0` 도 끔.
 - 시험: `tests/v115_report_test.py`(38, 가짜 Claude 의 `영어보고`·`보고시험`).
 - **보고 수준**(사용자 2026-11-30 02:19 "초급자·중급자·고급자로 설정에서, 나는 쉽게. 출처나 프로그래밍 말 없이 자연어로만"): 설정 `report_level` = `"easy"`(초급자, 기본) · `"mid"`(중급자) · `"pro"`(고급자).
   - easy: 끝남 보고(head·changes·missed·evidence)에 파일 이름·위치·주소·출처·코드 표시·프로그래밍 낱말·영어 낱말(Mac·iPhone·Claude·Gemini 같은 이름 빼고)이 있으면 가벼운 모델이 일상어로 고쳐 쓴다. mid: 파일 이름은 두고 긴 위치·주소·코드만. pro: 거르지 않음(한국어·길이·이름만).
@@ -768,9 +777,9 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 
 ## 끝난 일로 대화 시작하기 (talkabout.py, 2026-11-30)
 - `GET /state`: `talk_about: true`, `talk_about_now: {job, title} | null`
-- `POST /talk/new {"job": n}` → `{ok, about: {job, title}, talk_id}`. 새 대화 + hub 말풍선(extra.about). 404 없는 일, 409 안 끝난 일. body 없으면 예전처럼(놓고 이야기하던 결과도 지움).
+- `POST /talk/new {"job": n}` → `{ok, about: {job, title}, talk_id}`. 새 대화 + plop 말풍선(extra.about). 404 없는 일, 409 안 끝난 일. body 없으면 예전처럼(놓고 이야기하던 결과도 지움).
 - `POST /capture {..., "about": n}`: 대화 AI 가 그 결과를 맥락으로 받고, 일로 넘기면 그 일에 이어서 시킴(followup). mode task 면 바로 이어서(parts[0].followup=true). 답에 about.
-- 자세한 화면 약속: 공유 폴더 ai-system/허브-결과로대화/화면-약속.md. server.py 끼우기: projects/hub-patch-about/apply_talkabout.py
+- 자세한 화면 약속: 공유 폴더 ai-system/plop-결과로대화/화면-약속.md. server.py 끼우기: projects/plop-patch-about/apply_talkabout.py
 
 ## v1.16 시안 고르기 (drafts.py)
 
@@ -797,7 +806,7 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 ## v1.16.3 일 카드에 모델과 노력 (2026-11-30)
 
 `jobs[].pick` · `done[].pick` 에 실제로 쓸 모델과 노력이 붙는다. 일을 고를 때(줄에 설 때)와 시작할 때·넘겨받을 때 다시 적힌다. 모르는 값은 키가 빠진다(로컬처럼 노력을 고르지 않는 엔진, 기본 모델로 도는 경우).
-- `model`: 엔진에 넘기는 이름 ("opus", "gemini-4-neon-medium"), `model_label`: 짧은 이름 ("Opus", "Sonnet", "Fable", "Neon", "Argon", "Carbon", "Hydrogen", "Flash")
+- `model`: 엔진에 넘기는 이름 ("opus", "gemini-4-neon-medium"), `model_label`: 짧은 이름 ("Opus", "Sonnet", "Fable", "Neon", "Carbon", "Helium", "Hydrogen", "Flash")
 - `effort`: "low" | "medium" | "high" | "xhigh" | "max", `effort_label`: "낮음" | "보통" | "높음" | "아주 높음" | "최대"
 - `effort_step`: 1부터, `effort_of`: 단계 수(보통 4, max 일 때만 5). Claude 는 일의 등급으로 고른 --effort, Gemini 는 모델 이름 끝(-low·-medium·-high·-xhigh)에서 읽는다.
 - 미션으로 나뉜 일: 부모 일의 pick 은 없고(store.job_public), 미션마다 자기 pick 에 실린다.
@@ -811,8 +820,8 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 - 넣고 나면 `update` 가 "…에 새 판을 넣었어요 (N분 걸림)\n바뀐 것: 「일 제목」" 또는 "…에 넣지 못했어요" + 까닭 + options `["다시 해 보기"]` 를 보낸다. 늘 바로로 넣을 때는 options `["다음부터 묻기"]`.
 - 플롭 아이폰 앱: 같은 와이파이·케이블로 바로 넣기(`아이폰에-설치.command --now`), 안 되면 TestFlight 로 올리기(`tools/testflight.sh --now`). 둘 다 안 되면 "바로 넣기: 까닭 / TestFlight: 까닭".
 - 숲: 기능을 모은 `MyApp-testflight`(release/testflight 갈래)를 지켜보고 `scripts/testflight.sh` 로 TestFlight 에 올린다.
-- 묻거나 미뤄 둔 동안 `hub-ios/build/.hold` 를 새로 써서 30분 자동 설치(`아이폰에-설치.command --auto`)와 TestFlight 예약(`testflight.sh --auto`)이 먼저 넣지 않게 한다.
-- `state.webver`: web/index.html 의 바뀐 시각(초). 웹 화면은 이 값이 달라지면 글을 쓰는 중이 아닐 때 스스로 새로 고친다.
+- 묻거나 미뤄 둔 동안 `plop-ios/build/.hold` 를 새로 써서 30분 자동 설치(`아이폰에-설치.command --auto`)와 TestFlight 예약(`testflight.sh --auto`)이 먼저 넣지 않게 한다.
+- `state.webver`: web/index.html 의 바뀐 시각(초). 조각을 고치면 2초 안에 다시 지어져 값이 바뀐다. 웹 화면은 이 값이 달라지면 글을 쓰는 중이 아닐 때 스스로 새로 고친다.
 - 상태는 kv `appupdate` 에 둔다(플롭이 다시 켜져도 이어 감).
 
 ## 열 개까지 함께, 겹치는 일은 합치기 (plopfix-248, 2026-11-30)
@@ -824,7 +833,7 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 - 합치기 대상(`{recent}`): 하는 중·기다림·받음 일을 먼저, 최근 끝난 일은 뒤에, 25개까지(예전 8개라 10개가 돌면 하는 중인 일이 빠졌다). 이 글보다 먼저 받은 글의 일만 싣는다(함께 나누던 두 글이 서로를 짚어 둘 다 거둬지지 않게).
 - 나누기 답에 `same: true`(앞 일과 같은 일을 다시 맡김)가 오면, 하는 중·기다리는 앞 일은 멈추거나 고치지 않고 뒤 일만 거둔다. 뒤 일 `error`: "같은 일 #N 에 합쳤어요.", 대화에 한 줄. 끝난 앞 일에는 예전처럼 이어서 시키기.
 - 앞 일이 아직 나누는 중일 때 뒤 글이 붙인 바뀐 점(`[뒤에 들어온 요청으로 바뀐 점`)은 앞 일 나누기가 끝나도 지워지지 않는다.
-- 시험: `tests/parallel10_test.py`(9). `v17_test.py` 는 셋 기준이라 `HUB_PARALLEL=3` 으로 돈다.
+- 시험: `tests/parallel10_test.py`(9). `v17_test.py` 는 셋 기준이라 `PLOP_PARALLEL=3` 으로 돈다.
 
 ## 알림 등급과 아이폰 푸시 (플롭-246, 2026-11-30, notice.py · channels/apns.py)
 
@@ -837,11 +846,11 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 - `POST /notify/settings {quiet}`: `""`, `"22:00-07:00"`, `"23:00-07:00"`(기본), `"00:00-08:00"` 가운데 하나. 설정의 `notify.quiet` 에 적힌다.
 - `POST /push/register {token, env}`: 아이폰 앱이 Apple 푸시 기기 번호를 알린다. env = `sandbox`(Xcode 판) | `production`(TestFlight·App Store). data 폴더의 push-devices 파일(최근 5대).
 - `POST /push/test`: 시험 푸시 한 장. 열쇠가 없으면 409.
-- 아이폰 푸시 켜기: developer.apple.com Keys 에서 만든 Apple 푸시 열쇠 파일(AuthKey_열쇠번호)을 data 의 비밀 폴더에 둔다. 팀 번호는 설정 `apns.team_id` 또는 hub-ios/Config/Local.xcconfig.
+- 아이폰 푸시 켜기: developer.apple.com Keys 에서 만든 Apple 푸시 열쇠 파일(AuthKey_열쇠번호)을 data 의 비밀 폴더에 둔다. 팀 번호는 설정 `apns.team_id` 또는 plop-ios/Config/Local.xcconfig.
 - 푸시 규칙: 1·2 언제나, 3·4 는 Mac 을 2분 넘게 안 만졌을 때만(조용한 시간엔 모았다가 끝날 때 "밤사이 …" 한 장), 5 는 보내지 않음(바꿔 쓰기만 소리 없이). 끝남 2분 안 3개째부터 "끝난 일 N개" 한 장.
   확인 카드는 닫히기 5분 전 한 번 더("5분 뒤 닫혀요"). 답하거나 열어 보면 조용한 푸시 `{"clear": [nid…]}` 로 다른 기기 알림을 지운다.
 - 바깥 통로(텔레그램 등)는 `events` 를 적지 않으면 등급 1~3 만 보낸다(전에는 다 보냄).
-- 시험: `tests/notice_test.py`(바깥으로 보내지 않음), 앱 `HubUITests/PushUITests.swift`(시뮬레이터에 `simctl push`).
+- 시험: `tests/notice_test.py`(바깥으로 보내지 않음), 앱 `PlopUITests/PushUITests.swift`(시뮬레이터에 `simctl push`).
 
 ## 보안 1130: 터널 요청의 로그인 증표 확인 (access_guard.py)
 - 터널로 온 요청(Cf-Ray·Cf-Connecting-Ip·X-Forwarded-For 가 있는 것)은 guard() 에서 `Cf-Access-Jwt-Assertion` 의 서명(RS256, 팀 certs)·발급처·aud·시간을 확인한다. Mac 안(127.0.0.1) 요청은 그대로.
@@ -851,7 +860,7 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 - 결과 파일(/jobs/:id/file 등)은 플롭 자신의 data/ 아래 파일을 내주지 않는다.
 
 ## 한 줄 나누기(줄) API - 1.16.11~
-자세한 약속은 공유 폴더 ai-system/허브-자동분배/API-줄.md. GET /threads?project=이름&limit=30, GET /threads/:id, GET /projects/cards, POST /threads/:id/move, POST /threads/:id/rename.
+자세한 약속은 공유 폴더 ai-system/plop-자동분배/API-줄.md. GET /threads?project=이름&limit=30, GET /threads/:id, GET /projects/cards, POST /threads/:id/move, POST /threads/:id/rename.
 - 1.16.14(now-1203): 줄마다 now(하는 중이면 그 일의 jobs[].now, 답을 기다리면 "답을 기다려요", 차례면 "차례를 기다려요", 끝난 줄은 빈 글)와 now_ai(지금 단계 AI 갈래, 있을 때만).
 
 ## 답하지 않는 AI (플롭-363, 2026-12-03)
@@ -868,25 +877,25 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 - `POST /redo/<일 번호>` `{"act": "go"}` 원래 맡을 AI 로 다시 줄에 세움(끝난 일 다시 하기와 같은 길) · `{"act": "drop"}` 그대로 두기 → `{"ok": true, "redo": [...]}`. 한도가 풀리면 대화에 한 번 알린다.
 
 ## 일 동시에 돌리기 · 서버 하나만 (plopfix-334, 2026-12-03)
-- **플롭 고치기 구역**: 플롭 고치기 일(`body` 가 `[플롭 고치기] `, `need: code`)은 제목과 원문 낱말로 손댈 곳을 어림한다(worker.py `FIX_ZONES`·`fix_zones`). 구역: 화면의 물방울·목록·대화창·일 상세·설정(`plop:web:*`), 화면 전체(`plop:web`), 서버(`plop:server`), 어림이 안 되면 전체(`plop`). 구역이 겹치는 일끼리만 기다리고 나머지는 동시에 돈다. 앱 원본은 `hub-ios/.install-hold` 가 있는 동안 고치지 않고 drafts 에 적으므로 구역을 잡지 않는다(없어지면 화면 일은 `plop:app` 도 잡아 한 번에 하나).
+- **플롭 고치기 구역**: 플롭 고치기 일(`body` 가 `[플롭 고치기] `, `need: code`)은 제목과 원문 낱말로 손댈 곳을 어림한다(worker.py `FIX_ZONES`·`fix_zones`). 구역: 화면의 물방울·목록·대화창·일 상세·설정(`plop:web:*`), 화면 전체(`plop:web`), 서버(`plop:server`), 어림이 안 되면 전체(`plop`). 구역이 겹치는 일끼리만 기다리고 나머지는 동시에 돈다. 앱 원본은 `plop-ios/.install-hold` 가 있는 동안 고치지 않고 drafts 에 적으므로 구역을 잡지 않는다(없어지면 화면 일은 `plop:app` 도 잡아 한 번에 하나).
 - 겹치지 않는 뒤 일은 앞 일보다 먼저 나갈 수 있다. 다만 같은 스레드의 뒤 일은 앞 일을 앞지르지 않고, 설정 `fix_patience_min`(기본 15)분 넘게 밀린 일은 자기 구역을 맡아 같은 곳을 고칠 뒤 일이 더 앞지르지 못한다.
 - plop 수정도 전체 실행 자리(`parallel`)와 메모리 여유, 엔진별 한도 안에서 함께 진행한다. 이전 설정 `fix_parallel`은 더 이상 적용하지 않는다.
 - 기다리는 일의 `wait_why`에는 같은 대화의 순서, 작업 구역 겹침, 메모리 부족 등 실제 대기 이유를 표시한다.
-- **서버는 data 폴더마다 하나**: server.py 가 `data/server.lock` 을 잡은(flock) 뒤에만 기록(Store)을 연다. 못 잡으면 "이 data 폴더로 켜진 플롭 서버가 이미 있어서 켜지 않아요" 로 바로 끝난다(포트를 옮겨 하나 더 켜지지 않는다). 시험 서버는 `HUB_DATA` 를 따로 준다. 서버가 켜져 있는 data 의 hub.db 를 다른 프로그램이 `Store()` 로 열어도 하는 중인 일을 줄로 되돌리지 않는다(되살리기는 서버가 켜질 때만).
+- **서버는 data 폴더마다 하나**: server.py 가 `data/server.lock` 을 잡은(flock) 뒤에만 기록(Store)을 연다. 못 잡으면 "이 data 폴더로 켜진 플롭 서버가 이미 있어서 켜지 않아요" 로 바로 끝난다(포트를 옮겨 하나 더 켜지지 않는다). 시험 서버는 `PLOP_DATA` 를 따로 준다. 서버가 켜져 있는 data 의 plop.db 를 다른 프로그램이 `Store()` 로 열어도 하는 중인 일을 줄로 되돌리지 않는다(되살리기는 서버가 켜질 때만).
 - 엔진이 돌고 있는 일의 `status` 가 바깥에서 `queued` 로 바뀌면 일꾼이 5초 안에 `running` 으로 바로잡는다.
 - **다시 켜기**: 서버 코드를 고친 다른 세션·스크립트는 `launchctl kickstart -k` 로 바로 끄지 말고 `curl -s -X POST localhost:8787/worker -H 'Content-Type: application/json' -d '{"action":"restart"}'` 를 쓴다. 새 일을 멈추고 하던 일이 모두 끝나면 문법을 보고 스스로 다시 켠다(플롭 고치기 일의 `다시 켜기: 필요` 와 같은 길). 다시 켜라고 시킨 뒤 꺼질 때까지는 새 일을 꺼내지 않는다. launchctl 로 바로 끄면 예전처럼 하던 일이 끊겼다가 켜진 뒤 이어서 한다.
 - 시험: `tests/parallel_zone_test.py`(46).
 
 ## 고치기 일은 각자 사본에서 동시에 · 다시 켜도 돌던 AI 이어받기 (2026-12-03)
-- **사본에서 고치기** (`fixws.py`, 설정 `fix_workspace` 기본 켬, `HUB_FIXWS=0` 이면 끔): 플롭 고치기 일(읽기만 하는 일·검토 제외)은 시작할 때 원본을 `projects/plop-고치기사본/<일 번호>/hub` 로 뜨고(macOS `cp -c` 복제, data·.bak 제외, 옆에 `hub-ios` 바로가기) 거기서 고친다. 뜰 때의 모습은 `…/base`. 안내문 `PLOPFIX_GUIDE` 의 `{here}` 가 사본을 가리키고 `PLOPFIX_WS` 가 덧붙는다.
+- **사본에서 고치기** (`fixws.py`, 설정 `fix_workspace` 기본 켬, `PLOP_FIXWS=0` 이면 끔): 플롭 고치기 일(읽기만 하는 일·검토 제외)은 시작할 때 원본을 `projects/plop-고치기사본/<일 번호>/plop` 로 뜨고(macOS `cp -c` 복제, data·.bak 제외, 옆에 `plop-ios` 바로가기) 거기서 고친다. 뜰 때의 모습은 `…/base`. 안내문 `PLOPFIX_GUIDE` 의 `{here}` 가 사본을 가리키고 `PLOPFIX_WS` 가 덧붙는다.
 - 끝나면(`_fix_merge`, 보고·내 할 일보다 먼저) base·사본·지금 원본을 세 갈래로 견줘(`git merge-file`) 이 일이 바꾼 줄만 원본에 넣는다. 원본 옆에 `파일.bak-plopfix-<번호>` 를 남기고, 바뀐 줄은 `data/fixws/<번호>.diff`, 사본은 지운다. 합친 `.py` 가 문법이 깨지면 모두 되돌린다. 사본에서 지운 파일은 원본에서 지우지 않는다.
 - 다른 일이 같은 줄을 먼저 바꿨으면(겹침) 아무것도 넣지 않고 최신 원본에서 새 사본을 떠(`rebase`, 앞 사본·바뀐 줄은 `…/prev/`) 같은 일을 이어서 하게 줄에 다시 세운다(`followup` = `FIX_REBASE`). 두 번(`FIX_RETRY`) 넘게 겹치면 `failed`, 사본은 남긴다.
 - 사본에서는 같은 구역도 동시에 고친다. 같은 대화와 앱 원본 빌드 자리(`plop:app`)는 순서를 지킨다. 사본을 만들지 못하면 해당 작업을 중단해 원본을 보호한다. 사본 기능을 끄면 `FIX_ZONES`로 겹치는 구역만 기다린다.
 - 서버 코드(`tests/` 밖 `.py`)를 합쳤으면 일꾼이 스스로 다시 켠다(`다시 켜기: 필요` 를 안 써도).
-- **이어받기** (`runlive.py`, 설정 `detach_runs` 기본 켬, `HUB_DETACH=0` 이면 끔): 일(`role` work·review, 도구 full·read)을 하는 명령줄 AI(Claude·Codex·agy print)는 출력을 `data/run/live/<일 번호>/out.jsonl` 에 쓰게 새 세션으로 띄우고 plop 은 그 파일을 따라 읽는다(`meta.json` pid·시작 시각·엔진·모델, `rc` 종료 코드, `consumed` 다 읽음). plop 이 꺼져도 AI 는 계속 돈다.
+- **이어받기** (`runlive.py`, 설정 `detach_runs` 기본 켬, `PLOP_DETACH=0` 이면 끔): 일(`role` work·review, 도구 full·read)을 하는 명령줄 AI(Claude·Codex·agy print)는 출력을 `data/run/live/<일 번호>/out.jsonl` 에 쓰게 새 세션으로 띄우고 plop 은 그 파일을 따라 읽는다(`meta.json` pid·시작 시각·엔진·모델, `rc` 종료 코드, `consumed` 다 읽음). plop 이 꺼져도 AI 는 계속 돈다.
 - 다시 켜질 때 `store._recover` 가 살아 있거나 그사이 끝난 실행이 있는 일은 `running` 으로 두고(`kv adopt_runs`), 그 일의 확인 카드도 닫지 않는다. `worker._adopt` 가 같은 엔진·모델로 같은 파일을 처음부터 읽어 이어받는다(새로 띄우지 않음, 일 기록에 "끊지 않고 그대로 이어받았어요"). 그만둔 일의 AI 는 끈다. pid 는 시작 시각(ps lstart)까지 맞아야 같은 것으로 본다.
 - approve.py 는 plop 이 다시 켜지는 동안(최대 2분) 확인 카드를 만들지 못해도 거절하지 않고 기다렸다 다시 묻는다.
-- **다시 켜기는 기다리지 않는다**: `_restart_ok` — 하는 일이 모두 '파일로 도는 AI 를 기다리는 중'이면 몇 초(`HUB_RESTART_GATHER`, 기본 8초: 나란히 끝난 고치기 일을 한 번에) 뒤 바로 다시 켠다. 결과를 정리하는 중인 일, 이어받을 수 없는 AI(대화형 Gemini ACP·로컬 모델)가 도는 일, 대화 답을 쓰는 중(최대 2분)이면 그것만 기다린다. 그동안 새 일 꺼내기 멈춤은 예전처럼 `DRAIN` 까지.
+- **다시 켜기는 기다리지 않는다**: `_restart_ok` — 하는 일이 모두 '파일로 도는 AI 를 기다리는 중'이면 몇 초(`PLOP_RESTART_GATHER`, 기본 8초: 나란히 끝난 고치기 일을 한 번에) 뒤 바로 다시 켠다. 결과를 정리하는 중인 일, 이어받을 수 없는 AI(대화형 Gemini ACP·로컬 모델)가 도는 일, 대화 답을 쓰는 중(최대 2분)이면 그것만 기다린다. 그동안 새 일 꺼내기 멈춤은 예전처럼 `DRAIN` 까지.
 - 시험: `tests/fix_parallel_1203_test.py`(44). `tests/parallel_zone_test.py` 는 사본을 끈 때의 구역 나누기를 본다.
 
 ## plop 분배표: 일마다 모델·노력을 세밀하게 (alloc.py, 2026-12-03)
@@ -935,9 +944,9 @@ plop 이 아는 다섯 가지로 일마다 한 단계(모델+노력)를 고른�
 - 대상: 사본에서 도는 plop 고치기 일(`fix_workspace` 켬, Claude Code 엔진, 검토 제외). Claude 를 사본 상자 `projects/plop-고치기사본/<번호>` 에서 띄우고 `--settings` 로 macOS 샌드박스(Seatbelt)를 켠다. Bash 와 그 자식 프로그램은 아래 자리 밖에 쓰지 못한다(읽기는 어디든, 비밀 파일 막기는 사용자 설정 그대로). 인터넷·127.0.0.1 은 열려 있음. 샌드박스 전에 ~/Work 에서 시작한 대화를 잇는 일은 예전대로(표시 `data/sandbox/<번호>.json` 으로 가름).
 - 설정 `data/config.json` 의 `"job_sandbox": {"fix": true, "off": false, "out_ok": [...], "write": [...], "excluded": [...]}`
   - `out_ok`: 밖에서 다시 돌려도 되는 프로그램 더하기 · `write`: 쓸 수 있는 자리 더하기 · `excluded`: 늘 샌드박스 밖에서 도는 명령 꼴 더하기(기본 `xcrun *`·`xcodebuild *`·`node *`·`swift *`·`open *`·`sips *`)
-- 끄기: `"job_sandbox": {"off": true}` 또는 환경 변수 `HUB_JOB_SANDBOX=0` → 다음 일부터 예전처럼 ~/Work 에서 샌드박스 없이. 샌드박스를 못 켜는 환경이면(`failIfUnavailable: false`) 저절로 없이 돈다.
-- 쓸 수 있는 자리: 사본 `<상자>/hub` 와 상자(단 `base`·`prev`·`meta.json` 은 막음) · `drafts/플롭-<번호>`, `drafts/플롭-<번호>-*` · 정리대기 · `$TMPDIR`, `~/.cache`, `~/Library/Caches`, `~/.npm` · 앱(아이폰) 일만 `hub-ios` 원본과 `~/Library/Developer`. 그리고 `write` 로 더한 자리.
-- Edit·Write 도구는 샌드박스 밖이라 plop 원본(`projects/hub/**`) 고치기를 `--settings` 의 deny 로 막는다. `~/Work/.claude/settings.json` 의 허락·막기 규칙은 `--settings` 에 옮겨 싣는다.
+- 끄기: `"job_sandbox": {"off": true}` 또는 환경 변수 `PLOP_JOB_SANDBOX=0` → 다음 일부터 예전처럼 ~/Work 에서 샌드박스 없이. 샌드박스를 못 켜는 환경이면(`failIfUnavailable: false`) 저절로 없이 돈다.
+- 쓸 수 있는 자리: 사본 `<상자>/plop` 와 상자(단 `base`·`prev`·`meta.json` 은 막음) · `drafts/플롭-<번호>`, `drafts/플롭-<번호>-*` · 정리대기 · `$TMPDIR`, `~/.cache`, `~/Library/Caches`, `~/.npm` · 앱(아이폰) 일만 `plop-ios` 원본과 `~/Library/Developer`. 그리고 `write` 로 더한 자리.
+- Edit·Write 도구는 샌드박스 밖이라 plop 원본(`projects/plop/**`) 고치기를 `--settings` 의 deny 로 막는다. `~/Work/.claude/settings.json` 의 허락·막기 규칙은 `--settings` 에 옮겨 싣는다.
 - 밖에서 다시 돌리기 거르기: AI 가 `dangerouslyDisableSandbox` 로 다시 돌리려 하면 approve.py 가 `jobsbox.escape_ok()` 로 먼저 본다. 통과 조건 = 정해 둔 프로그램(`OUT_OK`: xcrun·simctl·xcodebuild·swift·devicectl·node·open·sips·screencapture·ffmpeg 등 + `out_ok`)이 하나 이상 있고, 나머지는 읽기·흐름 명령(cd·grep·head·ls·jq 등)뿐이고, `>` 쓰기는 쓸 수 있는 자리나 /dev/null 로만. `$(…)`·백틱, rm·mv·cp·python·bash·git·curl·kill 등이 들면, `node -e` 면 거른다. 통과하면 plop 의 보통 허락 길(카드)로, 아니면 묻지 않고 거절하고 까닭(`refuse_text`)을 AI 에 돌려준다.
 - 시험 `tests/sandbox_1203_test.py`.
 
@@ -952,7 +961,7 @@ plop 이 아는 다섯 가지로 일마다 한 단계(모델+노력)를 고른�
 
 plop 이 띄우는 Claude Code 에 OpenTelemetry 를 켜고(`CLAUDE_CODE_ENABLE_TELEMETRY=1`, OTLP http/json), plop 안의 작은 수집기(`otel.py`, 표준 라이브러리만)가 127.0.0.1 의 빈 포트로 받아 `data/meter.db` 에 쌓는다. 켤 때마다 새 열쇠 머리글(`x-plop-meter`)이 맞아야 받는다. 말·답·도구 내용, 메일·계정 번호는 남기지 않는다. 30일 지난 것은 지운다(`meter.keep_days`).
 
-어느 일인지는 자원 속성으로: `plop.job`(대화는 없음), `plop.role`(work·review·talk…), `plop.mcp=hub`(허락 중계 approve.py 를 단 실행).
+어느 일인지는 자원 속성으로: `plop.job`(대화는 없음), `plop.role`(work·review·talk…), `plop.mcp=plop`(허락 중계 approve.py 를 단 실행).
 
 - `GET /jobs/:id` → `job.meter` (없으면 빠짐). 프로젝트는 딸린 미션까지.
 - `GET /jobs/:id/meter` → `{job, meter, collector}`
@@ -970,7 +979,7 @@ meter 꼴:
 ```
 cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 같은 출처지만 meter 는 요청 하나하나·모델별(하위 AI·가벼운 모델 포함)로 나뉜다.
 
-끄기: `data/config.json` 의 `"meter": {"off": true}` 또는 환경 `HUB_METER=0`(다시 켜야 적용). 시험 `tests/otel_1203_test.py`. 화면: 웹 끝난 일 창의 "쓴 양" 접기, 사용량 화면의 "오늘 plop 이 쓴 Claude" 줄. 앱은 앱 담당 스레드에 넘김.
+끄기: `data/config.json` 의 `"meter": {"off": true}` 또는 환경 `PLOP_METER=0`(다시 켜야 적용). 시험 `tests/otel_1203_test.py`. 화면: 웹 끝난 일 창의 "쓴 양" 접기, 사용량 화면의 "오늘 plop 이 쓴 Claude" 줄. 앱은 앱 담당 스레드에 넘김.
 
 ## 줄 하나 = 목표 하나 (flow-1203, flow.py)
 
@@ -985,13 +994,13 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - `POST /threads/:id/rename` 은 title_by=user(그 뒤 자동으로 바꾸지 않음).
 - `GET /inbox` → `{"count": 내 차례 줄 수, "me": [줄], "new": [줄], "news": [{"kind": "msg|due", ...}]}`. 줄은 /threads 와 같은 모양.
 - `GET /workbench`는 `{"version": 1, "items": [...]}` 형태로 숨김·보관을 제외한 대화를 한 번씩 돌려준다. 각 항목에 `id, title, project, pinned, phase, sub, updated, engine, model, draft, rev`가 있다. 고정 우선, 상태 순서(me, run, new, done, later), 최근순이다. 엔진·모델이 확인되지 않으면 빈 문자열로 돌려준다. `updated`는 대화, 실행, 초안 중 마지막 활동의 Unix 시각이다. 조회만으로 읽음 상태는 바뀌지 않는다.
-- `POST /workbench/:id/draft`에 `{"text": "이어서 쓸 글", "rev": 0}`을 보낸다. 최초 버전은 0, 본문은 최대 4,000 유니코드 스칼라다. 성공하면 `text, rev, at`을 돌려준다. 같은 내용의 재시도는 버전을 올리지 않는다. 공백만 보내면 비운다. 다른 기기에서 먼저 변경한 경우 409, 숨김·보관·존재하지 않는 대화는 404, 형식 오류는 400이다. 전송·승인·메모를 건드리지 않는다. 본문은 같은 허브에 접근할 수 있는 기기에 공유된다.
+- `POST /workbench/:id/draft`에 `{"text": "이어서 쓸 글", "rev": 0}`을 보낸다. 최초 버전은 0, 본문은 최대 4,000 유니코드 스칼라다. 성공하면 `text, rev, at`을 돌려준다. 같은 내용의 재시도는 버전을 올리지 않는다. 공백만 보내면 비운다. 다른 기기에서 먼저 변경한 경우 409, 숨김·보관·존재하지 않는 대화는 404, 형식 오류는 400이다. 전송·승인·메모를 건드리지 않는다. 본문은 같은 plop 에 접근할 수 있는 기기에 공유된다.
 - `POST /threads/:id/pin`과 기존 대화 상세·보내기 경로를 재사용한다. 초안은 보내기와 별개로 보관한다.
 - `state.inbox = {"count", "new", "pending"}` 배지·위젯·실시간 현황의 "답할 것" 은 이 count. 푸시 배지도 이 값.
 - `state.mine[].kind`: check(plop 이 넣은 확인 부탁, 그 줄의 내 차례로 보임).
 - GET /appfix 는 설치 전 요청의 job, file, at, thread, title, job_title, stage, status를 반환한다. 완료된 실행은 phase=done, pending_app=true이며 작업실에서만 반영 대기로 분류한다. 대화 상세의 delivery에는 각 작업의 단계, 실제 시각과 문구를 보낸다.
 - POST /appfix/:job 에 state=progress, at=요청 시각, stage=apply·build·test·install·blocked, 선택 사항 note를 보낸다. 요청서가 바뀌면 409를 반환한다.
-- 두 기기의 확인을 마치고 POST /appfix/:job 에 state=in, at, build, summary를 보내면 대기에서 빠지고 설치 이력이 남는다. 같은 완료 처리는 중복 알림을 만들지 않는다. 여러 건을 함께 넣을 때는 마지막 건을 제외하고 notify=false를 지원한다.
+- 두 기기의 확인을 마치고 POST /appfix/:job 에 state=in, at, build, summary를 보내면 대기에서 빠지고 설치 이력이 남는다. 같은 완료 처리는 중복 알림을 만들지 않는다. 고친 줄이 설치된 맥 앱 원본에 있고 아이폰에도 직접 설치나 TestFlight 판으로 들어갔으면 서버가 스스로 완료로 바꾼다. 여러 건을 함께 넣을 때는 마지막 건을 제외하고 notify=false를 지원한다.
 - 각 일의 apple 사본은 설치한 판의 Swift와 Metal만 포함한다. 사본에서 바꾼 줄은 요청서 옆에 판 번호와 해시가 붙은 패치로 남는다. 요청서 작성만으로 설치되지는 않는다.
 - 푸시: 내 차례(등급 1, kind ask 또는 turn, `open: "thread:N"` 또는 옛 ask:N, payload.thread) · 새 결과(등급 4, 제목은 줄 제목, payload.thread). 줄이 이어지는 가운데 걸음의 끝남은 보내지 않는다.
 - 제목: plan.md 의 `line_title`(새 줄은 목표로, 잇는 일은 목표가 바뀔 때만), 처음 켤 때 한 번 최근 10일 줄 제목을 목표로 다시 짓기(kv flow_retitle, `flow.retitle_undo` 로 되돌림).
@@ -1113,7 +1122,7 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - 대화·일 처리 시 질문과 관련된 저장 메모와 적용 제안이 `[저장해 둔 링크·메모]`로 자동 첨부됩니다.
 
 ## 한도·꺼짐 동안 온 말 받아 두기 (플롭-481, 2026-12-07, held.py)
-한도로 못 답한 말은 실패 줄 대신 '받아 둔 말'(hub.db 표 `held`)에 넣고, 맡을 AI 가 돌아오면 90초 더 모은 뒤 한 번 정리해서 차례로 대화 길로 보낸다. 기획: `_AI작업실/drafts/플롭-481-한도대기-정리분배-기획.md`.
+한도로 못 답한 말은 실패 줄 대신 '받아 둔 말'(plop.db 표 `held`)에 넣고, 맡을 AI 가 돌아오면 90초 더 모은 뒤 한 번 정리해서 차례로 대화 길로 보낸다. 기획: `_AI작업실/drafts/플롭-481-한도대기-정리분배-기획.md`.
 - 받을 때: 대화 답 줄은 `done=true, failed=false`, 글 "받아 뒀어요…", `talk[].extra.held = 받아 둔 말 번호`. 기다리는 말을 가리키는 뒤 말(10분 안, "이 영상"·"이거"·"아까 거"·"그거 말고" …)과 같은 링크를 다시 보낸 말은 AI 가 비어 있어도 같은 묶음으로 받아 둔다(`/capture` 답에 `held` 번호).
 - 정리: 때 지난 말("10분 뒤 …")은 건너뜀, 같은 링크만 다시 보낸 말은 접음. 차례 = 앞으로 뺀 것 → 때가 걸린 것 → 짧은 물음 → 링크·자료 → 큰 일, 같은 차례는 먼저 쓴 말부터. 말이 2개 이상이면 정리 한 줄(`talk[].extra.held_batch`)을 남기고 바로 시작한다.
 - 나누기: 묶음 하나씩 새 답 줄(`extra.held_send = 묶음 번호, retry_of`)로 대화 길에 보낸다. 또 한도면 그 줄을 지우고 순서 그대로 다시 기다림. 끝나면 원래 줄 끝에 "(기다렸다가 대화 아래쪽에 이어서 답했어요)".
@@ -1145,7 +1154,7 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - `GET /signals` → `{"sources": [{id, label, on, do, every, last, error}], "allow": {소스: [믿는 곳]}, "recent": [...]}`. 캘린더·메일은 처음엔 꺼짐.
 - `POST /signals/source/:id {"on": bool, "do": "ask"|"run"}` 켜고 끄기, run 은 목록에 있는 곳일 때만 묻지 않고 맡김.
 - `POST /signals/allow {"source", "who", "add": bool}` 누가 시킬 수 있는지(메일 주소·"@도메인"·저장소 "owner/*"). GitHub 은 로그인한 계정 저장소가 저절로 믿는 곳.
-- `POST /signal {"title", "text"?, "who"?, "project"?, "id"?}` 헤더 `X-Hub-Key`(단축어 열쇠). 같은 id 는 한 번만.
+- `POST /signal {"title", "text"?, "who"?, "project"?, "id"?}` 헤더 `X-Plop-Key`(단축어 열쇠). 같은 id 는 한 번만.
 - `POST /signals/:n/go|skip|trust`. 맡길 때 바깥 글은 구분선 안 자료로만 넘기고 지시는 따르지 않게 한다. 신호 글은 예약으로 읽지 않고, 사람이 아닌 곳에서 생긴 예약은 멈춤으로 시작.
 - `state.signals = {"on": [켜진 것], "new": 답 기다리는 신호 수}`. 시험 `tests/signals_1210_test.py`.
 
@@ -1262,9 +1271,22 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 ## 남이 설치하는 길 (vault-1210, tools/install·tools/release)
 
 - 꾸러미 만들기: `python3 tools/release/build_release.py [--out 폴더] [--zip]` → `plop-<판>/설치하기.command · 지우기.command · 읽어보기.txt · app/`. 개인 자료·기록·백업·시험·터널·이 Mac 전용 파일은 빼고, "사용자"은 "사용자"로. 집 경로·계정·키 모양이 남으면 멈춤.
-- 설치하기: 명령어 도구 확인 → `~/Library/Application Support/plop/{app,data,logs}` → 처음 설정(`first_config.py`, 깔린 claude·gemini·codex 로 역할, 작업 폴더 `~/plop/작업실`, self_restart 끔, protect_self 켬) → 도우미를 그 자리에서 만듦 → `~/Library/LaunchAgents/app.plop.server.plist`(파이썬 `-s`, HUB_DATA·HUB_PORT) → 키 보관소·연결 화면 열기. 다시 열면 새 판으로 바꾸고 설정·기록은 그대로.
-- 지우기: 끄고, 따로 돌던 AI 일도 멈추고, 휴지통으로. 설정·기록·열쇠고리의 키는 물어보고.
-- 남은 것: 남에게 줄 때 Gatekeeper 경고 없이 열리려면 Developer ID 서명과 공증이 필요해요(지금은 처음 열 때 "열기"를 한 번 눌러야 함).
+- 받는 디스크 이미지: `build_release.py --app` → `plop-<판>.dmg`(tools/setup/dmg.py). 보이는 것은 plop.app 하나이고, 두 번 누르면 스스로 응용 프로그램 폴더에 들어감. plop.app(tools/setup, macOS 13 이상)이 창 하나에서 깔고·올리고·지우며, 설치 스크립트·서버·Mac 앱은 그 안 `Contents/Resources` 에 있음. 처음 설정이 끝나면 macOS 26 이상에서는 Mac 앱이 그 자리를 이어받고, 그 아래에서는 그 창이 그대로 plop 화면이 됨. 숨은 이름 "plop 설치.app" 은 1.17.1 까지의 plop 이 새 판을 받을 때 찾는 것이라 남겨 둠.
+- 설치하기: 새 파일을 `~/Library/Application Support/plop/.new` 에 모두 갖춘 뒤에야 쓰던 plop 을 끄고 `{app,plop.app}` 을 바꿔 끼움 → 처음 설정(`first_config.py`, 깔린 claude·gemini·codex 로 역할, 작업 폴더 `~/plop/작업실`, self_restart 끔, protect_self 켬) → 키 보관소 도우미 → `~/Library/LaunchAgents/app.plop.server.plist`(PLOP_DATA·PLOP_SERVER_PORT) → 켜질 때까지 확인 → 화면 열기. 어디서 멈추든 쓰던 판과 등록 파일로 저절로 돌아감. 다시 열면 새 판으로 바꾸고 설정·기록은 그대로.
+- 서버를 돌리는 묶음(`plop.app`, tools/runtime): 제 이름과 서명을 가진 실행기와 파이썬. 그래서 시스템 설정의 권한·로그인 항목 목록에 "plop" 으로 보이고, Apple 명령어 도구가 없어도 됨(코드 일을 맡길 때만 필요. 없는 Mac 에서 AI 가 git·python3 을 불러도 받기 창이 뜨지 않게 `tools/standin` 이 대신 받음, devkit.py). 새 판에서도 내용이 같으면 바꾸지 않음. 묶음이 없거나 안 도는 Mac(인텔)은 전처럼 명령어 도구의 파이썬을 씀.
+- 창이 읽을 줄: `PLOP_PROGRESS=1` 이면 `@plop step files|backup|start|app`, `@plop fail tools|agents|space|copy|config|register|start`, `@plop done <포트>`.
+- 시험: `tests/install_1222_test.py`(34, 흉내 낸 Mac), `tests/devkit_1222_test.py`(26), 진짜 설치 파일로는 `.github/scripts/mac-install.sh`(GitHub 의 깨끗한 Mac).
+- 지우기: 끄고, 따로 돌던 AI 일도 멈추고, 휴지통으로. 설정·기록·열쇠고리의 키는 물어보고. 옮기지 못한 것이 있으면 알리고 실패로 끝남.
+  - `POST /remove {keep}` 이 Mac 의 화면에서만(다른 기기·중계·AI 일은 403). 답을 준 뒤 지우기 스크립트가 따로 돌아 서버까지 끔. `keep` 이 참이면 자료는 그대로. 설치판이 아니면 409, 그때 `GET /update` 의 `remove` 도 false.
+
+### 처음 만나는 화면 (welcome-1222, web/welcome)
+
+- `GET /welcome/`: 인사 → 준비 → AI 연결 → Mac 권한 → 얼마나 알아서 → iPhone → 홈. plop.app 의 창과 브라우저가 같은 화면을 씀(앱은 파일을 바로 열고 서버에 묻는 말을 대신 전함). 브라우저로 열면 AI 연결부터, `/welcome/#ai` 는 AI 연결만, `/welcome/#remove` 는 지우기.
+- 처음 설정을 마치지 않은 plop 의 첫 화면(`/`)은 여기로 옮겨 감. 설정 > 도움말의 "처음 안내 다시 보기"도 여기. 다시 볼 때는 바꾼 것만 저장.
+- `GET /firstrun` · `POST /firstrun {folders, perm, awake}` 마침(`done_at`). `GET /state` 의 `firstrun {show, todo, no_ai?}`: `no_ai` 는 켠 뒤 한 번 찾아본 다음에도 쓸 수 있는 AI 가 없을 때만.
+- `GET /internal/direct/access`(이 Mac 에서만): `files` 참·거짓·null(아직 안 물음), `folders [{id, name, ok}]`, `accessibility`, `screen`, `disk`, `automation`, `control {name, quick}`. `control` 은 앱을 대신 누르는 권한이 이 macOS 에서 불리는 이름과, 켜기 한 번으로 되는지. macOS 27.3 부터는 사람이 목록에 직접 더하고 암호를 넣어야 해서 `quick` 이 false 이고, 처음 설정에서 묻지 않음.
+- `POST /internal/direct {action: "settings", pane}`: 아직 안 켠 권한이면 먼저 요청함. macOS 가 묻는 창을 띄우면 그 창의 단추가 시스템 설정으로 데려가므로 여기서는 열지 않고, 묻지 않으면 맞는 칸을 엶. `files` 는 처음에는 macOS 가 폴더마다 바로 물음.
+- 시험: `tests/welcome_1222_test.py`, `tests/welcome_browser_test.cjs`(15), `tests/direct_test.py`(39).
 
 ## 시작 전 브리프 카드 (brief-523, brief.py)
 
@@ -1402,3 +1424,45 @@ plop 은 AI 로그인을 직접 받지 않아요. 각 회사 앱·공식 도구�
 - `config.json` 의 `notify.ring`: 소식 가운데 울릴 것 `[{agent, re}]`. 없으면 `mine/notify_ring.json`, 둘 다 없으면 소식은 울리지 않음
 - 푸시 기준: 등급 1·2 는 그대로. 같은 줄의 내 차례·끝남은 같은 `apns-collapse-id`(줄 열쇠). 끝남은 같은 열쇠로 10분에 한 번, 같은 줄이 10분 안에 내 차례로 울렸으면 끝남은 안 울림. 할 일 없는 경고는 그날 그 열쇠로 처음만. 소식·보고(등급 4·6 글)는 `notify.ring` 에 적은 것과 `news: always` 의 등급 6 만. 밖 Claude·Codex 끝남은 끝남처럼 10분 한 번. 뒤처리 일 끝남은 울리지 않음. 소식 글의 thread-id 는 `news`
 - 하루 정리 글에 `소식: 보낸 곳 N, …` 한 줄. `news_view: brief` 면 그 카드(`nid: brief-날짜`)가 그날의 소식 한 줄
+
+## 빠르게, 맥락으로 알아듣기 (fast5-1223, 2026-12-23)
+
+**받은 말이 지나는 길**: `/capture` → 대화 AI(`worker.front`) → 답, 또는 넘김 줄 → 나누는 AI → 일. 대화 AI 는 줄마다 아래 표시를 쓸 수 있고, 표시 줄은 화면에 보이지 않는다.
+
+| 표시 | 뜻 |
+| --- | --- |
+| `[일로 넘김] 내용` | 일로. 줄마다 하나. 답 앞(넘기기만 할 때)이나 끝(답하고 넘길 때)에 |
+| `[일로 넘김] [따로] 내용` | 지금 보고 있는 결과·스레드와 상관없는 일. 새 스레드로 |
+| `[플롭 피드백] 내용` | plop 자체를 고치는 일 |
+| `[적어 두기] 내용` | 사용자가 몸으로 할 일과 약속. 때가 있으면 일정, 없으면 메모로. `[적어 두기] 메모: 내용` 은 늘 메모로 |
+| `[예약] 언제 \| 할 일` | 그때마다 plop 이 할 일. `알림: 알릴 말` 이면 알리기만 한다. `[예약] 3번 취소`(멈추기·다시 켜기·지금 하기), `[예약] 3번 \| 새 때 \| 새 할 일`(하나만 적어도 된다) |
+| `[기억] 내용` | 계속 쓰일 사정과 기준. `[기억 3] 새 내용` 은 바꾸기, `[기억 3] 지우기` 는 잊기 |
+| `[보여주기] 경로 \| 설명` | 파일을 답 아래에(`talk[].media`) |
+| `[보여주기] 찾기: 낱말` | 이 Mac 에서 찾아 답 아래에(`extra.find`). 폴더 이름, 띄어쓰기가 다른 이름도 찾는다 |
+| `[보여주기] 웹 사진: 대상 \| 장수` | 공개 사진. 사용자가 쓴 낱말만 밖으로 나간다 |
+
+- 대화 AI 를 거치지 않고 바로 답하는 말은 글 전체가 정해진 꼴일 때뿐이다("예약 목록", "메모: …", "알림 소리 바꿔 줘", "뭘 기억하고 있어?", 링크만 보낸 말). 이때는 `pending` 이 아니라 처음부터 `to: "talk"` 로 온다. 다른 낱말이 하나라도 섞이면 대화 AI 가 읽는다(`plain.py`).
+- `event: route {reply_id, to, jobs?}`: `pending` 이던 말이 갈 곳을 정했을 때. `/capture` 의 답에 일이 없어도 나중에 이 알림의 `jobs` 로 온다. 화면은 이것을 받고 움직인다.
+- 첫 화면에서 온 말이 일로만 가면 `to: "task"`, 말풍선 글은 "일로 맡겼어요 · 제목", AI 가 쓴 한 문장은 `extra.say`. 스레드 안에서는 `to: "talk"` 에 `extra.then.jobs`, 글은 그 한 문장이다.
+- `/capture` 에 실어 보낸 것(AI·모델, 여러 AI, 어디서, 붙일 도구, 파일)은 대화 AI 가 일로 넘길 때 그 일에 붙는다. 끝난 일에 "이건 제미나이로 다시 해 줘"처럼 AI 를 짚어 이어 말하면 그 일도 그 AI 가 잇는다.
+- `entries.text` 는 늘 사용자가 쓴 그대로다. AI 가 앞 맥락을 풀어 적은 것은 `entries.sense` 에 따로 두고, 나누는 AI 와 일하는 AI 에게 함께 준다. 허락 없이 보내도 되는지 같은 판단에는 `text` 만 쓴다.
+
+**말에 나온 폴더** (`workfolders.py`): 이름만으로 폴더를 찾다가 말을 막지 않는다. `/capture` 는 폴더 때문에 409 를 주지 않는다(사용자가 고른 폴더가 사라졌을 때만).
+
+- `POST /workfolders {text, project?, thread?}` → `state: "found"` 는 하나로 분명할 때만. `auto` 가 까닭이다(`path` 말에 적힌 경로, `room` 그 프로젝트가 써 온 폴더, `name` 말에 나온 이름). 나머지는 `state: "none"` 이고, 볼 만한 곳이 있으면 `maybe: [{path, stamp, kind, via, at}]` 와 `names`, 이어 둔 폴더를 열 수 없으면 `lost: 경로`. `state: "pick"` 은 사용자가 고르는 창(`browse: true`)에만 온다.
+- 이름은 자리나 대상으로 말했을 때만 본다. "설정 화면 디자인"처럼 흔한 낱말이 폴더 이름과 같은 것, "X 처럼 만들어 줘", 주소와 메일 속의 낱말은 보지 않는다.
+- 여러 곳이 맞으면 대화 AI 와 일하는 AI 가 그 목록을 받아 말과 앞뒤를 보고 고른다.
+- 대화 AI 가 넘긴 일은 그 줄에 적힌 대상으로 저마다 폴더를 찾는다. `GET /jobs/:id` 의 `job.requestContext` 가 그 일의 폴더다. 하던 대화는 폴더가 나와도 끊기지 않고, 같은 폴더는 한 번만 알린다.
+
+**한 대화에 보내는 글** (`talkctx.py`): 지시문은 대화를 열 때 한 번, 현황은 달라진 줄만, 기억과 안내는 아직 보내지 않은 줄만 보낸다. 문맥이 크게 불어나면 다음 말은 새 대화로 열고 방금까지 나눈 말을 건넨다.
+
+**켜 둔 자리** (`engines/warm.py`): Claude 와 Gemini 는 대화마다 프로그램을 켜 둔 채 이어 묻는다. 한 번 묻고 닫는 일(나누기, 보고 다듬기)은 말이 왔을 때 켜기 시작한 자리로 간다. 남은 램에 따라 1~3 자리, 15% 아래면 닫는다.
+
+**모델 고르기**: `by_kind`·`by_role`·`by_level`·`alloc.lines` 의 모델 자리에 목록을 적으면 지금 고를 수 있는 첫 모델을 쓴다. 대화와 나누기는 `by_role` 이 먼저다(찾아야 답할 수 있는 말도 가벼운 모델이 바로 찾아 답한다).
+
+**긴 일**: Claude 는 문맥 20만, Codex 는 16만 토큰에서 앞부분을 요약해 접는다. 차례마다 다시 읽는 양이 그만큼 준다.
+
+**읽기 주소**: DB 를 읽은 답은 그 표가 바뀔 때까지 다시 묻지 않는다(`dbmemo.py`, 끄기 환경 `PLOP_DBMEMO=0`). `/state` 는 58ms 에서 11ms(같은 자료 사본, M 시리즈 Mac). 포트·프로세스는 macOS 에 직접 묻는다(`macproc.py`, lsof·ps 를 부르지 않는다).
+
+없어진 것: `prompts/plan_fast.md`(나누기는 `plan.md` 한 벌), 답하면서 한꺼번에 나누던 길(`talk_onepass`).
+시험: `tests/{front,plain,talkctx,warm,feed,dbmemo,macproc,find,longjob,routefind}_1223_test.py`.

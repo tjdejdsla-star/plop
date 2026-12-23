@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """memowhy-1210: 공유 창에서 링크 + '왜 담는지' → 일로 나누지 않고 메모로, 보낸 이유(reason). 임시 폴더만 쓴다."""
 import json, os, sys, tempfile
+import _tools
+check = _tools.Check(stop=False)
 import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 T = os.path.realpath(tempfile.mkdtemp(prefix="memowhy-"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json", HUB_WORK_DIR=T + "/Work", HUB_PROBE="0",
-                  HUB_SELF_RESTART="0", HUB_SIGNALS="0", HUB_MEMO="0")
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json", PLOP_WORK_DIR=T + "/Work", PLOP_PROBE="0",
+                  PLOP_SELF_RESTART="0", PLOP_SIGNALS="0", PLOP_MEMO="0")
 os.makedirs(T + "/data")
 os.makedirs(T + "/Work")
 json.dump({"memo": {"rest_hours": 0}}, open(T + "/data/config.json", "w"))
@@ -16,16 +18,8 @@ import config  # noqa: E402
 config.reload()
 import dispatch, flow, linkmemo, memo, store  # noqa: E402
 
-bad = []
 
-
-def check(name, ok, info=None):
-    print(("  통과  " if ok else "  실패  ") + name + ("" if ok else "  " + str(info)[:400]))
-    if not ok:
-        bad.append(name)
-
-
-st = store.Store(T + "/data/hub.db")
+st = store.Store(T + "/data/plop.db")
 dispatch.ensure(st)
 flow.ensure(st)
 linkmemo.ensure(st)
@@ -50,5 +44,5 @@ check("이유가 비면 링크만 담는다", r3["memo"] == "keep" and m3["reaso
 src = open(os.path.join(HERE, "server.py"), encoding="utf-8").read()
 check("POST /capture 가 memo 를 받는다", 'if isinstance(d.get("memo"), dict):' in src and "memo_why=1" in src)
 
-print("\n%d 실패" % len(bad) if bad else "\n모두 통과")
-sys.exit(1 if bad else 0)
+print("\n%d 실패" % len(check.bad) if check.bad else "\n모두 통과")
+sys.exit(1 if check.bad else 0)

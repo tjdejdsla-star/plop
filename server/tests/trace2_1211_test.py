@@ -2,27 +2,19 @@
 # -*- coding: utf-8 -*-
 """trace2-1211: 출력에서 묶음 한 줄·걸린 시간·전체 출력·배경 작업·생각·할 일·압축. python3 tests/trace2_1211_test.py"""
 import json, os, sys, tempfile
+import _tools
+check = _tools.Check(stop=False)
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 T = os.path.realpath(tempfile.mkdtemp(prefix="trace2-"))
-os.environ.update(HUB_DATA=T + "/data", HUB_CONFIG=T + "/data/config.json")
+os.environ.update(PLOP_DATA=T + "/data", PLOP_CONFIG=T + "/data/config.json")
 os.makedirs(T + "/data/run/live/7")
 json.dump({"ram_gate": False}, open(T + "/data/config.json", "w"))
 import config  # noqa
 config.reload()
 import store, expert  # noqa
-ok = bad = 0
-
-
-def check(n, c, i=None):
-    global ok, bad
-    if c:
-        ok += 1
-    else:
-        bad += 1
-        print("실패:", n, str(i)[:500])
 
 
 def A(ts, *content):
@@ -57,7 +49,7 @@ with open(T + "/data/run/live/7/out.jsonl", "w") as f:
     for l in lines:
         f.write((json.dumps(l, ensure_ascii=False) if isinstance(l, dict) else l) + "\n")
 expert.DATA = T + "/data"
-expert.STORE = store.Store(T + "/data/hub.db")
+expert.STORE = store.Store(T + "/data/plop.db")
 lv = expert.live(7)
 check("321 묶음 한 줄", lv["tools_say"] == "파일 2개 살펴봄 · 명령 1번 돌림 · 파일 1개 고침 · 웹 1번 찾아봄", lv["tools_say"])
 check("325 할 일", lv["todo_say"] == "1/3 마침" and lv["todos"][1]["status"] == "in_progress", lv["todos"])
@@ -82,6 +74,6 @@ except KeyError:
     check("없는 명령", True)
 check("없는 일", expert.live(8)["tools_say"] == "")
 check("파일 그대로면 캐시", expert._parse(expert.DATA, 7) is expert._parse(expert.DATA, 7))
-print("통과 %d, 실패 %d" % (ok, bad))
+print("통과 %d, 실패 %d" % (check.n, len(check.bad)))
 sys.stdout.flush()
-sys.exit(1 if bad else 0)
+sys.exit(1 if len(check.bad) else 0)

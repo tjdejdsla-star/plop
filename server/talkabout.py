@@ -4,32 +4,35 @@
 사용자 2026-11-30 02:19: "이 결과에 이어서 시킬 말이 아니고, 이 결과를 바탕으로 대화 시작하기를 할 수 있도록 해 줘."
 
 - POST /talk/new {"job": 끝난 일 번호} → {"ok": true, "about": {"job", "title"}}
-    새 대화를 열고, 대화 기록에 hub 말풍선 한 줄("'제목' 결과를 놓고 이야기해요.", extra.about = {job, title})을 올린다.
+    새 대화를 열고, 대화 기록에 plop 말풍선 한 줄("'제목' 결과를 놓고 이야기해요.", extra.about = {job, title})을 올린다.
     body 가 없거나 job 이 없으면 예전처럼 새 대화만 연다(놓고 이야기하던 결과도 지운다).
 - 그 뒤 대화 AI 는 그 일의 제목·맡긴 말·요약·보고·결과 파일·AI 가 남긴 말을 맥락으로 받는다.
 - POST /capture 에 "about": 일 번호를 실어 보내면(대화 창에서 보낸 말) 그 말은 대화 AI 에게 가고,
   대화 AI 가 "이 결과를 고치거나 더하는 일"로 보면(`[일로 넘김]`) 새 일이 아니라 그 일에 이어서 시킨다(/jobs/:id/followup 과 같음).
-  mode "task" 로 보내면 바로 그 일에 이어서 시킨다. 내 할 일·예약처럼 보이는 말은 예전 길로 간다.
+  이어 시킬 글에는 AI 가 앞 대화까지 읽고 풀어 쓴 줄과 사용자가 쓴 그대로의 말, 붙인 것이 함께 간다.
+  mode "task" 로 보내면 바로 그 일에 이어서 시킨다. 예약처럼 보이는 말은 예전 길로 간다.
   "about" 없이 온 말은 예전과 같다. 다만 결과를 놓고 하는 대화가 이어지는 중(30분)이면 대화 AI 가 맥락은 받고,
   일로 넘기면 새 일에 "어느 결과를 놓고 하던 대화에서 나왔는지" 쪽지를 붙인다.
-- state.talk_about = true (이 기능이 있는 허브), state.talk_about_now = {job, title} | null (지금 놓고 이야기하는 결과).
+- state.talk_about = true (이 기능이 있는 plop), state.talk_about_now = {job, title} | null (지금 놓고 이야기하는 결과).
 
 worker·server 는 고치지 않고 바깥에서 감싼다. server 가 켜질 때 install 을 한 번 부른다(예약 조각보다 먼저, 즉 예약·말 나누기가 이것을 감싼다).
 """
 from __future__ import annotations
 import oops  # c1-1210
 import hooks   # 본체에 끼어드는 자리 (hooks.py)
-import json, re, sys, threading, time
+import contextlib, json, re, sys, threading, time
 
 import rules
 import carryon
+import workfolders
 
 KEY = "talk_about"          # {"job", "title", "at"} 지금 놓고 이야기하는 결과
 APART = "[따로]"             # relocate-1203: 이 결과·줄과 대상이 다른 부탁 (`[일로 넘김] [따로] …`)
+SAID = "\n(원문: "            # 이어 시킬 글에서 사용자가 쓴 그대로의 말 앞 (store.followup_label 이 이 말을 단계 이름으로 쓴다)
 RELOC = "relocate_from"     # relocate-1203: {"<일 번호>": 보낸 자리 줄 번호} 나누는 AI 가 옮기면 그 줄에 알림
-APART_GUIDE = ("받은 말이 작업 부탁인데 {here}을 고치거나 잇는 일이 아니라 대상이 다른 일이면(다른 앱·다른 프로젝트·다른 주제를 "
-               "만들거나 고치는 일, 붙인 사진·글이 가리키는 대상이 {here}과 다른 경우도) 사용자가 보낼 자리를 잘못 골랐을 수 있다. "
-               "되묻거나 {here}에 끼워 맞추지 말고 `[일로 넘김] [따로]` 를 쓴다(답과 섞이면 그 줄을 `[일로 넘김] [따로] 맡길 내용`). "
+APART_GUIDE = ("넘길 일의 대상이 {here}과 다르면(다른 앱·다른 프로젝트·다른 주제를 만들거나 고치는 일, 붙인 사진·글이 가리키는 대상이 "
+               "{here}과 다른 경우도) 사용자가 보낼 자리를 잘못 골랐을 수 있다. 되묻거나 {here}에 끼워 맞추지 말고 "
+               "`[일로 넘김] [따로]` 를 쓴다(맡길 내용은 그 뒤에 적는다). "
                "그러면 plop 이 맞는 프로젝트를 찾아 옮겨 처리한다. 가를 때는 낱말이 아니라 '무엇을 바꾸거나 만들어 달라는가'가 "
                "{here}의 대상과 같은지를 본다.")
 KEEP = 30 * 60              # worker.TALK_KEEP 와 같음: 이 시간 안에 이어 말하면 같은 대화
@@ -94,11 +97,9 @@ def context_text(store, jid, explicit):
     if said:
         lines.append("- 일을 한 AI 가 남긴 말(끝부분):\n" + said[-2500:])
     if explicit:
-        lines.append("이 결과에 대한 물음·요약·설명은 위 내용으로 바로 답하고, "
-                     "이 결과와 무관한 일반 대화·잡담·다른 질문이라도 `[일로 넘김]` 을 쓰지 말고 자연스럽게 바로 답한다. "
-                     "받은 말이 이 결과를 고치거나 더하거나 다시 만들어 달라는 분명한 작업 부탁이면(예: 표로 바꿔 줘, 더 짧게, 영어로도) "
-                     "먼저 앞 결과나 현재 상태에 이미 반영돼 있거나 굳이 고칠 필요가 없는지 확인한다. 이미 처리·반영됐음이 분명하면 넘기지 않고 그 근거를 바로 알려 준다. "
-                     "새로 고쳐야 할 때만 직접 하지 말고, 무엇을 하겠다는지 받아 말하는 짧은 대답 한 문장 뒤 끝 줄에 `[일로 넘김] 맡길 내용` 을 쓴다(되는지·어떻게를 함께 물었으면 먼저 답하고 끝 줄에 `[일로 넘김] 맡길 내용`). 그러면 이 일에 이어서 시킨다. "
+        lines.append("이 결과에 대한 물음은 위 내용으로 바로 답하고, 이 결과와 상관없는 이야기에도 여느 때처럼 답한다. "
+                     "이 결과를 고치거나 더하거나 다시 만들어 달라는 말이면(표로 바꿔 줘, 더 짧게, 영어로도) [가르기]대로 넘긴다. 그러면 이 일에 이어서 시킨다. "
+                     "이미 그렇게 되어 있는 것이 분명하면 넘기지 않고 근거를 알려 준다. "
                      + APART_GUIDE.replace("{here}", "이 결과"))
     else:
         lines.append("받은 말이 이 결과와 상관없는 이야기면 이 맥락은 신경 쓰지 않는다. "
@@ -107,6 +108,7 @@ def context_text(store, jid, explicit):
 
 
 def install(store, worker, routes, bad, max_upload=None):
+    import worker as worker_mod
     tl = threading.local()
     lock = threading.Lock()
     explicit = {}           # 대화 줄 번호(reply) → 일 번호 : 대화 창·결과 화면에서 "about" 을 실어 보낸 말
@@ -117,6 +119,33 @@ def install(store, worker, routes, bad, max_upload=None):
         if len(d) > 300:
             for k in list(d)[:100]:
                 d.pop(k, None)
+
+    def talk_made(reply, me):   # 답하는 쪽이 이 말을 꺼내기 전에 적어 둔다 (받기가 끝난 뒤에 적으면 늦을 때가 있었다)
+        tid, jid = getattr(tl, "receiving_thread", None), getattr(tl, "receiving_about", None)
+        with lock:
+            if jid is not None:
+                explicit[reply] = jid
+                _trim(explicit)
+            if tid is not None:
+                explicit_thread[reply], explicit_me[reply] = tid, me
+                _trim(explicit_thread)
+                _trim(explicit_me)
+    worker.talk_made = talk_made
+
+    @contextlib.contextmanager
+    def receiving(thread=None, about=None):
+        """이 안에서 만드는 대화 줄은 그 스레드·그 결과에서 한 말이다 (talk_made)."""
+        tl.receiving_thread, tl.receiving_about = thread, about
+        try:
+            yield
+        finally:
+            tl.receiving_thread = tl.receiving_about = None
+
+    def talk_place(reply):   # 말한 자리마다 대화를 따로 잇는다(worker._sess_key)
+        if explicit_thread.get(reply) is not None:
+            return "thread:%s" % explicit_thread[reply]
+        return "job:%s" % explicit[reply] if explicit.get(reply) is not None else ""
+    worker.talk_place = talk_place
 
     def now_about():
         # plopcheck-1201: 예전에는 대화가 오갈 때마다(talk_session.at) 다시 살아나, 30분 넘게 쉬었다가 다시 말해도
@@ -137,14 +166,15 @@ def install(store, worker, routes, bad, max_upload=None):
             store.set(KEY, a)
 
     # ---- 결과에 이어서 시키기 (server 의 /jobs/:id/followup 과 같은 일)
-    def followup(jid, text, src):
+    def followup(jid, text, src, want=None):
         j = store.job(int(jid))
         if not j:
             return None
         text = str(text).strip()
+        other = {"want": want} if want else {}   # "이건 제미나이로 다시 해 줘"
         # 상태가 그대로일 때만 바꾼다: 두 곳에서 같이 이어 시키면 앞 지시가 사라지던 것(12-17 점검 중간)
         if j["status"] == "done" or (carryon.has_result(j) and not j.get("followup")):   # 1.16.4: 이어 하다 멈춘 끝낸 일도
-            if not store.requeue_followup(j, text, error=None):
+            if not store.requeue_followup(j, text, error=None, **other):
                 return None
         elif j["status"] == "queued" and j.get("followup"):   # 아직 시작 전인 이어 시키기가 있으면 덧붙인다
             with store.lock:   # 그사이 일이 시작됐으면 덧붙이지 않는다(덧붙인 말이 읽히지 않던 것)
@@ -155,25 +185,30 @@ def install(store, worker, routes, bad, max_upload=None):
             store.changed()
         else:
             return None   # 하는 중이거나 멈춘 일: 새 일로 (쪽지를 붙여)
-        store.note(j["id"], "결과를 놓고 한 대화에서 이어서 시켰어요: " + text[:200], quiet=True)
-        try:
+        store.note(j["id"], "결과를 놓고 한 대화에서 이어서 시켰어요: " + text.partition(SAID)[0].partition("\n\n[")[0][:200], quiet=True)
+        with oops.quiet():
             import dispatch as _disp
             _disp.touch_job_thread(store, j["id"])
-        except Exception as _oops_e:
-            oops.note(_oops_e)
-        try:
+        with oops.quiet():
             worker.wake.set()
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         store.changed()
         return {"id": j["id"], "raw": text, "title": j.get("title") or "", "cat": j.get("cat"), "followup": True}
+
+    def follow_text(text, pieces, sense):
+        """끝난 일에 이어 시킬 글: 대화 AI 가 앞 대화까지 읽고 풀어 쓴 줄, 사용자가 쓴 그대로의 말, 가리킨 자료와 붙인 것."""
+        body, mark, files = str(text).partition(worker_mod.ATT_MARK)
+        said, ref, refs = body.partition("\n\n[붙임")
+        said = _strip_proj(said) or said.strip()
+        lines = "\n".join(p for p in pieces if p)
+        if sense and said and lines.split() != said.split():
+            said = "%s%s%s)" % (lines, SAID, said)
+        return (said or lines) + ref + refs + mark + files
 
     def link_note(jid):
         a = store.job(int(jid))
         return ("'%s'(일 #%s) 결과를 놓고 하던 대화에서 나온 일이에요." % ((a or {}).get("title") or "", jid)) if a else None
 
     # ---- 대화 AI 에게 맥락 주기: worker 가 쓰는 aboutme.context(st, q, "talk") 에 덧붙인다
-    import worker as worker_mod
     real_aboutme = worker_mod.aboutme
 
     class _AboutMe:
@@ -182,14 +217,12 @@ def install(store, worker, routes, bad, max_upload=None):
 
         def context(self, st, text="", role="talk", *a, **k):
             if role == "talk" and not k.get("project") and getattr(tl, "reply", None) is not None:
-                try:   # memsheet-1210 줄 대화면 그 줄의 프로젝트 기억 한 장도
+                with oops.quiet():   # memsheet-1210 줄 대화면 그 줄의 프로젝트 기억 한 장도
                     _tid = explicit_thread.get(tl.reply)
                     if _tid is not None:
                         _r = store.q("SELECT project FROM threads WHERE id=?", (int(_tid),))
                         if _r and _r[0]["project"]:
                             k["project"] = _r[0]["project"]
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
             base = real_aboutme.context(st, text, role, *a, **k)
             if role != "talk" or getattr(tl, "reply", None) is None:
                 return base
@@ -207,83 +240,63 @@ def install(store, worker, routes, bad, max_upload=None):
                     ex = True
                 extra = context_text(store, jid, ex) if jid else ""
                 if tid is not None:
-                    try:
+                    with oops.quiet():
                         import dispatch as _disp
-                        try:   # relocate-1203: 결과 맥락에 이미 [따로] 안내가 있으면 줄 맥락에선 빼기
-                            extra += _disp.thread_context(store, tid, exclude_reply=tl.reply, exclude_me=explicit_me.get(tl.reply), apart=not jid)
-                        except TypeError:
-                            extra += _disp.thread_context(store, tid, exclude_reply=tl.reply, exclude_me=explicit_me.get(tl.reply))
-                    except Exception as _oops_e:
-                        oops.note(_oops_e)
+                        extra += _disp.thread_context(store, tid, exclude_reply=tl.reply, exclude_me=explicit_me.get(tl.reply), guide=not jid)   # 결과 맥락에 이미 적었으면 줄 맥락에선 뺀다
                 return base + extra
             except Exception as e:
-                sys.stderr.write("[hub] talkabout context: %s\n" % type(e).__name__)
+                sys.stderr.write("[plop] talkabout context: %s\n" % type(e).__name__)
                 return base
 
     worker_mod.aboutme = _AboutMe()
 
-    raw_talk_one = worker._talk_one
-
-    # ---- relocate-1203: 대화 AI 의 넘김 줄에서 [따로] 를 읽어 두고 떼어 낸다 (worker._talk_one 이 cut_marks(final) 을 부른다)
+    # ---- relocate-1203: 대화 AI 의 넘김 줄에서 [따로] 를 읽어 두고 떼어 낸다
     raw_cut = worker_mod.cut_marks
 
-    def _reset_marks():
-        tl.apart, tl.apart_all, tl.fb, tl.fb_all = set(), False, set(), False
-
     def cut_marks(text):
-        t = str(text or "")
-        marks = getattr(worker_mod, "MARKS", ("[일로 넘김]", "[플롭 피드백]"))
-        mfb = getattr(worker_mod, "MARK_FB", "[플롭 피드백]")
-        apart, fb, whole = set(), set(), False
-        lines = []
-        for line in t.split("\n"):
+        """넘김 줄의 맡길 내용을 [따로](apart), 플롭 피드백(fb)으로 나누어 적어 둔다. 내용 없는 표시는 ""(받은 말 그대로)."""
+        seen = {"all": set(), "apart": set(), "fb": set()}
+        lines = worker_mod.unwrap_marks(text).split("\n")
+        for i, line in enumerate(lines):
             s = line.strip()
-            m = next((m for m in marks if s.startswith(m)), None)
-            if m:
-                rest = s[len(m):].strip(" :·-")
-                if rest.startswith(APART):
-                    rest = rest[len(APART):].strip(" :·-")
-                    if rest:
-                        apart.add(rest)
-                    else:
-                        whole = True
-                    line = m + ((" " + rest) if rest else "")
-                if m == mfb and rest:
-                    fb.add(rest)
-            elif s == APART:
-                whole = True
+            m = next((m for m in worker_mod.MARKS if s.startswith(m)), None)
+            if not m:
                 continue
-            lines.append(line)
-        clean = "\n".join(lines)
-        if getattr(tl, "reply", None) is not None:
-            tl.apart, tl.apart_all, tl.fb = apart, whole, fb
-            tl.fb_all = clean.strip().startswith(mfb)
-        return raw_cut(clean if APART in t else text)
+            rest = s[len(m):].strip(" :·-")
+            apart = rest.startswith(APART)
+            if apart:
+                rest = rest[len(APART):].strip(" :·-")
+                lines[i] = (m + " " + rest).strip()
+            for key, hit in (("all", True), ("apart", apart), ("fb", m == worker_mod.MARK_FB)):
+                if hit:
+                    seen[key].add(rest)
+        ans, cuts = raw_cut("\n".join(ln for ln in lines if ln.strip() != APART))
+        if cuts:
+            tl.marks = seen
+        return ans, cuts
 
     worker_mod.cut_marks = cut_marks
 
-    def talk_one(reply, *a, **k):
-        tl.reply = reply
-        _reset_marks()
-        try:
+    raw_talk = worker._talk
+
+    def talk(reply, *a, **k):
+        tl.reply, tl.marks = reply, None
+        with oops.quiet():
             if explicit.get(reply) is None:
                 touch_about()   # plopcheck-1201: 이야기가 이어지는 동안만 살아 있게
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         try:
-            return raw_talk_one(reply, *a, **k)
+            return raw_talk(reply, *a, **k)
         finally:
-            tl.reply = None
-            _reset_marks()
+            tl.reply = tl.marks = None
 
-    worker._talk_one = talk_one
+    worker._talk = talk
 
     raw_tasks = worker._capture_tasks
 
     def _remember_from(parts, origin):
         if not origin:
             return
-        try:
+        with oops.quiet():
             d = dict(store.get(RELOC) or {})
             for p in parts or []:
                 if isinstance(p, dict) and isinstance(p.get("id"), int) and not p.get("mine") and not p.get("followup"):
@@ -291,20 +304,19 @@ def install(store, worker, routes, bad, max_upload=None):
             if len(d) > 200:
                 d = dict(list(d.items())[-200:])
             store.set(RELOC, d)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
 
-    def capture_tasks(text, pieces, src, want=None, note=None):
+    def capture_tasks(text, pieces, src, want=None, note=None, sense=False):
         """relocate-1203: 이 결과·줄과 대상이 다른 말([따로], 플롭 고치기가 아닌 결과에 온 [플롭 피드백])은
         이어 붙이지도 그 줄에 묶지도 않고 나누는 AI 가 프로젝트·줄을 고르게 둔다. 나머지는 예전 그대로."""
         reply = getattr(tl, "reply", None)
         if reply is None:
-            return related_tasks(text, pieces, src, want, note)
-        tid = explicit_thread.get(reply)
-        jid = explicit.get(reply)
+            return raw_tasks(text, pieces, src, want, note=note, **({"sense": True} if sense else {}))
+        tid, jid = explicit_thread.get(reply), explicit.get(reply)
         cur = jid if jid is not None else ((now_about() or {}).get("job") if tid is None else None)
         if cur is None and tid is None:
-            return related_tasks(text, pieces, src, want, note)
+            return related_tasks(text, pieces, src, want, note, sense)
+        # 답할 AI 가 없어 규칙이 가른 말이면(worker._split_by_rules) 피드백인지도 규칙으로 본다
+        marks = tl.marks or {"all": set(pieces), "apart": set(), "fb": {p for p in pieces if rules.is_feedback(p)}}
         try:
             import dispatch as _disp
         except Exception:
@@ -319,19 +331,17 @@ def install(store, worker, routes, bad, max_upload=None):
                 fix_here = bool(here) and _disp.target_key(here) == _disp.target_key(getattr(worker_mod, "FIX_TOPIC", "플롭"))
         except Exception:
             fix_here = False
-        apart_set, fb_set = getattr(tl, "apart", set()) or set(), getattr(tl, "fb", set()) or set()
-        all_apart = bool(getattr(tl, "apart_all", False)) or (bool(getattr(tl, "fb_all", False)) and not fix_here)
 
         def is_apart(p):
-            return all_apart or p in apart_set or (p in fb_set and not fix_here)
+            key = p if p in marks["all"] else ""   # 내용 없는 표시의 맡길 내용은 받은 말로 채워져 온다
+            return key in marks["apart"] or (key in marks["fb"] and not fix_here)
 
         apart_p = [p for p in pieces if p and is_apart(p)]
         if not apart_p:
-            return related_tasks(text, pieces, src, want, note)
+            return related_tasks(text, pieces, src, want, note, sense)
         rel_p = [p for p in pieces if p not in apart_p]
-        ATT = getattr(worker_mod, "ATT_MARK", "\n\n[첨부]\n")
-        att = (ATT + str(text).split(ATT, 1)[1]) if ATT in str(text) else ""
-        out = raw_tasks(text if not rel_p else ("\n".join(apart_p) + att), apart_p, src, want, note=None)
+        with workfolders.elsewhere(store):
+            out = raw_tasks(text, apart_p, src, want, note=None, **({"sense": True} if sense else {}))
         origin = tid
         if origin is None and cur is not None and _disp:
             try:
@@ -343,42 +353,36 @@ def install(store, worker, routes, bad, max_upload=None):
                 p["apart"] = True
         _remember_from(out, origin)
         if rel_p:
-            out = list(out or []) + list(related_tasks("\n".join(rel_p) + att, rel_p, src, want, note) or [])
+            out = list(out or []) + list(related_tasks(text, rel_p, src, want, note, sense) or [])
         return out
 
-    def related_tasks(text, pieces, src, want=None, note=None):
-        reply = getattr(tl, "reply", None)
-        if reply is not None:   # 대화 AI 가 일로 넘긴 말
-            tid = explicit_thread.get(reply)
-            jid = explicit.get(reply)
-            if jid is not None:
-                body = "\n".join(p for p in pieces if p) or str(text)
-                clean_body = _strip_proj(body.split("\n\n[붙임")[0]) or body.split("\n\n[붙임")[0]
-                part = followup(jid, clean_body, src)
-                if part:
-                    return [part]
-            cur = (now_about() if tid is None else None) if jid is None else {"job": jid}
-            if cur and not note:
-                note = link_note(cur["job"])
-            parts = raw_tasks(text, pieces, src, want, note=note)
-            if cur:   # 1.16.4: 새 일로 넘어가도 그 결과를 받고 시작하게 (carryon)
+    def related_tasks(text, pieces, src, want=None, note=None, sense=False):
+        """대화 AI 가 일로 넘긴 말 가운데 이 결과·줄의 일: 끝난 일이면 그 일에 이어 시키고, 아니면 이 줄의 새 일로."""
+        reply = tl.reply
+        tid, jid = explicit_thread.get(reply), explicit.get(reply)
+        if jid is not None:
+            part = followup(jid, follow_text(text, pieces, sense), src, want)
+            if part:
+                return [part]
+        cur = (now_about() if tid is None else None) if jid is None else {"job": jid}
+        if cur and not note:
+            note = link_note(cur["job"])
+        parts = raw_tasks(text, pieces, src, want, note=note, **({"sense": True} if sense else {}))
+        if cur:   # 1.16.4: 새 일로 넘어가도 그 결과를 받고 시작하게 (carryon)
+            for p in parts or []:
+                if isinstance(p, dict) and p.get("id") and not p.get("followup"):
+                    carryon.mark(store, p["id"], cur["job"])
+        if tid is not None:
+            with oops.quiet():
+                import dispatch as _disp
+                trow = _disp.thread(store, tid)
+                proj = (trow or {}).get("project") or None
                 for p in parts or []:
-                    if isinstance(p, dict) and p.get("id") and not p.get("followup"):
-                        carryon.mark(store, p["id"], cur["job"])
-            if tid is not None:
-                try:
-                    import dispatch as _disp
-                    trow = _disp.thread(store, tid)
-                    proj = (trow or {}).get("project") or None
-                    for p in parts or []:
-                        if isinstance(p, dict) and isinstance(p.get("id"), int) and not p.get("mine"):
-                            _disp.attach(store, "job", p["id"], tid)
-                            if proj:
-                                store.x("UPDATE jobs SET topic=? WHERE id=?", (proj, p["id"]))
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
-            return parts
-        return raw_tasks(text, pieces, src, want, note=note)
+                    if isinstance(p, dict) and isinstance(p.get("id"), int) and not p.get("mine"):
+                        _disp.attach(store, "job", p["id"], tid)
+                        if proj:
+                            store.x("UPDATE jobs SET topic=? WHERE id=?", (proj, p["id"]))
+        return parts
 
     worker._capture_tasks = capture_tasks
 
@@ -405,15 +409,14 @@ def install(store, worker, routes, bad, max_upload=None):
         # plopfix-312: 끝난 일이 있는 스레드 입력창("플롭 일을 이어서" 등)에서 about 없이 보내도
         # 최근 끝난 일을 자동으로 찾아 결과 질문·일반 대화·이어서 맡기기를 한 흐름으로 처리한다.
         if parsed_tid is not None and (jid is _MISSING or jid is None) and not kw.get("many"):
-            try:
+            with oops.quiet():
                 import dispatch as _disp
                 dj = _disp.latest_done_job(store, parsed_tid)
                 if dj:
                     jid = dj["id"]
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         if jid is _MISSING or jid is None or isinstance(jid, bool) or kw.get("many"):
-            out = inner(text, src, mode, want, att=att, **kw)
+            with receiving(thread=parsed_tid):
+                out = inner(text, src, mode, want, att=att, **kw)
             if parsed_tid is not None and isinstance(out, dict):
                 tk = out.get("talk") if isinstance(out.get("talk"), dict) else {}
                 rid = tk.get("reply_id")
@@ -434,9 +437,11 @@ def install(store, worker, routes, bad, max_upload=None):
             return inner(text, src, mode, want, att=att, **kw)
         t = str(text).strip()
         t_clean = _strip_proj(t) or t
-        if mode == "auto" and rules.is_mine(t_clean):
+        want = want or worker.named(t_clean)
+        by_rules = mode == "auto" and not worker.front(src, want, t_clean)   # 쓸 AI 가 있으면 할 일인지 피드백인지도 대화 AI 가 읽고 정한다
+        if by_rules and rules.is_mine(t_clean):
             return inner(text, src, mode, want, att=att, **kw)
-        if mode == "auto" and rules.is_feedback(t_clean):
+        if by_rules and rules.is_feedback(t_clean):
             # 1.16.4: 결과를 보며 준 피드백. 플롭을 고친 일의 결과면 그 일에 이어서 고치고, 아니면 예전처럼 피드백 길로
             try:
                 fix = bool(worker.is_fix(j))
@@ -447,13 +452,10 @@ def install(store, worker, routes, bad, max_upload=None):
             mode, t_clean = "task", (rules.feedback_text(t_clean) or t_clean)
         about = {"job": j["id"], "title": j.get("title") or ""}
         if mode == "task":
-            part = followup(j["id"], t_clean + (att or ""), src)
+            part = followup(j["id"], t_clean + (att or ""), src, want)
             if part:
                 return {"parts": [part], "about": about}
             return inner(text, src, mode, want, att=att, **kw)
-        q = t + (att or "")
-        me = store.add_talk("me", q)
-        reply = store.add_talk("hub", "", done=False)
         bind_tid = parsed_tid
         if bind_tid is None and inline:
             try:
@@ -461,21 +463,16 @@ def install(store, worker, routes, bad, max_upload=None):
                 bind_tid = _disp.thread_of(store, "job", j["id"])
             except Exception:
                 bind_tid = None
-        with lock:
-            explicit[reply] = j["id"]
-            _trim(explicit)
-            if bind_tid is not None:
-                explicit_thread[reply] = bind_tid
-                explicit_me[reply] = me
-                _trim(explicit_thread)
-                _trim(explicit_me)
         if parsed_tid is None and not inline:
             a = store.get(KEY) or {}
             if a.get("job") != j["id"]:   # 다른 기기에서 대화를 새로 열었어도 이 창은 이 결과를 놓고 말한다
                 store.set(KEY, {"job": j["id"], "title": about["title"], "at": time.time()})
-        store.changed()
-        worker.talk_q.put((reply, q, src, mode == "ask", want, None))
-        return {"parts": [], "talk": {"id": me, "reply_id": reply}, "about": about}
+        with receiving(thread=bind_tid, about=j["id"]):
+            talk = worker._to_talk(t + (att or ""), src, forced=mode == "ask", want=want)
+        out = {"parts": [], "talk": talk, "about": about}
+        if mode == "auto" and not by_rules:
+            out["pending"] = True   # 답할지 이어 시킬지는 대화 AI 가 정한다 (worker.capture 와 같음)
+        return out
 
     worker.capture = capture
 
@@ -512,6 +509,7 @@ def install(store, worker, routes, bad, max_upload=None):
         jid = d.get("job")
         if jid is None or isinstance(jid, bool):
             store.set("talk_session", {})
+            store.set("talk_new_at", time.time())
             store.set(KEY, {})
             store.changed()
             return {"ok": True}
@@ -526,15 +524,14 @@ def install(store, worker, routes, bad, max_upload=None):
             raise bad(409, "끝난 일로만 대화를 시작할 수 있어요.")
         about = {"job": j["id"], "title": j.get("title") or ""}
         store.set("talk_session", {})
+        store.set("talk_new_at", time.time())
         store.set(KEY, dict(about, at=time.time()))
-        try:   # voice-1203: 같은 결과로 잇달아 열면(단추를 여러 번 누름) 안내 줄을 한 번만 남긴다
+        with oops.quiet():   # voice-1203: 같은 결과로 잇달아 열면(단추를 여러 번 누름) 안내 줄을 한 번만 남긴다
             last = store.q("SELECT id, role, at, extra FROM talk ORDER BY id DESC LIMIT 1")
             ab = (json.loads(last[0]["extra"] or "{}") or {}).get("about") or {} if last and last[0]["role"] == "hub" else {}
             if ab.get("job") == about["job"] and time.time() - float(last[0]["at"] or 0) < KEEP:
                 store.changed()
                 return {"ok": True, "about": about, "talk_id": last[0]["id"]}
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         tid = store.add_talk("hub", _say(about["title"]), extra={"about": about})
         store.changed()
         return {"ok": True, "about": about, "talk_id": tid}
@@ -546,16 +543,14 @@ def install(store, worker, routes, bad, max_upload=None):
 
     # ---- state
     def state(out):
-        try:
+        with oops.quiet():
             if isinstance(out, dict):
                 out["talk_about"] = True
                 cur = now_about()
                 out["talk_about_now"] = {"job": cur["job"], "title": cur.get("title") or ""} if cur else None
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     hooks.post(store, "state", state, by="talkabout")
     try:   # 1.16.4 끝낸 일에 이어서 고치기 (carryon.py): 앞 일 목록·멈춘 일 되살리기·앞 결과 붙이기
         carryon.install(store, worker, now_about)
     except Exception as e:
-        sys.stderr.write("[hub] carryon 을 붙이지 못함: %s\n" % type(e).__name__)
+        sys.stderr.write("[plop] carryon 을 붙이지 못함: %s\n" % type(e).__name__)
     return True

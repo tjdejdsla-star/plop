@@ -20,13 +20,16 @@ API
   GET  /projects/cards                  프로젝트 카드(목적, 최근 줄, 후보)
 """
 from __future__ import annotations
+from contextlib import suppress
 
 import app_receipts
 import thread_read
 import timeline_read
+import once
 import oops  # c1-1210
 import codex_display
 import json, os, re, sys, threading, time
+import config, config as _cfg
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS projects(name TEXT PRIMARY KEY, about TEXT, state TEXT DEFAULT 'on', created REAL, updated REAL);
@@ -46,7 +49,6 @@ _lock = threading.RLock()   # 12-10 멈춤 고침: 늘 store.lock 을 먼저 잡
 
 
 def conf():   # 설정 칸 읽기는 config.part 하나로
-    import config
     return config.part("dispatch")
 
 
@@ -377,12 +379,10 @@ def attach(store, kind, ref, thread, at=None):
             "updated=MAX(IFNULL(updated,0), ?), state='open'%s WHERE id=?" % ("" if at else ", archived_at=NULL"),
             (at or time.time(), int(thread)))   # 옛 일을 넣을 땐 그때로 · lines2-1211 새 것이 붙으면 보관함에서 꺼냄
     if kind == "talk" and hasattr(store, "talk_thread"):   # talkthread-1203: 말풍선이 줄에 붙은 것을 바로 알린다
-        try:
+        with oops.quiet():
             th = store.talk_thread(int(ref))
             if th:
                 store.emit("talk_thread", {"id": int(ref), "thread": th})
-        except Exception as _oops_e:
-            oops.note(_oops_e)
 
 
 def _plop_title(t):
@@ -424,14 +424,9 @@ def latest_done_job(store, tid):
     return None
 
 
-APART_LINE = ("받은 말이 작업 부탁인데 이 줄의 일을 고치거나 잇는 것이 아니라 대상이 다른 일이면(다른 앱·다른 프로젝트·다른 주제, "
-              "붙인 사진·글이 가리키는 대상이 이 줄과 다른 경우도) 사용자가 보낼 자리를 잘못 골랐을 수 있다. 되묻거나 이 줄에 끼워 맞추지 말고 "
-              "`[일로 넘김] [따로]` 를 쓴다(답과 섞이면 그 줄을 `[일로 넘김] [따로] 맡길 내용`). 그러면 plop 이 맞는 프로젝트를 찾아 옮겨 처리한다. "
-              "가를 때는 낱말이 아니라 '무엇을 바꾸거나 만들어 달라는가'가 이 줄의 대상과 같은지를 본다.")   # relocate-1203
-
-
-def thread_context(store, tid, exclude_reply=None, exclude_me=None, limit=8, apart=True):
-    """plopfix-312: 스레드(결과 화면) 안에서 보낸 대화에 이 줄의 제목·프로젝트·앞선 흐름을 붙여 준다."""
+def thread_context(store, tid, exclude_reply=None, exclude_me=None, limit=8, guide=True):
+    """plopfix-312: 스레드(결과 화면) 안에서 보낸 대화에 이 줄의 제목·프로젝트·앞선 흐름을 붙여 준다.
+    guide: 이 줄에서 온 말을 어떻게 가를지도 적는다 (끝난 일을 놓고 하는 말이면 talkabout.context_text 가 적는다)."""
     t = thread(store, int(tid))
     if not t or t.get("state") == "hidden":
         return ""
@@ -462,14 +457,11 @@ def thread_context(store, tid, exclude_reply=None, exclude_me=None, limit=8, apa
     if recent:
         lines.append("- 이 줄의 앞선 흐름:")
         lines.extend(recent[-limit:])
-    lines.append("사용자가 이 줄의 입력창에서 말을 걸었다. 이 줄의 일·결과에 대한 물음은 위 맥락으로 답하고, "
-                 "앞선 일과 무관한 일반 대화·잡담·다른 질문이라도 `[일로 넘김]` 을 쓰지 말고 자연스럽게 바로 답한다. "
-                 "직접 파일을 고치거나 새로 만들거나 실행해 달라는 분명한 작업 요청일 때만, 먼저 앞 결과나 현재 상태에 이미 반영돼 있거나 굳이 고칠 필요가 없는지 확인한다. "
-                 "이미 처리·반영됐거나 굳이 바꿀 필요가 없음이 분명하면 넘기지 않고 그 근거를 바로 알려 준다. "
-                 "새로 고쳐야 하거나 확인이 더 필요할 때만 무엇을 하겠다는지 받아 말하는 짧은 대답 한 문장 뒤 끝 줄에 `[일로 넘김] 맡길 내용` 을 쓴다. "
-                 "되는지·할 수 있는지를 물으면서 그 일을 바라는 말이면 먼저 답하고 끝 줄에 `[일로 넘김] 맡길 내용` 을 적는다.")
-    if apart:
-        lines.append(APART_LINE)
+    if guide:
+        from talkabout import APART_GUIDE
+        lines.append("사용자가 이 줄의 입력창에서 말을 걸었다. 이 줄의 일과 결과에 대한 물음은 위 맥락으로 답하고, 앞선 일과 상관없는 이야기에도 여느 때처럼 답한다. "
+                     "고치거나 새로 만들거나 실행해 달라는 말이면 [가르기]대로 넘긴다. 이미 그렇게 되어 있는 것이 분명하면 넘기지 않고 근거를 알려 준다. "
+                     + APART_GUIDE.replace("{here}", "이 줄"))
     return "\n".join(lines)
 
 
@@ -657,6 +649,12 @@ def _hit_score(qwords, *texts):
     return sum(1 for w in qwords if w in blob)
 
 
+def names(store, n=12):
+    """켜 둔 프로젝트 이름. 요즘 쓴 것부터."""
+    ensure(store)
+    return [r["name"] for r in store.q("SELECT name FROM projects WHERE state='on' ORDER BY updated DESC LIMIT ?", (n,))]
+
+
 def cards_text(store, query="", prefer=None, limit=None):
     rows = [dict(r) for r in store.q("SELECT * FROM projects WHERE updated>? OR state='on' ORDER BY updated DESC LIMIT 24", (time.time() - 60 * 86400,))]
     enriched = []
@@ -716,22 +714,18 @@ def moves_text(store, query="", limit=8):
     return "\n".join('  "%s" → %s' % (m.get("text", "")[:50], m.get("to") or "프로젝트 없음") for m in mv) or "  (없음)"
 
 
-def fill(store, prompt, entry=None, slim=False):
+def fill(store, prompt, entry=None):
     ensure(store)
     raw = (entry or {}).get("text") or ""
     place = place_of(raw)
     try:
-        import config as _cfg
         prune = _cfg.get().get("plan_prune", True) is not False
     except Exception:
         prune = True
     if prune and raw:
-        p_lim = 5 if slim else 8
-        l_lim = 6 if slim else 10
-        m_lim = 3 if slim else 5
-        return (prompt.replace("{projects}", cards_text(store, query=raw, prefer=place, limit=p_lim))
-                      .replace("{lines}", lines_text(store, prefer=place, query=raw, limit=l_lim))
-                      .replace("{moves}", moves_text(store, query=raw, limit=m_lim)))
+        return (prompt.replace("{projects}", cards_text(store, query=raw, prefer=place, limit=14))
+                      .replace("{lines}", lines_text(store, prefer=place, query=raw, limit=14))
+                      .replace("{moves}", moves_text(store, query=raw, limit=5)))
     return (prompt.replace("{projects}", cards_text(store))
                   .replace("{lines}", lines_text(store, place))
                   .replace("{moves}", moves_text(store)))
@@ -790,18 +784,14 @@ def on_item(store, jid, it, f, entry=None):
             tid = t["id"]
             base = _latest_job(store, tid)
             if base and base["id"] != jid and base["status"] in ("done", "failed", "canceled") and (base.get("summary") or base.get("path")):
-                try:
+                with oops.quiet():
                     import carryon
                     carryon.mark(store, jid, base["id"])   # 같은 줄의 앞 결과를 받아 이어서 한다
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
             lt = str(it.get("line_title") or "").strip()   # flow-1203: 잇는 일이 줄의 목표를 다시 적었으면 제목을 바꾼다(사람이 지은 제목은 그대로)
             if lt and lt.lower() not in ("null", "none"):
-                try:
+                with oops.quiet():
                     import flow
                     flow.set_title(store, tid, lt, by="auto")
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
         else:
             lt = str(it.get("line_title") or "").strip()   # flow-1203: 새 줄은 걸음이 아니라 목표로 이름 짓는다
             if lt.lower() in ("null", "none"):
@@ -813,7 +803,7 @@ def on_item(store, jid, it, f, entry=None):
             if src_tid and int(src_tid) != int(tid):
                 _say_moved(store, int(src_tid), jid, tid)
         except Exception as e:
-            sys.stderr.write("[hub] relocate note: %s\n" % type(e).__name__)
+            sys.stderr.write("[plop] relocate note: %s\n" % type(e).__name__)
         store.x("UPDATE jobs SET topic=? WHERE id=?", (proj, jid))   # 아이폰은 topic 으로 묶는다. 후보·한 번짜리는 묶지 않음
         store.x("UPDATE done SET topic=? WHERE job_id=?", (proj, jid))
         if proj:
@@ -981,8 +971,8 @@ def model_label(engine, model=""):
         return codex_display.label(model)
     m = str(model or "").lower()
     for w, lab in (("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku"), ("fable", "Fable"),
-                   ("argon", "Gemini Argon"), ("carbon", "Gemini Carbon"), ("neon", "Gemini Neon"), ("hydrogen", "Gemini Hydrogen"),
-                   ("flash", "Gemini Flash"), ("gemma", "Gemma"), ("qwen", "Qwen")):
+                   ("argon", "Gemini Argon"), ("carbon", "Gemini Carbon"), ("neon", "Gemini Neon"), ("helium", "Gemini Helium"),
+                   ("hydrogen", "Gemini Hydrogen"), ("flash", "Gemini Flash"), ("gemma", "Gemma"), ("qwen", "Qwen")):
         if w in m:
             return lab
     f = ai_family(engine, model)
@@ -1051,10 +1041,8 @@ def job_plan_steps(store, j, only_active_round=True):
             except ValueError:
                 raw_plan = []
         if isinstance(raw_plan, list) and raw_plan and store is not None and hasattr(store, "_fill_step_meta"):
-            try:
+            with suppress(Exception):
                 raw_plan = store._fill_step_meta(raw_plan, codex_display.display_pick(j))
-            except Exception:
-                pass
     if not isinstance(raw_plan, list) or not raw_plan:
         return []
     steps = [p for p in raw_plan if isinstance(p, dict) and str(p.get("t") or "").strip()]
@@ -1171,7 +1159,7 @@ def _thread_card(store, t, page):
         import flow
         flow.decorate(store, t, d)
     except Exception as e:
-        sys.stderr.write("[hub] flow decorate: %s\n" % type(e).__name__)
+        sys.stderr.write("[plop] flow decorate: %s\n" % type(e).__name__)
     return d
 
 
@@ -1251,7 +1239,7 @@ def _report(j):
     r = j.get("report")
     if not isinstance(r, dict):
         try:
-            r = json.loads(r or "{}")
+            r = once.fresh(once.loads(r)) if r else {}
         except (TypeError, ValueError):
             r = {}
     return r if isinstance(r, dict) else {}
@@ -1442,23 +1430,16 @@ def classify_talk(store, worker):
     batch = _pending_talk(store)
     if not batch:
         return 0
+    cands = worker.small()[:2]
+    if not cands:   # 모두 한도로 쉬는 중이면 풀린 뒤에
+        return 0
     import worker as wm
-    from engines.base import Req
     prompt = (TALK_PROMPT.replace("{projects}", cards_text(store)).replace("{lines}", lines_text(store))
               .replace("{talk}", "\n".join("  %d: %s / %s" % (b["id"], b["me"], b["reply"]) for b in batch)))
-    ready, cooled, _ = worker._candidates("plan")
     res = None
-    for eng, model in (ready or cooled)[:2]:
-        started = time.time()
-        run = eng.start(Req("plan", prompt, model=model, cwd=wm.HERE, tools="none", timeout=90,
-                            hub_url=worker.hub_url, data_dir=wm.DATA, here=wm.HERE))
-        for ev in run.events():
-            if ev["t"] == "result":
-                res = ev
-        u = dict((res or {}).get("usage") or {})
-        u["ok"] = bool(res and res.get("ok"))
-        store.add_run(None, "line", started, u, engine=eng.name, model=model)
-        if res and res.get("ok"):
+    for eng, model in cands:
+        res = worker.ask_once(eng, model, prompt, "line", 90)
+        if res.get("ok"):
             break
     seen = list(store.get("dispatch_talk_seen") or [])
     seen += [b["id"] for b in batch]
@@ -1537,18 +1518,16 @@ def _loop(store, worker):
         try:
             sweep_jobs(store)
         except Exception as e:
-            sys.stderr.write("[hub] dispatch sweep: %s %s\n" % (type(e).__name__, str(e)[:120]))
-        try:
+            sys.stderr.write("[plop] dispatch sweep: %s %s\n" % (type(e).__name__, str(e)[:120]))
+        with oops.quiet():
             merge_similar(store)  # 1.16.13 다른 이름으로 같은 대상이 새로 생겼으면 합침(이름표만 보는 가벼운 일)
             hide_empty(store)    # 앞 일에 합쳐져 빈 줄은 숨김
             sync_topics(store)   # plopfix-311: 줄과 일·끝낸 일의 프로젝트 일치
             fix_updated(store)   # 줄 안의 일이 끝나면 그 줄이 위로
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         try:
             classify_talk(store, worker)
         except Exception as e:
-            sys.stderr.write("[hub] dispatch talk: %s %s\n" % (type(e).__name__, str(e)[:120]))
+            sys.stderr.write("[plop] dispatch talk: %s %s\n" % (type(e).__name__, str(e)[:120]))
 
 
 # ------------------------------------------------------------ 붙이기
@@ -1561,22 +1540,18 @@ def install(store, worker, routes, bad, loop=True):
         sync_topics(store)     # plopfix-311: 기존에 어긋난 줄·일·끝낸 일의 프로젝트를 켤 때 맞춤
         fix_updated(store)
     except Exception as e:
-        sys.stderr.write("[hub] dispatch boot: %s %s\n" % (type(e).__name__, str(e)[:160]))
+        sys.stderr.write("[plop] dispatch boot: %s %s\n" % (type(e).__name__, str(e)[:160]))
 
-    try:   # 프로젝트 이름 바꾸기와 함께 움직이게
+    with oops.quiet():   # 프로젝트 이름 바꾸기와 함께 움직이게
         import projectname
         raw = projectname.rename
 
         def rename(st, old, new):
             out = raw(st, old, new)
-            try:
+            with oops.quiet():
                 rename_project(st, old, new)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
             return out
         projectname.rename = rename
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
     def r_list(h, qs, *g):
         # 12-03 job-thread: GET /threads?job=N 은 그 일이 든 줄 하나만(앱의 일 화면 "대화 보기"가 그 줄 대화만 보이게).

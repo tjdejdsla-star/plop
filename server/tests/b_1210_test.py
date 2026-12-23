@@ -4,13 +4,13 @@ python3 tests/b_1210_test.py"""
 import http.client, json, os, socket, subprocess, sys, tempfile, time
 import _kit  # noqa: F401  진짜 AI·gh 대신 빈 도구 (12-17 점검 높음 25)
 
-HUB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PLOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="b1210-")
 DATA = os.path.join(TMP, "data")
 os.makedirs(DATA)
 json.dump({"engines": {}, "roles": {}}, open(os.path.join(DATA, "config.json"), "w"))
-os.environ.update(HUB_DATA=DATA, HUB_CONFIG=os.path.join(DATA, "config.json"), HUB_SIGNALS="0", HUB_LOCKWATCH="0")
-sys.path.insert(0, HUB)
+os.environ.update(PLOP_DATA=DATA, PLOP_CONFIG=os.path.join(DATA, "config.json"), PLOP_SIGNALS="0", PLOP_LOCKWATCH="0")
+sys.path.insert(0, PLOP)
 sys.dont_write_bytecode = True
 bad = 0
 
@@ -36,7 +36,7 @@ check("목록에 기기 둘", len(lst["devices"]) == 2 and lst["watching"], lst)
 
 print("2. 보고 있으면 푸시 대신 앱 안 알림만")
 from channels import apns
-src = open(os.path.join(HUB, "channels", "apns.py"), encoding="utf-8").read()
+src = open(os.path.join(PLOP, "channels", "apns.py"), encoding="utf-8").read()
 check("apns.plan 이 presence 를 본다", "presence.watching(now" in src)   # tests-1211: mac_away 를 함께 넘김
 P = apns.Push() if hasattr(apns, "Push") else None
 if P is not None:
@@ -65,7 +65,7 @@ json.dump({"setup": "echo 준비됨 > ready.txt", "share": ["node_modules", "../
 g = lambda *a: subprocess.run(["git", "-C", repo] + list(a), capture_output=True, text=True)
 g("init", "-q"); g("config", "user.email", "t@t"); g("config", "user.name", "t")
 g("add", "-A"); g("commit", "-qm", "첫")
-os.environ["HUB_SITE_ROOT"] = os.path.join(TMP, "sites")
+os.environ["PLOP_SITE_ROOT"] = os.path.join(TMP, "sites")
 worksite.root = lambda: os.path.join(TMP, "sites")
 import siteopts
 check("저장소 plop.json 만으로는 run 이 아니라 묻기", (siteopts.setup_spec(repo, json.load(open(os.path.join(repo, "plop.json")))) or {}).get("policy") == "ask")
@@ -89,8 +89,8 @@ s = socket.socket(); s.bind(("127.0.0.1", 0)); PORT = s.getsockname()[1]; s.clos
 D2 = os.path.join(TMP, "srv")
 os.makedirs(D2)
 json.dump({"engines": {}, "roles": {}, "app": {"min_app": "202612100000"}}, open(os.path.join(D2, "config.json"), "w"))
-env = dict(os.environ, HUB_DATA=D2, HUB_CONFIG=os.path.join(D2, "config.json"), HUB_WORK_DIR=os.path.join(TMP, "work"), HUB_PORT=str(PORT))
-p = subprocess.Popen([sys.executable, "-B", os.path.join(HUB, "server.py")], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+env = dict(os.environ, PLOP_DATA=D2, PLOP_CONFIG=os.path.join(D2, "config.json"), PLOP_WORK_DIR=os.path.join(TMP, "work"), PLOP_SERVER_PORT=str(PORT))
+p = subprocess.Popen([sys.executable, "-B", os.path.join(PLOP, "server.py")], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 try:
     p.stdout.readline()
     c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=30)
@@ -101,7 +101,7 @@ try:
     check("min_app 은 설정 값", h.get("min_app") == "202612100000", h.get("min_app"))
     from selfupdate import current
     check("서버와 설치판의 기본 버전 일치", h.get("version") == current().split("-")[0], h.get("version"))
-    check("판은 1.17.1", h.get("version") == "1.17.1", h.get("version"))
+    check("판은 1.18.0", h.get("version") == "1.18.0", h.get("version"))
     c.request("POST", "/presence", body=json.dumps({"device": "t", "visible": True}).encode(), headers={"Content-Type": "application/json"})
     r = json.loads(c.getresponse().read())
     check("POST /presence", r.get("ok") and r.get("watching"), r)

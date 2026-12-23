@@ -8,12 +8,45 @@
   명령 실행이나 파일 고치기 허락이 플롭 카드로 온다. 설정에 "work_via": "print" 를 적으면 예전 길(--mode accept-edits)로 간다.
 """
 from __future__ import annotations
+from contextlib import suppress
 import oops  # c1-1210
-import os, re, subprocess, threading, time
+import json, os, re, signal, subprocess, threading, time
 
 import config
+from . import warm
+from .base import Run
 from .cli import CliEngine, CliRun
 from .acp import AcpRun
+import shutil
+import permissions
+
+# fast5-1223 보통의 agy 는 코드를 고치는 도우미라, 한마디만 물어도 제 지시문과 도구 설명 1만 3천 토큰을 먼저 읽고
+# 대화에는 없어도 될 명령 실행과 파일 고치기까지 쥐고 있다. 대화와 글로만 답하는 일은 짧은 우리 에이전트로 부른다
+# (첫 차례 실측: 도구 없음 430, 읽기 2,800 토큰). 도구 이름은 agy 가 아는 것이어야 한다. 모르는 이름이 하나라도 있으면 시작하지 못한다.
+AGENTS = {"none": ("plop-text", ()), "read": ("plop-read", ("view_file", "search_web"))}
+AGENT_BODY = "너는 plop 이 부르는 AI 다. 글 앞에 [지시문]이 있으면 처음부터 끝까지 그대로 따른다."
+AGENT_READ = " 파일을 읽을 때는 늘 / 로 시작하는 전체 경로를 쓴다."
+NO_AGENT = re.compile(r"unknown agent|failed to construct executor|unknown component|(?:unknown|undefined) (?:flag|option)|flag provided but not defined", re.I)
+
+
+def agent_dir():
+    """우리 에이전트 파일을 둔 폴더 (--add-dir 로 알려 준다). 사용자의 agy 설정에는 손대지 않는다."""
+    root = os.path.join(config.DATA, "run", "agy")
+    d = os.path.join(root, ".agents", "agents")
+    os.makedirs(d, exist_ok=True)
+    for name, tools in AGENTS.values():
+        text = ("---\nname: %s\ndescription: plop 이 묻는 글에 답하기\nexcludeDefaultComponents: true\nmainAgent: true\nsubagent: false\n"
+                "tools: [%s]\n---\n%s%s\n" % (name, ", ".join(tools), AGENT_BODY, AGENT_READ if tools else ""))
+        p = os.path.join(d, name + ".md")
+        with suppress(OSError):
+            with open(p, encoding="utf-8") as f:
+                if f.read() == text:
+                    continue
+        tmp = "%s.%d.tmp" % (p, threading.get_ident())
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, p)
+    return root
 
 
 class Agy(CliEngine):
@@ -22,8 +55,10 @@ class Agy(CliEngine):
     label = "Gemini"
     auth = "subscription"
     bins = ("agy",)
-    env_var = "HUB_AGY"
+    env_var = "PLOP_AGY"
     login_hint = "설정 > AI 연결에서 Gemini 로그인을 누르면 로그인 창이 열려요."
+    keeps_warm = True
+    system_sticks = True   # 지시문 옵션이 없어 첫 말 앞에 붙인다. 대화에 남으니 이어 말할 때는 다시 붙이지 않는다
 
     def __init__(self, name, conf):
         super().__init__(name, conf)
@@ -44,10 +79,8 @@ class Agy(CliEngine):
             else:
                 for k, sub in (("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache")):
                     sd = os.path.join(pdir, sub)
-                    try:
+                    with suppress(OSError):
                         os.makedirs(sd, mode=0o700, exist_ok=True)
-                    except OSError:
-                        pass
                     env[k] = sd
         env.update(config.extra_env(self.conf))
         return env
@@ -85,12 +118,41 @@ class Agy(CliEngine):
             self._models_until = time.time() + (1800 if updated else 60)
             self._models_busy = False
 
+    def _agent(self, req):
+        """이 주문을 우리 에이전트로 부를 옵션. 바깥 연결 도구나 명령 실행이 필요한 일, 에이전트를 모르는 agy 는 빈 목록(예전 길)."""
+        if (req.tools not in AGENTS or req.role not in ("talk", "plan") or getattr(req, "allow", None)
+                or self.conf.get("agent") is False or time.time() < getattr(self, "_agent_off", 0)):
+            return []
+        try:
+            return ["--agent", AGENTS[req.tools][0], "--add-dir", agent_dir()]
+        except OSError as _oops_e:
+            oops.note(_oops_e)
+            return []
+
+    def no_agent(self, res):
+        """우리 에이전트를 못 불러 난 실패인가. 그러면 한동안 예전 길로만 간다."""
+        if res.get("ok") or not NO_AGENT.search("%s %s" % (res.get("text") or "", res.get("stderr") or "")):
+            return False
+        self._agent_off = time.time() + 6 * 3600
+        return True
+
     def start(self, req):
         if req.tools == "full" and self.conf.get("work_via", "acp") == "acp":
             return AcpRun(self, req, [self.bin(), "acp"] + [str(a) for a in self.conf.get("acp_args") or []], env=self.env(req))
+        agent = self._agent(req)
+        plain = lambda: self._start(req, [])
+        run = self._start(req, agent, plain)
+        return AgentRun(self, run, plain) if agent and isinstance(run, CliRun) else run
+
+    def _text(self, req, agent):
+        """agy 는 지시문 옵션이 없어 글 앞에 붙인다."""
         text = req.prompt
         if req.system:
             text = "[지시문]\n%s\n\n[받은 글]\n%s" % (req.system, req.prompt)
+        if agent:
+            if req.tools == "read" and (req.system or not req.resume):
+                text = "[파일 도구의 시작 폴더] %s\n\n%s" % (req.cwd or os.getcwd(), text)
+            return text
         if req.tools == "none":
             text = "도구를 쓰지 말고 글로만 답한다.\n\n" + text
         elif req.tools == "read" and req.role == "talk" and not getattr(req, "web", False) and self.conf.get("talk_tools", "web") == "web":
@@ -98,7 +160,12 @@ class Agy(CliEngine):
             text = "도구를 쓰지 말고 글로만 답한다. 필요한 사정은 아래에 다 있다.\n\n" + text
         elif req.tools == "read":
             text = "파일을 만들거나 고치지 말고, 읽기와 찾기만 해서 답한다.\n\n" + text
-        cmd = [self.bin(), "--print=" + text, "--output-format", "stream-json", "--print-timeout", "%ds" % int(req.timeout)]
+        return text
+
+    def _start(self, req, agent, plain=None):
+        """agent 는 우리 에이전트로 부르는 옵션, plain 은 그것이 안 될 때 갈 예전 길."""
+        text = self._text(req, agent)
+        cmd = [self.bin(), "--print=" + text, "--output-format", "stream-json", "--print-timeout", "%ds" % int(req.timeout)] + agent
         modes = self.conf.get("modes") or {}
         mode = modes.get(req.role, "accept-edits" if req.tools == "full" else "")
         if mode:
@@ -110,23 +177,25 @@ class Agy(CliEngine):
             cmd += ["--conversation", req.resume]
         cmd += [str(a) for a in self.conf.get("extra_args") or []]
         dirs = []
-        if req.tools == "read":   # plopcheck-1201: 허용 단계가 넓으면 문서·데스크탑·다운로드도 읽기
+        if req.tools == "read":   # plopcheck-1201: plop 쓰는 법, 허용 단계가 넓으면 문서·데스크탑·다운로드도 읽기
             try:
-                import permissions
                 dirs = permissions.talk_read_dirs()
             except Exception:
                 dirs = []
             for d in dirs:
                 cmd += ["--add-dir", d]
-        if req.role == "talk" and req.tools in ("none", "read") and self.conf.get("warm", not os.environ.get("HUB_AGY")) and not getattr(req, "allow", None):
-            wcmd = [self.bin(), "--print=", "--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands"]
+        once = bool(agent) and req.tools == "none" and getattr(req, "once", False)
+        if (once or req.role == "talk" and req.tools in ("none", "read")) and self.conf.get("warm", not os.environ.get("PLOP_AGY")) and not getattr(req, "allow", None):
+            wcmd = [self.bin(), "--print=", "--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands"] + agent
             if model:
                 wcmd += ["--model", str(model)]
             wcmd += [str(a) for a in self.conf.get("extra_args") or []]
             for d in dirs:
                 wcmd += ["--add-dir", d]
-            key = (self.name, str(model or ""), str(req.cwd or ""), tuple(dirs))
-            return WarmRun(self, req, key, wcmd, req.cwd, self.env(req), text, lambda: CliRun(self, req, cmd, env=self.env(req)))
+            cold = lambda: CliRun(self, req, cmd, env=self.env(req))
+            if once:
+                return WarmOnce(self, req, wcmd, self.env(req), text, lambda: AgentRun(self, cold(), plain), plain)
+            return WarmAsk(self, req, wcmd, self.env(req), text, cold, plain if agent else None)
         return CliRun(self, req, cmd, env=self.env(req))
 
     def parse(self, m, state, req):
@@ -171,28 +240,64 @@ class Agy(CliEngine):
                 "ok": ok, "text": r.get("response") or (r.get("error") or "" if not ok else ""), "subtype": str(r.get("status") or ""),
                 "usage": {"input_tokens": u.get("input_tokens", 0) or 0, "output_tokens": u.get("output_tokens", 0) or 0,
                           "cache_read": u.get("cache_read_tokens", 0) or 0, "cache_write": 0, "cost": 0,
-                          "duration_ms": int((r.get("duration_seconds") or 0) * 1000), "turns": r.get("num_turns", 0) or 0}}
+                          "duration_ms": int((r.get("duration_seconds") or 0) * 1000), "turns": r.get("num_turns", 0) or 0,
+                          "sums": ("input_tokens", "output_tokens", "cache_read")}}   # agy 의 토큰 수는 그 대화를 연 때부터 더한 값이다
 
 
-# ---- 1.16.8 켜 둔 agy 로 대화하기: agy 는 부를 때마다 켜는 데 3초쯤 들고, 대화를 이으려면 지난 대화를 다시 읽는다.
-#      `--input-format stream-json` 으로 한 번 켜 두고 줄마다 한 차례씩 물으면 둘째 물음부터 그만큼 빠르다 (2026-12-01 잼: 6.0초 → 3.4초).
-import json as _json, queue as _queue, signal as _signal
-from .base import Run as _Run, classify as _classify, empty_usage as _empty_usage, settle as _settle
+class AgentRun(Run):
+    """우리 에이전트로 묻고, 이 agy 가 그것을 모르면 예전 길로 다시 묻는다."""
 
-_WARM = {}
-_WARM_LOCK = threading.Lock()
+    def __init__(self, engine, run, plain):
+        self.engine, self.run, self.plain = engine, run, plain
+
+    @property
+    def detached(self):
+        return getattr(self.run, "detached", False)
+
+    def kill(self):
+        self.run.kill()
+
+    def events(self):
+        for ev in self.run.events():
+            if ev["t"] == "result" and self.engine.no_agent(ev):
+                break
+            yield ev
+        else:
+            return
+        yield {"t": "log", "line": "agent unknown → plain"}
+        self.run = self.plain()
+        for ev in self.run.events():
+            yield ev
 
 
-def close_warm(name=None):
-    """계정 전환 등으로 켜 둔 agy 세션을 닫아야 할 때 부른다."""
-    with _WARM_LOCK:
-        keys = [k for k in _WARM if name is None or k[0] == name]
-        procs = [_WARM.pop(k) for k in keys]
-    for w in procs:
-        try:
-            w.close()
-        except Exception as _oops_e:
-            oops.note(_oops_e)
+class WarmAsk(warm.WarmRun):
+    """1.16.8 켜 둔 agy 로 대화하기: 부를 때마다 켜는 데 3초쯤 들고 지난 대화를 다시 읽는다 (2026-12-01 잼: 6.0초 → 3.4초)."""
+    resume_flag = "--conversation"
+
+    def __init__(self, engine, req, cmd, env, text, cold, plain=None):
+        super().__init__(engine, req, cmd, env, cold)
+        self.text, self.plain = text, plain
+
+    def line(self):
+        return {"event": "user", "message": {"role": "user", "content": self.text}}
+
+    def broken(self, res):
+        if not self.plain or not self.engine.no_agent(res):
+            return False
+        self.cold = self.plain
+        return True
+
+
+class WarmOnce(WarmAsk):
+    """한 번 묻고 닫는 일(나누기, 보고 다듬기). 미리 켜 둔 자리가 있을 때만 쓰고, 없으면 기다리지 않고 예전 길로 간다."""
+    first_line = 20.0
+
+    def seat(self):
+        return self.pool.grab(self.cmd, self.cwd, self.env)
+
+    def ready(self):
+        """다음 일이 쓸 자리를 켜 둔다."""
+        self.pool.spare(self.cmd, self.cwd, self.env)
 
 
 def _find_email(obj):
@@ -228,20 +333,16 @@ def _probe_banner_email(bin_path, env, cwd=None, timeout=10.0):
     buf = bytearray()
     trusted = False
     try:
-        try:
+        with oops.quiet():
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 120, 0, 0))
-        except Exception as _oops_e:
-            oops.note(_oops_e)
         penv = dict(env or os.environ)
         penv.setdefault("TERM", "xterm-256color")
         penv["COLUMNS"] = "120"
         penv["LINES"] = "30"
         def _attach():
             os.setsid()
-            try:
+            with oops.quiet():
                 fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         p = subprocess.Popen([bin_path], stdin=slave, stdout=slave, stderr=slave,
                              cwd=cwd, env=penv, preexec_fn=_attach, close_fds=True)
         os.close(slave)
@@ -257,38 +358,28 @@ def _probe_banner_email(bin_path, env, cwd=None, timeout=10.0):
                 if not chunk:
                     break
                 if b"\x1b[6n" in chunk:
-                    try:
+                    with suppress(OSError):
                         os.write(master, b"\x1b[1;1R")
-                    except OSError:
-                        pass
                 if b"\x1b]11;?" in chunk:
-                    try:
+                    with suppress(OSError):
                         os.write(master, b"\x1b]11;rgb:0000/0000/0000\x1b\\")
-                    except OSError:
-                        pass
                 if b"\x1b[c" in chunk or b"\x1b[0c" in chunk:
-                    try:
+                    with suppress(OSError):
                         os.write(master, b"\x1b[?62;c")
-                    except OSError:
-                        pass
                 buf.extend(chunk)
                 raw = buf.decode("utf-8", "replace")
                 txt = _ANSI_RE.sub(" ", re.sub(r"\x1b\[[0-9;]*m", "", raw))
                 got = _find_email(txt)
                 if got:
-                    try:
+                    with suppress(OSError):
                         lp = os.path.join(config.DATA, "agy-probe.log")
                         if os.path.exists(lp):
                             os.remove(lp)
-                    except OSError:
-                        pass
                     return got
                 if not trusted and "Do you trust" in txt:
                     trusted = True
-                    try:
+                    with suppress(OSError):
                         os.write(master, b"\r")
-                    except OSError:
-                        pass
             elif p.poll() is not None:
                 break
     except Exception as e:
@@ -296,30 +387,22 @@ def _probe_banner_email(bin_path, env, cwd=None, timeout=10.0):
     finally:
         if p is not None and p.poll() is None:
             try:
-                os.killpg(p.pid, _signal.SIGKILL)
+                os.killpg(p.pid, signal.SIGKILL)
             except Exception:
-                try:
+                with oops.quiet():
                     p.kill()
-                except Exception as _oops_e:
-                    oops.note(_oops_e)
-            try:
+            with oops.quiet():
                 p.wait(timeout=1)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         for fd in (master, slave):
             if fd >= 0:
-                try:
+                with suppress(OSError):
                     os.close(fd)
-                except OSError:
-                    pass
-    try:
+    with oops.quiet():
         log_path = os.path.join(config.DATA, "agy-probe.log")
         raw = buf.decode("utf-8", "replace")
         txt = _ANSI_RE.sub(" ", re.sub(r"\x1b\[[0-9;]*m", "", raw))
         with open(log_path, "w", encoding="utf-8") as f:
             f.write(f"len={len(buf)} poll={p.poll() if p else None}\n{txt[:1500]}\n")
-    except Exception as _oops_e:
-        oops.note(_oops_e)
     return ""
 
 
@@ -332,7 +415,6 @@ def active_account(eng, usage_data=None, allow_probe=True):
             return got
     b = eng.bin()
     env = eng.env(None)
-    import shutil
     auth_bin = shutil.which("agy-auth", path=env.get("PATH"))
     if not auth_bin:   # detect-1210 흔한 자리도
         try:
@@ -341,16 +423,14 @@ def active_account(eng, usage_data=None, allow_probe=True):
         except Exception:
             auth_bin = None
     if auth_bin:
-        try:
+        with oops.quiet():
             r = subprocess.run([auth_bin, "current"], stdin=subprocess.DEVNULL, capture_output=True, timeout=5, env=env)
             got = _find_email((r.stdout or b"").decode("utf-8", "replace"))
             if got:
                 return got
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     if allow_probe and b:
-        hub_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        got = _probe_banner_email(b, env, cwd=hub_dir)
+        plop_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        got = _probe_banner_email(b, env, cwd=plop_dir)
         if got:
             return got
     home = env.get("HOME") or os.path.expanduser("~")
@@ -364,144 +444,9 @@ def active_account(eng, usage_data=None, allow_probe=True):
     for p in cands:
         if not os.path.isfile(p):   # noise1-1211: 없는 후보는 흔한 일이라 '넘긴 오류'로 적지 않음
             continue
-        try:
+        with oops.quiet():
             with open(p, encoding="utf-8") as f:
-                got = _find_email(_json.load(f))
+                got = _find_email(json.load(f))
             if got:
                 return got
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     return ""
-
-
-class _WarmProc:
-    def __init__(self, cmd, cwd, env):
-        self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                  cwd=cwd, env=env, start_new_session=True)
-        self.q = _queue.Queue()
-        self.turns, self.at, self.sid = 0, time.time(), None
-        self.busy = threading.Lock()
-
-        def pump():
-            for raw in self.p.stdout:
-                self.q.put(raw)
-            self.q.put(None)
-        threading.Thread(target=pump, daemon=True).start()
-
-    def alive(self):
-        return self.p.poll() is None
-
-    def close(self):
-        try:
-            os.killpg(self.p.pid, _signal.SIGTERM)
-        except Exception:
-            try:
-                self.p.terminate()
-            except Exception as _oops_e:
-                oops.note(_oops_e)
-
-
-class WarmRun(_Run):
-    """켜 둔 agy 에 한 차례를 보내고 그 차례의 사건을 낸다. 쓰는 중이거나 못 켜면 예전 길(cold)로."""
-
-    def __init__(self, engine, req, key, cmd, cwd, env, text, cold):
-        self.engine, self.req, self.key, self.cmd, self.cwd, self.env, self.text, self.cold = engine, req, key, cmd, cwd, env, text, cold
-        self.proc, self.killed, self.coldrun = None, False, None
-
-    def kill(self):
-        self.killed = True
-        if self.coldrun:
-            self.coldrun.kill()
-        if self.proc:   # 한 차례만 멈출 수는 없다: 켜 둔 것을 끄고 다음에 새로 켠다
-            with _WARM_LOCK:
-                if _WARM.get(self.key) is self.proc:
-                    _WARM.pop(self.key, None)
-            self.proc.close()
-
-    def _get(self, resume=None):
-        keep = float(self.engine.conf.get("warm_keep_sec") or 3 * 3600)
-        most = int(self.engine.conf.get("warm_turns") or 20)
-        with _WARM_LOCK:
-            w = _WARM.get(self.key)
-            if w and w.busy.locked():
-                return w   # 다른 대화가 쓰는 중: 부르는 쪽이 예전 길로 간다
-            if w and (not w.alive() or time.time() - w.at > keep or w.turns >= most or (resume and w.sid and resume != w.sid)):
-                _WARM.pop(self.key, None)
-                w.close()
-                w = None
-            if w is None:   # 이어 갈 대화가 있으면 그 대화로 켠다
-                w = _WarmProc(self.cmd + (["--conversation", str(resume)] if resume else []), self.cwd, self.env)
-                w.sid = str(resume) if resume else None
-                _WARM[self.key] = w
-            return w
-
-    def events(self):
-        resume = getattr(self.req, "resume", None)
-        try:
-            w = self._get(resume)
-        except Exception:
-            w = None
-        if w is None or not w.busy.acquire(blocking=False):
-            self.coldrun = self.cold()   # 다른 대화가 쓰는 중이거나 다른 대화를 잇는다: 예전 길
-            for ev in self.coldrun.events():
-                yield ev
-            return
-        self.proc = w
-        started = time.time()
-        state = {"result": None, "text": "", "usage": _empty_usage(), "plain": []}
-        try:
-            w.p.stdin.write((_json.dumps({"event": "user", "message": {"role": "user", "content": self.text}}, ensure_ascii=False) + "\n").encode("utf-8"))
-            w.p.stdin.flush()
-            if w.sid:
-                yield {"t": "session", "id": w.sid}
-            end = started + float(self.req.timeout or 180)
-            while state["result"] is None and not self.killed and time.time() < end:
-                try:
-                    raw = w.q.get(timeout=1)
-                except _queue.Empty:
-                    continue
-                if raw is None:
-                    break
-                try:
-                    m = _json.loads(raw.decode("utf-8", "replace"))
-                except ValueError:
-                    continue
-                if not isinstance(m, dict):
-                    continue
-                for ev in self.engine.parse(m, state, self.req) or ():
-                    if ev.get("t") == "session":
-                        w.sid = ev["id"]
-                    yield ev
-        except Exception as e:
-            state["result"] = None
-            state["err"] = type(e).__name__
-        finally:
-            w.turns += 1
-            w.at = time.time()
-            w.busy.release()
-        res = state["result"]
-        if res is None and not self.killed and not state["text"]:   # 켜 둔 것이 말없이 끝났다(못 켬·로그인 풀림 등): 버리고 예전 길로 다시
-            with _WARM_LOCK:
-                if _WARM.get(self.key) is w:
-                    _WARM.pop(self.key, None)
-            w.close()
-            self.coldrun = self.cold()
-            for ev in self.coldrun.events():
-                yield ev
-            return
-        if res is None:   # 끝을 못 받았다: 켜 둔 것을 버린다
-            self.kill()
-            text = state["text"]
-            res = {"ok": False, "text": text, "subtype": "warm_" + (state.get("err") or ("killed" if self.killed else "timeout"))}
-        res.setdefault("usage", state["usage"])
-        if not res["usage"].get("duration_ms"):
-            res["usage"]["duration_ms"] = int((time.time() - started) * 1000)
-        res["usage"]["duration_ms"] = int((time.time() - started) * 1000)   # agy 가 주는 값은 켜 둔 동안 쌓인 것이라 이 차례만 잰다
-        _settle(res)   # plopfix-336: 한도 안내만 답으로 온 것은 끝남이 아니다
-        if res.get("ok"):
-            res["fail"] = None
-        elif not res.get("fail"):
-            res["fail"] = "timeout" if "timeout" in str(res.get("subtype")) else _classify(" ".join([res.get("text") or "", str(res.get("subtype") or "")]))
-        res.update(t="result", stderr="", exit=0)
-        yield {"t": "log", "line": "warm turn %d %s" % (w.turns, res.get("subtype"))}
-        yield res

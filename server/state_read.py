@@ -12,6 +12,7 @@ import codex_display
 import oops
 import store as store_module
 from thread_read import grouped, select_ids
+import notifkey
 
 
 ACTIVE = """
@@ -26,14 +27,12 @@ RECENT = """
 """
 
 
+@oops.give(dict, sqlite3.OperationalError)   # 대화 기능을 아직 연결하지 않은 저장소
 def _topics(store, ids):
-    try:
-        return {r["ref"]: r["project"] or None for r in select_ids(store, """
+    return {r["ref"]: r["project"] or None for r in select_ids(store, """
             SELECT i.ref,t.project FROM thread_items i JOIN threads t ON t.id=i.thread
             WHERE i.kind='job' AND t.state!='hidden' AND i.ref IN ({ids})
         """, ids)}
-    except sqlite3.OperationalError:   # 대화 기능을 아직 연결하지 않은 저장소
-        return {}
 
 
 def _ask_jobs(store, asks):
@@ -80,11 +79,9 @@ def _ask_card(a, job, now):
         if more.get("ship") and d.get("why") and d.get("if_yes") == d["why"]:
             d.pop("if_yes")
         if more.get("brief") or more.get("ship") or a["kind"] == "고르기":
-            try:
+            with oops.quiet():
                 import brief as _brief
                 d.update(_brief.public(more))
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         src = more.get("src")
         if isinstance(src, dict):   # v1.11.6: 플롭 밖에서 도는 AI 세션이 묻는 카드. 늘 직접 정한다.
             d["src"] = {k: src[k] for k in ("app", "label", "where", "cwd", "mode") if src.get(k)}
@@ -133,13 +130,11 @@ def _done_card(r, latest, receipts, tproj):
     if rep:
         d["report"] = rep   # 1.15 끝남 카드: 한 일 한 문장 + 전과 후
     if r["job_id"]:
-        try:   # super-1210 슈퍼권한을 쓴 횟수 (끝난 일 줄의 표시. 쓴 곳 목록은 GET /jobs/:id 의 job.super)
+        with oops.quiet():   # super-1210 슈퍼권한을 쓴 횟수 (끝난 일 줄의 표시. 쓴 곳 목록은 GET /jobs/:id 의 job.super)
             import superpower
             su = superpower.used(r["job_id"])
             if su:
                 d["super"] = su
-        except Exception as _oops_e:
-            oops.note(_oops_e)
     return d
 
 
@@ -156,14 +151,12 @@ def _job_cards(store, rows, waiting, tproj, receipts):
         d = store.job_public(dict(r), tproj=tproj, receipts=receipts,
                              children=children.get(r["id"], ()), waiting=waiting)
         if r["id"] not in tproj and d.get("topic") and _disp_mod:
-            try:   # plopfix-312: 아직 줄에 붙기 전(planning)에도 후보·별칭 이름으로 새지 않게 정규 프로젝트로 맞춤
+            with oops.quiet():   # plopfix-312: 아직 줄에 붙기 전(planning)에도 후보·별칭 이름으로 새지 않게 정규 프로젝트로 맞춤
                 p = _disp_mod.project_row(store, d["topic"])
                 if p and p.get("state") == "on":
                     d["topic"] = p["name"]
                 elif p and p.get("state") == "maybe":
                     d.pop("topic", None)
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         if r["id"] in waiting:
             d["waiting"] = True
         jobs.append(d)
@@ -184,7 +177,6 @@ def snapshot(store, now):
     jobs = _job_cards(store, active, waiting, topics, receipts)
     asks = [_ask_card(a, store.ask_job(a["job_id"], linked), now) for a in visible]
     seen, done = set(), []
-    import notifkey   # notif-1217: 칸·열쇠는 한 곳(notifkey)에서
     for row in recent:
         d = _done_card(row, row["job_id"] not in seen, receipts, topics)
         d["place"] = notifkey.done_place(store, d)

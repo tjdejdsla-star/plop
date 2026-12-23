@@ -41,7 +41,7 @@ if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(root))throw Error('Use an isolated local 
   const app=await ctx.newPage();
   app.setDefaultTimeout(6500);
   await app.addInitScript(require('./stream_fixture.cjs'),fixture);
-  await app.addInitScript(()=>{localStorage.plopSetG='eng';localStorage.hub9snd=JSON.stringify({s:'off',pk:'gpt',ri:1,c5:1});});
+  await app.addInitScript(()=>{localStorage.plopSetG='eng';localStorage.plop9snd=JSON.stringify({s:'off',pk:'gpt',ri:1,c5:1});});
   await app.goto(root+'/',{waitUntil:'domcontentloaded'});
   await app.waitForFunction(()=>window.plopWide?.state().on);
   await app.locator('#wd .dr [data-act=legacy][data-v=set]').click();
@@ -99,6 +99,7 @@ if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(root))throw Error('Use an isolated local 
   await tab.close();
   // Revoked account.
   fs.writeFileSync(stale,'');
+  await host.locator('[data-s3=more]').click();   // the refresh button sits under More
   await host.locator('[data-account=refresh]').click();
   await see(host.locator('.account-row'),'다시 연결 필요');
   await snap(app,'4-stale');

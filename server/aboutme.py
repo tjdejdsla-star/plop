@@ -1,14 +1,15 @@
 # -*- coding: utf-8 -*-
 """나를 기억하기: 한 번 말해 준 기준·사정·답하는 방식을 적어 두고, 답하고 일할 때 AI 에게 함께 건넨다.
 
-- 넣기: "기억해 줘: 날씨는 서울 기준", "…라고 기억해 줘", "앞으로 답은 짧게 해 줘", "항상 출처를 붙여 줘" 는 AI 를 거치지 않고 바로 적는다(0초).
-        그렇게 말하지 않아도 대화에서 계속 쓰일 사정을 알려 주면 답하는 AI 가 답 끝에 `[기억] 한 문장` 을 적고, 플롭이 그 줄을 떼어 적어 둔다.
-- 빼기: "…는 잊어 줘", "방금 거 잊어 줘", "기억한 거 다 지워 줘". 지운 것은 7일 동안 되돌릴 수 있다("기억 되돌려 줘").
+- 넣기: "기억해 줘: 날씨는 서울 기준" 은 AI 를 거치지 않고 바로 적는다(0초). "앞으로 답은 짧게 해 줘"처럼 말하거나 대화에서 계속 쓰일 사정을 알려 주면
+        답하는 AI 가 답 끝에 `[기억] 한 문장` 을 적고, 플롭이 그 줄을 떼어 적어 둔다.
+- 빼기: "방금 거 잊어 줘", "기억한 거 다 지워 줘"는 바로, "…는 잊어 줘"는 답하는 AI 가 `[기억 3] 지우기` 로. 지운 것은 7일 동안 되돌릴 수 있다("기억 되돌려 줘").
+  쓸 AI 가 모두 쉬고 있으면 넣기도 빼기도 낱말만 보고 한다(command).
 - 보기: "뭘 기억하고 있어?" 또는 GET /me (설정 화면).
 - 쓰기: 바로 답하기의 지시문과 일 처리의 주문에 `[기억해 둔 것]` 덩어리로 들어간다(context()).
 - 적지 않는 것: 비밀번호·열쇠·주민번호·카드번호처럼 보이는 것, 학번. 설정 `me.block` 에 정규식을 더 적을 수 있다.
 
-저장은 허브의 작은 값 자리(store.get/set 의 "me")에 한다. 특정 사람의 이름이나 폴더는 코드에 없다.
+저장은 plop 의 작은 값 자리(store.get/set 의 "me")에 한다. 특정 사람의 이름이나 폴더는 코드에 없다.
 설정(`data/config.json` 의 "me"): {"on": true, "learn": "auto"|"ask"|"off", "max": 60}
   learn  auto: AI 가 알아챈 것도 바로 적고 답 끝에 알린다(기본) · ask: 적을지 먼저 물어본다 · off: 직접 말한 것만
 """
@@ -17,6 +18,8 @@ import oops  # c1-1210
 import re, threading, time
 
 import config
+import plain
+import sys
 
 KEY = "me"
 KINDS = {"base": "기준", "tone": "답하는 방식", "place": "자리", "me": "나에 대해", "etc": "그 밖"}
@@ -50,8 +53,7 @@ def _load(store):
         import memsheet
         memsheet.sync_me(store, d)
     except Exception as e:
-        import sys
-        sys.stderr.write("[hub] memsheet sync: %s\n" % type(e).__name__)
+        sys.stderr.write("[plop] memsheet sync: %s\n" % type(e).__name__)
     return d
 
 
@@ -60,13 +62,10 @@ def _save(store, d):
         import memsheet
         memsheet.write_me(d)
     except Exception as e:
-        import sys
-        sys.stderr.write("[hub] memsheet write: %s\n" % type(e).__name__)
+        sys.stderr.write("[plop] memsheet write: %s\n" % type(e).__name__)
     store.set(KEY, d)
-    try:
+    with oops.quiet():
         store.changed()
-    except Exception as _oops_e:
-        oops.note(_oops_e)
 
 
 def _public(it):
@@ -373,6 +372,29 @@ def command(text, has_maybe=False):
     return None
 
 
+_WHOLE = {   # 글 전체가 이 말뿐이면 앞뒤를 볼 것 없이 바로 한다
+    "list": (r"기억|나에\s*대해|나를", r"하고\s*있는|하고|있어|있니|해\s*둔|한|하는|뭘|뭐|무얼|무엇|어떤|거|것|게|걸|내용|목록|보여|알려|말해|얼마나|알고|알아|지금까지"),
+    "undo": (r"기억", r"지운|잊은|되돌려|되살려|복구|돌려\s*놔|놓은"),
+    "forget_all": (r"기억", r"나에\s*대한|나에\s*대해|해\s*둔|하고\s*있는|한|하는|거|것|걸|내용|다|전부|모두|싹|전체|지워|삭제|없애|잊어"),
+}
+
+
+def plainly(store, text, cmd):
+    """command() 가 잡은 말이 그 명령 하나뿐인가. "매번 로그인해야 하는데 고쳐 줘"나 "커피 얘기는 잊어 줘"처럼 앞뒤를 봐야 아는 말은 대화 AI 가 읽는다(LEARN)."""
+    op = cmd["op"]
+    if op in ("add", "mine"):
+        return bool(_HEAD.match(" ".join(str(text or "").split())))
+    if op in _WHOLE:
+        return plain.only(text, *_WHOLE[op])
+    r = store.q("SELECT text FROM talk WHERE role='hub' ORDER BY id DESC LIMIT 1")
+    last = (r[0]["text"] if r else "") or ""   # "방금 거", "3번", "아니"가 기억을 두고 한 말인지는 바로 앞의 plop 말이 알려 준다
+    if op in ("keep", "drop"):
+        return "기억해 둘까요:" in last
+    if op == "forget_last":
+        return "기억해 둘게요:" in last or "기억을 바꿨어요:" in last
+    return last.startswith("기억하고 있는 것") and bool(re.fullmatch(r"\d{1,4}\s*번?", cmd["text"]))
+
+
 def _said(res, text):
     if not res.get("ok"):
         return res.get("why") or "기억하지 못했어요."
@@ -421,9 +443,14 @@ def handle(store, cmd):
 
 # ------------------------------------------------------------ AI 에게 건네기
 HEADER = "[기억해 둔 것] %s이(가) 전에 알려 준 기준과 사정이다. 받은 말에 다르게 적혀 있으면 받은 말이 먼저다. 이번 말과 관계없는 줄은 무시하고, 기억하고 있다고 굳이 말하지 않는다."
-LEARN = ("[기억 남기기] 받은 말에서 %s이(가) 앞으로도 계속 쓰일 자기 사정·취향·기준을 새로 알려 줬을 때만(예: \"나는 ○○야\", \"내 ○○는 ○○야\", \"○○는 늘 ○○ 기준이야\"), "
-         "답을 다 쓴 뒤 맨 끝에 따로 한 줄로 `[기억] 한 문장` 을 적는다. 위 [기억해 둔 것]의 어느 줄을 바꾸는 말이면 그 번호를 넣어 `[기억 3] 새 문장` 으로 적는다. "
-         "한 번에 많아야 두 줄. 이번 한 번만 해당하는 말, 물음, 이미 기억해 둔 것, 네가 짐작한 것, 남의 이름·개인정보·비밀번호는 적지 않는다. 대부분의 말에는 적을 것이 없다.")
+LEARN = ("[기억 남기기] 받은 말에서 %s이(가) 앞으로도 계속 쓰일 자기 사정·취향·기준을 새로 알려 줬거나 기억해 달라고 했을 때만"
+         "(예: \"나는 ○○야\", \"○○는 늘 ○○ 기준이야\", \"앞으로 ○○는 ○○하게 해 줘\"), "
+         "답을 다 쓴 뒤 맨 끝에 따로 한 줄로 `[기억] 한 문장` 을 적는다. 위 [기억해 둔 것]의 어느 줄을 바꾸는 말이면 그 번호를 넣어 `[기억 3] 새 문장`, 잊어 달라는 말이면 `[기억 3] 지우기` 로 적는다. "
+         "기억하거나 잊어 달라는 말뿐이면 다른 말 없이 그 줄만 쓴다. "
+         "한 번에 많아야 두 줄. 이번 한 번만 해당하는 말, 때가 정해진 할 일, 물음, 이미 기억해 둔 것, 네가 짐작한 것, 남의 이름·개인정보·비밀번호는 적지 않는다. 대부분의 말에는 적을 것이 없다.")
+LEARN_ASKED = ("[기억 남기기] %s이(가) 기억해 달라고 했거나 앞으로 늘 그렇게 해 달라고 한 것만 맨 끝에 따로 한 줄로 `[기억] 한 문장`, 잊어 달라고 한 것은 위 [기억해 둔 것]의 번호로 `[기억 3] 지우기` 로 적는다. "
+               "그런 말뿐이면 다른 말 없이 그 줄만 쓴다. 스스로 알게 된 것은 적지 않는다.")   # me.learn 이 off
+OFF = "[기억하기 꺼짐] 앞으로도 기억해 달라는 말에는 설정에서 기억하기를 켜면 된다고 알려 준다."
 LEARN_PROJ = ("[프로젝트 기억 남기기] 이번 말은 '%s' 프로젝트에서 왔다. 그 프로젝트에서만 계속 쓰일 정한 것·지킬 것·이름을 새로 알려 줬을 때만 "
               "`[기억] ` 대신 `[기억 프로젝트] 한 문장` 으로 적는다. 사람 자신에 대한 것은 그대로 `[기억]`. 이미 프로젝트 기억에 있는 것은 적지 않는다.")
 _tl = threading.local()   # 이번 대화의 프로젝트(context 가 정하고 learn 이 쓴다, 같은 스레드)
@@ -485,6 +512,14 @@ def _touch(store, ids):
             store.set(KEY, d)   # 화면을 깨우지 않는다
 
 
+def alive(store):
+    """지금 건네도 되는 기억의 번호. 기억하기를 껐으면 아무것도 없다."""
+    if not settings()["on"]:
+        return set()
+    with _lock:
+        return {i["id"] for i in _load(store)["items"]}
+
+
 def context(store, text="", role="talk", learn=None, project=None):
     """지시문·주문에 붙일 덩어리. 기억이 없고 배울 것도 없으면 빈 글.
     project: 이 말·일의 프로젝트 이름(없으면 말 끝의 "(프로젝트: 이름)" 표시). 그 프로젝트의 기억 한 장(memsheet)도 붙인다."""
@@ -492,23 +527,22 @@ def context(store, text="", role="talk", learn=None, project=None):
     proj = project or project_of(text)
     if role == "talk":
         _tl.project = proj
+    here = role == "talk" if learn is None else learn
     if not s["on"]:
-        return ""
+        return "\n\n" + OFF if here else ""
     items = pick(store, text, role)
     parts = []
     if items:
         parts.append(HEADER % config.owner_name() + "\n" + "\n".join("- (%d) %s" % (i["id"], i["text"]) for i in items))
     if proj:
-        try:
+        with oops.quiet():
             import memsheet
             note = memsheet.project_note(proj)
             if note:
                 parts.append(note)
-        except Exception as _oops_e:
-            oops.note(_oops_e)
-    if (role == "talk" if learn is None else learn) and s["learn"] != "off":
-        parts.append(LEARN % config.owner_name())
-        if proj:
+    if here:
+        parts.append((LEARN_ASKED if s["learn"] == "off" else LEARN) % config.owner_name())
+        if proj and s["learn"] != "off":
             parts.append(LEARN_PROJ % proj)
     return ("\n\n" + "\n\n".join(parts)) if parts else ""
 
@@ -527,9 +561,14 @@ def hide(shown):
     return shown
 
 
-def learn(store, text, project=None):
-    """답에서 `[기억] …` 줄을 떼어 적어 둔다. → (보일 답, 답 끝에 붙일 알림 줄들)
-    `[기억 프로젝트] …` 는 이번 대화의 프로젝트 기억 한 장(memsheet)에 붙인다(프로젝트를 모르면 버림)."""
+_DROP = re.compile(r"(?:지우기|지움|지워\s*(?:줘)?|삭제|잊기|없애기)[\s.]*")
+_ASKED = re.compile(r"기억|잊|앞으로|(?:이제|지금|다음)부터|항상|(?<![가-힣])늘\s|언제나|매번")   # 직접 부탁한 말에 드는 낱말. 하나도 없으면 AI 가 스스로 알아챈 것이다
+
+
+def learn(store, text, project=None, said=""):
+    """답에서 `[기억] …` 줄을 떼어 적어 두고, `[기억 3] 지우기` 는 뺀다. → (보일 답, 답 끝에 붙일 알림 줄들)
+    `[기억 프로젝트] …` 는 이번 대화의 프로젝트 기억 한 장(memsheet)에 붙인다(프로젝트를 모르면 버림).
+    said: 사용자가 한 말. 기억해 달라고 직접 말한 것은 묻지 않고 적는다."""
     found = list(_LINE.finditer(text or ""))
     proj = project or getattr(_tl, "project", None)
     pfacts = [clean(m.group(2)) for m in found if m.group(1) == "프로젝트"]
@@ -539,16 +578,14 @@ def learn(store, text, project=None):
         notes = []
         s = settings()
         if proj and s["on"] and s["learn"] == "auto":   # ask 면 프로젝트 기억은 스스로 적지 않는다
-            try:
+            with oops.quiet():
                 import memsheet
                 for f in pfacts[:2]:
                     if len(f) >= 2 and memsheet.project_add(proj, f) == "added":
                         notes.append("'%s' 기억에 적어 둘게요: %s" % (proj, f))
-            except Exception as _oops_e:
-                oops.note(_oops_e)
         if not facts:
             return shown, notes
-        more_shown, more = learn(store, "\n".join("[기억%s] %s" % ((" %d" % r) if r else "", f) for r, f in facts), project=proj)
+        more_shown, more = learn(store, "\n".join("[기억%s] %s" % ((" %d" % r) if r else "", f) for r, f in facts), project=proj, said=said)
         return shown, notes + more
     if not facts:
         return text, []
@@ -556,12 +593,19 @@ def learn(store, text, project=None):
     shown = re.sub(r"\n{3,}", "\n\n", shown)
     s = settings()
     notes = []
-    if not s["on"] or s["learn"] == "off":
+    asked = bool(_ASKED.search(str(said)))
+    if not s["on"]:
         return shown, notes
-    for rid, fact in facts[:2]:
-        if len(fact) < 2 or refuse(fact):
+    for rid in [r for r, f in facts if r and _DROP.fullmatch(f)][:20]:
+        notes += ["잊었어요: %s" % i["text"] for i in forget(store, iid=rid)]
+    for rid, fact in [x for x in facts if not _DROP.fullmatch(x[1])][:2]:
+        why = refuse(fact)
+        if why:
+            notes += [why] if asked and len(fact) >= 2 else []
             continue
-        if s["learn"] == "ask":
+        if s["learn"] == "off" and not asked:
+            continue
+        if s["learn"] == "ask" and not asked:
             with _lock:
                 d = _load(store)
                 if any(_norm(i["text"]) == _norm(fact) for i in d["items"] + d["maybe"]):
@@ -571,7 +615,9 @@ def learn(store, text, project=None):
                 _save(store, d)
             notes.append("기억해 둘까요: %s\n(\"응 기억해 줘\" 또는 \"아니\")" % fact)
             continue
-        res = add(store, fact, src="noticed", replace_id=rid)
-        if res.get("ok") and not res.get("same"):
+        res = add(store, fact, src="said" if asked else "noticed", replace_id=rid)
+        if asked:
+            notes.append(_said(res, fact))
+        elif res.get("ok") and not res.get("same"):
             notes.append(_said(res, fact) + ("" if res.get("replaced") else "\n(아니면 \"방금 거 잊어 줘\")"))
     return shown, notes

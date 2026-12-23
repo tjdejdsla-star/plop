@@ -2,7 +2,7 @@
 """plop 을 다른 프로그램에서 부르는 작은 꾸러미 (b3c-1211, 대조 152·153). 표준 라이브러리만 쓴다. 파이썬 3.8+.
 
     import plop
-    p = plop.Plop()                         # 주소: PLOP_URL > HUB_URL > http://127.0.0.1:8787 · 키: PLOP_KEY > HUB_KEY
+    p = plop.Plop()                         # 주소: PLOP_URL > http://127.0.0.1:8787 · 키: PLOP_KEY
     jid = p.submit("안내문 초안 써 줘")     # → 일 번호 (대화로만 받았으면 None)
     job = p.wait(jid, timeout=900)          # 끝날 때까지(끝남·실패·취소·내 답 기다림)
     print(p.result(jid)["text"])            # 결과 글
@@ -29,8 +29,8 @@ class PlopError(Exception):
 
 class Plop:
     def __init__(self, url=None, key=None, timeout=30):
-        self.url = (url or os.environ.get("PLOP_URL") or os.environ.get("HUB_URL") or "http://127.0.0.1:8787").rstrip("/")
-        self.key = key or os.environ.get("PLOP_KEY") or os.environ.get("HUB_KEY") or ""
+        self.url = (url or os.environ.get("PLOP_URL") or "http://127.0.0.1:8787").rstrip("/")
+        self.key = key or os.environ.get("PLOP_KEY") or ""
         self.timeout = timeout
         self.last = None
 
@@ -41,7 +41,7 @@ class Plop:
             headers["Content-Type"] = "application/json"
             data = json.dumps(body or {}, ensure_ascii=False).encode("utf-8")
         if self.key:
-            headers["X-Hub-Key"] = self.key
+            headers["X-Plop-Key"] = self.key
         req = urllib.request.Request(self.url + path, data=data, headers=headers, method=method)
         try:
             with urllib.request.urlopen(req, timeout=timeout or self.timeout) as r:

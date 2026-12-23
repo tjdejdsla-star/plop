@@ -3,19 +3,21 @@
 """플롭-188 시험: 한 말에 물음과 맡길 일이 섞이면, 물음은 대화로 답하고 맡길 부분만 일로 올린다.
 python3 tests/talksplit_test.py"""
 import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
-os.environ["HUB_FEEDBACK_MODE"] = "job"   # 설치판(.git 없음)은 기본이 note 라서
-os.environ.setdefault("HUB_RAM_GATE", "0")
+import _tools
+from _tools import check, wait_for
+os.environ["PLOP_FEEDBACK_MODE"] = "job"   # 설치판(.git 없음)은 기본이 note 라서
+os.environ.setdefault("PLOP_RAM_GATE", "0")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HUB = os.path.dirname(HERE)
-tmp = os.path.realpath(tempfile.mkdtemp(prefix="hub188-"))
+PLOP = os.path.dirname(HERE)
+tmp = os.path.realpath(tempfile.mkdtemp(prefix="plop188-"))
 import _kit  # a2-1210: 빈 포트
 PORT = _kit.free_port()
 BASE = "http://127.0.0.1:%d" % PORT
-env = dict(os.environ, HUB_DATA=tmp + "/data", HUB_WORK_DIR=tmp + "/Work", HUB_PORT=str(PORT), HUB_CLAUDE=tmp + "/claude",
-           HUB_AGY=tmp + "/none", HUB_CODEX=tmp + "/none", HUB_CARDS=HERE + "/../cards.json", PYTHONDONTWRITEBYTECODE="1",
-           HUB_SELF_RESTART="0")
-env.pop("HUB_PARALLEL", None)
+env = dict(os.environ, PLOP_DATA=tmp + "/data", PLOP_WORK_DIR=tmp + "/Work", PLOP_SERVER_PORT=str(PORT), PLOP_CLAUDE=tmp + "/claude",
+           PLOP_AGY=tmp + "/none", PLOP_CODEX=tmp + "/none", PLOP_CARDS=HERE + "/../cards.json", PYTHONDONTWRITEBYTECODE="1",
+           PLOP_SELF_RESTART="0")
+env.pop("PLOP_PARALLEL", None)
 os.makedirs(tmp + "/Work")
 os.makedirs(tmp + "/data")
 with open(tmp + "/data/config.json", "w") as f:
@@ -25,30 +27,7 @@ with open(tmp + "/claude", "w") as f:
 os.chmod(tmp + "/claude", 0o755)
 
 
-def check(name, cond):
-    print(("  통과  " if cond else "  실패  ") + name, flush=True)
-    if not cond:
-        raise SystemExit(1)
-
-
-def call(path, body=None):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"}, method="POST" if body is not None else "GET")
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return r.status, json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
-
-
-def wait_for(fn, sec=25):
-    end = time.time() + sec
-    while time.time() < end:
-        v = fn()
-        if v:
-            return v
-        time.sleep(0.2)
-    return None
+call = _tools.caller(BASE)
 
 
 def talk_row(tid):
@@ -64,15 +43,16 @@ print("0. 넘김 줄 떼기·가리기")
 chk = ("import worker as w\n"
        "a, c = w.cut_marks('답이에요.\\n[플롭 피드백] 사진 첨부 안 됨\\n[일로 넘김] 표 만들기')\n"
        "assert a == '답이에요.' and c == [('[플롭 피드백]', '사진 첨부 안 됨'), ('[일로 넘김]', '표 만들기')], (a, c)\n"
-       "assert w.cut_marks('[일로 넘김]') == ('[일로 넘김]', [])\n"   # 내용 없는 넘김은 예전 길 그대로
+       "assert w.cut_marks('[일로 넘김]') == ('', [('[일로 넘김]', '')])\n"   # 내용 없는 넘김은 받은 말 그대로 맡긴다
        "assert w.hide_marks('답이에요.\\n[일로 넘김] 표') == '답이에요.'\n"
        "assert w.hide_marks('답이에요.\\n[일') == '답이에요.'\n"
-       "assert w.hide_marks('[일로') == '[일로'\n"   # 맨 앞은 통째 넘김을 알아보는 쪽이 본다
+       "assert w.hide_marks('[일로') == ''\n"
+       "assert w.hide_marks('[일로 넘김] 표 만들기\\n표를 만들게요.') == '표를 만들게요.'\n"   # 맨 앞에 온 넘김 줄은 그 줄만 가린다
        "assert w.hide_marks('답이에요. [괄호] 그대로') == '답이에요. [괄호] 그대로'\n")
-r = subprocess.run([sys.executable, "-c", chk], cwd=HUB, env=env, capture_output=True, text=True)
+r = subprocess.run([sys.executable, "-c", chk], cwd=PLOP, env=env, capture_output=True, text=True)
 check("떼기와 가리기가 맞다" + ("" if r.returncode == 0 else " " + r.stderr[-400:]), r.returncode == 0)
 
-srv = subprocess.Popen([sys.executable, HUB + "/server.py"], env=env, stdout=subprocess.PIPE)
+srv = subprocess.Popen([sys.executable, PLOP + "/server.py"], env=env, stdout=subprocess.PIPE)
 srv.stdout.readline()
 try:
     print("1. 물음과 맡길 일이 섞인 말")
