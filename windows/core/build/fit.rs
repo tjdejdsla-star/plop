@@ -18,6 +18,8 @@ const PAGE: &[(&str, &str)] = &[
     ),
     (",['google','Google','메일 보내기·Drive']]", "]"),
     ("if(!ga.length)ga.push(s3r('Google',", "if(0)ga.push(s3r('Google',"),
+    // 키로 쓰는 계정은 몸통이 아직 받지 않는다(engines/accounts.rs). 붙여 넣고 나서야 안 된다고 하지 않게 고르는 칸을 뺀다
+    ("const accountByKey=true;", "const accountByKey=false;"),
     // 위에서 뺀 줄이 설정 찾기에 나오지 않게. 눌러도 갈 줄이 없다
     ("['eng','Google','gmail drive 메일 구글'],", ""),
     (

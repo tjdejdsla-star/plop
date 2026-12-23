@@ -164,7 +164,8 @@ function settingsKeys(e){
 // AI 계정과 Google 계정을 한 목록에 두고, 추가는 '계정 추가' 하나에서 종류를 고른다.
 const accountUI={items:null,google:null,at:0,loading:false,saving:false,adding:false,kind:'',step:1,label:'',auth:'login',mail:true,drive:true,confirm:'',message:'',receipt:'',seq:0,watch:0};
 const accountTitles={claude:'Claude',codex:'Codex',gemini:'Gemini'};
-const accountKinds=[['claude','Claude','대화·코딩'],['codex','Codex','코딩'],['gemini','Gemini','로그인 또는 API 키'],['google','Google','메일 보내기·Drive']];
+const accountByKey=true;   // Gemini 를 API 키로도 더할 수 있나. 윈도우는 아직 로그인만 받는다(build/fit.rs)
+const accountKinds=[['claude','Claude','대화·코딩'],['codex','Codex','코딩'],['gemini','Gemini',accountByKey?'로그인 또는 API 키':'대화·코딩'],['google','Google','메일 보내기·Drive']];
 function accountDismiss(){
   const field=doc.querySelector('#wdS .acct-sheet input[name=api_key]');
   if(field) field.value='';
@@ -209,7 +210,7 @@ function accountSheet(){
     body=`<div class="acct-kinds">${accountKinds.map(([id,name,sub])=>`<button type="button" class="acct-kind" data-account="kind" data-id="${id}" aria-pressed="${k===id}"><span class="acct-mk${id==='google'?' rd':''}">${id==='codex'?'X':name[0]}</span><span><b>${name}</b><small>${sub}</small></span></button>`).join('')}</div>`;
   }else{
     const google=k==='google', away=google&&g.local===false, noapp=google&&!g.registered&&!(g.accounts||[]).length;
-    const auth=k==='gemini'?`<div class="acct-auth" role="group" aria-label="등록 방식">
+    const auth=k==='gemini'&&accountByKey?`<div class="acct-auth" role="group" aria-label="등록 방식">
       <button type="button" data-account="auth" data-id="login" aria-pressed="${u.auth==='login'}" ${busy?'disabled':''}>로그인</button>
       <button type="button" data-account="auth" data-id="api_key" aria-pressed="${viaKey}" ${busy?'disabled':''}>API 키</button></div>`:'';
     const keyField=viaKey?`<label class="acct-field"><span>Google AI Studio API 키</span>
@@ -269,7 +270,7 @@ async function accountAction(action,id,field){
     if(action==='svc'){u[id]=!u[id]}
     u.message='';u.slide=['add','kind','next','back'].includes(action);
     doc.activeElement?.blur();s3Draw(true);u.slide=false;
-    if(u.adding) accountFocus(u.step===2?(u.kind==='gemini'&&action!=='auth'?'.acct-auth [aria-pressed=true]':'.acct-sheet input'):action==='kind'?`.acct-kind[data-id="${id}"]`:'.acct-kind');
+    if(u.adding) accountFocus(u.step===2?(u.kind==='gemini'&&accountByKey&&action!=='auth'?'.acct-auth [aria-pressed=true]':'.acct-sheet input'):action==='kind'?`.acct-kind[data-id="${id}"]`:'.acct-kind');
     else if(action==='cancel') accountFocus('[data-account="add"]');
     return;
   }
