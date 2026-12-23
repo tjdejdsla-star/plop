@@ -20,11 +20,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { what: kinds }
-          - { what: kinds }
-          - { what: shell, area: '^2-' }
-          - { what: shell, area: '^2-' }
-          - { what: shell, area: '^(1|9)-' }
+          - { what: shell, area: '^(2|22)-', how: mouse }
+          - { what: shell, area: '^(2|22)-', how: mouse }
+          - { what: shell, area: '^22-', how: old }
     runs-on: windows-11-arm
     timeout-minutes: 30
     steps:
@@ -58,10 +56,12 @@ jobs:
       - name: Around the window
         if: matrix.what == 'shell'
         shell: pwsh
+        env:
+          HOW: ${{ matrix.how }}
         run: |
           .\check\shell.ps1 -Setup (Get-Item installer\plop-*-setup.exe) -Next (Get-Item next\plop-*-setup.exe) -Round 1 -Area '${{ matrix.area }}' -Out "$env:RUNNER_TEMP\press"
           exit $LASTEXITCODE
       - name: Show the pictures in the log
         if: failure()
         shell: pwsh
-        run: .\installer\print.ps1 "$env:RUNNER_TEMP\press\shots"
+        run: .\installer\print.ps1 "$env:RUNNER_TEMP\press"
