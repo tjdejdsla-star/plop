@@ -31,9 +31,11 @@ pub fn welcome(name: &str, s: String) -> String {
 }
 
 /// 그 밖의 화면. 폰에서 이 PC 의 화면을 보는 것은 윈도우에 아직 없어 그 단추를 뺀다.
+/// 키를 파일로 두던 옛 판은 윈도우에 없었다. 옮기는 장도 뺀다.
 pub fn other(name: &str, s: String) -> String {
     match name {
         "link.html" => swap(s, "el.append(c, b);", "el.append(b);"),
+        "keys.html" => swap(swap(s, "<button data-t=\"old\">옛 파일</button>", ""), "맡기기에서 넣거나, 옛 파일에서 옮겨 주세요.", "맡기기에서 넣어 주세요."),
         _ => s,
     }
 }

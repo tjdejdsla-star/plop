@@ -84,6 +84,9 @@ fn redirect(app: &A, old: &Row, new: &Row) {
         s.update_job_quiet(old.i("id"), json!({"error": "바로잡은 말에 따라 뒤 일이 이어서 해요."}));
     }
     s.note_quiet(new.i("id"), &format!("앞서 맡긴 「{}」을 바로잡은 말이라, 그 일 대신 이 일로 이어서 해요.", old.s("title")));
+    if let Some(t) = threads::place::redirect(s, old.i("id"), new.i("id")) {
+        super::plan::keep_seat(s, new.i("id"), t);
+    }
     let place = new.os("topic").map(|t| format!("{t} 쪽에서 ")).unwrap_or_default();
     tell(
         s,

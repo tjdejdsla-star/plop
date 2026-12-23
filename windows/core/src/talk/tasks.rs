@@ -27,6 +27,9 @@ pub(super) fn add(app: &A, from: &From, pieces: &[String]) -> Added {
     let s = &app.store;
     let sense = from.handed.then(|| pieces.join("\n"));
     let entry = s.add_entry(&from.text, from.src, sense.as_deref());
+    if truthy(&from.here["capped"]) {
+        s.set(&format!("reqcap:entry:{entry}"), true);
+    }
     let who = engines::chain(app, Role::Work, from.want).first().map(|(e, _)| e.label()).unwrap_or("AI".into());
     let topic = place_name(s, from.here);
     let mut jobs = vec![];

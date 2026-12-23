@@ -61,9 +61,7 @@ pub fn file_word(name: &str) -> &'static str {
 
 /// 작업 폴더에서 본 길이나 전체 길을 진짜 자리로. 없으면 None.
 fn real(path: &str) -> Option<PathBuf> {
-    let p = Path::new(path);
-    let p = if p.is_absolute() { p.to_path_buf() } else { conf::work_dir().join(path) };
-    p.canonicalize().ok().filter(|p| p.is_file())
+    crate::result::files::full(path)?.canonicalize().ok().filter(|p| p.is_file())
 }
 
 fn fits(p: &Path, kind: &str) -> bool {

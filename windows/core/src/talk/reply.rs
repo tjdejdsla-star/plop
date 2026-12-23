@@ -4,7 +4,7 @@ use super::session::{self, Session};
 use super::{about, drop, held, route_line, shown, split, status, Talks, Turn, ATT_MARK};
 use crate::engines::{self, Event, Fail, Outcome, Req, Role, Stop, Tools, E};
 use crate::prelude::*;
-use crate::{prompts, route, rules, usage, workfolders};
+use crate::{memory, prompts, route, rules, usage, workfolders};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
@@ -166,7 +166,7 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
     let (s, talks, e) = (&app.store, app.of::<Talks>(), &seat.ai);
     let key = session::key(&t.here);
     let mut ses = Session::load(s, &key);
-    let kept = ses.resume(e.name());
+    let kept = ses.resume(e.name()).filter(|_| memory::still(app, &ses.me));
     // 같은 대화를 다른 차례가 쓰는 중이거나 다른 폴더를 골라 물었으면 곁다리 새 대화로 답하고, 하던 대화는 그대로 둔다
     let elsewhere = workfolders::chosen(&t.here["folder"]).is_some();
     let side = elsewhere || kept.as_ref().is_some_and(|sid| !talks.busy.lock().insert(sid.clone()));
@@ -186,19 +186,18 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
         talks.busy.lock().remove(sid);
     }
     let late = watch.wait.late();
-    let mut used = out.usage.clone();
-    used["ok"] = json!(out.ok());
     let fail = if late { Some(Fail::Down) } else { out.fail };
     if resume.is_some() && again && !watch.seen && !late && matches!(fail, Some(Fail::Other | Fail::Down)) {
         s.del(&key);
         return one(app, t, seat, more, false);
     }
-    s.add_run(None, "talk", started, &used, Some(e.name()), out.model.as_deref().or(Some(&seat.model)).filter(|m| !m.is_empty()));
+    s.add_run(None, "talk", started, &out.spent(started), Some(e.name()), out.model.as_deref().or(Some(&seat.model)).filter(|m| !m.is_empty()));
     if let Some(fail) = fail {
         return Err(Miss { fail, out: Box::new(out), shown: marks::hide(&watch.text) });
     }
     engines::answered(app, e.name());
     let whole = if out.text.trim().is_empty() { watch.text.trim() } else { out.text.trim() };
+    let marked = marks::remembers(whole);
     let (ans, mut cuts) = marks::cut(whole);
     if watch.handing && cuts.is_empty() {
         cuts = marks::cut(&watch.text).1; // 도구를 쓴 답은 마지막 말만 결과로 오기도 한다
@@ -212,7 +211,12 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
         return Ok(()); // 기다리지 않고 이미 다른 쪽으로 옮긴 말
     }
     let (ans, cuts) = split::only_asked(t, watch.used > 0, ans, cuts);
-    let (ans, extra) = shown::dress(s, whole, ans);
+    let (mut ans, extra) = shown::dress(s, whole, ans);
+    let said = t.text.split(ATT_MARK).next().unwrap_or("");
+    let learned = memory::learn(app, &marked, said, about::project(s, &t.here, &t.text).as_deref());
+    if !learned.is_empty() {
+        ans = format!("{ans}\n\n{}", learned.join("\n")).trim().to_string();
+    }
     if !cuts.is_empty() && (!t.forced || ans.is_empty()) {
         split::run(app, t, &ans, cuts, watch.opened, extra);
     } else {
@@ -226,7 +230,9 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
 fn order(app: &A, t: &Turn, seat: &Seat, ses: &mut Session, resume: Option<String>) -> Req {
     let s = &app.store;
     let habit = if t.forced { String::new() } else { route_line::context(s) };
-    let known = ses.unsent(&format!("{}\n\n{habit}", about::context(s, &t.here, &[t.me, t.reply])));
+    let kept = memory::for_talk(app, &t.text, about::project(s, &t.here, &t.text).as_deref());
+    ses.me.extend(kept.ids.iter().filter(|id| !ses.me.contains(id)).copied().collect::<Vec<_>>());
+    let known = ses.unsent(&format!("{}\n\n{}\n\n{habit}", kept.text, about::context(s, &t.here, &[t.me, t.reply])));
     let mut note = if known.is_empty() { known } else { format!("{known}\n\n") };
     note.push_str(&ses.status(&status::text(app)));
     if resume.is_none() && t.here["thread"].is_null() {

@@ -3,5 +3,12 @@
   "다른 곳에서 같은 열쇠를 써요": "another place is using the same key",
   "이 PC 의 열쇠가 바뀌어 폰을 다시 연결해야 해요": "This PC’s key has changed, so phones need to be connected again",
   "중계가 받지 않아요": "the relay refused it",
-  "중계에 닿지 않아요": "the relay can’t be reached"
+  "중계에 닿지 않아요": "the relay can’t be reached",
+  "기억을 적지 못했어요. 자료 폴더를 확인해 주세요.": "Couldn’t save the memory. Check the data folder.",
+  "아직 윈도우에서는 캘린더를 지켜보지 못해요.": "plop can’t watch calendars on Windows yet.",
+  "아직 윈도우에서는 메일을 지켜보지 못해요.": "plop can’t watch mail on Windows yet.",
+  "GitHub 프로그램(gh)이 이 PC 에 없어요. 깔고 로그인하면 지켜볼 수 있어요.": "The GitHub program (gh) isn’t on this PC. Install it and sign in to start watching.",
+  "gh 로 GitHub 에 로그인돼 있지 않아요. 명령 창에서 gh auth login 을 해 주세요.": "gh isn’t signed in to GitHub. Run gh auth login in a terminal.",
+  "키를 지웠어요. 다시 받으려면 새 키를 만들어 주세요.": "The key is deleted. Make a new key to receive notices again.",
+  "{1} · 꺼졌어요 ({2}쯤부터).": "{1} · Off (since around {2})."
 }

@@ -122,7 +122,7 @@ const MOVING=['run','wait','apply','later'];
 const waterMood=()=>X.pending.has(currentKey())?'work':ids().some(t=>t.phase==='me')||looseAsks().length?'ask':ids().some(t=>t.phase==='run')?'work':'idle';
 function openSea(){
  const cv=q('#sea'),box=q('#chat'),drop=q('#home-drop'),say=q('#home-say'),water=liveWater(),pill=waterPill(),behind=seeThrough(box,[q('#home-flow'),q('#dock')]),rows=new Map(),phase=new Map(),hid=new Set();
- let DPR=Math.min(2,devicePixelRatio||1),W=0,H=0,unit=0,raf=0,rest=0,last=0,avg=16,heavy=0,known=false,away=-1e6,mood='idle',talk=0,grab=null,at=[0,-.2],spare=0,old=false,box0={x:0,y:0,w:0,h:0};
+ let DPR=Math.min(2,devicePixelRatio||1),W=0,H=0,unit=0,raf=-1,rest=0,last=0,avg=16,heavy=0,known=false,away=-1e6,mood='idle',talk=0,grab=null,at=[0,-.2],spare=0,old=false,box0={x:0,y:0,w:0,h:0};
  const paint=waterGL(cv,()=>{cancelAnimationFrame(raf);clearTimeout(rest);raf=-1;reveal();q('#home').classList.remove('wet')});if(!paint)return;
  const live=()=>known&&raf>=0&&!reduce.matches&&!doc.hidden&&isHome();
  const spot=el=>{const o=box.getBoundingClientRect(),z=o.width/box.offsetWidth||1,r=el.getBoundingClientRect();return{x:(r.left+r.width/2-o.left)/z/unit,y:(r.top+r.height/2-o.top)/z/unit,h:r.height/z/unit,w:r.width/z/unit}};
@@ -207,7 +207,9 @@ function openSea(){
  q('#home-main').addEventListener('scroll',sync,{passive:true});
  q('#home-main').addEventListener('click',e=>{if(live()&&!e.target.closest('button,a,input,textarea,#home-say')&&!String(doc.getSelection?.()||'')){water.toward(...hand(e));wake()}});
  new ResizeObserver(sync).observe(box);reduce.addEventListener('change',()=>{unit=0;sync()});
- q('#home').classList.add('wet');
+ /* 물이 준비될 때까지는 그림으로 된 물방울이 자리를 지킨다 */
+ paint.ready.then(()=>{
+ raf=0;q('#home').classList.add('wet');
  sea={sync,
   poke(){if(live()){water[pill.on?'poke':'tap'](...at);at=[0,-.2];wake()}},
   sway(){if(live()){water.poke(...at);at=[0,-.2];wake()}},
@@ -227,4 +229,5 @@ function openSea(){
   },
   swallow(){if(!live())pill.off();else pill.close();say.style.clipPath='';wake()}};
  sync()
+ })
 }

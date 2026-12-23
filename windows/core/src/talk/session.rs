@@ -33,6 +33,8 @@ pub(super) struct Session {
     seen: Vec<String>,
     status: Option<Vec<String>>,
     jobs: Vec<String>,
+    /// 이 대화에 건넨 기억의 번호. 그 가운데 잊은 것이 생기면 새 대화로 연다
+    pub me: Vec<i64>,
 }
 
 pub(super) fn mark(text: &str) -> String {
