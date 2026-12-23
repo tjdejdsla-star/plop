@@ -1,0 +1,159 @@
+//! 나누는 AI 에게 건넬 글을 만든다(server/worker.py _plan_build_prompt). 지시문 plan.md 에 이 글과 이어진 것만 추려 싣는다.
+use super::{marks, ATT_MARK};
+use crate::prelude::*;
+use crate::{prompts, rules, threads};
+use std::collections::HashSet;
+
+const NONE: &str = "  (없음)";
+/// 끝난 지 이만큼 안 된 일까지 "앞 일"로 본다.
+const DONE_FOR: f64 = 6.0 * 3600.0;
+const TALK_FOR: f64 = 90.0 * 60.0;
+const EARLIER: usize = 8;
+
+const HANDED: (&str, &str) = (
+    "\n\n[받은 글을 앞 대화까지 읽고 맡기기로 한 일]\n",
+    "\n(맡을 일은 이 줄들뿐이다. 차례대로 줄마다 일 하나로 적고, 한 줄에 따로 끝낼 일이 여럿 들었을 때만 더 나눈다. 받은 글의 다른 말은 이미 답했거나 사정이다. \
+     조건과 자료는 받은 글과 최근 대화에서 빠짐없이 가져온다. raw 는 받은 글에서 그 일을 말한 부분이고, 그 부분만 읽어서 무엇을 하라는 말인지 알 수 없으면 그 줄을 그대로 적는다.)",
+);
+
+/// (건넬 글, 이 글이 가리킬 수 있는 앞 일 번호들).
+pub(super) fn build(s: &Store, entry: &Row) -> (String, Vec<i64>) {
+    let text = entry.s("text");
+    let body = text.split(ATT_MARK).next().unwrap_or("");
+    let handed: Vec<&str> = entry.s("sense").lines().filter(|l| !l.trim().is_empty()).collect();
+    let about = format!("{}\n{body}", handed.join("\n"));
+    let earlier = earlier(s, entry.i("id"), &about);
+    let or_none = |t: String| if t.trim().is_empty() { NONE.to_string() } else { t };
+    let mut p = prompts::read("plan.md");
+    for (slot, fill) in [
+        ("{cats}", rules::cat_names().join(", ")),
+        ("{projects}", or_none(threads::known(s))),
+        ("{lines}", or_none(lines(s))),
+        ("{moves}", NONE.into()),
+        ("{recent}", or_none(earlier.iter().map(line).collect::<Vec<_>>().join("\n"))),
+        ("{talk}", or_none(talk(s, entry))),
+        // 받은 글은 맨 끝에 넣는다: 그 속에 자리 이름이 적혀 있어도 채워지지 않게
+        ("{text}", format!("{body}{}", attached(text))),
+    ] {
+        p = p.replace(slot, &fill);
+    }
+    if !handed.is_empty() {
+        let list: Vec<String> = handed.iter().map(|l| format!("- {l}")).collect();
+        p = format!("{}{}{}{}", p.trim_end(), HANDED.0, list.join("\n"), HANDED.1);
+    }
+    (p, earlier.iter().map(|r| r.i("id")).collect())
+}
+
+/// 뒤 글이 고칠 수 있는 앞 일: 아직 하거나 기다리는 일과 최근 끝낸 일. 많으면 낱말이 겹치는 것부터.
+fn earlier(s: &Store, entry: i64, about: &str) -> Vec<Row> {
+    let rows = s.q(
+        "SELECT id,title,body,raw,status,topic FROM jobs WHERE IFNULL(entry_id,-1)<? AND IFNULL(kind,'') IN ('','project') AND parent IS NULL
+           AND (status IN ('planning','queued','running') OR (status='done' AND finished>?)) ORDER BY status='done', id DESC LIMIT 25",
+        (entry, now() - DONE_FOR),
+    );
+    if rows.len() <= EARLIER {
+        return rows;
+    }
+    let words: HashSet<String> = about.split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() >= 2).map(str::to_lowercase).collect();
+    let score = |r: &Row| {
+        let all = format!("{} {} {}", r.s("title"), r.s("topic"), r.s("body")).to_lowercase();
+        (std::cmp::Reverse(words.iter().filter(|w| all.contains(w.as_str())).count()), r.s("status") == "done")
+    };
+    let mut rows = rows;
+    rows.sort_by_key(score);
+    rows.truncate(EARLIER);
+    rows
+}
+
+fn line(r: &Row) -> String {
+    let state = match r.s("status") {
+        "planning" => "받음",
+        "queued" => "기다림",
+        "running" => "하는 중",
+        _ => "끝남",
+    };
+    let topic = r.os("topic").map(|t| format!(" · {t}")).unwrap_or_default();
+    let body = r.os("body").unwrap_or(r.s("raw")).split(ATT_MARK).next().unwrap_or("");
+    format!("  #{} [{state}{topic}] {}: {}", r.i("id"), r.s("title"), head(&one_line(body), 160))
+}
+
+/// 이어 갈 수 있는 스레드(최근 것부터).
+fn lines(s: &Store) -> String {
+    let rows = s.q("SELECT id,project,title FROM threads WHERE state='open' AND archived_at IS NULL ORDER BY updated DESC LIMIT 14", []);
+    let line = |r: &Row| format!("  L{} [{}] {}", r.i("id"), r.os("project").unwrap_or("프로젝트 없음"), r.s("title"));
+    rows.iter().map(line).collect::<Vec<_>>().join("\n")
+}
+
+/// 이 글 바로 앞에 나눈 대화 네 줄. 이어지는 말인지는 AI 가 읽고 안다.
+fn talk(s: &Store, entry: &Row) -> String {
+    let at = entry.of("created").unwrap_or_else(now);
+    let said = flat(entry.s("text"));
+    let own = |t: &str| t == said || (t.chars().count() > 20 && said.contains(t)) || (said.chars().count() > 20 && t.contains(&said));
+    let mut mine = HashSet::new();
+    let mut out = vec![];
+    let mut rows = s.q("SELECT id,role,text,at,extra FROM talk WHERE at<=? AND at>=? ORDER BY id DESC LIMIT 8", (at + 5.0, at - TALK_FOR));
+    rows.reverse();
+    for r in rows {
+        let t = flat(r.s("text"));
+        let me = r.s("role") == "me";
+        if me && own(&t) {
+            mine.insert(r.i("id"));
+            continue;
+        }
+        let answered = !me && r.json("extra")["reply_to"].as_i64().is_some_and(|m| mine.contains(&m));
+        // 접수했다는 말은 알려 주는 것이 없다
+        if t.is_empty() || (!me && t.starts_with("일로 맡겼어요 · ")) || (answered && marks::is_ack(&t)) {
+            continue;
+        }
+        let who = match (me, answered) {
+            (true, _) => "사용자",
+            (_, true) => "플롭(이 글에 한 답)",
+            _ => "플롭",
+        };
+        out.push(format!("  {} {who}: {}", hm(r.f("at")), head(&t, 400)));
+    }
+    out[out.len().saturating_sub(4)..].join("\n")
+}
+
+/// 견주려고 다듬은 글: 붙은 것과 끝의 프로젝트 표시를 떼고 빈칸을 하나로.
+fn flat(text: &str) -> String {
+    one_line(rules::strip_tag(text.split(ATT_MARK).next().unwrap_or("").trim()).0)
+}
+
+/// 나누는 AI 는 첨부를 열어 보지 않지만, 무엇이 붙었는지는 알아야 "사진 내용"이 무엇인지 안다.
+fn attached(text: &str) -> String {
+    let Some((_, att)) = text.split_once(ATT_MARK) else { return String::new() };
+    let count = |k: &str| att.lines().filter(|l| l.starts_with(&format!("- {k}:"))).count();
+    let got: Vec<String> = ["사진", "음성", "영상", "문서"].iter().map(|k| (k, count(k))).filter(|(_, n)| *n > 0).map(|(k, n)| format!("{k} {n}개")).collect();
+    format!("\n\n[붙은 것] {}", if got.is_empty() { "파일".into() } else { got.join(", ") })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::memory_store;
+
+    #[test]
+    fn the_plan_gets_the_words_and_what_came_before() {
+        let s = memory_store();
+        let old = s.add_job(crate::store::NewJob {
+            entry: Some(0),
+            title: "표지 만들기".into(),
+            raw: "표지 만들어 줘".into(),
+            status: "queued".into(),
+            ..Default::default()
+        });
+        s.add_talk("me", "표지는 파란색이 좋아", true, json!({}));
+        let me = s.add_talk("me", "그걸로 다시 해 줘", true, json!({}));
+        s.add_talk("hub", "네, 다시 할게요.", true, json!({"reply_to": me}));
+        let e = s.add_entry(&format!("그걸로 다시 해 줘{ATT_MARK}- 사진: C:\\a.png"), "hub", Some("표지를 파란색으로 다시 만들기"));
+        let (p, ids) = build(&s, &s.entry(e).unwrap());
+        assert_eq!(ids, [old]);
+        assert!(p.contains(&format!("#{old} [기다림] 표지 만들기: 표지 만들어 줘")), "{p}");
+        assert!(p.contains("사용자: 표지는 파란색이 좋아") && !p.contains("플롭(이 글에 한 답): 네, 다시"));
+        assert!(p.contains("[붙은 것] 사진 1개") && p.contains("- 표지를 파란색으로 다시 만들기\n(맡을 일은"));
+        for slot in ["{cats}", "{projects}", "{lines}", "{moves}", "{recent}", "{talk}", "{text}"] {
+            assert!(!p.contains(slot), "{slot}");
+        }
+    }
+}

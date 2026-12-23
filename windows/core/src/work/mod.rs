@@ -1,31 +1,107 @@
 //! 맡은 일을 돌린다: 줄 세우기, AI 부르기, 이어 하기, 멈추기, 끝맺기(server/worker.py 의 일 부분).
+//!
+//!   queue     줄 돌리기. 무엇을 언제 시작하는지와 기다리는 까닭
+//!   run       일 하나. 맡은 AI 가 안 되면 다음 AI 로
+//!   turn      AI 를 한 번 부르기. 오는 것을 저장소에 적는다
+//!   ending    끝맺기와 멈춘 까닭
+//!   followup  이어서 시키기, 다시 하기, 설정 바꾸기, 잠시 멈추기
+//!   missions  미션으로 나눈 일과 다른 AI 의 검토
+//!   handoff   끊긴 일의 넘김 파일과 바통
+mod choose;
+mod desk;
+mod ending;
+#[cfg(test)]
+mod fake;
+mod folders;
+mod followup;
+mod handoff;
+mod lean;
+pub mod missions;
+mod prompt;
+mod queue;
+mod quick;
+mod ram;
+pub mod rest;
+mod review;
+mod routes;
+mod run;
+mod steps;
+#[cfg(test)]
+mod tests;
+mod turn;
+
+pub use folders::folder_of;
+pub use followup::amend;
+
 use crate::app::A;
+use crate::pieces::Piece;
+use crate::store::Row;
+use crate::util::*;
+use desk::{desk, Halt};
+use serde_json::json;
 
 /// 줄에 선 일이 있는지 보고 돌리게 깨운다. 일을 새로 넣거나 상태를 바꾼 뒤에 부른다.
 pub fn kick(app: &A) {
-    let _ = app;
+    desk(app).ring();
 }
 
-/// 도는 일이나 줄에 선 일을 멈춘다. 멈췄으면 true.
+/// 도는 일이나 줄에 선 일을 멈춘다. 멈췄으면 true. 미션으로 나눈 일이면 딸린 미션도 함께 멈춘다.
 pub fn cancel(app: &A, jid: i64) -> bool {
-    let _ = (app, jid);
-    false
+    let s = &app.store;
+    let Some(j) = s.job(jid).filter(|j| ["planning", "queued", "running", "failed"].contains(&j.s("status"))) else { return false };
+    let running = desk(app).halt(jid, Halt::Cancel);
+    if !running {
+        if has_result(&j) && j.b("followup") {
+            // 아직 시작하지 않은 이어 하기를 그만두면 앞 결과로 되돌린다
+            let at = s.one("SELECT at FROM done WHERE job_id=? ORDER BY at DESC LIMIT 1", [jid]).map_or_else(now, |r| r.f("at"));
+            let plan = s.drop_pending_followup_plan(&j);
+            s.update_job(jid, json!({"status": "done", "step": 4, "followup": null, "error": null, "finished": at, "plan": plan}));
+            return true;
+        }
+        s.update_job(jid, json!({"status": "canceled", "finished": now(), "followup": null}));
+    }
+    if j.s("kind") == "project" {
+        for k in s.children(jid) {
+            cancel(app, k.i("id"));
+        }
+    } else if let Some(p) = j.oi("parent").filter(|p| *p > 0 && !running) {
+        missions::step(app, p);
+    }
+    desk(app).ring();
+    true
 }
 
 /// 이미 있는 일에 이어서 시킨다(도는 중이면 끝난 뒤에 잇는다). 안 되면 까닭.
 pub fn say(app: &A, jid: i64, text: &str, src: &str) -> Result<(), String> {
-    let _ = (app, jid, text, src);
-    Err("이 일에 이어서 시킬 수 없어요.".into())
+    let _ = src;
+    followup::say(app, jid, text)
 }
 
 /// 멈춘 일을 다시 한다.
 pub fn retry(app: &A, jid: i64) -> Result<(), String> {
-    let _ = (app, jid);
-    Err("다시 할 수 없어요.".into())
+    followup::retry(app, jid)
 }
 
 /// 지금 도는 일 번호.
 pub fn running(app: &A) -> Vec<i64> {
-    let _ = app;
-    vec![]
+    desk(app).ids()
 }
+
+/// 끝낸 결과가 있는 일인가: 끝났거나, 끝낸 뒤 이어 하다 멈춘 일.
+fn has_result(j: &Row) -> bool {
+    j.s("status") == "done" || j.b("summary") || j.b("path")
+}
+
+/// 이름 뒤에 이/가를 붙인다.
+fn ga(word: &str) -> String {
+    format!("{word}{}", if jong(word) { "이" } else { "가" })
+}
+
+/// 끌 때: 도는 AI 를 모두 끝낸다. 하던 일은 저장소에 그대로 남아 다시 켤 때 잇는다.
+fn stop(app: &A) {
+    for id in desk(app).ids() {
+        desk(app).halt(id, Halt::Closing);
+    }
+}
+
+pub const PIECE: Piece = Piece { name: "work", routes: routes::routes, state: queue::state, start: queue::start, stop, ..Piece::NONE };

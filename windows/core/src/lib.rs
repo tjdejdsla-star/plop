@@ -15,10 +15,12 @@ pub mod pieces;
 pub mod prompts;
 pub mod result;
 pub mod route;
+pub mod rules;
 pub mod state;
 pub mod store;
 pub mod talk;
 pub mod threads;
+pub mod usage;
 #[macro_use]
 pub mod util;
 pub mod voice;
