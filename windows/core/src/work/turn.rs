@@ -120,6 +120,9 @@ impl Call<'_> {
         if silent.is_some() {
             out.fail = Some(Fail::Down);
         }
+        if !out.ok() && out.text.trim().is_empty() {
+            out.text = std::mem::take(&mut ear.said); // 끝 글 없이 멈췄으면 마지막에 한 말이라도 남긴다
+        }
         self.record(kind, started, &out, ear.gemini);
         Took { out, began: self.began, resumed: false, acted: ear.acted, mute: false, silent, limit: self.limit }
     }

@@ -124,6 +124,9 @@ mod tests {
         let html = text("index.html").unwrap();
         assert!(html.len() > 500_000 && !html.contains("/* piece "));
         assert!(!html.contains("이 Mac") && html.contains("/Mac/.test"));
+        assert!(html.contains("키는 Windows 자격 증명 관리자에 잠가 두고") && !html.contains("키체인"));
+        // 지시문의 when= 은 받은 말에서 찾을 낱말이라 그대로여야 한다
+        assert!(text("prompts/work.md").unwrap().contains("맥\\s*앱"));
         assert!(text("prompts/talk.md").unwrap().len() > 1000);
         assert!(crate::util::parse(&text("cards.json").unwrap()).is_object());
     }

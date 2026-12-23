@@ -1,5 +1,5 @@
 //! 받은 말을 가른다(server/worker.py capture, _capture_rules). 쓸 AI 가 있으면 대화 AI 가 앞 대화까지 읽고 정하고, 없으면 낱말 규칙이 가른다.
-use super::{hand, plan, reply, route_line, tasks, Line, Turn};
+use super::{about, hand, plan, reply, route_line, tasks, Line, Turn};
 use crate::engines::{self, Auth, Role};
 use crate::prelude::*;
 use crate::rules::{self, Kind};
@@ -51,6 +51,13 @@ pub(super) fn take(app: &A, line: Line) -> Result<Value, Bad> {
         }
     }
     let room = !line.here["room"].is_null() && line.here["thread"].is_null();
+    if let Some(job) = (mode == Mode::Task).then(|| about::target(&app.store, &line.here)).flatten() {
+        if let Some(part) = about::follow(app, &job, bare, &format!("{text}{}", line.att), &line.src) {
+            let mut out = json!({"parts": [part], "about": {"job": job.i("id"), "title": job.s("title")}});
+            route_line::label(app, &line, &mut out, asked == Mode::Auto, by, false);
+            return Ok(out);
+        }
+    }
     let mut got = if (front && mode != Mode::Task) || (room && asked == Mode::Auto) {
         let open = mode == Mode::Auto;
         Got { out: json!({"parts": [], "talk": said.to_talk(text, mode == Mode::Ask, open)}), open, entry: None }

@@ -6,6 +6,7 @@
 //!   r.get("/jobs/{n}", job); r.post("/jobs/{n}/{cancel|retry}", act);
 //! 잡힌 것은 차례대로 rq.n(0), rq.s(1) 로 꺼낸다.
 use crate::app::A;
+use crate::i18n;
 use crate::util::*;
 use axum::body::{Body, Bytes};
 use axum::extract::{ConnectInfo, Request, State as Ax};
@@ -292,9 +293,15 @@ fn guard(app: &A, rq: &Rq) -> Result<(), Bad> {
 }
 
 /// 요청 하나를 끝까지. 아이폰 연결(link)도 이것을 부른다.
-pub fn handle(app: &A, mut rq: Rq) -> Reply {
+pub fn handle(app: &A, rq: Rq) -> Reply {
+    let headers = rq.headers.clone();
+    i18n::during(&headers, || i18n::reply(answer(app, rq)))
+}
+
+fn answer(app: &A, mut rq: Rq) -> Reply {
     let run = || -> Res {
         guard(app, &rq)?;
+        i18n::seen(&rq.headers);
         let method = if rq.method == "HEAD" { "GET" } else { &rq.method };
         let Some((run, args)) = app.router.find(method, &rq.path) else {
             return bad(404, "그런 주소는 없어요.");
@@ -360,7 +367,8 @@ fn json_response(code: u16, v: &Value) -> Response {
     build(code, "application/json; charset=utf-8", &keep, Body::from(v.to_string()))
 }
 
-fn respond(reply: Reply, range: Option<String>) -> Response {
+/// 답을 HTTP 로. 아이폰 연결(link)도 이것을 틀로 나눠 보낸다.
+pub fn respond(reply: Reply, range: Option<String>) -> Response {
     match reply {
         Reply::Json(v) => json_response(200, &v),
         Reply::Code(c, v) => json_response(c, &v),

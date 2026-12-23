@@ -1,0 +1,108 @@
+name: Windows
+
+# Builds plop for Windows, installs it on a clean Windows without asking anything, opens it, measures it, takes pictures and removes it.
+on:
+  push:
+    branches: [claude/project-thread-h4etmu]
+    paths:
+      - '.github/workflows/windows.yml'
+      - 'windows/**'
+      - 'server/web/**'
+      - 'server/prompts/**'
+      - 'server/locales/**'
+      - 'server/cards.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+
+defaults:
+  run:
+    working-directory: windows
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows
+          key: test
+          cache-on-failure: true
+      - name: Test
+        run: cargo test --workspace --no-fail-fast
+      # A permission card shown as a real Windows notice, and its button pressed the way a person would.
+      - name: Press a notice
+        if: always()
+        shell: pwsh
+        run: |
+          $dir = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\notice"
+          $press = Start-Process pwsh -ArgumentList '-File', "$PWD\installer\press.ps1", '-Name', '허용', '-Shot', "$dir\notice.png", '-Seconds', '45' -PassThru -RedirectStandardOutput "$dir\press.log" -RedirectStandardError "$dir\press.err"
+          cargo test -p plop-app -- --ignored --nocapture someone_presses_allow
+          $code = $LASTEXITCODE
+          $press.WaitForExit()
+          Get-Content "$dir\press.log", "$dir\press.err"
+          .\installer\print.ps1 $dir
+          exit $code
+      - name: Keep the picture
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: notice
+          path: ${{ runner.temp }}/notice
+          retention-days: 14
+
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows
+          key: release
+          cache-on-failure: true
+      - name: Build
+        run: cargo build --release -p plop-app
+      - name: Make the installer
+        shell: pwsh
+        run: |
+          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages.Where({ $_.name -eq 'plop-app' }).version
+          "VERSION=$version" >> $env:GITHUB_ENV
+          $nsis = (Get-Command makensis -ErrorAction SilentlyContinue).Source ?? "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $nsis)) { choco install nsis --yes --no-progress | Out-Null }
+          & $nsis /V2 "/DVERSION=$version" "/DEXE=..\target\release\plop.exe" "/DOUT=plop-$version-setup.exe" installer\plop.nsi
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: plop-windows
+          path: windows/installer/plop-*-setup.exe
+          if-no-files-found: error
+          retention-days: 14
+      - name: Install, open, measure, remove
+        shell: pwsh
+        run: .\installer\check.ps1 -Setup "installer\plop-$env:VERSION-setup.exe" -Version $env:VERSION -Out "$env:RUNNER_TEMP\check"
+      - name: Show the pictures in the log too
+        if: always()
+        shell: pwsh
+        run: .\installer\print.ps1 "$env:RUNNER_TEMP\check"
+      - name: Keep the pictures and numbers
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/check
+          retention-days: 14
