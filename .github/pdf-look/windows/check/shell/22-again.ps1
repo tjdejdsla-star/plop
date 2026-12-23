@@ -31,7 +31,7 @@ function Tray-Icon([switch]$Bare) {
             $found = [pscustomobject]@{ bar = $bar; part = $icon; name = $icon.Current.Name }
             if (-not $Bare) { return $found }
             $was = $icon.Current.BoundingRectangle
-            Start-Sleep -Milliseconds 150
+            Start-Sleep -Milliseconds 600   # 앞의 창이 닫히면 숨은 그림들의 창도 곧 따라 닫힌다. 그 사이에 누르면 메뉴까지 함께 닫힌다
             $r = $icon.Current.BoundingRectangle
             if ($r -eq $was -and [Win]::At([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) -eq $bar) { return $found }
             $why = 'plop 그림이 다른 것에 덮여 있어요'
@@ -64,7 +64,7 @@ function Close-Menu { Press-Keys 0x1B; $null = Until { -not (Shown (Named '#3276
 function Line-Of($menu, $name) { $line = [Win]::Menu($menu) | Where-Object { $_.Text -like "$name*" } | Select-Object -First 1; Must $line "메뉴에 없어요: $name"; $line }
 function Pick($name, $menu = (Tray-Menu)) { $at = (Line-Of $menu $name).At; Click $menu (($at.L + $at.Rt) / 2) (($at.T + $at.B) / 2) }
 
-foreach ($n in 1..20) {
+foreach ($n in 1..40) {
     Check "메뉴의 열기 $n" {
         Pick '열기'
         $null = Until { (Window) -ne [IntPtr]::Zero } '창이 열리지 않아요' 20
