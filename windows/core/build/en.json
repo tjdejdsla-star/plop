@@ -796,5 +796,8 @@
   "claude.ai 설정 > 커넥터에서 {1}을 찾아 연결을 누르면 돼요. 연결한 뒤 이 카드의 '다시 확인'을 누르면 바로 써요.": "In claude.ai, open Settings > Connectors, find {1}, and press Connect. Then press Check again on this card to use it.",
   "claude.ai 설정 > 커넥터에서 {1}를 찾아 연결을 누르면 돼요. 연결한 뒤 이 카드의 '다시 확인'을 누르면 바로 써요.": "In claude.ai, open Settings > Connectors, find {1}, and press Connect. Then press Check again on this card to use it.",
   "{1}을 이어 주세요.": "Connect {1}.",
-  "{1}를 이어 주세요.": "Connect {1}."
+  "{1}를 이어 주세요.": "Connect {1}.",
+  "다른 작업도 {1} 등 {2}개 파일의 같은 곳을 바꿨어요.": "Another task changed the same place in {2} files, including {1}.",
+  "원본의 {1} 등 {2}개 파일에 저장하지 않은 바뀜이 있어요.": "The original has uncommitted changes in {2} files, including {1}.",
+  "{1} 등 {2}개 파일에 겹침 표시가 남아 있어요.": "Conflict marks are left in {2} files, including {1}."
 }
