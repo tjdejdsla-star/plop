@@ -11,6 +11,8 @@
 //!   prompt    AI 에게 줄 글(lean: 일에 맞는 안내만, windows: Mac 에만 있는 도구 바꾸기)
 mod choose;
 mod desk;
+#[cfg(test)]
+mod draft_tests;
 mod ending;
 #[cfg(test)]
 mod fake;
@@ -69,6 +71,7 @@ pub fn cancel(app: &A, jid: i64) -> bool {
             let at = s.one("SELECT at FROM done WHERE job_id=? ORDER BY at DESC LIMIT 1", [jid]).map_or_else(now, |r| r.f("at"));
             let plan = s.drop_pending_followup_plan(&j);
             s.update_job(jid, json!({"status": "done", "step": 4, "followup": null, "error": null, "finished": at, "plan": plan}));
+            crate::drafts::undone(s, jid);
             return true;
         }
         s.update_job(jid, json!({"status": "canceled", "finished": now(), "followup": null}));

@@ -70,6 +70,18 @@ pub fn say(app: &A, text: &str, extra: Value) -> i64 {
     app.store.add_talk("hub", text, true, extra)
 }
 
+/// 일 하나의 스레드에 알린다 → 적은 줄의 번호.
+pub fn tell(app: &A, job: i64, text: &str, extra: Value) -> i64 {
+    let mut extra = if extra.is_null() { json!({}) } else { extra };
+    extra["job"] = json!(job);
+    let line = say(app, text, extra);
+    if let Some(t) = crate::threads::of(&app.store, "job", job) {
+        crate::threads::attach(&app.store, "talk", line, t);
+    }
+    app.store.changed();
+    line
+}
+
 /// 다른 조각이 정한 일 하나를 맡긴다 → 만든 일의 번호. 여러 줄이어도 쪼개지 않는다.
 pub fn hand_in(app: &A, text: &str, src: &str, here: Value) -> Vec<i64> {
     let from = tasks::From { text: text.into(), src, want: None, here: &here, handed: false };

@@ -133,6 +133,7 @@ fn halted(app: &A, j: &Row, halt: Halt) {
         let plan = app.store.drop_pending_followup_plan(j);
         app.store.update_job(jid, json!({"status": "done", "step": 4, "followup": null, "error": null, "finished": at, "plan": plan}));
         app.store.note(jid, "이어서 시킨 일을 그만두고 앞 결과를 그대로 두었어요.");
+        crate::drafts::undone(&app.store, jid);
         return;
     }
     app.store.update_job(jid, json!({"status": "canceled", "finished": now(), "followup": null}));

@@ -286,6 +286,7 @@ impl Plan<'_> {
             }
             id
         });
+        crate::drafts::plan(s, id, &format!("{}\n{}", st(&f["raw"]), st(&f["title"])), &it["drafts"]);
         s.update_job_quiet(id, f);
         let place: Map<String, Value> =
             ["line", "line_title", "topic_about"].iter().filter(|k| truthy(&it[**k]) && it[**k] != "null").map(|k| (k.to_string(), it[*k].clone())).collect();

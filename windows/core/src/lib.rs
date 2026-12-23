@@ -13,6 +13,7 @@ pub mod controls;
 pub mod daily;
 pub mod diag;
 pub mod direct;
+pub mod drafts;
 pub mod engines;
 pub mod expert;
 pub mod feed;

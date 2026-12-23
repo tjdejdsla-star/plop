@@ -99,6 +99,9 @@ fn followup(app: &A, rq: &Rq) -> Res {
     if let Some(site) = crate::site::mode::check(d.get("site").unwrap_or(&Value::Null))? {
         crate::site::mode::choose(&app.store, j.i("id"), &site);
     }
+    if let Some(key) = crate::drafts::heard(app, j.i("id"), text) {
+        return Ok(json!({"ok": true, "picked": key}).into());
+    }
     followup::say(app, j.i("id"), text).map_err(|why| Bad::new(409, why))?;
     ok()
 }

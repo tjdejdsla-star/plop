@@ -193,5 +193,9 @@
   "policy 는 ask, run, skip 가운데 하나예요.": "policy must be ask, run, or skip.",
   "프로젝트 규칙을 적지 못했어요: {1}": "Couldn’t save the project’s rules: {1}",
   "비밀로 보이는 {1}개({2})는 읽지 않았어요.": "{1} that look secret ({2}) were not read.",
-  "키 보관소에 넣고 프로젝트에 이어 주세요.": "Put them in the key vault and link them to the project."
+  "키 보관소에 넣고 프로젝트에 이어 주세요.": "Put them in the key vault and link them to the project.",
+  "새 시안을 만들지 못했어요.": "plop couldn't make new drafts.",
+  "앞 시안에서 고를 수 있어요.": "You can still choose from the earlier drafts.",
+  "고른 시안: {1}안 「{2}」.": "Chosen draft: {1} “{2}”.",
+  "이 안으로 이어서 마무리해요.": "plop is finishing it that way."
 }

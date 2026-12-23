@@ -52,6 +52,8 @@ pub fn say(app: &A, jid: i64, text: &str) -> Result<(), String> {
             app.store.set(&later_key(jid), json!(words));
             app.store.note(jid, "지금 하는 것을 끝낸 뒤 이어서 할게요.");
         }
+        // "B안으로 해 줘" 는 새로 시키는 말이 아니라 시안을 고른 말이다
+        _ if crate::drafts::heard(app, jid, text).is_some() => {}
         _ => {
             if !app.store.requeue_followup(&j, text, None, json!({"error": null, "finished": null})) {
                 return Err("그사이 이 일의 상태가 바뀌었어요. 다시 해 주세요.".into());

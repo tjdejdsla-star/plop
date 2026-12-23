@@ -28,13 +28,23 @@ pub(super) fn apply(app: &A, a: &Amend) {
         _ if a.same && live => {
             let how = if old.s("status") == "running" { "하는 중인" } else { "기다리는" };
             fold(app, &old, &new, "뒤에 들어온 같은 일을 이 일에 합쳤어요.", "같은 일에 합쳤어요.");
-            tell(s, a.old, &format!("「{}」는 이미 {how} 「{}」와 같은 일이라 따로 하지 않고 그 일에 합쳤어요.", new.s("title"), old.s("title")));
+            super::tell(
+                app,
+                a.old,
+                &format!("「{}」는 이미 {how} 「{}」와 같은 일이라 따로 하지 않고 그 일에 합쳤어요.", new.s("title"), old.s("title")),
+                Value::Null,
+            );
         }
         _ if a.same && !a.redo && old.s("status") == "done" => {
             fold(app, &old, &new, "뒤에 들어온 같은 요청은 이미 처리된 일이라 새로 진행하지 않았어요.", "이미 끝난 일에서 처리했어요.");
             let sum = head(&one_line(old.s("summary")), 120);
             let sum = if sum.is_empty() { sum } else { format!(" ({sum})") };
-            tell(s, a.old, &format!("「{}」는 이미 끝낸 「{}」에서 처리된 내용이라 새로 진행하지 않았어요.{sum}", new.s("title"), old.s("title")));
+            super::tell(
+                app,
+                a.old,
+                &format!("「{}」는 이미 끝낸 「{}」에서 처리된 내용이라 새로 진행하지 않았어요.{sum}", new.s("title"), old.s("title")),
+                Value::Null,
+            );
         }
         _ => {
             if work::amend(app, a.old, &a.text).is_err() {
@@ -44,7 +54,12 @@ pub(super) fn apply(app: &A, a: &Amend) {
                 s.mark_job(a.old, "redo", None);
             }
             fold(app, &old, &new, "뒤에 들어온 요청에 맞게 고쳐서 진행해요.", "앞 일에 반영했어요.");
-            tell(s, a.old, &format!("「{}」는 앞서 맡긴 「{}」를 바꾸는 말로 보여서, 앞 일을 고쳐서 진행해요.", new.s("title"), old.s("title")));
+            super::tell(
+                app,
+                a.old,
+                &format!("「{}」는 앞서 맡긴 「{}」를 바꾸는 말로 보여서, 앞 일을 고쳐서 진행해요.", new.s("title"), old.s("title")),
+                Value::Null,
+            );
         }
     }
 }
@@ -64,15 +79,6 @@ fn fold(app: &A, old: &Row, new: &Row, note: &str, why: &str) {
     work::kick(app);
 }
 
-/// 앞 일의 스레드에 알린다.
-fn tell(s: &Store, job: i64, text: &str) {
-    let id = s.add_talk("hub", text, true, json!({"job": job}));
-    if let Some(t) = threads::of(s, "job", job) {
-        threads::attach(s, "talk", id, t);
-    }
-    s.changed();
-}
-
 /// 프로젝트가 달라진 바로잡기: 앞 일은 멈추고 새 일이 이어받는다. 새 일의 글에 앞서 맡긴 말과 붙은 것을 함께 둔다.
 fn redirect(app: &A, old: &Row, new: &Row) {
     let s = &app.store;
@@ -88,10 +94,11 @@ fn redirect(app: &A, old: &Row, new: &Row) {
         super::plan::keep_seat(s, new.i("id"), t);
     }
     let place = new.os("topic").map(|t| format!("{t} 쪽에서 ")).unwrap_or_default();
-    tell(
-        s,
+    super::tell(
+        app,
         new.i("id"),
         &format!("「{}」는 앞서 맡긴 「{}」를 바로잡는 말로 알아들었어요. 그 일은 멈추고 {place}이어서 해요.", new.s("title"), old.s("title")),
+        Value::Null,
     );
 }
 
