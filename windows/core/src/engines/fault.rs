@@ -23,7 +23,7 @@ static LOGIN: LazyLock<Regex> =
 /// 인터넷이 끊겼거나 회사 서버가 받지 않는다.
 static NETWORK: LazyLock<Regex> = LazyLock::new(|| {
     words(
-        r"error sending request|stream disconnected|unable to connect|fetch failed|connection[ _](?:error|refused|reset|closed|failed)|network (?:error|is unreachable)|could not resolve|getaddrinfo|dns error|\b(?:ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH)\b",
+        r"error sending request|stream disconnected|unable to connect|fetch failed|connection[ _](?:error|refused|reset|closed|failed)|network (?:error|is unreachable)|could not resolve|getaddrinfo|dns error|dial tcp|no such host|\b(?:ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH)\b",
     )
 });
 /// 정상 답 속의 "quota", "429" 같은 낱말에 걸리지 않게 안내문 꼴만 본다.
@@ -32,6 +32,8 @@ static NOTICE: LazyLock<Regex> = LazyLock::new(|| {
         r"quota (reached|exceeded|exhausted)|usage limit|rate limit (reached|exceeded)|limit reached|hit your [\w\- ]*limit|out of (extra )?usage|RESOURCE_EXHAUSTED|too many requests",
     )
 });
+/// Gemini 는 시작하지 못한 까닭도 답 자리에 적고 정상으로 끝낸다: "⚠ failed to construct executor: …"
+static NOT_BEGUN: LazyLock<Regex> = LazyLock::new(|| words(r"^⚠\s*(?:error|failed to|could not|cannot|unable to)\b"));
 static RESET: LazyLock<Regex> = LazyLock::new(|| words(r"(?:resets?|try again|retry|available)(?: again)? in ((?:\s*\d+\s*[a-z]+,?(?: and)?)+)"));
 static SPAN: LazyLock<Regex> = LazyLock::new(|| words(r"(\d+)\s*([a-z]+)"));
 static SUMMARY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\s*요약\s*[:：]").unwrap());
@@ -99,7 +101,7 @@ pub fn reset_in(why: &str) -> Option<f64> {
     (1..=8 * 86400).contains(&sec).then_some(sec as f64)
 }
 
-/// 끝난 결과를 마지막으로 본다: 한도 안내만 온 것과 빈 답은 끝남이 아니다.
+/// 끝난 결과를 마지막으로 본다: 한도 안내만 온 것, 시작하지 못했다는 말, 빈 답은 끝남이 아니다.
 pub fn settle(mut out: Outcome) -> Outcome {
     let text = out.text.trim().to_string();
     let short = text.chars().count() <= 300 && !korean(&text);
@@ -107,6 +109,10 @@ pub fn settle(mut out: Outcome) -> Outcome {
         _ if billing(&text) && (!out.ok() || short) => Fail::Limit,
         _ if out.ok() && limit_notice(&text) => Fail::Limit,
         _ if out.ok() && text.is_empty() && out.data.is_none() => Fail::Down,
+        _ if out.ok() && NOT_BEGUN.is_match(&text) && !korean(&text) => match classify(&text) {
+            Fail::Other => Fail::Down,
+            known => known,
+        },
         _ => return out,
     };
     out.fail = Some(fail);
@@ -131,6 +137,15 @@ mod tests {
         assert_eq!(answer("").fail, Some(Fail::Down));
         assert_eq!(answer("사용 한도(usage limit)는 다섯 시간마다 풀려요.").fail, None);
         assert_eq!(answer("Rate limit exceeded 를 고쳤음\n요약: rate limit exceeded").fail, None);
+    }
+
+    #[test]
+    fn a_run_that_never_began_is_not_an_answer() {
+        let cut = answer("⚠ failed to construct executor: fetching models: dial tcp: lookup example.com: no such host");
+        assert!(cut.fail == Some(Fail::Down) && cut.offline());
+        assert_eq!(answer("⚠ failed to construct executor: unknown component").fail, Some(Fail::Down));
+        assert_eq!(answer("⚠ Failed to 로 시작하는 줄을 지웠어요.").fail, None);
+        assert_eq!(answer("The build failed to start, so I fixed the path.").fail, None);
     }
 
     #[test]
