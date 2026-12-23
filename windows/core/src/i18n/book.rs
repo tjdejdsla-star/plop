@@ -21,6 +21,8 @@ struct Mold {
     anchor: String,
     /// 자리와 말이 이어진 짧은 틀("{1} 메모"). 사용자가 적은 글도 이 꼴이라 다 옮겨질 때만 쓴다
     tied: bool,
+    /// 따옴표 안이 사용자가 지은 이름이 아니라 plop 의 권한 종류 이름인 틀. 이때만 따옴표 안도 옮긴다
+    kinds: bool,
 }
 
 pub struct Book {
@@ -53,6 +55,9 @@ impl Book {
             }
             if let Some(m) = mold(&k, &v) {
                 b.molds.push(m);
+            }
+            if let Some((k, v)) = bare_half(&k, &v) {
+                b.exact.entry(k).or_insert(v);
             }
             b.exact.insert(k, v);
         }
@@ -124,15 +129,15 @@ impl Book {
                 if !fits(&m.segs, s, &mut got) || got.iter().any(|(_, v)| across(v)) {
                     return None;
                 }
-                let out = self.fill(&m.say, &got, depth);
+                let out = self.fill(m, &got, depth);
                 (!m.tied || left(&out) == 0).then_some(out)
             })
     }
 
     /// 잡힌 자리를 옮긴 글에 넣는다.
-    fn fill(&self, say: &Value, got: &[(u8, &str)], depth: u8) -> String {
+    fn fill(&self, m: &Mold, got: &[(u8, &str)], depth: u8) -> String {
         let number = got.iter().map(|(_, v)| v.trim()).find(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_digit() || c == '.' || c == ','));
-        let text = pick(say, number);
+        let text = pick(&m.say, number);
         let mut out = String::with_capacity(text.len() + 16);
         for seg in segs(&text) {
             match seg {
@@ -141,7 +146,7 @@ impl Book {
                     None => out.push_str(&format!("{{{n}}}")),
                     Some((_, v)) => {
                         let v = bare(v);
-                        let quoted = out.ends_with(['\'', '"', '‘', '“', '「', '『']); // 따옴표 안은 제목이나 이름이라 그대로
+                        let quoted = !m.kinds && out.ends_with(['\'', '"', '‘', '“', '「', '『']); // 따옴표 안은 제목이나 이름이라 그대로
                         if !has_hangul(v) || quoted {
                             out.push_str(v);
                         } else {
@@ -173,9 +178,17 @@ impl Book {
     }
 }
 
+/// 권한 카드의 "허용하면 …"은 앱이 앞말을 붙여 보이느라 떼고 보낸다(store/asks.rs). 뗀 글도 같은 사전으로 옮긴다.
+fn bare_half(k: &str, v: &Value) -> Option<(String, Value)> {
+    let rest = k.strip_prefix("허용하면 ").or_else(|| k.strip_prefix("거절하면 "))?;
+    let say = ["If you allow this, ", "If you decline, ", "If you deny, "].iter().find_map(|l| v.as_str()?.strip_prefix(l))?;
+    let first = say.chars().next()?;
+    Some((rest.into(), json!(format!("{}{}", first.to_uppercase(), &say[first.len_utf8()..]))))
+}
+
 /// 옮긴 조각이 문장 가운데 들어가면 첫 글자를 작게: "Tomorrow night" → "tomorrow night"
 fn settle(before: &str, was: &str, t: String) -> String {
-    let inside = before.trim_end().chars().last().is_some_and(|c| !".!?:".contains(c));
+    let inside = before.trim_end().chars().last().is_some_and(|c| !".!?:'\"“‘".contains(c));
     let mut c = t.chars();
     let capital = c.next().is_some_and(|c| c.is_ascii_uppercase()) && c.next().is_some_and(|c| c.is_ascii_lowercase());
     if inside && capital && !was.starts_with(|c: char| c.is_ascii_alphabetic()) && !proper(&t) {
@@ -240,7 +253,7 @@ fn mold(key: &str, say: &Value) -> Option<Mold> {
     let weight = lits.iter().map(|l| l.chars().count()).sum();
     let anchor = lits.iter().max_by_key(|l| l.chars().count()).map(|l| l.trim().to_string()).unwrap_or_default();
     let few = lits.iter().map(|l| count(l)).sum::<usize>() < if key.ends_with('기') { 6 } else { 5 };
-    Some(Mold { say: say.clone(), weight, anchor, tied: touching && few, segs })
+    Some(Mold { say: say.clone(), weight, anchor, tied: touching && few, kinds: key.starts_with("'{1}' 종류"), segs })
 }
 
 /// 틀에 맞나. 자리는 되도록 짧게 잡는다. 같은 자리가 두 번 나오면 처음 것을 쓴다.
@@ -302,6 +315,19 @@ mod tests {
         assert_eq!(b.say("'여행 준비' 스레드를 열었어요."), "'여행 준비' 스레드를 열었어요.");
         assert_eq!(b.say("'여행 준비' 스레드를 열었어요"), "Opened '여행 준비'");
         assert_eq!(b.say("여행 메모"), "여행 메모"); // 사용자가 적은 말은 반만 옮기지 않는다
+    }
+
+    #[test]
+    fn a_kind_of_permission_is_translated_inside_quotes() {
+        let b = book(json!({"'{1}' 종류예요. 처음 한 번만 물어요.": "This is a '{1}' action.", "프로그램 실행": "Run programs"}));
+        assert_eq!(b.say("'프로그램 실행' 종류예요. 처음 한 번만 물어요."), "This is a 'Run programs' action.");
+    }
+
+    #[test]
+    fn the_half_after_if_you_allow_is_translated_too() {
+        let (k, v) = bare_half("허용하면 지워져요.", &json!("If you allow this, it will be deleted.")).unwrap();
+        assert_eq!((k.as_str(), v), ("지워져요.", json!("It will be deleted.")));
+        assert!(bare_half("지워져요.", &json!("Deleted.")).is_none());
     }
 
     #[test]
