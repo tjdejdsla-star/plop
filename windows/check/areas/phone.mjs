@@ -15,7 +15,7 @@ export async function run(t) {
     await relay(t, far);
     await forget(t, far);
     await shares(t, far);
-    t.cannot('아이폰으로 QR 찍기', '진짜 아이폰과 카메라가 있어야 함. 여기서는 QR 에 담긴 글로 흉내 폰이 들어온다');
+    t.cannot('아이폰으로 QR 찍기', '진짜 아이폰과 카메라가 있어야 해요. 여기서는 QR 에 담긴 글로 흉내 낸 폰이 들어와 봐요');
   } finally {
     far.stop();
   }

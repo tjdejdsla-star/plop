@@ -68,7 +68,7 @@ export class Hand {
   /// 여기서는 해 볼 수 없는 기능과 까닭.
   cannot(what, why) { this.ledger.cannot(what, why); }
   /// 보이지만 일부러 누르지 않는 단추와 까닭.
-  leave(button, why) { this.ledger.leave(button, why); }
+  leave(what, why, button) { this.ledger.leave(what, why, button); }
 
   /// 지금 화면을 찍어 둔다.
   async shot(name) {
