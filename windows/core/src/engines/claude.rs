@@ -282,14 +282,14 @@ impl Engine for Claude {
 
     /// "/usage" 는 모델을 부르지 않고 공식 사용량 글을 준다. 프로젝트 설정이 끼지 않게 임시 폴더에서 묻는다.
     fn quota(&self) -> Option<Quota> {
-        let (p, req) = (self.program()?, Req { cwd: std::env::temp_dir(), ..Req::new(Role::Plan, "/usage") });
+        let (p, req) = (self.program()?, Req { cwd: std::env::temp_dir(), ..Req::new(Role::Plan, "") });
         let ask = |args: &[&str], input: Option<&[u8]>| {
             let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
             let said = proc::output(&mut self.command(&p, &args, &req), input, QUOTA).map(|o| o.out).unwrap_or_default();
             said.find('{').map(|i| parse(said[i..].trim())).unwrap_or_default()
         };
         let who = ask(MAKER.status, None);
-        let text = ask(&["-p", "--output-format", "json", "--strict-mcp-config"], Some(req.prompt.as_bytes()));
+        let text = ask(&["-p", "--output-format", "json", "--strict-mcp-config"], Some(b"/usage"));
         let of = |names: [&str; 2]| names.iter().map(|n| st(&who[*n]).trim()).find(|v| !v.is_empty()).unwrap_or("").to_string();
         let q =
             Quota { plan: of(["planTier", "subscriptionType"]), account: of(["email", "accountEmail"]), windows: claude_usage::windows(st(&text["result"])) };

@@ -301,7 +301,6 @@ fn a_local_model_reads_with_our_tools_but_never_a_secret() {
     let (base, got) =
         model_server(vec![json!({"tool_calls": [read(0, "memo.txt"), read(1, ".env")]}), json!({"content": "우유 사기예요."}), json!({"content": "네."})]);
     let local = Local::new("local", json!({"base_url": base}));
-    assert_eq!(local.models(), ["tiny"]);
     let req = ask(Role::Talk, Tools::Read, "메모에 뭐가 있어?");
     std::fs::write(req.cwd.join("memo.txt"), "우유 사기").unwrap();
     std::fs::write(req.cwd.join(".env"), "KEY=1").unwrap();

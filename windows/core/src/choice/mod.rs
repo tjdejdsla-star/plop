@@ -13,6 +13,8 @@ pub use routes::answer_card;
 pub const PIECE: Piece = Piece { name: "choice", routes: routes::add, finished: carry::finished, every: 60, tick: carry::tick, ..Piece::NONE };
 
 pub const KIND: &str = "고르기";
+/// 멈춘 일의 카드를 내리며 남기는 말
+pub const STOPPED: &str = "일을 멈춰서 내렸어요";
 /// 이만큼 답이 없으면 내려간다(추천대로 둔 채).
 const TTL: f64 = 3.0 * 86400.0;
 const MAX_OPTIONS: usize = 4;

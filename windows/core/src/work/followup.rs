@@ -109,8 +109,8 @@ fn back(app: &A, j: &Row, follow: Option<String>, plan: Option<Value>) {
         f["plan"] = p;
     }
     app.store.update_job(j.i("id"), f);
-    if let Some(text) = follow.filter(|_| ["done", "failed", "canceled"].contains(&j.s("status")) && has_result(j)) {
-        threads::again(&app.store, j, &text); // 끝냈던 일을 다시 시키면 차례가 하나 는다
+    if let Some(text) = &follow {
+        threads::again(&app.store, j, text);
     }
     if let Some(p) = j.oi("parent").filter(|p| *p > 0) {
         app.store.update_job(p, json!({"status": "running", "step": 2, "error": null, "finished": null}));

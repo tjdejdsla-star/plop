@@ -113,10 +113,15 @@ pub struct Req {
 }
 
 impl Req {
+    /// 화면이 한국어가 아니면 그 말로 답하라는 한 단락이 글 끝에 붙는다.
     pub fn new(role: Role, prompt: impl Into<String>) -> Req {
+        let (mut prompt, rule): (String, _) = (prompt.into(), crate::i18n::ai_rule());
+        if !rule.is_empty() && !prompt.contains("[Language]") {
+            prompt = format!("{}\n\n{rule}", prompt.trim_end());
+        }
         Req {
             role,
-            prompt: prompt.into(),
+            prompt,
             system: String::new(),
             model: String::new(),
             effort: String::new(),
