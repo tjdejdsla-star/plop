@@ -18,8 +18,9 @@ const PAGE: &[(&str, &str)] = &[
     ),
     (",['google','Google','메일 보내기·Drive']]", "]"),
     ("if(!ga.length)ga.push(s3r('Google',", "if(0)ga.push(s3r('Google',"),
-    // 이 PC 의 화면을 보는 기능이 없어, 켜질 때마다 있는지 묻지 않는다
+    // 이 PC 의 화면을 보는 기능이 없어, 켜질 때마다도 내 차례를 열 때마다도 있는지 묻지 않는다
     ("function macViewAsk(){ if(!live||vwApp()) return; ", "function macViewAsk(){ return; "),
+    ("function mwWant(){ return live&&", "function mwWant(){ return false&&"),
     // iPhone 앱은 아직 컴퓨터 한 대만 기억한다. Mac 과 잇던 것이 말없이 끊기지 않게 찍기 전에 알린다
     ("남에게 보이지 마세요.</small>", "남에게 보이지 마세요.</small><small>다른 컴퓨터와 잇던 iPhone 이면 그 연결은 끊겨요.</small>"),
     // 여러 PC 잇기는 윈도우에 아직 없다. 붙이는 칸을 보이지 않는다

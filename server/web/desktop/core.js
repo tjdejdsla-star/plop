@@ -11,10 +11,11 @@ let node,ui,liveFeedTimer,paintTimer,toastTimer,contentRequest,inspectorRequest,
 const q=(selector,el=ui)=>el?.querySelector(selector), qa=(selector,el=ui)=>[...el.querySelectorAll(selector)];
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('plop.desktop.1.'+key))??fallback}catch{return fallback}};
 function write(key,data){try{ localStorage.setItem('plop.desktop.1.'+key,JSON.stringify(data)); }catch{}}
+const baseSide=()=>clamp(256,Math.round(innerWidth*.156),300);   // 처음 켤 때와 '기본 너비'가 같은 목록 너비
 const X={
   index:null, on:false, aux:'', pick:null, keep:null, offline:false, syncing:false, again:false, project:'', thread:0,
   at:-1, trail:[], tabs:[], room:null, log:null, limit:80, loading:true, loadError:'', activity:read('activity',false),
-  hidden:read('hidden',false), side:read('width',clamp(256,Math.round(innerWidth*.156),300)), split:read('split',.5), inspect:read('inspect',true),
+  hidden:read('hidden',false), side:read('width',baseSide()), split:read('split',.5), inspect:read('inspect',true),
   subtle:read('subtle',false), folded:new Set(read('folded',[])), filter:'', find:'', tool:'', of:'', job:0,
   tab:read('inspector','preview'), file:'', panel:null, patch:null, trailFiles:[], folder:'', fileData:null,
   device:read('device','phone'), meta:read('meta2',false), compare:false, pin:false, locate:false,
@@ -109,7 +110,7 @@ function empty(label,body='',action='',name=''){
  return `<div class="empty">${name?ic(name):''}<strong>${esc(label)}</strong>${body?'<p>'+esc(body)+'</p>':''}${action}</div>`
 }
 const noAI=()=>!!D.firstrun?.no_ai;
-const draft=()=>{const key=currentKey();if(!X.drafts.has(key))X.drafts.set(key,{text:'',files:[],engine:'',targets:[],room:'',whole:false,retry:null});return X.drafts.get(key)};
+const draft=()=>{const key=currentKey();if(!X.drafts.has(key))X.drafts.set(key,{text:keptTexts()[key]||'',files:[],engine:'',targets:[],room:'',whole:false,retry:null});return X.drafts.get(key)};
 const rowsHere=()=>X.thread?ids().filter(t=>t.id===X.thread):X.project?group(X.project):ids();
 const scopedJob=()=>X.job?(ids().find(t=>t.job===X.job)||item(X.owner)):item(X.thread);
 const asList=v=>Array.isArray(v)?v:[];

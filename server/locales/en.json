@@ -6849,6 +6849,7 @@
   "맡길 AI · {1}": "AI · {1}",
   "한 번에 10개, 모두 72MB 까지 붙일 수 있어요": "Attach up to 10 files, 72 MB in total",
   "파일은 20MB, 영상은 70MB 까지 붙일 수 있어요": "Files up to 20 MB, videos up to 70 MB",
+  "빈 파일과 폴더는 붙일 수 없어요": "Empty files and folders can’t be attached",
   "보낼 스레드가 바뀌었어요. 보낼 곳을 봐 주세요": "The thread changed. Check where this is going",
   "Mac 과 연결이 끊겼어요. 연결되면 다시 보내 주세요": "Lost the connection to your Mac. Send it again once you’re connected",
   "적은 글이 바뀌었어요. 다시 보내 주세요": "Your text changed. Please send it again",

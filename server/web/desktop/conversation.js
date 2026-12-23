@@ -180,6 +180,13 @@ async function decide(d){
   ibLoad(true);cardsLoad(true);await refresh();renderDecision()
  }
 }
+/* 쓰던 글은 이 컴퓨터에서 연 창에만 남긴다. 윈도우에서는 창을 닫으면 화면이 통째로 사라져, 남기지 않으면 글을 잃는다. 첨부와 보낼 곳은 남기지 않는다 */
+const keptTexts=()=>macHere()?read('drafts',{}):{};
+function keepText(key=currentKey()){
+ if(!macHere())return;
+ const {[key]:was='',...rest}=keptTexts(),text=X.drafts.get(key)?.text||'';
+ if(text!==was)write('drafts',Object.fromEntries(Object.entries(text.trim()?{...rest,[key]:text}:rest).slice(-20)))
+}
 function loadDraft(){
  const d=draft(),el=q('#entry');el.value=d.text;
  fitInput();renderControls()
@@ -210,13 +217,14 @@ function renderControls(){
  if(lock)for(const b of qa('#composer .inputActions button'))b.disabled=true
 }
 function addText(s,top=false){
- const d=draft(),el=q('#entry');d.text=(top?[s,d.text]:[d.text,s]).filter(Boolean).join('\n');
+ const d=draft(),el=q('#entry');d.text=(top?[s,d.text]:[d.text,s]).filter(Boolean).join('\n');keepText();
  el.value=d.text;fitInput();renderControls();el.focus();el.setSelectionRange(el.value.length,el.value.length)
 }
 function addFiles(list){
  const d=draft(),files=[...list],bytes=files.concat(d.files.map(x=>x.file)).reduce((n,f)=>n+f.size,0);
  if(files.length+d.files.length>10||bytes>72*1024*1024){message('한 번에 10개, 모두 72MB 까지 붙일 수 있어요');return}
- if(files.some(f=>!f.size||f.size>(/^video\//.test(f.type)?70:20)*1024*1024)){message('파일은 20MB, 영상은 70MB 까지 붙일 수 있어요');return}
+ if(files.some(f=>!f.size)){message('빈 파일과 폴더는 붙일 수 없어요');return}
+ if(files.some(f=>f.size>(/^video\//.test(f.type)?70:20)*1024*1024)){message('파일은 20MB, 영상은 70MB 까지 붙일 수 있어요');return}
  d.files.push(...files.map(file=>({file,id:rid()})));renderControls()
 }
 async function serialized(f){
@@ -270,18 +278,19 @@ async function sendRequest(){
   const ok=payload.targets?reply?.ok===true&&reply.entry&&reply.parts?.length===payload.targets.length:
    Array.isArray(reply?.parts)||reply?.talk?.id||reply?.ok===true;
   if(!ok)throw Error('receipt');
-  if(d.text===text)d.text='';
+  if(d.text===text){d.text='';keepText(key)}
   d.files=d.files.filter(f=>!files.includes(f));
   if(d.targets===targets){d.targets=[];d.whole=false}
   if(d.folder===folder)d.folder=null;
+  X.near=null;   // 방금 쓴 폴더가 다음 메뉴에 나오게
   if(!p&&!id)d.room='';
   if(d.perm===mode)delete d.perm;
   d.retry=null;
   const parts=asList(reply.parts);
   if(reply.folder?.path||payload.targets)message((reply.folder?.path?reply.folder.path.split('/').pop()+' · ':'')+(payload.targets?parts.length+'개 스레드에 보냈어요':'보냈어요'));
   if(key===currentKey()){loadDraft();q('#entry').focus();X.positions.delete(key)}
-  const atHome=isHome()&&key===currentKey();
-  if(atHome)for(const part of parts)if(part.thread)FRESH.add(part.thread)
+  const atHome=isHome()&&key===currentKey(),at=Date.now();
+  if(atHome)for(const part of parts)if(part.thread)FRESH.set(part.thread,at);
   await refresh(true);
   if(atHome)splitAtHome(parts,seenTalk);
   if(key===currentKey()&&!atHome){

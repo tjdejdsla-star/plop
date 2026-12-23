@@ -49,7 +49,7 @@ function showPanel(tab,force=true){
 function look(d){
  const t=item(d.id),job=Number(d.job)||t?.job;
  if(!job){if(t)visit(t.project,t.id);else message('아직 결과가 없어요');return}
- if(!inWork()&&t){visit(t.project,t.id)}
+ if(!inWork()){if(!t){pickMade(job);return}visit(t.project,t.id)}   // 홈과 메모에는 결과를 보일 자리가 없다
  X.pin=false;chooseJob(job,false,t?.id,false);showPanel('preview',!X.panel||+X.panel?.id!==job);
  renderConversation()
 }
