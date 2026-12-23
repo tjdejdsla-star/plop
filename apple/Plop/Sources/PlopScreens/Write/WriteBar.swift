@@ -49,7 +49,7 @@ public struct WriteBar: View {
         case .thread(let id): line.thread = id
         case .room(let name): line.project = name
         case .job(let id): line.job = id
-        case .memo(let id): line.refs = ["memo:\(id)"]
+        case .memo(let id): line.refs = [.memo(id)]
         }
         plop.send(line)
         sent(line)

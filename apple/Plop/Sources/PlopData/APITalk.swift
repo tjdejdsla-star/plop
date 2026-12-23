@@ -24,6 +24,24 @@ public struct Line: Sendable, Equatable, Identifiable, Codable {
         }
     }
 
+    /// 말에서 @ 로 가리킨 것 하나.
+    public enum Ref: Sendable, Hashable, Codable {
+        case project(String)
+        case thread(Int)
+        case memo(Int)
+        /// 그 일이 만든 파일.
+        case file(job: Int)
+
+        var body: JSON {
+            switch self {
+            case .project(let name): ["kind": "project", "id": .string(name)]
+            case .thread(let id): ["kind": "thread", "id": .int(id)]
+            case .memo(let id): ["kind": "memo", "id": .int(id)]
+            case .file(let job): ["kind": "file", "id": .int(job)]
+            }
+        }
+    }
+
     /// 두 번 닿아도 한 번만 받게 하는 표.
     public var id: String
     public var text: String
@@ -42,13 +60,13 @@ public struct Line: Sendable, Equatable, Identifiable, Codable {
     public var level: String?
     /// 소식을 보내온 쪽에 하는 말.
     public var agent: String?
-    /// 메모나 결과를 가리켜 말할 때.
-    public var refs: [String]
+    /// @ 로 가리킨 것들.
+    public var refs: [Ref]
     public var at: Date
 
     public init(
         _ text: String, mode: Mode = .auto, files: [Attachment] = [], thread: Int? = nil, job: Int? = nil, project: String? = nil,
-        engine: String? = nil, model: String? = nil, folder: String? = nil, level: Level? = nil, agent: String? = nil, refs: [String] = []
+        engine: String? = nil, model: String? = nil, folder: String? = nil, level: Level? = nil, agent: String? = nil, refs: [Ref] = []
     ) {
         id = "app-" + UUID().uuidString.lowercased()
         self.text = text
@@ -78,7 +96,7 @@ public struct Line: Sendable, Equatable, Identifiable, Codable {
         if let folder { out["folder"] = .string(folder) }
         if let level { out["perm"] = .string(level) }
         if let agent { out["to"] = .string(agent) }
-        if !refs.isEmpty { out["refs"] = JSON(refs) }
+        if !refs.isEmpty { out["refs"] = .array(refs.map(\.body)) }
         return .object(out)
     }
 }
