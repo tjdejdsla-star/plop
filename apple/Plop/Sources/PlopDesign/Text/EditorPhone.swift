@@ -55,9 +55,10 @@ final class EditorDriver: NSObject, UITextViewDelegate {
 
     /// 바깥에서 정한 초점으로 옮긴다. 화면을 그리는 도중이라 다음 차례로 미룬다.
     func settleFocus(_ view: EditorView) {
-        guard let focus = setup.focus, view.window != nil, focus.wrappedValue != view.isFirstResponder else { return }
-        let wants = focus.wrappedValue
+        guard let focus = setup.focus, view.window != nil, setup.wants != view.isFirstResponder else { return }
         Task { @MainActor in
+            // 그 사이 사람이 칸을 눌렀을 수 있어 지금 값을 다시 읽는다
+            let wants = focus.wrappedValue
             guard view.isFirstResponder != wants else { return }
             if wants { view.becomeFirstResponder() } else { view.resignFirstResponder() }
         }
@@ -94,6 +95,12 @@ final class EditorView: UITextView {
             textStorage.setAttributes(setup.look, range: NSRange(location: 0, length: textStorage.length))
         }
         accessibilityHint = setup.hint
+    }
+
+    /// 화면에 붙기 전에 정해 둔 초점은 붙은 뒤에야 옮길 수 있다.
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        driver?.settleFocus(self)
     }
 
     /// 바깥에서 글을 바꿨을 때. 조합하던 글자는 버리고 커서를 끝으로 보낸다.

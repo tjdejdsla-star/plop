@@ -8,12 +8,13 @@ public struct Field: View {
     private let problem: String?
     private let done: () -> Void
     @Binding private var text: String
+    @Binding private var focus: Bool
     @FocusState private var typing: Bool
 
-    /// problem 이 있으면 칸 아래에 무엇이 잘못됐는지 적는다. secret 은 열쇠와 비밀번호.
+    /// problem 이 있으면 칸 아래에 무엇이 잘못됐는지 적는다. secret 은 열쇠와 비밀번호. focus 로 바깥에서 초점을 옮긴다.
     public init(
         _ text: Binding<String>, _ hint: String, _ icon: Icon? = nil, secret: Bool = false,
-        problem: String? = nil, done: @escaping () -> Void = {}
+        problem: String? = nil, focus: Binding<Bool>? = nil, done: @escaping () -> Void = {}
     ) {
         _text = text
         self.hint = hint
@@ -21,6 +22,7 @@ public struct Field: View {
         self.secret = secret
         self.problem = problem
         self.done = done
+        _focus = focus ?? .constant(false)
     }
 
     public var body: some View {
@@ -49,6 +51,8 @@ public struct Field: View {
         .type(pick(.row, .body))
         .foregroundStyle(Tone.strong)
         .focused($typing)
+        .onChange(of: focus, initial: true) { if focus != typing { typing = focus } }
+        .onChange(of: typing) { if focus != typing { focus = typing } }
         .onSubmit(done)
     }
 

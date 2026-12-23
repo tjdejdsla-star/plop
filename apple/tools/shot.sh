@@ -3,6 +3,7 @@
 #   tools/shot.sh mac [쪽…]      갤러리를 Mac 에서. 쪽을 안 적으면 모두
 #   tools/shot.sh phone [쪽…]    갤러리를 이 자리만의 아이폰 시뮬레이터에서
 #   tools/shot.sh check [phone]  입력칸의 한글 조합, 자라는 높이, 치는 빠르기를 살핀다
+#   tools/shot.sh press          Mac 에서 메뉴, 되묻기, 되돌리기, 너비 끌기를 실제로 눌러 살핀다
 #   tools/shot.sh clean          그 시뮬레이터를 지운다
 # 바꿀 수 있는 것: LOOK="light dark"  TEXT=large(또는 xxxLarge, accessibility1…)  SIZE=1180x800  WAIT=2  WORDS=ko(또는 en)
 #   NOBUILD=1 은 새로 짓지 않는다. APP=…/plop.app 은 갤러리 대신 그 앱을 찍는다.
@@ -109,9 +110,12 @@ check)
         build "platform=macOS,arch=arm64" && build/dd-shot/Build/Products/Debug/shot.app/Contents/MacOS/shot -shot check -size 500x700
     fi
     ;;
+press)
+    build "platform=macOS,arch=arm64" && build/dd-shot/Build/Products/Debug/shot.app/Contents/MacOS/shot -shot press -size 900x600
+    ;;
 clean)
     phone=$(device)
     [ -n "$phone" ] && xcrun simctl shutdown "$phone" 2>/dev/null; [ -n "$phone" ] && xcrun simctl delete "$phone"
     ;;
-*) sed -n '2,10p' "$0" ;;
+*) sed -n '2,11p' "$0" ;;
 esac

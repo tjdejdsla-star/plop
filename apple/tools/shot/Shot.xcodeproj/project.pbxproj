@@ -9,10 +9,12 @@
 		5A0700000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShotApp.swift; sourceTree = "<group>"; };
 		5A0700000000000000000011 = {isa = PBXBuildFile; fileRef = 5A0700000000000000000012; };
 		5A0700000000000000000012 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Check.swift; sourceTree = "<group>"; };
+		5A0700000000000000000013 = {isa = PBXBuildFile; fileRef = 5A0700000000000000000014; };
+		5A0700000000000000000014 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Press.swift; sourceTree = "<group>"; };
 		5A0700000000000000000003 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = shot.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		5A0700000000000000000004 = {isa = PBXGroup; children = (5A0700000000000000000002, 5A0700000000000000000012, 5A0700000000000000000005, ); sourceTree = "<group>"; };
+		5A0700000000000000000004 = {isa = PBXGroup; children = (5A0700000000000000000002, 5A0700000000000000000012, 5A0700000000000000000014, 5A0700000000000000000005, ); sourceTree = "<group>"; };
 		5A0700000000000000000005 = {isa = PBXGroup; children = (5A0700000000000000000003, ); name = Products; sourceTree = "<group>"; };
-		5A0700000000000000000006 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (5A0700000000000000000001, 5A0700000000000000000011, ); runOnlyForDeploymentPostprocessing = 0; };
+		5A0700000000000000000006 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (5A0700000000000000000001, 5A0700000000000000000011, 5A0700000000000000000013, ); runOnlyForDeploymentPostprocessing = 0; };
 		5A0700000000000000000007 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (5A0700000000000000000008, ); runOnlyForDeploymentPostprocessing = 0; };
 		5A0700000000000000000008 = {isa = PBXBuildFile; productRef = 5A0700000000000000000009; };
 		5A0700000000000000000009 = {isa = XCSwiftPackageProductDependency; productName = PlopDesign; };

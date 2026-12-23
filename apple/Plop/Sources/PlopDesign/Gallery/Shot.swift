@@ -53,7 +53,7 @@ public extension Shot {
         window.backgroundColor = .clear
         window.isOpaque = false
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(
+        window.contentView = ShotHost(
             rootView: content().shotLook(self).environment(\.appearsActive, window.front).frame(width: size.width, height: size.height)
         )
         // 배경 그림보다도 뒤에 깐다. 사람 눈에는 보이지 않지만 화면 서버는 그대로 그린다
@@ -66,6 +66,11 @@ public extension Shot {
         fflush(stdout)
         app.run()
     }
+}
+
+/// 앞에 나서지 않는 앱에서는 첫 누름이 창을 앞으로 부르는 데 쓰이고 버려진다. 스스로 눌러 살필 때 그러지 않게 한다.
+private final class ShotHost<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
 /// 앞에 나서지 않고 배경 그림에 가려져 있어도, 쓰고 있는 창처럼 움직이고 그린다. `-front NO` 면 뒤에 물러난 창처럼 그린다.

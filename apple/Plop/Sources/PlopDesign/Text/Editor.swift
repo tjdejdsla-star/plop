@@ -9,7 +9,9 @@ public struct Editor: View {
     private let hint: String
     private let lines: ClosedRange<Int>
     private let step: TypeStep
-    private let focus: Binding<Bool>?
+    /// 값이 없을 수도 있는 Binding 은 바뀌어도 화면이 다시 그려지지 않는다. 그래서 있는지는 따로 적는다.
+    @Binding private var focus: Bool
+    private let steered: Bool
     private let keys: ((EditorKey) -> Bool)?
     private let send: (() -> Void)?
     private let paste: (([Pasted]) -> Void)?
@@ -26,7 +28,8 @@ public struct Editor: View {
         self.hint = hint
         self.lines = lines
         self.step = step
-        self.focus = focus
+        _focus = focus ?? .constant(false)
+        steered = focus != nil
         self.keys = keys
         self.send = send
         self.paste = paste
@@ -35,7 +38,7 @@ public struct Editor: View {
     public var body: some View {
         EditorBox(text: $text, setup: EditorSetup(
             hint: hint, lines: lines, step: step, factor: step.factor(textSize), enabled: enabled,
-            focus: focus, keys: keys, send: send, paste: paste
+            focus: steered ? $focus : nil, wants: focus, keys: keys, send: send, paste: paste
         ))
         .overlay(alignment: .topLeading) {
             if text.isEmpty {
@@ -61,6 +64,7 @@ struct EditorSetup {
     let factor: CGFloat
     let enabled: Bool
     let focus: Binding<Bool>?
+    let wants: Bool
     let keys: ((EditorKey) -> Bool)?
     let send: (() -> Void)?
     let paste: (([Pasted]) -> Void)?

@@ -89,11 +89,10 @@ final class EditorDriver: NSObject, NSTextViewDelegate {
 
     /// 바깥에서 정한 초점으로 옮긴다. 화면을 그리는 도중이라 다음 차례로 미룬다.
     func settleFocus(_ view: EditorView) {
-        guard let focus = setup.focus, let window = view.window else { return }
-        let has = window.firstResponder === view
-        guard focus.wrappedValue != has else { return }
-        let wants = focus.wrappedValue
+        guard let focus = setup.focus, let window = view.window, setup.wants != (window.firstResponder === view) else { return }
         Task { @MainActor in
+            // 그 사이 사람이 칸을 눌렀을 수 있어 지금 값을 다시 읽는다
+            let wants = focus.wrappedValue
             guard (window.firstResponder === view) != wants else { return }
             window.makeFirstResponder(wants ? view : nil)
         }
@@ -167,6 +166,12 @@ final class EditorView: NSTextView {
     override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
         super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
         driver?.tell(self)
+    }
+
+    /// 창에 붙기 전에 정해 둔 초점은 붙은 뒤에야 옮길 수 있다.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        driver?.settleFocus(self)
     }
 
     override func becomeFirstResponder() -> Bool {

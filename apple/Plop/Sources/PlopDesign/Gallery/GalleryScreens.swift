@@ -82,7 +82,7 @@ struct WaitingPage: View {
 struct TalkPage: View {
     @State private var text = UserDefaults.standard.string(forKey: "typed") ?? ""
     @State private var typing = false
-    @State private var place = ScrollPosition(edge: UserDefaults.standard.bool(forKey: "end") ? .bottom : .top)
+    @State private var place = ScrollPosition()
     @State private var toasts = Toasts()
 
     var body: some View {
@@ -104,6 +104,7 @@ struct TalkPage: View {
             .frame(maxWidth: .infinity)
         }
         .toBottom($place)
+        .onAppear { typing = UserDefaults.standard.bool(forKey: "focus") }
         .toasts(toasts)
         .topBar {
             HeadBar("소개문 쓰기", kicker: "작은 전시회", back: isMac ? nil : {}) {

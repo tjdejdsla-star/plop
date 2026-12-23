@@ -2,12 +2,18 @@
 import PlopDesign
 import SwiftUI
 
-/// 찍을 화면. 이름이 check 면 사진 대신 스스로 살핀다.
+/// 찍을 화면. 이름이 check 나 press 면 사진 대신 스스로 살핀다.
 private struct Stage: View {
     let shot: Shot?
 
     var body: some View {
-        if shot?.name == "check" { CheckView() } else { Gallery(name: shot?.name ?? "tones") }
+        switch shot?.name {
+        case "check": CheckView()
+        #if os(macOS)
+        case "press": PressView()
+        #endif
+        default: Gallery(name: shot?.name ?? "tones")
+        }
     }
 }
 

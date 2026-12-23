@@ -21,6 +21,7 @@ typealias Tree = UIView
     var covered = false
     /// 그린 장 수. 바뀌어도 화면을 다시 그리게 하지 않는다.
     @ObservationIgnored var drawn = 0
+    @ObservationIgnored var turnFocus: (Bool) -> Void = { _ in }
     private(set) var failures = 0
 
     func expect(_ ok: Bool, _ what: String) {
@@ -41,6 +42,7 @@ typealias Tree = UIView
         expect(missing.isEmpty, "모든 그림이 이 기기에 있음 \(missing)")
         await settle()
         guard let box = find(in: root) else { return expect(false, "글 상자를 찾음") }
+        await focusing(box)
         await growing(box)
         await composing(box)
         await outside(box)
@@ -48,6 +50,16 @@ typealias Tree = UIView
         await speed(box)
         await frames(box)
         print(failures == 0 ? "모두 됨" : "틀린 것 \(failures)개")
+    }
+
+    private func focusing(_ box: TextBox) async {
+        expect(hasFocus(box), "처음부터 정해 둔 초점이 들어옴")
+        turnFocus(false)
+        await settle()
+        expect(!hasFocus(box), "바깥에서 초점을 거둠")
+        turnFocus(true)
+        await settle()
+        expect(hasFocus(box), "바깥에서 다시 초점을 줌")
     }
 
     private func growing(_ box: TextBox) async {
@@ -117,7 +129,10 @@ typealias Tree = UIView
         guard let dot = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==") else { return }
         paste(dot, in: box)
         try? await Task.sleep(for: .milliseconds(400))
-        if case .image(let data, _)? = pasted.first { expect(pasted.count == 1 && !data.isEmpty, "붙여 넣은 그림이 넘어옴") } else { expect(false, "붙여 넣은 그림이 넘어옴") }
+        if case .image(let data, _)? = pasted.first { expect(!data.isEmpty, "붙여 넣은 그림이 넘어옴") } else { expect(false, "붙여 넣은 그림이 넘어옴") }
+        #if os(macOS)
+        if case .file(let place)? = pasted.last { expect(place.lastPathComponent == "README", "붙여 넣은 파일이 넘어옴") } else { expect(false, "붙여 넣은 파일이 넘어옴") }
+        #endif
         expect(text.isEmpty, "그림을 붙여도 글은 그대로")
     }
 
@@ -130,14 +145,14 @@ typealias Tree = UIView
         }
     }
 
-    /// 다른 일로 Mac 이 바쁜 순간에 흔들리지 않게 가운데 값을 본다.
+    /// 이 앱이 셈에 쓴 시간만 재고 그 가운데 값을 본다. 다른 일로 Mac 이 바빠도 흔들리지 않는다.
     private func typing(_ box: TextBox, _ name: String) async {
         var spent: [Double] = []
         for _ in 0..<61 {
-            let start = CACurrentMediaTime()
+            let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
             put("가", in: box)
             box.window?.layoutNow()
-            spent.append((CACurrentMediaTime() - start) * 1000)
+            spent.append(Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1_000_000)
             try? await Task.sleep(for: .milliseconds(4))
         }
         spent.sort()
@@ -181,17 +196,19 @@ typealias Tree = UIView
 
 struct CheckView: View {
     @State private var bench = CheckBench()
+    @State private var typing = true
 
     var body: some View {
         VStack {
             Text("\(bench.noise)")
             Frames(bench.moving) { time in Tick(time: time) { bench.drawn += 1 } }.environment(\.resting, bench.covered)
-            Editor($bench.text, "메시지 입력", focus: .constant(true)) { bench.sent += 1 } paste: { bench.pasted += $0 }
+            Editor($bench.text, "메시지 입력", focus: $typing) { bench.sent += 1 } paste: { bench.pasted += $0 }
                 .opacity(bench.noise.isMultiple(of: 2) ? 1 : 0.99)
         }
         .padding()
         .groundwork()
         .task {
+            bench.turnFocus = { typing = $0 }
             if let root = Self.root { await bench.run(in: root) }
             fflush(stdout)
             exit(bench.failures == 0 ? 0 : 1)
@@ -223,6 +240,7 @@ private extension CheckBench {
     }
     func put(_ step: String, in box: TextBox) { box.insertText(step, replacementRange: nowhere) }
     func isMarked(_ box: TextBox) -> Bool { box.hasMarkedText() }
+    func hasFocus(_ box: TextBox) -> Bool { box.window?.firstResponder === box }
     func seen(_ box: TextBox) -> CGFloat { box.enclosingScrollView?.frame.height ?? 0 }
     func words(_ box: TextBox) -> String { box.string }
     func hasSymbol(_ name: String) -> Bool { NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil }
@@ -236,6 +254,9 @@ private extension CheckBench {
         board.setString("글", forType: .string)
         board.setData(image, forType: .png)
         expect((box as? EditorView)?.take(from: board) == false, "글이 함께 있으면 글로 봄")
+        board.clearContents()
+        board.writeObjects([URL(filePath: "/usr/share/dict/README") as NSURL])
+        expect((box as? EditorView)?.take(from: board) == true, "복사판의 파일을 알아봄")
         board.releaseGlobally()
     }
 
@@ -259,6 +280,7 @@ private extension CheckBench {
         if box.markedTextRange != nil { box.setMarkedText(step, selectedRange: NSRange(location: 1, length: 0)); box.unmarkText() } else { box.insertText(step) }
     }
     func isMarked(_ box: TextBox) -> Bool { box.markedTextRange != nil }
+    func hasFocus(_ box: TextBox) -> Bool { box.isFirstResponder }
     func seen(_ box: TextBox) -> CGFloat { box.frame.height }
     func words(_ box: TextBox) -> String { box.text }
     func hasSymbol(_ name: String) -> Bool { UIImage(systemName: name) != nil }
