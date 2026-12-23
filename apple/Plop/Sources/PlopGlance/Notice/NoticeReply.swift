@@ -8,6 +8,8 @@ public nonisolated struct NoticeReply: Sendable {
     public let call: Call
     /// 어느 컴퓨터의 알림인가. nil 이면 보고 있는 컴퓨터.
     public let computer: String?
+    /// 이 답으로 끝나는 내 차례의 표.
+    private let ask: String?
 
     /// 알림에 실린 것으로 할 말을 정한다. 할 말이 없는 단추(보기, 10분 뒤)면 nil.
     public init?(_ act: NoticeAct, _ info: [AnyHashable: Any], text: String? = nil) {
@@ -30,14 +32,16 @@ public nonisolated struct NoticeReply: Sendable {
         guard let call else { return nil }
         self.call = call
         computer = info["computer"] as? String
+        self.ask = act == .did ? todo.map { "mine:\($0)" } : call.path.hasPrefix("/ask/") ? ask.map { "ask:\($0)" } : nil
     }
 
     /// 전한다. 안 되면 보여도 되는 까닭을 준다.
-    public func give(by errand: (String?) throws(Errand.Trouble) -> Errand = { id throws(Errand.Trouble) in try Errand(to: id) }) async -> Answer.End {
+    public func give(in root: URL = .plop, by errand: (String?) throws(Errand.Trouble) -> Errand = { id throws(Errand.Trouble) in try Errand(to: id) }) async -> Answer.End {
         do throws(Errand.Trouble) {
             let hand = try errand(computer)
             do {
                 _ = try await within(.seconds(20)) { try await hand.wire.tell(call) }
+                if let ask, Errand.isShown(hand.computer.id, in: root) { Kept.settle(ask, in: root) }
                 return .done
             } catch {
                 return .failed((error as? Fault ?? .away).line)

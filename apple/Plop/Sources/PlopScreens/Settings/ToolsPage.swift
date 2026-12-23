@@ -187,7 +187,8 @@ private struct NetField: View {
 nonisolated extension SettingItem {
     static var tools: [SettingItem] {
         [
-            SettingItem(.tools, at: "links", say("바깥 서비스 연결"), say("구글 캘린더 메일 지메일 드라이브 노션 지라 피그마 커넥터 GitHub")),
+            SettingItem(.tools, at: "links", say("바깥 서비스 연결"), say("구글 캘린더 메일 지메일 드라이브 노션 지라 피그마 커넥터")),
+            SettingItem(.tools, at: "links.github", say("GitHub"), say("깃허브 로그인 저장소 PR 이슈 검사")),
             SettingItem(.tools, at: "links.chat", say("메신저 봇"), say("텔레그램 슬랙 알림 받기 봇")),
             SettingItem(.tools, at: "tools.servers", say("이어 둔 도구"), say("MCP 서버 플러그인 도구")),
             SettingItem(.tools, at: "tools.add", say("도구 더하기"), say("스킬 꾸러미 붙이기 주소 받기 언어")),

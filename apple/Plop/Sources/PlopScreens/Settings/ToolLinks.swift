@@ -12,13 +12,13 @@ struct LinkPart: View {
         GearLoaded(plop.gear.connectors) { all in
             SettingGroup(say("바깥 서비스"), hint: say("로그인은 그 서비스의 화면에서 해요. plop 은 비밀번호를 받지 않아요.")) {
                 ForEach(all) { ConnectorLine(connector: $0) }
-                CodeHostLine()
                 ForEach(Self.more, id: \.id) { JoinLine(id: $0.id, name: $0.name, about: $0.about) }
             } tail: {
                 GlassButton(say("다시 확인"), .retry, size: .small) { plop.lookConnectors() }
             }
             .here("links")
         }
+        GitHubCard()
         #if os(macOS)
         GoogleGroup()
         #endif
@@ -108,19 +108,6 @@ private struct JoinLine: View {
             if let new = await plop.join(service: id) { joining = new }
             if joining?.isReady == true { plop.lookConnectors() }
             isBusy = false
-        }
-    }
-}
-
-/// GitHub 는 이 컴퓨터의 gh 로그인을 그대로 쓴다.
-private struct CodeHostLine: View {
-    @Environment(Plop.self) private var plop
-
-    var body: some View {
-        if let host = plop.settings.gitHub {
-            LongRow("GitHub", host.state == .ready ? host.user ?? say("이어졌어요") : host.line ?? say("아직 이어지지 않았어요")) {
-                if host.state == .ready { Text(say("이어짐")).type(.sub).foregroundStyle(Tone.faint) }
-            }
         }
     }
 }

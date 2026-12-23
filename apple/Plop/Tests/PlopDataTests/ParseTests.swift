@@ -96,6 +96,7 @@ import Testing
     @Test func marks_paths_and_commands_are_not_shown() {
         #expect(Plain.line("## **회의록**을 `정리`했어요") == "회의록을 정리했어요")
         #expect(Plain.line("- [ ] 표 만들기") == "표 만들기")
+        #expect(Plain.line("PR #12 · 검사 3개 통과") == "PR #12 · 검사 3개 통과" && Plain.line("#7 표 만들기") == "표 만들기")
         #expect(Plain.line("[자세히](https://example.com/a) 봐 주세요") == "자세히 봐 주세요")
         #expect(Plain.line("/Users/someone/작업/표.xlsx 를 고쳤어요") == "표.xlsx 를 고쳤어요")
         #expect(Plain.line("git push origin main") == nil)

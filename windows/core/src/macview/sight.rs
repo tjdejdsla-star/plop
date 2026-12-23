@@ -21,6 +21,8 @@ const PATIENCE: Duration = Duration::from_secs(30);
 const AHEAD: u64 = 256;
 /// 화면 공유가 로그인 앞에 하는 말은 이보다 짧다. 넘었으면 암호가 맞아 그림이 오고 있는 것이다
 const GREETING: usize = 2048;
+/// Mac 에서 끊으면 그 폰은 이만큼 다시 열지 못한다. 폰이 저절로 다시 잇는 것보다 길어야 끊은 것이 끊은 것이다
+const SHUT_OUT: Duration = Duration::from_secs(10);
 /// 화면 공유가 받지 않으면 이만큼 기다린다
 const STUCK: Duration = Duration::from_secs(10);
 
@@ -28,6 +30,7 @@ pub enum Refusal {
     Often,
     Full,
     Off,
+    Stopped,
 }
 
 #[derive(Default)]
@@ -80,10 +83,14 @@ impl Sight {
 pub struct Sights {
     open: Mutex<Vec<Arc<Sight>>>,
     tries: Mutex<HashMap<String, Vec<Instant>>>,
+    stopped: Mutex<HashMap<String, Instant>>,
 }
 
 impl Sights {
     pub fn open(&self, device: &str, name: &str, port: u16) -> Result<String, Refusal> {
+        if self.stopped.lock().get(device).is_some_and(|t| t.elapsed() < SHUT_OUT) {
+            return Err(Refusal::Stopped);
+        }
         {
             let mut tries = self.tries.lock();
             tries.retain(|_, all| {
@@ -134,6 +141,13 @@ impl Sights {
 
     pub fn drop_one(&self, app: &A, sid: &str) {
         self.drop_all(app, |s| s.sid == sid);
+    }
+
+    /// 이 Mac 앞의 사람이 끊었다.
+    pub fn stop(&self, app: &A) {
+        let now = Instant::now();
+        self.stopped.lock().extend(self.open.lock().iter().map(|s| (s.device.clone(), now)));
+        self.drop_all(app, |_| true);
     }
 
     pub fn drop_all(&self, app: &A, which: impl Fn(&Sight) -> bool) {

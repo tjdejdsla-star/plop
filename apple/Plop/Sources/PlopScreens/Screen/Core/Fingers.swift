@@ -17,8 +17,8 @@ nonisolated extension Far {
             case letGo(CGPoint)
             /// 두 손가락으로 민다, 벌린다
             case scroll(CGPoint, by: CGPoint), pinch(CGFloat, at: CGPoint, by: CGPoint)
-            /// 밀다가 손을 뗀 빠르기(초마다). 미끄러지게
-            case fling(CGPoint)
+            /// 밀다가 손을 뗀 빠르기(초마다)와 손가락 수. 미끄러지게
+            case fling(CGPoint, fingers: Int)
         }
 
         static let quick: TimeInterval = 0.35
@@ -110,7 +110,7 @@ nonisolated extension Far {
             case .held: return [.letGo(here)]
             case .one where !hasMoved: return now - began < Self.quick ? [.tap(here)] : []
             case .two where !hasMoved: return now - began < Self.quick ? [.tapTwo(here)] : []
-            case .one, .scrolling: return isFast ? [.fling(speed)] : []
+            case .one, .scrolling: return isFast ? [.fling(speed, fingers: was == .one ? 1 : 2)] : []
             default: return []
             }
         }

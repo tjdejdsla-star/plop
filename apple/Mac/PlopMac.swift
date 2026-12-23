@@ -32,7 +32,7 @@ struct PlopMac: App {
             MacRoot(computers: computers, studio: studio)
                 .environment(tend.outside?.keeper)
                 .environment(tend.outside?.updater)
-                .environment(\.macHand, MacHand(restart: tend.outside.map { outside in { await outside.keeper.restart() } }))
+                .environment(\.macHand, MacHand(restart: tend.outside.map { outside in { await outside.keeper.restart() } }, switches: tend.outside == nil ? [] : [LoginItem.knob]))
                 .frame(minWidth: 720, minHeight: 520)
         }
         .windowStyle(.hiddenTitleBar)

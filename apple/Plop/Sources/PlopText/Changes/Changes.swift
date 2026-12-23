@@ -9,6 +9,9 @@ import SwiftUI
 ///         await load(file, side)
 ///     }
 public struct Changes: View {
+    /// 이보다 넓으면 앞뒤를 나란히 놓는다.
+    public static let roomy: CGFloat = 920
+
     public enum Side: Sendable { case before, after }
     public enum Style: Sendable, Hashable {
         /// 넓으면 나란히, 좁으면 한 줄로
@@ -48,7 +51,7 @@ public struct Changes: View {
 
     public var body: some View {
         GeometryReader { space in
-            let beside = style == .beside || (style == .fitting && space.size.width >= 920)
+            let beside = style == .beside || (style == .fitting && space.size.width >= Self.roomy)
             Sheets(patch: patch, beside: beside, width: space.size.width.rounded(.down), slots: slots, picture: picture, ask: ask)
         }
         .typeset()

@@ -165,6 +165,7 @@ struct LineRow: View {
     let job: Int
     let thread: Int?
     @Environment(Plop.self) private var plop
+    @Environment(\.go) private var go
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.small) {
@@ -175,7 +176,11 @@ struct LineRow: View {
                     if let sub = line.line { Text(sub).type(.sub).foregroundStyle(Tone.faint) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if line.acts.count == 1 { WordButton(line.acts[0].label, step: .sub) { press(line.acts[0]) } }
+                if line.acts.count == 1 {
+                    WordButton(line.acts[0].label, step: .sub) { press(line.acts[0]) }
+                } else if let look {
+                    WordButton(look.name, .next, step: .sub) { go(look.place) }
+                }
             }
             if line.acts.count > 1 {
                 ActRow(
@@ -193,6 +198,12 @@ struct LineRow: View {
         case .run: PlopDesign.Mark.running.frame(width: 10, height: 10)
         case .off: Glyph(.undo, 11).foregroundStyle(Tone.faint)
         }
+    }
+
+    /// 더 볼 것이 있는 줄: 올린 PR, 원본과 겹친 자리.
+    private var look: (name: String, place: Place)? {
+        if line.id.hasPrefix("pr") { return (say("PR 보기"), .pull(job)) }
+        return line.id.hasPrefix("merge") && line.state == .held ? (say("겹친 자리"), .clash(job)) : nil
     }
 
     private func press(_ act: Need.Act) { if Press.take() { plop.press(act, job: job, thread: thread) } }
