@@ -2,7 +2,7 @@
 use super::choose::{choose, soonest, Choice, NoAi};
 use super::desk::{desk, Halt};
 use super::turn::{self, Before, Took};
-use super::{ending, folders, ga, handoff, quick, rest, steps};
+use super::{ending, folders, ga, handoff, offline, quick, rest, steps};
 use crate::app::A;
 use crate::engines::{self, Fail};
 use crate::store::Row;
@@ -199,6 +199,7 @@ fn give_up(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail, before: Option
     }
     steps::failed(app, jid, fail, false);
     ending::fail(app, j, &ending::reason(app, j, c, took, fail), took.words());
+    offline::record(app, jid, took, fail, before.is_none());
 }
 
 /// 풀리는 때까지 줄에서 기다리게 한다.

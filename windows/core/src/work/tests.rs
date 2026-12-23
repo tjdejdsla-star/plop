@@ -275,6 +275,31 @@ fn a_job_cut_by_a_restart_goes_on() {
 }
 
 #[test]
+fn a_job_that_never_reached_the_ai_starts_again_by_itself() {
+    let d = open(json!({}));
+    let tries = Arc::new(Mutex::new(0));
+    let t = tries.clone();
+    d.fakes.add("claude", move |_, _, _| {
+        *t.lock() += 1;
+        match *t.lock() {
+            1 => Outcome { fail: Some(Fail::Down), ..Default::default() },
+            _ => done("요약: 했어요"),
+        }
+    });
+    let id = d.add("보고서");
+    d.start();
+    d.until(id, "failed");
+    let key = format!("execution:{id}");
+    let rec = d.app.store.wait_for(5.0, || Some(d.app.store.get(&key)).filter(|r| r["state"] == "retrying")).expect("다시 할 때를 적는다");
+    assert_eq!(rec["finished"], *d.app.store.job(id).unwrap().v("finished"));
+    d.app.store.set(&key, json!({"state": "retrying", "attempts": 0, "retry_at": now() - 1.0}));
+    kick(&d.app);
+    d.until(id, "done");
+    assert!(d.app.store.get(&key).is_null(), "끝까지 갔으면 잊는다");
+    assert_eq!(*tries.lock(), 2);
+}
+
+#[test]
 fn a_failed_job_can_be_tried_again() {
     let d = open(json!({}));
     let tries = Arc::new(Mutex::new(0));
