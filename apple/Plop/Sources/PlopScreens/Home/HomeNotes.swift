@@ -130,18 +130,15 @@ struct HomeState: View {
         .animation(Move.small, value: isSlow)
         .task(id: plop.reach) {
             isSlow = false
-            guard plop.reach == .joining else { return }
+            guard Taste.isMac, plop.reach == .joining else { return }
             try? await Task.sleep(for: .seconds(1.5))
             isSlow = !Task.isCancelled
         }
     }
 
     static func words(_ plop: Plop) -> String? {
-        switch plop.reach {
-        case .away: return Taste.isMac ? say("plop 이 멈춰 있어요") : say("컴퓨터에 닿지 않아요")
-        case .unpaired: return say("이어 둔 컴퓨터가 없어요")
-        case .joining, .live: break
-        }
+        // 폰에서는 이어지지 않은 것을 앱의 틀이 화면마다 말한다(`LinkNote`)
+        if Taste.isMac, plop.reach == .away { return say("plop 이 멈춰 있어요") }
         guard plop.work.isPaused else { return nil }
         let waiting = plop.work.going.count
         return waiting == 0 ? say("잠깐 멈춤") : say("잠깐 멈춤 · 일 \(waiting)개 기다림")

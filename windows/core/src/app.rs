@@ -143,6 +143,7 @@ impl App {
 pub async fn start(want: u16) -> Result<A, Trouble> {
     let data = conf::data();
     std::fs::create_dir_all(&data).map_err(|e| Trouble::Other(format!("자료 폴더를 만들지 못했어요: {e}")))?;
+    crate::os::only_mine(&data);
     crate::logs::open(conf::log());
     if let Some(port) = already_on(&data) {
         return Err(Trouble::AlreadyOn(port));

@@ -71,6 +71,19 @@ pub fn timetables() -> Vec<Timetable> {
     imp::timetables()
 }
 
+/// 자료 폴더를 같은 컴퓨터의 다른 계정이 열지 못하게 닫는다. 윈도우는 사용자 폴더 안이라 이미 닫혀 있다.
+pub fn only_mine(dir: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Err(e) = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)) {
+            crate::note!("자료 폴더를 닫지 못했어요: {e}");
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
+}
+
 /// 이 사용자의 crontab.
 #[cfg(unix)]
 fn cron() -> Option<Timetable> {

@@ -181,6 +181,11 @@ fn finished(app: &A, j: &Row, _: &crate::store::Finish) {
     }
 }
 
+/// 결과의 첫 줄.
+pub fn head_of(j: &Row) -> String {
+    text::plain(flow::j_head(j, &text::report(j)), Some(120))
+}
+
 /// 끝난 일에 이어 시켰다: 앞 차례의 보고를 남기고 새 차례를 적는다. 같은 스레드가 맨 위로 온다.
 /// 멈춘 일은 결과가 남아 있을 때만 앞 차례로 친다. 걸린 시간과 진행 줄이 이때부터 센다.
 /// mine 이면 사람이 한 말이다(아니면 plop 이 이어 하며 쓴 지시문).

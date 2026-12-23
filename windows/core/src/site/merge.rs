@@ -81,6 +81,16 @@ fn subject(title: &str, or: &str) -> String {
     }
 }
 
+/// 여러 AI 로 견주는 안: 가지에 담기만 하고 원본에는 넣지 않는다.
+pub fn keep(s: &Site, job: i64, title: &str) -> Put {
+    match commit(s, job, title) {
+        Kept::Torn(files) => Put::Held("torn", "겹침 표시가 남아 있어요".into(), files),
+        Kept::Failed(why) => held(("unkept", format!("고친 것을 가지에 담지 못했어요({why})"))),
+        Kept::Done if git(&s.origin).ok(&["diff", "--quiet", &format!("HEAD...{}", s.branch)]) => Put::Empty,
+        Kept::Done => held(("race", "여러 AI 로 견주는 안이라 고른 것만 넣어요".into())),
+    }
+}
+
 /// 자리 하나를 원본의 가지에 합친다. mine 이면 사람이 고치던 것 위에 얹어서라도 합친다(같은 줄이면 그만둔다).
 pub fn put(s: &mut Site, job: i64, title: &str, mine: bool) -> Put {
     match commit(s, job, title) {

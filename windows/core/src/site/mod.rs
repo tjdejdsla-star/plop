@@ -190,6 +190,33 @@ pub fn merged_outside(app: &A, job: i64, origin: &Path) {
     card::withdraw(app, owner);
 }
 
+/// 자리에 둔 것을 원본에 넣는다(견준 안을 고른 때).
+pub fn put_in(app: &A, job: i64) -> Value {
+    let out = routes::merge(app, job);
+    crate::turn::looked(&app.store, Some(job));
+    out
+}
+
+pub fn undo_call(job: i64) -> Value {
+    landed::act(job, "undo")["call"].clone()
+}
+
+/// 고르지 않은 안을 버린다. 가지는 남아 있어 되살릴 수 있다. 버린 것이 있으면 true.
+pub fn leave(app: &A, job: i64) -> bool {
+    let n = if still(app, job).is_ok() { routes::put_away(app, job, false).0 } else { 0 };
+    card::withdraw(app, job);
+    n > 0
+}
+
+/// 견줄 다른 안이 끝나지 못했다. 이 안을 넣을지만 묻는다.
+pub fn only_one(app: &A, job: i64) {
+    app.of::<Sites>().on_job(job, || {
+        let mut rec = rec::load(job);
+        rec.sites.iter_mut().filter(|s| s.code.as_deref() == Some("race")).for_each(|s| s.code = Some("alone".into()));
+        rec::save(app, &rec);
+    });
+}
+
 /// 끝난 카드에 더할 단추(원본 worksite.buttons).
 pub fn buttons(app: &A, job: i64) -> Vec<Value> {
     let m = mark(app, job);

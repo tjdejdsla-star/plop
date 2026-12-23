@@ -48,8 +48,8 @@ struct PhoneTabs: View {
             WideTab(tab: tab, paths: paths) { noted($0) }
         } else {
             NavigationStack(path: $paths[tab]) {
-                noted(PlaceView(tab.place)).navigationDestination(for: Place.self) { place in
-                    noted(PlaceView(place))
+                noted(tab.place).navigationDestination(for: Place.self) { place in
+                    noted(place)
                         .toolbarVisibility(.hidden, for: .tabBar)
                         .environment(\.leave, Leave { paths.back() })
                 }
@@ -57,8 +57,12 @@ struct PhoneTabs: View {
         }
     }
 
-    private func noted(_ screen: PlaceView) -> AnyView {
-        AnyView(screen.overlay(alignment: .top) { TopNote(links: links, isTour: isTour) })
+    /// 가리지 않고 내용을 그만큼 내린다.
+    private func noted(_ place: Place) -> AnyView {
+        // 잇는 화면은 이어진 모습을 스스로 말한다
+        place == .pair
+            ? AnyView(PlaceView(place))
+            : AnyView(PlaceView(place).safeAreaInset(edge: .top, spacing: 0) { TopNote(links: links, isTour: isTour) })
     }
 
     private func answer() {
@@ -141,7 +145,7 @@ private struct TopNote: View {
             .padding(.trailing, isTour && pairer.joined == nil ? Space.small : Space.large)
             .frame(minHeight: 40)
             .glass(Capsule())
-            .padding(.top, Space.small)
+            .padding(.vertical, Space.small)
             .transition(.opacity.combined(with: .offset(y: -8)))
     }
 }
