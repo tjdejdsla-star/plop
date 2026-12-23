@@ -173,7 +173,7 @@ private struct NextRow: View {
             }, size: .small
         )
         .disabled(sent != nil)
-        .popup($other) { SeatMenu(job: finish.job) }
+        .popup($other) { RetryMenu(job: finish.job) }
     }
 
     private var hand: NextHand { NextHand(finish: finish, thread: thread, plop: plop, go: go, open: link, other: $other) }
@@ -237,7 +237,7 @@ private struct ResultFoot: View {
         .buttonStyle(DimStyle())
         .accessibilityLabel(say("더 보기"))
         .popup($more) { MenuList(menu) }
-        .popup($other) { SeatMenu(job: finish.job) }
+        .popup($other) { RetryMenu(job: finish.job) }
     }
 
     private var menu: [[MenuItem]] {
