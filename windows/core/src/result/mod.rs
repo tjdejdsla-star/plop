@@ -147,6 +147,10 @@ fn routes(r: &mut Router) {
 
 fn finished(app: &A, j: &Row, f: &Finish) {
     crate::route::learn::forget(app);
+    // 말없이 빼면 AI 가 부탁한 것을 plop 이 잃어버린 것처럼 보인다
+    for t in j.json("report")["dropped"].as_array().into_iter().flatten() {
+        app.store.note_quiet(j.i("id"), &format!("AI 가 할 수 있는 일이라 직접 하실 것에서 뺐어요: {}", st(&t["title"])));
+    }
     checks::finished(app, j, f);
     rewrite::finished(app, j, f);
     changes::finished(app, j);

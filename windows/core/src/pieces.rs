@@ -71,7 +71,6 @@ pub const PIECES: &[Piece] = &[
     crate::usage::PIECE,
     crate::talk::PIECE,
     crate::work::PIECE,
-    crate::result::PIECE,
     crate::workbench::PIECE,
     crate::permissions::PIECE,
     crate::choice::PIECE,
