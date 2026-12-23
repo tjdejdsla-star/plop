@@ -23,6 +23,7 @@ export async function run(t) {
   await menus(t);
   await talking(t);
   await result(t);
+  await rewinding(t);
   await threadMenu(t);
 }
 
@@ -217,6 +218,30 @@ async function result(t) {
     await t.sees(/커피 4,000원/, 12);
     await t.keys('Escape');
     await t.sees(TALK);
+  });
+}
+
+async function rewinding(t) {
+  const words = '더 쉽게 고쳐 줘', said = `.wd-th .th-me:has-text("${words}")`;
+  const menu = async (open, pick) => {
+    await open();
+    await t.press('#ctx button >> text=여기로 되돌리기');
+    await t.press(`#ctx button >> text=${pick}`);
+    await t.gone('#ctx');
+  };
+  const dots = async () => { await t.find(said).first().hover(); await t.press('#wdrw'); };
+  await t.check('대화의 내 말에 손을 올리면 나오는 …: 그만두기는 그대로 두고, 되돌리기는 그 말부터 거두어 쓰는 칸에 돌려줌', async () => {
+    await openTalk(t, '메뉴판 만들기');
+    await menu(() => t.press(said, { button: 'right' }), '그만두기');
+    await t.sees(said);
+    await menu(dots, '되돌리기');
+    await t.gone(said, 15);
+    await t.same(() => t.find(`${TALK} textarea`).first().inputValue(), words, '거둔 말이 쓰는 칸에 돌아오지 않아요');
+    await t.press(`${TOAST} button:text-is("옮긴 차례 보기")`);
+    await t.sees('#wdS >> text=보관한 스레드');
+    await t.sees('#wdS >> text=/메뉴판 만들기/');
+    await openTalk(t, '메뉴판 만들기');
+    await t.write(`${TALK} textarea`, '');
   });
 }
 

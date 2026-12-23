@@ -37,13 +37,15 @@ async function segments(t) {
 }
 
 async function memory(t) {
-  await t.check('내 기능의 나를 기억하기: 누르면 기억이 나오고, 그 안의 나를 누르면 적는 칸이 나오고, 뒤로 두 번이면 돌아옴', async () => {
+  await t.check('내 기능의 나를 기억하기: 누르면 기억이 나오고, 그 안의 나에 적어 저장하고, 뒤로 두 번이면 돌아옴', async () => {
     const mine = `${PANE} ${act('pick', 'auto:addon:__mem')}`;
     await auto(t);
     await t.press(seg('addon'));
     await t.press(mine);
     await t.press(`${PANE} ${act('memopen', 'me')}`);
-    await t.sees(`${PANE} .memta`);
+    await t.write(`${PANE} .memta`, '커피는 연하게 마셔요');
+    await t.press(`${PANE} ${act('memsave')}`);
+    await t.until(async () => (await t.get('/memory/me')).text.includes('연하게'), '적은 것이 저장되지 않아요');
     await t.press(`${PANE} ${act('memhome')}`);
     await t.press(`${PANE} ${act('back')}`);
     await t.sees(mine);

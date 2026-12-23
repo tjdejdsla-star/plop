@@ -171,7 +171,7 @@ async function putting(t) {
 }
 
 async function handing(t) {
-  await t.check('메모 줄 오른쪽 클릭: 내일 알려 주기, 자료 모으기, 삭제가 그 메모에 되고, 삭제는 되돌릴 수 있음', async () => {
+  await t.check('메모 줄 오른쪽 클릭: 내일 알려 주기와 알림 취소, 자료 모으기, 삭제가 그 메모에 되고, 삭제는 되돌릴 수 있음', async () => {
     const choose = async name => {
       await goTab(t, 'memo');
       await t.press(row('커튼 재기'), { button: 'right' });
@@ -181,6 +181,8 @@ async function handing(t) {
     await jot(t, '커튼 재기');
     await choose('내일 알려 주기');
     await t.until(async () => (await now()).remind, '알림이 붙지 않아요');
+    await choose('알림 취소');
+    await t.until(async () => !(await now()).remind, '알림이 떨어지지 않아요');
     await choose('자료 모으기');
     await t.until(async () => (await now()).state === 'applied', '맡겨지지 않아요');
     await goTab(t, 'memo');
