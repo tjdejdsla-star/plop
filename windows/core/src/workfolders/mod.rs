@@ -25,6 +25,11 @@ const REFS: usize = 4;
 /// 화면은 찾아본 다음 바로 보낸다. 그 사이에는 다시 찾지 않는다.
 const JUST_NOW: Duration = Duration::from_secs(6);
 
+/// 보일 자리: 홈 아래면 ~ 로 줄인다.
+pub fn short(p: &std::path::Path) -> String {
+    Ground::now().short(p)
+}
+
 /// 무엇을 두고 찾았나: 글, 프로젝트, 스레드.
 type Asked = (String, String, Option<i64>);
 

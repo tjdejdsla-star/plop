@@ -3,7 +3,7 @@
 use super::session::KEEP;
 use super::ATT_MARK;
 use crate::prelude::*;
-use crate::{rules, threads, work};
+use crate::{choice, rules, threads, work};
 
 /// 지금 놓고 이야기하는 결과 {job, title, at}
 const NOW: &str = "talk_about";
@@ -103,6 +103,16 @@ pub(super) fn touch(s: &Store) {
     }
 }
 
+/// 이 말이 온 프로젝트: 스레드가 든 프로젝트, 보고 있던 프로젝트, 글 끝의 "(프로젝트: 이름)".
+pub(super) fn project(s: &Store, here: &Value, text: &str) -> Option<String> {
+    let line = here["thread"].as_i64().and_then(|t| s.one("SELECT project FROM threads WHERE id=?", [t]));
+    if let Some(name) = line.as_ref().and_then(|r| r.os("project")) {
+        return Some(name.into());
+    }
+    let seen = [&here["room"], &here["project"]].into_iter().map(st).find(|n| !n.is_empty()).map(String::from);
+    seen.or_else(|| Some(rules::tag_name(rules::strip_tag(text.split(ATT_MARK).next().unwrap_or("").trim_end()).1)).filter(|n| !n.is_empty()))
+}
+
 /// 대화 AI 에게 줄 이 자리의 맥락: 놓고 이야기하는 결과와 스레드의 앞선 흐름.
 pub(super) fn context(s: &Store, here: &Value, said: &[i64]) -> String {
     let (open, line) = (!here["job"].is_null(), here["thread"].as_i64());
@@ -110,6 +120,7 @@ pub(super) fn context(s: &Store, here: &Value, said: &[i64]) -> String {
     let mut out = job.as_ref().map(|j| about(j, open || line.is_some())).unwrap_or_default();
     if let Some(t) = line {
         out.push_str(&threads::card::context(s, t, said));
+        out.push_str(&choice::question(s, t));
         if job.is_none() {
             out.push_str(&format!("\n{IN_LINE}{}", guide("이 줄", "이 줄과")));
         }

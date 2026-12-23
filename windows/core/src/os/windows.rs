@@ -1,4 +1,5 @@
 //! 윈도우 함수. 여기와 windows_secret.rs, proc.rs 말고는 unsafe 를 쓰지 않는다.
+use super::Holder;
 use parking_lot::Mutex;
 use std::ffi::{OsStr, OsString};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
@@ -37,11 +38,8 @@ pub fn memory() -> Option<(u64, u64)> {
     (unsafe { GlobalMemoryStatusEx(&mut m) } != 0).then_some((m.ullAvailPhys, m.ullTotalPhys))
 }
 
-const AF_INET: u32 = 2;
-const AF_INET6: u32 = 23;
-
-/// 연결의 표. 표의 머리(4바이트)에 줄 수가 적혀 있다.
-fn tcp_table(family: u32, class: TCP_TABLE_CLASS) -> Option<Vec<u32>> {
+pub fn peer(port: u16, server: u16) -> Holder {
+    const AF_INET: u32 = 2;
     let mut size = 0u32;
     let mut buf: Vec<u32> = vec![];
     // 크기를 묻고 받는 사이에 연결이 늘 수 있어 몇 번 다시 한다
@@ -49,46 +47,19 @@ fn tcp_table(family: u32, class: TCP_TABLE_CLASS) -> Option<Vec<u32>> {
         buf.resize(size as usize / 4 + 64, 0);
         size = (buf.len() * 4) as u32;
         // SAFETY: 마련한 자리와 그 크기를 준다
-        unsafe { GetExtendedTcpTable(buf.as_mut_ptr().cast(), &mut size, 0, family, class, 0) == NO_ERROR }
+        unsafe { GetExtendedTcpTable(buf.as_mut_ptr().cast(), &mut size, 0, AF_INET, TCP_TABLE_OWNER_PID_CONNECTIONS, 0) == NO_ERROR }
     });
-    got.then_some(buf)
-}
-
-/// 표에 적힌 포트는 바이트 차례가 거꾸로다.
-fn port_of(v: u32) -> u16 {
-    u16::from_be(v as u16)
-}
-
-pub fn peer(port: u16, server: u16) -> Option<u32> {
-    let buf = tcp_table(AF_INET, TCP_TABLE_OWNER_PID_CONNECTIONS)?;
+    if !got {
+        return Holder::Unknown;
+    }
     // SAFETY: 윈도우가 채운 표. 줄 수는 표의 머리에 적혀 있다
     let rows = unsafe {
         let table = buf.as_ptr().cast::<MIB_TCPTABLE_OWNER_PID>();
         std::slice::from_raw_parts((*table).table.as_ptr(), (*table).dwNumEntries as usize)
     };
-    rows.iter().find(|r| port_of(r.dwLocalPort) == port && port_of(r.dwRemotePort) == server).map(|r| r.dwOwningPid)
-}
-
-/// 개발 서버(vite 등)는 IPv6 로만 기다리기도 해서 둘 다 본다.
-pub fn listening() -> Vec<(u16, u32)> {
-    let mut out = vec![];
-    if let Some(buf) = tcp_table(AF_INET, TCP_TABLE_OWNER_PID_LISTENER) {
-        // SAFETY: 윈도우가 채운 표. 줄 수는 표의 머리에 적혀 있다
-        let rows = unsafe {
-            let table = buf.as_ptr().cast::<MIB_TCPTABLE_OWNER_PID>();
-            std::slice::from_raw_parts((*table).table.as_ptr(), (*table).dwNumEntries as usize)
-        };
-        out.extend(rows.iter().map(|r| (port_of(r.dwLocalPort), r.dwOwningPid)));
-    }
-    if let Some(buf) = tcp_table(AF_INET6, TCP_TABLE_OWNER_PID_LISTENER) {
-        // SAFETY: 위와 같다. IPv6 의 줄은 모양이 다르다
-        let rows = unsafe {
-            let table = buf.as_ptr().cast::<MIB_TCP6TABLE_OWNER_PID>();
-            std::slice::from_raw_parts((*table).table.as_ptr(), (*table).dwNumEntries as usize)
-        };
-        out.extend(rows.iter().map(|r| (port_of(r.dwLocalPort), r.dwOwningPid)));
-    }
-    out
+    let p = |v: u32| u16::from_be(v as u16);
+    // 끊고 있는 연결의 주인은 0 으로 적힌다
+    rows.iter().find(|r| p(r.dwLocalPort) == port && p(r.dwRemotePort) == server && r.dwOwningPid != 0).map_or(Holder::Gone, |r| Holder::Program(r.dwOwningPid))
 }
 
 pub fn windowed() -> std::collections::HashSet<u32> {
@@ -376,6 +347,13 @@ pub fn version() -> String {
     }
 }
 
+/// 설치 파일(installer/plop.nsi)이 적어 둔 자리.
+pub fn note_version(version: &str) {
+    let (key, name, value) = (wide(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\plop"), wide("DisplayVersion"), wide(version));
+    // SAFETY: 이름과 값은 0 으로 끝나고, 값의 크기(바이트)를 함께 준다
+    unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), REG_SZ, value.as_ptr().cast(), size_of_val(value.as_slice()) as u32) };
+}
+
 pub fn disk(path: &Path) -> Option<(u64, u64)> {
     let path = wide(path);
     let (mut free, mut all) = (0u64, 0u64);
@@ -399,8 +377,8 @@ mod tests {
         let door = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let there = door.local_addr().unwrap().port();
         let line = std::net::TcpStream::connect(("127.0.0.1", there)).unwrap();
-        assert_eq!(peer(line.local_addr().unwrap().port(), there), Some(std::process::id()));
-        assert_eq!(peer(1, there), None);
+        assert_eq!(peer(line.local_addr().unwrap().port(), there), Holder::Program(std::process::id()));
+        assert_eq!(peer(1, there), Holder::Gone);
     }
 
     #[test]

@@ -193,3 +193,18 @@ fn the_plan_splits_a_line_into_jobs() {
     assert_eq!(jobs.iter().map(|j| j.s("title")).collect::<Vec<_>>(), ["표지 만들기", "목차 정리하기"]);
     assert_eq!((jobs[0].json("plan")[1]["t"].clone(), jobs[1].s("uses")), (json!("살피기"), "web"));
 }
+
+#[test]
+fn words_that_become_a_job_answer_the_waiting_choice() {
+    let s = &app().store;
+    let t = asked("파란색으로 하고 마저 넘겨 줘");
+    let thread = t.here["thread"].as_i64().unwrap();
+    let old = s.add_job(crate::store::NewJob { title: "표지".into(), status: "running".into(), ..Default::default() });
+    threads::attach(s, "job", old, thread);
+    let q = json!({"q": "무슨 색으로 할까요", "options": ["빨강", "파랑"]});
+    let card = crate::choice::create(s, old, &crate::choice::Question::of(&q, "mcp")).unwrap();
+    reply::answer(app(), &t, vec![says("one", "파랑으로 할게요.\n[일로 넘김] 표지를 파란색으로 마무리하기")]);
+    jobs_of(&t);
+    let now = crate::choice::state(s, card, false);
+    assert_eq!((&now["status"], &now["words"]), (&json!("answered"), &json!("표지를 파란색으로 마무리하기")));
+}

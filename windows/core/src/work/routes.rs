@@ -124,6 +124,7 @@ fn rate(app: &A, rq: &Rq) -> Res {
         return bad(409, "끝난 일에만 남길 수 있어요.");
     }
     app.store.rate_job(j.i("id"), rate);
+    crate::route::learn::forget(app); // 다음 일을 고를 때 이 평가를 바로 본다
     Ok(json!({"ok": true, "rate": rate}).into())
 }
 

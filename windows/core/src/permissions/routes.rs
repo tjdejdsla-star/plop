@@ -26,6 +26,11 @@ pub fn add(r: &mut Router) {
 const ONE_BY_ONE: &[&str] = &[IMPORTANT, "키", "올리기", choice::KIND, "플롭 직접 전송", "플롭 본문 변경"];
 const START: &str = "시작 전";
 
+/// 받는 사람이나 내용을 열어 보고 정해야 하는 카드인가. 골라 한꺼번에 답할 때 빼고, 윈도우 알림에도 허용 단추를 두지 않는다.
+pub fn look_first(kind: &str) -> bool {
+    kind == START || ONE_BY_ONE.contains(&kind)
+}
+
 // ---------------------------------------------------------------- 카드에 답하기
 /// 카드 한 장의 답. {allow, note?, remember?, scope?: once|job|always, fix?} 고르는 카드면 {pick}|{text}|{allow}
 fn answer(app: &A, rq: &Rq) -> Res {
@@ -82,7 +87,7 @@ fn selected(app: &A, rq: &Rq) -> Res {
     let ids: Option<Vec<i64>> = d["ids"].as_array().and_then(|l| l.iter().map(|i| i.as_i64().filter(|i| *i > 0)).collect());
     let (Some(allow), Some(ids)) = (d["allow"].as_bool(), ids) else { return bad(400, "화면에 표시된 확인 번호와 답을 보내 주세요.") };
     let note = if allow { "모두 허용" } else { "모두 거절" };
-    let done = settle(app, allow, note, |a| ids.contains(&a.i("id")) && a.s("kind") != START && !ONE_BY_ONE.contains(&a.s("kind")));
+    let done = settle(app, allow, note, |a| ids.contains(&a.i("id")) && !look_first(a.s("kind")));
     Ok(json!({"decided": done}).into())
 }
 

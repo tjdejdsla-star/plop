@@ -75,7 +75,7 @@ impl Desk {
 
     /// 화면이 보내는 것처럼 부른다. (상태 번호, 답)
     fn ask(&self, method: &str, path: &str, body: Value) -> (u16, Value) {
-        let from = Peer::Local(([127, 0, 0, 1], 40000).into());
+        let from = Peer::Phone("시험".into());
         let raw = if body.is_null() { String::new() } else { body.to_string() };
         let mut heads = HeaderMap::new();
         heads.insert("host", "127.0.0.1".parse().unwrap());
