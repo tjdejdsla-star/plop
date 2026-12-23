@@ -9,8 +9,12 @@ use std::sync::LazyLock;
 
 /// 글에 온전히 적은 자리. 조사가 붙어 있어도("~\work\app에서") 읽는다.
 static PATH: LazyLock<Regex> = LazyLock::new(|| {
-    let root = r"(?:~|[a-zA-Z]:)[/\\]";
-    Regex::new(&format!(r#""({root}[^"\n]+)"|'({root}[^'\n]+)'|(?<!\S)({root}[^\s'"<>]+)"#)).unwrap()
+    // 따옴표 없이 적은 "/낱말" 은 자리가 아닐 때가 많다. Mac 에서는 사람의 폴더가 놓이는 곳만 읽는다
+    let (quoted, bare) = match cfg!(target_os = "macos") {
+        true => ("(?:~/|/)", "(?:~/|/Users/|/Volumes/)"),
+        false => (r"(?:~|[a-zA-Z]:)[/\\]", r"(?:~|[a-zA-Z]:)[/\\]"),
+    };
+    Regex::new(&format!(r#""({quoted}[^"\n]+)"|'({quoted}[^'\n]+)'|(?<!\S)({bare}[^\s'"<>]+)"#)).unwrap()
 });
 /// 인터넷 주소와 메일 주소. 그 안의 낱말은 사람이 말한 이름이 아니다.
 static ADDRESS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(?:https?://|www\.)\S+|[\w-]+(?:\.[\w-]+)+/\S*|\S+@\S+").unwrap());
