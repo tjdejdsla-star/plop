@@ -236,7 +236,7 @@ fn arrange(s: &Store, rows: Vec<Row>) -> String {
     for r in rows {
         if let Some(due) = order::missed(&r, t) {
             set(s, r.i("id"), "skipped", &format!("말한 때({})가 지났어요", clock(due)));
-            late.push(order::brief(r.s("text"), 20));
+            late.push(format!("「{}」", order::brief(r.s("text"), 20)));
         } else if order::again(&r, seen.entry(r.i("grp")).or_default()) {
             set(s, r.i("id"), "merged", "같은 링크를 다시 보낸 것이라 앞 말에 합쳤어요");
             folded += 1;
@@ -485,8 +485,8 @@ mod tests {
         assert_eq!(states(&s), ["wait", "wait", "merged", "skipped"]);
         let lines: Vec<&str> = said.lines().collect();
         assert_eq!(lines[0], "한도가 풀려서 기다리던 말 4개를 2묶음으로 정리했어요. 이 순서로 차례로 할게요.");
-        assert_eq!(lines[1..3], ["1. 링크 요약해 줘", "2. 앱 화면 만들어 줘"]);
-        assert!(lines[4].starts_with("때가 지난 말 1개는 건너뛰었어요: 10분 뒤 알려 줘."), "{said}");
+        assert_eq!(lines[1..3], ["1. 「링크 요약해 줘」", "2. 「앱 화면 만들어 줘」"]);
+        assert!(lines[4].starts_with("때가 지난 말 1개는 건너뛰었어요: 「10분 뒤 알려 줘」."), "{said}");
         assert!(waiting(&s).iter().all(|r| r.b("batch")));
     }
 

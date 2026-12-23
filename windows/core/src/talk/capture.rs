@@ -44,9 +44,14 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str) -> Result<Value, Bad> {
             None => bad(404, "그런 에이전트는 없어요."),
         };
     }
+    let said = text.clone();
     let mut here = here(&app.store, d, &mut text, perm);
     if folder.is_object() {
         here["folder"] = folder;
+    }
+    let refs = threads::menu::refs_text(&app.store, &d["refs"]);
+    if !refs.is_empty() {
+        here["refs"] = json!(refs);
     }
     let mode = if ["ask", "task"].contains(&st(&d["mode"])) { st(&d["mode"]) } else { "auto" };
     let want = Some(st(&d["engine"])).filter(|e| !e.is_empty() && engines::get(e.split(':').next().unwrap_or("")).is_some()).map(String::from);
@@ -57,6 +62,9 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str) -> Result<Value, Bad> {
     }
     if let Some((level, label)) = perm {
         out["perm"] = json!({"level": level, "label": label});
+    }
+    if let Some(ask) = threads::menu::often(&app.store, &said) {
+        out["suggest_snippet"] = ask;
     }
     sent_from(&app.store, &here, &out);
     app.store.changed();
