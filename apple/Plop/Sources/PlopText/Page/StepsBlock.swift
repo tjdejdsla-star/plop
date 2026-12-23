@@ -20,7 +20,7 @@ private struct StepRow: View {
     let number: Int
     let isLast: Bool
     @Environment(\.setting) private var setting
-    @Environment(\.textActs) private var acts
+    @Environment(\.errands) private var acts
 
     private var ball: CGFloat { setting.line }
 
@@ -48,7 +48,7 @@ private struct StepRow: View {
 
     private func branch(_ b: Block.Step) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: setting.em(0.45)) {
-            Text(verbatim: "–").foregroundStyle(setting.look.faint)
+            Text(verbatim: "–").foregroundStyle(setting.look.faint).accessibilityHidden(true)
             Text(setting.attributed(b.title, face: setting.face(setting.table), acts: acts) + (b.more.map { AttributedString("  ") + setting.attributed($0, face: setting.face(setting.table), tone: .soft, acts: acts) } ?? AttributedString()))
                 .line(setting.tableLine, setting.face(setting.table))
         }

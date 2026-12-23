@@ -127,10 +127,11 @@ struct Growing {
 }
 
 @Suite(.serialized) struct Hostile {
+    /// 이 줄기가 실제로 일한 시간(ms). 다른 프로그램이 바쁠 때 기다린 시간은 넣지 않는다.
     private func time(_ work: () -> Void) -> Double {
-        let start = ContinuousClock.now
+        let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
         work()
-        return Double((ContinuousClock.now - start).components.attoseconds) / 1e15 + Double((ContinuousClock.now - start).components.seconds) * 1000
+        return Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e6
     }
 
     /// 표시만 수만 개 늘어놓은 글. 길이가 네 배가 되면 시간도 네 배 언저리여야 한다(제곱이면 열여섯 배).

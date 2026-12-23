@@ -34,7 +34,7 @@ struct PartRow: View {
         }
         .environment(\.room, room.map { $0 - indent })
         .padding(.leading, indent)
-        .overlay(alignment: .leading) { if block.quote > 0 { QuoteBars(count: block.quote) } }
+        .background(alignment: .leading) { if block.quote > 0 { QuoteBars(count: block.quote) } }
         .padding(.top, setting.em(part.above))
     }
 }
@@ -48,7 +48,9 @@ struct QuoteBars: View {
         HStack(spacing: setting.em(1.05) - 2) {
             ForEach(0..<count, id: \.self) { _ in Capsule().fill(setting.look.line).frame(width: 2) }
         }
+        .accessibilityElement()
         .accessibilityLabel(Words.quote)
+        .accessibilityAddTraits(.isStaticText)
     }
 }
 
@@ -64,6 +66,7 @@ struct Solid: View {
         switch block.body {
         case .heading(let h): FoldHead(text: h.text, isOpen: folding.open.contains(block.id)) { folding.toggle(block.id) }
         case .callout(let c): CalloutBlock(callout: c, block: block, hits: hits, current: current)
+        case .code(let c) where c.open && c.language?.lowercased() == "mermaid": Drawing()
         case .code(let c): CodeBlock(code: c, hits: hits, current: current)
         case .table(let t): TableBlock(table: t, hits: hits, current: current)
         case .picture(let p): PictureBlock(picture: p)
@@ -82,7 +85,7 @@ struct FoldHead: View {
     let isOpen: Bool
     let toggle: () -> Void
     @Environment(\.setting) private var setting
-    @Environment(\.textActs) private var acts
+    @Environment(\.errands) private var acts
 
     var body: some View {
         Button(action: toggle) {
@@ -100,7 +103,7 @@ struct FoldHead: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(.isHeader)
-        .accessibilityValue(isOpen ? Words.less : Words.more)
+        .accessibilityValue(isOpen ? Words.opened : Words.folded)
     }
 }
 
@@ -111,7 +114,7 @@ struct CalloutBlock: View {
     let hits: [Finder.Hit]
     let current: Finder.Hit?
     @Environment(\.setting) private var setting
-    @Environment(\.textActs) private var acts
+    @Environment(\.errands) private var acts
 
     var body: some View {
         VStack(alignment: .leading, spacing: setting.em(0.2)) {
@@ -128,6 +131,19 @@ struct CalloutBlock: View {
         .padding(.vertical, setting.em(0.85))
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(setting.look.fill, in: .rect(cornerRadius: setting.look.radius))
+    }
+}
+
+/// 그림의 글이 아직 다 오지 않았다. 그림 말로 쓴 글을 그대로 보이지 않는다.
+private struct Drawing: View {
+    @Environment(\.setting) private var setting
+
+    var body: some View {
+        Text(Words.drawing)
+            .font(setting.face(setting.table).font)
+            .foregroundStyle(setting.look.soft)
+            .frame(maxWidth: .infinity, minHeight: setting.line * 4)
+            .background(setting.look.fill, in: .rect(cornerRadius: setting.look.radius))
     }
 }
 
@@ -151,7 +167,7 @@ struct MathBlock: View {
 struct PictureBlock: View {
     let picture: Block.Picture
     @Environment(\.setting) private var setting
-    @Environment(\.textActs) private var acts
+    @Environment(\.errands) private var acts
     @Environment(\.room) private var room
     @Environment(\.displayScale) private var scale
     @State private var image: CGImage?

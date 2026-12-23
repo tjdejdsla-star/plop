@@ -46,7 +46,7 @@ nonisolated extension NSAttributedString.Key {
 struct ProseText {
     let setting: Setting
     let palette: Palette
-    let acts: Acts
+    let acts: Errands
 
     /// 목록 글이 들어가는 폭과 표시가 끝나는 자리(본문 크기의 몇 배)
     static let step = 1.6, marker = 1.3
@@ -57,7 +57,9 @@ struct ProseText {
         switch block.body {
         case .heading(let h):
             let style = paragraph(block, after: last, line: setting.headingLine(h.level))
-            return (runs(h.text, face: setting.heading(h.level), tone: .ink, style: style), 0)
+            let out = runs(h.text, face: setting.heading(h.level), tone: .ink, style: style)
+            out.addAttributes(Native.heading(h.level), range: NSRange(location: 0, length: out.length))
+            return (out, 0)
         case .item(let mark, let t):
             let style = paragraph(block, after: last, line: setting.line)
             let done = mark == .check(true)
@@ -106,15 +108,12 @@ struct ProseText {
             look[.copyAs] = pad + (done ? "☑ " : "☐ ")
             let out = NSMutableAttributedString(string: "\t", attributes: look)
             let box = NSTextAttachment()
-            let image = Native.symbol(done ? "checkmark.square.fill" : "square", size: setting.body)?.tinted(done ? palette.soft : palette.faint, inner: done ? palette.paper : nil)
+            let image = Native.symbol(done ? "checkmark.square.fill" : "square", size: setting.body)?
+                .tinted(done ? palette.soft : palette.faint, inner: done ? palette.paper : nil)
+                .spoken(done ? Words.done : Words.undone)
             box.image = image
             let size = image?.size ?? CGSize(width: setting.body, height: setting.body)
             box.bounds = CGRect(x: 0, y: (setting.body * 0.72 - size.height) / 2, width: size.width, height: size.height)
-            #if os(macOS)
-            image?.accessibilityDescription = done ? Words.done : Words.undone
-            #else
-            image?.accessibilityLabel = done ? Words.done : Words.undone
-            #endif
             let glyph = NSMutableAttributedString(attachment: box)
             glyph.addAttributes(look, range: NSRange(location: 0, length: glyph.length))
             out.append(glyph)
@@ -185,6 +184,8 @@ final class ProseBody: NSObject, NSLayoutManagerDelegate {
     private var heights: [CGFloat: CGFloat] = [:]
     private var hits: [NSRange] = []
     private var shown: Finder.Hit?
+    /// 굴려서 보여 줄 자리. 보여 준 쪽이 비운다.
+    var spot: NSRange?
 
     override init() {
         super.init()
@@ -195,12 +196,13 @@ final class ProseBody: NSObject, NSLayoutManagerDelegate {
         storage.addLayoutManager(manager)
     }
 
-    /// 달라진 덩이부터 뒤만 바꾼다. 늘어나는 글에서 앞줄은 다시 앉히지 않는다.
-    func show(_ next: [Block], with text: ProseText) {
+    /// 달라진 덩이부터 뒤만 바꾼다. 늘어나는 글에서 앞줄은 다시 앉히지 않는다. 바뀐 것이 없으면 false.
+    @discardableResult
+    func show(_ next: [Block], with text: ProseText) -> Bool {
         var same = 0
         if let maker, maker.setting == text.setting, maker.palette == text.palette {
             while same < min(blocks.count, next.count), blocks[same] == next[same] { same += 1 }
-            if same == blocks.count, same == next.count { return }
+            if same == blocks.count, same == next.count { return false }
         }
         let from = same < spots.count ? spots[same].start : storage.length
         spots.removeLast(spots.count - same)
@@ -221,16 +223,19 @@ final class ProseBody: NSObject, NSLayoutManagerDelegate {
         (blocks, maker) = (next, text)
         heights = [:]
         hits = []
+        return true
     }
 
-    /// 코드와 출력. 지금 보는 찾은 자리가 바뀌었으면 돌려준다.
-    func show(_ next: Weave, _ setting: Setting, _ palette: Palette) -> NSRange? {
-        if let weave, weave.text == next, weave.setting == setting, weave.palette == palette { return nil }
+    /// 코드와 출력. 바뀐 것이 없으면 false.
+    @discardableResult
+    func show(_ next: Weave, _ setting: Setting, _ palette: Palette) -> Bool {
+        if let weave, weave.text == next, weave.setting == setting, weave.palette == palette { return false }
         let was = weave?.text.marks.first(where: \.isCurrent), now = next.marks.first(where: \.isCurrent)
         weave = (next, setting, palette)
         storage.setAttributedString(next.native(setting, palette))
         heights = [:]
-        return now == was ? nil : now.map { NSRange($0.range) }
+        if now != was { spot = now.map { NSRange($0.range) } }
+        return true
     }
 
     /// 글의 한 부분이 놓인 자리. 폭이 정해진 뒤에 물어야 맞다.
@@ -280,10 +285,9 @@ final class ProseBody: NSObject, NSLayoutManagerDelegate {
 
     // MARK: 찾은 글
 
-    /// 찾은 글의 바탕을 칠한다. 지금 보는 것이 바뀌었으면 그 자리를 돌려준다.
-    func mark(_ found: [Finder.Hit], current: Finder.Hit?) -> NSRange? {
-        guard let palette = maker?.palette, !found.isEmpty || !hits.isEmpty else { return nil }
-        var spot: NSRange?
+    /// 찾은 글의 바탕을 칠한다.
+    func mark(_ found: [Finder.Hit], current: Finder.Hit?) {
+        guard let palette = maker?.palette, !found.isEmpty || !hits.isEmpty else { return }
         storage.beginEditing()
         for r in hits where NSMaxRange(r) <= storage.length { storage.removeAttribute(.backgroundColor, range: r) }
         hits = []
@@ -297,7 +301,6 @@ final class ProseBody: NSObject, NSLayoutManagerDelegate {
         }
         storage.endEditing()
         shown = current
-        return spot
     }
 
     // MARK: 복사

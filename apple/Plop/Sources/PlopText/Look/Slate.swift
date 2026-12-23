@@ -115,7 +115,7 @@ final class Slate {
 /// 판을 그대로 그린다. 시스템 뷰를 쓰지 않아 물방울 안에서도 보인다.
 struct SlateView: View {
     let slate: Slate
-    @Environment(\.textActs) private var acts
+    @Environment(\.errands) private var acts
     @State private var isOver = false
 
     var body: some View {

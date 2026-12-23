@@ -8,7 +8,7 @@ struct TableBlock: View {
 
     @Environment(\.setting) private var setting
     @Environment(\.palette) private var palette
-    @Environment(\.textActs) private var acts
+    @Environment(\.errands) private var acts
     @Environment(\.room) private var given
     @State private var seen: CGFloat = 0
     @State private var whole = false
@@ -54,7 +54,7 @@ private struct SlabView: View {
     let slab: TableSheet.Slab
     let links: [(title: String, url: URL)]
     @Environment(\.setting) private var setting
-    @Environment(\.textActs) private var acts
+    @Environment(\.errands) private var acts
 
     var body: some View {
         ZStack(alignment: .topLeading) {

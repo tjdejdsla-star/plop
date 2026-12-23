@@ -136,15 +136,20 @@ import Testing
         let live = Live()
         struct Growing: View {
             let live: Live
-            var body: some View { Page(live.writing) }
+            // 앱이 그릴 때마다 새 클로저를 건네는 흔한 꼴
+            var body: some View { Page(live.writing).textActs(Acts(open: { _ in _ = live })) }
         }
         let (window, host) = stage(Growing(live: live), CGSize(width: 760, height: 3_000))
         var frames = Frames()
         let letters = Array(Sample.report)
         for start in stride(from: 0, to: letters.count, by: 12) {
+            // 읽는 일은 다른 줄기에서 하므로, 여기서 재는 것은 화면을 바꾸는 줄기가 일한 시간뿐이다
+            let clock = ContinuousClock(), begin = clock.now, busy = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
             live.add(String(letters[start..<min(start + 12, letters.count)]))
             await live.settled()
-            frames.time { draw(host, in: window) }
+            draw(host, in: window)
+            frames.work.append(Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - busy) / 1e6)
+            frames.wall.append((clock.now - begin) / .milliseconds(1))
         }
         frames.say("늘어나는 글")
         window.close()

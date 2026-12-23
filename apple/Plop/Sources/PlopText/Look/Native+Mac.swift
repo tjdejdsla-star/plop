@@ -15,6 +15,9 @@ public nonisolated enum Native {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
+    /// Mac 의 글 상자에는 제목을 따로 알리는 길이 없다.
+    static func heading(_ level: Int) -> [NSAttributedString.Key: Any] { [:] }
+
     static func symbol(_ name: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSImage? {
         NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: size, weight: weight))
     }
@@ -57,6 +60,12 @@ nonisolated extension NSImage {
     /// 채운 기호는 두 색(표시, 바탕)으로 칠해야 속의 표시가 보인다.
     func tinted(_ color: NSColor, inner: NSColor?) -> NSImage {
         withSymbolConfiguration(symbolConfiguration.applying(.init(paletteColors: inner.map { [$0, color] } ?? [color]))) ?? self
+    }
+
+    /// 화면 읽기가 이 그림을 부르는 말.
+    func spoken(_ words: String) -> NSImage {
+        accessibilityDescription = words
+        return self
     }
 }
 

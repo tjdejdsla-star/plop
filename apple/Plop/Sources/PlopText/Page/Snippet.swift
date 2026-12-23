@@ -83,7 +83,7 @@ private struct FlatBlock: View {
     let block: Block
     let folding: Folding
     @Environment(\.setting) private var setting
-    @Environment(\.textActs) private var acts
+    @Environment(\.errands) private var acts
 
     var body: some View {
         let indent = CGFloat(block.quote) * setting.em(0.9)

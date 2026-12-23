@@ -12,10 +12,11 @@ struct ProseBox: UIViewRepresentable {
     func makeUIView(context: Context) -> ProseView { ProseView(ProseBody()) }
 
     func updateUIView(_ view: ProseView, context: Context) {
-        let acts = context.environment.textActs
-        view.open = acts.open
+        let acts = context.environment.errands
+        view.open = { acts.open($0) }
         view.inside.show(part.blocks, with: ProseText(setting: setting, palette: context.environment.palette, acts: acts))
-        if let spot = view.inside.mark(hits, current: current) { view.reveal(spot) }
+        view.inside.mark(hits, current: current)
+        view.reveal()
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: ProseView, context: Context) -> CGSize? {
@@ -32,7 +33,8 @@ struct MonoBox: UIViewRepresentable {
     func makeUIView(context: Context) -> ProseView { ProseView(ProseBody()) }
 
     func updateUIView(_ view: ProseView, context: Context) {
-        if let spot = view.inside.show(text, context.environment.setting, context.environment.palette) { view.reveal(spot) }
+        view.inside.show(text, context.environment.setting, context.environment.palette)
+        view.reveal()
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: ProseView, context: Context) -> CGSize? {
@@ -61,8 +63,10 @@ final class ProseView: UITextView, UITextViewDelegate {
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("스토리보드에서 쓰지 않는다") }
 
-    /// 찾은 자리가 화면 밖이면 거기까지 굴린다. 자리가 다 놓인 다음 차례에 한다.
-    func reveal(_ range: NSRange) {
+    /// 새로 찾은 자리가 화면 밖이면 거기까지 굴린다. 자리가 다 놓인 다음 차례에 한다.
+    func reveal() {
+        guard let range = inside.spot else { return }
+        inside.spot = nil
         Task {
             let spot = inside.place(range)
             // 코드는 옆으로 굴리는 칸 안에 있어, 바깥의 긴 글까지 차례로 굴린다

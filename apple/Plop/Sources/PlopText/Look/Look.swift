@@ -93,10 +93,24 @@ public struct Acts {
         self.copied = copied
     }
 
-    func url(_ link: String) -> URL? {
+    fileprivate func url(_ link: String) -> URL? {
         guard let url = URL(string: link) ?? link.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed).flatMap(URL.init(string:)), opens(url) else { return nil }
         return url
     }
+}
+
+/// 앱이 건넨 일을 담아 두는 자리. 앱이 그릴 때마다 새 클로저를 건네도 자리는 그대로라, 줄들이 다시 그려지지 않는다.
+@dynamicMemberLookup final class Errands {
+    var now: Acts
+
+    /// 앱이 아무 일도 건네지 않았을 때
+    static let none = Errands()
+
+    init(_ now: Acts = Acts()) { self.now = now }
+
+    subscript<T>(dynamicMember path: KeyPath<Acts, T>) -> T { now[keyPath: path] }
+
+    func url(_ link: String) -> URL? { now.url(link) }
 }
 
 extension EnvironmentValues {
@@ -108,6 +122,7 @@ extension EnvironmentValues {
     @Entry var setting = Setting(.plain)
     /// 지금 밝기로 정해진 색. 글 상자와 판이 쓴다.
     @Entry var palette = Palette(.plain, in: EnvironmentValues())
+    @Entry var errands = Errands.none
 }
 
 extension View {
@@ -121,9 +136,12 @@ extension View {
 private struct Typeset: ViewModifier {
     let flat: Bool
     @Environment(\.self) private var all
+    @State private var errands = Errands()
 
     func body(content: Content) -> some View {
-        content
+        errands.now = all.textActs
+        return content
+            .environment(\.errands, errands)
             .environment(\.setting, Setting(all.textLook, size: all.dynamicTypeSize, flat: flat))
             .environment(\.palette, Palette(all.textLook, in: all))
     }

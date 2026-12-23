@@ -12,6 +12,9 @@ public nonisolated enum Native {
 
     @MainActor static func copy(_ text: String) { UIPasteboard.general.string = text }
 
+    /// 화면 읽기에서 제목끼리 건너뛸 수 있게.
+    static func heading(_ level: Int) -> [NSAttributedString.Key: Any] { [.accessibilityTextHeadingLevel: level] }
+
     static func symbol(_ name: String, size: CGFloat, weight: UIFont.Weight = .regular) -> UIImage? {
         UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(font: .systemFont(ofSize: size, weight: weight)))
     }
@@ -52,6 +55,12 @@ nonisolated extension UIFont.Weight {
 
 nonisolated extension UIImage {
     func tinted(_ color: UIColor, inner: UIColor?) -> UIImage { withTintColor(color, renderingMode: .alwaysOriginal) }
+
+    /// 화면 읽기가 이 그림을 부르는 말.
+    func spoken(_ words: String) -> UIImage {
+        accessibilityLabel = words
+        return self
+    }
 }
 
 extension Color {

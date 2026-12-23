@@ -12,10 +12,11 @@ struct ProseBox: NSViewRepresentable {
     func makeNSView(context: Context) -> ProseView { ProseView(ProseBody()) }
 
     func updateNSView(_ view: ProseView, context: Context) {
-        let acts = context.environment.textActs
-        view.open = acts.open
-        view.show(part.blocks, with: ProseText(setting: setting, palette: context.environment.palette, acts: acts))
-        if let spot = view.inside.mark(hits, current: current) { view.reveal(spot) }
+        let acts = context.environment.errands
+        view.open = { acts.open($0) }
+        if view.inside.show(part.blocks, with: ProseText(setting: setting, palette: context.environment.palette, acts: acts)) { view.redraw() }
+        view.inside.mark(hits, current: current)
+        view.reveal()
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ProseView, context: Context) -> CGSize? {
@@ -32,8 +33,8 @@ struct MonoBox: NSViewRepresentable {
     func makeNSView(context: Context) -> ProseView { ProseView(ProseBody()) }
 
     func updateNSView(_ view: ProseView, context: Context) {
-        if let spot = view.inside.show(text, context.environment.setting, context.environment.palette) { view.reveal(spot) }
-        view.setNeedsDisplay(view.bounds, avoidAdditionalLayout: true)
+        if view.inside.show(text, context.environment.setting, context.environment.palette) { view.redraw() }
+        view.reveal()
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ProseView, context: Context) -> CGSize? {
@@ -64,14 +65,13 @@ final class ProseView: NSTextView {
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("스토리보드에서 쓰지 않는다") }
 
-    func show(_ blocks: [Block], with text: ProseText) {
-        inside.show(blocks, with: text)
-        // 여기서 줄을 앉히면 폭이 정해진 뒤 한 번 더 앉힌다. 굴릴 때 가장 큰 짐이었다.
-        setNeedsDisplay(bounds, avoidAdditionalLayout: true)
-    }
+    /// 여기서 줄을 앉히면 폭이 정해진 뒤 한 번 더 앉히게 된다. 굴릴 때 가장 큰 짐이었다.
+    func redraw() { setNeedsDisplay(bounds, avoidAdditionalLayout: true) }
 
-    /// 찾은 자리가 화면 밖이면 거기까지 굴린다. 자리가 다 놓인 다음 차례에 한다.
-    func reveal(_ range: NSRange) {
+    /// 새로 찾은 자리가 화면 밖이면 거기까지 굴린다. 자리가 다 놓인 다음 차례에 한다.
+    func reveal() {
+        guard let range = inside.spot else { return }
+        inside.spot = nil
         Task {
             let spot = inside.place(range)
             var view: NSView = self

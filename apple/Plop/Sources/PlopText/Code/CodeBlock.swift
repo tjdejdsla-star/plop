@@ -20,6 +20,7 @@ struct CodeBlock: View {
             if let name = Self.name(code.language) {
                 Text(name).font(setting.label.font).foregroundStyle(setting.look.faint)
                     .padding(.horizontal, pad).padding(.top, pad * 0.75)
+                    .accessibilityHidden(true)
             }
             if whole, count > Self.tall {
                 CodeWindow(code: code, setting: setting, pad: pad, hits: hits, current: current)
@@ -114,7 +115,7 @@ private struct CodeWindow: View {
 struct CopyButton: View {
     let text: String
     @Environment(\.setting) private var setting
-    @Environment(\.textActs) private var acts
+    @Environment(\.errands) private var acts
     @State private var done = 0
 
     var body: some View {

@@ -32,7 +32,7 @@ struct TableSheet {
     private var setting: Setting { key.setting }
     private var table: Block.Table { key.table }
 
-    init(_ key: Key, acts: Acts) {
+    init(_ key: Key, acts: Errands) {
         self.key = key
         plan = TablePlan(key.table, room: key.room, setting: key.setting)
         text = ProseText(setting: key.setting, palette: key.palette, acts: acts)

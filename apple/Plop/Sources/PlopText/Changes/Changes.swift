@@ -3,8 +3,10 @@ import SwiftUI
 /// 바뀐 파일과 줄. 색 없이 짙기로만 가른다: 더한 줄은 짙은 바탕, 뺀 줄은 흐리게 긋기.
 ///
 ///     Changes(patch)
-///     Changes(patch, style: .beside, picture: { file, side in await load(file, side) }) { choice in
-///         // 고른 줄에 대해 말하기: choice.file.path, choice.lines, choice.text
+///     Changes(patch) { choice in
+///         // 고른 줄에 대해 말하기: choice.file.path, choice.from, choice.text
+///     } picture: { file, side in
+///         await load(file, side)
 ///     }
 public struct Changes: View {
     public enum Side: Sendable { case before, after }
@@ -30,7 +32,7 @@ public struct Changes: View {
     private let picture: @Sendable (Patch.File, Side) async -> CGImage?
     private let ask: ((Choice) -> Void)?
 
-    public init(_ patch: Patch, style: Style = .fitting, picture: @escaping @Sendable (Patch.File, Side) async -> CGImage? = { _, _ in nil }, ask: ((Choice) -> Void)? = nil) {
+    public init(_ patch: Patch, style: Style = .fitting, ask: ((Choice) -> Void)? = nil, picture: @escaping @Sendable (Patch.File, Side) async -> CGImage? = { _, _ in nil }) {
         self.patch = patch
         self.style = style
         self.picture = picture
@@ -194,9 +196,9 @@ private struct FileHead: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(file.name), \(badge ?? ""), \(Words.counts(file.added, file.removed))")
+        .accessibilityLabel([file.name, badge, file.added + file.removed > 0 ? Words.counts(file.added, file.removed) : nil].compactMap(\.self).joined(separator: ", "))
         .accessibilityAddTraits([.isHeader, .isButton])
-        .accessibilityValue(isOpen ? Words.less : Words.more)
+        .accessibilityValue(isOpen ? Words.opened : Words.folded)
     }
 
     private var badge: String? {
