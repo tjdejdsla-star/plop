@@ -10,12 +10,12 @@ function syncTheme(){
 function mountStudio(){
  const style=doc.createElement('style');
  style.textContent=`
- :host([data-studio]) .frame.web{position:absolute;inset:0;visibility:hidden;pointer-events:none;overflow:hidden}
- :host([data-studio]) .frame.web *{pointer-events:none!important}
+ :host([data-studio]) .frame.web{position:absolute;inset:0;visibility:hidden;overflow:hidden}
+ /* 자리를 내준 동안(data-aux)은 누를 수 있는 것을 원래 규칙에 맡긴다. 모두 켜면 안 보이는 알림이 답장 칸 가운데를 덮는다 */
+ :host([data-studio]:not([data-aux])) .frame.web,:host([data-studio]:not([data-aux])) .frame.web *{pointer-events:none!important}
  :host([data-studio][data-aux]) .frame.web{inset:auto!important;left:var(--ax)!important;top:var(--ay)!important;width:var(--aw)!important;height:var(--ah)!important;border-radius:14px;z-index:0;visibility:visible;background:var(--bg);box-shadow:0 0 0 .5px #8884,0 0 0 100vmax var(--back-desk,#f7f7f7)}
  :host([data-studio][data-aux=page]) .frame.web{border-radius:0 0 14px 14px}
  :host([data-studio-dark]){--back-desk:#101010}
- :host([data-studio][data-aux]) .frame.web,:host([data-studio][data-aux]) .frame.web *{pointer-events:revert!important}
  :host([data-studio][data-aux]) .dr,:host([data-studio][data-aux]) .drshow{display:none!important}
  :host([data-studio][data-aux]) .frame.web>.app{height:100%!important}
  :host([data-studio][data-aux]) #mn{width:100%;flex:1;min-width:0}
