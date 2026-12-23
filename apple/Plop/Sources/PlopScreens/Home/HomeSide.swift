@@ -9,6 +9,8 @@ struct HomeSide: View {
 
     let plop: Plop
     @State private var part = Part.turns
+    @State private var book = RecordBook()
+    @State private var place = ScrollPosition(idType: String.self)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -17,7 +19,7 @@ struct HomeSide: View {
                 .frame(minHeight: Extent.bar)
             switch part {
             case .turns: SideTurns(plop: plop)
-            case .record: Later("지난 대화")
+            case .record: RecordList(plop: plop, book: book, place: $place)
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
