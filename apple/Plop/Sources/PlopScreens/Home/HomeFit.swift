@@ -23,10 +23,10 @@ nonisolated struct HomeFit: Equatable {
     init(height: CGFloat, largest: CGFloat, rows wanted: CGFloat, answer: CGFloat) {
         let height = max(height, 1), hasRows = wanted > 0
         // 줄이 많으면 물방울이 작아지고, 가장 작아져도 넘치면 줄이 구른다
-        let free = max(height - wanted, Self.least * 2 + 48)
+        let free = max(height - wanted, Self.least * 2 + 56)
         let whole = min(largest * 2, max(Self.least * 2, free * (hasRows ? 0.52 : 0.67)))
         let slack = max(0, free - whole), rest = max(Self.edge, slack * 0.42)
-        let start = hasRows ? min(height, rest + whole + min(64, max(18, slack * 0.34))) : height
+        let start = hasRows ? min(height, rest + whole + min(64, max(28, slack * 0.34))) : height
         let taken = answer > 0 ? Self.over + answer + Self.under : 0
         let side = answer > 0 ? min(whole, max(Self.least * 2, start - Self.edge - taken)) : whole
         top = answer > 0 ? max(Self.edge, min(rest + (whole - side) / 2, start - taken - side)) : rest

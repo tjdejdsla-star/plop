@@ -25,7 +25,7 @@ private struct HomeTop: ViewModifier {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { go(.record) } label: {
                         Glyph(.talk, 17, .medium).overlay(alignment: .topTrailing) {
-                            Circle().fill(Tone.strong).frame(width: 7, height: 7).offset(x: 3, y: -2).scaleEffect(isHolding ? 1 : 0.01).opacity(isHolding ? 1 : 0)
+                            Circle().fill(Tone.strong).frame(width: 7, height: 7).offset(x: 1, y: -1).scaleEffect(isHolding ? 1 : 0.01).opacity(isHolding ? 1 : 0)
                         }
                         .animation(Move.small, value: isHolding)
                     }
