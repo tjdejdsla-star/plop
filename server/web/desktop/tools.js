@@ -190,13 +190,16 @@ function dress(m,x,y){
 }
 const menuRow=(m,n,label,run)=>{const b=doc.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.innerHTML=ic(n)+label;b.onclick=()=>{m.remove();X.from=q('.strip [data-do=options]');run()};return b};
 function moreMenu(kind,id,x,y){
- const old=doc.querySelectorAll('.sb-menu');ctxFor(kind,id,x,y);
+ const old=doc.querySelectorAll('.sb-menu'),back=ui.activeElement;ctxFor(kind,id,x,y);
  const m=[...doc.querySelectorAll('.sb-menu')].filter(e=>![...old].includes(e)).pop();if(!m)return false;
  if(kind==='thread'){const b=doc.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.innerHTML=ic('detail')+'자세히 보기';b.onclick=()=>{m.remove();detailThread(id)};m.prepend(b);
   if(id===X.thread)b.after(menuRow(m,'note','프로젝트 메모',projectNote))}
  if(kind==='proj'&&id===X.project)m.prepend(menuRow(m,'branch','스레드에 나눠 맡기기',()=>scopePicker()),menuRow(m,'note','프로젝트 메모',projectNote));
  if(kind==='proj'){const n=madeIn(id).length;if(id&&n)(m.children[id===X.project?1:0]||m.firstChild).after(menuRow(m,'box','만든 것 '+n,()=>showTool('made',null,'push',id)))}
- dress(m,x,y);return true
+ dress(m,x,y);m.querySelector('button').focus({preventScroll:true});
+ m.addEventListener('keydown',e=>{   // 메뉴가 떠 있는 동안 목록이 다시 그려지면 같은 줄의 새 단추로
+  if(e.key==='Escape')(back?.isConnected?back:qa('[data-focus]').find(b=>b.dataset.focus===back?.dataset.focus))?.focus({preventScroll:true})
+ });return true
 }
 function menu(kind){
  if(kind==='options'){const b=X.from?.getBoundingClientRect();if(b&&(X.thread||X.project)&&moreMenu(X.thread?'thread':'proj',X.thread||X.project,b.right-210,b.bottom+4))return}

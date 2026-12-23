@@ -233,6 +233,8 @@ studioKeys=function(e){
  if(X.on&&S.settingsOpen&&(e.metaKey||e.ctrlKey)&&/^k$/i.test(e.key)){e.preventDefault();e.stopImmediatePropagation();light.stop(false);const f=q('.s3find',SR)||doc.querySelector('.s3find');f?.focus();f?.select();return true}
  if(!X.on||S.settingsOpen||root.classList.contains('wd-lift')||root.classList.contains('wd-preview'))return false;
  if(e.isComposing||e.keyCode===229||e.defaultPrevented)return true;
+ const inMenu=e.composedPath()[0].closest?.('.sb-menu,#ctx');
+ if(inMenu)return e.key!=='Escape'||inMenu.id!=='ctx';   // 메뉴 안의 글쇠는 메뉴 것이다. 뒤의 목록이 받으면 이름 칸의 j, k, ? 가 먹힌다
  const el=ui.activeElement,key=e.key,mod=e.metaKey||e.ctrlKey;
  if(shell&&!X.popup&&shell.pre.contains(el)&&shell.key(e))return true;
  if(X.aux&&!X.popup&&!(mod&&/^[knbj,1-9\[\]]$/i.test(key))&&q('.frame',SR).contains(SR.activeElement))return false;

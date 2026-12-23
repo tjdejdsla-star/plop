@@ -8219,6 +8219,15 @@ function badge(){ var o={asks:needMe(),mine:mineOpen(),jobs:aiOpen().length,msgs
 /* a short note at the top; it can carry one thing to press */
 var toastEl=$('#toast'), toastT=0; if(toastEl) sentCorners?.observe(toastEl);
 var toastLv=0;   // 플롭-246: 떠 있는 알림 줄의 등급(1 답 기다림 … 4 끝남, 0 = 누른 것에 대한 대답). 낮은 등급이 높은 등급을 덮지 못한다
+/* 메뉴 안에서 위아래 화살표와 Home, End 로 줄을 옮긴다. 끝에서는 처음으로 돈다 */
+function menuArrows(menu){
+  menu.addEventListener('keydown',e=>{
+    if(e.isComposing||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.target.matches('input')||!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;
+    const rows=[...menu.querySelectorAll('button:not(:disabled)')],n=rows.length,i=rows.indexOf(e.target);if(!n)return;
+    e.preventDefault();e.stopPropagation();
+    rows[e.key==='Home'?0:e.key==='End'?n-1:e.key==='ArrowDown'?(i+1)%n:(i<1?n:i)-1].focus();
+  });
+}
 function toast(t,act,fn,ms,lv){ if(lv&&toastLv&&toastLv<lv&&toastEl.classList.contains('on')) return; toastLv=lv||0; clearTimeout(toastT); toastEl.textContent=''; toastEl.appendChild(h('span',null,t));
   if(Array.isArray(act)) act.forEach(function(a){ var b=h('button',null,a[0]); b.type='button'; b.onclick=function(){ toastEl.classList.remove('on'); toastLv=0; a[1]() }; toastEl.appendChild(b) });   // 822 단추 둘(누가 할지 고르기)
   else if(act){ var b=h('button',null,act); b.type='button'; b.onclick=function(){ toastEl.classList.remove('on'); fn() }; toastEl.appendChild(b) }
@@ -10157,7 +10166,7 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
   /* ---------- 오른쪽 클릭(길게 누르기): 열기 · 다른 프로젝트로 · 이름 바꾸기 ---------- */
   var pop=null;
   function popClose(){ if(!pop) return; var p=pop; pop=null; p.classList.remove('on'); setTimeout(function(){ p.remove() },180) }
-  function popAt(x,y,build){ popClose(); var p=el('div','sb-menu'); p.setAttribute('role','menu'); build(p); doc.body.appendChild(p); var w=p.offsetWidth, hh=p.offsetHeight;
+  function popAt(x,y,build){ popClose(); var p=el('div','sb-menu'); p.setAttribute('role','menu'); build(p); menuArrows(p); doc.body.appendChild(p); var w=p.offsetWidth, hh=p.offsetHeight;
     var L=Math.min(x,innerWidth-w-8), T=Math.min(y,innerHeight-hh-8); p.style.left=Math.max(8,L)+'px'; p.style.top=Math.max(8,T)+'px'; p.style.setProperty('--ox',(x-L)+'px'); p.style.setProperty('--oy',(y-T)+'px');
     requestAnimationFrame(function(){ p.classList.add('on') }); pop=p; var f=p.querySelector('button,input'); if(f) try{ f.focus({preventScroll:true}) }catch(e){} return p }
   function item(p,label,fn){ var b=el('button',null,label); b.type='button'; b.setAttribute('role','menuitem'); b.onclick=function(e){ e.stopPropagation(); fn() }; p.appendChild(b); return b }
@@ -11922,7 +11931,7 @@ function ctxClose(){ const c=$('#ctx'); if(c){ c._stop?.(); c.remove(); } }
 function inspTop(){ if(!S.insp) return; requestAnimationFrame(()=>{ try{ const pn=[...SR.querySelectorAll('#mn>.pane:not([data-gone])')].pop(); const di=pn&&pn.querySelector('.dw>.di'), dm=pn&&pn.querySelector('.dw>.dm'); if(!di||!dm) return; if(di.getBoundingClientRect().top<dm.getBoundingClientRect().top){ let s=di.parentNode; while(s&&s!==pn&&!(s.scrollHeight>s.clientHeight+2&&/(auto|scroll)/.test(getComputedStyle(s).overflowY))) s=s.parentNode; if(s&&s!==pn) s.scrollTo({top:0,behavior:'smooth'}); } }catch(_){} }); }
 /* 작업실 화면이나 설정 창이 덮고 있으면 .app 은 가려지고 눌리지 않는다. 그때는 작은 창을 그 위에 띄운다 */
 function ctxHome(){ const app=$('.app'); if(!$('.frame')?.inert&&getComputedStyle(app).visibility!=='hidden') return app; let h=$('#ctx-home'); if(!h){ h=doc.createElement('div'); h.id='ctx-home'; SR.appendChild(h); } h.className=app.classList.contains('t-dark')?'t-dark':''; return h; }
-function ctxAt(items,x,y){ ctxClose(); const app=ctxHome(); const c=doc.createElement('div'); c.id='ctx'; c.className='ctx'; c.setAttribute('role','menu'); c.innerHTML=items.map((x,i)=>x[2]==='cap'?`<p class="cap">${esc(x[0])}</p>`:`<button role="menuitem${x[2]==='on'?'checkbox" aria-checked="true':''}" class="${x[2]==='on'?'on':x[2]==='off'?'off':''}"${x[2]==='off'?' disabled aria-disabled="true"':''} data-ci="${i}">${/^Super\b/.test(x[0])?SUPI:''}${esc(x[0])}</button>`).join(''); c._I=items; app.appendChild(c);
+function ctxAt(items,x,y){ ctxClose(); const app=ctxHome(); const c=doc.createElement('div'); c.id='ctx'; c.className='ctx'; c.setAttribute('role','menu'); c.innerHTML=items.map((x,i)=>x[2]==='cap'?`<p class="cap">${esc(x[0])}</p>`:`<button role="menuitem${x[2]==='on'?'checkbox" aria-checked="true':''}" class="${x[2]==='on'?'on':x[2]==='off'?'off':''}"${x[2]==='off'?' disabled aria-disabled="true"':''} data-ci="${i}">${/^Super\b/.test(x[0])?SUPI:''}${esc(x[0])}</button>`).join(''); c._I=items; app.appendChild(c); menuArrows(c);
   watchContextMenu(c,x,y); const f=c.querySelector('button.on')||c.querySelector('button:not([disabled])'); if(f) f.focus({preventScroll:true}); }
 var PINI='<i class="pinm" role="img" aria-label="고정함"></i>';
 /* 앱 1차 명세 G 차례: 고정 / 안 읽음으로 / 알림 조용히 / 나머지 */
