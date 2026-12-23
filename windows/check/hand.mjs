@@ -1,5 +1,5 @@
 // 사람 노릇: 누르고, 쓰고, 보고, 기다리고, 됐는지 장부에 적는다. 화면마다의 점검(areas/)은 이것만 쓴다.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { nap, until, WIN } from './plop.mjs';
 
@@ -111,7 +111,7 @@ export class Hand {
 
   // ---- 창과 자리
   size(width, height) { return this.plop.size(width, height); }
-  async reload() { this.ledger.add(await this.page.evaluate(() => plopSeen.take())); await this.page.reload(); }
+  async reload() { this.ledger.add(await this.page.evaluate(() => plopSeen.take())); await this.page.reload({ timeout: 40000 }); }
   outside(how, want) { return this.plop.outside(how, want); }
   download(how) { return this.plop.download(how); }
 
@@ -124,6 +124,13 @@ export class Hand {
   /// AI 가 할 일을 적어 둔다(acted.py). 다음에 적으면 앞의 것은 지워진다.
   acts(list) {
     writeFileSync(this.plop.acts, JSON.stringify(list, (k, v) => (v instanceof RegExp ? v.source : v)));
+  }
+
+  /// AI 가 지금까지 받은 말을 차례대로. how 는 'work' 맡은 일, 'chat' 대화, 'short' 짧은 물음.
+  told(how) {
+    const file = this.plop.acts + '.told';
+    const all = existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map(l => JSON.parse(l)) : [];
+    return all.filter(l => l.how === how);
   }
 
   /// 지금 있는 스레드(GET /threads 의 줄).
