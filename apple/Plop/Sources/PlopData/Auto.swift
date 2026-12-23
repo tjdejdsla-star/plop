@@ -224,7 +224,7 @@ public struct Addon: Readable, Identifiable {
         about = json["about"].line
         isOn = json["on"].on
         isBusy = json["busy"].on
-        when = json["when_label"].line ?? json["when"].line
+        when = Self.spoken(json["when_label"].line ?? json["when"].line)
         error = json["error"].line
         let l = json["last"]
         last = l.on ? Booking.Last(at: l["at"].date, isGood: l["ok"].bool ?? true, text: l["note"].line ?? l["did"].line) : nil
@@ -275,7 +275,7 @@ public struct AddonPlan: Readable, Identifiable {
         let view = json["view"]
         name = view["name"].line
         about = view["about"].line
-        when = view["when_label"].line
+        when = Addon.spoken(view["when_label"].line)
         rights = view["perms"].list.compactMap { $0["label"].line ?? $0.line }
         line = json["say"].line
         acts = json["acts"].all()

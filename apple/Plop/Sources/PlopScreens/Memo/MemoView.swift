@@ -35,12 +35,16 @@ public struct MemoView: View {
             }
         }
         .task(id: shelf.value?.isFresh) { if shelf.value?.isFresh == true { plop.press(memo: id, .seen) } }
+        .onChange(of: isListed) { if !isListed { leave?() } }
         .onChange(of: sent.flatMap { plop.landed[$0.id] }) { _, thread in
             guard let thread else { return }
             sent = nil
             go(.thread(thread))
         }
     }
+
+    /// 옆의 목록에서 이 메모를 지우면 여기도 닫는다.
+    private var isListed: Bool { plop.memos.page.value?.items.contains { $0.id == id } == true }
 }
 
 private struct MemoWait: View {
