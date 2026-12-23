@@ -62,12 +62,11 @@ pub fn prefs() -> Prefs {
     let c = conf::get();
     let n = &c["notify"];
     let one_of = |k: &str, all: &[&str], or: &str| all.iter().find(|x| n[k] == **x).unwrap_or(&or).to_string();
-    let done = one_of("done", &PUSH_CHOICES, "away");
     let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
     Prefs {
-        news: one_of("news", &PUSH_CHOICES, &done),
+        done: one_of("done", &PUSH_CHOICES, "away"),
         problem: one_of("problem", &PUSH_CHOICES, "away"),
-        done,
+        news: one_of("news", &PUSH_CHOICES, "away"),
         hide: truthy(&n["hide"]),
         sound: one_of("sound", &SOUND_CHOICES, "all"),
         outside: n["outside"] != false,
