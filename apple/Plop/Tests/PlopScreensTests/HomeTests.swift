@@ -9,14 +9,16 @@ import Testing
 @Suite struct HomeFitTests {
     private func bottom(_ fit: HomeFit) -> CGFloat { fit.top + fit.radius * 2 + fit.gap + fit.rows }
 
-    @Test(arguments: [480, 640, 726, 900], [0, 58, 320, 900], [0, 60, 240, 700]) func nothing_leaves_the_screen(height: CGFloat, rows: CGFloat, answer: CGFloat) {
+    @Test(arguments: [480, 640, 726, 900], [0, 58, 320, 900]) func nothing_leaves_the_screen(height: CGFloat, rows: CGFloat) {
         // 답은 answerMost 보다 길면 그 안에서 구른다
         let most = HomeFit(height: height, largest: 80, rows: rows, answer: 0).answerMost
-        let fit = HomeFit(height: height, largest: 80, rows: rows, answer: min(answer, most))
-        #expect(fit.top >= 0)
-        #expect(fit.radius >= HomeFit.least && fit.radius <= 80)
-        #expect(fit.rows >= 0)
-        #expect(bottom(fit) <= height + 0.5)
+        for answer in [0, 60, 240, 700] as [CGFloat] {
+            let fit = HomeFit(height: height, largest: 80, rows: rows, answer: min(answer, most))
+            #expect(fit.top >= 0)
+            #expect(fit.radius >= HomeFit.least && fit.radius <= 80)
+            #expect(fit.rows >= 0)
+            #expect(bottom(fit) <= height + 0.5)
+        }
     }
 
     @Test func an_answer_lifts_the_drop_before_it_moves_the_rows() {

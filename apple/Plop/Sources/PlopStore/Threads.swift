@@ -101,6 +101,9 @@ import PlopData
     @ObservationIgnored let detail: Shelf<Detail>
     @ObservationIgnored private let wire: Wire
     @ObservationIgnored private var rev: Int
+    /// 본체에 적혀 있는 것으로 아는 말, 마지막으로 적어 달라고 한 말.
+    @ObservationIgnored private var kept: String
+    @ObservationIgnored private var asked: String?
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var whole: Detail?
     @ObservationIgnored private var streams: [Int: PlopData.Stream] = [:]
@@ -112,6 +115,7 @@ import PlopData
         self.wire = wire
         chat = known
         draft = row?.draft ?? ""
+        kept = row?.draft ?? ""
         rev = row?.rev ?? 0
         let hook = Hook()
         detail = nudges.shelf(wire, API.thread(id), on: []) { hook.chat?.arrive($0) }
@@ -221,32 +225,43 @@ import PlopData
     func take(_ row: Bench) {
         guard row.rev > rev, saving == nil else { return }
         rev = row.rev
+        kept = row.draft
         if draft != row.draft { draft = row.draft }
     }
 
-    /// 한 글자마다 부른다. 멈춘 뒤에 한 번만 보낸다.
+    /// 한 글자마다 부른다. 멈춘 뒤에 한 번만 보낸다. 보내는 동안 또 쳤으면 그 답을 받고 이어서 보낸다.
+    /// 가는 중인 것을 그만두면 본체가 받았는지 모르게 되어, 보내고 비운 칸에 그 글이 돌아온다.
     public func write(_ text: String) {
         guard draft != text else { return }
         draft = text
-        saving?.cancel()
+        guard saving == nil else { return }
         saving = Task {
-            try? await Task.sleep(for: .milliseconds(800))
-            guard !Task.isCancelled else { return }
-            await save()
-            if !Task.isCancelled { saving = nil }
+            while draft != kept {
+                let text = draft
+                try? await Task.sleep(for: .milliseconds(800))
+                guard draft == text else { continue }
+                guard await save(text) else { break }
+            }
+            saving = nil
         }
     }
 
-    private func save() async {
-        let text = draft
+    private func save(_ text: String) async -> Bool {
         do throws(Fault) {
             rev = try await wire.ask(API.draft(thread: id, text, rev: rev))
+            kept = text
         } catch .refused(status: 409, say: _) {
-            // 다른 기기가 먼저 썼다. 여기서 비어 있으면 그 글을 받고, 아니면 내 글이 새것이다
-            guard let row = try? await wire.ask(API.bench).first(where: { $0.id == id }) else { return }
+            guard let row = try? await wire.ask(API.bench).first(where: { $0.id == id }) else { return false }
             rev = row.rev
-            if draft.isEmpty { draft = row.draft } else if draft == text { rev = await (try? wire.ask(API.draft(thread: id, text, rev: rev))) ?? rev }
-        } catch {}
+            kept = row.draft
+            // 다른 기기가 먼저 썼다. 여기서 비어 있으면 그 글을 받고, 아니면 내 글이 새것이다. 답을 잃은 내 글이면 비운 것이 새것이다
+            if draft.isEmpty, row.draft != asked { draft = row.draft }
+        } catch {
+            asked = text
+            return false
+        }
+        asked = text
+        return true
     }
 }
 
