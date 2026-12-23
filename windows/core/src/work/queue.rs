@@ -240,7 +240,11 @@ impl Round<'_> {
     fn saving(&self, engine: &str) -> bool {
         let used = |window: &str| {
             let r = usage::limit(self.app, window, engine);
-            if num(&r["reset"]) > now() { int(&r["pct"]) } else { 0 }
+            if num(&r["reset"]) > now() {
+                int(&r["pct"])
+            } else {
+                0
+            }
         };
         used("five") >= int(&self.cfg["parallel_save_at"]).max(1) || used("week") >= WEEK_TIGHT
     }

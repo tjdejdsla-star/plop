@@ -5,3 +5,9 @@ use crate::store::Store;
 pub fn renamed(s: &Store, from: &str, to: &str) {
     let _ = (s, from, to);
 }
+
+/// 그 프로젝트에 묶은 폴더(지금 있는 것만).
+pub fn dirs(name: &str) -> Vec<std::path::PathBuf> {
+    let _ = name;
+    vec![]
+}
