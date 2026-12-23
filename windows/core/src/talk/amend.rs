@@ -1,5 +1,6 @@
 //! 뒤에 온 말이 앞 일을 바꾸거나 바로잡을 때와, 급한 일을 앞으로 옮기기(server/worker.py _amend, _redirect, _reorder).
-use super::ATT_MARK;
+use super::{about, ATT_MARK};
+use crate::permissions::levels;
 use crate::prelude::*;
 use crate::{threads, work};
 
@@ -23,9 +24,12 @@ pub(super) fn apply(app: &A, a: &Amend) {
     let (Some(old), Some(new)) = (s.job(a.old), s.job(a.new)) else { return };
     let live = ["planning", "queued", "running"].contains(&old.s("status"));
     let moved = new.b("topic") && old.s("topic") != new.s("topic");
+    let once = once(s, &new);
     match () {
         _ if a.correct && moved => redirect(app, &old, &new),
+        _ if about::leaves(app, &old, &s.get(&format!("folder:entry:{}", new.i("entry_id")))) => {} // 다른 폴더에서 하라고 골랐으면 따로 한다
         _ if a.same && live => {
+            once.change(s, &old);
             let how = if old.s("status") == "running" { "하는 중인" } else { "기다리는" };
             fold(app, &old, &new, "뒤에 들어온 같은 일을 이 일에 합쳤어요.", "같은 일에 합쳤어요.");
             super::tell(
@@ -47,7 +51,7 @@ pub(super) fn apply(app: &A, a: &Amend) {
             );
         }
         _ => {
-            if work::amend(app, a.old, &a.text).is_err() {
+            if work::amend(app, a.old, &a.text, &once).is_err() {
                 return; // 고칠 수 없는 일이면 뒤 일을 따로 한다
             }
             if a.redo {
@@ -62,6 +66,12 @@ pub(super) fn apply(app: &A, a: &Amend) {
             );
         }
     }
+}
+
+/// 뒤 일을 맡길 때 고른 것. 앞 일에 합쳐지면 앞 일이 이것을 따른다.
+fn once<'a>(s: &Store, new: &'a Row) -> work::Once<'a> {
+    let level = levels::picked(&s.get(&format!("reqperm:job:{}", new.i("id"))));
+    work::Once { want: new.os("want"), level, by_job: truthy(&s.get(&format!("reqcap:entry:{}", new.i("entry_id")))) }
 }
 
 /// 뒤 일을 거두고 앞 일에 까닭을 남긴다. 뒤 일을 기다리던 대화 줄은 앞 일을 기다린다.

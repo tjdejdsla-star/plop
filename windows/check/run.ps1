@@ -20,6 +20,8 @@ $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArgu
 $null = New-Item $policy -Force
 Set-ItemProperty $policy 'plop.exe' '--remote-debugging-port=9333'
 npm install --prefix "$Out\tool" playwright-core@1.63.0 --no-audit --no-fund --loglevel=error
+python -m pip install --quiet --disable-pip-version-check cryptography   # 폰 흉내(phone.py)가 쓴다
+if ($LASTEXITCODE) { throw 'cryptography 를 받지 못했어요' }
 $env:PW = "$Out\tool\node_modules\playwright-core"
 
 $which = if ($Area) { '--area', $Area } else { @() }

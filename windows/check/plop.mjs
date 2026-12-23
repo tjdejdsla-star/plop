@@ -1,8 +1,7 @@
 // plop 하나를 빈 자료로 켜고 끈다. 윈도우에서는 깔린 plop.exe 의 진짜 창에 붙고, 다른 곳에서는 몸통(plop-core)을 Chromium 으로 연다.
 import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { chmodSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { chmodSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -120,6 +119,7 @@ export class Plop {
   /// how 를 하는 동안 바깥 브라우저로 열린 주소. want 에 맞는 것이 없으면 멈춘다.
   async outside(how, want) {
     if (WIN) {
+      shell('window.ps1', '-Close');
       await how();
       return shell('window.ps1', '-Opened', want.source).trim() || Promise.reject(Error(`브라우저로 열리지 않았어요: ${want}`));
     }
@@ -134,18 +134,12 @@ export class Plop {
     return at;
   }
 
-  /// how 를 하는 동안 받은 파일의 자리.
+  /// how 를 하는 동안 받은 파일의 자리. 화면에 붙어 있는 동안은 Playwright 가 받는 것을 가로채, 다운로드 폴더에 놓이는지는 shell/4-window.ps1 이 본다.
   async download(how) {
-    if (!WIN) {
-      const [got] = await Promise.all([this.page.waitForEvent('download', { timeout: 8 * SECOND }), how()]);
-      const to = join(this.box, 'got', got.suggestedFilename());
-      await got.saveAs(to);
-      return to;
-    }
-    const folder = join(homedir(), 'Downloads'), list = () => (existsSync(folder) ? readdirSync(folder) : []), had = new Set(list());
-    await how();
-    const name = await until(() => list().find(n => !had.has(n) && !/\.(crdownload|tmp)$/.test(n)), '받은 파일이 없어요', 15);
-    return join(folder, name);
+    const [got] = await Promise.all([this.page.waitForEvent('download', { timeout: 15 * SECOND }).catch(() => { throw Error('받은 파일이 없어요'); }), how()]);
+    const to = join(this.box, 'got', got.suggestedFilename());
+    await got.saveAs(to);
+    return to;
   }
 
   // ---- 화면을 거치지 않고 묻기. 눌러서 바뀐 것이 정말 몸통에 닿았는지 본다

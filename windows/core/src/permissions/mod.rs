@@ -21,6 +21,7 @@ mod overview;
 mod place;
 pub mod plain;
 mod review;
+pub mod round;
 mod routes;
 mod script;
 pub mod services;

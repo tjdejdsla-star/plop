@@ -150,6 +150,11 @@ pub fn windowed() -> std::collections::HashSet<u32> {
     imp::windowed()
 }
 
+/// 여기서 띄우는 것이 Ctrl+C 를 듣게 한다. 윈도우에서는 plop 을 켠 프로그램에 따라 흘려듣기도 한다.
+fn hear_ctrl_c() {
+    imp::hear_ctrl_c();
+}
+
 /// 프로그램 하나를 끝낸다(자식은 두고).
 pub fn end(pid: u32) -> Result<(), String> {
     imp::end(pid)

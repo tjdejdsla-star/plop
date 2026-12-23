@@ -73,7 +73,7 @@ pub fn change(app: &A, rq: &Rq) -> Res {
         "done" => ("done", "끝난 일이라 바뀐 말로 이어서 다시 해요."),
         _ => return bad(400, "멈춘 일은 다시 하기로 시작해 주세요."),
     };
-    followup::amend(app, id, &text).map_err(|why| Bad::new(409, why))?;
+    followup::amend(app, id, &text, &followup::Once { by_job: crate::guard::sent_by_job(app, rq), ..Default::default() }).map_err(|why| Bad::new(409, why))?;
     app.store.note(id, &format!("바꿔 달라는 말: {}", head(&text, 200)));
     Ok(json!({"ok": true, "how": how, "say": say}).into())
 }

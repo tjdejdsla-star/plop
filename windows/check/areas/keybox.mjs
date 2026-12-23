@@ -51,7 +51,8 @@ export async function run(t) {
     const files = readdirSync(t.plop.data, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).map(f => join(f.parentPath ?? f.path, f.name));
     // 윈도우 밖에는 자격 증명 관리자가 없어 이 폴더가 그 노릇을 한다(os/unix.rs)
     const kept = WIN ? null : join(t.plop.data, 'secrets');
-    const bare = files.filter(f => !(kept && f.startsWith(kept)) && readFileSync(f).includes(SECRET));
+    const locked = join(t.plop.data, 'lock');   // 켜져 있는 동안 윈도우가 아무도 못 읽게 한다. 빈 파일이다
+    const bare = files.filter(f => f !== locked && !(kept && f.startsWith(kept)) && readFileSync(f).includes(SECRET));
     if (bare.length) throw Error('키 값이 그대로 든 파일: ' + bare.map(f => f.slice(t.plop.data.length + 1)).join(', '));
   });
   await t.check('빼기: 되묻고, 취소하면 남고, 빼면 사라짐', async () => {

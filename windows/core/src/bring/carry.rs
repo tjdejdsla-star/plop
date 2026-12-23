@@ -67,7 +67,7 @@ pub fn bring(app: &A, chat: &Chat, title: &str) -> Brought {
 pub fn go_on(app: &A, chat: &Chat, text: &str) -> Result<Value, Bad> {
     let b = bring(app, chat, &chat.title());
     let ask = if text.trim().is_empty() { "이어서 해 줘" } else { text.trim() };
-    work::say(app, b.job, ask, "hub").map_err(|why| Bad::new(409, why))?;
+    work::say(app, b.job, ask).map_err(|why| Bad::new(409, why))?;
     let j = app.store.job(b.job).unwrap_or_default();
     Ok(json!({"ok": true, "thread": b.thread, "parts": [{"id": b.job, "raw": ask, "title": j.s("title"), "cat": j.s("cat")}]}))
 }

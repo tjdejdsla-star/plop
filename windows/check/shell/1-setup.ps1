@@ -31,7 +31,12 @@ function Install-By-Hand($open, $boot) {
     End-Setup '마침을 눌러도 창이 닫히지 않아요'
     $first
 }
-function Must-Stay-Off { Never { Running } '끄고 마쳤는데 plop 이 켜졌어요' }
+function Must-Stay-Off {
+    Never { Running } {
+        $who = (Get-CimInstance Win32_Process -Filter "Name='plop.exe'" | ForEach-Object { "$($_.CreationDate.ToString('mm:ss')) $($_.CommandLine)" }) -join ' / '
+        "끄고 마쳤는데 plop 이 켜졌어요. 지금 $(Get-Date -Format 'mm:ss'), 켜진 것: $who, 기록: $((Log | Select-Object -Last 6) -join ' / ')"
+    }
+}
 function Must-Open { $null = Until { (Window) -ne [IntPtr]::Zero } '켜고 마쳤는데 창이 열리지 않아요' 40 }
 
 Check '설치 창의 첫 쪽: 무엇을 하는 앱인지와 설치·취소 단추가 한국어로 보임' {
@@ -94,7 +99,7 @@ Check '작업 관리자에서 꺼 둔 함께 켜기: 다시 깔아도 꺼진 채
 
 # ---- 예전 앱(0.x)이 깔려 있을 때
 function Older-Question {
-    Start-Process "$home_\uninstall.exe" "/S _?=$home_" -Wait
+    if ((Get-Item $exe).VersionInfo.FileVersion -notlike '0.2*') { Start-Process "$home_\uninstall.exe" "/S _?=$home_" -Wait }
     $script:older = Start-Older
     $script:installer = Start-Process $Setup '/LANG=1042' -PassThru
     Until { Dialogs $installer.Id | Where-Object { [Win]::GetDlgItem($_, 6) -ne 0 } | Select-Object -First 1 } '바꿀지 묻지 않아요' 30

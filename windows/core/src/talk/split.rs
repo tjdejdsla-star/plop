@@ -90,8 +90,9 @@ fn hand_over(app: &A, t: &Turn, pieces: &[String], said: &str) -> (Vec<Value>, V
         if apart { &mut far } else { &mut near }.push(line.to_string());
     }
     let (mut parts, mut plans) = (vec![], vec![]);
+    let from = |here, handed| tasks::From { text: t.text.clone(), src: &t.src, want: t.want.as_deref(), here, handed };
     let target = if near.is_empty() { None } else { about::nearby(&app.store, &t.here) };
-    if let Some(part) = target.and_then(|j| about::follow(app, &j, &near.join("\n"), &t.text, &t.src)) {
+    if let Some(part) = target.and_then(|j| about::follow(app, &j, &near.join("\n"), &from(&t.here, true))) {
         parts.push(part);
         near.clear();
     }
@@ -100,7 +101,7 @@ fn hand_over(app: &A, t: &Turn, pieces: &[String], said: &str) -> (Vec<Value>, V
     for (lines, here) in [(near, &t.here), (far, &away)] {
         if !lines.is_empty() {
             let handed = lines != [said];
-            let new = tasks::add(app, &tasks::From { text: t.text.clone(), src: &t.src, want: t.want.as_deref(), here, handed }, &lines);
+            let new = tasks::add(app, &from(here, handed), &lines);
             parts.extend(new.parts);
             plans.push((new.entry, here.clone()));
         }

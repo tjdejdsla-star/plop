@@ -65,7 +65,7 @@ pub mod waits;
 
 pub use desk::owner;
 pub use folders::{folder_of, home_of};
-pub use followup::{amend, configure, follow, Config};
+pub use followup::{amend, carry_on, configure, follow, say, Config, Once};
 
 use crate::app::A;
 use crate::pieces::Piece;
@@ -109,12 +109,6 @@ pub fn cancel(app: &A, jid: i64) -> bool {
 /// 줄에 선 일이 시작하지 않고 기다리는 까닭.
 pub fn waits_for(app: &A, jid: i64) -> Option<String> {
     waits::of(&app.store, jid)
-}
-
-/// 이미 있는 일에 이어서 시킨다(도는 중이면 끝난 뒤에 잇는다). 안 되면 까닭.
-pub fn say(app: &A, jid: i64, text: &str, src: &str) -> Result<(), String> {
-    let _ = src;
-    followup::say(app, jid, text)
 }
 
 /// 멈춘 일을 다시 한다.

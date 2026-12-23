@@ -380,6 +380,7 @@ function auxiliary(page,prepare,{kind='page',title='',one=kind==='side'}={}){
  try{go(page);prepare?.();X.auxDepth=S.stack.length}catch(e){console.warn('plop aux',e);endAux();message('열지 못했어요')}
 }
 function leaveAux(){
+ viewClose();   // 거기서 연 파일도 함께 닫는다
  X.aux='';delete host.dataset.aux;host.removeAttribute('data-aux-one');syncTheme()
 }
 /* 안에서 더 들어갔으면 한 겹만 돌아온다 */
