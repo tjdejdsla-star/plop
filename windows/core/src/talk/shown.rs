@@ -12,7 +12,7 @@ const MOST: usize = 6;
 /// 찾은 것을 보이는 수
 const FOUND: usize = 12;
 const READY: &str = "바로 확인해 보실 수 있게 준비했어요.";
-const NO_WEB: &str = "인터넷의 사진을 찾아 띄우는 것은 아직 윈도우에서는 못 해요.";
+const NO_WEB: &str = pc!("인터넷의 사진을 찾아 띄우는 것은 아직 윈도우에서는 못 해요.");
 
 static LOOK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:(?:파일|사진)\s*)?찾기\s*[:：]\s*([^|]*[^|\s])").expect("고정 정규식"));
 static WEB: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:웹|인터넷)\s*(?:사진|이미지|그림)\s*[:：]").expect("고정 정규식"));
@@ -162,7 +162,7 @@ impl Got {
         if *shown == 0 && !words.is_empty() {
             out.push(chip("인터넷에서 찾기", format!("{q} 인터넷에서 검색해 줘"), Some("ask")));
             if photo {
-                let send = format!("PC 에 있는 사진들을 직접 열어 보고 '{q}'에 맞는 것을 찾아서 어디 있는지 알려 줘");
+                let send = format!("{} 에 있는 사진들을 직접 열어 보고 '{q}'에 맞는 것을 찾아서 어디 있는지 알려 줘", pc!("PC"));
                 out.push(chip("사진을 열어 보며 찾기", send, Some("task")));
             }
         } else if raw["where"] != "plop" && *shown > 0 && (words.is_empty() || total > shown) {

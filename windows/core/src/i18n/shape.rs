@@ -77,7 +77,7 @@ pub fn bare(s: &str) -> &str {
 /// 문장 가운데서도 크게 쓰는 이름으로 시작하나.
 pub fn proper(s: &str) -> bool {
     const NAMES: [&str; 16] =
-        ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "PC", "Windows", "Google", "Claude", "Gemini", "Codex", "Super", "Settings", "Studio"];
+        ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", pc!("PC"), pc!("Windows"), "Google", "Claude", "Gemini", "Codex", "Super", "Settings", "Studio"];
     let first: String = s.chars().take_while(char::is_ascii_alphanumeric).collect();
     NAMES.contains(&first.as_str())
 }

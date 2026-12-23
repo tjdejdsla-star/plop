@@ -239,7 +239,7 @@ impl Round<'_> {
         }
         Err(match (saving, local) {
             (true, _) => "Claude 한도를 아끼려 차례 대기".into(),
-            (_, true) => "내 PC AI 앞 일이 끝나면 시작".into(),
+            (_, true) => pc!("내 PC AI 앞 일이 끝나면 시작").into(),
             _ => format!("{} 앞 일이 끝나면 시작", c.pick.label),
         })
     }

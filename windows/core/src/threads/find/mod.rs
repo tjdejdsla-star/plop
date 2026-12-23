@@ -133,7 +133,7 @@ fn found(rq: &Rq) -> Result<(PathBuf, String), Bad> {
     let ext = ext(&p);
     let most = if ["mp4", "mov", "m4v", "webm"].contains(&ext.as_str()) { 100 * MB } else { 50 * MB };
     if p.metadata().map_or(0, |m| m.len()) > most {
-        return bad(413, "파일이 커서 여기서는 열 수 없어요. PC 에서 열어 주세요.");
+        return bad(413, pc!("파일이 커서 여기서는 열 수 없어요. PC 에서 열어 주세요."));
     }
     Ok((p, ext))
 }

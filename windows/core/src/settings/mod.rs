@@ -29,7 +29,7 @@ const PAGES: [Page; 18] = [
     page("ai.order", "ai", "맡길 AI", "맡길 ai 모델 claude gemini codex 순서 엔진", ""),
     page("ai.accounts", "ai", "AI 계정", "계정 로그인 claude 계정 바꾸기 전환", ""),
     page("usage.read", "usage", "사용량", "사용량 한도 읽기 잔액 크레딧 돈", ""),
-    page("mac.awake", "mac", "PC 깨어 있기", "잠자기 깨어 있기 절전 sleep", "awake"),
+    page("mac.awake", "mac", pc!("PC 깨어 있기"), "잠자기 깨어 있기 절전 sleep", "awake"),
     page("mac.devices", "mac", "연결된 기기", "기기 폰 연결 짝 끊기 아이폰", "link"),
     page("keys", "keys", "키 보관소", "키 api 키 열쇠 보관소 비밀", "keybox"),
     page("addons", "addons", "내 기능", "내 기능 애드온 에이전트 기능 붙이기", "addons"),

@@ -69,17 +69,20 @@ pub fn opens_page(p: &Prog) -> Option<String> {
     has(progs::APPS, &p.name).then(|| p.args.iter().find_map(|a| HOST.captures(a)))?.map(|c| c[1].to_lowercase())
 }
 
-/// 앱을 여는 것은 여는 앱과 여는 자리마다 따로 기억한다.
-pub fn app_sig(p: &Prog) -> String {
+/// 앱을 여는 것은 여는 앱과 여는 자리마다 따로 기억한다. 무엇을 하는지 알 수 없으면 None(매번 묻기).
+pub fn app_sig(p: &Prog) -> Option<String> {
+    if let Some(sig) = super::mac::app_sig(p) {
+        return sig;
+    }
     if let Some(host) = opens_page(p) {
-        return format!("화면:열기 {host}");
+        return Some(format!("화면:열기 {host}"));
     }
     if p.name == "start-process" {
         let a = params(&p.args);
         let what = a.get(&["filepath"]).or_else(|| a.pos.iter().find(|x| !x.is_empty() && !x.starts_with('/')).cloned()).unwrap_or_default();
-        return format!("화면:열기 {}", super::shell::base(&what));
+        return Some(format!("화면:열기 {}", super::shell::base(&what)));
     }
-    format!("화면:{}", sub(p))
+    Some(format!("화면:{}", sub(p)))
 }
 
 /// 인자에 적힌 다른 컴퓨터의 나눔 폴더(\\\\컴퓨터\\…).

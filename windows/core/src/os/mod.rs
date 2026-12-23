@@ -4,6 +4,9 @@ pub mod command;
 pub mod proc;
 pub mod pty;
 
+#[cfg(all(target_os = "macos", test))]
+#[path = "mac_fake.rs"]
+mod fake;
 #[cfg(windows)]
 #[path = "windows.rs"]
 mod imp;
@@ -13,35 +16,34 @@ mod imp;
 #[cfg(not(any(windows, target_os = "macos")))]
 #[path = "unix.rs"]
 mod imp;
-#[cfg(windows)]
-#[path = "windows_ports.rs"]
-mod ports;
-#[cfg(windows)]
-#[path = "windows_secret.rs"]
-mod secret;
-#[cfg(target_os = "macos")]
-mod mac_cf;
-#[cfg(target_os = "macos")]
-mod mac_hands;
-#[cfg(all(target_os = "macos", test))]
-#[path = "mac_fake.rs"]
-mod fake;
-#[cfg(target_os = "macos")]
-#[path = "mac_ports.rs"]
-mod ports;
 #[cfg(target_os = "macos")]
 #[path = "mac_secret.rs"]
 mod keychain;
 #[cfg(target_os = "macos")]
+pub mod mac_allow;
+#[cfg(target_os = "macos")]
+mod mac_cf;
+#[cfg(target_os = "macos")]
+mod mac_hands;
+#[cfg(target_os = "macos")]
 pub mod mac_shell;
+#[cfg(windows)]
+#[path = "windows_ports.rs"]
+mod ports;
+#[cfg(target_os = "macos")]
+#[path = "mac_ports.rs"]
+mod ports;
+#[cfg(windows)]
+#[path = "windows_secret.rs"]
+mod secret;
 #[cfg(not(any(windows, target_os = "macos")))]
 use imp::{ports, secret};
 
+#[cfg(all(target_os = "macos", test))]
+use fake::{self as hands, secret};
 /// 이 프로그램 밖을 바꾸는 것(열쇠고리, 휴지통, 화면, 전원). Mac 의 시험에서만 흉내로 바뀐다.
 #[cfg(not(target_os = "macos"))]
 use imp as hands;
-#[cfg(all(target_os = "macos", test))]
-use fake::{self as hands, secret};
 #[cfg(all(target_os = "macos", not(test)))]
 use {keychain as secret, mac_hands as hands};
 
@@ -193,6 +195,10 @@ pub fn shell() -> Option<PathBuf> {
     #[cfg(not(target_os = "macos"))]
     std::env::var_os("SHELL").map(PathBuf::from)
 }
+
+/// 사람이 이 컴퓨터에 붙인 이름. 윈도우와 리눅스에서는 환경 변수와 /etc/hostname 으로 안다.
+#[cfg(target_os = "macos")]
+pub use imp::{computer, release};
 
 /// 화면 말의 나라("ko", "en"). 모르면 None.
 pub fn language() -> Option<String> {

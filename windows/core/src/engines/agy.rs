@@ -272,7 +272,7 @@ impl Engine for Agy {
     }
 
     fn run(&self, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {
-        let Some(p) = self.program() else { return Outcome::failed(Fail::Down, "이 PC 에서 Gemini(agy)를 찾지 못했어요.") };
+        let Some(p) = self.program() else { return Outcome::failed(Fail::Down, pc!("이 PC 에서 Gemini(agy)를 찾지 못했어요.")) };
         let _ = std::fs::create_dir_all(&req.cwd);
         if req.tools == Tools::All || !Agy::fits(&p, req) {
             super::agy_work::run(self, &p, app, req, on, stop)

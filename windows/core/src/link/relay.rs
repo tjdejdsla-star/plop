@@ -25,7 +25,7 @@ const STEP_BACK: u64 = 120;
 const DIAL_LIMIT: Duration = Duration::from_secs(20);
 /// 폰 하나의 말을 쌓아 두는 틀의 수.
 const INBOX: usize = 16;
-pub const SAY: &str = "집 밖에서도 폰이 이 PC 에 닿게 중계를 거쳐요. 중계는 잠긴 상자만 옮기고 안을 못 봐요. 끄면 같은 Wi-Fi 에서만 이어져요.";
+pub const SAY: &str = pc!("집 밖에서도 폰이 이 PC 에 닿게 중계를 거쳐요. 중계는 잠긴 상자만 옮기고 안을 못 봐요. 끄면 같은 Wi-Fi 에서만 이어져요.");
 
 /// 화면에 보일 줄의 형편.
 #[derive(Default)]
@@ -64,9 +64,9 @@ pub fn on() -> bool {
     link["relay"] != false && link["relay_on"] != false
 }
 
-/// 실제로 붙어도 되나. 개발하는 리눅스에서는 주소를 따로 적었을 때만 붙는다(시험이 진짜 중계에 닿지 않게).
+/// 실제로 붙어도 되나. 개발하는 리눅스와 Mac 의 시험에서는 주소를 따로 적었을 때만 붙는다(시험이 진짜 중계에 닿지 않게).
 pub fn may_dial() -> bool {
-    on() && (cfg!(windows) || chosen().is_some())
+    on() && (cfg!(windows) || cfg!(all(target_os = "macos", not(test))) || chosen().is_some())
 }
 
 type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -119,7 +119,7 @@ pub async fn keep(app: A, link: Arc<Link>) {
             }
             End::Replaced => {
                 link.relay_is(false, Some("replaced".into()));
-                link.log.note("다른 곳에서 같은 PC 키로 중계에 붙어서 잠시 물러남", "");
+                link.log.note(pc!("다른 곳에서 같은 PC 키로 중계에 붙어서 잠시 물러남"), "");
                 STEP_BACK
             }
         };

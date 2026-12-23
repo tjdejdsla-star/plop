@@ -144,8 +144,17 @@ fn old_picture(j: &Row, at: usize, root: &Path, base: &str, path: &str) -> Optio
     None
 }
 
+/// 개발 도구가 없는 Mac 의 git 은 부를 때마다 설치 창을 띄우는 껍데기다. 그때는 없는 것을 불러 조용히 안 되게 한다.
+fn program() -> PathBuf {
+    if cfg!(target_os = "macos") {
+        proc::find("git", &[]).unwrap_or_else(|| "/nowhere/git".into())
+    } else {
+        "git".into()
+    }
+}
+
 fn git(dir: &Path) -> Command {
-    let mut c = Command::new("git");
+    let mut c = Command::new(program());
     // 한글 이름을 그대로 받고, 사용자의 보기 설정에 휘둘리지 않는다
     c.arg("-C").arg(dir).args(["-c", "core.quotepath=false", "-c", "color.ui=false", "-c", "core.fsmonitor=false"]).env("GIT_OPTIONAL_LOCKS", "0");
     c

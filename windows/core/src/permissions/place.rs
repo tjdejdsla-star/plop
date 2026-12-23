@@ -7,10 +7,20 @@ use std::sync::LazyLock;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Style {
     Windows,
+    #[cfg(target_os = "macos")]
+    Mac,
+    #[cfg(any(test, not(target_os = "macos")))]
     Unix,
 }
 
-/// 한 모양으로 편 길. show 는 보일 때, key 는 견줄 때 쓴다(윈도우는 소문자).
+impl Style {
+    #[cfg(target_os = "macos")]
+    pub const HERE: Style = Style::Mac;
+    #[cfg(not(target_os = "macos"))]
+    pub const HERE: Style = if cfg!(windows) { Style::Windows } else { Style::Unix };
+}
+
+/// 한 모양으로 편 길. show 는 보일 때, key 는 견줄 때 쓴다(윈도우와 Mac 은 소문자).
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Spot {
     pub show: String,
@@ -109,9 +119,31 @@ impl Ground {
         self.style == Style::Windows
     }
 
+    /// macOS 의 디스크는 대소문자를 가리지 않고, 풀어 적은 한글도 같은 이름으로 본다.
+    #[cfg(target_os = "macos")]
+    fn fold(&self, s: String) -> (String, bool) {
+        if self.style == Style::Mac {
+            (super::mac::compose(&s), true)
+        } else {
+            (s, self.windows())
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    fn fold(&self, s: String) -> (String, bool) {
+        (s, self.windows())
+    }
+
+    /// 견줄 때의 모양.
+    fn key(&self, s: &str) -> String {
+        match self.fold(s.to_string()) {
+            (s, true) => s.to_lowercase(),
+            (s, false) => s,
+        }
+    }
+
     pub fn make(&self, show: String) -> Spot {
-        let key = if self.windows() { show.to_lowercase() } else { show.clone() };
-        Spot { show, key }
+        let show = self.fold(show).0;
+        Spot { key: self.key(&show), show }
     }
 
     /// 아는 환경 변수를 값으로 바꾼다. 모르는 변수가 남으면 None.
@@ -292,6 +324,10 @@ impl Ground {
                 || PROVIDER.is_match(k) && k.find(':').is_some_and(|n| n > 1) && !k.starts_with("env:")
                 || SYS_WIN.is_match(&format!("{k}/")) && (strict || !SYS_SOFT.is_match(k));
         }
+        #[cfg(target_os = "macos")]
+        if self.style == Style::Mac {
+            return super::mac::system(k, &self.home.key, strict);
+        }
         SYS_UNIX.is_match(&format!("{k}/")) || strict && SYS_UNIX_STRICT.is_match(&format!("{k}/"))
     }
 
@@ -301,7 +337,7 @@ impl Ground {
             return "파일:Work 바로 아래".into();
         }
         if self.in_work(p) {
-            let rest = p.show[self.work.show.len()..].trim_start_matches('/');
+            let rest = p.show.get(self.work.show.len()..).unwrap_or("").trim_start_matches('/');
             return format!("파일:Work/{}", rest.split('/').next().unwrap_or(""));
         }
         let dir = p.show.rsplit_once('/').map_or("", |(d, _)| d);
@@ -310,7 +346,7 @@ impl Ground {
 
     /// 집 폴더를 ~ 로 줄인다.
     pub fn tilde(&self, s: &str) -> String {
-        let low = if self.windows() { s.to_lowercase() } else { s.to_string() };
+        let low = self.key(s);
         if low.starts_with(&self.home.key) && s.len() >= self.home.show.len() && s.is_char_boundary(self.home.show.len()) {
             return format!("~{}", &s[self.home.show.len()..]);
         }
@@ -319,7 +355,7 @@ impl Ground {
 
     /// 운영 서버 폴더가 글에 보이는가.
     pub fn blocked_in(&self, text: &str) -> bool {
-        let flat = |s: &str| if self.windows() { s.replace('\\', "/").to_lowercase() } else { s.to_string() };
+        let flat = |s: &str| if self.windows() { s.replace('\\', "/").to_lowercase() } else { self.key(s) };
         let t = flat(text);
         self.blocked.iter().any(|b| !b.trim().is_empty() && t.contains(&flat(b)))
     }
@@ -334,7 +370,7 @@ impl Ground {
 
     /// 글에 plop 자신의 폴더가 보이는가: 전체 길, ~, 변수, 작업 폴더에서 센 길. (자료, 코드)
     pub fn plop_text(&self, text: &str) -> (bool, bool) {
-        let t = if self.windows() { text.replace("\\\\", "/").replace('\\', "/").to_lowercase() } else { text.to_string() };
+        let t = if self.windows() { text.replace("\\\\", "/").replace('\\', "/").to_lowercase() } else { self.key(text) };
         let seen = |d: &Spot| self.forms(d).iter().any(|f| f.len() > 2 && crate::permissions::words::has_path(&t, f));
         (self.data.iter().any(seen), self.code.iter().any(seen))
     }

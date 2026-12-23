@@ -88,9 +88,9 @@ fn prompt(r: &Report, title: &str, text: &str, level: Level) -> String {
         body += &format!("\n\n[{}]\n{more}", if with_said { "AI 가 마지막에 한 말" } else { "결과 글의 끝부분" });
     }
     let names = if level == Level::Easy {
-        "고유한 이름(Claude, Gemini, Windows 등)"
+        pc!("고유한 이름(Claude, Gemini, Windows 등)")
     } else {
-        "코드, 명령, 파일 이름, 고유한 이름(Claude, Gemini, Windows 등)"
+        pc!("코드, 명령, 파일 이름, 고유한 이름(Claude, Gemini, Windows 등)")
     };
     let said_rule = if with_said {
         format!("- said: [AI 가 마지막에 한 말] 을 한국어로 옮겨 다듬은 글({SAID_MAX}자 안, 줄바꿈 유지). 문단 짜임은 그대로 둔다.")

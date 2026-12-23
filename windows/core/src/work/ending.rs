@@ -103,8 +103,8 @@ pub fn reason(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail) -> String {
     match fail {
         Fail::Login => {
             app.store.add_ask(NewAsk {
-                kind: "PC에서 직접".into(),
-                title: format!("PC 에서 {label} 로그인이 필요해요"),
+                kind: pc!("PC에서 직접").into(),
+                title: format!("{} 에서 {label} 로그인이 필요해요", pc!("PC")),
                 what: "다시 로그인".into(),
                 from: j.s("title").into(),
                 job: Some(j.i("id")),

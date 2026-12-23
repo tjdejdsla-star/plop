@@ -10,6 +10,11 @@ pub mod kinds;
 mod labels;
 pub mod levels;
 mod life;
+#[cfg(target_os = "macos")]
+mod mac;
+#[cfg(not(target_os = "macos"))]
+#[path = "mac_off.rs"]
+mod mac;
 pub mod memory;
 mod overview;
 mod place;

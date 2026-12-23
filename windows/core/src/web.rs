@@ -124,13 +124,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_screen_is_whole_and_says_pc() {
+    fn the_screen_is_whole_and_names_this_computer() {
         let (html, app) = (text("index.html").unwrap(), text("app.js").unwrap());
         assert!(html.contains("<script src=\"/app.js?v=") && app.len() > 900_000);
+        // 화면은 켜져 있는 컴퓨터의 말만 한다
+        let (wrong, locked) = if cfg!(target_os = "macos") {
+            (["이 PC", "자격 증명 관리자"], "키는 Mac 키체인에 잠가 두고")
+        } else {
+            (["이 Mac", "키체인"], "키는 Windows 자격 증명 관리자에 잠가 두고")
+        };
         for part in [&html, &app] {
-            assert!(!part.contains("/* piece ") && !part.contains("이 Mac") && !part.contains("키체인"));
+            assert!(!part.contains("/* piece ") && wrong.iter().all(|w| !part.contains(w)));
         }
-        assert!(app.contains("/Mac/.test") && app.contains("키는 Windows 자격 증명 관리자에 잠가 두고"));
+        assert!(app.contains("/Mac/.test") && app.contains(locked));
         // 지시문의 when= 은 받은 말에서 찾을 낱말이라 그대로여야 한다
         assert!(text("prompts/work.md").unwrap().contains("맥\\s*앱"));
         assert!(text("prompts/talk.md").unwrap().len() > 1000);

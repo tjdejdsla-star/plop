@@ -96,13 +96,13 @@ fn closed(rq: &Rq) -> Option<(u16, &'static str)> {
     let parts: Vec<&str> = rq.path.split('/').filter(|p| !p.is_empty()).collect();
     let writes = !matches!(rq.method.as_str(), "GET" | "HEAD");
     Some(match parts.as_slice() {
-        ["internal", ..] => (403, "안쪽 통로는 PC 안에서만 쓸 수 있어요."),
-        ["v1", ..] => (401, "이 PC 안에서만 쓸 수 있어요."),
-        ["keybox", "use", ..] => (403, "키 빌려주기는 이 PC 안에서 도는 일만 쓸 수 있어요."),
-        ["browser", "save" | "forget"] => (403, "사이트 로그인은 PC 화면에서만 저장·잊기 할 수 있어요."),
-        ["browser", "login"] => (403, "로그인 창은 PC 화면에서만 띄울 수 있어요."),
-        ["cli", ..] if writes => (403, "이 주소는 PC 안에서만 쓸 수 있어요."),
-        ["tidyweek", ..] => (403, "이 주소는 PC 안에서만 쓸 수 있어요."),
+        ["internal", ..] => (403, pc!("안쪽 통로는 PC 안에서만 쓸 수 있어요.")),
+        ["v1", ..] => (401, pc!("이 PC 안에서만 쓸 수 있어요.")),
+        ["keybox", "use", ..] => (403, pc!("키 빌려주기는 이 PC 안에서 도는 일만 쓸 수 있어요.")),
+        ["browser", "save" | "forget"] => (403, pc!("사이트 로그인은 PC 화면에서만 저장·잊기 할 수 있어요.")),
+        ["browser", "login"] => (403, pc!("로그인 창은 PC 화면에서만 띄울 수 있어요.")),
+        ["cli", ..] if writes => (403, pc!("이 주소는 PC 안에서만 쓸 수 있어요.")),
+        ["tidyweek", ..] => (403, pc!("이 주소는 PC 안에서만 쓸 수 있어요.")),
         _ => return None,
     })
 }

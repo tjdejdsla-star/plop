@@ -189,6 +189,9 @@ pub fn reads(p: &Prog) -> bool {
     {
         return true;
     }
+    if let Some(only) = crate::permissions::mac::reads(p) {
+        return only;
+    }
     if name == "git" {
         return git_reads(args);
     }

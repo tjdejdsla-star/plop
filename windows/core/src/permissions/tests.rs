@@ -8,6 +8,8 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 
 mod asking;
+#[cfg(target_os = "macos")]
+mod mac;
 mod powershell;
 mod slips;
 mod unix;

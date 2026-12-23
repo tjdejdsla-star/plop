@@ -11,7 +11,7 @@ const TRASH: &str = "addons_trash";
 /// 명령을 돌리는 기능을 켤 때의 경고를 이미 본 것
 const WARNED: &str = "addons_warned";
 const KEEP: f64 = 30.0 * 86400.0;
-const WARN: &str = "plop 밖에서 온 기능이라 이 PC 에서 명령을 돌려요 · 믿는 곳에서 받은 것만 켜 주세요";
+const WARN: &str = pc!("plop 밖에서 온 기능이라 이 PC 에서 명령을 돌려요 · 믿는 곳에서 받은 것만 켜 주세요");
 const CELLS: [&str; 7] = ["name", "prompt", "when", "ask", "links", "label", "palette"];
 pub const NONE: &str = "그런 기능이 없어요";
 
@@ -84,7 +84,7 @@ fn saved(r: std::io::Result<()>) -> Result<(), Bad> {
 /// 명령 없는 기능을 새로 만든다. more 는 addon.json 에 더할 칸.
 pub fn create(s: &Store, d: &Value, more: Value) -> Result<Addon, Bad> {
     if ["fetch", "apply", "cmd"].iter().any(|k| !d[*k].is_null()) {
-        return bad(403, "명령이 있는 기능은 PC 에서만 붙일 수 있어요. plop 에게 만들어 달라고 말해 주세요.");
+        return bad(403, pc!("명령이 있는 기능은 PC 에서만 붙일 수 있어요. plop 에게 만들어 달라고 말해 주세요."));
     }
     let (mut conf, prompt) = shape(d, None)?;
     conf["made"] = json!("app");

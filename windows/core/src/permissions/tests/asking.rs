@@ -172,7 +172,7 @@ fn the_card_speaks_plainly() {
     let card = b.app.store.ask_card(&a);
     assert_eq!(card["title"], "바깥으로 보내도 될까요");
     assert_eq!(card["does"], json!(["깃 저장소에 올리기(push)"]));
-    assert_eq!(card["if_yes"], "내용이 이 PC 밖으로 나가요. 보낸 것은 되돌리기 어려워요.");
+    assert_eq!(card["if_yes"], pc!("내용이 이 PC 밖으로 나가요. 보낸 것은 되돌리기 어려워요."));
     assert_eq!(card["detail"], "git push origin main");
     assert_eq!(card["remember"], true);
 }

@@ -57,7 +57,7 @@ pub fn serve(app: &A, rq: &Rq) -> Res {
 }
 
 fn check(app: &A, rq: &Rq) -> Result<Pass, Bad> {
-    let Peer::Local(peer) = rq.from else { return bad(403, "키 빌려주기는 이 PC 안에서 도는 일만 쓸 수 있어요.") };
+    let Peer::Local(peer) = rq.from else { return bad(403, pc!("키 빌려주기는 이 PC 안에서 도는 일만 쓸 수 있어요.")) };
     let (path, query) = rq.uri().split_once('?').unwrap_or((rq.uri(), ""));
     let (name, tail) = path.strip_prefix(FROM).unwrap_or("").split_once('/').unwrap_or((path.strip_prefix(FROM).unwrap_or(""), ""));
     let query: Vec<String> = query.split('&').filter(|p| !p.is_empty()).map(String::from).collect();

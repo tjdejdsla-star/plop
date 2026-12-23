@@ -346,7 +346,7 @@ impl Engine for Codex {
     }
 
     fn run(&self, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {
-        let Some(p) = self.program() else { return Outcome::failed(Fail::Down, "이 PC 에서 Codex 를 찾지 못했어요.") };
+        let Some(p) = self.program() else { return Outcome::failed(Fail::Down, pc!("이 PC 에서 Codex 를 찾지 못했어요.")) };
         let started = Instant::now();
         let _ = std::fs::create_dir_all(&req.cwd);
         let mut cmd = self.command(&p);

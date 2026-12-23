@@ -19,7 +19,14 @@ fn family_name() -> String {
 }
 
 pub fn runnable(p: &Path) -> bool {
-    p.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    p.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0) && !hollow(p)
+}
+
+/// /usr/bin 의 git, python3 따위는 개발 도구가 없으면 "설치할까요" 창만 띄우는 껍데기다. 그때는 없는 것으로 친다.
+fn hollow(p: &Path) -> bool {
+    const SHIMS: [&str; 9] = ["git", "python3", "pip3", "make", "swift", "clang", "cc", "gcc", "xcrun"];
+    let shim = p.parent() == Some(Path::new("/usr/bin")) && p.file_name().is_some_and(|n| SHIMS.iter().any(|s| n == *s));
+    shim && !["/Library/Developer/CommandLineTools/usr/bin/git", "/var/db/xcode_select_link", "/Applications/Xcode.app"].iter().any(|t| Path::new(t).exists())
 }
 
 /// 제 묶음에서, 사람이 터미널에서 보는 PATH 로 돌게 한다(launchd 가 켠 plop 의 PATH 는 짧다).

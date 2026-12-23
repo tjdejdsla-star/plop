@@ -1,6 +1,7 @@
 //! 터미널 명령 하나의 종류를 정한다. 차례가 곧 조심스러움이다: 위에서 걸리면 아래는 보지 않는다.
 use super::kinds::{Found, Kind, Mode, READ_CMDS};
 use super::life;
+use super::mac;
 use super::place::{Ground, Spot};
 use super::script::{self, Inside};
 use super::shell::progs::{self, git_args, git_twisted, has, plain, sub};
@@ -163,6 +164,7 @@ fn deletes(res: &Scan) -> bool {
             || p.name == "docker" && low().any(|a| matches!(a.as_str(), "prune" | "rm" | "rmi"))
             || p.name == "wmic" && low().any(|a| a == "delete")
             || p.name == "fsutil" && low().any(|a| a == "setzerodata")
+            || mac::deletes(p)
     })
 }
 
@@ -317,7 +319,7 @@ fn admin(d: &Desk, l: &Line) -> Option<Found> {
             || p.name == "git" && plain(&git(p)).first() == Some(&"config") && low.iter().any(|a| a == "--global" || a == "--system") && !progs::reads(p)
     });
     let simple = |p: &Prog| p.name == "chmod" && touch::chmod_simple(&p.args);
-    let hard = any(res, |p| (has(progs::SYSTEM, &p.name) || has(progs::DELETE, &p.name)) && !simple(p) && !progs::reads(p));
+    let hard = any(res, |p| (has(progs::SYSTEM, &p.name) || has(progs::DELETE, &p.name) || mac::changes(p)) && !simple(p) && !progs::reads(p));
     if !(up || hard && !l.ro) {
         return None;
     }
@@ -342,7 +344,8 @@ fn inward(l: &Line) -> Option<Found> {
             || progs::runs_input(p, res.fed)
             || matches!(p.name.as_str(), "certutil" | "msbuild" | "cmstp" | "ieexec" | "msdt" | "vim" | "vi" | "ex" | "ed" | "emacs" | "nvim" | "gdb")
                 && !progs::reads(p)
-    }) {
+    }) || mac::unclear(res)
+    {
         return Some(Found::bare(Kind::Unclear)); // 다른 프로그램을 불러 돌리거나, 받아서 돌리는 데 쓰이는 것
     }
     if (named(res, progs::SHELLS) || named(res, progs::HOSTS)) && (res.fed || SHELL_FED.is_match(l.text))
@@ -350,7 +353,7 @@ fn inward(l: &Line) -> Option<Found> {
     {
         return Some(Found::bare(Kind::Unclear));
     }
-    if coded(res) && MAIL_CODE.is_match(l.text) || any(res, |p| p.name == "send-mailmessage") {
+    if coded(res) && MAIL_CODE.is_match(l.text) || any(res, |p| p.name == "send-mailmessage" || mac::mails(p)) {
         return Some(Found::bare(Kind::Outbox));
     }
     if coded(res) && PRESS_CODE.is_match(l.text)
@@ -370,6 +373,7 @@ fn inward(l: &Line) -> Option<Found> {
         const VERBS: &[&str] = &["install", "add", "i", "upgrade", "tap", "import", "ci", "sync", "reinstall", "bucket"];
         let first = r.first().map(|s| s.to_lowercase()).unwrap_or_default();
         has(progs::SETUP, &p.name)
+            || mac::installs(p)
             || has(progs::INSTALLERS, &p.name)
                 && (VERBS.contains(&first.as_str())
                     || matches!(first.as_str(), "tool" | "workload" | "global" | "pip" | "new") && r.get(1).is_some_and(|s| VERBS.contains(s)))
@@ -407,9 +411,10 @@ fn outward(d: &Desk, l: &Line) -> Option<Found> {
     if any(res, |p| has(progs::WEB, &p.name) && !local && stuffed(p) || has(progs::LOOKUPS, &p.name) && stuffed(p) || opens_page(p).is_some() && stuffed(p)) {
         return Some(Found::bare(Kind::Send));
     }
-    if named(res, progs::APPS) && !l.ro {
-        let sigs = res.progs.iter().filter(|p| has(progs::APPS, &p.name) && !progs::reads(p)).map(app_sig).collect();
-        return Some(Found::tagged(Kind::Apps, sigs));
+    let shows = |p: &Prog| has(progs::APPS, &p.name) || mac::on_screen(p);
+    if any(res, shows) && !l.ro {
+        let sigs: Option<Vec<String>> = res.progs.iter().filter(|p| shows(p) && !progs::reads(p)).map(app_sig).collect();
+        return Some(Found::tagged(Kind::Apps, sigs.unwrap_or_default()));
     }
     let shop_only = !l.touch.unknown && l.touch.paths.iter().all(|p| d.g.in_shop(p));
     if web_only(res) && !sends && shop_only {
@@ -418,7 +423,7 @@ fn outward(d: &Desk, l: &Line) -> Option<Found> {
         }
         return Some(Found::tagged(Kind::Web, hosts.iter().map(|h| format!("명령:웹 읽기 {h}")).collect()));
     }
-    (sends && local && web_only(res)).then(|| Found::tagged(Kind::Command, vec![format!("명령:내 PC 안의 서버({})에 보내기", hosts.join(", "))]))
+    (sends && local && web_only(res)).then(|| Found::tagged(Kind::Command, vec![format!("명령:{} 안의 서버({})에 보내기", pc!("내 PC"), hosts.join(", "))]))
 }
 
 /// 여기까지 왔으면 읽기, 파일 고치기, 프로그램 돌리기 가운데 하나다.

@@ -129,15 +129,21 @@ pub fn program(look: &Look, set: &str) -> Option<Program> {
         }
     }
     let found = match fixed.as_str() {
-        "" => {
-            let dirs: Vec<PathBuf> = (look.dirs)().into_iter().chain(usual()).collect();
-            proc::find(look.name, &dirs).or_else(|| (look.inside)().into_iter().next())
-        }
+        "" => search(look),
         f => proc::find(f, &[]),
     };
     let found = found.map(Program::at);
     SEEN.lock().insert(key, (Instant::now(), found.clone()));
     found
+}
+
+fn search(look: &Look) -> Option<PathBuf> {
+    // Mac 의 시험은 그 Mac 에 깔린 진짜 AI 를 보지도 켜지도 않는다. 맡을 AI 가 있어야 일이 서서, Claude 자리에만 아무 일도 하지 않는 프로그램을 둔다
+    if cfg!(all(test, target_os = "macos")) && ["claude", "codex", "agy", "lms", "ollama"].contains(&look.name) {
+        return (look.name == "claude").then(|| "/usr/bin/true".into());
+    }
+    let dirs: Vec<PathBuf> = (look.dirs)().into_iter().chain(usual()).collect();
+    proc::find(look.name, &dirs).or_else(|| (look.inside)().into_iter().next())
 }
 
 /// 방금 깔았거나 지웠을 때: 다음에는 새로 찾는다.

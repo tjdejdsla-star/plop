@@ -8,7 +8,7 @@ pub const EVENTS: [&str; 4] = ["fail", "issue", "assigned", "review"];
 /// 화면에서 고친 것
 const CONF: &str = "signals_conf";
 /// 윈도우에서는 아직 Google 계정에 이을 수 없다
-const SOON: [(&str, &str); 2] = [("calendar", "아직 윈도우에서는 캘린더를 지켜보지 못해요."), ("mail", "아직 윈도우에서는 메일을 지켜보지 못해요.")];
+const SOON: [(&str, &str); 2] = [("calendar", pc!("아직 윈도우에서는 캘린더를 지켜보지 못해요.")), ("mail", pc!("아직 윈도우에서는 메일을 지켜보지 못해요."))];
 
 pub fn label(id: &str) -> &'static str {
     match id {

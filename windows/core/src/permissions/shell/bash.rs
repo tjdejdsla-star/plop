@@ -7,6 +7,8 @@ enum Tok {
     Op(&'static str),
 }
 
+/// Mac 의 AI 는 명령을 사용자의 zsh 에서 돌린다. bash 와 다르게 읽는 자리만 따로 본다.
+const ZSH: bool = cfg!(target_os = "macos");
 const SETTERS: &[&str] = &["read", "mapfile", "readarray", "getopts", "export", "local", "declare", "typeset", "readonly", "printf", "let"];
 const KEYWORDS: &[&str] = &["if", "then", "else", "elif", "fi", "while", "until", "do", "done", "!", "{", "}", "time"];
 
@@ -203,6 +205,27 @@ impl Lex<'_> {
             self.out.push(Tok::Op(if self.at(0) == '>' { ">" } else { "<" }));
             self.i += 1;
         }
+        self.forced();
+        Ok(())
+    }
+
+    /// zsh 의 >! 와 >>! 는 있는 파일도 덮어쓰라는 표시다.
+    fn forced(&mut self) {
+        if ZSH && matches!(self.at(0), '!' | '|') && matches!(self.out.last(), Some(Tok::Op(">" | ">>"))) {
+            self.i += 1;
+        }
+    }
+
+    /// 낱말에 붙은 괄호. zsh 는 파일을 고르는 조건으로 읽고, e 와 + 는 그 안의 명령을 돌린다: *(e:'명령':)
+    fn picker(&mut self) -> Read<()> {
+        let j = self.close(self.i + 1, '(', ')')?;
+        let t = self.text(self.i, j + 1);
+        let runs = t.chars().zip(t.chars().skip(1)).any(|(a, b)| a == 'e' && !b.is_alphanumeric() && b != ')' && b != '|');
+        if runs || t.contains(['+', '$', '`']) {
+            return Err(No);
+        }
+        self.cur.push_str(&t);
+        self.i = j + 1;
         Ok(())
     }
 
@@ -224,7 +247,9 @@ impl Lex<'_> {
     fn brace(&mut self) -> Read<()> {
         let j = self.close(self.i + 2, '{', '}')?;
         let t = self.text(self.i, j + 1);
-        if t.contains("$(") || t.contains('`') {
+        // zsh 의 ${(e)이름} 은 값을 명령처럼 한 번 더 펼친다
+        let again = ZSH && t.strip_prefix("${(").and_then(|t| t.split(')').next()).is_some_and(|f| f.contains('e'));
+        if again || t.contains("$(") || t.contains('`') {
             return Err(No);
         }
         self.cur.push_str(&t);
@@ -254,7 +279,8 @@ impl Lex<'_> {
                 '"' => self.quoted()?,
                 '$' if self.at(1) == '{' => self.brace()?,
                 '$' | '`' if self.sub()? => {}
-                '<' | '>' if self.at(1) == '(' => {
+                '(' if ZSH && self.has && !self.cur.ends_with('=') && self.at(1) != ')' => self.picker()?,
+                '<' | '>' | '=' if self.at(1) == '(' && (c != '=' || ZSH && !self.has) => {
                     let j = self.close(self.i + 2, '(', ')')?;
                     let t = self.text(self.i + 2, j);
                     self.subs.push(t);
@@ -275,6 +301,7 @@ impl Lex<'_> {
                     let twice = self.at(2) == '>';
                     self.out.push(Tok::Op(if twice { ">>" } else { ">" }));
                     self.i += if twice { 3 } else { 2 };
+                    self.forced();
                 }
                 ';' | '|' | '&' | '(' | ')' => self.operator(),
                 c => {
@@ -377,6 +404,9 @@ fn each(toks: &[Tok], mut i: usize, out: &mut Scan) -> Read<usize> {
 fn head(toks: &[Tok], mut i: usize, w: &str, words: &mut Vec<String>, cases: &mut i32, out: &mut Scan) -> Read<usize> {
     match w {
         "select" | "function" | "eval" | "trap" | "alias" | "coproc" | "enable" | "hash" => return Err(No),
+        "zmodload" | "autoload" | "functions" | "sched" | "zargs" | "foreach" | "add-zsh-hook" | "disable" | "emulate" | "zle" if ZSH => return Err(No),
+        "noglob" | "nocorrect" | "always" | "-" if ZSH => {}
+        "repeat" if ZSH => i += 1, // repeat 3 명령
         "case" => {
             while toks.get(i) != Some(&Tok::Word("in".into())) {
                 let Some(Tok::Word(w)) = toks.get(i) else { return Err(No) };
@@ -393,11 +423,18 @@ fn head(toks: &[Tok], mut i: usize, w: &str, words: &mut Vec<String>, cases: &mu
         // 이름 () { … } 로 함수를 만들면 뒤의 이름을 믿을 수 없다
         _ if toks.get(i) == Some(&Tok::Op("(")) && toks.get(i + 1) == Some(&Tok::Op(")")) => return Err(No),
         _ => {
+            // zsh 의 =rm 은 rm 이 있는 자리다
+            let w = w.strip_prefix('=').filter(|_| ZSH).unwrap_or(w);
             words.push(w.to_string());
             out.words.push(w.to_string());
         }
     }
     Ok(i)
+}
+
+/// zsh 는 } 와 [[ … ]] 뒤에 끊는 표시 없이 다음 명령을 적을 수 있다.
+fn closes(words: &[String], w: &str) -> bool {
+    ZSH && words.first().is_some_and(|f| w == "}" || f == "[[" && words.last().is_some_and(|l| l == "]]"))
 }
 
 pub fn read(text: &str, depth: u8, out: &mut Scan) -> Read<()> {
@@ -432,6 +469,10 @@ pub fn read(text: &str, depth: u8, out: &mut Scan) -> Read<()> {
                 if *t == ";;" && cases > 0 {
                     i = pattern(&toks, i, &mut cases, out)?;
                 }
+            }
+            Tok::Word(w) if closes(&words, w) => {
+                finish(&mut words, out, depth)?;
+                i += usize::from(w == "}");
             }
             Tok::Word(w) if words.is_empty() => i = head(&toks, i + 1, w, &mut words, &mut cases, out)?,
             Tok::Word(w) => {

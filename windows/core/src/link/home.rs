@@ -86,10 +86,13 @@ impl Home {
 /// 폰에 보일 이 PC 의 이름.
 pub fn pc_name() -> String {
     let set = conf::get()["link"]["name"].as_str().map(String::from);
+    #[cfg(target_os = "macos")]
+    let host = crate::os::computer;
+    #[cfg(not(target_os = "macos"))]
     let host = || std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).ok();
     let file = || std::fs::read_to_string("/etc/hostname").ok();
     let name = [set, host(), file()].into_iter().flatten().map(|s| s.trim().to_string()).find(|s| !s.is_empty());
-    head(&name.unwrap_or_else(|| "PC".into()), 60)
+    head(&name.unwrap_or_else(|| pc!("PC").into()), 60)
 }
 
 #[cfg(test)]

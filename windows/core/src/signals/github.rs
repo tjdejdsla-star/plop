@@ -16,7 +16,7 @@ pub type Ask<'a> = &'a dyn Fn(&str) -> Result<Value, String>;
 const LIMIT: Duration = Duration::from_secs(25);
 /// 본 것을 이만큼만 기억한다
 const SEEN: usize = 1500;
-pub(super) const NO_GH: &str = "GitHub 프로그램(gh)이 이 PC 에 없어요. 깔고 로그인하면 지켜볼 수 있어요.";
+pub(super) const NO_GH: &str = pc!("GitHub 프로그램(gh)이 이 PC 에 없어요. 깔고 로그인하면 지켜볼 수 있어요.");
 pub(super) const NO_LOGIN: &str = "gh 로 GitHub 에 로그인돼 있지 않아요. 명령 창에서 gh auth login 을 해 주세요.";
 /// gh 는 로그인이 필요하면 이 번호로 끝난다
 const NEEDS_LOGIN: i32 = 4;

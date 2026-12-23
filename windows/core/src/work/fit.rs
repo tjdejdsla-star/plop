@@ -1,8 +1,11 @@
-//! 일 지시문에서 Mac 에만 있는 도구를 부르는 대목을 윈도우의 것으로 바꿔 읽는다.
-//! 지시문은 Mac 판과 한 벌(server/prompts)이라 그 파일은 고치지 않는다. 낱말(Mac → PC)은 담을 때 이미 바뀌어 있다.
+//! 일 지시문에서 본체나 이 컴퓨터에 없는 도구를 부르는 대목을 있는 것으로 바꿔 읽는다.
+//! 지시문은 지금 plop(파이썬)과 한 벌(server/prompts)이라 그 파일은 고치지 않는다. 낱말(Mac → PC)은 담을 때 이미 바뀌어 있다.
 use crate::conf;
 
-/// (있던 말, 윈도우의 말)
+/// (있던 말, 이 컴퓨터의 말). 원본이 Mac 의 말이라 Mac 에서는 바꿀 것이 없다
+#[cfg(target_os = "macos")]
+const SWAPS: [(&str, &str); 0] = [];
+#[cfg(not(target_os = "macos"))]
 const SWAPS: [(&str, &str); 3] = [
     (
         "다른 프로그램은 ps 로 확인한 뒤 `kill 12345` 처럼 번호를 하나씩 적어 끈다. pkill, killall, 끄는 스크립트는 쓰지 않는다.",
@@ -14,10 +17,16 @@ const SWAPS: [(&str, &str); 3] = [
     ),
     ("rm 은 쓰지 않는다.", "rm, del, Remove-Item 은 쓰지 않는다."),
 ];
-/// 윈도우 판에 없는 도구를 부르는 줄은 통째로 뺀다
+/// 없는 도구를 부르는 줄은 통째로 뺀다
+#[cfg(target_os = "macos")]
+const GONE: [&str; 2] = ["/addons.py", "/skillrefine.py"];
+#[cfg(not(target_os = "macos"))]
 const GONE: [&str; 4] = ["osascript 로 다룰 때는", "osascript 로 조작해야 할 때는", "/addons.py", "/skillrefine.py"];
-/// 화면 찍기는 Mac 의 도구(appshot.mjs, 가상 아이폰)에 기댄 안내라 덩이째 바꾼다
-const SCREEN: &str = include_str!("screen.md");
+/// 화면 찍기는 본체에 없는 도구(appshot.mjs)에 기댄 안내라 덩이째 바꾼다
+#[cfg(target_os = "macos")]
+const SCREEN: &str = include_str!("screen_mac.md");
+#[cfg(not(target_os = "macos"))]
+const SCREEN: &str = include_str!("screen_pc.md");
 const SCREEN_HEAD: &str = "<!-- part:screen ";
 const PART_END: &str = "<!-- /part -->";
 
@@ -41,6 +50,21 @@ mod tests {
     use super::*;
     use crate::prompts;
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_mac_is_told_only_of_tools_it_has() {
+        for name in ["work.md", "quick.md"] {
+            let t = text(&prompts::read(name));
+            for word in ["appshot", "addons.py", "skillrefine", "PowerShell", "tasklist", "Stop-Process", "윈도우", "msedge"] {
+                assert!(!t.contains(word), "{name}: {word}");
+            }
+            assert!(t.contains("osascript") && t.contains("`kill 12345`"), "{name}");
+        }
+        let work = text(&prompts::read("work.md"));
+        assert!(work.contains("--headless") && work.contains("일정 적기:") && work.contains("simctl"));
+    }
+
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn nothing_that_only_a_mac_has_is_asked_for() {
         for name in ["work.md", "quick.md"] {

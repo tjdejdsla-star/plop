@@ -311,7 +311,7 @@ fn answer(app: &A, mut rq: Rq) -> Reply {
     let mut out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|_| bad(500, "서버 안에서 문제가 생겼어요."));
     if app.store.lost() {
         crate::diag::look(app, false);
-        out = bad(507, "PC 에 적지 못했어요. 디스크에 남은 곳이 있는지 확인한 뒤 다시 해 주세요.");
+        out = bad(507, pc!("PC 에 적지 못했어요. 디스크에 남은 곳이 있는지 확인한 뒤 다시 해 주세요."));
     }
     out.unwrap_or_else(|b| Reply::Code(b.code, json!({"ok": false, "error": b.msg})))
 }

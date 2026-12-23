@@ -254,7 +254,7 @@ fn github_starts_off_on_a_new_plop_and_what_is_not_ready_says_so() {
     assert_eq!(["server", "github", "calendar", "mail", "hook"].map(|i| of(i)["on"] == true), [true, false, false, false, true]);
     assert!(st(&of("mail")["about"]).starts_with("아직") && of("server")["empty"] == true);
     let (code, why) = p.call_with("POST", "/signals/source/calendar", json!({"on": true}), &[]).unwrap_err();
-    assert!(code == 409 && why.contains("아직 윈도우에서는"));
+    assert!(code == 409 && why.contains(pc!("아직 윈도우에서는 캘린더를")));
     p.store().del("born");
     assert!(sources::read(p.store(), "github").on, "쓰던 자료를 옮겨 왔으면 켜진 채로");
 }
@@ -374,9 +374,9 @@ fn every_sentence_has_its_english() {
         "blog 서버를 지켜볼게요. 1분 넘게 응답이 없으면 바로 맡길게요.",
         "blog 서버는 이미 지켜보고 있어요.",
         "blog 서버는 이제 지켜보지 않아요.",
-        "이 PC 밖 주소는 자동화 > 지켜보기 > 서버가 멈추면 아래 칸에서 더해 주세요.",
+        pc!("이 PC 밖 주소는 자동화 > 지켜보기 > 서버가 멈추면 아래 칸에서 더해 주세요."),
         "blog 같은 서버가 2개 있어요(포트 8711, 포트 9000). 주소를 함께 말해 주세요.",
-        "blog 서버를 이 PC 에서 찾지 못했어요. \"blog http://주소 멈추면 알려 줘\"처럼 주소를 함께 말해 주세요.",
+        pc!("blog 서버를 이 PC 에서 찾지 못했어요. \"blog http://주소 멈추면 알려 줘\"처럼 주소를 함께 말해 주세요."),
         "지켜보는 것 가운데 그런 항목은 없어요.",
         "어느 서버인지 이름이나 주소를 함께 말해 주세요.",
         "이미 처리했거나 없는 신호예요.",

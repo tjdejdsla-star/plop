@@ -152,7 +152,7 @@ pub fn put(s: &Store, d: &Value) -> Result<Value, Bad> {
     (k.last4, k.tested, k.empty_at) = (tail(value), None, None);
     os::secret_set(&place(&name), value.as_bytes()).map_err(|e| {
         note!("키를 넣지 못했어요: {e}");
-        Bad::new(503, "윈도우 자격 증명 관리자에 키를 넣지 못했어요.")
+        Bad::new(503, pc!("윈도우 자격 증명 관리자에 키를 넣지 못했어요."))
     })?;
     let row = k.show(&name);
     all.insert(name, k);

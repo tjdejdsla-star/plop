@@ -13,8 +13,8 @@ const MOST: usize = 10;
 const MAX_FILE: usize = 20 * 1024 * 1024;
 const MAX_VIDEO: usize = 70 * 1024 * 1024;
 const LOOK: &str = "\n(사진은 Read 도구로 그 파일을 열어 내용을 직접 보고 처리한다.)";
-const NOT_HEARD: &str = "없음 (화면에서 받아쓰지 못했다. 이 PC 에는 음성 받아쓰기 도구가 없으니, 듣지 못했다고 솔직히 말한다)";
-const NOT_SEEN: &str = "\n  이 PC 에서는 영상의 장면을 뽑지 못한다. 직접 열어 볼 수 없으면 영상을 보지 못했다고 솔직히 말한다.";
+const NOT_HEARD: &str = pc!("없음 (화면에서 받아쓰지 못했다. 이 PC 에는 음성 받아쓰기 도구가 없으니, 듣지 못했다고 솔직히 말한다)");
+const NOT_SEEN: &str = pc!("\n  이 PC 에서는 영상의 장면을 뽑지 못한다. 직접 열어 볼 수 없으면 영상을 보지 못했다고 솔직히 말한다.");
 const NO_TEXT: &str = "\n  뽑은 글: 없음 (이 형식에서는 글을 뽑지 못했다. 직접 열 수 있으면 열어 보고, 열 수 없으면 열지 못했다고 솔직히 말한다)";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

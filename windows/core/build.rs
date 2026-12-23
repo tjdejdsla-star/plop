@@ -1,12 +1,15 @@
 //! 화면·지시문·사전·분배표를 실행 파일에 담는다. 원본은 server/ 한 벌뿐이고 여기서는 고치지 않고 옮겨 담기만 한다.
 //!
 //! - web/page.html 의 `/* piece 이름 */` 자리에 조각을 넣어 화면 한 장을 만든다(server/page.py 와 같은 일).
-//! - 보이는 글의 Mac 을 PC 로 바꾼다(build/words.rs). 윈도우에만 있는 글의 영어는 build/en.json 에 적는다.
-//! - 윈도우에 없는 것(Mac 권한)은 화면에서 뺀다(build/fit.rs).
+//! - 보이는 글의 Mac 을 PC 로 바꾼다(build/words.rs). 본체에만 있는 글의 영어는 build/en.json 에 적는다.
+//! - Mac 에 담을 때는 글을 그대로 두고, 거꾸로 en.json 을 Mac 의 말로 바꾼다(build/mac.rs).
+//! - 그 컴퓨터나 본체에 없는 것은 화면에서 뺀다(build/fit.rs).
 //! - 글은 gzip 으로 줄여 담는다. 브라우저에는 줄인 그대로 보내므로 서버가 다시 줄이지 않는다.
 //! - 첫 화면의 큰 스크립트는 떼어 app.js 로 담는다(split).
 #[path = "build/fit.rs"]
 mod fit;
+#[path = "build/mac.rs"]
+mod mac;
 #[path = "build/words.rs"]
 mod words;
 
@@ -78,11 +81,23 @@ fn parse(p: &Path) -> serde_json::Value {
     serde_json::from_str(&read(p)).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
 }
 
-/// Mac 판 사전에 윈도우에만 있는 글(more)을 더한다.
+/// Mac 에 담나. 화면·지시문·사전은 처음부터 Mac 의 말로 적혀 있다.
+fn for_mac() -> bool {
+    env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "macos")
+}
+
+/// 본체의 글(pc!)과 같은 표로 Mac 의 말로.
+fn to_mac(s: &str) -> String {
+    let mut b = vec![0; mac::fill(s, &mut [])];
+    mac::fill(s, &mut b);
+    String::from_utf8(b).expect("바꾼 글이 깨졌어요")
+}
+
+/// 원본 사전에 본체에만 있는 글(more)을 더한다.
 fn dictionary(shared: &Path, more: &Path) -> serde_json::Value {
-    let mut all = words::json(parse(shared));
+    let mut all = words::json(parse(shared), words::text);
     if more.is_file() {
-        let more = parse(more);
+        let more = if for_mac() { words::json(parse(more), to_mac) } else { parse(more) };
         let into = all["strings"].as_object_mut().expect("사전에 strings 가 없어요");
         into.extend(more.as_object().cloned().unwrap_or_default());
     }
@@ -182,7 +197,7 @@ fn main() {
     for p in files(&server.join("prompts")) {
         out.put(&format!("prompts/{}", name_of(&p)), words::prompt(&read(&p)).as_bytes(), true);
     }
-    out.put("cards.json", words::json(parse(&server.join("cards.json"))).to_string().as_bytes(), true);
+    out.put("cards.json", words::json(parse(&server.join("cards.json")), words::text).to_string().as_bytes(), true);
     for p in files(&server.join("locales")) {
         let name = name_of(&p);
         if !name.starts_with('_') {

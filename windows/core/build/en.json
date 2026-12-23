@@ -189,5 +189,10 @@
   "겹침을 풀다 만 파일이 있어 자리를 치우지 않았어요": "some files still have unresolved overlaps, so the separate folder was kept",
   "고친 것을 가지에 담지 못해 자리를 치우지 않았어요({1})": "the changes couldn’t be saved to the branch, so the separate folder was kept ({1})",
   "{1}: 원본 폴더가 다른 가지({2})에 있어서 못 되돌렸어요": "{1}: couldn’t undo because the original folder is on another branch ({2})",
+  "새 판은 plop 앱이 확인하고 받아요": "the plop app checks for new versions and gets them",
+  "응용 프로그램 폴더의 plop 을 휴지통으로 옮기면 지워져요": "To remove plop, move it from the Applications folder to the Trash",
+  "plop 설정의 Mac 칸에서 켜고 볼 수 있어요.": "You can see these and turn them on in the Mac part of plop’s settings.",
+  "아직 Google 계정은 이을 수 없어요.": "Google accounts can’t be connected yet.",
+  "시스템 설정을 열지 못했어요.": "Couldn’t open System Settings.",
   "{1}: 원본 폴더에서 하던 합치기가 끝나지 않아서 못 되돌렸어요": "{1}: couldn’t undo because a merge in the original folder isn’t finished"
 }

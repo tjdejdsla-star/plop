@@ -240,7 +240,7 @@ impl Look<'_> {
             let reason = match record {
                 Some(rec) if self.g.same(rec).is_none() => "기억한 폴더를 열 수 없어요. 새 위치를 선택하거나 연결을 지워 주세요.",
                 Some(_) => "이 프로젝트에 기억한 원본이 있어요. 이번에만 다른 폴더를 선택할 수도 있어요.",
-                None if finds.rows.is_empty() => "PC의 폴더 이름이나 경로로 찾아보세요.",
+                None if finds.rows.is_empty() => pc!("PC의 폴더 이름이나 경로로 찾아보세요."),
                 None => "최근 사용하거나 연결한 폴더예요.",
             };
             return plain(reason, finds.rows, project, false, record.is_some());
@@ -259,7 +259,7 @@ impl Look<'_> {
         rows(&|a, b| !key.is_empty() && alias(&format!("{a} {b}")).contains(&key), &mut finds, true);
         let record = kept.get(&alias(if project.is_empty() { query } else { &project }));
         let label = if project.is_empty() { record.map(|r| crate::util::st(&r["alias"]).to_string()).unwrap_or_default() } else { project };
-        let reason = if finds.rows.is_empty() { "다른 이름이나 PC의 경로로 찾아보세요." } else { "작업할 폴더를 선택하세요." };
+        let reason = if finds.rows.is_empty() { pc!("다른 이름이나 PC의 경로로 찾아보세요.") } else { "작업할 폴더를 선택하세요." };
         plain(reason, finds.rows, label, seen.denied, record.is_some())
     }
 }

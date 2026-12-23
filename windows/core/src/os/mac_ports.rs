@@ -159,7 +159,8 @@ mod tests {
         let out = TcpStream::connect(("127.0.0.1", server)).unwrap();
         let port = out.local_addr().unwrap().port();
         // 함께 도는 시험이 막 갈라 띄운 것은 제 일을 시작하기 전까지 잠깐 같은 연결을 쥔다
-        let found = |look: &dyn Fn() -> Holder| (0..50).any(|_| look() == Holder::Program(me) || std::thread::sleep(std::time::Duration::from_millis(10)) != ());
+        let found =
+            |look: &dyn Fn() -> Holder| (0..50).any(|_| look() == Holder::Program(me) || std::thread::sleep(std::time::Duration::from_millis(10)) != ());
         assert!(found(&|| peer(port, server)));
         assert!(found(&|| peer(port, server)), "지난번에 찾은 것부터 봐도 같다");
         assert!(found(&|| unseen(port, server)), "커널의 표로도 같은 것을 찾는다");

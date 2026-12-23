@@ -96,7 +96,7 @@ fn codex(models: &[String]) -> Vec<Value> {
 
 /// 내 PC 의 모델. 글을 쓰지 않는 것(문장을 숫자로 바꾸는 것)은 뺀다.
 fn local(models: &[String], here: bool) -> Vec<Value> {
-    let note = if here { "이 PC 안에서, 사용량 없이" } else { "" };
+    let note = if here { pc!("이 PC 안에서, 사용량 없이") } else { "" };
     models
         .iter()
         .filter(|m| !m.to_lowercase().contains("embed"))
@@ -110,8 +110,8 @@ fn local(models: &[String], here: bool) -> Vec<Value> {
 /// 쓸 수 없는 AI 의 까닭 한 줄.
 fn off_why(e: &E) -> &'static str {
     match (e.auth(), e.place()) {
-        (Auth::Local, _) => "이 PC 의 모델 프로그램이 꺼져 있어요",
-        (_, None) => "이 PC 에 깔려 있지 않아서 고를 수 없어요",
+        (Auth::Local, _) => pc!("이 PC 의 모델 프로그램이 꺼져 있어요"),
+        (_, None) => pc!("이 PC 에 깔려 있지 않아서 고를 수 없어요"),
         _ => "지금은 연결되지 않아 고를 수 없어요",
     }
 }

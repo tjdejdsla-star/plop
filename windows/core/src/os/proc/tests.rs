@@ -85,7 +85,8 @@ mod mac {
     use crate::os::parent;
 
     /// 스스로 세션을 만들어 나가 부모까지 잃는 프로그램(python). macOS 에는 setsid 명령이 없다.
-    const AWAY: &str = "import os,sys,time\nif os.fork(): os.wait(); time.sleep(60)\nos.setsid()\np=os.fork()\nif p: print(p,flush=True); os._exit(0)\ntime.sleep(60)";
+    const AWAY: &str =
+        "import os,sys,time\nif os.fork(): os.wait(); time.sleep(60)\nos.setsid()\np=os.fork()\nif p: print(p,flush=True); os._exit(0)\ntime.sleep(60)";
 
     fn away() -> (Proc, u32) {
         let mut p = spawn(Command::new("/usr/bin/python3").args(["-c", AWAY]).stdout(Stdio::piped())).unwrap();

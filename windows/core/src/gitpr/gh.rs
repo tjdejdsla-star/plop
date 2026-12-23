@@ -16,9 +16,34 @@ const FRESH: Duration = Duration::from_secs(600);
 const CODE: Duration = Duration::from_secs(20);
 const LOGIN: Duration = Duration::from_secs(900);
 const HOW: [(&str, &str, &str); 2] = [
-    ("install", "GitHub 프로그램(gh)이 이 PC 에 없어요. 깔고 로그인하면 PR 을 여기서 바로 만들 수 있어요.", "winget install GitHub.cli"),
+    ("install", pc!("GitHub 프로그램(gh)이 이 PC 에 없어요. 깔고 로그인하면 PR 을 여기서 바로 만들 수 있어요."), GET.show),
     ("login", "gh 로 GitHub 에 로그인하면 PR 을 여기서 바로 만들 수 있어요.", "gh auth login"),
 ];
+
+/// gh 를 까는 프로그램.
+struct Get {
+    by: &'static str,
+    args: &'static [&'static str],
+    show: &'static str,
+    none: &'static str,
+    started: &'static str,
+}
+#[cfg(target_os = "macos")]
+const GET: Get = Get {
+    by: "brew",
+    args: &["install", "gh"],
+    show: "brew install gh",
+    none: "Homebrew 가 없어서 깔 수 없어요. https://cli.github.com 에서 받아 주세요.",
+    started: "뒤에서 gh 를 깔고 있어요.",
+};
+#[cfg(not(target_os = "macos"))]
+const GET: Get = Get {
+    by: "winget",
+    args: &["install", "--id", "GitHub.cli", "--exact", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements"],
+    show: "winget install GitHub.cli",
+    none: "winget 이 없어서 깔 수 없어요. https://cli.github.com 에서 받아 주세요.",
+    started: "뒤에서 gh 를 깔고 있어요. Windows 가 설치를 허용할지 물으면 허용해 주세요.",
+};
 static ONE_TIME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b([A-Z0-9]{4}-[A-Z0-9]{4})\b").unwrap());
 
 #[derive(Default)]
@@ -142,14 +167,12 @@ fn install(app: &A) -> Res {
     if program(app).is_some() {
         return Ok(json!({"ok": true, "started": false, "say": "gh 가 이미 있어요."}).into());
     }
-    let Some(winget) = proc::find("winget", &[]) else {
-        return bad(409, "winget 이 없어서 깔 수 없어요. https://cli.github.com 에서 받아 주세요.");
-    };
-    let mut c = Command::new(winget);
-    c.args(["install", "--id", "GitHub.cli", "--exact", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements"]);
+    let Some(by) = proc::find(GET.by, &[]) else { return bad(409, GET.none) };
+    let mut c = Command::new(by);
+    c.args(GET.args);
     proc::leave(&mut c).map_err(|e| Bad::new(502, format!("설치를 시작하지 못했어요: {e}")))?;
     *app.of::<Gh>().seen.lock() = None;
-    Ok(json!({"ok": true, "started": true, "say": "뒤에서 gh 를 깔고 있어요. Windows 가 설치를 허용할지 물으면 허용해 주세요."}).into())
+    Ok(json!({"ok": true, "started": true, "say": GET.started}).into())
 }
 
 /// 브라우저는 열지 않고 주소와 코드만 준다. 폰에서 눌렀을 수도 있다. 사람이 코드를 넣으면 gh 가 뒤에서 마친다.

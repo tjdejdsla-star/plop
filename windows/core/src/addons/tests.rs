@@ -134,7 +134,7 @@ fn the_screen_can_neither_plant_nor_see_a_command() {
     assert_eq!(h.post("/addons/cmd", json!({"prompt": "바꾼 지시예요"})), Err(403));
     let warn = |on: bool| st(&h.post("/addons/cmd", json!({"on": on})).unwrap()["warn"]).to_string();
     assert_eq!(warn(false), "");
-    assert!(warn(true).contains("이 PC 에서 명령을 돌려요"));
+    assert!(warn(true).contains(pc!("이 PC 에서 명령을 돌려요")));
     warn(false);
     assert_eq!(warn(true), "", "한 번만 알린다");
 }
@@ -354,26 +354,26 @@ fn every_sentence_has_its_english() {
     let mut said: Vec<String> = [&same, &build, &not].iter().flat_map(|p| labels(p).into_iter().chain([p.offer().0])).collect();
     said.extend(
         [
-            "파이썬으로 도는 기능인데 이 PC 에 파이썬이 없어요. python.org 에서 깔고 다시 해 주세요.",
-            "아직 윈도우에서는 Drive 연결이 되지 않아 읽지 못해요.",
-            "'ffmpeg' 프로그램이 이 PC 에 없어요.",
+            pc!("파이썬으로 도는 기능인데 이 PC 에 파이썬이 없어요. python.org 에서 깔고 다시 해 주세요."),
+            pc!("아직 윈도우에서는 Drive 연결이 되지 않아 읽지 못해요."),
+            pc!("'ffmpeg' 프로그램이 이 PC 에 없어요."),
             "명령을 돌리지 못했어요: denied",
             "명령이 실패했어요(3): denied",
             "기능을 적지 못했어요: denied",
             "기능을 적지 못했어요.",
-            "돌리려면 Drive 연결이 필요해요. 아직 윈도우에서는 이을 수 없어요.",
+            pc!("돌리려면 Drive 연결이 필요해요. 아직 윈도우에서는 이을 수 없어요."),
             "기능을 짜지 못했어요. 짜는 동안 plop 이 꺼졌어요. 다시 말해 주세요.",
             "'Books'를 붙였어요. 매일 08:00에 돌아요.",
             "'Books'를 이 말대로 고쳤어요.",
-            "PC 에서 만들어 붙이는 일로 맡겼어요. 다 붙이면 알릴게요.",
+            pc!("PC 에서 만들어 붙이는 일로 맡겼어요. 다 붙이면 알릴게요."),
             "보통 부탁으로 맡겼어요.",
             "어떤 기능으로 붙일지 짜 볼게요. 다 짜면 제안을 보여 줄게요.",
             "말한 대로 다시 짜 볼게요.",
             "붙이지 않았어요.",
-            "명령으로 도는 기능이라 PC 에서 고치는 일로 맡겼어요. 다 고치면 알릴게요.",
-            "plop 밖에서 온 기능이라 이 PC 에서 명령을 돌려요 · 믿는 곳에서 받은 것만 켜 주세요",
-            "명령이 있는 기능은 PC 에서만 붙일 수 있어요. plop 에게 만들어 달라고 말해 주세요.",
-            "그 단축키는 쓸 수 없어요. Ctrl 이나 Alt 를 함께 누르는 키로, plop 이 쓰는 키는 빼고 골라 주세요.",
+            pc!("명령으로 도는 기능이라 PC 에서 고치는 일로 맡겼어요. 다 고치면 알릴게요."),
+            pc!("plop 밖에서 온 기능이라 이 PC 에서 명령을 돌려요 · 믿는 곳에서 받은 것만 켜 주세요"),
+            pc!("명령이 있는 기능은 PC 에서만 붙일 수 있어요. plop 에게 만들어 달라고 말해 주세요."),
+            pc!("그 단축키는 쓸 수 없어요. Ctrl 이나 Alt 를 함께 누르는 키로, plop 이 쓰는 키는 빼고 골라 주세요."),
             "지금 하고 있어요. 끝난 뒤 지워 주세요.",
             "도구는 plop 이 일하다 맞을 때 꺼내 써요.",
         ]

@@ -102,7 +102,7 @@ fn a_late_turn_is_run_asked_about_or_skipped() {
     let much = pass(&p, &made(&p, "1분 뒤에 보고서 정리해 줘"), 5.0 * HOUR);
     assert_eq!((much.runs, much.status.as_str()), (0, "missed"));
     let ask = p.store().one("SELECT kind, text FROM msgs WHERE id=?", [int(&much.made["ask"])]).unwrap();
-    assert!(ask.s("kind") == "ask" && ask.s("text").ends_with("\"보고서 정리하기\"을 PC 가 꺼져 있어 못 했어요. 지금 할까요?"), "{}", ask.s("text"));
+    assert!(ask.s("kind") == "ask" && ask.s("text").ends_with(pc!("\"보고서 정리하기\"을 PC 가 꺼져 있어 못 했어요. 지금 할까요?")), "{}", ask.s("text"));
     let each = pass(&p, &made(&p, "매일 아침 8시에 날씨 정리해 줘"), 14.0 * HOUR);
     assert_eq!((each.runs, each.status.as_str()), (0, "on"));
     assert!(each.note.contains("차례를 건너뜀") && runs(&p, &each)[0]["skipped"] == true);

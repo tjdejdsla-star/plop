@@ -6,6 +6,11 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+#[link(name = "SystemConfiguration", kind = "framework")]
+extern "C" {
+    fn SCDynamicStoreCopyComputerName(store: cf::Raw, encoding: *mut u32) -> cf::Raw;
+}
+
 #[link(name = "IOKit", kind = "framework")]
 extern "C" {
     fn IOServiceMatching(name: *const c_char) -> Raw;
@@ -231,6 +236,20 @@ pub fn language() -> Option<String> {
     // SAFETY: 받은 줄은 Own 이 놓는다
     let list = Own::new(unsafe { CFLocaleCopyPreferredLanguages() })?;
     cf::first_text(&list)?.split(['-', '_']).next().map(str::to_lowercase)
+}
+
+/// 시스템 설정 › 일반 › 이름에 적힌 것.
+pub fn computer() -> Option<String> {
+    // SAFETY: 둘 다 비워도 된다. 받은 글은 Own 이 놓는다
+    let name = Own::new(unsafe { SCDynamicStoreCopyComputerName(std::ptr::null(), std::ptr::null_mut()) })?;
+    cf::text_of(name.raw())
+}
+
+/// macOS 의 판: 27.3.1 → (27, 3)
+pub fn release() -> (u32, u32) {
+    let v = words(c"kern.osproductversion").unwrap_or_default();
+    let mut n = v.split('.').map(|x| x.parse().unwrap_or(0));
+    (n.next().unwrap_or(0), n.next().unwrap_or(0))
 }
 
 pub fn version() -> String {

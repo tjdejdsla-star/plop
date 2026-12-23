@@ -156,7 +156,7 @@ fn chosen(m: &mut Memory, ev: &Event, a: &Around) -> Result<(), &'static str> {
     };
     match pick.as_str() {
         "off" => Err("설정에서 끔"),
-        "away" if !a.away => Err("PC 쓰는 중"),
+        "away" if !a.away => Err(pc!("PC 쓰는 중")),
         _ if a.quiet => {
             *m.held.entry(ev.kind.clone()).or_default() += 1;
             Err("조용한 시간")
@@ -172,7 +172,7 @@ fn words(ev: &Event) -> (String, String) {
     match ev.kind.as_str() {
         "ask" => {
             let say = line(st(&ev.extra["say"]), 160);
-            let or = if truthy(&ev.extra["mac"]) { "PC 앞에서 직접 해야 하는 일이에요" } else { "허용하거나 거절해 주세요" };
+            let or = if truthy(&ev.extra["mac"]) { pc!("PC 앞에서 직접 해야 하는 일이에요") } else { "허용하거나 거절해 주세요" };
             let say = if say.is_empty() { or.into() } else { say };
             let name = if truthy(&ev.extra["closing"]) { "5분 뒤 닫혀요" } else { "내 차례예요" };
             // 폰이 받는 칸은 제목과 본문 둘뿐이라 무엇을 묻는지는 본문 첫 줄에 둔다
@@ -355,7 +355,7 @@ mod tests {
     fn nothing_rings_while_someone_is_watching_or_using_the_pc() {
         let m = &mut Memory::default();
         assert_eq!(why(m, &done(1), &Around { watching: true, ..out(0.0, None) }), "화면 보는 중");
-        assert_eq!(why(m, &done(1), &Around { away: false, ..out(0.0, None) }), "PC 쓰는 중");
+        assert_eq!(why(m, &done(1), &Around { away: false, ..out(0.0, None) }), pc!("PC 쓰는 중"));
         let ask = ev("ask", "물음", "", json!({"id": 1, "level": 1}));
         assert_eq!(why(m, &ask, &Around { away: false, quiet: true, ..out(0.0, None) }), "보냄");
         let test = ev("test", "", "", json!({"level": 2}));

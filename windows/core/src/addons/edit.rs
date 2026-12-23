@@ -65,7 +65,7 @@ fn hand(app: &A, a: &Addon, text: &str, why: &str) -> Value {
     let more = if why.is_empty() { String::new() } else { format!(" ({})", head(&one_line(why), 200)) };
     let place = a.dir.to_string_lossy();
     let job = plan::order(app, &format!("{} 고치기", a.name), &format!("내 기능 '{}'({place})를 이렇게 고쳐 줘: {}{more}", a.name, head(text, 600)), None);
-    let note = "명령으로 도는 기능이라 PC 에서 고치는 일로 맡겼어요. 다 고치면 알릴게요.";
+    let note = pc!("명령으로 도는 기능이라 PC 에서 고치는 일로 맡겼어요. 다 고치면 알릴게요.");
     json!({"note": note, "job": job, "sent": true, "addon": a.public(app)})
 }
 

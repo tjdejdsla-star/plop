@@ -94,9 +94,10 @@ impl Plan {
                 format!("이미 있는 {} 하는 일이 같아요. 그 기능을 이 말대로 고칠까요?", quoted(st(&v["same"]["name"]), "과", "와")),
                 json!([go("고치기"), act("new", "따로 붙이기", "attach", json!({"as_new": true})), drop]),
             ),
-            BUILD => {
-                (format!("{} PC 에서 명령을 만들어야 해요. plop 이 만들어 붙일까요?", quoted(st(&p["name"]), "은", "는")), json!([go("만들어 붙이기"), drop]))
-            }
+            BUILD => (
+                format!("{} {} 에서 명령을 만들어야 해요. plop 이 만들어 붙일까요?", quoted(st(&p["name"]), "은", "는"), pc!("PC")),
+                json!([go("만들어 붙이기"), drop]),
+            ),
             "not" => (format!("이건 기능으로 붙이기보다 그냥 맡기는 게 맞아 보여요. {}", st(&p["not_why"])), json!([go("그냥 맡기기"), drop])),
             _ => (
                 format!("{} 짜 봤어요. {} {}에 돌아요. 붙일까요?", quoted(st(&p["name"]), "을", "를"), st(&p["about"]), st(&v["when_label"])),
@@ -126,7 +127,7 @@ impl Plan {
             lines.push(format!("{}예요.", more.join(", ")));
         }
         if truthy(&v["needs"]) {
-            lines.push(format!("돌리려면 {}이 필요해요. 아직 윈도우에서는 이을 수 없어요.", list(&v["needs"], "")));
+            lines.push(format!("돌리려면 {}이 필요해요. {}", list(&v["needs"], ""), pc!("아직 윈도우에서는 이을 수 없어요.")));
         }
         if truthy(&p["check"]) {
             lines.push(st(&p["check"]).into());

@@ -113,7 +113,7 @@ pub fn check(m: &Maker) -> Value {
         return join(base, json!({"state": state, "via": "", "say": say, "action": {"do": "install", "label": "설치"}}));
     };
     let inside = (m.look.inside)().contains(&p.place);
-    let via = if inside { format!("{} 앱 안", m.app.0) } else { "이 PC".into() };
+    let via = if inside { format!("{} 앱 안", m.app.0) } else { pc!("이 PC").into() };
     let answer = proc::output(&mut m.command(&p, m.status, &Value::Null), None, Duration::from_secs(20)).ok();
     if answer.and_then(|o| (m.signed)(&o)) == Some(false) {
         let say = format!("로그인만 하면 돼요. 로그인을 누르면 {} 로그인하는 창이 열려요.", m.whose);
@@ -266,7 +266,7 @@ pub fn login_text(app: &A, e: &dyn Engine) -> String {
         "agy" => "설정 > AI 연결에서 Gemini 로그인을 누르면 로그인 창이 열려요.",
         _ => "",
     };
-    format!("PC 의 {} 로그인이 풀렸어요. {hint}", e.label()).trim_end().into()
+    format!("{} 의 {} 로그인이 풀렸어요. {hint}", pc!("PC"), e.label()).trim_end().into()
 }
 
 /// 닿지 못했을 때 사용자에게 보일 말. 구독 AI 는 인터넷 너머에, 로컬 AI 는 이 PC 에 있다.

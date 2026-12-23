@@ -89,6 +89,13 @@ fn keep(exe: &Path) -> Result<PathBuf, String> {
     Ok(copy)
 }
 
+/// 스스로 바꾸지 않는 plop 이 하는 말. Mac 에서는 본체를 담은 앱이 새 판을 받는다.
+const NOT_HERE: &str = if cfg!(target_os = "macos") {
+    "새 판은 plop 앱이 확인하고 받아요"
+} else {
+    "원본에서 바로 도는 plop 이라 새 판 받기는 꺼져 있어요"
+};
+
 // ---------------------------------------------------------------- 보기
 fn api() -> String {
     std::env::var("PLOP_UPDATE_API").unwrap_or_else(|_| "https://api.github.com".into())
@@ -149,7 +156,7 @@ pub fn status(app: &A) -> Value {
     }
     out["prefs"] = prefs.show();
     if !here {
-        out["say"] = json!("원본에서 바로 도는 plop 이라 새 판 받기는 꺼져 있어요");
+        out["say"] = json!(NOT_HERE);
         return out;
     }
     let last = s.get(LAST);

@@ -77,7 +77,8 @@ pub fn look(app: &A, deep: bool) {
     settle(app, "data:config", settings);
     let low = conf::get()["prefs"]["disk_low_gb"].as_f64().unwrap_or(LOW_DISK);
     let free = os::disk(&conf::data()).map(|d| d.0 as f64 / 1e9).filter(|f| *f < low);
-    let disk = free.map(|f| data("disk", "디스크", format!("PC 디스크가 {f:.0}GB 남았어요. 큰 파일을 정리해 작업 결과를 저장할 공간을 확보해 주세요.")));
+    let disk =
+        free.map(|f| data("disk", "디스크", format!("{} 디스크가 {f:.0}GB 남았어요. 큰 파일을 정리해 작업 결과를 저장할 공간을 확보해 주세요.", pc!("PC"))));
     settle(app, "disk", disk);
     if deep {
         let bad = record_broken().then(|| Problem {
@@ -150,7 +151,7 @@ fn preview(text: &str, skip: &[&str]) -> Value {
     let shown = if body.chars().count() > 6000 { format!("{}\n…(길어서 줄였어요)", head(&body, 6000)) } else { body.clone() };
     let url = format!(
         "https://github.com/{REPO}/issues/new?title={}&body={}",
-        url_part(&format!("문제 알리기 (plop {VERSION}, Windows)")),
+        url_part(&format!("문제 알리기 (plop {VERSION}, {})", pc!("Windows"))),
         url_part(&format!("무슨 일이 있었는지:\n\n\n```\n{shown}\n```"))
     );
     let say = "보낼 내용을 확인하고 '보내기'를 누르면 GitHub 새 이슈 화면이 열려요. 거기서 고치고 올리면 돼요.";
