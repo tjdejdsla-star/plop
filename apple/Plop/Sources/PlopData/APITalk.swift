@@ -56,8 +56,14 @@ public struct Line: Sendable, Equatable, Identifiable, Codable {
     /// 맡을 AI(엔진 이름)와 모델.
     public var engine: String?
     public var model: String?
-    public var folder: String?
+    /// 이 폴더에서.
+    public var folder: WorkFolder?
     public var level: String?
+    public var effort: Effort?
+    /// 어디서부터 고치기 시작하나(`Start.id`).
+    public var start: String?
+    /// 하는 중인 이 일을 멈추고 바뀐 말대로 하게.
+    public var change: Int?
     /// 소식을 보내온 쪽에 하는 말.
     public var agent: String?
     /// @ 로 가리킨 것들.
@@ -66,7 +72,7 @@ public struct Line: Sendable, Equatable, Identifiable, Codable {
 
     public init(
         _ text: String, mode: Mode = .auto, files: [Attachment] = [], thread: Int? = nil, job: Int? = nil, project: String? = nil,
-        engine: String? = nil, model: String? = nil, folder: String? = nil, level: Level? = nil, agent: String? = nil, refs: [Ref] = []
+        engine: String? = nil, model: String? = nil, folder: WorkFolder? = nil, level: Level? = nil, agent: String? = nil, refs: [Ref] = []
     ) {
         id = "app-" + UUID().uuidString.lowercased()
         self.text = text
@@ -93,8 +99,10 @@ public struct Line: Sendable, Equatable, Identifiable, Codable {
         if let job { out["about"] = .int(job) }
         if let project { out["room"] = .string(project) }
         if let engine { out["engine"] = .string(model.map { "\(engine):\($0)" } ?? engine) }
-        if let folder { out["folder"] = .string(folder) }
+        if let folder { out["folder"] = folder.body }
         if let level { out["perm"] = .string(level) }
+        if let effort { out["effort"] = .string(effort.rawValue) }
+        if let start { out["site"] = .string(start) }
         if let agent { out["to"] = .string(agent) }
         if !refs.isEmpty { out["refs"] = .array(refs.map(\.body)) }
         return .object(out)
@@ -143,8 +151,9 @@ public struct Held: Readable, Identifiable {
 
 extension API {
     public static func send(_ line: Line) -> Query<Sent> {
+        if let job = line.change { return Query(change(job: job, line.text)) }
         // 사진과 영상이 붙으면 폰에서 올리는 데 오래 걸린다
-        Query(post("/capture", line.body, patience: line.files.isEmpty ? 30 : 300))
+        return Query(post("/capture", line.body, patience: line.files.isEmpty ? 30 : 300))
     }
 
     /// 말이 하나로 이어지는 것을 끊고 새로 시작한다.
@@ -160,7 +169,7 @@ extension API {
 extension API {
     public enum ThreadAct: String, Sendable { case delete, restore, archive, unarchive, pin, unpin, seen, unseen }
 
-    public static func thread(_ id: Int) -> Query<Detail> { Query(get("/threads/\(id)", ["steps": "3", "cards": "2"])) }
+    public static func thread(_ id: Int) -> Query<Detail> { Query(get("/threads/\(id)", ["steps": "3", "cards": "3"])) }
 
     public static func threads(project: String? = nil, archived: Bool = false, limit: Int = 60) -> Query<[Chat]> {
         .list(get("/threads", ["project": project, "archived": archived ? "1" : nil, "limit": String(limit)]), at: "threads")

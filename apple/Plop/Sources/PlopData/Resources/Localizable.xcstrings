@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "ko",
   "strings": {
+    "%@ 남음": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ left"
+          }
+        }
+      }
+    },
     "%@ 답이 없어 %@로 이어서 해요": {
       "localizations": {
         "en": {
@@ -41,6 +51,16 @@
         }
       }
     },
+    "%lld분": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min"
+          }
+        }
+      }
+    },
     "%lld분 전": {
       "localizations": {
         "en": {
@@ -57,6 +77,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Every %lld minutes"
+          }
+        }
+      }
+    },
+    "%lld시간": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld hr"
+          }
+        }
+      }
+    },
+    "%lld시간 %lld분": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld hr %lld min"
+          }
+        }
+      }
+    },
+    "%lld시간 남음": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld hr left"
           }
         }
       }
@@ -81,6 +131,16 @@
         }
       }
     },
+    "1분 안쪽": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "under a minute"
+          }
+        }
+      }
+    },
     "5시간": {
       "localizations": {
         "en": {
@@ -101,6 +161,16 @@
         }
       }
     },
+    "{n}초 뒤에 할게요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doing it in {n} s"
+          }
+        }
+      }
+    },
     "거절": {
       "localizations": {
         "en": {
@@ -117,6 +187,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pinned"
+          }
+        }
+      }
+    },
+    "곧 지나가요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expiring soon"
           }
         }
       }
@@ -241,6 +321,16 @@
         }
       }
     },
+    "내용": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details"
+          }
+        }
+      }
+    },
     "내일": {
       "localizations": {
         "en": {
@@ -291,6 +381,16 @@
         }
       }
     },
+    "다르게 쓰기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write something else"
+          }
+        }
+      }
+    },
     "다른 AI": {
       "localizations": {
         "en": {
@@ -301,12 +401,22 @@
         }
       }
     },
-    "막기": {
+    "답을 기다려요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Block"
+            "value": "Waiting for your answer"
+          }
+        }
+      }
+    },
+    "답하기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply"
           }
         }
       }
@@ -391,6 +501,16 @@
         }
       }
     },
+    "명령": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Command"
+          }
+        }
+      }
+    },
     "모두": {
       "localizations": {
         "en": {
@@ -427,16 +547,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "No groups"
-          }
-        }
-      }
-    },
-    "바로 하기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Do it without asking"
           }
         }
       }
@@ -631,6 +741,16 @@
         }
       }
     },
+    "이렇게 고쳐서 시작": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start with this change"
+          }
+        }
+      }
+    },
     "이름 없는 일": {
       "localizations": {
         "en": {
@@ -707,6 +827,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "More"
+          }
+        }
+      }
+    },
+    "작업 기록": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Work log"
           }
         }
       }
@@ -821,16 +951,6 @@
         }
       }
     },
-    "한 번 묻고 기억": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ask once and remember"
-          }
-        }
-      }
-    },
     "허용": {
       "localizations": {
         "en": {
@@ -847,6 +967,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Allow this?"
+          }
+        }
+      }
+    },
+    "확인해 주세요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Please take a look"
           }
         }
       }

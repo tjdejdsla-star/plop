@@ -32,5 +32,11 @@
 	<array>
 		<string>remote-notification</string>
 	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>쓰는 칸에 말로 적을 때만 마이크를 써요. 소리는 이 기기 밖으로 나가지 않아요.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>말한 것을 이 기기 안에서 글로 바꿔요.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>사진을 찍어 쓰는 칸에 붙일 때만 써요.</string>
 </dict>
 </plist>

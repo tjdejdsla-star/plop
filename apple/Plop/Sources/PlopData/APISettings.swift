@@ -88,6 +88,8 @@ extension API {
         case sound(Notice.Sound)
         /// 알림에 내용을 적지 않는다.
         case hides(Bool)
+        case folds(Bool)
+        case tellsOutside(Bool)
 
         var body: JSON {
             switch self {
@@ -98,6 +100,8 @@ extension API {
             case .view(let view): ["news_view": .string(view.rawValue)]
             case .sound(let sound): ["sound": .string(sound.rawValue)]
             case .hides(let on): ["hide": .bool(on)]
+            case .folds(let on): ["fold": .bool(on)]
+            case .tellsOutside(let on): ["outside": .bool(on)]
             }
         }
     }

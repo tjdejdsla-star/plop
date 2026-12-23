@@ -117,6 +117,11 @@ import PlopData
     public let phones: Shelf<Phones>
     public let update: Shelf<Update>
     public let sheets: Shelf<[Sheet]>
+    public let accounts: Shelf<[Account]>
+    public let otherAIs: Shelf<[OtherAI]>
+    public let me: Shelf<AboutMe>
+    /// 이 Mac 에 열려 있는 권한. 폰에서는 받지 못한다.
+    public let access: Shelf<Access>
     @ObservationIgnored private let wire: Wire
     @ObservationIgnored private let nudges: Nudges
 
@@ -130,6 +135,10 @@ import PlopData
         phones = nudges.shelf(wire, API.phones, on: ["links", "notice"])
         update = nudges.shelf(wire, API.update, on: ["update"])
         sheets = nudges.shelf(wire, API.sheets, on: ["me"])
+        accounts = nudges.shelf(wire, API.accounts, on: ["engines"], keeps: true)
+        otherAIs = nudges.shelf(wire, API.otherAIs, on: ["engines"])
+        me = nudges.shelf(wire, API.me, on: ["me"])
+        access = nudges.shelf(wire, API.access, on: [])
     }
 
     func take(_ world: World) {
@@ -140,7 +149,12 @@ import PlopData
         if depth != world.depth { depth = world.depth }
     }
 
-    public func log(days: Int = 7) -> Shelf<[Passed]> { nudges.shared(wire, API.permissionLog(days: days), on: []) }
+    /// 지나간 허용을 보여 주는 날 수.
+    public static let logDays = 30
+
+    public func log(days: Int = logDays) -> Shelf<[Passed]> { nudges.shared(wire, API.permissionLog(days: days), on: []) }
+    /// 며칠 동안 쓴 양.
+    public func spent(days: Int) -> Shelf<Spent> { nudges.shared(wire, API.spent(days: days), on: ["usage"]) }
     public func sheet(_ id: String) -> Shelf<Sheet> { nudges.shared(wire, API.sheet(id), on: ["me"]) }
 }
 
