@@ -1,0 +1,87 @@
+#if os(iOS)
+import PlopDesign
+import PlopStore
+import SwiftUI
+
+/// 막 이은 뒤의 한 장면: 첫 한 줄을 맡겨 보고, 끝나면 알려 줘도 될지 묻는다. 까닭이 눈앞에 있을 때 물어야 고를 수 있다.
+public struct FirstView: View {
+    private let done: () -> Void
+    @State private var isSent = false
+    @Environment(Plop.self) private var plop
+
+    public init(done: @escaping () -> Void) { self.done = done }
+
+    public var body: some View {
+        ZStack {
+            if isSent { NoticeAsk(done: done) } else { line }
+        }
+        .animation(Move.small, value: isSent)
+        .background(Tone.page)
+    }
+
+    private var line: some View {
+        StartScene(say("‘\(plop.name)’에 이었어요"), sub: say("첫 일을 맡겨 볼까요? 골라도 되고 직접 써도 돼요")) {
+            StartMark(.check)
+        } middle: {
+            Rows {
+                ForEach(Self.ideas, id: \.self) { idea in
+                    Row(idea) {
+                        plop.pens[.home].text = idea
+                        plop.pens[.home].isTyping = true
+                    } lead: { EmptyView() } tail: { EmptyView() }
+                }
+            }
+        } acts: {
+            WriteBar(.home, say("맡길 일을 한 줄로")) { _ in isSent = true }
+            GlassButton(say("나중에 할게요"), size: .small) { isSent = true }
+        }
+    }
+
+    private static var ideas: [String] {
+        [say("이번 주말에 가 볼 만한 곳 세 군데 찾아 줘"), say("다운로드 폴더에 무엇이 쌓였는지 정리해서 보여 줘"), say("오늘 알아 두면 좋을 소식 세 줄로 알려 줘")]
+    }
+}
+
+/// 알림을 받을지. 시스템의 물음은 한 번뿐이라, 무엇을 알리는지 먼저 보인다.
+private struct NoticeAsk: View {
+    let done: () -> Void
+    @State private var isBusy = false
+
+    var body: some View {
+        StartScene(say("끝나면 알려 드릴까요?"), sub: say("일은 컴퓨터가 하니 폰은 넣어 두셔도 돼요. 고를 것이 생기거나 일이 끝날 때만 알려요")) {
+            StartMark(.bell, turn: true)
+        } middle: {
+            VStack(spacing: Space.small) {
+                sample(say("고를 것이 하나 있어요"), say("토요일 오전과 오후 가운데 언제가 좋을까요?"))
+                sample(say("다 됐어요"), say("가 볼 만한 곳 세 군데를 찾았어요"))
+            }
+            .accessibilityHidden(true)
+        } acts: {
+            GlassButton(say("알림 받기"), .bell, .main, size: .big, wide: true) {
+                isBusy = true
+                Task {
+                    _ = await Permit.ask()
+                    done()
+                }
+            }
+            .disabled(isBusy)
+            GlassButton(say("나중에"), size: .big, wide: true, action: done)
+        }
+        // 전에 이미 골랐으면 다시 묻지 않는다
+        .task { if let now = await Permit.now(), now != .unasked { done() } }
+    }
+
+    private func sample(_ title: String, _ words: String) -> some View {
+        Card(pad: Space.medium) {
+            HStack(spacing: Space.medium) {
+                Glyph(.plop, 22).foregroundStyle(Tone.strong)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).type(.sub, .semibold).foregroundStyle(Tone.strong)
+                    Text(words).type(.sub).foregroundStyle(Tone.muted)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+}
+#endif

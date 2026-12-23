@@ -1,30 +1,41 @@
 import PlopDesign
+import PlopLink
 import PlopScreens
 import PlopStore
 import SwiftUI
 
 @main struct PlopPhone: App {
-    @State private var computers = Paired.computers()
+    @UIApplicationDelegateAdaptor private var hooks: Hooks
 
     var body: some Scene {
         WindowGroup {
             #if DEBUG
-            Again(computers) { PhoneRoot(computers: computers) }
+            Again(hooks.links.computers) { PhoneRoot(hooks) }
             #else
-            PhoneRoot(computers: computers)
+            PhoneRoot(hooks)
             #endif
         }
+        .backgroundTask(.appRefresh(Hooks.refresh)) { await hooks.refresh() }
     }
 }
 
 /// 이어 둔 컴퓨터들.
 enum Paired {
-    static func computers() -> Computers {
+    /// 짝지은 컴퓨터에 정말로 잇는가. 시험판은 `-link YES` 일 때만 그렇다.
+    static var isReal: Bool {
         #if DEBUG
-        Trial.computers()
+        Trial.links
         #else
-        Computers(keeping: .applicationSupportDirectory) { _ in nil }
+        true
         #endif
+    }
+
+    static func links() -> Links {
+        #if DEBUG
+        if !isReal { return Links(around: Trial.computers()) }
+        #endif
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        return Links(keeping: .plop, as: Phone(name: UIDevice.current.name, app: version))
     }
 
     static var place: Place? {

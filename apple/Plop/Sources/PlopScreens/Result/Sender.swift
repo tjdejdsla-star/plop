@@ -16,7 +16,7 @@ enum Sender {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
-    private static func offer(_ url: URL) {
+    static func offer(_ url: URL) {
         guard let window = NSApp.keyWindow, let view = window.contentView else { return }
         let spot = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
         NSSharingServicePicker(items: [url]).show(relativeTo: CGRect(origin: spot, size: CGSize(width: 1, height: 1)), of: view, preferredEdge: .minY)
@@ -42,7 +42,7 @@ enum Sender {
     #else
     static func copy(_ text: String) { UIPasteboard.general.string = text }
 
-    private static func offer(_ url: URL) {
+    static func offer(_ url: URL) {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
         guard var top = scene?.keyWindow?.rootViewController else { return }
         while let next = top.presentedViewController { top = next }
