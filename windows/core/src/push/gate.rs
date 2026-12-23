@@ -56,7 +56,7 @@ pub struct Gate {
 impl Gate {
     /// 보내도 되나. 안 되면 까닭. 내 차례(등급 1과 2)와, 앞 알림을 소리 없이 바꿔 쓰는 것은 거르지 않는다.
     pub fn check(&self, key: &str, a: &Ask) -> Result<(), &'static str> {
-        if a.level <= 2 || matches!(a.kind, "ask" | "test") || truthy(&a.extra["rewrite"]) {
+        if a.level <= 2 || matches!(a.kind, "ask" | "turn" | "test") || truthy(&a.extra["rewrite"]) {
             return Ok(());
         }
         let last = self.sent.get(key);
@@ -85,7 +85,7 @@ impl Gate {
     }
 
     pub fn mark(&mut self, key: &str, kind: &str, level: i64, at: f64) {
-        self.sent.insert(key.into(), (at, kind == "ask" || kind == "msg" && level <= 2));
+        self.sent.insert(key.into(), (at, matches!(kind, "ask" | "turn") || kind == "msg" && level <= 2));
         if self.sent.len() > 2000 {
             self.sent.retain(|_, (was, _)| at - *was < 86400.0);
         }
@@ -118,8 +118,10 @@ mod tests {
     #[test]
     fn a_result_right_after_my_turn_is_kept_quiet() {
         let (mut g, none) = (Gate::default(), json!({}));
-        g.mark("t:1", "ask", 1, 1000.0);
-        assert_eq!(g.check("t:1", &ask("done", 4, &none, 1100.0)), Err("내 차례 뒤 끝남"));
+        for mine in ["ask", "turn"] {
+            g.mark("t:1", mine, 1, 1000.0);
+            assert_eq!(g.check("t:1", &ask("done", 4, &none, 1100.0)), Err("내 차례 뒤 끝남"));
+        }
         assert_eq!(g.check("t:1", &ask("done", 4, &none, 1700.0)), Ok(()));
         g.mark("t:1", "done", 4, 1700.0);
         assert_eq!(g.check("t:1", &ask("done", 4, &none, 1800.0)), Err("10분 안 되풀이"));

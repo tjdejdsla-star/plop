@@ -3,7 +3,7 @@
 //! 파이썬 판은 여러 조각이 겹겹이 감싸 만들던 답이다(dispatch.thread_items → flow.flow_items → talkreply → roundlog → cardrole).
 //! 여기서는 한 번 읽은 자료로 차례대로 만든다: 말과 일 → 답한 물음 끼우기 → 진행 줄 끼우기 → 결과 카드로 바꾸기.
 use super::card::{card, must};
-use super::page::{marks, select, visible, Page, ACTIVE};
+use super::page::{marks, select, visible, Page};
 use super::rounds::{self, History};
 use super::text::{ask_text, bubble, plain, process, report};
 use super::{results, who};
@@ -312,9 +312,4 @@ fn answer(a: &Row) -> Value {
         (q, pick, t)
     };
     json!({"kind": "answer", "t": t, "q": q, "pick": pick, "at": a.f("decided"), "ref": format!("ask:{}", a.i("id"))})
-}
-
-/// 이 스레드에 하고 있는 일이 있나.
-pub fn busy(page: &Page, thread: i64) -> bool {
-    page.raw(thread).iter().any(|j| ACTIVE.contains(&j.s("status")))
 }

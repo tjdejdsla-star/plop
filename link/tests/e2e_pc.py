@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """윈도우판(Rust) plop 을 폰 흉내로 끝에서 끝까지: 폰(linkclient) - 흉내 중계(fake_relay) - 진짜 plop-core.
 
-    python3 link/tests/e2e_pc.py <plop-core 실행 파일> [처음 포트=8870] [--tls] [--keep]     (포트 셋을 쓴다: 서버, 중계, 같은 Wi-Fi)
+    python3 link/tests/e2e_pc.py <plop-core 실행 파일> [처음 포트=8870] [--tls] [--sleep] [--keep]     (포트 셋을 쓴다: 서버, 중계, 같은 Wi-Fi)
+
+--tls 진짜 중계처럼 https·wss 로, --sleep PC 가 잠들었다 깨는 것까지(25초 더 걸린다), --keep 자료를 지우지 않는다.
 
 끝난 일 알림까지 보려면 가짜 Claude 의 길을 PLOP_CLAUDE 로 준다(없으면 그 칸은 건너뛴다).
 """
@@ -9,6 +11,7 @@ import hashlib
 import json
 import os
 import shutil
+import signal
 import socket
 import sqlite3
 import subprocess
@@ -338,6 +341,20 @@ def big_file(phone):
     check("파일의 일부만", s == 206 and part == whole[1000000:1100000] and h["content-range"] == "bytes 1000000-1099999/%d" % len(whole), (s, h))
 
 
+def sleep_and_wake(server, relay, qr, me):
+    """PC 가 잠든 것처럼 프로그램을 멈춰 둔다. 자는 동안 끊긴 줄은 아무도 알려 주지 않으므로 깨자마자 스스로 새로 이어야 한다."""
+    before = len(relay.dials)
+    server.proc.send_signal(signal.SIGSTOP)
+    time.sleep(25)
+    woke = time.time()
+    server.proc.send_signal(signal.SIGCONT)
+    check("깨어나면 바로 중계에 다시 붙음", until(lambda: len(relay.dials) > before and status()["relay_online"], 8), (len(relay.dials) - before, status()))
+    print("       깨고 나서 %.1f초" % (time.time() - woke))
+    phone = new_client(qr, me)
+    check("깨어난 PC 에 폰이 이어짐", phone.connect(prefer=("relay",))["ok"] and phone.request("GET", "/state")[0] == 200)
+    phone.close()
+
+
 def finished_job(server, relay, key):
     """일 하나를 줄에 넣고 켜면 가짜 Claude 가 끝내고, 그 알림이 폰으로 간다."""
     if not os.environ.get("PLOP_CLAUDE"):
@@ -419,6 +436,8 @@ def main():
         key, _ = notes(relay, phone, hello)
         choices(relay, phone, key)
         big_file(phone)
+        if "--sleep" in sys.argv:
+            sleep_and_wake(server, relay, qr, me)
         finished_job(server, relay, key)
         phone = new_client(qr, me)
         phone.connect(prefer=("relay",))

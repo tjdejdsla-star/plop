@@ -1,6 +1,8 @@
 //! AI 화면의 주소: GET·POST /engines, 다시 찾기, 연결 단추(server/server.py 의 r_engines, server/detect.py 의 install).
-use super::{choices, connect, get, link, set};
+use super::{choices, connect, get, link, set, E};
 use crate::prelude::*;
+use crate::route::cards::{Ai, TRAITS};
+use crate::route::words::trait_name;
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -12,7 +14,6 @@ const ROUTE: [(&str, &[&str]); 5] = [
     ("council", &["big", "off", "always"]),
     ("council_style", &["review", "both"]),
 ];
-const TRAITS: [&str; 9] = ["research", "longread", "media", "code", "write", "files", "think", "simple", "big"];
 
 /// 화면의 AI 칸 전체.
 fn view(app: &A) -> Value {
@@ -24,11 +25,24 @@ fn view(app: &A) -> Value {
     json!({"engines": rows(app), "roles": c["roles"], "route": route, "connect": link::state(app)})
 }
 
-/// 엔진 줄마다 연결 상태 한 칸을 붙인다.
+/// 다른 AI 보다 잘하는 일 넷까지(많이 앞서는 것부터).
+fn good(e: &E) -> Vec<&'static str> {
+    // 모델 목록은 프로그램에게 물어야 알아서, 상태를 만들 때는 비워 둔다
+    let ai = Ai { name: e.name().into(), label: e.label(), kind: e.kind().into(), auth: e.auth(), models: None, conf: set::conf_of(e.name()) };
+    let weight = ai.goods("");
+    let mut list: Vec<(&str, f64)> = TRAITS.iter().filter_map(|t| Some((*t, *weight.get(*t).filter(|w| **w >= 0.5)?))).collect();
+    list.sort_by(|a, b| b.1.total_cmp(&a.1));
+    list.into_iter().take(4).map(|(t, _)| trait_name(t)).collect()
+}
+
+/// 엔진 줄마다 잘하는 일과 연결 상태를 붙인다.
 fn rows(app: &A) -> Vec<Value> {
     let state = link::state(app);
     let mut rows = set::overview(app);
     for r in &mut rows {
+        if let Some(e) = get(st(&r["name"])) {
+            r["good"] = json!(good(&e));
+        }
         if let Some(l) = link::of_engine(&state, st(&r["name"])) {
             r["link"] = l;
         }

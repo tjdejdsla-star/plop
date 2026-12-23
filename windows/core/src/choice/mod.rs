@@ -1,0 +1,271 @@
+//! 고르는 카드. 일하던 AI 가 갈림길에서 물음 한 줄과 보기 2~4개를 내면 확인 카드(asks, 종류 "고르기") 한 장이 된다.
+//! 일은 멈추지 않는다: 추천안대로 해 두고, 되돌릴 수 없는 것(hold)만 남긴 채 이어 간다. 답이 오면 그 일에 잇는다.
+mod carry;
+mod routes;
+
+use crate::prelude::*;
+use crate::store::NewAsk;
+use regex::Regex;
+use std::sync::LazyLock;
+
+pub use routes::answer_card;
+
+pub const PIECE: Piece = Piece { name: "choice", routes: routes::add, finished: carry::finished, every: 60, tick: carry::tick, ..Piece::NONE };
+
+pub const KIND: &str = "고르기";
+/// 멈춘 일의 카드를 내리며 남기는 말
+pub const STOPPED: &str = "일을 멈춰서 내렸어요";
+/// 이만큼 답이 없으면 내려간다(추천대로 둔 채).
+const TTL: f64 = 3.0 * 86400.0;
+const MAX_OPTIONS: usize = 4;
+
+pub fn is_choice(a: &Row) -> bool {
+    a.s("kind") == KIND && a.json("more")["options"].is_array()
+}
+
+/// AI 가 낸 물음.
+pub struct Question<'a> {
+    pub q: &'a Value,
+    pub options: &'a Value,
+    pub rec: &'a Value,
+    pub why: &'a Value,
+    /// 되돌릴 수 없어 답을 받은 뒤에만 할 단계가 있다
+    pub hold: bool,
+    /// 어느 길로 왔는지: mcp(도구), line(결과 글의 한 줄)
+    pub via: &'static str,
+}
+
+impl<'a> Question<'a> {
+    pub fn of(d: &'a Value, via: &'static str) -> Question<'a> {
+        Question { q: &d["q"], options: &d["options"], rec: &d["rec"], why: &d["why"], hold: truthy(&d["hold"]), via }
+    }
+}
+
+/// 마크다운 기호를 떼고 한 줄로, n 글자까지.
+fn plain(v: &Value, n: usize) -> String {
+    static MARK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)\*\*|`|^#+\s*|^>\s*").unwrap());
+    let raw = match v {
+        Value::String(s) => s.clone(),
+        Value::Number(x) => x.to_string(),
+        _ => String::new(),
+    };
+    let line = one_line(&MARK.replace_all(raw.trim(), ""));
+    line.chars().take(n).collect::<String>().trim_end().to_string()
+}
+
+/// 다듬은 물음: (물음, 보기, 추천 번호, 까닭).
+type Clean = (String, Vec<Value>, usize, String);
+
+fn clean(d: &Question<'_>) -> Result<Clean, String> {
+    let mut q = plain(d.q, 80);
+    if q.is_empty() {
+        return Err("q(물음 한 줄)가 비었어요.".into());
+    }
+    let mut options: Vec<Value> = vec![];
+    for o in d.options.as_array().into_iter().flatten() {
+        let label = plain(if o.is_string() { o } else { &o["label"] }, 40);
+        if label.is_empty() || options.iter().any(|x| x["label"] == label.as_str()) {
+            continue;
+        }
+        let does = plain(if truthy(&o["does"]) { &o["does"] } else { &o["description"] }, 120);
+        options.push(json!({"label": label, "does": does}));
+    }
+    if options.len() < 2 {
+        return Err("보기(options)는 서로 다른 것으로 2개 이상이어야 해요.".into());
+    }
+    options.truncate(MAX_OPTIONS);
+    let rec = usize::try_from(int(d.rec)).ok().filter(|r| *r < options.len()).unwrap_or(0);
+    if !q.ends_with(['?', '？']) {
+        q = format!("{}?", q.trim_end_matches('.'));
+    }
+    Ok((q, options, rec, plain(d.why, 120)))
+}
+
+/// 카드 한 장을 낸다. 같은 일에 같은 물음이 떠 있으면 그 번호를 준다.
+pub fn create(s: &Store, job: i64, d: &Question<'_>) -> Result<i64, String> {
+    let (q, options, rec, why) = clean(d)?;
+    let _one = s.lock();
+    let up = s.q("SELECT id, more FROM asks WHERE kind=? AND status='pending' AND job_id=?", (KIND, job));
+    if let Some(a) = up.iter().find(|a| a.json("more")["say"] == q.as_str()) {
+        return Ok(a.i("id"));
+    }
+    let label = |i: usize| st(&options[i]["label"]).to_string();
+    let what: Vec<String> = options
+        .iter()
+        .enumerate()
+        .map(|(i, o)| format!("{}. {}{}", i + 1, st(&o["label"]), if truthy(&o["does"]) { format!(" · {}", st(&o["does"])) } else { String::new() }))
+        .collect();
+    // 허용·거절 두 단추만 있는 화면에서도 뜻이 맞게 한다
+    let more = json!({"say": q, "options": options, "rec": rec, "hold": d.hold, "via": d.via,
+        "yes_label": label(rec).chars().take(12).collect::<String>(), "no_label": "고르지 않기"});
+    let id = s.add_ask(NewAsk {
+        kind: KIND.into(),
+        title: q.clone(),
+        what: what.join("\n"),
+        from: s.job(job).map_or("plop".into(), |j| j.s("title").to_string()),
+        job: Some(job),
+        blocking: false,
+        timeout: Some(TTL),
+        why: (!why.is_empty()).then_some(why),
+        more,
+        ..NewAsk::default()
+    });
+    s.note_quiet(job, &format!("고르기 '{q}' 를 내 차례로 냈어요(추천: {}).", label(rec)));
+    Ok(id)
+}
+
+/// 카드의 지금 모습. AI 가 보는 것이면 `seen` 으로 "받아 갔다" 고 적는다.
+pub fn state(s: &Store, id: i64, seen: bool) -> Value {
+    let Some(a) = s.ask(id).filter(is_choice) else { return json!({"status": "none"}) };
+    let m = a.json("more");
+    let status = if ["pending", "answered", "expired"].contains(&a.s("status")) { a.s("status") } else { "expired" };
+    let mut out = json!({"status": status, "rec": m["rec"], "q": m["say"], "options": m["options"]});
+    if status == "answered" {
+        if let Some(i) = m["picked"].as_u64() {
+            out["pick"] = json!(i);
+            out["label"] = m["options"][i as usize]["label"].clone();
+        }
+        if truthy(&m["words"]) {
+            out["words"] = m["words"].clone();
+        }
+        if seen && !truthy(&m["acked"]) {
+            set_more(s, id, json!({"acked": now()}));
+        }
+    }
+    out
+}
+
+fn set_more(s: &Store, id: i64, part: Value) {
+    let _one = s.lock();
+    let Some(mut m) = s.ask(id).map(|a| a.json("more")) else { return };
+    for (k, v) in part.as_object().into_iter().flatten() {
+        m[k] = v.clone();
+    }
+    s.x("UPDATE asks SET more=? WHERE id=?", (m.to_string(), id));
+}
+
+/// 사람의 답: 보기 번호 또는 보기 밖의 말.
+pub enum Reply<'a> {
+    Pick(usize),
+    Words(&'a str),
+}
+
+/// 답을 적는다. 이미 닫힌 카드면 false.
+pub fn answer(s: &Store, id: i64, reply: &Reply<'_>, by: &str) -> bool {
+    let label;
+    let job;
+    {
+        let _one = s.lock();
+        let Some(a) = s.ask(id).filter(|a| is_choice(a) && a.s("status") == "pending") else { return false };
+        job = a.oi("job_id");
+        let mut m = a.json("more");
+        m["by"] = json!(by);
+        match reply {
+            Reply::Pick(i) => {
+                label = st(&m["options"][*i]["label"]).to_string();
+                m["picked"] = json!(i);
+            }
+            Reply::Words(w) => {
+                label = plain(&json!(w), 500);
+                m["words"] = json!(label);
+            }
+        }
+        if by == "thread" {
+            m["carried"] = json!(now()); // 줄에 쓴 말은 그 말로 새 일이 이어 가므로 옛 일에 또 잇지 않는다
+        }
+        let note: String = label.chars().take(200).collect();
+        s.x("UPDATE asks SET status='answered', note=?, decided=?, more=? WHERE id=?", (note, now(), m.to_string(), id));
+        if let Some(j) = job {
+            s.note_quiet(j, &format!("고름 '{}': {label}", st(&m["say"])));
+        }
+    }
+    cleared(s, id);
+    true
+}
+
+/// 답 없이 내린다.
+pub fn drop_card(s: &Store, id: i64, why: &str) -> bool {
+    {
+        let _one = s.lock();
+        let Some(a) = s.ask(id).filter(|a| is_choice(a) && a.s("status") == "pending") else { return false };
+        s.x("UPDATE asks SET status='expired', note=?, decided=? WHERE id=?", (why, now(), id));
+        if let Some(j) = a.oi("job_id") {
+            s.note_quiet(j, &format!("고르기 '{}': {why}.", st(&a.json("more")["say"])));
+        }
+    }
+    cleared(s, id);
+    true
+}
+
+fn cleared(s: &Store, id: i64) {
+    s.changed();
+    s.notify("clear", "", "", json!({"nids": [format!("ask-{id}")]}));
+}
+
+/// 스레드의 내 차례 카드(need) 모양.
+pub fn need_of(a: &Row) -> Value {
+    let m = a.json("more");
+    let rec = int(&m["rec"]);
+    let acts: Vec<Value> = m["options"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .map(|(i, o)| {
+            let mut act = json!({"id": format!("o{i}"), "label": o["label"]});
+            if truthy(&o["does"]) {
+                act["sub"] = o["does"].clone();
+            }
+            if i as i64 == rec {
+                act["rec"] = json!(true);
+            }
+            act["call"] = json!({"path": format!("/ask/{}", a.i("id")), "body": {"pick": i}});
+            act
+        })
+        .collect();
+    let text = if truthy(&m["say"]) { m["say"].clone() } else { json!(a.s("title")) };
+    json!({"kind": "ask", "form": "choose", "text": text, "note": a.v("why"), "acts": acts,
+        "ref": format!("ask:{}", a.i("id")), "step": KIND, "job": a.v("job_id")})
+}
+
+/// 이 일들에 떠 있는 고르는 카드(오래된 것부터).
+pub fn pending_for(s: &Store, jobs: &[i64]) -> Vec<Row> {
+    let mut rows: Vec<Row> = jobs
+        .iter()
+        .flat_map(|j| s.q("SELECT * FROM asks WHERE kind=? AND status='pending' AND job_id=? AND (expires IS NULL OR expires>?)", (KIND, j, now())))
+        .collect();
+    rows.sort_by_key(|r| r.i("id"));
+    rows
+}
+
+/// 화면의 확인 카드에 더 보일 칸: 단추 이름, 시작 전 카드의 네 줄, 곁에 붙는 한마디.
+pub fn card_extra(more: &Value) -> Vec<(String, Value)> {
+    let short = |v: &Value, n: usize| st(v).trim().chars().take(n).collect::<String>();
+    let mut out = vec![];
+    if let Some(l) = more["fix_label"].as_str().filter(|s| !s.is_empty()) {
+        out.push(("fix_label".to_string(), json!(short(&json!(l), 12))));
+    }
+    let rows: Vec<Value> = more["brief"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|r| truthy(&r["v"]))
+        .take(5)
+        .map(|r| json!({"k": short(&r["k"], 12), "v": short(&r["v"], 110)}))
+        .collect();
+    if !rows.is_empty() {
+        out.push(("brief".into(), json!(rows)));
+    }
+    if truthy(&more["side"]["text"]) {
+        out.push(("side".into(), json!({"near": truthy(&more["side"]["near"]), "text": short(&more["side"]["text"], 80)})));
+    }
+    for k in ["yes_label", "no_label"] {
+        if let Some(l) = more[k].as_str().filter(|s| !s.trim().is_empty()) {
+            out.push((k.into(), json!(short(&json!(l), 12))));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests;

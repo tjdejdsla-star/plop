@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 const HOMES: [&str; 14] =
     ["Developer", "Projects", "Code", "src", "workspace", "Repos", "GitHub", "git", "Work", "dev", "Sites", "개발", "프로젝트", "source/repos"];
 /// 문서 폴더 아래(GitHub Desktop 이 받아 두는 곳)와 드라이브 바로 아래에서 보는 이름들.
-const SHELVES: [&str; 14] = ["GitHub", "GitLab", "Projects", "Developer", "Code", "Repos", "Workspace", "Work", "src", "git", "dev", "개발", "프로젝트", "저장소"];
+const SHELVES: [&str; 14] =
+    ["GitHub", "GitLab", "Projects", "Developer", "Code", "Repos", "Workspace", "Work", "src", "git", "dev", "개발", "프로젝트", "저장소"];
 const PATIENCE: Duration = Duration::from_millis(360);
 const FRESH: Duration = Duration::from_secs(20);
 const MOST_DIRS: usize = 240;

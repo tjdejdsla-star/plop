@@ -46,17 +46,32 @@ pub struct View {
 /// 우리 화면만 띄우므로 바깥 주소를 살피는 것은 끈다(주소가 바깥으로 나가지 않고, 메모리도 덜 쓴다).
 const ARGS: &str = "--disable-features=msSmartScreenProtection,msWebOOUI,msPdfOOUI --disable-background-networking --disable-component-update";
 
-/// 바탕 빛깔이 바뀔 때마다 창에 알린다. 화면은 창이 있는지 몰라도 된다.
+/// 제목 막대와 맞닿는 빛깔이 바뀔 때마다 창에 알린다. 화면은 창이 있는지 몰라도 된다.
+/// 맨 위 가운데에서 바깥으로 나가며 처음 만나는, 비치지 않는 바탕이 그 빛깔이다. 서서히 바뀌는 화면이 있어 조금 뒤에 한 번 더 본다.
 const WATCH: &str = r"(() => {
   if (top !== self) return;
+  let told, now, later;
+  const back = () => {
+    for (let e = document.elementFromPoint(innerWidth / 2, 1) || document.body; e; e = e.parentElement) {
+      const c = getComputedStyle(e).backgroundColor;
+      if (c.startsWith('rgb(')) return c;
+    }
+  };
   const tell = () => {
-    const c = getComputedStyle(document.documentElement);
-    chrome.webview.postMessage({type: 'look', back: c.backgroundColor, dark: c.colorScheme.includes('dark')});
+    const c = back();
+    if (c && c !== told) chrome.webview.postMessage({type: 'look', back: told = c});
+  };
+  const soon = () => {
+    clearTimeout(now); clearTimeout(later);
+    now = setTimeout(tell, 30); later = setTimeout(tell, 500);
   };
   addEventListener('DOMContentLoaded', () => {
-    tell();
-    new MutationObserver(tell).observe(document.documentElement, {attributes: true, attributeFilter: ['data-pc', 'class']});
+    soon();
+    const watch = new MutationObserver(soon);
+    for (const e of [document.documentElement, document.body]) watch.observe(e, {attributes: true, attributeFilter: ['class', 'data-pc']});
   });
+  addEventListener('load', soon);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', soon);
 })()";
 
 impl View {
@@ -149,106 +164,137 @@ impl View {
         Ok(())
     }
 
+    /// 화면에서 오는 말에 귀를 단다. 귀는 화면과 함께 없어지므로 떼어 내는 번호(t)는 쓰지 않는다.
     fn listen(self: &Rc<Self>, web: &ICoreWebView2) -> Result<()> {
         let mut t = 0i64;
-        let home = format!("{}/", self.home);
-        let ours = move |uri: &str| uri.starts_with(&home);
-        let me = Rc::downgrade(self);
-        let say = move |s: Said| {
-            if let Some(v) = me.upgrade() {
-                (v.said)(s)
-            }
-        };
-        let (say1, say2, say3) = (say.clone(), say.clone(), say);
-        let first = Cell::new(true);
-        let (me1, me2) = (Rc::downgrade(self), Rc::downgrade(self));
-        // SAFETY: 받은 것에서 값을 꺼내 읽기만 한다. 글은 take_pwstr 이 옮겨 적고 돌려준다
+        self.keep_inside(web)?;
+        self.time(web)?;
+        self.hear_page(web)?;
+        self.hear_crash(web)?;
+        // SAFETY: main 스레드에서 살아 있는 화면에 귀를 단다
         unsafe {
-            web.add_NavigationStarting(
-                &NavigationStartingEventHandler::create(Box::new(move |_, a| {
-                    let Some(a) = a else { return Ok(()) };
-                    let uri = read(|p| a.Uri(p));
-                    if !ours(&uri) && !uri.starts_with("about:") {
-                        a.SetCancel(true)?;
-                        outside(&uri);
-                    }
-                    Ok(())
-                })),
-                &mut t,
-            )?;
-            web.add_NavigationCompleted(
-                &NavigationCompletedEventHandler::create(Box::new(move |_, a| {
-                    let mut ok = BOOL(0);
-                    if let Some(a) = a {
-                        a.IsSuccess(&mut ok)?;
-                    }
-                    if let Some(v) = me2.upgrade().filter(|_| ok.as_bool() && first.take()) {
-                        let [browser, screen, words] = v.steps.get();
-                        (v.said)(Said::Ready(format!("브라우저 {browser}, 자리 {screen}, 글 {words}")));
-                    }
-                    Ok(())
-                })),
-                &mut t,
-            )?;
-            web.cast::<ICoreWebView2_2>()?.add_DOMContentLoaded(
-                &DOMContentLoadedEventHandler::create(Box::new(move |_, _| {
-                    if let Some(v) = me1.upgrade() {
-                        v.step(2);
-                    }
-                    Ok(())
-                })),
-                &mut t,
-            )?;
-            web.add_NewWindowRequested(
-                &NewWindowRequestedEventHandler::create(Box::new(move |_, a| {
-                    let Some(a) = a else { return Ok(()) };
-                    a.SetHandled(true)?;
-                    outside(&read(|p| a.Uri(p)));
-                    Ok(())
-                })),
-                &mut t,
-            )?;
-            web.add_WebMessageReceived(
-                &WebMessageReceivedEventHandler::create(Box::new(move |_, a| {
-                    let Some(a) = a else { return Ok(()) };
-                    let v: Value = parse(&read(|p| a.WebMessageAsJson(p)));
-                    if st(&v["type"]) == "look" {
-                        if let Some(l) = Look::read(&v) {
-                            say1(Said::Look(l));
-                        }
-                    }
-                    Ok(())
-                })),
-                &mut t,
-            )?;
-            web.add_WindowCloseRequested(
-                &WindowCloseRequestedEventHandler::create(Box::new(move |_, _| {
-                    say2(Said::Close);
-                    Ok(())
-                })),
-                &mut t,
-            )?;
-            web.add_ProcessFailed(
-                &ProcessFailedEventHandler::create(Box::new(move |web, a| {
-                    let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED;
-                    if let Some(a) = a {
-                        a.ProcessFailedKind(&mut kind)?;
-                    }
-                    plop_core::note!("화면 프로그램이 멈췄어요({})", kind.0);
-                    match (kind, web) {
-                        (COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED, _) => say3(Said::Gone),
-                        (COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED | COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE, Some(w)) => {
-                            w.Reload()?
-                        }
-                        _ => {} // 나머지는 브라우저가 스스로 되살린다
-                    }
-                    Ok(())
-                })),
-                &mut t,
-            )?;
             web.add_PermissionRequested(&PermissionRequestedEventHandler::create(Box::new(|_, a| a.map_or(Ok(()), |a| permission(&a)))), &mut t)?;
             menu::trim(web, &mut t)
         }
+    }
+
+    /// 화면이 아직 있을 때만 창에 말한다.
+    fn teller(self: &Rc<Self>) -> impl Fn(Said) + Clone + 'static {
+        let me = Rc::downgrade(self);
+        move |s| {
+            if let Some(v) = me.upgrade() {
+                (v.said)(s)
+            }
+        }
+    }
+
+    /// 창 안에는 plop 의 화면만 있다. 다른 주소는 쓰던 브라우저로 보낸다.
+    fn keep_inside(&self, web: &ICoreWebView2) -> Result<()> {
+        let mut t = 0i64;
+        let home = format!("{}/", self.home);
+        let going = NavigationStartingEventHandler::create(Box::new(move |_, a| {
+            let Some(a) = a else { return Ok(()) };
+            // SAFETY: 받은 것에서 주소를 읽고 막는다. 글은 read 가 옮겨 적고 돌려준다
+            let uri = read(|p| unsafe { a.Uri(p) });
+            if !uri.starts_with(&home) && !uri.starts_with("about:") {
+                unsafe { a.SetCancel(true)? };
+                outside(&uri);
+            }
+            Ok(())
+        }));
+        let fresh = NewWindowRequestedEventHandler::create(Box::new(move |_, a| {
+            let Some(a) = a else { return Ok(()) };
+            // SAFETY: 위와 같다
+            unsafe { a.SetHandled(true)? };
+            outside(&read(|p| unsafe { a.Uri(p) }));
+            Ok(())
+        }));
+        // SAFETY: main 스레드에서 살아 있는 화면에 귀를 단다
+        unsafe {
+            web.add_NavigationStarting(&going, &mut t)?;
+            web.add_NewWindowRequested(&fresh, &mut t)
+        }
+    }
+
+    /// 첫 화면이 뜨는 데 걸린 시간을 잰다.
+    fn time(self: &Rc<Self>, web: &ICoreWebView2) -> Result<()> {
+        let mut t = 0i64;
+        let me = Rc::downgrade(self);
+        let words = DOMContentLoadedEventHandler::create(Box::new(move |_, _| {
+            if let Some(v) = me.upgrade() {
+                v.step(2);
+            }
+            Ok(())
+        }));
+        let me = Rc::downgrade(self);
+        let first = Cell::new(true);
+        let whole = NavigationCompletedEventHandler::create(Box::new(move |_, a| {
+            let mut ok = BOOL(0);
+            if let Some(a) = a {
+                // SAFETY: 받은 것에서 값을 읽는다
+                unsafe { a.IsSuccess(&mut ok)? };
+            }
+            if let Some(v) = me.upgrade().filter(|_| ok.as_bool() && first.take()) {
+                let [browser, screen, words] = v.steps.get();
+                (v.said)(Said::Ready(format!("브라우저 {browser}, 자리 {screen}, 글 {words}")));
+            }
+            Ok(())
+        }));
+        // SAFETY: main 스레드에서 살아 있는 화면에 귀를 단다
+        unsafe {
+            web.cast::<ICoreWebView2_2>()?.add_DOMContentLoaded(&words, &mut t)?;
+            web.add_NavigationCompleted(&whole, &mut t)
+        }
+    }
+
+    /// WATCH 가 보내는 빛깔과, 화면이 스스로 닫는 것(window.close).
+    fn hear_page(self: &Rc<Self>, web: &ICoreWebView2) -> Result<()> {
+        let mut t = 0i64;
+        let say = self.teller();
+        let words = WebMessageReceivedEventHandler::create(Box::new(move |_, a| {
+            let Some(a) = a else { return Ok(()) };
+            // SAFETY: 글은 read 가 옮겨 적고 돌려준다
+            let v: Value = parse(&read(|p| unsafe { a.WebMessageAsJson(p) }));
+            if let Some(look) = Some(&v).filter(|v| st(&v["type"]) == "look").and_then(Look::read) {
+                say(Said::Look(look));
+            }
+            Ok(())
+        }));
+        let say = self.teller();
+        let close = WindowCloseRequestedEventHandler::create(Box::new(move |_, _| {
+            say(Said::Close);
+            Ok(())
+        }));
+        // SAFETY: main 스레드에서 살아 있는 화면에 귀를 단다
+        unsafe {
+            web.add_WebMessageReceived(&words, &mut t)?;
+            web.add_WindowCloseRequested(&close, &mut t)
+        }
+    }
+
+    /// 브라우저 프로그램이 죽으면 새로 띄우고, 그리는 프로그램만 멈추면 다시 읽는다. 나머지는 브라우저가 스스로 되살린다.
+    fn hear_crash(self: &Rc<Self>, web: &ICoreWebView2) -> Result<()> {
+        let mut t = 0i64;
+        let say = self.teller();
+        let crash = ProcessFailedEventHandler::create(Box::new(move |web, a| {
+            let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED;
+            if let Some(a) = a {
+                // SAFETY: 받은 것에서 종류를 읽는다
+                unsafe { a.ProcessFailedKind(&mut kind)? };
+            }
+            plop_core::note!("화면 프로그램이 멈췄어요({})", kind.0);
+            match (kind, web) {
+                (COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED, _) => say(Said::Gone),
+                (COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED | COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE, Some(w)) => {
+                    // SAFETY: 귀를 단 바로 그 화면
+                    unsafe { w.Reload()? }
+                }
+                _ => {}
+            }
+            Ok(())
+        }));
+        // SAFETY: main 스레드에서 살아 있는 화면에 귀를 단다
+        unsafe { web.add_ProcessFailed(&crash, &mut t) }
     }
 
     /// 그 자리로 간다. 이미 떠 있으면 화면이 주소 끝(#open=…)만 보고 옮긴다.

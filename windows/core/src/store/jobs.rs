@@ -270,6 +270,7 @@ impl Store {
 
     /// 끝난 일을 열어 봤다. 바뀐 게 있었으면 true.
     pub fn done_seen(&self, jid: i64) -> bool {
+        crate::threads::result_seen(self, jid);
         if self.x("UPDATE done SET fresh=NULL WHERE job_id=? AND fresh=1", [jid]) == 0 {
             return false;
         }
@@ -306,7 +307,11 @@ impl Store {
         for (k, v) in extra.as_object().into_iter().flatten() {
             f[k] = v.clone();
         }
-        self.update_job_if(j.i("id"), j.s("status"), f)
+        let hit = self.update_job_if(j.i("id"), j.s("status"), f);
+        if hit {
+            crate::threads::again(self, &cur, text);
+        }
+        hit
     }
 
     /// 앞서 끝낸 단계는 모두 체크해 두고, 그 아래에 이어 하기 새 단계(followup=N)를 덧붙인다.

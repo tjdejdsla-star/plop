@@ -29,7 +29,8 @@ impl Reader {
             last: String::new(),
             plain: String::new(),
             session: req.resume.clone(),
-            model: None,
+            // 진짜 모델은 첫 줄에 온다. 그 줄이 없는 꼴(나누기)이면 부탁한 이름으로 남긴다
+            model: Some(req.model.clone()).filter(|m| !m.is_empty()),
             ctx: 0,
             end: None,
         }
@@ -39,7 +40,7 @@ impl Reader {
     pub fn line(&mut self, line: &str, on: &mut dyn FnMut(Event)) -> bool {
         match parse(line) {
             Value::Object(m) => self.take(&Value::Object(m), on),
-            Value::Array(list) => list.iter().fold(false, |end, m| self.take(m, on) || end),
+            Value::Array(list) => list.iter().filter(|m| self.take(m, on)).count() > 0,
             _ => {
                 if self.plain.len() < 4000 {
                     self.plain.push_str(line);

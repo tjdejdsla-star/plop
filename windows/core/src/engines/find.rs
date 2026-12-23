@@ -100,7 +100,8 @@ pub struct Look {
 }
 
 /// 찾은 것은 잠깐 기억한다. 상태를 만들 때마다 디스크를 뒤지지 않게.
-static SEEN: LazyLock<Mutex<HashMap<String, (Instant, Option<Program>)>>> = LazyLock::new(Mutex::default);
+type Found = HashMap<String, (Instant, Option<Program>)>;
+static SEEN: LazyLock<Mutex<Found>> = LazyLock::new(Mutex::default);
 const KEEP: Duration = Duration::from_secs(60);
 
 /// 차례: 설정에 적은 자리, 환경 변수, PATH 와 흔한 자리, 회사 앱 안.

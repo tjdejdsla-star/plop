@@ -9,7 +9,8 @@ use windows_sys::core::PCWSTR;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::NetworkManagement::IpHelper::*;
 use windows_sys::Win32::Storage::FileSystem::{
-    GetDiskFreeSpaceExW, GetDriveTypeW, GetFileInformationByHandle, GetLogicalDrives, GetVolumePathNameW, BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS,
+    GetDiskFreeSpaceExW, GetDriveTypeW, GetFileInformationByHandle, GetLogicalDrives, GetVolumePathNameW, BY_HANDLE_FILE_INFORMATION,
+    FILE_FLAG_BACKUP_SEMANTICS,
 };
 use windows_sys::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
@@ -17,6 +18,7 @@ use windows_sys::Win32::System::Power::*;
 use windows_sys::Win32::System::Registry::*;
 use windows_sys::Win32::System::SystemInformation::*;
 use windows_sys::Win32::System::Threading::*;
+use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows_sys::Win32::UI::Shell::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -60,33 +62,47 @@ pub fn peer(port: u16, server: u16) -> Option<u32> {
 
 /// 부모가 먼저 끝나면 그 번호를 상관없는 프로그램이 다시 쓴다. 자식보다 늦게 태어난 것은 부모가 아니다.
 pub fn parent(pid: u32) -> Option<u32> {
-    let up = parent_number(pid)?;
+    let up = processes().into_iter().find(|p| p.pid == pid)?.parent;
     match (born(up), born(pid)) {
         (Some(up), Some(me)) if up > me => None,
         _ => Some(up),
     }
 }
 
-fn parent_number(pid: u32) -> Option<u32> {
-    // SAFETY: 받은 손잡이를 끝에서 닫는다
+pub fn started(pid: u32) -> Option<u64> {
+    let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+    let (mut made, mut gone, mut kernel, mut user) = (zero, zero, zero, zero);
+    // SAFETY: 보기만 하는 손잡이를 열어 시각을 받고 바로 닫는다
+    let ok = unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let ok = GetProcessTimes(h, &mut made, &mut gone, &mut kernel, &mut user);
+        CloseHandle(h);
+        ok
+    };
+    (ok != 0).then(|| (made.dwHighDateTime as u64) << 32 | made.dwLowDateTime as u64)
+}
+
+pub fn processes() -> Vec<super::Process> {
+    let mut out = vec![];
+    // SAFETY: 받은 손잡이를 끝에서 닫는다. 이름은 0 앞까지만 읽는다
     unsafe {
         let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if snap == INVALID_HANDLE_VALUE {
-            return None;
+            return out;
         }
         let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..std::mem::zeroed() };
         let mut more = Process32FirstW(snap, &mut e) != 0;
-        let mut got = None;
         while more {
-            if e.th32ProcessID == pid {
-                got = Some(e.th32ParentProcessID);
-                break;
-            }
+            let len = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(e.szExeFile.len());
+            out.push(super::Process { pid: e.th32ProcessID, parent: e.th32ParentProcessID, name: String::from_utf16_lossy(&e.szExeFile[..len]) });
             more = Process32NextW(snap, &mut e) != 0;
         }
         CloseHandle(snap);
-        got
     }
+    out
 }
 
 /// 그 프로그램이 켜진 때. 볼 수 없는 것(윈도우의 것)이면 None.
@@ -227,6 +243,16 @@ pub fn language() -> Option<String> {
     (ok && many > 0).then(|| String::from_utf16_lossy(&buf[..2]).to_lowercase())
 }
 
+/// 마지막으로 글자판이나 마우스를 만진 뒤 지난 초.
+pub fn idle() -> Option<f64> {
+    let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    // SAFETY: 크기를 적어 둔 구조체 하나를 채우게 한다
+    let known = unsafe { GetLastInputInfo(&mut last) } != 0;
+    // SAFETY: 넘기는 것이 없다. 두 값 모두 켜진 뒤 49일마다 0 으로 돌아가서 감아 뺀다
+    let ticks = unsafe { GetTickCount() };
+    known.then(|| f64::from(ticks.wrapping_sub(last.dwTime)) / 1000.0)
+}
+
 pub fn cp949(raw: &[u8]) -> Option<String> {
     use windows_sys::Win32::Globalization::{MultiByteToWideChar, MB_ERR_INVALID_CHARS};
     let len = i32::try_from(raw.len()).ok().filter(|n| *n > 0)?;
@@ -293,15 +319,6 @@ pub fn disk(path: &Path) -> Option<(u64, u64)> {
     (unsafe { GetDiskFreeSpaceExW(path.as_ptr(), &mut free, &mut all, std::ptr::null_mut()) } != 0).then_some((free, all))
 }
 
-pub fn idle() -> Option<f64> {
-    let mut last = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
-    // SAFETY: 크기를 적어 둔 구조체 하나를 채우게 한다.
-    let known = unsafe { GetLastInputInfo(&mut last) } != 0;
-    // SAFETY: 넘기는 것이 없다. 두 값 모두 켜진 뒤 49일마다 0 으로 돌아가서 감아 뺀다.
-    let ticks = unsafe { GetTickCount() };
-    known.then(|| f64::from(ticks.wrapping_sub(last.dwTime)) / 1000.0)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -344,8 +361,12 @@ mod tests {
         let (admin, seen) = requests();
         assert!(!admin || seen);
         std::thread::spawn(|| keep_awake(false)).join().unwrap();
-        let (_, seen) = requests();
-        assert!(!seen);
+        // 목록에서 빠지기까지는 조금 걸린다
+        let gone = (0..30).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            !requests().1
+        });
+        assert!(gone);
     }
 
     #[test]

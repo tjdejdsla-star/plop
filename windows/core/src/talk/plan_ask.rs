@@ -28,8 +28,8 @@ pub(super) fn build(s: &Store, entry: &Row) -> (String, Vec<i64>) {
     for (slot, fill) in [
         ("{cats}", rules::cat_names().join(", ")),
         ("{projects}", or_none(threads::known(s))),
-        ("{lines}", or_none(lines(s))),
-        ("{moves}", NONE.into()),
+        ("{lines}", or_none(threads::place::lines_text(s, &project_said(body)))),
+        ("{moves}", or_none(threads::place::moves_text(s))),
         ("{recent}", or_none(earlier.iter().map(line).collect::<Vec<_>>().join("\n"))),
         ("{talk}", or_none(talk(s, entry))),
         // 받은 글은 맨 끝에 넣는다: 그 속에 자리 이름이 적혀 있어도 채워지지 않게
@@ -77,11 +77,9 @@ fn line(r: &Row) -> String {
     format!("  #{} [{state}{topic}] {}: {}", r.i("id"), r.s("title"), head(&one_line(body), 160))
 }
 
-/// 이어 갈 수 있는 스레드(최근 것부터).
-fn lines(s: &Store) -> String {
-    let rows = s.q("SELECT id,project,title FROM threads WHERE state='open' AND archived_at IS NULL ORDER BY updated DESC LIMIT 14", []);
-    let line = |r: &Row| format!("  L{} [{}] {}", r.i("id"), r.os("project").unwrap_or("프로젝트 없음"), r.s("title"));
-    rows.iter().map(line).collect::<Vec<_>>().join("\n")
+/// 글이 이름을 댄 프로젝트. 그 스레드들을 먼저 보인다.
+fn project_said(body: &str) -> String {
+    rules::tag_name(rules::strip_tag(body.trim_end()).1)
 }
 
 /// 이 글 바로 앞에 나눈 대화 네 줄. 이어지는 말인지는 AI 가 읽고 안다.

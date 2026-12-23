@@ -89,7 +89,9 @@ pub fn home() -> String {
     if let Some(c) = &KEPT.read().system {
         return c.clone();
     }
-    let c = os::language().and_then(|l| fit(&l)).unwrap_or_else(|| "en".into());
+    // 시험은 돌리는 PC 의 말에 흔들리지 않게 늘 한국어로
+    let system = if cfg!(test) { Some(KO.into()) } else { os::language() };
+    let c = system.and_then(|l| fit(&l)).unwrap_or_else(|| "en".into());
     KEPT.write().system = Some(c.clone());
     c
 }

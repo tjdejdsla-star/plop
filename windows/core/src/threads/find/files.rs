@@ -143,7 +143,13 @@ fn pointed(q: &str, all: &[PathBuf]) -> Option<(PathBuf, String)> {
             [] => conf::work_dir().canonicalize().ok(),
             _ => all.iter().find(|r| r.file_name().is_some_and(|n| dirs.contains(&n.to_string_lossy().as_ref()))).cloned(),
         }?;
-        let rest = after.trim_start_matches("폴더").trim_start_matches("안").trim_start_matches("쪽").trim_start_matches("에서").trim_start_matches("에").trim_start_matches("의");
+        let rest = after
+            .trim_start_matches("폴더")
+            .trim_start_matches("안")
+            .trim_start_matches("쪽")
+            .trim_start_matches("에서")
+            .trim_start_matches("에")
+            .trim_start_matches("의");
         let before = &low[..low.find(said)?];
         Some((dir, one_line(&format!("{before} {rest}"))))
     })
@@ -162,9 +168,9 @@ pub fn find(q: &str, photo: bool, limit: usize) -> Value {
     }
     let end = Instant::now() + TIME;
     let ways: &[bool] = if ask.words.is_empty() { &[false] } else { &[false, true] };
-    let mut places = there.iter().map(|t| vec![t.0.clone()]).chain([all]).peekable();
     let mut out = Value::Null;
-    while let Some(roots) = places.next() {
+    // 짚은 폴더부터, 거기 없으면 모든 폴더
+    for roots in there.iter().map(|t| vec![t.0.clone()]).chain([all]) {
         for loose in ways {
             let hits = best(walk(&roots, &ask, *loose, end), *loose);
             let near = *loose && hits.first().is_some_and(|h| h.score.0 < ask.words.len());

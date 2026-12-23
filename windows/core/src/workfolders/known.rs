@@ -99,25 +99,28 @@ fn uniq(rows: Vec<String>) -> Vec<String> {
 /// 이 스레드나 프로젝트의 앞 일들이 쓴 폴더. 새것부터.
 fn used_here(s: &Store, spot: &Spot) -> Vec<String> {
     let jobs = match spot.thread {
-        Some(t) => s.q("SELECT j.id,j.entry_id FROM jobs j JOIN thread_items i ON i.ref=j.id AND i.kind='job' WHERE i.thread=? ORDER BY j.id DESC LIMIT 40", [t]),
+        Some(t) => {
+            s.q("SELECT j.id,j.entry_id FROM jobs j JOIN thread_items i ON i.ref=j.id AND i.kind='job' WHERE i.thread=? ORDER BY j.id DESC LIMIT 40", [t])
+        }
         None if !spot.project.is_empty() => s.q("SELECT id,entry_id FROM jobs WHERE topic=? ORDER BY id DESC LIMIT 80", [&spot.project]),
         None => return vec![],
     };
     let keys = |j: &Row| [format!("folder:job:{}", j.i("id")), format!("folder:entry:{}", j.i("entry_id"))];
     let marks = vec!["?"; jobs.len() * 2].join(",");
     let all: Vec<String> = jobs.iter().flat_map(keys).collect();
-    let saved: HashMap<String, Value> =
-        s.q(&format!("SELECT k,v FROM kv WHERE k IN ({marks})"), rusqlite::params_from_iter(&all)).iter().map(|r| (r.s("k").to_string(), r.json("v"))).collect();
+    let saved: HashMap<String, Value> = s
+        .q(&format!("SELECT k,v FROM kv WHERE k IN ({marks})"), rusqlite::params_from_iter(&all))
+        .iter()
+        .map(|r| (r.s("k").to_string(), r.json("v")))
+        .collect();
     let own = |j: &Row| keys(j).iter().find_map(|k| saved.get(k)).map(|v| st(&v["path"]).to_string());
     uniq(jobs.iter().filter_map(own).filter(|p| !p.is_empty()).collect())
 }
 
 /// 요즘 맡긴 일들이 쓴 폴더. 일마다 적어 둔 것과 보낸 글마다 적어 둔 것을 함께 본다.
 fn used_lately(s: &Store) -> Vec<String> {
-    let rows = s.q(
-        "SELECT v FROM kv WHERE (k>='folder:job:' AND k<'folder:job;') OR (k>='folder:entry:' AND k<'folder:entry;') ORDER BY rowid DESC LIMIT 200",
-        [],
-    );
+    let rows =
+        s.q("SELECT v FROM kv WHERE (k>='folder:job:' AND k<'folder:job;') OR (k>='folder:entry:' AND k<'folder:entry;') ORDER BY rowid DESC LIMIT 200", []);
     let mut out = uniq(rows.iter().map(|r| st(&r.json("v")["path"]).to_string()).filter(|p| !p.is_empty()).collect());
     out.truncate(100);
     out
@@ -125,9 +128,26 @@ fn used_lately(s: &Store) -> Vec<String> {
 
 /// 화면에서 온 자리: 스레드가 있으면 그 스레드의 프로젝트가 먼저다.
 pub fn spot(s: &Store, thread: Option<i64>, room: &str) -> Spot {
-    let of = |t: i64| s.one("SELECT project FROM threads WHERE id=? AND state!='hidden' AND archived_at IS NULL", [t]).and_then(|r| r.os("project").map(String::from));
+    let of = |t: i64| {
+        s.one("SELECT project FROM threads WHERE id=? AND state!='hidden' AND archived_at IS NULL", [t]).and_then(|r| r.os("project").map(String::from))
+    };
     let thread = thread.filter(|t| *t > 0);
     Spot { project: thread.and_then(of).filter(|p| !p.is_empty()).unwrap_or_else(|| room.to_string()), thread }
+}
+
+/// 그 이름으로 기억해 둔 폴더의 자리.
+pub fn kept(s: &Store, name: &str) -> Option<String> {
+    choices(s).get(&alias(name)).map(|f| st(&f["path"]).to_string()).filter(|p| !p.is_empty())
+}
+
+/// 프로젝트 이름이 바뀌면 그 이름으로 기억한 폴더도 따라간다. 새 이름에 이미 있으면 그것을 둔다.
+pub fn renamed(s: &Store, from: &str, to: &str) {
+    let _one = s.lock();
+    let mut all = choices(s);
+    let Some(mut folder) = all.shift_remove(&alias(from)) else { return };
+    folder["alias"] = json!(to.trim());
+    all.entry(alias(to)).or_insert(folder);
+    s.set(PICKS, Value::Object(all));
 }
 
 /// 이름으로 기억해 둔다. 폴더가 없으면 기억을 지운다.

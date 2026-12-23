@@ -1,17 +1,14 @@
 //! 내 차례(server/flow.py _need): 이 스레드에서 지금 사람이 할 것 하나. 허락, 시안 고르기, 올리기, 확인 부탁, 멈춘 일 차례로 본다.
 use super::page::{Page, ACTIVE};
-use super::stopped;
-use super::text::{plain, rx};
-use crate::conf;
+use super::text::{plain, report, rx};
+use super::{show, stopped};
 use crate::store::{Row, Store};
 use crate::util::*;
 use serde_json::{json, Value};
 
 rx!(ASKING, r"(주세요|주실래요|봐요|보세요|돼요|되나요|할까요|볼까요|드려요)[.!?]?\s*$");
-rx!(URLISH, r"(?i)^(https?://\S+|[a-z][a-z0-9+.-]{1,20}://\S*)$");
 rx!(CHECK_WORD, r"\s*(을|를)?\s*(확인|점검|살펴보기|보기)\s*(하기|해 주세요|해주세요)?\s*$");
 rx!(CHECKING, r"(확인|점검)\s*하기$");
-rx!(HOST, r"(?i)^[a-z]+://(www\.)?");
 
 /// 고르기 카드는 choice 가, 올리기 카드는 아래 ship 이 따로 본다.
 const CHOICE: &str = "고르기";
@@ -130,7 +127,7 @@ fn check(s: &Store, page: &Page, jobs: &[&Row]) -> Option<Value> {
         .filter(|r| r.s("kind") == "check" && r.s("title") != PICK_TITLE)
         .filter(|r| run <= r.f("created") + 1.0 && fin <= r.f("created") + 2.0 && status_of(jobs, r.i("job_id")) != "failed")
         .filter(|r| !waits_to_ship(s, r.i("job_id")))
-        .find_map(check_card)
+        .find_map(|r| check_card(r, jobs))
 }
 
 /// 아직 올리지 않은 결과를 써 보라고 부탁하지 않는다.
@@ -139,10 +136,12 @@ fn waits_to_ship(s: &Store, job: i64) -> bool {
 }
 
 /// 확인 부탁 한 장. 볼 것도 갈 곳도 없으면 내 차례로 올리지 않는다.
-fn check_card(r: &Row) -> Option<Value> {
+fn check_card(r: &Row, jobs: &[&Row]) -> Option<Value> {
     let det = r.json("detail");
+    let job = r.i("job_id");
+    let rep = jobs.iter().find(|j| j.i("id") == job).map_or(Value::Null, |j| report(j));
     let first = plain(r.s("note").split(" | ").next().unwrap_or(""), Some(240));
-    let shown: Vec<Value> = det["show"].as_array().into_iter().flatten().filter(|s| s.is_object()).take(4).cloned().collect();
+    let shown: Vec<Value> = det["show"].as_array().into_iter().flatten().filter(|s| s.is_object()).take(4).map(|s| show::fresh(job, &rep, s)).collect();
     let place = match &det["where"] {
         w if w.is_object() => w.clone(),
         _ if !truthy(&det) && !first.is_empty() => json!({"how": first}),
@@ -208,28 +207,6 @@ pub fn ask_sentence(text: &str, name: &str) -> String {
     }
 }
 
-/// 어디서(앱 이름이나 주소) 어떻게 → {how, label, url?}. 주소를 모르면 단추 없이 말만 보인다.
-pub fn make_where(place: &str, how: &str) -> Value {
-    let (place, how) = (plain(place, Some(80)), plain(how, Some(240)));
-    if place.is_empty() && how.is_empty() {
-        return Value::Null;
-    }
-    let mut out = json!({"how": if how.is_empty() { format!("{place}에서 봐 주세요.") } else { how }});
-    let is_url = URLISH.is_match(&place);
-    let cfg = conf::get();
-    let known = cfg["flow"]["where_urls"].as_object().into_iter().flatten().find(|(k, _)| !k.is_empty() && place.contains(k.as_str()));
-    let url = if is_url { place.clone() } else { known.map(|(_, v)| st(v).to_string()).unwrap_or_default() };
-    if !url.is_empty() {
-        let host = HOST.replace(&url, "").split('/').next().unwrap_or("").to_string();
-        let name = if !place.is_empty() && !is_url { place } else { host };
-        out["url"] = json!(url);
-        out["label"] = json!(format!("{} 열기", if name.is_empty() { "열기" } else { &name }));
-    } else if !place.is_empty() {
-        out["label"] = json!(format!("{place} 열기"));
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,14 +217,5 @@ mod tests {
         assert_eq!(ask_sentence("", "색 고르기"), "색 골라 주세요.");
         assert_eq!(ask_sentence("눌러 봐 주세요", ""), "눌러 봐 주세요.");
         assert_eq!(ask_sentence("", ""), "");
-    }
-
-    #[test]
-    fn a_place_becomes_a_button_only_with_an_address() {
-        assert_eq!(
-            make_where("https://www.shop.kr/a", ""),
-            json!({"how": "https://www.shop.kr/a에서 봐 주세요.", "url": "https://www.shop.kr/a", "label": "shop.kr 열기"})
-        );
-        assert!(make_where("", "").is_null());
     }
 }

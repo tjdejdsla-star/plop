@@ -1,5 +1,5 @@
 //! 받은 말을 가른다(server/worker.py capture, _capture_rules). 쓸 AI 가 있으면 대화 AI 가 앞 대화까지 읽고 정하고, 없으면 낱말 규칙이 가른다.
-use super::{about, hand, plan, reply, route_line, tasks, Line, Turn};
+use super::{about, hand, held, plain, plan, reply, route_line, tasks, Line, Turn};
 use crate::engines::{self, Auth, Role};
 use crate::prelude::*;
 use crate::rules::{self, Kind};
@@ -28,6 +28,16 @@ struct Said<'a> {
     want: Option<String>,
 }
 
+impl Mode {
+    fn read(mode: &str) -> Mode {
+        match mode {
+            "ask" => Mode::Ask,
+            "task" => Mode::Task,
+            _ => Mode::Auto,
+        }
+    }
+}
+
 pub(super) fn take(app: &A, line: Line) -> Result<Value, Bad> {
     let text = line.text.trim();
     if text.is_empty() {
@@ -35,36 +45,30 @@ pub(super) fn take(app: &A, line: Line) -> Result<Value, Bad> {
     }
     let (bare, tag) = rules::strip_tag(text);
     let want = line.want.clone().or_else(|| named(bare));
-    let front = front(app, &line.src, want.as_deref());
     let said = Said { app, line: &line, text, bare, tag, want };
-    let mut mode = match line.mode.as_str() {
-        "ask" => Mode::Ask,
-        "task" => Mode::Task,
-        _ => Mode::Auto,
+    let asked = Mode::read(&line.mode);
+    let auto = asked == Mode::Auto;
+    if let Some(mut out) = said.at_once(asked) {
+        route_line::label(app, &line, &mut out, auto, "rule", false);
+        return Ok(out);
+    }
+    let front = said.front(asked);
+    // 예전에 사람이 옮긴 말이면 처음부터 그쪽으로
+    let fixed = if auto { route_line::fixed(&app.store, bare, front) } else { None };
+    let (mode, by) = fixed.map_or((asked, "rule"), |to| (to, "you"));
+    let job = about::target(&app.store, &line.here);
+    let follow = |j: &Row| about::follow(app, j, bare, &said.whole(text), &line.src);
+    let mut got = match job.as_ref().filter(|_| mode == Mode::Task).and_then(follow) {
+        Some(part) => Got { out: json!({"parts": [part]}), open: false, entry: None },
+        None => said.sort(mode, asked, front),
     };
-    let asked = mode;
-    let mut by = "rule";
-    if mode == Mode::Auto {
-        // 예전에 사람이 옮긴 말이면 처음부터 그쪽으로
-        if let Some(to) = route_line::fixed(&app.store, bare, front) {
-            (mode, by) = (to, "you");
+    if let Some(j) = &job {
+        got.out["about"] = json!({"job": j.i("id"), "title": j.s("title")});
+        if mode != Mode::Task && line.here["thread"].is_null() {
+            about::look(&app.store, j);
         }
     }
-    let room = !line.here["room"].is_null() && line.here["thread"].is_null();
-    if let Some(job) = (mode == Mode::Task).then(|| about::target(&app.store, &line.here)).flatten() {
-        if let Some(part) = about::follow(app, &job, bare, &format!("{text}{}", line.att), &line.src) {
-            let mut out = json!({"parts": [part], "about": {"job": job.i("id"), "title": job.s("title")}});
-            route_line::label(app, &line, &mut out, asked == Mode::Auto, by, false);
-            return Ok(out);
-        }
-    }
-    let mut got = if (front && mode != Mode::Task) || (room && asked == Mode::Auto) {
-        let open = mode == Mode::Auto;
-        Got { out: json!({"parts": [], "talk": said.to_talk(text, mode == Mode::Ask, open)}), open, entry: None }
-    } else {
-        said.by_rules(mode, front)
-    };
-    route_line::label(app, &line, &mut got.out, asked == Mode::Auto, by, got.open);
+    route_line::label(app, &line, &mut got.out, auto, by, got.open);
     if let Some(e) = got.entry {
         plan::queue(app, e, line.here.clone());
     }
@@ -99,11 +103,49 @@ fn named(text: &str) -> Option<String> {
 }
 
 impl Said<'_> {
+    /// AI 가 읽을 글: 쓴 글, @ 로 가리킨 것(내 말풍선에는 보이지 않는다), 첨부.
+    fn whole(&self, text: &str) -> String {
+        format!("{text}{}{}", st(&self.line.here["refs"]), self.line.att)
+    }
+
+    /// 첫 화면에서 첨부 없이 한 말인가.
+    fn plain(&self) -> bool {
+        self.line.att.is_empty() && ["thread", "job", "room"].iter().all(|k| self.line.here[*k].is_null())
+    }
+
+    /// AI 를 부르지 않고 바로 맺는 말: 받아 둔 말에 잇는 말과, 지금 무엇을 하는지 묻는 말.
+    fn at_once(&self, asked: Mode) -> Option<Value> {
+        if asked == Mode::Task || SETTLED.contains(&self.line.src.as_str()) {
+            return None;
+        }
+        if let Some(out) = held::join(self.app, self.line, self.want.clone()) {
+            return Some(out);
+        }
+        let say = if self.plain() { plain::answer(self.app, self.bare)? } else { return None };
+        Some(json!({"parts": [], "talk": told(&self.app.store, self.text, &say)}))
+    }
+
+    /// 대화 AI 가 읽고 가를 말인가. 할 일로 적어 달라는 말뿐이면 AI 를 기다리지 않는다.
+    fn front(&self, asked: Mode) -> bool {
+        let note = asked == Mode::Auto && self.plain() && plain::is_note(self.bare);
+        !note && front(self.app, &self.line.src, self.want.as_deref())
+    }
+
+    fn sort(&self, mode: Mode, asked: Mode, front: bool) -> Got {
+        let here = &self.line.here;
+        // 프로젝트 대화방에서 한 말은 AI 가 쉬고 있어도 그 방의 대화로 남긴다
+        let room = asked == Mode::Auto && !here["room"].is_null() && here["thread"].is_null();
+        if !room && (!front || mode == Mode::Task) {
+            return self.by_rules(mode, front);
+        }
+        let open = mode == Mode::Auto;
+        Got { out: json!({"parts": [], "talk": self.to_talk(self.text, mode == Mode::Ask, open)}), open, entry: None }
+    }
+
     /// 말을 대화 기록에 적고, 답할 자리를 만들어 대화 AI 의 차례에 세운다.
     fn to_talk(&self, text: &str, forced: bool, open: bool) -> Value {
         let s = &self.app.store;
-        let whole = format!("{text}{}", self.line.att);
-        let me = s.add_talk("me", &whole, true, json!({}));
+        let me = s.add_talk("me", &format!("{text}{}", self.line.att), true, json!({}));
         let reply = s.add_talk("hub", "", false, json!({"reply_to": me}));
         if let Some(t) = self.line.here["thread"].as_i64() {
             crate::threads::attach(s, "talk", me, t);
@@ -113,7 +155,7 @@ impl Said<'_> {
         if open {
             route_line::open(self.app, reply); // 답이 먼저 와도 알릴 수 있게 차례에 세우기 전에
         }
-        let turn = Turn { me, reply, text: whole, src: self.line.src.clone(), forced, want: self.want.clone(), here: self.line.here.clone() };
+        let turn = Turn { me, reply, text: self.whole(text), src: self.line.src.clone(), forced, want: self.want.clone(), here: self.line.here.clone() };
         reply::ask(self.app, turn);
         json!({"id": me, "reply_id": reply})
     }
@@ -139,7 +181,11 @@ impl Said<'_> {
         pieces.retain(|p| !mine.contains(p));
         let notes: Vec<String> = if mode == Mode::Auto { pieces.iter().filter(|p| rules::is_feedback(p)).cloned().collect() } else { vec![] };
         pieces.retain(|p| !notes.contains(p));
-        let (tasks, asks) = sorted(self.bare, pieces, mode);
+        let (mut tasks, mut asks) = sorted(self.bare, pieces.clone(), mode);
+        if !tasks.is_empty() && reply::nobody(self.app) {
+            // 맡을 AI 가 없으면 일로 세워도 바로 멈춘다. 말째로 받아 두었다가 AI 가 붙으면 그때 가른다
+            (tasks, asks) = (vec![], vec![pieces.join("\n")]);
+        }
         self.deliver(mode, mine, notes, tasks, asks)
     }
 
@@ -150,7 +196,7 @@ impl Said<'_> {
         if !tasks.is_empty() {
             let alone = mine.is_empty() && notes.is_empty() && asks.is_empty();
             let text = if alone { self.text.to_string() } else { format!("{}{tag}", tasks.join("\n")) };
-            let from = tasks::From { text: format!("{text}{att}"), src: &self.line.src, want: self.want.as_deref(), here: &self.line.here, handed: false };
+            let from = tasks::From { text: self.whole(&text), src: &self.line.src, want: self.want.as_deref(), here: &self.line.here, handed: false };
             let new = tasks::add(self.app, &from, &tasks);
             (out["parts"], entry) = (json!(new.parts), Some(new.entry));
         }
@@ -174,8 +220,7 @@ impl Said<'_> {
             told.push(hand::FEEDBACK.into());
         }
         if !told.is_empty() {
-            let me = s.add_talk("me", &[mine, notes].concat().join("\n"), true, json!({}));
-            out["talk"] = json!({"id": me, "reply_id": s.add_talk("hub", &told.join("\n"), true, json!({"reply_to": me}))});
+            out["talk"] = self::told(s, &[mine, notes].concat().join("\n"), &told.join("\n"));
         }
         if asks.is_empty() {
             return Got { out, open: false, entry };
@@ -184,6 +229,12 @@ impl Said<'_> {
         out["talk"] = self.to_talk(&format!("{}{tag}", asks.join("\n")), mode == Mode::Ask, open);
         Got { out, open, entry }
     }
+}
+
+/// 내 말과 바로 할 답을 대화에 적는다 → 화면에 줄 번호.
+fn told(s: &Store, text: &str, say: &str) -> Value {
+    let me = s.add_talk("me", text, true, json!({}));
+    json!({"id": me, "reply_id": s.add_talk("hub", say, true, json!({"reply_to": me}))})
 }
 
 /// (일, 물음). 일이 하나라도 있으면 애매한 조각도 일로 보고, 하나도 없으면 한 덩어리 물음으로 본다.

@@ -33,6 +33,8 @@ const KEYS: [&str; 3] = ["GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_USE_V
 /// 윈도우의 명령줄에 담을 수 있는 글자에서 옵션 몫을 뺀 것. 이 AI 는 글을 명령줄로만 받는다.
 const LINE: usize = 30_000;
 const MODELS: Duration = Duration::from_secs(1800);
+/// 목록을 받지 못했을 때(로그인 전). 고를 때마다 몇 초씩 다시 묻지 않게.
+const NO_MODELS: Duration = Duration::from_secs(60);
 
 fn installed() -> Vec<PathBuf> {
     let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
@@ -44,7 +46,9 @@ pub struct Agy {
     conf: Value,
 }
 
-static SEEN: LazyLock<Mutex<Option<(Instant, Vec<String>)>>> = LazyLock::new(Mutex::default);
+/// 물어본 때와 모델 목록.
+type Listed = Option<(Instant, Vec<String>)>;
+static SEEN: LazyLock<Mutex<Listed>> = LazyLock::new(Mutex::default);
 
 impl Agy {
     pub fn new(name: &str, conf: Value) -> Agy {
@@ -112,7 +116,7 @@ impl Agy {
         cmd.current_dir(&req.cwd).envs(req.env.iter().map(|(k, v)| (k, v)));
         let mut read = Reader { stream: req.stream, ..Default::default() };
         match cli::run(&mut cmd, "", req.limit, stop, &mut |l| read.line(&parse(l), on)) {
-            Ok(ended) => read.finish(req, &ended, stop.is(), started.elapsed()),
+            Ok(ended) => Outcome { model: self.chosen(req), ..read.finish(req, &ended, stop.is(), started.elapsed()) },
             Err(e) => Outcome::failed(Fail::Down, format!("Gemini 를 켜지 못했어요: {e}")),
         }
     }
@@ -242,7 +246,7 @@ impl Engine for Agy {
             return set;
         }
         if let Some((at, list)) = SEEN.lock().as_ref() {
-            if at.elapsed() < MODELS {
+            if at.elapsed() < if list.is_empty() { NO_MODELS } else { MODELS } {
                 return list.clone();
             }
         }
@@ -252,9 +256,7 @@ impl Engine for Agy {
         let list: Vec<String> = out
             .map(|o| o.out.lines().filter_map(|l| l.split_once('\t')).map(|(id, _)| id.trim().to_string()).filter(|id| !id.contains(' ')).collect())
             .unwrap_or_default();
-        if !list.is_empty() {
-            *SEEN.lock() = Some((Instant::now(), list.clone()));
-        }
+        *SEEN.lock() = Some((Instant::now(), list.clone()));
         list
     }
 

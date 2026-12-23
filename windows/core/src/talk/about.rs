@@ -23,6 +23,11 @@ const IN_LINE: &str =
 const PASSING: &str = "받은 말이 이 결과와 상관없는 이야기면 이 맥락은 신경 쓰지 않는다. \
     이 결과와 상관없는 작업을 일로 넘길 때는 `[일로 넘김]` 대신 `[일로 넘김] [따로]` 를 쓴다.";
 
+/// with 는 조사까지 붙인 말("이 결과와").
+fn guide(here: &str, with: &str) -> String {
+    GUIDE.replace("{here}과", with).replace("{here}", here)
+}
+
 fn has_result(j: &Row) -> bool {
     j.s("status") == "done" || (!LIVE.contains(&j.s("status")) && (j.b("summary") || j.b("path")))
 }
@@ -34,7 +39,12 @@ fn current(s: &Store) -> Option<i64> {
     a["job"].as_i64().filter(|_| now() - last < KEEP)
 }
 
-/// 이 자리에서 시키는 말을 이어 줄 끝난 일. 스레드에 하는 일이 남아 있으면 없다(그때는 같은 스레드의 새 일이 된다).
+/// 첫 화면에서 이 결과를 놓고 이야기하기 시작했다.
+pub(super) fn look(s: &Store, j: &Row) {
+    s.set(NOW, json!({"job": j.i("id"), "title": j.s("title"), "at": now()}));
+}
+
+/// 화면에서 짚은 자리(결과나 스레드)에서 시키는 말을 이어 줄 끝난 일. 스레드에 하는 일이 남아 있으면 없다(그때는 같은 스레드의 새 일이 된다).
 pub(super) fn target(s: &Store, here: &Value) -> Option<Row> {
     let id = match (here["job"].as_i64(), here["thread"].as_i64()) {
         (Some(j), _) => j,
@@ -46,10 +56,19 @@ pub(super) fn target(s: &Store, here: &Value) -> Option<Row> {
                 [t],
             )?
             .i("id"),
-        (None, None) if here["room"].is_null() => current(s)?,
-        _ => return None,
+        (None, None) => return None,
     };
     s.job(id).filter(has_result)
+}
+
+/// 짚은 자리가 없으면 첫 화면에서 지금 놓고 이야기하는 결과까지. 대화 AI 가 앞뒤를 읽고 넘긴 말에만 쓴다.
+pub(super) fn nearby(s: &Store, here: &Value) -> Option<Row> {
+    let first = ["job", "thread", "room"].iter().all(|k| here[*k].is_null());
+    if first {
+        current(s).and_then(|id| s.job(id)).filter(has_result)
+    } else {
+        target(s, here)
+    }
 }
 
 /// 넘김 줄이 다른 대상의 일이라고 적혀 있나 → (따로인가, 맡길 내용).
@@ -70,7 +89,6 @@ pub(super) fn follow(app: &A, job: &Row, line: &str, text: &str, src: &str) -> O
     let words = if same { line.to_string() } else { format!("{line}\n(원문: {said})") };
     let id = job.i("id");
     work::say(app, id, &format!("{words}{files}"), src).ok()?;
-    threads::rounds::add_round(s, id, &words);
     s.note_quiet(id, &format!("결과를 놓고 한 대화에서 이어서 시켰어요: {}", head(&one_line(line), 200)));
     s.changed();
     Some(json!({"id": id, "raw": words, "title": job.s("title"), "cat": job.s("cat"), "followup": true}))
@@ -88,13 +106,15 @@ pub(super) fn touch(s: &Store) {
 /// 대화 AI 에게 줄 이 자리의 맥락: 놓고 이야기하는 결과와 스레드의 앞선 흐름.
 pub(super) fn context(s: &Store, here: &Value, said: &[i64]) -> String {
     let (open, line) = (!here["job"].is_null(), here["thread"].as_i64());
-    let job = target(s, here).filter(|_| open || here["room"].is_null());
+    let job = nearby(s, here);
     let mut out = job.as_ref().map(|j| about(j, open || line.is_some())).unwrap_or_default();
     if let Some(t) = line {
         out.push_str(&threads::card::context(s, t, said));
         if job.is_none() {
-            out.push_str(&format!("\n{IN_LINE}{}", GUIDE.replace("{here}", "이 줄")));
+            out.push_str(&format!("\n{IN_LINE}{}", guide("이 줄", "이 줄과")));
         }
+    } else if let Some(room) = here["room"].as_str() {
+        out.push_str(&threads::room::context(s, room, said.first().copied()));
     }
     out
 }
@@ -127,7 +147,7 @@ fn about(j: &Row, explicit: bool) -> String {
         let skip = said.chars().count().saturating_sub(2500);
         l.push(format!("- 일을 한 AI 가 남긴 말(끝부분):\n{}", said.chars().skip(skip).collect::<String>()));
     }
-    l.push(if explicit { format!("{IN_JOB}{}", GUIDE.replace("{here}", "이 결과")) } else { PASSING.into() });
+    l.push(if explicit { format!("{IN_JOB}{}", guide("이 결과", "이 결과와")) } else { PASSING.into() });
     l.join("\n")
 }
 
@@ -165,7 +185,7 @@ pub(super) fn fresh(app: &A, rq: &Rq) -> Res {
         return ok();
     };
     let about = json!({"job": j.i("id"), "title": j.s("title")});
-    s.set(NOW, json!({"job": j.i("id"), "title": j.s("title"), "at": now()}));
+    look(s, &j);
     // 같은 결과로 잇달아 열면 줄을 또 만들지 않는다
     let last = s.one("SELECT id FROM talk ORDER BY id DESC LIMIT 1", []).map(|r| r.i("id"));
     let id = last.filter(|id| s.talk_extra(*id)["about"]["job"] == about["job"]).unwrap_or_else(|| {
@@ -201,7 +221,10 @@ mod tests {
         threads::attach(&s, "job", b, t);
         assert!(target(&s, &json!({"thread": t})).is_none(), "하는 일이 남아 있으면 새 일로");
         assert_eq!(target(&s, &json!({"job": a})).map(|j| j.i("id")), Some(a));
-        assert!(target(&s, &json!({})).is_none());
+        look(&s, &s.job(a).unwrap());
+        assert!(target(&s, &json!({})).is_none(), "짚은 자리가 없으면 새 일로");
+        assert_eq!(nearby(&s, &json!({})).map(|j| j.i("id")), Some(a), "대화 AI 가 넘긴 말은 놓고 이야기하던 결과에 잇는다");
+        assert!(nearby(&s, &json!({"room": "여행"})).is_none());
     }
 
     #[test]
@@ -210,7 +233,7 @@ mod tests {
         let a = job(&s, "표지", "done");
         s.update_job_quiet(a, json!({"summary": "파란 표지로 만듦", "path": "drafts/표지.png"}));
         let t = context(&s, &json!({"job": a}), &[]);
-        assert!(t.contains("- 요약: 파란 표지로 만듦") && t.contains("- 결과 파일: drafts/표지.png") && t.contains("이 결과의 대상"), "{t}");
+        assert!(t.contains("- 요약: 파란 표지로 만들었어요") && t.contains("- 결과 파일: drafts/표지.png") && t.contains("이 결과의 대상"), "{t}");
         assert_eq!(apart("[따로] 명함 만들기"), (true, "명함 만들기"));
     }
 }

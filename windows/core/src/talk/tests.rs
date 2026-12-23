@@ -1,0 +1,184 @@
+//! 가짜 AI 로 한 줄이 끝까지 가는 길을 돌려 본다. 진짜 AI 는 부르지 않는다: 일은 멈춰 두고, 나누기는 정해 준 것만 부른다.
+use super::reply::Seat;
+use super::*;
+use crate::engines::{Auth, Engine, Event, Fail, Outcome, Req, E};
+use crate::threads;
+use std::sync::{Arc, LazyLock};
+use std::time::{Duration, Instant};
+
+type Act = Box<dyn Fn(&Req, &mut dyn FnMut(Event), &Stop) -> Outcome + Send + Sync>;
+
+struct Fake(&'static str, Act);
+
+impl Engine for Fake {
+    fn name(&self) -> &str {
+        self.0
+    }
+    fn kind(&self) -> &str {
+        "fake"
+    }
+    fn label(&self) -> String {
+        self.0.to_uppercase()
+    }
+    fn auth(&self) -> Auth {
+        Auth::Subscription
+    }
+    fn available(&self) -> bool {
+        true
+    }
+    fn place(&self) -> Option<String> {
+        None
+    }
+    fn run(&self, _: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {
+        (self.1)(req, on, stop)
+    }
+}
+
+fn ai(name: &'static str, act: impl Fn(&Req, &mut dyn FnMut(Event), &Stop) -> Outcome + Send + Sync + 'static) -> E {
+    Arc::new(Fake(name, Box::new(act)))
+}
+
+fn seat(e: E) -> Seat {
+    Seat { ai: e, model: String::new(), effort: String::new(), why: String::new() }
+}
+
+/// 글자를 나눠 보내며 이 글로 답하는 AI.
+fn says(name: &'static str, text: &'static str) -> Seat {
+    seat(ai(name, move |_, on, _| {
+        on(Event::Session(format!("{name}-1")));
+        for part in text.split_inclusive(' ') {
+            on(Event::Delta(part.into()));
+        }
+        Outcome { text: text.into(), session: Some(format!("{name}-1")), ..Default::default() }
+    }))
+}
+
+fn app() -> &'static A {
+    static APP: LazyLock<(tokio::runtime::Runtime, A)> = LazyLock::new(|| {
+        let dir = std::env::temp_dir().join(format!("plop-talk-{}", token(8)));
+        std::fs::create_dir_all(&dir).unwrap();
+        conf::use_data(&dir);
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+        let app = App::new(rt.handle().clone()).unwrap();
+        held::tables(&app.store);
+        app.store.set("paused", true);
+        (rt, app)
+    });
+    &APP.1
+}
+
+/// 새 스레드에서 이렇게 말했다.
+fn asked(text: &str) -> Turn {
+    let s = &app().store;
+    let thread = threads::open(s, None, text);
+    let me = s.add_talk("me", text, true, json!({}));
+    let reply = s.add_talk("hub", "", false, json!({"reply_to": me}));
+    Turn { me, reply, text: text.into(), src: "hub".into(), here: json!({"thread": thread}), ..Default::default() }
+}
+
+fn line(id: i64) -> Row {
+    app().store.one("SELECT * FROM talk WHERE id=?", [id]).unwrap()
+}
+
+fn jobs_of(t: &Turn) -> Vec<Row> {
+    let s = &app().store;
+    let find = || {
+        let rows = s.q("SELECT j.* FROM jobs j JOIN entries e ON e.id=j.entry_id WHERE e.text=? ORDER BY j.id", [&t.text]);
+        (!rows.is_empty() && rows.iter().all(|j| j.s("status") == "queued")).then_some(rows)
+    };
+    s.wait_for(5.0, find).expect("일이 줄에 서지 않았다")
+}
+
+#[test]
+fn a_question_is_answered_and_the_talk_goes_on() {
+    let t = asked("고래는 왜 물을 뿜어?");
+    reply::answer(app(), &t, vec![says("one", "숨을 쉬는 거예요.")]);
+    let r = line(t.reply);
+    assert_eq!((r.s("text"), r.b("done"), r.b("failed"), r.s("engine")), ("숨을 쉬는 거예요.", true, false, "one"));
+    let goes = seat(ai("one", |req, _, _| Outcome { text: format!("{:?} {}", req.resume, req.prompt), ..Default::default() }));
+    let next = Turn { reply: app().store.add_talk("hub", "", false, json!({})), text: "그럼 상어는?".into(), ..t };
+    reply::answer(app(), &next, vec![goes]);
+    let said = line(next.reply);
+    assert!(said.s("text").starts_with(r#"Some("one-1")"#) && said.s("text").ends_with("[받은 말]\n그럼 상어는?"), "{}", said.s("text"));
+    assert!(!said.s("text").contains("숨을 쉬는"), "이미 아는 말은 다시 보내지 않는다");
+}
+
+#[test]
+fn a_mixed_line_is_answered_and_the_rest_becomes_a_job() {
+    let t = asked("둘째 줄이 뭐야? 비교표도 만들어 줘");
+    reply::answer(app(), &t, vec![says("one", "글씨체 자료예요.\n\n[일로 넘김] 글씨체 자료 비교표 만들기")]);
+    assert_eq!(line(t.reply).s("text"), "글씨체 자료예요.");
+    let jobs = jobs_of(&t);
+    assert_eq!(jobs.iter().map(|j| j.s("raw")).collect::<Vec<_>>(), ["글씨체 자료 비교표 만들기"]);
+    assert_eq!(threads::of(&app().store, "job", jobs[0].i("id")), t.here["thread"].as_i64(), "보고 있던 스레드에 들어간다");
+}
+
+#[test]
+fn a_line_that_is_only_a_job_gets_one_short_reply() {
+    let t = asked("표지 다시 만들어 줘");
+    reply::answer(app(), &t, vec![says("one", "[일로 넘김]")]);
+    let r = line(t.reply);
+    assert_eq!(r.s("text"), split::START);
+    let id = jobs_of(&t)[0].i("id");
+    assert_eq!(int(&r.json("extra")["moved"]["jobs"][0]["id"]).max(int(&r.json("extra")["moved"]["jobs"][0])), id);
+}
+
+#[test]
+fn the_next_ai_takes_over_when_one_is_out_of_quota() {
+    let t = asked("오늘 며칠이야?");
+    let tired = seat(ai("tired", |_, _, _| Outcome::failed(Fail::Limit, "usage limit reached")));
+    reply::answer(app(), &t, vec![tired, says("two", "23일이에요.")]);
+    let r = line(t.reply);
+    assert_eq!((r.s("text"), r.s("engine"), r.b("failed")), ("23일이에요.", "two", false));
+    assert!(crate::engines::resting(app(), "tired").is_some());
+}
+
+#[test]
+fn an_answer_can_be_stopped_in_the_middle() {
+    let t = asked("긴 이야기 해 줘");
+    let slow = seat(ai("slow", |_, on, stop| {
+        on(Event::Delta("옛날 옛적에".into()));
+        let end = Instant::now() + Duration::from_secs(5);
+        while !stop.is() && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        Outcome::failed(Fail::Stopped, "")
+    }));
+    let reply = t.reply;
+    let stopper = std::thread::spawn(move || {
+        let shown = app().store.wait_for(5.0, || Some(line(reply)).filter(|r| r.s("text") == "옛날 옛적에"));
+        assert!(shown.is_some_and(|r| !r.b("done")), "쓰는 동안 화면에 보인다");
+        app().of::<Talks>().runs.lock().values().for_each(Stop::now);
+    });
+    reply::answer(app(), &t, vec![slow]);
+    stopper.join().unwrap();
+    let r = line(t.reply);
+    assert!(r.b("done") && r.s("text").starts_with("옛날 옛적에\n\n멈췄어요"), "{}", r.s("text"));
+}
+
+#[test]
+fn words_are_kept_when_there_is_no_ai() {
+    let t = asked("AI 가 없을 때 보낸 말");
+    reply::answer(app(), &t, vec![]);
+    let r = line(t.reply);
+    assert!(r.b("done") && !r.b("failed") && r.s("text").starts_with("받아 뒀어요."), "{}", r.s("text"));
+    assert_eq!(app().store.n("SELECT COUNT(*) FROM held WHERE reply=? AND state='wait'", [t.reply]), 1);
+}
+
+#[test]
+fn the_plan_splits_a_line_into_jobs() {
+    let t = asked("표지 만들고 목차도 정리해 줘");
+    let from = tasks::From { text: t.text.clone(), src: "hub", want: None, here: &t.here, handed: false };
+    let new = tasks::add(app(), &from, &[t.text.clone()]);
+    let planner = ai("planner", |_, _, _| Outcome {
+        data: Some(json!({"items": [
+            {"raw": "표지 만들고", "title": "표지 만들기", "size": "light", "plan": ["그리기", "살피기"]},
+            {"raw": "목차도 정리해 줘", "title": "목차 정리하기", "size": "light", "uses": ["web"]}]})),
+        ..Default::default()
+    });
+    plan::run(app(), new.entry, vec![(planner, String::new())]);
+    plan::line_up(app(), new.entry, &t.here);
+    let jobs = jobs_of(&t);
+    assert_eq!(jobs.iter().map(|j| j.s("title")).collect::<Vec<_>>(), ["표지 만들기", "목차 정리하기"]);
+    assert_eq!((jobs[0].json("plan")[1]["t"].clone(), jobs[1].s("uses")), (json!("살피기"), "web"));
+}

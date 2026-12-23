@@ -1,7 +1,7 @@
 //! 아이폰과 잇기(server/link.py). QR 한 번으로 짝짓고, 같은 Wi-Fi 나 중계로 온 폰을 잠긴 길로 받는다.
 //!
 //! noise 잠금 · frames 틀 · session 폰 하나와의 대화 · request 폰이 부른 주소 · relay 중계 줄 · lan 같은 Wi-Fi 문 ·
-//! home 이 PC 의 열쇠 · devices 짝지은 폰 · pair 짝 표 · mail 잠근 알림 · routes 화면이 부르는 주소.
+//! home 이 PC 의 열쇠 · devices 짝지은 폰 · pair 짝 표 · mail 잠근 알림 · worry 이어지지 않을 때 알리기 · routes 화면이 부르는 주소.
 //! 바이트까지 지킬 약속은 link/docs/PROTOCOL.md 에 있다. 이미 나간 앱이 그대로 붙어야 해서 바꾸지 않는다.
 mod bonjour;
 mod devices;
@@ -19,6 +19,7 @@ mod session;
 #[cfg(test)]
 mod tests;
 mod wire;
+mod worry;
 
 use crate::i18n;
 use crate::prelude::*;
@@ -36,7 +37,7 @@ use tokio::sync::watch;
 /// 붙은 뒤 이 안에 열쇠를 대지 못하면 끊는다.
 const HELLO_SECONDS: u64 = 10;
 
-pub const PIECE: Piece = Piece { name: "link", routes: routes::routes, start, stop, ..Piece::NONE };
+pub const PIECE: Piece = Piece { name: "link", routes: routes::routes, start, stop, every: 60, tick: worry::look, ..Piece::NONE };
 /// 폰의 설정 화면이 기기 목록이 있는지 이 이름으로 안다.
 pub const DEVICES: Piece = Piece { name: "link_devices", ..Piece::NONE };
 
@@ -47,6 +48,11 @@ struct Slot(OnceLock<Option<Arc<Link>>>);
 pub fn of(app: &A) -> Option<Arc<Link>> {
     let off = || truthy(&conf::get()["link"]["off"]) || std::env::var("PLOP_LINK_OFF").is_ok_and(|v| v == "1");
     app.of::<Slot>().0.get_or_init(|| (!off()).then(|| Arc::new(Link::new(conf::data())))).clone()
+}
+
+/// 짝지은 폰이 있나.
+pub fn paired(app: &A) -> bool {
+    of(app).is_some_and(|l| l.paired())
 }
 
 fn start(app: &A) {
@@ -80,6 +86,8 @@ pub struct Link {
     door: Mutex<lan::Door>,
     /// 이을 까닭이 바뀔 때마다 하나씩 오른다(새 폰, 짝 표, 중계 켜고 끄기)
     turn: watch::Sender<u64>,
+    /// 마지막 알림을 중계가 받지 않은 까닭. 보내지면 비운다
+    unsent: Mutex<Option<&'static str>>,
     log: journal::Journal,
     agent: OnceLock<ureq::Agent>,
 }
@@ -96,6 +104,7 @@ impl Link {
             health: Mutex::default(),
             door: Mutex::default(),
             turn: watch::Sender::new(0),
+            unsent: Mutex::default(),
             agent: OnceLock::new(),
         }
     }
@@ -103,7 +112,13 @@ impl Link {
     fn kept(&self) -> &Kept {
         self.kept.get_or_init(|| {
             let home = Home::open(self.dir.parent().unwrap_or(&self.dir), &home::Kept);
-            let devices = Devices::load(self.dir.join("devices.json"), &home.secret);
+            let mut devices = Devices::load(self.dir.join("devices.json"), &home.secret);
+            if home.fresh && !devices.list.is_empty() {
+                // 자료만 다른 PC 로 옮겨 온 때다. 폰은 앞의 열쇠로만 이 PC 를 알아봐서 남겨 두어도 붙지 못한다
+                devices.list.clear();
+                devices.save();
+                self.log.note("이 PC 의 열쇠가 바뀌어 폰을 다시 연결해야 해요", "");
+            }
             if self.is_copy(&home) {
                 self.log.note("다른 plop 의 키를 복사해 온 사본이라 폰 연결을 켜지 않음", "");
             }
@@ -119,11 +134,15 @@ impl Link {
         home.copy && !truthy(&conf::get()["link"]["allow_copy"]) && !std::env::var("PLOP_LINK_COPY").is_ok_and(|v| v == "1")
     }
 
+    fn paired(&self) -> bool {
+        self.kept.get().is_some_and(|k| !k.devices.lock().list.is_empty())
+    }
+
     // ---------------------------------------------------------------- 언제 열어 두나
     /// 이을 폰이 있나: 짝지은 폰, 살아 있는 짝 표, 아직 인사를 마치지 않은 줄.
     fn needed(&self) -> bool {
         let Some(k) = self.kept.get() else { return false };
-        let someone = || !k.devices.lock().list.is_empty() || self.ticket.lock().as_ref().is_some_and(Ticket::alive) || !self.lines.lock().is_empty();
+        let someone = || self.paired() || self.ticket.lock().as_ref().is_some_and(Ticket::alive) || !self.lines.lock().is_empty();
         !self.is_copy(&k.home) && someone()
     }
 
@@ -148,7 +167,7 @@ impl Link {
         } else if online {
             note!("중계에 이어짐");
         }
-        *h = relay::Health { online, error };
+        h.now(online, error);
     }
 
     fn hints(&self) -> Vec<String> {
@@ -251,6 +270,10 @@ impl Link {
     // ---------------------------------------------------------------- 이어진 폰
     fn joined(&self, line: &Arc<Line>) {
         self.lines.lock().push(line.clone());
+        // 인사를 나누는 사이에 끊은 폰은 forget 이 이 줄을 보지 못했다
+        if !self.kept().devices.lock().list.iter().any(|d| d.id == line.device) {
+            line.end("forgotten");
+        }
     }
 
     fn left(self: &Arc<Self>, app: &A, line: &Arc<Line>) {
@@ -273,6 +296,9 @@ impl Link {
     fn set_push(&self, id: &str, push: Option<Push>) {
         // 폰이 이 PC 안쪽이나 집 안 주소로 보내게 하지 못한다
         let push = push.map(|p| Push { url: p.url.filter(|u| mail::outside(u)), ..p });
+        if push.is_some() {
+            *self.unsent.lock() = None;
+        }
         self.kept().devices.lock().set_push(id, push);
     }
 
