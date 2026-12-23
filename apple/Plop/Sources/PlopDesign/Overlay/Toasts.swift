@@ -45,9 +45,15 @@ import SwiftUI
 }
 
 public extension View {
-    /// 알림이 뜨는 자리. 아래 막대(`bottomBar`)를 붙이기 전의 내용에 붙이면 막대 바로 위에 뜬다.
+    /// 알림이 뜨는 자리. 안에 아래 막대(`bottomBar`)가 있으면 막대 바로 위에 뜬다.
     func toasts(_ toasts: Toasts) -> some View {
-        overlay(alignment: .bottom) { ToastPlace(toasts: toasts) }
+        overlayPreferenceValue(BottomBarPlace.self) { bar in
+            GeometryReader { space in
+                ToastPlace(toasts: toasts)
+                    .padding(.bottom, bar.map { max(0, space.size.height - space[$0].minY) } ?? 0)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            }
+        }
     }
 }
 

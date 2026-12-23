@@ -12,6 +12,7 @@ public struct Row<Lead: View, Tail: View>: View {
     private let lead: Lead
     private let tail: Tail
     @Environment(\.rowRoom) private var room
+    @Environment(\.rowInk) private var ink
     @Environment(\.dynamicTypeSize) private var textSize
 
     /// opens 는 오른쪽에 꺾쇠를 붙인다. action 이 없으면 누를 수 없는 줄이다.
@@ -46,7 +47,7 @@ public struct Row<Lead: View, Tail: View>: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .type(.row, chosen ? .semibold : room.weight)
-                    .foregroundStyle(chosen ? Tone.strong : Tone.text)
+                    .foregroundStyle(ink ?? (chosen ? Tone.strong : Tone.text))
                 if let sub { Text(sub).type(.sub).foregroundStyle(Tone.faint) }
             }
             .lineLimit(textSize.isAccessibilitySize ? 3 : 1)
@@ -120,15 +121,16 @@ private struct RowPlate<Label: View>: View {
     var body: some View {
         label
             .background {
-                RoundedRectangle(cornerRadius: room.radius, style: .continuous).fill(tone)
+                // 판이 없는 줄이 거의 모두라, 없을 때는 그림도 두지 않는다
+                if let tone { RoundedRectangle(cornerRadius: room.radius, style: .continuous).fill(tone) }
             }
             .onHover { over = $0 }
             .animation(pressed ? nil : Move.small, value: pressed)
     }
 
-    private var tone: Color {
+    private var tone: Color? {
         if chosen && !hasDrop { return Tone.chosen }
-        return !chosen && (pressed || over) ? Tone.hover : .clear
+        return !chosen && (pressed || over) ? Tone.hover : nil
     }
 }
 
@@ -159,11 +161,15 @@ struct RowRoom: Equatable {
 
 extension EnvironmentValues {
     @Entry var rowRoom = RowRoom.list
+    @Entry var rowInk: Color?
 }
 
 public extension View {
     /// 안의 줄을 낮고 촘촘하게. Mac 의 프로젝트 나무와 작은 메뉴에 쓴다.
     func denseRows() -> some View { environment(\.rowRoom, .dense) }
+
+    /// 안의 줄 제목의 색. 프로젝트 방에서 스레드 이름을 파랗게 할 때만 쓴다.
+    func rowInk(_ ink: Color) -> some View { environment(\.rowInk, ink) }
 }
 
 /// 카드 하나에 담은 줄들. 사이에 가는 선을 저절로 넣는다. 설정에 쓴다.

@@ -209,42 +209,45 @@ static float4 water(float2 p, uint near, constant Scene &s, constant float4 *fra
 
 // MARK: 그림자
 
-/// 방울의 옆모습까지 남은 거리.
-static inline float outline(float2 c, float r, float4 bend) {
-    float far = length(c);
-    float2 u = c / max(far, 1e-3);
-    return far - r * (1.0 + bend.x * (u.x * u.x - u.y * u.y) + bend.y * 2.0 * u.x * u.y - 0.5 * bend.z);
+/// 옆에서 본 겉면이 동그라미보다 얼마나 나왔는지. ballGap 과 같은 식(n.z = 0)이라 그림자가 물의 모양을 그대로 따른다.
+static float outline(uint i, float2 c, constant Scene &s) {
+    float2 u = c / max(length(c), 1e-3), m = u * u;
+    float4 bend = s.balls[i].bend;
+    float out = rsqrt(max(1.0 - 1.6 * (bend.x * (m.x - m.y) + bend.y * 2.0 * u.x * u.y - 0.5 * bend.z), 0.2));
+    if (i == 0) out += s.heavy.x * u.x * (m.x - 3.0 * m.y) + s.heavy.y * u.y * (3.0 * m.x - m.y) - dot(s.heavy.wz, u);
+    return out;
 }
 
-/// 바탕에 지는 그림자와 그 속에 모인 빛. 이어진 물은 그림자도 하나다.
+/// 바탕에 지는 그림자와 그 속에 모인 빛. 방울마다 제 모양대로 지고, 겹치는 곳은 더 진한 쪽을 따라 매끈하게 이어진다.
+/// 더하면 겹친 곳이 검게 맺히고, 섞어 나누면 작은 방울 둘레가 이 빠진다.
 static float4 shade(float2 p, uint near, constant Scene &s) {
-    float cast = 1e4, contact = 1e4, edge = 1e4, total = 0.0, size = 0.0, deep = 0.0, dense = 0.0, glow = 0.0, core = 0.0, coreGlow = 0.0;
+    float all = 0.0, glow = 0.0, edge = 1e4, dark = s.view.w;
     for (uint left = near; left != 0; left &= left - 1) {
         uint i = ctz(left);
-        float4 place = s.balls[i].place, bend = s.balls[i].bend;
-        float r = place.w, high = max(-place.z, -r * 0.4), up = max(high, 0.0);
-        float faint = 1.0 / (1.0 + 0.012 * up), width = max(bend.w, 1.5), big = smoothstep(4.0, 30.0, r) * faint;   // 떠오를수록 멀고 옅다
+        float4 place = s.balls[i].place;
+        float r = place.w, high = max(-place.z, -r * 0.4), up = max(high, 0.0), blur = r + up * 0.5;
+        float faint = 1.0 / (1.0 + 0.012 * up), big = smoothstep(4.0, 30.0, r) * faint;   // 떠오를수록 멀고 옅다
         float2 c = p - place.xy, off = float2(0.24, 0.46) * r + float2(0.22, 0.40) * high + s.light.zw * (0.12 * r);
-        float d = outline(c - off, r, bend), weight = exp(-0.15 * clamp(d, -40.0, 140.0));
-        cast = join(cast, d, width);
-        contact = join(contact, outline(c - float2(0.06, 0.18) * r, r, bend) + up * 0.35, width);
-        edge = join(edge, outline(c, r, bend), width);
-        total += weight;
-        size += weight * (r + up * 0.5);
-        deep += weight * (0.35 * faint + 0.65 * big) * 0.75;
-        dense += weight * big;
-        glow = max(glow, fall(0.55, 0.0, length(c - off * 1.5) / r) * big);
+        float2 cast = c - off, contact = c - float2(0.06, 0.18) * r, lit = c - off * 1.5;
+        float shadow = fall(0.45, -0.75, (length(cast) - r * outline(i, cast, s)) / blur) * (0.35 * faint + 0.65 * big) * 0.75
+                     + fall(0.30, -0.05, (length(contact) - r * outline(i, contact, s) + up * 0.35) / blur) * 0.588 * big;
+        float light = fall(0.55, 0.0, length(lit) / (r * outline(i, lit, s))) * big;
         if (i == 0) {   // 큰 물방울은 가운데가 한 겹 더 진하다
             float inner = r * 0.68, most = smoothstep(4.0, 30.0, inner) * faint;
-            core = fall(1.45, 0.25, length(c - off * 0.68) / inner) * (0.35 * faint + 0.65 * most) * 0.75
-                + fall(1.30, 0.95, length(c - float2(0.06, 0.18) * inner) / inner) * 0.588 * most;
-            coreGlow = fall(0.55, 0.0, length(c - off * 1.02) / inner) * most;
+            float2 deep = c - off * 0.68, close = c - float2(0.06, 0.18) * inner, core = c - off * 1.02;
+            shadow += fall(1.45, 0.25, length(deep) / (inner * outline(i, deep, s))) * (0.35 * faint + 0.65 * most) * 0.75
+                    + fall(1.30, 0.95, length(close) / (inner * outline(i, close, s))) * 0.588 * most;
+            light += fall(0.55, 0.0, length(core) / (inner * outline(i, core, s))) * most;
         }
+        shadow = min(shadow, 1.0);
+        shadow *= shadow;
+        shadow *= shadow;
+        all += shadow * shadow;
+        glow = max(glow, light);
+        edge = join(edge, length(c) - r * outline(i, c, s), max(s.balls[i].bend.w, 1.5));
     }
-    float mean = size / total, dark = s.view.w;
-    float shadow = min(fall(0.45 * mean, -0.75 * mean, cast) * deep / total + fall(0.30 * mean, -0.05 * mean, contact) * 0.588 * dense / total + core, 1.0);
-    glow = min(glow + coreGlow, 1.0);
-    float halo = dark * fall(7.0, 0.0, edge) * step(0.0, edge) * 0.13 * (1.0 - 0.45 * clarity);
+    float shadow = min(sqrt(sqrt(sqrt(all))), 1.0), halo = dark * fall(7.0, 0.0, edge) * 0.13 * (1.0 - 0.45 * clarity);
+    glow = min(glow, 1.0);
     float alpha = mix(0.17 * shadow * (1.0 - 0.22 * clarity) - 0.16 * glow * shadow, 0.03 * shadow + 0.14 * glow * (1.0 - 0.3 * clarity) + halo, dark);
     return float4(float3(dark), 1.0) * alpha;
 }

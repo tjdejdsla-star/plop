@@ -38,7 +38,7 @@ public struct Show: Readable, Hashable, Identifiable {
         after = Media(json["after"].text)
         guard media != nil || after != nil || web != nil || thumb != nil else { return nil }
         kind = json["kind"].text.flatMap(Kind.init) ?? (after != nil ? .pair : .file)
-        name = json["name"].text
+        name = json["name"].text.map(Made.plain)
         caption = json["caption"].line
     }
 }
@@ -108,8 +108,10 @@ public struct Report: Readable {
 /// 결과에서 이어서 할 일. 단추 하나.
 public struct Next: Readable, Hashable, Identifiable {
     public enum Act: Sendable, Hashable {
-        /// 처음부터 다시.
+        /// 멈춘 데서 다시.
         case again
+        /// 처음부터 다시. 누가 할지도 본체가 다시 고른다.
+        case afresh
         /// 이 말로 이어서 시키기.
         case follow(String)
         /// 확인할 것 보기.
@@ -146,7 +148,8 @@ public struct Next: Readable, Hashable, Identifiable {
     private static func act(_ json: JSON) -> Act? {
         let url = json["url"].text
         switch json["do"].text {
-        case "rerun", "retry": return .again
+        case "retry": return .again
+        case "rerun": return .afresh
         case "follow": return json["text"].text.map(Act.follow)
         case "mine": return .check(json["mine"].tail)
         case "open": return .open(Media(url))
@@ -171,9 +174,32 @@ public struct Made: Readable, Hashable, Identifiable {
 
     public init?(_ json: JSON) {
         guard let name = json["name"].text ?? json["path"].text?.split(separator: "/").last.map(String.init) else { return nil }
-        self.name = name
-        kind = json["kind"].text.flatMap(Show.Kind.init) ?? .file
+        self.name = Self.plain(name)
+        // 어떤 본체는 갈래를 "웹 문서" 같은 말로 준다. 그때는 이름의 끝을 본다
+        kind = json["kind"].text.flatMap(Show.Kind.init) ?? Show.Kind(name: name)
         media = Media(json["play_url"].text ?? json["url"].text)
+    }
+
+    /// 본체는 파일을 모을 때 겹치지 않게 이름 앞에 일 번호를 붙인다("플롭-22-소식지.html"). 사람에게는 쓸모없는 말이라 뗀다.
+    static func plain(_ name: String) -> String {
+        guard let mark = name.prefixMatch(of: /(?:플롭|plop)-\d+-(?=[^.])/) else { return name }
+        return String(name[mark.range.upperBound...])
+    }
+}
+
+public extension Show.Kind {
+    /// 파일 이름의 끝으로 안 갈래.
+    init(name: String) {
+        self =
+            switch name.split(separator: ".").last?.lowercased() ?? "" {
+            case "html", "htm": .page
+            case "png", "jpg", "jpeg", "gif", "webp", "heic", "svg": .image
+            case "mp4", "mov", "m4v", "webm": .video
+            case "mp3", "m4a", "wav", "aac", "aiff", "flac": .audio
+            case "pdf": .pdf
+            case "md", "txt", "markdown", "csv": .doc
+            default: .file
+            }
     }
 }
 

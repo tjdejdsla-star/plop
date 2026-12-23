@@ -2,6 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>ko</string>
+		<string>en</string>
+	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -18,5 +23,9 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>쓰는 칸에 말로 적을 때만 마이크를 써요. 소리는 이 기기 밖으로 나가지 않아요.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>말한 것을 이 기기 안에서 글로 바꿔요.</string>
 </dict>
 </plist>

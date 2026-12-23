@@ -35,7 +35,7 @@ public struct Field: View {
             .padding(.horizontal, pick(10, 14))
             .frame(minHeight: pick(32, 46))
             .background(Tone.card, in: shape)
-            .overlay { shape.strokeBorder(problem == nil ? Tone.edge : Tone.muted, lineWidth: pick(1, 0.67)) }
+            .overlay { shape.strokeBorder(problem == nil ? Tone.edge : Tone.muted, lineWidth: pick(1, 0.67)).opacity(typing ? 0 : 1) }
             .focusRing(typing, shape)
             .contentShape(shape)
             .onTapGesture { typing = true }
@@ -48,6 +48,8 @@ public struct Field: View {
             if secret { SecureField(text: $text, prompt: prompt) { Text(hint) } } else { TextField(text: $text, prompt: prompt) { Text(hint) } }
         }
         .textFieldStyle(.plain)
+        // 시스템의 파란 테두리까지 겹치지 않게 테두리는 `focusRing` 하나만
+        .focusEffectDisabled()
         .type(pick(.row, .body))
         .foregroundStyle(Tone.strong)
         .focused($typing)
@@ -64,9 +66,12 @@ public struct Field: View {
                 .foregroundStyle(Tone.muted)
                 .frame(width: pick(16, 20), height: pick(16, 20))
                 .background(Tone.chosen, in: Circle())
-                .contentShape(Circle().inset(by: -10))
+                // Mac 에서는 모양만 넓혀서는 눌리지 않는다. 자리를 넓혀 두고 바깥에서 되돌린다
+                .padding(10)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .padding(-10)
         .accessibilityLabel(String(localized: "지우기", bundle: .module))
     }
 

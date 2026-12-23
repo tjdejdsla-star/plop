@@ -300,7 +300,7 @@ fn r_purge(app: &A, rq: &Rq) -> Res {
         let Some(id) = d["thread"].as_i64() else { return bad(400, "무엇을 지울지 알려 주세요.") };
         let t = must(s, id)?;
         if !(t.b("deleted_at") && t.s("state") == "hidden") {
-            return bad(400, "최근 삭제된 항목에 있는 줄만 완전히 지울 수 있어요.");
+            return bad(400, "최근 삭제된 항목에 있는 스레드만 완전히 지울 수 있어요.");
         }
         threads.push(id);
     }

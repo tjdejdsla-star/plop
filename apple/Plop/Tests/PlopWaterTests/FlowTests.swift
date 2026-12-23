@@ -30,14 +30,27 @@ struct FlowTests {
         #expect(look.longest < 0.6, "\(look.longest)초 동안 찌그러져 있다")
     }
 
-    @Test func a_quick_drag_leaves_drops_that_follow_and_join() {
-        let journeys = Journey.all("trail", seed: 1234)
-        #expect(journeys.count == 2)
+    /// 물이 지나간 자리처럼 몇 방울 남았다가, 지나온 길을 밟아 잇달아 달려 들어온다. 제자리에서 사라지는 것은 없다.
+    @Test(arguments: [1234, 77, 5, 2026])
+    @concurrent nonisolated func a_quick_drag_leaves_a_few_drops_that_run_back(seed: Int) async {
+        let journeys = Journey.all("trailQuick", seed: seed)
+        #expect((3...8).contains(journeys.count), "\(journeys.count)방울")
         for drop in journeys {
-            // 되돌아온 몸이 덮친 방울은 목이 끊긴 적이 없어 이어지는 틈도 없다.
-            #expect(drop.isIn && (drop.linkGap.isNaN || drop.linkGap < 3.8) && drop.sinkTime < 0.32, "틈 \(drop.linkGap) 시간 \(drop.sinkTime)")
+            #expect(drop.isIn && drop.way.count < 132, "돌아오는 데 \(Double(drop.way.count) / 240)초")
+            // 몸이 마주 오면 맞춰 느려지지만 멈추지는 않는다.
+            #expect(Journey.dip(of: drop.chase) < 0.35, "멈칫 \(Journey.dip(of: drop.chase))")
         }
-        #expect(journeys.contains { $0.linkGap > 0 })
+    }
+
+    @Test(arguments: ["trail", "trailQuick"])
+    @concurrent nonisolated func no_more_than_four_drops_stay_behind(_ name: String) async {
+        var play = Rehearsal(name), most = 0
+        for i in 0..<1200 {
+            play.step(i)
+            most = max(most, play.engine.drops.count(where: \.isOurs))
+        }
+        #expect((2...4).contains(most), "\(most)방울")
+        #expect(!play.engine.hasDropsOut)
     }
 }
 
@@ -45,12 +58,15 @@ struct FlowTests {
 private nonisolated struct Journey {
     /// 돌아오기 시작한 뒤로 큰 물방울에 다가온 빠르기.
     var way: [Double] = []
+    /// 지나온 길을 밟아 달리는 동안 화면에서의 빠르기.
+    var chase: [Double] = []
     /// 이어지는 순간의 틈과, 4픽셀까지 다가온 때부터 튀어나온 언덕이 2픽셀 아래로 사라질 때까지의 시간.
     var linkGap = Double.nan, sinkTime = Double.nan, isIn = false
     private var near: Int?
 
     /// 앞뒤보다 뚝 느려진 골의 깊이(0~1).
-    var dip: Double {
+    var dip: Double { Self.dip(of: way) }
+    static func dip(of way: [Double]) -> Double {
         var rising: [Double] = [], worst = 0.0, top = 0.0
         for v in way { top = max(top, v); rising.append(top) }
         top = 0
@@ -77,6 +93,7 @@ private nonisolated struct Journey {
         let body = engine.body, off = drop.at - body.at, far = off.length, to = off / max(far, 1e-9), edge = body.reach(to.x, to.y)
         let gap = far - edge - drop.reach(-to.x, -to.y), width = drop.neck.width ?? 0
         way.append((drop.speed - body.speed).length)
+        if drop.track != nil, drop.sip == nil { chase.append(drop.speed.length) }
         if linkGap.isNaN, !drop.neck.isJoined, width > 2 * gap { linkGap = gap }
         if near == nil, gap < 4 { near = i }
         guard let near, sinkTime.isNaN else { return }

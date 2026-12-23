@@ -221,8 +221,13 @@ impl Booked {
     }
 
     pub fn jobs(&self) -> Vec<i64> {
-        self.made["jobs"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect()
+        jobs(&self.made)
     }
+}
+
+/// 한 차례에 생긴 것 가운데 일의 번호들.
+pub fn jobs(made: &Value) -> Vec<i64> {
+    made["jobs"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect()
 }
 
 pub fn one(s: &Store, id: i64) -> Option<Booked> {
@@ -356,6 +361,14 @@ pub fn set_note(s: &Store, id: i64, note: &str) {
 pub fn set_ran(s: &Store, id: i64, note: &str, made: &Value) {
     let at = now();
     s.x("UPDATE sched SET last_note=?, last=?, runs=runs+1, last_ref=?, updated=? WHERE id=?", (note, at, made.to_string(), at, id));
+}
+
+/// 대화가 뒤늦게 맡긴 일을 마지막 차례에 적는다.
+pub fn tie(s: &Store, b: &Booked, reply: i64, jobs: &[i64]) {
+    if b.made["talk"] == reply {
+        let made = json!({"jobs": jobs, "talk": reply}).to_string();
+        s.x("UPDATE sched SET last_ref=?, updated=? WHERE id=?", (made, now(), b.id));
+    }
 }
 
 /// 때를 놓쳐 물어본 메신저 물음을 적어 둔다.

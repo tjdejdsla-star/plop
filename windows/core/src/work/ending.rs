@@ -105,7 +105,7 @@ pub fn reason(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail) -> String {
             app.store.add_ask(NewAsk {
                 kind: pc!("PC에서 직접").into(),
                 title: format!("{} 에서 {label} 로그인이 필요해요", pc!("PC")),
-                what: "다시 로그인".into(),
+                what: engines::login_text(app, c.engine.as_ref()),
                 from: j.s("title").into(),
                 job: Some(j.i("id")),
                 blocking: false,

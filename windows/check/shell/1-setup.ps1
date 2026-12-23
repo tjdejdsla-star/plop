@@ -13,10 +13,10 @@ function Setup-Page($how) {
     Until { Dialogs $installer.Id | Where-Object { [Win]::GetDlgItem($_, 1) -ne 0 } | Select-Object -First 1 } '설치 창이 뜨지 않아요' 30
 }
 function End-Setup($reason) { Must ($installer.WaitForExit(30000)) $reason }
-function Box($h, $name) { $part = Find-In $h $name 5; Must $part "고르는 칸이 없어요: $name"; $part }
-function Checked($h, $name) { (Box $h $name).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On' }
+function Box($h, $name) { $box = [Win]::Inner($h, $name); Must (Shown $box) "고르는 칸이 없어요: $name"; $box }
+function Checked($h, $name) { [Win]::Ticked((Box $h $name)) }
 function Choose($h, $name, $on) {
-    if ((Checked $h $name) -ne $on) { Click-Part $h (Box $h $name) }
+    if ((Checked $h $name) -ne $on) { Click-Piece $h (Box $h $name) }
     $null = Until { (Checked $h $name) -eq $on } "눌러도 '$name' 이 바뀌지 않아요"
 }
 # 사람처럼 끝까지 눌러 깐다. 고르지 않은 칸은 나온 그대로 둔다. 두 칸이 처음에 어떻게 나왔는지를 준다
@@ -31,7 +31,18 @@ function Install-By-Hand($open, $boot) {
     End-Setup '마침을 눌러도 창이 닫히지 않아요'
     $first
 }
-function Must-Stay-Off { Never { Running } '끄고 마쳤는데 plop 이 켜졌어요' }
+# 윈도우는 로그인한 뒤 한가해졌을 때 "함께 켜기" 에 적힌 것을 한 번 켠다. 막 켜진 가상 기계에서는 그때가 점검 가운데일 수 있다: 설치 창이 켠 것이 아니니 끝내고 다시 본다
+function By-Login {
+    $it = Get-CimInstance Win32_Process -Filter "Name='plop.exe'" | Where-Object CommandLine -match '--tray' | Select-Object -First 1
+    $it -and (Get-Process -Id $it.ParentProcessId -ErrorAction SilentlyContinue).ProcessName -eq 'explorer'
+}
+function Must-Stay-Off {
+    if ((Wait-For { Running } 4) -ge 0 -and (By-Login)) { Write-Host '     윈도우가 로그인 뒤의 "함께 켜기" 로 plop 을 켰어요. 끝내고 다시 봐요'; Quit-Plop }
+    Never { Running } {
+        $who = (Get-CimInstance Win32_Process -Filter "Name='plop.exe'" | ForEach-Object { "$($_.CreationDate.ToString('mm:ss')) $($_.CommandLine) ← $((Get-Process -Id $_.ParentProcessId -ErrorAction SilentlyContinue).ProcessName)" }) -join ' / '
+        "끄고 마쳤는데 plop 이 켜졌어요. 지금 $(Get-Date -Format 'mm:ss'), 켜진 것: $who, 기록: $((Log | Select-Object -Last 6) -join ' / ')"
+    }
+}
 function Must-Open { $null = Until { (Window) -ne [IntPtr]::Zero } '켜고 마쳤는데 창이 열리지 않아요' 40 }
 
 Check '설치 창의 첫 쪽: 무엇을 하는 앱인지와 설치·취소 단추가 한국어로 보임' {
@@ -94,14 +105,14 @@ Check '작업 관리자에서 꺼 둔 함께 켜기: 다시 깔아도 꺼진 채
 
 # ---- 예전 앱(0.x)이 깔려 있을 때
 function Older-Question {
-    Start-Process "$home_\uninstall.exe" "/S _?=$home_" -Wait
+    if ((Get-Item $exe).VersionInfo.FileVersion -notlike '0.2*') { Start-Process "$home_\uninstall.exe" "/S _?=$home_" -Wait }
     $script:older = Start-Older
     $script:installer = Start-Process $Setup '/LANG=1042' -PassThru
     Until { Dialogs $installer.Id | Where-Object { [Win]::GetDlgItem($_, 6) -ne 0 } | Select-Object -First 1 } '바꿀지 묻지 않아요' 30
 }
 Check '예전 plop 이 있으면 바꿀지 묻고, 아니요를 누르면: 그대로 둠' {
     $h = Older-Question
-    Must ((Words $h) -match '예전 plop 이 있어요') "묻는 글이 달라요: $(Words $h)"
+    Must ((Words $h) -match '예전 plop 이 있어요|has the older plop') "묻는 글이 달라요: $(Words $h)"   # 이 물음은 /LANG 보다 먼저라 윈도우의 언어를 따른다
     Click-Item $h 7
     End-Setup '아니요를 눌러도 끝나지 않아요'
     Must (-not $older.HasExited -and (Get-Item $exe).VersionInfo.FileVersion -like '0.2*') '아니요를 눌렀는데 바뀌었어요'

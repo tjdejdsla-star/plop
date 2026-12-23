@@ -26,6 +26,8 @@ public nonisolated enum Icon: String, CaseIterable, Sendable {
     // 설정
     case spark = "sparkle", gauge = "gauge.with.dots.needle.33percent", sun = "sun.max", mac = "display"
     case help = "questionmark.circle", wave = "waveform", disk = "externaldrive"
+    case person, key, phone = "iphone", puzzle = "puzzlepiece.extension", info = "info.circle", update = "arrow.down.circle"
+    case report = "exclamationmark.bubble"
 
     /// 눈에 가운데로 보이게 옮길 만큼. 글씨 크기에 대한 비율이다.
     var nudge: CGSize {

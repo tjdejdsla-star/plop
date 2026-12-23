@@ -90,17 +90,17 @@ fn subs(w: &World) {
         "| Subscription | A month | Last used |\n|---|---|---|\n| Video | 17,000 won | Yesterday |\n| Music | 10,900 won | Today |\n| E-books | 9,900 won | Two months ago |\n| Photo storage | 4,400 won | Today |\n| Workout app | 16,500 won | Three months ago |\n\n요약: Two go unused. That is 26,400 won a month.\n바뀐 것: No idea what goes out → Five items, 58,700 won\n파일: 없음\n다음: Write the cancellation | Write the text to cancel the two we do not use",
     ));
     let rounds = [
-        (ago - 40.0, w.t("안 쓰는 둘을 해지하는 글을 써 줘", "Write the text to cancel the two we do not use"), w.t("해지하는 글", "Cancellation text"), w.t(
+        (ago - 40.0, w.t("안 쓰는 둘을 해지하는 글을 써 줘", "Write the text to cancel the two we do not use"), w.t(
             "전자책: \"이번 달까지만 쓰고 해지할게요. 남은 기간의 요금은 돌려주지 않으셔도 돼요.\"\n\n운동 앱: \"회원 해지를 부탁드려요. 다음 결제일 전에 처리됐는지 답을 주시면 고맙겠습니다.\"\n\n요약: 두 곳에 보낼 해지 글을 썼어요.\n바뀐 것: 없던 글 → 그대로 붙여 보낼 글 두 개\n파일: 없음",
             "E-books: \"Please cancel at the end of this month. No refund is needed.\"\n\nWorkout app: \"Please cancel my membership and confirm before the next payment.\"\n\n요약: Two cancellation texts are ready.\n바뀐 것: Nothing to send → Two texts to paste\n파일: 없음",
         )),
-        (ago - 90.0, w.t("둘 다 해지했어. 이제 한 달에 얼마 나가?", "Both are cancelled. What do we pay a month now?"), w.t("다시 셈하기", "Add it up again"), w.t(
+        (ago - 90.0, w.t("둘 다 해지했어. 이제 한 달에 얼마 나가?", "Both are cancelled. What do we pay a month now?"), w.t(
             "영상 17,000원, 음악 10,900원, 사진 4,400원이 남았어요.\n\n요약: 이제 한 달에 32,300원이에요. 전보다 26,400원 줄었어요.\n바뀐 것: 58,700원 → 32,300원\n파일: 없음",
             "Video 17,000, music 10,900 and photos 4,400 are left.\n\n요약: It is 32,300 won a month now, 26,400 less than before.\n바뀐 것: 58,700 won → 32,300 won\n파일: 없음",
         )),
     ];
-    for (at, text, label, end) in rounds {
-        w.again(id, at, text, label);
+    for (at, text, end) in rounds {
+        w.again(id, at, text);
         w.done(id, at - 3.0, SONNET, end);
     }
     w.seen(t, id);

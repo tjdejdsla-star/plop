@@ -6,7 +6,7 @@ import PlopData
 ///
 ///     @Environment(Plop.self) private var plop
 ///     ForEach(plop.work.turns) { … }                 // 보는 것: 이미 거르고 늘어놓은 값
-///     plop.answer(ask, .allow(.once))                // 누르는 것: 화면이 먼저 바뀌고, 안 되면 되돌아온다
+///     plop.press(turn.need.acts[0], on: turn)        // 누르는 것: 화면이 먼저 바뀌고, 안 되면 되돌아온다
 @Observable public final class Plop: Identifiable {
     /// 본체와 이어져 있나.
     public enum Reach: Sendable, Hashable { case joining, live, away, unpaired }
@@ -16,6 +16,14 @@ import PlopData
     public private(set) var reach = Reach.joining
     /// 아래에 잠깐 띄우는 한 마디.
     public internal(set) var word: Word?
+    /// 스레드를 정하지 않고 보낸 말이 어느 스레드가 됐는지(`Line.id` 로). 새 스레드 화면이 보고 그리로 옮겨 간다.
+    public internal(set) var landed: [String: Int] = [:]
+    /// 스레드를 정하지 않고 보낸 말에 답하는 말의 번호(`Line.id` 로). 물음은 스레드가 되지 않고 여기에 답만 온다.
+    var replies: [String: Int] = [:]
+    /// 스레드를 정하지 않고 보냈다가 안 된 말과 그 까닭(`Line.id` 로).
+    public internal(set) var refused: [String: String] = [:]
+    /// 어느 스레드가 될지 아직 모르는 말들. 본체의 말 번호로 그 줄의 `Line.id`.
+    @ObservationIgnored var landing: [Int: String] = [:]
 
     public let home: Home
     public let work: Work
@@ -27,6 +35,7 @@ import PlopData
     public let search: Search
     public let files: Files
     public let media: Loader
+    public let pens = Pens()
 
     /// 본체가 지금 알리라고 한 것을 받는 곳(Mac 알림).
     @ObservationIgnored public var ring: (Ring) -> Void = { _ in }
@@ -35,6 +44,8 @@ import PlopData
     @ObservationIgnored let outbox: Outbox
     @ObservationIgnored let order = Order()
     @ObservationIgnored var deed: Deed?
+    @ObservationIgnored var back: Back?
+    @ObservationIgnored var sweep: Task<Void, Never>?
     @ObservationIgnored var hush: Task<Void, Never>?
     @ObservationIgnored var words = 0
 
@@ -68,7 +79,9 @@ import PlopData
         projects = Projects(wire, nudges)
         auto = Auto(wire, nudges)
         settings = Settings(wire, nudges)
-        search = Search(wire)
+        let lists = (threads.bench, projects.cards, memos.page)
+        search = Search(wire, Search.Lists(
+            threads: { lists.0.value ?? [] }, projects: { lists.1.value ?? [] }, memos: { lists.2.value?.items ?? [] }))
         files = Files(wire, nudges)
         media = Loader(transport)
         live = Live(transport, from: raw, save: { cache.save(state: $0) }) { [weak self] in self?.hear($0) }
@@ -135,7 +148,18 @@ import PlopData
         truth = world
         streams = streams.filter { id, _ in world.talk.contains { $0.id == id && !$0.isDone } }
         outbox.drop(seen: Set(world.talk.map(\.id)))
+        land()
         draw()
+    }
+
+    /// 말이 어느 스레드로 갔는지는 AI 가 정한 다음 소식으로 온다.
+    func land() {
+        guard !landing.isEmpty else { return }
+        for talk in truth.talk {
+            guard let line = landing[talk.id], let thread = talk.place?.id else { continue }
+            landing[talk.id] = nil
+            landed[line] = thread
+        }
     }
 
     /// 홈에 이미 본체의 말로 보인다. 소식이 답보다 먼저 오기도 한다.
@@ -144,6 +168,7 @@ import PlopData
     /// 날이 바뀌었다. "오늘"이 "어제"가 된다.
     func turnDay() {
         home.turnDay()
+        threads.board.turnDay()
         // 스레드와 알림함의 날짜 구분선은 답을 읽을 때 만든다. 보고 있는 것만 다시 묻는다
         nudges.touchAll()
     }
@@ -189,10 +214,12 @@ import PlopData
         }
         home.take(seen, sending: outbox.lines)
         work.take(seen)
+        watchHolds()
         threads.take(seen, sending: outbox.lines)
         projects.take(sending: outbox.lines)
         memos.take(seen)
         auto.take(seen)
+        search.take(seen.bookings)
         settings.take(seen)
     }
 }

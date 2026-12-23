@@ -79,7 +79,7 @@ fn more(s: &Store, d: &Value, mut m: row::More) -> Result<row::More, Bad> {
             _ if !truthy(v) => None,
             _ if *v == true => Some(Follow::First(None)),
             Some(t) if s.n("SELECT COUNT(*) FROM threads WHERE id=?", [t]) > 0 => Some(Follow::Fixed(t)),
-            Some(_) => return bad(404, "그 줄이 없어요."),
+            Some(_) => return bad(404, "그 스레드가 없어요."),
             None => return bad(400, "thread 는 true(첫 차례의 줄로 이어 받기)나 줄 번호예요."),
         };
     }
@@ -169,7 +169,7 @@ fn preview(app: &A, rq: &Rq) -> Res {
     let m = more(s, &d, new.more.clone())?;
     let ask = ["물어", "확인받", "확인 받", "허락"].iter().any(|w| new.text.contains(w));
     let tell = match () {
-        _ if m.thread().is_some() => "이 줄에 이어 붙여요",
+        _ if m.thread().is_some() => "이 스레드에 이어 붙여요",
         _ if new.kind == REMIND => "알림으로 보내요",
         _ => "끝나면 plop 알림으로 알려요",
     };

@@ -1,0 +1,240 @@
+import Foundation
+import PlopData
+import Testing
+@testable import PlopStore
+
+private let rows: JSON = [
+    "items": [
+        ["id": 1, "title": "표지 그리기", "project": "소식지", "phase": "me", "updated": 300],
+        ["id": 2, "title": "표지 그리기", "project": "소식지", "phase": "done", "updated": 200],
+        ["id": 3, "title": "표지 그리기", "project": "여행", "phase": "done", "updated": 100],
+        ["id": 4, "title": "숙소 찾기", "project": "여행", "phase": "working", "updated": 50],
+        ["id": 5, "title": "장보기", "phase": "done", "updated": 10],
+    ]
+]
+
+@Suite struct BoardTests {
+    private func board() async throws -> (Plop, Board) {
+        let (plop, _) = try await joined([:], answers: ["/workbench": rows])
+        plop.threads.bench.refresh()
+        try await until("줄이 온다") { plop.threads.bench.value?.count == 5 }
+        plop.threads.board.group = .none
+        plop.threads.board.showAll()
+        return (plop, plop.threads.board)
+    }
+
+    @Test func a_room_gets_only_its_own_threads() async throws {
+        let (_, board) = try await board()
+        #expect(board.rooms["소식지"]?.map(\.id) == [1, 2])
+        #expect(Set(board.rooms["여행"]?.map(\.id) ?? []) == [3, 4])
+        #expect(board.rooms["없는 것"] == nil)
+    }
+
+    @Test func the_same_name_is_told_apart_only_inside_one_project() async throws {
+        let (_, board) = try await board()
+        #expect(board.twins == [1, 2])
+    }
+
+    @Test func the_keys_walk_the_rows_in_sight_and_come_around() async throws {
+        let (_, board) = try await board()
+        let ids = board.piles.flatMap(\.rows).map(\.id)
+        #expect(board.step(from: nil) == ids.first)
+        #expect(board.step(from: ids[0]) == ids[1])
+        #expect(board.step(from: ids.last) == ids.first)
+        #expect(board.step(from: ids[0], by: -1) == ids.last)
+        board.word = "숙소"
+        #expect(board.step(from: 1) == 4)
+    }
+
+    @Test func searching_by_first_consonants_finds_the_row() async throws {
+        let (_, board) = try await board()
+        board.word = "ㅊㄱ"
+        #expect(board.piles.flatMap(\.rows).map(\.id) == [4])
+        board.word = "없는 말"
+        #expect(board.piles.isEmpty)
+    }
+}
+
+@Suite struct SearchTests {
+    private let plopFinds: JSON = [
+        "where": "plop",
+        "items": [["id": 7, "title": "숙소 견적", "text": "세 곳을 견줬어요", "thread": 4]],
+        "talk": [["id": 31, "text": "숙소는 역에서 가까운 데로", "thread": 4]],
+        "notes": [["id": 9, "kind": "memo", "title": "숙소 고를 때"]],
+    ]
+
+    @Test func near_things_show_at_once_and_the_rest_follow() async throws {
+        let (plop, fake) = try await joined([:], answers: ["/workbench": rows, "/find": plopFinds, "/import": ["items": []]])
+        plop.threads.bench.refresh()
+        try await until("줄이 온다") { plop.threads.bench.value != nil }
+        plop.search.text = "숙소"
+        #expect(plop.search.near.threads.map(\.id) == [4])
+        #expect(plop.search.isLooking && fake.calls(.get).allSatisfy { !$0.path.hasPrefix("/find") })
+        try await until("찾아 온다") { !plop.search.isLooking }
+        let talk = try #require(plop.search.results.first { $0.kind == .talk })
+        #expect(talk.thread == 4 && talk.talk == 31)
+        #expect(plop.search.results.contains { $0.memo == 9 } && plop.search.results.contains { $0.job == 7 })
+    }
+
+    @Test func a_list_that_comes_late_is_searched_again() async throws {
+        let (plop, _) = try await joined([:], answers: ["/workbench": rows, "/find": ["items": []], "/import": ["items": []]])
+        plop.search.text = "장보기"
+        #expect(plop.search.near.isEmpty)
+        plop.threads.bench.refresh()
+        try await until("줄이 온다") { plop.threads.bench.value != nil }
+        plop.search.renew()
+        #expect(plop.search.near.threads.map(\.id) == [5])
+    }
+
+    @Test func clearing_the_words_looks_everywhere_again() async throws {
+        let (plop, _) = try await joined([:])
+        plop.search.text = "표지"
+        plop.search.place = .file
+        plop.search.text = "표"
+        #expect(plop.search.place == .file)
+        plop.search.text = ""
+        #expect(plop.search.place == nil)
+    }
+
+    @Test func recent_words_are_kept_newest_first_without_repeats() async throws {
+        let kept = try #require(UserDefaults(suiteName: "plop-search-tests"))
+        kept.removePersistentDomain(forName: "plop-search-tests")
+        let fake = FakeTransport(state: [:], answers: ["/find": ["items": []], "/import": ["items": []]])
+        let search = Search(Wire(fake), Search.Lists(threads: { [] }, projects: { [] }, memos: { [] }), kept: kept)
+        for word in ["표지", "숙소", "표지", "ㄱ"] {
+            search.text = word
+            search.keep()
+        }
+        #expect(search.recent == ["표지", "숙소"])
+        search.forget()
+        #expect(search.recent.isEmpty && kept.stringArray(forKey: "search.recent") == nil)
+    }
+}
+
+@Suite struct TreeTests {
+    private let top: JSON = [
+        "path": "", "items": [["name": "글", "dir": true], ["name": ".env", "locked": true], ["name": "README.md"]],
+    ]
+
+    private func tree() async throws -> (Plop, FakeTransport, Tree) {
+        let (plop, fake) = try await joined([:], answers: ["/files": top])
+        let tree = plop.files.tree("project:여행")
+        await tree.load()
+        return (plop, fake, tree)
+    }
+
+    @Test func a_folder_opens_in_place_and_closes_again() async throws {
+        let (_, fake, tree) = try await tree()
+        #expect(tree.rows.map(\.name) == ["글", ".env", "README.md"] && !tree.isLoading)
+        #expect(tree.has("README.md") && !tree.has("CLAUDE.md"))
+        fake.answer("/files", ["path": "글", "items": [["name": "초안.md"]]])
+        tree.toggle(tree.rows[0])
+        try await until("펴진다") { tree.rows.count == 4 }
+        #expect(tree.rows[1].path == "글/초안.md" && tree.rows[1].depth == 1)
+        tree.toggle(tree.rows[0])
+        #expect(tree.rows.count == 3)
+    }
+
+    @Test func a_deleted_file_leaves_at_once_and_comes_back_when_undone() async throws {
+        let (plop, fake, tree) = try await tree()
+        let file = try #require(tree.rows.last)
+        plop.trash(file, in: tree)
+        #expect(!tree.rows.contains(file) && plop.word?.kind == .undo)
+        plop.undo()
+        #expect(tree.rows.contains(file))
+        #expect(fake.calls(.post).isEmpty)
+    }
+}
+
+@Suite struct PaperTests {
+    private let page: JSON = ["path": "글/초안.md", "text": "처음", "kind": "text", "etag": "a"]
+
+    private func paper() async throws -> (FakeTransport, Paper) {
+        let (plop, fake) = try await joined([:], answers: ["/files/read": page, "/files/write": ["etag": "b"]])
+        let paper = plop.files.paper("글/초안.md", in: "여행")
+        await paper.load()
+        paper.edit()
+        return (fake, paper)
+    }
+
+    @Test func writing_sends_the_ticket_it_read_with() async throws {
+        let (fake, paper) = try await paper()
+        #expect(!paper.isChanged)
+        paper.text = "고친 글"
+        #expect(paper.isChanged)
+        #expect(await paper.save() == nil)
+        let sent = body(fake.calls(.post).last)
+        #expect(sent["etag"].text == "a" && sent["text"].text == "고친 글" && sent["where"].text == "project:여행")
+        #expect(!paper.isEditing && paper.page?.text == "고친 글" && paper.page?.tag == "b")
+    }
+
+    @Test func a_file_changed_elsewhere_is_never_covered_without_asking() async throws {
+        let (fake, paper) = try await paper()
+        paper.text = "고친 글"
+        fake.refuse("/files/write", 409, "다른 데서 먼저 고쳤어요.")
+        #expect(await paper.save() == nil)
+        #expect(paper.isBehind && paper.isEditing && paper.text == "고친 글")
+        fake.allow("/files/write")
+        fake.answer("/files/read", ["path": "글/초안.md", "text": "남이 고친 글", "kind": "text", "etag": "c"])
+        #expect(await paper.save(over: true) == nil)
+        #expect(body(fake.calls(.post).last)["etag"].text == "c")
+        #expect(!paper.isBehind && paper.page?.text == "고친 글")
+    }
+
+    @Test func what_i_was_writing_survives_leaving_the_screen() async throws {
+        let (plop, _) = try await joined([:], answers: ["/files/read": page])
+        let first = plop.files.paper("글/초안.md", in: "여행")
+        await first.load()
+        first.edit()
+        first.text = "쓰다 만 글"
+        _ = plop.files.paper("다른 것.md", in: "여행")
+        let again = plop.files.paper("글/초안.md", in: "여행")
+        await again.load()
+        #expect(again === first && again.text == "쓰다 만 글")
+    }
+}
+
+@Suite struct RoomTests {
+    @Test func a_new_project_is_made_and_tied_to_its_folder() async throws {
+        let (plop, fake) = try await joined([:])
+        #expect(await plop.start(project: "여행", about: "가을", on: .folder("/tmp/a")))
+        let sent = fake.calls(.post)
+        #expect(sent.first?.path == "/projects" && body(sent.first)["name"].text == "여행")
+        #expect(sent.last?.path.hasSuffix("/folders") == true && body(sent.last)["add"].text == "/tmp/a")
+    }
+
+    @Test func deleting_a_project_says_what_goes_with_it() async throws {
+        let rows: JSON = [
+            "items": [
+                ["id": 1, "title": "숙소 찾기", "project": "여행", "phase": "run", "updated": 2],
+                ["id": 2, "title": "표지", "project": "소식지", "phase": "done", "updated": 1],
+            ]
+        ]
+        let (plop, fake) = try await joined([:], answers: ["/workbench": rows])
+        plop.threads.bench.refresh()
+        try await until("줄이 온다") { plop.threads.bench.value?.count == 2 }
+        plop.delete(project: "여행")
+        #expect(plop.threads.bench.value?.map(\.id) == [2])
+        #expect(plop.word?.kind == .undo && plop.word?.text.contains("1") == true)
+        plop.undo()
+        #expect(plop.threads.bench.value?.count == 2 && fake.calls(.post).isEmpty)
+        plop.delete(project: "여행")
+        await plop.commit()
+        let sent = fake.calls(.post).last
+        #expect(sent?.path == "/projects/delete" && body(sent)["force"].on)
+    }
+
+    @Test func a_name_that_is_taken_makes_nothing_more() async throws {
+        let (plop, fake) = try await joined([:])
+        fake.refuse("/projects", 409, "같은 이름이 있어요.")
+        #expect(await !plop.start(project: "여행", on: .folder("/tmp/a")))
+        #expect(fake.calls(.post).count == 1 && plop.word?.text == "같은 이름이 있어요.")
+    }
+
+    @Test func a_memory_page_changed_elsewhere_is_refused_with_its_reason() async throws {
+        let (plop, fake) = try await joined([:])
+        let sheet = try #require(Sheet(["id": "p1", "title": "여행", "text": "처음", "ver": "1"]))
+        fake.refuse("/memory/p1", 409, "먼저 바뀌었어요.")
+        await #expect(throws: Fault.refused(status: 409, say: "먼저 바뀌었어요.")) { try await plop.revise(sheet: sheet, "고친 것") }
+    }
+}

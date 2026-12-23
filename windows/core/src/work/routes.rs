@@ -1,8 +1,9 @@
 //! 화면이 일을 다루는 주소(server/server.py 의 /jobs·/order·/worker, server/jobctl.py 의 잠시 멈추기).
 use super::desk::desk;
-use super::followup::{self, Config};
-use super::{control, folders, queue, remarks};
+use super::followup::{self, Config, Once};
+use super::{control, folders, queue, remarks, waits};
 use crate::app::A;
+use crate::guard;
 use crate::http::*;
 use crate::store::Row;
 use crate::util::*;
@@ -59,7 +60,7 @@ fn job(app: &A, rq: &Rq) -> Res {
     if !details.is_empty() {
         d["step_details"] = json!(details);
     }
-    if let Some(why) = desk(app).wait_of(jid).filter(|_| j.s("status") == "queued") {
+    if let Some(why) = waits::of(s, jid).filter(|_| j.s("status") == "queued") {
         d["wait_why"] = json!(why);
     }
     // 미션으로 나눈 일은 딸린 미션이 쓴 것까지
@@ -78,7 +79,7 @@ fn job(app: &A, rq: &Rq) -> Res {
     );
     d["runs"] = runs.into_iter().map(|r| Value::Object(r.0)).collect();
     d["meter"] = json!(crate::usage::meter::job(s, jid));
-    crate::result::done::job(app, &j, &mut d);
+    crate::result::done::job(app, &j, &mut d, rq.q("cards") == Some("3"));
     Ok(json!({"job": d}).into())
 }
 
@@ -112,7 +113,10 @@ fn followup(app: &A, rq: &Rq) -> Res {
     if let Some(key) = crate::drafts::heard(app, j.i("id"), text) {
         return Ok(json!({"ok": true, "picked": key}).into());
     }
-    followup::say(app, j.i("id"), text).map_err(|why| Bad::new(409, why))?;
+    let once = Once { by_job: guard::sent_by_job(app, rq), ..Default::default() };
+    if !followup::follow(app, &j, text, &once) {
+        return bad(409, "그사이 이 일의 상태가 바뀌었어요. 다시 해 주세요.");
+    }
     ok()
 }
 

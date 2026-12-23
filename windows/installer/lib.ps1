@@ -48,7 +48,10 @@ function Open-Plop([string[]]$how = @(), [scriptblock]$Meanwhile = {}) {
     [pscustomobject]@{ window = $w; drawn = $(if ($d -ge 0) { [int](Drawn)[-1].Matches[0].Groups[1].Value } else { -1 }) }
 }
 function Quit-Plop { Start-Process $exe -ArgumentList '--quit' -Wait }
-function Config($settings) { $settings | ConvertTo-Json -Depth 5 | Set-Content "$data\config.json" -Encoding utf8NoBOM }
+function Config($settings) {
+    $null = New-Item -ItemType Directory -Force $data
+    $settings | ConvertTo-Json -Depth 5 | Set-Content "$data\config.json" -Encoding utf8NoBOM
+}
 # 예전 앱(0.x) 노릇: 같은 자리에 켜져 있고, 함께 켜지려고 적어 둔 이름이 다르다. --quit 을 몰라, 부르면 켜져서 남는다
 function Start-Older {
     $null = New-Item -ItemType Directory -Force $home_
@@ -96,9 +99,15 @@ function Press-In($h, [string[]]$names, [double]$seconds = 15) {
     return $false
 }
 
+# 가상 기계가 몇 분마다 저 혼자 띄워 화면을 덮는 창(리눅스 새 판)을 걷는다
+function Drop-Stray { Get-Process wsl -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
+
+# 여러 가지를 잇달아 눌러 보는 동안에는 뜨는 대로 걷는다. 끄는 도중에 뜨면 앞의 창이 바뀐다
+function Watch-Stray { $null = Start-ThreadJob { while ($true) { Get-Process wsl -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 300 } } }
+
 # ---- 찍기. 창 하나(그림자를 뺀 진짜 테두리) 또는 화면 전체
 function Shot($name, $h = [IntPtr]::Zero) {
-    Get-Process wsl -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue   # 몇 분마다 다시 떠서 화면을 덮는다(Clear-Desktop)
+    Drop-Stray
     $all = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     [System.Windows.Forms.Cursor]::Position = [System.Drawing.Point]::new(2, $all.Height / 2)   # 마우스가 얹힌 것이 찍히지 않게
     Start-Sleep -Milliseconds 300

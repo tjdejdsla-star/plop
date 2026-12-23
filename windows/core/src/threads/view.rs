@@ -6,7 +6,7 @@ use super::card::{card, must};
 use super::page::{marks, select, visible, Page};
 use super::rounds::{self, History};
 use super::text::{ask_text, bubble, plain, process, report};
-use super::{results, who};
+use super::{finish, lay, results, who};
 use crate::models;
 use crate::prelude::*;
 use std::collections::{HashMap, HashSet};
@@ -20,15 +20,22 @@ fn r_one(app: &A, rq: &Rq) -> Res {
     let jobs = page.jobs(id);
     let history = History::read(s, &jobs);
     let with_cards = rq.q("steps") == Some("3");
+    let three = with_cards && rq.q("cards") == Some("3");
     let waits = matches!(rq.q("steps"), Some("2" | "3"));
-    let steps = jobs.iter().flat_map(|j| rounds::steps(s, &history, j)).filter(|st| waits || st.item["s"] != "w").collect();
+    let steps = jobs.iter().flat_map(|j| rounds::steps(s, &history, j)).filter(|x| waits || !["w", "m"].contains(&st(&x.item["s"]))).collect();
     let mut items = rounds::place(items, steps);
     if with_cards {
-        items = results::place(items, results::items(s, &page, &jobs, &history, rq.q("cards") == Some("2")));
+        let how = results::How { process: three || rq.q("cards") == Some("2"), all: three };
+        items = results::place(items, results::items(s, &page, &jobs, &history, how));
         let last = d["end"]["job"].clone();
         if !last.is_null() && items.iter().any(|i| i["kind"] == "result" && i["latest"] == true && i["job"] == last) {
             d["end"]["inline"] = json!(true); // 맺음 카드와 같은 결과가 이미 흐름 안에 있다
         }
+    }
+    if three {
+        let need = st(&d["need"]["ref"]).to_string();
+        items = lay::lay(&finish::Desk { app, page: &page, need: &need }, &history, items);
+        d["cards"] = json!(3);
     }
     d["items"] = json!(items);
     d["origin"] = json!(origin(s, &t));
@@ -58,7 +65,7 @@ struct Timeline {
 }
 
 /// plop 의 말이 가리키는 일들(일로 넘긴 말).
-fn job_refs(extra: &Value) -> Vec<i64> {
+pub fn job_refs(extra: &Value) -> Vec<i64> {
     let mut out = vec![];
     for j in ["moved", "trace"].iter().flat_map(|k| extra[k]["jobs"].as_array().into_iter().flatten()) {
         let id = int(if j.is_object() { &j["id"] } else { j });
@@ -211,6 +218,9 @@ fn talk(r: &Row, tl: &Timeline) -> Value {
         it["to_thread"] = json!(to);
         it["to_project"] = project;
     }
+    if extra["note"] == true {
+        it["note"] = json!(true); // 답이 아니라 있었던 일을 알리는 흐린 줄
+    }
     if truthy(&extra["link_memo"]["id"]) {
         it["link_memo"] = extra["link_memo"].clone();
     }
@@ -250,6 +260,9 @@ fn job(s: &Store, j: &Row, runs: &[Row]) -> Value {
             it["now"] = json!(now);
         }
         it["process"] = json!(done);
+    }
+    if let Some(why) = crate::work::waits::of(s, j.i("id")).filter(|_| j.s("status") == "queued") {
+        it["now"] = json!(why);
     }
     let changes: Vec<Value> =
         super::process::changes(&rep).take(3).map(|c| json!({"before": head(st(&c["before"]), 120), "after": head(st(&c["after"]), 160)})).collect();

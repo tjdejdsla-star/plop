@@ -1,9 +1,11 @@
 //! 화면과 gate 가 부르는 주소: 카드에 답하기, 허용 설정, 기억한 허락, 허용 기록.
 use super::kinds::Kind;
 use super::strong::IMPORTANT;
-use super::{judge, levels, memory, overview, Call, Verdict};
+use super::{judge, levels, memory, overview, plain, round, Call, Verdict};
 use crate::choice;
 use crate::prelude::*;
+use crate::turn::{self, hold};
+use crate::work::before;
 
 pub fn add(r: &mut Router) {
     r.post("/ask/{n}", answer);
@@ -24,7 +26,7 @@ pub fn add(r: &mut Router) {
 
 /// 한꺼번에 답하지 않고 하나씩 보고 정해야 하는 카드.
 const ONE_BY_ONE: &[&str] = &[IMPORTANT, "키", "올리기", choice::KIND, "플롭 직접 전송", "플롭 본문 변경"];
-const START: &str = "시작 전";
+pub const START: &str = "시작 전";
 
 /// 받는 사람이나 내용을 열어 보고 정해야 하는 카드인가. 골라 한꺼번에 답할 때 빼고, 윈도우 알림에도 허용 단추를 두지 않는다.
 pub fn look_first(kind: &str) -> bool {
@@ -32,12 +34,28 @@ pub fn look_first(kind: &str) -> bool {
 }
 
 // ---------------------------------------------------------------- 카드에 답하기
-/// 카드 한 장의 답. {allow, note?, remember?, scope?: once|job|always, fix?} 고르는 카드면 {pick}|{text}|{allow}
+/// 카드 한 장의 답. {allow, note?, remember?, scope?: once|job|always, fix?, after?: 몇 초 뒤에} 고르는 카드면 {pick}|{text}|{allow}
 fn answer(app: &A, rq: &Rq) -> Res {
-    let d = rq.json()?;
+    let d = Value::Object(rq.body()?);
     let id = rq.n(0);
+    let a = app.store.ask(id);
+    if let Some((a, sec)) = a.as_ref().and_then(|a| Some((a, hold::asked(a, &d)?))) {
+        let held = hold::put(app, a, sec, move |app| {
+            if reply(app, id, &d).is_ok() {
+                turn::looked(&app.store, app.store.ask(id).and_then(|a| a.oi("job_id")));
+            }
+        });
+        return Ok(json!({"ok": true, "hold": held}).into());
+    }
+    hold::drop(&app.store, id); // 기다리는 사이에 거절로 바꿨거나 바로 하라고 했다
+    let out = reply(app, id, &d)?;
+    turn::looked(&app.store, a.and_then(|a| a.oi("job_id")));
+    Ok(out)
+}
+
+fn reply(app: &A, id: i64, d: &Value) -> Res {
     if let Some(a) = app.store.ask(id).filter(choice::is_choice) {
-        return choice::answer_card(app, &a, &d);
+        return choice::answer_card(app, &a, d);
     }
     let Some(allow) = d["allow"].as_bool() else { return bad(400, "allow 는 true 또는 false 여야 해요.") };
     let note = d["note"].as_str().filter(|n| !n.is_empty()).map(|n| head(n, 500));
@@ -45,9 +63,14 @@ fn answer(app: &A, rq: &Rq) -> Res {
         return bad(409, "이미 답했거나 없는 확인이에요.");
     }
     if let Some(a) = app.store.ask(id).filter(|_| allow) {
-        keep(app, &a, &d);
+        keep(app, &a, d);
         if let (Some(job), Some(fix)) = (a.oi("job_id"), d["fix"].as_str().map(str::trim).filter(|f| !f.is_empty())) {
             fix_plan(app, job, &head(fix, 500));
+        }
+    }
+    if let Some(job) = app.store.ask(id).filter(|a| !allow && a.s("kind") == START).and_then(|a| a.oi("job_id")) {
+        if let Some(say) = before::put_aside(app, job) {
+            return Ok(json!({"ok": true, "say": say}).into());
         }
     }
     crate::work::kick(app);
@@ -83,7 +106,9 @@ fn selected(app: &A, rq: &Rq) -> Res {
     let ids: Option<Vec<i64>> = d["ids"].as_array().and_then(|l| l.iter().map(|i| i.as_i64().filter(|i| *i > 0)).collect());
     let (Some(allow), Some(ids)) = (d["allow"].as_bool(), ids) else { return bad(400, "화면에 표시된 확인 번호와 답을 보내 주세요.") };
     let note = if allow { "모두 허용" } else { "모두 거절" };
-    let done = settle(app, allow, note, |a| ids.contains(&a.i("id")) && !look_first(a.s("kind")));
+    // 밖으로 나가는 허용은 하나씩 보고, 5초 안에 취소할 수 있어야 한다
+    let out = |a: &Row| allow && plain::of_row(a).is_some_and(|p| p.out);
+    let done = settle(app, allow, note, |a| ids.contains(&a.i("id")) && !look_first(a.s("kind")) && !out(a));
     Ok(json!({"decided": done}).into())
 }
 
@@ -102,7 +127,7 @@ fn deny_waiting(app: &A, rq: &Rq) -> Res {
 }
 
 fn settle(app: &A, allow: bool, note: &str, fits: impl Fn(&Row) -> bool) -> Vec<i64> {
-    let waiting = app.store.q("SELECT id, job_id, kind FROM asks WHERE status='pending' AND mac=0 ORDER BY id", []);
+    let waiting = app.store.q("SELECT id, job_id, kind, more FROM asks WHERE status='pending' AND mac=0 ORDER BY id", []);
     let done: Vec<i64> = waiting.iter().filter(|a| fits(a)).map(|a| a.i("id")).filter(|id| app.store.decide(*id, allow, Some(note))).collect();
     crate::work::kick(app);
     done
@@ -128,8 +153,12 @@ fn change(app: &A, rq: &Rq) -> Res {
     if !patch.is_empty() {
         conf::save(Value::Object(patch)).map_err(|m| Bad::new(500, m))?;
     }
+    // 나중에 고른 것이 이긴다
     if let Some(e) = d.get("entry_level").filter(|e| e.is_object()) {
-        app.store.del(&format!("reqperm:entry:{}", int(&e["entry"]))); // 나중에 고른 것이 이긴다
+        app.store.del(&format!("reqperm:entry:{}", int(&e["entry"])));
+    }
+    if let Some(job) = d.get("job_level").map(|j| int(&j["job"])).filter(|j| round::of(&app.store, *j).is_some()) {
+        round::open(&app.store, job, None);
     }
     if d.get("forget") == Some(&Value::Bool(true)) {
         memory::forget(&app.store, None);

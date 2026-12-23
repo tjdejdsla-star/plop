@@ -28,7 +28,7 @@ pub fn why(k: Kind, how: Mode, sigs: &[String]) -> String {
     match k {
         Kind::Press => "AI 가 화면을 누르거나 글자를 넣는 것은 늘 물어요. 허용 창을 스스로 누르지 못하게 하려는 거예요.".into(),
         Kind::System | Kind::Hub | Kind::Servers | Kind::Secret | Kind::Delete | Kind::Install if how == Mode::Ask => {
-            format!("'{label}' 은(는) 매번 묻게 되어 있어요. 설정의 권한에서 바꿀 수 있어요.")
+            format!("'{label}' 종류는 매번 묻게 되어 있어요. 설정의 권한에서 바꿀 수 있어요.")
         }
         Kind::Unclear => "명령이 복잡해서 무엇을 하는지 미리 알 수 없어 물어봐요.".into(),
         Kind::Outbox => "메일 보내기, 초대, 공유처럼 다른 사람에게 가는 일은 늘 물어요. 한 번 가면 되돌릴 수 없어서예요.".into(),
@@ -103,7 +103,7 @@ pub fn plain_say(text: &str) -> String {
     }
 }
 
-fn short(g: &Ground, raw: &str) -> String {
+pub fn short(g: &Ground, raw: &str) -> String {
     let p = raw.replace('\\', "/");
     if p.contains(['$', '`', '%']) {
         return "여러 파일".into();
@@ -125,27 +125,34 @@ fn names(g: &Ground, items: &[&str], n: usize) -> String {
     format!("{}{more}", v.iter().take(n).cloned().collect::<Vec<_>>().join(", "))
 }
 
-fn host(url: &str) -> String {
+pub fn host(url: &str) -> String {
     static H: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(?:[a-z][a-z0-9+.-]*://)?(?:[^@/\s]+@)?([^/:\s?#]+)").unwrap());
     H.captures(url).map(|c| c[1].to_string()).unwrap_or_default()
 }
 
-/// 끄려는 프로그램이 무엇인지.
-fn killing(g: &Ground, p: &Prog) -> String {
+/// 끄려는 프로그램들. 셋까지만. numbers 가 아니면 번호는 빼고 이름을 아는 것만 준다.
+pub fn victims(g: &Ground, p: &Prog, numbers: bool) -> Vec<String> {
     let mut who: Vec<String> = vec![];
     for a in p.args.iter().flat_map(|a| a.split([JOIN, ','])).filter(|a| !a.starts_with('-') && !(a.starts_with('/') && a.len() < 5)) {
         match a.trim().parse::<u32>() {
-            Ok(n) => who.push(proc_name(g, n).map_or(format!("번호 {n}"), |name| format!("{name}(번호 {n})"))),
+            Ok(n) if numbers => who.push(proc_name(g, n).map_or(format!("번호 {n}"), |name| format!("{name}(번호 {n})"))),
+            Ok(n) => who.extend(proc_name(g, n)),
             _ if a.starts_with(['$', '%']) => who.push("방금 이 명령이 띄운 것".into()),
             _ => who.push(a.to_string()),
         }
     }
     who.truncate(3);
+    who
+}
+
+/// 끄려는 프로그램이 무엇인지.
+fn killing(g: &Ground, p: &Prog) -> String {
+    let who = victims(g, p, true);
     format!("프로그램 끄기: {}", if who.is_empty() { "무엇인지 미리 알 수 없음".into() } else { who.join(", ") })
 }
 
 /// 프로그램 하나가 하는 일을 쉬운 말 한 줄로. 읽기만 하거나 말할 것이 없으면 None.
-fn line(g: &Ground, p: &Prog) -> Option<String> {
+pub fn line(g: &Ground, p: &Prog) -> Option<String> {
     let (n, args) = (p.name.as_str(), plain(&p.args));
     if has(progs::QUIET, n) || has(progs::WRAPPERS, n) && n != "sudo" || progs::reads(p) {
         return None;
@@ -397,6 +404,7 @@ pub fn face(g: &Ground, k: Kind, tool: &str, input: &Value) -> Face {
     let path = short(g, path_of(input));
     let mut f = match tool {
         "Edit" | "MultiEdit" | "NotebookEdit" => make("파일", "파일을 고쳐도 될까요", format!("{path} · 고치기 전 내용은 AI 가 알고 있어 되돌릴 수 있어요.")),
+        "Read" if k == Kind::Secret => make("파일", k.title(), path),
         "Read" => make("파일", "작업 폴더 밖의 파일을 읽어도 될까요", path),
         "Write" => make("파일", "파일을 새로 쓰거나 덮어써도 될까요", format!("{path} · 이미 있는 파일이면 내용이 바뀝니다.")),
         "WebFetch" | "WebSearch" => make("명령", "인터넷에서 찾아봐도 될까요", cut(if s("url").is_empty() { s("query") } else { s("url") }, 160)),

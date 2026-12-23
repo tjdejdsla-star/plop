@@ -1,0 +1,132 @@
+// 프로젝트 대화: 빈 프로젝트에서 스레드 나눠 시작하기, 결과 모아 묻기, 최근 활동 칸, 쓰는 칸 위의 내 차례, 이전 내용 보기.
+import { does } from '../hand.mjs';
+import { view } from '../panel.mjs';
+
+export const title = '작업실: 프로젝트 대화';
+
+const ROOM = '가게', LAYER = '#layer';
+const layer = (name, more) => `${LAYER} ${does(name, more)}`;
+const entry = t => t.find('#entry').first().inputValue();
+const home = async t => {
+  if (!await t.count('#tree')) await t.press('#rail ' + does('main'));
+  await t.press('#tree ' + does('project', { p: ROOM }));
+};
+
+export async function run(t) {
+  await t.start();
+  t.acts([
+    { when: /결과를 모아/, talk: '둘 다 끝났고 남은 쟁점은 없어요.' },
+    { when: /표 도구/, plan: { title: '표 만드는 도구 깔기' }, do: [{ ask: 'winget install --id Test.Table', why: '표를 만들려고' }, { end: '요약: 도구를 깔았어요.\n파일: 없음' }] },
+    { when: /간판/, plan: { title: '간판 고치기' }, do: [{ end: '요약: 간판 글을 세 줄로 줄였어요.\n파일: 없음' }] },
+    { when: /장부/, plan: { title: '장부 맞추기' }, do: [{ end: '요약: 이번 달 합계가 맞아요.\n파일: 없음' }] },
+    { when: /\d번째 글/, plan: { title: '글 다듬기' }, do: [{ end: '요약: 다듬었어요.\n파일: 없음' }] },
+  ]);
+  await t.post('/projects', { name: ROOM });
+  await t.press('#rail ' + does('main'));
+  await view(t, 'expert');   // 활동 칸은 간단히 보기에서는 숨는다
+  await starting(t);
+  await gathering(t);
+  await activity(t);
+  await turn(t);
+  await longer(t);
+}
+
+async function starting(t) {
+  await t.check('빈 프로젝트의 새 스레드: 맡길 일을 적지 않으면 시작하지 않고, 둘을 적으면 둘로 나뉘어 시작함', async () => {
+    await home(t);
+    await t.press('#messages ' + does('new'));
+    await t.press(layer('add-target'));
+    await t.write(`${LAYER} [data-title="0"]`, '간판');
+    await t.write(`${LAYER} [data-instruction="0"]`, '간판 글 써 줘');
+    await t.write(`${LAYER} [data-title="1"]`, '장부');
+    await t.press(layer('set-scope'));
+    await t.sees(/맡길 일을 적어 주세요/);
+    await t.write(`${LAYER} [data-instruction="1"]`, '장부 맞춰 줘');
+    await t.press(layer('set-scope'));
+    await t.gone(layer('set-scope'));
+    await t.heard('간판 글 써 줘');
+    await t.heard('장부 맞춰 줘');
+    await t.sees('#messages >> text=2 / 2', 30);
+  });
+  await t.check('대화 맨 위의 새 스레드: 이름을 적는 창이 나오고, 취소하면 아무것도 생기지 않음', async () => {
+    const had = (await t.threads()).length;
+    await home(t);
+    await t.press('#chat ' + does('new'));
+    await t.sees(`${LAYER} [data-title="0"]`);
+    await t.press(layer('dismiss'));
+    await t.gone(`${LAYER} [data-title="0"]`);
+    if ((await t.threads()).length !== had) throw Error('취소했는데 스레드가 생겼어요');
+  });
+}
+
+async function gathering(t) {
+  await t.check('결과 모아 묻기: 쓰는 칸에 물을 말이 적히고, 보내면 두 결과를 함께 받은 AI 가 답함', async () => {
+    await home(t);
+    await t.press('#messages ' + does('combine'));
+    await t.until(async () => /결과를 모아/.test(await entry(t)), '물을 말이 적히지 않아요');
+    await t.press('#composer ' + does('send'));
+    await t.sees('#messages >> text=남은 쟁점은 없어요', 20);
+    const asked = t.told('chat').find(l => /결과를 모아/.test(l.text));
+    for (const part of ['세 줄로 줄였어요', '합계가 맞아요']) if (!(asked.text + asked.told).includes(part)) throw Error('AI 가 받지 못한 결과: ' + part);
+  });
+  await t.check('나눈 요청의 줄: 누르면 스레드마다의 결과가 나오고, 대화 열기로 그 스레드로 감', async () => {
+    await home(t);
+    await t.press(t.page.locator('#messages ' + does('receipt')).first());
+    await t.sees(`${LAYER} >> text=이번 달 합계가 맞아요`);
+    await t.press(t.page.locator(layer('thread')).first());
+    await t.gone(`${LAYER} >> text=이번 달 합계가 맞아요`);
+    await t.sees('#messages >> text=간판 글을 세 줄로 줄였어요');
+  });
+}
+
+async function activity(t) {
+  const ready = async () => {
+    await home(t);
+    if (!await t.count('#activity')) await t.press('.panels ' + does('activity'));
+  };
+  await t.check('최근 활동의 줄: 누르면 그 결과가 검토 창에 뜸', async () => {
+    await ready();
+    const row = '#activity ' + does('look'), name = await t.attr(row, 'aria-label');
+    await t.press(row);
+    await t.same(() => t.text('#inspect-bar ' + does('pick-job')), name, '다른 결과가 떴어요');
+  });
+  await t.check('최근 활동 이름: 누르면 기록 화면으로 감', async () => {
+    await ready();
+    await t.press('#activity ' + does('history'));
+    await t.same(() => t.attr('#rail ' + does('history'), 'aria-current'), 'page', '기록 화면이 아니에요');
+    await t.press('#rail ' + does('main'));
+  });
+  await t.check('활동 칸의 터미널: 누르면 검토 창에 터미널이 열림', async () => {
+    await ready();
+    await t.press('#activity ' + does('terminal'));
+    await t.same(() => t.attr('#inspect-tabs ' + does('inspect-tab', { tab: 'terminal' }), 'aria-pressed'), 'true', '터미널이 열리지 않아요');
+  });
+}
+
+async function turn(t) {
+  await t.check('쓰는 칸 위의 내 차례: 이름을 누르면 그 스레드로 가고, 확인하기에서 허용하면 이어서 끝남', async () => {
+    const asked = await t.give('표 도구 깔아 줘', { room: ROOM, want: 'me' });
+    await home(t);
+    await t.press('#decision ' + does('thread'));
+    await t.same(() => t.count('#decision ' + does('thread')), 0, '그 스레드로 가지 않아요');
+    await home(t);
+    await t.press('#decision ' + does('decision-details'));
+    await t.press(t.page.locator('#mn [data-act=need]', { hasText: '허용' }));
+    await t.phase(asked.id, 'new');
+    await t.gone('#decision ' + does('decision-details'));
+  });
+}
+
+async function longer(t) {
+  await t.check('이전 내용 보기: 대화가 길면 맨 위에 나오고, 누르면 처음 한 말까지 보임', async () => {
+    const first = '#messages >> text=스레드별로 맡긴 요청';
+    for (let i = 1; i <= 4; i++) await Promise.all([1, 2, 3, 4, 5].map(k => t.post('/capture', { text: `${i * 10 + k}번째 글 다듬어 줘`, from: 'windows', room: ROOM })));
+    await t.until(async () => (await t.threads()).filter(l => l.phase === 'run').length === 0 && t.told('work').filter(l => /번째 글/.test(l.text)).length >= 20, '맡긴 것이 끝나지 않아요', 80);
+    await home(t);
+    await t.sees('#messages ' + does('earlier'), 15);
+    if (await t.count(first)) throw Error('줄이지 않고 모두 보여요');
+    await t.press('#messages ' + does('earlier'));
+    await t.sees(first, 10);
+    await t.gone('#messages ' + does('earlier'));
+  }, { seconds: 120 });
+}

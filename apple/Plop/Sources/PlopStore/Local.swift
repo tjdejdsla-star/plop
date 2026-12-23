@@ -86,6 +86,8 @@ public nonisolated final class LocalTransport: Transport {
         request.httpMethod = call.method.rawValue
         request.httpBody = call.body
         for (name, value) in call.headers { request.setValue(value, forHTTPHeaderField: name) }
+        // 이 컴퓨터 앞에서만 바꾸는 설정은 본체가 어디서 온 요청인지까지 본다
+        if call.path.hasPrefix("/internal/direct") { request.setValue("http://127.0.0.1:\(port)", forHTTPHeaderField: "origin") }
         return request
     }
 

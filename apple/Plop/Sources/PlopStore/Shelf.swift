@@ -71,9 +71,20 @@ import PlopData
         loading = Task { await load() }
     }
 
+    /// 보는 화면이 없어도 낡았으면 한 번 가져온다.
+    public func know() {
+        if isStale { refresh() }
+    }
+
     /// 다 가져올 때까지 기다린다(끌어내려 새로 고치기).
     public func reload() async {
         refresh()
+        await loading?.value
+    }
+
+    /// 가진 것이 새것이 될 때까지 기다린다. 이미 새것이면 묻지 않는다.
+    public func settle() async {
+        if isStale, loading == nil { refresh() }
         await loading?.value
     }
 

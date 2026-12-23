@@ -54,7 +54,7 @@ nonisolated struct WaterTiles: Sendable {
         stamp(bit, on: \.visible, at: at, half: Point(edge, edge), radius: edge)
         stamp(bit, on: \.near, at: at, half: Point(reach, reach), radius: reach)
         let off = Point(0.20, 0.40) * r + Point(0.22, 0.40) * high + Point(Double(scene.light.z), Double(scene.light.w)) * (0.12 * r)
-        let cast = r * (1 + stretch) + join * 0.6 + 8 + max(largest * 0.62, 14)
+        let cast = r * (1 + stretch + wave) + join * 0.6 + 8 + max(largest * 0.62, 14)
         stamp(bit, on: \.shadow, at: at + off, half: Point(cast, cast), radius: cast)
     }
 

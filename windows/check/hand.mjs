@@ -1,12 +1,14 @@
 // 사람 노릇: 누르고, 쓰고, 보고, 기다리고, 됐는지 장부에 적는다. 화면마다의 점검(areas/)은 이것만 쓴다.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { nap, until, WIN } from './plop.mjs';
+import { SECOND, nap, until, WIN } from './plop.mjs';
 
 /// 단추를 하는 일의 이름으로 찾는 글: does('send'), does('set-scope', { value: 'all' })
 export const does = (name, more = {}) => `[data-do="${name}"]` + Object.entries(more).map(([k, v]) => `[data-${k}="${v}"]`).join('');
 /// 요청을 도중에 그만둔 것. 화면을 옮기면 늘 생긴다
 const LEFT = 'net::ERR_ABORTED';
+/// 긴 까닭은 처음과 끝만. 누르지 못한 까닭(무엇에 덮였는지)은 끝에 있다
+const brief = lines => (lines.length > 12 ? [...lines.slice(0, 4), '…', ...lines.slice(-7)] : lines).join('\n');
 
 export class Hand {
   constructor(plop, ledger) {
@@ -18,6 +20,20 @@ export class Hand {
   /// 켠다. 켤 때마다 자료가 비어 있다.
   async start(how) {
     await this.plop.start(how);
+    this.listen();
+  }
+
+  /// 껐다가 같은 자료로 다시 켠다. between 은 꺼져 있는 동안 할 것.
+  async restart(between) {
+    await this.stop();
+    await between?.();
+    await this.plop.wake();
+    await this.plop.open(false);
+    this.listen();
+  }
+
+  /// 화면이 틀리거나 요청이 안 되면 적어 둔다.
+  listen() {
     const p = this.page, wrong = text => this.errors.push(text);
     p.on('pageerror', e => wrong('화면이 틀림: ' + (e.stack || e)));
     p.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource') || m.text().startsWith('plop')) wrong('화면의 기록: ' + m.text()); });
@@ -39,10 +55,10 @@ export class Hand {
     this.errors.length = 0;
     try {
       let late;
-      await Promise.race([how(), new Promise((_, no) => { late = setTimeout(() => no(Error(`${seconds}초 안에 끝나지 않았어요`)), seconds * 1000); })]).finally(() => clearTimeout(late));
+      await Promise.race([how(), new Promise((_, no) => { late = setTimeout(() => no(Error(`${seconds}초 안에 끝나지 않았어요`)), seconds * SECOND); })]).finally(() => clearTimeout(late));
       await nap(60);
     } catch (e) {
-      why = String(e.message || e).replace(/\x1b\[\d+m/g, '').split('\n').slice(0, 8).join('\n');
+      why = brief(String(e.message || e).replace(/\x1b\[\d+m/g, '').split('\n'));
     }
     why = [why, ...new Set(this.errors.filter(e => !fine?.test(e)))].filter(Boolean).join('\n');
     if (why) await this.shot(what).catch(() => {});
@@ -96,7 +112,7 @@ export class Hand {
   }
 
   // ---- 보기
-  async sees(what, seconds = 8) { await this.find(what).first().waitFor({ timeout: seconds * 1000 }).catch(() => { throw Error(`보이지 않아요: ${what}`); }); }
+  async sees(what, seconds = 8) { await this.find(what).first().waitFor({ timeout: seconds * SECOND }).catch(() => { throw Error(`보이지 않아요: ${what}`); }); }
   async gone(what, seconds = 8) { await this.until(async () => !(await this.count(what)), `사라지지 않아요: ${what}`, seconds); }
   async count(what) { return this.find(what).count(); }
   async text(what, nth = 0) { return (await this.find(what).nth(nth).innerText()).trim(); }
@@ -111,7 +127,7 @@ export class Hand {
 
   // ---- 창과 자리
   size(width, height) { return this.plop.size(width, height); }
-  async reload() { this.ledger.add(await this.page.evaluate(() => plopSeen.take())); await this.page.reload(); }
+  async reload() { this.ledger.add(await this.page.evaluate(() => plopSeen.take())); await this.page.reload({ timeout: 40000 }); }
   outside(how, want) { return this.plop.outside(how, want); }
   download(how) { return this.plop.download(how); }
 
@@ -125,6 +141,16 @@ export class Hand {
   acts(list) {
     writeFileSync(this.plop.acts, JSON.stringify(list, (k, v) => (v instanceof RegExp ? v.source : v)));
   }
+
+  /// AI 가 지금까지 받은 것을 차례대로: { how, text 받은 말, told 함께 온 안내, account }. how 는 'work' 맡은 일, 'chat' 대화, 'short' 짧은 물음이고 안 적으면 모두.
+  told(how) {
+    const folder = this.plop.acts + '.told';
+    const all = existsSync(folder) ? readdirSync(folder).filter(n => n.endsWith('.json')).sort().map(n => JSON.parse(readFileSync(join(folder, n), 'utf8'))) : [];
+    return how ? all.filter(l => l.how === how) : all;
+  }
+
+  /// 그 글들이 모두 든 일을 AI 가 받을 때까지.
+  heard(...words) { return this.until(() => this.told('work').some(l => words.every(w => l.text.includes(w))), 'AI 가 받지 못했어요: ' + words.join(' / '), 30); }
 
   /// 지금 있는 스레드(GET /threads 의 줄).
   async threads() { return (await this.get('/threads')).threads; }

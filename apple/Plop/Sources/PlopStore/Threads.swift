@@ -7,9 +7,9 @@ import PlopData
     public private(set) var pending: [Chat] = []
     public private(set) var running: [Chat] = []
 
-    /// 작업실의 줄들. 고른 묶음대로 이미 나누어 늘어놓았다.
-    public private(set) var piles: [Bench.Pile] = []
-    public var group = Bench.Group.none { didSet { if group != oldValue { pile() } } }
+    /// 작업실의 줄들. 고른 대로 이미 거르고 묶고 늘어놓았다.
+    public let board = Board()
+    public var piles: [Bench.Pile] { board.piles }
 
     public let bench: Shelf<[Bench]>
     public let archived: Shelf<[Chat]>
@@ -30,25 +30,28 @@ import PlopData
         self.wire = wire
         self.nudges = nudges
         let desk = desk
-        bench = nudges.shelf(wire, API.bench, on: ["bench", "inbox"], keeps: true) { desk.threads?.pile($0) }
+        bench = nudges.shelf(wire, API.bench, on: ["bench", "inbox"], keeps: true) { desk.threads?.arrive($0) }
         archived = nudges.shelf(wire, API.threads(archived: true, limit: 200), on: [])
         trash = nudges.shelf(wire, API.trash, on: [])
         desk.threads = self
-        pile()
-    }
-
-    private func pile(_ rows: [Bench]? = nil) {
-        let new = Bench.piles(rows ?? bench.value ?? [], by: group)
-        if piles != new { piles = new }
+        board.take(bench.value ?? [])
     }
 
     func take(_ world: World, sending: [Sending]) {
         if pending != world.pending { pending = world.pending }
-        if running != world.running { running = world.running }
+        if running != world.running {
+            running = world.running
+            board.take(running: running)
+        }
         let old = self.world
         self.world = world
         self.sending = sending
         for chat in chats() { chat.take(world, before: old, sending: sending) }
+    }
+
+    private func arrive(_ rows: [Bench]) {
+        board.take(rows)
+        for row in rows { open[row.id]?.chat?.take(row) }
     }
 
     func hear(_ stream: PlopData.Stream) {
@@ -88,6 +91,10 @@ import PlopData
     /// 위에서 아래로 그대로 그린다.
     public private(set) var items: [Item] = []
     public private(set) var sending: [Sending] = []
+    /// 지금 도는 일. 없으면 nil.
+    public private(set) var going: Int?
+    /// plop 이 답을 쓰는 중이다.
+    public private(set) var isAnswering = false
     /// 쓰다 만 말. 다른 기기에서도 이어 쓴다.
     public private(set) var draft: String
 
@@ -113,9 +120,15 @@ import PlopData
 
     public var isLoading: Bool { detail.isLoading }
     public var fault: Fault? { detail.fault }
+    /// 지웠거나 없는 스레드. 다시 물어도 같은 답이 온다.
+    public var isGone: Bool {
+        if case .refused(status: 404, _) = fault { items.isEmpty } else { false }
+    }
 
     /// 보이는 동안 붙어 있는다.
     public func watch() async { await detail.watch() }
+    /// 열지 않고 한 번만 읽는다(목록에서 메모를 고칠 때).
+    public func know() async { await detail.reload() }
 
     private func arrive(_ new: Detail) {
         whole = new
@@ -130,16 +143,44 @@ import PlopData
         var new: [Item] = []
         new.reserveCapacity(whole.items.count + 4)
         var line = DayLine()
-        for item in whole.items {
+        // 옛 본체는 같은 일을 맡긴 것으로 한 번, 도는 차례나 결과로 또 한 번 준다
+        let told = Set(whole.items.compactMap(\.turn))
+        var steps: [Int: [Step]] = [:]
+        for var item in whole.items {
+            if case .work(let work) = item, told.contains(work.job) {
+                steps[work.job] = work.steps
+                continue
+            }
+            // 멈춘 차례에는 단계가 안 온다. 맡길 때의 것에 어디까지 했는지가 적혀 있다
+            if case .step(var run) = item, run.steps.isEmpty, let known = steps[run.job] {
+                run.steps = known
+                item = .step(run)
+            }
             if let day = line.turn(to: item.at) { new.append(.day(day)) }
             new.append(streams.isEmpty ? item : flow(item))
         }
         if items != new { items = new }
+        let job = Self.going(new)
+        if going != job { going = job }
+        let writes = new.last?.said.map { !$0.isMine && !$0.isDone } ?? false
+        if isAnswering != writes { isAnswering = writes }
+    }
+
+    private static func going(_ items: [Item]) -> Int? {
+        for item in items.reversed() {
+            switch item {
+            case .step(let run): return run.hasFailed || run.state == .failed || run.state == .done ? nil : run.job
+            case .work(let work) where work.phase == .working: return work.job
+            case .result: return nil
+            default: continue
+            }
+        }
+        return nil
     }
 
     /// 쓰는 중인 답을 지금까지 온 글로 바꾼다.
     private func flow(_ item: Item) -> Item {
-        guard case .said(var said) = item, !said.isDone, let stream = streams[said.id] else { return item }
+        guard case .said(var said) = item, !said.isDone, let id = said.id, let stream = streams[id] else { return item }
         said.text = stream.text
         said.isDone = stream.isDone
         said.hasFailed = stream.hasFailed
@@ -176,6 +217,13 @@ import PlopData
 
     // MARK: 쓰다 만 말
 
+    /// 다른 기기에서 쓴 말이 닿았다. 여기서 고치는 중이면 두고, 아니면 받는다.
+    func take(_ row: Bench) {
+        guard row.rev > rev, saving == nil else { return }
+        rev = row.rev
+        if draft != row.draft { draft = row.draft }
+    }
+
     /// 한 글자마다 부른다. 멈춘 뒤에 한 번만 보낸다.
     public func write(_ text: String) {
         guard draft != text else { return }
@@ -185,6 +233,7 @@ import PlopData
             try? await Task.sleep(for: .milliseconds(800))
             guard !Task.isCancelled else { return }
             await save()
+            if !Task.isCancelled { saving = nil }
         }
     }
 
@@ -204,6 +253,11 @@ import PlopData
 extension Item {
     var said: Said? {
         if case .said(let said) = self { said } else { nil }
+    }
+
+    /// 도는 차례나 결과로 보이는 일.
+    var turn: Int? {
+        if case .work = self { nil } else { job }
     }
 
     var job: Int? {

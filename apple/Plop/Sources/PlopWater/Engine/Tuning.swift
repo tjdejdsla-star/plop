@@ -108,6 +108,8 @@ nonisolated enum Tuning {
         static let thin = 0.9, thread = 0.6                 // 끊기기 직전의 실
         static let widest = 44.0
         static let settle = 12.0, thinning = 45.0, apart = 26.0      // 폭이 따라가는 빠르기
+        static let pinned = 1.5, pinnedRun = 0.13, pinnedRunMost = 14.0, pinnedPull = 300.0  // 바닥에 붙은 방울의 목은 달릴수록 길게 끌린다
+        static let pinnedSize = 1.9, pinnedFollow = 170.0, tailTip = 0.032, tailStretch = 0.034
         static let skin = 0.7, skinFollow = 60.0, skinTouch = 2.5, skinLeave = 8.0  // 살갗만 닿고 섞이지 않을 때
     }
 
@@ -135,16 +137,29 @@ nonisolated enum Tuning {
         static let letGo = 1.4
     }
 
-    /// 빠르게 끌고 간 자리에 남는 물. 한 번에 많아야 둘.
+    /// 끌고 간 자리에 남는 물. 뒤끝이 끌리다 물이 모이면 끊겨 남고, 곧 쪼로로 따라 들어온다. 한 번에 많아야 넷.
     enum Trail {
-        static let most = 2, first = (0.7, 0.95), next = (1.5, 2.1), speed = 1.8
-        static let big = (0.020, 0.032), small = (0.009, 0.015)
-        static let behind = 0.62, keep = 0.35, ahead = 0.16
-        static let pull = 46.0, drag = 14.0, flow = 14.0, jolt = 1.2, recoil = 0.5
-        static let stay = (0.42, 0.70), longer = 0.8        // 잠깐 남았다가 따라온다
-        static let creep = 26.0                             // 남아 있는 동안에도 조금씩 끌린다
-        static let meetAfter = 0.15, meetGap = 0.5, meetSpeed = 20.0  // 몸이 다시 다가오면 기다리지 않고 붙는다
-        static let apart = 0.16, brisk = 0.9
+        static let most = 4
+        static let size = 4.4, sizeMore = 7.2, sizeEven = 0.35       // 남는 방울의 반지름. 작은 것이 더 잦다
+        static let need = 0.60, needSize = 0.15, uneven = (-0.14, 0.26), first = 0.8  // 물이 모이는 길(반지름 기준). 큰 방울일수록 길다
+        static let from = 0.7, over = 2.2                   // 이보다 천천히 끌면 물이 뒤처지지 않는다
+        static let tailFrom = 0.35, tailOver = 0.65, tailTip = 0.05, tailSize = 8.0, tailStretch = 0.02  // 끊기기 전에 끌리는 뒤끝
+        static let aside = 0.30, inset = 0.55, filled = 0.4 // 떨어지는 자리와, 그때 이미 찬 물
+        static let keep = 0.22, flow = 26.0, drag = 24.0, jolt = 1.3, recoil = 0.5
+        static let room = 1.5                               // 남은 방울 위에는 겹쳐 남지 않는다
+        static let bead = (2.6, 3.6), beadFrom = 7.0, beadOdds = 0.5, beadGap = (4.0, 7.0), beadFilled = 0.6  // 굵은 목이 끊긴 자리의 아주 작은 방울
+        static let settled = 0.10, stay = (0.50, 0.72)      // 끊긴 뒤 머무는 시간
+        static let slow = 1.1, slowFor = 0.13, slowStay = 0.34, freeStay = 0.26  // 몸이 느려지거나 손을 놓으면 일찍 돌아온다
+        static let apart = (0.045, 0.075), brisk = 1.7      // 가까운 것부터 하나씩 잇달아
+        static let metGap = (0.4, 3.0), metSpeed = 15.0, stuck = 0.32, metBrisk = 1.5  // 몸이 되돌아와 닿거나 끝내 안 끊기면 그대로 먹힌다
+    }
+
+    /// 남았던 방울이 지나온 길을 밟아 달려오는 빠르기.
+    enum Chase {
+        static let stride = 22.0
+        static let near = 5.2, far = 6.2, most = 24.0
+        static let nearFrom = 0.35, nearOver = 1.6          // 이만큼 가까워지면 길을 버리고 곧장 다가간다
+        static let gain = 24.0, start = 0.08, depthFollow = 6.0
     }
 
     /// 답이 담기는 말풍선.

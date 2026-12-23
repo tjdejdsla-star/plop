@@ -139,6 +139,9 @@ impl Store {
             if let Some(a) = self.one("SELECT * FROM msgs WHERE reply_to=? AND dir='out' ORDER BY id LIMIT 1", [mid]) {
                 return Some(json!({"status": "answered", "id": a.i("id"), "text": a.s("text"), "option": a.json("options")}));
             }
+            if m.s("status") == "closed" {
+                return Some(json!({"status": "expired"})); // 답하지 않고 내 차례에서 뺐다
+            }
             if m.s("status") == "expired" || m.of("expires").is_some_and(|e| now() >= e) {
                 if self.x("UPDATE msgs SET status='expired' WHERE id=? AND status!='expired'", [mid]) > 0 {
                     self.changed();

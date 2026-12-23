@@ -12,7 +12,7 @@ function In-Records($do) {
 }
 function Kept-Notices { In-Records '$all.GetHistory("plop.app") | ForEach-Object { $_.Content.GetXml() }' }
 function Forget-Notices { $null = In-Records '$all.Clear("plop.app")' }
-function Notice-Kept($pattern) { Until { $all = Kept-Notices; if ($all -match $pattern) { $all } } { "알림 기록에 없어요($pattern): $(Kept-Notices)" } 20 }
+function Notice-Kept($pattern) { Until { $all = Kept-Notices; if ($all -match $pattern) { $all } } { "알림 기록에 없어요($pattern, 지금 $(if ([Win]::Locked()) { '잠김' } else { '풀림' })): $(Kept-Notices)" } 20 }
 
 Check '잠그지 않았을 때: 내용 가리기를 켜 두어도 알림에 무슨 일인지 적힘' {
     Forget-Notices
@@ -20,9 +20,15 @@ Check '잠그지 않았을 때: 내용 가리기를 켜 두어도 알림에 무�
     $null = Give '제주 여행 일정 짜 줘'
     $null = Notice-Kept '제주 여행 짜기'
 }
-Add-Type -Name Lock -Namespace Plop -MemberDefinition '[DllImport("user32")] public static extern bool LockWorkStation();'
-$null = [Plop.Lock]::LockWorkStation()
-$shut = try { $null = Until { Get-Process LogonUI -ErrorAction SilentlyContinue } '' 10; $true } catch { $false }
+# 잠근다(Win+L). 가상 기계가 듣지 않으면 연결을 끊는다: 사용자 전환과 같아서, 쓰던 자리는 잠긴 채 뒤에서 이어진다
+foreach ($how in { [Win]::LockWorkStation() }, { tsdiscon.exe }) {
+    Write-Host "     잠그기: $(& $how)"
+    if ((Wait-For { [Win]::Locked() } 8) -lt 0) { continue }
+    Start-Sleep 5   # 비밀번호가 없는 가상 기계는 잠기자마자 풀리기도 한다
+    $shut = [Win]::Locked()
+    Write-Host "     5초 뒤: $(if ($shut) { '잠긴 채' } else { '저절로 풀림' })"
+    if ($shut) { break }
+}
 if (-not $shut) { Cannot '잠긴 동안 온 알림의 내용 가리기' '점검하는 윈도우가 잠기지 않아요. 잠겼을 때 무엇이 남는지는 시험(toast.rs)이 봐요.'; return }
 Check '잠긴 동안 끝난 일: 내용 가리기를 켜 두면 끝났다고만 적힘' {
     Forget-Notices

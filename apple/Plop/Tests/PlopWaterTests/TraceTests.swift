@@ -3,7 +3,7 @@ import Testing
 
 /// 새로 쓴 물리가 승인된 움직임과 같은지 기록과 견준다.
 struct TraceTests {
-    @Test func the_reference_is_complete() { #expect(Reference.all.count == 44) }
+    @Test func the_reference_is_complete() { #expect(Reference.all.count == 45) }
 
     @Test(arguments: Reference.all)
     @concurrent nonisolated func every_gesture_moves_as_approved(_ wanted: Reference) async {

@@ -54,7 +54,7 @@ fn extra(b: &Booked, at: f64) -> String {
         bits.push("새 메일이 있을 때만".into());
     }
     if b.quiet {
-        bits.push("달라진 게 없으면 알리지 않고 같은 줄에 이어서".into());
+        bits.push("달라진 게 없으면 알리지 않고 같은 스레드에 이어서".into());
     }
     if let Some(p) = &b.project {
         bits.push(format!("{p} 프로젝트에서"));

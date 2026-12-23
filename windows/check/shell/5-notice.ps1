@@ -8,7 +8,7 @@ $asks = @{ when = '설치'; plan = @{ title = '사진 정리 도구 설치하기
         @{ end = "다 했어요.`n`n요약: 도구를 깔았어요.`n파일: 없음"; refused = "다 했어요.`n`n요약: 허락이 없어 깔지 않았어요.`n파일: 없음" }) }
 $ends = @{ when = '제주'; plan = @{ title = '제주 여행 짜기' }; do = @(@{ wait = 3 }, @{ end = "성산 일출봉부터 가요.`n`n요약: 사흘 일정을 짰어요.`n파일: 없음" }) }
 $picks = @{ when = '골라'; plan = @{ title = '표지 고르기' }; do = @(
-        @{ choose = @{ question = '표지는 어느 색이 좋아요?'; options = @(@{ label = '파랑' }, @{ label = '초록' }); recommended = 0 }; wait = 40 },
+        @{ choose = @{ q = '표지는 어느 색이 좋아요?'; options = @(@{ label = '파랑' }, @{ label = '초록' }); rec = 0 }; wait = 40 },
         @{ end = "다 했어요.`n`n요약: 표지를 골랐어요.`n파일: 없음" }) }
 $fails = @{ when = '망가'; plan = @{ title = '망가지는 일' }; do = @(@{ fail = '프로그램이 갑자기 멈췄어요' }) }
 $drops = @{ when = '지워'; plan = @{ title = '안 쓰는 도구 지우기' }; do = @(
@@ -17,7 +17,12 @@ $drops = @{ when = '지워'; plan = @{ title = '안 쓰는 도구 지우기' }; 
 Acts $asks, $drops, $ends, $picks, $fails
 
 # 보이는 알림에서 그 글이 든 것
-function Notice-With($pattern) { Parts | Where-Object { $_.Current.Name -match $pattern -and -not $_.Current.IsOffscreen } | Select-Object -First 1 }
+function Notice-With($pattern) {
+    $part = Parts | Where-Object { $_.Current.Name -match $pattern -and -not $_.Current.IsOffscreen } | Select-Object -First 1
+    if ($part) { $part } else { Let-Go }
+}
+# 누른 자리에 이어서 뜬 알림은 글쇠를 들고 있어 저절로 들어가지 않고, 다음 알림은 그 뒤에서 기다린다. 사람처럼 바탕 화면의 빈 곳을 눌러 놓아준다
+function Let-Go { if ([Win]::Title([Win]::GetForegroundWindow()) -match '^(New notification|새 알림)') { Click-Desktop } }
 # 알림이 뜨면 그 부분을 누른다. 밀려 들어오는 움직임이 끝난 뒤에
 function Press-Notice($pattern, $limit = 30) {
     $null = Until { Notice-With $pattern } "알림이 뜨지 않아요: $pattern" $limit
@@ -26,7 +31,10 @@ function Press-Notice($pattern, $limit = 30) {
     Must $part "누르기 앞에 알림이 사라졌어요: $pattern"
     $r = $part.Current.BoundingRectangle
     Click ([IntPtr]::Zero) ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2)
+    Step-Aside
 }
+# 마우스가 얹혀 있어도 알림은 들어가지 않는다
+function Step-Aside { [Win]::Move(960, 300) }
 function Center-Open { [bool](Notice-With '^(Notification Center|알림 센터)') }
 function Result-Of($t) { (Ask-Plop "/jobs/$((Ask-Plop '/state').done[0].id)").job.result_text }
 function Pending { @((Ask-Plop '/state').asks) }
@@ -67,6 +75,7 @@ Check '허용을 둘이 함께 기다릴 때 한 알림에서 허용을 누르�
     $said, $yes = (Notice-With '사진 크기를 한 번에|안 쓰는 도구를 걷어').Current.Name, (Notice-With '^허용$')
     $mine, $other = if ($said -match '사진') { $add, $drop } else { $drop, $add }
     Click-Part ([IntPtr]::Zero) $yes
+    Step-Aside
     $null = Phase $mine.id 'new'
     Must (@(Pending).Count -eq 1 -and (Threads | Where-Object id -eq $other.id).phase -eq 'me') "누르지 않은 것까지 답이 갔어요(누른 알림: $said)"
     $null = Tell-Plop "/ask/$((Pending)[0].id)" @{ allow = $false }
@@ -98,7 +107,7 @@ Check '일이 잘못되면: 알림이 뜸' {
 Check '창을 보고 있을 때 끝나면: 알림이 뜨지 않음' {
     Start-Sleep 7   # 앞의 알림이 들어갈 때까지
     $null = Open-Plop
-    $null = Until { [Win]::GetForegroundWindow() -eq (Window) } '창이 앞에 있지 않아요'
+    Front-Window
     $null = Give '제주 여행 일정 또 짜 줘'
     Never { Notice-With '제주 여행 짜기' } '보고 있는데 알림이 떴어요' 5
     Close-Window

@@ -12,16 +12,26 @@ pub fn key(id: i64) -> String {
     format!("sched_runs:{id}")
 }
 
-/// 한 차례를 기록한다. 건너뛴 차례면 skipped.
-pub fn log(s: &Store, id: i64, note: &str, jobs: &[i64], manual: bool, skipped: bool) {
+/// 한 차례를 기록한다. made 는 그 차례에 생긴 것. 건너뛴 차례면 skipped.
+pub fn log(s: &Store, id: i64, note: &str, made: &Value, manual: bool, skipped: bool) {
     let mut items: Vec<Value> = s.get(&key(id)).as_array().cloned().unwrap_or_default();
-    let mut it = json!({"at": now() as i64, "jobs": jobs, "note": note, "manual": manual});
+    let mut it = json!({"at": now() as i64, "jobs": row::jobs(made), "note": note, "manual": manual});
+    if let Some(reply) = made["talk"].as_i64() {
+        it["talk"] = json!(reply);
+    }
     if skipped {
         it["skipped"] = json!(true);
     }
     items.push(it);
     let from = items.len().saturating_sub(KEEP);
     s.set(&key(id), json!(items[from..]));
+}
+
+/// 대화가 뒤늦게 맡긴 일을 그 차례에 적는다.
+pub fn tie(s: &Store, id: i64, reply: i64, jobs: &[i64]) {
+    let mut items: Vec<Value> = s.get(&key(id)).as_array().cloned().unwrap_or_default();
+    items.iter_mut().filter(|it| it["talk"] == reply).for_each(|it| it["jobs"] = json!(jobs));
+    s.set(&key(id), json!(items));
 }
 
 fn marks(n: usize) -> String {
@@ -32,7 +42,7 @@ fn jobs_of(it: &Value) -> Vec<i64> {
     if it["skipped"] == true {
         return vec![];
     }
-    it["jobs"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect()
+    row::jobs(it)
 }
 
 fn jobs(s: &Store, ids: &[i64]) -> Vec<Value> {

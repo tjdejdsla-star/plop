@@ -138,7 +138,7 @@ func body(_ call: Call?) -> JSON { call?.body.flatMap { JSON(reading: $0) } ?? .
             "msgs": [["id": 3, "text": "몇 시가 좋아요?", "status": "waiting"], ["id": 4, "text": "알려 드려요"]],
             "inbox": ["count": 3, "new": 2, "pending": [["id": 11, "title": "표", "phase": "me", "need": ["kind": "ask", "text": "실행할까요?", "ref": "ask:7"]]]],
         ])
-        #expect(plop.work.count == 3 && plop.work.turns.map(\.id) == ["thread:11", "ask:8", "news:3"])
+        #expect(plop.work.count == 3 && plop.work.turns.map(\.id) == ["ask:7", "ask:8", "msg:3"])
         #expect(plop.work.fresh == 2)
     }
 }
@@ -200,10 +200,10 @@ func body(_ call: Call?) -> JSON { call?.body.flatMap { JSON(reading: $0) } ?? .
         #expect(plop.work.jobs.map(\.phase.isOver) == [false, false, false, true])
         #expect(plop.work.count == 1 && plop.home.rows.count == 7 && plop.auto.bookings.count == 1)
         await plop.threads.bench.reload()
-        #expect(plop.threads.piles.first?.rows.map(\.id) == [11, 12, 13, 14])
+        #expect(plop.threads.piles.flatMap(\.rows).map(\.id) == [11, 12, 13, 14])
         let chat = plop.threads.open(11)
         await chat.detail.reload()
-        #expect(chat.items.map(\.id) == ["day:\(Moment.day(.now))", "opened", "talk:3", "job:41:0"])
+        #expect(chat.items.map(\.id) == ["day:\(Moment.day(.now))", "talk:3", "job:41:0"])
         await plop.memos.page.reload()
         await plop.projects.cards.reload()
         #expect(plop.memos.page.value?.items.count == 2 && plop.projects.cards.value?.count == 2)

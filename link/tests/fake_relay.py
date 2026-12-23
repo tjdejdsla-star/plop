@@ -14,6 +14,7 @@ import ssl
 import struct
 import sys
 import threading
+import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "server"))
 import linkcrypto as lc
@@ -30,6 +31,7 @@ class FakeRelay:
         self.port = port
         self.hosts, self.clients = {}, {}   # 방 -> 줄,  (방, 번호) -> 줄
         self.boxes, self.notes = {}, []     # 알림 상자, 보내 달라고 받은 것
+        self.shared = {}                    # 맡아 둔 결과 링크: 번호 -> 잠긴 글
         self.dials = []                     # PC 가 붙은 때마다 {"room", "headers"}
         self.pings = 0
         self.refuse = 0                     # 0 이 아니면 PC 를 이 번호로 거절
@@ -86,11 +88,12 @@ class FakeRelay:
         m = re.match(r"^/v1/(host|client)/([a-z2-7]{26})$", path)
         if m and hdrs.get("upgrade", "").lower() == "websocket":
             return (self.host if m[1] == "host" else self.client)(sock, hdrs, rest, m[2])
-        if method == "POST" and path == "/v1/push/send":
+        take = {"/v1/push/send": self.push, "/v1/share/put": self.put, "/v1/share/stop": self.unshare}.get(path)
+        if method == "POST" and take:
             want = int(hdrs.get("content-length") or 0)
             while len(rest) < want:
                 rest += sock.recv(65536)
-            return answer(sock, *self.push(json.loads(rest)))
+            return answer(sock, *take(json.loads(rest)))
         answer(sock, 404, {"ok": False, "error": "not-found"})
 
     def push(self, d):
@@ -102,6 +105,16 @@ class FakeRelay:
             return 404, {"ok": False, "error": "gone", "gone": True}
         self.notes.append(d)
         return 200, {"ok": True}
+
+    def put(self, d):
+        """결과 링크 하나를 맡는다."""
+        sid = lc.b64u(os.urandom(16))
+        self.shared[sid] = d["c"]
+        return 200, {"ok": True, "id": sid, "until": (time.time() + d["days"] * 86400) * 1000}
+
+    def unshare(self, d):
+        gone = self.shared.pop(d["id"], None) is None
+        return (404, {"ok": False, "error": "gone"}) if gone else (200, {"ok": True})
 
     def host(self, sock, hdrs, rest, room):
         tok = hdrs.get("authorization", "")[7:]

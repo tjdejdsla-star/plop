@@ -125,6 +125,8 @@ public final class WaterDirector {
 
     /// 물소리. 물방울이 보일 때만 난다.
     public var sound: WaterSound { get { sounds.setting } set { sounds.setting = newValue } }
+    /// 손끝의 톡. 설정에서 껐으면 거짓.
+    @ObservationIgnored public var touches = true
 
     // MARK: 손
 
@@ -209,7 +211,7 @@ public final class WaterDirector {
         if isHolding != (mind.kept != nil) { isHolding = mind.kept != nil }
         if mind.letters != nil { flight = (flight ?? 0) + 1 } else if flight != nil { flight = nil }
         for item in mind.felt {
-            haptics.play(item)
+            if touches { haptics.play(item) }
             sounds.play(item, pan: pan(of: item))
         }
         mind.felt.removeAll(keepingCapacity: true)

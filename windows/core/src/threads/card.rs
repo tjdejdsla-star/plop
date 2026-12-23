@@ -44,12 +44,15 @@ pub fn card(s: &Store, page: &Page, t: &Row) -> Value {
     d["phase"] = json!(p.name);
     d["need"] = p.need.clone();
     d["steps"] = json!(p.steps);
-    // 줄 밑의 한 줄: 내 차례면 부탁, 하는 중이면 지금 하는 것, 새 결과면 결과
+    // 줄 밑의 한 줄: 내 차례면 부탁, 하는 중이면 지금 하는 것, 끝났으면 결과
     d["sub"] = match p.name {
-        "done" => json!(""),
+        "done" => json!(p.result),
         "me" => p.need["sub"].clone(),
         _ => json!(p.now),
     };
+    if let Some(e) = page.latest(id).filter(|_| p.name == "run").and_then(first) {
+        d["early"] = e;
+    }
     d["title_by"] = json!(t.os("title_by").unwrap_or("auto"));
     if let Some(e) = flow::end(page, t, &p) {
         d["end"] = e;
@@ -59,6 +62,13 @@ pub fn card(s: &Store, page: &Page, t: &Row) -> Value {
         d["title"] = json!(title);
     }
     d
+}
+
+/// 확인이 남았어도 먼저 나온 결과.
+fn first(j: &Row) -> Option<Value> {
+    let (state, _) = super::finish::early(j)?;
+    let head = plain(flow::j_head(j, &text::report(j)), Some(90));
+    Some(json!({"state": state, "job": j.i("id"), "result": head}))
 }
 
 /// 최근 일 넷을 맡은 AI 갈래(최근 것 먼저).
@@ -89,7 +99,7 @@ pub fn row(s: &Store, id: i64) -> Option<Row> {
 
 /// 없는 스레드를 가리켰을 때.
 pub fn must(s: &Store, id: i64) -> Result<Row, Bad> {
-    row(s, id).ok_or_else(|| Bad::new(404, "그런 줄이 없어요."))
+    row(s, id).ok_or_else(|| Bad::new(404, "그런 스레드가 없어요."))
 }
 
 /// GET /threads?project=이름|-&limit=&archived=1 · ?job=N 은 그 일이 든 스레드 하나.

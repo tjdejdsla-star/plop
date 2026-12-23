@@ -1,0 +1,174 @@
+import PhotosUI
+import PlopDesign
+import PlopStore
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// 어디서 오든(고르기, 끌어다 놓기, 붙여 넣기, 사진기) 붙일 것을 받아 쓰는 칸에 넣는 손.
+struct Clip {
+    let pen: Pen
+    let plop: Plop
+
+    func take(_ urls: [URL]) {
+        add(urls.map { url in { () async throws(Attach.Refusal) in try await Attach.read(url) } })
+    }
+
+    func take(_ data: Data, type: UTType, name: String) {
+        add([{ () async throws(Attach.Refusal) in try await Attach.picture(data, type: type, named: name) }])
+    }
+
+    func take(_ pasted: [Pasted]) {
+        add(pasted.map { item in
+            { () async throws(Attach.Refusal) in
+                switch item {
+                case .image(let data, let type): try await Attach.picture(data, type: type, named: Self.name(type))
+                case .file(let url): try await Attach.read(url)
+                }
+            }
+        })
+    }
+
+    func take(_ photos: [PhotosPickerItem]) {
+        add(photos.map { photo in
+            { () async throws(Attach.Refusal) in
+                let type = photo.supportedContentTypes.first ?? .jpeg
+                guard let data = try? await photo.loadTransferable(type: Data.self) else { throw .unreadable(say("고른 사진")) }
+                return try await Attach.picture(data, type: type, named: Self.name(type))
+            }
+        })
+    }
+
+    private static func name(_ type: UTType) -> String { "\(say("사진")).\(type.preferredFilenameExtension ?? "jpg")" }
+
+    /// 하나씩 차례로. 못 붙이는 것이 있으면 까닭을 말하고 나머지는 잇는다.
+    private func add(_ all: [() async throws(Attach.Refusal) -> Attached]) {
+        guard !all.isEmpty else { return }
+        Task {
+            for one in all {
+                do throws(Attach.Refusal) {
+                    if let no = pen.attach(try await one()) { plop.remark(no.line) }
+                } catch {
+                    plop.remark(error.line)
+                }
+            }
+            pen.isTyping = true
+        }
+    }
+
+    // MARK: 기기마다 다른 것
+
+    #if os(macOS)
+    func takePasteboard() {
+        let board = NSPasteboard.general
+        if let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
+            take(urls)
+        } else if let data = board.data(forType: .png) {
+            take(data, type: .png, name: Self.name(.png))
+        } else if let data = board.data(forType: .tiff) {
+            take(data, type: .tiff, name: Self.name(.tiff))
+        } else if let words = board.string(forType: .string) {
+            pen.put(words)
+        } else {
+            plop.remark(say("붙여 넣을 것이 없어요"))
+        }
+    }
+
+    /// 스크린숏이 쌓이는 폴더에서 가장 새것.
+    func takeLastShot() {
+        let set = UserDefaults(suiteName: "com.apple.screencapture")?.string(forKey: "location")
+        let folder = set.map { URL(filePath: ($0 as NSString).expandingTildeInPath) } ?? .desktopDirectory
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.creationDateKey, .contentTypeKey])) ?? []
+        let last = files.filter(Self.isShot).max { Self.born($0) < Self.born($1) }
+        if let last { take([last]) } else { plop.remark(say("최근 스크린숏이 없어요")) }
+    }
+
+    private static func isShot(_ url: URL) -> Bool {
+        let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType
+        return type?.conforms(to: .image) == true && getxattr(url.path, "com.apple.metadata:kMDItemIsScreenCapture", nil, 0, 0, 0) > 0
+    }
+
+    private static func born(_ url: URL) -> Date { (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast }
+    #else
+    func takePasteboard() {
+        let board = UIPasteboard.general
+        if let image = board.image, let data = image.jpegData(compressionQuality: 0.9) {
+            take(data, type: .jpeg, name: Self.name(.jpeg))
+        } else if let words = board.string {
+            pen.put(words)
+        } else {
+            plop.remark(say("붙여 넣을 것이 없어요"))
+        }
+    }
+    #endif
+}
+
+extension View {
+    /// 이 위에 파일을 끌어다 놓으면 쓰는 칸에 붙는다. 대화 화면 전체에도 붙인다.
+    func takesDrops(_ pen: Pen, _ plop: Plop) -> some View { modifier(Drops(pen: pen, plop: plop)) }
+
+    /// 사진기. 찍은 것을 JPEG 로 준다. Mac 에는 없다.
+    @ViewBuilder func camera(isPresented: Binding<Bool>, taken: @escaping (Data) -> Void) -> some View {
+        #if os(iOS)
+        fullScreenCover(isPresented: isPresented) { Camera(taken: taken).ignoresSafeArea() }
+        #else
+        self
+        #endif
+    }
+}
+
+private struct Drops: ViewModifier {
+    let pen: Pen
+    let plop: Plop
+    @State private var isOver = false
+
+    func body(content: Content) -> some View {
+        content
+            .dropDestination(for: URL.self) { urls, _ in
+                let files = urls.filter(\.isFileURL)
+                Clip(pen: pen, plop: plop).take(files)
+                return !files.isEmpty
+            } isTargeted: { isOver = $0 }
+            .overlay {
+                if isOver {
+                    RoundedRectangle(cornerRadius: Round.large, style: .continuous)
+                        .strokeBorder(Tone.strong.opacity(0.5), lineWidth: 1.5)
+                        .padding(4)
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+}
+
+#if os(iOS)
+private struct Camera: UIViewControllerRepresentable {
+    let taken: (Data) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let view = UIImagePickerController()
+        view.sourceType = UIImagePickerController.isSourceTypeAvailable(.camera) ? .camera : .photoLibrary
+        view.delegate = context.coordinator
+        return view
+    }
+
+    func updateUIViewController(_ view: UIImagePickerController, context: Context) {}
+    func makeCoordinator() -> Watcher { Watcher(taken: taken) { dismiss() } }
+
+    final class Watcher: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        private let taken: (Data) -> Void
+        private let done: () -> Void
+
+        init(taken: @escaping (Data) -> Void, done: @escaping () -> Void) {
+            self.taken = taken
+            self.done = done
+        }
+
+        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            if let image = info[.originalImage] as? UIImage, let data = image.jpegData(compressionQuality: 0.9) { taken(data) }
+            done()
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { done() }
+    }
+}
+#endif

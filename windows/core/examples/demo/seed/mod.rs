@@ -2,6 +2,7 @@
 //! 파일마다 프로젝트나 화면 하나를 맡는다. 스레드의 모든 상태가 어디에 있는지는 README.md 의 표를 본다.
 mod auto;
 mod budget;
+mod cards;
 mod club;
 mod code;
 mod home;
@@ -37,6 +38,7 @@ pub fn fill(app: &A, _place: &Place, opt: &Options) {
     club::fill(&w);
     budget::fill(&w);
     loose::fill(&w);
+    cards::fill(&w);
     home::fill(&w);
     memos::fill(&w);
     auto::fill(&w);

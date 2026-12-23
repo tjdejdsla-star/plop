@@ -276,7 +276,7 @@ fn ripe(s: &Store, project: &str) -> i64 {
 fn a_ripe_memo_is_asked_about_in_its_project() {
     let s = store();
     let id = ripe(&s, "봄 소식지");
-    assert_eq!(ask::pick(&s).map(|(m, why)| (m.i("id"), why)), Some((id, "닿는 줄이 요즘 움직였어요".into())));
+    assert_eq!(ask::pick(&s).map(|(m, why)| (m.i("id"), why)), Some((id, "닿는 스레드가 요즘 움직였어요".into())));
     table::set(&s, id, json!({"later_at": now(), "later_sig": "{}"}));
     assert!(ask::pick(&s).is_none(), "나중에를 고르면 사정이 바뀔 때까지 묻지 않는다");
 }

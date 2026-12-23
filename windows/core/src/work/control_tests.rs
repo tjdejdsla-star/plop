@@ -1,7 +1,9 @@
 //! 사람이 맡긴 일을 손보는 주소(control, remarks)를 가짜 AI 와 함께 본다.
+use super::before;
 use super::fake::{done, hold};
 use super::tests::open;
-use crate::store::NewJob;
+use crate::permissions::START;
+use crate::store::{NewAsk, NewJob};
 use crate::testing::without_english;
 use serde_json::{json, Value};
 
@@ -122,4 +124,28 @@ fn what_people_see_has_english() {
         "그 일이 아직 하는 중이라 맡기지 못했어요. 끝난 뒤 다시 보내 주세요.",
     ];
     assert_eq!(without_english(texts), [""; 0]);
+}
+
+#[test]
+fn a_job_waits_until_i_say_start_and_goes_to_a_memo_if_i_say_later() {
+    let d = open(json!({}));
+    d.fakes.add("claude", |_, _, _| done("요약: 만들었어요"));
+    let (a, b) = (d.add("사진첩 만들어 줘"), d.add("엽서도 만들어 줘"));
+    let s = &d.app.store;
+    crate::memo::tables(s);
+    let card =
+        |job: i64| s.add_ask(NewAsk { kind: START.into(), title: "이대로 시작할까요?".into(), job: Some(job), timeout: None, ..NewAsk::default() });
+    let (first, second) = (card(a), card(b));
+    d.start();
+    let why = s.wait_for(5.0, || Some(d.ask("GET", &format!("/jobs/{a}"), Value::Null).1["job"]["wait_why"].clone()).filter(|w| w.is_string()));
+    assert_eq!((why, d.status(a).as_str()), (Some(json!(before::WAIT)), "queued"));
+    assert!(without_english([before::WAIT]).is_empty());
+
+    let (code, said) = d.ask("POST", &format!("/ask/{second}"), json!({"allow": false}));
+    assert_eq!((code, &said["say"]), (200, &json!("메모에 담았어요. 엽서도 만들어 줘")), "{said}");
+    assert_eq!(d.ask("POST", &format!("/ask/{first}"), json!({"allow": true, "fix": "24쪽으로"})).0, 200);
+    d.until(a, "done");
+    let calls = d.fakes.calls();
+    assert!(calls.len() == 1 && calls[0].prompt.contains("24쪽으로"), "담아 둔 일은 시작하지 않는다");
+    assert_eq!((d.status(b).as_str(), s.n("SELECT COUNT(*) FROM memos", [])), ("canceled", 1));
 }

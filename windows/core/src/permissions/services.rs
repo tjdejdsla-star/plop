@@ -5,7 +5,7 @@ use serde_json::Value;
 use std::sync::LazyLock;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Level {
+pub enum Level {
     Read,
     Write,
     Out,
@@ -100,13 +100,20 @@ fn level(tool: &str, input: &Value) -> Level {
     }
 }
 
+/// 어느 서비스의 도구이고 무엇을 하는가.
+pub fn of(tool: &str, input: &Value) -> Option<(&'static str, Level)> {
+    tool.starts_with("mcp__").then(|| service(tool)).flatten().map(|name| (name, level(tool, input)))
+}
+
+/// 위 서비스가 아닌 연결(메신저 같은 것)에서 다른 사람에게 말을 보내는 도구인가.
+pub fn speaks(tool: &str) -> bool {
+    let act = split(tool).1;
+    SPEAK.is_match(&act) && !READ.is_match(&act) && !act.ends_with("_draft")
+}
+
 /// 연결된 서비스의 도구가 아니면 None.
 pub fn classify(tool: &str, input: &Value) -> Option<Found> {
-    let Some(name) = service(tool) else {
-        let act = split(tool).1;
-        let speaks = SPEAK.is_match(&act) && !READ.is_match(&act) && !act.ends_with("_draft");
-        return speaks.then(|| Found::bare(Kind::Outbox));
-    };
+    let Some(name) = service(tool) else { return speaks(tool).then(|| Found::bare(Kind::Outbox)) };
     Some(match level(tool, input) {
         Level::Read => Found::tagged(Kind::Tools, vec![format!("도구:{name} 읽기")]),
         Level::Write => Found::tagged(Kind::Send, vec![format!("보내기:{name}에 적기")]),

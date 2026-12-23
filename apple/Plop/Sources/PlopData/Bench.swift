@@ -57,6 +57,8 @@ public struct Bench: Readable, Identifiable {
     public var isQueued: Bool
     public var need: Need?
     public var job: Int?
+    /// GitHub 에 올려 둔 요청.
+    public var pull: PullTag?
 
     public init?(_ json: JSON) {
         guard let id = json["id"].int else { return nil }
@@ -73,6 +75,7 @@ public struct Bench: Readable, Identifiable {
         isQueued = json["queued"].on
         need = json["need"].one()
         job = json["job"].ref
+        pull = json["pr"].one()
     }
 
     /// 고정한 것, 급한 것, 새것 차례. 셋이 다 같으면 번호로 정해서 줄이 저 혼자 뒤바뀌지 않는다.
@@ -81,69 +84,5 @@ public struct Bench: Readable, Identifiable {
         if a.phase != b.phase { return a.phase < b.phase }
         let (old, new) = (a.updated ?? .distantPast, b.updated ?? .distantPast)
         return old == new ? a.id > b.id : old > new
-    }
-
-    public enum Group: String, Sendable, Hashable, CaseIterable { case none, project, phase }
-
-    /// 묶음 하나. 이름이 비어 있으면 머리 없이 보인다.
-    public struct Pile: Sendable, Equatable, Identifiable {
-        public var name: String
-        public var rows: [Bench]
-        public var id: String { name }
-    }
-
-    public static func piles(_ rows: [Bench], by group: Group) -> [Pile] {
-        let rows = rows.sorted(by: before)
-        let loose = say("프로젝트 없음")
-        switch group {
-        case .none:
-            return rows.isEmpty ? [] : [Pile(name: "", rows: rows)]
-        case .phase:
-            return Phase.allCases.compactMap { phase in
-                let mine = rows.filter { $0.phase == phase }
-                return mine.isEmpty ? nil : Pile(name: phase.name, rows: mine)
-            }
-        case .project:
-            var order: [String] = []
-            var by: [String: [Bench]] = [:]
-            for row in rows {
-                let name = row.project ?? loose
-                if by[name] == nil { order.append(name) }
-                by[name, default: []].append(row)
-            }
-            // 프로젝트가 없는 것은 늘 맨 아래
-            order.sort { a, b in a != loose && b == loose }
-            return order.map { Pile(name: $0, rows: by[$0] ?? []) }
-        }
-    }
-}
-
-/// 내 차례의 것 하나. 배지, 왼쪽 메뉴, 위젯이 모두 이 목록의 길이를 센다.
-public enum Turn: Sendable, Equatable, Identifiable {
-    case thread(Chat)
-    case ask(Ask)
-    case message(News)
-
-    public var id: String {
-        switch self {
-        case .thread(let c): "thread:\(c.id)"
-        case .ask(let a): "ask:\(a.id)"
-        case .message(let m): "news:\(m.id)"
-        }
-    }
-
-    /// 스레드가 이미 들고 있는 물음은 따로 세지 않는다. 한 가지를 두 번 답하게 하지 않으려고.
-    public static func all(threads: [Chat], asks: [Ask], news: [News]) -> [Turn] {
-        let open = threads.filter { $0.need != nil || $0.mark == .mine }
-        let held = Set(open.compactMap { $0.need?.ask })
-        let places = Set(open.map(\.id))
-        let jobs = Set(asks.filter { held.contains($0.id) }.compactMap(\.job))
-        let loose = asks.filter { ask in
-            if held.contains(ask.id) { return false }
-            if let thread = ask.thread { return !places.contains(thread) }
-            // 스레드 번호가 없는 본체라면, 같은 일의 다른 물음이 스레드에 보일 때 그 뒤에 숨는다
-            return ask.job.map { !jobs.contains($0) } ?? true
-        }
-        return open.map(Turn.thread) + loose.map(Turn.ask) + news.filter(\.isWaiting).map(Turn.message)
     }
 }

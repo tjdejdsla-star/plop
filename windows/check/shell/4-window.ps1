@@ -18,6 +18,7 @@ function Fresh-Window([string[]]$how = @()) {
     Must ($got.drawn -ge 0) '화면이 뜨지 않아요'
     $null = [Win]::SetWindowPos((Window), [IntPtr]::Zero, 300, 100, 1180, 780, 0x14)
     Start-Sleep -Milliseconds 500
+    Front-Window
 }
 function Sees($pattern, $limit = 20) { $null = Until { (Words (Window)) -match $pattern } "창에 보이지 않아요: $pattern" $limit }
 
@@ -84,7 +85,7 @@ Check '밖에서 스레드, 일, 끝난 일을 열면(--open): 그 결과가 보
     }
 }
 Check '창이 이미 떠 있을 때 밖에서 다른 자리를 열면: 그 창이 그리로 옮겨 감' {
-    $null = Tell-Plop '/memo' @{ text = '바다 사진 고르기' }
+    $null = Tell-Plop '/memos' @{ text = '바다 사진 고르기' }
     Fresh-Window
     Start-Process $exe '--open=memo'
     Sees '바다 사진 고르기'
@@ -94,7 +95,7 @@ Check '창이 이미 떠 있을 때 밖에서 다른 자리를 열면: 그 창�
 }
 Check '없는 자리를 열라고 하면: 홈이 열림' {
     Fresh-Window '--open=thread:99999'
-    Sees '무엇을|맡기'
+    Sees '확인할 것'
 }
 # 창 안에서 이름이 그 꼴인 것을 찾아 누른다
 function Click-Like($pattern, $limit = 20) {
@@ -122,9 +123,7 @@ Check '미리 볼 수 없는 결과 파일의 내려받기를 누르면: 다운�
 # 화면에 보이는 첫 글 칸
 function First-Box {
     $kind = [System.Windows.Automation.PropertyCondition]::new($UI::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)
-    $box = $UI::FromHandle((Window)).FindAll($Tree::Descendants, $kind) | Where-Object { -not $_.Current.IsOffscreen } | Select-Object -First 1
-    Must $box '글 칸을 찾지 못했어요'
-    $box
+    Until { $UI::FromHandle((Window)).FindAll($Tree::Descendants, $kind) | Where-Object { -not $_.Current.IsOffscreen } | Select-Object -First 1 } '글 칸을 찾지 못했어요' 15
 }
 Check '글 칸에서 오른쪽 누르기: 글을 다루는 것만 나오고 새로 고침이나 인쇄는 없음' {
     Fresh-Window
@@ -167,7 +166,8 @@ Check 'Ctrl 을 누르고 휠: 화면이 커지고, Ctrl 과 0 으로 돌아옴'
     $r = [Win]::Rect((Window))
     [Win]::Move(($r.L + $r.Rt) / 2, ($r.T + $r.B) / 2)
     [Win]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
-    try { [Win]::Wheel(120) } finally { [Win]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero) }
+    Start-Sleep -Milliseconds 100
+    try { [Win]::Wheel(120); Start-Sleep -Milliseconds 100 } finally { [Win]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero) }
     Grown 1.1 '휠로 커지지 않아요'
     Press-Keys 0x11, 0x30
     Grown 1 '처음 크기로 돌아오지 않아요'
@@ -188,7 +188,7 @@ Add-Type -AssemblyName System.Windows.Forms
 `$f.Add_MouseDown({ `$null = `$f.DoDragDrop([System.Windows.Forms.DataObject]::new('FileDrop', [string[]]@('$file')), 'Copy') })
 `$null = `$f.ShowDialog()
 "@
-    Start-Process pwsh -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-EncodedCommand', ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($form))) -PassThru
+    Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-EncodedCommand', ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($form))) -PassThru
 }
 Check '파일을 창에 끌어다 놓으면: 첨부로 붙음' {
     Fresh-Window

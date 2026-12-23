@@ -68,7 +68,8 @@ nonisolated extension Engine {
             pull = N.call * (1 - gap / call) * (1 - gap / call)
         }
         guard pull > 0 else { return }
-        let way = near.way, force = (drop.isReturning ? N.comingPull : N.leavingPull) * pull * drop.calm, ratio = weight(drop, near)
+        let way = near.way, most = drop.isReturning ? N.comingPull : drop.isPinned ? N.pinnedPull : N.leavingPull
+        let force = most * pull * drop.calm, ratio = weight(drop, near)
         drops[i].speed += way * force * Tuning.dt
         drops[i].neck.tug = pull
         drops[i].neck.way = way
@@ -104,6 +105,9 @@ nonisolated extension Engine {
         kickTip(N.snapTip * force * ratio, g)
         push(way.x * N.snapPush * force * ratio, way.y * N.snapPush * force * ratio)
         press(-way.x * N.snapRipple.at, -way.y * N.snapRipple.at, N.snapRipple.depth * force, N.snapRipple.width)
+        guard drop.isPinned else { return }
+        body.shape.tip(N.tailTip, g + .pi)   // 끌리던 뒤끝은 한 번에 사라지지 않고 오므라든다
+        body.shape.stretch(N.tailStretch, way)
     }
 
     /// 잇는 폭이 지금 틈에 맞는 폭을 따라간다.
@@ -111,16 +115,21 @@ nonisolated extension Engine {
         typealias N = Tuning.Neck
         let drop = drops[i], gap = near.gap
         guard drop.neck.isJoined else { settle(i, to: base * 0.5, by: N.apart); return }
-        guard gap >= 0 else { settle(i, to: base, by: N.settle); return }
+        guard gap >= 0 else { settle(i, to: base * (drop.isPinned ? N.pinnedSize : 1), by: drop.isPinned ? N.pinnedFollow : N.settle); return }
         let left = 1 - (gap / longest(drop, near)).capped, worn = (drop.neck.thinning / patience(drop, near)).eased
-        settle(i, to: 2 * gap + N.longest * min(drop.radius, near.radius) * left * (1 - N.thin * worn) + N.thread, by: N.thinning)
+        settle(i, to: 2 * gap + N.longest * min(drop.radius, near.radius) * left * (1 - N.thin * worn) + N.thread,
+               by: drop.isPinned ? N.pinnedFollow : N.thinning)
     }
     private mutating func settle(_ i: Int, to width: Double, by rate: Double) {
         let now = drops[i].neck.width ?? width
         drops[i].neck.width = now + (min(Tuning.Neck.widest, width) - now) * min(1, Tuning.dt * rate)
     }
 
-    private func longest(_ drop: Drop, _ near: Neighbor) -> Double { Tuning.Neck.longest * min(drop.radius, near.radius) + Tuning.Neck.longestPlus }
+    private func longest(_ drop: Drop, _ near: Neighbor) -> Double {
+        typealias N = Tuning.Neck
+        let most = N.longest * min(drop.radius, near.radius) + N.longestPlus
+        return drop.isPinned ? most * (N.pinned + N.pinnedRun * min(N.pinnedRunMost, body.speed.length / stage.rest)) : most
+    }
     private func patience(_ drop: Drop, _ near: Neighbor) -> Double { Tuning.Neck.last + Tuning.Neck.lastSize * min(drop.radius, near.radius) }
     /// 큰 것에 견준 방울의 무게.
     private func weight(_ drop: Drop, _ near: Neighbor) -> Double { (drop.amount / near.amount).capped.squareRoot() }

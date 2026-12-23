@@ -5,7 +5,14 @@
   const PRESS = 'button,a[href],input:not([type=hidden]),select,textarea,summary,[contenteditable=""],[contenteditable=true],[onclick],[tabindex="0"],'
     + ['button', 'switch', 'tab', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'option', 'link', 'separator', 'slider', 'checkbox', 'radio'].map(r => `[role=${r}]`).join();
   const DOES = ['data-do', 'data-s3', 'data-act', 'data-account', 'data-a', 'data-s'], WHICH = ['data-v', 'data-k', 'data-value', 'data-tab', 'data-page', 'data-level', 'data-view', 'data-key'];
-  const roots = new Set([document]), seen = {}, used = {};
+  // 하는 일을 적어 두지 않은 줄. 글이 줄마다 달라서 종류의 이름으로 적는다
+  const ROWS = {
+    '.th-proc-hd': '과정 펼치기', '.th-allow-hd': '허용한 것 펼치기', '.th-sl-btn': '단계 펼치기', '.th-sl-row': '단계의 일 열기', '.th-flow': '하는 중인 일 열기', '.th-more': '과정 보기',
+    '#pmBox .s3x .s3r': '권한 기록의 줄', '#pmBox [aria-label$=" 지우기"]': '허용한 것 지우기', '[data-instruction]': '스레드마다 적는 요청',
+  };
+  const roots = new Set([document]), KEPT = 'plopSeen';
+  // 처음 안내처럼 다른 화면으로 넘어가도 앞에서 적은 것이 남게
+  const { seen, used } = JSON.parse(sessionStorage.getItem(KEPT)) || { seen: {}, used: {} };
   const attach = Element.prototype.attachShadow;
   Element.prototype.attachShadow = function (how) {
     const root = attach.call(this, how);
@@ -18,9 +25,11 @@
   const plain = s => (s || '').replace(/\s+/g, ' ').trim().replace(/\d+/g, '#').slice(0, 28);
   const said = e => plain(e.getAttribute('aria-label') || e.title || e.placeholder || e.innerText || e.textContent);
   function name(e) {
-    const does = DOES.find(a => e.getAttribute(a)), which = WHICH.map(a => e.getAttribute(a)).find(v => /^[a-z][\w:-]{0,24}$/i.test(v || ''));
+    const does = DOES.find(a => e.getAttribute(a));
+    const which = WHICH.map(a => e.getAttribute(a)).find(v => /^[a-z][\w:-]{0,24}$/i.test(v || '') && !/\d.*\d.*\d/.test(v));   // 숫자가 여럿이면 줄마다 다른 번호다
     const call = (e.getAttribute('onclick') || '').match(/[\w.]+(?=\()/g)?.find(f => !/^(event|if|this)/.test(f));
-    const what = does ? e.getAttribute(does) : call || (e.id ? '#' + e.id : '') || e.name || said(e) || e.tagName.toLowerCase();
+    const row = Object.keys(ROWS).find(c => e.matches(c));
+    const what = does ? e.getAttribute(does) : row ? ROWS[row] : call || (e.id ? '#' + e.id : '') || e.name || said(e) || e.tagName.toLowerCase();
     let place = up(e);
     while (place && !(place.id && !/^(ui|studio|app|main|shell|wd|wdS)$/.test(place.id))) place = up(place);
     return plain(place?.id) + ' › ' + plain(what) + (which && which !== what ? ' ' + plain(which) : '');
@@ -53,5 +62,6 @@
     if (kind !== 'keydown' || e.composedPath()[0].matches?.('input,textarea,select,[contenteditable],[role=separator],[role=slider]')) note(e);
   }, true);
   setInterval(look, 200);
+  addEventListener('pagehide', () => sessionStorage.setItem(KEPT, JSON.stringify({ seen, used })));
   window.plopSeen = { take: () => { look(); return { seen, used }; } };
 })();

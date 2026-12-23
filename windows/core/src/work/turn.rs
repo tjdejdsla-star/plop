@@ -4,7 +4,7 @@ use super::desk::desk;
 use super::prompt::{self, Setup};
 use super::{folders, handoff, quick, steps};
 use crate::app::A;
-use crate::engines::{Event, Fail, Outcome, Req, Role, Tools};
+use crate::engines::{limit_notice, Event, Fail, Outcome, Req, Role, Tools};
 use crate::store::{Row, ToolStart};
 use crate::term::output;
 use crate::util::*;
@@ -45,13 +45,10 @@ pub struct Took {
 }
 
 impl Took {
-    /// 남겨 둘 글: 끝 글, 없으면 도는 동안 마지막에 한 말.
+    /// 남겨 둘 글: 끝 글, 없으면 도는 동안 마지막에 한 말. "한도에 닿았다" 는 안내는 한 일이 아니므로 뺀다.
     pub fn words(&self) -> &str {
-        if self.out.text.trim().is_empty() {
-            &self.said
-        } else {
-            &self.out.text
-        }
+        let said = [self.out.text.as_str(), &self.said];
+        said.into_iter().find(|t| !t.trim().is_empty() && !limit_notice(t)).unwrap_or("")
     }
 }
 
@@ -182,7 +179,7 @@ impl Call<'_> {
         if !asks || session.is_none() || desk(app).halted(jid).is_some() {
             return;
         }
-        app.store.note_quiet(jid, &format!("{} 이(가) 끝맺는 말 없이 멈춰서 한 번 더 물었어요.", self.c.pick.label));
+        app.store.note_quiet(jid, &format!("{} 끝맺는 말 없이 멈춰서 한 번 더 물었어요.", tie(&self.c.pick.label, "이", "가")));
         let again = self.go(FINISH_ASK.into(), session, "followup");
         if again.out.ok() && !again.out.text.trim().is_empty() {
             let text = format!("{}\n\n{}", took.out.text, again.out.text).trim().to_string();

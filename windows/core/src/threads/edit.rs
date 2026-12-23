@@ -152,7 +152,7 @@ fn r_bulk(app: &A, rq: &Rq) -> Res {
     let mut known = std::collections::HashSet::new();
     ids.retain(|i| known.insert(*i));
     match ids.len() {
-        0 => return bad(400, "고른 줄이 없어요."),
+        0 => return bad(400, "고른 스레드가 없어요."),
         n if n > BULK_MAX => return bad(400, format!("한 번에 {BULK_MAX}줄까지 돼요.")),
         _ => {}
     }
@@ -186,7 +186,7 @@ fn r_rewind(app: &A, rq: &Rq) -> Res {
         (Some(i), _, _) => Point::Talk(i),
         (_, Some(i), _) => Point::Job(i),
         (_, _, Some(at)) => Point::At(at),
-        _ => return bad(400, "되돌아갈 말을 이 줄에서 찾지 못했어요."),
+        _ => return bad(400, "되돌아갈 말을 이 스레드에서 찾지 못했어요."),
     };
     let rows = s.q("SELECT kind, ref, at FROM thread_items WHERE thread=? ORDER BY at, ref", [t.i("id")]);
     let found = |kind: &str, id: i64| rows.iter().find(|r| r.s("kind") == kind && r.i("ref") == id).map(|r| r.f("at"));
@@ -195,7 +195,7 @@ fn r_rewind(app: &A, rq: &Rq) -> Res {
         Point::Job(i) => found("job", i),
         Point::At(at) => Some(at),
     };
-    let Some(at) = at else { return bad(400, "되돌아갈 말을 이 줄에서 찾지 못했어요.") };
+    let Some(at) = at else { return bad(400, "되돌아갈 말을 이 스레드에서 찾지 못했어요.") };
     let from_word = matches!(point, Point::Talk(_));
     let tail: Vec<&Row> = rows.iter().filter(|r| if from_word { r.f("at") >= at - 1e-6 } else { r.f("at") > at + 1e-6 }).collect();
     let empty: [i64; 0] = [];
@@ -211,12 +211,13 @@ fn r_rewind(app: &A, rq: &Rq) -> Res {
     let kept: Vec<i64> =
         select(s, "SELECT id, finished FROM jobs WHERE id IN ({ids})", &before).iter().filter(|j| j.f("finished") > at + 1.0).map(|j| j.i("id")).collect();
     let old = set_aside(s, &t, &tail);
-    let note = s.add_talk("hub", &format!("여기로 되돌아왔어요. 그 뒤 차례 {}개는 보관한 줄의 '되돌리기 전'에 있어요.", tail.len()), true, json!({}));
+    let note =
+        s.add_talk("hub", &format!("여기로 되돌아왔어요. 그 뒤 차례 {}개는 보관한 스레드 '되돌리기 전'에 있어요.", tail.len()), true, json!({"note": true}));
     super::attach(s, "talk", note, t.i("id"));
     s.x("UPDATE thread_items SET at=? WHERE kind='talk' AND ref=?", (if from_word { at - 0.001 } else { at + 0.9 }, note));
     touched(app);
     let said = if let Point::Talk(i) = point { s.one("SELECT text FROM talk WHERE id=?", [i]).map(|r| r.s("text").to_string()) } else { None };
-    let mut say = vec![format!("그 말 뒤 차례 {}개를 보관한 줄로 옮겼어요.", tail.len())];
+    let mut say = vec![format!("그 말 뒤 차례 {}개를 보관한 스레드로 옮겼어요.", tail.len())];
     if !stopped.is_empty() {
         say.push(format!("도는 일 {}개는 멈췄어요.", stopped.len()));
     }

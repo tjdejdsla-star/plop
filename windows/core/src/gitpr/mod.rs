@@ -32,6 +32,13 @@ fn confirmed(d: &Value, what: &str) -> Result<(), Bad> {
     }
 }
 
+/// GitHub 저장소("주인/저장소")를 누가 보나: public, private, internal. gh 가 없거나 물어볼 수 없으면 None.
+pub fn visibility(app: &A, repo: &str) -> Option<String> {
+    let path = format!("repos/{repo}");
+    let got = gh::quick(app, &["api", &path, "--jq", ".visibility"]);
+    Some(got.out.trim().to_string()).filter(|v| got.ok() && !v.is_empty())
+}
+
 /// 하지 못했다는 답. 까닭(error)과 함께 고를 것을 싣는다.
 fn refuse(mut why: Value) -> Res {
     why["ok"] = json!(false);
@@ -87,6 +94,23 @@ fn buttons(job: i64, m: &crate::site::Mark) -> Vec<Value> {
         out.insert(1, send("PR 에 고친 것 올리기", "그 뒤에 더 고친 것을 GitHub 의 PR 에 올릴까요?"));
     }
     out
+}
+
+/// 결과 카드의 PR 한 줄. 만든 PR 이 없으면 None.
+pub fn line(app: &A, job: i64) -> Option<Value> {
+    let pr = crate::site::mark(app, job).pr;
+    let n = pr["number"].as_i64()?;
+    let (state, text) = match (st(&pr["state"]), st(&pr["checks"])) {
+        ("merged", _) => ("in", "GitHub에서 PR을 합쳤어요"),
+        ("closed", _) => ("off", "PR을 닫았어요"),
+        (_, "fail") => ("held", "PR의 검사가 실패했어요"),
+        (_, "pending") => ("run", "PR의 검사가 돌고 있어요"),
+        _ => ("in", "GitHub에 PR을 올렸어요"),
+    };
+    let send = json!({"id": "push", "label": "고친 것 올리기", "call": {"path": format!("/site/{job}/pr"), "body": {"confirm": true}}});
+    let behind = pr["behind"] == true && !["merged", "closed"].contains(&st(&pr["state"]));
+    let line = if behind { format!("#{n}. 그 뒤에 더 고친 것은 아직 안 올렸어요.") } else { format!("#{n}") };
+    Some(json!({"id": "pr", "state": state, "text": text, "line": line, "acts": if behind { vec![send] } else { vec![] }}))
 }
 
 fn state(app: &A, out: &mut Map<String, Value>) {

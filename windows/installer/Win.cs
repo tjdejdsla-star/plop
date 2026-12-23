@@ -28,6 +28,8 @@ public static class Win {
   [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   public static IntPtr At(int x, int y) { return GetAncestor(WindowFromPoint(new P { X = x, Y = y }), 2); }
+  // 그 자리를 덮은 콘솔 창을 작업 표시줄로 내린다
+  public static void Lower(int x, int y) { var h = At(x, y); if (Kind(h).StartsWith("CASCADIA")) ShowWindow(h, 6); }
   public static int Owner(IntPtr h) { int pid; GetWindowThreadProcessId(h, out pid); return pid; }
   public static string Kind(IntPtr h) { var s = new StringBuilder(200); GetClassName(h, s, 200); return s.ToString(); }
   public static string Title(IntPtr h) { var s = new StringBuilder(200); GetWindowText(h, s, 200); return s.ToString(); }
@@ -44,9 +46,40 @@ public static class Win {
     for (var h = IntPtr.Zero; (h = FindWindowEx(IntPtr.Zero, h, kind, null)) != IntPtr.Zero;) all.Add(h);
     return all.ToArray();
   }
+  // 그 창 안(안쪽 창의 속까지)에서 그 글이 적힌, 보이는 것
+  delegate bool Each(IntPtr h, IntPtr l);
+  [DllImport("user32")] static extern bool EnumChildWindows(IntPtr p, Each f, IntPtr l);
+  public static IntPtr Inner(IntPtr h, string text) {
+    var found = IntPtr.Zero;
+    EnumChildWindows(h, (c, l) => { if (Title(c) == text && IsWindowVisible(c)) found = c; return found == IntPtr.Zero; }, IntPtr.Zero);
+    return found;
+  }
+  // 고르는 칸(체크 상자)이 켜져 있나
+  public static bool Ticked(IntPtr h) { return SendMessage(h, 0xF0, IntPtr.Zero, null) == (IntPtr)1; }
   // 글 칸에 적힌 것. 남의 프로그램의 칸은 이렇게 물어야 준다
   public static string Text(IntPtr h) { var s = new StringBuilder(40000); SendMessage(h, 0xD, (IntPtr)s.Capacity, s); return s.ToString(); }
   public static R Rect(IntPtr h) { R r; GetWindowRect(h, out r); return r; }
+
+  // ---- 오른쪽 단추 메뉴. 펼쳐진 메뉴 창에게 제 메뉴가 무엇인지 물어 줄을 읽는다
+  public class Line { public string Text; public bool Ticked; public R At; }
+  [DllImport("user32")] static extern int GetMenuItemCount(IntPtr m);
+  [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetMenuString(IntPtr m, uint i, StringBuilder s, int n, uint f);
+  [DllImport("user32")] static extern uint GetMenuState(IntPtr m, uint i, uint f);
+  [DllImport("user32")] static extern bool GetMenuItemRect(IntPtr h, IntPtr m, uint i, out R r);
+  // 가르는 줄은 뺀다. 글은 "열기" 나 "한 줄 보내기\tCtrl+Shift+Space" 꼴이다
+  public static Line[] Menu(IntPtr h) {
+    var m = SendMessage(h, 0x1E1, IntPtr.Zero, null);
+    var all = new List<Line>();
+    for (uint i = 0; i < GetMenuItemCount(m); i++) {
+      var s = new StringBuilder(200);
+      GetMenuString(m, i, s, 200, 0x400);
+      if (s.Length == 0) continue;
+      var line = new Line { Text = s.ToString(), Ticked = (GetMenuState(m, i, 0x400) & 8) != 0 };
+      GetMenuItemRect(IntPtr.Zero, m, i, out line.At);
+      all.Add(line);
+    }
+    return all.ToArray();
+  }
 
   // ---- 마우스와 글자판
   [StructLayout(LayoutKind.Explicit, Size = 40)] struct Stroke {
@@ -75,6 +108,17 @@ public static class Win {
       SendInput(2, new[] { new Stroke { Kind = 1, Letter = c, Flags = 4 }, new Stroke { Kind = 1, Letter = c, Flags = 6 } }, 40);
       Thread.Sleep(8);
     }
+  }
+
+  // ---- 잠금. 잠기면 글자판과 마우스가 로그인 화면으로 가서, 보통 프로그램은 그 바탕 화면을 열지 못한다
+  [DllImport("user32")] static extern IntPtr OpenInputDesktop(uint f, bool inherit, uint access);
+  [DllImport("user32")] static extern bool CloseDesktop(IntPtr d);
+  [DllImport("user32")] public static extern bool LockWorkStation();
+  public static bool Locked() {
+    var d = OpenInputDesktop(0, false, 1);
+    if (d == IntPtr.Zero) return true;
+    CloseDesktop(d);
+    return false;
   }
 
   // ---- 스레드
