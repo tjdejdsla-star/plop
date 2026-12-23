@@ -48,7 +48,6 @@ pub struct Seat {
 #[derive(Default)]
 pub struct Desk {
     seats: Mutex<HashMap<i64, Seat>>,
-    waits: Mutex<HashMap<i64, String>>,
     bell: Mutex<bool>,
     rang: Condvar,
     pub ram: Mutex<ram::Gate>,
@@ -77,6 +76,7 @@ impl Desk {
     }
 
     pub fn leave(&self, jid: i64) -> Option<Seat> {
+        self.ram.lock().ended(jid);
         self.seats.lock().remove(&jid)
     }
 
@@ -134,19 +134,6 @@ impl Desk {
 
     pub fn halted(&self, jid: i64) -> Option<Halt> {
         self.at(jid, |s| s.halt).flatten()
-    }
-
-    // ---- 기다리는 까닭
-    pub fn wait_of(&self, jid: i64) -> Option<String> {
-        self.waits.lock().get(&jid).cloned()
-    }
-
-    /// 까닭을 통째로 바꾼다. 달라졌으면 true.
-    pub fn set_waits(&self, new: HashMap<i64, String>) -> bool {
-        let mut w = self.waits.lock();
-        let changed = *w != new;
-        *w = new;
-        changed
     }
 
     // ---- 종

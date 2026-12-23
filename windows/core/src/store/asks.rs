@@ -69,7 +69,11 @@ impl Store {
         // 바깥 알림에는 어느 일에서 무엇을 하려는지가 먼저 보이게 한다. 잠금 화면에는 명령 원문 대신 쉬운 말(say)만 쓴다.
         let say = st(&more["say"]).to_string();
         let from = if a.from.is_empty() || a.from == "플롭" { String::new() } else { format!("'{}' 일에서", a.from) };
-        let line = [from.as_str(), &say, st(&more["does"][0])].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+        // 받는 사람과 제목이 든 줄은 잠금 화면에 쓰지 않는다
+        let plain = Some(&more["plain"]).filter(|p| !(p["out"] == true && p["label"] == "내용"));
+        let told = if more["plain"].is_object() { plain.map_or("", |p| st(&p["line"])) } else { st(&more["does"][0]) };
+        let said = if more["plain"].is_object() { "" } else { say.as_str() };
+        let line = [from.as_str(), said, told].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
         let text = if ["플롭 직접 전송", "플롭 본문 변경", "중요한 작업"].contains(&a.kind.as_str()) {
             title.clone() // 받는 사람과 본문은 plop 의 카드 안에만 둔다
         } else if line.is_empty() {
@@ -77,8 +81,9 @@ impl Store {
         } else {
             format!("{line}\n{}", a.what)
         };
-        let extra =
-            json!({"id": id, "kind": a.kind, "from": a.from, "level": 1, "mac": false, "open": format!("ask:{id}"), "nid": format!("ask-{id}"), "say": say});
+        // 기억할 수 없는 물음이면 폰 알림의 단추도 둘이다
+        let once = self.ask(id).is_some_and(|a| crate::turn::card::of(self, &a)["acts"].as_array().into_iter().flatten().any(|x| x["id"] == "once"));
+        let extra = json!({"two": !once, "id": id, "kind": a.kind, "from": a.from, "level": 1, "mac": false, "open": format!("ask:{id}"), "nid": format!("ask-{id}"), "say": say});
         self.notify("ask", &title, &text, extra);
         id
     }

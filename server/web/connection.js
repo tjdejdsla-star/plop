@@ -130,7 +130,7 @@ function connectStream(){
       const next=JSON.stringify([
         ...[state.jobs,state.done].map(list=>Array.isArray(list)?
           list.map(x=>[x.id,x.status,x.fresh,x.updated,x.model,x.title]):[]),
-        ...[state.inbox?.running,state.inbox?.pending].map(list=>Array.isArray(list)?
+        ...[state.inbox?.running,state.inbox?.pending,state.asks].map(list=>Array.isArray(list)?   // a thread already waiting can ask for more
           list.map(x=>x.id).sort((a,b)=>a-b):null)
       ]);
       if(workSignature!=null && workSignature!==next) invalidate();

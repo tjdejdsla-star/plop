@@ -1,5 +1,5 @@
 // plop 의 단추와 기능을 사람처럼 하나씩 눌러 보고 됐는지 적는다. 쓰는 법은 windows/README.md 의 "Pressing every button".
-//   node run.mjs --plop <실행 파일> [--area 홈파일,…] [--rounds 3] [--round 2] [--port 8790] [--out 폴더]
+//   node run.mjs --plop <실행 파일> [--area 홈파일,…] [--part 2/3] [--rounds 3] [--round 2] [--port 8790] [--out 폴더]
 import { readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,12 +10,13 @@ import { Plop } from './plop.mjs';
 
 const { values: o } = parseArgs({
   options: {
-    plop: { type: 'string' }, area: { type: 'string' }, rounds: { type: 'string', default: '1' }, round: { type: 'string', default: '1' },
+    plop: { type: 'string' }, area: { type: 'string' }, part: { type: 'string', default: '1/1' }, rounds: { type: 'string', default: '1' }, round: { type: 'string', default: '1' },
     port: { type: 'string', default: '8790' }, out: { type: 'string', default: join(tmpdir(), 'plop-check') },
   },
 });
 const all = readdirSync(new URL('areas', import.meta.url)).filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4)).sort();
-const areas = o.area ? o.area.split(',') : all;
+const [nth, parts] = o.part.split('/').map(Number);   // 여러 기계가 나눠 할 때: 이름 차례로 하나씩 번갈아 가진다
+const areas = o.area ? o.area.split(',') : all.filter((_, n) => n % parts === nth - 1);
 let wrong = 0, done = 0;
 for (let round = +o.round; round < +o.round + +o.rounds; round++) {
   for (const area of areas) {

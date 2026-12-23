@@ -10,3 +10,4 @@ CREATE INDEX IF NOT EXISTS asks_job ON asks(job_id, kind);
 CREATE INDEX IF NOT EXISTS marks_job ON marks(job_id);
 CREATE INDEX IF NOT EXISTS msgs_reply ON msgs(reply_to) WHERE reply_to IS NOT NULL;
 CREATE INDEX IF NOT EXISTS talk_at ON talk(at);
+CREATE INDEX IF NOT EXISTS asks_state ON asks(status, decided);

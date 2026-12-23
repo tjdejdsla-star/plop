@@ -1,3 +1,6 @@
 # Findings that were looked at and are not secrets. One fingerprint a line; everything else is still scanned.
 # A made-up token (the alphabet in order) in a test that checks tokens are masked:
 4148b8484c59e1597d474ff7db966188207b432b:windows/core/src/store/tools.rs:curl-auth-header:240
+# Made-up tokens (counting up, the alphabet in order) in tests on another branch, which the scan also reads:
+e7a71934a466afe5674aa50b28c965cfd33f42a5:windows/core/src/channels/tests.rs:generic-api-key:187
+10ba38db6d53b29ceb761d09be152c9ebb3009d6:windows/core/src/moving/sample.rs:generic-api-key:199

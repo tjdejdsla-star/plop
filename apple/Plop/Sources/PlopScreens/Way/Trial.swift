@@ -10,12 +10,12 @@ import PlopStore
 ///     -go thread/3        이 화면으로 연다(`Place` 의 주소)
 ///     -go show/image/done/18/show/0   결과물 하나를 크게(갈래/본체의 자리). 바깥에서는 열 수 없고 찍을 때만 쓴다
 public nonisolated struct Trial: Sendable {
-    public static var place: Place? { UserDefaults.standard.string(forKey: "go").flatMap { show($0) ?? Place($0) } }
+    public static var place: Place? { UserDefaults.standard.string(forKey: "go").flatMap { Place($0) } }
 
-    static func show(_ path: String) -> Place? {
-        let parts = path.split(separator: "/", maxSplits: 2).map(String.init)
-        guard parts.count == 3, parts[0] == "show", let kind = Show.Kind(rawValue: parts[1]), let media = Media("/" + parts[2]) else { return nil }
-        return .show(Show(kind, media))
+    static func show(_ path: String) -> Show? {
+        let parts = path.split(separator: "/", maxSplits: 1).map(String.init)
+        guard parts.count == 2, let kind = Show.Kind(rawValue: parts[0]), let media = Media("/" + parts[1]) else { return nil }
+        return Show(kind, media)
     }
 
     @MainActor public static func computers() -> Computers {

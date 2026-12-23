@@ -22,7 +22,7 @@ private struct WaterPlate: ViewModifier {
 
     private var isDark: Bool { light == .dark }
     private var base: Color { isDark ? Color(white: 0.115) : .white }
-    private var bank: Color { isDark ? .white.opacity(0.20) : .black.opacity(0.13) }
+    private var bank: Color { isDark ? .white.opacity(0.20) : .black.opacity(0.10) }
     private var cast: Color { .black.opacity(isDark ? 0 : 0.10) }
 
     /// 위의 왼쪽에서 빛이 든다.

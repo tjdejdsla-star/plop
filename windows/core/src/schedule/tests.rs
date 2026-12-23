@@ -330,3 +330,28 @@ fn old_rows_are_swept_but_a_day_summary_and_past_events_stay() {
     row::sweep(s, now());
     assert!(row::one(s, old.id).is_none() && row::one(s, event).is_some() && row::one(s, daily.id).is_some());
 }
+
+#[test]
+fn a_job_the_talk_hands_over_later_belongs_to_that_run() {
+    let p = plop();
+    let (s, b) = (p.store(), made(&p, "매일 아침 8시에 날씨 정리해 줘"));
+    let job = pass(&p, &b, 1.0).jobs()[0];
+    let reply = |extra: Value| {
+        let id = s.add_talk("hub", "", false, json!({}));
+        let made = json!({"jobs": [], "talk": id});
+        row::set_ran(s, b.id, "", &made);
+        history::log(s, b.id, "", &made, false, false);
+        inbox::wait_reply(s, id, b.id);
+        inbox::replied(&p.app, id);
+        assert!(again(&p, &b).jobs().is_empty(), "아직 쓰는 중이다");
+        s.x("UPDATE talk SET text='바로 시작할게요.', done=1, extra=? WHERE id=?", (extra.to_string(), id));
+        inbox::replied(&p.app, id);
+    };
+    let sent = || s.n("SELECT COUNT(*) FROM msgs WHERE text LIKE '예약한 것:%'", []);
+    reply(json!({"moved": {"to": "task", "jobs": [job]}}));
+    assert_eq!((again(&p, &b).jobs(), &runs(&p, &b)[0]["jobs"]), (vec![job], &json!([job])));
+    assert!(history::running(s, &again(&p, &b)) && marks::of_job(&p.app, job) == Some(b.id));
+    assert_eq!(sent(), 0, "받아 말하는 한 줄은 알리지 않는다");
+    reply(json!({"then": {"jobs": [{"id": job}]}}));
+    assert_eq!((again(&p, &b).jobs(), sent()), (vec![job], 1), "대답도 했으면 대답을 보낸다");
+}

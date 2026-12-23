@@ -26,7 +26,8 @@ pub struct Gate {
     since: Option<f64>,
     /// 마지막으로 잰 때와 그 값(남은 것, 전체)
     read: Option<(f64, Option<(u64, u64)>)>,
-    starts: Vec<f64>,
+    /// 막 시작한 일(번호, 시작한 때)
+    starts: Vec<(i64, f64)>,
     /// 램 때문에 아무 일도 못 돌기 시작한 때
     stuck: Option<f64>,
 }
@@ -38,7 +39,7 @@ impl Gate {
         let fresh = self.read.filter(|(t, _)| (0.0..gap).contains(&(at - t)));
         let (_, got) = fresh.unwrap_or_else(|| (at, mem()));
         self.read = Some(fresh.unwrap_or((at, got)));
-        self.starts.retain(|t| at - t < SETTLE);
+        self.starts.retain(|(_, t)| at - t < SETTLE);
         let off = cfg["ram_gate"] == false;
         self.level = match got.filter(|_| !off) {
             None => Level::Ok, // 재지 못하면 막지 않는다
@@ -54,9 +55,14 @@ impl Gate {
         self.level
     }
 
-    pub fn started(&mut self, at: f64) {
-        self.starts.push(at);
+    pub fn started(&mut self, jid: i64, at: f64) {
+        self.starts.push((jid, at));
         self.stuck = None;
+    }
+
+    /// 끝난 일은 더 쓸 램이 없다. 짧은 일을 잇달아 맡겨도 줄이 서지 않게 그 몫을 바로 돌려받는다.
+    pub fn ended(&mut self, jid: i64) {
+        self.starts.retain(|(j, _)| *j != jid);
     }
 
     /// 지금 동시에 돌려도 되는 수. 아무것도 안 도는 채 오래 기다렸으면 하나는 시작한다(영영 멈추지 않게).
@@ -136,10 +142,22 @@ mod tests {
     fn a_fresh_start_counts_against_free_memory() {
         let cfg = json!({"ram_check_sec": 10});
         let mut g = Gate::default();
-        g.started(0.0);
-        g.started(0.0);
+        g.started(1, 0.0);
+        g.started(2, 0.0);
         assert_eq!(g.look(&cfg, 1.0, || Some((gb(4.0), gb(16.0)))), Level::Warn);
         assert_eq!(g.look(&cfg, 80.0, || Some((gb(4.0), gb(16.0)))), Level::Ok, "일 분이 지나면 잰 값만 본다");
+    }
+
+    #[test]
+    fn a_finished_job_no_longer_counts_against_free_memory() {
+        let cfg = json!({"ram_check_sec": 10});
+        let mut g = Gate::default();
+        for jid in 1..=9 {
+            g.started(jid, jid as f64);
+            g.ended(jid);
+        }
+        g.started(10, 10.0);
+        assert_eq!(g.look(&cfg, 11.0, || Some((gb(13.0), gb(16.0)))), Level::Ok);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! 화면이 부르는 주소(server/worksite.py 의 r_list·r_get·r_act·r_space·r_clean).
 use super::rec::{self, State};
 use super::settle::gather;
-use super::{card, clash, story, tidy, undo, Sites};
+use super::{both, card, clash, landed, story, tidy, undo, Sites};
 use crate::prelude::*;
 
 const RECENT: usize = 30;
@@ -20,14 +20,33 @@ pub fn routes(r: &mut Router) {
         Ok(out.into())
     });
     r.post("/site/{n}/resolve", clash::resolve);
-    r.post("/site/{n}/undo", undo_all);
-    r.post("/site/{n}/merge", |app, rq| Ok(merge(app, still(app, rq)?).into()));
+    r.post("/site/{n}/undo", |app, rq| flip(app, rq, false));
+    r.post("/site/{n}/redo", |app, rq| flip(app, rq, true));
+    r.post("/site/{n}/both", both::both);
+    r.post("/site/{n}/more", both::more);
+    r.post("/site/{n}/merge", |app, rq| {
+        let id = still(app, rq)?;
+        let out = merge(app, id);
+        let (say, back) = (st(&out["say"]).to_string(), if out["ok"] == true { "undo" } else { "" });
+        Ok(said(app, id, out, &say, back))
+    });
     r.post("/site/{n}/drop", drop);
     r.post("/site/{n}/revert-file", super::file::revert);
 }
 
 fn still(app: &A, rq: &Rq) -> Result<i64, Bad> {
     super::still(app, rq.n(0)).map(|_| rq.n(0))
+}
+
+/// 누른 답: 보일 말(say)과 '되돌리기'가 부를 것(undo). 원본을 정한 스레드는 결과도 본 것으로 친다.
+pub fn said(app: &A, id: i64, mut out: Value, say: &str, back: &str) -> Reply {
+    out["say"] = json!(say);
+    if !back.is_empty() {
+        out["undo"] = landed::act(id, back)["call"].clone();
+    }
+    crate::turn::looked(&app.store, Some(id));
+    app.store.changed();
+    out.into()
 }
 
 /// 자리에 둔 것까지 원본에 합친다.
@@ -56,40 +75,49 @@ pub fn merge(app: &A, id: i64) -> Value {
 }
 
 /// 변경 창이 새로 합친 것을 보게 다시 센다.
-fn recount(app: &A, id: i64) {
+pub fn recount(app: &A, id: i64) {
     if let Some(j) = app.store.job(id) {
         crate::result::recount(app, &j);
     }
 }
 
-fn undo_all(app: &A, rq: &Rq) -> Res {
+/// 원본에 넣은 것을 되돌리거나(undo), 되돌린 것을 다시 넣는다(redo).
+fn flip(app: &A, rq: &Rq, again: bool) -> Res {
     let id = still(app, rq)?;
-    let sites = app.of::<Sites>();
-    let (out, status) = sites.on_job(id, || {
+    let (out, status) = app.of::<Sites>().on_job(id, || {
         let mut rec = rec::load(id);
-        let out = undo::undo(app, &mut rec);
+        let out = if again { undo::redo(app, &mut rec) } else { undo::undo(app, &mut rec) };
         rec::save(app, &rec);
         (out, rec.status())
     });
     card::withdraw(app, id);
+    let (name, good, back) =
+        if again { ("다시 넣기", "원본에 다시 넣었어요", "undo") } else { ("되돌리기", "원본에서 되돌렸어요", "redo") };
     for m in out.done.iter().chain(&out.failed) {
-        app.store.note_quiet(id, &format!("되돌리기: {m}"));
+        app.store.note_quiet(id, &format!("{name}: {m}"));
     }
-    app.store.changed();
-    let say = out.failed.first().map_or("원본을 이 일 전으로 되돌렸어요.", String::as_str);
-    Ok(json!({"ok": out.failed.is_empty(), "say": say, "done": out.done, "failed": out.failed, "py": false, "status": status}).into())
+    recount(app, id);
+    let ok = out.failed.is_empty();
+    let say = out.failed.first().map_or(good, String::as_str).to_string();
+    let v = json!({"ok": ok, "done": out.done, "failed": out.failed, "py": false, "status": status});
+    Ok(said(app, id, v, &say, if ok { back } else { "" }))
 }
 
+/// 자리에 둔 것을 버린다. 고친 것은 가지에 남아 있어 {undo: true} 로 되살린다.
 fn drop(app: &A, rq: &Rq) -> Res {
     let id = still(app, rq)?;
-    let branch = rq.json()?["branch"] == true;
+    let d = rq.json()?;
+    if d["undo"] == true {
+        return restore(app, id);
+    }
+    let branch = d["branch"] == true;
     let (n, stuck, status) = app.of::<Sites>().on_job(id, || {
         let mut rec = rec::load(id);
         let (mut n, mut stuck) = (0, None);
         for s in &mut rec.sites {
             if s.state.waits() {
                 match tidy::put_away(s, id) {
-                    Ok(()) => (s.state, n) = (State::Dropped, n + 1),
+                    Ok(()) => (s.state, s.joining, n) = (State::Dropped, None, n + 1),
                     Err(why) => stuck = Some(why),
                 }
             }
@@ -101,10 +129,28 @@ fn drop(app: &A, rq: &Rq) -> Res {
         (n, stuck, rec.status())
     });
     card::withdraw(app, id);
-    let said = stuck.unwrap_or_else(|| if n > 0 { "자리에 둔 것을 합치지 않고 버렸어요." } else { "버릴 자리가 없어요." }.into());
-    app.store.note_quiet(id, &said);
-    app.store.changed();
-    Ok(json!({"ok": n > 0, "say": said, "status": status}).into())
+    let words = stuck.unwrap_or_else(|| if n > 0 { "자리에 둔 것을 합치지 않고 버렸어요." } else { "버릴 자리가 없어요." }.into());
+    app.store.note_quiet(id, &words);
+    Ok(said(app, id, json!({"ok": n > 0, "status": status}), &words, if n > 0 && !branch { "back" } else { "" }))
+}
+
+/// 버린 것을 다시 자리에 둔 것으로.
+fn restore(app: &A, id: i64) -> Res {
+    let (n, status) = app.of::<Sites>().on_job(id, || {
+        let mut rec = rec::load(id);
+        let mut n = 0;
+        for s in rec.sites.iter_mut().filter(|s| s.state == State::Dropped && !s.branch_gone) {
+            (s.state, s.held_at, n) = (State::Held, Some(now()), n + 1);
+            s.code = s.code.take().or(s.why.is_none().then(|| "kept".into()));
+        }
+        rec::save(app, &rec);
+        (n, rec.status())
+    });
+    if n == 0 {
+        return bad(409, "되살릴 것이 없어요.");
+    }
+    app.store.note_quiet(id, "버린 것을 되살렸어요.");
+    Ok(said(app, id, json!({"ok": true, "status": status}), "버린 것을 되살렸어요", ""))
 }
 
 fn clean(app: &A, rq: &Rq) -> Res {
