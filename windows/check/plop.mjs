@@ -13,9 +13,11 @@ const DEVTOOLS = 'http://127.0.0.1:9333';
 export const WIN = process.platform === 'win32';
 export const nap = ms => new Promise(ok => setTimeout(ok, ms));
 
+/// 기다릴 때의 1초. 여럿이 함께 써 느린 기계에서는 SLOW=3 처럼 늘린다. 무엇을 보는지는 그대로고 기다려 주는 시간만 다르다.
+export const SECOND = 1000 * (Number(process.env.SLOW) || 1);
 /// 될 때까지 되풀이해 묻는다. 마지막까지 안 되면 why 로 멈춘다.
 export async function until(ask, why, seconds = 10) {
-  for (const end = Date.now() + seconds * 1000; ;) {
+  for (const end = Date.now() + seconds * SECOND; ;) {
     const got = await ask();
     if (got) return got;
     if (Date.now() > end) throw Error(typeof why === 'function' ? why() : why);
@@ -86,7 +88,7 @@ export class Plop {
       this.page = await this.context.newPage();
       await this.page.goto(this.url);
     }
-    this.page.setDefaultTimeout(8000);
+    this.page.setDefaultTimeout(8 * SECOND);
   }
 
   async eyes(tour) {
@@ -115,7 +117,7 @@ export class Plop {
     }
     const far = url => want.test(url.href) && !url.href.startsWith(this.url);
     await this.context.route(far, r => r.fulfill({ contentType: 'text/html', body: '' }));   // 인터넷에는 닿지 않고 주소만 본다
-    const [fresh] = await Promise.all([this.context.waitForEvent('page', { timeout: 8000 }), how()]);
+    const [fresh] = await Promise.all([this.context.waitForEvent('page', { timeout: 8 * SECOND }), how()]);
     await fresh.waitForURL(want, { waitUntil: 'commit' }).catch(() => {});
     const at = fresh.url();
     await fresh.close();
@@ -127,7 +129,7 @@ export class Plop {
   /// how 를 하는 동안 받은 파일의 자리.
   async download(how) {
     if (!WIN) {
-      const [got] = await Promise.all([this.page.waitForEvent('download', { timeout: 8000 }), how()]);
+      const [got] = await Promise.all([this.page.waitForEvent('download', { timeout: 8 * SECOND }), how()]);
       const to = join(this.box, 'got', got.suggestedFilename());
       await got.saveAs(to);
       return to;
