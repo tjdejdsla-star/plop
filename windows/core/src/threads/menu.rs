@@ -84,9 +84,8 @@ fn ref_line(s: &Store, kind: &str, id: &Value) -> Option<String> {
     Some(match kind {
         "project" => {
             let p = s.one("SELECT name,about FROM projects WHERE name=?", [st(id)])?;
-            let dirs: Vec<String> = super::folders::dirs(p.s("name")).iter().take(4).map(|d| d.display().to_string()).collect();
-            let dirs = if dirs.is_empty() { String::new() } else { format!("\n  폴더: {}", dirs.join(", ")) };
-            format!("- 프로젝트 {}: {}{dirs}", p.s("name"), head(p.s("about"), 120))
+            let dir = crate::workfolders::kept(s, p.s("name")).map(|d| format!("\n  폴더: {d}")).unwrap_or_default();
+            format!("- 프로젝트 {}: {}{dir}", p.s("name"), head(p.s("about"), 120))
         }
         "thread" => {
             let t = s.one("SELECT id,title FROM threads WHERE id=?", [n])?;

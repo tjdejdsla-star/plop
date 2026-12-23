@@ -4,6 +4,7 @@
 use super::card::cards;
 use super::text::key;
 use crate::prelude::*;
+use crate::workfolders;
 
 const NAME_MAX: usize = 32;
 const RENAME_MAX: usize = 40;
@@ -145,7 +146,7 @@ fn rename(s: &Store, from: &str, to: &str) -> Result<Value, Bad> {
     }
     s.x("UPDATE threads SET project=? WHERE project=?", (&to, &from));
     s.x("UPDATE threads SET cand=? WHERE cand=?", (&to, &from));
-    super::folders::renamed(s, &from, &to);
+    workfolders::renamed(s, &from, &to);
     s.changed();
     Ok(json!({"ok": true, "from": from, "to": to, "jobs": jobs, "done": done}))
 }
@@ -172,6 +173,7 @@ pub fn merge_similar(s: &Store) {
                 s.x(sql, (to, from));
             }
             s.x("DELETE FROM projects WHERE name=?", [from]);
+            workfolders::renamed(s, from, to);
             note!("같은 프로젝트를 하나로 모았어요: {from} → {to}");
         }
     }
