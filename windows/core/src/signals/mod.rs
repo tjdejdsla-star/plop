@@ -111,4 +111,4 @@ fn state(app: &A, out: &mut Map<String, Value>) {
     out.insert("signals".into(), json!({"on": on, "new": s.n("SELECT COUNT(*) FROM signals WHERE state='new'", [])}));
 }
 
-pub const PIECE: Piece = Piece { name: "signals", routes: pages::routes, state, every: 20, tick, ..Piece::NONE };
+pub const PIECE: Piece = Piece { name: "signals", also: &[("signals", 2)], routes: pages::routes, state, every: 20, tick, ..Piece::NONE };

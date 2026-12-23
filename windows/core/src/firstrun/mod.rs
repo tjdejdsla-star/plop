@@ -1,7 +1,6 @@
 //! 처음 켠 사람에게 보이는 안내(server/firstrun.py). 장면은 web/welcome 이 그리고, 여기는 고른 값과 끝난 때를 적는다.
 //!
 //! 끝난 뒤에는 "처음 해 볼 것"을 보인다. 적은 것이 아니라 실제로 한 일을 보고 끝났는지 안다.
-use crate::http::Peer;
 use crate::prelude::*;
 use crate::{awake, engines, permissions};
 
@@ -85,14 +84,6 @@ fn todo(s: &Store, rec: &Value, phone: bool) -> Vec<Value> {
     list.iter().map(|(id, done)| json!({"id": id, "done": done})).collect()
 }
 
-/// 화면은 답이 오는지만 보고 이 PC 에서 연 것인지 안다. Mac 과 달리 켜 줘야 할 권한이 없어 칸은 비어 있다.
-fn here(_: &A, rq: &Rq) -> Res {
-    match rq.from {
-        Peer::Local(_) => Ok(json!({}).into()),
-        Peer::Phone(_) => bad(403, "이 설정은 PC 에서 할 수 있어요."),
-    }
-}
-
 /// 처음 안내를 아직 마치지 않았나.
 pub fn waiting(app: &A) -> bool {
     !truthy(&app.store.get(KEY)["done_at"])
@@ -123,7 +114,6 @@ pub const PIECE: Piece = Piece {
         r.get("/firstrun", |app, _| Ok(status(app).into()));
         r.post("/firstrun", finish);
         r.post("/firstrun/todo", close);
-        r.get("/internal/direct/access", here);
     },
     state,
     start,

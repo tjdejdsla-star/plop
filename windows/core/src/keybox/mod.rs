@@ -55,6 +55,7 @@ fn act(app: &A, rq: &Rq) -> Res {
 
 pub const PIECE: Piece = Piece {
     name: "keybox",
+    also: &[("keylend", 1)],
     routes: |r| {
         r.get("/keybox", |app, rq| Ok(list(app, rq).into()));
         r.post("/keybox", act);

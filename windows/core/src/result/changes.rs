@@ -191,7 +191,7 @@ fn compare(v: &View, touched: impl Fn(&str) -> bool) -> Option<Value> {
 fn changed(v: &View, touched: impl Fn(&str) -> bool) -> Option<Vec<Changed>> {
     let root = v.root.as_path();
     let mut out = vec![];
-    let mut args = vec!["diff", "--no-ext-diff", "--no-renames", "--numstat", "-z", &v.base];
+    let mut args = vec!["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--numstat", "-z", &v.base];
     args.extend(v.tip.as_deref());
     for line in run(root, &args)?.split('\0') {
         let mut c = line.splitn(3, '\t');
@@ -226,7 +226,7 @@ fn fresh(root: &Path, path: &str) -> Changed {
 /// 바뀐 글. 길면 자르고 잘랐다고 알린다. 비밀번호와 열쇠로 보이는 것은 가린다.
 fn patch(v: &View, list: &[Changed]) -> (String, bool) {
     let old: Vec<&str> = list.iter().filter(|c| c.fresh.is_none() && !c.binary).map(|c| c.path.as_str()).take(PATCH_FILES).collect();
-    let mut args = vec!["diff", "--no-ext-diff", "--no-renames", &v.base];
+    let mut args = vec!["diff", "--no-ext-diff", "--no-textconv", "--no-renames", &v.base];
     args.extend(v.tip.as_deref());
     args.push("--");
     args.extend(&old);

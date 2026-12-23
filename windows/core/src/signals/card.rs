@@ -123,6 +123,9 @@ pub fn go(app: &A, id: i64) -> Option<Value> {
         }
     };
     let job = out["parts"][0]["id"].as_i64();
+    if let Some(job) = job {
+        s.update_job_quiet(job, json!({"title": r.s("title")}));
+    }
     s.x("UPDATE signals SET job=? WHERE id=?", (job, id));
     s.changed();
     Some(json!({"ok": true, "job": job, "thread": r.v("thread")}))

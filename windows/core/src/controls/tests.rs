@@ -3,9 +3,11 @@ use super::*;
 use crate::engines::test_app;
 use crate::http::test_call;
 
-/// 설정 파일을 함께 쓰는 시험과 겹치지 않게 하고 controls 를 적는다.
+/// controls 를 적는다. 설정은 하나라, 돌려준 것을 쥐고 있는 동안 여기의 다른 시험은 기다린다.
 fn with(items: Value) -> parking_lot::MutexGuard<'static, ()> {
-    let held = conf::ONE_BY_ONE.lock();
+    static ONE_BY_ONE: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+    let held = ONE_BY_ONE.lock();
+    test_app(); // 자료 폴더의 차례를 먼저 얻는다
     conf::save(json!({"controls": items})).unwrap();
     held
 }

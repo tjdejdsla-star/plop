@@ -34,8 +34,8 @@ fn ours(name: &str) -> bool {
     stamp.is_some_and(|s| s.len() >= 15 && s.chars().all(|c| c.is_ascii_digit() || c == '-'))
 }
 
-fn listing(app: &A) -> Value {
-    let whys = fs::read_to_string(shelf().join("index.json")).map(|t| parse(&t)).unwrap_or_default();
+/// 만들어 둔 백업(만든 때, 이름, 크기). 새것부터.
+fn shelved() -> Vec<(f64, String, u64)> {
     let mut items: Vec<(f64, String, u64)> = fs::read_dir(shelf())
         .into_iter()
         .flatten()
@@ -47,8 +47,22 @@ fn listing(app: &A) -> Value {
         })
         .collect();
     items.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+    items
+}
+
+/// 가장 새 백업에 든 대화·일 기록을 to 로 꺼내고, 그 백업을 만든 때를 준다. 쓸 만한 백업이 없으면 None.
+pub fn rescue(to: &Path) -> Option<f64> {
+    shelved().into_iter().find_map(|(at, name, _)| {
+        let mut zip = zip::ZipArchive::new(File::open(shelf().join(name)).ok()?).ok()?;
+        let mut from = zip.by_name(DATA).ok()?;
+        io::copy(&mut from, &mut File::create(to).ok()?).ok().map(|_| at)
+    })
+}
+
+fn listing(app: &A) -> Value {
+    let whys = fs::read_to_string(shelf().join("index.json")).map(|t| parse(&t)).unwrap_or_default();
     let items: Vec<Value> =
-        items.into_iter().map(|(at, name, size)| json!({"size": size, "at": at as i64, "why": st(&whys[&name]["why"]), "name": name})).collect();
+        shelved().into_iter().map(|(at, name, size)| json!({"size": size, "at": at as i64, "why": st(&whys[&name]["why"]), "name": name})).collect();
     json!({"items": items, "keep": KEEP, "busy": app.of::<Making>().0.is_locked()})
 }
 
@@ -126,9 +140,9 @@ fn bundle(why: &str, to: &Path) -> io::Result<Map<String, Value>> {
     let copy = to.with_extension("db");
     let _ = fs::remove_file(&copy);
     // 쓰는 중에도 온전한 한 벌. 따로 열어야 그동안 plop 이 멈추지 않는다
-    let db = rusqlite::Connection::open_with_flags(data.join(DATA), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(io::Error::other)?;
-    db.execute("VACUUM INTO ?1", [copy.to_string_lossy()]).map_err(io::Error::other)?;
     let made = (|| {
+        let db = rusqlite::Connection::open_with_flags(data.join(DATA), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(io::Error::other)?;
+        db.execute("VACUUM INTO ?1", [copy.to_string_lossy()]).map_err(io::Error::other)?;
         let mut b = Bag { zip: ZipWriter::new(File::create(&tmp)?), parts: Map::new() };
         let size = b.file(DATA, &copy)?;
         b.parts.insert(DATA.into(), json!(size));

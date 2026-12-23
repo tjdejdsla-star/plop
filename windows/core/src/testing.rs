@@ -1,4 +1,4 @@
-//! 조각의 시험이 함께 쓰는 것: 저마다의 빈 저장소로 켠 plop. 끝나면 자료 폴더를 지운다.
+//! 조각의 시험이 함께 쓰는 것: 저마다의 빈 저장소로 켠 plop.
 use crate::http::{handle, Peer};
 use crate::prelude::*;
 use crate::store::memory_store;
@@ -45,10 +45,4 @@ pub fn without_english<S: AsRef<str>>(texts: impl IntoIterator<Item = S>) -> Vec
     let english = |s: &str| crate::i18n::during(&headers, || crate::i18n::t(s));
     let korean = |s: &str| s.chars().any(|c| ('가'..='힣').contains(&c));
     texts.into_iter().map(|s| english(s.as_ref())).filter(|s| korean(s)).collect()
-}
-
-impl Drop for Plop {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.app.store.dir);
-    }
 }

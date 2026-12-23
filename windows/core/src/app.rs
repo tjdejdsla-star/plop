@@ -40,9 +40,14 @@ pub enum Trouble {
 impl App {
     /// 저장소를 열고 조각을 붙인다. 주소는 아직 열지 않는다.
     pub fn new(rt: tokio::runtime::Handle) -> Result<A, String> {
-        let store = Store::open(&conf::data().join("plop.db"), Arc::new(Bus::default())).map_err(|e| format!("자료 파일을 열지 못했어요: {e}"))?;
+        let opened = Store::open_or_mend(&conf::data().join("plop.db"), Arc::new(Bus::default()));
+        let (store, mended) = opened.map_err(|e| format!("자료 파일을 열지 못했어요: {e}"))?;
         crate::threads::tables(&store);
-        Ok(App::with(rt, store))
+        let app = App::with(rt, store);
+        if let Some(say) = mended {
+            crate::diag::raise(&app, crate::diag::data("data:mended", "기록", say));
+        }
+        Ok(app)
     }
 
     /// 이미 연 저장소에 조각을 붙인다(시험은 저마다의 저장소로 부른다).
@@ -62,6 +67,11 @@ impl App {
 
     pub fn port(&self) -> u16 {
         self.port.load(Ordering::Relaxed)
+    }
+
+    /// 문을 연 자리. 누가 보냈는지 찾을 때 이 번호로 가리므로, 문을 여는 쪽이 받기 앞서 적는다.
+    pub fn stands_at(&self, port: u16) {
+        self.port.store(port, Ordering::Relaxed);
     }
 
     pub fn url(&self) -> String {
@@ -136,7 +146,7 @@ pub async fn start(want: u16) -> Result<A, Trouble> {
     let app = App::new(tokio::runtime::Handle::current()).map_err(Trouble::Other)?;
     let listener = listen(want).await.map_err(|e| Trouble::Other(format!("주소를 열지 못했어요: {e}")))?;
     let port = listener.local_addr().map(|a| a.port()).unwrap_or(want);
-    app.port.store(port, Ordering::Relaxed);
+    app.stands_at(port);
     let _ = write_file(&data.join("port"), port.to_string().as_bytes());
     crate::note!("plop {VERSION} 켜짐: {port}");
     app.store.recover();

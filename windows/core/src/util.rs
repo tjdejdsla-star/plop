@@ -50,6 +50,11 @@ pub fn head(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 
+/// 끝에서 n 글자.
+pub fn tail(s: &str, n: usize) -> String {
+    s.chars().skip(s.chars().count().saturating_sub(n)).collect()
+}
+
 /// 빈칸과 줄바꿈을 한 칸으로.
 pub fn one_line(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -129,17 +134,31 @@ pub fn write_file(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
         std::fs::create_dir_all(dir)?;
     }
     let tmp = path.with_extension(format!("tmp-{}", token(6)));
-    std::fs::write(&tmp, data)?;
+    let done = fill(&tmp, data).and_then(|()| swap(&tmp, path));
+    if done.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    done
+}
+
+/// 디스크까지 내려보낸다. 그러지 않고 이름부터 바꾸면, 갑자기 전원이 나갔을 때 빈 파일만 남기도 한다.
+fn fill(tmp: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut f = std::fs::File::create(tmp)?;
+    f.write_all(data)?;
+    f.sync_all()
+}
+
+fn swap(tmp: &std::path::Path, path: &std::path::Path) -> std::io::Result<()> {
     let mut last = None;
     for wait in [0u64, 20, 60, 150, 300] {
         // 윈도우에서는 백신이나 다른 프로그램이 잠깐 쥐고 있으면 바꾸기가 거절된다
         std::thread::sleep(std::time::Duration::from_millis(wait));
-        match std::fs::rename(&tmp, path) {
+        match std::fs::rename(tmp, path) {
             Ok(()) => return Ok(()),
             Err(e) => last = Some(e),
         }
     }
-    let _ = std::fs::remove_file(&tmp);
     Err(last.unwrap())
 }
 

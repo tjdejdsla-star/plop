@@ -222,13 +222,19 @@ impl Store {
     }
 }
 
-/// 시험에 쓰는 빈 저장소(메모리).
+/// 시험에 쓰는 빈 저장소(메모리). 저장소 옆에 두는 파일은 그 시험의 임시 폴더에 놓인다.
 #[cfg(test)]
 pub fn memory_store() -> Store {
-    let dir = std::env::temp_dir().join(format!("plop-test-{}", token(10)));
-    let s = Store::open(&dir.join("plop.db"), Arc::new(Bus::default())).unwrap();
+    let mut s = Store::open(Path::new(":memory:"), Arc::new(Bus::default())).unwrap();
+    s.dir = crate::temp::folder("store");
     crate::threads::tables(&s);
     s
+}
+
+/// 여러 시험이 나눠 쓰는 저장소. 시험 하나보다 오래 산다.
+#[cfg(test)]
+pub fn shared_store() -> Store {
+    Store { dir: crate::temp::late(), ..memory_store() }
 }
 
 #[cfg(test)]

@@ -40,6 +40,22 @@ rx! {
     TRACK = r"(?i)^(?:utm_|fbclid|gclid|igshid|igsh|ref$|ref_src|si$|feature$|pp$|share_id)";
 }
 
+/// 다른 조각에 알려 주는 주소의 모습.
+pub struct Link {
+    pub url: String,
+    /// 같은 글인지 가리는 꼴
+    pub key: String,
+    pub site: String,
+    pub film: bool,
+}
+
+/// 열 수 있는 주소의 모습. http 나 https 가 아니면 None.
+pub fn look(url: &str) -> Option<Link> {
+    let url = trim(url);
+    parse(url)?;
+    Some(Link { url: url.into(), key: norm(url), site: site(url), film: video(url).is_some() })
+}
+
 impl Kind {
     pub fn of(url: &str) -> Kind {
         let Some(u) = parse(url) else { return Kind::Note };

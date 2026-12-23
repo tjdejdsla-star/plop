@@ -181,6 +181,22 @@ fn a_secret_is_not_kept() {
     assert_eq!(s.n("SELECT COUNT(*) FROM memos", []), 0);
 }
 
+#[test]
+fn what_is_shared_with_a_reason_is_a_memo_and_not_work() {
+    let (app, s) = (app(), &app().store);
+    let share = |text: &str, why: &str| shared(app, text, &json!({"memo": {"why": why}})).unwrap();
+    let out = share("https://share.example/a", "표지  글꼴로 써 보고 싶어");
+    let id = int(&out["memo_id"]);
+    let m = memo(s, id);
+    assert_eq!((out["memo"].clone(), out["parts"].clone(), out["say"].clone()), (json!("keep"), json!([]), json!("담아 뒀어요.")));
+    assert_eq!((m.s("body"), m.s("reason")), ("표지 글꼴로 써 보고 싶어", "표지 글꼴로 써 보고 싶어"));
+    assert_eq!(s.one("SELECT text FROM talk WHERE id=?", [int(&out["talk"]["id"])]).unwrap().s("text"), "https://share.example/a\n표지 글꼴로 써 보고 싶어");
+    let out = share("https://share.example/a", "색도 볼 것");
+    let m = memo(s, id);
+    assert_eq!((out["memo_ids"].clone(), out["say"].clone()), (json!([id]), json!("전에 담아 둔 거예요. 다시 볼게요.")));
+    assert_eq!((m.s("body"), m.s("reason")), ("표지 글꼴로 써 보고 싶어 색도 볼 것", "색도 볼 것"));
+}
+
 // ---------------------------------------------------------------- 메모에 하는 일
 fn app() -> &'static A {
     let app = crate::engines::test_app();
@@ -274,10 +290,11 @@ fn asking_opens_a_thread_and_later_closes_it() {
     let thread = ask::surface(app, &m, why);
     let card = need(s, thread).unwrap();
     assert_eq!((card["text"].clone(), card["sub"].clone(), card["acts"][0]["label"].clone()), (json!("색 견본을 만들어 볼까요?"), json!(why), json!("만들기")));
-    assert!(threads_out(s).contains(&thread));
+    let turn = |s: &Store| threads::inbox::brief(s).me.into_iter().find(|t| t["id"] == thread);
+    assert_eq!(turn(s).unwrap()["need"]["memo"], id, "내 차례에 보인다");
     assert_eq!(ask::calm(s), Some("이미 하나를 꺼내 여쭤보는 중이에요"));
     acts::later(app, id).unwrap();
     assert_eq!(State::of(&memo(s, id)), State::Kept);
     assert_eq!(s.one("SELECT state FROM threads WHERE id=?", [thread]).unwrap().s("state"), "hidden");
-    assert!(need(s, thread).is_none());
+    assert!(turn(s).is_none() && need(s, thread).is_none());
 }
