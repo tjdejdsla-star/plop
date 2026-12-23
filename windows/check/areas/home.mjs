@@ -7,7 +7,7 @@ export const title = '홈';
 const LINE = '제주 2박 3일 가족 여행 일정 짜 줘';
 
 export async function run(t) {
-  await t.start();
+  await t.start({ tour: true });
   await tour(t);
   await sending(t);
 }

@@ -17,6 +17,7 @@ either one.
 | `core/build/` | What is different on Windows when the shared pages are packed: "Mac" becomes "PC", and what only a Mac has is left out |
 | `app/` | The window (WebView2), the tray icon, notices with buttons, and the shortcut that opens the one-line box |
 | `installer/` | The installer (`plop.nsi`) and the scripts that install it on a clean Windows, use it and measure it |
+| `check/` | Presses every button and uses every function the way a person would, and keeps a record of what worked |
 | `규칙.md` | The rules every change here follows. Read it before you change anything. |
 
 ## Run it
@@ -62,9 +63,24 @@ GitHub Actions (`.github/workflows/windows.yml`) does the rest on real Windows m
 | Job | What it does |
 | --- | --- |
 | `test` | All tests, and a permission notice whose button is pressed |
-| `build` | Makes the installer, installs it, opens it, measures it, takes pictures and removes it |
+| `build` | Makes the installer and asks Microsoft Defender about it |
 | `realai` | Installs the real Claude Code and Codex and works through them, with a stand-in for the model |
-| `desktop` | The same installer on Windows 11 |
+| `install` | Installs it, opens it, measures it, takes pictures and removes it, on Windows 11 and on Windows Server |
+| `press` | Presses every button of the installed plop (`check/`), three rounds, each on a fresh Windows 11 |
+
+### Pressing every button
+
+```sh
+npm install --prefix /tmp/tool playwright && export PW=/tmp/tool/node_modules/playwright
+node check/run.mjs --plop target/debug/plop-core --area home --rounds 3    # from Linux; without --area, every screen
+node check/table.mjs /tmp/plop-check                                       # the rounds as one table
+```
+
+Each file in `check/areas/` is one screen. It starts a plop with an empty store and a stand-in for the AI (`check/acted.py`),
+presses things with a real mouse and looks at both the screen and the server for what should have happened. An error on the
+page or a failed request during a check makes it a failure, whatever the screen shows. `check/seen.js` writes down every
+button that was visible, so that one nobody pressed is found too. On Windows the same files drive the window of the installed
+plop: `check/run.ps1` installs it first, so run that only on a machine made for testing.
 
 ## Make the installer
 

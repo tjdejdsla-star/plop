@@ -33,8 +33,8 @@ export class Plop {
     this.acts = join(box, 'acts.json');
   }
 
-  /// 켠다. guide 가 참이면 처음 안내부터, 아니면 안내를 끝낸 사람의 plop 이다.
-  async start({ guide = false, config = {}, env = {} } = {}) {
+  /// 켠다. guide 가 참이면 처음 안내부터, 아니면 안내를 끝낸 사람의 plop 이다. tour 가 참이면 홈에서 한 번 나오는 안내도 나온다.
+  async start({ guide = false, tour = guide, config = {}, env = {} } = {}) {
     rmSync(this.box, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
     for (const dir of [this.data, this.work, join(this.box, 'home')]) mkdirSync(dir, { recursive: true });
     writeFileSync(join(this.data, 'config.json'), JSON.stringify({ lang: 'ko', ...config }));
@@ -42,7 +42,7 @@ export class Plop {
     this.env = { ...process.env, ...this.own(), ...env };
     await this.wake();
     if (!guide) await this.post('/firstrun', { folders: [], perm: 'basic', awake: true });
-    await this.open();
+    await this.open(tour);
   }
 
   /// 이 plop 만의 자리와, AI 노릇을 할 것. 깔려 있는 다른 AI 와 GitHub 도구는 못 찾게 한다: 기계마다 결과가 달라지지 않게.
@@ -65,27 +65,33 @@ export class Plop {
     await until(() => fetch(this.url + '/health').then(r => r.ok, () => false), 'plop 이 켜지지 않아요', 40);
   }
 
-  /// 창을 열고 붙는다.
-  async open() {
+  /// 창을 열고 붙는다. 눈(seen.js)은 화면보다 먼저 들어가야 해서, 이미 뜬 창은 한 번 다시 읽는다.
+  async open(tour) {
     if (WIN) {
       spawn(this.exe, [], { env: this.env, stdio: 'ignore', detached: true }).unref();
       await until(() => fetch(DEVTOOLS + '/json/version').then(r => r.ok, () => false), '창의 화면이 뜨지 않아요', 60);
       this.browser = await chromium.connectOverCDP(DEVTOOLS);
       this.context = this.browser.contexts()[0];
       this.page = await until(() => this.context.pages().find(p => p.url().startsWith(this.url)), '창에 plop 의 화면이 없어요', 30);
-      await this.context.addInitScript({ path: join(HERE, 'seen.js') });
-      this.size(this.width, this.height);
+      await this.eyes(tour);
+      await this.size(this.width, this.height);
+      await this.page.evaluate(() => localStorage.clear());
       await this.page.reload();
     } else {
       this.browser = await chromium.launch({ env: { ...process.env, LANG: 'C.UTF-8' } });   // 한글 이름의 파일을 여는 데 든다
       this.context = await this.browser.newContext({
         viewport: { width: this.width, height: this.height }, locale: 'ko-KR', timezoneId: 'Asia/Seoul', permissions: ['clipboard-read', 'clipboard-write', 'microphone'],
       });
-      await this.context.addInitScript({ path: join(HERE, 'seen.js') });
+      await this.eyes(tour);
       this.page = await this.context.newPage();
       await this.page.goto(this.url);
     }
     this.page.setDefaultTimeout(8000);
+  }
+
+  async eyes(tour) {
+    await this.context.addInitScript({ path: join(HERE, 'seen.js') });
+    if (!tour) await this.context.addInitScript(() => localStorage.setItem('plop.desktop.1.tour', '1'));
   }
 
   async stop() {

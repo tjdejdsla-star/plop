@@ -81,5 +81,6 @@ function greet(){
  const F=D.firstrun;if(greeted||!F||F.show||!X.on||X.waiting)return;
  greeted=true;if(ids().length||!asList(F.todo).some(t=>t.id==='send'&&!t.done))return;
  try{if(!localStorage.getItem('plopView'))setView('simple')}catch{}
- if(!F.no_ai&&!read('tour',0)){write('tour',1);setTimeout(()=>{if(!lastSaid())firstTour()},900)}
+ /* 그새 다른 것을 열었으면 끌고 오거나 덮지 않고, 다음에 켤 때 보여 준다 */
+ if(!F.no_ai&&!read('tour',0))setTimeout(()=>{if(lastSaid()||!isHome()||X.popup||S.settingsOpen)return;write('tour',1);firstTour()},900)
 }

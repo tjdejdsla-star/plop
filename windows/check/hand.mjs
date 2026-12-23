@@ -42,14 +42,17 @@ export class Hand {
       await Promise.race([how(), new Promise((_, no) => { late = setTimeout(() => no(Error(`${seconds}초 안에 끝나지 않았어요`)), seconds * 1000); })]).finally(() => clearTimeout(late));
       await nap(60);
     } catch (e) {
-      why = String(e.message || e).split('\n').slice(0, 8).join('\n');
+      why = String(e.message || e).replace(/\x1b\[\d+m/g, '').split('\n').slice(0, 8).join('\n');
     }
     why = [why, ...new Set(this.errors.filter(e => !fine?.test(e)))].filter(Boolean).join('\n');
     if (why) await this.shot(what).catch(() => {});
     this.ledger.row(what, performance.now() - from, why);
   }
 
+  /// 여기서는 해 볼 수 없는 기능과 까닭.
   cannot(what, why) { this.ledger.cannot(what, why); }
+  /// 보이지만 일부러 누르지 않는 단추와 까닭.
+  leave(button, why) { this.ledger.leave(button, why); }
 
   /// 지금 화면을 찍어 둔다.
   async shot(name) {

@@ -20,6 +20,9 @@ export class Ledger {
     console.log(`못 봄 [${this.title}] ${what}: ${why}`);
   }
 
+  /// 보이지만 일부러 누르지 않는 단추(이름의 정규식)와 그 까닭. 까닭 없이 남은 단추는 표가 안 된 것으로 친다.
+  leave(button, why) { this.left.push({ button: button.source, why }); }
+
   /// 화면의 눈(seen.js)이 적은 것을 더한다.
   add({ seen, used }) {
     Object.assign(this.seen, seen);
@@ -29,10 +32,15 @@ export class Ledger {
   get wrong() { return this.rows.filter(r => !r.ok).length; }
 
   /// 보였는데 아무도 누르지 않은 것.
-  get unpressed() { return Object.keys(this.seen).filter(n => !(n in this.used)).sort(); }
+  get unpressed() { return unpressed(this.seen, this.used, this.left); }
 
   save() {
     const { area, title, round, rows, left, seen, used } = this;
     writeFileSync(join(this.out, `${area}-${round}.json`), JSON.stringify({ area, title, round, rows, left, seen, used }, null, 1));
   }
+}
+
+export function unpressed(seen, used, left) {
+  const fine = left.filter(l => l.button).map(l => new RegExp(l.button));
+  return Object.keys(seen).filter(n => !(n in used) && !fine.some(f => f.test(n))).sort();
 }
