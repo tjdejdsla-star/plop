@@ -44,7 +44,10 @@ import UniformTypeIdentifiers
         let table = "| 책 | 지은이 | 들어온 날 | 팔린 권수 | 남은 권수 | 자리 | 덧붙임 |\n|---|---|---|---:|---:|---|---|\n"
             + (0..<120).map { "| 책 \($0) | 지은이 \($0 % 9) | 9월 \($0 % 30 + 1)일 | \($0 * 7) | \($0 % 5) | \($0 % 12)번 책장 | 손님이 다시 찾은 책이에요 |" }.joined(separator: "\n")
         let code = "```swift\n" + (0..<900).map { "let line\($0) = shelf.book(at: \($0)) // 책 \($0)권째" }.joined(separator: "\n") + "\n```"
-        for (name, text, word) in [("found-table", table, "책 97"), ("found-code", code, "line777")] {
+        let wide = "| 지점 |" + (1...12).map { " \($0)월 |" }.joined() + "\n|" + String(repeating: "---|", count: 13) + "\n"
+            + ["언덕길 책방", "강가 책방", "역 앞"].map { "| \($0) |" + (1...12).map { " \($0 * 1_204 + $0) |" }.joined() }.joined(separator: "\n")
+        let small = "```flow\n주문 받기\n→ 상자에 담기\n  - 깨지는 것은 상자 둘에\n→ 보내기\n```\n\n![상자가 쌓인 모습](https://example.com/a.png)\n\n> [!TIP]\n> 상자는 미리 접어 두면 빨라요\n\n$$상자 = 책 / 12$$"
+        for (name, text, word) in [("found-table", table, "책 97"), ("found-code", code, "line777"), ("found-wide", wide, "14460"), ("found-small", small, "상자")] {
             let writing = Writing("# 긴 것\n\n" + text + "\n\n끝이에요."), finder = Finder()
             try await Camera.shoot(name, Page(writing, finder: finder), width: Camera.widths.count > 1 ? 700 : 390, height: 640, dark: false) {
                 finder.look(for: word, in: writing)
