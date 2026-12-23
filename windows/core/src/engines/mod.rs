@@ -359,9 +359,18 @@ pub type E = Arc<dyn Engine>;
 /// 다른 조각이 AI 에게 짧게 한 번 묻는다(제목 짓기, 때 알아듣기 …). schema 를 주면 그 모양의 JSON 이 온다.
 /// 가볍고 빠른 AI 부터 묻고, 안 되면 다음 AI 로 넘어간다. 모두 안 되면 까닭.
 pub fn once(app: &A, prompt: &str, system: &str, schema: Option<Value>, limit: Duration) -> Result<Outcome, String> {
+    errand(app, None, prompt, system, schema, limit)
+}
+
+/// 이미 있는 일에 딸린 짧은 부탁(보고 다듬기 …). 쓴 양이 그 일의 몫으로 적힌다.
+pub fn once_for(app: &A, job: i64, prompt: &str, schema: Value, limit: Duration) -> Result<Outcome, String> {
+    errand(app, Some(job), prompt, "", Some(schema), limit)
+}
+
+fn errand(app: &A, job: Option<i64>, prompt: &str, system: &str, schema: Option<Value>, limit: Duration) -> Result<Outcome, String> {
     let mut why = "지금 쓸 수 있는 AI 가 없어요.".to_string();
     for (e, model) in chain(app, Role::Plan, None) {
-        let req = Req { system: system.into(), model, schema: schema.clone(), limit, light: true, ..Req::new(Role::Plan, prompt) };
+        let req = Req { system: system.into(), model, schema: schema.clone(), limit, light: true, job, ..Req::new(Role::Plan, prompt) };
         let out = quiet(app, e.as_ref(), &req);
         if out.ok() {
             return Ok(out);
@@ -381,7 +390,8 @@ pub fn quiet(app: &A, e: &dyn Engine, req: &Req) -> Outcome {
     };
     let out = e.run(app, req, &mut hear, &Stop::default());
     let model = out.model.as_deref().unwrap_or(&req.model);
-    app.store.add_run(req.job, req.role.name(), started, &out.spent(started), Some(e.name()), Some(model));
+    let kind = if req.role == Role::Plan && req.job.is_some() { "gate" } else { req.role.name() }; // 일이 이미 있으면 나누기가 아니라 그 일의 보고 다듬기
+    app.store.add_run(req.job, kind, started, &out.spent(started), Some(e.name()), Some(model));
     if out.fail == Some(Fail::Limit) {
         limited(app, e, &req.model, &out);
     }

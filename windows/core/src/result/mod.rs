@@ -142,7 +142,15 @@ pub fn report_rule() -> String {
     format!("끝맺는 요약·바뀐 것·근거·못 한 것은 이렇게 쓴다(결과 파일은 예전처럼 자세히 써도 된다):\n{}\n{}", Level::now().rule(), gate::JUDGE_RULE)
 }
 
-pub const PIECE: Piece = Piece { name: "result", routes, state: done::state, finishing: rewrite::finishing, finished, ..Piece::NONE };
+pub const PIECE: Piece = Piece {
+    name: "result",
+    also: &[("readable", 1), ("outgate", 1), ("nextact", 1), ("cardinfo", 1)],
+    routes,
+    state: done::state,
+    finishing: rewrite::finishing,
+    finished,
+    ..Piece::NONE
+};
 
 fn routes(r: &mut Router) {
     serve::routes(r);
