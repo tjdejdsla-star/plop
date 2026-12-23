@@ -46,7 +46,7 @@ impl Piece {
 }
 
 /// 붙은 조각. 위에서부터 주소를 찾고 차례대로 상태를 다듬는다.
-pub const PIECES: &[Piece] = &[crate::basic::PIECE, crate::threads::PIECE];
+pub const PIECES: &[Piece] = &[crate::basic::PIECE, crate::threads::PIECE, crate::engines::PIECE, crate::usage::PIECE];
 
 /// 붙은 조각의 이름(GET /health 의 features).
 pub fn features() -> Map<String, Value> {

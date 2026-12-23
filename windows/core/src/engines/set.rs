@@ -1,10 +1,14 @@
 //! 설정에 있는 AI 를 만들고, 역할마다 부를 차례를 정한다(server/engines/__init__.py).
+use super::agy::Agy;
 use super::claude::Claude;
-use super::{cool, Role, E};
+use super::codex::Codex;
+use super::local::Local;
+use super::{cool, link, Role, E};
 use crate::app::A;
 use crate::conf;
 use crate::util::*;
 use serde_json::{json, Map, Value};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 /// 설정에 적지 않아도 있는 AI. 같은 이름을 적으면 그 값으로 바뀌고, 새 이름을 적으면 늘어난다.
@@ -22,12 +26,31 @@ pub fn confs() -> Map<String, Value> {
     out
 }
 
+/// 한 AI 의 설정. 없으면 Null.
+pub fn conf_of(name: &str) -> Value {
+    confs().remove(name).unwrap_or_default()
+}
+
+/// 계정을 따로 두는 AI 의 자료 폴더. 없으면 그 AI 가 늘 쓰던 자리를 쓴다.
+pub fn profile_dir(c: &Value) -> Option<PathBuf> {
+    let name = st(&c["profile"]).trim();
+    if name.is_empty() || !name.chars().all(|x| x.is_ascii_alphanumeric() || x == '_' || x == '-') {
+        return None;
+    }
+    let dir = conf::data().join("secrets").join("profiles").join(name);
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir)
+}
+
 fn make(name: &str, c: Value) -> Option<E> {
     if truthy(&c["off"]) {
         return None;
     }
     match st(&c["type"]) {
         "claude_code" => Some(Arc::new(Claude::new(name, c))),
+        "codex" => Some(Arc::new(Codex::new(name, c))),
+        "agy" => Some(Arc::new(Agy::new(name, c))),
+        "openai" => Some(Arc::new(Local::new(name, c))),
         _ => None,
     }
 }
@@ -65,6 +88,8 @@ pub fn chain(app: &A, role: Role, want: Option<&str>) -> Vec<(E, String)> {
             out.push((e, model));
         }
     }
+    // 로그인이 풀린 것으로 보인 AI 는 뒤로 보낸다. 상태 명령이 틀렸을 수 있어 빼지는 않는다
+    out.sort_by_key(|(e, _)| link::signed_out(app, e.name()));
     out
 }
 
