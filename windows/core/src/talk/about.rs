@@ -10,13 +10,15 @@ const NOW: &str = "talk_about";
 const APART: &str = "[따로]";
 const LIVE: [&str; 3] = ["planning", "queued", "running"];
 
-const GUIDE: &str = "넘길 일의 대상이 {here}과 다르면(다른 앱·다른 프로젝트·다른 주제를 만들거나 고치는 일, 붙인 사진·글이 가리키는 대상이 {here}과 다른 경우도) \
+const GUIDE: &str =
+    "넘길 일의 대상이 {here}과 다르면(다른 앱·다른 프로젝트·다른 주제를 만들거나 고치는 일, 붙인 사진·글이 가리키는 대상이 {here}과 다른 경우도) \
     사용자가 보낼 자리를 잘못 골랐을 수 있다. 되묻거나 {here}에 끼워 맞추지 말고 `[일로 넘김] [따로]` 를 쓴다(맡길 내용은 그 뒤에 적는다). \
     그러면 plop 이 맞는 프로젝트를 찾아 옮겨 처리한다. 가를 때는 낱말이 아니라 '무엇을 바꾸거나 만들어 달라는가'가 {here}의 대상과 같은지를 본다.";
 const IN_JOB: &str = "이 결과에 대한 물음은 위 내용으로 바로 답하고, 이 결과와 상관없는 이야기에도 여느 때처럼 답한다. \
     이 결과를 고치거나 더하거나 다시 만들어 달라는 말이면(표로 바꿔 줘, 더 짧게, 영어로도) [가르기]대로 넘긴다. 그러면 이 일에 이어서 시킨다. \
     이미 그렇게 되어 있는 것이 분명하면 넘기지 않고 근거를 알려 준다. ";
-const IN_LINE: &str = "사용자가 이 줄의 입력창에서 말을 걸었다. 이 줄의 일과 결과에 대한 물음은 위 맥락으로 답하고, 앞선 일과 상관없는 이야기에도 여느 때처럼 답한다. \
+const IN_LINE: &str =
+    "사용자가 이 줄의 입력창에서 말을 걸었다. 이 줄의 일과 결과에 대한 물음은 위 맥락으로 답하고, 앞선 일과 상관없는 이야기에도 여느 때처럼 답한다. \
     고치거나 새로 만들거나 실행해 달라는 말이면 [가르기]대로 넘긴다. 이미 그렇게 되어 있는 것이 분명하면 넘기지 않고 근거를 알려 준다. ";
 const PASSING: &str = "받은 말이 이 결과와 상관없는 이야기면 이 맥락은 신경 쓰지 않는다. \
     이 결과와 상관없는 작업을 일로 넘길 때는 `[일로 넘김]` 대신 `[일로 넘김] [따로]` 를 쓴다.";
@@ -133,7 +135,9 @@ fn about(j: &Row, explicit: bool) -> String {
 fn plain(v: &Value) -> String {
     match v {
         Value::Array(a) => a.iter().take(5).map(|x| head(&plain(x), 200)).filter(|x| !x.is_empty()).collect::<Vec<_>>().join("; "),
-        Value::Object(o) => ["before", "after", "t", "text"].iter().filter_map(|k| o.get(*k)).map(plain).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" → "),
+        Value::Object(o) => {
+            ["before", "after", "t", "text"].iter().filter_map(|k| o.get(*k)).map(plain).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" → ")
+        }
         v => one_line(st(v)),
     }
 }

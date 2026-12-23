@@ -103,7 +103,8 @@ fn assign(app: &A, name: &str, d: &Value) -> Result<Value, Bad> {
 /// 스레드 하나에 일 하나. 그 스레드가 하던 일이 끝난 뒤에 시작한다.
 fn hand_over(s: &Store, entry: i64, name: &str, t: &Target, level: Option<&str>) -> Value {
     let thread = t.id.unwrap_or_else(|| super::open(s, Some(name), &t.title));
-    let busy = format!("SELECT j.id FROM jobs j JOIN thread_items i ON i.ref=j.id AND i.kind='job' WHERE i.thread=? AND j.status IN ('{}')", ACTIVE.join("','"));
+    let busy =
+        format!("SELECT j.id FROM jobs j JOIN thread_items i ON i.ref=j.id AND i.kind='job' WHERE i.thread=? AND j.status IN ('{}')", ACTIVE.join("','"));
     let after: Vec<i64> = s.q(&busy, [thread]).iter().map(|r| r.i("id")).collect();
     let title = rules::tidy(if t.extra.is_empty() { &t.raw } else { &t.extra });
     let id = s.add_job(NewJob {
