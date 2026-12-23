@@ -143,6 +143,11 @@ impl Site {
         (self.code, self.why, self.stuck) = (Some(code.into()), Some(why.into()), files);
     }
 
+    /// PR 로 올려 두어 GitHub 에서 합쳐지기를 기다린다. 여기서 또 합치자고 하지 않는다.
+    pub fn on_hub(&self) -> bool {
+        self.pr_number.is_some() && !["merged", "closed"].contains(&st(&self.pr_last["state"]))
+    }
+
     /// 원본에 들어갔거나 더 들어갈 것이 없다.
     pub fn settled(&mut self, state: State) {
         (self.state, self.why, self.code, self.joining, self.took) = (state, None, None, None, None);

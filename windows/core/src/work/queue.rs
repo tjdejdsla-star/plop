@@ -2,7 +2,7 @@
 //! 스레드 하나가 5초마다, 또는 종이 울릴 때 한 바퀴 돈다. 시작하지 못한 일에는 까닭을 남긴다(화면의 wait_why).
 use super::choose::{choose, Choice, NoAi};
 use super::desk::{desk, Halt, Seat};
-use super::{folders, followup, missions, offline, ram, rest, run, waits};
+use super::{before, folders, followup, missions, offline, ram, rest, run, waits};
 use crate::app::{App, A};
 use crate::store::Row;
 use crate::util::*;
@@ -142,6 +142,8 @@ struct Round<'a> {
     ram: ram::Level,
     /// 확인 카드의 답을 기다리는 일. 자리를 차지하지 않는다
     held: HashSet<i64>,
+    /// 시작해도 되는지 묻고 있는 일
+    unsaid: HashSet<i64>,
     /// 먼저 기다린 일이 맡아 둔 스레드
     booked: HashSet<i64>,
 }
@@ -150,13 +152,16 @@ impl Round<'_> {
     fn new(app: &A) -> Round<'_> {
         let cfg = conf::get();
         let ram = desk(app).ram.lock().look(&cfg, now(), os::memory);
-        Round { app, held: app.store.waiting_ids(), booked: HashSet::new(), cfg, ram }
+        Round { app, held: app.store.waiting_ids(), unsaid: before::unsaid(&app.store), booked: HashSet::new(), cfg, ram }
     }
 
     /// 지금 시작해도 되나. 안 되면 까닭.
     fn ready(&mut self, j: &Row) -> Result<Go, String> {
         let seats = desk(self.app).seats();
         let quick = j.s("kind") == "quick";
+        if [j.i("id"), j.i("parent")].iter().any(|id| self.unsaid.contains(id)) {
+            return Err(before::WAIT.into());
+        }
         self.room(&seats, quick)?;
         let thread = thread_of(self.app, j);
         if let Some(at) = rest::until(&self.app.store, j) {

@@ -72,6 +72,11 @@ fn foot(j: &Row, took: Option<f64>, process: &Value, ai: &str) -> String {
     [took.map(duration).unwrap_or_default(), names.join(", ")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ")
 }
 
+/// 마지막 차례에 걸린 초.
+fn span(j: &Row) -> Option<f64> {
+    (j.b("started") && j.b("finished")).then(|| j.f("finished") - j.f("started"))
+}
+
 /// 단추들 → (바로 누를 것, … 안에 둘 것). 파일을 누르면 열리는 것과 합치기 줄에 있는 것은 뺀다.
 fn split(all: &Value) -> (Vec<Value>, Vec<Value>) {
     let skip = |b: &&Value| ["write", "open", "mine", "cancel"].contains(&st(&b["do"])) || st(&b["id"]).starts_with("site_");
@@ -198,7 +203,7 @@ impl Desk<'_> {
         let mut out = self.bare_card(j, step);
         out.insert("failed".into(), json!(true));
         out.insert("head".into(), json!(self.why(j)));
-        out.insert("foot".into(), json!(foot(j, step["took"].as_f64(), &Value::Null, st(&step["ai"]))));
+        out.insert("foot".into(), json!(foot(j, step["took"].as_f64().or_else(|| span(j)), &Value::Null, st(&step["ai"]))));
         let (now, more) = split(&json!(for_failed(j.s("error"))));
         for (k, v) in [("next", now), ("more", more)] {
             if !v.is_empty() {
@@ -262,7 +267,6 @@ pub fn for_job(app: &A, j: &Row, d: &mut Value, three: bool) {
         d["card"] = Value::Object(card);
         return;
     }
-    let took = (j.b("started") && j.b("finished")).then(|| j.f("finished") - j.f("started"));
     if three {
         card.insert("next".into(), d["next"].clone());
         card.insert("show".into(), json!(show::for_card(&show::of(j, &report(j)))));
@@ -277,6 +281,6 @@ pub fn for_job(app: &A, j: &Row, d: &mut Value, three: bool) {
             card.insert("lines".into(), json!(lines));
         }
     }
-    card.insert("foot".into(), json!(foot(j, took, &d["process"], "")));
+    card.insert("foot".into(), json!(foot(j, span(j), &d["process"], "")));
     d["card"] = Value::Object(card);
 }

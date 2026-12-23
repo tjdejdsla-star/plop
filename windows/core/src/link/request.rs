@@ -196,6 +196,11 @@ mod tests {
         assert_eq!(blocked("GET", "/cli"), None);
         assert_eq!(blocked("GET", "/state"), None);
         assert_eq!(blocked("POST", "/capture"), None);
+        // 카드의 단추가 부르는 곳
+        for path in ["/ask/1/again", "/ask/1/undo", "/threads/1/need/close", "/msg/1/close", "/site/1/both", "/site/1/redo"] {
+            assert_eq!(blocked("POST", path), None, "{path}");
+        }
+        assert_eq!(blocked("GET", "/done/1/log"), None);
     }
 
     #[test]

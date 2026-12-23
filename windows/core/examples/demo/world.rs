@@ -273,11 +273,11 @@ impl World {
     }
 
     /// 끝난 일에 이어서 시킨다.
-    pub fn again(&self, id: i64, min_ago: f64, text: &str, label: &str) {
+    pub fn again(&self, id: i64, min_ago: f64, text: &str) {
         self.at(min_ago);
         let s = self.s();
         if let Some(j) = s.job(id) {
-            s.requeue_followup(&j, text, Some(label), json!({"started": now()}));
+            s.requeue_followup(&j, text, None, json!({"started": now()}));
         }
     }
 }
