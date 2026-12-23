@@ -11031,8 +11031,18 @@ function sync(list){
   }
 }
 /* 다시 그려도 쓰던 칸의 글과 커서를 잃지 않는다(답이 흘러드는 사이에 쓰고 있을 수 있다) */
-function keepFocus(n){ const a=SR.activeElement; if(!a||!n.contains(a)||!a.dataset||!(a.dataset.in||a.dataset.ed)) return null; return {k:a.dataset.in||a.dataset.ed,at:a.dataset.in?'in':'ed',v:a.value,s:a.selectionStart,e:a.selectionEnd}; }
-function giveFocus(n,o){ $$('[data-in]',n).forEach(i=>{ const v=DRAFT[i.dataset.in]; if(v&&!i.value) i.value=v; }); if(!o) return; const i=n.querySelector(`[data-${o.at||'in'}="${CSS.escape(o.k)}"]`); if(!i) return; i.value=o.v; i.focus({preventScroll:true}); try{ i.setSelectionRange(o.s,o.e) }catch(e){} }
+/* 쓰는 칸의 단추(권한, 폴더, 첨부)에 있던 초점도 새로 그린 같은 단추에 돌려준다. 잃으면 그 단추들이 접혀 사라진다 */
+const compTools=box=>[...box.querySelectorAll(':scope > button:not(.snd)')];
+/* 폴더와 권한 단추는 칸이 펼쳐지기 전에는 초점을 받지 못한다. 늘 보이는 첫 단추로 먼저 펼친다 */
+let toolBack=null;   // 아직 돌려주지 못한 단추. 그 사이 또 그려도 잊지 않는다
+function toolFocus(tools,at){
+  const back=toolBack=at?{at}:null, waiting=()=>toolBack===back&&SR.activeElement===tools[0];
+  const give=left=>{ if(waiting()) tools[at]?.focus({preventScroll:true}); if(waiting()&&left) setTimeout(give,40,left-1); else if(toolBack===back) toolBack=null; };
+  tools[0].focus({preventScroll:true});
+  if(at) setTimeout(give,40,10);
+}
+function keepFocus(n){ const a=SR.activeElement; if(!a||!n.contains(a)) return null; const box=a.closest('.comp'), own=a.dataset.in||a.dataset.ed, at=own||!box?-1:compTools(box).indexOf(a), tool=!at&&toolBack?toolBack.at:at; if(!own&&tool<0) return null; const i=own?a:box.querySelector('[data-in]'); return {k:i.dataset.in||i.dataset.ed,at:i.dataset.in?'in':'ed',v:i.value,s:i.selectionStart,e:i.selectionEnd,tool}; }
+function giveFocus(n,o){ $$('[data-in]',n).forEach(i=>{ const v=DRAFT[i.dataset.in]; if(v&&!i.value) i.value=v; }); if(!o) return; const i=n.querySelector(`[data-${o.at||'in'}="${CSS.escape(o.k)}"]`); if(!i) return; i.value=o.v; if(o.tool>=0) return toolFocus(compTools(i.closest('.comp')),o.tool); i.focus({preventScroll:true}); try{ i.setSelectionRange(o.s,o.e) }catch(e){} }
 let inboxComposition=null;
 const DRAFT={};
 let booted=false;

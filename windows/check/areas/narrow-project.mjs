@@ -145,6 +145,17 @@ async function room(t) {
     await redraw();
     await t.press('.folder-picker [data-act=pick]:has-text("여행 자료")');
     await t.until(async () => (await t.attr(plus, 'title')).includes('여행 자료'), '고른 폴더가 남지 않아요');
+    await t.sees(`${ROOM} .quick-folder`);   // 고른 뒤에도 쓰는 칸이 펼쳐져 있어 이어서 고르거나 쓸 수 있다
+  });
+  await t.check('대화방의 권한 단추에 초점이 있을 때 새 답이 와도: 초점과 단추들이 그대로 있음', async () => {
+    const shield = `${ROOM} ${act('lvpick')}`;
+    await enter(t);
+    await t.press(`${ROOM} [data-in^="room:"]`);
+    await t.find(shield).first().focus();
+    await t.give(`우유 값 알아봐 줘\n(프로젝트: ${NAME})`);
+    await t.sees(`${ROOM} >> text=한 병에 3,000원이에요`);
+    await t.same(() => t.count(shield + ':focus'), 1, '초점을 잃었어요');
+    await t.sees(shield);
   });
 }
 
