@@ -101,7 +101,7 @@ cargo run --example demo --features practice -- /tmp/b 8932 --phone --empty --ai
 curl -X POST -d '{}' http://127.0.0.1:8932/internal/link/pair     # pairing.qr 의 글을 받는다. 10분, 한 번
 ```
 
-그 글의 끝에 `&l=127.0.0.1:47821`(b 가 연 문)을 붙여 a 의 `POST /peers {"qr": "…"}` 에 보낸다. 보기 plop 은 중계를 쓰지 않는다.
+그 글의 끝에 `&l=127.0.0.1:47822`(b 가 연 문. 47821 은 진짜 plop 의 것이다)을 붙여 a 의 `POST /peers {"qr": "…"}` 에 보낸다. 보기 plop 은 중계를 쓰지 않는다.
 
 가짜 `gh` 는 GitHub 에 닿지 않는다. PR 12·15번과 이슈, 검사, 댓글, 로그인 코드가 모두 지어낸 것이고, 새로 만든 PR 은 이 폴더 안에만 남는다.
 

@@ -41,13 +41,15 @@ public extension Bench {
             }
         }
 
-        public func takes(_ row: Bench) -> Bool {
+        public func takes(_ row: Bench) -> Bool { takes(row.phase) }
+
+        public func takes(_ phase: Bench.Phase) -> Bool {
             switch self {
             case .all: true
-            case .mine: row.phase == .mine
-            case .working: row.phase == .working || row.phase == .waiting
-            case .fresh: row.phase == .fresh
-            case .later: row.phase == .later
+            case .mine: phase == .mine
+            case .working: phase == .working || phase == .waiting
+            case .fresh: phase == .fresh
+            case .later: phase == .later
             }
         }
     }

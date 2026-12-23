@@ -216,6 +216,14 @@ fn a_letter_waiting_for_me_can_be_closed() {
 }
 
 #[test]
+fn work_going_on_is_told_to_a_computer_that_looks_in() {
+    let p = Plop::new();
+    let (_, t) = job(&p, "running");
+    let out = p.call("GET", "/inbox", Value::Null).unwrap();
+    assert_eq!((int(&out["count"]), out["running"].as_array().map(Vec::len), int(&out["running"][0]["id"])), (0, Some(1), t), "{out}");
+}
+
+#[test]
 fn every_card_of_a_thread_is_counted() {
     let p = Plop::new();
     let (j, t) = job(&p, "running");
