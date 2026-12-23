@@ -10,7 +10,7 @@ import SwiftUI
         // 사진 찍기로 켜졌으면 그 화면만 보이지 않는 자리에 띄운다(tools/shot.sh)
         if let shot = Shot.current {
             let computers = Trial.computers()
-            return shot.run { Again(computers) { MacRoot(computers: computers, place: Place(shot.name) ?? .home) } }
+            return shot.run { Again(computers) { MacRoot(computers: computers, studio: Studio(Place(shot.name) ?? .home)) } }
         }
         #endif
         PlopMac.main()
@@ -18,15 +18,28 @@ import SwiftUI
 }
 
 struct PlopMac: App {
+    @NSApplicationDelegateAdaptor private var tend: Tend
     @State private var computers = Here.computers()
+    @State private var studio = Here.studio()
 
     var body: some Scene {
-        Window("plop", id: "main") {
-            MacRoot(computers: computers, place: Here.place)
+        Window("plop", id: MacRoot.name) {
+            MacRoot(computers: computers, studio: studio)
                 .frame(minWidth: 720, minHeight: 520)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1240, height: 820)
+        .commands { Menus(main: studio, computers: computers) }
+
+        WindowGroup("plop", id: ThreadWindow.name, for: Int.self) { $thread in
+            if let thread {
+                ThreadWindow(thread, computers: computers, main: studio)
+                    .frame(minWidth: 460, minHeight: 420)
+            }
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 720, height: 780)
+        .commandsRemoved()
     }
 }
 
@@ -40,12 +53,12 @@ enum Here {
         #endif
     }
 
-    static var place: Place {
+    /// 보던 자리. 시험하느라 화면을 정해 켰으면 남기지 않는다.
+    static func studio() -> Studio {
         #if DEBUG
-        Trial.place ?? .home
-        #else
-        .home
+        if let place = Trial.place { return Studio(place) }
         #endif
+        return Studio(kept: .standard)
     }
 
     private static let core = URL.applicationSupportDirectory.appending(path: "plop")

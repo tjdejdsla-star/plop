@@ -3,11 +3,13 @@ import SwiftUI
 
 /// 끌어서 너비를 바꾸는 옆 칸. 너비를 이름으로 기억하고, 사이를 두 번 누르면 처음 너비로 돌아간다.
 /// `Split("list", width: 280, range: 224...410) { 목록 } main: { 대화 }`
+/// whole 이면 옆 칸이 자리를 다 쓰고 main 은 없다. 옆 칸은 그대로 이어져 굴린 자리를 잃지 않는다.
 public struct Split<Side: View, Main: View>: View {
     private let edge: HorizontalEdge
     private let usual: CGFloat
     private let range: ClosedRange<CGFloat>
     private let shown: Bool
+    private let whole: Bool
     private let side: Side
     private let main: Main
     @AppStorage private var saved: Double
@@ -15,12 +17,13 @@ public struct Split<Side: View, Main: View>: View {
 
     public init(
         _ name: String, _ edge: HorizontalEdge = .leading, width: CGFloat, range: ClosedRange<CGFloat>,
-        shown: Bool = true, @ViewBuilder side: () -> Side, @ViewBuilder main: () -> Main
+        shown: Bool = true, whole: Bool = false, @ViewBuilder side: () -> Side, @ViewBuilder main: () -> Main
     ) {
         self.edge = edge
         usual = width
         self.range = range
         self.shown = shown
+        self.whole = whole
         self.side = side()
         self.main = main()
         _saved = AppStorage(wrappedValue: Double(width), "split.\(name)")
@@ -29,7 +32,7 @@ public struct Split<Side: View, Main: View>: View {
     public var body: some View {
         HStack(spacing: 0) {
             if edge == .leading { sidePart }
-            main.frame(maxWidth: .infinity, maxHeight: .infinity)
+            if !(whole && shown) { main.frame(maxWidth: .infinity, maxHeight: .infinity) }
             if edge == .trailing { sidePart }
         }
         .animation(Move.screen, value: shown)
@@ -38,15 +41,16 @@ public struct Split<Side: View, Main: View>: View {
     @ViewBuilder private var sidePart: some View {
         if shown {
             side
-                .frame(width: width)
-                .frame(maxHeight: .infinity)
-                .overlay(alignment: edge == .leading ? .trailing : .leading) {
-                    Grip(width: width, moving: dragged != nil, drag: drag, drop: drop, reset: { saved = Double(usual) }, nudge: nudge)
-                        .offset(x: edge == .leading ? Grip.reach / 2 : -Grip.reach / 2)
-                }
+                .frame(minWidth: whole ? 0 : width, maxWidth: whole ? .infinity : width, maxHeight: .infinity)
+                .overlay(alignment: edge == .leading ? .trailing : .leading) { if !whole { grip } }
                 .zIndex(1)
                 .transition(.move(edge: edge == .leading ? .leading : .trailing).combined(with: .opacity))
         }
+    }
+
+    private var grip: some View {
+        Grip(width: width, moving: dragged != nil, drag: drag, drop: drop, reset: { saved = Double(usual) }, nudge: nudge)
+            .offset(x: edge == .leading ? Grip.reach / 2 : -Grip.reach / 2)
     }
 
     private var width: CGFloat { clamp(dragged ?? CGFloat(saved)) }
@@ -64,7 +68,7 @@ public struct Split<Side: View, Main: View>: View {
     private func nudge(_ by: CGFloat) { saved = Double(clamp(CGFloat(saved) + by)) }
 }
 
-/// 칸 사이의 손잡이. 평소에는 가는 선이고 마우스가 닿으면 또렷해진다.
+/// 칸 사이의 손잡이. 칸들은 저마다 테두리가 있어 평소에는 보이지 않고, 마우스가 닿으면 나타난다.
 private struct Grip: View {
     static let reach: CGFloat = 9
     let width: CGFloat
@@ -76,12 +80,10 @@ private struct Grip: View {
     @State private var over = false
 
     var body: some View {
-        ZStack {
-            Rectangle().fill(Tone.line).frame(width: 1)
-            Capsule().fill(Tone.strong.opacity(0.28)).frame(width: 3)
-                .opacity(over || moving ? 1 : 0)
-                .animation(Move.small, value: over || moving)
-        }
+        Capsule().fill(Tone.strong.opacity(0.28)).frame(width: 3)
+            .padding(.vertical, Space.large)
+            .opacity(over || moving ? 1 : 0)
+            .animation(Move.small, value: over || moving)
         .frame(width: Self.reach)
         .contentShape(Rectangle())
         .pointerStyle(.columnResize)

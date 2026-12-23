@@ -104,7 +104,7 @@ struct Clip {
 
 extension View {
     /// 이 위에 파일을 끌어다 놓으면 쓰는 칸에 붙는다. 대화 화면 전체에도 붙인다.
-    func takesDrops(_ pen: Pen, _ plop: Plop) -> some View { modifier(Drops(pen: pen, plop: plop)) }
+    func takesDrops(_ pen: Pen?, _ plop: Plop?) -> some View { modifier(Drops(pen: pen, plop: plop)) }
 
     /// 사진기. 찍은 것을 JPEG 로 준다. Mac 에는 없다.
     @ViewBuilder func camera(isPresented: Binding<Bool>, taken: @escaping (Data) -> Void) -> some View {
@@ -117,17 +117,27 @@ extension View {
 }
 
 private struct Drops: ViewModifier {
-    let pen: Pen
-    let plop: Plop
+    private static func files(_ items: [NSItemProvider]) async -> [URL] {
+        var out: [URL] = []
+        for item in items {
+            let url = await withCheckedContinuation { done in _ = item.loadObject(ofClass: URL.self) { url, _ in done.resume(returning: url) } }
+            if let url, url.isFileURL { out.append(url) }
+        }
+        return out
+    }
+
+    let pen: Pen?
+    let plop: Plop?
     @State private var isOver = false
 
     func body(content: Content) -> some View {
         content
-            .dropDestination(for: URL.self) { urls, _ in
-                let files = urls.filter(\.isFileURL)
-                Clip(pen: pen, plop: plop).take(files)
-                return !files.isEmpty
-            } isTargeted: { isOver = $0 }
+            // 끌고 있는 것이 스레드 줄이면 받지 않는다. 주소를 다 받는 `dropDestination` 은 그것도 붙일 것으로 보인다
+            .onDrop(of: pen == nil ? [] : [.fileURL], isTargeted: $isOver) { items in
+                guard let pen, let plop else { return false }
+                Task { Clip(pen: pen, plop: plop).take(await Self.files(items)) }
+                return true
+            }
             .overlay {
                 if isOver {
                     RoundedRectangle(cornerRadius: Round.large, style: .continuous)

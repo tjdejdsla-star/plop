@@ -6,12 +6,13 @@ import SwiftUI
 struct Rail: View {
     let studio: Studio
     let turns: Int
+    private static let bottom: [Studio.Menu] = [.help, .settings]
 
     var body: some View {
         VStack(spacing: 2) {
-            ForEach(Studio.Menu.allCases.filter { $0 != .settings }) { item($0) }
+            ForEach(Studio.Menu.allCases.filter { !Self.bottom.contains($0) }) { item($0) }
             Spacer(minLength: Space.small)
-            item(.settings)
+            ForEach(Self.bottom) { item($0) }
         }
         .padding(.vertical, 7)
         .frame(width: Extent.rail)
@@ -31,6 +32,7 @@ struct Rail: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(Deed(rawValue: menu.rawValue)?.sign ?? "")
         .accessibilityLabel(menu == .turns && turns > 0 ? say("내 차례 \(turns)개") : menu.title)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
@@ -46,6 +48,7 @@ private extension Studio.Menu {
         case .made: .made
         case .auto: .auto
         case .record: .history
+        case .help: .help
         case .settings: .settings
         }
     }
@@ -59,6 +62,7 @@ private extension Studio.Menu {
         case .made: say("만든 것")
         case .auto: say("자동화")
         case .record: say("기록")
+        case .help: say("도움말")
         case .settings: say("설정")
         }
     }
