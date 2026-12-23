@@ -79,12 +79,16 @@ impl Tool {
     }
 
     /// 빠르기 0: 맡은 일은 첫 단계에서 멈춰 있는다. 사진을 찍는 동안 화면이 그대로이게.
+    /// 부른 plop 이 먼저 꺼지면 따라 끝난다. 두면 멈춘 채로 컴퓨터에 남는다.
     pub fn hold(&self) {
-        if self.speed <= 0.0 {
-            loop {
-                std::thread::sleep(Duration::from_secs(60));
-            }
+        if self.speed > 0.0 {
+            return;
         }
+        let boss = parent();
+        while parent() == boss {
+            std::thread::sleep(Duration::from_secs(1));
+        }
+        std::process::exit(1);
     }
 
     /// 답을 조금씩 흘려보낸다. 빠르기 0 이면 반쯤에서 멈춰 있는다. 글이 자라는 모습을 찍을 수 있게. 일로 넘기는 말은 멈추지 않는다.
@@ -137,6 +141,14 @@ impl Tool {
         println!("ln -sf '{}' '{}'", me.display(), to.display());
         0
     }
+}
+
+/// 이 도구를 부른 것의 번호. 윈도우에서는 부른 것이 꺼질 때 함께 끝나게 되어 있어 보지 않는다(core/src/os/proc.rs).
+fn parent() -> u32 {
+    #[cfg(unix)]
+    return std::os::unix::process::parent_id();
+    #[cfg(not(unix))]
+    0
 }
 
 /// 글 하나로 물은 것.

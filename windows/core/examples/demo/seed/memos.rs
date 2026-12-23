@@ -139,6 +139,11 @@ fn read(w: &World) {
             ..Note::default()
         },
     );
+    half_read(w, shop);
+}
+
+/// 앞부분만 읽은 영상과 아직 읽고 있는 글.
+fn half_read(w: &World, shop: &str) {
     put(
         w,
         Note {
@@ -284,6 +289,11 @@ fn group(w: &World) {
         );
     }
     w.s().set("memo_groups", json!({"trip-sea": {"title": w.t("바닷가에서 헛걸음하지 않기", "No wasted steps by the sea"), "line": w.t("둘 다 셋째 날 순서를 정할 때 볼 것이에요", "Both matter when you order day three")}}));
+    put_off(w);
+}
+
+/// 할 일로 옮긴 것, 나중으로 미룬 것, 접은 것.
+fn put_off(w: &World) {
     let later = put(
         w,
         Note {

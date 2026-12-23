@@ -131,70 +131,63 @@ fn saved(w: &World) {
     w.s().add_feedback(w.t("표가 폰에서 너무 넓어요. 세 칸까지만 써 주세요.", "Tables are too wide on the phone. Three columns at most, please."), "app");
 }
 
+/// 찾아 온 것 하나: (번호, 상태, 며칠 앞, 갈래), (제목, 까닭, 온 곳), (주제, 해 볼 것).
+fn offer(w: &World, (id, status, days, kind): (i64, &str, f64, &str), (title, why, source): (Both, Both, &str), (topic, apply): (Both, Both)) -> Value {
+    let at = now() - days * 86_400.0;
+    json!({
+        "id": id, "at": at, "status": status, "by": "Claude", "title": w.name(title), "why": w.name(why), "url": format!("https://{source}/{id}"), "key": format!("{source}/{id}"),
+        "source": source, "kind": kind, "topic": w.name(topic), "apply": w.name(apply), "kept_at": if status == "kept" { json!(at + 3_600.0) } else { Value::Null },
+    })
+}
+
 /// 관심사로 찾아 온 것. 새로 온 것, 담아 둔 것, 관심 없다고 한 것.
 fn offers(w: &World) {
-    let one = |id: i64, status: &str, days: f64, kind: &str, title: Both, why: Both, source: &str, topic: Both, apply: Both| {
-        let at = now() - days * 86_400.0;
-        json!({
-            "id": id, "at": at, "status": status, "by": "Claude", "title": w.name(title), "why": w.name(why), "url": format!("https://{source}/{id}"), "key": format!("{source}/{id}"),
-            "source": source, "kind": kind, "topic": w.name(topic), "apply": w.name(apply), "kept_at": if status == "kept" { json!(at + 3_600.0) } else { Value::Null },
-        })
-    };
     let items = json!([
-        one(
-            1,
-            "new",
-            0.3,
-            "글",
-            ("비 오는 날 매출을 지키는 작은 가게들", "How small shops keep sales on rainy days"),
-            ("주문 페이지에 날씨별 추천을 넣는 방법이 나와요", "Shows how to recommend by weather on an order page"),
-            "shops.example.com",
-            ("가게 운영", "Running a shop"),
-            ("비 오는 날 추천 빵 띄우기", "Suggest a bread on rainy days")
+        offer(
+            w,
+            (1, "new", 0.3, "글"),
+            (
+                ("비 오는 날 매출을 지키는 작은 가게들", "How small shops keep sales on rainy days"),
+                ("주문 페이지에 날씨별 추천을 넣는 방법이 나와요", "Shows how to recommend by weather on an order page"),
+                "shops.example.com"
+            ),
+            (("가게 운영", "Running a shop"), ("비 오는 날 추천 빵 띄우기", "Suggest a bread on rainy days"))
         ),
-        one(
-            2,
-            "new",
-            0.3,
-            "도구",
-            ("무료 글꼴 모음: 손글씨 느낌", "Free fonts with a handwritten feel"),
-            ("소식지 표지에 어울려요", "Would suit the newsletter cover"),
-            "fonts.example.org",
-            ("소식지", "Newsletter"),
-            ("표지 제목 글꼴 바꿔 보기", "Try a new cover font")
+        offer(
+            w,
+            (2, "new", 0.3, "도구"),
+            (
+                ("무료 글꼴 모음: 손글씨 느낌", "Free fonts with a handwritten feel"),
+                ("소식지 표지에 어울려요", "Would suit the newsletter cover"),
+                "fonts.example.org"
+            ),
+            (("소식지", "Newsletter"), ("표지 제목 글꼴 바꿔 보기", "Try a new cover font"))
         ),
-        one(
-            3,
-            "new",
-            1.2,
-            "영상",
-            ("반죽 온도 1도의 차이", "What one degree does to dough"),
-            ("요즘 오븐 예열표를 만들고 있어서요", "You are making an oven table"),
-            "video.example.com",
-            ("제빵", "Baking"),
-            ("", "")
+        offer(
+            w,
+            (3, "new", 1.2, "영상"),
+            (
+                ("반죽 온도 1도의 차이", "What one degree does to dough"),
+                ("요즘 오븐 예열표를 만들고 있어서요", "You are making an oven table"),
+                "video.example.com"
+            ),
+            (("제빵", "Baking"), ("", ""))
         ),
-        one(
-            4,
-            "kept",
-            3.0,
-            "자료",
-            ("바닷가 등대 스탬프 지도", "A stamp map of seaside lighthouses"),
-            ("여행 일정의 셋째 날에 닿아요", "Touches day three of the trip"),
-            "travel.example.org",
-            ("여행", "Travel"),
-            ("일정에 등대 하나 더하기", "Add one lighthouse to the plan")
+        offer(
+            w,
+            (4, "kept", 3.0, "자료"),
+            (
+                ("바닷가 등대 스탬프 지도", "A stamp map of seaside lighthouses"),
+                ("여행 일정의 셋째 날에 닿아요", "Touches day three of the trip"),
+                "travel.example.org"
+            ),
+            (("여행", "Travel"), ("일정에 등대 하나 더하기", "Add one lighthouse to the plan"))
         ),
-        one(
-            5,
-            "hidden",
-            4.0,
-            "소식",
-            ("올해의 베스트셀러 100", "This year's top 100 books"),
-            ("모임 책을 고를 때 보세요", "For choosing the next book"),
-            "books.example.com",
-            ("책", "Books"),
-            ("", "")
+        offer(
+            w,
+            (5, "hidden", 4.0, "소식"),
+            (("올해의 베스트셀러 100", "This year's top 100 books"), ("모임 책을 고를 때 보세요", "For choosing the next book"), "books.example.com"),
+            (("책", "Books"), ("", ""))
         ),
     ]);
     w.s().set("suggest", json!({"items": items, "seen": [], "more": {(w.name(("제빵", "Baking"))): 2}, "less": {(w.name(("책", "Books"))): 1}, "next_id": 6}));
