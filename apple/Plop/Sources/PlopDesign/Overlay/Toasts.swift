@@ -47,10 +47,12 @@ import SwiftUI
 public extension View {
     /// 알림이 뜨는 자리. 안에 아래 막대(`bottomBar`)가 있으면 막대 바로 위에 뜬다.
     func toasts(_ toasts: Toasts) -> some View {
-        overlayPreferenceValue(BottomBarPlace.self) { bar in
+        overlayPreferenceValue(BottomBarPlace.self) { bars in
             GeometryReader { space in
+                let middle = space.size.width / 2
+                let under = bars.map { space[$0] }.filter { $0.minX < middle + ToastPlace.reach && $0.maxX > middle - ToastPlace.reach }
                 ToastPlace(toasts: toasts)
-                    .padding(.bottom, bar.map { max(0, space.size.height - space[$0].minY) } ?? 0)
+                    .padding(.bottom, max(0, space.size.height - (under.map(\.minY).min() ?? .infinity)))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             }
         }
@@ -58,6 +60,8 @@ public extension View {
 }
 
 private struct ToastPlace: View {
+    /// 가운데에서 옆으로 닿는 데까지.
+    static let reach: CGFloat = 230
     let toasts: Toasts
     @Environment(\.colorScheme) private var scheme
 
@@ -94,7 +98,7 @@ private struct ToastPlace: View {
         .padding(.trailing, item.undo == nil ? 18 : 9)
         .padding(.vertical, 8)
         .frame(minHeight: pick(44, 52))
-        .frame(maxWidth: 460)
+        .frame(maxWidth: Self.reach * 2)
         .fixedSize(horizontal: isMac, vertical: true)
         .background(Tone.page, in: .bubble)
         // 바탕과 반대되는 판. 안의 글과 단추도 그 판에 맞춘다
