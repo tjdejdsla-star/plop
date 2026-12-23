@@ -108,6 +108,8 @@ fn result(app: &A, j: &Row, d: &mut Value) {
     if let Some(x) = changes::sums(&app.store, &[id]).remove(&id) {
         d["x"] = x;
     }
+    crate::gitpr::decorate(app, id, d);
+    crate::ship::decorate(app, id, d);
     let rep = report(j);
     if d["report"].is_object() {
         for k in ["said_blocks", "judge"] {

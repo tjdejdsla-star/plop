@@ -46,7 +46,8 @@ fn clock(at: f64) -> String {
 
 /// 구독 Claude 의 그 창을 쓴 비율과 새로 시작하는 때. 모르거나 지난 것이면 None.
 fn used(app: &A, e: &E, kind: &str) -> Option<(f64, f64)> {
-    let r = Some(usage::limit(app, kind, e.name())).filter(|_| e.kind() == "claude_code" && e.auth() != Auth::Key)?;
+    let subscribed = e.kind() == "claude_code" && e.auth() != Auth::Key;
+    let r = subscribed.then(|| usage::limit(app, kind, e.name()))?;
     let (pct, reset) = (r["pct"].as_f64()?, num(&r["reset"]));
     (reset > now()).then_some((pct, reset))
 }

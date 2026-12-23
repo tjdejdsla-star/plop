@@ -3,6 +3,7 @@ use super::rounds::{family_runs, spent_sec};
 use super::show::{self, base_name, file_word};
 use super::text::{duration, overlap, rx};
 use crate::models;
+use crate::result::plain::md_plain;
 use crate::store::{Row, Store};
 use crate::util::*;
 use serde_json::{json, Map, Value};
@@ -134,11 +135,11 @@ pub fn files(job: i64, path: &str, shown: &[Value]) -> Vec<Value> {
     out
 }
 
-/// 결과가 글 파일이면 맨 앞 세 줄.
+/// 결과가 글 파일이면 맨 앞 세 줄. 굵은 글씨와 표의 기호는 걷는다.
 pub fn preview(path: &str) -> Vec<String> {
     let Some(f) = show::result_file(path).filter(|_| file_word(base_name(path)) == "글") else { return vec![] };
     let text = std::fs::read(&f.path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
-    head(&text, 4000).lines().map(|l| l.trim().trim_start_matches('#').trim().to_string()).filter(|l| !l.is_empty()).take(3).collect()
+    md_plain(&head(&text, 4000), true).lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).take(3).collect()
 }
 
 /// 작업 정보의 결과 칸: 머리글, 못 한 것, 파일, 다음에 누를 단추 하나.

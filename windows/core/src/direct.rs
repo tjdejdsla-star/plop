@@ -20,5 +20,31 @@ pub fn here(rq: &Rq, change: bool) -> Result<(), Bad> {
     Ok(())
 }
 
-pub const PIECE: Piece =
-    Piece { name: "direct", routes: |r| r.get("/internal/direct", |_, rq| here(rq, false).and_then(|()| crate::web::page(rq, "direct.html"))), ..Piece::NONE };
+pub const PIECE: Piece = Piece {
+    name: "direct",
+    routes: |r| {
+        r.get("/internal/direct", |_, rq| here(rq, false).and_then(|()| crate::web::page(rq, "direct.html")));
+        // 처음 안내는 이 답이 오는지로 이 PC 앞인지를 안다. 윈도우에는 켜 줄 권한이 없어 알릴 것은 없다
+        r.get("/internal/direct/access", |_, rq| here(rq, false).map(|()| json!({}).into()));
+    },
+    ..Piece::NONE
+};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::http::handle;
+    use axum::body::Bytes;
+    use axum::http::{HeaderMap, HeaderValue};
+
+    #[test]
+    fn the_first_guide_learns_whether_it_is_on_this_pc() {
+        let app = crate::engines::test_app();
+        let ask = |from: Peer| {
+            let head = HeaderMap::from_iter([(axum::http::header::HOST, HeaderValue::from_static("127.0.0.1:8080"))]);
+            handle(&app, Rq::new("GET", "/internal/direct/access", head, Bytes::new(), from))
+        };
+        assert!(matches!(ask(Peer::Local("127.0.0.1:5000".parse().unwrap())), Reply::Json(_)));
+        assert!(matches!(ask(Peer::Phone("폰".into())), Reply::Code(403, _)));
+    }
+}
