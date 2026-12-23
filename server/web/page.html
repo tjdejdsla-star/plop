@@ -11209,26 +11209,30 @@ function lvBtn(inp){
  return folder+b.outerHTML
 }
 function lvPick(inp,trigger){
- const composer=trigger.closest('.composer,.comp');
+ // 메뉴를 보는 사이 화면이 다시 그려지면 단추와 칸이 새것으로 바뀐다. 고른 것이 버려지지 않게 지금 있는 단추를 찾는다.
+ const button=()=>trigger.isConnected?trigger:$('#mn .pane:not([data-gone]) [data-act="lvpick"][data-v="'+CSS.escape(inp)+'"]');
+ const composer=()=>button()?.closest('.composer,.comp');
  const def=inpDefault(inp),cur=PSEL[inp],available=lvList();
- const field=composer.querySelector('textarea,input[data-in]');
  const show=items=>{
-   const rect=composer.getBoundingClientRect();
-   composer.classList.add('tools-open');
+   const box=composer(),opener=button();
+   if(!box)return;
+   const rect=box.getBoundingClientRect();
+   box.classList.add('tools-open');
    ctxAt(items,rect.right-204,rect.top-240);
    const c=$('#ctx'),stop=c._stop;
-   c._wbTrigger=composer;placeContextMenu(c);
-   trigger.setAttribute('aria-expanded','true');
+   c._wbTrigger=box;placeContextMenu(c);
+   opener.setAttribute('aria-expanded','true');
    c._stop=()=>{
-    stop();composer.classList.remove('tools-open');
-    trigger.setAttribute('aria-expanded','false');
+    stop();box.classList.remove('tools-open');
+    opener.setAttribute('aria-expanded','false');
    }
  };
- const restore=()=>{if(S.on&&field?.isConnected)field.focus({preventScroll:true})};
+ const restore=()=>{if(S.on)composer()?.querySelector('textarea,input[data-in]')?.focus({preventScroll:true})};
  const select=key=>{
-   if(!trigger.isConnected)return;
+   const now=button();
+   if(!now)return;
    if(key==='base')delete PSEL[inp];else PSEL[inp]=key;
-   compactPermission(trigger,inp);restore()
+   compactPermission(now,inp);restore()
  };
  const items=[['이번 요청',null,'cap']];
  if(cur)items.push(['기본값 · '+lvName(def),()=>select('base')]);
