@@ -209,7 +209,8 @@ function patchInfo(i){
   for(const site of asList(diff.sites)){
    const paths=expected.get(site.name);
    if(!paths||!site.patch)continue;
-   for(const part of site.patch.split(/(?=^diff --git )/m)){
+   const parts=site.patch.split(/(?=^diff --git )/m),last=parts.at(-1);   // 너무 길어 잘린 글은 끝의 파일만 모자란다
+   for(const part of parts){
     if(!part.startsWith('diff --git '))continue;
     const [first,...header]=part.split('\n',10),names=[];
     for(const line of header){
@@ -221,8 +222,9 @@ function patchInfo(i){
     if(sep>=0)names.push(first.slice(sep+3));
     const path=names.find(p=>paths.has(p));if(!path)continue;
     const key=JSON.stringify([X.job,site.name,path,site.range]);
-    results[paths.get(path)]={patch:part,key,cut:!!site.cut}
+    results[paths.get(path)]={patch:part,key,cut:!!site.cut&&part===last}
    }
+   if(site.cut)for(const n of paths.values())results[n]||={patch:'',key:'',cut:true}
   }
   indexedPatches.set(diff,results)
  }
