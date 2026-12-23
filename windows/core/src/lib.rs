@@ -36,6 +36,7 @@ pub mod voice;
 pub mod web;
 pub mod work;
 pub mod workbench;
+pub mod workfolders;
 
 /// 조각을 쓸 때 늘 함께 쓰는 것.
 pub mod prelude {

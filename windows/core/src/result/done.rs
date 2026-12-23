@@ -8,10 +8,12 @@ use crate::app::A;
 use crate::store::{Row, Store};
 use crate::util::*;
 use serde_json::{json, Map, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// 단추를 고를 때 보는 결과 글의 끝부분
 const TAIL: usize = 4000;
+/// 지난 카드에 남기는 단추. 보기만 하고 일을 새로 시키지 않는다
+const VIEW_ONLY: [&str; 3] = ["open", "share", "link"];
 
 pub fn state(app: &A, out: &mut Map<String, Value>) {
     out.insert("report_level".into(), json!(Level::now().id()));
@@ -22,11 +24,28 @@ pub fn state(app: &A, out: &mut Map<String, Value>) {
     let ids: Vec<i64> = done.iter().filter_map(|d| d["id"].as_i64()).collect();
     let jobs = jobs(&app.store, &ids);
     let (pairs, checks) = (shots::of(app, &ids), open_checks(&app.store, &ids));
+    let mut met = HashSet::new();
     for d in done {
         let Some(j) = d["id"].as_i64().and_then(|id| jobs.get(&id)) else { continue };
         let one = One { j, pairs: pairs.get(&j.i("id")).map(Vec::as_slice).unwrap_or(&[]), check: checks.get(&j.i("id")).copied() };
         let (title, path, summary) = (st(&d["title"]).to_string(), st(&d["path"]).to_string(), st(&d["summary"]).to_string());
         d["plan"] = json!(one.put(d, &title, &path, &summary));
+        // 같은 일의 끝난 카드는 새것부터 온다. 뒤에 또 나온 것과 이어서 하는 중인 것은 지난 카드다
+        if !met.insert(j.i("id")) {
+            close(d, "newer", "새 결과가 나왔어요");
+        } else if matches!(j.s("status"), "planning" | "queued" | "running") {
+            close(d, "again", "이어서 하는 중이에요");
+        }
+    }
+}
+
+/// 지난 카드로 만든다. 지난 결과에 대고 다음 일을 시키지 않게 보는 단추만 남긴다.
+fn close(d: &mut Value, why: &str, text: &str) {
+    d["closed"] = json!({"why": why, "text": text});
+    let Some(next) = d["next"].as_array_mut() else { return };
+    next.retain(|b| VIEW_ONLY.contains(&st(&b["do"])));
+    for b in next.iter_mut().filter_map(Value::as_object_mut) {
+        b.shift_remove("primary");
     }
 }
 
@@ -89,7 +108,7 @@ fn report(j: &Row) -> Value {
 
 fn jobs(s: &Store, ids: &[i64]) -> HashMap<i64, Row> {
     // 결과 글은 길어서 끝부분만 가져온다
-    let sql = format!("SELECT id,report,rate,substr(result_text,-{TAIL}) AS result_text FROM jobs WHERE id IN ({})", join(ids));
+    let sql = format!("SELECT id,status,report,rate,substr(result_text,-{TAIL}) AS result_text FROM jobs WHERE id IN ({})", join(ids));
     s.q(&sql, []).into_iter().map(|r| (r.i("id"), r)).collect()
 }
 
@@ -130,6 +149,26 @@ mod tests {
         job(&app, &app.store.job(id).unwrap(), &mut v);
         assert_eq!(v["next"], one["next"]);
         assert_eq!(v["report"]["said_blocks"][0]["text"], "다 썼어요.");
+    }
+
+    #[test]
+    fn an_older_card_of_the_same_job_only_opens() {
+        let app = room().app();
+        let id = app.store.add_job(NewJob { title: "안내문 쓰기".into(), status: "running".into(), ..Default::default() });
+        app.store.finish_job(id, Finish { summary: Some("첫 판을 썼어요.".into()), ..Default::default() });
+        app.store.update_job(id, json!({"status": "running"}));
+        app.store.finish_job(id, Finish { summary: Some("다시 썼어요. https://example.com/a".into()), ..Default::default() });
+        let view = || {
+            let mut out = crate::state::full(&app);
+            state(&app, &mut out);
+            out["done"].clone()
+        };
+        let now = view();
+        assert_eq!((&now[0]["closed"], &now[1]["closed"]["why"]), (&Value::Null, &json!("newer")));
+        app.store.update_job(id, json!({"status": "running"}));
+        let now = view();
+        assert_eq!(now[0]["closed"]["text"], "이어서 하는 중이에요");
+        assert!(now[0]["next"].as_array().unwrap().iter().all(|b| b["do"] == "link" && b["primary"].is_null()));
     }
 
     #[test]

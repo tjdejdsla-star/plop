@@ -3,7 +3,7 @@ use super::door::{Door, Word};
 use super::look::Look;
 use super::view::{Said, View};
 use super::win::{self, Face, Icon, Place};
-use super::{ICON, TITLE};
+use super::{say, ICON, TITLE};
 use plop_core::app::A;
 use plop_core::util::{int, truthy};
 use serde_json::{json, Value};
@@ -96,6 +96,25 @@ impl Window {
         }
     }
 
+    fn unload(&self) {
+        if let Some(v) = self.view.take() {
+            v.close();
+        }
+    }
+
+    /// 크기, 자리, 글자판 초점이 바뀐 것을 화면에도 전한다.
+    fn tell_view(&self, msg: u32, w: WPARAM) {
+        let Some(v) = self.view.borrow().clone() else { return };
+        match msg {
+            WM_SIZE => {
+                v.show(w.0 != SIZE_MINIMIZED as usize);
+                v.fit(win::inside(self.hwnd.get()));
+            }
+            WM_MOVE => v.moved(),
+            _ => v.focus(),
+        }
+    }
+
     fn heard(&self, s: Said) {
         let hwnd = self.hwnd.get();
         match s {
@@ -167,10 +186,10 @@ impl Window {
 
     /// 화면 부품(WebView2)이 없거나 망가졌다. 쓰던 브라우저로 열어 준다.
     fn without_view(&self) {
-        let text = w!("화면을 띄우는 Microsoft Edge WebView2 를 찾지 못해 브라우저로 열어요.\nplop 설치 파일을 다시 실행하면 함께 깔려요.");
+        let text = say("화면을 띄우는 Microsoft Edge WebView2 를 찾지 못해 브라우저로 열어요. plop 설치 파일을 다시 실행하면 함께 깔려요.");
         self.close();
-        // SAFETY: 글은 프로그램에 담겨 있다
-        unsafe { MessageBoxW(None, text, w!("plop"), MB_OK | MB_ICONINFORMATION) };
+        // SAFETY: 글은 닫을 때까지 살아 있다
+        unsafe { MessageBoxW(None, &text, w!("plop"), MB_OK | MB_ICONINFORMATION) };
         if let Err(e) = plop_core::os::open(&self.core.url()) {
             plop_core::note!("브라우저를 열지 못했어요: {e}");
         }
@@ -206,31 +225,11 @@ pub fn scale(v: i32, dpi: u32) -> i32 {
 
 impl Face for Window {
     fn on(&self, hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> Option<LRESULT> {
-        let view = self.view.borrow().clone();
-        let done = Some(LRESULT(0));
         match msg {
-            WM_SIZE => {
-                if let Some(v) = view {
-                    v.show(w.0 != SIZE_MINIMIZED as usize);
-                    v.fit(win::inside(hwnd));
-                }
-                done
-            }
-            WM_MOVE => {
-                if let Some(v) = view {
-                    v.moved();
-                }
-                None
-            }
-            WM_SETFOCUS => {
-                if let Some(v) = view {
-                    v.focus();
-                }
-                done
-            }
+            WM_SIZE | WM_MOVE | WM_SETFOCUS => self.tell_view(msg, w),
             WM_ERASEBKGND => {
                 self.look.get().fill(HDC(w.0 as *mut _), &win::inside(hwnd));
-                Some(LRESULT(1))
+                return Some(LRESULT(1));
             }
             WM_GETMINMAXINFO => {
                 // SAFETY: 이 말에는 채울 구조체가 딸려 온다
@@ -238,7 +237,6 @@ impl Face for Window {
                     let dpi = GetDpiForWindow(hwnd);
                     (*(l.0 as *mut MINMAXINFO)).ptMinTrackSize = POINT { x: scale(LEAST.0, dpi), y: scale(LEAST.1, dpi) };
                 }
-                done
             }
             WM_DPICHANGED => {
                 // SAFETY: 이 말에는 새 자리가 딸려 온다
@@ -247,34 +245,22 @@ impl Face for Window {
                     let _ = SetWindowPos(hwnd, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
                 }
                 self.dress();
-                done
             }
             WM_AGAIN => {
-                if let Some(v) = self.view.take() {
-                    v.close();
-                }
+                self.unload();
                 self.load("");
-                done
             }
-            WM_BROKEN => {
-                self.without_view();
-                done
-            }
-            WM_CLOSE => {
-                self.close();
-                done
-            }
+            WM_BROKEN => self.without_view(),
+            WM_CLOSE => self.close(),
             WM_DESTROY => {
                 self.remember();
                 self.hwnd.set(HWND::default());
-                if let Some(v) = self.view.take() {
-                    v.close();
-                }
+                self.unload();
                 self.door.send(Word::Rest);
-                done
             }
-            _ => None,
+            _ => return None,
         }
+        Some(LRESULT(0))
     }
 }
 

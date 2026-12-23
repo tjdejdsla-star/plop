@@ -1,13 +1,17 @@
 //! 윈도우 함수. 여기와 windows_secret.rs, proc.rs 말고는 unsafe 를 쓰지 않는다.
 use parking_lot::Mutex;
-use std::ffi::OsStr;
-use std::os::windows::ffi::OsStrExt;
-use std::path::Path;
+use std::ffi::{OsStr, OsString};
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
+use std::os::windows::fs::OpenOptionsExt;
+use std::os::windows::io::AsRawHandle;
+use std::path::{Path, PathBuf};
 use windows_sys::core::PCWSTR;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::NetworkManagement::IpHelper::*;
-use windows_sys::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetVolumePathNameW};
-use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
+use windows_sys::Win32::Storage::FileSystem::{
+    GetDiskFreeSpaceExW, GetDriveTypeW, GetFileInformationByHandle, GetLogicalDrives, GetVolumePathNameW, BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS,
+};
+use windows_sys::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
 use windows_sys::Win32::System::Power::*;
 use windows_sys::Win32::System::Registry::*;
@@ -16,6 +20,9 @@ use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows_sys::Win32::UI::Shell::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+/// 늘 붙어 있는 드라이브(DRIVE_FIXED). windows-sys 에는 다른 기능 묶음에 들어 있다.
+const FIXED: u32 = 3;
 
 /// 윈도우 함수에 줄 글(끝에 0).
 pub fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
@@ -181,10 +188,9 @@ fn full(path: &Path) -> Result<std::path::PathBuf, String> {
 
 /// 휴지통이 있는 드라이브인가. USB 막대나 네트워크 드라이브에서는 휴지통으로 보내기가 바로 지우기가 된다.
 fn has_bin(path: &Path) -> bool {
-    const DRIVE_FIXED: u32 = 3;
     let mut root = [0u16; 260];
     // SAFETY: 끝에 0 이 붙은 글과, 마련한 자리와 그 크기를 준다
-    unsafe { GetVolumePathNameW(wide(path).as_ptr(), root.as_mut_ptr(), root.len() as u32) != 0 && GetDriveTypeW(root.as_ptr()) == DRIVE_FIXED }
+    unsafe { GetVolumePathNameW(wide(path).as_ptr(), root.as_mut_ptr(), root.len() as u32) != 0 && GetDriveTypeW(root.as_ptr()) == FIXED }
 }
 
 pub fn trash(path: &Path) -> Result<(), String> {
@@ -221,6 +227,16 @@ pub fn language() -> Option<String> {
     (ok && many > 0).then(|| String::from_utf16_lossy(&buf[..2]).to_lowercase())
 }
 
+/// 마지막으로 글자판이나 마우스를 만진 뒤 지난 초.
+pub fn idle() -> Option<f64> {
+    let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    // SAFETY: 크기를 적어 둔 구조체 하나를 채우게 한다
+    let known = unsafe { GetLastInputInfo(&mut last) } != 0;
+    // SAFETY: 넘기는 것이 없다. 두 값 모두 켜진 뒤 49일마다 0 으로 돌아가서 감아 뺀다
+    let ticks = unsafe { GetTickCount() };
+    known.then(|| f64::from(ticks.wrapping_sub(last.dwTime)) / 1000.0)
+}
+
 pub fn cp949(raw: &[u8]) -> Option<String> {
     use windows_sys::Win32::Globalization::{MultiByteToWideChar, MB_ERR_INVALID_CHARS};
     let len = i32::try_from(raw.len()).ok().filter(|n| *n > 0)?;
@@ -231,6 +247,39 @@ pub fn cp949(raw: &[u8]) -> Option<String> {
     };
     let mut buf = vec![0u16; turn(&mut []).max(0) as usize];
     (!buf.is_empty() && turn(&mut buf) > 0).then(|| String::from_utf16_lossy(&buf))
+}
+
+pub fn known_folders() -> [Option<PathBuf>; 3] {
+    [&FOLDERID_Documents, &FOLDERID_Desktop, &FOLDERID_Downloads].map(|id| {
+        let mut at: *mut u16 = std::ptr::null_mut();
+        // SAFETY: 정해진 폴더의 번호를 준다. 윈도우가 마련해 준 글은 0 앞까지 베낀 뒤 돌려준다
+        unsafe {
+            let got = SHGetKnownFolderPath(id, 0, std::ptr::null_mut(), &mut at) == 0 && !at.is_null();
+            let path = got.then(|| {
+                let len = (0..).take_while(|i| *at.add(*i) != 0).count();
+                PathBuf::from(OsString::from_wide(std::slice::from_raw_parts(at, len)))
+            });
+            CoTaskMemFree(at.cast());
+            path
+        }
+    })
+}
+
+pub fn stamp(path: &Path) -> Option<String> {
+    // 폴더는 BACKUP_SEMANTICS 를 주어야 열린다. 읽지 않으니 권한은 0
+    let door = std::fs::OpenOptions::new().access_mode(0).custom_flags(FILE_FLAG_BACKUP_SEMANTICS).open(path).ok()?;
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    // SAFETY: 열어 둔 손잡이와, 채울 구조체 하나를 준다
+    let ok = unsafe { GetFileInformationByHandle(door.as_raw_handle(), &mut info) } != 0;
+    ok.then(|| format!("{:x}-{:x}{:08x}", info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow))
+}
+
+pub fn drives() -> Vec<PathBuf> {
+    // SAFETY: 넘기는 것이 없다
+    let letters = unsafe { GetLogicalDrives() };
+    let roots = (0..26u8).filter(|i| letters >> i & 1 == 1).map(|i| format!("{}:\\", char::from(b'A' + i)));
+    // SAFETY: 이름은 0 으로 끝난다
+    roots.filter(|d| unsafe { GetDriveTypeW(wide(d).as_ptr()) } == FIXED).map(PathBuf::from).collect()
 }
 
 /// 판 번호는 레지스트리에서 읽는다: GetVersionEx 는 설명서(manifest)가 없는 프로그램에 옛 번호를 준다.
@@ -252,15 +301,6 @@ pub fn disk(path: &Path) -> Option<(u64, u64)> {
     let (mut free, mut all) = (0u64, 0u64);
     // SAFETY: 이름은 0 으로 끝나고, 두 수에만 적는다
     (unsafe { GetDiskFreeSpaceExW(path.as_ptr(), &mut free, &mut all, std::ptr::null_mut()) } != 0).then_some((free, all))
-}
-
-pub fn idle() -> Option<f64> {
-    let mut last = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
-    // SAFETY: 크기를 적어 둔 구조체 하나를 채우게 한다.
-    let known = unsafe { GetLastInputInfo(&mut last) } != 0;
-    // SAFETY: 넘기는 것이 없다. 두 값 모두 켜진 뒤 49일마다 0 으로 돌아가서 감아 뺀다.
-    let ticks = unsafe { GetTickCount() };
-    known.then(|| f64::from(ticks.wrapping_sub(last.dwTime)) / 1000.0)
 }
 
 #[cfg(test)]
@@ -305,8 +345,12 @@ mod tests {
         let (admin, seen) = requests();
         assert!(!admin || seen);
         std::thread::spawn(|| keep_awake(false)).join().unwrap();
-        let (_, seen) = requests();
-        assert!(!seen);
+        // 목록에서 빠지기까지는 조금 걸린다
+        let gone = (0..30).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            !requests().1
+        });
+        assert!(gone);
     }
 
     #[test]

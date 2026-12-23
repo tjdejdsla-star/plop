@@ -2,10 +2,11 @@
 //! Enter 로 보내고 Esc 로 닫는다. 다른 곳을 누르면 숨지만 쓰던 글은 남는다.
 use super::door::{Door, Word};
 use super::look::{rgb, set, Look};
+use super::say;
 use super::win::{self, Face, Place};
 use super::window::scale;
 use plop_core::app::A;
-use plop_core::talk;
+use plop_core::{i18n, talk};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -54,13 +55,15 @@ impl Line {
             say: RefCell::default(),
         });
         let nowhere = Place { x: 0, y: 0, w: 0, h: 0 };
-        let hwnd = win::make(w!("plop.line"), "plop 한 줄 보내기", (WS_POPUP | WS_CLIPCHILDREN, WS_EX_TOOLWINDOW | WS_EX_TOPMOST), nowhere, line.clone())?;
+        // 테두리(THICKFRAME)가 있어야 윈도우가 그림자를 드리운다. 테두리 자리는 WM_NCCALCSIZE 에서 없앤다
+        let kind = (WS_POPUP | WS_THICKFRAME | WS_CLIPCHILDREN, WS_EX_TOOLWINDOW | WS_EX_TOPMOST);
+        let hwnd = win::make(w!("plop.line"), "plop 한 줄 보내기", kind, nowhere, line.clone())?;
         line.hwnd.set(hwnd);
         // SAFETY: 우리 창 안에 글 칸 하나를 만든다. 글은 프로그램에 담겨 있다
         unsafe {
             let style = WS_CHILD | WS_VISIBLE | WINDOW_STYLE(ES_AUTOHSCROLL as u32);
             let edit = CreateWindowExW(WINDOW_EX_STYLE(0), w!("EDIT"), PCWSTR::null(), style, 0, 0, 0, 0, Some(hwnd), None, Some(win::instance()), None)?;
-            let hint = w!("plop 에게 한 줄 보내기");
+            let hint = say("plop 에게 한 줄 보내기");
             SendMessageW(edit, EM_SETCUEBANNER, Some(WPARAM(1)), Some(LPARAM(hint.as_ptr() as isize)));
             line.edit.set(edit);
         }
@@ -184,11 +187,11 @@ impl Line {
             match r {
                 Ok(()) => {
                     let _ = SetWindowTextW(edit, PCWSTR::null());
-                    self.tell("보냈어요");
+                    self.tell(&i18n::note("보냈어요"));
                     SetTimer(Some(self.hwnd.get()), HIDE, 700, None);
                 }
                 Err(why) => {
-                    self.tell(&why);
+                    self.tell(&i18n::note(&why));
                     let _ = SetFocus(Some(edit));
                 }
             }
@@ -259,6 +262,8 @@ impl Face for Line {
         match msg {
             WM_PAINT => self.paint(hwnd),
             WM_ERASEBKGND => return Some(LRESULT(1)),
+            WM_NCCALCSIZE if w.0 != 0 => {}                          // 창 모두를 안쪽으로 쓴다
+            WM_NCHITTEST => return Some(LRESULT(HTCLIENT as isize)), // 끌어서 크기를 바꾸지 않는다
             WM_CTLCOLOREDIT | WM_CTLCOLORSTATIC => {
                 let look = self.look.get();
                 // SAFETY: 글 칸이 그릴 자리에 빛깔을 정한다

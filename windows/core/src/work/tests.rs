@@ -4,7 +4,9 @@ use super::*;
 use crate::app::App;
 use crate::conf;
 use crate::engines::{self, Event, Fail, Outcome};
+use crate::http::{self, Peer, Reply, Rq};
 use crate::store::NewJob;
+use axum::http::HeaderMap;
 use parking_lot::{Mutex, MutexGuard};
 use serde_json::Value;
 use std::sync::Arc;
@@ -69,6 +71,20 @@ impl Desk {
             let j = self.app.store.job(id).unwrap();
             panic!("일 {id} 이 {status} 가 되지 않았다: {} {} {}", j.s("status"), j.s("error"), j.v("notes"))
         })
+    }
+
+    /// 화면이 보내는 것처럼 부른다. (상태 번호, 답)
+    fn ask(&self, method: &str, path: &str, body: Value) -> (u16, Value) {
+        let from = Peer::Local(([127, 0, 0, 1], 40000).into());
+        let raw = if body.is_null() { String::new() } else { body.to_string() };
+        let mut heads = HeaderMap::new();
+        heads.insert("host", "127.0.0.1".parse().unwrap());
+        heads.insert("content-type", "application/json".parse().unwrap());
+        match http::handle(&self.app, Rq::new(method, path, heads, raw.into(), from)) {
+            Reply::Json(v) => (200, v),
+            Reply::Code(code, v) => (code, v),
+            _ => panic!("JSON 이 아닌 답"),
+        }
     }
 
     fn notes(&self, id: i64) -> String {
@@ -195,6 +211,23 @@ fn when_every_ai_is_limited_the_job_waits_and_goes_on() {
 }
 
 #[test]
+fn a_limit_of_one_model_moves_on_with_another_of_the_same_ai() {
+    let d = open(json!({}));
+    d.fakes.add_with("claude", &["fable", "opus"], |req, _, _| match req.model.as_str() {
+        "fable" => Outcome::failed(Fail::Limit, "You've hit your Fable limit"),
+        _ => done("요약: 이어서 했어요"),
+    });
+    let id = d.add("보고서");
+    d.start();
+    let j = d.until(id, "done");
+    assert_eq!((j.s("engine"), j.s("model")), ("claude", "opus"));
+    let calls = d.fakes.calls();
+    assert_eq!(calls.iter().map(|c| c.model.as_str()).collect::<Vec<_>>(), ["fable", "opus"]);
+    assert!(calls[1].resume.is_none() && calls[1].prompt.starts_with("[넘겨받은 일]"), "다른 모델은 새 대화로 받는다");
+    assert!(d.notes(id).contains("한도가 다 돼서") && engines::resting(&d.app, "claude").is_none());
+}
+
+#[test]
 fn words_for_a_running_job_wait_for_its_end() {
     let d = open(json!({}));
     d.fakes.add("claude", |req, _, stop| if req.resume.is_some() { done("요약: 표를 넣었어요") } else { hold(stop, 0.3, "요약: 처음 결과") });
@@ -266,4 +299,43 @@ fn missions_run_in_order_and_a_review_sends_one_fix_back() {
     assert_eq!(order, [("claude", 1), ("claude", 2), ("claude", 3), ("codex", 4), ("claude", 3)]);
     assert!(calls[2].prompt.contains("너는 마지막 미션이다") && calls[2].prompt.contains("[바통]"));
     assert_eq!(j.json("council")["review"]["fix"], "d");
+}
+
+#[test]
+fn new_settings_reach_a_running_job() {
+    // 고른 AI 를 쓸 수 있는지는 진짜 엔진이 답한다
+    let bin = concat!(env!("CARGO_MANIFEST_DIR"), "/../../server/tests/fake_claude.py");
+    let d = open(json!({"engines": {"claude": {"bin": bin, "models": ["opus", "sonnet"]}}}));
+    d.fakes.add_with("claude", &["opus", "sonnet"], |req, _, stop| if req.model == "sonnet" { done("요약: 됐어요") } else { hold(stop, 20.0, "") });
+    let id = d.add("보고서");
+    d.start();
+    d.app.store.wait_for(5.0, || (!d.fakes.calls().is_empty()).then_some(())).unwrap();
+    let set = |engine: &str, model: &str| d.ask("POST", &format!("/jobs/{id}/config"), json!({"engine": engine, "model": model}));
+    assert_eq!(set("nope", "").1["error"], "없는 AI예요.");
+    assert_eq!(set("claude", "sonnet").0, 200);
+    let j = d.until(id, "done");
+    assert_eq!((j.s("want"), j.s("model"), d.fakes.calls().len()), ("claude:sonnet", "sonnet", 2));
+    assert_eq!(set("claude", "opus").1["error"], "끝난 일은 다시 하기로만 바꿀 수 있어요.");
+}
+
+#[test]
+fn the_screen_gets_answers_it_can_read() {
+    let d = open(json!({}));
+    d.fakes.add("claude", |_, _, _| done("요약: 했어요"));
+    let id = d.add("보고서");
+    d.app.store.set("reqperm:job:1", "auto");
+    let ask = |method: &str, path: &str, body: Value| d.ask(method, path, body);
+    assert_eq!(ask("POST", "/worker", json!({"action": "pause"})), (200, json!({"worker": "paused"})));
+    d.start();
+    let waits = d.app.store.wait_for(5.0, || Some(ask("GET", &format!("/jobs/{id}"), Value::Null).1).filter(|r| r["job"]["wait_why"].is_string()));
+    let job = waits.unwrap()["job"].take();
+    assert_eq!((&job["wait_why"], &job["requestContext"]), (&json!("멈춤이 풀리면 시작"), &json!({"permission": "auto"})));
+    assert_eq!(ask("POST", &format!("/jobs/{id}/pause"), json!({})).0, 400);
+    ask("POST", "/worker", json!({"action": "resume"}));
+    d.until(id, "done");
+    let (_, r) = ask("GET", &format!("/jobs/{id}?desktop=1"), Value::Null);
+    assert_eq!((&r["job"]["result"]["summary"], &r["job"]["runs"][0]["kind"]), (&json!("했어요"), &json!("work")));
+    assert_eq!(ask("POST", &format!("/jobs/{id}/cancel"), json!({})), (409, json!({"ok": false, "error": "지금은 취소할 수 없어요."})));
+    assert_eq!(ask("POST", &format!("/jobs/{id}/rate"), json!({"rate": 1})), (200, json!({"ok": true, "rate": 1})));
+    assert_eq!(ask("GET", "/jobs/999", Value::Null).0, 404);
 }

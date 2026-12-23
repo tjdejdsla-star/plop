@@ -48,7 +48,9 @@ impl Shell {
         s.tray.put(hwnd);
         // 다른 프로그램이 이미 쓰는 단축키면 없이 지낸다. 트레이 메뉴에서도 할 수 있다
         // SAFETY: 우리 창에 단축키 하나를 건다
-        if unsafe { RegisterHotKey(Some(hwnd), 1, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_SPACE.0 as u32) }.is_err() {
+        let key = unsafe { RegisterHotKey(Some(hwnd), 1, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_SPACE.0 as u32) };
+        s.tray.hotkey.set(key.is_ok());
+        if key.is_err() {
             plop_core::note!("Ctrl+Shift+Space 는 다른 프로그램이 쓰고 있어요");
         }
         Ok(s)

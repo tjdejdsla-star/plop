@@ -34,6 +34,12 @@ pub fn same_target(a: &str, b: &str) -> bool {
     key(&target(a)) == key(&target(b))
 }
 
+/// 적힌 이름 그대로(빈칸과 대소문자만 다르게 적은 것까지) 있는 프로젝트.
+pub fn exact(s: &Store, name: &str) -> Option<Row> {
+    let k = key(name);
+    s.q("SELECT * FROM projects", []).into_iter().find(|r| !k.is_empty() && key(r.s("name")) == k)
+}
+
 /// 이름으로 찾는다. 같은 이름 → 같은 대상 → 다듬기 전 이름 차례.
 pub fn find(s: &Store, name: &str) -> Option<Row> {
     if name.trim().is_empty() {

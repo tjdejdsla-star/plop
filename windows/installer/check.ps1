@@ -153,6 +153,18 @@ Start-Sleep 1
 Shot '4-한줄-밝음' ([Win]::FindWindow('plop.line', [NullString]::Value))
 Shot '4-한줄-전체'
 
+# ---- 트레이 메뉴(트레이를 오른쪽으로 누른 것과 같은 말을 보낸다)
+$shell = [Win]::FindWindow('plop.shell', [NullString]::Value)
+foreach ($dark in $false, $true) {
+    Set-Dark $dark
+    $null = [Win]::PostMessage($shell, 0x8002, [IntPtr](900 * 65536 + 1500), [IntPtr]0x7B)
+    Start-Sleep 1
+    Shot "7-메뉴-$(if ($dark) { '어두움' } else { '밝음' })" ([Win]::FindWindow('#32768', [NullString]::Value))
+    $null = [Win]::PostMessage($shell, 0x1F, [IntPtr]::Zero, [IntPtr]::Zero)
+    Start-Sleep 1
+}
+Set-Dark $false
+
 # ---- 닫기: 화면은 내려가고 몸통만
 $null = [Win]::SetWindowPos((Window), [IntPtr]::Zero, 210, 130, 1010, 710, 0x14)
 Start-Sleep 1
@@ -195,5 +207,6 @@ Copy-Item "$env:LOCALAPPDATA\plop\data\plop.log" $Out -ErrorAction SilentlyConti
 $rows | ConvertTo-Json | Set-Content "$Out\numbers.json" -Encoding utf8
 $table = @('| 무엇 | 값 | 목표 | |', '|---|---|---|---|') + ($rows | ForEach-Object { "| $($_.what) | $($_.value) | $($_.goal) | $(if ($_.ok) { '됨' } else { '**안 됨**' }) |" })
 if ($env:GITHUB_STEP_SUMMARY) { $table | Add-Content $env:GITHUB_STEP_SUMMARY -Encoding utf8 }
+Log | Select-String '화면이 떴어요|창과 트레이|못했어요' | ForEach-Object { Write-Host $_ }
 Write-Host "안 된 것: $failed"
 exit [int]($failed -gt 0)

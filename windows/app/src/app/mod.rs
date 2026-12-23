@@ -38,6 +38,11 @@ pub const ICON: u16 = 1;
 pub const ICON_TURN: u16 = 2;
 const PORT: u16 = 8787;
 
+/// 웹 화면 밖에 적는 글(트레이, 알림, 한 줄 창)도 화면과 같은 언어로.
+fn say(ko: &str) -> HSTRING {
+    HSTRING::from(plop_core::i18n::note(ko))
+}
+
 /// 다른 plop 이나 명령줄에서 온 한마디.
 fn asked(word: &str) -> Word {
     match word.split_once('=').unwrap_or((word, "")) {
@@ -114,6 +119,6 @@ fn second(word: &str, port: u16) -> i32 {
 fn trouble(why: &str) -> i32 {
     plop_core::note!("켜지 못했어요: {why}");
     // SAFETY: 글이 부르는 동안 살아 있다
-    unsafe { MessageBoxW(None, &HSTRING::from(format!("plop 을 켜지 못했어요.\n{why}")), w!("plop"), MB_OK | MB_ICONERROR) };
+    unsafe { MessageBoxW(None, &HSTRING::from(format!("{}\n{why}", say("plop 을 켜지 못했어요."))), w!("plop"), MB_OK | MB_ICONERROR) };
     1
 }

@@ -29,6 +29,7 @@ pub(super) fn add(app: &A, from: &From, pieces: &[String]) -> Added {
     let entry = s.add_entry(&from.text, from.src, sense.as_deref());
     let who = engines::chain(app, Role::Work, from.want).first().map(|(e, _)| e.label()).unwrap_or("AI".into());
     let topic = place_name(s, from.here);
+    let mut jobs = vec![];
     let parts = pieces
         .iter()
         .map(|raw| {
@@ -51,6 +52,7 @@ pub(super) fn add(app: &A, from: &From, pieces: &[String]) -> Added {
             if let Some(level) = from.here["perm"].as_str() {
                 s.set(&format!("reqperm:job:{id}"), level);
             }
+            jobs.push((id, raw.as_str()));
             let pick = prepick(app, id);
             let j = s.job(id).unwrap_or_default();
             let mut part = json!({"id": id, "raw": j.s("raw"), "title": j.s("title"), "cat": j.s("cat")});
@@ -60,6 +62,7 @@ pub(super) fn add(app: &A, from: &From, pieces: &[String]) -> Added {
             part
         })
         .collect();
+    crate::workfolders::give(app, entry, &jobs, from.here, from.handed);
     s.changed();
     Added { entry, parts }
 }
