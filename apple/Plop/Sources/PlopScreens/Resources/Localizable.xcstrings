@@ -223,6 +223,16 @@
         }
       }
     },
+    "%lld개": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld"
+          }
+        }
+      }
+    },
     "%lld개 가운데 %lld개 끝남": {
       "localizations": {
         "en": {
@@ -239,6 +249,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld selected"
+          }
+        }
+      }
+    },
+    "%lld개 더": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld more"
           }
         }
       }
@@ -521,6 +541,16 @@
         }
       }
     },
+    "AI 잇기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect an AI"
+          }
+        }
+      }
+    },
     "API 키": {
       "localizations": {
         "en": {
@@ -691,6 +721,16 @@
         }
       }
     },
+    "plop": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "plop"
+          }
+        }
+      }
+    },
     "plop 쓰는 법: %@": {
       "localizations": {
         "en": {
@@ -717,6 +757,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "About plop"
+          }
+        }
+      }
+    },
+    "plop 이 멈춰 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "plop isn't running"
           }
         }
       }
@@ -1397,6 +1447,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Could not load the picture"
+          }
+        }
+      }
+    },
+    "그만 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't show again"
           }
         }
       }
@@ -2101,6 +2161,16 @@
         }
       }
     },
+    "누르면 물방울이 삼켜요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to let the drop swallow it"
+          }
+        }
+      }
+    },
     "누르면 빼요": {
       "localizations": {
         "en": {
@@ -2177,6 +2247,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "All done"
+          }
+        }
+      }
+    },
+    "다 확인했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All caught up"
           }
         }
       }
@@ -2581,6 +2661,16 @@
         }
       }
     },
+    "답할 카드를 봐요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows the card to answer"
+          }
+        }
+      }
+    },
     "대신 한 일": {
       "localizations": {
         "en": {
@@ -2871,6 +2961,16 @@
         }
       }
     },
+    "링크 열기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open link"
+          }
+        }
+      }
+    },
     "링크로 보내기": {
       "localizations": {
         "en": {
@@ -2977,6 +3077,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Look back at what was made"
+          }
+        }
+      }
+    },
+    "만들 기능의 계획 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See the plan for this feature"
           }
         }
       }
@@ -3091,6 +3201,16 @@
         }
       }
     },
+    "맨 앞으로": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to front"
+          }
+        }
+      }
+    },
     "먼저 물어보기": {
       "localizations": {
         "en": {
@@ -3171,6 +3291,16 @@
         }
       }
     },
+    "메뉴": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu"
+          }
+        }
+      }
+    },
     "메모": {
       "localizations": {
         "en": {
@@ -3197,6 +3327,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add note"
+          }
+        }
+      }
+    },
+    "메모 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open note"
           }
         }
       }
@@ -5153,6 +5293,16 @@
         }
       }
     },
+    "앞의 답이 끝나면 보내요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sends after the current reply"
+          }
+        }
+      }
+    },
     "앞의 일에 이어서": {
       "localizations": {
         "en": {
@@ -5439,6 +5589,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "schedule repeat alarm daily"
+          }
+        }
+      }
+    },
+    "예약 하나 만들기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schedule something"
           }
         }
       }
@@ -6013,6 +6173,16 @@
         }
       }
     },
+    "이어 둔 컴퓨터가 없어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No computer is paired"
+          }
+        }
+      }
+    },
     "이어서 할 말을 적어 주세요": {
       "localizations": {
         "en": {
@@ -6029,6 +6199,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keep Going"
+          }
+        }
+      }
+    },
+    "이어지는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting"
           }
         }
       }
@@ -6433,6 +6613,26 @@
         }
       }
     },
+    "잠깐 멈춤": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused"
+          }
+        }
+      }
+    },
+    "잠깐 멈춤 · 일 %lld개 기다림": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused · %lld waiting"
+          }
+        }
+      }
+    },
     "재개 이어서": {
       "localizations": {
         "en": {
@@ -6703,6 +6903,16 @@
         }
       }
     },
+    "지금 보내기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send now"
+          }
+        }
+      }
+    },
     "지금 시안은 두고 새로 만들어요. 시간이 조금 걸려요": {
       "localizations": {
         "en": {
@@ -6783,6 +6993,16 @@
         }
       }
     },
+    "지난 대화, 새 답이 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Past chats, new reply"
+          }
+        }
+      }
+    },
     "지우기": {
       "localizations": {
         "en": {
@@ -6839,6 +7059,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Haptics"
+          }
+        }
+      }
+    },
+    "진행": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Progress"
           }
         }
       }
@@ -6919,6 +7149,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Asks once and remembers. Always asks before installing"
+          }
+        }
+      }
+    },
+    "처음 해 볼 것": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Getting started"
           }
         }
       }
@@ -7029,6 +7269,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Commit title format"
+          }
+        }
+      }
+    },
+    "컴퓨터에 닿지 않아요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't reach your computer"
           }
         }
       }
@@ -7721,6 +7971,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "sheet project memory instructions"
+          }
+        }
+      }
+    },
+    "한 줄 맡겨 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hand off one line"
           }
         }
       }
