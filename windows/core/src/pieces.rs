@@ -85,8 +85,6 @@ pub const PIECES: &[Piece] = &[
     crate::update::PIECE,
     crate::direct::PIECE,
     crate::schedule::PIECE,
-    crate::term::PIECE,
-    crate::command::PIECE,
     crate::daily::PIECE,
     crate::mine::PIECE,
     crate::limitwatch::PIECE,
