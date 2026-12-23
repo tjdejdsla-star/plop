@@ -87,6 +87,8 @@ struct Tree {
 
     /// 화면의 자리(왼쪽 아래에서 잼)를 창의 자리(왼쪽 위에서 잼)로.
     private func place(_ box: CGRect) -> CGRect {
-        CGRect(x: box.minX - window.frame.minX, y: window.frame.maxY - box.maxY, width: box.width, height: box.height)
+        // 막 사라지는 것은 자리가 없다(끝없는 수로 적혀 있다). 그대로 세면 앱이 죽는다
+        guard [box.minX, box.maxY, box.width, box.height].allSatisfy(\.isFinite) else { return .zero }
+        return CGRect(x: box.minX - window.frame.minX, y: window.frame.maxY - box.maxY, width: box.width, height: box.height)
     }
 }
