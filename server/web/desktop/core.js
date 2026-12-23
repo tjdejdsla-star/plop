@@ -3,7 +3,8 @@
 var studioKeys;
 (function desktop(){
 /* 다른 언어 화면에서 이름으로 찾거나 칸에 넣을 글 */
-const tl=s=>window.plopT?plopT(s):s;
+/* 이름은 {1} 자리에 따로 준다. 한 글로 이어 주면 이름까지 옮길 말로 보여 영어 화면에서 원문이 남는다 */
+const tl=(s,...names)=>window.plopT?plopT(s,...names):names.reduce((t,v,i)=>t.replace(`{${i+1}}`,v),s);
 const ko=()=>!window.plopI18n||plopI18n.lang()==='ko';
 const mq=matchMedia('(min-width:901px)'), reduce=matchMedia('(prefers-reduced-motion: reduce)');
 let node,ui,liveFeedTimer,paintTimer,toastTimer,contentRequest,inspectorRequest,terminalRequest;
@@ -95,9 +96,11 @@ function message(s,undo=null,label='되돌리기',ms=undo?7000:3200){
  const n=q('#toast');undoing=undo;n.innerHTML=`<span>${esc(s)}</span>`+(undo?textBtn('undo',label):'');n.hidden=false;
  clearTimeout(toastTimer);toastTimer=setTimeout(()=>{n.hidden=true;undoing=null},ms)
 }
-/* 창 공통의 알림(보관, 지우기, 권한 …)은 작업실이 덮고 있으면 보이지 않는다. 그때는 여기 알림으로 띄운다 */
-const underneath=wToast;
-wToast=(t,act,fn,ms)=>q('.frame',SR)?.inert?message(t,fn||null,act,ms):underneath(t,act,fn,ms);
+/* 창 공통의 알림(보관, 지우기, 권한 …)은 작업실이 덮고 있으면 보이지 않는다. 그때는 여기 알림으로 띄운다.
+   "보기"가 달린 새 소식(끝났어요, 멈춘 일 …)은 덮인 화면의 자리를 여는 것이라 뺀다. 작업실은 그 소식을 제 목록에 보인다 */
+const windowNote=wToast,newsNote=toast,covered=()=>!!q('.frame',SR)?.inert;
+wToast=(t,act,fn,ms)=>covered()?message(t,fn||null,act,ms):windowNote(t,act,fn,ms);
+toast=(t,act,fn,ms,lv)=>!covered()?newsNote(t,act,fn,ms,lv):/보기$/.test(act||'')?undefined:message(t,fn||null,act,ms||undefined);
 function failure(e,text='연결하지 못했어요. 다시 해 주세요'){
  return e?.plop&&e.message?e.message:text
 }
