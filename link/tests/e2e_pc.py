@@ -352,6 +352,7 @@ def finished_job(server, relay, key):
     came = until(lambda: relay.notes, 40)
     note = opened(relay, key)
     check("끝난 일이 폰으로", came and note["title"] == "끝났어요" and note["body"].startswith("글 쓰기") and note["data"]["jobID"] == job and note["data"]["category"] == "HUB_DONE", (note, call("GET", "/jobs/%d" % job)))
+    check("앱 그림의 숫자는 내 차례 수", came and relay.notes[-1].get("badge") == call("GET", "/state")[1]["inbox"]["count"], relay.notes)
     relay.notes.clear()
     call("POST", "/jobs/%d/seen" % job, {})
     check("PC 에서 보면 폰의 알림도 지움", until(lambda: relay.notes) and relay.notes[-1]["kind"] == "silent" and opened(relay, key)["data"] == {"clear": ["done-%d" % job]}, relay.notes)
