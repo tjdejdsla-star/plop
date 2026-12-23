@@ -150,11 +150,11 @@ pub fn note(s: &str) -> String {
     to(s, &home())
 }
 
-/// 옮기면 안 되는 칸: 길, 주소, 찾는 열쇠, 앱이 다시 보내 오는 이름과 코드 값.
-const KEEP: [&str; 51] = [
+/// 옮기면 안 되는 칸: 길, 주소, 찾는 열쇠, 앱이 다시 보내 오는 이름과 코드 값, 터미널에 나온 글(data).
+const KEEP: [&str; 52] = [
     "path", "paths", "file", "files", "url", "cwd", "id", "key", "token", "q", "query", "raw", "sig", "hash", "etag", "prompt", "diff", "cmd", "argv", "name",
     "project", "proj", "projects", "cat", "cats", "category", "board", "folder", "tag", "tags", "model", "engine", "engines", "role", "kind", "status", "do",
-    "type", "mode", "value", "code", "slug", "open", "nid", "lang", "level", "effort", "who", "src", "frm", "by",
+    "type", "mode", "value", "code", "slug", "open", "nid", "lang", "level", "effort", "who", "src", "frm", "by", "data",
 ];
 
 /// JSON 으로 나갈 값 전체. 칸 이름은 두고 값만 옮긴다.

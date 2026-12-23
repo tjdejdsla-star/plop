@@ -1,4 +1,4 @@
-//! 말을 알아보는 자리(server/memo.py note_of·take, server/linkmemo.py is_memo_link, server/aboutme.py refuse): 담아 달라는 말인가, 적으면 안 되는 말인가.
+//! 말을 알아보는 자리(server/memo.py note_of·take, server/linkmemo.py is_memo_link): 담아 달라는 말인가, 담을 말은 무엇인가.
 use super::link;
 use fancy_regex::Regex;
 use std::sync::LazyLock;
@@ -23,7 +23,6 @@ rx! {
     ALONG = r"(?i)나중에|이따|참고하게|참고할|보게|볼게|볼|쓰게|링크|주소|영상|동영상|글|기사|자료|사이트|페이지|이거|이것|이건|요거";
     ASKING = r"줄\s*수\s*(?:있어|있니|있나|있을까)(?:요)?|고\s*싶(?:어|은데|네|다)(?:요)?";
     FILL = r"(?i)^(?:(?:plop|플롭)(?:아|야|이|은|에서)?|야|좀|지금|바로|당장|얼른|빨리|다시|한번|한|번|이제|그냥|은|는|이|가|을|를|도|의|에|에서|에다|로|으로|랑|이랑|와|과|하고|(?:해|하|돼|되)?(?:줘|줘라|주세요|줄래|주라|줄게|봐|봐줘|자|기|지|라|나|면\s*돼)?(?:요)?)$";
-    SECRET = r"(?i)비밀\s*번호|비번|암호|패스\s*워드|password|passwd|토큰|token|api[\s_-]*key|secret|시크릿|주민\s*(?:등록)?\s*번호|카드\s*번호|계좌\s*번호|인증\s*(?:번호|코드)|\botp\b|\b\d{6}\s*-\s*\d{7}\b|\b(?:\d[ -]?){13,19}\b|[A-Za-z0-9_\-]{32,}|학번|\b[1-3]\d{4}\s+[가-힣]{2,4}\b";
 }
 
 fn has(re: &Regex, s: &str) -> bool {
@@ -32,11 +31,6 @@ fn has(re: &Regex, s: &str) -> bool {
 
 fn sub(re: &Regex, s: &str, to: &str) -> String {
     re.replace_all(s, to).into_owned()
-}
-
-/// 비밀번호나 개인정보처럼 보이는 글인가. 메모에도 적지 않는다.
-pub fn secret(text: &str) -> bool {
-    has(&SECRET, text)
 }
 
 /// 담으라는 말을 뗀 나머지.
@@ -103,6 +97,5 @@ mod tests {
         assert_eq!(marked("메모장 앱 만들어 줘"), None);
         assert_eq!(noted("여름에 제주 걷기라고 메모해 둬").as_deref(), Some("여름에 제주 걷기"));
         assert_eq!(noted("이거 메모해 둬"), None);
-        assert!(secret("와이파이 비밀번호는 abc") && secret("900101-1234567") && !secret("여름에 제주 걷기"));
     }
 }

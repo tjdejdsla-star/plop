@@ -32,8 +32,10 @@ use crate::store::Finish;
 use crate::talk;
 
 pub use ask::{need, threads_out};
-pub use save::adopt;
-pub use say::{learn, put, shared, take};
+pub use link::look as link_of;
+pub use save::{adopt, put_back};
+pub use say::{learn, noted, put, take};
+pub use table::tables;
 
 /// 같은 얘기끼리 묶은 이름(kv)
 const GROUPS: &str = "memo_groups";
@@ -43,6 +45,11 @@ const GONE: &str = "그런 메모는 없어요.";
 /// 보낸 파일을 대화와 같은 자리에 두고 메모에 둘 목록으로 만든다.
 fn saved(sent: &Value) -> Result<Vec<Value>, Bad> {
     Ok(files::from_att(&talk::save_files(sent)?.0, sent))
+}
+
+/// 공유 창이 보낸 것(POST /capture {"memo": {"why": …}}): 링크나 붙인 것과 '왜 담는지' 한 줄.
+pub fn shared(app: &A, text: &str, d: &Value) -> Result<Value, Bad> {
+    Ok(say::shared(app, text, st(&d["memo"]["why"]), saved(&d["files"])?))
 }
 
 fn list(app: &A, rq: &Rq) -> Res {
@@ -127,4 +134,6 @@ fn finishing(app: &A, job: &Row, fin: &mut Finish) {
     }
 }
 
-pub const PIECE: Piece = Piece { name: "memos", routes, state, start: |app| table::tables(&app.store), every: 120, tick, finishing, ..Piece::NONE };
+/// 아이폰 앱은 memo_why 가 있을 때만 공유 창에서 까닭을 묻는다.
+const NAMES: &[(&str, u8)] = &[("memo", 1), ("memo_why", 1)];
+pub const PIECE: Piece = Piece { name: "memos", also: NAMES, routes, state, start: |app| tables(&app.store), every: 120, tick, finishing, ..Piece::NONE };

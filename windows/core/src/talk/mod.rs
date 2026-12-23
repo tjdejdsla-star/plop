@@ -136,4 +136,15 @@ fn finished(app: &A, _: &Row, _: &crate::store::Finish) {
     route_line::settle(&app.store);
 }
 
-pub const PIECE: Piece = Piece { name: "talkroute", routes, state, start, every: 5, tick: |app| route_line::settle(&app.store), finished, stop, ..Piece::NONE };
+pub const PIECE: Piece = Piece {
+    name: "talkroute",
+    also: &[("talkabout", 1), ("talkreply", 1)],
+    routes,
+    state,
+    start,
+    every: 5,
+    tick: |app| route_line::settle(&app.store),
+    finished,
+    stop,
+    ..Piece::NONE
+};

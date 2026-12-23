@@ -82,6 +82,8 @@ async function action(b,e){
   case 'manage-memo':if(X.tool!=='memo')showTool('memo');q('#memo-new')?.focus();break;
   case 'memo-one':showTool('memo',{key:d.key||'memo',id:d.id});break;
   case 'other':openOther(d.k,d.id);break;
+  case 'step':askStep(d.nid);break;
+  case 'step-go':await sendStep(d.nid);break;
   case 'full-result':auxiliary('made',()=>openJobResult(job),{title:madeOwner(job)?.title||'결과',one:true});break;
   case 'detail-thread':case 'decision-details':detailThread(id);break;
   case 'look':look(d);break;
@@ -147,14 +149,10 @@ async function action(b,e){
   case 'save-file':await saveFile();break;
   case 'terminal':showPanel('terminal');break;
   case 'term-select':X.term=d.tid||null;await loadTerms();break;
-  case 'term-new':{
-   const where=outputPlace();if(!where){message('프로젝트나 스레드를 골라 주세요');break}
-   const result=await post('/term',{where,cols:80,rows:24});
-   if(!result.id||outputPlace()!==where)break;
-   X.term=result.id;await loadTerms();q('#command')?.focus();break
-  }
-  case 'term-write':await terminalWrite();break;
-  case 'term-interrupt':await terminalWrite('\x03');break;
+  case 'term-new':dismiss();await newTerm(d.shell);break;
+  case 'term-shells':termShells();break;
+  case 'term-write':terminalWrite();break;
+  case 'term-interrupt':shell?.type('\x03');break;
   case 'term-stop':popup('end-term','터미널을 종료할까요?','<p>돌고 있는 명령도 함께 멈춰요.</p>',dialogActions('stop-term','종료'));break;
   case 'stop-term':if(X.term)await post('/term/'+encodeURIComponent(X.term)+'/close',{});X.term=null;await loadTerms();break;
   case 'dismiss':dismiss();break
@@ -231,6 +229,7 @@ studioKeys=function(e){
  if(!X.on||S.settingsOpen||root.classList.contains('wd-lift')||root.classList.contains('wd-preview'))return false;
  if(e.isComposing||e.keyCode===229||e.defaultPrevented)return true;
  const el=ui.activeElement,key=e.key,mod=e.metaKey||e.ctrlKey;
+ if(shell&&!X.popup&&shell.pre.contains(el)&&shell.key(e))return true;
  if(X.aux&&!X.popup&&!(mod&&/^[knbj,1-9\[\]]$/i.test(key))&&q('.frame',SR).contains(SR.activeElement))return false;
  const hit=()=>{e.preventDefault();e.stopImmediatePropagation()};
  if(X.popup){

@@ -199,4 +199,14 @@ fn tidy(app: &A) {
     trash::sweep(&app.store);
 }
 
-pub const PIECE: Piece = Piece { name: "dispatch", routes, state, start, finished, every: 600, tick: tidy, ..Piece::NONE };
+pub const PIECE: Piece = Piece {
+    name: "dispatch",
+    also: &[("flow", 3), ("lineopt", 1), ("compose", 1), ("room", 1), ("trash", 1), ("projectname", 1)],
+    routes,
+    state,
+    start,
+    finished,
+    every: 600,
+    tick: tidy,
+    ..Piece::NONE
+};

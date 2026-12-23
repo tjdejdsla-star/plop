@@ -2,7 +2,7 @@
 use super::{attach, once, Line};
 use crate::http::Peer;
 use crate::prelude::*;
-use crate::{engines, guard, rules, threads, workfolders};
+use crate::{engines, guard, memo, rules, threads, workfolders};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -34,16 +34,12 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
         d["about"] = Value::Null;
     }
     let d = &d;
-    let has_files = d["files"].as_array().is_some_and(|f| !f.is_empty());
-    let mut text = st(&d["text"]).trim().to_string();
-    if text.is_empty() && has_files {
-        text = ONLY_FILES.into();
+    let mut text = words(d)?;
+    if d["memo"].is_object() {
+        return memo::shared(app, &text, d);
     }
     if text.is_empty() {
-        return bad(400, "보낼 글(text)이 비어 있어요.");
-    }
-    if text.chars().count() > MOST {
-        return bad(413, "글이 너무 길어요. 파일로 붙여 주세요.");
+        text = ONLY_FILES.into();
     }
     let perm = perm(&d["perm"])?;
     let folder = if job { Value::Null } else { workfolders::prepare(app, d)? };
@@ -83,6 +79,18 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
     sent_from(&app.store, &here, &out);
     app.store.changed();
     Ok(out)
+}
+
+/// 보낸 글. 파일만 보냈으면 비어 있다.
+fn words(d: &Value) -> Result<String, Bad> {
+    let text = st(&d["text"]).trim();
+    if text.is_empty() && d["files"].as_array().is_none_or(Vec::is_empty) {
+        return bad(400, "보낼 글(text)이 비어 있어요.");
+    }
+    if text.chars().count() > MOST {
+        return bad(413, "글이 너무 길어요. 파일로 붙여 주세요.");
+    }
+    Ok(text.into())
 }
 
 /// 이 말에만 쓸 권한. 고르지 않았으면 None.

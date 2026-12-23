@@ -221,11 +221,9 @@ mod tests {
     }
 
     fn text_of(name: &str, raw: &[u8]) -> String {
-        let p = std::env::temp_dir().join(format!("plop-docs-{}-{name}", token(8)));
+        let p = crate::temp::folder("docs").join(name);
         std::fs::write(&p, raw).unwrap();
-        let t = extract(&p);
-        let _ = std::fs::remove_file(&p);
-        t
+        extract(&p)
     }
 
     #[test]

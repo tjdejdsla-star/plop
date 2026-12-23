@@ -87,7 +87,7 @@ pub fn models_of(c: &Value) -> Option<Vec<String>> {
 /// 역할에 쓸 (AI, 모델) 차례. want("codex" 또는 "claude:opus")가 있으면 그것을 맨 앞에 둔다. 지금 쓸 수 없거나 쉬는 것은 뺀다.
 pub fn chain(app: &A, role: Role, want: Option<&str>) -> Vec<(E, String)> {
     let mut out: Vec<(E, String)> = vec![];
-    for (name, model) in order(role, want) {
+    for (name, model) in listed(role, want) {
         let Some(e) = get(&name).filter(|e| e.available() && cool::resting(app, &name).is_none()) else { continue };
         let Some(model) = awake(app, &e, &model) else { continue };
         if !out.iter().any(|(o, m)| o.name() == name && *m == model) {
@@ -100,7 +100,7 @@ pub fn chain(app: &A, role: Role, want: Option<&str>) -> Vec<(E, String)> {
 }
 
 /// 설정에 적힌 차례. want 에 모델이 없으면 그 AI 에 적어 둔 모델을 쓴다.
-fn order(role: Role, want: Option<&str>) -> Vec<(String, String)> {
+pub fn listed(role: Role, want: Option<&str>) -> Vec<(String, String)> {
     let c = conf::get();
     let refs: Vec<(String, String)> =
         c["roles"][role.name()].as_array().into_iter().flatten().map(|r| (st(&r["engine"]).to_string(), st(&r["model"]).to_string())).collect();

@@ -115,3 +115,18 @@ fn words_in_the_thread_answer_the_newest_card() {
     assert_eq!(s.job(j).unwrap().s("followup"), "(앞서 물었던 '색은요?'에 대한 답이에요) 초록으로 해 줘");
     assert_eq!(s.ask(old).unwrap().s("status"), "pending");
 }
+
+#[test]
+fn the_thread_keeps_what_the_person_chose() {
+    let (s, j) = store_with_job();
+    let card = |q: &str| asked(&s, j, json!({"q": q}));
+    let (picked, worded, typed, late) = (card("색은요"), card("크기는요"), card("글꼴은요"), card("위치는요"));
+    answer(&s, picked, &Reply::Pick(0), "card");
+    answer(&s, worded, &Reply::Words("반으로"), "card");
+    answer(&s, typed, &Reply::Words("명조로"), "thread");
+    drop_card(&s, late, "답이 없어 추천대로 뒀어요");
+    drop_card(&s, card("언제요"), STOPPED);
+    let told: Vec<_> = lines(&s, &[j]).iter().map(|l| (st(&l["t"]).to_string(), st(&l["pick"]).to_string())).collect();
+    let want = [("색은요? · 계정", "계정 선택"), ("크기는요? · 반으로", "반으로"), ("위치는요? · 추천대로 둠", "")];
+    assert_eq!(told, want.map(|(t, p)| (t.to_string(), p.to_string())));
+}

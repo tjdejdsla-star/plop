@@ -2,6 +2,7 @@
 use super::link::{self, Kind};
 use super::table::{self, State};
 use super::{files, offers, words};
+use crate::memory;
 use crate::prelude::*;
 
 pub const NO_SECRET: &str = "비밀번호나 개인정보처럼 보이는 내용은 메모장에 적지 않아요.";
@@ -56,7 +57,7 @@ impl Draft {
     }
 
     fn secret(&self) -> bool {
-        [&self.title, &self.summary, &self.intent, &self.plan].iter().any(|t| words::secret(t))
+        [&self.title, &self.summary, &self.intent, &self.plan].iter().any(|t| memory::secret(t))
     }
 }
 
@@ -147,6 +148,20 @@ fn tags<'a>(raw: impl Iterator<Item = &'a String>) -> Vec<String> {
     out
 }
 
+/// 담았던 것을 물린다: 찾아 온 것으로 만든 메모만 보관으로 보낸다.
+pub fn put_back(s: &Store, url: &str) {
+    let sql = "SELECT id FROM memos WHERE norm_url=? AND origin='found' AND state IN ('kept','reading')";
+    if let Some(m) = s.one(sql, [link::norm(url)]) {
+        put_away(s, m.i("id"));
+    }
+}
+
+/// 보관한다.
+pub fn put_away(s: &Store, id: i64) {
+    table::set(s, id, json!({"state": "folded", "archived": 1, "fresh": 0, "out_thread": null, "updated": now()}));
+    table::log(s, id, "보관하셨어요.");
+}
+
 // ---------------------------------------------------------------- 조용히 담기
 /// 담을 말.
 #[derive(Default)]
@@ -155,6 +170,8 @@ pub struct New<'a> {
     pub talk: Option<i64>,
     /// 붙인 것(files::from_att 꼴). 첫 메모에 둔다
     pub files: Vec<Value>,
+    /// 왜 담는지 따로 적은 한 줄(공유 창)
+    pub why: &'a str,
 }
 
 /// 담은 메모들과 화면에 할 한마디.
@@ -174,7 +191,11 @@ pub fn capture(s: &Store, new: New) -> Result<Kept, &'static str> {
     let mut urls = link::find(&body);
     urls.truncate(LINKS);
     let said = head(one_line(&words::without_save(&link::rest(&body))).trim_matches([' ', '.', ',', ':', ';']), 600);
-    let said = if said.chars().count() < 2 { "" } else { said.as_str() };
+    let said = match new.why {
+        "" if said.chars().count() < 2 => "",
+        "" => said.as_str(),
+        why => why,
+    };
     let _one = s.lock();
     let (mut ids, mut again, mut applied, mut why) = (vec![], false, false, NOTHING);
     let list: Vec<&str> = if urls.is_empty() { vec![""] } else { urls.iter().map(String::as_str).collect() };
@@ -198,14 +219,18 @@ pub fn capture(s: &Store, new: New) -> Result<Kept, &'static str> {
                 ids.push(p.id);
             }
             Ok(p) => {
-                let (origin, words) = if url.is_empty() { ("note", head(&body, 2000)) } else { ("link", said.to_string()) };
-                table::set(s, p.id, json!({"state": "reading", "origin": origin, "body": words}));
+                let note = url.is_empty();
+                let words = if note && new.why.is_empty() { head(&body, 2000) } else { said.into() };
+                table::set(s, p.id, json!({"state": "reading", "origin": if note { "note" } else { "link" }, "body": words}));
                 table::log(s, p.id, "담았어요.");
                 ids.push(p.id);
             }
         }
     }
     let first = *ids.first().ok_or(why)?;
+    for id in ids.iter().filter(|_| !new.why.is_empty()) {
+        table::set(s, *id, json!({"reason": new.why}));
+    }
     files::attach(s, first, &new.files);
     s.changed();
     let say = match (again && ids.len() == 1, applied) {

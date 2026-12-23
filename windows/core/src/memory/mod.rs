@@ -18,7 +18,7 @@ mod words;
 use crate::prelude::*;
 use parking_lot::Mutex;
 
-pub use give::{for_talk, for_work, learn, still, Given};
+pub use give::{for_talk, for_work, interests, learn, still, Given};
 pub use say::{at_once, keep_line};
 pub use words::secret;
 
@@ -31,4 +31,4 @@ struct Memory {
     hint: Mutex<Option<(f64, Value)>>,
 }
 
-pub const PIECE: Piece = Piece { name: "memory", routes: pages::routes, state: pages::state, ..Piece::NONE };
+pub const PIECE: Piece = Piece { name: "memory", also: &[("memsheet", 1)], routes: pages::routes, state: pages::state, ..Piece::NONE };
