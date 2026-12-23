@@ -1,10 +1,14 @@
 //! 받은 글을 AI 가 일 단위로 나누면 그대로 고쳐 줄에 세운다(server/worker.py _plan, _plan_one).
 //! 카드는 규칙으로 나눠 이미 올렸다. AI 가 없거나 답이 이상하면 그 카드 그대로 줄에 선다.
+use super::amend::{self, Amend, Order};
 use super::{hand, plan_ask, route_line, tasks, Talks, ATT_MARK};
 use crate::engines::{self, Fail, Req, Role, E};
 use crate::prelude::*;
 use crate::store::NewJob;
+use crate::work::missions;
 use crate::{rules, threads, work};
+use regex::Regex;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 /// 한꺼번에 나누는 글의 수.
@@ -51,20 +55,14 @@ fn line_up(app: &A, entry: i64, here: &Value) {
     let ids = planning(s, entry);
     for id in &ids {
         let Some(j) = s.job(*id) else { continue };
-        let given = s.get(&format!("plan_place:{id}"));
-        s.del(&format!("plan_place:{id}"));
-        let mut at = if here.is_object() { here.clone() } else { json!({}) };
-        for (k, v) in given.as_object().into_iter().flatten() {
-            at[k] = v.clone();
-        }
-        let thread = threads::place(s, *id, &at);
+        let thread = seat(s, &j, here);
         attach_talk(s, *id, thread);
-        tasks::prepick(app, *id);
         let body = j.os("body").unwrap_or(j.s("raw"));
         if j.s("kind") == "project" {
             // 미션을 거느린 일은 스스로 돌지 않는다. 미션이 도는 동안 "하는 중"이다
             s.update_job_quiet(*id, json!({"status": "running", "step": 2, "body": body, "started": now()}));
         } else {
+            tasks::prepick(app, *id);
             s.update_job_quiet(*id, json!({"status": "queued", "step": 1, "body": body}));
         }
     }
@@ -74,14 +72,38 @@ fn line_up(app: &A, entry: i64, here: &Value) {
     }
 }
 
+/// 일이 들어갈 스레드: 보고 있던 자리, 나누는 AI 가 이어진다고 적은 줄, 아니면 새 줄.
+fn seat(s: &Store, j: &Row, here: &Value) -> i64 {
+    let id = j.i("id");
+    let key = format!("plan_place:{id}");
+    let given = s.get(&key);
+    s.del(&key);
+    let mut at = here.clone();
+    if at["thread"].is_null() {
+        let line = given["line"].as_i64().or_else(|| st(&given["line"]).trim_start_matches('#').parse().ok());
+        let open = line.and_then(|n| s.one("SELECT project FROM threads WHERE id=? AND state='open'", [n]));
+        let topic = j.os("topic").and_then(|t| threads::project(s, t, false));
+        if open.is_some_and(|t| topic.is_none() || t.os("project") == topic.as_deref()) {
+            at = json!({"thread": line});
+        }
+    }
+    let new = at["thread"].is_null();
+    let thread = threads::place(s, id, &at);
+    let title = head(&one_line(st(&given["line_title"])), 40);
+    if new && !title.is_empty() {
+        s.x("UPDATE threads SET title=? WHERE id=?", (title, thread));
+    }
+    thread
+}
+
 /// 이 일을 맡겼다고 적은 대화 줄을 그 일의 스레드에 붙인다. 답 자리였으면 내 말도 함께.
-fn attach_talk(s: &Store, job: i64, thread: i64) {
+pub(super) fn attach_talk(s: &Store, job: i64, thread: i64) {
     let Some(line) = route_line::line_of(s, job) else { return };
     if threads::of(s, "talk", line).is_some() {
         return;
     }
     let ex = s.talk_extra(line);
-    if let Some(me) = ex["reply_to"].as_i64().filter(|_| ex["moved"].is_object()) {
+    if let Some(me) = ex["reply_to"].as_i64().filter(|_| truthy(&ex["ack"])) {
         threads::attach(s, "talk", me, thread);
     }
     threads::attach(s, "talk", line, thread);
@@ -161,9 +183,7 @@ impl Plan<'_> {
             s.add_talk("hub", &says.join("\n"), true, json!({}));
         }
         let first = self.cards.first().and_then(|id| s.job(*id)).unwrap_or_default();
-        for (n, it) in items.iter().enumerate() {
-            self.card(self.cards.get(n).copied(), it, &first);
-        }
+        let ids: Vec<i64> = items.iter().enumerate().map(|(n, it)| self.card(self.cards.get(n).copied(), it, &first)).collect();
         let why = match (notes.is_empty(), mine.is_empty()) {
             (false, _) => "plop 피드백으로 옮겼어요.",
             (_, false) => "확인할 것으로 옮겼어요.",
@@ -171,6 +191,53 @@ impl Plan<'_> {
         };
         for id in self.cards.iter().skip(items.len()) {
             s.update_job_quiet(*id, json!({"status": "canceled", "error": why}));
+        }
+        for (id, it) in ids.iter().zip(&items) {
+            self.relate(*id, it, &first);
+        }
+    }
+
+    /// 앞 일을 바꾸는 말이면 앞 일을 고치고, 급하면 줄을 옮기고, 큰 일이면 미션으로 나눈다.
+    fn relate(&self, id: i64, it: &Value, first: &Row) {
+        let s = &self.app.store;
+        let old = it["amends"].as_i64().filter(|n| self.earlier.contains(n));
+        if let Some(old) = old {
+            let j = s.job(id).unwrap_or_default();
+            let text = format!("{}\n(원문: {})", j.s("body"), j.s("raw"));
+            let yes = |k: &str| it[k] == true;
+            amend::apply(self.app, &Amend { old, new: id, text, same: yes("same"), correct: yes("correct"), redo: yes("redo") });
+        }
+        let alone = s.job(id).is_some_and(|j| j.s("status") == "planning");
+        if let Some(to) = Order::read(&it["order"], &self.earlier) {
+            // 앞 일에 합쳐졌으면 합쳐진 그 일을 옮긴다
+            let who = if alone { Some(id) } else { old };
+            if let Some(who) = who {
+                amend::reorder(self.app, who, to, &head(&one_line(st(&it["order_why"])), 120));
+            }
+        }
+        if alone && old.is_none() && !first.b("want") {
+            self.missions(id, it);
+        }
+    }
+
+    /// 큰 일은 미션으로 나누고, 다른 AI 가 있으면 결과를 한 번 검토하게 한다(설정 route.missions·council).
+    fn missions(&self, id: i64, it: &Value) {
+        static SPLIT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"나눠서\s*(해|진행|처리|맡)|미션으로|여러\s*AI").unwrap());
+        static REVIEW: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"(같이|함께)\s*논의|서로\s*검토|교차\s*(검토|확인)|다른\s*AI\s*(도|가|한테|에게)?\s*(한\s*번\s*)?(더\s*)?(검토|확인)").unwrap()
+        });
+        let c = conf::get();
+        let said = self.entry.s("text").split(ATT_MARK).next().unwrap_or("");
+        let wanted = |key: &str, asked: &Regex| {
+            let how = st(&c["route"][key]);
+            how != "off" && (it["size"] == "heavy" || how == "always" || asked.is_match(said))
+        };
+        let list = if wanted("missions", &SPLIT) { missions::read(&it["missions"]) } else { vec![] };
+        let mut names: Vec<String> = engines::chain(self.app, Role::Work, None).iter().map(|(e, _)| e.name().to_string()).collect();
+        names.dedup();
+        let review = wanted("council", &REVIEW) && names.len() >= 2;
+        if !list.is_empty() || review {
+            missions::split(self.app, id, &list, review);
         }
     }
 

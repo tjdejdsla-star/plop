@@ -37,10 +37,6 @@ fn job(app: &A, rq: &Rq) -> Res {
     }
     if rq.q("desktop") == Some("1") {
         d["thread"] = json!(crate::threads::of(s, "job", jid));
-        // 끝난 일의 목록은 짧다. 오래된 일도 같은 미리보기를 보이게 결과 파일을 함께 준다
-        if let Some(f) = j.os("path").filter(|_| j.s("status") == "done").and_then(files::look) {
-            d["file"] = json!({"url": format!("/jobs/{jid}/file"), "kind": f.kind, "name": files::name(&f.path)});
-        }
     }
     let plan = d["plan"].as_array().cloned().unwrap_or_default();
     let (details, notes) = s.job_step_details(&j, &plan);

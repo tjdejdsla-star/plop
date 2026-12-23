@@ -33,8 +33,6 @@ pub(super) struct Session {
     seen: Vec<String>,
     status: Option<Vec<String>>,
     jobs: Vec<String>,
-    /// 처음에 보낸 지시문의 지문
-    pub base: String,
 }
 
 pub(super) fn mark(text: &str) -> String {
@@ -111,7 +109,7 @@ impl Session {
 
     /// 방금 오간 말은 이 대화에 이미 있다. 스레드의 앞선 흐름으로 다시 보내지 않게 적어 둔다.
     pub fn said(&mut self, q: &str, ans: &str) {
-        for (who, t) in [("사용자", q), ("플롭", ans)] {
+        for (who, t) in [("사용자", q), ("plop", ans)] {
             self.seen.push(mark(&format!("{who}: {}", head(&one_line(t), 260))));
         }
     }

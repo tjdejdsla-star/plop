@@ -65,7 +65,8 @@ pub fn cut(text: &str) -> (String, Vec<Cut>) {
     }
     let mut ans = keep.join("\n");
     if !cuts.is_empty() {
-        ans = EMPTY_FENCE.replace_all(&ans, "").into_owned(); // 넘김 줄만 들어 있던 코드 칸
+        // 넘김 줄만 들어 있던 코드 칸
+        ans = EMPTY_FENCE.try_replacen(&ans, 0, "").map(|a| a.into_owned()).unwrap_or(ans);
     }
     (ans.trim().to_string(), cuts)
 }

@@ -221,6 +221,18 @@ pub fn idle() -> Option<f64> {
     known.then(|| f64::from(ticks.wrapping_sub(last.dwTime)) / 1000.0)
 }
 
+pub fn cp949(raw: &[u8]) -> Option<String> {
+    use windows_sys::Win32::Globalization::{MultiByteToWideChar, MB_ERR_INVALID_CHARS};
+    let len = i32::try_from(raw.len()).ok().filter(|n| *n > 0)?;
+    let turn = |to: &mut [u16]| {
+        let room = if to.is_empty() { std::ptr::null_mut() } else { to.as_mut_ptr() };
+        // SAFETY: 읽을 글과 마련한 자리의 길이를 그대로 준다. 자리가 비면 필요한 길이만 알려 준다
+        unsafe { MultiByteToWideChar(949, MB_ERR_INVALID_CHARS, raw.as_ptr(), len, room, to.len() as i32) }
+    };
+    let mut buf = vec![0u16; turn(&mut []).max(0) as usize];
+    (!buf.is_empty() && turn(&mut buf) > 0).then(|| String::from_utf16_lossy(&buf))
+}
+
 pub fn language() -> Option<String> {
     use windows_sys::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
     let mut buf = [0u16; 256];
