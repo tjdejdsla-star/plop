@@ -101,6 +101,26 @@
         }
       }
     },
+    "고쳤어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changed"
+          }
+        }
+      }
+    },
+    "관심 없는 것으로 넘겼어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marked not interested"
+          }
+        }
+      }
+    },
     "기능을 지웠어요": {
       "localizations": {
         "en": {
@@ -221,12 +241,32 @@
         }
       }
     },
-    "메모를 접었어요": {
+    "메모 %lld개를 보관했어요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Folded the note"
+            "value": "Archived %lld notes"
+          }
+        }
+      }
+    },
+    "메모 %lld개를 지웠어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted %lld notes"
+          }
+        }
+      }
+    },
+    "메모를 보관했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archived the note"
           }
         }
       }
@@ -237,6 +277,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deleted the note"
+          }
+        }
+      }
+    },
+    "보관한 메모를 모두 지웠어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted all archived notes"
           }
         }
       }
@@ -271,6 +321,16 @@
         }
       }
     },
+    "예약을 지웠어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schedule deleted"
+          }
+        }
+      }
+    },
     "이 폰과 컴퓨터의 연결이 끊겼어요. 다시 이어 주세요.": {
       "localizations": {
         "en": {
@@ -287,16 +347,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Already answered"
-          }
-        }
-      }
-    },
-    "자동화를 지웠어요": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deleted the automation"
           }
         }
       }
