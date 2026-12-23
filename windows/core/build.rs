@@ -27,6 +27,8 @@ const JOINED: [(&str, &[&str]); 3] = [
             "home",
             "conversation",
             "inspector",
+            "screen",
+            "terminal",
             "tools",
             "auto",
             "memo",
@@ -37,7 +39,7 @@ const JOINED: [(&str, &[&str]); 3] = [
             "start",
         ],
     ),
-    ("desktop.css", &["layout", "conversation", "inspector", "tools", "studio"]),
+    ("desktop.css", &["layout", "conversation", "inspector", "terminal", "tools", "studio"]),
     ("desktop-outside.css", &["outside"]),
 ];
 

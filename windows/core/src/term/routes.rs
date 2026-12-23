@@ -44,7 +44,7 @@ fn open(app: &A, rq: &Rq) -> Res {
     let size = size(&v)?;
     let shell = shell::pick(st(&v["shell"])).ok_or_else(|| Bad::new(500, "이 PC 에서 터미널 프로그램을 찾지 못했어요."))?;
     let t = super::open(app, st(&v["where"]), st(&v["title"]), size, shell, st(&v["run"]))?;
-    Ok(json!({"id": t.id, "cwd": t.cwd.to_string_lossy(), "title": t.view()["title"], "where": t.place}).into())
+    Ok(json!({"id": t.id, "cwd": t.cwd.to_string_lossy(), "title": t.title(), "where": t.place}).into())
 }
 
 fn read(app: &A, rq: &Rq) -> Res {

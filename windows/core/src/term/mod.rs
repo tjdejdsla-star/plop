@@ -50,6 +50,11 @@ impl Terms {
         all.iter().map(|t| t.view()).collect()
     }
 
+    /// 같은 자리에 열린 터미널의 이름.
+    fn names(&self, place: &str) -> Vec<String> {
+        self.all().iter().filter(|t| t.place == place && t.alive()).map(|t| t.title()).collect()
+    }
+
     /// 지난번에 연 것들. 껍데기는 plop 과 함께 끝났다.
     fn load(&self) {
         for f in std::fs::read_dir(dir()).into_iter().flatten().flatten().map(|f| f.path()) {
@@ -74,6 +79,12 @@ impl Terms {
     }
 }
 
+/// 같은 이름이 있으면 차례를 붙인다: 가게, 가게 2, 가게 3
+fn numbered(name: &str, taken: &[String]) -> String {
+    let with = |n: usize| if n == 1 { name.to_string() } else { format!("{name} {n}") };
+    (1..).map(with).find(|t| !taken.contains(t)).unwrap_or_default()
+}
+
 /// 새 터미널을 연다.
 fn open(app: &A, place: &str, title: &str, size: (u16, u16), shell: Shell, run: &str) -> Result<Arc<Term>, Bad> {
     let terms = app.of::<Terms>();
@@ -83,7 +94,7 @@ fn open(app: &A, place: &str, title: &str, size: (u16, u16), shell: Shell, run: 
     }
     let id = format!("t{}", token(8));
     let title = match title.trim() {
-        "" => cwd.file_name().unwrap_or(cwd.as_os_str()).to_string_lossy().into_owned(),
+        "" => numbered(&cwd.file_name().unwrap_or(cwd.as_os_str()).to_string_lossy(), &terms.names(place)),
         t => one_line(t),
     };
     let env = vec![("PLOP_TERM".into(), id.clone()), ("PLOP_URL".into(), app.url())];

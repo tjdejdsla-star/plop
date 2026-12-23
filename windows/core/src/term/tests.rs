@@ -170,6 +170,13 @@ fn the_screen_and_the_shell_talk_over_a_socket() {
 }
 
 #[test]
+fn terminals_of_one_place_are_told_apart() {
+    let taken = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    assert_eq!(numbered("가게", &taken(&[])), "가게");
+    assert_eq!(numbered("가게", &taken(&["가게", "가게 3"])), "가게 2");
+}
+
+#[test]
 fn a_window_size_is_kept_within_reason() {
     let of = |v: Value| routes::size(&v).ok();
     assert_eq!(of(json!({})), Some((100, 30)));

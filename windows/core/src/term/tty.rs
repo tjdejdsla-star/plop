@@ -13,7 +13,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 use tokio::sync::Notify;
 
 /// 껍데기가 끝난 뒤 남은 글이 다 나오기를 기다리는 최대.
@@ -95,13 +95,15 @@ impl Term {
         let id = path.file_stem()?.to_str()?.to_string();
         let tape = Tape::open(&super::record(&id), int(&v["base"]).max(0) as u64).ok()?;
         let cut = v["alive"] == true;
+        // 도는 동안에는 때를 적지 않는다. 마지막으로 글이 나온 때는 기록 파일이 안다
+        let spoke = || std::fs::metadata(super::record(&id)).and_then(|m| m.modified()).ok()?.duration_since(UNIX_EPOCH).ok().map(|d| d.as_secs_f64());
         let text = |k: &str| st(&v[k]).to_string();
         let book = Book {
             tape,
             title: text("title"),
             shell: text("shell"),
             started: num(&v["started"]),
-            last: num(&v["last"]),
+            last: Some(cut).filter(|c| *c).and_then(|_| spoke()).unwrap_or_else(|| num(&v["last"])),
             alive: false,
             exit: if cut { json!("restart") } else { v["exit"].clone() },
             ai: String::new(),
@@ -144,6 +146,10 @@ impl Term {
 
     pub fn last(&self) -> f64 {
         self.book.lock().last
+    }
+
+    pub fn title(&self) -> String {
+        self.book.lock().title.clone()
     }
 
     pub fn rename(&self, title: &str) {

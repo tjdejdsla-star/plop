@@ -69,15 +69,6 @@
 .code-line.remove{background:#ef57581b}
 .compare-images{display:flex;align-items:start;gap:10px;padding:12px}
 .compare-images>img{width:48%;object-fit:contain}
-#output[data-tab=terminal]{background:#151515;color:#c4c4c4;display:flex;flex-direction:column}
-.term-tabs{display:flex;gap:3px;overflow:auto;padding:6px;flex:none}
-.term-tabs .text{font-size:12px;flex:none;color:#a0a0a0}
-.term-tabs .text:is(:hover,.chosen){background:#262626;color:#ececec}
-.terminal{display:flex;flex-direction:column;min-height:0;flex:1;font:13px/1.63 var(--mono)}
-.terminal pre{font:inherit;white-space:pre-wrap;overflow:auto;flex:1;padding:10px 16px 18px;scrollbar-color:#555 transparent}
-#run{display:flex;align-items:center;gap:5px;margin:10px;padding:6px 8px;background:#242424;border-radius:11px}
-#run button{color:#ccc}
-#run input{padding:0 7px}
 @container pane (width < 570px){
  #inspect-tabs{gap:0;padding:0 9px}
  #inspect-tabs .tab{padding:0 10px;font-size:13px}
