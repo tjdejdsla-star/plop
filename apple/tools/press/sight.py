@@ -40,7 +40,7 @@ class Target:
         self.role, self.name = node["r"], name(node)
         self.how, self.scroll, self.path = how, scroll, tuple(path)
         self.box, self.window, self.enabled = node["f"], node["w"], node["e"]
-        self.help = node["h"]
+        self.is_chosen = node.get("c", False)
         self.more = more or {}
 
     @property

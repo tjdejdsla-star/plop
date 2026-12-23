@@ -12,7 +12,7 @@ def result(once, first):
     if once.trouble:
         return once.trouble
     if not once.works:
-        return "아무 일도 없음"
+        return "그대로"
     if once is first or once.print() == first.print():
         return "됨"
     return once.say()
@@ -31,13 +31,21 @@ def write(place, rows, skipped, out, took):
         tries = r["tries"]
         first = next((t for t in tries if t.works), tries[0]) if tries else None
         cells = [result(t, first) for t in tries] + [""] * (3 - len(tries))
-        lines.append("| " + " | ".join(cell(c) for c in [f"{r['target'].kind} **{r['target'].title}**", first.say() if first else "", *cells]) + " |")
+        lines.append("| " + " | ".join(cell(c) for c in [f"{r['target'].kind} **{r['target'].title}**", said(r, first), *cells]) + " |")
     if skipped:
         lines += ["", "## 눌러 보지 않은 것", "", *(f"- {s}" for s in skipped)]
     (out / f"{name}.md").write_text("\n".join(lines) + "\n")
     told = [{"title": r["target"].title, "kind": r["target"].kind, "bad": r["bad"], "say": [t.say() for t in r["tries"]]} for r in rows]
     (out / f"{name}.json").write_text(json.dumps({"place": place, "count": len(rows), "rows": told}, ensure_ascii=False, indent=1))
     return bool(bad)
+
+
+def said(r, first):
+    if not first:
+        return ""
+    if first.trouble or first.works or r["bad"]:
+        return first.say()
+    return "이미 골라져 있어 그대로" if r["target"].is_chosen else "달라지는 것 없음"
 
 
 def line(r, name):

@@ -313,7 +313,9 @@ class Worker:
                     t.change.focus = None
         works = [t.works for t in whole]
         if whole and not any(works):
-            bad.append(self.why_nothing(target))
+            # 이미 골라져 있는 것을 또 누르거나, 치는 대로 찾아 주는 칸에서 돌아옴 글쇠를 치면 달라질 것이 없다
+            if not target.is_chosen and not (target.how == "enter" and target.more.get("live")):
+                bad.append(self.why_nothing(target))
         elif not all(works):
             bad.append(self.why_sometimes(target, whole))
         elif len({t.print() for t in whole}) > 1:
@@ -363,14 +365,19 @@ class Worker:
             return out
         views = areas(once.look)
         cx, cy = target.box[0] + target.box[2] / 2, target.box[1] + target.box[3] / 2
+        first = {(n["r"], name(n)) for n in self.start["nodes"] if is_target(n)}
         for node in once.change.kids:
+            # 처음부터 있던 것이 다시 나온 것은 이미 눌러 본다
+            if (node["r"], name(node)) in first:
+                continue
             here = abs(middle(node)[0] - cx) < 4 and abs(middle(node)[1] - cy) < 4
             # 이름만 바뀐 제 자리의 단추(켜기, 끄기)는 한 번만 더 따라간다
             if here and target.path:
                 continue
             out.append(Target(node, how_of(node), place_in(node, views), path))
         if target.how == "type":
-            out.append(Target({**as_node(target)}, "enter", target.scroll, path))
+            changed = once.change.gone or len(once.change.came) > 1
+            out.append(Target({**as_node(target)}, "enter", target.scroll, path, more={"live": bool(changed)}))
             names = {f[0] for f in once.change.flips if f[2] == "누를 수 있게 됨"}
             out += [Target(n, "tap", place_in(n, views), path) for n in once.look["nodes"] if is_target(n) and n["y"] and name(n) in names]
         elif any(k in ("닫기", "Close") for k in once.change.came) and target.how == "tap" and self.body.kind == "mac":
@@ -402,7 +409,7 @@ def place_in(node, views):
 def aim(node, look, part):
     """누를 자리. 그 안에 든 다른 단추는 비켜 간다."""
     left, top, wide, tall = node["f"]
-    inset = min(max(wide * 0.1, 5), wide / 2)
+    inset = min(max(wide * 0.1, 6), wide * 0.25)
     others = [n["f"] for n in look["nodes"] if n["i"] != node["i"] and is_target(n) and n["w"] == node["w"] and n["f"][2] * n["f"][3] < wide * tall]
     for part in dict.fromkeys((part, (part + 0.5) / 2, 0.5)):
         x = left + (inset if part == 0.1 else wide - inset if part == 0.9 else wide * part)

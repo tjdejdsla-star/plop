@@ -42,6 +42,7 @@ static void shutOthers(void) {
         if (done) done(@{}, refused());
     });
     turn(NSApplication.class, @selector(terminate:), NO, ^(id me, id from) { press_note(@"앱 끄기"); });
+    turn(NSApplication.class, @selector(hide:), NO, ^(id me, id from) { press_note(@"앱 숨기기"); });
     turn(NSApplication.class, @selector(activateIgnoringOtherApps:), NO, ^(id me, BOOL force) {});
     turn(NSApplication.class, @selector(activate), NO, ^(id me) {});
     turn(NSApplication.class, @selector(requestUserAttention:), NO, ^NSInteger(id me, NSInteger how) { press_note(@"독에서 튀어 알리기"); return 0; });
