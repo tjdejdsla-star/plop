@@ -13,9 +13,12 @@ const DEVTOOLS = 'http://127.0.0.1:9333';
 export const WIN = process.platform === 'win32';
 export const nap = ms => new Promise(ok => setTimeout(ok, ms));
 
+/// 여러 점검이 한 기계에서 함께 돌아 바쁠 때 기다려 주는 시간을 이만큼 늘린다(PLOP_CHECK_SLOW=3).
+export const SLOW = Number(process.env.PLOP_CHECK_SLOW) || 1;
+
 /// 될 때까지 되풀이해 묻는다. 마지막까지 안 되면 why 로 멈춘다.
 export async function until(ask, why, seconds = 10) {
-  for (const end = Date.now() + seconds * 1000; ;) {
+  for (const end = Date.now() + seconds * 1000 * SLOW; ;) {
     const got = await ask();
     if (got) return got;
     if (Date.now() > end) throw Error(typeof why === 'function' ? why() : why);
@@ -86,12 +89,12 @@ export class Plop {
       this.page = await this.context.newPage();
       await this.page.goto(this.url);
     }
-    this.page.setDefaultTimeout(8000);
+    this.page.setDefaultTimeout(8000 * SLOW);
   }
 
   async eyes(tour) {
     await this.context.addInitScript({ path: join(HERE, 'seen.js') });
-    if (!tour) await this.context.addInitScript(() => localStorage.setItem('plop.desktop.1.tour', '1'));
+    if (!tour) await this.context.addInitScript(() => top === self && localStorage.setItem('plop.desktop.1.tour', '1'));
   }
 
   async stop() {
@@ -113,7 +116,7 @@ export class Plop {
       await how();
       return shell('window.ps1', '-Opened', want.source).trim() || Promise.reject(Error(`브라우저로 열리지 않았어요: ${want}`));
     }
-    const [fresh] = await Promise.all([this.context.waitForEvent('page', { timeout: 8000 }), how()]);
+    const [fresh] = await Promise.all([this.context.waitForEvent('page', { timeout: 8000 * SLOW }), how()]);
     await fresh.waitForURL(want, { waitUntil: 'commit' }).catch(() => {});
     const at = fresh.url();
     await fresh.close();
@@ -124,7 +127,7 @@ export class Plop {
   /// how 를 하는 동안 받은 파일의 자리.
   async download(how) {
     if (!WIN) {
-      const [got] = await Promise.all([this.page.waitForEvent('download', { timeout: 8000 }), how()]);
+      const [got] = await Promise.all([this.page.waitForEvent('download', { timeout: 8000 * SLOW }), how()]);
       const to = join(this.box, 'got', got.suggestedFilename());
       await got.saveAs(to);
       return to;

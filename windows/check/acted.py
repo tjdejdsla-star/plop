@@ -143,6 +143,14 @@ class Work:
         file.write_bytes(base64.b64decode(step["base64"]) if "base64" in step else step["text"].encode())
         self.file = file.as_posix()
 
+    def remove(self, step):
+        """그 자리의 파일을 지운다."""
+        pathlib.Path(step["remove"]).unlink()
+
+    def run(self, step):
+        """프로그램을 켜 두고 다음 걸음으로 간다. AI 가 개발 서버를 띄운 것과 같다."""
+        subprocess.Popen(step["run"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
     def limit(self, step):
         """한도에 닿은 것처럼 끝낸다. 그 초 뒤에 풀린다."""
         full = {"utilization": 1, "resetsAt": int(time.time()) + step["limit"], "status": "rejected"}
@@ -155,9 +163,9 @@ class Work:
     def end(self, step):
         end((step["end"] if self.allowed else step.get("refused", step["end"])).replace("{file}", self.file))
 
-    STEPS = ("say", "use", "wait", "ask", "choose", "write", "limit", "fail", "end")
+    STEPS = ("say", "use", "wait", "ask", "choose", "write", "remove", "run", "limit", "fail", "end")
 
-    def run(self, steps):
+    def play(self, steps):
         for step in steps:
             getattr(self, next(k for k in self.STEPS if k in step))(step)
         end("다 했어요.\n\n요약: 다 했어요.\n파일: " + self.file)
@@ -191,7 +199,7 @@ def main():
         answer = act_for(prompt.split("[받은 말]")[-1], "talk").get("talk", "[일로 넘김]")
         tell(type="stream_event", event={"type": "content_block_delta", "delta": {"type": "text_delta", "text": answer}})
         end(answer)
-    Work(prompt).run(act_for(main_words(prompt), "do")["do"])
+    Work(prompt).play(act_for(main_words(prompt), "do")["do"])
 
 
 main()

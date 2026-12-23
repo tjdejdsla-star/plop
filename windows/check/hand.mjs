@@ -1,7 +1,7 @@
 // 사람 노릇: 누르고, 쓰고, 보고, 기다리고, 됐는지 장부에 적는다. 화면마다의 점검(areas/)은 이것만 쓴다.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { nap, until, WIN } from './plop.mjs';
+import { nap, SLOW, until, WIN } from './plop.mjs';
 
 /// 단추를 하는 일의 이름으로 찾는 글: does('send'), does('set-scope', { value: 'all' })
 export const does = (name, more = {}) => `[data-do="${name}"]` + Object.entries(more).map(([k, v]) => `[data-${k}="${v}"]`).join('');
@@ -39,7 +39,7 @@ export class Hand {
     this.errors.length = 0;
     try {
       let late;
-      await Promise.race([how(), new Promise((_, no) => { late = setTimeout(() => no(Error(`${seconds}초 안에 끝나지 않았어요`)), seconds * 1000); })]).finally(() => clearTimeout(late));
+      await Promise.race([how(), new Promise((_, no) => { late = setTimeout(() => no(Error(`${seconds}초 안에 끝나지 않았어요`)), seconds * 1000 * SLOW); })]).finally(() => clearTimeout(late));
       await nap(60);
     } catch (e) {
       why = String(e.message || e).replace(/\x1b\[\d+m/g, '').split('\n').slice(0, 8).join('\n');
@@ -96,7 +96,7 @@ export class Hand {
   }
 
   // ---- 보기
-  async sees(what, seconds = 8) { await this.find(what).first().waitFor({ timeout: seconds * 1000 }).catch(() => { throw Error(`보이지 않아요: ${what}`); }); }
+  async sees(what, seconds = 8) { await this.find(what).first().waitFor({ timeout: seconds * 1000 * SLOW }).catch(() => { throw Error(`보이지 않아요: ${what}`); }); }
   async gone(what, seconds = 8) { await this.until(async () => !(await this.count(what)), `사라지지 않아요: ${what}`, seconds); }
   async count(what) { return this.find(what).count(); }
   async text(what, nth = 0) { return (await this.find(what).nth(nth).innerText()).trim(); }
