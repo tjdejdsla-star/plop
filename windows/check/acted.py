@@ -5,7 +5,7 @@
   when  받은 말에 이 글(정규식)이 있으면 이 대본을 쓴다
   plan  일로 나눌 때 더할 칸(title, need …). 목록이면 일이 여러 개
   talk  대화에 할 답
-  json  짧은 물음에 할 답
+  json  짧은 물음에 할 답. 물음에 맞는 것이 없으면 함께 온 안내(메모의 글은 여기에 있다)에서 찾는다
   do    맡은 일을 하는 차례. 걸음의 이름은 STEPS 에 있다
 받은 말은 대본 옆의 .told 에 한 줄씩 남아, 무엇을 받았는지 볼 수 있다."""
 import base64
@@ -61,6 +61,12 @@ def heard():
         return sys.stdin.read()
     said = json.loads(sys.stdin.readline())["message"]["content"]
     return said if isinstance(said, str) else " ".join(x.get("text", "") for x in said)
+
+
+def told():
+    """물음과 함께 온 안내. 윈도우의 배치 파일에는 명령줄이 아니라 파일로 온다."""
+    file = after("--append-system-prompt-file")
+    return pathlib.Path(file).read_text(encoding="utf-8") if file else after("--append-system-prompt")
 
 
 def acts():
@@ -181,11 +187,11 @@ def main():
     short, chat = after("--output-format") == "json", "--include-partial-messages" in args
     if os.environ.get("PLOP_ACTS"):
         with open(os.environ["PLOP_ACTS"] + ".told", "a", encoding="utf-8") as f:
-            f.write(json.dumps({"how": "short" if short else "chat" if chat else "work", "args": args, "text": prompt}, ensure_ascii=False) + "\n")
+            f.write(json.dumps({"how": "short" if short else "chat" if chat else "work", "args": args, "told": told(), "text": prompt}, ensure_ascii=False) + "\n")
     if short:
         plan = "일 단위로 나누는" in prompt
         said = prompt.split("<<<")[-1].split(">>>")[0].strip() if plan else prompt
-        end("```json\n" + json.dumps(planned(said) if plan else act_for(prompt, "json").get("json", {}), ensure_ascii=False) + "\n```")
+        end("```json\n" + json.dumps(planned(said) if plan else (act_for(prompt, "json") or act_for(told(), "json")).get("json", {}), ensure_ascii=False) + "\n```")
     tell(type="system", subtype="init", session_id="acted")
     if chat:
         answer = act_for(prompt.split("[받은 말]")[-1], "talk").get("talk", "[일로 넘김]")
