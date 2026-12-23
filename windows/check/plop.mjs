@@ -17,6 +17,9 @@ export const nap = ms => new Promise(ok => setTimeout(ok, ms));
 /// 여러 점검이 한 기계에서 함께 돌아 바쁠 때 기다려 주는 시간을 이만큼 늘린다(PLOP_CHECK_SLOW=3).
 export const SLOW = Number(process.env.PLOP_CHECK_SLOW) || 1;
 
+/// 여러 점검이 한 기계에서 함께 돌아 바쁠 때 기다려 주는 시간을 이만큼 늘린다(PLOP_CHECK_SLOW=3).
+export const SLOW = Number(process.env.PLOP_CHECK_SLOW) || 1;
+
 /// 될 때까지 되풀이해 묻는다. 마지막까지 안 되면 why 로 멈춘다.
 export async function until(ask, why, seconds = 10) {
   for (const end = Date.now() + seconds * 1000 * SLOW; ;) {

@@ -76,7 +76,7 @@ async function action(b,e){
   case 'main':case 'inbox':case 'auto':case 'made':case 'history':case 'memo':showTool(a);break;
   case 'project-note':projectNote();break;
   case 'kind':X.kind=d.k;renderTool();break;
-  case 'made-talk':if(q('#shell').clientWidth<1180&&X.thread)visit(X.project,X.thread);else{X.talk=!X.talk;layout();renderInspector();if(X.talk)q('#entry').focus()}break;
+  case 'made-talk':if(X.avail<TALK&&X.thread)visit(X.project,X.thread);else{X.talk=!X.talk;layout();renderInspector();if(X.talk)q('#entry').focus()}break;
   case 'manage-auto':showTool('auto',d.key?{key:d.key,id:d.id}:null);break;
   case 'manage-memo':if(X.tool!=='memo')showTool('memo');q('#memo-new')?.focus();break;
   case 'memo-one':showTool('memo',{key:d.key||'memo',id:d.id});break;
@@ -122,7 +122,7 @@ async function action(b,e){
    else{toggle('meta');if(q('#shell').classList.contains('no-meta')&&X.meta)popup('meta','작업 정보',metadata());renderInspector()}
    break;
   case 'pin':X.pin=!X.pin;renderInspector();message(X.pin?'이 결과를 계속 띄워 둬요':'고정을 풀었어요');break;
-  case 'reload-panel':await loadPanel();break;
+  case 'reload-panel':await loadPanel(false,true);break;
   case 'resize-preview':X.device=d.key;write('device',X.device);layout();renderFooter();break;
   case 'locate':X.locate=!X.locate;renderInspector();if(X.locate)message('고칠 곳을 눌러 주세요');break;
   case 'point':{
@@ -239,6 +239,7 @@ studioKeys=function(e){
  if(shell&&!X.popup&&shell.pre.contains(el)&&shell.key(e))return true;
  if(X.aux&&!X.popup&&!(mod&&/^[knbj,1-9\[\]]$/i.test(key))&&q('.frame',SR).contains(SR.activeElement))return false;
  const hit=()=>{e.preventDefault();e.stopImmediatePropagation()};
+ if(key==='Escape'&&q('#ctx',SR)){hit();ctxClose();return true}   // 링크로 보내기의 기간 고르기처럼 작은 메뉴가 떠 있으면 그것만 닫는다
  if(X.popup){
   if(key==='Escape'){hit();dismiss()}
   else if(mod&&key.toLowerCase()==='s'&&X.popup.type==='edit'){hit();q('[data-do=save-file]')?.click()}
