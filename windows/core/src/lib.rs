@@ -40,6 +40,7 @@ pub mod signals;
 pub mod site;
 pub mod state;
 pub mod store;
+pub mod suggest;
 pub mod talk;
 #[cfg(test)]
 pub mod temp;

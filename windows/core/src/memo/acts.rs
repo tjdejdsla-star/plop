@@ -199,8 +199,7 @@ pub fn fold(app: &A, id: i64, on: bool) -> Result<Value, Bad> {
     let m = need(s, id)?;
     let state = State::of(&m);
     if on && state != State::Folded {
-        table::set(s, id, json!({"state": "folded", "archived": 1, "fresh": 0, "out_thread": null, "updated": now()}));
-        table::log(s, id, "보관하셨어요.");
+        save::put_away(s, id);
         if state == State::Out {
             ask::hide_thread(s, m.oi("out_thread"));
         }

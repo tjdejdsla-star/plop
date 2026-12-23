@@ -70,7 +70,9 @@ fn thought(m: &Row, think: &Value, state: State, d: &mut Value) {
     let dream = place.contains("구상");
     let step = if dream { String::new() } else { text("step") };
     d["line"] = json!(if state == State::Reading { "읽고 있어요.".into() } else { text("line") });
-    let gist = Some(text("gist")).filter(|g| !g.is_empty()).unwrap_or(m.s("summary").into());
+    // 따져 보기 앞의 요약은 제목과 같은 말일 때가 많다
+    let told = offers::squeeze(m.s("summary")) != offers::squeeze(m.s("title"));
+    let gist = Some(text("gist")).filter(|g| !g.is_empty()).unwrap_or(if told { m.s("summary").into() } else { String::new() });
     d["gist"] = json!(gist);
     d["where"] = json!(place);
     d["cost"] = json!(if dream { String::new() } else { text("cost") });
