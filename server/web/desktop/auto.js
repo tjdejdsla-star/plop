@@ -117,7 +117,7 @@ function readWhen(it){
  return w
 }
 const sayWhen=w=>({day:'매일 '+clock(w.at),week:'평일 '+clock(w.at),days:'매주 '+[...w.days].sort().map(n=>WEEK[n]).join('·')+'요일 '+clock(w.at),
- month:'매월 '+w.day+'일 '+clock(w.at),every:w.gap+'시간마다',once:(+w.date.slice(5,7))+'월 '+(+w.date.slice(8,10))+'일 '+clock(w.at)})[w.k];
+ month:'매월 '+w.day+'일 '+clock(w.at),every:w.gap+'시간마다',once:w.date.split('-').map((n,i)=>+n+'년월일'[i]).join(' ')+' '+clock(w.at)})[w.k];
 const timeRow=at=>{
  const [h,m]=at.split(':').map(Number),opt=(v,l,on)=>`<option value="${v}" ${on?'selected':''}>${l}</option>`;
  return `<div class="line"><b>시각</b><span class="grow"></span><span class="picks" role="group" aria-label="오전 오후">${[['am','오전'],['pm','오후']].map(([k,l])=>btn('au-w',l,l,(h<12)===(k==='am')?'chosen':'',{k,f:'half'},`aria-pressed="${(h<12)===(k==='am')}"`)).join('')}</span>
