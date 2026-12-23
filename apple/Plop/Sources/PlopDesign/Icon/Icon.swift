@@ -138,6 +138,7 @@ public struct Glyph: View {
             VectorMark(vector: vector, side: side, weight: weight)
         } else if let symbol = icon.symbol {
             Image(systemName: symbol)
+                .symbolRenderingMode(.monochrome)
                 .symbolVariant(filled ? .fill : .none)
                 .font(.system(size: side, weight: weight))
         }

@@ -19,8 +19,8 @@ public struct Editor: View {
     /// lines 는 가장 낮을 때와 높을 때의 줄 수. keys 는 고르는 목록이 떠 있을 때 화살표와 esc 를 먼저 받아 처리하면 참을 돌려준다.
     public init(
         _ text: Binding<String>, _ hint: String, lines: ClosedRange<Int> = 1...8, step: TypeStep = .body,
-        focus: Binding<Bool>? = nil, keys: ((EditorKey) -> Bool)? = nil, send: (() -> Void)? = nil,
-        paste: (([Pasted]) -> Void)? = nil
+        focus: Binding<Bool>? = nil, send: (() -> Void)? = nil, paste: (([Pasted]) -> Void)? = nil,
+        keys: ((EditorKey) -> Bool)? = nil
     ) {
         _text = text
         self.hint = hint

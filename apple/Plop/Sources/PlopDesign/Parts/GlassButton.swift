@@ -118,8 +118,10 @@ private struct GlassFace<Label: View>: View {
         let ink = label.foregroundStyle(tone)
         if inGlass {
             ink.background { Capsule().fill(Tone.hover).opacity(pressed || over || style.filled ? 1 : 0).padding(3) }
+        } else if style.look == .main, enabled {
+            ink.glass(Capsule(), tint: Tone.strong, interactive: true)
         } else if style.look == .main {
-            ink.glass(Capsule(), tint: enabled ? Tone.strong : Tone.deep, interactive: enabled)
+            ink.background(Tone.fill, in: Capsule())
         } else {
             ink.glass(Capsule(), interactive: enabled)
         }

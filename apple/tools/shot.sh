@@ -1,0 +1,101 @@
+#!/bin/sh
+# 화면 찍기. 창을 보이지 않는 층에 띄워 찍으므로 일하는 화면을 가리지 않고 초점도 가져가지 않는다.
+#   tools/shot.sh mac [쪽…]      갤러리를 Mac 에서. 쪽을 안 적으면 모두
+#   tools/shot.sh phone [쪽…]    갤러리를 이 자리만의 아이폰 시뮬레이터에서
+#   tools/shot.sh clean          그 시뮬레이터를 지운다
+# 바꿀 수 있는 것: LOOK="light dark"  TEXT=large(또는 xxxLarge, accessibility1…)  SIZE=1180x800  WAIT=2  WORDS=ko(또는 en)
+#   NOBUILD=1 은 새로 짓지 않는다. APP=…/plop.app 은 갤러리 대신 그 앱을 찍는다.
+#   그 앱은 켜질 때 PlopDesign 의 Shot.current 를 보고 이름에 맞는 화면을 보기 자료로 띄워야 한다.
+# 사진은 apple/build/shots/<mac|phone>/<쪽>-<모습>.png
+#
+# 이 Mac 에서 확인한 것
+#   유리는 화면 서버가 그린다. ImageRenderer 나 cacheDisplay 로는 나오지 않아 진짜 창을 찍어야 한다.
+#   화면 밖(x=-9000)에 둔 창은 이 macOS 에서 찍히지 않는다("could not create image from window").
+#   그래서 배경 그림보다도 아래 층에 깐다. 눈에는 보이지 않고, 눌리지도 않고, 창 번호로는 온전히 찍힌다.
+#   screencapture 는 부른 쪽에 화면 기록 허용이 있어야 한다. 없으면 허용을 묻는 창이 뜨므로 먼저 확인하고 멈춘다.
+#   시뮬레이터는 Simulator 앱을 열지 않고 뒤에서만 켠다. 화면이 뜨지 않고 다른 시뮬레이터도 건드리지 않는다.
+cd "$(dirname "$0")/.." || exit 1
+kind=$1
+[ $# -gt 0 ] && shift
+name="plop-new-$(basename "$(git rev-parse --show-toplevel)")"
+out="build/shots/$kind"
+every="tones type icons buttons marks list settings inputs menu waiting talk long split"
+
+device() { xcrun simctl list devices | sed -n "s/^ *$name (\([0-9A-F-]*\)).*/\1/p" | head -1; }
+
+build() { # 받을곳
+    [ -n "$NOBUILD$APP" ] && return 0
+    mkdir -p build
+    tools/gate.sh xcodebuild -quiet -project tools/shot/Shot.xcodeproj -scheme shot -destination "$1" \
+        -derivedDataPath build/dd-shot CODE_SIGNING_ALLOWED=NO build > build/shot.log 2>&1 && return 0
+    grep -E "error:" build/shot.log | sort -u | head -40
+    return 1
+}
+
+each() { # 찍는함수 쪽…
+    snap=$1
+    shift
+    for page in ${*:-$every}; do
+        for look in ${LOOK:-light dark}; do
+            file="$out/$page-$look${TEXT:+-$TEXT}${WORDS:+-$WORDS}.png"
+            $snap "$page" "$look" "$file" && echo "apple/$file"
+        done
+    done
+}
+
+args() { echo "-shot $1 -look $2 -text ${TEXT:-large} -size ${SIZE:-1180x800} -AppleLanguages (${WORDS:-ko}) $EXTRA"; }
+
+snap_mac() {
+    log="build/shots/run.txt"
+    # shellcheck disable=SC2046
+    "$bin" $(args "$1" "$2") > "$log" 2>&1 &
+    pid=$!
+    tries=0
+    until grep -q "^window" "$log" || [ $tries -gt 50 ]; do sleep 0.1; tries=$((tries + 1)); done
+    sleep "${WAIT:-1.5}"
+    screencapture -o -x -l "$(sed -n 's/^window //p' "$log")" "$3"
+    code=$?
+    kill $pid 2>/dev/null
+    wait $pid 2>/dev/null
+    return $code
+}
+
+snap_phone() {
+    # shellcheck disable=SC2046
+    xcrun simctl launch --terminate-running-process "$phone" "$id" $(args "$1" "$2") > /dev/null &&
+        sleep "${WAIT:-2}" && xcrun simctl io "$phone" screenshot --type=png "$3" > /dev/null 2>&1
+}
+
+case "$kind" in
+mac)
+    swift -e 'import CoreGraphics; exit(CGPreflightScreenCaptureAccess() ? 0 : 1)' || {
+        echo "이 셸을 켠 앱에 화면 기록 허용이 없어요. 허용을 묻는 창이 뜨지 않게 여기서 멈춰요."
+        exit 1
+    }
+    build "platform=macOS,arch=arm64" || exit 1
+    app="${APP:-build/dd-shot/Build/Products/Debug/shot.app}"
+    bin="$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c "Print CFBundleExecutable" "$app/Contents/Info.plist")"
+    mkdir -p "$out"
+    each snap_mac "$@"
+    ;;
+phone)
+    build "generic/platform=iOS Simulator" || exit 1
+    app="${APP:-build/dd-shot/Build/Products/Debug-iphonesimulator/shot.app}"
+    id=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$app/Info.plist")
+    phone=$(device)
+    if [ -z "$phone" ]; then
+        model=$(xcrun simctl list devicetypes | grep -E "iPhone [0-9]+ Pro \(" | tail -1 | sed 's/.*(\(.*\))/\1/')
+        phone=$(xcrun simctl create "$name" "$model") || exit 1
+    fi
+    xcrun simctl bootstatus "$phone" -b > /dev/null 2>&1
+    xcrun simctl status_bar "$phone" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 2>/dev/null
+    xcrun simctl install "$phone" "$app" || exit 1
+    mkdir -p "$out"
+    each snap_phone "$@"
+    ;;
+clean)
+    phone=$(device)
+    [ -n "$phone" ] && xcrun simctl shutdown "$phone" 2>/dev/null; [ -n "$phone" ] && xcrun simctl delete "$phone"
+    ;;
+*) sed -n '2,10p' "$0" ;;
+esac
