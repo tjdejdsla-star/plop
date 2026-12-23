@@ -7,7 +7,7 @@ mod plan;
 
 use crate::link::{self, mail};
 use crate::prelude::*;
-use crate::{notice, os};
+use crate::{i18n, notice, os};
 use parking_lot::Mutex;
 use plan::{Around, Event, Memory};
 use std::sync::OnceLock;
@@ -93,6 +93,8 @@ fn send(app: &A, ev: &Event) -> usize {
     }
     if !letter.note.silent {
         letter.note.badge = badge(app);
+        letter.note.title = i18n::note(&letter.note.title);
+        letter.note.body = letter.note.body.lines().map(i18n::note).collect::<Vec<_>>().join("\n");
     }
     let sent = mail::send(&link, &letter.note);
     if ev.kind != "clear" {

@@ -3,6 +3,7 @@ use super::{lan, noise, relay, Link};
 use crate::prelude::*;
 use std::net::ToSocketAddrs;
 use std::time::Duration;
+use ureq::tls::{RootCerts, TlsConfig};
 
 pub const VERSION: &str = "1.0";
 /// 잠그기 앞의 크기. 넘으면 Apple 이 받지 않아 글을 줄인다.
@@ -93,9 +94,11 @@ pub(super) fn send_to(link: &Link, note: &Note, to: &str) -> usize {
 }
 
 /// 다른 데로 넘기는 답은 따라가지 않는다(집 안 주소로 끌고 가지 못하게).
+/// 믿을 인증서는 중계 줄처럼 윈도우에 있는 것을 쓴다. 회사나 백신이 끼어드는 PC 에서도 둘이 똑같이 되게.
 fn agent() -> ureq::Agent {
-    let c = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(15))).max_redirects(0).http_status_as_error(false);
-    c.user_agent(format!("plop-link/{VERSION}")).build().into()
+    let tls = TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build();
+    let c = ureq::Agent::config_builder().tls_config(tls).timeout_global(Some(Duration::from_secs(15))).max_redirects(0);
+    c.http_status_as_error(false).user_agent(format!("plop-link/{VERSION}")).build().into()
 }
 
 fn post(link: &Link, url: &str, body: &Value) -> Value {

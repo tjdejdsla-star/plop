@@ -1,6 +1,7 @@
 //! 폰 연결 주소. /internal/link* 는 이 PC 의 화면이, /link/devices* 는 폰의 설정 화면도 부른다.
 use super::{mail, of, Link};
 use crate::http::Peer;
+use crate::i18n;
 use crate::prelude::*;
 use std::sync::Arc;
 
@@ -44,7 +45,7 @@ fn forget(app: &A, rq: &Rq) -> Res {
 
 fn test(app: &A, rq: &Rq) -> Res {
     rq.body()?;
-    let note = mail::Note { title: "plop".into(), body: "알림 시험이에요.".into(), collapse: Some("link-test".into()), ..mail::Note::default() };
+    let note = mail::Note { title: "plop".into(), body: i18n::note("알림 시험이에요."), collapse: Some("link-test".into()), ..mail::Note::default() };
     Ok(json!({"ok": true, "sent": mail::send(&*link(app)?, &note)}).into())
 }
 

@@ -1,13 +1,16 @@
 # -*- coding: utf-8 -*-
 """윈도우판(Rust) plop 을 폰 흉내로 끝에서 끝까지: 폰(linkclient) - 흉내 중계(fake_relay) - 진짜 plop-core.
 
-    python3 link/tests/e2e_pc.py <plop-core 실행 파일> [처음 포트=8870]      (포트 셋을 쓴다: 서버, 중계, 같은 Wi-Fi)
+    python3 link/tests/e2e_pc.py <plop-core 실행 파일> [처음 포트=8870] [--tls] [--keep]     (포트 셋을 쓴다: 서버, 중계, 같은 Wi-Fi)
+
+끝난 일 알림까지 보려면 가짜 Claude 의 길을 PLOP_CLAUDE 로 준다(없으면 그 칸은 건너뛴다).
 """
 import hashlib
 import json
 import os
 import shutil
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -15,16 +18,17 @@ import time
 import urllib.error
 import urllib.request
 
-from fake_relay import FakeRelay   # server/ 길도 여기서 잡는다
+from fake_relay import FakeRelay, certificate   # server/ 길도 여기서 잡는다
 import linkcrypto as lc
 import linkclient as LC
 from wsock import WS, WSClosed
 
 os.environ["NO_PROXY"] = os.environ["no_proxy"] = "127.0.0.1,localhost"
 BIN = sys.argv[1]
-PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8870
+PORT = int(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2].isdigit() else 8870
 RELAY, LAN = PORT + 1, PORT + 2
-RELAY_URL = "http://127.0.0.1:%d" % RELAY
+TLS = "--tls" in sys.argv   # 진짜 중계처럼 https·wss 로
+RELAY_URL = ("https://localhost:%d" if TLS else "http://127.0.0.1:%d") % RELAY
 results = []
 
 
@@ -281,6 +285,79 @@ def notes(relay, phone, hello):
     return key, pid
 
 
+def opened(relay, key):
+    """마지막으로 보낸 알림을 그 폰의 열쇠로 연 것."""
+    return json.loads(lc.open_note(key, relay.notes[-1]["c"])) if relay.notes else {}
+
+
+def choices(relay, phone, key):
+    """폰이 설정 화면에서 부르는 것들."""
+    def ask(method, path, body=None):
+        s, _, b = phone.request(method, path, body if body is not None else b"")
+        return s, json.loads(b)
+    s, d = ask("GET", "/state")
+    n = d["notice"]
+    check("상태에 알림 고르기와 읽음", n["span"] == "23:00-07:00" and n["push"]["on"] and n["push"]["say"] == "켜짐 · 새 연결 1대" and d["notif_seen"]["unread"] == [], n)
+    s, n = ask("POST", "/notify/settings", {"quiet": "", "done": "always"})
+    check("알림 고르기 바꾸기", s == 200 and (n["span"], n["quiet"], n["done"]) == ("", False, "always"), n)
+    s, d = ask("POST", "/notify/settings", {"done": "loud"})
+    check("없는 값은 까닭과 함께 거절", s == 400 and "always" in d["error"], d)
+    s, n = ask("POST", "/notify/mute", {"project": "여행", "on": True})
+    check("프로젝트를 조용히", n["mute"]["projects"] == ["여행"] and ask("POST", "/notify/mute", {"project": "여행", "on": False})[1]["mute"]["projects"] == [])
+    relay.notes.clear()
+    s, d = ask("POST", "/push/test", {})
+    note = opened(relay, key)
+    check("폰에서 시험 알림", d == {"ok": True, "sent": 1} and note.get("title") == "시험 알림이에요" and note["data"] == {"level": 2, "nid": "test", "open": "set", "sound": "plop-n2.caf"}, (d, note))
+    s, d = ask("POST", "/push/register", {"token": "ab" * 32, "env": "production"})
+    check("앱의 기기 번호를 받음", s == 200 and d["push"]["on"] and ask("POST", "/push/register", {"token": "xyz"})[0] == 400)
+    check("잠금 화면 진행 표시는 안 된다고 답함", ask("POST", "/push/live", {"token": "ab" * 32, "activity": "a"}) == (200, {"ok": False}))
+    s, d = ask("POST", "/notif/seen", {"at": "2026-01-01 10:00", "asks": [3]})
+    check("읽음", d["ok"] and d["at"] == "2026-01-01 10:00:00" and d["asks"] == [3] and d["changed"], d)
+    s, d = ask("POST", "/notif/unseen", {"key": "msg:7"})
+    check("다시 안 읽음으로", d["unread"] == ["msg:7"] and ask("GET", "/state")[1]["notif_seen"]["unread"] == ["msg:7"], d)
+    s, d = ask("POST", "/presence", {"device": "폰", "visible": True, "thread": 4, "app": "iphone"})
+    check("보고 있음", d == {"ok": True, "watching": True} and ask("GET", "/presence")[1]["threads"] == [4])
+    ask("POST", "/presence", {"device": "폰", "visible": False})
+    s, d = ask("GET", "/push/log?days=1")
+    check("보낸 알림 기록", s == 200 and [r["kind"] for r in d["recent"]] == ["test"] and list(d["days"].values()) == [{"test": {"sent": 1, "skip": 0}}], d)
+
+
+def big_file(phone):
+    """백업(zip)처럼 디스크에서 바로 나가는 큰 파일과 그 일부."""
+    with sqlite3.connect(os.path.join(BOX, "data", "plop.db"), timeout=10) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS e2e_filler(b BLOB)")
+        db.execute("INSERT INTO e2e_filler VALUES(?)", (os.urandom(3000000),))
+    s, _, b = phone.request("POST", "/backup", {}, timeout=60)
+    name = json.loads(phone.request("GET", "/backup")[2])["items"][0]["name"] if s == 200 else ""
+    t = time.time()
+    s, h, whole = phone.request("GET", "/backup/" + name, timeout=60)
+    took = time.time() - t
+    check("큰 파일이 그대로", s == 200 and len(whole) > 3000000 and whole[:2] == b"PK" and h.get("accept-ranges") == "bytes", (s, len(whole), h))
+    print("       중계로 %.1f MB / %.2f초" % (len(whole) / 1e6, took))
+    s, h, part = phone.request("GET", "/backup/" + name, headers={"Range": "bytes=1000000-1099999"})
+    check("파일의 일부만", s == 206 and part == whole[1000000:1100000] and h["content-range"] == "bytes 1000000-1099999/%d" % len(whole), (s, h))
+
+
+def finished_job(server, relay, key):
+    """일 하나를 줄에 넣고 켜면 가짜 Claude 가 끝내고, 그 알림이 폰으로 간다."""
+    if not os.environ.get("PLOP_CLAUDE"):
+        print("  건너뜀 끝난 일 알림 (PLOP_CLAUDE 없음)")
+        return
+    server.stop()
+    with sqlite3.connect(os.path.join(BOX, "data", "plop.db"), timeout=10) as db:
+        plan = json.dumps([{"t": "쓰기", "s": "w"}])
+        job = db.execute("INSERT INTO jobs(pos,raw,title,cat,body,step,status,plan,created) VALUES(1,'글 쓰기','글 쓰기','작업실','글을 쓴다',1,'queued',?,?)", (plan, time.time())).lastrowid
+    relay.notes.clear()
+    server.start()
+    came = until(lambda: relay.notes, 40)
+    note = opened(relay, key)
+    check("끝난 일이 폰으로", came and note["title"] == "끝났어요" and note["body"].startswith("글 쓰기") and note["data"]["jobID"] == job and note["data"]["category"] == "HUB_DONE", (note, call("GET", "/jobs/%d" % job)))
+    relay.notes.clear()
+    call("POST", "/jobs/%d/seen" % job, {})
+    check("PC 에서 보면 폰의 알림도 지움", until(lambda: relay.notes) and relay.notes[-1]["kind"] == "silent" and opened(relay, key)["data"] == {"clear": ["done-%d" % job]}, relay.notes)
+    until(lambda: status()["relay_online"])
+
+
 def second_phone(relay, qr, me, key):
     _, d = call("POST", "/internal/link/pair", {})
     qr2 = LC.parse_qr(d["pairing"]["qr"])
@@ -326,7 +403,8 @@ def restart(server, relay, qr, me, other, you):
 def main():
     global BOX
     BOX = tempfile.mkdtemp(prefix="plop-pc-e2e-")
-    relay, server = FakeRelay(RELAY), Server(BOX)
+    os.environ["SSL_CERT_FILE"] = os.path.join(BOX, "ca.pem") if TLS else ""
+    relay, server = FakeRelay(RELAY, tls=certificate(BOX) if TLS else None), Server(BOX)
     relay.start()
     server.start()
     try:
@@ -338,6 +416,11 @@ def main():
         phone = reconnect(relay, qr, me, phone)
         phone = switch(relay, qr, me, phone)
         key, _ = notes(relay, phone, hello)
+        choices(relay, phone, key)
+        big_file(phone)
+        finished_job(server, relay, key)
+        phone = new_client(qr, me)
+        phone.connect(prefer=("relay",))
         other, you, qr2 = second_phone(relay, qr, me, key)
         forget(relay, qr, me, phone, hello, other)
         restart(server, relay, qr, me, other, you)
