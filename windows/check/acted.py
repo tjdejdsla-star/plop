@@ -6,6 +6,7 @@
   plan  일로 나눌 때 더할 칸(title, need …). 목록이면 일이 여러 개
   talk  대화에 할 답
   json  짧은 물음에 할 답
+  words 짧은 물음에 JSON 이 아니라 글로 할 답(Auto 의 검토처럼)
   do    맡은 일을 하는 차례. 걸음의 이름은 STEPS 에 있다
 받은 말은 대본 옆의 .told 에 한 줄씩 남아, 무엇을 받았는지 볼 수 있다."""
 import base64
@@ -185,7 +186,10 @@ def main():
     if short:
         plan = "일 단위로 나누는" in prompt
         said = prompt.split("<<<")[-1].split(">>>")[0].strip() if plan else prompt
-        end("```json\n" + json.dumps(planned(said) if plan else act_for(prompt, "json").get("json", {}), ensure_ascii=False) + "\n```")
+        act = {} if plan else act_for(prompt, "json", "words")
+        if "words" in act:
+            end(act["words"])
+        end("```json\n" + json.dumps(planned(said) if plan else act.get("json", {}), ensure_ascii=False) + "\n```")
     tell(type="system", subtype="init", session_id="acted")
     if chat:
         answer = act_for(prompt.split("[받은 말]")[-1], "talk").get("talk", "[일로 넘김]")
