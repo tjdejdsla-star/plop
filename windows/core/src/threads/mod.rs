@@ -3,6 +3,7 @@
 //! 여기에는 표와, 다른 갈래가 부르는 약속만 둔다. 화면에 보일 것은 card(한 줄)·view(펼친 화면)·inbox(내 차례)가 만든다.
 use crate::prelude::*;
 
+pub mod assign;
 pub mod card;
 pub mod find;
 pub mod flow;
@@ -14,6 +15,7 @@ pub mod page;
 mod process;
 pub mod projects;
 mod results;
+pub mod room;
 pub mod rounds;
 mod show;
 mod stopped;
@@ -135,6 +137,8 @@ fn routes(r: &mut Router) {
     card::routes(r);
     view::routes(r);
     inbox::routes(r);
+    room::routes(r);
+    assign::routes(r);
 }
 
 fn start(app: &A) {

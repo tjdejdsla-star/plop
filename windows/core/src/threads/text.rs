@@ -58,6 +58,12 @@ pub fn ask_text(raw: &str) -> String {
     head(PLACE_TAG.replace(s.trim_end(), "").trim(), 400)
 }
 
+/// 글 끝에 적은 프로젝트 이름: "고쳐 줘 (프로젝트: 여행)" → 여행
+pub fn tag_of(text: &str) -> Option<String> {
+    let said = text.split("\n\n[첨부]").next().unwrap_or("").trim_end();
+    PLACE_TAG.captures(said).map(|c| c[1].trim().to_string())
+}
+
 /// 말풍선에 보일 글. 붙인 것만 보냈으면 그렇다고 적는다.
 pub fn bubble(text: &str) -> String {
     let s = [OUTSIDE, "\n\n[첨부]"].iter().fold(text, |s, mark| s.split(mark).next().unwrap_or(""));
