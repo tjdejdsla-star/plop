@@ -200,6 +200,11 @@ impl Stop {
         self.0.on.load(Ordering::SeqCst)
     }
 
+    /// 도는 프로그램을 그 자리에 세우거나(true) 다시 돌린다(false). 맡은 프로그램이 없으면 false.
+    pub fn freeze(&self, on: bool) -> bool {
+        self.0.kill.lock().as_ref().is_some_and(|k| k.freeze(on))
+    }
+
     /// 엔진이 띄운 프로그램을 맡긴다. 이미 멈추라고 했으면 바로 끝낸다.
     pub fn watch(&self, k: Killer) {
         if self.is() {
