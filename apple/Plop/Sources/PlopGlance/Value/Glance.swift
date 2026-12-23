@@ -42,6 +42,8 @@ public nonisolated struct Glance: Codable, Sendable, Equatable {
         public var title: String
         public var line: String?
         public var ai: AI?
+        /// 일이 멈춘 채 내 답을 기다린다. 나중에 봐도 되는 것(확인, 소식, 못 끝낸 일)은 아니다.
+        public var isBlock: Bool
         /// 여기서 바로 답할 수 있는 것. 비어 있으면 열어서 답한다.
         public var acts: [Act]
         /// 확인만 하면 되는 것의 번호. 동그라미를 누르면 끝난다.
@@ -152,7 +154,8 @@ extension Glance.Ask {
         let need = turn.need
         let kind = need.ask.flatMap { id in asks.first { $0.id == id }?.kind }
         self.init(
-            id: turn.id, text: need.text, title: turn.title, line: need.line, ai: turn.ai, acts: Self.acts(need, kind),
+            id: turn.id, text: need.text, title: turn.title, line: need.line, ai: turn.ai, isBlock: need.kind == .ask || need.kind == .pick,
+            acts: Self.acts(need, kind),
             check: need.kind == .check ? need.check : nil, place: turn.thread.flatMap { URL(string: "plop://thread/\($0)") } ?? URL(string: "plop://turns"))
     }
 
