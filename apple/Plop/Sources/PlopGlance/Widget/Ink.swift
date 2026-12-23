@@ -31,7 +31,7 @@ struct AIDot: View {
         if mode == .fullColor {
             EngineDot(Engine(ai.rawValue), side: side)
         } else {
-            Circle().fill(.primary).frame(width: side, height: side).accessibilityElement().accessibilityLabel(ai.name)
+            Circle().fill(Color.primary).frame(width: side, height: side).accessibilityElement().accessibilityLabel(ai.name)
         }
     }
 }

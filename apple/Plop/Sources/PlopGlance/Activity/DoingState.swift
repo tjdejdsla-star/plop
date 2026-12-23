@@ -43,13 +43,14 @@ public nonisolated struct DoingState: Codable, Hashable, Sendable {
         if let work = glance.works.first { (done, steps) = (work.done, work.steps.count) }
     }
 
-    /// 다 끝났을 때의 모습.
+    /// 다 끝났을 때의 모습. 방금 나온 결과가 있으면 그것을, 없으면 하던 일의 이름을 말한다.
     public static func over(_ glance: Glance, after last: DoingState) -> DoingState {
+        let made = glance.makes.first { ($0.at ?? .distantPast) > glance.at - 300 }
         var state = DoingState()
         state.phase = .done
-        state.title = glance.makes.first?.line ?? last.title
-        state.line = glance.makes.first?.title
-        state.ai = last.ai
+        state.title = made?.line ?? last.title
+        state.line = made?.title
+        state.ai = made == nil || made?.title == last.title ? last.ai : nil
         return state
     }
 

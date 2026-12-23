@@ -160,10 +160,13 @@ extension Glance.Ask {
     private nonisolated static func acts(_ need: Need, _ kind: PlopData.Ask.Kind?) -> [Act] {
         guard need.kind == .ask, !need.isChoice, need.hold == nil, kind == nil || kind == .allow else { return [] }
         let order = ["deny", "no", "once", "allow"]
-        return need.acts.compactMap { act in
+        let acts: [Act] = need.acts.compactMap { act in
             guard order.contains(act.id), act.delay == nil, case .call(let call) = act.move else { return nil }
             return Act(id: act.id, label: act.label, isBest: act.id == need.main?.id, call: call)
-        }.sorted { (order.firstIndex(of: $0.id) ?? 0) < (order.firstIndex(of: $1.id) ?? 0) }
+        }
+        // 거절만 남으면 물음이 기운다. 다른 답은 읽고 해야 하는 것이니 열어서 고른다
+        guard acts.contains(where: { $0.id == "allow" || $0.id == "once" }) else { return [] }
+        return acts.sorted { (order.firstIndex(of: $0.id) ?? 0) < (order.firstIndex(of: $1.id) ?? 0) }
     }
 }
 
