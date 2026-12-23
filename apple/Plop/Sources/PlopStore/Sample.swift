@@ -16,7 +16,9 @@ extension Plop {
         return plop
     }
 
-    public static var sampleTransport: FakeTransport {
+    public static var sampleTransport: FakeTransport { sampleTransport(in: "ko") }
+
+    static func sampleTransport(in tongue: String) -> FakeTransport {
         let now = Date.now
         var text = Sample.text
         for (name, days) in [("오늘", 0), ("어제", -1), ("내일", 1)] {
@@ -27,7 +29,8 @@ extension Plop {
         for minutes in [2, 20, 90, 600, 3000] {
             text = text.replacing("\"-\(minutes)분\"", with: String(Int(now.timeIntervalSince1970) - minutes * 60))
         }
-        let whole = JSON(reading: text) ?? .null
+        let korean = JSON(reading: text) ?? .null
+        let whole = tongue == "ko" ? korean : SampleWords.english(korean)
         return FakeTransport(state: whole["state"], answers: whole["answers"].fields)
     }
 }
@@ -100,8 +103,10 @@ private enum Sample {
 extension Computers {
     /// 컴퓨터가 없는 사람이 둘러보는 앱. 지어낸 하루가 들어 있고 아무 데도 이어지지 않는다.
     public static func tour() -> Computers {
-        let computers = Computers(keeping: nil) { _ in Plop.sampleTransport }
+        let tongue = Bundle.module.preferredLocalizations.first ?? "ko"
+        let computers = Computers(keeping: nil) { _ in Plop.sampleTransport(in: tongue) }
         computers.add(Computer(id: Computer.hereID, name: "plop"))
+        computers.plop?.wake()
         return computers
     }
 }

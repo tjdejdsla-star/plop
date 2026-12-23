@@ -1,5 +1,5 @@
 {
-  "%@을 쓸 수 있게 허용해 주세요. 설정 › 앱 › plop 에서 켤 수 있어요": "Please allow access to %@. You can turn it on in Settings › Apps › plop",
+  "plop 의 %@ 허용이 꺼져 있어요. 설정 › 앱 › plop 에서 켤 수 있어요": "plop doesn’t have access to %@. You can turn it on in Settings › Apps › plop",
   "하지 못했어요. 다시 눌러 주세요": "That didn’t work. Please try again",
   "이 판의 plop 이 아직 모르는 일이에요. 앱을 업데이트해 주세요": "This version of plop can’t do that yet. Please update the app",
   "캘린더": "Calendar",

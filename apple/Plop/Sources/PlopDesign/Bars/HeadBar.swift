@@ -25,15 +25,15 @@ public extension View {
             bar()
                 .frame(maxWidth: .infinity)
                 .background { Veil(edge: .bottom, own: ground) }
-                .anchorPreference(key: BottomBarPlace.self, value: .bounds) { $0 }
+                .anchorPreference(key: BottomBarPlace.self, value: .bounds) { [$0] }
         }
     }
 }
 
-/// 아래 막대가 놓인 자리. 짧은 알림이 이것을 보고 막대를 가리지 않게 그 위에 뜬다.
+/// 아래 막대들이 놓인 자리. 짧은 알림이 이것을 보고 막대를 가리지 않게 그 위에 뜬다. 넓은 창에는 칸마다 하나씩 있다.
 struct BottomBarPlace: PreferenceKey {
-    static let defaultValue: Anchor<CGRect>? = nil
-    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = nextValue() ?? value }
+    static let defaultValue: [Anchor<CGRect>] = []
+    static func reduce(value: inout [Anchor<CGRect>], nextValue: () -> [Anchor<CGRect>]) { value += nextValue() }
 }
 
 /// 막대 뒤의 바탕. 시스템의 막대 효과는 유리 밑의 글이 그대로 비쳐 작성칸의 글과 겹친다. 바탕색으로 지우면 또렷하고, 흐리지 않아 가볍다.
@@ -100,6 +100,8 @@ public struct HeadBar<Tail: View>: View {
         .padding(.horizontal, pick(12, 16))
         .frame(minHeight: Extent.bar)
         .padding(.vertical, pick(0, 4))
+        // 두 줄이면 작은 글이 판의 가장자리에 닿는다
+        .padding(.top, isMac && kicker != nil ? 4 : 0)
     }
 
     private var centered: Bool { !isMac && kicker == nil }

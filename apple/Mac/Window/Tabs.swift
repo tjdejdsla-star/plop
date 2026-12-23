@@ -10,7 +10,7 @@ import Foundation
     private(set) var all: [Tab]
     /// 본 차례. 끝이 가장 나중에 본 것.
     @ObservationIgnored private var seen: [Int] = []
-    @ObservationIgnored private var closed: [Int] = []
+    private var closed: [Int] = []
     /// 고정하지 않은 탭은 이만큼까지. 넘으면 가장 오래 안 본 것부터 닫는다.
     static let most = 12
 

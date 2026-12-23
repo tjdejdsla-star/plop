@@ -9,7 +9,12 @@ public struct FirstView: View {
     @State private var isSent = false
     @Environment(Plop.self) private var plop
 
-    public init(done: @escaping () -> Void) { self.done = done }
+    public init(done: @escaping () -> Void) {
+        self.done = done
+        #if DEBUG
+        _isSent = State(initialValue: Trial.start == "notice")
+        #endif
+    }
 
     public var body: some View {
         ZStack {
@@ -33,6 +38,8 @@ public struct FirstView: View {
             }
         } acts: {
             WriteBar(.home, say("맡길 일을 한 줄로")) { _ in isSent = true }
+                // 쓰는 칸이 스스로 띄우는 만큼 당겨 위의 줄과 맞춘다
+                .padding(.horizontal, -Space.medium)
             GlassButton(say("나중에 할게요"), size: .small) { isSent = true }
         }
     }

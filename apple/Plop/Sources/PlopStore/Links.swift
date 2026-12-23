@@ -55,7 +55,7 @@ import PlopLink
     public func unpair(_ id: String) async throws {
         let line = road.line(to: id)
         try vault?.remove(id)
-        road.told.remove(id)
+        road.leave(id)
         await computers.remove(id)
         try? await line?.unpair()
     }
@@ -132,6 +132,14 @@ import PlopLink
     func keep(_ link: LinkTransport, for id: String) { fresh = (id, link) }
 
     func line(to id: String) -> LinkTransport? { current?.id == id ? current?.link : make(id) }
+
+    /// 끊을 컴퓨터는 더 살피지 않는다. 끊으려고 잠깐 이은 것을 보고 알림을 다시 맡기면 안 된다.
+    func leave(_ id: String) {
+        told.remove(id)
+        guard current?.id == id else { return }
+        watch?.cancel()
+        (current, state) = (nil, .resting)
+    }
 
     /// 이 컴퓨터를 보기 시작한다.
     func open(_ id: String) -> (any Transport)? {

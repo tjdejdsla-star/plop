@@ -111,6 +111,7 @@ static double real(double x) { return isfinite(x) ? x : 0; }
     if ([name isEqual:@"look"]) return [self look];
     if ([name isEqual:@"settle"]) return [self settleLeast:[order[@"least"] doubleValue] / 1000 most:[order[@"most"] doubleValue] / 1000];
     if ([name isEqual:@"tap"]) return [self press:spot for:0.05 to:nil over:0];
+    if ([name isEqual:@"double"]) return [self pressTwice:spot];
     if ([name isEqual:@"right"]) return [self press:spot for:0.9 to:nil over:0];
     if ([name isEqual:@"drag"]) return [self press:spot for:0.05 to:@(to) over:0.35];
     // 끌어 옮기기는 들릴 때까지 누르고 있다가 움직이고, 놓을 자리에서 잠깐 머문다
@@ -153,6 +154,18 @@ static double real(double x) { return isfinite(x) ? x : 0; }
     }
     [path liftUpAtOffset:at];
     return [self send:path named:@"press"];
+}
+
+- (NSDictionary *)pressTwice:(CGPoint)spot {
+    // 따로 보내면 사이가 벌어져 두 번 누른 것이 되지 않는다. 한 번에 보낸다
+    XCSynthesizedEventRecord *event = [[NSClassFromString(@"XCSynthesizedEventRecord") alloc] initWithName:@"twice" interfaceOrientation:UIInterfaceOrientationPortrait];
+    for (int turn = 0; turn < 2; turn++) {
+        XCPointerEventPath *path = [[NSClassFromString(@"XCPointerEventPath") alloc] initForTouchAtPoint:spot offset:turn * 0.16];
+        [path liftUpAtOffset:turn * 0.16 + 0.05];
+        [event addPointerEventPath:path];
+    }
+    NSError *why;
+    return [event synthesizeWithError:&why] ? @{@"ok": @YES} : @{@"error": why.localizedDescription ?: @"누르지 못함"};
 }
 
 - (NSDictionary *)type:(NSString *)text {

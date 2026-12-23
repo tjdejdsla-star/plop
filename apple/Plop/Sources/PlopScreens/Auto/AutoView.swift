@@ -50,25 +50,6 @@ extension Place.Auto {
     }
 }
 
-/// 이름과 값 한 줄. 예약과 기능의 자세한 것을 적는다.
-struct AutoFact: View {
-    private let name: String
-    private let text: String
-
-    init?(_ name: String, _ text: String?) {
-        guard let text else { return nil }
-        (self.name, self.text) = (name, text)
-    }
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.medium) {
-            Text(name).type(.sub).foregroundStyle(Tone.faint).frame(width: pick(76, 84), alignment: .leading)
-            Text(text).type(.sub).foregroundStyle(Tone.text).frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
 /// 줄을 누르면 열리고, 끝의 스위치는 따로 눌리는 줄.
 struct KnobRow<Lead: View>: View {
     private let title: String

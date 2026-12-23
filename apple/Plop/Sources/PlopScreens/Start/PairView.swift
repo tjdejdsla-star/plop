@@ -60,8 +60,10 @@ struct PairedList: View {
     }
 
     private func row(_ computer: PlopStore.Computer) -> some View {
-        let isChosen = computer.id == links.computers.chosen
-        return Row(computer.name, sub: isChosen ? links.state.line : nil, chosen: isChosen) {
+        let isShown = computer.id == links.computers.chosen
+        // 하나뿐이면 고른 것을 가릴 일이 없다
+        let isChosen = isShown && links.computers.all.count > 1
+        return Row(computer.name, sub: isShown ? links.state.line : nil, chosen: isChosen) {
             links.computers.choose(computer.id)
         } lead: {
             RowIcon(.mac, chosen: isChosen)

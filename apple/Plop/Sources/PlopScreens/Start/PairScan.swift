@@ -22,7 +22,10 @@ struct PairScan: View {
                     URL(string: UIApplication.openSettingsURLString).map { open($0) }
                 }
             }
-            PairPhoto(pairer: pairer)
+            Halves {
+                PairPhoto(pairer: pairer)
+                if eye == .none || eye == .denied { PairPaste(pairer: pairer) }
+            }
             GlassButton(say("그만두기"), size: .big, wide: true) { pairer.rest() }
         }
         .task(id: phase) { if phase == .active { await look() } }
