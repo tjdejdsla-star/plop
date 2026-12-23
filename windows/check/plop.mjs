@@ -11,11 +11,15 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 /// 창 안의 화면(WebView2)에 붙는 자리. run.ps1 이 정책에 같은 번호를 적어 둔다.
 const DEVTOOLS = 'http://127.0.0.1:9333';
 export const WIN = process.platform === 'win32';
+/// 윈도우가 아닌 데서 쓸 시간대
+const ZONE = 'Asia/Seoul';
 export const nap = ms => new Promise(ok => setTimeout(ok, ms));
+/// 기다릴 때의 1초. 바쁜 기계에서는 PLOP_CHECK_SLOW=3 처럼 늘린다. 보는 것은 그대로고 기다려 주는 시간만 다르다.
+export const SECOND = 1000 * (Number(process.env.PLOP_CHECK_SLOW) || 1);
 
 /// 될 때까지 되풀이해 묻는다. 마지막까지 안 되면 why 로 멈춘다.
 export async function until(ask, why, seconds = 10) {
-  for (const end = Date.now() + seconds * 1000; ;) {
+  for (const end = Date.now() + seconds * SECOND; ;) {
     const got = await ask();
     if (got) return got;
     if (Date.now() > end) throw Error(typeof why === 'function' ? why() : why);
@@ -53,7 +57,7 @@ export class Plop {
     return {
       PLOP_DATA: this.data, PLOP_WORK_DIR: this.work, PLOP_SERVER_PORT: String(this.port), PLOP_SIGNALS: '0', PYTHONUTF8: '1',
       PLOP_ACTS: this.acts, PLOP_CLAUDE: claude, PLOP_CODEX: none, PLOP_AGY: none, PLOP_GH: none,
-      ...(!WIN && { HOME: join(this.box, 'home'), LANG: 'ko_KR.UTF-8' }),
+      ...(!WIN && { HOME: join(this.box, 'home'), LANG: 'ko_KR.UTF-8', TZ: ZONE }),   // 화면과 몸통의 오늘이 같아야 한다
     };
   }
 
@@ -80,24 +84,30 @@ export class Plop {
     } else {
       this.browser = await chromium.launch({ env: { ...process.env, LANG: 'C.UTF-8' } });   // 한글 이름의 파일을 여는 데 든다
       this.context = await this.browser.newContext({
-        viewport: { width: this.width, height: this.height }, locale: 'ko-KR', timezoneId: 'Asia/Seoul', permissions: ['clipboard-read', 'clipboard-write', 'microphone'],
+        viewport: { width: this.width, height: this.height }, locale: 'ko-KR', timezoneId: ZONE, permissions: ['clipboard-read', 'clipboard-write', 'microphone'],
       });
       await this.eyes(tour);
       this.page = await this.context.newPage();
       await this.page.goto(this.url);
     }
-    this.page.setDefaultTimeout(8000);
+    this.page.setDefaultTimeout(8 * SECOND);
   }
 
   async eyes(tour) {
     await this.context.addInitScript({ path: join(HERE, 'seen.js') });
-    if (!tour) await this.context.addInitScript(() => localStorage.setItem('plop.desktop.1.tour', '1'));
+    if (!tour) await this.context.addInitScript(() => top === self && localStorage.setItem('plop.desktop.1.tour', '1'));
   }
 
   async stop() {
     await this.browser?.close().catch(() => {});
     if (WIN) execFileSync(this.exe, ['--quit'], { env: this.env });
     else this.body.kill();
+    await until(() => fetch(this.url + '/health').then(() => false, () => true), 'plop 이 꺼지지 않아요', 20);
+  }
+
+  /// 창은 두고 몸통만 끈다. 다시 켤 때는 wake(). 윈도우는 몸통을 끄면 창도 닫혀서 쓸 수 없다.
+  async rest() {
+    this.body.kill();
     await until(() => fetch(this.url + '/health').then(() => false, () => true), 'plop 이 꺼지지 않아요', 20);
   }
 
@@ -113,10 +123,13 @@ export class Plop {
       await how();
       return shell('window.ps1', '-Opened', want.source).trim() || Promise.reject(Error(`브라우저로 열리지 않았어요: ${want}`));
     }
-    const [fresh] = await Promise.all([this.context.waitForEvent('page', { timeout: 8000 }), how()]);
+    const far = url => want.test(url.href) && !url.href.startsWith(this.url);
+    await this.context.route(far, r => r.fulfill({ contentType: 'text/html', body: '' }));   // 인터넷에는 닿지 않고 주소만 본다
+    const [fresh] = await Promise.all([this.context.waitForEvent('page', { timeout: 8 * SECOND }), how()]);
     await fresh.waitForURL(want, { waitUntil: 'commit' }).catch(() => {});
     const at = fresh.url();
     await fresh.close();
+    await this.context.unroute(far);
     if (!want.test(at)) throw Error(`다른 주소가 열렸어요: ${at}`);
     return at;
   }
@@ -124,7 +137,7 @@ export class Plop {
   /// how 를 하는 동안 받은 파일의 자리.
   async download(how) {
     if (!WIN) {
-      const [got] = await Promise.all([this.page.waitForEvent('download', { timeout: 8000 }), how()]);
+      const [got] = await Promise.all([this.page.waitForEvent('download', { timeout: 8 * SECOND }), how()]);
       const to = join(this.box, 'got', got.suggestedFilename());
       await got.saveAs(to);
       return to;

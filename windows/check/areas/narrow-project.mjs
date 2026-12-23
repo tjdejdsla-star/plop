@@ -1,0 +1,126 @@
+// 좁은 창의 프로젝트: 펼치고 접기, 줄 열기, 더 보기, 결과 그림, 대화방, 맡기기, 만든 것, … 메뉴.
+import { act, goTab, PANE, SMALL, TOAST } from '../narrow.mjs';
+
+export const title = '좁은 창: 프로젝트';
+export const size = SMALL;
+const NAME = '가족 여행', LOOSE = '그 밖의 일';
+const part = n => `${PANE} .pjs[data-pjn="${n}"]`;
+const row = words => `${PANE} .pjl:has-text("${words}")`;
+const ROOM = `${PANE} .rm-pg`;
+const PLACES = ['제주', '부산', '강릉', '여수', '속초', '경주'];
+
+export async function run(t) {
+  await t.start();
+  t.acts([
+    { when: /\[이 방\]|몇 곳/, talk: '여섯 곳을 살펴보고 있어요.' },
+    ...PLACES.map(p => ({ when: p, plan: { title: `${p} 숙소 찾기` }, do: [{ write: `${p}.md`, text: `# ${p} 숙소\n\n- 바다 앞 집\n` }, { end: `요약: ${p} 숙소를 찾았어요.\n파일: {file}` }] })),
+    { when: /우유/, plan: { title: '우유 값 알아보기' }, do: [{ end: '요약: 한 병에 3,000원이에요.\n파일: 없음' }] },
+  ]);
+  await t.post('/projects', { name: NAME });
+  for (const p of PLACES) await t.post('/capture', { text: `${p} 숙소 찾아 줘\n(프로젝트: ${NAME})`, from: 'windows' });
+  await t.until(async () => (await t.threads()).filter(l => l.phase === 'new').length === PLACES.length, '여섯 일이 끝나지 않아요', 120);
+  await folding(t);
+  await opening(t);
+  await room(t);
+  await asking(t);
+  await menu(t);
+}
+
+/// 그 프로젝트가 펼쳐진 채로 프로젝트 화면을 연다.
+async function spread(t, name = NAME) {
+  await goTab(t, 'projects');
+  const fold = `${part(name)} ${act('pjfold')}.pjcv`;
+  if (await t.attr(fold, 'aria-expanded') !== 'true') await t.press(fold);
+  await t.same(() => t.attr(fold, 'aria-expanded'), 'true', '펼쳐지지 않아요');
+}
+
+async function folding(t) {
+  await t.check('프로젝트의 ⌄: 펼치면 그 일들이 나오고, 접으면 들어가고, 새로고침해도 그대로', async () => {
+    const lines = () => t.count(`${part(NAME)} .pjl`);
+    await spread(t);
+    await t.same(lines, 5, '먼저 보일 다섯 줄이 나오지 않아요');
+    await t.reload();
+    await t.same(lines, 5, '새로고침하니 접혀 있어요');
+    await t.press(`${part(NAME)} .pjcv`);
+    await t.same(() => t.attr(`${part(NAME)} .pjcv`, 'aria-expanded'), 'false', '접히지 않아요');
+  });
+  await t.check('프로젝트의 1개 더 보기: 누르면 남은 일까지 나옴', async () => {
+    await spread(t);
+    const rest = `${part(NAME)} ${act('pjmore')}`;
+    await t.sees(rest + ' >> text=1개 더 보기');
+    await t.press(rest);
+    await t.gone(rest);
+    await t.same(() => t.count(`${part(NAME)} .pjl`), PLACES.length, '일이 모두 나오지 않아요');
+  });
+}
+
+async function opening(t) {
+  await t.check('프로젝트의 줄: 새 결과가 있으면 그 결과가 열리고, 뒤로 누르면 프로젝트로 돌아옴', async () => {
+    await spread(t);
+    await t.press(row('경주 숙소 찾기'));
+    await t.sees(`${PANE} .dn`);
+    await t.sees(/경주 숙소를 찾았어요/);
+    await t.press(`${PANE} ${act('back')}`);
+    await t.sees(row('경주 숙소 찾기'));
+  });
+  await t.check('프로젝트의 결과 그림: 누르면 그 결과가 열림', async () => {
+    await spread(t);
+    await t.press(`${part(NAME)} .pjr ${act('done')}`);
+    await t.sees(/바다 앞 집/, 12);
+    await t.keys('Escape');
+    await t.sees(part(NAME));
+  });
+}
+
+async function room(t) {
+  await t.check('프로젝트의 대화하기: 대화방이 열리고, 물으면 그 방에 답이 적힘', async () => {
+    await spread(t);
+    await t.press(`${part(NAME)} .pl${act('pjroom')}`);
+    await t.sees(ROOM);
+    await t.write(`${ROOM} [data-in^="room:"]`, '지금 몇 곳 보고 있어?');
+    await t.press(`${ROOM} .snd`);
+    await t.sees(`${ROOM} >> text=여섯 곳을 살펴보고 있어요.`, 20);
+  });
+  await t.check('대화방의 스레드 목록: 누르면 이 방에서 맡긴 일이 펼쳐지고, Esc 로 닫힘', async () => {
+    if (!(await t.count(ROOM))) { await spread(t); await t.press(`${part(NAME)} .pl${act('pjroom')}`); }
+    await t.press(`${ROOM} .rm-lsb`);
+    await t.sees('#rm-ls');
+    await t.keys('Escape');
+    await t.gone('#rm-ls');
+    await t.sees(ROOM);
+  });
+}
+
+async function asking(t) {
+  await t.check('프로젝트의 아래 쓰는 칸: 보내면 일이 생기고 그 밖의 일에 나옴', async () => {
+    await goTab(t, 'projects');
+    await t.write(`${PANE} .projs [data-in^="pj:"]`, '우유 값 알아봐 줘');
+    await t.press(`${PANE} .projs .snd`);
+    const line = await t.until(async () => (await t.threads()).find(l => l.title === '우유 값 알아보기'), '일이 생기지 않아요', 20);
+    await t.phase(line.id, 'new');
+    await spread(t, LOOSE);
+    await t.sees(row('우유 값 알아보기'));
+  });
+}
+
+async function menu(t) {
+  await t.check('프로젝트의 … 메뉴 › 고정: 고정되고, 다시 풀 수 있음', async () => {
+    const pinned = async () => !!(await t.get('/projects/cards')).projects.find(p => p.name === NAME).pinned;
+    for (const [name, want] of [['맨 위에 고정', true], ['고정 풀기', false]]) {
+      await spread(t);
+      await t.press(`${part(NAME)} ${act('more')}`);
+      await t.press(`.sb-menu.on >> text=${name}`);
+      await t.until(async () => await pinned() === want, `${name} 이 되지 않아요`);
+    }
+  });
+  await t.check('프로젝트의 … 메뉴 › 이름 바꾸기: 새 이름으로 나옴', async () => {
+    await spread(t);
+    await t.press(`${part(NAME)} ${act('more')}`);
+    await t.press('.sb-menu.on >> text=이름 바꾸기');
+    await t.page.keyboard.press('Control+a');
+    await t.page.keyboard.type('겨울 여행');
+    await t.keys('Enter');
+    await t.sees(part('겨울 여행'), 15);
+    await t.gone(part(NAME));
+  });
+}

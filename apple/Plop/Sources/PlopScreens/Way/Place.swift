@@ -41,7 +41,8 @@ public nonisolated enum Place: Hashable, Sendable {
     case booking(Int?)
     /// 만들고 있는 기능의 계획.
     case plan(String)
-    case settings(Setting?)
+    /// `at` 은 그 쪽에서 눈앞에 둘 구획이나 줄(`SettingItem` 의 `at`).
+    case settings(Setting?, at: String? = nil)
     case trash
     case archive
     case search
@@ -99,7 +100,10 @@ nonisolated extension Place {
         case "auto": self = .auto(Auto(rawValue: rest) ?? .bookings)
         case "booking": self = .booking(number)
         case "plan": guard !rest.isEmpty else { return nil }; self = .plan(rest)
-        case "settings": self = .settings(Setting(rawValue: rest))
+        case "settings": self = .settings(Setting(rawValue: rest), at: asked)
+        #if DEBUG
+        case "show": guard let made = Trial.show(rest) else { return nil }; self = .show(made)
+        #endif
         default: return nil
         }
     }
@@ -124,7 +128,7 @@ nonisolated extension Place {
         case .auto(let part): "auto/\(part.rawValue)"
         case .booking(let id): id.map { "booking/\($0)" } ?? "booking/new"
         case .plan(let id): "plan/" + Self.safe(id)
-        case .settings(let page): page.map { "settings/\($0.rawValue)" } ?? "settings"
+        case .settings(let page, let at): (page.map { "settings/\($0.rawValue)" } ?? "settings") + Self.asking("at", at)
         case .show: nil
         default: Self.plain.first { $0.value == self }?.key
         }

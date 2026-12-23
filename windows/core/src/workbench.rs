@@ -105,10 +105,12 @@ fn row(b: &Brief, t: &Row, j: Option<&Row>, desktop: bool) -> Value {
         _ if ACTIVE.contains(&status) => ("run", Value::Null),
         _ => ("done", Value::Null),
     };
+    let now = || find(&b.running).map(|d| st(&d["now"]).to_string()).unwrap_or_default();
     let sub = match (phase, status) {
-        ("run", "queued") => "시작을 기다려요".into(),
+        // 왜 아직인지(한도, 같은 스레드의 앞 일 …) 알면 그것을 보인다
+        ("run", "queued") => Some(now()).filter(|why| !why.is_empty()).unwrap_or_else(|| "시작을 기다려요".into()),
         ("run", "planning") => "계획을 세우고 있어요".into(),
-        ("run", _) if desktop => find(&b.running).map(|d| st(&d["now"]).to_string()).unwrap_or_default(),
+        ("run", _) if desktop => now(),
         ("run", _) => String::new(),
         _ => match st(&detail["need"]["sub"]) {
             "" => st(&detail["sub"]).to_string(),
@@ -146,8 +148,23 @@ fn permission() -> Value {
     json!({"level": level, "level_threads": table("perm_threads"), "level_projects": table("perm_projects"), "level_engines": table("perm_engines")})
 }
 
+/// 올려 둔 PR 을 그 스레드의 줄에 붙인다. 검사가 실패했으면 사람이 볼 차례다.
+fn pulls(all: &mut Value, by: &HashMap<i64, Value>) {
+    for d in all["items"].as_array_mut().into_iter().flatten() {
+        let Some(pr) = by.get(&int(&d["id"])).filter(|p| !["merged", "closed"].contains(&st(&p["state"]))) else { continue };
+        d["pr"] = json!({"number": pr["number"], "state": pr["state"], "checks": pr["checks"]});
+        if pr["checks"] == "fail" && ["done", "new"].contains(&st(&d["phase"])) {
+            d["phase"] = json!("me");
+            d["sub"] = json!(format!("검사가 실패했어요 · PR #{}", pr["number"]));
+        }
+    }
+}
+
 fn r_all(app: &A, _: &Rq) -> Res {
-    Ok(snapshot(&app.store, false).into())
+    let mut all = snapshot(&app.store, false);
+    let by = crate::site::pulls(app).into_iter().filter_map(|(job, pr)| Some((crate::threads::of(&app.store, "job", job)?, pr))).collect();
+    pulls(&mut all, &by);
+    Ok(all.into())
 }
 
 /// 데스크톱 화면이 켜질 때 한 번에 받는 색인: 스레드, 프로젝트, 허락 수준.
@@ -226,5 +243,16 @@ mod tests {
         assert_eq!(v["turnCount"], 1);
         let queued = snapshot(&s, false)["items"].as_array().unwrap().iter().filter(|d| d["queued"] == true).count();
         assert_eq!(queued, 1);
+    }
+
+    #[test]
+    fn a_failed_check_is_my_turn_and_a_merged_one_is_not_shown() {
+        let row = |id: i64| json!({"id": id, "phase": "done", "sub": ""});
+        let mut all = json!({"items": [row(1), row(2), row(3), {"id": 4, "phase": "run", "sub": "하는 중"}]});
+        let pr = |state: &str, checks: &str| json!({"number": 7, "state": state, "checks": checks});
+        let by = [(1, pr("open", "fail")), (2, pr("merged", "fail")), (3, pr("open", "pass")), (4, pr("open", "fail"))].into();
+        pulls(&mut all, &by);
+        let phase: Vec<_> = all["items"].as_array().unwrap().iter().map(|d| (st(&d["phase"]), d["pr"]["number"].as_i64())).collect();
+        assert_eq!(phase, [("me", Some(7)), ("done", None), ("done", Some(7)), ("run", Some(7))]);
     }
 }

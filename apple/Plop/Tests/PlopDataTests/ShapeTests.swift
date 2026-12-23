@@ -114,19 +114,20 @@ import Testing
 
     @Test func one_question_is_counted_once() throws {
         let threads = [try chat(1, need: ["kind": "ask", "text": "실행할까요?", "ref": "ask:7", "acts": []]), try chat(2)]
-        let turns = Turn.all(threads: threads, asks: [try ask(7, job: 5), try ask(8, job: 5), try ask(9, job: 6)], news: [])
-        #expect(turns.map(\.id) == ["thread:1", "ask:9"])
+        let turns = Turn.all(mine: threads, asks: [try ask(7, job: 5), try ask(9, job: 6)], news: [])
+        #expect(turns.map(\.id) == ["ask:7", "ask:9"] && turns.map(\.thread) == [1, nil])
     }
 
-    @Test func a_card_that_names_its_thread_is_hidden_behind_it() throws {
-        let threads = [try chat(1, need: ["kind": "check", "text": "봐 주세요", "acts": []])]
-        #expect(Turn.all(threads: threads, asks: [try ask(7, thread: 1), try ask(8, thread: 2)], news: []).map(\.id) == ["thread:1", "ask:8"])
+    @Test func every_question_of_a_thread_is_a_card_right_after_its_first() throws {
+        let threads = [try chat(1, need: ["kind": "check", "text": "봐 주세요", "ref": "mine:m3", "acts": []]), try chat(3, phase: "me")]
+        let turns = Turn.all(mine: threads, asks: [try ask(8, thread: 2), try ask(7, thread: 1)], news: [])
+        #expect(turns.map(\.id) == ["mine:m3", "ask:7", "thread:3", "ask:8"] && turns.map(\.thread) == [1, 1, 3, 2])
     }
 
     @Test func only_messages_that_wait_are_my_turn() throws {
         let waits = try #require(News(["id": 4, "text": "몇 시가 좋아요?", "status": "waiting"]))
         let told = try #require(News(["id": 5, "text": "끝났어요", "unread": true]))
-        #expect(Turn.all(threads: [], asks: [], news: [waits, told]).map(\.id) == ["news:4"])
+        #expect(Turn.all(mine: [], asks: [], news: [waits, told]).map(\.id) == ["msg:4"])
     }
 
     @Test func the_dot_means_the_same_everywhere() throws {

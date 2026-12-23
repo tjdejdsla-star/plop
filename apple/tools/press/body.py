@@ -1,0 +1,267 @@
+"""앱을 켜고 말을 주고받는 줄. Mac 은 앱 안에 끼운 손과, 아이폰은 시뮬레이터의 XCUITest 와 이야기한다. 말은 둘이 같다."""
+import json
+import os
+import shutil
+import signal
+import socket
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+
+# 어디에 시간이 가는지(TIMES=1)
+spent, counts = {}, {}
+
+
+class Died(Exception):
+    """앱이 죽었다. 마지막에 남긴 말이 까닭이다."""
+
+
+class Stuck(Exception):
+    """앱이 대답하지 않는다."""
+
+
+class Line:
+    """한 줄에 말 하나씩 오가는 줄."""
+
+    def __init__(self, end):
+        self.end, self.left = end, b""
+
+    def ask(self, name, wait=20.0, **more):
+        try:
+            self.end.sendall(json.dumps({"do": name, **more}).encode() + b"\n")
+        except OSError as why:
+            raise Died(str(why))
+        return self.hear(wait)
+
+    def hear(self, wait):
+        self.end.settimeout(wait)
+        while b"\n" not in self.left:
+            try:
+                some = self.end.recv(1 << 20)
+            except socket.timeout:
+                raise Stuck()
+            except OSError as why:
+                raise Died(str(why))
+            if not some:
+                raise Died("")
+            self.left += some
+        said, self.left = self.left.split(b"\n", 1)
+        return json.loads(said)
+
+    def close(self):
+        try:
+            self.end.close()
+        except OSError:
+            pass
+
+
+class Body:
+    """두 기기가 함께 쓰는 것."""
+
+    def __init__(self, folder, who, door):
+        self.folder, self.who, self.door = Path(folder), who, door
+        self.folder.mkdir(parents=True, exist_ok=True)
+        self.ear = socket.create_server(("127.0.0.1", 0))
+        self.port = self.ear.getsockname()[1]
+        self.line = None
+
+    def ask(self, name, wait=20.0, **more):
+        start = time.time()
+        said = self.line.ask(name, wait, **more)
+        spent[name] = spent.get(name, 0) + time.time() - start
+        counts[name] = counts.get(name, 0) + 1
+        return said
+
+    def settle(self, least=120, most=3000):
+        return self.ask("settle", wait=most / 1000 + 15, least=least, most=most)
+
+    def welcome(self, wait):
+        self.ear.settimeout(wait)
+        try:
+            end, _ = self.ear.accept()
+        except socket.timeout:
+            raise Stuck()
+        end.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        line = Line(end)
+        return line, line.hear(wait)
+
+
+class Mac(Body):
+    kind = "mac"
+
+    def __init__(self, folder, who, door, app, hand, look):
+        super().__init__(folder, who, door)
+        self.app, self.hand, self.look = Path(app), hand, look
+        self.home, self.log = self.folder / f"home-{who}", self.folder / f"app-{who}.log"
+        self.process, self.window = None, 0
+
+    def open(self, place):
+        self.close()
+        shutil.rmtree(self.home, ignore_errors=True)
+        self.home.mkdir()
+        if self.app.suffix == ".app":
+            name = subprocess.run(
+                ["/usr/libexec/PlistBuddy", "-c", "Print CFBundleExecutable", self.app / "Contents/Info.plist"], capture_output=True, text=True
+            ).stdout.strip()
+            program = self.app / "Contents/MacOS" / name
+        else:
+            program = self.app
+        # 앱이 남기는 설정도 이 자리의 빈 집에만 쌓이게 한다
+        env = {**os.environ, "DYLD_INSERT_LIBRARIES": str(self.hand), "PRESS_PORT": str(self.port), "PRESS_WHO": str(self.who), "CFFIXED_USER_HOME": str(self.home)}
+        self.process = subprocess.Popen(
+            [str(program), "-shot", place, "-port", str(self.door.port), *self.look, "-ApplePersistenceIgnoreState", "YES"],
+            env=env, stdout=subprocess.DEVNULL, stderr=open(self.log, "wb"), start_new_session=True,
+        )
+        self.line, hello = self.welcome(25)
+        self.window = hello.get("window", 0)
+
+    def ask(self, name, wait=20.0, **more):
+        said = super().ask(name, wait, **more)
+        if name in ("look", "settle") and "nodes" not in said:
+            raise Stuck()
+        return said
+
+    def last_words(self):
+        """죽으며 남긴 말."""
+        code = self.process.wait(5) if self.process else 0
+        return told(self.log) or (f"신호 {-code}" if code and code < 0 else "까닭을 남기지 않음")
+
+    def picture(self, file):
+        subprocess.run(["screencapture", "-o", "-x", "-l", str(self.window), str(file)], capture_output=True)
+        shrink(file)
+
+    def close(self):
+        if self.line:
+            self.line.close()
+            self.line = None
+        if self.process and self.process.poll() is None:
+            self.process.send_signal(signal.SIGKILL)
+        if self.process:
+            self.process.wait()
+        self.process = None
+
+
+class Phone(Body):
+    """시뮬레이터의 손. 누르기와 보기는 XCUITest 가, 앱 안의 일(처음으로, 앱이 하려던 것, 멈춘 시간)은 앱에 끼운 귀가 맡는다."""
+
+    kind = "phone"
+
+    def __init__(self, folder, who, door, app_id, runner, ear, device, look):
+        super().__init__(folder, who, door)
+        self.id, self.look, self.device, self.inside = app_id, look, device, ear
+        self.near, self.areas = None, []
+        self.log, self.words = self.folder / "runner.log", self.folder / "phone.log"
+        self.result = self.folder / "phone.xcresult"
+        shutil.rmtree(self.result, ignore_errors=True)
+        env = {**os.environ, "TEST_RUNNER_PRESS_PORT": str(self.port), "TEST_RUNNER_PRESS_APP": app_id}
+        self.process = subprocess.Popen(
+            ["xcodebuild", "test-without-building", "-xctestrun", str(runner), "-destination", f"id={device}", "-parallel-testing-enabled", "NO",
+             "-resultBundlePath", str(self.result), "-collect-test-diagnostics", "never"],
+            env=env, stdout=open(self.log, "wb"), stderr=subprocess.STDOUT, start_new_session=True,
+        )
+        self.line, _ = self.welcome(180)
+
+    def open(self, place):
+        self._shut_near()
+        meeting = threading.Thread(target=self._meet, daemon=True)
+        meeting.start()
+        self.line.ask(
+            "open", wait=60, args=["-shot", place, "-port", str(self.door.port), *self.look],
+            env={"DYLD_INSERT_LIBRARIES": str(self.inside), "PRESS_PORT": str(self.port), "PRESS_LOG": str(self.words)},
+        )
+        meeting.join(20)
+        if not self.near:
+            raise Stuck()
+
+    def _meet(self):
+        try:
+            self.near, _ = self.welcome(18)
+        except (Stuck, Died):
+            self.near = None
+
+    def ask(self, name, wait=20.0, **more):
+        if name in ("rest", "again"):
+            return self.near.ask(name, wait)
+        if name == "scroll":
+            areas = self.areas
+            if more["z"] >= len(areas):
+                return {"error": "그런 두루마리가 없어요"}
+            return self.near.ask(name, wait, k=areas[more["z"]], x=more.get("x", 0), y=more.get("y", 0))
+        if name in ("tap", "right", "key", "drag"):
+            self.near.ask("mark", 10)
+        start = time.time()
+        said = self.line.ask(name, wait, **more)
+        spent[name] = spent.get(name, 0) + time.time() - start
+        counts[name] = counts.get(name, 0) + 1
+        if name in ("look", "settle"):
+            if said.get("gone"):
+                raise Died("")
+            self._join(said)
+        return said
+
+    def _join(self, look):
+        """화면의 나무에 앱 안에서 잰 두루마리의 길이를 잇는다. 둘은 자리로 짝짓는다."""
+        try:
+            inside = self.near.ask("notes", 8)
+        except (Died, Stuck):
+            raise Died("")
+        look.update(notes=inside["notes"], stall=inside["stall"], copied=inside["copied"], copies=inside["copies"])
+        if look.get("away"):
+            look["notes"].append("앱 밖으로 나감")
+        # 글자판 둘레의 단추(다음 키보드, 받아쓰기)는 시스템 것이다
+        board = next((n["f"][1] for n in look["nodes"] if n["r"] == "AXKeyboard"), None)
+        if board is not None:
+            look["nodes"] = [n for n in look["nodes"] if n["r"] in ("AXKeyboard", "AXGroup") or n["f"][1] < board - 1]
+        self.areas, seat = [], {}
+        spare = list(enumerate(inside["areas"]))
+        for at, node in enumerate(n for n in look["nodes"] if n["scroll"]):
+            near = min(spare, key=lambda a: sum(abs(p - q) for p, q in zip(a[1]["box"], node["f"])), default=None)
+            if near and sum(abs(p - q) for p, q in zip(near[1]["box"], node["f"])) < 60:
+                spare.remove(near)
+                seat[at] = len(self.areas)
+                self.areas.append(near[0])
+                node["g"], node["f"] = near[1]["g"], near[1]["f"]
+        for node in look["nodes"]:
+            node["z"] = seat.get(node["z"], -1)
+
+    def last_words(self):
+        time.sleep(0.3)
+        return told(self.words) or "까닭을 남기지 않음"
+
+    def picture(self, file):
+        self.line.ask("picture", 15, file=str(file))
+        shrink(file)
+
+    def _shut_near(self):
+        if self.near:
+            self.near.close()
+            self.near = None
+
+    def close(self):
+        self._shut_near()
+        if self.line:
+            try:
+                self.line.ask("bye", 5)
+            except (Died, Stuck):
+                pass
+            self.line.close()
+        try:
+            self.process.wait(20)
+        except subprocess.TimeoutExpired:
+            os.killpg(self.process.pid, signal.SIGKILL)
+
+
+def told(log):
+    """앱이 죽으며 적은 줄."""
+    words = log.read_text(errors="replace").splitlines() if log.exists() else []
+    found = [w for w in words if "Fatal error" in w or "Terminating app" in w or "Assertion" in w]
+    return found[-1].split("Fatal error: ")[-1][:120] if found else ""
+
+
+def shrink(file):
+    """사진은 볼 만큼만 남긴다. 화면 하나에 수십 장이다."""
+    small = Path(file).with_suffix(".jpg")
+    subprocess.run(["sips", "-Z", "900", "-s", "format", "jpeg", "-s", "formatOptions", "60", str(file), "--out", str(small)], capture_output=True)
+    Path(file).unlink(missing_ok=True)

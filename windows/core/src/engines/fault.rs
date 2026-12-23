@@ -74,7 +74,7 @@ pub fn billing(why: &str) -> bool {
 }
 
 /// 정상으로 끝난 답이 사실은 한도 안내뿐인가. plop 의 답은 한국어이고 끝에 "요약:" 이 붙으므로, 한글 없는 짧은 안내문만 걸린다.
-fn limit_notice(text: &str) -> bool {
+pub fn limit_notice(text: &str) -> bool {
     if SUMMARY.is_match(text) {
         return false;
     }

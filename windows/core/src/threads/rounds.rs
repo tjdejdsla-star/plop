@@ -190,6 +190,7 @@ fn step(s: &Store, h: &History, j: &Row, r: &Round, last: bool, title: &str) -> 
         }
         (None, "canceled") if j.b("summary") || j.b("path") => ("d", j.of("finished").unwrap_or(r.start)),
         (None, "queued") => ("w", r.start),
+        (None, "waiting") => ("m", r.start),
         _ => return None,
     };
     out["s"] = json!(state);
@@ -325,6 +326,16 @@ mod tests {
         let steps = steps(&s, &h, &j);
         assert_eq!((&steps[0].item["s"], &steps[0].item["sum"]), (&json!("d"), &json!("만들었어요")));
         assert_eq!((&steps[1].item["s"], &steps[1].item["t"]), (&json!("r"), &json!("색을 바꿔 줘")));
+    }
+
+    #[test]
+    fn a_job_that_waits_has_a_line_too() {
+        let s = memory_store();
+        for (status, want) in [("queued", "w"), ("waiting", "m")] {
+            let j = job(&s, status);
+            let line = steps(&s, &History::read(&s, &[&j]), &j);
+            assert_eq!(line.iter().map(|x| &x.item["s"]).collect::<Vec<_>>(), [want], "{status}");
+        }
     }
 
     #[test]

@@ -46,8 +46,8 @@ import PlopData
     public let cards: Shelf<[Project]>
     /// 방에 쓴 말 가운데 아직 가는 중인 것.
     public private(set) var sending: [String: [Sending]] = [:]
-    @ObservationIgnored private let wire: Wire
-    @ObservationIgnored private let nudges: Nudges
+    @ObservationIgnored let wire: Wire
+    @ObservationIgnored let nudges: Nudges
 
     init(_ wire: Wire, _ nudges: Nudges) {
         self.wire = wire
@@ -117,6 +117,11 @@ import PlopData
     public let phones: Shelf<Phones>
     public let update: Shelf<Update>
     public let sheets: Shelf<[Sheet]>
+    public let accounts: Shelf<[Account]>
+    public let otherAIs: Shelf<[OtherAI]>
+    public let me: Shelf<AboutMe>
+    /// 이 Mac 에 열려 있는 권한. 폰에서는 받지 못한다.
+    public let access: Shelf<Access>
     @ObservationIgnored private let wire: Wire
     @ObservationIgnored private let nudges: Nudges
 
@@ -130,6 +135,10 @@ import PlopData
         phones = nudges.shelf(wire, API.phones, on: ["links", "notice"])
         update = nudges.shelf(wire, API.update, on: ["update"])
         sheets = nudges.shelf(wire, API.sheets, on: ["me"])
+        accounts = nudges.shelf(wire, API.accounts, on: ["engines"], keeps: true)
+        otherAIs = nudges.shelf(wire, API.otherAIs, on: ["engines"])
+        me = nudges.shelf(wire, API.me, on: ["me"])
+        access = nudges.shelf(wire, API.access, on: [])
     }
 
     func take(_ world: World) {
@@ -140,51 +149,21 @@ import PlopData
         if depth != world.depth { depth = world.depth }
     }
 
-    public func log(days: Int = 7) -> Shelf<[Passed]> { nudges.shared(wire, API.permissionLog(days: days), on: []) }
+    /// 지나간 허용을 보여 주는 날 수.
+    public static let logDays = 30
+
+    public func log(days: Int = logDays) -> Shelf<[Passed]> { nudges.shared(wire, API.permissionLog(days: days), on: []) }
+    /// 며칠 동안 쓴 양.
+    public func spent(days: Int) -> Shelf<Spent> { nudges.shared(wire, API.spent(days: days), on: ["usage"]) }
     public func sheet(_ id: String) -> Shelf<Sheet> { nudges.shared(wire, API.sheet(id), on: ["me"]) }
-}
-
-/// 찾기. 글이 바뀌고 잠깐 멈추면 찾는다.
-@Observable public final class Search {
-    public var text = "" { didSet { if text != oldValue { look() } } }
-    public var place: Found.Kind? { didSet { if place != oldValue { look() } } }
-    public private(set) var results: [Found] = []
-    public private(set) var line: String?
-    public private(set) var isLooking = false
-    @ObservationIgnored private let wire: Wire
-    @ObservationIgnored private var task: Task<Void, Never>?
-
-    init(_ wire: Wire) {
-        self.wire = wire
-    }
-
-    private func look() {
-        task?.cancel()
-        let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !said.isEmpty else {
-            results = []
-            line = nil
-            isLooking = false
-            return
-        }
-        isLooking = true
-        task = Task {
-            try? await Task.sleep(for: .milliseconds(120))
-            guard !Task.isCancelled else { return }
-            let found = try? await wire.ask(API.find(said, in: place))
-            // 더 쓴 뒤에 온 옛 답은 버린다
-            guard !Task.isCancelled else { return }
-            results = found?.items ?? []
-            line = found?.line
-            isLooking = false
-        }
-    }
 }
 
 /// 작업 폴더의 파일과 터미널.
 @Observable public final class Files {
     public let terminals: Shelf<[Terminal]>
-    @ObservationIgnored private let wire: Wire
+    @ObservationIgnored let wire: Wire
+    /// 고치다 만 파일들.
+    @ObservationIgnored var papers: [String: Paper] = [:]
     @ObservationIgnored private let nudges: Nudges
 
     init(_ wire: Wire, _ nudges: Nudges) {

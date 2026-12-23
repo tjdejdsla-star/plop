@@ -31,12 +31,21 @@ const PAGE: &[Row] = &[
     ("s3r('Mac 제어와 Google',", "s3r('Google 계정',", Pc),
     ("'앱 조작 권한 · Gmail 발송 · Drive 업로드'", "'Gmail 발송 · Drive 업로드'", Pc),
     ("설정 › Mac 제어와 Google 에 Google Cloud 앱을", "설정의 Google 계정에 Google Cloud 앱을", Pc),
-    // 폰에서 이 컴퓨터의 화면을 보는 기능이 없어, 켜질 때마다 있는지 묻지 않는다
+    // 폰에서 이 컴퓨터의 화면을 보는 기능이 없어, 켜질 때마다도 내 차례를 열 때마다도 있는지 묻지 않는다
     ("function macViewAsk(){ if(!live||vwApp()) return; ", "function macViewAsk(){ return; ", All),
+    ("function mwWant(){ return live&&", "function mwWant(){ return false&&", All),
+    // 설정 찾기에서도 Mac 의 줄을 뺀다. 눌러도 갈 줄이 없다
+    (
+        "['mac','손쉬운 사용','권한 접근성 기기 제어 오버라이드 mac'],['mac','화면 기록','권한 화면 보기 mac'],['mac','자동화','권한 mac'],['mac','파일 및 폴더','권한 디스크 데스크탑 문서 다운로드 mac'],",
+        "",
+        Pc,
+    ),
     // iPhone 앱은 아직 컴퓨터 한 대만 기억한다. Mac 과 잇던 것이 말없이 끊기지 않게 찍기 전에 알린다
     ("남에게 보이지 마세요.</small>", "남에게 보이지 마세요.</small><small>다른 컴퓨터와 잇던 iPhone 이면 그 연결은 끊겨요.</small>", Pc),
     // 여러 컴퓨터 잇기는 아직 없다. 붙이는 칸을 보이지 않는다
     ("try{ const m=mcBox(); if(m) out.push(m); }catch(_){}", "", All),
+    // 달라진 것 가운데 Mac 의 이야기: 윈도우는 설치 창이 따로 있고, 켜 줄 권한이 없다
+    ("'설치부터 첫 설정까지 창 하나에서 끝나요','Mac 권한을 쓰고 있었다면 설정 > Mac 에서 한 번 더 켜 주세요',", "", Pc),
 ];
 
 pub fn page(s: String) -> String {

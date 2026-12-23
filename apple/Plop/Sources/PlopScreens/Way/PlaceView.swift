@@ -42,7 +42,7 @@ public struct PlaceView: View {
 
     @ViewBuilder private var rest: some View {
         switch place {
-        case .settings(let page): if let page { SettingView(page) } else { SettingsView() }
+        case .settings(let page, let at): if let page { SettingView(page, at: at) } else { SettingsView() }
         case .trash: TrashView()
         case .archive: ArchiveView()
         case .search: SearchView()

@@ -63,7 +63,7 @@ public nonisolated struct World: Sendable, Equatable {
         case "inbox":
             put(\.pending, json["pending"].all())
             put(\.running, json["running"].all())
-            put(\.fresh, json["new"].int ?? 0)
+            put(\.fresh, json["new_count"].int ?? json["new"].int ?? json["new"].list.count)
         case "held": put(\.held, json["items"].all())
         case "schedule": put(\.bookings, json.all())
         case "usage": put(\.usage, json.one())
@@ -100,7 +100,7 @@ public nonisolated struct World: Sendable, Equatable {
     }
 
     /// 내 차례의 것들. 배지, 왼쪽 메뉴, 위젯이 모두 이 목록을 센다.
-    public var turns: [Turn] { Turn.all(threads: pending, asks: asks, news: news) }
+    public var turns: [Turn] { Turn.all(mine: pending, others: running, asks: asks, news: news) }
 }
 
 /// 본체가 준 그대로의 칸들. 달라진 칸만 다시 읽고, 디스크에도 이대로 남긴다.

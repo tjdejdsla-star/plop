@@ -22,6 +22,8 @@ pub(super) const FOLD: [&str; 12] =
 const LIST_MAX: usize = 2000;
 const TEXT_MAX: u64 = 512 * 1024;
 const SEARCH_LIMIT: Duration = Duration::from_secs(10);
+/// 이름으로 찾은 파일은 이만큼만
+const NAMES: usize = 40;
 const SEARCH_BYTES: u64 = 2 * 1024 * 1024;
 /// 고치기 앞의 판을 파일마다 이만큼 남긴다
 const KEEP: usize = 3;
@@ -29,6 +31,7 @@ const KEEP: usize = 3;
 pub fn routes(r: &mut Router) {
     r.get("/files", |app, rq| list(&asked(app, rq)?));
     r.get("/files/read", |app, rq| read(&asked(app, rq)?));
+    r.get("/files/raw", |app, rq| raw(&asked(app, rq)?));
     r.get("/files/search", |app, rq| search(&asked(app, rq)?, rq));
     r.post("/files/write", write);
 }
@@ -142,6 +145,16 @@ fn read(at: &Spot) -> Res {
     Ok(out.into())
 }
 
+/// 파일의 몸 그대로. 앱이 그림을 보이고 다른 앱으로 보낼 때 쓴다. 웹 화면으로 열리면 그 안의 스크립트가 돌 수 있어 그림과 소리만 바로 보인다.
+fn raw(at: &Spot) -> Res {
+    if at.secret {
+        return bad(403, "비밀 파일이라 열 수 없어요.");
+    }
+    let seen = files::kind_of(&at.path).filter(|k| ["image", "video", "audio", "pdf"].contains(&k.0));
+    let (kind, ctype) = seen.unwrap_or(("file", "application/octet-stream"));
+    files::send(&files::Found { path: at.path.clone(), kind, ctype }, seen.is_none())
+}
+
 // ---------------------------------------------------------------- 찾기
 fn search(at: &Spot, rq: &Rq) -> Res {
     let word = rq.q("q").unwrap_or("").trim().to_lowercase();
@@ -152,20 +165,25 @@ fn search(at: &Spot, rq: &Rq) -> Res {
         return bad(403, "비밀 파일이라 열 수 없어요.");
     }
     let max = rq.q_int("max", 200, 1, 1000) as usize;
-    let (end, mut hits, mut left) = (Instant::now() + SEARCH_LIMIT, vec![], vec![(at.path.clone(), at.rel.clone())]);
+    let (end, mut hits, mut names, mut left) = (Instant::now() + SEARCH_LIMIT, vec![], vec![], vec![(at.path.clone(), at.rel.clone())]);
     while let Some((path, rel)) = left.pop() {
         if hits.len() >= max || Instant::now() > end {
-            return Ok(json!({"hits": hits, "partial": true}).into());
+            return Ok(json!({"hits": hits, "names": names, "partial": true}).into());
         }
         if path.is_dir() {
             left.extend(inside(&path, &rel));
-        } else if let Some(text) = text(&path).filter(|_| !is_secret(&format!("/{rel}"))) {
+            continue;
+        }
+        if names.len() < NAMES && files::name(&path).to_lowercase().contains(&word) {
+            names.push(json!(rel));
+        }
+        if let Some(text) = text(&path).filter(|_| !is_secret(&format!("/{rel}"))) {
             let found = text.lines().enumerate().filter_map(|(n, l)| Some((n + 1, l.to_lowercase().find(&word)?, l)));
             let room = max - hits.len();
             hits.extend(found.take(room).map(|(n, c, l)| json!({"path": rel, "line": n, "col": c + 1, "text": head(l, 300)})));
         }
     }
-    Ok(json!({"hits": hits, "partial": false}).into())
+    Ok(json!({"hits": hits, "names": names, "partial": false}).into())
 }
 
 /// 폴더 안에서 찾아볼 것. 뒤에서부터 꺼내므로 이름을 거꾸로 세운다. 바로 가기(링크)는 따라가지 않는다.
@@ -306,6 +324,9 @@ mod tests {
         assert_eq!(names, [("src", true, false), (".env", false, true)]);
         assert_eq!(ask(&app, read, &place, r"src\main.rs").unwrap()["text"], "fn main() {}\n");
         assert_eq!(ask(&app, read, &place, ".env"), Err(403));
+        assert!(raw(&spot(&app, &place, ".env").unwrap_or_else(|_| panic!())).is_err());
+        let Ok(Reply::File(f)) = raw(&spot(&app, &place, "src/main.rs").unwrap_or_else(|_| panic!())) else { panic!("몸을 주지 않았다") };
+        assert!(f.headers.iter().any(|h| h.0 == "content-disposition"));
         assert_eq!(ask(&app, read, &place, "../밖.txt"), Err(403));
         assert_eq!(ask(&app, list, "project:모르는 것", ""), Err(404));
         for odd in [".env::$DATA", "src/main.rs:x", r"\\evil\share", "NUL", ".env."] {
@@ -349,6 +370,7 @@ mod tests {
         };
         let hits = call("GET", "/files/search?q=%EA%B0%80%EC%9D%84", Value::Null).1;
         assert_eq!((&hits["hits"][0]["path"], &hits["hits"][0]["line"]), (&json!("글/안내.txt"), &json!(2)));
+        assert_eq!(call("GET", "/files/search?q=%EC%95%88%EB%82%B4", Value::Null).1["names"], json!(["글/안내.txt"]));
         let tag = ask(&app, read, "", "글/안내.txt").unwrap()["etag"].clone();
         let body = |tag: &Value| json!({"where": "", "path": "글/안내.txt", "text": "첫 줄\n겨울 모임\n", "etag": tag});
         assert_eq!(call("POST", "/files/write", body(&tag)).0, 200);

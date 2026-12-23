@@ -22,7 +22,7 @@ fn r_one(app: &A, rq: &Rq) -> Res {
     let with_cards = rq.q("steps") == Some("3");
     let three = with_cards && rq.q("cards") == Some("3");
     let waits = matches!(rq.q("steps"), Some("2" | "3"));
-    let steps = jobs.iter().flat_map(|j| rounds::steps(s, &history, j)).filter(|st| waits || st.item["s"] != "w").collect();
+    let steps = jobs.iter().flat_map(|j| rounds::steps(s, &history, j)).filter(|x| waits || !["w", "m"].contains(&st(&x.item["s"]))).collect();
     let mut items = rounds::place(items, steps);
     if with_cards {
         let how = results::How { process: three || rq.q("cards") == Some("2"), all: three };
@@ -257,6 +257,9 @@ fn job(s: &Store, j: &Row, runs: &[Row]) -> Value {
             it["now"] = json!(now);
         }
         it["process"] = json!(done);
+    }
+    if let Some(why) = crate::work::waits::of(s, j.i("id")).filter(|_| j.s("status") == "queued") {
+        it["now"] = json!(why);
     }
     let changes: Vec<Value> =
         super::process::changes(&rep).take(3).map(|c| json!({"before": head(st(&c["before"]), 120), "after": head(st(&c["after"]), 160)})).collect();

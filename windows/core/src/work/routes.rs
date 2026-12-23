@@ -1,7 +1,7 @@
 //! 화면이 일을 다루는 주소(server/server.py 의 /jobs·/order·/worker, server/jobctl.py 의 잠시 멈추기).
 use super::desk::desk;
 use super::followup::{self, Config};
-use super::{control, folders, queue, remarks};
+use super::{control, folders, queue, remarks, waits};
 use crate::app::A;
 use crate::http::*;
 use crate::store::Row;
@@ -59,7 +59,7 @@ fn job(app: &A, rq: &Rq) -> Res {
     if !details.is_empty() {
         d["step_details"] = json!(details);
     }
-    if let Some(why) = desk(app).wait_of(jid).filter(|_| j.s("status") == "queued") {
+    if let Some(why) = waits::of(s, jid).filter(|_| j.s("status") == "queued") {
         d["wait_why"] = json!(why);
     }
     // 미션으로 나눈 일은 딸린 미션이 쓴 것까지

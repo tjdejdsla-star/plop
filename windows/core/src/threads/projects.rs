@@ -4,7 +4,7 @@
 use super::card::cards;
 use super::text::key;
 use crate::prelude::*;
-use crate::workfolders;
+use crate::{notice, permissions, workfolders};
 
 const NAME_MAX: usize = 32;
 const RENAME_MAX: usize = 40;
@@ -225,9 +225,11 @@ fn r_add(app: &A, rq: &Rq) -> Res {
 
 fn r_rename(app: &A, rq: &Rq) -> Res {
     let d = rq.json()?;
-    let out = rename(&app.store, st(&d["from"]), st(&d["to"]))?;
-    crate::project::rules::renamed(app, st(&out["from"]), st(&out["to"]));
-    Ok(out.into())
+    let done = rename(&app.store, st(&d["from"]), st(&d["to"]))?;
+    let (from, to) = (st(&done["from"]), st(&done["to"]));
+    crate::project::rules::renamed(app, from, to);
+    permissions::project_renamed(from, to).and_then(|()| notice::project_renamed(from, to)).map_err(|e| Bad::new(500, e))?;
+    Ok(done.into())
 }
 
 fn r_pin(app: &A, rq: &Rq) -> Res {
@@ -280,6 +282,18 @@ mod tests {
         assert_eq!(s.n("SELECT COUNT(*) FROM threads WHERE project='여행'", []), 2);
         assert_eq!(s.n("SELECT COUNT(*) FROM projects", []), 1);
         assert_eq!(rename(&s, "", "가").unwrap_err().msg, "이름이 비어 있어요.");
+    }
+
+    #[test]
+    fn a_renamed_project_keeps_its_level_and_its_silence() {
+        let _mine = crate::temp::data("renamed");
+        let plop = crate::testing::Plop::new();
+        crate::conf::save(json!({"perm_projects": {"여행": "manual"}, "notify": {"mute": {"projects": ["여행"], "threads": []}}})).unwrap();
+        touch(plop.store(), "여행", "on", "");
+        plop.call("POST", "/projects/rename", json!({"from": "여행", "to": "가족 여행"})).unwrap();
+        let now = crate::conf::get();
+        assert_eq!(now["perm_projects"], json!({"가족 여행": "manual"}));
+        assert_eq!(now["notify"]["mute"]["projects"], json!(["가족 여행"]));
     }
 
     #[test]

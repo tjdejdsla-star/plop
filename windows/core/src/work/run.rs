@@ -184,10 +184,14 @@ fn leave(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail) {
     handoff::leave(app, j.i("id"), &broken);
 }
 
+/// 여기까지 한 말을 남긴다. 이번에 한 말이 없으면 앞서 남긴 것을 그대로 둔다.
 fn keep_text(app: &A, jid: i64, text: &str) {
+    if text.trim().is_empty() {
+        return;
+    }
     let skip = text.chars().count().saturating_sub(4000);
     let tail: String = text.chars().skip(skip).collect();
-    app.store.update_job_quiet(jid, json!({"result_text": if tail.is_empty() { Value::Null } else { json!(tail) }}));
+    app.store.update_job_quiet(jid, json!({"result_text": tail}));
 }
 
 /// 넘길 AI 가 없다. 한도 때문이면 풀릴 때까지 쉬고, 아니면 까닭을 적고 멈춘다.

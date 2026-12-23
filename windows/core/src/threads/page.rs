@@ -81,6 +81,8 @@ pub struct Page {
     pub landed: HashMap<i64, Value>,
     /// X 로 내 차례에서 뺀 카드
     pub closed: Closed,
+    /// 줄에 선 일이 기다리는 까닭 {일: 까닭}
+    waits: Value,
     /// 일이 아니라 스레드에 붙은 물음(바깥 신호, 내 기능의 제안)의 내 차례 카드
     pub asked: HashMap<i64, Value>,
 }
@@ -111,6 +113,7 @@ impl Page {
         let _g = s.lock(); // 읽는 동안 일이 바뀌어 앞뒤가 어긋나지 않게
         p.read_jobs(s, ids, detail);
         p.read_status(s);
+        p.waits = crate::work::waits::all(s);
         p.asked = crate::signals::needs(s, ids);
         p.asked.extend(crate::addons::needs(s, ids));
         p.asked.extend(crate::extend::needs(s, ids));
@@ -164,6 +167,11 @@ impl Page {
         ids.sort_unstable();
         ids.dedup();
         ids
+    }
+
+    /// 줄에 선 일이 왜 기다리나.
+    pub fn why(&self, job: i64) -> Option<&str> {
+        self.waits[job.to_string()].as_str()
     }
 
     /// 이 스레드의 일 모두(거둔 것도).

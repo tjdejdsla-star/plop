@@ -20,6 +20,13 @@ struct Deed {
     var clock: Task<Void, Never>
 }
 
+/// 본체가 이미 한 일을 되돌리는 길. 그 말이 떠 있는 동안만 쓴다.
+struct Back {
+    var word: Int
+    var call: Call
+    var refresh: () -> Void
+}
+
 extension Plop {
     /// 되돌릴 수 있는 시간.
     static let undoTime = Duration.seconds(7)
@@ -28,8 +35,35 @@ extension Plop {
     ///
     ///     act(API.rename(thread: id, title), threads.bench.cover { … })
     @discardableResult
-    func act(_ call: Call, _ covers: Cover...) -> Task<Bool, Never> {
-        order.add(call) { [weak self] in await self?.settle(call, covers) ?? false }
+    func act(_ call: Call, _ covers: Cover...) -> Task<Bool, Never> { act(call) { echo in covers.forEach { $0(echo != nil) } } }
+
+    /// 보내고 답을 듣는다. 안 됐으면 `heard` 에 nil 이 간다.
+    /// 본체의 답에 든 말과 되돌리기는 여기서 알림이 된다. `saying` 과 `undo` 는 본체가 말하지 않았을 때의 것이다.
+    @discardableResult
+    func act(
+        _ call: Call, saying: String? = nil, undo: Call? = nil, refresh: @escaping () -> Void = {}, _ heard: @escaping (Echo?) -> Void
+    ) -> Task<Bool, Never> {
+        order.add(call) { [weak self] in
+            guard let self else { return false }
+            do throws(Fault) {
+                let echo = Echo(try await wire.tell(call))
+                heard(echo)
+                show(echo.line ?? saying, undo: echo.undo ?? undo, refresh)
+                return true
+            } catch {
+                heard(nil)
+                tell(error.line, .fault)
+                return false
+            }
+        }
+    }
+
+    private func show(_ line: String?, undo call: Call?, _ refresh: @escaping () -> Void) {
+        guard let call else {
+            if let line { tell(line) }
+            return
+        }
+        back = Back(word: tell(line ?? say("했어요"), .undo, for: Self.undoTime), call: call, refresh: refresh)
     }
 
     /// 묻지 않고 지운다. 7초 동안 되돌릴 수 있고, 그 뒤에야 본체에 보낸다.
@@ -45,8 +79,16 @@ extension Plop {
         deed = Deed(word: word, call: call, covers: covers, clock: clock)
     }
 
-    /// 방금 지운 것을 되돌린다.
-    public func undo() { takeDeed()?.covers.forEach { $0(false) } }
+    /// 방금 한 것을 되돌린다. 아직 보내지 않은 것이면 그만두고, 이미 한 것이면 되돌려 달라고 한다.
+    public func undo() {
+        guard let back, back.word == word?.id else {
+            takeDeed()?.covers.forEach { $0(false) }
+            return
+        }
+        self.back = nil
+        word = nil
+        act(back.call, refresh: back.refresh) { if $0 != nil { back.refresh() } }
+    }
 
     /// 앱이 닫히거나 뒤로 갈 때. 되돌리기를 기다리던 것까지, 누른 것을 다 보낼 때까지 기다린다.
     func commit() async {
@@ -54,7 +96,7 @@ extension Plop {
         await order.finish()
     }
 
-    private func act(_ deed: Deed) { _ = order.add(deed.call) { [weak self] in await self?.settle(deed.call, deed.covers) ?? false } }
+    private func act(_ deed: Deed) { act(deed.call) { echo in deed.covers.forEach { $0(echo != nil) } } }
 
     private func takeDeed() -> Deed? {
         guard let deed else { return nil }
@@ -64,28 +106,16 @@ extension Plop {
         return deed
     }
 
-    private func settle(_ call: Call, _ covers: [Cover]) async -> Bool {
-        do throws(Fault) {
-            try await wire.tell(call)
-            covers.forEach { $0(true) }
-            return true
-        } catch {
-            covers.forEach { $0(false) }
-            tell(error.line, .fault)
-            return false
-        }
-    }
-
-    /// 한 마디 띄운다. 되돌리기는 그 일이 끝날 때까지, 나머지는 읽을 만큼만.
+    /// 한 마디 띄운다. 되돌리기는 그 일이 끝날 때까지(`time` 이 없으면), 나머지는 읽을 만큼만.
     @discardableResult
-    func tell(_ text: String, _ kind: Word.Kind = .plain) -> Int {
+    func tell(_ text: String, _ kind: Word.Kind = .plain, for time: Duration? = nil) -> Int {
         words += 1
         let id = words
         word = Word(id: id, text: text, kind: kind)
         hush?.cancel()
-        guard kind != .undo else { return id }
+        guard kind != .undo || time != nil else { return id }
         hush = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(kind == .fault ? 6 : 3))
+            try? await Task.sleep(for: time ?? .seconds(kind == .fault ? 6 : 3))
             guard !Task.isCancelled, let self, word?.id == id else { return }
             word = nil
         }
