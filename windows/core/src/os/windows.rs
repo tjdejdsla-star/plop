@@ -218,13 +218,13 @@ pub fn trash(path: &Path) -> Result<(), String> {
 }
 
 /// 윈도우 화면의 말. 날짜와 돈의 나라(GetUserDefaultLocaleName)는 화면의 말과 다를 수 있어 쓰지 않는다.
-pub fn idle() -> Option<f64> {
-    let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
-    // SAFETY: 크기를 적어 둔 구조체 하나를 채우게 한다
-    let known = unsafe { GetLastInputInfo(&mut last) } != 0;
-    // SAFETY: 넘기는 것이 없다. 두 값 모두 켜진 뒤 49일마다 0 으로 돌아가서 감아 뺀다
-    let ticks = unsafe { GetTickCount() };
-    known.then(|| f64::from(ticks.wrapping_sub(last.dwTime)) / 1000.0)
+pub fn language() -> Option<String> {
+    use windows_sys::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
+    let mut buf = [0u16; 256];
+    let (mut many, mut size) = (0u32, buf.len() as u32);
+    // SAFETY: 마련한 자리와 크기를 준다. "ko-KR\0en-US\0\0" 모양으로 온다
+    let ok = unsafe { GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut many, buf.as_mut_ptr(), &mut size) } != 0;
+    (ok && many > 0).then(|| String::from_utf16_lossy(&buf[..2]).to_lowercase())
 }
 
 pub fn cp949(raw: &[u8]) -> Option<String> {
@@ -270,15 +270,6 @@ pub fn drives() -> Vec<PathBuf> {
     let roots = (0..26u8).filter(|i| letters >> i & 1 == 1).map(|i| format!("{}:\\", char::from(b'A' + i)));
     // SAFETY: 이름은 0 으로 끝난다
     roots.filter(|d| unsafe { GetDriveTypeW(wide(d).as_ptr()) } == FIXED).map(PathBuf::from).collect()
-}
-
-pub fn language() -> Option<String> {
-    use windows_sys::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
-    let mut buf = [0u16; 256];
-    let (mut many, mut size) = (0u32, buf.len() as u32);
-    // SAFETY: 마련한 자리와 크기를 준다. "ko-KR\0en-US\0\0" 모양으로 온다
-    let ok = unsafe { GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut many, buf.as_mut_ptr(), &mut size) } != 0;
-    (ok && many > 0).then(|| String::from_utf16_lossy(&buf[..2]).to_lowercase())
 }
 
 /// 판 번호는 레지스트리에서 읽는다: GetVersionEx 는 설명서(manifest)가 없는 프로그램에 옛 번호를 준다.
