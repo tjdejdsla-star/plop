@@ -224,6 +224,18 @@ private let rows: JSON = [
         #expect(sent?.path == "/projects/delete" && body(sent)["force"].on)
     }
 
+    @Test func deleting_a_project_first_learns_what_is_inside() async throws {
+        let rows: JSON = ["items": [["id": 1, "title": "숙소 찾기", "project": "여행", "phase": "run", "updated": 2]]]
+        let (plop, fake) = try await joined([:], answers: ["/workbench": rows])
+        #expect(plop.threads.bench.value == nil)
+        plop.delete(project: "여행")
+        try await until("무엇이 함께 가는지 말한다") { plop.word?.kind == .undo }
+        #expect(plop.word?.text.contains("1") == true && plop.threads.bench.value?.isEmpty == true)
+        await plop.commit()
+        let sent = fake.calls(.post).last
+        #expect(sent?.path == "/projects/delete" && body(sent)["force"].on)
+    }
+
     @Test func a_name_that_is_taken_makes_nothing_more() async throws {
         let (plop, fake) = try await joined([:])
         fake.refuse("/projects", 409, "같은 이름이 있어요.")

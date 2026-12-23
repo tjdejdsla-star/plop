@@ -24,7 +24,7 @@ import PlopData
     @ObservationIgnored private var asks = 0
     @ObservationIgnored private var watchers = 0
     /// 가진 것이 옛것일 수 있다.
-    @ObservationIgnored private var isStale = true
+    @ObservationIgnored private(set) var isStale = true
     /// 다시 가져와 달라는 말이 있었다.
     @ObservationIgnored private var isWanted = false
     @ObservationIgnored private var loading: Task<Void, Never>?
