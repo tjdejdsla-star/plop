@@ -18,6 +18,8 @@ use tokio_tungstenite::{connect_async_with_config, MaybeTlsStream, WebSocketStre
 const HOME: &str = "https://relay.sungdong.app";
 const FIRST_WAIT: u64 = 2;
 const LONGEST_WAIT: u64 = 60;
+/// 이만큼도 못 가고 끊긴 줄은 붙지 못한 것과 같이 센다. 받자마자 끊는 중계를 쉬지 않고 두드리지 않게.
+const STEADY: Duration = Duration::from_secs(5);
 /// 같은 열쇠로 다른 곳이 붙었을 때 쉬는 시간. 서로 밀어내지 않게 길게 둔다.
 const STEP_BACK: u64 = 120;
 const DIAL_LIMIT: Duration = Duration::from_secs(20);
@@ -77,27 +79,34 @@ pub async fn keep(app: A, link: Arc<Link>) {
             }
             continue;
         }
-        let rest = match dial(&link).await {
+        let (end, steady) = match dial(&link).await {
             Ok(ws) => {
-                wait = FIRST_WAIT;
+                let since = Instant::now();
                 link.relay_is(true, None);
                 let end = serve(&app, &link, ws, &mut turn).await;
                 link.relay_is(false, None);
-                match end {
-                    End::Unwanted | End::Slept => continue,
-                    End::Gone => 1,
-                    End::Replaced => {
-                        link.relay_is(false, Some("replaced".into()));
-                        link.log.note("다른 곳에서 같은 PC 키로 중계에 붙어서 잠시 물러남", "");
-                        STEP_BACK
-                    }
-                }
+                (end, since.elapsed() > STEADY)
             }
             Err(why) => {
                 link.relay_is(false, Some(why));
+                (End::Gone, false)
+            }
+        };
+        if steady {
+            wait = FIRST_WAIT;
+        }
+        let rest = match end {
+            End::Unwanted | End::Slept => continue,
+            End::Gone if steady => 1,
+            End::Gone => {
                 let now = wait;
                 wait = (wait * 2).min(LONGEST_WAIT);
                 now
+            }
+            End::Replaced => {
+                link.relay_is(false, Some("replaced".into()));
+                link.log.note("다른 곳에서 같은 PC 키로 중계에 붙어서 잠시 물러남", "");
+                STEP_BACK
             }
         };
         if nap(&mut turn, rest).await {

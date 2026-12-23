@@ -9,8 +9,6 @@ use crate::store::Row;
 use crate::util::*;
 use serde_json::{json, Value};
 
-/// 쓸 AI 가 하나도 없을 때(처음 켜서 아직 연결하지 않았을 때)
-const NO_AI: &str = "아직 연결된 AI 가 없어요. 설정 > AI 에서 하나를 설치하고 로그인한 뒤 다시 보내 주세요.";
 const AFTER_LIMIT: &str = "사용 한도 때문에 멈췄던 일이다. 하던 데서 이어서 끝까지 해 줘.";
 const LOST_FOLDER: &str = "작업 폴더가 이동했거나 바뀌었어요. ‘폴더 찾기’에서 다시 골라 주세요.";
 
@@ -102,12 +100,12 @@ fn nobody(app: &A, j: &Row, why: NoAi) {
         NoAi::Resting(until) => back_in_line(app, j, until),
         NoAi::None(why) => {
             let any = engines::all().iter().any(|e| e.available());
-            let error = if any { why } else { NO_AI.to_string() };
+            let error = if any { why } else { engines::missing_text() };
             ending::fail(app, j, &error, "");
             if !any {
                 // 대화에는 "일로 맡겼어요"만 남아 있어, 처음 쓰는 사람은 까닭을 볼 곳이 없다
-                let t = app.store.add_talk("hub", NO_AI, true, json!({"job": jid}));
-                app.store.set_talk(t, NO_AI, true, true, None);
+                let t = app.store.add_talk("hub", &error, true, json!({"job": jid}));
+                app.store.set_talk(t, &error, true, true, None);
             }
         }
     }
@@ -151,7 +149,7 @@ fn hand_over(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail) -> Before {
         }
         leave(app, j, c, took, fail);
     }
-    keep_text(app, jid, &took.out.text);
+    keep_text(app, jid, took.words());
     Before { label: c.pick.label.clone(), fail, why: short }
 }
 
@@ -167,7 +165,7 @@ fn leave(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail) {
         model: &c.pick.model,
         fail: word,
         err: &took.out.why,
-        text: &took.out.text,
+        text: took.words(),
         began: took.began,
         // 한도는 풀린 뒤 같은 대화를 이어도 된다
         dead: j.os("session_id").filter(|_| fail != Fail::Limit),
@@ -187,7 +185,7 @@ fn give_up(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail, before: Option
     let limited = before.is_some_and(|b| b.fail == Fail::Limit);
     if let Some((name, until)) = soonest(app).filter(|_| fail == Fail::Limit || limited) {
         app.store.note_quiet(jid, &rest_line(c, took, fail, &name, until, before));
-        keep_text(app, jid, &took.out.text);
+        keep_text(app, jid, took.words());
         if j.s("kind") != "review" {
             leave(app, j, c, took, Fail::Limit);
         }
@@ -200,7 +198,7 @@ fn give_up(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail, before: Option
         leave(app, j, c, took, fail);
     }
     steps::failed(app, jid, fail, false);
-    ending::fail(app, j, &ending::reason(app, j, c, took, fail), &took.out.text);
+    ending::fail(app, j, &ending::reason(app, j, c, took, fail), took.words());
 }
 
 /// 풀리는 때까지 줄에서 기다리게 한다.

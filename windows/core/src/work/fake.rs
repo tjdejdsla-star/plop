@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 #[derive(Clone, Debug)]
 pub struct Call {
     pub engine: String,
+    pub model: String,
     pub job: i64,
     pub prompt: String,
     pub resume: Option<String>,
@@ -22,6 +23,8 @@ type Act = Arc<dyn Fn(&Req, &mut dyn FnMut(Event), &Stop) -> Outcome + Send + Sy
 
 pub struct Fake {
     name: &'static str,
+    /// 앞에서부터 고른다. 쉬는 모델은 건너뛴다
+    models: Vec<String>,
     act: Act,
     calls: Arc<Mutex<Vec<Call>>>,
 }
@@ -35,7 +38,12 @@ pub struct Fakes {
 
 impl Fakes {
     pub fn add(&self, name: &'static str, act: impl Fn(&Req, &mut dyn FnMut(Event), &Stop) -> Outcome + Send + Sync + 'static) {
-        self.list.lock().push(Arc::new(Fake { name, act: Arc::new(act), calls: self.calls.clone() }));
+        self.add_with(name, &[], act);
+    }
+
+    pub fn add_with(&self, name: &'static str, models: &[&str], act: impl Fn(&Req, &mut dyn FnMut(Event), &Stop) -> Outcome + Send + Sync + 'static) {
+        let models = models.iter().map(|m| m.to_string()).collect();
+        self.list.lock().push(Arc::new(Fake { name, models, act: Arc::new(act), calls: self.calls.clone() }));
     }
 
     pub fn calls(&self) -> Vec<Call> {
@@ -70,8 +78,17 @@ impl Engine for Fake {
     fn place(&self) -> Option<String> {
         None
     }
+    fn models(&self) -> Vec<String> {
+        self.models.clone()
+    }
     fn run(&self, _: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {
-        self.calls.lock().push(Call { engine: self.name.into(), job: req.job.unwrap_or(0), prompt: req.prompt.clone(), resume: req.resume.clone() });
+        self.calls.lock().push(Call {
+            engine: self.name.into(),
+            model: req.model.clone(),
+            job: req.job.unwrap_or(0),
+            prompt: req.prompt.clone(),
+            resume: req.resume.clone(),
+        });
         on(Event::Session(req.resume.clone().unwrap_or_else(|| format!("{}-{}", self.name, token(6)))));
         (self.act)(req, on, stop)
     }
@@ -88,7 +105,12 @@ pub fn choose(app: &A, want: &Want) -> Option<Result<Choice, String>> {
     let free = |f: &&Arc<Fake>| !want.skip.iter().any(|s| s == f.name) && engines::resting(app, f.name).is_none();
     let hit = list.iter().filter(free).find(|f| Some(f.name.to_string()) == name).or_else(|| list.iter().find(free));
     Some(match hit {
-        Some(f) => Ok(Choice { pick: Pick { engine: f.name.into(), label: f.label(), by: "card".into(), ..Default::default() }, engine: f.clone() }),
+        Some(f) => {
+            let tired = engines::resting_models(app, f.name);
+            let asked = want.engine.as_deref().and_then(|e| e.split_once(':')).filter(|(e, _)| *e == f.name).map(|(_, m)| m.to_string());
+            let model = asked.into_iter().chain(f.models.iter().cloned()).find(|m| !tired.iter().any(|(t, _)| m.contains(t.as_str()))).unwrap_or_default();
+            Ok(Choice { pick: Pick { engine: f.name.into(), label: f.label(), model, by: "card".into(), ..Default::default() }, engine: f.clone() })
+        }
         None => Err("쓸 수 있는 AI 가 없어요.".into()),
     })
 }

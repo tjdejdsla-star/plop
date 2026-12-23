@@ -92,10 +92,13 @@ pub(super) fn label(app: &A, line: &Line, out: &mut Value, auto: bool, by: &str,
     if !jobs.is_empty() {
         let me = reply.is_none().then(|| s.add_talk("me", &format!("{}{}", line.text.trim(), line.att), true, json!({})));
         let trace = trace(s, &jobs, me);
+        // 끝난 일에 이어 시킨 말은 바로 그 일의 스레드에서 보인다. 새 일의 말은 스레드가 정해질 때 붙는다
+        let on = jobs.iter().find(|p| p["followup"] == true).and_then(|p| threads::of(s, "job", int(&p["id"])));
+        let thread = line.here["thread"].as_i64().or(on);
         for (key, id) in [("me_id", me), ("trace_id", trace)] {
             if let Some(id) = id {
                 r[key] = json!(id);
-                if let Some(t) = line.here["thread"].as_i64() {
+                if let Some(t) = thread {
                     threads::attach(s, "talk", id, t);
                 }
             }

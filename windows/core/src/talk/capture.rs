@@ -2,7 +2,7 @@
 use super::{attach, once, Line};
 use crate::http::Peer;
 use crate::prelude::*;
-use crate::{engines, rules, threads};
+use crate::{engines, rules, threads, workfolders};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -35,6 +35,7 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str) -> Result<Value, Bad> {
         return bad(413, "글이 너무 길어요. 파일로 붙여 주세요.");
     }
     let perm = perm(&d["perm"])?;
+    let folder = workfolders::prepare(app, d)?;
     let to = agent(&app.store, d, &mut text);
     let (att, files) = attach::save(&d["files"])?;
     if let Some(to) = to {
@@ -43,7 +44,10 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str) -> Result<Value, Bad> {
             None => bad(404, "그런 에이전트는 없어요."),
         };
     }
-    let here = here(&app.store, d, &mut text, perm);
+    let mut here = here(&app.store, d, &mut text, perm);
+    if folder.is_object() {
+        here["folder"] = folder;
+    }
     let mode = if ["ask", "task"].contains(&st(&d["mode"])) { st(&d["mode"]) } else { "auto" };
     let want = Some(st(&d["engine"])).filter(|e| !e.is_empty() && engines::get(e.split(':').next().unwrap_or("")).is_some()).map(String::from);
     let line = Line { text, src: src.into(), mode: mode.into(), want, att, here: here.clone() };

@@ -13,6 +13,16 @@ const PUSHES: usize = 5;
 const PATHS: [&str; 9] = ["Path", "file_path", "path", "filePath", "AbsolutePath", "TargetFile", "target_file", "absolute_path", "DirectoryPath"];
 const COMMANDS: [&str; 4] = ["CommandLine", "command", "cmd", "commandLine"];
 
+/// 일 하나를 도는 동안 함께 들고 다니는 것.
+struct Line<'a> {
+    app: &'a A,
+    req: &'a Req,
+    stop: &'a Stop,
+    rpc: &'a mut Rpc,
+    on: &'a mut dyn FnMut(Event),
+    end: Instant,
+}
+
 /// 일 하나를 도는 동안 모으는 것.
 #[derive(Default)]
 struct Turn {
@@ -32,7 +42,7 @@ pub fn run(agy: &Agy, p: &Program, app: &A, req: &Req, on: &mut dyn FnMut(Event)
     let mut turn = Turn { usage: empty_usage(), ..Default::default() };
     let end = match Rpc::open(&mut cmd, stop) {
         Ok(mut rpc) => {
-            let end = turn.play(agy, app, req, &mut rpc, on, stop);
+            let end = turn.play(agy, &mut Line { app, req, stop, rpc: &mut rpc, on, end: started + req.limit });
             rpc.close();
             end
         }
@@ -55,9 +65,10 @@ fn push_on(why: &[String]) -> String {
 }
 
 impl Turn {
-    fn play(&mut self, agy: &Agy, app: &A, req: &Req, rpc: &mut Rpc, on: &mut dyn FnMut(Event), stop: &Stop) -> Result<(), (Fail, String)> {
+    fn play(&mut self, agy: &Agy, l: &mut Line) -> Result<(), (Fail, String)> {
         let lost = |why: String| (fault::classify(&why), why);
-        let can = rpc
+        let can = l
+            .rpc
             .call(
                 "initialize",
                 json!({"protocolVersion": 1, "clientCapabilities": {"fs": {"readTextFile": false, "writeTextFile": false}, "terminal": false},
@@ -65,17 +76,16 @@ impl Turn {
                 START,
             )
             .map_err(lost)?;
-        self.open(req, &can, rpc).map_err(lost)?;
-        on(Event::Session(self.session.clone()));
-        if let Some(m) = agy.chosen(req) {
+        self.open(l.req, &can, l.rpc).map_err(lost)?;
+        (l.on)(Event::Session(self.session.clone()));
+        if let Some(m) = agy.chosen(l.req) {
             // 모델 고르기는 아직 규약이 굳지 않았다. 안 되면 기본 모델로 간다
-            let _ = rpc.call("session/set_model", json!({"sessionId": self.session, "modelId": m}), Duration::from_secs(10));
+            let _ = l.rpc.call("session/set_model", json!({"sessionId": self.session, "modelId": m}), Duration::from_secs(10));
         }
-        let mut end = Instant::now() + req.limit;
-        let mut text = Agy::text(req);
+        let mut text = Agy::text(l.req);
         for _ in 0..=PUSHES {
             self.denied.clear();
-            self.turn(&text, app, req, rpc, on, stop, &mut end)?;
+            self.turn(&text, l)?;
             if self.denied.is_empty() {
                 break;
             }
@@ -98,19 +108,18 @@ impl Turn {
     }
 
     /// 한 번 시키고 그 차례가 끝날 때까지 듣는다.
-    #[allow(clippy::too_many_arguments)]
-    fn turn(&mut self, text: &str, app: &A, req: &Req, rpc: &mut Rpc, on: &mut dyn FnMut(Event), stop: &Stop, end: &mut Instant) -> Result<(), (Fail, String)> {
-        let mine = rpc.ask("session/prompt", json!({"sessionId": self.session, "prompt": [{"type": "text", "text": text}]}));
+    fn turn(&mut self, text: &str, l: &mut Line) -> Result<(), (Fail, String)> {
+        let mine = l.rpc.ask("session/prompt", json!({"sessionId": self.session, "prompt": [{"type": "text", "text": text}]}));
         loop {
-            if stop.is() {
+            if l.stop.is() {
                 return Err((Fail::Stopped, String::new()));
             }
-            if Instant::now() > *end {
-                return Err((Fail::Timeout, format!("{}초 안에 끝나지 않았어요.", req.limit.as_secs())));
+            if Instant::now() > l.end {
+                return Err((Fail::Timeout, format!("{}초 안에 끝나지 않았어요.", l.req.limit.as_secs())));
             }
-            match rpc.next(Duration::from_millis(500)) {
+            match l.rpc.next(Duration::from_millis(500)) {
                 Some(In::Answer(id, r)) if id == mine => {
-                    self.said(on);
+                    self.said(l.on);
                     let r = r.map_err(|why| (fault::classify(&why), why))?;
                     for (to, from) in [
                         ("input_tokens", "inputTokens"),
@@ -125,13 +134,13 @@ impl Turn {
                 }
                 Some(In::Ask { id, method, params }) if method == "session/request_permission" => {
                     let asked = Instant::now();
-                    let answer = self.permit(app, req, &params);
-                    rpc.answer(&id, answer);
-                    *end += asked.elapsed(); // 사람의 답을 기다린 시간은 일한 시간이 아니다
+                    let answer = self.permit(l.app, l.req, &params);
+                    l.rpc.answer(&id, answer);
+                    l.end += asked.elapsed(); // 사람의 답을 기다린 시간은 일한 시간이 아니다
                 }
-                Some(In::Ask { id, .. }) => rpc.refuse(&id),
-                Some(In::Tell { params, .. }) => self.update(&params["update"], on),
-                Some(In::End) => return Err((Fail::Down, rpc.last_words().unwrap_or_else(|| "Gemini 가 도중에 끝났어요.".into()))),
+                Some(In::Ask { id, .. }) => l.rpc.refuse(&id),
+                Some(In::Tell { params, .. }) => self.update(&params["update"], l.on),
+                Some(In::End) => return Err((Fail::Down, l.rpc.last_words().unwrap_or_else(|| "Gemini 가 도중에 끝났어요.".into()))),
                 _ => {}
             }
         }

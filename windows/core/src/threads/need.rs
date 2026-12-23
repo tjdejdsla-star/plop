@@ -1,7 +1,7 @@
 //! 내 차례(server/flow.py _need): 이 스레드에서 지금 사람이 할 것 하나. 허락, 시안 고르기, 올리기, 확인 부탁, 멈춘 일 차례로 본다.
 use super::page::{Page, ACTIVE};
-use super::stopped;
-use super::text::{plain, rx};
+use super::text::{plain, report, rx};
+use super::{show, stopped};
 use crate::conf;
 use crate::store::{Row, Store};
 use crate::util::*;
@@ -130,7 +130,7 @@ fn check(s: &Store, page: &Page, jobs: &[&Row]) -> Option<Value> {
         .filter(|r| r.s("kind") == "check" && r.s("title") != PICK_TITLE)
         .filter(|r| run <= r.f("created") + 1.0 && fin <= r.f("created") + 2.0 && status_of(jobs, r.i("job_id")) != "failed")
         .filter(|r| !waits_to_ship(s, r.i("job_id")))
-        .find_map(check_card)
+        .find_map(|r| check_card(r, jobs))
 }
 
 /// 아직 올리지 않은 결과를 써 보라고 부탁하지 않는다.
@@ -139,10 +139,12 @@ fn waits_to_ship(s: &Store, job: i64) -> bool {
 }
 
 /// 확인 부탁 한 장. 볼 것도 갈 곳도 없으면 내 차례로 올리지 않는다.
-fn check_card(r: &Row) -> Option<Value> {
+fn check_card(r: &Row, jobs: &[&Row]) -> Option<Value> {
     let det = r.json("detail");
+    let job = r.i("job_id");
+    let rep = jobs.iter().find(|j| j.i("id") == job).map_or(Value::Null, |j| report(j));
     let first = plain(r.s("note").split(" | ").next().unwrap_or(""), Some(240));
-    let shown: Vec<Value> = det["show"].as_array().into_iter().flatten().filter(|s| s.is_object()).take(4).cloned().collect();
+    let shown: Vec<Value> = det["show"].as_array().into_iter().flatten().filter(|s| s.is_object()).take(4).map(|s| show::fresh(job, &rep, s)).collect();
     let place = match &det["where"] {
         w if w.is_object() => w.clone(),
         _ if !truthy(&det) && !first.is_empty() => json!({"how": first}),

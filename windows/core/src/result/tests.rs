@@ -49,10 +49,10 @@ fn a_messy_answer_becomes_a_clean_result() {
     assert_eq!(d.fin.path.as_deref(), Some("작업실/drafts/보고 서.md"));
     assert_eq!(d.report["changes"], json!([{"before": "흩어진 표 세 개", "after": "한 장 보고서"}]));
     assert_eq!(d.report["missed"], "10월 자료는 비밀번호가 걸려 있어 넣지 못했어요");
-    assert_eq!(d.report["more"], json!(["직접 하실 것: 은행 사이트 로그인 · 통장 내역을 내려받아 주세요"]));
+    assert_eq!(d.report["more"], json!(["직접 하실 것: 은행 사이트 로그인 · 통장 내역을 내려받아 주세요 · 오늘"]));
     assert_eq!(d.report["judge"]["kind"], "risk");
     assert_eq!(d.report["dropped"], json!([{"title": "결과 확인하기"}]));
-    assert_eq!(d.mine, ["은행 사이트 로그인 | 통장 내역을 내려받아 주세요 | 오늘"]);
+    assert!(d.mine.is_empty());
     assert_eq!(d.next[0]["label"], "짧게 다듬기");
     assert_eq!(d.choices[0]["options"].as_array().unwrap().len(), 2);
     assert_eq!(d.choices[0]["rec"], 0);
@@ -91,4 +91,17 @@ fn a_quick_answer_keeps_only_the_answer() {
     let d = digest(&job(json!({"id": 1, "kind": "quick"})), "서울은 맑아요.\n요약: 맑아요\n파일: 없음");
     assert_eq!(d.fin.text.as_deref(), Some("서울은 맑아요."));
     assert!(d.report.is_null());
+}
+
+/// Mac 판의 문지기로 만든 기준 표와 견준다. 일부러 다르게 한 칸은 표에서 뺐다.
+#[test]
+fn reports_match_the_mac_app() {
+    let _room = room();
+    for r in parse(include_str!("gold.json")).as_array().unwrap() {
+        let (text, level) = (st(&r["text"]), Level::of(st(&r["level"])).unwrap());
+        let got = gate::gate(text, &lines::last(text, "요약").unwrap_or_default(), level).value(level);
+        for (k, want) in r["gold"].as_object().unwrap() {
+            assert_eq!(&got[k], want, "{k}: {text}");
+        }
+    }
 }

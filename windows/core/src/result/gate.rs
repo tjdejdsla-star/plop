@@ -12,7 +12,7 @@ pub const HEAD_MAX: usize = 120;
 pub const SIDE_MAX: usize = 60;
 pub const LINES: usize = 3;
 const HEAD_SENTENCES: usize = 3;
-const SAID_MAX: usize = 4500;
+pub const SAID_MAX: usize = 4500;
 const MORE_LEN: usize = 90;
 const SHOW_FILES: usize = 6;
 const JUDGE_MAX: usize = 110;
@@ -90,15 +90,48 @@ pub struct Report {
     pub broken: bool,
     /// 바뀐 것 줄이 없다
     pub silent: bool,
+    /// 다듬기 앞에 걸린 것
+    pub found: Vec<Issue>,
+    /// 가벼운 AI 가 고쳐 썼다
+    pub rewritten: bool,
 }
+
+/// 걸린 것 하나(종류, 어디). 종류: lang 우리말이 아님, plain 어려운 말, long 김, nochange 바뀐 것이 비었음.
+pub type Issue = (&'static str, &'static str);
 
 /// 마지막 답을 읽고 규칙으로 다듬는다. summary 는 이미 꺼낸 요약.
 pub fn gate(text: &str, summary: &str, level: Level) -> Report {
-    let mut r = read(text, summary);
-    let said_it = lines::last(text, "요약").is_some();
-    if !said_it && (is_broken(&r.head) || is_broken(&r.said)) {
+    finish(read(text, summary, level), text, level)
+}
+
+/// 읽기만 한다. 걸린 것(found)이 있으면 finish 앞에 가벼운 AI 로 고쳐 쓸 수 있다.
+pub fn read(text: &str, summary: &str, level: Level) -> Report {
+    let mut r = Report { head: summary.into(), said: lines::last_words(text), ..Default::default() };
+    if lines::last(text, "요약").is_none() && (is_broken(&r.head) || is_broken(&r.said)) {
         let head = broken_head(if r.head.is_empty() { &r.said } else { &r.head });
         return Report { head: head.into(), said: head.into(), next: Some(vec![]), broken: true, ..Default::default() };
+    }
+    for [title, how, when] in lines::all(text, r"내가\s*할\s*일").iter().take(LINES).map(|s| lines::columns::<3>(s)) {
+        if mine_ok(&title) {
+            r.mine.push([title, how, when]);
+        } else if !title.is_empty() {
+            r.dropped.push(title);
+        }
+    }
+    r.silent = lines::raw(text, r"바뀐\s*것").is_empty();
+    r.changes = lines::all(text, r"바뀐\s*것").iter().filter_map(|s| lines::change(s)).take(LINES).collect();
+    r.evidence = lines::all(text, "근거").into_iter().take(LINES).collect();
+    r.missed = lines::last(text, r"못\s*한\s*것").unwrap_or_default();
+    let steps = lines::raw(text, "다음");
+    r.next = (!steps.is_empty()).then(|| next::clean(steps.iter().map(|s| Value::from(brand(s)))));
+    r.found = r.issues(level);
+    r
+}
+
+/// 읽은 보고를 규칙으로 마무리한다.
+pub fn finish(mut r: Report, text: &str, level: Level) -> Report {
+    if r.broken {
+        return r;
     }
     r.tidy(level);
     r.more = more(text, level, &r.mine);
@@ -108,25 +141,6 @@ pub fn gate(text: &str, summary: &str, level: Level) -> Report {
         // 판단과 같은 말은 '더 알아둘 것'에서 뺀다
         r.more.retain(|m| norm(m) != n && !(n.chars().count() > 12 && (norm(m).contains(&n) || n.contains(&norm(m)))));
     }
-    r
-}
-
-fn read(text: &str, summary: &str) -> Report {
-    let mut r = Report { head: summary.into(), said: lines::last_words(text), ..Default::default() };
-    for [title, how, when] in lines::all(text, r"내가\s*할\s*일").iter().take(LINES).map(|s| lines::columns::<3>(s)) {
-        if mine_ok(&title) {
-            r.mine.push([title, how, when]);
-        } else if !title.is_empty() {
-            r.dropped.push(title);
-        }
-    }
-    let raw = lines::raw(text, r"바뀐\s*것");
-    r.silent = raw.is_empty();
-    r.changes = lines::all(text, r"바뀐\s*것").iter().filter_map(|s| lines::change(s)).take(LINES).collect();
-    r.evidence = lines::all(text, "근거").into_iter().take(LINES).collect();
-    r.missed = lines::last(text, r"못\s*한\s*것").unwrap_or_default();
-    let steps = lines::raw(text, "다음");
-    r.next = (!steps.is_empty()).then(|| next::clean(steps.iter().map(|s| Value::from(brand(s)))));
     r
 }
 
@@ -161,8 +175,8 @@ impl Report {
         }
     }
 
-    /// 걸리는 것: [(종류, 어디)]. 비면 좋은 보고다.
-    pub fn issues(&self, level: Level) -> Vec<(&'static str, &'static str)> {
+    /// 걸리는 것. 비면 좋은 보고다.
+    pub fn issues(&self, level: Level) -> Vec<Issue> {
         let changes: Vec<String> = self.changes.iter().map(|c| format!("{} {}", c.before, c.after)).collect();
         let mut out = vec![];
         let parts: [(&str, Vec<&String>); 4] =
@@ -187,23 +201,37 @@ impl Report {
         out
     }
 
+    /// 고쳐 쓴 까닭의 종류. 규칙으로만 다듬었으면 비어 있다.
+    pub fn fixed(&self) -> Vec<&'static str> {
+        let mut kinds: Vec<&str> = self.found.iter().filter(|_| self.rewritten).map(|i| i.0).collect();
+        kinds.sort();
+        kinds.dedup();
+        kinds
+    }
+
     pub fn value(&self, level: Level) -> Value {
         let places = level.places();
-        let left: Vec<String> = self.issues(level).iter().map(|(k, w)| format!("{k}:{w}")).collect();
+        let names = |list: &[Issue]| list.iter().map(|(k, w)| format!("{k}:{w}")).collect::<Vec<_>>();
+        // 바뀐 것이 없는 일도 있다. 줄이 없던 것은 남은 흠으로 세지 않는다
+        let left: Vec<Issue> = self.issues(level).into_iter().filter(|i| i.0 != "nochange").collect();
         let mut v = json!({
             "v": 1, "level": level.id(), "head": self.head,
             "changes": self.changes.iter().map(|c| json!({"before": c.before, "after": c.after})).collect::<Vec<_>>(),
             "evidence": self.evidence, "missed": self.missed,
             "mine": self.mine.iter().map(|m| json!({"title": m[0], "note": m[1], "when": m[2]})).collect::<Vec<_>>(),
             "dropped": self.dropped.iter().map(|t| json!({"title": t})).collect::<Vec<_>>(),
-            "gate": {"issues": left, "by": "rule", "ok": left.is_empty()},
+            "gate": {"issues": names(&self.found), "fixed": self.fixed(), "by": if self.rewritten { "model" } else { "rule" }, "ok": left.is_empty()},
         });
+        if !left.is_empty() {
+            v["gate"]["left"] = json!(names(&left));
+        }
         if self.broken {
             v["broken"] = json!(true);
         }
         if !self.said.is_empty() {
-            v["said_blocks"] = json!(blocks::blocks(&self.said, places, None).into_iter().take(120).collect::<Vec<_>>());
-            v["said"] = json!(say(&plain::md_plain(&self.said, places)));
+            let said = say(&self.said);
+            v["said_blocks"] = json!(blocks::blocks(&said, places, None).into_iter().take(120).collect::<Vec<_>>());
+            v["said"] = json!(plain::md_plain(&said, places));
         }
         if let Some(n) = &self.next {
             v["next"] = json!(n);
@@ -239,7 +267,7 @@ fn more(text: &str, level: Level, mine: &[[String; 3]]) -> Vec<String> {
             out.push(s);
         }
     }
-    let own = mine.iter().map(|m| format!("직접 하실 것: {}", m[..2].iter().filter(|x| !x.is_empty()).cloned().collect::<Vec<_>>().join(" · ")));
+    let own = mine.iter().map(|m| format!("직접 하실 것: {}", m.iter().filter(|x| !x.is_empty()).cloned().collect::<Vec<_>>().join(" · ")));
     own.chain(out).collect()
 }
 

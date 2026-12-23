@@ -2,6 +2,7 @@
 //! 로그인은 그 회사가 여는 브라우저 창에서 사용자가 누른다. plop 은 계정이나 암호를 보지 않는다.
 use super::find::{self, Program};
 use super::link::{self, Busy, Links, Maker};
+use super::warm;
 use crate::app::{App, A};
 use crate::http::{bad, Bad};
 use crate::os::proc::{self, Proc};
@@ -29,6 +30,7 @@ pub fn begin(app: &A, id: &str, what: &str) -> Result<Value, Bad> {
             let app = app.clone();
             App::thread("AI 연결", move || {
                 let note = run(&app, m, what).err().unwrap_or_default();
+                warm::close(&app); // 앞 로그인으로 켜 둔 것
                 link::scan(&app);
                 app.of::<Links>().busy.lock().insert(m.id, Busy { what, done: true, note });
                 app.store.changed();
