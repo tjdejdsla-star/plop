@@ -45,8 +45,7 @@ pub struct Pick {
 
 /// 고른다. 쓸 수 있는 AI 가 없으면 화면에 보일 까닭.
 pub fn pick(app: &A, role: Role, want: &Want) -> Result<Pick, String> {
-    let _ = app;
-    let first = crate::engines::chain(role, want.engine.as_deref()).into_iter().find(|(e, _)| !want.skip.iter().any(|s| s == e.name()));
+    let first = crate::engines::chain(app, role, want.engine.as_deref()).into_iter().find(|(e, _)| !want.skip.iter().any(|s| s == e.name()));
     let Some((e, model)) = first else {
         return Err("지금 쓸 수 있는 AI 가 없어요. 설정 > AI 에서 연결해 주세요.".into());
     };
