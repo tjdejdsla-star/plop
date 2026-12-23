@@ -360,5 +360,6 @@
   "새 판 %@ 을 받고 있어요": "Downloading %@",
   "새 판을 확인하지 못했어요": "Couldn’t check for a new version",
   "새 판이 있는지 보고 있어요": "Checking for a new version",
-  "앱이 %@ 판으로 다시 켜져요": "The app will reopen as version %@"
+  "앱이 %@ 판으로 다시 켜져요": "The app will reopen as version %@",
+  "무엇이 이상한지 적을 새 스레드를 열어요": "Opens a new thread where you can say what’s wrong"
 }

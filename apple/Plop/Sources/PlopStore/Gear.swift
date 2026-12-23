@@ -87,7 +87,7 @@ extension Plop {
     /// 받은 것을 다 살펴봤는지.
     public func draft(_ id: String) async -> ToolDraft? { try? await wire.ask(API.draft(id)) }
     public func settle(draft: ToolDraft, attach: Bool) async -> Bool {
-        let isDone = await act(API.settle(draft: draft.id, attach: attach), gear.tools.cover { _ in }).value
+        let isDone = await act(API.settle(draft: draft.id, attach: attach), gear.tools.cover { $0.waiting.removeAll { $0 == draft.id } }).value
         return isDone
     }
 

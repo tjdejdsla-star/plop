@@ -7837,6 +7837,16 @@
         }
       }
     },
+    "무엇이 이상한지 적을 새 스레드를 열어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens a new thread where you can say what’s wrong"
+          }
+        }
+      }
+    },
     "무엇이든 맡겨 보세요": {
       "localizations": {
         "en": {
