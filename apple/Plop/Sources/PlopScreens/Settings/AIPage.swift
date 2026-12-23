@@ -83,7 +83,7 @@ private struct FamilyRow: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Row(family.engine.name, sub: family.line, action: open) { EngineDot(family.engine.ai.dot).frame(width: Mark.slot) } tail: { EmptyView() }
+            Row(family.engine.name, sub: family.line, action: open) { EngineDot(family.engine.ai.dot).frame(width: Mark.slot).accessibilityHidden(true) } tail: { EmptyView() }
             control
             Button(action: open) {
                 Glyph(.next, 11, .semibold).foregroundStyle(Tone.trace)

@@ -21,7 +21,7 @@ impl Store {
         }
         let hit = self.update_job_if(j.i("id"), j.s("status"), f);
         if hit {
-            crate::threads::again(self, &cur, text);
+            crate::threads::again(self, &cur, text, label.is_none());
         }
         hit
     }

@@ -22,7 +22,7 @@ fn no_procs() -> Vec<crate::os::Process> {
 }
 
 /// 윈도우 PC 한 대: 사용자 user, 작업 폴더 D:\Work, 작업실 D:\Work\작업실.
-fn windows() -> Ground {
+pub fn windows() -> Ground {
     let mut env = HashMap::new();
     for (k, v) in [
         ("USERPROFILE", r"C:\Users\user"),
@@ -49,7 +49,7 @@ fn windows() -> Ground {
 }
 
 /// 리눅스와 맥처럼 / 로 적는 곳(파이썬 판의 시험 자료를 그대로 쓴다).
-fn unix() -> Ground {
+pub fn unix() -> Ground {
     let env = [("HOME".to_string(), "/Users/me".to_string())].into_iter().collect();
     fill(Style::Unix, env, ["/Users/me", "/Users/me/Work", "/Users/me/Work/_AI작업실"], &["/Users/me/Work/_AI작업실/projects/plop/data"], "/Users/me/.hub")
 }

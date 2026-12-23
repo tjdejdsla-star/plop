@@ -40,12 +40,13 @@ class Target:
         self.role, self.name = node["r"], name(node)
         self.how, self.scroll, self.path = how, scroll, tuple(path)
         self.box, self.window, self.enabled = node["f"], node["w"], node["e"]
-        self.help = node["h"]
+        self.is_chosen = node.get("c", False)
         self.more = more or {}
 
     @property
     def kind(self):
-        return {"right": "오른쪽 단추", "pick": "메뉴 줄", "key": "글쇠", "hold": "길게 누르기", "swipe": "밀기", "drag": "끌기", "enter": "돌아옴 글쇠"}.get(
+        return {"right": "오른쪽 단추", "pick": "메뉴 줄", "key": "글쇠", "hold": "길게 누르기", "swipe left": "왼쪽으로 밀기", "swipe right": "오른쪽으로 밀기",
+                "edge": "화면 끝에서 밀기", "hover": "마우스 올리기", "drag": "끌기", "enter": "돌아옴 글쇠"}.get(
             self.how, KINDS.get(self.role, "누를 것")
         )
 
@@ -57,7 +58,16 @@ class Target:
         return " › ".join([*(t.name or "(이름 없음)" for t in self.path), own])
 
     @property
+    def is_like(self):
+        """똑같이 생긴 여럿 가운데 하나인가. 손짓으로 나오는 메뉴는 줄마다 같다."""
+        return bool(self.more.get("like")) or self.how in ("right", "hold", "hover", "swipe left", "swipe right")
+
+    @property
     def mark(self):
+        parent = self.path[-1] if self.path else None
+        if parent and parent.is_like:
+            # 닮은 줄마다 같은 메뉴가 나온다. 메뉴의 줄은 이름마다 한 번이면 된다
+            return self.how, self.role, plain(self.name), parent.how, parent.role, round(parent.box[0] / 8), len(self.path)
         down = self.scroll["y"] if self.scroll else self.box[1]
         return self.how, self.role, self.name, round(self.box[0] / 8), round(down / 12), self.more.get("keys"), tuple(t.mark for t in self.path)
 

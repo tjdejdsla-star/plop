@@ -31,6 +31,17 @@ public struct TurnCard: View {
 extension EnvironmentValues {
     /// 여러 장이 놓인 곳에서 지금 답할 카드. 단추의 뜻을 한 번만 풀어 적고, 고르는 줄에 글쇠 번호를 보인다.
     @Entry var isFirstTurn = false
+    /// 아이폰이 직접 하는 일(캘린더에 넣기, 문자 쓰기 …). 아이폰 앱이 깔아 준다. 없으면 어디서 누를지만 말한다.
+    @Entry public var phoneHand: PhoneHand?
+}
+
+/// 카드의 `phone` 단추를 받아 이 폰에서 하고, 못 하면 까닭을 돌려준다. 결과를 본체에 알리는 것까지 맡는다.
+public struct PhoneHand {
+    let run: (Need.Act.Move, Turn) async -> String?
+
+    public init(_ run: @escaping (Need.Act.Move, Turn) async -> String?) {
+        self.run = run
+    }
 }
 
 private struct TurnFace: View {
@@ -39,6 +50,7 @@ private struct TurnFace: View {
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @Environment(\.isFirstTurn) private var isFirst
+    @Environment(\.phoneHand) private var hand
     /// 이 기기에서 할 수 없는 단추를 눌렀을 때 까닭 한 줄.
     @State private var cannot: String?
 
@@ -131,7 +143,8 @@ private struct TurnFace: View {
 
     private func press(_ act: Need.Act) {
         guard Press.take() else { return }
-        switch plop.press(act, on: turn) {
+        let left = plop.press(act, on: turn)
+        switch left {
         case .write:
             if let thread = turn.thread {
                 plop.pens[.thread(thread)].isTyping = true
@@ -140,8 +153,10 @@ private struct TurnFace: View {
                 plop.pens[.job(job)].isTyping = true
                 go(.result(job))
             }
-        case .phone: withAnimation(Move.small) { cannot = say("아이폰 plop 에서 눌러 주세요") }
-        case .some, .none: break
+        case .phone:
+            guard let hand, let left else { return withAnimation(Move.small) { cannot = say("아이폰 plop 에서 눌러 주세요") } }
+            Task { cannot = await hand.run(left, turn) }
+        default: break
         }
     }
 }

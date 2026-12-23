@@ -49,23 +49,70 @@ fn one(s: &mut Site, job: i64, out: &mut Undone) {
     }
 }
 
-/// 한 번 합친 것을 되돌린다. 원본에서 이미 사라진 것이면 false.
-fn back(origin: &Path, r: &mut Round, job: i64) -> Result<bool, String> {
-    let g = git(origin);
-    let cur = g.word(&["symbolic-ref", "--quiet", "--short", "HEAD"]);
-    if cur.as_deref() != Some(r.branch.as_str()) {
+/// 원본이 그 가지에 있고 하다 만 것이 없나.
+fn stands(origin: &Path, branch: &str) -> Result<(), String> {
+    let cur = git(origin).word(&["symbolic-ref", "--quiet", "--short", "HEAD"]);
+    if cur.as_deref() != Some(branch) {
         return Err(format!("원본 폴더가 다른 가지({})에 있어서", cur.unwrap_or_else(|| "가지 없음".into())));
     }
     if safe::busy(origin) {
         return Err("원본 폴더에서 하던 합치기가 끝나지 않아서".into());
     }
+    Ok(())
+}
+
+/// 한 번 합친 것을 되돌린다. 원본에서 이미 사라진 것이면 false.
+fn back(origin: &Path, r: &mut Round, job: i64) -> Result<bool, String> {
+    stands(origin, &r.branch)?;
+    let g = git(origin);
     if !g.ok(&["merge-base", "--is-ancestor", &r.merge, "HEAD"]) {
         r.reverted = Some("gone".into());
         return Ok(false);
     }
+    r.reverted = revert(origin, job, &["-m", "1", &r.merge])?;
+    r.reverted_at = Some(now());
+    Ok(true)
+}
+
+/// 되돌린 것을 다시 넣는다: 되돌린 커밋을 되돌린다.
+pub fn redo(app: &A, rec: &mut Rec) -> Undone {
+    let (mut out, job) = (Undone::default(), rec.job);
+    for s in rec.sites.iter_mut().filter(|s| s.state == State::Undone) {
+        app.of::<Sites>().on_repo(s.origin.clone(), || again(s, job, &mut out));
+    }
+    if out.done.is_empty() && out.failed.is_empty() {
+        out.failed.push("다시 넣을 것이 없어요".into());
+    }
+    out
+}
+
+fn again(s: &mut Site, job: i64, out: &mut Undone) {
+    for r in &mut s.rounds {
+        let Some(gone) = r.reverted.clone().filter(|c| c != "gone") else { continue };
+        let ready = stands(&s.origin, &r.branch);
+        match ready.and_then(|()| revert(&s.origin, job, &[&gone])) {
+            Ok(_) => {
+                (r.reverted, r.reverted_at) = (None, None);
+                out.done.push(format!("{}: 되돌린 것을 다시 넣었어요(파일 {}개)", s.name, r.files.len()));
+            }
+            Err(why) => {
+                out.failed.push(format!("{}: {why} 다시 넣지 못했어요", s.name));
+                break;
+            }
+        }
+    }
+    if s.rounds.iter().any(|r| r.reverted.is_none()) {
+        s.settled(State::Merged);
+    }
+}
+
+/// 되돌리는 커밋 하나를 얹고 그 번호를 준다. 안 되면 원본은 그대로다.
+fn revert(origin: &Path, job: i64, what: &[&str]) -> Result<Option<String>, String> {
+    let g = git(origin);
     safe::backup(origin, job, "되돌리기 전");
     let mut args = name_tag(origin);
-    args.extend(["revert", "-m", "1", "--no-edit", &r.merge]);
+    args.extend(["revert", "--no-edit"]);
+    args.extend(what);
     let said = g.long(&args);
     if !said.ok() {
         // 시작도 못 했으면 물릴 것이 없다
@@ -80,7 +127,5 @@ fn back(origin: &Path, r: &mut Round, job: i64) -> Result<bool, String> {
         }
         .into());
     }
-    r.reverted = g.word(&["rev-parse", "HEAD"]);
-    r.reverted_at = Some(now());
-    Ok(true)
+    Ok(g.word(&["rev-parse", "HEAD"]))
 }

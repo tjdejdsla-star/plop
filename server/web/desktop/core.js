@@ -11,14 +11,15 @@ let node,ui,liveFeedTimer,paintTimer,toastTimer,contentRequest,inspectorRequest,
 const q=(selector,el=ui)=>el?.querySelector(selector), qa=(selector,el=ui)=>[...el.querySelectorAll(selector)];
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('plop.desktop.1.'+key))??fallback}catch{return fallback}};
 function write(key,data){try{ localStorage.setItem('plop.desktop.1.'+key,JSON.stringify(data)); }catch{}}
+const baseWidth=()=>clamp(256,Math.round(innerWidth*.156),300);
 const X={
   index:null, on:false, aux:'', pick:null, keep:null, offline:false, syncing:false, again:false, project:'', thread:0,
   at:-1, trail:[], tabs:[], room:null, log:null, limit:80, loading:true, loadError:'', activity:read('activity',false),
-  hidden:read('hidden',false), side:read('width',clamp(256,Math.round(innerWidth*.156),300)), split:read('split',.5), inspect:read('inspect',true),
+  hidden:read('hidden',false), side:read('width',baseWidth()), split:read('split',.5), inspect:read('inspect',true),
   subtle:read('subtle',false), folded:new Set(read('folded',[])), filter:'', find:'', tool:'', of:'', job:0,
   tab:read('inspector','preview'), file:'', panel:null, patch:null, trailFiles:[], folder:'', fileData:null,
   device:read('device','phone'), meta:read('meta2',false), compare:false, pin:false, locate:false,
-  activePanel:'main', term:null, terms:null, owner:0, popup:null, focused:null, fetchSeq:0, contentSeq:0, panelSeq:0,
+  activePanel:'main', term:null, terms:null, owner:0, asked:0, popup:null, focused:null, fetchSeq:0, contentSeq:0, panelSeq:0,
   drafts:new Map(), positions:new Map(), pending:new Set(), decisions:new Set()
 };
 const phases={run:'하는 중',me:'내 차례',wait:'기다림',apply:'적용 대기',later:'나중에',new:'새 결과',done:'완료'};
@@ -101,6 +102,9 @@ function message(s,undo=null,label='되돌리기',ms=undo?7000:3200){
 const windowNote=wToast,newsNote=toast,covered=()=>!!q('.frame',SR)?.inert;
 wToast=(t,act,fn,ms)=>covered()?message(t,fn||null,act,ms):windowNote(t,act,fn,ms);
 toast=(t,act,fn,ms,lv)=>!covered()?newsNote(t,act,fn,ms,lv):/보기$/.test(act||'')?undefined:message(t,fn||null,act,ms||undefined);
+/* 한도에 닿은 것은 목록에 없는 소식이라 여기서도 띄우고, 이 화면의 설정을 연다 */
+const limitNote=tellLimit;
+tellLimit=t=>covered()?message(t,()=>preferences('use'),'보기'):limitNote(t);
 function failure(e,text='연결하지 못했어요. 다시 해 주세요'){
  return e?.plop&&e.message?e.message:text
 }
@@ -109,7 +113,7 @@ function empty(label,body='',action='',name=''){
  return `<div class="empty">${name?ic(name):''}<strong>${esc(label)}</strong>${body?'<p>'+esc(body)+'</p>':''}${action}</div>`
 }
 const noAI=()=>!!D.firstrun?.no_ai;
-const draft=()=>{const key=currentKey();if(!X.drafts.has(key))X.drafts.set(key,{text:'',files:[],engine:'',targets:[],room:'',whole:false,retry:null});return X.drafts.get(key)};
+const draft=()=>{const key=currentKey();if(!X.drafts.has(key))X.drafts.set(key,{text:keptTexts()[key]||'',files:[],engine:'',targets:[],room:'',whole:false,retry:null});return X.drafts.get(key)};
 const rowsHere=()=>X.thread?ids().filter(t=>t.id===X.thread):X.project?group(X.project):ids();
 const scopedJob=()=>X.job?(ids().find(t=>t.job===X.job)||item(X.owner)):item(X.thread);
 const asList=v=>Array.isArray(v)?v:[];

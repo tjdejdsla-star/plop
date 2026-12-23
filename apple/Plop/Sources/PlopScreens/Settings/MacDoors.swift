@@ -50,9 +50,9 @@ private struct DoorRow: View {
             if isOn == true {
                 Text(say("켜짐")).type(.sub).foregroundStyle(Tone.faint)
             } else {
-                GlassButton(isOn == nil ? say("열기") : say("켜기"), size: .small) { plop.open(access: door) }
+                let act = isOn == nil ? say("열기") : say("켜기")
+                GlassButton(act, size: .small) { plop.open(access: door) }.accessibilityLabel("\(title), \(act)")
             }
         }
-        .accessibilityElement(children: .combine)
     }
 }

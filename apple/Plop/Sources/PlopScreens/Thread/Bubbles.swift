@@ -14,7 +14,6 @@ struct MyBubble: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 5) {
-            if said.isRelayed { Text(say("프로젝트 방에서 전한 말")).type(.sub).foregroundStyle(Tone.faint) }
             if !said.media.isEmpty { Pictures(shows: said.media, side: .trailing) }
             BubbleHold(said: said, id: id, chat: chat, plop: plop, side: .leading) { isPicking in
                 VStack(alignment: .leading, spacing: 6) {
@@ -47,6 +46,7 @@ struct PlopBubble: View {
         VStack(alignment: .leading, spacing: 6) {
             BubbleHold(said: said, id: id, chat: chat, plop: plop, side: .trailing) { isPicking in
                 words(isPicking)
+                    .textLook(.talk)
                     .padding(.horizontal, TalkSize.side)
                     .padding(.vertical, TalkSize.words)
                     .waterPlate()
@@ -74,6 +74,17 @@ struct PlopBubble: View {
             Snippet(reading.writing(said, id: id), lines: 40)
         }
     }
+}
+
+extension Look {
+    /// 말풍선의 글. 내 말과 줄 사이가 같아 한 대화로 보인다.
+    static let talk: Look = {
+        var look = Look.plop
+        #if os(iOS)
+        look.leading = 1.5
+        #endif
+        return look
+    }()
 }
 
 /// 지금 쓰이는 글. 조각이 오면 늘어난 만큼만 읽는다.

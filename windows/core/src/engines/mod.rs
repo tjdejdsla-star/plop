@@ -47,6 +47,7 @@ pub use choices::when_ko;
 pub use claude::GATE;
 pub use codex::windows as codex_windows;
 pub use cool::{answered, limited, rest, rest_model, resting, resting_models, waits, wake};
+pub use fault::limit_notice;
 pub use link::{claude_command, connections, down_text, login_text, missing_text, none_ready, poke, signed_out};
 pub use resume::resume;
 pub use set::{all, built_in, chain, confs, get, listed, name_of, overview};

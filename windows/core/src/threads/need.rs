@@ -1,8 +1,14 @@
-//! 내 차례(server/flow.py _need): 이 스레드에서 지금 사람이 할 것 하나. 허락, 시안 고르기, 올리기, 확인 부탁, 멈춘 일 차례로 본다.
+//! 내 차례: 이 스레드에서 지금 사람이 할 것 하나. 허락, 고르기, 시안, 올리기, 확인 부탁, 멈춘 일, 원본에 못 합친 것, 건너뛴 일 차례로 본다.
+//! 허락과 고르기와 올리기의 카드 모양은 turn/card 가 만든다.
 use super::page::{Page, ACTIVE};
 use super::text::{plain, report, rx};
 use super::{show, stopped};
+use crate::choice;
+use crate::ship::KIND as SHIP;
+use crate::site::{self, landed};
 use crate::store::{outlives, Row, Store};
+use crate::turn::card::{is_ship, of as card};
+use crate::turn::missed;
 use crate::util::*;
 use serde_json::{json, Value};
 
@@ -10,9 +16,6 @@ rx!(ASKING, r"(주세요|주실래요|봐요|보세요|돼요|되나요|할까�
 rx!(CHECK_WORD, r"\s*(을|를)?\s*(확인|점검|살펴보기|보기)\s*(하기|해 주세요|해주세요)?\s*$");
 rx!(CHECKING, r"(확인|점검)\s*하기$");
 
-/// 고르기 카드는 choice 가, 올리기 카드는 아래 ship 이 따로 본다.
-const CHOICE: &str = "고르기";
-const SHIP: &str = "올리기";
 /// 일이 시안을 내고 남긴 확인 부탁의 제목. 시안 카드가 따로 보인다.
 const PICK_TITLE: &str = "시안 고르기";
 
@@ -20,18 +23,29 @@ const PICK_TITLE: &str = "시안 고르기";
 pub fn need(s: &Store, page: &Page, jobs: &[&Row]) -> Value {
     let live = jobs.iter().any(|j| ACTIVE.contains(&j.s("status")));
     let asks = open_asks(page, jobs);
+    let last = || jobs.last().filter(|_| !live);
     ask(&asks, jobs)
-        .or_else(|| choice(&asks))
+        .or_else(|| asks.iter().find(|a| a.s("kind") == choice::KIND))
+        .map(|a| card(s, a))
         .or_else(|| draft(page, jobs))
-        .or_else(|| ship(&asks, jobs))
+        .or_else(|| ship(&asks, jobs).map(|a| card(s, a)))
         .or_else(|| (!live).then(|| check(s, page, jobs)).flatten())
-        .or_else(|| (!live).then(|| stuck(s, jobs)).flatten())
+        .or_else(|| last().and_then(|j| stuck(s, page, j)))
+        .or_else(|| jobs.iter().rev().filter(|_| !live).find_map(|j| landed::need(j.i("id"), page.landed.get(&j.i("id"))?, &page.closed)))
+        .or_else(|| last().and_then(|j| missed::need(page, j)))
         .unwrap_or(Value::Null)
 }
 
+/// 합치기 물음은 옛 화면의 것이다. 카드는 자리의 기록에서 만든다(site/landed).
 fn open_asks<'a>(page: &'a Page, jobs: &[&Row]) -> Vec<&'a Row> {
     let t = now();
-    let mut out: Vec<&Row> = page.family(jobs).iter().filter_map(|i| page.asks.get(i)).flatten().filter(|a| a.of("expires").is_none_or(|e| t < e)).collect();
+    let mut out: Vec<&Row> = page
+        .family(jobs)
+        .iter()
+        .filter_map(|i| page.asks.get(i))
+        .flatten()
+        .filter(|a| a.of("expires").is_none_or(|e| t < e) && a.s("kind") != site::ASK)
+        .collect();
     out.sort_by_key(|a| a.i("id"));
     out.dedup_by_key(|a| a.i("id"));
     out
@@ -41,80 +55,29 @@ fn status_of<'a>(jobs: &[&'a Row], id: i64) -> &'a str {
     jobs.iter().find(|j| j.i("id") == id).map_or("", |j| j.s("status"))
 }
 
-fn is_ship(a: &Row) -> bool {
-    a.s("kind") == SHIP || truthy(&a.json("more")["ship"])
-}
-
-fn answer(id: &str, label: &str, ask: i64, allow: bool) -> Value {
-    json!({"id": id, "label": label, "call": {"path": format!("/ask/{ask}"), "body": {"allow": allow}}})
-}
-
-fn note(a: &Row) -> Value {
-    match plain(a.s("why"), Some(120)) {
-        w if w.is_empty() => Value::Null,
-        w => json!(w),
-    }
-}
-
 /// 허락 카드.
-fn ask(asks: &[&Row], jobs: &[&Row]) -> Option<Value> {
-    let a = asks.iter().find(|a| {
+fn ask<'a, 'b>(asks: &'b [&'a Row], jobs: &[&Row]) -> Option<&'b &'a Row> {
+    asks.iter().find(|a| {
         let over = ["done", "canceled"].contains(&status_of(jobs, a.i("job_id"))) && !a.b("blocking") && !outlives(a);
-        a.s("kind") != CHOICE && !is_ship(a) && !over
-    })?;
-    let more = a.json("more");
-    let label = |k: &str, or: &str| head(more[k].as_str().filter(|l| !l.is_empty()).unwrap_or(or), 12);
-    let id = a.i("id");
-    let acts = if a.b("mac") {
-        vec![]
-    } else {
-        vec![answer("allow", &label("yes_label", "허용"), id, true), answer("deny", &label("no_label", "거절"), id, false)]
-    };
-    let text = more["say"].as_str().filter(|t| !t.is_empty()).unwrap_or(a.s("title"));
-    Some(json!({"kind": "ask", "text": plain(text, Some(80)), "note": note(a), "acts": acts, "ref": format!("ask:{id}"), "step": "확인하기"}))
-}
-
-/// 일이 하다가 물은 것. 고르는 것마다 고르면 어떻게 되는지(sub)와 추천(rec)을 함께 보인다.
-fn choice(asks: &[&Row]) -> Option<Value> {
-    let a = asks.iter().find(|a| a.s("kind") == CHOICE)?;
-    let (id, more) = (a.i("id"), a.json("more"));
-    let best = more["rec"].as_i64().unwrap_or(0);
-    let options = more["options"].as_array().into_iter().flatten().enumerate();
-    let acts: Vec<Value> = options
-        .map(|(n, o)| {
-            let mut act = json!({"id": format!("o{n}"), "label": o["label"], "call": {"path": format!("/ask/{id}"), "body": {"pick": n}}});
-            if truthy(&o["does"]) {
-                act["sub"] = o["does"].clone();
-            }
-            if n as i64 == best {
-                act["rec"] = json!(true);
-            }
-            act
-        })
-        .collect();
-    let text = more["say"].as_str().filter(|t| !t.is_empty()).unwrap_or(a.s("title"));
-    let why = a.os("why").filter(|w| !w.is_empty());
-    Some(json!({"kind": "ask", "form": "choose", "text": text, "note": why, "acts": acts, "ref": format!("ask:{id}"), "step": "고르기", "job": a.v("job_id")}))
+        a.s("kind") != choice::KIND && !is_ship(a) && !over
+    })
 }
 
 /// 시안 여럿 가운데 고르기.
 fn draft(page: &Page, jobs: &[&Row]) -> Option<Value> {
     jobs.iter().rev().find_map(|j| {
         let rec = page.drafts.get(&j.i("id")).filter(|r| r["state"] == "open")?;
+        if page.closed.has(&format!("job:{}", j.i("id")), j.f("finished")) {
+            return None;
+        }
         let n = rec["items"].as_array().map(Vec::len).filter(|n| *n > 0)?;
         Some(json!({"kind": "pick", "text": format!("시안 {n}개 가운데 하나를 골라 주세요"), "acts": [], "open": "drafts", "ref": format!("job:{}", j.i("id")), "step": "시안 고르기"}))
     })
 }
 
-/// 다 만든 것을 올릴지.
-fn ship(asks: &[&Row], jobs: &[&Row]) -> Option<Value> {
-    let a = asks.iter().find(|a| is_ship(a) && (a.b("blocking") || !ACTIVE.contains(&status_of(jobs, a.i("job_id")))))?;
-    let more = a.json("more");
-    let what = plain(more["does"][0].as_str().filter(|t| !t.is_empty()).unwrap_or(a.s("what")), Some(60));
-    let text = if what.is_empty() { "올릴까요?".to_string() } else { format!("올릴까요? {what}") };
-    let id = a.i("id");
-    let acts = [answer("ship", "올리기", id, true), answer("later", "나중에", id, false)];
-    Some(json!({"kind": "ship", "text": text, "sub": text, "note": note(a), "acts": acts, "ref": format!("ask:{id}"), "step": "올리기"}))
+/// 다 만든 것을 올릴지. 이어서 고치는 동안에는 묻지 않는다.
+fn ship<'a, 'b>(asks: &'b [&'a Row], jobs: &[&Row]) -> Option<&'b &'a Row> {
+    asks.iter().find(|a| is_ship(a) && (a.b("blocking") || !ACTIVE.contains(&status_of(jobs, a.i("job_id")))))
 }
 
 /// 일이 남긴 확인 부탁. 그 뒤에 새 일을 맡겼거나 같은 일을 다시 돌렸으면 지나간 것이다.
@@ -170,9 +133,11 @@ fn check_card(r: &Row, jobs: &[&Row]) -> Option<Value> {
     Some(out)
 }
 
-/// 멈춘 일.
-fn stuck(s: &Store, jobs: &[&Row]) -> Option<Value> {
-    let j = jobs.last()?;
+/// 멈춘 일. 닫은 뒤에 다시 멈췄으면 다시 뜬다.
+fn stuck(s: &Store, page: &Page, j: &Row) -> Option<Value> {
+    if page.closed.has(&format!("job:{}", j.i("id")), j.f("finished")) {
+        return None;
+    }
     stopped::of(s, j)?.card(j)
 }
 

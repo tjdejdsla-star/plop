@@ -152,6 +152,7 @@ fn close(app: &A, t: &Turn, ans: String, parts: &[Value], opened: bool, mut extr
             }
         }
     }
+    schedule::replied(app, t.reply);
     s.changed();
 }
 

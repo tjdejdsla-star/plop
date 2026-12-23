@@ -18,12 +18,6 @@ out="$PWD/build/press"
 demo="${PLOP_DEMO:-../windows/target/debug/examples/demo}"
 [ -x "$demo" ] || { echo "연습용 plop 이 없어요. PLOP_DEMO 에 그 자리를 적어 주세요."; exit 1; }
 mkdir -p "$out"
-
-# 시뮬레이터는 사진 찍기(tools/shot.sh)와 같은 줄에 선다
-if [ -z "$SLOT" ] && { [ "$kind" = phone ] || [ "$kind" = trap-phone ]; }; then
-    GATE=sim PLOP_GATE=${SIMS:-2} exec tools/gate.sh "tools/press.sh" "$@"
-fi
-unset GATE PLOP_GATE
 [ $# -gt 0 ] && shift
 
 newer() { # 지은 것 소스… : 소스가 더 새것이면 참
@@ -62,6 +56,14 @@ build_runner() { # 누르는 쪽(XCUITest)과 함정 앱
 
 name_of() { /usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$1/Info.plist"; }
 
+# 시뮬레이터는 사진 찍기(tools/shot.sh)와 같은 줄에 선다. 지을 것을 다 지어 놓고 선다
+line_up() {
+    if [ -z "$SLOT" ]; then
+        GATE=sim PLOP_GATE=${SIMS:-2} BUILT=1 exec tools/gate.sh tools/press.sh "$kind" "$@"
+    fi
+    unset GATE PLOP_GATE
+}
+
 go() { # 갈래 앱 나머지…
     way=$1 app=$2
     shift 2
@@ -84,14 +86,16 @@ trap)
     go trap "$out/trap-mac" --hand "$out/hand.dylib" --size 700x760 trap
     ;;
 phone)
-    [ -n "$NOBUILD$APP" ] || tools/build.sh phone || exit 1
+    [ -n "$NOBUILD$APP$BUILT" ] || tools/build.sh phone || exit 1
     app="${APP:-build/dd/Build/Products/Debug-iphonesimulator/plop phone.app}"
     build_runner
+    line_up "$@"
     ready_phone "$app"
     go phone "$app" --app-id "$(name_of "$app")" --hand "$out/ear.dylib" --runner "$runner" --device "$phone" "$@"
     ;;
 trap-phone)
     build_runner
+    line_up
     app="build/dd-press/Build/Products/Debug-iphonesimulator/trap.app"
     ready_phone "$app"
     go trap-phone "$app" --app-id "$(name_of "$app")" --hand "$out/ear.dylib" --runner "$runner" --device "$phone" trap
