@@ -45,7 +45,9 @@ public extension Shot {
     /// `if let shot = Shot.current { shot.run { Root(sample) } } else { PlopMac.main() }`
     func run<Content: View>(@ViewBuilder _ content: () -> Content) {
         let app = NSApplication.shared
-        app.setActivationPolicy(.prohibited)
+        let lively = UserDefaults.standard.double(forKey: "lively")
+        // 앞에 나설 수 없는 앱에는 화면이 그릴 종이를 돌려주지 않아 물방울이 세 장 만에 멎는다. 물이 도는 것을 볼 때만 푼다
+        app.setActivationPolicy(lively > 0 ? .accessory : .prohibited)
         let window = ShotWindow(
             contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false
         )
@@ -61,7 +63,7 @@ public extension Shot {
         window.collectionBehavior = [.stationary, .ignoresCycle, .canJoinAllSpaces]
         window.ignoresMouseEvents = true
         window.setFrameOrigin(.zero)
-        window.live(for: UserDefaults.standard.double(forKey: "lively"))
+        window.live(for: lively)
         window.orderFrontRegardless()
         print("window \(window.windowNumber)")
         fflush(stdout)
@@ -79,22 +81,20 @@ private final class ShotWindow: NSWindow {
     let front = UserDefaults.standard.string(forKey: "front") != "NO"
     private var isLive = false { didSet { NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: self) } }
     /// 배경 그림에 다 가려진 창에서는 화면의 박자로 도는 그림(물방울)이 돌지 않는다.
-    /// 적힌 초만큼은 눈에 보이지 않을 만큼 비치는 창으로 맨 위에 두어 돌게 하고, 찍기 전에 거두었다가 배경 그림 뒤에 다시 깐다.
+    /// 적힌 초만큼은 앞에 두되 속을 눈에 보이지 않게 비우고, 찍기 전에 도로 채워 배경 그림 뒤로 깐다.
     func live(for seconds: Double) {
         guard seconds > 0 else { return }
         let under = level
         level = .statusBar
-        alphaValue = 0.004
+        contentView?.alphaValue = 0.004
         Task {
-            // 창이 화면에 오르기 전에 돌기 시작하면 그릴 종이가 바로 떨어져 그대로 멎는다
+            // 창이 화면에 오른 뒤에 켠다
             try? await Task.sleep(for: .milliseconds(300))
             isLive = true
             try? await Task.sleep(for: .seconds(seconds))
             isLive = false
-            orderOut(nil)
             level = under
-            alphaValue = 1
-            orderFrontRegardless()
+            contentView?.alphaValue = 1
         }
     }
     override var canBecomeKey: Bool { true }
