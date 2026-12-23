@@ -163,6 +163,8 @@ impl Codex {
     /// 대화를 열거나 이어 간다.
     fn thread(&self, req: &Req) -> (&'static str, Value) {
         let (sandbox, ask) = match req.tools {
+            // Codex 의 울타리도 샌드박스라 일 샌드박스 안에서는 겹쳐 걸 수 없다. 쓸 자리는 바깥 상자가 막는다
+            Tools::All if cage::on() => ("danger-full-access", "untrusted"),
             // 안전한 읽기 말고는 하나씩 plop 에 묻는다: 작업 폴더 안의 지우기도 plop 의 규칙을 거치게
             Tools::All => ("workspace-write", "untrusted"),
             // 윈도우의 Codex 는 따로 세운 울타리가 없으면 읽는 명령까지 묻지도 않고 막는다. 묻게 하고 읽는 것만 들인다(permit)
@@ -351,6 +353,9 @@ impl Engine for Codex {
         let _ = std::fs::create_dir_all(&req.cwd);
         let mut cmd = self.command(&p);
         cmd.current_dir(&req.cwd).envs(req.env.iter().map(|(k, v)| (k, v)));
+        if req.tools == Tools::All {
+            cmd = cage::wrap(cmd, &req.cwd);
+        }
         let mut read = Reader::new(req);
         let end = match self.open(&mut cmd, stop) {
             Ok(mut rpc) => {

@@ -22,6 +22,8 @@ mod keychain;
 #[cfg(target_os = "macos")]
 pub mod mac_allow;
 #[cfg(target_os = "macos")]
+pub mod mac_cage;
+#[cfg(target_os = "macos")]
 mod mac_cf;
 #[cfg(target_os = "macos")]
 mod mac_hands;

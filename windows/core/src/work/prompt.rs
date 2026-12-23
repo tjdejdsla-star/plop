@@ -79,6 +79,7 @@ fn system(app: &A, j: &Row, s: &Setup<'_>) -> String {
         text += &site::guide(j);
         text += &ship::guide(j);
         text += &crate::keybox::prompt(app);
+        text += &crate::engines::cage::note();
     }
     text
 }

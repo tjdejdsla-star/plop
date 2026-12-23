@@ -242,7 +242,10 @@ impl Claude {
             c.env("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "200000");
         }
         c.envs(req.env.iter().map(|(k, v)| (k, v)));
-        c
+        match req.tools {
+            Tools::All => cage::wrap(c, &req.cwd),
+            _ => c,
+        }
     }
 }
 
