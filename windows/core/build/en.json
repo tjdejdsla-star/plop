@@ -768,5 +768,18 @@
   "다시 넣을 것이 없어요": "There is nothing to merge again",
   "{1}: 되돌린 것을 다시 넣었어요(파일 {2}개)": {"one": "{1}: merged again ({2} file)", "other": "{1}: merged again ({2} files)"},
   "{1} 다시 넣지 못했어요": "{1} so it could not be merged again",
-  "다시 넣기": "Merge again"
+  "다시 넣기": "Merge again",
+  "마지막 확인 중이에요": "Final check in progress",
+  "확인하다 찾은 것을 고치고 있어요": "Fixing what the check found",
+  "답을 기다리고 있어요": "Waiting for your answer",
+  "이어서 하고 있어요": "Carrying on",
+  "다 했어요. 마지막으로 확인하고 있어요.": "Done. Checking it one last time.",
+  "다 했어요. 확인하다 찾은 것을 고치고 있어요.": "Done. Fixing what the check found.",
+  "GitHub에서 PR을 합쳤어요": "The PR was merged on GitHub",
+  "PR을 닫았어요": "The PR was closed",
+  "PR의 검사가 실패했어요": "The PR's checks failed",
+  "PR의 검사가 돌고 있어요": "The PR's checks are running",
+  "GitHub에 PR을 올렸어요": "The PR is on GitHub",
+  "고친 것 올리기": "Push the new changes",
+  "#{1}. 그 뒤에 더 고친 것은 아직 안 올렸어요.": "#{1}. Later changes are not pushed yet."
 }

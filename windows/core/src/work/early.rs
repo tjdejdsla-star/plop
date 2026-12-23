@@ -1,0 +1,30 @@
+//! 결과가 먼저 나온 일: 다른 AI 의 확인이나 고치기가 남았어도 무엇이 나왔는지부터 보인다.
+//! 보고(report)의 early 가 그 표시이고, 일이 끝나면 지운다. 카드는 threads/finish 가 그린다.
+use crate::prelude::*;
+use crate::result;
+
+/// 마지막 확인을 하는 중
+pub const CHECK: &str = "check";
+/// 확인하다 찾은 것을 고치는 중
+pub const FIX: &str = "fix";
+
+/// 마지막 미션의 결과를 프로젝트에 미리 적는다.
+pub fn show(s: &Store, p: &Row, last: &Row, how: &str) {
+    if p.json("report")["early"] == how {
+        return;
+    }
+    let text = last.s("result_text");
+    let d = result::digest(p, text);
+    let mut report = if d.report.is_object() { d.report } else { json!({}) };
+    report["early"] = json!(how);
+    let summary = d.fin.summary.filter(|x| !x.is_empty()).or(last.os("summary").map(String::from));
+    s.update_job(p.i("id"), json!({"report": report, "summary": summary, "path": last.v("path"), "result_text": text}));
+}
+
+/// 다시 하느라 앞의 결과가 더는 맞지 않는다.
+pub fn clear(s: &Store, p: i64) {
+    let mut report = s.job(p).map(|p| p.json("report")).unwrap_or_default();
+    if report.as_object_mut().is_some_and(|r| r.shift_remove("early").is_some()) {
+        s.update_job_quiet(p, json!({"report": report}));
+    }
+}

@@ -8,7 +8,7 @@ use super::used;
 use super::words::Level;
 use crate::app::A;
 use crate::store::{Row, Store};
-use crate::threads::process;
+use crate::threads::{finish, process};
 use crate::util::*;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -72,7 +72,13 @@ fn list<'a>(out: &'a mut Map<String, Value>, key: &str) -> &'a mut [Value] {
 }
 
 /// GET /jobs/N 에 결과의 칸을 더한다(file, thumb, shots, show, log, next, report 의 나머지 칸과 card, process, used).
-pub fn job(app: &A, j: &Row, d: &mut Value) {
+/// three(cards=3)면 card 가 대화 속의 결과 카드와 같은 것이다.
+pub fn job(app: &A, j: &Row, d: &mut Value, three: bool) {
+    outcome(app, j, d);
+    finish::for_job(app, j, d, three);
+}
+
+fn outcome(app: &A, j: &Row, d: &mut Value) {
     match j.s("status") {
         "failed" => d["next"] = json!(for_failed(j.s("error"))),
         "done" => result(app, j, d),
@@ -191,7 +197,7 @@ mod tests {
         assert_eq!((&one["next"][0]["label"], &one["plan"]), (&json!("짧게 줄이기"), &json!(false)));
         assert_eq!(out["report_level"], "easy");
         let mut v = json!({"report": {"head": "안내문을 다 썼어요."}});
-        job(&app, &app.store.job(id).unwrap(), &mut v);
+        job(&app, &app.store.job(id).unwrap(), &mut v, false);
         assert_eq!(v["next"], one["next"]);
         assert_eq!(v["report"]["said_blocks"][0]["text"], "다 썼어요.");
     }

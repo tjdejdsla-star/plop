@@ -8,8 +8,10 @@ pub mod assign;
 pub mod card;
 pub mod edit;
 pub mod find;
+pub mod finish;
 pub mod flow;
 pub mod inbox;
+mod lay;
 pub mod menu;
 mod need;
 pub mod news;
@@ -173,7 +175,8 @@ fn finished(app: &A, j: &Row, _: &crate::store::Finish) {
 
 /// 끝난 일에 이어 시켰다: 앞 차례의 보고를 남기고 새 차례를 적는다. 같은 스레드가 맨 위로 온다.
 /// 멈춘 일은 결과가 남아 있을 때만 앞 차례로 친다. 걸린 시간과 진행 줄이 이때부터 센다.
-pub fn again(s: &Store, j: &Row, text: &str) {
+/// mine 이면 사람이 한 말이다(아니면 plop 이 이어 하며 쓴 지시문).
+pub fn again(s: &Store, j: &Row, text: &str, mine: bool) {
     let ended = match j.s("status") {
         "done" => true,
         "failed" | "canceled" => j.b("summary") || j.b("path"),
@@ -183,7 +186,7 @@ pub fn again(s: &Store, j: &Row, text: &str) {
         return;
     }
     results::snapshot(s, j);
-    rounds::add_round(s, j.i("id"), text);
+    rounds::add_round(s, j.i("id"), text, mine);
     if let Some(t) = of(s, "job", j.i("id")) {
         s.x("UPDATE threads SET updated=?, state='open', archived_at=NULL WHERE id=?", (now(), t));
     }

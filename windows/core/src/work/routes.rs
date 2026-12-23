@@ -78,7 +78,7 @@ fn job(app: &A, rq: &Rq) -> Res {
     );
     d["runs"] = runs.into_iter().map(|r| Value::Object(r.0)).collect();
     d["meter"] = json!(crate::usage::meter::job(s, jid));
-    crate::result::done::job(app, &j, &mut d);
+    crate::result::done::job(app, &j, &mut d, rq.q("cards") == Some("3"));
     Ok(json!({"job": d}).into())
 }
 
