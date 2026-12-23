@@ -157,8 +157,8 @@ import Testing
         #expect(Show(.image, media, name: "표지 v1.2 초안").fileName == "표지 v1.2 초안.png")
     }
 
-    /// 이어 하기가 차례를 기다릴 때 멈추면 본체는 앞 결과로 되돌린다. "되돌리기"를 두면 누를 때마다 거절당한다.
-    @Test(arguments: [("queued", true, false), ("queued", false, true), ("running", true, true)])
+    /// 앞의 결과가 있는 이어 하기를 멈추면 본체는 그 결과로 되돌린다. "되돌리기"를 두면 누를 때마다 거절당한다.
+    @Test(arguments: [("queued", true, false), ("queued", false, true), ("running", true, false), ("running", false, true)])
     func stopping_offers_a_way_back_only_when_there_is_one(status: String, hasResult: Bool, canUndo: Bool) async throws {
         let result: JSON = hasResult ? ["summary": "시안 세 가지"] : .null
         let (plop, fake) = try await joined(["jobs": [["id": 4, "title": "표지", "status": .string(status), "result": result]]])
