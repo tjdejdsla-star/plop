@@ -101,7 +101,7 @@ private struct FileRow: View {
             Row(row.name, chosen: here == .page(row.path, in: tree.root), action: press) { lead } tail: { tail }
                 .disabled(row.isLocked)
                 .heldMenu { menu }
-                .swipeActions(edge: .trailing) {
+                .slides(.trailing) {
                     Button { plop.trash(row, in: tree) } label: { Label(say("지우기"), systemImage: "trash") }.tint(Color(white: 0.24))
                 }
         }

@@ -35,7 +35,7 @@ public struct Field: View {
             .padding(.horizontal, pick(10, 14))
             .frame(minHeight: pick(32, 46))
             .background(Tone.card, in: shape)
-            .overlay { shape.strokeBorder(problem == nil ? Tone.edge : Tone.muted, lineWidth: pick(1, 0.67)) }
+            .overlay { shape.strokeBorder(problem == nil ? Tone.edge : Tone.muted, lineWidth: pick(1, 0.67)).opacity(typing ? 0 : 1) }
             .focusRing(typing, shape)
             .contentShape(shape)
             .onTapGesture { typing = true }
@@ -48,6 +48,8 @@ public struct Field: View {
             if secret { SecureField(text: $text, prompt: prompt) { Text(hint) } } else { TextField(text: $text, prompt: prompt) { Text(hint) } }
         }
         .textFieldStyle(.plain)
+        // 시스템의 파란 테두리까지 겹치지 않게 테두리는 `focusRing` 하나만
+        .focusEffectDisabled()
         .type(pick(.row, .body))
         .foregroundStyle(Tone.strong)
         .focused($typing)

@@ -46,12 +46,18 @@ public struct Sift: Sendable {
     }
 
     private static func has(_ hay: [UInt16], _ needle: [UInt16]) -> Bool {
-        guard let first = needle.first, hay.count >= needle.count else { return needle.isEmpty }
-        return hay.withUnsafeBufferPointer { hay in
-            needle.withUnsafeBufferPointer { needle in
-                (0...(hay.count - needle.count)).contains { start in
-                    hay[start] == first && (1..<needle.count).allSatisfy { hay[start + $0] == needle[$0] }
+        guard !needle.isEmpty else { return true }
+        return hay.withUnsafeBytes { hay in
+            needle.withUnsafeBytes { needle in
+                guard let start = hay.baseAddress, let asked = needle.baseAddress else { return false }
+                var from = 0
+                // 글자 하나가 두 칸이라, 홀수 칸에서 걸린 것은 글자의 뒷부분과 앞부분이 우연히 맞은 것이다
+                while from < hay.count, let found = memmem(start + from, hay.count - from, asked, needle.count) {
+                    let place = UnsafeRawPointer(found) - start
+                    if place.isMultiple(of: 2) { return true }
+                    from = place + 1
                 }
+                return false
             }
         }
     }
