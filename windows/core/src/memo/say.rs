@@ -97,6 +97,11 @@ pub fn put(app: &A, line: &str) -> String {
     }
     s.changed();
     desk::poke(app);
+    noted(&title)
+}
+
+/// 어디에 적었는지 하는 말.
+pub fn noted(title: &str) -> String {
     format!("메모에 담았어요. {title}")
 }
 

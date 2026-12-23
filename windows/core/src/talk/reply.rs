@@ -211,8 +211,13 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
     if route_line::moved(app, t.reply) {
         return Ok(()); // 기다리지 않고 이미 다른 쪽으로 옮긴 말
     }
-    let (ans, mut extra) = shown::dress(s, whole, ans);
-    if let Some(card) = crate::memo::learn(app, t.text.split(ATT_MARK).next().unwrap_or(""), &ans, whole, Some(t.reply)) {
+    let (mut ans, mut extra) = shown::dress(s, whole, ans);
+    let said = t.text.split(ATT_MARK).next().unwrap_or("");
+    // 일로 넘기기만 한 말의 링크는 그 일이 읽는다
+    if let Some(card) = (cuts.is_empty() || !ans.is_empty()).then(|| crate::memo::learn(app, said, &ans, whole, Some(t.reply))).flatten() {
+        if ans.is_empty() {
+            ans = crate::memo::noted(st(&card["title"])); // 담아 두기만 한 답
+        }
         extra.insert("link_memo".into(), card);
     }
     if !cuts.is_empty() && (!t.forced || ans.is_empty()) {

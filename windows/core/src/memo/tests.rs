@@ -274,10 +274,11 @@ fn asking_opens_a_thread_and_later_closes_it() {
     let thread = ask::surface(app, &m, why);
     let card = need(s, thread).unwrap();
     assert_eq!((card["text"].clone(), card["sub"].clone(), card["acts"][0]["label"].clone()), (json!("색 견본을 만들어 볼까요?"), json!(why), json!("만들기")));
-    assert!(threads_out(s).contains(&thread));
+    let turn = |s: &Store| threads::inbox::brief(s).me.into_iter().find(|t| t["id"] == thread);
+    assert_eq!(turn(s).unwrap()["need"]["memo"], id, "내 차례에 보인다");
     assert_eq!(ask::calm(s), Some("이미 하나를 꺼내 여쭤보는 중이에요"));
     acts::later(app, id).unwrap();
     assert_eq!(State::of(&memo(s, id)), State::Kept);
     assert_eq!(s.one("SELECT state FROM threads WHERE id=?", [thread]).unwrap().s("state"), "hidden");
-    assert!(need(s, thread).is_none());
+    assert!(turn(s).is_none() && need(s, thread).is_none());
 }

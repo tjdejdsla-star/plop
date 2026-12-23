@@ -32,8 +32,11 @@ use crate::store::Finish;
 use crate::talk;
 
 pub use ask::{need, threads_out};
-pub use save::adopt;
-pub use say::{learn, put, shared, take};
+pub use link::look as link_of;
+pub use save::{adopt, put_back};
+pub use say::{learn, noted, put, shared, take};
+pub use table::tables;
+pub use words::secret;
 
 /// 같은 얘기끼리 묶은 이름(kv)
 const GROUPS: &str = "memo_groups";
@@ -127,4 +130,4 @@ fn finishing(app: &A, job: &Row, fin: &mut Finish) {
     }
 }
 
-pub const PIECE: Piece = Piece { name: "memos", routes, state, start: |app| table::tables(&app.store), every: 120, tick, finishing, ..Piece::NONE };
+pub const PIECE: Piece = Piece { name: "memos", routes, state, start: |app| tables(&app.store), every: 120, tick, finishing, ..Piece::NONE };

@@ -147,6 +147,20 @@ fn tags<'a>(raw: impl Iterator<Item = &'a String>) -> Vec<String> {
     out
 }
 
+/// 담았던 것을 물린다: 찾아 온 것으로 만든 메모만 보관으로 보낸다.
+pub fn put_back(s: &Store, url: &str) {
+    let sql = "SELECT id FROM memos WHERE norm_url=? AND origin='found' AND state IN ('kept','reading')";
+    if let Some(m) = s.one(sql, [link::norm(url)]) {
+        put_away(s, m.i("id"));
+    }
+}
+
+/// 보관한다.
+pub fn put_away(s: &Store, id: i64) {
+    table::set(s, id, json!({"state": "folded", "archived": 1, "fresh": 0, "out_thread": null, "updated": now()}));
+    table::log(s, id, "보관하셨어요.");
+}
+
 // ---------------------------------------------------------------- 조용히 담기
 /// 담을 말.
 #[derive(Default)]
