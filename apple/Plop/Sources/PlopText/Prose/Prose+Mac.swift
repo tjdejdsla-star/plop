@@ -15,7 +15,7 @@ struct ProseBox: NSViewRepresentable {
         let acts = context.environment.textActs
         view.open = acts.open
         view.show(part.blocks, with: ProseText(setting: setting, palette: Palette(setting.look, in: context.environment), acts: acts))
-        view.inside.mark(hits, current: current)
+        if let spot = view.inside.mark(hits, current: current) { view.reveal(spot) }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ProseView, context: Context) -> CGSize? {
@@ -48,7 +48,13 @@ final class ProseView: NSTextView {
 
     func show(_ blocks: [Block], with text: ProseText) {
         inside.show(blocks, with: text)
-        needsDisplay = true
+        // 여기서 줄을 앉히면 폭이 정해진 뒤 한 번 더 앉힌다. 굴릴 때 가장 큰 짐이었다.
+        setNeedsDisplay(bounds, avoidAdditionalLayout: true)
+    }
+
+    /// 찾은 자리가 화면 밖이면 거기까지 굴린다. 자리가 다 놓인 다음 차례에 한다.
+    func reveal(_ spot: CGRect) {
+        Task { scrollToVisible(spot.insetBy(dx: 0, dy: -100)) }
     }
 
     override func layout() {

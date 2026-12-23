@@ -11,6 +11,10 @@ public struct Page: View {
     @Environment(\.textLook) private var look
     @State private var folding = Folding()
     @State private var place = ScrollPosition(idType: Int.self)
+    /// 지금 보이는 조각들. 화면을 다시 그릴 일이 아니라서 살펴보는 값으로 두지 않는다.
+    @State private var seen = Seen()
+
+    private final class Seen { var parts: [Int] = [] }
 
     public init(_ writing: Writing, finder: Finder? = nil) {
         self.writing = writing
@@ -29,13 +33,14 @@ public struct Page: View {
                     .padding(.bottom, 64)
             }
             .scrollPosition($place)
+            .onScrollTargetVisibilityChange(idType: Int.self, threshold: 0.01) { [seen] in seen.parts = $0 }
             .environment(\.room, room)
         }
         .typeset()
         .onChange(of: finder?.current) { _, hit in
             guard let hit, let part = writing.parts.last(where: { $0.id <= hit.block }) else { return }
             if let under = part.under { folding.open.insert(under) }
-            place.scrollTo(id: part.id, anchor: .top)
+            if !seen.parts.contains(part.id) { place.scrollTo(id: part.id, anchor: .top) }
         }
     }
 }

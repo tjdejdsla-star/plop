@@ -156,6 +156,7 @@ final class ProseBody: NSObject, NSLayoutManagerDelegate {
     private var spots: [(start: Int, lead: Int)] = []
     private var heights: [CGFloat: CGFloat] = [:]
     private var hits: [NSRange] = []
+    private var shown: Finder.Hit?
 
     override init() {
         super.init()
@@ -236,9 +237,10 @@ final class ProseBody: NSObject, NSLayoutManagerDelegate {
 
     // MARK: 찾은 글
 
-    /// 찾은 글의 바탕을 칠한다. 지금 보는 것은 바탕과 글씨를 뒤집어 또렷하게.
-    func mark(_ found: [Finder.Hit], current: Finder.Hit?) {
-        guard let palette = maker?.palette, !found.isEmpty || !hits.isEmpty else { return }
+    /// 찾은 글의 바탕을 칠한다. 지금 보는 것이 바뀌었으면 그 자리를 돌려준다.
+    func mark(_ found: [Finder.Hit], current: Finder.Hit?) -> CGRect? {
+        guard let palette = maker?.palette, !found.isEmpty || !hits.isEmpty else { return nil }
+        var spot: NSRange?
         storage.beginEditing()
         for r in hits where NSMaxRange(r) <= storage.length { storage.removeAttribute(.backgroundColor, range: r) }
         hits = []
@@ -248,8 +250,11 @@ final class ProseBody: NSObject, NSLayoutManagerDelegate {
             guard NSMaxRange(r) <= storage.length else { continue }
             storage.addAttribute(.backgroundColor, value: hit == current ? palette.ink.withAlphaComponent(0.34) : palette.mark, range: r)
             hits.append(r)
+            if hit == current, shown != current { spot = r }
         }
         storage.endEditing()
+        shown = current
+        return spot.map { manager.boundingRect(forGlyphRange: manager.glyphRange(forCharacterRange: $0, actualCharacterRange: nil), in: container) }
     }
 
     // MARK: 복사

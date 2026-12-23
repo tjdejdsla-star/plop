@@ -15,7 +15,7 @@ struct ProseBox: UIViewRepresentable {
         let acts = context.environment.textActs
         view.open = acts.open
         view.inside.show(part.blocks, with: ProseText(setting: setting, palette: Palette(setting.look, in: context.environment), acts: acts))
-        view.inside.mark(hits, current: current)
+        if let spot = view.inside.mark(hits, current: current) { view.reveal(spot) }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: ProseView, context: Context) -> CGSize? {
@@ -43,6 +43,16 @@ final class ProseView: UITextView, UITextViewDelegate {
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("스토리보드에서 쓰지 않는다") }
+
+    /// 찾은 자리가 화면 밖이면 거기까지 굴린다. 자리가 다 놓인 다음 차례에 한다.
+    func reveal(_ spot: CGRect) {
+        Task {
+            var up = superview
+            while let view = up, !(view is UIScrollView) { up = view.superview }
+            guard let scroll = up as? UIScrollView else { return }
+            scroll.scrollRectToVisible(convert(spot, to: scroll).insetBy(dx: 0, dy: -100), animated: true)
+        }
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
