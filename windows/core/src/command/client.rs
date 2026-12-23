@@ -63,8 +63,16 @@ impl Args {
         }
     }
 
-    fn text(&self) -> String {
-        self.0.join(" ").trim().to_string()
+    /// 맡길 글. 잘못 친 옵션(--version, --projct)이 할 일이 되어 AI 에게 가지 않게, 홀로 선 옵션은 받지 않는다.
+    fn text(&self) -> Result<String, Fail> {
+        let option = |a: &&String| {
+            let name = a.trim_start_matches('-');
+            name.len() < a.len() && name.starts_with(|c: char| c.is_ascii_alphabetic()) && !name.contains(char::is_whitespace)
+        };
+        match self.0.iter().find(option) {
+            Some(a) => fail(format!("모르는 옵션이에요: {a} · 할 일이면 따옴표로 묶어 주세요.")),
+            None => Ok(self.0.join(" ").trim().to_string()),
+        }
     }
 }
 
@@ -153,7 +161,7 @@ impl Cli {
     // ---------------------------------------------------------------- 맡기기
     fn capture(&self, mut args: Args) -> Done {
         let project = args.value("--project")?;
-        let text = args.text();
+        let text = args.text()?;
         if text.is_empty() {
             return fail("맡길 말을 주세요. 예: plop \"안내문 초안 써 줘\"");
         }
@@ -205,7 +213,7 @@ impl Cli {
     }
 
     fn followup(&self, mut args: Args) -> Done {
-        let (id, text) = (args.number()?, args.text());
+        let (id, text) = (args.number()?, args.text()?);
         if text.is_empty() {
             return fail("이어 말할 글을 주세요.");
         }
@@ -444,10 +452,20 @@ mod tests {
         let mut a = args(&["12", "--timeout", "30", "색을", "바꿔 줘", "--force"]);
         assert!(a.flag("--force") && !a.flag("--force"));
         assert_eq!(a.value("--timeout").unwrap().as_deref(), Some("30"));
-        assert_eq!((a.number().unwrap(), a.text().as_str()), (12, "색을 바꿔 줘"));
+        assert_eq!((a.number().unwrap(), a.text().unwrap().as_str()), (12, "색을 바꿔 줘"));
         assert!(args(&["--project"]).value("--project").is_err());
         assert!(args(&["열둘"]).number().is_err());
         assert_eq!(args(&["#7"]).number().unwrap(), 7);
+    }
+
+    #[test]
+    fn an_unknown_option_never_becomes_a_task() {
+        for wrong in [&["--version"][..], &["-v"], &["안내문 써 줘", "--projct", "모임"]] {
+            assert!(args(wrong).text().is_err(), "{wrong:?}");
+        }
+        for fine in [&["--force 가 뭐야"][..], &["3", "-", "1", "은?"], &["영하", "-3", "도"], &["안내문", "써", "줘"]] {
+            assert!(args(fine).text().is_ok(), "{fine:?}");
+        }
     }
 
     #[test]

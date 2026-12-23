@@ -151,6 +151,12 @@ Check '빠뜨리고 부르면: 무엇을 주어야 하는지 말하고 1 로 끝
     $null = Expect (Cmd 'open') 1 '열 폴더나 일 번호를 주세요'
     $null = Expect (Cmd '"안내문 써 줘" --project') 1 '--project 다음에 값을 주세요'
 }
+Check '모르는 옵션을 붙이면: 할 일로 맡기지 않고 모르는 옵션이라고 말함' {
+    $was = @(Threads).Count
+    foreach ($line in '--version', '-v', '"안내문 써 줘" --projct 모임') { $null = Expect (Cmd $line) 1 '모르는 옵션이에요: -' }
+    Start-Sleep 2
+    Must (@(Threads).Count -eq $was) '모르는 옵션이 할 일로 맡겨졌어요'
+}
 Check '이름만 쳐서 부르기를 켜면: 새 터미널에서 plop 이 되고, 끄면 안 됨' {
     $here = "$env:LOCALAPPDATA\Microsoft\WindowsApps", [Environment]::GetEnvironmentVariable('Path', 'User') -join ';'
     $try = { $env:Path = "$([Environment]::GetEnvironmentVariable('Path', 'User'));$([Environment]::GetEnvironmentVariable('Path', 'Machine'))"; (Get-Command plop -CommandType Application -ErrorAction SilentlyContinue).Source }
@@ -162,6 +168,9 @@ Check '이름만 쳐서 부르기를 켜면: 새 터미널에서 plop 이 되고
         $null = Expect (In-Shell "$env:SystemRoot\System32\cmd.exe" '/d /c plop status' $Out) 0 '켜짐'
         $null = Tell-Plop '/cli' @{ on = $false }
         Must (-not (& $try)) '껐는데 아직 불려요'
+        $null = Tell-Plop '/cli' @{ on = $true }
+        $null = Expect (Cmd '--unlink') 0 ''   # 지울 때 설치 파일이 부르는 것
+        Must (-not (& $try)) '--unlink 를 불렀는데 아직 불려요'
     } finally { $env:Path = $old }
 }
 Check 'plop 이 꺼져 있으면: 꺼져 있다고 말하고 1 로 끝남' {
