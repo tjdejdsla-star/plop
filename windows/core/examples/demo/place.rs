@@ -173,7 +173,7 @@ impl Place {
         path.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
         let (nothing, web) = (bin.join("not-here"), crate::web::open(opt.ko)?);
         let (config, work, gh, talks) = (data.join("config.json"), self.dir("work"), self.bin("gh"), home.join(".claude").join("projects"));
-        let set: [(&str, &Path); 14] = [
+        let set: [(&str, &Path); 12] = [
             ("HOME", &home),
             ("USERPROFILE", &home),
             ("PLOP_DATA", &data),
@@ -185,9 +185,6 @@ impl Place {
             ("PLOP_LMS", &nothing),
             ("PLOP_OLLAMA", &nothing),
             ("PLOP_SIGNALS", Path::new("0")),
-            // 사진에 이 컴퓨터의 이름과 여기서 정말 도는 프로그램이 찍히지 않게
-            ("COMPUTERNAME", Path::new(if opt.ko { "가게 맥북" } else { "Shop MacBook" })),
-            ("PLOP_ONLY_HOME", Path::new("1")),
             ("PLOP_FAKE_WEB", Path::new(&web)),
             // 자료가 임시 폴더에 있어도 처음 켤 때처럼 연결된 AI 에 역할을 나눠 준다
             ("PLOP_DETECT_ROLES", Path::new(if opt.links == Links::New { "1" } else { "0" })),
@@ -221,7 +218,8 @@ impl Place {
         let mut c = json!({
             "lang": if opt.ko { "ko" } else { "en" },
             "engines": engines,
-            "link": {"relay_on": false, "lan": opt.phone},
+            // 화면과 사진에 이 컴퓨터의 진짜 이름이 나오지 않게
+            "link": {"relay_on": false, "lan": opt.phone, "name": t("가게 맥북", "Shop MacBook")},
             "detect": {"roles": opt.links == Links::New},
         });
         if !opt.empty {

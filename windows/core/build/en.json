@@ -499,5 +499,8 @@
   "폰 연결 열쇠를 적지 못했어요: {1}": "The phone connection key could not be saved: {1}",
   "옛 plop 에서 하던 일이라 여기서는 멈춰 뒀어요. 거기서 끝났는지 보고, 끝나지 않았으면 다시 시도를 눌러 주세요.": "This was running in the old plop, so it is stopped here. Check whether it finished there. If not, choose Try again.",
   "옛 plop 이 답하던 중에 옮겨 와서 답이 없어요. 다시 물어봐 주세요.": "The old plop was still answering when this was brought over, so there is no answer. Please ask again.",
-  "옛 plop 에서 옮겨 오며 멈췄어요.": "Stopped when it was brought over from the old plop."
+  "옛 plop 에서 옮겨 오며 멈췄어요.": "Stopped when it was brought over from the old plop.",
+  "새 판은 plop 앱이 확인하고 받아요": "the plop app checks for new versions and gets them",
+  "응용 프로그램 폴더의 plop 을 휴지통으로 옮기면 지워져요": "To remove plop, move it from the Applications folder to the Trash",
+  "시스템 설정을 열지 못했어요.": "Couldn’t open System Settings."
 }

@@ -29,11 +29,10 @@ pub struct Decision {
 
 /// 이 PC 의 자리들. 설정이 바뀌면 달라지므로 물을 때마다 새로 짓는다.
 pub fn ground(app: &A, c: &Value) -> Ground {
-    let style = if cfg!(windows) { Style::Windows } else { Style::Unix };
     let env: HashMap<String, String> = std::env::vars().map(|(k, v)| (k.to_ascii_uppercase(), v)).collect();
     let blank = super::place::Spot { show: String::new(), key: String::new() };
     let mut g = Ground {
-        style,
+        style: Style::HERE,
         home: blank.clone(),
         work: blank.clone(),
         shop: blank,

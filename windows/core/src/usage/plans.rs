@@ -66,7 +66,7 @@ fn plan(app: &A, e: &E, usage: &Value, week: f64) -> Option<Value> {
     let (kind, word) = match e.auth() {
         Auth::Subscription => ("sub", "구독"),
         Auth::Key => ("key", "쓴 만큼 내기"),
-        Auth::Local => ("local", "내 PC"),
+        Auth::Local => ("local", pc!("내 PC")),
     };
     let mut d = json!({"ai": e.name(), "name": e.label(), "kind": kind, "state": "ok", "windows": [], "plan": word});
     if kind != "sub" {

@@ -13,7 +13,7 @@ static DEEP_KEY: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 fn off(name: &str) -> String {
-    format!("PC:{name} 끄기")
+    format!("{}{name} 끄기", pc!("PC:"))
 }
 
 fn by_id(g: &Ground, id: &str) -> Option<String> {
@@ -26,7 +26,7 @@ fn key(path: &str) -> Option<String> {
     let p = path.trim_matches('"').replace('/', "\\").replace("Registry::", "").replace("HKCU:", "HKCU");
     let up = p.to_uppercase();
     let rest = up.strip_prefix("HKCU\\").or_else(|| up.strip_prefix("HKEY_CURRENT_USER\\"))?;
-    (rest.starts_with("SOFTWARE\\") && !DEEP_KEY.is_match(&up) && !vital_name(&p)).then(|| format!("PC:{p} 설정 바꾸기"))
+    (rest.starts_with("SOFTWARE\\") && !DEEP_KEY.is_match(&up) && !vital_name(&p)).then(|| format!("{}{p} 설정 바꾸기", pc!("PC:")))
 }
 
 fn one(g: &Ground, res: &Scan, p: &Prog) -> Option<Vec<String>> {
@@ -34,14 +34,14 @@ fn one(g: &Ground, res: &Scan, p: &Prog) -> Option<Vec<String>> {
     let after = |names: &[&str]| -> Vec<String> {
         low.iter().enumerate().filter(|(_, a)| names.contains(&a.trim_start_matches(['/', '-']))).filter_map(|(k, _)| p.args.get(k + 1).cloned()).collect()
     };
-    let service = |name: &str| (!vital_name(name) && !name.contains(['$', '*', '%'])).then(|| vec![format!("PC:{name} 켜고 멈추기")]);
+    let service = |name: &str| (!vital_name(name) && !name.contains(['$', '*', '%'])).then(|| vec![format!("{}{name} 켜고 멈추기", pc!("PC:"))]);
     match p.name.as_str() {
         "kill" => {
             let ids: Vec<&String> = p.args.iter().filter(|a| !a.starts_with('-')).collect();
             ids.iter()
                 .map(|x| {
                     if res.kids.contains(x.trim_start_matches('$')) || *x == "$!" || x.starts_with('%') {
-                        Some("PC:이 명령이 띄운 프로그램 끄기".into())
+                        Some(pc!("PC:이 명령이 띄운 프로그램 끄기").into())
                     } else {
                         by_id(g, x)
                     }
@@ -75,7 +75,7 @@ fn one(g: &Ground, res: &Scan, p: &Prog) -> Option<Vec<String>> {
         }
         "start-service" | "stop-service" | "restart-service" => service(params(&p.args).pos.first()?),
         "sc" | "net" if low.first().is_some_and(|a| a == "start" || a == "stop") => service(p.args.get(1)?),
-        _ => None,
+        _ => super::mac::tweak(p).map(|t| vec![t]),
     }
 }
 

@@ -81,6 +81,15 @@ fn a_written_path_wins_even_with_a_particle() {
     assert_eq!(at(&auto(&h, &s, "~/Projects/two에서 봐 줘", &Spot::default())), Some(q.as_path()));
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn a_full_mac_path_is_read_when_quoted() {
+    let (h, s) = (home(), memory_store());
+    let p = make(&h, "Projects/three", "");
+    assert_eq!(at(&auto(&h, &s, &format!("\"{}\" 에서 봐 줘", p.display()), &Spot::default())), Some(p.as_path()));
+    assert!(matches!(auto(&h, &s, "/three 명령을 만들어 줘", &Spot::default()).place, Place::Nowhere));
+}
+
 #[test]
 fn a_remembered_folder_that_moved_is_told_to_the_ai() {
     let (h, s) = (home(), memory_store());

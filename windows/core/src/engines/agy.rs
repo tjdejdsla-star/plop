@@ -26,6 +26,7 @@ pub const MAKER: Maker = Maker {
     login: &["login"],
     whose: "브라우저에서 Google 계정으로",
     app: ("Gemini", &["Google.Antigravity", "Google.Gemini"]),
+    bundles: &["Antigravity", "Gemini"],
     profile: if cfg!(windows) { "USERPROFILE" } else { "HOME" },
 };
 
@@ -255,7 +256,7 @@ impl Engine for Agy {
     }
 
     fn run(&self, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {
-        let Some(p) = self.program() else { return Outcome::failed(Fail::Down, "이 PC 에서 Gemini(agy)를 찾지 못했어요.") };
+        let Some(p) = self.program() else { return Outcome::failed(Fail::Down, pc!("이 PC 에서 Gemini(agy)를 찾지 못했어요.")) };
         let _ = std::fs::create_dir_all(&req.cwd);
         if req.tools == Tools::All || !Agy::fits(&p, req) {
             let mut cmd = self.command(&p);

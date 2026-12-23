@@ -41,7 +41,7 @@ pub fn shape(d: &Value) -> Result<Value, Bad> {
     }
     let (key, taken) = (st(&d["key"]), crate::threads::menu::reserved());
     if !key.is_empty() && free(key, &taken).is_none() {
-        return bad(400, "그 단축키는 쓸 수 없어요. Ctrl 이나 Alt 를 함께 누르는 키로, plop 이 쓰는 키는 빼고 골라 주세요.");
+        return bad(400, pc!("그 단축키는 쓸 수 없어요. Ctrl 이나 Alt 를 함께 누르는 키로, plop 이 쓰는 키는 빼고 골라 주세요."));
     }
     Ok(json!({"say": head(&one_line(st(&d["say"])), 40), "key": free(key, &taken).unwrap_or_default()}))
 }

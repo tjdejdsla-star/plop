@@ -30,6 +30,7 @@ pub const MAKER: Maker = Maker {
     login: &["auth", "login", "--claudeai"],
     whose: "브라우저에서 Claude 계정으로",
     app: ("Claude", &["Claude_"]),
+    bundles: &["Claude"],
     profile: "CLAUDE_CONFIG_DIR",
 };
 
@@ -70,6 +71,11 @@ pub struct Claude {
 
 /// Claude 데스크톱 앱이 받아 둔 Claude Code. 스토어 판(MSIX)은 자료 폴더가 따로 있다.
 fn in_desktop_app() -> Vec<PathBuf> {
+    if cfg!(target_os = "macos") {
+        // …/claude-code/<판>/<받은 것>/claude.app
+        let kept = find::newest(&conf::home().join("Library/Application Support/Claude/claude-code"));
+        return kept.iter().flat_map(|v| find::versions(v, "claude.app/Contents/MacOS/claude")).collect();
+    }
     let mut bases: Vec<PathBuf> = std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("Claude")).into_iter().collect();
     if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
         let packages = std::fs::read_dir(local.join("Packages")).into_iter().flatten().flatten();
@@ -238,7 +244,10 @@ impl Claude {
             c.env("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "200000");
         }
         c.envs(req.env.iter().map(|(k, v)| (k, v)));
-        c
+        match req.tools {
+            Tools::All => cage::wrap(c, &req.cwd),
+            _ => c,
+        }
     }
 }
 
@@ -307,7 +316,7 @@ impl Engine for Claude {
     }
 
     fn run(&self, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {
-        let Some(p) = self.program() else { return Outcome::failed(Fail::Down, "이 PC 에서 Claude Code 를 찾지 못했어요.") };
+        let Some(p) = self.program() else { return Outcome::failed(Fail::Down, pc!("이 PC 에서 Claude Code 를 찾지 못했어요.")) };
         let started = Instant::now();
         let mut papers = Papers::default();
         let mut args = match self.args(app, req, p.batch(), &mut papers) {

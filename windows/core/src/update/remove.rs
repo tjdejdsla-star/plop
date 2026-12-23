@@ -6,6 +6,13 @@ use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+/// Mac 의 plop 은 앱 하나라 다른 앱처럼 지운다.
+const NOT_HERE: &str = if cfg!(target_os = "macos") {
+    "응용 프로그램 폴더의 plop 을 휴지통으로 옮기면 지워져요"
+} else {
+    "원본에서 바로 도는 plop 이라 여기서 지울 수 없어요"
+};
+
 /// 두 번 눌러도 한 번만 지운다.
 #[derive(Default)]
 struct Leaving(AtomicBool);
@@ -16,7 +23,7 @@ pub fn remove(app: &A, rq: &Rq) -> Res {
         return bad(400, "keep 는 true 또는 false 여야 해요.");
     };
     let Some(exe) = installed() else {
-        return bad(409, "원본에서 바로 도는 plop 이라 여기서 지울 수 없어요");
+        return bad(409, NOT_HERE);
     };
     if busy(app).is_some() {
         return bad(409, "새 판으로 바꾸는 중이에요. 끝나면 다시 눌러 주세요");

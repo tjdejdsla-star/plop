@@ -31,6 +31,8 @@ pub struct Maker {
     pub whose: &'static str,
     /// 회사 앱 이름과, 윈도우에서 그 앱의 꾸러미 이름 앞부분
     pub app: (&'static str, &'static [&'static str]),
+    /// macOS 에서 그 회사 앱의 이름(Applications 폴더의 것)
+    pub bundles: &'static [&'static str],
     /// 로그인 자료 폴더를 바꾸는 환경 변수(계정을 여럿 둘 때)
     pub profile: &'static str,
 }
@@ -99,6 +101,9 @@ impl Maker {
     }
 
     fn has_app(&self) -> bool {
+        if !find::bundles(self.bundles).is_empty() {
+            return true;
+        }
         let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) else { return false };
         let packages = std::fs::read_dir(local.join("Packages")).into_iter().flatten().flatten();
         packages.map(|e| e.file_name().to_string_lossy().into_owned()).any(|n| self.app.1.iter().any(|a| n.starts_with(a)))
@@ -114,7 +119,7 @@ pub fn check(m: &Maker) -> Value {
         return join(base, json!({"state": state, "via": "", "say": say, "action": {"do": "install", "label": "설치"}}));
     };
     let inside = (m.look.inside)().contains(&p.place);
-    let via = if inside { format!("{} 앱 안", m.app.0) } else { "이 PC".into() };
+    let via = if inside { format!("{} 앱 안", m.app.0) } else { pc!("이 PC").into() };
     let answer = proc::output(&mut m.command(&p, m.status, &Value::Null), None, Duration::from_secs(20)).ok();
     if answer.and_then(|o| (m.signed)(&o)) == Some(false) {
         let say = format!("로그인만 하면 돼요. 로그인을 누르면 {} 로그인하는 창이 열려요.", m.whose);
@@ -267,7 +272,7 @@ pub fn login_text(app: &A, e: &dyn Engine) -> String {
         "agy" => "설정 > AI 연결에서 Gemini 로그인을 누르면 로그인 창이 열려요.",
         _ => "",
     };
-    format!("PC 의 {} 로그인이 풀렸어요. {hint}", e.label()).trim_end().into()
+    format!("{} 의 {} 로그인이 풀렸어요. {hint}", pc!("PC"), e.label()).trim_end().into()
 }
 
 /// 닿지 못했을 때 사용자에게 보일 말. 구독 AI 는 인터넷 너머에, 로컬 AI 는 이 PC 에 있다.

@@ -1,6 +1,6 @@
 //! 스스로 도구를 갖지 못한 모델에게 쥐여 주는 도구(server/engines/toolbox.py): 폴더 보기, 읽기, 찾기, 쓰기, 명령.
 //! 작업 폴더 안을 읽는 것 말고는 모두 plop 의 허용 규칙(permissions::ask)을 거친다. 이름은 Claude 의 도구 이름으로 묻는다.
-use super::{cli, Req, Stop, Tools};
+use super::{cage, cli, Req, Stop, Tools};
 use crate::app::A;
 use crate::paths;
 use crate::permissions::{self, Call};
@@ -212,7 +212,8 @@ impl<'a> Toolbox<'a> {
             c
         };
         let mut lines = vec![];
-        let ended = cli::run(cmd.current_dir(&self.root), "", COMMAND, self.stop, &mut |l| {
+        cmd.current_dir(&self.root);
+        let ended = cli::run(&mut cage::wrap(cmd, &self.root), "", COMMAND, self.stop, &mut |l| {
             lines.push(l.to_string());
             cli::Next::More
         })

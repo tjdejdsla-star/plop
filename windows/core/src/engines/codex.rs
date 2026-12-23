@@ -11,7 +11,7 @@ use crate::permissions::{self, Call};
 use std::sync::LazyLock;
 use std::time::Instant;
 
-const LOOK: Look = Look { name: "codex", env: "PLOP_CODEX", dirs: installed, inside: Vec::new };
+const LOOK: Look = Look { name: "codex", env: "PLOP_CODEX", dirs: installed, inside: in_desktop_app };
 
 /// 같은 설치를 Codex 폴더의 짧은 이름(C:\Users\1A2B~1)으로 한 번 더. 설치 스크립트가 부르는 tar 는 그 PC 의 글자표에 없는 글자가 든 자리를 열지 못한다.
 const SHORT_HOME: &str = r#"$d = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$env:USERPROFILE\.codex" }
@@ -33,6 +33,7 @@ pub const MAKER: Maker = Maker {
     login: &["login"],
     whose: "브라우저에서 ChatGPT 계정으로",
     app: ("ChatGPT", &["OpenAI."]),
+    bundles: &["ChatGPT", "Codex"],
     profile: "CODEX_HOME",
 };
 
@@ -53,6 +54,13 @@ const OFF: [&str; 6] = ["features.chronicle", "features.computer_use", "features
 fn installed() -> Vec<PathBuf> {
     let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
     local.map(|d| d.join("Programs").join("OpenAI").join("Codex").join("bin")).into_iter().collect()
+}
+
+/// macOS 의 ChatGPT 앱과 Codex 앱에 든 것. 윈도우의 것은 스토어가 막아 다른 프로그램이 띄울 수 없다.
+fn in_desktop_app() -> Vec<PathBuf> {
+    let spots = ["Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex", "Contents/Resources/codex"];
+    let apps = find::bundles(MAKER.bundles);
+    apps.iter().flat_map(|a| spots.iter().map(move |s| a.join(s))).filter(|p| p.is_file()).collect()
 }
 
 pub struct Codex {
@@ -159,6 +167,8 @@ impl Codex {
     /// 대화를 열거나 이어 간다.
     fn thread(&self, req: &Req) -> (&'static str, Value) {
         let (sandbox, ask) = match req.tools {
+            // Codex 의 울타리도 샌드박스라 일 샌드박스 안에서는 겹쳐 걸 수 없다. 쓸 자리는 바깥 상자가 막는다
+            Tools::All if cage::on() => ("danger-full-access", "untrusted"),
             // 안전한 읽기 말고는 하나씩 plop 에 묻는다: 작업 폴더 안의 지우기도 plop 의 규칙을 거치게
             Tools::All => ("workspace-write", "untrusted"),
             // 윈도우의 Codex 는 따로 세운 울타리가 없으면 읽는 명령까지 묻지도 않고 막는다. 묻게 하고 읽는 것만 들인다(permit)
@@ -351,11 +361,14 @@ impl Engine for Codex {
     }
 
     fn run(&self, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {
-        let Some(p) = self.program() else { return Outcome::failed(Fail::Down, "이 PC 에서 Codex 를 찾지 못했어요.") };
+        let Some(p) = self.program() else { return Outcome::failed(Fail::Down, pc!("이 PC 에서 Codex 를 찾지 못했어요.")) };
         let started = Instant::now();
         let _ = std::fs::create_dir_all(&req.cwd);
         let mut cmd = self.command(&p);
         cmd.current_dir(&req.cwd).envs(req.env.iter().map(|(k, v)| (k, v)));
+        if req.tools == Tools::All {
+            cmd = cage::wrap(cmd, &req.cwd);
+        }
         let mut read = Reader::new(req);
         let end = match self.open(&mut cmd, stop) {
             Ok(mut rpc) => {

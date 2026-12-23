@@ -14,7 +14,7 @@ use place::{Options, Place};
 use plop_core::app;
 
 const USAGE: &str = "\
-cargo run --example demo -- <빈 폴더> [포트] [옵션]
+cargo run --example demo --features practice -- <빈 폴더> [포트] [옵션]
   --lang ko|en        글의 언어(기본 ko)
   --empty             아무것도 없는 처음 켠 상태. AI 는 로그인·설치가 남아 있다
   --many              스레드 300개와 긴 목록

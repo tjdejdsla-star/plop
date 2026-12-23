@@ -62,7 +62,7 @@ pub fn label(engine: &str, model: &str) -> String {
         "claude" => "Claude",
         "gemini" => "Gemini",
         "codex" => "Codex",
-        "local" => "내 PC AI",
+        "local" => pc!("내 PC AI"),
         _ => "",
     }
     .into()
@@ -136,7 +136,7 @@ mod tests {
     fn names() {
         assert_eq!(label("claude", "claude-opus-5-6"), "Opus");
         assert_eq!(label("codex", "gpt-5.6-codex"), "GPT-5.6-codex");
-        assert_eq!(label("local", ""), "내 PC AI");
+        assert_eq!(label("local", ""), pc!("내 PC AI"));
         assert_eq!(family("agy", ""), "gemini");
         assert!(!valid_model("auto"));
     }

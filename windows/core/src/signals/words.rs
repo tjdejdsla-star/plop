@@ -83,7 +83,7 @@ pub(super) fn hear(app: &A, text: &str, from: From) -> Option<Done> {
         return (ADD.is_match(&t) && !from.ai).then(|| not_found(&name));
     };
     if !from.outside && !found::is_local(&url) {
-        return Some(ask("이 PC 밖 주소는 자동화 > 지켜보기 > 서버가 멈추면 아래 칸에서 더해 주세요.".into()));
+        return Some(ask(pc!("이 PC 밖 주소는 자동화 > 지켜보기 > 서버가 멈추면 아래 칸에서 더해 주세요.").into()));
     }
     Some(match server::add(app, &name, &url, None) {
         Err(e) => ask(e.msg),
@@ -117,7 +117,7 @@ fn which(name: &str, many: &[Program]) -> Done {
 
 fn not_found(name: &str) -> Done {
     let (that, example) = if name.is_empty() { ("그", "블로그") } else { (name, name) };
-    ask(format!("{that} 서버를 이 PC 에서 찾지 못했어요. \"{example} http://주소 멈추면 알려 줘\"처럼 주소를 함께 말해 주세요."))
+    ask(format!("{that} 서버를 이 {} 에서 찾지 못했어요. \"{example} http://주소 멈추면 알려 줘\"처럼 주소를 함께 말해 주세요.", pc!("PC")))
 }
 
 /// 앞말에서 서버 이름만: "plop, 내 블로그 서버가" → 블로그

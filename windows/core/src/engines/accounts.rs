@@ -214,13 +214,13 @@ fn open_login(app: &A, a: &Account) -> Result<String, String> {
     let p = a.maker.program().ok_or_else(|| format!("설정에서 {} 설치를 먼저 마쳐 주세요.", a.maker.name))?;
     let seen = app.of::<Seen>();
     if !seen.open.lock().insert(a.name.clone()) {
-        return Err("PC에서 열린 로그인 창을 확인해 주세요.".into());
+        return Err(pc!("PC에서 열린 로그인 창을 확인해 주세요.").into());
     }
     let mut cmd = a.maker.command(&p, a.maker.login, &a.conf);
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     let Ok(mut window) = proc::spawn(&mut cmd) else {
         seen.open.lock().remove(&a.name);
-        return Err("PC에서 로그인 창을 열지 못했어요. 설치 상태를 확인해 주세요.".into());
+        return Err(pc!("PC에서 로그인 창을 열지 못했어요. 설치 상태를 확인해 주세요.").into());
     };
     seen.state.lock().remove(&a.name);
     let name = a.name.clone();
@@ -229,14 +229,14 @@ fn open_login(app: &A, a: &Account) -> Result<String, String> {
         seen.open.lock().remove(&name);
         seen.state.lock().remove(&name);
     });
-    Ok("PC에서 로그인한 뒤 새로고침을 눌러 주세요.".into())
+    Ok(pc!("PC에서 로그인한 뒤 새로고침을 눌러 주세요.").into())
 }
 
 /// 이 AI 의 일을 이 계정으로 맡긴다: 역할에 적힌 같은 AI 의 다른 계정을 이 계정으로 바꾼다.
 fn select(app: &A, rq: &Rq) -> Res {
     let a = find(rq.s(0))?;
     if a.state() != "ready" {
-        return bad(400, "아직 연결을 확인하지 못했어요. PC에서 로그인한 뒤 다시 눌러 주세요.");
+        return bad(400, pc!("아직 연결을 확인하지 못했어요. PC에서 로그인한 뒤 다시 눌러 주세요."));
     }
     let family: Vec<String> = accounts().into_iter().filter(|x| x.maker.id == a.maker.id).map(|x| x.name).collect();
     let c = conf::get();
@@ -282,7 +282,7 @@ fn remove(app: &A, rq: &Rq) -> Res {
     let mut engines = c["engines"].clone();
     engines[&a.name]["off"] = json!(true);
     keep(app, roles, engines)?;
-    Ok(json!({"ok": true, "name": a.name, "say": "목록에서 뺐어요. PC의 로그인 자료는 남아 있어요."}).into())
+    Ok(json!({"ok": true, "name": a.name, "say": pc!("목록에서 뺐어요. PC의 로그인 자료는 남아 있어요.")}).into())
 }
 
 fn keep(app: &A, roles: Value, engines: Value) -> Result<(), Bad> {

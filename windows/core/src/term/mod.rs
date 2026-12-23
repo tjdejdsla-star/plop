@@ -116,7 +116,7 @@ fn open(app: &A, place: &str, title: &str, size: (u16, u16), shell: Shell, run: 
 
 /// 시작할 껍데기. 이름이 비면 늘 쓰는 것.
 fn shell(name: &str) -> Result<Shell, Bad> {
-    shell::pick(name).ok_or_else(|| Bad::new(500, "이 PC 에서 터미널 프로그램을 찾지 못했어요."))
+    shell::pick(name).ok_or_else(|| Bad::new(500, pc!("이 PC 에서 터미널 프로그램을 찾지 못했어요.")))
 }
 
 /// 그 자리에서 명령 하나를 돌리는 터미널을 연다. 터미널의 번호를 준다.

@@ -24,9 +24,9 @@ let package = Package(
         .library(name: "PlopScreens", targets: ["PlopScreens"]),
     ],
     targets: [
-        .target(name: "PlopData", swiftSettings: anywhere),
+        .target(name: "PlopData", resources: [.process("Resources")], swiftSettings: anywhere),
         .target(name: "PlopLink", dependencies: ["PlopData"], swiftSettings: anywhere),
-        .target(name: "PlopStore", dependencies: ["PlopData", "PlopLink"], swiftSettings: screen),
+        .target(name: "PlopStore", dependencies: ["PlopData", "PlopLink"], resources: [.process("Resources")], swiftSettings: screen),
         .target(name: "PlopWater", resources: [.process("Resources")], swiftSettings: screen),
         .target(name: "PlopDesign", resources: [.process("Resources")], swiftSettings: screen),
         .target(name: "PlopText", dependencies: ["PlopData", "PlopDesign"], swiftSettings: screen),

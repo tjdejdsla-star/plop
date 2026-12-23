@@ -57,7 +57,7 @@ fn turn(app: &A, b: &Booked, at: f64) {
     let limit = next.map_or(LATE_OK, |n| LATE_OK.min((n - at) / 2.0));
     if b.kind != REMIND && late > limit {
         if b.rule.repeats() {
-            skip(s, b, &format!("PC 가 꺼져 있어 {} 차례를 건너뜀", say::time(planned, at)));
+            skip(s, b, &format!("{} 꺼져 있어 {} 차례를 건너뜀", pc!("PC 가"), say::time(planned, at)));
         } else {
             inbox::ask_missed(app, b, planned);
         }

@@ -30,6 +30,14 @@ fn default_data() -> PathBuf {
     if let Some(p) = std::env::var_os("PLOP_DATA") {
         return p.into();
     }
+    usual_data()
+}
+
+/// 따로 정하지 않았을 때의 자료 폴더.
+pub fn usual_data() -> PathBuf {
+    if cfg!(target_os = "macos") {
+        return home().join("Library/Application Support/plop");
+    }
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| home().join(".local/share"));
     base.join("plop").join("data")
 }
@@ -50,6 +58,13 @@ pub fn ai_home() -> PathBuf {
 /// 자료 폴더.
 pub fn data() -> PathBuf {
     DATA.read().clone()
+}
+
+/// 기록 파일. macOS 에서는 콘솔 앱이 찾는 자리에 둔다. 따로 켠 사본(PLOP_DATA)은 제 자료 폴더에 둬 섞이지 않는다.
+pub fn log() -> PathBuf {
+    let data = data();
+    let dir = if cfg!(target_os = "macos") && data == usual_data() { home().join("Library/Logs/plop") } else { data };
+    dir.join("plop.log")
 }
 
 /// 시험에서만: 자료 폴더를 바꾼다. 이 조각의 시험은 temp::data 로 차례를 지켜 부른다.

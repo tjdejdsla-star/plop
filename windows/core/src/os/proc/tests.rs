@@ -25,6 +25,7 @@ mod unix {
         assert!(o.ok() && o.out.trim() == "done" && t.elapsed() < Duration::from_secs(6));
     }
 
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn a_child_that_left_the_group_goes_too() {
         let mut p = spawn(Command::new("sh").args(["-c", "setsid sleep 30 & echo $!; wait"]).stdout(Stdio::piped())).unwrap();
@@ -75,6 +76,63 @@ mod unix {
     fn programs_are_found_on_the_path() {
         assert!(find("sh", &[]).is_some());
         assert!(find("no-such-program-here", &[]).is_none());
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod mac {
+    use super::*;
+    use crate::os::parent;
+
+    /// 스스로 세션을 만들어 나가 부모까지 잃는 프로그램(python). macOS 에는 setsid 명령이 없다.
+    const AWAY: &str =
+        "import os,sys,time\nif os.fork(): os.wait(); time.sleep(60)\nos.setsid()\np=os.fork()\nif p: print(p,flush=True); os._exit(0)\ntime.sleep(60)";
+
+    fn away() -> (Proc, u32) {
+        let mut p = spawn(Command::new("/usr/bin/python3").args(["-c", AWAY]).stdout(Stdio::piped())).unwrap();
+        let mut line = String::new();
+        io::BufRead::read_line(&mut io::BufReader::new(p.child.stdout.take().unwrap()), &mut line).unwrap();
+        let lost: u32 = line.trim().parse().unwrap();
+        let end = Instant::now() + Duration::from_secs(5);
+        while parent(lost) != Some(1) {
+            assert!(Instant::now() < end, "{:?}", parent(lost));
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        (p, lost)
+    }
+
+    fn runs(pid: u32) -> bool {
+        crate::os::processes().iter().any(|p| p.pid == pid)
+    }
+
+    #[test]
+    fn a_child_that_left_for_its_own_session_is_known_and_goes_too() {
+        let (p, lost) = away();
+        assert!(p.killer().holds(lost) && ours(lost) && p.killer().pids().contains(&lost));
+        let other = spawn(Command::new("/bin/sleep").arg("60")).unwrap();
+        assert!(!p.killer().holds(other.pid()) && ours(other.pid()) && !ours(1));
+        p.killer().kill();
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!runs(lost) && runs(other.pid()));
+    }
+
+    #[test]
+    fn a_job_finds_programs_as_a_person_does() {
+        let o = output(Command::new("/bin/sh").args(["-c", "echo $PATH; echo $PLOP_KIN"]), None, Duration::from_secs(5)).unwrap();
+        let said: Vec<&str> = o.out.lines().collect();
+        assert_eq!(said[0], path().to_string_lossy());
+        assert!(!said[1].is_empty());
+        let o = output(Command::new("/bin/sh").args(["-c", "echo $PATH"]).env("PATH", "/bin"), None, Duration::from_secs(5)).unwrap();
+        assert_eq!(o.out.trim(), "/bin", "부르는 쪽이 정한 것은 그대로");
+    }
+
+    #[test]
+    fn what_should_outlive_plop_is_not_counted_as_a_job() {
+        let mut c = leave(Command::new("/usr/bin/python3").args(["-c", "import time; time.sleep(60)"])).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(!LIVE.lock().iter().any(|t| t.holds(c.id())));
+        let _ = c.kill();
+        let _ = c.wait();
     }
 }
 

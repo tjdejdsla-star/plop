@@ -1,9 +1,9 @@
 //! 다른 프로그램을 띄우는 한 길. AI, git, PowerShell 모두 여기를 거친다.
 //!
 //! - 윈도우에서 검은 창이 뜨지 않는다.
-//! - 끝낼 때는 그 프로그램이 띄운 것까지 함께 끝낸다(윈도우 Job Object, 리눅스 프로세스 묶음). 스스로 끝났으면 사람에게 열어 준 창은 남긴다.
+//! - 끝낼 때는 그 프로그램이 띄운 것까지 함께 끝낸다(윈도우 Job Object, 그 밖은 프로세스 묶음). 스스로 끝났으면 사람에게 열어 준 창은 남긴다.
 //! - plop 이 꺼지면 띄운 것도 함께 꺼진다.
-use parking_lot::Mutex;
+use parking_lot::{Mutex, RwLock};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -19,10 +19,23 @@ pub struct Proc {
 
 /// 지금 돌고 있는, plop 이 띄운 것들.
 static LIVE: Mutex<Vec<Tree>> = Mutex::new(vec![]);
+/// 더 띄워도 되나. 띄우는 동안 쥐고 있어, 끄는 쪽(end_all)이 막 뜨는 것을 놓치지 않는다.
+static OPEN: RwLock<bool> = RwLock::new(true);
 
 /// plop 이 띄운 것이거나 그것이 띄운 것인가. 중간의 부모가 먼저 끝난 손자도 안다.
 pub fn ours(pid: u32) -> bool {
+    #[cfg(target_os = "macos")]
+    if pid != std::process::id() && sys::answers_to_us(pid) {
+        return true;
+    }
     LIVE.lock().iter().any(|t| t.holds(pid))
+}
+
+/// 돌고 있는 것을 모두 끝내고 더 띄우지 않는다. plop 이 꺼질 때 부른다: 끝난 일을 다시 해 보려고 새로 띄우면 끝낼 사람이 없다.
+pub fn end_all() {
+    *OPEN.write() = false;
+    let all = LIVE.lock().clone(); // 끝내는 동안 자물쇠를 쥐지 않는다
+    all.iter().for_each(Tree::kill);
 }
 
 /// 밖에서 끝낼 때 쓰는 손잡이. 복사해 다른 스레드에 줄 수 있다.
@@ -49,7 +62,7 @@ impl Killer {
         self.0.hang_up()
     }
 
-    /// 그 프로그램과 거기서 나온 것의 번호(윈도우에서만 안다).
+    /// 그 프로그램과 거기서 나온 것의 번호(리눅스에서는 모른다).
     pub fn pids(&self) -> Vec<u32> {
         self.0.pids()
     }
@@ -113,8 +126,14 @@ pub fn spawn_opener(cmd: &mut Command) -> io::Result<Proc> {
 fn start(cmd: &mut Command, opener: bool) -> io::Result<Proc> {
     quiet(cmd);
     crate::proxy::lend(cmd);
+    let open = OPEN.read();
+    if !*open {
+        return Err(io::Error::other("plop 이 꺼지는 중이에요"));
+    }
     let child = cmd.spawn()?;
     let tree = Tree::of(&child, opener);
+    #[cfg(target_os = "macos")]
+    let tree = tree.marked_as(cmd);
     LIVE.lock().push(tree.clone());
     Ok(Proc { child, tree })
 }
@@ -122,6 +141,8 @@ fn start(cmd: &mut Command, opener: bool) -> io::Result<Proc> {
 /// plop 이 꺼져도 남아야 하는 것(새 판으로 바꾸기, 지우기)만 이렇게 띄운다. 입출력은 잇지 않는다.
 pub fn leave(cmd: &mut Command) -> io::Result<Child> {
     quiet(cmd);
+    #[cfg(target_os = "macos")]
+    sys::unmark(cmd);
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()
 }
 
@@ -196,16 +217,32 @@ pub fn find(name: &str, more: &[PathBuf]) -> Option<PathBuf> {
     if p.is_absolute() {
         return p.is_file().then(|| p.to_path_buf());
     }
-    let path = std::env::var_os("PATH").unwrap_or_default();
+    let path = path();
     let dirs: Vec<PathBuf> = std::env::split_paths(&path).filter(|d| d.is_absolute()).chain(more.iter().cloned()).collect();
     sys::ENDS.iter().flat_map(|e| dirs.iter().map(move |d| d.join(format!("{name}{e}")))).find(|f| sys::runnable(f))
+}
+
+/// 프로그램을 찾는 자리. macOS 에서는 사람이 터미널에서 보는 것이다(launchd 가 준 것은 짧다).
+pub fn path() -> std::ffi::OsString {
+    #[cfg(target_os = "macos")]
+    return super::mac_shell::path();
+    #[cfg(not(target_os = "macos"))]
+    std::env::var_os("PATH").unwrap_or_default()
 }
 
 fn quiet(cmd: &mut Command) {
     sys::quiet(cmd)
 }
 
+#[cfg(target_os = "macos")]
+pub(super) use sys::signal;
+#[cfg(target_os = "macos")]
+pub use sys::sweep;
 use sys::Tree;
+
+#[cfg(target_os = "macos")]
+#[path = "mac_proc.rs"]
+mod sys;
 
 #[cfg(test)]
 mod tests;
@@ -403,85 +440,6 @@ mod sys {
     }
 }
 
-#[cfg(not(windows))]
-mod sys {
-    use std::os::unix::fs::PermissionsExt;
-    use std::os::unix::process::CommandExt;
-    use std::path::Path;
-    use std::process::{Child, Command};
-
-    pub const ENDS: [&str; 1] = [""];
-
-    pub fn runnable(p: &Path) -> bool {
-        p.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-    }
-
-    pub fn quiet(cmd: &mut Command) {
-        cmd.process_group(0);
-    }
-
-    #[derive(Clone)]
-    pub struct Tree(u32);
-
-    impl Tree {
-        pub fn of(child: &Child, _opener: bool) -> Tree {
-            Tree(child.id())
-        }
-
-        pub fn of_pid(pid: u32) -> Tree {
-            Tree(pid)
-        }
-
-        pub fn release(&self) {}
-
-        /// 제 묶음을 따로 만들어 나간 자식(Claude 의 셸이 그렇다)까지 끝낸다. 본체가 끝나면 누구의 자식인지 알 수 없어 먼저 모은다.
-        pub fn kill(&self) {
-            let all = crate::os::processes();
-            let mut family = vec![self.0];
-            let mut at = 0;
-            while let Some(&parent) = family.get(at) {
-                family.extend(all.iter().filter(|p| p.parent == parent).map(|p| p.pid));
-                at += 1;
-            }
-            self.signal("-KILL");
-            if family.len() > 1 {
-                send("-KILL", &family[1..].iter().map(u32::to_string).collect::<Vec<_>>());
-            }
-        }
-
-        pub fn same(&self, other: &Tree) -> bool {
-            self.0 == other.0
-        }
-
-        /// 띄울 때 만든 묶음(process group)이나, 터미널의 껍데기가 이끄는 것(session)에 들었나.
-        pub fn holds(&self, pid: u32) -> bool {
-            let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
-            let led_by = stat.rsplit(')').next().unwrap_or("").split_whitespace().skip(2).take(2);
-            led_by.filter_map(|n| n.parse::<u32>().ok()).any(|n| n == self.0)
-        }
-
-        pub fn hang_up(&self) -> bool {
-            self.signal("-HUP")
-        }
-
-        pub fn pids(&self) -> Vec<u32> {
-            vec![]
-        }
-
-        pub fn freeze(&self, on: bool) -> bool {
-            self.signal(if on { "-STOP" } else { "-CONT" })
-        }
-
-        fn signal(&self, name: &str) -> bool {
-            send(name, &[format!("-{}", self.0)])
-        }
-    }
-
-    fn send(signal: &str, to: &[String]) -> bool {
-        Command::new("kill").args([signal, "--"]).args(to).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
-    }
-
-    pub fn decode(_: &[u8]) -> Option<String> {
-        None
-    }
-}
+#[cfg(not(any(windows, target_os = "macos")))]
+#[path = "unix_proc.rs"]
+mod sys;

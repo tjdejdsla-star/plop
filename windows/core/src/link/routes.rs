@@ -85,7 +85,7 @@ fn devices(app: &A, rq: &Rq) -> Res {
 fn forget_one(app: &A, rq: &Rq) -> Res {
     rq.body()?;
     if rq.s(0) == me(rq) {
-        return bad(400, "지금 쓰는 이 기기는 여기서 끊을 수 없어요. 다른 기기나 PC 에서 끊어 주세요.");
+        return bad(400, pc!("지금 쓰는 이 기기는 여기서 끊을 수 없어요. 다른 기기나 PC 에서 끊어 주세요."));
     }
     let link = link(app)?;
     if !link.forget(app, rq.s(0)) {

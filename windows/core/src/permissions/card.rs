@@ -57,7 +57,7 @@ pub fn hint(sigs: &[String]) -> String {
     put(after("파일:"), " 안의 파일 고치기");
     put(after("명령:웹 읽기 "), " 에서 읽어 오기");
     put(after("명령:").into_iter().filter(|s| !s.starts_with("웹 ")).collect(), " 실행");
-    bits.extend(after("PC:"));
+    bits.extend(after(pc!("PC:")));
     let sends = after("보내기:");
     if !sends.is_empty() {
         bits.push(format!("{} 보내기", sends.join(", ")));
@@ -68,12 +68,24 @@ pub fn hint(sigs: &[String]) -> String {
     format!(" · 허용하면 다음부터 묻지 않는 것: {}", bits.join(", ").chars().take(100).collect::<String>())
 }
 
+/// 프로그램을 확인하고 끄는 법과 옮기는 명령은 컴퓨터마다 다르다.
+#[cfg(target_os = "macos")]
+const ENDING: &str = "먼저 ps 로 무엇인지 확인하고 `kill 12345` 처럼 번호를 숫자로 직접 적으세요 (pkill·killall 은 Claude 나 plop 이 함께 걸리지 않는 이름일 때만, $( )·xargs·코드로 돌려서 끄지 않기)";
+#[cfg(not(target_os = "macos"))]
+const ENDING: &str = "먼저 tasklist 로 무엇인지 확인하고 `taskkill /PID 12345` 나 `Stop-Process -Id 12345` 처럼 번호를 숫자로 직접 적으세요 (이름으로 끄는 것은 Claude 나 plop 이 함께 걸리지 않는 이름일 때만, 변수나 코드로 돌려서 끄지 않기)";
+const OUTSIDE: &str = if cfg!(target_os = "macos") { "화면 공유" } else { "원격 데스크톱" };
+const MOVING: &str = if cfg!(target_os = "macos") { "mv 로 옮기고," } else { "PowerShell 은 Move-Item, bash 는 mv." };
+
 /// 금지로 둔 종류를 하려 할 때 AI 에게 돌려주는 말.
 pub fn blocked(k: Kind, trash: &str) -> String {
     match k {
-        Kind::Lifeline => "이 명령은 막혀 있습니다. Claude 앱이나 claude 세션, plop, 바깥 연결(cloudflared, tailscale, 원격 데스크톱, ssh), PC 자체를 끄거나 재우는 명령이거나, 무엇을 끄는지 미리 확인할 수 없는 끄기 명령입니다. 이것이 꺼지면 사용자가 바깥에서 이 PC 에 닿을 길이 끊깁니다. 다른 프로그램을 꼭 꺼야 하면 먼저 tasklist 로 무엇인지 확인하고 `taskkill /PID 12345` 나 `Stop-Process -Id 12345` 처럼 번호를 숫자로 직접 적으세요 (이름으로 끄는 것은 Claude 나 plop 이 함께 걸리지 않는 이름일 때만, 변수나 코드로 돌려서 끄지 않기). Claude, plop, 바깥 연결에 속한 것은 끄지 말고 요약의 '못 한 것'에 한 줄로 적으세요. 사용자에게 꺼 달라고 넘기지도 마세요.".into(),
-        Kind::Keybox => "이 동작은 막혀 있습니다. 윈도우 자격 증명 관리자와 plop 키 보관소에서 키 값을 직접 꺼내거나, 저장된 비밀번호를 푸는 일은 하지 않습니다. 키가 필요하면 일 지시문의 '키 보관소' 안내대로 $PLOP_VAULT_URL 과 $PLOP_VAULT_TICKET 으로 부르세요(plop 이 대신 진짜 키를 붙여 줍니다). 안내가 없으면 빌려줄 키가 없는 것이니, 키 없이 할 수 있는 데까지 하고 요약의 '못 한 것'에 한 줄로 적으세요.".into(),
-        Kind::Delete => format!("지우기는 설정에서 금지되어 있습니다. 지우지 말고 {trash} 로 옮기세요(PowerShell 은 Move-Item, bash 는 mv. 옮긴 것은 이동기록.txt 에 한 줄). 사용자에게 지워 달라고 넘기지 말고, 옮기는 것으로 끝내고 이어 가세요."),
+        Kind::Lifeline => format!(
+            "이 명령은 막혀 있습니다. Claude 앱이나 claude 세션, plop, 바깥 연결(cloudflared, tailscale, {OUTSIDE}, ssh), {} 자체를 끄거나 재우는 명령이거나, 무엇을 끄는지 미리 확인할 수 없는 끄기 명령입니다. 이것이 꺼지면 사용자가 바깥에서 이 {} 에 닿을 길이 끊깁니다. 다른 프로그램을 꼭 꺼야 하면 {ENDING}. Claude, plop, 바깥 연결에 속한 것은 끄지 말고 요약의 '못 한 것'에 한 줄로 적으세요. 사용자에게 꺼 달라고 넘기지도 마세요.",
+            pc!("PC"),
+            pc!("PC")
+        ),
+        Kind::Keybox => pc!("이 동작은 막혀 있습니다. 윈도우 자격 증명 관리자와 plop 키 보관소에서 키 값을 직접 꺼내거나, 저장된 비밀번호를 푸는 일은 하지 않습니다. 키가 필요하면 일 지시문의 '키 보관소' 안내대로 $PLOP_VAULT_URL 과 $PLOP_VAULT_TICKET 으로 부르세요(plop 이 대신 진짜 키를 붙여 줍니다). 안내가 없으면 빌려줄 키가 없는 것이니, 키 없이 할 수 있는 데까지 하고 요약의 '못 한 것'에 한 줄로 적으세요.").into(),
+        Kind::Delete => format!("지우기는 설정에서 금지되어 있습니다. 지우지 말고 {trash} 로 옮기세요({MOVING} 옮긴 것은 이동기록.txt 에 한 줄). 사용자에게 지워 달라고 넘기지 말고, 옮기는 것으로 끝내고 이어 가세요."),
         k => format!("이 동작({})은 설정에서 금지되어 있습니다. 같은 일을 다른 명령으로 돌려 하지 말고, 이 동작 없이 할 수 있는 데까지 하세요. 못 한 부분은 요약에 한 줄로 적으세요.", k.label()),
     }
 }
@@ -141,7 +153,7 @@ fn line(g: &Ground, p: &Prog) -> Option<String> {
     match n {
         "sudo" | "gsudo" | "runas" => Some("관리자 권한으로 실행".into()),
         "kill" | "pkill" | "killall" | "taskkill" | "tskill" | "stop-process" | "[kill]" => Some(killing(g, p)),
-        "shutdown" | "reboot" | "halt" | "stop-computer" | "restart-computer" | "logoff" => Some("PC 끄거나 다시 켜기".into()),
+        "shutdown" | "reboot" | "halt" | "stop-computer" | "restart-computer" | "logoff" => Some(pc!("PC 끄거나 다시 켜기").into()),
         _ => on_files(g, p, &args).or_else(|| on_tools(g, p, &args)).or_else(|| on_code(g, p, &args)),
     }
 }
@@ -287,9 +299,9 @@ fn if_yes(k: Kind, does: &[String], tool: &str) -> String {
     if matches!(k, Kind::System | Kind::Tweak) {
         let hit = [
             ("끄기", "허용하면 위 프로그램이 꺼져요. 그 프로그램에서 저장하지 않은 것은 잃을 수 있어요."),
-            ("자동 실행", "허용하면 PC 가 켜질 때 저절로 도는 프로그램이 바뀌어요."),
-            ("정해진 시각", "허용하면 PC 가 켜질 때 저절로 도는 프로그램이 바뀌어요."),
-            ("관리자", "허용하면 관리자 권한으로 실행돼요. PC 전체에 영향을 줄 수 있어요."),
+            ("자동 실행", pc!("허용하면 PC 가 켜질 때 저절로 도는 프로그램이 바뀌어요.")),
+            ("정해진 시각", pc!("허용하면 PC 가 켜질 때 저절로 도는 프로그램이 바뀌어요.")),
+            ("관리자", pc!("허용하면 관리자 권한으로 실행돼요. PC 전체에 영향을 줄 수 있어요.")),
             ("권한", "허용하면 파일을 누가 읽고 쓸 수 있는지가 바뀌어요."),
         ];
         if let Some((_, say)) = hit.into_iter().find(|(w, _)| text.contains(w)) {
@@ -411,7 +423,7 @@ fn command_face(g: &Ground, k: Kind, tool: &str, input: &Value) -> Face {
     } else {
         said
     };
-    let what = if what.is_empty() { "PC 에서 명령을 하나 실행해요.".into() } else { what };
+    let what = if what.is_empty() { pc!("PC 에서 명령을 하나 실행해요.").into() } else { what };
     let kind = match k {
         Kind::Install => "설치",
         Kind::Send => "보내기",
@@ -434,14 +446,14 @@ fn linked_face(tool: &str, input: &Value) -> Face {
         let place = if low.contains("chrome") || low.contains("devtools") {
             "크롬 창에서"
         } else if low.contains("computer") {
-            "PC 화면에서"
+            pc!("PC 화면에서")
         } else {
             "브라우저에서"
         };
         let did = ACTS.iter().find(|(re, _)| Regex::new(re).is_ok_and(|r| r.is_match(act))).map_or("화면을 다루려고 해요", |(_, w)| w);
         let url: String = input["url"].as_str().unwrap_or("").chars().take(80).collect();
         let url = if url.is_empty() { url } else { format!(" · {url}") };
-        return make("명령", "PC 화면이나 브라우저를 다뤄도 될까요", format!("{place} {did}{url}"));
+        return make("명령", pc!("PC 화면이나 브라우저를 다뤄도 될까요"), format!("{place} {did}{url}"));
     }
     let act = if act.is_empty() { String::new() } else { format!(" ({act})") };
     make("명령", "연결된 도구를 써도 될까요", format!("연결해 둔 도구 '{name}' 를 쓰려고 해요{act}"))

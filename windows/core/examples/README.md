@@ -5,7 +5,7 @@
 
 ```
 cd windows
-cargo run --example demo -- /tmp/plop-demo 8900
+cargo run --example demo --features practice -- /tmp/plop-demo 8900
 ```
 
 첫 인자는 빈 폴더(또는 앞서 이것이 만든 폴더)다. 켤 때마다 비우고 새로 채운다. 다른 것이 든 폴더와 8787 포트는 받지 않는다. 끌 때는 Ctrl+C.

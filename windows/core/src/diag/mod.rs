@@ -77,7 +77,8 @@ pub fn look(app: &A, deep: bool) {
     settle(app, "data:config", settings);
     let low = conf::get()["prefs"]["disk_low_gb"].as_f64().unwrap_or(LOW_DISK);
     let free = os::disk(&conf::data()).map(|d| d.0 as f64 / 1e9).filter(|f| *f < low);
-    let disk = free.map(|f| data("disk", "디스크", format!("PC 디스크가 {f:.0}GB 남았어요. 큰 파일을 정리해 작업 결과를 저장할 공간을 확보해 주세요.")));
+    let disk =
+        free.map(|f| data("disk", "디스크", format!("{} 디스크가 {f:.0}GB 남았어요. 큰 파일을 정리해 작업 결과를 저장할 공간을 확보해 주세요.", pc!("PC"))));
     settle(app, "disk", disk);
     if deep {
         let bad = record_broken().then(|| Problem {
@@ -120,7 +121,7 @@ fn report(app: &A) -> String {
 /// 기록 끝에서 안 된 일만. 같은 말은 한 번만 적고 몇 번인지 센다. 따옴표 속에는 사용자의 글이 섞일 수 있어 뺀다.
 fn recent_errors() -> Vec<String> {
     static QUOTED: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r#"'[^']*'|"[^"]*""#).unwrap());
-    let text = std::fs::read(conf::data().join("plop.log")).unwrap_or_default();
+    let text = std::fs::read(conf::log()).unwrap_or_default();
     let tail = String::from_utf8_lossy(&text[text.len().saturating_sub(60_000)..]).into_owned();
     let mut seen: Vec<(String, usize, String)> = vec![];
     for line in tail.lines().filter(|l| ["못했어요", "멈췄어요", "틀렸어요"].iter().any(|w| l.contains(w))) {
@@ -150,7 +151,7 @@ fn preview(text: &str, skip: &[&str]) -> Value {
     let shown = if body.chars().count() > 6000 { format!("{}\n…(길어서 줄였어요)", head(&body, 6000)) } else { body.clone() };
     let url = format!(
         "https://github.com/{REPO}/issues/new?title={}&body={}",
-        url_part(&format!("문제 알리기 (plop {VERSION}, Windows)")),
+        url_part(&format!("문제 알리기 (plop {VERSION}, {})", pc!("Windows"))),
         url_part(&format!("무슨 일이 있었는지:\n\n\n```\n{shown}\n```"))
     );
     let say = "보낼 내용을 확인하고 '보내기'를 누르면 GitHub 새 이슈 화면이 열려요. 거기서 고치고 올리면 돼요.";

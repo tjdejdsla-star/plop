@@ -248,9 +248,10 @@ fn missed(app: &A, it: &Server, mut d: Down) -> Down {
             title: format!("{name} 서버 꺼짐"),
             ask: format!("{name} 서버가 {at}쯤부터 응답이 없어요. 원인을 찾아 다시 켜 볼까요?"),
             task: format!(
-                "{name} 서버({})가 {at}쯤부터 응답하지 않아요. 이 PC 에서 그 서버의 기록(로그)과 프로세스를 보고 왜 꺼졌는지 찾고, 다시 켤 수 있으면 다시 켜 주세요. \
+                "{name} 서버({})가 {at}쯤부터 응답하지 않아요. 이 {} 에서 그 서버의 기록(로그)과 프로세스를 보고 왜 꺼졌는지 찾고, 다시 켤 수 있으면 다시 켜 주세요. \
                  집 인터넷이 끊긴 것인지도 먼저 확인해 주세요.",
-                it.url
+                it.url,
+                pc!("PC")
             ),
             text: format!("{name} {} 응답 없음 {}번", it.url, d.misses),
             who: it.id.clone(),

@@ -147,7 +147,7 @@ pub fn why(s: &Store, id: i64) -> (Vec<String>, Option<Booked>) {
     match b.status.as_str() {
         "paused" => out.push("멈춰 둔 예약이에요. 다시 켜면 이어 가요.".into()),
         "cancelled" => out.push("지운 예약이에요.".into()),
-        "missed" => out.push("PC 가 꺼져 있어 때를 놓쳐서 '지금 할까요?'라고 물어 둔 채예요.".into()),
+        "missed" => out.push(pc!("PC 가 꺼져 있어 때를 놓쳐서 '지금 할까요?'라고 물어 둔 채예요.").into()),
         "done" => out.push(match (b.more.max_runs, b.more.until) {
             (Some(n), _) if b.runs >= n => format!("정한 {n}번을 다 해서 끝났어요."),
             (_, Some(t)) if at > t => "정한 때가 지나 끝났어요.".into(),

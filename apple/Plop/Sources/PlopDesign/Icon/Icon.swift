@@ -1,0 +1,89 @@
+import SwiftUI
+
+/// 앱에서 쓰는 그림의 전부. 뜻으로 부르고, 모양은 여기에서만 정한다.
+/// 값은 SF Symbol 의 이름이고, own 으로 시작하는 것은 직접 그린다.
+public nonisolated enum Icon: String, CaseIterable, Sendable {
+    // 큰 자리
+    case plop = "own.plop", project = "folder", work = "own.work", memo = "note.text"
+    case made = "shippingbox", auto = "repeat", usage = "chart.bar", grid = "circle.grid.2x2"
+    // 여닫고 옮기기
+    case menu = "own.menu", back = "chevron.left", next = "chevron.right", down = "chevron.down"
+    case choose = "chevron.up.chevron.down", close = "xmark", dots = "ellipsis", plus
+    case send = "arrow.up", bottom = "arrow.down", open = "arrow.up.right.square"
+    case widen = "arrow.up.left.and.arrow.down.right", listSide = "sidebar.left", noteSide = "sidebar.right"
+    // 찾고 고르기
+    case search = "magnifyingglass", settings = "gearshape", talk = "bubble.left", history = "clock.arrow.circlepath"
+    case write = "square.and.pencil", filter = "slider.horizontal.3", steps = "list.bullet", check = "checkmark"
+    case undo = "arrow.uturn.backward", retry = "arrow.clockwise"
+    // 담기
+    case mic, stop = "stop.fill", camera, photo, clip = "paperclip", keyboard, folder = "own.folder"
+    // 스레드와 결과
+    case pin, unpin = "pin.slash", unread = "circlebadge", bell, mute = "bell.slash", move = "arrow.turn.down.right"
+    case rename = "pencil", archive = "archivebox", trash, shield = "own.shield", share = "square.and.arrow.up"
+    case copy = "doc.on.doc", reply = "text.bubble", link
+    // 결과의 종류
+    case web = "macwindow", text = "doc.text", rich = "doc.richtext", file = "doc", tray
+    // 설정
+    case spark = "sparkle", gauge = "gauge.with.dots.needle.33percent", sun = "sun.max", mac = "display"
+    case help = "questionmark.circle", wave = "waveform", disk = "externaldrive"
+
+    /// 눈에 가운데로 보이게 옮길 만큼. 글씨 크기에 대한 비율이다.
+    var nudge: CGSize {
+        switch self {
+        case .back: CGSize(width: -0.06, height: 0)
+        case .share: CGSize(width: 0, height: -0.05)
+        case .write: CGSize(width: 0.03, height: -0.04)
+        default: .zero
+        }
+    }
+
+    /// 직접 그린 모양. 고른 자리에서는 속이 찬다.
+    func vector(filled: Bool) -> Vector? {
+        switch self {
+        case .plop: .plop
+        case .work: filled ? .workFilled : .work
+        case .memo: filled ? .memoFilled : nil
+        case .menu: .menu
+        case .shield: .shield
+        case .folder: filled ? .folderFilled : .folder
+        default: nil
+        }
+    }
+}
+
+/// 그림 하나. `Glyph(.search)`, 고른 탭은 `Glyph(.project, 20, .medium, filled: true)`
+public struct Glyph: View {
+    private let icon: Icon
+    private let size: CGFloat
+    private let weight: Font.Weight
+    private let filled: Bool
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    /// 줄 앞에 놓일 때의 크기.
+    public static let usual: CGFloat = pick(15, 18)
+
+    public init(_ icon: Icon, _ size: CGFloat = Glyph.usual, _ weight: Font.Weight = .regular, filled: Bool = false) {
+        self.icon = icon
+        self.size = size
+        self.weight = weight
+        self.filled = filled
+    }
+
+    public var body: some View {
+        let side = size * TypeStep.head.factor(textSize)
+        mark(side)
+            .offset(x: icon.nudge.width * side, y: icon.nudge.height * side)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private func mark(_ side: CGFloat) -> some View {
+        if let vector = icon.vector(filled: filled) {
+            VectorMark(vector: vector, side: side, weight: weight)
+        } else {
+            Image(systemName: icon.rawValue)
+                .symbolRenderingMode(.monochrome)
+                .symbolVariant(filled ? .fill : .none)
+                .font(.system(size: side, weight: weight))
+        }
+    }
+}

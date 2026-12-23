@@ -134,7 +134,12 @@ fn a_plop_run_from_its_source_says_so_and_asks_nobody() {
     let app = crate::engines::test_app();
     let v = status(app);
     assert_eq!((&v["can"], &v["remove"]), (&json!(false), &json!(false)));
-    assert_eq!(v["say"], "원본에서 바로 도는 plop 이라 새 판 받기는 꺼져 있어요");
+    let say = if cfg!(target_os = "macos") {
+        "새 판은 plop 앱이 확인하고 받아요"
+    } else {
+        "원본에서 바로 도는 plop 이라 새 판 받기는 꺼져 있어요"
+    };
+    assert_eq!(v["say"], say);
     check(app, true);
     assert_eq!(app.store.get(LAST), Value::Null);
     assert_eq!(apply(app, true).unwrap_err().code, 409);

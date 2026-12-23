@@ -310,7 +310,7 @@ fn settle(app: &A, p: &mut Plan, as_new: bool) -> Result<String, Bad> {
         BUILD => {
             p.job = order(app, &format!("{} 기능 만들기", st(&plan["name"])), &build(s, p), p.thread);
             p.state = "sent".into();
-            Ok("PC 에서 만들어 붙이는 일로 맡겼어요. 다 붙이면 알릴게요.".into())
+            Ok(pc!("PC 에서 만들어 붙이는 일로 맡겼어요. 다 붙이면 알릴게요.").into())
         }
         _ => {
             p.job = hand(app, &p.text, p.thread)?;

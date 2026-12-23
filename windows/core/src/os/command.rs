@@ -124,7 +124,7 @@ mod imp {
         let path = link();
         let on = path.read_link().is_ok_and(|to| to == program);
         let folder = path.parent().unwrap_or(&path).to_path_buf();
-        let ready = std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|p| p == folder));
+        let ready = std::env::split_paths(&super::super::proc::path()).any(|p| p == folder);
         let taken = !on && path.symlink_metadata().is_ok();
         Look { path, on, ready, taken }
     }

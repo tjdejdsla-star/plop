@@ -1,7 +1,7 @@
 //! 일을 맡은 AI 에게 줄 글을 짠다(server/worker.py 의 _run_one 앞부분·_asked·_talk_context·_others_text, carryon.py).
 //! 일마다 다른 것(번호, 단계)은 지시문이 아니라 일 글에 둔다. 지시문이 같아야 새 일이 앞 일의 캐시를 읽는다.
 use super::desk::desk;
-use super::{folders, followup, handoff, lean, missions, review, steps, windows};
+use super::{fit, folders, followup, handoff, lean, missions, review, steps};
 use crate::app::A;
 use crate::store::{att_block, Row};
 use crate::util::*;
@@ -76,8 +76,8 @@ pub fn build(app: &A, j: &Row, s: &Setup<'_>) -> Texts {
 fn system(app: &A, j: &Row, s: &Setup<'_>) -> String {
     let raw = match j.s("kind") {
         "review" => prompts::read("review.md"),
-        "quick" => windows::text(&prompts::read("quick.md")),
-        _ => lean::split(&windows::text(&prompts::read("work.md")), j) + KEEP_OTHERS + crate::ports::NOTE,
+        "quick" => fit::text(&prompts::read("quick.md")),
+        _ => lean::split(&fit::text(&prompts::read("work.md")), j) + KEEP_OTHERS + crate::ports::NOTE,
     };
     let cat = j.os("cat").map(String::from).unwrap_or_else(|| st(&conf::get()["default_cat"]).to_string());
     let mut text = raw.replace("{cat}", &cat).replace("{id}", &j.i("id").to_string()).replace("{plan}", &list(s.active));
@@ -87,6 +87,7 @@ fn system(app: &A, j: &Row, s: &Setup<'_>) -> String {
         text += &ship::guide(j);
         text += &crate::keybox::prompt(app);
         text += &crate::connectors::job_note(app, j, s.engine);
+        text += &crate::engines::cage::note();
     }
     text
 }

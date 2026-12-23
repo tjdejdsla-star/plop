@@ -20,9 +20,9 @@ pub fn links_now(s: &Store) -> String {
 
 /// 쓰는 권한: (이름, 화면의 말, 권한 단계의 몇째인가)
 const PERMS: [(&str, &str, usize); 13] = [
-    ("files.read", "PC 파일 읽기", 0),
-    ("files.write", "PC 파일 만들고 고치기", 1),
-    ("run", "PC 에서 명령 돌리기", 2),
+    ("files.read", pc!("PC 파일 읽기"), 0),
+    ("files.write", pc!("PC 파일 만들고 고치기"), 1),
+    ("run", pc!("PC 에서 명령 돌리기"), 2),
     ("net", "인터넷 쓰기", 0),
     ("calendar.read", "캘린더 읽기", 0),
     ("mail.read", "메일 읽기", 0),

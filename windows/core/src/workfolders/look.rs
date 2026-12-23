@@ -48,12 +48,14 @@ fn denied(e: &std::io::Error) -> bool {
 
 /// 프로젝트가 놓이는 자리와 거기서 몇 칸까지 볼지.
 fn roots(g: &Ground, wide: bool) -> Vec<(PathBuf, usize)> {
+    // macOS 는 다른 디스크를 열 때 사람에게 허용을 묻는다. 거기는 사람이 적거나 이어 둔 폴더만 연다
+    let drives: &[PathBuf] = if cfg!(target_os = "macos") { &[] } else { &g.drives };
     let mut out = vec![(g.work.clone(), 2), (g.shop.join("projects"), 1)];
     out.extend(HOMES.iter().map(|n| (g.home.join(n), 2)));
-    out.extend(g.drives.iter().flat_map(|d| SHELVES.iter().map(move |n| (d.join(n), 2))));
+    out.extend(drives.iter().flat_map(|d| SHELVES.iter().map(move |n| (d.join(n), 2))));
     if wide {
         out.extend([(g.docs.clone(), 3), (g.desktop.clone(), 1), (g.downloads.clone(), 1)]);
-        out.extend(g.drives.iter().filter(|d| !g.home.starts_with(d)).map(|d| (d.clone(), 1)));
+        out.extend(drives.iter().filter(|d| !g.home.starts_with(d)).map(|d| (d.clone(), 1)));
     }
     out
 }

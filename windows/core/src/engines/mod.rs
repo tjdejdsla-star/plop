@@ -11,6 +11,11 @@
 mod accounts;
 mod acp;
 mod agy;
+#[cfg(target_os = "macos")]
+pub mod cage;
+#[cfg(not(target_os = "macos"))]
+#[path = "cage_off.rs"]
+pub mod cage;
 mod choices;
 mod claude;
 mod claude_read;

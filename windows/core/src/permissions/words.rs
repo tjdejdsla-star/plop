@@ -27,6 +27,9 @@ pub fn secret(word: &str) -> bool {
     let w = word.replace('\\', "/");
     // $env:이름 은 .env 파일이 아니다
     let w = w.replace("$env:", "$").replace("${env:", "${");
+    if super::mac::secret(&w) {
+        return true;
+    }
     if w.contains(|c: char| c.is_whitespace() || "()[]{};".contains(c)) {
         SECRET_FILE.is_match(&w) || masked(&w)
     } else {

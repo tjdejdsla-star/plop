@@ -143,10 +143,11 @@ impl App {
 pub async fn start(want: u16) -> Result<A, Trouble> {
     let data = conf::data();
     std::fs::create_dir_all(&data).map_err(|e| Trouble::Other(format!("자료 폴더를 만들지 못했어요: {e}")))?;
-    crate::logs::open(data.join("plop.log"));
+    crate::logs::open(conf::log());
     if let Some(port) = already_on(&data) {
         return Err(Trouble::AlreadyOn(port));
     }
+    crate::os::settle(&data);
     let app = App::new(tokio::runtime::Handle::current()).map_err(Trouble::Other)?;
     let listener = listen(want).await.map_err(|e| Trouble::Other(format!("주소를 열지 못했어요: {e}")))?;
     let port = listener.local_addr().map(|a| a.port()).unwrap_or(want);

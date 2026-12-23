@@ -55,18 +55,22 @@ pub fn end(app: &A, jid: i64) {
     app.of::<Lent>().tickets.lock().remove(&jid);
 }
 
+/// PowerShell 은 환경 변수를 다르게 읽는다.
+const POWER: &str = if cfg!(target_os = "macos") { "" } else { "- PowerShell 에서는 $env:PLOP_VAULT_URL, $env:PLOP_VAULT_TICKET 으로 읽어요.\n" };
+
 /// 지시문 끝에 붙일 한 단락(빌려줄 키가 있을 때만).
 pub fn note(app: &A) -> String {
     let keys = lendable(&app.store);
     let Some((first, _)) = keys.first() else { return String::new() };
     let list: Vec<String> = keys.iter().take(8).map(|(n, k)| format!("{n}({})", k.hosts[0])).collect();
     format!(
-        "\n\n# 키 보관소\n이 PC 의 키 보관소에서 빌려 쓸 수 있는 키: {}.\n\
+        "\n\n# 키 보관소\n이 {} 의 키 보관소에서 빌려 쓸 수 있는 키: {}.\n\
          - 키 값은 볼 수 없고 볼 필요도 없어요. 그 API 를 부를 땐 주소의 'https://<원래 곳>' 을 '$PLOP_VAULT_URL/<키 이름>' 으로 바꾸고, 키를 넣는 자리(Authorization: Bearer, x-api-key, x-goog-api-key, ?key=)에 $PLOP_VAULT_TICKET 을 넣어요. 예: curl \"$PLOP_VAULT_URL/{first}/v1/models\" -H \"Authorization: Bearer $PLOP_VAULT_TICKET\"\n\
-         - PowerShell 에서는 $env:PLOP_VAULT_URL, $env:PLOP_VAULT_TICKET 으로 읽어요.\n\
-         - SDK 는 base_url 을 \"$PLOP_VAULT_URL/<키 이름>\" 으로, api_key 를 $PLOP_VAULT_TICKET 으로 주면 돼요.\n\
-         - 처음 쓸 때 사용자에게 허락 카드가 뜨니 답이 올 때까지 기다려요. 보관소에 없는 키를 찾으려고 파일·자격 증명 관리자·환경을 뒤지지 마요.",
-        list.join(", ")
+         {POWER}- SDK 는 base_url 을 \"$PLOP_VAULT_URL/<키 이름>\" 으로, api_key 를 $PLOP_VAULT_TICKET 으로 주면 돼요.\n\
+         - 처음 쓸 때 사용자에게 허락 카드가 뜨니 답이 올 때까지 기다려요. 보관소에 없는 키를 찾으려고 파일·{}·환경을 뒤지지 마요.",
+        pc!("PC"),
+        list.join(", "),
+        pc!("자격 증명 관리자")
     )
 }
 

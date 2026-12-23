@@ -51,8 +51,11 @@ fn hangul(c: char) -> bool {
     ('가'..='힣').contains(&c)
 }
 
-/// 글 하나를 윈도우의 말로.
+/// 글 하나를 담을 컴퓨터의 말로. Mac 에 담으면 그대로다.
 pub fn text(s: &str) -> String {
+    if crate::for_mac() {
+        return s.to_string();
+    }
     let mut s = LINES.iter().fold(s.to_string(), |s, (from, to)| s.replace(from, to));
     let korean = s.chars().any(hangul);
     for (from, to, josa) in WORDS {
@@ -137,11 +140,11 @@ pub fn prompt(s: &str) -> String {
 }
 
 /// JSON 안의 글 모두. 한글로 된 칸 이름(사전의 열쇠)도 화면 글과 똑같이 바꾼다.
-pub fn json(v: Value) -> Value {
+pub fn json(v: Value, turn: fn(&str) -> String) -> Value {
     match v {
-        Value::String(s) => Value::String(text(&s)),
-        Value::Array(a) => Value::Array(a.into_iter().map(json).collect()),
-        Value::Object(m) => Value::Object(m.into_iter().map(|(k, v)| (if k.chars().any(hangul) { text(&k) } else { k }, json(v))).collect()),
+        Value::String(s) => Value::String(turn(&s)),
+        Value::Array(a) => Value::Array(a.into_iter().map(|v| json(v, turn)).collect()),
+        Value::Object(m) => Value::Object(m.into_iter().map(|(k, v)| (if k.chars().any(hangul) { turn(&k) } else { k }, json(v, turn))).collect()),
         v => v,
     }
 }

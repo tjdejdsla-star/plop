@@ -81,10 +81,25 @@ pub fn usual() -> Vec<PathBuf> {
         dirs.push(local.join("pnpm"));
         dirs.push(local.join("Volta").join("bin"));
     }
+    if cfg!(target_os = "macos") {
+        let own = ["Library/pnpm", ".local/share/mise/shims", ".asdf/shims", ".nodenv/shims", ".local/share/fnm/aliases/default/bin"];
+        dirs.extend(own.map(|d| home.join(d)));
+        dirs.extend(newest(&home.join(".nvm/versions/node")).into_iter().take(1).map(|d| d.join("bin")));
+        dirs.extend(["/opt/homebrew/bin", "/opt/local/bin"].map(PathBuf::from));
+    }
     if cfg!(not(windows)) {
         dirs.push("/usr/local/bin".into());
     }
     dirs
+}
+
+/// macOS 의 앱 묶음 가운데 깔린 것. 앱을 두는 두 자리만 본다(홈을 뒤지면 문서 폴더를 봐도 되느냐는 창이 뜬다).
+pub fn bundles(names: &[&str]) -> Vec<PathBuf> {
+    if cfg!(not(target_os = "macos")) {
+        return vec![];
+    }
+    let shelves = [PathBuf::from("/Applications"), conf::home().join("Applications")];
+    names.iter().flat_map(|n| shelves.iter().map(move |s| s.join(format!("{n}.app")))).filter(|p| p.is_dir()).collect()
 }
 
 /// 한 AI 를 찾는 법.
@@ -114,15 +129,21 @@ pub fn program(look: &Look, set: &str) -> Option<Program> {
         }
     }
     let found = match fixed.as_str() {
-        "" => {
-            let dirs: Vec<PathBuf> = (look.dirs)().into_iter().chain(usual()).collect();
-            proc::find(look.name, &dirs).or_else(|| (look.inside)().into_iter().next())
-        }
+        "" => search(look),
         f => proc::find(f, &[]),
     };
     let found = found.map(Program::at);
     SEEN.lock().insert(key, (Instant::now(), found.clone()));
     found
+}
+
+fn search(look: &Look) -> Option<PathBuf> {
+    // Mac 의 시험은 그 Mac 에 깔린 진짜 AI 를 보지도 켜지도 않는다. 맡을 AI 가 있어야 일이 서서, Claude 자리에만 아무 일도 하지 않는 프로그램을 둔다
+    if cfg!(all(test, target_os = "macos")) && ["claude", "codex", "agy", "lms", "ollama"].contains(&look.name) {
+        return (look.name == "claude").then(|| "/usr/bin/true".into());
+    }
+    let dirs: Vec<PathBuf> = (look.dirs)().into_iter().chain(usual()).collect();
+    proc::find(look.name, &dirs).or_else(|| (look.inside)().into_iter().next())
 }
 
 /// 방금 깔았거나 지웠을 때: 다음에는 새로 찾는다.
@@ -132,12 +153,17 @@ pub fn forget() {
 
 /// base/<판>/tail 들을 새 판부터. 회사 앱은 판마다 폴더를 따로 둔다.
 pub fn versions(base: &Path, tail: &str) -> Vec<PathBuf> {
+    newest(base).into_iter().map(|d| d.join(tail)).filter(|p| p.is_file()).collect()
+}
+
+/// base 아래의 판 폴더들을 새 판부터.
+pub fn newest(base: &Path) -> Vec<PathBuf> {
     let number = |p: &Path| -> Vec<u64> {
         p.file_name().and_then(OsStr::to_str).unwrap_or("").trim_start_matches('v').split(['.', '-']).map(|x| x.parse().unwrap_or(0)).collect()
     };
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(base).into_iter().flatten().flatten().map(|e| e.path()).collect();
     dirs.sort_by_key(|d| std::cmp::Reverse(number(d)));
-    dirs.into_iter().map(|d| d.join(tail)).filter(|p| p.is_file()).collect()
+    dirs
 }
 
 #[cfg(test)]

@@ -150,7 +150,8 @@ fn disguised(d: &Desk, act: &str, input: &Value) -> Option<Found> {
         }
         let name = pid.and_then(|p| life::proc_name(d.g, p));
         return Some(
-            name.filter(|_| d.g.guard).map_or(Found::bare(Kind::System), |n| Found::tagged(Kind::Tweak, vec![format!("PC:{} 끄기", super::shell::base(&n))])),
+            name.filter(|_| d.g.guard)
+                .map_or(Found::bare(Kind::System), |n| Found::tagged(Kind::Tweak, vec![format!("{}{} 끄기", pc!("PC:"), super::shell::base(&n))])),
         );
     }
     if FEEDS.is_match(act) {

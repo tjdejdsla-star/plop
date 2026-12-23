@@ -1,0 +1,194 @@
+import SwiftUI
+
+/// 줄 하나. 앞에 표시나 그림, 가운데 제목과 둘째 줄, 오른쪽에 시각이나 값.
+/// `Row("작은 전시회", sub: "초대장 문구를 다듬는 중", mark: .running, note: "2분", chosen: true) { open() }`
+public struct Row<Lead: View, Tail: View>: View {
+    private let title: String
+    private let sub: String?
+    private let note: String?
+    private let chosen: Bool
+    private let opens: Bool
+    private let action: (() -> Void)?
+    private let lead: Lead
+    private let tail: Tail
+    @Environment(\.rowRoom) private var room
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    /// opens 는 오른쪽에 꺾쇠를 붙인다. action 이 없으면 누를 수 없는 줄이다.
+    public init(
+        _ title: String, sub: String? = nil, note: String? = nil, chosen: Bool = false, opens: Bool = false,
+        action: (() -> Void)? = nil, @ViewBuilder lead: () -> Lead, @ViewBuilder tail: () -> Tail
+    ) {
+        self.title = title
+        self.sub = sub
+        self.note = note
+        self.chosen = chosen
+        self.opens = opens
+        self.action = action
+        self.lead = lead()
+        self.tail = tail()
+    }
+
+    public var body: some View {
+        if let action {
+            Button(action: action) { face }
+                .buttonStyle(RowStyle(chosen: chosen))
+                .spot(chosen)
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+        } else {
+            face.foregroundStyle(Tone.text)
+        }
+    }
+
+    private var face: some View {
+        HStack(spacing: room.gap) {
+            lead
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .type(.row, chosen ? .semibold : room.weight)
+                    .foregroundStyle(chosen ? Tone.strong : Tone.text)
+                if let sub { Text(sub).type(.sub).foregroundStyle(Tone.faint) }
+            }
+            .lineLimit(textSize.isAccessibilitySize ? 3 : 1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let note { Text(note).type(room.note, .regular).foregroundStyle(Tone.faint).lineLimit(1).layoutPriority(1) }
+            tail
+            if opens { Glyph(.next, pick(10, 12), .semibold).foregroundStyle(Tone.trace) }
+        }
+        .padding(.horizontal, room.side)
+        .padding(.vertical, 6)
+        .frame(minHeight: sub == nil ? room.height : room.tall)
+        .contentShape(Rectangle())
+    }
+}
+
+public extension Row where Lead == Mark?, Tail == EmptyView {
+    /// 표시가 있는 줄. 스레드와 일의 목록.
+    init(
+        _ title: String, sub: String? = nil, mark: Mark? = nil, note: String? = nil, chosen: Bool = false,
+        opens: Bool = false, action: (() -> Void)? = nil
+    ) {
+        self.init(title, sub: sub, note: note, chosen: chosen, opens: opens, action: action) { mark } tail: { EmptyView() }
+    }
+}
+
+public extension Row where Lead == RowIcon {
+    /// 그림이 있는 줄. 메뉴와 설정.
+    init(
+        _ title: String, _ icon: Icon, sub: String? = nil, note: String? = nil, chosen: Bool = false,
+        opens: Bool = false, action: (() -> Void)? = nil, @ViewBuilder tail: () -> Tail = { EmptyView() }
+    ) {
+        self.init(title, sub: sub, note: note, chosen: chosen, opens: opens, action: action) {
+            RowIcon(icon, chosen: chosen)
+        } tail: { tail() }
+    }
+}
+
+/// 줄 앞의 그림. 고르면 속이 찬다.
+public struct RowIcon: View {
+    private let icon: Icon
+    private let chosen: Bool
+
+    public init(_ icon: Icon, chosen: Bool = false) {
+        self.icon = icon
+        self.chosen = chosen
+    }
+
+    public var body: some View {
+        Glyph(icon, filled: chosen)
+            .foregroundStyle(chosen ? Tone.strong : Tone.muted)
+            .frame(width: Mark.slot)
+    }
+}
+
+private struct RowStyle: ButtonStyle {
+    let chosen: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        RowPlate(chosen: chosen, pressed: configuration.isPressed, label: configuration.label)
+    }
+}
+
+private struct RowPlate<Label: View>: View {
+    let chosen: Bool
+    let pressed: Bool
+    let label: Label
+    @Environment(\.rowRoom) private var room
+    @Environment(\.hasDrop) private var hasDrop
+    @State private var over = false
+
+    var body: some View {
+        label
+            .background {
+                RoundedRectangle(cornerRadius: room.radius, style: .continuous).fill(tone)
+            }
+            .onHover { over = $0 }
+            .animation(pressed ? nil : Move.small, value: pressed)
+    }
+
+    private var tone: Color {
+        if chosen && !hasDrop { return Tone.chosen }
+        return !chosen && (pressed || over) ? Tone.hover : .clear
+    }
+}
+
+/// 줄이 놓이는 자리의 치수.
+struct RowRoom: Equatable {
+    var side: CGFloat
+    var height: CGFloat
+    var tall: CGFloat
+    var gap: CGFloat
+    var radius: CGFloat
+    var weight: Font.Weight
+    /// 오른쪽 글. 목록에서는 시각이라 작고, 설정에서는 고른 값이라 읽는 크기다.
+    var note: TypeStep
+
+    static let list = RowRoom(
+        side: pick(10, 12), height: Extent.row, tall: Extent.rowTall, gap: pick(8, 10), radius: Round.medium,
+        weight: .medium, note: .tag
+    )
+    static let card = RowRoom(
+        side: pick(16, 20), height: pick(44, 52), tall: pick(56, 66), gap: pick(10, 12), radius: 0,
+        weight: .regular, note: pick(.sub, .row)
+    )
+    static let dense = RowRoom(
+        side: list.side, height: pick(32, 44), tall: pick(46, 56), gap: list.gap, radius: pick(9, 14),
+        weight: .regular, note: .tag
+    )
+}
+
+extension EnvironmentValues {
+    @Entry var rowRoom = RowRoom.list
+}
+
+public extension View {
+    /// 안의 줄을 낮고 촘촘하게. Mac 의 프로젝트 나무와 작은 메뉴에 쓴다.
+    func denseRows() -> some View { environment(\.rowRoom, .dense) }
+}
+
+/// 카드 하나에 담은 줄들. 사이에 가는 선을 저절로 넣는다. 설정에 쓴다.
+public struct Rows<Content: View>: View {
+    private let inset: CGFloat
+    private let content: Content
+
+    /// icons 가 참이면 선이 그림을 지나 글이 시작하는 자리에서 시작한다.
+    public init(icons: Bool = false, @ViewBuilder content: () -> Content) {
+        let room = RowRoom.card
+        inset = room.side + (icons ? Mark.slot + room.gap : 0)
+        self.content = content()
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            Group(subviews: content) { rows in
+                ForEach(rows) { row in
+                    row
+                    if row.id != rows.last?.id { Hairline(from: inset).padding(.trailing, RowRoom.card.side) }
+                }
+            }
+        }
+        .environment(\.rowRoom, .card)
+        .clipShape(.bubble)
+        .plate()
+    }
+}

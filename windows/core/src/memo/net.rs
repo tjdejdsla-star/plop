@@ -18,7 +18,10 @@ const HOPS: usize = 5;
 /// 주소 하나를 여는 데 쓰는 시간 모두
 const WAIT: Duration = Duration::from_secs(12);
 /// 봇이면 빈 쪽을 주는 곳이 많아 브라우저처럼 여쭌다
+#[cfg(not(target_os = "macos"))]
 const WHO: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
+#[cfg(target_os = "macos")]
+const WHO: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 /// 집과 회사 안에서만 쓰는 이름의 끝
 const INSIDE: [&str; 8] = [".localhost", ".local", ".internal", ".intranet", ".lan", ".home", ".corp", ".home.arpa"];
 

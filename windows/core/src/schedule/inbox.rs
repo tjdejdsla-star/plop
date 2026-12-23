@@ -25,7 +25,7 @@ fn tell(s: &Store, text: &str, kind: &str, level: Option<i64>) {
 
 /// 때를 놓친 한 번짜리: 그냥 버리지도, 뒤늦게 멋대로 하지도 않고 묻는다.
 pub fn ask_missed(app: &A, b: &Booked, planned: f64) {
-    let text = format!("{}에 하기로 한 \"{}\"을 PC 가 꺼져 있어 못 했어요. 지금 할까요?", say::time(planned, now()), rules::tidy(&b.text));
+    let text = format!("{}에 하기로 한 \"{}\"을 {} 꺼져 있어 못 했어요. 지금 할까요?", say::time(planned, now()), rules::tidy(&b.text), pc!("PC 가"));
     let ask = app.store.msg_send(NewMsg {
         agent: AGENT.into(),
         text,

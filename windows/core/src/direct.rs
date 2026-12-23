@@ -1,7 +1,12 @@
 //! 이 PC 앞에서만 여는 설정(server/direct.py). Google 계정을 잇는 장(google)의 문을 여기서 지킨다.
+//! Mac 에서는 화면·손쉬운 사용·폴더 권한도 여기서 다룬다(direct_mac.rs). 윈도우에는 켜 줄 권한이 따로 없다.
+#[cfg(target_os = "macos")]
+#[path = "direct_mac.rs"]
+mod mac;
+
 use crate::http::{Blob, Peer};
 use crate::prelude::*;
-use crate::web;
+use crate::{google, web};
 
 /// 이 PC 의 화면에서 온 요청만. change 면 plop 의 설정 화면이 스스로 보낸 것인지까지 본다.
 pub fn here(rq: &Rq, change: bool) -> Result<(), Bad> {
@@ -9,13 +14,13 @@ pub fn here(rq: &Rq, change: bool) -> Result<(), Bad> {
     let named = host.rsplit_once(':').is_some_and(|(h, port)| ["127.0.0.1", "localhost", "[::1]"].contains(&h) && port.parse::<u16>().is_ok());
     let straight = ["forwarded", "x-forwarded-host", "x-real-ip", "via"].iter().all(|k| rq.header(k).is_none());
     if !(named && straight && matches!(rq.from, Peer::Local(p) if p.ip().is_loopback())) {
-        return bad(403, "plop 이 실행되는 PC에서만 설정할 수 있어요.");
+        return bad(403, pc!("plop 이 실행되는 PC에서만 설정할 수 있어요."));
     }
     let ours = rq.header("origin").is_some_and(|o| o == format!("http://{host}"))
         && rq.header("x-plop-settings") == Some("direct")
         && rq.header("sec-fetch-site").unwrap_or("same-origin") == "same-origin";
     if change && !ours {
-        return bad(403, "plop 의 PC 연결 화면을 다시 열어 주세요.");
+        return bad(403, pc!("plop 의 PC 연결 화면을 다시 열어 주세요."));
     }
     Ok(())
 }
@@ -35,12 +40,32 @@ pub fn sheet(rq: &Rq, name: &str) -> Res {
     Ok(Reply::Bytes(Blob { ctype: web::ctype(name).into(), body: text.replace("__NONCE__", &once).into(), headers }))
 }
 
+/// 이 PC 가 plop 에 열어 둔 권한. 윈도우에는 켜 줄 권한이 없어 알릴 것이 없다.
+pub fn access() -> Value {
+    #[cfg(target_os = "macos")]
+    return mac::status();
+    #[cfg(not(target_os = "macos"))]
+    json!({})
+}
+
+/// 권한을 켜는 자리를 여는 것 말고는 Google 계정의 일이다.
+fn act(app: &A, rq: &Rq) -> Res {
+    here(rq, true)?;
+    let v = rq.json()?;
+    #[cfg(target_os = "macos")]
+    if v["action"] == "settings" {
+        return mac::open(&v);
+    }
+    google::told(app, &v)
+}
+
 pub const PIECE: Piece = Piece {
     name: "direct",
     routes: |r| {
         r.get("/internal/direct", |_, rq| sheet(rq, "direct.html"));
-        // 처음 안내는 이 답이 오는지로 이 PC 앞인지를 안다. 윈도우에는 켜 줄 권한이 없어 알릴 것은 없다
-        r.get("/internal/direct/access", |_, rq| here(rq, false).map(|()| json!({}).into()));
+        // 처음 안내는 이 답이 오는지로 이 PC 앞인지를 안다
+        r.get("/internal/direct/access", |_, rq| here(rq, false).map(|()| access().into()));
+        r.post("/internal/direct", act);
     },
     ..Piece::NONE
 };

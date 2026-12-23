@@ -2,7 +2,7 @@
 use crate::link::pc_name;
 use crate::prelude::*;
 
-const NOT_YET: &str = "다른 PC 를 붙이는 기능은 윈도우용 plop 에 아직 없어요.";
+const NOT_YET: &str = pc!("다른 PC 를 붙이는 기능은 윈도우용 plop 에 아직 없어요.");
 
 pub const PIECE: Piece = Piece {
     name: "peers",

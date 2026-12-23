@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 static MADE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"https://github\.com/\S+/pull/(\d+)").unwrap());
 const NOWHERE: &str = "이 일에는 올릴 작업 자리가 없어요.";
 const NOT_HUB: &str = "GitHub 저장소가 아니라 PR 을 만들 수 없어요.";
-const NOT_SENT: &str = "가지를 GitHub 에 올리지 못했어요. PC 의 git 로그인을 확인해 주세요.";
+const NOT_SENT: &str = pc!("가지를 GitHub 에 올리지 못했어요. PC 의 git 로그인을 확인해 주세요.");
 /// 요약과 바뀐 파일을 이만큼만 적는다
 const SUMMARY: usize = 3000;
 const FILES: usize = 30;

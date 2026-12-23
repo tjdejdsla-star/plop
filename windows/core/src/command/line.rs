@@ -51,7 +51,7 @@ impl Plop {
             Some(b) => self.agent.post(&url).config().timeout_global(limit).build().header("Content-Type", "application/json").send(b.to_string().as_bytes()),
             None => self.agent.get(&url).config().timeout_global(limit).build().call(),
         };
-        let Ok(mut r) = sent else { return fail(format!("plop 이 꺼져 있어요({}). 시작 메뉴에서 plop 을 켜 주세요.", self.url)) };
+        let Ok(mut r) = sent else { return fail(format!("plop 이 꺼져 있어요({}). {}", self.url, pc!("시작 메뉴에서 plop 을 켜 주세요."))) };
         let status = r.status().as_u16();
         let said = parse(&r.body_mut().read_to_string().unwrap_or_default());
         match st(&said["error"]) {

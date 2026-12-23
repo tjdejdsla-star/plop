@@ -14,6 +14,14 @@ name = "plop_core"
 name = "plop-core"
 path = "src/main.rs"
 
+[[example]]
+name = "demo"
+required-features = ["practice"]
+
+[features]
+# 보기 plop(examples/demo)을 지을 때만 켠다. 열쇠고리, 휴지통, 권한 묻기를 흉내로 바꾸고 이 컴퓨터에서 정말 도는 것을 보이지 않는다
+practice = []
+
 [dependencies]
 aws-lc-rs = { version = "1.20.0", default-features = false }
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
@@ -50,6 +58,10 @@ zip = { version = "9.10.1", default-features = false, features = ["deflate-flate
 [build-dependencies]
 flate2 = "1.1.11"
 serde_json = "1.0.157"
+
+# 커널에 묻는 부름(sysctl, libproc, kill)의 모양만 적힌 것. 나무에 이미 있다
+[target."cfg(target_os = \"macos\")".dependencies]
+libc = "0.2.192"
 
 [target."cfg(windows)".dependencies]
 windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Credentials", "Win32_System_JobObjects", "Win32_System_Kernel", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_System_SystemInformation", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_System_Power", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_UI_Shell", "Win32_Globalization", "Win32_System_Console", "Win32_System_Time", "Win32_UI_WindowsAndMessaging", "Win32_System_RemoteDesktop", "Win32_System_Com", "Win32_UI_Input_KeyboardAndMouse"] }

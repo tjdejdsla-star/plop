@@ -198,8 +198,8 @@ pub fn cuts(g: &Ground, res: &Scan, text: &str) -> bool {
                     || t.contains("win32shutdown")
                     || t.contains(" os ") && t.contains("call")
             }
-            "osascript" => QUIT_SCRIPT.is_match(text),
-            _ => service(p) || power(p),
+            "osascript" => QUIT_SCRIPT.is_match(text) || super::mac::cuts(p),
+            _ => service(p) || power(p) || super::mac::cuts(p),
         };
         if hit {
             return true;

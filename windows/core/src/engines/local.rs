@@ -12,7 +12,7 @@ use std::time::Instant;
 
 const LM_STUDIO: &str = "http://127.0.0.1:1234/v1";
 const OLLAMA: &str = "http://127.0.0.1:11434/v1";
-const LMS: Look = Look { name: "lms", env: "PLOP_LMS", dirs: Vec::new, inside: Vec::new };
+const LMS: Look = Look { name: "lms", env: "PLOP_LMS", dirs: Vec::new, inside: in_lm_studio };
 const OLLAMA_EXE: Look = Look { name: "ollama", env: "PLOP_OLLAMA", dirs: ollama_dirs, inside: Vec::new };
 /// 도구를 쓰며 주고받는 차례의 끝. 작은 모델이 같은 일을 되풀이할 때 멈춘다.
 const TURNS: i64 = 40;
@@ -20,7 +20,13 @@ const TURNS: i64 = 40;
 const KEEP: Duration = Duration::from_secs(15);
 
 fn ollama_dirs() -> Vec<PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Programs").join("Ollama")).into_iter().collect()
+    let apart = std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Programs").join("Ollama"));
+    apart.into_iter().chain(find::bundles(&["Ollama"]).into_iter().map(|a| a.join("Contents/Resources"))).collect()
+}
+
+/// macOS 의 LM Studio 앱에 든 것. 한 번도 열지 않은 앱은 아직 ~/.lmstudio 에 꺼내 두지 않았다.
+fn in_lm_studio() -> Vec<PathBuf> {
+    find::bundles(&["LM Studio"]).into_iter().map(|a| a.join("Contents/Resources/app/.webpack/lms")).filter(|p| p.is_file()).collect()
 }
 
 /// 이 PC 에 깔린 모델 프로그램의 이름.

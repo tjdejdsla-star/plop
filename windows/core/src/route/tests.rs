@@ -94,7 +94,7 @@ fn differs(c: &Value, gold: &Value) -> Option<String> {
     let step = if p.alloc.is_null() { Value::Null } else { json!([p.alloc["step"], p.alloc["base"]]) };
     let mine = json!({"order": order, "why": p.why, "by": p.by, "effort": p.effort, "how": p.how, "model": p.model, "model_label": p.model_label, "need": p.need, "step": step});
     let mut want = gold.clone();
-    want["why"] = json!(st(&gold["why"]).replace("Mac 의", "PC 의"));
+    want["why"] = json!(st(&gold["why"]).replace("Mac 의", pc!("PC 의")));
     // 노력까지 정한 뒤의 첫 모델은 model 칸에서 본다. 넘길 차례의 모델은 노력을 정하기 앞의 것이다
     let first = st(&gold["order"][0]).split(':').next().unwrap_or("").to_string();
     want["order"][0] = json!(first);

@@ -1,23 +1,57 @@
-//! 윈도우와 맞닿는 곳. 다른 파일은 운영체제를 모른다: 윈도우 함수는 이 폴더 안에서만 부른다.
-//! 리눅스에서도 켜서 시험할 수 있게 같은 이름의 것을 둘 다 둔다.
+//! 운영체제와 맞닿는 곳. 다른 파일은 운영체제를 모른다: 윈도우와 macOS 의 함수는 이 폴더 안에서만 부른다.
+//! 윈도우(windows*)와 macOS(mac*)는 진짜이고, 리눅스(unix)는 켜서 시험할 만큼만 흉내 낸다.
 pub mod command;
 pub mod proc;
 pub mod pty;
 
+#[cfg(all(target_os = "macos", any(test, feature = "practice")))]
+#[path = "mac_fake.rs"]
+mod fake;
 #[cfg(windows)]
 #[path = "windows.rs"]
 mod imp;
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+#[path = "mac.rs"]
+mod imp;
+#[cfg(not(any(windows, target_os = "macos")))]
 #[path = "unix.rs"]
 mod imp;
+#[cfg(target_os = "macos")]
+#[path = "mac_secret.rs"]
+mod keychain;
+#[cfg(target_os = "macos")]
+mod mac_allow;
+#[cfg(target_os = "macos")]
+pub mod mac_cage;
+#[cfg(target_os = "macos")]
+mod mac_cf;
+#[cfg(target_os = "macos")]
+mod mac_hands;
+#[cfg(target_os = "macos")]
+pub mod mac_shell;
 #[cfg(windows)]
 #[path = "windows_ports.rs"]
+mod ports;
+#[cfg(target_os = "macos")]
+#[path = "mac_ports.rs"]
 mod ports;
 #[cfg(windows)]
 #[path = "windows_secret.rs"]
 mod secret;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 use imp::{ports, secret};
+
+#[cfg(all(target_os = "macos", any(test, feature = "practice")))]
+pub use fake::allow;
+#[cfg(all(target_os = "macos", any(test, feature = "practice")))]
+use fake::{self as hands, secret};
+/// 이 프로그램 밖을 바꾸는 것(열쇠고리, 휴지통, 화면, 전원). Mac 의 시험과 보기 plop 에서만 흉내로 바뀐다.
+#[cfg(not(target_os = "macos"))]
+use imp as hands;
+#[cfg(all(target_os = "macos", not(any(test, feature = "practice"))))]
+pub use mac_allow as allow;
+#[cfg(all(target_os = "macos", not(any(test, feature = "practice"))))]
+use {keychain as secret, mac_hands as hands};
 
 use std::path::{Path, PathBuf};
 
@@ -37,12 +71,37 @@ pub fn timetables() -> Vec<Timetable> {
     imp::timetables()
 }
 
+/// 이 사용자의 crontab.
+#[cfg(unix)]
+fn cron() -> Option<Timetable> {
+    said("crontab", &["-l".as_ref()]).filter(|_| !cfg!(test)).map(Timetable::Cron)
+}
+
+/// 명령이 잘 끝났을 때 말한 것.
+#[cfg(unix)]
+fn said(program: &str, args: &[&std::ffi::OsStr]) -> Option<String> {
+    let mut cmd = std::process::Command::new(program);
+    proc::output(cmd.args(args), None, std::time::Duration::from_secs(10)).ok().filter(|o| o.ok()).map(|o| o.out)
+}
+
+/// 켤 때 한 번, 자료 폴더의 자물쇠를 쥔 뒤에. 윈도우에는 할 것이 없다(Job Object 가 치우고, PATH 도 온전하다).
+pub fn settle(data: &Path) {
+    #[cfg(target_os = "macos")]
+    {
+        imp::more_files();
+        proc::sweep();
+        mac_shell::learn(data.join("path"));
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = data;
+}
+
 /// 남은 램과 전체 램(바이트).
 pub fn memory() -> Option<(u64, u64)> {
     imp::memory()
 }
 
-/// 이 PC 안의 연결 하나를 쥐고 있는 것.
+/// 이 컴퓨터 안의 연결 하나를 쥐고 있는 것.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Holder {
     Program(u32),
@@ -72,7 +131,7 @@ pub fn parent(pid: u32) -> Option<u32> {
 pub struct Process {
     pub pid: u32,
     pub parent: u32,
-    /// 실행 파일 이름("claude.exe")
+    /// 실행 파일 이름("claude.exe", macOS 에서는 "claude")
     pub name: String,
 }
 
@@ -104,12 +163,12 @@ pub fn listening() -> Vec<(u16, u32)> {
     all
 }
 
-/// 일하는 동안 PC 가 잠들지 않게(true), 다시 잠들어도 되게(false). 어느 스레드에서 불러도 된다.
+/// 일하는 동안 컴퓨터가 잠들지 않게(true), 다시 잠들어도 되게(false). 어느 스레드에서 불러도 된다.
 pub fn keep_awake(on: bool) {
-    imp::keep_awake(on)
+    hands::keep_awake(on)
 }
 
-/// 열쇠 보관(윈도우 자격 증명 관리자). 이름은 "plop/…" 로 적힌다. 길이는 가리지 않는다.
+/// 열쇠 보관(윈도우 자격 증명 관리자, macOS 열쇠고리). 이름은 "plop/…" 로 적힌다. 길이는 가리지 않는다.
 pub fn secret_set(name: &str, value: &[u8]) -> Result<(), String> {
     secret::set(name, value)
 }
@@ -124,19 +183,19 @@ pub fn secret_clear() {
     secret::clear()
 }
 
-/// 주소나 파일을 그 PC 의 기본 프로그램으로 연다.
+/// 주소나 파일을 그 컴퓨터의 기본 프로그램으로 연다.
 pub fn open(target: &str) -> Result<(), String> {
-    imp::open(target)
+    hands::open(target)
 }
 
-/// 파일 탐색기에서 그 파일을 고른 채 연다.
+/// 파일 탐색기(Finder)에서 그 파일을 고른 채 연다.
 pub fn reveal(path: &Path) -> Result<(), String> {
-    imp::reveal(path)
+    hands::reveal(path)
 }
 
 /// 휴지통으로 보낸다(되살릴 수 있게). 휴지통이 없는 드라이브면 지우지 않고 까닭을 준다.
 pub fn trash(path: &Path) -> Result<(), String> {
-    imp::trash(path)
+    hands::trash(path)
 }
 
 /// to 자리에서 from 을 그대로 쓰게 잇는다. to 만 지우면 from 은 남는다.
@@ -164,7 +223,7 @@ pub fn stamp(path: &Path) -> Option<String> {
     imp::stamp(path)
 }
 
-/// 이 PC 에 늘 붙어 있는 드라이브들.
+/// 이 컴퓨터에 늘 붙어 있는 드라이브들. macOS 에서는 홈이 있는 디스크 말고 따로 꽂은 것.
 pub fn drives() -> Vec<PathBuf> {
     imp::drives()
 }
@@ -183,12 +242,24 @@ pub fn proxy() -> Option<Proxy> {
     imp::proxy()
 }
 
+/// 이 사용자가 쓰는 껍데기(셸). 윈도우에는 정해진 것이 없다.
+pub fn shell() -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    return Some(mac_shell::shell());
+    #[cfg(not(target_os = "macos"))]
+    std::env::var_os("SHELL").map(PathBuf::from)
+}
+
+/// 사람이 이 컴퓨터에 붙인 이름. 윈도우와 리눅스에서는 환경 변수와 /etc/hostname 으로 안다.
+#[cfg(target_os = "macos")]
+pub use imp::{computer, release};
+
 /// 화면 말의 나라("ko", "en"). 모르면 None.
 pub fn language() -> Option<String> {
     imp::language()
 }
 
-/// 윈도우의 판: "Windows 11 (26100)"
+/// 운영체제의 판: "Windows 11 (26100)", "macOS 26.3 (25D125)"
 pub fn version() -> String {
     imp::version()
 }

@@ -145,7 +145,7 @@ fn one(p: &Prog) -> Hits {
     match p.name.as_str() {
         "mkdir" | "md" | "touch" | "tee" => h.raw.extend(params_or(p, native(&rest))),
         "chmod" if chmod_simple(&p.args) => h.raw.extend(rest.into_iter().skip(1)),
-        "cp" | "install" => {
+        "cp" | "install" | "ditto" => {
             let to = p.args.iter().position(|a| a == "-t" || a == "--target-directory").and_then(|k| p.args.get(k + 1));
             match to {
                 Some(t) => h.raw.push(t.clone()),

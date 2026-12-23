@@ -8,6 +8,9 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 /// 일 지시문에 붙이는 말. 번호는 일마다 달라 환경 변수로만 준다.
+#[cfg(target_os = "macos")]
+pub const NOTE: &str = "\n\n[포트]\n- 개발 서버를 띄울 때는 환경 변수 PORT 에 적힌 번호를 쓴다. plop 이 이 일에 정해 준 빈 포트라, 다른 일이나 사용자가 띄운 서버와 부딪히지 않는다.\n";
+#[cfg(not(target_os = "macos"))]
 pub const NOTE: &str = "\n\n[포트]\n- 개발 서버를 띄울 때는 환경 변수 PORT(PowerShell 에서는 $env:PORT)에 적힌 번호를 쓴다. plop 이 이 일에 정해 준 빈 포트라, 다른 일이나 사용자가 띄운 서버와 부딪히지 않는다.\n";
 
 /// 끄라고 한 프로그램이 포트를 놓을 때까지.
@@ -69,9 +72,14 @@ fn label(dir: &Path, home: &Path) -> Option<String> {
     if dir.starts_with(home) {
         return signals::name_of(dir, home);
     }
-    // 보기 plop(examples/demo)이 켠다. 이 컴퓨터에서 정말 도는 것이 거기에 보이거나 거기서 꺼지지 않게 한다
-    if std::env::var_os("PLOP_ONLY_HOME").is_some() {
+    // 보기 plop 에는 이 컴퓨터에서 정말 도는 것이 보이거나 거기서 꺼지지 않게 한다
+    if cfg!(feature = "practice") {
         return None;
+    }
+    if cfg!(target_os = "macos") {
+        // 사람의 것은 홈과 따로 꽂은 디스크에만 있다: /Volumes/외장/가게
+        let disk = dir.ancestors().find(|a| a.parent() == Some(Path::new("/Volumes")))?;
+        return signals::name_of(dir, disk);
     }
     let drive = dir.ancestors().last()?;
     let first = dir.strip_prefix(drive).ok()?.components().next()?.as_os_str().to_string_lossy().to_lowercase();

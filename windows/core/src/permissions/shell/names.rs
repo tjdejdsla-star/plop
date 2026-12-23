@@ -117,7 +117,7 @@ pub const FIND_BAD: Names = Names(&["-delete -fls -fprint -fprint0 -fprintf"]);
 pub const FILERS: Names = Names(&[
     "mkdir touch cp mv tee ln install chmod copy xcopy robocopy move ren rename md mklink new-item copy-item move-item rename-item",
     "set-content add-content clear-content out-file tee-object export-csv export-clixml start-transcript stop-transcript expand-archive",
-    "compress-archive set-item attrib [file]",
+    "compress-archive set-item attrib ditto [file]",
 ]);
 /// 하위 명령마다 읽기만 하는 것 (여럿이면 | 로 나눠 적는다)
 pub const SUB_READ: &[(&str, &str)] = &[

@@ -12,7 +12,7 @@ mod send;
 #[cfg(test)]
 mod tests;
 use crate::connectors;
-use crate::direct::{here, sheet};
+use crate::direct::{self, here, sheet};
 use crate::prelude::*;
 use book::{Account, Book, SERVICES};
 use net::{Places, Trouble};
@@ -243,7 +243,7 @@ fn access(app: &A, service: &str, grant: &str) -> Result<String, Trouble> {
 fn r_state(app: &A, rq: &Rq) -> Res {
     here(rq, false)?;
     let paused: Vec<&str> = SERVICES.iter().map(|(k, _, _)| *k).filter(|k| connectors::paused(k)).collect();
-    Ok(json!({"mac": {}, "google": shown(app), "paused": paused}).into())
+    Ok(json!({"mac": direct::access(), "google": shown(app), "paused": paused}).into())
 }
 
 fn r_google(app: &A, rq: &Rq) -> Res {
@@ -251,16 +251,15 @@ fn r_google(app: &A, rq: &Rq) -> Res {
     Ok(shown(app).into())
 }
 
-fn r_act(app: &A, rq: &Rq) -> Res {
-    here(rq, true)?;
-    act(app, &rq.json()?).map(Into::into).map_err(broken)
+/// 그 장에서 누른 것. 이 PC 앞인지는 direct 가 보고 넘긴다.
+pub fn told(app: &A, v: &Value) -> Res {
+    act(app, v).map(Into::into).map_err(broken)
 }
 
 fn routes(r: &mut Router) {
     r.get("/internal/direct/state", r_state);
     r.get("/internal/direct/google", r_google);
     r.get("/internal/direct/panel.js", |_, rq| sheet(rq, "direct_panel.js"));
-    r.post("/internal/direct", r_act);
 }
 
 pub const PIECE: Piece = Piece { name: "google", routes, ..Piece::NONE };

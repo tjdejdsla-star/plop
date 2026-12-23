@@ -10,6 +10,7 @@ const MOST: u64 = 2_000_000;
 
 pub fn open(path: PathBuf) {
     static HOOK: Once = Once::new();
+    let _ = path.parent().map(std::fs::create_dir_all);
     *FILE.lock() = Some(path);
     HOOK.call_once(|| {
         let before = std::panic::take_hook();
@@ -74,6 +75,6 @@ mod tests {
         std::panic::set_hook(before);
         let seen = SEEN.lock();
         assert!(seen.iter().all(|l| l.contains("logs.rs:") && !l.contains("병원")), "{seen:?}");
-        assert!(seen[1].contains("unwrap"));
+        assert!(seen[1].contains("explicit panic"));
     }
 }
