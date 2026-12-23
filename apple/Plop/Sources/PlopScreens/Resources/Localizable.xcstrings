@@ -309,26 +309,6 @@
         }
       }
     },
-    "%lld분": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld min"
-          }
-        }
-      }
-    },
-    "%lld시간": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld hr"
-          }
-        }
-      }
-    },
     "%lld일": {
       "localizations": {
         "en": {
@@ -1286,7 +1266,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Permission level"
+            "value": "Level"
           }
         }
       }
