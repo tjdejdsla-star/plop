@@ -4,13 +4,15 @@ import Foundation
 public struct Usage: Readable {
     public struct Window: Sendable, Equatable, Identifiable {
         public var name: String
+        /// 이 모델만 따로 재는 것이면 그 이름.
+        public var group: String?
         /// 0 에서 1 까지.
         public var share: Double
         /// 언제 다시 차는지. 말로 바꿀 때는 `Moment.next`.
         public var resets: Date?
         /// 이대로 쓰면 언제 다 차는지.
         public var forecast: String?
-        public var id: String { name }
+        public var id: String { "\(group ?? "")|\(name)" }
     }
 
     public struct Plan: Sendable, Equatable, Identifiable {
@@ -40,6 +42,8 @@ public struct Usage: Readable {
     public var reach: Reach?
     /// 하루에 끝낸 일의 수, 오래된 날부터 이레.
     public var days: [Int]
+    /// 이번 주에 맡긴 일과 AI 가 일한 시간을 적은 말.
+    public var week: String?
     /// 사용량 읽기를 꺼 두었다.
     public var isOff: Bool
 
@@ -49,6 +53,7 @@ public struct Usage: Readable {
         let r = json["reach"]
         reach = r["say"].line.flatMap { text in AI(engine: r["ai"].text).map { Reach(ai: $0, text: text) } }
         days = json["days"].list.compactMap { $0.int ?? $0["n"].int }
+        week = json["mine"]["say"].line
         isOff = json["read_off"].on
         // 옛 본체는 Claude 의 두 숫자만 준다
         if plans.isEmpty { plans = Self.old(json) }
@@ -57,7 +62,7 @@ public struct Usage: Readable {
     private static func plan(_ p: JSON) -> Plan? {
         guard let ai = AI(engine: p["ai"].text ?? p["name"].text) else { return nil }
         let windows = p["windows"].list.compactMap { w in
-            w["pct"].double.map { Self.window(w["name"].line ?? say("사용량"), $0, w["reset"], forecast: w["hitSay"].line) }
+            w["pct"].double.map { Self.window(w["name"].line ?? say("사용량"), $0, w["reset"], group: w["group"].line, forecast: w["hitSay"].line) }
         }
         return Plan(
             ai: ai, name: p["name"].line ?? ai.name, kind: p["kind"].text.flatMap(Plan.Kind.init) ?? .sub, plan: p["plan"].line,
@@ -77,8 +82,8 @@ public struct Usage: Readable {
         ]
     }
 
-    private static func window(_ name: String, _ percent: Double, _ reset: JSON, forecast: String? = nil) -> Window {
-        Window(name: name, share: min(1, max(0, percent / 100)), resets: reset.date, forecast: forecast)
+    private static func window(_ name: String, _ percent: Double, _ reset: JSON, group: String? = nil, forecast: String? = nil) -> Window {
+        Window(name: name, group: group, share: min(1, max(0, percent / 100)), resets: reset.date, forecast: forecast)
     }
 }
 

@@ -411,16 +411,6 @@
         }
       }
     },
-    "막기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Block"
-          }
-        }
-      }
-    },
     "맡긴 일": {
       "localizations": {
         "en": {
@@ -547,16 +537,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "No groups"
-          }
-        }
-      }
-    },
-    "바로 하기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Do it without asking"
           }
         }
       }
@@ -957,16 +937,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Once"
-          }
-        }
-      }
-    },
-    "한 번 묻고 기억": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ask once and remember"
           }
         }
       }

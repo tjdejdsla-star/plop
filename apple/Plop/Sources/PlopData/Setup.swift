@@ -116,6 +116,10 @@ public struct Notice: Readable {
     public var sound: Sound
     /// 알림에 내용을 적지 않는다.
     public var hides: Bool
+    /// 같은 스레드의 알림을 한 줄로 모은다.
+    public var folds: Bool
+    /// plop 밖에서 시킨 AI 의 일도 알린다.
+    public var tellsOutside: Bool
     public var mutedProjects: [String]
     public var mutedThreads: [Int]
 
@@ -133,6 +137,8 @@ public struct Notice: Readable {
         view = json["news_view"].text.flatMap(View.init) ?? .each
         sound = json["sound"].text.flatMap(Sound.init) ?? .all
         hides = json["hide"].on
+        folds = json["fold"].on
+        tellsOutside = json["outside"].on
         mutedProjects = json["mute"]["projects"].texts
         mutedThreads = json["mute"]["threads"].list.compactMap(\.ref)
     }
