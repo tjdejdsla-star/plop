@@ -1,0 +1,125 @@
+# 윈도우 겉(설치 창, 트레이, 알림, 한 줄 창 …)을 사람처럼 누르고, 됐는지 장부에 적는다. shell/ 의 점검들이 쓴다.
+# 부르는 쪽(shell.ps1)이 $Out 과 $Round 를 정하고 installer/lib.ps1 을 먼저 부른다.
+$acts = "$Out\acts.json"
+
+# ---- 장부. 꼴은 ledger.mjs 가 남기는 것과 같아서 table.mjs 가 한 표로 모은다
+function Area($area, $title) {
+    $script:book = [ordered]@{
+        area = "shell-$area"; title = $title; round = $Round
+        rows = [Collections.Generic.List[object]]::new(); left = [Collections.Generic.List[object]]::new(); seen = @{}; used = @{}
+    }
+}
+function Save-Area {
+    $book | ConvertTo-Json -Depth 6 | Set-Content "$Out\$($book.area)-$Round.json" -Encoding utf8NoBOM
+    $script:wrong += @($book.rows | Where-Object { -not $_.ok }).Count
+    $script:tried += $book.rows.Count
+}
+# 하나를 해 보고 적는다. 던지면 안 된 것이다: 화면을 찍어 두고 다음으로 간다
+function Check([string]$what, [scriptblock]$how) {
+    $began = [Diagnostics.Stopwatch]::StartNew()
+    $broke = ''
+    try { $null = & $how } catch {
+        $at = ($_.ScriptStackTrace -split "`n" | Where-Object { $_ -match '\\shell\\' } | Select-Object -First 1) -replace '^.*\\shell\\', '' -replace ': line ', ':'
+        $broke = "$_ [$("$at".Trim())]"
+    }
+    $row = [ordered]@{ what = $what; ok = -not $broke; ms = [int]$began.ElapsedMilliseconds }
+    if ($broke) {
+        $row.why = $broke
+        $short = $what -replace '[^\w가-힣]+', '-'
+        try { Shot ("{0}-{1:00}-{2}" -f $book.area, ($book.rows.Count + 1), $short.Substring(0, [math]::Min(24, $short.Length))) } catch { }
+    }
+    $book.rows.Add($row)
+    Write-Host ("{0} [{1}] {2} ({3}ms){4}" -f $(if ($broke) { '안 됨' } else { '  됨 ' }), $book.title, $what, $row.ms, $(if ($broke) { "`n      $broke" }))
+}
+# 여기서는 해 볼 수 없는 것과 그 까닭
+function Cannot($what, $reason) {
+    $book.left.Add([ordered]@{ what = $what; why = $reason })
+    Write-Host "못 봄 [$($book.title)] ${what}: $reason"
+}
+
+# ---- 보기
+function Must($ok, $reason) { if (-not $ok) { throw $reason } }
+# 될 때까지 되풀이해 묻고 그 답을 준다. 끝내 안 되면 멈춘다
+function Until([scriptblock]$ask, $reason, [double]$limit = 10) {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $answer = & $ask
+        if ($answer) { return $answer }
+        Start-Sleep -Milliseconds 100
+    } while ($watch.Elapsed.TotalSeconds -lt $limit)
+    throw "$(if ($reason -is [scriptblock]) { & $reason } else { $reason })"
+}
+# 그동안 한 번도 그렇게 되지 않아야 한다
+function Never([scriptblock]$ask, $reason, [double]$during = 4) {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    while ($watch.Elapsed.TotalSeconds -lt $during) {
+        if (& $ask) { throw $reason }
+        Start-Sleep -Milliseconds 100
+    }
+}
+function Shown($h) { $h -and $h -ne [IntPtr]::Zero -and [Win]::IsWindowVisible($h) }
+
+# ---- 누르기. 모두 진짜 마우스다: 덮여 있으면 눌리지 않는다
+function Click($h, $x, $y, [switch]$Right, [int]$Times = 1) {
+    $covered = [Win]::Click($h, [int]$x, [int]$y, $Right, $Times)
+    Must (-not $covered) $covered
+}
+# 창 안의 단추 하나(번호로). 설치 창과 물음 창은 언어마다 단추의 글이 달라 번호로 찾는다
+function Click-Item($h, $id) {
+    $r = [Win]::Rect([Win]::GetDlgItem($h, $id))
+    Click $h (($r.L + $r.Rt) / 2) (($r.T + $r.B) / 2)
+}
+function Click-Part($h, $part, [switch]$Right) {
+    $r = $part.Current.BoundingRectangle
+    Click $h ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2) -Right:$Right
+}
+# 창 안에서 그 이름의 것을 찾아 누른다
+function Click-Named($h, [string[]]$names, [double]$limit = 15) {
+    $part = Find-In $h $names $limit
+    Must $part "누를 것이 없어요: $($names -join ', ')"
+    Click-Part $h $part
+}
+# 바탕 화면의 빈 곳. 다른 창이 그 자리에 없어야 한다
+function Click-Desktop {
+    $all = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    Click ([IntPtr]::Zero) ($all.Width * 0.9) ($all.Height * 0.3)
+}
+# 물음 창(메시지 상자)과 설치 창은 모두 이 종류다. 그 프로그램이 띄운 것만
+function Dialogs($id) { [Win]::Tops('#32770') | Where-Object { [Win]::Owner($_) -eq $id -and [Win]::IsWindowVisible($_) } }
+
+# ---- plop 에게 묻기와, AI 노릇(acted.py)
+function Ask-Plop($path) { Invoke-RestMethod "$url$path" -TimeoutSec 20 }
+function Threads { (Ask-Plop '/threads').threads }
+function Acts([object[]]$list) { ConvertTo-Json @($list) -Depth 9 | Set-Content $acts -Encoding utf8NoBOM }
+# 그 스레드가 그 꼴이 될 때까지: new 끝났고 아직 안 봄, run 하는 중, me 내 차례
+function Phase($id, $want, $limit = 60) {
+    Until { Threads | Where-Object { $_.id -eq $id -and $_.phase -eq $want } | Select-Object -First 1 } { "스레드 $id 이 $want 가 되지 않아요(지금 $((Threads | Where-Object id -eq $id).phase))" } $limit
+}
+# how 를 하는 동안 새로 생긴 스레드
+function Fresh-Thread([scriptblock]$how, $limit = 30) {
+    $had = @(Threads | ForEach-Object id)
+    $null = & $how
+    Until { Threads | Where-Object id -notin $had | Select-Object -First 1 } '스레드가 생기지 않아요' $limit
+}
+function Give($text, $want = 'new') {
+    $t = Fresh-Thread { Tell-Plop '/capture' @{ text = $text; from = 'windows' } }
+    Phase $t.id $want
+}
+# 처음 안내를 끝낸 사람의 plop 을 켠다. AI 노릇은 대본(acts.json)대로 한다. 창은 열지 않는다
+function Start-Resting {
+    Quit-Plop
+    $null = New-Item -ItemType Directory -Force $data
+    $kept = if (Test-Path "$data\config.json") { Get-Content "$data\config.json" -Raw | ConvertFrom-Json -AsHashtable } else { @{} }
+    $kept.lang = 'ko'
+    Config $kept
+    if (-not (Test-Path $acts)) { '[]' | Set-Content $acts -Encoding utf8NoBOM }
+    $env:PYTHONUTF8, $env:PLOP_ACTS, $env:PLOP_CLAUDE, $env:PLOP_SIGNALS = '1', $acts, "$Out\claude.cmd", '0'
+    "@python `"$PSScriptRoot\acted.py`" %*" | Set-Content $env:PLOP_CLAUDE -Encoding ascii
+    Start-Process $exe '--tray'
+    $null = Until { Healthy } 'plop 이 켜지지 않아요' 40
+    if (-not (Ask-Plop '/firstrun').done_at) { $null = Tell-Plop '/firstrun' @{ folders = @(); perm = 'basic'; awake = $true } }
+}
+function Close-Window {
+    if ((Window) -ne [IntPtr]::Zero) { $null = [Win]::PostMessage((Window), 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
+    $null = Until { (Window) -eq [IntPtr]::Zero } '창이 닫히지 않아요'
+}

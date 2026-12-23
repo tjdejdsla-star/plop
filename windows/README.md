@@ -82,6 +82,14 @@ page or a failed request during a check makes it a failure, whatever the screen 
 button that was visible, so that one nobody pressed is found too. On Windows the same files drive the window of the installed
 plop: `check/run.ps1` installs it first, so run that only on a machine made for testing.
 
+What is around the window is pressed by `check/shell.ps1`, which only runs on Windows: the pages of the installer, the tray, the
+notices, the one-line window, the terminal command, updating and removing. Its files are in `check/shell/`, numbered in the
+order they run. They leave the same kind of ledger, so `table.mjs` puts everything into one table.
+
+```powershell
+check\shell.ps1 -Setup installer\plop-1.18.0-setup.exe -Area line -Out C:\temp\press    # without -Area, everything
+```
+
 ## Make the installer
 
 You need [NSIS](https://nsis.sourceforge.io) (`choco install nsis`).

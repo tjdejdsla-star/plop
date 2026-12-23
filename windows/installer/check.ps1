@@ -155,12 +155,8 @@ $left = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\plop', 'HKC
 if ((Get-ItemProperty $run).plop) { $left = @($left) + '시작 프로그램' }
 Row '지운 뒤 남은 것' "$(@($left).Count) $left" '0' (-not $left)
 
-# ---- 예전 앱(0.x)이 같은 자리에 켜져 있어도 바꿔 깐다. 그 앱은 --quit 을 몰라, 부르면 켜져서 남는다
-$null = New-Item -ItemType Directory -Force $home_
-$env:OLDER = '[assembly: System.Reflection.AssemblyFileVersion("0.2.0.0")] static class Older { static void Main() { System.Threading.Thread.Sleep(600000); } }'
-powershell.exe -NoProfile -Command "Add-Type -TypeDefinition `$env:OLDER -OutputType WindowsApplication -OutputAssembly '$exe'"
-Set-ItemProperty $run 'Hub' "`"$exe`" --tray"
-$older = Start-Process $exe -PassThru
+# ---- 예전 앱(0.x)이 같은 자리에 켜져 있어도 바꿔 깐다
+$older = Start-Older
 $p = Start-Process $Setup '/S' -PassThru
 $ended = $p.WaitForExit(60000)
 if (-not $ended) { $p.Kill() }

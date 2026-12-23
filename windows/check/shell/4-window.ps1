@@ -1,0 +1,148 @@
+# 큰 창: 제목 막대의 단추, 자리 붙이기, 닫기, 밖에서 자리를 정해 열기, 오른쪽 단추 메뉴, 확대, 파일과 그림 넣기
+Area 'window' '창'
+Start-Resting
+Acts @{ when = '제주'; plan = @{ title = '제주 여행 짜기' }; do = @(@{ write = '여행.md'; text = "# 제주`n`n성산 일출봉부터 가요." }, @{ end = "성산 일출봉부터 가요.`n`n요약: 사흘 일정을 짰어요.`n파일: {file}" }) }
+
+function Bounds { $r = [Win]::Rect((Window)); "$($r.L),$($r.T) $($r.Rt - $r.L)x$($r.B - $r.T)" }
+# 제목 막대의 단추: 접기 0, 크게 1, 닫기 2
+function Caption($nth) {
+    $all, $r = [Win]::Rect((Window)), [Win+R]::new()
+    $null = [Win]::DwmGetWindowAttribute((Window), 5, [ref]$r, 16)
+    Click (Window) ($all.L + $r.L + ($r.Rt - $r.L) * ($nth + 0.5) / 3) ($all.T + ($r.T + $r.B) / 2)
+}
+function Title-Twice { $r = [Win]::Rect((Window)); Click (Window) ($r.L + 300) ($r.T + 16) -Times 2 }
+function Fresh-Window([string[]]$how = @()) {
+    if ((Window) -ne [IntPtr]::Zero) { Close-Window }
+    $got = Open-Plop $how
+    Must ($got.drawn -ge 0) '화면이 뜨지 않아요'
+    $null = [Win]::SetWindowPos((Window), [IntPtr]::Zero, 300, 100, 1180, 780, 0x14)
+    Start-Sleep -Milliseconds 500
+}
+function Sees($pattern, $limit = 20) { $null = Until { (Words (Window)) -match $pattern } "창에 보이지 않아요: $pattern" $limit }
+
+Check '접기 단추: 접히고, plop 을 다시 켜면 같은 자리로 펴짐' {
+    Fresh-Window
+    $was = Bounds
+    Caption 0
+    $null = Until { [Win]::IsIconic((Window)) } '접히지 않아요'
+    Start-Process $exe
+    $null = Until { -not [Win]::IsIconic((Window)) -and [Win]::GetForegroundWindow() -eq (Window) } '다시 켜도 펴지지 않아요'
+    Must ((Bounds) -eq $was) "자리가 달라졌어요: $was -> $(Bounds)"
+}
+Check '크게 단추: 화면에 꽉 차고, 다시 누르면 되돌아옴' {
+    Fresh-Window
+    $was = Bounds
+    Caption 1
+    $null = Until { [Win]::IsZoomed((Window)) } '커지지 않아요'
+    Start-Sleep -Milliseconds 500
+    Caption 1
+    $null = Until { -not [Win]::IsZoomed((Window)) -and (Bounds) -eq $was } { "되돌아오지 않아요: $(Bounds)" }
+}
+Check '제목을 두 번 누르면: 커지고, 다시 두 번 누르면 되돌아옴' {
+    Fresh-Window
+    Title-Twice
+    $null = Until { [Win]::IsZoomed((Window)) } '커지지 않아요'
+    Start-Sleep -Milliseconds 700
+    Title-Twice
+    $null = Until { -not [Win]::IsZoomed((Window)) } '되돌아오지 않아요'
+}
+Check 'Win+왼쪽 화살표: 화면의 왼쪽 반에 붙음' {
+    Fresh-Window
+    Press-Keys 0x5B, 0x25
+    $null = Until { $r = [Win]::Rect((Window)); $r.L -le 0 -and [math]::Abs($r.Rt - 960) -le 16 } { "붙지 않아요: $(Bounds)" }
+    Start-Sleep -Milliseconds 700
+    Press-Keys 0x1B
+}
+Check '닫기 단추: 창만 닫히고 plop 은 트레이에 남음' {
+    Fresh-Window
+    Caption 2
+    $null = Until { (Window) -eq [IntPtr]::Zero } '닫히지 않아요'
+    Must (Healthy) '닫았더니 plop 까지 꺼졌어요'
+}
+Check 'Alt+F4: 창만 닫히고 plop 은 트레이에 남음' {
+    Fresh-Window
+    Press-Keys 0x12, 0x73
+    $null = Until { (Window) -eq [IntPtr]::Zero } '닫히지 않아요'
+    Must (Healthy) '닫았더니 plop 까지 꺼졌어요'
+}
+Check '크게 해 둔 채 닫으면: 다음에도 크게 열림' {
+    Fresh-Window
+    Caption 1
+    $null = Until { [Win]::IsZoomed((Window)) } '커지지 않아요'
+    Close-Window
+    $null = Open-Plop
+    Must ([Win]::IsZoomed((Window))) '크게 열리지 않아요'
+    $null = [Win]::ShowWindow((Window), 9)
+}
+Check '밖에서 스레드, 일, 끝난 일을 열면(--open): 그 결과가 보임' {
+    $t = Give '제주 여행 일정 짜 줘'
+    $job = (Ask-Plop '/state').done[0].id
+    foreach ($spot in "thread:$($t.id)", "job:$job", "done:$job") {
+        Fresh-Window "--open=$spot"
+        Sees '성산 일출봉부터 가요'
+    }
+}
+Check '창이 이미 떠 있을 때 밖에서 다른 자리를 열면: 그 창이 그리로 옮겨 감' {
+    $null = Tell-Plop '/memo' @{ text = '바다 사진 고르기' }
+    Fresh-Window
+    Start-Process $exe '--open=memo'
+    Sees '바다 사진 고르기'
+    $last = (Threads | Select-Object -First 1).id
+    Start-Process $exe "--open=thread:$last"
+    Sees '성산 일출봉부터 가요'
+}
+Check '없는 자리를 열라고 하면: 홈이 열림' {
+    Fresh-Window '--open=thread:99999'
+    Sees '무엇을|맡기'
+}
+Check '글 칸에서 오른쪽 누르기: 글을 다루는 것만 나오고 새로 고침이나 인쇄는 없음' {
+    Fresh-Window
+    Start-Sleep 2
+    $r = [Win]::Rect((Window))
+    $had = @([Win]::Tops('Chrome_WidgetWin_1'))
+    [Win]::Type('안녕')
+    $part = $UI::FromHandle((Window)).FindAll($Tree::Descendants, [System.Windows.Automation.PropertyCondition]::new($UI::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)) | Where-Object { -not $_.Current.IsOffscreen } | Select-Object -First 1
+    Must $part '글 칸을 찾지 못했어요'
+    Click-Part (Window) $part -Right
+    $menu = Until { [Win]::Tops('Chrome_WidgetWin_1') | Where-Object { $_ -notin $had -and [Win]::IsWindowVisible($_) } | Select-Object -First 1 } '메뉴가 나오지 않아요' 5
+    $names = Words $menu
+    Press-Keys 0x1B
+    Write-Host "     메뉴: $names"
+    Must ($names -match 'Paste|붙여넣기' -and $names -notmatch 'Reload|Print|Inspect|Save as|Back|새로 고침|인쇄|검사') "메뉴의 줄: $names"
+}
+Check '복사해 둔 그림을 글 칸에 붙여 넣으면: 첨부로 붙음' {
+    Fresh-Window
+    Start-Sleep 2
+    $picture = [System.Drawing.Bitmap]::new(40, 40)
+    [System.Windows.Forms.Clipboard]::SetImage($picture)
+    Press-Keys 0x11, 0x56
+    Sees '\.png'
+}
+# 파일 하나를 끌 수 있는 작은 창을 띄운다(탐색기에서 끄는 것과 같은 꼴로 건넨다)
+function Start-Source($file) {
+    $form = @"
+Add-Type -AssemblyName System.Windows.Forms
+`$f = [System.Windows.Forms.Form]@{ Text = 'plop-끌기'; StartPosition = 'Manual'; Location = '20,20'; Size = '240,120'; TopMost = `$true }
+`$f.Add_MouseDown({ `$null = `$f.DoDragDrop([System.Windows.Forms.DataObject]::new('FileDrop', [string[]]@('$file')), 'Copy') })
+`$null = `$f.ShowDialog()
+"@
+    Start-Process pwsh -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-EncodedCommand', ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($form))) -PassThru
+}
+Check '파일을 창에 끌어다 놓으면: 첨부로 붙음' {
+    Fresh-Window
+    Start-Sleep 2
+    $file = "$Out\끌어온 글.txt"
+    '끌어다 놓은 글' | Set-Content $file -Encoding utf8
+    $source = Start-Source $file
+    try {
+        $from = Until { [Win]::FindWindow([NullString]::Value, 'plop-끌기') | Where-Object { $_ -ne 0 } } '끌 것이 뜨지 않아요' 20
+        $a, $b = [Win]::Rect($from), [Win]::Rect((Window))
+        [Win]::Move($a.L + 120, $a.T + 80)
+        [Win]::Hold($true, $false)
+        foreach ($i in 1..12) { [Win]::Move($a.L + 120 + ($b.L + 700 - $a.L - 120) * $i / 12, $a.T + 80 + ($b.T + 400 - $a.T - 80) * $i / 12) }
+        Start-Sleep -Milliseconds 500
+        [Win]::Hold($false, $false)
+        Sees '끌어온 글'
+    } finally { $source.Kill() }
+}
+Close-Window

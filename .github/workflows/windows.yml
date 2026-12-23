@@ -93,6 +93,22 @@ jobs:
           path: windows/installer/plop-*-setup.exe
           if-no-files-found: error
           retention-days: 14
+      # The same plop with a higher number, only for pressing "update" (check/shell/8-update.ps1). Nobody downloads this one.
+      - name: Make the next version for the update check
+        shell: pwsh
+        run: |
+          $null = New-Item -ItemType Directory -Force next
+          $next = node check\next.mjs $env:VERSION target\release\plop.exe next\plop.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $nsis = (Get-Command makensis -ErrorAction SilentlyContinue).Source ?? "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          & $nsis /V2 "/DVERSION=$next" "/DEXE=..\next\plop.exe" "/DCLI=..\target\release\plop-cli.exe" "/DOUT=..\next\plop-$next-setup.exe" installer\plop.nsi
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: check-next-version
+          path: windows/next/plop-*-setup.exe
+          if-no-files-found: error
+          retention-days: 3
       # Virus scanners guess about installers that nobody signed. Hear it here first, not from the person who downloads one.
       - name: Ask Microsoft Defender
         shell: pwsh
@@ -201,4 +217,43 @@ jobs:
           path: |
             ${{ runner.temp }}/press/*.json
             ${{ runner.temp }}/press/shots
+          retention-days: 14
+
+  # What is around that window: the installer's own pages, the tray, the notices, the one-line window, the terminal command, updating and removing.
+  shell:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        round: [1, 2, 3]
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plop-windows
+          path: windows/installer
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: check-next-version
+          path: windows/next
+      - name: Press everything around the window
+        shell: pwsh
+        run: .\check\shell.ps1 -Setup (Get-Item installer\plop-*-setup.exe) -Next (Get-Item next\plop-*-setup.exe) -Round ${{ matrix.round }} -Out "$env:RUNNER_TEMP\press"
+      - name: Show the pictures in the log too
+        if: always() && matrix.round == 1
+        shell: pwsh
+        run: .\installer\print.ps1 "$env:RUNNER_TEMP\press"
+      - name: Keep what was found
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: press-shell-${{ matrix.round }}
+          path: |
+            ${{ runner.temp }}/press/*.json
+            ${{ runner.temp }}/press/*.png
+            ${{ runner.temp }}/press/plop.log
           retention-days: 14
