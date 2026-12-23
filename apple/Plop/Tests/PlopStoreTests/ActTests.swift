@@ -42,6 +42,45 @@ import Testing
     }
 }
 
+@Suite struct NewerNewsTests {
+    @Test func a_press_never_hides_news_that_is_newer() async throws {
+        let (plop, fake) = try await joined(["jobs": [["id": 1, "title": "표", "status": "failed"]]])
+        fake.slow(.milliseconds(60))
+        plop.retry(job: 1)
+        #expect(plop.work.jobs.first?.phase == .waiting(why: nil))
+        fake.push(["jobs": [["id": 1, "title": "표", "status": "running"]]])
+        try await until("보낸다") { fake.calls(.post).count == 1 }
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(plop.work.jobs.first?.phase == .working(now: nil))
+    }
+
+    @Test func an_answered_question_does_not_flash_back_in_an_open_thread() async throws {
+        let need: JSON = [
+            "kind": "ask", "text": "실행할까요?", "ref": "ask:7",
+            "acts": [["id": "allow", "label": "허용", "call": ["path": "/ask/7", "body": ["allow": true]]]],
+        ]
+        let (plop, fake) = try await joined(
+            ["inbox": ["pending": [["id": 12, "title": "표", "phase": "me", "need": need]]]],
+            answers: ["/threads/12": ["id": 12, "title": "표", "phase": "me", "need": need, "items": []]])
+        let chat = plop.threads.open(12)
+        let watching = Task { await chat.watch() }
+        defer { watching.cancel() }
+        try await until("열린다") { chat.chat?.need?.acts.count == 1 }
+        fake.slow(.milliseconds(40))
+        fake.answer("/threads/12", ["id": 12, "title": "표", "phase": "run", "items": []], after: "/ask/7")
+        let asked = try #require(chat.chat?.need)
+        // 답하기 바로 앞에 물어본 것은 옛 물음을 들고 뒤늦게 온다
+        chat.detail.refresh()
+        plop.answer(asked, in: 12, with: asked.acts[0])
+        for _ in 0..<40 {
+            #expect(chat.chat?.need == nil && chat.chat?.mark == .working && plop.work.count == 0)
+            try await Task.sleep(for: .milliseconds(4))
+        }
+        #expect(fake.calls(.post).map(\.path) == ["/ask/7"])
+        #expect(chat.detail.value?.chat.need == nil)
+    }
+}
+
 @Suite struct UndoTests {
     private let bench: JSON = ["items": [["id": 1, "title": "하나", "phase": "done"], ["id": 2, "title": "둘", "phase": "done"]]]
 
@@ -81,7 +120,7 @@ import Testing
         let (plop, fake, watching) = try await opened()
         defer { watching.cancel() }
         plop.delete(threads: [1])
-        fake.answer("/workbench", ["items": [["id": 2, "title": "둘", "phase": "done"]]])
+        fake.answer("/workbench", ["items": [["id": 2, "title": "둘", "phase": "done"]]], after: "/threads/bulk")
         plop.delete(threads: [2])
         try await until("앞의 것을 보낸다") { fake.calls(.post).count == 1 }
         #expect(body(fake.calls(.post).first)["ids"] == [1])
@@ -131,6 +170,18 @@ import Testing
         again.wake()
         try await Task.sleep(for: .milliseconds(50))
         #expect(fake.calls(.post).count == 2)
+    }
+
+    @Test func lines_to_one_place_go_one_after_another() async throws {
+        let (plop, fake) = try await joined([:], answers: ["/capture": ["talk": ["id": 5]]])
+        fake.slow(.milliseconds(60))
+        plop.send(Line("하나"))
+        plop.send(Line("둘"))
+        plop.send(Line("다른 스레드에", thread: 12))
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(Set(fake.calls(.post).map { body($0)["text"] }) == ["하나", "다른 스레드에"])
+        try await until("뒤의 것도 간다") { fake.calls(.post).count == 3 }
+        #expect(body(fake.calls(.post).last)["text"] == "둘")
     }
 
     @Test func a_line_the_computer_refuses_says_why_and_stays() async throws {

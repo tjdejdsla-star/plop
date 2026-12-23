@@ -71,6 +71,35 @@ import Testing
     }
 }
 
+@Suite struct InboxTests {
+    @Test func results_in_and_out_of_threads_stand_in_one_line_newest_first() throws {
+        let json: JSON = [
+            "count": 1, "me": [["id": 1, "title": "여행"]],
+            "new": [["id": 2, "title": "표", "phase": "new", "updated": 1_766_400_000, "key": "t:2", "n": 2, "prev": [["job": 4, "title": "앞의 표", "at": "2025-12-20 10:00"]]]],
+            "new_loose": [["job": 9, "title": "책 목록", "at": "2026-12-23 09:00", "key": "done|책", "n": 1]],
+            "later": [["id": 5, "title": "나중", "later": 1_798_000_000]], "news": [["kind": "msg", "id": 3, "text": "새 판이 나왔어요", "day": "2026-12-23", "at": "09:00"]],
+        ]
+        let inbox = try #require(Inbox(json))
+        #expect(inbox.results.map(\.id) == ["done|책", "t:2"])
+        #expect(inbox.results[1].chat?.id == 2 && inbox.results[1].older.map(\.id) == [4] && inbox.results[1].count == 2)
+        #expect(inbox.results[0].job == 9 && inbox.results[0].chat == nil)
+        #expect(inbox.later.map(\.id) == [5] && inbox.news.map(\.text) == ["새 판이 나왔어요"])
+    }
+
+    @Test func a_pairing_code_says_when_it_ends() throws {
+        let pairing = try #require(Pairing(["qr": "plop://pair", "expires_in": 120]))
+        let left = try #require(pairing.until).timeIntervalSinceNow
+        #expect(left > 110 && left <= 120)
+    }
+}
+
+@Suite struct WordsTests {
+    @Test func words_come_in_english_too() throws {
+        let english = try #require(Bundle.module.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init))
+        #expect(english.localizedString(forKey: "내 차례", value: nil, table: nil) == "Your turn")
+    }
+}
+
 @Suite struct ThreadTests {
     @Test func a_running_step_and_its_result_share_a_place() throws {
         let running = try #require(Item(["kind": "step", "job": 5, "round": 2, "t": "정리", "s": "r"]))

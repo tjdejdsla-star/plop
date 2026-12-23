@@ -92,6 +92,31 @@ func body(_ call: Call?) -> JSON { call?.body.flatMap { JSON(reading: $0) } ?? .
         #expect(ContinuousClock.now - start < .milliseconds(200))
     }
 
+    @Test func a_new_network_path_is_joined_again_without_waiting_for_silence() async throws {
+        let (plop, fake) = try await joined([:])
+        let joins = { fake.calls().filter { $0.path.hasPrefix("/events") }.count }
+        plop.wake()
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(joins() == 1)
+        plop.wake(isNewPath: true)
+        try await until("새로 잇는다") { joins() == 2 }
+        fake.push(["worker": "paused"])
+        try await until("새 줄로 듣는다") { plop.work.isPaused }
+    }
+
+    @Test func what_changed_while_the_line_was_cut_is_asked_again() async throws {
+        let (plop, fake) = try await joined([:], answers: ["/workbench": ["items": [["id": 1, "title": "하나"]]]])
+        let watching = Task { await plop.threads.bench.watch() }
+        defer { watching.cancel() }
+        try await until("줄이 보인다") { plop.threads.piles.first?.rows.count == 1 }
+        // 짧게 끊긴 것은 화면이 모르게 다시 잇지만, 그 사이의 소식은 놓쳤다
+        fake.answer("/workbench", ["items": [["id": 1, "title": "하나"], ["id": 2, "title": "둘"]]])
+        fake.setAway(true)
+        fake.setAway(false)
+        try await until("다시 묻는다") { plop.threads.piles.first?.rows.count == 2 }
+        #expect(plop.reach == .live)
+    }
+
     @Test func an_answer_being_written_never_goes_backwards() async throws {
         let talk: JSON = [["id": 7, "role": "hub", "text": "", "done": false, "at": "20:41", "day": "2026-12-23"]]
         let (plop, fake) = try await joined(["talk": talk])

@@ -7,6 +7,8 @@ public nonisolated final class FakeTransport: Transport {
     private struct Inside {
         var state: JSON
         var answers: [String: JSON] = [:]
+        /// 이 주소로 시키면 저 주소의 답이 바뀐다.
+        var turns: [String: [String: JSON]] = [:]
         var refusals: [String: (Int, String)] = [:]
         var calls: [Call] = []
         var isAway = false
@@ -23,6 +25,8 @@ public nonisolated final class FakeTransport: Transport {
 
     /// 물음표 앞까지의 주소에 줄 답.
     public func answer(_ path: String, _ json: JSON) { inside.withLock { $0.answers[path] = json } }
+    /// `call` 을 받고 나면 `path` 의 답이 이것이 된다. 진짜 본체처럼 시킨 뒤에야 달라진다.
+    public func answer(_ path: String, _ json: JSON, after call: String) { inside.withLock { $0.turns[call, default: [:]][path] = json } }
     /// 이 주소는 안 된다고 한다.
     public func refuse(_ path: String, _ status: Int = 409, _ say: String) { inside.withLock { $0.refusals[path] = (status, say) } }
     public func allow(_ path: String) { inside.withLock { $0.refusals[path] = nil } }
@@ -75,6 +79,7 @@ public nonisolated final class FakeTransport: Transport {
             if let (status, say) = i.refusals[path] {
                 return Reply(status: status, body: (["ok": false, "error": .string(say)] as JSON).data)
             }
+            if call.method == .post, let new = i.turns.removeValue(forKey: path) { i.answers.merge(new) { $1 } }
             if path == "/state" { return Reply(status: 200, body: i.state.data) }
             if let answer = i.answers[path] { return Reply(status: 200, body: answer.data) }
             return call.method == .get ? Reply(status: 404, body: Data("{\"ok\":false}".utf8)) : Reply(status: 200, body: Data("{\"ok\":true}".utf8))

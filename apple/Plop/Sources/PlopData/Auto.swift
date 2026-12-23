@@ -86,8 +86,10 @@ public struct Booking: Readable, Identifiable {
         case .once: return say("한 번") + at
         case .daily: return say("매일") + at
         case .weekly(let days):
-            let names = [say("월"), say("화"), say("수"), say("목"), say("금"), say("토"), say("일요일")]
-            let on = days.sorted().filter(names.indices.contains).map { $0 == 6 && days.count > 1 ? say("일") : names[$0] }
+            // 본체는 월요일을 0 으로, 달력은 일요일을 0 으로 센다
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.locale = Bundle.module.preferredLocalizations.first.map(Locale.init)
+            let on = Set(days).sorted().filter((0..<7).contains).map { calendar.shortWeekdaySymbols[($0 + 1) % 7] }
             return say("매주 \(on.joined(separator: "·"))") + at
         case .monthly(let day): return say("매달 \(day)일") + at
         case .every(let minutes):

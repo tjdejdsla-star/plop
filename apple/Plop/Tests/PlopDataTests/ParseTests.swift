@@ -120,6 +120,30 @@ import Testing
     }
 }
 
+@Suite struct MomentTests {
+    private func at(_ said: String) throws -> Date { try #require(Date(said: said)) }
+
+    @Test func days_are_called_as_people_call_them() throws {
+        let now = try at("2026-12-23 20:41")
+        #expect(Moment.day(try at("2026-12-23 00:01"), now: now) == say("오늘"))
+        #expect(Moment.day(try at("2026-12-22 23:59"), now: now) == say("어제"))
+        #expect(Moment.ago(try at("2026-12-23 20:40"), now: now) == say("\(1)분 전"))
+        #expect(Moment.ago(try at("2026-12-23 20:41"), now: now) == say("방금"))
+        #expect(Moment.ago(try at("2026-12-23 08:00"), now: now) == say("\(12)시간 전"))
+        // 20시간 전이라도 날이 바뀌었으면 어제다
+        #expect(Moment.ago(try at("2026-12-22 23:30"), now: now) == say("어제"))
+        #expect(Moment.next(try at("2026-12-24 09:00"), now: now).hasPrefix(say("내일")))
+    }
+
+    @Test func a_day_is_named_only_where_it_turns() throws {
+        var line = DayLine()
+        #expect(line.turn(to: try at("2026-12-21 23:59")) != nil)
+        #expect(line.turn(to: try at("2026-12-21 23:59")) == nil)
+        #expect(line.turn(to: nil) == nil)
+        #expect(line.turn(to: try at("2026-12-22 00:00")) != nil)
+    }
+}
+
 @Suite struct TimeTests {
     @Test func a_written_time_is_read_as_this_computers_time() throws {
         let at = try #require(Date(said: "2026-12-23 20:41"))
