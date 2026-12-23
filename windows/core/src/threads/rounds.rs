@@ -24,7 +24,9 @@ pub struct Round {
     pub i: usize,
     pub start: f64,
     pub end: Option<f64>,
-    text: String,
+    pub text: String,
+    /// 사람이 한 말인가(아니면 plop 이 이어 하며 쓴 지시문)
+    pub mine: bool,
     title: String,
     sum: String,
 }
@@ -88,7 +90,9 @@ impl History {
     fn starts(&self, j: &Row) -> Vec<Round> {
         let mut out = vec![Round { start: j.f("created"), ..Round::default() }];
         for r in self.records[j.i("id").to_string()].as_array().into_iter().flatten().filter(|r| truthy(&r["at"])) {
-            out.push(Round { start: num(&r["at"]), text: st(&r["text"]).into(), title: st(&r["title"]).into(), ..Round::default() });
+            let text = st(&r["text"]);
+            let mine = r["mine"] != false && !text.starts_with('[');
+            out.push(Round { start: num(&r["at"]), text: text.into(), title: st(&r["title"]).into(), mine, ..Round::default() });
         }
         let notes = j.json("notes");
         for n in notes.as_array().into_iter().flatten().filter(|n| st(&n["t"]).starts_with(ROUND_NOTE)) {
@@ -96,7 +100,7 @@ impl History {
             let at = num(&n["at"]);
             if at > 0.0 && !out.iter().any(|r| (r.start - at).abs() < 30.0) {
                 let text = st(&n["t"]).split_once(':').map_or(st(&n["t"]), |(_, t)| t).trim();
-                out.push(Round { start: at, text: text.into(), ..Round::default() });
+                out.push(Round { start: at, text: text.into(), mine: !text.starts_with('['), ..Round::default() });
             }
         }
         out.sort_by(|a, b| a.start.total_cmp(&b.start));
@@ -105,7 +109,7 @@ impl History {
 }
 
 /// 끝난 일에 이어 시킨 차례를 {일: [{at, text, title}]} 로 적는다. 이름은 그 말의 앞부분.
-pub fn add_round(s: &Store, job: i64, text: &str) {
+pub fn add_round(s: &Store, job: i64, text: &str, mine: bool) {
     let _g = s.lock();
     let mut all = match s.get(ROUNDS) {
         Value::Object(m) => m,
@@ -113,7 +117,7 @@ pub fn add_round(s: &Store, job: i64, text: &str) {
     };
     let list = all.entry(job.to_string()).or_insert(json!([]));
     if let Some(list) = list.as_array_mut() {
-        list.push(json!({"at": now(), "text": head(text, 600), "title": short_title(text)}));
+        list.push(json!({"at": now(), "text": head(text, 600), "title": short_title(text), "mine": mine}));
         let from = list.len().saturating_sub(KEEP_ROUNDS);
         list.drain(..from);
     }
@@ -346,7 +350,7 @@ mod tests {
     #[test]
     fn rounds_keep_what_was_asked() {
         let s = memory_store();
-        add_round(&s, 3, "plop #12: 글씨를 키워 줘. 많이 (프로젝트: 여행)");
+        add_round(&s, 3, "plop #12: 글씨를 키워 줘. 많이 (프로젝트: 여행)", true);
         assert_eq!(s.get(ROUNDS)["3"][0]["title"], "글씨를 키워 줘");
     }
 }

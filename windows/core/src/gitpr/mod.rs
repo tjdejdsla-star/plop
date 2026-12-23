@@ -96,6 +96,23 @@ fn buttons(job: i64, m: &crate::site::Mark) -> Vec<Value> {
     out
 }
 
+/// 결과 카드의 PR 한 줄. 만든 PR 이 없으면 None.
+pub fn line(app: &A, job: i64) -> Option<Value> {
+    let pr = crate::site::mark(app, job).pr;
+    let n = pr["number"].as_i64()?;
+    let (state, text) = match (st(&pr["state"]), st(&pr["checks"])) {
+        ("merged", _) => ("in", "GitHub에서 PR을 합쳤어요"),
+        ("closed", _) => ("off", "PR을 닫았어요"),
+        (_, "fail") => ("held", "PR의 검사가 실패했어요"),
+        (_, "pending") => ("run", "PR의 검사가 돌고 있어요"),
+        _ => ("in", "GitHub에 PR을 올렸어요"),
+    };
+    let send = json!({"id": "push", "label": "고친 것 올리기", "call": {"path": format!("/site/{job}/pr"), "body": {"confirm": true}}});
+    let behind = pr["behind"] == true && !["merged", "closed"].contains(&st(&pr["state"]));
+    let line = if behind { format!("#{n}. 그 뒤에 더 고친 것은 아직 안 올렸어요.") } else { format!("#{n}") };
+    Some(json!({"id": "pr", "state": state, "text": text, "line": line, "acts": if behind { vec![send] } else { vec![] }}))
+}
+
 fn state(app: &A, out: &mut Map<String, Value>) {
     let tools = out.entry("tools").or_insert_with(|| json!({}));
     tools["gh"] = gh::state(app);

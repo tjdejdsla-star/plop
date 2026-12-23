@@ -12,7 +12,7 @@ pub fn report_full(v: &Value) -> Value {
         return Value::Null;
     }
     let mut out = json!({});
-    for k in ["head", "changes", "evidence", "missed", "said", "level"] {
+    for k in ["head", "changes", "evidence", "missed", "said", "level", "early"] {
         if truthy(&d[k]) {
             out[k] = d[k].clone();
         }

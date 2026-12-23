@@ -96,6 +96,13 @@ impl Page {
         Page::load(s, &[id], true)
     }
 
+    /// 결과 화면 하나를 그릴 때: 이 일의 것만.
+    pub fn of_job(s: &Store, job: i64) -> Page {
+        let kids: Vec<i64> = s.children(job).iter().map(|k| k.i("id")).collect();
+        let family: Vec<i64> = [job].into_iter().chain(kids.iter().copied()).collect();
+        Page { landed: landed(s, &[job]), missed: missed::read(s, &family), kids: HashMap::from([(job, kids)]), ..Page::default() }
+    }
+
     fn load(s: &Store, ids: &[i64], detail: bool) -> Page {
         let mut p = Page::default();
         if ids.is_empty() {
@@ -141,6 +148,11 @@ impl Page {
         for r in select(s, "SELECT job_id,engine,model FROM runs WHERE ok IS NULL AND job_id IN ({ids}) ORDER BY started DESC, id", &running) {
             self.runs.entry(r.i("job_id")).or_insert(r);
         }
+    }
+
+    /// 읽어 둔 일 하나.
+    pub fn job(&self, id: i64) -> Option<&Row> {
+        self.each().find(|j| j.i("id") == id)
     }
 
     fn each(&self) -> impl Iterator<Item = &Row> {
