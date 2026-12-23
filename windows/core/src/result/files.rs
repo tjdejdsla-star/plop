@@ -279,10 +279,8 @@ pub(crate) mod tests {
     use super::*;
     use serde_json::json;
 
-    static ONE: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
-
-    /// 새로 만든 작업 폴더. 설정은 하나뿐이라, 쥐고 있는 동안 다른 시험은 기다린다.
-    pub struct Room(pub PathBuf, #[allow(dead_code)] parking_lot::MutexGuard<'static, ()>);
+    /// 새로 만든 작업 폴더.
+    pub struct Room(pub PathBuf);
 
     impl std::ops::Deref for Room {
         type Target = PathBuf;
@@ -300,13 +298,12 @@ pub(crate) mod tests {
     }
 
     pub fn room() -> Room {
-        let one = ONE.lock();
-        let d = std::env::temp_dir().join(format!("plop-result-{}", crate::util::token(8)));
+        crate::temp::data("result");
+        let d = crate::temp::folder("result");
         std::fs::create_dir_all(d.join("work/작업실/drafts")).unwrap();
         std::fs::create_dir_all(d.join("work/.git")).unwrap();
-        conf::use_data(&d.join("data"));
         conf::save(json!({"work_dir": d.join("work").to_string_lossy()})).unwrap();
-        Room(d.join("work"), one)
+        Room(d.join("work"))
     }
 
     #[test]

@@ -1,5 +1,4 @@
 //! 윈도우 함수. 여기와 windows_secret.rs, proc.rs 말고는 unsafe 를 쓰지 않는다.
-use super::Holder;
 use parking_lot::Mutex;
 use std::ffi::{OsStr, OsString};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
@@ -8,7 +7,6 @@ use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 use windows_sys::core::PCWSTR;
 use windows_sys::Win32::Foundation::*;
-use windows_sys::Win32::NetworkManagement::IpHelper::*;
 use windows_sys::Win32::Storage::FileSystem::{
     GetDiskFreeSpaceExW, GetDriveTypeW, GetFileInformationByHandle, GetLogicalDrives, GetVolumePathNameW, BY_HANDLE_FILE_INFORMATION,
     FILE_FLAG_BACKUP_SEMANTICS,
@@ -60,6 +58,39 @@ pub fn peer(port: u16, server: u16) -> Holder {
     let p = |v: u32| u16::from_be(v as u16);
     // 끊고 있는 연결의 주인은 0 으로 적힌다
     rows.iter().find(|r| p(r.dwLocalPort) == port && p(r.dwRemotePort) == server && r.dwOwningPid != 0).map_or(Holder::Gone, |r| Holder::Program(r.dwOwningPid))
+}
+
+pub fn windowed() -> std::collections::HashSet<u32> {
+    use windows_sys::core::BOOL;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, IsWindowVisible};
+    unsafe extern "system" fn see(h: HWND, to: LPARAM) -> BOOL {
+        // SAFETY: to 는 아래에서 넘긴 집합이고, EnumWindows 가 돌아오기 전에만 불린다
+        unsafe {
+            let mut pid = 0;
+            if IsWindowVisible(h) != 0 && GetWindowThreadProcessId(h, &mut pid) != 0 {
+                (*(to as *mut std::collections::HashSet<u32>)).insert(pid);
+            }
+        }
+        1
+    }
+    let mut out = std::collections::HashSet::new();
+    // SAFETY: 이 함수가 끝나기 전에 모두 불리고, 그동안 out 은 여기 있다
+    unsafe { EnumWindows(Some(see), std::ptr::from_mut(&mut out) as LPARAM) };
+    out
+}
+
+pub fn end(pid: u32) -> Result<(), String> {
+    // SAFETY: 끝내기만 하는 손잡이를 열어 쓰고 닫는다
+    let done = unsafe {
+        let h = OpenProcess(PROCESS_TERMINATE, 0, pid);
+        if h.is_null() {
+            return Err(std::io::Error::last_os_error().to_string());
+        }
+        let done = TerminateProcess(h, 1);
+        CloseHandle(h);
+        done
+    };
+    (done != 0).then_some(()).ok_or_else(|| std::io::Error::last_os_error().to_string())
 }
 
 /// 부모가 먼저 끝나면 그 번호를 상관없는 프로그램이 다시 쓴다. 자식보다 늦게 태어난 것은 부모가 아니다.

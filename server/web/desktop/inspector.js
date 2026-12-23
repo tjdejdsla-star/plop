@@ -116,7 +116,7 @@ function renderFooter(){
  if(X.tab==='preview'&&X.job){
   if(['html','image'].includes(f?.kind)||s?.after)footer=btn('device-size','화면 크기 바꾸기',viewports[X.device][2]+ic('chev'),'text')+'<span id="metrics"></span>';
   else footer=easy()?'':`<small>작업 #${X.job}</small>`;
-  footer+='<span class="grow"></span>'+stepButtons();
+  footer+='<span class="grow"></span>'+shareButton()+stepButtons();
   if(f&&['image','html'].includes(f.kind))footer+=btn('locate','미리보기에서 위치 표시',ic('locate')+'위치 표시','text '+(X.locate?'chosen':''));
   if(s?.before&&s?.after)footer+=textBtn('compare','전후 비교',X.compare?'chosen':'');
   if(shots.length>1)footer+=textBtn('shot','화면 '+(X.shot+1)+' / '+shots.length);
@@ -128,7 +128,7 @@ function renderFooter(){
   footer=`<span>${files.length?'확인한 파일 '+files.filter((f,i)=>isChecked(i)).length+' / '+files.length:''}</span><div class="grow"></div>${stepButtons()}${files.length?textBtn('next-change','다음 파일'):''}`
  }else if(X.tab==='files'){
   footer=`<span class="truncate">${esc(X.fileData?.path||X.folder||'프로젝트 폴더')}</span><span class="grow"></span>${X.fileData?.text!=null?textBtn('file-edit','편집'):''}${textBtn('browse','목록으로','',{path:X.folder||''})}`
- }else if(X.tab==='terminal')footer=`<span id="term-status">${X.term?'쉘':'작업 출력 · 읽기 전용'}</span><span class="grow"></span>${X.term?textBtn('term-stop','터미널 종료'):''}${textBtn('term-new','새 터미널')}`;
+ }else if(X.tab==='terminal')footer=`<span id="term-status">${X.term?'쉘':'작업 출력 · 읽기 전용'}</span><span class="grow"></span>${X.term?textBtn('term-stop','터미널 종료'):''}${textBtn('term-new','새 터미널')}${X.shells?.length>1?icon('term-shells','터미널 종류 고르기','chev'):''}`;
  q('#inspect-footer').hidden=!footer;setHtml('#inspect-footer',footer);fitDevices()
 }
 function preview(j,f){
@@ -299,45 +299,3 @@ async function browse(path='',file=false,line=0){
  }catch{if(alive())setHtml('#output',empty('파일을 열지 못했어요','위치와 권한을 봐 주세요',textBtn('browse','처음으로','',{path:''})))}
 }
 function fileSize(size){return size==null?'':size<1024?size+' B':size<1048576?(size/1024).toFixed(1)+' KB':(size/1048576).toFixed(1)+' MB'}
-let termSeq=0,termTimeout;
-function cancelTerm(){termSeq++;clearTimeout(termTimeout);terminalRequest?.abort()}
-async function loadTerms(){
- cancelTerm();const seq=termSeq,where=outputPlace();
- const terms=await jget('/term').catch(()=>null);
- if(seq!==termSeq||X.tab!=='terminal')return;
- X.terms=asList(terms?.terms).filter(t=>t.where===where);
- if(X.term&&!X.terms.some(t=>t.id===X.term))X.term=null;
- const current=X.terms.find(t=>t.id===X.term);
- const tabs=`<div class="term-tabs">${X.job?textBtn('term-select','작업 출력',X.term?'':'chosen'):''}${X.terms.map(t=>textBtn('term-select',t.title||'쉘',t.id===X.term?'chosen':'',{tid:t.id})).join('')}</div>`;
- setHtml('#output',tabs+`<div class="terminal"><pre tabindex="0" aria-label="터미널 출력"></pre>
-  ${current?.alive?`<form id="run"><input id="command" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="터미널 명령" placeholder="명령 입력">${icon('term-interrupt','실행 중단','stop')}${icon('term-write','입력 보내기','up')}</form>`:''}</div>`);
- renderFooter();
- const log=q('.terminal pre'),sinceStart=0;log.textContent='';
- if(!current&&!X.job){log.textContent=tl('열린 터미널이 없어요');return}
- const route=current?'/term/'+encodeURIComponent(current.id):'/term/job/'+X.job;
- let since=sinceStart;
- terminalRequest=new AbortController();
- async function poll(){
-  try{
-   const r=await jget(route+'?since='+since+'&wait='+(since?10:0),terminalRequest.signal);
-   if(seq!==termSeq||X.tab!=='terminal')return;
-   const bottom=log.scrollHeight-log.clientHeight-log.scrollTop<26;
-   const data=String(r.data||'').replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*\x07)/g,'').replace(/\r(?!\n)/g,'\n');
-   if(data)log.textContent=(log.textContent+data).slice(-220000);
-   since=r.next||0;if(bottom)log.scrollTop=log.scrollHeight;
-   if(r.alive)termTimeout=setTimeout(poll,650);
-   else{
-    if(!log.textContent)log.textContent=tl('나온 글이 없어요');
-    if(q('#command'))q('#command').disabled=true;
-    if(q('#term-status'))q('#term-status').textContent='종료됨'+(r.exit!=null?' · '+r.exit:'')
-   }
-  }catch{if(seq===termSeq)log.textContent+='\n'+tl('나온 글을 받지 못했어요')}
- }
- poll()
-}
-async function terminalWrite(data){
- const id=X.term,el=q('#command');
- if(!id||!el||el.disabled)return;
- try{await post('/term/'+encodeURIComponent(id)+'/input',{data:data??el.value+'\r'});if(data==null&&el.isConnected)el.value=''}
- catch(e){message(failure(e,'보냈는지 확인하지 못했어요. 다시 눌러 주세요'))}
-}

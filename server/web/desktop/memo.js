@@ -1,5 +1,5 @@
 /* 메모: 고른 것 하나를 자동화와 같은 한 단으로. 적은 말, plop 의 생각, 다음 걸음이 한 장에 있다 */
-const ME={edit:null,old:false,busy:false,seen:new Set()};
+const ME={edit:null,old:false,busy:false,asked:false,eye:0,seen:new Set()};
 const memoOf=id=>S.memos.find(m=>String(m.id)===String(id));
 const newest=rows=>[...rows].sort((a,b)=>(b.fresh?1:0)-(a.fresh?1:0)||b.id-a.id);
 const memoSets=()=>{
@@ -11,9 +11,17 @@ const memoRows=()=>memoSets().flatMap(([,key,rows])=>rows.map(m=>({key,id:String
 const oldCount=()=>S.memos.filter(m=>m.state==='folded').length+asList(S.sugHid).length;
 /* 지우거나 보관하면 바로 아래 것으로 넘어간다 */
 const nextOf=(rows,left)=>{const i=rows.findIndex(r=>r.key===X.pick?.key&&r.id===X.pick.id),l=left();return i<0?null:l[Math.min(i,l.length-1)]||null};
+/* 읽는 중인 메모와 찾는 중인 자료는 이 화면을 보는 동안 끝날 때까지 다시 받는다. 찾아 달라고 했으면 어떻게 됐는지 말한다 */
+function memoWatch(){
+ if(ME.asked&&!ME.busy&&!S.sugBusy){ME.asked=false;message(S.sugWhy||'새 자료를 찾아 뒀어요')}
+ const read=S.memos.some(m=>m.state==='reading'||m.talkWait),find=S.sugBusy;
+ if(ME.eye||!read&&!find)return;
+ ME.eye=setTimeout(()=>{ME.eye=0;if(X.tool!=='memo')return;if(read)memoAgain();if(find)sugAgain()},3000)
+}
 function memoList(){
+ memoWatch();
  const here=(key,id)=>X.pick?.key===key&&X.pick.id===String(id);
- const row=(key,m)=>itemRow('memo-one',m.title||'메모','',esc(m.title||m.src||'메모'),key!=='memo'?m.why:m.state==='reading'?'읽고 있어요':m.line||m.gist||m.say||m.src,
+ const row=(key,m)=>itemRow('memo-one',m.title||'메모','',esc(m.title||m.src||'메모'),key!=='memo'?m.why:m.state==='reading'?'읽고 있어요':[m.line,m.gist,m.say,m.src].find(v=>v&&v!==m.title)||'',
   (key==='memo'&&rmSay(m)?`<small>${rmSay(m)}</small>`:'')+(key==='memo'&&(m.applied?.st==='run'||m.state==='reading')?mark('run'):m.fresh&&!ME.seen.has(m.id)?mark('new'):''),{key,id:m.id},here(key,m.id));
  const part=([name,key,rows])=>`<h3>${name}</h3>`+rows.map(m=>row(key,m)).join('');
  return memoSets().map(part).join('')+
@@ -22,6 +30,13 @@ function memoList(){
 const tell=(name,text,extra='')=>text&&text!=='-'?`<div class="line tell">${name?`<b>${name}</b>`:''}<span class="grow">${esc(text)}</span>${extra}</div>`:'';
 const cardOf=rows=>{const r=rows.filter(Boolean);return r.length?card(r):''};
 const linkRow=m=>m.url?btn('me-url','원본 열기',`<b>원본</b><span class="grow"></span><span class="truncate">${esc(m.source||m.src||m.url.replace(/^https?:\/\/(www\.)?/,'').split('/')[0])}</span>${ic('window')}`,'line',{url:m.url}):'';
+/* 링크의 그림은 원본 줄 위에 얹고, 붙인 사진과 파일은 따로 늘어놓는다. 누르면 새 창에서 크게 본다 */
+const coverRow=m=>{const f=asList(m.files).find(v=>v.cover);return f&&m.url?btn('me-url','원본 열기',`<img alt="" src="${esc(f.url)}">`,'cover',{url:m.url}):''};
+const withFiles=m=>{
+ const mine=asList(m.files).filter(f=>!f.cover),pics=mine.filter(f=>f.view==='image'),rest=mine.filter(f=>f.view!=='image');
+ return (pics.length?`<div class="shots">${pics.map(f=>btn('me-url',f.name||'사진',`<img alt="${esc(f.name||'사진')}" loading="lazy" src="${esc(f.url)}?small=1">`,'',{url:f.url})).join('')}</div>`:'')+
+  cardOf(rest.map(f=>btn('me-url',(f.name||'파일')+' 열기',`${ic('doc')}<span class="grow truncate">${esc(f.name||'파일')}</span>${ic('window')}`,'line',{url:f.url})))
+};
 const memoActs=m=>{
  if(m.state==='folded')return textBtn('me-act','다시 담기','primary',{k:'unfold'});
  if(m.state==='applied')return m.applied?.tid?textBtn('thread','스레드 열기','primary',{id:m.applied.tid}):'';
@@ -40,7 +55,7 @@ function memoDoc(){
  const state=m.state==='applied'?m.applied?.to==='remind'?'때가 되면 알려 드려요':m.applied?.to==='mine'?'직접 하기로 했어요':m.applied?.st==='run'?'하는 중':'끝남':'';
  return `<div class="doc">${docHead(m.title||m.src||'메모',memoActs(m)+icon('me-more','더 보기','more'))}
   ${said?`<p class="note">${esc(said)}</p>`:''}
-  ${cardOf([m.p?line('프로젝트',esc(m.p)):'',state?line('적용함',state):'',m.remind&&m.state!=='applied'?`<div class="line"><b>알림</b><span class="grow"></span><span>${esc(rmSay(m).replace(/ 알림$/,''))}</span>${textBtn('me-act','취소','soft',{k:'unremind'})}</div>`:'',linkRow(m)])}
+  ${cardOf([coverRow(m),m.p?line('프로젝트',esc(m.p)):'',state?line('적용함',state):'',m.remind&&m.state!=='applied'?`<div class="line"><b>알림</b><span class="grow"></span><span>${esc(rmSay(m).replace(/ 알림$/,''))}</span>${textBtn('me-act','취소','soft',{k:'unremind'})}</div>`:'',linkRow(m)])}${withFiles(m)}
   <h3>plop 의 생각</h3>${m.state==='reading'?card([`<div class="line">${mark('run')}<span class="grow">읽고 있어요</span></div>`]):cardOf([tell('',m.state==='out'?m.ask:''),tell('',m.gist||m.line),tell('쓸 곳',/^(아직 없어요|None yet)$/.test(m.where)?'':m.where),tell('드는 품',m.cost),tell('걸리는 것',m.block),tell('해 본다면',m.step)])||'<p class="note">적어 두기만 했어요</p>'}
   ${m.other?.length&&m.state!=='applied'?`<h3>다른 곳에 쓴다면</h3>`+card(m.other.map((o,i)=>tell(esc(o.p),o.idea,textBtn('me-act','이걸로','soft',{k:'other',i})))):''}
   ${kin.length?`<h3>함께 모은 것</h3>`+card(kin.map(v=>btn('memo-one',(v.title||'메모')+' 열기',`<span class="grow truncate">${esc(v.title||v.src)}</span>${ic('fwd')}`,'line',{key:'memo',id:v.id}))):''}
@@ -126,7 +141,7 @@ async function memoDo(a,d){
  if(a==='old'){ME.old=!ME.old;renderTool();q('[data-do=me-old]')?.scrollIntoView({block:'nearest'})}
  if(a==='find'){
   if(ME.busy||S.sugBusy)return;ME.busy=true;renderTool();
-  try{await post('/suggest/run',{},15000);S.sugBusy=true;message('찾아볼게요. 찾으면 여기에 두어요')}catch(e){message(failure(e,'찾지 못했어요. 잠시 뒤에 다시 해 주세요'))}
+  try{await post('/suggest/run',{},15000);S.sugBusy=ME.asked=true;message('찾아볼게요. 찾으면 여기에 두어요')}catch(e){message(failure(e,'찾지 못했어요. 잠시 뒤에 다시 해 주세요'))}
   ME.busy=false;sugAgain();renderTool()
  }
 }

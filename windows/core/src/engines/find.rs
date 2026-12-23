@@ -156,12 +156,11 @@ mod tests {
 
     #[test]
     fn the_newest_version_comes_first() {
-        let base = std::env::temp_dir().join(format!("plop-versions-{}", crate::util::token(6)));
+        let base = crate::temp::folder("versions");
         for v in ["2.1.9", "2.1.10", "1.9.0"] {
             std::fs::create_dir_all(base.join(v)).unwrap();
             std::fs::write(base.join(v).join("claude.exe"), "").unwrap();
         }
         assert_eq!(versions(&base, "claude.exe").first(), Some(&base.join("2.1.10").join("claude.exe")));
-        std::fs::remove_dir_all(base).unwrap();
     }
 }

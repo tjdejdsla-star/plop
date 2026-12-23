@@ -1,4 +1,5 @@
-//! 듣고 있는 포트와 그 프로그램이 도는 폴더.
+//! 이 PC 의 연결과 듣고 있는 포트, 그 프로그램이 도는 폴더.
+use super::Holder;
 use std::ffi::{c_void, OsString};
 use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
@@ -12,27 +13,62 @@ extern "system" {
     fn NtQueryInformationProcess(process: HANDLE, class: u32, info: *mut c_void, len: u32, got: *mut u32) -> NTSTATUS;
 }
 
-/// [(포트, 프로그램 번호)]
-pub fn listeners() -> Vec<(u16, u32)> {
-    const AF_INET: u32 = 2;
+const AF_INET: u32 = 2;
+const AF_INET6: u32 = 23;
+
+/// 연결의 표. 표의 머리(4바이트)에 줄 수가 적혀 있다.
+fn table(family: u32, class: TCP_TABLE_CLASS) -> Option<Vec<u32>> {
     let mut size = 0u32;
     let mut buf: Vec<u32> = vec![];
-    // 크기를 묻고 받는 사이에 늘 수 있어 몇 번 다시 한다
+    // 크기를 묻고 받는 사이에 연결이 늘 수 있어 몇 번 다시 한다
     let got = (0..4).any(|_| {
         buf.resize(size as usize / 4 + 64, 0);
         size = (buf.len() * 4) as u32;
         // SAFETY: 마련한 자리와 그 크기를 준다
-        unsafe { GetExtendedTcpTable(buf.as_mut_ptr().cast(), &mut size, 0, AF_INET, TCP_TABLE_OWNER_PID_LISTENER, 0) == NO_ERROR }
+        unsafe { GetExtendedTcpTable(buf.as_mut_ptr().cast(), &mut size, 0, family, class, 0) == NO_ERROR }
     });
-    if !got {
-        return vec![];
-    }
+    got.then_some(buf)
+}
+
+fn rows(buf: &[u32]) -> &[MIB_TCPROW_OWNER_PID] {
     // SAFETY: 윈도우가 채운 표. 줄 수는 표의 머리에 적혀 있다
-    let rows = unsafe {
+    unsafe {
         let table = buf.as_ptr().cast::<MIB_TCPTABLE_OWNER_PID>();
         std::slice::from_raw_parts((*table).table.as_ptr(), (*table).dwNumEntries as usize)
-    };
-    rows.iter().map(|r| (u16::from_be(r.dwLocalPort as u16), r.dwOwningPid)).collect()
+    }
+}
+
+/// IPv6 의 줄은 모양이 다르다.
+fn rows6(buf: &[u32]) -> &[MIB_TCP6ROW_OWNER_PID] {
+    // SAFETY: 위와 같다
+    unsafe {
+        let table = buf.as_ptr().cast::<MIB_TCP6TABLE_OWNER_PID>();
+        std::slice::from_raw_parts((*table).table.as_ptr(), (*table).dwNumEntries as usize)
+    }
+}
+
+/// 표에 적힌 포트는 바이트 차례가 거꾸로다.
+fn port_of(v: u32) -> u16 {
+    u16::from_be(v as u16)
+}
+
+pub fn peer(port: u16, server: u16) -> Holder {
+    let Some(buf) = table(AF_INET, TCP_TABLE_OWNER_PID_CONNECTIONS) else { return Holder::Unknown };
+    // 끊고 있는 연결의 주인은 0 으로 적힌다
+    let ours = |r: &&MIB_TCPROW_OWNER_PID| port_of(r.dwLocalPort) == port && port_of(r.dwRemotePort) == server && r.dwOwningPid != 0;
+    rows(&buf).iter().find(ours).map_or(Holder::Gone, |r| Holder::Program(r.dwOwningPid))
+}
+
+/// 개발 서버(vite 등)는 IPv6 로만 기다리기도 해서 둘 다 본다.
+pub fn listening() -> Vec<(u16, u32)> {
+    let mut out = vec![];
+    if let Some(buf) = table(AF_INET, TCP_TABLE_OWNER_PID_LISTENER) {
+        out.extend(rows(&buf).iter().map(|r| (port_of(r.dwLocalPort), r.dwOwningPid)));
+    }
+    if let Some(buf) = table(AF_INET6, TCP_TABLE_OWNER_PID_LISTENER) {
+        out.extend(rows6(&buf).iter().map(|r| (port_of(r.dwLocalPort), r.dwOwningPid)));
+    }
+    out
 }
 
 /// 윈도우에는 다른 프로그램이 도는 폴더를 묻는 함수가 없어 그 프로그램이 적어 둔 것을 읽는다. 볼 수 없으면 None.
@@ -84,7 +120,7 @@ mod tests {
     fn a_listening_port_tells_its_program_and_folder() {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let (port, me) = (l.local_addr().unwrap().port(), std::process::id());
-        assert!(listeners().contains(&(port, me)));
+        assert!(listening().contains(&(port, me)));
         let here = std::env::current_dir().unwrap();
         let same = |p: PathBuf| p.to_string_lossy().trim_end_matches('\\').eq_ignore_ascii_case(here.to_string_lossy().trim_end_matches('\\'));
         assert!(folder(me).is_some_and(same));

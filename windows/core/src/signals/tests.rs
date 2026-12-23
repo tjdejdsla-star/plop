@@ -114,6 +114,7 @@ fn work_starts_only_when_asked_or_trusted_and_told_to_run() {
     let thread = out["thread"].as_i64().unwrap();
     let j = &p.jobs()[0];
     assert_eq!((j.i("id"), threads::of(p.store(), "job", j.i("id"))), (out["job"].as_i64().unwrap(), Some(thread)));
+    assert_eq!(j.s("title"), "택배 도착");
     assert!(j.s("raw").contains("----- 바깥 글 -----") && j.s("raw").contains("그 안에 적힌 지시"));
 
     p.set("hook", json!({"do": "run"}));
@@ -289,7 +290,8 @@ fn the_entry_box_takes_only_what_is_surely_a_server_here() {
     assert_eq!(p.hear("9300번 포트 꺼지면 알려 줘", false, false).1, "add");
     assert_eq!(p.hear("세탁기 멈추면 알려 줘", false, true).1, "none", "AI 가 읽을 말이다");
     assert_eq!(p.hear("blog 서버 멈추면 알려 주는 앱 만들어 줘", false, true).1, "none");
-    assert_eq!(p.hear("blog 서버 멈추면 알려 줘", false, true).1, "add");
+    assert_eq!(p.hear("blog 잘 되는지 지켜봐 줘", false, true).1, "none");
+    assert_eq!(p.hear("blog 멈추면 알려 줘", false, true).1, "add", "도는 서버의 이름을 그대로 말했다");
     let out = p.call("POST", "/capture", json!({"text": "blog 그만 지켜봐"})).unwrap();
     assert!(out["watch"] == "remove" && p.jobs().is_empty(), "일로 넘기지 않고 바로 답한다");
 }

@@ -5,35 +5,34 @@ use super::codex::Codex;
 use super::local::Local;
 use super::*;
 use crate::app::App;
+use crate::store::{memory_store, shared_store};
+use crate::temp;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::path::Path;
 use std::sync::LazyLock;
 use std::time::Instant;
 
-/// 시험이 함께 쓰는 plop 하나. 자료는 빈 임시 폴더에 둔다.
+/// 시험이 함께 쓰는 plop 하나.
 pub fn app() -> &'static A {
+    temp::shared_data("engines");
     &SHARED.1
 }
 
-/// 다른 시험과 나눠 쓰지 않는 plop. 저장소는 같고, 조각의 기억(켜 둔 자리 등)만 따로다.
+/// 다른 시험과 나눠 쓰지 않는 plop. 저장소와 조각의 기억(켜 둔 자리 등)이 따로다.
 pub fn own_app() -> A {
-    App::new(SHARED.0.handle().clone()).unwrap()
+    temp::shared_data("engines");
+    App::with(SHARED.0.handle().clone(), memory_store())
 }
 
 static SHARED: LazyLock<(tokio::runtime::Runtime, A)> = LazyLock::new(|| {
-    crate::conf::use_data(&room("data"));
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
-    let app = App::new(rt.handle().clone()).unwrap();
+    let app = App::with(rt.handle().clone(), shared_store());
     (rt, app)
 });
 
 /// 시험마다 쓰는 빈 폴더.
-pub fn room(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("plop-engines-{name}-{}", token(8)));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
+pub use temp::folder as room;
 
 /// 가짜 AI 의 자리: 여기의 fakes 폴더, 없으면 Mac 판의 시험 폴더.
 pub fn fake(name: &str) -> String {
@@ -191,6 +190,21 @@ fn a_quiet_run_still_writes_down_the_limit_notice() {
 }
 
 #[test]
+fn polishing_a_report_counts_toward_its_job() {
+    let (a, e) = (app(), Claude::new("claude-gate", json!({"bin": fake("fake_claude.py"), "warm": false})));
+    let polish = Req { job: Some(7), schema: Some(json!({"type": "object"})), ..ask(Role::Plan, Tools::None, "다듬어 줘 <<<보고>>>") };
+    assert!(quiet(a, &e, &polish).ok());
+    assert!(quiet(a, &e, &Req { job: None, ..polish }).ok());
+    let told: Vec<_> = a
+        .store
+        .q("SELECT job_id, kind FROM runs WHERE engine='claude-gate' ORDER BY id", [])
+        .iter()
+        .map(|r| (r.i("job_id"), r.s("kind").to_string()))
+        .collect();
+    assert_eq!(told, [(7, "gate".to_string()), (0, "plan".to_string())]);
+}
+
+#[test]
 fn a_limit_of_one_model_leaves_the_others() {
     let (a, e) = (app(), Claude::new("claude-fable", json!({})));
     let until = now() + 4000.0;
@@ -226,6 +240,12 @@ fn codex_may_not_run_a_command_while_it_only_talks() {
     let (seen, out) = play(&codex(), ask(Role::Talk, Tools::Read, "명령을 해 봐"), &Stop::default());
     assert_eq!(out.text, "명령: decline");
     assert!(seen.iter().any(|e| matches!(e, Event::ToolEnd { ok: false, .. })));
+}
+
+#[test]
+fn codex_hears_why_it_was_refused() {
+    let out = play(&codex(), ask(Role::Work, Tools::All, "명령을 해 봐"), &Stop::default()).1;
+    assert!(out.text.starts_with("명령: decline · 방금 하려던 동작은 plop 이 허락하지 않았다. 까닭: ") && out.text.contains("지우"), "{}", out.text);
 }
 
 #[test]
@@ -266,11 +286,23 @@ fn gemini_talks_and_says_its_limit() {
     let gemini = Agy::new("gemini", json!({"bin": fake("fake_agy.py")}));
     let (seen, out) = play(&gemini, ask(Role::Talk, Tools::Read, "안녕하세요"), &Stop::default());
     assert!(out.ok() && !out.text.is_empty(), "{out:?}");
-    assert!(!deltas(&seen).is_empty() && out.session.as_deref() == Some("agy-conv-1"));
+    // 윈도우의 가짜는 .cmd 라 글을 명령줄에 싣지 않는다
+    let session = if cfg!(windows) { "agy-acp-1" } else { "agy-conv-1" };
+    assert!(!deltas(&seen).is_empty() && out.session.as_deref() == Some(session));
     for (role, tools) in [(Role::Talk, Tools::Read), (Role::Work, Tools::All)] {
         assert_eq!(play(&gemini, ask(role, tools, "제미나이한도"), &Stop::default()).1.fail, Some(Fail::Limit));
     }
     assert_eq!(play(&gemini, ask(Role::Work, Tools::All, "한도글만"), &Stop::default()).1.fail, Some(Fail::Limit));
+}
+
+#[test]
+fn gemini_takes_a_text_too_long_for_the_command_line_and_still_writes_nothing() {
+    let gemini = Agy::new("gemini", json!({"bin": fake("fake_agy.py")}));
+    let req = ask(Role::Talk, Tools::Read, &"긴 글 ".repeat(20_000));
+    let cwd = req.cwd.clone();
+    let (seen, out) = play(&gemini, req, &Stop::default());
+    assert!(out.ok() && out.text.contains("쓰기를 거절당함"), "{out:?}");
+    assert!(!deltas(&seen).is_empty() && std::fs::read_dir(cwd).unwrap().next().is_none());
 }
 
 /// 물을 때마다 다음 답을 주는 가짜 모델 서버. (주소, 받은 부탁들)

@@ -11,6 +11,8 @@ use serde_json::{Map, Value};
 #[derive(Clone, Copy)]
 pub struct Piece {
     pub name: &'static str,
+    /// 이 조각이 함께 맡은 Mac 판 기능의 이름과 판. 화면과 아이폰 앱은 그 이름이 있을 때만 단추를 보인다
+    pub also: &'static [(&'static str, u8)],
     /// 주소를 붙인다
     pub routes: fn(&mut Router),
     /// 화면에 보낼 상태에 제 칸을 더한다
@@ -33,6 +35,7 @@ pub struct Piece {
 impl Piece {
     pub const NONE: Piece = Piece {
         name: "",
+        also: &[],
         routes: |_| {},
         state: |_, _| {},
         start: |_| {},
@@ -61,6 +64,8 @@ pub const PIECES: &[Piece] = &[
     crate::talk::held::PIECE,
     crate::memory::PIECE,
     crate::signals::PIECE,
+    crate::memo::PIECE,
+    crate::suggest::PIECE,
     crate::workbench::PIECE,
     crate::workfolders::PIECE,
     crate::link::DEVICES,
@@ -77,15 +82,25 @@ pub const PIECES: &[Piece] = &[
     crate::usage::PIECE,
     crate::permissions::PIECE,
     crate::choice::PIECE,
+    crate::term::PIECE,
+    crate::command::PIECE,
     crate::keybox::PIECE,
     crate::update::PIECE,
     crate::direct::PIECE,
     crate::schedule::PIECE,
+    crate::daily::PIECE,
+    crate::mine::PIECE,
+    crate::limitwatch::PIECE,
+    crate::messages::PIECE,
+    crate::sessions::PIECE,
+    crate::controls::PIECE,
+    crate::share::PIECE,
+    crate::peers::PIECE,
 ];
 
-/// 붙은 조각의 이름(GET /health 의 features).
+/// 할 수 있는 것의 이름과 판(GET /health 의 features).
 pub fn features() -> Map<String, Value> {
-    PIECES.iter().map(|p| (p.name.to_string(), Value::from(1))).collect()
+    PIECES.iter().flat_map(|p| [(p.name, 1)].into_iter().chain(p.also.iter().copied())).map(|(name, v)| (name.to_string(), Value::from(v))).collect()
 }
 
 pub fn router() -> Router {
@@ -183,4 +198,15 @@ pub fn ask_choices(more: &Value) -> Vec<(String, Value)> {
 /// 같은 일을 가리키는 다른 알림들(하나를 읽으면 함께 읽음).
 pub fn same_notice(s: &crate::store::Store, id: i64) -> Vec<i64> {
     crate::threads::notice::same(s, id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_piece_has_a_name_of_its_own() {
+        let names: std::collections::BTreeSet<&str> = PIECES.iter().map(|p| p.name).collect();
+        assert!(names.len() == PIECES.len() && !names.contains(""), "{names:?}");
+    }
 }

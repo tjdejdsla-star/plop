@@ -359,7 +359,7 @@ fn from_job(app: &A, id: i64, to: &str) -> Result<Value, Bad> {
             remember(s, &raw, "talk", "task");
         }
         "keep" => {
-            let say = hand::keep(app, &raw, None);
+            let say = hand::keep(app, &raw);
             s.add_talk("hub", &say, true, json!({}));
             out["kept"] = json!({"to": "mine", "say": say});
         }
@@ -443,7 +443,7 @@ fn from_talk(app: &A, id: i64, to: &str) -> Result<Value, Bad> {
             remember(s, body, "task", "talk");
         }
         "keep" => {
-            let say = hand::keep(app, said.split(ATT_MARK).next().unwrap_or("").trim(), None);
+            let say = hand::keep(app, said.split(ATT_MARK).next().unwrap_or("").trim());
             if let Some(r) = reply {
                 shift(app, r, &say, json!({"moved": {"to": "mine"}}), "mine", &[]);
             }

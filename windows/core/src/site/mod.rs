@@ -198,4 +198,4 @@ fn start(app: &A) {
     rec::jobs().into_iter().for_each(|job| sites.mark(&rec::load(job)));
 }
 
-pub const PIECE: Piece = Piece { name: "site", routes: routes::routes, state, start, every: 1800, tick: tidy::sweep, notify: card::answered, ..Piece::NONE };
+pub const PIECE: Piece = Piece { name: "site", also: &[("worksite", 1)], routes: routes::routes, state, start, every: 1800, tick: tidy::sweep, notify: card::answered, ..Piece::NONE };

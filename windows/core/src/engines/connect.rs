@@ -6,6 +6,7 @@ use super::warm;
 use crate::app::{App, A};
 use crate::http::{bad, Bad};
 use crate::os::proc::{self, Proc};
+use crate::util::tail;
 use serde_json::Value;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -66,9 +67,13 @@ fn install(m: &Maker) -> Result<(), String> {
         c.args(["-c", m.install[1]]);
         c
     };
-    let done = proc::output(&mut cmd, None, INSTALL);
+    let said = match proc::output(&mut cmd, None, INSTALL) {
+        // 왜 안 됐는지는 설치 스크립트만 안다. 기록에 끝부분을 남긴다
+        Ok(o) => format!("끝난 값 {} · {}", o.code, tail(&format!("{}\n{}", o.out.trim(), o.err.trim()), 1500)),
+        Err(e) => e.to_string(),
+    };
     find::forget();
-    crate::note!("{} 설치: {}", m.id, done.as_ref().map(|o| format!("끝난 값 {}", o.code)).unwrap_or_else(|e| e.to_string()));
+    crate::note!("{} 설치: {said}", m.id);
     match m.program() {
         Some(_) => Ok(()),
         None => Err("설치를 끝내지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.".into()),
@@ -79,7 +84,7 @@ fn install(m: &Maker) -> Result<(), String> {
 fn login(app: &A, m: &Maker, p: &Program) -> Result<(), String> {
     let mut cmd = m.command(p, m.login, &Value::Null);
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    let mut window = proc::spawn(&mut cmd).map_err(|e| {
+    let mut window = proc::spawn_opener(&mut cmd).map_err(|e| {
         crate::note!("{} 로그인을 시작하지 못했어요: {e}", m.id);
         "로그인을 시작하지 못했어요. 잠시 뒤 다시 눌러 주세요.".to_string()
     })?;
@@ -87,6 +92,7 @@ fn login(app: &A, m: &Maker, p: &Program) -> Result<(), String> {
     while Instant::now() < end && !app.closing() {
         let closed = wait_a_bit(&mut window);
         if link::check(m)["state"] == "ready" {
+            window.wait(Duration::from_secs(10)); // 브라우저에 "로그인됐어요"를 보여 주고 스스로 끝나게
             return Ok(());
         }
         if closed {

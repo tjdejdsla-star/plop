@@ -239,6 +239,26 @@ pub fn pending_for(s: &Store, jobs: &[i64]) -> Vec<Row> {
     rows
 }
 
+/// 스레드에 남는 "물음 · 고른 것" 줄. 사람이 고른 것만 내 말(pick)로 보이고, 답이 없어 내려간 것은 추천대로 뒀다고 적는다.
+/// 스레드에 글로 답한 것은 그 글이 이미 보이고, 멈춘 일의 카드는 아무것도 고르지 않은 것이라 뺀다.
+pub fn lines(s: &Store, jobs: &[i64]) -> Vec<Value> {
+    let closed = |j| s.q("SELECT * FROM asks WHERE kind=? AND job_id=? AND status IN ('answered','expired')", (KIND, j));
+    let line = |a: Row| {
+        let m = a.json("more");
+        let label = m["picked"].as_u64().map(|i| st(&m["options"][i as usize]["label"]).to_string());
+        let (got, pick) = match label {
+            Some(l) => (l.clone(), format!("{l} 선택")),
+            None if a.s("status") == "answered" => (plain(&m["words"], 40), plain(&m["words"], 40)),
+            None => ("추천대로 둠".into(), String::new()),
+        };
+        let q = plain(&m["say"], 28);
+        let at = a.of("decided").unwrap_or_else(|| a.f("created"));
+        json!({"kind": "answer", "t": format!("{q} · {got}"), "q": q, "pick": pick, "at": at, "ref": format!("ask:{}", a.i("id"))})
+    };
+    let shown = |a: &Row| is_choice(a) && a.json("more")["by"] != "thread" && a.s("note") != STOPPED;
+    jobs.iter().flat_map(closed).filter(shown).map(line).collect()
+}
+
 /// 화면의 확인 카드에 더 보일 칸: 단추 이름, 시작 전 카드의 네 줄, 곁에 붙는 한마디.
 pub fn card_extra(more: &Value) -> Vec<(String, Value)> {
     let short = |v: &Value, n: usize| st(v).trim().chars().take(n).collect::<String>();

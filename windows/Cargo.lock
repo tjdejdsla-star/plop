@@ -1277,6 +1277,7 @@ dependencies = [
 name = "plop-core"
 version = "1.18.0"
 dependencies = [
+ "aws-lc-rs",
  "axum",
  "base64",
  "bytes",
@@ -1289,6 +1290,7 @@ dependencies = [
  "hmac",
  "http-body-util",
  "hyper",
+ "hyper-util",
  "image",
  "mdns-sd",
  "parking_lot",
@@ -1302,6 +1304,7 @@ dependencies = [
  "tokio-tungstenite",
  "tower-service",
  "ureq",
+ "url",
  "windows-sys 0.101.0",
  "x25519-dalek",
  "zip",

@@ -28,9 +28,10 @@ fn place(answer: &'static str) -> (String, Arc<Mutex<Vec<String>>>) {
     (at, heard)
 }
 
-/// 자료 폴더를 함께 쓰는 시험과 겹치지 않게 하고, 이름이 다른 키 하나를 맡긴다.
+/// 이름이 다른 키 하나를 맡긴다. 키 목록은 하나라, 돌려준 것을 쥐고 있는 동안 여기의 다른 시험은 기다린다.
 fn with_key(name: &str, host: &str, ask: &str) -> MutexGuard<'static, ()> {
-    let held = crate::conf::ONE_BY_ONE.lock();
+    static ONE_BY_ONE: Mutex<()> = Mutex::new(());
+    let held = ONE_BY_ONE.lock();
     let s = &test_app().store;
     s.script(lend::TABLE);
     shelf::put(s, &json!({"name": name, "value": REAL, "hosts": ["api.openai.com"], "ask": ask})).unwrap();
