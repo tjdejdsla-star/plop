@@ -98,6 +98,23 @@ fn item(t: &Tool, line: &str) -> Value {
     if big {
         d["missions"] = missions(t, line);
     }
+    // 새로 만드는 큰일이면 시작하기 전에 묻는 카드가 선다
+    if big && any(line, &["만들", "make", "build"]) {
+        let side = any(line, &["곁가지", "떠오른", "side idea"]);
+        d["make"] = json!(true);
+        d["side"] = json!(side);
+        d["side_why"] = json!(if side {
+            t.t("켜 둔 프로젝트와 닿지 않아요", "It is not part of any open project")
+        } else {
+            t.t("지금 하는 일과 이어져요", "It goes with what you are doing")
+        });
+        d["checks"] = json!([t.t("처음 쓰는 사람도 막힘없이 쓴다", "A newcomer can use it without help")]);
+        d["brief"] = json!({
+            "goal": t.t("바로 써 볼 수 있는 첫 판이 생겨요", "You get a first version you can try right away"),
+            "scope": t.t("새 폴더 하나만 생기고, 있던 것은 그대로예요", "Only a new folder is added; nothing else changes"),
+            "undo": t.t("폴더를 휴지통에 넣으면 돼요", "Move the folder to the trash"),
+        });
+    }
     d
 }
 

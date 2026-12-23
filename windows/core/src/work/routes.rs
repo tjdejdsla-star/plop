@@ -63,6 +63,9 @@ fn job(app: &A, rq: &Rq) -> Res {
     if let Some(why) = waits::of(s, jid).filter(|_| j.s("status") == "queued") {
         d["wait_why"] = json!(why);
     }
+    if ["planning", "queued"].contains(&j.s("status")) {
+        d["estimate"] = crate::usage::estimate::public(s, &j);
+    }
     // 미션으로 나눈 일은 딸린 미션이 쓴 것까지
     let mut ids = vec![jid];
     if j.s("kind") == "project" {
