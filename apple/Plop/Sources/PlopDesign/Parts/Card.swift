@@ -1,0 +1,82 @@
+import SwiftUI
+
+/// 판. 둥글기가 말풍선과 같다. `Card { Text("…") }`
+public struct Card<Content: View>: View {
+    private let pad: CGFloat
+    private let content: Content
+
+    public init(pad: CGFloat = Space.card, @ViewBuilder content: () -> Content) {
+        self.pad = pad
+        self.content = content()
+    }
+
+    public var body: some View {
+        content
+            .padding(pad)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .plate()
+    }
+}
+
+public extension View {
+    /// 카드 바탕과 가는 테두리만.
+    func plate(_ fill: Color = Tone.card) -> some View {
+        background(fill, in: .bubble)
+            .overlay { Bubble().strokeBorder(Tone.line, lineWidth: pick(1, 0.67)).allowsHitTesting(false) }
+    }
+}
+
+/// 가는 선. 점선은 쓰지 않는다.
+public struct Hairline: View {
+    private let from: CGFloat
+
+    /// from 은 왼쪽에서 비울 만큼.
+    public init(from: CGFloat = 0) { self.from = from }
+
+    public var body: some View {
+        Rectangle().fill(Tone.line).frame(height: pick(1, 0.67)).padding(.leading, from).accessibilityHidden(true)
+    }
+}
+
+/// 구획 이름. 오른쪽에 작은 단추를 둘 수 있다.
+public struct SectionHead<Tail: View>: View {
+    private let title: String
+    private let count: Int
+    private let tail: Tail
+
+    public init(_ title: String, count: Int = 0, @ViewBuilder tail: () -> Tail = { EmptyView() }) {
+        self.title = title
+        self.count = count
+        self.tail = tail()
+    }
+
+    public var body: some View {
+        HStack(spacing: Space.small) {
+            Text(title).type(.sub, .semibold).foregroundStyle(Tone.faint).accessibilityAddTraits(.isHeader)
+            if count > 0 { Text("\(count)").type(.sub).foregroundStyle(Tone.trace) }
+            Spacer(minLength: 0)
+            tail
+        }
+        .frame(minHeight: pick(24, 28))
+    }
+}
+
+/// 한 줄 귀띔. 단추나 칸 아래에 붙인다.
+public struct Hint: View {
+    private let words: String
+    private let icon: Icon?
+
+    public init(_ words: String, _ icon: Icon? = nil) {
+        self.words = words
+        self.icon = icon
+    }
+
+    public var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if let icon { Glyph(icon, 12) }
+            Text(words).type(.sub)
+        }
+        .foregroundStyle(Tone.faint)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}

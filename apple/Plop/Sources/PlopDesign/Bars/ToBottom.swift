@@ -1,0 +1,63 @@
+import SwiftUI
+
+public extension View {
+    /// 대화의 스크롤. 맨 아래에서 시작하고, 맨 아래를 보고 있으면 글이 늘거나 글자판이 올라와도 거기 머문다.
+    /// 위를 읽고 있으면 그대로 두고 내려가기 단추를 띄운다. 아래 막대보다 먼저 붙인다.
+    /// `@State private var place = ScrollPosition()` 으로 시작한다. 처음부터 `edge: .bottom` 을 주면 글이 늘 때 따라가지 않는다.
+    /// `ScrollView { … }.toBottom($place).bottomBar { … }`
+    func toBottom(_ place: Binding<ScrollPosition>, away: CGFloat = 160) -> some View {
+        modifier(ToBottom(place: place, away: away))
+    }
+}
+
+private struct ToBottom: ViewModifier {
+    @Binding var place: ScrollPosition
+    let away: CGFloat
+    @State private var far = false
+    @Environment(\.accessibilityReduceMotion) private var calm
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($place)
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .defaultScrollAnchor(.bottom, for: .sizeChanges)
+            .scrollDismissesKeyboard(.interactively)
+            .onScrollGeometryChange(for: Reach.self) { space in
+                // containerSize 는 막대와 글자판에 가려진 곳을 뺀 높이다
+                let page = space.containerSize.height
+                let left = space.contentSize.height + space.contentInsets.bottom - space.visibleRect.maxY
+                return Reach(far: left > away, hidden: max(space.contentSize.height - page, 0), page: page)
+            } action: { old, now in
+                far = now.far
+                // 다 보이던 짧은 대화는 맨 위에 붙들려 있다. 글자판이 올라오거나 글이 들어와 넘치면 맨 아래로 옮긴다.
+                // 아이폰에서는 새 높이가 스크롤 상자에 적히기 전이라 다음 차례에 옮겨야 듣는다
+                if old.hidden < 1, now.hidden >= 1 { Task { @MainActor in goDown(now.hidden < now.page ? 0.3 : nil) } }
+            }
+            .livelyScroll()
+            .overlay(alignment: .bottom) {
+                ZStack { if far { button } }
+                    .padding(.bottom, 10)
+                    .animation(Move.small, value: far)
+            }
+    }
+
+    private var button: some View {
+        GlassButton(.bottom, String(localized: "맨 아래로", bundle: .module), size: pick(.regular, .small)) {
+            goDown(pick(0.25, 0.4))
+        }
+        .contentShape(Circle().inset(by: -6))
+        .transition(.scale(scale: 0.85).combined(with: .opacity))
+    }
+
+    /// 시간을 안 주면 바로 옮긴다. 지난 대화가 한꺼번에 들어왔을 때는 굴러가는 것이 보이지 않아야 한다.
+    private func goDown(_ seconds: Double?) {
+        withAnimation(calm ? nil : seconds.map { .smooth(duration: $0) }) { place.scrollTo(edge: .bottom) }
+    }
+}
+
+/// 구르는 동안 매 장 바뀌는 값은 담지 않는다. far 는 단추를 띄울 만큼 멀어졌는지, hidden 은 화면에 다 들어오지 못하고 남는 높이.
+private nonisolated struct Reach: Equatable {
+    let far: Bool
+    let hidden: CGFloat
+    let page: CGFloat
+}

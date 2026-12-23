@@ -1,0 +1,118 @@
+import SwiftUI
+
+public extension View {
+    /// 창이나 화면의 맨 바깥에 한 번. 안에서 연 작은 메뉴가 이 위에 뜬다.
+    func popups() -> some View {
+        overlayPreferenceValue(PopupKey.self, alignment: .topLeading) { PopupLayer(popup: $0) }
+            .transformPreference(PopupKey.self) { $0 = nil }
+    }
+
+    /// 누른 단추 바로 옆에 작은 판을 띄운다. 바깥을 누르거나 esc 로 닫힌다.
+    /// `GlassButton(.dots, "더 보기") { open = true }.popup($open) { MenuList([…]) }`
+    func popup<Content: View>(_ open: Binding<Bool>, @ViewBuilder _ content: @escaping () -> Content) -> some View {
+        modifier(PopupSource(open: open, content: content))
+    }
+}
+
+struct Popup {
+    let id: UUID
+    let anchor: Anchor<CGRect>
+    let content: AnyView
+    let close: () -> Void
+}
+
+nonisolated struct PopupKey: PreferenceKey {
+    static var defaultValue: Popup? { nil }
+    static func reduce(value: inout Popup?, nextValue: () -> Popup?) { value = nextValue() ?? value }
+}
+
+private struct PopupSource<Panel: View>: ViewModifier {
+    @Binding var open: Bool
+    let content: () -> Panel
+    @State private var id = UUID()
+
+    func body(content view: Content) -> some View {
+        view.anchorPreference(key: PopupKey.self, value: .bounds) { anchor in
+            open ? Popup(id: id, anchor: anchor, content: AnyView(content()), close: { open = false }) : nil
+        }
+    }
+}
+
+/// 판 안에서 스스로 닫을 때 부른다.
+struct PopupClose: Equatable {
+    var id: UUID?
+    var act: () -> Void = {}
+    func callAsFunction() { act() }
+    static func == (left: PopupClose, right: PopupClose) -> Bool { left.id == right.id }
+}
+
+extension EnvironmentValues {
+    @Entry var closePopup = PopupClose()
+}
+
+private struct PopupLayer: View {
+    let popup: Popup?
+    @Environment(\.accessibilityReduceMotion) private var calm
+
+    var body: some View {
+        GeometryReader { space in
+            ZStack(alignment: .topLeading) {
+                if let popup {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: popup.close)
+                        .ignoresSafeArea()
+                        .accessibilityLabel(String(localized: "닫기", bundle: .module))
+                        .accessibilityAddTraits(.isButton)
+                    let spot = space[popup.anchor]
+                    BesideLayout(spot: spot) { panel(popup) }
+                        .transition(calm || isMac ? .opacity : .scale(scale: 0.86, anchor: corner(spot, in: space.size)).combined(with: .opacity))
+                        .id(popup.id)
+                }
+            }
+            .animation(pick(.easeOut(duration: 0.1), Move.small), value: popup?.id)
+            .lively(popup?.id)
+        }
+    }
+
+    private func panel(_ popup: Popup) -> some View {
+        popup.content
+            .environment(\.closePopup, PopupClose(id: popup.id, act: popup.close))
+            .glass(RoundedRectangle(cornerRadius: Round.large, style: .continuous))
+            .background {
+                Button("", action: popup.close).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
+            }
+            .accessibilityAddTraits(.isModal)
+    }
+
+    private func corner(_ spot: CGRect, in size: CGSize) -> UnitPoint {
+        UnitPoint(x: spot.midX / max(size.width, 1), y: spot.midY / max(size.height, 1))
+    }
+}
+
+/// 누른 자리의 아래에 놓고, 모자라면 위로, 옆이 넘치면 안쪽으로 민다.
+private struct BesideLayout: Layout {
+    let spot: CGRect
+    private let gap: CGFloat = 6
+    private let margin: CGFloat = pick(8, 12)
+
+    init(spot: CGRect) { self.spot = spot }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let panel = subviews.first else { return }
+        let below = bounds.height - spot.maxY - gap - margin
+        let above = spot.minY - gap - margin
+        let wanted = panel.sizeThatFits(ProposedViewSize(width: bounds.width - margin * 2, height: nil))
+        let down = wanted.height <= below || below >= above
+        let size = CGSize(width: wanted.width, height: min(wanted.height, max(down ? below : above, 80)))
+        // 단추가 오른쪽 절반에 있으면 오른쪽 끝을 맞춘다
+        let left = spot.midX > bounds.width / 2 ? spot.maxX - size.width : spot.minX
+        let x = min(max(left, margin), max(margin, bounds.width - size.width - margin))
+        let y = down ? spot.maxY + gap : spot.minY - gap - size.height
+        panel.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + y), proposal: ProposedViewSize(size))
+    }
+}
