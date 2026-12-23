@@ -71,7 +71,7 @@ private struct PaperTail: View {
     }
 
     private func save(_ paper: Paper) {
-        Task { if let why = await paper.save() { plop.complain(why) } }
+        Task { if let why = await paper.save() { plop.remark(why) } }
     }
 }
 
@@ -101,7 +101,7 @@ private struct PaperView: View {
 
     @ViewBuilder private func shown(_ page: PlopData.Page) -> some View {
         if paper.isText {
-            Reading(text: page.text, name: paper.name, finder: $finder)
+            PaperPage(text: page.text, name: paper.name, finder: $finder)
         } else if page.kind == "image", let media = paper.show?.media {
             GeometryReader { space in
                 Photo(media.path, width: space.size.width - Space.side * 2, height: space.size.height - Space.side * 2, fit: .fit, words: paper.name)
@@ -126,7 +126,7 @@ private struct PaperView: View {
     private var behind: some View {
         Card {
             Confirm(say("고치는 사이 다른 데서 먼저 바뀌었어요"), yes: say("내 것으로 남기기")) {
-                Task { if let why = await paper.save(over: true) { plop.complain(why) } }
+                Task { if let why = await paper.save(over: true) { plop.remark(why) } }
             } no: {
                 Task { await paper.reread() }
             }
@@ -138,7 +138,7 @@ private struct PaperView: View {
 }
 
 /// 글과 코드. 마크다운은 글로 앉히고, 나머지는 줄 번호가 있는 코드로.
-private struct Reading: View {
+private struct PaperPage: View {
     let text: String
     let name: String
     @Binding var finder: Finder?

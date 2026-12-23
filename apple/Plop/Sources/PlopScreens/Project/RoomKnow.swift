@@ -109,7 +109,7 @@ private struct SheetPaper: View {
             } catch .refused(status: 409, say: _) {
                 isBehind = true
             } catch {
-                plop.complain(error.line)
+                plop.remark(error.line)
             }
             saving = false
         }

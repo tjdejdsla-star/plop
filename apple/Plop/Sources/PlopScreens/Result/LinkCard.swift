@@ -60,6 +60,6 @@ struct LinkCard: View {
 
     private func copy(_ share: Share) {
         Sender.copy(share.url.absoluteString)
-        plop.mention(say("링크를 복사했어요"))
+        plop.remark(say("링크를 복사했어요"))
     }
 }

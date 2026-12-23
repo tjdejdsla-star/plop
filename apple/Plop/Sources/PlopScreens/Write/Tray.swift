@@ -49,6 +49,7 @@ struct Tray: View {
 
     private var chips: [Chip] {
         var out: [Chip] = []
+        if pen.branch != nil { out.append(Chip(id: "branch", words: say("새 스레드로 갈라서"), icon: .move) { pen.branch = nil }) }
         switch pen.mode {
         case .auto: break
         case .ask: out.append(Chip(id: "mode", words: say("묻기만"), icon: .talk) { pen.mode = .auto })

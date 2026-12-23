@@ -21,9 +21,6 @@ extension Projects {
 }
 
 extension Plop {
-    /// 화면이 스스로 겪은 문제를 한 마디로 말한다.
-    public func complain(_ text: String) { tell(text, .fault) }
-
     // MARK: 새 프로젝트
 
     /// 새 프로젝트에 무엇을 묶을까.
@@ -124,16 +121,6 @@ extension Plop {
     }
 
     // MARK: 스레드 줄의 메뉴
-
-    /// 봤지만 다시 볼 것으로.
-    public func unsee(thread: Int) {
-        act(
-            API.all(.unseen, threads: [thread]),
-            threads.bench.cover { rows in
-                if let i = rows.firstIndex(where: { $0.id == thread }), rows[i].phase == .done { rows[i].phase = .fresh }
-            },
-            work.inbox.cover { _ in })
-    }
 
     /// 다른 앱에서 하던 대화를 스레드로 가져온다. 답은 그 스레드의 번호.
     public func bring(_ chat: Outside) async -> Int? {

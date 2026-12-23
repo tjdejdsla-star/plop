@@ -33,6 +33,12 @@ public final class Pens {
     }
 }
 
+/// 여기까지의 흐름을 들고 새 스레드로 갈라지기. `job` 이 nil 이면 처음부터 지금까지.
+public nonisolated struct Branching: Hashable, Sendable {
+    public var job: Int?
+    public init(after job: Int?) { self.job = job }
+}
+
 /// 쓰는 칸 하나에 든 것.
 @Observable public final class Pen {
     public let target: Target
@@ -52,6 +58,8 @@ public final class Pens {
     public var project: String?
     public var folder: WorkFolder?
     public var start: Start?
+    /// 이 스레드에서 갈라 새 스레드로 보낼 말이면, 어느 일까지 들고 갈지.
+    public var branch: Branching?
 
     init(_ target: Target) {
         self.target = target
@@ -143,6 +151,7 @@ public final class Pens {
         mode = .auto
         folder = nil
         start = nil
+        branch = nil
         if case .home = target { project = nil }
     }
 }

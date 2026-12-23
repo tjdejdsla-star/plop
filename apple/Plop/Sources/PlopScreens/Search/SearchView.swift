@@ -172,7 +172,7 @@ public struct SearchPanel: View {
         case .light(let new): light = new
         case .hold(let on):
             plop.hold(on)
-            plop.mention(on ? say("하던 일을 모두 멈췄어요") : say("다시 시작했어요"))
+            plop.remark(on ? say("하던 일을 모두 멈췄어요") : say("다시 시작했어요"))
         case .bring(let one):
             guard bringing == nil else { return }
             bringing = hit.id

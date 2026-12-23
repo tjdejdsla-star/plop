@@ -38,6 +38,7 @@ private struct WriteBox: View {
     @State private var picks = Picks()
     @State private var turn = SendTurn.after
     @Environment(WaterDirector.self) private var water: WaterDirector?
+    @Environment(\.go) private var go
 
     var body: some View {
         Composer {
@@ -116,11 +117,26 @@ private struct WriteBox: View {
 
     private func send() {
         ears.stop()
+        if let branch = pen.branch, let thread = chat?.id { return fork(thread, branch) }
         guard let line = pen.take(changing: turn == .now && pen.files.isEmpty ? going : nil) else { return }
         plop.send(line)
         sent(line)
         turn = .after
         picks.close()
+    }
+
+    /// 여기까지를 들고 새 스레드로. 안 되면 쓴 말을 그대로 둔다.
+    private func fork(_ thread: Int, _ branch: Branching) {
+        let words = pen.text
+        pen.branch = nil
+        pen.text = ""
+        Task {
+            if let new = await plop.fork(thread: thread, after: branch.job, words) {
+                go(.thread(new))
+            } else {
+                (pen.branch, pen.text) = (branch, words)
+            }
+        }
     }
 
     private func stop(_ job: Int) {
