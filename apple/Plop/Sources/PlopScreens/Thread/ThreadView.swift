@@ -37,13 +37,19 @@ private struct Talk: View {
 
     var body: some View {
         Leaf(chat.chat?.title ?? "", kicker: chat.chat?.project) {
-            talk
-                .toBottom($place, last: chat.sending.last?.id ?? chat.items.last?.id)
-                .bottomBar { WriteBar(.thread(chat.id)) { _ in place.scrollTo(edge: .bottom) } }
-                .topBar { TurnHead(chat: chat, pen: pen) }
-                .takesDrops(pen, plop)
+            if chat.isGone {
+                Blank(say("없는 스레드예요. 지웠을 수 있어요"), .talk) { GlassButton(say("작업실로"), .work) { go(.bench) } }
+            } else {
+                talk
+                    .toBottom($place, last: chat.sending.last?.id ?? chat.items.last?.id)
+                    .bottomBar { WriteBar(.thread(chat.id)) { _ in place.scrollTo(edge: .bottom) } }
+                    .topBar { TurnHead(chat: chat, pen: pen) }
+                    .takesDrops(pen, plop)
+            }
         } tail: {
-            BarMenu(.dots, say("더 보기")) { ThreadTools(chat: chat, plop: plop, go: go) { page = $0 }.groups }
+            if !chat.isGone {
+                BarMenu(.dots, say("더 보기")) { ThreadTools(chat: chat, plop: plop, go: go) { page = $0 }.groups }
+            }
         }
         .overlay(alignment: .topTrailing) { ThreadPages(page: $page, chat: chat, plop: plop) }
         .task { await chat.watch() }

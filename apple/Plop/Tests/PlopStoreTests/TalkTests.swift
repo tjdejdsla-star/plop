@@ -26,6 +26,15 @@ import Testing
         return (plop, fake, chat, watching)
     }
 
+    @Test func a_thread_that_is_not_there_is_told_apart_from_one_we_could_not_reach() async throws {
+        let (plop, _) = try await joined([:], answers: [:])
+        let chat = plop.threads.open(99)
+        #expect(!chat.isGone)
+        let watching = Task { await chat.watch() }
+        defer { watching.cancel() }
+        try await until("없다는 답이 온다") { chat.isGone }
+    }
+
     @Test func the_same_job_is_told_once() async throws {
         let (_, _, chat, watching) = try await opened()
         defer { watching.cancel() }

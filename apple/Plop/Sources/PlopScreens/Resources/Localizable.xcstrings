@@ -5223,6 +5223,16 @@
         }
       }
     },
+    "없는 스레드예요. 지웠을 수 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This thread isn’t here. It may have been deleted"
+          }
+        }
+      }
+    },
     "없어요": {
       "localizations": {
         "en": {
@@ -6393,6 +6403,16 @@
         }
       }
     },
+    "작업실로": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To the studio"
+          }
+        }
+      }
+    },
     "작업실로 꺼내기": {
       "localizations": {
         "en": {
@@ -7411,6 +7431,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Type a folder name to find it"
+          }
+        }
+      }
+    },
+    "폴더 이름을 적으면 찾아요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type a folder’s name to find it"
           }
         }
       }

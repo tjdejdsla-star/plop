@@ -165,7 +165,7 @@ private struct FolderPage: View {
                         done()
                     }
                 }
-                if found.isEmpty { Hint(say("맞는 폴더가 없어요")).padding(10) }
+                if found.isEmpty { Hint(words.isEmpty ? say("폴더 이름을 적으면 찾아요") : say("맞는 폴더가 없어요")).padding(10) }
             } else {
                 SkeletonRows(3, tall: false)
             }
