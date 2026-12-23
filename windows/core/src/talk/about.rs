@@ -68,7 +68,6 @@ pub(super) fn follow(app: &A, job: &Row, line: &str, text: &str, src: &str) -> O
     let words = if same { line.to_string() } else { format!("{line}\n(원문: {said})") };
     let id = job.i("id");
     work::say(app, id, &format!("{words}{files}"), src).ok()?;
-    threads::rounds::add_round(s, id, &words);
     s.note_quiet(id, &format!("결과를 놓고 한 대화에서 이어서 시켰어요: {}", head(&one_line(line), 200)));
     s.changed();
     Some(json!({"id": id, "raw": words, "title": job.s("title"), "cat": job.s("cat"), "followup": true}))
