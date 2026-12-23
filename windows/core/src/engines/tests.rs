@@ -1,7 +1,12 @@
 //! 가짜 AI(server/tests/fake_claude.py)로 엔진을 끝까지 돌려 본다.
+use super::agy::Agy;
 use super::claude::Claude;
+use super::codex::Codex;
+use super::local::Local;
 use super::*;
 use crate::app::App;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpListener;
 use std::path::Path;
 use std::sync::LazyLock;
 use std::time::Instant;
@@ -187,4 +192,125 @@ fn a_limit_of_one_model_leaves_the_others() {
     limited(a, &e, "fable", &Outcome::failed(Fail::Limit, "You've hit your Fable limit · resets Dec 3 at 1am"));
     assert_eq!(resting(a, "claude-fable"), None);
     assert_eq!(resting_models(a, "claude-fable").iter().map(|(m, _)| m.as_str()).collect::<Vec<_>>(), ["fable"]);
+}
+
+fn codex() -> Codex {
+    Codex::new("codex", json!({"bin": fake("codex_server.py")}))
+}
+
+#[test]
+fn codex_talks_and_counts_only_this_turn() {
+    let (seen, out) = play(&codex(), ask(Role::Talk, Tools::Read, "안녕하세요"), &Stop::default());
+    assert!(out.ok(), "{out:?}");
+    assert_eq!((out.text.as_str(), out.session.as_deref(), out.model.as_deref()), ("들은 말: 안녕하세요", Some("thread-1"), Some("gpt-fake")));
+    assert_eq!(deltas(&seen), out.text);
+    let again = play(&codex(), Req { resume: Some("thread-9".into()), ..ask(Role::Talk, Tools::Read, "그리고요") }, &Stop::default()).1;
+    assert_eq!(again.session.as_deref(), Some("thread-9"));
+    for o in [&out, &again] {
+        assert_eq!((int(&o.usage["input_tokens"]), int(&o.usage["cache_read"]), int(&o.usage["output_tokens"])), (60, 40, 20));
+    }
+}
+
+#[test]
+fn codex_may_not_run_a_command_while_it_only_talks() {
+    let (seen, out) = play(&codex(), ask(Role::Talk, Tools::Read, "명령을 해 봐"), &Stop::default());
+    assert_eq!(out.text, "명령: decline");
+    assert!(seen.iter().any(|e| matches!(e, Event::ToolEnd { ok: false, .. })));
+}
+
+#[test]
+fn codex_plans_in_the_given_shape_and_says_its_limit() {
+    let plan = Req { schema: Some(json!({"type": "object"})), ..ask(Role::Plan, Tools::None, "나눠 줘") };
+    assert_eq!(play(&codex(), plan, &Stop::default()).1.data, Some(json!({"items": []})));
+    let out = play(&codex(), ask(Role::Work, Tools::All, "한도"), &Stop::default()).1;
+    assert_eq!((out.fail, out.why.as_str()), (Some(Fail::Limit), "You've hit your usage limit."));
+}
+
+#[test]
+fn codex_tells_its_quota_and_what_changed() {
+    let q = codex().quota().unwrap();
+    assert_eq!((q.plan.as_str(), q.account.as_str(), q.windows.len()), ("plus", "me@example.com", 2));
+    let (seen, _) = play(&codex(), ask(Role::Talk, Tools::Read, "안녕"), &Stop::default());
+    let limit = seen.iter().find_map(|e| if let Event::Limit(v) = e { Some(v) } else { None }).unwrap();
+    assert_eq!(codex_windows(&limit["rateLimits"])[0].pct, 13.0);
+}
+
+#[test]
+fn stopping_ends_codex_and_gemini_at_once() {
+    let gemini = Agy::new("gemini", json!({"bin": fake("fake_agy.py")}));
+    let slow: [(&dyn Engine, &str); 2] = [(&codex(), "느린 일"), (&gemini, "멈춰있기")];
+    for (e, text) in slow {
+        let (stop, t) = (Stop::default(), Instant::now());
+        let hand = stop.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(500));
+            hand.now();
+        });
+        assert_eq!(play(e, ask(Role::Work, Tools::All, text), &stop).1.fail, Some(Fail::Stopped), "{}", e.name());
+        assert!(t.elapsed() < Duration::from_secs(5), "{}", e.name());
+    }
+}
+
+#[test]
+fn gemini_talks_and_says_its_limit() {
+    let gemini = Agy::new("gemini", json!({"bin": fake("fake_agy.py")}));
+    let (seen, out) = play(&gemini, ask(Role::Talk, Tools::Read, "안녕하세요"), &Stop::default());
+    assert!(out.ok() && !out.text.is_empty(), "{out:?}");
+    assert!(!deltas(&seen).is_empty() && out.session.as_deref() == Some("agy-conv-1"));
+    for (role, tools) in [(Role::Talk, Tools::Read), (Role::Work, Tools::All)] {
+        assert_eq!(play(&gemini, ask(role, tools, "제미나이한도"), &Stop::default()).1.fail, Some(Fail::Limit));
+    }
+    assert_eq!(play(&gemini, ask(Role::Work, Tools::All, "한도글만"), &Stop::default()).1.fail, Some(Fail::Limit));
+}
+
+/// 물을 때마다 다음 답을 주는 가짜 모델 서버. (주소, 받은 부탁들)
+fn model_server(answers: Vec<Value>) -> (String, Arc<Mutex<Vec<Value>>>) {
+    let door = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}/v1", door.local_addr().unwrap());
+    let got = Arc::new(Mutex::new(vec![]));
+    let told = got.clone();
+    std::thread::spawn(move || {
+        let mut answers = answers.into_iter();
+        for s in door.incoming().flatten() {
+            let mut r = BufReader::new(s);
+            let mut lines = vec![];
+            while !lines.last().is_some_and(|l: &String| l.trim().is_empty()) {
+                let mut l = String::new();
+                r.read_line(&mut l).unwrap();
+                lines.push(l.to_lowercase());
+            }
+            let size = lines.iter().find_map(|l| l.strip_prefix("content-length:")).map_or(0, |n| n.trim().parse().unwrap());
+            let mut body = vec![0; size];
+            r.read_exact(&mut body).unwrap();
+            let answer = if lines[0].starts_with("get") {
+                json!({"data": [{"id": "tiny"}]}).to_string()
+            } else {
+                told.lock().push(parse(&String::from_utf8(body).unwrap()));
+                format!("data: {}\n\ndata: [DONE]\n\n", json!({"choices": [{"delta": answers.next().unwrap()}]}))
+            };
+            let _ = write!(r.into_inner(), "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}", answer.len());
+        }
+    });
+    (base, got)
+}
+
+#[test]
+fn a_local_model_reads_with_our_tools_but_never_a_secret() {
+    let read =
+        |i: i64, path: &str| json!({"index": i, "id": format!("c{i}"), "function": {"name": "read_file", "arguments": json!({"path": path}).to_string()}});
+    let (base, got) =
+        model_server(vec![json!({"tool_calls": [read(0, "memo.txt"), read(1, ".env")]}), json!({"content": "우유 사기예요."}), json!({"content": "네."})]);
+    let local = Local::new("local", json!({"base_url": base}));
+    assert_eq!(local.models(), ["tiny"]);
+    let req = ask(Role::Talk, Tools::Read, "메모에 뭐가 있어?");
+    std::fs::write(req.cwd.join("memo.txt"), "우유 사기").unwrap();
+    std::fs::write(req.cwd.join(".env"), "KEY=1").unwrap();
+    let (seen, out) = play(&local, req, &Stop::default());
+    assert!(out.ok(), "{out:?}");
+    assert_eq!((out.text.as_str(), deltas(&seen).as_str()), ("우유 사기예요.", "우유 사기예요."));
+    let tools: Vec<String> = got.lock()[1]["messages"].as_array().unwrap().iter().filter(|m| m["role"] == "tool").map(|m| st(&m["content"]).into()).collect();
+    assert_eq!(tools, ["우유 사기", "비밀 파일로 보여서 읽지 않습니다."]);
+    // 이어 하면 앞에서 나눈 말이 함께 간다
+    play(&local, Req { resume: out.session, ..ask(Role::Talk, Tools::Read, "고마워") }, &Stop::default());
+    assert!(got.lock()[2]["messages"].to_string().contains("메모에 뭐가 있어?"));
 }

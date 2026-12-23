@@ -32,13 +32,19 @@ struct Seat {
     err: Receiver<String>,
     turns: u32,
     at: Instant,
+    era: u64,
 }
 
 #[derive(Default)]
-pub struct Seats {
-    list: Mutex<Vec<Seat>>,
+struct Seats(Mutex<Room>);
+
+#[derive(Default)]
+struct Room {
+    list: Vec<Seat>,
+    /// 모두 끌 때마다 오른다. 그 앞에 켠 자리(앞 계정의 것)는 다시 놓지 않는다
+    era: u64,
     /// 마지막에 켠 모양. 말마다 모양이 바뀌면 빈 자리를 켜 두어도 쓰지 못한다
-    last: Mutex<Option<String>>,
+    last: Option<String>,
 }
 
 /// 한 차례를 어디까지 들었나.
@@ -57,7 +63,7 @@ fn feeder(mut to: ChildStdin) -> Sender<String> {
 }
 
 impl Seat {
-    fn open(shape: &str, mut cmd: Command, session: Option<&str>) -> io::Result<Seat> {
+    fn open(shape: &str, mut cmd: Command, session: Option<&str>, era: u64) -> io::Result<Seat> {
         cmd.args(["--input-format", "stream-json"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         if let Some(id) = session {
             cmd.args(["--resume", id]);
@@ -65,7 +71,7 @@ impl Seat {
         let mut proc = proc::spawn(&mut cmd)?;
         let to = proc.child.stdin.take().map(feeder).ok_or_else(|| io::Error::other("입력 통로가 없어요"))?;
         let (lines, err) = (pump(proc.child.stdout.take()), tail(proc.child.stderr.take()));
-        Ok(Seat { shape: shape.into(), session: session.map(String::from), proc, to, lines, err, turns: 0, at: Instant::now() })
+        Ok(Seat { shape: shape.into(), session: session.map(String::from), proc, to, lines, err, turns: 0, at: Instant::now(), era })
     }
 
     fn alive(&mut self) -> bool {
@@ -99,46 +105,55 @@ pub fn fits(req: &Req) -> bool {
     req.role == Role::Talk && req.stream && req.tools != Tools::All && req.schema.is_none()
 }
 
-/// 이어 갈 대화면 그 대화의 자리, 새 대화면 빈 자리. 꺼낸 자리는 돌려놓을 때까지 다른 차례가 쓰지 못한다.
-fn take(app: &A, shape: &str, session: Option<&str>) -> Option<Seat> {
+/// 이어 갈 대화면 그 대화의 자리, 새 대화면 빈 자리. 없으면 켠다. 꺼낸 자리는 돌려놓을 때까지 다른 차례가 쓰지 못한다.
+fn take(app: &A, shape: &str, cmd: &dyn Fn() -> Command, session: Option<&str>) -> io::Result<Seat> {
     let seats = app.of::<Seats>();
-    let mut list = seats.list.lock();
-    list.retain_mut(Seat::alive);
-    let i = list.iter().position(|s| s.shape == shape && s.session.as_deref() == session)?;
-    Some(list.swap_remove(i))
+    let mut room = seats.0.lock();
+    room.list.retain_mut(Seat::alive);
+    let mine = room.list.iter().position(|s| s.shape == shape && s.session.as_deref() == session);
+    match mine {
+        Some(i) => Ok(room.list.swap_remove(i)),
+        None => {
+            let era = room.era;
+            drop(room);
+            Seat::open(shape, cmd(), session, era)
+        }
+    }
 }
 
 /// 자리를 (다시) 놓는다. 넘치면 오래 쉰 것부터 끈다.
 fn keep(app: &A, seat: Seat) {
     let seats = app.of::<Seats>();
-    let mut list = seats.list.lock();
-    list.push(seat);
-    list.sort_by_key(|s| s.at);
-    let over = list.len().saturating_sub(MOST);
-    let gone: Vec<Seat> = list.drain(..over).collect();
-    drop(list); // 끄는 동안 다른 차례가 자리를 찾을 수 있게
+    let mut room = seats.0.lock();
+    if seat.era != room.era || app.closing() {
+        return;
+    }
+    room.list.push(seat);
+    room.list.sort_by_key(|s| s.at);
+    let over = room.list.len().saturating_sub(MOST);
+    let gone: Vec<Seat> = room.list.drain(..over).collect();
+    drop(room); // 끄는 동안 다른 차례가 자리를 찾을 수 있게
     drop(gone);
 }
 
 /// 다음 새 대화가 기다리지 않게 빈 자리를 하나 켜 둔다.
 fn prepare(app: &A, shape: &str, cmd: Command) {
     let seats = app.of::<Seats>();
-    let was = seats.last.lock().replace(shape.into());
-    if was.is_some_and(|w| w != shape) || seats.list.lock().iter().any(|s| s.session.is_none() && s.shape == shape) {
+    let mut room = seats.0.lock();
+    let was = room.last.replace(shape.into());
+    if was.is_some_and(|w| w != shape) || room.list.iter().any(|s| s.session.is_none() && s.shape == shape) {
         return;
     }
-    let (app, shape) = (app.clone(), shape.to_string());
-    App::thread("대화 자리 켜 두기", move || match Seat::open(&shape, cmd, None) {
-        Ok(seat) if !app.closing() => keep(&app, seat),
-        Ok(_) => {}
+    let (app, shape, era) = (app.clone(), shape.to_string(), room.era);
+    App::thread("대화 자리 켜 두기", move || match Seat::open(&shape, cmd, None, era) {
+        Ok(seat) => keep(&app, seat),
         Err(e) => crate::note!("대화 자리를 켜 두지 못했어요: {e}"),
     });
 }
 
 /// 켜 둔 자리에 한 차례를 묻는다. 그 자리가 아무 말 없이 끝났으면 None.
 pub fn run(app: &A, shape: &str, cmd: &dyn Fn() -> Command, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Option<Outcome> {
-    let session = req.resume.as_deref();
-    let mut seat = take(app, shape, session).or_else(|| Seat::open(shape, cmd(), session).ok())?;
+    let mut seat = take(app, shape, cmd, req.resume.as_deref()).ok()?;
     stop.watch(seat.proc.killer());
     let (started, mut read) = (Instant::now(), Reader::new(req));
     let heard = seat.turn(req, &mut read, on, stop);
@@ -151,7 +166,7 @@ pub fn run(app: &A, shape: &str, cmd: &dyn Fn() -> Command, req: &Req, on: &mut 
     }
     let err = if heard.done { String::new() } else { seat.err.recv_timeout(Duration::from_millis(500)).unwrap_or_default() };
     let mut out = read.finish(&Ended { code: 0, err, late: heard.late }, stop.is(), started.elapsed());
-    out.usage["duration_ms"] = json!(started.elapsed().as_millis() as i64);
+    out.usage["duration_ms"] = json!(started.elapsed().as_millis() as i64); // 알려 주는 값은 켜 둔 동안 더해진 것일 수 있다
     if out.ok() && seat.turns + 1 < TURNS {
         keep(app, Seat { session: out.session.clone(), turns: seat.turns + 1, at: Instant::now(), ..seat });
         prepare(app, shape, cmd());
@@ -162,16 +177,20 @@ pub fn run(app: &A, shape: &str, cmd: &dyn Fn() -> Command, req: &Req, on: &mut 
 /// 오래 쉰 자리를 끈다(엔진 조각이 때마다 부른다).
 pub fn tidy(app: &A) {
     let seats = app.of::<Seats>();
-    let mut list = seats.list.lock();
-    let (stay, gone): (Vec<Seat>, Vec<Seat>) = list.drain(..).partition(|s| s.at.elapsed() < REST);
-    *list = stay;
-    drop(list);
+    let mut room = seats.0.lock();
+    let (stay, gone): (Vec<Seat>, Vec<Seat>) = room.list.drain(..).partition(|s| s.at.elapsed() < REST);
+    room.list = stay;
+    drop(room);
     drop(gone);
 }
 
 /// 모두 끈다. 계정이 바뀌었거나 plop 이 꺼질 때.
 pub fn close(app: &A) {
-    let gone = std::mem::take(&mut *app.of::<Seats>().list.lock());
+    let seats = app.of::<Seats>();
+    let mut room = seats.0.lock();
+    room.era += 1;
+    let gone = std::mem::take(&mut room.list);
+    drop(room);
     drop(gone);
 }
 
@@ -191,7 +210,7 @@ mod tests {
     }
 
     fn seats(app: &A) -> usize {
-        app.of::<Seats>().list.lock().len()
+        app.of::<Seats>().0.lock().list.len()
     }
 
     fn who(o: &Outcome) -> String {
@@ -207,7 +226,9 @@ mod tests {
         assert_eq!(who(&first), who(&again));
         assert_eq!((num(&first.usage["cost"]), num(&again.usage["cost"])), (0.5, 0.5));
         assert_ne!(who(&say(&app, &e, &cwd, "셋", None)), who(&first));
+        // 끈 뒤에는, 켜는 중이던 빈 자리도 놓이지 않는다
         close(&app);
+        std::thread::sleep(Duration::from_millis(300));
         assert_eq!(seats(&app), 0);
     }
 
