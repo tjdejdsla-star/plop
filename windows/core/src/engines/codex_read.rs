@@ -1,6 +1,7 @@
 //! Codex app-server 의 알림을 Event 와 Outcome 으로 바꾼다.
 use super::*;
 use std::collections::HashMap;
+use std::time::Instant;
 
 /// 도구 결과에서 남길 글자.
 const KEEP: usize = 2000;
@@ -24,6 +25,8 @@ pub struct Reader {
     before: Option<Value>,
     total: Value,
     fail: Option<(Fail, String)>,
+    /// 회사 서버와 끊겨 Codex 가 다시 잇는 중이면 (끊긴 때, 까닭)
+    cut: Option<(Instant, String)>,
 }
 
 /// 도구 하나: 이름과 입력. 말이나 생각이면 None. 이름은 Mac 판과 같다(진행 표시가 이 이름을 읽는다).
@@ -64,6 +67,13 @@ fn fault_of(e: &Value) -> (Fail, String) {
     (fail, why)
 }
 
+/// 서버의 대답도 듣지 못하고 끊긴 까닭. Codex 는 이어질 때까지 끝없이 다시 해 본다. 끊긴 것이 아니면 None.
+fn cut_off(e: &Value) -> Option<String> {
+    let kinds = ["responseStreamDisconnected", "responseStreamConnectionFailed", "httpConnectionFailed"];
+    let quiet = e["codexErrorInfo"].as_object().is_some_and(|m| m.iter().any(|(k, v)| kinds.contains(&k.as_str()) && v["httpStatusCode"].is_null()));
+    quiet.then(|| format!("connection failed: {}", st(&e["additionalDetails"])))
+}
+
 impl Reader {
     pub fn new(req: &Req) -> Reader {
         Reader { stream: req.stream, ..Default::default() }
@@ -98,8 +108,25 @@ impl Reader {
         Some((format!("mcp__{server}__{}", st(&item["tool"])), item["arguments"].clone()))
     }
 
+    /// 끊긴 채 patience 가 지났으면 그 까닭.
+    pub fn still_cut(&self, patience: Duration) -> Option<(Fail, String)> {
+        self.cut.as_ref().filter(|(since, _)| since.elapsed() >= patience).map(|(_, why)| (Fail::Down, why.clone()))
+    }
+
+    /// 차례가 실패로 끝난 까닭. 끊긴 채 끝난 것은 Codex 가 다른 이름으로 알리기도 한다.
+    fn failed(&mut self, e: &Value) {
+        let told = fault_of(e);
+        self.fail = Some(match &self.cut {
+            Some((_, why)) if told.0 == Fail::Other => (Fail::Down, why.clone()),
+            _ => told,
+        });
+    }
+
     /// 알림 하나. 이 차례가 끝났으면 true.
     pub fn told(&mut self, method: &str, p: &Value, on: &mut dyn FnMut(Event)) -> bool {
+        if method.starts_with("item/") {
+            self.cut = None;
+        }
         match method {
             "item/agentMessage/delta" => {
                 if self.speaking != st(&p["itemId"]) {
@@ -123,11 +150,15 @@ impl Reader {
             "thread/tokenUsage/updated" => self.used(st(&p["turnId"]), &p["tokenUsage"]),
             "account/rateLimits/updated" => on(Event::Limit(p.clone())),
             "model/rerouted" => self.now_uses(st(&p["toModel"]), on),
-            "error" if p["willRetry"] != true => self.fail = Some(fault_of(&p["error"])),
+            "error" if p["willRetry"] != true => self.failed(&p["error"]),
+            "error" => {
+                on(Event::Beat);
+                self.cut = cut_off(&p["error"]).map(|why| (self.cut.as_ref().map_or_else(Instant::now, |c| c.0), why));
+            }
             "turn/completed" => {
                 match st(&p["turn"]["status"]) {
                     "completed" => self.fail = None,
-                    _ if !p["turn"]["error"].is_null() => self.fail = Some(fault_of(&p["turn"]["error"])),
+                    _ if !p["turn"]["error"].is_null() => self.failed(&p["turn"]["error"]),
                     s if self.fail.is_none() => self.fail = Some((Fail::Other, format!("Codex 가 끝까지 하지 못했어요({s})."))),
                     _ => {}
                 }
@@ -208,5 +239,45 @@ impl Reader {
         }
         out.data = data;
         fault::settle(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hears(read: &mut Reader, method: &str, p: Value) {
+        read.told(method, &p, &mut |_| {});
+    }
+
+    fn cut(read: &mut Reader, status: Value) {
+        let kind = json!({"responseStreamDisconnected": {"httpStatusCode": status}});
+        let e = json!({"message": "Reconnecting... waiting for network", "codexErrorInfo": kind, "additionalDetails": "workspace routing discovery failed"});
+        hears(read, "error", json!({"error": e, "willRetry": true}));
+    }
+
+    #[test]
+    fn a_line_that_stays_cut_ends_the_wait_and_a_word_from_the_model_mends_it() {
+        let mut read = Reader::default();
+        assert!(read.still_cut(Duration::ZERO).is_none());
+        cut(&mut read, Value::Null);
+        assert!(read.still_cut(Duration::from_secs(60)).is_none());
+        let (fail, why) = read.still_cut(Duration::ZERO).unwrap();
+        assert_eq!((fail, fault::offline(&why)), (Fail::Down, true));
+        hears(&mut read, "item/agentMessage/delta", json!({"itemId": "a", "delta": "안"}));
+        assert!(read.still_cut(Duration::ZERO).is_none());
+        cut(&mut read, json!(503));
+        assert!(read.still_cut(Duration::ZERO).is_none(), "서버가 대답은 했다");
+    }
+
+    #[test]
+    fn a_turn_that_ends_while_cut_is_told_as_a_lost_line() {
+        let end = json!({"turn": {"status": "failed", "error": {"message": "workspace routing discovery failed", "codexErrorInfo": "other"}}});
+        let mut read = Reader::default();
+        hears(&mut read, "turn/completed", end.clone());
+        assert_eq!(read.fail.as_ref().unwrap().0, Fail::Other);
+        cut(&mut read, Value::Null);
+        hears(&mut read, "turn/completed", end);
+        assert!(matches!(&read.fail, Some((Fail::Down, why)) if fault::offline(why)));
     }
 }

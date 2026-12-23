@@ -43,6 +43,9 @@ const MODELS: Duration = Duration::from_secs(1800);
 const NO_MODELS: Duration = Duration::from_secs(60);
 /// 맡긴 일이 이만큼 길어지면 앞을 간추린다. 그냥 두면 도구를 부를 때마다 쌓인 것을 모두 다시 읽는다.
 const COMPACT_AT: i64 = 160_000;
+/// 인터넷이 끊기면 Codex 는 이어질 때까지 끝없이 기다린다. 묻고 답하는 사람은 곧 알아야 하고, 하던 일은 잠깐 끊긴 것쯤 넘긴다.
+const BRIEF: Duration = Duration::from_secs(10);
+const PATIENT: Duration = Duration::from_secs(180);
 /// plop 의 일에는 쓰지 않는 것. 켜 두면 허용을 거치지 않고 화면을 누르거나 창을 띄울 수 있다.
 const OFF: [&str; 6] = ["features.chronicle", "features.computer_use", "features.browser_use", "features.in_app_browser", "features.plugins", "features.apps"];
 
@@ -211,6 +214,9 @@ impl Codex {
             }
             if Instant::now() > end {
                 return Err((Fail::Timeout, format!("{}초 안에 끝나지 않았어요.", req.limit.as_secs())));
+            }
+            if let Some(end) = read.still_cut(if req.role == Role::Work { PATIENT } else { BRIEF }) {
+                return Err(end);
             }
             match rpc.next(Duration::from_millis(500)) {
                 Some(In::Answer(id, Err(why))) if id == mine => return Err(lost(why)),
