@@ -100,6 +100,8 @@ public struct HeadBar<Tail: View>: View {
         .padding(.horizontal, pick(12, 16))
         .frame(minHeight: Extent.bar)
         .padding(.vertical, pick(0, 4))
+        // 두 줄이면 작은 글이 판의 가장자리에 닿는다
+        .padding(.top, isMac && kicker != nil ? 4 : 0)
     }
 
     private var centered: Bool { !isMac && kicker == nil }
