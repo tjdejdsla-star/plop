@@ -39,7 +39,7 @@
 			<string>$(PRODUCT_NAME)</string>
 			<key>NSSendFileTypes</key>
 			<array>
-				<string>$(PLOP_SENDS_FILES)</string>
+				<string>$(PLOP_FILES)</string>
 			</array>
 			<key>NSSendTypes</key>
 			<array>
