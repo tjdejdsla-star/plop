@@ -141,6 +141,7 @@ fn state(app: &A, out: &mut Map<String, Value>) {
 
 fn start(app: &A) {
     once::start(&app.store);
+    shown::carry_over(&app.store);
     plan::recover(app);
 }
 
