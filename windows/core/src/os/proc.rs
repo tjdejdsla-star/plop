@@ -17,6 +17,14 @@ pub struct Proc {
     tree: Tree,
 }
 
+/// 지금 돌고 있는, plop 이 띄운 것들.
+static LIVE: Mutex<Vec<Tree>> = Mutex::new(vec![]);
+
+/// plop 이 띄운 것이거나 그것이 띄운 것인가. 중간의 부모가 먼저 끝난 손자도 안다.
+pub fn ours(pid: u32) -> bool {
+    LIVE.lock().iter().any(|t| t.holds(pid))
+}
+
 /// 밖에서 끝낼 때 쓰는 손잡이. 복사해 다른 스레드에 줄 수 있다.
 #[derive(Clone)]
 pub struct Killer(Tree);
@@ -24,6 +32,11 @@ pub struct Killer(Tree);
 impl Killer {
     pub fn kill(&self) {
         self.0.kill()
+    }
+
+    /// 이 프로그램이 띄운 것 가운데 하나인가.
+    pub fn holds(&self, pid: u32) -> bool {
+        self.0.holds(pid)
     }
 
     /// 자식까지 그 자리에 세우거나(true) 다시 돌린다(false). 끝난 프로그램이면 false.
@@ -68,6 +81,7 @@ impl Drop for Proc {
         } else {
             self.tree.release();
         }
+        LIVE.lock().retain(|t| !t.same(&self.tree));
     }
 }
 
@@ -85,7 +99,14 @@ fn start(cmd: &mut Command, opener: bool) -> io::Result<Proc> {
     quiet(cmd);
     let child = cmd.spawn()?;
     let tree = Tree::of(&child, opener);
+    LIVE.lock().push(tree.clone());
     Ok(Proc { child, tree })
+}
+
+/// plop 이 꺼져도 남아야 하는 것(새 판으로 바꾸기, 지우기)만 이렇게 띄운다. 입출력은 잇지 않는다.
+pub fn leave(cmd: &mut Command) -> io::Result<Child> {
+    quiet(cmd);
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()
 }
 
 pub struct Output {
@@ -110,8 +131,12 @@ pub fn output(cmd: &mut Command, input: Option<&[u8]>, limit: Duration) -> io::R
         std::thread::spawn(move || to.write_all(&data)); // 상대가 읽지 않아도 여기서 멈추지 않게
     }
     let code = p.wait(limit).ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "시간 안에 끝나지 않았어요"))?;
-    Ok(Output { code, out: out.text(), err: err.text() })
+    let end = Instant::now() + LEFT;
+    Ok(Output { code, out: out.text(end), err: err.text(end) })
 }
+
+/// 본체가 끝난 뒤 남은 글을 마저 기다리는 시간.
+const LEFT: Duration = Duration::from_secs(3);
 
 /// 나오는 글을 모은다.
 struct Gather {
@@ -133,9 +158,9 @@ fn gather(from: Option<impl Read + Send + 'static>) -> Gather {
 }
 
 impl Gather {
-    /// 본체가 끝난 뒤의 글. 그것이 남긴 자식이 통로를 쥐고 있으면 오래 기다리지 않는다.
-    fn text(self) -> String {
-        let _ = self.end.recv_timeout(Duration::from_secs(3));
+    /// 본체가 끝난 뒤의 글. 그것이 남긴 자식이 통로를 쥐고 있으면 end 까지만 기다린다.
+    fn text(self, end: Instant) -> String {
+        let _ = self.end.recv_timeout(end.saturating_duration_since(Instant::now()));
         let all = self.all.lock();
         decode(&all)
     }
@@ -166,6 +191,9 @@ fn quiet(cmd: &mut Command) {
 
 use sys::Tree;
 
+#[cfg(test)]
+mod tests;
+
 #[cfg(windows)]
 mod sys {
     use std::os::windows::io::AsRawHandle;
@@ -177,7 +205,9 @@ mod sys {
     use windows_sys::Win32::Globalization::{MultiByteToWideChar, CP_OEMCP};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32};
     use windows_sys::Win32::System::JobObjects::*;
-    use windows_sys::Win32::System::Threading::{OpenThread, ResumeThread, SuspendThread, CREATE_NO_WINDOW, THREAD_SUSPEND_RESUME};
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, OpenThread, ResumeThread, SuspendThread, CREATE_NO_WINDOW, PROCESS_QUERY_LIMITED_INFORMATION, THREAD_SUSPEND_RESUME,
+    };
 
     pub const ENDS: [&str; 4] = [".exe", ".cmd", ".bat", ""];
     /// 띄운 것들을 잡에 묶을 때의 조건. 여는 프로그램의 자식(브라우저)은 잡에 들지 않는다.
@@ -243,6 +273,25 @@ mod sys {
             if let Some(j) = &self.0 {
                 // SAFETY: 살아 있는 손잡이
                 unsafe { TerminateJobObject(j.0, 1) };
+            }
+        }
+
+        pub fn same(&self, other: &Tree) -> bool {
+            matches!((&self.0, &other.0), (Some(a), Some(b)) if Arc::ptr_eq(a, b))
+        }
+
+        pub fn holds(&self, pid: u32) -> bool {
+            let Some(j) = &self.0 else { return false };
+            let mut inside = 0;
+            // SAFETY: 보기만 하는 손잡이를 여기서 열고 닫는다. 잡의 손잡이는 살아 있다
+            unsafe {
+                let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+                if p.is_null() {
+                    return false;
+                }
+                let asked = IsProcessInJob(p, j.0, &mut inside);
+                CloseHandle(p);
+                asked != 0 && inside != 0
             }
         }
 
@@ -358,6 +407,16 @@ mod sys {
             }
         }
 
+        pub fn same(&self, other: &Tree) -> bool {
+            self.0 == other.0
+        }
+
+        /// 띄울 때 만든 묶음(process group)에 들었나.
+        pub fn holds(&self, pid: u32) -> bool {
+            let group = |stat: String| stat.rsplit(')').next()?.split_whitespace().nth(2)?.parse::<u32>().ok();
+            std::fs::read_to_string(format!("/proc/{pid}/stat")).ok().and_then(group) == Some(self.0)
+        }
+
         pub fn freeze(&self, on: bool) -> bool {
             self.signal(if on { "-STOP" } else { "-CONT" })
         }
@@ -373,126 +432,5 @@ mod sys {
 
     pub fn decode(_: &[u8]) -> Option<String> {
         None
-    }
-}
-
-#[cfg(all(test, not(windows)))]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_command_gives_its_words() {
-        let o = output(Command::new("sh").args(["-c", "cat; echo err >&2; exit 3"]), Some("안녕".as_bytes()), Duration::from_secs(5)).unwrap();
-        assert_eq!((o.code, o.out.as_str(), o.err.trim()), (3, "안녕", "err"));
-    }
-
-    #[test]
-    fn children_go_with_it() {
-        let t = Instant::now();
-        let r = output(Command::new("sh").args(["-c", "sleep 30 & sleep 30"]), None, Duration::from_millis(200));
-        assert!(r.is_err() && t.elapsed() < Duration::from_secs(5));
-    }
-
-    #[test]
-    fn a_child_left_behind_does_not_hold_us() {
-        let t = Instant::now();
-        let o = output(Command::new("sh").args(["-c", "echo done; sleep 8 &"]), None, Duration::from_secs(20)).unwrap();
-        assert!(o.ok() && o.out.trim() == "done" && t.elapsed() < Duration::from_secs(6));
-    }
-
-    #[test]
-    fn a_child_that_left_the_group_goes_too() {
-        let mut p = spawn(Command::new("sh").args(["-c", "setsid sleep 30 & echo $!; wait"]).stdout(Stdio::piped())).unwrap();
-        let mut said = [0u8; 16];
-        let n = p.child.stdout.take().unwrap().read(&mut said).unwrap();
-        let child = String::from_utf8_lossy(&said[..n]).trim().to_string();
-        // 끝났지만 아직 거두어지지 않은 것은 명령줄이 비어 있다
-        let runs = || std::fs::read(format!("/proc/{child}/cmdline")).is_ok_and(|c| !c.is_empty());
-        std::thread::sleep(Duration::from_millis(200)); // 묶음을 나갈 틈
-        assert!(runs());
-        p.killer().kill();
-        std::thread::sleep(Duration::from_millis(200));
-        assert!(!runs());
-    }
-
-    #[test]
-    fn a_frozen_program_stands_still_until_let_go() {
-        let file = std::env::temp_dir().join(format!("plop-freeze-{}", std::process::id()));
-        let script = format!("while :; do echo x >> '{}'; sleep 0.02; done", file.display());
-        let p = spawn(Command::new("sh").args(["-c", &script])).unwrap();
-        let size = || std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0);
-        let grows = |ms: u64| {
-            let was = size();
-            std::thread::sleep(Duration::from_millis(ms));
-            size() > was
-        };
-        assert!(grows(500));
-        assert!(p.killer().freeze(true));
-        std::thread::sleep(Duration::from_millis(100)); // 막 쓰던 것이 끝나게
-        assert!(!grows(300));
-        assert!(p.killer().freeze(false) && grows(500));
-        p.killer().kill();
-        let _ = std::fs::remove_file(&file);
-    }
-
-    #[test]
-    fn programs_are_found_on_the_path() {
-        assert!(find("sh", &[]).is_some());
-        assert!(find("no-such-program-here", &[]).is_none());
-    }
-}
-
-#[cfg(all(test, windows))]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_command_gives_its_words() {
-        let o = output(Command::new("cmd").args(["/c", "findstr . & echo err>&2 & exit 3"]), Some("안녕\r\n".as_bytes()), Duration::from_secs(20)).unwrap();
-        assert_eq!((o.code, o.out.trim(), o.err.trim()), (3, "안녕", "err"));
-    }
-
-    #[test]
-    fn children_go_with_it() {
-        let t = Instant::now();
-        // 자식이 출력 통로를 쥐고 있어, 함께 끝나지 않으면 30초를 기다리게 된다
-        let r = output(Command::new("cmd").args(["/c", "start /b ping -n 30 127.0.0.1 & ping -n 30 127.0.0.1"]), None, Duration::from_millis(700));
-        assert!(r.is_err() && t.elapsed() < Duration::from_secs(10));
-    }
-
-    /// 켜 놓고 끝난 프로그램의 자식. 이름을 달리해 다른 시험의 것과 섞이지 않게 한다.
-    fn left_behind(open: fn(&mut Command) -> io::Result<Proc>, name: &str, kill: bool) -> bool {
-        let copy = std::env::temp_dir().join(format!("plop-{name}.exe"));
-        std::fs::copy(find("ping", &[]).unwrap(), &copy).unwrap();
-        let line = format!("start /b {} -n 20 127.0.0.1 >nul {}", copy.display(), if kill { "& ping -n 20 127.0.0.1 >nul" } else { "" });
-        let mut p = open(Command::new("cmd").args(["/c", &line]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())).unwrap();
-        let runs = || crate::os::processes().into_iter().find(|p| p.name.eq_ignore_ascii_case(&format!("plop-{name}.exe")));
-        let end = Instant::now() + Duration::from_secs(10);
-        while runs().is_none() && Instant::now() < end {
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        if !kill {
-            assert_eq!(p.wait(Duration::from_secs(10)), Some(0));
-        }
-        drop(p);
-        std::thread::sleep(Duration::from_millis(500));
-        let left = runs();
-        if let Some(l) = &left {
-            let _ = Command::new("taskkill").args(["/f", "/pid", &l.pid.to_string()]).output();
-        }
-        left.is_some()
-    }
-
-    #[test]
-    fn what_it_opened_stays_when_it_ends_by_itself() {
-        assert!(left_behind(spawn, "stays", false));
-        assert!(!left_behind(spawn, "goes", true));
-        assert!(left_behind(spawn_opener, "browser", true));
-    }
-
-    #[test]
-    fn programs_are_found_on_the_path() {
-        assert!(find("cmd", &[]).is_some_and(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"))));
-        assert!(find("no-such-program-here", &[]).is_none());
     }
 }

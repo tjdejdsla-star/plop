@@ -2,6 +2,7 @@
 use crate::i18n;
 use crate::pieces::features;
 use crate::prelude::*;
+use crate::rules;
 use regex::Regex;
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -21,9 +22,9 @@ const fn page(id: &'static str, page: &'static str, label: &'static str, said: &
 }
 
 const PAGES: [Page; 18] = [
-    page("notify.sound", "notify", "알림 소리", "알림 소리 소리 벨 진동", "notify"),
-    page("notify.quiet", "notify", "조용한 시간", "조용한 시간 방해 금지 밤 알림 끄기", "notify"),
-    page("notify.when", "notify", "알림 받을 때", "알림 언제 끝남 실패 확인할 것 푸시", "notify"),
+    page("notify.sound", "notify", "알림 소리", "알림 소리 소리 벨 진동", "notice"),
+    page("notify.quiet", "notify", "조용한 시간", "조용한 시간 방해 금지 밤 알림 끄기", "notice"),
+    page("notify.when", "notify", "알림 받을 때", "알림 언제 끝남 실패 확인할 것 푸시", "notice"),
     page("perm.level", "perm", "권한 단계", "권한 단계 basic manual auto super 허락 허용", ""),
     page("ai.order", "ai", "맡길 AI", "맡길 ai 모델 claude gemini codex 순서 엔진", ""),
     page("ai.accounts", "ai", "AI 계정", "계정 로그인 claude 계정 바꾸기 전환", ""),
@@ -65,8 +66,8 @@ fn card(score: usize, p: &Page) -> Value {
 }
 
 /// 받은 한 줄이 설정을 열어 달라는 말이면 그 장. 앱을 만들어 달라는 부탁("다크 모드 켜는 화면 만들어 줘")을 가로채지 않게
-/// 설정 이름이 그대로 있거나, "설정"이나 "plop" 이 함께 있을 때만.
-pub fn asked(text: &str) -> Option<Value> {
+/// 설정 이름이 그대로 있거나, "설정"이나 "plop" 이 함께 있을 때만. 이 말을 읽을 AI 가 있으면(read) 여는 말뿐일 때만 연다.
+pub fn asked(text: &str, read: bool) -> Option<Value> {
     static DO: LazyLock<Regex> = LazyLock::new(|| Regex::new("바꿔|바꾸|켜|꺼|열어|보여|어디|설정|끄고").unwrap());
     static MAKE: LazyLock<Regex> = LazyLock::new(|| Regex::new("만들|코드|에이전트|추가해|짜 줘|구현|앱에|화면에|꺼내").unwrap());
     if text.contains('\n') || text.chars().count() > 40 || !DO.is_match(text) || MAKE.is_match(text) {
@@ -74,7 +75,25 @@ pub fn asked(text: &str) -> Option<Value> {
     }
     let (score, p) = find(text).into_iter().next()?;
     let sure = plain(text).contains(&plain(p.label)) || text.contains("설정") || text.to_lowercase().contains("plop") && score > 1;
-    sure.then(|| card(score, p))
+    (sure && (!read || plainly(text, p))).then(|| card(score, p))
+}
+
+/// 그 설정을 열거나 바꾸자는 말뿐인가. "그 언어 어디서 배워?"는 아니다.
+fn plainly(text: &str, p: &Page) -> bool {
+    static WAY: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new("바꿔|바꾸|켜|꺼|끄|열어|열|보여|고쳐|어디서|어디|어떻게|설정|화면|창|페이지|있어|있지|들어가").unwrap());
+    let label = p.label.to_lowercase();
+    let joined = label.replace(' ', "");
+    let mut words: Vec<&str> = p.said.split(' ').chain(label.split(' ')).chain([label.as_str(), joined.as_str()]).collect();
+    words.sort_by_key(|w| std::cmp::Reverse(w.len())); // 긴 것부터 걷어야 "알림 소리"에서 "소리"만 남지 않는다
+    let rest = words.iter().fold(one_line(&text.to_lowercase()), |t, w| t.replace(w, " "));
+    rules::only_filler(&WAY.replace_all(&rest, " "))
+}
+
+/// 여는 말에 할 답: "설정 > 백업을 열게요."
+pub fn opening(card: &Value) -> String {
+    let label = st(&card["label"]);
+    format!("설정 > {label}{} 열게요.", if jong(label) { "을" } else { "를" })
 }
 
 fn search(_: &A, rq: &Rq) -> Res {
@@ -96,7 +115,7 @@ mod tests {
     use super::*;
 
     fn opens(text: &str) -> Option<String> {
-        asked(text).map(|v| st(&v["id"]).to_string())
+        asked(text, false).map(|v| st(&v["id"]).to_string())
     }
 
     #[test]
@@ -108,6 +127,19 @@ mod tests {
         {
             assert_eq!(opens(other), None, "{other}");
         }
+    }
+
+    #[test]
+    fn a_line_that_says_more_is_left_to_the_ai() {
+        for yes in ["설정에서 백업 열어 줘", "알림 소리 바꿔 줘", "plop 설정에서 언어 바꾸고 싶어", "권한 단계 어디서 바꿔?"]
+        {
+            assert!(asked(yes, true).is_some(), "{yes}");
+        }
+        for no in ["그 언어 어디서 배워?", "카메라 사용량 보여 주는 표 정리해 줘"] {
+            assert!(asked(no, true).is_none(), "{no}");
+        }
+        assert_eq!(opening(&card(1, &PAGES[14])), "설정 > 백업을 열게요.");
+        assert_eq!(opening(&card(1, &PAGES[16])), "설정 > 언어를 열게요.");
     }
 
     #[test]

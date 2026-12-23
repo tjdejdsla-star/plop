@@ -275,7 +275,11 @@ fn shell(raw: &str) -> (&'static str, String) {
         .unwrap()
     });
     let Some(c) = WRAP.captures(raw) else { return (if cfg!(windows) { "PowerShell" } else { "Bash" }, raw.to_string()) };
-    let tool = if c[1].to_lowercase().ends_with("sh") && !c[1].to_lowercase().starts_with('p') { "Bash" } else { "PowerShell" };
+    let tool = match c[1].to_lowercase().as_str() {
+        "cmd" => "Cmd",
+        "pwsh" | "powershell" => "PowerShell",
+        _ => "Bash",
+    };
     let inner = c[2].trim();
     let bare = ['\'', '"'].iter().find_map(|q| inner.strip_prefix(*q)?.strip_suffix(*q)).unwrap_or(inner);
     (tool, bare.replace(r"'\''", "'").replace(r#"\""#, "\""))
@@ -365,7 +369,7 @@ mod tests {
         );
         assert_eq!(shell("/bin/bash -lc 'rm -rf x'"), ("Bash", "rm -rf x".into()));
         assert_eq!(shell("pwsh -NoProfile -Command ls"), ("PowerShell", "ls".into()));
-        assert_eq!(shell("cmd.exe /c del a.txt"), ("PowerShell", "del a.txt".into()));
+        assert_eq!(shell("cmd.exe /c del a.txt"), ("Cmd", "del a.txt".into()));
         assert_eq!(shell("git status").1, "git status");
     }
 

@@ -160,16 +160,18 @@ fn paper(ext: &str, path: &Path) -> String {
     }
 }
 
-/// GET /att/날짜/이름. 받아 둔 사진과 영상만 내준다.
-pub(super) fn show(_: &A, rq: &Rq) -> Res {
+/// 받아 둔 사진과 영상의 자리. 이름만 보고 정하고 디스크에는 아직 묻지 않는다(까닭은 paths).
+fn place(day: &str, name: &str) -> Option<PathBuf> {
     static DAY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d{4}-\d{2}-\d{2}$").unwrap());
     static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d{6}-\d+(?:-\d+)?(?:-frame-[1-4]\.jpg|\.(?:jpg|png|webp|gif|mp4|mov|m4v))$").unwrap());
+    (DAY.is_match(day) && NAME.is_match(name)).then(|| conf::attach_dir().join(day).join(name.replace("-frame-", "-장면-")))
+}
+
+/// GET /att/날짜/이름. 받아 둔 사진과 영상만 내준다.
+pub(super) fn show(_: &A, rq: &Rq) -> Res {
     let (day, name) = (rq.s(0), rq.s(1));
-    let path = conf::attach_dir().join(day).join(name.replace("-frame-", "-장면-"));
-    let real = std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file());
-    if !DAY.is_match(day) || !NAME.is_match(name) || !real {
-        return bad(404, "첨부를 찾지 못했어요.");
-    }
+    let there = place(day, name).filter(|p| std::fs::symlink_metadata(p).is_ok_and(|m| m.is_file()));
+    let Some(path) = there else { return bad(404, "첨부를 찾지 못했어요.") };
     let (ctype, cache) = match name.rsplit('.').next().unwrap_or("") {
         "mov" => ("video/quicktime".to_string(), None),
         "mp4" | "m4v" => ("video/mp4".to_string(), None),
@@ -205,5 +207,13 @@ mod tests {
         assert_eq!(code(json!([{"type": "font/ttf", "data": b64(b"x")}])), 415);
         assert_eq!(code(json!(vec![json!({}); 11])), 400);
         assert_eq!(save(&Value::Null).unwrap(), (String::new(), 0));
+    }
+
+    #[test]
+    fn only_a_picture_we_named_ourselves_has_a_place() {
+        assert!(place("2026-01-02", "101112-1.png").is_some() && place("2026-01-02", "101112-1-2-frame-3.jpg").is_some());
+        for (day, name) in [(r"\\evil\share", "101112-1.png"), ("2026-01-02", r"\\evil\a.png"), ("..", "101112-1.png"), ("2026-01-02", "101112-1.png:x")] {
+            assert_eq!(place(day, name), None, "{day} {name}");
+        }
     }
 }

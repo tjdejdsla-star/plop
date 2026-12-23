@@ -7,7 +7,7 @@ use crate::conf;
 use crate::http::*;
 use crate::store::Store;
 use crate::util::*;
-use crate::{os, permissions, work, workfolders};
+use crate::{os, paths, permissions, work, workfolders};
 use serde_json::{json, Value};
 use std::hash::Hasher;
 use std::path::{Component, Path, PathBuf};
@@ -41,21 +41,22 @@ struct Spot {
     /// 뿌리에서 센 자리(/ 로 나눈다)
     rel: String,
     path: PathBuf,
+    /// 비밀로 보이는 파일인가. 바로 가기와 윈도우의 짧은 이름(ENV~1)도 가리키는 파일의 이름으로 본다
+    secret: bool,
 }
 
 fn spot(app: &A, place: &str, path: &str) -> Result<Spot, Bad> {
     let root = resolve(app, place)?;
     let root = fs::canonicalize(&root).ok().filter(|p| p.is_dir()).ok_or_else(|| Bad::new(404, "그 폴더가 없어요."))?;
     let rel = path.replace('\\', "/").trim_matches('/').to_string();
-    if Path::new(&rel).components().any(|c| !matches!(c, Component::Normal(_))) {
+    if !paths::plain(path) || Path::new(&rel).components().any(|c| !matches!(c, Component::Normal(_))) {
         return Err(Bad::new(403, "그 경로는 볼 수 없어요."));
     }
     let path = fs::canonicalize(root.join(&rel)).map_err(|_| Bad::new(404, "그 파일이 없어요."))?;
     // 바로 가기(링크)로 바깥을 가리키는 것도 막는다
-    if !path.starts_with(&root) {
-        return Err(Bad::new(403, "그 경로는 볼 수 없어요."));
-    }
-    Ok(Spot { root, rel, path })
+    let Ok(inner) = path.strip_prefix(&root) else { return Err(Bad::new(403, "그 경로는 볼 수 없어요.")) };
+    let secret = is_secret(&format!("/{rel}")) || is_secret(&format!("/{}", inner.to_string_lossy()));
+    Ok(Spot { root, rel, secret, path })
 }
 
 /// thread:번호, project:이름, site:일 번호. 비어 있으면 작업 폴더.
@@ -127,7 +128,7 @@ fn read(at: &Spot) -> Res {
     if at.path.is_dir() {
         return bad(400, "폴더예요. GET /files 로 보세요.");
     }
-    if is_secret(&format!("/{}", at.rel)) {
+    if at.secret {
         return bad(403, "비밀 파일이라 열 수 없어요.");
     }
     let Ok(m) = fs::metadata(&at.path) else { return bad(404, "그 파일이 없어요.") };
@@ -147,6 +148,9 @@ fn search(at: &Spot, rq: &Rq) -> Res {
     let word = rq.q("q").unwrap_or("").trim().to_lowercase();
     if word.is_empty() || word.chars().count() > 200 {
         return bad(400, if word.is_empty() { "찾을 말(q)이 비어 있어요." } else { "찾을 말이 너무 길어요." });
+    }
+    if at.secret {
+        return bad(403, "비밀 파일이라 열 수 없어요.");
     }
     let max = rq.q_int("max", 200, 1, 1000) as usize;
     let (end, mut hits, mut left) = (Instant::now() + SEARCH_LIMIT, vec![], vec![(at.path.clone(), at.rel.clone())]);
@@ -192,7 +196,7 @@ fn write(app: &A, rq: &Rq) -> Res {
     if at.path.is_dir() {
         return bad(400, "폴더에는 쓸 수 없어요.");
     }
-    if is_secret(&format!("/{}", at.rel)) {
+    if at.secret {
         return bad(403, "비밀 파일이라 열 수 없어요.");
     }
     let pen = app.of::<Pen>();
@@ -305,6 +309,28 @@ mod tests {
         assert_eq!(ask(&app, read, &place, ".env"), Err(403));
         assert_eq!(ask(&app, read, &place, "../밖.txt"), Err(403));
         assert_eq!(ask(&app, list, "project:모르는 것", ""), Err(404));
+        for odd in [".env::$DATA", "src/main.rs:x", r"\\evil\share", "NUL", ".env."] {
+            assert_eq!(ask(&app, read, &place, odd), Err(403), "{odd}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_does_not_open_a_secret_under_another_name() {
+        let room = room();
+        let app = room.app();
+        fs::create_dir_all(room.join("secrets")).unwrap();
+        fs::write(room.join(".env"), "KEY=1").unwrap();
+        fs::write(room.join("secrets/a.md"), "KEY=1").unwrap();
+        std::os::unix::fs::symlink(".env", room.join("메모.txt")).unwrap();
+        std::os::unix::fs::symlink("secrets", room.join("자료")).unwrap();
+        for path in ["메모.txt", "자료/a.md"] {
+            assert_eq!(ask(&app, read, "", path), Err(403), "{path}");
+        }
+        let find = |at: &Spot| search(at, &Rq::new("GET", "/files/search?q=KEY", Default::default(), Default::default(), Peer::Phone("t".into())));
+        for path in ["메모.txt", "자료"] {
+            assert_eq!(ask(&app, find, "", path), Err(403), "{path}");
+        }
     }
 
     #[test]

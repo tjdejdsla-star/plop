@@ -7,6 +7,7 @@ use super::keys;
 use super::manner::{self, Manner};
 use plop_core::app::A;
 use plop_core::i18n;
+use plop_core::permissions;
 use plop_core::util::{cut, int, now, one_line, st};
 use serde_json::Value;
 use std::sync::Arc;
@@ -19,8 +20,6 @@ const GROUP: &str = "plop";
 /// 알림을 누르면 윈도우가 부르는 곳(answer.rs)
 pub const CLSID: windows::core::GUID = windows::core::GUID::from_u128(0x5d0f6c3a_7e0b_4a58_9b63_2f1c8a47e911);
 const LOGO: &[u8] = include_bytes!("../../resources/plop.png");
-/// 받는 사람이나 내용을 보고 정해야 하는 카드. 알림에는 단추를 두지 않는다.
-const LOOK_FIRST: [&str; 7] = ["중요한 작업", "키", "올리기", "고르기", "시작 전", "플롭 직접 전송", "플롭 본문 변경"];
 
 pub struct Notice {
     /// 거둘 때 쓰는 이름("ask-12")
@@ -36,7 +35,7 @@ pub struct Notice {
 
 impl Notice {
     pub fn new(kind: &str, title: &str, text: &str, extra: &Value, manner: Manner) -> Notice {
-        let ask = (kind == "ask" && !LOOK_FIRST.contains(&st(&extra["kind"]))).then(|| int(&extra["id"])).filter(|id| *id > 0);
+        let ask = (kind == "ask" && !permissions::look_first(st(&extra["kind"]))).then(|| int(&extra["id"])).filter(|id| *id > 0);
         // 잠금 화면에도 보이므로 명령 원문 대신 쉬운 말이 있으면 그것만
         let text = if st(&extra["say"]).is_empty() { text } else { st(&extra["say"]) };
         Notice {
