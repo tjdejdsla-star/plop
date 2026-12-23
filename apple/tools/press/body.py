@@ -198,6 +198,8 @@ class Phone(Body):
         if name in ("look", "settle"):
             if said.get("gone"):
                 raise Died("")
+            if "nodes" not in said:
+                raise Stuck(said.get("error", ""))
             self._join(said)
         return said
 
