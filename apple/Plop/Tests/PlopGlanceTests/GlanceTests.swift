@@ -24,6 +24,14 @@ import Testing
         #expect(mine.acts.map(\.id) == ["deny", "once", "allow"] && mine.acts.last?.call.path == "/ask/11")
     }
 
+    @Test func only_refusing_is_not_a_choice() throws {
+        #expect(try #require(Glance(world(asks: [ask(11, "명령", ["deny"])])).asks.first).acts.isEmpty)
+    }
+
+    @Test func a_number_stays_with_its_word() {
+        #expect("3박 4일이 나왔어요".bound == "3\u{2060}박 4\u{2060}일이 나왔어요" && "가나 12 다".bound == "가나 12 다")
+    }
+
     @Test(arguments: ["올리기", "키", "중요한 작업", "고르기"]) func a_weighty_question_must_be_opened(kind: String) throws {
         let glance = Glance(world(asks: [ask(3, kind, ["allow", "deny"])]))
         #expect(try #require(glance.asks.first).acts.isEmpty)

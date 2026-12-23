@@ -58,13 +58,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Confirms it’s you when you change a powerful permission such as Super."
+            "value": "Confirms it’s you when you change a powerful permission or use the Mac password kept on this iPhone."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Super 처럼 중요한 권한을 바꿀 때 본인인지 확인해요."
+            "value": "중요한 권한을 바꾸거나 이 아이폰에 둔 Mac 암호를 꺼낼 때 본인인지 확인해요."
           }
         }
       }

@@ -128,8 +128,9 @@ fn this_mac_can_cut_everyone_and_opening_again_and_again_is_stopped() {
     assert_eq!((&seen["on"], &seen["watching"][0]["name"]), (&json!(true), &json!("거실 폰")));
     d.plop.call("POST", "/internal/macview/stop", json!({})).unwrap();
     assert_eq!((from.read(&mut [0; 64]).unwrap(), d.watching()), (0, 0));
-    let more: Vec<Value> = (0..10).map(|_| d.open("phone-a", "lan")).inspect(|v| drop(d.call("phone-a", "lan", "POST", "/macview/close", v.clone()))).collect();
-    assert_eq!((&more[8]["ok"], &more[9]["error"]), (&json!(true), &json!("too-many")));
+    assert_eq!(d.open("phone-a", "lan")["error"], "stopped", "끊긴 폰이 저절로 다시 잇지 못한다");
+    let more: Vec<Value> = (0..12).map(|_| d.open("phone-b", "lan")).inspect(|v| drop(d.call("phone-b", "lan", "POST", "/macview/close", v.clone()))).collect();
+    assert_eq!((&more[10]["ok"], &more[11]["error"]), (&json!(true), &json!("too-many")), "앞의 하나까지 열두 번");
 }
 
 #[test]

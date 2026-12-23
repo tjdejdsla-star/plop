@@ -3,7 +3,7 @@ import PlopDesign
 import PlopStore
 import SwiftUI
 
-/// 지금 판과 새 판. Mac 은 앱이 통째로 바뀌고(`UpdateOnMac`), 다른 컴퓨터는 본체가 스스로 바꾼다.
+/// 지금 판과 새 판. Mac 은 앱이 통째로 바뀌고(`MacNews`), 다른 컴퓨터는 본체가 스스로 바꾼다.
 struct UpdatePage: View {
     @Environment(Plop.self) private var plop
 
@@ -40,19 +40,7 @@ struct UpdateNotes: View {
     }
 }
 
-#if os(macOS)
-/// 앱의 새 판. 이것을 보는 손(`Updater`)을 앱이 아직 주지 않으면 지금 판만 보인다.
-private struct MacNews: View {
-    let update: Update
-
-    var body: some View {
-        SettingGroup(say("지금 쓰는 판"), hint: update.line) {
-            Row(say("plop 앱")) {} tail: { Text(Bundle.main.version).type(.sub).foregroundStyle(Tone.faint) }
-        }
-        .here("now")
-    }
-}
-#else
+#if os(iOS)
 /// 이어 둔 컴퓨터의 새 판. 폰에서도 올릴 수 있다.
 private struct CoreNews: View {
     let update: Update

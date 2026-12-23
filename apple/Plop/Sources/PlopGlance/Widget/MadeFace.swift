@@ -34,7 +34,7 @@ struct MadeFace: View {
                 picture(made).frame(width: 112).frame(maxHeight: .infinity).clipShape(.rect(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 6) {
                     Heading(title: say("결과"), isStale: kept.isStale)
-                    Text(made.line).type(.row, .semibold).foregroundStyle(ink.strong).lineLimit(3)
+                    Text(made.line.bound).type(.row, .semibold).foregroundStyle(ink.strong).lineLimit(3)
                     Spacer(minLength: 0)
                     under(made)
                 }
@@ -47,7 +47,7 @@ struct MadeFace: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Heading(title: say("결과"), isStale: kept.isStale)
                     picture(made).frame(maxWidth: .infinity).frame(minHeight: 90, maxHeight: .infinity).clipShape(.rect(cornerRadius: 14, style: .continuous))
-                    Text(made.line).type(.row, .semibold).foregroundStyle(ink.strong).lineLimit(2)
+                    Text(made.line.bound).type(.row, .semibold).foregroundStyle(ink.strong).lineLimit(2)
                     under(made)
                 }, made)
             if makes.count > 1 { ink.line.frame(height: 1) }
@@ -56,7 +56,7 @@ struct MadeFace: View {
                     HStack(spacing: 10) {
                         picture(made).frame(width: 34, height: 34).clipShape(.rect(cornerRadius: 8, style: .continuous))
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(made.line).type(.sub, .medium).foregroundStyle(ink.text).lineLimit(1)
+                            Text(made.line.bound).type(.sub, .medium).foregroundStyle(ink.text).lineLimit(1)
                             under(made)
                         }
                         Spacer(minLength: 0)
@@ -74,7 +74,7 @@ struct MadeFace: View {
     }
 
     @ViewBuilder private func open(_ inside: some View, _ made: Glance.Made) -> some View {
-        if let url = made.place { Link(destination: url) { inside.contentShape(.rect).accessibilityElement(children: .combine) } } else { inside }
+        if let url = made.place { Link(destination: url) { inside.multilineTextAlignment(.leading).contentShape(.rect).accessibilityElement(children: .combine) } } else { inside }
     }
 
     /// 그림이 없으면 종류를 그린다.

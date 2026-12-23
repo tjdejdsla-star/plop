@@ -39,6 +39,13 @@ public nonisolated struct Kept: Codable, Sendable, Equatable {
         try? JSONEncoder().encode(self).write(to: folder.appending(path: Self.file), options: Self.options)
     }
 
+    /// 다른 데서 답한 물음을 뺀다.
+    static func settle(_ ask: String, in root: URL) {
+        guard var kept = read(in: root), kept.glance.asks.contains(where: { $0.id == ask }) else { return }
+        kept.glance.asks.removeAll { $0.id == ask }
+        kept.write(in: root)
+    }
+
     public static func erase(in root: URL = .plop) { try? FileManager.default.removeItem(at: folder(in: root)) }
 
     private static let file = "now.json"
@@ -71,7 +78,6 @@ public nonisolated struct Kept: Codable, Sendable, Equatable {
             var new = Kept(Glance(world))
             new.slip = old?.slip
             new.write(in: root)
-            await Pictures(in: root).fill(new.glance.makes, by: hand)
             return new
         } catch {
             var last = old ?? Kept(Glance(hand.seen, at: .distantPast))

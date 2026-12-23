@@ -23,10 +23,12 @@ public nonisolated struct Pictures: Sendable {
         return folder.appending(path: "\(name).jpg")
     }
 
-    /// 앞의 셋만 가져온다. 화면에서 사라진 결과의 그림은 치운다.
-    func fill(_ makes: [Glance.Made], by errand: Errand) async {
-        let paths = makes.prefix(3).compactMap(\.picture)
-        for path in paths { await get(path, by: errand) }
+    /// 앞의 셋만 가져온다. 다 있으면 묻지 않는다. 화면에서 사라진 결과의 그림은 치운다.
+    func fill(_ makes: [Glance.Made], by errand: () throws(Errand.Trouble) -> Errand = { () throws(Errand.Trouble) in try Errand() }) async {
+        let missing = makes.prefix(3).compactMap(\.picture).filter { file($0) == nil }
+        if !missing.isEmpty, let hand = try? errand() {
+            for path in missing { await get(path, by: hand) }
+        }
         trim(keeping: Set(makes.compactMap(\.picture).map(place)))
     }
 
