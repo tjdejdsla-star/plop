@@ -309,8 +309,14 @@ class Phone(Body):
                 seat[at] = len(self.areas)
                 self.areas.append(near[0])
                 node["g"], node["f"] = near[1]["g"], near[1]["f"]
+        # 위아래 막대에 가린 줄은 나무에는 보이는 것으로 나온다. 누르면 막대가 눌린다
+        room = {}
         for node in look["nodes"]:
             node["z"] = seat.get(node["z"], -1)
+            above = room.get(node["u"], (-1e9, 1e9))
+            room[node["i"]] = (max(above[0], node["f"][1]), min(above[1], node["f"][1] + node["f"][3])) if "g" in node else above
+            if not above[0] - 1 <= node["f"][1] + node["f"][3] / 2 <= above[1] + 1:
+                node["y"] = False
 
     def last_words(self):
         time.sleep(0.3)

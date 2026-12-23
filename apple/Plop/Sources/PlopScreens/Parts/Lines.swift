@@ -14,7 +14,8 @@ struct Lines<Content: View>: View {
             content
                 .listRowInsets(EdgeInsets(top: 0, leading: Space.small, bottom: 0, trailing: Space.small))
                 .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
+                // 비치는 바탕이면 길게 눌러 떠오른 줄에 아래 줄의 글이 겹쳐 보인다
+                .listRowBackground(Tone.page)
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)

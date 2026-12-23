@@ -76,11 +76,11 @@ class Target:
         down = self.scroll["y"] if self.scroll else self.box[1]
         return self.how, self.role, self.name, round(self.box[0] / 8), round(down / 12), self.more.get("keys") or self.more.get("to"), tuple(t.mark for t in self.path)
 
-    def find(self, look, near=None):
+    def find(self, look, near=None, hidden=False):
         """다시 본 화면에서 이것을 찾는다. 이름이 같은 것이 여럿이면 있어야 할 자리에 가장 가까운 것."""
-        same = [n for n in look["nodes"] if n["r"] == self.role and name(n) == self.name and n["y"]]
+        same = [n for n in look["nodes"] if n["r"] == self.role and name(n) == self.name and (hidden or n["y"])]
         if not same:
-            same = [n for n in look["nodes"] if n["r"] == self.role and plain(name(n)) == plain(self.name) and n["y"]]
+            same = [n for n in look["nodes"] if n["r"] == self.role and plain(name(n)) == plain(self.name) and (hidden or n["y"])]
         cx, cy = near or (self.box[0] + self.box[2] / 2, self.box[1] + self.box[3] / 2)
         return min(same, key=lambda n: abs(middle(n)[0] - cx) + abs(middle(n)[1] - cy), default=None)
 
