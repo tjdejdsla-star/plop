@@ -171,7 +171,7 @@ fn a_change_sent_to_github_waits_there() {
         });
     };
     pull("open", "fail");
-    assert_eq!(need(&d, t), Value::Null, "합치는 것은 GitHub 에서 정한다");
+    assert_eq!(need(&d, t), Value::Null, "합치는 것은 GitHub 에서 정한다. 언제 실패했는지 모르는 옛 기록은 다시 볼 때까지 기다린다");
     let v = d.ask("GET", &format!("/threads/{t}?steps=3&cards=3"), Value::Null).1;
     let lines = v["items"].as_array().unwrap().last().unwrap()["lines"].clone();
     assert_eq!((lines.as_array().map(Vec::len), &lines[0]["id"], &lines[0]["text"]), (Some(1), &json!("pr"), &json!("PR의 검사가 실패했어요")), "{v}");

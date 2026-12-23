@@ -148,15 +148,11 @@ fn permission() -> Value {
     json!({"level": level, "level_threads": table("perm_threads"), "level_projects": table("perm_projects"), "level_engines": table("perm_engines")})
 }
 
-/// 올려 둔 PR 을 그 스레드의 줄에 붙인다. 검사가 실패했으면 사람이 볼 차례다.
+/// 올려 둔 PR 을 그 스레드의 줄에 붙인다. 검사가 실패한 것은 카드가 내 차례로 올린다(gitpr/fix).
 fn pulls(all: &mut Value, by: &HashMap<i64, Value>) {
     for d in all["items"].as_array_mut().into_iter().flatten() {
         let Some(pr) = by.get(&int(&d["id"])).filter(|p| !["merged", "closed"].contains(&st(&p["state"]))) else { continue };
         d["pr"] = json!({"number": pr["number"], "state": pr["state"], "checks": pr["checks"]});
-        if pr["checks"] == "fail" && ["done", "new"].contains(&st(&d["phase"])) {
-            d["phase"] = json!("me");
-            d["sub"] = json!(format!("검사가 실패했어요 · PR #{}", pr["number"]));
-        }
     }
 }
 
@@ -246,13 +242,13 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_check_is_my_turn_and_a_merged_one_is_not_shown() {
+    fn a_pull_request_is_shown_until_it_is_merged() {
         let row = |id: i64| json!({"id": id, "phase": "done", "sub": ""});
         let mut all = json!({"items": [row(1), row(2), row(3), {"id": 4, "phase": "run", "sub": "하는 중"}]});
         let pr = |state: &str, checks: &str| json!({"number": 7, "state": state, "checks": checks});
         let by = [(1, pr("open", "fail")), (2, pr("merged", "fail")), (3, pr("open", "pass")), (4, pr("open", "fail"))].into();
         pulls(&mut all, &by);
-        let phase: Vec<_> = all["items"].as_array().unwrap().iter().map(|d| (st(&d["phase"]), d["pr"]["number"].as_i64())).collect();
-        assert_eq!(phase, [("me", Some(7)), ("done", None), ("done", Some(7)), ("run", Some(7))]);
+        let shown: Vec<_> = all["items"].as_array().unwrap().iter().map(|d| (d["pr"]["number"].as_i64(), st(&d["pr"]["checks"]))).collect();
+        assert_eq!(shown, [(Some(7), "fail"), (None, ""), (Some(7), "pass"), (Some(7), "fail")]);
     }
 }

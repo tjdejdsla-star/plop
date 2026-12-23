@@ -951,5 +951,14 @@
   "{1}요일 {2}시~{3}시 {4}시간마다": "{1}, {2}:00–{3}:00, every {4} hours",
   "{1}요일 {2}시~{3}시 {4}분마다": "{1}, {2}:00–{3}:00, every {4} minutes",
   "{1} 쪽은 아직 연결되지 않았어요. Claude 앱이나 claude.ai 의 설정 → 커넥터에서 {2} 한 번 연결하면 돼요. 연결한 뒤 다시 말하면 바로 써요.": "{1} isn’t connected yet. Connect {2} once in Settings → Connectors in the Claude app or on claude.ai. After that, just ask again.",
-  "캘린더를 읽지 못했어요: {1} 쪽은 아직 연결되지 않았어요. Claude 앱이나 claude.ai 의 설정 → 커넥터에서 {2} 한 번 연결하면 돼요. 연결한 뒤 다시 말하면 바로 써요.": "Couldn’t read the calendar: {1} isn’t connected yet. Connect {2} once in Settings → Connectors in the Claude app or on claude.ai. After that, just ask again."
+  "캘린더를 읽지 못했어요: {1} 쪽은 아직 연결되지 않았어요. Claude 앱이나 claude.ai 의 설정 → 커넥터에서 {2} 한 번 연결하면 돼요. 연결한 뒤 다시 말하면 바로 써요.": "Couldn’t read the calendar: {1} isn’t connected yet. Connect {2} once in Settings → Connectors in the Claude app or on claude.ai. After that, just ask again.",
+  "고치게 하기": "Have AI fix it",
+  "검사 다시 돌리기": "Run checks again",
+  "고친 것은 아직 GitHub에 안 올렸어요.": "The fix has not been sent to GitHub yet.",
+  "무엇이 실패했는지 AI 가 기록을 읽고 고쳐요. 올리기 전에 다시 물어요.": "AI reads the log to see what failed and fixes it. You’re asked again before anything is sent.",
+  "실패한 검사를 고치고 있어요": "Fixing the failed check",
+  "실패한 검사 고치기": "Fix the failed check",
+  "실패한 검사가 없어요.": "No check has failed.",
+  "이 프로젝트의 일은 {1} 먼저 맡기로 해 두셨어요.": "You set {1} to go first on this project’s work.",
+  "engine 은 연결해 둔 AI 의 이름이에요. 비우면 plop 이 골라요.": "engine is the name of a connected AI. Leave it empty and plop chooses."
 }
