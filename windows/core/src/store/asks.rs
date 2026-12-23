@@ -1,0 +1,282 @@
+//! 확인 카드(asks 표): AI 가 허용을 물으면 하나 생기고, 답하거나 시간이 지나면 닫힌다.
+use super::*;
+
+/// 새 확인 카드.
+#[derive(Clone, Debug)]
+pub struct NewAsk {
+    pub kind: String,
+    pub title: String,
+    /// 명령·파일처럼 하려는 것의 원문
+    pub what: String,
+    /// 어느 일에서
+    pub from: String,
+    pub job: Option<i64>,
+    pub tool: Option<String>,
+    pub input: Value,
+    /// 답할 때까지 그 일이 멈춰 있는가
+    pub blocking: bool,
+    /// 몇 초 뒤에 답이 없는 것으로 치는가(None 이면 끝없이)
+    pub timeout: Option<f64>,
+    pub sig: Option<String>,
+    pub cat: Option<String>,
+    pub why: Option<String>,
+    /// 쉬운 풀이 {say, does[], if_yes, if_no, detail, …}
+    pub more: Value,
+}
+
+impl Default for NewAsk {
+    fn default() -> Self {
+        NewAsk {
+            kind: String::new(),
+            title: String::new(),
+            what: String::new(),
+            from: String::new(),
+            job: None,
+            tool: None,
+            input: Value::Null,
+            blocking: true,
+            timeout: Some(1800.0),
+            sig: None,
+            cat: None,
+            why: None,
+            more: Value::Null,
+        }
+    }
+}
+
+impl Store {
+    pub fn add_ask(&self, a: NewAsk) -> i64 {
+        let title = crate::voice::polish(&a.title, false);
+        let why = a.why.as_deref().map(|w| crate::voice::polish(w, true));
+        let mut more = a.more;
+        if let Some(say) = more["say"].as_str().map(|s| crate::voice::polish(s, true)) {
+            more["say"] = json!(say);
+        }
+        let at = now();
+        let input = (!a.input.is_null()).then(|| a.input.to_string());
+        let more_text = more.is_object().then(|| more.to_string());
+        let id = self.ins(
+            "INSERT INTO asks(job_id,kind,title,what,frm,mac,tool_name,tool_input,blocking,created,expires,sig,cat,why,more) VALUES(?,?,?,?,?,0,?,?,?,?,?,?,?,?,?)",
+            (a.job, &a.kind, &title, &a.what, &a.from, &a.tool, input, a.blocking as i64, at, a.timeout.map(|t| at + t), &a.sig, &a.cat, why, more_text),
+        );
+        self.changed();
+        // 바깥 알림에는 어느 일에서 무엇을 하려는지가 먼저 보이게 한다. 잠금 화면에는 명령 원문 대신 쉬운 말(say)만 쓴다.
+        let say = st(&more["say"]).to_string();
+        let from = if a.from.is_empty() || a.from == "플롭" { String::new() } else { format!("'{}' 일에서", a.from) };
+        let line = [from.as_str(), &say, st(&more["does"][0])].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+        let text = if ["플롭 직접 전송", "플롭 본문 변경", "중요한 작업"].contains(&a.kind.as_str()) {
+            title.clone() // 받는 사람과 본문은 plop 의 카드 안에만 둔다
+        } else if line.is_empty() {
+            a.what.clone()
+        } else {
+            format!("{line}\n{}", a.what)
+        };
+        let extra =
+            json!({"id": id, "kind": a.kind, "from": a.from, "level": 1, "mac": false, "open": format!("ask:{id}"), "nid": format!("ask-{id}"), "say": say});
+        self.notify("ask", &title, &text, extra);
+        id
+    }
+
+    pub fn ask(&self, aid: i64) -> Option<Row> {
+        self.one("SELECT * FROM asks WHERE id=?", [aid])
+    }
+
+    /// 허용하거나 거절한다. 이미 답했거나 늦었으면 false.
+    pub fn decide(&self, aid: i64, allow: bool, note: Option<&str>) -> bool {
+        let late = {
+            let _g = self.lock();
+            let Some(a) = self.ask(aid).filter(|a| a.s("status") == "pending") else { return false };
+            let late = a.of("expires").is_some_and(|e| now() >= e);
+            if !late {
+                self.close_ask(aid, if allow { "allowed" } else { "denied" }, note);
+            }
+            late
+        };
+        if late {
+            self.expire_ask(aid);
+            return false;
+        }
+        self.after_decide(aid);
+        true
+    }
+
+    /// 답이 없는 것으로 닫는다.
+    pub fn expire_ask(&self, aid: i64) -> bool {
+        let hit = self.close_ask(aid, "expired", None);
+        if hit {
+            self.after_decide(aid);
+        }
+        hit
+    }
+
+    fn close_ask(&self, aid: i64, status: &str, note: Option<&str>) -> bool {
+        self.x("UPDATE asks SET status=?, note=?, decided=? WHERE id=? AND status='pending'", (status, note, now(), aid)) > 0
+    }
+
+    fn after_decide(&self, aid: i64) {
+        let Some(a) = self.ask(aid) else { return };
+        if let Some(jid) = a.oi("job_id") {
+            let word = match a.s("status") {
+                "allowed" => "허용",
+                "denied" => "거절",
+                "expired" => "답이 없어 자동 거절",
+                w => w,
+            };
+            self.note_quiet(jid, &format!("확인 '{}': {word}", a.s("title")));
+        }
+        self.changed();
+        self.notify("clear", "", "", json!({"nids": [format!("ask-{aid}")]})); // 한쪽에서 답하면 다른 기기 알림을 지운다
+    }
+
+    /// 답이 날 때까지(또는 seconds 초) 기다린다. 그사이 기한이 지나면 자동 거절.
+    pub fn wait_ask(&self, aid: i64, seconds: f64) -> Option<Row> {
+        self.wait_for(seconds, || {
+            let a = self.ask(aid)?;
+            if a.s("status") == "pending" && a.of("expires").is_some_and(|e| now() >= e) {
+                self.expire_ask(aid);
+                return self.ask(aid);
+            }
+            (a.s("status") != "pending").then_some(a)
+        })
+        .or_else(|| self.ask(aid))
+    }
+
+    /// 확인 카드의 답을 기다리느라 멈춰 있는 일들.
+    pub fn waiting_ids(&self) -> std::collections::HashSet<i64> {
+        self.q("SELECT DISTINCT job_id FROM asks WHERE status='pending' AND blocking=1 AND job_id IS NOT NULL", []).iter().map(|r| r.i("job_id")).collect()
+    }
+
+    /// 기한이 지난 카드를 닫는다(1분마다).
+    pub fn expire_asks(&self) {
+        for r in self.q("SELECT id FROM asks WHERE status='pending' AND expires IS NOT NULL AND expires<?", [now()]) {
+            self.expire_ask(r.i("id"));
+        }
+    }
+
+    pub fn cancel_asks_of(&self, jid: i64) {
+        for r in self.q("SELECT id FROM asks WHERE status='pending' AND job_id=?", [jid]) {
+            self.expire_ask(r.i("id"));
+        }
+    }
+
+    /// 확인 카드에 보일 '어느 일에서': 일 번호와 이름, 지금 단계. 미션이면 속한 큰 일을 이름으로, 미션은 part 로.
+    pub fn ask_job(&self, jid: Option<i64>) -> Option<Value> {
+        let j = self.job(jid?)?;
+        // 바깥 신호로 생긴 일은 첫 줄만 보인다
+        let asked = |r: &Row| head(&one_line(r.s("raw").split("\n\n아래 구분선 안은 바깥에서 들어온 글이에요").next().unwrap_or("")), 120);
+        let mut d = json!({"id": j.i("id"), "title": j.s("title")});
+        if let Some(cur) = plan_of(&j).iter().find(|s| s["s"] == "c") {
+            d["step"] = json!(head(st(&cur["t"]), 80));
+        }
+        if j.b("raw") {
+            d["asked"] = json!(asked(&j));
+        }
+        if let Some(p) = j.oi("parent").and_then(|p| self.job(p)) {
+            d["id"] = json!(p.i("id"));
+            d["part"] = d["title"].take();
+            d["title"] = json!(if p.b("title") { p.s("title") } else { j.s("title") });
+            if p.b("raw") {
+                d["asked"] = json!(asked(&p));
+            }
+        }
+        Some(d)
+    }
+
+    /// 화면의 확인 카드 한 장.
+    pub fn ask_card(&self, a: &Row) -> Value {
+        let mut d = json!({"id": a.i("id"), "kind": a.s("kind"), "title": a.s("title"), "what": a.s("what"), "from": a.s("frm")});
+        if a.b("sig") {
+            d["remember"] = json!(true); // 허용하면 같은 종류는 다음부터 묻지 않음
+        }
+        if let Some(cat) = a.os("cat") {
+            d["cat"] = json!(cat);
+            if CARD_ALWAYS.contains(&cat) && a.b("sig") {
+                d["can_always"] = json!(true);
+            }
+        }
+        if let Some(why) = a.os("why") {
+            d["why"] = json!(why);
+        }
+        if let Some(j) = self.ask_job(a.oi("job_id")) {
+            d["job"] = j;
+        }
+        let more = a.json("more");
+        for k in ["say", "does", "if_yes", "if_no", "detail"] {
+            if truthy(&more[k]) {
+                d[k] = more[k].clone();
+            }
+        }
+        // 앱이 앞말을 붙여 보여 준다
+        for (k, lead) in [("if_yes", "허용하면 "), ("if_no", "거절하면 ")] {
+            if let Some(rest) = d[k].as_str().and_then(|s| s.strip_prefix(lead)).map(String::from) {
+                d[k] = json!(rest);
+            }
+        }
+        // 사본 올리기에서 같은 설명이 두 번 오면 한 번만 보낸다
+        if truthy(&more["ship"]) && d["why"].is_string() && d["if_yes"] == d["why"] {
+            d.as_object_mut().unwrap().shift_remove("if_yes");
+        }
+        if truthy(&more["brief"]) || truthy(&more["ship"]) || a.s("kind") == "고르기" {
+            for (k, v) in crate::pieces::ask_choices(&more) {
+                d[k] = v;
+            }
+        }
+        let left = |end: f64| json!(((end - now()) / 60.0).floor().max(0.0) as i64);
+        if more["src"].is_object() {
+            // plop 밖에서 도는 AI 가 묻는 카드. 늘 직접 정한다.
+            let src = &more["src"];
+            d["src"] = json!({});
+            for k in ["app", "label", "where", "cwd", "mode"] {
+                if truthy(&src[k]) {
+                    d["src"][k] = src[k].clone();
+                }
+            }
+            let m = d.as_object_mut().unwrap();
+            m.shift_remove("can_always");
+            m.shift_remove("remember");
+            if truthy(&src["until"]) {
+                d["left_min"] = left(num(&src["until"]));
+            }
+        } else if let Some(end) = a.of("expires") {
+            d["left_min"] = left(end); // 이만큼 지나면 답이 없는 것으로 치고 넘어간다
+        }
+        d
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::tools::memory_store;
+
+    #[test]
+    fn one_answer_counts() {
+        let s = memory_store();
+        let id =
+            s.add_ask(NewAsk {
+                kind: "명령".into(), title: "명령을 실행할까요?".into(), what: "git push".into(), from: "올리기".into(), ..Default::default()
+            });
+        assert!(s.decide(id, true, None));
+        assert!(!s.decide(id, false, None));
+        assert_eq!(s.wait_ask(id, 0.0).unwrap().s("status"), "allowed");
+    }
+
+    #[test]
+    fn a_late_answer_is_refused() {
+        let s = memory_store();
+        let id = s.add_ask(NewAsk { title: "해도 될까요?".into(), timeout: Some(-1.0), ..Default::default() });
+        assert!(!s.decide(id, true, None));
+        assert_eq!(s.ask(id).unwrap().s("status"), "expired");
+    }
+
+    #[test]
+    fn waiting_wakes_when_answered() {
+        let s = std::sync::Arc::new(memory_store());
+        let id = s.add_ask(NewAsk { title: "해도 될까요?".into(), ..Default::default() });
+        let t = s.clone();
+        let h = std::thread::spawn(move || t.wait_ask(id, 10.0).unwrap().s("status").to_string());
+        std::thread::sleep(Duration::from_millis(50));
+        s.decide(id, false, Some("싫어요"));
+        assert_eq!(h.join().unwrap(), "denied");
+    }
+}

@@ -1,0 +1,15 @@
+[package]
+name = "plop-app"
+description = "plop for Windows: the window, the tray and the notices around plop-core."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "plop"
+path = "src/main.rs"
+
+[dependencies]
+plop-core = { path = "../core" }

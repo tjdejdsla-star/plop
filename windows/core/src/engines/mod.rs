@@ -1,0 +1,280 @@
+//! AI 프로그램(엔진)과의 약속. plop 은 AI 에게 세 가지만 시킨다.
+//!
+//!   Plan  받은 글을 일 단위로 나누기      (도구 없음, 한 번에 답)
+//!   Talk  물음에 바로 답하기              (읽기 도구만, 글자가 늘어나며 옴)
+//!   Work  맡은 일을 끝까지 하기           (모든 도구, 허용이 필요하면 카드로 물음)
+//!
+//! 새 AI 붙이기: Engine 을 구현한 파일 하나를 만들고 `made()` 에 한 줄 더한다. 다른 곳은 고치지 않는다.
+use crate::app::A;
+use crate::os::proc::Killer;
+use crate::util::*;
+use parking_lot::Mutex;
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Role {
+    Plan,
+    Talk,
+    Work,
+}
+
+impl Role {
+    pub fn name(self) -> &'static str {
+        match self {
+            Role::Plan => "plan",
+            Role::Talk => "talk",
+            Role::Work => "work",
+        }
+    }
+}
+
+/// 쓸 수 있는 도구.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Tools {
+    #[default]
+    None,
+    /// 읽기와 찾기, 웹 보기
+    Read,
+    /// 모두. 허용이 필요하면 카드로 묻는다
+    All,
+}
+
+/// 실행 하나의 주문서.
+#[derive(Clone, Debug)]
+pub struct Req {
+    pub role: Role,
+    pub prompt: String,
+    /// 덧붙일 지시문
+    pub system: String,
+    /// 비면 그 AI 의 기본 모델
+    pub model: String,
+    /// 생각하는 노력(low, medium, high, xhigh, max). 비면 그대로
+    pub effort: String,
+    pub cwd: PathBuf,
+    /// 이어 할 대화 번호
+    pub resume: Option<String>,
+    pub tools: Tools,
+    /// 답을 이 모양(JSON Schema)으로. 받지 못하는 AI 는 지시문에 적어 준다
+    pub schema: Option<Value>,
+    /// 읽기 도구에 더해 열어 줄 도구 이름
+    pub allow: Vec<String>,
+    pub limit: Duration,
+    /// 일 번호(허용 카드와 기록에 쓴다)
+    pub job: Option<i64>,
+    /// 글자가 늘어나는 대로 받기
+    pub stream: bool,
+    /// 가벼운 일: 딸린 도구를 덜 읽고 빨리 시작한다
+    pub light: bool,
+    /// 더 줄 환경 변수
+    pub env: Vec<(String, String)>,
+}
+
+impl Req {
+    pub fn new(role: Role, prompt: impl Into<String>) -> Req {
+        Req {
+            role,
+            prompt: prompt.into(),
+            system: String::new(),
+            model: String::new(),
+            effort: String::new(),
+            cwd: crate::conf::work_dir(),
+            resume: None,
+            tools: Tools::None,
+            schema: None,
+            allow: vec![],
+            limit: Duration::from_secs(180),
+            job: None,
+            stream: false,
+            light: false,
+            env: vec![],
+        }
+    }
+}
+
+/// 도는 동안 하나씩 오는 것.
+#[derive(Clone, Debug)]
+pub enum Event {
+    /// 이어 하기에 쓸 대화 번호
+    Session(String),
+    /// 답의 다음 조각(stream 일 때)
+    Delta(String),
+    /// 도구를 쓴 뒤 새 말이 시작됨
+    Gap,
+    /// 말 한 덩어리(진행 표시 [단계 N] 을 찾는 데 쓴다)
+    Text(String),
+    /// 도구를 부름
+    Tool {
+        id: String,
+        name: String,
+        input: Value,
+    },
+    ToolEnd {
+        id: String,
+        ok: bool,
+        text: String,
+    },
+    /// 한도 안내(그 AI 가 준 그대로)
+    Limit(Value),
+    /// 진짜로 쓰인 모델
+    Model(String),
+    /// 아직 하는 중이라는 기척
+    Beat,
+}
+
+/// 끝까지 못 한 까닭.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Fail {
+    /// 한도(다른 AI 로 넘긴다)
+    Limit,
+    /// 로그인이 풀림
+    Login,
+    Timeout,
+    /// 켜지지 않거나 닿지 않음, 빈 답
+    Down,
+    /// 사용자가 멈춤
+    Stopped,
+    Other,
+}
+
+impl Fail {
+    pub fn name(self) -> &'static str {
+        match self {
+            Fail::Limit => "limit",
+            Fail::Login => "login",
+            Fail::Timeout => "timeout",
+            Fail::Down => "down",
+            Fail::Stopped => "stopped",
+            Fail::Other => "other",
+        }
+    }
+}
+
+/// 실행 하나의 끝.
+#[derive(Clone, Debug, Default)]
+pub struct Outcome {
+    pub text: String,
+    /// schema 를 준 때: 그 모양의 답
+    pub data: Option<Value>,
+    pub fail: Option<Fail>,
+    /// 오류 글(기록과 까닭 찾기용)
+    pub why: String,
+    pub session: Option<String>,
+    pub model: Option<String>,
+    /// {"input_tokens","output_tokens","cache_read","cache_write","cost","duration_ms","turns"}
+    pub usage: Value,
+}
+
+impl Outcome {
+    pub fn ok(&self) -> bool {
+        self.fail.is_none()
+    }
+
+    pub fn failed(fail: Fail, why: impl Into<String>) -> Outcome {
+        Outcome { fail: Some(fail), why: why.into(), ..Default::default() }
+    }
+}
+
+/// 밖에서 멈추는 손잡이. 복사해 두고 `now()` 를 부르면 도는 프로그램까지 끝난다.
+#[derive(Clone, Default)]
+pub struct Stop(Arc<StopIn>);
+
+#[derive(Default)]
+struct StopIn {
+    on: AtomicBool,
+    kill: Mutex<Option<Killer>>,
+}
+
+impl Stop {
+    pub fn now(&self) {
+        self.0.on.store(true, Ordering::SeqCst);
+        if let Some(k) = self.0.kill.lock().as_ref() {
+            k.kill();
+        }
+    }
+
+    pub fn is(&self) -> bool {
+        self.0.on.load(Ordering::SeqCst)
+    }
+
+    /// 엔진이 띄운 프로그램을 맡긴다. 이미 멈추라고 했으면 바로 끝낸다.
+    pub fn watch(&self, k: Killer) {
+        if self.is() {
+            k.kill();
+        }
+        *self.0.kill.lock() = Some(k);
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Auth {
+    /// 구독 로그인
+    Subscription,
+    /// 종량제 열쇠
+    Key,
+    /// 내 컴퓨터
+    Local,
+}
+
+pub trait Engine: Send + Sync {
+    /// 설정에 적는 이름: claude, codex, gemini, local
+    fn name(&self) -> &str;
+    /// 종류: claude_code, codex, agy, openai
+    fn kind(&self) -> &str;
+    /// 화면에 보이는 이름
+    fn label(&self) -> String;
+    fn auth(&self) -> Auth;
+    /// 이 PC 에서 지금 쓸 수 있나(깔려 있고 로그인됨)
+    fn available(&self) -> bool;
+    /// 실행 파일 자리나 주소
+    fn place(&self) -> Option<String>;
+    fn models(&self) -> Vec<String> {
+        vec![]
+    }
+    /// 돌린다. 끝날 때까지 기다리며 on 으로 하나씩 알린다. stop 이 눌리면 Fail::Stopped.
+    fn run(&self, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome;
+}
+
+pub type E = Arc<dyn Engine>;
+
+/// 설정에 있는 AI 모두(깔리지 않은 것도).
+pub fn all() -> Vec<E> {
+    made()
+}
+
+fn made() -> Vec<E> {
+    vec![]
+}
+
+pub fn get(name: &str) -> Option<E> {
+    all().into_iter().find(|e| e.name() == name)
+}
+
+/// 역할에 쓸 (AI, 모델) 차례. want("codex" 또는 "claude:opus")가 있으면 그것을 맨 앞에 둔다. 지금 쓸 수 없는 것은 뺀다.
+pub fn chain(role: Role, want: Option<&str>) -> Vec<(E, String)> {
+    let _ = (role, want);
+    vec![]
+}
+
+/// 다른 조각이 AI 에게 짧게 한 번 묻는다(제목 짓기, 때 알아듣기 …). schema 를 주면 그 모양의 JSON 이 온다.
+/// 가볍고 빠른 AI 부터 묻고, 안 되면 다음 AI 로 넘어간다. 모두 안 되면 까닭.
+pub fn once(app: &A, prompt: &str, system: &str, schema: Option<Value>, limit: Duration) -> Result<Outcome, String> {
+    let mut why = "지금 쓸 수 있는 AI 가 없어요.".to_string();
+    for (e, model) in chain(Role::Plan, None) {
+        let req = Req { system: system.into(), model, schema: schema.clone(), limit, light: true, ..Req::new(Role::Plan, prompt) };
+        let out = e.run(app, &req, &mut |_| {}, &Stop::default());
+        if out.ok() {
+            return Ok(out);
+        }
+        why = head(&out.why, 300);
+    }
+    Err(why)
+}
+
+/// 쓴 양의 빈 꼴.
+pub fn empty_usage() -> Value {
+    json!({"input_tokens": 0, "output_tokens": 0, "cache_read": 0, "cache_write": 0, "cost": 0, "duration_ms": 0, "turns": 0})
+}

@@ -1,0 +1,113 @@
+//! 화면에 보내는 상태(GET /state, /events). 목록의 차례와 보일 칸은 여기서 정하고, 조각은 제 칸을 더한다.
+use crate::app::A;
+use crate::store::{report_card, Row, Store, KEEP_DONE_SEC};
+use crate::util::*;
+use crate::{models, pieces};
+use serde_json::{json, Map, Value};
+use std::collections::{HashMap, HashSet};
+
+const ACTIVE: &str = "SELECT * FROM jobs WHERE parent IS NULL AND IFNULL(kind,'')!='quick'
+      AND (status IN ('planning','queued','running','failed') OR (status='done' AND finished>?))
+    ORDER BY (status='done') DESC, (status='running') DESC, pos";
+const RECENT: &str = "SELECT d.*, j.pick jpick, j.engine, j.model, j.session_id, j.started, j.finished, j.status,
+           j.rate jrate, j.report jreport, j.handoff jhandoff
+    FROM done d LEFT JOIN jobs j ON j.id=d.job_id ORDER BY d.at DESC,d.id DESC LIMIT 30";
+
+/// 전체 상태. 조각이 다듬은 것까지.
+pub fn full(app: &A) -> Map<String, Value> {
+    let mut out = core(&app.store);
+    for p in pieces::PIECES {
+        pieces::safely(p.name, "상태 만들기", || (p.state)(app, &mut out));
+    }
+    out
+}
+
+fn core(s: &Store) -> Map<String, Value> {
+    let _g = s.lock(); // 한 시점의 것을 함께 읽는다
+    let active = s.q(ACTIVE, [now() - KEEP_DONE_SEC]);
+    let recent = s.q(RECENT, []);
+    let pending = s.q("SELECT * FROM asks WHERE status='pending' ORDER BY id", []);
+    let waiting: HashSet<i64> = pending.iter().filter(|a| a.b("blocking")).map(|a| a.i("job_id")).collect();
+    let topics = topics(s, active.iter().map(|j| j.i("id")).chain(recent.iter().filter_map(|r| r.oi("job_id"))));
+    let jobs: Vec<Value> = active.into_iter().map(|r| job_card(s, crate::store::decode_job(r), &waiting)).collect();
+    let asks: Vec<Value> = pending.iter().filter(|a| a.of("expires").is_none_or(|e| now() < e)).map(|a| s.ask_card(a)).collect();
+    let mut seen = HashSet::new();
+    let done: Vec<Value> = recent.iter().map(|r| done_card(r, seen.insert(r.i("job_id")), &topics)).collect();
+    let v = json!({
+        "jobs": jobs, "asks": asks, "done": done,
+        "usage": {"week": null, "five": null, "gemini": 0, "days": s.done_days(7)},
+        "talk": s.talk_list(60), "mine": s.mine_list(), "worker": "idle", "msgs": s.msg_list(40, None),
+        "agents": s.agent_list(), "today": s.today_get(None), "feedback": s.feedback_list(None, 14.0, 20),
+    });
+    match v {
+        Value::Object(m) => m,
+        _ => Map::new(),
+    }
+}
+
+/// 일 번호 → 그 스레드의 프로젝트 이름(없으면 "").
+fn topics(s: &Store, ids: impl Iterator<Item = i64>) -> HashMap<i64, String> {
+    let ids: Vec<String> = ids.map(|i| i.to_string()).collect();
+    if ids.is_empty() {
+        return HashMap::new();
+    }
+    let sql = format!(
+        "SELECT i.ref,t.project FROM thread_items i JOIN threads t ON t.id=i.thread WHERE i.kind='job' AND t.state!='hidden' AND i.ref IN ({})",
+        ids.join(",")
+    );
+    s.q(&sql, []).iter().map(|r| (r.i("ref"), r.s("project").to_string())).collect()
+}
+
+fn job_card(s: &Store, j: Row, waiting: &HashSet<i64>) -> Value {
+    let mut d = s.job_public(&j);
+    if waiting.contains(&j.i("id")) {
+        d["waiting"] = json!(true);
+    }
+    d
+}
+
+/// 끝난 일 한 줄. latest 는 그 일의 마지막 결과인가(보고는 마지막 것에만 맞다).
+pub fn done_card(r: &Row, latest: bool, topics: &HashMap<i64, String>) -> Value {
+    let at = r.f("at");
+    let mut d = json!({"title": r.s("title"), "at": hm(at), "day": day(at), "cat": r.s("cat")});
+    if let Some(id) = r.oi("job_id") {
+        d["id"] = json!(id);
+    }
+    for k in ["path", "summary"] {
+        if let Some(v) = r.os(k) {
+            d[k] = json!(v);
+        }
+    }
+    let mut with = r.clone();
+    with.set("pick", r.v("jpick").clone());
+    let pick = models::display_pick(&with);
+    if truthy(&pick) {
+        let keep = ["engine", "label", "why", "model", "model_label", "effort", "effort_label", "effort_step", "effort_of"];
+        let m: Map<String, Value> = keep.iter().filter(|k| !pick[**k].is_null()).map(|k| (k.to_string(), pick[*k].clone())).collect();
+        d["pick"] = Value::Object(m);
+    }
+    if r.b("jrate") {
+        d["rate"] = r.v("jrate").clone();
+    }
+    match topics.get(&r.i("job_id")).map(String::as_str) {
+        Some("") => {}
+        Some(t) => d["topic"] = json!(t),
+        None => {
+            if let Some(t) = r.os("topic") {
+                d["topic"] = json!(t);
+            }
+        }
+    }
+    d["notif_stamp"] = json!(fmt("%Y-%m-%d %H:%M:%S", at));
+    if r.b("fresh") {
+        d["fresh"] = json!(true); // 아직 열어 보지 않았다
+    }
+    d["done_id"] = json!(r.i("id"));
+    if latest && ["done", "canceled"].contains(&r.s("status")) {
+        let rep = report_card(r.v("jreport"));
+        if !rep.is_null() {
+            d["report"] = rep; // 끝남 카드: 한 일 한 문장과 전후
+        }
+    }
+    d
+}

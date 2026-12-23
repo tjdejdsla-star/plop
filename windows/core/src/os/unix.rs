@@ -1,0 +1,67 @@
+//! 리눅스에서 시험할 때 쓰는 것. 모양만 같으면 되는 것은 간단히 둔다.
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+pub fn memory() -> Option<(u64, u64)> {
+    let text = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let kb = |name: &str| text.lines().find(|l| l.starts_with(name))?.split_whitespace().nth(1)?.parse::<u64>().ok();
+    Some((kb("MemAvailable:")? * 1024, kb("MemTotal:")? * 1024))
+}
+
+/// /proc/net/tcp 에서 그 연결의 자리(inode)를 찾고, 그것을 쥔 프로그램을 찾는다.
+pub fn peer(port: u16, server: u16) -> Option<u32> {
+    let table = std::fs::read_to_string("/proc/net/tcp").ok()?;
+    let inode = table.lines().skip(1).find_map(|l| {
+        let c: Vec<&str> = l.split_whitespace().collect();
+        let port_of = |s: &str| u16::from_str_radix(s.rsplit(':').next()?, 16).ok();
+        (port_of(c.get(1)?)? == port && port_of(c.get(2)?)? == server).then(|| c.get(9).map(|s| s.to_string()))?
+    })?;
+    let want = format!("socket:[{inode}]");
+    std::fs::read_dir("/proc").ok()?.flatten().filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok()).find(|pid| {
+        std::fs::read_dir(format!("/proc/{pid}/fd"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|f| std::fs::read_link(f.path()).is_ok_and(|p| p.as_os_str() == want.as_str()))
+    })
+}
+
+pub fn parent(pid: u32) -> Option<u32> {
+    let text = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    text.rsplit(')').next()?.split_whitespace().nth(1)?.parse().ok()
+}
+
+pub fn keep_awake(_on: bool) {}
+
+fn secret_file(name: &str) -> PathBuf {
+    crate::conf::data().join("secrets").join(crate::util::sha256_hex(name.as_bytes()))
+}
+
+pub fn secret_set(name: &str, value: &[u8]) -> Result<(), String> {
+    crate::util::write_file(&secret_file(name), value).map_err(|e| e.to_string())
+}
+
+pub fn secret_get(name: &str) -> Option<Vec<u8>> {
+    std::fs::read(secret_file(name)).ok()
+}
+
+pub fn secret_del(name: &str) -> bool {
+    std::fs::remove_file(secret_file(name)).is_ok()
+}
+
+pub fn open(target: &str) -> Result<(), String> {
+    Command::new("xdg-open").arg(target).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+pub fn reveal(path: &Path) -> Result<(), String> {
+    open(&path.parent().unwrap_or(path).to_string_lossy())
+}
+
+pub fn trash(path: &Path) -> Result<(), String> {
+    let to = crate::conf::data().join("trash").join(format!("{}-{}", crate::util::token(6), path.file_name().unwrap_or_default().to_string_lossy()));
+    std::fs::create_dir_all(to.parent().unwrap()).and_then(|_| std::fs::rename(path, to)).map_err(|e| e.to_string())
+}
+
+pub fn language() -> Option<String> {
+    std::env::var("LANG").ok().map(|l| l.chars().take(2).collect())
+}

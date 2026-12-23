@@ -1,0 +1,36 @@
+//! plop 의 몸통. 한 줄을 받아 이 PC 의 AI 들에게 맡기고 결과를 모은다.
+//! 윈도우 창(windows/app)과 화면 없이 도는 것(plop-core)이 함께 쓴다.
+pub mod app;
+pub mod basic;
+pub mod conf;
+pub mod engines;
+pub mod feed;
+pub mod guard;
+pub mod http;
+pub mod logs;
+pub mod models;
+pub mod os;
+pub mod permissions;
+pub mod pieces;
+pub mod result;
+pub mod route;
+pub mod state;
+pub mod store;
+pub mod talk;
+pub mod threads;
+#[macro_use]
+pub mod util;
+pub mod voice;
+pub mod web;
+pub mod work;
+
+/// 조각을 쓸 때 늘 함께 쓰는 것.
+pub mod prelude {
+    pub use crate::app::{App, A};
+    pub use crate::http::{bad, ok, Bad, Reply, Res, Router, Rq};
+    pub use crate::pieces::Piece;
+    pub use crate::store::{Row, Store};
+    pub use crate::util::*;
+    pub use crate::{conf, note};
+    pub use serde_json::{json, Map, Value};
+}

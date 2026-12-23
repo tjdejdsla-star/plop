@@ -1,0 +1,265 @@
+//! 다른 프로그램을 띄우는 한 길. AI, git, PowerShell 모두 여기를 거친다.
+//!
+//! - 윈도우에서 검은 창이 뜨지 않는다.
+//! - 끝낼 때는 그 프로그램이 띄운 것까지 함께 끝낸다(윈도우 Job Object, 리눅스 프로세스 묶음).
+//! - plop 이 꺼지면 띄운 것도 함께 꺼진다.
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// 띄운 프로그램 하나와 그 자식들.
+pub struct Proc {
+    pub child: Child,
+    tree: Tree,
+}
+
+/// 밖에서 끝낼 때 쓰는 손잡이. 복사해 다른 스레드에 줄 수 있다.
+#[derive(Clone)]
+pub struct Killer(Tree);
+
+impl Killer {
+    pub fn kill(&self) {
+        self.0.kill()
+    }
+}
+
+impl Proc {
+    pub fn killer(&self) -> Killer {
+        Killer(self.tree.clone())
+    }
+
+    pub fn pid(&self) -> u32 {
+        self.child.id()
+    }
+
+    /// 끝날 때까지 기다린다. 시간이 넘으면 모두 끝내고 None.
+    pub fn wait(&mut self, limit: Duration) -> Option<i32> {
+        let end = Instant::now() + limit;
+        let mut nap = 5;
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(s)) => return Some(s.code().unwrap_or(-1)),
+                Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(nap)),
+                _ => {
+                    self.tree.kill();
+                    let _ = self.child.wait();
+                    return None;
+                }
+            }
+            nap = (nap * 2).min(100);
+        }
+    }
+}
+
+impl Drop for Proc {
+    fn drop(&mut self) {
+        if matches!(self.child.try_wait(), Ok(None)) {
+            self.tree.kill();
+            let _ = self.child.wait();
+        }
+    }
+}
+
+/// 띄운다. 입출력(stdin, stdout, stderr)은 부르는 쪽이 정한다.
+pub fn spawn(cmd: &mut Command) -> io::Result<Proc> {
+    quiet(cmd);
+    let child = cmd.spawn()?;
+    let tree = Tree::of(&child);
+    Ok(Proc { child, tree })
+}
+
+pub struct Output {
+    pub code: i32,
+    pub out: String,
+    pub err: String,
+}
+
+impl Output {
+    pub fn ok(&self) -> bool {
+        self.code == 0
+    }
+}
+
+/// 짧은 명령 하나를 돌려 결과를 받는다. input 이 있으면 표준 입력으로 준다. 시간이 넘으면 끝내고 오류.
+pub fn output(cmd: &mut Command, input: Option<&[u8]>, limit: Duration) -> io::Result<Output> {
+    cmd.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut p = spawn(cmd)?;
+    let (out, err) = (gather(p.child.stdout.take()), gather(p.child.stderr.take()));
+    if let (Some(data), Some(mut to)) = (input, p.child.stdin.take()) {
+        let data = data.to_vec();
+        std::thread::spawn(move || to.write_all(&data)); // 상대가 읽지 않아도 여기서 멈추지 않게
+    }
+    let code = p.wait(limit).ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "시간 안에 끝나지 않았어요"))?;
+    let text = |t: std::thread::JoinHandle<Vec<u8>>| decode(&t.join().unwrap_or_default());
+    Ok(Output { code, out: text(out), err: text(err) })
+}
+
+fn gather(from: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut v = vec![];
+        if let Some(mut r) = from {
+            let _ = r.read_to_end(&mut v);
+        }
+        v
+    })
+}
+
+/// 프로그램이 낸 글. 윈도우의 옛 프로그램은 그 나라 글자표로 말하기도 한다.
+pub fn decode(b: &[u8]) -> String {
+    match std::str::from_utf8(b) {
+        Ok(s) => s.to_string(),
+        Err(_) => sys::decode(b).unwrap_or_else(|| String::from_utf8_lossy(b).into_owned()),
+    }
+}
+
+/// 실행 파일을 찾는다: 온전한 길이면 그대로, 이름이면 PATH 와 more 폴더에서. 윈도우에서는 .exe 를 .cmd 보다 먼저.
+pub fn find(name: &str, more: &[PathBuf]) -> Option<PathBuf> {
+    let p = Path::new(name);
+    if p.is_absolute() {
+        return p.is_file().then(|| p.to_path_buf());
+    }
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let dirs: Vec<PathBuf> = std::env::split_paths(&path).filter(|d| d.is_absolute()).chain(more.iter().cloned()).collect();
+    sys::ENDS.iter().flat_map(|e| dirs.iter().map(move |d| d.join(format!("{name}{e}")))).find(|f| sys::runnable(f))
+}
+
+fn quiet(cmd: &mut Command) {
+    sys::quiet(cmd)
+}
+
+use sys::Tree;
+
+#[cfg(windows)]
+mod sys {
+    use std::os::windows::io::AsRawHandle;
+    use std::os::windows::process::CommandExt;
+    use std::path::Path;
+    use std::process::{Child, Command};
+    use std::sync::Arc;
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::Globalization::{MultiByteToWideChar, CP_ACP};
+    use windows_sys::Win32::System::JobObjects::*;
+    use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+
+    pub const ENDS: [&str; 4] = [".exe", ".cmd", ".bat", ""];
+
+    pub fn runnable(p: &Path) -> bool {
+        p.is_file() && p.extension().is_some()
+    }
+
+    pub fn quiet(cmd: &mut Command) {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    struct Job(HANDLE);
+    // SAFETY: 손잡이는 어느 스레드에서 써도 된다
+    unsafe impl Send for Job {}
+    unsafe impl Sync for Job {}
+    impl Drop for Job {
+        fn drop(&mut self) {
+            // SAFETY: 우리가 만든 손잡이. 닫히면 KILL_ON_JOB_CLOSE 로 남은 자식도 끝난다
+            unsafe { CloseHandle(self.0) };
+        }
+    }
+
+    #[derive(Clone)]
+    pub struct Tree(Option<Arc<Job>>);
+
+    impl Tree {
+        pub fn of(child: &Child) -> Tree {
+            // SAFETY: 만든 손잡이를 Job 이 들고 있다가 닫는다
+            unsafe {
+                let h = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+                if h.is_null() {
+                    return Tree(None);
+                }
+                let job = Job(h);
+                let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+                info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+                SetInformationJobObject(h, JobObjectExtendedLimitInformation, std::ptr::from_ref(&info).cast(), size_of_val(&info) as u32);
+                AssignProcessToJobObject(h, child.as_raw_handle() as HANDLE);
+                Tree(Some(Arc::new(job)))
+            }
+        }
+
+        pub fn kill(&self) {
+            if let Some(j) = &self.0 {
+                // SAFETY: 살아 있는 손잡이
+                unsafe { TerminateJobObject(j.0, 1) };
+            }
+        }
+    }
+
+    pub fn decode(b: &[u8]) -> Option<String> {
+        // SAFETY: 먼저 길이를 묻고 그만큼 마련해 받는다
+        unsafe {
+            let n = MultiByteToWideChar(CP_ACP, 0, b.as_ptr(), b.len() as i32, std::ptr::null_mut(), 0);
+            if n <= 0 {
+                return None;
+            }
+            let mut w = vec![0u16; n as usize];
+            MultiByteToWideChar(CP_ACP, 0, b.as_ptr(), b.len() as i32, w.as_mut_ptr(), n);
+            Some(String::from_utf16_lossy(&w))
+        }
+    }
+}
+
+#[cfg(not(windows))]
+mod sys {
+    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::process::CommandExt;
+    use std::path::Path;
+    use std::process::{Child, Command};
+
+    pub const ENDS: [&str; 1] = [""];
+
+    pub fn runnable(p: &Path) -> bool {
+        p.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    }
+
+    pub fn quiet(cmd: &mut Command) {
+        cmd.process_group(0);
+    }
+
+    #[derive(Clone)]
+    pub struct Tree(u32);
+
+    impl Tree {
+        pub fn of(child: &Child) -> Tree {
+            Tree(child.id())
+        }
+
+        pub fn kill(&self) {
+            let _ = Command::new("kill").args(["-KILL", &format!("-{}", self.0)]).stderr(std::process::Stdio::null()).status();
+        }
+    }
+
+    pub fn decode(_: &[u8]) -> Option<String> {
+        None
+    }
+}
+
+#[cfg(all(test, not(windows)))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_command_gives_its_words() {
+        let o = output(Command::new("sh").args(["-c", "cat; echo err >&2; exit 3"]), Some("안녕".as_bytes()), Duration::from_secs(5)).unwrap();
+        assert_eq!((o.code, o.out.as_str(), o.err.trim()), (3, "안녕", "err"));
+    }
+
+    #[test]
+    fn children_go_with_it() {
+        let t = Instant::now();
+        let r = output(Command::new("sh").args(["-c", "sleep 30 & sleep 30"]), None, Duration::from_millis(200));
+        assert!(r.is_err() && t.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn programs_are_found_on_the_path() {
+        assert!(find("sh", &[]).is_some());
+        assert!(find("no-such-program-here", &[]).is_none());
+    }
+}

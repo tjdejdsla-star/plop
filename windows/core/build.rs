@@ -1,0 +1,148 @@
+//! 화면·지시문·사전·분배표를 실행 파일에 담는다. 원본은 server/ 한 벌뿐이고 여기서는 고치지 않고 옮겨 담기만 한다.
+//!
+//! - web/page.html 의 `/* piece 이름 */` 자리에 조각을 넣어 화면 한 장을 만든다(server/page.py 와 같은 일).
+//! - 보이는 글의 Mac 을 PC 로 바꾼다(build/words.rs).
+//! - 글은 gzip 으로 줄여 담는다. 브라우저에는 줄인 그대로 보내므로 서버가 다시 줄이지 않는다.
+#[path = "build/words.rs"]
+mod words;
+
+use flate2::{write::GzEncoder, Compression};
+use std::fmt::Write as _;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::{env, fs};
+
+/// desktop.js 와 desktop.css 는 web/desktop/ 의 조각을 이은 것이다(server/page.py 의 JOINED 와 같게).
+const JOINED: [(&str, &[&str]); 3] = [
+    (
+        "desktop.js",
+        &[
+            "core",
+            "navigation",
+            "live",
+            "water",
+            "home",
+            "conversation",
+            "inspector",
+            "tools",
+            "auto",
+            "memo",
+            "spot",
+            "settings",
+            "commands",
+            "actions",
+            "start",
+        ],
+    ),
+    ("desktop.css", &["layout", "conversation", "inspector", "tools", "studio"]),
+    ("desktop-outside.css", &["outside"]),
+];
+
+struct Out {
+    dir: PathBuf,
+    table: String,
+    n: usize,
+}
+
+impl Out {
+    /// 파일 하나를 담는다. pack 이면 gzip 으로.
+    fn put(&mut self, name: &str, data: &[u8], pack: bool) {
+        let file = self.dir.join(format!("a{}", self.n));
+        self.n += 1;
+        let body = if pack {
+            let mut e = GzEncoder::new(Vec::new(), Compression::best());
+            e.write_all(data).unwrap();
+            e.finish().unwrap()
+        } else {
+            data.to_vec()
+        };
+        fs::write(&file, body).unwrap();
+        writeln!(self.table, "    Asset {{ name: {name:?}, gz: {pack}, data: include_bytes!({:?}) }},", file.display().to_string()).unwrap();
+    }
+}
+
+fn read(p: &Path) -> String {
+    fs::read_to_string(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+}
+
+/// 조각 하나의 글. 이은 조각이면 차례로 붙인다.
+fn piece(web: &Path, name: &str) -> String {
+    match JOINED.iter().find(|(n, _)| *n == name) {
+        Some((_, parts)) => {
+            let ext = name.rsplit('.').next().unwrap();
+            parts.iter().map(|p| read(&web.join("desktop").join(format!("{p}.{ext}")))).collect()
+        }
+        None => read(&web.join(name)),
+    }
+}
+
+/// `/* piece 이름 */` 또는 `// piece 이름` 줄에서 (앞머리, 이름, 꼬리)
+fn piece_line(line: &str) -> Option<(&str, &str, &str)> {
+    let (head, rest) = if let Some(r) = line.strip_prefix("/* piece ") { ("/*", r) } else { ("//", line.strip_prefix("// piece ")?) };
+    let (name, tail) = match rest.strip_suffix(" */") {
+        Some(n) => (n, " */"),
+        None => (rest, ""),
+    };
+    (!name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || "._-".contains(c))).then_some((head, name, tail))
+}
+
+fn page(web: &Path) -> String {
+    let mut out = String::new();
+    for line in read(&web.join("page.html")).split_inclusive('\n') {
+        match piece_line(line.trim_end_matches('\n')) {
+            Some((head, name, tail)) => {
+                write!(out, "{head} start {name}{tail}\n{}{head} end {name}{tail}\n", piece(web, name)).unwrap();
+            }
+            None => out.push_str(line),
+        }
+    }
+    out
+}
+
+/// 폴더 안의 파일을 이름 차례로.
+fn files(dir: &Path) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = fs::read_dir(dir).map(|d| d.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect()).unwrap_or_default();
+    v.sort();
+    v
+}
+
+fn name_of(p: &Path) -> String {
+    p.file_name().unwrap().to_string_lossy().into_owned()
+}
+
+fn main() {
+    let here = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap());
+    let server = here.join("../../server");
+    let web = server.join("web");
+    println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=build");
+    for d in ["web", "prompts", "locales", "cards.json"] {
+        println!("cargo:rerun-if-changed={}", server.join(d).display());
+    }
+    let mut out = Out { dir: PathBuf::from(env::var_os("OUT_DIR").unwrap()), table: String::new(), n: 0 };
+
+    out.put("index.html", words::screen(&page(&web)).as_bytes(), true);
+    for name in ["direct.html", "direct_panel.js", "keys.html", "link.html", "pair.html"] {
+        out.put(name, words::screen(&read(&web.join(name))).as_bytes(), true);
+    }
+    for p in files(&web.join("welcome")) {
+        out.put(&format!("welcome/{}", name_of(&p)), words::screen(&read(&p)).as_bytes(), true);
+    }
+    // 이미 줄어 있는 것은 그대로 담는다
+    for d in ["fonts", "sounds"] {
+        for p in files(&web.join(d)) {
+            out.put(&format!("{d}/{}", name_of(&p)), &fs::read(&p).unwrap(), d == "sounds");
+        }
+    }
+    for p in files(&server.join("prompts")) {
+        out.put(&format!("prompts/{}", name_of(&p)), words::text(&read(&p)).as_bytes(), true);
+    }
+    out.put("cards.json", read(&server.join("cards.json")).as_bytes(), true);
+    for p in files(&server.join("locales")) {
+        let name = name_of(&p);
+        if !name.starts_with('_') {
+            out.put(&format!("locales/{name}"), words::dictionary(&read(&p)).as_bytes(), true);
+        }
+    }
+    fs::write(out.dir.join("assets.rs"), format!("pub static ASSETS: &[Asset] = &[\n{}];\n", out.table)).unwrap();
+}

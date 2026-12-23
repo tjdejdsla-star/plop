@@ -1,0 +1,165 @@
+//! 여기저기서 쓰는 작은 도구. 글자는 바이트가 아니라 글자 수로 센다(한글).
+use chrono::{Local, TimeZone};
+use serde_json::Value;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// 지금(초).
+pub fn now() -> f64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
+}
+
+/// 이 컴퓨터의 시각으로 쓴다. `fmt("%H:%M", at)`
+pub fn fmt(pattern: &str, at: f64) -> String {
+    match Local.timestamp_opt(at.floor() as i64, 0).earliest() {
+        Some(t) => t.format(pattern).to_string(),
+        None => String::new(),
+    }
+}
+
+pub fn hm(at: f64) -> String {
+    fmt("%H:%M", at)
+}
+
+pub fn day(at: f64) -> String {
+    fmt("%Y-%m-%d", at)
+}
+
+pub fn today() -> String {
+    day(now())
+}
+
+/// 그날 0시(초).
+pub fn midnight(at: f64) -> f64 {
+    let t = Local.timestamp_opt(at as i64, 0).earliest().unwrap_or_else(Local::now);
+    t.date_naive().and_hms_opt(0, 0, 0).and_then(|d| Local.from_local_datetime(&d).earliest()).map(|d| d.timestamp() as f64).unwrap_or(at)
+}
+
+/// 글자 n 개까지. 넘으면 뒤를 자르고 … 를 붙여 모두 n 개가 되게 한다.
+pub fn cut(s: &str, n: usize) -> String {
+    if s.chars().count() <= n {
+        return s.to_string();
+    }
+    let mut out: String = s.chars().take(n.saturating_sub(1)).collect();
+    out.truncate(out.trim_end().len());
+    out.push('…');
+    out
+}
+
+/// 앞에서 글자 n 개(… 없이).
+pub fn head(s: &str, n: usize) -> String {
+    s.chars().take(n).collect()
+}
+
+/// 빈칸과 줄바꿈을 한 칸으로.
+pub fn one_line(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// 파이썬의 참·거짓.
+pub fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().map(|x| x != 0.0).unwrap_or(true),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(a) => !a.is_empty(),
+        Value::Object(o) => !o.is_empty(),
+    }
+}
+
+/// 값에서 글(글이 아니면 빈 글).
+pub fn st(v: &Value) -> &str {
+    v.as_str().unwrap_or("")
+}
+
+pub fn int(v: &Value) -> i64 {
+    match v {
+        Value::Number(n) => n.as_i64().or_else(|| n.as_f64().map(|x| x as i64)).unwrap_or(0),
+        Value::Bool(b) => *b as i64,
+        Value::String(s) => s.trim().parse().unwrap_or(0),
+        _ => 0,
+    }
+}
+
+pub fn num(v: &Value) -> f64 {
+    match v {
+        Value::Number(n) => n.as_f64().unwrap_or(0.0),
+        Value::Bool(b) => *b as i64 as f64,
+        Value::String(s) => s.trim().parse().unwrap_or(0.0),
+        _ => 0.0,
+    }
+}
+
+/// JSON 글을 푼다. 틀리면 Null.
+pub fn parse(s: &str) -> Value {
+    serde_json::from_str(s).unwrap_or(Value::Null)
+}
+
+/// 무작위 글자(16진수 n 글자).
+pub fn token(n: usize) -> String {
+    let mut b = vec![0u8; n.div_ceil(2)];
+    let _ = getrandom::fill(&mut b);
+    let mut s: String = b.iter().map(|x| format!("{x:02x}")).collect();
+    s.truncate(n);
+    s
+}
+
+pub fn sha256_hex(data: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// 받침이 있나(한글이 아니면 숫자·영문 읽는 소리로 어림).
+pub fn jong(word: &str) -> bool {
+    match word.trim_end().chars().last() {
+        Some(c) if ('가'..='힣').contains(&c) => (c as u32 - 0xAC00) % 28 != 0,
+        Some(c) => matches!(c.to_ascii_lowercase(), '0' | '1' | '3' | '6' | '7' | '8' | 'l' | 'm' | 'n'),
+        None => false,
+    }
+}
+
+/// 파일을 통째로 바꿔 쓴다(쓰다 꺼져도 앞의 것이 남는다).
+pub fn write_file(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension(format!("tmp-{}", token(6)));
+    std::fs::write(&tmp, data)?;
+    let mut last = None;
+    for wait in [0u64, 20, 60, 150, 300] {
+        // 윈도우에서는 백신이나 다른 프로그램이 잠깐 쥐고 있으면 바꾸기가 거절된다
+        std::thread::sleep(std::time::Duration::from_millis(wait));
+        match std::fs::rename(&tmp, path) {
+            Ok(()) => return Ok(()),
+            Err(e) => last = Some(e),
+        }
+    }
+    let _ = std::fs::remove_file(&tmp);
+    Err(last.unwrap())
+}
+
+/// 한 줄 기록(자료 폴더의 plop.log). 받은 글 내용은 적지 않는다.
+pub fn log(line: &str) {
+    crate::logs::line(line);
+}
+
+#[macro_export]
+macro_rules! note {
+    ($($t:tt)*) => { $crate::util::log(&format!($($t)*)) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn cuts_by_letters() {
+        assert_eq!(cut("가나다라마", 5), "가나다라마");
+        assert_eq!(cut("가나다라마바", 5), "가나다라…");
+        assert_eq!(one_line(" a\n b  c "), "a b c");
+    }
+    #[test]
+    fn final_consonant() {
+        assert!(jong("일"));
+        assert!(!jong("메모"));
+    }
+}
