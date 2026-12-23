@@ -10679,7 +10679,7 @@ function memoHTML(m){ if(S.memoSeg==='past') S.memoSeg='applied'; const {items,o
     else if(msg==='folded'&&!q) bar=(S.clrAsk?`<div class="mfbar ask"><span>보관한 메모 ${items.length}개를 지울까요? 최근 삭제된 항목에 30일 동안 있어요.</span><button class="btn w sm" data-act="mclr" data-v="no">취소</button><button class="btn k sm" data-act="mclr" data-v="ok">지우기</button></div>`:`<div class="mfbar"><span>보관한 메모는 plop 이 다시 꺼내지 않아요.</span><button class="lnk" data-act="mclr" data-v="ask">모두 지우기</button></div>`); }
   const oc=out&&msg==='kept'?`<button class="out${sel&&sel.id===out.id?' cur':''}" data-act="pick" data-v="memo:${out.id}"><span class="oh"><i class="m-full"></i>plop 의 제안</span><b class="ot">${esc(out.title)}</b><span class="oa">${esc(out.ask)}</span></button>`:'';
   return `<div class="pg memo"><div class="bd">${head}<div class="lpad">${oc}${bar}<div class="rows">${list}</div></div></div></div>`; }
-function memoOneHTML(id,m){ const x=memoBy(id); if(!x) return `<div class="pg">${DH('메모','',null,true)}<div class="bd">${empty('고른 메모가 없어요')}</div></div>`;
+function memoOneHTML(id,m){ const x=memoBy(id); if(!x) return `<div class="pg">${DH('메모','',null,!m.deep)}<div class="bd">${empty('고른 메모가 없어요')}</div></div>`;
   if(S.memoEdit===x.id) return memoEditHTML(x,m);
   const rm=x.state!=='applied'&&x.remind?x.remind:null;
   const pick=memoPick(x).filter(p=>!(rm&&p[0]==='remind'));   // 822 적용하기 = 누가 할지 고르기 (몸으로 하는 걸음이면 알려 주기 하나). 알림을 걸어 둔 메모엔 알려 주기를 또 그리지 않는다
@@ -10713,10 +10713,10 @@ function memoEditSave(id){ const x=memoBy(id); if(!x) return; const t=String(ED[
   const done=()=>{ S.memoEdit=null; delete ED['met:'+id]; delete ED['meb:'+id]; };
   if(!Object.keys(body).length){ done(); render(false); return; }
   post('/memos/'+id+'/edit',body,15000).then(r=>{ if(r&&r.ok===false){ wToast(r.why||'고치지 못했어요'); return; } done(); if(body.title) x.title=body.title; if('text' in body) x.say=body.text; render(false); wToast('고쳤어요'); memoLoad(true); },()=>wToast('고치지 못했어요. 잠시 뒤에 다시 해 주세요')); }
-function sugOneHTML(id,m){ const x=S.sugs.find(s=>s.id===id); if(!x) return `<div class="pg">${DH('','',null,true)}<div class="bd"></div></div>`;
+function sugOneHTML(id,m){ const x=S.sugs.find(s=>s.id===id); if(!x) return `<div class="pg">${DH('','',null,!m.deep)}<div class="bd"></div></div>`;
   const main=`<div class="meta"><span>${esc(x.kind)}${x.source?' · '+esc(x.source):''}</span><span class="sp"></span>${x.url?`<button data-act="url" data-v="${esc(x.url)}">원본</button>`:''}</div><h2 class="dt">${esc(x.title)}</h2><p class="lab">plop 이 찾은 까닭</p><p class="gist">${esc(x.why)}</p>${kv([['쓸 곳',esc(x.p)],['해 본다면',esc(x.apply)]])}`;
   const choices=`<div class="memo-choices"><button class="btn w" data-act="sug" data-a="hide" data-id="${x.id}">관심 없음</button><button class="btn k" data-act="sug" data-a="keep" data-id="${x.id}">담기</button></div>`;
-  return `<div class="pg mm">${DH('plop 이 찾아 온 것','',null,true)}<div class="bd">${body2(m,main+choices,`<p class="lab">고르면</p><ul class="plain"><li><b>담기</b><span>메모로 들어와요. plop 이 곱씹다 때가 되면 꺼내 물어요.</span></li><li><b>관심 없음</b><span>비슷한 건 덜 찾아와요. 바로 되돌릴 수 있어요.</span></li></ul>`)}</div></div>`; }
+  return `<div class="pg mm">${DH('plop 이 찾아 온 것','',null,!m.deep)}<div class="bd">${body2(m,main+choices,`<p class="lab">고르면</p><ul class="plain"><li><b>담기</b><span>메모로 들어와요. plop 이 곱씹다 때가 되면 꺼내 물어요.</span></li><li><b>관심 없음</b><span>비슷한 건 덜 찾아와요. 바로 되돌릴 수 있어요.</span></li></ul>`)}</div></div>`; }
 
 /* ---------- 줄 · 결과 ---------- */
 const STW={d:'done',r:'run',w:'wait'};
@@ -10849,7 +10849,7 @@ function thumb(x){ const k=x.k; if(x.thumb) return `<span class="thm img"><img s
 function pvBig(x){ const k=x.k; if(x.thumb) return `<img src="${esc(x.thumb)}" alt="">`; return k==='sound'?`<span class="wave">${Array.from({length:40},(_,i)=>`<i style="height:${16+Math.round(Math.abs(Math.sin(i*1.7))*56)}%"></i>`).join('')}</span>`:k==='font'?'<span class="glyph">가나다</span>':k==='app'?'<span class="phone"><i></i></span>':k==='sian'?'<span class="sgrid"><i></i><i></i><i></i><i></i></span>':'<span class="lines"><i></i><i></i><i></i><i></i></span>'; }
 function madeHTML(m){ if(!MSEG[S.madeSeg]) S.madeSeg='all'; const A=made().filter(inMPj); if(!(new Set(A.map(mkind)).size>1&&A.length>8)) S.madeSeg='all'; const L=A.filter(inMSeg), sel=selOf('made');
   return `<div class="pg made"><div class="bd">${LH((S.madePj?esc(PN(S.madePj))+' · ':'')+'만든 것','',srchB())}${new Set(A.map(mkind)).size>1&&A.length>8?tabs('mdseg',S.madeSeg,Object.entries(MSEG).map(([k,v])=>[k,v,A.filter(x=>k==='all'||mkind(x)===k).length||'']),'만든 것 칸'):''}<div class="lpad"><div class="rows">${L.map(o=>`<button class="row th${sel&&String(sel.id)===String(o.id)?' cur':''}" data-act="pick" data-v="made:${o.id}">${thumb(o)}<span class="tx"><span class="tt">${esc(o.t)}</span><span class="lt">${esc([o.kl,o.p,o.d].filter(Boolean).join(' · '))}</span></span></button>`).join('')||empty('파일로 남은 결과가 아직 없어요<br>그림·글·화면을 만든 일이 끝나면 여기에 모여요')}</div></div></div>${dockFoot()}</div>`; }
-function madeOneHTML(id,m){ const x=made().find(o=>String(o.id)===String(id)); if(!x&&String(id)==='') return '<div class="pg"></div>'; if(!x) return `<div class="pg">${DH('만든 것','',null,true)}<div class="bd">${empty('고른 것이 없어요')}</div></div>`;
+function madeOneHTML(id,m){ const x=made().find(o=>String(o.id)===String(id)); if(!x&&String(id)==='') return '<div class="pg"></div>'; if(!x) return `<div class="pg">${DH('만든 것','',null,!m.deep)}<div class="bd">${empty('고른 것이 없어요')}</div></div>`;
   const main=`<div class="pvb k-${x.k}${x.thumb?' img':''}" data-act="dopen" data-id="${x.id}" role="button" tabindex="0" aria-label="결과 열기">${pvBig(x)}</div><p class="crumb2">${esc([x.kl,PN(x.p)].filter(Boolean).join(' · '))}</p><h2 class="dt">${esc(x.t)}</h2>${x.x?`<p class="gist">${esc(x.x)}</p>`:''}`;
   const [mT,mB]=place(m,`<button class="btn k" data-act="dopen" data-id="${x.id}">결과 보기</button>`);
   return `<div class="pg md1">${DH('만든 것','',mT,!m.deep)}<div class="bd">${body2(m,main,`<p class="lab">이 결과</p>${kv([['프로젝트',esc(PN(x.p))],['만든 날',esc(x.d)],['종류',esc(x.kl)]])}`)}</div>${foot('',mB)}</div>`; }
@@ -10885,7 +10885,7 @@ function memAutoHTML(m){ const M=s3M&&s3M.id?s3M:null;
   const L=s3ML||[], P=L.filter(x=>x.kind==='project'), ME=L.find(x=>x.kind==='me')||{};
   const r=(id,t,n)=>`<button class="row ar" data-act="memopen" data-v="${esc(id)}"><span class="tx"><span class="tt">${esc(t)}</span></span><span class="src">${+n?`<span class="memn">${esc(n+'줄')}</span>`:''}${ic('chev')}</span></button>`;
   const main=`<p class="crumb2">내 기능</p><h2 class="dt">나를 기억하기</h2><div class="rows memrows">${r('me','나',ME.n)}</div>${P.length?sl('프로젝트 기억')+`<div class="rows memrows">${P.map(x=>r(x.id,s3Name(x.title||''),x.n)).join('')}</div>`:s3ML===undefined?'<p class="quiet">불러오는 중이에요</p>':''}`;
-  return `<div class="pg au1 memp">${DH('','','',true)}<div class="bd"><div class="dw one"><div class="dm">${main}</div></div></div></div>`; }
+  return `<div class="pg au1 memp">${DH('','','',!m.deep)}<div class="bd"><div class="dw one"><div class="dm">${main}</div></div></div></div>`; }
 function goMem(){ S.autoSeg='addon'; S.sel.auto='auto:addon:__mem'; s3M=null; s3ML=null; go('auto'); }
 
 /* ---------- 프로젝트 ---------- */
@@ -10893,7 +10893,7 @@ function goMem(){ S.autoSeg='addon'; S.sel.auto='auto:addon:__mem'; s3M=null; s3
 
 /* ---------- 내 차례 ---------- */
 // piece inbox-view.js
-function askOneHTML(id,m){ const a=looseAsks().find(x=>String(x.id)===String(id)); if(!a) return `<div class="pg">${DH('확인','',null,true)}<div class="bd">${empty('이미 답한 확인이에요')}</div></div>`;
+function askOneHTML(id,m){ const a=looseAsks().find(x=>String(x.id)===String(id)); if(!a) return `<div class="pg">${DH('확인','',null,!m.deep)}<div class="bd">${empty('이미 답한 확인이에요')}</div></div>`;
   const origin=a.from||a.agent, source=origin&&(a.title===origin||a.title?.includes("'"+origin+"'"))?'':origin;
   const main=`${source&&source!=='확인'?`<p class="crumb2">${esc(source)}</p>`:''}<h2 class="dt">${esc(a.title||'확인')}</h2>${a.say&&a.say!==a.title?`<p class="gist">${esc(a.say)}</p>`:''}${kv([['하려는 일',esc(a.what||'')],['까닭',esc(a.why||'')]])}`;
   const [tA,bA]=place(m,a.mac?'':knum(askBtns(a)));

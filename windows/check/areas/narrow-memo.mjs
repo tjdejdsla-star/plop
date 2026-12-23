@@ -240,6 +240,8 @@ async function finding(t) {
     await t.press(row(FOUND[1].title));
     await t.press(`${PANE} [data-act="sug"][data-a="hide"]`);
     await goTab(t, 'memo');
+    await t.press(`${PANE} ${act('back')}`);
+    await t.press(row(FOUND[0].title));
     await t.gone(row(FOUND[1].title));
     await t.press(`${PANE} ${act('sughid')}`);
     await t.press(`${PANE} .mhid .hrow button`);

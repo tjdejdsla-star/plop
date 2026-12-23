@@ -13,6 +13,7 @@ const SIGNALS = { mail: '새 메일이 오면', calendar: '일정이 다가오�
 export async function run(t) {
   await t.start();
   await segments(t);
+  await memory(t);
   await booking(t);
   await watching(t);
 }
@@ -32,6 +33,20 @@ async function segments(t) {
       await t.same(() => t.attr(seg(v), 'aria-selected'), 'true', `${v} 칸이 켜지지 않아요`);
       await t.sees(words);
     }
+  });
+}
+
+async function memory(t) {
+  await t.check('내 기능의 나를 기억하기: 누르면 기억이 나오고, 그 안의 나를 누르면 적는 칸이 나오고, 뒤로 두 번이면 돌아옴', async () => {
+    const mine = `${PANE} ${act('pick', 'auto:addon:__mem')}`;
+    await auto(t);
+    await t.press(seg('addon'));
+    await t.press(mine);
+    await t.press(`${PANE} ${act('memopen', 'me')}`);
+    await t.sees(`${PANE} .memta`);
+    await t.press(`${PANE} ${act('memhome')}`);
+    await t.press(`${PANE} ${act('back')}`);
+    await t.sees(mine);
   });
 }
 
