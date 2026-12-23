@@ -5,6 +5,8 @@ import SwiftUI
 /// 결과물의 미리보기. 하나면 크게, 여럿이면 옆으로 넘긴다. 누르면 크게 본다.
 struct ShowStrip: View {
     let shows: [Show]
+    /// 둘레의 여백. 여럿일 때 그만큼 더 나가 카드나 화면의 끝까지 이어진다.
+    var bleed: CGFloat = Space.large
     @Environment(\.go) private var go
     @State private var room: CGFloat = 0
 
@@ -16,7 +18,8 @@ struct ShowStrip: View {
                 HStack(alignment: .top, spacing: Space.small) { ForEach(shows) { tile($0, width: 150, height: 112) } }
             }
             .scrollIndicators(.never)
-            .scrollClipDisabled()
+            .contentMargins(.horizontal, bleed, for: .scrollContent)
+            .padding(.horizontal, -bleed)
         }
     }
 
@@ -30,12 +33,7 @@ struct ShowStrip: View {
 
     private func tile(_ show: Show, width: CGFloat?, height: CGFloat) -> some View {
         Button { go(.show(show)) } label: {
-            VStack(alignment: .leading, spacing: Space.tight) {
-                ShowFace(show: show, width: width, height: height, isWide: width == nil && !isNarrow)
-                if let caption = show.caption ?? (show.isPicture ? show.name : nil) { Text(caption).type(.sub).foregroundStyle(Tone.faint).lineLimit(2).multilineTextAlignment(.leading) }
-            }
-            .frame(width: width, alignment: .leading)
-            .contentShape(Rectangle())
+            ShowTile(show: show, width: width, height: height, isWide: width == nil && !isNarrow).contentShape(Rectangle())
         }
         .buttonStyle(DimStyle())
         .accessibilityLabel(show.title)
@@ -51,14 +49,34 @@ nonisolated extension Show {
     var isSheet: Bool { kind == .page || kind == .pdf }
 }
 
+/// 작은 그림과 그 설명. 설명이 없으면 이름을 적는다.
+private struct ShowTile: View {
+    let show: Show
+    let width: CGFloat?
+    let height: CGFloat
+    let isWide: Bool
+    @State private var isLost = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.tight) {
+            ShowFace(show: show, width: width, height: height, isWide: isWide, isLost: $isLost)
+            // 그림이 없으면 이름은 이미 그 자리에 적혔다
+            if let caption = show.caption ?? (show.isPicture && !isLost ? show.name : nil) {
+                Text(caption).type(.sub).foregroundStyle(Tone.faint).lineLimit(2).multilineTextAlignment(.leading)
+            }
+        }
+        .frame(width: width, alignment: .leading)
+    }
+}
+
 /// 결과물 하나의 작은 그림. 그림이 없으면 갈래와 이름.
 struct ShowFace: View {
     let show: Show
     let width: CGFloat?
     let height: CGFloat
-    var isWide = false
+    let isWide: Bool
     /// 본체에 그림이 없었다. 빈 네모를 두지 않고 이름만 적는다.
-    @State private var isLost = false
+    @Binding var isLost: Bool
 
     var body: some View {
         switch show.kind {

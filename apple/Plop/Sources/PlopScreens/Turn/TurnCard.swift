@@ -90,7 +90,7 @@ private struct TurnFace: View {
     @ViewBuilder private var facts: some View {
         if let clash = need.clash { ClashLine(clash: clash) }
         if let card = need.card { NewsFace(card: card) }
-        if !need.shows.isEmpty { ShowStrip(shows: need.shows) }
+        if !need.shows.isEmpty { ShowStrip(shows: need.shows, bleed: look == .small ? Space.medium : Space.large) }
         if need.place != nil && need.place != need.line || need.web != nil { PlaceLine(need: need) }
         if let exact = need.exact { ExactFold(exact: exact) }
     }
