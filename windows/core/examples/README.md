@@ -98,10 +98,10 @@ Mac 판에는 없던 주소도 여기서 눌러 볼 수 있다.
 ```sh
 cargo run --example demo --features practice -- /tmp/a 8931
 cargo run --example demo --features practice -- /tmp/b 8932 --phone --empty --ai ready
-curl -X POST -d '{}' http://127.0.0.1:8932/internal/link/pair     # pairing.qr 의 글을 받는다. 10분, 한 번
+curl -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8932/internal/link/pair     # pairing.qr 의 글을 받는다. 10분, 한 번
 ```
 
-그 글의 끝에 `&l=127.0.0.1:47822`(b 가 연 문. 47821 은 진짜 plop 의 것이다)을 붙여 a 의 `POST /peers {"qr": "…"}` 에 보낸다. 보기 plop 은 중계를 쓰지 않는다.
+b 가 연 문은 `GET http://127.0.0.1:8932/internal/link` 의 `lan.port` 다(켤 때마다 다르다. 47821 은 진짜 plop 의 문이니 쓰지 않는다). 그 글의 `&l=` 뒤를 `127.0.0.1:그 문`으로 바꿔 a 의 `POST /peers {"qr": "…"}` 에 보낸다. 보기 plop 은 중계를 쓰지 않는다.
 
 가짜 `gh` 는 GitHub 에 닿지 않는다. PR 12·15번과 이슈, 검사, 댓글, 로그인 코드가 모두 지어낸 것이고, 새로 만든 PR 은 이 폴더 안에만 남는다. `DEMO_FORK=1` 을 주고 켜면 옮겨 온 저장소인 척해서, 어디에 낼지 고르는 화면이 나온다.
 
