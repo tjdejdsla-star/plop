@@ -1,29 +1,43 @@
 import SwiftUI
 
-/// plop 의 표식: 기울어진 고리를 도는 여섯 방울. 값이 바뀔 때마다 한 바퀴 돈다.
+/// plop 의 표식: 기울어진 고리를 도는 여섯 방울.
 public struct WaterLogo: View {
-    @Environment(\.accessibilityReduceMotion) private var isCalm
-    @State private var turned = 0.0
-    private let height: Double, spin: Int
+    /// 반 바퀴만 돌아도 거의 제 모양이라 어디서 멈춰도 표식이다.
+    public enum Turn: Sendable { case whole, half }
 
-    /// 높이와, 바뀔 때마다 한 바퀴 돌 값.
-    public init(height: Double = 22, spin: Int = 0) { (self.height, self.spin) = (height, spin) }
+    @Environment(\.accessibilityReduceMotion) private var isCalm
+    @State private var turned: Double
+    private let height: Double, spin: Int, turn: Turn
+
+    /// spin 이 바뀔 때마다 한 바퀴나 반 바퀴 돈다.
+    public init(height: Double = 22, spin: Int = 0, turn: Turn = .whole) {
+        (self.height, self.spin, self.turn) = (height, spin, turn)
+        _turned = State(initialValue: 0)
+    }
+    /// 돌다가 멈춘 모습.
+    init(height: Double, at part: Double) {
+        (self.height, spin, turn) = (height, 0, .whole)
+        _turned = State(initialValue: part)
+    }
 
     public var body: some View {
         Ring(turned: turned)
-            .fill(.primary)
             .frame(width: height * Ring.box.width / Ring.box.height, height: height)
-            .onChange(of: spin) { if !isCalm { withAnimation(Animation(Lap())) { turned += 1 } } }
+            .onChange(of: spin) {
+                guard !isCalm else { return }
+                withAnimation(Animation(Lap(length: turn == .whole ? 1.35 : 0.9))) { turned += turn == .whole ? 1 : 0.5 }
+            }
             .accessibilityHidden(true)
     }
 }
 
-/// 앞뒤 18%만 부드럽게 빨라지고 느려지는 한 바퀴.
+/// 앞뒤 18%만 부드럽게 빨라지고 느려진다.
 private nonisolated struct Lap: CustomAnimation {
-    private static let length = 1.35, ramp = 0.18
+    private static let ramp = 0.18
+    let length: Double
 
     func animate<V: VectorArithmetic>(value: V, time: TimeInterval, context: inout AnimationContext<V>) -> V? {
-        let t = time / Self.length
+        let t = time / length
         guard t < 1 else { return nil }
         let speed = 1 / (1 - Self.ramp), edge = min(t, 1 - t)
         let part = edge < Self.ramp ? edge * edge * speed / Self.ramp / 2 : speed * (edge - Self.ramp / 2)

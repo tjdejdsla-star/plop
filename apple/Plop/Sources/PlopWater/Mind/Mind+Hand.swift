@@ -24,13 +24,15 @@ nonisolated extension Mind {
     }
     mutating func pull(to place: Point) {
         guard var now = grip else { return }
+        // 맡긴 말이 들어가거나 나뉘는 도중에는 끌리지 않는다.
+        let isFree = !isBusy || doing?.situation == .finishing
         if !now.isDragging, (place - now.start).length > 10 {
             now.isDragging = true
             stopHearing()
-            felt.append(.scene(.trail))
+            if isFree { felt.append(.scene(.trail)) }
         }
         grip = now
-        guard now.isDragging else { return }
+        guard now.isDragging, isFree else { return }
         let stage = water.stage, walls = stage.walls, low = max(walls.top + 74, stage.fieldTop - 28)
         let to = place - now.off, held = Point(to.x.held(walls.left + 24, walls.right - 24), to.y.held(walls.top + 74, low))
         water.drag(to: held - stage.home)
@@ -49,13 +51,15 @@ nonisolated extension Mind {
     mutating func tap(_ place: Point) {
         guard isHere else { return }
         guard isTouching(place) else {
-            guard !isBusy, saying == .nothing, !water.hasDropsOut else { return }
+            guard !isBusy, saying == .nothing, !water.hasDropsOut, water.ear.kind == nil else { return }
             water.visit(place)
             felt.append(.hand(0.3))
             return
         }
         if var answer = kept, letters == nil, saying == .nothing {
             answer.isPinned = true
+            water.kick(1.6)
+            water.push(0, -30)
             breatheOut(answer)
         } else if bubble?.isClosing == false {
             takeBack(isQuiet: false)

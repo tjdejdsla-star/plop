@@ -11,6 +11,7 @@ final class Painter: NSObject, CAMetalDisplayLinkDelegate {
     /// 화면이 앞에 있고 가려지지 않았다.
     var isVisible = false { didSet { if isVisible != oldValue { wake() } } }
     var isDark = false { didSet { if isDark != oldValue { wake() } } }
+    var paper: SIMD3<Float>? { didSet { if paper != oldValue { wake() } } }
 
     private let renderer: WaterRenderer, water: WaterDirector
     private var link: CAMetalDisplayLink?
@@ -61,7 +62,7 @@ final class Painter: NSObject, CAMetalDisplayLinkDelegate {
         water.advance(last.map { now - $0 } ?? 1 / 120)
         last = now
         let scale = layer.contentsScale, size = CGSize(width: Double(texture.width) / scale, height: Double(texture.height) / scale)
-        let scene = water.scene(size: size, scale: scale, isDark: isDark)
+        let scene = water.scene(size: size, scale: scale, isDark: isDark, paper: paper)
         renderer.draw(scene, waves: water.mind.water.ripples, behind: water.glimpses(on: renderer.device), into: texture) { buffer in
             buffer.present(update.drawable)
         }

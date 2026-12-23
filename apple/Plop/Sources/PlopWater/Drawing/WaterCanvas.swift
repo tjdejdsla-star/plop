@@ -3,11 +3,10 @@ import SwiftUI
 /// 물을 그리는 판을 화면에 얹는다. 창이 가려지거나 앱이 뒤로 가면 멈춘다.
 #if os(macOS)
 struct WaterCanvas: NSViewRepresentable {
-    @Environment(\.colorScheme) private var scheme
-    let water: WaterDirector
+    let water: WaterDirector, paper: Color?
 
     func makeNSView(context: Context) -> Sheet { Sheet(Painter(water)) }
-    func updateNSView(_ sheet: Sheet, context: Context) { sheet.painter?.isDark = scheme == .dark }
+    func updateNSView(_ sheet: Sheet, context: Context) { sheet.painter?.dress(context.environment, paper) }
     static func dismantleNSView(_ sheet: Sheet, coordinator: ()) { sheet.painter?.stop() }
 
     final class Sheet: NSView {
@@ -42,14 +41,12 @@ struct WaterCanvas: NSViewRepresentable {
 }
 #else
 struct WaterCanvas: UIViewRepresentable {
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.scenePhase) private var phase
-    let water: WaterDirector
+    let water: WaterDirector, paper: Color?
 
     func makeUIView(context: Context) -> Sheet { Sheet(Painter(water)) }
     func updateUIView(_ sheet: Sheet, context: Context) {
-        sheet.painter?.isDark = scheme == .dark
-        sheet.isInFront = phase == .active
+        sheet.painter?.dress(context.environment, paper)
+        sheet.isInFront = context.environment.scenePhase == .active
     }
     static func dismantleUIView(_ sheet: Sheet, coordinator: ()) { sheet.painter?.stop() }
 
@@ -78,3 +75,11 @@ struct WaterCanvas: UIViewRepresentable {
     }
 }
 #endif
+
+private extension Painter {
+    /// 화면의 밝기와 바탕 색을 따른다.
+    func dress(_ around: EnvironmentValues, _ color: Color?) {
+        isDark = around.colorScheme == .dark
+        paper = color.map { let c = $0.resolve(in: around); return SIMD3(c.red, c.green, c.blue) }
+    }
+}

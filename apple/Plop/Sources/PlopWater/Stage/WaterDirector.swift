@@ -123,9 +123,17 @@ public final class WaterDirector {
 
     func press(_ place: CGPoint) { mind.press(point(place)); changed() }
     func pull(to place: CGPoint) { mind.pull(to: point(place)) }
-    func release(isTap: Bool) {
-        if !isTap, mind.grip != nil { mind.grip?.isDragging = true }
+    /// place 는 손을 뗀 자리. 손짓이 도중에 끊겼으면 nil 이고, 그때는 톡 친 것으로 치지 않는다.
+    func release(at place: CGPoint?) {
+        if mind.grip == nil { return tap(at: place) }
+        if place == nil { mind.grip?.isDragging = true }
         mind.release()
+        changed()
+    }
+    /// 물방울이 없는 곳을 톡 치면 그쪽으로 작은 방울 하나가 다녀온다.
+    func tap(at place: CGPoint?) {
+        guard let place, !isCalm else { return }
+        mind.tap(point(place))
         changed()
     }
     /// 답을 만지는 동안은 거두지 않는다.
@@ -210,8 +218,8 @@ public final class WaterDirector {
     /// 가만히 숨만 쉰다.
     var isBreathing: Bool { mind.isHere && mind.water.isQuiet && mind.letters == nil && mind.bubble?.isOpen != false && mind.doing == nil }
 
-    func scene(size: CGSize, scale: Double, isDark: Bool) -> WaterScene {
-        var scene = WaterScene(size: Point(size.width, size.height) / unit, pixels: scale * unit, isDark: isDark)
+    func scene(size: CGSize, scale: Double, isDark: Bool, paper: SIMD3<Float>?) -> WaterScene {
+        var scene = WaterScene(size: Point(size.width, size.height) / unit, pixels: scale * unit, isDark: isDark, paper: paper)
         scene.take(mind, tilt: isCalm ? .zero : tilt.value)
         scene.move(by: Point(-sheet.minX, -sheet.minY) / unit)
         return scene

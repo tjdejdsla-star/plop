@@ -1,0 +1,266 @@
+import Foundation
+import Testing
+@testable import PlopWater
+
+/// 무슨 일이 있었는지 알리면 물방울이 알맞은 몸짓을 한다.
+nonisolated struct MindTests {
+    private static let page = Bubble.Plot(at: Point(60, 220), size: Point(240, 60))
+
+    /// 나타나서 자리 잡은 물방울.
+    private func awake(_ seed: Int = 7) -> Mind {
+        var mind = Mind(seed: seed)
+        mind.isWanted = true
+        mind.run(4)
+        return mind
+    }
+    /// 답을 내쉬어 말풍선이 다 열린 물방울.
+    private func talking(_ answer: Mind.Answer = .init(id: 3, letters: 40)) -> Mind {
+        var mind = awake()
+        mind.breatheOut(answer)
+        mind.run(4, page: Self.page)
+        return mind
+    }
+
+    @Test(arguments: [false, true])
+    func it_appears_in_its_place_and_falls_only_where_it_may(canFall: Bool) {
+        var seen: Set<Gesture> = []
+        for seed in 1...8 {
+            var mind = Mind(seed: seed * 104_729)
+            mind.canFall = canFall
+            mind.isWanted = true
+            mind.run(0.05)
+            mind.doing.map { _ = seen.insert($0) }
+            mind.run(3.8)
+            #expect(mind.isWhole && (mind.water.body.at - mind.water.stage.home).length < 6)
+        }
+        #expect(seen == (canFall ? [.arriveSwell, .arriveDrop, .arriveEaves] : [.arriveSwell]))
+    }
+
+    @Test func it_is_back_at_once_after_a_short_absence() {
+        var mind = Mind(seed: 1)
+        mind.isBrief = true
+        mind.isWanted = true
+        mind.run(0.6)
+        #expect(mind.water.body.radius > mind.water.stage.rest * 0.85)
+    }
+
+    @Test func it_shrinks_away_in_place_without_growing_again() {
+        var mind = talking(), last = 1.0
+        mind.isWanted = false
+        mind.run(0.17) {
+            #expect($0.part <= last)
+            last = $0.part
+        }
+        #expect(mind.presence == .gone && mind.bubble == nil && mind.water.drops.isEmpty && last == 0)
+    }
+
+    @Test func an_answer_comes_out_as_one_drop_and_opens_under_the_text() {
+        var mind = awake(), most = 0
+        mind.breatheOut(.init(id: 3, letters: 40))
+        mind.run(4, page: Self.page) { most = max(most, $0.water.drops.count) }
+        #expect(mind.answer?.id == 3 && mind.bubble?.isOpen == true && most == 1 && mind.water.drops.isEmpty && mind.isWhole)
+        #expect(mind.bubble?.size == Self.page.size + 2 * Tuning.Bubble.margin)
+    }
+
+    @Test func tapping_again_takes_the_answer_back_and_leaves_nothing() {
+        var mind = talking(), most = 0
+        mind.tap(mind.water.body.at)
+        mind.run(3) { most = max(most, $0.water.drops.count) }
+        #expect(mind.saying == .nothing && mind.bubble == nil && mind.water.drops.isEmpty && most == 1 && mind.isWhole)
+    }
+
+    @Test func an_unseen_answer_waits_for_a_tap_and_stays_until_the_next() {
+        var mind = awake()
+        mind.kept = .init(id: 9, letters: 4)
+        mind.run(3)
+        #expect(mind.answer == nil)
+        mind.tap(mind.water.body.at)
+        mind.run(15, page: Self.page)
+        #expect(mind.answer?.id == 9 && mind.kept == nil && mind.bubble?.isOpen == true)
+    }
+
+    @Test func an_answer_that_came_by_itself_goes_back_after_it_was_read() {
+        var mind = talking()
+        #expect(mind.answer != nil)
+        mind.run(9)
+        #expect(mind.answer == nil && mind.saying == .nothing && mind.isWhole)
+    }
+
+    @Test func a_new_answer_waits_until_the_old_one_is_inside() {
+        var mind = talking(), ids: [Int] = []
+        mind.breatheOut(.init(id: 4, letters: 10))
+        mind.run(6, page: Self.page) { now in
+            if let id = now.answer?.id, ids.last != id { ids.append(id) }
+            if now.answer?.id == 4, now.bubble?.isClosing == true { Issue.record("옛 말풍선이 아직 남아 있다") }
+        }
+        #expect(ids == [3, 4] && mind.bubble?.isOpen == true)
+    }
+
+    @Test(arguments: 1...8)
+    func a_tap_splits_off_at_most_two_small_drops_that_stay_close(seed: Int) {
+        var mind = awake(seed * 104_729), most = 0, far = 0.0, large = 0.0
+        mind.tap(mind.water.body.at + Point(12, -9))
+        #expect(mind.doing?.rawValue.hasPrefix("burst") == true)
+        mind.run(4) {
+            most = max(most, $0.water.drops.count)
+            for drop in $0.water.drops {
+                far = max(far, (drop.at - $0.water.body.at).length / $0.water.stage.rest)
+                large = max(large, drop.radius / $0.water.stage.rest)
+            }
+        }
+        #expect((1...2).contains(most) && far < 2.4 && large < 0.45 && mind.water.drops.isEmpty && mind.isWhole, "\(most)개, \(far)배 떨어짐, \(large)배 크기")
+    }
+
+    @Test func thinking_turns_into_a_ring_that_gathers_again() {
+        var mind = awake()
+        mind.isThinking = true
+        mind.run(1.2)
+        #expect(mind.doing == .chase)
+        mind.isThinking = false
+        mind.run(4)
+        #expect(mind.doing != .chase && mind.water.drops.isEmpty && mind.isWhole)
+    }
+
+    @Test func every_new_job_gets_a_drop_that_comes_back_when_it_is_done() {
+        var mind = awake(), most = 0, isWelcomed = false
+        for id in 1...3 { mind.rows.places[id] = Point(40, 280 + 44 * Double(id)) }
+        mind.working([1, 2, 3])
+        mind.run(5) { most = max(most, $0.water.drops.count) }
+        #expect(mind.rows.seated == [1, 2, 3] && mind.water.drops.isEmpty && most >= 3 && mind.isWhole)
+        mind.working([1, 3])
+        mind.run(4) { if $0.doing?.situation == .finishing { isWelcomed = true } }
+        #expect(mind.rows.seated == [1, 3] && isWelcomed && mind.isWhole)
+    }
+
+    @Test func a_row_that_moves_takes_its_drop_along() {
+        var mind = awake(), off = Double.infinity
+        mind.rows.places[5] = Point(80, 300)
+        mind.working([5])
+        mind.run(5) { now in
+            // 줄이 제 방울을 그리기 시작하는 순간에는 겹쳐 있어야 한다.
+            if now.rows.seated == [5], let drop = now.water.drops.first, let place = now.rows.places[5] { off = min(off, (drop.at - place).length) }
+        } before: { $0.rows.places[5]?.y += 0.05 }
+        #expect(mind.rows.seated == [5] && off < 1.5, "\(off)만큼 어긋났다")
+    }
+
+    @Test func more_than_six_new_jobs_do_not_crowd_the_screen() {
+        var mind = awake(), most = 0
+        for id in 1...9 { mind.rows.places[id] = Point(40, 250 + 14 * Double(id)) }
+        mind.working(Array(1...9))
+        mind.run(6) { most = max(most, $0.water.drops.count) }
+        #expect(mind.rows.seated == Set(1...9) && most <= 7 && mind.isWhole)
+    }
+
+    @Test func typing_makes_it_listen_until_four_seconds_after_the_last_key() {
+        var mind = awake()
+        for _ in 0..<8 { mind.heard(); mind.run(0.12) }
+        #expect(mind.water.ear.kind != nil)
+        mind.run(4.2)
+        #expect(mind.water.ear.kind == nil)
+    }
+
+    @Test func a_sent_line_gathers_above_the_field_and_goes_in() {
+        var mind = awake(), last = 0.0, isIn = false
+        mind.sent(letters: 24, words: 5)
+        mind.run(0.4) { last = max(last, $0.letters?.radius ?? 0) }
+        #expect(last > 3)
+        mind.run(5) { if $0.doing?.situation == .sending { isIn = true } }
+        #expect(isIn && mind.letters == nil && mind.water.drops.isEmpty && mind.isWhole)
+    }
+
+    @Test func a_drag_stays_inside_the_walls_and_goes_home() {
+        var mind = awake()
+        mind.press(mind.water.body.at)
+        mind.pull(to: Point(-900, 4000))
+        mind.run(1.5)
+        let walls = mind.water.stage.walls
+        #expect(mind.water.body.at.x > walls.left && mind.water.body.at.y < walls.bottom && mind.water.hand.isDragging)
+        mind.release()
+        mind.run(4)
+        #expect((mind.water.body.at - mind.water.stage.home).length < 6 && mind.isWhole)
+    }
+
+    @Test func with_reduced_motion_an_answer_is_simply_there_and_gone() {
+        var mind = Mind(seed: 2)
+        mind.isWanted = true
+        mind.stand()
+        #expect(mind.isWhole && mind.time == 0)
+        mind.breatheOut(.init(id: 1, letters: 5))
+        mind.stand()
+        mind.plot = Self.page
+        mind.stand()
+        #expect(mind.answer?.id == 1 && mind.bubble?.isOpen == true && mind.bubble?.roundness == 0 && mind.bubble?.ink == 1)
+        mind.tap(mind.water.body.at)
+        mind.stand()
+        #expect(mind.answer == nil && mind.bubble == nil && mind.water.drops.isEmpty)
+    }
+
+    /// 무슨 일이 어떤 차례로 겹쳐도 물이 튀거나 멈춰 서지 않고, 조용해지면 온전히 돌아온다.
+    @Test(arguments: 1...3)
+    func whatever_happens_it_stays_calm_and_finds_its_way_back(seed: Int) {
+        var mind = awake(seed), dice = Dice(seed: seed * 991), jobs: [Int] = [], last = mind.water.body.at
+        for turn in 0..<40 {
+            mind.disturb(turn, &jobs, &dice)
+            mind.run(dice.between(0.02, 0.9), page: Self.page) { now in
+                let body = now.water.body
+                guard body.at.x.isFinite, body.radius.isFinite, now.isHere else { last = body.at; return }
+                // 떨어지며 나타날 때만 이보다 빠르다.
+                if (body.at - last).length > 14, now.doing?.situation != .arriving { Issue.record("\(turn)번째 일 뒤에 튀었다") }
+                if body.radius > now.water.stage.rest * 1.4 { Issue.record("\(turn)번째 일 뒤에 튀었다") }
+                if now.water.drops.count > Tuning.Drop.most { Issue.record("방울이 너무 많다") }
+                last = body.at
+            }
+        }
+        mind.settleDown()
+        mind.run(16, page: Self.page)
+        if mind.answer != nil { mind.takeBack(isQuiet: false) }
+        // 쉬는 몸짓이 막 시작됐으면 끝나기를 기다린다.
+        for _ in 0..<40 where !mind.isAtRest { mind.run(0.5, page: Self.page) }
+        #expect(mind.isAtRest && mind.rows.seated.isEmpty)
+    }
+}
+
+private nonisolated extension Mind {
+    var isWhole: Bool { abs(water.body.radius - water.stage.rest) < 1.5 }
+    var isAtRest: Bool { doing == nil && saying == .nothing && letters == nil && water.isQuiet && isWhole && (water.body.at - water.stage.home).length < 6 }
+
+    /// 초만큼 나아가며 걸음마다 살핀다. page 는 답이 놓일 자리.
+    mutating func run(_ seconds: Double, page: Bubble.Plot? = nil, _ look: (Mind) -> Void = { _ in }, before: (inout Mind) -> Void = { _ in }) {
+        for _ in 0..<Int((seconds * 240).rounded()) {
+            before(&self)
+            if let page, answer != nil { plot = page }
+            step()
+            felt.removeAll(keepingCapacity: true)
+            look(self)
+        }
+    }
+
+    /// 모두 그치고 조용해진다.
+    mutating func settleDown() {
+        (isWanted, isThinking, isAsking, kept) = (true, false, false, nil)
+        release()
+        working([])
+    }
+
+    /// 아무 일이나 하나 일으킨다.
+    mutating func disturb(_ turn: Int, _ jobs: inout [Int], _ dice: inout Dice) {
+        switch dice.pick(14) {
+        case 0, 1: tap(water.body.at)
+        case 2: tap(Point(300, 300))
+        case 3: press(water.body.at); pull(to: water.body.at + Point(dice.between(-160, 160), dice.between(-90, 160)))
+        case 4: release()
+        case 5: sent(letters: 1 + dice.pick(60), words: 1 + dice.pick(9))
+        case 6: breatheOut(.init(id: turn, letters: 10))
+        case 7: kept = .init(id: turn, letters: 10)
+        case 8: takeBack(isQuiet: false)
+        case 9: isThinking.toggle()
+        case 10: isAsking.toggle()
+        case 11: heard()
+        case 12: isWanted.toggle(); isBrief = dice.pick(2) == 0
+        default:
+            if jobs.count > 5 || (dice.pick(2) == 0 && !jobs.isEmpty) { jobs.removeFirst() } else { jobs += [100 + turn, 200 + turn] }
+            for (i, id) in jobs.enumerated() { rows.places[id] = Point(40, 260 + 30 * Double(i)) }
+            working(jobs)
+        }
+    }
+}

@@ -74,6 +74,7 @@ nonisolated struct Bubble: Sendable {
         let off = size - full, run = growth + rate * off, keep = Point(exp(-rate.x * dt), exp(-rate.y * dt))
         size = full + (off + run * dt) * keep
         growth = (growth - rate * run * dt) * keep
+        if (size - full).length < 0.05, growth.length < 0.05 { (size, growth) = (full, .zero) }
         roundness = min(roundness, pow(1 - spread(from: least, to: full), T.flatPower) * (1 - ((time - T.flatFrom) / T.flatOver).eased))
         if roundness < 0.004 { roundness = 0 }
         if roundness < T.inkRound, fit >= T.inkAt { isSpread = true }

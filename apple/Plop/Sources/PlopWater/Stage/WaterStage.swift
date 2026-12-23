@@ -12,18 +12,20 @@ import SwiftUI
 ///     .onAppear { water.appear() }
 public struct WaterStage<Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var isCalm
-    private let water: WaterDirector, content: Content
+    private let water: WaterDirector, paper: Color?, content: Content
 
-    public init(_ water: WaterDirector, @ViewBuilder content: () -> Content) {
-        self.water = water
+    /// paper 는 물 뒤의 바탕 색. 흰색이나 검정이면 적지 않아도 된다.
+    public init(_ water: WaterDirector, paper: Color? = nil, @ViewBuilder content: () -> Content) {
+        (self.water, self.paper) = (water, paper)
         self.content = content()
     }
 
     public var body: some View {
         content
             .environment(water)
+            .background { Color.clear.contentShape(Rectangle()).onTapGesture(coordinateSpace: .named(Space.name)) { water.tap(at: $0) } }
             .overlay {
-                WaterCanvas(water: water)
+                WaterCanvas(water: water, paper: paper)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Space.name)) } action: { water.place(stage: $0) }
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
@@ -49,6 +51,9 @@ public struct WaterHome: View {
         Color.clear
             .frame(width: radius * 2, height: radius * 2)
             .contentShape(Circle().inset(by: -Mind.around))
+            #if os(macOS)
+            .allowsWindowActivationEvents(true)
+            #endif
             .onGeometryChange(for: CGPoint.self) { frame in
                 let place = frame.frame(in: .named(Space.name))
                 return CGPoint(x: place.midX, y: place.midY)
@@ -56,11 +61,11 @@ public struct WaterHome: View {
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .named(Space.name))
                     .updating($hand) { now, place, _ in place = now.location }
-                    .onEnded { _ in water.release(isTap: true) }
+                    .onEnded { water.release(at: $0.location) }
             )
             .onChange(of: hand) { old, new in
                 // 손짓이 도중에 끊기면 onEnded 가 오지 않는다.
-                guard let new else { return water.release(isTap: false) }
+                guard let new else { return water.release(at: nil) }
                 if old == nil { water.press(new) } else { water.pull(to: new) }
             }
             .accessibilityElement()

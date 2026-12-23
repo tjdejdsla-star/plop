@@ -97,20 +97,18 @@ struct Glimpse { var frame: SIMD4<Float>, picture: any MTLTexture }
 /// 한 장이 쓰는 자리. 화면이 커지지 않는 한 다시 잡지 않는다.
 private final class Slot {
     static let framesAt = 1024, tilesAt = 2048
-    private static let grid = 28, row = 256
+    private static let grid = 28
 
+    let waves: any MTLTexture
     private(set) var memory: any MTLBuffer
-    private(set) var waves: any MTLTexture
-    private let device: any MTLDevice, waveMemory: any MTLBuffer
-    private var room = 1200
+    private let device: any MTLDevice
+    private var room = 1200, slopes = [SIMD2<Int16>](repeating: .zero, count: grid * grid)
 
     init?(_ device: any MTLDevice) {
         let form = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rg16Snorm, width: Self.grid, height: Self.grid, mipmapped: false)
-        form.storageMode = .shared
         guard let memory = device.makeBuffer(length: Self.tilesAt + room * MemoryLayout<WaterTile>.stride, options: .storageModeShared),
-              let waveMemory = device.makeBuffer(length: Self.row * Self.grid, options: .storageModeShared),
-              let waves = waveMemory.makeTexture(descriptor: form, offset: 0, bytesPerRow: Self.row) else { return nil }
-        (self.device, self.memory, self.waveMemory, self.waves) = (device, memory, waveMemory, waves)
+              let waves = device.makeTexture(descriptor: form) else { return nil }
+        (self.device, self.memory, self.waves) = (device, memory, waves)
     }
 
     var scene: UnsafeMutablePointer<WaterScene> { memory.contents().assumingMemoryBound(to: WaterScene.self) }
@@ -129,14 +127,16 @@ private final class Slot {
     func pour(_ ripples: Ripples) {
         let n = Self.grid, step = 2.1 / Double(n)
         for y in 0..<n {
-            let line = (waveMemory.contents() + y * Self.row).assumingMemoryBound(to: SIMD2<Int16>.self)
             for x in 0..<n {
                 let at = Point(Double(x) + 0.5, Double(y) + 0.5) * step - 1.05
                 let slope = Point(ripples.height(at + Point(step, 0)) - ripples.height(at - Point(step, 0)),
                                   ripples.height(at + Point(0, step)) - ripples.height(at - Point(0, step))) / (2 * step)
                 let packed = (slope / 4).clamped(lowerBound: Point(-1, -1), upperBound: Point(1, 1)) * 32767
-                line[x] = SIMD2(Int16(packed.x), Int16(packed.y))
+                slopes[y * n + x] = SIMD2(Int16(packed.x), Int16(packed.y))
             }
+        }
+        slopes.withUnsafeBytes { bytes in
+            if let start = bytes.baseAddress { waves.replace(region: MTLRegionMake2D(0, 0, n, n), mipmapLevel: 0, withBytes: start, bytesPerRow: n * 4) }
         }
     }
 }
