@@ -4,6 +4,7 @@
 //! - 보이는 글의 Mac 을 PC 로 바꾼다(build/words.rs). 윈도우에만 있는 글의 영어는 build/en.json 에 적는다.
 //! - 윈도우에 없는 것(Mac 권한)은 화면에서 뺀다(build/fit.rs).
 //! - 글은 gzip 으로 줄여 담는다. 브라우저에는 줄인 그대로 보내므로 서버가 다시 줄이지 않는다.
+//! - 첫 화면의 큰 스크립트는 떼어 app.js 로 담는다(split).
 #[path = "build/fit.rs"]
 mod fit;
 #[path = "build/words.rs"]
@@ -11,6 +12,7 @@ mod words;
 
 use flate2::{write::GzEncoder, Compression};
 use std::fmt::Write as _;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::{env, fs};
@@ -27,6 +29,9 @@ const JOINED: [(&str, &[&str]); 3] = [
             "home",
             "conversation",
             "inspector",
+            "screen",
+            "terminal",
+            "next",
             "tools",
             "auto",
             "memo",
@@ -37,7 +42,7 @@ const JOINED: [(&str, &[&str]); 3] = [
             "start",
         ],
     ),
-    ("desktop.css", &["layout", "conversation", "inspector", "tools", "studio"]),
+    ("desktop.css", &["layout", "conversation", "inspector", "terminal", "tools", "studio"]),
     ("desktop-outside.css", &["outside"]),
 ];
 
@@ -118,6 +123,23 @@ fn page(web: &Path) -> String {
     out
 }
 
+/// 첫 화면에서 가장 큰 스크립트를 떼어 내고 그 자리에는 부르는 줄만 남긴다: (화면, 스크립트).
+/// 파일로 나가야 브라우저가 받으면서 옆 스레드에서 번역하고, 다음에 켤 때는 번역해 둔 것을 다시 쓴다.
+fn split(html: &str) -> (String, &str) {
+    const OPEN: &str = "<script>";
+    const CLOSE: &str = "</script>";
+    let (from, to) = html
+        .match_indices(OPEN)
+        .map(|(at, _)| at + OPEN.len())
+        .filter_map(|from| Some((from, from + html[from..].find(CLOSE)?)))
+        .max_by_key(|(from, to)| to - from)
+        .expect("첫 화면에 스크립트가 없어요");
+    let mut mark = DefaultHasher::new();
+    html[from..to].hash(&mut mark);
+    let call = format!("<script src=\"/app.js?v={:016x}\">", mark.finish());
+    (format!("{}{call}{}", &html[..from - OPEN.len()], &html[to..]), &html[from..to])
+}
+
 /// 폴더 안의 파일을 이름 차례로.
 fn files(dir: &Path) -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = fs::read_dir(dir).map(|d| d.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect()).unwrap_or_default();
@@ -140,8 +162,11 @@ fn main() {
     }
     let mut out = Out { dir: PathBuf::from(env::var_os("OUT_DIR").unwrap()), table: String::new(), n: 0 };
 
-    out.put("index.html", words::screen(&fit::page(page(&web))).as_bytes(), true);
-    for name in ["direct.html", "direct_panel.js", "keys.html", "link.html", "pair.html", "i18n.js"] {
+    let whole = words::screen(&fit::page(page(&web)));
+    let (index, app) = split(&whole);
+    out.put("index.html", index.as_bytes(), true);
+    out.put("app.js", app.as_bytes(), true);
+    for name in ["direct.html", "keys.html", "link.html", "pair.html", "i18n.js"] {
         out.put(name, words::screen(&fit::other(name, read(&web.join(name)))).as_bytes(), true);
     }
     for p in files(&web.join("welcome")) {

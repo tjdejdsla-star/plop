@@ -28,12 +28,23 @@ pub mod words;
 mod tests;
 
 pub use judge::{EXPIRED, REFUSED};
+pub use routes::look_first;
 
 use crate::app::A;
 use crate::prelude::Piece;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 pub const PIECE: Piece = Piece { name: "permissions", routes: routes::add, every: 60, tick: judge::tick, ..Piece::NONE };
+
+/// 지금 기본 단계: read, basic, manual, auto, super.
+pub fn level() -> &'static str {
+    levels::stored(&crate::conf::get()).id()
+}
+
+/// 기본 단계를 바꿀 때 설정에 적을 조각(옛 스위치까지 함께 맞춘다). 없는 단계면 까닭.
+pub fn level_patch(level: &Value) -> Result<Map<String, Value>, String> {
+    overview::patch(&Map::from_iter([("level".to_string(), level.clone())]), &crate::conf::get())
+}
 
 /// 도구를 쓰겠다는 것 하나.
 pub struct Call<'a> {

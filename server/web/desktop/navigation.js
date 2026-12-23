@@ -194,3 +194,16 @@ function move(delta){
   i+=delta
  }
 }
+/* 바깥에서 부른 자리(알림, 트레이, 이어 주는 주소)를 넓은 화면에서 연다. 여기서 열 것이 아니면 false, 목록이 아직 안 왔으면 null */
+deskOpen=function(kind,id){
+ if(root.hasAttribute('data-studio-wait'))return null;
+ if(!X.on)return false;
+ if(['inbox','memo','made','auto'].includes(kind)){showTool(kind);return true}
+ if(kind==='plop'||kind==='talk'){goHome(false);return true}
+ if(!['thread','ask','job','done'].includes(kind))return false;
+ const job=kind==='job'||kind==='done'?+id:0,t=job?ids().find(t=>t.job===job)||item(doneOf('job:'+job).t?.id):kind==='ask'?ids().find(t=>t.need?.ref==='ask:'+id):item(id);
+ if(t){visit(t.project,t.id);if(job)chooseJob(job);return true}
+ if(X.waiting)return null;   // 지난번 목록을 보이는 중이다. 새 목록에는 있을 수 있다
+ goHome(false);if(kind==='ask'&&looseAsks().some(a=>String(a.id)===id))openOther('ask',id);
+ return true
+};

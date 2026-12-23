@@ -16,6 +16,15 @@ const cases={
   await page.reload();await t.ready();await page.waitForTimeout(1600);
   assert.equal(await page.locator('.plop-spot').count(),0);
  },
+ async 'the tour lets go once the line is sent, so the answer shows'(open){
+  const {page}=await open({firstrun:{show:false,todo:[{id:'send',done:false}]}});
+  await page.locator('.spot-tip').getByText('시킬 일을 적어요').waitFor();
+  await page.locator('#studio #entry').fill('세탁소 몇 시까지 해?');
+  await page.locator('.spot-tip').getByText('보내요').waitFor();
+  await page.locator('#studio #composer .send').click();
+  await page.locator('.plop-spot').waitFor({state:'detached'});
+  await page.locator('#studio #home-say').getByText('밤 9시까지 해요').waitFor();
+ },
  async 'no tour for someone who already uses plop, or without an AI'(open){
   for(const o of [{firstrun:{show:false,todo:[{id:'send',done:true}]}},{firstrun:{show:false,no_ai:true,todo:[{id:'send',done:false}]}}]){
    const {page}=await open(o);await page.waitForTimeout(1600);
@@ -64,6 +73,10 @@ const cases={
     if(q.method()==='POST'&&k!=='/desktop/seen'){
      const body=q.postDataJSON();sent.push([k,q.headers()['x-plop-settings'],body]);
      if(k==='/internal/direct'&&mac)setTimeout(()=>{mac[body.pane]=true},400);   // turned on in System Settings a moment later
+    }
+    if(k==='/capture'){   // a question: answered in the drop, no thread of its own
+     state.talk.push({id:1,role:'me',text:q.postDataJSON().text,ts:Date.now()/1000},{id:2,role:'plop',text:'밤 9시까지 해요',ts:Date.now()/1000});
+     setTimeout(()=>page.evaluate(s=>window.events.dispatchEvent(new MessageEvent('state',{data:JSON.stringify(s)})),state),300);
     }
     if(k==='/internal/direct/access')return mac?r.fulfill({json:mac}):r.fulfill({status:403,json:{}});
     if(k==='/desktop')return r.fulfill({json:{version:1,workfolders:1,permission:{level:'basic',level_threads:{}},items:[],assignmentLimit:12,projects:[]}});

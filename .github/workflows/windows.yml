@@ -73,7 +73,7 @@ jobs:
           key: release
           cache-on-failure: true
       - name: Build
-        run: cargo build --release -p plop-app
+        run: cargo build --release -p plop-app -p plop-core --bin plop --bin plop-cli
       - name: Make the installer
         shell: pwsh
         run: |
@@ -81,7 +81,7 @@ jobs:
           "VERSION=$version" >> $env:GITHUB_ENV
           $nsis = (Get-Command makensis -ErrorAction SilentlyContinue).Source ?? "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
           if (-not (Test-Path $nsis)) { choco install nsis --yes --no-progress | Out-Null }
-          & $nsis /V2 "/DVERSION=$version" "/DEXE=..\target\release\plop.exe" "/DOUT=plop-$version-setup.exe" installer\plop.nsi
+          & $nsis /V2 "/DVERSION=$version" "/DEXE=..\target\release\plop.exe" "/DCLI=..\target\release\plop-cli.exe" "/DOUT=plop-$version-setup.exe" installer\plop.nsi
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:

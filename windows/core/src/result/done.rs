@@ -1,14 +1,17 @@
 //! 끝난 일을 화면에 보일 모양으로(server/server.py 의 done 다듬기, server/nextact.py·readable.py 의 full_state).
 //! 상태의 done[] 과 GET /jobs/N 이 같은 것을 쓴다: 결과 파일과 보일 것, 다음에 누를 단추, 기획인가.
+use super::changes;
 use super::next::{for_failed, Done};
 use super::shots::{self, Pair};
 use super::show;
+use super::used;
 use super::words::Level;
 use crate::app::A;
 use crate::store::{Row, Store};
+use crate::threads::process;
 use crate::util::*;
 use serde_json::{json, Map, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 /// 단추를 고를 때 보는 결과 글의 끝부분
 const TAIL: usize = 4000;
@@ -17,21 +20,36 @@ const VIEW_ONLY: [&str; 3] = ["open", "share", "link"];
 
 pub fn state(app: &A, out: &mut Map<String, Value>) {
     out.insert("report_level".into(), json!(Level::now().id()));
-    for j in list(out, "jobs").iter_mut().filter(|j| j["status"] == "failed" || j["failed"] == true) {
-        j["next"] = json!(for_failed(st(&j["error"])));
+    for j in list(out, "jobs") {
+        if j["status"] == "failed" || j["failed"] == true {
+            j["next"] = json!(for_failed(st(&j["error"])));
+        } else if let Some(u) = (j["status"] == "running").then(|| app.store.job(int(&j["id"]))).flatten().and_then(|j| used::so_far(&j)) {
+            j["used"] = u;
+        }
     }
     let done = list(out, "done");
     let ids: Vec<i64> = done.iter().filter_map(|d| d["id"].as_i64()).collect();
     let jobs = jobs(&app.store, &ids);
-    let (pairs, checks) = (shots::of(app, &ids), open_checks(&app.store, &ids));
-    let mut met = HashSet::new();
+    let (pairs, checks, sums) = (shots::of(app, &ids), open_checks(&app.store, &ids), changes::sums(&app.store, &ids));
+    let ends = used::ends(&app.store, &join(&ids));
+    let mut met: HashMap<i64, usize> = HashMap::new();
     for d in done {
         let Some(j) = d["id"].as_i64().and_then(|id| jobs.get(&id)) else { continue };
         let one = One { j, pairs: pairs.get(&j.i("id")).map(Vec::as_slice).unwrap_or(&[]), check: checks.get(&j.i("id")).copied() };
         let (title, path, summary) = (st(&d["title"]).to_string(), st(&d["path"]).to_string(), st(&d["summary"]).to_string());
         d["plan"] = json!(one.put(d, &title, &path, &summary));
+        if let Some(x) = sums.get(&j.i("id")) {
+            d["x"] = x.clone();
+        }
+        d["place"] = json!("new");
         // 같은 일의 끝난 카드는 새것부터 온다. 뒤에 또 나온 것과 이어서 하는 중인 것은 지난 카드다
-        if !met.insert(j.i("id")) {
+        let nth = met.entry(j.i("id")).or_default();
+        let round = ends.get(&j.i("id")).and_then(|e| used::window(e, *nth));
+        if let Some(u) = round.and_then(|(since, until)| used::between(&app.store, j.i("id"), since, until)) {
+            d["used"] = u;
+        }
+        *nth += 1;
+        if *nth > 1 {
             close(d, "newer", "새 결과가 나왔어요");
         } else if matches!(j.s("status"), "planning" | "queued" | "running") {
             close(d, "again", "이어서 하는 중이에요");
@@ -53,18 +71,43 @@ fn list<'a>(out: &'a mut Map<String, Value>, key: &str) -> &'a mut [Value] {
     out.get_mut(key).and_then(Value::as_array_mut).map(Vec::as_mut_slice).unwrap_or(&mut [])
 }
 
-/// GET /jobs/N 에 결과의 칸을 더한다(file, thumb, shots, show, log, next, report 의 나머지 칸).
+/// GET /jobs/N 에 결과의 칸을 더한다(file, thumb, shots, show, log, next, report 의 나머지 칸과 card, process, used).
 pub fn job(app: &A, j: &Row, d: &mut Value) {
-    if j.s("status") == "failed" {
-        d["next"] = json!(for_failed(j.s("error")));
+    match j.s("status") {
+        "failed" => d["next"] = json!(for_failed(j.s("error"))),
+        "done" => result(app, j, d),
+        _ => {
+            if let Some(u) = used::so_far(j) {
+                d["used"] = u;
+            }
+            return;
+        }
     }
-    if j.s("status") != "done" {
-        return;
+    let (s, id, rep) = (&app.store, j.i("id"), report(j));
+    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    let card = process::card(j, &rep, &list(&d["show"]), &list(&d["next"]));
+    if truthy(&card) {
+        d["card"] = card;
     }
+    let ends = used::ends(s, &id.to_string()).remove(&id).unwrap_or_default();
+    let (since, until) = used::window(&ends, 0).unwrap_or((0.0, now()));
+    d["process"] = process::process(s, j, &rep, since, until);
+    if let Some(u) = used::between(s, id, since, until) {
+        d["used"] = u;
+    }
+}
+
+fn result(app: &A, j: &Row, d: &mut Value) {
     let id = j.i("id");
     let pairs = shots::of(app, &[id]).remove(&id).unwrap_or_default();
     let one = One { j, pairs: &pairs, check: open_checks(&app.store, &[id]).remove(&id) };
     one.put(d, j.s("title"), j.s("path"), j.s("summary"));
+    if let Some(next) = d["next"].as_array_mut() {
+        next.extend(crate::site::buttons(app, id));
+    }
+    if let Some(x) = changes::sums(&app.store, &[id]).remove(&id) {
+        d["x"] = x;
+    }
     let rep = report(j);
     if d["report"].is_object() {
         for k in ["said_blocks", "judge"] {

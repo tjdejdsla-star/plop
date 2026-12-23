@@ -2,7 +2,7 @@
 //! 카드는 규칙으로 나눠 이미 올렸다. AI 가 없거나 답이 이상하면 그 카드 그대로 줄에 선다.
 use super::amend::{self, Amend, Order};
 use super::{hand, plan_ask, route_line, tasks, Talks, ATT_MARK};
-use crate::engines::{self, Fail, Req, Role, E};
+use crate::engines::{self, Req, Role, E};
 use crate::prelude::*;
 use crate::store::NewJob;
 use crate::work::missions;
@@ -73,12 +73,20 @@ pub(super) fn line_up(app: &A, entry: i64, here: &Value) {
     }
 }
 
+/// 앞 일을 바로잡은 말이라 그 일의 스레드로 이미 들어갔다. 줄에 세울 때 다시 옮기지 않는다.
+pub(super) fn keep_seat(s: &Store, job: i64, thread: i64) {
+    s.set(&format!("plan_place:{job}"), json!({"seat": thread}));
+}
+
 /// 일이 들어갈 스레드: 보고 있던 자리, 나누는 AI 가 이어진다고 적은 줄, 아니면 새 줄.
 fn seat(s: &Store, j: &Row, here: &Value) -> i64 {
     let id = j.i("id");
     let key = format!("plan_place:{id}");
     let given = s.get(&key);
     s.del(&key);
+    if let Some(t) = given["seat"].as_i64() {
+        return t;
+    }
     let mut at = here.clone();
     if at["thread"].is_null() {
         let line = given["line"].as_i64().or_else(|| st(&given["line"]).trim_start_matches('#').parse().ok());
@@ -136,7 +144,6 @@ pub(super) fn run(app: &A, entry: i64, list: Vec<(E, String)>) {
 /// AI 하나에게 물어본다 → (일들, 이 글이 가리킬 수 있는 앞 일). 못 쓸 답이면 None.
 fn ask(app: &A, entry: &Row, e: &E, model: &str) -> Option<(Vec<Value>, Vec<i64>)> {
     let (prompt, earlier) = plan_ask::build(&app.store, entry);
-    let started = now();
     let req = Req {
         model: model.into(),
         effort: "low".into(),
@@ -145,13 +152,7 @@ fn ask(app: &A, entry: &Row, e: &E, model: &str) -> Option<(Vec<Value>, Vec<i64>
         light: true,
         ..Req::new(Role::Plan, prompt)
     };
-    let out = e.run(app, &req, &mut |_| {}, &Default::default());
-    let mut used = out.usage.clone();
-    used["ok"] = json!(out.ok());
-    app.store.add_run(None, "plan", started, &used, Some(e.name()), out.model.as_deref());
-    if out.fail == Some(Fail::Limit) {
-        engines::limited(app, e.as_ref(), model, &out);
-    }
+    let out = engines::quiet(app, e.as_ref(), &req);
     if !out.ok() {
         note!("나누기를 {} 가 못 했어요: {}", e.name(), head(&one_line(&out.why), 200));
         return None;
@@ -180,7 +181,7 @@ impl Plan<'_> {
         let (mine, items): (Vec<Value>, Vec<Value>) = items.into_iter().partition(|i| i["mine"] == true && !files);
         self.feedback(&notes, items.is_empty() && mine.is_empty());
         if !mine.is_empty() {
-            let says: Vec<String> = mine.iter().map(|i| hand::keep(self.app, words(i), None)).collect();
+            let says: Vec<String> = mine.iter().map(|i| hand::keep(self.app, words(i))).collect();
             s.add_talk("hub", &says.join("\n"), true, json!({}));
         }
         let first = self.cards.first().and_then(|id| s.job(*id)).unwrap_or_default();

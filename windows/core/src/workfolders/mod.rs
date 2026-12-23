@@ -17,13 +17,18 @@ use crate::prelude::*;
 use auto::{Look, Pick, Place};
 use parking_lot::Mutex;
 use place::{Folder, Ground};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// 함께 볼 폴더의 최대 수
 const REFS: usize = 4;
 /// 화면은 찾아본 다음 바로 보낸다. 그 사이에는 다시 찾지 않는다.
 const JUST_NOW: Duration = Duration::from_secs(6);
+
+/// 보일 자리: 홈 아래면 ~ 로 줄인다.
+pub fn short(p: &std::path::Path) -> String {
+    Ground::now().short(p)
+}
 
 /// 무엇을 두고 찾았나: 글, 프로젝트, 스레드.
 type Asked = (String, String, Option<i64>);
@@ -147,6 +152,12 @@ pub fn prepare(app: &A, d: &Value) -> Result<Value, Bad> {
         return Ok(Value::Null);
     }
     Ok(outcome(&find(app, &g, asked(d), false)))
+}
+
+/// 터미널의 plop 명령이 부른 자리를 화면이 고른 폴더와 같은 꼴로. 일할 수 없는 곳이면 None.
+pub fn row(dir: &Path) -> Option<Value> {
+    let g = Ground::now();
+    g.describe(dir, "cli").map(|f| g.row(&f))
 }
 
 /// 알아서 찾은 것인가(사람이 고른 것이 아니라).
