@@ -49,12 +49,14 @@ pub mod sessions;
 pub mod settings;
 pub mod share;
 pub mod signals;
+pub mod ship;
 pub mod site;
 pub mod ship;
 pub mod state;
 pub mod store;
 pub mod suggest;
 pub mod talk;
+pub mod term;
 #[cfg(test)]
 pub mod temp;
 pub mod term;
