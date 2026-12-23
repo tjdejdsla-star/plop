@@ -1,0 +1,64 @@
+//! 일 지시문에서 Mac 에만 있는 도구를 부르는 대목을 윈도우의 것으로 바꿔 읽는다.
+//! 지시문은 Mac 판과 한 벌(server/prompts)이라 그 파일은 고치지 않는다. 낱말(Mac → PC)은 담을 때 이미 바뀌어 있다.
+use crate::conf;
+
+/// (있던 말, 윈도우의 말)
+const SWAPS: [(&str, &str); 3] = [
+    (
+        "다른 프로그램은 ps 로 확인한 뒤 `kill 12345` 처럼 번호를 하나씩 적어 끈다. pkill, killall, 끄는 스크립트는 쓰지 않는다.",
+        "다른 프로그램은 `tasklist` 로 확인한 뒤 `Stop-Process -Id 12345` 처럼 번호를 하나씩 적어 끈다. 이름으로 한꺼번에 끄는 명령(`taskkill /IM`, `Stop-Process -Name`, pkill)과 끄는 스크립트는 쓰지 않는다.",
+    ),
+    (
+        "먼저 ps 로 무엇인지 확인하고 `kill 12345` 처럼 번호를 하나씩 적는다. 이름으로 한꺼번에 끄는 명령(pkill, killall)과",
+        "먼저 `tasklist` 로 무엇인지 확인하고 `Stop-Process -Id 12345` 처럼 번호를 하나씩 적는다. 이름으로 한꺼번에 끄는 명령(`taskkill /IM`, `Stop-Process -Name`, pkill)과",
+    ),
+    ("rm 은 쓰지 않는다.", "rm, del, Remove-Item 은 쓰지 않는다."),
+];
+/// 윈도우 판에 없는 도구를 부르는 줄은 통째로 뺀다
+const GONE: [&str; 4] = ["osascript 로 다룰 때는", "osascript 로 조작해야 할 때는", "/addons.py", "/skillrefine.py"];
+/// 화면 찍기는 Mac 의 도구(appshot.mjs, 가상 아이폰)에 기댄 안내라 덩이째 바꾼다
+const SCREEN: &str = include_str!("screen.md");
+const SCREEN_HEAD: &str = "<!-- part:screen ";
+const PART_END: &str = "<!-- /part -->";
+
+pub fn text(raw: &str) -> String {
+    let swapped = SWAPS.iter().fold(raw.to_string(), |t, (from, to)| t.replace(from, to));
+    let kept: String = swapped.split_inclusive('\n').filter(|line| !GONE.iter().any(|g| line.contains(g))).collect();
+    screen(&kept).unwrap_or(kept)
+}
+
+/// 화면 찍기 덩이의 속을 바꾼 글. 그 덩이가 없으면 None.
+fn screen(text: &str) -> Option<String> {
+    let head = text.find(SCREEN_HEAD)?;
+    let from = head + text[head..].find('\n')? + 1;
+    let to = from + text[from..].find(PART_END)?;
+    let body = SCREEN.replace("{drafts_dir}", &conf::drafts_dir().to_string_lossy());
+    Some(format!("{}{body}{}", &text[..from], &text[to..]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::prompts;
+
+    #[test]
+    fn nothing_that_only_a_mac_has_is_asked_for() {
+        for name in ["work.md", "quick.md"] {
+            let t = text(&prompts::read(name));
+            for word in ["osascript 로 다룰", "osascript 로 조작해야", "appshot", "simctl", "addons.py", "skillrefine", "killall", "`kill "] {
+                assert!(!t.contains(word), "{name}: {word}");
+            }
+        }
+        let work = text(&prompts::read("work.md"));
+        assert!(work.contains("--headless") && work.contains("일정 적기:") && work.contains("Stop-Process -Id"));
+    }
+
+    /// 원본의 글이 바뀌면 바꿀 자리를 못 찾아 조용히 옛말이 남는다. 그때 알아채려고 둔다.
+    #[test]
+    fn every_swap_still_finds_its_words() {
+        let all = ["work.md", "quick.md"].map(prompts::read).concat();
+        for word in SWAPS.iter().map(|(from, _)| from).chain(&GONE) {
+            assert!(all.contains(word), "{word}");
+        }
+    }
+}

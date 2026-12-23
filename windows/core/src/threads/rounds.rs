@@ -4,13 +4,12 @@ use super::page::{kv_many, marks, select};
 use super::text::{plain, process, rx};
 use super::who;
 use crate::models;
+use crate::state::ROUNDS;
 use crate::store::{Row, Store};
 use crate::util::*;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 
-/// kv: {"일 번호": [{at, text, title?}]} 이어 시킨 차례의 기록
-const ROUNDS: &str = "talkreply_rounds";
 const ROUND_NOTE: &str = "결과를 놓고 한 대화에서 이어서 시켰어요";
 const KEEP_JOBS: usize = 300;
 const KEEP_ROUNDS: usize = 20;
@@ -105,7 +104,7 @@ impl History {
     }
 }
 
-/// 끝난 일에 이어 시킨 차례를 적는다. 이름은 그 말의 앞부분.
+/// 끝난 일에 이어 시킨 차례를 {일: [{at, text, title}]} 로 적는다. 이름은 그 말의 앞부분.
 pub fn add_round(s: &Store, job: i64, text: &str) {
     let _g = s.lock();
     let mut all = match s.get(ROUNDS) {

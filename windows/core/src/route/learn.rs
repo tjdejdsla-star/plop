@@ -152,3 +152,25 @@ fn past(app: &A, ais: &[Ai]) -> History {
         .collect();
     History::of(&list)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::NewJob;
+
+    #[test]
+    fn a_bad_mark_lowers_the_next_choice_and_a_good_one_raises_it() {
+        let room = crate::result::files::tests::room();
+        let app = room.app();
+        let id = app.store.add_job(NewJob { title: "표지 그리기".into(), status: "running".into(), ..Default::default() });
+        app.store.update_job(id, serde_json::json!({"engine": "gemini", "need": "design", "status": "done"}));
+        let score = || learned(&app).get(&("gemini".to_string(), "design".to_string())).copied().unwrap_or(0.0);
+        app.store.rate_job(id, -1);
+        let bad = score();
+        app.store.rate_job(id, 1);
+        let good = score();
+        assert!(bad < 0.0 && good > 0.0, "{bad} {good}");
+        app.store.rate_job(id, 0);
+        assert_eq!(score(), 0.0);
+    }
+}

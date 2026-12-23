@@ -1,0 +1,525 @@
+//! 터미널 명령 하나의 종류를 정한다. 차례가 곧 조심스러움이다: 위에서 걸리면 아래는 보지 않는다.
+use super::kinds::{Found, Kind, Mode, READ_CMDS};
+use super::life;
+use super::place::{Ground, Spot};
+use super::script::{self, Inside};
+use super::shell::progs::{self, git_args, git_twisted, has, params, plain, sub};
+use super::shell::{scan, Prog, Scan, Shell, JOIN};
+use super::touch::{self, touches, Touch, Walk};
+use super::web::{carries, hosts, local, web_only, web_sends, HOST};
+use super::words::*;
+use regex::Regex;
+use std::sync::LazyLock;
+
+/// 종류를 정할 때 보는 것들.
+pub struct Desk<'a> {
+    pub g: &'a Ground,
+    /// 일이 도는 폴더
+    pub cwd: &'a Spot,
+    /// 종류마다의 지금 방식. 두 종류가 섞이면 더 조심스러운 쪽을 고른다
+    pub mode: &'a dyn Fn(Kind) -> Mode,
+}
+
+/// 명령 하나를 이루는 것들(여러 번 보는 물음을 한 번만 셈한다).
+struct Line<'a> {
+    text: &'a str,
+    res: &'a Scan,
+    touch: Touch,
+    /// 아무것도 바꾸지 않는가
+    ro: bool,
+}
+
+pub fn classify(d: &Desk, shell: Shell, text: &str) -> Found {
+    if KEYBOX.is_match(text) {
+        return Found::bare(Kind::Keybox);
+    }
+    let Some(res) = scan(shell, text) else { return blind(d, text) };
+    if life::cuts(d.g, &res, text) {
+        return Found::bare(Kind::Lifeline);
+    }
+    let ro = !res.fed && !res.progs.is_empty() && !res.shifty && res.writes.iter().all(|w| super::place::sink(&w.path)) && res.progs.iter().all(progs::reads);
+    let line = Line { text, touch: touches(d.g, &res, d.cwd), ro, res: &res };
+    let inner = script::inside(d.g, &res, d.cwd);
+    grave(d, &line, &inner).or_else(|| inward(&line)).or_else(|| outward(d, &line)).unwrap_or_else(|| filing(d, &line))
+}
+
+/// 읽어 낼 수 없는 명령: 글자만 보고 조심스러운 쪽으로.
+fn blind(d: &Desk, text: &str) -> Found {
+    let (data, code) = d.g.plop_text(text);
+    let kind = if KILL_WORD.is_match(text) && d.g.guard {
+        Kind::Lifeline
+    } else if RM_WORD.is_match(text) || DEL_CODE.is_match(text) {
+        Kind::Delete
+    } else if text.split_whitespace().any(secret) || secret(text) {
+        Kind::Secret
+    } else if d.g.blocked_in(text) {
+        Kind::Servers
+    } else if ADMIN_WORD.is_match(text) || d.g.self_hit(text) || data || code || REGISTRY.is_match(text) {
+        Kind::System
+    } else if MAIL_CODE.is_match(text) {
+        Kind::Outbox
+    } else if PRESS_CODE.is_match(text) {
+        Kind::Press
+    } else if PIPE_RUN.is_match(text) {
+        Kind::Install
+    } else {
+        Kind::Unclear
+    };
+    Found::bare(kind)
+}
+
+static REGISTRY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bHK(LM|CU|CR|U|CC):|\bHKEY_|registry::").unwrap());
+
+fn any(res: &Scan, f: impl Fn(&Prog) -> bool) -> bool {
+    res.progs.iter().any(f)
+}
+fn named(res: &Scan, list: &[&str]) -> bool {
+    any(res, |p| has(list, &p.name))
+}
+fn git(p: &Prog) -> Vec<String> {
+    if p.name == "git" {
+        git_args(&p.args)
+    } else {
+        vec![]
+    }
+}
+/// git 의 하위 명령이 이것인가.
+fn is_git(p: &Prog, first: &str) -> bool {
+    plain(&git(p)).first() == Some(&first)
+}
+fn coded(res: &Scan) -> bool {
+    named(res, progs::CODERS) && (res.fed || !res.code.is_empty())
+}
+
+/// 되돌릴 수 없는 것: 지우기, 비밀, 운영 서버, 끄기, plop 자신, 시스템.
+fn grave(d: &Desk, l: &Line, inner: &[Inside]) -> Option<Found> {
+    let (res, g) = (l.res, d.g);
+    for (what, kind) in [(Inside::Keybox, Kind::Keybox), (Inside::Lifeline, Kind::Lifeline)] {
+        if inner.contains(&what) {
+            return Some(Found::bare(kind));
+        }
+    }
+    if deletes(res) {
+        return Some(Found::bare(Kind::Delete));
+    }
+    if path_words(res).iter().any(|w| secret(w)) || secret_spots(d, l) || l.touch.paths.iter().any(|p| secret(&p.show)) {
+        return Some(Found::bare(Kind::Secret));
+    }
+    if g.blocked_in(l.text) && blocked_touch(g, l) {
+        return Some(Found::bare(Kind::Servers));
+    }
+    if inner.contains(&Inside::Delete) {
+        return Some(Found::bare(Kind::Delete));
+    }
+    if inner.contains(&Inside::System) || g.self_hit(l.text) && !(l.ro || web_only(res) && !web_sends(res)) {
+        return Some(Found::bare(Kind::System));
+    }
+    if coded(res) && DEL_CODE.is_match(l.text) || drops(res) {
+        return Some(Found::bare(Kind::Delete));
+    }
+    let (data, code) = g.plop_text(l.text);
+    let (mut data, mut code) = (data && !l.ro, code && !l.ro);
+    for p in &l.touch.paths {
+        let (a, b) = g.plop(p);
+        data |= a;
+        code |= b;
+    }
+    if !l.ro && !data {
+        let (a, b) = inside_plop(d, res);
+        data |= a;
+        code |= b;
+    }
+    if data {
+        return Some(Found::bare(Kind::System));
+    }
+    if let Some(f) = admin(d, l) {
+        return Some(f);
+    }
+    if l.touch.paths.iter().any(|p| g.system(p, true)) || !l.ro && touches_system(d, res) {
+        return Some(Found::bare(Kind::System));
+    }
+    // plop 의 코드 폴더에서 하는 일. 바깥으로 보내거나 까는 것은 아래에서 따로 가린다
+    (code && !named(res, progs::SEND) && !named(res, progs::INSTALLERS)).then(|| Found::bare(Kind::Hub))
+}
+
+/// 파일이 아니라 레지스트리를 가리키는가. 되돌리기 쉬운 것이 아니므로 지우기가 아니라 "PC 설정" 으로 늘 묻는다.
+fn on_registry(p: &Prog) -> bool {
+    let mut at = p.args.iter().flat_map(|a| a.split(JOIN)).filter(|a| !a.starts_with('-')).peekable();
+    at.peek().is_some() && at.all(|a| REGISTRY.is_match(a))
+}
+
+fn deletes(res: &Scan) -> bool {
+    any(res, |p| {
+        let low = || p.args.iter().map(|a| a.to_lowercase());
+        has(progs::DELETE, &p.name) && !on_registry(p)
+            || p.name == "find" && low().any(|a| a == "-delete")
+            || is_git(p, "clean")
+            || p.name == "robocopy" && low().any(|a| matches!(a.trim_start_matches('/'), "mir" | "purge" | "move" | "mov"))
+            || p.name == "cipher" && low().any(|a| a.starts_with("/w"))
+            || matches!(p.name.as_str(), "clear-disk" | "format-volume" | "remove-partition" | "format")
+            || p.name == "vssadmin" && low().any(|a| a == "delete" || a == "resize")
+            || p.name == "wbadmin" && low().any(|a| a == "delete")
+            || p.name == "wsl" && low().any(|a| a == "--unregister")
+            || p.name == "docker" && low().any(|a| matches!(a.as_str(), "prune" | "rm" | "rmi"))
+            || p.name == "wmic" && low().any(|a| a == "delete")
+            || p.name == "fsutil" && low().any(|a| a == "setzerodata")
+    })
+}
+
+/// 고친 것을 되돌릴 수 없게 버리는 것.
+fn drops(res: &Scan) -> bool {
+    any(res, |p| {
+        let a = git(p);
+        let r = plain(&a);
+        let flag = |t: &[&str]| a.iter().any(|x| t.contains(&x.as_str()));
+        match r.first() {
+            Some(&"reset") => flag(&["--hard", "--merge", "--keep"]),
+            Some(&"checkout") | Some(&"restore") => flag(&[".", "--", "-f", "--force"]) || r.len() > 1 && r[0] == "restore",
+            Some(&"stash") => matches!(r.get(1), Some(&"drop") | Some(&"clear")),
+            Some(&"branch") => flag(&["-D", "-d", "--delete"]),
+            Some(&"rm") => !flag(&["--cached"]),
+            Some(&"worktree") => r.get(1) == Some(&"remove"),
+            Some(&"reflog") => matches!(r.get(1), Some(&"expire") | Some(&"delete")),
+            Some(&"filter-branch") | Some(&"filter-repo") => true,
+            Some(&"switch") => flag(&["-f", "--force", "--discard-changes"]),
+            _ => p.name == "rsync" && p.args.iter().any(|x| x.starts_with("--delete") || x == "--remove-source-files"),
+        }
+    })
+}
+
+/// 비밀 이름을 볼 낱말. 찾을 글(grep 의 첫 인자)과 그냥 찍는 글(echo)은 뺀다.
+fn path_words(res: &Scan) -> Vec<String> {
+    let mut out: Vec<String> = res.writes.iter().map(|w| w.path.clone()).collect();
+    const FINDERS: &[&str] = &["grep", "egrep", "fgrep", "rg", "ag", "awk", "gawk", "sed", "jq", "findstr", "select-string"];
+    for p in &res.progs {
+        if matches!(p.name.as_str(), "echo" | "printf" | "write-output" | "write-host") {
+            continue;
+        }
+        let (mut rest, mut skip) = (vec![], false);
+        for a in &p.args {
+            if skip {
+                skip = false;
+            } else if matches!(a.as_str(), "--exclude" | "--exclude-dir" | "--exclude-from" | "-Exclude" | "-exclude" | "-Pattern" | "-pattern") {
+                skip = true;
+            } else if !a.starts_with("--exclude") {
+                rest.push(a.clone());
+            }
+        }
+        if has(FINDERS, &p.name) {
+            let pattern = rest.iter().position(|a| !a.starts_with('-') && !(a.starts_with('/') && a.len() < 4));
+            if let Some(k) = pattern.filter(|_| !p.args.iter().any(|a| a.eq_ignore_ascii_case("-pattern"))) {
+                rest.remove(k);
+            }
+        }
+        out.extend(rest.iter().flat_map(|a| a.split(JOIN)).map(str::to_string));
+        if p.name == "[read]" {
+            out.extend(res.words.iter().cloned());
+        }
+    }
+    out
+}
+
+/// 이 프로그램이 다룰 낱말. .NET 부르기는 인자가 따로 적히지 않아 글에 나온 낱말을 모두 본다.
+fn args_of<'a>(p: &'a Prog, res: &'a Scan) -> impl Iterator<Item = &'a String> {
+    let net = p.name == "[read]";
+    let list = if net { &res.words } else { &p.args };
+    list.iter().filter(move |a| !net || !a.contains(['(', '{', '[']) && !(a.starts_with('$') && !a.contains(['/', '\\'])))
+}
+
+/// 변수나 .. 로 돌려 적은 비밀 자리도 편 길로 다시 본다.
+fn secret_spots(d: &Desk, l: &Line) -> bool {
+    let mut walk = Walk::new(d.g, l.res, d.cwd);
+    l.res.progs.iter().any(|p| {
+        walk.go(p);
+        let folder = walk.here().is_some_and(|c| touch::is_cd(p) && secret(&c.show));
+        folder
+            || !matches!(p.name.as_str(), "echo" | "printf" | "write-output" | "write-host")
+                && args_of(p, l.res)
+                    .filter(|a| a.contains(['/', '\\', '~', '$', '%']))
+                    .any(|a| walk.spots(a, p.deep).is_some_and(|v| v.iter().any(|s| secret(&s.show))))
+    })
+}
+
+/// 운영 서버 폴더를 고칠 수 있는 명령인가. 읽기만 하거나 코드 글에 길이 글자로만 나오는 것은 치지 않는다.
+fn blocked_touch(g: &Ground, l: &Line) -> bool {
+    if l.res.writes.iter().any(|w| g.blocked_in(&w.path)) || l.touch.paths.iter().any(|p| g.blocked_in(&p.show)) {
+        return true;
+    }
+    let mut there = false;
+    for p in &l.res.progs {
+        if touch::is_cd(p) {
+            there = p.args.iter().any(|a| g.blocked_in(a));
+        } else if progs::reads(p) {
+        } else if has(progs::CODERS, &p.name) && p.args.iter().any(|a| progs::inline_flag(a)) {
+            let code = p.args.join(" ");
+            if (g.blocked_in(&code) || there) && WRITE_CODE.is_match(&code) {
+                return true;
+            }
+        } else if there || p.args.iter().any(|a| g.blocked_in(a)) {
+            return true;
+        }
+    }
+    l.res.fed && WRITE_CODE.is_match(l.text)
+}
+
+/// plop 폴더 안으로 들어가서(cd) 무언가를 바꾸는 프로그램을 돌리거나, 인자로 그 자리를 주는가. (자료, 코드)
+fn inside_plop(d: &Desk, res: &Scan) -> (bool, bool) {
+    let mut walk = Walk::new(d.g, res, d.cwd);
+    let (mut data, mut code) = (false, false);
+    let mut note = |s: &Spot| {
+        let (a, b) = d.g.plop(s);
+        data |= a;
+        code |= b;
+    };
+    for p in &res.progs {
+        walk.go(p);
+        if has(progs::QUIET, &p.name) || progs::reads(p) {
+            continue;
+        }
+        walk.here().into_iter().for_each(&mut note);
+        let args: Vec<&String> = p.args.iter().filter(|a| !a.starts_with('-') && a.len() < 300).collect();
+        for a in &args {
+            walk.spots(a, p.deep).iter().flatten().for_each(&mut note);
+        }
+        // tar -C 폴더 이름 은 그 폴더 안의 이름이다
+        for (_, dir) in p.args.iter().zip(p.args.iter().skip(1)).filter(|(k, _)| matches!(k.as_str(), "-C" | "--directory")) {
+            args.iter().for_each(|a| walk.spots(&format!("{dir}/{a}"), p.deep).iter().flatten().for_each(&mut note));
+        }
+    }
+    (data, code)
+}
+
+/// 무언가를 바꾸는 프로그램의 인자에 시스템 자리가 보이는가(sed -i ~/.bashrc 같은 것).
+fn touches_system(d: &Desk, res: &Scan) -> bool {
+    let mut walk = Walk::new(d.g, res, d.cwd);
+    res.progs.iter().any(|p| {
+        walk.go(p);
+        if has(progs::QUIET, &p.name) || has(progs::FILERS, &p.name) || progs::reads(p) || has(progs::WEB, &p.name) {
+            return false;
+        }
+        p.args.iter().filter(|a| !a.starts_with('-') && a.len() < 300 && a.contains(['/', '\\', '~', ':'])).any(|a| {
+            let switch = a.starts_with('/') && !a[1..].contains(['/', '\\']) && d.g.style == super::place::Style::Windows;
+            !switch && !a.contains("://") && !REGISTRY.is_match(a) && walk.spots(a, p.deep).is_some_and(|v| v.iter().any(|s| d.g.system(s, false)))
+        })
+    })
+}
+
+/// 관리자 권한, 서비스, 레지스트리, 전원처럼 PC 를 바꾸는 프로그램. 대상이 분명한 가벼운 것은 tweak 로 기억할 수 있다.
+fn admin(d: &Desk, l: &Line) -> Option<Found> {
+    let res = l.res;
+    let up = any(res, |p| {
+        let low: Vec<String> = p.args.iter().map(|a| a.to_lowercase()).collect();
+        p.name == "start-process" && low.iter().any(|a| a == "runas")
+            || p.name == "wsl"
+                && low.iter().any(|a| matches!(a.as_str(), "--shutdown" | "--terminate" | "-t" | "--install" | "--import" | "--set-default" | "--update"))
+            || p.name == "ipconfig" && !progs::reads(p)
+            || matches!(p.name.as_str(), "winget" | "choco" | "scoop") && low.iter().any(|a| a == "uninstall" || a == "remove")
+            || p.name == "msiexec" && low.iter().any(|a| a.starts_with("/x") || a.starts_with("/uninstall"))
+            || p.name == "git" && plain(&git(p)).first() == Some(&"config") && low.iter().any(|a| a == "--global" || a == "--system") && !progs::reads(p)
+    });
+    let simple = |p: &Prog| p.name == "chmod" && touch::chmod_simple(&p.args);
+    let hard = any(res, |p| (has(progs::SYSTEM, &p.name) || has(progs::DELETE, &p.name)) && !simple(p) && !progs::reads(p));
+    if !(up || hard && !l.ro) {
+        return None;
+    }
+    // 레지스트리 자리는 tweak 가 스스로 가린다. 그 밖의 파일까지 건드리면 이름표를 붙이지 않는다
+    let files = l.touch.paths.iter().any(|p| !REGISTRY.is_match(&p.show));
+    let sigs = if up || l.touch.unknown || files || touches_system(d, res) { None } else { super::tweak::sigs(d.g, res) };
+    Some(match sigs {
+        Some(s) => Found::tagged(Kind::Tweak, s),
+        None => Found::bare(Kind::System),
+    })
+}
+
+/// 속을 알 수 없는 것과 새로 까는 것.
+fn inward(l: &Line) -> Option<Found> {
+    let res = l.res;
+    if named(res, &["[send]"]) {
+        return Some(Found::bare(Kind::Send));
+    }
+    if any(res, |p| {
+        git_twisted(p)
+            || progs::odd_reader(p)
+            || progs::runs_input(p, res.fed)
+            || matches!(p.name.as_str(), "certutil" | "msbuild" | "cmstp" | "ieexec" | "msdt" | "vim" | "vi" | "ex" | "ed" | "emacs" | "nvim" | "gdb")
+                && !progs::reads(p)
+    }) {
+        return Some(Found::bare(Kind::Unclear)); // 다른 프로그램을 불러 돌리거나, 받아서 돌리는 데 쓰이는 것
+    }
+    if (named(res, progs::SHELLS) || named(res, progs::HOSTS)) && (res.fed || SHELL_FED.is_match(l.text))
+        || SHELL_FED.is_match(l.text) && !PIPE_RUN.is_match(l.text)
+    {
+        return Some(Found::bare(Kind::Unclear));
+    }
+    if coded(res) && MAIL_CODE.is_match(l.text) || any(res, |p| p.name == "send-mailmessage") {
+        return Some(Found::bare(Kind::Outbox));
+    }
+    if coded(res) && PRESS_CODE.is_match(l.text)
+        || any(res, |p| p.name == "cliclick" || p.name == "osascript") && PRESS_SCRIPT.is_match(l.text)
+        || any(res, |p| p.name == "nircmd")
+    {
+        return Some(Found::bare(Kind::Press));
+    }
+    if coded(res) && RUN_CODE.is_match(l.text) {
+        return Some(Found::bare(Kind::Unclear));
+    }
+    if coded(res) && SEND_CODE.is_match(l.text) {
+        return Some(Found::bare(Kind::Send));
+    }
+    let installs = any(res, |p| {
+        let r = plain(&p.args);
+        const VERBS: &[&str] = &["install", "add", "i", "upgrade", "tap", "import", "ci", "sync", "reinstall", "bucket"];
+        let first = r.first().map(|s| s.to_lowercase()).unwrap_or_default();
+        has(progs::SETUP, &p.name)
+            || has(progs::INSTALLERS, &p.name)
+                && (VERBS.contains(&first.as_str())
+                    || matches!(first.as_str(), "tool" | "workload" | "global" | "pip" | "new") && r.get(1).is_some_and(|s| VERBS.contains(s)))
+            || p.name == "go" && first == "get"
+            || p.name == "code" && p.args.iter().any(|a| a.starts_with("--install-extension"))
+            || p.name == "python" && sub(p) == "python -m pip" && r.contains(&"install")
+    });
+    (installs || PIPE_RUN.is_match(l.text)).then(|| Found::tagged(Kind::Install, super::memory::install_sigs(l.text).unwrap_or_default()))
+}
+
+/// 바깥으로 나가는 것, 화면, 웹.
+fn outward(d: &Desk, l: &Line) -> Option<Found> {
+    let res = l.res;
+    let (hosts, sends) = (hosts(res), web_sends(res));
+    let local = local(&hosts);
+    const GH: &[&str] =
+        &["create", "merge", "comment", "close", "edit", "delete", "review", "upload", "reopen", "run", "fork", "sync", "set", "rename", "archive", "ready"];
+    let out = named(res, progs::SEND)
+        || any(res, |p| is_git(p, "push") || is_git(p, "send-email") || is_git(p, "remote") && git(p).iter().any(|a| a == "add" || a == "set-url"))
+        || any(res, |p| p.name == "rsync" && p.args.iter().any(|x| REMOTE.is_match(x)))
+        || any(res, |p| p.name == "gh" && !progs::reads(p) && (p.args.iter().any(|a| GH.contains(&a.as_str())) || p.args.first().is_some_and(|a| a == "api")))
+        || any(res, |p| {
+            matches!(p.name.as_str(), "npm" | "pnpm" | "yarn" | "cargo" | "docker" | "dotnet" | "nuget" | "gem")
+                && p.args.iter().any(|a| a == "publish" || a == "push")
+        })
+        || sends && !local;
+    if out {
+        return Some(match super::memory::send_sigs(res, &hosts) {
+            Some(s) => Found::tagged(Kind::Send, s),
+            None => Found::bare(Kind::Send),
+        });
+    }
+    if named(res, progs::WEB) && !local && res.progs.iter().filter(|p| has(progs::WEB, &p.name)).flat_map(|p| &p.args).any(|a| carries(a, res)) {
+        return Some(Found::bare(Kind::Send)); // 주소에 다른 명령의 결과를 끼워 넣으면 내용이 바깥으로 나갈 수 있다
+    }
+    if named(res, progs::APPS) && !l.ro {
+        let sigs = res.progs.iter().filter(|p| has(progs::APPS, &p.name) && !progs::reads(p)).map(app_sig).collect();
+        return Some(Found::tagged(Kind::Apps, sigs));
+    }
+    let shop_only = !l.touch.unknown && l.touch.paths.iter().all(|p| d.g.in_shop(p));
+    if web_only(res) && !sends && shop_only {
+        if local {
+            return Some(Found::tagged(Kind::ReadOut, vec![READ_CMDS.into()]));
+        }
+        return Some(Found::tagged(Kind::Web, hosts.iter().map(|h| format!("명령:웹 읽기 {h}")).collect()));
+    }
+    (sends && local && web_only(res)).then(|| Found::tagged(Kind::Command, vec![format!("명령:내 PC 안의 서버({})에 보내기", hosts.join(", "))]))
+}
+
+/// 다른 컴퓨터의 자리(사용자@컴퓨터:길). 한 글자는 드라이브(C:)라 사용자가 붙었을 때만 친다.
+pub static REMOTE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:[\w.-]+@(?P<a>[\w.-]+)|(?P<b>[\w.-]{2,})):").unwrap());
+
+pub fn remote_host(arg: &str) -> Option<String> {
+    let c = REMOTE.captures(arg)?;
+    c.name("a").or_else(|| c.name("b")).map(|m| m.as_str().to_string())
+}
+
+/// 앱을 여는 것은 여는 앱마다 따로 기억한다.
+fn app_sig(p: &Prog) -> String {
+    if p.name == "start-process" {
+        let a = params(&p.args);
+        let what = a.get(&["filepath"]).or_else(|| a.pos.iter().find(|x| !x.is_empty() && !x.starts_with('/')).cloned()).unwrap_or_default();
+        let host = HOST.captures(&what).map(|c| c[1].to_lowercase());
+        return format!("화면:열기 {}", host.unwrap_or_else(|| super::shell::base(&what)));
+    }
+    format!("화면:{}", sub(p))
+}
+
+/// 여기까지 왔으면 읽기, 파일 고치기, 프로그램 돌리기 가운데 하나다.
+fn filing(d: &Desk, l: &Line) -> Found {
+    let (g, res) = (d.g, l.res);
+    if l.ro {
+        return if reads_inside(d, res) { Found::bare(Kind::ReadWork) } else { Found::tagged(Kind::ReadOut, vec![READ_CMDS.into()]) };
+    }
+    if l.touch.unknown {
+        return Found::bare(Kind::WriteOut); // 어디에 쓰는지 모르면 기억하지 않고 묻는다
+    }
+    let runs: Vec<String> =
+        parts(res).into_iter().filter(|x| !has(progs::FILERS, x.split(' ').next().unwrap_or("")) && !has(progs::WEB, x)).map(|x| format!("명령:{x}")).collect();
+    if l.touch.paths.is_empty() {
+        // 이름만 바꿔 다른 것을 돌릴 수 있는 환경이면 기억하지 않는다
+        return if res.shifty { Found::bare(Kind::Command) } else { Found::tagged(Kind::Command, runs) };
+    }
+    let place = if l.touch.paths.iter().all(|p| g.in_shop(p)) {
+        Kind::WriteShop
+    } else if l.touch.paths.iter().all(|p| g.in_work(p)) {
+        Kind::WriteWork
+    } else {
+        Kind::WriteOut
+    };
+    let mut sigs: Vec<String> = l.touch.paths.iter().map(|p| g.sig(p)).collect();
+    if l.touch.pure && runs.is_empty() {
+        return Found::tagged(place, sigs);
+    }
+    // 파일도 쓰고 다른 프로그램도 돌린다: 둘 가운데 더 조심스러운 쪽 설정을 따른다
+    let kind = if (d.mode)(place) > (d.mode)(Kind::Command) { place } else { Kind::Command };
+    sigs.extend(runs);
+    Found::tagged(kind, sigs)
+}
+
+/// 실제로 무언가를 하는 프로그램들의 이름(읽기만 하는 것과 cd 같은 것은 뺀다).
+pub fn parts(res: &Scan) -> Vec<String> {
+    let mut out: Vec<String> =
+        res.progs.iter().filter(|p| !has(progs::QUIET, &p.name) && !(has(progs::WRAPPERS, &p.name) && p.name != "sudo") && !progs::reads(p)).map(sub).collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// 읽는 자리가 모두 작업 폴더 안인가. 환경 변수나 다른 프로그램의 속을 보는 것은 바깥 읽기로 친다.
+fn reads_inside(d: &Desk, res: &Scan) -> bool {
+    const PEEK: &[&str] = &[
+        "env",
+        "printenv",
+        "ps",
+        "get-process",
+        "tasklist",
+        "lsof",
+        "get-variable",
+        "get-history",
+        "get-eventlog",
+        "get-winevent",
+        "get-ciminstance",
+        "get-wmiobject",
+        "wmic",
+        "reg",
+        "netstat",
+        "openfiles",
+        "gh",
+        "docker",
+        "ls-remote",
+        "cmdkey",
+        "vaultcmd",
+    ];
+    let mut walk = Walk::new(d.g, res, d.cwd);
+    res.progs.iter().all(|p| {
+        walk.go(p);
+        if walk.here().is_none_or(|c| !d.g.in_work(c)) || has(PEEK, &p.name) && !(p.name == "env" && !p.args.is_empty()) || p.name == "set" && p.args.is_empty()
+        {
+            return false;
+        }
+        if matches!(p.name.as_str(), "echo" | "printf" | "write-output" | "write-host" | "tr" | "seq" | "date" | "test" | "[") {
+            return true;
+        }
+        args_of(p, res).flat_map(|a| a.split(JOIN)).all(|a| {
+            // -C/다른/폴더, --file=/다른/것 처럼 표시에 붙은 길
+            let a = if a.starts_with('-') { a.find(['/', '\\', '~']).map_or("", |k| &a[k..]) } else { a };
+            let switch = a.starts_with('/') && !a[1..].contains('/') && a.len() < 12 && !std::path::Path::new(a).exists();
+            a.is_empty() || switch || walk.spots(a, p.deep).is_some_and(|v| v.iter().all(|s| d.g.in_work(s)))
+        })
+    })
+}

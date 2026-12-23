@@ -10,6 +10,7 @@ mod note;
 mod place;
 mod words;
 
+pub use known::{kept, renamed};
 pub use note::note;
 
 use crate::prelude::*;
