@@ -89,6 +89,8 @@ private struct BarLists: View {
     let plop: Plop
     let glance: Glance
     @Environment(\.go) private var go
+    @State private var tall: CGFloat = most
+    private static let most: CGFloat = 540
     /// 다 보이지 않으면 나머지는 큰 창에서.
     private static let cards = 3, rows = 4
 
@@ -107,11 +109,12 @@ private struct BarLists: View {
                     }
                 }
                 .padding(Space.medium)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.never)
-            .frame(maxHeight: 540)
-            .fixedSize(horizontal: false, vertical: true)
+            // 답이나 본체의 형편이 함께 나오면 목록이 그만큼 물러난다
+            .frame(maxHeight: min(tall, Self.most))
             .animation(Move.small, value: turns.map(\.id))
         }
     }

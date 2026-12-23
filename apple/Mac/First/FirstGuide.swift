@@ -36,6 +36,7 @@ struct FirstGuide: View {
             case .end: FirstEnd(finish: finish)
             }
         }
+        .padding(.bottom, Space.medium)
         .transition(.opacity)
         .animation(Move.small, value: step)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
