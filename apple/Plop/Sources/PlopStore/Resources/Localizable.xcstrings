@@ -351,6 +351,16 @@
         }
       }
     },
+    "지금 시작했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Started"
+          }
+        }
+      }
+    },
     "지금은 할 수 없어요. 잠시 뒤에 다시 해 주세요.": {
       "localizations": {
         "en": {
