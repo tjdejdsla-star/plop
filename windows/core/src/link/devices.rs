@@ -22,6 +22,8 @@ pub struct Device {
     pub added: i64,
     pub seen: i64,
     pub via: String,
+    /// 이 컴퓨터의 화면을 보게 둘지. 적지 않았으면 볼 수 있다
+    pub screen: Option<bool>,
     #[serde(skip)]
     pub push: Option<Push>,
 }
@@ -47,6 +49,10 @@ impl Push {
 }
 
 impl Device {
+    pub fn may_watch(&self) -> bool {
+        self.screen != Some(false)
+    }
+
     pub fn expired(&self) -> bool {
         let days = conf::get()["link"]["expire_days"].as_f64().unwrap_or(EXPIRE_DAYS);
         days > 0.0 && now() - self.seen as f64 > days * 86400.0

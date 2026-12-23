@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "ko",
   "strings": {
+    "%@ 도구를 지웠어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ deleted"
+          }
+        }
+      }
+    },
+    "%@ 컴퓨터를 뗐어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ removed"
+          }
+        }
+      }
+    },
     "%@ 파일은 너무 커서 붙일 수 없어요": {
       "localizations": {
         "en": {
@@ -111,6 +131,16 @@
         }
       }
     },
+    "5분 뒤 닫혀요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closes in 5 minutes"
+          }
+        }
+      }
+    },
     "PR을 닫았어요": {
       "localizations": {
         "en": {
@@ -127,6 +157,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "PR merged"
+          }
+        }
+      }
+    },
+    "plop 에서 확인해 주세요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open plop to see it"
+          }
+        }
+      }
+    },
+    "plop 을 켜지 못했어요. 앱을 응용 프로그램 폴더에 두었는지 봐 주세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "plop couldn’t start. Check that the app is in your Applications folder."
+          }
+        }
+      }
+    },
+    "plop 이 켜지자마자 멈춰요. 문제 알리기로 알려 주세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "plop keeps stopping right after it starts. Please report the problem."
+          }
+        }
+      }
+    },
+    "plop 이 켜지지 않아요. 다시 켜 보고, 그래도 안 되면 컴퓨터를 다시 켜 주세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "plop won’t start. Try again, and if that doesn’t help, restart your computer."
           }
         }
       }
@@ -221,6 +291,26 @@
         }
       }
     },
+    "끝난 일 %lld개": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld jobs finished"
+          }
+        }
+      }
+    },
+    "끝났어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finished"
+          }
+        }
+      }
+    },
     "나": {
       "localizations": {
         "en": {
@@ -237,6 +327,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Removed from Your turn"
+          }
+        }
+      }
+    },
+    "내 차례예요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your turn"
           }
         }
       }
@@ -287,6 +387,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Link closed"
+          }
+        }
+      }
+    },
+    "멈춘 일이 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A job stopped"
           }
         }
       }
@@ -361,6 +471,16 @@
         }
       }
     },
+    "받고 있어요. 다 받으면 붙일지 물어볼게요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading. I'll ask before adding it"
+          }
+        }
+      }
+    },
     "보관한 메모를 모두 지웠어요": {
       "localizations": {
         "en": {
@@ -377,6 +497,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Archived"
+          }
+        }
+      }
+    },
+    "새 소식이 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have an update"
+          }
+        }
+      }
+    },
+    "새 판으로 바꾸지 못했어요. 지금 쓰던 것은 그대로예요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t update. The version you have still works."
+          }
+        }
+      }
+    },
+    "새 판이 있는지 보지 못했어요. 인터넷이 이어지면 다시 해 볼게요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t check for updates. We’ll try again when you’re online."
           }
         }
       }
@@ -407,6 +557,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deleted the thread"
+          }
+        }
+      }
+    },
+    "앞 판으로 되돌리지 못했어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t go back to the previous version."
           }
         }
       }
@@ -461,6 +621,16 @@
         }
       }
     },
+    "처음 안내를 다시 보여 드릴게요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The welcome guide will show again"
+          }
+        }
+      }
+    },
     "처음부터 다시 해요": {
       "localizations": {
         "en": {
@@ -471,12 +641,42 @@
         }
       }
     },
+    "컴퓨터 앞에서 직접 해야 하는 일이에요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This needs you at the computer"
+          }
+        }
+      }
+    },
     "컴퓨터의 plop 에 닿지 않아요. 켜져 있는지 봐 주세요.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Can't reach plop on the computer. Please check that it is on."
+          }
+        }
+      }
+    },
+    "키를 지웠어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key deleted"
+          }
+        }
+      }
+    },
+    "하는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working"
           }
         }
       }
@@ -517,6 +717,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Took back the permission"
+          }
+        }
+      }
+    },
+    "허용하거나 거절해 주세요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow or deny it"
           }
         }
       }

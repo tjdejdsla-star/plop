@@ -26,6 +26,8 @@ pub mod mac_cage;
 #[cfg(target_os = "macos")]
 mod mac_cf;
 #[cfg(target_os = "macos")]
+pub mod mac_displays;
+#[cfg(target_os = "macos")]
 mod mac_hands;
 #[cfg(target_os = "macos")]
 pub mod mac_shell;
@@ -112,6 +114,14 @@ pub fn settle(data: &Path) {
 /// 남은 램과 전체 램(바이트).
 pub fn memory() -> Option<(u64, u64)> {
     imp::memory()
+}
+
+/// 배터리가 몇 % 남았고, 전원에 꽂혀 있나. 배터리가 없거나 볼 수 없으면 None.
+pub fn battery() -> Option<(i64, bool)> {
+    #[cfg(target_os = "macos")]
+    return imp::battery();
+    #[cfg(not(target_os = "macos"))]
+    None
 }
 
 /// 이 컴퓨터 안의 연결 하나를 쥐고 있는 것.

@@ -1,8 +1,8 @@
 import Foundation
 
 /// 본체에 보내는 요청 하나.
-public struct Call: Sendable, Hashable {
-    public enum Method: String, Sendable { case get = "GET", post = "POST", put = "PUT", delete = "DELETE" }
+public struct Call: Sendable, Hashable, Codable {
+    public enum Method: String, Sendable, Codable { case get = "GET", post = "POST", put = "PUT", delete = "DELETE" }
 
     public var method: Method
     /// `/` 로 시작하는 주소. 물음표 뒤의 값까지 이미 다듬어 둔 것.

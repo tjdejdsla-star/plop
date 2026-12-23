@@ -65,20 +65,20 @@ struct ActRow: View {
 }
 
 /// 글자만 있는 조용한 단추.
-struct WordButton: View {
+public struct WordButton: View {
     private let title: String
     private let icon: Icon?
     private let step: TypeStep
     private let action: () -> Void
 
-    init(_ title: String, _ icon: Icon? = nil, step: TypeStep = .row, action: @escaping () -> Void) {
+    public init(_ title: String, _ icon: Icon? = nil, step: TypeStep = .row, action: @escaping () -> Void) {
         self.title = title
         self.icon = icon
         self.step = step
         self.action = action
     }
 
-    var body: some View {
+    public var body: some View {
         Button(action: action) {
             HStack(spacing: 5) {
                 Text(title).type(step, .medium).multilineTextAlignment(.leading)

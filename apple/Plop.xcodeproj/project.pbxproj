@@ -31,6 +31,10 @@
 		A10000000000000000000062 /* Widgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000005 /* Widgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A10000000000000000000065 /* Share.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000006 /* Share.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A10000000000000000000068 /* Notice.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000007 /* Notice.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A10000000000000000000081 /* PlopGlance in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000080 /* PlopGlance */; };
+		A10000000000000000000083 /* PlopGlance in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000082 /* PlopGlance */; };
+		A10000000000000000000085 /* PlopGlance in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000084 /* PlopGlance */; };
+		A10000000000000000000087 /* PlopGlance in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000086 /* PlopGlance */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -175,6 +179,7 @@
 			files = (
 				A1000000000000000000001D /* PlopData in Frameworks */,
 				A1000000000000000000001F /* PlopDesign in Frameworks */,
+				A10000000000000000000081 /* PlopGlance in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -186,6 +191,7 @@
 				A10000000000000000000029 /* PlopData in Frameworks */,
 				A1000000000000000000002B /* PlopDesign in Frameworks */,
 				A1000000000000000000002D /* PlopLink in Frameworks */,
+				A10000000000000000000083 /* PlopGlance in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -195,6 +201,7 @@
 			files = (
 				A10000000000000000000035 /* PlopLink in Frameworks */,
 				A10000000000000000000037 /* PlopData in Frameworks */,
+				A10000000000000000000085 /* PlopGlance in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -222,6 +229,7 @@
 				A1000000000000000000005A /* PlopText in Frameworks */,
 				A1000000000000000000005C /* PlopWater in Frameworks */,
 				A1000000000000000000005E /* PlopLink in Frameworks */,
+				A10000000000000000000087 /* PlopGlance in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -291,6 +299,7 @@
 			packageProductDependencies = (
 				A1000000000000000000001C /* PlopData */,
 				A1000000000000000000001E /* PlopDesign */,
+				A10000000000000000000080 /* PlopGlance */,
 			);
 			productName = Widgets;
 			productReference = A10000000000000000000005 /* Widgets.appex */;
@@ -317,6 +326,7 @@
 				A10000000000000000000028 /* PlopData */,
 				A1000000000000000000002A /* PlopDesign */,
 				A1000000000000000000002C /* PlopLink */,
+				A10000000000000000000082 /* PlopGlance */,
 			);
 			productName = Share;
 			productReference = A10000000000000000000006 /* Share.appex */;
@@ -341,6 +351,7 @@
 			packageProductDependencies = (
 				A10000000000000000000034 /* PlopLink */,
 				A10000000000000000000036 /* PlopData */,
+				A10000000000000000000084 /* PlopGlance */,
 			);
 			productName = Notice;
 			productReference = A10000000000000000000007 /* Notice.appex */;
@@ -403,6 +414,7 @@
 				A10000000000000000000059 /* PlopText */,
 				A1000000000000000000005B /* PlopWater */,
 				A1000000000000000000005D /* PlopLink */,
+				A10000000000000000000086 /* PlopGlance */,
 			);
 			productName = "plop phone";
 			productReference = A10000000000000000000004 /* plop phone.app */;
@@ -1014,6 +1026,22 @@
 		A1000000000000000000005D /* PlopLink */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = PlopLink;
+		};
+		A10000000000000000000080 /* PlopGlance */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopGlance;
+		};
+		A10000000000000000000082 /* PlopGlance */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopGlance;
+		};
+		A10000000000000000000084 /* PlopGlance */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopGlance;
+		};
+		A10000000000000000000086 /* PlopGlance */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PlopGlance;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

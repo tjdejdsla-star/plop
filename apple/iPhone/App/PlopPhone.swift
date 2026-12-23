@@ -1,4 +1,5 @@
 import PlopDesign
+import PlopGlance
 import PlopLink
 import PlopScreens
 import PlopStore
@@ -10,7 +11,7 @@ import SwiftUI
     var body: some Scene {
         WindowGroup {
             #if DEBUG
-            Again(hooks.links.computers) { PhoneRoot(hooks) }
+            if let page = Paired.gallery { GlanceGallery(page).shotLook() } else { Again(hooks.links.computers) { PhoneRoot(hooks) } }
             #else
             PhoneRoot(hooks)
             #endif
@@ -22,7 +23,7 @@ import SwiftUI
 /// 이어 둔 컴퓨터들.
 enum Paired {
     /// 짝지은 컴퓨터에 정말로 잇는가. 시험판은 `-link YES` 일 때만 그렇다.
-    static var isReal: Bool {
+    nonisolated static var isReal: Bool {
         #if DEBUG
         Trial.links
         #else
@@ -37,6 +38,13 @@ enum Paired {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         return Links(keeping: .plop, as: Phone(name: UIDevice.current.name, app: version))
     }
+
+    #if DEBUG
+    /// `tools/shot.sh phone widgets/home` 처럼 위젯의 모습을 찍을 때.
+    static var gallery: String? {
+        Shot.current.flatMap { $0.name.hasPrefix("widgets") ? $0.name.split(separator: "/").dropFirst().first.map(String.init) ?? "home" : nil }
+    }
+    #endif
 
     static var place: Place? {
         #if DEBUG

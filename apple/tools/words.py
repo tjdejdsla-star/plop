@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BOOKS = {
     "PlopData": (["Plop/Sources/PlopData"], ["PlopData"]),
     "PlopStore": (["Plop/Sources/PlopStore"], ["PlopStore"]),
+    "PlopGlance": (["Plop/Sources/PlopGlance"], ["PlopGlance"]),
     "PlopScreens": (["Plop/Sources/PlopScreens", "Mac", "iPhone/App"], None),
 }
 VALUE = r"%(?:\d+\$)?(?:@|lld|lf|\.\df)"
@@ -62,7 +63,7 @@ def entry(english):
 
 def book(name, places, files, writes):
     known, missing = {}, []
-    names = files or sorted(p.stem for p in (ROOT / "Plop/Words").glob("*.json") if p.stem not in ("PlopData", "PlopStore"))
+    names = files or sorted(p.stem for p in (ROOT / "Plop/Words").glob("*.json") if p.stem not in BOOKS)
     for file in names:
         path = ROOT / f"Plop/Words/{file}.json"
         if path.exists():

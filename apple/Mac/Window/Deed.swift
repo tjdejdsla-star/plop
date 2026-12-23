@@ -1,4 +1,5 @@
 import PlopScreens
+import PlopStore
 import SwiftUI
 
 /// 메뉴와 글쇠로 하는 일의 전부. 메뉴 막대, 단추의 풀이말, 도움말의 단축키가 모두 이 표에서 나온다.
@@ -163,6 +164,7 @@ extension Shortcuts {
 
     private static func more(_ group: DeedGroup) -> [Line] {
         switch group {
+        case .file: Summon.current.sign.map { [Line(say("어느 앱에서나 한 줄 쓰기"), $0)] } ?? []
         case .go: [Line(Deed.settings.words, Deed.settings.sign), Line(Deed.help.words, Deed.help.sign)]
         case .thread: [Line(say("탭 고르기"), "⌘1 … ⌘9"), Line(say("쓰는 칸 밖에서 멈추기"), "esc"), Line(say("스레드 찾기"), "⌥⌘F")]
         default: []
