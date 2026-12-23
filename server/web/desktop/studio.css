@@ -48,7 +48,7 @@ svg{stroke-width:1.5}
 /* 메뉴를 고르면 왼쪽 목록만 바뀐다 */
 .is-home #chat>.strip,.is-home #reading,.is-home #decision,#shell:not(.is-home) #home,#shell:not(.is-home) #home-side,#shell:not(.is-tool) #tool-pane,.is-tool #projects>:not(#tool-pane),#shell:not(.is-page) #aux-bar,.is-aux #chat>:not(#aux-bar),.is-aux #home-side,.is-blank #chat>:not(#library),.is-alone #chat{display:none!important}
 .is-made #inspect-tabs [data-do=inspector]{display:none}.is-alone #inspect{flex:1}.is-alone #east{display:none}
-.is-aux{pointer-events:none}.is-aux :is(#bar,#rail,#projects,.grip,#statusbar,#aux-bar),#layer,#toast{pointer-events:auto}
+.is-aux{pointer-events:none}.is-aux :is(#bar,#rail,#projects,.grip,#statusbar,#aux-bar),#layer{pointer-events:auto}
 .is-aux #chat{background:none;box-shadow:none}#aux-bar{background:var(--paper);border-radius:14px 14px 0 0;box-shadow:inset 0 0 0 .5px var(--line)}#aux-bar b{font-size:14px}
 .is-tool #projects{padding:0 2px 8px 6px}
 #tool-pane{display:flex;flex-direction:column;min-height:0;flex:1}
