@@ -346,5 +346,19 @@
   "확인하기": "Check",
   "새 일을 시작하지 않아요. 하던 일은 끝까지 하고, 맡긴 것은 쌓아 둬요": "No new tasks start. Work in progress finishes, and new tasks wait in line",
   "지금은 바로 이을 수 없어요": "Can't connect directly right now",
-  "스레드의 내용, 파일 이름, 키는 넣지 않아요. 무엇이 담기는지 보내기 전에 모두 보이고, 올리기는 열린 화면에서 직접 눌러요.": "Thread contents, file names, and keys are left out. You see everything before it goes, and you post it yourself on the page that opens."
+  "스레드의 내용, 파일 이름, 키는 넣지 않아요. 무엇이 담기는지 보내기 전에 모두 보이고, 올리기는 열린 화면에서 직접 눌러요.": "Thread contents, file names, and keys are left out. You see everything before it goes, and you post it yourself on the page that opens.",
+  "Mac 을 켜면 메뉴 막대에 바로 있어요. 꺼도 맡긴 일은 이어져요": "Ready in the menu bar as soon as your Mac starts. Turning it off doesn’t stop your tasks",
+  "로그인할 때 열기": "Open at Login",
+  "노치가 있는 화면에서 하는 일과 내 차례를 보여요": "Shows running tasks and your turns on displays with a notch",
+  "노치에 하는 일 보이기": "Show Tasks in the Notch",
+  "어느 앱에 있든 이 글쇠로 한 줄을 맡겨요": "Hand over a line from any app with this shortcut",
+  "한 줄 창 부르기": "Quick Window Shortcut",
+  "%@ 확인했어요": "Checked %@",
+  "곧 앱이 다시 켜져요": "The app will reopen soon",
+  "받는 동안 그대로 쓰셔도 돼요": "Keep using plop while it downloads",
+  "새 판 %@ 으로 바꾸고 있어요": "Switching to %@",
+  "새 판 %@ 을 받고 있어요": "Downloading %@",
+  "새 판을 확인하지 못했어요": "Couldn’t check for a new version",
+  "새 판이 있는지 보고 있어요": "Checking for a new version",
+  "앱이 %@ 판으로 다시 켜져요": "The app will reopen as version %@"
 }

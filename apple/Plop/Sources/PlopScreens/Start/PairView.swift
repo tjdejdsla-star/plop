@@ -47,12 +47,14 @@ private struct PairOnPhone: View {
 /// 이어 둔 컴퓨터. 누르면 그 컴퓨터를 본다.
 struct PairedList: View {
     let links: Links
+    /// 제목을 카드 안의 글과 맞춘다(설정).
+    var inset: CGFloat = 0
     @State private var leaving: String?
     @State private var isAsking = false
     @State private var problem: String?
 
     var body: some View {
-        SectionHead(say("이어 둔 컴퓨터"))
+        SectionHead(say("이어 둔 컴퓨터")).padding(.leading, inset)
         Rows(icons: true) {
             ForEach(links.computers.all) { row($0) }
         }
