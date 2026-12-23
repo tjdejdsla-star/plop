@@ -17,6 +17,7 @@ fn open() -> Desk {
         "codex": {"type": "codex", "bin": bin, "models": ["gpt-6-astra"], "label": "Codex"},
     }});
     std::fs::write(dir.join("config.json"), c.to_string()).unwrap();
+    conf::use_data(&dir); // 앞 시험이 남긴 스레드가 그사이 읽어 둔 기본값을 버린다
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
     let app = App::new(rt.handle().clone()).unwrap();
     engines::wake(&app, None);
