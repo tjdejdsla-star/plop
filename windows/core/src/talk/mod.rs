@@ -2,9 +2,11 @@
 //!
 //!   capture     화면이 보낸 몸을 읽는다(POST /capture)
 //!   sort        대화 AI 에게 갈지, 바로 일이 될지 가른다
+//!   plain       AI 없이 바로 답하는 말(지금 뭐 해, 할 일 적기)
 //!   about       스레드와 끝난 일 안에서 이어 말하기
 //!   reply       대화 AI 에게 묻고 늘어나는 글을 화면에 보낸다(session: 이어 하기, status: 지금 현황)
 //!   held        답할 AI 가 없을 때 온 말을 두었다가 풀리면 차례로 묻는다
+//!   drop        설명 없이 던진 주소와 파일에 붙이는 안내
 //!   split       답 끝의 표시 줄을 떼어 일·확인할 것·예약으로 넘긴다(marks, hand)
 //!   tasks       일을 올린다
 //!   plan        받은 글을 AI 가 일 단위로 나누면 줄에 세운다(amend: 앞 일을 바꾸는 말과 줄 순서)
@@ -14,11 +16,13 @@ mod amend;
 pub mod attach;
 mod capture;
 mod docs;
+mod drop;
 pub mod hand;
 pub mod held;
 mod lane;
 mod marks;
 pub mod once;
+mod plain;
 mod plan;
 mod plan_ask;
 mod reply;
@@ -49,7 +53,7 @@ pub struct Line {
     pub want: Option<String>,
     /// 함께 온 첨부를 저장하고 만든 [첨부] 글
     pub att: String,
-    /// 보고 있던 자리: {"thread": 3, "job": 12, "project": "여행"}
+    /// 보고 있던 자리와 보낼 때 고른 것: {"thread": 3, "job": 12, "room": "여행", "project": "여행", "perm": "read", "folder": {…}, "refs": "@ 로 가리킨 것"}
     pub here: Value,
 }
 
