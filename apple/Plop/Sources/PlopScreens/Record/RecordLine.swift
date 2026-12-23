@@ -80,7 +80,6 @@ struct RecordTalk: View {
                     .padding(.vertical, TalkSize.words)
                     .background(Tone.fill, in: .bubble)
             }
-            if talk.isHeld { TailNote(say("앞의 답이 끝나면 보내요"), .history) }
         }
         .padding(.leading, TalkSize.mine)
         .frame(maxWidth: .infinity, alignment: .trailing)

@@ -15,13 +15,20 @@ struct HomeNotes: View {
                 NoteLine(block.text) { GlassButton(block.fixLabel ?? say("설정 열기"), size: .small) { go(.settings(.ai)) } }
             }
             ForEach(stuck) { UnsentNote(sending: $0, plop: plop) }
-            ForEach(plop.home.held) { HeldNote(held: $0, plop: plop) }
+            ForEach(queued.prefix(Self.most)) { HeldNote(held: $0, isAlone: queued.count == 1, plop: plop) }
+            if queued.count > Self.most {
+                Text(say("\(queued.count - Self.most)개 더 기다려요")).type(.sub).foregroundStyle(Tone.faint)
+            }
         }
         .frame(maxWidth: Extent.home)
         .padding(.horizontal, Extent.barSide)
         .animation(Move.small, value: stuck.map(\.id))
-        .animation(Move.small, value: plop.home.held.map(\.id))
+        .animation(Move.small, value: queued.map(\.id))
     }
+
+    /// 한도가 길면 받아 둔 말이 쌓인다. 물방울을 덮지 않을 만큼만 놓는다.
+    private static let most = 3
+    private var queued: [Held] { plop.home.queued }
 
     private var stuck: [Sending] {
         plop.home.unsent.filter { line in
@@ -86,20 +93,30 @@ private struct UnsentNote: View {
     private var why: String { if case .failed(let why) = sending.state { why } else { say("이어지면 보내요") } }
 }
 
-/// 지금 하는 답이 끝나면 보낼 말.
+/// AI 를 쓸 수 없어 본체가 받아 둔 말. 다시 쓸 수 있게 되면 저절로 간다.
 private struct HeldNote: View {
     let held: Held
+    let isAlone: Bool
     let plop: Plop
 
     var body: some View {
-        NoteLine(held.text, sub: say("앞의 답이 끝나면 보내요")) {
-            GlassButton(say("지금 보내기"), size: .small) { plop.press(held: held.id, .go) }
+        NoteLine(held.text, sub: why) {
+            if !isWaiting { GlassButton(say("다시 보내기"), size: .small) { plop.press(held: held.id, .go) } }
             NoteMenu {
-                [
-                    [MenuItem(say("맨 앞으로"), .send) { plop.press(held: held.id, .first) }],
-                    [MenuItem(say("지우기"), .trash) { plop.press(held: held.id, .drop) }],
-                ]
+                let first = [MenuItem(say("맨 앞으로"), .send) { plop.press(held: held.id, .first) }]
+                let drop = [MenuItem(say("지우기"), .trash) { plop.press(held: held.id, .drop) }]
+                return isWaiting && !isAlone ? [first, drop] : [drop]
             }
+        }
+    }
+
+    private var isWaiting: Bool { held.state == .wait }
+    private var why: String {
+        guard isWaiting else { return held.note ?? say("보내지 못했어요") }
+        return switch held.cause {
+        case .limit: say("한도가 풀리면 보내요")
+        case .noAI, .join: say("AI 를 쓸 수 있게 되면 보내요")
+        case .offline, .restart, nil: say("곧 차례로 보내요")
         }
     }
 }

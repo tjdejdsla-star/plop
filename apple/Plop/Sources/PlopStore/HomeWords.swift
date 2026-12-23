@@ -30,6 +30,11 @@ extension Home {
     }
 }
 
+extension Home {
+    /// 받아 두고 기다리는 말과, 다시 넣을 수 있는 말. 지금 답하는 중인 것과 내가 지운 것은 아니다.
+    public var queued: [Held] { held.filter { $0.state != .sent && $0.state != .canceled } }
+}
+
 extension Threads {
     /// 도는 중이거나 내 차례인 스레드.
     public func chat(_ id: Int) -> Chat? { pending.first { $0.id == id } ?? running.first { $0.id == id } }

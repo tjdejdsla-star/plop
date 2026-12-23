@@ -135,15 +135,26 @@ public struct Sent: Readable {
 
 /// 답이 끝나길 기다리는 말.
 public struct Held: Readable, Identifiable {
+    public enum State: String, Sendable { case wait, sent, skipped, failed, canceled }
+    public enum Cause: String, Sendable { case limit, join, offline, restart, noAI = "none" }
+
     public let id: Int
     public var text: String
     public var at: Date?
+    public var state: State
+    /// 왜 기다리나.
+    public var cause: Cause?
+    /// 건너뛰었거나 안 된 까닭.
+    public var note: String?
 
     public init?(_ json: JSON) {
         guard let id = json["id"].int, let text = json["title"].line ?? json["text"].line else { return nil }
         self.id = id
         self.text = text
         at = json["at"].date
+        state = json["state"].text.flatMap(State.init) ?? .wait
+        cause = json["why"].text.flatMap(Cause.init)
+        note = json["note"].line
     }
 }
 

@@ -177,3 +177,16 @@ import Testing
         #expect(RecordCuts.read(words) == Set(11...30))
     }
 }
+
+/// 받아 둔 말: 본체가 받는 것만 눌리게 한다. 기다리는 말에는 다시 넣기(go)가 없고, 지운 말은 다시 보이지 않는다.
+@Suite struct HeldTests {
+    @Test func a_held_line_says_why_it_waits() {
+        let line = Held(["id": 3, "title": "표 만들어 줘", "state": "wait", "why": "none"])
+        #expect(line?.state == .wait)
+        #expect(line?.cause == .noAI)
+        let missed = Held(["id": 4, "title": "10분 뒤 알려 줘", "state": "skipped", "why": "limit", "note": "때가 지났어요"])
+        #expect(missed?.state == .skipped)
+        #expect(missed?.note == "때가 지났어요")
+        #expect(Held(["id": 5, "title": "글"])?.state == .wait)
+    }
+}
