@@ -162,7 +162,7 @@ impl Drop for Seat {
 }
 
 // ---------------------------------------------------------------- 손님 받기
-async fn stand(app: A, link: Arc<Link>, door: TcpListener) {
+pub(super) async fn stand(app: A, link: Arc<Link>, door: TcpListener) {
     let waiting = Arc::new(Waiting::default());
     loop {
         match door.accept().await {
