@@ -53,20 +53,7 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
     }
     let said = text.clone();
     let mut here = here(&app.store, d, &mut text, perm);
-    if job {
-        here["capped"] = json!(true);
-    }
-    if folder.is_object() {
-        here["folder"] = folder;
-    }
-    let shape = agents::shape::clean(&d["schema"])?;
-    if shape.is_object() {
-        here["shape"] = shape;
-    }
-    let refs = threads::menu::refs_text(&app.store, &d["refs"]);
-    if !refs.is_empty() {
-        here["refs"] = json!(refs);
-    }
+    bind(app, d, job, folder, &mut here)?;
     let mode = if ["ask", "task"].contains(&st(&d["mode"])) { st(&d["mode"]) } else { "auto" };
     let want = Some(st(&d["engine"])).filter(|e| !e.is_empty() && engines::get(e.split(':').next().unwrap_or("")).is_some()).map(String::from);
     let line = Line { text, src: src.into(), mode: mode.into(), want, att, here: here.clone() };
@@ -86,6 +73,25 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
     sent_from(&app.store, &here, &out);
     app.store.changed();
     Ok(out)
+}
+
+/// 이 글에 함께 붙어 가는 것: 고른 폴더, 답할 꼴, 가리킨 것들.
+fn bind(app: &A, d: &Value, job: bool, folder: Value, here: &mut Value) -> Result<(), Bad> {
+    if job {
+        here["capped"] = json!(true);
+    }
+    if folder.is_object() {
+        here["folder"] = folder;
+    }
+    let shape = agents::shape::clean(&d["schema"])?;
+    if shape.is_object() {
+        here["shape"] = shape;
+    }
+    let refs = threads::menu::refs_text(&app.store, &d["refs"]);
+    if !refs.is_empty() {
+        here["refs"] = json!(refs);
+    }
+    Ok(())
 }
 
 /// 보낸 글. 파일만 보냈으면 비어 있다.
