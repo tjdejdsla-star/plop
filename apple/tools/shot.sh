@@ -110,6 +110,12 @@ phone)
     mkdir -p "$out"
     each snap_phone "$@"
     ;;
+boot)
+    # 누르는 도구(tools/press.sh)가 부른다. 시뮬레이터를 켜고 앱을 넣은 뒤 그 번호를 말한다
+    APP=$1
+    ready_phone || exit 1
+    echo "$phone"
+    ;;
 check)
     if [ "$1" = phone ]; then
         ready_phone && xcrun simctl launch --console --terminate-running-process "$phone" "$id" -shot check

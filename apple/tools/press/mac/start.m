@@ -66,8 +66,13 @@ static void shutPanels(void) {
         if (done) done(NSAlertSecondButtonReturn);
     });
     // 시스템의 메뉴는 쓰는 사람의 화면에 뜬다. 띄우지 않고 무엇이 들었는지만 넘긴다
-    turn(NSMenu.class, @selector(popUpContextMenu:withEvent:forView:), YES, ^(id me, NSMenu *menu, NSEvent *event, NSView *view) { press_menu(menu); });
-    turn(NSMenu.class, @selector(popUpContextMenu:withEvent:forView:withFont:), YES, ^(id me, NSMenu *menu, NSEvent *event, NSView *view, NSFont *font) { press_menu(menu); });
+    turn(NSClassFromString(@"NSCocoaMenuImpl"), NSSelectorFromString(@"_popUpContextMenu:context:event:forView:withFont:async:completionBlock:"), NO,
+         ^(id me, NSMenu *menu, id context, id event, id view, id font, BOOL async, id done) { press_menu(menu); });
+    turn(object_getClass(NSClassFromString(@"NSContextMenuImpl")), NSSelectorFromString(@"presentPopup:fromView:withContext:animated:async:completionBlock:"), NO,
+         ^(id me, id popup, id view, id context, BOOL animated, BOOL async, id done) {
+        // 여기까지 온 것은 위에서 미리 받지 못한 길이다. 띄우지는 않되 놓쳤다고 말한다
+        press_note([@"메뉴를 띄우려 함 " stringByAppendingString:[popup className] ?: @""]);
+    });
     turn(NSMenu.class, @selector(popUpMenuPositioningItem:atLocation:inView:), NO, ^BOOL(NSMenu *me, NSMenuItem *item, NSPoint at, NSView *view) { return press_menu(me); });
 }
 
@@ -83,6 +88,25 @@ static void sinkWindows(void) {
         if (mode != NSWindowOut) me.ignoresMouseEvents = YES;
         ((void (*)(id, SEL, NSWindowOrderingMode, NSInteger))order)(me, name, mode, other);
     }));
+}
+
+/// 앞에 나서지 않는 앱에서 첫 누름은 창을 부르는 데 쓰이고 버려진다. 쓰고 있는 앱처럼 첫 누름부터 듣게 한다.
+static void listenAtOnce(void) {
+    turn(NSApplication.class, @selector(isActive), NO, ^BOOL(id me) { return YES; });
+    unsigned count = 0;
+    Class *all = objc_copyClassList(&count);
+    for (unsigned i = 0; i < count; i++) {
+        BOOL isView = NO;
+        for (Class type = all[i]; type; type = class_getSuperclass(type)) isView |= type == NSView.class;
+        if (!isView) continue;
+        unsigned own = 0;
+        Method *methods = class_copyMethodList(all[i], &own);
+        for (unsigned j = 0; j < own; j++) {
+            if (method_getName(methods[j]) == @selector(acceptsFirstMouse:)) method_setImplementation(methods[j], imp_implementationWithBlock(^BOOL(id me, NSEvent *event) { return YES; }));
+        }
+        free(methods);
+    }
+    free(all);
 }
 
 static void shutSystem(void) {
@@ -139,6 +163,7 @@ __attribute__((constructor)) static void begin(void) {
         shutOthers();
         shutPanels();
         sinkWindows();
+        listenAtOnce();
         shutSystem();
         dispatch_async(dispatch_get_main_queue(), ^{ press_start(); });
     }
