@@ -44,12 +44,16 @@ pub fn from_job(app: &A, rq: &Rq, peer: SocketAddr) -> Result<(), Bad> {
     if only_looks(rq) || open_to_jobs(&rq.path) {
         return Ok(());
     }
-    let humans = app.of::<Humans>();
-    let sender = crate::os::peer(peer.port(), app.port());
-    if sender.is_some_and(|pid| inside(pid, std::process::id(), |p| humans.has(p), crate::os::parent)) {
+    if crate::os::peer(peer.port(), app.port()).is_some_and(|pid| is_job(app, pid)) {
         return bad(403, "plop 이 맡긴 일 안에서는 plop 설정·권한·키·터미널을 바꿀 수 없어요(쓸 수 있는 것: plop 도구, 새 부탁). plop 화면에서 해 주세요.");
     }
     Ok(())
+}
+
+/// 이 프로그램이 plop 이 맡긴 일인가. HTTP 가 아닌 길(윈도우 알림의 단추)로 온 답도 이것으로 가린다.
+pub fn is_job(app: &A, pid: u32) -> bool {
+    let humans = app.of::<Humans>();
+    inside(pid, std::process::id(), |p| humans.has(p), crate::os::parent)
 }
 
 /// `pid` 가 `plop` 이 띄운 일(그 자식 포함)인가. plop 자신은 아니다.
