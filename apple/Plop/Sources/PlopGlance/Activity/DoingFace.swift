@@ -89,8 +89,12 @@ struct DoingMark: View {
 extension DoingState {
     func head(_ isStale: Bool) -> String {
         if let tally, phase != .done { return tally }
-        return switch phase {
-        case .working: isStale ? say("조금 전까지 하는 중") : say("하는 중")
+        return isStale && phase == .working ? say("조금 전까지 하는 중") : word
+    }
+
+    var word: String {
+        switch phase {
+        case .working: say("하는 중")
         case .asking: say("내 차례")
         case .done: say("끝났어요")
         }
@@ -119,10 +123,13 @@ public struct DoingWidget: Widget {
                 .widgetURL(context.state.spot)
         } dynamicIsland: { context in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { DoingMark(state: context.state, side: 20).padding(.leading, 4) }
-                DynamicIslandExpandedRegion(.center) {
-                    Text(context.state.head(context.isStale)).font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
-                        .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
+                DynamicIslandExpandedRegion(.leading) {
+                    HStack(spacing: 6) {
+                        DoingMark(state: context.state, side: 16)
+                        Text(context.state.word).font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                    }
+                    .frame(minHeight: 20)
+                    .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     Text(context.state.short).font(.system(size: 14, weight: .medium)).monospacedDigit().foregroundStyle(.secondary).frame(minHeight: 20).padding(.trailing, 4)
