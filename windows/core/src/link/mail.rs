@@ -103,7 +103,7 @@ pub(super) fn send_to(link: &Link, note: &Note, to: &str) -> usize {
 /// 믿을 인증서는 중계 줄처럼 윈도우에 있는 것을 쓴다. 회사나 백신이 끼어드는 PC 에서도 둘이 똑같이 되게.
 fn agent() -> ureq::Agent {
     let tls = TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build();
-    let c = ureq::Agent::config_builder().tls_config(tls).timeout_global(Some(Duration::from_secs(15))).max_redirects(0);
+    let c = ureq::Agent::config_builder().tls_config(tls).proxy(crate::proxy::way()).timeout_global(Some(Duration::from_secs(15))).max_redirects(0);
     c.http_status_as_error(false).user_agent(format!("plop-link/{VERSION}")).build().into()
 }
 

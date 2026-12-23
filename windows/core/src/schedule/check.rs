@@ -1,11 +1,14 @@
 //! 돌리기 전에 살피기(server/schedule.py _precheck): 파일이나 페이지가 바뀌었을 때만 한다.
 use super::row::Booked;
+use crate::outside;
 use crate::prelude::*;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
 /// 견줄 페이지의 가장 큰 크기
 const PAGE: u64 = 8 << 20;
+/// 페이지의 답을 기다리는 시간
+const PATIENCE: Duration = Duration::from_secs(15);
 
 pub const SKIP: &str = "바뀐 것이 없어 이번 차례를 건너뜀";
 
@@ -51,7 +54,8 @@ fn file_mark(path: &Path) -> String {
 }
 
 fn page_mark(url: &str) -> Option<String> {
-    let mut page = ureq::get(url).config().timeout_global(Some(Duration::from_secs(15))).build().call().ok()?;
+    let ask = outside::agent(5, PATIENCE).get(url).config().timeout_global(Some(PATIENCE)).build();
+    let mut page = ask.call().ok().filter(|r| r.status().is_success())?;
     let text = page.body_mut().with_config().limit(PAGE).read_to_vec().ok()?;
     Some(sha256_hex(&text))
 }

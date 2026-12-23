@@ -47,6 +47,7 @@ pub mod permissions;
 pub mod pieces;
 pub mod ports;
 pub mod prompts;
+pub mod proxy;
 pub mod push;
 pub mod result;
 pub mod route;

@@ -314,5 +314,6 @@
   "이어 뒀어요. 내 DM 과 멘션을 몇 초마다 읽어요.": "Connected. I check your DMs and mentions every few seconds.",
   "꺼진 채로 넣었어요. 받을 사람(user)을 정하고 켜면 그 사람의 DM 과 멘션을 몇 초마다 읽어요.": "Added, but off. Choose the recipient (user) and turn it on, and I'll check that person's DMs and mentions every few seconds.",
   "주소(url)가 http 로 시작하지 않아요": "the address (url) doesn't start with http",
-  "받는 쪽이 거절했어요({1})": "the receiver refused ({1})"
+  "받는 쪽이 거절했어요({1})": "the receiver refused ({1})",
+  "이 폴더는 고를 수 없어요. 집 폴더나 다른 드라이브 안의 폴더를 골라 주세요.": "You can’t use this folder. Choose a folder in your home folder or on another drive."
 }

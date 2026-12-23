@@ -142,3 +142,27 @@ fn the_picker_shows_near_names() {
     assert_eq!((got.rows[0].path.clone(), got.rows[0].via), (p, "비슷한 이름"));
     assert!(look.browse("~/없는 곳", &Spot::default()).denied);
 }
+
+#[test]
+fn the_base_folder_moves_only_to_a_fit_place() {
+    let h = home();
+    let p = make(&h, "Documents/플롭", "");
+    assert_eq!(fit(&h, "~/Documents/플롭").unwrap(), p);
+    assert_eq!(fit(&h, "~/Documents").unwrap(), h.docs);
+    make(&h, ".ssh", "");
+    for (text, code) in [("~/없는 곳", 404), ("Documents", 404), ("", 404), ("~/.ssh", 403), ("~", 403), ("/", 403)] {
+        assert_eq!(fit(&h, text).unwrap_err().code, code, "{text}");
+    }
+}
+
+#[test]
+fn the_base_folder_in_the_settings_is_shown() {
+    let d = crate::temp::data("workfolders");
+    let to = d.join("바탕");
+    conf::save(json!({"work_dir": to.to_string_lossy()})).unwrap();
+    let app = crate::testing::Plop::new();
+    let shown = json!({"work_dir": to.to_string_lossy(), "short": short(&to)});
+    assert_eq!(app.call("GET", "/settings/workdir", Value::Null), Ok(shown.clone()));
+    assert_eq!(app.call("POST", "/settings/workdir", json!({"path": to.join("없음").to_string_lossy()})), Err(404));
+    assert_eq!(app.call("GET", "/settings/workdir", Value::Null), Ok(shown));
+}

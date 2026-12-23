@@ -112,6 +112,7 @@ pub fn spawn_opener(cmd: &mut Command) -> io::Result<Proc> {
 
 fn start(cmd: &mut Command, opener: bool) -> io::Result<Proc> {
     quiet(cmd);
+    crate::proxy::lend(cmd);
     let child = cmd.spawn()?;
     let tree = Tree::of(&child, opener);
     LIVE.lock().push(tree.clone());

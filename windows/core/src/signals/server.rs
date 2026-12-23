@@ -2,6 +2,7 @@
 use super::card::{self, News};
 use super::sources::{self, Source};
 use super::Live;
+use crate::outside;
 use crate::prelude::*;
 use crate::store::NewMsg;
 use std::time::Duration;
@@ -192,12 +193,8 @@ pub fn answers(url: &str) -> bool {
 }
 
 pub fn knock(url: &str, limit: Duration) -> bool {
-    let mut c = ureq::Agent::config_builder().timeout_global(Some(limit)).http_status_as_error(false).user_agent("plop-signals");
-    if ["127.0.0.1", "localhost", "::1"].contains(&host(url)) {
-        c = c.proxy(None); // 이 PC 안의 것은 회사 대리 서버를 거치지 않는다
-    }
-    let agent: ureq::Agent = c.build().into();
-    agent.get(url).call().is_ok_and(|r| r.status().as_u16() < 500)
+    let ask = outside::agent(10, limit).get(url).config().timeout_global(Some(limit)).build();
+    ask.call().is_ok_and(|r| r.status().as_u16() < 500)
 }
 
 /// 지켜보는 서버를 한 번씩 두드린다.

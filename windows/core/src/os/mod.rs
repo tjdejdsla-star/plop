@@ -164,6 +164,20 @@ pub fn drives() -> Vec<PathBuf> {
     imp::drives()
 }
 
+/// 이 PC 에 정해 둔 프록시.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Proxy {
+    /// "주소:포트" 나 "http=주소:포트;https=주소:포트"
+    pub at: String,
+    /// 거치지 않을 곳: "*.example;10.*"
+    pub except: String,
+}
+
+/// 이 PC 의 네트워크 설정에 켜 둔 프록시. 쓰지 않으면 None.
+pub fn proxy() -> Option<Proxy> {
+    imp::proxy()
+}
+
 /// 화면 말의 나라("ko", "en"). 모르면 None.
 pub fn language() -> Option<String> {
     imp::language()

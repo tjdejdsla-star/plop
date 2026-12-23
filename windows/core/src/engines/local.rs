@@ -4,7 +4,7 @@ use super::agy::shaped;
 use super::find::{self, Look};
 use super::toolbox::Toolbox;
 use super::*;
-use crate::conf;
+use crate::{conf, outside};
 use std::io::{BufRead, BufReader, Read};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
 use std::sync::LazyLock;
@@ -103,11 +103,12 @@ impl Local {
 
     /// 지금 닿는지 묻고 기다린다.
     fn ask_models(&self) -> Option<Vec<String>> {
-        let mut ask = ureq::get(format!("{}/models", self.base)).config().timeout_global(Some(Duration::from_millis(2500))).build();
+        const LIMIT: Duration = Duration::from_millis(2500);
+        let mut ask = outside::agent(0, LIMIT).get(format!("{}/models", self.base)).config().timeout_global(Some(LIMIT)).build();
         if let Some(k) = self.key() {
             ask = ask.header("Authorization", format!("Bearer {k}"));
         }
-        let got: Option<Value> = ask.call().ok().and_then(|mut r| r.body_mut().read_json().ok());
+        let got: Option<Value> = ask.call().ok().filter(|r| r.status().is_success()).and_then(|mut r| r.body_mut().read_json().ok());
         let models = got.map(|d| d["data"].as_array().into_iter().flatten().filter_map(|m| m["id"].as_str().map(String::from)).take(50).collect());
         let mut seen = SEEN.lock();
         seen.retain(|(b, ..)| *b != self.base);
@@ -165,7 +166,7 @@ impl Local {
     /// 부탁을 보내고 오는 줄을 받는다. 기다리는 동안에도 멈출 수 있게 딴 스레드에서 읽는다.
     fn post(&self, body: Value, limit: Duration) -> Receiver<Result<String, (u16, String)>> {
         let (tx, rx) = channel();
-        let mut ask = ureq::post(format!("{}/chat/completions", self.base)).config().timeout_global(Some(limit)).http_status_as_error(false).build();
+        let mut ask = outside::agent(0, limit).post(format!("{}/chat/completions", self.base)).config().timeout_global(Some(limit)).build();
         if let Some(k) = self.key() {
             ask = ask.header("Authorization", format!("Bearer {k}"));
         }
