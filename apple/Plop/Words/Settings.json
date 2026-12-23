@@ -256,8 +256,6 @@
   "Auto 를 켤까요? 이제부터 묻지 않고 해요": "Turn on Auto? It won't ask from now on",
   "Super 를 켜려고 해요": "Turn on Super",
   "Super 를 켤까요? 다른 폴더의 파일도 고칠 수 있고, 모든 것을 되돌릴 수 있는 건 아니에요": "Turn on Super? It can change files in other folders, and not everything can be undone",
-  "%lld분": "%lld min",
-  "%lld시간": "%lld hr",
   "거절 자동 허용 내역": "denied automatic allowed history",
   "권한 기록": "Permission history",
   "권한 단계": "Permission level",
