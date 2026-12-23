@@ -42,7 +42,9 @@ public struct Editor: View {
         ))
         .overlay(alignment: .topLeading) {
             if text.isEmpty {
-                Text(hint).type(step).foregroundStyle(Tone.trace).lineLimit(1).allowsHitTesting(false).accessibilityHidden(true)
+                // 깜박이는 커서와 첫 글자가 겹치지 않게 살짝 민다
+                Text(hint).type(step).foregroundStyle(Tone.trace).lineLimit(1).padding(.leading, 2)
+                    .allowsHitTesting(false).accessibilityHidden(true)
             }
         }
     }

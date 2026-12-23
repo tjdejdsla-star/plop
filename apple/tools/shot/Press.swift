@@ -15,7 +15,7 @@ import Vision
     var width: CGFloat = 0
     var word = ""
     var finding = false
-    var lines = 40
+    var lines = 3
     var place = ScrollPosition()
     /// 대화의 줄마다 창에서의 자리.
     @ObservationIgnored var spots: [Int: CGFloat] = [:]
@@ -108,7 +108,10 @@ import Vision
     }
 
     private func following() async {
-        expect(seen(40), "대화는 맨 아래에서 시작")
+        expect(seen(1) && seen(3), "짧은 대화는 위에서부터 다 보임")
+        lines = 40
+        await rest()
+        expect(seen(40), "지난 대화가 들어오면 맨 아래를 보임")
         lines += 5
         await rest()
         expect(seen(45), "맨 아래를 보고 있으면 글이 늘어도 맨 아래에 머묾")

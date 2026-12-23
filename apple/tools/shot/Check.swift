@@ -19,6 +19,11 @@ typealias Tree = UIView
     var pasted: [Pasted] = []
     var moving = false
     var covered = false
+    var lines = 3
+    var place = ScrollPosition()
+    /// 대화의 줄마다 창에서의 자리와, 그 아래를 가리는 입력칸의 자리.
+    @ObservationIgnored var spots: [Int: CGFloat] = [:]
+    @ObservationIgnored var edge: CGFloat = 0
     /// 그린 장 수. 바뀌어도 화면을 다시 그리게 하지 않는다.
     @ObservationIgnored var drawn = 0
     @ObservationIgnored var turnFocus: (Bool) -> Void = { _ in }
@@ -43,6 +48,7 @@ typealias Tree = UIView
         await settle()
         guard let box = find(in: root) else { return expect(false, "글 상자를 찾음") }
         await focusing(box)
+        await talking()
         await growing(box)
         await composing(box)
         await outside(box)
@@ -62,12 +68,42 @@ typealias Tree = UIView
         expect(hasFocus(box), "바깥에서 다시 초점을 줌")
     }
 
+    private func talking() async {
+        expect(seen(1) && seen(3), "짧은 대화는 위에서부터 다 보임")
+        lines = 80
+        await pause(0.5)
+        expect(seen(80), "지난 대화가 들어오면 맨 아래를 보임")
+        lines = 83
+        await pause(0.5)
+        expect(seen(83), "맨 아래를 보고 있으면 글이 늘어도 맨 아래에 머묾")
+        #if os(iOS)
+        turnFocus(false)
+        await pause(1)
+        expect(seen(83), "글자판이 내려가도 맨 아래에 머묾")
+        turnFocus(true)
+        await pause(1)
+        expect(seen(83), "글자판이 올라와도 맨 아래에 머묾")
+        turnFocus(false)
+        lines = 24
+        await pause(1)
+        expect(seen(1) && seen(24), "글자판이 없으면 다 보이는 대화")
+        turnFocus(true)
+        await pause(1)
+        expect(seen(24) && !seen(1), "다 보이던 대화도 글자판이 올라오면 맨 아래를 보임")
+        #endif
+        lines = 3
+        await pause(0.3)
+    }
+
+    private func seen(_ line: Int) -> Bool { spots[line].map { $0 > 0 && $0 < edge } ?? false }
+    private func pause(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
+
     private func growing(_ box: TextBox) async {
         var heights: [CGFloat] = []
         for words in ["", "가", "가\n나", "가\n나\n다", "가\n나\n", String(repeating: "가\n", count: 20)] {
             text = words
             await settle()
-            heights.append(seen(box))
+            heights.append(tall(box))
         }
         print("    빈 칸, 한 줄, 두 줄, 세 줄, 세 줄째가 빈 줄, 스무 줄의 높이:", heights.map { String(format: "%.1f", $0) }.joined(separator: " "))
         // 화면의 점에 맞추느라 반 점까지는 다를 수 있다
@@ -199,13 +235,18 @@ struct CheckView: View {
     @State private var typing = true
 
     var body: some View {
-        VStack {
+        ScrollView {
             Text("\(bench.noise)")
             Frames(bench.moving) { time in Tick(time: time) { bench.drawn += 1 } }.environment(\.resting, bench.covered)
+            VStack(spacing: 6) { ForEach(1...bench.lines, id: \.self) { line($0) } }.frame(maxWidth: .infinity)
+        }
+        .toBottom($bench.place)
+        .bottomBar {
             Editor($bench.text, "메시지 입력", focus: $typing) { bench.sent += 1 } paste: { bench.pasted += $0 }
                 .opacity(bench.noise.isMultiple(of: 2) ? 1 : 0.99)
+                .padding()
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { bench.edge = $0 }
         }
-        .padding()
         .groundwork()
         .task {
             bench.turnFocus = { typing = $0 }
@@ -213,6 +254,11 @@ struct CheckView: View {
             fflush(stdout)
             exit(bench.failures == 0 ? 0 : 1)
         }
+    }
+
+    private func line(_ number: Int) -> some View {
+        Text("\(number)번째 줄")
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midY } action: { bench.spots[number] = $0 }
     }
 
     private static var root: Tree? {
@@ -241,7 +287,7 @@ private extension CheckBench {
     func put(_ step: String, in box: TextBox) { box.insertText(step, replacementRange: nowhere) }
     func isMarked(_ box: TextBox) -> Bool { box.hasMarkedText() }
     func hasFocus(_ box: TextBox) -> Bool { box.window?.firstResponder === box }
-    func seen(_ box: TextBox) -> CGFloat { box.enclosingScrollView?.frame.height ?? 0 }
+    func tall(_ box: TextBox) -> CGFloat { box.enclosingScrollView?.frame.height ?? 0 }
     func words(_ box: TextBox) -> String { box.string }
     func hasSymbol(_ name: String) -> Bool { NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil }
 
@@ -281,7 +327,7 @@ private extension CheckBench {
     }
     func isMarked(_ box: TextBox) -> Bool { box.markedTextRange != nil }
     func hasFocus(_ box: TextBox) -> Bool { box.isFirstResponder }
-    func seen(_ box: TextBox) -> CGFloat { box.frame.height }
+    func tall(_ box: TextBox) -> CGFloat { box.frame.height }
     func words(_ box: TextBox) -> String { box.text }
     func hasSymbol(_ name: String) -> Bool { UIImage(systemName: name) != nil }
 
