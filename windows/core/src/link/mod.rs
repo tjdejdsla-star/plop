@@ -126,7 +126,7 @@ impl Link {
                 // 자료만 다른 PC 로 옮겨 온 때다. 폰은 앞의 열쇠로만 이 PC 를 알아봐서 남겨 두어도 붙지 못한다
                 devices.list.clear();
                 devices.save();
-                self.log.note("이 PC 의 열쇠가 바뀌어 폰을 다시 연결해야 해요", "");
+                self.log.note(pc!("이 PC 의 열쇠가 바뀌어 폰을 다시 연결해야 해요"), "");
             }
             if self.is_copy(&home) {
                 self.log.note("다른 plop 의 키를 복사해 온 사본이라 폰 연결을 켜지 않음", "");
@@ -276,7 +276,7 @@ impl Link {
         }
         let note = mail::Note {
             title: i18n::note("새 기기가 연결됐어요"),
-            body: format!("{}\n{}", new.name, i18n::note("모르는 기기면 설정 > PC > 기기에서 끊어 주세요.")),
+            body: format!("{}\n{}", new.name, i18n::note(pc!("모르는 기기면 설정 > PC > 기기에서 끊어 주세요."))),
             collapse: Some("link-new".into()),
             only: Some(others),
             ..mail::Note::default()

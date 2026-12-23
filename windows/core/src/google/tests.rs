@@ -320,13 +320,13 @@ fn a_job_is_told_which_tool_sends() {
 fn every_sentence_has_its_english() {
     let said = [
         "Google Cloud에서 데스크톱 앱 유형의 OAuth JSON을 선택하세요.",
-        "이 PC에 등록해 둔 앱이 없어요.",
+        pc!("이 PC에 등록해 둔 앱이 없어요."),
         "Google 연결을 확인해 주세요. 해제하지 못했어요.",
         "받는 사람  friend@example.com",
         "파일  cover.txt (6 B)",
         "새 파일로 저장하며 공유하지 않아요.",
         "그 파일을 찾지 못했어요. 작업실 안의 자리를 적어 주세요.",
-        "로그인 답을 받을 자리를 이 PC 에 열지 못했어요. 방화벽이나 백신을 확인하세요.",
+        pc!("로그인 답을 받을 자리를 이 PC 에 열지 못했어요. 방화벽이나 백신을 확인하세요."),
     ];
     assert_eq!(crate::testing::without_english(said.map(String::from)), [""; 0]);
 }

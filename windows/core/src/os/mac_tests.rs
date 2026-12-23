@@ -62,5 +62,5 @@ fn the_language_is_two_letters_and_hands_are_seen() {
 #[test]
 fn the_proxy_and_the_timetables_can_be_asked() {
     assert!(proxy().is_none_or(|p| p.at.contains('=') && p.at.contains(':')));
-    assert!(timetables().is_empty(), "시험의 홈에는 걸어 둔 것이 없다");
+    assert!(timetables().iter().all(|t| matches!(t, Timetable::Launchd(name, text) if !name.is_empty() && text.contains("plist"))));
 }

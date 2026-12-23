@@ -96,7 +96,7 @@ pub fn client_of(doc: &Value) -> Result<Client, Trouble> {
 pub fn own_client() -> Result<Option<Client>, Trouble> {
     let Some(raw) = os::secret_get(DESKTOP) else { return Ok(None) };
     let doc: Value = serde_json::from_slice(&raw).unwrap_or_default();
-    client_of(&doc).map(Some).map_err(|_| Trouble::new("자격 증명 관리자에 둔 데스크톱 앱 등록 정보를 확인할 수 없어요. 등록을 지우고 다시 등록하세요."))
+    client_of(&doc).map(Some).map_err(|_| Trouble::new(pc!("자격 증명 관리자에 둔 데스크톱 앱 등록 정보를 확인할 수 없어요. 등록을 지우고 다시 등록하세요.")))
 }
 
 fn built_in() -> Option<Client> {
@@ -111,7 +111,7 @@ pub fn client() -> Result<Option<Client>, Trouble> {
 
 pub fn put_client(app: &Client) -> Result<(), Trouble> {
     let doc = json!({"installed": {"client_id": app.id, "client_secret": app.secret}});
-    os::secret_set(DESKTOP, doc.to_string().as_bytes()).map_err(|_| Trouble::new("데스크톱 앱을 자격 증명 관리자에 등록하지 못했어요."))
+    os::secret_set(DESKTOP, doc.to_string().as_bytes()).map_err(|_| Trouble::new(pc!("데스크톱 앱을 자격 증명 관리자에 등록하지 못했어요.")))
 }
 
 pub fn drop_client() -> bool {
@@ -137,7 +137,7 @@ impl Book {
             return Ok(());
         }
         let raw = serde_json::to_vec(self).map_err(|_| Trouble::new("Google 연결 정보를 적지 못했어요."))?;
-        os::secret_set(ACCOUNTS, &raw).map_err(|_| Trouble::new("자격 증명 관리자에 Google 연결 정보를 저장하지 못했어요."))
+        os::secret_set(ACCOUNTS, &raw).map_err(|_| Trouble::new(pc!("자격 증명 관리자에 Google 연결 정보를 저장하지 못했어요.")))
     }
 
     /// 기본 계정이 사라졌으면 맨 앞의 것이 기본이 된다.
@@ -158,7 +158,7 @@ impl Book {
         let rows: Vec<&Account> = self.accounts.iter().filter(|a| a.has(service)).collect();
         let names = || rows.iter().map(|a| a.brief()).collect::<Vec<_>>().join(", ");
         if rows.is_empty() {
-            return Err(Trouble::new("PC의 plop 설정에서 해당 Google 서비스를 연결해 주세요."));
+            return Err(Trouble::new(pc!("PC의 plop 설정에서 해당 Google 서비스를 연결해 주세요.")));
         }
         let who = who.trim().to_lowercase();
         if !who.is_empty() {

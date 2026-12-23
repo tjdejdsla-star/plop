@@ -108,7 +108,7 @@ pub fn token(p: &Places, form: &[(&str, &str)]) -> Result<Value, Trouble> {
     let v: Value = serde_json::from_slice(&body).unwrap_or_default();
     match status {
         200 if v.is_object() => Ok(v),
-        400 | 401 => Err(Trouble::of(&code(&v["error"]), "Google 인증이 만료됐거나 앱 정보가 달라요. PC에서 다시 연결하세요.")),
+        400 | 401 => Err(Trouble::of(&code(&v["error"]), pc!("Google 인증이 만료됐거나 앱 정보가 달라요. PC에서 다시 연결하세요."))),
         _ => Err(refused(status)),
     }
 }
@@ -145,7 +145,7 @@ fn refused(status: u16) -> Trouble {
     Trouble::of(
         &format!("http_{status}"),
         match status {
-            401 => "PC에서 Google 계정을 다시 연결하세요.".into(),
+            401 => pc!("PC에서 Google 계정을 다시 연결하세요.").into(),
             403 => "Google이 요청을 거절했어요. API 사용 설정과 계정의 권한을 확인하세요.".into(),
             404 => "선택한 폴더를 찾을 수 없거나 plop 에 접근 권한이 없어요.".into(),
             429 => "Google 사용 한도에 도달했어요. 잠시 후 확인하세요.".into(),

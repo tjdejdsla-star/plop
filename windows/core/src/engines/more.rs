@@ -114,7 +114,7 @@ impl Engine for Acp {
     }
 
     fn run(&self, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {
-        let Some(p) = self.program() else { return Outcome::failed(Fail::Down, format!("이 PC 에서 {} 를 찾지 못했어요.", self.label())) };
+        let Some(p) = self.program() else { return Outcome::failed(Fail::Down, format!("{} 에서 {} 를 찾지 못했어요.", pc!("이 PC"), self.label())) };
         let _ = std::fs::create_dir_all(&req.cwd);
         let model = [req.model.as_str(), st(&self.conf["model"])].into_iter().find(|m| !m.is_empty()).map(String::from);
         acp::run(acp::Way { who: self.label(), cmd: self.command(&p), model }, app, req, on, stop)
@@ -183,7 +183,7 @@ fn keep(app: &A, name: &str, roles: Value, change: impl FnOnce(&mut Value)) -> R
 fn tool(app: &A, k: &Kind) -> Result<Value, Bad> {
     let Some(args) = k.acp else { return bad(400, "붙일 수 없는 AI 예요.") };
     find::forget();
-    let Some(p) = k.find() else { return bad(400, "이 PC 에 깔려 있지 않아요.") };
+    let Some(p) = k.find() else { return bad(400, pc!("이 PC 에 깔려 있지 않아요.")) };
     let mut cmd = p.command();
     cmd.args(args).current_dir(conf::home());
     if let Err(why) = acp::greet(cmd, GREET) {
@@ -210,7 +210,7 @@ pub fn fits(base: &str, keyed: bool) -> bool {
 fn server(app: &A, d: &Value) -> Result<Value, Bad> {
     let (base, key) = (st(&d["base_url"]).trim().trim_end_matches('/'), st(&d["key"]).trim());
     if !fits(base, !key.is_empty()) {
-        return bad(400, "base_url 은 https:// 주소(또는 이 PC 안의 http://127.0.0.1)여야 해요.");
+        return bad(400, pc!("base_url 은 https:// 주소(또는 이 PC 안의 http://127.0.0.1)여야 해요."));
     }
     if !key.is_empty() && crate::keybox::value(key).is_none() {
         return bad(400, "키 보관소에 그 이름의 키가 없어요.");

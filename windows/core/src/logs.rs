@@ -71,10 +71,10 @@ mod tests {
         }));
         let text = String::from("병원 예약");
         assert!(std::panic::catch_unwind(|| text[..1].to_string()).is_err());
-        assert!(std::panic::catch_unwind(|| std::hint::black_box(None::<u8>).unwrap()).is_err());
+        assert!(std::panic::catch_unwind(|| panic!("소스에 적힌 말")).is_err());
         std::panic::set_hook(before);
         let seen = SEEN.lock();
         assert!(seen.iter().all(|l| l.contains("logs.rs:") && !l.contains("병원")), "{seen:?}");
-        assert!(seen[1].contains("explicit panic"));
+        assert!(seen[1].contains("소스에 적힌 말"), "{seen:?}");
     }
 }

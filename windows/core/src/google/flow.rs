@@ -48,7 +48,7 @@ pub struct Last {
 /// 짐작할 수 없는 글.
 fn unguessable() -> Result<String, Trouble> {
     let mut b = [0u8; SECRET_BYTES];
-    getrandom::fill(&mut b).map_err(|_| Trouble::new("안전한 로그인 주소를 만들지 못했어요. PC를 다시 시작하고 해 보세요."))?;
+    getrandom::fill(&mut b).map_err(|_| Trouble::new(pc!("안전한 로그인 주소를 만들지 못했어요. PC를 다시 시작하고 해 보세요.")))?;
     Ok(URL_SAFE_NO_PAD.encode(b))
 }
 
@@ -65,7 +65,7 @@ pub fn begin(app: &A, d: &Value) -> Result<Value, Trouble> {
     let label = book::label(&d["label"])?;
     let client = client(&d["desktop"])?;
     let door = TcpListener::bind(("127.0.0.1", 0)).and_then(|l| l.set_nonblocking(true).map(|()| l));
-    let door = door.map_err(|_| Trouble::new("로그인 답을 받을 자리를 이 PC 에 열지 못했어요. 방화벽이나 백신을 확인하세요."))?;
+    let door = door.map_err(|_| Trouble::new(pc!("로그인 답을 받을 자리를 이 PC 에 열지 못했어요. 방화벽이나 백신을 확인하세요.")))?;
     let port = door.local_addr().map(|a| a.port()).unwrap_or_default();
     cancel(app);
     let flow = Arc::new(Flow {
@@ -98,7 +98,7 @@ fn client(doc: &Value) -> Result<Client, Trouble> {
     };
     match mine {
         Some(c) if doc.is_null() || book::client_of(doc)? == c => Ok(c),
-        Some(_) => Err(Trouble::new("등록한 데스크톱 앱이 달라요. 먼저 이 PC의 등록을 확인하세요.")),
+        Some(_) => Err(Trouble::new(pc!("등록한 데스크톱 앱이 달라요. 먼저 이 PC의 등록을 확인하세요."))),
         None => book::client_of(doc),
     }
 }

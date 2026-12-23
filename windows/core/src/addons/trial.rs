@@ -9,7 +9,7 @@ pub fn trial(app: &A, id: &str, from_phone: bool) -> Result<Value, Bad> {
         return Ok(json!({"ok": null, "note": "도구는 plop 이 일하다 맞을 때 꺼내 써요. 검사만 했어요."}));
     }
     if from_phone && a.commands() {
-        return Ok(json!({"ok": null, "note": "명령이 있는 기능은 PC 에서만 시험해요. 검사만 했어요."}));
+        return Ok(json!({"ok": null, "note": pc!("명령이 있는 기능은 PC 에서만 시험해요. 검사만 했어요.")}));
     }
     let live = app.of::<Live>();
     if !live.busy.lock().insert(a.id.clone()) {

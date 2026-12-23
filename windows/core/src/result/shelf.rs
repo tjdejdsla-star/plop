@@ -165,7 +165,9 @@ fn trash(app: &A, rq: &Rq) -> Res {
     if fs::rename(&from, &to).is_err() {
         // 드라이브가 다르면 옮길 수 없다
         os::trash(&from).map_err(|e| Bad::new(500, e))?;
-        return Ok(json!({"ok": true, "from": from.to_string_lossy(), "to": null, "say": "PC 의 휴지통으로 보냈어요. 되살리려면 휴지통에서 꺼내요."}).into());
+        return Ok(
+            json!({"ok": true, "from": from.to_string_lossy(), "to": null, "say": pc!("PC 의 휴지통으로 보냈어요. 되살리려면 휴지통에서 꺼내요.")}).into()
+        );
     }
     record(&bin, &from, &to, "plop 파일 휴지통");
     let mut list = app.store.get(TRASHED).as_array().cloned().unwrap_or_default();
@@ -408,7 +410,7 @@ mod tests {
             "비밀 파일 이름으로는 넣지 않아요.",
             "맨 위 폴더는 휴지통에 넣을 수 없어요.",
             "이미 old 안에 있어요.",
-            "PC 의 휴지통으로 보냈어요. 되살리려면 휴지통에서 꺼내요.",
+            pc!("PC 의 휴지통으로 보냈어요. 되살리려면 휴지통에서 꺼내요."),
             "정리대기 폴더에서 그 파일을 찾지 못했어요.",
             "치운 파일은 원래 있던 자리로만 되살려요.",
             "원래 자리에 같은 이름이 이미 있어요.",

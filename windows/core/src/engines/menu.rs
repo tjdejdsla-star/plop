@@ -82,7 +82,7 @@ pub fn tick(app: &A) {
 /// 그 모델로 아주 짧게 한 번 불러 본다. 안 되면 까닭.
 fn try_model(app: &A, e: &E, id: &str) -> Result<(), String> {
     if !e.available() {
-        return Err("그 AI 를 이 PC 에서 쓸 수 없어요.".into());
+        return Err(pc!("그 AI 를 이 PC 에서 쓸 수 없어요.").into());
     }
     let req = Req { model: id.into(), limit: TRY, light: true, ..Req::new(Role::Plan, "ok 라고만 답해 주세요.") };
     let out = quiet(app, e.as_ref(), &req);

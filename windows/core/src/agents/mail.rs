@@ -20,7 +20,7 @@ fn who<'a>(rq: &Rq, v: &'a Value) -> Result<&'a str, Bad> {
     let Some(agent) = v.as_str().filter(fits) else { return bad(400, "agent 이름은 영문·숫자·-_ 로 40자까지예요.") };
     match rq.from {
         Peer::Local(_) => Ok(agent),
-        Peer::Phone(_) => bad(401, "에이전트는 이 PC 안에서만 붙을 수 있어요."),
+        Peer::Phone(_) => bad(401, pc!("에이전트는 이 PC 안에서만 붙을 수 있어요.")),
     }
 }
 

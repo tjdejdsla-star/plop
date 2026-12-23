@@ -54,7 +54,7 @@ fn bring(app: &A, rq: &Rq) -> Res {
     if !["claude", "codex", "gemini"].contains(&ai) || id.is_empty() {
         return bad(400, "engine(claude·codex·gemini)과 id 를 주세요.");
     }
-    let Some(c) = chats::find(&app.store, ai, id) else { return bad(404, "이 PC 의 최근 대화에서 그 id 를 찾지 못했어요.") };
+    let Some(c) = chats::find(&app.store, ai, id) else { return bad(404, pc!("이 PC 의 최근 대화에서 그 id 를 찾지 못했어요.")) };
     let b = carry::bring(app, &c, &format!("가져온 대화: {}", c.title()));
     Ok(json!({"job": b.job, "thread": b.thread, "resume": b.resume}).into())
 }

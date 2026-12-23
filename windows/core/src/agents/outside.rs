@@ -55,7 +55,7 @@ fn call(app: &A, rq: &Rq) -> Res {
         return bad(403, "plop 도구가 꺼져 있어요.");
     }
     if let Peer::Phone(_) = rq.from {
-        return bad(403, "바깥 AI 도구는 이 PC 안에서만 써요.");
+        return bad(403, pc!("바깥 AI 도구는 이 PC 안에서만 써요."));
     }
     let scope = TOOLS.iter().find(|(t, _)| *t == rq.s(0)).map_or("", |(_, s)| s);
     let Some(name) = keys::owner(&app.store, rq, scope) else {

@@ -37,7 +37,7 @@ fn act(app: &A, rq: &Rq) -> Res {
     let (s, d) = (&app.store, rq.json()?);
     let action = st(&d["action"]);
     if action != "test" && !can_write(rq) {
-        return bad(403, "키 맡기기와 빼기는 PC 에서 해 주세요.");
+        return bad(403, pc!("키 맡기기와 빼기는 PC 에서 해 주세요."));
     }
     let mut out = match action {
         "test" => json!({"ok": true, "test": probe::test(app, st(&d["name"]))?}),

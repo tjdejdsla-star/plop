@@ -160,7 +160,7 @@ fn danger(text: &str) -> Vec<&'static str> {
         (PIPED.is_match(text), "인터넷에서 받은 것을 바로 실행해요"),
         (WIPES.is_match(text), "넓게 지우는 명령이 있어요"),
         (SECRETS.is_match(text), "열쇠·비밀 파일 자리를 읽어요"),
-        (STARTUP.is_match(text), "이 PC 에 자동 실행을 걸어요"),
+        (STARTUP.is_match(text), pc!("이 PC 에 자동 실행을 걸어요")),
         (ADMIN.is_match(text), "관리자 권한을 써요"),
         (HIDDEN.is_match(text), "숨긴 코드를 풀어 실행할 수 있어요"),
     ]
@@ -182,7 +182,7 @@ fn by_kind(src: &Path, seen: &Seen, add: &mut impl FnMut(String)) -> (String, us
         Kind::Mcp => {
             let list: Vec<(&String, &Value)> = c["servers"].as_object().into_iter().flatten().collect();
             if list.iter().any(|(_, v)| truthy(&v["env"]) || truthy(&v["headers"])) {
-                add("키나 머리글이 든 설정이에요(값은 이 PC 의 열쇠 보관소에만 둬요)".into());
+                add(pc!("키나 머리글이 든 설정이에요(값은 이 PC 의 열쇠 보관소에만 둬요)").into());
             }
             let names: Vec<&str> = list.iter().take(4).map(|(n, _)| n.as_str()).collect();
             (format!("MCP 서버 {}", names.join(", ")), if list.iter().any(|(_, v)| v["command"].is_string()) { 2 } else { 0 })

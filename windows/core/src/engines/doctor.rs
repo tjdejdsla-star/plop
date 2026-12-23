@@ -144,7 +144,7 @@ fn set_via(app: &A, rq: &Rq) -> Res {
             return bad(400, "키 보관소에 그 이름의 키가 없어요.");
         }
         if !base.is_empty() && !more::fits(base, true) {
-            return bad(400, "base_url 은 https:// 주소(또는 이 PC 안의 http://127.0.0.1)여야 해요.");
+            return bad(400, pc!("base_url 은 https:// 주소(또는 이 PC 안의 http://127.0.0.1)여야 해요."));
         }
         json!({"key": key, "base_url": Some(base).filter(|b| !b.is_empty())})
     };

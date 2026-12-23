@@ -152,7 +152,7 @@ fn create_keyed(app: &A, rq: &Rq, m: &Maker, d: &Value) -> Res {
         return bad(400, "Gemini 계정을 골라 주세요.");
     }
     if !matches!(rq.from, Peer::Local(_)) {
-        return bad(403, "키 맡기기와 빼기는 PC 에서 해 주세요.");
+        return bad(403, pc!("키 맡기기와 빼기는 PC 에서 해 주세요."));
     }
     let key = st(&d["api_key"]).trim();
     if key.is_empty() || key.len() > 4096 || key.contains(char::is_whitespace) {

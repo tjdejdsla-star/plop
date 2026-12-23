@@ -110,7 +110,7 @@ fn register(app: &A, doc: &Value) -> Result<(), Trouble> {
     if book::own_client()?.as_ref() != Some(&new) {
         return Err(Trouble::new("데스크톱 앱 등록을 확인하지 못했어요."));
     }
-    live.say("이 PC에 등록했어요. 사용할 기능을 선택하고 Google을 연결하세요.");
+    live.say(pc!("이 PC에 등록했어요. 사용할 기능을 선택하고 Google을 연결하세요."));
     Ok(())
 }
 
@@ -121,9 +121,9 @@ fn forget(app: &A) -> Result<(), Trouble> {
         return Err(Trouble::new("Google 계정 연결을 먼저 모두 해제하세요."));
     }
     if !book::drop_client() {
-        return Err(Trouble::new("이 PC에 등록해 둔 앱이 없어요."));
+        return Err(Trouble::new(pc!("이 PC에 등록해 둔 앱이 없어요.")));
     }
-    live.say("이 PC에서 데스크톱 앱 등록을 지웠어요.");
+    live.say(pc!("이 PC에서 데스크톱 앱 등록을 지웠어요."));
     Ok(())
 }
 

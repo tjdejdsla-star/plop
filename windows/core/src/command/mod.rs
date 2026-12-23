@@ -31,7 +31,7 @@ fn routes(r: &mut Router) {
 fn only_here(rq: &Rq) -> Result<(), Bad> {
     match rq.from {
         Peer::Local(_) => Ok(()),
-        Peer::Phone(_) => bad(403, "이 주소는 이 PC 안에서만 쓸 수 있어요."),
+        Peer::Phone(_) => bad(403, pc!("이 주소는 이 PC 안에서만 쓸 수 있어요.")),
     }
 }
 

@@ -121,7 +121,7 @@ pub fn look(app: &A) {
 
 fn ask() -> Result<Vec<(String, &'static str)>, &'static str> {
     // 시험에서는 진짜 프로그램을 부르지 않는다. 시험이 상태를 바로 넣는다
-    let mut cmd = if cfg!(test) { None } else { engines::claude_command(&["mcp", "list"]) }.ok_or("이 PC 에서 Claude Code 를 찾지 못했어요.")?;
+    let mut cmd = if cfg!(test) { None } else { engines::claude_command(&["mcp", "list"]) }.ok_or(pc!("이 PC 에서 Claude Code 를 찾지 못했어요."))?;
     match proc::output(&mut cmd, None, ASK) {
         Ok(o) if o.ok() => Ok(read_status(&o.out)),
         Ok(_) => Err("Claude Code 가 MCP 상태를 알려 주지 못했어요."),

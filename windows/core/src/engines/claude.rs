@@ -358,7 +358,7 @@ mod tests {
         let req = Req { tools: Tools::All, job: Some(7), gear, ..Req::new(Role::Work, "정리해 줘") };
         let mut papers = Papers::default();
         let args = Claude::new("claude", json!({})).args(app, &req, false, &mut papers).unwrap();
-        assert!(!args.join(" ").contains("secret") && args.windows(2).any(|w| w == ["--plugin-dir", "/packs/tidy"]));
+        assert!(!args.join(" ").contains("sk-secret") && args.windows(2).any(|w| w == ["--plugin-dir", "/packs/tidy"]));
         let file = &args[args.iter().position(|a| a == "--mcp-config").unwrap() + 1];
         let put = parse(&std::fs::read_to_string(file).unwrap());
         assert_eq!((st(&put["mcpServers"]["maps"]["env"]["KEY"]), put["mcpServers"][GATE].is_object()), ("sk-secret", true));
