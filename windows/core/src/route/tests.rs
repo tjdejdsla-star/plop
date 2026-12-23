@@ -1,4 +1,4 @@
-//! 파이썬 판과 같은 부탁에 같은 답이 나오나. gold.json 은 server/route.py 를 직접 불러 만든 [부탁, 답] 표다.
+//! 파이썬 판과 같은 부탁에 같은 답이 나오나. gold.json 은 gold.py 가 server/route.py 를 직접 불러 만든 [부탁, 답] 표다.
 use super::alloc::{History, Pace, Past, State};
 use super::*;
 use serde_json::json;
@@ -18,7 +18,7 @@ fn ai(name: &str) -> Ai {
     let (label, kind, auth, models): (_, _, _, &[&str]) = match name {
         "claude" => ("Claude", "claude_code", Auth::Subscription, &["fable", "opus", "sonnet", "haiku"]),
         "gemini" => ("Gemini", "agy", Auth::Subscription, &gemini),
-        "codex" => ("Codex", "codex", Auth::Subscription, &["gpt-6-astra"]),
+        "codex" => ("Codex", "codex", Auth::Subscription, &["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"]),
         "local" => ("로컬 모델", "openai", Auth::Local, &["qwen3-26b"]),
         _ => ("열쇠 AI", "openai", Auth::Key, &["big-large"]),
     };
@@ -75,7 +75,6 @@ fn picks(c: &Value) -> Vec<Pick> {
         used: numbers(&c["used"]),
         load: numbers(&c["load"]),
         learned: numbers(&c["learned"]).iter().map(|(k, v)| (split(k), *v)).collect(),
-        stick: c["stick"].as_str().map(String::from),
         ..Default::default()
     };
     let role = match st(&c["role"]) {
@@ -126,4 +125,54 @@ fn picks_the_same_ai_in_a_larger_table() {
     if let Some(t) = std::env::var_os("PLOP_GOLD").and_then(|p| std::fs::read_to_string(p).ok()) {
         compare(&t);
     }
+}
+
+/// 이은 AI 의 조합 15가지와 한도로 쉬는 경우 모두, 갈래 다섯(Mac 판과 같은 표 talk.json)
+#[test]
+fn every_mix_of_ais_answers_in_the_order_of_the_table() {
+    let said = [
+        ("plain", "커피 원두 어떻게 보관해", ""),
+        ("look", "오늘 서울 날씨 어때", ""),
+        ("see", "이 사진 뭐로 보여?\n\n[첨부]\n- 사진: /tmp/a.png", ""),
+        ("hear", "이 영상 무슨 내용이야 https://youtu.be/abcdefghijk", "web,hear"),
+        ("long", "이 보고서 읽고 요약해 줘", ""),
+    ];
+    let table = parse(include_str!("talk.json"));
+    let mut bad = vec![];
+    for case in table["cases"].as_array().unwrap() {
+        let (have, rest) = (st(&case["have"]), st(&case["rest"]));
+        let of = |tired: bool| {
+            let mine = have.split(' ').filter(|n| rest.split(' ').any(|r| r == *n) == tired);
+            mine.map(|n| (ai(n), String::new())).collect::<Vec<_>>()
+        };
+        for (kind, text, uses) in said {
+            let want = Want { text: text.into(), uses: uses.into(), ..Default::default() };
+            let (need, rules) = (need::read(&want), Rules::of(&Value::Null));
+            let chooser = Chooser { role: Role::Talk, want: &want, need, facts: Facts::default(), rules, waiting: false, away: of(true) };
+            let got = chooser.line_up(of(false), None).iter().map(|p| p.engine.clone()).collect::<Vec<_>>().join(" ");
+            if got != st(&case[kind]) {
+                bad.push(format!("{have} / 쉼 {rest} / {kind}: {} 여야 하는데 {got}", st(&case[kind])));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} 가지가 달라요\n{}", bad.len(), bad.iter().take(8).cloned().collect::<Vec<_>>().join("\n"));
+}
+
+/// 거의 다 쓴 구독 AI 는 다른 구독 AI 뒤, 내 컴퓨터의 AI 앞. 사용자가 적은 차례는 표보다 앞
+#[test]
+fn a_nearly_spent_ai_answers_after_the_others() {
+    let line = |pct: i64, mine: Value, names: &[&str]| {
+        let want = Want { text: "커피 원두 어떻게 보관해".into(), ..Default::default() };
+        let pace = Pace { state: State::Reserve, pct, name: "이번 주".into(), ratio: 0.0 };
+        let need = Need { pace: HashMap::from([("claude".to_string(), pace)]), ..need::read(&want) };
+        let rules = Rules { talk_order: mine, ..Rules::of(&Value::Null) };
+        let chooser = Chooser { role: Role::Talk, want: &want, need, facts: Facts::default(), rules, waiting: false, away: vec![] };
+        let got = chooser.line_up(names.iter().map(|n| (ai(n), String::new())).collect(), None);
+        (got.iter().map(|p| p.engine.clone()).collect::<Vec<_>>().join(" "), got[0].by.clone(), got[0].model.clone())
+    };
+    let all = ["claude", "gemini", "codex", "local"];
+    assert_eq!(line(98, Value::Null, &all), ("gemini codex claude local".into(), "save".into(), "gemini-4-hydrogen-low".into()));
+    assert_eq!(line(95, Value::Null, &all), ("claude gemini codex local".into(), "fast".into(), "sonnet".into()));
+    assert_eq!(line(99, Value::Null, &["claude", "local"]).0, "claude local");
+    assert_eq!(line(95, json!({"plain": ["codex", "agy"]}), &all).0, "codex gemini claude local");
 }
