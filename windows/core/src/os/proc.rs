@@ -3,7 +3,7 @@
 //! - 윈도우에서 검은 창이 뜨지 않는다.
 //! - 끝낼 때는 그 프로그램이 띄운 것까지 함께 끝낸다(윈도우 Job Object, 그 밖은 프로세스 묶음). 스스로 끝났으면 사람에게 열어 준 창은 남긴다.
 //! - plop 이 꺼지면 띄운 것도 함께 꺼진다.
-use parking_lot::Mutex;
+use parking_lot::{Mutex, RwLock};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -19,6 +19,8 @@ pub struct Proc {
 
 /// 지금 돌고 있는, plop 이 띄운 것들.
 static LIVE: Mutex<Vec<Tree>> = Mutex::new(vec![]);
+/// 더 띄워도 되나. 띄우는 동안 쥐고 있어, 끄는 쪽(end_all)이 막 뜨는 것을 놓치지 않는다.
+static OPEN: RwLock<bool> = RwLock::new(true);
 
 /// plop 이 띄운 것이거나 그것이 띄운 것인가. 중간의 부모가 먼저 끝난 손자도 안다.
 pub fn ours(pid: u32) -> bool {
@@ -29,8 +31,9 @@ pub fn ours(pid: u32) -> bool {
     LIVE.lock().iter().any(|t| t.holds(pid))
 }
 
-/// 돌고 있는 것을 모두 끝낸다. plop 이 꺼질 때 부른다.
+/// 돌고 있는 것을 모두 끝내고 더 띄우지 않는다. plop 이 꺼질 때 부른다: 끝난 일을 다시 해 보려고 새로 띄우면 끝낼 사람이 없다.
 pub fn end_all() {
+    *OPEN.write() = false;
     let all = LIVE.lock().clone(); // 끝내는 동안 자물쇠를 쥐지 않는다
     all.iter().for_each(Tree::kill);
 }
@@ -122,6 +125,10 @@ pub fn spawn_opener(cmd: &mut Command) -> io::Result<Proc> {
 
 fn start(cmd: &mut Command, opener: bool) -> io::Result<Proc> {
     quiet(cmd);
+    let open = OPEN.read();
+    if !*open {
+        return Err(io::Error::other("plop 이 꺼지는 중이에요"));
+    }
     let child = cmd.spawn()?;
     let tree = Tree::of(&child, opener);
     #[cfg(target_os = "macos")]
