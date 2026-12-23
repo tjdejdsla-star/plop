@@ -142,7 +142,7 @@ fn main() {
 
     out.put("index.html", words::screen(&fit::page(page(&web))).as_bytes(), true);
     for name in ["direct.html", "direct_panel.js", "keys.html", "link.html", "pair.html", "i18n.js"] {
-        out.put(name, words::screen(&read(&web.join(name))).as_bytes(), true);
+        out.put(name, words::screen(&fit::other(name, read(&web.join(name)))).as_bytes(), true);
     }
     for p in files(&web.join("welcome")) {
         out.put(&format!("welcome/{}", name_of(&p)), words::screen(&fit::welcome(&name_of(&p), read(&p))).as_bytes(), true);

@@ -203,6 +203,7 @@ fn remove(app: &A, rq: &Rq) -> Res {
 
 fn keep(app: &A, roles: Value, engines: Value) -> Result<(), Bad> {
     conf::save(json!({"roles": roles, "engines": engines})).map_err(|e| Bad::new(400, e))?;
+    super::warm::close(app); // 앞 계정으로 켜 둔 것
     app.store.changed();
     Ok(())
 }

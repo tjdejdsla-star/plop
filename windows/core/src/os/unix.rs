@@ -1,5 +1,5 @@
 //! 리눅스에서 시험할 때 쓰는 것. 모양만 같으면 되는 것은 간단히 둔다.
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub fn memory() -> Option<(u64, u64)> {
@@ -80,6 +80,20 @@ pub fn cp949(_raw: &[u8]) -> Option<String> {
 
 pub fn idle() -> Option<f64> {
     None
+}
+
+pub fn known_folders() -> [Option<PathBuf>; 3] {
+    ["Documents", "Desktop", "Downloads"].map(|n| Some(crate::conf::home().join(n)))
+}
+
+pub fn stamp(path: &Path) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let m = std::fs::metadata(path).ok()?;
+    Some(format!("{:x}-{:x}", m.dev(), m.ino()))
+}
+
+pub fn drives() -> Vec<PathBuf> {
+    vec![]
 }
 
 pub fn language() -> Option<String> {

@@ -1,7 +1,7 @@
 //! 화면이 일을 다루는 주소(server/server.py 의 /jobs·/order·/worker, server/jobctl.py 의 잠시 멈추기).
 use super::desk::desk;
 use super::followup::{self, Config};
-use super::queue;
+use super::{folders, queue};
 use crate::app::A;
 use crate::http::*;
 use crate::store::Row;
@@ -31,6 +31,9 @@ fn job(app: &A, rq: &Rq) -> Res {
     let j = find(app, rq)?;
     let jid = j.i("id");
     let mut d = s.job_public(&j);
+    if let Some(r) = folders::receipt(app, &j) {
+        d["requestContext"] = r;
+    }
     if rq.q("desktop") == Some("1") {
         d["thread"] = json!(crate::threads::of(s, "job", jid));
     }
@@ -61,7 +64,8 @@ fn job(app: &A, rq: &Rq) -> Res {
         [],
     );
     d["runs"] = runs.into_iter().map(|r| Value::Object(r.0)).collect();
-    Ok(d.into())
+    crate::result::done::job(app, &j, &mut d);
+    Ok(json!({"job": d}).into())
 }
 
 fn cancel(app: &A, rq: &Rq) -> Res {
@@ -126,7 +130,7 @@ fn freeze(app: &A, rq: &Rq) -> Res {
         if !followup::freeze(app, jid) {
             return bad(400, "도는 일만 잠시 멈출 수 있어요.");
         }
-        return Ok(json!({"ok": true, "paused": true, "until": now() + followup::FREEZE_SEC}).into());
+        return Ok(json!({"ok": true, "paused": true, "until": (now() + followup::FREEZE_SEC) as i64}).into());
     }
     if followup::unfreeze(app, jid) {
         app.store.note(jid, "다시 이어 해요.");

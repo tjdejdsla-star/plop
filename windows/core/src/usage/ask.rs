@@ -3,7 +3,7 @@
 use super::limits;
 use super::pace::iso;
 use crate::app::{App, A};
-use crate::engines::{self, Auth, Quota, E};
+use crate::engines::{self, Auth, Quota, Window, E};
 use crate::util::*;
 use parking_lot::Mutex;
 use serde_json::{json, Value};
@@ -82,28 +82,52 @@ pub fn refresh(app: &A) -> bool {
     true
 }
 
-fn keep(app: &A, e: &E, q: &Quota) {
-    let was = full(app, e);
-    let windows: Vec<Value> = q
-        .windows
-        .iter()
-        .map(|w| {
-            let mut d = json!({"name": w.name, "pct": w.pct.round().clamp(0.0, 100.0) as i64});
-            if let Some(r) = w.reset {
-                d["reset"] = json!(r);
-            }
-            if !w.group.is_empty() {
-                d["group"] = json!(w.group);
-            }
-            d
-        })
-        .collect();
+/// 창 하나를 적어 두는 꼴로.
+fn row(w: &Window) -> Value {
+    let mut d = json!({"name": w.name, "pct": w.pct.round().clamp(0.0, 100.0) as i64});
+    if let Some(r) = w.reset {
+        d["reset"] = json!(r);
+    }
+    if !w.group.is_empty() {
+        d["group"] = json!(w.group);
+    }
+    d
+}
+
+fn write(app: &A, name: &str, rec: Value) {
     let mut all = app.store.get("ai_usage");
     if !all.is_object() {
         all = json!({});
     }
-    all[e.name()] = json!({"at": now(), "plan": q.plan, "account": q.account, "windows": windows});
+    all[name] = rec;
     app.store.set("ai_usage", all);
+}
+
+/// 일하는 동안 바뀐 창만 알려 오는 AI(Codex)의 안내를 적어 둔 것에 덮어쓴다.
+pub fn heard(app: &A, name: &str, windows: &[Window]) {
+    let mut rec = told(app, name);
+    if windows.is_empty() {
+        return;
+    }
+    let mut rows: Vec<Value> = rec["windows"].as_array().cloned().unwrap_or_default();
+    for w in windows.iter().map(row) {
+        match rows.iter_mut().find(|r| r["name"] == w["name"] && r["group"] == w["group"]) {
+            Some(r) => *r = w,
+            None => rows.push(w),
+        }
+    }
+    if !rec.is_object() {
+        rec = json!({"plan": "", "account": ""});
+    }
+    rec["at"] = json!(now());
+    rec["windows"] = json!(rows);
+    write(app, name, rec);
+}
+
+fn keep(app: &A, e: &E, q: &Quota) {
+    let was = full(app, e);
+    let windows: Vec<Value> = q.windows.iter().map(row).collect();
+    write(app, e.name(), json!({"at": now(), "plan": q.plan, "account": q.account, "windows": windows}));
     if e.kind() == "claude_code" {
         limits::official(app, e.name(), &q.windows);
     }

@@ -60,6 +60,7 @@ pub const PIECES: &[Piece] = &[
     crate::talk::PIECE,
     crate::talk::held::PIECE,
     crate::workbench::PIECE,
+    crate::workfolders::PIECE,
     crate::link::DEVICES,
     crate::notice::PIECE,
     crate::notice::presence::PIECE,
@@ -123,6 +124,9 @@ pub fn start(app: &A) {
     app.store.notify_fns.write().push(std::sync::Arc::new(move |kind, title, text, extra| {
         let (title, text) = (&crate::i18n::note(title), &crate::i18n::note(text)); // 알림은 요청 밖에서 나가므로 여기서 옮긴다
         on(&|a| {
+            if crate::threads::news::hold(a, kind, title, text, extra) {
+                return; // 스레드의 상태를 보고 다시 알린다
+            }
             for p in PIECES {
                 safely(p.name, "알림", || (p.notify)(a, kind, title, text, extra));
             }

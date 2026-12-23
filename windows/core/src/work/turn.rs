@@ -38,6 +38,19 @@ pub struct Took {
     /// 소식이 없어 끊었으면 기다린 분
     pub silent: Option<i64>,
     pub limit: Duration,
+    /// 도는 동안 마지막에 한 말
+    said: String,
+}
+
+impl Took {
+    /// 남겨 둘 글: 끝 글, 없으면 도는 동안 마지막에 한 말.
+    pub fn words(&self) -> &str {
+        if self.out.text.trim().is_empty() {
+            &self.said
+        } else {
+            &self.out.text
+        }
+    }
 }
 
 /// more 는 이 AI 가 안 될 때 넘길 AI 가 있나.
@@ -121,7 +134,7 @@ impl Call<'_> {
             out.fail = Some(Fail::Down);
         }
         self.record(kind, started, &out, ear.gemini);
-        Took { out, began: self.began, resumed: false, acted: ear.acted, mute: false, silent, limit: self.limit }
+        Took { out, began: self.began, resumed: false, acted: ear.acted, mute: false, silent, limit: self.limit, said: ear.said }
     }
 
     /// 소식 없이 기다려 줄 시간(초): 도구가 도는 동안과 아닌 동안.

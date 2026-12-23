@@ -14,7 +14,7 @@ mod secret;
 #[cfg(not(windows))]
 use imp::secret;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// 남은 램과 전체 램(바이트).
 pub fn memory() -> Option<(u64, u64)> {
@@ -66,14 +66,29 @@ pub fn trash(path: &Path) -> Result<(), String> {
     imp::trash(path)
 }
 
+/// 사람이 키보드나 마우스를 마지막으로 만진 뒤 지난 초. 알 수 없으면 None.
+pub fn idle() -> Option<f64> {
+    imp::idle()
+}
+
 /// 메모장이 예전에 쓰던 한국어 글자표(CP949)로 적힌 글을 푼다. 그 글자표가 없는 곳에서는 None.
 pub fn cp949(raw: &[u8]) -> Option<String> {
     imp::cp949(raw)
 }
 
-/// 사람이 키보드나 마우스를 마지막으로 만진 뒤 지난 초. 알 수 없으면 None.
-pub fn idle() -> Option<f64> {
-    imp::idle()
+/// 문서, 바탕 화면, 다운로드 폴더의 진짜 자리(OneDrive 로 옮겨 둔 것까지).
+pub fn known_folders() -> [Option<PathBuf>; 3] {
+    imp::known_folders()
+}
+
+/// 폴더의 지문. 같은 자리에 다른 폴더가 들어와도 알아본다.
+pub fn stamp(path: &Path) -> Option<String> {
+    imp::stamp(path)
+}
+
+/// 이 PC 에 늘 붙어 있는 드라이브들.
+pub fn drives() -> Vec<PathBuf> {
+    imp::drives()
 }
 
 /// 화면 말의 나라("ko", "en"). 모르면 None.

@@ -9548,6 +9548,13 @@
    "other": "Delete all {1} schedules?"
   },
   "줄 {1}": "line {1}",
-  "{1} {2}줄": "{1} line {2}"
+  "{1} {2}줄": "{1} line {2}",
+  "한 줄 보내기": "Send a line",
+  "PC 를 켤 때 함께 켜기": "Start with Windows",
+  "끝내기": "Quit",
+  "plop 에게 한 줄 보내기": "Send plop a line",
+  "이미 답했거나 시간이 지난 확인이에요.": "This was already answered or has expired.",
+  "plop 을 켜지 못했어요.": "plop couldn't start.",
+  "화면을 띄우는 Microsoft Edge WebView2 를 찾지 못해 브라우저로 열어요. plop 설치 파일을 다시 실행하면 함께 깔려요.": "plop couldn't find Microsoft Edge WebView2, so it opens in your browser. Run the plop installer again to add it."
  }
 }

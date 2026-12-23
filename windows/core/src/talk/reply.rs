@@ -4,7 +4,7 @@ use super::session::{self, Session};
 use super::{about, held, route_line, split, status, Talks, Turn, ATT_MARK};
 use crate::engines::{self, Event, Fail, Outcome, Req, Role, Stop, Tools, E};
 use crate::prelude::*;
-use crate::{prompts, route, rules, usage};
+use crate::{prompts, route, rules, usage, workfolders};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
@@ -158,8 +158,9 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
     let key = session::key(&t.here);
     let mut ses = Session::load(s, &key);
     let kept = ses.resume(e.name());
-    // 같은 대화를 다른 차례가 쓰는 중이면 이 말은 곁다리 새 대화로 답하고, 하던 대화는 그대로 둔다
-    let side = kept.as_ref().is_some_and(|sid| !talks.busy.lock().insert(sid.clone()));
+    // 같은 대화를 다른 차례가 쓰는 중이거나 다른 폴더를 골라 물었으면 곁다리 새 대화로 답하고, 하던 대화는 그대로 둔다
+    let elsewhere = workfolders::chosen(&t.here["folder"]).is_some();
+    let side = elsewhere || kept.as_ref().is_some_and(|sid| !talks.busy.lock().insert(sid.clone()));
     let resume = kept.filter(|_| !side);
     if resume.is_none() {
         ses = Session::new(e.name());
@@ -222,6 +223,10 @@ fn order(app: &A, t: &Turn, seat: &Seat, ses: &mut Session, resume: Option<Strin
     if !now.is_empty() {
         note.push_str(&format!("[이번 말에 덧붙는 지시]\n{}\n\n", now.join("\n")));
     }
+    let place = workfolders::note(&t.here["folder"]);
+    if !place.is_empty() {
+        note.push_str(&format!("{}\n\n", place.trim_start()));
+    }
     let c = conf::get();
     Req {
         system: prompts::read("talk.md").replace("{status}", session::STATUS_AT),
@@ -229,6 +234,7 @@ fn order(app: &A, t: &Turn, seat: &Seat, ses: &mut Session, resume: Option<Strin
         effort: if seat.effort.is_empty() { "medium".into() } else { seat.effort.clone() },
         resume,
         tools: Tools::Read,
+        cwd: workfolders::chosen(&t.here["folder"]).unwrap_or_else(conf::work_dir),
         limit: Duration::from_secs(int(&c["timeouts"]["talk"]).max(20) as u64),
         stream: true,
         ..Req::new(Role::Talk, format!("{note}[받은 말]\n{}", t.text))

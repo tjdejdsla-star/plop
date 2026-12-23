@@ -71,6 +71,7 @@ fn decide(core: &A, door: &Arc<Door>, id: i64, allow: bool) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::manner::Manner;
     use super::super::{toast, win};
     use super::*;
     use plop_core::app::App;
@@ -105,6 +106,7 @@ mod tests {
             "명령을 실행할까요?",
             "git status",
             &serde_json::json!({"id": id, "kind": "명령", "level": 1, "open": format!("ask:{id}"), "nid": format!("ask-{id}")}),
+            Manner { pop: true, sound: false },
         ));
         std::thread::spawn(move || press(id));
         let store = core.clone();

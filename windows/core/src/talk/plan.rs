@@ -273,8 +273,11 @@ impl Plan<'_> {
                 want: first.os("want").map(String::from), // 보낼 때 고른 AI 는 더 나눈 일에도
                 ..Default::default()
             });
-            if let Some(level) = s.get(&format!("reqperm:job:{}", first.i("id"))).as_str() {
-                s.set(&format!("reqperm:job:{id}"), level);
+            for kept in ["reqperm:job", "folder:job"] {
+                let v = s.get(&format!("{kept}:{}", first.i("id")));
+                if !v.is_null() {
+                    s.set(&format!("{kept}:{id}"), v);
+                }
             }
             id
         });
