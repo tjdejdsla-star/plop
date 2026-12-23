@@ -55,8 +55,7 @@ fn born(reply: &Row) -> HashMap<i64, bool> {
 }
 
 /// 방의 줄을 만드는 데 쓰는 자료.
-struct Feed<'a> {
-    s: &'a Store,
+struct Feed {
     sent: Sent,
     born: HashMap<i64, bool>,
     asks: HashMap<i64, Vec<Row>>,
@@ -85,7 +84,7 @@ fn feed(s: &Store, name: &str, before: Option<f64>, desktop: bool) -> Vec<Value>
     for a in select(s, "SELECT * FROM asks WHERE job_id IN ({ids}) AND (status='pending' OR (kind='고르기' AND status='answered'))", &ids) {
         asks.entry(a.i("job_id")).or_default().push(a);
     }
-    let mut f = Feed { s, sent, born, asks, desktop, out: vec![] };
+    let mut f = Feed { sent, born, asks, desktop, out: vec![] };
     for group in groups(jobs, name) {
         f.requests(&group);
         group.iter().for_each(|j| f.progress(j));
@@ -126,7 +125,7 @@ fn groups(jobs: Vec<Row>, name: &str) -> Vec<Vec<Row>> {
     out
 }
 
-impl Feed<'_> {
+impl Feed {
     /// 내가 한 말과, 그 말이 나뉘어 들어간 스레드.
     fn requests(&mut self, group: &[Row]) {
         let first = &group[0];
@@ -403,7 +402,7 @@ mod tests {
         let e = s.add_entry("준비물 정리 (프로젝트: 여행)", "web", None);
         let j = s.ins(
             "INSERT INTO jobs(entry_id,title,raw,status,topic,created,started,finished,summary,plan,notes) VALUES(?,'준비물','준비물 정리','done','여행',?,?,?,'챙길 것을 적었어요','[]','[]')",
-            (e, now(), now(), now() + 1.0),
+            (e, now(), now() + 0.5, now() + 1.0),
         );
         let t = crate::threads::open(&s, Some("여행"), "준비물");
         crate::threads::attach(&s, "job", j, t);
