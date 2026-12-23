@@ -9,6 +9,10 @@ import PlopData
     /// 거르개마다 몇 줄인지.
     public private(set) var counts: [Bench.Filter: Int] = [:]
     public private(set) var folded: Set<String>
+    /// 프로젝트마다의 줄. 프로젝트 방이 이것을 그대로 그린다.
+    public private(set) var rooms: [String: [Bench]] = [:]
+    /// 같은 프로젝트에 같은 이름이 또 있는 줄. 이름만으로는 가릴 수 없어 때를 함께 보인다.
+    public private(set) var twins: Set<Int> = []
 
     public var group: Bench.Group { didSet { if group != oldValue { changed(Self.groupKey, group.rawValue) } } }
     public var order: Bench.Order { didSet { if order != oldValue { changed(Self.orderKey, order.rawValue) } } }
@@ -43,6 +47,7 @@ import PlopData
     func take(_ rows: [Bench]) {
         self.rows = rows
         hays = [:]
+        gather()
         lay()
     }
 
@@ -50,6 +55,7 @@ import PlopData
         let new = Dictionary(running.compactMap { chat in chat.now.map { (chat.id, $0) } }) { first, _ in first }
         guard nows != new else { return }
         nows = new
+        gather()
         lay()
     }
 
@@ -59,6 +65,18 @@ import PlopData
     private func changed(_ key: String, _ value: String) {
         kept.set(value, forKey: key)
         lay()
+    }
+
+    private func gather() {
+        var (rooms, seen) = ([String: [Bench]](), [String: [Int]]())
+        for row in rows {
+            if let project = row.project { rooms[project, default: []].append(told(row)) }
+            seen["\(row.project ?? "")\n\(row.title)", default: []].append(row.id)
+        }
+        rooms = rooms.mapValues { $0.sorted(by: Bench.before) }
+        if self.rooms != rooms { self.rooms = rooms }
+        let twins = Set(seen.values.filter { $0.count > 1 }.joined())
+        if self.twins != twins { self.twins = twins }
     }
 
     private func lay() {

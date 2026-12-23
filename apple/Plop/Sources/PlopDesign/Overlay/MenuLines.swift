@@ -32,8 +32,15 @@ public struct MenuLines: View {
 
 public extension View {
     /// 길게 누르거나(아이폰) 오른쪽으로 누르면(Mac) 뜨는 메뉴. 열 때 한 번만 만든다.
-    func heldMenu(_ groups: @escaping () -> [[MenuItem]]) -> some View {
-        contextMenu { MenuLines(groups()) }
+    /// note 는 메뉴의 맨 위에 흐리게 적는 한 줄(정확한 시각처럼 늘 보일 것은 아닌 것).
+    func heldMenu(note: String? = nil, _ groups: @escaping () -> [[MenuItem]]) -> some View {
+        contextMenu {
+            if let note {
+                Text(note)
+                Divider()
+            }
+            MenuLines(groups())
+        }
     }
 }
 

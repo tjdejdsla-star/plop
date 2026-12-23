@@ -1,6 +1,8 @@
 {
+  "%@ 을 지웠어요": "Deleted %@",
   "%@ 파일은 너무 커서 붙일 수 없어요": "%@ is too large to attach",
   "%@ 파일을 읽지 못했어요": "Couldn't read %@",
+  "%@ 폴더를 뗐어요": "Unlinked the %@ folder",
   "%@ 프로젝트를 지웠어요": "Deleted the project %@",
   "%lld개를 보관했어요": "Archived %lld threads",
   "%lld개를 이번만 허용했어요": "Allowed %lld just this once",
@@ -24,6 +26,7 @@
   "자동화를 지웠어요": "Deleted the automation",
   "지금은 할 수 없어요. 잠시 뒤에 다시 해 주세요.": "This can't be done right now. Please try again in a moment.",
   "컴퓨터의 plop 에 닿지 않아요. 켜져 있는지 봐 주세요.": "Can't reach plop on the computer. Please check that it is on.",
+  "하던 대화를 가져왔어요": "Brought the chat over",
   "한 번에 %lld개까지 붙일 수 있어요": "You can attach up to %lld at a time",
   "했어요": "Done",
   "허용을 거뒀어요": "Took back the permission"

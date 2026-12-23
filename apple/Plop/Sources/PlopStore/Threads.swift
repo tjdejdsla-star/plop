@@ -123,6 +123,8 @@ import PlopData
 
     /// 보이는 동안 붙어 있는다.
     public func watch() async { await detail.watch() }
+    /// 열지 않고 한 번만 읽는다(목록에서 메모를 고칠 때).
+    public func know() async { await detail.reload() }
 
     private func arrive(_ new: Detail) {
         whole = new

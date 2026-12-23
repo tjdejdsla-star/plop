@@ -5,9 +5,11 @@
   when  받은 말에 이 글(정규식)이 있으면 이 대본을 쓴다
   plan  일로 나눌 때 더할 칸(title, need …). 목록이면 일이 여러 개
   talk  대화에 할 답
-  json  짧은 물음에 할 답
+  json  짧은 물음에 할 답. 물음에 맞는 것이 없으면 함께 온 안내(메모의 글은 여기에 있다)에서 찾는다
+  words 짧은 물음에 JSON 이 아니라 글로 할 답(Auto 의 검토처럼)
+  wait  talk, json, words 를 이 초만큼 뒤에 답한다
   do    맡은 일을 하는 차례. 걸음의 이름은 STEPS 에 있다
-받은 말은 대본 옆의 .told 에 한 줄씩 남아, 무엇을 받았는지 볼 수 있다."""
+받은 말은 대본 옆의 .told 에 한 줄씩 남아, 무엇을 받았는지와 어느 계정(account)으로 일했는지 볼 수 있다."""
 import base64
 import json
 import os
@@ -16,6 +18,7 @@ import re
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 for stream in (sys.stdin, sys.stdout):
     stream.reconfigure(encoding="utf-8")
@@ -63,6 +66,12 @@ def heard():
     return said if isinstance(said, str) else " ".join(x.get("text", "") for x in said)
 
 
+def told():
+    """물음과 함께 온 안내. 윈도우의 배치 파일에는 명령줄이 아니라 파일로 온다."""
+    file = after("--append-system-prompt-file")
+    return pathlib.Path(file).read_text(encoding="utf-8") if file else after("--append-system-prompt")
+
+
 def acts():
     mine = os.environ.get("PLOP_ACTS")
     return (json.loads(pathlib.Path(mine).read_text(encoding="utf-8")) if mine else []) + ACTS
@@ -103,8 +112,8 @@ class Work:
     """맡은 일 하나. 대본의 걸음을 차례로 한다."""
 
     def __init__(self, prompt):
-        number = re.search(r"플롭-(\d+)-", " ".join(args) + prompt)
-        self.number, self.file, self.allowed, self.gate = number[1] if number else 1, "없음", True, None
+        number = re.search(r"이 일의 번호는 (\d+) 이다", " ".join(args) + prompt)
+        self.number, self.file, self.allowed, self.told, self.gate = number[1] if number else 1, "없음", True, "", None
 
     def tool(self, name, given):
         self.gate = self.gate or Gate()
@@ -121,9 +130,23 @@ class Work:
     def wait(self, step):
         time.sleep(step["wait"])
 
+    @staticmethod
+    def wish(step):
+        return {"tool_name": step.get("tool", "Bash"), "input": step.get("with") or {"command": step["ask"], "description": step.get("why", "")}}
+
     def ask(self, step):
-        said = self.tool("approve", {"tool_name": step.get("tool", "Bash"), "input": step.get("with") or {"command": step["ask"], "description": step.get("why", "")}})
-        self.allowed = said["behavior"] == "allow"
+        said = self.tool("approve", self.wish(step))
+        self.allowed, self.told = said["behavior"] == "allow", said.get("message", "")
+
+    def asks(self, step):
+        """도구 여럿을 한꺼번에 쓰려 할 때처럼 적은 차례로 잇달아 묻고 함께 기다린다. 하나라도 거절되면 끝 글은 refused 다."""
+        def one(turn):
+            time.sleep(turn[0] * 0.4)
+            return Gate().tool("approve", self.wish(turn[1]))
+
+        with ThreadPoolExecutor() as pool:
+            said = list(pool.map(one, enumerate(step["asks"])))
+        self.allowed, self.told = all(s["behavior"] == "allow" for s in said), " ".join(s.get("message", "") for s in said)
 
     def choose(self, step):
         """고르는 카드를 내고, 답이 올 때까지(길어야 wait 초) 추천대로 하며 기다린다."""
@@ -131,8 +154,8 @@ class Work:
         while time.time() < until:
             got = self.tool("choice_answer", {"id": card["id"]})
             if got.get("status") != "pending":
-                self.say({"say": "고르신 대로 할게요: " + str(got.get("label") or got.get("words"))})
-                return
+                self.told = "고르신 대로 할게요: " + str(got.get("label") or got.get("words"))
+                return self.say({"say": self.told})
             time.sleep(0.4)
 
     def write(self, step):
@@ -142,6 +165,14 @@ class Work:
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(base64.b64decode(step["base64"]) if "base64" in step else step["text"].encode())
         self.file = file.as_posix()
+
+    def remove(self, step):
+        """그 자리의 파일을 지운다."""
+        pathlib.Path(step["remove"]).unlink()
+
+    def run(self, step):
+        """프로그램을 켜 두고 다음 걸음으로 간다. AI 가 개발 서버를 띄운 것과 같다."""
+        subprocess.Popen(step["run"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def limit(self, step):
         """한도에 닿은 것처럼 끝낸다. 그 초 뒤에 풀린다."""
@@ -153,13 +184,16 @@ class Work:
         end(step["fail"], wrong=True)
 
     def end(self, step):
-        end((step["end"] if self.allowed else step.get("refused", step["end"])).replace("{file}", self.file))
+        """끝 글. {told} 는 거절되며 들은 말이나, 고른 것이다."""
+        said = step["end"] if self.allowed else step.get("refused", step["end"])
+        end(said.replace("{file}", self.file).replace("{told}", " ".join(self.told.split())))
 
-    STEPS = ("say", "use", "wait", "ask", "choose", "write", "limit", "fail", "end")
+    STEPS = ("say", "use", "ask", "asks", "choose", "wait", "write", "remove", "run", "limit", "fail", "end")   # choose 는 wait 를 함께 쓰므로 앞에 둔다
 
-    def run(self, steps):
+    def play(self, steps):
         for step in steps:
-            getattr(self, next(k for k in self.STEPS if k in step))(step)
+            if step.get("model", "") in after("--model"):   # model 을 적은 걸음은 그 모델이 맡았을 때만 한다
+                getattr(self, next(k for k in self.STEPS if k in step))(step)
         end("다 했어요.\n\n요약: 다 했어요.\n파일: " + self.file)
 
 
@@ -176,22 +210,41 @@ def planned(text):
     return {"items": [{**base, **more} for more in (act if isinstance(act, list) else [act])]}
 
 
+def signing():
+    """로그인을 묻거나 하는 부름. 더한 계정은 제 자료 폴더(CLAUDE_CONFIG_DIR)가 있고, 로그인하기 앞에는 로그인되지 않은 것으로 답한다."""
+    own = os.environ.get("CLAUDE_CONFIG_DIR")
+    mark = pathlib.Path(own, "signed") if own else None
+    if mark and args[1] == "login":
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        mark.touch()
+    print(json.dumps({"loggedIn": not mark or mark.exists()}))
+
+
 def main():
+    if args and not args[0].startswith("-"):   # 일이 아닌 부름. Codex 와 Gemini 의 도구 노릇도 할 때는 로그인되어 있다고만 답한다
+        return signing() if args[0] == "auth" else print("Logged in" if args[0] == "login" else "")
     prompt = heard()
     short, chat = after("--output-format") == "json", "--include-partial-messages" in args
     if os.environ.get("PLOP_ACTS"):
         with open(os.environ["PLOP_ACTS"] + ".told", "a", encoding="utf-8") as f:
-            f.write(json.dumps({"how": "short" if short else "chat" if chat else "work", "args": args, "text": prompt}, ensure_ascii=False) + "\n")
+            how, account = "short" if short else "chat" if chat else "work", os.path.basename(os.environ.get("CLAUDE_CONFIG_DIR", ""))
+            f.write(json.dumps({"how": how, "args": args, "told": told(), "text": prompt, "account": account}, ensure_ascii=False) + "\n")
     if short:
         plan = "일 단위로 나누는" in prompt
         said = prompt.split("<<<")[-1].split(">>>")[0].strip() if plan else prompt
-        end("```json\n" + json.dumps(planned(said) if plan else act_for(prompt, "json").get("json", {}), ensure_ascii=False) + "\n```")
+        act = {} if plan else act_for(prompt, "json", "words") or act_for(told(), "json", "words")
+        time.sleep(act.get("wait", 0))
+        if "words" in act:
+            end(act["words"])
+        end("```json\n" + json.dumps(planned(said) if plan else act.get("json", {}), ensure_ascii=False) + "\n```")
     tell(type="system", subtype="init", session_id="acted")
     if chat:
-        answer = act_for(prompt.split("[받은 말]")[-1], "talk").get("talk", "[일로 넘김]")
+        act = act_for(prompt.split("[받은 말]")[-1], "talk")
+        answer = act.get("talk", "[일로 넘김]")
+        time.sleep(act.get("wait", 0))
         tell(type="stream_event", event={"type": "content_block_delta", "delta": {"type": "text_delta", "text": answer}})
         end(answer)
-    Work(prompt).run(act_for(main_words(prompt), "do")["do"])
+    Work(prompt).play(act_for(main_words(prompt), "do")["do"])
 
 
 main()

@@ -37,9 +37,8 @@ function pjShots(t,max=2){
   if(!L.length)return '';
   return `<div class="pjr">${L.slice(0,max).map((u,i)=>`<button data-act="done" data-id="${t.id}" aria-label="${esc(t.t)} 결과 ${i+1}">${ic('doc')}${u?`<img data-src="${esc(u.charAt(0)==='/'?API+u:u)}" alt="">`:''}</button>`).join('')}${L.length>max?`<small>+${L.length-max}</small>`:''}</div>`;
 }
-// 12-18 일 앞에 그 일을 한 AI 색점(앱과 같게). 글 왼쪽 끝이 밑글·결과 선과 맞게 점은 바깥에 건다.
-// 12-18 Claude 스레드 목록 결(좁은 화면): 줄 앞 점 자리에 상태를 먼저, 없으면 AI 색점. 넓은 화면은 상태를 오른쪽에 그대로 둔다.
-function pjAi(t){ const k=aiKey((t.raw?.ai||[])[0]), m=pjMark(t.s); return (m?`<span class="mk pjst" aria-hidden="true">${m}</span>`:'')+(k?`<span class="ai dot pjai${m?' under':''}" data-ai="${k}" aria-hidden="true"><i></i></span>`:'') }
+// 일 앞에 그 일을 한 AI 색점(앱과 같게). 글 왼쪽 끝이 밑글·결과 선과 맞게 점은 바깥에 건다. 상태는 줄 오른쪽의 표시가 말한다: 여기서 또 그리면 점이 둘로 겹친다.
+function pjAi(t){ const k=aiKey((t.raw?.ai||[])[0]); return k?`<span class="ai dot pjai${pjMark(t.s)?' under':''}" data-ai="${k}" aria-hidden="true"><i></i></span>`:''; }
 function pjRow(t,cur){
   const when=t.s==='end'?tookOf(t):'';   // 12-17 사용자 "프로젝트의 일에도 날짜는 없애고": 때는 빼고 첫 일의 걸린 시간만(앱과 같게)
   const sub=t.raw?.pending_app?'반영 대기':t.s==='mine'?t.ask||PJS.mine:t.s==='run'?workMeta(t).desc||PJS.run:when;

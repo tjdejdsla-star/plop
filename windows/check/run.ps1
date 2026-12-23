@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory)][string]$Setup,
     [int]$Round = 1,
     [string]$Area = '',
+    [string]$Part = '1/1',
     [string]$Out = 'press'
 )
 $ErrorActionPreference = 'Stop'
@@ -22,5 +23,5 @@ npm install --prefix "$Out\tool" playwright-core@1.63.0 --no-audit --no-fund --l
 $env:PW = "$Out\tool\node_modules\playwright-core"
 
 $which = if ($Area) { '--area', $Area } else { @() }
-node "$PSScriptRoot\run.mjs" --plop $exe --round $Round --out $Out @which
+node "$PSScriptRoot\run.mjs" --plop $exe --round $Round --part $Part --out $Out @which
 exit $LASTEXITCODE

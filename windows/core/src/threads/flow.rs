@@ -5,6 +5,7 @@ use super::text::{ago, plain, process, report};
 use super::{show, who};
 use crate::models;
 use crate::store::{Row, Store};
+use crate::turn;
 use crate::util::*;
 use serde_json::{json, Value};
 
@@ -29,13 +30,14 @@ fn live(jobs: &[&Row]) -> bool {
 }
 
 pub fn phase(s: &Store, page: &Page, t: &Row) -> Phase {
-    let p = of_jobs(s, page, t);
+    let mut p = of_jobs(s, page, t);
     if p.name == "me" {
+        p.need = turn::dress(p.need, t.i("id"));
         return p;
     }
     // 담아 둔 메모를 꺼내 여쭤본 스레드는 고르실 때까지 내 차례다
     let Some(need) = crate::memo::need(s, t.i("id")) else { return p };
-    Phase { name: "me", now: st(&need["text"]).into(), need, steps: p.steps, ..Phase::default() }
+    Phase { name: "me", now: st(&need["text"]).into(), need: turn::dress(need, t.i("id")), steps: p.steps, ..Phase::default() }
 }
 
 fn of_jobs(s: &Store, page: &Page, t: &Row) -> Phase {
@@ -118,7 +120,7 @@ pub fn now_line(page: &Page, thread: i64) -> (String, Option<&'static str>) {
         }
         "기다림" => match newest(&["planning", "queued"]) {
             Some(j) if j.s("status") == "planning" => (process(j, 1).pop().unwrap_or_else(|| "준비하는 중".into()), None),
-            Some(_) => ("차례를 기다려요".into(), None),
+            Some(j) => (page.why(j.i("id")).unwrap_or("차례를 기다려요").into(), None),
             None => (String::new(), None),
         },
         _ => (String::new(), None),

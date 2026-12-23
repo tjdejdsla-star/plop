@@ -112,7 +112,8 @@ extension Plop {
 
     // MARK: 프로젝트
 
-    public func add(project: String, about: String? = nil) {
+    @discardableResult
+    public func add(project: String, about: String? = nil) -> Task<Bool, Never> {
         act(
             API.add(project: project, about: about),
             projects.cards.cover { rows in

@@ -49,13 +49,19 @@ pub fn withdraw(app: &A, job: i64) {
     }
 }
 
-/// 카드에 답하면 그 카드의 알림을 지우라는 말이 온다. 허용한 것이면 합친다.
+/// 카드에 답하면 그 카드의 알림을 지우라는 말이 온다. 허용한 것이면 합치고, 나중에 하기로 한 것이면 내 차례에서도 뺀다.
 pub fn answered(app: &A, kind: &str, _: &str, _: &str, extra: &Value) {
     if kind != "clear" {
         return;
     }
     let ids = extra["nids"].as_array().into_iter().flatten().filter_map(|n| st(n).strip_prefix("ask-")?.parse::<i64>().ok());
-    for a in ids.filter_map(|id| app.store.ask(id)).filter(|a| a.s("kind") == KIND && a.s("status") == "allowed") {
+    for a in ids.filter_map(|id| app.store.ask(id)).filter(|a| a.s("kind") == KIND) {
+        if a.s("status") == "denied" {
+            crate::turn::close::set(&app.store, &format!("site:{}", a.i("job_id")), true);
+        }
+        if a.s("status") != "allowed" {
+            continue;
+        }
         let (app, job, redo) = (app.clone(), a.i("job_id"), a.json("more")["redo"] == true);
         App::thread("합치기", move || {
             if !redo {

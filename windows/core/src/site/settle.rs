@@ -14,7 +14,7 @@ const AGAIN_MAX: i64 = 2;
 const MERGED: &str = "원본에 합침(되돌리기 가능)";
 const HELD: &str = "원본에 합치지 않고 자리에 둠";
 pub const TWICE: &str = "겹침을 두 번 풀어도 또 겹쳤어요";
-const FIRST: &str = "다른 작업이 같은 곳을 먼저 바꿨어요";
+pub const FIRST: &str = "다른 작업이 같은 곳을 먼저 바꿨어요";
 
 /// 끝맺을 때 쓸 것.
 #[derive(Debug, Default)]
@@ -94,13 +94,13 @@ pub fn settle(app: &A, j: &Row, text: &str) -> End {
         return End::Done(Done::default());
     }
     let (sum, moved) = gather(app, job, j.s("title"), text, false);
-    let tries = format!("site_retry:{job}");
+    let tries = tries(job);
     let n = int(&app.store.get(&tries));
     if let Some((name, files)) = sum.clash.first().filter(|_| n < AGAIN_MAX) {
         app.store.set(&tries, n + 1);
         let shown = files.iter().take(4).cloned().collect::<Vec<_>>().join(", ");
         app.store.note_quiet(job, &format!("다른 작업이 {name} 의 같은 곳을 먼저 바꿔서, 최신을 받아 겹침을 풀고 다시 하게 했어요 ({shown})."));
-        return End::Again(again(job, name, files));
+        return End::Again(again(job, name, files, None));
     }
     app.store.del(&tries);
     let mut sum = sum;
@@ -116,7 +116,11 @@ fn give_up(app: &A, job: i64, clash: &[(String, Vec<String>)]) -> Vec<(String, S
     }
     app.of::<Sites>().on_job(job, || {
         let mut rec = rec::load(job);
-        rec.sites.iter_mut().filter(|s| clash.iter().any(|c| c.0 == s.name)).for_each(|s| s.hold(TWICE));
+        for s in &mut rec.sites {
+            if let Some((_, files)) = clash.iter().find(|c| c.0 == s.name) {
+                s.hold("clash", TWICE, files.clone());
+            }
+        }
         rec::save(app, &rec);
     });
     let files = clash.iter().flat_map(|c| c.1.clone()).collect::<Vec<_>>();
@@ -124,17 +128,22 @@ fn give_up(app: &A, job: i64, clash: &[(String, Vec<String>)]) -> Vec<(String, S
     clash.iter().map(|c| (c.0.clone(), TWICE.to_string())).collect()
 }
 
-/// 겹쳐서 자리에 둔 것이 있나.
-pub fn clashed(rec: &rec::Rec) -> bool {
-    rec.sites.iter().any(|s| s.state == State::Held && s.why.as_deref().is_some_and(|w| w == TWICE || w == FIRST))
+/// 겹쳐서 다시 시킨 횟수를 적는 자리.
+pub fn tries(job: i64) -> String {
+    format!("site_retry:{job}")
 }
 
-/// 겹침을 풀라고 이어서 시키는 말.
-pub fn again(job: i64, name: &str, files: &[String]) -> String {
+/// 겹쳐서 자리에 둔 것이 있나.
+pub fn clashed(rec: &rec::Rec) -> bool {
+    rec.sites.iter().any(|s| s.state == State::Held && super::landed::code(s) == "clash")
+}
+
+/// 겹침을 풀라고 이어서 시키는 말. from 은 받아 합칠 것(없으면 원본의 가지).
+pub fn again(job: i64, name: &str, files: &[String], from: Option<&str>) -> String {
     let rec = rec::load(job);
     let site = rec.sites.iter().find(|s| s.name == name);
     let dir = site.map(|s| s.dir.display().to_string()).unwrap_or_default();
-    let base = site.and_then(|s| s.base_branch.clone()).unwrap_or_else(|| "원본 가지".into());
+    let base = from.map(String::from).or_else(|| site?.base_branch.clone()).unwrap_or_else(|| "원본 가지".into());
     let files = files.iter().take(8).cloned().collect::<Vec<_>>().join(", ");
     format!("[각자 자리] 고친 것을 원본에 합치려는데 다른 작업이 같은 곳을 먼저 바꿨다(겹친 파일: {files}). 자리 {dir} 에서 `git merge {base}` 로 최신 원본을 받아 겹침을 풀고(다른 작업이 바꾼 것도 살린다), 관련 시험·빌드를 다시 돌린 뒤 커밋하고 같은 형식(요약: / 파일:)으로 끝맺어라. 원본 폴더는 건드리지 않는다.")
 }
@@ -148,7 +157,7 @@ pub fn gather(app: &A, job: i64, title: &str, text: &str, by_hand: bool) -> (Sum
         for s in rec.sites.iter_mut().filter(|s| if by_hand { s.state.waits() } else { s.state == State::Open }) {
             let title = if title.is_empty() { s.title.clone() } else { title.into() };
             let got = sites.on_repo(s.origin.clone(), || put(s, job, &title, by_hand));
-            if let Put::Held(why, files) = &got {
+            if let Put::Held(_, why, files) = &got {
                 held = Some((why.clone(), files.clone()));
             }
             if matches!(got, Put::Merged(_) | Put::Empty) {
@@ -189,16 +198,16 @@ fn note_put(s: &mut Site, got: Put, sum: &mut Sum) {
             sum.merged.push((name, n));
         }
         Put::Empty => {
-            s.state = if s.rounds.is_empty() { State::Empty } else { State::Merged };
+            s.settled(if s.rounds.is_empty() { State::Empty } else { State::Merged });
             tidy::clear(s);
             sum.empty.push(name);
         }
         Put::Clash(files) => {
-            s.why = Some(FIRST.into());
+            s.stopped("clash", FIRST, files.clone());
             sum.clash.push((name, files));
         }
-        Put::Held(why, _) => {
-            s.hold(&why);
+        Put::Held(code, why, files) => {
+            s.hold(code, &why, files);
             sum.held.push((name, why));
         }
     }

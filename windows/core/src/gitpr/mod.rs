@@ -32,6 +32,13 @@ fn confirmed(d: &Value, what: &str) -> Result<(), Bad> {
     }
 }
 
+/// GitHub 저장소("주인/저장소")를 누가 보나: public, private, internal. gh 가 없거나 물어볼 수 없으면 None.
+pub fn visibility(app: &A, repo: &str) -> Option<String> {
+    let path = format!("repos/{repo}");
+    let got = gh::quick(app, &["api", &path, "--jq", ".visibility"]);
+    Some(got.out.trim().to_string()).filter(|v| got.ok() && !v.is_empty())
+}
+
 /// 하지 못했다는 답. 까닭(error)과 함께 고를 것을 싣는다.
 fn refuse(mut why: Value) -> Res {
     why["ok"] = json!(false);

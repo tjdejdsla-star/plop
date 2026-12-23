@@ -8,8 +8,15 @@ import PlopStore
 ///     -port 8901          연습용 본체(tools/demo.sh)에 붙는다. 없으면 지어낸 자료(Plop.sample)
 ///     -empty YES          아무것도 없는 첫날
 ///     -go thread/3        이 화면으로 연다(`Place` 의 주소)
+///     -go show/image/done/18/show/0   결과물 하나를 크게(갈래/본체의 자리). 바깥에서는 열 수 없고 찍을 때만 쓴다
 public nonisolated struct Trial: Sendable {
     public static var place: Place? { UserDefaults.standard.string(forKey: "go").flatMap { Place($0) } }
+
+    static func show(_ path: String) -> Show? {
+        let parts = path.split(separator: "/", maxSplits: 1).map(String.init)
+        guard parts.count == 2, let kind = Show.Kind(rawValue: parts[0]), let media = Media("/" + parts[1]) else { return nil }
+        return Show(kind, media)
+    }
 
     @MainActor public static func computers() -> Computers {
         let port = UserDefaults.standard.integer(forKey: "port")

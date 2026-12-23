@@ -148,13 +148,8 @@ fn may_ring(ev: &Event, a: &Around) -> Result<(), Skip> {
 
 /// 설정에서 고른 대로. 조용한 시간의 것은 모아 두었다가 아침에 한 장으로 보낸다.
 fn chosen(m: &mut Memory, ev: &Event, a: &Around) -> Result<(), &'static str> {
-    let pick = match ev.level() {
-        3 => &a.prefs.problem,
-        4 => &a.prefs.done,
-        6 => &a.prefs.news,
-        _ => return Ok(()),
-    };
-    match pick.as_str() {
+    let Some(pick) = a.prefs.when(ev.level()) else { return Ok(()) };
+    match pick {
         "off" => Err("설정에서 끔"),
         "away" if !a.away => Err(pc!("PC 쓰는 중")),
         _ if a.quiet => {
@@ -276,6 +271,9 @@ fn write(ev: &Event, a: &Around, key: &str, batch: Option<(String, String)>) -> 
         }
     }
     put("category", json!(buttons(ev)));
+    if ev.kind == "ask" && buttons(ev).is_some() && ev.extra["two"] == true {
+        put("category2", json!("HUB_ASK_TWO")); // 이번만이 따로 없는 카드. 이 이름을 모르는 앱은 위의 것을 쓴다
+    }
     put("sound", json!(sound(level, &a.prefs.sound)));
     Note {
         title,

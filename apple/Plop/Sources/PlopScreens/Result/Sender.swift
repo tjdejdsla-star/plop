@@ -34,9 +34,9 @@ enum Sender {
             } else {
                 try FileManager.default.moveItem(at: file, to: place)
             }
-            plop.mention(say("저장했어요"))
+            plop.remark(say("저장했어요"))
         } catch {
-            plop.mention(say("저장하지 못했어요"))
+            plop.remark(say("저장하지 못했어요"))
         }
     }
     #else

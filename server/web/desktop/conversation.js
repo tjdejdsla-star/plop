@@ -4,13 +4,13 @@ async function readConversation(fresh=false){
  const key=currentKey(),seq=++X.contentSeq;
  contentRequest?.abort();contentRequest=new AbortController();
  try{
-  const data=X.thread?await jget('/threads/'+X.thread,contentRequest.signal):
+  const data=X.thread?await jget('/threads/'+X.thread+'?steps=2',contentRequest.signal):
    X.project?await jget(roomPath(X.project)+'/room?desktop=1&limit='+X.limit,contentRequest.signal):null;
   if(key!==currentKey()||seq!==X.contentSeq||!X.on)return;
   if(data&&!Array.isArray(data.items))throw Error('room');
   if(X.thread){
    X.log=data;
-   if(fresh&&item(X.thread)?.phase==='new'&&!doc.hidden){
+   if((fresh||doc.hasFocus())&&item(X.thread)?.phase==='new'&&!doc.hidden){   // 보고 있는 동안 온 결과도 본 것이다
     const id=X.thread;
     nbPost('/threads/'+id+'/seen').then(r=>{if(r?.ok)schedule()})
    }
@@ -80,8 +80,32 @@ function threadLines(){
  }
  return {lines,asked}
 }
+/* 끝난 일에 이어서 시키면 같은 일이 다시 돌아, 일에는 지금 답만 남는다. 앞 차례의 답(sum)은 그때 자리에 두고, 지금 답은 마지막으로 시킨 말 아래에 둔다 */
+function turnsOf(lines){
+ const turns=new Map();
+ for(const r of lines)if(r.kind==='step')turns.set(r.job,[...(turns.get(r.job)||[]),r]);
+ return turns
+}
+const UNDONE={failed:'실행을 마치지 못했어요.',canceled:'취소됨'};
+/* 지금 차례에 보일 말. 이어서 시킨 것이 끝나기 전에는 일에 앞 차례의 답이 남아 있으니 쓰지 않는다 */
+function jobText(r,turn){
+ const old=turn?.round>1&&r.status!=='done';
+ return !old&&r.summary||turn?.now||r.now||UNDONE[r.status]||(old?'':r.title)
+}
+function jobCard(r,turn){
+ const busy=['planning','running'].includes(r.status),steps=asList(r.plan).length?asList(r.plan):asList(r.steps);
+ return plopLine(jobText(r,turn),turn?.at||r.at,busy?'run':r.status==='queued'?'wait':'',r.ai,r.model)+
+  `<div class="job-steps">${steps.length?`<details data-detail="job${r.id}"><summary>${ic('fwd')}진행 기록 <small>${steps.length}</small></summary>
+    ${steps.map(v=>`<p>${mark(v.s==='doing'?'run':v.s)}${esc(v.t||v.text||v.title||(typeof v==='string'?v:''))}</p>`).join('')}</details>`:''}
+    ${btn('look','검토 창에서 보기',ic('side')+(busy?'진행 보기':'결과 보기'),'text',{job:r.id,id:X.thread})}
+    ${textBtn('details','세부 내용','',{job:r.id})}</div>`
+}
 function threadBody(){
- const {lines,asked}=threadLines();let prior='',body='';
+ const {lines,asked}=threadLines(),turns=turnsOf(lines),jobs=new Map(lines.filter(r=>r.kind==='job').map(r=>[r.id,r]));let prior='',body='';
+ const turn=(job,at)=>{
+  const all=turns.get(job.id)||[],r=all[at];
+  return at<all.length-1?plopLine(r.sum||'완료',r.at,'',r.ai,r.model):jobCard(job,r)
+ };
  for(const r of lines){
   if(r.relocated?.thread){
    body+=textBtn('thread',(r.relocated.title||'이동한 스레드')+' 열기','relay',{id:r.relocated.thread});
@@ -94,14 +118,9 @@ function threadBody(){
   }
   if(r.kind==='job'){
    if(r.ask&&r.ask!==prior&&!asked.has(r))body+=myLine(r.ask,r.at);prior='';
-   const busy=['planning','running'].includes(r.status);
-   body+=plopLine(r.summary||r.now||r.title,r.at,busy?'run':r.status==='queued'?'wait':'',r.ai,r.model);
-   const steps=asList(r.plan).length?asList(r.plan):asList(r.steps);
-   body+=`<div class="job-steps">${steps.length?`<details data-detail="job${r.id}"><summary>${ic('fwd')}진행 기록 <small>${steps.length}</small></summary>
-    ${steps.map(v=>`<p>${mark(v.s==='doing'?'run':v.s)}${esc(v.t||v.text||v.title||(typeof v==='string'?v:''))}</p>`).join('')}</details>`:''}
-    ${btn('look','검토 창에서 보기',ic('side')+(busy?'진행 보기':'결과 보기'),'text',{job:r.id,id:X.thread})}
-    ${textBtn('details','세부 내용','',{job:r.id})}</div>`
+   body+=turn(r,0)
   }
+  if(r.kind==='step'&&r.round>1&&jobs.has(r.job))body+=turn(jobs.get(r.job),turns.get(r.job).indexOf(r))
  }
  return body
 }
@@ -128,10 +147,11 @@ function renderConversation(fresh=false){
  }
  renderDecision();renderActivity();followEnd()
 }
+const belowEnd=()=>{const el=q('#log');return el.scrollHeight-el.scrollTop-el.clientHeight};   // 아래로 더 남은 길이
 function saveAnchor(){
  const scroll=q('#log'), top=scroll.getBoundingClientRect().top;
  const nodes=[...q('#messages').children],idx=nodes.findIndex(el=>el.getBoundingClientRect().bottom>top);
- return {bottom:scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop<56,y:scroll.scrollTop,
+ return {bottom:belowEnd()<56,y:scroll.scrollTop,
   len: nodes.length,idx,dy:idx<0?0:nodes[idx].getBoundingClientRect().top-top}
 }
 function rememberPosition(){if(!X.loading&&!X.loadError)X.positions.set(currentKey(),saveAnchor())}
@@ -141,9 +161,18 @@ function restoreAnchor(pos){
  else if(nodes[pos.idx]&&pos.len===nodes.length)scroll.scrollTop+=nodes[pos.idx].getBoundingClientRect().top-scroll.getBoundingClientRect().top-pos.dy;
  else scroll.scrollTop=pos.y
 }
-function followEnd(){const el=q('#log');q('.jump').hidden=el.scrollHeight-el.scrollTop-el.clientHeight<72}
+function followEnd(){const left=belowEnd();X.ended=left<56;q('.jump').hidden=left<72}
+/* 스레드의 최근 활동: 주고받은 말과 차례마다의 답 */
+function threadEvents(){
+ const lines=timeline(),turns=turnsOf(lines),jobs=new Map(lines.filter(r=>r.kind==='job').map(r=>[r.id,r])),name={id:X.thread,title:currentTitle()};
+ return lines.flatMap(r=>{
+  if(r.kind==='talk')return {...name,at:r.at,text:r.text,job:0};
+  if(r.kind==='step'&&jobs.has(r.job))return {...name,at:r.at,text:r===turns.get(r.job).at(-1)?jobText(jobs.get(r.job),r):r.sum||r.t,job:r.job};
+  return r.kind==='job'&&!turns.has(r.id)?{...name,at:r.at,text:jobText(r),job:r.id}:[]
+ })
+}
 function renderActivity(){
- const events=X.thread?timeline().map(r=>({id:X.thread,title:currentTitle(),at:r.at,text:r.summary||r.text||r.title,job:r.kind==='job'?r.id:0})):
+ const events=X.thread?threadEvents():
   roomEvents().filter(r=>['step','done','start','ask'].includes(r.k)).map(r=>({id:r.line,title:r.title,at:r.at,text:r.text||r.what||(r.k==='start'?'시작':''),job:r.job}));
  const data=(events.length?events:rowsHere().map(t=>({id:t.id,job:t.job,at:t.updated,title:t.title,text:t.sub||t.model})).sort((a,b)=>a.at-b.at)).slice(-3).reverse();
  setHtml('#activity',`<div class="mini-tabs">${textBtn('history','최근 활동')}${textBtn('terminal','터미널')}<div class="grow"></div>${icon('activity','최근 활동 닫기','x')}</div>${data.map(e=>btn('look',e.title||'자세히 보기',
@@ -157,7 +186,7 @@ function renderDecision(){
  const n=t.need||{},choices=choicesFor(t);
  setHtml('#decision',`<div class="question-title">${mark('me')}내 차례 ${t.id===X.thread?'':btn('thread',t.title,agent(t.engine,true)+`<span class="truncate">${displayName(t)}</span>`+ic('fwd'),'text',{id:t.id})}
  <div class="grow"></div>${active.length>1?textBtn('inbox','+'+(active.length-1)+'개'):''}</div>
- <div class="question"><b>${esc(n.text||t.sub||'확인 필요')}</b><div class="answers">${choices}</div></div>`)
+ <div class="question"><b>${esc(n.text||t.sub||'확인 필요')}${doesFor(t)}</b><div class="answers">${choices}</div></div>`)
 }
 async function decide(d){
  const t=item(d.id),a=t?.need?.acts?.[+d.i];
@@ -179,6 +208,13 @@ async function decide(d){
   X.decisions.delete(t.id);if(id)askPending.delete(id);
   ibLoad(true);cardsLoad(true);await refresh();renderDecision()
  }
+}
+/* 쓰던 글은 이 컴퓨터에서 연 창에만 남긴다. 윈도우에서는 창을 닫으면 화면이 통째로 사라져, 남기지 않으면 글을 잃는다. 첨부와 보낼 곳은 남기지 않는다 */
+const keptTexts=()=>macHere()?read('drafts',{}):{};
+function keepText(key=currentKey()){
+ if(!macHere())return;
+ const {[key]:was='',...rest}=keptTexts(),text=X.drafts.get(key)?.text||'';
+ if(text!==was)write('drafts',Object.fromEntries(Object.entries(text.trim()?{...rest,[key]:text}:rest).slice(-20)))
 }
 function loadDraft(){
  const d=draft(),el=q('#entry');el.value=d.text;
@@ -210,13 +246,14 @@ function renderControls(){
  if(lock)for(const b of qa('#composer .inputActions button'))b.disabled=true
 }
 function addText(s,top=false){
- const d=draft(),el=q('#entry');d.text=(top?[s,d.text]:[d.text,s]).filter(Boolean).join('\n');
+ const d=draft(),el=q('#entry');d.text=(top?[s,d.text]:[d.text,s]).filter(Boolean).join('\n');keepText();
  el.value=d.text;fitInput();renderControls();el.focus();el.setSelectionRange(el.value.length,el.value.length)
 }
 function addFiles(list){
  const d=draft(),files=[...list],bytes=files.concat(d.files.map(x=>x.file)).reduce((n,f)=>n+f.size,0);
  if(files.length+d.files.length>10||bytes>72*1024*1024){message('한 번에 10개, 모두 72MB 까지 붙일 수 있어요');return}
- if(files.some(f=>!f.size||f.size>(/^video\//.test(f.type)?70:20)*1024*1024)){message('파일은 20MB, 영상은 70MB 까지 붙일 수 있어요');return}
+ if(files.some(f=>!f.size)){message('빈 파일과 폴더는 붙일 수 없어요');return}
+ if(files.some(f=>f.size>(/^video\//.test(f.type)?70:20)*1024*1024)){message('파일은 20MB, 영상은 70MB 까지 붙일 수 있어요');return}
  d.files.push(...files.map(file=>({file,id:rid()})));renderControls()
 }
 async function serialized(f){
@@ -270,18 +307,19 @@ async function sendRequest(){
   const ok=payload.targets?reply?.ok===true&&reply.entry&&reply.parts?.length===payload.targets.length:
    Array.isArray(reply?.parts)||reply?.talk?.id||reply?.ok===true;
   if(!ok)throw Error('receipt');
-  if(d.text===text)d.text='';
+  if(d.text===text){d.text='';keepText(key)}
   d.files=d.files.filter(f=>!files.includes(f));
   if(d.targets===targets){d.targets=[];d.whole=false}
   if(d.folder===folder)d.folder=null;
+  X.near=null;   // 방금 쓴 폴더가 다음 메뉴에 나오게
   if(!p&&!id)d.room='';
   if(d.perm===mode)delete d.perm;
   d.retry=null;
   const parts=asList(reply.parts);
   if(reply.folder?.path||payload.targets)message((reply.folder?.path?reply.folder.path.split('/').pop()+' · ':'')+(payload.targets?parts.length+'개 스레드에 보냈어요':'보냈어요'));
   if(key===currentKey()){loadDraft();q('#entry').focus();X.positions.delete(key)}
-  const atHome=isHome()&&key===currentKey();
-  if(atHome)for(const part of parts)if(part.thread)FRESH.add(part.thread)
+  const atHome=isHome()&&key===currentKey(),at=Date.now();
+  if(atHome)for(const part of parts)if(part.thread)FRESH.set(part.thread,at);
   await refresh(true);
   if(atHome)splitAtHome(parts,seenTalk);
   if(key===currentKey()&&!atHome){

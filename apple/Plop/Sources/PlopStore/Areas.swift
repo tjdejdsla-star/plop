@@ -46,8 +46,8 @@ import PlopData
     public let cards: Shelf<[Project]>
     /// 방에 쓴 말 가운데 아직 가는 중인 것.
     public private(set) var sending: [String: [Sending]] = [:]
-    @ObservationIgnored private let wire: Wire
-    @ObservationIgnored private let nudges: Nudges
+    @ObservationIgnored let wire: Wire
+    @ObservationIgnored let nudges: Nudges
 
     init(_ wire: Wire, _ nudges: Nudges) {
         self.wire = wire
@@ -158,47 +158,12 @@ import PlopData
     public func sheet(_ id: String) -> Shelf<Sheet> { nudges.shared(wire, API.sheet(id), on: ["me"]) }
 }
 
-/// 찾기. 글이 바뀌고 잠깐 멈추면 찾는다.
-@Observable public final class Search {
-    public var text = "" { didSet { if text != oldValue { look() } } }
-    public var place: Found.Kind? { didSet { if place != oldValue { look() } } }
-    public private(set) var results: [Found] = []
-    public private(set) var line: String?
-    public private(set) var isLooking = false
-    @ObservationIgnored private let wire: Wire
-    @ObservationIgnored private var task: Task<Void, Never>?
-
-    init(_ wire: Wire) {
-        self.wire = wire
-    }
-
-    private func look() {
-        task?.cancel()
-        let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !said.isEmpty else {
-            results = []
-            line = nil
-            isLooking = false
-            return
-        }
-        isLooking = true
-        task = Task {
-            try? await Task.sleep(for: .milliseconds(120))
-            guard !Task.isCancelled else { return }
-            let found = try? await wire.ask(API.find(said, in: place))
-            // 더 쓴 뒤에 온 옛 답은 버린다
-            guard !Task.isCancelled else { return }
-            results = found?.items ?? []
-            line = found?.line
-            isLooking = false
-        }
-    }
-}
-
 /// 작업 폴더의 파일과 터미널.
 @Observable public final class Files {
     public let terminals: Shelf<[Terminal]>
-    @ObservationIgnored private let wire: Wire
+    @ObservationIgnored let wire: Wire
+    /// 고치다 만 파일들.
+    @ObservationIgnored var papers: [String: Paper] = [:]
     @ObservationIgnored private let nudges: Nudges
 
     init(_ wire: Wire, _ nudges: Nudges) {

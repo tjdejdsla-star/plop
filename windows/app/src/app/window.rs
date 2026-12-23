@@ -98,6 +98,9 @@ impl Window {
         let view = self.view.borrow().clone();
         if let Some((view, bead)) = view.and_then(|v| Some((v, self.bead.take()?))) {
             let steps = view.reveal();
+            if self.watched() {
+                view.focus(); // 글을 읽기 앞에 준 초점은 빈 화면에 갔다. 여기서 주어야 열자마자 쓸 수 있다
+            }
             plop_core::note!("화면이 떴어요: {}ms({steps})", bead.age().as_millis());
         }
     }

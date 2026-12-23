@@ -131,6 +131,16 @@
         }
       }
     },
+    "%lld일 남음": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld days left"
+          }
+        }
+      }
+    },
     "1분 안쪽": {
       "localizations": {
         "en": {
@@ -371,6 +381,16 @@
         }
       }
     },
+    "늘 붙이기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always on"
+          }
+        }
+      }
+    },
     "늘 허용": {
       "localizations": {
         "en": {
@@ -571,6 +591,16 @@
         }
       }
     },
+    "빼기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        }
+      }
+    },
     "사용량": {
       "localizations": {
         "en": {
@@ -647,6 +677,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld threads"
+          }
+        }
+      }
+    },
+    "스레드의 파일": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thread files"
           }
         }
       }
@@ -801,6 +841,16 @@
         }
       }
     },
+    "일하는 자리": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workspace"
+          }
+        }
+      }
+    },
     "읽기만 해요": {
       "localizations": {
         "en": {
@@ -837,6 +887,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Work log"
+          }
+        }
+      }
+    },
+    "작업 폴더": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Work folder"
+          }
+        }
+      }
+    },
+    "저절로": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic"
           }
         }
       }
@@ -937,6 +1007,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Working"
+          }
+        }
+      }
+    },
+    "하던 대화": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ongoing chat"
           }
         }
       }

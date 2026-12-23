@@ -84,7 +84,7 @@ Check '밖에서 스레드, 일, 끝난 일을 열면(--open): 그 결과가 보
     }
 }
 Check '창이 이미 떠 있을 때 밖에서 다른 자리를 열면: 그 창이 그리로 옮겨 감' {
-    $null = Tell-Plop '/memo' @{ text = '바다 사진 고르기' }
+    $null = Tell-Plop '/memos' @{ text = '바다 사진 고르기' }
     Fresh-Window
     Start-Process $exe '--open=memo'
     Sees '바다 사진 고르기'
@@ -94,7 +94,7 @@ Check '창이 이미 떠 있을 때 밖에서 다른 자리를 열면: 그 창�
 }
 Check '없는 자리를 열라고 하면: 홈이 열림' {
     Fresh-Window '--open=thread:99999'
-    Sees '무엇을|맡기'
+    Sees '확인할 것'
 }
 # 창 안에서 이름이 그 꼴인 것을 찾아 누른다
 function Click-Like($pattern, $limit = 20) {
@@ -122,9 +122,7 @@ Check '미리 볼 수 없는 결과 파일의 내려받기를 누르면: 다운�
 # 화면에 보이는 첫 글 칸
 function First-Box {
     $kind = [System.Windows.Automation.PropertyCondition]::new($UI::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)
-    $box = $UI::FromHandle((Window)).FindAll($Tree::Descendants, $kind) | Where-Object { -not $_.Current.IsOffscreen } | Select-Object -First 1
-    Must $box '글 칸을 찾지 못했어요'
-    $box
+    Until { $UI::FromHandle((Window)).FindAll($Tree::Descendants, $kind) | Where-Object { -not $_.Current.IsOffscreen } | Select-Object -First 1 } '글 칸을 찾지 못했어요' 15
 }
 Check '글 칸에서 오른쪽 누르기: 글을 다루는 것만 나오고 새로 고침이나 인쇄는 없음' {
     Fresh-Window

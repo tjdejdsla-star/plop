@@ -155,6 +155,8 @@ public struct JobPage: Readable {
         public var id: Int
         public var text: String
         public var at: Date?
+        /// 몇째 단계를 하다 남긴 말인지(0부터).
+        public var step: Int?
     }
 
     public var job: Job
@@ -179,7 +181,7 @@ public struct JobPage: Readable {
         asked = json["body"].text ?? job.asked
         result = json["result_text"].text ?? job.report?.said
         notes = json["notes"].list.enumerated().compactMap { i, n in
-            n["t"].line.map { Note(id: i, text: $0, at: n["at"].date) }
+            n["t"].line.map { Note(id: i, text: $0, at: n["at"].date, step: n["step"].int) }
         }
         process = json["process"].one()
         shows = json["show"].all()
