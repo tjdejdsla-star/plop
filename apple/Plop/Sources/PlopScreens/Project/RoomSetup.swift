@@ -18,7 +18,7 @@ struct RoomSetup: View {
     }
 
     var body: some View {
-        Column(width: Extent.reading, gap: Space.group) {
+        Column(gap: Space.group) {
             RoomFolders(name: name)
             RoomRuns(name: name)
             RoomDefaults(name: name)
@@ -35,6 +35,9 @@ struct RoomSetup: View {
                 })
             }
         }
+        // 아직 보일 것이 없는 구획은 스스로 자료를 부르지 못한다
+        .task { await plop.projects.scripts(name).watch() }
+        .task { await plop.projects.ports().watch() }
     }
 
     private var isPinned: Bool { plop.projects.cards.value?.first { $0.name == name }?.isPinned ?? false }
@@ -119,17 +122,12 @@ private struct RoomRuns: View {
     @State private var mine: [String: String] = [:]
 
     var body: some View {
-        let shelf = plop.projects.scripts(name)
-        Group {
-            if let scripts = shelf.value, !scripts.isEmpty {
-                SettingGroup(say("켜 보기"), hint: say("이 컴퓨터에서만 켜져요. 켠 뒤에는 브라우저로 열어 볼 수 있어요"), icons: true) {
-                    ForEach(running) { live($0) }
-                    ForEach(scripts) { script in line(script) }
-                }
+        if let scripts = plop.projects.scripts(name).value, !scripts.isEmpty {
+            SettingGroup(say("켜 보기"), hint: say("이 컴퓨터에서만 켜져요. 켠 뒤에는 브라우저로 열어 볼 수 있어요"), icons: true) {
+                ForEach(running) { live($0) }
+                ForEach(scripts) { script in line(script) }
             }
         }
-        .task { await shelf.watch() }
-        .task { await plop.projects.ports().watch() }
     }
 
     private var running: [Served] {
@@ -147,7 +145,7 @@ private struct RoomRuns: View {
     }
 
     private func line(_ script: Script) -> some View {
-        Row(script.id, .text, sub: script.from, action: nil) {
+        Row(script.name, script.isPreview ? .web : .text, sub: script.name == script.id ? nil : script.id, action: nil) {
             if let terminal = mine[script.id] {
                 GlassButton(say("진행 보기"), size: .small) { go(.terminal(terminal)) }
             } else {
@@ -161,6 +159,20 @@ private struct RoomRuns: View {
         Task {
             if let terminal = await plop.run(script, in: name) { mine[script] = terminal }
             starting = nil
+        }
+    }
+}
+
+private extension Script {
+    var isPreview: Bool { ["dev", "start", "serve", "preview"].contains(id) }
+
+    /// 흔한 것은 무엇을 하는지로 부른다.
+    var name: String {
+        switch id {
+        case "dev", "start", "serve", "preview": say("미리 보기")
+        case "test": say("시험 돌리기")
+        case "build": say("완성본 만들기")
+        default: id
         }
     }
 }

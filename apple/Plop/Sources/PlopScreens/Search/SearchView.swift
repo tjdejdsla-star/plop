@@ -17,7 +17,7 @@ public struct SearchPanel: View {
     private let close: (() -> Void)?
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
-    @State private var groups: [HitGroup] = []
+    @State private var groups: [MatchGroup] = []
     @State private var open: Set<String> = []
     @State private var chosen: String?
     @State private var others: [Outside] = []
@@ -42,9 +42,18 @@ public struct SearchPanel: View {
             .onKeyPress(.escape) { leave() }
             .onChange(of: search.text) { open = [] }
             .onChange(of: Seen(search)) { gather() }
+            .onChange(of: plop.threads.bench.value) { search.renew() }
+            .onChange(of: plop.projects.cards.value) { search.renew() }
+            .onChange(of: plop.memos.page.value) { search.renew() }
+            .task { await plop.threads.bench.watch() }
+            .task { await plop.projects.cards.watch() }
+            .task { await plop.memos.page.watch() }
             .task {
                 commands = Command.all()
                 settings = SettingItem.all
+                #if DEBUG
+                if let typed = UserDefaults.standard.string(forKey: "typed") { search.text = typed }
+                #endif
                 gather()
                 others = await search.others()
                 gather()
@@ -55,12 +64,12 @@ public struct SearchPanel: View {
 
     private func head(_ search: Search) -> some View {
         @Bindable var search = search
-        return VStack(spacing: Space.small) {
+        return VStack(alignment: .leading, spacing: Space.small) {
             Field($search.text, say("무엇이든 찾기"), .search, focus: $typing) { press(current) }
             if !search.text.isEmpty { Chooser($search.place, Self.places) }
         }
-        .frame(maxWidth: Extent.reading)
-        .padding(.horizontal, Space.side)
+        .frame(maxWidth: Extent.home, alignment: .leading)
+        .padding(.horizontal, Space.small + Space.tight)
         .padding(.vertical, Space.small)
         .frame(maxWidth: .infinity)
     }
@@ -77,7 +86,7 @@ public struct SearchPanel: View {
                 ForEach(groups) { group in
                     head(group)
                     ForEach(group.shown(open)) { hit in
-                        HitRow(hit: hit, chosen: hit.id == current?.id, isBusy: bringing == hit.id) { press(hit) }.id(hit.id)
+                        MatchRow(hit: hit, chosen: hit.id == current?.id, isBusy: bringing == hit.id) { press(hit) }.id(hit.id)
                     }
                 }
                 foot
@@ -86,14 +95,14 @@ public struct SearchPanel: View {
         }
     }
 
-    private func head(_ group: HitGroup) -> some View {
-        SectionHead(group.title, count: group.hits.count > HitGroup.short ? group.hits.count : 0) {
+    private func head(_ group: MatchGroup) -> some View {
+        SectionHead(group.title, count: group.hits.count > MatchGroup.short ? group.hits.count : 0) {
             if group.id == "recent" {
                 GlassButton(say("비우기"), size: .small) {
                     plop.search.forget()
                     gather()
                 }
-            } else if group.hits.count > HitGroup.short {
+            } else if group.hits.count > MatchGroup.short {
                 GlassButton(open.contains(group.id) ? say("접기") : say("더 보기"), size: .small) { flip(group.id) }
             }
         }
@@ -109,30 +118,30 @@ public struct SearchPanel: View {
                 SkeletonRows(4)
             } else {
                 if groups.isEmpty { Blank(say("“\(search.text)” 을 찾지 못했어요"), .search, sub: search.line) }
-                HitRow(hit: ask, chosen: current?.id == ask.id, isBusy: false) { press(ask) }.id(ask.id).padding(.top, Space.small)
+                MatchRow(hit: ask, chosen: current?.id == ask.id, isBusy: false) { press(ask) }.id(ask.id).padding(.top, Space.small)
             }
         }
     }
 
-    private var ask: Hit {
+    private var ask: Match {
         let text = plop.search.text
-        return Hit(id: "ask", title: say("“\(text)” 맡기기"), sub: say("새 스레드로 바로 시작해요"), look: .icon(.send), deed: .ask(text))
+        return Match(id: "ask", title: say("“\(text)” 맡기기"), sub: say("새 스레드로 바로 시작해요"), look: .icon(.send), deed: .ask(text))
     }
 
     // MARK: 고르기
 
     /// 화살표로 옮길 수 있는 차례.
-    private var order: [Hit] { groups.flatMap { $0.shown(open) } + (plop.search.text.isEmpty ? [] : [ask]) }
+    private var order: [Match] { groups.flatMap { $0.shown(open) } + (plop.search.text.isEmpty ? [] : [ask]) }
 
     /// 치는 동안에는 늘 맨 위의 것. 아직 아무것도 안 쳤으면 아무것도 고르지 않는다.
-    private var current: Hit? {
+    private var current: Match? {
         let order = order
         return order.first { $0.id == chosen } ?? (plop.search.text.isEmpty ? nil : order.first)
     }
 
     private func gather() {
         let search = plop.search
-        let new = search.text.isEmpty ? Hits.idle(search.recent, commands: commands, others: others) : Hits.found(search, commands: commands, settings: settings)
+        let new = search.text.isEmpty ? Matches.idle(search.recent, commands: commands, others: others) : Matches.found(search, commands: commands, settings: settings)
         if groups != new { groups = new }
     }
 
@@ -151,7 +160,7 @@ public struct SearchPanel: View {
         return .handled
     }
 
-    private func press(_ hit: Hit?) {
+    private func press(_ hit: Match?) {
         guard let hit else { return }
         switch hit.deed {
         case .type(let text): plop.search.text = text
@@ -193,8 +202,8 @@ private struct Seen: Equatable {
     }
 }
 
-private struct HitRow: View {
-    let hit: Hit
+private struct MatchRow: View {
+    let hit: Match
     let chosen: Bool
     let isBusy: Bool
     let action: () -> Void

@@ -27,6 +27,9 @@ public struct RoomView: View {
 
     public init(_ name: String) {
         _name = State(initialValue: name)
+        #if DEBUG
+        _part = State(initialValue: UserDefaults.standard.string(forKey: "part").flatMap(Part.init) ?? .threads)
+        #endif
     }
 
     public var body: some View {
@@ -103,7 +106,7 @@ private struct RoomThreads: View {
             Lines {
                 HStack(spacing: Space.small) {
                     GlassButton(say("새 스레드"), .write, size: .small) { go(.newThread(project: name)) }
-                    GlassButton(say("나눠 맡기기"), .share, size: .small) { withAnimation(Move.small) { giving = true } }
+                    GlassButton(say("나눠 맡기기"), .steps, size: .small) { withAnimation(Move.small) { giving = true } }
                     Spacer(minLength: 0)
                     if hand.picked != nil { GlassButton(say("마치기"), size: .small) { hand.picked = nil } }
                 }

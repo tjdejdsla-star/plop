@@ -22,5 +22,8 @@
   "지금은 할 수 없어요. 잠시 뒤에 다시 해 주세요.": "This can't be done right now. Please try again in a moment.",
   "컴퓨터의 plop 에 닿지 않아요. 켜져 있는지 봐 주세요.": "Can't reach plop on the computer. Please check that it is on.",
   "한 번에 %lld개까지 붙일 수 있어요": "You can attach up to %lld at a time",
-  "했어요": "Done"
+  "했어요": "Done",
+  "%@ 폴더를 뗐어요": "Unlinked the %@ folder",
+  "하던 대화를 가져왔어요": "Brought the chat over",
+  "%@ 을 지웠어요": "Deleted %@"
 }

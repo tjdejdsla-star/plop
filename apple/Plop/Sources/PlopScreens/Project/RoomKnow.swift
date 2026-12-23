@@ -14,7 +14,7 @@ struct RoomKnow: View {
     private static let known = ["CLAUDE.md", "AGENTS.md", "GEMINI.md"]
 
     var body: some View {
-        Column(width: Extent.reading, gap: Space.group) {
+        Column(gap: Space.group) {
             RoomMemory(name: name)
             RoomRules(name: name)
             if !guides.isEmpty {
