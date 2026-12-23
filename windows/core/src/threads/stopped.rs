@@ -1,6 +1,6 @@
-//! 끝까지 가지 못한 일의 지금(server/execution.py 의 읽는 쪽): 왜 멈췄고 다시 해도 되는지.
-//! 다시 해도 겹쳐 하지 않는 것이 확인된 때에만 "다시 시도" 단추를 준다.
-use super::text::rx;
+//! 끝까지 가지 못한 일의 지금: 왜 멈췄고 다시 해도 되는지.
+//! 그냥 멈춘 일은 하던 데서 이어 할 수 있다. 승인받아 실행하던 일은 겹쳐 하지 않는 것이 확인된 때에만 다시 시도한다.
+use super::text::{plain, rx};
 use crate::store::{Row, Store};
 use crate::util::*;
 use serde_json::{json, Value};
@@ -19,19 +19,34 @@ pub struct Stopped {
     pub state: String,
     pub reason: String,
     pub can_retry: bool,
+    /// 승인을 받아 실행하던 것인가. 다시 하면 같은 것이 두 번 갈 수 있다
+    approved: bool,
 }
 
 impl Stopped {
     fn new(state: &str, reason: &str) -> Stopped {
-        Stopped { state: state.into(), reason: reason.into(), can_retry: false }
+        Stopped { state: state.into(), reason: reason.into(), can_retry: false, approved: false }
     }
 
     pub fn label(&self) -> &'static str {
         match self.state.as_str() {
-            "waiting" => "연결 대기",
-            "retrying" => "자동 재시도",
-            "action" => "사용자 조치 필요",
-            _ => "실행 실패",
+            "waiting" => "연결을 기다리고 있어요",
+            "retrying" => "다시 해 보고 있어요",
+            "action" => "직접 확인해 주세요",
+            _ => "끝내지 못했어요",
+        }
+    }
+
+    /// 그냥 멈춘 일인가: 사람이 하던 데서 이어 하게 할 수 있다.
+    fn plain(&self, j: &Row) -> bool {
+        j.s("status") == "failed" && !self.approved && !self.can_retry && !["waiting", "retrying"].contains(&self.state.as_str())
+    }
+
+    /// 카드와 결과에 쓸 까닭 한 줄. 그냥 멈춘 일은 일에 적힌 말 그대로.
+    pub fn why(&self, j: &Row) -> String {
+        match j.s("error").trim() {
+            e if !e.is_empty() && self.plain(j) => plain(e, Some(200)),
+            _ => self.reason.clone(),
         }
     }
 
@@ -45,8 +60,9 @@ impl Stopped {
             "done" => (format!("/jobs/{id}/followup"), json!({"text": RETRY})),
             _ => (format!("/jobs/{id}/retry"), json!({})),
         };
-        let acts = if self.can_retry { vec![json!({"id": "retry", "label": "다시 시도", "call": {"path": path, "body": body}})] } else { vec![] };
-        Some(json!({"kind": "stuck", "text": self.label(), "note": self.reason, "acts": acts, "ref": format!("job:{id}"), "step": self.label()}))
+        let label = if self.plain(j) { "다시 하기" } else { "다시 시도" };
+        let acts = if self.can_retry || self.plain(j) { vec![json!({"id": "retry", "label": label, "call": {"path": path, "body": body}})] } else { vec![] };
+        Some(json!({"kind": "stuck", "text": self.label(), "note": self.why(j), "acts": acts, "ref": format!("job:{id}"), "step": self.label()}))
     }
 }
 
@@ -73,12 +89,14 @@ pub fn of(s: &Store, j: &Row) -> Option<Stopped> {
     let same = |rec: &Value| truthy(rec) && num(&rec["finished"]) == j.f("finished");
     let rec = s.get(&format!("execution:{id}"));
     if same(&rec) {
-        return Some(Stopped { can_retry: truthy(&rec["can_retry"]), ..Stopped::new(st(&rec["state"]), st(&rec["reason"])) });
+        let approved = truthy(&rec["approved"]) || same(&s.get(&format!("ship_done:{id}")));
+        return Some(Stopped { can_retry: truthy(&rec["can_retry"]), approved, ..Stopped::new(st(&rec["state"]), st(&rec["reason"])) });
     }
     let ship = s.get(&format!("ship_done:{id}"));
     if same(&ship) && ship["outcome"] == "blocked" {
         let rep = super::text::report(j);
-        return Some(classify(&format!("{}\n{}\n{}\n{}", st(&rep["head"]), st(&rep["missed"]), st(&rep["said"]), j.s("error"))));
+        let got = classify(&format!("{}\n{}\n{}\n{}", st(&rep["head"]), st(&rep["missed"]), st(&rep["said"]), j.s("error")));
+        return Some(Stopped { approved: true, ..got });
     }
     if j.s("status") != "failed" {
         return None;
@@ -102,10 +120,20 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_job_is_not_offered_again() {
+    fn what_was_approved_is_not_offered_again() {
         let s = memory_store();
+        s.set("ship_done:7", json!({"outcome": "blocked", "finished": 10.0}));
         let card = of(&s, &failed("승인을 거절했어요")).unwrap().card(&failed("")).unwrap();
-        assert_eq!((st(&card["text"]), card["acts"].as_array().unwrap().len()), ("사용자 조치 필요", 0));
+        assert_eq!((st(&card["text"]), card["acts"].as_array().unwrap().len()), ("직접 확인해 주세요", 0));
+    }
+
+    #[test]
+    fn a_job_that_just_stopped_says_why_and_goes_on() {
+        let s = memory_store();
+        let j = failed("사진이 너무 커서 읽지 못했어요.");
+        let card = of(&s, &j).unwrap().card(&j).unwrap();
+        assert_eq!((st(&card["text"]), st(&card["note"])), ("끝내지 못했어요", "사진이 너무 커서 읽지 못했어요."));
+        assert_eq!((st(&card["acts"][0]["label"]), st(&card["acts"][0]["call"]["path"])), ("다시 하기", "/jobs/7/retry"));
     }
 
     #[test]

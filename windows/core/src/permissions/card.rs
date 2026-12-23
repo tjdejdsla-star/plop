@@ -103,7 +103,7 @@ pub fn plain_say(text: &str) -> String {
     }
 }
 
-fn short(g: &Ground, raw: &str) -> String {
+pub fn short(g: &Ground, raw: &str) -> String {
     let p = raw.replace('\\', "/");
     if p.contains(['$', '`', '%']) {
         return "여러 파일".into();
@@ -125,27 +125,34 @@ fn names(g: &Ground, items: &[&str], n: usize) -> String {
     format!("{}{more}", v.iter().take(n).cloned().collect::<Vec<_>>().join(", "))
 }
 
-fn host(url: &str) -> String {
+pub fn host(url: &str) -> String {
     static H: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(?:[a-z][a-z0-9+.-]*://)?(?:[^@/\s]+@)?([^/:\s?#]+)").unwrap());
     H.captures(url).map(|c| c[1].to_string()).unwrap_or_default()
 }
 
-/// 끄려는 프로그램이 무엇인지.
-fn killing(g: &Ground, p: &Prog) -> String {
+/// 끄려는 프로그램들. 셋까지만. numbers 가 아니면 번호는 빼고 이름을 아는 것만 준다.
+pub fn victims(g: &Ground, p: &Prog, numbers: bool) -> Vec<String> {
     let mut who: Vec<String> = vec![];
     for a in p.args.iter().flat_map(|a| a.split([JOIN, ','])).filter(|a| !a.starts_with('-') && !(a.starts_with('/') && a.len() < 5)) {
         match a.trim().parse::<u32>() {
-            Ok(n) => who.push(proc_name(g, n).map_or(format!("번호 {n}"), |name| format!("{name}(번호 {n})"))),
+            Ok(n) if numbers => who.push(proc_name(g, n).map_or(format!("번호 {n}"), |name| format!("{name}(번호 {n})"))),
+            Ok(n) => who.extend(proc_name(g, n)),
             _ if a.starts_with(['$', '%']) => who.push("방금 이 명령이 띄운 것".into()),
             _ => who.push(a.to_string()),
         }
     }
     who.truncate(3);
+    who
+}
+
+/// 끄려는 프로그램이 무엇인지.
+fn killing(g: &Ground, p: &Prog) -> String {
+    let who = victims(g, p, true);
     format!("프로그램 끄기: {}", if who.is_empty() { "무엇인지 미리 알 수 없음".into() } else { who.join(", ") })
 }
 
 /// 프로그램 하나가 하는 일을 쉬운 말 한 줄로. 읽기만 하거나 말할 것이 없으면 None.
-fn line(g: &Ground, p: &Prog) -> Option<String> {
+pub fn line(g: &Ground, p: &Prog) -> Option<String> {
     let (n, args) = (p.name.as_str(), plain(&p.args));
     if has(progs::QUIET, n) || has(progs::WRAPPERS, n) && n != "sudo" || progs::reads(p) {
         return None;
