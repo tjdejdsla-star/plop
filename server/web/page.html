@@ -11982,7 +11982,8 @@ function onKey(e){ if(plopFolders.active()||studioKeys?.(e)) return; if(!S.on||e
   if(inboxKey(e,inSR)||wbKeys(e,inSR)){e.preventDefault();e.stopImmediatePropagation();return;}
   if(inSR&&inSR.matches&&inSR.matches('input[data-ed]')&&k==='Enter'&&!e.isComposing){ e.preventDefault(); e.stopImmediatePropagation(); const kk=inSR.dataset.ed, nn=+kk.slice(4); if(kk.startsWith('ev')) evAct('save',nn); else memoEditSave(nn); return; }
   if(inSR&&inSR.matches&&inSR.matches('[data-in]')&&k==='Enter'&&!e.isComposing&&!e.shiftKey){ e.preventDefault(); e.stopImmediatePropagation(); sendFrom(inSR.dataset.in); return; }
-  if(k==='Escape'){ if(doc.querySelector('.sb-menu.on')) return;   /* 줄 메뉴는 제 글쇠로 닫힌다. 여기서 받으면 메뉴를 둔 채 뒤로 나간다 */
+  /* 줄 메뉴와 떠 있는 목록은 제 글쇠로 닫힌다. 여기서 받으면 메뉴와 함께 뒤로 나간다 */
+  if(k==='Escape'){ if(doc.querySelector('.sb-menu.on')||('popover' in HTMLElement.prototype&&$('#mn [popover]:popover-open'))) return;
     if($('#ctx')){ ctxClose(); e.stopImmediatePropagation(); return; } if(inSR&&typing()){ inSR.blur(); if(S.quick||S.pjTo){ S.quick=null; S.pjTo=''; renderMain(); } e.stopImmediatePropagation(); return; }
     if(typing()) return; if(back()){ e.preventDefault(); e.stopImmediatePropagation(); } return; }
   if(typing()||mod||e.altKey||e.isComposing) return;
