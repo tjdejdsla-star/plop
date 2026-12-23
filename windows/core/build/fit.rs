@@ -18,6 +18,8 @@ const PAGE: [(&str, &str); 5] = [
     ),
     (",['google','Google','메일 보내기·Drive']]", "]"),
     ("if(!ga.length)ga.push(s3r('Google',", "if(0)ga.push(s3r('Google',"),
+    // 여러 PC 잇기는 윈도우에 아직 없다. 붙이는 칸을 보이지 않는다
+    ("try{ const m=mcBox(); if(m) out.push(m); }catch(_){}", ""),
 ];
 
 pub fn page(s: String) -> String {

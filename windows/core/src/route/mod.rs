@@ -144,6 +144,24 @@ pub fn order(app: &A, role: Role, want: &Want) -> Vec<Pick> {
     chooser.run(seats, named.map(|w| w.split(':').next().unwrap_or(w)))
 }
 
+/// 한도를 빼고 골랐으면 이 일을 맡았을 (AI, 모델). 대신 맡은 did 보다 뚜렷이 잘할 때만.
+pub fn better(app: &A, want: &Want, did: (&E, &str)) -> Option<(E, String)> {
+    let named = want.engine.as_deref().filter(|w| !w.is_empty());
+    let mut seats: Vec<(E, String)> = vec![];
+    for (name, model) in engines::listed(Role::Work, named) {
+        let new = !seats.iter().any(|(e, _)| e.name() == name);
+        seats.extend(engines::get(&name).filter(|e| new && e.available()).map(|e| (e, model)));
+    }
+    let ais: Vec<(Ai, String)> = seats.iter().map(|(e, m)| (Ai::of(e), m.clone())).collect();
+    let rules = Rules::now();
+    let known = learn::known(app, &ais.iter().map(|(a, _)| a.clone()).collect::<Vec<_>>(), &rules);
+    let need = Need { save: rules.save.clone(), past: known.past.clone(), ..need::read(want) };
+    let facts = Facts { used: Default::default(), load: Default::default(), ..known.facts };
+    let chooser = Chooser { role: Role::Work, want, need, facts, rules, waiting: false, away: vec![] };
+    let (i, model) = chooser.better(ais, named.map(|w| w.split(':').next().unwrap_or(w)), (&Ai::of(did.0), did.1))?;
+    Some((seats.swap_remove(i).0, model))
+}
+
 /// 깔려 있고 로그인도 됐지만 한도로 쉬는 AI.
 fn resting(app: &A, role: Role, named: Option<&str>, want: &Want, ready: &[(E, String)]) -> Vec<(E, String)> {
     let c = conf::get();
@@ -208,6 +226,15 @@ impl Chooser<'_> {
             }
         }
         out
+    }
+
+    /// seats 에서 고르면 did 보다 이 일을 뚜렷이 잘할 것이 나오나: (자리, 모델)
+    pub fn better(&self, seats: Vec<(Ai, String)>, named: Option<&str>, did: (&Ai, &str)) -> Option<(usize, String)> {
+        let best = self.run(seats.clone(), named).into_iter().next()?;
+        let i = seats.iter().position(|(a, _)| a.name == best.engine)?;
+        let same = best.engine == did.0.name && best.model.eq_ignore_ascii_case(did.1);
+        let wins = !same && rank::outdoes((&seats[i].0, &best.model), did, &self.need, self.seat(), &self.rules);
+        wins.then_some((i, best.model))
     }
 
     /// 꼭 필요한 것을 못 하는 AI 는 뺀다. 아무도 못 하면 그 가운데 가장 맞는 AI 라도 하게 그대로 둔다. 사용자가 고른 AI 는 늘 남긴다.

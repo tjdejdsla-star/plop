@@ -10,7 +10,7 @@ mod home;
 mod journal;
 mod lan;
 pub mod mail;
-mod noise;
+pub(crate) mod noise;
 mod pair;
 mod relay;
 mod request;
@@ -24,6 +24,7 @@ mod worry;
 use crate::i18n;
 use crate::prelude::*;
 use devices::{Device, Devices, Push};
+pub use home::pc_name;
 use home::Home;
 use noise::Raw;
 use pair::Ticket;
@@ -77,6 +78,13 @@ struct Kept {
     devices: Mutex<Devices>,
 }
 
+/// 중계의 방과, 그 방의 주인임을 보이는 열쇠.
+pub struct Room {
+    pub relay: String,
+    pub name: String,
+    pub token: String,
+}
+
 pub struct Link {
     dir: PathBuf,
     kept: OnceLock<Kept>,
@@ -128,6 +136,12 @@ impl Link {
 
     fn home(&self) -> &Home {
         &self.kept().home
+    }
+
+    /// 이 PC 가 주인인 중계의 방. 중계를 꺼 두었으면 None.
+    pub fn room(&self) -> Option<Room> {
+        let home = self.home();
+        relay::may_dial().then(|| Room { relay: relay::address(), name: home.room.clone(), token: noise::b64(&home.token) })
     }
 
     fn is_copy(&self, home: &Home) -> bool {

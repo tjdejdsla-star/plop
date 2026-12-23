@@ -39,7 +39,7 @@ pub use claude::GATE;
 pub use codex::windows as codex_windows;
 pub use cool::{answered, limited, rest, rest_model, resting, resting_models, waits, wake};
 pub use link::{connections, down_text, login_text, missing_text, none_ready, poke, signed_out};
-pub use set::{all, chain, get, overview};
+pub use set::{all, chain, get, listed, overview};
 #[cfg(test)]
 pub use tests::{app as test_app, own_app, room as test_room};
 pub use web::PIECE;

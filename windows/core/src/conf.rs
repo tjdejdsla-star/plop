@@ -248,7 +248,8 @@ pub fn patch(key: &str, part: Value) -> Result<(), String> {
 }
 
 // ---- 자주 쓰는 값
-fn expand(s: &str) -> PathBuf {
+/// 설정에 적힌 자리. "~" 는 사용자 폴더다.
+pub fn expand(s: &str) -> PathBuf {
     match s.strip_prefix('~') {
         Some(rest) => home().join(rest.trim_start_matches(['/', '\\'])),
         None => PathBuf::from(s),
