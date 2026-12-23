@@ -1,5 +1,5 @@
 // 좁은 창의 첫 화면: 쓰고 보내기, + 와 첨부, 폴더, 권한, 지난 대화, 내 차례로 가기.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { WIN } from '../hand.mjs';
 import { act, goTab, PANE, SMALL } from '../narrow.mjs';
@@ -88,8 +88,14 @@ async function attaching(t) {
     await attach(t, '파일 선택', '장보기.txt', '우유 사기');
     await t.press('.picked .inspect');
     await t.sees('.attachment-review >> text=장보기');
+    await t.press('.attachment-review [aria-label^="1번째 첨부, "]');
     await t.press('.attachment-review .review-close');
     await t.gone('.attachment-review');
+    await t.press('.picked .inspect');
+    await t.press('.attachment-review [aria-label$=" 빼기"]');
+    await t.gone('.picked');
+    await t.keys('Escape');
+    await attach(t, '파일 선택', '장보기.txt', '우유 사기');
     await t.press('.picked .remove-picked');
     await t.gone('.picked');
   });
@@ -100,7 +106,46 @@ async function attaching(t) {
     await t.write(BOX, '사진 봐 줘');
     await t.press(SEND);
     await t.gone('.picked');
-    await asked(t, '사진 살펴보기');
+    await t.phase((await asked(t, '사진 살펴보기')).id, 'new');   // 일이 되면 지난 대화는 비켜난다
+  });
+  await t.check('지난 대화에 남은 보낸 사진: 누르면 크게 열리고, Esc 를 누르면 사진만 닫힘', async () => {
+    await home(t);
+    await t.press(`${PANE} ${act('talk')}`);
+    await t.press(`${TALK} [aria-label="보낸 사진 크게 보기"]`);
+    await t.sees('.vw.on');
+    await t.keys('Escape');
+    await t.gone('.vw.on');
+    await t.sees(TALK);
+    await t.press('#tkClose');
+  });
+  await t.check('크게 연 사진: 확대, 축소, 화면 맞춤이 눈에 보이게 되고, 저장하면 그 사진이고, 닫기로 닫힘', async () => {
+    const tool = name => `.vw.on button:text-is("${name}")`, wide = async () => (await t.find('.vw.on img').first().boundingBox()).width;
+    await home(t);
+    await t.press(`${PANE} ${act('talk')}`);
+    await t.press(`${TALK} [aria-label="보낸 사진 크게 보기"]`);
+    await t.sees('.vw.on img');
+    const first = await wide();
+    await t.press(tool('확대'));
+    await t.until(async () => await wide() > first * 1.3, '커지지 않아요');
+    await t.press(tool('확대'));
+    const big = await t.until(async () => { const w = await wide(); return w > first * 1.9 && w; }, '더 커지지 않아요');
+    await t.press(tool('축소'));
+    await t.until(async () => await wide() < big * 0.8, '작아지지 않아요');
+    await t.press(tool('화면 맞춤'));
+    await t.until(async () => Math.abs(await wide() - first) < 1, '처음 크기로 돌아오지 않아요');
+    const [saved] = await Promise.all([t.page.waitForEvent('download'), t.press(tool('저장'))]);
+    if (!readFileSync(await saved.path()).length) throw Error('저장된 사진이 비어 있어요');
+    await t.press(tool('닫기'));
+    await t.gone('.vw.on');
+    await t.press('#tkClose');
+  });
+  await t.check('+ 의 PC 폴더 찾기: 폴더를 찾는 창이 열리고 Esc 로 닫힘', async () => {
+    await home(t);
+    await t.press(PLUS);
+    await t.press('.media-menu button >> text=PC 폴더 찾기');
+    await t.sees('.folder-picker input');
+    await t.keys('Escape');
+    await t.gone('.folder-picker');
   });
 }
 

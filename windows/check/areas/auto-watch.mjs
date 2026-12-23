@@ -111,6 +111,16 @@ async function falling(t, blog) {
     await t.until(async () => !(await watch(t)).servers.find(s => s.url.includes(blog.port))?.down, '다시 켜진 것을 모르고 있어요', 45);
     await t.gone(ask, 10);
   }, { seconds: 60 });
+  await t.check('또 꺼지면: 새로 묻고, 그 스레드의 맡기기를 누르면 AI 가 맡아 끝까지 함', async () => {
+    await blog.down();
+    const [line] = await t.until(async () => { const l = (await asks()).filter(l => l.phase === 'me'); return l.length && l; }, '다시 묻지 않아요', 75);
+    await t.press('#rail ' + does('main'));
+    await t.press('#tree ' + does('thread', { id: line.id }));
+    await t.press(t.page.locator('#decision ' + does('decide')).filter({ hasText: '맡기기' }));
+    await t.phase(line.id, 'new');
+    await t.heard('꺼');
+    await blog.up();
+  }, { seconds: 110 });
 }
 
 async function removing(t, blog) {

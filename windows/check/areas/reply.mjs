@@ -97,6 +97,10 @@ async function picture(t) {
     await add();
     await t.press(t.page.getByRole('button', { name: /첨부 확인, 바다/ }));
     await t.sees('.attachment-review img');
+    for (const [name, then] of [['사진 확대', '사진 축소'], ['사진 축소', '사진 확대']]) {
+      await t.press(t.page.getByRole('button', { name, exact: true }));
+      await t.sees(t.page.getByRole('button', { name: then, exact: true }));
+    }
     await t.keys('Escape');
     await t.press(t.page.getByRole('button', { name: '바다.png 빼기' }));
     await t.gone(t.page.getByRole('button', { name: '바다.png 빼기' }));

@@ -52,8 +52,8 @@ pub enum Reply {
     Bytes(Blob),
     /// 디스크의 파일(부분 요청 Range 를 알아듣는다)
     File(FileReply),
-    /// /events 흐름
-    Events(crate::feed::Seat, bool),
+    /// /events 흐름: 자리, 살아 있다는 표시를 사건으로 보내나, 옮겨 보낼 언어(한국어면 없음)
+    Events(crate::feed::Seat, bool, Option<String>),
     /// 받아 둔 것과 같음(304)
     Same(String),
     /// 다른 주소로 보냄(302)

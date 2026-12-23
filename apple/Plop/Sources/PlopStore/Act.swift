@@ -41,16 +41,17 @@ extension Plop {
 
     /// 보내고 답을 듣는다. 안 됐으면 `heard` 에 nil 이 간다.
     /// 본체의 답에 든 말과 되돌리기는 여기서 알림이 된다. `saying` 과 `undo` 는 본체가 말하지 않았을 때의 것이다.
+    /// 스위치처럼 누른 것이 그 자리에 바로 보이면 `isSeen` 으로 본체의 말을 삼킨다.
     @discardableResult
     func act(
-        _ call: Call, saying: String? = nil, undo: Call? = nil, refresh: @escaping () -> Void = {}, _ heard: @escaping (Echo?) -> Void
+        _ call: Call, saying: String? = nil, isSeen: Bool = false, undo: Call? = nil, refresh: @escaping () -> Void = {}, _ heard: @escaping (Echo?) -> Void
     ) -> Task<Bool, Never> {
         order.add(call) { [weak self] in
             guard let self else { return false }
             do throws(Fault) {
                 let echo = Echo(try await wire.tell(call))
                 heard(echo)
-                show(echo.line ?? saying, undo: echo.undo ?? undo, refresh)
+                show(isSeen ? nil : echo.line ?? saying, undo: echo.undo ?? undo, refresh)
                 return true
             } catch {
                 heard(nil)

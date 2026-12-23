@@ -28,9 +28,10 @@ extension Plop {
     }
 
     public func forgetDoorKey() {
-        act(API.forgetDoorKey, auto.signals.cover { page in
+        let cover = auto.signals.cover { page in
             for i in page.sources.indices { page.sources[i].door?.hasKey = false }
-        })
+        }
+        act(API.forgetDoorKey, isSeen: true) { cover($0 != nil) }
     }
 
     public func testDoor() { act(API.testDoor) }

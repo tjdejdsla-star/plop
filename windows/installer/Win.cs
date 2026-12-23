@@ -86,6 +86,7 @@ public static class Win {
     [FieldOffset(0)] public int Kind; [FieldOffset(10)] public ushort Letter; [FieldOffset(12)] public uint Flags;
   }
   [DllImport("user32")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32")] static extern bool GetCursorPos(out P at);
   [DllImport("user32")] static extern void mouse_event(uint f, int x, int y, int d, UIntPtr e);
   [DllImport("user32")] static extern uint SendInput(uint n, Stroke[] all, int size);
   // 사람처럼 누른다: 그 자리로 가서 누르고 뗀다. 다른 창에 덮여 있으면 누르지 않고 까닭을 준다. 됐으면 ""
@@ -98,7 +99,16 @@ public static class Win {
     }
     return "";
   }
-  public static void Move(int x, int y) { SetCursorPos(x, y); mouse_event(1, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(80); }
+  // 손으로 옮기듯 지나간다. 한 번에 건너뛰면 떠난 자리의 창(알림)이 마우스가 아직 얹혀 있는 줄 안다
+  public static void Move(int x, int y) {
+    P from; GetCursorPos(out from);
+    for (int i = 1; i <= 10; i++) {
+      SetCursorPos(from.X + (x - from.X) * i / 10, from.Y + (y - from.Y) * i / 10);
+      mouse_event(1, 0, 0, 0, UIntPtr.Zero);
+      Thread.Sleep(8);
+    }
+    Thread.Sleep(80);
+  }
   public static void Hold(bool down, bool right) { mouse_event(down ? (right ? 8u : 2u) : (right ? 16u : 4u), 0, 0, 0, UIntPtr.Zero); }
   // 위로 한 칸이 120
   public static void Wheel(int by) { mouse_event(0x800, 0, 0, by, UIntPtr.Zero); }

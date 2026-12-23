@@ -4,7 +4,7 @@ import os
 import time
 from pathlib import Path
 
-from work import long_stall
+from work import Worker, long_stall
 
 
 def cell(words):
@@ -17,7 +17,7 @@ def result(once, first, is_fine):
         return once.trouble
     if not once.works:
         return "그대로" if is_fine else "아무 일도 없음"
-    if once is first or once.print() == first.print():
+    if once is first or once.print() == first.print() or once.look and first.look and Worker.is_one_place([first, once]):
         return "됨"
     return once.say()
 

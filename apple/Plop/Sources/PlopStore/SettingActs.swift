@@ -12,13 +12,13 @@ extension Plop {
         let call = API.booking(booking, act)
         switch act {
         case .cancel: later(say("예약을 지웠어요"), call, guess { $0.bookings.removeAll { $0.id == booking } })
-        case .run: self.act(call)
+        // 본체의 말에는 "8번 예약"처럼 화면에 없는 번호가 들어 있다
+        case .run: self.act(call, isSeen: true) { if $0 != nil { self.tell(say("지금 시작했어요")) } }
         case .pause, .resume:
-            self.act(
-                call,
-                guess { world in
-                    if let i = world.bookings.firstIndex(where: { $0.id == booking }) { world.bookings[i].isOn = act == .resume }
-                })
+            let cover = guess { world in
+                if let i = world.bookings.firstIndex(where: { $0.id == booking }) { world.bookings[i].isOn = act == .resume }
+            }
+            self.act(call, isSeen: true) { cover($0 != nil) }
         }
     }
 

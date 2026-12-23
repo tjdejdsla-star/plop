@@ -23,7 +23,9 @@ struct PhoneRoot: View {
 
     var body: some View {
         inside
+            #if DEBUG
             .shotLook()
+            #endif
             .environment(shown)
             .environment(links)
             .environment(pairer)
