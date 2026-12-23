@@ -33,7 +33,7 @@ public static class Win {
   [DllImport("kernel32")] static extern IntPtr LocalFree(IntPtr p);
   [DllImport("kernel32")] static extern bool CloseHandle(IntPtr h);
   public static string ThreadName(int id) {
-    var h = OpenThread(0x1000, false, id);
+    var h = OpenThread(0x800, false, id);
     if (h == IntPtr.Zero) return "";
     IntPtr p; GetThreadDescription(h, out p); CloseHandle(h);
     var s = Marshal.PtrToStringUni(p); LocalFree(p);
@@ -252,17 +252,6 @@ $ended = $gate.WaitForExit(5000)
 if (-not $ended) { $gate.Kill() }
 Row 'plop.exe gate' "답함 $answered, 입력이 닫히면 끝남 $ended" '' ($answered -and $ended)
 
-# ---- 화면 부품(WebView2)이 없으면 알려 주고 브라우저로 연다
-Start-Process $exe -ArgumentList '--quit' -Wait
-$env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER = 'C:\nowhere'
-Start-Process $exe
-$told = Wait-For { (Named '#32770' 'plop') -ne 0 } 20
-Start-Sleep 1
-Shot '9-화면-부품-없음' (Named '#32770' 'plop')
-$null = [Win]::PostMessage((Named '#32770' 'plop'), 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
-Row '화면 부품이 없을 때' $(if ($told -ge 0) { "알려 줌, 몸통이 답함 $(Healthy)" } else { '알리지 않음' }) '' ($told -ge 0 -and (Healthy))
-Remove-Item Env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER
-
 # ---- 설치 화면(켜진 채로 다시 깐다)
 $setup_ = Start-Process $Setup -PassThru
 $asked = Wait-For { $setup_.Refresh(); $setup_.MainWindowHandle -ne 0 } 20
@@ -275,6 +264,17 @@ $null = [Win]::PostMessage($setup_.MainWindowHandle, 0x111, [IntPtr]1, [IntPtr]:
 $ended = $setup_.WaitForExit(20000)
 $w = Wait-For { (Window) -ne [IntPtr]::Zero } 20
 Row '설치 화면으로 다시 깔기' "창이 뜸 $($asked -ge 0), 끝남 $ended, plop 이 켜짐 $($w -ge 0)" '' ($asked -ge 0 -and $ended -and $w -ge 0)
+
+# ---- 화면 부품(WebView2)이 없으면 알려 주고 브라우저로 연다
+Start-Process $exe -ArgumentList '--quit' -Wait
+$env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER = 'C:\nowhere'
+Start-Process $exe
+$told = Wait-For { (Named '#32770' 'plop') -ne 0 } 20
+Start-Sleep 1
+Shot '9-화면-부품-없음' (Named '#32770' 'plop')
+$null = [Win]::PostMessage((Named '#32770' 'plop'), 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+Row '화면 부품이 없을 때' $(if ($told -ge 0) { "알려 줌, 몸통이 답함 $(Healthy)" } else { '알리지 않음' }) '' ($told -ge 0 -and (Healthy))
+Remove-Item Env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER
 
 # ---- 켜진 채로 지우기
 $p = Start-Process "$home_\uninstall.exe" "/S _?=$home_" -Wait -PassThru

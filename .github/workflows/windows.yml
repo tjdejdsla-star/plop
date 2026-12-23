@@ -112,6 +112,7 @@ jobs:
   # so the times and memory here are only a hint; the pictures and the behaviour are what this job is for.
   desktop:
     needs: build
+    if: ${{ !cancelled() }}
     runs-on: windows-11-arm
     timeout-minutes: 20
     steps:
