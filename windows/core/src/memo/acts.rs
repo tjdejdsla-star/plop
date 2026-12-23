@@ -134,7 +134,7 @@ pub(super) fn hand(app: &A, m: &Row, d: &Value) -> Result<Value, Bad> {
     }
     let thread = out.or_else(|| jobs.iter().find_map(|j| threads::of(s, "job", *j)));
     let name = thread.and_then(|t| card::thread_title(s, t));
-    table::log(s, id, &name.map_or("일로 넘겼어요.".into(), |n| format!("'{n}' 줄로 넘겼어요.")));
+    table::log(s, id, &name.map_or("일로 넘겼어요.".into(), |n| format!("'{n}' 스레드로 넘겼어요.")));
     let mut done = done(app, id, &aim.told())?;
     done["jobs"] = json!(jobs);
     done["thread"] = json!(thread);
@@ -166,7 +166,7 @@ pub fn unapply(app: &A, id: i64) -> Result<Value, Bad> {
         say.push_str(&format!(" 아직 시작하지 않은 일 {stopped}개는 그만뒀어요."));
     }
     if left > 0 {
-        say.push_str(" 이미 한 일은 그 줄에 그대로 있어요.");
+        say.push_str(" 이미 한 일은 그 스레드에 그대로 있어요.");
     }
     let mut done = done(app, id, &say)?;
     done["stopped"] = json!(stopped);

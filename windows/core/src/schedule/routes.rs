@@ -79,7 +79,7 @@ fn more(s: &Store, d: &Value, mut m: row::More) -> Result<row::More, Bad> {
             _ if !truthy(v) => None,
             _ if *v == true => Some(Follow::First(None)),
             Some(t) if s.n("SELECT COUNT(*) FROM threads WHERE id=?", [t]) > 0 => Some(Follow::Fixed(t)),
-            Some(_) => return bad(404, "그 줄이 없어요."),
+            Some(_) => return bad(404, "그 스레드가 없어요."),
             None => return bad(400, "thread 는 true(첫 차례의 줄로 이어 받기)나 줄 번호예요."),
         };
     }

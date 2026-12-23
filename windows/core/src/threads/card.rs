@@ -99,7 +99,7 @@ pub fn row(s: &Store, id: i64) -> Option<Row> {
 
 /// 없는 스레드를 가리켰을 때.
 pub fn must(s: &Store, id: i64) -> Result<Row, Bad> {
-    row(s, id).ok_or_else(|| Bad::new(404, "그런 줄이 없어요."))
+    row(s, id).ok_or_else(|| Bad::new(404, "그런 스레드가 없어요."))
 }
 
 /// GET /threads?project=이름|-&limit=&archived=1 · ?job=N 은 그 일이 든 스레드 하나.
