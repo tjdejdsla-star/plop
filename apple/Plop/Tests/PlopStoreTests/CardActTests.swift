@@ -156,4 +156,27 @@ import Testing
         #expect(Show(.page, media).fileName == "plop-3.html")
         #expect(Show(.image, media, name: "표지 v1.2 초안").fileName == "표지 v1.2 초안.png")
     }
+
+    /// 이어 하기가 차례를 기다릴 때 멈추면 본체는 앞 결과로 되돌린다. "되돌리기"를 두면 누를 때마다 거절당한다.
+    @Test(arguments: [("queued", true, false), ("queued", false, true), ("running", true, true)])
+    func stopping_offers_a_way_back_only_when_there_is_one(status: String, hasResult: Bool, canUndo: Bool) async throws {
+        let result: JSON = hasResult ? ["summary": "시안 세 가지"] : .null
+        let (plop, fake) = try await joined(["jobs": [["id": 4, "title": "표지", "status": .string(status), "result": result]]])
+        plop.cancel(job: 4)
+        try await until("멈췄다고 말한다") { plop.word != nil }
+        #expect(plop.word?.kind == (canUndo ? .undo : .plain))
+        #expect(fake.calls(.post).map(\.path) == ["/jobs/4/cancel"])
+    }
+
+    /// 본체의 retry 는 멈춘 일만 받는다. 끝난 일의 "다시 하기"를 그리로 보내면 늘 거절당한다.
+    @Test func doing_a_finished_job_again_goes_another_way() async throws {
+        let (plop, fake) = try await joined([
+            "jobs": [["id": 4, "title": "표지", "status": "failed"]], "done": [["id": 9, "done_id": 90, "title": "메뉴 사진", "summary": "맞췄어요"]],
+        ])
+        plop.retry(job: 4)
+        plop.retry(job: 9)
+        try await until("둘 다 보낸다") { fake.calls(.post).count == 2 }
+        #expect(Set(fake.calls(.post).map(\.path)) == ["/jobs/4/retry", "/jobs/9/config"])
+        #expect(body(fake.calls(.post).first { $0.path == "/jobs/9/config" })["rerun"] == true)
+    }
 }

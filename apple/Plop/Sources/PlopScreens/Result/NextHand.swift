@@ -46,7 +46,7 @@ struct NextHand {
 extension Next.Act {
     var icon: Icon? {
         switch self {
-        case .again: .retry
+        case .again, .afresh: .retry
         case .follow, .reply, .write: .reply
         case .check: .check
         case .open: .widen

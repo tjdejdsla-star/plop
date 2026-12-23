@@ -201,6 +201,16 @@
         }
       }
     },
+    "멈췄어요. 앞의 결과로 돌아왔어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped. Back to the previous result"
+          }
+        }
+      }
+    },
     "멈췄어요. 지금까지 한 것은 그대로 있어요": {
       "localizations": {
         "en": {
@@ -297,6 +307,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This can't be done right now. Please try again in a moment."
+          }
+        }
+      }
+    },
+    "처음부터 다시 해요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting over"
           }
         }
       }

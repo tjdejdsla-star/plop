@@ -108,8 +108,10 @@ public struct Report: Readable {
 /// 결과에서 이어서 할 일. 단추 하나.
 public struct Next: Readable, Hashable, Identifiable {
     public enum Act: Sendable, Hashable {
-        /// 처음부터 다시.
+        /// 멈춘 데서 다시.
         case again
+        /// 처음부터 다시. 누가 할지도 본체가 다시 고른다.
+        case afresh
         /// 이 말로 이어서 시키기.
         case follow(String)
         /// 확인할 것 보기.
@@ -146,7 +148,8 @@ public struct Next: Readable, Hashable, Identifiable {
     private static func act(_ json: JSON) -> Act? {
         let url = json["url"].text
         switch json["do"].text {
-        case "rerun", "retry": return .again
+        case "retry": return .again
+        case "rerun": return .afresh
         case "follow": return json["text"].text.map(Act.follow)
         case "mine": return .check(json["mine"].tail)
         case "open": return .open(Media(url))
