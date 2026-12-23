@@ -75,6 +75,11 @@ pub fn run(app: &A, args: &[&str], input: Option<&str>) -> Output {
     call(app, args, input, LIMIT)
 }
 
+/// 사람이 기다리는 카드에 덧붙일 말이라 늦으면 그만두는 물음.
+pub fn quick(app: &A, args: &[&str]) -> Output {
+    call(app, args, None, Duration::from_secs(3))
+}
+
 fn call(app: &A, args: &[&str], input: Option<&str>, limit: Duration) -> Output {
     let failed = |err: String| Output { code: -1, out: String::new(), err };
     match program(app) {

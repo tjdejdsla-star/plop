@@ -5,6 +5,7 @@ use super::notice;
 use super::page::{marks, select, Page, ACTIVE};
 use super::text::plain;
 use crate::prelude::*;
+use crate::turn::{card, close, missed};
 
 /// 내 차례와 새 결과를 찾을 스레드의 범위(마지막으로 움직인 때)
 const INBOX_DAYS: f64 = 14.0;
@@ -35,12 +36,14 @@ fn candidates(s: &Store) -> Vec<Row> {
     let sql = format!(
         "SELECT i.thread FROM jobs j JOIN thread_items i ON i.kind='job' AND i.ref=j.id JOIN threads t ON t.id=i.thread AND t.archived_at IS NULL WHERE j.status IN ({live}) \
          UNION SELECT i.thread FROM asks a JOIN jobs j ON j.id=a.job_id JOIN thread_items i ON i.kind='job' AND (i.ref=j.id OR i.ref=j.parent) WHERE a.status='pending' \
+         UNION SELECT i.thread FROM jobs j JOIN thread_items i ON i.kind='job' AND (i.ref=j.id OR i.ref=j.parent) WHERE j.id IN ({}) \
          UNION SELECT i.thread FROM mine m JOIN thread_items i ON i.kind='job' AND i.ref=m.job_id WHERE m.status='open' \
          UNION SELECT i.thread FROM jobs j JOIN thread_items i ON i.kind='job' AND i.ref=j.id WHERE j.status='failed' AND IFNULL(j.finished,j.created)>?1 \
          UNION SELECT i.thread FROM done d JOIN thread_items i ON i.kind='job' AND i.ref=d.job_id JOIN threads t ON t.id=i.thread \
                WHERE d.at>?2 AND (d.fresh=1 OR (t.seen_at IS NOT NULL AND d.at>t.seen_at)) \
          UNION SELECT i.thread FROM kv k JOIN thread_items i ON i.kind='job' AND i.ref=CAST(substr(k.k,8) AS INTEGER) WHERE k.k LIKE 'drafts:%' AND k.v LIKE '%\"open\"%' \
          UNION {} UNION {} UNION {}",
+        missed::jobs_sql(),
         crate::signals::THREADS,
         crate::addons::THREADS,
         crate::extend::THREADS
@@ -83,12 +86,12 @@ pub fn brief(s: &Store) -> Brief {
     out
 }
 
-/// 내 차례 숫자 하나: 내 차례 스레드 + 스레드 밖에서 답을 기다리는 글과 확인 카드.
+/// 내 차례 숫자 하나: 카드 수. 내 차례 스레드의 카드 + 그 밖에서 답을 기다리는 글과 확인.
 fn count(me: &[Value], loose: &[Value]) -> usize {
     me.len() + loose.iter().filter(|x| x["kind"] == "msg" || x["kind"] == "ask").count()
 }
 
-/// 스레드로 잡히지 않은 내 차례: 답을 기다리는 글, 스레드 없는 확인 카드.
+/// 스레드의 카드로 보이지 않는 내 차례: 답을 기다리는 글, 스레드 없는 확인, 한 스레드가 여럿을 물을 때 둘째부터.
 fn loose_turns(s: &Store, me: &[Value], msgs: &[Value]) -> Vec<Value> {
     let view = notice::view();
     let mut out: Vec<Value> = msgs
@@ -99,20 +102,25 @@ fn loose_turns(s: &Store, me: &[Value], msgs: &[Value]) -> Vec<Value> {
             let options = if truthy(&m["options"]) { m["options"].clone() } else { json!([]) };
             json!({
                 "kind": "msg", "id": m["id"], "agent": agent, "who": s.agent_label(agent), "text": plain(st(&m["text"]), Some(160)), "day": m["day"], "at": m["at"],
-                "options": options, "key": notice::key(agent, st(&m["text"]), st(&m["day"])),
+                "options": options, "key": notice::key(agent, st(&m["text"]), st(&m["day"])), "close": close::msg_call(&m["id"]),
             })
         })
         .collect();
     let asks = s.q(
-        "SELECT a.id, a.title, a.created, COALESCE(i.thread, p.thread) AS thread FROM asks a LEFT JOIN jobs j ON j.id=a.job_id \
+        "SELECT a.*, COALESCE(i.thread, p.thread) AS thread FROM asks a LEFT JOIN jobs j ON j.id=a.job_id \
          LEFT JOIN thread_items i ON i.kind='job' AND i.ref=j.id LEFT JOIN thread_items p ON p.kind='job' AND p.ref=j.parent \
          WHERE a.status='pending' AND (a.expires IS NULL OR a.expires>?) ORDER BY a.id",
         [now()],
     );
-    for a in asks.iter().filter(|a| !me.iter().any(|t| t["id"] == *a.v("thread"))) {
-        let thread = a.oi("thread");
-        let key = thread.map_or(format!("ask:{}", a.i("id")), |t| format!("t:{t}"));
-        out.push(json!({"kind": "ask", "id": a.i("id"), "title": plain(a.s("title"), Some(80)), "thread": thread, "at": when(a.f("created")), "key": key}));
+    for a in &asks {
+        let (thread, own) = (a.oi("thread"), format!("ask:{}", a.i("id")));
+        let holder = me.iter().find(|t| t["id"] == *a.v("thread"));
+        if holder.is_some_and(|t| t["need"]["ref"] == own) {
+            continue;
+        }
+        let key = thread.filter(|_| holder.is_none()).map_or(own, |t| format!("t:{t}"));
+        let title = plain(a.s("title"), Some(80));
+        out.push(json!({"kind": "ask", "id": a.i("id"), "title": title, "thread": thread, "at": when(a.f("created")), "key": key, "card": card::of(s, a)}));
     }
     out
 }
@@ -133,7 +141,7 @@ fn r_inbox(app: &A, _: &Rq) -> Res {
     let msgs = s.msg_list(400, None);
     let loose = loose_turns(s, &me, &msgs);
     runs(s, &mut new);
-    let mut out = json!({"count": count(&me, &loose), "me": me, "new": new});
+    let mut out = json!({"count": count(&me, &loose), "new_count": new.len(), "me": me, "new": new});
     if !later.is_empty() {
         out["later"] = json!(later);
     }
@@ -236,7 +244,10 @@ fn badge(s: &Store, new: &[Value]) -> Vec<i64> {
 pub fn state(app: &A, out: &mut Map<String, Value>) {
     let s = &app.store;
     let b = brief(s);
-    out.insert("inbox".into(), json!({"count": b.count, "new": b.new.len(), "pending": b.me, "running": b.running, "result_jobs": badge(s, &b.new)}));
+    out.insert(
+        "inbox".into(),
+        json!({"count": b.count, "new": b.new.len(), "new_count": b.new.len(), "pending": b.me, "running": b.running, "result_jobs": badge(s, &b.new)}),
+    );
     for m in out.get_mut("mine").and_then(Value::as_array_mut).into_iter().flatten() {
         m["kind"] = json!("check"); // 할 일 목록은 없앴다. 남은 것은 모두 확인 부탁이다
     }

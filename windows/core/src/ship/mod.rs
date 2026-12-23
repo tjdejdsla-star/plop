@@ -194,6 +194,11 @@ fn ask(app: &A, j: &Row, left: Left, said: bool) {
     s.note_quiet(id, &format!("올리기를 여쭤봤어요: {what}"));
 }
 
+/// 올리기 단추의 이름: 갈 곳을 알면 그것으로.
+pub fn where_to(what: &str) -> &'static str {
+    words::label(what).unwrap_or(KIND)
+}
+
 fn withdraw(app: &A, job: i64) {
     for a in app.store.q("SELECT id FROM asks WHERE status='pending' AND kind=? AND job_id=?", (KIND, job)) {
         app.store.expire_ask(a.i("id"));

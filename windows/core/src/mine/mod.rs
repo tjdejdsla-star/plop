@@ -1,5 +1,6 @@
 //! 내가 확인할 것(server/server.py 의 /mine): 끝난 일이 남긴 확인 부탁을 확인했다고 하거나 거둔다.
 use crate::prelude::*;
+use crate::turn;
 
 /// "m12"나 "12"의 확인할 것. 다른 데로 옮긴 것은 찾지 못한 것으로 본다.
 fn found(s: &Store, name: &str) -> Result<i64, Bad> {
@@ -14,6 +15,9 @@ fn check(app: &A, rq: &Rq) -> Res {
         return bad(400, "done 은 true 또는 false 여야 해요.");
     };
     app.store.set_mine(id, done);
+    if done {
+        looked(app, id);
+    }
     ok()
 }
 
@@ -22,7 +26,12 @@ fn let_go(app: &A, rq: &Rq) -> Res {
     let id = found(&app.store, rq.s(0))?;
     app.store.x("UPDATE mine SET status='dropped', done_at=? WHERE id=?", (now(), id));
     app.store.changed();
+    looked(app, id);
     ok()
+}
+
+fn looked(app: &A, id: i64) {
+    turn::looked(&app.store, app.store.one("SELECT job_id FROM mine WHERE id=?", [id]).and_then(|r| r.oi("job_id")));
 }
 
 pub const PIECE: Piece = Piece {

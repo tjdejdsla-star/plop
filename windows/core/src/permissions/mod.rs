@@ -2,6 +2,7 @@
 //!
 //! 도구 부르기 → 종류(classify) → 지금 단계와 설정의 방식(levels) → 통과, 거절, 카드(judge).
 //! 모르는 것은 늘 묻는 쪽으로 기운다.
+pub mod again;
 mod card;
 mod classify;
 mod command;
@@ -18,6 +19,7 @@ mod mac;
 pub mod memory;
 mod overview;
 mod place;
+pub mod plain;
 mod review;
 mod routes;
 mod script;
@@ -34,6 +36,7 @@ mod tests;
 
 pub use judge::{EXPIRED, REFUSED};
 pub use routes::look_first;
+pub use strong::IMPORTANT;
 
 use crate::app::A;
 use crate::prelude::Piece;

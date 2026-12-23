@@ -44,9 +44,9 @@ pub fn card(s: &Store, page: &Page, t: &Row) -> Value {
     d["phase"] = json!(p.name);
     d["need"] = p.need.clone();
     d["steps"] = json!(p.steps);
-    // 줄 밑의 한 줄: 내 차례면 부탁, 하는 중이면 지금 하는 것, 새 결과면 결과
+    // 줄 밑의 한 줄: 내 차례면 부탁, 하는 중이면 지금 하는 것, 끝났으면 결과
     d["sub"] = match p.name {
-        "done" => json!(""),
+        "done" => json!(p.result),
         "me" => p.need["sub"].clone(),
         _ => json!(p.now),
     };
