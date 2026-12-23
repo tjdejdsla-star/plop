@@ -420,7 +420,13 @@ fn outward(d: &Desk, l: &Line) -> Option<Found> {
     (sends && local && web_only(res)).then(|| Found::tagged(Kind::Command, vec![format!("명령:내 PC 안의 서버({})에 보내기", hosts.join(", "))]))
 }
 
-pub static REMOTE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:[\w.-]+@)?([\w.-]{2,}):").unwrap());
+/// 다른 컴퓨터의 자리(사용자@컴퓨터:길). 한 글자는 드라이브(C:)라 사용자가 붙었을 때만 친다.
+pub static REMOTE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:[\w.-]+@(?P<a>[\w.-]+)|(?P<b>[\w.-]{2,})):").unwrap());
+
+pub fn remote_host(arg: &str) -> Option<String> {
+    let c = REMOTE.captures(arg)?;
+    c.name("a").or_else(|| c.name("b")).map(|m| m.as_str().to_string())
+}
 
 /// 앱을 여는 것은 여는 앱마다 따로 기억한다.
 fn app_sig(p: &Prog) -> String {

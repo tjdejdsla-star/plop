@@ -36,6 +36,7 @@ use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
 
 pub use attach::{save as save_files, MARK as ATT_MARK};
+pub use marks::is_ack;
 
 /// 받은 한 줄.
 #[derive(Clone, Debug, Default)]

@@ -2,9 +2,10 @@
 //!   /jobs/N/file            결과 파일(?download=1 이면 내려받기)      /done/N/thumb    작은 미리 보기
 //!   /done/N/doc             글 결과를 덩이로(?html=1 이면 한 장)      /done/N/explain  설명 그림
 //!   /done/N/show/M …        보고가 따로 보여 주자고 적은 M 번째 것    /done/N/shots    전후 화면
+//!   /jobs/N/diff            일이 git 폴더에서 바꾼 파일              /jobs/N/diff/img 고친 그림의 앞과 뒤
 use super::files::{self, Found};
 use super::words::{Level, LEVELS};
-use super::{blocks, page, shots, show, thumbs};
+use super::{blocks, changes, page, shots, show, thumbs};
 use crate::app::A;
 use crate::conf;
 use crate::http::*;
@@ -19,6 +20,8 @@ const KEEP: &str = "private, max-age=3600";
 
 pub fn routes(r: &mut Router) {
     r.get("/jobs/{n}/file", file);
+    r.get("/jobs/{n}/diff", |app, rq| Ok(changes::of(app, &job(app, rq)?).into()));
+    r.get("/jobs/{n}/diff/img", changed_picture);
     r.get("/done/{n}/thumb", thumb);
     r.get("/done/{n}/explain", explain);
     r.get("/done/{n}/shots", sheet);
@@ -41,6 +44,17 @@ fn file(app: &A, rq: &Rq) -> Res {
     match files::look(job(app, rq)?.s("path")) {
         Some(f) => files::send(&f, rq.q_on("download")),
         None => bad(404, "보여 줄 수 있는 결과 파일이 없어요."),
+    }
+}
+
+fn changed_picture(app: &A, rq: &Rq) -> Res {
+    let side = rq.q("side").unwrap_or("after");
+    if !["before", "after"].contains(&side) {
+        return bad(400, "side 는 before 나 after 예요.");
+    }
+    match changes::picture(&job(app, rq)?, rq.q("path").unwrap_or(""), side == "before") {
+        Ok(f) => files::send(&f, false),
+        Err(why) => bad(404, why),
     }
 }
 
@@ -176,7 +190,7 @@ impl Src {
         let url = |place: &str| {
             let place = files::unwrap(place);
             // 글 옆에 둔 그림이 먼저, 없으면 작업 폴더에서 센 자리
-            let f = files::look(&format!("{dir}/{place}").trim_start_matches('/').to_string()).or_else(|| files::look(&place))?;
+            let f = files::look(format!("{dir}/{place}").trim_start_matches('/')).or_else(|| files::look(&place))?;
             (f.kind == "image").then(|| {
                 images.borrow_mut().push(f);
                 format!("{}{}", self.images, images.borrow().len() - 1)

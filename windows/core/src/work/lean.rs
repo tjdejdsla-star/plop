@@ -26,6 +26,9 @@ fn fit(text: &str, about: &str, always: &Value, dir: &Path) -> String {
     let (mut on, mut later) = (vec![], vec![]);
     for c in PART.captures_iter(text) {
         let (name, when, what, body) = (&c[1], &c[2], c[3].trim(), &c[4]);
+        if body.trim().lines().count() < 2 {
+            continue; // 윈도우에 없는 도구 이야기뿐이라 제목만 남은 덩이
+        }
         let listed = always.as_array().into_iter().flatten().any(|a| a == name);
         // 틀린 정규식은 맞는 것으로 친다: 안내가 빠지는 것보다 하나 더 붙는 편이 낫다
         let hit = listed || RegexBuilder::new(when).case_insensitive(true).build().map(|r| r.is_match(about)).unwrap_or(true);
@@ -58,10 +61,11 @@ mod tests {
     #[test]
     fn only_parts_that_fit_are_kept() {
         let dir = std::env::temp_dir().join(format!("plop-parts-{}", token(8)));
-        let text = "몸통\n<!-- part:screen when=화면|ui about=화면을 고칠 때 -->\n화면 안내\n<!-- /part -->\n<!-- part:phone when=아이폰 about=폰 일 -->\n폰 안내\n<!-- /part -->\n끝";
+        let text = "몸통\n<!-- part:screen when=화면|ui about=화면을 고칠 때 -->\n[화면]\n화면 안내\n<!-- /part -->\n<!-- part:phone when=아이폰 about=폰 일 -->\n[폰]\n폰 안내\n<!-- /part -->\n<!-- part:tools when=도구 about=도구 만들기 -->\n[도구]\n<!-- /part -->\n끝";
         let out = fit(text, "UI 를 고쳐 줘", &Value::Null, &dir);
-        assert!(out.starts_with("몸통\n끝\n\n[이 일에 맞는 안내]\n화면 안내\n\n[필요할 때만 읽을 안내]"), "{out}");
+        assert!(out.starts_with("몸통\n끝\n\n[이 일에 맞는 안내]\n[화면]\n화면 안내\n\n[필요할 때만 읽을 안내]"), "{out}");
         assert!(out.contains("- 폰 일: `") && !out.contains("폰 안내"));
-        assert_eq!(std::fs::read_to_string(dir.join("phone.md")).unwrap(), "폰 안내\n");
+        assert!(!out.contains("도구"), "제목만 남은 덩이는 없는 것으로 친다");
+        assert_eq!(std::fs::read_to_string(dir.join("phone.md")).unwrap(), "[폰]\n폰 안내\n");
     }
 }

@@ -120,10 +120,9 @@ impl Ai {
         let row = self.model_row(model);
         for part in [&self.row()["card"], &row["card"], &self.conf["card"], own] {
             for (k, x) in part.as_object().into_iter().flatten() {
-                if !v[k].is_null() || v.get(k).is_some() {
-                    if !x.is_null() || std::ptr::eq(part, &self.row()["card"]) {
-                        v[k] = x.clone();
-                    }
+                // 모른다(null)고 적은 것은 맨 앞의 표에서만 받아들인다
+                if v.get(k).is_some() && (!x.is_null() || std::ptr::eq(part, &self.row()["card"])) {
+                    v[k] = x.clone();
                 }
             }
             if std::ptr::eq(part, &row["card"]) && self.auth == Auth::Local {
