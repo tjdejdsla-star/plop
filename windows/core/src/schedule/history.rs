@@ -41,7 +41,7 @@ fn jobs(s: &Store, ids: &[i64]) -> Vec<Value> {
 }
 
 fn stopped(j: &Value) -> bool {
-    matches!(st(&j["status"]), "failed" | "cancelled")
+    matches!(st(&j["status"]), "failed" | "canceled")
 }
 
 /// 차례마다 한 일(최근 것 먼저).

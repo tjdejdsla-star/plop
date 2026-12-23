@@ -89,11 +89,9 @@ pub fn when(e: Event, now: f64) -> Option<When> {
     Some(When { rule: Rule { event: Some(e), ..Rule::once() }, next })
 }
 
-/// 사람이 할 일을 적은 말에 때가 있으면 일정에 적고, 어떻게 적었는지 말한다. 때가 없으면 None(메모 몫).
-/// hint 는 때를 따로 적은 말("다음 주 금요일 3시").
-pub fn appoint(s: &Store, line: &str, hint: &str, src: &str) -> Option<String> {
+/// 적을 일정을 말에서 읽는다. 때가 없거나 메모로 적어 달라는 말이면 None. hint 는 때를 따로 적은 말("다음 주 금요일 3시").
+fn plan(line: &str, hint: &str, now: f64) -> Option<Event> {
     static MEMO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*메모\s*[:：]").unwrap());
-    let now = now();
     let line = rules::strip_tag(line.trim()).0;
     if MEMO.is_match(line) {
         return None; // "메모: 회의는 12월 30일까지 미룸"은 날짜가 들어 있어도 적어 둘 글이다
@@ -103,14 +101,40 @@ pub fn appoint(s: &Store, line: &str, hint: &str, src: &str) -> Option<String> {
     let moment = read(hint, now).or_else(|| due.as_ref().map(|d| Moment { day: d.day.clone(), time: d.time.clone() }))?;
     let title = due.map(|d| d.rest).filter(|r| r.trim().chars().count() >= 2).unwrap_or(title);
     let title = head(Some(rules::clean_title(&title)).filter(|t| !t.is_empty()).as_deref().unwrap_or(&title), 80);
-    let event = Event { title: title.clone(), day: moment.day, time: moment.time };
-    let (said, text) = (say(&event, now), text(&event, now));
-    let new = New::of(&text, when(event, now)?, REMIND);
-    match row::add(s, &new, From { src, ..From::default() }) {
-        Ok(_) => Some(format!("일정에 적었어요. {said} · {title}")),
+    Some(Event { title, day: moment.day, time: moment.time })
+}
+
+fn save(s: &Store, event: Event, src: &str, now: f64) -> Result<i64, String> {
+    let text = text(&event, now);
+    let when = when(event, now).ok_or("이미 지난 때예요.")?;
+    row::add(s, &New::of(&text, when, REMIND), From { src, ..From::default() }).map(|b| b.id)
+}
+
+/// 사람이 할 일을 적은 말에 때가 있으면 일정에 적고, 어떻게 적었는지 말한다. 때가 없거나 지났으면 None(메모 몫).
+pub fn appoint(s: &Store, line: &str, hint: &str, src: &str) -> Option<String> {
+    let now = now();
+    let event = plan(line, hint, now).filter(|e| remind_at(e, now).is_some())?;
+    let said = format!("일정에 적었어요. {} · {}", say(&event, now), event.title);
+    match save(s, event, src, now) {
+        Ok(_) => Some(said),
         Err(e) => {
             crate::note!("일정을 적지 못했어요: {e}"); // 예약이 가득 찼으면 메모로 남겨 잃지 않는다
             None
         }
     }
+}
+
+/// 다른 조각이 거는 알림 하나 → 예약 번호. day 는 "내일", "2026-12-30" 같은 말이고, 시각이 없으면 그날 아침에 알린다.
+pub fn remind(s: &Store, title: &str, day: &str) -> Result<i64, String> {
+    let now = now();
+    save(s, plan(title, day, now).ok_or("언제인지 알아듣지 못했어요.")?, "memo", now)
+}
+
+/// 걸어 둔 알림을 지운다. 벌써 울렸거나 없으면 false.
+pub fn unremind(s: &Store, id: i64) -> bool {
+    let waiting = row::one(s, id).filter(|b| b.live());
+    if let Some(b) = &waiting {
+        row::set_status(s, b, "cancelled", None);
+    }
+    waiting.is_some()
 }
