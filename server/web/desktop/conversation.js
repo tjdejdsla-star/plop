@@ -223,7 +223,8 @@ function addText(s,top=false){
 function addFiles(list){
  const d=draft(),files=[...list],bytes=files.concat(d.files.map(x=>x.file)).reduce((n,f)=>n+f.size,0);
  if(files.length+d.files.length>10||bytes>72*1024*1024){message('한 번에 10개, 모두 72MB 까지 붙일 수 있어요');return}
- if(files.some(f=>!f.size||f.size>(/^video\//.test(f.type)?70:20)*1024*1024)){message('파일은 20MB, 영상은 70MB 까지 붙일 수 있어요');return}
+ if(files.some(f=>!f.size)){message('빈 파일과 폴더는 붙일 수 없어요');return}
+ if(files.some(f=>f.size>(/^video\//.test(f.type)?70:20)*1024*1024)){message('파일은 20MB, 영상은 70MB 까지 붙일 수 있어요');return}
  d.files.push(...files.map(file=>({file,id:rid()})));renderControls()
 }
 async function serialized(f){
