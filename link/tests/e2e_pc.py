@@ -151,6 +151,7 @@ def requests(phone):
     check("상태 받기", s == 200 and h.get("content-type", "").startswith("application/json") and isinstance(json.loads(b), dict), (s, h))
     check("앱이 보는 머리글(새 이름과 옛 이름)", h.get("x-plop-api") == "1" and h.get("x-h" + "ub-api") == "1", h)
     s, h, page = phone.request("GET", "/")
+    call("POST", "/firstrun", {})   # 처음 안내를 마쳐야 이 PC 에서도 같은 화면이 열린다
     with urllib.request.urlopen("http://127.0.0.1:%d/" % PORT, timeout=20) as r:
         import gzip
         here = gzip.decompress(r.read()) if r.headers.get("Content-Encoding") == "gzip" else r.read()

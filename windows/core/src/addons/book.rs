@@ -62,7 +62,7 @@ pub fn load(s: &Store) -> Vec<Addon> {
 }
 
 pub fn get(s: &Store, id: &str) -> Option<Addon> {
-    let dir = Some(root(s).join(id)).filter(|_| fits_id(id))?;
+    let dir = fits_id(id).then(|| root(s).join(id))?;
     let raw = std::fs::read_to_string(dir.join("addon.json")).ok()?;
     let mut a = Addon { id: id.into(), prompt: String::new(), name: id.into(), conf: json!({}), error: None, dir };
     match serde_json::from_str::<Value>(raw.trim_start_matches('\u{feff}')) {

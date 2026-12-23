@@ -105,7 +105,7 @@ fn dispatch(app: &A) -> HashMap<i64, String> {
         match round.ready(&j) {
             Ok(Go::Run(first)) => {
                 if round.sit(&j, &first) {
-                    starts.push((jid, first));
+                    starts.push((jid, *first));
                 }
             }
             Ok(Go::Project) => {
@@ -128,7 +128,7 @@ fn dispatch(app: &A) -> HashMap<i64, String> {
 
 /// 시작할 일을 어떻게 할지.
 enum Go {
-    Run(Result<Choice, NoAi>),
+    Run(Box<Result<Choice, NoAi>>),
     /// 미션을 거느린 일은 스스로 돌지 않는다
     Project,
     /// 돌리지 않고 이미 정리했다(맡을 AI 가 없는 검토)
@@ -185,9 +185,9 @@ impl Round<'_> {
             }
             Ok(c) => {
                 self.engine_room(&seats, c, quick).inspect_err(|_| self.booked.extend(thread))?;
-                Ok(Go::Run(first))
+                Ok(Go::Run(Box::new(first)))
             }
-            Err(NoAi::None(_)) => Ok(Go::Run(first)),
+            Err(NoAi::None(_)) => Ok(Go::Run(Box::new(first))),
         }
     }
 

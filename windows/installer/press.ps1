@@ -25,7 +25,8 @@ function Panes {
         try { $A::FromHandle($h) } catch { }
     }
 }
-function Parts { foreach ($w in Panes) { foreach ($e in $w.FindAll($T::Descendants, $every)) { $e } } }
+# 막 뜨거나 사라지는 창은 물어보다 오류가 난다. 이번에는 건너뛰고 다음 차례에 다시 본다
+function Parts { foreach ($w in Panes) { try { foreach ($e in $w.FindAll($T::Descendants, $every)) { $e } } catch { } } }
 function Press($e) {
     $p = $null
     if ($e.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$p)) { $p.Invoke(); return }

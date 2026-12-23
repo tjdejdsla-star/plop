@@ -179,7 +179,7 @@ fn words_are_kept_when_there_is_no_ai() {
 /// 받은 글 하나를 AI 가 둘로 나눈 뒤의 일들.
 fn planned(t: &Turn, src: &str) -> Vec<Row> {
     let from = tasks::From { text: t.text.clone(), src, want: None, here: &t.here, handed: false };
-    let new = tasks::add(app(), &from, &[t.text.clone()]);
+    let new = tasks::add(app(), &from, std::slice::from_ref(&t.text));
     let planner = ai("planner", |_, _, _| Outcome {
         data: Some(json!({"items": [
             {"raw": "표지 만들고", "title": "표지 만들기", "size": "light", "plan": ["그리기", "살피기"]},

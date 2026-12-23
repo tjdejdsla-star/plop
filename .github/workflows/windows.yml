@@ -92,7 +92,19 @@ jobs:
           path: windows/installer/plop-*-setup.exe
           if-no-files-found: error
           retention-days: 14
+      # Virus scanners guess about installers that nobody signed. Hear it here first, not from the person who downloads one.
+      - name: Ask Microsoft Defender
+        shell: pwsh
+        run: |
+          $defender = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          & $defender -SignatureUpdate
+          foreach ($file in "installer\plop-$env:VERSION-setup.exe", 'target\release\plop.exe', 'target\release\plop-cli.exe') {
+            & $defender -Scan -ScanType 3 -DisableRemediation -File "$PWD\$file"
+            if ($LASTEXITCODE) { Write-Host "::error::Defender stopped at $file"; $bad = 1 }
+          }
+          exit [int]$bad
       - name: Install, open, measure, remove
+        if: always() && env.VERSION
         shell: pwsh
         run: .\installer\check.ps1 -Setup "installer\plop-$env:VERSION-setup.exe" -Version $env:VERSION -Out "$env:RUNNER_TEMP\check"
       - name: Show the pictures in the log too

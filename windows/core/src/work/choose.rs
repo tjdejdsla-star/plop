@@ -49,7 +49,6 @@ fn usable(app: &A, name: &str) -> bool {
 }
 
 /// 정한 AI → 하던 대화를 가진 AI → 알아서 고르기. 한도 때문에 넘겨받았던 대화는 다시 고른다.
-
 fn want(app: &A, j: &Row) -> Want {
     let mut w = Want { stuck: missions::is_fix(j.s("followup")), ..Want::of_job(app, j) };
     let mine = j.os("engine").filter(|_| j.b("followup") && j.b("session_id") && j.s("kind") != "review");

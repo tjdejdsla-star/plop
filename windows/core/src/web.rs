@@ -140,7 +140,7 @@ mod tests {
     #[test]
     fn a_new_pc_opens_the_guide_until_it_is_finished() {
         let app = crate::engines::test_app();
-        let open = |from| index(&app, &Rq::new("GET", "/", Default::default(), Bytes::new(), from)).unwrap();
+        let open = |from| index(app, &Rq::new("GET", "/", Default::default(), Bytes::new(), from)).unwrap();
         let here = || Peer::Local("127.0.0.1:1".parse().unwrap());
         assert!(matches!(open(here()), Reply::Go("/welcome/")));
         assert!(matches!(open(Peer::Phone("p".into())), Reply::Bytes(_)));

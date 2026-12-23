@@ -91,7 +91,7 @@ pub fn started(pid: u32) -> Option<u64> {
         CloseHandle(h);
         ok
     };
-    (ok != 0).then(|| (made.dwHighDateTime as u64) << 32 | made.dwLowDateTime as u64)
+    (ok != 0).then_some((made.dwHighDateTime as u64) << 32 | made.dwLowDateTime as u64)
 }
 
 pub fn processes() -> Vec<super::Process> {

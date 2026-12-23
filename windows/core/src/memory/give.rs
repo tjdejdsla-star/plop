@@ -146,7 +146,7 @@ pub fn learn(app: &A, marks: &[String], said: &str, project: Option<&str>) -> Ve
 /// 알아챈 말 하나를 설정대로 적거나 묻는다 → 알릴 말. asked 는 기억해 달라고 직접 말했나.
 fn note(app: &A, r: &Rules, at: Option<i64>, fact: &str, asked: bool) -> Option<String> {
     if let Some(why) = refuse(fact) {
-        return Some(why).filter(|_| asked && fact.chars().count() >= 2);
+        return (asked && fact.chars().count() >= 2).then_some(why);
     }
     if !asked && r.learn == "off" {
         return None;

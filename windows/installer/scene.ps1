@@ -26,8 +26,12 @@ function Tray-Icons($name) {
     Shot $name
     $null = Press-In $bar @('Show Hidden Icons', 'Hide', '숨겨진 아이콘 표시', '숨기기') 3
 }
-# 그 창과 그 안에 적힌 글 모두
-function Words($h) { $UI::FromHandle($h).FindAll($Tree::Subtree, [System.Windows.Automation.Condition]::TrueCondition).Current.Name -join ' | ' }
+# 그 창과 그 안에 적힌 글 모두. 창이 바뀌는 사이에 물으면 오류가 나서 몇 번 다시 묻는다
+function Words($h) {
+    foreach ($try in 1..5) {
+        try { return $UI::FromHandle($h).FindAll($Tree::Subtree, [System.Windows.Automation.Condition]::TrueCondition).Current.Name -join ' | ' } catch { Start-Sleep -Milliseconds 300 }
+    }
+}
 # 설치 화면을 처음부터 끝까지. 켜진 채로 다시 까는 것이기도 하다
 function Setup-Again {
     $s = Start-Process $Setup '/LANG=1042' -PassThru
