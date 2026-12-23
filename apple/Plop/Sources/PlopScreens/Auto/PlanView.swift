@@ -113,11 +113,11 @@ private struct PlanCard: View {
                     if let name = plan.name { Text(name).type(.head).foregroundStyle(Tone.strong) }
                     if let about = plan.about { Text(about).type(.row).foregroundStyle(Tone.text) }
                 }
-                AutoFact(say("언제"), plan.when)
-                AutoFact(say("읽는 것"), plan.input)
-                AutoFact(say("내놓는 것"), plan.output)
-                AutoFact(say("쓰는 권한"), plan.rights.isEmpty ? nil : plan.rights.joined(separator: ", "))
-                AutoFact(say("먼저 이을 것"), plan.needs.isEmpty ? nil : plan.needs.joined(separator: ", "))
+                FactLine(say("언제"), plan.when)
+                FactLine(say("읽는 것"), plan.input)
+                FactLine(say("내놓는 것"), plan.output)
+                FactLine(say("쓰는 권한"), plan.rights.isEmpty ? nil : plan.rights.joined(separator: ", "))
+                FactLine(say("먼저 이을 것"), plan.needs.isEmpty ? nil : plan.needs.joined(separator: ", "))
                 if let same = plan.same { Hint(say("하는 일이 같은 기능이 이미 있어요: \(same)"), .info) }
                 if let why = plan.why { Text(why).type(.sub).foregroundStyle(Tone.muted) }
                 if let check = plan.check { Hint(check, .info) }
