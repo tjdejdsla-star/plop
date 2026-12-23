@@ -55,7 +55,7 @@ nonisolated extension Engine {
                 drops[i] = drop
                 return sip(i)
             }
-            fly(&drop, i, gap, way)
+            if let step = drop.track { chase(&drop, from: step, gap, way) } else { fly(&drop, i, gap, way) }
         } else {
             drop.speed += (drop.pull * (drop.target - drop.at) - drop.drag * drop.speed) * Tuning.dt
             drop.sinking += (drop.pull * (drop.targetDepth - drop.depth) - drop.drag * drop.sinking) * Tuning.dt
@@ -147,6 +147,23 @@ nonisolated extension Engine {
         drop.depth += drop.sinking * dt
     }
 
+    /// 끌고 간 자리에 남았던 방울이 지나온 길을 밟아 달려온다. 멀수록 빠르고, 몸 가까이에서는 곧장 다가가며 몸의 빠르기에 맞춘다.
+    private mutating func chase(_ drop: inout Drop, from step: Int, _ gap: Double, _ way: Point) {
+        typealias C = Tuning.Chase
+        let rest = stage.rest, near = 1 - ((gap / rest - C.nearFrom) / C.nearOver).eased
+        drop.returned += Tuning.dt
+        var step = step
+        while step < trail.path.count - 1, (trail.path[step] - drop.at).length < C.stride { step += 1 }
+        drop.track = step
+        let ahead = (step < trail.path.count ? trail.path[step] : body.at) - drop.at, along = ahead / max(ahead.length, 1e-9)
+        let to = along - (way + along) * near, speed = min(rest * C.most, rest * C.near + C.far * max(0, gap - zone(drop)))
+        let follow = min(1, C.gain * (drop.returned / C.start).eased * Tuning.dt)
+        drop.speed += (to / max(to.length, 1e-9) * speed + body.speed * near - drop.speed) * follow
+        drop.at += drop.speed * Tuning.dt
+        drop.depth += (body.depth - drop.depth) * Tuning.dt * C.depthFollow
+        drop.sinking = 0
+    }
+
     // MARK: 빨려 들기
 
     private func canSip(_ drop: Drop, _ gap: Double) -> Bool {
@@ -157,7 +174,8 @@ nonisolated extension Engine {
 
     private func meeting(of drop: Drop, _ gap: Double, _ way: Point) -> Drop.Sip {
         typealias S = Tuning.Sip
-        let speed = drop.speed - body.speed, far = (drop.at - body.at).length, closing = max(0, -(speed * way).sum())
+        // 이 걸음에 큰 물방울이 간 만큼은 방울도 함께 간다. 그래야 이어지는 순간 걸음이 끊기지 않는다.
+        let speed = drop.speed - body.speed, far = (drop.at + body.speed * Tuning.dt - body.at).length, closing = max(0, -(speed * way).sum())
         let base = stage.rest * drop.brisk * (drop.isHurried ? Tuning.Return.hurried : 1)
         let link = min(gap * S.linkShare, S.linkSize * drop.radius + S.link)
         return Drop.Sip(

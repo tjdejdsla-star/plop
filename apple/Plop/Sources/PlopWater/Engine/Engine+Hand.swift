@@ -11,13 +11,18 @@ nonisolated struct Hand: Sendable {
 
 /// 지나간 자리.
 nonisolated struct Trail: Sendable {
-    var isOn = false, isBig = false
-    /// 끌고 온 길과, 다음 방울이 떨어질 길.
-    var gone = 0.0, next = 0.0
-    var lastHome = -9.0
+    var isOn = false
+    /// 뒤끝이 끌려온 길, 다음 방울만큼 물이 모이는 길, 그 방울의 반지름.
+    var gone = 0.0, need = 0.0, radius = 0.0
+    /// 몸이 느려진 뒤 지난 시간과, 남은 것이 가장 오래 머물 시간.
+    var slowed = 0.0, stay = 0.0
+    /// 남은 것들이 돌아오는 중. 그동안에는 새로 남기지 않는다.
+    var isCalled = false
+    /// 몸이 지나온 길.
+    var path: [Point] = []
     var left: [Left] = []
-    /// 남아 있는 방울. free 는 몸에서 떨어진 뒤, age 는 생긴 뒤 지난 시간.
-    struct Left: Sendable { let drop: Int, stay: Double; var free = 0.0, age = 0.0 }
+    /// 남아 있는 방울. at 은 길의 몇 번째에서 떨어졌나, free 는 끊긴 뒤, age 는 생긴 뒤 지난 시간, leave 는 떠날 때.
+    struct Left: Sendable { let drop: Int, at: Int; var free = 0.0, age = 0.0, leave: Double? }
 }
 
 nonisolated extension Engine {
@@ -77,50 +82,105 @@ nonisolated extension Engine {
         leaveTrail()
     }
 
-    /// 빠르게 끌면 몸 뒤로 물이 조금 떨어져 남았다가, 잠시 뒤 뒤따라와 당겨 붙는다.
+    // MARK: 지나간 자리
+
+    /// 빗물이 유리를 지나간 자리처럼: 뒤끝이 끌리다 끊겨 몇 방울 남고, 잠시 뒤 가까운 것부터 지나온 길을 밟아 쪼로로 들어온다.
+    /// 제자리에서 사라지는 것은 없다.
     private mutating func leaveTrail() {
         typealias T = Tuning.Trail
-        for i in trail.left.indices.reversed() where !isOut(trail.left[i].drop) { trail.left.remove(at: i) }
-        let speed = body.speed.length, rest = stage.rest
-        if hand.isDragging, !trail.isOn { trail.gone = 0; trail.next = rest * dice.between(T.first.0, T.first.1) }
+        let speed = body.speed.length
+        if !trail.left.isEmpty {
+            trail.left = trail.left.filter { isOut($0.drop) }
+            if trail.left.isEmpty { trail.isCalled = false; trail.path.removeAll(keepingCapacity: true) }
+        }
+        if hand.isDragging, !trail.isOn {
+            if trail.left.isEmpty { trail.path.removeAll(keepingCapacity: true) }
+            gatherTail(T.first)
+            trail.stay = dice.between(T.stay.0, T.stay.1)
+        }
         trail.isOn = hand.isDragging
-        if hand.isDragging, !body.isHidden {
-            trail.gone += speed * Tuning.dt
-            let ours = drops.reduce(0) { $0 + ($1.isOurs ? 1 : 0) }
-            if trail.gone > trail.next, speed > rest * T.speed, trail.left.count < T.most, ours == trail.left.count { shed(speed) }
-        }
-        for i in trail.left.indices { follow(i) }
+        if trail.isOn || !trail.left.isEmpty, trail.path.last.map({ (body.at - $0).length > 5 }) ?? true { trail.path.append(body.at) }
+        if trail.isOn, !body.isHidden, !trail.isCalled { dragTail(speed) }
+        trail.slowed = speed < stage.rest * T.slow ? trail.slowed + Tuning.dt : 0
+        for i in trail.left.indices { wait(i) }
+        callTrail()
     }
 
-    private mutating func shed(_ speed: Double) {
+    /// 다음에 남을 방울의 크기와, 그만큼 물이 모이는 길을 정한다.
+    private mutating func gatherTail(_ share: Double = 1) {
         typealias T = Tuning.Trail
-        trail.isBig.toggle()
-        let range = trail.isBig ? T.big : T.small, amount = dice.between(range.0, range.1)
-        let id = send(amount, from: body.at - body.speed * (body.radius * T.behind / speed), now: amount * 0.5,
-                      speed: body.speed * T.keep, flow: T.flow, jolt: T.jolt) {
-            $0.go($0.at + $0.speed * T.ahead, pull: T.pull, drag: T.drag)
-        }
-        trail.left.append(Trail.Left(drop: id, stay: dice.between(T.stay.0, T.stay.1)))
+        let u = dice.roll(), more = T.sizeMore * u * u.between(T.sizeEven, 1)
         trail.gone = 0
-        trail.next = stage.rest * dice.between(T.next.0, T.next.1)
-        kick(-T.recoil)
+        trail.radius = T.size + more
+        trail.need = stage.rest * (T.need + T.needSize * more + dice.between(T.uneven.0, T.uneven.1)) * share
     }
 
-    /// 남은 방울 하나: 머물다가, 때가 되거나 몸이 다시 다가오면 돌아온다.
-    private mutating func follow(_ i: Int) {
+    /// 뒤끝이 끌리다가, 물이 모이면 끊긴다.
+    private mutating func dragTail(_ speed: Double) {
+        typealias T = Tuning.Trail
+        let flow = ((speed / stage.rest - T.from) / T.over).eased, ours = drops.reduce(0) { $0 + ($1.isOurs ? 1 : 0) }
+        trail.gone += speed * flow * Tuning.dt
+        guard flow > 0, trail.left.count < T.most, ours == trail.left.count else { return }
+        let back = (-body.speed).angle, grown = ((trail.gone / trail.need - T.tailFrom) / T.tailOver).eased * flow
+        tip(T.tailTip * grown * trail.radius / T.tailSize, back)
+        stretch(T.tailStretch * grown, back)
+        guard trail.gone > trail.need, speed > stage.rest else { return }
+        let way = Point(angle: back + dice.between(-T.aside, T.aside))
+        shed(trail.radius, at: body.at + way * (body.radius - trail.radius * T.inset), filled: T.filled)
+        kick(-T.recoil, back)
+        gatherTail()
+    }
+
+    private mutating func shed(_ radius: Double, at place: Point, filled: Double) {
+        typealias T = Tuning.Trail
+        let isTaken = trail.left.contains { let drop = self[$0.drop]; return (drop.at - place).length < stage.rest * drop.goal.squareRoot() + radius + T.room }
+        guard !isTaken else { return }
+        let amount = radius * radius / (stage.rest * stage.rest)
+        let id = send(amount, from: place, now: amount * filled, speed: body.speed * T.keep, flow: T.flow, jolt: T.jolt) {
+            $0.pull = 0
+            $0.drag = T.drag
+            $0.isPinned = true
+            $0.kin = -1
+        }
+        trail.left.append(Trail.Left(drop: id, at: trail.path.count - 1))
+    }
+
+    /// 남은 방울 하나: 그 자리에 붙어 있다가 부르면 떠난다.
+    private mutating func wait(_ i: Int) {
         typealias T = Tuning.Trail
         var left = trail.left[i], drop = self[left.drop]
         guard !drop.isReturning else { return }
-        left.age += Tuning.dt
-        if !drop.neck.isJoined { left.free += Tuning.dt }
         let (gap, way) = approach(of: drop)
-        drop.go(drop.target - way * (T.creep * (left.free / left.stay).eased * Tuning.dt))
-        let isMet = left.free > T.meetAfter && gap < stage.rest * T.meetGap && ((body.speed - drop.speed) * way).sum() > T.meetSpeed
-        if left.free > left.stay || left.age > left.stay + T.longer || isMet, time > trail.lastHome + T.apart {
-            trail.lastHome = time
+        left.age += Tuning.dt
+        if !drop.neck.isJoined {
+            if left.free == 0, !trail.isCalled, drop.radius > T.beadFrom, trail.left.count < T.most, dice.roll() < T.beadOdds {
+                let place = drop.at - way * (drop.radius + dice.between(T.beadGap.0, T.beadGap.1))
+                shed(dice.between(T.bead.0, T.bead.1), at: place, filled: T.beadFilled)
+            }
+            left.free += Tuning.dt
+        }
+        let isMet = left.free > T.settled && gap < drop.radius * T.metGap.0 + T.metGap.1 && ((body.speed - drop.speed) * way).sum() > T.metSpeed
+        if isMet || drop.neck.isJoined && left.age > T.stuck { drop.comeHome(T.metBrisk) } else if let leave = left.leave, time > leave {
             drop.comeHome(T.brisk)
+            drop.track = left.at
         }
         trail.left[i] = left
         self[left.drop] = drop
+    }
+
+    /// 돌아올 때가 되면 가까운 것부터 잇달아 떠나게 한다.
+    private mutating func callTrail() {
+        typealias T = Tuning.Trail
+        guard !trail.isCalled, !trail.left.isEmpty, trail.left.allSatisfy({ $0.free > T.settled || self[$0.drop].isReturning }) else { return }
+        let longest = trail.left.reduce(0) { max($0, $1.free) }
+        guard longest > trail.stay || trail.slowed > T.slowFor && longest > T.slowStay || !trail.isOn && longest > T.freeStay else { return }
+        trail.isCalled = true
+        trail.stay = dice.between(T.stay.0, T.stay.1)
+        var leave = time
+        let nearest = trail.left.indices.sorted { (-trail.left[$0].at, trail.left[$0].age) < (-trail.left[$1].at, trail.left[$1].age) }
+        for i in nearest where !self[trail.left[i].drop].isReturning {
+            trail.left[i].leave = leave
+            leave += dice.between(T.apart.0, T.apart.1)
+        }
     }
 }

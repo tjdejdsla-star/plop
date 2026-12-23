@@ -39,7 +39,7 @@ nonisolated struct Reference: Sendable, CustomTestStringConvertible {
 nonisolated struct Rehearsal {
     static let start = 240
     var engine: Engine
-    let gesture: Gesture?, ear: Ear.Kind?, bead: Engine.Return?, isTrail: Bool
+    let gesture: Gesture?, ear: Ear.Kind?, bead: Engine.Return?, isTrail: Bool, isQuick: Bool
     private var script = Cursor()
 
     init(_ name: String, seed: Int = 1234) {
@@ -47,7 +47,8 @@ nonisolated struct Rehearsal {
         gesture = Gesture(rawValue: name)
         ear = Ear.Kind.allCases.first { "\($0)" == name }
         bead = Engine.Return.allCases.first { "\($0)" == name }
-        isTrail = name == "trail"
+        isTrail = name.hasPrefix("trail")
+        isQuick = name == "trailQuick"
         engine.ringLeast = 12
         let amount = pow(engine.stage.rowRadius / engine.stage.rest, 2)
         for i in 0..<3 {
@@ -87,7 +88,7 @@ nonisolated struct Rehearsal {
 
     private mutating func drag(_ i: Int) {
         let t = Double(i - Self.start) / 240
-        if (Self.start..<528).contains(i) { engine.drag(to: Point(70 * sin(t * 4), 90 * t)) }
+        if (Self.start..<528).contains(i) { engine.drag(to: isQuick ? Point(170 * sin(t * 6), 150 * t) : Point(70 * sin(t * 4), 90 * t)) }
         if i == 528 { engine.letGo() }
     }
 

@@ -32,6 +32,10 @@ nonisolated struct Drop: Sendable, Identifiable {
     var jolt = 1.0
     /// 함께 갈라진 갈래의 번호(0 은 없음). 갈래끼리는 붙지 않는다.
     var kin = 0
+    /// 지나간 자리에 막 남아 바닥에 붙어 있다: 끌려오지 않고, 끊길 때까지 뒤끝이 길게 끌린다.
+    var isPinned = false
+    /// 지나온 길을 밟아 돌아오는 중이면 그 길의 몇 번째인지.
+    var track: Int?
     /// 가서 앉을 줄과, 거기 앉았는지.
     var row: Int?, isSeated = false
 
@@ -51,7 +55,7 @@ nonisolated struct Drop: Sendable, Identifiable {
         self.drag = drag
     }
     mutating func put(_ to: Point) { at = to; depth = 0; go(to) }
-    mutating func comeHome(_ brisk: Double = 1) { isReturning = true; self.brisk = brisk }
+    mutating func comeHome(_ brisk: Double = 1) { isReturning = true; isPinned = false; self.brisk = brisk }
     mutating func kick(_ a: Double, _ g: Double = .pi / 2) { wobble += Self.stretched(a, Point(angle: g)) }
 
     /// 겉면을 바라는 모양으로 한 걸음 떨게 한다.
