@@ -44,6 +44,8 @@ import PlopData
 /// 프로젝트와 그 방.
 @Observable public final class Projects {
     public let cards: Shelf<[Project]>
+    /// 방에 쓴 말 가운데 아직 가는 중인 것.
+    public private(set) var sending: [String: [Sending]] = [:]
     @ObservationIgnored private let wire: Wire
     @ObservationIgnored private let nudges: Nudges
 
@@ -53,8 +55,14 @@ import PlopData
         cards = nudges.shelf(wire, API.projects, on: ["inbox", "done"], keeps: true)
     }
 
+    func take(sending all: [Sending]) {
+        let new = Dictionary(grouping: all.filter { $0.line.thread == nil && $0.line.project != nil }) { $0.line.project ?? "" }
+        if sending != new { sending = new }
+    }
+
     /// 프로젝트 방. 화면이 들고 있는 동안만 새것으로 맞춘다.
     public func room(_ name: String) -> Shelf<RoomPage> { nudges.shared(wire, API.room(name), on: ["inbox", "jobs", "done", "asks", "talk"]) }
+    func reload(_ name: String) async { await (nudges.known(API.room(name).call) as Shelf<RoomPage>?)?.reload() }
     /// 더 오래된 것.
     public func older(_ name: String, than date: Date) async -> RoomPage? { try? await wire.ask(API.room(name, before: date)) }
 }

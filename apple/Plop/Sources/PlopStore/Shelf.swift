@@ -18,8 +18,10 @@ import PlopData
     @ObservationIgnored private(set) var query: Query<Value>
     /// 본체가 준 것. 보이는 것은 여기에 `covers` 를 덧씌운 것이다.
     @ObservationIgnored private var truth: Value?
-    @ObservationIgnored private var covers: [(id: Int, edit: (inout Value) -> Void)] = []
+    @ObservationIgnored private var covers: [Layer] = []
     @ObservationIgnored private var last = 0
+    /// 지금까지 물은 횟수.
+    @ObservationIgnored private var asks = 0
     @ObservationIgnored private var watchers = 0
     /// 가진 것이 옛것일 수 있다.
     @ObservationIgnored private var isStale = true
@@ -29,6 +31,14 @@ import PlopData
     @ObservationIgnored private let arrive: (Value) -> Void
     /// 처음 물은 것의 답만 디스크에 남긴다. 거르개를 바꾼 것은 다시 켰을 때 볼 것이 아니다.
     @ObservationIgnored private let kept: (call: Call, cache: Cache)?
+
+    /// 먼저 바꿔 보인 것 하나. 본체가 받았으면, 받은 뒤에 물은 답(`until` 번째)이 올 때 걷는다.
+    /// 그 전에 물어서 뒤늦게 온 답은 아직 옛것이라, 걷으면 지운 것이 되살아났다 사라진다.
+    private struct Layer {
+        var id: Int
+        var edit: (inout Value) -> Void
+        var until: Int?
+    }
 
     /// `cache` 를 주면 마지막으로 본 것을 먼저 보이고, 새것이 올 때마다 남긴다.
     init(_ wire: Wire, _ query: Query<Value>, cache: Cache? = nil, arrive: @escaping (Value) -> Void = { _ in }) {
@@ -83,13 +93,17 @@ import PlopData
     private func load() async {
         while isWanted {
             (isWanted, isStale) = (false, false)
-            let asked = query.call
+            asks += 1
+            let (asked, turn) = (query.call, asks)
             var keep: (@Sendable (JSON) -> Void)?
             if let kept, kept.call == asked { keep = { [cache = kept.cache] in cache.save(shelf: asked.path, $0) } }
             do throws(Fault) {
                 let new = try await wire.ask(query, keep: keep)
                 // 묻는 사이 또 달라졌으면 이 답은 옛것이다. 아직 보이는 것이 없을 때만 먼저 보인다
-                if asked == query.call, !isWanted || truth == nil { put(new) }
+                if asked == query.call, !isWanted || truth == nil {
+                    covers.removeAll { $0.until.map { $0 <= turn } ?? false }
+                    put(new)
+                }
             } catch {
                 isStale = true
                 // 그 사이 다른 것을 물었으면 그것은 해 본다
@@ -115,21 +129,20 @@ import PlopData
     func cover(_ edit: @escaping (inout Value) -> Void) -> Cover {
         last += 1
         let id = last
-        covers.append((id, edit))
+        covers.append(Layer(id: id, edit: edit))
         draw()
-        return { [weak self] keeps in self?.uncover(id, keeps: keeps) }
+        return { [weak self] keeps in self?.settle(id, keeps: keeps) }
     }
 
-    /// 본체가 받은 것이면 새것이 올 때까지 바뀐 채로 둔다.
-    private func uncover(_ id: Int, keeps: Bool) {
+    private func settle(_ id: Int, keeps: Bool) {
         guard let i = covers.firstIndex(where: { $0.id == id }) else { return }
-        let edit = covers.remove(at: i).edit
-        if keeps, var new = truth {
-            edit(&new)
-            truth = new
+        if keeps {
+            covers[i].until = asks + 1
             touch()
+        } else {
+            covers.remove(at: i)
+            draw()
         }
-        draw()
     }
 
     private func draw() {

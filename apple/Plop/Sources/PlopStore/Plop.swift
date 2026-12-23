@@ -71,7 +71,6 @@ import PlopData
         files = Files(wire, nudges)
         media = Loader(transport)
         live = Live(transport, from: raw, save: { cache.save(state: $0) }) { [weak self] in self?.hear($0) }
-        threads.arrived = { [weak outbox] in outbox?.drop(seen: $0) }
         draw()
     }
 
@@ -133,6 +132,9 @@ import PlopData
         draw()
     }
 
+    /// 홈에 이미 본체의 말로 보인다. 소식이 답보다 먼저 오기도 한다.
+    func isTold(_ talk: Int) -> Bool { truth.talk.contains { $0.id == talk } }
+
     /// 날이 바뀌었다. "오늘"이 "어제"가 된다.
     func turnDay() { home.turnDay() }
 
@@ -170,6 +172,7 @@ import PlopData
         home.take(seen, sending: outbox.lines)
         work.take(seen)
         threads.take(seen, sending: outbox.lines)
+        projects.take(sending: outbox.lines)
         memos.take(seen)
         auto.take(seen)
         settings.take(seen)

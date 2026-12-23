@@ -21,8 +21,6 @@ import PlopData
     @ObservationIgnored private var world = World()
     @ObservationIgnored private var sending: [Sending] = []
     @ObservationIgnored private let desk = Desk()
-    /// 열린 스레드에 나타난 말들. 보내는 줄에서 걷는다.
-    @ObservationIgnored var arrived: (Set<Int>) -> Void = { _ in }
 
     private struct Weak { weak var chat: OpenChat? }
     /// 선반이 만들어질 때는 아직 `self` 가 없어서 사이에 둔다.
@@ -67,13 +65,14 @@ import PlopData
         if let chat = open[id]?.chat { return chat }
         let known = (world.pending + world.running).first { $0.id == id }
         let row = bench.value?.first { $0.id == id }
-        let chat = OpenChat(id, known: known, row: row, wire: wire, nudges: nudges) { [weak self] in self?.arrived($0) }
+        let chat = OpenChat(id, known: known, row: row, wire: wire, nudges: nudges)
         chat.take(world, before: world, sending: sending)
         open[id] = Weak(chat: chat)
         return chat
     }
 
     func refresh(_ id: Int) { open[id]?.chat?.detail.refresh() }
+    func reload(_ id: Int) async { await open[id]?.chat?.detail.reload() }
     /// 열어 둔 스레드의 머리도 함께 바꿔 보인다. 열려 있지 않으면 할 일이 없다.
     func cover(_ id: Int, _ edit: @escaping (inout Chat) -> Void) -> Cover { open[id]?.chat?.cover(edit) ?? { _ in } }
 
@@ -97,14 +96,12 @@ import PlopData
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var whole: Detail?
     @ObservationIgnored private var streams: [Int: PlopData.Stream] = [:]
-    @ObservationIgnored private let arrived: (Set<Int>) -> Void
 
     private final class Hook { weak var chat: OpenChat? }
 
-    init(_ id: Int, known: Chat?, row: Bench?, wire: Wire, nudges: Nudges, arrived: @escaping (Set<Int>) -> Void) {
+    init(_ id: Int, known: Chat?, row: Bench?, wire: Wire, nudges: Nudges) {
         self.id = id
         self.wire = wire
-        self.arrived = arrived
         chat = known
         draft = row?.draft ?? ""
         rev = row?.rev ?? 0
@@ -124,16 +121,18 @@ import PlopData
         let said = new.items.compactMap(\.said)
         streams = streams.filter { id, _ in !said.contains { $0.id == id && $0.isDone } }
         draw()
-        // 본체에 적힌 말은 보내는 줄에서 뺀다. 같은 순간에 바꿔야 두 번 보이거나 사라져 보이지 않는다
-        let talks = Set(said.map(\.id))
-        sending.removeAll { if case .sent(let talk?) = $0.state { talks.contains(talk) } else { false } }
-        arrived(talks)
     }
 
     private func draw() {
         guard let whole else { return }
         if chat != whole.chat { chat = whole.chat }
-        let new = streams.isEmpty ? whole.items : whole.items.map(flow)
+        var new: [Item] = []
+        new.reserveCapacity(whole.items.count + 4)
+        var line = DayLine()
+        for item in whole.items {
+            if let day = line.turn(to: item.at) { new.append(.day(day)) }
+            new.append(streams.isEmpty ? item : flow(item))
+        }
         if items != new { items = new }
     }
 

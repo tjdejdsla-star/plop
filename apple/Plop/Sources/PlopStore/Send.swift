@@ -110,14 +110,22 @@ extension Plop {
         do throws(Fault) {
             let sent = try await wire.ask(API.send(line))
             outbox.mark(line.id, .sent(talk: sent.talk))
-            // 말로 남지 않는 것(바로 일이 된 것)은 소식에 나타나지 않으니 지금 걷는다
-            if sent.talk == nil { outbox.drop(line.id) }
-            if let thread = sent.thread ?? line.thread { threads.refresh(thread) }
+            sendNext()
+            // 본체에 적힌 말이 보이기 시작할 때까지는 보낸 줄을 그대로 둔다
+            if let thread = line.thread {
+                await threads.reload(thread)
+            } else if let project = line.project {
+                await projects.reload(project)
+            } else if let talk = sent.talk, !isTold(talk) {
+                return
+            }
+            outbox.drop(line.id)
+            draw()
         } catch {
             guard !error.isPassing else { return hold(line) }
             outbox.mark(line.id, .failed(error.line))
+            sendNext()
         }
-        sendNext()
     }
 
     /// 지금은 닿지 않는다. 다시 이어지면 바로 보내고, 이어져 있는데도 안 됐으면 조금 뒤에 다시 해 본다.

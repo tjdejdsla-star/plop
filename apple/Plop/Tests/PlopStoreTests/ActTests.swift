@@ -54,7 +54,8 @@ import Testing
         #expect(plop.work.jobs.first?.phase == .working(now: nil))
     }
 
-    @Test func an_answered_question_does_not_flash_back_in_an_open_thread() async throws {
+    /// 온전한 것이 오기 전에 답해도 마찬가지다.
+    @Test(arguments: [true, false]) func an_answered_question_does_not_flash_back_in_an_open_thread(isLoaded: Bool) async throws {
         let need: JSON = [
             "kind": "ask", "text": "실행할까요?", "ref": "ask:7",
             "acts": [["id": "allow", "label": "허용", "call": ["path": "/ask/7", "body": ["allow": true]]]],
@@ -65,17 +66,19 @@ import Testing
         let chat = plop.threads.open(12)
         let watching = Task { await chat.watch() }
         defer { watching.cancel() }
-        try await until("열린다") { chat.chat?.need?.acts.count == 1 }
+        try await until("열린다") { isLoaded ? chat.detail.value != nil : chat.chat?.need != nil }
         fake.slow(.milliseconds(40))
         fake.answer("/threads/12", ["id": 12, "title": "표", "phase": "run", "items": []], after: "/ask/7")
         let asked = try #require(chat.chat?.need)
         // 답하기 바로 앞에 물어본 것은 옛 물음을 들고 뒤늦게 온다
         chat.detail.refresh()
         plop.answer(asked, in: 12, with: asked.acts[0])
+        var isSteady = true
         for _ in 0..<40 {
-            #expect(chat.chat?.need == nil && chat.chat?.mark == .working && plop.work.count == 0)
+            isSteady = isSteady && chat.chat?.need == nil && chat.chat?.mark == .working && plop.work.count == 0
             try await Task.sleep(for: .milliseconds(4))
         }
+        #expect(isSteady)
         #expect(fake.calls(.post).map(\.path) == ["/ask/7"])
         #expect(chat.detail.value?.chat.need == nil)
     }
@@ -170,6 +173,32 @@ import Testing
         again.wake()
         try await Task.sleep(for: .milliseconds(50))
         #expect(fake.calls(.post).count == 2)
+    }
+
+    @Test func a_line_in_a_thread_stays_until_the_thread_shows_it() async throws {
+        let (plop, fake) = try await joined([:], answers: ["/capture": ["talk": ["id": 5]], "/threads/12": ["id": 12, "title": "여행", "items": []]])
+        let chat = plop.threads.open(12)
+        let watching = Task { await chat.watch() }
+        defer { watching.cancel() }
+        try await until("열린다") { chat.detail.value != nil }
+        fake.answer("/threads/12", ["id": 12, "title": "여행", "items": [["kind": "talk", "id": 5, "who": "me", "text": "하나"]]], after: "/capture")
+        fake.slow(.milliseconds(20))
+        plop.send(Line("하나", thread: 12))
+        #expect(chat.sending.count == 1 && plop.home.rows.isEmpty)
+        try await until("본체의 말로 바뀐다") {
+            #expect(chat.sending.count + chat.items.count >= 1)
+            return chat.sending.isEmpty
+        }
+        #expect(chat.items.map(\.id) == ["talk:5"] && plop.outbox.lines.isEmpty)
+    }
+
+    @Test func news_that_beats_the_answer_leaves_no_double() async throws {
+        let (plop, fake) = try await joined([:], answers: ["/capture": ["talk": ["id": 5]]])
+        fake.slow(.milliseconds(40))
+        plop.send(Line("하나"))
+        fake.push(["talk": [["id": 5, "role": "me", "text": "하나", "at": "20:41", "day": "2026-12-23"]]])
+        try await until("답도 온다") { plop.outbox.lines.isEmpty }
+        #expect(plop.home.rows.map(\.id).last == "talk:5" && plop.home.rows.count == 2)
     }
 
     @Test func lines_to_one_place_go_one_after_another() async throws {

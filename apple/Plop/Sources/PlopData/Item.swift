@@ -2,6 +2,8 @@ import Foundation
 
 /// 스레드를 열면 위에서 아래로 이어지는 것 하나.
 public enum Item: Sendable, Equatable, Identifiable {
+    /// 날이 바뀐 자리.
+    case day(String)
     case opened(Date?)
     case said(Said)
     case work(Work)
@@ -86,6 +88,7 @@ public enum Item: Sendable, Equatable, Identifiable {
     /// 자리를 지키는 이름. 도는 걸음과 그 결과가 같은 이름이라 카드가 이어서 바뀐다.
     public var id: String {
         switch self {
+        case .day(let name): "day:\(name)"
         case .opened: "opened"
         case .said(let s): "talk:\(s.id)"
         case .work(let w): "work:\(w.job)"
@@ -93,6 +96,18 @@ public enum Item: Sendable, Equatable, Identifiable {
         case .result(let r): "job:\(r.job):\(r.round)"
         case .answered(let a): "answer:\(a.ref)"
         case .moved(let to, _, _): "moved:\(to)"
+        }
+    }
+
+    public var at: Date? {
+        switch self {
+        case .day: nil
+        case .opened(let at), .moved(_, _, let at): at
+        case .said(let s): s.at
+        case .work(let w): w.at
+        case .step(let r): r.at
+        case .result(let f): f.at
+        case .answered(let a): a.at
         }
     }
 }
@@ -228,6 +243,5 @@ public struct Detail: Readable {
         var seen = Set<String>()
         // 같은 이름이 둘이면 목록이 자리를 잃는다. 뒤의 것이 새것이다
         items = json["items"].list.reversed().compactMap { Item($0) }.filter { seen.insert($0.id).inserted }.reversed()
-        self.chat.mark = chat.mark
     }
 }

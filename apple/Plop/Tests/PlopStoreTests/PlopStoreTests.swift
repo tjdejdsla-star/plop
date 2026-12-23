@@ -182,3 +182,20 @@ func body(_ call: Call?) -> JSON { call?.body.flatMap { JSON(reading: $0) } ?? .
         #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "last.json").path))
     }
 }
+
+@Suite struct SampleTests {
+    @Test func the_preview_shows_every_kind_of_thing() async throws {
+        let plop = Plop.sample
+        try await until("이어진다") { plop.reach == .live }
+        #expect(plop.work.jobs.map(\.phase.isOver) == [false, false, false, true])
+        #expect(plop.work.count == 1 && plop.home.rows.count == 7 && plop.auto.bookings.count == 1)
+        await plop.threads.bench.reload()
+        #expect(plop.threads.piles.first?.rows.map(\.id) == [11, 12, 13, 14])
+        let chat = plop.threads.open(11)
+        await chat.detail.reload()
+        #expect(chat.items.map(\.id) == ["day:\(Moment.day(.now))", "opened", "talk:3", "job:41:0"])
+        await plop.memos.page.reload()
+        await plop.projects.cards.reload()
+        #expect(plop.memos.page.value?.items.count == 2 && plop.projects.cards.value?.count == 2)
+    }
+}
