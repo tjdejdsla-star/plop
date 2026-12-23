@@ -3,7 +3,7 @@ use super::ATT_MARK;
 use crate::engines::Role;
 use crate::prelude::*;
 use crate::store::NewJob;
-use crate::{connectors, engines, route, rules, threads};
+use crate::{agents, connectors, engines, route, rules, threads};
 
 /// 일이 나온 말.
 pub(super) struct From<'a> {
@@ -30,6 +30,7 @@ pub(super) fn add(app: &A, from: &From, pieces: &[String]) -> Added {
     if truthy(&from.here["capped"]) {
         s.set(&format!("reqcap:entry:{entry}"), true);
     }
+    agents::shape::keep(s, entry, &from.here["shape"]);
     let who = engines::chain(app, Role::Work, from.want).first().map(|(e, _)| e.label()).unwrap_or("AI".into());
     let topic = place_name(s, from.here);
     let mut jobs = vec![];

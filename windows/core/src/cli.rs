@@ -1,4 +1,4 @@
-//! 실행 파일 하나가 하는 여러 노릇. 부속 이름(`gate`, `swap`)으로 불리면 그것만 하고 끝난다.
+//! 실행 파일 하나가 하는 여러 노릇. 부속 이름(`gate`, `tools`, `swap`)으로 불리면 그것만 하고 끝난다.
 
 /// 아는 부속 명령이면 돌리고 끝 번호를 준다. 아니면 None(보통대로 plop 을 켠다).
 /// `args` 는 프로그램 이름을 뺀 것.
@@ -6,6 +6,7 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Option<i32> {
     let args: Vec<String> = args.into_iter().collect();
     match args.first().map(String::as_str) {
         Some("gate") => Some(crate::gate::main()),
+        Some("tools") => Some(crate::agents::mcp::main(&args[1..])),
         Some("swap") => Some(crate::update::swap(&args[1..])),
         _ => None,
     }

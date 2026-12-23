@@ -2,7 +2,7 @@
 use super::{attach, once, Line};
 use crate::http::Peer;
 use crate::prelude::*;
-use crate::{engines, guard, memo, rules, threads, workfolders};
+use crate::{agents, engines, guard, memo, rules, threads, workfolders};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -18,11 +18,11 @@ pub(super) fn capture(app: &A, rq: &Rq) -> Res {
         (_, "shortcut") => "shortcut",
         _ => "hub",
     };
-    let job = guard::sent_by_job(app, rq);
+    let job = agents::keys::narrow(app, rq, "capture")? || guard::sent_by_job(app, rq);
     Ok(Reply::Json(once::run(&app.store, &body, || receive(app, &body, src, job))?))
 }
 
-/// job: 맡긴 일이 보냈다. 스스로 권한을 넓히는 길이 되지 않게 단계와 폴더는 고르지 못하고, 줄과 프로젝트의 넓은 단계도
+/// job: 맡긴 일이나 좁은 키를 가진 바깥 프로그램이 보냈다. 스스로 권한을 넓히는 길이 되지 않게 단계와 폴더는 고르지 못하고, 줄과 프로젝트의 넓은 단계도
 /// 물려받지 않는다(capped). 넓은 단계로 도는 다른 일에 이어 시키지도 못한다.
 fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Value, Bad> {
     let mut d = Value::Object(d.clone());
@@ -59,6 +59,10 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
     if folder.is_object() {
         here["folder"] = folder;
     }
+    let shape = agents::shape::clean(&d["schema"])?;
+    if shape.is_object() {
+        here["shape"] = shape;
+    }
     let refs = threads::menu::refs_text(&app.store, &d["refs"]);
     if !refs.is_empty() {
         here["refs"] = json!(refs);
@@ -69,6 +73,9 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
     let mut out = super::take(app, line)?;
     if files > 0 {
         out["files"] = json!(files);
+    }
+    if here["shape"].is_object() {
+        out["schema_jobs"] = out["parts"].as_array().into_iter().flatten().map(|p| p["id"].clone()).collect();
     }
     if let Some((level, label)) = perm {
         out["perm"] = json!({"level": level, "label": label});

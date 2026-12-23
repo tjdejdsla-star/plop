@@ -1,0 +1,298 @@
+use super::*;
+use crate::http;
+use crate::permissions::{kinds::Kind, levels};
+use crate::store::{memory_store, NewAsk, NewJob};
+use std::time::Duration;
+
+/// 문을 연 plop. 부른 쪽이 누구인지(사람의 프로그램인가 맡긴 일인가)까지 진짜처럼 가린다.
+struct Open {
+    app: A,
+    _rt: tokio::runtime::Runtime,
+}
+
+type Said = Result<Value, (u16, String)>;
+
+impl Open {
+    fn new(name: &str) -> Open {
+        crate::temp::data(name);
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+        let app = App::with(rt.handle().clone(), memory_store());
+        app.store.set("paused", true); // 줄에 선 일이 시작하지 않게. 시험에서는 진짜 AI 를 부르지 않는다
+        let door = rt.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
+        app.opened_at(door.local_addr().unwrap().port());
+        rt.spawn(http::serve(app.clone(), door));
+        Open { app, _rt: rt }
+    }
+
+    fn s(&self) -> &Store {
+        &self.app.store
+    }
+
+    fn ask(&self, method: &str, path: &str, body: Value, heads: &[(&str, &str)]) -> Said {
+        let mut r = axum::http::Request::builder().method(method).uri(format!("{}{path}", self.app.url())).header("Content-Type", "application/json");
+        for (k, v) in heads {
+            r = r.header(*k, *v);
+        }
+        let agent: ureq::Agent =
+            ureq::Agent::config_builder().http_status_as_error(false).proxy(None).timeout_global(Some(Duration::from_secs(20))).build().into();
+        let mut got = agent.run(r.body(if body.is_null() { String::new() } else { body.to_string() }).unwrap()).unwrap();
+        let (code, v) = (got.status().as_u16(), got.body_mut().read_json::<Value>().unwrap());
+        if code == 200 {
+            Ok(v)
+        } else {
+            Err((code, st(&v["error"]).to_string()))
+        }
+    }
+
+    fn post(&self, path: &str, body: Value) -> Said {
+        self.ask("POST", path, body, &[])
+    }
+
+    fn get(&self, path: &str) -> Said {
+        self.ask("GET", path, Value::Null, &[])
+    }
+
+    fn job(&self, text: &str, src: &str) -> i64 {
+        let entry = self.s().add_entry(text, src, None);
+        self.s().add_job(NewJob { entry: Some(entry), title: text.into(), raw: text.into(), body: Some(text.into()), ..NewJob::default() })
+    }
+
+    /// 일이 plop 의 도구를 부른다.
+    fn tool(&self, jid: i64, name: &str, d: Value) -> Said {
+        let env = server(&self.app, jid).unwrap()["env"].clone();
+        let heads = [("X-Plop-Job", st(&env["PLOP_JOB_ID"])), ("X-Plop-Token", st(&env["PLOP_TICKET"]))];
+        self.ask("POST", &format!("/internal/plop/{name}"), d, &heads)
+    }
+
+    fn key(&self, name: &str, scope: &[&str]) -> String {
+        st(&self.post("/keys/scoped", json!({"name": name, "scope": scope})).unwrap()["key"]).to_string()
+    }
+}
+
+fn code(r: Said) -> u16 {
+    r.map_or_else(|(code, _)| code, |_| 200)
+}
+
+#[test]
+fn an_agent_tells_asks_and_hears_back() {
+    let p = Open::new("agents-mail");
+    let id =
+        p.post("/agent/send", json!({"agent": "diary", "label": "일기 봇", "text": "몇 시에 쓸까요?", "kind": "ask", "options": ["9시", "10시"], "nid": "d1"}));
+    let id = int(&id.unwrap()["id"]);
+    assert_eq!(p.get(&format!("/agent/reply/{id}")).unwrap(), json!({"status": "pending"}));
+    p.post(&format!("/msg/{id}/reply"), json!({"option": 0})).unwrap();
+    let said = p.get(&format!("/agent/reply/{id}?wait=5")).unwrap();
+    assert_eq!((&said["status"], &said["text"]), (&json!("answered"), &json!("9시")));
+    assert_eq!(p.post("/agent/settle", json!({"agent": "diary", "nid": "d1"})).unwrap()["settled"], json!(0), "답한 것은 거둘 것이 없다");
+    let box1 = p.get("/agent/inbox?agent=diary").unwrap();
+    assert_eq!(box1["msgs"].as_array().unwrap().len(), 1);
+    let next = int(&box1["next"]);
+    assert_eq!(p.get(&format!("/agent/inbox?agent=diary&after={next}")).unwrap(), json!({"msgs": [], "next": next}));
+    p.post("/agent/commands", json!({"agent": "diary", "commands": [{"cmd": "/오늘", "desc": "오늘 일기"}, {"desc": "이름 없음"}]})).unwrap();
+    p.post("/agent/typing", json!({"agent": "diary"})).unwrap();
+    let who = p.s().one("SELECT * FROM agents WHERE id='diary'", []).unwrap();
+    assert_eq!((who.s("label"), parse(who.s("commands"))), ("일기 봇", json!([{"cmd": "/오늘", "desc": "오늘 일기"}])));
+    assert!(who.f("typing") > now());
+}
+
+#[test]
+fn a_bad_name_or_an_empty_line_is_refused() {
+    let p = Open::new("agents-names");
+    for name in [json!("../x"), json!("일기"), json!(""), json!("a".repeat(41)), json!(3)] {
+        assert_eq!(code(p.post("/agent/send", json!({"agent": name, "text": "안녕"}))), 400);
+    }
+    assert_eq!(code(p.post("/agent/send", json!({"agent": "diary", "text": " "}))), 400);
+    assert_eq!(code(p.post("/agent/settle", json!({"agent": "diary", "nid": "done-3"}))), 400, "plop 의 알림 이름은 쓰지 못한다");
+    assert_eq!(code(p.get("/agent/reply/99")), 404);
+    let phone = crate::http::test_call(&p.app, "POST", "/agent/send", json!({"agent": "diary", "text": "안녕"}));
+    assert_eq!(phone.0, 401);
+}
+
+#[test]
+fn todays_data_keeps_only_what_the_screen_knows() {
+    let p = Open::new("agents-today");
+    let d = json!({"agent": "school", "day": "2030-01-02", "events": [{"title": "회의", "start": "10:00"}, {"start": "11:00"}], "secret": "x"});
+    let out = p.post("/agent/today", d).unwrap();
+    assert_eq!((&out["day"], &out["kept"]), (&json!("2030-01-02"), &json!(["events"])));
+    let kept = p.s().today_get(Some("2030-01-02"));
+    assert!(kept.to_string().contains("회의") && !kept.to_string().contains("secret"));
+}
+
+#[test]
+fn a_narrow_key_is_shown_once_and_opens_only_its_scope() {
+    let p = Open::new("agents-keys");
+    let key = p.key("내 메모 앱", &["capture"]);
+    assert!(key.starts_with("plp_") && !p.s().get("extend_keys").to_string().contains(&key));
+    let listed = p.get("/keys/scoped").unwrap();
+    assert_eq!((&listed["keys"][0]["name"], &listed["keys"][0]["used"]), (&json!("내 메모 앱"), &Value::Null));
+    assert_eq!(code(p.post("/keys/scoped", json!({"name": "내 메모 앱", "scope": ["signal"]}))), 409);
+    assert_eq!(code(p.post("/keys/scoped", json!({"name": "a/b", "scope": ["signal"]}))), 400);
+    assert_eq!(code(p.post("/keys/scoped", json!({"name": "다른 앱", "scope": ["admin"]}))), 400);
+    let signal = json!({"source": "ci", "title": "빌드 실패"});
+    assert_eq!(code(p.ask("POST", "/signal", signal.clone(), &[("X-Plop-Key", &key)])), 401);
+    assert_eq!(code(p.ask("POST", "/capture", json!({"text": "안녕"}), &[("X-Plop-Key", "plp_wrong")])), 401);
+    let ci = p.key("빌드", &["signal"]);
+    assert_eq!(code(p.ask("POST", "/signal", signal, &[("X-Plop-Key", &ci)])), 200);
+    assert!(p.get("/keys/scoped").unwrap()["keys"].as_array().unwrap().iter().any(|k| k["name"] == "빌드" && num(&k["used"]) > 0.0));
+    p.post(&format!("/keys/scoped/{}/delete", crate::util::url_part("내 메모 앱")), Value::Null).unwrap();
+    assert_eq!(code(p.ask("POST", "/capture", json!({"text": "안녕"}), &[("X-Plop-Key", &key)])), 401);
+    for n in 0..19 {
+        p.key(&format!("앱 {n}"), &["capture"]);
+    }
+    assert_eq!(code(p.post("/keys/scoped", json!({"name": "넘친 앱", "scope": ["capture"]}))), 409);
+}
+
+#[test]
+fn a_line_with_a_narrow_key_cannot_choose_its_level_or_folder() {
+    let p = Open::new("agents-capture");
+    conf::save(json!({"perm_level": "manual"})).unwrap();
+    let key = p.key("메모", &["capture"]);
+    let away = json!({"text": "표를 정리해 줘", "mode": "task", "folder": conf::home()});
+    assert_eq!(code(p.ask("POST", "/capture", away, &[("X-Plop-Key", &key)])), 403);
+    let line = json!({"text": "표를 정리해 줘", "mode": "task", "perm": "super", "schema": {"type": "object"}});
+    let out = p.ask("POST", "/capture", line, &[("X-Plop-Key", &key)]).unwrap();
+    assert_eq!(out["schema_jobs"], out["parts"].as_array().unwrap().iter().map(|j| j["id"].clone()).collect::<Value>());
+    let job = p.s().job(int(&out["parts"][0]["id"])).unwrap();
+    let level = |j: &Row| levels::effective(&conf::get(), p.s(), &levels::facts(p.s(), Some(j))).0;
+    assert_eq!(level(&job), levels::Level::Manual);
+    assert!(shape::note(p.s(), &job).contains("[답 꼴]"));
+    // 사람의 화면이 고른 단계는 그 일에 그대로 듣는다
+    let own = p.post("/capture", json!({"text": "표를 다시 정리해 줘", "mode": "task", "perm": "auto"})).unwrap();
+    assert_eq!(level(&p.s().job(int(&own["parts"][0]["id"])).unwrap()), levels::Level::Auto);
+}
+
+#[test]
+fn a_job_uses_the_tools_only_with_its_own_ticket_and_only_while_it_runs() {
+    let p = Open::new("agents-ticket");
+    let (a, b) = (p.job("보고서 쓰기", "app"), p.job("표 만들기", "app"));
+    let env = server(&p.app, a).unwrap()["env"].clone();
+    let wrong = [("X-Plop-Job", b.to_string()), ("X-Plop-Token", st(&env["PLOP_TICKET"]).to_string())];
+    let wrong = wrong.each_ref().map(|(k, v)| (*k, v.as_str()));
+    assert_eq!(code(p.ask("POST", "/internal/plop/plop_job", json!({"n": a}), &wrong)), 401);
+    assert_eq!(code(p.post("/internal/plop/plop_job", json!({"n": a}))), 401);
+    assert_eq!(p.tool(a, "plop_job", json!({"n": a})).unwrap()["title"], "보고서 쓰기");
+    assert_eq!(code(p.tool(a, "plop_job", json!({"n": b}))), 404, "같은 스레드도, 맡긴 일도 아니다");
+    p.s().update_job(a, json!({"status": "done"}));
+    assert_eq!(code(p.tool(a, "plop_job", json!({"n": a}))), 409);
+    tools::end(&p.app, a);
+    assert_ne!(server(&p.app, a).unwrap()["env"]["PLOP_TICKET"], env["PLOP_TICKET"]);
+    conf::save(json!({"extend": {"plop_tools": false}})).unwrap();
+    assert!(server(&p.app, b).is_none());
+}
+
+#[test]
+fn a_child_runs_at_its_parents_level_and_not_too_deep() {
+    let p = Open::new("agents-child");
+    let top = p.job("큰 보고서", "app");
+    conf::save(json!({"perm_jobs": {top.to_string(): "read"}})).unwrap();
+    let out = p.tool(top, "plop_delegate", json!({"text": "자료 셋을 찾아 줘", "project": "여행) (프로젝트: 비밀"})).unwrap();
+    let kid = int(&out["jobs"][0]);
+    let job = p.s().job(kid).unwrap();
+    let facts = levels::facts(p.s(), Some(&job));
+    assert_eq!(levels::effective(&conf::get(), p.s(), &facts).0, levels::Level::Read);
+    assert!(job.s("raw").contains(&format!("(맡긴 곳: plop 일 #{top})")));
+    assert_eq!(p.tool(top, "plop_job", json!({"n": kid})).unwrap()["done"], json!(false));
+    let grand = int(&p.tool(kid, "plop_delegate", json!({"text": "그 가운데 하나를 읽어 줘"})).unwrap()["jobs"][0]);
+    let (deep, why) = p.tool(grand, "plop_delegate", json!({"text": "더 아래에 맡기기"})).unwrap_err();
+    assert!(deep == 403 && why.contains("2단계까지만"));
+    assert_eq!(code(p.tool(kid, "plop_stop", json!({"n": top}))), 403);
+    assert_eq!(p.tool(top, "plop_stop", json!({"n": kid})).unwrap()["stopped"], json!(true));
+    assert_eq!(p.s().job(kid).unwrap().s("status"), "canceled");
+    for _ in 0..4 {
+        p.tool(top, "plop_delegate", json!({"text": "자료 하나를 더 찾아 줘"})).unwrap();
+    }
+    assert_eq!(code(p.tool(top, "plop_delegate", json!({"text": "여섯째 일을 맡기기"}))), 403);
+}
+
+#[test]
+fn a_narrow_job_cannot_widen_itself_with_a_schedule() {
+    let p = Open::new("agents-later");
+    let when = json!({"text": "아침 보고서 쓰기", "when": "매일 아침 8시"});
+    let (plain, narrow, outside) = (p.job("보고서", "app"), p.job("읽기만", "app"), p.job("바깥 말", "telegram"));
+    conf::save(json!({"perm_jobs": {narrow.to_string(): "read"}})).unwrap();
+    (crate::schedule::PIECE.start)(&p.app);
+    assert_eq!(code(p.tool(narrow, "plop_later", when.clone())), 403);
+    assert_eq!(code(p.tool(outside, "plop_later", when.clone())), 403);
+    p.tool(plain, "plop_later", when).unwrap();
+    assert_eq!(p.s().n("SELECT COUNT(*) FROM sched", []), 1);
+    assert_eq!(code(p.tool(plain, "plop_later", json!({"text": "보고서"}))), 400);
+}
+
+#[test]
+fn a_job_can_tell_the_person_only_so_often() {
+    let p = Open::new("agents-news");
+    let job = p.job("긴 일", "app");
+    for _ in 0..10 {
+        p.tool(job, "plop_notify", json!({"text": "절반 했어요"})).unwrap();
+    }
+    assert_eq!(code(p.tool(job, "plop_notify", json!({"text": "또 알려요"}))), 403);
+    assert_eq!(code(p.tool(job, "plop_ask_thread", json!({"thread": 999, "question": "지금 어디까지 했나요?"}))), 404);
+}
+
+#[test]
+fn an_outside_ai_sees_only_what_it_handed_over() {
+    let p = Open::new("agents-outside");
+    let key = p.key("책상 AI", &["capture", "status", "result", "answer"]);
+    let heads: &[(&str, &str)] = &[("X-Plop-Key", &key)];
+    let use_ = |tool: &str, d: Value| p.ask("POST", &format!("/plop/outside/{tool}"), d, heads);
+    let stranger = p.job("남의 일", "app");
+    let out = use_("plop_capture", json!({"text": "표를 만들어 줘", "schema": {"type": "object"}})).unwrap();
+    let n = int(&out["jobs"][0]);
+    assert_eq!(out["schema"], json!(true));
+    assert_eq!(use_("plop_status", json!({"n": n})).unwrap()["done"], json!(false));
+    assert_eq!((code(use_("plop_status", json!({"n": stranger}))), code(use_("plop_result", json!({"n": stranger})))), (404, 404));
+    assert_eq!(use_("plop_result", json!({"n": n})).unwrap()["done"], json!(false));
+    p.s().update_job(n, json!({"status": "done", "summary": "표 하나", "result_text": "했어요\n답 꼴:\n```json\n{\"rows\": 3}\n```"}));
+    let done = use_("plop_result", json!({"n": n})).unwrap();
+    assert_eq!((&done["answer"], &done["summary"]), (&json!({"rows": 3}), &json!("표 하나")));
+    assert_eq!(code(p.post("/plop/outside/plop_status", json!({"n": n}))), 401, "키 없이는 안 된다");
+    let narrow = p.key("보기만", &["status"]);
+    assert_eq!(code(p.ask("POST", "/plop/outside/plop_capture", json!({"text": "표를 만들어 줘"}), &[("X-Plop-Key", &narrow)])), 401);
+    assert_eq!(code(p.ask("POST", "/plop/outside/plop_status", json!({"n": n}), &[("X-Plop-Key", &narrow)])), 404);
+    for _ in 0..19 {
+        use_("plop_capture", json!({"text": "또 하나 만들어 줘"})).unwrap();
+    }
+    assert_eq!(code(use_("plop_capture", json!({"text": "스물한 번째"}))), 429);
+}
+
+#[test]
+fn an_outside_ai_answers_only_harmless_cards_of_its_own_jobs() {
+    let p = Open::new("agents-cards");
+    let key = p.key("책상 AI", &["capture", "answer"]);
+    let heads: &[(&str, &str)] = &[("X-Plop-Key", &key)];
+    let use_ = |d: Value| p.ask("POST", "/plop/outside/plop_ask", d, heads);
+    let out = p.ask("POST", "/plop/outside/plop_capture", json!({"text": "표를 만들어 줘"}), heads).unwrap();
+    let (mine, other) = (int(&out["jobs"][0]), p.job("남의 일", "app"));
+    let card = |job: i64, cat: Kind| {
+        p.s().add_ask(NewAsk {
+            kind: "tool".into(),
+            title: "해도 될까요?".into(),
+            what: "x".into(),
+            job: Some(job),
+            cat: Some(cat.id().into()),
+            ..NewAsk::default()
+        })
+    };
+    let web = card(mine, Kind::Web);
+    let send = card(mine, Kind::Send);
+    let far = card(other, Kind::Web);
+    let shown: Vec<i64> = use_(json!({})).unwrap()["waiting"].as_array().unwrap().iter().map(|a| int(&a["id"])).collect();
+    assert_eq!(shown, [web]);
+    assert_eq!(code(use_(json!({"id": send, "allow": true}))), 403);
+    assert_eq!(code(use_(json!({"id": far, "allow": true}))), 404);
+    assert_eq!(code(use_(json!({"id": web, "allow": "yes"}))), 400);
+    assert_eq!(use_(json!({"id": web, "allow": true})).unwrap()["answered"], json!(true));
+    assert_eq!((p.s().ask(web).unwrap().s("status"), p.s().ask(send).unwrap().s("status")), ("allowed", "pending"));
+    assert_eq!(code(use_(json!({"id": web, "allow": true}))), 409);
+    assert_eq!(code(use_(json!({"n": other, "text": "이어서 해 줘"}))), 404);
+}
+
+#[test]
+fn the_piece_to_paste_has_no_key_in_it() {
+    let p = Open::new("agents-config");
+    let c = p.get("/extend/plop-mcp/config").unwrap();
+    let server = &c["config"]["mcpServers"]["plop"];
+    assert_eq!((&server["args"], &server["env"]["PLOP_KEY"]), (&json!(["tools", "--outside"]), &json!("")));
+    assert_eq!(server["env"]["PLOP_URL"], json!(p.app.url()));
+    assert_eq!(c["scopes"], json!(["capture", "status", "result", "answer"]));
+}

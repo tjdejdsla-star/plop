@@ -34,6 +34,7 @@ use std::collections::HashSet;
 
 pub use ask::at_once;
 pub use book::{commands, fits_id, get, last_key, load, root, Addon};
+pub use card::{clean as clean_card, is_day, today as clean_today};
 pub use desk::{delete, purge, trash, update};
 pub use keys::palette;
 pub use plan::{heard, needs, tables, THREADS};
@@ -60,7 +61,6 @@ fn tick(app: &A) {
 
 fn state(app: &A, out: &mut Map<String, Value>) {
     out.insert("addons".into(), book::shown(app));
-    out.insert("brains".into(), json!([])); // 기억을 함께 읽는 다른 AI. 윈도우에는 아직 없다
 }
 
 pub const PIECE: Piece =

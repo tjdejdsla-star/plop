@@ -42,7 +42,7 @@ fn in_time(app: &A, per_min: i64) -> bool {
 
 pub fn receive(app: &A, rq: &Rq) -> Res {
     let (s, d) = (&app.store, rq.json()?);
-    if !fits(s, rq.header("x-plop-key").unwrap_or("")) {
+    if !crate::agents::keys::narrow(app, rq, "signal")? && !fits(s, rq.header("x-plop-key").unwrap_or("")) {
         return bad(401, "키가 맞지 않아요.");
     }
     let c = sources::read(s, "hook");

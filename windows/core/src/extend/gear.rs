@@ -9,6 +9,10 @@ use regex::Regex;
 use std::path::{Path, PathBuf};
 
 const SKILLS: usize = 8;
+/// 일이 plop 에게 다시 부탁하는 서버의 이름
+const PLOP: &str = "plop";
+/// Codex 는 1분쯤 지나면 도구를 끊는다. plop 의 도구는 사용자의 답을 기다릴 때가 있다
+const PATIENCE: u64 = 300;
 /// 필요한 권한의 화면 말
 pub const NEEDS: [(&str, &str); 3] = [("read", "읽기만"), ("write", "만들고 고치기"), ("run", "명령 돌리기")];
 
@@ -49,7 +53,9 @@ pub fn for_job(app: &A, j: &Row, engine: &dyn Engine, cwd: &Path) -> (Gear, Stri
     scopes.extend(facts.thread.map(|t| format!("thread:{t}")));
     scopes.push(format!("job:{}", j.i("id")));
     let text = format!("{}\n{}\n{}", j.s("title"), j.s("raw"), j.s("followup"));
-    gather(&Job { text, scopes, reads_only: level == Level::Read, level: level.label(), engine }, cwd)
+    let (mut gear, note) = gather(&Job { text, scopes, reads_only: level == Level::Read, level: level.label(), engine }, cwd);
+    gear.servers.extend(crate::agents::server(app, j.i("id")).map(|s| (PLOP.to_string(), s)));
+    (gear, note)
 }
 
 fn gather(job: &Job, cwd: &Path) -> (Gear, String) {
@@ -124,6 +130,9 @@ pub fn for_codex(g: &Gear) -> Vec<(String, Value)> {
                 own[to] = c[from].clone();
             }
         }
+        if n == PLOP {
+            own["tool_timeout_sec"] = json!(PATIENCE);
+        }
         (format!("mcp_servers.{n}"), own)
     });
     // Codex 가 모르는 이름을 끄려 하면 설정이 깨졌다고 한다
@@ -193,7 +202,7 @@ mod tests {
     fn each_ai_gets_servers_in_its_own_shape() {
         crate::temp::data("gear");
         write_file(&conf::ai_home().join(".codex/config.toml"), b"[mcp_servers.old]\ncommand = \"x\"\n").unwrap();
-        let servers = json!({"a.b": {"command": "x", "env": {"K": "v"}}, "web": {"url": "https://a.example", "headers": {"H": "v"}}});
+        let mut servers = json!({"a.b": {"command": "x", "env": {"K": "v"}}, "web": {"url": "https://a.example", "headers": {"H": "v"}}});
         let g = Gear { servers: servers.as_object().cloned().unwrap(), off: vec!["old".into(), "unknown".into()], ..Gear::default() };
         assert_eq!(
             for_codex(&g),
@@ -210,6 +219,9 @@ mod tests {
                 {"type": "http", "name": "web", "url": "https://a.example", "headers": [{"name": "H", "value": "v"}]},
             ])
         );
+        servers = json!({"plop": {"command": "plop", "args": ["tools"]}});
+        let g = Gear { servers: servers.as_object().cloned().unwrap(), ..Gear::default() };
+        assert_eq!(for_codex(&g), [("mcp_servers.plop".to_string(), json!({"command": "plop", "args": ["tools"], "tool_timeout_sec": PATIENCE}))]);
     }
 
     #[test]

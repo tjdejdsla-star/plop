@@ -119,7 +119,7 @@ pub struct Rq {
     pub raw: Bytes,
     uri: String,
     query: Vec<(String, String)>,
-    args: Vec<String>,
+    pub(crate) args: Vec<String>,
 }
 
 impl Rq {

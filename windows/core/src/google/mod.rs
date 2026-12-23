@@ -184,7 +184,7 @@ fn act(app: &A, d: &Value) -> Result<Value, Trouble> {
 
 // ---------------------------------------------------------------- 일이 쓰기
 /// 이 기능을 켠 계정이 있고 쉬게 해 두지 않았나.
-fn ready(service: &str) -> bool {
+pub fn ready(service: &str) -> bool {
     !connectors::paused(service) && Book::load().is_ok_and(|b| b.accounts.iter().any(|a| a.has(service)))
 }
 
