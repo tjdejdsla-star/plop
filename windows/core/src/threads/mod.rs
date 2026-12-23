@@ -5,11 +5,9 @@ use crate::prelude::*;
 
 pub mod assign;
 pub mod card;
-mod checks;
 pub mod edit;
 pub mod find;
 pub mod flow;
-pub mod folders;
 pub mod inbox;
 pub mod menu;
 mod need;
@@ -156,19 +154,24 @@ fn start(app: &A) {
     tidy(app);
 }
 
-/// 일이 끝났다: 확인할 것을 내 차례로 올리고 스레드를 새것으로.
-fn finished(app: &A, j: &Row, fin: &crate::store::Finish) {
-    let s = &app.store;
-    if !j.b("parent") && !["review", "quick"].contains(&j.s("kind")) {
-        checks::add(s, j, fin.text.as_deref().unwrap_or(""));
-    }
-    if let Some(t) = of(s, "job", j.i("id")) {
-        s.x("UPDATE threads SET updated=? WHERE id=?", (now(), t));
+/// 일이 끝났다: 그 스레드가 목록 맨 위로 온다.
+fn finished(app: &A, j: &Row, _: &crate::store::Finish) {
+    if let Some(t) = of(&app.store, "job", j.i("id")) {
+        app.store.x("UPDATE threads SET updated=? WHERE id=?", (now(), t));
     }
 }
 
 /// 끝난 일에 이어 시켰다: 앞 차례의 보고를 남기고 새 차례를 적는다. 같은 스레드가 맨 위로 온다.
+/// 멈춘 일은 결과가 남아 있을 때만 앞 차례로 친다. 걸린 시간과 진행 줄이 이때부터 센다.
 pub fn again(s: &Store, j: &Row, text: &str) {
+    let ended = match j.s("status") {
+        "done" => true,
+        "failed" | "canceled" => j.b("summary") || j.b("path"),
+        _ => false,
+    };
+    if !ended {
+        return;
+    }
     results::snapshot(s, j);
     rounds::add_round(s, j.i("id"), text);
     if let Some(t) = of(s, "job", j.i("id")) {

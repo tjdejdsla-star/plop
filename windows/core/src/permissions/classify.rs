@@ -138,7 +138,8 @@ fn disguised(d: &Desk, act: &str, input: &Value) -> Option<Found> {
     static LOOKS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"read|list|info|search|get_file").unwrap());
     let cmd = text(input, "command");
     if !cmd.trim().is_empty() && RUNS.is_match(act) {
-        // 어느 껍질로 도는지 모르니 셋으로 다 보고 가장 조심스러운 것을 고른다. 도구를 거친 명령은 기억하지 않는다
+        // 어느 껍질로, 어느 폴더에서 도는지 모르니 셋으로 다 보고 가장 조심스러운 것을 고른다. 도구를 거친 명령은 기억하지 않는다
+        let d = &Desk { cwd: &d.g.home, ..*d };
         let all = [Shell::Bash, Shell::Power, Shell::Cmd].map(|sh| command::classify(d, sh, cmd).kind);
         return Some(Found::bare(worst(d, &all)));
     }

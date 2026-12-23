@@ -168,9 +168,9 @@ pub fn find(q: &str, photo: bool, limit: usize) -> Value {
     }
     let end = Instant::now() + TIME;
     let ways: &[bool] = if ask.words.is_empty() { &[false] } else { &[false, true] };
-    let mut places = there.iter().map(|t| vec![t.0.clone()]).chain([all]).peekable();
     let mut out = Value::Null;
-    while let Some(roots) = places.next() {
+    // 짚은 폴더부터, 거기 없으면 모든 폴더
+    for roots in there.iter().map(|t| vec![t.0.clone()]).chain([all]) {
         for loose in ways {
             let hits = best(walk(&roots, &ask, *loose, end), *loose);
             let near = *loose && hits.first().is_some_and(|h| h.score.0 < ask.words.len());

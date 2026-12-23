@@ -122,7 +122,7 @@ impl Line {
         let (hwnd, look) = (self.hwnd.get(), self.look.get());
         set(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &(look.dark as i32));
         set(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &DWMWCP_ROUND);
-        set(hwnd, DWMWA_BORDER_COLOR, &rgb(if look.dark { (0x3A, 0x3A, 0x3A) } else { (0xD8, 0xD8, 0xD8) }));
+        set(hwnd, DWMWA_BORDER_COLOR, &rgb(rim(look)));
         // SAFETY: 새로 만든 것을 쓰고 앞의 것은 버린다
         unsafe {
             let dpi = GetDpiForWindow(hwnd);
@@ -219,6 +219,10 @@ impl Line {
             let dc = BeginPaint(hwnd, &mut p);
             let all = win::inside(hwnd);
             FillRect(dc, &all, self.brush.get());
+            // 그림자를 꺼 둔 PC 에서도 흰 화면 위에서 테두리가 보이게
+            let edge = CreateSolidBrush(rgb(rim(look)));
+            FrameRect(dc, &all, edge);
+            let _ = DeleteObject(edge.into());
             let mut say: Vec<u16> = self.say.borrow().encode_utf16().collect();
             if !say.is_empty() {
                 SelectObject(dc, self.small.get().into());
@@ -239,6 +243,15 @@ fn paper(look: Look) -> (u8, u8, u8) {
         (0x1D, 0x1D, 0x1D)
     } else {
         (0xFF, 0xFF, 0xFF)
+    }
+}
+
+/// 테두리.
+fn rim(look: Look) -> (u8, u8, u8) {
+    if look.dark {
+        (0x3A, 0x3A, 0x3A)
+    } else {
+        (0xD8, 0xD8, 0xD8)
     }
 }
 

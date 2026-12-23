@@ -381,8 +381,8 @@ pub fn filter_state(s: &Store, out: &mut Map<String, Value>) {
     if threads.is_empty() && names.is_empty() {
         return;
     }
-    let jobs = format!("SELECT i.ref FROM thread_items i JOIN threads t ON t.id=i.thread WHERE i.kind='job' AND t.deleted_at IS NOT NULL AND t.state='hidden'");
-    let jobs: HashSet<i64> = s.q(&jobs, []).iter().map(|r| r.i("ref")).collect();
+    let jobs = "SELECT i.ref FROM thread_items i JOIN threads t ON t.id=i.thread WHERE i.kind='job' AND t.deleted_at IS NOT NULL AND t.state='hidden'";
+    let jobs: HashSet<i64> = s.q(jobs, []).iter().map(|r| r.i("ref")).collect();
     let gone = |d: &Value| {
         let id = d["id"].as_i64().or(d["job"].as_i64());
         id.is_some_and(|i| jobs.contains(&i)) || d["topic"].as_str().is_some_and(|t| names.contains(t))

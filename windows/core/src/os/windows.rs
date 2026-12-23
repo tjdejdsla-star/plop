@@ -18,6 +18,7 @@ use windows_sys::Win32::System::Power::*;
 use windows_sys::Win32::System::Registry::*;
 use windows_sys::Win32::System::SystemInformation::*;
 use windows_sys::Win32::System::Threading::*;
+use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows_sys::Win32::UI::Shell::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -66,6 +67,22 @@ pub fn parent(pid: u32) -> Option<u32> {
         (Some(up), Some(me)) if up > me => None,
         _ => Some(up),
     }
+}
+
+pub fn started(pid: u32) -> Option<u64> {
+    let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+    let (mut made, mut gone, mut kernel, mut user) = (zero, zero, zero, zero);
+    // SAFETY: 보기만 하는 손잡이를 열어 시각을 받고 바로 닫는다
+    let ok = unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let ok = GetProcessTimes(h, &mut made, &mut gone, &mut kernel, &mut user);
+        CloseHandle(h);
+        ok
+    };
+    (ok != 0).then(|| (made.dwHighDateTime as u64) << 32 | made.dwLowDateTime as u64)
 }
 
 pub fn processes() -> Vec<super::Process> {

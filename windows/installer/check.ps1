@@ -28,6 +28,17 @@ public static class Win {
   [DllImport("dwmapi")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out R r, int n);
   [DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, out R r);
   [DllImport("user32")] public static extern bool SetWindowPos(IntPtr h, IntPtr z, int x, int y, int w, int t, uint f);
+  [DllImport("kernel32")] static extern IntPtr OpenThread(uint a, bool b, int id);
+  [DllImport("kernel32")] static extern int GetThreadDescription(IntPtr h, out IntPtr name);
+  [DllImport("kernel32")] static extern IntPtr LocalFree(IntPtr p);
+  [DllImport("kernel32")] static extern bool CloseHandle(IntPtr h);
+  public static string ThreadName(int id) {
+    var h = OpenThread(0x1000, false, id);
+    if (h == IntPtr.Zero) return "";
+    IntPtr p; GetThreadDescription(h, out p); CloseHandle(h);
+    var s = Marshal.PtrToStringUni(p); LocalFree(p);
+    return s;
+  }
   // 알림을 눌렀을 때 윈도우가 하는 일과 같다: 이름(CLSID)으로 plop 을 찾아(없으면 켜서) 무엇을 눌렀는지 알린다
   [ComImport, Guid("53E31837-6600-4A81-9395-75CFFE746F94"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
   interface IEar { void Activate([MarshalAs(UnmanagedType.LPWStr)] string app, [MarshalAs(UnmanagedType.LPWStr)] string args, IntPtr data, uint count); }
@@ -87,6 +98,9 @@ function Measure-Plop($label, $goalMb, $goalThreads) {
     $webMb = [math]::Round((($web | Measure-Object WorkingSetPrivate -Sum).Sum ?? 0) / 1MB, 1)
     Row "$label · 몸통 메모리" "$mb MB (맡아 둔 것 $private MB)" $(if ($goalMb) { "< $goalMb MB" }) (-not $goalMb -or $mb -lt $goalMb)
     Row "$label · 몸통 스레드" $p.Threads.Count $(if ($goalThreads) { "< $goalThreads" }) (-not $goalThreads -or $p.Threads.Count -lt $goalThreads)
+    # 이름이 없는 것은 윈도우가 만든 것(COM, 알림)과 main
+    $names = $p.Threads | ForEach-Object { [Win]::ThreadName($_.Id) } | Group-Object | Sort-Object Name | ForEach-Object { "$(if ($_.Name) { $_.Name } else { '(이름 없음)' }) $($_.Count)" }
+    Write-Host "     $label · 스레드: $($names -join ', ')"
     Row "$label · 화면 프로그램" "$($web.Count) 개, $webMb MB"
     return $web.Count
 }
@@ -223,6 +237,20 @@ try { [Win]::Press('open=set'); $w = Wait-For { (Window) -ne [IntPtr]::Zero } 20
 Row '꺼져 있을 때 알림을 누름' $(if ($w -ge 0) { '켜지고 창이 열림' } else { '안 열림' }) '' ($w -ge 0)
 Start-Sleep 5
 Shot '6-알림으로-열림' (Window)
+
+# ---- AI 가 부르는 허용 통로(plop.exe gate). 창 프로그램이지만 표준 입출력으로 답해야 한다
+$how = [Diagnostics.ProcessStartInfo]::new($exe, 'gate')
+$how.UseShellExecute = $false
+$how.RedirectStandardInput = $how.RedirectStandardOutput = $true
+$gate = [Diagnostics.Process]::Start($how)
+$gate.StandardInput.WriteLine('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}')
+$gate.StandardInput.Flush()
+$line = $gate.StandardOutput.ReadLineAsync()
+$answered = $line.Wait(5000) -and $line.Result -like '*"result"*'
+$gate.StandardInput.Close()
+$ended = $gate.WaitForExit(5000)
+if (-not $ended) { $gate.Kill() }
+Row 'plop.exe gate' "답함 $answered, 입력이 닫히면 끝남 $ended" '' ($answered -and $ended)
 
 # ---- 화면 부품(WebView2)이 없으면 알려 주고 브라우저로 연다
 Start-Process $exe -ArgumentList '--quit' -Wait

@@ -1,0 +1,187 @@
+//! 정하기, 카드, 답 기다리기. 저장소만 진짜이고 AI 는 부르지 않는다.
+use super::super::judge::{self, decide_on};
+use super::super::{memory, Call, Verdict};
+use super::windows;
+use crate::app::{App, A};
+use crate::store::{memory_store, NewJob};
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+struct Bench {
+    app: A,
+    job: i64,
+    conf: Arc<Value>,
+    _rt: tokio::runtime::Runtime,
+}
+
+fn bench(conf: Value) -> Bench {
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+    let app = App::with(rt.handle().clone(), memory_store());
+    let job = app.store.add_job(NewJob { raw: "올리기".into(), title: "올리기".into(), status: "running".into(), ..NewJob::default() });
+    Bench { app, job, conf: Arc::new(conf), _rt: rt }
+}
+
+impl Bench {
+    fn by(&self, job: i64, tool: &str, input: Value) -> Verdict {
+        decide_on(&self.app, &Call { job: Some(job), tool, input: &input }, None, self.conf.clone(), windows()).verdict
+    }
+    fn run(&self, cmd: &str) -> Verdict {
+        self.by(self.job, "PowerShell", json!({"command": cmd}))
+    }
+    fn card(&self, cmd: &str) -> i64 {
+        match self.run(cmd) {
+            Verdict::Ask(id) => id,
+            v => panic!("{cmd}: 카드가 아니라 {v:?}"),
+        }
+    }
+    fn note(&self, id: i64) -> String {
+        self.app.store.ask(id).unwrap().s("note").to_string()
+    }
+    fn remember(&self, id: i64) {
+        let a = self.app.store.ask(id).unwrap();
+        memory::add(&self.app.store, &memory::split(a.s("sig")), a.s("title"), a.s("what"), a.s("cat"));
+    }
+}
+
+fn denied(v: &Verdict) -> &str {
+    match v {
+        Verdict::Deny(m) => m,
+        v => panic!("막지 않았어요: {v:?}"),
+    }
+}
+
+#[test]
+fn reading_passes_and_leaves_a_line() {
+    let b = bench(json!({}));
+    assert_eq!(b.run("Get-ChildItem"), Verdict::Allow);
+    let a = b.app.store.one("SELECT * FROM asks", []).unwrap();
+    assert_eq!((a.s("status"), a.s("note"), a.s("tool_name")), ("allowed", "자동 허용", "PowerShell"));
+}
+
+#[test]
+fn deleting_is_refused_with_another_way() {
+    let b = bench(json!({}));
+    let v = b.run("Remove-Item build -Recurse");
+    assert!(denied(&v).contains("_정리대기"), "{v:?}");
+}
+
+#[test]
+fn a_remembered_command_is_not_asked_again() {
+    let b = bench(json!({}));
+    let id = b.card("npm run build");
+    assert!(b.app.store.decide(id, true, None));
+    b.remember(id);
+    assert_eq!(b.run("npm run build"), Verdict::Allow);
+    // 같은 이름표에 다른 것을 붙이면 새 것만큼 다시 묻는다
+    b.card("npm run build; node other.js");
+    b.card("npm install left-pad");
+}
+
+#[test]
+fn a_grant_for_one_job_stays_in_that_job() {
+    let b = bench(json!({}));
+    let id = b.card("winget install ffmpeg");
+    memory::grant(&b.app.store, b.job, &["cat:install".into()]);
+    assert_eq!(b.run("winget install ffmpeg"), Verdict::Allow);
+    let other = b.app.store.add_job(NewJob { raw: "다른 일".into(), title: "다른 일".into(), ..NewJob::default() });
+    assert!(matches!(b.by(other, "PowerShell", json!({"command": "winget install ffmpeg"})), Verdict::Ask(_)));
+    assert_eq!(b.app.store.ask(id).unwrap().s("cat"), "install");
+}
+
+#[test]
+fn what_cannot_be_read_is_never_granted_for_the_job() {
+    let b = bench(json!({}));
+    memory::grant(&b.app.store, b.job, &["cat:command".into()]);
+    b.card("& $env:X");
+}
+
+#[test]
+fn a_blocked_kind_and_the_line_of_life_hold_at_every_level() {
+    for level in ["basic", "manual", "auto", "super"] {
+        let b = bench(json!({"perm_level": level, "perm_review": {"off": true}}));
+        denied(&b.run("Stop-Process -Name claude"));
+        assert!(!matches!(b.run("Set-Content $env:APPDATA\\plop\\config.json '{}'"), Verdict::Allow), "{level}: plop 의 설정");
+        assert!(!matches!(b.run("Remove-Item build"), Verdict::Allow), "{level}: 지우기");
+    }
+    let b = bench(json!({"perm_level": "auto", "permissions": {"web": "block"}, "perm_review": {"off": true}}));
+    denied(&b.run("iwr https://example.com"));
+}
+
+#[test]
+fn reading_only_changes_nothing() {
+    let b = bench(json!({"perm_level": "read"}));
+    assert_eq!(b.run("Get-ChildItem"), Verdict::Allow);
+    denied(&b.run("'x' > 작업실\\a.txt"));
+    denied(&b.run("npm run build"));
+    denied(&b.by(b.job, "Write", json!({"file_path": "D:\\Work\\작업실\\a.md", "content": "x"})));
+}
+
+#[test]
+fn super_asks_only_what_matters_and_only_once_each() {
+    let b = bench(json!({"perm_level": "super"}));
+    assert_eq!(b.run("npm run build"), Verdict::Allow);
+    assert_eq!(b.run("'x' > $HOME\\a.txt"), Verdict::Allow);
+    for cmd in ["git push origin main", "Remove-Item build", "Get-Content .env", "npm run deploy", "Set-ExecutionPolicy Bypass"] {
+        let id = b.card(cmd);
+        let a = b.app.store.ask(id).unwrap();
+        assert_eq!((a.s("kind"), a.s("sig")), ("중요한 작업", ""), "{cmd}");
+        b.app.store.decide(id, true, None);
+        b.card(cmd); // 한 번 허용해도 다음에 다시 묻는다
+    }
+}
+
+#[test]
+fn auto_leaves_secrets_alone() {
+    let b = bench(json!({"perm_level": "auto", "perm_review": {"off": true}}));
+    assert!(denied(&b.run("Get-Content .env")).contains("비밀 파일"));
+    assert_eq!(b.run("winget install ffmpeg"), Verdict::Allow);
+}
+
+#[test]
+fn the_level_of_a_job_wins() {
+    let mut b = bench(json!({}));
+    b.conf = Arc::new(json!({"perm_level": "auto", "perm_jobs": {b.job.to_string(): "read"}, "perm_review": {"off": true}}));
+    denied(&b.run("npm run build"));
+}
+
+#[test]
+fn a_refusal_and_a_late_answer_reach_the_ai() {
+    let b = bench(json!({}));
+    let id = b.card("git push");
+    b.app.store.decide(id, false, Some("내일 올려요"));
+    assert!(judge::wait(&b.app, id).unwrap_err().ends_with("사용자의 말: 내일 올려요"));
+    let id = b.card("git push");
+    b.app.store.x("UPDATE asks SET expires=1 WHERE id=?", [id]);
+    assert_eq!(judge::wait(&b.app, id).unwrap_err(), super::super::EXPIRED);
+}
+
+#[test]
+fn a_card_goes_away_with_its_job() {
+    let b = bench(json!({}));
+    let id = b.card("git push");
+    b.app.store.update_job(b.job, json!({"status": "canceled"}));
+    judge::tick(&b.app);
+    assert_eq!(b.app.store.ask(id).unwrap().s("status"), "expired");
+    assert_eq!(b.note(id), "");
+}
+
+#[test]
+fn the_card_speaks_plainly() {
+    let b = bench(json!({}));
+    let a = b.app.store.ask(b.card("git push origin main")).unwrap();
+    let card = b.app.store.ask_card(&a);
+    assert_eq!(card["title"], "바깥으로 보내도 될까요");
+    assert_eq!(card["does"], json!(["깃 저장소에 올리기(push)"]));
+    assert_eq!(card["if_yes"], "내용이 이 PC 밖으로 나가요. 보낸 것은 되돌리기 어려워요.");
+    assert_eq!(card["detail"], "git push origin main");
+    assert_eq!(card["remember"], true);
+}
+
+#[test]
+fn a_pass_is_used_once() {
+    let b = bench(json!({}));
+    memory::pass_give(&b.app.store, "Bash", "{}", 1, None);
+    assert!(!memory::pass_take(&b.app.store, "Bash", "{\"a\":1}"));
+    assert!(memory::pass_take(&b.app.store, "Bash", "{}"));
+    assert!(!memory::pass_take(&b.app.store, "Bash", "{}"));
+}

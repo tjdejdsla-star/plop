@@ -40,20 +40,24 @@ pub enum Trouble {
 impl App {
     /// 저장소를 열고 조각을 붙인다. 주소는 아직 열지 않는다.
     pub fn new(rt: tokio::runtime::Handle) -> Result<A, String> {
-        let bus = Arc::new(Bus::default());
-        let store = Store::open(&conf::data().join("plop.db"), bus.clone()).map_err(|e| format!("자료 파일을 열지 못했어요: {e}"))?;
+        let store = Store::open(&conf::data().join("plop.db"), Arc::new(Bus::default())).map_err(|e| format!("자료 파일을 열지 못했어요: {e}"))?;
         crate::threads::tables(&store);
-        Ok(Arc::new(App {
-            store,
+        Ok(App::with(rt, store))
+    }
+
+    /// 이미 연 저장소에 조각을 붙인다(시험은 저마다의 저장소로 부른다).
+    pub fn with(rt: tokio::runtime::Handle, store: Store) -> A {
+        Arc::new(App {
             router: pieces::router(),
-            bus,
+            bus: store.bus.clone(),
+            store,
             rt,
             born: now(),
             port: AtomicU16::new(0),
             closing: AtomicBool::new(false),
             bag: RwLock::default(),
             turn: Mutex::new(0),
-        }))
+        })
     }
 
     pub fn port(&self) -> u16 {

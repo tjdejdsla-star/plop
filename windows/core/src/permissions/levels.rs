@@ -54,12 +54,13 @@ impl Level {
             Level::Auto => ("알아서 끝까지", "묻지 않고 끝까지 해요. 설치나 바깥으로 보내기처럼 조심할 일은 검토 AI 가 먼저 보고 정해요. 지울 건 지우는 대신 따로 옮겨 두고, 비밀 파일은 건너뛰고, 운영 서버는 읽기만 해요. plop 의 권한 설정을 바꿀 때만 물어요.", "설치와 외부 전송은 AI가 먼저 검토해요."),
             Level::Super => ("중요한 일만 확인", "다른 폴더의 파일 수정, 실행, 일반 설치까지 바로 진행해요. 원본 삭제, 인증 정보, 결제·외부 전송, 운영 서버와 보안 설정 변경은 확인해요. PC 접근 권한은 직접 허용해야 해요.", "다른 폴더의 파일도 수정할 수 있어요. 모든 변경을 되돌릴 수 있는 건 아니에요."),
         };
-        let mut v = json!({"id": self.id(), "label": self.label(), "tag": hint, "desc": desc});
-        if !warn.is_empty() {
-            v["warn"] = json!(warn);
-        }
+        let mut v = json!({"id": self.id(), "label": self.label(), "tag": hint});
         if self == Level::Super {
             v["icon"] = json!("super");
+        }
+        v["desc"] = json!(desc);
+        if !warn.is_empty() {
+            v["warn"] = json!(warn);
         }
         v["hint"] = json!(hint);
         v

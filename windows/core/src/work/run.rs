@@ -9,7 +9,7 @@ use crate::store::Row;
 use crate::util::*;
 use serde_json::{json, Value};
 
-const AFTER_LIMIT: &str = "사용 한도 때문에 멈췄던 일이다. 하던 데서 이어서 끝까지 해 줘.";
+pub const AFTER_LIMIT: &str = "사용 한도 때문에 멈췄던 일이다. 하던 데서 이어서 끝까지 해 줘.";
 const LOST_FOLDER: &str = "작업 폴더가 이동했거나 바뀌었어요. ‘폴더 찾기’에서 다시 골라 주세요.";
 
 pub fn run(app: &A, jid: i64, first: Result<Choice, NoAi>) {

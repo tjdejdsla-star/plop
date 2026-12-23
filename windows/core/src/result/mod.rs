@@ -5,9 +5,10 @@
 //!   files   결과 파일 찾기와 내주기              page    글을 한 장짜리 페이지로
 //!   thumbs  작은 미리 보기                       shots   고친 앱의 전후 화면
 //!   show    결과에서 보일 것 고르기              done    끝난 일을 화면에 보일 모양으로
-//!   checks  내가 확인할 것
+//!   checks  내가 확인할 것                          changes 일이 git 폴더에서 바꾼 파일
 //!   serve   결과를 보여 주는 주소                  rewrite 가벼운 AI 로 보고를 고쳐 쓰고 다음 걸음 채우기
 pub mod blocks;
+mod changes;
 pub mod checks;
 pub mod done;
 pub mod files;
@@ -137,8 +138,10 @@ pub fn report_rule() -> String {
 pub const PIECE: Piece = Piece { name: "result", routes: serve::routes, state: done::state, finishing: rewrite::finishing, finished, ..Piece::NONE };
 
 fn finished(app: &A, j: &Row, f: &Finish) {
+    crate::route::learn::forget(app);
     checks::finished(app, j, f);
     rewrite::finished(app, j, f);
+    changes::finished(app, j);
 }
 
 #[cfg(test)]
