@@ -111,14 +111,15 @@ async function editing(t) {
 }
 
 async function putting(t) {
-  await t.check('메모 보관: 목록에서 빠지고, 알림의 되돌리기로 돌아옴', async () => {
+  await t.check('메모 보관: 목록으로 돌아와 그 줄이 빠지고, 알림의 되돌리기로 다시 나옴', async () => {
     await jot(t, '화분 물 주기');
     await open(t, '화분 물 주기');
     await more(t, '보관');
+    await t.gone(row('화분 물 주기'));
+    await t.sees(row('벽지 고르기'));
     await t.press(`${TOAST} >> text=되돌리기`);
     await t.until(async () => (await memoOf(t, '화분')).state === 'kept', '되돌려지지 않았어요');
-    await goTab(t, 'memo');
-    await t.sees(row('화분 물 주기'));
+    await t.sees(row('화분 물 주기'), 12);
   });
   await t.check('보관 칸: 보관한 메모가 있고, 다시 담기를 누르면 담아 둠으로 돌아옴', async () => {
     await open(t, '화분 물 주기');
@@ -157,10 +158,11 @@ async function handing(t) {
     await t.sees(one('remind'));
     await t.until(async () => !(await memoOf(t, '책장')).remind, '알림이 거둬지지 않았어요');
   });
-  await t.check('plop 이 지은 단추로 맡기기: 적용함으로 옮겨 가고, 스레드 보기로 그 대화가 열림', async () => {
+  await t.check('plop 이 지은 단추로 맡기기: 읽던 메모가 그대로 있고, 스레드 보기로 그 대화가 열리고, 되돌릴 수 있음', async () => {
     await open(t, '책장 정리');
     await t.press(one('apply'));
     await t.until(async () => (await memoOf(t, '책장')).state === 'applied', '맡겨지지 않았어요');
+    await t.sees(`${PANE} .mm h2:has-text("책장 정리")`);
     await t.press(one('open'), { timeout: 15000 });
     await t.sees(`${PANE} .th-pg`);
     await t.press(`${PANE} ${act('back')}`);
