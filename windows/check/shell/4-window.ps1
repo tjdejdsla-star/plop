@@ -100,7 +100,7 @@ Check '글 칸에서 오른쪽 누르기: 글을 다루는 것만 나오고 새�
     Start-Sleep 2
     $r = [Win]::Rect((Window))
     $had = @([Win]::Tops('Chrome_WidgetWin_1'))
-    [Win]::Type('안녕')
+    [Win]::Write('안녕')
     $part = $UI::FromHandle((Window)).FindAll($Tree::Descendants, [System.Windows.Automation.PropertyCondition]::new($UI::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)) | Where-Object { -not $_.Current.IsOffscreen } | Select-Object -First 1
     Must $part '글 칸을 찾지 못했어요'
     Click-Part (Window) $part -Right
