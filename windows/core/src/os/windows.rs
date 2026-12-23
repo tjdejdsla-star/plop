@@ -12,6 +12,7 @@ use windows_sys::Win32::Storage::FileSystem::{
     FILE_FLAG_BACKUP_SEMANTICS,
 };
 use windows_sys::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
+use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
 use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
 use windows_sys::Win32::System::Power::*;
 use windows_sys::Win32::System::Registry::*;
@@ -53,6 +54,12 @@ pub fn windowed() -> std::collections::HashSet<u32> {
     // SAFETY: 이 함수가 끝나기 전에 모두 불리고, 그동안 out 은 여기 있다
     unsafe { EnumWindows(Some(see), std::ptr::from_mut(&mut out) as LPARAM) };
     out
+}
+
+/// 다른 프로그램이 plop 을 따로 떼어 켰으면 "Ctrl+C 를 흘려듣는다"가 물려 있고, 터미널에서 도는 것에게까지 내려간다. 그것을 푼다.
+pub fn hear_ctrl_c() {
+    // SAFETY: 이 프로그램의 표시 하나만 바꾼다
+    unsafe { SetConsoleCtrlHandler(None, 0) };
 }
 
 pub fn end(pid: u32) -> Result<(), String> {
@@ -246,15 +253,8 @@ pub fn idle() -> Option<f64> {
     known.then(|| f64::from(ticks.wrapping_sub(last.dwTime)) / 1000.0)
 }
 
+/// 사람이 제 바탕 화면을 보고 있지 않은가. 잠근 뒤에도 로그인 정보가 "풀림"으로 남는 윈도우가 있어 두 가지로 묻는다.
 pub fn locked() -> bool {
-    use windows_sys::Win32::System::RemoteDesktop::*;
-    let (mut at, mut size) = (std::ptr::null_mut(), 0);
-    // SAFETY: 이 로그인의 상태를 받아 읽고 바로 돌려준다. 받은 자리는 크기를 보고서야 읽는다
-    unsafe {
-        if WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTSSessionInfoEx, &mut at, &mut size) == 0 {
-            return false;
-        }
-        let whole = size as usize >= size_of::<WTSINFOEXW>();
     said_locked() || on_another_desktop()
 }
 
@@ -269,6 +269,14 @@ fn on_another_desktop() -> bool {
 }
 
 fn said_locked() -> bool {
+    use windows_sys::Win32::System::RemoteDesktop::*;
+    let (mut at, mut size) = (std::ptr::null_mut(), 0);
+    // SAFETY: 이 로그인의 상태를 받아 읽고 바로 돌려준다. 받은 자리는 크기를 보고서야 읽는다
+    unsafe {
+        if WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTSSessionInfoEx, &mut at, &mut size) == 0 {
+            return false;
+        }
+        let whole = size as usize >= size_of::<WTSINFOEXW>();
         let shut = whole && {
             let info = at.cast::<WTSINFOEXW>().read_unaligned();
             info.Level == 1 && info.Data.WTSInfoExLevel1.SessionFlags as u32 == WTS_SESSIONSTATE_LOCK
