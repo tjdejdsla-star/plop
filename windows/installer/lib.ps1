@@ -64,10 +64,20 @@ function Find-In($h, [string[]]$names, [double]$seconds = 15) {
     return $script:found
 }
 function Press-In($h, [string[]]$names, [double]$seconds = 15) {
-    $b = Find-In $h $names $seconds
-    if (-not $b) { return $false }
-    $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-    return $true
+    for ($i = 0; $i -lt 3; $i++) {
+        $b = Find-In $h $names $seconds
+        if (-not $b) { return $false }
+        try {
+            $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            return $true
+        } catch {
+            # 화면이 막 바뀌는 사이였다. 단추가 사라졌으면 눌린 것이고, 남아 있으면 다시 누른다
+            Write-Host "누르다 어긋남($names): $_"
+            Start-Sleep 1
+            if (-not (Find-In $h $names 1)) { return $true }
+        }
+    }
+    return $false
 }
 
 # ---- 찍기. 창 하나(그림자를 뺀 진짜 테두리) 또는 화면 전체
