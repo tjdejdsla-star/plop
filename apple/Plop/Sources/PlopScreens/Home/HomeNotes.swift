@@ -4,11 +4,13 @@ import PlopStore
 import SwiftUI
 
 /// 쓰는 칸 바로 위의 조용한 줄들: 막힌 까닭, 아직 못 보낸 말, 앞의 답을 기다리는 말.
-struct HomeNotes: View {
-    let plop: Plop
+public struct HomeNotes: View {
+    private let plop: Plop
     @Environment(\.go) private var go
 
-    var body: some View {
+    public init(plop: Plop) { self.plop = plop }
+
+    public var body: some View {
         VStack(spacing: 6) {
             if Taste.isMac, let words = HomeState.words(plop) { NoteLine(words) { EmptyView() } }
             if let block = plop.home.block {

@@ -13,9 +13,10 @@ if [ -z "$PLOP_CORE" ]; then
         cargo build --release --manifest-path "$SRCROOT/../windows/Cargo.toml" -p plop-core --bin plop-core --bin plop-cli
     PLOP_CORE="$built/release/plop-core"
 fi
-mkdir -p "$inside/Helpers" "$inside/Library/LaunchAgents"
+# 터미널의 plop 명령은 본체 곁의 bin 에 있어야 본체가 찾아 잇는다(windows/core/src/cli)
+mkdir -p "$inside/Helpers/bin" "$inside/Library/LaunchAgents"
 cp -f "$PLOP_CORE" "$inside/Helpers/plop-core"
-cp -f "$(dirname "$PLOP_CORE")/plop-cli" "$inside/Helpers/plop"
+cp -f "$(dirname "$PLOP_CORE")/plop-cli" "$inside/Helpers/bin/plop"
 sed "s/APP_ID/$PRODUCT_BUNDLE_IDENTIFIER/g" "$SRCROOT/Mac/core.plist" >"$inside/Library/LaunchAgents/$PRODUCT_BUNDLE_IDENTIFIER.core.plist"
 
 if [ "$CODE_SIGNING_ALLOWED" = NO ] || [ -z "$EXPANDED_CODE_SIGN_IDENTITY" ]; then
@@ -34,4 +35,4 @@ sign() {
     codesign --force --options runtime --timestamp=none --sign "$EXPANDED_CODE_SIGN_IDENTITY" "$@"
 }
 sign --entitlements "$may" "$inside/Helpers/plop-core"
-sign "$inside/Helpers/plop"
+sign "$inside/Helpers/bin/plop"

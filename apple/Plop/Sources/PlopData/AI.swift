@@ -1,7 +1,7 @@
 import Foundation
 
 /// 어느 AI 인가. 색 점은 이것 하나로 정한다.
-public enum AI: String, Sendable, Hashable, CaseIterable {
+public enum AI: String, Sendable, Hashable, Codable, CaseIterable {
     case claude, codex, gemini
     /// 내 컴퓨터 안에서 도는 것과 손수 더한 것.
     case local

@@ -3,7 +3,7 @@ import SwiftUI
 /// 파일 하나를 화면의 줄로 펼친 것. 줄마다 뷰 하나라 수만 줄이어도 보이는 것만 만든다.
 nonisolated enum ChangeRow: Sendable, Identifiable {
     /// 뭉치 사이에 건너뛴 곳
-    case gap(id: Int, skipped: Int, heading: String?)
+    case gap(id: Int, skipped: Int, heading: String?, hunk: Int)
     case line(id: Int, Patch.Line)
     case pair(id: Int, Patch.Line?, Patch.Line?)
     case note(id: Int, String)
@@ -11,7 +11,16 @@ nonisolated enum ChangeRow: Sendable, Identifiable {
 
     var id: Int {
         switch self {
-        case .gap(let id, _, _), .line(let id, _), .pair(let id, _, _), .note(let id, _), .pictures(let id, _): id
+        case .gap(let id, _, _, _), .line(let id, _), .pair(let id, _, _), .note(let id, _), .pictures(let id, _): id
+        }
+    }
+
+    /// 이 줄에 든 코드의 줄. 나란히 볼 때는 둘일 수 있다.
+    var lines: [Patch.Line] {
+        switch self {
+        case .line(_, let l): [l]
+        case .pair(_, let a, let b): a == b ? [a].compactMap(\.self) : [a, b].compactMap(\.self)
+        default: []
         }
     }
 
@@ -30,9 +39,9 @@ nonisolated enum ChangeRow: Sendable, Identifiable {
         case .text: break
         }
         var end = 1
-        for hunk in file.hunks {
+        for (i, hunk) in file.hunks.enumerated() {
             let skipped = max(0, hunk.old - end)
-            if skipped > 0 || hunk.heading != nil { add { .gap(id: $0, skipped: skipped, heading: hunk.heading) } }
+            if skipped > 0 || hunk.heading != nil || file.hunks.count > 1 { add { .gap(id: $0, skipped: skipped, heading: hunk.heading, hunk: i) } }
             if beside { for (a, b) in pairs(hunk.lines) { add { .pair(id: $0, a, b) } } } else { for l in hunk.lines { add { .line(id: $0, l) } } }
             end = hunk.old + hunk.lines.count { $0.kind != .added }
         }

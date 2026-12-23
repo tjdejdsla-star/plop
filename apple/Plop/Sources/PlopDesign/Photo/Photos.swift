@@ -7,6 +7,8 @@ public actor Photos {
     private let load: @Sendable (String) async -> Data?
     private let kept: NSCache<NSString, Kept>
     private var working: [String: Task<CGImage?, Never>] = [:]
+    /// 그림마다 마지막으로 푼 크기. 다른 크기를 푸는 동안 이것을 먼저 보인다.
+    private var sizes: [String: Int] = [:]
 
     /// room 은 풀어 둔 그림이 차지해도 되는 크기(MB).
     public init(room: Int = 96, load: @escaping @Sendable (String) async -> Data?) {
@@ -28,8 +30,16 @@ public actor Photos {
         working[key] = task
         let image = await task.value
         working[key] = nil
-        if let image { kept.setObject(Kept(image), forKey: key as NSString, cost: image.bytesPerRow * image.height) }
+        if let image {
+            kept.setObject(Kept(image), forKey: key as NSString, cost: image.bytesPerRow * image.height)
+            sizes[id] = pixels
+        }
         return image
+    }
+
+    /// 크기가 달라도 이미 풀어 둔 것. 새로 가져오지 않는다.
+    public func ready(_ id: String) -> CGImage? {
+        sizes[id].flatMap { kept.object(forKey: "\($0) \(id)" as NSString)?.image }
     }
 
     /// 큰 그림을 다 풀지 않고 필요한 크기로 바로 읽는다.

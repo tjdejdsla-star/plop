@@ -1,0 +1,76 @@
+import Foundation
+import PlopData
+
+/// 실시간 현황이 보이는 것. 일이 여럿이어도 현황은 하나다.
+public nonisolated struct DoingState: Codable, Hashable, Sendable {
+    public enum Phase: String, Codable, Sendable { case working, asking, done }
+
+    public struct Act: Codable, Hashable, Sendable, Identifiable {
+        public var id: String
+        public var label: String
+        public var isBest: Bool
+    }
+
+    public var phase = Phase.working
+    /// 하는 일의 이름, 내 차례면 물음.
+    public var title = ""
+    /// 지금 걸음, 내 차례면 어느 일인지.
+    public var line: String?
+    public var ai: AI?
+    public var done = 0
+    public var steps = 0
+    /// 하는 중인 일과 내 차례의 수.
+    public var works = 0
+    public var turns = 0
+    /// 여기서 바로 답할 수 있는 물음.
+    public var ask: String?
+    public var acts: [Act] = []
+
+    public init() {}
+
+    /// 하는 중도 내 차례도 없으면 nil.
+    public init?(_ glance: Glance) {
+        (works, turns) = (glance.works.count, glance.asks.count)
+        // 막힌 일의 물음은 하는 중인 일보다 급하다
+        if let ask = glance.asks.first {
+            (phase, title, line, ai) = (.asking, ask.text, ask.title, ask.ai)
+            (self.ask, acts) = (ask.id, ask.acts.map { Act(id: $0.id, label: $0.label, isBest: $0.isBest) })
+        } else if let work = glance.works.first {
+            (title, line, ai) = (work.title, work.now, work.ai)
+        } else {
+            return nil
+        }
+        if let work = glance.works.first { (done, steps) = (work.done, work.steps.count) }
+    }
+
+    /// 다 끝났을 때의 모습.
+    public static func over(_ glance: Glance, after last: DoingState) -> DoingState {
+        var state = DoingState()
+        state.phase = .done
+        state.title = glance.makes.first?.line ?? last.title
+        state.line = glance.makes.first?.title
+        state.ai = last.ai
+        return state
+    }
+
+    /// 밀어 넣은 소식에 빠진 칸이 있어도 읽는다. 하나라도 못 읽으면 iOS 가 그 소식을 버린다.
+    public init(from decoder: any Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        phase = (try? box.decode(Phase.self, forKey: .phase)) ?? .working
+        title = (try? box.decode(String.self, forKey: .title)) ?? ""
+        line = try? box.decode(String.self, forKey: .line)
+        ai = try? box.decode(AI.self, forKey: .ai)
+        done = (try? box.decode(Int.self, forKey: .done)) ?? 0
+        steps = (try? box.decode(Int.self, forKey: .steps)) ?? 0
+        works = (try? box.decode(Int.self, forKey: .works)) ?? 0
+        turns = (try? box.decode(Int.self, forKey: .turns)) ?? 0
+        ask = try? box.decode(String.self, forKey: .ask)
+        acts = (try? box.decode([Act].self, forKey: .acts)) ?? []
+    }
+
+    /// 여럿일 때 아래에 적는 셈.
+    var tally: String? {
+        guard works + turns > 1 else { return nil }
+        return [turns > 0 ? say("내 차례 \(turns)") : nil, works > 0 ? say("하는 중 \(works)") : nil].compactMap(\.self).joined(separator: " · ")
+    }
+}

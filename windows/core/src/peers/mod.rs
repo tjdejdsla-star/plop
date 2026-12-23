@@ -58,7 +58,9 @@ async fn look(mine: noise::Raw, to: &Place) -> (Value, Option<Place>) {
         let count = |k: &str| inbox[k].as_array().map_or(0, Vec::len);
         let line = |phase: &str, x: &Value| json!({"id": x["id"], "title": x["title"], "phase": phase, "sub": x["sub"]});
         let rows = |k: &'static str| inbox[k].as_array().cloned().unwrap_or_default().into_iter().map(move |x| line(k, &x));
-        let items: Vec<Value> = rows("me").chain(rows("new")).take(ITEMS).collect();
+        let running = |x: Value| json!({"id": x["id"], "title": x["title"], "phase": "run", "sub": x["sub"]});
+        let runs = inbox["running"].as_array().cloned().unwrap_or_default().into_iter().map(running);
+        let items: Vec<Value> = rows("me").chain(runs).chain(rows("new")).take(ITEMS).collect();
         let running = inbox["running"].as_array().map_or_else(|| i64::from(health["worker"] == "busy"), |r| r.len() as i64);
         Ok::<Value, Miss>(json!({
             "online": true, "at": now(), "via": far.via, "version": health["version"], "computer": health["computer"],

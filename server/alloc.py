@@ -16,6 +16,7 @@
 이 파일은 순수한 계산만 한다 (파일·시계·서버를 직접 보지 않는다). 값은 worker 가 모아 req 에 실어 준다.
 """
 from __future__ import annotations
+import re
 
 FLAGS = ("feel", "risk")                # 일의 모습에 덧붙는 표시 (jobs.uses 칸에 함께 적는다)
 EFFORT_LABEL = {"low": "낮음", "medium": "보통", "high": "높음", "xhigh": "아주 높음", "max": "최대"}
@@ -125,13 +126,16 @@ def step_of(tab, model, effort=""):
 def stats(rows, tabs):
     """끝난 일들의 기록을 (엔진 종류, 일의 종류, 손맛, 난이도, 단계) 별로 모은다.
 
-    rows  [{"kind": 엔진 종류, "need", "feel", "lv", "model", "effort", "step"?, "marks": "done,redo,…"}]
+    rows  [{"kind": 엔진 종류, "need", "feel", "lv", "model", "effort", "step"?, "day"?, "marks": "done,redo,…"}]
+          표에 since(이 표를 쓰기 시작한 날)가 있으면 그 앞의 기록은 세지 않는다: 단계 번호와 모델이 지금과 다르다
     tabs  {엔진 종류: 분배표}
     → {(엔진 종류, need, feel(0|1), lv, 단계): {"n", "bad", "good"}}  need·feel 을 뭉친 줄((종류, need, None, lv, 단계), (종류, None, None, lv, 단계))도 함께.
     """
     out = {}
     for r in rows or []:
         tab = (tabs or {}).get(r.get("kind"))
+        if str(r.get("day") or "~") < str((tab or {}).get("since") or ""):
+            continue
         step = r.get("step")
         if step is None:
             step = step_of(tab, r.get("model"), r.get("effort"))
@@ -182,6 +186,11 @@ def learned(hist, kind, need, feel, lv, step, can_down=False):
 
 
 # ------------------------------------------------------------ 단계 고르기
+def named(name, models):
+    """표에 적힌 이름에 맞는 지금의 모델. 새 판이 자주 나오는 AI 는 표에 가족 이름("astra")만 적는다: 그 이름이 든 첫 모델. 없으면 ""."""
+    return name if name in models else next((m for m in models if name and name.lower() in m.lower()), "")
+
+
 def _i(v, d=0):
     try:
         return int(v)
@@ -216,10 +225,11 @@ def plan(tab, req, kind="", models=None):
 
     if req.get("quick") and isinstance(tab.get("quick"), dict):   # 가벼운 부탁: 기다리는 사람이 있다
         q = tab["quick"]
-        return {"step": 0, "base": 0, "model": q.get("model") or steps[0].get("model"), "effort": q.get("effort") or "",
+        name = q.get("model") or steps[0].get("model")
+        return {"step": 0, "base": 0, "model": (named(name, models) if models else "") or name, "effort": q.get("effort") or "",
                 "trace": [{"k": "quick", "t": "바로 답할 가벼운 부탁이라", "d": 0}]}
 
-    base_map = tab.get("base") or {"2": 0, "3": 1, "4": 2}
+    base_map = dict(tab.get("base") or {"2": 0, "3": 1, "4": 2}, **((tab.get("base_by_kind") or {}).get(need) or {} if req.get("role") != "review" else {}))   # 남의 계획을 읽고 고치기만 하는 자리는 보통 출발점 그대로
     step = _i(base_map.get(str(lv)), 1)
     note("level", {2: "쉬운 일이라", 3: "보통 난이도라", 4: "어려운 일이라"}[lv])
     if heavy and lv >= 3 and need in (tab.get("heavy_up") or []) and step < work_top:
@@ -236,9 +246,9 @@ def plan(tab, req, kind="", models=None):
     if top and lv >= _i(top.get("level"), 4):
         kinds = top.get("kinds") or []
         gate = (heavy and need in kinds) or (feel and (heavy or need in kinds))
-    if gate:
+    if gate and step != top_step:
+        note("top", "어렵고 섬세한 설계·디자인이라 가장 센 단계로" if feel else "어렵고 큰 설계·판단이라 가장 센 단계로", top_step - step)
         step = top_step
-        note("top", "어렵고 섬세한 설계·디자인이라 가장 큰 모델로" if feel else "어렵고 큰 설계·판단이라 가장 큰 모델로", 1)
     base = step
 
     # 지난 결과: 이런 일을 이 단계에서 자주 다시 했으면 올리고, 아껴야 할 때 깨끗했던 종류는 한 칸 내려 본다
@@ -263,8 +273,8 @@ def plan(tab, req, kind="", models=None):
         if step > tcap:
             step = tcap                          # 빠듯하면 맨 위 노력은 쓰지 않는다
         if pst in ("crit", "reserve") and not risk:
-            # 어려운 일과 손맛으로 갈리는 일은 모델을 내리지 않는다 (모델이 결과를 가르는 일이라 노력만 줄인다)
-            floor = _i((tab.get("pace") or {}).get("crit_hard"), tcap) if (lv >= 4 or feel) else _i((tab.get("pace") or {}).get("crit_normal"), max(0, tcap - 1))
+            # 어려운 일, 크고 길게 이어지는 일, 손맛으로 갈리는 일은 모델을 내리지 않는다 (모델이 결과를 가르는 일이라 노력만 줄인다)
+            floor = _i((tab.get("pace") or {}).get("crit_hard"), tcap) if (lv >= 4 or feel or heavy) else _i((tab.get("pace") or {}).get("crit_normal"), max(0, tcap - 1))
             if lv <= 2:
                 floor = 0
             step = min(step, floor)
@@ -277,9 +287,9 @@ def plan(tab, req, kind="", models=None):
             step = rf
             note("risk", "잘못되면 되돌리기 어려운 일이라 가볍게 하지 않고", 1)
 
-    # 지금 이 일을 다시 하는 중: 한 번에 한 칸씩 올린다 (먼저 노력, 그다음 모델). 어려운 일만 가장 큰 모델까지
+    # 지금 이 일을 다시 하는 중: 한 번에 한 칸씩 올린다 (먼저 노력, 그다음 모델). 어려운 일만 맨 끝 단계(top.redo)까지
     if redo:
-        limit = top_step if (top and _i(req.get("level"), lv) >= _i(top.get("stuck_level"), 4)) else work_top
+        limit = _i(top.get("redo"), top_step) if (top and _i(req.get("level"), lv) >= _i(top.get("stuck_level"), 4)) else work_top
         was = step
         step = min(max(step, base) + redo, limit if limit is not None else len(steps) - 1)
         if step > was:
@@ -295,21 +305,12 @@ def plan(tab, req, kind="", models=None):
         return s
 
     s = at(step)
-    if models:   # 지금 내놓지 않는 모델이면 가까운 아래 단계, 없으면 공통 줄
-        ok = lambda m: m in models
-        if not ok(s.get("model")):
-            if ok(steps[step].get("model")):
-                s = dict(steps[step])
-            else:
-                for i in list(range(step - 1, -1, -1)) + list(range(step + 1, len(steps))):
-                    if ok(at(i).get("model")):
-                        s, step = at(i), i
-                        break
-                    if ok(steps[i].get("model")):
-                        s, step = dict(steps[i]), i
-                        break
-                else:
-                    return None
+    if models:   # 지금 내놓지 않는 모델이면 공통 줄, 그것도 없으면 가까운 아래 단계
+        got = [(i, c, named(c.get("model") or "", models)) for i in [step, *range(step - 1, -1, -1), *range(step + 1, len(steps))] for c in (at(i), steps[i])]
+        step, s, name = next((g for g in got if g[2]), (step, None, ""))
+        if not s:
+            return None
+        s = dict(s, model=name)
     return {"step": step, "base": base, "model": s.get("model") or "", "effort": s.get("effort") or "", "trace": trace}
 
 
@@ -324,16 +325,20 @@ def why(a, model_label=""):
     what = model_label or a.get("model") or ""
     eff = EFFORT_LABEL.get(a.get("effort") or "", "")
     what = ("%s %s" % (what, eff)).strip() if eff and what else what
-    tail = "%s%s 해요." % (what, "으로" if _batchim(what) == 1 else "로") if what else "해요."
+    tail = "%s%s 해요." % (what, "으로" if batchim(what) == 1 else "로") if what else "해요."
     return "%s %s" % (t["t"], tail)
 
 
-def _batchim(word):
-    ch = (word or " ").rstrip()[-1:]
-    if not ("가" <= ch <= "힣"):
-        return 0
-    j = (ord(ch) - 0xAC00) % 28
-    return 0 if j == 0 else (2 if j == 8 else 1)
+def batchim(word):
+    """마지막 소리의 받침(뒤에 붙일 조사를 고를 때): 없으면 0, ㄹ 2, 나머지 1. 영어와 숫자는 읽는 소리대로 본다(Neon 네온 1, Sol 솔 2, Opus 오푸스 0, 5.6 육 1)."""
+    w = (word or "").rstrip()
+    ch = w[-1:]
+    if "가" <= ch <= "힣":
+        j = (ord(ch) - 0xAC00) % 28
+        return 0 if j == 0 else (2 if j == 8 else 1)
+    if ch.isdigit():
+        return {"0": 1, "3": 1, "6": 1, "1": 2, "7": 2, "8": 2}.get(ch, 0)
+    return 2 if re.search(r"[a-z]l$|le$", w) else 1 if re.search(r"[a-z][nm]e?$|ng$|[aeiou][ckpbt]$", w) else 0
 
 
 # ------------------------------------------------------------ 값 어림 (기록에서)

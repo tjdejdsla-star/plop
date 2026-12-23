@@ -32,6 +32,7 @@ extension API {
         case prefix(String)
         case commit(String)
         case asksPull(Bool)
+        case engine(String?)
 
         /// 비우면 내가 정한 것을 걷어서 저장소에 적힌 대로 돌아간다.
         var body: JSON {
@@ -41,6 +42,7 @@ extension API {
             case .prefix(let text): ["branch_prefix": text.isEmpty ? nil : .string(text)]
             case .commit(let text): ["commit": text.isEmpty ? nil : .string(text)]
             case .asksPull(let on): ["pr": on ? "ask" : "never"]
+            case .engine(let id): ["engine": JSON(id)]
             }
         }
     }

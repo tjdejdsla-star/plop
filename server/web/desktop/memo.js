@@ -73,7 +73,7 @@ const seeMemo=()=>{
  const {key,id}=X.pick;ME.edit=null;const m=key==='memo'&&memoOf(id);
  if(m?.fresh){m.fresh=false;ME.seen.add(m.id);post('/memos/'+id+'/seen',undefined,8000).catch(()=>{})}
 };
-const memoAgain=()=>reload(()=>mmBusy,memoLoad),sugAgain=()=>reload(()=>sgBusy,sugLoad);
+const memoAgain=()=>reload(memoRead.busy,memoLoad),sugAgain=()=>reload(sugRead.busy,sugLoad);
 const memoPost=(m,what,body={})=>post('/memos/'+m.id+'/'+what,body,15000).then(r=>{if(r?.ok===false){const e=new Error(r.why||'하지 못했어요');e.plop=true;throw e}memoAgain();return r});
 const DONE={apply:'맡겼어요',other:'맡겼어요',remind:'내일 알려 드릴게요',later:'나중에 다시 꺼낼게요',fold:'보관했어요',unfold:'다시 담았어요',unapply:'되돌렸어요',unremind:'알림을 취소했어요',delete:'지웠어요'};
 /* 앞의 것을 보내는 동안 누른 것도 버리지 않고 이어서 한다. 같은 것을 두 번 누르면 한 번만 */

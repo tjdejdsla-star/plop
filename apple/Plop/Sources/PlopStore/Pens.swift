@@ -59,6 +59,12 @@ public nonisolated struct Branching: Hashable, Sendable {
     public var mode = Line.Mode.auto
     /// 내가 고른 AI. 고르지 않았으면 plop 이 정한다.
     public var seat: Engines.Seat?
+    /// 같은 일을 따로 맡겨 견줄 AI 들. 둘 이상이면 `seat` 대신 이것을 쓴다.
+    public var rivals: [Engines.Seat] = []
+    /// 견주는 데 드는 사용량은 AI 의 수만큼이다. 본체도 넷까지만 받는다.
+    public nonisolated static let mostRivals = 4
+    /// 일을 할 다른 컴퓨터. nil 이면 여기.
+    public var mac: String?
     public var level: Level?
     public var project: String?
     public var folder: WorkFolder?
@@ -127,6 +133,8 @@ public nonisolated struct Branching: Hashable, Sendable {
         line.engine = seat?.engine
         line.model = seat?.model
         line.effort = seat?.effort
+        if rivals.count > 1 { line.race = rivals.map(\.key) }
+        line.mac = mac
         line.level = level?.rawValue
         line.folder = folder
         line.start = start?.id
@@ -139,7 +147,8 @@ public nonisolated struct Branching: Hashable, Sendable {
 
     private func aim(_ line: inout Line) {
         switch target {
-        case .home, .new: break
+        case .home: break
+        case .new: line.isNew = true
         case .thread(let id): line.thread = id
         case .room(let name): line.project = name
         case .job(let id): line.job = id
@@ -157,6 +166,8 @@ public nonisolated struct Branching: Hashable, Sendable {
         folder = nil
         start = nil
         branch = nil
+        rivals = []
+        mac = nil
         if case .home = target { project = nil }
     }
 }

@@ -4,12 +4,21 @@ import PlopData
 extension Plop {
     // MARK: 스레드
 
-    /// 고정, 이름, 프로젝트처럼 작업실과 열린 스레드가 함께 보이는 것을 바꾼다.
+    /// 고정, 이름, 프로젝트처럼 작업실과 프로젝트 카드와 열린 스레드가 함께 보이는 것을 바꾼다.
     private func change(_ thread: Int, _ call: Call, row: @escaping (inout Bench) -> Void, card: @escaping (inout Chat) -> Void) {
         act(
             call,
             threads.bench.cover { rows in
                 if let i = rows.firstIndex(where: { $0.id == thread }) { row(&rows[i]) }
+            },
+            projects.cards.cover { projects in
+                for p in projects.indices {
+                    guard let i = projects[p].threads.firstIndex(where: { $0.id == thread }) else { continue }
+                    projects[p].threads[i].project = projects[p].name
+                    card(&projects[p].threads[i])
+                    // 옮겨 간 스레드는 이 카드의 것이 아니다
+                    if projects[p].threads[i].project != projects[p].name { projects[p].threads.remove(at: i) }
+                }
             },
             threads.cover(thread, card))
     }
@@ -62,6 +71,8 @@ extension Plop {
     }
 
     public func delete(threads ids: [Int]) {
+        // 되돌리면 다음에 열 때 다시 남는다
+        for id in ids { threads.keep.save(id, nil) }
         hide(ids, ids.count == 1 ? say("스레드를 지웠어요") : say("스레드 \(ids.count)개를 지웠어요"), API.all(.delete, threads: ids))
     }
 
@@ -72,6 +83,9 @@ extension Plop {
             text, call,
             threads.bench.cover { rows in rows.removeAll { gone.contains($0.id) } },
             threads.archived.cover { rows in rows.removeAll { gone.contains($0.id) } },
+            projects.cards.cover { projects in
+                for i in projects.indices { projects[i].threads.removeAll { gone.contains($0.id) } }
+            },
             work.inbox.cover { inbox in
                 inbox.results.removeAll { $0.chat.map { gone.contains($0.id) } ?? false }
                 inbox.later.removeAll { gone.contains($0.id) }

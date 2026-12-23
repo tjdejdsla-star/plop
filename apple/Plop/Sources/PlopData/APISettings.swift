@@ -178,14 +178,9 @@ extension API {
     public static func merge(job: Int) -> Call { post("/site/\(job)/merge", patience: 120) }
     public static func drop(job: Int, deletesBranch: Bool) -> Call { post("/site/\(job)/drop", ["branch": .bool(deletesBranch)], patience: 60) }
     public static func undoMerge(job: Int) -> Call { post("/site/\(job)/undo", patience: 60) }
-    public static func undo(job: Int, file: String) -> Call { post("/site/\(job)/revert-file", ["path": .string(file), "confirm": true], patience: 60) }
 
     public static let gitHub = Query<GitHub>(get("/gh"))
     public static func pulls(job: Int) -> Query<[Pull]> { .list(get("/site/\(job)/pr", patience: 40), at: "prs") }
-    public static func openPull(job: Int, title: String?, body: String?, isDraft: Bool) -> Call {
-        post("/site/\(job)/pr", ["confirm": true, "title": JSON(title), "body": JSON(body), "draft": .bool(isDraft)], patience: 120)
-    }
-    public static func mergePull(job: Int) -> Call { post("/site/\(job)/pr/merge", ["confirm": true], patience: 120) }
 }
 
 // MARK: - 그림과 파일의 몸

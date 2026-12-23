@@ -69,6 +69,8 @@ public struct Photo: View {
 
     private func fetch() async {
         guard pixels > 0 else { return }
+        // 폭이 조금 달라져 다시 푸는 동안 빈 자리가 보이지 않게
+        if let ready = await photos.ready(id) { picture = ready }
         let found = await photos.image(id, pixels: pixels)
         guard !Task.isCancelled else { return }
         withAnimation(.easeOut(duration: 0.15)) {

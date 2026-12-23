@@ -50,10 +50,12 @@ export async function run(t) {
       await t.give('화분 이름 지어 줘');
       await t.give('책상 정리 순서 써 줘');
       await t.press('#offp [data-off=retry]');
-      await t.press('#offp [data-off=why]');
-      await t.sees('#off-info[open]');
-      await t.keys('Escape');
-      await t.gone('#off-info[open]');
+      for (const shut of [() => t.keys('Escape'), () => t.press('#off-info >> text=닫기')]) {
+        await t.press('#offp [data-off=why]');
+        await t.sees('#off-info[open]');
+        await shut();
+        await t.gone('#off-info[open]');
+      }
     } finally {
       await t.page.context().setOffline(false);
     }
@@ -65,9 +67,8 @@ export async function run(t) {
     await ask(t, '빵집 찾아 줘');
     await press(t, '결과 보기', 40);
     await t.sees(/가까운 빵집은 둘이에요/);
-    const said = t.find('#shB .sh-said').first();
-    if (await said.count()) await t.press('#shB >> text=AI 가 남긴 말 보기').catch(() => {});
-    await t.press('#shB >> text=접기');
+    const fold = '#shB .sh-said > button';   // 볼 파일이 없는 결과는 AI 의 말을 처음부터 펼쳐 둔다
+    for (const name of ['접기', 'AI 가 남긴 말 보기', '접기']) await t.press(`${fold} >> text=${name}`);
     await t.press('#shB >> text=AI 바꿔 다시 하기');
     await t.sees('#shF >> text=이 설정으로 다시 하기');
     await t.press('#shF >> text=닫기');

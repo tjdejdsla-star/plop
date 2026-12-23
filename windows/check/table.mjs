@@ -15,7 +15,7 @@ for (const b of books) {
     const row = a.rows.get(r.what) || a.rows.set(r.what, { ok: 0, why: new Set() }).get(r.what);
     r.ok ? row.ok++ : row.why.add(`${b.round}번째: ${r.why}`);
   }
-  for (const l of b.left) a.left.set(l.what || l.button, l.why);
+  for (const l of b.left) a.left.set(l.what, l.why);
 }
 const cell = s => String(s).replaceAll('|', '\\|').replaceAll('\n', ' ');
 const lines = ['| 화면 | 단추와 기능 | 된 번 | |', '|---|---|---|---|'];

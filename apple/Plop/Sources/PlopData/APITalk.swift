@@ -69,6 +69,15 @@ public struct Line: Sendable, Equatable, Identifiable, Codable {
     /// @ 로 가리킨 것들.
     public var refs: [Ref]
     public var at: Date
+    /// 같은 일을 따로 맡겨 견줄 AI 들("claude", "gemini:모델"). 둘 이상일 때만 견준다.
+    public var race: [String]?
+    /// 물음이어도 새 스레드로.
+    public var isNew: Bool?
+    /// 붙여 둔 다른 컴퓨터의 이름, 또는 덜 바쁜 데서 하라는 `Line.anyMac`.
+    public var mac: String?
+
+    public static let anyMac = "auto"
+    var isRace: Bool { (race?.count ?? 0) > 1 }
 
     public init(
         _ text: String, mode: Mode = .auto, files: [Attachment] = [], thread: Int? = nil, job: Int? = nil, project: String? = nil,
@@ -98,7 +107,13 @@ public struct Line: Sendable, Equatable, Identifiable, Codable {
         if let thread { out["thread"] = .int(thread) }
         if let job { out["about"] = .int(job) }
         if let project { out["room"] = .string(project) }
-        if let engine { out["engine"] = .string(model.map { "\(engine):\($0)" } ?? engine) }
+        if isRace {
+            out["engines"] = JSON(race ?? [])
+        } else if let engine {
+            out["engine"] = .string(model.map { "\(engine):\($0)" } ?? engine)
+        }
+        if isNew == true, thread == nil { out["new"] = true }
+        if let mac { out["mac"] = .string(mac) }
         if let folder { out["folder"] = folder.body }
         if let level { out["perm"] = .string(level) }
         if let effort { out["effort"] = .string(effort.rawValue) }
@@ -122,6 +137,8 @@ public struct Sent: Readable {
     public var parts: [Part]
     /// 지금 하는 답이 끝나면 보낸다.
     public var isHeld: Bool
+    /// 다른 컴퓨터가 받았으면 그 이름. 그때 위의 번호들은 모두 그쪽 것이다.
+    public var mac: String?
 
     public init?(_ json: JSON) {
         guard case .object = json else { return nil }
@@ -130,6 +147,7 @@ public struct Sent: Readable {
         thread = json["thread"].ref
         parts = json["parts"].list.compactMap { p in p.ref.map { Part(job: $0, thread: p["thread"].ref, title: p["title"].line) } }
         isHeld = json["held"].on
+        mac = json["mac"].line
     }
 }
 
@@ -164,7 +182,14 @@ extension API {
     public static func send(_ line: Line) -> Query<Sent> {
         if let job = line.change { return Query(change(job: job, line.text)) }
         // 사진과 영상이 붙으면 폰에서 올리는 데 오래 걸린다
-        return Query(post("/capture", line.body, patience: line.files.isEmpty ? 30 : 300))
+        return Query(post(line.isRace ? "/race" : "/capture", line.body, patience: line.files.isEmpty ? 30 : 300))
+    }
+
+    /// 쓰는 중인 답을 여기까지로 멈춘다. 지금까지 쓴 글은 남는다.
+    public static func stop(talk: Int) -> Call { post("/talk/\(talk)/stop") }
+    /// 말과 답, 거기서 나온 일을 다른 스레드로. `thread` 가 nil 이면 새 스레드로. 답은 옮겨 간 스레드.
+    public static func move(talk: Int, to thread: Int?) -> Query<Int> {
+        Query(post("/talk/\(talk)/move", thread.map { ["thread": .int($0)] } ?? ["new": true])) { $0["thread"].ref }
     }
 
     /// 말이 하나로 이어지는 것을 끊고 새로 시작한다.

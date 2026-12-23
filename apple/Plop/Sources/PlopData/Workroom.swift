@@ -91,6 +91,8 @@ public struct Rules: Readable {
     public var commit: String?
     /// 끝나면 올릴지 묻는다. 아니면 묻지 않는다.
     public var asksPull: Bool
+    /// 따로 고르지 않은 일을 먼저 맡을 AI. 없으면 plop 이 정한다.
+    public var engine: String?
     /// 저장소의 규칙 파일을 읽지 못한 까닭.
     public var fault: String?
 
@@ -102,6 +104,7 @@ public struct Rules: Readable {
         prefix = rules["branch_prefix"].text
         commit = rules["commit"].text
         asksPull = rules["pr"].text != "never"
+        engine = rules["engine"].text
         fault = json["repo_error"].line
     }
 }

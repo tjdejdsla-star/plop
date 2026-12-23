@@ -71,6 +71,8 @@ public nonisolated struct Patch: Sendable, Equatable {
 }
 
 nonisolated extension Patch {
+    @concurrent public static func read(_ changes: PlopData.Changes) async -> Patch { Patch(served: changes.served) }
+
     /// 본체의 답. 묶음마다의 patch 와 파일 목록을 합친다. 길어서 잘린 파일도 이름은 보인다.
     public init(served json: JSON) {
         var found: [String: File] = [:], cut = Set<String>()

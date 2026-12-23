@@ -39,6 +39,7 @@ fn r_one(app: &A, rq: &Rq) -> Res {
         items = lay::lay(&finish::Desk { app, page: &page, need: &need }, &history, items);
         d["cards"] = json!(3);
     }
+    crate::talk::race::tag(s, &mut items);
     d["items"] = json!(items);
     d["origin"] = json!(origin(s, &t));
     d["links"] = crate::gitpr::links::of(s, id);

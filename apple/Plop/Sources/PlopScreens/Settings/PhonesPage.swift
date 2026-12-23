@@ -141,15 +141,15 @@ private struct PeersPart: View {
     }
 
     @ViewBuilder private var items: some View {
-        let all = plop.gear.peerItems.value?.filter { !$0.isHere } ?? []
+        let all = plop.work.afar.value ?? []
         if !all.isEmpty {
             SettingGroup(say("그 컴퓨터의 소식")) {
                 ForEach(all) { item in
-                    Row(item.title, sub: [item.computer, item.isTurn ? say("내 차례") : say("새 결과")].joined(separator: " · "))
+                    Row(item.title, sub: "\(item.mac) · \(item.phase.name)")
                 }
             }
         }
-        Color.clear.frame(height: 0).task { await plop.gear.peerItems.watch() }.accessibilityHidden(true)
+        Color.clear.frame(height: 0).task { await plop.work.afar.watch() }.accessibilityHidden(true)
     }
 }
 
@@ -164,7 +164,7 @@ private struct PeerLine: View {
     }
 
     private var line: String {
-        guard peer.isOn else { return peer.fault ?? say("닿지 않아요") }
+        guard peer.isOnline else { return peer.fault ?? say("닿지 않아요") }
         let parts = [peer.running > 0 ? say("하는 중 \(peer.running)") : nil, peer.turns > 0 ? say("내 차례 \(peer.turns)") : nil].compactMap(\.self)
         return parts.isEmpty ? say("쉬는 중") : parts.joined(separator: " · ")
     }

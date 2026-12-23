@@ -131,7 +131,6 @@ extension API {
     public static func forget(device: String) -> Call { post("/link/devices/\(escape(device))/forget") }
 
     public static let peers = Query<[Peer]>.list(get("/peers"), at: "peers")
-    public static let peerItems = Query<[PeerItem]>.list(get("/peers/all"), at: "items")
     public static func add(peer code: String) -> Call { post("/peers", ["qr": .string(code)], patience: 40) }
     public static func forget(peer: String) -> Call { post("/peers/\(escape(peer))/forget") }
 }

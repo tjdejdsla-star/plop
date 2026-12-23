@@ -31,6 +31,15 @@ fn read(out: &str) -> Vec<Commit> {
     out.split('\u{1e}').filter_map(one).collect()
 }
 
+/// 두 자리 사이의 커밋, 새것부터. 합친 커밋은 뺀다.
+pub fn between(dir: &Path, range: &str) -> Vec<Value> {
+    let out = git(dir).text(&["log", "--no-merges", "-n", "100", FORM, range]).unwrap_or_default();
+    read(&out)
+        .into_iter()
+        .map(|c| json!({"sha": c.sha, "who": c.who, "at": c.at, "title": MARK.replace(&c.title, "").trim_start_matches([':', ' ']).to_string()}))
+        .collect()
+}
+
 /// 폴더의 길이나 프로젝트의 이름이 가리키는 폴더.
 fn place(s: &Store, repo: &str) -> Option<PathBuf> {
     let given = conf::expand(repo);

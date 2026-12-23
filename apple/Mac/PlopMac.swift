@@ -10,6 +10,7 @@ import SwiftUI
         // 사진 찍기로 켜졌으면 그 화면만 보이지 않는 자리에 띄운다(tools/shot.sh)
         if let shot = Shot.current {
             let computers = Trial.computers()
+            if let posed = Posed(shot.name, computers) { return shot.run { Again(computers) { posed } } }
             return shot.run {
                 Again(computers) {
                     let studio = Studio(Place(shot.name) ?? .home)
@@ -24,17 +25,19 @@ import SwiftUI
 
 struct PlopMac: App {
     @NSApplicationDelegateAdaptor private var tend: Tend
-    @State private var computers = Here.computers()
-    @State private var studio = Here.studio()
 
     var body: some Scene {
+        let (computers, studio) = (tend.computers, tend.studio)
         Window("plop", id: MacRoot.name) {
             MacRoot(computers: computers, studio: studio)
+                .environment(tend.outside?.keeper)
+                .environment(tend.outside?.updater)
+                .environment(\.macHand, MacHand(restart: tend.outside.map { outside in { await outside.keeper.restart() } }, switches: tend.outside == nil ? [] : [LoginItem.knob]))
                 .frame(minWidth: 720, minHeight: 520)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1240, height: 820)
-        .commands { Menus(main: studio, computers: computers) }
+        .commands { Menus(main: studio, computers: computers, doors: tend.doors) }
 
         WindowGroup("plop", id: ThreadWindow.name, for: Int.self) { $thread in
             if let thread {
@@ -64,6 +67,15 @@ enum Here {
         if let place = Trial.place { return Studio(place) }
         #endif
         return Studio(kept: .standard)
+    }
+
+    /// 본체를 켜고 메뉴 막대, 노치, 알림을 세우는 것. 시험판은 사람의 화면과 로그인 항목을 건드리지 않는다.
+    static func outside(_ computers: Computers, _ doors: Doors, menu: @escaping () -> NSMenu) -> Outside? {
+        #if DEBUG
+        nil
+        #else
+        Outside(computers: computers, doors: doors, menu: menu, folder: core)
+        #endif
     }
 
     private static let core = URL.applicationSupportDirectory.appending(path: "plop")

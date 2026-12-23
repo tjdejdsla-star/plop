@@ -1,3 +1,4 @@
+import PlopGlance
 import PlopScreens
 import UserNotifications
 
@@ -9,10 +10,17 @@ nonisolated final class Bell: NSObject, UNUserNotificationCenterDelegate {
     init(_ opened: @escaping @MainActor @Sendable (Knock) -> Void) { self.opened = opened }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
-        let knock = response.actionIdentifier == UNNotificationDefaultActionIdentifier ? Knock(notice: response.notification.request.content.userInfo) : nil
+        let content = response.notification.request.content
+        let act = NoticeAct(rawValue: response.actionIdentifier)
+        let isOpened = response.actionIdentifier == UNNotificationDefaultActionIdentifier || act == .view
+        let knock = isOpened ? Knock(notice: content.userInfo) : nil
+        let reply = act.flatMap { NoticeReply($0, content.userInfo, text: (response as? UNTextInputNotificationResponse)?.userText) }
+        if act == .later { center.add(Self.again(content), withCompletionHandler: nil) }
         nonisolated(unsafe) let done = completionHandler
+        nonisolated(unsafe) let shown = content
         Task { @MainActor [opened] in
             if let knock { opened(knock) }
+            if let reply, case .failed(let why) = await reply.give() { Self.slip(why, shown) }
             done()
         }
     }
@@ -20,6 +28,21 @@ nonisolated final class Bell: NSObject, UNUserNotificationCenterDelegate {
     /// 앱을 보고 있으면 화면이 이미 말해 준다. 알림 센터에만 남긴다.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler(.list)
+    }
+
+    /// 10분 뒤에 똑같이 한 번 더.
+    private static func again(_ content: UNNotificationContent) -> UNNotificationRequest {
+        UNNotificationRequest(identifier: "later-\(UUID().uuidString)", content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 600, repeats: false))
+    }
+
+    /// 답이 가지 못했다. 누르면 그 물음이 열린다.
+    private static func slip(_ why: String, _ content: UNNotificationContent) {
+        let note = UNMutableNotificationContent()
+        note.title = say("답을 전하지 못했어요")
+        note.body = why
+        note.userInfo = content.userInfo
+        note.threadIdentifier = content.threadIdentifier
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "slip-\(UUID().uuidString)", content: note, trigger: nil), withCompletionHandler: nil)
     }
 
     static func clear(_ names: [String]) async {

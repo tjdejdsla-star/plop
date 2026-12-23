@@ -6,19 +6,20 @@ import PlopWater
 import SwiftUI
 
 /// 물 말풍선 속의 답. 테두리와 그림자는 물이 그리므로 여기는 글만 놓는다.
-struct HomeSay: View {
+public struct HomeSay: View {
     private let talk: Talk?
     private let most: CGFloat
     @State private var writing: Writing
     @Environment(\.go) private var go
 
-    init(_ talk: Talk?, most: CGFloat) {
+    /// `most` 는 구르지 않고 자랄 수 있는 높이.
+    public init(_ talk: Talk?, most: CGFloat) {
         self.talk = talk
         self.most = most
         _writing = State(initialValue: Writing(talk?.text ?? ""))
     }
 
-    var body: some View {
+    public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.small) {
                 Snippet(writing).textLook(.talk)

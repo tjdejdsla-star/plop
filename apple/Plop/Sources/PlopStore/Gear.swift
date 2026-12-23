@@ -23,7 +23,6 @@ public final class Gear {
     /// 폰에서 보는 기기 목록.
     public let devices: Shelf<Phones>
     public let peers: Shelf<[Peer]>
-    public let peerItems: Shelf<[PeerItem]>
 
     public let storage: Shelf<Storage>
     public let sites: Shelf<SiteSpace>
@@ -46,7 +45,6 @@ public final class Gear {
         services = nudges.shelf(wire, API.services, on: [])
         devices = nudges.shelf(wire, API.devices, on: ["links"])
         peers = nudges.shelf(wire, API.peers, on: ["macs"])
-        peerItems = nudges.shelf(wire, API.peerItems, on: ["macs", "inbox"])
         storage = nudges.shelf(wire, API.storage, on: [])
         sites = nudges.shelf(wire, API.sites, on: [])
         backups = nudges.shelf(wire, API.backups, on: [])

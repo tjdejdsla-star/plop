@@ -101,6 +101,12 @@ def inventory(engine):
         return None
 
 
+def awake(engine, req=None):
+    """지금 맡길 수 있는 모델들: 한도에 닿아 쉬는 모델(req 의 resting, "엔진:모델")은 뺀다. 아직 모르면 None."""
+    ids, off = inventory(engine), (req or {}).get("resting")
+    return [m for m in ids if "%s:%s" % (engine.name, m) not in off] if ids and off else ids
+
+
 @once
 def custom(owner):
     store = getattr(owner, "store", None)
@@ -129,7 +135,8 @@ def usage_windows(records, now):
 
 
 def recent(owner):
-    """실행 내용 없이 최근 표본의 합계만 읽는다. 큰 기록도 마지막 512행 이내."""
+    """실행 내용 없이 최근 표본의 합계만 읽는다. 큰 기록도 마지막 512행 이내.
+    사람이 그만둔 일과 한 글자도 못 낸 실행(한도에 막힘, plop 다시 켜기)은 모델이 못 해낸 것이 아니라서 세지 않는다."""
     now = monotonic()
     cached = getattr(owner, "_model_stats", None)
     if cached and now - cached[0] < 60:
@@ -137,12 +144,10 @@ def recent(owner):
     out = {}
     with suppress(AttributeError, KeyError, TypeError, DatabaseError):   # 기록을 제공하지 않는 실행기
         rows = owner.store.q("""
-            SELECT engine, model, kind, count(*) AS n, sum(ok) AS wins,
-                   avg(cost) AS cost, avg(duration_ms) AS ms,
-                   avg(input_tokens + output_tokens) AS tokens
-              FROM (SELECT engine, model, kind, ok, cost, duration_ms, input_tokens, output_tokens
-                      FROM runs ORDER BY id DESC LIMIT 512)
-             WHERE engine <> '' AND ok IN (0, 1)
+            SELECT engine, model, kind, count(*) AS n, sum(ok) AS wins
+              FROM (SELECT r.engine, r.model, r.kind, r.ok FROM runs r LEFT JOIN jobs j ON j.id = r.job_id
+                     WHERE r.engine <> '' AND (r.ok = 1 OR r.ok = 0 AND r.output_tokens > 0 AND ifnull(j.status, '') <> 'canceled')
+                     ORDER BY r.id DESC LIMIT 512)
              GROUP BY engine, model, kind""")
         out = {(r["engine"], r["model"] or "", r["kind"]): dict(r) for r in rows}
     owner._model_stats = (now, out)
@@ -150,16 +155,13 @@ def recent(owner):
 
 
 def adjustment(row, stats, policy):
-    """실패·응답 시간·실비·사용량을 제한된 범위에서 반영한다. 새 모델에 가상의 실적을 주지 않는다."""
+    """기록에서는 못 해낸 비율만 본다: 열에 하나보다 자주 못 해내면 그만큼 뒤로. 잘 해냈다고 덤을 주지는 않는다(덤을 주면 아직 안 써 본 모델이 늘 진다).
+    걸린 시간·값·토큰은 맡았던 일이 컸다는 뜻이기도 해서, 사람이 model_profiles 에 적어 둔 값만 본다."""
     samples = number(stats.get("n"))
-    weight = samples / (samples + 4)
-    reliability = (number(stats.get("wins")) / samples - .8) * 2 * weight if samples else 0
-    delay = number(row.get("latency_ms"), weight * number(stats.get("ms")))
-    price = number(row.get("cost"), weight * number(stats.get("cost")))
-    tokens = weight * number(stats.get("tokens"))
-    saving = {"quality": 0, "save": 1.5}.get(policy, .65)
+    reliability = min(0, number(stats.get("wins")) / samples - .9) * 2 * samples / (samples + 4) if samples else 0
+    delay, price = number(row.get("latency_ms")), number(row.get("cost"))
     return (reliability - .45 * delay / (delay + 30000)
-            - saving * (price / (price + 1) + .25 * tokens / (tokens + 16000))
+            - {"quality": 0, "save": 1.5}.get(policy, .65) * price / (price + 1)
             - min(1, number(row.get("used_pct")) / 100) ** 3)
 
 
@@ -174,8 +176,9 @@ def permits(row, role, free=False):
             and (free or number(row.get("used_pct")) < 100))
 
 
-def _best(engine, choices, preferred, pin, route, req, needed, stats, policy, free, min_level, owner, shared):
-    """목록과 점수가 같으면 이미 세운 순서를 쓴다. 일시 중지 여부는 선택 직전에 다시 검사한다."""
+def _best(engine, choices, first, route, req, needed, stats, policy, free, min_level, owner, shared):
+    """first(정해 준 모델, 좋은 차례)가 늘 앞이고, 점수는 그 모델을 쓸 수 없을 때 나머지에서 고르는 데만 쓴다.
+    목록과 점수가 같으면 이미 세운 순서를 쓴다. 일시 중지 여부는 선택 직전에 다시 검사한다."""
     role, level, heavy = req.get("role", "work"), req.get("level") or 3, bool(req.get("heavy"))
     conf = getattr(engine, "conf", None) or {}
     # 실시간으로 기능을 묻는 로컬 서버에는 저장된 순위를 쓰지 않는다.
@@ -189,7 +192,7 @@ def _best(engine, choices, preferred, pin, route, req, needed, stats, policy, fr
         ids = tuple(choices)
         schema = (getattr(engine, "type", None), engine.auth, repr(conf.get("card")),
                   repr(conf.get("model_profiles")), bool(conf.get("no_tools")))
-        signature = (engine.name, schema, preferred, pin, role, level, heavy,
+        signature = (engine.name, schema, tuple(first), role, level, heavy,
                      bool(req.get("long")), needed, policy["save"], free, min_level)
         rules = route.data()
         hit = cache.get(signature)
@@ -226,11 +229,10 @@ def _best(engine, choices, preferred, pin, route, req, needed, stats, policy, fr
             fit = min(gap, 0) + (.15 * max(gap, 0) if heavy else 0)
             if req.get("long"):
                 fit += context_score(card.get("context"))
-            score = fit + delta + (.55 if preferred and model == preferred else 0)
-            ranked.append((model, delta, score))
+            ranked.append((model, delta, fit + delta))
         if len(ranked) > 1:
-            key = (lambda item: (item[0] == pin, item[2])) if pin else itemgetter(2)
-            ranked.sort(key=key, reverse=True)
+            place = {m: -i for i, m in enumerate(first)}
+            ranked.sort(key=(lambda item: (place.get(item[0], -99), item[2])) if place else itemgetter(2), reverse=True)
         if reusable:
             cache[signature] = (rules, stats, ids, ranked, {item[0]: item for item in ranked})
     for model, delta, _ in ranked:
@@ -247,6 +249,8 @@ def choose_models(pairs, req, route, owner, *, free=False, exclude=(), min_level
     policy = route.settings()
     stats = recent(owner) if policy["learn"] else _NO_STATS
     needed = tuple(k for k in ("tools", "web", "see", "hear") if req.get(k) or (role == "work" and k == "tools"))
+    if "hear" in needed and pairs and not any(route.card(e, m or "").get("hear") for e, m in pairs):
+        needed = tuple(k for k in needed if k != "hear")   # 귀로 듣는 AI 가 하나도 없으면(Claude·Codex 만 쓰는 사람) 명령으로 소리를 다룰 수 있는 AI 에게라도 맡긴다
     catalog, scores, selected, seen, shared = {}, {}, [], set(), {}
     for engine, explicit in pairs:
         name = engine.name
@@ -258,12 +262,19 @@ def choose_models(pairs, req, route, owner, *, free=False, exclude=(), min_level
         if ids == []:
             continue
         conf = getattr(engine, "conf", None) or {}
-        pin = explicit or conf.get("model") or ""
-        preferred = pin
-        if not preferred and policy["mode"] != "order":
+        preferred = explicit or conf.get("model") or ""
+        first = [preferred] if preferred else []
+        if preferred:
+            lad = route.ladder(engine)
+            if preferred in lad:   # 정해 준 모델이 쉬면 같은 AI 의 바로 아래 모델, 없으면 바로 위
+                at = lad.index(preferred)
+                first += lad[at + 1:] + lad[:at][::-1]
+        elif policy["mode"] != "order":
+            resting = () if free else {"%s:%s" % (name, m) for m in ids or () if owner._mcooled(engine, m)}
             preferred = route.model_for(engine, req.get("kind"), req.get("level"),
                                         role=role if role in ("talk", "plan") else None,
-                                        stuck=bool(req.get("stuck")), req=req)
+                                        stuck=bool(req.get("stuck")), req=dict(req, resting=resting))
+            first = [preferred] if preferred else []
         choices = ids if ids is not None else [preferred or ""]
         # 명시적 기본 설정과 순서 모드는 모델을 강제로 고르지 않는다.
         if ids and not preferred and not conf.get("model_profiles"):
@@ -271,7 +282,8 @@ def choose_models(pairs, req, route, owner, *, free=False, exclude=(), min_level
                            or getattr(engine, "provider_default", False))
             if use_default and not any((name, m, role) in stats or owner._mcooled(engine, m) for m in ids):
                 choices = [""]
-        best, delta = _best(engine, choices, preferred, pin, route, req, needed,
+        must = tuple(k for k in needed if k != "hear") if role == "work" and name == req.get("want") else needed   # 사람이 정한 AI 는 귀로 못 들어도 맡긴다(소리 파일은 명령으로 다룬다)
+        best, delta = _best(engine, choices, first, route, req, must,
                             stats, policy, free, min_level, owner, shared)
         if best is not None:
             scores[name, best] = delta

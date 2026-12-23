@@ -6,13 +6,15 @@
 //!   settle  일이 끝났을 때 하는 것             card    합치지 못했을 때 묻는 카드
 //!   tidy    치우기와 크기                      safe    사람이 고치던 것 떠 두기
 //!   guide   AI 에게 자리를 알리는 말           diff    변경 창이 볼 자리와 커밋
-//!   file    파일 하나만 되돌리기               routes  화면이 부르는 주소
+//!   file    파일이나 덩이 하나만 되돌리기      routes  화면이 부르는 주소
 //!   rec     기록                               git     git 부르기
 //!   mode    맡길 때 고른 자리와 이어 쓸 가지   share   원본과 함께 쓰는 폴더
 //!   clash   겹친 곳 풀기                       story   저장소의 기록
+//!   spots   겹친 자리 보기                     branch  커밋 목록과 합칠 가지 바꾸기
 //!   landed  원본에 들어갔는지 카드에 적을 말   both    카드에서 풀기(둘 다 살려 합치기, 마저 고치기)
 //!   took    원본에 저장하지 않은 바뀜 받기     later   막던 것이 없어지면 저절로 합치기
 mod both;
+mod branch;
 mod card;
 mod clash;
 mod copy;
@@ -31,6 +33,7 @@ mod routes;
 mod safe;
 mod settle;
 mod share;
+mod spots;
 mod story;
 mod tidy;
 mod took;
@@ -40,6 +43,7 @@ pub use card::KIND as ASK;
 #[cfg(test)]
 pub use clash::buttons as clash_buttons;
 pub use diff::{views, View};
+pub use file::taken;
 pub use guide::{guide, review_note};
 pub use later::tick as settle_held;
 pub use open::enter;

@@ -35,7 +35,7 @@ nonisolated final class Cache: Sendable {
     func shelf(_ path: String) -> JSON? { inside.withLock { $0.shelves[path] } }
 
     func save(state: [String: JSON]) { save { $0.state = state } }
-    func save(shelf path: String, _ json: JSON) { save { $0.shelves[path] = json } }
+    func save(shelf path: String, _ json: JSON?) { save { $0.shelves[path] = json } }
 
     /// 다시 켰을 때 첫 장면에만 쓰는 것이라 1분에 한 번이면 넉넉하다. 소식마다 적으면 디스크만 닳는다.
     private func save(_ edit: (inout Inside) -> Void) {

@@ -8,32 +8,20 @@ use crate::util::*;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
+const LOCAL: &str = "local";
 type Refs = Vec<(&'static str, Vec<(String, String)>)>;
 
-/// 있는 AI 만으로 짠 역할. 계획과 대화는 가벼운 모델로, 맡은 일은 그 AI 의 기본 모델로.
+/// 있는 AI 를 역할마다 모두 넣는다. 누가 먼저 맡을지는 그때그때 표가 정하고(대화는 cards.json 의 talk, 일은 능력 카드),
+/// 이 차례는 "정한 순서"로 바꿨거나 어느 AI 든 비슷할 때만 쓰인다. 내 컴퓨터의 AI 는 느려서 늘 맨 뒤이고, 다른 AI 가 있으면 일은 맡지 않는다.
 fn roles_for(found: &BTreeSet<String>) -> Refs {
-    let has = |n: &str| found.contains(n);
-    let one = |n: &str, m: &str| (n.to_string(), m.to_string());
-    let (mut quick, mut work) = (vec![], vec![]);
-    if has("claude") {
-        quick.push(one("claude", "sonnet"));
-        work.push(one("claude", ""));
+    let here = |names: &[&str]| -> Vec<(String, String)> { names.iter().filter(|n| found.contains(**n)).map(|n| (n.to_string(), String::new())).collect() };
+    let mut work = here(&["claude", "gemini", "codex"]);
+    if work.is_empty() {
+        work = here(&[LOCAL]);
     }
-    if has("gemini") {
-        quick.push(one("gemini", ""));
-        work.push(one("gemini", ""));
-    }
-    if has("codex") {
-        work.push(one("codex", ""));
-        if quick.is_empty() {
-            quick.push(one("codex", ""));
-        }
-    }
-    if has("local") {
-        quick.push(one("local", ""));
-        if work.is_empty() {
-            work.push(one("local", ""));
-        }
+    let mut quick = here(&["claude", "gemini", "codex", LOCAL]);
+    for (_, model) in quick.iter_mut().filter(|(name, _)| name == "claude") {
+        *model = "sonnet".into(); // 계획과 대화는 가벼운 모델로
     }
     vec![("plan", quick.clone()), ("talk", quick), ("work", work)]
 }
@@ -42,7 +30,7 @@ fn engines_of(refs: &Value) -> BTreeSet<String> {
     refs.as_array().into_iter().flatten().map(|r| st(&r["engine"]).to_string()).collect()
 }
 
-/// 지금 역할에 새 AI 를 뒤에 더한다. 바뀐 것이 없으면 None.
+/// 지금 역할에 새 AI 를 뒤에 더한다(내 컴퓨터의 AI 보다는 앞에). 바뀐 것이 없으면 None.
 fn merged(cur: &Value, add: &BTreeSet<String>) -> Option<Value> {
     let mut found = add.clone();
     found.extend(cur.as_object().into_iter().flatten().flat_map(|(_, refs)| engines_of(refs)));
@@ -51,7 +39,8 @@ fn merged(cur: &Value, add: &BTreeSet<String>) -> Option<Value> {
         let have = engines_of(&new[role]);
         for (engine, model) in refs.into_iter().filter(|(e, _)| add.contains(e) && !have.contains(e)) {
             if let Some(list) = new[role].as_array_mut() {
-                list.push(json!({"engine": engine, "model": model}));
+                let at = list.iter().rposition(|r| r["engine"] != LOCAL).map_or(0, |last| last + 1);
+                list.insert(at, json!({"engine": engine, "model": model}));
             }
         }
     }
@@ -98,7 +87,7 @@ pub fn add_new(app: &A, tools: &[Value]) -> Option<String> {
     }
     seen.extend(add.iter().cloned());
     app.store.set("detect", json!({"seen": seen}));
-    let names: Vec<&str> = add.iter().map(|n| link::maker(n).map(|m| m.name).unwrap_or(if n == "local" { "로컬" } else { n })).collect();
+    let names: Vec<&str> = add.iter().map(|n| link::maker(n).map(|m| m.name).unwrap_or(if n == LOCAL { "로컬" } else { n })).collect();
     next.map(|_| format!("{} 를 찾아 맡을 일에 더했어요.", names.join(", ")))
 }
 
@@ -118,17 +107,21 @@ mod tests {
 
     #[test]
     fn a_new_ai_joins_behind_the_old_ones() {
-        let cur = json!({"plan": [{"engine": "claude", "model": "sonnet"}], "talk": [{"engine": "claude", "model": "opus"}], "work": [{"engine": "claude", "model": ""}]});
+        let cur = json!({"plan": [{"engine": "claude", "model": "sonnet"}, {"engine": "local", "model": ""}], "talk": [{"engine": "claude", "model": "opus"}], "work": [{"engine": "claude", "model": ""}]});
         let new = merged(&cur, &set(&["codex"])).unwrap();
-        assert_eq!(new["work"], json!([{"engine": "claude", "model": ""}, {"engine": "codex", "model": ""}]));
-        assert_eq!(new["talk"], cur["talk"]);
+        let codex = json!({"engine": "codex", "model": ""});
+        assert_eq!(new["work"], json!([{"engine": "claude", "model": ""}, codex]));
+        assert_eq!(new["talk"], json!([{"engine": "claude", "model": "opus"}, codex]));
+        assert_eq!(new["plan"], json!([{"engine": "claude", "model": "sonnet"}, codex, {"engine": "local", "model": ""}]), "내 컴퓨터의 AI 는 맨 뒤");
         assert!(merged(&cur, &set(&["claude"])).is_none());
     }
 
     #[test]
     fn only_what_is_here_gets_a_role_at_first() {
-        let only = fresh(&set(&["codex"]));
-        assert_eq!(only["talk"], json!([{"engine": "codex", "model": ""}]));
-        assert_eq!(only["work"], json!([{"engine": "codex", "model": ""}]));
+        let names = |found: &[&str], role: &str| fresh(&set(found))[role].as_array().unwrap().iter().map(|r| st(&r["engine"]).to_string()).collect::<Vec<_>>();
+        assert_eq!((names(&["codex"], "talk"), names(&["codex"], "work")), (vec!["codex".to_string()], vec!["codex".to_string()]));
+        assert_eq!(names(&["codex", "local", "gemini"], "plan"), ["gemini", "codex", "local"], "하나가 쉬어도 다른 AI 가 답한다");
+        assert_eq!(names(&["codex", "local", "gemini"], "work"), ["gemini", "codex"]);
+        assert_eq!(names(&["local"], "work"), ["local"]);
     }
 }
