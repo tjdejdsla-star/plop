@@ -94,6 +94,20 @@ pub fn hand_in(app: &A, text: &str, src: &str, here: Value) -> Vec<i64> {
     ids
 }
 
+/// 답 하나에서 생긴 일들.
+pub struct Handed {
+    pub jobs: Vec<i64>,
+    /// 대답 없이 통째로 일로 넘겼다
+    pub whole: bool,
+}
+
+pub fn handed(s: &Store, reply: i64) -> Handed {
+    let ex = s.talk_extra(reply);
+    let id = |j: &Value| j.as_i64().or(j["id"].as_i64());
+    let jobs = ["moved", "then"].iter().flat_map(|k| ex[*k]["jobs"].as_array().into_iter().flatten().filter_map(id)).collect();
+    Handed { jobs, whole: ex["moved"].is_object() }
+}
+
 /// 지금 맡을 AI 가 하나도 없나.
 pub fn nobody(app: &A) -> bool {
     reply::nobody(app)

@@ -12,14 +12,15 @@ pub struct Manner {
     pub sound: bool,
 }
 
-/// 조용한 시간이거나 조용히 둔 프로젝트·스레드의 것이면 쌓기만 한다.
+/// 조용한 시간이거나, 설정에서 끈 것이거나, 조용히 둔 프로젝트·스레드의 것이면 쌓기만 한다.
 pub fn of(core: &A, kind: &str, extra: &Value) -> Manner {
     let level = match int(&extra["level"]) {
         0 => 4,
         n => n,
     };
     let prefs = notice::prefs();
-    let hush = notice::quiet_at(now()) || prefs.muted(level, &notice::place(&core.store, kind, extra));
+    let off = prefs.when(level) == Some("off");
+    let hush = off || notice::quiet_at(now()) || prefs.muted(level, &notice::place(&core.store, kind, extra));
     choose(level, &prefs.sound, hush)
 }
 
