@@ -1,7 +1,7 @@
 //! 화면(WebView2). 창 안에 plop 의 웹 화면을 띄우고, 창이 닫히면 브라우저 프로그램까지 모두 내린다.
 //! 뜨기까지는 두 번(환경, 화면) 기다리고, 그 답은 main 스레드로 온다.
 use super::look::Look;
-use super::menu;
+use super::{menu, zoom};
 use plop_core::util::{parse, st};
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
@@ -19,6 +19,8 @@ pub enum Said {
     /// 첫 그림을 그렸다. 이제 드러내도 된다
     Drawn,
     Look(Look),
+    /// 사람이 화면을 키우거나 줄였다
+    Zoom(f64),
     /// 화면이 스스로 닫으려 한다
     Close,
     /// 브라우저 프로그램이 죽었다. 새로 띄워야 한다
@@ -38,6 +40,7 @@ pub struct View {
     /// 화면이 뜨면 갈 자리
     key: RefCell<String>,
     back: Look,
+    zoom: f64,
     kit: RefCell<Option<Kit>>,
     said: Box<dyn Fn(Said)>,
     /// 드러냈나. 그리기 앞에는 창 옆에 비켜 둔다. 숨겨 두면(SetIsVisible) 브라우저가 그리지 않아, 드러낸 뒤에야 그리기 시작한다
@@ -85,12 +88,13 @@ const WATCH: &str = r"(() => {
 
 impl View {
     /// 띄우기 시작한다. 첫 그림을 그리면 Said::Drawn 이 온다.
-    pub fn open(hwnd: HWND, home: String, key: &str, back: Look, said: impl Fn(Said) + 'static) -> Rc<View> {
+    pub fn open(hwnd: HWND, home: String, key: &str, (back, zoom): (Look, f64), said: impl Fn(Said) + 'static) -> Rc<View> {
         let v = Rc::new(View {
             hwnd,
             home,
             key: RefCell::new(key.into()),
             back,
+            zoom,
             kit: RefCell::default(),
             said: Box::new(said),
             shown: Cell::new(false),
@@ -164,6 +168,8 @@ impl View {
         unsafe {
             controller.cast::<ICoreWebView2Controller2>()?.SetDefaultBackgroundColor(COREWEBVIEW2_COLOR { A: 255, R: r, G: g, B: b })?;
             settings(&web)?;
+            let say = self.teller();
+            zoom::listen(&controller, self.zoom, move |z| say(Said::Zoom(z)))?;
             web.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(WATCH), None)?;
         }
         self.listen(&web)?;

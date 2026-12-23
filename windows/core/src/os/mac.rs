@@ -1,7 +1,7 @@
 //! macOS 의 것. 커널(sysctl, libproc)과 IOKit, Foundation 에 바로 묻는다: 명령을 띄워 묻지 않는다.
 use super::mac_cf::{self as cf, Own, Raw};
-use super::{proc, Process, Timetable};
-use std::ffi::{c_char, c_int, CStr, CString, OsStr};
+use super::{mac_allow as allow, proc, Process, Timetable};
+use std::ffi::{c_char, c_int, c_void, CStr, CString, OsStr};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -195,6 +195,14 @@ pub fn idle() -> Option<f64> {
         v.and_then(|v| cf::int_of(v.raw()))
     }?;
     Some(nanos as f64 / 1e9)
+}
+
+/// 이 로그인의 화면 상태에 적혀 있다. 화면이 없는 로그인(ssh)이면 아니라고 본다.
+pub fn locked() -> bool {
+    let Some(f) = allow::function(allow::APPS, c"CGSessionCopyCurrentDictionary") else { return false };
+    // SAFETY: CFDictionaryRef CGSessionCopyCurrentDictionary(void). 받은 것은 Own 이 놓는다
+    let now = Own::new(unsafe { std::mem::transmute::<*mut c_void, extern "C" fn() -> Raw>(f)() });
+    now.is_some_and(|now| cf::look(&now, "CGSSessionScreenIsLocked", cf::on))
 }
 
 // ---------------------------------------------------------------- 글자표, 자리, 판

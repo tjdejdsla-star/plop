@@ -20,7 +20,7 @@ function Hide-Line { if (Line-Shown) { Press-Keys 0x1B }; $null = Until { -not (
 
 Check 'Ctrl+Shift+Space: 뜨자마자 바로 쓸 수 있고(한글도), 다시 누르면 숨음' {
     Show-Line
-    [Win]::Type('안녕 plop 123')
+    [Win]::Write('안녕 plop 123')
     $null = Until { (Written) -eq '안녕 plop 123' } { "쓴 글이 달라요: $(Written)" } 3
     Toggle-Line
     $null = Until { -not (Line-Shown) } '다시 눌러도 숨지 않아요' 3
@@ -28,7 +28,7 @@ Check 'Ctrl+Shift+Space: 뜨자마자 바로 쓸 수 있고(한글도), 다시 �
 Check '한 줄을 쓰고 Enter: 스레드가 생기고, 창은 스스로 숨고 비워짐' {
     Show-Line
     $low = Tall
-    [Win]::Type('우유 사기 적어 줘')
+    [Win]::Write('우유 사기 적어 줘')
     $t = Fresh-Thread { Press-Keys 0x0D; $null = Until { (Tall) -gt $low } '보냈다는 말이 보이지 않아요' 5 }
     $null = Until { -not (Line-Shown) } '보낸 뒤에도 숨지 않아요' 5
     $null = Phase $t.id 'new'
@@ -41,20 +41,20 @@ Check '빈 글이나 빈칸만 쓰고 Enter: 아무것도 보내지 않고 창�
     Show-Line
     $had = @(Threads).Count
     Press-Keys 0x0D
-    [Win]::Type('   ')
+    [Win]::Write('   ')
     Press-Keys 0x0D
     Never { -not (Line-Shown) -or @(Threads).Count -ne $had } '빈 글인데 보냈거나 창이 숨었어요' 2
     Hide-Line
 }
 Check 'Esc: 창이 숨음' {
     Show-Line
-    [Win]::Type('그만')
+    [Win]::Write('그만')
     Press-Keys 0x1B
     $null = Until { -not (Line-Shown) } 'Esc 를 눌러도 숨지 않아요' 3
 }
 Check '다른 곳을 누르면: 숨지만, 다시 열면 쓰던 글이 그대로' {
     Show-Line
-    [Win]::Type('쓰다 만 글')
+    [Win]::Write('쓰다 만 글')
     Click-Desktop
     $null = Until { -not (Line-Shown) } '다른 곳을 눌러도 숨지 않아요' 3
     Toggle-Line
@@ -74,7 +74,7 @@ Check '한 줄 창에서 답을 기다리지 않아도 됨: 보낸 뒤 바로 �
     $had = @(Threads).Count
     foreach ($n in 1, 2) {
         Show-Line
-        [Win]::Type("우유 $n 개 사기")
+        [Win]::Write("우유 $n 개 사기")
         Press-Keys 0x0D
         $null = Until { -not (Line-Shown) } '보낸 뒤에도 숨지 않아요' 5
     }

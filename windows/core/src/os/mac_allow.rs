@@ -1,15 +1,15 @@
 //! macOS 가 이 본체에게 켜 준 권한. 본체가 띄운 일도 본체의 권한으로 돈다.
 //! 보는 것은 묻는 창을 띄우지 않는다. 묻는 것(ask_*)은 사람이 '켜기'를 눌렀을 때만 부른다.
 #![cfg_attr(any(test, feature = "practice"), allow(dead_code))]
-use super::mac_cf::{Own, Raw};
+use super::mac_cf::{kCFBooleanTrue, Own, Raw};
 use std::ffi::{c_int, c_void, CStr};
 
-const APPS: &CStr = c"/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices";
+pub(super) const APPS: &CStr = c"/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices";
 /// 공개된 함수는 아니지만, 폴더를 열어 보지 않고(열면 macOS 가 묻는다) 아는 길은 이것뿐이다. 없어지면 '모름'이 된다
 const TCC: &CStr = c"/System/Library/PrivateFrameworks/TCC.framework/TCC";
 
 /// 늘 켜 둘 것이 아니라 물을 때만 연다. 켜자마자 드는 램이 는다.
-fn function(library: &CStr, name: &CStr) -> Option<*mut c_void> {
+pub(super) fn function(library: &CStr, name: &CStr) -> Option<*mut c_void> {
     // SAFETY: 끝이 0 인 글 둘. 연 것은 닫지 않아 받은 자리가 늘 살아 있다
     let at = unsafe { libc::dlsym(libc::dlopen(library.as_ptr(), libc::RTLD_LAZY | libc::RTLD_LOCAL), name.as_ptr()) };
     (!at.is_null()).then_some(at)
@@ -29,11 +29,6 @@ pub fn ask_control() {
         let Some(options) = Own::dict(&[(key.raw(), kCFBooleanTrue)]) else { return };
         std::mem::transmute::<*mut c_void, extern "C" fn(Raw) -> u8>(f)(options.raw());
     }
-}
-
-#[link(name = "CoreFoundation", kind = "framework")]
-extern "C" {
-    static kCFBooleanTrue: Raw;
 }
 
 /// 화면을 봐도 되나.
