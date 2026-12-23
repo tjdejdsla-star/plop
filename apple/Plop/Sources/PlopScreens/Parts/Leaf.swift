@@ -80,6 +80,24 @@ public struct BarButton: View {
     }
 }
 
+/// 위 막대의 글 단추. 아이폰의 유리는 글에 바싹 붙으므로 옆을 조금 띄운다.
+struct BarWord: View {
+    private let words: String
+    private let action: () -> Void
+
+    init(_ words: String, action: @escaping () -> Void) {
+        self.words = words
+        self.action = action
+    }
+
+    var body: some View {
+        WordButton(words, action: action)
+            #if os(iOS)
+            .padding(.horizontal, Space.small)
+            #endif
+    }
+}
+
 /// 위아래로 구르는 내용. 넓은 창에서도 읽기 좋은 너비를 넘지 않는다.
 public struct Column<Content: View>: View {
     private let width: CGFloat
