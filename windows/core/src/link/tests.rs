@@ -21,16 +21,25 @@ struct Desk {
     link: Arc<Link>,
 }
 
+/// 큰 파일의 자리. 자료 폴더는 다른 시험이 바꿀 수 있어 따로 적어 둔다.
+#[derive(Default)]
+struct Big(OnceLock<PathBuf>);
+
 /// 주소 몇 개를 더한 plop. 연결은 켜지 않아 바깥에 닿지 않는다.
 fn desk() -> Desk {
     let dir = std::env::temp_dir().join(format!("plop-link-{}", token(8)));
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("big.bin"), (0..BIG).map(|i| (i % 251) as u8).collect::<Vec<u8>>()).unwrap();
+    let big = dir.join("big.bin");
+    std::fs::write(&big, (0..BIG).map(|i| (i % 251) as u8).collect::<Vec<u8>>()).unwrap();
     conf::use_data(&dir);
     let mut app = App::new(tokio::runtime::Handle::current()).unwrap();
     let r = &mut Arc::get_mut(&mut app).unwrap().router;
-    r.get("/test/big", |_, _| Ok(Reply::File(FileReply { path: conf::data().join("big.bin"), ctype: "video/mp4".into(), ..Default::default() })));
+    r.get("/test/big", |app, _| {
+        let path = app.of::<Big>().0.get().cloned().unwrap_or_default();
+        Ok(Reply::File(FileReply { path, ctype: "video/mp4".into(), ..Default::default() }))
+    });
     r.post("/test/echo", |_, rq| Ok(json!({"n": rq.raw.len(), "sum": sha256_hex(&rq.raw)}).into()));
+    app.of::<Big>().0.set(big).unwrap();
     Desk { app, link: Arc::new(Link::new(dir)) }
 }
 
