@@ -52,7 +52,6 @@ fn gone(pid: u32) -> bool {
 
 #[test]
 fn every_shell_answers_in_hangul_and_ends_when_closed() {
-    let _one = conf::ONE_BY_ONE.lock();
     let app = own_app();
     let shells = shell::all();
     assert!(!shells.is_empty());
@@ -71,7 +70,6 @@ fn every_shell_answers_in_hangul_and_ends_when_closed() {
 
 #[test]
 fn closing_ends_what_was_running_inside() {
-    let _one = conf::ONE_BY_ONE.lock();
     let app = own_app();
     let t = launch(&app, shell::pick("").unwrap());
     let long = if cfg!(windows) { "ping -n 300 127.0.0.1\r" } else { "sleep 300 & sleep 301\r" };
@@ -96,7 +94,6 @@ fn closing_ends_what_was_running_inside() {
 
 #[test]
 fn a_new_size_is_seen_inside() {
-    let _one = conf::ONE_BY_ONE.lock();
     let app = own_app();
     let t = launch(&app, shell::pick("").unwrap());
     t.write(greeting(shell::pick("").unwrap().id)).unwrap();
@@ -110,7 +107,6 @@ fn a_new_size_is_seen_inside() {
 
 #[test]
 fn a_terminal_of_the_last_run_keeps_only_its_words() {
-    let _one = conf::ONE_BY_ONE.lock();
     let app = own_app();
     let t = launch(&app, shell::pick("").unwrap());
     t.write(greeting(shell::pick("").unwrap().id)).unwrap();
@@ -128,7 +124,6 @@ fn a_terminal_of_the_last_run_keeps_only_its_words() {
 
 #[test]
 fn the_screen_and_the_shell_talk_over_a_socket() {
-    let _one = conf::ONE_BY_ONE.lock();
     let app = own_app();
     let t = launch(&app, shell::pick("").unwrap());
     let hello = greeting(shell::pick("").unwrap().id);

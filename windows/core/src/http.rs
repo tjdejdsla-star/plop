@@ -7,7 +7,6 @@
 //! 잡힌 것은 차례대로 rq.n(0), rq.s(1) 로 꺼낸다.
 use crate::app::A;
 use crate::i18n;
-use crate::util::*;
 use axum::body::{Body, Bytes};
 use axum::extract::{ConnectInfo, Request, State as Ax};
 use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
@@ -268,10 +267,14 @@ impl Router {
         self.routes.push(Route { method, pattern, parts, run });
     }
 
-    /// 먼저 적은 것이 이긴다.
     pub fn find(&self, method: &str, path: &str) -> Option<(Handler, Vec<String>)> {
+        self.place(method, path).map(|(i, args)| (self.routes[i].run, args))
+    }
+
+    /// 몇 번째로 적은 주소인가와 그 주소에 든 값들. 먼저 적은 것이 이긴다.
+    fn place(&self, method: &str, path: &str) -> Option<(usize, Vec<String>)> {
         let segs: Vec<&str> = path.trim_matches('/').split('/').filter(|s| !s.is_empty()).collect();
-        self.routes.iter().filter(|r| r.method == method).find_map(|r| fits(&r.parts, &segs).map(|a| (r.run, a)))
+        self.routes.iter().enumerate().filter(|(_, r)| r.method == method).find_map(|(i, r)| fits(&r.parts, &segs).map(|a| (i, a)))
     }
 
     /// 붙은 주소 모두(방법, 꼴). 빠진 문이 없는지 시험이 살핀다.
@@ -323,11 +326,7 @@ fn answer(app: &A, mut rq: Rq) -> Reply {
         run(app, &rq)
     };
     // 조각 하나가 잘못돼도 나머지는 돈다
-    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|e| {
-        let why = e.downcast_ref::<String>().map(String::as_str).or(e.downcast_ref::<&str>().copied()).unwrap_or("?");
-        crate::note!("요청이 잘못됐어요: {}", head(why, 300));
-        bad(500, "서버 안에서 문제가 생겼어요.")
-    });
+    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|_| bad(500, "서버 안에서 문제가 생겼어요."));
     out.unwrap_or_else(|b| Reply::Code(b.code, json!({"ok": false, "error": b.msg})))
 }
 
@@ -526,6 +525,30 @@ mod tests {
         assert_eq!(args("GET", "/jobs/x"), None);
         assert_eq!(args("GET", "/welcome"), Some(vec!["".into()]));
         assert_eq!(args("GET", "/welcome/a/b.js"), Some(vec!["a/b.js".into()]));
+    }
+
+    /// 이 꼴에 맞는 주소의 보기. 고르는 자리가 있으면 고를 수 있는 것마다 하나씩.
+    fn examples(parts: &[Part]) -> Vec<String> {
+        parts.iter().fold(vec![String::new()], |out, p| {
+            let words = match p {
+                Part::Lit(l) => vec![*l],
+                Part::Num => vec!["7"],
+                Part::Seg | Part::Rest => vec!["아무것"],
+                Part::OneOf(l) => l.clone(),
+            };
+            out.iter().flat_map(|o| words.iter().map(move |w| format!("{o}/{w}"))).collect()
+        })
+    }
+
+    #[test]
+    fn no_piece_takes_an_address_of_another() {
+        let r = crate::pieces::router();
+        for (i, route) in r.routes.iter().enumerate() {
+            for path in examples(&route.parts) {
+                let won = r.place(route.method, &path).map(|(k, _)| k);
+                assert_eq!(won, Some(i), "{} {path}: 앞에 적은 {:?} 가 먼저 받는다", route.method, won.map(|k| r.routes[k].pattern));
+            }
+        }
     }
 
     #[test]

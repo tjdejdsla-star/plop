@@ -184,3 +184,14 @@ pub fn ask_choices(more: &Value) -> Vec<(String, Value)> {
 pub fn same_notice(s: &crate::store::Store, id: i64) -> Vec<i64> {
     crate::threads::notice::same(s, id)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_piece_has_a_name_of_its_own() {
+        let names: std::collections::BTreeSet<&str> = PIECES.iter().map(|p| p.name).collect();
+        assert!(names.len() == PIECES.len() && !names.contains(""), "{names:?}");
+    }
+}

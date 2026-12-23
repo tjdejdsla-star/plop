@@ -530,7 +530,7 @@ mod tests {
 
     #[test]
     fn a_frozen_program_stands_still_until_let_go() {
-        let file = std::env::temp_dir().join(format!("plop-freeze-{}", std::process::id()));
+        let file = crate::temp::folder("freeze").join("grows.txt");
         let script = format!("while :; do echo x >> '{}'; sleep 0.02; done", file.display());
         let p = spawn(Command::new("sh").args(["-c", &script])).unwrap();
         let size = || std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0);
@@ -545,7 +545,6 @@ mod tests {
         assert!(!grows(300));
         assert!(p.killer().freeze(false) && grows(500));
         p.killer().kill();
-        let _ = std::fs::remove_file(&file);
     }
 
     #[test]

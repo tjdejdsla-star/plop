@@ -42,8 +42,10 @@ pub mod state;
 pub mod store;
 pub mod talk;
 #[cfg(test)]
-mod testing;
+pub mod temp;
 pub mod term;
+#[cfg(test)]
+mod testing;
 pub mod threads;
 pub mod update;
 pub mod usage;
