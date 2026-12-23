@@ -80,6 +80,10 @@ public struct Memo: Readable, Identifiable {
     public var isArchived: Bool
     public var isFresh: Bool
     public var isFound: Bool
+    /// 내가 몸소 할 일. plop 이 대신할 수 없어 알려 주기만 한다.
+    public var isMine: Bool
+    /// 함께 볼 메모들의 묶음(`MemoPage.Group`).
+    public var group: String?
     public var created: Date?
     public var updated: Date?
     public var files: [Attached]
@@ -100,6 +104,7 @@ public struct Memo: Readable, Identifiable {
     public var applied: Applied?
     public var reminder: Reminder?
     public var thread: Int?
+    public var threadName: String?
     /// 내가 적은 글 그대로.
     public var note: String?
 
@@ -124,6 +129,8 @@ public struct Memo: Readable, Identifiable {
         isArchived = json["archived"].on
         isFresh = json["fresh"].on
         isFound = json["origin"].text == "found"
+        isMine = json["who"].text == "mine"
+        group = json["group"].text
         created = json["created"].date
         updated = json["updated"].date
         files = json["files"].list.enumerated().compactMap(Self.file)
@@ -131,17 +138,19 @@ public struct Memo: Readable, Identifiable {
         log = json["log"].list.enumerated().compactMap { i, l in l["text"].line.map { Entry(id: i, text: $0, at: l["at"].date) } }
         said = json["say"].text
         step = json["step"].line
-        act = json["act"].line
+        // 적용할 것이 없으면 본체가 "keep" 이라고만 적는다
+        act = json["act"].line.flatMap { $0 == "keep" ? nil : $0 }
         cost = json["cost"].line
         block = json["block"].line
         isAnswering = json["talk_wait"].on
         isStuck = json["talk_stuck"].on
         question = json["ask"].line
         reason = json["reason"].line
-        project = json["project"].text
+        project = json["project"].text ?? json["program"].text
         applied = Self.applied(json["applied"])
         reminder = json["remind"]["line"].line.map { Reminder(text: $0, booking: json["remind"]["sched"].ref) }
         thread = json["thread_id"].ref ?? json["thread"].ref
+        threadName = json["thread"].line
         note = json["raw_notes"].text
     }
 
@@ -172,6 +181,10 @@ public struct MemoPage: Readable {
         public var title: String
         public var line: String?
         public var count: Int
+
+        public init(id: String, title: String, line: String? = nil, count: Int) {
+            (self.id, self.title, self.line, self.count) = (id, title, line, count)
+        }
     }
 
     public struct Counts: Sendable, Equatable {
@@ -211,6 +224,10 @@ public struct Tip: Readable, Identifiable {
     public var source: String?
     public var topic: String?
     public var url: URL?
+    /// 글, 영상, 도구 같은 갈래.
+    public var kind: String?
+    /// 해 본다면 할 한 가지.
+    public var step: String?
     public var isSeen: Bool
     public var at: Date?
     /// 이것으로 시작한 일.
@@ -224,6 +241,8 @@ public struct Tip: Readable, Identifiable {
         source = json["source"].line
         topic = json["topic"].line
         url = json["url"].text.flatMap(Web.init)?.url
+        kind = json["kind"].line
+        step = json["apply"].line
         isSeen = json["seen"].on
         at = json["at"].date
         applied = Memo.applied(json["applied"])

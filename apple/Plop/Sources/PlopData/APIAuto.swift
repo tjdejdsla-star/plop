@@ -16,7 +16,7 @@ extension API {
     }
 
     public static func memos(_ filter: MemoFilter = .init()) -> Query<MemoPage> {
-        Query(get("/memos", ["q": filter.text, "state": filter.state?.rawValue, "archived": filter.isArchived ? "1" : nil]))
+        Query(get("/memos", ["q": filter.text, "state": filter.state?.rawValue ?? "all", "archived": filter.isArchived ? "1" : nil]))
     }
 
     public static func memo(_ id: Int) -> Query<Memo> { Query(get("/memos/\(id)"), at: "item") }

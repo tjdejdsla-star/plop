@@ -1,34 +1,87 @@
+import PlopDesign
 import SwiftUI
 
-/// 정한 때에, 또는 신호가 오면 저절로 하는 일.
+/// 저절로 하는 일: 정한 때에 하는 예약, 밖에서 생긴 일을 지켜보기, 내가 붙인 기능.
 public struct AutoView: View {
-    private let part: Place.Auto
+    @State private var part: Place.Auto
+    @Environment(\.go) private var go
 
-    public init(_ part: Place.Auto) {
-        self.part = part
+    public init(_ part: Place.Auto) { _part = State(initialValue: part) }
+
+    public var body: some View {
+        Leaf(say("자동화")) {
+            content.id(part).topBar { head }
+        } tail: {
+            if part == .bookings { BarButton(.plus, say("새 예약")) { go(.booking(nil)) } }
+        }
     }
 
-    public var body: some View { Later("자동화") }
+    @ViewBuilder private var content: some View {
+        switch part {
+        case .bookings: BookingList()
+        case .signals: SignalList()
+        case .addons: AddonList()
+        }
+    }
+
+    private var head: some View {
+        Chooser($part, Place.Auto.allCases.map { Choice($0, $0.name) })
+            .frame(maxWidth: Extent.home, alignment: .leading)
+            .padding(.horizontal, Space.side)
+            .padding(.vertical, 6)
+    }
 }
 
-/// 예약 하나를 보고 고치는 자리.
-public struct BookingView: View {
-    private let id: Int?
-
-    public init(_ id: Int?) {
-        self.id = id
+extension Place.Auto {
+    var name: String {
+        switch self {
+        case .bookings: say("예약")
+        case .signals: say("지켜보기")
+        case .addons: say("내 기능")
+        }
     }
-
-    public var body: some View { Later("예약") }
 }
 
-/// 만들고 있는 기능의 계획.
-public struct PlanView: View {
-    private let id: String
+/// 이름과 값 한 줄. 예약과 기능의 자세한 것을 적는다.
+struct AutoFact: View {
+    private let name: String
+    private let text: String
 
-    public init(_ id: String) {
-        self.id = id
+    init?(_ name: String, _ text: String?) {
+        guard let text else { return nil }
+        (self.name, self.text) = (name, text)
     }
 
-    public var body: some View { Later("기능 만들기") }
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.medium) {
+            Text(name).type(.sub).foregroundStyle(Tone.faint).frame(width: pick(76, 84), alignment: .leading)
+            Text(text).type(.sub).foregroundStyle(Tone.text).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// 줄을 누르면 열리고, 끝의 스위치는 따로 눌리는 줄.
+struct KnobRow<Lead: View>: View {
+    private let title: String
+    private let sub: String?
+    private let note: String?
+    @Binding private var on: Bool
+    private let action: () -> Void
+    private let lead: Lead
+
+    init(_ title: String, sub: String?, note: String? = nil, _ on: Binding<Bool>, action: @escaping () -> Void, @ViewBuilder lead: () -> Lead) {
+        self.title = title
+        self.sub = sub
+        self.note = note
+        _on = on
+        self.action = action
+        self.lead = lead()
+    }
+
+    var body: some View {
+        // 줄도 단추라, 그 안에 넣은 스위치는 화면 읽기에 나오지 않는다. 자리만 비우고 위에 얹는다
+        Row(title, sub: sub, note: note, action: action) { lead } tail: { Color.clear.frame(width: pick(34, 48), height: 1) }
+            .overlay(alignment: .trailing) { Knob(title, $on).padding(.trailing, Space.medium) }
+    }
 }

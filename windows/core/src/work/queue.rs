@@ -47,6 +47,7 @@ pub fn start(app: &A) {
 /// 한 바퀴.
 fn turn(app: &A) {
     app.store.expire_asks();
+    before::lapse(app);
     watch(app);
     offline::tick(app);
     let waits = if paused(app) { app.store.queued_ids().into_iter().map(|id| (id, "멈춤이 풀리면 시작".to_string())).collect() } else { dispatch(app) };

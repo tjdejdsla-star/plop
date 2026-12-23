@@ -36,6 +36,7 @@ pub mod words;
 mod tests;
 
 pub use judge::{EXPIRED, REFUSED};
+pub use overview::wait_min;
 pub use routes::look_first;
 pub use routes::START;
 pub use strong::IMPORTANT;
