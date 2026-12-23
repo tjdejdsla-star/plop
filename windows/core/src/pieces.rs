@@ -71,6 +71,7 @@ pub const PIECES: &[Piece] = &[
     crate::usage::PIECE,
     crate::permissions::PIECE,
     crate::choice::PIECE,
+    crate::keybox::PIECE,
     crate::update::PIECE,
     crate::direct::PIECE,
 ];

@@ -7,7 +7,7 @@ use ureq::tls::{RootCerts, TlsConfig};
 /// 열쇠를 붙여 보내는 부름은 넘기는 답을 따라가지 않는다(hops 0).
 pub fn agent(hops: u32, quiet: Duration) -> ureq::Agent {
     let tls = TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build();
-    let c = ureq::Agent::config_builder().tls_config(tls).max_redirects(hops).http_status_as_error(false).user_agent("plop");
+    let c = ureq::Agent::config_builder().tls_config(tls).max_redirects(hops).http_status_as_error(false).allow_non_standard_methods(true).user_agent("plop");
     c.timeout_connect(Some(Duration::from_secs(20))).timeout_recv_response(Some(quiet)).timeout_per_read(Some(quiet)).build().into()
 }
 

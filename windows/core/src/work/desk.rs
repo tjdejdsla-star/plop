@@ -60,6 +60,11 @@ pub fn desk(app: &A) -> Arc<Desk> {
     app.of::<Desk>()
 }
 
+/// 그 프로그램을 띄운 일. 모르면 None.
+pub fn owner(app: &A, pid: u32) -> Option<i64> {
+    desk(app).seats().into_iter().find(|(_, s)| s.stop.holds(pid)).map(|(jid, _)| jid)
+}
+
 impl Desk {
     /// 자리에 앉힌다. 이미 앉아 있으면 false.
     pub fn sit(&self, jid: i64, seat: Seat) -> bool {

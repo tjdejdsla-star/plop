@@ -23,6 +23,11 @@ impl Killer {
         self.0.kill()
     }
 
+    /// 이 프로그램이 띄운 것 가운데 하나인가.
+    pub fn holds(&self, pid: u32) -> bool {
+        self.0.holds(pid)
+    }
+
     /// 자식까지 그 자리에 세우거나(true) 다시 돌린다(false). 끝난 프로그램이면 false.
     pub fn freeze(&self, on: bool) -> bool {
         self.0.freeze(on)
@@ -230,6 +235,10 @@ mod sys {
             hit
         }
 
+        pub fn holds(&self, pid: u32) -> bool {
+            self.pids().contains(&(pid as usize))
+        }
+
         fn pids(&self) -> Vec<usize> {
             /// 한 일이 이만큼 많은 프로그램을 띄우지는 않는다
             const MOST: usize = 256;
@@ -303,6 +312,12 @@ mod sys {
 
         pub fn freeze(&self, on: bool) -> bool {
             self.signal(if on { "-STOP" } else { "-CONT" })
+        }
+
+        /// 같은 묶음인가(/proc/<번호>/stat 의 다섯째 칸).
+        pub fn holds(&self, pid: u32) -> bool {
+            let text = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+            text.rsplit(')').next().and_then(|t| t.split_whitespace().nth(2)) == Some(self.0.to_string().as_str())
         }
 
         fn signal(&self, name: &str) -> bool {

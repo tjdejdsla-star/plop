@@ -16,6 +16,7 @@ pub mod gate;
 pub mod guard;
 pub mod http;
 pub mod i18n;
+pub mod keybox;
 pub mod link;
 pub mod logs;
 pub mod models;
