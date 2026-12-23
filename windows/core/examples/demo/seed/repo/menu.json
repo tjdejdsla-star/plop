@@ -1,0 +1,9 @@
+{
+  "open": "09:00",
+  "close": "20:00",
+  "items": [
+    { "id": "loaf", "name": "우유 식빵", "price": 5500 },
+    { "id": "round", "name": "시골 빵", "price": 7000 },
+    { "id": "scone", "name": "버터 스콘", "price": 3500 }
+  ]
+}

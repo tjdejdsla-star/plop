@@ -5,7 +5,36 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 지금(초).
 pub fn now() -> f64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0) + clock::moved()
+}
+
+/// 시계를 옮긴다. 보기 자료(examples/demo)만 쓴다: 지난 일을 그때의 시각으로 적고, 사진마다 같은 때를 보인다.
+pub mod clock {
+    use std::cell::Cell;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    /// f64 의 비트. 0 은 옮기지 않은 것이다
+    static ALL: AtomicU64 = AtomicU64::new(0);
+    thread_local!(static HERE: Cell<f64> = const { Cell::new(0.0) });
+
+    pub(super) fn moved() -> f64 {
+        f64::from_bits(ALL.load(Ordering::Relaxed)) + HERE.get()
+    }
+
+    /// 모든 스레드의 지금을 이만큼(초) 옮긴다.
+    pub fn move_all(sec: f64) {
+        ALL.store(sec.to_bits(), Ordering::Relaxed);
+    }
+
+    /// 부른 스레드의 지금을 그때로 맞춘다.
+    pub fn stand_at(at: f64) {
+        HERE.set(HERE.get() + at - super::now());
+    }
+
+    /// 부른 스레드의 시계를 되돌린다.
+    pub fn back() {
+        HERE.set(0.0);
+    }
 }
 
 /// 이 컴퓨터의 시각으로 쓴다. `fmt("%H:%M", at)`
@@ -193,6 +222,16 @@ macro_rules! note {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_moved_clock_moves_only_the_thread_that_asked() {
+        let real = now();
+        clock::stand_at(1_700_000_000.0);
+        assert!((now() - 1_700_000_000.0).abs() < 1.0);
+        assert!(std::thread::spawn(now).join().unwrap() >= real);
+        clock::back();
+        assert!(now() >= real);
+    }
     #[test]
     fn a_name_survives_the_trip_through_an_address() {
         assert_eq!(url_part("거실 PC/1"), "%EA%B1%B0%EC%8B%A4%20PC%2F1");

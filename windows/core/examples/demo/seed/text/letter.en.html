@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reading club newsletter, October</title>
+<style>
+body{margin:0;font:17px/1.7 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;background:#f6efe2;color:#2c2a26}
+main{max-width:560px;margin:auto;padding:40px 24px 96px}
+h1{font-size:30px;line-height:1.3;margin:0 0 8px}h2{font-size:21px;margin:28px 0 6px}p{margin:0 0 14px}small{color:#7a7265}
+section{display:none}section.on{display:block}
+nav{position:fixed;inset:auto 0 0;display:flex;gap:10px;justify-content:center;padding:14px;background:#f6efe2}
+button{font:inherit;min-width:44px;min-height:44px;padding:0 18px;border:0;border-radius:12px;background:#e4d7bf;color:inherit}
+button.on{background:#2f5d57;color:#fff}
+</style>
+<main>
+<section class="on"><small>Reading club newsletter · October</small><h1>A story that starts and ends at a station</h1><p>Eight of us met this month. Two hours felt short.</p><p>We spent the longest on the last two lines. The next page has what people said.</p></section>
+<section><h2>What people said</h2><p>"It was a return, not a departure."</p><p>"Maybe the unread letter is the answer?"</p><p>"The new translation is short, the old one slow. I like both."</p></section>
+<section><h2>Next meeting</h2><p>The third Saturday of November at 4 pm, upstairs at the shop.</p><p>We are reading short stories, one for each night. Read the first three before you come.</p></section>
+</main>
+<nav><button class="on">1</button><button>2</button><button>3</button></nav>
+<script>
+const pages=[...document.querySelectorAll('section')],buttons=[...document.querySelectorAll('button')];
+buttons.forEach((b,i)=>b.addEventListener('click',()=>{pages.forEach((p,k)=>p.classList.toggle('on',k===i));buttons.forEach((x,k)=>x.classList.toggle('on',k===i));}));
+</script></html>
