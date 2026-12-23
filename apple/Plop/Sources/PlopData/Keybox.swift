@@ -76,4 +76,12 @@ public struct Keybox: Readable {
         canWrite = json["can_write"].on
         isLocked = json["locked"].on
     }
+
+    /// 붙여 넣은 주소에서 쓰는 곳만. `https://api.example.com/v1` 은 `api.example.com` 이다. 주소 꼴이 아니면 nil.
+    public static func host(_ text: String) -> String? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let bare = String((text.range(of: "://").map { text[$0.upperBound...] } ?? text[...]).prefix { $0 != "/" })
+        // 본체가 받는 꼴과 같다. 아닌 것은 본체가 말없이 버린다
+        return bare.wholeMatch(of: /([a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,24}/) == nil ? nil : bare
+    }
 }

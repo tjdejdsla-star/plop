@@ -31,6 +31,11 @@ import Testing
         #expect(!box.canWrite && box.isLocked)
     }
 
+    @Test func a_place_is_read_from_a_pasted_address() {
+        #expect(Keybox.host(" https://API.example.com/v1/now ") == "api.example.com" && Keybox.host("maps.example.com") == "maps.example.com")
+        #expect(Keybox.host("날씨") == nil && Keybox.host("example") == nil && Keybox.host("") == nil && Keybox.host("a b.example.com") == nil)
+    }
+
     @Test func room_that_is_not_known_is_not_guessed() throws {
         #expect(Storage(["disk": ["free": 1]]) == nil)
         let storage = try #require(

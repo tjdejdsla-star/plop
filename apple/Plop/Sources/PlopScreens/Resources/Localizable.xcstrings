@@ -4750,7 +4750,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "My Computers"
+            "value": "Computers"
           }
         }
       }
@@ -11023,6 +11023,16 @@
         }
       }
     },
+    "쓰는 곳은 api.example.com 처럼 주소로 적어 주세요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write it as an address, like api.example.com"
+          }
+        }
+      }
+    },
     "쓰는 권한": {
       "localizations": {
         "en": {
@@ -14218,7 +14228,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paired Devices"
+            "value": "Devices"
           }
         }
       }
@@ -17481,6 +17491,16 @@
         }
       }
     },
+    "폰에서 이 Mac 화면 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View This Mac from Your Phone"
+          }
+        }
+      }
+    },
     "폰에서도 이어서 쓸까요?": {
       "localizations": {
         "en": {
@@ -18583,12 +18603,32 @@
         }
       }
     },
+    "화면 공유 원격 허용": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "screen sharing remote allow"
+          }
+        }
+      }
+    },
     "화면 공유가 꺼져 있어요": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Screen Sharing is off"
+          }
+        }
+      }
+    },
+    "화면 공유가 켜져 있는지, 지금 누가 보는지": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whether Screen Sharing is on, and who’s watching"
           }
         }
       }
