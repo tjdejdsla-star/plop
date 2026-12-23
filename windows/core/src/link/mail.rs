@@ -71,7 +71,7 @@ pub fn send(link: &Link, note: &Note) -> usize {
 /// 폰이 따로 정한 곳이 없으면 to 로 보낸다.
 pub(super) fn send_to(link: &Link, note: &Note, to: &str) -> usize {
     let plain = note.plain();
-    let mut sent = 0;
+    let (mut sent, mut why) = (0, None);
     for (id, push) in link.listening() {
         if note.only.as_ref().is_some_and(|o| !o.contains(&id)) {
             continue;
@@ -88,7 +88,13 @@ pub(super) fn send_to(link: &Link, note: &Note, to: &str) -> usize {
         } else if got["gone"] == true {
             link.set_push(&id, None);
             link.log.note(&format!("알림 번호가 만료돼 지움({id})"), "");
+            why = Some("기기 번호가 지났어요");
+        } else if !got.is_null() {
+            why = Some("중계가 받지 않아요"); // 닿지 않은 것은 중계 줄이 따로 알린다
         }
+    }
+    if sent > 0 || why.is_some() {
+        *link.unsent.lock() = why.filter(|_| sent == 0);
     }
     sent
 }
