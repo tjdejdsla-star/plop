@@ -72,5 +72,13 @@
   "이 폴더에서 한 일이 없어요. 맡기려면 그 폴더에서: plop \"이 폴더 …\"": "No task has worked in this folder. To hand one off from there: plop \"this folder …\"",
   "이 주소를 열어 주세요": "Open this address",
   "문제 없음": "no problems",
-  "열었어요": "Opened"
+  "열었어요": "Opened",
+  "파이썬으로 도는 기능인데 이 PC 에 파이썬이 없어요. python.org 에서 깔고 다시 해 주세요.": "This feature runs on Python, which isn’t on this PC. Install it from python.org and try again.",
+  "아직 윈도우에서는 {1} 연결이 되지 않아 읽지 못해요.": "Connecting {1} isn’t available on Windows yet, so plop can’t read it.",
+  "'{1}' 프로그램이 이 PC 에 없어요.": "The program “{1}” isn’t on this PC.",
+  "명령을 돌리지 못했어요: {1}": "Couldn’t run the command: {1}",
+  "기능을 적지 못했어요: {1}": "Couldn’t save the feature: {1}",
+  "기능을 적지 못했어요.": "Couldn’t save the feature.",
+  "돌리려면 {1}이 필요해요. 아직 윈도우에서는 이을 수 없어요.": "It needs {1} to run, which isn’t available on Windows yet.",
+  "기능을 짜지 못했어요. 짜는 동안 plop 이 꺼졌어요. 다시 말해 주세요.": "Couldn’t build the feature. plop closed while building it. Please ask again."
 }

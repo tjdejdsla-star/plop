@@ -219,7 +219,7 @@ fn listing(s: &Store) -> Value {
             json!({"name": p.s("name"), "about": about, "threads": p.i("n"), "deleted_at": p.v("deleted_at"), "left_days": left(p.f("deleted_at"))})
         })
         .collect();
-    json!({"days": KEEP_DAYS, "projects": projects, "threads": threads, "memos": memos(s), "purge": true, "addons": []})
+    json!({"days": KEEP_DAYS, "projects": projects, "threads": threads, "memos": memos(s), "purge": true, "addons": crate::addons::trash(s)})
 }
 
 /// 메모 조각이 지운 메모(표가 없으면 빈 목록).
@@ -284,6 +284,7 @@ fn r_purge(app: &A, rq: &Rq) -> Res {
         threads = ids(s.q(&format!("SELECT id FROM threads WHERE {GONE}"), []));
         projects = s.x("DELETE FROM trash_projects", []);
         memos = s.try_x("DELETE FROM trash_memos", []).unwrap_or(0);
+        crate::addons::purge(s, None);
     } else if let Some(m) = d["memo"].as_i64() {
         memos = s.try_x("DELETE FROM trash_memos WHERE id=?", [m]).unwrap_or(0);
         if memos == 0 {
