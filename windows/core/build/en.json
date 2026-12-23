@@ -853,5 +853,14 @@
   "{1}~{2}분": "{1}–{2} min",
   "{1} 안쪽": "Under {1}",
   "답이 없었어요": "no answer",
-  "확인 '이대로 시작할까요?': {1}": "“Start like this?”: {1}"
+  "확인 '이대로 시작할까요?': {1}": "“Start like this?”: {1}",
+  "그 말을 찾지 못했어요.": "That message wasn’t found.",
+  "내가 한 말에서 나온 것이 아니에요.": "This didn’t come from one of your messages.",
+  "이미 답했어요.": "It’s already answered.",
+  "거둘 말의 번호(id)를 주세요.": "Give the id of the message to take back.",
+  "이미 시작한 일이라 말을 거둘 수 없어요. 그 일에서 멈춰 주세요.": "The task has already started, so the message can’t be taken back. Stop it from the task.",
+  "답이 끝나면 옮길 수 있어요.": "You can move it once the answer is done.",
+  "옮길 스레드(thread)나 new 를 주세요.": "Give a thread to move to, or new.",
+  "이미 그 스레드에 있어요.": "It’s already in that thread.",
+  "멈췄어요.": "Stopped."
 }

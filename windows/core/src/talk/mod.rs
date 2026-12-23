@@ -22,6 +22,7 @@ pub mod held;
 mod lane;
 mod many;
 mod marks;
+mod moves;
 pub mod once;
 mod plain;
 mod plan;
@@ -146,6 +147,9 @@ fn routes(r: &mut Router) {
     r.post("/reroute", route_line::reroute);
     r.post("/talk/new", about::fresh);
     r.post("/talk/{n}/pick", many::pick);
+    r.post("/talk/{n}/stop", moves::stop);
+    r.post("/talk/{n}/move", moves::shift);
+    r.post("/capture/undo", moves::undo);
     preset::routes(r);
 }
 

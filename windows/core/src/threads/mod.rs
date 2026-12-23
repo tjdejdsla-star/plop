@@ -114,6 +114,14 @@ pub fn attach(s: &Store, kind: &str, id: i64, thread: i64) {
     }
 }
 
+/// 말도 일도 남지 않은 스레드는 치운다. 사람이 고정하거나 적어 둔 것이 있으면 둔다.
+pub fn drop_empty(s: &Store, thread: i64) {
+    s.x(
+        "DELETE FROM threads WHERE id=? AND pinned IS NULL AND IFNULL(memo,'')='' AND NOT EXISTS (SELECT 1 FROM thread_items WHERE thread=threads.id)",
+        [thread],
+    );
+}
+
 /// 그 말이나 일이 든 스레드.
 pub fn of(s: &Store, kind: &str, id: i64) -> Option<i64> {
     s.one("SELECT thread FROM thread_items WHERE kind=? AND ref=?", (kind, id)).map(|r| r.i("thread"))
