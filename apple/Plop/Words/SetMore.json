@@ -8,11 +8,11 @@
   "%@ 받기": "Get %@",
   "%@ 비우기": "Clear %@",
   "%@ 에게 아무 말이나 보내 주세요. 그 사람의 말만 받아요.": "Send any message to %@. Only the person who sends it is heard.",
-  "%@ 이어짐": "Connected %@",
+  "%@ 이어짐": "Last connected: %@",
   "%@ 잇기": "Connect %@",
-  "%@ 켬": "Started %@",
+  "%@ 켬": "Last started: %@",
   "%@ 하는 중": "%@ in progress",
-  "%@ 확인했어요": "Checked %@",
+  "%@ 확인했어요": "Last checked: %@",
   "%@까지의 기록이에요. 옛 plop 의 자료는 그대로 남아요.": "Everything up to %@. The old plop's data stays as it is.",
   "%lld개 더 보기": {
     "one": "Show %lld More",
@@ -201,7 +201,6 @@
   "새 판 %@ 으로 바꾸고 있어요": "Switching to %@",
   "새 판 %@ 을 받고 있어요": "Downloading %@",
   "새 판으로 바꾸기": "Update",
-  "새 판을 확인하지 못했어요": "Couldn’t check for a new version",
   "새 판이 나왔어요": "A New Version Is Out",
   "새 판이 이상할 때만 써요. 기록은 그대로예요": "Only if the new version misbehaves. Your records stay",
   "새 판이 있는지 보고 있어요": "Checking for a new version",
@@ -365,5 +364,8 @@
   "폰에서 이 Mac 화면 보기": "View This Mac from Your Phone",
   "화면 공유가 켜져 있는지, 지금 누가 보는지": "Whether Screen Sharing is on, and who’s watching",
   "화면 공유 원격 허용": "screen sharing remote allow",
-  "쓰는 곳은 api.example.com 처럼 주소로 적어 주세요": "Write it as an address, like api.example.com"
+  "쓰는 곳은 api.example.com 처럼 주소로 적어 주세요": "Write it as an address, like api.example.com",
+  "켜는 중이에요": "Turning on",
+  "끄는 중이에요": "Turning off",
+  "업데이트하지 못했어요": "Couldn’t Update"
 }

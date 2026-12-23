@@ -115,10 +115,12 @@ private struct DraftGroup: View {
         SettingGroup(say("만든 사람에게 알리기"), hint: say("스레드의 내용, 파일 이름, 키는 넣지 않아요. 무엇이 담기는지 보내기 전에 모두 보이고, 올리기는 열린 화면에서 직접 눌러요.")) {
             if let draft {
                 ForEach(draft.parts) { part in
-                    LongRow(part.title, nil, action: { withAnimation(Move.small) { opened = opened == part.id ? nil : part.id } }) {
-                        Knob(say("\(part.title) 넣기"), Binding { !left.contains(part.id) } set: { pick(part.id, $0) })
+                    // 스위치를 줄 단추 안에 두면 스위치를 눌러도 줄이 눌린다
+                    HStack(spacing: 0) {
+                        LongRow(part.title, nil, action: { withAnimation(Move.small) { opened = opened == part.id ? nil : part.id } }) { EmptyView() }
+                            .accessibilityHint(say("누르면 내용을 보여요"))
+                        Knob(say("\(part.title) 넣기"), Binding { !left.contains(part.id) } set: { pick(part.id, $0) }).padding(.trailing, Space.card)
                     }
-                    .accessibilityHint(say("누르면 내용을 보여요"))
                     if opened == part.id { LogText(part.text) }
                 }
                 HStack(spacing: Space.small) {

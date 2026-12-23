@@ -55,7 +55,7 @@ private struct BranchPart: View {
 
     private func editor(_ now: String) -> some View {
         HStack(spacing: Space.medium) {
-            Field(Binding { now } set: { name = $0 }, say("가지 이름"), done: rename)
+            Field(Binding { now } set: { name = $0 }, say("가지 이름"), focus: .constant(true), done: rename)
             WordButton(say("취소"), step: .sub) { name = nil }
             GlassButton(say("바꾸기"), nil, .main, size: .small, action: rename)
         }
