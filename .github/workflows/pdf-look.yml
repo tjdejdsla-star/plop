@@ -1,10 +1,10 @@
-# Temporary: finds out whether the first PDF after a start can stay grey on a real Windows 11 (.github/pdf-look). Goes away with the answer.
+# Temporary: finds out which screen, pressed earlier, leaves the PDF preview grey on a real Windows 11. Goes away with the answer.
 name: PDF look
 
 on:
   push:
     branches: [claude/project-thread-h4etmu]
-    paths: ['.github/workflows/pdf-look.yml', '.github/pdf-look/**']
+    paths: ['.github/workflows/pdf-look.yml']
 
 permissions:
   contents: read
@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2, 3, 4]
+        before: [asks-many, auto-time, english, home, home-options, inbox, made, memory, narrow-home, narrow-toast, phone, review]
     runs-on: windows-11-arm
     timeout-minutes: 30
     steps:
@@ -32,12 +32,11 @@ jobs:
           path: windows/installer
           run-id: 51459519259
           github-token: ${{ github.token }}
-      - name: Open the PDF first after every start
+      - name: Press one screen, then open the PDF
         shell: pwsh
         run: |
           $null = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\press\shots"
-          python -X utf8 ..\.github\pdf-look\make.py
-          .\check\run.ps1 -Setup (Get-Item installer\plop-*-setup.exe) -Area pdf-first -Out "$env:RUNNER_TEMP\press"
+          .\check\run.ps1 -Setup (Get-Item installer\plop-*-setup.exe) -Area '${{ matrix.before }},review-kinds' -Out "$env:RUNNER_TEMP\press"
           exit $LASTEXITCODE
       - name: Show the pictures in the log
         if: always()
