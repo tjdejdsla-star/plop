@@ -108,6 +108,17 @@ public static class Win {
     }
   }
 
+  // ---- 잠금. 잠기면 글자판과 마우스가 로그인 화면으로 가서, 보통 프로그램은 그 바탕 화면을 열지 못한다
+  [DllImport("user32")] static extern IntPtr OpenInputDesktop(uint f, bool inherit, uint access);
+  [DllImport("user32")] static extern bool CloseDesktop(IntPtr d);
+  [DllImport("user32")] public static extern bool LockWorkStation();
+  public static bool Locked() {
+    var d = OpenInputDesktop(0, false, 1);
+    if (d == IntPtr.Zero) return true;
+    CloseDesktop(d);
+    return false;
+  }
+
   // ---- 스레드
   [DllImport("kernel32")] static extern IntPtr OpenThread(uint a, bool b, int id);
   [DllImport("kernel32")] static extern int GetThreadDescription(IntPtr h, out IntPtr name);

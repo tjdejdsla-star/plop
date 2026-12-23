@@ -3,7 +3,7 @@ Area 'tray' '트레이'
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 Start-Resting
 
-# 작업 표시줄 오른쪽의 plop 그림과 그것이 든 창. 숨은 그림들 속에 있으면 펼친다
+# 작업 표시줄 오른쪽의 plop 그림. 숨은 그림들 속에 있으면 펼친다. 그 창은 미끄러져 올라와서, 그림이 제자리에 앉을 때까지 기다린다
 function Tray-Icon {
     $mark = [System.Windows.Automation.PropertyCondition]::new($UI::AutomationIdProperty, 'NotifyItemIcon')
     foreach ($try in 1..20) {
