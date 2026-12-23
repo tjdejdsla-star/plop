@@ -26,6 +26,10 @@ pub struct Reader {
     /// 되풀이해도 로그인이 안 되어 그만 기다렸다
     signed_out: bool,
     end: Option<Value>,
+    /// 켜질 때 알려 준 도구 이름 모두
+    pub tools: Vec<String>,
+    /// 부른 연결 도구
+    pub called: Vec<String>,
 }
 
 impl Reader {
@@ -42,6 +46,8 @@ impl Reader {
             error: String::new(),
             signed_out: false,
             end: None,
+            tools: vec![],
+            called: vec![],
         }
     }
 
@@ -91,6 +97,7 @@ impl Reader {
             self.model = Some(model.into());
             on(Event::Model(model.into()));
         }
+        self.tools = m["tools"].as_array().into_iter().flatten().filter_map(|t| t.as_str().map(String::from)).collect();
     }
 
     /// 글자가 늘어나는 조각.
@@ -126,7 +133,11 @@ impl Reader {
                     }
                     on(Event::Text(t.into()));
                 }
-                "tool_use" => on(Event::Tool { id: st(&c["id"]).into(), name: st(&c["name"]).into(), input: c["input"].clone() }),
+                "tool_use" => {
+                    let name = st(&c["name"]).to_string();
+                    self.called.extend(name.starts_with("mcp__").then(|| name.clone()));
+                    on(Event::Tool { id: st(&c["id"]).into(), name, input: c["input"].clone() });
+                }
                 _ => on(Event::Beat),
             }
         }

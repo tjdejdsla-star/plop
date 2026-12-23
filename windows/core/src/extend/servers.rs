@@ -90,6 +90,16 @@ pub fn refresh(app: &A, force: bool) {
     });
 }
 
+/// 지금 알아보게 하고, 답을 기다리는 사람이 있어 limit 까지만 기다린다.
+pub fn wait(app: &A, limit: Duration) {
+    let began = now();
+    refresh(app, true);
+    let live = app.of::<Live>();
+    while live.servers.lock().at < began && now() - began < limit.as_secs_f64() {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
 /// 지금 알아본다. 서버를 하나씩 켜 보는 물음이라 몇 초에서 몇십 초가 걸린다. 이미 알아보는 중이면 그 답을 쓴다.
 pub fn look(app: &A) {
     let live = app.of::<Live>();
@@ -97,6 +107,7 @@ pub fn look(app: &A) {
         return;
     }
     let got = ask();
+    crate::connectors::listed(&app.store, got.as_deref().map_err(|e| *e));
     {
         let mut s = live.servers.lock();
         s.busy = false;

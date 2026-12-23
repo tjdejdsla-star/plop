@@ -207,7 +207,7 @@ fn make(app: &A, mut p: Plan, change: Option<&str>, ask: Ask) -> Plan {
 }
 
 fn prompt(s: &Store, p: &Plan, change: Option<&str>) -> String {
-    let links = book::LINKS.map(|(k, name)| format!("{k}({name}, 연결 안 됨)")).join(", ");
+    let links = book::links_now(s);
     let one = |a: &book::Addon| {
         let what = [st(&a.conf["about"]), a.prompt.as_str(), st(&a.conf["use"]["when"])].into_iter().find(|t| !t.is_empty()).unwrap_or("");
         format!("- {}: {} ({}{})", a.id, a.name, head(&one_line(what), 90), if a.tool() { ", 도구" } else { "" })

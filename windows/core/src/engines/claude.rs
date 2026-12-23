@@ -4,8 +4,8 @@ use super::claude_read::Reader;
 use super::find::{self, Look, Program};
 use super::link::Maker;
 use super::*;
-use crate::conf;
 use crate::os::proc;
+use crate::{conf, connectors};
 use regex::Regex;
 use std::sync::LazyLock;
 use std::time::Instant;
@@ -175,7 +175,13 @@ impl Claude {
                 add(&["--output-format", "stream-json", "--verbose", "--include-partial-messages", "--tools", READ_TOOLS]);
                 match req.allow.is_empty() {
                     true => add(&["--strict-mcp-config"]),
-                    false => add(&["--allowedTools", &req.allow.join(",")]),
+                    false => {
+                        add(&["--allowedTools", &req.allow.join(",")]);
+                        let shut = connectors::others(&app.store, &req.allow);
+                        if !shut.is_empty() {
+                            add(&["--disallowedTools", &shut.join(",")]);
+                        }
+                    }
                 }
             }
             (Tools::All, _) => {
@@ -321,7 +327,10 @@ impl Engine for Claude {
             args.extend(req.fork.then(|| "--fork-session".into()));
         }
         let mut read = Reader::new(req);
-        match cli::run(&mut self.command(&p, &args, req), &req.prompt, req.limit, stop, &mut |l| read.line(l, on)) {
+        let ran = cli::run(&mut self.command(&p, &args, req), &req.prompt, req.limit, stop, &mut |l| read.line(l, on));
+        connectors::met(&app.store, &self.name, &read.tools);
+        read.called.iter().for_each(|t| connectors::used(&app.store, &self.name, t));
+        match ran {
             Ok(ended) => only_this_time(app, read.finish(&ended, stop.is(), started.elapsed())),
             Err(e) => Outcome::failed(Fail::Down, format!("Claude Code 를 켜지 못했어요: {e}")),
         }

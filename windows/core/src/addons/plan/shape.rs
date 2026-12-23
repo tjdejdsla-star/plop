@@ -62,7 +62,8 @@ pub fn view(s: &Store, p: &Value) -> Value {
     let face = Addon { id: "_".into(), dir: s.dir.clone(), name: st(&p["name"]).into(), conf, prompt: String::new(), error: None };
     let shape = face.shape();
     let input = if fit == BUILD && !truthy(&p["input"]) { json!("") } else { shape["input"].clone() };
-    let needs = LINKS.iter().filter(|(k, _)| face.links().contains(k)).map(|(_, name)| format!("{name} 연결")).collect::<Vec<_>>();
+    let missing = |k: &&str| face.links().contains(k) && !book::linked(s, k);
+    let needs = LINKS.iter().filter(|(k, _)| missing(k)).map(|(_, name)| format!("{name} 연결")).collect::<Vec<_>>();
     let mut v = json!({
         "name": p["name"], "about": p["about"], "when": if not { json!({}) } else { p["when"].clone() },
         "when_label": if not { String::new() } else { when::label(&p["when"]) },
@@ -126,7 +127,7 @@ impl Plan {
             lines.push(format!("{}예요.", more.join(", ")));
         }
         if truthy(&v["needs"]) {
-            lines.push(format!("돌리려면 {}이 필요해요. 아직 윈도우에서는 이을 수 없어요.", list(&v["needs"], "")));
+            lines.push(format!("돌리려면 {}이 필요해요.", list(&v["needs"], "")));
         }
         if truthy(&p["check"]) {
             lines.push(st(&p["check"]).into());

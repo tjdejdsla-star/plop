@@ -6,6 +6,7 @@
 //!   found    이 PC 에서 도는데 아직 지켜보지 않는 서버
 //!   words    "블로그 멈추면 알려 줘"
 //!   github   내 저장소의 실행 실패(issues: 새 이슈, 내게 배정, 리뷰 부탁)
+//!   mine     곧 시작하는 일정과 답이 필요한 메일(AI 에 이어 둔 연결로 읽는다)
 //!   hook     다른 프로그램이 보내는 알림(POST /signal)
 //!   pages    화면이 부르는 주소
 //!
@@ -16,12 +17,14 @@ mod found;
 mod github;
 mod hook;
 mod issues;
+mod mine;
 mod pages;
 mod server;
 mod sources;
 #[cfg(test)]
 mod tests;
 mod words;
+use crate::connectors;
 use crate::prelude::*;
 use parking_lot::Mutex;
 use std::collections::HashMap;
@@ -85,7 +88,12 @@ fn due(app: &A, live: &Live) -> Vec<&'static str> {
         let c = sources::read(&app.store, id);
         c.on && now() - last.get(id).unwrap_or(&0.0) >= c.every()
     };
-    ["server", "github"].into_iter().filter(turn).collect()
+    let mut all = vec!["server", "github"];
+    // AI 가 읽어야 하는 것은 조용한 시간에 쉰다. 끝나면 그동안 온 것까지 한 번에 본다
+    if !crate::notice::quiet_at(now()) {
+        all.extend(["calendar", "mail"]);
+    }
+    all.into_iter().filter(turn).collect()
 }
 
 /// 하나를 한 번 본다. 못 보면 까닭을 남겨 화면에 보인다.
@@ -98,7 +106,8 @@ fn look(app: &A, id: &'static str) {
             server::look(app, &c, &server::answers);
             Ok(())
         }
-        _ => github::look(app, &c, &github::ask),
+        "github" => github::look(app, &c, &github::ask),
+        _ => mine::look(app, id, &c, &|kind, prompt| connectors::ask(app, kind, prompt)),
     };
     match got {
         Ok(()) => live.errors.lock().remove(id),

@@ -111,7 +111,12 @@ fn list(app: &A, rq: &Rq) -> Res {
         })
         .collect();
     let say = if want == "claude" && items.len() > 1 { "한도를 다 쓰면 다음 계정으로 넘겨요." } else { "" };
-    Ok(json!({"items": items, "say": say}).into())
+    let mut out = json!({"items": items, "say": say});
+    if want == "all" {
+        // 설정의 '계정' 목록은 메일과 Drive 에 쓰는 Google 계정도 함께 보인다
+        out["google"] = crate::google::brief(app, crate::direct::here(rq, false).is_ok());
+    }
+    Ok(out.into())
 }
 
 fn create(app: &A, rq: &Rq) -> Res {

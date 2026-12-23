@@ -39,6 +39,7 @@ pub use card::{needs, tables, THREADS};
 pub use connect::speaks as names_service;
 pub use gear::{for_acp, for_codex, for_job, Gear};
 pub use heard::heard;
+pub use servers::{refresh as look_at_servers, wait as wait_for_servers};
 
 /// 켜져 있는 동안만 기억하는 것.
 #[derive(Default)]

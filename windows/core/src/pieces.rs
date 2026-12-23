@@ -90,6 +90,8 @@ pub const PIECES: &[Piece] = &[
     crate::keybox::PIECE,
     crate::update::PIECE,
     crate::direct::PIECE,
+    crate::google::PIECE,
+    crate::connectors::PIECE,
     crate::schedule::PIECE,
     crate::daily::PIECE,
     crate::mine::PIECE,

@@ -16,7 +16,7 @@ mod place;
 mod review;
 mod routes;
 mod script;
-mod services;
+pub mod services;
 mod shell;
 mod strong;
 mod touch;

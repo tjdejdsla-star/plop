@@ -1,5 +1,6 @@
 //! 지켜보는 것마다 켜고 끄기와 하는 일, 믿는 곳. 설정 파일의 "signals" 위에 화면에서 고친 것(kv)을 덮는다.
 use super::Live;
+use crate::connectors;
 use crate::prelude::*;
 
 pub const IDS: [&str; 5] = ["server", "github", "calendar", "mail", "hook"];
@@ -7,8 +8,6 @@ pub const IDS: [&str; 5] = ["server", "github", "calendar", "mail", "hook"];
 pub const EVENTS: [&str; 4] = ["fail", "issue", "assigned", "review"];
 /// 화면에서 고친 것
 const CONF: &str = "signals_conf";
-/// 윈도우에서는 아직 Google 계정에 이을 수 없다
-const SOON: [(&str, &str); 2] = [("calendar", "아직 윈도우에서는 캘린더를 지켜보지 못해요."), ("mail", "아직 윈도우에서는 메일을 지켜보지 못해요.")];
 
 pub fn label(id: &str) -> &'static str {
     match id {
@@ -31,11 +30,6 @@ pub fn short(id: &str) -> &'static str {
     }
 }
 
-/// 아직 못 보는 것이면 그 까닭.
-pub fn soon(id: &str) -> Option<&'static str> {
-    SOON.iter().find(|(k, _)| *k == id).map(|(_, why)| *why)
-}
-
 /// 하는 일 한 문장. servers 는 지켜보는 서버의 이름들.
 pub fn about(id: &str, run: bool, servers: &[String]) -> String {
     let then = if run { "바로 맡겨요" } else { "먼저 물어봐요" };
@@ -47,8 +41,9 @@ pub fn about(id: &str, run: bool, servers: &[String]) -> String {
             let then = if run { "빌드 실패와 내가 적은 이슈는 바로 맡겨요. 남이 쓴 글은 먼저 물어봐요" } else { then };
             format!("내 저장소에서 빌드가 실패하거나 남이 이슈·PR 을 맡기면 스레드를 열고 {then}.")
         }
-        "hook" => format!("단축어나 다른 앱이 plop 에 알리면 스레드를 열고 {then}."),
-        _ => soon(id).unwrap_or_default().into(),
+        "calendar" => format!("곧 시작하는 일정이 있으면 미리 스레드를 열고 {then}."),
+        "mail" => format!("답이 필요한 메일이 오면 스레드를 열고 {then}. 메일을 보내지는 않아요."),
+        _ => format!("단축어나 다른 앱이 plop 에 알리면 스레드를 열고 {then}."),
     }
 }
 
@@ -92,7 +87,8 @@ fn basic(id: &str) -> Value {
     match id {
         "server" => json!({"on": true, "do": "ask", "every": 60, "targets": []}),
         "github" => json!({"on": true, "do": "ask", "every": 600, "days": 14, "max_repos": 10, "events": EVENTS}),
-        "calendar" => json!({"on": false, "do": "ask", "every": 3600}),
+        // 한 일정을 두 번쯤 보게 되어, 한 번 읽지 못해도 놓치지 않는다
+        "calendar" => json!({"on": false, "do": "ask", "every": 3600, "ahead": 120}),
         "mail" => json!({"on": false, "do": "ask", "every": 1800}),
         _ => json!({"on": true, "do": "ask", "per_min": 20}),
     }
@@ -108,7 +104,7 @@ pub fn read(s: &Store, id: &str) -> Source {
             raw[k] = v.clone();
         }
     }
-    Source { on: truthy(&raw["on"]) && soon(id).is_none(), run: raw["do"] == "run", raw }
+    Source { on: truthy(&raw["on"]), run: raw["do"] == "run", raw }
 }
 
 /// 화면에서 고친 것 모두.
@@ -137,7 +133,7 @@ pub fn set(app: &A, id: &str, d: &Value) -> Result<(), Bad> {
     let Some(id) = IDS.into_iter().find(|k| *k == id) else { return bad(404, "그런 신호는 없어요.") };
     let s = &app.store;
     let on = d["on"].as_bool();
-    if let Some(why) = soon(id).filter(|_| on == Some(true)) {
+    if let Some(why) = connectors::find(id).filter(|_| on == Some(true)).and_then(|k| k.shut(s)) {
         return bad(409, why);
     }
     let was = read(s, id).on;

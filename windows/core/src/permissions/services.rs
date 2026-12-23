@@ -48,12 +48,28 @@ fn split(tool: &str) -> (String, String) {
     (server, act)
 }
 
+fn named(word: &str) -> Option<&'static str> {
+    [("캘린더", &CALENDAR), ("메일", &MAIL), ("드라이브", &DRIVE)].into_iter().find(|(_, re)| re.is_match(word)).map(|(n, _)| n)
+}
+
 fn service(tool: &str) -> Option<&'static str> {
     let (server, act) = split(tool);
-    [server, act]
-        .iter()
-        .filter(|w| !w.is_empty())
-        .find_map(|w| [("캘린더", &CALENDAR), ("메일", &MAIL), ("드라이브", &DRIVE)].into_iter().find(|(_, re)| re.is_match(w)).map(|(n, _)| n))
+    [server, act].iter().find_map(|w| named(w))
+}
+
+/// 이 도구가 든 연결이 캘린더·메일·드라이브의 것인가. 도구 이름만 비슷한 다른 연결은 아니다.
+pub fn of_server(tool: &str) -> Option<&'static str> {
+    named(&split(tool).0)
+}
+
+/// 보기만 하는 도구인가.
+pub fn reads(tool: &str) -> bool {
+    level(tool, &Value::Null) == Level::Read
+}
+
+/// 내 계정 안에 적기만 하는 도구인가.
+pub fn writes(tool: &str) -> bool {
+    level(tool, &Value::Null) == Level::Write
 }
 
 fn has_people(v: &Value) -> bool {

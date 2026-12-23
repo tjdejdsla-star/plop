@@ -117,12 +117,7 @@ fn is_zero(n: &usize) -> bool {
     *n == 0
 }
 
-const NO_AI: &str = "지금 쓸 수 있는 AI 가 없어요. 설정 > AI 에서 연결해 주세요.";
-
-/// 고른다. 쓸 수 있는 AI 가 없으면 화면에 보일 까닭.
-pub fn pick(app: &A, role: Role, want: &Want) -> Result<Pick, String> {
-    order(app, role, want).into_iter().next().ok_or_else(|| NO_AI.into())
-}
+pub const NO_AI: &str = "지금 쓸 수 있는 AI 가 없어요. 설정 > AI 에서 연결해 주세요.";
 
 /// 맡길 차례. 앞의 것이 안 되면 다음 것에게 넘긴다.
 pub fn order(app: &A, role: Role, want: &Want) -> Vec<Pick> {

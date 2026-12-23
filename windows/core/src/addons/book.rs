@@ -5,9 +5,21 @@ use crate::prelude::*;
 use std::path::{Path, PathBuf};
 
 /// 명령 없는 기능이 읽을 수 있는 곳
-pub const LINKS: [(&str, &str); 3] = [("calendar", "캘린더"), ("mail", "메일"), ("drive", "드라이브")];
+pub const LINKS: [(&str, &str); 5] = [("calendar", "캘린더"), ("mail", "메일"), ("drive", "드라이브"), ("linear", "Linear"), ("jira", "Jira")];
+
+/// 지금 읽을 수 있게 이어져 있나.
+pub fn linked(s: &Store, kind: &str) -> bool {
+    !crate::connectors::holders(s, kind).is_empty()
+}
+
+/// 이을 수 있는 곳마다 지금 이어져 있는지 한 줄로. 기능을 짜는 AI 에게 준다.
+pub fn links_now(s: &Store) -> String {
+    let word = |k: &str| if linked(s, k) { "연결됨" } else { "연결 안 됨" };
+    LINKS.map(|(k, name)| format!("{k}({name}, {})", word(k))).join(", ")
+}
+
 /// 쓰는 권한: (이름, 화면의 말, 권한 단계의 몇째인가)
-const PERMS: [(&str, &str, usize); 11] = [
+const PERMS: [(&str, &str, usize); 13] = [
     ("files.read", "PC 파일 읽기", 0),
     ("files.write", "PC 파일 만들고 고치기", 1),
     ("run", "PC 에서 명령 돌리기", 2),
@@ -15,6 +27,8 @@ const PERMS: [(&str, &str, usize); 11] = [
     ("calendar.read", "캘린더 읽기", 0),
     ("mail.read", "메일 읽기", 0),
     ("drive.read", "드라이브 읽기", 0),
+    ("linear.read", "Linear 읽기", 0),
+    ("jira.read", "Jira 읽기", 0),
     ("calendar.write", "캘린더에 넣기", 1),
     ("send", "바깥으로 보내기(메신저·메일)", 2),
     ("github", "GitHub 저장소 만들기·올리기", 2),

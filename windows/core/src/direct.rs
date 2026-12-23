@@ -1,5 +1,4 @@
-//! 이 PC 앞에서만 여는 설정(server/direct.py). Mac 판은 여기서 화면·손쉬운 사용 권한과 Google 계정을 다룬다.
-//! 윈도우에는 켜 줄 권한이 따로 없고 Google 계정 잇기는 아직 없어, 그 장은 그렇다고만 말한다(build/fit.rs).
+//! 이 PC 앞에서만 여는 설정(server/direct.py). Google 계정을 잇는 장(google)의 문을 여기서 지킨다.
 use crate::http::Peer;
 use crate::prelude::*;
 
