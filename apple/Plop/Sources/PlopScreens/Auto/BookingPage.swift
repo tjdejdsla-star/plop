@@ -70,7 +70,7 @@ struct BookingPage: View {
     // MARK: 바로 바뀌는 것
 
     private var options: some View {
-        SettingGroup(say("더 정하기"), hint: say("한 번만 할 일의 때를 놓치면 켜졌을 때 지금 할지 물어봐요")) {
+        SettingGroup(say("더 정하기"), hint: missed) {
             ValueRow(say("프로젝트"), change(\.project, booking.project ?? ""), projects)
             SwitchRow(say("조용히 하기"), change(\.isQuiet, booking.isQuiet), sub: say("알릴 것이 없으면 알림을 보내지 않아요"))
             ValueRow(say("몇 번 더"), change(\.most, booking.left.map { $0 + booking.runs } ?? 0), counts)
@@ -81,6 +81,12 @@ struct BookingPage: View {
             }
             if let worker = booking.worker { Row(say("맡은 AI"), note: worker.name, action: nil) { EmptyView() } tail: { EmptyView() } }
         }
+    }
+
+    /// 컴퓨터가 꺼져 있어 때를 놓치면 어떻게 되는지.
+    private var missed: String {
+        if booking.isReminder { return say("컴퓨터가 꺼져 때를 놓치면 켜졌을 때 바로 알려 줘요") }
+        return booking.rule == .once ? say("컴퓨터가 꺼져 때를 놓치면 켜졌을 때 지금 할지 물어봐요") : say("컴퓨터가 꺼져 때를 놓치면 다음 차례에 해요")
     }
 
     private var projects: [Choice<String>] {

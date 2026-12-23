@@ -13,7 +13,10 @@ struct SignalList: View {
                 SourceGroup(sources: page.sources.filter { !$0.isEmpty })
                 WatchGroup(watched: page.watched, found: page.found)
                 TrustGroup(sources: page.sources.filter(\.isOn), trusted: page.trusted)
+                #if os(macOS)
+                // 이 컴퓨터 안에서만 통하는 주소라 폰에서는 쓸 데가 없다
                 if let hook = page.sources.first(where: { $0.door != nil }), let door = hook.door, hook.isOn { DoorGroup(door: door) }
+                #endif
                 RangGroup(rangs: page.recent, names: Dictionary(page.sources.map { ($0.id, $0.short) }) { first, _ in first })
             }
         }

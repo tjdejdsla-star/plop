@@ -3,7 +3,7 @@
 //! 파이썬 판은 여러 조각이 겹겹이 감싸 만들던 답이다(dispatch.thread_items → flow.flow_items → talkreply → roundlog → cardrole).
 //! 여기서는 한 번 읽은 자료로 차례대로 만든다: 말과 일 → 답한 물음 끼우기 → 진행 줄 끼우기 → 결과 카드로 바꾸기.
 use super::card::{card, must};
-use super::page::{marks, select, visible, Page};
+use super::page::{halted, marks, select, visible, Page};
 use super::rounds::{self, History};
 use super::text::{ask_text, bubble, plain, process, report};
 use super::{finish, lay, results, who};
@@ -22,7 +22,9 @@ fn r_one(app: &A, rq: &Rq) -> Res {
     let with_cards = rq.q("steps") == Some("3");
     let three = with_cards && rq.q("cards") == Some("3");
     let waits = matches!(rq.q("steps"), Some("2" | "3"));
-    let steps = jobs.iter().flat_map(|j| rounds::steps(s, &history, j)).filter(|x| waits || !["w", "m"].contains(&st(&x.item["s"]))).collect();
+    let halted = page.raw(id).iter().filter(|j| halted(j));
+    let steps =
+        jobs.iter().copied().chain(halted).flat_map(|j| rounds::steps(s, &history, j)).filter(|x| waits || !["w", "m"].contains(&st(&x.item["s"]))).collect();
     let mut items = rounds::place(items, steps);
     if with_cards {
         let how = results::How { process: three || rq.q("cards") == Some("2"), all: three };
@@ -164,7 +166,7 @@ impl Items<'_> {
     }
 
     fn job(&mut self, id: i64) {
-        let Some(j) = self.tl.jobs.get(&id).filter(|j| visible(j)) else { return };
+        let Some(j) = self.tl.jobs.get(&id).filter(|j| visible(j) || halted(j)) else { return };
         if self.shown.insert(id) {
             self.out.push(job(self.s, j, self.tl.runs.get(&id).map(Vec::as_slice).unwrap_or(&[])));
         }

@@ -75,11 +75,15 @@ public struct Booking: Readable, Identifiable {
     public var rule: Repeat
     /// 하는 시각("08:00").
     public var time: String?
+    /// 매주면 1, 격주면 2.
+    public var weeks: Int
     public var isOn: Bool
     public var isQuiet: Bool
     public var runs: Int
     public var left: Int?
     public var until: String?
+    /// 이때까지만 한다.
+    public var ends: Date?
     public var last: Last?
     public var health: Health?
     /// 한 번에 얼마나 쓰는지 말로.
@@ -99,6 +103,7 @@ public struct Booking: Readable, Identifiable {
         title = json["title"].line ?? json["text"].line ?? say("자동으로 할 일")
         rule = Self.rule(json["rule"])
         time = json["rule"]["at"].text
+        weeks = json["rule"]["every"].int ?? 1
         when = json["say"].line ?? json["repeat"].line ?? Self.words(rule, at: json["rule"]["at"].text)
         next = json["next_say"].line
         nextAt = json["next"].date
@@ -107,6 +112,7 @@ public struct Booking: Readable, Identifiable {
         runs = json["runs"].int ?? 0
         left = json["left"].int
         until = json["until_say"].line
+        ends = json["until"].date
         let l = json["last"]
         health = json["health"].text.flatMap(Health.init)
         last = l.on ? Last(at: l["at"].date, isGood: l["ok"].bool ?? (health != .failed), text: l["error"].line ?? l["note"].line) : nil

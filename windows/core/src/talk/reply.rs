@@ -24,6 +24,9 @@ pub(super) fn ask(app: &A, t: Turn) {
     let most = int(&conf::get()["talk_parallel"]).clamp(1, 4) as usize;
     let a = app.clone();
     app.of::<Talks>().talk.push("대화", most, move || {
+        if route_line::moved(&a, t.reply) {
+            return; // 차례를 기다리는 사이에 사람이 멈췄거나 거뒀다
+        }
         let _end = Closed { app: &a, reply: t.reply };
         about::touch(&a.store);
         // 모두 쉬어도 한 번은 물어본다. 한도가 일찍 풀렸을 수 있고, 아니면 곧바로 받아 둔다
@@ -38,6 +41,9 @@ pub(super) fn ask(app: &A, t: Turn) {
 pub(super) fn ask_one(app: &A, t: Turn, seat: Seat, most: usize) {
     let a = app.clone();
     app.of::<Talks>().talk.push("같이 묻기", most, move || {
+        if route_line::moved(&a, t.reply) {
+            return;
+        }
         let _end = Closed { app: &a, reply: t.reply };
         let Err(miss) = one(&a, &t, &seat, false, true) else { return };
         let e = &seat.ai;
@@ -47,7 +53,7 @@ pub(super) fn ask_one(app: &A, t: Turn, seat: Seat, most: usize) {
         } else {
             why(&a, e, &miss, miss.shown.trim())
         };
-        route_line::put(&a, t.reply, &text, true, true, None);
+        route_line::put(&a, t.reply, &text, true, miss.fail != Fail::Stopped, None);
     });
 }
 
@@ -162,7 +168,8 @@ fn give_up(app: &A, t: &Turn, tired: Option<E>, last: Option<(E, Miss)>) {
         (None, None) => held::Why::NoAi,
         // 받아 둔 말을 다시 묻다 또 이러면 되풀이하지 않게 못 한 것으로 적는다
         (None, Some((e, m))) if m.fail == Fail::Login && !held::asking(&app.store, t.reply) => held::Why::Login(engines::login_text(app, e.as_ref())),
-        (None, Some((e, m))) => return route_line::put(app, t.reply, &why(app, &e, &m, &shown), true, true, None),
+        // 사람이 멈춘 것은 못 한 것이 아니다
+        (None, Some((e, m))) => return route_line::put(app, t.reply, &why(app, &e, &m, &shown), true, m.fail != Fail::Stopped, None),
     };
     held::hold(app, t, &wait);
 }

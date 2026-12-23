@@ -115,6 +115,14 @@ struct TrapView: View {
             Button("고정") { said = "고정" }
             Button("나쁜 메뉴 줄") {}
         }
+        Text("두 번 누르면 셈").onTapGesture(count: 2) { tapped += 1 }
+        // 아이폰의 하위 메뉴는 머리와 줄의 이름이 같을 수 있다
+        Text("하위 메뉴가 든 것").contextMenu {
+            Menu("옮기기") {
+                Button("옮기기") { said = "옮김" }
+                Button("나쁜 곳") {}
+            }
+        }
         Button("글쇠로도 되는 단추") { count += 7 }.help("글쇠로도 되는 단추 ⌘K").keyboardShortcut("k")
     }
 

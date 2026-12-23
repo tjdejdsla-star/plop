@@ -156,7 +156,9 @@ class Door:
         """처음 자료의 본체로 바꾼다. 쓰던 것은 뒤에서 되돌려 둔다."""
         used = self.now
         spare = next(c for c in self.cores if c is not used)
-        spare.ready.wait(20)
+        # 컴퓨터가 바쁘면 되돌리는 데 오래 걸린다. 덜 된 것으로 바꾸면 앞에 누른 자취가 남는다
+        if not spare.ready.wait(120):
+            raise SystemExit("연습용 plop 을 처음으로 되돌리지 못했어요.")
         self.now = spare
         with self.lock:
             lines, self.open = self.open, set()

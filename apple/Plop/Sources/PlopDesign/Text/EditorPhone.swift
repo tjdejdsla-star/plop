@@ -75,6 +75,7 @@ final class EditorView: UITextView {
     private var dressed: (size: CGFloat, enabled: Bool)?
 
     func dress(_ setup: EditorSetup) {
+        accessibilityLabel = setup.hint
         let size = setup.step.size * setup.factor
         guard dressed?.size != size || dressed?.enabled != setup.enabled else { return }
         dressed = (size, setup.enabled)
@@ -94,7 +95,6 @@ final class EditorView: UITextView {
         if textStorage.length > 0 {
             textStorage.setAttributes(setup.look, range: NSRange(location: 0, length: textStorage.length))
         }
-        accessibilityHint = setup.hint
     }
 
     /// 화면에 붙기 전에 정해 둔 초점은 붙은 뒤에야 옮길 수 있다.

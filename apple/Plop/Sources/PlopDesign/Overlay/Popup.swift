@@ -83,6 +83,8 @@ private struct PopupLayer: View {
             .background {
                 Button("", action: popup.close).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
             }
+            // 묶음이라고 적어야 아이폰의 화면 읽기가 판 안의 줄을 읽는다. 없으면 바깥만 가려지고 판은 비어 있다
+            .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
     }
 

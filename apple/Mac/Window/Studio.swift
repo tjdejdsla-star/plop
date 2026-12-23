@@ -225,7 +225,7 @@ extension Studio.Menu {
         switch place {
         case .thread, .newThread, .room: self = .bench
         case .memo: self = .memos
-        case .booking, .plan: self = .auto
+        case .booking, .plan, .addon: self = .auto
         case .settings, .trash, .pair: self = .settings
         default: return nil
         }

@@ -164,7 +164,7 @@ private struct MemoList: View {
 
     private var list: some View {
         Lines {
-            Field($word, say("메모 찾기"), .search).padding(.horizontal, Space.tight).padding(.bottom, Space.small)
+            Field($word, say("메모 찾기"), .search).padding(.horizontal, Space.tight).padding(.vertical, Space.small)
             if part == .folded { Hint(say("보관한 메모는 plop 이 다시 꺼내지 않아요")).padding(.horizontal, Space.medium).padding(.bottom, Space.small) }
             ForEach(piles.offers) { MemoOffer(memo: $0).padding(.horizontal, Space.tight).padding(.bottom, Space.medium) }
             ForEach(piles.lines) { line in

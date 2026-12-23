@@ -6,6 +6,7 @@ import SwiftUI
 /// 내가 붙인 기능들과, 말로 새 기능을 부탁하는 칸.
 struct AddonList: View {
     @Environment(Plop.self) private var plop
+    @Environment(\.here) private var here
     @Environment(\.go) private var go
 
     var body: some View {
@@ -25,7 +26,7 @@ struct AddonList: View {
     }
 
     private func row(_ addon: Addon) -> some View {
-        KnobRow(addon.name, sub: addon.line, Binding { addon.isOn } set: { plop.set(addon: addon.id, on: $0) }) {
+        KnobRow(addon.name, sub: addon.line, chosen: here == .addon(addon.id), Binding { addon.isOn } set: { plop.set(addon: addon.id, on: $0) }) {
             go(.addon(addon.id))
         } lead: {
             if addon.isBusy { PlopDesign.Mark.running } else { RowIcon(addon.error == nil ? .spark : .report) }

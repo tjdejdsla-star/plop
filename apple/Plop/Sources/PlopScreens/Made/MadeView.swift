@@ -58,15 +58,20 @@ public struct MadeView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: pick(210, 160)), spacing: Space.medium, alignment: .top)], alignment: .leading, spacing: Space.large) {
                     ForEach(shown) { MadeCell(item: $0, names: project == nil) }
                 }
-                if shown.isEmpty { nothing }
+                if shown.isEmpty { nothing } else { older }
             }
         } else {
             Lines {
                 field.padding(.horizontal, Space.tight).padding(.bottom, Space.small)
                 ForEach(shown) { MadeRow(item: $0, names: project == nil) }
-                if shown.isEmpty { nothing }
+                if shown.isEmpty { nothing } else { older.padding(.horizontal, Space.medium).padding(.top, Space.small) }
             }
         }
+    }
+
+    /// 본체는 요즘 결과 서른 개만 보내 준다. 그보다 앞의 것이 사라진 줄 알지 않게 어디 있는지 적는다.
+    @ViewBuilder private var older: some View {
+        if plop.work.outcomes.count >= 30 { Hint(say("더 오래된 것은 그것을 만든 스레드에 있어요")) }
     }
 
     private func sift() {

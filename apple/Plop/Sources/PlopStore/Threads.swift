@@ -245,7 +245,7 @@ import PlopData
             // 다른 기기가 먼저 썼다. 여기서 비어 있으면 그 글을 받고, 아니면 내 글이 새것이다
             guard let row = try? await wire.ask(API.bench).first(where: { $0.id == id }) else { return }
             rev = row.rev
-            if draft.isEmpty { draft = row.draft } else if draft == text { _ = try? await wire.ask(API.draft(thread: id, text, rev: rev)) }
+            if draft.isEmpty { draft = row.draft } else if draft == text { rev = await (try? wire.ask(API.draft(thread: id, text, rev: rev))) ?? rev }
         } catch {}
     }
 }
