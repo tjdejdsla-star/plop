@@ -134,7 +134,11 @@ def press(place, bodies, doors, out, given, with_frame):
     for one in threads:
         one.join()
     if len(broken) == len(threads):
-        raise SystemExit(f"{place}: {broken[0]}")
+        # 앱이 더는 켜지지 않아도 그때까지 눌러 본 것은 표로 남긴다
+        if not board.rows:
+            raise SystemExit(f"{place}: {broken[0]}")
+        print(f"{place}: 끝까지 눌러 보지 못함. {broken[0]}", flush=True)
+        skipped.insert(0, f"**끝까지 눌러 보지 못함**: {len(board.rows)}개까지. {broken[0]}")
     return board, skipped
 
 
