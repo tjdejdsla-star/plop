@@ -9,11 +9,15 @@ const KEEP: &str = "owner work_dir workshop drafts trash guide_file cats default
     parallel parallel_save_at ram_gate ram_need_gb ram_check_sec ram_max_wait_min context_slim ext_box baton baton_split baton_split_after lean_prompt \
     quick permissions perm_level perm_threads perm_projects perm_engines perm_review perm_outside super_mode lifeline_guard ask_wait_min status_file \
     feedback_file feedback_mode report_level next_actions talk_front talk_parallel talk_effort talk_first_wait talk_trace timeouts idle_min services \
-    live_services live_words controls notify presence prefs lang view awake daily backup gitpr sessions me memory suggest signals detect addonplan link";
+    live_services live_words controls notify presence prefs lang view awake daily backup gitpr sessions me memory suggest signals detect addonplan link \
+    brain connectors extend job_kit job_sandbox many projects proxy sian";
 /// 문 번호와 사본 표시는 옛 plop 의 것이다
 const NOT_LINK: [&str; 2] = ["lan_port", "allow_copy"];
 /// 키의 값이 아니라 이름을 적는 칸
 const NAMES_A_KEY: [&str; 4] = ["key", "key_env", "key_file", "use_api_key"];
+/// 새 plop 이 아는 메신저 통로(channels)와, 옛 plop 만 읽던 키의 자리
+const BOTS: [&str; 3] = ["telegram", "slack", "webhook"];
+const NOT_BOT: [&str; 3] = ["token_env", "key_env", "key_file"];
 const KINDS: [&str; 4] = ["claude_code", "agy", "codex", "openai"];
 /// server/config.py 의 기본값. 새 plop 의 기본값과 달라 적어 두지 않으면 결과를 엉뚱한 곳에서 찾는다
 const OLD_SHOP: &str = "_AI작업실";
@@ -29,6 +33,7 @@ pub struct Settings {
     pub secrets: Vec<String>,
     /// 키를 다시 넣어야 쓰는 AI
     pub keyed: Vec<String>,
+    /// 꺼 둔 채로 옮긴 메신저 통로
     pub bots: Vec<String>,
     pub broken: bool,
 }
@@ -47,9 +52,10 @@ pub fn read(dir: &Path) -> Settings {
     let user = text.map(|t| parse(t.trim_start_matches('\u{feff}')));
     out.broken = user.as_ref().is_some_and(|u| !u.is_object());
     let user = user.and_then(|u| u.as_object().cloned()).unwrap_or_default();
-    out.bots = user.get("channels").and_then(Value::as_object).into_iter().flatten().map(|(k, _)| k.clone()).collect();
-    for (k, v) in user.into_iter().filter(|(k, _)| k != "channels") {
-        if !KEEP.split_whitespace().any(|x| x == k) {
+    for (k, v) in user {
+        if k == "channels" {
+            out.channels(v);
+        } else if !KEEP.split_whitespace().any(|x| x == k) {
             out.left.push(k);
         } else if let Some(v) = out.clean(&k, &k, v) {
             out.patch.insert(k, v);
@@ -76,6 +82,26 @@ impl Settings {
             }
             Value::Number(_) if named => None,
             v => Some(v),
+        }
+    }
+
+    /// 메신저 통로. 봇에게 온 말은 한 번만 읽을 수 있어 두 plop 이 나눠 갖게 되므로 꺼 둔다.
+    fn channels(&mut self, all: Value) {
+        let mut kept = Map::new();
+        for (name, v) in all.as_object().into_iter().flatten() {
+            let Some(mut one) = Some(v).filter(|v| BOTS.contains(&st(&v["type"]))).and_then(|v| self.clean(&format!("channels.{name}"), name, v.clone())) else {
+                self.left.push(format!("channels.{name}"));
+                continue;
+            };
+            if !truthy(&one["off"]) {
+                self.bots.push(name.clone());
+            }
+            NOT_BOT.iter().filter_map(|k| one.as_object_mut()?.shift_remove(*k)).for_each(drop);
+            one["off"] = json!(true);
+            kept.insert(name.clone(), one);
+        }
+        if !kept.is_empty() {
+            self.patch.insert("channels".into(), Value::Object(kept));
         }
     }
 

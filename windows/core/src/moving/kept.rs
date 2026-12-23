@@ -1,12 +1,14 @@
 //! kv 표에서 새 plop 에서도 뜻이 있는 것만. 하던 일의 사정(한도, 쉬는 때, 준 허용)은 두고 온다: 새 plop 은 처음부터 다시 잰다.
 use super::old::{Old, Tally};
 use crate::prelude::*;
+use crate::site::mode;
 
 /// 끝이 `:` 인 것은 뒤에 번호나 이름이 붙는다.
 const KEEP: &str = "me memo_groups memo_tune memo_out suggest suggest_conf snippets snippets:seen remembered notif_seen flow_news firstrun \
     talk_about talk_new_at talkreply_rounds route_log route_fixes route_traces folders:choices:v1 dispatch_moves daily_last daily_made \
     watch_controls signals_conf addons_on folder:entry: folder:job: drafts: explain: execution: ship_done: sched_more: sched_runs: \
-    addon_last: addon_prev: workbench:draft: roundlog: flow_sofar:";
+    addon_last: addon_prev: workbench:draft: roundlog: flow_sofar: \
+    presets models_custom thread_links job_links: room_sent usage_read server_offer_off selfupdate:prefs";
 
 fn keep(k: &str) -> bool {
     let fits = |p: &str| if p.ends_with(':') { k.starts_with(p) } else { k == p };
@@ -35,4 +37,21 @@ pub fn fill(old: &Old, s: &Store) -> Result<Tally, String> {
         s.del("born"); // 예전부터 쓰던 자료에는 이 표시가 없다. 그래야 기본값이 그때 것으로 남는다
     }
     Ok(t)
+}
+
+/// 일마다 고른 작업 자리. 옛 plop 은 파일 하나(siteopts.json)에 일의 번호와 부탁(entry)의 번호로 적었다.
+/// 없으면 원본에서 바로 고치기로 고른 일을 다시 시킬 때 새 자리에서 하게 된다.
+pub fn places(old: &Old, s: &Store) -> Result<(), String> {
+    let all = std::fs::read_to_string(old.dir.join("siteopts.json")).map(|t| parse(&t)).unwrap_or_default();
+    if !all.is_object() {
+        return Ok(());
+    }
+    old.rows("jobs", |j| {
+        let said = [&all["jobs"][j.i("id").to_string()], &all["entries"][j.i("entry_id").to_string()]];
+        if let Some(v) = said.into_iter().find_map(|v| mode::check(v).ok().flatten()) {
+            mode::choose(s, j.i("id"), &v);
+        }
+        Ok(())
+    })
+    .map(|_| ())
 }

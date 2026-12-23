@@ -203,7 +203,12 @@ impl OldPlop {
             "engines": {"claude": {"type": "claude_code"}, "mail": {"type": "openai", "base_url": "http://127.0.0.1:9/v1", "key": "bread-ai"}, "odd": {"type": "acp"}},
             "controls": [{"id": "oven", "label": "오븐 화면", "actions": {}}],
             "notify": {"push": true, "ntfy_token": "tk_0123456789abcdef"},
-            "channels": {"telegram": {"token_env": "BOT"}}, "link": {"lan_port": 8791, "relay": "wss://relay.example"},
+            "channels": {
+                "telegram": {"type": "telegram", "key_file": "bot.token", "chat_id": 41, "events": ["ask"]},
+                "slack": {"type": "slack", "key": "slack-bot", "user": "U0000001", "off": true},
+                "bell": {"type": "command", "argv": ["bell"]},
+            },
+            "job_kit": {"skip": ["maps"]}, "link": {"lan_port": 8791, "relay": "wss://relay.example"},
         });
         self.file("config.json", conf.to_string());
         self.file("engines/local.json", r#"{"type": "openai", "base_url": "http://127.0.0.1:9/v1"}"#);
@@ -223,8 +228,20 @@ impl OldPlop {
         self.file("handoff/3.json", r#"{"n": 1}"#);
         self.file("handoff/1.json", r#"{"n": 1}"#);
         self.file("site/3.json", r#"{"sites": [{"state": "open", "opened": 1, "branch": "plop-3"}, {"state": "asking"}], "hub": [1]}"#);
+        self.file("siteopts.json", r#"{"jobs": {"3": "direct", "4": "엉뚱한 말"}, "entries": {"1": "reuse:3"}}"#);
+        self.packs();
+    }
+
+    /// 붙인 것: 주소로 받은 꾸러미, 옛 plop 의 목록에서 받은 것, 내 스킬, 키가 든 MCP 서버, 살펴보다 만 것.
+    fn packs(&self) {
+        self.file("bundle/maps/.claude-plugin/plugin.json", r#"{"name": "maps"}"#);
+        self.file("bundle/maps/.plop-source.json", r#"{"received": true, "name": "maps", "about": "길 찾기"}"#);
+        self.file("bundle/maps/skills/road/SKILL.md", "길을 찾는 법");
+        self.file("bundle/browser/.claude-plugin/plugin.json", "{}");
+        self.file("bundle/browser/.plop-source.json", r#"{"name": "browser"}"#);
         self.file("bundle/mine/skills/반죽 재기/SKILL.md", "…");
-        self.file("bundle/browser/plugin.json", "{}");
+        self.file("extend/mcp/notes.json", r#"{"received": true, "name": "notes", "server": {"command": "notes", "env": {"NOTES_KEY": "nk_0123456789"}}}"#);
+        self.file("extend/staging/7/src/SKILL.md", "붙이기 전의 것");
     }
 
     /// 짝지은 폰 둘과 그 열쇠를 적는다.

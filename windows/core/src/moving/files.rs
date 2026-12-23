@@ -1,5 +1,6 @@
 //! 기록 곁의 파일: 기억, 내 기능, 하루 정리, 코드 일의 자리 기록. 다시 가져올 때 여기서 고친 것은 덮지 않는다.
 use super::old::Old;
+use super::packs;
 use super::report::Line;
 use super::tables::Seen;
 use crate::prelude::*;
@@ -16,6 +17,11 @@ const DEEP: usize = 8;
 /// 일의 번호로 이름 붙은 파일이 든 폴더
 const NUMBERED: [&str; 3] = ["site", "handoff", "changes"];
 
+/// 숨긴 것과 다시 만들어지는 것. 옮기지 않는다.
+fn passing(name: &str) -> bool {
+    name.starts_with('.') || name.contains(".bak") || name.contains(".tmp") || name == "__pycache__"
+}
+
 /// 옮긴 파일과 그때의 지문. 새 자료 폴더의 것이 이것과 다르면 여기서 고친 것이다.
 pub struct Ledger {
     was: Map<String, Value>,
@@ -25,7 +31,7 @@ pub struct Ledger {
     pub links: Vec<String>,
     /// 읽지 못한 파일
     pub shut: Vec<String>,
-    dry: bool,
+    pub dry: bool,
 }
 
 impl Ledger {
@@ -34,7 +40,7 @@ impl Ledger {
     }
 
     /// 파일 하나를 새 자료 폴더의 rel 자리에 둔다. 두었으면(이미 같아도) 1.
-    fn put(&mut self, rel: &str, body: &[u8]) -> Result<usize, String> {
+    pub fn put(&mut self, rel: &str, body: &[u8]) -> Result<usize, String> {
         let mark = |b: &[u8]| json!(head(&sha256_hex(b), 16));
         let (at, new) = (conf::data().join(rel), mark(body));
         let here = fs::read(&at).ok().map(|b| mark(&b));
@@ -59,16 +65,16 @@ impl Ledger {
         Ok(0)
     }
 
-    /// 폴더를 통째로. 숨긴 것과 바로 가기, 다시 만들어지는 것은 뺀다.
-    fn folder(&mut self, from: &Path, rel: &str, deep: usize) -> Result<usize, String> {
+    /// 폴더를 통째로. 바로 가기와 skip 이 고른 이름은 뺀다.
+    pub fn folder(&mut self, from: &Path, rel: &str, deep: usize, skip: fn(&str) -> bool) -> Result<usize, String> {
         let mut n = 0;
         for e in fs::read_dir(from).into_iter().flatten().flatten() {
             let (Ok(name), Ok(kind)) = (e.file_name().into_string(), e.file_type()) else { continue };
             let inside = format!("{rel}/{name}");
-            if name.starts_with('.') || name.contains(".bak") || name.contains(".tmp") || name == "__pycache__" {
+            if skip(&name) {
                 continue;
             } else if kind.is_dir() && deep < DEEP {
-                n += self.folder(&e.path(), &inside, deep + 1)?;
+                n += self.folder(&e.path(), &inside, deep + 1, skip)?;
             } else if kind.is_file() {
                 n += self.file(&e.path(), &inside)?;
             } else {
@@ -118,7 +124,7 @@ impl Drop for Aside {
 pub fn bring(old: &Old, seen: &Seen, to: &mut Ledger) -> Result<Vec<Line>, String> {
     let mut out = vec![];
     for (dir, what) in FOLDERS {
-        out.push(Line::new(what, to.folder(&old.dir.join(dir), dir, 0)?, ""));
+        out.push(Line::new(what, to.folder(&old.dir.join(dir), dir, 0, passing)?, ""));
     }
     for name in ALONE {
         to.file(&old.dir.join(name), name)?;
@@ -129,6 +135,7 @@ pub fn bring(old: &Old, seen: &Seen, to: &mut Ledger) -> Result<Vec<Line>, Strin
             to.file(&old.dir.join(&rel), &rel)?;
         }
     }
+    out.extend(packs::bring(old, to)?);
     let mut places = 0;
     for id in ids(&old.dir.join("site"), "json") {
         let rel = format!("site/{id}.json");
