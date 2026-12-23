@@ -145,6 +145,7 @@ fn found(rq: &Rq) -> Result<(PathBuf, String), Bad> {
 fn r_found(_: &A, rq: &Rq) -> Res {
     let (path, ext) = found(rq)?;
     let mut reply = FileReply { ctype: inline(&ext).unwrap_or("application/octet-stream").into(), ..Default::default() };
+    reply.headers.push(("x-content-type-options", "nosniff".into()));
     if inline(&ext).is_none() {
         let name: String = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let name: String =
