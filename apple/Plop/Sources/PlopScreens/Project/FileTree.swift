@@ -62,7 +62,7 @@ private struct FileList: View {
             ForEach(tree.spots) { FoundFile(path: $0.path, sub: $0.text, root: tree.root) }
         }
         if tree.names.isEmpty, tree.spots.isEmpty {
-            if tree.isLooking { SkeletonRows(4) } else { Blank(say("“\(tree.word)” 이 들어간 파일이 없어요"), .search) }
+            if tree.isLooking { SkeletonRows(4) } else { Blank(say("“\(tree.word)”에 맞는 파일이 없어요"), .search) }
         }
     }
 }
@@ -99,6 +99,7 @@ private struct FileRow: View {
             RenameField(row.name) { renaming = nil } save: { plop.rename(row, to: $0, in: tree) }.padding(.leading, indent)
         } else {
             Row(row.name, chosen: here == .page(row.path, in: tree.root), action: press) { lead } tail: { tail }
+                .accessibilityValue(row.isFolder ? (row.isOpen ? say("펼침") : say("접힘")) : "")
                 .disabled(row.isLocked)
                 .heldMenu { menu }
                 .slides(.trailing) {
