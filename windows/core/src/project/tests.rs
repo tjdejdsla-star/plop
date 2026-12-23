@@ -96,6 +96,8 @@ fn rules_are_checked_and_the_repository_has_its_say() {
         (json!({"branch_prefix": "a..b"}), "branch_prefix"),
         (json!({"icon": top.join("plop.json")}), "icon 은"),
         (json!({"color": "url(x)"}), "color 는"),
+        (json!({"env": "x"}), "env 는"),
+        (json!({"tools": 3}), "tools 는"),
     ] {
         let got = put(bad).unwrap_err();
         assert!(got.0 == 400 && got.1.contains(why), "{} {why}", got.1);
@@ -161,6 +163,8 @@ fn what_a_person_reads_has_english() {
         "값 2개를 이 프로젝트 일에 넣어 둘게요. 비밀로 보이는 1개(API_KEY)는 읽지 않았어요. 키 보관소에 넣고 프로젝트에 이어 주세요.",
         "프로젝트 규칙을 적지 못했어요: x",
         "policy 는 ask, run, skip 가운데 하나예요.",
+        "env 는 이름과 값을 짝지은 묶음이어야 해요.",
+        "tools 는 목록이어야 해요.",
         "그 폴더는 Super 단계에서만 묶을 수 있어요: /x",
         "가지 이름을 바꾸지 못했어요: x",
     ];

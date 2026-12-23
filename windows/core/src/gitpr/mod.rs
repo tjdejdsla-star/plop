@@ -17,6 +17,7 @@ mod watch;
 pub use gh::Gh;
 
 use crate::prelude::*;
+use crate::route::words::neun_apart;
 use crate::site::git::git;
 use crate::site::rec::{self, Site};
 
@@ -27,7 +28,7 @@ fn confirmed(d: &Value, what: &str) -> Result<(), Bad> {
     if d["confirm"] == true {
         Ok(())
     } else {
-        Err(Bad::new(400, format!("{what} 은 한 번 묻고 해요(confirm 이 없어요).")))
+        Err(Bad::new(400, format!("{} 한 번 묻고 해요(confirm 이 없어요).", neun_apart(what))))
     }
 }
 

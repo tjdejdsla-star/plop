@@ -20,7 +20,7 @@ pub fn restore(app: &A, rq: &Rq) -> Res {
         return Ok(json!({"ok": true, "restart": false, "say": "되살리지 않고 지금 기록을 그대로 쓸게요."}).into());
     }
     if d["confirm"] != true {
-        return bad(400, "백업으로 되살리기 은(는) 되돌리기 어려워서 confirm: true 가 있어야 해요.");
+        return bad(400, "백업으로 되살리면 되돌리기 어려워서 confirm: true 가 있어야 해요.");
     }
     let name = st(&d["name"]);
     let from = shelf().join(name);
@@ -213,6 +213,7 @@ mod tests {
             STOPPED,
             "되살리지 않고 지금 기록을 그대로 쓸게요.",
             "그 백업이 없어요.",
+            "백업으로 되살리면 되돌리기 어려워서 confirm: true 가 있어야 해요.",
             "그 백업의 기록을 읽지 못해 되살리지 않았어요. 다른 백업을 골라 주세요.",
             "plop 을 껐다가 다시 켜면 이 백업의 기록으로 열려요. 지금 모습은 plop.zip 로 먼저 백업해 뒀어요. 설정은 백업에 키가 빠져 있어서 되살리지 않아요.",
             "백업으로 되살리지 못했어요. plop 을 껐다가 다시 켜 주세요.",

@@ -247,5 +247,8 @@
   "되살리기 전 기록은 자료 폴더에 남겨 두었어요.": "The records from before are kept in the data folder.",
   "그때 하던 일은 멈춰 두었으니 필요하면 '다시'를 눌러 주세요.": "Jobs that were running then are stopped. Press 'Retry' if you need them.",
   "되살릴 것을 옮겨 두지 못했어요: {1}": "Couldn't set the backup aside for restoring: {1}",
-  "거르는 말에 걸려 알리지 않았어요": "Not shown because of your filter words"
+  "거르는 말에 걸려 알리지 않았어요": "Not shown because of your filter words",
+  "백업으로 되살리면 되돌리기 어려워서 confirm: true 가 있어야 해요.": "Restoring from a backup is hard to undo, so confirm: true is needed.",
+  "env 는 이름과 값을 짝지은 묶음이어야 해요.": "env must be a set of names and values.",
+  "{1} 는 목록이어야 해요.": "{1} must be a list."
 }

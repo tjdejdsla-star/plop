@@ -41,8 +41,17 @@ static COLOR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(#[0-9a-f]{6}|gra
 fn each(d: &Value) -> impl Iterator<Item = (&'static str, Result<Value, String>)> + '_ {
     FITS.iter().filter_map(|(k, fit)| {
         let v = d.get(k)?;
-        Some((if *k == "share" { "shared" } else { k }, if v.is_null() { Ok(Value::Null) } else { fit(v) }))
+        Some((if *k == "share" { "shared" } else { k }, if v.is_null() { Ok(Value::Null) } else { shaped(k, v).and_then(|()| fit(v)) }))
     })
+}
+
+/// 모양이 다른 것을 그냥 다듬으면 빈 값이 되어 적어 둔 것이 사라진다.
+fn shaped(k: &str, v: &Value) -> Result<(), String> {
+    match k {
+        "env" if !v.is_object() => Err("env 는 이름과 값을 짝지은 묶음이어야 해요.".into()),
+        "dirs" | "keys" | "tools" | "tools_off" | "mcp" if !v.is_array() => Err(format!("{k} 는 목록이어야 해요.")),
+        _ => Ok(()),
+    }
 }
 
 /// 사람이 적은 것: 하나라도 틀리면 까닭을 준다.
