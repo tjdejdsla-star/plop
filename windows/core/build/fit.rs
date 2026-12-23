@@ -6,7 +6,7 @@ fn swap(s: String, from: &str, to: &str) -> String {
 }
 
 /// 첫 화면에서 뺄 것: (화면에 있는 글, 대신 넣을 글)
-const PAGE: [(&str, &str); 4] = [
+const PAGE: [(&str, &str); 5] = [
     // Mac 권한 묶음. 윈도우에는 앱마다 켜 줘야 하는 화면·파일 권한이 없다
     ("(macHere()?macpRows():'')", "''"),
     // Mac 의 앱을 누르는 권한과 Google 계정은 한 장에 있다. 둘 다 윈도우에는 아직 없다
@@ -16,6 +16,8 @@ const PAGE: [(&str, &str); 4] = [
     ),
     (",['google','Google','메일 보내기·Drive']]", "]"),
     ("if(!ga.length)ga.push(s3r('Google',", "if(0)ga.push(s3r('Google',"),
+    // 여러 PC 잇기는 윈도우에 아직 없다. 붙이는 칸을 보이지 않는다
+    ("try{ const m=mcBox(); if(m) out.push(m); }catch(_){}", ""),
 ];
 
 pub fn page(s: String) -> String {

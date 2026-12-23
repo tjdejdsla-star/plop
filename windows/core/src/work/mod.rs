@@ -36,7 +36,7 @@ mod windows;
 
 pub use desk::owner;
 pub use folders::folder_of;
-pub use followup::amend;
+pub use followup::{amend, configure, Config};
 
 use crate::app::A;
 use crate::pieces::Piece;

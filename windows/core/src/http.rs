@@ -493,6 +493,17 @@ pub fn is_local(ip: IpAddr) -> bool {
     ip.is_loopback()
 }
 
+/// 시험: 화면이 부르듯 주소표를 거쳐 부르고 (번호, 답)을 받는다.
+#[cfg(test)]
+pub fn test_call(app: &A, method: &str, path: &str, body: Value) -> (u16, Value) {
+    let raw = if body.is_null() { Bytes::new() } else { Bytes::from(body.to_string()) };
+    match handle(app, Rq::new(method, path, HeaderMap::new(), raw, Peer::Phone("test".into()))) {
+        Reply::Json(v) => (200, v),
+        Reply::Code(code, v) => (code, v),
+        _ => (0, Value::Null),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
