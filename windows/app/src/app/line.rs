@@ -2,10 +2,11 @@
 //! Enter 로 보내고 Esc 로 닫는다. 다른 곳을 누르면 숨지만 쓰던 글은 남는다.
 use super::door::{Door, Word};
 use super::look::{rgb, set, Look};
+use super::say;
 use super::win::{self, Face, Place};
 use super::window::scale;
 use plop_core::app::A;
-use plop_core::talk;
+use plop_core::{i18n, talk};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -62,7 +63,7 @@ impl Line {
         unsafe {
             let style = WS_CHILD | WS_VISIBLE | WINDOW_STYLE(ES_AUTOHSCROLL as u32);
             let edit = CreateWindowExW(WINDOW_EX_STYLE(0), w!("EDIT"), PCWSTR::null(), style, 0, 0, 0, 0, Some(hwnd), None, Some(win::instance()), None)?;
-            let hint = w!("plop 에게 한 줄 보내기");
+            let hint = say("plop 에게 한 줄 보내기");
             SendMessageW(edit, EM_SETCUEBANNER, Some(WPARAM(1)), Some(LPARAM(hint.as_ptr() as isize)));
             line.edit.set(edit);
         }
@@ -186,11 +187,11 @@ impl Line {
             match r {
                 Ok(()) => {
                     let _ = SetWindowTextW(edit, PCWSTR::null());
-                    self.tell("보냈어요");
+                    self.tell(&i18n::note("보냈어요"));
                     SetTimer(Some(self.hwnd.get()), HIDE, 700, None);
                 }
                 Err(why) => {
-                    self.tell(&why);
+                    self.tell(&i18n::note(&why));
                     let _ = SetFocus(Some(edit));
                 }
             }

@@ -48,11 +48,12 @@ jobs:
         shell: pwsh
         run: |
           $dir = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\notice"
+          .\installer\press.ps1 -Loud -Out $dir
           $press = Start-Process pwsh -ArgumentList '-File', "$PWD\installer\press.ps1", '-Name', '허용', '-Out', "$dir", '-Seconds', '40' -PassThru -RedirectStandardOutput "$dir\press.log" -RedirectStandardError "$dir\press.err"
           cargo test -p plop-app -- --ignored --nocapture someone_presses_allow
           $code = $LASTEXITCODE
           $press.WaitForExit()
-          Get-Content "$dir\press.log", "$dir\press.err"
+          Get-Content "$dir\press.log", "$dir\press.err" -Encoding utf8
           .\installer\print.ps1 $dir
           exit $code
       - name: Keep the picture

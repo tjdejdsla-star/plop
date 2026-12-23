@@ -3,7 +3,7 @@ use super::door::{Door, Word};
 use super::look::Look;
 use super::view::{Said, View};
 use super::win::{self, Face, Icon, Place};
-use super::{ICON, TITLE};
+use super::{say, ICON, TITLE};
 use plop_core::app::A;
 use plop_core::util::{int, truthy};
 use serde_json::{json, Value};
@@ -186,10 +186,10 @@ impl Window {
 
     /// 화면 부품(WebView2)이 없거나 망가졌다. 쓰던 브라우저로 열어 준다.
     fn without_view(&self) {
-        let text = w!("화면을 띄우는 Microsoft Edge WebView2 를 찾지 못해 브라우저로 열어요.\nplop 설치 파일을 다시 실행하면 함께 깔려요.");
+        let text = say("화면을 띄우는 Microsoft Edge WebView2 를 찾지 못해 브라우저로 열어요. plop 설치 파일을 다시 실행하면 함께 깔려요.");
         self.close();
-        // SAFETY: 글은 프로그램에 담겨 있다
-        unsafe { MessageBoxW(None, text, w!("plop"), MB_OK | MB_ICONINFORMATION) };
+        // SAFETY: 글은 닫을 때까지 살아 있다
+        unsafe { MessageBoxW(None, &text, w!("plop"), MB_OK | MB_ICONINFORMATION) };
         if let Err(e) = plop_core::os::open(&self.core.url()) {
             plop_core::note!("브라우저를 열지 못했어요: {e}");
         }
