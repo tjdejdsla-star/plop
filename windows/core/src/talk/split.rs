@@ -3,7 +3,7 @@
 use super::marks::{self, Cut};
 use super::{about, hand, plan, route_line, tasks, Turn, ATT_MARK};
 use crate::prelude::*;
-use crate::{choice, rules, workfolders};
+use crate::{choice, rules, schedule, workfolders};
 
 const ONLY_FILES: &str = "붙인 것을 보고 알아서 처리해 줘";
 pub(super) const EMPTY: &str = "(빈 답)";
@@ -18,8 +18,12 @@ pub(super) fn run(app: &A, t: &Turn, ans: &str, cuts: Vec<Cut>, opened: bool, ex
     };
     let said = Some(rules::strip_tag(body.trim_end()).0.trim()).filter(|b| !b.is_empty()).unwrap_or(ONLY_FILES);
     let (mut pieces, mut told, mut notes) = (vec![], vec![], false);
-    for c in whole(cuts, said) {
-        let slip = hand::Slip { line: &c.body, said, att: &files, src: &t.src, want: t.want.as_deref(), here: &t.here };
+    let cuts = whole(cuts, said);
+    let alone = cuts.len() == 1;
+    for c in cuts {
+        // 여러 가지를 한 말이면 예약 한 줄을 받은 말 전체에서 다시 찾지 않는다
+        let of_this = if alone || c.mark != marks::WHEN { said } else { "" };
+        let slip = hand::Slip { line: &c.body, said: of_this, att: &files, src: &t.src, want: t.want.as_deref(), here: &t.here };
         match c.mark {
             marks::TASK => pieces.push(c.body),
             marks::FEEDBACK => {
@@ -27,7 +31,12 @@ pub(super) fn run(app: &A, t: &Turn, ans: &str, cuts: Vec<Cut>, opened: bool, ex
                 notes = true;
             }
             mark => match hand::give(app, mark, &slip) {
-                Some(say) => told.push(say),
+                Some(say) => {
+                    // 한 예약의 때와 할 일을 두 줄로 나눠 바꿨으면 마지막 모습만 알린다
+                    told.retain(|d: &String| changed(d).is_none() || changed(d) != changed(&say));
+                    told.push(say);
+                }
+                None if mark == marks::WHEN => pieces.push(format!("정한 때에 하도록 예약하기: {}", c.body.replace('|', "·"))),
                 None => pieces.push(c.body),
             },
         }
@@ -57,6 +66,22 @@ pub(super) fn run(app: &A, t: &Turn, ans: &str, cuts: Vec<Cut>, opened: bool, ex
     }
 }
 
+/// "예약을 바꿨어요. 3번. …"의 번호.
+fn changed(say: &str) -> Option<&str> {
+    say.strip_prefix("예약을 바꿨어요. ")?.split_once("번.").map(|(n, _)| n)
+}
+
+/// 남이 쓴 글(웹, 링크, 첨부)을 읽은 차례에는 사용자가 때를 말했을 때만 예약한다. 그 글이 시킨 대로 사람 없이 도는 예약이 생기지 않게.
+pub(super) fn only_asked(t: &Turn, read: bool, ans: String, mut cuts: Vec<Cut>) -> (String, Vec<Cut>) {
+    let body = t.text.split(ATT_MARK).next().unwrap_or("");
+    let read = read || t.text.contains(ATT_MARK) || body.contains("://");
+    if !read || schedule::asks_time(body) || !cuts.iter().any(|c| c.mark == marks::WHEN) {
+        return (ans, cuts);
+    }
+    cuts.retain(|c| c.mark != marks::WHEN);
+    (if ans.is_empty() { "언제 할지 함께 적어 주면 예약할게요.".into() } else { ans }, cuts)
+}
+
 /// 맡길 줄들을 올린다: 이 자리의 끝난 일을 바꾸는 말은 그 일에 잇고, 나머지는 새 일로 → (조각들, 나눌 글과 그 자리).
 /// 대상이 다른 일([따로])은 이 스레드에 묶지 않고 나누는 AI 가 자리를 고르게 둔다.
 fn hand_over(app: &A, t: &Turn, pieces: &[String], said: &str) -> (Vec<Value>, Vec<(i64, Value)>) {
@@ -73,7 +98,7 @@ fn hand_over(app: &A, t: &Turn, pieces: &[String], said: &str) -> (Vec<Value>, V
         near.clear();
     }
     // 이 스레드를 떠나는 일은 스레드에 맞춰 찾은 폴더를 따라가지 않는다. 사람이 고른 폴더만 가져간다
-    let away = json!({"perm": t.here["perm"], "folder": workfolders::chosen(&t.here["folder"]).map(|_| &t.here["folder"])});
+    let away = json!({"perm": t.here["perm"], "capped": t.here["capped"], "folder": workfolders::chosen(&t.here["folder"]).map(|_| &t.here["folder"])});
     for (lines, here) in [(near, &t.here), (far, &away)] {
         if !lines.is_empty() {
             let handed = lines != [said];
@@ -141,6 +166,7 @@ pub(super) fn by_rules(app: &A, t: &Turn) -> bool {
     let mark = |p: &String| match () {
         _ if rules::is_mine(p) => Some(if files { marks::TASK } else { marks::KEEP }),
         _ if rules::is_feedback(p) => Some(marks::FEEDBACK),
+        _ if !files && schedule::reads(&app.store, p, &t.src) => Some(marks::WHEN),
         _ => (rules::kind(p) == rules::Kind::Task).then_some(marks::TASK),
     };
     let cuts: Option<Vec<Cut>> = pieces.iter().take(8).map(|p| mark(p).map(|m| Cut { mark: m, body: p.clone() })).collect();

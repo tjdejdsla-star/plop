@@ -217,7 +217,10 @@ fn join(app: &A, rq: &Rq) -> Res {
 pub const PIECE: Piece = Piece {
     name: "engines",
     every: 60,
-    tick: super::warm::tidy,
+    tick: |app| {
+        super::warm::tidy(app);
+        link::hourly(app);
+    },
     stop: super::warm::close,
     routes: |r| {
         r.get("/engines", show);

@@ -10,6 +10,7 @@ mod tests;
 
 pub use ask::look_again;
 pub use limits::{full_until, heard, is_full, limit, model_limit};
+pub use plans::month_start;
 
 use crate::engines;
 use crate::prelude::*;

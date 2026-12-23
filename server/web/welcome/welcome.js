@@ -52,7 +52,7 @@ const sea=(()=>{
  const cv=$('#sea'),w=liveWater(),on=document.body.classList;
  let paint=null,flat=null,W=0,H=0,D=Math.min(2,devicePixelRatio||1),u=1,zone=null,x=0,y=0,raf=0,last=0,avg=16,heavy=0,out=0;
  try{paint=waterGL(cv,()=>{paint=null;fall()})}catch{paint=null}
- if(!paint)fall();
+ if(paint)paint.ready.then(wake);else fall();
  function fall(){if(flat)return;cv.hidden=true;flat=document.createElement('div');flat.id='flat';cv.after(flat);wake()}   // 물을 그리지 못하는 Mac: 점 여섯이 대신 돈다
  const still=()=>REDUCE.matches||!paint;
  const aim=()=>{const z=zone.getBoundingClientRect();return{x:z.left+z.width/2,y:z.top+z.height/2,r:Math.max(24,Math.min(60,z.height*.36,z.width*.4))}};

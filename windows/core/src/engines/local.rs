@@ -78,7 +78,7 @@ impl Local {
 
     /// 열쇠. 설정에는 이름만 있고 값은 윈도우의 자격 증명 관리자나 환경 변수에 있다.
     fn key(&self) -> Option<String> {
-        let kept = Some(st(&self.conf["key"])).filter(|k| !k.is_empty()).and_then(crate::os::secret_get).and_then(|b| String::from_utf8(b).ok());
+        let kept = Some(st(&self.conf["key"])).filter(|k| !k.is_empty()).and_then(crate::keybox::value);
         kept.or_else(|| std::env::var(st(&self.conf["key_env"])).ok()).filter(|k| !k.is_empty())
     }
 
