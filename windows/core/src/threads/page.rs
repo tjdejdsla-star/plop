@@ -58,6 +58,11 @@ pub fn visible(j: &Row) -> bool {
     j.s("status") != "canceled" || j.b("summary") || j.b("path")
 }
 
+/// 사람이 결과 없이 멈춘 일. 대화에 남겨 다시 할 수 있게 한다(다른 일과 합쳐 거둔 일은 error 에 까닭이 있다).
+pub fn halted(j: &Row) -> bool {
+    !visible(j) && !j.b("error")
+}
+
 #[derive(Default)]
 pub struct Page {
     /// 스레드마다 든 일(번호 순, 거둔 일도 든다)
