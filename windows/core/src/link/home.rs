@@ -17,14 +17,32 @@ pub struct Home {
     pub copy: bool,
 }
 
+/// 열쇠를 넣고 꺼내는 곳. 시험에서는 메모리에 둔다.
+pub trait Vault {
+    fn get(&self, name: &str) -> Option<Vec<u8>>;
+    fn set(&self, name: &str, value: &[u8]) -> Result<(), String>;
+}
+
+/// 자격 증명 관리자.
+pub struct Kept;
+
+impl Vault for Kept {
+    fn get(&self, name: &str) -> Option<Vec<u8>> {
+        crate::os::secret_get(name)
+    }
+    fn set(&self, name: &str, value: &[u8]) -> Result<(), String> {
+        crate::os::secret_set(name, value)
+    }
+}
+
 impl Home {
     /// 적어 둔 열쇠를 꺼낸다. 없으면 새로 만든다(그러면 앞서 짝지은 폰은 다시 짝지어야 한다).
-    pub fn open(data: &Path) -> Home {
+    pub fn open(data: &Path, vault: &impl Vault) -> Home {
         let file = data.join("link").join("home.json");
         let card = std::fs::read_to_string(&file).map(|s| parse(&s)).unwrap_or(Value::Null);
         let here = std::fs::canonicalize(data).unwrap_or(data.to_path_buf());
         let was = PathBuf::from(st(&card["home"]));
-        if let Some(h) = Home::from_secret(st(&card["id"])) {
+        if let Some(h) = Home::from_secret(st(&card["id"]), vault) {
             let copy = was != here && std::fs::read_to_string(was.join("link").join("home.json")).is_ok_and(|s| parse(&s)["id"] == card["id"]);
             if was != here && !copy {
                 h.remember(&file, &here);
@@ -33,7 +51,7 @@ impl Home {
         }
         let id = token(16);
         let both: [u8; 64] = noise::random();
-        if let Err(e) = crate::os::secret_set(&format!("link/{id}"), &both) {
+        if let Err(e) = vault.set(&format!("link/{id}"), &both) {
             note!("폰 연결 열쇠를 적어 두지 못했어요: {e}");
         }
         let h = Home::new(&id, &both).expect("64바이트로 만든 열쇠");
@@ -41,11 +59,11 @@ impl Home {
         h
     }
 
-    fn from_secret(id: &str) -> Option<Home> {
+    fn from_secret(id: &str, vault: &impl Vault) -> Option<Home> {
         if id.is_empty() {
             return None;
         }
-        Home::new(id, &crate::os::secret_get(&format!("link/{id}"))?)
+        Home::new(id, &vault.get(&format!("link/{id}"))?)
     }
 
     fn new(id: &str, both: &[u8]) -> Option<Home> {
@@ -75,6 +93,21 @@ pub fn pc_name() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use parking_lot::Mutex;
+    use std::collections::HashMap;
+
+    #[derive(Default)]
+    struct Drawer(Mutex<HashMap<String, Vec<u8>>>);
+
+    impl Vault for Drawer {
+        fn get(&self, name: &str) -> Option<Vec<u8>> {
+            self.0.lock().get(name).cloned()
+        }
+        fn set(&self, name: &str, value: &[u8]) -> Result<(), String> {
+            self.0.lock().insert(name.into(), value.into());
+            Ok(())
+        }
+    }
 
     fn folder() -> PathBuf {
         let d = std::env::temp_dir().join(format!("plop-home-{}", token(8)));
@@ -84,25 +117,25 @@ mod tests {
 
     #[test]
     fn the_same_folder_keeps_the_same_key() {
-        let d = folder();
-        conf::use_data(&d);
-        let (a, b) = (Home::open(&d), Home::open(&d));
+        let (d, v) = (folder(), Drawer::default());
+        let (a, b) = (Home::open(&d, &v), Home::open(&d, &v));
         assert_eq!((a.public, a.token, a.room.len()), (b.public, b.token, 26));
         assert!(!b.copy);
         let card = std::fs::read_to_string(d.join("link/home.json")).unwrap();
         assert!(!card.contains(&noise::b64(&a.token)));
+        assert_ne!(Home::open(&d, &Drawer::default()).public, a.public); // 열쇠가 없는 PC 로 옮겨 오면 새로 만든다
     }
 
     #[test]
     fn a_copied_folder_is_noticed_and_a_moved_one_is_not() {
-        let (d, other) = (folder(), folder());
-        conf::use_data(&d);
-        let a = Home::open(&d);
+        let (d, other, v) = (folder(), folder(), Drawer::default());
+        let a = Home::open(&d, &v);
         std::fs::create_dir_all(other.join("link")).unwrap();
         std::fs::copy(d.join("link/home.json"), other.join("link/home.json")).unwrap();
-        assert!(Home::open(&other).copy);
+        assert!(Home::open(&other, &v).copy);
         std::fs::remove_file(d.join("link/home.json")).unwrap();
-        let moved = Home::open(&other);
+        let moved = Home::open(&other, &v);
         assert_eq!((moved.copy, moved.public), (false, a.public));
+        assert!(!Home::open(&other, &v).copy);
     }
 }

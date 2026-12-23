@@ -79,7 +79,7 @@ impl Line {
 
 /// 첫 말을 듣고 정한 것.
 enum Met {
-    In(Box<noise::Joined>, Device),
+    In(Box<(noise::Joined, Device)>),
     Refused(Vec<u8>, &'static str),
 }
 
@@ -92,7 +92,7 @@ fn meet(app: &A, link: &Arc<Link>, via: &'static str, first: &[u8]) -> Result<Me
         Ok(d) => {
             let say = json!({"v": 1, "ok": true, "device": d.id, "mac": super::home::pc_name(), "ver": crate::app::VERSION, "via": via,
                 "lan": link.hints(), "push": d.push.is_some(), "relay": super::relay::address()});
-            Ok(Met::In(Box::new(hello.answer(say.to_string().as_bytes())?), d))
+            Ok(Met::In(Box::new((hello.answer(say.to_string().as_bytes())?, d))))
         }
         Err(why) => Ok(Met::Refused(hello.answer(json!({"v": 1, "ok": false, "why": why}).to_string().as_bytes())?.msg, why)),
     }
@@ -118,7 +118,7 @@ pub async fn run(app: A, link: Arc<Link>, out: Out, via: &'static str, mut inbox
     };
     let (a, l) = (app.clone(), link.clone());
     let (joined, device) = match tokio::task::spawn_blocking(move || meet(&a, &l, via, &first)).await {
-        Ok(Ok(Met::In(joined, device))) => (joined, device),
+        Ok(Ok(Met::In(met))) => *met,
         Ok(Ok(Met::Refused(msg, why))) => {
             out.send(msg).await;
             return out.close(why).await;
@@ -133,14 +133,8 @@ pub async fn run(app: A, link: Arc<Link>, out: Out, via: &'static str, mut inbox
     if !out.send(joined.msg).await {
         return;
     }
-    let line = Arc::new(Line {
-        device: device.id,
-        via,
-        out: out.clone(),
-        lock: tokio::sync::Mutex::new(joined.tx),
-        leave: Notify::new(),
-        why: Mutex::new("gone"),
-    });
+    let line =
+        Arc::new(Line { device: device.id, via, out: out.clone(), lock: tokio::sync::Mutex::new(joined.tx), leave: Notify::new(), why: Mutex::new("gone") });
     link.joined(&line);
     let mut talk = Talk { app: app.clone(), link: link.clone(), line: line.clone(), waiting: HashMap::new(), running: Arc::default() };
     talk.run(joined.rx, inbox).await;

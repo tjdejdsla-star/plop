@@ -219,9 +219,7 @@ impl Hello {
 /// 알림 하나를 그 폰만 열 수 있게 잠근다. 중계와 Apple 은 안을 못 본다.
 pub fn seal_note(key: &Raw, plain: &[u8]) -> Result<String, Broken> {
     let nonce: [u8; 12] = random();
-    let sealed = ChaCha20Poly1305::new(&(*key).into())
-        .encrypt(&nonce.into(), Payload { msg: plain, aad: NOTE_AD })
-        .map_err(|_| Broken("seal failed"))?;
+    let sealed = ChaCha20Poly1305::new(&(*key).into()).encrypt(&nonce.into(), Payload { msg: plain, aad: NOTE_AD }).map_err(|_| Broken("seal failed"))?;
     Ok(b64(&[&nonce[..], &sealed].concat()))
 }
 

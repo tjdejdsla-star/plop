@@ -101,7 +101,7 @@ impl Link {
 
     fn kept(&self) -> &Kept {
         self.kept.get_or_init(|| {
-            let home = Home::open(self.dir.parent().unwrap_or(&self.dir));
+            let home = Home::open(self.dir.parent().unwrap_or(&self.dir), &home::Kept);
             let devices = Devices::load(self.dir.join("devices.json"), &home.secret);
             if self.is_copy(&home) {
                 self.log.note("다른 plop 의 키를 복사해 온 사본이라 폰 연결을 켜지 않음", "");

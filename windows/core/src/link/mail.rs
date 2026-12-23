@@ -47,7 +47,11 @@ impl Note {
     fn letter(&self, push_id: &str, sealed: String) -> Value {
         let kind = if self.silent { "silent" } else { "alert" };
         let mut m = json!({"push_id": push_id, "c": sealed, "kind": kind, "level": self.level.unwrap_or("active")});
-        let extra = [("thread", self.thread.as_ref().map(|s| json!(s))), ("collapse", self.collapse.as_ref().map(|s| json!(s))), ("badge", self.badge.map(|n| json!(n)))];
+        let extra = [
+            ("thread", self.thread.as_ref().map(|s| json!(s))),
+            ("collapse", self.collapse.as_ref().map(|s| json!(s))),
+            ("badge", self.badge.map(|n| json!(n))),
+        ];
         for (k, v) in extra {
             if let Some(v) = v {
                 m[k] = v;
@@ -59,6 +63,12 @@ impl Note {
 
 /// 짝지은 폰마다 보내고, 보낸 수를 돌려준다. 바깥에 묻고 기다리므로 자물쇠를 쥐고 부르지 않는다.
 pub fn send(link: &Link, note: &Note) -> usize {
+    let to = conf::get()["link"]["push_url"].as_str().map(String::from).unwrap_or_else(relay::address);
+    send_to(link, note, &to)
+}
+
+/// 폰이 따로 정한 곳이 없으면 to 로 보낸다.
+pub(super) fn send_to(link: &Link, note: &Note, to: &str) -> usize {
     let plain = note.plain();
     let mut sent = 0;
     for (id, push) in link.listening() {
@@ -70,7 +80,7 @@ pub fn send(link: &Link, note: &Note) -> usize {
         if push.url.as_ref().is_some_and(|u| !outside(u)) {
             continue;
         }
-        let to = push.url.or_else(|| conf::get()["link"]["push_url"].as_str().map(String::from)).unwrap_or_else(relay::address);
+        let to = push.url.as_deref().unwrap_or(to);
         let got = post(link, &format!("{}/v1/push/send", to.trim_end_matches('/')), &note.letter(&push.id, sealed));
         if got["ok"] == true {
             sent += 1;
