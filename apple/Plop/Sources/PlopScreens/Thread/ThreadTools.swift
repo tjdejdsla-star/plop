@@ -25,7 +25,11 @@ struct ThreadTools {
         let isPinned = head?.isPinned == true
         return [
             MenuItem(isPinned ? say("고정 풀기") : say("고정"), isPinned ? .unpin : .pin) { plop.pin(thread: id, !isPinned) },
-            MenuItem(say("안 읽음으로"), .unread) { plop.unseen(thread: id) },
+            MenuItem(say("안 읽음으로"), .unread) {
+                plop.unseen(thread: id)
+                // 이 화면에는 달라지는 것이 없다
+                plop.remark(say("안 읽음으로 두었어요"))
+            },
             MenuItem(say("이름 바꾸기"), .rename) { open(.rename) },
             MenuItem(head?.note == nil ? say("메모 남기기") : say("메모 고치기"), .memo) { open(.note) },
         ]
