@@ -77,7 +77,12 @@ function Click-Piece($h, $piece) {
     Click $h (($r.L + $r.Rt) / 2) (($r.T + $r.B) / 2)
 }
 # 창 안의 단추 하나(번호로). 설치 창과 물음 창은 언어마다 단추의 글이 달라 번호로 찾는다
-function Click-Item($h, $id) { Click-Piece $h ([Win]::GetDlgItem($h, $id)) }
+# 창의 그 번호 단추. 흐린 단추는 사람도 못 누르니 켜질 때까지 기다린다(자료까지 지울 때는 닫기가 늦게 켜진다)
+function Click-Item($h, $id) {
+    $button = [Win]::GetDlgItem($h, $id)
+    $null = Until { [Win]::IsWindowEnabled($button) } '단추가 흐린 채로 있어요' 40
+    Click-Piece $h $button
+}
 function Click-Part($h, $part, [switch]$Right) {
     $r = $part.Current.BoundingRectangle
     Click $h ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2) -Right:$Right

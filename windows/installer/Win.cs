@@ -37,6 +37,7 @@ public static class Win {
   // ---- 창의 속과 꼴
   [DllImport("user32", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr after, string c, string t);
   [DllImport("user32")] public static extern IntPtr GetDlgItem(IntPtr h, int id);
+  [DllImport("user32")] public static extern bool IsWindowEnabled(IntPtr h);
   [DllImport("user32")] public static extern bool IsZoomed(IntPtr h);
   [DllImport("user32")] public static extern bool IsIconic(IntPtr h);
   [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, StringBuilder s);
