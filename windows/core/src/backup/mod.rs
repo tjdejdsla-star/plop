@@ -199,7 +199,7 @@ pub fn make(app: &A, why: &str) -> Result<Value, Bad> {
     let making = app.of::<Making>();
     let Some(_held) = making.0.try_lock() else { return bad(409, "백업을 만드는 중이에요. 조금 뒤에 다시 해 주세요.") };
     let why = match one_line(&head(why, 40)) {
-        w if w.is_empty() => "손으로".to_string(),
+        w if w.is_empty() => "직접 만든 것".to_string(),
         w => w,
     };
     let stamp = fmt("%Y%m%d-%H%M%S", now());

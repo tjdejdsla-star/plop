@@ -12,7 +12,7 @@ struct MyComputers: View {
     var body: some View {
         if let links {
             VStack(alignment: .leading, spacing: Space.small) {
-                PairedList(links: links)
+                PairedList(links: links, inset: Space.card)
                 HStack {
                     Spacer(minLength: 0)
                     GlassButton(say("다른 컴퓨터 잇기"), .plus, size: .small) { go(.pair) }

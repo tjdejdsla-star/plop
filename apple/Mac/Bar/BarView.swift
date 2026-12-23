@@ -43,12 +43,14 @@ private struct BarFace: View {
             VStack(spacing: Space.small) {
                 if let said { BarSaid(line: said, plop: plop).id(said.id) }
                 HomeNotes(plop: plop)
-                WriteBar(.home, say("무엇이든 맡겨 보세요")) { said = $0 }
+                WriteBar(.home) { said = $0 }
             }
             .padding(.top, Space.small)
         }
         .animation(Move.small, value: said?.id)
         .denseRows()
+        // 새 결과의 수는 스레드 목록이 센다
+        .task(id: plop.id) { plop.threads.bench.know() }
     }
 }
 
@@ -89,6 +91,8 @@ private struct BarLists: View {
     let plop: Plop
     let glance: Glance
     @Environment(\.go) private var go
+    @State private var tall: CGFloat = most
+    private static let most: CGFloat = 540
     /// 다 보이지 않으면 나머지는 큰 창에서.
     private static let cards = 3, rows = 4
 
@@ -107,11 +111,12 @@ private struct BarLists: View {
                     }
                 }
                 .padding(Space.medium)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.never)
-            .frame(maxHeight: 540)
-            .fixedSize(horizontal: false, vertical: true)
+            // 답이나 본체의 형편이 함께 나오면 목록이 그만큼 물러난다
+            .frame(maxHeight: min(tall, Self.most))
             .animation(Move.small, value: turns.map(\.id))
         }
     }

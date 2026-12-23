@@ -30,7 +30,7 @@ struct NowFace: View {
         if let work = glance.works.first {
             VStack(alignment: .leading, spacing: 6) {
                 Heading(title: more(glance.works.count), count: glance.asks.count, isStale: kept.isStale)
-                Text(work.title).type(.row, .semibold).foregroundStyle(ink.strong).lineLimit(lines)
+                Text(work.title.bound).type(.row, .semibold).foregroundStyle(ink.strong).lineLimit(lines)
                 Spacer(minLength: 0)
                 if work.steps.count > 1 { Walk(steps: work.steps) }
                 now(work, lines: 2)
@@ -39,7 +39,7 @@ struct NowFace: View {
         } else if let ask = glance.asks.first {
             VStack(alignment: .leading, spacing: 6) {
                 Heading(title: say("내 차례"), count: glance.asks.count, isStale: kept.isStale)
-                Text(ask.text).type(.row, .semibold).foregroundStyle(ink.strong).lineLimit(lines + 1)
+                Text(ask.text.bound).type(.row, .semibold).foregroundStyle(ink.strong).lineLimit(lines + 1)
                 Spacer(minLength: 0)
                 Text(ask.title).type(.sub).foregroundStyle(ink.faint).lineLimit(1)
             }
@@ -87,7 +87,7 @@ struct NowFace: View {
                 place(
                     VStack(alignment: .leading, spacing: 8) {
                         Heading(title: more(glance.works.count), isStale: kept.isStale)
-                        Text(work.title).type(.head).foregroundStyle(ink.strong).lineLimit(2)
+                        Text(work.title.bound).type(.head).foregroundStyle(ink.strong).lineLimit(2)
                         if work.steps.count > 1 { Walk(steps: work.steps) }
                         now(work, lines: 2)
                         if work.steps.count > 1 { steps(work.steps) }

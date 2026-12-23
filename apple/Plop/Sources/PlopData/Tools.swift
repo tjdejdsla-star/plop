@@ -48,10 +48,13 @@ public struct ToolPage: Readable {
     public var isLooking: Bool
     /// 알아보지 못한 까닭.
     public var fault: String?
+    /// 받아서 살펴보고 붙일지 묻는 것(`ToolDraft`)의 번호.
+    public var waiting: [String]
 
     public init?(_ json: JSON) {
         guard case .array = json["items"] else { return nil }
         tools = json["items"].all()
+        waiting = json["cards"].list.compactMap { $0["ref"].text }.filter { $0.hasPrefix("add:") }.map { String($0.dropFirst(4)) }
         isLooking = json["mcp"]["busy"].on
         fault = json["mcp"]["error"].line
     }

@@ -351,7 +351,8 @@ impl Link {
     /// 짝지은 폰 하나를 지어낸다.
     #[cfg(test)]
     pub fn welcome(&self, id: &str, name: &str) {
-        let d = Device { id: id.into(), key: noise::b64(&noise::random::<32>()), name: name.into(), added: now() as i64, seen: now() as i64, ..Device::default() };
+        let d =
+            Device { id: id.into(), key: noise::b64(&noise::random::<32>()), name: name.into(), added: now() as i64, seen: now() as i64, ..Device::default() };
         self.kept().devices.lock().list.push(d);
     }
 

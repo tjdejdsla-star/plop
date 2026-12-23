@@ -11,7 +11,9 @@ import PlopStore
 ///     -go show/image/done/18/show/0   결과물 하나를 크게(갈래/본체의 자리). 바깥에서는 열 수 없고 찍을 때만 쓴다
 ///     -link YES           배포판처럼 짝지은 컴퓨터에 잇는다. 열쇠고리를 쓰므로 서명해서 지은 것이어야 한다(tools/pair.sh)
 ///     -ticket plop://pair#…   이 표를 QR 로 읽은 것처럼 연다. -join YES 면 묻지 않고 잇는다
+///     -quietly YES        알림을 묻지 않고 조용히 받는다. 시뮬레이터에서 허용 창 없이 알림을 볼 때
 ///     -cut YES            켜자마자 이어 둔 컴퓨터를 모두 끊는다(시뮬레이터의 열쇠고리를 비울 때)
+///     -keep YES           앱처럼 마지막에 본 것을 남긴다. 본체를 끈 채 다시 켜 볼 때 쓴다. 없으면 늘 처음과 같다
 ///     -start hello|get|scan|fail|first|notice|tour   첫 실행의 그 장면(찍을 때)
 public nonisolated struct Trial: Sendable {
     public static var place: Place? { UserDefaults.standard.string(forKey: "go").flatMap { Place($0) } }
@@ -19,6 +21,7 @@ public nonisolated struct Trial: Sendable {
     public static var ticket: String? { UserDefaults.standard.string(forKey: "ticket") }
     public static var joins: Bool { UserDefaults.standard.bool(forKey: "join") }
     public static var cuts: Bool { UserDefaults.standard.bool(forKey: "cut") }
+    public static var isQuiet: Bool { UserDefaults.standard.bool(forKey: "quietly") }
     public static var start: String? { UserDefaults.standard.string(forKey: "start") }
 
     static func show(_ path: String) -> Show? {
@@ -30,7 +33,8 @@ public nonisolated struct Trial: Sendable {
     @MainActor public static func computers() -> Computers {
         let port = UserDefaults.standard.integer(forKey: "port")
         let isEmpty = UserDefaults.standard.bool(forKey: "empty")
-        let computers = Computers(keeping: nil) { _ -> (any Transport)? in
+        let folder = UserDefaults.standard.bool(forKey: "keep") ? URL.cachesDirectory.appending(path: "trial") : nil
+        let computers = Computers(keeping: folder) { _ -> (any Transport)? in
             if port > 0 { return LocalTransport(port: port) }
             return isEmpty ? FakeTransport() : Plop.sampleTransport
         }

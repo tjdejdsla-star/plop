@@ -20,10 +20,10 @@ extension Kept {
         let calls = [("deny", say("거절")), ("once", say("이번만")), ("allow", say("허용"))]
         glance.asks = [
             Glance.Ask(
-                id: "ask:7", text: say("가계부 표를 고쳐 쓸까요?"), title: say("가계부 정리"), line: nil, ai: .codex,
+                id: "ask:7", text: say("가계부 표를 고쳐 쓸까요?"), title: say("가계부 정리"), line: nil, ai: .codex, isBlock: true,
                 acts: calls.map { Glance.Ask.Act(id: $0.0, label: $0.1, isBest: $0.0 == "allow", call: Call(.post, "/")) }, check: nil, place: URL(string: "plop://turns")),
-            Glance.Ask(id: "mine:3", text: say("전등 고른 것 살펴보기"), title: say("전등 고르기"), line: nil, ai: .claude, acts: [], check: 3, place: URL(string: "plop://turns")),
-            Glance.Ask(id: "ask:9", text: say("어느 날 떠날까요?"), title: say("겨울 여행 일정"), line: nil, ai: .claude, acts: [], check: nil, place: URL(string: "plop://turns")),
+            Glance.Ask(id: "mine:3", text: say("전등 고른 것 살펴보기"), title: say("전등 고르기"), line: nil, ai: .claude, isBlock: false, acts: [], check: 3, place: URL(string: "plop://turns")),
+            Glance.Ask(id: "ask:9", text: say("어느 날 떠날까요?"), title: say("겨울 여행 일정"), line: nil, ai: .claude, isBlock: true, acts: [], check: nil, place: URL(string: "plop://turns")),
         ]
         glance.makes = [
             Glance.Made(id: 90, title: say("전등 고르기"), line: say("거실에 맞는 전등 세 가지를 골랐어요"), at: .now, picture: nil, kind: "doc", isFresh: true, place: URL(string: "plop://result/38")),

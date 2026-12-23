@@ -86,6 +86,23 @@ nonisolated struct MindTests {
         #expect(mind.answer == nil && mind.saying == .nothing && mind.isWhole)
     }
 
+    @Test @concurrent func an_answer_being_written_stays_and_widens_until_it_is_done() async {
+        var mind = talking(.init(id: 3, letters: 4, isGrowing: true)), last = mind.bubble?.size ?? .zero
+        let wide = Bubble.Plot(at: Self.page.at, size: Point(300, 160))
+        mind.grow(3, letters: 60, isDone: false)
+        mind.run(20, page: wide) {
+            guard let size = $0.bubble?.size else { return }
+            #expect(size.y >= last.y - 0.01 && size.y - last.y < 2, "한 장에 튀지 않고 이어서 자란다")
+            last = size
+        }
+        #expect(mind.answer?.id == 3 && mind.bubble?.isOpen == true && abs(last.y - Self.page.size.y) > 90)
+        mind.grow(3, letters: 60, isDone: true)
+        mind.run(6, page: wide)
+        #expect(mind.answer?.id == 3, "다 쓰인 뒤부터 읽는 시간을 센다")
+        mind.run(14, page: wide)
+        #expect(mind.answer == nil && mind.bubble == nil)
+    }
+
     @Test @concurrent func a_new_answer_waits_until_the_old_one_is_inside() async {
         var mind = talking(), ids: [Int] = []
         mind.breatheOut(.init(id: 4, letters: 10))

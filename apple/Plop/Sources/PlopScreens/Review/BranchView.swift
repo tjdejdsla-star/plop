@@ -9,7 +9,8 @@ struct BranchView: View {
     @Environment(Plop.self) private var plop
 
     var body: some View {
-        Leaf(say("가지와 기록"), kicker: plop.work.page(job: job).value?.job.title, width: Extent.reading) {
+        let page = plop.work.page(job: job)
+        Leaf(say("가지와 기록"), kicker: page.value?.job.title, width: Extent.reading) {
             Loaded(plop.work.commits(job: job)) { sites in
                 if sites.isEmpty {
                     Blank(say("따로 낸 가지가 없어요"), .history, sub: say("이 일은 폴더에서 바로 했어요"))
@@ -18,7 +19,7 @@ struct BranchView: View {
                 }
             }
         }
-        .watching(plop.work.page(job: job))
+        .watching(page)
     }
 }
 
@@ -54,7 +55,7 @@ private struct BranchPart: View {
 
     private func editor(_ now: String) -> some View {
         HStack(spacing: Space.medium) {
-            Field(Binding { now } set: { name = $0 }, say("가지 이름"), done: rename)
+            Field(Binding { now } set: { name = $0 }, say("가지 이름"), focus: .constant(true), done: rename)
             WordButton(say("취소"), step: .sub) { name = nil }
             GlassButton(say("바꾸기"), nil, .main, size: .small, action: rename)
         }

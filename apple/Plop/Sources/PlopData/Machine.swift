@@ -76,7 +76,7 @@ public struct Service: Readable, Identifiable {
     public var isOn: Bool?
     public var acts: [Act]
     public var note: String?
-    /// 지금 하는 중인 일.
+    /// 지금 하는 중인 것(`Act` 의 번호).
     public var busy: String?
     /// 마지막에 안 된 까닭.
     public var fault: String?

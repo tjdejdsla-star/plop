@@ -7,7 +7,7 @@ import WidgetKit
 
 /// 위젯과 실시간 현황, 공유 창을 한 화면에서 찍는 곳. 진짜 홈 화면에 놓지 않고도 모든 크기와 모습을 본다.
 ///
-///     APP=… tools/shot.sh phone widgets/home widgets/large widgets/made widgets/quiet widgets/clear widgets/standby widgets/live widgets/share
+///     APP=… tools/shot.sh phone widgets/home widgets/large widgets/made widgets/lock widgets/quiet widgets/clear widgets/standby widgets/live widgets/share
 public struct GlanceGallery: View {
     private let page: String
     @Environment(\.colorScheme) private var scheme
@@ -34,7 +34,7 @@ public struct GlanceGallery: View {
         case "made":
             tile(.large) { MadeFace(kept: Self.pictured, size: .large, pictures: Self.album) }
             tile(.medium) { MadeFace(kept: Self.pictured, size: .medium, pictures: Self.album) }
-            lock
+        case "lock": lock
         case "quiet": quiet
         case "clear": home.environment(\.widgetRenderingMode, .accented).environment(\.colorScheme, .dark)
         case "standby":
@@ -86,14 +86,14 @@ public struct GlanceGallery: View {
     }
 
     private var lock: some View {
-        HStack(spacing: 16) {
-            Group {
-                RoundFace(kept: .sample)
-                RoundFace(kept: Self.working)
-                RoundFace(kept: Kept())
+        VStack(spacing: 28) {
+            ForEach(Array([Kept.sample, Self.working, Kept(), Kept(trouble: .alone)].enumerated()), id: \.offset) { _, kept in
+                LineFace(kept: kept)
+                HStack(spacing: 16) {
+                    RoundFace(kept: kept).frame(width: 72, height: 72).background(.white.opacity(0.16), in: Circle()).clipShape(Circle())
+                    BarFace(kept: kept).frame(width: 160, height: 72)
+                }
             }
-            .frame(width: 72, height: 72).background(.white.opacity(0.16), in: Circle()).clipShape(Circle())
-            BarFace(kept: Self.working).frame(width: 160, height: 72)
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
@@ -151,7 +151,7 @@ public struct GlanceGallery: View {
 
     private static var many: Kept {
         var kept = Kept.sample
-        kept.glance.asks += [Glance.Ask(id: "mine:4", text: say("서른두 권을 한 표로 모았어요"), title: say("책 목록"), line: nil, ai: .gemini, acts: [], check: 4, place: Spot.turns)]
+        kept.glance.asks += [Glance.Ask(id: "mine:4", text: say("서른두 권을 한 표로 모았어요"), title: say("책 목록"), line: nil, ai: .gemini, isBlock: false, acts: [], check: 4, place: Spot.turns)]
         return kept
     }
 

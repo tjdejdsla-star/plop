@@ -52,6 +52,7 @@ struct FormCard<Fields: View>: View {
         }
         .padding(.horizontal, Space.card)
         .padding(.vertical, Space.medium)
+        .onSubmit { if isReady, !isBusy { press() } }
     }
 
     private func press() {

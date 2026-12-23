@@ -72,10 +72,11 @@ async fn look(mine: noise::Raw, to: &Place) -> (Value, Option<Place>) {
     (asked.unwrap_or_else(|why| json!({"online": false, "at": now(), "error": said(&why)})), moved)
 }
 
-/// 그쪽이 악수에서 알려 준 지금의 주소. 달라졌으면 다음부터 그리로 간다(QR 을 다시 찍지 않게).
+/// 그쪽이 악수에서 알려 준 지금의 주소. 달라졌으면 다음부터 그리로 간다(QR 을 다시 찍지 않게). 방금 닿은 주소는 그쪽이 모르는 길일 수 있어 맨 앞에 남긴다.
 fn moved(far: &Far, was: &Place) -> Option<Place> {
     let relay = Some(st(&far.hello["relay"]).trim_end_matches('/')).filter(|r| !r.is_empty()).unwrap_or(&was.relay);
-    let lan: Vec<String> = far.hello["lan"].as_array().into_iter().flatten().map(|h| head(st(h), 60)).take(6).collect();
+    let told = far.hello["lan"].as_array().into_iter().flatten().map(|h| head(st(h), 60)).filter(|h| far.near.as_ref() != Some(h));
+    let lan: Vec<String> = far.near.clone().into_iter().chain(told).take(6).collect();
     let new = Place { relay: relay.into(), lan: if lan.is_empty() { was.lan.clone() } else { lan }, ..was.clone() };
     (new != *was).then_some(new)
 }
