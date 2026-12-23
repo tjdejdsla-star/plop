@@ -1,7 +1,7 @@
 //! 내 차례(server/flow.py _need): 이 스레드에서 지금 사람이 할 것 하나. 허락, 시안 고르기, 올리기, 확인 부탁, 멈춘 일 차례로 본다.
 use super::page::{Page, ACTIVE};
-use super::{show, stopped};
 use super::text::{plain, report, rx};
+use super::{show, stopped};
 use crate::conf;
 use crate::store::{Row, Store};
 use crate::util::*;
