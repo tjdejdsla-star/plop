@@ -111,6 +111,46 @@
         }
       }
     },
+    "고정": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned"
+          }
+        }
+      }
+    },
+    "그 밖": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Others"
+          }
+        }
+      }
+    },
+    "그 전": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earlier"
+          }
+        }
+      }
+    },
+    "급한 것부터": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Urgent first"
+          }
+        }
+      }
+    },
     "기다리는 중": {
       "localizations": {
         "en": {
@@ -147,6 +187,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Later"
+          }
+        }
+      }
+    },
+    "날짜별": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By date"
           }
         }
       }
@@ -371,6 +421,16 @@
         }
       }
     },
+    "묶지 않기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No groups"
+          }
+        }
+      }
+    },
     "바로 하기": {
       "localizations": {
         "en": {
@@ -411,6 +471,16 @@
         }
       }
     },
+    "상태별": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By status"
+          }
+        }
+      }
+    },
     "새 결과": {
       "localizations": {
         "en": {
@@ -427,6 +497,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "New thread"
+          }
+        }
+      }
+    },
+    "새것부터": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Newest first"
           }
         }
       }
@@ -561,6 +641,26 @@
         }
       }
     },
+    "이름 차례": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By name"
+          }
+        }
+      }
+    },
+    "이번 달": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This month"
+          }
+        }
+      }
+    },
     "이번 주": {
       "localizations": {
         "en": {
@@ -611,6 +711,16 @@
         }
       }
     },
+    "전체": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
+          }
+        }
+      }
+    },
     "중요한 것만 확인해요": {
       "localizations": {
         "en": {
@@ -657,6 +767,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No project"
+          }
+        }
+      }
+    },
+    "프로젝트별": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By project"
           }
         }
       }

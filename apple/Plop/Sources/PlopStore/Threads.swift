@@ -7,9 +7,9 @@ import PlopData
     public private(set) var pending: [Chat] = []
     public private(set) var running: [Chat] = []
 
-    /// 작업실의 줄들. 고른 묶음대로 이미 나누어 늘어놓았다.
-    public private(set) var piles: [Bench.Pile] = []
-    public var group = Bench.Group.none { didSet { if group != oldValue { pile() } } }
+    /// 작업실의 줄들. 고른 대로 이미 거르고 묶고 늘어놓았다.
+    public let board = Board()
+    public var piles: [Bench.Pile] { board.piles }
 
     public let bench: Shelf<[Bench]>
     public let archived: Shelf<[Chat]>
@@ -30,21 +30,19 @@ import PlopData
         self.wire = wire
         self.nudges = nudges
         let desk = desk
-        bench = nudges.shelf(wire, API.bench, on: ["bench", "inbox"], keeps: true) { desk.threads?.pile($0) }
+        bench = nudges.shelf(wire, API.bench, on: ["bench", "inbox"], keeps: true) { desk.threads?.board.take($0) }
         archived = nudges.shelf(wire, API.threads(archived: true, limit: 200), on: [])
         trash = nudges.shelf(wire, API.trash, on: [])
         desk.threads = self
-        pile()
-    }
-
-    private func pile(_ rows: [Bench]? = nil) {
-        let new = Bench.piles(rows ?? bench.value ?? [], by: group)
-        if piles != new { piles = new }
+        board.take(bench.value ?? [])
     }
 
     func take(_ world: World, sending: [Sending]) {
         if pending != world.pending { pending = world.pending }
-        if running != world.running { running = world.running }
+        if running != world.running {
+            running = world.running
+            board.take(running: running)
+        }
         let old = self.world
         self.world = world
         self.sending = sending

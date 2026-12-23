@@ -144,6 +144,7 @@ import PlopData
     /// 날이 바뀌었다. "오늘"이 "어제"가 된다.
     func turnDay() {
         home.turnDay()
+        threads.board.turnDay()
         // 스레드와 알림함의 날짜 구분선은 답을 읽을 때 만든다. 보고 있는 것만 다시 묻는다
         nudges.touchAll()
     }

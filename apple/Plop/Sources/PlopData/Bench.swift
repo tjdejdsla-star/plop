@@ -82,40 +82,6 @@ public struct Bench: Readable, Identifiable {
         let (old, new) = (a.updated ?? .distantPast, b.updated ?? .distantPast)
         return old == new ? a.id > b.id : old > new
     }
-
-    public enum Group: String, Sendable, Hashable, CaseIterable { case none, project, phase }
-
-    /// 묶음 하나. 이름이 비어 있으면 머리 없이 보인다.
-    public struct Pile: Sendable, Equatable, Identifiable {
-        public var name: String
-        public var rows: [Bench]
-        public var id: String { name }
-    }
-
-    public static func piles(_ rows: [Bench], by group: Group) -> [Pile] {
-        let rows = rows.sorted(by: before)
-        let loose = say("프로젝트 없음")
-        switch group {
-        case .none:
-            return rows.isEmpty ? [] : [Pile(name: "", rows: rows)]
-        case .phase:
-            return Phase.allCases.compactMap { phase in
-                let mine = rows.filter { $0.phase == phase }
-                return mine.isEmpty ? nil : Pile(name: phase.name, rows: mine)
-            }
-        case .project:
-            var order: [String] = []
-            var by: [String: [Bench]] = [:]
-            for row in rows {
-                let name = row.project ?? loose
-                if by[name] == nil { order.append(name) }
-                by[name, default: []].append(row)
-            }
-            // 프로젝트가 없는 것은 늘 맨 아래
-            order.sort { a, b in a != loose && b == loose }
-            return order.map { Pile(name: $0, rows: by[$0] ?? []) }
-        }
-    }
 }
 
 /// 내 차례의 것 하나. 배지, 왼쪽 메뉴, 위젯이 모두 이 목록의 길이를 센다.
