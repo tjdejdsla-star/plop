@@ -7,6 +7,8 @@ import { SECOND, nap, until, WIN } from './plop.mjs';
 export const does = (name, more = {}) => `[data-do="${name}"]` + Object.entries(more).map(([k, v]) => `[data-${k}="${v}"]`).join('');
 /// 요청을 도중에 그만둔 것. 화면을 옮기면 늘 생긴다
 const LEFT = 'net::ERR_ABORTED';
+/// 긴 까닭은 처음과 끝만. 누르지 못한 까닭(무엇에 덮였는지)은 끝에 있다
+const brief = lines => (lines.length > 12 ? [...lines.slice(0, 4), '…', ...lines.slice(-7)] : lines).join('\n');
 
 export class Hand {
   constructor(plop, ledger) {
@@ -56,7 +58,7 @@ export class Hand {
       await Promise.race([how(), new Promise((_, no) => { late = setTimeout(() => no(Error(`${seconds}초 안에 끝나지 않았어요`)), seconds * SECOND); })]).finally(() => clearTimeout(late));
       await nap(60);
     } catch (e) {
-      why = String(e.message || e).replace(/\x1b\[\d+m/g, '').split('\n').slice(0, 8).join('\n');
+      why = brief(String(e.message || e).replace(/\x1b\[\d+m/g, '').split('\n'));
     }
     why = [why, ...new Set(this.errors.filter(e => !fine?.test(e)))].filter(Boolean).join('\n');
     if (why) await this.shot(what).catch(() => {});

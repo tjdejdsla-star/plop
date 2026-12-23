@@ -91,8 +91,7 @@ async function outside(t) {
   await t.check('거절을 길게 누르면: 까닭 적는 칸이 나오고, 그만두기로 닫고, 적어 보내면 까닭이 전해짐', async () => {
     const ask = await knock(t, 'Git');
     const hold = async () => {
-      const { x, y, width, height } = await t.find(`${PANE} ${act('ask')}[data-a="0"]`).first().boundingBox();
-      await t.page.mouse.move(x + width / 2, y + height / 2);
+      await t.find(`${PANE} ${act('ask')}[data-a="0"]`).first().hover();
       await t.page.mouse.down();
       await t.sees(`${PANE} [data-in="deny:${ask.id}"]`);
       await t.page.mouse.up();
