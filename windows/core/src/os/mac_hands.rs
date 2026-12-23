@@ -80,10 +80,11 @@ pub fn trash(path: &Path) -> Result<(), String> {
     type New = unsafe extern "C" fn(Raw, Raw) -> Raw;
     type At = unsafe extern "C" fn(Raw, Raw, *const c_char, bool, Raw) -> Raw;
     type Go = unsafe extern "C" fn(Raw, Raw, Raw, *mut Raw, *mut Raw) -> bool;
+    type Any = unsafe extern "C" fn();
     // SAFETY: 이름이 정해진 클래스와 방법을 그 모양대로 부른다. 받은 것은 모두 pool 이 거두고, 까닭의 글은 그 전에 베낀다
     unsafe {
-        let send = objc_msgSend as unsafe extern "C" fn();
-        let (get, at, go) = (std::mem::transmute::<_, New>(send), std::mem::transmute::<_, At>(send), std::mem::transmute::<_, Go>(send));
+        let (get, at, go) =
+            (std::mem::transmute::<Any, New>(objc_msgSend), std::mem::transmute::<Any, At>(objc_msgSend), std::mem::transmute::<Any, Go>(objc_msgSend));
         let pool = objc_autoreleasePoolPush();
         let desk = get(objc_getClass(c"NSFileManager".as_ptr()), told(c"defaultManager"));
         let place = told(c"fileURLWithFileSystemRepresentation:isDirectory:relativeToURL:");
