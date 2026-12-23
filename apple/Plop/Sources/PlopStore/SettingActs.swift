@@ -101,17 +101,17 @@ extension Plop {
 
     public func wait(minutes: Int) { act(API.wait(minutes: minutes), settings.permission.cover { $0.wait = minutes }) }
     public func forget(grant: String) {
-        act(API.forget(grant: grant), settings.grants.cover { rows in rows.removeAll { $0.id == grant } })
+        later(say("허용을 거뒀어요"), API.forget(grant: grant), settings.grants.cover { rows in rows.removeAll { $0.id == grant } })
     }
     /// 막힌 것을 이번만 지나가게 한다.
     public func pass(_ passed: Passed) {
         act(
             API.pass(passed.id),
-            settings.log().cover { rows in
+            settings.log(days: Settings.logDays).cover { rows in
                 if let i = rows.firstIndex(where: { $0.id == passed.id }) { rows[i].canPass = false }
             })
     }
-    public func forgetAllGrants() { act(API.forgetAllGrants, settings.grants.cover { $0 = [] }) }
+    public func forgetAllGrants() { later(say("기억한 허용을 모두 거뒀어요"), API.forgetAllGrants, settings.grants.cover { $0 = [] }) }
 
     // MARK: AI 와 사용량
 
@@ -155,6 +155,8 @@ extension Plop {
                 case .view(let view): world.notice?.view = view
                 case .sound(let sound): world.notice?.sound = sound
                 case .hides(let on): world.notice?.hides = on
+                case .folds(let on): world.notice?.folds = on
+                case .tellsOutside(let on): world.notice?.tellsOutside = on
                 }
             })
     }
