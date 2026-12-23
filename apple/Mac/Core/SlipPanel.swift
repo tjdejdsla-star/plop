@@ -4,7 +4,8 @@ import SwiftUI
 
 /// 쓰던 앱을 뒤로 물리지 않고 그 위에 뜨는 판. 메뉴 막대의 판, 한 줄 창, 노치가 함께 쓴다.
 ///
-/// 판은 늘 가장 큰 크기로 두고 속은 비운다. 비어 있는 데를 누르면 뒤의 앱이 눌리므로, 자라고 주는 움직임은 SwiftUI 가 다 한다.
+/// 판은 가장 큰 크기로 두고 속은 비운다. 비어 있는 데를 누르면 뒤의 앱이 눌리므로, 자라고 주는 움직임은 SwiftUI 가 다 한다.
+/// 늘 떠 있는 노치만은 접힌 동안 판도 접는다.
 final class SlipPanel: NSPanel {
     /// 다른 데를 누르거나 esc 를 눌렀을 때.
     var left: () -> Void = {}
@@ -24,7 +25,10 @@ final class SlipPanel: NSPanel {
         hasShadow = false
         animationBehavior = .none
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .stationary]
-        contentView = SlipHost(rootView: face().frame(width: size.width, height: size.height, alignment: .top))
+        let host = SlipHost(rootView: face().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top))
+        // 판의 크기는 판을 만든 쪽이 정한다
+        host.sizingOptions = []
+        contentView = host
     }
 
     override var canBecomeKey: Bool { takesKeys }

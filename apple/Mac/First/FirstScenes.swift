@@ -202,7 +202,7 @@ struct FirstEnd: View {
     }
 
     private var words: String {
-        let menu = say("창을 닫아도 메뉴 막대의 물방울이 남아 있고, 로그인하면 함께 켜져요.")
-        return Summon.current.sign.map { menu + " " + say("어느 앱에서나 \($0) 를 누르면 한 줄을 적을 수 있어요.") } ?? menu
+        let menu = say("창을 닫아도 메뉴 막대의 물방울이 남아 있고, 로그인하면 함께 켜져요")
+        return Summon.current.sign.map { menu + "\n" + say("어느 앱에서나 \($0) 를 누르면 한 줄을 적을 수 있어요") } ?? menu
     }
 }

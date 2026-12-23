@@ -27,7 +27,7 @@ struct Hands {
         case .reopen: studio.tabs.canReopen && !studio.isSolo
         case .nextTab, .lastTab: studio.tabs.all.count > 1
         case .nextTurn: plop.work.count > 0
-        case .stop: going != nil
+        case .stop: canStop
         case .changes, .terminal: studio.aside.latest?.thread == studio.thread && studio.thread != nil
         case .apart, .pin, .unread, .mute, .folder, .archive, .delete: studio.thread != nil
         default: true
@@ -37,7 +37,7 @@ struct Hands {
     var canFlipList: Bool { studio.scene.list != nil && !(studio.scene.main == nil && !studio.canGoBack) }
     var canFlipAside: Bool { studio.thread != nil || !studio.aside.look(nil).stack.isEmpty }
 
-    private var going: Int? { studio.thread.flatMap { plop?.threads.open($0).going } }
+
     private var row: Bench? { studio.thread.flatMap { id in plop?.threads.bench.value?.first { $0.id == id } } }
     private var isMuted: Bool { studio.thread.map { plop?.settings.notice?.mutedThreads.contains($0) ?? false } ?? false }
 
@@ -100,9 +100,16 @@ struct Hands {
     }
 
     /// 멈춘 것은 아래 알림에서 되돌릴 수 있다.
-    func stop() { if let going { plop?.cancel(job: going) } }
+    func stop() {
+        if let id = studio.thread {
+            plop?.stop(thread: id)
+        } else if isHome, let talk = plop?.home.answering {
+            plop?.stop(talk: talk)
+        }
+    }
 
-    var canStop: Bool { going != nil }
+    var canStop: Bool { studio.thread.map { plop?.threads.open($0).canStop == true } ?? (isHome && plop?.home.answering != nil) }
+    private var isHome: Bool { studio.scene.main == .home }
 
     /// 프로젝트의 방을 보고 있으면 그 프로젝트의 새 스레드로.
     private func newThread() {

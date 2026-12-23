@@ -103,6 +103,7 @@ fn open(app: &A, rq: &Rq) -> Res {
         Err(Refusal::Often) => no("too-many"),
         Err(Refusal::Full) => no("busy"),
         Err(Refusal::Off) => no("sharing-off"),
+        Err(Refusal::Stopped) => no("stopped"),
     }
 }
 
@@ -214,10 +215,10 @@ fn relay(app: &A, rq: &Rq) -> Res {
     ok()
 }
 
-/// 지금 보고 있는 폰을 모두 끊는다. 다시 보려면 폰에서 Mac 암호를 새로 대야 한다.
+/// 지금 보고 있는 폰을 모두 끊는다. 폰은 저절로 다시 잇지 못하고, 사람이 다시 열어야 한다.
 fn stop(app: &A, rq: &Rq) -> Res {
     rq.body()?;
-    app.of::<Sights>().drop_all(app, |_| true);
+    app.of::<Sights>().stop(app);
     ok()
 }
 

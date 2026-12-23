@@ -103,3 +103,17 @@ struct ToolDraftCard: View {
         }
     }
 }
+
+/// 앞서 받아 두고 아직 정하지 않은 것. 내 차례에도 같은 물음이 있다.
+struct WaitingDraft: View {
+    let id: String
+    @State private var draft: ToolDraft?
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let draft { ToolDraftCard(draft: draft) { self.draft = nil } }
+        }
+        .task { draft = await plop.draft(id) }
+    }
+}

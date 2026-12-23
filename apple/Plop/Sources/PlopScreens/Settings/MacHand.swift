@@ -5,7 +5,7 @@ import SwiftUI
 public struct MacHand {
     /// 켜고 끄는 것 하나. 설정의 "이 Mac" 에 받은 차례대로 놓인다.
     ///
-    ///     .init("island", say("노치"), say("하는 일을 노치 둘레에 보여요"), $isIslandOn)
+    ///     .init("login", say("로그인할 때 열기"), say("Mac 을 켜면 메뉴 막대에 바로 있어요"), $isOn)
     public struct Switch: Identifiable {
         public let id: String
         let title: String
@@ -19,7 +19,7 @@ public struct MacHand {
 
     /// 본체를 껐다 켠다. 다시 답하면 참.
     public var restart: (() async -> Bool)?
-    /// 로그인할 때 열기, 메뉴 막대, 노치, 한 줄 창.
+    /// 앱만 바꿀 수 있는 것(로그인할 때 열기). 적어 두기만 하면 되는 것은 설정이 스스로 놓는다(`Habit`).
     public var switches: [Switch]
 
     public init(restart: (() async -> Bool)? = nil, switches: [Switch] = []) {

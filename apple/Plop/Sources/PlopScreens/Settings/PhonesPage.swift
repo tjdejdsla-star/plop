@@ -51,7 +51,7 @@ private struct PhonesPart: View {
             if isHere, isPairing || link.phones.isEmpty {
                 VStack(spacing: Space.medium) {
                     PairCode().padding(.vertical, Space.large)
-                    if !link.phones.isEmpty { GlassButton(say("닫기"), size: .small) { isPairing = false } }
+                    if !link.phones.isEmpty { GlassButton(say("닫기"), size: .small) { isPairing = false }.keyboardShortcut(.cancelAction) }
                 }
             }
             if !link.phones.isEmpty {

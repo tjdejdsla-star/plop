@@ -35,6 +35,8 @@ private struct KeyLine: View {
     let canWrite: Bool
     @State private var isOpen = false
     @State private var isTesting = false
+    /// 적은 것이 주소가 아니다.
+    @State private var isOdd = false
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
 
@@ -52,6 +54,8 @@ private struct KeyLine: View {
             }
         }
     }
+
+    fileprivate static var odd: String { say("쓰는 곳은 api.example.com 처럼 주소로 적어 주세요") }
 
     private var title: String { key.tail.map { "\(key.name)  ···· \($0)" } ?? key.name }
 
@@ -87,9 +91,16 @@ private struct KeyLine: View {
                 GlassButton(.close, say("\(host) 빼기"), size: .small) { plop.set(key: key.name, .hosts(key.hosts.filter { $0 != host })) }
             }
         }
-        AddLine(key.hosts.isEmpty ? say("쓰는 곳 (api.example.com)") : say("쓰는 곳 더하기")) { host in
-            plop.set(key: key.name, .hosts(key.hosts + [host]))
-        }
+        AddLine(key.hosts.isEmpty ? say("쓰는 곳 (api.example.com)") : say("쓰는 곳 더하기"), trying: { words in
+            guard let host = Keybox.host(words) else {
+                isOdd = true
+                return false
+            }
+            isOdd = false
+            if !key.hosts.contains(host) { plop.set(key: key.name, .hosts(key.hosts + [host])) }
+            return true
+        })
+        if isOdd { Hint(Self.odd, .info).padding(.horizontal, Space.card).padding(.bottom, Space.medium) }
     }
 
     /// 고를 수 있는 한도. 다른 데서 정한 값도 그대로 보인다.
@@ -146,7 +157,12 @@ private struct NewKey: View {
     private var isKnown: Bool { names.contains(named.lowercased()) }
 
     private func put() async {
-        let hosts = host.split { $0 == "," || $0.isWhitespace }.map(String.init)
+        let words = host.split { $0 == "," || $0.isWhitespace }.map(String.init)
+        let hosts = words.compactMap(Keybox.host)
+        guard hosts.count == words.count else {
+            problem = KeyLine.odd
+            return
+        }
         problem = await plop.put(key: named, value: value.trimmingCharacters(in: .whitespacesAndNewlines), hosts: hosts)
         // 넣었으면 화면에 남겨 둘 까닭이 없다
         if problem == nil { (name, value, host) = ("", "", "") }

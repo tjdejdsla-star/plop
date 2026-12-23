@@ -93,10 +93,7 @@ fn open_to_jobs(path: &str) -> bool {
 /// 표를 보면 스스로 폰인 척 이어서 제 카드에 답할 수 있다. 터미널은 GET 으로 이어 글쇠를 보낸다.
 pub(crate) fn for_people(path: &str) -> bool {
     let inside = ["/internal/link", "/internal/direct", "/internal/term", "/internal/moving", "/internal/macview", "/internal/macask"];
-    ["/macview", "/term", "/backup", "/phone"]
-        .iter()
-        .chain(&inside)
-        .any(|p| path.strip_prefix(p).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')))
+    ["/macview", "/term", "/backup", "/phone"].iter().chain(&inside).any(|p| path.strip_prefix(p).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')))
 }
 
 fn not_from_job(app: &A, rq: &Rq, peer: SocketAddr) -> Result<(), Bad> {

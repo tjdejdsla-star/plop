@@ -13,40 +13,68 @@ public struct ChangesView: View {
     @AppStorage("review.single") private var single = false
     @State private var closed: Set<Int>?
     @State private var patch: Patch?
+    @State private var isRoomy = false
 
     public init(job: Int) { self.job = job }
 
     public var body: some View {
-        let changes = plop.work.changes(job: job)
-        Leaf(say("바뀐 것"), kicker: plop.work.page(job: job).value?.job.title, width: .infinity) {
+        let changes = plop.work.changes(job: job), page = plop.work.page(job: job)
+        Leaf(say("바뀐 것"), kicker: page.value?.job.title, width: .infinity) {
             Loaded(changes) { now in
-                if let patch { ChangesPage(job: job, changes: now, patch: patch, single: single, closed: $closed) } else { SkeletonRows() }
+                if now.isBare {
+                    Blank(say("바뀐 파일이 없어요"), .text, sub: say("이 일은 파일을 바꾸지 않았어요"))
+                } else if let patch {
+                    ChangesPage(job: job, changes: now, patch: patch, single: single, closed: $closed)
+                } else {
+                    SkeletonRows()
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .bottomBar { NotesBar(job: job) }
         } tail: {
-            BarMenu(.dots, say("더 보기")) { menu(changes.value) }
+            if changes.value?.isBare == false { BarMenu(.dots, say("더 보기")) { menu() } }
         }
-        .task(id: changes.value) { if let now = changes.value { patch = await Patch.read(now) } }
-        .watching(plop.work.page(job: job))
+        .onGeometryChange(for: Bool.self) { $0.size.width >= PlopText.Changes.roomy } action: { isRoomy = $0 }
+        .task(id: changes.value) { if let now = changes.value { await read(now) } }
+        .watching(page)
         .watching(plop.work.notes(job: job))
         .watching(plop.work.branches(job: job))
         .task { await plop.describe(job: job) }
     }
 
-    private func menu(_ changes: PlopData.Changes?) -> [[MenuItem]] {
+    /// 파일 하나를 되돌리면 뒤의 파일들이 앞으로 당겨진다. 펼쳐 둔 것은 이름으로 따라간다.
+    private func read(_ now: PlopData.Changes) async {
+        let new = await Patch.read(now)
+        if let closed, let patch {
+            let open = Set(patch.files.filter { !closed.contains($0.id) }.map(\.path))
+            self.closed = Set(new.files.filter { !open.contains($0.path) }.map(\.id))
+        }
+        patch = new
+        guard closed == nil else { return }
+        // 아직 보내지 않은 메모가 있는 파일은 펼쳐 둔 채로 연다
+        let notes = plop.work.notes(job: job)
+        await notes.settle()
+        let noted = Set((notes.value ?? []).filter { $0.state == .open }.map(\.path))
+        if closed == nil, !noted.isEmpty { closed = Set(new.files.filter { !noted.contains($0.path) }.map(\.id)) }
+    }
+
+    private func menu() -> [[MenuItem]] {
         let files = patch?.files ?? [], isOpen = closed.map { $0.count < files.count } ?? false
+        let hasPull = plop.work.page(job: job).value?.finish?.lines.contains { $0.id.hasPrefix("pr") } ?? false
+        var look = [MenuItem(isOpen ? say("모두 접기") : say("모두 펼치기"), isOpen ? .close : .widen) { closed = isOpen ? Set(files.map(\.id)) : [] }]
+        // 좁은 자리에서는 늘 한 줄이다
+        if isRoomy { look.append(MenuItem(say("한 줄로 보기"), chosen: single) { single.toggle() }) }
+        look.append(MenuItem(say("쉬운 말로 다시 설명"), .retry) { Task { await plop.describe(job: job, again: true) } })
         return [
-            files.isEmpty
-                ? []
-                : [
-                    MenuItem(isOpen ? say("모두 접기") : say("모두 펼치기"), isOpen ? .close : .widen) { closed = isOpen ? Set(files.map(\.id)) : [] },
-                    MenuItem(say("한 줄로 보기"), chosen: single) { single.toggle() },
-                    MenuItem(say("쉬운 말로 다시 설명"), .retry) { Task { await plop.describe(job: job, again: true) } },
-                ],
-            [MenuItem(say("PR 보기"), .link) { go(.pull(job)) }, MenuItem(say("가지와 기록"), .history) { go(.branch(job)) }],
+            files.isEmpty ? [] : look,
+            [MenuItem(hasPull ? say("PR 보기") : say("PR 만들기"), .link) { go(.pull(job)) }, MenuItem(say("가지와 기록"), .history) { go(.branch(job)) }],
         ]
     }
+}
+
+private extension PlopData.Changes {
+    /// 바꾼 것도 되돌려 둔 것도 없다.
+    var isBare: Bool { files.isEmpty && taken.isEmpty }
 }
 
 private struct ChangesPage: View {
@@ -92,7 +120,6 @@ private struct ChangesTop: View {
     let job: Int
     let changes: PlopData.Changes
     @Environment(Plop.self) private var plop
-    @Environment(\.go) private var go
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.medium) {
@@ -100,15 +127,9 @@ private struct ChangesTop: View {
                 Text(count).type(.head).foregroundStyle(Tone.strong).accessibilityAddTraits(.isHeader)
                 if let line = changes.line { Text(line).type(.row).foregroundStyle(Tone.muted).textSelection(.enabled) }
             }
-            if changes.files.isEmpty {
-                Hint(changes.taken.isEmpty ? say("이 일은 파일을 바꾸지 않았어요") : say("바꾼 것을 모두 되돌려 두었어요"))
-            }
+            if changes.files.isEmpty { Hint(say("바꾼 것을 모두 되돌려 두었어요")) }
             ForEach(lines) { line in
                 LineRow(line: line, job: job, thread: plop.work.page(job: job).value?.thread)
-                if line.id.hasPrefix("pr") { WordButton(say("PR 열기"), .next, step: .sub) { go(.pull(job)) }.padding(.leading, 22) }
-            }
-            if lines.contains(where: { $0.state == .held && !$0.id.hasPrefix("pr") }) {
-                WordButton(say("겹친 자리 보기"), .next, step: .sub) { go(.clash(job)) }.padding(.leading, 22)
             }
             if changes.isCut { Hint(say("너무 길어서 뒤쪽은 보이지 않아요"), .info) }
         }

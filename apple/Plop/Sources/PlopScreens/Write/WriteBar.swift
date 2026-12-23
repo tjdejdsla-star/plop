@@ -103,22 +103,14 @@ private struct WriteBox: View {
     /// 바뀐 말대로 하게 할 수 있는 일. 여러 AI 가 견주는 동안에는 하나만 바꾸면 견줄 것이 달라진다.
     private var change: Int? { chat?.racing.isEmpty == false ? nil : going }
 
-    /// plop 이 쓰는 중인 답.
-    private var answering: Int? {
-        switch pen.target {
-        case .thread: chat?.answering
-        case .home: plop.home.reply.flatMap { $0.isDone ? nil : $0.id }
-        default: nil
-        }
-    }
-
-    private var canStop: Bool { going != nil || answering != nil }
+    /// 하던 일이나 쓰는 중인 답이 있나.
+    private var canStop: Bool { pen.target == .home ? plop.home.answering != nil : chat?.canStop ?? (going != nil) }
 
     private func stop() {
-        if let chat, !chat.racing.isEmpty {
-            plop.cancel(race: chat.racing)
-        } else if let answering {
-            plop.stop(talk: answering)
+        if let chat {
+            plop.stop(thread: chat.id)
+        } else if pen.target == .home, let talk = plop.home.answering {
+            plop.stop(talk: talk)
         } else if let going {
             plop.cancel(job: going)
         }
