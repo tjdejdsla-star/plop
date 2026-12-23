@@ -238,6 +238,20 @@ Row '꺼져 있을 때 알림을 누름' $(if ($w -ge 0) { '켜지고 창이 열
 Start-Sleep 5
 Shot '6-알림으로-열림' (Window)
 
+# ---- AI 가 부르는 허용 통로(plop.exe gate). 창 프로그램이지만 표준 입출력으로 답해야 한다
+$how = [Diagnostics.ProcessStartInfo]::new($exe, 'gate')
+$how.UseShellExecute = $false
+$how.RedirectStandardInput = $how.RedirectStandardOutput = $true
+$gate = [Diagnostics.Process]::Start($how)
+$gate.StandardInput.WriteLine('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}')
+$gate.StandardInput.Flush()
+$line = $gate.StandardOutput.ReadLineAsync()
+$answered = $line.Wait(5000) -and $line.Result -like '*"result"*'
+$gate.StandardInput.Close()
+$ended = $gate.WaitForExit(5000)
+if (-not $ended) { $gate.Kill() }
+Row 'plop.exe gate' "답함 $answered, 입력이 닫히면 끝남 $ended" '' ($answered -and $ended)
+
 # ---- 화면 부품(WebView2)이 없으면 알려 주고 브라우저로 연다
 Start-Process $exe -ArgumentList '--quit' -Wait
 $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER = 'C:\nowhere'
