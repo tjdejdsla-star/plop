@@ -32,5 +32,6 @@
   "하던 대화를 가져왔어요": "Brought the chat over",
   "한 번에 %lld개까지 붙일 수 있어요": "You can attach up to %lld at a time",
   "했어요": "Done",
-  "허용을 거뒀어요": "Took back the permission"
+  "허용을 거뒀어요": "Took back the permission",
+  "멈췄어요. 지금까지 한 것은 그대로 있어요": "Stopped. What's been done so far is kept"
 }

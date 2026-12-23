@@ -201,6 +201,16 @@
         }
       }
     },
+    "멈췄어요. 지금까지 한 것은 그대로 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped. What's been done so far is kept"
+          }
+        }
+      }
+    },
     "메모를 접었어요": {
       "localizations": {
         "en": {
