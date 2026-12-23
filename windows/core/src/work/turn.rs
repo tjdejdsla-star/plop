@@ -2,14 +2,15 @@
 use super::choose::Choice;
 use super::desk::desk;
 use super::prompt::{self, Setup};
-use super::{folder_of, handoff, quick, steps};
+use super::{folders, handoff, quick, steps};
 use crate::app::A;
 use crate::engines::{empty_usage, Event, Fail, Outcome, Req, Role, Tools};
 use crate::store::{Row, ToolStart};
 use crate::util::*;
-use crate::{conf, usage};
+use crate::{conf, site, usage};
 use regex::Regex;
 use serde_json::{json, Value};
+use std::path::PathBuf;
 use std::sync::LazyLock;
 use std::time::Duration;
 
@@ -65,9 +66,11 @@ pub fn take(app: &A, j: &Row, c: &Choice, before: Option<&Before>, more: bool) -
         j.i("id"),
         json!({"status": "running", "step": 2, "plan": plan, "started": began, "error": null, "engine": c.pick.engine, "model": or_null(&c.pick.model)}),
     );
+    // 자리부터 낸다: 지시문에 그 자리가 적힌다
+    let cwd = if j.s("kind") == "review" { conf::work_dir() } else { site::enter(app, j, folders::home_of(app, j)) };
     let setup = Setup { resume, fresh, active, before: before.map(|b| b.label.as_str()), label: &c.pick.label };
     let texts = prompt::build(app, j, &setup);
-    let call = Call { app, j, c, system: texts.system, more, limit: time_limit(j), began };
+    let call = Call { app, j, c, system: texts.system, cwd, more, limit: time_limit(j), began };
     let session = j.os("session_id").filter(|_| resume).map(String::from);
     let mut took = call.go(texts.prompt, session, if resume { "followup" } else { "work" });
     took.resumed = resume;
@@ -100,6 +103,7 @@ struct Call<'a> {
     j: &'a Row,
     c: &'a Choice,
     system: String,
+    cwd: PathBuf,
     more: bool,
     limit: Duration,
     began: f64,
@@ -116,7 +120,7 @@ impl Call<'_> {
             system: self.system.clone(),
             model: c.pick.model.clone(),
             effort: c.pick.effort.clone(),
-            cwd: if review { conf::work_dir() } else { folder_of(app, j) },
+            cwd: self.cwd.clone(),
             resume: session,
             tools: if review { Tools::Read } else { Tools::All },
             limit: self.limit,

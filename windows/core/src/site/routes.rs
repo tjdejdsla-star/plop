@@ -1,0 +1,113 @@
+//! 화면이 부르는 주소(server/worksite.py 의 r_list·r_get·r_act·r_space·r_clean).
+use super::rec::{self, State};
+use super::settle::gather;
+use super::{active, card, tidy, undo, Sites};
+use crate::prelude::*;
+
+const RECENT: usize = 30;
+
+pub fn routes(r: &mut Router) {
+    r.get("/site", |_, _| Ok(json!({"items": rec::jobs().into_iter().take(RECENT).map(|id| rec::load(id).status()).collect::<Vec<_>>()}).into()));
+    r.get("/site/space", |app, rq| Ok(tidy::space(app, rq.q_on("fresh")).into()));
+    r.post("/site/clean", clean);
+    r.get("/site/{n}", |_, rq| Ok(rec::load(rq.n(0)).status().into()));
+    r.post("/site/{n}/undo", undo_all);
+    r.post("/site/{n}/merge", |app, rq| Ok(merge(app, still(app, rq)?).into()));
+    r.post("/site/{n}/drop", drop);
+}
+
+/// 손대도 되는 일인가. 도는 중이면 AI 가 그 자리를 쓰고 있다.
+fn still(app: &A, rq: &Rq) -> Result<i64, Bad> {
+    let id = rq.n(0);
+    if app.store.job(id).is_none() {
+        return Err(Bad::new(404, "없는 일이에요."));
+    }
+    if active(app, id) {
+        return Err(Bad::new(409, "아직 하는 중이에요. 끝난 뒤에 다시 눌러 주세요."));
+    }
+    Ok(id)
+}
+
+/// 자리에 둔 것까지 원본에 합친다.
+pub fn merge(app: &A, id: i64) -> Value {
+    let title = app.store.job(id).map(|j| j.s("title").to_string()).unwrap_or_default();
+    let (sum, _) = gather(app, id, &title, "", true);
+    let note = |text: String| app.store.note_quiet(id, &format!("그래도 합치기: {text}"));
+    for (name, n) in &sum.merged {
+        note(format!("{name} 원본에 합쳤어요(파일 {n}개)."));
+    }
+    for (name, why) in &sum.held {
+        note(format!("{name} 는 {why}."));
+    }
+    for (name, files) in &sum.clash {
+        let shown = files.iter().take(4).cloned().collect::<Vec<_>>().join(", ");
+        note(format!("{name} 는 다른 작업과 겹쳐서 못 합쳤어요({shown}). '이어서 말하기'로 겹침을 풀게 할 수 있어요."));
+    }
+    recount(app, id);
+    app.store.changed();
+    json!({
+        "ok": !sum.merged.is_empty() && sum.clash.is_empty(),
+        "result": {"merged": sum.merged, "held": sum.held, "conflict": sum.clash, "empty": sum.empty},
+        "status": rec::load(id).status(),
+    })
+}
+
+/// 변경 창이 새로 합친 것을 보게 다시 센다.
+fn recount(app: &A, id: i64) {
+    if let Some(j) = app.store.job(id) {
+        crate::result::recount(app, &j);
+    }
+}
+
+fn undo_all(app: &A, rq: &Rq) -> Res {
+    let id = still(app, rq)?;
+    let sites = app.of::<Sites>();
+    let (out, status) = sites.on_job(id, || {
+        let mut rec = rec::load(id);
+        let out = undo::undo(app, &mut rec);
+        rec::save(app, &rec);
+        (out, rec.status())
+    });
+    card::withdraw(app, id);
+    for m in out.done.iter().chain(&out.failed) {
+        app.store.note_quiet(id, &format!("되돌리기: {m}"));
+    }
+    app.store.changed();
+    Ok(json!({"ok": out.failed.is_empty(), "done": out.done, "failed": out.failed, "py": false, "status": status}).into())
+}
+
+fn drop(app: &A, rq: &Rq) -> Res {
+    let id = still(app, rq)?;
+    let branch = rq.json()?["branch"] == true;
+    let (n, stuck, status) = app.of::<Sites>().on_job(id, || {
+        let mut rec = rec::load(id);
+        let (mut n, mut stuck) = (0, None);
+        for s in &mut rec.sites {
+            if s.state.waits() {
+                match tidy::put_away(s, id) {
+                    Ok(()) => (s.state, n) = (State::Dropped, n + 1),
+                    Err(why) => stuck = Some(why),
+                }
+            }
+            if branch && s.state == State::Dropped {
+                tidy::drop_branch(s, id, true);
+            }
+        }
+        rec::save(app, &rec);
+        (n, stuck, rec.status())
+    });
+    card::withdraw(app, id);
+    let said = stuck.unwrap_or_else(|| if n > 0 { "자리에 둔 것을 합치지 않고 버렸어요." } else { "버릴 자리가 없어요." }.into());
+    app.store.note_quiet(id, &said);
+    app.store.changed();
+    Ok(json!({"ok": n > 0, "status": status}).into())
+}
+
+fn clean(app: &A, rq: &Rq) -> Res {
+    let days = match int(&rq.json()?["days"]) {
+        0 => 3,
+        n => n.clamp(1, 60),
+    };
+    let n = tidy::clean(app, days);
+    Ok(json!({"ok": true, "cleaned": n, "space": tidy::space(app, true)}).into())
+}

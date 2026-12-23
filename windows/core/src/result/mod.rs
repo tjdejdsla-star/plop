@@ -26,6 +26,8 @@ pub mod show;
 pub mod thumbs;
 pub mod words;
 
+pub use changes::finished as recount;
+
 use crate::app::A;
 use crate::http::Router;
 use crate::pieces::Piece;

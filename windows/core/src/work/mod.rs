@@ -28,6 +28,8 @@ pub mod rest;
 mod review;
 mod routes;
 mod run;
+#[cfg(test)]
+mod site_tests;
 mod steps;
 #[cfg(test)]
 mod tests;

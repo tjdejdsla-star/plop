@@ -1,5 +1,6 @@
 //! 끝난 일을 화면에 보일 모양으로(server/server.py 의 done 다듬기, server/nextact.py·readable.py 의 full_state).
 //! 상태의 done[] 과 GET /jobs/N 이 같은 것을 쓴다: 결과 파일과 보일 것, 다음에 누를 단추, 기획인가.
+use super::changes;
 use super::next::{for_failed, Done};
 use super::shots::{self, Pair};
 use super::show;
@@ -23,13 +24,16 @@ pub fn state(app: &A, out: &mut Map<String, Value>) {
     let done = list(out, "done");
     let ids: Vec<i64> = done.iter().filter_map(|d| d["id"].as_i64()).collect();
     let jobs = jobs(&app.store, &ids);
-    let (pairs, checks) = (shots::of(app, &ids), open_checks(&app.store, &ids));
+    let (pairs, checks, sums) = (shots::of(app, &ids), open_checks(&app.store, &ids), changes::sums(&app.store, &ids));
     let mut met = HashSet::new();
     for d in done {
         let Some(j) = d["id"].as_i64().and_then(|id| jobs.get(&id)) else { continue };
         let one = One { j, pairs: pairs.get(&j.i("id")).map(Vec::as_slice).unwrap_or(&[]), check: checks.get(&j.i("id")).copied() };
         let (title, path, summary) = (st(&d["title"]).to_string(), st(&d["path"]).to_string(), st(&d["summary"]).to_string());
         d["plan"] = json!(one.put(d, &title, &path, &summary));
+        if let Some(x) = sums.get(&j.i("id")) {
+            d["x"] = x.clone();
+        }
         // 같은 일의 끝난 카드는 새것부터 온다. 뒤에 또 나온 것과 이어서 하는 중인 것은 지난 카드다
         if !met.insert(j.i("id")) {
             close(d, "newer", "새 결과가 나왔어요");
@@ -65,6 +69,12 @@ pub fn job(app: &A, j: &Row, d: &mut Value) {
     let pairs = shots::of(app, &[id]).remove(&id).unwrap_or_default();
     let one = One { j, pairs: &pairs, check: open_checks(&app.store, &[id]).remove(&id) };
     one.put(d, j.s("title"), j.s("path"), j.s("summary"));
+    if let Some(next) = d["next"].as_array_mut() {
+        next.extend(crate::site::buttons(app, id));
+    }
+    if let Some(x) = changes::sums(&app.store, &[id]).remove(&id) {
+        d["x"] = x;
+    }
     let rep = report(j);
     if d["report"].is_object() {
         for k in ["said_blocks", "judge"] {

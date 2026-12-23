@@ -28,6 +28,7 @@ pub mod result;
 pub mod route;
 pub mod rules;
 pub mod settings;
+pub mod site;
 pub mod state;
 pub mod store;
 pub mod talk;
