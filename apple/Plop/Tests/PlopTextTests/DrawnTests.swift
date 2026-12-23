@@ -22,7 +22,7 @@ import Testing
         }
     }
 
-    private static let size = CGSize(width: 390, height: 1_600)
+    private static let size = CGSize(width: 390, height: 3_000)
 
     /// 자라난 글, 폭이 바뀐 글, 밝기가 바뀐 글은 처음부터 그렇게 연 글과 똑같이 보인다.
     @Test(arguments: ["자라기", "말풍선에서 자라기", "폭", "밝기"]) func a_changed_page_looks_like_a_fresh_one(kind: String) async throws {
@@ -55,7 +55,7 @@ import Testing
 
     /// 한 줄씩 늘어난 출력도 한 번에 연 것과 같다.
     @Test func output_that_grew_looks_like_a_fresh_one() async throws {
-        let lines = (0..<120).map { "\($0) 번째 줄을 살폈어요\n" }, grown = Output(), fresh = Output()
+        let lines = (0..<200).map { "\($0) 번째 줄을 살폈어요\n" }, grown = Output(), fresh = Output()
         fresh.add(lines.joined())
         let a = try Camera.window(Log(grown), Self.size), b = try Camera.window(Log(fresh), Self.size)
         defer { [a, b].forEach(Camera.close) }
