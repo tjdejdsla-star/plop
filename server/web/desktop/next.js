@@ -15,7 +15,7 @@ async function sendStep(nid){
  const step=serverStep(nid);if(!step||X.pending.has(step.url))return;
  X.pending.add(step.url);
  /* 큰 저장소를 합치는 데 걸리는 만큼 기다린다 */
- try{const r=await post(step.url,step.body||{},180000);message(r?.say||'했어요');if(/^https:\/\//.test(r?.url||''))window.open(r.url,'_blank','noopener')}
+ try{const r=await post(step.url,step.body||{},180000);message(r?.say||'했어요');if(r?.made===false&&/^https:\/\//.test(r.url||''))window.open(r.url,'_blank','noopener')}
  catch(e){message(failure(e,'하지 못했어요. 다시 해 주세요'))}
  finally{X.pending.delete(step.url)}
  loadPanel(true)
