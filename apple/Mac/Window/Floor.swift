@@ -66,14 +66,31 @@ private struct ListPane: View {
     let studio: Studio
     let place: Place
     let isWhole: Bool
+    @Environment(Plop.self) private var plop
+    @FocusState private var isHere: Bool
 
     var body: some View {
         PlaceView(place).id(place)
             .environment(\.ground, isWhole ? Tone.page : Tone.desk)
-            .environment(\.go, Go { studio.goFromList($0) })
+            .environment(\.go, Go {
+                studio.goFromList($0)
+                // 고른 다음부터 화살표로 위아래 스레드를 볼 수 있게
+                isHere = place == .bench
+            })
             .environment(\.leave, place == Studio.first(of: studio.scene.menu).list ? nil : Leave { studio.leaveList() })
             .card(isWhole)
             .padding(.trailing, isWhole ? 0 : Fit.gap / 2)
+            .focusable(place == .bench)
+            .focused($isHere)
+            .focusEffectDisabled()
+            .onKeyPress(.upArrow) { step(-1) }
+            .onKeyPress(.downArrow) { step(1) }
+    }
+
+    private func step(_ by: Int) -> KeyPress.Result {
+        guard place == .bench, let id = plop.threads.board.step(from: studio.thread, by: by) else { return .ignored }
+        studio.go(.thread(id))
+        return .handled
     }
 }
 
