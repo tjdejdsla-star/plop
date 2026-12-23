@@ -40,9 +40,14 @@ pub enum Trouble {
 impl App {
     /// 저장소를 열고 조각을 붙인다. 주소는 아직 열지 않는다.
     pub fn new(rt: tokio::runtime::Handle) -> Result<A, String> {
-        let store = Store::open(&conf::data().join("plop.db"), Arc::new(Bus::default())).map_err(|e| format!("자료 파일을 열지 못했어요: {e}"))?;
+        let opened = Store::open_or_mend(&conf::data().join("plop.db"), Arc::new(Bus::default()));
+        let (store, mended) = opened.map_err(|e| format!("자료 파일을 열지 못했어요: {e}"))?;
         crate::threads::tables(&store);
-        Ok(App::with(rt, store))
+        let app = App::with(rt, store);
+        if let Some(say) = mended {
+            crate::diag::raise(&app, crate::diag::data("data:mended", "기록", say));
+        }
+        Ok(app)
     }
 
     /// 이미 연 저장소에 조각을 붙인다(시험은 저마다의 저장소로 부른다).

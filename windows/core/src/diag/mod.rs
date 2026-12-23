@@ -64,7 +64,8 @@ fn cards(app: &A) -> Vec<Value> {
     app.of::<Now>().list.lock().values().map(card).collect()
 }
 
-fn data(id: &str, name: &str, say: String) -> Problem {
+/// 자료에 생긴 문제 하나.
+pub fn data(id: &str, name: &str, say: String) -> Problem {
     Problem { id: id.into(), kind: "data", name: name.into(), say, fix: None }
 }
 
