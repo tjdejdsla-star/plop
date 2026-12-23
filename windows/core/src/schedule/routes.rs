@@ -1,7 +1,7 @@
 //! 예약 주소(server/schedule.py install, workmore.py w_sched).
 use super::book::{change, Change};
 use super::command::{act, Act};
-use super::row::{self, Booked, Checks, Follow, From, New, MAX_TEXT, REMIND};
+use super::row::{self, Booked, Checks, Follow, From, New, MAX_TEXT, REMIND, RUN};
 use super::when::{self, say};
 use super::{card, history, line, words};
 use crate::prelude::*;
@@ -40,8 +40,10 @@ fn read(s: &Store, d: &Value) -> Result<New, Bad> {
         return line::read(s, text, true, now())
             .ok_or_else(|| Bad::new(400, "글에서 때를 찾지 못했어요. when 을 따로 보내거나 \"내일 아침 8시에 …\"처럼 적어 주세요."));
     };
-    match when::read(&line::phrase(&head(at, 200)), now()) {
-        Some(when) => Ok(line::with_when(text, when)),
+    let told = line::remind_text(text);
+    let kind = if told.is_some() { REMIND } else { RUN };
+    match line::with_when(s, &head(at, 200), told.as_deref().unwrap_or(text), kind, now()) {
+        Some(new) => Ok(new),
         None => bad(400, "언제인지(when) 알아듣지 못했어요. \"내일 아침 8시\", \"매주 월요일 8시\", \"2026-12-01T08:00\"처럼 적어 주세요."),
     }
 }
@@ -130,12 +132,15 @@ fn edit(app: &A, rq: &Rq) -> Res {
         return bad(404, GONE);
     }
     // 틀린 칸이 하나라도 있으면 아무것도 바꾸지 않게 먼저 다 읽는다
-    let more = more(s, &d, b.more.clone())?;
+    more(s, &d, b.more.clone())?;
     let checks = d.get("checks").map(checks).transpose()?;
     let project = d.get("project").map(|p| self::project(s, p)).transpose()?;
     let text = |k: &str| said(&d, k).map(one_line).unwrap_or_default();
     change(s, &b, Change { at: &head(&text("when"), 200), text: &text("text"), kind: None }, now()).map_err(|e| Bad::new(400, e))?;
-    if more != b.more {
+    // 새 때에 적힌 "10번만"은 위에서 적혔다. 따로 보낸 칸은 그 위에 얹는다
+    let kept = found(s, b.id)?.more;
+    let more = more(s, &d, kept.clone())?;
+    if more != kept {
         row::set_more(s, b.id, &more);
     }
     if let Some(q) = d.get("quiet") {
