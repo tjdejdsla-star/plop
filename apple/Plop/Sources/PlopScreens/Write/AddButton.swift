@@ -39,7 +39,7 @@ struct AddButton: View {
 }
 
 private struct AddMenu: View {
-    enum Page { case main, project, folder, start, goal }
+    enum Page { case main, project, folder, start, goal, mac, issues }
 
     let pen: Pen
     let plop: Plop
@@ -55,7 +55,9 @@ private struct AddMenu: View {
         case .project: ProjectPage(pen: pen, back: goBack)
         case .folder: FolderPage(pen: pen, thread: chat?.id, back: goBack, done: close)
         case .start: StartPage(pen: pen, back: goBack)
+        case .issues: IssuePicker(pen: pen, back: goBack, done: close)
         case .goal: if let chat { GoalPage(thread: chat.id, back: goBack, done: close) }
+        case .mac: WorkMacPage(pen: pen, back: goBack, done: close)
         }
     }
 
@@ -71,8 +73,10 @@ private struct AddMenu: View {
             PanelRow(say("일로 맡기기"), .work, chosen: pen.mode == .task) { run { pen.mode = pen.mode == .task ? .auto : .task } }
             if picksProject { PanelRow(sayOne("프로젝트"), .project, note: pen.project, opens: true) { page = .project } }
             PanelRow(say("작업 폴더"), .folder, note: pen.folder?.name, opens: true) { page = .folder }
+            if picksMac { PanelRow(say("어느 컴퓨터에서"), .mac, note: pen.macName, opens: true) { page = .mac } }
             if plop.settings.depth == .pro {
                 PanelLine()
+                PanelRow(say("이슈와 PR"), .link, opens: true) { page = .issues }
                 PanelRow(say("시작하는 곳"), .move, note: pen.start?.name, opens: true) { page = .start }
                 if chat != nil { PanelRow(say("끝의 기준"), .check, opens: true) { page = .goal } }
             }
@@ -98,6 +102,15 @@ private struct AddMenu: View {
     private var picksProject: Bool {
         switch pen.target {
         case .home, .new: true
+        default: false
+        }
+    }
+
+    /// 스레드나 결과에 딸린 말은 그것이 있는 컴퓨터에서만 이어 한다.
+    private var picksMac: Bool {
+        guard !plop.work.peers.isEmpty else { return false }
+        return switch pen.target {
+        case .home, .new, .room: true
         default: false
         }
     }
@@ -139,6 +152,38 @@ struct ProjectPage: View {
         pen.project = name
         back()
     }
+}
+
+/// 이 말을 어느 컴퓨터에서 할지. 붙여 둔 컴퓨터가 있을 때만 열린다.
+private struct WorkMacPage: View {
+    let pen: Pen
+    let back: () -> Void
+    let done: () -> Void
+    @Environment(Plop.self) private var plop
+
+    var body: some View {
+        Panel(say("어느 컴퓨터에서"), back: back) {
+            PanelRow(say("이 컴퓨터"), chosen: pen.mac == nil) { choose(nil) }
+            PanelRow(say("덜 바쁜 데서"), sub: say("하는 일이 적은 컴퓨터를 plop 이 골라요"), chosen: pen.mac == Line.anyMac) { choose(Line.anyMac) }
+            PanelLine()
+            ForEach(plop.work.peers) { peer in
+                PanelRow(peer.name, sub: peer.isOnline ? nil : say("지금 닿지 않아요"), chosen: pen.mac == peer.name) { choose(peer.name) }
+                    .disabled(!peer.isOnline)
+            }
+            Hint(say("다른 컴퓨터에 맡기면 스레드와 결과도 그 컴퓨터의 plop 에 생겨요.")).padding(10)
+        }
+    }
+
+    private func choose(_ mac: String?) {
+        pen.mac = mac
+        // 폴더는 이 컴퓨터의 것이다
+        if mac != nil { pen.folder = nil }
+        done()
+    }
+}
+
+extension Pen {
+    var macName: String? { mac == Line.anyMac ? say("덜 바쁜 데서") : mac }
 }
 
 private struct FolderPage: View {

@@ -1,0 +1,1040 @@
+{
+  "sourceLanguage": "ko",
+  "strings": {
+    "%@ 파일은 너무 커요. 하나에 20MB 까지예요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is too large. Up to 20 MB each"
+          }
+        }
+      }
+    },
+    "%@ 파일을 읽지 못했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t read %@"
+          }
+        }
+      }
+    },
+    "%lld개 있어요. %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are %1$lld. %2$@"
+          }
+        }
+      }
+    },
+    "%lld개 있어요. 먼저 셋만 말할게요. %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are %1$lld. Here are the first three. %2$@"
+          }
+        }
+      }
+    },
+    "%lld개가 더 있어요": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld개를 하고 있어요": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Working on %lld task"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Working on %lld tasks"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld단계 가운데 %lld단계 끝남": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld of %1$lld steps done"
+          }
+        }
+      }
+    },
+    "10분 뒤": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In 10 minutes"
+          }
+        }
+      }
+    },
+    "plop 에 쓰기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write to plop"
+          }
+        }
+      }
+    },
+    "‘%@’ 스레드에서 하고 있어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working on it in ‘%@’."
+          }
+        }
+      }
+    },
+    "가계부 정리": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Household budget"
+          }
+        }
+      }
+    },
+    "가계부 표를 고쳐 쓸까요?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit the budget table?"
+          }
+        }
+      }
+    },
+    "가장 새로 끝난 일의 결과를 보여 줘요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows the result of the latest finished task."
+          }
+        }
+      }
+    },
+    "갈 곳 고르기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick places"
+          }
+        }
+      }
+    },
+    "거실에 맞는 전등 세 가지를 골랐어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picked three lamps for the living room"
+          }
+        }
+      }
+    },
+    "거절": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deny"
+          }
+        }
+      }
+    },
+    "겨울 여행 일정": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Winter trip plan"
+          }
+        }
+      }
+    },
+    "결과": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Results"
+          }
+        }
+      }
+    },
+    "결과가 나왔어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A result is ready"
+          }
+        }
+      }
+    },
+    "기차 시간 맞추기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Match train times"
+          }
+        }
+      }
+    },
+    "기차 시간을 맞춰 보는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matching train times"
+          }
+        }
+      }
+    },
+    "끝": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    },
+    "끝났어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finished"
+          }
+        }
+      }
+    },
+    "나머지는 앱에서 볼 수 있어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The rest is in the app."
+          }
+        }
+      }
+    },
+    "내 차례": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your turn"
+          }
+        }
+      }
+    },
+    "내 차례 %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your turn %lld"
+          }
+        }
+      }
+    },
+    "내 차례 %lld개": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld waiting for you"
+          }
+        }
+      }
+    },
+    "내 차례가 없어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing needs you"
+          }
+        }
+      }
+    },
+    "내 차례예요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It’s your turn"
+          }
+        }
+      }
+    },
+    "내 차례의 수와 얼마나 했는지. 쉴 때 누르면 바로 써요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How many need you and how far along. Tap when idle to write."
+          }
+        }
+      }
+    },
+    "누르면 plop 앱에서 이어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to connect in the plop app"
+          }
+        }
+      }
+    },
+    "누르면 바로 써요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to write"
+          }
+        }
+      }
+    },
+    "다 봤어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looks good"
+          }
+        }
+      }
+    },
+    "다 했어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    },
+    "다시 하기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry"
+          }
+        }
+      }
+    },
+    "다음에 할 일이 없어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing up next"
+          }
+        }
+      }
+    },
+    "닫기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        }
+      }
+    },
+    "담기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        }
+      }
+    },
+    "답을 기다리는 물음을 보여 주고, 여기서 바로 답해요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows questions waiting for you and lets you answer right here."
+          }
+        }
+      }
+    },
+    "답하기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply"
+          }
+        }
+      }
+    },
+    "맡겼어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent"
+          }
+        }
+      }
+    },
+    "맡겼어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent."
+          }
+        }
+      }
+    },
+    "맡겼어요. %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent. %@."
+          }
+        }
+      }
+    },
+    "맡겼어요. 답은 앱에서 볼 수 있어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent. The answer will be in the app."
+          }
+        }
+      }
+    },
+    "맡기기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hand over"
+          }
+        }
+      }
+    },
+    "먼저 plop 앱에서 컴퓨터를 이어 주세요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect a computer in the plop app first"
+          }
+        }
+      }
+    },
+    "멈춘 일이 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A task has stopped"
+          }
+        }
+      }
+    },
+    "메모": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes"
+          }
+        }
+      }
+    },
+    "메모에 담았어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved to Notes"
+          }
+        }
+      }
+    },
+    "메모에 담았어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved to Notes."
+          }
+        }
+      }
+    },
+    "모두 더해 75MB 까지 보낼 수 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to 75 MB in total"
+          }
+        }
+      }
+    },
+    "바로 쓰기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write"
+          }
+        }
+      }
+    },
+    "보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View"
+          }
+        }
+      }
+    },
+    "보내기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send"
+          }
+        }
+      }
+    },
+    "빼기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        }
+      }
+    },
+    "사진 이름 바꾸기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename photos"
+          }
+        }
+      }
+    },
+    "새 결과": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New result"
+          }
+        }
+      }
+    },
+    "서른두 권을 한 표로 모았어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gathered 32 books in one table"
+          }
+        }
+      }
+    },
+    "쉬는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resting"
+          }
+        }
+      }
+    },
+    "아직 결과가 없어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No results yet"
+          }
+        }
+      }
+    },
+    "알려 드릴 것이 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is something for you"
+          }
+        }
+      }
+    },
+    "앞의 일이 끝나면 시작해요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starts after the one before"
+          }
+        }
+      }
+    },
+    "어느 날 떠날까요?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Which day should we leave?"
+          }
+        }
+      }
+    },
+    "열면 지금 모습을 봐요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open to see the latest"
+          }
+        }
+      }
+    },
+    "열어서 답하기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open to answer"
+          }
+        }
+      }
+    },
+    "영상은 하나에 70MB 까지예요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Videos can be up to 70 MB each"
+          }
+        }
+      }
+    },
+    "왜 담는지 한 줄 적어 두면 좋아요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A line on why you’re saving it helps"
+          }
+        }
+      }
+    },
+    "이걸로 무엇을 할까요?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What should we do with this?"
+          }
+        }
+      }
+    },
+    "이미 답한 것이에요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already answered"
+          }
+        }
+      }
+    },
+    "이번만": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once"
+          }
+        }
+      }
+    },
+    "일이 끝나면 여기에 보여요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finished work shows up here"
+          }
+        }
+      }
+    },
+    "일주일 식단과 장볼 것을 적었어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wrote a week of meals and a shopping list"
+          }
+        }
+      }
+    },
+    "잠금을 풀고 다시 해 주세요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock and try again"
+          }
+        }
+      }
+    },
+    "적어 두었어요. 컴퓨터에 닿으면 보낼게요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved. It goes out when your computer is reachable"
+          }
+        }
+      }
+    },
+    "전등 고르기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choosing lamps"
+          }
+        }
+      }
+    },
+    "전등 고른 것 살펴보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the chosen lamps"
+          }
+        }
+      }
+    },
+    "조금 전": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earlier"
+          }
+        }
+      }
+    },
+    "조금 전 모습이에요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is from a moment ago"
+          }
+        }
+      }
+    },
+    "조금 전까지 하는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working until recently"
+          }
+        }
+      }
+    },
+    "주간 식단": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weekly meals"
+          }
+        }
+      }
+    },
+    "준비하는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Getting ready"
+          }
+        }
+      }
+    },
+    "지금": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now"
+          }
+        }
+      }
+    },
+    "지금은 내 차례가 없어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing needs you right now."
+          }
+        }
+      }
+    },
+    "지금은 컴퓨터에 닿지 않아요. 적어 두었다가 이어지면 보낼게요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your computer is out of reach. I saved it and will send it once connected."
+          }
+        }
+      }
+    },
+    "책 목록": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Book list"
+          }
+        }
+      }
+    },
+    "책 목록에 표지 붙이기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add covers to the book list"
+          }
+        }
+      }
+    },
+    "취소": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        }
+      }
+    },
+    "컴퓨터를 이어 주세요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect a computer"
+          }
+        }
+      }
+    },
+    "컴퓨터에 닿지 않아 조금 전 것을 말할게요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your computer is out of reach, so this is from a moment ago."
+          }
+        }
+      }
+    },
+    "파일": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File"
+          }
+        }
+      }
+    },
+    "폰에 적어 두지 못했어요. 자리가 모자란지 봐 주세요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save it on this phone. Check the free space"
+          }
+        }
+      }
+    },
+    "표지를 찾는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finding covers"
+          }
+        }
+      }
+    },
+    "하나 있어요. %@, %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is one. %@, %@"
+          }
+        }
+      }
+    },
+    "하는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working"
+          }
+        }
+      }
+    },
+    "하는 중 %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working %lld"
+          }
+        }
+      }
+    },
+    "하는 중인 일과 걸음, 다음에 할 일을 보여 줘요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows what is running, its steps, and what is next."
+          }
+        }
+      }
+    },
+    "하루씩 나누기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split by day"
+          }
+        }
+      }
+    },
+    "한 번에 %lld개까지 보낼 수 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to %lld at a time"
+          }
+        }
+      }
+    },
+    "한 줄 덧붙이기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a line"
+          }
+        }
+      }
+    },
+    "한 줄로 답하기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply in a line"
+          }
+        }
+      }
+    },
+    "허용": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

@@ -116,6 +116,14 @@ pub fn memory() -> Option<(u64, u64)> {
     imp::memory()
 }
 
+/// 배터리가 몇 % 남았고, 전원에 꽂혀 있나. 배터리가 없거나 볼 수 없으면 None.
+pub fn battery() -> Option<(i64, bool)> {
+    #[cfg(target_os = "macos")]
+    return imp::battery();
+    #[cfg(not(target_os = "macos"))]
+    None
+}
+
 /// 이 컴퓨터 안의 연결 하나를 쥐고 있는 것.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Holder {

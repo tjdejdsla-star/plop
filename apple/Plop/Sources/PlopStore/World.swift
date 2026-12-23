@@ -35,6 +35,8 @@ public nonisolated struct World: Sendable, Equatable {
     public var redo: [Redo] = []
     /// 지금 이 Mac 의 화면을 보고 있는 폰.
     public var watching: [ScreenState.Watcher] = []
+    /// 붙여 둔 다른 컴퓨터들.
+    public var peers: [Peer] = []
 
     public struct Memos: Sendable, Equatable {
         public var fresh = 0
@@ -72,6 +74,7 @@ public nonisolated struct World: Sendable, Equatable {
         case "limit": put(\.limit, json.one())
         case "redo": put(\.redo, json.all())
         case "macview": put(\.watching, json["watching"].all())
+        case "macs": put(\.peers, json.all())
         case "problems": put(\.problems, json.all())
         case "firstrun": put(\.firstRun, json.one())
         case "notice": put(\.notice, json.one())

@@ -188,7 +188,7 @@ async function problems(t) {
     writeFileSync(file, was);
     await gone(DISK);
   });
-  else t.cannot('디스크가 모자랄 때의 문제 한 줄', '남은 디스크를 재는 것이 윈도우에만 있음');
+  else t.cannot('디스크가 모자랄 때의 문제 한 줄', '남은 디스크를 재는 것이 윈도우에만 있어요');
   await t.check('문제 한 줄: 설정 파일이 깨지면 맨 위에 까닭이 보이고, 고치면 걷힘', async () => {
     const was = readFileSync(file, 'utf8');
     try {

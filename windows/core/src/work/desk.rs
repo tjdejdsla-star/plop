@@ -1,6 +1,6 @@
 //! 지금 도는 일의 책상: 멈추는 손잡이, 마지막 소식, 기다리는 까닭, 줄을 깨우는 종(server/worker.py 의 active·wait_reasons·wake).
 //! 켜져 있는 동안만 쓰는 것만 둔다. 다시 켜도 남아야 하는 것은 저장소의 kv 에 적는다(rest.rs).
-use super::ram;
+use super::{disk, ram};
 use crate::app::A;
 use crate::engines::Stop;
 use crate::util::*;
@@ -51,6 +51,7 @@ pub struct Desk {
     bell: Mutex<bool>,
     rang: Condvar,
     pub ram: Mutex<ram::Gate>,
+    pub disk: Mutex<disk::Gate>,
     /// 미션의 다음 걸음은 한 번에 하나만 정한다(두 미션이 함께 끝날 때)
     pub step: Mutex<()>,
 }

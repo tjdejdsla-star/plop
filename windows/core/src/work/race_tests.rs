@@ -33,6 +33,11 @@ fn race_in(d: &Desk, home: &Home, stop: Option<usize>) -> (String, Vec<i64>, i64
     if let Some(i) = stop {
         d.until(ids[1 - i], "done");
         d.until(ids[i], "running");
+        // 하나라도 하고 있으면 두 안에 같은 표가 붙어, 화면이 한 카드로 모은다
+        let seen = thread(d, out["thread"].as_i64().unwrap());
+        let lanes: Vec<&Value> = seen["items"].as_array().unwrap().iter().map(|i| &i["race"]).filter(|r| !r.is_null()).collect();
+        assert!(lanes.len() > 1 && lanes.iter().all(|r| r["group"] == out["group"]), "{seen}");
+        assert!(["Claude", "Gemini"].iter().all(|name| lanes.iter().any(|r| r["label"] == *name)), "{seen}");
         assert!(super::cancel(&d.app, ids[i]));
     }
     let over = |id: &i64| d.app.store.job(*id).is_some_and(|j| ["done", "canceled"].contains(&j.s("status")));
@@ -63,6 +68,7 @@ fn only_the_picked_one_goes_into_the_original() {
     assert_eq!((&acts[0]["label"], &acts[0]["sub"], &acts[1]["job"]), (&json!("Claude"), &json!("첫 줄을 파란 줄로 바꿨어요"), &json!(ids[1])));
     let kinds: Vec<Value> = thread(&d, t)["items"].as_array().unwrap().iter().map(|i| i["kind"].clone()).collect();
     assert_eq!(kinds, ["talk", "result", "result"], "내 말 하나 아래 두 안이 나란히 있다");
+    assert!(thread(&d, t)["items"].as_array().unwrap().iter().all(|i| i["race"].is_null()), "다 끝나면 저마다 결과 카드로 돌아온다");
 
     let path = acts[1]["call"]["path"].as_str().unwrap();
     assert_eq!(d.ask("POST", path, json!({"text": "둘 다"})).0, 400);

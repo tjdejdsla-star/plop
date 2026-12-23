@@ -122,6 +122,8 @@ import PlopData
     public let me: Shelf<AboutMe>
     /// 이 Mac 에 열려 있는 권한. 폰에서는 받지 못한다.
     public let access: Shelf<Access>
+    /// 도구, 키, 컴퓨터, 저장 공간.
+    let gear: Gear
     @ObservationIgnored private let wire: Wire
     @ObservationIgnored private let nudges: Nudges
 
@@ -139,6 +141,7 @@ import PlopData
         otherAIs = nudges.shelf(wire, API.otherAIs, on: ["engines"])
         me = nudges.shelf(wire, API.me, on: ["me"])
         access = nudges.shelf(wire, API.access, on: [])
+        gear = Gear(wire, nudges)
     }
 
     func take(_ world: World) {

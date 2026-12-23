@@ -45,6 +45,11 @@ pub fn restore(app: &A, rq: &Rq) -> Res {
     Ok(json!({"ok": true, "name": name, "before": before, "restored": restored, "restart": true, "say": say}).into())
 }
 
+/// 다시 켜면 바꿀 것을 꺼내 두었나.
+pub fn is_waiting() -> bool {
+    conf::data().join(READY).is_dir()
+}
+
 /// 꺼내 둔 사본이라 휴지통에 남길 것이 없다.
 fn clear(dir: &Path) {
     if let Err(e) = fs::remove_dir_all(dir) {

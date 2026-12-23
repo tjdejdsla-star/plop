@@ -274,7 +274,7 @@ async function status(t) {
 
 /// 몸통이 잠깐 꺼졌을 때. 닿지 않는 요청은 이 동안에는 그럴 만하다.
 async function lost(t) {
-  if (WIN) return t.cannot('몸통이 잠깐 꺼졌을 때의 화면', '윈도우에서는 몸통을 끄면 창도 함께 닫힘');
+  if (WIN) return t.cannot('몸통이 잠깐 꺼졌을 때의 화면', '윈도우에서는 몸통을 끄면 창도 함께 닫혀요');
   await t.check('몸통이 꺼지면: 연결 끊김으로 보이고 쓰던 글은 남으며, 다시 켜지면 저절로 이어짐', async () => {
     await t.write('#entry', '끊겨도 남아야 하는 글');
     await t.plop.rest();

@@ -62,7 +62,7 @@ private extension Studio.Menu {
         case .memos: say("메모")
         case .made: say("만든 것")
         case .auto: say("자동화")
-        case .record: say("기록")
+        case .record: say("지난 대화")
         case .help: say("도움말")
         case .settings: say("설정")
         }

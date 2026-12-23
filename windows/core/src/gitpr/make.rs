@@ -106,9 +106,15 @@ impl Asked {
     fn new(app: &A, job: i64, d: &Value) -> Asked {
         let given = |k: &str| Some(st(&d[k]).trim().to_string()).filter(|s| !s.is_empty());
         let j = app.store.job(job).unwrap_or_default();
-        let title = given("title").unwrap_or_else(|| format!("plop #{job} {}", j.s("title")));
+        let title = given("title").unwrap_or_else(|| j.s("title").to_string());
         Asked { title: head(&title, 120), body: given("body").unwrap_or_else(|| body(app, &j)), draft: d["draft"] == true, to: st(&d["to"]).into() }
     }
+}
+
+/// 아무것도 적지 않고 올리면 적힐 제목과 설명.
+pub fn words(app: &A, job: i64) -> (String, String) {
+    let a = Asked::new(app, job, &Value::Null);
+    (a.title, a.body)
 }
 
 /// GitHub 에 적을 일의 요약. 이 PC 의 폴더 이름(사용자 이름이 들었다)과 열쇠처럼 보이는 글은 걷어 낸다.
@@ -135,7 +141,6 @@ fn body(app: &A, j: &Row) -> String {
         lines.push(format!("\n바뀐 파일 {}개", files.len()));
         lines.extend(files.iter().take(FILES).map(|f| format!("- {} (+{} -{})", st(&f["path"]), int(&f["add"]), int(&f["del"]))));
     }
-    lines.push(format!("\nplop 일 #{}", j.i("id")));
     lines.join("\n")
 }
 
@@ -188,6 +193,16 @@ fn target(app: &A, r: &Remote, branch: &str, to: &str) -> Result<(String, String
         return Ok((parent, format!("{me}:{branch}")));
     }
     Err(Out::Fork(parent))
+}
+
+/// 옮겨 온(fork) 저장소면 그 원본. 화면이 어디에 낼지 미리 고르게 한다.
+pub fn parent(app: &A, s: &Site) -> Option<String> {
+    let r = remote::of(&s.origin).filter(Remote::github)?;
+    gh::program(app)?;
+    match target(app, &r, &s.branch, "") {
+        Err(Out::Fork(parent)) => Some(parent),
+        _ => None,
+    }
 }
 
 /// 가지를 올린다. PC 의 git 로그인으로 안 되면 gh 의 로그인을 이번 한 번만 빌린다(설정은 고치지 않는다).

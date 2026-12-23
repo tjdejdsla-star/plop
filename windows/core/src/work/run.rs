@@ -74,19 +74,10 @@ fn other_model(app: &A, j: &Row, c: &Choice, took: &Took, tried: &[String]) -> O
     }
     let next = choose(app, j, tried).ok().filter(|n| n.pick.engine == c.pick.engine && n.pick.model != c.pick.model)?;
     let jid = j.i("id");
-    app.store.note_quiet(jid, &format!("{} {} 한도가 다 돼서 {} 로 이어 합니다.", c.pick.label, model_of(c), model_of(&next)));
     leave(app, j, c, took, Fail::Limit);
     let followup = if took.resumed { j.v("followup").clone() } else { Value::Null };
     app.store.update_job_quiet(jid, json!({"session_id": null, "followup": followup}));
     Some(next)
-}
-
-fn model_of(c: &Choice) -> &str {
-    if c.pick.model_label.is_empty() {
-        &c.pick.model
-    } else {
-        &c.pick.model_label
-    }
 }
 
 /// 맡은 AI 와 까닭을 일에 적는다.

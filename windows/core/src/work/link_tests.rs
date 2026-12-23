@@ -117,7 +117,8 @@ fn a_link_can_be_tied_to_a_thread_and_untied() {
     assert_eq!(d.ask("POST", &path, json!({"url": "https://example.com"})).0, 400);
     assert_eq!(d.ask("POST", &path, json!({"url": URL})).1["links"], json!([URL]));
     let (_, v) = d.ask("GET", "/issues", Value::Null);
-    let one = json!({"url": URL, "repo": "acme/app", "number": 12, "title": "단추가 눌리지 않아요", "tags": ["assigned", "opened"], "threads": [t]});
+    let one =
+        json!({"url": URL, "repo": "acme/app", "number": 12, "title": "단추가 눌리지 않아요", "pr": false, "tags": ["assigned", "opened"], "threads": [t]});
     assert_eq!(v["items"], json!([one]));
     assert_eq!(d.ask("POST", &path, json!({"url": URL, "on": false})).1["links"], json!([]));
     assert_eq!(d.ask("POST", "/threads/99/links", json!({"url": URL})).0, 404);

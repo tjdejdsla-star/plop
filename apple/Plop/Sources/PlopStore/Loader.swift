@@ -7,11 +7,14 @@ import WebKit
 /// 그림, 영상, 파일의 몸을 어느 기기에서나 같은 길로 가져온다. 폰에서는 잠긴 연결을 지난다.
 public final class Loader {
     public nonisolated let transport: any Transport
+    /// 앱이 떠 둔 첫 모습들.
+    public nonisolated let drawn: Drawn
     private let kept = NSCache<NSString, NSData>()
     private var going: [Media: Task<Data, any Error>] = [:]
 
-    init(_ transport: any Transport) {
+    init(_ transport: any Transport, keeping folder: URL? = nil) {
         self.transport = transport
+        drawn = Drawn(folder)
         kept.totalCostLimit = 48 << 20
     }
 

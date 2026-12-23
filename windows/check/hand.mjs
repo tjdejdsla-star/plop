@@ -68,7 +68,7 @@ export class Hand {
   /// 여기서는 해 볼 수 없는 기능과 까닭.
   cannot(what, why) { this.ledger.cannot(what, why); }
   /// 보이지만 일부러 누르지 않는 단추와 까닭.
-  leave(button, why) { this.ledger.leave(button, why); }
+  leave(what, why, button) { this.ledger.leave(what, why, button); }
 
   /// 지금 화면을 찍어 둔다.
   async shot(name) {
@@ -118,6 +118,10 @@ export class Hand {
   async text(what, nth = 0) { return (await this.find(what).nth(nth).innerText()).trim(); }
   async attr(what, name, nth = 0) { return this.find(what).nth(nth).getAttribute(name); }
   until(ask, why, seconds) { return until(ask, why, seconds); }
+  /// 그동안 한 번도 그렇게 되지 않아야 한다.
+  async never(ask, why, seconds) {
+    for (const end = performance.now() + seconds * SECOND; performance.now() < end; await this.page.waitForTimeout(80)) if (await ask()) throw Error(why);
+  }
 
   /// 그 꼴이 될 때까지: same(() => t.attr(…), 'true', '스위치가 켜지지 않아요')
   async same(ask, want, why) {

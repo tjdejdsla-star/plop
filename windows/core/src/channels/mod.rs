@@ -309,6 +309,7 @@ fn save(c: &Channel) -> Result<(), Bad> {
 fn routes(r: &mut Router) {
     r.get("/channels/telegram/link", |app, _| Ok(telegram::status(app).into()));
     r.post("/channels/telegram/link", telegram::link);
+    r.get("/channels/slack/link", |_, _| Ok(slack::status().into()));
     r.post("/channels/slack/link", slack::link);
     r.post("/channels/{telegram|slack}", switch);
 }

@@ -54,6 +54,12 @@ pub fn hm(at: f64) -> String {
     fmt("%H:%M", at)
 }
 
+/// 화면에 보일 시각: "오후 3:50". 앱이 적는 꼴과 같아야 한 화면에 두 꼴이 섞이지 않는다.
+pub fn clock12(at: f64) -> String {
+    let part = if fmt("%H", at).as_str() < "12" { "오전" } else { "오후" };
+    format!("{part} {}", fmt("%-I:%M", at))
+}
+
 pub fn day(at: f64) -> String {
     fmt("%Y-%m-%d", at)
 }

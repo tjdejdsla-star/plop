@@ -78,6 +78,7 @@ extension Plop {
                 case .prefix(let text): rules.prefix = text
                 case .commit(let text): rules.commit = text
                 case .asksPull(let on): rules.asksPull = on
+                case .engine(let id): rules.engine = id
                 }
             })
     }

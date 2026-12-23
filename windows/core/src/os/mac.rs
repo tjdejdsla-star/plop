@@ -197,6 +197,24 @@ pub fn idle() -> Option<f64> {
     Some(nanos as f64 / 1e9)
 }
 
+/// 배터리가 몇 % 남았고, 전원에 꽂혀 있나.
+pub fn battery() -> Option<(i64, bool)> {
+    let keys = [Own::text("CurrentCapacity")?, Own::text("MaxCapacity")?, Own::text("ExternalConnected")?];
+    // SAFETY: matching 은 찾기가 가져가고, 찾은 것은 다 읽고 돌려준다. 받은 값은 Own 이 놓는다
+    let [now, full, plugged] = unsafe {
+        let found = IOServiceGetMatchingService(0, IOServiceMatching(c"AppleSmartBattery".as_ptr()));
+        if found == 0 {
+            return None;
+        }
+        let got = keys.map(|k| Own::new(IORegistryEntryCreateCFProperty(found, k.raw(), std::ptr::null(), 0)));
+        IOObjectRelease(found);
+        got
+    };
+    let count = |v: Option<Own>| v.and_then(|v| cf::int_of(v.raw())).filter(|n| *n > 0);
+    let full = count(full)?;
+    Some(((count(now).unwrap_or(0) * 100 / full).clamp(0, 100), plugged.is_some_and(|v| cf::on(v.raw()))))
+}
+
 /// 이 로그인의 화면 상태에 적혀 있다. 화면이 없는 로그인(ssh)이면 아니라고 본다.
 pub fn locked() -> bool {
     let Some(f) = allow::function(allow::APPS, c"CGSessionCopyCurrentDictionary") else { return false };

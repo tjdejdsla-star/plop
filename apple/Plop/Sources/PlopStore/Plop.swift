@@ -22,6 +22,8 @@ import PlopData
     var replies: [String: Int] = [:]
     /// 스레드를 정하지 않고 보냈다가 안 된 말과 그 까닭(`Line.id` 로).
     public internal(set) var refused: [String: String] = [:]
+    /// 다른 컴퓨터가 받은 말과 그 컴퓨터의 이름(`Line.id` 로). 답도 스레드도 그쪽에 생긴다.
+    public internal(set) var handed: [String: String] = [:]
     /// 어느 스레드가 될지 아직 모르는 말들. 본체의 말 번호로 그 줄의 `Line.id`.
     @ObservationIgnored var landing: [Int: String] = [:]
 
@@ -39,6 +41,8 @@ import PlopData
 
     /// 본체가 지금 알리라고 한 것을 받는 곳(Mac 알림).
     @ObservationIgnored public var ring: (Ring) -> Void = { _ in }
+    /// 보이는 것이 달라질 때마다 그 모두를 받는 곳(위젯, 실시간 현황, 배지).
+    @ObservationIgnored public var shown: (World) -> Void = { _ in }
 
     @ObservationIgnored let wire: Wire
     @ObservationIgnored let outbox: Outbox
@@ -54,6 +58,9 @@ import PlopData
     /// 이어진 뒤 첫 소식까지 받았다(`reach` 는 줄이 열린 때부터 이어진 것으로 친다). 비어 있다고 말해도 되는 때다.
     public private(set) var isTold = false
     @ObservationIgnored private let cache: Cache
+    /// 앱 밖에서 맡은 것이 놓이는 자리.
+    @ObservationIgnored let tray: Tray
+    @ObservationIgnored var collecting: Set<String> = []
     @ObservationIgnored private let nudges: Nudges
     /// 본체가 말한 것. 화면이 보는 것은 여기에 `guesses` 를 덧씌운 것이다.
     @ObservationIgnored private var truth: World
@@ -74,10 +81,11 @@ import PlopData
         self.cache = cache
         self.nudges = nudges
         truth = raw.world
+        tray = Tray(in: folder)
         outbox = Outbox(Box(file: folder?.appending(path: "unsent.json")))
         home = Home()
         work = Work(wire, nudges)
-        threads = Threads(wire, nudges)
+        threads = Threads(wire, nudges, Keep(folder?.appending(path: "threads")))
         memos = Memos(wire, nudges)
         projects = Projects(wire, nudges)
         auto = Auto(wire, nudges)
@@ -86,7 +94,7 @@ import PlopData
         search = Search(wire, Search.Lists(
             threads: { lists.0.value ?? [] }, projects: { lists.1.value ?? [] }, memos: { lists.2.value?.items ?? [] }))
         files = Files(wire, nudges)
-        media = Loader(transport)
+        media = Loader(transport, keeping: folder?.appending(path: "drawn"))
         live = Live(transport, from: raw, save: { cache.save(state: $0) }) { [weak self] in self?.hear($0) }
         draw()
     }
@@ -124,6 +132,7 @@ import PlopData
         if reach == .live { reach = .joining }
         isTold = false
         cache.flush()
+        threads.keep.flush()
         await wire.transport.sleep()
         if isShown { wake() }
     }
@@ -135,7 +144,9 @@ import PlopData
         await wire.transport.sleep()
         live = nil
         cache.erase()
+        threads.keep.erase()
         outbox.erase()
+        media.drawn.erase()
     }
 
     // MARK: 소식
@@ -148,6 +159,7 @@ import PlopData
             if !keys.isEmpty { take(world) }
             if !isTold { isTold = true }
             nudges.touchAll()
+            collect()
             sendNext()
         case .world(let world, let keys):
             take(world)
@@ -240,5 +252,6 @@ import PlopData
         auto.take(seen)
         search.take(seen.bookings)
         settings.take(seen)
+        shown(seen)
     }
 }

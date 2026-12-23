@@ -29,12 +29,19 @@ public struct Changes: View {
 
     private let patch: Patch
     private let style: Style
+    private let slots: Slots
     private let picture: @Sendable (Patch.File, Side) async -> CGImage?
     private let ask: ((Choice) -> Void)?
 
     public init(_ patch: Patch, style: Style = .fitting, ask: ((Choice) -> Void)? = nil, picture: @escaping @Sendable (Patch.File, Side) async -> CGImage? = { _, _ in nil }) {
+        self.init(patch, style: style, slots: Slots(), ask: ask, picture: picture)
+    }
+
+    /// 코드 사이에 화면이 제 것(메모, 되돌리기)을 끼울 때.
+    public init(_ patch: Patch, style: Style = .fitting, slots: Slots, ask: ((Choice) -> Void)? = nil, picture: @escaping @Sendable (Patch.File, Side) async -> CGImage? = { _, _ in nil }) {
         self.patch = patch
         self.style = style
+        self.slots = slots
         self.picture = picture
         self.ask = ask
     }
@@ -42,7 +49,7 @@ public struct Changes: View {
     public var body: some View {
         GeometryReader { space in
             let beside = style == .beside || (style == .fitting && space.size.width >= 920)
-            Sheets(patch: patch, beside: beside, width: space.size.width.rounded(.down), picture: picture, ask: ask)
+            Sheets(patch: patch, beside: beside, width: space.size.width.rounded(.down), slots: slots, picture: picture, ask: ask)
         }
         .typeset()
     }
@@ -52,12 +59,13 @@ private struct Sheets: View {
     let patch: Patch
     let beside: Bool
     let width: CGFloat
+    let slots: Changes.Slots
     let picture: @Sendable (Patch.File, Changes.Side) async -> CGImage?
     let ask: ((Changes.Choice) -> Void)?
 
     @Environment(\.setting) private var setting
     @Environment(\.palette) private var palette
-    @State private var closed: Set<Int>?
+    @State private var own: Set<Int>?
     @State private var rows: [Int: [ChangeRow]] = [:]
     @State private var pick: Pick?
 
@@ -73,19 +81,21 @@ private struct Sheets: View {
 
     var body: some View {
         ScrollView {
+            slots.top
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
                 ForEach(patch.files) { file in
                     Section {
                         ForEach(isClosed(file) ? [] : rows[file.id] ?? []) { row in line(row, in: file) }
                     } header: {
-                        FileHead(file: file, isOpen: !isClosed(file)) { toggle(file) }
+                        FileHead(file: file, isOpen: !isClosed(file), tools: slots.file?(file)) { toggle(file) }
                     } footer: {
                         Color.clear.frame(height: isClosed(file) ? 0 : setting.em(1.2))
                     }
                 }
             }
             .padding(.bottom, 48)
-            if patch.files.isEmpty { Text(Words.noChange).font(setting.text.font).foregroundStyle(setting.look.soft).padding(setting.em(2)) }
+            slots.bottom
+            if patch.files.isEmpty, slots.isPlain { Text(Words.noChange).font(setting.text.font).foregroundStyle(setting.look.soft).padding(setting.em(2)) }
         }
         .background(setting.look.paper)
         .task(id: Key(patch: patch, beside: beside)) { await prepare() }
@@ -96,12 +106,17 @@ private struct Sheets: View {
         let beside: Bool
     }
 
-    private func isClosed(_ file: Patch.File) -> Bool { closed?.contains(file.id) ?? Self.startsClosed(file) }
+    private var closed: Set<Int>? {
+        get { if let held = slots.closed { held.wrappedValue } else { own } }
+        nonmutating set { if let held = slots.closed { held.wrappedValue = newValue } else { own = newValue } }
+    }
 
-    private static func startsClosed(_ file: Patch.File) -> Bool { file.isMade || file.lines > long }
+    private func isClosed(_ file: Patch.File) -> Bool { closed?.contains(file.id) ?? startsClosed(file) }
+
+    private func startsClosed(_ file: Patch.File) -> Bool { slots.startsClosed || file.isMade || file.lines > Self.long }
 
     private func toggle(_ file: Patch.File) {
-        var now = closed ?? Set(patch.files.filter(Self.startsClosed).map(\.id))
+        var now = closed ?? Set(patch.files.filter(startsClosed).map(\.id))
         if now.remove(file.id) == nil { now.insert(file.id) }
         closed = now
         if pick?.file == file.id { pick = nil }
@@ -121,14 +136,15 @@ private struct Sheets: View {
     @ViewBuilder private func line(_ row: ChangeRow, in file: Patch.File) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             switch row {
-            case .gap(_, let skipped, let heading): GapRow(skipped: skipped, heading: heading)
+            case .gap(_, let skipped, let heading, let hunk): GapRow(skipped: skipped, heading: heading, tools: slots.hunk?(file, file.hunks[hunk]))
             case .note(_, let text): Text(text).font(setting.face(setting.table).font).foregroundStyle(setting.look.soft).padding(.horizontal, setting.em(1)).padding(.vertical, setting.em(0.7))
             case .pictures(_, let file): ChangePictures(file: file, load: picture)
             case .line(let id, let l): change(nil, l, id, file, isBeside: false)
             case .pair(let id, let a, let b): change(a, b, id, file, isBeside: true)
             }
+            if let below = slots.line { ForEach(row.lines.indices, id: \.self) { below(file, row.lines[$0]) } }
             if let pick, pick.file == file.id, pick.range.upperBound == row.id, let choice = choice(file) {
-                AskRow(choice: choice, cancel: { self.pick = nil }) { ask?(choice); self.pick = nil }
+                if let compose = slots.compose { compose(choice) { self.pick = nil } } else { AskRow(choice: choice, cancel: { self.pick = nil }) { ask?(choice); self.pick = nil } }
             }
         }
     }
@@ -146,7 +162,7 @@ private struct Sheets: View {
 
     /// 한 번 누르면 그 줄, 다른 줄을 이어서 누르면 거기까지, 고른 줄을 다시 누르면 그만둔다.
     private func choose(_ id: Int, _ file: Patch.File) {
-        guard ask != nil else { return }
+        guard ask != nil || slots.compose != nil else { return }
         if let now = pick, now.file == file.id {
             pick = now.range.contains(id) ? nil : Pick(file: file.id, from: now.from, to: id)
         } else {
@@ -156,13 +172,7 @@ private struct Sheets: View {
 
     private func choice(_ file: Patch.File) -> Changes.Choice? {
         guard let pick else { return nil }
-        let lines = (rows[file.id] ?? []).filter { pick.range.contains($0.id) }.flatMap { row -> [Patch.Line] in
-            switch row {
-            case .line(_, let l): [l]
-            case .pair(_, let a, let b): a == b ? [a].compactMap(\.self) : [a, b].compactMap(\.self)
-            default: []
-            }
-        }
+        let lines = (rows[file.id] ?? []).filter { pick.range.contains($0.id) }.flatMap(\.lines)
         return lines.isEmpty ? nil : .init(file: file, lines: lines)
     }
 }
@@ -171,10 +181,15 @@ private struct Sheets: View {
 private struct FileHead: View {
     let file: Patch.File
     let isOpen: Bool
+    let tools: AnyView?
     let toggle: () -> Void
     @Environment(\.setting) private var setting
 
     var body: some View {
+        head.overlay(alignment: .topTrailing) { tools.padding(.top, setting.em(0.15)).padding(.trailing, setting.em(0.3)) }
+    }
+
+    private var head: some View {
         Button(action: toggle) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: setting.em(0.5)) {
@@ -186,6 +201,7 @@ private struct FileHead: View {
                     Spacer(minLength: 8)
                     if let badge { Text(badge).font(setting.face(setting.small).font).foregroundStyle(setting.look.soft).fixedSize() }
                     counts
+                    if tools != nil { Color.clear.frame(width: 26, height: 1) }
                 }
                 .padding(.horizontal, setting.em(0.9)).padding(.vertical, setting.em(0.6))
                 if let say = file.say { Text(say).font(setting.face(setting.small + 1).font).foregroundStyle(setting.look.soft).padding(.leading, setting.em(2.1)).padding(.trailing, setting.em(0.9)).padding(.bottom, setting.em(0.6)) }
@@ -223,12 +239,15 @@ private struct FileHead: View {
 private struct GapRow: View {
     let skipped: Int
     let heading: String?
+    let tools: AnyView?
     @Environment(\.setting) private var setting
 
     var body: some View {
         HStack(spacing: setting.em(0.6)) {
             if skipped > 0 { Text(Words.same(skipped)).fixedSize() }
             if let heading { Text(verbatim: heading).font(.system(size: setting.small, design: .monospaced)).lineLimit(1) }
+            if tools != nil { Spacer(minLength: 8) }
+            tools
         }
         .font(setting.face(setting.small).font)
         .foregroundStyle(setting.look.faint)
