@@ -275,10 +275,10 @@ const madeOwner=job=>ids().find(t=>t.job===+job);
 const madeIn=p=>made().filter(f=>!p||f.p===p||madeOwner(f.id)?.project===p);
 /* 메뉴를 열면 첫 줄이 골라져 있다. 오른쪽은 그 스레드이거나(내 차례·만든 것·기록) 그 메모·자동화의 내용 */
 function showTool(name,pick,mode='push',of=''){
+ if(name==='main'&&names().length){goWork(mode);return}
  if(name!=='made'||!madeIn(of).length)of='';
  const again=X.tool===name&&X.of===of;if(X.of!==of)X.kind='';X.of=of;if(!again)X.keep=new Set(ids().filter(t=>t.phase==='new').map(t=>t.id));
  if(name==='memo'){memoLoad(true);sugLoad(true)}
- if(name==='main'&&names().length){goWork(mode);return}
  if(name==='inbox')ibLoad(true);
  if(name==='auto')autoLoad(true);
  if(name==='made'&&!(again&&X.job)){const first=madeIn(of)[0];if(first){X.tool=name;pickMade(first.id,mode);return}}
