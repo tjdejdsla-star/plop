@@ -19,7 +19,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2, 3, 4, 5, 6]
+        include:
+          - { apart: '1', modes: 'plop,light,shadow,embed,object,same' }
+          - { apart: '1', modes: 'same,object,embed,shadow,light,plop' }
+          - { apart: '0', modes: 'plop,light,shadow,embed,object,same' }
     runs-on: windows-11-arm
     timeout-minutes: 30
     steps:
@@ -34,15 +37,13 @@ jobs:
           github-token: ${{ github.token }}
       - name: Open the PDF again and again
         shell: pwsh
+        env:
+          APART: ${{ matrix.apart }}
+          MODES: ${{ matrix.modes }}
         run: |
           python -X utf8 ..\.github\pdf-look\make.py
-          $out = "$env:RUNNER_TEMP\press"
-          .\check\run.ps1 -Setup (Get-Item installer\plop-*-setup.exe) -Area pdf-look -Out $out
-          $bad = $LASTEXITCODE
-          . .\installer\lib.ps1
-          node check\run.mjs --plop $exe --area pdf-look --round 2 --rounds 11 --out $out
-          exit ($bad + $LASTEXITCODE)
-      - name: Show what went wrong in the log too
-        if: failure()
+          .\check\run.ps1 -Setup (Get-Item installer\plop-*-setup.exe) -Area pdf-look -Out "$env:RUNNER_TEMP\press"
+      - name: Show the pictures in the log
+        if: always()
         shell: pwsh
         run: .\installer\print.ps1 "$env:RUNNER_TEMP\press\shots"

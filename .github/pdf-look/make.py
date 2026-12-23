@@ -1,4 +1,5 @@
-"""PDF 미리 보기가 드물게 안 그려지는 까닭을 찾는 임시 점검(까닭을 찾으면 지운다). 미리 보기 점검을 고쳐 PDF 만 여러 번 여는 점검을 만든다."""
+"""PDF 미리 보기가 다섯 번에 한 번 안 그려지는 까닭을 찾는 임시 점검(까닭을 찾으면 지운다).
+점검 도구(CDP)를 떼어 낸 채 화면이 스스로 PDF 를 열게 하고, 바탕 화면을 찍어 그려졌는지 본다. 여는 방법도 견준다."""
 from pathlib import Path
 
 areas = Path("check/areas")
@@ -11,39 +12,51 @@ def put(old, new):
     s = s.replace(old, new)
 
 
-put("  await files(t, lines);\n  await shots(t, lines[SHOTS]);\n  await unfinished(t);\n", "")
-start = s.index("  await t.check('PDF 문서")
-end = s.index("  for (const [name, tag] of [['안내 방송")
-s = s[:start] + "  for (let i = 0; i < 8; i++) await look(t, lines, i);\n  return;\n" + s[end:]
+put("  await page(t, lines['가게 화면 만들기']);\n  await words(t, lines);\n  await media(t, lines);\n  await files(t, lines);\n  await shots(t, lines[SHOTS]);\n  await unfinished(t);\n",
+    "  await alone(t, lines);\n")
 s += r"""
-async function look(t, lines, i) {
-  const seen = [], began = Date.now(), at = () => Date.now() - began + 'ms ';
-  const notes = {
-    frameattached: f => seen.push(at() + '틀 붙음 ' + f.parentFrame()?.url().slice(-40)), framenavigated: f => seen.push(at() + '틀이 감 ' + f.url().slice(0, 90)), framedetached: f => seen.push(at() + '틀 떨어짐 ' + f.url().slice(0, 90)),
-    request: r => seen.push(at() + '부탁 ' + r.url().slice(0, 110) + ' ' + JSON.stringify(r.headers()).slice(0, 300)),
-    response: r => seen.push(at() + '답 ' + r.status() + ' ' + r.url().slice(0, 110) + ' ' + JSON.stringify(r.headers()).slice(0, 600)), requestfailed: r => seen.push(at() + '안 됨 ' + r.failure()?.errorText + ' ' + r.url().slice(0, 110)),
-  };
-  for (const [k, f] of Object.entries(notes)) t.page.on(k, f);
-  await t.check('PDF ' + i, async () => {
-    await open(t, lines['계약 문서 만들기']);
-    await t.sees('#output iframe.pdf');
-    const drawn = async () => (await red(t, '#output')) > 0.05;
-    await t.until(drawn, '문서가 그려지지 않아요', 15).catch(async e => {
-      const targets = await fetch('http://127.0.0.1:9333/json/list').then(r => r.json(), x => String(x));
-      const got = await t.page.evaluate(async () => {
-        const find = r => { for (const e of r.querySelectorAll('*')) { if (e.matches('iframe.pdf')) return e; const x = e.shadowRoot && find(e.shadowRoot); if (x) return x; } };
-        const src = find(document).src, s = performance.now(), r = await fetch(src), b = await r.arrayBuffer();
-        return [src, r.status, b.byteLength, Math.round(performance.now() - s), document.visibilityState, document.hasFocus()];
-      }).catch(String);
-      const later = await t.until(drawn, '더 기다려도 같음', 20).then(() => '더 기다리니 그려짐', x => x.message);
-      await t.press(BAR + does('reload-panel'));
-      const again = await t.until(drawn, '다시 불러와도 같음', 10).then(() => '다시 불러오면 그려짐', x => x.message);
-      throw Error([e.message, later, again, JSON.stringify(got), JSON.stringify(targets).slice(0, 3000), ...seen].join('\n'));
+import { spawnSync } from 'node:child_process';
+
+const STEP = 3500, TIMES = +(process.env.TIMES || 25);
+
+async function alone(t, lines) {
+  const modes = (process.env.MODES || 'plop,light,shadow,embed,object,same').split(',');
+  await open(t, lines['계약 문서 만들기']);
+  await t.sees('#output iframe.pdf');
+  const from = Date.now() + 8000;
+  await t.page.evaluate(({ from, step, times, modes, pdf, text }) => {
+    const roots = [document], walk = r => r.querySelectorAll('*').forEach(e => e.shadowRoot && (roots.push(e.shadowRoot), walk(e.shadowRoot)));
+    walk(document);
+    const one = q => roots.map(r => r.querySelector(q)).find(Boolean);
+    const file = one('iframe.pdf').src.split('?')[0], src = n => `${file}?v=${n}`;
+    const box = 'position:fixed;left:200px;top:100px;width:700px;height:560px;z-index:99999;border:0;background:#fff';
+    const host = document.createElement('div'), root = host.attachShadow({ mode: 'open' });
+    document.body.append(host);
+    let now, kept;
+    const show = {
+      plop: () => one(`#tree [data-do="thread"][data-id="${pdf}"]`).click(),
+      light: n => { now = Object.assign(document.createElement('iframe'), { src: src(n) }); now.style = box; document.body.append(now); },
+      shadow: n => { now = Object.assign(document.createElement('iframe'), { src: src(n) }); now.style = box; root.append(now); },
+      embed: n => { now = Object.assign(document.createElement('embed'), { type: 'application/pdf', src: src(n) }); now.style = box; document.body.append(now); },
+      object: n => { now = Object.assign(document.createElement('object'), { type: 'application/pdf', data: src(n) }); now.style = box; document.body.append(now); },
+      same: n => { if (!kept) { kept = document.createElement('iframe'); kept.style = box; document.body.append(kept); } kept.src = src(n); },
+    };
+    const hide = { plop: () => one(`#tree [data-do="thread"][data-id="${text}"]`).click(), same: () => { kept.src = 'about:blank'; } };
+    modes.forEach((mode, m) => {
+      for (let i = 0; i < times; i++) {
+        const at = from + (m * times + i) * step - Date.now();
+        setTimeout(() => show[mode](m * 1000 + i), at);
+        setTimeout(() => (hide[mode] || (() => now.remove()))(), at + step - 500);
+      }
+      if (mode === 'same') setTimeout(() => kept.remove(), from + ((m + 1) * times) * step - 100 - Date.now());
     });
-  });
-  for (const [k, f] of Object.entries(notes)) t.page.off(k, f);
-  if (i === 0) console.log('     ' + seen.filter(x => /file\?v|틀/.test(x)).join('\n     '));
-  await open(t, lines['안내 글 쓰기']);
+  }, { from, step: STEP, times: TIMES, modes, pdf: lines['계약 문서 만들기'].id, text: lines['안내 글 쓰기'].id });
+  if (process.env.APART !== '0') await t.plop.browser.close();
+  console.log('떼어 냄: ' + process.env.APART);
+  const out = join(process.env.RUNNER_TEMP, 'press', 'shots');
+  const r = spawnSync('pwsh', ['-NoProfile', '-File', join(process.env.GITHUB_WORKSPACE, '.github', 'pdf-look', 'eyes.ps1'), '-From', from, '-Step', STEP, '-Times', TIMES, '-Modes', modes.join(','), '-Out', out], { encoding: 'utf8' });
+  console.log(r.stdout + r.stderr);
+  process.exit(0);
 }
 """
 (areas / "pdf-look.mjs").write_text(s, encoding="utf-8")
