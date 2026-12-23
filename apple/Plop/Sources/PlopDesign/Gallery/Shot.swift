@@ -66,11 +66,12 @@ public extension Shot {
     }
 }
 
-/// 앞에 나서지 않아도 살아 있는 창처럼 그린다.
+/// 앞에 나서지 않고 배경 그림에 가려져 있어도, 보이는 창처럼 움직이고 그린다.
 private final class ShotWindow: NSWindow {
     override var canBecomeKey: Bool { true }
     override var isKeyWindow: Bool { true }
     override var isMainWindow: Bool { true }
+    override var occlusionState: NSWindow.OcclusionState { isVisible ? .visible : [] }
     override func constrainFrameRect(_ frame: NSRect, to screen: NSScreen?) -> NSRect { frame }
 }
 #endif

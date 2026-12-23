@@ -47,13 +47,20 @@ public extension View {
     func livelyScroll() -> some View { modifier(LivelyScroll()) }
 }
 
+private struct Pulse: View {
+    let running: Bool
+    let act: ((Frame) -> Void)?
+
+    var body: some View { Beat(running: running, act: act).frame(width: 1, height: 1).accessibilityHidden(true) }
+}
+
 private struct FrameModifier: ViewModifier {
     let running: Bool
     let act: (Frame) -> Void
     @Environment(\.resting) private var resting
 
     func body(content: Content) -> some View {
-        content.background { Beat(running: running && !resting, act: act).accessibilityHidden(true) }
+        content.background { Pulse(running: running && !resting, act: act) }
     }
 }
 
@@ -68,7 +75,7 @@ private struct LivelyChange<T: Equatable>: ViewModifier {
             content
         } else {
             content
-                .background { Beat(running: moving, act: nil).accessibilityHidden(true) }
+                .background { Pulse(running: moving, act: nil) }
                 .onChange(of: trigger) {
                     round += 1
                     moving = true
@@ -90,7 +97,7 @@ private struct LivelyScroll: ViewModifier {
             content
         } else {
             content
-                .background { Beat(running: moving, act: nil).accessibilityHidden(true) }
+                .background { Pulse(running: moving, act: nil) }
                 .onScrollPhaseChange { _, phase in moving = phase != .idle }
         }
     }

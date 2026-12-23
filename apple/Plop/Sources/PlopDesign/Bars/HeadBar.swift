@@ -9,14 +9,39 @@ public extension View {
             .popups()
     }
 
-    /// 위 막대. 내용은 그 아래로 지나가며 흐려지고, 높이는 막대가 스스로 정한다.
-    func topBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
-        safeAreaBar(edge: .top, spacing: 0, content: bar)
+    /// 위 막대. 내용은 막대 밑으로 들어가며 사라지고, 높이는 막대가 스스로 정한다. on 은 그 화면의 바탕색.
+    func topBar<Bar: View>(on ground: Color = Tone.page, @ViewBuilder _ bar: () -> Bar) -> some View {
+        safeAreaInset(edge: .top, spacing: 0) { bar().frame(maxWidth: .infinity).background { Veil(edge: .top, ground: ground) } }
     }
 
     /// 아래 막대. 높이를 스스로 재서 내용이 가리지 않는다. 글자가 커지거나 작성칸이 자라도 따라간다.
-    func bottomBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
-        safeAreaBar(edge: .bottom, spacing: 0, content: bar)
+    func bottomBar<Bar: View>(on ground: Color = Tone.page, @ViewBuilder _ bar: () -> Bar) -> some View {
+        safeAreaInset(edge: .bottom, spacing: 0) { bar().frame(maxWidth: .infinity).background { Veil(edge: .bottom, ground: ground) } }
+    }
+}
+
+/// 막대 뒤의 바탕. 시스템의 막대 효과는 유리 밑의 글이 그대로 비쳐 작성칸의 글과 겹친다. 바탕색으로 지우면 또렷하고, 흐리지 않아 가볍다.
+private struct Veil: View {
+    let edge: VerticalEdge
+    let ground: Color
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if edge == .bottom { slope }
+            ground
+            if edge == .top { slope }
+        }
+        .padding(.bottom, edge == .top ? -14 : 0)
+        .ignoresSafeArea(edges: edge == .top ? .top : .bottom)
+        .allowsHitTesting(false)
+    }
+
+    private var slope: some View {
+        LinearGradient(
+            colors: [ground.opacity(0), ground],
+            startPoint: edge == .top ? .bottom : .top, endPoint: edge == .top ? .top : .bottom
+        )
+        .frame(height: 20)
     }
 }
 

@@ -67,8 +67,8 @@ public struct GlassButton: View {
                 Text(title)
                     .type(metric.step, size == .small ? .medium : .semibold)
                     .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.86)
+                    .lineLimit(wide ? 2 : 1)
+                    .minimumScaleFactor(0.8)
             }
             .padding(.horizontal, metric.side)
             .padding(.vertical, 4)

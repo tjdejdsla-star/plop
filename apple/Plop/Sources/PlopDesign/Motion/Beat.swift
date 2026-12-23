@@ -1,7 +1,7 @@
 import SwiftUI
 
 #if os(macOS)
-/// 화면의 박자를 전한다. 창이 가려지면 시스템이 스스로 멈춘다.
+/// 화면의 박자를 전한다. 창이 가려져도 시스템은 박자를 멈추지 않으므로 보일 때만 돌린다.
 struct Beat: NSViewRepresentable {
     let running: Bool
     let act: ((Frame) -> Void)?
@@ -22,16 +22,25 @@ final class BeatView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        let center = NotificationCenter.default
+        center.removeObserver(self)
+        if let window {
+            center.addObserver(self, selector: #selector(seen), name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        }
         settle()
     }
+
+    @objc private func seen() { settle() }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     private func settle() {
+        let wanted = running && window?.occlusionState.contains(.visible) == true
+        guard wanted != (link != nil) else { return }
         link?.invalidate()
         link = nil
         last = 0
-        guard running, window != nil else { return }
+        guard wanted else { return }
         let link = displayLink(target: self, selector: #selector(beat))
         link.add(to: .main, forMode: .common)
         self.link = link
@@ -62,7 +71,6 @@ final class BeatView: UIView {
     var running = false { didSet { if running != oldValue { settle() } } }
     private var link: UIUpdateLink?
     private var last: TimeInterval = 0
-    private var waiting = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -77,32 +85,20 @@ final class BeatView: UIView {
         settle()
     }
 
-    /// 화면을 그리는 도중에 주사율을 바꾸면 UIKit 이 앱을 멈춘다. 그 차례가 끝난 뒤에 바꾼다.
-    private func settle() {
-        guard !waiting else { return }
-        waiting = true
-        DispatchQueue.main.async { [weak self] in
-            self?.waiting = false
-            self?.apply()
-        }
-    }
-
     /// CADisplayLink 만으로는 SwiftUI 의 움직임이 60 에 머문다. 화면 갱신 자체를 부탁해야 120 이 된다.
-    private func apply() {
-        guard running, let scene = window?.windowScene else {
-            link?.isEnabled = false
-            link = nil
-            return
-        }
-        guard link == nil else { return }
+    private func settle() {
+        link?.isEnabled = false
+        link = nil
         last = 0
+        guard running, let scene = window?.windowScene else { return }
         let link = UIUpdateLink(windowScene: scene)
         let top = Float(scene.screen.maximumFramesPerSecond)
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: min(80, top), maximum: top, preferred: top)
-        link.requiresContinuousUpdates = true
+        // 할 일을 먼저 달지 않고 계속 갱신을 부탁하면 UIKit 이 앱을 멈춘다.
         link.addAction(to: .beforeCADisplayLinkDispatch) { [weak self] _, info in
             self?.beat(info.estimatedPresentationTime)
         }
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: min(80, top), maximum: top, preferred: top)
+        link.requiresContinuousUpdates = true
         link.isEnabled = true
         self.link = link
     }

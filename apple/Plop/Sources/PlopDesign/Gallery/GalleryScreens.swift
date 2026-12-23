@@ -80,9 +80,9 @@ struct WaitingPage: View {
 }
 
 struct TalkPage: View {
-    @State private var text = ""
+    @State private var text = UserDefaults.standard.string(forKey: "typed") ?? ""
     @State private var typing = false
-    @State private var place = ScrollPosition(edge: .top)
+    @State private var place = ScrollPosition(edge: UserDefaults.standard.bool(forKey: "end") ? .bottom : .top)
     @State private var toasts = Toasts()
 
     var body: some View {
@@ -150,17 +150,13 @@ struct TalkPage: View {
     }
 
     private var composer: some View {
-        GlassPanel(radius: pick(21, 25)) {
-            HStack(alignment: .bottom, spacing: pick(8, 5)) {
-                GlassButton(.plus, "더하기") { toasts.show("파일을 지웠어요") {} }
-                Editor($text, "메시지 입력", focus: $typing) { text = "" }.padding(.vertical, pick(5, 11))
-                GlassButton(text.isEmpty ? .mic : .send, text.isEmpty ? "받아쓰기" : "보내기", .main) { text = "" }
-            }
-            .padding(pick(5, 3))
+        Composer {
+            GlassButton(.plus, "더하기") { toasts.show("파일을 지웠어요") {} }
+        } field: {
+            Editor($text, "메시지 입력", focus: $typing) { text = "" }
+        } tail: {
+            GlassButton(text.isEmpty ? .mic : .send, text.isEmpty ? "받아쓰기" : "보내기", .main) { text = "" }
         }
-        .frame(maxWidth: 808)
-        .padding(.horizontal, 12)
-        .padding(.bottom, pick(12, 4))
     }
 }
 

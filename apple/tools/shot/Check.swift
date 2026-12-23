@@ -1,6 +1,6 @@
-// 눈으로는 알기 어려운 것을 스스로 살핀다: 한글 조합이 끊기지 않는지, 긴 글에서도 치는 것이 빠른지.
+// 눈으로는 알기 어려운 것을 스스로 살핀다: 한글 조합이 끊기지 않는지, 긴 글에서도 치는 것이 빠른지, 붙여 넣은 그림이 넘어오는지, 움직임이 제때 멈추는지.
 // tools/shot.sh check 로 돌린다.
-import PlopDesign
+@testable import PlopDesign
 import SwiftUI
 
 #if os(macOS)
@@ -16,6 +16,11 @@ typealias Tree = UIView
     /// 글과 상관없는 다른 것이 바뀌어 화면이 다시 그려지는 일을 흉내 낸다.
     var noise = 0
     var sent = 0
+    var pasted: [Pasted] = []
+    var moving = false
+    var covered = false
+    /// 그린 장 수. 바뀌어도 화면을 다시 그리게 하지 않는다.
+    @ObservationIgnored var drawn = 0
     private(set) var failures = 0
 
     func expect(_ ok: Bool, _ what: String) {
@@ -37,7 +42,9 @@ typealias Tree = UIView
         await growing(box)
         await composing(box)
         await outside(box)
+        await pasting(box)
         await speed(box)
+        await frames(box)
         print(failures == 0 ? "모두 됨" : "틀린 것 \(failures)개")
     }
 
@@ -102,6 +109,16 @@ typealias Tree = UIView
         expect(text == "바깥에서 넣은 글 끝", "커서는 끝에 있음")
     }
 
+    private func pasting(_ box: TextBox) async {
+        text = ""
+        await settle()
+        guard let dot = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==") else { return }
+        paste(dot, in: box)
+        try? await Task.sleep(for: .milliseconds(400))
+        if case .image(let data, _)? = pasted.first { expect(pasted.count == 1 && !data.isEmpty, "붙여 넣은 그림이 넘어옴") } else { expect(false, "붙여 넣은 그림이 넘어옴") }
+        expect(text.isEmpty, "그림을 붙여도 글은 그대로")
+    }
+
     private func speed(_ box: TextBox) async {
         let line = String(repeating: "전시장은 작은 방 두 칸이라 큰 그림은 안쪽 벽에 두는 것이 좋아요. ", count: 6)
         for (count, name) in [(2, "보통 글"), (40, "아주 긴 글")] {
@@ -126,6 +143,33 @@ typealias Tree = UIView
         expect(total / 60 < 8, "\(name)에서 한 장(8ms) 안에 끝남")
     }
 
+    private func frames(_ box: TextBox) async {
+        moving = true
+        let running = await count()
+        print("    1초에 그린 장 수: \(running)")
+        expect(running >= 50, "움직이는 동안 화면의 박자대로 그림")
+        #if os(macOS)
+        box.window?.orderOut(nil)
+        await settle()
+        expect(await count() == 0, "창이 보이지 않으면 한 장도 그리지 않음")
+        box.window?.orderFrontRegardless()
+        await settle()
+        expect(await count() > 0, "창이 다시 보이면 이어서 그림")
+        #endif
+        covered = true
+        await settle()
+        expect(await count() == 0, "다른 화면에 덮이면 한 장도 그리지 않음")
+        (covered, moving) = (false, false)
+        await settle()
+        expect(await count() == 0, "멈추면 한 장도 그리지 않음")
+    }
+
+    private func count() async -> Int {
+        drawn = 0
+        try? await Task.sleep(for: .seconds(1))
+        return drawn
+    }
+
     private func find(in tree: Tree) -> TextBox? {
         if let box = tree as? TextBox { return box }
         for child in tree.subviews { if let box = find(in: child) { return box } }
@@ -139,7 +183,8 @@ struct CheckView: View {
     var body: some View {
         VStack {
             Text("\(bench.noise)")
-            Editor($bench.text, "메시지 입력", focus: .constant(true)) { bench.sent += 1 }
+            Frames(bench.moving) { time in Tick(time: time) { bench.drawn += 1 } }.environment(\.resting, bench.covered)
+            Editor($bench.text, "메시지 입력", focus: .constant(true)) { bench.sent += 1 } paste: { bench.pasted += $0 }
                 .opacity(bench.noise.isMultiple(of: 2) ? 1 : 0.99)
         }
         .padding()
@@ -160,6 +205,13 @@ struct CheckView: View {
     }
 }
 
+private struct Tick: View {
+    let time: TimeInterval
+    let seen: () -> Void
+
+    var body: some View { Color.clear.frame(height: 1).onChange(of: time) { seen() } }
+}
+
 #if os(macOS)
 private let nowhere = NSRange(location: NSNotFound, length: 0)
 
@@ -171,6 +223,18 @@ private extension CheckBench {
     func isMarked(_ box: TextBox) -> Bool { box.hasMarkedText() }
     func seen(_ box: TextBox) -> CGFloat { box.enclosingScrollView?.frame.height ?? 0 }
     func words(_ box: TextBox) -> String { box.string }
+
+    /// 이름을 새로 지은 복사판으로만 살핀다. 쓰고 있는 복사판은 건드리지 않는다.
+    func paste(_ image: Data, in box: TextBox) {
+        let board = NSPasteboard.withUniqueName()
+        board.setData(image, forType: .png)
+        expect((box as? EditorView)?.take(from: board) == true, "복사판의 그림을 알아봄")
+        board.clearContents()
+        board.setString("글", forType: .string)
+        board.setData(image, forType: .png)
+        expect((box as? EditorView)?.take(from: board) == false, "글이 함께 있으면 글로 봄")
+        board.releaseGlobally()
+    }
 
     /// 이 앱의 창에만 보내는 글쇠. 다른 앱에는 닿지 않는다.
     func enter(shift: Bool, _ box: TextBox) {
@@ -194,6 +258,12 @@ private extension CheckBench {
     func isMarked(_ box: TextBox) -> Bool { box.markedTextRange != nil }
     func seen(_ box: TextBox) -> CGFloat { box.frame.height }
     func words(_ box: TextBox) -> String { box.text }
+
+    /// 시뮬레이터의 복사판이라 Mac 의 것과 이어지지 않는다.
+    func paste(_ image: Data, in box: TextBox) {
+        UIPasteboard.general.setData(image, forPasteboardType: "public.png")
+        box.paste(nil)
+    }
 }
 
 private extension UIWindow {

@@ -185,15 +185,19 @@ final class EditorView: NSTextView {
     override var acceptableDragTypes: [NSPasteboard.PasteboardType] { [.string] }
 
     override func paste(_ sender: Any?) {
-        if let take = driver?.setup.paste {
-            let found = Self.pasted(from: .general)
-            if !found.isEmpty { return take(found) }
-        }
-        pasteAsPlainText(sender)
+        if !take(from: .general) { pasteAsPlainText(sender) }
+    }
+
+    /// 그림이나 파일이면 바깥에 넘기고 참.
+    func take(from board: NSPasteboard) -> Bool {
+        guard let paste = driver?.setup.paste else { return false }
+        let found = Self.pasted(from: board)
+        if !found.isEmpty { paste(found) }
+        return !found.isEmpty
     }
 
     /// 파일이 먼저, 글이 없을 때만 그림. 글과 그림이 함께 온 것은 글로 본다.
-    static func pasted(from board: NSPasteboard) -> [Pasted] {
+    private static func pasted(from board: NSPasteboard) -> [Pasted] {
         let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
         let files = board.readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
         if !files.isEmpty { return files.map(Pasted.file) }
