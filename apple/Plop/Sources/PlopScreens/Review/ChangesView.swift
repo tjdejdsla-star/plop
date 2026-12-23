@@ -92,7 +92,6 @@ private struct ChangesTop: View {
     let job: Int
     let changes: PlopData.Changes
     @Environment(Plop.self) private var plop
-    @Environment(\.go) private var go
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.medium) {
@@ -105,10 +104,6 @@ private struct ChangesTop: View {
             }
             ForEach(lines) { line in
                 LineRow(line: line, job: job, thread: plop.work.page(job: job).value?.thread)
-                if line.id.hasPrefix("pr") { WordButton(say("PR 열기"), .next, step: .sub) { go(.pull(job)) }.padding(.leading, 22) }
-            }
-            if lines.contains(where: { $0.state == .held && !$0.id.hasPrefix("pr") }) {
-                WordButton(say("겹친 자리 보기"), .next, step: .sub) { go(.clash(job)) }.padding(.leading, 22)
             }
             if changes.isCut { Hint(say("너무 길어서 뒤쪽은 보이지 않아요"), .info) }
         }

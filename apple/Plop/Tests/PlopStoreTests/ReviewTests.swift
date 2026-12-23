@@ -58,7 +58,7 @@ import Testing
     }
 
     @Test func merging_asks_before_showing_the_mail() async throws {
-        let (plop, fake) = try await joined([:], answers: ["/site/4/pr/merge": ["ok": false, "ask": "커밋에 메일이 그대로 남아요. 합칠까요?"]])
+        let (plop, fake) = try await joined([:], answers: ["/site/4/pr/merge": ["ok": true, "ask": "커밋에 메일이 그대로 남아요. 합칠까요?"]])
         #expect(await plop.mergePull(job: 4) == "커밋에 메일이 그대로 남아요. 합칠까요?")
         #expect(body(fake.calls(.post).last)["mail"] == false)
         fake.answer("/site/4/pr/merge", ["ok": true, "say": "PR #12 합쳤어요."])

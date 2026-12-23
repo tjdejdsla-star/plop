@@ -3093,12 +3093,12 @@
         }
       }
     },
-    "구글 캘린더 메일 지메일 드라이브 노션 지라 피그마 커넥터 GitHub": {
+    "구글 캘린더 메일 지메일 드라이브 노션 지라 피그마 커넥터": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "google calendar mail gmail drive notion jira figma connector GitHub"
+            "value": "google calendar mail gmail drive notion jira figma connector"
           }
         }
       }
@@ -3761,6 +3761,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Write what to remember, one per line"
+          }
+        }
+      }
+    },
+    "깃허브 로그인 저장소 PR 이슈 검사": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "github sign in repository pull request issue checks"
           }
         }
       }
