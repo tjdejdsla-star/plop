@@ -57,6 +57,8 @@ public struct Bench: Readable, Identifiable {
     public var isQueued: Bool
     public var need: Need?
     public var job: Int?
+    /// GitHub 에 올려 둔 요청.
+    public var pull: PullTag?
 
     public init?(_ json: JSON) {
         guard let id = json["id"].int else { return nil }
@@ -73,6 +75,7 @@ public struct Bench: Readable, Identifiable {
         isQueued = json["queued"].on
         need = json["need"].one()
         job = json["job"].ref
+        pull = json["pr"].one()
     }
 
     /// 고정한 것, 급한 것, 새것 차례. 셋이 다 같으면 번호로 정해서 줄이 저 혼자 뒤바뀌지 않는다.

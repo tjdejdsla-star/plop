@@ -140,11 +140,11 @@ extension API {
 // MARK: - 파일, 찾기, 터미널
 
 extension API {
-    public static func folder(_ path: String, in root: String) -> Query<Folder> { Query(get("/files", ["where": root, "path": path])) }
-    public static func page(_ path: String, in root: String) -> Query<Page> { Query(get("/files/read", ["where": root, "path": path])) }
+    public static func folder(_ path: String, in root: String) -> Query<Folder> { Query(get("/files", ["where": Root(root).text, "path": path])) }
+    public static func page(_ path: String, in root: String) -> Query<Page> { Query(get("/files/read", ["where": Root(root).text, "path": path])) }
     /// 고친 글을 남기고 새 표를 받는다. 다른 데서 먼저 고쳤으면 거절된다(409).
     public static func write(_ path: String, in root: String, _ text: String, tag: String?) -> Query<String> {
-        Query(post("/files/write", ["where": .string(root), "path": .string(path), "text": .string(text), "etag": JSON(tag)])) { $0["etag"].text }
+        Query(post("/files/write", ["where": .string(Root(root).text), "path": .string(path), "text": .string(text), "etag": JSON(tag)])) { $0["etag"].text }
     }
 
     public static func find(_ text: String, in kind: Found.Kind? = nil, limit: Int = 40) -> Query<Findings> {
