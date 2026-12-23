@@ -1,5 +1,6 @@
 //! 답(Reply)을 HTTP 로 바꾼다: 글, 파일(부분 요청), 끊이지 않는 흐름.
 use super::{FileReply, Flow, Reply};
+use crate::i18n;
 use axum::body::{Body, Bytes};
 use axum::http::{header, HeaderName, HeaderValue, StatusCode};
 use axum::response::Response;
@@ -42,7 +43,7 @@ pub fn respond(reply: Reply, range: Option<String>) -> Response {
         Reply::Bytes(b) => build(200, &b.ctype, &b.headers, Body::from(b.body)),
         Reply::Same(tag) => build(304, "", &[("etag", tag), ("cache-control", "no-cache".into())], Body::empty()),
         Reply::Go(to) => build(302, "", &[("location", to.into()), ("cache-control", "no-store".into())], Body::empty()),
-        Reply::Events(seat, pulse) => events(seat, pulse),
+        Reply::Events(seat, pulse, tongue) => events(seat, pulse, tongue),
         Reply::Flow(f) => flow(f),
         Reply::Socket(_) => json_response(400, &json!({"ok": false, "error": "이 길로는 웹소켓을 쓸 수 없어요."})),
         Reply::File(f) => file(f, range).unwrap_or_else(|| json_response(404, &json!({"ok": false, "error": "그 파일을 찾지 못했어요."}))),
@@ -50,12 +51,16 @@ pub fn respond(reply: Reply, range: Option<String>) -> Response {
 }
 
 /// /events: 처음에는 전체 상태, 그 뒤로는 바뀐 것. 25초 동안 조용하면 살아 있다는 표시를 보낸다.
-fn events(seat: crate::feed::Seat, pulse: bool) -> Response {
+fn events(seat: crate::feed::Seat, pulse: bool, tongue: Option<String>) -> Response {
     const QUIET: u64 = 25;
     let idle = move || if pulse { format!("event: pulse\ndata: {QUIET}\n\n") } else { ":\n\n".into() };
-    let body = stream::unfold((seat, true), move |(seat, first)| async move {
+    let body = stream::unfold((seat, tongue, true), move |(seat, tongue, first)| async move {
         let text = match tokio::time::timeout(Duration::from_secs(QUIET), seat.feed.next()).await {
             Ok((name, data)) => {
+                let data = match &tongue {
+                    Some(code) => told(data, code).await,
+                    None => data,
+                };
                 let mut t = format!("event: {name}\ndata: {data}\n\n");
                 if first && pulse {
                     t.push_str(&idle());
@@ -64,9 +69,15 @@ fn events(seat: crate::feed::Seat, pulse: bool) -> Response {
             }
             Err(_) => idle(),
         };
-        Some((Ok::<_, std::convert::Infallible>(Bytes::from(text)), (seat, false)))
+        Some((Ok::<_, std::convert::Infallible>(Bytes::from(text)), (seat, tongue, false)))
     });
     build(200, "text/event-stream; charset=utf-8", &[("cache-control", "no-store".into())], Body::from_stream(body))
+}
+
+/// 소식 하나를 그 언어로. 큰 상태를 옮기는 동안 다른 연결이 기다리지 않게 따로 돌린다.
+async fn told(data: String, code: &str) -> String {
+    let (from, code) = (data.clone(), code.to_string());
+    tokio::task::spawn_blocking(move || i18n::told(&from, &code)).await.unwrap_or(data)
 }
 
 fn flow(f: Flow) -> Response {
@@ -150,5 +161,19 @@ mod tests {
         assert_eq!(span("bytes=900-", 1000), Some((900, 999)));
         assert_eq!(span("bytes=-100", 1000), Some((900, 999)));
         assert_eq!(span("bytes=2000-", 1000), None);
+    }
+
+    /// 화면의 언어를 알려 온 앱에는 소식도 그 언어로 가고, 알려 오지 않으면 그대로 간다.
+    #[tokio::test]
+    async fn news_come_in_the_language_of_the_screen() {
+        async fn first(tongue: Option<&str>) -> String {
+            let bus = std::sync::Arc::new(crate::feed::Bus::default());
+            let seat = bus.join(true);
+            bus.push("turn", json!({"label": "거절", "name": "거절"}).to_string());
+            let mut body = events(seat, false, tongue.map(String::from)).into_body().into_data_stream();
+            String::from_utf8(futures_util::StreamExt::next(&mut body).await.unwrap().unwrap().to_vec()).unwrap()
+        }
+        assert_eq!(first(None).await, "event: turn\ndata: {\"label\":\"거절\",\"name\":\"거절\"}\n\n");
+        assert_eq!(first(Some("en")).await, "event: turn\ndata: {\"label\":\"Decline\",\"name\":\"거절\"}\n\n");
     }
 }
