@@ -33,6 +33,8 @@ const PAGE: &[(&str, &str)] = &[
     ("남에게 보이지 마세요.</small>", "남에게 보이지 마세요.</small><small>다른 컴퓨터와 잇던 iPhone 이면 그 연결은 끊겨요.</small>"),
     // 여러 PC 잇기는 윈도우에 아직 없다. 붙이는 칸을 보이지 않는다
     ("try{ const m=mcBox(); if(m) out.push(m); }catch(_){}", ""),
+    // 달라진 것 가운데 Mac 의 이야기: 윈도우는 설치 창이 따로 있고, 켜 줄 권한이 없다
+    ("'설치부터 첫 설정까지 창 하나에서 끝나요','Mac 권한을 쓰고 있었다면 설정 > Mac 에서 한 번 더 켜 주세요',", ""),
 ];
 
 pub fn page(s: String) -> String {

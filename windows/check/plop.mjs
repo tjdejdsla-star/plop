@@ -14,12 +14,12 @@ export const WIN = process.platform === 'win32';
 /// 윈도우가 아닌 데서 쓸 시간대
 const ZONE = 'Asia/Seoul';
 export const nap = ms => new Promise(ok => setTimeout(ok, ms));
-/// 여러 점검이 한 기계에서 함께 돌아 바쁠 때 기다려 주는 시간을 이만큼 늘린다(PLOP_CHECK_SLOW=3).
-export const SLOW = Number(process.env.PLOP_CHECK_SLOW) || 1;
+/// 기다릴 때의 1초. 바쁜 기계에서는 PLOP_CHECK_SLOW=3 처럼 늘린다. 보는 것은 그대로고 기다려 주는 시간만 다르다.
+export const SECOND = 1000 * (Number(process.env.PLOP_CHECK_SLOW) || 1);
 
 /// 될 때까지 되풀이해 묻는다. 마지막까지 안 되면 why 로 멈춘다.
 export async function until(ask, why, seconds = 10) {
-  for (const end = Date.now() + seconds * 1000 * SLOW; ;) {
+  for (const end = Date.now() + seconds * SECOND; ;) {
     const got = await ask();
     if (got) return got;
     if (Date.now() > end) throw Error(typeof why === 'function' ? why() : why);
@@ -90,7 +90,7 @@ export class Plop {
       this.page = await this.context.newPage();
       await this.page.goto(this.url);
     }
-    this.page.setDefaultTimeout(8000 * SLOW);
+    this.page.setDefaultTimeout(8 * SECOND);
   }
 
   async eyes(tour) {
@@ -123,10 +123,13 @@ export class Plop {
       await how();
       return shell('window.ps1', '-Opened', want.source).trim() || Promise.reject(Error(`브라우저로 열리지 않았어요: ${want}`));
     }
-    const [fresh] = await Promise.all([this.context.waitForEvent('page', { timeout: 8000 * SLOW }), how()]);
+    const far = url => want.test(url.href) && !url.href.startsWith(this.url);
+    await this.context.route(far, r => r.fulfill({ contentType: 'text/html', body: '' }));   // 인터넷에는 닿지 않고 주소만 본다
+    const [fresh] = await Promise.all([this.context.waitForEvent('page', { timeout: 8 * SECOND }), how()]);
     await fresh.waitForURL(want, { waitUntil: 'commit' }).catch(() => {});
     const at = fresh.url();
     await fresh.close();
+    await this.context.unroute(far);
     if (!want.test(at)) throw Error(`다른 주소가 열렸어요: ${at}`);
     return at;
   }
@@ -134,7 +137,7 @@ export class Plop {
   /// how 를 하는 동안 받은 파일의 자리.
   async download(how) {
     if (!WIN) {
-      const [got] = await Promise.all([this.page.waitForEvent('download', { timeout: 8000 * SLOW }), how()]);
+      const [got] = await Promise.all([this.page.waitForEvent('download', { timeout: 8 * SECOND }), how()]);
       const to = join(this.box, 'got', got.suggestedFilename());
       await got.saveAs(to);
       return to;

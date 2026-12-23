@@ -1,5 +1,5 @@
 // 설정 › 알림: 무엇을 언제 알릴지, 조용한 시간, 소리, 가리기, 시험 알림, 다른 앱에서 시작한 일.
-import { chosen, each, flip, more, open, pick, row, toggle } from '../settings.mjs';
+import { chosen, each, flips, more, open, pick, row, toggle } from '../settings.mjs';
 
 export const title = '설정 › 알림';
 const WHEN = [['PC 안 쓸 때', 'away'], ['항상', 'always'], ['끔', 'off']];
@@ -43,12 +43,12 @@ export async function run(t) {
   });
   await t.check('잠금 화면에서 내용 가리기: 켜고 끄면 저장되고 다시 읽어도 그대로', async () => {
     await show();
-    await flip(t, 'noti', '잠금 화면에서 내용 가리기', () => kept('hide'));
+    await flips(t, 'noti', '잠금 화면에서 내용 가리기', () => kept('hide'));
   });
   await t.check('알림의 더 보기와 다른 앱에서 시작한 일: 펼쳐서 켜고 끄고, 접힘', async () => {
     await show();
     await more(t);
-    await flip(t, 'noti', '다른 앱에서 시작한 일', () => kept('outside'), () => more(t));
+    await flips(t, 'noti', '다른 앱에서 시작한 일', () => kept('outside'), true);
     await t.press('#wdS [data-s3=more]');
     await t.gone(toggle('다른 앱에서 시작한 일'));
   });

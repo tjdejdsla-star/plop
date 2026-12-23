@@ -1,7 +1,7 @@
 // 설정 › 화면 및 소리: 보기 방식, 화면 스타일, 언어, 결과 보고, 소리와 소리 종류.
 import { readFileSync } from 'node:fs';
 import { does } from '../hand.mjs';
-import { chosen, each, flip, open, pick, row } from '../settings.mjs';
+import { chosen, each, flips, open, pick, row } from '../settings.mjs';
 
 export const title = '설정 › 화면 및 소리';
 
@@ -127,7 +127,7 @@ async function sound(t) {
   });
   await t.check('밤에는 작게: 켜고 끄면 남고 다시 읽어도 그대로', async () => {
     await show(t);
-    await flip(t, 'look', '밤에는 작게', async () => !!await SOUND(t, 'night'));
+    await flips(t, 'look', '밤에는 작게', async () => !!await SOUND(t, 'night'));
   });
 }
 
