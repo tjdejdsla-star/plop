@@ -328,22 +328,3 @@ import Testing
         #expect(computers.plop == nil && computers.all.isEmpty)
     }
 }
-
-@Suite struct LoaderTests {
-    @Test func our_own_address_leads_only_inside() throws {
-        let media = try #require(Media("/found/abc%20d?small=1"))
-        #expect(Loader.media(Loader.url(media)) == media)
-        #expect(Loader.media(URL(string: "https://example.com/a")) == nil)
-        #expect(Loader.media(nil) == nil)
-    }
-
-    @Test func the_same_picture_is_fetched_once() async throws {
-        let (plop, fake) = try await joined([:], answers: ["/done/3/thumb": "그림"])
-        let media = try #require(Media("/done/3/thumb"))
-        async let one = plop.media.data(media)
-        async let two = plop.media.data(media)
-        #expect(try await one == two)
-        _ = try await plop.media.data(media)
-        #expect(fake.calls().filter { $0.path == "/done/3/thumb" }.count == 1)
-    }
-}

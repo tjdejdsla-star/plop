@@ -87,6 +87,19 @@ private nonisolated let core = ProcessInfo.processInfo.environment["PLOP_CORE"].
         await plop.rest()
     }
 
+    @Test func a_file_i_attach_comes_back_whole_and_in_pieces() async throws {
+        let plop = try await open()
+        let body = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 &* 7) })
+        let memo = try #require(await plop.add(memo: "표를 붙여요", files: [.init(name: "표.pdf", type: "application/pdf", data: body)]))
+        let file = try #require(memo.files.first)
+        let media = try #require(file.media)
+        #expect(file.name == "표.pdf" && file.kind == .pdf)
+        #expect(try await plop.media.data(media) == body)
+        let part = try await plop.media.transport.send(API.media(media, bytes: 1000..<1100))
+        #expect(part.status == 206 && part.body == body[1000..<1100])
+        await plop.rest()
+    }
+
     @Test func a_terminal_can_be_opened_and_typed_in() async throws {
         let plop = try await open()
         let terminal = try await plop.files.openTerminal(in: nil, columns: 80, rows: 24)

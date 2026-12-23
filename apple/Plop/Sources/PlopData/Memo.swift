@@ -28,6 +28,8 @@ public struct Memo: Readable, Identifiable {
         public var name: String
         public var kind: Show.Kind
         public var media: Media?
+        /// 붙인 것이 아니라 링크의 대표 그림.
+        public var isCover: Bool
     }
 
     /// 메모에 대해 주고받은 말.
@@ -35,7 +37,14 @@ public struct Memo: Readable, Identifiable {
         public var id: Int
         public var text: String
         public var isMine: Bool
-        public var at: String?
+        public var at: Date?
+    }
+
+    /// 이 메모에 있었던 일 한 줄.
+    public struct Entry: Sendable, Equatable, Identifiable {
+        public var id: Int
+        public var text: String
+        public var at: Date?
     }
 
     /// 메모로 시작한 일.
@@ -75,6 +84,14 @@ public struct Memo: Readable, Identifiable {
     public var updated: Date?
     public var files: [Attached]
     public var lines: [Line]
+    public var log: [Entry]
+    /// 담을 때 함께 적은 말.
+    public var said: String?
+    /// 해 본다면 할 첫걸음과 그 단추의 이름, 드는 품, 아직 못 하는 까닭.
+    public var step: String?
+    public var act: String?
+    public var cost: String?
+    public var block: String?
     public var isAnswering: Bool
     public var isStuck: Bool
     public var question: String?
@@ -111,13 +128,24 @@ public struct Memo: Readable, Identifiable {
         updated = json["updated"].date
         files = json["files"].list.enumerated().compactMap { i, f in
             f["name"].text.map {
-                Attached(id: f["n"].int ?? i, name: $0, kind: f["kind"].text.flatMap(Show.Kind.init) ?? .file, media: Media(f["view"].text ?? f["url"].text))
+                // `kind` 는 "사진" 같은 이름표고, 무엇으로 열지는 `view` 가 안다
+                Attached(
+                    id: f["n"].int ?? i, name: $0, kind: f["view"].text.flatMap { $0 == "text" ? .doc : Show.Kind(rawValue: $0) } ?? .file,
+                    media: Media(f["url"].text), isCover: f["cover"].on)
             }
         }
-        lines = json["talk"].list.enumerated().compactMap { i, t in
-            guard let text = t["me"].text ?? t["re"].text else { return nil }
-            return Line(id: i, text: text, isMine: t["me"].text != nil, at: t["at"].text)
+        lines = json["talk"].list.enumerated().flatMap { i, t in
+            // 내 말과 그 답이 한 칸에 함께 온다. 답은 아직 없을 수 있다
+            [(t["me"].text, true), (t["re"].text, false)].enumerated().compactMap { k, said in
+                said.0.map { Line(id: i * 2 + k, text: $0, isMine: said.1, at: t["at"].date) }
+            }
         }
+        log = json["log"].list.enumerated().compactMap { i, l in l["text"].line.map { Entry(id: i, text: $0, at: l["at"].date) } }
+        said = json["say"].text
+        step = json["step"].line
+        act = json["act"].line
+        cost = json["cost"].line
+        block = json["block"].line
         isAnswering = json["talk_wait"].on
         isStuck = json["talk_stuck"].on
         question = json["ask"].line

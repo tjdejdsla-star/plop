@@ -93,6 +93,18 @@ import Testing
     }
 }
 
+@Suite struct MemoTests {
+    @Test func what_i_said_and_what_came_back_are_two_lines() throws {
+        let memo = try #require(Memo([
+            "id": 1, "kind": "note", "title": "전등", "state": "kept", "talk": [["me": "더 밝은 것은?", "re": "세 가지가 있어요", "at": 1_798_000_000], ["me": "값은?", "re": nil, "at": 1_798_000_100]],
+            "files": [["n": 0, "kind": "사진", "name": "전등.jpg", "view": "image", "url": "/memos/1/files/0"], ["n": 1, "kind": "문서", "name": "값.txt", "view": "text", "url": "/memos/1/files/1", "cover": true]],
+        ]))
+        #expect(memo.lines.map(\.text) == ["더 밝은 것은?", "세 가지가 있어요", "값은?"] && memo.lines.map(\.isMine) == [true, false, true])
+        #expect(memo.files.map(\.kind) == [.image, .doc] && memo.files.map(\.isCover) == [false, true])
+        #expect(memo.files[0].media?.path == "/memos/1/files/0")
+    }
+}
+
 @Suite struct WordsTests {
     @Test func words_come_in_english_too() throws {
         let english = try #require(Bundle.module.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init))
