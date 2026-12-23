@@ -282,6 +282,7 @@ async function sendRequest(){
   d.files=d.files.filter(f=>!files.includes(f));
   if(d.targets===targets){d.targets=[];d.whole=false}
   if(d.folder===folder)d.folder=null;
+  X.near=null;   // 방금 쓴 폴더가 다음 메뉴에 나오게
   if(!p&&!id)d.room='';
   if(d.perm===mode)delete d.perm;
   d.retry=null;
