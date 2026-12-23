@@ -28,6 +28,17 @@ public static class Win {
   [DllImport("dwmapi")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out R r, int n);
   [DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, out R r);
   [DllImport("user32")] public static extern bool SetWindowPos(IntPtr h, IntPtr z, int x, int y, int w, int t, uint f);
+  [DllImport("kernel32")] static extern IntPtr OpenThread(uint a, bool b, int id);
+  [DllImport("kernel32")] static extern int GetThreadDescription(IntPtr h, out IntPtr name);
+  [DllImport("kernel32")] static extern IntPtr LocalFree(IntPtr p);
+  [DllImport("kernel32")] static extern bool CloseHandle(IntPtr h);
+  public static string ThreadName(int id) {
+    var h = OpenThread(0x1000, false, id);
+    if (h == IntPtr.Zero) return "";
+    IntPtr p; GetThreadDescription(h, out p); CloseHandle(h);
+    var s = Marshal.PtrToStringUni(p); LocalFree(p);
+    return s;
+  }
   // 알림을 눌렀을 때 윈도우가 하는 일과 같다: 이름(CLSID)으로 plop 을 찾아(없으면 켜서) 무엇을 눌렀는지 알린다
   [ComImport, Guid("53E31837-6600-4A81-9395-75CFFE746F94"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
   interface IEar { void Activate([MarshalAs(UnmanagedType.LPWStr)] string app, [MarshalAs(UnmanagedType.LPWStr)] string args, IntPtr data, uint count); }
@@ -87,6 +98,9 @@ function Measure-Plop($label, $goalMb, $goalThreads) {
     $webMb = [math]::Round((($web | Measure-Object WorkingSetPrivate -Sum).Sum ?? 0) / 1MB, 1)
     Row "$label · 몸통 메모리" "$mb MB (맡아 둔 것 $private MB)" $(if ($goalMb) { "< $goalMb MB" }) (-not $goalMb -or $mb -lt $goalMb)
     Row "$label · 몸통 스레드" $p.Threads.Count $(if ($goalThreads) { "< $goalThreads" }) (-not $goalThreads -or $p.Threads.Count -lt $goalThreads)
+    # 이름이 없는 것은 윈도우가 만든 것(COM, 알림)과 main
+    $names = $p.Threads | ForEach-Object { [Win]::ThreadName($_.Id) } | Group-Object | Sort-Object Name | ForEach-Object { "$(if ($_.Name) { $_.Name } else { '(이름 없음)' }) $($_.Count)" }
+    Write-Host "     $label · 스레드: $($names -join ', ')"
     Row "$label · 화면 프로그램" "$($web.Count) 개, $webMb MB"
     return $web.Count
 }
