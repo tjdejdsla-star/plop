@@ -38,7 +38,7 @@ struct ResultFace: View {
             let rows = rows(outcome, without: tiles)
             // 결과 화면에서는 시안과 글이 그 자리에 펼쳐진다. 같은 것을 두 번 보이지 않는다
             let isPicking = isPage && outcome?.drafts != nil
-            if !tiles.isEmpty, !isPicking { ShowStrip(shows: tiles) }
+            if !tiles.isEmpty, !isPicking { ShowStrip(shows: tiles, bleed: isPage ? Space.side : Space.large) }
             if isPage, let drafts = outcome?.drafts { DraftPicker(drafts: drafts, job: finish.job) }
             if isPage, let doc = finish.shown(outcome).first(where: { $0.kind == .doc }) { DocInline(show: doc) }
             if !finish.preview.isEmpty, !isPage { preview }

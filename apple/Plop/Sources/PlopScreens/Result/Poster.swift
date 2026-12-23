@@ -31,8 +31,8 @@ import WebKit
             default: nil
             }
         }
-        let known = show.kind == .image && show.media != nil ? nil : show.thumb?.path
-        let all = [known, own].compactMap(\.self)
+        // 그림은 제 것이 가장 또렷하고, 나머지는 본체가 미리 떠 둔 것이 빠르다
+        let all = (show.kind == .image ? [own, show.thumb?.path] : [show.thumb?.path, own]).compactMap(\.self)
         return all.isEmpty ? nil : all.joined(separator: " ")
     }
 
