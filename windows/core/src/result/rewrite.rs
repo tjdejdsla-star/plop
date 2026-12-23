@@ -4,7 +4,7 @@
 use super::gate::{self, Report, HEAD_MAX, LINES, SAID_MAX, SIDE_MAX};
 use super::lines::{change, last_words, Change};
 use super::words::{hard, Level};
-use super::{next, summary_of};
+use super::{next, report_of, summary_of};
 use crate::app::{App, A};
 use crate::conf;
 use crate::engines;
@@ -36,7 +36,7 @@ pub fn finishing(app: &A, j: &Row, f: &mut Finish) {
     let Some(r) = improve(j.s("title"), &text, level, ask) else { return };
     let kinds: Vec<&str> = r.fixed().iter().filter_map(|k| WORDS.iter().find(|w| w.0 == *k)).map(|w| w.1).collect();
     app.store.note_quiet(j.i("id"), &format!("보고를 다듬었어요 ({})", kinds.join(", ")));
-    app.store.update_job_quiet(j.i("id"), json!({"report": r.value(level)}));
+    app.store.update_job_quiet(j.i("id"), json!({"report": report_of(&r, &text, level)}));
     f.summary = Some(head(&r.head, 300));
 }
 

@@ -93,22 +93,15 @@ fn a_quick_answer_keeps_only_the_answer() {
     assert!(d.report.is_null());
 }
 
-/// 파이썬 판의 문지기와 견준다: PLOP_DIGEST=표.json 을 주었을 때만.
+/// Mac 판의 문지기로 만든 기준 표와 견준다. 일부러 다르게 한 칸은 표에서 뺐다.
 #[test]
 fn reports_match_the_mac_app() {
-    let Ok(path) = std::env::var("PLOP_DIGEST") else { return };
     let _room = room();
-    let rows = parse(&std::fs::read_to_string(path).unwrap());
-    let mut wrong = 0;
-    for r in rows.as_array().unwrap() {
+    for r in parse(include_str!("gold.json")).as_array().unwrap() {
         let (text, level) = (st(&r["text"]), Level::of(st(&r["level"])).unwrap());
         let got = gate::gate(text, &lines::last(text, "요약").unwrap_or_default(), level).value(level);
-        for k in ["head", "changes", "evidence", "missed", "more", "show_files", "next", "judge", "broken", "said", "said_blocks"] {
-            if truthy(&got[k]) != truthy(&r["gold"][k]) || (truthy(&got[k]) && got[k] != r["gold"][k]) {
-                wrong += 1;
-                println!("[{}] {k}\n  글     {}\n  파이썬 {}\n  여기   {}", st(&r["level"]), json!(head(text, 150)), r["gold"][k], got[k]);
-            }
+        for (k, want) in r["gold"].as_object().unwrap() {
+            assert_eq!(&got[k], want, "{k}: {text}");
         }
     }
-    println!("다른 칸 {wrong}");
 }

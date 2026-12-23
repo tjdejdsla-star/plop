@@ -229,8 +229,9 @@ impl Report {
             v["broken"] = json!(true);
         }
         if !self.said.is_empty() {
-            v["said_blocks"] = json!(blocks::blocks(&self.said, places, None).into_iter().take(120).collect::<Vec<_>>());
-            v["said"] = json!(say(&plain::md_plain(&self.said, places)));
+            let said = say(&self.said);
+            v["said_blocks"] = json!(blocks::blocks(&said, places, None).into_iter().take(120).collect::<Vec<_>>());
+            v["said"] = json!(plain::md_plain(&said, places));
         }
         if let Some(n) = &self.next {
             v["next"] = json!(n);

@@ -63,23 +63,28 @@ pub fn digest(job: &Row, text: &str) -> Digest {
     // 이어 하면서 파일 줄을 빠뜨려도 앞서 만든 결과 파일을 잃지 않는다
     let kept = || job.os("path").filter(|p| (job.b("parent") || job.b("session_id")) && files::find(p).is_some()).map(String::from);
     let path = found.or_else(kept);
-    let mut report = r.value(level);
-    let (checks, told) = checks::read(text);
-    if !told.is_empty() {
-        let more = report["more"].as_array().cloned().unwrap_or_default().into_iter().chain(told.into_iter().map(Value::from));
-        report["more"] = more.collect();
-    }
+    let report = report_of(&r, text, level);
     let kind = path.as_deref().and_then(files::look).map(|f| f.kind);
     let next = next::Done { id: job.i("id"), title: job.s("title"), summary: &r.head, file: kind, report: &report, text, ..Default::default() }.buttons();
     Digest {
         fin: Finish { summary: Some(head(&r.head, 300)), path, text: Some(tail(text, 20000)) },
         report,
-        mine: checks.into_iter().map(|c| c.name).collect(),
+        mine: checks::read(text).0.into_iter().map(|c| c.name).collect(),
         next,
         lost,
         plans,
         choices,
     }
+}
+
+/// jobs.report 에 적을 보고. 볼 것도 갈 곳도 없는 확인 부탁은 카드가 되지 못하니 '더 알아둘 것'에 적는다.
+fn report_of(r: &gate::Report, text: &str, level: Level) -> Value {
+    let mut v = r.value(level);
+    let told = checks::read(text).1;
+    if !told.is_empty() {
+        v["more"] = r.more.iter().cloned().chain(told).collect();
+    }
+    v
 }
 
 /// 요약 줄. 없으면 사람에게 한 말의 마지막 줄.
