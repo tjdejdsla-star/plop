@@ -1,4 +1,4 @@
-//! 윈도우 함수. 여기와 windows_secret.rs, proc.rs 말고는 unsafe 를 쓰지 않는다.
+//! 윈도우 함수. 이 폴더(os) 말고는 unsafe 를 쓰지 않는다.
 use parking_lot::Mutex;
 use std::ffi::{OsStr, OsString};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
@@ -34,30 +34,6 @@ pub fn memory() -> Option<(u64, u64)> {
     let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
     // SAFETY: 크기를 적은 구조체 하나를 채워 준다
     (unsafe { GlobalMemoryStatusEx(&mut m) } != 0).then_some((m.ullAvailPhys, m.ullTotalPhys))
-}
-
-pub fn peer(port: u16, server: u16) -> Holder {
-    const AF_INET: u32 = 2;
-    let mut size = 0u32;
-    let mut buf: Vec<u32> = vec![];
-    // 크기를 묻고 받는 사이에 연결이 늘 수 있어 몇 번 다시 한다
-    let got = (0..4).any(|_| {
-        buf.resize(size as usize / 4 + 64, 0);
-        size = (buf.len() * 4) as u32;
-        // SAFETY: 마련한 자리와 그 크기를 준다
-        unsafe { GetExtendedTcpTable(buf.as_mut_ptr().cast(), &mut size, 0, AF_INET, TCP_TABLE_OWNER_PID_CONNECTIONS, 0) == NO_ERROR }
-    });
-    if !got {
-        return Holder::Unknown;
-    }
-    // SAFETY: 윈도우가 채운 표. 줄 수는 표의 머리에 적혀 있다
-    let rows = unsafe {
-        let table = buf.as_ptr().cast::<MIB_TCPTABLE_OWNER_PID>();
-        std::slice::from_raw_parts((*table).table.as_ptr(), (*table).dwNumEntries as usize)
-    };
-    let p = |v: u32| u16::from_be(v as u16);
-    // 끊고 있는 연결의 주인은 0 으로 적힌다
-    rows.iter().find(|r| p(r.dwLocalPort) == port && p(r.dwRemotePort) == server && r.dwOwningPid != 0).map_or(Holder::Gone, |r| Holder::Program(r.dwOwningPid))
 }
 
 pub fn windowed() -> std::collections::HashSet<u32> {
