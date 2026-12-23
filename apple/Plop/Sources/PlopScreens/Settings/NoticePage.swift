@@ -49,11 +49,11 @@ private struct NoticeTimes: View {
         [Choice(nil, say("끄기"))] + (Notice.spans + [notice.quiet].compactMap(\.self).filter { !Notice.spans.contains($0) }).map { Choice($0, Self.words($0)) }
     }
 
-    /// "23:00-07:00" 을 "오후 11시부터 오전 7시까지"로.
+    /// "23:00-07:00" 을 "오후 11시~오전 7시"로. 폰의 한 줄에 들어가게 짧게 적는다.
     private static func words(_ span: String) -> String {
         let hours = span.split(separator: "-").compactMap { $0.split(separator: ":").first.flatMap { Int($0) } }
         let times = hours.compactMap { Calendar.current.date(bySettingHour: $0, minute: 0, second: 0, of: .now)?.formatted(.dateTime.hour()) }
-        return times.count == 2 ? say("\(times[0])부터 \(times[1])까지") : span
+        return times.count == 2 ? "\(times[0])~\(times[1])" : span
     }
 }
 

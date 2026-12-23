@@ -1,0 +1,181 @@
+"""단추를 하나씩, 세 번씩 눌러 보고 표로 남긴다. tools/press.sh 가 부른다."""
+import argparse
+import json
+import os
+import sys
+import threading
+import time
+from pathlib import Path
+
+from body import Died, Mac, Phone, Stuck, counts, spent
+from page import summary, write
+from stand import Stand
+from work import Board, Worker, alike, areas
+
+FEW, MANY = 3, 12  # 똑같이 생긴 줄이 MANY 개를 넘으면 고루 여섯만, 이름까지 같은 단추는 FEW 개만 눌러 본다
+CLOCK = "2026-10-15 14:20"
+
+
+def options():
+    given = argparse.ArgumentParser()
+    given.add_argument("kind", choices=["mac", "phone", "trap", "trap-phone"])
+    given.add_argument("places", nargs="*")
+    given.add_argument("--app", required=True)
+    given.add_argument("--app-id", default="")
+    given.add_argument("--hand", default="", help="Mac 앱에 끼울 손, 아이폰 앱에 끼울 귀")
+    given.add_argument("--runner", default="")
+    given.add_argument("--device", default="")
+    given.add_argument("--demo", required=True)
+    given.add_argument("--out", required=True)
+    given.add_argument("--rounds", type=int, default=3)
+    given.add_argument("--workers", type=int, default=3)
+    given.add_argument("--all", action="store_true", help="닮은 줄도 모두")
+    given.add_argument("--frame", action="store_true", help="창의 틀(왼쪽 메뉴, 위 막대, 아래 탭)도")
+    given.add_argument("--only", default="", help="이름에 이 글이 든 것만")
+    given.add_argument("--look", default="light")
+    given.add_argument("--words", default="ko")
+    given.add_argument("--size", default="1240x820")
+    given.add_argument("--text", default="large")
+    given.add_argument("--world", default="", help="연습용 plop 에 더 줄 인자(--many, --empty …)")
+    return given.parse_intermixed_args()
+
+
+def main():
+    given = options()
+    is_trap = given.kind.startswith("trap")
+    kind = "phone" if "phone" in given.kind else "mac"
+    out = Path(given.out).resolve() / given.kind
+    out.mkdir(parents=True, exist_ok=True)
+    count = given.workers if kind == "mac" else 1
+    world = ["--speed", "0", "--clock", CLOCK, *given.world.split()]
+    if given.words != "ko":
+        world += ["--lang", given.words]
+    look = ["-look", given.look, "-size", given.size, "-text", given.text, "-AppleLanguages", f"({given.words})"]
+    stand = Stand(out.parent / "stand", given.demo, world, count)
+    if kind == "mac":
+        bodies = [Mac(out.parent / "run", i, stand.doors[i], given.app, given.hand, look) for i in range(count)]
+    else:
+        bodies = [Phone(out.parent / "run", 0, stand.doors[0], given.app_id, given.runner, given.hand, given.device, look)]
+    is_bad = False
+    try:
+        for index, place in enumerate(given.places):
+            began = time.time()
+            with_frame = is_trap or given.frame or place == "home"
+            board, skipped = press(place, bodies, stand.doors, out, given, with_frame)
+            is_bad |= write(place, board.rows, skipped, out, time.time() - began)
+            print(f"{place}: {len(board.rows)}개를 {given.rounds}번씩, {time.time() - began:.0f}초. 이상한 것 {sum(bool(r['bad']) for r in board.rows)}개", flush=True)
+    finally:
+        for body in bodies:
+            body.close()
+        stand.close()
+        summary(out)
+        if os.environ.get("TIMES"):
+            print({k: f"{counts[k]}번 {v:.1f}초" for k, v in sorted(spent.items(), key=lambda e: -e[1])})
+    if is_trap:
+        from trap import check
+
+        sys.exit(check(board.rows, kind))
+
+
+def press(place, bodies, doors, out, given, with_frame):
+    """화면 하나."""
+    folder = out / name_of(place)
+    folder.mkdir(parents=True, exist_ok=True)
+    for old in folder.glob("*.jpg"):
+        old.unlink()
+    board = Board()
+    first = Worker(bodies[0], doors[0], place, board)
+    start = first.fresh()
+    # 켤 때마다 다른 모습이면 견줄 수가 없다
+    bodies[0].picture(folder / "00.png")
+    (folder / "00.json").write_text(json.dumps(start["nodes"], ensure_ascii=False))
+    keep = (lambda node: True) if with_frame else (lambda node: not in_frame(node, bodies[0].kind, start))
+    found = first.survey(start, keep)
+    if given.only:
+        found = [t for t in found if given.only in t.title]
+    chosen, skipped = (found, []) if given.all else sample(found)
+    skipped += [f"{t.kind} `{t.title}`: 꺼져 있어 누르지 않음" for t in chosen if not t.enabled]
+    board.add([t for t in chosen if t.enabled])
+    workers = [first] + [Worker(bodies[i], doors[i], place, board, start) for i in range(1, len(bodies))]
+    numbers = iter(range(1, 10000))
+    lock, broken = threading.Lock(), []
+
+    def work(worker):
+        try:
+            if worker is not first:
+                worker.fresh()
+            while True:
+                target = board.take()
+                if not target:
+                    return
+                row = None
+                try:
+                    row = worker.trial(target, given.rounds)
+                    row["picture"] = photo(worker, row, folder, lock, numbers)
+                except (Died, Stuck) as why:
+                    row = {"target": target, "tries": [], "bad": [f"도구가 끝까지 눌러 보지 못함({type(why).__name__})"], "picture": None}
+                    worker.fresh()
+                finally:
+                    board.done(row)
+        except BaseException as why:
+            broken.append(why)
+            raise
+
+    threads = [threading.Thread(target=work, args=(w,), daemon=True) for w in workers]
+    for one in threads:
+        one.start()
+    for one in threads:
+        one.join()
+    if len(broken) == len(threads):
+        raise SystemExit(f"{place}: {broken[0]}")
+    return board, skipped
+
+
+def photo(worker, row, folder, lock, numbers):
+    """이상한 것과, 눌러서 크게 달라진 것만 찍는다. 마지막에 누른 모습이 아직 화면에 있다."""
+    last = row["tries"][-1]
+    if last.trouble or not last.look or not (row["bad"] or last.change.came):
+        return None
+    with lock:
+        number = next(numbers)
+    try:
+        worker.body.picture(folder / f"{number:02}.png")
+    except (Died, Stuck):
+        return None
+    return f"{number:02}.jpg"
+
+
+def in_frame(node, kind, look):
+    """모든 화면에 똑같이 있는 창의 틀. 첫 화면에서 한 번만 눌러 보면 된다."""
+    x, y, w, h = node["f"]
+    if kind == "phone":
+        return node["s"] == "tab"
+    tall = max((win["h"] for win in look.get("windows", [])), default=0)
+    return x + w <= 72 or y + h <= 48 or y >= tall - 27
+
+
+def sample(targets):
+    """똑같이 생긴 줄이 아주 많으면 고루 몇 개만."""
+    groups, chosen, skipped = {}, [], []
+    for t in targets:
+        same = (t.how, t.role, round(t.box[0] / 8), t.name if t.box[2] < 120 else None, round(t.box[2] / 24) if t.scroll else t.name)
+        groups.setdefault(same, []).append(t)
+    for (how, role, _, words, _), group in groups.items():
+        most, few = (FEW, FEW) if words is not None else (MANY, 6)
+        if len(group) <= most:
+            chosen += group
+            continue
+        picked = [group[round(i * (len(group) - 1) / (few - 1))] for i in range(few)]
+        chosen += picked
+        skipped.append(f"{group[0].kind} {len(group)}개가 똑같이 생겨 {few}개만 눌러 봄(첫 것 `{group[0].title}`)")
+    chosen.sort(key=targets.index)
+    return chosen, skipped
+
+
+def name_of(place):
+    return place.replace("/", "-").replace("?", "-")
+
+
+if __name__ == "__main__":
+    os.chdir(Path(__file__).resolve().parents[2])
+    main()

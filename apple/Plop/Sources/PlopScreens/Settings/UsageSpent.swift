@@ -94,6 +94,7 @@ private struct DayBars: View {
             VStack(spacing: 6) {
                 RoundedRectangle(cornerRadius: 3, style: .continuous)
                     .fill(picked == nil || picked == day.date ? Tone.strong : Tone.trace)
+                    .frame(maxWidth: 30)
                     .frame(height: max(2, 70 * Double(day.tokens) / top))
                 if spent.days.count <= 10 {
                     Text(day.date, format: .dateTime.weekday(.narrow)).type(.tag, .regular).foregroundStyle(Tone.faint)

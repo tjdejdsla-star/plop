@@ -7,27 +7,28 @@ import SwiftUI
 struct ThreadRow: View {
     private let row: Bench
     private let sub: String?
+    private let note: String?
     private let hand: Hand
     @Environment(Plop.self) private var plop
     @Environment(\.go) private var go
     @Environment(\.here) private var here
 
-    /// 프로젝트로 묶은 목록이면 names 를 끈다. 이름이 이미 머리에 있다.
-    init(_ row: Bench, _ hand: Hand, names: Bool) {
+    /// 프로젝트로 묶은 목록이면 names 를 끈다. 이름이 이미 머리에 있다. dated 는 이름이 같은 줄이 또 있을 때.
+    init(_ row: Bench, _ hand: Hand, names: Bool, dated: Bool = false) {
         self.row = row
         self.hand = hand
         let words = [names ? row.project : nil, row.line].compactMap(\.self)
         sub = words.isEmpty ? nil : words.joined(separator: " · ")
+        note = dated ? row.updated.map { Moment.ago($0) } : nil
     }
 
     var body: some View {
-        if hand.holds(row.id, .rename) {
+        if hand.deed(on: row.id) == .rename {
             RenameField(row.title, done: hand.drop) { plop.rename(thread: row.id, $0) }
         } else {
-            Row(row.title, sub: sub, chosen: isChosen, action: press) { lead } tail: { tail }
+            Row(row.title, sub: sub, note: note, chosen: isChosen, action: press) { lead } tail: { tail }
                 .heldMenu { ThreadMenu(row: row, plop: plop, hand: hand).groups }
-                .popup(hand.holding(row.id, .move)) { ProjectMenu(now: row.project) { plop.move(thread: row.id, to: $0) } }
-                .popup(hand.holding(row.id, .later)) { LaterMenu { plop.later(thread: row.id, until: $0) } }
+                .popup(hand.isOpen(on: row.id)) { ThreadPanel(row: row, deed: hand.deed(on: row.id)) }
                 .swipeActions(edge: .leading) { pin }
                 .swipeActions(edge: .trailing) { put }
                 .draggable(Place.thread(row.id).url ?? URL(filePath: "/"))
@@ -47,6 +48,7 @@ struct ThreadRow: View {
     private var tail: some View {
         HStack(spacing: Space.small) {
             if !row.draft.isEmpty { Glyph(.rename, 11).foregroundStyle(Tone.trace).accessibilityLabel(say("쓰다 만 말이 있어요")) }
+            if let pull = row.pull { PullSign(pull) }
             if let worker = row.worker { EngineDot(worker.ai.dot, side: 7) }
         }
     }
@@ -63,6 +65,31 @@ struct ThreadRow: View {
     @ViewBuilder private var put: some View {
         Button { plop.archive(threads: [row.id]) } label: { Label(say("보관"), systemImage: "archivebox") }.tint(Color(white: 0.4))
         Button { plop.delete(threads: [row.id]) } label: { Label(say("지우기"), systemImage: "trash") }.tint(Color(white: 0.24))
+    }
+}
+
+/// GitHub 에 올려 둔 요청의 번호. 검사가 실패했으면 또렷하게.
+struct PullSign: View {
+    private let pull: PullTag
+
+    init(_ pull: PullTag) { self.pull = pull }
+
+    var body: some View {
+        Text(verbatim: "#\(pull.id)")
+            .type(.tag)
+            .foregroundStyle(pull.checks == .fail ? Tone.strong : Tone.faint)
+            .padding(.horizontal, 6)
+            .frame(minHeight: 18)
+            .background(Tone.fill, in: Capsule())
+            .accessibilityLabel(words)
+    }
+
+    private var words: String {
+        switch pull.checks {
+        case .fail: say("올린 요청 \(pull.id)번, 검사 실패")
+        case .running: say("올린 요청 \(pull.id)번, 검사하는 중")
+        case .pass, .none: say("올린 요청 \(pull.id)번")
+        }
     }
 }
 

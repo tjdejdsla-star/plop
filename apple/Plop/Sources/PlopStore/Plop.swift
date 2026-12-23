@@ -73,7 +73,9 @@ import PlopData
         projects = Projects(wire, nudges)
         auto = Auto(wire, nudges)
         settings = Settings(wire, nudges)
-        search = Search(wire)
+        let lists = (threads.bench, projects.cards, memos.page)
+        search = Search(wire, Search.Lists(
+            threads: { lists.0.value ?? [] }, projects: { lists.1.value ?? [] }, memos: { lists.2.value?.items ?? [] }))
         files = Files(wire, nudges)
         media = Loader(transport)
         live = Live(transport, from: raw, save: { cache.save(state: $0) }) { [weak self] in self?.hear($0) }
@@ -200,6 +202,7 @@ import PlopData
         projects.take(sending: outbox.lines)
         memos.take(seen)
         auto.take(seen)
+        search.take(seen.bookings)
         settings.take(seen)
     }
 }

@@ -35,7 +35,7 @@ public enum Room: Sendable, Equatable, Identifiable {
     case started(id: String, line: Line, at: Date?)
     case step(id: String, line: Line, text: String, index: Int, count: Int, at: Date?)
     case ask(id: String, line: Line, text: String, isOpen: Bool, answer: String?, at: Date?)
-    case done(id: String, line: Line, text: String, isGood: Bool, files: Int, at: Date?)
+    case done(id: String, line: Line, job: Int?, text: String, isGood: Bool, files: Int, at: Date?)
 
     /// 방에서 가리키는 스레드.
     public struct Line: Sendable, Equatable, Identifiable {
@@ -48,7 +48,7 @@ public enum Room: Sendable, Equatable, Identifiable {
     public var id: String {
         switch self {
         case .said(let id, _, _, _), .reply(let id, _, _, _), .sent(let id, _, _), .started(let id, _, _), .step(let id, _, _, _, _, _),
-            .ask(let id, _, _, _, _, _), .done(let id, _, _, _, _, _):
+            .ask(let id, _, _, _, _, _), .done(let id, _, _, _, _, _, _):
             id
         }
     }
@@ -91,7 +91,7 @@ public enum Room: Sendable, Equatable, Identifiable {
         case "done":
             let files = json["meta"]["files"]
             self = .done(
-                id: id, line: line, text: json["text"].text.flatMap(Plain.text) ?? line.title, isGood: json["ok"].bool ?? true,
+                id: id, line: line, job: json["job"].ref, text: json["text"].text.flatMap(Plain.text) ?? line.title, isGood: json["ok"].bool ?? true,
                 files: files["n"].int ?? files.int ?? 0, at: at)
         default: return nil
         }

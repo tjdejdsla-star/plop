@@ -7,7 +7,13 @@ import SwiftUI
     @State private var computers = Paired.computers()
 
     var body: some Scene {
-        WindowGroup { PhoneRoot(computers: computers) }
+        WindowGroup {
+            #if DEBUG
+            Again(computers) { PhoneRoot(computers: computers) }
+            #else
+            PhoneRoot(computers: computers)
+            #endif
+        }
     }
 }
 

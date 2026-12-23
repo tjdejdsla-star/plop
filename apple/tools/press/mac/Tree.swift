@@ -73,7 +73,8 @@ struct Tree {
             scroll = scrolls.count
             scrolls.append(view)
             clip = clip.intersection(box)
-            node["g"] = [view.contentView.bounds.minY, view.documentView?.frame.height ?? 0, view.contentView.bounds.height].map { Double($0) }
+            let (seen, whole) = (view.contentView.bounds, view.documentView?.frame.size ?? .zero)
+            node["g"] = [seen.minY, whole.height, seen.height, seen.minX, whole.width, seen.width].map { Double($0) }
         }
         for part in ["r", "l", "v"] { trace.combine(node[part] as? String) }
         trace.combine(Int(box.midX)); trace.combine(Int(box.midY)); trace.combine(node["e"] as? Bool); trace.combine(node["c"] as? Bool)

@@ -47,7 +47,7 @@ private struct BenchList: View {
             ForEach(board.piles) { pile in
                 if !pile.name.isEmpty { PileHead(pile: pile, board: board) }
                 if !board.isFolded(pile) {
-                    ForEach(pile.rows) { ThreadRow($0, hand, names: board.group != .project) }
+                    ForEach(pile.rows) { ThreadRow($0, hand, names: board.group != .project, dated: board.twins.contains($0.id)) }
                 }
             }
             if board.piles.isEmpty { none }

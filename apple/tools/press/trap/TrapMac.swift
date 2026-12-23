@@ -5,7 +5,7 @@ import SwiftUI
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
         let window = TrapWindow(contentRect: CGRect(x: 0, y: 0, width: 700, height: 760), styleMask: .borderless, backing: .buffered, defer: false)
-        window.contentView = TrapHost(rootView: TrapView().frame(width: 700, height: 760))
+        window.contentView = TrapHost(rootView: TrapRoot().frame(width: 700, height: 760))
         window.level = NSWindow.Level(Int(CGWindowLevelForKey(.minimumWindow)) + 1)
         window.collectionBehavior = [.stationary, .ignoresCycle, .canJoinAllSpaces]
         window.ignoresMouseEvents = true
