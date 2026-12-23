@@ -181,7 +181,7 @@ impl Plan<'_> {
         let (mine, items): (Vec<Value>, Vec<Value>) = items.into_iter().partition(|i| i["mine"] == true && !files);
         self.feedback(&notes, items.is_empty() && mine.is_empty());
         if !mine.is_empty() {
-            let says: Vec<String> = mine.iter().map(|i| hand::keep(self.app, words(i), None)).collect();
+            let says: Vec<String> = mine.iter().map(|i| hand::keep(self.app, words(i))).collect();
             s.add_talk("hub", &says.join("\n"), true, json!({}));
         }
         let first = self.cards.first().and_then(|id| s.job(*id)).unwrap_or_default();

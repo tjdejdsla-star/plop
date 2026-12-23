@@ -20,6 +20,7 @@ pub mod keybox;
 pub mod link;
 pub mod logs;
 pub mod memory;
+pub mod memo;
 pub mod models;
 pub mod notice;
 pub mod os;

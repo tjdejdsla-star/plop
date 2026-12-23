@@ -1302,6 +1302,7 @@ dependencies = [
  "tokio-tungstenite",
  "tower-service",
  "ureq",
+ "url",
  "windows-sys 0.101.0",
  "x25519-dalek",
  "zip",
