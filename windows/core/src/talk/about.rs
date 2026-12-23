@@ -3,7 +3,7 @@
 use super::session::KEEP;
 use super::ATT_MARK;
 use crate::prelude::*;
-use crate::{rules, threads, work};
+use crate::{choice, rules, threads, work};
 
 /// 지금 놓고 이야기하는 결과 {job, title, at}
 const NOW: &str = "talk_about";
@@ -110,6 +110,7 @@ pub(super) fn context(s: &Store, here: &Value, said: &[i64]) -> String {
     let mut out = job.as_ref().map(|j| about(j, open || line.is_some())).unwrap_or_default();
     if let Some(t) = line {
         out.push_str(&threads::card::context(s, t, said));
+        out.push_str(&choice::question(s, t));
         if job.is_none() {
             out.push_str(&format!("\n{IN_LINE}{}", guide("이 줄", "이 줄과")));
         }

@@ -4,7 +4,7 @@ use super::desk::desk;
 use super::prompt::{self, Setup};
 use super::{folder_of, handoff, quick, steps};
 use crate::app::A;
-use crate::engines::{empty_usage, Event, Fail, Outcome, Req, Role, Tools};
+use crate::engines::{Event, Fail, Outcome, Req, Role, Tools};
 use crate::store::{Row, ToolStart};
 use crate::util::*;
 use crate::{conf, usage};
@@ -145,12 +145,8 @@ impl Call<'_> {
     }
 
     fn record(&self, kind: &str, started: f64, out: &Outcome, gemini: i64) {
-        let mut u = if out.usage.is_object() { out.usage.clone() } else { empty_usage() };
+        let mut u = out.spent(started);
         u["gemini"] = json!(gemini);
-        u["ok"] = json!(out.ok());
-        if int(&u["duration_ms"]) == 0 {
-            u["duration_ms"] = json!(((now() - started) * 1000.0) as i64);
-        }
         let model = out.model.as_deref().unwrap_or(&self.c.pick.model);
         self.app.store.add_run(Some(self.j.i("id")), kind, started, &u, Some(&self.c.pick.engine), Some(model));
     }
