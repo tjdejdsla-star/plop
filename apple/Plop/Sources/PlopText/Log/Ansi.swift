@@ -32,7 +32,8 @@ nonisolated struct Ansi: Sendable {
     private var back = false
     /// 조각의 끝에서 잘린 표시
     private var rest: [Unicode.Scalar] = []
-    private let most: Int
+    /// 이보다 많아지면 오래된 줄부터 버린다.
+    var most: Int
 
     static let step = 50, longest = 4_000
 

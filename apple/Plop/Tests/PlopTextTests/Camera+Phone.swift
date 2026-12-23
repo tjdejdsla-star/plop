@@ -58,6 +58,9 @@ typealias NativeWindow = UIWindow
 
     static func top(_ window: UIWindow) -> CGFloat { scrolls(window).first?.contentOffset.y ?? -1 }
 
+    /// 아래로 더 굴릴 수 있는 길이
+    static func left(_ window: UIWindow) -> CGFloat { scrolls(window).first.map { $0.contentSize.height - $0.contentOffset.y - $0.bounds.height } ?? -1 }
+
     static func scroll(_ window: UIWindow, to y: CGFloat) { scrolls(window).first?.setContentOffset(CGPoint(x: 0, y: y), animated: false) }
 
     static func settle(_ window: UIWindow) { window.layoutIfNeeded() }

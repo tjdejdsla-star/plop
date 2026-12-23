@@ -1,5 +1,4 @@
 #if DEBUG
-import CoreGraphics
 import SwiftUI
 import Testing
 
@@ -50,7 +49,7 @@ import Testing
         default: changed.isDark = true
         }
         try await Task.sleep(for: .milliseconds(700))
-        #expect(try Self.different(Camera.picture(a), Camera.picture(b)) < 40)
+        #expect(try Pixels.different(Camera.picture(a), Camera.picture(b), Self.size) < 40)
     }
 
     /// 한 줄씩 늘어난 출력도 한 번에 연 것과 같다.
@@ -64,23 +63,7 @@ import Testing
             try await Task.sleep(for: .milliseconds(4))
         }
         try await Task.sleep(for: .milliseconds(700))
-        #expect(try Self.different(Camera.picture(a), Camera.picture(b)) < 40)
-    }
-
-    /// 눈에 띄게 다른 점의 수.
-    private static func different(_ a: CGImage, _ b: CGImage) throws -> Int {
-        let one = try grey(a), two = try grey(b)
-        #expect(two.contains { $0 < 90 } && two.contains { $0 > 165 }, "아무것도 그려지지 않았다")
-        return zip(one, two).count { abs(Int($0) - Int($1)) > 60 }
-    }
-
-    /// 한 점이 한 바이트인 회색 그림.
-    private static func grey(_ image: CGImage) throws -> [UInt8] {
-        let wide = Int(size.width), tall = Int(size.height)
-        var bytes = [UInt8](repeating: 0, count: wide * tall)
-        let g = try #require(CGContext(data: &bytes, width: wide, height: tall, bitsPerComponent: 8, bytesPerRow: wide, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
-        g.draw(image, in: CGRect(x: 0, y: 0, width: wide, height: tall))
-        return bytes
+        #expect(try Pixels.different(Camera.picture(a), Camera.picture(b), Self.size) < 40)
     }
 }
 #endif

@@ -55,6 +55,9 @@ typealias NativeWindow = NSWindow
 
     static func top(_ window: NSWindow) -> CGFloat { page(window)?.contentView.bounds.minY ?? -1 }
 
+    /// 아래로 더 굴릴 수 있는 길이
+    static func left(_ window: NSWindow) -> CGFloat { page(window).map { ($0.documentView?.frame.height ?? 0) - $0.contentView.bounds.maxY } ?? -1 }
+
     static func scroll(_ window: NSWindow, to y: CGFloat) {
         guard let page = page(window) else { return }
         page.contentView.scroll(to: CGPoint(x: 0, y: y))
