@@ -1,0 +1,17 @@
+{
+  "뒤로": "Back",
+  "앞으로": "Forward",
+  "찾기": "Search",
+  "연결됨": "Connected",
+  "연결하는 중": "Connecting",
+  "홈": "Home",
+  "작업실": "Studio",
+  "내 차례": "Your turn",
+  "내 차례 %lld개": "Your turn, %lld",
+  "메모": "Notes",
+  "만든 것": "Made",
+  "자동화": "Automation",
+  "기록": "History",
+  "설정": "Settings",
+  "프로젝트": "Projects"
+}

@@ -33,6 +33,7 @@ let package = Package(
         .target(
             name: "PlopScreens",
             dependencies: ["PlopStore", "PlopWater", "PlopDesign", "PlopText"],
+            resources: [.process("Resources")],
             swiftSettings: screen
         ),
         .testTarget(name: "PlopDataTests", dependencies: ["PlopData"], swiftSettings: anywhere),
@@ -40,6 +41,7 @@ let package = Package(
         .testTarget(name: "PlopStoreTests", dependencies: ["PlopStore"], swiftSettings: screen),
         .testTarget(name: "PlopWaterTests", dependencies: ["PlopWater"], resources: [.process("Resources")], swiftSettings: screen),
         .testTarget(name: "PlopTextTests", dependencies: ["PlopText"], swiftSettings: screen),
+        .testTarget(name: "PlopScreensTests", dependencies: ["PlopScreens"], swiftSettings: screen),
     ],
     swiftLanguageModes: [.v6]
 )

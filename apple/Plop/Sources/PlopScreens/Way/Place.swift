@@ -1,0 +1,137 @@
+import Foundation
+import PlopData
+
+/// 화면 하나의 자리. 어느 화면에서든 이것으로 다른 화면을 연다.
+/// 밀어 넣을지, 탭을 바꿀지, 옆 칸에 펼칠지는 앱의 틀(`Mac/`, `iPhone/`)이 정한다.
+///
+///     @Environment(\.go) private var go
+///     go(.thread(chat.id))
+public nonisolated enum Place: Hashable, Sendable {
+    /// 물방울이 있는 첫 화면.
+    case home
+    /// 답을 기다리는 것 모두.
+    case turns
+    /// 지난 대화.
+    case record
+    /// 스레드가 모두 있는 작업실.
+    case bench
+    /// `at` 은 그 말이나 일이 있는 데까지 내려가서 연다(`Item.id`).
+    case thread(Int, at: String? = nil)
+    case newThread(project: String? = nil)
+    /// 일 하나를 펼친 것: 단계, 과정, 쓴 양, 기록.
+    case job(Int)
+    /// 그 일의 결과 한 장.
+    case result(Int)
+    /// 그 일이 바꾼 것과 합치기, 올리기.
+    case changes(Int)
+    /// 결과 파일 하나를 크게.
+    case show(Show)
+    case projects
+    case room(String)
+    /// `in` 은 프로젝트 이름이나 스레드의 작업 폴더.
+    case folder(String, in: String)
+    case page(String, in: String)
+    case terminal(String)
+    case memos
+    case memo(Int)
+    case tips
+    case made
+    case auto(Auto)
+    /// nil 이면 새 예약.
+    case booking(Int?)
+    /// 만들고 있는 기능의 계획.
+    case plan(String)
+    case settings(Setting?)
+    case trash
+    case archive
+    case search
+    /// 폰에서 Mac 화면 보기.
+    case screen
+    /// 컴퓨터 잇기.
+    case pair
+    case help
+
+    public enum Auto: String, Sendable, CaseIterable { case bookings, signals, addons }
+
+    /// 설정의 쪽.
+    public enum Setting: String, Sendable, CaseIterable {
+        case ai, permission, notice, look, usage, me, tools, keys, phones, mac, storage, report, update, about
+    }
+}
+
+// MARK: 주소
+
+/// `plop://thread/12` 처럼 밖에서 화면을 여는 주소. 알림, 위젯, 단축어, 터미널의 `plop` 이 쓴다.
+nonisolated extension Place {
+    public static let scheme = "plop"
+
+    /// 밖에서 부를 수 없는 자리(결과 파일)는 nil.
+    public var url: URL? { path.flatMap { URL(string: "\(Self.scheme)://\($0)") } }
+
+    public init?(_ url: URL) {
+        guard url.scheme == Self.scheme else { return nil }
+        self.init(String(url.absoluteString.dropFirst(Self.scheme.count + 3)))
+    }
+
+    /// `thread/12`, `room/여행`, `settings/ai`
+    public init?(_ path: String) {
+        let halves = path.split(separator: "?", maxSplits: 1).map(String.init)
+        let parts = (halves.first ?? "").split(separator: "/").map { $0.removingPercentEncoding ?? String($0) }
+        guard let name = parts.first else { return nil }
+        let rest = parts.dropFirst().joined(separator: "/")
+        let number = Int(rest)
+        let asked = URLComponents(string: "?" + (halves.count > 1 ? halves[1] : ""))?.queryItems?.first?.value
+        if let plain = Self.plain[name], rest.isEmpty {
+            self = plain
+            return
+        }
+        switch name {
+        case "thread":
+            if let number { self = .thread(number, at: asked) } else if rest == "new" { self = .newThread(project: asked) } else { return nil }
+        case "job": guard let number else { return nil }; self = .job(number)
+        case "result": guard let number else { return nil }; self = .result(number)
+        case "changes": guard let number else { return nil }; self = .changes(number)
+        case "room": guard !rest.isEmpty else { return nil }; self = .room(rest)
+        case "folder": guard let asked else { return nil }; self = .folder(rest, in: asked)
+        case "page": guard let asked else { return nil }; self = .page(rest, in: asked)
+        case "terminal": guard !rest.isEmpty else { return nil }; self = .terminal(rest)
+        case "memo": guard let number else { return nil }; self = .memo(number)
+        case "auto": self = .auto(Auto(rawValue: rest) ?? .bookings)
+        case "booking": self = .booking(number)
+        case "plan": guard !rest.isEmpty else { return nil }; self = .plan(rest)
+        case "settings": self = .settings(Setting(rawValue: rest))
+        default: return nil
+        }
+    }
+
+    private static let plain: [String: Place] = [
+        "home": .home, "turns": .turns, "record": .record, "bench": .bench, "projects": .projects, "memos": .memos, "tips": .tips,
+        "made": .made, "trash": .trash, "archive": .archive, "search": .search, "screen": .screen, "pair": .pair, "help": .help,
+    ]
+
+    private var path: String? {
+        switch self {
+        case .thread(let id, let at): "thread/\(id)" + Self.asking("at", at)
+        case .newThread(let project): "thread/new" + Self.asking("project", project)
+        case .job(let id): "job/\(id)"
+        case .result(let id): "result/\(id)"
+        case .changes(let id): "changes/\(id)"
+        case .room(let name): "room/" + Self.safe(name)
+        case .folder(let path, let root): "folder/" + Self.safe(path) + Self.asking("in", root)
+        case .page(let path, let root): "page/" + Self.safe(path) + Self.asking("in", root)
+        case .terminal(let id): "terminal/" + Self.safe(id)
+        case .memo(let id): "memo/\(id)"
+        case .auto(let part): "auto/\(part.rawValue)"
+        case .booking(let id): id.map { "booking/\($0)" } ?? "booking/new"
+        case .plan(let id): "plan/" + Self.safe(id)
+        case .settings(let page): page.map { "settings/\($0.rawValue)" } ?? "settings"
+        case .show: nil
+        default: Self.plain.first { $0.value == self }?.key
+        }
+    }
+
+    private static func asking(_ name: String, _ value: String?) -> String { value.map { "?\(name)=\(safe($0))" } ?? "" }
+    private static func safe(_ text: String) -> String {
+        text.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_./"))) ?? ""
+    }
+}
